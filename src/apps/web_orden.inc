@@ -53,7 +53,7 @@ static struct wbox *contenedor(struct wlay *L, const struct wbox *b) { return b-
 /* Donde empieza lo que contiene a la capa a. px, py: el principio de la pagina; vx, vy: el de la ventana (para fijos y pegajosos). corte: se
  * recorta con todo lo que la contiene. red: los que recortan con esquinas redondas entre ella y su contexto S. Da 1 = va con la ventana (fija),
  * 2 = dentro de algo pegajoso que ahora esta pegado; -1 = no hay que pintarla */
-struct wsitio { int x, y, vt, vb, corte[4], nred; struct wbox *red[6]; int rx[6], ry[6]; };
+struct wsitio { int x, y, vt, vb, vl, vr, corte[4], nred; struct wbox *red[6]; int rx[6], ry[6]; };
 static int capa_sitio(struct wlay *L, const struct wbox *S, struct wbox *a, int px, int py, int vx, int vy, struct wsitio *w)
 {
     struct wbox *ch[160]; int n = 0, r = 0, dentro = 1; w->nred = 0; w->vt = vy; w->vb = vy + (L->vista_h ? L->vista_h : L->vh);
@@ -66,6 +66,7 @@ static int capa_sitio(struct wlay *L, const struct wbox *S, struct wbox *a, int 
             int raw, room;
             if (L->capa && sticky_lim(L, p, y, vy + L->capa_dv, &raw, &room) && room > 0) { if (raw >= 0 && raw <= room) { if (L->capa == 1) return -1; y += raw; r = 2; } else if (raw > room) y += room; }
             else y += sticky_dy(L, p, y, w->vt, w->vb);
+            x += sticky_dx(p, x, w->vl, w->vr);
         }
         if (s && !anon && (s->overflow_x || s->overflow_y)) {
             int c[4] = { x + p->bl, y + p->bt, x + p->w - p->br, y + p->h - p->bb };
@@ -75,8 +76,9 @@ static int capa_sitio(struct wlay *L, const struct wbox *S, struct wbox *a, int 
             if (w->corte[3] > c[3]) w->corte[3] = c[3];
             if (dentro && s->radius > 0 && !s->visibility && w->nred < 6) { w->red[w->nred] = p; w->rx[w->nred] = x; w->ry[w->nred++] = y; }
             if (box_scroll_max(p)) { w->vt = c[1]; w->vb = c[3]; }
+            if (box_scrollx_max(p)) { w->vl = c[0]; w->vr = c[2]; }
         }
-        y -= box_scroll(p); if (p == S) dentro = 1;
+        y -= box_scroll(p); x -= box_scrollx(p); if (p == S) dentro = 1;
     }
     w->x = x; w->y = y; return r;
 }
@@ -143,7 +145,7 @@ static struct wnode *mira_capas(struct wlay *L, struct wbox *S, int neg, int px,
         if (a->st->display == D_NONE || (a->zi >= 0x7FFFFF00 && wl_inerte(L->d, a->node))) continue;
         struct wsitio w; w.corte[0] = w.corte[1] = -(1 << 29); w.corte[2] = w.corte[3] = 1 << 29;
         (void)capa_sitio(L, S, a, 0, 0, L->scroll_x, L->scroll_y, &w); struct wnode *r = 0;
-        if (px >= w.corte[0] && py >= w.corte[1] && px < w.corte[2] && py < w.corte[3]) { int vt = L->hit_vt, vb = L->hit_vb; L->hit_vt = w.vt; L->hit_vb = w.vb; r = hit_box(L, a, px, py, w.x, w.y, bo, depth + 1); L->hit_vt = vt; L->hit_vb = vb; }
+        if (px >= w.corte[0] && py >= w.corte[1] && px < w.corte[2] && py < w.corte[3]) { int vt = L->hit_vt, vb = L->hit_vb, vl = L->hit_vl, vr = L->hit_vr; L->hit_vt = w.vt; L->hit_vb = w.vb; L->hit_vl = w.vl; L->hit_vr = w.vr; r = hit_box(L, a, px, py, w.x, w.y, bo, depth + 1); L->hit_vt = vt; L->hit_vb = vb; L->hit_vl = vl; L->hit_vr = vr; }
         if (r) return r;
         if (a->zi >= 0x7FFFFF00 && (a->node->f2 & F2_MODAL)) { if (bo) *bo = a; return a->node; }   /* el fondo de un <dialog> modal: el clic es suyo */
     }

@@ -63,6 +63,7 @@ struct wnode {
     const char *value;             /* valor actual de input/textarea/select (NULL = usar atributo) */
     int32_t sel;                   /* cursor / opcion elegida */
     int32_t sel_anc;               /* SOMA_819_CAMPOS: campo de texto: el otro extremo de la seleccion + 1 (0 = sin seleccion) */
+    int32_t scx;                   /* SOMA_988: lo mismo a lo ancho */
     int32_t scy;                   /* SOMA_181: desplazamiento vertical interno (overflow:auto/scroll) */
     uint32_t uid, guarda;          /* guarda: SOMA_980: la vuelta del recolector o de wd_recicla en que alguien lo tiene (solo en la raiz de su arbol) */
     uint32_t cbloom_gen;           /* SOMA_152: generacion del filtro de clases (web_css) */

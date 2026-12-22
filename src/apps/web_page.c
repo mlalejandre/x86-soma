@@ -1957,7 +1957,6 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     struct wbox *nbox = (n->flags & WNF_INDOC) ? n->box : 0;   /* SOMA_188: nodos fuera del documento no tienen caja valida */
     static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table", "inline-grid" };
     static const char *POS[] = { "static", "relative", "absolute", "fixed", "sticky" };
-    static const char *OVF[] = { "visible", "hidden", "scroll", "auto" };
     static const char *TA[] = { "left", "center", "right", "justify" };
     int bw = nbox ? nbox->w : 0, bh = nbox ? nbox->h : 0;
     if (n->type == WN_ELEM && wc_svp_calculado(n, prop, out, max)) return 0;   /* SOMA_987 */
@@ -1974,8 +1973,17 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "font-style")) wu_copy(out, s->italic ? "italic" : "normal", max);
     else if (wu_streq(prop, "font-family")) wu_copy(out, s->mono ? "monospace" : s->serif ? "serif" : "sans-serif", max);
     else if (wu_streq(prop, "opacity")) { int v = s->opacity, c = (v * 100 + 127) / 255, m = (v * 1000 + 127) / 255; int r = c * 255; if (r / 100 == v || (r + 50) / 100 == v) m = c * 10; if (v == 255 || !v) wu_copy(out, v ? "1" : "0", max); else { char t[6] = { '0', '.', (char)('0' + m / 100), (char)('0' + m / 10 % 10), (char)('0' + m % 10), 0 }; int k = 4; while (k > 2 && t[k] == '0') t[k--] = 0; wu_copy(out, t, max); } }
-    else if (wu_streq(prop, "overflow") || wu_streq(prop, "overflow-x")) wu_copy(out, s->overflow_x < 4 ? OVF[s->overflow_x] : "visible", max);
-    else if (wu_streq(prop, "overflow-y")) wu_copy(out, s->overflow_y < 4 ? OVF[s->overflow_y] : "visible", max);
+    else if (wu_starts(prop, "overflow") && (!prop[8] || (prop[8] == '-' && (prop[9] == 'x' || prop[9] == 'y') && !prop[10]))) {   /* SOMA_988 */
+        const char *q[2]; for (int k = 0; k < 2; k++) { int v = k ? s->overflow_y : s->overflow_x; q[k] = v == 1 ? (s->ov_clip >> k & 1 ? "clip" : "hidden") : v == 2 ? (s->ov_scr >> k & 1 ? "scroll" : "auto") : "visible"; }
+        uint32_t k = wu_copy(out, q[prop[8] && prop[9] == 'y'], max); if (!prop[8] && !wu_streq(q[0], q[1]) && k + 10 < max) { out[k++] = ' '; wu_copy(out + k, q[1], max - k); } }
+    else if (wu_starts(prop, "scroll-") || wu_starts(prop, "scrollbar-")) {
+        const struct wlen *l = wu_streq(prop, "scroll-padding-top") ? &s->snap_pt : wu_streq(prop, "scroll-padding-left") ? &s->snap_pl : wu_streq(prop, "scroll-margin-top") ? &s->snap_mt : wu_streq(prop, "scroll-margin-left") ? &s->snap_ml : 0;
+        if (l) { struct wb b = {0}; if (l->kind != LK_VAL) wb_add(&b, wu_starts(prop, "scroll-p") ? "auto" : "0px"); else if (l->pct) { wb_addint(&b, l->pct / 100); wb_addc(&b, '%'); } else { wb_addint(&b, l->px); wb_add(&b, "px"); } wu_copy(out, b.p ? b.p : "", max); wb_free(&b); }
+        else if (wu_streq(prop, "scrollbar-width")) wu_copy(out, s->sin_barra ? "none" : s->barra_fina ? "thin" : "auto", max);
+        else if (wu_streq(prop, "scroll-snap-type")) { wu_copy(out, !(s->snap_t & 3) ? "none" : (s->snap_t & 3) == 3 ? "both" : s->snap_t & 1 ? "x" : "y", max); if (s->snap_t & 4) wu_copy(out + wu_strlen(out), " mandatory", max - wu_strlen(out)); }
+        else if (wu_streq(prop, "scroll-snap-align")) { static const char *A[] = { "none", "start", "center", "end" }; uint32_t k = wu_copy(out, A[s->snap_al >> 2 & 3], max); if ((s->snap_al & 3) != (s->snap_al >> 2 & 3)) { out[k++] = ' '; wu_copy(out + k, A[s->snap_al & 3], max - k); } }
+        else if (wu_streq(prop, "scroll-behavior")) wu_copy(out, s->suave ? "smooth" : "auto", max);
+        else return -1; }
     else if (wu_streq(prop, "text-align")) wu_copy(out, s->text_align < 4 ? TA[s->text_align] : "left", max);
     else if (wu_streq(prop, "z-index")) { if (s->z_index) { char t[16]; int k = wu_itoa(s->z_index, t); t[k] = 0; wu_copy(out, t, max); } else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "cursor")) wu_copy(out, s->pointer ? "pointer" : "auto", max);
@@ -2255,7 +2263,7 @@ static void reset_doc(struct wpage *p)
     an_olvida(p);
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
-    p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0;
+    p->bar_n = 0; p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0;
     p->destino = p->activo = 0; p->rango = 0; p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
     p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
@@ -2524,7 +2532,7 @@ static void anchor_scroll(struct wpage *p, const char *frag)
     if (!t) { for (struct wnode *n = p->doc->root; n; ) { if (n->type == WN_ELEM && n->tag == WT_A && wd_attr(n, "name") && wu_streq(wd_attr(n, "name"), id)) { t = n; break; } if (n->first) { n = n->first; continue; } while (n && !n->next) n = n->parent; if (n) n = n->next; } }
     pon_destino(p, t); if (!t) { if (wu_strieq(id, "top")) p->sy = 0; return; }
     ensure_layout(p);
-    int x, y, w, h; if (wl_node_rect(p->lay, t, &x, &y, &w, &h)) p->sy = y > 8 ? y - 8 : 0;
+    int x, y, w, h; if (wl_node_rect(p->lay, t, &x, &y, &w, &h)) { const struct wstyle *hs = p->doc->html ? p->doc->html->st : 0; if (t->st && t->st->snap_mt.kind == LK_VAL) y -= t->st->snap_mt.px; if (hs && hs->snap_pt.kind == LK_VAL) y -= hs->snap_pt.px + hs->snap_pt.pct * p->vh / 10000; p->sy = y > 0 ? y : 0; }   /* SOMA_988: scroll-margin-top y scroll-padding-top; sin hueco propio, como en Chrome */
 }
 static void hist_push(struct wpage *p, const char *url)
 {
@@ -3399,7 +3407,7 @@ static int cuadro(struct wpage *p, uint64_t now)
 /* SOMA_980_MEMORIA: los nodos que la pagina tiene apuntados */
 static void mem_protege(void *ud)
 {
-    struct wpage *p = (struct wpage *)ud; struct wnode *const N[] = { p->focus, p->hover, p->destino, p->activo, p->rango, p->dd_sel, p->script_wait, p->fdrag, p->rat_en, p->rat_bajo, p->rat_cap, p->pide_archivo, p->lay ? p->lay->hover : 0, p->lay ? p->lay->focus : 0, p->lay ? p->lay->fecha_n : 0 };
+    struct wpage *p = (struct wpage *)ud; struct wnode *const N[] = { p->focus, p->hover, p->destino, p->activo, p->rango, p->dd_sel, p->script_wait, p->fdrag, p->rat_en, p->rat_bajo, p->rat_cap, p->bar_n, p->pide_archivo, p->lay ? p->lay->hover : 0, p->lay ? p->lay->focus : 0, p->lay ? p->lay->fecha_n : 0 };
     for (unsigned i = 0; i < sizeof N / sizeof *N; i++) wd_protege(p->doc, N[i]);
     for (int i = 0; i < 64; i++) { if (i < p->njsimg) wd_protege(p->doc, p->jsimg[i]); if (p->dynq_n) wd_protege(p->doc, p->dynq[i]); }
     for (int i = 0; i < SUB_MAX; i++) if (g_sub[i].d == p->doc) wd_protege(p->doc, g_sub[i].n);

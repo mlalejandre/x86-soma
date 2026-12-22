@@ -614,6 +614,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   con `wc_add_sheet` sin pasar antes por `hoja_nueva` (`web_hojas.inc`)  <!-- SOMA_986_AMBITOS -->
 - **987** un valor de dibujo que se anima se escribe en los textos de su `wmov` (`wc_mz_buf`), nunca en los del estilo base; y
   para copiar un `wstyle` de un dibujo usa `wc_est_copia`, porque sus textos van aparte  <!-- SOMA_987_TRAZOS -->
+- **988** quien baje por las cajas sumando posiciones tiene que restar los dos desplazamientos, `box_scroll` (alto) y
+  `box_scrollx` (ancho); lo que se sale de una caja lo mide `mide_desplaza` al acabar de maquetar  <!-- SOMA_988_DESPLAZA -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

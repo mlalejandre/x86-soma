@@ -827,6 +827,12 @@ static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols
                 int ex = c->pl + c->pr + c->bl + c->br; int mn = c->imin + ex, mx = c->imax + ex;
                 const struct wstyle *s = c->st; int fixedw = -1, pct = 0;
                 if (s->width.kind == LK_VAL) { if (s->width.pct && !s->width.px) pct = s->width.pct; else fixedw = s->width.px + (s->box_sizing ? 0 : ex); }
+                /* SOMA_988: min-width y max-width de las celdas */
+                int lo = s->min_w.kind == LK_VAL && !s->min_w.pct ? s->min_w.px + (s->box_sizing ? 0 : ex) : 0, hi = s->max_w.kind == LK_VAL && !s->max_w.pct ? s->max_w.px + (s->box_sizing ? 0 : ex) : BIG;
+                if (mx > hi) mx = hi;
+                if (mn > hi) mn = hi;
+                if (mn < lo) mn = lo;
+                if (mx < mn) mx = mn;
                 if (fixedw >= 0) { if (fixedw < mn) fixedw = mn; mx = fixedw; }
                 if (c->colspan == 1) {
                     struct wtcol *k = &cols[c->col];
@@ -1834,6 +1840,7 @@ static void extent(struct wlay *L, struct wbox *b, int ox, int oy, int depth)
     }
     for (struct wbox *a = b->abs_chain; a; a = a->abs_next) if (!(a->flags & BF_FIXED)) extent(L, a, x, y, depth + 1);
 }
+static void mide_desplaza(struct wlay *L);
 void wl_layout(struct wlay *L, int vw, int vh)
 {
     if (!L || !L->d) return;
@@ -1854,6 +1861,7 @@ void wl_layout(struct wlay *L, int vw, int vh)
     root->mt_eff = root->mt; root->top_abs = 0;
     lay_bfc(L, root);
     svg_fuera_pon(L);                                                 /* SOMA_979 */
+    mide_desplaza(L);                                                 /* SOMA_988 */
     extent(L, root, 0, 0, 0);
     if (root->y + root->h + root->mb > L->doc_h) L->doc_h = root->y + root->h + root->mb;
     /* fondo del lienzo: el del html o, si no tiene, el del body */
@@ -1864,7 +1872,7 @@ void wl_layout(struct wlay *L, int vw, int vh)
 }
 
 /* ============================== pintado ============================== */
-struct wpt { struct wlay *L; int cx0, cy0, cx1, cy1; int tx0, ty0, tx1, ty1, st, sb; /* SOMA_978: el trozo entero que se pinta; la vista de los pegajosos */ int scx, scy; uint32_t bg; int vx, vy; /* SOMA_181: origen del visor en pantalla */ };
+struct wpt { struct wlay *L; int cx0, cy0, cx1, cy1; int tx0, ty0, tx1, ty1, st, sb, sl, sr; /* SOMA_978: el trozo entero que se pinta; la vista de los pegajosos */ int scx, scy; uint32_t bg; int vx, vy; /* SOMA_181: origen del visor en pantalla */ };
 
 static uint32_t mul_alpha(uint32_t c, int alpha)
 {
@@ -2375,6 +2383,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
 }
 
 /* SOMA_181: desplazamiento interno de cajas con overflow */
+int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);
 static int box_scroll_max(const struct wbox *b)
 {
     const struct wstyle *s = b->st;
@@ -2382,6 +2391,7 @@ static int box_scroll_max(const struct wbox *b)
     if (!s || (b->flags & BF_ANON) || b->kind == BK_REPL || s->overflow_y == 0 || b->node == 0 || wl181_off()) return 0;
     int m = b->sch - b->cont_h; return m > 0 ? m : 0;
 }
+static int box_scrollx(const struct wbox *b); static int box_scrollx_max(const struct wbox *b); static int sticky_dx(const struct wbox *b, int x, int xi, int xf); static void barras_pinta(struct wpt *P, const struct wbox *b, int x, int y);   /* SOMA_988 (web_desplaza.inc) */
 static int box_scroll(const struct wbox *b)
 {
     int m = box_scroll_max(b); if (m <= 0 || !b->node) return 0;
@@ -2449,6 +2459,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
             } else if (raw < 0) { if (-raw < L->fij_hi) L->fij_hi = -raw; }
             else { if (room - raw > L->fij_lo) L->fij_lo = room - raw; y += room; }
         } else { if (L->capa && !anon && s->bottom.kind == LK_VAL) L->fij_mal = 1; y += sticky_dy(L, b, y, P->st, P->sb); }
+        x += sticky_dx(b, x, P->sl, P->sr);
     }
     int a2 = (s && !anon && s->opacity < 255) ? alpha * s->opacity / 255 : alpha;
     if (a2 <= 0) return;
@@ -2502,7 +2513,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     }
     if (b->ln) pinta_capas(P, b, 1, a2, depth);                          /* SOMA_978: las de z-index negativo, entre su fondo y su contenido */
     if (s && !anon && b != L->root && box_scroll_max(b)) { P->st = y + b->bt; P->sb = y + b->h - b->bb; }
-    int bsc = box_scroll(b); int y0 = y; y -= bsc;   /* SOMA_181: el contenido sube al desplazar */
+    if (s && !anon && b != L->root && box_scrollx_max(b)) { P->sl = x + b->bl; P->sr = x + b->w - b->br; }
+    int bsc = box_scroll(b); int y0 = y, x0 = x; y -= bsc; x -= box_scrollx(b);   /* SOMA_181: el contenido sube al desplazar */
     if (b->kind == BK_REPL) { if (vis && !s_solo_texto) paint_ctl(P, b, x, y, a2); }
     else {
         for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT)) && !c->ci) paint_box(P, c, x, y, a2, depth + 1);
@@ -2515,11 +2527,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     }
     if (L->cur_b == b && !s_solo_texto) cursor_pinta(P, b, x, y);       /* SOMA_969 */
     if (b->ln) pinta_capas(P, b, 0, a2, depth);
-    y = y0;
-    if (bsc || (box_scroll_max(b) > 0 && s->overflow_y == 2)) {   /* barra de desplazamiento fina */
-        int m = box_scroll_max(b), th = b->h - b->bt - b->bb, bh = wmax(16, (int)((int64_t)th * b->cont_h / wmax(1, b->sch))), by = y + b->bt + (m > 0 ? (int)((int64_t)(th - bh) * bsc / m) : 0);
-        fillr(P, x + b->w - b->br - 7, by, 5, bh, 0x66808080u);
-    }
+    y = y0; x = x0;
+    if (s && !anon && vis && !s_solo_texto && b != L->root && b->kind != BK_REPL && (s->overflow_x == 2 || s->overflow_y == 2)) barras_pinta(P, b, x, y);
     *P = save; P->bg = save_bg; clip_apply(P);
     if (rec.px) rec_saca(&rec);
     if (s && !anon && vis && s->ol_s && !s_solo_texto && b->kind != BK_TROW) pinta_contorno(P, s, x, y, b->w, b->h, a2);
@@ -2563,7 +2572,7 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     const struct wstyle *s = b->st; int anon = (b->flags & BF_ANON) != 0;
     if (s && !anon && s->display == D_NONE) return 0;
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
-    if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->hit_vt, L->hit_vb);
+    if (s && !anon && s->position == P_STICKY) { y += sticky_dy(L, b, y, L->hit_vt, L->hit_vb); x += sticky_dx(b, x, L->hit_vl, L->hit_vr); }
     if (s && !anon && s->tf_cx && !wl181_off()) {                      /* SOMA_963: el punto, visto desde dentro de la caja girada */
         struct wmat m, v; if (wc_tf_matriz(s, b->w, b->h, 1, &m)) { if (!wc_mat_inv(&m, &v) || (s->no_dorso && m.dorso)) return 0; int64_t qx = px - x, qy = py - y; px = x + (int)((v.a * qx + v.c * qy + v.e) >> 16); py = y + (int)((v.b * qx + v.d * qy + v.f) >> 16); }
     }
@@ -2571,7 +2580,8 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     int clip = s && !anon && (s->overflow_x || s->overflow_y) && b != L->root;
     int inside = px >= x && px < x + b->w && py >= y && py < y + b->h;
     if (clip && !inside) return 0;
-    y -= box_scroll(b);   /* SOMA_181: los hijos de una caja desplazada */
+    if (s && !anon && b != L->root && box_scrollx_max(b)) { L->hit_vl = x + b->bl; L->hit_vr = x + b->w - b->br; }
+    y -= box_scroll(b); x -= box_scrollx(b);   /* SOMA_181: los hijos de una caja desplazada */
     if (s && !anon && s->visibility && !b->first && !b->items && !b->ln) return 0;
     struct wnode *r; if (b->ln && (r = mira_capas(L, b, 0, px, py, bo, depth))) return r;   /* SOMA_978: al reves de como se pinta */
     if (s && !anon && b != L->root && box_scroll_max(b)) { L->hit_vt = y + box_scroll(b) + b->bt; L->hit_vb = L->hit_vt + b->h - b->bt - b->bb; }
@@ -2597,21 +2607,24 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     if (inside && b == L->root) { if (bo) *bo = b; return b->node; }
     return 0;
 }
-int wl_inner_scroll(struct wlay *L, int px, int py, int dy)
+/* SOMA_988: d hacia abajo, o a la derecha con eje = 1. Las cajas con scroll-snap se paran en el siguiente punto */
+int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje)
 {
-    if (!L || !L->root || wl181_off() || !dy) return 0;
+    if (!L || !L->root || wl181_off() || !d) return 0;
     struct wbox *bx = 0; struct wnode *n = wl_hit(L, px, py, 0, &bx); (void)n;
     struct wbox *b = bx; if (!b && n && (n->flags & WNF_INDOC)) { struct wnode *e = n; while (e && !e->box) e = e->parent; b = e ? e->box : 0; }   /* SOMA_188: solo nodos del documento */
     for (int guard = 0; b && guard < 200; guard++) {
-        int m = box_scroll_max(b);
-        if (m > 0 && (b->st->overflow_y == 2 || b->kind == BK_REPL) && b->node) {
-            int cur = box_scroll(b), nv = cur + dy; if (nv < 0) nv = 0; if (nv > m) nv = m;
-            if (nv != cur) { b->node->scy = nv; L->inner_gen++; wd_rodo(L->d, b->node); return 1; }
+        int m = eje ? box_scrollx_max(b) : box_scroll_max(b);
+        if (m > 0 && ((eje ? b->st->overflow_x : b->st->overflow_y) == 2 || b->kind == BK_REPL) && b->node) {
+            int cur = eje ? box_scrollx(b) : box_scroll(b), nv = cur + d; if (nv < 0) nv = 0; if (nv > m) nv = m;
+            if (b->st->snap_t & 4) { int q = wl_engancha(L, b->node, eje, cur + (d > 0 ? 1 : -1), d > 0 ? 1 : -1); if (q != cur) nv = q; }
+            if (nv != cur) { if (eje) b->node->scx = nv; else b->node->scy = nv; L->inner_gen++; wd_rodo(L->d, b->node); return 1; }
         }
         b = (b->flags & BF_ABS) && b->abs_cb ? b->abs_cb : b->parent;
     }
     return 0;
 }
+int wl_inner_scroll(struct wlay *L, int px, int py, int dy) { return wl_inner_scroll2(L, px, py, dy, 0); }
 uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial + (L->d ? L->d->sel_gen : 0) : 0; }   /* SOMA_818_SELECCION: y la seleccion */   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
 /* SOMA_203: lo que el navegador aislado necesita saber de la pagina para desplazarla sin repintar: bit 0 = hay elementos fijos o
  * pegajosos (un fotograma corrido los moveria de sitio); bit 1 = hay cajas con desplazamiento propio (la rueda puede ser suya). */
@@ -2621,7 +2634,7 @@ int wl_scan_flags(struct wlay *L)
     if (!L || !L->d || !L->d->root) return 0;
     for (struct wnode *n = L->d->root; n && f != 3;) {
         if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY || n->st->bdf || n->st->mezcla)) f |= 1;
-        if ((n->flags & WNF_INDOC) && n->box && n->st && (n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) && box_scroll_max(n->box) > 0) f |= 2;
+        if ((n->flags & WNF_INDOC) && n->box && n->st && ((n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) ? box_scroll_max(n->box) > 0 || (n->st->overflow_x == 2 && box_scrollx_max(n->box) > 0) : 0)) f |= 2;
         if (n->first) { n = n->first; continue; }
         while (n && !n->next) n = n->parent;
         if (n) n = n->next;
@@ -2744,7 +2757,7 @@ static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_
     if (s && !anon && s->display == D_NONE) return 0;
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->scroll_y, L->scroll_y + (L->vista_h ? L->vista_h : L->vh));
-    y -= box_scroll(b);
+    y -= box_scroll(b); x -= box_scrollx(b);
     if (b->kind == BK_REPL || b->ctl) return 0;                 /* imagenes y controles de formulario: lo suyo lo llevan ellos */
     if (b->items && sw_items(L, b, x, y, depth, fn, ud)) return 1;
     for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && sw_box(L, c, x, y, depth + 1, fn, ud)) return 1;
@@ -3136,11 +3149,13 @@ static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int
     struct wbox *p = (b->flags & BF_ABS) ? (b->abs_cb ? b->abs_cb : L->root) : b->parent;
     if (!p) { *x = b->x; *y = b->y; return; }
     caja_pos(L, p, sy, x, y, fijo, prof + 1);
-    *x += b->x + b->rdx; *y += b->y + b->rdy - (p == L->root ? 0 : box_scroll(p));
+    *x += b->x + b->rdx - (p == L->root ? 0 : box_scrollx(p)); *y += b->y + b->rdy - (p == L->root ? 0 : box_scroll(p));
     if (b->st && b->st->position == P_STICKY && !(b->flags & BF_ANON)) {
         struct wbox *s = p; int vy = *fijo ? 0 : sy; while (s && s != L->root && !box_scroll_max(s)) s = (s->flags & BF_ABS) ? s->abs_cb : s->parent;
         int vb = vy + (L->vista_h ? L->vista_h : L->vh); if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); vy = ay + s->bt; vb = ay + s->h - s->bb; }
         *y += sticky_dy(L, b, *y, vy, vb);
+        for (s = p; s && s != L->root && !box_scrollx_max(s);) s = (s->flags & BF_ABS) ? s->abs_cb : s->parent;
+        if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); *x += sticky_dx(b, *x, ax + s->bl, ax + s->w - s->br); }
     }
 }
 int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
@@ -3152,12 +3167,12 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
     struct wbox *b = e->box; int bx, by, fijo = 0; caja_pos(L, b, sy, &bx, &by, &fijo, 0);
     /* wl_node_rect no cuenta desplazamientos: la diferencia entre su origen y el de aqui vale para lo que haya dentro */
     int ox, oy, ow, oh; (void)wl_node_rect(L, e, &ox, &oy, &ow, &oh); int dy = by - oy, dx = bx - ox;
-    if (e != n) dy -= box_scroll(b);
+    if (e != n) { dy -= box_scroll(b); dx -= box_scrollx(b); }
     c->x = x + dx - (fijo ? 0 : sx); c->y = y + dy - (fijo ? 0 : sy); c->w = w; c->h = h; c->propia = e == n;
     if (e == n) {
         c->bl = b->bl; c->bt = b->bt; c->br = b->br; c->bb = b->bb; c->pl = b->pl; c->pt = b->pt; c->pr = b->pr; c->pb = b->pb;
         c->cw = w - b->bl - b->br; c->ch = h - b->bt - b->bb; if (c->cw < 0) c->cw = 0; if (c->ch < 0) c->ch = 0;
-        int nat = b->sch + b->pt + b->pb; if (b->kind == BK_REPL && b->ctl == CTL_TEXTAREA) { nat = campo_alto(b) + b->pt + b->pb; c->sh = nat > c->ch ? nat : c->ch; c->sw = c->cw; } else { c->sw = c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch; }
+        int nat = b->sch + b->pt + b->pb; if (b->kind == BK_REPL && b->ctl == CTL_TEXTAREA) { nat = campo_alto(b) + b->pt + b->pb; c->sh = nat > c->ch ? nat : c->ch; c->sw = c->cw; } else { c->sw = b->scw > c->cw ? b->scw : c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch; }
     }
     int lx = c->x, ly = c->y;                                          /* offsetLeft y offsetTop no cuentan las transformaciones */
     /* SOMA_963_TRANSFORMA: el propio elemento y sus antepasados girados o escalados */
@@ -3187,11 +3202,12 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
         if (a->tag == WT_BODY || (a->st && a->st->position != P_STATIC) || ((!n->st || n->st->position == P_STATIC) && (a->tag == WT_TD || a->tag == WT_TH || a->tag == WT_TABLE))) {
             c->padre = a; int ax = 0, ay = 0, f2 = 0; if (a->box) caja_pos(L, a->box, sy, &ax, &ay, &f2, 0);
             if (a->tag == WT_BODY && (!a->st || a->st->position == P_STATIC)) { ax = ay = 0; f2 = 0; }
-            else if (a->box) { ax += a->box->bl; ay += a->box->bt - box_scroll(a->box); }
+            else if (a->box) { ax += a->box->bl - box_scrollx(a->box); ay += a->box->bt - box_scroll(a->box); }
             if (!f2) { ax -= sx; ay -= sy; }
             c->px = lx - ax; c->py = ly - ay; return 1;
         }
     }
     c->px = lx + (fijo ? 0 : sx); c->py = ly + (fijo ? 0 : sy); return 1;
 }
+#include "web_desplaza.inc"   /* SOMA_988_DESPLAZA */
 void wl_protege(struct wlay *L) { if (L && L->d == g_bus_doc) for (int i = 0; i < g_nbus; i++) wd_protege(L->d, g_bus[i].n); }   /* SOMA_980 */

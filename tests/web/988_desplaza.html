@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset=utf-8><title>988 desplaza</title><script src=comun.js></script>
+<style>body{margin:0;font:16px Arial}.s{width:300px;height:60px;overflow-x:auto;position:absolute;left:10px}.f{display:flex;gap:10px}.f>i{flex:0 0 150px;height:40px;background:tomato}
+#t th,#t td{min-width:100px;padding:0;height:20px} #t td:first-child{position:sticky;left:0;background:gold} #sn{scroll-snap-type:x mandatory} #sn>i{scroll-snap-align:start;flex:0 0 300px}</style>
+<div class="s f" id=b style="top:10px"><i></i><i></i><i></i><i id=u></i></div>
+<div class=s id=t style="top:90px;scrollbar-width:none"><table cellspacing=0><tr><td id=c1>a<td>b<td>c<td>d<td id=c5>e</table></div><table id=t3 cellspacing=0><tr><td style="min-width:120px;box-sizing:border-box">a<td style="max-width:40px;padding:0;overflow:hidden;white-space:nowrap">una frase larga</table>
+<div class=s id=d style="top:170px;overflow:auto"><div style="width:600px;height:200px"><button id=bo style="position:absolute;left:400px;top:0;width:50px;height:20px"></button></div></div>
+<div class="s f" id=sn style="top:250px;gap:0"><i></i><i></i><i></i></div>
+<div class=s id=h style="top:330px;overflow:hidden"><b style="position:absolute;left:500px;top:100px;width:10px;height:10px"></b></div>
+<pre style="position:absolute;top:400px" id=p1>x</pre><div style="font-size:1em;position:absolute;top:400px;left:300px"><code id=c>x</code></div>
+<div id=clip style="overflow-x:clip"></div><div id=hid style="overflow-x:hidden"></div><h2 id=an style="position:absolute;top:3000px;scroll-margin-top:50px">h</h2><div style="position:absolute;top:6000px;width:1px;height:1px"></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, m = function (e) { return [e.scrollWidth, e.scrollHeight, e.clientWidth]; };
+IG('fila', m(b), [630, 60, 300]); IG('dos ejes', m(d), [600, 200, 300]); IG('absoluto que se sale', m(h), [510, 110, 300]);
+b.scrollLeft = 9999; IG('hasta el final', [b.scrollLeft, Math.round(u.getBoundingClientRect().left)], [330, 160]); T('se apunta', document.elementFromPoint(170, 20) === u); b.scrollLeft = -5; IG('ni antes', b.scrollLeft, 0);
+u.scrollIntoView({ inline: 'center' }); IG('scrollIntoView', b.scrollLeft, 330); scrollTo(0, 0); b.scrollLeft = 0;
+t.scrollLeft = 150; IG('columna pegada', [Math.round(c1.getBoundingClientRect().left), Math.round(c5.getBoundingClientRect().left)], [10, 260]); T('se apunta la pegada', document.elementFromPoint(20, 100) === c1);
+b.scrollTo({ left: 100 }); IG('scrollTo', b.scrollLeft, 100); b.scrollBy({ left: 20 }); IG('scrollBy', b.scrollLeft, 120); b.scrollLeft = 0;
+IG('celdas', [].map.call(t3.rows[0].cells, function (c) { return c.offsetWidth; }), [120, 40]); var g = function (e) { return getComputedStyle(e); }; IG('overflow', [g(clip).overflowY, g(hid).overflowY, g(hid).overflowX, g(d).overflowX, g(t).scrollbarWidth, g(sn).scrollSnapType, g(sn.firstElementChild).scrollSnapAlign, g(an).scrollMarginTop], ['visible', 'auto', 'hidden', 'auto', 'none', 'x mandatory', 'start', '50px']);
+IG('letra de maquina', [g(p1).fontSize, g(c).fontSize], ['16px', '16px']); document.body.style.fontSize = '100%'; IG('y con tamano normal', [g(p1).fontSize, g(c).fontSize], ['13px', '13px']);
+A('rueda con Mayus', async function () { var n = 0; d.onscroll = function () { n++; }; await ORDEN('R 50 190 100'); await new Promise(function (s) { setTimeout(s, 400); }); IG('ancho', [d.scrollLeft, d.scrollTop], [100, 0]); T('avisa', n > 0); });
+A('enganche', async function () { await ORDEN('R 50 270 200'); await new Promise(function (s) { setTimeout(s, 900); }); IG('para en la segunda', sn.scrollLeft, 300); });
+A('ancla', async function () { location.hash = 'an'; await new Promise(function (s) { setTimeout(s, 200); }); IG('margen', Math.round(an.getBoundingClientRect().top), 50); });
+</script>

@@ -49,6 +49,16 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
     if (!rat_vivo(p->rat_en)) p->rat_en = 0;
     if (que == RAT_FUERA) { rat_sobre(p, 0); if (p->rat_en) rat_cambia(p, p->rat_en, 0, mods); p->rat_en = 0; p->rat_hay = 0; flush_nav(p); return 0; }
     if (que != RAT_MUEVE) { p->forced = 0; ensure_layout(p); }
+    /* SOMA_988: las barras de las cajas se cogen con el raton (y la pagina no se entera) */
+    if (que == RAT_PULSA && boton == 0 && !p->rat_cap) {
+        int eje, toma; struct wnode *q = wl_barra_en(p->lay, px, py, &eje, &toma);
+        if (q) { p->bar_n = q; p->bar_eje = (uint8_t)eje; p->bar_toma = toma; if (toma < 0) { (void)wl_barra_lleva(p->lay, q, eje, -1, px, py); (void)wl_barra_en(p->lay, px, py, &eje, &p->bar_toma); } p->rat_no = 1; return 1; }
+    }
+    if (p->bar_n) {
+        if (!rat_vivo(p->bar_n)) p->bar_n = 0;
+        else if (que == RAT_MUEVE) { (void)wl_barra_lleva(p->lay, p->bar_n, p->bar_eje, p->bar_toma, px, py); return 0; }
+        else if (que == RAT_SUELTA) { struct wnode *q = p->bar_n; int32_t *w = p->bar_eje ? &q->scx : &q->scy; p->bar_n = 0; p->rat_no = 0; int v = wl_engancha(p->lay, q, p->bar_eje, *w, 0); if (v != *w) { *w = v; wd_rodo(p->doc, q); } return 1; }
+    }
     struct wnode *n = rat_hit(p, px, py), *t = p->rat_cap ? p->rat_cap : n;
     rat_sobre(p, n);
     if (t != p->rat_en) { struct wnode *v = p->rat_en; p->rat_en = t; rat_cambia(p, v, t, mods); }
@@ -108,8 +118,10 @@ int wp_rueda(struct wpage *p, int px, int py, int dx, int dy, int mods)
     if (!p->lay || p->dead) return 0;
     struct wnode *n = rat_hit(p, px, py); if (!n) return 0;
     p->rat_x = px - p->sx; p->rat_y = py - p->sy; p->rat_xa = p->rat_x; p->rat_ya = p->rat_y; p->rat_dx = dx; p->rat_dy = dy;
+    if ((mods & 1) && dy && !dx) { dx = dy; dy = 0; p->rat_dx = dx; p->rat_dy = 0; }   /* SOMA_988: con Mayus, a lo ancho */
     int r = rat_ev(p, n, "wheel", 0, mods, 0, 0); p->rat_dx = p->rat_dy = 0; flush_nav(p);
-    return r || (!p->lay_busy && p->lay && wl_inner_scroll(p->lay, px, py, dy));
+    if (r || p->lay_busy || !p->lay) return r;
+    int hx = dx ? wl_inner_scroll2(p->lay, px, py, dx, 1) : 0, hy = dy ? wl_inner_scroll2(p->lay, px, py, dy, 0) : 0; return hx || hy || dx;
 }
 void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl)   /* de una vez (pruebas y teclado) */
 {

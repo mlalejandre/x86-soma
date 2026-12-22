@@ -34,6 +34,7 @@ struct wbox {
     int32_t *tcols; int32_t ncols;       /* tablas: anchos de columna */
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
     int32_t sch;                         /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
+    int32_t scw;                         /* SOMA_988: hasta donde llega lo de dentro, a lo ancho (sin el borde) */
     int32_t zi, def_h, cbh;
     int32_t mw, mcb, mh, mbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */
@@ -56,7 +57,7 @@ struct wlay {
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
     struct wsvgc *svgs; int svg_img;                       /* SOMA_979 (web_svgdom.inc): los <svg> de la pagina, con lo ya dibujado */
-    struct wbox *todas, *ultima, **ord; struct wcapa *ordt; int nord, ordcap, ord_ok, vista_h, hit_vt, hit_vb; uint32_t ord_est;   /* SOMA_978 */
+    struct wbox *todas, *ultima, **ord; struct wcapa *ordt; int nord, ordcap, ord_ok, vista_h, hit_vt, hit_vb, hit_vl, hit_vr; uint32_t ord_est;   /* SOMA_978 */
     int link_color_ok;
     int op_linea;                                       /* SOMA_976: hay elementos de linea con opacity */
     struct wnode *hover;
@@ -88,7 +89,8 @@ int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);
 /* SOMA_181: desplaza la caja con overflow bajo (px,py) (coordenadas de pagina); 1 si consumio el gesto */
-int wl_inner_scroll(struct wlay *L, int px, int py, int dy);
+int wl_inner_scroll(struct wlay *L, int px, int py, int dy); int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje);
+struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma); int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, int py); int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);   /* SOMA_988 (web_desplaza.inc) */
 uint32_t wl_inner_gen(const struct wlay *L);
 int wl_scan_flags(struct wlay *L);   /* SOMA_203 */
 int wl_node_scroll_max(struct wlay *L, struct wnode *n);

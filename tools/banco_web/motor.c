@@ -153,6 +153,7 @@ static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (a
     if (v[0] == '2') { pulsa(x, y); pulsa_n(x, y, 2); }
     if (v[0] == 'm') wp_mouse_move(P, x, y);
     if (v[0] == 'r') { if (!wp_rueda(P, x, y, 0, x2, 0)) wp_scroll_by(P, 0, x2); }
+    if (v[0] == 'R') (void)wp_rueda(P, x, y, 0, x2, 1);                     /* con Mayus: a lo ancho */
     if (v[0] == 'b') { wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 2, 0, 0); }
     if (v[0] == 'd') {
         y2 += sy; wp_mouse_move(P, x, y); (void)wp_raton(P, 1, x, y, 0, 0, 1); wp_sel(P, WSEL_START, x, y); corre(5);

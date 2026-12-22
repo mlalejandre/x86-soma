@@ -74,6 +74,7 @@ struct wpage {
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
     /* SOMA_964_ANIMACIONES (web_anim.inc): los elementos con transiciones o animaciones, los avisos por dar y el estado del reloj */
     struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t;
+    struct wnode *bar_n; int bar_toma; uint8_t bar_eje;   /* SOMA_988: la barra de una caja que se esta moviendo */
     int smil_n; uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */

@@ -982,6 +982,7 @@ al volver a una pestaña está tal como se dejó, con lo escrito y donde se iba 
 más webs hechas con Vue, Preact o componentes propios funcionan, porque encuentran cada propiedad donde la esperan (985); ver `docs/PARCHE_985_CLASES.md`.  <!-- SOMA_985_CLASES -->
 las webs hechas con Tailwind (Claude, ChatGPT y muchas más) se ven con sus estilos completos, el modo oscuro cambia al momento y los componentes web no mezclan sus estilos con la página (986); ver `docs/PARCHE_986_AMBITOS.md`.  <!-- SOMA_986_AMBITOS -->
 las ruedas de espera, los iconos que se dibujan solos y las animaciones escritas dentro de un SVG se mueven como en cualquier navegador (987); ver `docs/PARCHE_987_TRAZOS.md`.  <!-- SOMA_987_TRAZOS -->
+los bloques de código, las tablas anchas y las filas de tarjetas se desplazan de lado, con barras que se pueden coger con el ratón (988); ver `docs/PARCHE_988_DESPLAZA.md`.  <!-- SOMA_988_DESPLAZA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

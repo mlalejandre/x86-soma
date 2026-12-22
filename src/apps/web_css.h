@@ -86,6 +86,8 @@ struct wstyle {
     uint8_t serif;                /* SOMA_347_NAVEGADOR_SERIF: font-family con serifa (heredado) */
     uint8_t wfam, wface;          /* SOMA_348_FUENTES_WEB: familia de @font-face (1..N, 0 = ninguna; heredada) y cara cargada que le toca (0 = aun no) */
     uint8_t sin_ap, resize, campo_auto; uint32_t acento;   /* SOMA_972: appearance:none; resize (1 none, 2 vertical, 3 horizontal); field-sizing:content; accent-color (heredado; 0 = el de siempre) */
+    uint8_t fmono, fs_abs;        /* SOMA_988: font-family: monospace a secas; tamano de letra fijo (heredados) */
+    uint8_t sin_barra, barra_fina, snap_t, snap_al, ov_clip, ov_scr, suave; uint32_t barra_c; struct wlen snap_pt, snap_pl, snap_mt, snap_ml;   /* SOMA_988: scrollbar-width y -color (heredado); scroll-snap-type (1 x, 2 y, 4 mandatory) y -align (2 bits por eje); scroll-padding y scroll-margin; overflow: clip */
     uint8_t no_sel;               /* SOMA_970: user-select:none (heredado) */
     uint8_t no_ptr;               /* SOMA_188: pointer-events:none (heredado): el elemento no recibe clics; sus hijos con auto si */
     struct wnode *pse[2];

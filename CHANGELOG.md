@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_987_TRAZOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_988_DESPLAZA -->
+### Las cajas de la página se desplazan también a lo ancho (988)
+- Lo que no cabe a lo ancho se desplaza: bloques de código largos, tablas, carruseles y filas de tarjetas. Antes se quedaba cortado y no había forma de verlo.
+- Con Mayúsculas y la rueda se mueve de lado, y las barras de las cajas se cogen y se arrastran con el ratón, en los dos sentidos.
+- `scrollLeft`, `scrollWidth`, `scrollTo`, `scrollBy` y `scrollIntoView` funcionan a lo ancho, también con movimiento suave.
+- La primera columna de una tabla puede quedarse pegada (`position: sticky` con `left` o `right`).
+- Los carruseles se paran en cada tarjeta (`scroll-snap`).
+- Los enlaces a un apartado respetan el hueco que pide la página (`scroll-margin-top`, `scroll-padding-top`), para que no quede debajo de una cabecera fija.
+- Las celdas de las tablas respetan `min-width` y `max-width`.
+- `<pre>` y `<code>` tienen el tamaño de letra de los demás navegadores: 16 px si la página fija el suyo, y 13 px si no.
+- Detalle: `docs/PARCHE_988_DESPLAZA.md`.
+
+<!-- SOMA_987_TRAZOS -->
 ### Los dibujos SVG se mueven: ruedas de espera, trazos y formas (987)
 - Se animan con CSS las propiedades de los dibujos: `stroke-dasharray` y `stroke-dashoffset` (casi todas las ruedas de espera, como la de Material), `fill`, `stroke`, `r`, `cx`, `d`, opacidades... Antes saltaban de golpe o no se movían.
 - Funcionan las animaciones escritas dentro del dibujo: `<animate>`, `<animateTransform>`, `<animateMotion>` y `<set>`, con comienzos encadenados (`a.end+0.2s`), al pulsar, curvas, repeticiones y `beginElement()`.

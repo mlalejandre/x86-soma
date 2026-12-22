@@ -43,19 +43,27 @@
       var m = q === g ? doc.documentElement.scrollHeight - g.innerHeight : q.scrollHeight - q.clientHeight; y = Math.max(0, Math.min(y, m)); suave.set(q, { de: de, a: y, t0: ahora(), pon: pon, d: Math.min(600, 180 + Math.abs(y - de) / 4) }); pide(1);
     } else { suave.delete(q); pon(Math.max(0, y)); }
   }
+  var ejeX = new WeakMap(); function llevaX(q, x, modo) {                   // SOMA_988: a lo ancho, dentro de una caja
+    var k = ejeX.get(q), pon = function (v) { q.scrollLeft = v; }; if (!k) ejeX.set(q, k = {}); x = Math.max(0, Math.min(x, q.scrollWidth - q.clientWidth));
+    if (modo == 'smooth' || (modo != 'instant' && g.getComputedStyle(q).scrollBehavior == 'smooth')) { suave.set(k, { de: q.scrollLeft, a: x, t0: ahora(), pon: pon, d: Math.min(600, 180 + Math.abs(x - q.scrollLeft) / 4) }); pide(1); } else { suave.delete(k); pon(x); }
+  }
   function opc(a, b, q, rel) {
     var x, y, m; if (a && typeof a == 'object') { x = a.left; y = a.top; m = a.behavior; } else { x = a; y = b; }
     var y0 = q === g ? g.scrollY : q.scrollTop, x0 = q === g ? g.scrollX : q.scrollLeft; y = y === undefined ? y0 : (rel ? y0 : 0) + (+y || 0); x = x === undefined ? x0 : (rel ? x0 : 0) + (+x || 0);
-    if (q !== g && x != x0) q.scrollLeft = x; lleva(q, y, m, q === g ? x : undefined);
+    if (q !== g && x != x0) llevaX(q, x, m); lleva(q, y, m, q === g ? x : undefined);
   }
   g.scrollTo = g.scroll = function scrollTo(a, b) { opc(a, b, g, false); }; g.scrollBy = function scrollBy(a, b) { opc(a, b, g, true); };
   var EP = g.Element.prototype, raiz = function (e) { return e === doc.documentElement || e === doc.body ? g : e; };
   hide(EP, 'scrollTo', { scrollTo(a, b) { opc(a, b, raiz(this), false); } }.scrollTo); hide(EP, 'scroll', EP.scrollTo); hide(EP, 'scrollBy', { scrollBy(a, b) { opc(a, b, raiz(this), true); } }.scrollBy);
   hide(EP, 'scrollIntoView', { scrollIntoView(o) {
     var bl = o === false ? 'end' : o && typeof o == 'object' ? o.block || 'start' : 'start', m = o && typeof o == 'object' ? o.behavior : undefined, e = this, cs = g.getComputedStyle(e), mt = parseFloat(cs.scrollMarginTop) || 0, mb = parseFloat(cs.scrollMarginBottom) || 0;
-    var c = caja(e); if (!c) return; var y = c[1] - mt, h = c[3] + mt + mb;
+    var c = caja(e); if (!c) return; var y = c[1] - mt, h = c[3] + mt + mb, bi = o && typeof o == 'object' && o.inline || 'nearest', ml = parseFloat(cs.scrollMarginLeft) || 0, x = c[0] - ml, w = c[2] + ml;
+    for (var f = e.parentElement; f && f !== doc.body && f !== doc.documentElement; f = f.parentElement) if (f.scrollWidth > f.clientWidth + 1 && g.getComputedStyle(f).overflowX != 'visible') {   /* SOMA_988: tambien a lo ancho */
+      var fb = caja(f), iz = fb[0] + f.clientLeft + (parseFloat(g.getComputedStyle(f).scrollPaddingLeft) || 0), an = f.clientWidth, dx = bi == 'start' ? x - iz : bi == 'center' ? x + w / 2 - iz - an / 2 : bi == 'end' ? x + w - iz - an : x < iz ? x - iz : x + w > iz + an ? Math.min(x + w - iz - an, x - iz) : 0, a0 = f.scrollLeft;
+      if (Math.abs(dx) >= 1) { llevaX(f, a0 + dx, m); x -= Math.max(0, Math.min(a0 + dx, f.scrollWidth - an)) - a0; }
+    }
     for (var s = rueda(e); ; s = rueda(s)) {
-      var b = s ? caja(s) : null, top = s ? b[1] + s.clientTop : 0, alto = s ? s.clientHeight : g.innerHeight, d = 0, cerca = bl == 'nearest';
+      var b = s ? caja(s) : null, pad = parseFloat(g.getComputedStyle(s || doc.documentElement).scrollPaddingTop) || 0, top = (s ? b[1] + s.clientTop : 0) + pad, alto = (s ? s.clientHeight : g.innerHeight) - pad, d = 0, cerca = bl == 'nearest';
       if (cerca) d = y < top ? y - top : y + h > top + alto ? Math.min(y + h - top - alto, y - top) : 0; else d = bl == 'center' ? y + h / 2 - top - alto / 2 : bl == 'end' ? y + h - top - alto : y - top;
       var q = s || g, antes = s ? s.scrollTop : g.scrollY, tope = s ? s.scrollHeight - s.clientHeight : doc.documentElement.scrollHeight - g.innerHeight, fin = Math.max(0, Math.min(antes + d, tope)); if (Math.abs(fin - antes) >= 1) lleva(q, fin, m);
       if (!s) break; y -= fin - antes;

@@ -972,10 +972,12 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         { const struct wnode *a = n->parent; while (a && a->type == WN_ELEM) a = a->parent; if (!a || a->type != WN_DOC) return jnull(); }
         { struct wlcaja c; if (HOST(rt) && HOST(rt)->caja) return HOST(rt)->caja(HOST(rt)->ud, n, &c) && c.padre ? W(rt, c.padre) : jnull(); }   /* SOMA_962_VISTA */
         return W(rt, DOC(rt)->body);
-    case P_SCROLLT: case P_SCROLLL: if (set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) { int64_t v = f64_to_i64(js_tonum(rt, a0)); { int32_t antes = n->scy, nv = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; struct wlcaja c;
-            if (HOST(rt) && HOST(rt)->caja) { int m = HOST(rt)->caja(HOST(rt)->ud, n, &c) ? c.sh - c.ch : 0; if (nv > m) nv = m; }   /* SOMA_962: como mucho hasta el final, y avisa con "scroll" */
-            n->scy = nv; if (nv != antes) wd_rodo(DOC(rt), n); } return jundef(); }
-        if (!set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) return jint(n->scy);   /* SOMA_181: scrollTop de cajas con overflow */
+    case P_SCROLLT: case P_SCROLLL: if (n != DOC(rt)->body && n != DOC(rt)->html) {   /* SOMA_181, SOMA_962 y SOMA_988: de cajas con overflow; como mucho hasta el final, y avisa con "scroll" */
+            int32_t *w = magic == P_SCROLLT ? &n->scy : &n->scx; struct wlcaja c; int hay = HOST(rt) && HOST(rt)->caja, m = hay && HOST(rt)->caja(HOST(rt)->ud, n, &c) ? (magic == P_SCROLLT ? c.sh - c.ch : c.sw - c.cw) : 0;
+            if (hay && n->st && !(magic == P_SCROLLT ? n->st->overflow_y : n->st->overflow_x) && n->tag != WT_TEXTAREA && n->tag != WT_SELECT) m = 0;
+            if (!set) return jint(hay && *w > m ? m : *w);
+            int64_t v = f64_to_i64(js_tonum(rt, a0)); int32_t nv = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; if (hay && nv > m) nv = m;
+            if (nv != *w) { *w = nv; wd_rodo(DOC(rt), n); } return jundef(); }
         if (set) { if (n == DOC(rt)->body || n == DOC(rt)->html) { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (HOST(rt)->scroll_to) HOST(rt)->scroll_to(HOST(rt)->ud, magic == P_SCROLLL ? (int)f64_to_i64(js_tonum(rt, a0)) : sx, magic == P_SCROLLT ? (int)f64_to_i64(js_tonum(rt, a0)) : sy); } return jundef(); }
         { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (n == DOC(rt)->body || n == DOC(rt)->html) return jint(magic == P_SCROLLT ? sy : sx); return jint(0); }
     case P_TABINDEX: if (set) { const char *old = wd_attr(n, "tabindex");

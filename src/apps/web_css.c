@@ -356,7 +356,8 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image") X(MASK_SIZE,"mask-size") X(MASK_POSITION,"mask-position") X(MASK_REPEAT,"mask-repeat") X(MASK_ORIGIN,"mask-origin") X(MASK_CLIP,"mask-clip") X(MASK_COMPOSITE,"mask-composite") X(TEXT_SHADOW,"text-shadow") \
  X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(STROKE_LINECAP,"stroke-linecap") X(STROKE_LINEJOIN,"stroke-linejoin") X(STROKE_MITERLIMIT,"stroke-miterlimit") X(STROKE_DASHARRAY,"stroke-dasharray") X(STROKE_DASHOFFSET,"stroke-dashoffset") \
  X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(TEXT_ANCHOR,"text-anchor") X(DOMINANT_BASELINE,"dominant-baseline") X(ALIGNMENT_BASELINE,"alignment-baseline") X(STOP_COLOR,"stop-color") X(STOP_OPACITY,"stop-opacity") X(PAINT_ORDER,"paint-order") \
- X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */   /* SOMA_534_COLUMNAS */
+ X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */ \
+ X(SCROLLBAR_WIDTH,"scrollbar-width") X(SCROLLBAR_COLOR,"scrollbar-color") X(SCROLL_SNAP_TYPE,"scroll-snap-type") X(SCROLL_SNAP_ALIGN,"scroll-snap-align") X(SCROLL_PADDING,"scroll-padding") X(SCROLL_PADDING_TOP,"scroll-padding-top") X(SCROLL_PADDING_LEFT,"scroll-padding-left") X(SCROLL_MARGIN,"scroll-margin") X(SCROLL_MARGIN_TOP,"scroll-margin-top") X(SCROLL_MARGIN_LEFT,"scroll-margin-left") X(SCROLL_BEHAVIOR,"scroll-behavior")   /* SOMA_988 */   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
 enum { PR_NONE = 0,
 #define X(a, b) PR_##a,
@@ -687,7 +688,14 @@ static int web_family(struct wcss *c, const char *v, uint32_t vl)
     return 0;
 }
 static void set_family(struct wstyle *st, const char *v, uint32_t vl) { int k = family_kind(v, vl); st->mono = (uint8_t)(k == 1); st->serif = (uint8_t)(k == 2); }
-static void set_family_c(struct wcss *c, struct wstyle *st, const char *v, uint32_t vl) { set_family(st, v, vl); st->wfam = (uint8_t)web_family(c, v, vl); }
+static void set_family_c(struct wcss *c, struct wstyle *st, const char *v, uint32_t vl) { set_family(st, v, vl); st->wfam = (uint8_t)web_family(c, v, vl); while (vl && wu_isspace(v[vl - 1])) vl--; while (vl && wu_isspace(*v)) { v++; vl--; } st->fmono = is_kw(v, vl, "monospace"); }
+/* SOMA_988: el tamano es fijo (px, pt, vw...)? Con em, %, rem o una palabra, `font-family: monospace` a secas lo encoge a 13/16, como en los demas navegadores */
+static void fs_tipo(struct wstyle *st, const struct wstyle *par, const char *t, uint32_t n)
+{
+    if (n) st->fs_abs = par->fs_abs;
+    if (!n || is_kw(t, n, "smaller") || is_kw(t, n, "larger") || t[n - 1] == '%' || (n > 2 && wu_isalpha(t[0]) == 0 && t[n - 1] == 'm' && t[n - 2] == 'e')) return;
+    st->fs_abs = !wu_isalpha(t[0]) || t[n - 1] == ')';
+}
 
 static int font_size_of(struct actx *a, const char *t, uint32_t n, int *out)
 {
@@ -723,7 +731,7 @@ static void apply_font_shorthand(struct actx *a, struct wstyle *st, const char *
         if (tl == 3 && wu_isdigit(ts[0]) && wu_isdigit(ts[1]) && wu_isdigit(ts[2])) { st->bold = wu_atoi(ts) > 500; continue; }   /* SOMA_347: 599, 650... */
         if (!got_size) {
             const char *sl = ts; while (sl < ts + tl && *sl != '/') sl++;
-            int px; if (font_size_of(a, ts, (uint32_t)(sl - ts), &px)) {
+            int px; if (font_size_of(a, ts, (uint32_t)(sl - ts), &px)) { fs_tipo(st, a->par, ts, (uint32_t)(sl - ts));
                 st->font_px = (int16_t)(px < 1 ? 1 : (px > 400 ? 400 : px)); a->lc.font_px = st->font_px; got_size = 1;
                 if (sl < ts + tl) apply_lh(a, st, sl + 1, (uint32_t)(ts + tl - sl - 1));
                 continue;
@@ -960,6 +968,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_OVERFLOW: case PR_OVERFLOW_X: case PR_OVERFLOW_Y: {
         const char *p = next_tok(v, v + vl, &ts, &tl); if (!p) return;
         uint8_t o = (is_kw(ts, tl, "hidden") || is_kw(ts, tl, "clip")) ? 1 : (is_kw(ts, tl, "scroll") || is_kw(ts, tl, "auto")) ? 2 : 0;
+        int cl = is_kw(ts, tl, "clip"); if (prop != PR_OVERFLOW_Y) st->ov_clip = (uint8_t)((st->ov_clip & 2) | cl); if (prop != PR_OVERFLOW_X) st->ov_clip = (uint8_t)((st->ov_clip & 1) | cl << 1);
+        int sc = is_kw(ts, tl, "scroll"); if (prop != PR_OVERFLOW_Y) st->ov_scr = (uint8_t)((st->ov_scr & 2) | sc); if (prop != PR_OVERFLOW_X) st->ov_scr = (uint8_t)((st->ov_scr & 1) | sc << 1);
         if (prop != PR_OVERFLOW_Y) st->overflow_x = o;
         if (prop != PR_OVERFLOW_X) st->overflow_y = o;
         if (prop == PR_OVERFLOW && next_tok(p, v + vl, &ts, &tl)) st->overflow_y = (is_kw(ts, tl, "hidden") || is_kw(ts, tl, "clip")) ? 1 : (is_kw(ts, tl, "scroll") || is_kw(ts, tl, "auto")) ? 2 : 0;
@@ -1121,7 +1131,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_JUSTIFY_ITEMS) st->justify_items = m; else st->justify_self = m;
         return; }
     case PR_COLOR: { uint32_t c = tok_color(v, vl, par->color, &ok); if (ok) st->color = c; return; }
-    case PR_FONT_SIZE: { int px; if (font_size_of(a, v, vl, &px)) { st->font_px = (int16_t)(px < 1 ? 1 : (px > 400 ? 400 : px)); st->fs_zero = (uint8_t)(px < 1 && !g_wl181_off); a->lc.font_px = st->font_px; } return; }
+    case PR_FONT_SIZE: { int px; if (font_size_of(a, v, vl, &px)) { fs_tipo(st, a->par, v, vl); st->font_px = (int16_t)(px < 1 ? 1 : (px > 400 ? 400 : px)); st->fs_zero = (uint8_t)(px < 1 && !g_wl181_off); a->lc.font_px = st->font_px; } return; }
     case PR_FONT_WEIGHT: if (is_kw(v, vl, "bold") || is_kw(v, vl, "bolder")) st->bold = 1; else if (is_kw(v, vl, "normal") || is_kw(v, vl, "lighter")) st->bold = 0; else st->bold = wu_atoi(v) > 500; return;   /* SOMA_347: con solo regular y negrita, CSS elige la negrita para pesos > 500 (599, 650...) */
     case PR_FONT_STYLE: st->italic = is_kw(v, vl, "italic") || is_kw(v, vl, "oblique"); return;
     case PR_FONT_FAMILY: set_family_c(a->c, st, v, vl); return;
@@ -1244,6 +1254,17 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_ACCENT_COLOR: { int ok; char t[64]; uint32_t k = vl < sizeof t - 1 ? vl : sizeof t - 1; memcpy(t, v, k); t[k] = 0; uint32_t q = wc_parse_color(t, &ok); st->acento = ok && !is_kw(v, vl, "auto") ? q | 0xFF000000u : 0; return; }
     case PR_RESIZE: st->resize = is_kw(v, vl, "none") ? 1 : is_kw(v, vl, "vertical") ? 2 : is_kw(v, vl, "horizontal") ? 3 : 0; return;
     case PR_FIELD_SIZING: st->campo_auto = is_kw(v, vl, "content"); return;
+    /* SOMA_988_DESPLAZA */
+    case PR_SCROLL_BEHAVIOR: st->suave = is_kw(v, vl, "smooth"); return;
+    case PR_SCROLLBAR_WIDTH: st->sin_barra = is_kw(v, vl, "none"); st->barra_fina = is_kw(v, vl, "thin"); return;
+    case PR_SCROLLBAR_COLOR: { int ok = 0; const char *p = next_tok(v, v + vl, &ts, &tl); uint32_t c = 0; if (p) { char b[80]; if (tl < sizeof b) { memcpy(b, ts, tl); b[tl] = 0; c = wc_parse_color(b, &ok); } } st->barra_c = ok ? c : 0; return; }
+    case PR_SCROLL_SNAP_TYPE: { uint8_t q = 0; const char *p = v, *e = v + vl; while ((p = next_tok(p, e, &ts, &tl))) { if (is_kw(ts, tl, "x") || is_kw(ts, tl, "inline")) q |= 1; else if (is_kw(ts, tl, "y") || is_kw(ts, tl, "block")) q |= 2; else if (is_kw(ts, tl, "both")) q |= 3; else if (is_kw(ts, tl, "mandatory")) q |= 4; } st->snap_t = q; return; }
+    case PR_SCROLL_SNAP_ALIGN: { int k = 0, n = 0, r[2] = { 0, 0 }; const char *p = v, *e = v + vl; while (n < 2 && (p = next_tok(p, e, &ts, &tl))) { k = is_kw(ts, tl, "start") ? 1 : is_kw(ts, tl, "center") ? 2 : is_kw(ts, tl, "end") ? 3 : 0; r[n++] = k; } if (n == 1) r[1] = r[0]; st->snap_al = (uint8_t)(r[1] | r[0] << 2); return; }
+    case PR_SCROLL_PADDING: case PR_SCROLL_MARGIN: { struct wlen q[4]; int n = 0; const char *p = v, *e = v + vl; while (n < 4 && (p = next_tok(p, e, &ts, &tl))) if (!parse_len(ts, tl, &a->lc, &q[n++], 0)) return; if (!n) return; struct wlen iz = n == 4 ? q[3] : n > 1 ? q[1] : q[0]; if (prop == PR_SCROLL_PADDING) { st->snap_pt = q[0]; st->snap_pl = iz; } else { st->snap_mt = q[0]; st->snap_ml = iz; } return; }
+    case PR_SCROLL_PADDING_TOP: if (parse_len(v, vl, &a->lc, &l, 0)) st->snap_pt = l; return;
+    case PR_SCROLL_PADDING_LEFT: if (parse_len(v, vl, &a->lc, &l, 0)) st->snap_pl = l; return;
+    case PR_SCROLL_MARGIN_TOP: if (parse_len(v, vl, &a->lc, &l, 0)) st->snap_mt = l; return;
+    case PR_SCROLL_MARGIN_LEFT: if (parse_len(v, vl, &a->lc, &l, 0)) st->snap_ml = l; return;
     case PR_USER_SELECT: st->no_sel = is_kw(v, vl, "none"); return;   /* SOMA_970 */
     case PR_POINTER_EVENTS: st->no_ptr = is_kw(v, vl, "none"); return;   /* SOMA_188 */
     case PR_FILL: case PR_STROKE: {   /* SOMA_188: color de iconos SVG desde CSS */
@@ -2343,11 +2364,11 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->top.kind = st->right.kind = st->bottom.kind = st->left.kind = LK_AUTO;
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
-    st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->wface = 0;
+    st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->wface = 0;
     st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
-    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
+    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
     for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */
@@ -2411,9 +2432,9 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 const struct wdecl *d = &dl[k];
                 if ((d->imp != 0) != (important != 0)) continue;
                 int is_custom = d->prop == PR_CUSTOM;
-                int is_font = d->prop == PR_FONT_SIZE || d->prop == PR_FONT;
+                int is_font = d->prop == PR_FONT_SIZE || d->prop == PR_FONT, fam = d->prop == PR_FONT_FAMILY;
                 if ((sweep == 0) != is_custom) { if (sweep == 0 || is_custom) continue; }
-                if (sweep == 1 && !is_font) continue;
+                if (sweep == 1 && !is_font && !fam) continue;
                 if (sweep == 2 && (is_font || is_custom)) continue;
                 if (sweep == 1 && d->prop == PR_FONT) { fi = i; fk = k; }
                 if (sweep == 2 && fi >= 0 && (i < fi || (i == fi && k < fk)) && (d->prop == PR_FONT_FAMILY || d->prop == PR_FONT_WEIGHT || d->prop == PR_FONT_STYLE || d->prop == PR_LINE_HEIGHT)) continue;
@@ -2423,6 +2444,7 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 else { int save = a->lc.font_px; a->lc.font_px = st->font_px; apply_decl(c, st, a, d); a->lc.font_px = save; }
             }
         }
+        if (sweep == 1 && !important && st->fmono != a->par->fmono && !st->fs_abs && !st->fs_zero) { st->font_px = (int16_t)(st->fmono ? (st->font_px * 13 + 8) / 16 : (st->font_px * 16 + 6) / 13); a->lc.font_px = st->font_px; }   /* SOMA_988 */
     }
 }
 
@@ -2843,6 +2865,8 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         else if (st->pse[pk] && st->pse[pk]->st) st->pse[pk]->st->display = D_NONE;
     }
     st->dis0 = st->display;
+    /* SOMA_988: si un eje recorta, el otro no puede quedarse en visible: pasa a auto (salvo con clip) */
+    if (n->tag != WT_HTML && n->tag != WT_BODY) { if (st->overflow_x && !st->overflow_y && !(st->ov_clip & 1)) st->overflow_y = 2; else if (st->overflow_y && !st->overflow_x && !(st->ov_clip & 2)) st->overflow_x = 2; }
     /* flotantes y posicion absoluta bloquean el display */
     if ((st->floating || st->position == P_ABSOLUTE || st->position == P_FIXED) && st->display != D_NONE) {
         if (st->display == D_INLINE || st->display == D_INLINE_BLOCK) st->display = D_BLOCK;
