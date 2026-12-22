@@ -5,7 +5,12 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_956_PRUEBAS_AL_DIA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_957_MAC_947 -->
+### La prueba del 947 no compilaba en el Mac (957)
+- `test_ventana_recortada_947` no compilaba en el Mac y `publicar.py` no dejaba subir nada. En ARM se omite, como las otras pruebas atadas a x86.
+- Detalle: `docs/PARCHE_957_MAC_947.md`.
+
+<!-- SOMA_956_PRUEBAS_AL_DIA -->
 ### Dos pruebas que se habían quedado atrás (956)
 - `test_pestanas_822` fallaba desde el 942 (las pestañas cerradas pasaron a `nav_cerradas.h`) y `test_copias_933` desde el 946. El sistema
   estaba bien; las pruebas, no.

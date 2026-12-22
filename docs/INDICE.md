@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-770 documentos.
+771 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 957 | [la prueba del 947 no compilaba en el Mac](PARCHE_957_MAC_947.md) |
 | 956 | [dos pruebas que se habían quedado atrás](PARCHE_956_PRUEBAS_AL_DIA.md) |
 | 955 | [usar SOMA desde fuera para probar cada parche](PARCHE_955_SOMA_VIVA.md) |
 | 954 | [el pendrive se suelta y la pantalla se bloquea](PARCHE_954_LLAVE.md) |
