@@ -1333,7 +1333,7 @@ static int mc_split_ok(const struct wbox *c)
     if (!c->first && !c->nfrags) return 0;
     if (c->flags & BF_ANON) return 1;
     const struct wstyle *s = c->st; if (!s) return 0;
-    if (has_visual(s) || s->brk_avoid || s->display == D_LIST_ITEM || s->shadow_color || s->ish_color || s->position == P_STICKY || s->opacity < 255) return 0;
+    if (has_visual(s) || s->brk_avoid || s->display == D_LIST_ITEM || s->shadow_color || s->ish_color || s->position == P_STICKY || s->opacity < 255 || s->capa) return 0;
     return c->rdx == 0 && c->rdy == 0;
 }
 /* lineas de una caja con contenido en linea: intervalos de los fragmentos y atomos, ordenados y fundidos */
@@ -1954,17 +1954,20 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
             else if (t.kind == LK_FR) { kind[r] = 2; fr[r] = t.px; frsum += t.px; rh[r] = 0; }
             else rh[r] = 0;
         }
-        for (int i = 0; i < n; i++) if (pc[i * 4 + 3] == 1) { struct wbox *c = its[i]; int r = pc[i * 4]; int oh = c->h + c->mt + c->mb; if (kind[r] != 1 && oh > rh[r]) rh[r] = oh; }
+        int *piso = (int *)kmalloc(sizeof(int) * (size_t)(nrows + 1)); if (piso) memset(piso, 0, sizeof(int) * (size_t)(nrows + 1));   /* SOMA_964: el minimo de cada fila fr: el contenido, salvo que se recorte (overflow) */
+        for (int i = 0; i < n; i++) if (pc[i * 4 + 3] == 1) { struct wbox *c = its[i]; int r = pc[i * 4]; int oh = c->h + c->mt + c->mb; if (kind[r] != 1 && oh > rh[r]) rh[r] = oh; if (piso && !c->st->overflow_y && oh > piso[r]) piso[r] = oh; }
         for (int i = 0; i < n; i++) if (pc[i * 4 + 3] > 1) {            /* elementos de varias filas: el deficit va a la ultima fila no fija */
             struct wbox *c = its[i]; int r0 = pc[i * 4], rs = pc[i * 4 + 3], oh = c->h + c->mt + c->mb, sum = gapr * (rs - 1);
             for (int r = r0; r < r0 + rs && r < nrows; r++) sum += rh[r];
             if (sum < oh) { int last = r0; for (int r = r0; r < r0 + rs && r < nrows; r++) if (kind[r] != 1) last = r; if (kind[last] != 1) rh[last] += oh - sum; }
         }
         for (int r = 0; r < nrows; r++) if (kind[r] == 1) fixed_h += rh[r]; else if (kind[r] == 0) fixed_h += rh[r]; else fixed_h += 0;
-        if (frsum > 0) {
-            int rem = target >= 0 ? target - fixed_h - gapr * (nrows - 1) : 0;
-            for (int r = 0; r < nrows; r++) if (kind[r] == 2) { int sh = rem > 0 ? (int)((int64_t)rem * fr[r] / frsum) : 0; rh[r] = wmax(rh[r], sh); }
+        if (frsum > 0 || (piso && gx)) {
+            int rem = target >= 0 ? target - fixed_h - gapr * (nrows - 1) : 0; int64_t uno = 0; if (frsum < 100) frsum = 100;
+            if (rem <= 0) for (int r = 0; r < nrows; r++) if (kind[r] == 2) { int64_t u = (int64_t)rh[r] * 100 / wmax(fr[r], 100); if (u > uno) uno = u; }   /* sin alto fijado: 1fr = lo que pide la fila que mas pide */
+            for (int r = 0; r < nrows; r++) if (kind[r] == 2) { int sh = rem > 0 ? (int)((int64_t)rem * fr[r] / frsum) : (int)(uno * fr[r] / 100); rh[r] = wmax(piso ? piso[r] : rh[r], sh); }
         }
+        if (piso) kfree(piso);
         int y = top; for (int r = 0; r < nrows; r++) { ry[r] = y; y += rh[r] + gapr; }
         total_h = y - gapr - top;
         kfree(kind); kfree(fr);
@@ -1982,7 +1985,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
                 int add = celh - outer;
                 if (!legacy && c->kind == BK_FLEX && c->st->flex_dir >= 2 && col_needs_height(c)) { c->def_h = wmax(0, c->h + add - (c->pt + c->pb + c->bt + c->bb)); lay_bfc(L, c); }
                 else c->h += add;
-            }
+            } else if (!legacy && s->gx && c->st->height.kind != LK_VAL && c->kind != BK_REPL && c->st->overflow_y && celh < outer && rs == 1) c->h = wmax(c->pt + c->pb + c->bt + c->bb, c->h - (outer - celh));   /* SOMA_964: se recorta a su fila */
         }
         else if (al == AI_END) dy = celh - outer; else if (al == AI_CENTER) dy = (celh - outer) / 2;
         c->y = ry[r0] + c->mt + (dy > 0 ? dy : 0);
@@ -3179,6 +3182,11 @@ static int node_within(const struct wnode *a, const struct wnode *n, const struc
 {
     for (; a && a != stop; a = a->parent) if (a == n) return 1;
     return a == n;
+}
+void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b)
+{
+    struct wbox *q = n->box; (void)L; if (!q || (q->flags & BF_ANON) || q->st != b || wl181_off()) return;
+    q->rdx += lenv(&b->tr_x, q->w, 0) - lenv(&a->tr_x, q->w, 0); q->rdy += lenv(&b->tr_y, q->h, 0) - lenv(&a->tr_y, q->h, 0);
 }
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h)
 {

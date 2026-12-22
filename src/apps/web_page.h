@@ -65,8 +65,9 @@ struct wpage {
     uint64_t af_until, af_next; int user_acted;  /* SOMA_188: autofocus de elementos que llegan tarde (insertados por JS) */
     struct wp_svg *svgs; int nsvg;                /* SOMA_PARCHE_028_UI: <svg> en linea pendientes de rasterizar en la pasarela */
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
-    struct { struct wnode *n; uint64_t at; const char *name; uint16_t ms; uint8_t kind; } aq188[48];
-    int naq188;
+    /* SOMA_964_ANIMACIONES (web_anim.inc): los elementos con transiciones o animaciones, los avisos por dar y el estado del reloj */
+    struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t;
+    uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
     struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */

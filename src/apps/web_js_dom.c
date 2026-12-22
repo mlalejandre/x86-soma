@@ -12,6 +12,7 @@ void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
 #include "web_js_vista.h"   /* SOMA_962 */
+#include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
 
@@ -1175,6 +1176,15 @@ static jv g_vista(struct jrt *rt, jv t, jv *args, int argc, int magic)
     int v[14] = { c.x, c.y, c.w, c.h, c.propia ? c.cw - c.pl - c.pr : 0, c.propia ? c.ch - c.pt - c.pb : 0, c.pl, c.pt, c.cx, c.cy, c.cx1, c.cy1, c.propia ? c.cw + c.bl + c.br : c.w, c.propia ? c.ch + c.bt + c.bb : c.h };
     jobj *a = js_arr_new(rt, 14); for (int i = 0; i < 14; i++) js_arr_push(rt, a, jint(v[i])); return jobjv(a);
 }
+/* SOMA_964_ANIMACIONES: __anima(el, op, id, fotogramas, curva, [8 numeros]) -> id; __animas(el) -> una linea por transicion o animacion */
+static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    const struct wjs_host *h = HOST(rt); struct wnode *n = tonode(rt, ARG(0)); if (!h || !h->anima || !n) return magic ? S(rt, "") : jint(0);
+    if (magic) { struct wb b = {0}; h->animas(h->ud, n, &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+    int64_t v[8]; for (int i = 0; i < 8; i++) { char k[2] = { (char)('0' + i), 0 }; jv x = ARG(5).t == JT_OBJ ? js_get_c(rt, ARG(5), k) : jundef(); v[i] = x.t == JT_UNDEF ? 0 : f64_to_i32(js_tonum(rt, x)); }
+    jv a = ARG(3), c = ARG(4);
+    return jint(h->anima(h->ud, n, f64_to_i32(js_tonum(rt, ARG(1))), f64_to_i32(js_tonum(rt, ARG(2))), a.t == JT_STR ? js_tostr(rt, a)->d : 0, c.t == JT_STR ? js_tostr(rt, c)->d : 0, v));
+}
 void js_dom_cuadro(struct jrt *rt, int que)
 {
     jv f = js_get(rt, jobjv(rt->global), Kc(rt, "@@cuadro")); if (!js_is_callable(f)) return;
@@ -1418,6 +1428,7 @@ void js_dom_init(struct jrt *rt)
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
         if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
+        if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)wu_strlen(WEB_ANIMA), &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
@@ -1464,6 +1475,9 @@ static void key_code_name(const char *k, char *out, uint32_t max)
 int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods)
 {
     const char *cls = event_class(type);
+    if ((cls[0] == 'T' && cls[1] == 'r') || cls[0] == 'A') {      /* SOMA_964: puede haber miles y casi nunca los escucha nadie */
+        if (!js_truthy(js_get(rt, jobjv(rt->global), Kc(rt, "@@oa")))) { char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2); const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent; if (!q) return 0; }
+    }
     int nobub = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "mouseenter") || wu_streq(type, "mouseleave") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "error");
     int nocancel = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "focusin") || wu_streq(type, "focusout") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "input") || wu_streq(type, "change");
     jobj *init = js_obj_new(rt, rt->p_object); int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy);
@@ -1477,7 +1491,8 @@ int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int 
         js_set_c(rt, init, "keyCode", jint(key)); js_set_c(rt, init, "which", jint(key)); js_set_c(rt, init, "key", S(rt, keystr ? keystr : ""));
         { char cb[24]; key_code_name(keystr, cb, sizeof cb); js_set_c(rt, init, "code", S(rt, cb)); }   /* SOMA_187A */
     } else if (cls[0] == 'T' || cls[0] == 'A') {   /* SOMA_188: TransitionEvent/AnimationEvent: nombre en keystr, ms en key */
-        js_set_c(rt, init, cls[0] == 'T' ? "propertyName" : "animationName", S(rt, keystr ? keystr : ""));
+        const char *sp = keystr ? wu_find(keystr, "\n") : 0;       /* SOMA_964: "nombre\n::before" */
+        js_set_c(rt, init, cls[0] == 'T' ? "propertyName" : "animationName", Sn(rt, keystr ? keystr : "", keystr ? (sp ? (uint32_t)(sp - keystr) : wu_strlen(keystr)) : 0)); js_set_c(rt, init, "pseudoElement", S(rt, sp ? sp + 1 : ""));
         js_set_c(rt, init, "elapsedTime", jnum(f64_div(f64_from_i64(key), f64_from_i64(1000))));
     } else if (cls[0] == 'I') {   /* SOMA_187A: InputEvent con data e inputType */
         if (keystr) js_set_c(rt, init, "data", S(rt, keystr));

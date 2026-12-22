@@ -14,6 +14,12 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include "web_page.h"
+#ifdef __SANITIZE_ADDRESS__
+/* SOMA_964: las descargas y los scripts corren en pilas propias (web_dl.c) y ASan, al saltar una excepcion de JavaScript, no sabe limpiarlas: daba
+ * errores falsos. Se limpia a mano lo que hay de aqui hacia arriba. */
+void __asan_unpoison_memory_region(void const volatile *a, size_t n);
+__attribute__((no_sanitize("address"))) void __wrap___asan_handle_no_return(void) { char *p = (char *)__builtin_frame_address(0); __asan_unpoison_memory_region(p, 200u << 10); }
+#endif
 
 /* SOMA_963: se pinta con drivers/fb.c, el de verdad; su parte de tarjeta grafica no se usa (como en websvc.c) */
 #include "../../src/drivers/fb.h"

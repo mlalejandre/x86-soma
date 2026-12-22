@@ -1,0 +1,49 @@
+<!DOCTYPE html><meta charset=utf-8><title>animaciones 964</title><script src=comun.js></script><!-- espera 50 -->
+<style>
+body{margin:0;font:16px/20px sans-serif}.b{width:100px;height:20px;background:#fff}
+@keyframes corre{from{transform:translateX(0)}to{transform:translateX(200px)}}
+@keyframes pulso{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes ancho{from{width:100px;margin-left:0}to{width:300px;margin-left:40px}}
+@keyframes pasos{from{left:0}to{left:100px}}
+@keyframes color{from{color:rgb(0,0,0);background-color:rgb(255,0,0)}to{color:rgb(200,100,50);background-color:rgba(0,0,255,0)}}
+@keyframes solo{to{opacity:0}}
+@keyframes medio{0%{opacity:0;transform:scale(1)}30%{opacity:1}100%{transform:scale(3)}}
+@keyframes nada{from{top:0}to{top:1px}}
+@-webkit-keyframes vieja{from{opacity:.2}to{opacity:.4}}
+.q{animation-play-state:paused!important}.p{animation-play-state:paused!important;animation-timing-function:linear!important}
+#a1{animation:corre 1s -.5s}#a2{animation:pulso 2s infinite -2.5s}#a3{animation:ancho 1s -.25s}#a4{position:relative;animation:pasos 1s -.55s;animation-timing-function:steps(4)}
+#a5{animation:color 1s -.5s}#a6{opacity:.8;animation:solo 1s -.5s}#a7{animation:medio 1s -.6s}#a8{animation:corre 1s -1.25s infinite alternate}#a9{animation:vieja 1s -2s both}#a10{animation:corre 1s -.5s cubic-bezier(.42,0,.58,1)}
+#a11{animation:corre 1s 5s backwards,solo 1s -.5s}#a12{animation:corre 2s -.5s linear(0, 0.5 20%, 1.2 60%, 1)}
+#t1{transition:opacity .2s linear,width .1s}#t1.x{opacity:0;width:200px;height:50px}
+#t2{transition:all 200ms linear;color:rgb(0,0,0)}#t2.x{color:rgb(100,100,100);transform:rotate(90deg)}
+#t3{transition:height .2s;height:0;overflow:hidden}#t3.x{height:60px}
+#g{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s linear}#g.x{grid-template-rows:1fr}#g>div{overflow:hidden;min-height:0}
+#s{display:none;transition:opacity .2s linear}#s.x{display:block;opacity:1}@starting-style{#s.x{opacity:0}}
+#e1{animation:solo .1s 3}#e1b::before{content:'x';animation:solo .05s}
+</style>
+<div class="b p" id=a1></div><div class="b p" id=a2></div><div class="b p" id=a3></div><div class="b q" id=a4></div><div class="b p" id=a5></div><div class="b p" id=a6></div><div class="b p" id=a7></div><div class="b p" id=a8></div><div class="b p" id=a9></div><div class="b q" id=a10></div><div class="b p" id=a11></div><div class="b q" id=a12></div>
+<div class=b id=t1></div><div class=b id=t2><span id=t2h>hijo</span></div><div class=b id=t3></div><div id=g><div><p style="height:80px;margin:0">abierto</p></div></div><div class=b id=s></div>
+<div class=b id=e2></div><div class=b id=e1b></div><div class=b id=w></div><div class=b id=w2></div><div class=b id=w3></div>
+<script>
+var esp = function (ms) { return new Promise(function (s) { setTimeout(s, ms); }); }, cua = function () { return new Promise(function (s) { requestAnimationFrame(function () { requestAnimationFrame(s); }); }); };
+var C = function (e, p) { return getComputedStyle(e)[p]; }, cerca = function (n, a, b, d) { a = parseFloat(a); T(n + ': ' + a + ' en vez de ' + b, Math.abs(a - b) <= (d || .02)); }, X = function (e) { return +C(e, 'transform').split(',')[4]; };
+cerca('mueve', X(a1), 100, 1); cerca('opacidad', C(a2, 'opacity'), .75); cerca('ancho', C(a3, 'width'), 150, 1); cerca('margen', C(a3, 'marginLeft'), 10, 1); cerca('pasos', C(a4, 'left'), 50, 1);
+T('color ' + C(a5, 'color'), /rgb\((100|99), (50|49), (25|24)\)/.test(C(a5, 'color'))); T('fondo ' + C(a5, 'backgroundColor'), /rgba\(255, 0, 0, 0\.5/.test(C(a5, 'backgroundColor')));
+cerca('sin principio', C(a6, 'opacity'), .4); cerca('cada propiedad con sus fotogramas', C(a7, 'opacity'), 1); cerca('escala', C(a7, 'transform').slice(7), 2.2, .02); cerca('alterna', X(a8), 150, 1); cerca('al acabar', C(a9, 'opacity'), .4);
+cerca('curva', X(a10), 100, 2); cerca('antes', X(a11), 0); cerca('dos a la vez', C(a11, 'opacity'), .5); cerca('puntos', X(a12), 116, 40);
+IG('valores', [C(t1, 'transitionProperty'), C(t1, 'transitionDuration'), C(a11, 'animationName'), C(a11, 'animationDelay'), C(t2, 'animationName')], ['opacity, width', '0.2s, 0.1s', 'corre, solo', '5s, -0.5s', 'none']);
+A('transicion', async function () { var l = []; ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel'].forEach(function (k) { t1.addEventListener(k, function (e) { l.push(k.slice(10) + ':' + e.propertyName); }); });
+  t1.className = 'b x'; IG('de golpe solo el alto', [C(t1, 'opacity'), C(t1, 'width'), C(t1, 'height')], ['1', '100px', '50px']); await esp(100); var o = +C(t1, 'opacity'); T('a medias ' + o, o > .15 && o < .8); await esp(250); IG('fin', [C(t1, 'opacity'), C(t1, 'width')], ['0', '200px']);
+  IG('avisos', l.sort(), ['end:opacity', 'end:width', 'run:opacity', 'run:width', 'start:opacity', 'start:width']); });
+A('media vuelta', async function () { var l = []; t2.addEventListener('transitioncancel', function (e) { l.push(e.propertyName); }); t2.className = 'b x'; C(t2, 'color'); await esp(80); t2.className = 'b'; var c = parseInt(C(t2h, 'color').slice(4)); T('desde donde iba ' + c, c > 5 && c < 90); await esp(170); T('vuelve antes ' + C(t2, 'color'), C(t2, 'color') == 'rgb(0, 0, 0)'); IG('sin girar', C(t2, 'transform'), 'none'); T('cancela', l.indexOf('color') >= 0 && l.indexOf('transform') >= 0); });
+A('hereda', async function () { t2.className = 'b x'; C(t2, 'color'); await esp(100); var a = parseInt(C(t2h, 'color').slice(4)); T('el hijo ' + a, a > 5 && a < 98); await esp(200); IG('al final', C(t2h, 'color'), 'rgb(100, 100, 100)'); });
+A('desplegar', async function () { t3.className = 'b x'; g.className = 'x'; C(t3, 'height'); await esp(100); var h = t3.offsetHeight, k = g.offsetHeight; T('alto a medias ' + h, h > 5 && h < 59); T('rejilla a medias ' + k, k > 5 && k < 79); await esp(200); IG('abierto', [t3.offsetHeight, g.offsetHeight], [60, 80]); });
+A('starting-style', async function () { s.className = 'b x'; var a = +C(s, 'opacity'); T('parte de 0: ' + a, a < .1); await esp(100); a = +C(s, 'opacity'); T('sube ' + a, a > .1 && a < .95); });
+A('avisos de animacion', async function () { var l = [], e2 = document.getElementById('e2'), e1b = document.getElementById('e1b'); ['animationstart', 'animationiteration', 'animationend', 'animationcancel'].forEach(function (k) { document.addEventListener(k, function (e) { if (e.target == e2 || e.target == e1b) l.push(e.type.slice(9) + ':' + e.animationName + ':' + e.elapsedTime.toFixed(1) + e.pseudoElement); }); });
+  e2.id = 'e1'; await esp(450); IG('orden', l, ['start:solo:0.0', 'iteration:solo:0.1', 'iteration:solo:0.2', 'end:solo:0.3']); l.length = 0; e1b.style.setProperty('--x', 1); e1b.className = ''; e1b.id = 'z'; await cua(); e2.style.cssText = 'animation:solo 1s'; await cua(); e2.style.animation = 'none'; await cua(); T('cancel ' + l, /cancel:solo/.test(l.join())); });
+A('animate', async function () { var ev = 0, a = w.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'linear', fill: 'both' }); a.onfinish = function (e) { ev = e; };
+  T('clases', a instanceof Animation && a.effect instanceof KeyframeEffect && a.effect.target === w); IG('estado', [a.playState, C(w, 'opacity')], ['running', '0']); await esp(100); var o = +C(w, 'opacity'), y = +C(w, 'transform').split(',')[5].slice(0, -1); T('a medias ' + o + ' ' + y, o > .15 && o < .9 && y > 1 && y < 18); var r = await a.finished; T('finished', r === a); IG('fin', [a.playState, a.currentTime, C(w, 'opacity')], ['finished', 200, '1']); await cua(); T('evento', ev.type == 'finish' && ev.currentTime == 200); });
+A('mandos', async function () { var a = w2.animate({ width: ['100px', '200px'], marginLeft: [0, '10px', '40px'] }, 1000); a.pause(); a.currentTime = 500; await cua(); IG('parada', [a.playState, C(w2, 'width'), C(w2, 'marginLeft')], ['paused', '150px', '10px']); T('getAnimations', w2.getAnimations().length == 1 && w2.getAnimations()[0] === a); a.playbackRate = -1; a.play(); await esp(100); var x = parseFloat(C(w2, 'width')); T('al reves ' + x, x < 150 && x > 115); a.commitStyles(); T('commitStyles', parseFloat(w2.style.width) < 150); w2.style.cssText = ''; var no = ''; a.finished.catch(function (e) { no = e.name; }); a.cancel(); await cua(); IG('cancelada', [no, a.playState, C(w2, 'width'), w2.getAnimations().length], ['AbortError', 'idle', '100px', 0]); });
+A('sin fin y rebote', async function () { var a = w3.animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(100px)' }], { duration: 1000, easing: 'linear(0, 1.5 50%, 1)', iterations: Infinity }); a.pause(); a.currentTime = 2500; await cua(); cerca('se pasa', X(w3), 150, 1); T('no acaba', a.effect.getComputedTiming().endTime == Infinity && a.effect.getComputedTiming().currentIteration == 2); var m = ''; try { a.finish(); } catch (e) { m = e.name; } IG('finish', m, 'InvalidStateError'); a.cancel(); try { w3.animate([], { easing: 'patata' }); m = 'nada'; } catch (e) { m = e.name; } IG('curva mala', m, 'TypeError'); });
+A('transiciones desde JavaScript', async function () { t3.className = 'b'; C(t3, 'height'); var l = t3.getAnimations(); T('una', l.length == 1 && l[0] instanceof CSSTransition && l[0].transitionProperty == 'height'); await l[0].finished; IG('acaba', C(t3, 'height'), '0px'); t3.className = 'b x'; C(t3, 'height'); t3.getAnimations()[0].finish(); await cua(); IG('finish', C(t3, 'height'), '60px'); });
+</script>

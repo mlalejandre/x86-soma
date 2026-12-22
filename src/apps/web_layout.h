@@ -75,6 +75,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
  * tras recortarlo sus antepasados; padre, px, py: offsetParent, offsetLeft y offsetTop. */
 struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
 int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
+void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);
 /* SOMA_181: desplaza la caja con overflow bajo (px,py) (coordenadas de pagina); 1 si consumio el gesto */
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy);

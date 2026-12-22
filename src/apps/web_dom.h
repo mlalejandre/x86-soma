@@ -53,8 +53,7 @@ struct wnode {
     uint32_t uid;
     uint32_t cbloom_gen;           /* SOMA_152: generacion del filtro de clases (web_css) */
     uint64_t cbloom;               /* SOMA_152: filtro de Bloom de las clases del elemento */
-    uint32_t trsig, ansig;         /* SOMA_188: firma de propiedades animables y de animation-name (transitionend/animationend) */
-    uint8_t trop, trsig_ok;
+    struct wmov *mov;              /* SOMA_964: sus transiciones y animaciones (web_anim.inc) */
     struct wnode *shadow;          /* SOMA_188: raiz sombra ("#shadow-root", parent = anfitrion; no esta en la lista de hijos) */
 };
 /* SOMA_188: recorrido del arbol compuesto: anfitrion, su arbol sombra y despues sus hijos (los asignados a <slot> incluidos) */

@@ -46,6 +46,9 @@ struct wjs_host {
     int  (*medios)(void *ud, const char *q);
     struct wnode *(*bajo)(void *ud, int x, int y);                 /* SOMA_963: el elemento que hay en ese punto de la ventana */
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
+    /* SOMA_964_ANIMACIONES: ver host_anima y host_animas en web_anim.inc */
+    int  (*anima)(void *ud, struct wnode *n, int op, int id, const char *txt, const char *curva, const int64_t *v);
+    void (*animas)(void *ud, struct wnode *n, struct wb *o);
 };
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
 /* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */

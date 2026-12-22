@@ -1693,74 +1693,25 @@ static void update_title(struct wpage *p)
     p->title[k] = 0;
     if (p->hpos >= 0 && p->hpos < p->hn) wu_copy(p->hist[p->hpos].title, p->title, sizeof p->hist[0].title);
 }
-/* SOMA_188: transitionend/animationend. Tras cada calculo de estilos se compara una firma de propiedades animables de
-   cada elemento con la anterior: si cambio y el estilo nuevo tiene transition, se avisa pasada su duracion; si aparece un
-   animation-name nuevo, animationstart ya y animationend al acabar. Muchos dialogos (consentimiento de cookies,
-   modales, menus) esperan estos eventos para retirarse. */
-static uint32_t mix188(uint32_t h, uint32_t v) { h ^= v + 0x9E3779B9u + (h << 6) + (h >> 2); return h; }
-static void aq_push(struct wpage *p, struct wnode *n, int kind, const char *name, uint32_t ms, uint64_t at)
-{
-    for (int i = 0; i < p->naq188; i++) if (p->aq188[i].n == n && p->aq188[i].kind == kind) { p->aq188[i].at = at; p->aq188[i].name = name; p->aq188[i].ms = (uint16_t)ms; return; }   /* reinicia */
-    if (p->naq188 >= (int)(sizeof p->aq188 / sizeof p->aq188[0])) return;
-    if (!p->js) return;   /* sin scripts nadie escucha: solo se guardan las firmas */
-    p->aq188[p->naq188].n = n; p->aq188[p->naq188].kind = (uint8_t)kind; p->aq188[p->naq188].name = name; p->aq188[p->naq188].ms = (uint16_t)ms; p->aq188[p->naq188].at = at; p->naq188++;
-}
-static void anim_scan188(struct wpage *p)
-{
-    if (!p->doc || g_wl181_off) return;
-    uint64_t now = now_ms();
-    for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) {
-        if (n->type != WN_ELEM || !n->st) continue;
-        const struct wstyle *s = n->st;
-        int shown = s->display != D_NONE;
-        uint32_t tf = mix188(mix188(mix188((uint32_t)(uintptr_t)s->tf, (uint32_t)(uintptr_t)s->tfi[0]), (uint32_t)(uintptr_t)s->tfi[1]), (uint32_t)(uintptr_t)s->tfi[2]);   /* SOMA_963 */
-        uint32_t sig = mix188(mix188(mix188(mix188(tf, s->opacity), s->visibility), s->bg_color), s->color);
-        sig = mix188(sig, (uint32_t)(s->height.px * 3 + s->height.kind) ^ (uint32_t)(s->max_h.px * 5 + s->max_h.kind) << 3);
-        sig = mix188(sig, (uint32_t)(s->width.px + s->width.pct) ^ (uint32_t)(s->top.px + s->left.px * 3 + s->right.px * 5 + s->bottom.px * 7) << 2);
-        if (n->trsig_ok && shown && s->tr_ms && sig != n->trsig) {
-            const char *nm = n->trop != s->opacity ? "opacity" : (n->ansig != 0 && 0) ? "" : 0;
-            if (!nm) { if (s->tr_prop) { static char b1[40]; uint32_t k = 0; const char *q = s->tr_prop; while (*q == ' ') q++; while (*q && *q != ',' && *q != ' ' && k + 1 < sizeof b1) b1[k++] = *q++; b1[k] = 0; nm = wa_strdup(&p->doc->ar, b1); } else nm = "all"; }
-            if (wu_streq(nm, "all")) nm = n->trop != s->opacity ? "opacity" : "transform";
-            aq_push(p, n, 1, nm, s->tr_ms, now + s->tr_ms);
-        }
-        n->trsig = sig; n->trop = s->opacity; n->trsig_ok = shown;
-        uint32_t an = s->an_name && shown ? wu_hash(s->an_name, wu_strlen(s->an_name)) | 1u : 0;
-        if (an != n->ansig && (p->js || !an)) {   /* sin JS todavia: se avisa cuando lo haya (las animaciones arrancan con la pagina) */
-            if (an) { const char *q = s->an_name; char b2[48]; uint32_t k = 0; while (*q == ' ') q++; while (*q && *q != ',' && *q != ' ' && k + 1 < sizeof b2) b2[k++] = *q++; b2[k] = 0;
-                const char *nm = wa_strdup(&p->doc->ar, b2);
-                aq_push(p, n, 2, nm, 0, now);
-                if (!s->an_inf) aq_push(p, n, 3, nm, s->an_ms, now + s->an_ms); }
-            n->ansig = an;
-        }
-    }
-}
 static int fire(struct wpage *p, struct wnode *t, const char *type, int x, int y, int key, const char *ks, int mods);
-static int anim_fire188(struct wpage *p, uint64_t now)
-{
-    int fired = 0;
-    for (int i = 0; i < p->naq188; ) {
-        if (p->aq188[i].at > now) { i++; continue; }
-        struct wnode *n = p->aq188[i].n; int kind = p->aq188[i].kind; const char *nm = p->aq188[i].name; int ms = p->aq188[i].ms;
-        p->aq188[i] = p->aq188[--p->naq188];
-        if (!n || !(n->flags & WNF_INDOC) || p->dead) continue;
-        fire(p, n, kind == 1 ? "transitionend" : kind == 2 ? "animationstart" : "animationend", 0, 0, ms, nm, 0); fired = 1;
-        if (p->dead) break;
-    }
-    return fired;
-}
-static void relayout(struct wpage *p, int allow_net)
+static void relayout_x(struct wpage *p, int allow_net, int cajas);
+static void relayout(struct wpage *p, int allow_net) { relayout_x(p, allow_net, 0); }
+static void relayout_cajas(struct wpage *p) { relayout_x(p, 0, 1); }      /* SOMA_964: solo las cajas: los estilos ya estan */
+static void ensure_layout(struct wpage *p);
+#include "web_anim.inc"   /* SOMA_964_ANIMACIONES */
+static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
     if (!p->doc || !p->css || p->vw < 16) return;
     if (!wu_startsi(p->url, "about:")) web_fault_point(3);         /* SOMA_198: solo pruebas (panic web 3) */
     (void)lay181_off(); (void)wf182_off();
-    scan_styles(p, allow_net);
+    if (!cajas) scan_styles(p, allow_net);
     uint64_t t0 = now_ms();
     p->lay_busy = 1;
-    prep_dom(p, 1);
+    if (!cajas) { prep_dom(p, 1); an_antes(p); }
 #if SOMA_WEB_PERF_LOG
     uint64_t ta = now_ms();
 #endif
-    wc_compute(p->css, p->vw, p->vh);
+    if (!cajas) { wc_compute(p->css, p->vw, p->vh); an_despues(p); }
 #if SOMA_WEB_PERF_LOG
     uint64_t tb = now_ms();
 #endif
@@ -1776,7 +1727,6 @@ static void relayout(struct wpage *p, int allow_net)
     p->lay_busy = 0; p->gen++; p->layout_dur = (uint32_t)(now_ms() - t0);
     p->img_relayout_due = 0;
     p->need_style = 0; p->last_layout_ms = now_ms();
-    anim_scan188(p);   /* SOMA_188 */
     update_title(p);
     int mx = nl->doc_h - p->vh; if (mx < 0) mx = 0; if (p->sy > mx) p->sy = mx;
     mx = nl->doc_w - p->vw; if (mx < 0) mx = 0; if (p->sx > mx) p->sx = mx;
@@ -1784,6 +1734,7 @@ static void relayout(struct wpage *p, int allow_net)
 static void ensure_layout(struct wpage *p)
 {
     if (p->need_style && p->forced < 40) { p->forced++; relayout(p, 0); }
+    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style && p->forced < 40) { p->forced++; relayout(p, 0); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
 }
 
 /* ------------------------------------------------------------ formularios */
@@ -2098,6 +2049,19 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         char col[48]; fmt_color(s->shadow_color, col, sizeof col); struct wb b = {0}; wb_add(&b, col);
         int v[4] = { s->shadow_x, s->shadow_y, s->shadow_blur, s->shadow_spread }; for (int i = 0; i < 4; i++) { wb_addc(&b, ' '); wb_addint(&b, v[i]); wb_add(&b, "px"); }
         wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
+    if (wu_startsi(prop, "transition") || wu_startsi(prop, "animation")) {   /* SOMA_964: las listas, como se escribieron */
+        static const struct { const char *n; uint8_t an, i; const char *d; } K[] = { { "transition-property", 0, 0, "all" }, { "transition-duration", 0, 1, "0s" }, { "transition-timing-function", 0, 2, "ease" }, { "transition-delay", 0, 3, "0s" }, { "animation-name", 1, 0, "none" }, { "animation-duration", 1, 1, "0s" }, { "animation-timing-function", 1, 2, "ease" }, { "animation-delay", 1, 3, "0s" }, { "animation-iteration-count", 1, 4, "1" }, { "animation-direction", 1, 5, "normal" }, { "animation-fill-mode", 1, 6, "none" }, { "animation-play-state", 1, 7, "running" } };
+        for (unsigned i = 0; i < sizeof K / sizeof K[0]; i++) if (wu_streq(prop, K[i].n)) {
+            const char *v = K[i].an ? s->an[K[i].i] : s->tr[K[i].i]; if (!v) v = K[i].d; int t = K[i].i == 1 || K[i].i == 3; struct wb b = {0}; int d = 0;
+            for (const char *q = v; *q; ) {                              /* separados por ", "; los tiempos, en segundos */
+                while (*q == ' ') q++;
+                const char *e = q; while (*e && (*e != ',' || d)) { if (*e == '(') d++; else if (*e == ')') d--; e++; }
+                if (b.len) wb_add(&b, ", ");
+                if (t) { int ms = wc_an_ms(q, (uint32_t)(e - q)); if (ms < 0) { wb_addc(&b, '-'); ms = -ms; } wb_addint(&b, ms / 1000); ms %= 1000; if (ms) { char f[5] = { '.', (char)('0' + ms / 100), (char)('0' + ms / 10 % 10), (char)('0' + ms % 10), 0 }; int k = 3; while (k > 1 && f[k] == '0') f[k--] = 0; wb_add(&b, f); } wb_addc(&b, 's'); }
+                else { const char *z = e; while (z > q && z[-1] == ' ') z--; wb_addn(&b, q, (uint32_t)(z - q)); }
+                q = *e ? e + 1 : e; }
+            wu_copy(out, b.p ? b.p : K[i].d, max); wb_free(&b); return 0; }
+        return -1; }
     if (wu_streq(prop, "transform") || wu_streq(prop, "rotate") || wu_streq(prop, "scale") || wu_streq(prop, "translate")) {   /* SOMA_963_TRANSFORMA */
         struct wstyle t = *s; int k = prop[0] == 'r' ? 1 : prop[0] == 's' ? 2 : prop[0] == 't' && prop[2] == 'a' && prop[4] == 's' && prop[5] == 'l' ? 0 : -1;
         const struct wtf *q = k < 0 ? s->tf : s->tfi[k]; if (!q) { wu_copy(out, "none", max); return 0; }
@@ -2135,7 +2099,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "font-weight")) wu_copy(out, s->bold ? "700" : "400", max);
     else if (wu_streq(prop, "font-style")) wu_copy(out, s->italic ? "italic" : "normal", max);
     else if (wu_streq(prop, "font-family")) wu_copy(out, s->mono ? "monospace" : s->serif ? "serif" : "sans-serif", max);
-    else if (wu_streq(prop, "opacity")) { char t[16]; int v = s->opacity ? s->opacity : 255; int k = wu_itoa(v * 100 / 255, t); t[k] = 0; if (v == 255) wu_copy(out, "1", max); else { wu_copy(out, "0.", max); wu_copy(out + 2, t, max - 2); } }
+    else if (wu_streq(prop, "opacity")) { int v = s->opacity, c = (v * 100 + 127) / 255, m = (v * 1000 + 127) / 255; int r = c * 255; if (r / 100 == v || (r + 50) / 100 == v) m = c * 10; if (v == 255 || !v) wu_copy(out, v ? "1" : "0", max); else { char t[6] = { '0', '.', (char)('0' + m / 100), (char)('0' + m / 10 % 10), (char)('0' + m % 10), 0 }; int k = 4; while (k > 2 && t[k] == '0') t[k--] = 0; wu_copy(out, t, max); } }
     else if (wu_streq(prop, "overflow") || wu_streq(prop, "overflow-x")) wu_copy(out, s->overflow_x < 4 ? OVF[s->overflow_x] : "visible", max);
     else if (wu_streq(prop, "overflow-y")) wu_copy(out, s->overflow_y < 4 ? OVF[s->overflow_y] : "visible", max);
     else if (wu_streq(prop, "text-align")) wu_copy(out, s->text_align < 4 ? TA[s->text_align] : "left", max);
@@ -2367,7 +2331,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2378,9 +2342,10 @@ static void reset_doc(struct wpage *p)
     if (p->js) { wjs_free(p->js); p->js = 0; }
     if (l) wl_free(l);
     if (p->css) { wc_free(p->css); p->css = 0; }
+    an_olvida(p);
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
-    p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0; p->naq188 = 0;
+    p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
     p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
     p->defer_ph347 = 0;                                                 /* SOMA_347_NAVEGADOR_DEFER */
@@ -2703,7 +2668,7 @@ static void scripts_finish(struct wpage *p)
     if (p->stop == 0) { if (p->need_style || p->styles_pending) relayout(p, 1); fire_load(p); }
     p->forced = 0; if (p->need_style || p->styles_pending) relayout(p, 1);
     apply_autofocus(p); p->af_until = web_now_ms() + 10000; p->user_acted = 0;
-    if (p->lay) anim_scan188(p);   /* SOMA_188: animaciones visibles al cargar: sus eventos a su tiempo */
+    p->an_nueva = p->an_vivas = 1;   /* SOMA_964: las animaciones que ya habia avisan ahora de que empezaron */
     update_title(p);
 }
 /* SOMA_190: Google responde a las busquedas automaticas con una pagina "trafico inusual" (/sorry, HTTP 429) que pide un reCAPTCHA que este
@@ -3471,7 +3436,10 @@ int wp_tick(struct wpage *p, uint64_t now)
     if (p->nav_at && now >= p->nav_at) { p->nav_at = 0; p->nav_pending = 1; }
     if (!p->focus && !p->user_acted && p->af_until && now < p->af_until && now >= p->af_next && !p->in_script && p->lay) { p->af_next = now + 250; apply_autofocus(p); }   /* SOMA_188 */
     if (p->nav_pending) { flush_nav(p); return 1; }
-    if (p->naq188 && !p->in_script) { anim_fire188(p, now); if (p->dead || p->nav_pending) return 1; if (p->naq188) { uint64_t m = (uint64_t)-1; for (int i = 0; i < p->naq188; i++) if (p->aq188[i].at < m) m = p->aq188[i].at; if (m > now && m - now < (uint64_t)next) next = (int)(m - now); else if (m <= now) next = 1; } }   /* SOMA_188 */
+    if (p->doc && !p->in_script) {                                 /* SOMA_964_ANIMACIONES */
+        p->an_nueva = 0; int t = an_paso(p, now); if (t >= 0 && t < next) next = t;
+        if (p->nanev) { an_dispara(p); next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }
+    }
     int scripting = 0;
     int netwait = 0;
     if (p->dynq_n > 0 && p->doc && !p->in_script && p->js) {  /* SOMA_152C: scripts insertados por JS, por turnos */
@@ -3570,6 +3538,7 @@ int wp_tick(struct wpage *p, uint64_t now)
     }
     if (p->focus && is_text_ctl(p->focus) && now - p->caret_t >= 530) { p->caret_t = now; p->caret_on = !p->caret_on; if (p->lay) p->lay->caret_on = p->caret_on; }
     if (p->nav_at && (int)(p->nav_at - now) < next) next = (int)(p->nav_at - now) > 0 ? (int)(p->nav_at - now) : 1;
+    if (p->an_nueva && next > 16) next = 16;                  /* SOMA_964: ha empezado alguna */
     if (netwait && next > 4) next = 4;                        /* SOMA_152D: volver pronto a recoger la descarga */
     return scripting ? (p->script_wait ? 4 : 1) : next;
 }

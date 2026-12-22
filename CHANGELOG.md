@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_963_TRANSFORMA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_964_ANIMACIONES -->
+### Las páginas se mueven (964)
+- Las transiciones y animaciones de las páginas se ven: ruedas de carga, menús que se despliegan, avisos que entran y salen, botones que cambian de color poco a poco. Antes todo saltaba de golpe al final.
+- Funcionan también las que se hacen desde JavaScript (`element.animate()`), que son las que usan muchas aplicaciones web modernas.
+- Si mueves el ratón fuera a mitad de un efecto, vuelve desde donde estaba, sin saltos.
+- Lo que solo cambia el dibujo (opacidad, posición, giro, color) no recoloca la página, así que va fluido aunque haya miles de elementos.
+- Prueba: `tests/web/964_animaciones.html`, 52 comprobaciones que también pasa Chrome.
+- Detalle: `docs/PARCHE_964_ANIMACIONES.md`.
+
+<!-- SOMA_963_TRANSFORMA -->
 ### Girar, escalar y transparencias de verdad (963)
 - Lo girado, ampliado, sesgado o en espejo se ve así, con su texto y sus imágenes. Antes solo se movía de sitio.
 - Una tarjeta medio transparente se ve como un conjunto: ya no se transparentan unas partes a través de otras.

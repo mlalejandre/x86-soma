@@ -93,9 +93,10 @@ struct wstyle {
     uint8_t grid_flow;            /* SOMA_188: grid-auto-flow: bit0 column, bit1 dense */
     uint32_t xsh_c[4];            /* SOMA_188: sombras exteriores 2a..5a de box-shadow (0 = sin) */
     int8_t xsh_x[4], xsh_y[4], xsh_b[4], xsh_s[4];
-    uint16_t tr_ms, an_ms;        /* SOMA_188: transition (max duracion+retardo) y animation (duracion*repeticiones+retardo), en ms */
-    uint8_t an_inf;               /* animation-iteration-count: infinite */
-    const char *tr_prop, *an_name; /* transition-property (lista tal cual; NULL = all) y animation-name */
+    /* SOMA_964_ANIMACIONES: las listas de transition (propiedad, duracion, curva, retardo) y de animation (nombre, duracion, curva,
+     * retardo, repeticiones, sentido, relleno, estado) como textos; 0 = no puesto */
+    const char *tr[4], *an[8];
+    uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
      * del texto), column-fill:auto y break-inside:avoid (no heredados) */
@@ -128,6 +129,25 @@ int  wc_media(const char *q, uint32_t n, int vw, int vh);        /* SOMA_962_VIS
 void wc_vista(struct wcss *c, int vw, int vh);                 /* tamano de la ventana antes de leer hojas (los @import con condicion) */
 extern int g_wc_oscuro, g_wc_quieto;                            /* prefers-color-scheme: dark y prefers-reduced-motion: reduce */
 void wc_compute(struct wcss *c, int vw, int vh);
+/* SOMA_964_ANIMACIONES (web_mueve.inc): f se llama con el estilo recien calculado de cada elemento con transition, animation o ->mov */
+struct wkf { struct wkf *sig; int pct; uint64_t g; struct wdecl *d; int nd; const char *cv; uint32_t cn; };   /* un fotograma: pct en Q16 */
+struct wkfs { struct wkfs *sig; struct wa_arena *ar; const char *nom; struct wkf *k; int n; uint64_t g; };
+void wc_anima(struct wcss *c, void (*f)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini), void *ud);
+void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g);
+uint64_t wc_difiere(const struct wstyle *A, const struct wstyle *B);
+uint64_t wc_mezclable(const struct wstyle *A, const struct wstyle *B, uint64_t g);
+const char *wc_ag_nombre(int g, int i);
+uint64_t wc_ag_clase(int que);                                    /* 0 maquetan, 1 se heredan, 2 hacen capa, 3 letra, 4 color, 5 lo que no se mezcla */
+int64_t wc_curva(const char *s, uint32_t n, int64_t x);
+int wc_tr_hay(const struct wstyle *st);
+int wc_tr_de(const struct wstyle *st, int g, int32_t *ms, int32_t *delay, const char **cv, uint32_t *cn);
+int wc_an_n(const struct wstyle *st);
+const char *wc_an_de(const struct wstyle *st, int parte, int i, uint32_t *n);
+int32_t wc_an_ms(const char *s, uint32_t n);
+int64_t wc_an_veces(const char *s, uint32_t n);                 /* Q16; -1 = sin fin */
+const struct wkfs *wc_keyframes(struct wcss *c, const char *nom, uint32_t n);
+const struct wkfs *wc_kf_texto(struct wcss *c, struct wa_arena *ar, const char *t, uint32_t n);
+void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct wstyle *base, const struct wstyle *par, const char *cv, uint32_t cn, struct wstyle *o, int otra);
 int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_t max);   /* SOMA_188 */
 /* devuelve la primera coincidencia / llena un array. */
 int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only);

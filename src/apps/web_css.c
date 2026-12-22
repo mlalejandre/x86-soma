@@ -346,7 +346,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
- X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
+ X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside")   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
@@ -394,11 +394,12 @@ struct wdecl { uint16_t prop, vlen; uint8_t imp; const char *val; const char *na
 #define WC_HB351 1024u
 
 struct wsel;
-struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
+struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin, ini; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
 
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
-    struct wmq *mq; int nmq, capmq;
+    struct wmq *mq; int nmq, capmq, ini;
+    struct wkfs *kfs; struct wgx *gx_mz[64]; unsigned gx_i; void (*anima)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini); void *anima_ud;   /* SOMA_964: @keyframes y quien anima (web_anim.inc) */
     struct wtf *tfs[256]; void *txs[256];                         /* SOMA_963: listas de transformaciones y textos ya guardados (en la arena del documento) */
     struct wdoc *d;
     int root_px;           /* SOMA_346: tamano de letra calculado de <html> (base de rem); 0 = aun no calculado */
@@ -811,6 +812,7 @@ static int parse_tracks(struct actx *a, const char *v, uint32_t vl, struct wlen 
 }
 static struct wgx *gx_of(struct actx *a, struct wstyle *st);
 #include "web_transf.inc"   /* SOMA_963_TRANSFORMA */
+static void an_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, int an);   /* SOMA_964: web_mueve.inc */
 static void apply_grid_cols(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
 {
     int am = 0;
@@ -1062,53 +1064,20 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_JUSTIFY_CONTENT: { int al = align_of(v, vl); if (al < 0) return;
         st->justify = (uint8_t)(al >= 10 ? al - 10 : (al == AI_START ? JC_START : al == AI_END ? JC_END : al == AI_CENTER ? JC_CENTER : JC_START)); return; }
     case PR_ALIGN_ITEMS: { int al = align_of(v, vl); if (al >= 0 && al < 10) st->align_items = (uint8_t)al; return; }
-    /* SOMA_188: transiciones y animaciones: no se animan, pero se emiten transitionend/animationend a su tiempo */
-    case PR_TRANSITION: case PR_TRANSITION_DURATION: case PR_TRANSITION_DELAY: case PR_ANIMATION: case PR_ANIMATION_DURATION: case PR_ANIMATION_DELAY: case PR_ANIMATION_ITER: case PR_TRANSITION_PROPERTY: case PR_ANIMATION_NAME: {
-        if (g_wl181_off) return;
-        int isan = prop == PR_ANIMATION || prop == PR_ANIMATION_DURATION || prop == PR_ANIMATION_DELAY || prop == PR_ANIMATION_ITER || prop == PR_ANIMATION_NAME;
-        if (prop == PR_TRANSITION_PROPERTY) { st->tr_prop = is_kw(v, vl, "all") ? 0 : css_guarda(a->c, v, vl); if (is_kw(v, vl, "none")) st->tr_ms = 0; return; }
-        if (prop == PR_ANIMATION_NAME) { st->an_name = is_kw(v, vl, "none") ? 0 : css_guarda(a->c, v, vl); return; }
-        /* lista separada por comas: cada elemento aporta [propiedad|nombre] duracion [funcion] [retardo] [repeticiones] */
-        int best = 0, cur_d = -1, cur_l = 0, iters = 1, inf = 0; const char *p = v, *e = v + vl; char names[96]; uint32_t nn = 0; names[0] = 0;
-        int single_d = prop == PR_TRANSITION_DURATION || prop == PR_ANIMATION_DURATION, single_l = prop == PR_TRANSITION_DELAY || prop == PR_ANIMATION_DELAY;
-        for (;;) {
-            const char *np = next_tok(p, e, &ts, &tl); int end = !np || (tl == 1 && ts[0] == ',');
-            if (end) {
-                int tot = (cur_d < 0 ? 0 : cur_d) * (inf ? 1 : iters) + (cur_l > 0 ? cur_l : 0);
-                if (single_d) tot = cur_d < 0 ? 0 : cur_d;
-                if (single_l) tot = cur_l;
-                if (tot > best) best = tot;
-                if (!np) break;
-                p = np; cur_d = -1; cur_l = 0; iters = 1; if (nn && nn + 1 < sizeof names) names[nn++] = ','; continue;
-            }
-            p = np;
-            if (tl && (wu_isdigit((unsigned char)ts[0]) || ts[0] == '.') ) {
-                uint32_t k = 0; int ip = 0, fr = 0, fd = 0; while (k < tl && wu_isdigit((unsigned char)ts[k])) ip = ip * 10 + (ts[k++] - '0');
-                if (k < tl && ts[k] == '.') { k++; while (k < tl && wu_isdigit((unsigned char)ts[k])) { if (fd < 3) { fr = fr * 10 + (ts[k] - '0'); fd++; } k++; } }
-                while (fd < 3) { fr *= 10; fd++; }
-                int ms = -1;
-                if (k + 2 == tl && ts[k] == 'm' && ts[k + 1] == 's') ms = ip + fr / 1000;
-                else if (k + 1 == tl && (ts[k] == 's' || ts[k] == 'S')) ms = ip * 1000 + fr;
-                else if (k == tl && isan) { iters = ip > 0 ? ip : 1; continue; }
-                if (ms >= 0) { if (single_l || (cur_d >= 0 && !single_d)) cur_l = ms; else cur_d = ms; }
-                continue;
-            }
-            if (is_kw(ts, tl, "infinite")) { inf = 1; continue; }
-            static const char *const kw[] = { "ease", "linear", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end", "normal", "reverse", "alternate", "alternate-reverse", "none", "forwards", "backwards", "both", "running", "paused", "initial", "inherit", 0 };
-            int isk = 0; for (int q = 0; kw[q]; q++) if (is_kw(ts, tl, kw[q])) isk = 1;
-            if (isk || (tl > 6 && (wu_strnieq(ts, "cubic-", 6) || wu_strnieq(ts, "steps(", 6)))) continue;
-            if (nn + tl + 2 < sizeof names) { for (uint32_t q = 0; q < tl; q++) names[nn++] = ts[q]; names[nn] = 0; }
-        }
-        if (best > 60000) best = 60000;
-        if (isan) {
-            if (prop == PR_ANIMATION_ITER) { st->an_inf = (uint8_t)inf; if (!inf && st->an_ms) st->an_ms = (uint16_t)(st->an_ms * (iters > 0 ? iters : 1) > 60000 ? 60000 : st->an_ms * (iters > 0 ? iters : 1)); return; }
-            if (prop == PR_ANIMATION) { st->an_inf = (uint8_t)inf; st->an_name = nn && !is_kw(names, nn, "none") ? css_guarda(a->c, names, nn) : 0; st->an_ms = (uint16_t)best; return; }
-            if (prop == PR_ANIMATION_DELAY) { st->an_ms = (uint16_t)(st->an_ms + best > 60000 ? 60000 : st->an_ms + best); return; }
-            st->an_ms = (uint16_t)best; return;
-        }
-        if (prop == PR_TRANSITION) { st->tr_prop = nn && !is_kw(names, nn, "all") ? css_guarda(a->c, names, nn) : 0; if (nn && is_kw(names, nn, "none")) { st->tr_ms = 0; return; } st->tr_ms = (uint16_t)best; return; }
-        if (prop == PR_TRANSITION_DELAY) { st->tr_ms = (uint16_t)(st->tr_ms + best > 60000 ? 60000 : st->tr_ms + best); return; }
-        st->tr_ms = (uint16_t)best; return; }
+    /* SOMA_964_ANIMACIONES: las listas se guardan tal cual, una por parte; las lee web_mueve.inc */
+    case PR_TRANSITION: case PR_ANIMATION: if (!g_wl181_off) an_corta(a, st, v, vl, prop == PR_ANIMATION); return;
+    case PR_TRANSITION_PROPERTY: st->tr[0] = css_guarda(a->c, v, vl); return;
+    case PR_TRANSITION_DURATION: st->tr[1] = css_guarda(a->c, v, vl); return;
+    case PR_TRANSITION_TIMING: st->tr[2] = css_guarda(a->c, v, vl); return;
+    case PR_TRANSITION_DELAY: st->tr[3] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_NAME: st->an[0] = is_kw(v, vl, "none") ? 0 : css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_DURATION: st->an[1] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_TIMING: st->an[2] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_DELAY: st->an[3] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_ITER: st->an[4] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_DIRECTION: st->an[5] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_FILL: st->an[6] = css_guarda(a->c, v, vl); return;
+    case PR_ANIMATION_PLAY: st->an[7] = css_guarda(a->c, v, vl); return;
     case PR_GRID_AUTO_FLOW: st->grid_flow = (uint8_t)((findn(v, vl, "column") ? 1 : 0) | (findn(v, vl, "dense") ? 2 : 0)); return;   /* SOMA_188 */
     case PR_PLACE_CONTENT: {   /* SOMA_188: <align-content> [<justify-content>] */
         const char *sp = v; while (sp < v + vl && !wu_isspace(*sp)) sp++;
@@ -2126,6 +2095,7 @@ static void regla_anidada(struct wcss *c, const char *ss, const char *se, const 
     }
 }
 
+static struct wkfs *kf_lee(struct wcss *c, struct wa_arena *ar, const char *nom, uint32_t nn, const char *s, const char *e);   /* web_mueve.inc */
 static void parse_rules(struct wcss *c, const char *s, const char *e, int origin, int mq, int depth)
 {
     const char *p = s;
@@ -2169,6 +2139,13 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
             if (depth > 4) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
                 parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq), depth + 1);
+            } else if (nl >= 9 && wu_strnieq(ns + nl - 9, "keyframes", 9)) {   /* SOMA_964: @keyframes y @-webkit-keyframes; la ultima con ese nombre gana */
+                while (pre < pre_e && wu_isspace(*pre)) pre++;
+                while (pre_e > pre && wu_isspace(pre_e[-1])) pre_e--;
+                if (pre_e - pre > 1 && (*pre == '"' || *pre == '\'')) { pre++; pre_e--; }
+                if (pre_e > pre && (!mq || c->mq[mq].ok)) { struct wkfs *K = kf_lee(c, &c->d->ar, pre, (uint32_t)(pre_e - pre), bs, be); if (K) { K->sig = c->kfs; c->kfs = K; } }
+            } else if (nl == 14 && wu_strnieq(ns, "starting-style", 14)) {   /* SOMA_964: de donde parte lo que acaba de aparecer */
+                c->ini++; parse_rules(c, bs, be, origin, mq, depth + 1); c->ini--;
             } else if (nl == 9 && wu_strnieq(ns, "font-face", 9)) {   /* SOMA_348_FUENTES_WEB */
                 parse_font_face(c, bs, be);
             } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) {     /* SOMA_530_CSS: antes se aplicaba siempre (tambien el camino de emergencia) */
@@ -2201,7 +2178,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                 struct wrule *ru = (struct wrule *)wa_zalloc(&c->d->ar, sizeof(*ru));
                 if (!ru) return;
                 ru->sel = sel; ru->decls = dl; ru->nd = (uint16_t)nd; ru->origin = (uint8_t)origin;
-                ru->mq = (uint16_t)mq; ru->order = ++c->order;
+                ru->mq = (uint16_t)mq; ru->order = ++c->order; ru->ini = (uint8_t)(c->ini > 0);
                 add_rule_ptr(c, ru);
             }
             q = r + 1;
@@ -2403,6 +2380,9 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
     }
 }
 
+
+#include "web_mueve.inc"   /* SOMA_964_ANIMACIONES */
+void wc_anima(struct wcss *c, void (*f)(void *, struct wnode *, struct wstyle *, const struct wstyle *, const struct wstyle *), void *ud) { c->anima = f; c->anima_ud = ud; }
 
 /* atributos de presentacion HTML heredados (bgcolor, width, align, border, cellpadding, font...) */
 static int attr_len(const char *v, struct wlen *o)
@@ -2637,7 +2617,9 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
     g_pua_keep348 = 0;
-    if (tl < 0) { pst->display = D_NONE; return; }
+    if (tl < 0) pst->display = D_NONE;
+    pst->oculto = st->oculto || pst->display == D_NONE; if (c->anima && (ps->mov || pst->tr[1] || pst->an[0])) c->anima(c->anima_ud, ps, pst, st, 0);   /* SOMA_964 */
+    if (tl < 0) return;
     struct wnode *t = ps->first;
     if (t && t->tlen == (uint32_t)tl && wu_strneq(t->name, txt, (uint32_t)tl)) return;
     if (!tl) { ps->first = ps->last = 0; return; }
@@ -2714,7 +2696,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     st->pse[0] = keep_pse[0]; st->pse[1] = keep_pse[1];
     struct wrule *pm[3][24]; int npm[3] = { 0, 0, 0 };
     /* reglas coincidentes */
-    int nm = 0; struct wrule **m = c->match;
+    int nm = 0; struct wrule **m = c->match; struct wrule *ri[16]; int nini = 0;
     /* SOMA_351_ESTILOS_RAPIDOS: cada lista lleva el hash completo de su clave (0 = universal o etiqueta): una regla de un cubo
      * compartido por otra clase se descarta sin mirar el selector, y las clases repetidas no recorren su cubo dos veces. */
     struct wrule *lists[8]; uint32_t lkey[8]; int nl = 0;
@@ -2733,6 +2715,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
             if (r->mq && !c->mq[r->mq].ok) continue;
             if (c->abl && !anc_may351(c, r->sel)) continue;
             if (!match_from(r->sel, 0, n)) continue;
+            if (r->ini) { if (!r->sel->pe && nini < 16) ri[nini++] = r; continue; }   /* SOMA_964 */
             if (r->sel->pe) { if (r->sel->pe & 4) st->clearfix = 1; int pk = (r->sel->pe & 3) - 1; if (pk >= 0 && pk < 3 && npm[pk] < 24) pm[pk][npm[pk]++] = r; continue; }   /* SOMA_188 */
             if (nm < c->match_cap) m[nm++] = r;
         }
@@ -2754,6 +2737,11 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
     tf_fija(st);
+    st->oculto = par->oculto || st->display == D_NONE;
+    if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
+        if (nini) { static struct wstyle I; I = *st; sort_rules(ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); c->anima(c->anima_ud, n, st, par, &I); }
+        else c->anima(c->anima_ud, n, st, par, 0);
+    }
     counters_after_cascade(c);   /* SOMA_188 */
     if (n->tag == WT_OL || n->tag == WT_UL) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) *lv = 0; }
     if (st->display == D_LIST_ITEM) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) (*lv)++; }

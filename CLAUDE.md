@@ -548,6 +548,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
 - **963** lo que se pinta girado o en grupo pasa por `web_capas.inc` (`fb_capa_mete`/`fb_capa_saca`, que se anidan). El banco
   (`motor.sh`) pinta con `drivers/fb.c`: sus capturas son las de SOMA.  <!-- SOMA_963_TRANSFORMA -->
+- **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
+  `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
+  SOMA_964_ANIMACIONES -->
 - **962** `cuadro()` (web_page.c) es el pulso de la página: lo que deba pasar una vez por cuadro va en `__cuadroEv`
   (`web_js_vista.js`). Las condiciones de `@media` se evalúan en `web_media.inc`; no volver a los rangos de anchura.  <!--
   SOMA_962_VISTA -->
