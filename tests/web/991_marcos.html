@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset=utf-8><title>991 marcos</title><script src=comun.js></script><style>body{margin:0;font:16px Arial}iframe{position:absolute;border:0;width:200px;height:100px;top:0}</style>
+<div id=m></div><script>
+var h = location.hash.slice(1), W = window, dice = function (o) { parent.postMessage(o, '*'); };
+if (h == 'hijo') {
+  document.body.innerHTML = '<button id=bt style="position:absolute;left:0;top:0;width:60px;height:30px">b</button><input id=i style="position:absolute;left:70px;top:0;width:80px;height:30px"><a id=l target=_self style="position:absolute;left:0;top:40px;width:60px;height:20px;display:block" href="991_marcos.html#dos">x</a><div style="height:500px"></div>';
+  bt.onclick = function () { dice({ clic: [innerWidth, innerHeight] }); }; i.oninput = function () { dice({ escribe: i.value }); }; onmessage = function (e) { e.source.postMessage({ eco: e.data.v, padre: e.source === parent, arriba: top === parent, propia: window.self !== window.top, marco: frameElement === null || typeof frameElement == 'object', nombre: name }, e.origin); }; onscroll = function () { dice({ baja: scrollY }); }; onresize = function () { dice({ mide: innerWidth }); };
+} else if (h == 'dos') { document.write('dos'); dice({ dos: 1 }); } else {
+  var mens = [], esperan = []; addEventListener('message', function (e) { mens.push(e); esperan = esperan.filter(function (f) { return !f(); }); });
+  var llega = function (k) { return new Promise(function (s) { var f = function () { for (var i = 0; i < mens.length; i++) if (k in mens[i].data) { s(mens.splice(i, 1)[0]); return true; } }; if (!f()) esperan.push(f); }); };
+  var pon = function (a) { var f = document.createElement('iframe'); for (var k in a) f.setAttribute(k, a[k]); var c = new Promise(function (s) { f.onload = s; }); m.appendChild(f); f.carga = c; return f; };
+  A('hablar', async function () {
+    var f = W.f1 = pon({ src: '991_marcos.html#hijo', name: 'pepe' }); T('contentWindow al momento', f.contentWindow && f.contentWindow !== window); await f.carga; f.contentWindow.postMessage({ v: [1, 2] }, '*'); var e = await llega('eco');
+    IG('eco', e.data, { eco: [1, 2], padre: true, arriba: true, propia: true, marco: true, nombre: 'pepe' }); T('es el', e.source === f.contentWindow && e.source.parent === window); IG('origen', e.origin, location.origin); IG('frames', [length, frames[0] === f.contentWindow], [1, true]);
+  }, 9000);
+  A('raton y teclado', async function () { await ORDEN('c 20 15'); IG('clic y medidas', (await llega('clic')).data.clic, [200, 100]); await ORDEN('c 100 15'); await ORDEN('k hola'); for (var e; !e || e.data.escribe.length < 4;) e = await llega('escribe'); IG('texto', e.data.escribe, 'hola'); });
+  A('rueda y tamano', async function () { await ORDEN('r 100 80 100'); var e = await llega('baja'); T('baja lo de dentro', e.data.baja > 0 && scrollY == 0); f1.style.width = '180px'; IG('se entera', (await llega('mide')).data.mide, 180); await ORDEN('r 100 80 -400'); await new Promise(function (s) { setTimeout(s, 500); }); });
+  A('enlace dentro', async function () { await ORDEN('c 20 50'); });
+  A('srcdoc', async function () { var f = pon({ srcdoc: '<base target=_blank><script>parent.postMessage({ sd: [location.href, document.baseURI.split("/").pop().split("?")[0], document.body === null || true] }, "*")<\/script>', style: 'left:220px' }); IG('dice', (await llega('sd')).data.sd, ['about:srcdoc', '991_marcos.html', true]); });
+  A('sin scripts', async function () { var f = pon({ srcdoc: '<script>parent.postMessage({ mal: 1 }, "*")<\/script>', sandbox: '', style: 'left:440px' }); await f.carga; await new Promise(function (s) { setTimeout(s, 200); }); T('callado', !mens.some(function (e) { return 'mal' in e.data; })); });
+  A('escribir en uno vacio', async function () { var f = pon({ style: 'left:660px' }), d = f.contentDocument; T('hay documento', d && d.body && f.contentWindow.document === d); d.open(); d.write('<p id=q>uno</p>'); d.write('<script>parent.postMessage({ esc: document.getElementById("q").textContent }, "*")<\/script>'); d.close(); IG('corre', (await llega('esc')).data.esc, 'uno'); });
+  A('quitarlo', async function () { var w = f1.contentWindow; f1.remove(); T('sin ventana', f1.contentWindow === null); await new Promise(function (s) { setTimeout(s, 200); }); T('cerrada', w.closed); });
+}
+</script>

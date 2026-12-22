@@ -52,6 +52,7 @@ struct wlay {
     int vw, vh, doc_w, doc_h;
     wl_img_cb img_cb; void *img_ud;
     int zoom;
+    int marco;                    /* SOMA_991: es el interior de un <iframe> */
     int painting;                 /* SOMA_188: dentro de wl_paint */
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
     int capa, nfij, fij_mal; int32_t fij[16][4];
@@ -129,5 +130,6 @@ int  wl_sel_al_dom(struct wlay *L);
  * primera desde vista_y), 1 = siguiente, -1 = anterior; q vacio = borrar. Da cuantas, cual (1..) y donde esta (pagina) */
 int wl_busca(struct wlay *L, const char *q, int dir, int vista_y, int *total, int *actual, int *mx, int *my);
 int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura);   /* lectura: SOMA_829, sin menus ni laterales */       /* SOMA_828_IA: todo el texto visible, en orden de lectura */   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
+int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h);   /* SOMA_991 */
 const char *wl_smil(const struct wnode *n, int i, const char **nom); struct wnode *wl_svg_raiz(struct wnode *n);   /* SOMA_987 (web_smil.inc, web_svgdom.inc) */
 #endif

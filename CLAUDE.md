@@ -620,6 +620,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`css_absolutize`)  <!-- SOMA_989_RETOQUES -->
 - **990** el estilo de una parte (`::-webkit-slider-thumb`, `::marker`...) se pide con `wc_parte` al pintar y no se guarda: se
   rehace en cada cálculo de estilos y lo comparten muchos nodos  <!-- SOMA_990_PARTES -->
+- **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
+  (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
+  SOMA_991_MARCOS -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

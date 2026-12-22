@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_990_PARTES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_991_MARCOS -->
+### Páginas dentro de páginas (iframe) (991)
+- Los marcos (`<iframe>`) enseñan su página, con su JavaScript, sus estilos y su red. Antes eran un cuadro gris. Mientras baja lo de dentro, la página de fuera sigue respondiendo.
+- Se usan como lo demás: clics, teclado, rueda, enlaces, listas desplegables y vídeos.
+- Se hablan con la página de fuera: `postMessage`, `parent`, `top`, `frames`, `contentWindow` y el aviso `load`.
+- `srcdoc`, `sandbox`, `loading="lazy"` y `target="_top"`. Un marco vacío en el que la página escribe (`contentDocument.write`) también se ve.
+- **Seguridad**: se respeta a los sitios que no permiten verse dentro de otro (`X-Frame-Options`, `frame-ancestors`), y un marco no puede abrir archivos del equipo ni leer la página de fuera.
+- La prueba `test_seleccion_818` busca dos líneas del código tal cual; se ponen al día (ahora copian de la página que tiene el teclado, que puede ser la de un marco).
+- Comprobado en el banco contra Chrome y en SOMA arrancado: pulsar un botón, escribir en un campo y ver la respuesta en la página de fuera.
+- Detalle: `docs/PARCHE_991_MARCOS.md`.
+
+<!-- SOMA_990_PARTES -->
 ### Cada parte de un control, con el estilo que le da la página (990)
 - Los deslizadores con aspecto propio enseñan su botón y su carril (`::-webkit-slider-thumb`): antes el botón desaparecía. El ratón lo coge por su sitio.
 - El botón de «Elegir archivo» (`::file-selector-button`), las viñetas y los números de las listas (`::marker`), el color de lo seleccionado (`::selection`), las barras de progreso y las de desplazamiento toman el estilo de la página.

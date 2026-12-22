@@ -32,6 +32,31 @@
     if (/^_(self|top|parent)$/i.test(n)) { if (u) g.location.href = u; return g; }
     var sola = /(^|[\s,])no(opener|referrer)(?!\s*=\s*(0|no|false))/.test(f), id = W(0, sola ? 1 : 0, u, n); return id && !sola ? ventana(id) : null;
   });
+  // ---- SOMA_991: marcos (<iframe>): dentro, parent y top; fuera, contentWindow, frames y length
+  var idp = W(10, 0), idt = W(11, 0), IF = g.HTMLIFrameElement && g.HTMLIFrameElement.prototype, D = g.document;
+  if (idp) {
+    var pa = ventana(idp), to = idt == idp ? pa : ventana(idt); pa.top = to; pa.parent = to; Object.defineProperty(pa, 'frames', { value: pa });
+    ['parent', 'top'].forEach(function (k, i) { Object.defineProperty(g, k, { configurable: k == 'parent', enumerable: true, get: function () { return i ? to : pa; }, set: function () { } }); });
+    Object.defineProperty(g, 'frameElement', { configurable: true, get: function () { return null; } });
+  }
+  var deMarco = function (el) { var i = W(12, el); if (!i) return null; var v = ventana(i); if (v.parent === v) { v.parent = g; v.top = idp ? to : g; } return v; };
+  if (IF) {
+    var cw = Object.getOwnPropertyDescriptor(IF, 'contentWindow'), blanco = function (el) { return !el.getAttribute('srcdoc') && /^\s*(about:blank.*|javascript:.*)?\s*$/i.test(el.getAttribute('src') || ''); };
+    // el documento de un marco vacio: lo que un script escribe en el pasa a ser su srcdoc
+    var doc = function (el) {
+      if (el.__md) return el.__md; var d = D.implementation.createHTMLDocument(''), b = null, pon = function (h) { el.setAttribute('srcdoc', h); }, w = cw && cw.get ? cw.get.call(el) : null;
+      hide(d, 'open', function () { b = ''; return d; }); hide(d, 'write', function () { if (b === null) { b = ''; g.setTimeout(function () { if (b !== null) d.close(); }, 0); } b += [].join.call(arguments, ''); }); hide(d, 'writeln', function () { d.write([].join.call(arguments, '') + '\n'); });
+      hide(d, 'close', function () { if (b === null) return; var h = b; b = null; pon(h); }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } });
+      var esp = false; new g.MutationObserver(function () { if (esp) return; esp = true; g.setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+      hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); } catch (e) { } } return d;
+    };
+    Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (this.__md) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });
+    Object.defineProperty(IF, 'contentDocument', { configurable: true, enumerable: true, get: function () { return this.isConnected !== false && (this.__md || blanco(this)) ? doc(this) : null; } });
+    hide(IF, 'getSVGDocument', function () { return null; });
+    var todos = function () { return D.getElementsByTagName('iframe'); };
+    Object.defineProperty(g, 'length', { configurable: true, get: function () { return todos().length; }, set: function (v) { Object.defineProperty(g, 'length', { value: v, writable: true, configurable: true }); } });
+    for (var i = 0; i < 16; i++) (function (i) { Object.defineProperty(g, i, { configurable: true, get: function () { var e = todos()[i]; return e ? e.contentWindow : undefined; }, set: function (v) { Object.defineProperty(g, i, { value: v, writable: true, configurable: true }); } }); })(i);
+  }
   var id0 = W(8, 0), abridor = id0 ? ventana(id0) : null;
   Object.defineProperty(g, 'opener', { configurable: true, enumerable: true, get: function () { return abridor; }, set: function (v) { abridor = v; } });
   Object.defineProperty(g, 'name', { configurable: true, enumerable: true, get: function () { return W(9, 0) || ''; }, set: function (v) { W(9, 0, String(v)); } });

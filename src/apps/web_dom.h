@@ -92,6 +92,7 @@ static inline struct wnode *wd_walk_next(struct wnode *n, const struct wnode *st
 struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
 struct wtira { const void **p; uint32_t n, cap; };
 struct wdoc {
+    uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */
     struct wa_arena ar;
     /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */

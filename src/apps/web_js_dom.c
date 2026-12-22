@@ -1318,6 +1318,7 @@ static jv g_ua(struct jrt *rt, jv t, jv *args, int argc, int magic) { return S(r
 static jv g_win(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     const struct wjs_host *h = HOST(rt); (void)t; (void)magic; int op = f64_to_i32(js_tonum(rt, ARG(0))); jstr *a = argc > 2 && args[2].t != JT_UNDEF ? js_tostr(rt, args[2]) : 0, *b = argc > 3 ? js_tostr(rt, args[3]) : 0; char *o = 0;
+    if (op == 12) { struct wnode *n = node_or_null(ARG(1)); return jint(n ? h->ventana(h->ud, 12, 0, (const char *)n, 0, "", &o) : 0); }   /* SOMA_991 */
     int r = h->ventana(h->ud, op, (uint32_t)f64_to_i32(js_tonum(rt, ARG(1))), a ? a->d : op == 9 ? 0 : "", a ? a->len : 0, b ? b->d : "", &o); if (op != 6 && op != 9) return jint(r);
     jv v = o ? S(rt, o) : jnull(); if (o) kfree(o);
     return v;

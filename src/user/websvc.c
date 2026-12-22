@@ -186,7 +186,7 @@ static uint64_t page_key(void)
     uint64_t k = 1469598103934665603ull;
     #define MIX(v) do { k ^= (uint64_t)(v); k *= 1099511628211ull; } while (0)
     MIX(P->gen); MIX((uintptr_t)P->lay); MIX(P->vw); MIX(P->vh);   /* SOMA_203: el desplazamiento ya no esta aqui (ver publish) */ MIX(P->caret_on); MIX((uintptr_t)P->focus);
-    MIX((uintptr_t)P->dd_sel); MIX(P->img_ok); MIX(P->img_fail); MIX(P->nimg); MIX(P->anim_tick); MIX(P->lay ? wl_inner_gen(P->lay) : 0);
+    MIX((uintptr_t)P->dd_sel); MIX((uintptr_t)wp_foco(P, 0, 0)->dd_sel); MIX(P->img_ok); MIX(P->img_fail); MIX(P->nimg); MIX(P->anim_tick); MIX(P->lay ? wl_inner_gen(P->lay) : 0);
     if (P->focus) { MIX((uintptr_t)P->focus->value); MIX(P->focus->sel); MIX(P->focus->flags); }
     MIX(wp_dlg_huella(P));                                       /* SOMA_983 */
     #undef MIX
@@ -198,11 +198,12 @@ static void fill_state(void)
     S->phase = P->phase; S->status_kind = P->status_kind; S->progress = P->progress;
     S->vw = P->vw; S->vh = P->vh; S->sx = P->sx; S->sy = P->sy; S->doc_h = wp_doc_height(P);
     S->hn = P->hn; S->hpos = P->hpos; S->can_back = wp_can_back(P); S->can_fwd = wp_can_fwd(P);
-    S->focus_text = P->focus != 0; S->alert_pending = P->alert_pending;
+    int fdx, fdy; struct wpage *F = wp_foco(P, &fdx, &fdy);                          /* SOMA_991: la que tiene el teclado puede ser la de un marco */
+    S->focus_text = F->focus != 0; S->alert_pending = P->alert_pending;
     if (P->scroll_req) { S->scroll_req += P->scroll_req; P->scroll_req = 0; }   /* SOMA_203: suma acumulada; el nucleo aplica la diferencia (antes se repetia la ultima peticion con cada estado) */
     S->inner_scroll = !P->lay_busy && ((scan_flags() & 2) != 0 || (P->js && (wjs_escucha(P->js, "wheel") || wjs_escucha(P->js, "mousewheel"))));   /* SOMA_970: si la pagina escucha la rueda, decide ella */
     S->raton_no = P->rat_no;
-    S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
+    S->sel_on = F->lay && !F->lay_busy && wl_sel_has(F->lay);                        /* SOMA_818_SELECCION */
     S->pest_seq = wp_pag_gen; S->pest_id = P->id;                                    /* SOMA_984 */
     S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
     S->copia_seq = P->copia_seq; S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
@@ -213,17 +214,17 @@ static void fill_state(void)
     S->cursor = WPK_NONE; S->hover_href[0] = 0;
     if (P->lay && !P->lay_busy && s_mx >= 0) {
         S->cursor = wp_hit_cursor(P, s_mx, s_my);
-        struct wnode *lk = 0; (void)wl_hit(P->lay, s_mx, s_my, &lk, 0);
+        struct wnode *lk = 0; int hx = s_mx, hy = s_my; struct wpage *B = wp_bajo(P, &hx, &hy); if (B->lay) (void)wl_hit(B->lay, hx, hy, &lk, 0);   /* SOMA_991 */
         const char *h = lk ? wd_attr(lk, "href") : 0; if (h) scopy(S->hover_href, h, sizeof S->hover_href);
     }
     S->dd_open = 0;
-    if (P->dd_sel && P->lay && !P->lay_busy) {
+    if (F->dd_sel && F->lay && !F->lay_busy) {
         int x, y, w, h;
-        if (wl_node_rect(P->lay, P->dd_sel, &x, &y, &w, &h)) {
-            int cnt = wl_select_count(P->dd_sel); if (cnt > W3_DD_MAX) cnt = W3_DD_MAX;
-            S->dd_open = 1; S->dd_x = x; S->dd_y = y; S->dd_w = w; S->dd_h = h; S->dd_count = cnt; S->dd_cur = wl_select_index(P->dd_sel);
+        if (wl_node_rect(F->lay, F->dd_sel, &x, &y, &w, &h)) {
+            int cnt = wl_select_count(F->dd_sel); if (cnt > W3_DD_MAX) cnt = W3_DD_MAX;
+            S->dd_open = 1; S->dd_x = x + fdx; S->dd_y = y + fdy; S->dd_w = w; S->dd_h = h; S->dd_count = cnt; S->dd_cur = wl_select_index(F->dd_sel);
             for (int i = 0; i < cnt; i++) {
-                struct wnode *o = wl_select_option(P->dd_sel, i); struct wb b = { 0, 0, 0, 0 };
+                struct wnode *o = wl_select_option(F->dd_sel, i); struct wb b = { 0, 0, 0, 0 };
                 if (o) wd_text_content(o, &b);
                 scopy(S->dd_opt[i], b.p ? b.p : "", sizeof S->dd_opt[i]); wb_free(&b);
             }
@@ -485,7 +486,7 @@ static void run_cmd(void)
         else wp_mouse_click(P, a[0], a[1], a[2], a[3], a[4]);
         break;
     case W3C_KEY: wp_key(P, a[0], d, a[1]); break;
-    case W3C_SELECT: if (P->dd_sel) { if (a[0] >= 0) wp_select_choose(P, P->dd_sel, a[0]); else P->dd_sel = 0; } break;
+    case W3C_SELECT: { struct wpage *F = wp_foco(P, 0, 0); if (F->dd_sel) { if (a[0] >= 0) wp_select_choose(F, F->dd_sel, a[0]); else F->dd_sel = 0; } break; }
     case W3C_EVAL: { char o[64]; wp_eval_js(P, d, o, sizeof o); break; }
     case W3C_FIND: wp_find_scroll(P, d); break;
     case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
@@ -515,7 +516,7 @@ static void run_cmd(void)
         int32_t n = wp_set_files(P, r); reply(1, &n, sizeof n); break; }
     case W3C_SEL_TEXT: {
         static char t[W3_REPLY_MAX];
-        int n = a[0] == 1 ? (int)wu_copy(t, P->copia ? P->copia : "", sizeof t) : a[0] == 2 ? wp_sel_text(P, t, sizeof t) : wp_copia(P, t, sizeof t);   /* SOMA_969 */
+        struct wpage *F = wp_foco(P, 0, 0); int n = a[0] == 1 ? (int)wu_copy(t, P->copia ? P->copia : "", sizeof t) : a[0] == 2 ? wp_sel_text(F, t, sizeof t) : wp_copia(F, t, sizeof t);   /* SOMA_969 */
         reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break;
     }
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */
@@ -541,7 +542,7 @@ static void run_cmd(void)
     case W3C_HIT: {
         char b[2048 + 2100]; uint32_t n = 0; b[0] = 0;
         if (P->lay && !P->lay_busy) {
-            struct wnode *lk = 0, *nd = wl_hit(P->lay, a[0], a[1], &lk, 0);
+            struct wnode *lk = 0; int hx = a[0], hy = a[1]; struct wpage *B = wp_bajo(P, &hx, &hy); struct wnode *nd = B->lay ? wl_hit(B->lay, hx, hy, &lk, 0) : 0;
             const char *h = lk ? wd_attr(lk, "href") : 0, *src = nd ? wl_img_src(nd) : 0;
             scopy(b, h ? h : "", 2048); while (b[n]) n++; n++;
             scopy(b + n, src ? src : "", 2048); while (b[n]) n++; n++;

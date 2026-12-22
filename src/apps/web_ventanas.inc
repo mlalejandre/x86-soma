@@ -1,7 +1,7 @@
 /* SOMA_984_PESTANAS (incluido en web_page.c): varias paginas vivas en el mismo proceso, una por pestana. La interfaz elige cual se ve (wp_pag_ve); las
  * demas siguen con su JavaScript, su red y sus temporizadores, mas despacio y sin pintarse (wp_pags_late). Aqui estan tambien window.open, opener,
  * postMessage entre ventanas, BroadcastChannel y el evento storage. Los numeros de pestana los pone la interfaz; los de las que abre una web, PAG_WEB. */
-#define PAG_N 24
+#define PAG_N 48
 #define PAG_WEB 0x40000000u
 #define PAG_COLA (16u << 20)
 struct wpmsj { struct wpmsj *sig; uint32_t de, n; int que; char origen[164]; char d[]; };      /* que: 21 postMessage, 22 canal ("nombre\\0datos"), 23 storage, 24 visible o no */
@@ -47,8 +47,8 @@ static struct wpage *pag_abre(struct wpage *p, const char *url, const char *nomb
     if (nombre && *nombre && nombre[0] != '_') for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (q && q != p && wu_streq(q->nombre, nombre) && (q->abridor == p->id || p->abridor == q->id) && !(q->quiere & WPQ_CERRAR)) { if (url[0]) queue_nav(q, url, 0); q->quiere |= WPQ_FOCO; wp_pag_gen++; return q; } }
     if (wp_url_is_local(url) && !wp_doc_is_local(p)) { wlog(1, "bloqueado: la pagina intento abrir un archivo local"); return 0; }
     if (!p->t_gesto || now_ms() - p->t_gesto > 5000) { set_status(p, WPS_ERR, "Ventana emergente bloqueada"); wlog(1, "ventana emergente bloqueada: no la pidio el usuario"); return 0; }
-    int n = 0; for (int i = 0; i < PAG_N; i++) n += s_pags[i] != 0;
-    if (n >= PAG_N - 2) return 0;
+    int n = 0; for (int i = 0; i < PAG_N; i++) n += s_pags[i] && !s_pags[i]->marco_de;
+    if (n >= 22) return 0;
     struct wpage *q = wp_new(); if (!q) return 0;
     wp_set_viewport(q, p->vw, p->vh); q->abridor = suelta ? 0 : p->id; q->oculta = 1; q->quiere = WPQ_NUEVA | WPQ_FOCO; pag_origen(p, q->abre_origen, sizeof q->abre_origen); if (nombre && nombre[0] != '_') wu_copy(q->nombre, nombre, sizeof q->nombre);
     wu_copy(q->nav_url, url[0] ? url : "about:blank", sizeof q->nav_url); q->nav_mode = 0; q->nav_pending = 1; wu_copy(q->url, q->nav_url, sizeof q->url);
@@ -71,6 +71,9 @@ static int host_ventana(void *ud, int op, uint32_t id, const char *a, uint32_t a
     case 6: if (!q) return 0; pag_origen(p, o, sizeof o); pag_origen(q, m, sizeof m); if (!wu_streq(o, m)) return 0; *out = sdup(q->url); return 1;
     case 7: pag_difunde(p, 22, a, an); return 1;
     case 8: return p->abridor && pag_de(p->abridor) ? (int)p->abridor : 0;
+    case 10: return (int)p->marco_de;                                     /* SOMA_991: la de fuera, la primera, y la que hay en un <iframe> (a: su nodo) */
+    case 11: return p->marco_de ? (int)marco_raiz(p)->id : 0;
+    case 12: { struct wpage *c = a ? marco_haz(p, (struct wnode *)(uintptr_t)a) : 0; return c ? (int)c->id : 0; }
     case 9: if (a) wu_copy(p->nombre, a, sizeof p->nombre); *out = sdup(p->nombre); return 1;
     }
     return 0;
@@ -83,17 +86,17 @@ static void pag_visible(struct wpage *p, int si) { if (p->oculta == !si) return;
 struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva)
 {
     struct wpage *p = pag_de(id); *viva = p != 0; if (!p) { p = wp_new(); if (!p) return 0; p->id = id; }
-    for (int i = 0; i < PAG_N; i++) if (s_pags[i] && s_pags[i] != p) pag_visible(s_pags[i], 0);
+    for (int i = 0; i < PAG_N; i++) if (s_pags[i] && s_pags[i] != p && !s_pags[i]->marco_de) pag_visible(s_pags[i], 0);   /* los marcos siguen a su pagina */
     p->quiere &= WPQ_CERRAR; if (p->vw != vw || p->vh != vh) wp_set_viewport(p, vw, vh);
     pag_visible(p, 1); return p;
 }
-int wp_pags(struct wpage **o, int max) { int n = 0; for (int i = 0; i < PAG_N && n < max; i++) if (s_pags[i]) o[n++] = s_pags[i]; return n; }
+int wp_pags(struct wpage **o, int max) { int n = 0; for (int i = 0; i < PAG_N && n < max; i++) if (s_pags[i] && !s_pags[i]->marco_de) o[n++] = s_pags[i]; return n; }
 /* las que no se ven: cada una cuando le toca (con red en marcha, pronto; si no, una vez por segundo). Devuelve en cuantos ms volver */
 int wp_pags_late(struct wpage *vista, uint64_t ahora)
 {
     int r = 1000;
     for (int i = 0; i < PAG_N; i++) {
-        struct wpage *q = s_pags[i]; if (!q || q == vista || q->dead || q->dlg.on) continue;
+        struct wpage *q = s_pags[i]; if (!q || q == vista || q->dead || q->dlg.on || q->marco_de) continue;
         if (ahora >= q->late_en) { int n = wp_tick(q, ahora), carga = q->script_phase || q->nav_pending || q->phase != WP_IDLE; if (s_pags[i] != q) continue;
             if (!q->dead && q->doc) update_title(q);
             uint32_t g = wu_hash(q->title, wu_strlen(q->title)); q->late_en = ahora + (uint64_t)(carga ? 1 : q->red_viva ? (n < 30 ? 30 : n > 250 ? 250 : n) : 1000); if (g != q->tit_h) { q->tit_h = g; wp_pag_gen++; } }
@@ -104,7 +107,7 @@ int wp_pags_late(struct wpage *vista, uint64_t ahora)
 /* hace falta memoria: fuera la que lleva mas tiempo sin verse (al volver a ella se carga otra vez). 0 = no hay cual */
 int wp_pags_desaloja(const struct wpage *vista)
 {
-    struct wpage *m = 0; for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (!q || q == vista || q->in_script || q->dlg.on || (vista && (q->abridor == vista->id || vista->abridor == q->id))) continue; if (!m || q->t_visto < m->t_visto) m = q; }
+    struct wpage *m = 0; for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (!q || q == vista || q->marco_de || q->in_script || q->dlg.on || (vista && (q->abridor == vista->id || vista->abridor == q->id))) continue; if (!m || q->t_visto < m->t_visto) m = q; }
     if (!m) return 0;
     wp_free(m); return 1;
 }

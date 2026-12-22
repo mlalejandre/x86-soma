@@ -89,9 +89,10 @@ void wp_dlg_tecla(struct wpage *p, int k, const char *t, int mods)
 }
 void (*wp_dlg_gira)(struct wpage *p);                                    /* una vuelta: espera algo del usuario (o unos ms) y pinta */
 /* que: 0 alert, 1 confirm, 2 prompt. 1 = Aceptar; *out (kmalloc): lo escrito */
+static struct wpage *marco_raiz(struct wpage *p);
 static int host_dialogo(void *ud, int que, const char *msg, const char *def, char **out)
 {
-    struct wpage *p = (struct wpage *)ud; struct wdlg *d = &p->dlg; if (out) *out = 0;
+    struct wpage *p = marco_raiz((struct wpage *)ud); struct wdlg *d = &p->dlg; if (out) *out = 0;   /* SOMA_991: el de un marco sale en la pagina de fuera */
     if (!wp_dlg_gira || d->on || p->dead) { if (!d->on) { wu_copy(p->alert_msg, msg, sizeof p->alert_msg); p->alert_pending = 1; } return 0; }
     memset(d, 0, sizeof *d); d->que = que; d->msg = sdup(msg ? msg : ""); if (que == 2) { d->len = (int)wu_copy(d->txt, def ? def : "", sizeof d->txt); d->cur = d->len; d->todo = d->len > 0; }
     s_dl.t = 0; d->on = 1; while (d->on && !p->stop && !p->dead) wp_dlg_gira(p);

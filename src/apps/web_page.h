@@ -28,6 +28,7 @@ struct wp_svg;
 enum { WPQ_NUEVA = 1, WPQ_FOCO = 2, WPQ_CERRAR = 4 };
 struct wpmsj;
 struct wdlg { int on, que, si, foco, len, cur, todo; char *msg, txt[2048]; };   /* SOMA_983_DIALOGOS (web_dialogo.inc) */
+struct mtrae; struct wn_resp;
 struct wpage {
     struct wdlg dlg;
     /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */
@@ -74,6 +75,9 @@ struct wpage {
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
     /* SOMA_964_ANIMACIONES (web_anim.inc): los elementos con transiciones o animaciones, los avisos por dar y el estado del reloj */
     struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t;
+    /* SOMA_991_MARCOS (web_marcos.inc): si es el interior de un <iframe>: de que pagina y nodo, que direccion tiene puesta, lo que esta bajando */
+    uint32_t marco_de, marco_h, marco_media; struct wnode *marco_n; struct mtrae *trae; struct wn_resp *traido; int traido_rc; uint64_t marco_v, marco_k; uint8_t marco_load, marco_local, marco_paso, sin_js; char marco_base[1024];
+    struct wpage *marco_sobre, *marco_foco, *marco_cap;                 /* de los suyos: el que tiene el raton, el teclado y el boton pulsado */
     struct wnode *bar_n; int bar_toma; uint8_t bar_eje;   /* SOMA_988: la barra de una caja que se esta moviendo */
     int smil_n; uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
@@ -131,4 +135,6 @@ int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK;
 void wp_log(int level, const char *msg);
 extern void (*wp_dlg_gira)(struct wpage *p); void wp_dlg_pinta(struct wpage *p); void wp_dlg_raton(struct wpage *p, int clic, int mx, int my); void wp_dlg_tecla(struct wpage *p, int k, const char *t, int mods); uint32_t wp_dlg_huella(const struct wpage *p);   /* SOMA_983 */
 extern uint32_t wp_pag_gen; struct wpage *wp_pag_id(uint32_t id); struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva); int wp_pags(struct wpage **o, int max); int wp_pags_late(struct wpage *vista, uint64_t ahora); int wp_pags_desaloja(const struct wpage *vista);   /* SOMA_984 */
+struct wn_resp;
+struct wpage *wp_bajo(struct wpage *p, int *x, int *y); struct wpage *wp_foco(struct wpage *p, int *dx, int *dy);   /* SOMA_991 */
 #endif

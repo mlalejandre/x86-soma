@@ -292,7 +292,7 @@ static int load_file_url(const char *url, struct wn_resp *rs)
  *   - una pagina web no navega a file: (enlaces, location, formularios); la barra de direcciones y el historial si pueden;
  *   - pushState/replaceState no salen del origen del documento. */
 static int wp_url_is_local(const char *u) { if (!u) return 0; while (wu_isspace(*u)) u++; return wu_startsi(u, "file:") || u[0] == '/'; }
-static int wp_doc_is_local(const struct wpage *p) { return !p->url[0] || wu_startsi(p->url, "file:") || wu_startsi(p->url, "about:"); }
+static int wp_doc_is_local(const struct wpage *p) { if (p->marco_de && !wu_startsi(p->url, "file:")) return p->marco_local && !wu_startsi(p->url, "http"); return !p->url[0] || wu_startsi(p->url, "file:") || wu_startsi(p->url, "about:"); }
 static int wp_state_url_ok(const struct wpage *p, const char *url)
 {
     if (wp_doc_is_local(p)) return wu_startsi(url, "file:") || wu_startsi(url, "about:");
@@ -2259,8 +2259,10 @@ static void host_init(struct wpage *p)
 }
 
 /* ------------------------------------------------------------ documento */
+static void marcos_fuera(struct wpage *p); static void marcos_protege(struct wpage *p); struct mtrae; static int marco_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int nc, int *r); static struct wpage *marco_en(struct wpage *p, struct wpage *fijo, int px, int py, int *cx, int *cy); static struct wpage *marco_haz(struct wpage *p, struct wnode *n); static struct wpage *marco_raiz(struct wpage *p);   /* SOMA_991 (web_marcos.inc) */
 static void reset_doc(struct wpage *p)
 {
+    marcos_fuera(p);
     struct wlay *l = p->lay; p->lay = 0;
     red_olvida(p);                                                      /* SOMA_960_FETCH */
     if (p->js) { wjs_free(p->js); p->js = 0; }
@@ -2299,7 +2301,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
     p->doc->ar.limit = web_big_mem() ? (64u << 20) : (16u << 20);   /* SOMA_188 */
     wu_copy(p->doc->base, url, sizeof p->doc->base);
     wd_parse(p->doc, html, len);
-    wu_copy(p->doc->base, url, sizeof p->doc->base);
+    wu_copy(p->doc->base, p->marco_de && wu_startsi(url, "about:") ? p->marco_base : url, sizeof p->doc->base);   /* SOMA_991: srcdoc: las direcciones son respecto a la de fuera */
     for (struct wnode *n = p->doc->head ? p->doc->head->first : 0; n; n = n->next) {          /* <base href> */
         if (n->type == WN_ELEM && n->tag == WT_BASE && wd_attr(n, "href")) { char b[WN_URL_MAX]; if (wn_url_resolve(url, wd_attr(n, "href"), b, sizeof b) == 0) wu_copy(p->doc->base, b, sizeof p->doc->base); break; }
     }
@@ -2481,6 +2483,7 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
 static void run_scripts(struct wpage *p) { while (run_scripts_budget(p, 0)) { } }
 static void start_js(struct wpage *p)
 {
+    if (p->sin_js) return;                                               /* SOMA_991: <iframe sandbox> sin allow-scripts */
     if (p->doc->nodes > 90000) { wlog(1, "documento muy grande: JavaScript desactivado"); return; }
     p->js = wjs_new(p->doc, &p->host);
     if (!p->js) { wlog(2, "no se pudo crear el motor JavaScript (memoria)"); return; }
@@ -2700,7 +2703,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy;
     int saved_scroll = (flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn ? p->hist[p->hpos].scroll_y : 0;
     set_status(p, WPS_BUSY, wu_startsi(url, "file:") ? "Leyendo archivo..." : "Conectando...");
-    struct wn_resp rs; int rc = load_res(p, url, post ? "POST" : 0, post, plen, pctype, 0, WP_MAX_HTML, 20000, &rs);
+    struct wn_resp rs; int rc; if (p->traido) { rs = *p->traido; memset(p->traido, 0, sizeof *p->traido); rc = p->traido_rc; p->traido = 0; } else rc = load_res(p, url, post ? "POST" : 0, post, plen, pctype, 0, WP_MAX_HTML, 20000, &rs);   /* SOMA_991: lo de un marco ya viene bajado */
     if (rc != 0 && implicit && !post && wu_startsi(url, "https://") == 1) {          /* https implicito sin pasarela: se prueba http */
         char alt[WN_URL_MAX]; wu_copy(alt, "http://", sizeof alt); wu_copy(alt + 7, url + 8, sizeof alt - 7);
         wn_free(&rs); rc = load_res(p, alt, 0, 0, 0, 0, 0, WP_MAX_HTML, 20000, &rs); if (rc == 0) wu_copy(url, alt, sizeof url);
@@ -2797,16 +2800,21 @@ void wp_history_go(struct wpage *p, int delta)
 }
 int wp_can_back(const struct wpage *p) { return p->hpos > 0; }
 int wp_can_fwd(const struct wpage *p) { return p->hpos >= 0 && p->hpos + 1 < p->hn; }
+static int marco_trae(struct wpage *c, const char *url, int modo);
 static void flush_nav(struct wpage *p)
 {
     if (!p->nav_pending) return;
     p->nav_pending = 0; char u[WN_URL_MAX]; wu_copy(u, p->nav_url, sizeof u); int mode = p->nav_mode;
+    if (p->marco_de && mode != 5 && mode != 6 && marco_trae(p, u, mode)) return;   /* SOMA_991 */
     if (mode == 5) { wp_history_go(p, p->nav_delta); return; }
     if (mode == 6) { char *post = p->nav_post; uint32_t pl = p->nav_plen; p->nav_post = 0; char ct[64]; wu_copy(ct, p->nav_ctype, sizeof ct); if (post) { nav_core(p, u, 0, post, pl, ct); kfree(post); } return; }
     nav_core(p, u, mode == 1 ? WPN_REPLACE : mode == 4 ? WPN_RELOAD : 0, 0, 0, 0);
 }
 
 #include "web_ventanas.inc"   /* SOMA_984_PESTANAS */
+enum { RAT_MUEVE = 0, RAT_PULSA, RAT_SUELTA, RAT_RUEDA, RAT_FUERA, RAT_MENU };
+int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics); static void set_focus(struct wpage *p, struct wnode *n); static int wp_tick0(struct wpage *p, uint64_t now);
+#include "web_marcos.inc"   /* SOMA_991_MARCOS */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
 {
@@ -2821,6 +2829,7 @@ struct wpage *wp_new(void)
 void wp_free(struct wpage *p)
 {
     if (!p) return;
+    marcos_fuera(p); if (p->trae) { p->trae->huerfano = 1; if (p->trae->hecho) mtrae_suelta(p->trae); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = p->trae; break; } p->trae = 0; }   /* SOMA_991 */
     pag_baja(p); red_olvida(p);                                   /* SOMA_984 */
     if (p->copia) kfree(p->copia);
     p->copia = 0;
@@ -2993,6 +3002,7 @@ static void follow_link(struct wpage *p, struct wnode *a)
     char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
     {   /* SOMA_984: target="_blank" (u otro nombre): en una pestana nueva */
         const char *tg = wd_attr(a, "target"), *rl = wd_attr(a, "rel"); if (!tg && p->doc && p->doc->head) for (struct wnode *n = p->doc->head->first; n && !tg; n = n->next) if (n->type == WN_ELEM && n->tag == WT_BASE) tg = wd_attr(n, "target");
+        if (tg && p->marco_de && (wu_strieq(tg, "_top") || wu_strieq(tg, "_parent"))) { struct wpage *q = tg[1] == 't' || tg[1] == 'T' ? marco_raiz(p) : pag_de(p->marco_de); if (q && q != p) { queue_nav(q, u, 0); return; } }   /* SOMA_991 */
         if (tg && *tg && !wu_strieq(tg, "_self") && !wu_strieq(tg, "_top") && !wu_strieq(tg, "_parent") && (wu_startsi(u, "http://") || wu_startsi(u, "https://") || wu_startsi(u, "file:"))) { if (pag_abre(p, u, tg, wu_strieq(tg, "_blank") ? !(rl && wu_findi(rl, "opener") && !wu_findi(rl, "noopener")) : (rl && (wu_findi(rl, "noopener") || wu_findi(rl, "noreferrer"))))) return; }
     }
     host_navigate(p, u, 0);
@@ -3138,6 +3148,7 @@ static int es_tipo_de(const struct wnode *n, const char *t) { const char *v = wd
 #include "web_raton.inc"   /* SOMA_970_RATON */
 int wp_hit_cursor(struct wpage *p, int px, int py)
 {
+    p = wp_bajo(p, &px, &py);                                            /* SOMA_991 */
     if (!p->lay || p->dead) return WPK_NONE;
     struct wnode *link; struct wnode *n = wl_hit(p->lay, px, py, &link, 0);
     if (!n) return WPK_NONE;
@@ -3315,6 +3326,7 @@ static void focus_fixup(struct wpage *p)
 }
 void wp_key(struct wpage *p, int key, const char *utf8, int mods)
 {
+    if (p->marco_foco) { struct wpage *c = wp_foco(p, 0, 0); if (c != p) { c->late_en = 0; wp_key(c, key, utf8, mods); return; } }   /* SOMA_991 */
     if (!p->lay || p->dead) return;
     p->user_acted = 1; p->t_gesto = now_ms(); p->con_raton = 0;
     p->forced = 0; ensure_layout(p);
@@ -3417,10 +3429,10 @@ static void mem_protege(void *ud)
     for (unsigned i = 0; i < sizeof N / sizeof *N; i++) wd_protege(p->doc, N[i]);
     for (int i = 0; i < 64; i++) { if (i < p->njsimg) wd_protege(p->doc, p->jsimg[i]); if (p->dynq_n) wd_protege(p->doc, p->dynq[i]); }
     for (int i = 0; i < SUB_MAX; i++) if (g_sub[i].d == p->doc) wd_protege(p->doc, g_sub[i].n);
-    wjs_protege(p->js); wl_protege(p->lay);
+    wjs_protege(p->js); wl_protege(p->lay); marcos_protege(p);
 }
 static void memoria(struct wpage *p) { if (p->doc && p->lay && p->js && !p->need_style && !p->in_script && !p->an_maq && !p->styles_pending && wd_por_reciclar(p->doc)) wd_recicla(p->doc, mem_protege, p); }
-int wp_tick(struct wpage *p, uint64_t now)
+static int wp_tick0(struct wpage *p, uint64_t now)
 {
     int next = 120;
     if (p->dead) return 1000;
@@ -3584,6 +3596,7 @@ static int sel_campo(struct wpage *p, int kind, int px, int py)
 }
 int wp_sel(struct wpage *p, int kind, int px, int py)
 {
+    if (p->marco_foco) { int dx, dy; struct wpage *c = wp_foco(p, &dx, &dy); if (c != p) return wp_sel(c, kind, px - dx, py - dy); }   /* SOMA_991 */
     if (!p || !p->lay || p->lay_busy) return 0;
     if (p->rat_no && kind != WSEL_ALL && kind != WSEL_CLEAR) return 0;   /* SOMA_970: la pagina se ha quedado con el raton (o es un texto que no se selecciona) */
     if (sel_campo(p, kind, px, py)) { (void)wl_sel(p->lay, WSEL_CLEAR, 0, 0); return 1; }   /* SOMA_819_CAMPOS */

@@ -2211,6 +2211,7 @@ static uint32_t parse_hex_attr(const char *v)
 static void line_h(struct wpt *P, int x0, int x1, int y, uint32_t c) { fillr(P, x0, y, x1 - x0, 1, c); }
 
 #include "web_campo.inc"   /* SOMA_972_CONTROLES */
+__attribute__((weak)) int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h) { (void)n; (void)x; (void)y; (void)w; (void)h; return 0; }   /* web_marcos.inc */
 static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     const struct wstyle *s = b->st; struct wnode *n = b->node; struct wlay *L = P->L;
@@ -2325,7 +2326,8 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         wf_draw(bx + bw + lenv(&k->margin[1], cw, 0), wmax(cy_ + (ch - (asc + dsc)) / 2 + asc, 0), el, wu_strlen(el), px, col & 0xFFFFFF, fl, (int)(col >> 24));
         clip_apply(P); break; }
     default:
-        if (n->tag == WT_VIDEO || n->tag == WT_AUDIO || n->tag == WT_IFRAME) {
+        if (n->tag == WT_IFRAME) { (void)wl_marco_pinta(n, cx_, cy_, cw, ch); clip_apply(P); break; }   /* SOMA_991 */
+        if (n->tag == WT_VIDEO || n->tag == WT_AUDIO) {
             fillr(P, cx_, cy_, cw, ch, mul_alpha(n->tag == WT_IFRAME ? 0xFFF4F4F4u : 0xFF111111u, alpha));
             /* SOMA_349: <video poster>: la imagen de portada encajada (como object-fit: contain), como Chrome antes de reproducir.
              * Antes solo un rectangulo negro con el triangulo. */
@@ -2344,7 +2346,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 /* SOMA_989: las fotos y los lienzos se recortan a la curva de su borde (con object-fit salian cuadrados) */
 static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
-    struct wrec r; r.px = 0; if ((b->ctl == CTL_IMG || b->ctl == CTL_CANVAS) && b->st && b->node->tag != WT_SVG) (void)rec_mete2(&r, b, x, y, 0);
+    struct wrec r; r.px = 0; if ((b->ctl == CTL_IMG || b->ctl == CTL_CANVAS || b->node->tag == WT_IFRAME) && b->st && b->node->tag != WT_SVG) (void)rec_mete2(&r, b, x, y, 0);
     paint_ctl0(P, b, x, y, alpha); if (r.px) { clip_apply(P); rec_saca(&r); }
 }
 
@@ -2591,7 +2593,8 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
     P.cx0 = cx0; P.cy0 = cy0; P.cx1 = cx1; P.cy1 = cy1; P.tx0 = cx0; P.ty0 = cy0; P.tx1 = cx1; P.ty1 = cy1; P.st = sy; L->vista_h = sh; P.sb = sy + (L->capa ? L->capa_vh : sh); if (P.cx1 <= P.cx0 || P.cy1 <= P.cy0) return;
     orden_haz(L); clip_apply(&P);
     uint32_t cbg = L->canvas_bg ? L->canvas_bg : 0xFFFFFFFFu;
-    fillr(&P, sx, sy, sw, sh, 0xFF000000u | cbg); P.bg = cbg & 0xFFFFFF;
+    if (!L->marco || L->canvas_bg) fillr(&P, sx, sy, sw, sh, 0xFF000000u | cbg);   /* SOMA_991: un marco sin fondo deja ver lo de detras */
+    P.bg = cbg & 0xFFFFFF;
     {   /* SOMA_965: degradado o imagen del fondo de la pagina (de <html> o, si no tiene, de <body>) */
         const struct wnode *q = L->canvas_nodes[0]; const struct wbox *hb = L->d && L->d->html && L->d->html->box ? L->d->html->box : L->root;
         if (q && q->st && (q->st->fon || q->st->bg_image) && !wl181_off()) {

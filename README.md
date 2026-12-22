@@ -985,6 +985,7 @@ las ruedas de espera, los iconos que se dibujan solos y las animaciones escritas
 los bloques de código, las tablas anchas y las filas de tarjetas se desplazan de lado, con barras que se pueden coger con el ratón (988); ver `docs/PARCHE_988_DESPLAZA.md`.  <!-- SOMA_988_DESPLAZA -->
 hojas de estilo que perdían la mitad de sus reglas, fotos redondas que salían cuadradas, botones flotantes fuera de su línea... corregidos comparando páginas enteras con Chrome (989); ver `docs/PARCHE_989_RETOQUES.md`.  <!-- SOMA_989_RETOQUES -->
 deslizadores, botones de archivo, viñetas, barras de progreso y texto seleccionado se ven con los colores y formas de cada web (990); ver `docs/PARCHE_990_PARTES.md`.  <!-- SOMA_990_PARTES -->
+los vídeos incrustados, los mapas, los pagos y los cuadros de inicio de sesión que las webs meten en un marco se ven y se usan (991); ver `docs/PARCHE_991_MARCOS.md`.  <!-- SOMA_991_MARCOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

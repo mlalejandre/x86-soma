@@ -3,7 +3,6 @@
  * Antes la pagina solo se enteraba del clic, ya terminado. Ahora recibe cada cosa cuando pasa: moverse, pulsar, soltar, la rueda y salir de la
  * ventana, en el orden de los navegadores (pointer* antes que mouse*, out/leave/over/enter al cambiar de elemento), con los botones pulsados y
  * con captura (setPointerCapture). Con eso funcionan deslizadores, mapas, dibujo a mano, menus que se abren al pasar y arrastrar tarjetas. */
-enum { RAT_MUEVE = 0, RAT_PULSA, RAT_SUELTA, RAT_RUEDA, RAT_FUERA, RAT_MENU };
 static struct wnode *rat_elem(struct wnode *n) { while (n && n->type != WN_ELEM) n = n->parent; return n; }
 static struct wnode *rat_hit(struct wpage *p, int px, int py)          /* bajo el contenido sigue estando <html>, como en los navegadores */
 {
@@ -41,6 +40,7 @@ static int rat_vivo(const struct wnode *n) { return n && (n->flags & WNF_INDOC);
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics)
 {
     if (!p->lay || p->dead) return 0;
+    { int r = 0; if (!p->marco_paso && marco_raton(p, que, px, py, boton, mods, n_clics, &r)) { p->late_en = 0; return r; } }   /* SOMA_991 */
     if ((que == RAT_PULSA || que == RAT_SUELTA) && p->rat_hay && (px - p->sx != p->rat_x || py - p->sy != p->rat_y)) { (void)wp_raton(p, RAT_MUEVE, px, py, 0, mods, 0); if (!p->lay || p->dead) return 0; }   /* nunca se pulsa ni se suelta sin haber llegado */
     if (que == RAT_PULSA || que == RAT_SUELTA) { p->user_acted = 1; p->t_gesto = now_ms(); }
     if (que != RAT_FUERA) { p->rat_xa = p->rat_hay ? p->rat_x : px - p->sx; p->rat_ya = p->rat_hay ? p->rat_y : py - p->sy; p->rat_x = px - p->sx; p->rat_y = py - p->sy; p->rat_hay = 1; }
@@ -116,6 +116,8 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 int wp_rueda(struct wpage *p, int px, int py, int dx, int dy, int mods)
 {
     if (!p->lay || p->dead) return 0;
+    { int cx, cy; struct wpage *c = marco_en(p, 0, px, py, &cx, &cy);     /* SOMA_991: primero lo de dentro del marco; si no se mueve mas, la de fuera */
+      if (c) { if (wp_rueda(c, cx, cy, dx, dy, mods)) return 1; int m = c->lay ? c->lay->doc_h - c->vh : 0, v = c->sy + ((mods & 1) ? 0 : dy); if (m < 0) m = 0; v = v < 0 ? 0 : v > m ? m : v; if (v != c->sy) { c->sy = v; c->late_en = 0; return 1; } return !p->js ? 0 : wl_inner_scroll2(p->lay, px, py, dy, 0); } }
     struct wnode *n = rat_hit(p, px, py); if (!n) return 0;
     p->rat_x = px - p->sx; p->rat_y = py - p->sy; p->rat_xa = p->rat_x; p->rat_ya = p->rat_y; p->rat_dx = dx; p->rat_dy = dy;
     if ((mods & 1) && dy && !dx) { dx = dy; dy = 0; p->rat_dx = dx; p->rat_dy = 0; }   /* SOMA_988: con Mayus, a lo ancho */
