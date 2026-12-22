@@ -67,7 +67,12 @@ enum {
 };
 enum { NF_ARROW = 1, NF_ASYNC = 2, NF_EXPRBODY = 4, NF_METHOD = 8, NF_GETTER = 16, NF_SETTER = 32, NF_STATIC = 64, NF_CTOR = 128, NF_DERIVED = 256,
        NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_LEX = 16384, NF_GEN = 32768 };
-struct jfi { jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
+struct jvar { jstr *name; jv v; uint8_t kind; };       /* 0 var, 1 let, 2 const */
+/* SOMA_974_AMBITOS: lo que declara un bloque o el cuerpo de una funcion con let, const, class o function, ya puesto como tiene que estar al entrar
+ * (sin valor todavia: leerlo antes de su linea es un error). Asi cada variable esta siempre en el mismo sitio y no hay que buscarla */
+struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
+struct jfi { struct jlx *lx; uint8_t dinamico;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
+    jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
     const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
     int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
 struct jn {
@@ -79,10 +84,11 @@ struct jn {
     jstr *str; f64 num; void *p; int ival;
 };
 
+#define NB_PILA 1                       /* SOMA_974: (fl de un bloque, bucle o try) nadie de dentro crea funciones: su ambito puede ir en la pila */
+#define VAR_VACIA 0x5A5A                /* let, const o class antes de su linea */
 enum { B_ADD = 1, B_SUB, B_MUL, B_DIV, B_MOD, B_EXP, B_EQ, B_NE, B_SEQ, B_SNE, B_LT, B_GT, B_LE, B_GE, B_SHL, B_SHR, B_USHR, B_AND, B_OR, B_XOR, B_INSTANCEOF, B_IN, B_LAND, B_LOR, B_NULLISH };
 
 /* ---------- ambito ---------- */
-struct jvar { jstr *name; jv v; uint8_t kind; };       /* 0 var, 1 let, 2 const */
 struct scope {
     struct scope *parent; struct jvar *vars; uint32_t n, cap; uint8_t is_fn, arrow, heap;   /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
     uint32_t *hidx; uint32_t hcap;   /* SOMA 189: indice por nombre para ambitos grandes (la busqueda lineal era el 23 % del tiempo en Google) */

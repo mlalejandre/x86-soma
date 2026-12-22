@@ -734,6 +734,14 @@ static struct jvar *scope_add(struct jrt *rt, struct scope *s, jstr *name, jv v,
     else if (s->n > 24) scope_index(rt, s);
     return &s->vars[s->n - 1];
 }
+/* SOMA_974: el ambito de un bloque, con todo lo que declara; pila: 1 si nadie de dentro crea funciones (quien lo pide deja rt->stop como estaba) */
+static void lx_mete(struct jrt *rt, struct scope *s, const struct jlx *lx)
+{
+    if (!lx || !lx->nv) return;
+    if (s->n + (uint32_t)lx->nv > s->cap || s->hidx) { for (int i = 0; i < lx->nv; i++) scope_add(rt, s, lx->v[i].name, lx->v[i].v, lx->v[i].kind); return; }
+    memcpy(s->vars + s->n, lx->v, (uint32_t)lx->nv * sizeof(struct jvar)); s->n += (uint32_t)lx->nv; if (s->n > 24) scope_index(rt, s);
+}
+static struct scope *blq_scope(struct jrt *rt, struct scope *sc, const struct jlx *lx, int cap, int pila) { struct scope *s = new_scope(rt, sc, cap, pila); lx_mete(rt, s, lx); return s; }
 static struct scope *fn_scope(struct scope *s) { while (s && !s->is_fn) s = s->parent; return s; }
 
 /* ------------------------------ evaluacion ------------------------------ */
@@ -753,13 +761,19 @@ static jobj *with_target(struct jrt *rt, struct scope *s, jstr *name)
     }
     return 0;
 }
+static jv ident_global(struct jrt *rt, jstr *name, int for_typeof);
+#define VACIA(v) ((v)->v.t == JT_UNDEF && (v)->v.u.b == VAR_VACIA && (v)->kind)   /* let, const o class antes de su linea */
 static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typeof)
 {
     if (sc && sc->has_with) { jobj *w = with_target(rt, sc, name); if (w) return js_get(rt, jobjv(w), name); }
     struct jvar *v = js_scope_lookup(sc, name);
-    if (v) { if (v->v.t == JT_UNDEF && v->kind >= 1 && v->v.u.b == 0x5A5A) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
+    if (v) { if (VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
              if (v->v.t == JT_STR) v->v.u.s->solo = 0;          /* SOMA_524_CADENAS: alguien mas la ve: ya no se puede alargar en su sitio */
              return v->v; }
+    return ident_global(rt, name, for_typeof);
+}
+static jv ident_global(struct jrt *rt, jstr *name, int for_typeof)       /* no esta en ningun ambito */
+{
     if (name == rt->s_undefined) return jundef();
     for (jobj *o = rt->global; o; o = o->proto) { struct jprop *p = js_find_own(o, name); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
     if (rt->dyn && rt->dyn->global) { int f = 0; jv v = rt->dyn->global(rt, name, &f); if (f) return v; }
@@ -771,33 +785,47 @@ static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typ
  * que posicion la encontro la ultima vez (p y num, que un N_IDENT no usa). Siempre se comprueba que en esa posicion de ese ambito
  * sigue estando ese nombre, asi que un acierto es exacto; si no, se busca como siempre. Los bucles de una funcion leen y escriben
  * sus variables locales sin buscarlas por nombre. */
-static inline struct jvar *ident_local(struct jn *n, struct scope *sc)
+/* SOMA_974_AMBITOS: y tambien las de fuera. Cada ambito nace con todo lo que va a tener (struct jlx), asi que desde un sitio del programa una
+ * variable esta siempre los mismos ambitos mas arriba (ival - 1) y en la misma posicion (num); ival = -1: no esta en ninguno (es global: solo puede
+ * aparecer en el ambito de los scripts). No vale con with ni con eval directo (has_with), y se comprueba el nombre por si acaso */
+static struct jvar *ident_busca(struct jrt *rt, struct jn *n, struct scope *sc)
+{
+    int h = 1;
+    for (struct scope *s = sc; s; s = s->parent, h++) { struct jvar *v = scope_find(s, n->str); if (v) { n->ival = h; n->num = (uint64_t)(v - s->vars); return v; } if (!s->parent && s == rt->gscope) n->ival = -1; }
+    return 0;
+}
+static inline struct jvar *ident_local(struct jrt *rt, struct jn *n, struct scope *sc)
 {
     if (!sc || sc->has_with) return 0;
-    uint64_t i = n->num;
-    if (n->p == (void *)sc && i < sc->n && sc->vars[i].name == n->str) return &sc->vars[i];
-    struct jvar *v = scope_find(sc, n->str);
-    if (v) { n->p = (void *)sc; n->num = (uint64_t)(v - sc->vars); }
-    return v;
+    int h = n->ival; struct scope *s = sc; uint64_t i = n->num;
+    if (h > 0) { while (--h && s) s = s->parent; if (s && i < s->n && s->vars[i].name == n->str) return &s->vars[i]; }
+    else if (h < 0) { struct jvar *v = scope_find(rt->gscope, n->str); return v; }
+    return ident_busca(rt, n, sc);
 }
 static jv ident_get(struct jrt *rt, struct jn *n, struct scope *sc)
 {
-    struct jvar *v = ident_local(n, sc);
-    if (v && !(v->v.t == JT_UNDEF && v->kind >= 1 && v->v.u.b == 0x5A5A)) { if (v->v.t == JT_STR) v->v.u.s->solo = 0; return v->v; }
+    struct jvar *v = ident_local(rt, n, sc);
+    if (v && !VACIA(v)) { if (v->v.t == JT_STR) v->v.u.s->solo = 0; return v->v; }
+    if (!v && sc && !sc->has_with) return ident_global(rt, n->str, 0);
     return lookup_ident(rt, n->str, sc, 0);
+}
+static jv ident_tipo(struct jrt *rt, struct jn *n, struct scope *sc)       /* typeof x */
+{
+    struct jvar *v = ident_local(rt, n, sc); if (v && !VACIA(v)) return v->v;
+    return !v && sc && !sc->has_with ? ident_global(rt, n->str, 1) : lookup_ident(rt, n->str, sc, 1);
 }
 static void assign_ident(struct jrt *rt, jstr *name, jv val, struct scope *sc);
 static void ident_set(struct jrt *rt, struct jn *n, jv val, struct scope *sc)
 {
-    struct jvar *v = ident_local(n, sc);
-    if (v && v->kind != 2) { v->v = val; return; }
+    struct jvar *v = ident_local(rt, n, sc);
+    if (v && v->kind != 2 && !VACIA(v)) { v->v = val; return; }
     assign_ident(rt, n->str, val, sc);
 }
 static void assign_ident(struct jrt *rt, jstr *name, jv val, struct scope *sc)
 {
     if (sc && sc->has_with) { jobj *w = with_target(rt, sc, name); if (w) { js_put(rt, jobjv(w), name, val); return; } }
     struct jvar *v = js_scope_lookup(sc, name);
-    if (v) { if (v->kind == 2) js_throw_err(rt, E_TYPE, "Asignacion a una variable constante '%s'", name->d); v->v = val; return; }
+    if (v) { if (VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d); if (v->kind == 2) js_throw_err(rt, E_TYPE, "Asignacion a una variable constante '%s'", name->d); v->v = val; return; }
     js_put(rt, jobjv(rt->global), name, val);
 }
 static void declare(struct jrt *rt, struct scope *sc, jstr *name, jv val, int kind)
@@ -1032,7 +1060,7 @@ static int eval_valor(struct jrt *rt, struct jn *s, struct scope *sc, jv *last)
         int c = C_NORMAL;
         if (s->t == N_EXPR) { *last = eval(rt, s->a, sc); continue; }
         if (s->t == N_IF) { struct jn *r = js_truthy(eval(rt, s->a, sc)) ? s->b : s->c; *last = jundef(); if (r) { if (r->t == N_BLOCK || r->t == N_IF || r->t == N_EXPR) { struct jn sola = *r; sola.next = 0; c = eval_valor(rt, &sola, sc, last); } else c = exec(rt, r, sc); } }
-        else if (s->t == N_BLOCK) { struct scope *bs = s->ival > 0 ? new_scope(rt, sc, s->ival, 0) : sc; hoist_funcs(rt, s->a, bs); c = eval_valor(rt, s->a, bs, last); }
+        else if (s->t == N_BLOCK) { struct scope *bs = s->ival > 0 ? blq_scope(rt, sc, (struct jlx *)s->p, s->ival, 0) : sc; hoist_funcs(rt, s->a, bs); c = eval_valor(rt, s->a, bs, last); }
         else c = exec(rt, s, sc);
         if (c == C_RETURN || c == C_BREAK || c == C_CONTINUE) return c;
     }
@@ -1046,7 +1074,7 @@ static jv eval_direct(struct jrt *rt, const char *src, uint32_t len, struct scop
     struct jfi *fi = (struct jfi *)prog->p;
     struct scope *f = sc; while (f && !f->is_fn && !f->arrow && f->parent) f = f->parent;
     int global = !f || (!f->parent && !f->is_fn && !f->arrow);
-    struct scope *es = new_scope(rt, sc, 8, 0);
+    struct scope *es = blq_scope(rt, sc, fi->lx, fi->lx->nv + 8, 0);
     for (int i = 0; i < fi->nvn; i++) {
         jstr *nm = fi->vn[i];
         if (global) { if (!js_find_own(rt->global, nm)) js_def(rt, rt->global, nm, jundef(), JP_ENUM); continue; }
@@ -1184,7 +1212,7 @@ static jv eval_unary(struct jrt *rt, struct jn *n, struct scope *sc)
     case '~': { jv v = eval(rt, n->a, sc); if (js_is_big(v)) return js_big_not(rt, v); return jint(~f64_to_i32(js_tonum(rt, v))); }
     case 'v': eval(rt, n->a, sc); return jundef();
     case 't': {
-        if (n->a->t == N_IDENT) return jstrv(js_intern_c(rt, js_typeof(rt, lookup_ident(rt, n->a->str, sc, 1))));
+        if (n->a->t == N_IDENT) return jstrv(js_intern_c(rt, js_typeof(rt, ident_tipo(rt, n->a, sc))));
         return jstrv(js_intern_c(rt, js_typeof(rt, eval(rt, n->a, sc))));
     }
     case 'd': {
@@ -1481,7 +1509,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
     int on_stack = !fi->has_closure && !is_async;
     char *save_top = rt->stop;
     struct scope *sc = new_scope(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, on_stack);
-    sc->is_fn = 1; sc->arrow = (uint8_t)arrow;
+    sc->is_fn = 1; sc->arrow = (uint8_t)arrow; if (fi->dinamico) sc->has_with = 1;   /* SOMA_974 */
     if (arrow) sc->is_fn = 0; /* las flechas heredan this/arguments del ambito exterior */
     if (!arrow) { sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->newtarget = newtarget; sc->home = fo->u.fn.home; }
     jobj *promise = 0;
@@ -1520,7 +1548,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
         }
         if (fn->fl & NF_EXPRBODY) result = eval(rt, fn->b, sc);
         else {
-            hoist_funcs(rt, fn->b, sc);
+            lx_mete(rt, sc, fi->lx); if (!fi->lx || fi->lx->fn) hoist_funcs(rt, fn->b, sc);
             int c = stmts_exec(rt, fn->b, sc);
             if (c == C_RETURN) { result = rt->retval; rt->retval = jundef(); }
         }
@@ -1584,18 +1612,18 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
 }
 
 /* ------------------------------ sentencias ------------------------------ */
-static int block_needs_scope(struct jn *b) { return b->ival > 0; }
-static int exec_block(struct jrt *rt, struct jn *stmts, int cap, struct scope *sc)
+static int exec_block(struct jrt *rt, struct jn *b, struct scope *sc)
 {
-    if (cap > 0) {
+    const struct jlx *lx = (const struct jlx *)b->p;
+    if (b->ival > 0) {
         char *save_top = rt->stop;
-        struct scope *bs = new_scope(rt, sc, cap, 0);   /* siempre heap: los cierres pueden capturarlo */
-        hoist_funcs(rt, stmts, bs);
-        int c = stmts_exec(rt, stmts, bs);
+        struct scope *bs = blq_scope(rt, sc, lx, b->ival, b->fl & NB_PILA);   /* SOMA_974: en la pila si nadie puede quedarselo */
+        if (lx->fn) hoist_funcs(rt, b->a, bs);
+        int c = stmts_exec(rt, b->a, bs);
         rt->stop = save_top; return c;
     }
-    hoist_funcs(rt, stmts, sc);
-    return stmts_exec(rt, stmts, sc);
+    if (lx->fn) hoist_funcs(rt, b->a, sc);
+    return stmts_exec(rt, b->a, sc);
 }
 static int stmts_exec(struct jrt *rt, struct jn *s, struct scope *sc)
 {
@@ -1632,10 +1660,10 @@ struct forof_ctx { struct jrt *rt; struct jn *n; struct scope *sc; jstr *label; 
 static int forof_item(struct jrt *rt, jv item, void *ud)
 {
     struct forof_ctx *f = (struct forof_ctx *)ud; struct jn *n = f->n;
-    struct scope *is = new_scope(rt, f->sc, n->ival + 1, 0);
+    char *tope = rt->stop; struct scope *is = new_scope(rt, f->sc, n->ival + 1, n->fl & NB_PILA);
     struct jn *decl = n->a;
     if (decl->t == N_VAR) bind_pattern(rt, decl->a->a, item, is, decl->op); else bind_pattern(rt, decl, item, is, -1);
-    int brk; int c = exec_loop_body(rt, n->c, is, f->label, &brk);
+    int brk; int c = exec_loop_body(rt, n->c, is, f->label, &brk); rt->stop = tope;
     if (brk) { f->code = c; return 0; }
     return 1;
 }
@@ -1671,7 +1699,7 @@ static int cat_rapido(struct jrt *rt, struct jn *e, struct scope *sc)
     else if (e->op == 0 && e->b->t == N_BINARY && e->b->op == B_ADD && e->b->a->t == N_IDENT && e->b->a->str == e->a->str) rhs = e->b->b;
     else return 0;
     jstr *name = e->a->str;
-    struct jvar *v = js_scope_lookup(sc, name);
+    struct jvar *v = ident_local(rt, e->a, sc);
     if (!v || v->kind == 2 || v->v.t != JT_STR) return 0;
     jstr *old = v->v.u.s;
     jv r = eval(rt, rhs, sc);
@@ -1687,7 +1715,7 @@ static int cat_rapido(struct jrt *rt, struct jn *e, struct scope *sc)
         res = str_alloc_cap(rt, need, cap);
         memcpy(res->d, old->d, old->len); memcpy(res->d + old->len, add->d, add->len); res->d[need] = 0; res->solo = 1;
     } else res = js_str_concat(rt, old, add);
-    v = js_scope_lookup(sc, name);                                 /* el lado derecho pudo declarar nombres (mover la tabla) */
+    v = ident_local(rt, e->a, sc);                                 /* el lado derecho pudo declarar nombres (mover la tabla) */
     if (v && v->kind != 2) v->v = jstrv(res); else assign_ident(rt, name, jstrv(res), sc);
     return 1;
 }
@@ -1708,7 +1736,7 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
             bind_pattern(rt, d->a, v, sc, n->op);
         }
         return C_NORMAL;
-    case N_BLOCK: return exec_block(rt, n->a, n->ival, sc);
+    case N_BLOCK: return exec_block(rt, n, sc);
     case N_IF: if (js_truthy(eval(rt, n->a, sc))) return exec(rt, n->b, sc); else if (n->c) return exec(rt, n->c, sc); return C_NORMAL;
     case N_RETURN: rt->retval = n->a ? eval(rt, n->a, sc) : jundef(); return C_RETURN;
     case N_BREAK: rt->brk_label = n->str; return C_BREAK;
@@ -1753,12 +1781,12 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
         return C_NORMAL;
     }
     case N_FOR: {
-        struct scope *ls = sc; int fresh = 0; struct jn *init = n->a;
-        if (init && init->t == N_VAR && init->op != 0) { ls = new_scope(rt, sc, n->ival + 1, 0); fresh = 1; }
+        struct scope *ls = sc; int fresh = 0; struct jn *init = n->a; char *tope = rt->stop;
+        if (init && init->t == N_VAR && init->op != 0) { ls = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA); fresh = !(n->fl & NB_PILA); }   /* SOMA_974: sin funciones dentro, no hace falta una copia por vuelta */
         if (init) { if (init->t == N_VAR) exec(rt, init, ls); else eval(rt, init, ls); }
         for (;;) {
             if (n->b && !js_truthy(eval(rt, n->b, ls))) break;
-            int brk; int c = exec_loop_body(rt, n->d, ls, n->str, &brk); if (brk) { if (c == C_NORMAL) break; return c; }
+            int brk; int c = exec_loop_body(rt, n->d, ls, n->str, &brk); if (brk) { if (c == C_NORMAL) break; rt->stop = tope; return c; }
             if (fresh && n->ival > 0) {   /* copia por iteracion para que los cierres capturen su propia variable */
                 struct scope *nx = new_scope(rt, sc, n->ival + 1, 0);
                 for (uint32_t i = 0; i < ls->n; i++) { if (ls->vars[i].v.t == JT_STR) ls->vars[i].v.u.s->solo = 0; scope_add(rt, nx, ls->vars[i].name, ls->vars[i].v, ls->vars[i].kind); }   /* SOMA_524: dos copias */
@@ -1766,15 +1794,15 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
             }
             if (n->c) eval(rt, n->c, ls);
         }
-        return C_NORMAL;
+        rt->stop = tope; return C_NORMAL;
     }
     case N_FORIN: {
         jv obj = eval(rt, n->b, sc); if (IS_NULLISH(obj)) return C_NORMAL;
         jobj *keys = js_arr_new(rt, 8); collect_keys(rt, obj, keys, 0);
         for (uint32_t i = 0; i < keys->alen; i++) {
-            struct scope *is = new_scope(rt, sc, n->ival + 1, 0); struct jn *decl = n->a;
+            char *tope = rt->stop; struct scope *is = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA); struct jn *decl = n->a;
             if (decl->t == N_VAR) bind_pattern(rt, decl->a->a, keys->el[i], is, decl->op); else bind_pattern(rt, decl, keys->el[i], is, -1);
-            int brk; int c = exec_loop_body(rt, n->c, is, n->str, &brk); if (brk) { if (c == C_NORMAL) break; return c; }
+            int brk; int c = exec_loop_body(rt, n->c, is, n->str, &brk); rt->stop = tope; if (brk) { if (c == C_NORMAL) break; return c; }
         }
         return C_NORMAL;
     }
@@ -1784,17 +1812,13 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
         js_iterate(rt, it, forof_item, &f); return f.code;
     }
     case N_SWITCH: {
-        jv d = eval(rt, n->a, sc); struct scope *bs = n->ival > 0 ? new_scope(rt, sc, n->ival, 0) : sc;
-        struct jn *start = 0;
+        jv d = eval(rt, n->a, sc); const struct jlx *lx = (const struct jlx *)n->p; char *tope = rt->stop; struct scope *bs = n->ival > 0 ? blq_scope(rt, sc, lx, n->ival, n->fl & NB_PILA) : sc;
+        struct jn *start = 0; int r = C_NORMAL;
         for (struct jn *c = n->b; c && !start; c = c->next) if (!(c->fl & 1) && js_strict_eq(d, eval(rt, c->a, bs))) start = c;
         if (!start) for (struct jn *c = n->b; c; c = c->next) if (c->fl & 1) { start = c; break; }
-        for (struct jn *c = start; c; c = c->next) {
-            hoist_funcs(rt, c->b, bs);
-            int r = stmts_exec(rt, c->b, bs);
-            if (r == C_BREAK && !rt->brk_label) return C_NORMAL;
-            if (r != C_NORMAL) return r;
-        }
-        return C_NORMAL;
+        if (lx->fn) for (struct jn *c = n->b; c; c = c->next) hoist_funcs(rt, c->b, bs);
+        for (struct jn *c = start; c && r == C_NORMAL; c = c->next) r = stmts_exec(rt, c->b, bs);
+        rt->stop = tope; return r == C_BREAK && !rt->brk_label ? C_NORMAL : r;
     }
     case N_TRY: {
         struct jtry tb; int code = C_NORMAL; int caught = 0; int pending_throw = 0; jv exc = jundef();
@@ -1807,9 +1831,9 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
             struct jtry tb2; int caught2 = 0;
             if (n->c) { tb2.up = rt->try_top; tb2.depth = rt->depth; tb2.sstop = rt->stop; rt->try_top = &tb2; if (__builtin_setjmp(tb2.jb)) { caught2 = 1; rt->depth = tb2.depth; rt->stop = tb2.sstop; } }
             if (!caught2) {
-                struct scope *cs = new_scope(rt, sc, n->ival + 1, 0);
+                char *tope = rt->stop; struct scope *cs = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA);
                 if (n->d) bind_pattern(rt, n->d, exc, cs, 1);
-                code = exec_block(rt, n->b->a, n->b->ival, cs);
+                code = exec_block(rt, n->b, cs); rt->stop = tope;
                 if (n->c) rt->try_top = tb2.up;
             } else { pending_throw = 1; exc = tb2.exc; }
         } else if (caught) { pending_throw = 1; }

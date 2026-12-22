@@ -576,6 +576,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **973** el cuerpo de una función puede estar sin analizar (`fi->pz`): quien vaya a leer `f->b`, `strict`, `has_await` o
   `ncap` de una función llama antes a `js_analiza`. El texto de un script tiene que durar lo que sus funciones: `js_fuente` lo
   guarda en el montón del script  <!-- SOMA_973_PEREZOSO -->
+- **974** un ámbito nace con todo lo que va a declarar (`struct jlx`): nadie añade variables después, salvo `eval` directo
+  (`fi->dinamico`) y `with`. Los identificadores recuerdan cuántos ámbitos hay que subir y en qué posición están
+  (`ident_local`). Quien cree un ámbito en la pila deja `rt->stop` como estaba  <!-- SOMA_974_AMBITOS -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

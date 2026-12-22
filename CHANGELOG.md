@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_973_PEREZOSO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_974_AMBITOS -->
+### Variables de JavaScript en su sitio (974)
+- Un bucle con `let` o `const`, lo normal en el código de hoy, tarda la tercera parte.
+- Las funciones que usan variables de fuera las encuentran sin buscarlas por nombre.
+- Usar una variable antes de su línea es un error, como en los demás navegadores. Antes daba la de fuera con el mismo nombre, o nada: un fallo silencioso difícil de ver.
+- Una función declarada dentro de un bloque ya no se escapa de él en modo estricto.
+- Prueba: `tests/web/974_ambitos.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_974_AMBITOS.md`.
+
+<!-- SOMA_973_PEREZOSO -->
 ### Las webs grandes abren antes y con la mitad de memoria (973)
 - Una aplicación web trae millones de letras de JavaScript y al abrirla usa una parte. SOMA lo analizaba todo. Ahora apunta dónde empieza cada función y la analiza cuando se llama.
 - Medido con las bibliotecas grandes: Plotly pasa de 205 a 97 MB, Mermaid de 120 a 47, el visor de PDF de 125 a 63, ECharts de 67 a 38. Mermaid y Plotly abren en la mitad de tiempo.

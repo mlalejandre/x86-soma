@@ -102,6 +102,6 @@ void js_analiza(struct jrt *rt, struct jn *f)
     p->in_async = (fi->pz_fl & NF_ASYNC) != 0; p->in_gen = (fi->pz_fl & (NF_GEN | NF_ARROW)) == NF_GEN; p->in_fn = 1;
     struct pjmp jb; jb.up = 0; p->jmp = &jb; struct ps *volatile vp = p; struct jfi *volatile vfi = fi; volatile int v1 = nvn, v2 = ncap; struct jrt *volatile vrt = rt;
     if (__builtin_setjmp(jb.jb)) { vfi->nvn = v1; vfi->ncap = v2; vfi->vh = 0; js_throw_err(vrt, E_SYNTAX, "%s (linea %d)", vp->err, vp->err_line); }
-    p->tok.type = TK_PUNCT; next(p); int cap = 0; p->bcap = fc.top = &cap;
-    struct jn *b = parse_fn_body(p); f->b = b; fi->strict = p->strict; fi->ncap += cap; fi->pz = 0;
+    p->tok.type = TK_PUNCT; next(p); struct jlx *lx = lx_nuevo(p); p->bcap = fc.top = fi->lx = lx;
+    struct jn *b = parse_fn_body(p); f->b = b; fi->strict = p->strict; fi->ncap += lx->cuenta; fi->pz = 0;
 }

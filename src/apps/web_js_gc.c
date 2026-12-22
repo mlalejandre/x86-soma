@@ -279,7 +279,9 @@ void js_gc_collect(struct jrt *rt)
 static int gc_should(struct jrt *rt, struct jgc *g, uint32_t want)
 {
     if (g->running || g->disabled || !rt->in_task || !rt->gc_main_hi) return 0;
-    if (g->alloc_since >= g->threshold) return 1;
+    uint64_t pr = g->threshold, mn = rt->heap_cap / 16; if (mn > (32u << 20)) mn = 32u << 20;   /* SOMA_974: con memoria de sobra, menos recogidas (cada una recorre todo lo vivo) */
+    if (!g->stress && pr < mn) pr = mn;
+    if (g->alloc_since >= pr) return 1;
     uint64_t tot = g->committed + g->large_bytes + rt->ar.total + want;      /* cerca del tope: recoge antes de pedir mas al nucleo */
     uint64_t min = g->live_last / 8; if (min < (2u << 20)) min = 2u << 20;
     return tot + (tot >> 3) > rt->heap_cap && g->alloc_since >= min;
