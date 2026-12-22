@@ -607,6 +607,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **984** el proceso del navegador guarda una `struct wpage` por pestaña (`web_ventanas.inc`); la interfaz elige la que se ve
   con `W3C_PESTANA`. Todo lo que sea de una página va en su `wpage` o apunta a ella: nada de estado global «de la página».
   Antes de mandar una orden de otra pestaña, `r3_pestana`  <!-- SOMA_984_PESTANAS -->
+- **985** una propiedad nueva de un elemento se puede añadir a `ATTRS` o a Element, pero tiene que salir en la lista de su
+  clase en `web_js_clases.js` (las saca de Chrome `tools/banco_web/clases.py`); lo que no es de esa clase se quita de Element
+  al final del arranque  <!-- SOMA_985_CLASES -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

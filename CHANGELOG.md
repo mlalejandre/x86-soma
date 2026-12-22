@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_984_PESTANAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_985_CLASES -->
+### Las piezas de JavaScript que las webs buscan, cada una en su sitio (985)
+- Cada propiedad está en su clase, como en Chrome: `value` en los campos, `href` en los enlaces. Antes, cualquier `<div>` decía tener `value`, `href` o `width`, y Vue y Preact, que lo miran para decidir cómo poner cada dato, se equivocaban.
+- Las webs que envuelven o leen las propiedades desde la clase (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')`) las encuentran. Son 575 más.
+- `document.adoptNode` mueve el nodo y lo devuelve. Antes no hacía nada: los iconos de algunas bibliotecas no salían.
+- Nuevos: `CompressionStream` y `DecompressionStream`, `navigator.storage`, `navigator.locks`, `navigator.mediaDevices` (sin cámara), `navigator.connection`, `cookieStore`, `document.startViewTransition` (sin animación), `ClipboardItem`, `DisposableStack`, `Element.part` y `document.doctype`.
+- `AudioContext` existe, con su reloj y sus avisos, pero mudo: los juegos y las webs que lo dan por hecho ya no se paran.
+- Si una transformación de un flujo (`TransformStream`) falla, quien lee se entera. Antes se quedaba esperando para siempre.
+- Prueba: `tests/web/985_clases.html` (también la pasa Chrome).
+- La prueba `test_web_js_187a` esperaba que un `<div name="nm">` tuviera `.name`; en Chrome es `undefined`. Se cambia esa línea para pedir lo correcto y se comprueba aparte que el atributo sigue ahí.
+- Detalle: `docs/PARCHE_985_CLASES.md`.
+
+<!-- SOMA_984_PESTANAS -->
 ### Las pestañas siguen vivas al cambiar de una a otra, y las webs pueden abrir ventanas (984)
 - Cambiar de pestaña es inmediato y no recarga: queda lo escrito, la posición, el vídeo del chat, la partida. Antes, cada cambio volvía a cargar la web desde cero y se perdía lo que hubiera a medias.
 - Las pestañas de detrás siguen funcionando, más despacio: una respuesta de un asistente termina de llegar, un chat recibe mensajes, y el título de la pestaña se actualiza.

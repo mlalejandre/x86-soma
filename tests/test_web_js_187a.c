@@ -37,7 +37,8 @@ static const struct tc CASES[] = {
     { "var n=0; for (var k in document) { n++ } n >= 0", 0, "true" },
     { "document.f.q.name", 0, "q" },
     { "var e=new InputEvent('input',{data:'a',inputType:'insertText'}); e.data+e.inputType", 0, "ainsertText" },
-    { "document.getElementById('x').name", 0, "nm" },
+    { "document.getElementById('x').getAttribute('name')", 0, "nm" },
+    { "typeof document.getElementById('x').name", 0, "undefined" },   /* SOMA_985: un <div> no tiene .name (como en Chrome); antes se inventaba */
     { "typeof document.x", 0, "undefined" },
     { "document.f.q.tagName", 0, "INPUT" },
     { "typeof document.f.nope", 0, "undefined" },

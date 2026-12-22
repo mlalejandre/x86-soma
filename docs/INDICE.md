@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-798 documentos.
+799 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 985 | [las piezas de JavaScript que las webs buscan, cada una en su sitio](PARCHE_985_CLASES.md) |
 | 984 | [las pestañas siguen vivas al cambiar de una a otra, y las webs pueden abrir ventanas](PARCHE_984_PESTANAS.md) |
 | 983 | [preguntas de las webs (confirmar, escribir un dato, aviso) de verdad](PARCHE_983_DIALOGOS.md) |
 | 982 | [conexiones en directo (WebSocket) y direcciones web según la norma](PARCHE_982_WEBSOCKET.md) |
