@@ -560,6 +560,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Los símbolos son cadenas que empiezan por los bytes `\377\376`: nunca se comparan con `@@`. Una corrutina suspendida no es
   raíz del recolector (`js_co_gc_vivas`). Un fallo del lenguaje se arregla añadiendo su fila a `tests/web/968_lengua.html` con
   lo que da Chrome.  <!-- SOMA_968_LENGUA -->
+- **969** la selección de una página es `doc->rsel` (posiciones del DOM); `wl_sel_del_dom` la lleva a la pantalla y
+  `wl_sel_al_dom` al revés. Los trozos vivos (`Range`) se ponen al día en `web_html.c`: quien cambie el texto de un nodo por
+  otra vía tiene que llamar a `wd_texto_cambia`. Lo que hace cada tecla está en `src/apps/web_js_edita.js`. Una prueba puede
+  pedir teclas y ratón de verdad con `ORDEN()` (`tests/web/comun.js`).  <!-- SOMA_969_EDITAR -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

@@ -60,6 +60,7 @@ struct wlay {
     int caret_on;
     uint32_t canvas_bg; int depth; int scroll_x, scroll_y;
     struct wnode *canvas_nodes[2];
+    const struct wbox *cur_b; int cur_x, cur_y, cur_h; const struct wstyle *cur_st;   /* SOMA_969: el cursor de lo que se edita: en que caja y donde */
     uint32_t inner_gen;                  /* SOMA_181: cambia al desplazar una caja con overflow */
 };
 
@@ -94,6 +95,13 @@ enum { WSEL_CLEAR = 0, WSEL_START, WSEL_EXTEND, WSEL_WORD, WSEL_PARA, WSEL_ALL }
 int wl_sel(struct wlay *L, int kind, int px, int py);
 int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max);   /* el texto seleccionado (UTF-8, con saltos de linea); bytes */
 int wl_sel_has(const struct wlay *L);
+/* SOMA_969_EDITAR: web_sel.inc. Coordenadas en px del documento */
+int wl_rects(struct wlay *L, struct wnode *sn, uint32_t so, struct wnode *en, uint32_t eo, int *out, int max);   /* x, y, w, h por trozo de linea */
+int wl_cursor(struct wlay *L, struct wnode *n, uint32_t off, int *out);
+struct wnode *wl_punto(struct wlay *L, int x, int y, struct wnode *dentro, uint32_t *off);
+struct wnode *wl_editable(struct wnode *n);                             /* el contenteditable mas de fuera que lo contiene, o 0 */
+void wl_sel_del_dom(struct wlay *L);
+int  wl_sel_al_dom(struct wlay *L);
 /* SOMA_830_BUSCAR: busca q (sin mayusculas ni tildes) y marca las coincidencias; dir 0 = la misma busqueda (o una nueva: la
  * primera desde vista_y), 1 = siguiente, -1 = anterior; q vacio = borrar. Da cuantas, cual (1..) y donde esta (pagina) */
 int wl_busca(struct wlay *L, const char *q, int dir, int vista_y, int *total, int *actual, int *mx, int *my);

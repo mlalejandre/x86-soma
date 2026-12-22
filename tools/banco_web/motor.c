@@ -107,7 +107,7 @@ int tls13_close(void) { return 0; }
 int tls13_verify = 1;
 const char *tls13_err_name(int e) { (void)e; return "este banco no habla https"; }
 
-static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-k texto] [-D] [-q]\n"); exit(2); }
+static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-s selector] [-k texto] [-D] [-q]\n"); exit(2); }
 static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)
 {
@@ -118,6 +118,33 @@ static void corre(uint64_t ms)
 {
     uint64_t fin = mono() + ms;
     while (mono() < fin) { int n = wp_tick(P, web_now_ms()); consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+}
+/* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
+ * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */
+static void corre(uint64_t ms);
+static void teclas(const char *s)
+{
+    static const struct { const char *n; int k; } T[] = { { "Enter", 13 }, { "Back", 8 }, { "Del", 4 }, { "Left", 2 }, { "Right", 6 }, { "Up", 16 }, { "Down", 14 }, { "Home", 1 }, { "End", 5 }, { "Tab", 9 }, { 0, 0 } };
+    while (*s) {
+        if (*s == '{') {
+            char b[400]; int n = 0, m = 0; s++; while (*s && *s != '}' && n < 399) b[n++] = *s++; b[n] = 0; if (*s) s++;
+            if (!strncmp(b, "pega:", 5)) { wp_key(P, WPK_PEGAR, b + 5, 0); corre(20); continue; }
+            char *q = b; while (q[0] && q[1] == '+') { m |= q[0] == 'S' ? 1 : 2; q += 2; }
+            int k = 0; for (int i = 0; T[i].n; i++) if (!strcmp(q, T[i].n)) k = T[i].k;
+            if ((m & 2) && !strcmp(q, "a")) wp_sel(P, WSEL_ALL, 0, 0); else if (k) wp_key(P, k, "", m); else wp_key(P, (unsigned char)q[0], q, m);
+        } else { int l = (unsigned char)*s < 0x80 ? 1 : (unsigned char)*s >= 0xF0 ? 4 : (unsigned char)*s >= 0xE0 ? 3 : 2; char c[5] = { 0 }; memcpy(c, s, (size_t)l); s += l; wp_key(P, l > 1 ? 0x100 : (unsigned char)c[0], c, 0); }
+        corre(8);
+    }
+}
+static void pulsa(int x, int y) { wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 0, 0, 0); wp_sel(P, WSEL_START, x, y); }
+static int orden(const char *v)                                       /* "k texto", "c x y", "d x y x2 y2" (arrastrar), "2 x y" (doble clic) */
+{
+    int x = 0, y = 0, x2 = 0, y2 = 0; if (v[0] == 'k') { teclas(v + 2); return 1; }
+    int sy = 0; { char r[32] = ""; wp_eval_js(P, "scrollY|0", r, sizeof r); sy = atoi(r); }
+    if (sscanf(v + 1, "%d %d %d %d", &x, &y, &x2, &y2) < 2) return 0;
+    y += sy; y2 += sy; pulsa(x, y); if (v[0] == 'd') wp_sel(P, WSEL_EXTEND, x2, y2);
+    if (v[0] == '2') wp_sel(P, WSEL_WORD, x, y);
+    return 1;
 }
 static void captura(const char *f, int w, int h)
 {
@@ -147,15 +174,16 @@ static int real(int argc, char **argv)
         if (k != 'D') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
         if (k == 'w' || k == 'h') continue;
-        if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 20000; t += 50) { corre(50); r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
+        if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 30000; t += 50) { corre(t ? 20 : 50); for (;;) { r[0] = 0; wp_eval_js(P, "window.SACA_?SACA_():''", r, sizeof r); if (!r[0]) break; orden(r); corre(20); wp_eval_js(P, "HECHO_()", r, sizeof r); corre(5); } r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
         if (!corrido) { corre(ms); corrido = 1; }
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }
-        else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 0, 0, 0); corre(200); }
+        else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); pulsa(x, y); corre(200); }
+        else if (k == 's') { char q[600]; snprintf(q, sizeof q, "(function(){var r=document.querySelector('%s').getBoundingClientRect();return Math.round(r.x+4+scrollX)+' '+Math.round(r.y+r.height/2+scrollY)})()", v); r[0] = 0; wp_eval_js(P, q, r, sizeof r); int x = 0, y = 0; if (sscanf(r, "%d %d", &x, &y) == 2) pulsa(x, y); corre(100); }
         else if (k == 'm') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); corre(50); }
-        else if (k == 'k') { for (const char *s = v; *s; s++) { char c[2] = { *s, 0 }; wp_key(P, (unsigned char)*s, c, 0); } corre(100); }
+        else if (k == 'k') { teclas(v); corre(100); }
         else uso();
     }
     if (!corrido) corre(ms);

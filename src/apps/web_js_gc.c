@@ -189,6 +189,11 @@ int js_gc_marcado(struct jrt *rt, const void *p)
     struct glarge *L = find_large(g, w, 0); return L && L->mark;
 }
 
+int js_gc_suya(struct jrt *rt, const void *p)
+{
+    struct jgc *g = (struct jgc *)rt->gc; uintptr_t w = (uintptr_t)p; if (!g || w < g->lo || w > g->hi || !(find_chunk(g, w) || find_large(g, w, 0))) return 0;
+    return js_gc_marcado(rt, p) ? 2 : 1;
+}
 /* ------------------------------ barrido ------------------------------ */
 static void sweep(struct jgc *g)
 {
@@ -263,6 +268,7 @@ void js_gc_collect(struct jrt *rt)
     drain(g);
     while (js_co_gc_vivas(rt, 0)) drain(g);                    /* SOMA_968: las corrutinas suspendidas que alguien puede reanudar */
     (void)js_co_gc_vivas(rt, 1);
+    if (rt->al_podar) rt->al_podar(rt);
     sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;
@@ -340,6 +346,7 @@ void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
 void js_gc_free_all(struct jrt *rt)
 {
     struct jgc *g = (struct jgc *)rt->gc; if (!g) return;
+    sort_large(g); if (rt->al_podar) rt->al_podar(rt);           /* nadie marcado: fuera todos los de este monton */
     for (uint32_t i = 0; i < g->nchunks; i++) { GC_UNPOISON(g->chunks[i], GC_CHUNK); kfree(g->chunks[i]); }
     for (uint32_t i = 0; i < g->nlarge; i++) kfree(g->large[i]);
     if (g->chunks) kfree(g->chunks);

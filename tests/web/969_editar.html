@@ -1,0 +1,91 @@
+<!DOCTYPE html><meta charset=utf-8><title>editar 969</title><script src=comun.js></script><!-- espera 100 -->
+<!-- SOMA_969: escribir en contenteditable, Range, Selection. Cada resultado es el de Chrome 158 -->
+<style>body{margin:8px;font:16px/20px sans-serif}.e{width:400px;border:1px solid #888;margin:4px 0;min-height:22px;outline:0}p{margin:0 0 10px}</style>
+<div id=r><p id=p1>uno <b id=b>dos</b> tres</p><p id=p2>cuatro cinco</p></div>
+<div id=z></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, z = $('z');
+// ---- Range y texto
+var r = document.createRange(), t1 = $('p1').firstChild, t2 = $('b').firstChild, t3 = $('p1').lastChild, t4 = $('p2').firstChild;
+r.setStart(t1, 2); r.setEnd(t4, 3); IG('toString', r.toString(), 'o dos trescua'); IG('comun', r.commonAncestorContainer.id, 'r');
+var hm = function (n) { var d = document.createElement('div'); d.appendChild(n.cloneNode(true)); return d.innerHTML; };
+IG('cloneContents', hm(r.cloneContents()), '<p id="p1">o <b id="b">dos</b> tres</p><p id="p2">cua</p>');
+IG('comparePoint', [r.comparePoint(t1, 0), r.comparePoint(t2, 1), r.comparePoint(t4, 9)], [-1, 0, 1]);
+T('intersectsNode', r.intersectsNode($('b')) && r.isPointInRange(t2, 0) && !r.isPointInRange(t4, 8));
+var r2 = document.createRange(); r2.selectNodeContents($('p2')); IG('compareBoundaryPoints', [r.compareBoundaryPoints(0, r2), r.compareBoundaryPoints(2, r2), r.compareBoundaryPoints(Range.END_TO_START, r2)], [-1, -1, -1]);
+r2.setStart(t4, 6); t4.insertData(0, 'XX'); IG('vivo insertData', r2.startOffset, 8); t4.deleteData(0, 2); IG('vivo deleteData', r2.startOffset, 6); t4.replaceData(4, 4, 'z'); IG('vivo replaceData', r2.startOffset, 4); t4.data = 'cuatro cinco'; IG('vivo data', r2.startOffset, 0);
+r2.setStart(t4, 8); var nu = t4.splitText(6); IG('splitText', [r2.startContainer === nu, r2.startOffset, t4.data, nu.data, t4.wholeText], [true, 2, 'cuatro', ' cinco', 'cuatro cinco']); $('p2').normalize(); IG('normalize', [$('p2').childNodes.length, $('p2').textContent], [1, 'cuatro cinco']);
+r2.selectNode($('b')); var o0 = r2.startOffset; $('p1').insertBefore(document.createElement('i'), $('p1').firstChild); IG('vivo insertBefore', [o0, r2.startOffset, r2.endOffset], [1, 2, 3]); $('p1').removeChild($('p1').firstChild); IG('vivo removeChild', [r2.startOffset, r2.endOffset], [1, 2]);
+r2.setStart(t2, 1); var bb = $('b'); $('p1').removeChild(bb); IG('vivo dentro de lo quitado', [r2.startContainer.id, r2.startOffset], ['p1', 1]); $('p1').insertBefore(bb, t3);
+z.innerHTML = '<p>ab<b>cd</b>ef</p><p>gh</p>'; r.setStart(z.querySelector('b').firstChild, 1); r.setEnd(z.lastChild.firstChild, 1); var f = r.extractContents(); IG('extractContents', [hm(f), z.innerHTML, r.startContainer.tagName, r.startOffset, r.collapsed], ['<p><b>d</b>ef</p><p>g</p>', '<p>ab<b>c</b></p><p>h</p>', 'DIV', 1, true]);
+z.innerHTML = 'abcd'; r.setStart(z.firstChild, 1); r.setEnd(z.firstChild, 3); r.surroundContents(document.createElement('em')); IG('surroundContents', z.innerHTML, 'a<em>bc</em>d');
+r.setStart(z.lastChild, 0); r.collapse(true); r.insertNode(document.createTextNode('--')); IG('insertNode', [z.innerHTML, r.toString()], ['a<em>bc</em>--d', '--']);
+IG('contextual', hm(r.createContextualFragment('<i>x</i>y')), '<i>x</i>y'); T('StaticRange', new StaticRange({ startContainer: z, startOffset: 0, endContainer: z, endOffset: 1 }).collapsed === false && r instanceof AbstractRange);
+try { r.setStart(z, 99); T('setStart fuera', false); } catch (e) { IG('setStart fuera', e.name, 'IndexSizeError'); }
+r.selectNodeContents($('p1')); var q = r.getBoundingClientRect(), qp = $('p1').getBoundingClientRect(); T('rect', Math.abs(q.left - qp.left) < 1.5 && q.width > 40 && q.width < 200 && q.height > 14 && q.height < 22 && q.top >= qp.top - 1); IG('clientRects', r.getClientRects().length, 4);
+// ---- Selection
+var s = getSelection(); s.removeAllRanges(); IG('vacia', [s.rangeCount, s.type, s.anchorNode], [0, 'None', null]);
+s.collapse(t4, 3); IG('collapse', [s.rangeCount, s.type, s.anchorOffset, s.isCollapsed], [1, 'Caret', 3, true]); s.extend(t1, 1); IG('extend', [s.type, s.toString(), s.focusOffset, s.getRangeAt(0).startContainer === t1, s.direction], ['Range', 'no dos tres\n\ncua', 1, true, 'backward']);
+s.removeAllRanges(); r = document.createRange(); r.selectNodeContents($('b')); s.addRange(r); T('addRange mismo', s.getRangeAt(0) === r && s.containsNode(t2) && !s.containsNode(t1)); s.collapseToEnd(); IG('collapseToEnd', [s.anchorNode.id, s.anchorOffset], ['b', 1]);
+var np = document.caretRangeFromPoint(qp.left + 2, qp.top + 8); IG('caretRangeFromPoint', [np.startContainer === t1, np.startOffset], [true, 0]);
+// ---- escribir
+function pon(h, ini) { z.innerHTML = '<div class=e contenteditable=true id=ed>' + h + '</div>'; var e = $('ed'); e.focus(); if (ini) { var w = document.createTreeWalker(e, 4), n, k = ini[0]; while (k-- >= 0) n = w.nextNode(); s.collapse(n, ini[1]); } return e; }
+function E(n, h, ini, o, fin, c) { A(n, async function () { var e = pon(h, ini); await ORDEN('k ' + o); IG(n, e.innerHTML, fin); if (c) { var a = s.focusNode; IG(n + ' (cursor)', [a.nodeType == 3 ? a.data : a.tagName, s.focusOffset], c); } }); }
+E('escribe', '', 0, 'hola', 'hola', ['hola', 4]);
+E('en medio', '<p>abc</p>', [0, 1], 'XY', '<p>aXYbc</p>', ['aXYbc', 3]);
+E('espacio al final', '<p>abc</p>', [0, 3], ' d', '<p>abc d</p>');
+E('espacio suelto', '<p>abc</p>', [0, 3], ' ', '<p>abc&nbsp;</p>');
+E('parrafo vacio', '<p><br></p>', 0, 'a', '<p>a</p>');
+E('Intro en medio', '<p>abcd</p>', [0, 2], '{Enter}', '<p>ab</p><p>cd</p>', ['cd', 0]);
+E('Intro al final', '<p>ab</p>', [0, 2], '{Enter}x', '<p>ab</p><p>x</p>', ['x', 1]);
+E('Intro al principio', '<p>ab</p>', [0, 0], '{Enter}', '<p><br></p><p>ab</p>');
+E('Intro en un titulo', '<h1>ab</h1>', [0, 2], '{Enter}x', '<h1>ab</h1><div>x</div>');
+E('Intro sin bloque', 'ab', [0, 2], '{Enter}x', 'ab<div>x</div>');
+E('Intro con negrita', '<p>a<b>bc</b>d</p>', [1, 1], '{Enter}', '<p>a<b>b</b></p><p><b>c</b>d</p>');
+E('Mayus+Intro', '<p>ab</p>', [0, 1], '{S+Enter}', '<p>a<br>b</p>');
+E('Mayus+Intro al final', '<p>ab</p>', [0, 2], '{S+Enter}x', '<p>ab<br>x</p>');
+E('borra', '<p>abc</p>', [0, 2], '{Back}', '<p>ac</p>', ['ac', 1]);
+E('borra emoji', '<p>a\u{1F600}</p>', [0, 3], '{Back}', '<p>a</p>');
+E('borra lo ultimo', '<p>a</p>', [0, 1], '{Back}', '<p><br></p>', ['P', 0]);
+E('borra une parrafos', '<p>ab</p><p>cd</p>', [1, 0], '{Back}', '<p>abcd</p>', ['abcd', 2]);
+E('borra parrafo vacio', '<p>ab</p><p><br></p>', [0, 2], '{Down}{Back}', '<p>ab</p>', ['ab', 2]);
+E('Supr une', '<p>ab</p><p>cd</p>', [0, 2], '{Del}', '<p>abcd</p>');
+E('Supr', '<p>abc</p>', [0, 1], '{Del}', '<p>ac</p>');
+E('borra br', '<p>ab<br>cd</p>', [1, 0], '{Back}', '<p>abcd</p>');
+E('borra palabra', '<p>uno dos tres</p>', [0, 12], '{C+Back}', '<p>uno dos&nbsp;</p>');
+E('flechas', '<p>abc</p>', [0, 3], '{Left}{Left}X{Right}Y', '<p>aXbYc</p>');
+E('flechas entre parrafos', '<p>ab</p><p>cd</p>', [0, 2], '{Right}X{Left}{Left}Y', '<p>abY</p><p>Xcd</p>');
+E('arriba y abajo', '<p>aaaa</p><p>bbbb</p>', [0, 2], '{Down}X{Up}Y', '<p>aaaYa</p><p>bbXbb</p>');
+E('inicio y fin', '<p>abc</p>', [0, 1], '{Home}X{End}Y', '<p>XabcY</p>');
+E('palabras', '<p>uno dos tres</p>', [0, 0], '{C+Right}X', '<p>unoX dos tres</p>');
+E('Mayus+flechas y escribe', '<p>abcd</p>', [0, 1], '{S+Right}{S+Right}X', '<p>aXd</p>');
+E('selecciona entre parrafos y borra', '<p>abcd</p><p>abgh</p>', [0, 2], '{S+Down}{Back}', '<p>abgh</p>', ['abgh', 2]);
+E('todo y escribe', '<p>abcd</p><p>efgh</p>', [0, 2], '{C+a}x', '<p>x</p>');
+E('negrita', '<p>abcd</p>', [0, 1], '{S+Right}{S+Right}{C+b}', '<p>a<b>bc</b>d</p>');
+E('negrita y quita', '<p>abcd</p>', [0, 1], '{S+Right}{S+Right}{C+b}{C+b}', '<p>abcd</p>');
+E('negrita al escribir', '<p>ab</p>', [0, 2], '{C+b}cd{C+b}e', '<p>ab<b>cd</b>e</p>');
+E('cursiva', '<p>abcd</p>', [0, 2], '{S+End}{C+i}', '<p>ab<i>cd</i></p>');
+E('deshacer', '<p>ab</p>', [0, 2], 'xyz{C+z}', '<p>ab</p>');
+E('deshacer y rehacer', '<p>ab</p>', [0, 2], '{Enter}q{C+z}{C+z}{C+y}{C+y}', '<p>ab</p><p>q</p>');
+E('lista', '<ul><li>uno</li></ul>', [0, 3], '{Enter}dos', '<ul><li>uno</li><li>dos</li></ul>');
+E('salir de la lista', '<ul><li>uno</li></ul>', [0, 3], '{Enter}{Enter}x', '<ul><li>uno</li></ul><div>x</div>');
+E('acentos', '<p><br></p>', 0, 'ñandú €', '<p>ñandú €</p>');
+E('entre etiquetas con blancos', '\n  <p>ab</p>\n  <p>cd</p>\n', [1, 2], '{Right}X', '\n  <p>ab</p>\n  <p>Xcd</p>\n');
+A('beforeinput', async function () { var e = pon('<p>ab</p>', [0, 1]), l = []; e.addEventListener('beforeinput', function (x) { l.push(x.inputType, x.data, x.getTargetRanges()[0].startOffset); if (x.data == 'n') x.preventDefault(); }); e.addEventListener('input', function (x) { l.push('i ' + x.inputType); }); await ORDEN('k nx{Back}{Enter}'); IG('beforeinput', l, ['insertText', 'n', 1, 'insertText', 'x', 1, 'i insertText', 'deleteContentBackward', null, 1, 'i deleteContentBackward', 'insertParagraph', null, 1, 'i insertParagraph']); IG('beforeinput fin', e.innerHTML, '<p>a</p><p>b</p>'); });
+A('paste', async function () { var e = pon('<p>ab</p>', [0, 1]), v = ''; e.addEventListener('paste', function (x) { v = x.clipboardData.getData('text/plain'); }); await ORDEN('k {pega:XY Z}'); IG('paste', [v, e.innerHTML], ['XY Z', '<p>aXY Zb</p>']); });
+A('MutationObserver', async function () { var e = pon('<p>ab</p>', [0, 1]), l = []; new MutationObserver(function (m) { m.forEach(function (x) { l.push(x.type); }); }).observe(e, { subtree: true, characterData: true, childList: true }); await ORDEN('k x'); IG('MutationObserver', l, ['characterData']); });
+A('selectionchange', async function () { var n = 0, f = function () { n++; }; document.addEventListener('selectionchange', f); s.collapse(t1, 1); s.collapse(t1, 2); await new Promise(function (k) { setTimeout(k, 50); }); document.removeEventListener('selectionchange', f); T('selectionchange ' + n, n == 1 || n == 2); });
+A('clic', async function () { var e = pon('<p>abcdefgh</p>'), b = e.firstChild.getBoundingClientRect(), k = document.createRange(); k.setStart(e.firstChild.firstChild, 4); k.collapse(true); var x = k.getBoundingClientRect(); await ORDEN('c ' + Math.round(x.left) + ' ' + Math.round(b.top + 9)); await ORDEN('k X'); IG('clic', [document.activeElement.id, e.innerHTML], ['ed', '<p>abcdXefgh</p>']); });
+A('arrastrar', async function () { z.innerHTML = '<p id=aq>palabras para arrastrar</p>'; var n = $('aq').firstChild, k = document.createRange(); k.setStart(n, 2); k.setEnd(n, 9); var x = k.getBoundingClientRect(); s.removeAllRanges(); await ORDEN('d ' + [Math.round(x.left), Math.round(x.top + 8), Math.round(x.right), Math.round(x.top + 8)].join(' ')); IG('arrastrar', [s.anchorOffset, s.focusOffset, s.toString()], [2, 9, 'labras ']); });
+A('doble clic', async function () { z.innerHTML = '<p id=aq>palabras para arrastrar</p>'; var n = $('aq').firstChild, k = document.createRange(); k.setStart(n, 10); k.setEnd(n, 11); var x = k.getBoundingClientRect(); await ORDEN('2 ' + [Math.round(x.left + 2), Math.round(x.top + 8)].join(' ')); IG('doble clic', s.toString().trim(), 'para'); });
+// ---- execCommand
+function X(n, h, a, b, c, v, fin) { A(n, async function () { var e = pon(h), w = document.createTreeWalker(e, 4), l = [], t; while ((t = w.nextNode())) l.push(t); s.setBaseAndExtent(l[a[0]], a[1], l[b[0]], b[1]); document.execCommand(c, false, v); IG(n, e.innerHTML, fin); }); }
+X('insertText', '<p>abcd</p>', [0, 1], [0, 3], 'insertText', 'X', '<p>aXd</p>');
+X('insertHTML', '<p>abcd</p>', [0, 1], [0, 3], 'insertHTML', '<i>X</i>', '<p>a<i>X</i>d</p>');
+X('createLink', '<p>abcd</p>', [0, 1], [0, 3], 'createLink', 'http://a/', '<p>a<a href="http://a/">bc</a>d</p>');
+X('unlink', '<p>a<a href="x">bc</a>d</p>', [1, 0], [1, 2], 'unlink', null, '<p>abcd</p>');
+A('lista puesta', async function () { var e = pon('<p>ab</p><p>cd</p>'); s.setBaseAndExtent(e.firstChild.firstChild, 0, e.lastChild.firstChild, 2); document.execCommand('insertUnorderedList'); IG('lista puesta', Array.from(e.querySelectorAll('ul > li')).map(function (x) { return x.textContent; }), ['ab', 'cd']); });
+X('formatBlock', '<p>ab</p>', [0, 0], [0, 0], 'formatBlock', 'h2', '<h2>ab</h2>');
+X('negrita en dos parrafos', '<p>ab</p><p>cd</p>', [0, 1], [1, 1], 'bold', null, '<p>a<b>b</b></p><p><b>c</b>d</p>');
+A('estado', async function () { var e = pon('<p>a<b>bc</b></p>', [1, 1]); IG('estado', [document.queryCommandState('bold'), document.queryCommandState('italic'), document.queryCommandSupported('bold'), document.queryCommandSupported('nada')], [true, false, true, false]); });
+</script>

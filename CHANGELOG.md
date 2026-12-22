@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_968_LENGUA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_969_EDITAR -->
+### Escribir, seleccionar y copiar en cualquier página (969)
+- Las cajas donde se escribe en Claude, ChatGPT, Gmail o Notion ya se pueden usar: antes no se podía escribir nada en ellas. Cinco editores de los más usados (ProseMirror, Lexical, CodeMirror, Quill y Slate) dejan el mismo texto que en Chrome con las mismas teclas.
+- Mayúsculas y las flechas seleccionan en la página; Ctrl+B, Ctrl+I, Ctrl+Z y Ctrl+Y funcionan.
+- Los botones "Copiar" de las páginas copian de verdad. Solo si acabas de tocar algo, como en los demás navegadores.
+- Pegar y copiar avisan a la página, que puede poner su propio formato.
+- Prueba: `tests/web/969_editar.html`, con teclas y ratón de verdad (también la pasa Chrome).
+- Detalle: `docs/PARCHE_969_EDITAR.md`.
+
+<!-- SOMA_968_LENGUA -->
 ### JavaScript habla como los demás navegadores (968)
 - Muchas webs hechas con React y Redux se paraban al arrancar porque un texto suyo, "@@redux/INIT", se confundía con otra cosa. Ya arrancan.
 - Montar textos largos a trozos (lo que hacen los chats y las listas) agotaba la memoria de la página. Ahora se hace sin copiar: 20.000 trozos en 13 ms.

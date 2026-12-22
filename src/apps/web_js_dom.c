@@ -13,12 +13,13 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_prelude.h"
 #include "web_js_vista.h"   /* SOMA_962 */
 #include "web_js_base.h"    /* SOMA_968 */
+#include "web_js_edita.h"   /* SOMA_969 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
 
 #define ARG(i) ((i) < argc ? args[i] : jundef())
-enum { HK_NODE = 1, HK_STYLE, HK_CSTYLE, HK_DATASET, HK_STORAGE, HK_CLASSLIST };
+enum { HK_NODE = 1, HK_STYLE, HK_CSTYLE, HK_DATASET, HK_STORAGE, HK_CLASSLIST, HK_RANGO };
 
 struct dom {
     jobj *p_hdoc;   /* SOMA_346: HTMLDocument.prototype (el de los documentos) */
@@ -720,7 +721,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_TAGNAME: if (svg_ns(n)) return S(rt, n->name); { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
     case P_LOCALNAME: return S(rt, n->name);
     case P_NODEVALUE: if (set) { if (n->type == WN_TEXT || n->type == WN_COMMENT) {
-            const char *old = n->name; set_text(rt, n, js_tostr(rt, a0));
+            const char *old = n->name; jstr *nv = IS_NULLISH(a0) ? rt->s_empty : js_tostr(rt, a0); wd_texto_cambia(n, 0, js_u16len_n(old ? old : "", n->tlen), js_u16len(nv)); set_text(rt, n, nv);
             mo148_emit(rt, n, "characterData", 0, old);
         } return jundef(); } return (n->type == WN_TEXT || n->type == WN_COMMENT) ? text_of(rt, n) : jnull();
     case P_PARENTNODE: return wd_is_shadow_root(n) ? jnull() : W(rt, n->parent);   /* SOMA_188: la raiz sombra no tiene padre */
@@ -1186,6 +1187,7 @@ static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
     jv a = ARG(3), c = ARG(4);
     return jint(h->anima(h->ud, n, f64_to_i32(js_tonum(rt, ARG(1))), f64_to_i32(js_tonum(rt, ARG(2))), a.t == JT_STR ? js_tostr(rt, a)->d : 0, c.t == JT_STR ? js_tostr(rt, c)->d : 0, v));
 }
+#include "web_js_sel.inc"   /* SOMA_969_EDITAR */
 void js_dom_cuadro(struct jrt *rt, int que)
 {
     jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376cuadro")); if (!js_is_callable(f)) return;
@@ -1431,6 +1433,14 @@ void js_dom_init(struct jrt *rt)
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
         if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
         if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)wu_strlen(WEB_ANIMA), &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
+        {   /* SOMA_969: src/apps/web_js_edita.js */
+            static const char *const SN[] = { "__rnew", "__rget", "__rset", "__rcmp", "__rtxt", "__sget", "__sset", "__rmide", "__rpunto", "__rhijo", "__clip" };
+            for (int i = 0; i < 11; i++) reg_g2(rt, SN[i], g_sel, 2, i);
+            rt->al_podar = rangos_poda; if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)wu_strlen(WEB_EDITA), &ok);
+            for (int i = 0; i < 11; i++) (void)js_delete(rt, rt->global, Kc(rt, SN[i]));
+            jv e = js_get_c(rt, jobjv(rt->global), "__editaEv"); if (js_is_callable(e)) js_def(rt, rt->global, Kc(rt, "\377\376edita"), e, 0);
+            (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
+        }
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }

@@ -268,6 +268,9 @@ int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32
     return js && js->rt.doc ? pcall(js, do_red, &r) : -1;
 }
 static void do_cuadro(struct jrt *rt, void *u) { js_dom_cuadro(rt, *(int *)u); js_run_micro(rt); }   /* SOMA_962_VISTA */
+struct edita { int que, key, mods, r; struct wnode *n; const char *txt; char **out; };   /* SOMA_969_EDITAR */
+static void do_edita(struct jrt *rt, void *u) { struct edita *e = (struct edita *)u; e->r = js_dom_edita(rt, e->que, e->n, e->key, e->txt, e->mods, e->out); if (!rt->cur_co) js_run_micro(rt); }
+int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out) { struct edita e = { que, key, mods, 0, n, txt, out }; if (js && js->rt.doc) (void)pcall(js, do_edita, &e); return e.r; }
 void wjs_cuadro(struct wjs *js, int que) { if (js && js->rt.doc) (void)pcall(js, do_cuadro, &que); }
 static void do_load(struct jrt *rt, void *u) { (void)u; js_dom_fire_load(rt); js_run_micro(rt); }
 void wjs_fire_load(struct wjs *js) { pcall(js, do_load, 0); }

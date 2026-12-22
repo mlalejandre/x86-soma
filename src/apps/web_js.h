@@ -45,6 +45,10 @@ struct wjs_host {
     void (*cuadro)(void *ud, int que);
     int  (*medios)(void *ud, const char *q);
     struct wnode *(*bajo)(void *ud, int x, int y);                 /* SOMA_963: el elemento que hay en ese punto de la ventana */
+    /* SOMA_969_EDITAR: op 0: el script ha cambiado la seleccion; 1: rectangulos de a..b; 2: el cursor en a; 3: que hay en x, y (dentro de a, si no es 0):
+     * *on y out[0]. Medidas en px de la ventana, de 4 en 4 en out; devuelve cuantas */
+    int  (*copia)(void *ud, const char *t, uint32_t n);               /* al portapapeles: 1 si se puede */
+    int  (*sel)(void *ud, int op, struct wnode *a, uint32_t ao, struct wnode *b, uint32_t bo, int x, int y, int *out, int max, struct wnode **on);
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
     /* SOMA_964_ANIMACIONES: ver host_anima y host_animas en web_anim.inc */
     int  (*anima)(void *ud, struct wnode *n, int op, int id, const char *txt, const char *curva, const int64_t *v);
@@ -53,6 +57,7 @@ struct wjs_host {
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
 /* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */
 void wjs_cuadro(struct wjs *js, int que);
+int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969: ver js_dom_edita */
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);

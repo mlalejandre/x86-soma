@@ -40,7 +40,7 @@ ck("n->sel = key == 2 ? sa : sb" in c, "sin Mayus, la flecha deja el cursor en u
 ck("memmove(buf + sa, buf + sb" in c, "borrar, escribir y pegar sustituyen lo seleccionado")
 ck("if (ch < 32 && !(ch == '\\n' && multi))" in c, "al pegar en una linea, los saltos pasan a blancos")
 ck("maxlength" in c[c.find("WPK_PEGAR"):], "pegar respeta maxlength")
-ck("done = text_edit(p, f, key, utf8, mods);" in pg, "wp_key pasa los modificadores")
+ck("done = text_edit(p, f, key, (mods & 2) ? 0 : utf8, mods);" in pg, "wp_key pasa los modificadores")
 ck("if (old) old->sel_anc = 0;" in pg, "al salir del campo se pierde su seleccion")
 ck("f->sel_anc = 0; }   /* SOMA_819" in pg, "un clic en el campo quita la seleccion")
 m = re.search(r"int wp_sel_text\(.*?\n\}\n", pg, re.S)

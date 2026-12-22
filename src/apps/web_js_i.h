@@ -144,6 +144,7 @@ struct jrt {
     int timed_out;                /* halted por tiempo (se puede reanudar con la siguiente tarea) */
     int heap_over;                /* SOMA 188B: ya se supero una vez el tope de memoria (queda la reserva para los manejadores) */
     /* SOMA 189: recolector de basura (web_js_gc.c) */
+    void (*al_podar)(struct jrt *rt);   /* SOMA_969: tras marcar y antes de barrer: quien guarda punteros flojos */
     void *gc; const char *gc_root_lo, *gc_root_hi; char *gc_main_hi, *gc_outer_sp; uint32_t gc_sstack_size;
     struct jtry *base_try;        /* marco de excepcion mas externo (para abortar scripts detenidos) */
     /* SOMA_183: corrutinas (generadores, async/await real) */
@@ -314,6 +315,7 @@ uint32_t js_map_sitio(struct jrt *rt, jobj *m, struct jhueco **c, uint32_t i);  
 struct jhueco *js_map_mira(struct jrt *rt, jobj *m);
 #define JS_MAP_N(m) (((m)->alen / ((m)->cls == JC_MAP ? 2u : 1u)) - (m)->u.map.huecos)
 int   js_co_gc_vivas(struct jrt *rt, int fin);
+int   js_gc_suya(struct jrt *rt, const void *p);   /* 0 no es de este monton, 1 no marcado, 2 marcado */
 int   js_gc_marcado(struct jrt *rt, const void *p);
 void  js_cierra_iter(struct jrt *rt, jv iter);
 int   js_iterate(struct jrt *rt, jv iterable, int (*cb)(struct jrt *rt, jv item, void *ud), void *ud);
@@ -364,6 +366,7 @@ void  js_run_big(struct jrt *rt, void (*fn)(void *), void *arg);
 /* puente DOM (web_js_dom.c) */
 int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
 void  js_dom_fire_load(struct jrt *rt);
+int   js_dom_edita(struct jrt *rt, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969_EDITAR */
 void  js_dom_cuadro(struct jrt *rt, int que);                     /* SOMA_962_VISTA */
 int   js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b);   /* SOMA_960_FETCH */
 void  js_dom_set_ready(struct jrt *rt, const char *st);   /* SOMA_347_NAVEGADOR_DEFER */

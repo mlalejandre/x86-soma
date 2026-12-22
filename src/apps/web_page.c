@@ -1727,6 +1727,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     p->lay_busy = 0; p->gen++; p->layout_dur = (uint32_t)(now_ms() - t0);
     p->img_relayout_due = 0;
     p->need_style = 0; p->last_layout_ms = now_ms();
+    if (p->doc->rsel_hay || p->doc->sel_on) wl_sel_del_dom(nl);       /* SOMA_969: la seleccion y el cursor, en su sitio nuevo */
     if (wc_usa_contenedores(p->css) && !cajas) {                    /* SOMA_966: @container depende de lo que acaba de medir: si algo cambia, otra vez (como mucho dos) */
         static int vez; int otra = 0;
         for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && n->st->cont_t && n->box) { const struct wbox *b = n->box; if (wc_contenedor(n, b->w - b->bl - b->br - b->pl - b->pr, b->h - b->bt - b->bb - b->pt - b->pb)) otra = 1; }
@@ -2271,6 +2272,27 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
 }
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
 static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
+#define CLIP_MAX_WEB (156u * 1024u)
+/* SOMA_969_EDITAR: la seleccion y las medidas de texto que pide el script (web_js_sel.inc) */
+static void caret_reset(struct wpage *p);
+static int host_sel(void *ud, int op, struct wnode *a, uint32_t ao, struct wnode *b, uint32_t bo, int x, int y, int *out, int max, struct wnode **on)
+{
+    struct wpage *p = (struct wpage *)ud; if (op == 0 && p->lay && !p->need_style && !p->styles_pending) { wl_sel_del_dom(p->lay); caret_reset(p); return 0; }
+    if (op == 0) return 0;                                              /* se pondra al maquetar */
+    ensure_layout(p); if (!p->lay) return 0;
+    if (op == 3) { uint32_t off = 0; *on = wl_punto(p->lay, x + p->sx, y + p->sy, a, &off); out[0] = (int)off; return *on != 0; }
+    int n = op == 1 ? wl_rects(p->lay, a, ao, b, bo, out, max) : wl_cursor(p->lay, a, ao, out);
+    for (int i = 0; i < n; i++) { out[i * 4] -= p->sx; out[i * 4 + 1] -= p->sy; }
+    return n;
+}
+/* navigator.clipboard.writeText y execCommand("copy"): solo si la persona acaba de tocar algo (5 s), como en los demas navegadores */
+static int host_copia(void *ud, const char *t, uint32_t n)
+{
+    struct wpage *p = (struct wpage *)ud; if (!p->t_gesto || now_ms() - p->t_gesto > 5000 || n > CLIP_MAX_WEB) return 0;
+    char *c = (char *)kmalloc(n + 1); if (!c) return 0;
+    memcpy(c, t, n); c[n] = 0; if (p->copia) kfree(p->copia);
+    p->copia = c; p->copia_seq++; return 1;
+}
 static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
 static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), p->vw, p->vh); }
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
@@ -2350,7 +2372,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2905,6 +2927,8 @@ struct wpage *wp_new(void)
 void wp_free(struct wpage *p)
 {
     if (!p) return;
+    if (p->copia) kfree(p->copia);
+    p->copia = 0;
     script_io_reset152();                                    /* SOMA_152D */
 #if SOMA_WEB_ASYNC_SCRIPTS
     if (__atomic_load_n(&s152d_io.state, __ATOMIC_ACQUIRE) == SOMA151_READY && s152d_io.owner == p) {
@@ -3167,7 +3191,7 @@ static struct wnode *text_ctl_at(struct wpage *p, struct wnode *hit, int px, int
 void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl)
 {
     if (!p->lay || p->dead) return;
-    p->user_acted = 1;
+    p->user_acted = 1; p->t_gesto = now_ms();
     p->forced = 0; ensure_layout(p);
     struct wnode *link; struct wnode *n = wl_hit(p->lay, px, py, &link, 0); int cx = px - p->sx, cy = py - p->sy;
     if (!n) { set_focus(p, 0); return; }
@@ -3207,6 +3231,7 @@ int wp_hit_cursor(struct wpage *p, int px, int py)
     for (struct wnode *a = n; a; a = a->parent) {
         if (a->type != WN_ELEM) continue;
         if (is_text_ctl(a)) return WPK_TEXT;
+        { const char *ce = wd_attr(a, "contenteditable"); if (ce && !wu_strieq(ce, "false")) return WPK_TEXT; }
         if (a->tag == WT_BUTTON || a->tag == WT_SELECT || a->tag == WT_LABEL || a->tag == WT_SUMMARY || (a->tag == WT_INPUT && !is_text_ctl(a))) return WPK_LINK;
         if (a->st && a->st->pointer) return WPK_LINK;
     }
@@ -3357,9 +3382,10 @@ static void focus_fixup(struct wpage *p)
 void wp_key(struct wpage *p, int key, const char *utf8, int mods)
 {
     if (!p->lay || p->dead) return;
-    p->user_acted = 1;
+    p->user_acted = 1; p->t_gesto = now_ms();
     p->forced = 0; ensure_layout(p);
     focus_fixup(p);
+    if ((key == WPK_CORTAR || key == WPK_PEGAR) && p->js && wjs_edita(p->js, 1, p->focus, key, utf8, 0, 0)) { flush_nav(p); return; }   /* SOMA_969: eventos paste y cut, y lo editable */
     if (key == WPK_CORTAR || key == WPK_PEGAR) {                 /* SOMA_819_CAMPOS: no son teclas: van al campo tal cual */
         if (p->focus && is_text_ctl(p->focus)) (void)text_edit(p, p->focus, key, utf8, 0);
         flush_nav(p); return;
@@ -3374,12 +3400,14 @@ void wp_key(struct wpage *p, int key, const char *utf8, int mods)
         struct wnode *f = p->focus; int done = 0;
         if (key == 9) { focus_move(p, (mods & 1) ? -1 : 1); done = 1; }
         else if (f && is_text_ctl(f)) {
-            done = text_edit(p, f, key, utf8, mods);
+            done = text_edit(p, f, key, (mods & 2) ? 0 : utf8, mods);   /* SOMA_969: Ctrl+letra no escribe */
             if (!done && (key == 13 || key == 10) && f->tag == WT_INPUT) {
                 fire(p, f, "change", 0, 0, 0, 0, 0); struct wnode *form = enclosing_form(f);
                 if (form) do_submit(p, form, default_button(form));
                 done = 1;
             }
+        } else if (f && p->js && wl_editable(f)) {               /* SOMA_969_EDITAR: web_js_edita.js */
+            done = wjs_edita(p->js, 1, f, key, utf8, mods, 0);
         } else if (f && (key == 13 || key == 10 || key == ' ')) {
             int chk = f->tag == WT_INPUT && wd_attr(f, "type") && (wu_strieq(wd_attr(f, "type"), "checkbox") || wu_strieq(wd_attr(f, "type"), "radio"));
             if (f->tag == WT_A) { if (key != ' ') { activate_node(p, f, 0, 0); done = 1; } }
@@ -3555,7 +3583,7 @@ int wp_tick(struct wpage *p, uint64_t now)
         }
         if (changed) p->anim_tick++;
     }
-    if (p->focus && is_text_ctl(p->focus) && now - p->caret_t >= 530) { p->caret_t = now; p->caret_on = !p->caret_on; if (p->lay) p->lay->caret_on = p->caret_on; }
+    if (p->focus && (is_text_ctl(p->focus) || (p->lay && p->lay->cur_b)) && now - p->caret_t >= 530) { p->caret_t = now; p->caret_on = !p->caret_on; if (p->lay) p->lay->caret_on = p->caret_on; }
     if (p->nav_at && (int)(p->nav_at - now) < next) next = (int)(p->nav_at - now) > 0 ? (int)(p->nav_at - now) : 1;
     if (p->an_nueva && next > 16) next = 16;                  /* SOMA_964: ha empezado alguna */
     if (netwait && next > 4) next = 4;                        /* SOMA_152D: volver pronto a recoger la descarga */
@@ -3606,7 +3634,20 @@ int wp_sel(struct wpage *p, int kind, int px, int py)
 {
     if (!p || !p->lay || p->lay_busy) return 0;
     if (sel_campo(p, kind, px, py)) { (void)wl_sel(p->lay, WSEL_CLEAR, 0, 0); return 1; }   /* SOMA_819_CAMPOS */
-    return wl_sel(p->lay, kind, px, py);
+    /* SOMA_969_EDITAR: el script ve la misma seleccion (getSelection, selectionchange) y, en lo editable, el cursor va donde se pulsa */
+    struct wdoc *d = p->doc; struct wnode *ed = p->focus ? wl_editable(p->focus) : 0; int r;
+    if (kind == WSEL_ALL && ed) { d->rsel.n[0] = d->rsel.n[1] = ed; d->rsel.o[0] = 0; d->rsel.o[1] = 0; for (struct wnode *c = ed->first; c; c = c->next) d->rsel.o[1]++; d->rsel_hay = 1; d->rsel_atras = 0; wd_rsel_viva(d); wl_sel_del_dom(p->lay); d->sel_an = 0; r = 1; }
+    else {
+        r = wl_sel(p->lay, kind, px, py); int otra = wl_sel_al_dom(p->lay);
+        if (kind == WSEL_START) {
+            uint32_t off = 0; struct wnode *h = wl_hit(p->lay, px, py, 0, 0), *n = h && wl_editable(h) ? wl_punto(p->lay, px, py, 0, &off) : 0;
+            if (n && (!d->rsel_hay || d->rsel.n[0] != n || d->rsel.o[0] != off)) { d->rsel.n[0] = d->rsel.n[1] = n; d->rsel.o[0] = d->rsel.o[1] = off; d->rsel_hay = 1; d->rsel_atras = 0; wd_rsel_viva(d); otra = 1; }
+        }
+        if (d->rsel_hay && !d->sel_on) wl_sel_del_dom(p->lay);
+        caret_reset(p); if (!otra) return r;
+    }
+    if (p->js && !p->in_script) { (void)wjs_edita(p->js, 0, 0, 0, 0, 0, 0); flush_nav(p); }
+    return r;
 }
 int wp_sel_text(struct wpage *p, char *out, uint32_t max)
 {
@@ -3626,6 +3667,16 @@ int wp_sel_text(struct wpage *p, char *out, uint32_t max)
     if (n > 0 && b.p) memcpy(out, b.p, (uint32_t)n); else n = 0;
     out[n] = 0; wb_free(&b);
     return n;
+}
+
+int wp_copia(struct wpage *p, char *out, uint32_t max)
+{
+    if (!out || !max) return 0;
+    out[0] = 0;
+    if (p && p->js && !p->in_script && !p->lay_busy) {              /* SOMA_969: evento copy: la pagina puede poner otra cosa */
+        char *t = 0; if (wjs_edita(p->js, 2, p->focus, 0, 0, 0, &t) && t) { uint32_t n = wu_copy(out, t, max); while (n && ((unsigned char)out[n - 1] & 0xC0) == 0x80 && t[n]) out[--n] = 0; kfree(t); return (int)n; }
+    }
+    return wp_sel_text(p, out, max);
 }
 
 #include "fb.h"                                                   /* SOMA_826_PDF: pintar en un buffer propio */

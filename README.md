@@ -963,6 +963,7 @@ degradados completos (varios colores, en ángulo, radiales y cónicos), varias c
 `@layer`, `@property`, `@container` y sus medidas (`cqw`), que es como se escriben hoy las hojas de estilo (Tailwind 4) (966); ver `docs/PARCHE_966_HOJAS.md`.  <!-- SOMA_966_HOJAS -->
 flex y rejilla (`grid`) completos, porcentajes, elementos colocados a mano, imágenes con proporción y texto a la altura exacta: 196 trozos de página quedan como en Chrome, píxel arriba o abajo (967); ver `docs/PARCHE_967_MAQUETA.md`.  <!-- SOMA_967_MAQUETA -->
 el lenguaje de las páginas responde como en Chrome en 869 comprobaciones (iteradores, generadores, funciones a la vez, números enormes, textos largos, expresiones regulares) (968); ver `docs/PARCHE_968_LENGUA.md`.  <!-- SOMA_968_LENGUA -->
+se puede escribir en las cajas de texto modernas (las de Claude, ChatGPT, Gmail o Notion): cursor, selección con teclado y ratón, negrita, listas, deshacer, pegar, y los botones "Copiar" de las páginas funcionan (969); ver `docs/PARCHE_969_EDITAR.md`.  <!-- SOMA_969_EDITAR -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

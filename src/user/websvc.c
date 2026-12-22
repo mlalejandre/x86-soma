@@ -202,7 +202,7 @@ static void fill_state(void)
     S->inner_scroll = !P->lay_busy && (scan_flags() & 2) != 0;
     S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
     S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
-    S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
+    S->copia_seq = P->copia_seq; S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
     S->img_ok = P->img_ok; S->img_fail = P->img_fail; S->nimg = P->nimg; S->heap_used = (uint32_t)(h_used >> 10);
     scopy(S->url, P->url, sizeof S->url); scopy(S->title, P->title, sizeof S->title); scopy(S->status, wp_status(P), sizeof S->status);
     scopy(S->alert_msg, P->alert_msg, sizeof S->alert_msg);
@@ -463,7 +463,7 @@ static void run_cmd(void)
         int32_t n = wp_set_files(P, r); reply(1, &n, sizeof n); break; }
     case W3C_SEL_TEXT: {
         static char t[W3_REPLY_MAX];
-        int n = wp_sel_text(P, t, sizeof t);
+        int n = a[0] == 1 ? (int)wu_copy(t, P->copia ? P->copia : "", sizeof t) : a[0] == 2 ? wp_sel_text(P, t, sizeof t) : wp_copia(P, t, sizeof t);   /* SOMA_969 */
         reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break;
     }
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */

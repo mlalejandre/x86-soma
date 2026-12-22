@@ -72,6 +72,9 @@ static inline struct wnode *wd_walk_next(struct wnode *n, const struct wnode *st
     return 0;
 }
 
+/* SOMA_969_EDITAR: un trozo del documento (Range del DOM): principio (0) y final (1), como (nodo, unidades UTF-16 o numero de hijo). Los que estan
+ * en la lista se ponen al dia solos cuando el documento cambia (wd_remove, wd_insert_before, wd_texto_cambia) */
+struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
 struct wdoc {
     struct wa_arena ar;
     struct wnode *root, *html, *head, *body;
@@ -87,6 +90,7 @@ struct wdoc {
     struct wnode *sel_an, *sel_bn, *sel_sn, *sel_en;
     uint32_t sel_ao, sel_bo, sel_so, sel_eo;
     int sel_on, sel_gran; uint32_t sel_gen;
+    struct wrango rsel; uint8_t rsel_hay, rsel_atras, rsel_lista;   /* SOMA_969: la seleccion para el script; atras: el foco es el principio */
     struct wnode *rodo[16]; int nrodo;   /* SOMA_962_VISTA: cajas que se han desplazado y a las que hay que avisar con "scroll" */
 };
 static inline void wd_rodo(struct wdoc *d, struct wnode *n) { if (!d) return; for (int i = 0; i < d->nrodo; i++) if (d->rodo[i] == n) return; if (d->nrodo < 16) d->rodo[d->nrodo++] = n; }
@@ -99,6 +103,14 @@ struct wnode *wd_new_text(struct wdoc *d, const char *s, uint32_t n);
 void wd_append(struct wnode *parent, struct wnode *c);
 void wd_insert_before(struct wnode *parent, struct wnode *c, struct wnode *ref);
 void wd_remove(struct wnode *c);
+/* SOMA_969_EDITAR */
+int  wd_rango_mete(struct wrango *r);                                   /* 0 = sin memoria */
+void wd_rangos_poda(int (*vivo)(void *ud, void *r), void *ud);           /* quita los que ya no usa nadie (recolector) */
+void wd_rsel_viva(struct wdoc *d);
+void wd_texto_cambia(struct wnode *n, uint32_t desde, uint32_t quita, uint32_t pone);   /* en unidades UTF-16 */
+void wd_texto_parte(struct wnode *n, uint32_t en, struct wnode *nuevo);
+uint32_t wd_indice(const struct wnode *n);
+int  wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32_t bo);   /* -1, 0, 1; 2 = arboles distintos */
 const char *wd_attr(const struct wnode *n, const char *name);
 int web_feat_off(const char *name);   /* SOMA_188: soma.<name>=off */
 /* SOMA_526_CANVAS: enlace entre el canvas 2D (web_js_canvas.c) y la maquetacion (web_layout.c). Va aqui porque web_html.c esta en

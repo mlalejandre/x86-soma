@@ -70,6 +70,7 @@ struct wpage {
     uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
+    char *copia; uint32_t copia_seq; uint64_t t_gesto;   /* SOMA_969: texto que la pagina manda al portapapeles, y cuando toco algo la persona */
     struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */
     uint32_t cl_seq; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: una contrasena enviada (se ofrece guardarla) */
 };
@@ -103,6 +104,7 @@ void wp_find_scroll(struct wpage *p, const char *text);      /* busca texto y de
 const char *wp_status(const struct wpage *p);
 /* SOMA_818_SELECCION: seleccion de texto (hilo trabajador). kind = WSEL_*; px, py en coordenadas de pagina */
 int  wp_sel(struct wpage *p, int kind, int px, int py);
+int  wp_copia(struct wpage *p, char *out, uint32_t max);      /* SOMA_969: lo mismo, con el evento copy delante (la pagina puede poner otra cosa) */
 int  wp_sel_text(struct wpage *p, char *out, uint32_t max);   /* bytes copiados (sin el 0 final) */
 int  wp_set_files(struct wpage *p, const char *rutas);
 int  wp_autollena(struct wpage *p, const char *usuario, const char *clave);   /* SOMA_824_CLAVES */

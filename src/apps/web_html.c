@@ -175,9 +175,56 @@ static void mark_indoc(struct wnode *n, int on)
     }
 }
 
+/* SOMA_969_EDITAR: los trozos vivos (la seleccion de cada pagina y los Range del script) */
+static struct wrango **s_rg; static int s_nrg, s_crg;
+int wd_rango_mete(struct wrango *r)
+{
+    if (s_nrg == s_crg) { int nc = s_crg ? s_crg * 2 : 32; struct wrango **v = (struct wrango **)kmalloc((size_t)nc * sizeof *v); if (!v) return 0; if (s_nrg) memcpy(v, s_rg, (size_t)s_nrg * sizeof *v); if (s_rg) kfree(s_rg); s_rg = v; s_crg = nc; }
+    s_rg[s_nrg++] = r; return 1;
+}
+void wd_rangos_poda(int (*vivo)(void *ud, void *r), void *ud) { int w = 0; for (int i = 0; i < s_nrg; i++) if (vivo(ud, s_rg[i])) s_rg[w++] = s_rg[i]; s_nrg = w; }
+void wd_rsel_viva(struct wdoc *d) { d->rsel.d = d; if (!d->rsel_lista && wd_rango_mete(&d->rsel)) d->rsel_lista = 1; }
+uint32_t wd_indice(const struct wnode *n) { uint32_t i = 0; for (const struct wnode *k = n->prev; k; k = k->prev) i++; return i; }
+int wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32_t bo)
+{
+    if (a == b) return ao < bo ? -1 : ao > bo;
+    int da = 0, db = 0; const struct wnode *x = a, *y = b; for (const struct wnode *q = a; q->parent; q = q->parent) da++;
+    for (const struct wnode *q = b; q->parent; q = q->parent) db++;
+    const struct wnode *hx = 0, *hy = 0; while (da > db) { hx = x; x = x->parent; da--; }
+    while (db > da) { hy = y; y = y->parent; db--; }
+    while (x != y) { hx = x; hy = y; x = x->parent; y = y->parent; if (!x || !y) return 2; }
+    if (!hx) return wd_indice(hy) < ao ? 1 : -1;                        /* a contiene a b */
+    if (!hy) return wd_indice(hx) < bo ? -1 : 1;
+    for (const struct wnode *k = hx->next; k; k = k->next) if (k == hy) return -1;
+    return 1;
+}
+void wd_texto_cambia(struct wnode *n, uint32_t desde, uint32_t quita, uint32_t pone)
+{
+    for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != n || r->o[k] <= desde) continue; r->o[k] = r->o[k] <= desde + quita ? desde : r->o[k] + pone - quita; }
+}
+void wd_texto_parte(struct wnode *n, uint32_t en, struct wnode *nuevo)   /* tras insertar nuevo detras de n y antes de recortar n */
+{
+    for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] == n && r->o[k] > en) { r->n[k] = nuevo; r->o[k] -= en; } }
+}
+static void rangos_quita(struct wnode *c)
+{
+    struct wnode *p = c->parent; int64_t ix = -1;
+    for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) {
+        struct wrango *r = s_rg[i]; if (!r->n[k]) continue;
+        if (r->n[k] == p) { if (ix < 0) ix = wd_indice(c); if (r->o[k] > (uint32_t)ix) r->o[k]--; continue; }
+        for (struct wnode *a = r->n[k]; a; a = a->parent) if (a == c) { if (ix < 0) ix = wd_indice(c); r->n[k] = p; r->o[k] = (uint32_t)ix; break; }
+    }
+}
+static void rangos_pone(struct wnode *c)
+{
+    int64_t ix = -1;
+    for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != c->parent) continue; if (ix < 0) ix = wd_indice(c); if (r->o[k] > (uint32_t)ix) r->o[k]++; }
+}
+
 void wd_remove(struct wnode *c)
 {
     if (!c || !c->parent) return;
+    if (s_nrg) rangos_quita(c);
     struct wnode *p = c->parent;
     if (c->prev) c->prev->next = c->next; else p->first = c->next;
     if (c->next) c->next->prev = c->prev; else p->last = c->prev;
@@ -196,6 +243,7 @@ void wd_insert_before(struct wnode *p, struct wnode *c, struct wnode *ref)
     if (!ref) { c->prev = p->last; c->next = 0; if (p->last) p->last->next = c; else p->first = c; p->last = c; }
     else { c->next = ref; c->prev = ref->prev; if (ref->prev) ref->prev->next = c; else p->first = c; ref->prev = c; }
     if (p->flags & WNF_INDOC) mark_indoc(c, 1);
+    if (s_nrg) rangos_pone(c);
     p->flags |= WNF_DIRTY;
 }
 
@@ -303,8 +351,9 @@ static void esc_text(struct wb *o, const char *s, uint32_t n, int attr)
     for (uint32_t i = 0; i < n; i++) {
         char c = s[i];
         if (c == '&') wb_add(o, "&amp;");
-        else if (c == '<' && !attr) wb_add(o, "&lt;");
-        else if (c == '>' && !attr) wb_add(o, "&gt;");
+        else if (c == '<') wb_add(o, "&lt;");                          /* SOMA_969: tambien en los atributos (Chrome 138, Safari 26) */
+        else if (c == '>') wb_add(o, "&gt;");
+        else if ((uint8_t)c == 0xC2 && i + 1 < n && (uint8_t)s[i + 1] == 0xA0) { wb_add(o, "&nbsp;"); i++; }
         else if (c == '"' && attr) wb_add(o, "&quot;");
         else wb_addc(o, c);
     }

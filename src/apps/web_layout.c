@@ -1243,7 +1243,12 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
                 struct wldeco *d = &S->ld[S->nld++]; d->x0 = e->x0; d->x1 = S->lx; d->depth = S->sp; d->rx = e->rx; d->ry = e->ry; d->sh = e->sh; d->st = s; d->node = e->node; d->first = (uint8_t)e->first; d->last = 1;
             }
             S->lx += mr; break; }
-        case II_BR: il_flush_seg(S); il_finish_line(S, 1, it->st); break;
+        case II_BR:
+            il_flush_seg(S);
+            if (it->st && grow((void **)&S->fr, &S->capfr, S->nfr, sizeof(*S->fr))) {   /* SOMA_969: un fragmento vacio: donde se pone el cursor en una linea en blanco */
+                struct wfrag *f = &S->fr[S->nfr++]; memset(f, 0, sizeof *f); f->x = S->lx + S->pend_sp; f->asc = (int16_t)asc_de(it->st); f->dsc = (int16_t)dsc_de(it->st); f->txt = ""; f->st = it->st; f->node = it->node;
+            }
+            il_finish_line(S, 1, it->st); break;
         case II_ATOM: il_atom(S, it); break;
         case II_FLOAT: il_float(S, it); break;
         case II_ABS: if (it->box && it->box->st->dis0 != D_INLINE && it->box->st->dis0 != D_INLINE_BLOCK && it->box->st->dis0 != D_INLINE_FLEX && it->box->st->dis0 != D_INLINE_GRID) { it->box->sx = S->left0; it->box->sy = S->ly; if ((S->lhas || S->seg_open) && S->npa < 8) S->pa[S->npa++] = it->box; } else if (it->box) { it->box->sx = S->lx + (S->lhas ? S->pend_sp : 0); it->box->sy = S->ly; } break;
@@ -2005,6 +2010,7 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     kfree(tmp);
 }
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
+static void cursor_pinta(struct wpt *P, const struct wbox *b, int x, int y);   /* SOMA_969: web_sel.inc */
 static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf; static int s_capa_prof;   /* web_capas.inc */
 #include "web_fondo.inc"   /* SOMA_965_PINTURA */
 static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct wbox *b, int alpha)   /* SOMA_965: ver anillo() */
@@ -2476,6 +2482,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
             for (int i = 0; i < b->nitems; i++) if (b->items[i].type == II_ATOM && b->items[i].box) paint_box(P, b->items[i].box, x, y, a2, depth + 1);
         }
     }
+    if (L->cur_b == b && !s_solo_texto) cursor_pinta(P, b, x, y);       /* SOMA_969 */
     if (b->abs_chain) paint_abs_list(P, b, x, y, a2, depth, 0);
     if (b == L->root && b->abs_chain) paint_abs_list(P, b, P->vx, P->vy, a2, depth, 1);
     y = y0;
@@ -2671,6 +2678,7 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
  * seleccionado es justo lo que se ve entre los dos extremos. */
 struct sw_frag { struct wbox *b; const struct wfrag *f; const struct wii *it; int x, y; uint32_t fo; };
 typedef int (*sw_fn)(void *ud, const struct sw_frag *q);   /* 1 = parar */
+static int s_sw_br;   /* SOMA_969: tambien los <br> (it = 0) */
 static int sw_text_ok(const struct wfrag *f)
 {
     if (!f->node || f->node->type != WN_TEXT || !f->len || !f->st || f->st->visibility || f->st->fs_zero) return 0;
@@ -2683,6 +2691,7 @@ static int sw_items(struct wlay *L, struct wbox *b, int x, int y, int depth, sw_
     int k = 0;
     for (int i = 0; i < b->nfrags; i++) {
         const struct wfrag *f = &b->frags[i]; const struct wii *it = 0;
+        if (!f->len) { if (s_sw_br && f->node && f->node->type == WN_ELEM) { struct sw_frag q = { b, f, 0, x + f->x, y + f->y, 0 }; if (fn(ud, &q)) return 1; } continue; }
         for (int k2 = k; k2 < b->nitems; k2++) {                  /* el elemento en linea del fragmento (van en orden) */
             const struct wii *c = &b->items[k2];
             if (c->type == II_TEXT && c->node == f->node && f->txt >= c->txt && f->txt + f->len <= c->txt + c->len) {
@@ -2881,6 +2890,7 @@ int wl_sel(struct wlay *L, int kind, int px, int py)
     return 0;
 }
 
+#include "web_sel.inc"   /* SOMA_969_EDITAR */
 /* el texto de un fragmento que cae dentro de la seleccion: [*lo, *hi) en bytes del fragmento; 0 = nada */
 static int sw_frag_sel(const struct wdoc *d, const struct wfrag *f, uint32_t fo, uint32_t *lo, uint32_t *hi)
 {
@@ -2900,6 +2910,7 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     uint32_t lo, hi;
     if (!ok || !sw_frag_sel(P->L->d, f, fo, &lo, &hi)) return;
     int x0 = lo ? textw(f->st, f->txt, lo) : 0, x1 = hi >= f->len ? f->w : textw(f->st, f->txt, hi);
+    if (hi >= f->len && f + 1 < b->frags + b->nfrags && f[1].y == f->y && f[1].node && (f[1].node->flags & WNF_SEL) && f[1].x > f->x + f->w && f[1].x - f->x - f->w < f->st->font_px) x1 = f[1].x - f->x;   /* SOMA_969: el blanco entre dos trozos */
     if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, SEL_FONDO);
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
