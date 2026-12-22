@@ -269,7 +269,7 @@ $(BUILD)/user/netsvc.elf: $(NETSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src
 # SOMA_205: el proceso de ring 3 no tiene hilos del nucleo: la descarga asincrona de imagenes/scripts (SOMA_WEB_ASYNC_IMAGES=1, la que usa ejecutar.py)
 # se fuerza a 0 aqui; en el proceso las descargas son sincronas. El motor que sigue en el nucleo conserva la bandera.
 # SOMA_202: el NAVEGADOR AISLADO: el motor web entero como proceso de ring 3 (src/user/websvc.c, src/core/web_r3_abi.h).
-WEBSVC_SRCS = src/user/websvc.c src/user/web_dl.c src/user/unet.c src/apps/web_page.c src/apps/web_html.c src/apps/web_css.c src/apps/web_layout.c $(wildcard src/apps/web_js_*.c) \
+WEBSVC_SRCS = src/user/websvc.c src/user/web_letras.c src/user/web_dl.c src/user/unet.c src/apps/web_page.c src/apps/web_html.c src/apps/web_css.c src/apps/web_layout.c $(wildcard src/apps/web_js_*.c) \
 	src/apps/web_regex.c src/apps/web_font.c src/apps/web_net.c src/apps/web_inflate.c src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c \
 	src/apps/bmp_dec.c src/drivers/fb.c src/ui/gui_font.c src/ui/soma_fonts.c src/core/tls13.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c src/core/tls_roots.c \
 	src/apps/web_wfont.c src/apps/web_hcache.c

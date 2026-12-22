@@ -16,8 +16,9 @@ static const struct cmp_lin *campo_lineas(const struct wnode *n, const char *t, 
     int k = 0, acc = 0, lim = cw * 64, corte = -1, ini = 0; cl_pon(k++, 0);
     for (uint32_t i = 0; i < len; ) {
         uint32_t adv; uint32_t cp = wu_utf8_next(t + i, &adv); if (!adv) adv = 1;
+        int an = wf_sig(t + i, len - i, s->font_px, fl | WF_WEB, &adv);
         if (cp == '\n') { i += adv; cl_pon(k++, (int)i); acc = 0; corte = -1; ini = (int)i; continue; }
-        int a = cp == '\t' ? 8 * wf_cp_adv64(' ', s->font_px, fl) - acc % (8 * wmax(1, wf_cp_adv64(' ', s->font_px, fl))) : wf_cp_adv64(cp, s->font_px, fl) + s->letter_sp * 64;
+        int a = cp == '\t' ? 8 * wf_cp_adv64(' ', s->font_px, fl) - acc % (8 * wmax(1, wf_cp_adv64(' ', s->font_px, fl))) : an + s->letter_sp * 64;
         if (!nw && acc + a > lim && cp != ' ' && (int)i > ini) {
             int b = corte > ini ? corte : (int)i; cl_pon(k++, b); ini = b; acc = 0; corte = -1; i = (uint32_t)b; continue;   /* la palabra entera pasa abajo */
         }
@@ -49,7 +50,7 @@ int wl_campo_en(struct wlay *L, struct wnode *n, int px, int py)
         i = l->ini[k]; fin = campo_fin(l, t, k); if (fin > i && k + 1 < l->c && l->ini[k + 1] == fin && t[fin - 1] == ' ') fin--;       /* el blanco del corte no se ve */
     } else rel += n->scy;                                              /* en una linea, scy es lo desplazado hacia la izquierda */
     int acc = 0; rel *= 64;
-    while (i < fin) { uint32_t adv; uint32_t cp = wu_utf8_next(t + i, &adv); int a = wf_cp_adv64(clave ? 0x2022 : cp, s->font_px, fl) + s->letter_sp * 64; if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
+    while (i < fin) { uint32_t adv; int a; if (clave) { (void)wu_utf8_next(t + i, &adv); a = wf_cp_adv64(0x2022, s->font_px, fl); } else a = wf_sig(t + i, (uint32_t)(fin - i), s->font_px, fl | WF_WEB, &adv); a += s->letter_sp * 64; if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
     return i;
 }
 /* subir (-1) o bajar (1) una linea de las que se ven, sin perder la columna; *col: la de partida (px) o -1 */
@@ -64,7 +65,7 @@ int wl_campo_sube(struct wnode *n, int off, int dir, int *col)
     k += dir; if (k < 0) return 0;
     if (k >= l->c) return (int)l->len;
     int i = l->ini[k], fin = campo_fin(l, t, k), acc = 0, rel = *col * 64;
-    while (i < fin) { uint32_t adv; uint32_t cp = wu_utf8_next(t + i, &adv); int a = wf_cp_adv64(cp, n->st->font_px, fl); if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
+    while (i < fin) { uint32_t adv; int a = wf_sig(t + i, (uint32_t)(fin - i), n->st->font_px, fl | WF_WEB, &adv); if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
     return i;
 }
 /* que el cursor se vea dentro del campo */

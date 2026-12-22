@@ -13,7 +13,9 @@
 #define VF_CACHE_N    512
 #define VF_CACHE_BITS 9
 #endif
+#ifndef VF_MAX_EM
 #define VF_MAX_EM     120
+#endif
 
 struct vf_font {
     const uint8_t *d;
@@ -289,8 +291,9 @@ VF_FN struct vf_ce *vf_get_fase(uint32_t gid, int px, int fase)
     int64_t s256 = (int64_t)px * 256;
     int32_t minx = 0x7FFFFFFF, miny = 0x7FFFFFFF, maxx = -0x7FFFFFFF, maxy = -0x7FFFFFFF;
     for (int i = 0; i < vf_np; ++i) {
-        int32_t X = (int32_t)(((int64_t)vf_px[i] * s256) / (int64_t)vf.upem) + fase * 64;
+        int32_t X = (int32_t)(((int64_t)vf_px[i] * s256) / (int64_t)vf.upem) + (fase & 3) * 64;
         int32_t Y = -(int32_t)(((int64_t)vf_py[i] * s256) / (int64_t)vf.upem);
+        if (fase & 4) X -= (Y * 54) / 256;                             /* SOMA_976: cursiva: inclinada 12 grados */
         vf_px[i] = X; vf_py[i] = Y;
         if (X < minx) minx = X;
         if (X > maxx) maxx = X;

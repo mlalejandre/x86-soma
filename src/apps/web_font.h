@@ -22,6 +22,8 @@ extern int g_wf182_on;   /* SOMA_182: definido en web_css.c; lo fija web_page.c 
 int  wf_init(void);                                             /* 1 si hay fuente */
 int  wf_width64(const char *s, uint32_t n, int px, int fl);     /* ancho en 1/64 px (UTF-8) */
 int  wf_width(const char *s, uint32_t n, int px, int fl);       /* ancho en px (redondeado arriba) */
+uint32_t wf_grupo(const char *s, uint32_t n);                            /* SOMA_976_EMOJI: bytes de lo que se ve como un solo signo (un emoji con sus adornos) */
+int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes);  /* su ancho (1/64 px) y sus bytes */
 int  wf_cp_adv64(uint32_t cp, int px, int fl);
 void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, uint32_t rgb, int fl, int alpha);
 int  wf_ascent(int px);

@@ -1738,10 +1738,14 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     int mx = nl->doc_h - p->vh; if (mx < 0) mx = 0; if (p->sy > mx) p->sy = mx;
     mx = nl->doc_w - p->vw; if (mx < 0) mx = 0; if (p->sx > mx) p->sx = mx;
 }
+/* SOMA_976: un script que mide despues de cambiar algo obliga a maquetar otra vez. El limite era de 40 veces por tarea y a partir de ahi todo media
+ * cero o lo de antes (menus y listas que miden sus filas una a una); ahora es de tiempo: 3 segundos */
+static int puede_forzar(const struct wpage *p) { return p->forced < 40 || p->forced_ms < 3000; }
 static void ensure_layout(struct wpage *p)
 {
-    if (p->need_style && p->forced < 40) { p->forced++; relayout(p, 0); }
-    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style && p->forced < 40) { p->forced++; relayout(p, 0); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
+    if (!p->forced) p->forced_ms = 0;
+    if (p->need_style && puede_forzar(p)) { uint64_t t0 = now_ms(); p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t0); }
+    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style && puede_forzar(p)) { p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
 }
 
 /* ------------------------------------------------------------ formularios */
@@ -3296,8 +3300,16 @@ static void key_info(int key, const char *utf8, char *name, uint32_t max, int *k
     }
     if (utf8 && utf8[0]) { wu_copy(name, utf8, max); unsigned char c = (unsigned char)utf8[0]; if (c < 128) *kc = (c >= 'a' && c <= 'z') ? c - 32 : c; }
 }
-static int utf8_prev(const char *s, int i) { if (i <= 0) return 0; i--; while (i > 0 && ((unsigned char)s[i] & 0xC0) == 0x80) i--; return i; }
-static int utf8_next(const char *s, int len, int i) { if (i >= len) return len; i++; while (i < len && ((unsigned char)s[i] & 0xC0) == 0x80) i++; return i; }
+/* SOMA_976_EMOJI: de signo en signo: un emoji compuesto (familia, bandera, tono de piel) se salta y se borra entero */
+static int utf8_next(const char *s, int len, int i) { if (i >= len) return len; if (((unsigned char)s[i] & 0xC0) == 0x80) { while (i < len && ((unsigned char)s[i] & 0xC0) == 0x80) i++; return i; } int k = (int)wf_grupo(s + i, (uint32_t)(len - i)); return i + (k > 0 ? k : 1) > len ? len : i + (k > 0 ? k : 1); }
+static int utf8_prev(const char *s, int i)
+{
+    if (i <= 0) return 0;
+    if ((unsigned char)s[i - 1] < 0x80) return i - 1;
+    int a = i; for (int k = 0; k < 24 && a > 0; k++) { a--; while (a > 0 && ((unsigned char)s[a] & 0xC0) == 0x80) a--; if ((unsigned char)s[a] < 0x80 && k) break; }
+    int p = a; while (a < i) { p = a; a = utf8_next(s, i, a); }
+    return p;
+}
 static int line_start(const char *s, int i) { while (i > 0 && s[i - 1] != '\n') i--; return i; }
 static int line_end(const char *s, int len, int i) { while (i < len && s[i] != '\n') i++; return i; }
 /* devuelve 1 si la tecla se consumio */

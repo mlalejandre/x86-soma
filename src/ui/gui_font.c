@@ -540,6 +540,7 @@ void font_vec_draw_face(int face, int32_t x, int32_t y, uint32_t cp, uint32_t fg
     vfont_draw_em(x, y, cp, fg, em, cell_w, baseline);
 }
 
+int font_vec_tiene(uint32_t cp) { int u = ff_pick(FFACE_MONO, cp); return u >= 0 && ff_use(u) && ff_has(cp); }   /* SOMA_976 */
 /* el terminal usa siempre la mono, sea cual sea la fuente del escritorio */
 void font_vec_draw(int32_t x, int32_t y, uint32_t cp, uint32_t fg, int em, int cell_w, int baseline)
 {

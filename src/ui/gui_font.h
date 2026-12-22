@@ -81,6 +81,7 @@ int  font_text_width(const char *str, int scale);   /* SOMA_226_SISTEMA: ancho e
 
 /* SOMA_PARCHE_024_TERM: para el terminal (rejilla fija, tamano propio, independiente de la fuente global) */
 int  font_vec_available(void);
+int  font_vec_tiene(uint32_t cp);                        /* SOMA_976: la letra de maquina (o su respaldo) tiene ese signo */
 void font_vec_draw(int32_t x, int32_t y, uint32_t cp, uint32_t fg, int em, int cell_w, int baseline);
 void font_bitmap_cell(int32_t x, int32_t y, const char *seq, uint32_t fg, int scale);
 

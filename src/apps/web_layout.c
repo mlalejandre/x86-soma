@@ -287,7 +287,7 @@ static uint32_t marca_num(const struct wstyle *s, int n, char *t)
 static void marca_dentro(struct wcont *C, struct wnode *n)
 {
     const struct wstyle *s = n->st; char t[48]; if (s->list_style == LS_NONE) return;
-    const char *f = s->list_style == LS_DISC ? "\342\200\242 " : s->list_style == LS_CIRCLE ? "\342\227\246 " : s->list_style == LS_SQUARE ? "\342\226\252 " : s->list_style == LS_CIERRA ? "\342\226\272 " : s->list_style == LS_ABRE ? "\342\226\274 " : 0;
+    const char *f = s->list_style == LS_DISC ? "\342\200\242 " : s->list_style == LS_CIRCLE ? "\342\227\246 " : s->list_style == LS_SQUARE ? "\342\226\252 " : s->list_style == LS_CIERRA ? "\342\226\270 " : s->list_style == LS_ABRE ? "\342\226\276 " : 0;
     if (!f) { int k = 1; const char *v = wd_attr(n, "value"); if (v) k = wu_atoi(v); else { for (const struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && q->tag == WT_LI) k++; const char *z = n->parent ? wd_attr(n->parent, "start") : 0; if (z) k += wu_atoi(z) - 1; } uint32_t l = marca_num(s, k, t); t[l++] = '.'; t[l++] = ' '; t[l] = 0; f = t; }
     struct wii it; memset(&it, 0, sizeof it); it.type = II_TEXT; it.st = s; it.txt = wa_strndup(&C->B->L->ar, f, wu_strlen(f)); it.len = wu_strlen(f); if (it.txt) ia_push(&C->run, &it);
 }
@@ -353,7 +353,7 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
         x->tab_sub = 0; addchild(C->b, x); return;
     }
     if (d == D_INLINE && !is_replaced(c)) {
-        it.type = II_OPEN; it.st = s; it.node = c; it.link = nlink; ia_push(&C->run, &it);
+        it.type = II_OPEN; it.st = s; it.node = c; it.link = nlink; ia_push(&C->run, &it); if (s->opacity < 255) C->B->L->op_linea = 1;
         emit_children(C, c, nlink);
         memset(&it, 0, sizeof it); it.type = II_CLOSE; it.st = s; it.node = c; it.link = nlink; ia_push(&C->run, &it);
         return;
@@ -698,6 +698,30 @@ static int hextra_half(const struct wstyle *s, int right)   /* margen+relleno+bo
 }
 
 static void outer_mm(const struct wbox *c, int *omin, int *omax);
+/* SOMA_976_EMOJI: donde se puede cortar una linea, igual al medir y al colocar (comprobado signo a signo con Chrome). Devuelve donde acaba el trozo que
+ * empieza en pos (que no es un blanco); *suelto = 1 si se puede cortar tambien antes y despues: ideogramas y emoji */
+static int ideo(uint32_t c) { return (c >= 0x2E80 && c < 0xA000) || (c >= 0xAC00 && c < 0xD7B0) || (c >= 0xF900 && c < 0xFB00) || (c >= 0xFF00 && c < 0xFFF0) || (c >= 0x1F000 && c < 0x20000) || (c >= 0x20000 && c < 0x40000) || c == 0x2705 || c == 0x274C || c == 0x2B50 || c == 0x2728 || c == 0x26A1; }
+static int no_empieza(uint32_t c) { return c == '!' || c == '?' || c == ',' || c == '.' || c == ':' || c == ';' || c == ')' || c == ']' || c == '}' || c == 0xBB || c == 0x201D || c == 0x2019 || c == 0x2026 || c == 0x3001 || c == 0x3002 || c == 0x300D || c == 0x300F || c == 0x3011 || c == 0x3015 || c == 0x300B || c == 0x3009 || c == 0xFF01 || c == 0xFF09 || c == 0xFF0C || c == 0xFF0E || c == 0xFF1A || c == 0xFF1B || c == 0xFF1F || c == 0x30FB || c == 0x30FC || c == 0x3063 || c == 0x3083 || c == 0x3085 || c == 0x3087; }
+static int no_acaba(uint32_t c) { return c == 0x3008 || c == 0x300A || c == 0x300C || c == 0x300E || c == 0x3010 || c == 0x3014 || c == 0xFF08; }
+static uint32_t pieza(const char *t, uint32_t len, uint32_t pos, int todo, int *suelto)
+{
+    uint32_t adv, cp = wu_utf8_next(t + pos, &adv), s0 = pos; *suelto = 0;
+    if (todo) return pos + (adv ? adv : 1);
+    if (cp == 0x2014) { *suelto = 1; return pos + adv; }
+    if (ideo(cp)) {
+        *suelto = 1; pos += wf_grupo(t + pos, len - pos);
+        while (pos < len && t[pos] != ' ' && t[pos] != '\n') { uint32_t c2 = wu_utf8_next(t + pos, &adv); if (no_acaba(cp) || no_empieza(c2)) { pos += no_acaba(cp) ? wf_grupo(t + pos, len - pos) : adv; cp = c2; } else break; }
+        return pos;
+    }
+    while (pos < len && t[pos] != ' ' && t[pos] != '\n') {
+        cp = wu_utf8_next(t + pos, &adv); if (pos > s0 && (ideo(cp) || cp == 0x2014)) break;
+        pos += adv ? adv : 1; if (pos >= len || (uint8_t)t[pos] <= ' ') continue;
+        if (cp == '-') { if (pos > s0 + 1 && (wu_isalnum((uint8_t)t[pos]) || (uint8_t)t[pos] >= 0xC3)) break; }
+        else if (cp == '?') { if (wu_isalnum((uint8_t)t[pos])) break; }
+        else if (cp == 0xAD || cp == 0x200B || cp == 0x2013 || cp == 0x2026) { if (!no_empieza(wu_utf8_next(t + pos, &adv))) break; }
+    }
+    return pos;
+}
 static void intr_items(struct wlay *L, struct wbox *b)
 {
     int cur = 0, mx = 0, mn = 0; int sp_pend = 0, spfr = 0;
@@ -713,12 +737,12 @@ static void intr_items(struct wlay *L, struct wbox *b)
             const struct wstyle *st = it->st; int pre = st->white_space == WS_PRE || st->white_space == WS_PRE_WRAP, nw = st->white_space == WS_NOWRAP || st->white_space == WS_PRE;
             uint32_t pos = 0; struct { uint32_t s, n; int kind; } k; int wsw = spacew(st);
             while (pos < it->len) {
-                uint32_t s0 = pos; k.kind = 0; int cjk = 0;
+                uint32_t s0 = pos; k.kind = 0; int cjk = 0, corte = 0;
                 if (it->txt[pos] == '\n') { k.kind = 2; pos++; }
                 else if (it->txt[pos] == ' ') { while (pos < it->len && it->txt[pos] == ' ' && (pre || pos == s0)) pos++; k.kind = 1; }
                 else {
-                    uint32_t adv; uint32_t cp = wu_utf8_next(it->txt + pos, &adv);
-                    if (cp >= 0x2E80 && cp < 0xA000) { pos += adv; cjk = 1; } else { while (pos < it->len && it->txt[pos] != ' ' && it->txt[pos] != '\n') { cp = wu_utf8_next(it->txt + pos, &adv); if (cp >= 0x2E80 && cp < 0xA000) break; pos += adv; } }
+                    pos = pieza(it->txt, it->len, pos, 0, &cjk);
+                    if (!cjk && pos < it->len && it->txt[pos] != ' ' && it->txt[pos] != '\n') corte = 1;
                 }
                 k.s = s0; k.n = pos - s0;
                 if (k.kind == 2) { mx = wmax(mx, cur + flsum); cur = 0; sp_pend = 0; spfr = 0; run0 = 0; brk = 0; continue; }
@@ -732,7 +756,7 @@ static void intr_items(struct wlay *L, struct wbox *b)
                 if (brk || (cjk && !nw)) { run0 = cur; brk = 0; }
                 cur += w;
                 if (!nw && (st->word_break == 1 || st->word_break == 3)) { mn = wmax(mn, wmin(w, st->font_px)); run0 = cur; } else mn = wmax(mn, cur - run0);
-                if (cjk && !nw) brk = 1;
+                if ((cjk || corte) && !nw) brk = 1;
             }
             break; }
         case II_OPEN: { cur += hextra_half(it->st, 0); break; }
@@ -1133,7 +1157,7 @@ static void il_break_word(struct wil *S, const struct wii *it, uint32_t s, uint3
 {
     const struct wstyle *st = it->st; uint32_t p = s, e = s + n, seg0 = s; int acc = 0, fl = fontfl(st);
     while (p < e) {
-        uint32_t adv; uint32_t cp = wu_utf8_next(it->txt + p, &adv); int cwid = ((wf_cp_adv64(cp, st->font_px, fl) + 32) >> 6) + st->letter_sp;
+        uint32_t adv; int cwid = ((wf_sig(it->txt + p, it->len - p, st->font_px, fl | WF_WEB, &adv) + 32) >> 6) + st->letter_sp;   /* SOMA_976 */
         if (acc > 0 && S->lx + acc + cwid > S->lright) {
             il_emit_frag(S, it, seg0, p, acc, S->lx); S->lx += acc; S->lhas = 1; il_finish_line(S, 0, st); seg0 = p; acc = 0;
         }
@@ -1170,16 +1194,7 @@ static void il_text(struct wil *S, const struct wii *it)
         if (ch == '\n') { kind = 2; pos++; }
         else if (ch == ' ') { while (pos < it->len && it->txt[pos] == ' ' && (pre || pos == s0)) pos++; kind = 1; }
         else {
-            uint32_t adv; uint32_t cp = wu_utf8_next(it->txt + pos, &adv);
-            if (breakall || (cp >= 0x2E80 && cp < 0xA000) || (cp >= 0xAC00 && cp < 0xD7B0) || (cp >= 0xFF00 && cp < 0xFFF0)) pos += adv;
-            else {
-                while (pos < it->len && it->txt[pos] != ' ' && it->txt[pos] != '\n') {
-                    cp = wu_utf8_next(it->txt + pos, &adv);
-                    if (cp >= 0x2E80 && cp < 0xA000) break;
-                    pos += adv;
-                    if (cp == '-' && pos > s0 + 1 && pos < it->len && wu_isalnum((unsigned char)it->txt[pos]) && wu_isalnum((unsigned char)it->txt[pos - 2])) break;
-                }
-            }
+            int su; pos = pieza(it->txt, it->len, pos, breakall, &su);
         }
         uint32_t n = pos - s0;
         if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas) S->pend_sp = sp_carry(&S->spfr, st); continue; }
@@ -2293,9 +2308,11 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         int nl = 0, ly = INT32_MIN; for (int i = 0; i < b->nfrags; i++) if (b->frags[i].y != ly) { ly = b->frags[i].y; if (++nl == bs->line_clamp) clamp_y = ly; }
         if (nl <= bs->line_clamp) clamp_y = INT32_MIN;
     }
+    const int alfa0 = alpha;
     for (int i = 0; i < b->nfrags; i++) {
         const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y; const uint32_t tc = tcol(s);
         if (f->y == done_y) continue;
+        if (P->L->op_linea) { alpha = alfa0; for (const struct wnode *n = f->node; n && n != b->node; n = n->parent) if (n->type == WN_ELEM && n->st && n->st->opacity < 255) { if (n->st->display != D_INLINE) break; alpha = alpha * n->st->opacity / 255; } if (alpha <= 0) continue; }   /* SOMA_976: opacity en un elemento de linea */
         if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
         if (f->node && !s_solo_texto && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */

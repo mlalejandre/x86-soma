@@ -3,6 +3,9 @@
 #include "fb.h"
 #include "gui_font.h"
 #include "web_fontdata.h"
+/* SOMA_976: titulares de hasta 200 px (antes se quedaban en 120) */
+#define VF_MAX_EM     200
+#define VR_MAX_DIM    255
 #include "fonts/vraster.h"
 /* SOMA_520_LETRA: con la colocacion por cuartos de pixel caben hasta 4 versiones de cada glifo: cache 4 veces mayor (1,5 MB) */
 #define VF_CACHE_N    2048
@@ -20,7 +23,8 @@ static int strcmp_fx(const char *a, const char *b) { while (*a && *a == *b) { a+
 #define WF_X0 WF_NFIX                                /* SOMA_517_FUENTES: familias anadidas, regular y negrita (7..46) */
 #define WF_WEB0 (WF_X0 + 2 * FX_NFAM)                /* SOMA_517_FUENTES: las de @font-face van detras */
 #define WF_MAXWEB 40                                 /* SOMA_348_FUENTES_WEB: caras de @font-face (WF_WEB0..) */
-#define WF_NFACE (WF_WEB0 + WF_MAXWEB)
+#define WF_NRES 2                                    /* SOMA_976_EMOJI: caras de respaldo (web_emoji.inc) */
+#define WF_NFACE (WF_WEB0 + WF_MAXWEB + WF_NRES)
 static struct { struct vf_font f; uint16_t ascii[256]; int ok; } wf_faces[WF_NFACE];
 static int wf_cur = -1;
 static int wf_face_state = 0;   /* 0 sin iniciar, 1 listas las caras Liberation, -1 no hay */
@@ -149,6 +153,15 @@ static void ui_adj(int *px, int *fl) { if (*fl & WF_RAW) { *fl &= ~WF_RAW; retur
 
 static int clamp_px(int px) { return px < 5 ? 5 : (px > VF_MAX_EM ? VF_MAX_EM : px); }
 
+#if defined(WEB_HOST_TEST) && defined(__GNUC__)
+/* las pruebas que enlazan esta letra sin el escritorio ni la pantalla: ninguna pinta emoji */
+void *malloc(size_t n); void free(void *p);
+__attribute__((weak)) void *kmalloc(size_t n) { return malloc(n); }
+__attribute__((weak)) void kfree(void *p) { free(p); }
+__attribute__((weak)) int font_vec_tiene(uint32_t cp) { (void)cp; return 1; }
+__attribute__((weak)) void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride) { (void)dx; (void)dy; (void)src; (void)sw; (void)sh; (void)stride; }
+#endif
+#include "web_emoji.inc"   /* SOMA_976_EMOJI */
 static uint32_t glyph_of(uint32_t cp)
 {
     uint32_t g = (cp < 256) ? vf_ascii[cp] : vf_lookup(cp);
@@ -193,6 +206,7 @@ static uint32_t wf_pick(uint32_t cp, int fl, int *face)
     }
     if (!wf_init()) { *face = 0; return 0; }                   /* SOMA_225: sin DejaVu no hay respaldo */
     wf_use(0); *face = 0;
+    if (cp > 0x2FF && !vf_lookup(cp) && wf_res(1)) { wf_use(WF_R0 + 1); uint32_t g = vf_lookup(cp); if (g) { *face = WF_R0 + 1; return g; } wf_use(0); }   /* SOMA_976 */
     return glyph_of(cp);
 }
 
@@ -205,6 +219,7 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
     px = clamp_px(px);
     if (cp >= 0xFE00 && cp <= 0xFE0F) return 0;                    /* SOMA_620_EMOJI: selectores de variante */
     if (wf_emoji(cp)) return ((px * 5 + 2) / 4) * 64;
+    if (web_letras && cp >= 0x231A && (em_pega(cp) || (em_color(cp) && wf_res(0)))) return em_pega(cp) ? 0 : em_letra(cp) ? em_avance(px) / 2 : em_avance(px);   /* SOMA_976 (suelto; en un texto, wf_sig) */
     /* SOMA_345_NAVEGADOR_REAL: zona de uso privado de Unicode. Ahi ponen sus dibujos las fuentes de iconos (Font Awesome, Material
      * Icons...), que SOMA no carga: salia un "?" en cada pestana, boton y enlace externo (PyPI). Sin la fuente, no ocupa ni se dibuja. */
     int wf = wf_webface(fl), wg = 0;                        /* SOMA_348_FUENTES_WEB: con fuente web, sus glifos (iconos incluidos) */
@@ -224,11 +239,21 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
     return w;
 }
 
+/* SOMA_976_EMOJI: lo que ocupa el siguiente signo (un emoji compuesto es uno) y sus bytes */
+int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes)
+{
+    uint32_t adv, cp;
+    if (em_quiza(s, n)) {
+        uint32_t c[16]; int k, u; uint32_t b = em_grupo(s, n, c, &k), g = em_dibujo(c, k, &u);
+        if (g) { if (u < k) { b = 0; for (int i = 0; i < u; i++) { wu_utf8_next(s + b, &adv); b += adv; } } *bytes = b; return em_avance(clamp_px(px)); }
+    }
+    cp = wu_utf8_next(s, &adv); *bytes = adv ? adv : 1; return wf_cp_adv64(cp, px, fl);
+}
 int wf_width64(const char *s, uint32_t n, int px, int fl)
 {
     ui_adj(&px, &fl);
     int w = 0; uint32_t i = 0;
-    while (i < n && s[i]) { uint32_t adv; uint32_t cp = wu_utf8_next(s + i, &adv); i += adv; w += wf_cp_adv64(cp, px, fl); }
+    while (i < n && s[i]) { uint32_t adv; w += wf_sig(s + i, n - i, px, fl, &adv); i += adv; }
     return w;
 }
 
@@ -279,7 +304,16 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
     int64_t pen = (int64_t)x * 64; uint32_t i = 0;
     int mono_ok = (fl & WF_MONO) && font_vec_available() && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO);   /* SOMA_517: mono anadida, con su cara */
     while (i < n && s[i]) {
-        uint32_t adv; uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
+        uint32_t adv;
+        if (em_quiza(s + i, n - i)) {                                    /* SOMA_976_EMOJI */
+            uint32_t c[16]; int k, u; uint32_t b = em_grupo(s + i, n - i, c, &k), g = em_dibujo(c, k, &u);
+            if (g) {
+                if (u < k) { b = 0; for (int q = 0; q < u; q++) { wu_utf8_next(s + i + b, &adv); b += adv; } }
+                int t = (px * 9 + 4) / 8, a = em_avance(px); if (t > VF_MAX_EM) t = VF_MAX_EM;
+                em_pinta((int32_t)((pen + 32) >> 6) + ((a >> 6) - t) / 2, baseline_y + t / 16, t, g, rgb, (uint32_t)(alpha > 255 ? 255 : alpha)); pen += a; i += b; continue;
+            }
+        }
+        uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
         int a64 = wf_cp_adv64(cp, px, fl);
         int32_t gx = (int32_t)((pen + 32) >> 6);
         int fase = 0;                                        /* SOMA_520_LETRA: la letra donde cae, al cuarto de pixel */
@@ -291,15 +325,16 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
         }
         if (cp > 32 && cp != 0xA0 && a64) {
             int webg = 0; { int wf = wf_webface(fl); if (wf) { wf_use(wf); webg = ((cp < 256) ? vf_ascii[cp] : vf_lookup(cp)) != 0; } }   /* SOMA_348 */
-            if (mono_ok && !webg) {
+            int cur = 0; if ((fl & WF_ITALIC) && (fl & WF_WEB)) { cur = 4; }   /* SOMA_976: la cursiva se inclina de verdad, no a bandas */
+            if (mono_ok && !webg && !(cp > 0x2FF && web_letras && !font_vec_tiene(cp) && wf_res(1) && (wf_use(WF_R0 + 1), vf_lookup(cp)))) {   /* SOMA_976: lo que no tiene la letra de maquina, del respaldo */
                 font_vec_draw(gx, baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, a64 >> 6, 0);
             } else if (wf_init() || (fl & (WF_ORB | WF_TEC | WF_XMASK))) {
                 int face; uint32_t g = wf_pick(cp, fl, &face);
                 if (g) {
-                    struct vf_ce *ce = vf_get_fase(g, px, fase);
+                    struct vf_ce *ce = vf_get_fase(g, px, fase | cur); int fl0 = cur ? fl & ~WF_ITALIC : fl;
                     if ((fl & WF_MONO) && face < WF_NFIX) { int nat = (int)(((uint64_t)vf_adv(g) * (uint64_t)px + vf.upem / 2) / vf.upem); int off = ((a64 >> 6) - nat) / 2; gx += off; }
-                    draw_glyph(gx, baseline_y, ce, rgb, alpha, fl, px);
-                    if ((fl & WF_BOLD) && !wf_real_bold(face)) draw_glyph(gx + (px >= 20 ? 2 : 1), baseline_y, ce, rgb, alpha, fl, px);
+                    draw_glyph(gx, baseline_y, ce, rgb, alpha, fl0, px);
+                    if ((fl & WF_BOLD) && !wf_real_bold(face)) draw_glyph(gx + (px >= 20 ? 2 : 1), baseline_y, ce, rgb, alpha, fl0, px);
                 }
             }
         }

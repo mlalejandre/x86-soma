@@ -581,6 +581,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`ident_local`). Quien cree un ámbito en la pila deja `rt->stop` como estaba  <!-- SOMA_974_AMBITOS -->
 - **975** quien ponga el valor de un campo desde el teclado pasa por `set_value`, que deja la selección a cero. Los campos de
   formulario se estiran en flex y grid (`estirable`); las imágenes, no  <!-- SOMA_975_RETOQUES -->
+- **976** para medir o recorrer texto en el navegador se usa `wf_sig` o `wf_width64`, nunca código a código: un emoji puede
+  ser una serie de códigos. Dónde se corta una línea lo dice `pieza` (web_layout.c), igual al medir y al colocar. Las letras
+  de respaldo van en `src/user/web_letras.c`, solo en el proceso del navegador, comprimidas  <!-- SOMA_976_EMOJI -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

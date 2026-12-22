@@ -55,6 +55,7 @@ struct wlay {
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
     int link_color_ok;
+    int op_linea;                                       /* SOMA_976: hay elementos de linea con opacity */
     struct wnode *hover;
     struct wnode *fecha_n; int fecha[5], fecha_parte;   /* SOMA_972: el campo de fecha que se esta escribiendo: lo puesto (-1 = nada) y en que parte */
     const struct wpop *pop;                             /* SOMA_972: lo que sale por encima de la pagina (web_selector.inc) */

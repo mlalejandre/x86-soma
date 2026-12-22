@@ -17,7 +17,9 @@
 
 #define VR_FN static __attribute__((unused))
 #define VR_MAX_EDGES   6144
+#ifndef VR_MAX_DIM
 #define VR_MAX_DIM     192
+#endif
 #ifndef VR_SUBSAMPLES
 #define VR_SUBSAMPLES  16     /* SOMA_517_FUENTES: 16 lineas de muestreo por pixel (antes 8): curvas y diagonales mas suaves */
 #endif

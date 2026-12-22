@@ -970,6 +970,7 @@ campos, listas, casillas, deslizadores, fechas y avisos de los formularios funci
 el navegador solo analiza el JavaScript que de verdad se usa: la mitad de memoria y hasta el doble de rápido al abrir aplicaciones web (973); ver `docs/PARCHE_973_PEREZOSO.md`.  <!-- SOMA_973_PEREZOSO -->
 los bucles de JavaScript moderno van tres veces más rápido, y `let`, `const` y `class` se comportan como manda el lenguaje (974); ver `docs/PARCHE_974_AMBITOS.md`.  <!-- SOMA_974_AMBITOS -->
 al pulsar en un campo y escribir ya no se pierde la primera letra, y los campos llenan su sitio en los formularios modernos (975); ver `docs/PARCHE_975_RETOQUES.md`.  <!-- SOMA_975_RETOQUES -->
+las webs muestran los emoji en color (3720, con familias, banderas y tonos de piel) y miles de símbolos que antes salían como «?» (976); ver `docs/PARCHE_976_EMOJI.md`.  <!-- SOMA_976_EMOJI -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

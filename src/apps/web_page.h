@@ -30,7 +30,7 @@ struct wpage {
     char url[WN_URL_MAX]; char title[160];
     char status[112]; int status_kind; int phase; int progress;
     int vw, vh, sx, sy;
-    int need_style, forced, hover_rules, styles_pending;
+    uint32_t forced_ms; int need_style, forced, hover_rules, styles_pending;
     uint64_t last_layout_ms, load_t0, caret_t, last_img_layout;
     struct wp_hist hist[WP_HIST]; int hn, hpos;
     struct wp_img *imgs; int nimg, capimg; uint32_t img_bytes; int img_pending;

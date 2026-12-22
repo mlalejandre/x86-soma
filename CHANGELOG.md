@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_975_RETOQUES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_976_EMOJI -->
+### Emoji en color y todos los símbolos en las webs (976)
+- Los emoji se ven, en color y nítidos a cualquier tamaño. En las webs salía un «?» en su lugar: en las respuestas de los chats, en redes, en botones y títulos.
+- Familias, banderas, tonos de piel, oficios y teclas son un solo signo: se seleccionan, se saltan con las flechas y se borran enteros.
+- 4893 símbolos más: flechas, triángulos, estrellas, marcas, matemáticas, braille, árabe, armenio, georgiano…
+- La letra cursiva se inclina de verdad. Antes se desplazaba a bandas y en tamaños pequeños ni se notaba.
+- Las líneas se cortan donde las corta Chrome: entre emoji, tras un guion o una raya.
+- Los titulares muy grandes (más de 120 px) ya no se quedan pequeños.
+- Un texto a medias transparente dentro de una línea se ve transparente.
+- Las páginas que miden muchas cosas seguidas (menús, tablas, listas largas) recibían ceros a partir de la medida 40. Ya no.
+- Prueba: `tests/web/976_emoji.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_976_EMOJI.md`.
+
+<!-- SOMA_975_RETOQUES -->
 ### Escribir en los campos sin perder letras (975)
 - Al pulsar en un campo y escribir, la primera letra se perdía al llegar la segunda («hola» quedaba en «ola»). Arreglado.
 - En formularios hechos con rejilla o en columna, los campos llenan el ancho, como en los demás navegadores. Antes se quedaban cortos.

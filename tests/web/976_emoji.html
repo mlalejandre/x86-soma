@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset=utf-8><title>976 emoji</title><script src=comun.js></script>
+<style>body{margin:0;font:20px/30px Arial,sans-serif}span{white-space:nowrap}#n{width:1px}#c{width:120px}#op span{opacity:.5}</style>
+<span id=s></span><div id=n></div><div id=c></div><input id=en style="width:300px;font-size:20px"><p id=op>a<span>b</span></p>
+<script>
+var $ = function (i) { return document.getElementById(i); }, w = function (t, m) { $('s').style.fontFamily = m || ''; $('s').textContent = t; return $('s').getBoundingClientRect().width; }, uno = w('\u{1F600}');
+T('un emoji es mas ancho que una letra y no enorme (' + uno + ')', uno > 20 && uno < 32);
+[['familia', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}'], ['tono y oficio', '\u{1F469}\u{1F3FD}\u200D\u{1F4BB}'], ['bandera', '\u{1F1EA}\u{1F1F8}'], ['arcoiris', '\u{1F3F3}\uFE0F\u200D\u{1F308}'], ['tecla', '1\uFE0F\u20E3'], ['corazon en color', '\u2764\uFE0F'], ['inglaterra', '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}'], ['tono', '\u{1F44D}\u{1F3FF}']].forEach(function (p) { var a = w(p[1]); T(p[0] + ' es un solo signo (' + a + ')', Math.abs(a - uno) < uno * .15); });
+T('dos banderas', Math.abs(w('\u{1F1EA}\u{1F1F8}\u{1F1EB}\u{1F1F7}') - 2 * uno) < uno * .2); T('numeros normales', w('12') < uno); T('en letra de maquina', w('\u{1F600}', 'monospace') > 0);
+function lineas(t) { $('n').textContent = t; return Math.round($('n').offsetHeight / 30); }
+IG('cortes', ['ab/cd', 'ab-cd', '12-34', 'ab?cd', 'ab\u00ADcd', 'ab\u200Bcd', 'ab\u2013cd', 'ab\u2014cd', 'ab\u2026cd', 'ab.cd', 'ab(cd)', 'f()a', 'ab\u{1F389}!', '\u{1F389}\u{1F389}', '\u{1F389}ab', '\u4F60\u597D\u3002', '\uFF08\u4F60', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'].map(lineas), [1, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 2, 2, 2, 2, 1, 1]);
+$('c').textContent = 'xx\u{1F389}\u{1F389}\u{1F389}\u{1F389}\u{1F389}\u{1F389}\u{1F389}\u{1F389}'; T('los emoji pasan de linea', $('c').offsetHeight > 30 && $('c').scrollWidth <= 121);
+IG('medir muchas veces seguidas', (function () { var r = 0; for (var i = 1; i <= 80; i++) { $('n').style.height = i + 'px'; if ($('n').offsetHeight == i) r++; } $('n').style.height = ''; return r; })(), 80);
+A('borrar y mover por signos', async function () { $('en').focus(); await ORDEN('k a'); $('en').value = 'a\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u{1F1EA}\u{1F1F8}b'; $('en').setSelectionRange(13, 13); await ORDEN('k {Left}'); var p = $('en').selectionStart; IG('la bandera se salta entera', [p, $('en').value.slice(p)], [9, '\u{1F1EA}\u{1F1F8}b']); await ORDEN('k {Right}'); IG('y al reves', $('en').selectionStart, 13); });
+</script>
