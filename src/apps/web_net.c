@@ -813,3 +813,9 @@ int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
     }
     return rc;
 }
+#if defined(SOMA_WEBSVC)
+#include "crypto.h"
+#include "web_ws.inc"   /* SOMA_982_WEBSOCKET */
+#else
+int wn_ws_corre(struct wn_ws *w) { w->codigo = 1006; w->limpio = 0; w->razon[0] = 0; return -1; }
+#endif

@@ -16,6 +16,13 @@ struct wn_vivo {                                           /* SOMA_960_FETCH */
     void (*cab)(void *ud, int status, const char *hdrs, uint32_t n, const char *url);   /* una vez, antes del cuerpo; n = bloque de cabeceras */
     void (*datos)(void *ud, const char *d, uint32_t n);
 };
+struct wn_ws {                                              /* SOMA_982_WEBSOCKET (web_ws.inc): wn_ws_corre no vuelve hasta que se cierra. Solo en el proceso del navegador */
+    const char *url, *origen, *protos; void *ud; const volatile int *cierra;   /* cierra: 1 = dejar de conectar; 2 = colgar */
+    void (*abre)(void *ud, const char *proto); void (*mensaje)(void *ud, int binario, const char *d, uint32_t n);
+    int (*saca)(void *ud, char **d, uint32_t *n);                         /* lo siguiente que mandar: 1 texto, 2 binario, 8 cierre (kmalloc; lo libera quien llama); 0 = nada */
+    int codigo, limpio; char razon[128];
+};
+int wn_ws_corre(struct wn_ws *w);
 struct wn_req {
     const char *url; const char *method;                  /* method NULL = GET */
     const char *body; uint32_t body_len; const char *ctype;

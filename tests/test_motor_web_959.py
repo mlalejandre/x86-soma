@@ -3,7 +3,7 @@
 solas. Compila tools/banco_web/motor.c con src/apps/web_page.c, web_css.c, web_layout.c, web_html.c, web_net.c, web_js_run.c, web_js_dom.c,
 web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo en Linux x86_64.
   python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa"""
-import gzip, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading
+import gzip, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
@@ -30,6 +30,30 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
         except OSError: CORTADAS.append(self.path)
         self.close_connection = True
+    def _ws(self, q):                                       # SOMA_982_WEBSOCKET: un servidor de websockets
+        k = self.headers.get("Sec-WebSocket-Key")
+        if not k or "no" in q: return self._r(403)
+        pr = (self.headers.get("Sec-WebSocket-Protocol") or "").split(", ")[-1]; self.send_response(101)
+        for c, v in {"Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Accept": base64.b64encode(hashlib.sha1((k + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode(), **({"Sec-WebSocket-Protocol": pr} if pr else {})}.items(): self.send_header(c, v)
+        self.end_headers(); self.close_connection = True; e = self.rfile; w = self.wfile
+        def pon(op, d, fin=True):
+            n = len(d); w.write(bytes([(0x80 if fin else 0) | op]) + (bytes([n]) if n < 126 else b"\x7e" + n.to_bytes(2, "big") if n < 65536 else b"\x7f" + n.to_bytes(8, "big")) + d); w.flush()
+        pon(1, json.dumps({"origen": self.headers.get("Origin"), "galletas": self.headers.get("Cookie") or ""}).encode())
+        while True:
+            h = e.read(2)
+            if len(h) < 2: return
+            n = h[1] & 127; n = int.from_bytes(e.read(2), "big") if n == 126 else int.from_bytes(e.read(8), "big") if n == 127 else n
+            assert h[1] & 128, "sin mascara"; m = e.read(4); d = bytes(x ^ m[i & 3] for i, x in enumerate(e.read(n))); op = h[0] & 15
+            if op < 3: ac = d if op else ac + d; ti = op or ti; d = ac; op = ti
+            if not h[0] >> 7: continue
+            if op == 8: pon(8, d); return
+            if op == 10: pon(1, b"pong:" + d); continue
+            t = d if op == 2 else d.decode()
+            if t == "trozos": pon(1, "uno \u00f1 ".encode(), False); pon(9, b"p"); pon(0, "dos \U0001f600".encode()[:6], False); pon(0, "dos \U0001f600".encode()[6:]); continue
+            if t == "cierra": pon(8, (4001).to_bytes(2, "big") + "adi\u00f3s".encode()); return
+            if t == "cuelga": return
+            if t == "muchos": [pon(1, str(i).encode()) for i in range(500)]; continue
+            pon(op, d)
     def _todo(self):                                        # SOMA_960_FETCH: un servidor con lo que piden las aplicaciones web
         u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query)); o = self.headers.get("Origin") or ""
         n = int(self.headers.get("Content-Length") or 0); b = self.rfile.read(n) if n else b""
@@ -38,6 +62,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if q.get("cors") == "cred": co["Access-Control-Allow-Credentials"] = "true"
         if q.get("cors") and q.get("ve"): co["Access-Control-Expose-Headers"] = q["ve"]
         if self.command == "OPTIONS": return self._r(204, **co, **({"Access-Control-Allow-Methods": "PUT, DELETE", "Access-Control-Allow-Headers": "x-uno, content-type, authorization", "Access-Control-Max-Age": "600"} if q.get("cors") else {}))
+        if u.path.startswith("/ws"): return self._ws(q)
         if u.path == "/eco":
             j = json.dumps({"metodo": self.command, "cab": {k.lower(): v for k, v in self.headers.items()}, "cuerpo": b.decode("latin-1")}).encode()
             return self._r(int(q.get("st", 200)), j, Content_Type="application/json", X_Uno="uno", X_Dos="dos", Set_Cookie="c960=%s" % q.get("ck", "si"), **co)

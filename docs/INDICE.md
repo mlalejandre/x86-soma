@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-795 documentos.
+796 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 982 | [conexiones en directo (WebSocket) y direcciones web según la norma](PARCHE_982_WEBSOCKET.md) |
 | 981 | [desenfoques, cristales, recortes, máscaras y sombras de texto](PARCHE_981_EFECTOS.md) |
 | 980 | [las webs que están abiertas mucho rato ya no se quedan sin memoria](PARCHE_980_MEMORIA.md) |
 | 979 | [gráficas, mapas e iconos de las webs, como en Chrome](PARCHE_979_SVG.md) |

@@ -598,6 +598,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **981** `filter`, `backdrop-filter`, `clip-path`, `mask` y `mix-blend-mode` se leen en `web_efes.inc` y se dibujan en
   `web_efecto.inc`: la caja se pinta aparte y se le aplica todo en el orden de la norma (filtros, recorte, máscara, opacidad,
   mezcla). Un estilo creado fuera de la cascada tiene que llamar a `ef_fija` además de a `fo_fija`  <!-- SOMA_981_EFECTOS -->
+- **982** un WebSocket corre entero en su corrutina (`web_ws.inc`, solo en el proceso del navegador) y deja lo que llega en
+  una lista; al JavaScript se lo da `ws_reparte` (`web_red.inc`) en el bucle de la página. `URL` y `URLSearchParams` son
+  `web_js_url.js`  <!-- SOMA_982_WEBSOCKET -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

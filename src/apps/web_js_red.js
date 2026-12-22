@@ -5,7 +5,7 @@
   'use strict';
   if (!g.document || !g.__net || !g.Uint8Array || !g.__rawbytes) return;
   var net = g.__net, net2 = g.__net2, U8 = g.Uint8Array, rawbytes = g.__rawbytes, rawstr = g.__rawstr, utf8enc = g.__utf8enc, utf8dec = g.__utf8dec, viejo = g.fetch;
-  delete g.__net; delete g.__net2;
+  delete g.__net; delete g.__net2; var net3 = g.__net3; delete g.__net3;
   var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false }); };
   var nombre = function (C, n) { Object.defineProperty(C.prototype, Symbol.toStringTag, { value: n, configurable: true }); g[n] = C; Object.defineProperty(g, n, { value: C, writable: true, configurable: true, enumerable: false }); };
   var lee = function (C, ks) { ks.forEach(function (k) { Object.defineProperty(C.prototype, k, { configurable: true, enumerable: true, get: function () { return this._r[k]; } }); }); };
@@ -191,7 +191,7 @@
 
   // ------------------------------------------------------------ peticiones en marcha
   var vivas = new Map();
-  g.__netEv = function (id, clase, num, a, b) { var h = vivas.get(id); if (!h) return; if (clase >= 3) vivas.delete(id); h(clase, num, a, b); };
+  g.__netEv = function (id, clase, num, a, b) { var h = vivas.get(id); if (!h) return; if (clase == 3 || clase == 4 || clase == 14) vivas.delete(id); h(clase, num, a, b); };
   var SEGURA = /^(accept|accept-language|content-language|content-type|range)$/, VISIBLE = /^(cache-control|content-language|content-length|content-type|expires|last-modified|pragma)$/;
   function cabeceras(t, propia, cred) {
     var h = new Headers(), ls = t.split(/\r?\n/), ex = {}, todas = false;
@@ -332,4 +332,60 @@
   nombre(EventSource, 'EventSource');
 
   hide(g.navigator, 'sendBeacon', function (u, d) { try { var c = cuerpo(d), h = new Headers(); if (c[1]) h.set('content-type', c[1]); return pide(new g.URL(String(u), g.location.href).href, 'POST', c[0] ? junta(c[0].c.length ? c[0].c : [new U8(0)]) : null, h, 'no-cors', 'include', 'follow', function () {}) > 0; } catch (e) { return false; } });
+
+  // ------------------------------------------------------------ WebSocket (SOMA_982): 11 abierta, 12 texto, 13 binario, 14 cerrada
+  class CloseEvent extends g.Event { constructor(t, o) { super(t, o); o = o || {}; hide(this, '_r', { code: (o.code || 0) & 65535, reason: o.reason === undefined ? '' : String(o.reason), wasClean: !!o.wasClean }); } }
+  lee(CloseEvent, ['code', 'reason', 'wasClean']); nombre(CloseEvent, 'CloseEvent');
+  class WebSocket extends g.EventTarget {
+    constructor(u, protos) {
+      super(); if (!arguments.length) throw new TypeError("Failed to construct 'WebSocket': 1 argument required, but only 0 present.");
+      var url; try { url = new g.URL(String(u), g.document.baseURI || g.location.href); } catch (e) { throw DE("Failed to construct 'WebSocket': The URL '" + u + "' is invalid.", 'SyntaxError'); }
+      var h = url.href; if (/^http/i.test(h)) h = 'ws' + h.slice(4);
+      if (!/^wss?:/i.test(h)) throw DE("Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. '" + url.protocol + "' is not allowed.", 'SyntaxError');
+      if (h.indexOf('#') >= 0) throw DE("Failed to construct 'WebSocket': The URL contains a fragment identifier.", 'SyntaxError');
+      var l = protos === undefined ? [] : typeof protos == 'object' && protos ? Array.from(protos, String) : [String(protos)];
+      l.forEach(function (p, i) { if (!NOMV.test(p) || l.indexOf(p) != i) throw DE("Failed to construct 'WebSocket': The subprotocol '" + p + "' is invalid.", 'SyntaxError'); });
+      if (/^ws:/i.test(h) && g.location.protocol == 'https:' && !/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname)) throw DE("Failed to construct 'WebSocket': An insecure WebSocket connection may not be initiated from a page loaded over HTTPS.", 'SecurityError');
+      hide(this, '_r', { url: h, readyState: 0, bufferedAmount: 0, extensions: '', protocol: '' }); hide(this, '_b', 'blob'); var t = this, r = this._r, id = net3(3, 0, h, l.join(', '), '', 0);
+      var fin = function (c, z, bien) { var antes = r.readyState; r.readyState = 3; if (!bien && !antes) t.dispatchEvent(new g.Event('error')); t.dispatchEvent(new CloseEvent('close', { code: c, reason: z, wasClean: bien })); };
+      hide(this, '_i', id); if (id < 0) { setTimeout(function () { fin(1006, '', false); }, 0); return; }
+      vivas.set(id, function (c, n, a, b) {
+        if (c == 11) { if (r.readyState) return; r.readyState = 1; r.protocol = a; t.dispatchEvent(new g.Event('open')); }
+        else if (c == 12 || c == 13) { if (r.readyState != 1 && r.readyState != 2) return; var d = c == 12 ? utf8dec(rawbytes(a), false, true, 0) : rawbytes(a); if (c == 13) d = t._b == 'arraybuffer' ? d.buffer : new g.Blob([d]); t.dispatchEvent(new g.MessageEvent('message', { data: d, origin: url.origin.replace(/^http/, 'ws') })); }
+        else if (c == 14) fin(n & 65535, b, !!(n >> 16));
+      });
+    }
+    get binaryType() { return this._b; }
+    set binaryType(v) { if (v == 'blob' || v == 'arraybuffer') this._b = v; }
+    send(d) {
+      var r = this._r, t = this; if (!r.readyState) throw DE("Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.", 'InvalidStateError');
+      if (r.readyState != 1) return;
+      if (d instanceof g.Blob) { this._f = (this._f || Promise.resolve()).then(function () { return d.arrayBuffer(); }).then(function (b) { net3(4, t._i, '', '', rawstr(new U8(b)), 1); }); return; }
+      var bin = d instanceof g.ArrayBuffer || g.ArrayBuffer.isView(d), m = bin ? rawstr(d instanceof g.ArrayBuffer ? new U8(d) : new U8(d.buffer, d.byteOffset, d.byteLength)) : rawstr(utf8enc(String(d)));
+      if (this._f) { this._f = this._f.then(function () { net3(4, t._i, '', '', m, bin); }); return; }
+      net3(4, this._i, '', '', m, bin);
+    }
+    close(c, z) {
+      if (c !== undefined) { c = c >>> 0 & 65535; if (c != 1000 && (c < 3000 || c > 4999)) throw DE("Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. " + c + ' is neither.', 'InvalidAccessError'); }
+      var u = z === undefined ? new U8(0) : utf8enc(String(z)); if (u.length > 123) throw DE("Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.", 'SyntaxError');
+      var r = this._r; if (r.readyState > 1) return;
+      r.readyState = 2; var b = new U8(c === undefined ? 0 : 2 + u.length); if (b.length) { b[0] = c >> 8; b[1] = c & 255; b.set(u, 2); }
+      var i = this._i; if (this._f) this._f.then(function () { net3(5, i, '', '', rawstr(b), 0); }); else net3(5, i, '', '', rawstr(b), 0);
+    }
+  }
+  lee(WebSocket, ['url', 'readyState', 'bufferedAmount', 'extensions', 'protocol']); evento(WebSocket, ['open', 'message', 'error', 'close']);
+  ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k, i) { [WebSocket, WebSocket.prototype].forEach(function (o) { Object.defineProperty(o, k, { value: i, enumerable: true }); }); });
+  nombre(WebSocket, 'WebSocket');
+
+  // ------------------------------------------------------------ BroadcastChannel: entre partes de la misma pagina (cada ventana es otro proceso)
+  var canales = [];
+  class BroadcastChannel extends g.EventTarget {
+    constructor(n) { super(); if (!arguments.length) throw new TypeError("Failed to construct 'BroadcastChannel': 1 argument required, but only 0 present."); hide(this, '_r', { name: String(n) }); canales.push(this); }
+    postMessage(d) {
+      var t = this; if (this._x) throw DE("Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed", 'InvalidStateError'); var m = g.structuredClone(d);
+      canales.forEach(function (c) { if (c !== t && c._r.name === t._r.name) setTimeout(function () { if (!c._x) c.dispatchEvent(new g.MessageEvent('message', { data: g.structuredClone(m), origin: g.location.origin })); }, 0); });
+    }
+    close() { this._x = true; canales = canales.filter(function (c) { return c !== this; }, this); }
+  }
+  lee(BroadcastChannel, ['name']); evento(BroadcastChannel, ['message', 'messageerror']); nombre(BroadcastChannel, 'BroadcastChannel');
 })(this);

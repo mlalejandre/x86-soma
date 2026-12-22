@@ -154,15 +154,17 @@ static int red_entrega(struct wpage *p, int i)
     return hubo;
 }
 /* un turno: arranca lo que espera, da paso a las descargas y entrega. Devuelve en cuantos ms volver (-1: nada en marcha) */
+static int ws_reparte(struct wpage *p, int entrega);
 static int red_pump(struct wpage *p, int solo_red)
 {
-    int hay = 0; for (int i = 0; i < RED_N; i++) if (s_red[i]) hay = 1;
-    if (!hay) return -1;
+    int hay = 0, w = ws_reparte(p, !p->in_script && !solo_red); if (p->dead || p->nav_pending) return 1;
+    for (int i = 0; i < RED_N; i++) if (s_red[i]) hay = 1;
+    if (!hay && w < 0) return -1;
     red_arranca();
 #if defined(SOMA_DL)
     wdl_pump();
 #endif
-    static uint64_t ultimo; int algo = 0; hay = 0;
+    static uint64_t ultimo; int algo = w > 0; hay = w >= 0;
     for (int i = 0; i < RED_N; i++) {
         struct redj *j = s_red[i]; if (!j) continue;
         if (j->p != p || !p->js) { if (j->estado != 2) { s_red[i] = 0; redj_free(j); } else { j->aborta = 1; hay = 1; } continue; }   /* de una pagina que ya no esta */
@@ -177,9 +179,62 @@ static void red_olvida(struct wpage *p)                                    /* la
 {
     for (int i = 0; i < RED_N; i++) { struct redj *j = s_red[i]; if (!j || j->p != p) continue; if (j->estado == 2) { j->aborta = 1; j->p = 0; } else { s_red[i] = 0; redj_free(j); } }
 }
+/* SOMA_982_WEBSOCKET: las conexiones abiertas. Lo que llega se guarda en una lista y ws_reparte se lo da al JavaScript: 11 abierta, 12 texto,
+ * 13 binario, 14 cerrada (num: codigo, y 1 << 16 si limpia) */
+#define WS_N 3
+#if defined(SOMA_DL)
+#define WS_ESPERA() unet_idle()
+#else
+#define WS_ESPERA() break                                                /* aqui no hay websockets: host_ws dice que no */
+#endif
+#define WS_COLA_MAX (32u << 20)
+struct wsm { struct wsm *sig; int op; uint32_t n; char d[]; };
+struct wsj { int id, estado, abierta; volatile int cierra; struct wpage *p; char *url, *protos; char origen[160], proto[80]; struct wsm *ent, **fe, *sal, **fs; uint32_t ent_n; struct wn_ws w; };   /* estado: 2 en marcha, 3 acabada */
+static struct wsj *s_ws[WS_N];
+static int wsm_pon(struct wsm ***f, int op, const char *d, uint32_t n) { struct wsm *m = (struct wsm *)kmalloc(sizeof *m + n + 1); if (!m) return 0; m->sig = 0; m->op = op; m->n = n; memcpy(m->d, d, n); m->d[n] = 0; **f = m; *f = &m->sig; return 1; }
+static void wsj_libera(struct wsj *j) { for (struct wsm *m = j->ent, *s; m; m = s) { s = m->sig; kfree(m); } for (struct wsm *m = j->sal, *s; m; m = s) { s = m->sig; kfree(m); } kfree(j->url); kfree(j->protos); kfree(j); }
+static void wsj_abre(void *ud, const char *proto) { struct wsj *j = (struct wsj *)ud; wu_copy(j->proto, proto, sizeof j->proto); j->abierta = 1; (void)wsm_pon(&j->fe, 11, j->proto, wu_strlen(j->proto)); }
+static void wsj_msj(void *ud, int bin, const char *d, uint32_t n)
+{
+    struct wsj *j = (struct wsj *)ud; while (j->ent_n > WS_COLA_MAX && !j->cierra) WS_ESPERA();   /* la pagina no da abasto: el servidor espera */
+    if (wsm_pon(&j->fe, 12 + bin, d, n)) j->ent_n += n;
+}
+static int wsj_saca(void *ud, char **d, uint32_t *n) { struct wsj *j = (struct wsj *)ud; struct wsm *m = j->sal; if (!m) return 0; char *q = (char *)kmalloc(m->n + 1); if (!q) return 0; memcpy(q, m->d, m->n); *d = q; *n = m->n; int op = m->op; j->sal = m->sig; if (!j->sal) j->fs = &j->sal; kfree(m); return op; }
+static void ws_trabajo(void *arg) { struct wsj *j = (struct wsj *)arg; j->w.url = j->url; j->w.origen = j->origen; j->w.protos = j->protos; j->w.ud = j; j->w.cierra = &j->cierra; j->w.abre = wsj_abre; j->w.mensaje = wsj_msj; j->w.saca = wsj_saca; (void)wn_ws_corre(&j->w); j->estado = 3; }
+static int ws_reparte(struct wpage *p, int entrega)                       /* 1 = dio algo; 0 = hay abiertas; -1 = no hay */
+{
+    int r = -1;
+    for (int i = 0; i < WS_N; i++) {
+        struct wsj *j = s_ws[i]; if (!j) continue;
+        if (j->p != p || !p->js) { j->cierra = 2; if (j->estado == 3) { s_ws[i] = 0; wsj_libera(j); } else if (r < 0) r = 0; continue; }
+        if (r < 0) r = 0;
+        for (int k = 0; entrega && j->ent && k < 200; k++) { struct wsm *m = j->ent; j->ent = m->sig; if (!j->ent) j->fe = &j->ent; if (m->op > 11) j->ent_n -= m->n; int id = j->id; r = 1; wjs_red_ev(p->js, id, m->op, 0, m->d, m->n, ""); kfree(m); if (s_ws[i] != j || p->dead || p->nav_pending) return 1; }
+        if (entrega && j->estado == 3 && !j->ent) { int id = j->id, c = j->w.codigo | j->w.limpio << 16; char z[128]; wu_copy(z, j->w.razon, sizeof z); s_ws[i] = 0; wsj_libera(j); r = 1; wjs_red_ev(p->js, id, 14, c, "", 0, z); if (p->dead || p->nav_pending) return 1; }
+    }
+    return r;
+}
+static int host_ws(struct wpage *p, int op, int id, const struct wjs_red *q)   /* 3 abrir, 4 mandar (simple: binario), 5 cerrar (cuerpo: codigo y razon) */
+{
+    int i; if (op == 3) {
+#if defined(SOMA_DL)
+        for (i = 0; i < WS_N && s_ws[i]; i++) { }
+        if (i == WS_N) { wlog(1, "WebSocket: demasiadas conexiones abiertas a la vez"); return -1; }
+        struct wsj *j = (struct wsj *)kmalloc(sizeof *j); if (!j) return -1;
+        memset(j, 0, sizeof *j); j->p = p; j->id = ++s_red_id; j->fe = &j->ent; j->fs = &j->sal; j->url = sdup(q->url); j->protos = sdup(q->cab ? q->cab : ""); wn_url_origin(p->url, j->origen, sizeof j->origen); j->estado = 2;
+        if (!j->url || !j->protos || wdl_start(ws_trabajo, j) != 0) { wsj_libera(j); return -1; }
+        s_ws[i] = j; return j->id;
+#else
+        (void)q; return -1;
+#endif
+    }
+    for (i = 0; i < WS_N && !(s_ws[i] && s_ws[i]->id == id && s_ws[i]->p == p); i++) { }
+    if (i == WS_N) return -1;
+    struct wsj *j = s_ws[i]; if (op == 5 && !j->abierta) { j->cierra = 1; return 0; }
+    return wsm_pon(&j->fs, op == 5 ? 8 : q->simple ? 2 : 1, q->cuerpo ? q->cuerpo : "", q->cuerpo_n) ? 0 : -1;
+}
 static int host_red(void *ud, int op, int id, const struct wjs_red *q)
 {
-    struct wpage *p = (struct wpage *)ud; int i;
+    struct wpage *p = (struct wpage *)ud; int i; if (op >= 3) return host_ws(p, op, id, q);
     if (op == 0) {
         if (!wu_startsi(q->url, "http://") && !wu_startsi(q->url, "https://")) return -1;      /* data: y file: van por el camino de siempre */
         for (i = 0; i < RED_N && s_red[i]; i++) { }

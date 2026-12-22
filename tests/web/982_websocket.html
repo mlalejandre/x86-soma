@@ -1,0 +1,27 @@
+<!DOCTYPE html><meta charset=utf-8><title>982 websocket</title><script src=comun.js></script>
+<script>
+var B = 'ws://' + location.host + '/ws';
+document.cookie = 'c982=hola';
+function abre(u, p, tipo) { var w = p ? new WebSocket(u, p) : new WebSocket(u), l = [], e = []; if (tipo) w.binaryType = tipo; w.l = l; w.ev = [];
+  w.onmessage = function (m) { if (e.length) e.shift()(m.data); else l.push(m.data); w.orig = m.origin; }; ['open', 'error', 'close'].forEach(function (k) { w.addEventListener(k, function (x) { w.ev.push(k); w['f' + k] = x; }); });
+  w.sig = function () { return new Promise(function (s) { if (l.length) s(l.shift()); else e.push(s); }); }; w.cerrado = function () { return new Promise(function (s) { if (w.readyState == 3) s(w.fclose); else w.addEventListener('close', s); }); }; return w; }
+A('abrir y eco', async function () {
+  var w = abre(B); IG('estado', [w.readyState, w.url, w.protocol, w.binaryType, WebSocket.OPEN, w.CLOSING], [0, B, '', 'blob', 1, 2]); try { w.send('x'); T('antes de abrir', false); } catch (e) { IG('antes de abrir', e.name, 'InvalidStateError'); }
+  var c = JSON.parse(await w.sig()); IG('origen', c.origen, location.origin); T('galletas', /c982=hola/.test(c.galletas)); IG('abierta', [w.readyState, w.ev.join()], [1, 'open']);
+  w.send('hola \u00f1 \ud83d\ude00'); IG('texto', await w.sig(), 'hola \u00f1 \ud83d\ude00'); IG('de donde', w.orig, 'ws://' + location.host); w.send(''); IG('vacio', await w.sig(), '');
+  w.send(new Uint8Array([0, 255, 128, 10])); var b = await w.sig(); T('Blob', b instanceof Blob && b.size == 4); IG('bytes', Array.from(new Uint8Array(await b.arrayBuffer())), [0, 255, 128, 10]);
+  w.binaryType = 'arraybuffer'; w.send(new Uint8Array([1, 2, 3, 4]).subarray(1, 3)); b = await w.sig(); T('ArrayBuffer', b instanceof ArrayBuffer); IG('una parte', Array.from(new Uint8Array(b)), [2, 3]);
+  w.send(new Blob(['ab', 'c'])); w.send('detras'); IG('mandar un Blob', new TextDecoder().decode(await w.sig()), 'abc'); IG('en orden', await w.sig(), 'detras');
+  for (var n of [125, 126, 65535, 65536, 300000]) { var t = 'x'.repeat(n - 1) + 'y'; w.send(t); var r = await w.sig(); T('de ' + n, r === t); }
+  w.send('trozos'); var v = [await w.sig(), await w.sig()].sort(); IG('por trozos, con un ping en medio', v, ['pong:p', 'uno \u00f1 dos \ud83d\ude00']);
+  w.send('muchos'); for (var i = 0, bien = 1; i < 500; i++) if (await w.sig() !== String(i)) bien = 0; T('quinientos seguidos', bien);
+  w.close(3001, 'ya est\u00e1'); IG('cerrando', w.readyState, 2); var f = await w.cerrado(); IG('cierre', [f.code, f.reason, f.wasClean, w.readyState, w.ev.join()], [3001, 'ya est\u00e1', true, 3, 'open,close']); w.send('nada');
+}, 15000);
+A('protocolo', async function () { var w = abre(B, ['uno', 'dos']); await w.sig(); IG('elegido', w.protocol, 'dos'); w.send('cierra'); var f = await w.cerrado(); IG('cierra el servidor', [f.code, f.reason, f.wasClean], [4001, 'adi\u00f3s', true]); });
+A('se corta', async function () { var w = abre(B); await w.sig(); w.send('cuelga'); var f = await w.cerrado(); IG('sin despedirse', [f.code, f.wasClean, w.ev.join()], [1006, false, 'open,close']); });
+A('no lo acepta', async function () { var w = abre(B + '?no=1'), f = await w.cerrado(); IG('rechazado', [f.code, w.ev.join()], [1006, 'error,close']); w = abre('ws://127.0.0.1:1/'); f = await w.cerrado(); IG('sin servidor', [f.code, w.ev.join()], [1006, 'error,close']); });
+A('tres a la vez', async function () { var l = [abre(B), abre(B), abre(B)]; for (var w of l) await w.sig(); l.forEach(function (w, i) { w.send('n' + i); }); var r = []; for (var w of l) r.push(await w.sig()); IG('cada una lo suyo', r, ['n0', 'n1', 'n2']); l.forEach(function (w) { w.close(); }); for (var w of l) await w.cerrado(); });
+A('errores', function () { function er(f) { try { f(); return 'nada'; } catch (e) { return e.name; } } IG('errores', [er(function () { new WebSocket('ftp://a/'); }), er(function () { new WebSocket('ws://a/#x'); }), er(function () { new WebSocket(B, ['a', 'a']); }), er(function () { new WebSocket('ws://:x'); })], ['SyntaxError', 'SyntaxError', 'SyntaxError', 'SyntaxError']); });
+A('relativa', async function () { var w = abre('/ws'); IG('url', w.url, B); await w.sig(); w.close(); var f = await w.cerrado(); IG('sin codigo', [f.code, f.wasClean], [1005, true]); });
+A('BroadcastChannel', async function () { var a = new BroadcastChannel('k'), b = new BroadcastChannel('k'), c = new BroadcastChannel('otro'), r = []; [a, b, c].forEach(function (x, i) { x.onmessage = function (m) { r.push(i, m.data); }; }); a.postMessage({ x: 1 }); await new Promise(function (s) { setTimeout(s, 60); }); IG('solo los demas del mismo nombre', r, [1, { x: 1 }]); b.close(); a.postMessage(2); await new Promise(function (s) { setTimeout(s, 40); }); IG('cerrado', r.length, 2); });
+</script>

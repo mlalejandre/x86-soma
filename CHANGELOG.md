@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_981_EFECTOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_982_WEBSOCKET -->
+### Conexiones en directo (WebSocket) y direcciones web según la norma (982)
+- WebSocket de verdad, normal y cifrado: texto, bytes, mensajes grandes, protocolos, cierre con su motivo. Antes fallaba siempre, y con él los chats, las cotizaciones y los editores compartidos.
+- Hasta tres conexiones en directo a la vez por ventana.
+- Una web de Internet no puede abrir un WebSocket contra la red de casa, igual que con el resto de peticiones.
+- `BroadcastChannel` entre partes de una misma página.
+- Direcciones web: se codifican los espacios y los acentos, valen los nombres con ñ o en otros alfabetos y se rechazan las imposibles. Comparado con Chrome en 29 direcciones: solo cambia una con un espacio en el nombre del servidor, que la norma no admite.
+- El informe `navegador diagnostico` dice qué WebSocket falló y por qué.
+- Pruebas: `tests/web/982_websocket.html` y `tests/web/982_url.html` (también las pasa Chrome).
+- Detalle: `docs/PARCHE_982_WEBSOCKET.md`.
+
+<!-- SOMA_981_EFECTOS -->
 ### Desenfoques, cristales, recortes, máscaras y sombras de texto (981)
 - Cristal esmerilado (`backdrop-filter`): cabeceras y menús que dejan ver borroso lo de detrás.
 - Filtros: desenfoque, brillo, contraste, gris, sepia, saturación, tono, invertir y sombra con la forma del dibujo.

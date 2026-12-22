@@ -21,6 +21,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
+#include "web_js_url.h"
 #include "web_diag.h"
 
 #define ARG(i) ((i) < argc ? args[i] : jundef())
@@ -1349,6 +1350,7 @@ static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
 static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     const struct wjs_host *h = HOST(rt); if (!h || !h->red) return jint(-1);
+    if (magic == 2) { jstr *a = js_tostr(rt, ARG(2)), *b = js_tostr(rt, ARG(3)), *c = js_tostr(rt, ARG(4)); struct wjs_red q; memset(&q, 0, sizeof q); q.url = a->d; q.cab = b->d; q.cuerpo = c->d; q.cuerpo_n = c->len; q.simple = js_truthy(ARG(5)); return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), &q)); }   /* SOMA_982: __net3(op, id, url, protocolos, datos, binario) */
     if (magic) return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), 0));
     jstr *u = js_tostr(rt, ARG(0)), *m = js_tostr(rt, ARG(1)), *b = js_tostr(rt, ARG(2)), *c = js_tostr(rt, ARG(3)), *ty = js_tostr(rt, ARG(4));
     struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))) };
@@ -1663,10 +1665,11 @@ void js_dom_init(struct jrt *rt)
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1);
-    if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
+    if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
+    if (ok) r = js_eval_string(rt, WEB_URL, (uint32_t)wu_strlen(WEB_URL), &ok);             /* SOMA_982: src/apps/web_js_url.js */
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
     { void js_cripto_init(struct jrt *rt); js_cripto_init(rt); if (ok) r = js_eval_string(rt, WEB_CRIPTO, (uint32_t)wu_strlen(WEB_CRIPTO), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__cri")); }   /* SOMA_977_CRIPTO: src/apps/web_js_cripto.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
