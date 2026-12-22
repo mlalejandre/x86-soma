@@ -22,7 +22,7 @@ const char *wff_error(int code)
     switch (code) {
     case WFF_E_FMT: return "formato de fuente desconocido";
     case WFF_E_TRUNC: return "fuente cortada o con datos fuera de sitio";
-    case WFF_E_CFF: return "fuente OpenType CFF (no TrueType)";
+    case WFF_E_CFF: return "fuente PostScript (CFF) que no se entiende";
     case WFF_E_MEM: return "sin memoria";
     case WFF_E_BIG: return "fuente demasiado grande";
     case WFF_E_ZLIB: return "WOFF: zlib danado";
@@ -125,7 +125,6 @@ static int woff1(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
 {
     if (n < 44) return WFF_E_TRUNC;
     uint32_t flavor = be32(in + 4), nt = be16(in + 12);
-    if (flavor == TAG('O', 'T', 'T', 'O')) return WFF_E_CFF;
     if (nt == 0 || nt > WFF_MAXT || 44 + 20 * nt > n) return WFF_E_TRUNC;
     struct sf s; s.n = 0; uint64_t total = 0;
     for (uint32_t i = 0; i < nt; i++) {
@@ -279,7 +278,6 @@ static int woff2(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
     struct rd r = { in, n, 4, 0 };
     uint32_t flavor = r32(&r); r32(&r); uint32_t nt = r16(&r); r16(&r); r32(&r); uint32_t csize = r32(&r);
     if (flavor == TAG('t', 't', 'c', 'f')) return WFF_E_TTC;
-    if (flavor == TAG('O', 'T', 'T', 'O')) return WFF_E_CFF;
     if (nt == 0 || nt > WFF_MAXT) return WFF_E_TRUNC;
     r.o = 48;
     struct { uint32_t tag, olen, slen, off; int xf; } e[WFF_MAXT];
@@ -335,7 +333,6 @@ static int woff2(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
         if (h.err) { kfree(o); rc = WFF_E_TRUNC; goto fin; }
         struct tab *tm = sf_find(&s, T_HMTX); tm->own = o; tm->d = o; tm->len = olen;
     }
-    for (int i = 0; i < s.n; i++) if (s.t[i].tag == TAG('C', 'F', 'F', ' ') || s.t[i].tag == TAG('C', 'F', 'F', '2')) { rc = WFF_E_CFF; goto fin; }
     rc = sf_build(&s, flavor, out, out_n);
 fin:
     if (xmin) kfree(xmin);
@@ -344,6 +341,7 @@ fin:
     return rc;
 }
 
+#include "web_wvar.inc"   /* SOMA_995_LETRAS */
 int wff_to_sfnt(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
 {
     *out = 0; *out_n = 0;
@@ -352,12 +350,12 @@ int wff_to_sfnt(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
     uint32_t sig = be32(in); int rc;
     if (sig == TAG('w', 'O', 'F', 'F')) rc = woff1(in, n, out, out_n);
     else if (sig == TAG('w', 'O', 'F', '2')) rc = woff2(in, n, out, out_n);
-    else if (sig == TAG('O', 'T', 'T', 'O')) return WFF_E_CFF;
     else if (sig == TAG('t', 't', 'c', 'f')) return WFF_E_TTC;
-    else if (sig == 0x00010000u || sig == TAG('t', 'r', 'u', 'e')) {
+    else if (sig == 0x00010000u || sig == TAG('O', 'T', 'T', 'O') || sig == TAG('t', 'r', 'u', 'e')) {
         uint8_t *c = (uint8_t *)kmalloc(n); if (!c) return WFF_E_MEM;
         memcpy(c, in, n); *out = c; *out_n = n; rc = WFF_OK;
     } else return WFF_E_FMT;
+    if (rc == WFF_OK) { struct sf s; if (sf_abre(&s, *out, *out_n) && !sf_find(&s, T_GLYF)) { int e = wff_cff(out, out_n); if (e) { kfree(*out); *out = 0; *out_n = 0; return e == WFF_E_TABLES ? WFF_E_CFF : e; } } }
     if (rc == WFF_OK && !wff_is_truetype(*out, *out_n)) { kfree(*out); *out = 0; *out_n = 0; return WFF_E_TABLES; }
     return rc;
 }

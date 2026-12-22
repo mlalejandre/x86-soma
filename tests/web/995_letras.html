@@ -1,0 +1,39 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>995</title><script src="comun.js"></script>
+<!-- espera 3000 -->
+<style>
+@font-face{font-family:Var;src:url(995/variable.woff);font-weight:300 800}
+@font-face{font-family:VarSin;src:url(995/variable.woff?2)}
+@font-face{font-family:Dos;src:url(995/variable.woff?3);font-weight:300 500}
+@font-face{font-family:PS;src:url(995/postscript.otf) format("opentype")}
+@font-face{font-family:Trozos;src:url(995/variable.woff?4);font-weight:300 800;unicode-range:U+0-FF}
+@font-face{font-family:Trozos;src:url(995/griega.ttf);font-weight:300 800;unicode-range:U+370-3FF}
+@font-face{font-family:Dentro;src:url(data:font/otf;base64,T1RUTwAJAIAAAwAQQ0ZGIMexJyIAAAIkAAAAXk9TLzJE/0RjAAABAAAAAGBjbWFwAFgA0wAAAcAAAABEaGVhZDBBa7QAAACcAAAANmhoZWEFrAIrAAAA1AAAACRobXR4BtYAZAAAAoQAAAAQbWF4cAAEUAAAAAD4AAAABm5hbWU4/UWXAAABYAAAAGBwb3N0AAMAAAAAAgQAAAAgAAEAAAABAADhOwAJXw889QADA+gAAAAA51CUDAAAAADnUJQMADIAAAJYArwAAAADAAIAAAAAAAAAAQAAAyD/OAAAArwAMgAyAlgAAQAAAAAAAAAAAAAAAAAAAAQAAFAAAAQAAAADAbYBkAAFAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAA/Pz8/AAAAIABJAyAAAAAAAyAAyAAAAAAAAAAAAAAAAAAAACAAAAAAAAQANgABAAAAAAABAAcAAAABAAAAAAACAAcABwADAAEECQABAA4ADgADAAEECQACAA4AHFNvbWEgUFNSZWd1bGFyAFMAbwBtAGEAIABQAFMAUgBlAGcAdQBsAGEAcgAAAAIAAAADAAAAFAADAAEAAAAUAAQAMAAAAAgACAACAAAAIABEAEn//wAAACAARABJ////4f++/7oAAQAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAQBAAEBAQdTb21hUFMAAQEBD72L+Oz5UAWxD4vpErgRAAAAAAAAAQAlACoABAEBBAceKviIDveODvlQvRb5UAf3wPeOJ/uO+477jif7wB8O98C9FvlQ91z9UAcOAAAB9AAAAPoAAAK8ADIBLAAy)}
+body{margin:8px} span{font:100px/1 Var;display:inline-block;white-space:pre}
+</style></head><body>
+<p><span id="a300" style="font-weight:300">H</span> <span id="a400">H</span> <span id="a600" style="font-weight:600">H</span> <span id="a800" style="font-weight:800">HO</span> <span id="a1000" style="font-weight:1000">H</span></p>
+<p><span id="b600" style="font-family:VarSin;font-weight:600">H</span> <span id="b400" style="font-family:VarSin">H</span> <span id="c800" style="font-family:Dos;font-weight:800">H</span></p>
+<p><span id="v" style="font-variation-settings:'wght' 700, 'RELL' 1">H</span> <span id="d" style="font-family:PS">DI</span> <span id="e" style="font-family:Dentro">DI</span> <span id="g" style="font-family:Trozos">HΩ</span></p>
+<p style="font-weight:600"><span id="m1" style="font-weight:bolder">H</span><span id="m2" style="font-weight:lighter">H</span></p>
+<p style="font-size:20px"><span id="o20" style="font-size:20px">HHHHHH</span> <span id="o10" style="font-size:20px;font-optical-sizing:none">HHHHHH</span></p>
+<p id="ff" style="font-family:Una Cosa,'Arial' , &quot;otra mas&quot;,sans-serif">x</p>
+<canvas id="k" width="120" height="120"></canvas>
+<script>
+function an(id){ return Math.round(document.getElementById(id).getBoundingClientRect().width * 10) / 10; }
+function pe(id){ return getComputedStyle(document.getElementById(id)).fontWeight; }
+A('letras', async function () {
+  for (var n = 0; n < 60 && (an('a300') != 30 || an('g') != 130 || an('d') != 100 || an('e') != 100 || an('c800') != 45 || an('b600') != 50); n++) await new Promise(function (r) { setTimeout(r, 50); });
+  IG('300', an('a300'), 30); IG('400', an('a400'), 40); IG('600', an('a600'), 50); IG('800, y la compuesta', an('a800'), 130); IG('1000 se queda en 800', an('a1000'), 60);
+  IG('sin font-weight en la hoja: 600', an('b600'), 50); IG('sin font-weight en la hoja: 400', an('b400'), 40); IG('hasta 500', an('c800'), 45);
+  IG('font-variation-settings', an('v'), 55);
+  IG('tama\u00f1o \u00f3ptico', an('o20') + ' ' + an('o10'), '56 60');
+  IG('contornos PostScript', an('d'), 100); IG('dentro de la hoja (data:)', an('e'), 100); IG('dos trozos (unicode-range)', an('g'), 130);
+  IG('pesos calculados', [pe('a300'), pe('a600'), pe('a1000'), pe('m1'), pe('m2')].join(' '), '300 600 1000 900 400');
+  IG('font-variation-settings calculado', getComputedStyle(document.getElementById('v')).fontVariationSettings.replace(/'/g, '"'), '"RELL" 1, "wght" 700');
+  IG('font-family', getComputedStyle(document.getElementById('ff')).fontFamily, '"Una Cosa", Arial, "otra mas", sans-serif');
+  /* el dibujo: un H de grosor 800 tiene postes de 20 px; con 300, de 5 */
+  var x = document.getElementById('k').getContext('2d'); function fila(f, y, l){ x.clearRect(0, 0, 120, 120); x.font = f; x.fillText(l || 'H', 0, 100); var d = x.getImageData(0, y, 120, 1).data, s = 0; for (var i = 3; i < d.length; i += 4) s += d[i]; return Math.round(s / 255); }
+  IG('canvas: medida', (x.font = '800 100px Var', Math.round(x.measureText('H').width)), 60);
+  IG('canvas: postes de 800', fila('800 100px Var', 90), 40); IG('canvas: postes de 400', fila('100px Var', 90), 20); IG('canvas: postes de 300', fila('300 100px Var', 90), 10);
+  IG('canvas: la curva de la D', Math.abs(fila('100px PS', 65, 'D') - 54.5) <= 1.5, true);
+});
+</script></body></html>

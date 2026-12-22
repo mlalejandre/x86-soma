@@ -1813,6 +1813,7 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
 /* SOMA_526_CANVAS: lo que el canvas 2D necesita de la maquetacion: texto con las fuentes del navegador e imagenes de la pagina */
 #define CV526_NL 16
 static struct wlay *g_cv526_lay[CV526_NL];
+static int cv995_cara(struct wdoc *d, const char *fam, int peso, int it, int px) { return d && d->css_de ? wc_cara((struct wcss *)d->css_de, fam, peso, it, px) : 0; }
 static void cv526_text(uint8_t *mask, int mw, int mh, int x, int base, const char *s, uint32_t n, int px, int fl)
 {
     if (fb_target_on()) return;                               /* ya hay un bufer propio en curso: fb_target_begin no se anida */
@@ -1844,7 +1845,7 @@ struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud)
     struct wlay *L = (struct wlay *)kmalloc(sizeof(*L)); if (!L) return 0;
     memset(L, 0, sizeof *L); L->d = d; L->css = css; L->img_cb = cb; L->img_ud = ud; L->ar.limit = 48u << 20; L->zoom = 100;
     for (int i = 0; i < CV526_NL; i++) if (!g_cv526_lay[i]) { g_cv526_lay[i] = L; break; }
-    wd_canvas.text = cv526_text; wd_canvas.text_w = cv526_text_w; wd_canvas.page_img = cv526_page_img;
+    wd_canvas.cara = cv995_cara; wd_canvas.text = cv526_text; wd_canvas.text_w = cv526_text_w; wd_canvas.page_img = cv526_page_img;
     return L;
 }
 void wl_free(struct wlay *L)

@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_994_ALMOMENTO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_995_LETRAS -->
+### Las letras de las webs, con su grosor: fuentes variables, contornos PostScript, fuentes dentro de la hoja y por trozos (995)
+- Casi todas las webs de hoy traen un solo archivo de letra con todos los grosores dentro (fuentes variables). SOMA enseñaba siempre el de partida y, si pedían negrita, lo engordaba a mano. Ahora saca el grosor exacto que pide cada texto: 300, 450, 600…, y también la anchura, el tamaño óptico y los demás ejes.
+- Se ven las fuentes con contornos PostScript (`.otf`, y las WOFF que las llevan dentro), que antes se cambiaban por la de siempre. Por ejemplo, el código de react.dev.
+- Las fuentes metidas dentro de la hoja (`data:`) se cargan, y si una letra viene repartida en trozos por alfabetos (Google Fonts), se pide el trozo que haga falta al aparecer un signo suyo.
+- `font-weight` guarda el número: `bolder` y `lighter` cuentan desde el del padre, y a falta del grosor pedido se elige el vecino que dice la norma. Solo se engorda a mano la letra que no llega a negrita, y no se inclina otra vez la que ya es cursiva.
+- Los textos de un canvas salen con las fuentes de la página, y lo que asoma de su hueco (la cola de una cursiva) ya no se corta.
+- `getComputedStyle` devuelve el grosor, la familia y la forma corta `font` como los demás navegadores; hay páginas que se lo dan tal cual a un canvas para medir.
+- Caben unas 200 letras a la vez (antes 40) y hasta 60 por página (antes 16).
+- **Cómo se ha comprobado**: los puntos de 10 fuentes variables reales en tres grosores, contra los que calcula fontTools: ninguno se separa más de una unidad (de 1.000 o 2.048). Los contornos PostScript de 8 fuentes: los bordes coinciden a menos de media unidad. 1.200 fuentes estropeadas a propósito, con los detectores de memoria puestos: ningún fallo. La prueba nueva da lo mismo en SOMA y en Chrome.
+- Detalle: `docs/PARCHE_995_LETRAS.md`.
+
+<!-- SOMA_994_ALMOMENTO -->
 ### Solo se recalcula lo que cambia (994)
 - Hasta ahora, cambiar una clase o preguntar una medida recalculaba los estilos de toda la página. Ahora cada cambio marca solo a los elementos a los que puede afectar, mirando qué usan las reglas de esa página.
 - Estilos calculados al abrir cada sitio, antes y ahora: Stripe, de 403.000 a 31.000; Marca, de 399.000 a 81.000; YouTube, de 146.000 a 34.000; Vercel, de 65.000 a 24.000.

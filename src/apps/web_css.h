@@ -90,6 +90,7 @@ struct wstyle {
     uint8_t serif;                /* SOMA_347_NAVEGADOR_SERIF: font-family con serifa (heredado) */
     uint8_t wfam, wface;          /* SOMA_348_FUENTES_WEB: familia de @font-face (1..N, 0 = ninguna; heredada) y cara cargada que le toca (0 = aun no) */
     uint8_t sin_ap, resize, campo_auto; uint32_t acento;   /* SOMA_972: appearance:none; resize (1 none, 2 vertical, 3 horizontal); field-sizing:content; accent-color (heredado; 0 = el de siempre) */
+    int16_t peso, fancho, ffam; uint8_t fvar, fopt;   /* SOMA_995: ffam = font-family tal como se escribio; font-weight (400; `bold` sale de el), font-stretch (decimas de %), font-variation-settings (indice, 0 = no) y font-optical-sizing: none (heredados) */
     uint8_t fmono, fs_abs;        /* SOMA_988: font-family: monospace a secas; tamano de letra fijo (heredados) */
     uint8_t sin_barra, barra_fina, snap_t, snap_al, ov_clip, ov_scr, suave; uint32_t barra_c; struct wlen snap_pt, snap_pl, snap_mt, snap_ml;   /* SOMA_988: scrollbar-width y -color (heredado); scroll-snap-type (1 x, 2 y, 4 mandatory) y -align (2 bits por eje); scroll-padding y scroll-margin; overflow: clip */
     uint8_t no_sel;               /* SOMA_970: user-select:none (heredado) */
@@ -184,9 +185,14 @@ struct wcss *wc_new(struct wdoc *d);
 int wc_subst_vars(const struct wvar *vars, const char *in, char *out, uint32_t max);   /* SOMA_347: var(--x) en un valor */
 /* SOMA_348_FUENTES_WEB: reglas @font-face de la pagina. state: 0 sin pedir, 1 pedida, 2 cargada (face = cara de web_font), 3 fallo.
  * want: la usa algun elemento (se pide). latin: su unicode-range cubre el latin basico (o no tiene). */
-#define WC_MAXFONT 64
-#define WC_MAXFAM  32
-struct wcfont { const char *url; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin; };
+#define WC_MAXFONT 400
+#define WC_MAXFAM  100
+struct wcfont { const char *url, *rango; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin, autow; };   /* SOMA_995: rango = unicode-range; autow = sin font-weight: el que traiga */
+int wc_rango_tiene(const char *r, uint32_t cp);
+int wc_cara(struct wcss *c, const char *fam, int peso, int cursiva, int px);      /* + 0x100 = hay que engordarla; para lo que no tiene estilo (canvas) */
+const char *wc_ffam(const struct wcss *c, const struct wstyle *st);              /* font-family, 0 = la de siempre */
+const char *wc_fvar(const struct wcss *c, const struct wstyle *st);              /* font-variation-settings, 0 = normal */
+extern int (*wc_instancia)(const struct wcss *c, const struct wcfont *f, const struct wstyle *st);   /* lo pone web_page.c: la cara con su grosor */
 struct wcfont *wc_fonts(struct wcss *c, int *n);
 /* SOMA_994_ALMOMENTO (web_incr.inc) */
 void wc_cambio(struct wcss *c, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);

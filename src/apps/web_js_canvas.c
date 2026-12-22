@@ -32,6 +32,7 @@ struct cvpaint { uint32_t col; int grad; struct cvgrad g; };
 struct cvmask { int ref; uint8_t *m; };
 struct cvst {
     f64 m[6]; struct cvpaint fill, stroke; f64 lw, miter; int alpha, cap, join, comp, smooth;
+    char fam[96]; int fpeso;                        /* SOMA_995: la familia, por si es de la pagina */
     int fpx, ffl, align, base; int ndash; f64 dash[CV_NDASH]; f64 dashoff; struct cvmask *mask;
 };
 struct cvs {
@@ -555,14 +556,15 @@ static void do_stroke(struct cvs *c, struct crast *R)
 /* ------------------------------------------------------------ texto */
 static void parse_font(struct cvst *st, const char *f)
 {
-    int px = 0, fl = 0; const char *p = f;
+    int px = 0, fl = 0, peso = 400; const char *p = f, *fz = "";
     while (*p) {
         while (*p == ' ' || *p == ',') p++;
         const char *t = p; while (*p && *p != ' ' && *p != ',') p++;
         uint32_t n = (uint32_t)(p - t); if (!n) break;
         if (n == 6 && !memcmp(t, "italic", 6)) fl |= WF_ITALIC;
         else if (n == 7 && !memcmp(t, "oblique", 7)) fl |= WF_ITALIC;
-        else if ((n == 4 && !memcmp(t, "bold", 4)) || (n == 6 && !memcmp(t, "bolder", 6)) || (n == 3 && t[0] >= '6' && t[0] <= '9' && t[1] == '0' && t[2] == '0')) fl |= WF_BOLD;
+        else if ((n == 4 && !memcmp(t, "bold", 4)) || (n == 6 && !memcmp(t, "bolder", 6)) || (n == 3 && t[0] >= '6' && t[0] <= '9' && t[1] >= '0' && t[1] <= '9' && t[2] >= '0' && t[2] <= '9')) { fl |= WF_BOLD; peso = n == 3 ? wu_atoi(t) : 700; }
+        else if (n == 3 && !px && t[0] >= '1' && t[0] <= '5' && t[1] >= '0' && t[1] <= '9' && t[2] >= '0' && t[2] <= '9') peso = wu_atoi(t);
         else if (!px && t[0] >= '0' && t[0] <= '9') {
             int v = 0, frac = 0, fd = 0; const char *q = t; while (q < p && *q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0');
             if (q < p && *q == '.') { q++; while (q < p && *q >= '0' && *q <= '9') { if (fd < 2) { frac = frac * 10 + (*q - '0'); fd++; } q++; } }
@@ -573,7 +575,7 @@ static void parse_font(struct cvst *st, const char *f)
             else if (q + 3 <= p && q[0] == 'r' && q[1] == 'e' && q[2] == 'm') h = h * 16;
             if (q < p && (*q == 'p' || *q == 'e' || *q == 'r')) px = (h + 50) / 100;
             /* familia: el resto */
-            const char *fam = p; int serif = 0, mono = 0;
+            const char *fam = p; fz = p; int serif = 0, mono = 0;
             for (const char *z = fam; *z; z++) {
                 if ((z[0] == 's' || z[0] == 'S') && !memcmp(z + 1, "erif", 4) && !(z >= fam + 5 && !memcmp(z - 5, "sans-", 5))) serif = 1;
                 if (!memcmp(z, "Times", 5) || !memcmp(z, "Georgia", 7)) serif = 1;
@@ -585,7 +587,12 @@ static void parse_font(struct cvst *st, const char *f)
     }
     if (px <= 0) return;                                     /* fuente no valida: se ignora (como el estandar) */
     if (px > 400) px = 400;
-    st->fpx = px; st->ffl = fl;
+    st->fpx = px; st->ffl = fl; st->fpeso = peso; wu_copy(st->fam, fz, sizeof st->fam);
+}
+static int cv_letra(struct cvs *c, const struct cvst *st, int px)          /* SOMA_995: con la fuente de la pagina, si es suya */
+{
+    int cara = wd_canvas.cara && st->fam[0] ? wd_canvas.cara(c->d, st->fam, st->fpeso, (st->ffl & WF_ITALIC) != 0, px) : 0;
+    return cara ? (st->ffl & ~WF_BOLD) | WF_FACE(cara) | (cara & 0x100 ? WF_BOLD : 0) : st->ffl;
 }
 static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 maxw, int stroke)
 {
@@ -593,7 +600,7 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
     struct cvst *st = &c->st; f64 sc = mscale(st->m);
     int dpx = (int)f64_to_i64(f64_round(fmul(N(st->fpx), sc))); if (dpx < 1) return;
     if (dpx > 400) dpx = 400;
-    int asc = 0, dsc = 0, tw = (wd_canvas.text_w(s, n, dpx, st->ffl, &asc, &dsc) + 63) >> 6;
+    int asc = 0, dsc = 0, ffl = cv_letra(c, st, dpx), tw = (wd_canvas.text_w(s, n, dpx, ffl, &asc, &dsc) + 63) >> 6;
     if (tw <= 0) return;
     /* tamano y origen en espacio del usuario */
     f64 k = f64_div(F64_ONE, sc), uw = fmul(N(tw), k), xs = F64_ONE;
@@ -605,11 +612,11 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
     if (st->base == 1) oy = fadd(y, ua);                                 /* top / hanging */
     else if (st->base == 2) oy = fadd(y, fmul(fsub(ua, ud), 0x3FE0000000000000ULL));   /* middle */
     else if (st->base == 3) oy = fsub(y, ud);                            /* bottom / ideographic */
-    int mw = tw + 4, mh = asc + dsc + 4;
+    int mg = 2 + dpx / 4, mw = tw + 2 * mg, mh = asc + dsc + 2 * mg;       /* SOMA_995: lo que asoma de su hueco (cursivas, colas) no se corta */
     if ((uint64_t)mw * (uint64_t)mh > 4u * 1024u * 1024u) return;
     uint8_t *mk = (uint8_t *)kmalloc((size_t)mw * (size_t)mh); if (!mk) return;
     memset(mk, 0, (size_t)mw * (size_t)mh);
-    wd_canvas.text(mk, mw, mh, 2, 2 + asc, s, n, dpx, st->ffl);
+    wd_canvas.text(mk, mw, mh, mg, mg + asc, s, n, dpx, ffl);
     if (stroke) {                                            /* trazo de texto: el contorno de la mascara */
         uint8_t *o = (uint8_t *)kmalloc((size_t)mw * (size_t)mh);
         if (o) {
@@ -624,7 +631,7 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
     /* mascara (en pixeles del canvas a escala sc) -> canvas, por la transformacion inversa:
      * punto de la mascara (u,v) <-> usuario (ox + (u-2)/sc*xs, oy - asc/sc + (v-2)/sc) */
     f64 m[6]; for (int i = 0; i < 6; i++) m[i] = st->m[i];
-    f64 t[6] = { fmul(k, xs), F64_ZERO, F64_ZERO, k, fsub(ox, fmul(N(2), fmul(k, xs))), fsub(fsub(oy, ua), fmul(N(2), k)) };
+    f64 t[6] = { fmul(k, xs), F64_ZERO, F64_ZERO, k, fsub(ox, fmul(N(mg), fmul(k, xs))), fsub(fsub(oy, ua), fmul(N(mg), k)) };
     mmul(m, t);                                              /* mascara -> canvas */
     f64 det = fsub(fmul(m[0], m[3]), fmul(m[1], m[2])); if (f64_eq(det, F64_ZERO)) { kfree(mk); return; }
     /* inversa en 16.16 */
@@ -924,7 +931,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         do_text(c, s->d, s->len, x, y, mw, op == O_STROKETEXT); wd_canvas.serial++; return jundef(); }
     case O_MEASURE: {
         jstr *s = js_tostr(rt, ARG(2)); int asc = 0, dsc = 0, w = 0;
-        if (wd_canvas.text_w) w = wd_canvas.text_w(s->d, s->len, st->fpx, st->ffl, &asc, &dsc); else { w = (int)s->len * st->fpx * 32; asc = st->fpx * 8 / 10; dsc = st->fpx / 5; }
+        if (wd_canvas.text_w) w = wd_canvas.text_w(s->d, s->len, st->fpx, cv_letra(c, st, st->fpx), &asc, &dsc); else { w = (int)s->len * st->fpx * 32; asc = st->fpx * 8 / 10; dsc = st->fpx / 5; }
         jv wv; wv.t = JT_NUM; wv.u.n = f64_div(N(w), N(64));
         jobj *a2 = js_arr_new(rt, 3); js_arr_push(rt, a2, wv); js_arr_push(rt, a2, jint(asc)); js_arr_push(rt, a2, jint(dsc)); return jobjv(a2); }
     case O_IMAGE: {

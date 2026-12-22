@@ -157,6 +157,7 @@ struct wd_canvas_hooks {
     int  (*img)(const struct wnode *n, int *w, int *h, const uint32_t **px);             /* pixeles de un canvas */
     void (*doc_free)(struct wdoc *d);
     void (*text)(uint8_t *mask, int mw, int mh, int x, int baseline, const char *s, uint32_t n, int px, int fl);   /* cobertura 0..255 */
+    int  (*cara)(struct wdoc *d, const char *fam, int peso, int cursiva, int px);              /* SOMA_995: la @font-face de la pagina, 0 = no es suya */
     int  (*text_w)(const char *s, uint32_t n, int px, int fl, int *asc, int *dsc);            /* ancho en 1/64 px */
     int  (*page_img)(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha);
 };

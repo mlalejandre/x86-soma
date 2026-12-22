@@ -40,7 +40,7 @@ struct wpage {
     uint32_t forced_ms; int need_style, forced, hover_rules, styles_pending;
     uint64_t last_layout_ms, load_t0, caret_t, last_img_layout;
     struct wp_hist hist[WP_HIST]; int hn, hpos;
-    struct wp_img *imgs; int nimg, capimg; uint32_t img_bytes; int img_pending;
+    struct wp_img *imgs; int nimg, capimg; uint32_t img_bytes; int img_pending; int falta_i;   /* SOMA_995: signos sin letra ya mirados */
     struct wnode *focus, *hover; const char *focus_orig;
     char nav_url[WN_URL_MAX]; int nav_mode, nav_pending, nav_delta; char *nav_post; uint32_t nav_plen; char nav_ctype[64];
     char alert_msg[200]; int alert_pending;

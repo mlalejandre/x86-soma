@@ -172,7 +172,7 @@ void wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que)
     for (int k = 0; k < 2; k++) for (struct wnode *a = k ? n : v, *o = k ? v : n; a; a = a->parent) { struct wnode *q = o; while (q && q != a) q = q->parent; if (q && a != v && a != n) break; wc_estado(c, a, pf, es); }
 }
 /* ha llegado una fuente: solo a quien usa alguna de las de la pagina */
-void wc_inc_fuentes(struct wcss *c) { if (c && c->inc_listo) for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && (n->st->wfam || n->st->pse[0] || n->st->pse[1])) im(n, 0); }
+void wc_inc_fuentes(struct wcss *c) { if (c) memset(c->fcache, 0, sizeof c->fcache); if (c && c->inc_listo) for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && (n->st->wfam || n->st->pse[0] || n->st->pse[1])) im(n, 0); }
 /* ---- hojas nuevas: si lo de antes sigue igual y solo hay reglas de mas, basta con los elementos a los que tocan */
 static int inc_solo_mas(struct wcss *c)
 {

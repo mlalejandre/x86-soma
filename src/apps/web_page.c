@@ -980,6 +980,56 @@ static int img_load_index(struct wpage *p, int i)
     wn_free(&rs);
     return 1;
 }
+/* SOMA_995_LETRAS: la cara de una @font-face con el grosor (y lo demas) que pide el elemento */
+#define EJE(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
+static int instancia(const struct wcss *c, const struct wcfont *f, const struct wstyle *st)
+{
+    int a, b; uint32_t tag[24]; int32_t v[24]; int n = 0;
+    if (wf_web_eje(f->face, EJE('w', 'g', 'h', 't'), &a, &b)) { int w = st->peso; if (w < f->w0) w = f->w0; if (w > f->w1) w = f->w1; tag[n] = EJE('w', 'g', 'h', 't'); v[n++] = w << 16; }
+    if (wf_web_eje(f->face, EJE('w', 'd', 't', 'h'), &a, &b)) { tag[n] = EJE('w', 'd', 't', 'h'); v[n++] = (int32_t)st->fancho * 65536 / 10; }
+    if (!st->fopt && wf_web_eje(f->face, EJE('o', 'p', 's', 'z'), &a, &b)) { int z = st->font_px; if (z > 24) z = z < 48 ? z & ~1 : z & ~7; tag[n] = EJE('o', 'p', 's', 'z'); v[n++] = z << 16; }
+    if (f->italic && st->italic) {
+        if (wf_web_eje(f->face, EJE('i', 't', 'a', 'l'), &a, &b)) { tag[n] = EJE('i', 't', 'a', 'l'); v[n++] = 1 << 16; }
+        if (wf_web_eje(f->face, EJE('s', 'l', 'n', 't'), &a, &b)) { tag[n] = EJE('s', 'l', 'n', 't'); v[n++] = (a < -14 ? -14 : a) * 65536; }
+    }
+    for (const char *p = wc_fvar(c, st); p && *p && n < 24;) {          /* "wght" 650, "FILL" 1 */
+        while (*p && *p != '"' && *p != '\'') p++;
+        if (!*p || !p[1] || !p[2] || !p[3] || !p[4] || p[5] != *p) break;
+        tag[n] = EJE(p[1], p[2], p[3], p[4]); p += 6; while (wu_isspace(*p)) p++;
+        int neg = *p == '-', e = 0; if (*p == '-' || *p == '+') p++;
+        while (wu_isdigit(*p)) { if (e < 30000) e = e * 10 + *p - '0'; p++; }
+        int64_t fr = 0, d = 1; if (*p == '.') { p++; while (wu_isdigit(*p)) { if (d < 100000) { fr = fr * 10 + *p - '0'; d *= 10; } p++; } }
+        int32_t x = (int32_t)(((int64_t)(e > 32000 ? 32000 : e) << 16) + (fr << 16) / d); v[n++] = neg ? -x : x;
+        while (*p && *p != ',') p++;
+    }
+    return wf_web_inst(f->face, tag, v, n);
+}
+/* font-family como la devuelve getComputedStyle: los nombres que no son una sola palabra, entre comillas dobles */
+static void familia_txt(const char *v, char *o, uint32_t max)
+{
+    uint32_t k = 0; if (!v) { wu_copy(o, "\"Times New Roman\"", max); return; }
+    for (const char *p = v; *p;) {
+        while (wu_isspace(*p) || *p == ',') p++;
+        if (!*p) break;
+        char q = *p == '"' || *p == '\'' ? *p++ : 0; const char *s = p; while (*p && (q ? *p != q : *p != ',')) p++;
+        const char *e = p; if (q && *p) p++; while (!q && e > s && wu_isspace(e[-1])) e--;
+        int com = e == s || wu_isdigit(*s); for (const char *z = s; z < e; z++) if (!wu_isalpha(*z) && !wu_isdigit(*z) && *z != '-' && *z != '_' && (unsigned char)*z < 0x80) com = 1;
+        if (k + (uint32_t)(e - s) + 6 > max) break;
+        if (k) { o[k++] = ','; o[k++] = ' '; }
+        if (com) o[k++] = '"';
+        memcpy(o + k, s, (size_t)(e - s)); k += (uint32_t)(e - s); if (com) o[k++] = '"';
+        while (*p && *p != ',') p++;
+    }
+    o[k < max ? k : max - 1] = 0;
+}
+/* como lo devuelve getComputedStyle: por orden de eje, y el ultimo de cada uno */
+static void fvar_txt(const char *v, char *o, uint32_t max)
+{
+    const char *t[16]; int n = 0; uint32_t k = 0; if (!v) { wu_copy(o, "normal", max); return; }
+    for (const char *p = v; *p && n < 16;) { while (*p && *p != '"' && *p != '\'') p++; if (!*p || wu_strlen(p) < 6) break; int i = 0; while (i < n && memcmp(t[i] + 1, p + 1, 4) < 0) i++; if (i == n || memcmp(t[i] + 1, p + 1, 4)) { for (int j = n++; j > i; j--) t[j] = t[j - 1]; } t[i] = p; while (*p && *p != ',') p++; }
+    o[0] = 0;
+    for (int i = 0; i < n; i++) { const char *p = t[i] + 6; while (wu_isspace(*p)) p++; const char *e = p; while (*e && *e != ',' && !wu_isspace(*e)) e++; if (k + 12 + (uint32_t)(e - p) > max) break; if (i) k += wu_copy(o + k, ", ", max - k); o[k++] = '"'; memcpy(o + k, t[i] + 1, 4); k += 4; o[k++] = '"'; o[k++] = ' '; memcpy(o + k, p, (size_t)(e - p)); k += (uint32_t)(e - p); o[k] = 0; }
+}
 #if defined(SOMA_WEBSVC) && defined(__x86_64__)
 /* SOMA_343_DESCARGAS: en el proceso del navegador las imagenes se descargan de WDL_RES en WDL_RES, cada una en su corrutina (web_dl.h).
  * La descarga solo trae los bytes; decodificar se hace aqui, en el bucle principal, como antes. Cada trabajo lleva su propia copia
@@ -1016,6 +1066,32 @@ static void dl_font_job(void *arg)
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
+/* una fuente ya esta: sus grosores si la hoja no los dice, y los otros trozos (unicode-range) de la misma letra */
+static void fuente_puesta(struct wcfont *f, int n, int i, int face)
+{
+    f[i].state = face ? 2 : 3; f[i].face = (uint8_t)face; if (!face) return;
+    int a, b; if (f[i].autow && wf_web_eje(face, EJE('w', 'g', 'h', 't'), &a, &b)) { f[i].w0 = (int16_t)a; f[i].w1 = (int16_t)b; }
+    for (int k = 0; k < n; k++) if (k != i && f[k].state == 2 && f[k].fam == f[i].fam && f[k].italic == f[i].italic && f[k].w0 == f[i].w0 && f[k].w1 == f[i].w1 && f[k].rango && f[i].rango) wf_web_une(face, f[k].face);
+}
+/* los signos que no estaban en el trozo cargado: se pide el que los tenga */
+static void fuentes_faltan(struct wpage *p, struct wcfont *f, int n)
+{
+    if (p->falta_i > wf_nfalta) p->falta_i = 0;
+    for (; p->falta_i < wf_nfalta; p->falta_i++) {
+        uint32_t q = wf_falta[p->falta_i], cp = q & 0xFFFFFF; int b = (int)(q >> 24), j = -1;
+        for (int i = 0; i < n && j < 0; i++) if (f[i].state == 2 && f[i].face == b && f[i].rango) j = i;
+        for (int i = 0; j >= 0 && i < n; i++) if (!f[i].state && !f[i].want && f[i].fam == f[j].fam && f[i].italic == f[j].italic && f[i].w0 == f[j].w0 && f[i].w1 == f[j].w1 && f[i].rango && wc_rango_tiene(f[i].rango, cp)) { f[i].want = 1; break; }
+    }
+    if (wf_nfalta >= 512) wf_nfalta = 0;
+}
+static int load_data_url(const char *url, struct wn_resp *rs);
+static int fuente_datos(const char *u, int fl)                            /* @font-face con la fuente dentro (data:) */
+{
+    uint32_t key = wu_hash(u, wu_strlen(u)); int face = wf_web_find(key); if (face) return face;
+    struct wn_resp rs; memset(&rs, 0, sizeof rs); if (load_data_url(u, &rs) != 0) return 0;
+    uint8_t *sf = 0; uint32_t sn = 0; if (wff_to_sfnt((const uint8_t *)rs.body, rs.len, &sf, &sn) == 0 && !(face = wf_web_add(sf, sn, key, fl))) kfree(sf);
+    wn_free(&rs); return face;
+}
 static void font_done(struct wpage *p, struct dlimg *j)
 {
     uint32_t key = wu_hash(j->url, wu_strlen(j->url)); int face = 0; const char *why = 0;
@@ -1031,7 +1107,7 @@ static void font_done(struct wpage *p, struct dlimg *j)
         if (f[i].state != 1) continue;
         char u[WN_URL_MAX]; abs_url(p, f[i].url, u, sizeof u);
         if (!wu_streq(u, j->url)) continue;
-        f[i].state = face ? 2 : 3; f[i].face = (uint8_t)face;
+        fuente_puesta(f, n, i, face);
     }
     wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2;       /* se vuelve a maquetar con la fuente (font-display: swap) */
 }
@@ -1042,13 +1118,15 @@ static void fonts_scan(struct wpage *p)
 {
     if (!p->css) return;
     int n, changed = 0, pedidas = 0; struct wcfont *f = wc_fonts(p->css, &n);
+    fuentes_faltan(p, f, n);                                     /* SOMA_995 */
     for (int i = 0; i < n; i++) if (f[i].state) pedidas++;
     for (int i = 0; i < n; i++) {
         if (!f[i].want || f[i].state) continue;
+        if (wu_strnieq(f[i].url, "data:", 5)) { fuente_puesta(f, n, i, fuente_datos(f[i].url, (f[i].w1 >= 600) | f[i].italic << 1)); changed = 1; continue; }   /* SOMA_995 */
         char u[WN_URL_MAX]; abs_url(p, f[i].url, u, sizeof u);
         int face = wf_web_find(wu_hash(u, wu_strlen(u)));
-        if (face) { f[i].state = 2; f[i].face = (uint8_t)face; changed = 1; continue; }
-        if ((!wu_startsi(u, "http://") && !wu_startsi(u, "https://")) || url_blocked(u) || pedidas >= 16) { f[i].state = 3; continue; }
+        if (face) { fuente_puesta(f, n, i, face); changed = 1; continue; }
+        if ((!wu_startsi(u, "http://") && !wu_startsi(u, "https://")) || url_blocked(u) || pedidas >= 60) { f[i].state = 3; continue; }
         int dup = 0; for (int k = 0; k < n; k++) if (k != i && f[k].state == 1) { char u2[WN_URL_MAX]; abs_url(p, f[k].url, u2, sizeof u2); if (wu_streq(u, u2)) { dup = 1; break; } }
         if (dup) { f[i].state = 1; continue; }                           /* la misma fuente (variable) para varios pesos: una descarga */
         if (dl_font_inflight(p) >= 2 || dl_free_slots() <= 1) break;
@@ -1057,7 +1135,7 @@ static void fonts_scan(struct wpage *p)
         memset(j, 0, sizeof *j); j->kind = DLK_FONT;
         j->url = sdup(u); j->ref = sdup(p->url);
         if (!j->url || !j->ref) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; break; }
-        j->p = p; j->t0 = p->load_t0; j->hash = f[i].w0 >= 600; j->used = 1;
+        j->p = p; j->t0 = p->load_t0; j->hash = (uint32_t)((f[i].w1 >= 600) | f[i].italic << 1); j->used = 1;
         if (wdl_start(dl_font_job, j) != 0) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = 0; break; }
         f[i].state = 1; pedidas++;
     }
@@ -1543,9 +1621,9 @@ static void ensure_layout(struct wpage *p);
 static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
 #ifdef WEB_HOST_TEST
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
 #else
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_compute(p->css, p->vw, p->vh); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_compute(p->css, p->vw, p->vh); }
 #endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
@@ -1985,9 +2063,17 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "width")) { if (nbox) fmt_px(bw, out, max); else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "height")) { if (nbox) fmt_px(bh, out, max); else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "font-size")) fmt_px(s->font_px, out, max);
-    else if (wu_streq(prop, "font-weight")) wu_copy(out, s->bold ? "700" : "400", max);
+    else if (wu_streq(prop, "font-weight")) { char t[16]; t[wu_itoa(s->peso, t)] = 0; wu_copy(out, t, max); }
+    else if (wu_streq(prop, "font-variation-settings")) fvar_txt(wc_fvar(p->css, s), out, max);
+    else if (wu_streq(prop, "font-optical-sizing")) wu_copy(out, s->fopt ? "none" : "auto", max);
+    else if (wu_streq(prop, "font-stretch")) { char t[24]; int k = wu_itoa(s->fancho / 10, t); if (s->fancho % 10) { t[k++] = '.'; t[k++] = (char)('0' + s->fancho % 10); } t[k++] = '%'; t[k] = 0; wu_copy(out, t, max); }
+    else if (wu_streq(prop, "font")) {                                   /* SOMA_995: la forma corta: es lo que se le pone a un canvas para medir */
+        char t[40]; uint32_t k = 0; out[0] = 0; if (s->italic) k += wu_copy(out + k, "italic ", max - k);
+        if (s->peso != 400) { t[wu_itoa(s->peso, t)] = 0; k += wu_copy(out + k, t, max - k); k += wu_copy(out + k, " ", max - k); }
+        fmt_px(s->font_px, t, sizeof t); k += wu_copy(out + k, t, max - k); if (s->lh_mode) { fmt_px(wc_line_px(s), t, sizeof t); k += wu_copy(out + k, " / ", max - k); k += wu_copy(out + k, t, max - k); }
+        k += wu_copy(out + k, " ", max - k); familia_txt(wc_ffam(p->css, s), out + k, max - k); }
     else if (wu_streq(prop, "font-style")) wu_copy(out, s->italic ? "italic" : "normal", max);
-    else if (wu_streq(prop, "font-family")) wu_copy(out, s->mono ? "monospace" : s->serif ? "serif" : "sans-serif", max);
+    else if (wu_streq(prop, "font-family")) familia_txt(wc_ffam(p->css, s), out, max);
     else if (wu_streq(prop, "opacity")) { int v = s->opacity, c = (v * 100 + 127) / 255, m = (v * 1000 + 127) / 255; int r = c * 255; if (r / 100 == v || (r + 50) / 100 == v) m = c * 10; if (v == 255 || !v) wu_copy(out, v ? "1" : "0", max); else { char t[6] = { '0', '.', (char)('0' + m / 100), (char)('0' + m / 10 % 10), (char)('0' + m % 10), 0 }; int k = 4; while (k > 2 && t[k] == '0') t[k--] = 0; wu_copy(out, t, max); } }
     else if (wu_starts(prop, "overflow") && (!prop[8] || (prop[8] == '-' && (prop[9] == 'x' || prop[9] == 'y') && !prop[10]))) {   /* SOMA_988 */
         const char *q[2]; for (int k = 0; k < 2; k++) { int v = k ? s->overflow_y : s->overflow_x; q[k] = v == 1 ? (s->ov_clip >> k & 1 ? "clip" : "hidden") : v == 2 ? (s->ov_scr >> k & 1 ? "scroll" : "auto") : "visible"; }
@@ -2748,7 +2834,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     soma151_generation++;
 #endif
     if (!post && wu_startsi(url, "file:")) { int vt = wt_tipo_url(url); if (vt) { if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy; return visor_page(p, url, vt, flags); } }   /* SOMA_289_VISOR: un archivo local no se lee dos veces */
-    p->stop = 0; p->load_t0 = now_ms(); p->phase = WP_FETCH; p->progress = 5;
+    p->stop = 0; p->load_t0 = now_ms(); p->falta_i = 0; p->phase = WP_FETCH; p->progress = 5;
     user_blocklist_load();                                   /* SOMA_152D */
     if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy;
     int saved_scroll = (flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn ? p->hist[p->hpos].scroll_y : 0;

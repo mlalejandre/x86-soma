@@ -17,6 +17,11 @@
 /* SOMA_348_FUENTES_WEB: bits 16..23 = cara de @font-face (WF_FACE(id)); si no tiene el glifo, se usa la de respaldo */
 #define WF_FACE(id) (((int)(id) & 0xFF) << 16)
 int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold);   /* 0 = no cabe o no es TrueType; si no, la cara (sfnt pasa a ser suyo) */
+/* SOMA_995_LETRAS: fuentes variables. bold: bit 0 = ya es negrita (no se engorda), bit 1 = ya es cursiva (no se inclina) */
+int wf_web_eje(int face, uint32_t tag, int *mn, int *mx);              /* 1 si la cara tiene ese eje (limites en unidades enteras) */
+int wf_web_inst(int face, const uint32_t *tag, const int32_t *val, int n);   /* la cara con los ejes en esos valores (16.16); la misma si no es variable */
+void wf_web_une(int a, int b);                                         /* dos trozos (unicode-range) de la misma letra: lo que no tenga uno lo pone el otro */
+extern uint32_t wf_falta[512]; extern int wf_nfalta;                   /* signos que no tiene ninguna: cara << 24 | signo */
 int wf_web_find(uint32_t key);                                       /* cara ya cargada con esa clave (hash de la URL) o 0 */
 extern int g_wf182_on;   /* SOMA_182: definido en web_css.c; lo fija web_page.c segun soma.webfont=off */
 int  wf_init(void);                                             /* 1 si hay fuente */

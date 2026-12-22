@@ -14,6 +14,9 @@ int wff_to_sfnt(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n);
 const char *wff_error(int code);
 /* 1 = el sfnt tiene contornos TrueType (glyf, loca, cmap...) */
 int wff_is_truetype(const uint8_t *d, uint32_t n);
+/* SOMA_995_LETRAS: fuentes variables: sus ejes (en 16.16) y una normal en el sitio que se diga */
+int wff_ejes(const uint8_t *d, uint32_t n, uint32_t *tag, int32_t *mn, int32_t *df, int32_t *mx, int max);
+int wff_instancia(const uint8_t *in, uint32_t n, const uint32_t *tag, const int32_t *val, int nv, uint8_t **out, uint32_t *out_n);
 struct wb;
 /* Content-Encoding: br. Anade a out (como mucho max_out bytes). 0 = bien, <0 = error. */
 int wbr_decode(const uint8_t *in, uint32_t n, struct wb *out, uint32_t max_out);

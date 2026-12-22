@@ -630,6 +630,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`F2_E_YO`, `F2_E_SUB`); si cambias un estado que miran las reglas (`:hover`, el foco, un valor), llama antes a `wc_estado`
   y pon `need_style = 2`; `need_style = 1` rehace todo. Con `BANCO_INC=1` el banco compara cada pasada corta con la entera
   <!-- SOMA_994_ALMOMENTO -->
+- **995** el grosor es un número (`st->peso`; `bold` sale de él con `peso_pon`), y la cara que se pinta la elige
+  `font_resolve` -> `wc_instancia` -> `wf_web_inst`, que saca de la fuente variable otra normal con los ejes en su sitio
+  (`src/apps/web_wvar.inc`) y la guarda. Una propiedad de letra nueva que cambie la cara tiene que entrar en la clave de
+  `fcache`. Las letras de la prueba las hace `tools/fuentes_prueba_995.py`; quien enlace `web_font.c` sin `web_wfont.c` se
+  queda sin variables, no sin compilar.  <!-- SOMA_995_LETRAS -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->
