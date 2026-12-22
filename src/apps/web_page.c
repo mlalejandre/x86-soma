@@ -2202,7 +2202,7 @@ static void host_activate(void *ud, struct wnode *n) { activate_node((struct wpa
 static void blur_focus(struct wpage *p);
 static void host_focus(void *ud, struct wnode *n)
 {
-    struct wpage *p = (struct wpage *)ud; if (n) n->f2 |= F2_FOCO_V;   /* SOMA_972: el foco que pone el script se ve */
+    struct wpage *p = (struct wpage *)ud; if (n && !p->con_raton) n->f2 |= F2_FOCO_V;   /* SOMA_972: el foco que pone el script se ve */
     p->focus = n; p->focus_orig = n ? (n->value ? n->value : wd_attr(n, "value")) : 0;
     if (p->lay) p->lay->focus = n;
 }
@@ -3028,7 +3028,7 @@ static void fecha_abre(struct wpage *p, struct wnode *n);
 static void campo_cambia(struct wpage *p) { if (wc_mira_valor(p->css)) p->need_style = 1; }   /* SOMA_972: :invalid, :placeholder-shown, :checked... */
 static void set_focus(struct wpage *p, struct wnode *n)
 {
-    if (p->focus == n) return;
+    if (p->focus == n || (n && wl_inerte(p->doc, n))) return;
     struct wnode *old = p->focus;
     if (old) old->sel_anc = 0;                                   /* SOMA_819_CAMPOS: al salir del campo se pierde su seleccion (Chrome igual) */
     if (p->fdrag && p->fdrag != n) p->fdrag = 0;
@@ -3405,21 +3405,23 @@ static int text_edit(struct wpage *p, struct wnode *n, int key, const char *utf8
     if (edit) { set_value(p, n, buf, (uint32_t)len, nc); fire(p, n, "input", 0, 0, 0, data && utf8 ? utf8 : 0, 0); }
     kfree(buf); return 1;
 }
-static int tab_stop(const struct wnode *n)
+static int tab_stop(const struct wdoc *d, const struct wnode *n)
 {
     if (n->type != WN_ELEM || ctl_disabled(n) || !n->st || n->st->display == D_NONE || n->st->visibility) return 0;
     if (!(n->flags & WNF_INDOC)) return 0;   /* SOMA_188: fuera del documento (caja posiblemente liberada) */
-    if (n->tag == WT_A) return wd_attr(n, "href") != 0 && n->box != 0;
+    const char *ti = wd_attr(n, "tabindex"), *ce = wd_attr(n, "contenteditable"); if ((ti && wu_atoi(ti) < 0) || wl_inerte(d, n)) return 0;   /* SOMA_978 */
+    if (ce && !wu_strieq(ce, "false")) return n->box != 0;
+    if (n->tag == WT_A && wd_attr(n, "href")) return n->box != 0;
     if (n->tag == WT_INPUT) { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "hidden")) return 0; return n->box != 0; }
     if (n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) return n->box != 0;
     if (n->tag == WT_SUMMARY && n->parent && n->parent->tag == WT_DETAILS) return n->box != 0;
-    const char *ti = wd_attr(n, "tabindex"); return ti && wu_atoi(ti) >= 0 && n->box != 0;
+    return ti && n->box != 0;
 }
 static void focus_move(struct wpage *p, int dir)
 {
     struct wnode *first = 0, *last = 0, *prev = 0, *found = 0; int seen = 0;
     for (struct wnode *n = p->doc->root; n; ) {
-        if (tab_stop(n)) {
+        if (tab_stop(p->doc, n)) {
             if (!first) first = n;
             last = n;
             if (p->focus == n) seen = 1; else if (seen && !found && dir > 0) found = n;
@@ -3440,7 +3442,7 @@ static void focus_fixup(struct wpage *p)
 void wp_key(struct wpage *p, int key, const char *utf8, int mods)
 {
     if (!p->lay || p->dead) return;
-    p->user_acted = 1; p->t_gesto = now_ms();
+    p->user_acted = 1; p->t_gesto = now_ms(); p->con_raton = 0;
     p->forced = 0; ensure_layout(p);
     focus_fixup(p);
     if ((key == WPK_CORTAR || key == WPK_PEGAR) && p->js && wjs_edita(p->js, 1, p->focus, key, utf8, 0, 0)) { flush_nav(p); return; }   /* SOMA_969: eventos paste y cut, y lo editable */

@@ -38,6 +38,7 @@ struct wbox {
     int32_t mw, mcb, mh, mbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */
     struct wbox *abs_chain;              /* lista de absolutos de este bloque contenedor */
+    struct wbox *sigb; int32_t ci, lo, ln;   /* SOMA_978 (web_orden.inc): todas las cajas, en el orden del documento; es una capa (1 + cual); las capas de su contexto en L->ord */
     int32_t mc_n, mc_cw, mc_gap, mc_h;   /* SOMA_534_COLUMNAS: columnas usadas, ancho de columna, separacion y alto (para las lineas entre columnas) */
 };
 
@@ -54,6 +55,7 @@ struct wlay {
     int capa, nfij, fij_mal; int32_t fij[16][4];
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
+    struct wbox *todas, *ultima, **ord; struct wcapa *ordt; int nord, ordcap, ord_ok, vista_h, hit_vt, hit_vb; uint32_t ord_est;   /* SOMA_978 */
     int link_color_ok;
     int op_linea;                                       /* SOMA_976: hay elementos de linea con opacity */
     struct wnode *hover;

@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_977_CRIPTO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_978_ORDEN -->
+### Menús, ventanas y avisos de las webs salen encima de lo que deben (978)
+- Los menús, avisos y ventanas de las webs ya no quedan tapados por otras partes de la página, ni tapan lo que no deben.
+- Los `<dialog>` funcionan: antes se veían aunque estuvieran cerrados. Ahora salen centrados, con el fondo oscurecido; Escape los cierra, lo de detrás no responde y el foco vuelve a donde estaba.
+- Una página con más de 64 elementos colocados a mano en la misma caja (calendarios, gráficas, listas largas) los dibuja todos. Antes faltaban a partir del 64.
+- En listas de más de 2048 elementos, los últimos ya responden al clic.
+- Las cabeceras y pies que se quedan pegados funcionan también dentro de cajas con su propio desplazamiento, y por abajo.
+- El marco del elemento enfocado es como el de Chrome, sale solo al usar el teclado y respeta lo que diga la web.
+- Con el tabulador ya no se pasa por elementos que la web ha sacado del recorrido.
+- Prueba: `tests/web/978_orden.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_978_ORDEN.md`.
+
+<!-- SOMA_977_CRIPTO -->
 ### Las webs pueden cifrar y firmar (crypto.subtle completo) (977)
 - Las páginas de inicio de sesión que usan PKCE u otras firmas ya pueden terminar: antes `crypto.subtle` estaba vacío y fallaban sin avisar.
 - Resúmenes SHA‑1, 256, 384 y 512; HMAC; AES en modos CBC, CTR, GCM y KW; PBKDF2 y HKDF; ECDSA y ECDH con P‑256, P‑384 y P‑521; Ed25519 y X25519; RSA con PKCS1, PSS y OAEP.

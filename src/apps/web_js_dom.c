@@ -1334,7 +1334,12 @@ void js_dom_cuadro(struct jrt *rt, int que)
     jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376cuadro")); if (!js_is_callable(f)) return;
     jv v[1] = { jint(que) }; (void)js_call(rt, f, jundef(), v, 1);
 }
-static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = tonode(rt, ARG(0)); return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1); }
+static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    struct wnode *n = tonode(rt, ARG(0)); int k = ARG(1).t == JT_NUM ? (int)f64_to_i64(js_tonum(rt, ARG(1))) : -1; char v[32];   /* SOMA_978: 0 y 1, ::before y ::after */
+    if (k >= 0 && k < 2 && HOST(rt)->computed) { (void)HOST(rt)->computed(HOST(rt)->ud, n, "display", v, sizeof v); if (n->st && n->st->pse[k] && n->st->pse[k]->st && n->st->pse[k]->st->display) n = n->st->pse[k]; }
+    return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1);
+}
 static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = tonode(rt, ARG(0)); jstr *ty = js_tostr(rt, ARG(1)); char an[80], key[96];
@@ -1385,7 +1390,8 @@ static jv g_feat(struct jrt *rt, jv t, jv *args, int argc, int magic) { jstr *n 
 static jv g_shadowhost(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = node_or_null(ARG(0)); return n && wd_is_shadow_root(n) ? W(rt, n->parent) : jnull(); }
 static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
-    struct wnode *n = node_or_null(ARG(0)); wd_foco(DOC(rt), n);          /* SOMA_972 */
+    struct wnode *n = node_or_null(ARG(0)); if (argc > 1 || (n && wl_inerte(DOC(rt), n))) return jbool(n && wl_inerte(DOC(rt), n));   /* SOMA_978: con un 1 detras, solo lo mira */
+    wd_foco(DOC(rt), n);                                                 /* SOMA_972 */
     if (HOST(rt)->focus) HOST(rt)->focus(HOST(rt)->ud, n);
     touch(rt); return jundef();
 }
@@ -1397,7 +1403,7 @@ static jv g_campo(struct jrt *rt, jv t, jv *args, int argc, int magic)
     case 0: return jint(wf_validez(n));
     case 1: { struct wb b = {0}; wf_mensaje(DOC(rt), n, wf_validez(n), &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case 2: { jstr *m = js_tostr(rt, ARG(2)); wd_aviso_pon(DOC(rt), n, m->d); touch_on(rt, n); return jundef(); }
-    case 3: { int b = (int)f64_to_i64(js_tonum(rt, ARG(2))); if (argc > 3) { n->f2 = (uint16_t)(js_truthy(ARG(3)) ? n->f2 | b : n->f2 & ~b); touch_on(rt, n); } return jbool((n->f2 & b) != 0); }
+    case 3: { int b = (int)f64_to_i64(js_tonum(rt, ARG(2))); if (argc > 3) { if (b & (F2_POP | F2_MODAL)) wd_encima(DOC(rt), n, js_truthy(ARG(3)));   /* SOMA_978 */ n->f2 = (uint16_t)(js_truthy(ARG(3)) ? n->f2 | b : n->f2 & ~b); touch_on(rt, n); } return jbool((n->f2 & b) != 0); }
     case 4: { if (!con_seleccion(n)) return jbool(0); jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); campo_sel_pon(rt, n, v, (int)f64_to_i64(js_tonum(rt, ARG(2))), (int)f64_to_i64(js_tonum(rt, ARG(3))), js_truthy(ARG(4))); return jbool(1); }
     case 5: return jbool(n->sel_anc > 0 && n->sel < n->sel_anc - 1);
     case 6: return jint(HOST(rt)->clic ? HOST(rt)->clic(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(2)))) : 0);

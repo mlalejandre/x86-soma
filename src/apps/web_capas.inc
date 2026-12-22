@@ -1,6 +1,5 @@
 /* SOMA_963_TRANSFORMA: pintar una caja (con todo lo de dentro) girada, escalada, sesgada o medio transparente. Incluido en web_layout.c.
  * El trozo se dibuja aparte y se coloca con su matriz. */
-struct wzona { int x0, y0, x1, y1; };
 static void zona_mete(struct wzona *z, int x0, int y0, int x1, int y1) { if (x0 < z->x0) z->x0 = x0; if (y0 < z->y0) z->y0 = y0; if (x1 > z->x1) z->x1 = x1; if (y1 > z->y1) z->y1 = y1; }
 static void zona_corta(struct wzona *z, int x0, int y0, int x1, int y1) { if (z->x0 < x0) z->x0 = x0; if (z->y0 < y0) z->y0 = y0; if (z->x1 > x1) z->x1 = x1; if (z->y1 > y1) z->y1 = y1; }
 /* el rectangulo que contiene a z tras la matriz m, cuyo origen esta en x, y */
@@ -47,7 +46,7 @@ static int capa_pinta(struct wpt *P, struct wbox *b, int ox, int oy, int depth, 
     int w = z->x1 - z->x0, h = z->y1 - z->y0;
     if (!fb_capa_mete(buf, (uint32_t)w, (uint32_t)h)) return 0;
     for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) buf[i] = fondo;
-    struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.vx -= z->x0; Q.vy -= z->y0; Q.bg = fondo & 0xFFFFFF;
+    struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.tx0 = Q.ty0 = 0; Q.tx1 = w; Q.ty1 = h; Q.st -= z->y0; Q.sb -= z->y0; Q.vx -= z->x0; Q.vy -= z->y0; Q.bg = fondo & 0xFFFFFF;
     struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; clip_apply(&Q);
     paint_box(&Q, b, ox - z->x0, oy - z->y0, 255, depth); s_capa_prof--; s_sin_tf = a; fb_capa_saca(); return 1;
 }
@@ -56,7 +55,7 @@ static void paint_tf(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y
     struct wmat m, v; const struct wstyle *s = b->st;
     if (!wc_tf_matriz(s, b->w, b->h, 1, &m)) { struct wbox *a = s_sin_tf; s_sin_tf = b; paint_box(P, b, ox, oy, alpha, depth); s_sin_tf = a; return; }
     if ((s->no_dorso && m.dorso) || !wc_mat_inv(&m, &v)) return;
-    struct wzona l = { x, y, x + b->w, y + b->h }; caja_zona(P->L, b, x, y, &l, 0);
+    struct wzona l = { x, y, x + b->w, y + b->h }; caja_zona(P->L, b, x, y, &l, 0); if (b->ln) zona_capas(P->L, b, x, y, P->vx, P->vy, &l);
     struct wzona d = zona_mat(&l, &m, x, y, 1); zona_corta(&d, P->cx0, P->cy0, P->cx1, P->cy1);
     if (d.x0 >= d.x1 || d.y0 >= d.y1) return;
     struct wzona z = zona_mat(&d, &v, x, y, 2); zona_corta(&z, l.x0 - 1, l.y0 - 1, l.x1 + 1, l.y1 + 1);      /* solo lo que acaba a la vista */
@@ -88,7 +87,7 @@ static void paint_tf(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y
  * cuenta y se veian unas a traves de otras). 0 = no se pudo */
 static int paint_grupo(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y, int alpha, int depth)
 {
-    struct wzona l = { x, y, x + b->w, y + b->h }; caja_zona(P->L, b, x, y, &l, 0);
+    struct wzona l = { x, y, x + b->w, y + b->h }; caja_zona(P->L, b, x, y, &l, 0); if (b->ln) zona_capas(P->L, b, x, y, P->vx, P->vy, &l);
     zona_corta(&l, P->cx0 > 0 ? P->cx0 : 0, P->cy0 > 0 ? P->cy0 : 0, P->cx1, P->cy1);
     int w = l.x1 - l.x0, h = l.y1 - l.y0; if (w <= 0 || h <= 0) return 1;
     if ((int64_t)w * h > 9000000) return 0;

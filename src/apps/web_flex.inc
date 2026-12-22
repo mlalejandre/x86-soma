@@ -181,7 +181,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
                 int px = (int)((x + 128) >> 8); c->x = left + (inv ? cw - px - c->w - c->mr : px + c->ml); x += (int64_t)(c->ml + c->w + c->mr + hueco) * 256 + extra;
                 int al = alinea(s, c), h = c->h, fuera = alto - h - c->mt - c->mb; const struct wstyle *cs = estilo(c);
                 if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; coloca(L, c, h, cbh); continue; }
-                if (al == AI_STRETCH && !(cs && cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)) && estirable(c) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || (cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)))) && estirable(c) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
                 c->y = yl + c->mt + (al == AI_END ? alto - h - c->mt - c->mb : al == AI_CENTER ? (alto - h - c->mt - c->mb) / 2 : al == AI_BASELINE ? asc - c->mt - (c->baseline >= 0 ? c->baseline : c->h) : 0);
                 coloca(L, c, h, cbh);
             }
@@ -401,7 +401,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int ul = R.it[q].r0 + R.it[q].rs - 1, y0 = (int)((Y[R.it[q].r0] + 32) >> 6), y1 = (int)((Y[ul] + R.fil[ul].base + 32) >> 6), al = alinea(s, c), hh = y1 - y0, h = c->h;
         if (cs && cs->height.kind == LK_VAL && cs->height.pct) h = alto_css(c, hh) + relv(c);
-        else if (al == AI_STRETCH && !(c->mauto & 12) && estirable(c) && !(cs && cs->height.kind == LK_VAL) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+        else if (al == AI_STRETCH && !(c->mauto & 12) && estirable(c) && !(cs && (cs->height.kind == LK_VAL || cs->height.kind == LK_FIT)) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
         else { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(h - relv(c), mn, mx) + relv(c); }
         coloca(L, c, h, hh); int fuera = hh - h - c->mt - c->mb; if ((c->mauto & 12) && fuera > 0) { if ((c->mauto & 12) == 12) c->mt += fuera / 2; else if (c->mauto & 4) c->mt += fuera; fuera = 0; }
         c->y = top + y0 + c->mt + (c->mauto & 12 ? 0 : al == AI_END ? fuera : al == AI_CENTER ? fuera / 2 : 0);

@@ -103,8 +103,14 @@ struct wdoc {
     int sel_on, sel_gran; uint32_t sel_gen;
     struct wrango rsel; uint8_t rsel_hay, rsel_atras, rsel_lista;   /* SOMA_969: la seleccion para el script; atras: el foco es el principio */
     struct waviso { struct waviso *next; struct wnode *n; char *txt; } *avisos;   /* SOMA_972: lo de setCustomValidity */
+    struct wnode *sup[16]; int nsup;       /* SOMA_978: popover y <dialog> modales abiertos, en el orden en que se abrieron */
     struct wnode *rodo[16]; int nrodo;   /* SOMA_962_VISTA: cajas que se han desplazado y a las que hay que avisar con "scroll" */
 };
+static inline void wd_encima(struct wdoc *d, struct wnode *n, int si)   /* SOMA_978: lo pone encima de todo, o lo quita */
+{
+    int k = 0; for (int i = 0; i < d->nsup; i++) if (d->sup[i] != n) d->sup[k++] = d->sup[i];
+    d->nsup = k; if (si && k < 16) d->sup[d->nsup++] = n;
+}
 static inline void wd_rodo(struct wdoc *d, struct wnode *n) { if (!d) return; for (int i = 0; i < d->nrodo; i++) if (d->rodo[i] == n) return; if (d->nrodo < 16) d->rodo[d->nrodo++] = n; }
 
 /* SOMA_972_CONTROLES: el foco (WNF_FOCUS en el, F2_FOCO_D en el y en lo que lo contiene) y los avisos propios de un campo */

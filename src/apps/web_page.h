@@ -72,7 +72,7 @@ struct wpage {
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
     struct wnode *rat_en, *rat_bajo, *rat_cap; int rat_x, rat_y, rat_xa, rat_ya, rat_px, rat_py, rat_dx, rat_dy, rat_bot; uint8_t rat_hay, rat_pdn, rat_no, rat_arr;   /* SOMA_970: web_raton.inc */
-    char *copia; uint32_t copia_seq; uint64_t t_gesto;   /* SOMA_969: texto que la pagina manda al portapapeles, y cuando toco algo la persona */
+    char *copia; uint32_t copia_seq; uint64_t t_gesto; uint8_t con_raton;   /* SOMA_978: lo ultimo que toco fue el raton: el foco que pone el script no lleva marco */   /* SOMA_969: texto que la pagina manda al portapapeles, y cuando toco algo la persona */
     struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */
     uint32_t cl_seq; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: una contrasena enviada (se ofrece guardarla) */
 };

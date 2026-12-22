@@ -78,6 +78,7 @@ struct wstyle {
     uint8_t lh_mode;              /* 0 normal, 1 multiplicador (lh_val x100), 2 px */
     int16_t lh_val;
     int16_t border_w[4];          /* top right bottom left */
+    uint8_t z_hay, inerte; uint16_t aisla; uint32_t bd_col;   /* SOMA_978: z-index que no es auto; inert (heredado); lo que hace contexto de apilamiento (AISLA_); color de ::backdrop */
     int32_t z_index; int16_t radius, letter_sp, order, spacing_h, spacing_v;
     int16_t flex_grow, flex_shrink;   /* x100 */
     int16_t grid_cols, col_span, bg_pos_x, bg_pos_y;
@@ -130,6 +131,20 @@ struct wstyle {
     uint32_t crule_c;
 };
 
+/* SOMA_978: isolation, mix-blend-mode, will-change, contain, filter, backdrop-filter, perspective, clip-path y mask. Los de ATRAPA contienen a los fijos y absolutos de dentro */
+enum { AISLA_ISOL = 1, AISLA_MEZCLA = 2, AISLA_VA = 4, AISLA_VAT = 8, AISLA_CONT = 16, AISLA_FILTRO = 32, AISLA_FFONDO = 64, AISLA_PERSP = 128, AISLA_RECORTE = 256, AISLA_MASC = 512, AISLA_ATRAPA = AISLA_VAT | AISLA_CONT | AISLA_FILTRO | AISLA_FFONDO | AISLA_PERSP };
+extern uint32_t wc_est_gen;   /* cambia cada vez que se calcula o se anima un estilo */
+/* SOMA_978: n no puede recibir ni clic ni foco: inert, o hay un <dialog> modal abierto y esta fuera */
+static inline int wl_inerte(const struct wdoc *d, const struct wnode *n)
+{
+    const struct wnode *e = n; while (e && e->type != WN_ELEM) e = e->parent;
+    if (!d || !e) return 0;
+    if (e->st && e->st->inerte) return 1;
+    int m = d->nsup - 1; while (m >= 0 && !(d->sup[m]->f2 & F2_MODAL)) m--;
+    if (m < 0) return 0;
+    for (; e; e = e->parent) if (d->sup[m] == e) return 0;
+    return 1;
+}
 extern int g_wl181_off;   /* SOMA_181 */
 extern int g_wc_zoom;     /* SOMA_248_DOC: escala de las unidades absolutas en % (100 = normal) */
 extern int (*g_wc_zoom_owner)(void);   /* SOMA_248_DOC: 1 si el hilo actual es el que pidio la escala */

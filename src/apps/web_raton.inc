@@ -60,7 +60,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
     }
     if (!n) { if (que == RAT_PULSA) { set_focus(p, 0); p->rat_bajo = 0; } return 0; }
     if (que == RAT_PULSA) {
-        p->dd_sel = 0; p->rat_bot |= boton == 2 ? 2 : boton == 1 ? 4 : 1; p->rat_bajo = n; p->rat_px = p->rat_x; p->rat_py = p->rat_y; p->rat_arr = 0;
+        p->con_raton = 1; p->dd_sel = 0; p->rat_bot |= boton == 2 ? 2 : boton == 1 ? 4 : 1; p->rat_bajo = n; p->rat_px = p->rat_x; p->rat_py = p->rat_y; p->rat_arr = 0;
         /* SOMA_188: pointerdown, mousedown (su preventDefault deja el foco donde estaba), foco */
         p->rat_pdn = rat_ev(p, t, "pointerdown", boton, mods, 0, 0);
         int mdn = p->rat_pdn ? 0 : rat_ev(p, t, "mousedown", boton, mods, n_clics, 0); p->rat_no = (uint8_t)(mdn || p->rat_cap);

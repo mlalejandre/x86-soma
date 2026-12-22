@@ -1,0 +1,37 @@
+<!DOCTYPE html><meta charset=utf-8><title>978 orden</title><script src=comun.js></script>
+<style>body{margin:0}.c{position:relative;width:200px;height:60px;margin:0 0 10px}.c b{display:block;width:60px;height:60px}.a{position:absolute;left:0;top:0;width:60px;height:60px}</style>
+<div class=c id=c1 style="z-index:1"><div class=a id=c1a style="z-index:9999"></div></div>
+<div class=c id=c2 style="z-index:2;margin-top:-70px"><div class=a id=c2a></div></div>
+<div class=c id=d1><div class=a id=d1a style="z-index:5"></div></div>
+<div class=c id=d2 style="margin-top:-70px"><div class=a id=d2a style="z-index:4"></div></div>
+<div class=c id=e><b id=eb></b><div class=a id=ea style="z-index:-1"></div></div>
+<div class=c id=f style="z-index:0"><b id=fb style="height:30px"></b><div class=a id=fa style="z-index:-1"></div></div>
+<div class=c id=g><b id=g1 style="opacity:.9"></b><b id=g2 style="margin-top:-60px"></b></div>
+<div class=c id=h style="display:flex"><b id=h1 style="z-index:1"></b><b id=h2 style="margin-left:-60px"></b></div>
+<div class=c id=i><div style="isolation:isolate"><div class=a id=i1 style="z-index:50"></div></div><div class=a id=i2 style="z-index:1"></div></div>
+<div class=c id=j><div style="transform:translate(0,0);position:static;height:60px"><div id=j1 style="position:fixed;left:5px;top:5px;width:20px;height:20px"></div><div id=j2 style="position:absolute;right:0;bottom:0;width:20px;height:20px"></div></div></div>
+<div class=c id=k style="height:60px;overflow:hidden"></div>
+<div class=c id=m style="overflow:auto;height:60px"><div id=m1 style="position:sticky;top:0;height:10px"></div><div style="height:300px"></div><div id=m2 style="position:sticky;bottom:0;height:10px"></div></div>
+<div class=c id=n><span id=n1 style="position:relative;display:inline-block;width:60px;height:60px"></span><b id=n2 style="margin-top:-60px"></b></div>
+<div inert><button id=q1 style="pointer-events:auto">no</button></div><button id=q2>si</button>
+<dialog id=dl style="padding:0;border:0;width:100px;height:50px"><form method=dialog><button id=db value=bien>ok</button><input id=di></form></dialog>
+<style>#dl::backdrop{background:rgba(255,0,0,.5)}</style><div id=pp popover style="padding:0;border:0;width:80px;height:40px">hola</div>
+<div style="position:relative;z-index:1;opacity:.99"><dialog id=dm>dentro<div id=pd popover style="padding:0;border:0;width:80px;height:40px">pop</div></dialog></div><style>#c1::before{content:"";color:rgb(1,2,3);position:absolute}</style>
+<script>
+var $ = function (i) { return document.getElementById(i); }, en = function (e, x, y) { var r = $(e).getBoundingClientRect(), q = document.elementFromPoint(r.left + (x || 10), r.top + (y || 10)); return q && q.id; };
+var K = $('k'), t = ''; for (var i = 0; i < 100; i++) t += '<div class=a id=k' + i + ' style="left:' + i * 2 + 'px;width:2px"></div>'; K.innerHTML = t;
+IG('un 9999 dentro de un 1 queda debajo de un 2', en('c1'), 'c2a'); IG('sin z-index no hay contexto: manda el 5', en('d1'), 'd1a'); IG('z-index negativo, debajo del contenido', en('e'), 'eb'); IG('y encima del fondo de su contexto', en('f', 10, 40), 'fa');
+IG('opacidad: como posicionado', en('g'), 'g1'); IG('elemento flexible con z-index', en('h'), 'h1'); IG('isolation', en('i'), 'i2'); IG('mas de 64 absolutos', [en('k', 161), en('k', 21)], ['k80', 'k10']); IG('inline-block relativo', en('n'), 'n1');
+var r = $('j').getBoundingClientRect(), a = $('j1').getBoundingClientRect(), b = $('j2').getBoundingClientRect(); IG('un fijo dentro de transform', [a.left - r.left, a.top - r.top], [5, 5]); IG('un absoluto dentro de transform', [r.right - b.right, r.bottom - b.bottom], [0, 0]);
+var m = $('m'), s = function () { var r = m.getBoundingClientRect(); return [$('m1').getBoundingClientRect().top - r.top, r.top + m.clientHeight - $('m2').getBoundingClientRect().bottom]; }; IG('pegajosos', s(), [0, 0]); m.scrollTop = 100; IG('pegajosos corridos', s(), [0, 0]); IG('y el clic los ve', [en('m', 10, 4), en('m', 10, 56)], ['m1', 'm2']);
+T('inert no recibe clics', en('q1', 5, 5) != 'q1'); $('q1').focus(); T('ni foco', document.activeElement !== $('q1')); IG('fuera de inert si', en('q2', 5, 5), 'q2');
+IG('getComputedStyle de ::before', getComputedStyle($('c1'), '::before').color, 'rgb(1, 2, 3)');
+A('dialogo modal', async function () {
+  var D = $('dl'), S = []; ['beforetoggle', 'toggle', 'close', 'cancel'].forEach(function (n) { D.addEventListener(n, function (e) { S.push(n + (e.newState ? ':' + e.newState : '')); }); }); IG('cerrado no se ve', [D.open, D.getClientRects().length], [false, 0]);
+  $('q2').focus(); D.showModal(); var r = D.getBoundingClientRect(); IG('centrado', [r.width, r.height, Math.round(r.left * 2 + r.width) , Math.round(r.top * 2 + r.height)], [100, 50, document.documentElement.clientWidth, innerHeight]); T(':modal', D.matches(':modal') && D.matches('[open]')); IG('foco dentro', document.activeElement.id, 'db'); IG('fuera, el fondo es suyo', document.elementFromPoint(2, 2).id, 'dl');
+  $('q2').focus(); IG('fuera no hay foco', document.activeElement.id, 'db'); $('db').click(); IG('cierra con su valor', [D.open, D.returnValue], [false, 'bien']); IG('el foco vuelve', document.activeElement.id, 'q2');
+  await new Promise(function (s) { setTimeout(s, 30); }); IG('sucesos', S, ['beforetoggle:open', 'beforetoggle:closed', 'close', 'toggle:closed']);
+  var e = ''; D.show(); try { D.showModal(); } catch (x) { e = x.name; } IG('ya abierto', e, 'InvalidStateError'); D.close(); D.showModal(); D.requestClose('x'); IG('requestClose', [D.open, D.returnValue], [false, 'x']);
+});
+A('encima de todo', async function () { var P = $('pp'), D = $('dm'); D.showModal(); IG('un modal dentro de otro contexto', en('dm', 5, 5), 'dm'); P.showPopover(); T(':popover-open', P.matches(':popover-open')); IG('fuera del modal, inerte', en('pp', 5, 5), 'dm'); P.hidePopover(); $('pd').showPopover(); IG('el ultimo, encima', en('pd', 5, 5), 'pd'); $('pd').hidePopover(); D.close(); IG('cerrado', [P.getClientRects().length, D.open], [0, false]); });
+</script>

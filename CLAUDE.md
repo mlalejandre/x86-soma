@@ -586,6 +586,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   de respaldo van en `src/user/web_letras.c`, solo en el proceso del navegador, comprimidas  <!-- SOMA_976_EMOJI -->
 - **977** las cuentas de `crypto.subtle` van en `web_js_cripto.c` (`__cri`, que se borra antes de que corra la página) y los
   formatos y permisos en `web_js_cripto.js`. Una página nunca puede leer una clave no exportable  <!-- SOMA_977_CRIPTO -->
+- **978** el orden de pintado lo decide `web_orden.inc` (contextos de apilamiento); `pinta_capas` y `mira_capas` recorren la
+  misma lista, una para pintar y otra para el clic. Lo que tenga que salir por encima de toda la página va en `d->sup`
+  (`wd_encima`), nunca con un z-index grande. Si algo puede recibir clic o foco se pregunta a `wl_inerte`  <!-- SOMA_978_ORDEN
+  -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

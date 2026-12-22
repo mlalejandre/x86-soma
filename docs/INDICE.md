@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-791 documentos.
+792 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 978 | [menús, ventanas y avisos de las webs salen encima de lo que deben](PARCHE_978_ORDEN.md) |
 | 977 | [las webs pueden cifrar y firmar (crypto.subtle completo)](PARCHE_977_CRIPTO.md) |
 | 976 | [emoji en color y todos los símbolos en las webs](PARCHE_976_EMOJI.md) |
 | 975 | [escribir en los campos sin perder letras](PARCHE_975_RETOQUES.md) |

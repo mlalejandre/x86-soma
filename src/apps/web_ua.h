@@ -71,8 +71,11 @@ static const char web_ua_css[] =
     "q{quotes:none}\n"
     /* SOMA_971: popover y <dialog> modal: encima de todo */
     "[popover]{position:fixed;inset:0;width:fit-content;height:fit-content;margin:auto;border:3px solid;padding:0.25em;overflow:auto;color:#000;background:#fff;z-index:2147483646}\n"
-    "[popover]:not([soma-popover-abierto]){display:none}\n"
-    "[inert]{pointer-events:none;user-select:none}\n"   /* SOMA_188 */
+    "[popover]:not(:popover-open){display:none}\n"
+    "dialog{position:absolute;left:0;right:0;width:fit-content;height:fit-content;margin:auto;border:3px solid;padding:1em;background:#fff;color:#000}dialog:not([open]){display:none}\n"   /* SOMA_978 */
+    "dialog:modal{position:fixed;top:0;bottom:0;overflow:auto;max-width:calc(100% - 2em - 6px);max-height:calc(100% - 2em - 6px)}\n"
+    ":focus-visible{outline:2px solid #101010}dialog:focus-visible{outline:none}\n"
+    "[inert]{user-select:none}\n"   /* SOMA_188 */
 ;
 /* SOMA_181: valores de la hoja base anteriores al parche (se añaden detras con soma.weblayout=off) */
 static const char web_ua_css_legacy[] =
