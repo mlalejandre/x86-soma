@@ -70,8 +70,8 @@ enum { W3P_STATE = 0, W3P_FRAME = 1, W3P_SAVE = 2 /* SOMA_203: a = direccion en 
  * direccion (o se cambiaba de red), las paginas https seguian intentando la pasarela de QEMU en un equipo real. */
 #define W3_NET_MARCA 0x4E455431
 enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
-    W3C_INIT = 1,          /* a = {vw, vh, verificar_tls, ip, monton_MiB}; u64 = hora Unix (0 = desconocida); seed = 32 bytes al azar */
-    W3C_NAVIGATE,          /* a = {flags WPN_*}; datos = URL. SOMA_849_RED_ACTUAL: a[6] = IP actual si a[7] == W3_NET_MARCA (tambien en W3C_HISTORY) */
+    W3C_INIT = 1,          /* a = {vw, vh, verificar_tls, ip, monton_MiB, zona + 10, minutos si es manual}; u64 = hora Unix (0 = desconocida); seed = 32 bytes al azar */
+    W3C_NAVIGATE,          /* a = {flags WPN_*}; datos = URL. SOMA_849_RED_ACTUAL: a[6] = IP actual si a[7] == W3_NET_MARCA (tambien en W3C_HISTORY); SOMA_961: a[4] = zona + 10, a[5] = minutos si es manual, u64 = hora Unix */
     W3C_HISTORY,           /* a = {delta} */
     W3C_VIEWPORT,          /* a = {vw, vh} */
     W3C_SCROLL,            /* a = {sx, sy} posicion absoluta */

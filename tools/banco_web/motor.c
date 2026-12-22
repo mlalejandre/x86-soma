@@ -47,6 +47,7 @@ void net_client_unlock(void) {}
 void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); usleep(200); }   /* SOMA_960: como websvc: las descargas van en corrutinas de verdad */
 uint32_t tls_trust_gen(void) { return 0; }
 void tls_trust_setup(void) {}
+uint64_t web_epoch_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 size_t kheap_max_bytes(void) { return (size_t)768 << 20; }
 int dns_resolve(const char *h, uint8_t *ip, uint32_t ms)
 {
@@ -104,6 +105,7 @@ static int real(int argc, char **argv)
     if (!url) uso();
     char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
+    wjs_zona_pon(1, 0);        /* Europe/Madrid */
     P = wp_new(); if (!P) return 3;
     wp_set_viewport(P, w, h);
     uint64_t t0 = mono(); wp_navigate(P, u, WPN_NORMAL); consola();

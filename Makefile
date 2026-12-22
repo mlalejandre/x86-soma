@@ -569,7 +569,7 @@ OBJS_CORE += $(BUILD)/minero_libre.o   # SOMA_425_MINERO: lo libre de un volumen
 OBJS_CORE += $(BUILD)/ntfsw.o   # SOMA_428_NTFSW: escribir en NTFS con cuidado (para copiar a un disco de Windows)
 # SOMA_PARCHE_NAVEGADOR: motor web (HTML5/CSS3/JavaScript) para el navegador
 # SOMA_275_HTML: comprobador/empaquetador de webs (orden html y Programador)
-OBJS_CORE += $(BUILD)/htmlproj.o $(BUILD)/web_regex.o $(BUILD)/web_js_regex.o $(BUILD)/web_js_run.o $(BUILD)/web_js_co.o $(BUILD)/web_js_u16.o $(BUILD)/web_js_bin.o $(BUILD)/web_js_proxy.o $(BUILD)/web_js_big.o $(BUILD)/web_js_wasm.o $(BUILD)/web_js_worker.o $(BUILD)/web_js_atomics.o $(BUILD)/web_js_gc.o $(BUILD)/web_js_module.o $(BUILD)/web_js_lib.o $(BUILD)/web_js_lib2.o $(BUILD)/web_js_lib3.o $(BUILD)/web_js_lib4.o $(BUILD)/web_js_parse.o $(BUILD)/web_js_api.o $(BUILD)/web_js_dom.o $(BUILD)/web_js_canvas.o $(BUILD)/web_f64.o $(BUILD)/web_net.o $(BUILD)/web_html.o $(BUILD)/web_css.o $(BUILD)/web_layout.o $(BUILD)/web_font.o $(BUILD)/web_img_sbx.o $(BUILD)/web_inflate_sbx.o $(BUILD)/web_net_sbx.o $(BUILD)/web_page.o
+OBJS_CORE += $(BUILD)/htmlproj.o $(BUILD)/web_regex.o $(BUILD)/web_js_regex.o $(BUILD)/web_js_run.o $(BUILD)/web_js_co.o $(BUILD)/web_js_u16.o $(BUILD)/web_js_bin.o $(BUILD)/web_js_proxy.o $(BUILD)/web_js_big.o $(BUILD)/web_js_wasm.o $(BUILD)/web_js_worker.o $(BUILD)/web_js_zona.o $(BUILD)/web_js_atomics.o $(BUILD)/web_js_gc.o $(BUILD)/web_js_module.o $(BUILD)/web_js_lib.o $(BUILD)/web_js_lib2.o $(BUILD)/web_js_lib3.o $(BUILD)/web_js_lib4.o $(BUILD)/web_js_parse.o $(BUILD)/web_js_api.o $(BUILD)/web_js_dom.o $(BUILD)/web_js_canvas.o $(BUILD)/web_f64.o $(BUILD)/web_net.o $(BUILD)/web_html.o $(BUILD)/web_css.o $(BUILD)/web_layout.o $(BUILD)/web_font.o $(BUILD)/web_img_sbx.o $(BUILD)/web_inflate_sbx.o $(BUILD)/web_net_sbx.o $(BUILD)/web_page.o
 $(BUILD)/web_css.o: src/apps/web_color.inc
 # PARCHE 138: en x86_64 los decodificadores de imagen (web_img, web_jpeg, bmp_dec) NO se enlazan en el kernel: viven en el servicio
 # aislado imgdec.elf (ring 3). En aarch64 (sin EL0 todavia) se enlazan y web_img_sbx.c los llama directamente.
@@ -1026,6 +1026,7 @@ test:
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_f64_200.c src/apps/web_f64.c -o build/tests/test_f64_200
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_http_201.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/fuzz_http_201
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_origen_390.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_origen_390      # SOMA_390_NAVEGADOR_ORIGEN
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_galletas_961.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_galletas_961      # SOMA_961_GALLETAS
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_hora_red_587.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_hora_red_587      # SOMA_587_HORA_RED
 	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_bt_590.c src/core/bt_le.c src/core/hid_proto.c src/core/crypto.c src/core/x509.c src/core/tlscrypto.c -o build/tests/test_bt_590      # SOMA_590_BLUETOOTH_LE
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 tests/test_sbx_ref.c src/apps/web_img.c src/apps/bmp_dec.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/pdf.c -o build/tests/test_sbx_ref
@@ -1485,6 +1486,7 @@ test:
 	./build/tests/test_f64_200
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_http_201 3000 1
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_origen_390
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_galletas_961
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_hora_red_587
 	./build/tests/test_bt_590
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_buscador_612.c -o build/tests/test_buscador_612 && ./build/tests/test_buscador_612   # SOMA_612_BUSQUEDA

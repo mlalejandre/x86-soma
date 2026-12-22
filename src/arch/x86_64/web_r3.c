@@ -20,6 +20,8 @@
 #include "net.h"
 #include "tls13.h"
 #include "tls_trust.h"
+#include "hora.h"
+#include "zona.h"
 
 uint64_t timer_get_uptime_ms(void);
 #include "progz.h"
@@ -171,10 +173,10 @@ int web_r3_start(int vw, int vh)
     }
     if (idx < 0) { kprint("[WEB-R3] no se pudo lanzar el proceso del navegador (error "); kprint_dec((uint32_t)(-err)); kprint(")\n"); teardown(); return -1; }
     g_idx = idx; g_up = 1; g_starts++; g_last_sys = timer_get_uptime_ms(); g_in_wait = 0;
-    int32_t a[5] = { vw, vh, tls13_verify, (int32_t)(((uint32_t)net_ip[0] << 24) | ((uint32_t)net_ip[1] << 16) | ((uint32_t)net_ip[2] << 8) | net_ip[3]),
-                     (int32_t)(g_heap_bytes >> 20) };
+    int32_t a[7] = { vw, vh, tls13_verify, (int32_t)(((uint32_t)net_ip[0] << 24) | ((uint32_t)net_ip[1] << 16) | ((uint32_t)net_ip[2] << 8) | net_ip[3]),
+                     (int32_t)(g_heap_bytes >> 20), hora_zona() + 10, hora_manual() };   /* SOMA_961: la zona horaria, para Date */
     tls_trust_setup();
-    uint32_t s = web_r3_send(W3C_INIT, a, 5, 0, 0);
+    uint32_t s = web_r3_send(W3C_INIT, a, 7, 0, 0);
     if (!s || web_r3_wait(s, 5000) != 1) { kprint("[WEB-R3] el proceso del navegador no arranca\n"); web_r3_stop(); return -1; }
     return 0;
 }
@@ -197,7 +199,7 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
         memset(c->a, 0, sizeof c->a);
         for (int i = 0; i < na && i < 8; i++) c->a[i] = a[i];
         if (op == W3C_NAVIGATE || op == W3C_HISTORY) {   /* SOMA_849_RED_ACTUAL: la direccion de red de ahora (W3_NET_MARCA en a[7]) */
-            c->a[6] = (int32_t)(((uint32_t)net_ip[0] << 24) | ((uint32_t)net_ip[1] << 16) | ((uint32_t)net_ip[2] << 8) | net_ip[3]); c->a[7] = W3_NET_MARCA;
+            c->a[6] = (int32_t)(((uint32_t)net_ip[0] << 24) | ((uint32_t)net_ip[1] << 16) | ((uint32_t)net_ip[2] << 8) | net_ip[3]); c->a[7] = W3_NET_MARCA; c->a[4] = hora_zona() + 10; c->a[5] = hora_manual();   /* SOMA_961 */
         }
         q_t++;
         uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_wake(tid);
@@ -366,6 +368,7 @@ static int64_t entrega_orden(void)
     memset(&hd, 0, sizeof hd);
     hd.magic = W3_MAGIC; hd.seq = c->seq; hd.op = c->op; hd.len = c->len; memcpy(hd.a, c->a, sizeof hd.a);
     if (c->op == W3C_INIT) { struct tls_trust_info ti; tls_trust_get_info(&ti); hd.u64 = ti.now; }
+    if (c->op == W3C_NAVIGATE || c->op == W3C_HISTORY) { int64_t s = hora_utc_seg(); if (s > 1735689600) hd.u64 = (uint64_t)s; }   /* SOMA_961: la hora de ahora (si el reloj esta puesto) */
     rng_bytes(hd.seed, sizeof hd.seed);
     int bad = in_write(0, &hd, sizeof hd) || (c->len && in_write(sizeof hd, c->data, c->len)) || in_write(sizeof hd + c->len, &zero, 1);
     if (c->data) kfree(c->data);

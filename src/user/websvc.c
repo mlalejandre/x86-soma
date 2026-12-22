@@ -140,6 +140,8 @@ void rng_bytes(void *out, size_t n)
 uint8_t net_ip[4];
 int bootinfo_disabled(const char *f) { (void)f; return 0; }
 static uint64_t s_unix0, s_up0;
+/* SOMA_961_GALLETAS: Date.now(): sin esto valia la de repuesto de web_js_api.c, 1 de enero de 2026 mas lo que lleve encendido */
+uint64_t web_epoch_ms(void) { return s_unix0 ? s_unix0 * 1000 + (timer_get_uptime_ms() - s_up0) : 1767225600000ull + timer_get_uptime_ms(); }
 static uint64_t unix_now(void) { return s_unix0 ? s_unix0 + (timer_get_uptime_ms() - s_up0) / 1000 : 0; }
 /* SOMA_343_DESCARGAS: "generacion" de la confianza (autoridades del usuario y verificar si/no). Una conexion TLS guardada para reutilizarla
  * solo sirve mientras no cambie: si el usuario quita una autoridad, la siguiente peticion abre otra conexion y vuelve a comprobar. */
@@ -375,8 +377,8 @@ static void save_state(void)
     if (!P || (wn_cookie_gen() == s_sv_ck && wp_store_gen() == s_sv_st) || now - s_sv_ms < 1000) return;
     s_sv_ms = now;
     struct wb b = { 0, 0, 0, 0 }; uint32_t hd[2] = { W3_SAVE_MAGIC, 0 };
-    uint8_t *ck = (uint8_t *)kmalloc(64u << 10); if (!ck) return;
-    hd[1] = wn_cookie_export(ck, 64u << 10);
+    uint32_t cn = wn_cookie_export(0, 0); uint8_t *ck = (uint8_t *)kmalloc(cn); if (!ck) return;          /* SOMA_961: lo que ocupe */
+    hd[1] = wn_cookie_export(ck, cn);
     wb_addn(&b, (const char *)hd, 8); wb_addn(&b, (const char *)ck, hd[1]); kfree(ck);
     wp_store_export(P, &b);
     if (!b.err && b.p && b.len <= W3_SAVE_MAX && ws3(SYS_WEB_POST, W3P_SAVE, (long)(uintptr_t)b.p, (long)b.len) == 0) { s_sv_ck = wn_cookie_gen(); s_sv_st = wp_store_gen(); }
@@ -412,7 +414,7 @@ static void run_cmd(void)
     reseed(C->seed);
     S->reply_len = 0; S->reply_status = 0; S->blob_len = 0; S->blob_va = 0;
     if (C->op == W3C_INIT) {
-        s_unix0 = C->u64; s_up0 = timer_get_uptime_ms(); tls13_verify = a[2];
+        s_unix0 = C->u64; s_up0 = timer_get_uptime_ms(); tls13_verify = a[2]; if (a[5]) wjs_zona_pon(a[5] - 10, a[6]);
         if (a[4] > 0 && (uint64_t)a[4] << 20 <= W3_HEAP_MAX && W3_HEAP_VA + ((uint64_t)a[4] << 20) > h_end)
             h_end = W3_HEAP_VA + ((uint64_t)a[4] << 20);             /* SOMA_341_NAVEGADOR_MEMORIA: solo crece (lo ya repartido sigue dentro) */
         net_ip[0] = (uint8_t)(a[3] >> 24); net_ip[1] = (uint8_t)(a[3] >> 16); net_ip[2] = (uint8_t)(a[3] >> 8); net_ip[3] = (uint8_t)a[3];
@@ -420,6 +422,8 @@ static void run_cmd(void)
         if (!P) ws_exit(-79);
         wp_set_viewport(P, a[0], a[1]);
     } else if (P && (C->op == W3C_NAVIGATE || C->op == W3C_HISTORY) && a[7] == W3_NET_MARCA) {   /* SOMA_849_RED_ACTUAL */
+        if (C->u64) { s_unix0 = C->u64; s_up0 = timer_get_uptime_ms(); }          /* SOMA_961: la hora y la zona de ahora (pudo ponerse por la red despues) */
+        if (a[4]) wjs_zona_pon(a[4] - 10, a[5]);
         net_ip[0] = (uint8_t)((uint32_t)a[6] >> 24); net_ip[1] = (uint8_t)((uint32_t)a[6] >> 16); net_ip[2] = (uint8_t)((uint32_t)a[6] >> 8); net_ip[3] = (uint8_t)a[6];
     }
     if (C->op != W3C_INIT && P) switch (C->op) {

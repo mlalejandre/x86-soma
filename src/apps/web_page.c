@@ -74,7 +74,24 @@ void wd_decode_entities(const char *s, uint32_t n, struct wb *out);
 static uint64_t now_ms(void) { return web_now_ms(); }
 
 /* ------------------------------------------------------------ almacenamiento web (localStorage persistente en memoria, sessionStorage por pagina) */
-struct wp_store { char *k[160]; char *v[160]; int n; uint32_t bytes; };
+/* SOMA_961_GALLETAS: antes 160 claves para todas las webs juntas, 2 MiB en total y la clave cortada a unos 80 caracteres: una aplicacion
+ * que guarda ahi su sesion la perdia sin saberlo. Ahora crece, con el limite de la copia que guarda el nucleo (W3_SAVE_MAX), y al
+ * llenarse da el error de siempre (QuotaExceededError) */
+#define ST_MAX_N 6000
+#define ST_MAX_B (3500u << 10)
+#define ST_MAX_K 1100
+struct wp_store { char **k, **v; int n, cap; uint32_t bytes; };
+static int store_sitio(struct wp_store *s)
+{
+    if (s->n < s->cap) return 1;
+    if (s->n >= ST_MAX_N) return 0;
+    int c = s->cap ? s->cap * 2 : 32; char **k = (char **)kmalloc(sizeof *k * (uint32_t)c), **v = (char **)kmalloc(sizeof *v * (uint32_t)c);
+    if (!k || !v) { if (k) kfree(k); if (v) kfree(v); return 0; }
+    if (s->n) { memcpy(k, s->k, sizeof *k * (uint32_t)s->n); memcpy(v, s->v, sizeof *v * (uint32_t)s->n); }
+    if (s->k) kfree(s->k);
+    if (s->v) kfree(s->v);
+    s->k = k; s->v = v; s->cap = c; return 1;
+}
 static struct wp_store g_local;
 static uint32_t g_store_gen;                        /* SOMA_203: cambia con cada escritura en localStorage o sessionStorage */
 
@@ -83,8 +100,9 @@ static void store_clear(struct wp_store *s) { for (int i = 0; i < s->n; i++) { k
 
 static const char *store_op(struct wp_store *s, const char *origin, const char *key, const char *val, int op)
 {
-    char full[200]; uint32_t ol = wu_strlen(origin); if (ol > 120) ol = 120;
-    memcpy(full, origin, ol); full[ol++] = 1;
+    char full[ST_MAX_K]; uint32_t ol = wu_strlen(origin); if (ol > 120) ol = 120;
+    memcpy(full, origin, ol); full[ol++] = 1; full[ol] = 0;      /* SOMA_961: faltaba el 0 final: length y clear miraban lo que hubiera en la pila */
+    if (op == 5) { static char t[16]; int c = 0; for (int i = 0; i < s->n; i++) c += wu_starts(s->k[i], full); wu_itoa(c, t); return t; }   /* cuantas */
     if (op == 1 || op == 2 || op == 3) g_store_gen++;       /* SOMA_203 */
     if (op == 3) {                                  /* clear: solo las claves de este origen */
         for (int i = s->n - 1; i >= 0; i--) if (wu_starts(s->k[i], full) ) { s->bytes -= wu_strlen(s->k[i]) + wu_strlen(s->v[i]); kfree(s->k[i]); kfree(s->v[i]); s->n--; s->k[i] = s->k[s->n]; s->v[i] = s->v[s->n]; }
@@ -101,9 +119,9 @@ static const char *store_op(struct wp_store *s, const char *origin, const char *
     if (op == 2) { if (idx >= 0) { s->bytes -= wu_strlen(s->k[idx]) + wu_strlen(s->v[idx]); kfree(s->k[idx]); kfree(s->v[idx]); s->n--; s->k[idx] = s->k[s->n]; s->v[idx] = s->v[s->n]; } return 0; }
     /* set */
     uint32_t vl = wu_strlen(val);
-    if (vl > (256u << 10)) return 0;
+    if (vl > ST_MAX_B || wu_strlen(key) + ol + 1 >= sizeof full) return 0;
     if (idx >= 0) { char *nv = sdup(val); if (!nv) return 0; s->bytes = s->bytes - wu_strlen(s->v[idx]) + vl; kfree(s->v[idx]); s->v[idx] = nv; return 0; }
-    if (s->n >= 160 || s->bytes + vl > (2u << 20)) return 0;
+    if (s->bytes + vl > ST_MAX_B || !store_sitio(s)) return 0;
     char *nk = sdup(full), *nv = sdup(val); if (!nk || !nv) { if (nk) kfree(nk); if (nv) kfree(nv); return 0; }
     s->k[s->n] = nk; s->v[s->n] = nv; s->n++; s->bytes += wu_strlen(nk) + vl;
     return 0;
@@ -121,13 +139,13 @@ void wp_store_export(const struct wpage *p, struct wb *o) { store_put(&g_local, 
 static int store_get(struct wp_store *s, const uint8_t *d, uint32_t len, uint32_t *pos)
 {
     uint32_t n; if (len - *pos < 4) return -1;
-    memcpy(&n, d + *pos, 4); *pos += 4; if (n > 160) return -1;
+    memcpy(&n, d + *pos, 4); *pos += 4; if (n > ST_MAX_N) return -1;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t lk, lv; if (len - *pos < 8) return -1;
         memcpy(&lk, d + *pos, 4); memcpy(&lv, d + *pos + 4, 4); *pos += 8;
-        if (lk == 0 || lk >= 200 || lv > (256u << 10) || len - *pos < lk || len - *pos - lk < lv) return -1;
+        if (lk == 0 || lk >= ST_MAX_K || lv > ST_MAX_B || len - *pos < lk || len - *pos - lk < lv) return -1;
         const char *ks = (const char *)d + *pos, *vs = ks + lk; *pos += lk + lv;
-        if (!s || s->n >= 160 || s->bytes + lk + lv > (2u << 20)) continue;
+        if (!s || s->bytes + lk + lv > ST_MAX_B || !store_sitio(s)) continue;
         char *nk = (char *)kmalloc(lk + 1), *nv = (char *)kmalloc(lv + 1);
         if (!nk || !nv) { if (nk) kfree(nk); if (nv) kfree(nv); return -1; }
         memcpy(nk, ks, lk); nk[lk] = 0; memcpy(nv, vs, lv); nv[lv] = 0;
@@ -2255,7 +2273,7 @@ static int dyn_scripts_pump(struct wpage *p, uint32_t budget_ms)
 static void host_history(void *ud, int delta) { struct wpage *p = (struct wpage *)ud; p->nav_delta = delta; p->nav_mode = 5; p->nav_pending = 1; }
 static void host_alert(void *ud, const char *msg) { struct wpage *p = (struct wpage *)ud; wu_copy(p->alert_msg, msg, sizeof p->alert_msg); p->alert_pending = 1; }
 static const char *host_get_cookie(void *ud, char *buf, uint32_t max) { struct wpage *p = (struct wpage *)ud; wn_cookie_header(p->url, buf, max, 1); return buf; }
-static void host_set_cookie(void *ud, const char *c) { struct wpage *p = (struct wpage *)ud; wn_cookie_store(p->url, c); }
+static void host_set_cookie(void *ud, const char *c) { struct wpage *p = (struct wpage *)ud; wn_cookie_store_js(p->url, c); }
 static const char *host_storage(void *ud, int local, const char *key, const char *val, int op)
 {
     struct wpage *p = (struct wpage *)ud; char origin[160]; wn_url_origin(p->url, origin, sizeof origin);
@@ -3661,8 +3679,7 @@ int wp_privado(struct wpage *p, int on)
     if (on) {
         /* SOMA_943_PRIVADO_SEGURO: solo se borra lo normal si quedo guardado entero (cookies y almacenamiento). Antes, sin memoria
          * para la copia, se entraba igual: se borraban las cookies normales y al salir no habia nada que devolver. */
-        g_priv_ck = (uint8_t *)kmalloc(64u << 10);
-        g_priv_ckn = g_priv_ck ? wn_cookie_export(g_priv_ck, 64u << 10) : 0;
+        { uint32_t n = wn_cookie_export(0, 0); g_priv_ck = (uint8_t *)kmalloc(n); g_priv_ckn = g_priv_ck ? wn_cookie_export(g_priv_ck, n) : 0; }
         memset(&g_priv_st, 0, sizeof g_priv_st);
         if (g_priv_ckn) wp_store_export(p, &g_priv_st);
         if (!g_priv_ckn || g_priv_st.err) {

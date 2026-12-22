@@ -287,31 +287,32 @@ static const char *DAYF[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thurs
 static int parse_date(const char *s, int64_t *out)
 {
     const char *p = s; while (wu_isspace(*p)) p++;
-    int64_t y = 0, mo = 1, d = 1, h = 0, mi = 0, sec = 0, ms = 0; int tz = 0; int neg = 0;
+    int64_t y = 0, mo = 1, d = 1, h = 0, mi = 0, sec = 0, ms = 0; int tz = 0; int neg = 0; int con_tz = 0;
     if (wu_isdigit(p[0]) && wu_isdigit(p[1]) && wu_isdigit(p[2]) && wu_isdigit(p[3]) && (p[4] == '-' || p[4] == 0 || p[4] == 'T' || p[4] == '/')) {   /* ISO */
         y = wu_atoi(p); p += 4;
         if (*p == '-' || *p == '/') { p++; mo = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '-' || *p == '/') { p++; d = wu_atoi(p); while (wu_isdigit(*p)) p++; } }
+        con_tz = s[wu_isspace(*s) ? 5 : 4] != '/' && !((*p == 'T' || *p == ' ') && wu_isdigit(p[1]));
         if (*p == 'T' || *p == ' ') { p++; h = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; mi = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; sec = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '.') { p++; int dg = 0; ms = 0; while (wu_isdigit(*p)) { if (dg < 3) { ms = ms * 10 + (*p - '0'); dg++; } p++; } while (dg++ < 3) ms *= 10; } } } }
-        if (*p == 'Z') p++; else if (*p == '+' || *p == '-') { neg = *p == '-'; p++; int th = wu_atoi(p); p += 2; if (*p == ':') p++; int tm = wu_atoi(p); tz = (th * 60 + tm) * (neg ? -1 : 1); }
-        *out = ms_from_parts(y, mo - 1, d, h, mi, sec, ms) - (int64_t)tz * 60000; return 1;
+        if (*p == 'Z' || *p == 'z') { p++; con_tz = 1; } else if (*p == '+' || *p == '-') { con_tz = 1; neg = *p == '-'; p++; int th = wu_atoi(p); p += 2; if (*p == ':') p++; int tm = wu_atoi(p); tz = (th * 60 + tm) * (neg ? -1 : 1); }
+        *out = con_tz ? ms_from_parts(y, mo - 1, d, h, mi, sec, ms) - (int64_t)tz * 60000 : js_zona_a_utc(ms_from_parts(y, mo - 1, d, h, mi, sec, ms)); return 1;   /* SOMA_961: con hora y sin zona, hora local; solo la fecha, UTC */
     }
     /* "Mon, 02 Jan 2006 15:04:05 GMT" / "January 2, 2006 10:00:00" / "2 January 2006" / "12/31/2020" */
     int have_m = 0, have_y = 0, have_d = 0; int num[6], nn = 0; (void)have_d;
     while (*p) {
-        if (wu_isalpha(*p)) { const char *w = p; while (wu_isalpha(*p)) p++; uint32_t l = (uint32_t)(p - w); for (int i = 0; i < 12; i++) if (l >= 3 && wu_strnieq(w, MON[i], 3)) { mo = i + 1; have_m = 1; } if ((l == 3 || l == 1) && (wu_strnieq(w, "gmt", 3) || wu_strnieq(w, "utc", 3) || wu_strnieq(w, "z", 1))) {} if (l == 2 && wu_strnieq(w, "pm", 2) && h < 12) h += 12; if (l == 2 && wu_strnieq(w, "am", 2) && h == 12) h = 0; }
+        if (wu_isalpha(*p)) { const char *w = p; while (wu_isalpha(*p)) p++; uint32_t l = (uint32_t)(p - w); for (int i = 0; i < 12; i++) if (l >= 3 && wu_strnieq(w, MON[i], 3)) { mo = i + 1; have_m = 1; } if ((l == 3 || l == 1) && (wu_strnieq(w, "gmt", 3) || wu_strnieq(w, "utc", 3) || wu_strnieq(w, "z", 1))) con_tz = 1; if (l == 2 && wu_strnieq(w, "pm", 2) && h < 12) h += 12; if (l == 2 && wu_strnieq(w, "am", 2) && h == 12) h = 0; }
         else if (wu_isdigit(*p)) {
             int v = wu_atoi(p); const char *st = p; while (wu_isdigit(*p)) p++;
             if (*p == ':') { h = v; p++; mi = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; sec = wu_atoi(p); while (wu_isdigit(*p)) p++; } }
             else if (*p == '/' && nn == 0) { mo = v; have_m = 1; p++; d = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '/') { p++; y = wu_atoi(p); have_y = 1; while (wu_isdigit(*p)) p++; } }
             else if (p - st >= 3) { y = v; have_y = 1; } else if (nn < 6) num[nn++] = v;
         }
-        else if ((*p == '+' || *p == '-') && wu_isdigit(p[1]) && have_y) { neg = *p == '-'; p++; int v = wu_atoi(p); tz = ((v / 100) * 60 + v % 100) * (neg ? -1 : 1); while (wu_isdigit(*p)) p++; }
+        else if ((*p == '+' || *p == '-') && wu_isdigit(p[1]) && have_y) { con_tz = 1; neg = *p == '-'; p++; int v = wu_atoi(p); tz = ((v / 100) * 60 + v % 100) * (neg ? -1 : 1); while (wu_isdigit(*p)) p++; }
         else p++;
     }
     if (nn > 0) d = num[0];
     if (!have_y && nn > 1) { y = num[1] < 100 ? 2000 + num[1] : num[1]; have_y = 1; }
     if (!have_y || !have_m) return 0;
-    *out = ms_from_parts(y, mo - 1, d, h, mi, sec, 0) - (int64_t)tz * 60000; return 1;
+    *out = con_tz ? ms_from_parts(y, mo - 1, d, h, mi, sec, 0) - (int64_t)tz * 60000 : js_zona_a_utc(ms_from_parts(y, mo - 1, d, h, mi, sec, 0)); return 1;
 }
 enum { D_NOW, D_PARSE, D_UTC };
 static f64 tv(jv t) { return t.u.o->u.date.t; }
@@ -336,7 +337,7 @@ static jv date_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     f64 v[7] = { 0, 0, F64_ONE, 0, 0, 0, 0 }; for (int i = 0; i < 7 && i < argc; i++) v[i] = js_tonum(rt, args[i]);
     for (int i = 0; i < 7; i++) if (!f64_is_finite(v[i])) return date_new(rt, F64_NAN, proto);
     int64_t y = f64_to_i64(v[0]); if (y >= 0 && y <= 99) y += 1900;
-    return date_new(rt, f64_from_i64(ms_from_parts(y, f64_to_i64(v[1]), f64_to_i64(v[2]), f64_to_i64(v[3]), f64_to_i64(v[4]), f64_to_i64(v[5]), f64_to_i64(v[6]))), proto);
+    return date_new(rt, time_clip(f64_from_i64(js_zona_a_utc(ms_from_parts(y, f64_to_i64(v[1]), f64_to_i64(v[2]), f64_to_i64(v[3]), f64_to_i64(v[4]), f64_to_i64(v[5]), f64_to_i64(v[6]))))), proto);
 }
 static jv date_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -346,6 +347,7 @@ static jv date_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     int64_t y = f64_to_i64(v[0]); if (y >= 0 && y <= 99) y += 1900;
     return jint(ms_from_parts(y, f64_to_i64(v[1]), f64_to_i64(v[2]), f64_to_i64(v[3]), f64_to_i64(v[4]), f64_to_i64(v[5]), f64_to_i64(v[6])));
 }
+#define DUTC 64
 enum { DG_TIME, DG_YEAR, DG_MONTH, DG_DATE, DG_DAY, DG_HOURS, DG_MIN, DG_SEC, DG_MS, DS_TIME, DS_YEAR, DS_MONTH, DS_DATE, DS_HOURS, DS_MIN, DS_SEC, DS_MS, DT_ISO, DT_TOSTRING, DT_DATESTR, DT_TIMESTR, DT_LOCALE, DT_LOCALEDATE, DT_LOCALETIME, DT_TZO, DT_UTCSTR, DT_JSON };
 static void p2(struct wb *b, int v) { wb_addc(b, (char)('0' + v / 10 % 10)); wb_addc(b, (char)('0' + v % 10)); }
 /* SOMA_349_NAVEGADOR_MEDIDAS: toLocaleString/DateString/TimeString (y por ellas Intl.DateTimeFormat) con las opciones de ECMA-402: solo los componentes
@@ -419,9 +421,16 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (thisv.t != JT_OBJ || thisv.u.o->cls != JC_DATE) js_throw_err(rt, E_TYPE, "this no es un objeto Date");
     f64 t = tv(thisv); struct dt d; int valid = !f64_is_nan(t);
-    if (valid) dt_from_ms(f64_to_i64(t), &d);
+    /* SOMA_961_GALLETAS: magic + DUTC = la version UTC del metodo; las demas, en la zona de SOMA (o la de options.timeZone) */
+    int utc = (magic & DUTC) != 0 || magic == DT_ISO || magic == DT_JSON || magic == DT_UTCSTR; magic &= DUTC - 1; int64_t zo = 0;
+    if (valid && !utc) {
+        const char *id = 0; int bien = 1;
+        if (magic == DT_LOCALE || magic == DT_LOCALEDATE || magic == DT_LOCALETIME) { jv o = ARG(1); if (o.t == JT_OBJ) { jv z = js_get_c(rt, o, "timeZone"); if (z.t == JT_STR) id = z.u.s->d; } }
+        zo = js_zona_ms(f64_to_i64(t), id, &bien); if (!bien) js_throw_err(rt, E_RANGE, "Invalid time zone specified: %s", id);
+    }
+    if (valid) dt_from_ms(f64_to_i64(t) + zo, &d);
     if (magic <= DG_MS || magic == DT_TZO) {
-        if (magic == DT_TZO) return jint(0);
+        if (magic == DT_TZO) return valid ? jint(-zo / 60000) : jnum(F64_NAN);
         if (!valid) return jnum(F64_NAN);
         switch (magic) { case DG_TIME: return jnum(t); case DG_YEAR: return jint(d.y); case DG_MONTH: return jint(d.mo - 1); case DG_DATE: return jint(d.d); case DG_DAY: return jint(d.wd); case DG_HOURS: return jint(d.h); case DG_MIN: return jint(d.mi); case DG_SEC: return jint(d.s); default: return jint(d.ms); }
     }
@@ -431,7 +440,7 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         int64_t v[7] = { d.y, d.mo - 1, d.d, d.h, d.mi, d.s, d.ms };
         int base = magic == DS_YEAR ? 0 : magic == DS_MONTH ? 1 : magic == DS_DATE ? 2 : magic == DS_HOURS ? 3 : magic == DS_MIN ? 4 : magic == DS_SEC ? 5 : 6;
         for (int i = 0; i < argc && base + i < 7; i++) { f64 n = js_tonum(rt, args[i]); if (!f64_is_finite(n)) { thisv.u.o->u.date.t = F64_NAN; return jnum(F64_NAN); } v[base + i] = f64_to_i64(n); if (i >= (magic == DS_YEAR ? 3 : magic == DS_MONTH ? 2 : magic == DS_HOURS ? 4 : magic == DS_MIN ? 3 : magic == DS_SEC ? 2 : 1) - 1 + 1 && 0) break; }
-        thisv.u.o->u.date.t = f64_from_i64(ms_from_parts(v[0], v[1], v[2], v[3], v[4], v[5], v[6])); return jnum(thisv.u.o->u.date.t);
+        { int64_t n = ms_from_parts(v[0], v[1], v[2], v[3], v[4], v[5], v[6]); thisv.u.o->u.date.t = time_clip(f64_from_i64(utc ? n : js_zona_a_utc(n))); } return jnum(thisv.u.o->u.date.t);
     }
     if (!valid) { if (magic == DT_ISO) js_throw_err(rt, E_RANGE, "Fecha invalida"); if (magic == DT_JSON) return jnull(); return jstrv(js_intern_c(rt, "Invalid Date")); }
     struct wb b = {0};
@@ -439,11 +448,18 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case DT_ISO: case DT_JSON: { char y[24]; int l = wu_itoa(d.y, y); for (int i = l; i < 4; i++) wb_addc(&b, '0'); wb_addn(&b, y, (uint32_t)l); wb_addc(&b, '-'); p2(&b, d.mo); wb_addc(&b, '-'); p2(&b, d.d); wb_addc(&b, 'T'); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_addc(&b, '.'); wb_addc(&b, (char)('0' + d.ms / 100)); p2(&b, d.ms % 100); wb_addc(&b, 'Z'); break; }
     case DT_UTCSTR: wb_add(&b, DAY[d.wd]); wb_add(&b, ", "); p2(&b, d.d); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); wb_addint(&b, d.y); wb_addc(&b, ' '); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT"); break;
     case DT_DATESTR: wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); wb_addint(&b, d.y); break;
-    case DT_TIMESTR: p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT+0000 (UTC)"); break;
-    case DT_TOSTRING: wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); wb_addint(&b, d.y); wb_addc(&b, ' '); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT+0000 (UTC)"); break;
+    case DT_TIMESTR: case DT_TOSTRING: {
+        if (magic == DT_TOSTRING) { wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); wb_addint(&b, d.y); wb_addc(&b, ' '); }
+        int m = (int)(zo / 60000), a = m < 0 ? -m : m; p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s);
+        wb_add(&b, m < 0 ? " GMT-" : " GMT+"); p2(&b, a / 60); p2(&b, a % 60); wb_add(&b, " ("); wb_add(&b, js_zona_id()); wb_addc(&b, ')'); break; }
     case DT_LOCALE: case DT_LOCALEDATE: case DT_LOCALETIME: dt_locale349(rt, &b, &d, magic, ARG(0), ARG(1)); break;
     }
     jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);
+}
+static jv zona_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)   /* __tz() -> la zona; __tz(id, ms) -> minutos sobre UTC o null */
+{
+    if (argc < 1) return jstrv(js_intern_c(rt, js_zona_id()));
+    int bien = 0; int64_t m = js_zona_ms(argc > 1 ? f64_to_i64(js_tonum(rt, args[1])) : (int64_t)web_epoch_ms(), js_tostr(rt, args[0])->d, &bien); return bien ? jint(m / 60000) : jnull();
 }
 static jv date_toprim(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -485,12 +501,13 @@ void js_lib_numbers_init(struct jrt *rt)
     jobj *j = js_obj_new(rt, rt->p_object); js_def(rt, rt->global, js_intern_c(rt, "JSON"), jobjv(j), 0); js_method(rt, j, "parse", json_parse_fn, 2, 0); js_method(rt, j, "stringify", json_str_fn, 3, 0);
     jobj *dc = mkctor3(rt, "Date", date_ctor, 7, 0, rt->p_date); js_method(rt, dc, "now", date_static, 0, D_NOW); js_method(rt, dc, "parse", date_static, 1, D_PARSE); js_method(rt, dc, "UTC", date_static, 7, D_UTC);
     static const struct { const char *n; int m; } DM[] = { { "getTime", DG_TIME }, { "valueOf", DG_TIME }, { "getFullYear", DG_YEAR }, { "getMonth", DG_MONTH }, { "getDate", DG_DATE }, { "getDay", DG_DAY }, { "getHours", DG_HOURS }, { "getMinutes", DG_MIN }, { "getSeconds", DG_SEC }, { "getMilliseconds", DG_MS },
-        { "getUTCFullYear", DG_YEAR }, { "getUTCMonth", DG_MONTH }, { "getUTCDate", DG_DATE }, { "getUTCDay", DG_DAY }, { "getUTCHours", DG_HOURS }, { "getUTCMinutes", DG_MIN }, { "getUTCSeconds", DG_SEC }, { "getUTCMilliseconds", DG_MS },
+        { "getUTCFullYear", DG_YEAR | DUTC }, { "getUTCMonth", DG_MONTH | DUTC }, { "getUTCDate", DG_DATE | DUTC }, { "getUTCDay", DG_DAY | DUTC }, { "getUTCHours", DG_HOURS | DUTC }, { "getUTCMinutes", DG_MIN | DUTC }, { "getUTCSeconds", DG_SEC | DUTC }, { "getUTCMilliseconds", DG_MS | DUTC },
         { "setTime", DS_TIME }, { "setFullYear", DS_YEAR }, { "setMonth", DS_MONTH }, { "setDate", DS_DATE }, { "setHours", DS_HOURS }, { "setMinutes", DS_MIN }, { "setSeconds", DS_SEC }, { "setMilliseconds", DS_MS },
-        { "setUTCFullYear", DS_YEAR }, { "setUTCMonth", DS_MONTH }, { "setUTCDate", DS_DATE }, { "setUTCHours", DS_HOURS }, { "setUTCMinutes", DS_MIN }, { "setUTCSeconds", DS_SEC }, { "setUTCMilliseconds", DS_MS },
+        { "setUTCFullYear", DS_YEAR | DUTC }, { "setUTCMonth", DS_MONTH | DUTC }, { "setUTCDate", DS_DATE | DUTC }, { "setUTCHours", DS_HOURS | DUTC }, { "setUTCMinutes", DS_MIN | DUTC }, { "setUTCSeconds", DS_SEC | DUTC }, { "setUTCMilliseconds", DS_MS | DUTC },
         { "toISOString", DT_ISO }, { "toJSON", DT_JSON }, { "toString", DT_TOSTRING }, { "toDateString", DT_DATESTR }, { "toTimeString", DT_TIMESTR }, { "toLocaleString", DT_LOCALE }, { "toLocaleDateString", DT_LOCALEDATE }, { "toLocaleTimeString", DT_LOCALETIME },
         { "getTimezoneOffset", DT_TZO }, { "toUTCString", DT_UTCSTR }, { "toGMTString", DT_UTCSTR }, { 0, 0 } };
     for (int i = 0; DM[i].n; i++) js_method(rt, rt->p_date, DM[i].n, date_proto, 1, DM[i].m);
+    js_method(rt, rt->global, "__tz", zona_fn, 2, 0);
     js_def(rt, rt->p_date, js_intern_c(rt, "@@toPrimitive"), jobjv(js_native(rt, "[Symbol.toPrimitive]", date_toprim, 1, 0)), 0);
     (void)intl_nf_ctor; (void)intl_format; (void)MONES; (void)DAYES;
 }

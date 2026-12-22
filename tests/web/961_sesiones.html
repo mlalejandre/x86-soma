@@ -1,0 +1,29 @@
+<!DOCTYPE html><meta charset=utf-8><title>sesiones 961</title><script src=comun.js></script>
+<script>
+var J = function (r) { return r.json(); }, ck = function (c) { return (c || '').split('; ').sort(); };
+var larga = new Array(3801).join('x');
+document.cookie = 'larga=' + larga; document.cookie = '__un_nombre_de_mas_de_cuarenta_y_ocho_caracteres_para_la_sesion.0=v'; document.cookie = 'con=a=b=c; path=/'; document.cookie = 'c2=2; path=/tests'; document.cookie = 'solo; max-age=60';
+T('larga', document.cookie.indexOf('larga=' + larga) >= 0); T('nombre largo', document.cookie.indexOf('para_la_sesion.0=v') >= 0); T('con iguales', document.cookie.indexOf('con=a=b=c') >= 0); T('otra ruta', document.cookie.indexOf('c2=') < 0); T('sin nombre', ck(document.cookie).indexOf('solo') >= 0);
+document.cookie = 'caduca=1; expires=Wed, 21 Oct 2015 07:28:00 GMT'; document.cookie = 'dura=1; expires=Fri, 31-Dec-2027 23:59:59 GMT'; document.cookie = 'cero=1; max-age=0'; T('caducidad', document.cookie.indexOf('caduca') < 0 && document.cookie.indexOf('dura=1') >= 0 && document.cookie.indexOf('cero') < 0);
+document.cookie = 'dura=2; max-age=-1'; T('borrar', document.cookie.indexOf('dura') < 0);
+document.cookie = 'h=1; httponly'; T('httponly desde JS', document.cookie.indexOf('h=1') < 0); document.cookie = 'de_otro=1; domain=otro.com'; T('dominio ajeno', document.cookie.indexOf('de_otro') < 0);
+document.cookie = '__Host-x=1; path=/'; T('prefijo', document.cookie.indexOf('__Host-x') < 0);
+for (var i = 0; i < 120; i++) document.cookie = 'n' + i + '=1'; T('caben 100 en un sitio', (document.cookie.match(/n\d+=1/g) || []).length >= 120);
+for (i = 0; i < 120; i++) document.cookie = 'n' + i + '=; max-age=0';
+A('van y vuelven', async function () { var j = await fetch('/eco?ck=servidor').then(J); T('van', j.cab.cookie.indexOf(larga) > 0); T('la del servidor', document.cookie.indexOf('c960=servidor') >= 0); });
+A('orden: ruta larga primero', async function () { document.cookie = 'z=corta; path=/'; document.cookie = 'z=larga; path=/eco'; var j = await fetch('/eco').then(J); return /z=larga.*z=corta/.test(j.cab.cookie); });
+A('a otro puerto del mismo sitio, con include', async function () { var a = await fetch(OTRO + '/eco?cors=cred', { credentials: 'include' }).then(J), b = await fetch(OTRO + '/eco?cors=cred').then(J); return /con=a=b=c/.test(a.cab.cookie) && b.cab.cookie === undefined; });
+A('omit', async function () { return (await fetch('/eco', { credentials: 'omit' }).then(J)).cab.cookie === undefined; });
+// almacenamiento
+localStorage.clear(); var kl = 'clave_' + new Array(600).join('k'); localStorage.setItem(kl, 'v'); IG('clave larga', [localStorage.getItem(kl), localStorage.key(0) === kl], ['v', true]);
+for (i = 0; i < 600; i++) localStorage.setItem('k' + i, 'v' + i); IG('600 claves', [localStorage.length, localStorage.getItem('k599')], [601, 'v599']); var gr = new Array(1000001).join('g'); localStorage.setItem('gr', gr); T('1 MB', localStorage.getItem('gr').length == 1000000);
+var e1 = null; try { for (i = 0; i < 12; i++) localStorage.setItem('lleno' + i, gr); } catch (e) { e1 = e; } T('avisa al llenarse', e1 && e1.name == 'QuotaExceededError' && e1.code == 22); localStorage.clear(); T('clear', localStorage.length === 0);
+// hora
+T('ahora', Date.now() > Date.UTC(2026, 10, 1)); var d = new Date(2026, 6, 15, 12, 0, 0); IG('verano en Madrid', [d.getTimezoneOffset(), d.toISOString(), d.getHours(), d.getUTCHours()], [-120, '2026-07-15T10:00:00.000Z', 12, 10]);
+d = new Date('2026-12-22T09:30:00'); IG('invierno', [d.toISOString(), d.getTimezoneOffset()], ['2026-12-22T08:30:00.000Z', -60]); IG('solo fecha es UTC', +new Date('2026-12-22'), Date.UTC(2026, 11, 22)); IG('con barras, local', new Date('2026/12/22').toISOString(), '2026-12-21T23:00:00.000Z');
+IG('texto con zona', [Date.parse('Tue, 22 Dec 2026 09:30:00 GMT'), Date.parse('2026-12-22T09:30:00+02:00'), Date.parse('Dec 22, 2026 10:00')], [Date.UTC(2026, 11, 22, 9, 30), Date.UTC(2026, 11, 22, 7, 30), Date.UTC(2026, 11, 22, 9)]);
+d.setHours(0, 0, 0, 0); IG('setHours', d.toISOString(), '2026-12-21T23:00:00.000Z'); d.setUTCHours(5); IG('setUTCHours', d.toISOString(), '2026-12-21T05:00:00.000Z');
+T('toString', /^Tue Dec 22 2026 09:30:00 GMT\+0100 \(/.test(String(new Date('2026-12-22T09:30:00')))); IG('zona', Intl.DateTimeFormat().resolvedOptions().timeZone, 'Europe/Madrid');
+var h = new Date(Date.UTC(2026, 11, 22, 18, 5)); IG('otra zona', [h.toLocaleTimeString('es-ES', { timeZone: 'America/New_York' }), h.toLocaleTimeString('es-ES', { timeZone: 'UTC' }), h.toLocaleTimeString('es-ES'), new Intl.DateTimeFormat('es-ES', { timeZone: 'Asia/Tokyo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(h)], ['13:05:00', '18:05:00', '19:05:00', '23/12, 03:05']);
+var mal = 0; try { h.toLocaleString('es', { timeZone: 'Marte/Olimpo' }); } catch (e) { mal = e instanceof RangeError; } T('zona inventada', mal);
+</script>

@@ -797,7 +797,7 @@ const char WEB_PRELUDE[] =
 "    var defLoc = function () { var n = g.navigator; return (n && (n.language || (n.languages && n.languages[0]))) || 'es-ES'; };\n"
 "    var loc1 = function (l) { if (Array.isArray(l)) l = l[0]; return l === undefined || l === null || l === '' ? defLoc() : String(l); };\n"
 "    var lang = function (l) { return String(l).split('-')[0].toLowerCase(); };\n"
-"    var tzName = function () { var o = new Date().getTimezoneOffset(); if (o === 0) return 'UTC'; var h = -o / 60; return 'Etc/GMT' + (h > 0 ? '-' : '+') + Math.abs(h); };\n"
+"    var tzName = function () { if (g.__tz) return g.__tz(); var o = new Date().getTimezoneOffset(); if (o === 0) return 'UTC'; var h = -o / 60; return 'Etc/GMT' + (h > 0 ? '-' : '+') + Math.abs(h); };\n"
 "    var mk = function (name, init, proto) {\n"
 "      var C = function () {\n"
 "        if (!(this instanceof C)) { var o = Object.create(C.prototype); init.apply(o, arguments); return o; }\n"

@@ -78,10 +78,17 @@ void wn_free(struct wn_resp *rs);
 
 /* cookies */
 void wn_cookie_store(const char *url, const char *setcookie);
+void wn_cookie_store_js(const char *url, const char *setcookie);   /* SOMA_961: document.cookie = ... (no puede tocar las HttpOnly) */
 int  wn_cookie_header(const char *url, char *out, uint32_t max, int for_js);   /* longitud */
+/* SOMA_961_GALLETAS (web_galletas.inc): de donde sale la peticion: el mismo sitio, un recurso pedido desde otro sitio, o alguien que
+ * llega a la pagina desde otro sitio (un enlace, o un formulario enviado) */
+enum { WN_GAL_PROPIA = 0, WN_GAL_AJENA, WN_GAL_LLEGA, WN_GAL_LLEGA_POST };
+#define WN_GAL_CAB 16384                                       /* lo mas que se manda en una cabecera Cookie */
+int  wn_cookie_header_ctx(const char *url, char *out, uint32_t max, int ctx);
+int  wn_mismo_sitio(const char *host_a, const char *host_b);
 void wn_cookie_clear(void);
 uint32_t wn_cookie_gen(void);                                  /* SOMA_203 */
-uint32_t wn_cookie_export(void *out, uint32_t max);            /* bytes escritos (0 = no cabe) */
+uint32_t wn_cookie_export(void *out, uint32_t max);            /* bytes escritos (0 = no cabe); out = 0: cuanto ocupa */
 int  wn_cookie_import(const void *in, uint32_t len);
 /* SOMA_PARCHE_028_UI: lo que sabe hacer la pasarela del anfitrion (cabecera X-Soma-Gateway). 0 = desconocida o antigua.
  * Las URL "soma-gw:/ruta" son ordenes directas a la pasarela (p. ej. POST soma-gw:/svg para rasterizar un <svg> en linea). */

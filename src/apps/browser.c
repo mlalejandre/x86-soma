@@ -1553,8 +1553,11 @@ static void start_worker(void)
     { struct tcb *wt = thread_create("web_worker", worker_entry, 0); if (wt) { thread_set_owner(wt, ACCT_WEB); s_worker_up = 1; } }   /* PARCHE 089 */
 }
 /* Al arrancar la GUI solo se reserva el estado minimo: ni hilo, ni fuente, ni pagina hasta que se abre la ventana. */
+/* SOMA_961_GALLETAS: la hora de Date.now() cuando el motor corre en el nucleo (aarch64, o sin aislar) */
+uint64_t web_epoch_ms(void) { return (uint64_t)hora_utc_seg() * 1000u + web_now_ms() % 1000u; }
 static void ensure_init(void)
 {
+    wjs_zona_pon(hora_zona(), hora_manual());
     if (s_inited) return;
     s_pg = wp_new();
     s_tabs[0] = tab_new(); s_ntabs = 1; s_cur = 0;

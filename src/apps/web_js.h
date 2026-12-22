@@ -40,6 +40,7 @@ struct wjs_host {
      * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono). Lo que llega entra por wjs_red_ev. */
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
 };
+void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);

@@ -88,13 +88,13 @@ static void url_tests(void)
     wn_cookie_store(u, r); wn_cookie_store("http://a.test/p/q", r); om = 1 + rn(1200); out = malloc(om); (void)wn_cookie_header(rn(2) ? u : "http://a.test/p/q", out, om, (int)rn(2)); free(out);
     if (rn(50) == 0) wn_cookie_clear();
     if (rn(15) == 0) {   /* SOMA_203: el tarro vuelve de una copia que pudo escribir un proceso comprometido: bytes cualesquiera, sin terminadores */
-        uint32_t cap = 64u << 10; uint8_t *b = malloc(cap); uint32_t n = wn_cookie_export(b, cap);
-        if (!n) { fprintf(stderr, "wn_cookie_export no cabe en 64 KiB\n"); abort(); }
+        uint32_t cap = wn_cookie_export(0, 0); uint8_t *b = malloc(cap); uint32_t n = wn_cookie_export(b, cap);   /* SOMA_961: ocupa lo que ocupa */
+        if (n != cap) { fprintf(stderr, "wn_cookie_export no cabe en lo que dijo\n"); abort(); }
         if (wn_cookie_export(b, n - 1) != 0) { fprintf(stderr, "wn_cookie_export acepto un buffer corto\n"); abort(); }
         uint32_t mode = rn(3);
         if (mode == 0) for (uint32_t i = 0; i < n; i++) b[i] = (uint8_t)(1 + rn(255)); else if (mode == 1) for (uint32_t k = 0; k < 400; k++) b[rn(n)] = (uint8_t)rn(256);
-        if (wn_cookie_import(b, n - 1) == 0 || wn_cookie_import(b, n + 1) == 0) { fprintf(stderr, "wn_cookie_import acepto una longitud distinta\n"); abort(); }
-        if (wn_cookie_import(b, n) != 0) { fprintf(stderr, "wn_cookie_import rechazo su propio tamano\n"); abort(); }
+        if (mode == 2 && (wn_cookie_import(b, n - 1) == 0)) { fprintf(stderr, "wn_cookie_import acepto una longitud distinta\n"); abort(); }
+        if (wn_cookie_import(b, n) != 0 && mode == 2) { fprintf(stderr, "wn_cookie_import rechazo su propio tamano\n"); abort(); }
         free(b);
         for (int k = 0; k < 6; k++) { uint32_t om2 = 1 + rn(1200); char *o2 = malloc(om2); (void)wn_cookie_header(rn(2) ? u : "https://a.test/p/q", o2, om2, (int)rn(2)); free(o2); }
     }

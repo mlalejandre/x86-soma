@@ -161,99 +161,7 @@ void wn_url_encode(const char *s, char *out, uint32_t max)
 }
 
 /* ------------------------------ cookies ------------------------------ */
-#define WN_COOKIES 96
-struct wcookie { char host[96]; char path[96]; char name[48]; char val[256]; uint8_t used, hostonly, secure, httponly; };
-static struct wcookie jar[WN_COOKIES]; static uint32_t jar_rr;
-static int domain_match(const char *host, const char *dom, int hostonly)
-{
-    if (hostonly) return wu_streq(host, dom);
-    uint32_t hl = wu_strlen(host), dl = wu_strlen(dom);
-    if (hl < dl) return 0;
-    if (!wu_streq(host + hl - dl, dom)) return 0;
-    return hl == dl || host[hl - dl - 1] == '.';
-}
-static int path_match(const char *rp, const char *cp)
-{
-    uint32_t cl = wu_strlen(cp); if (!wu_strneq(rp, cp, cl)) return 0;
-    return cl == 0 || cp[cl - 1] == '/' || rp[cl] == '/' || rp[cl] == 0 || rp[cl] == '?';
-}
-static uint32_t jar_gen;                                                /* SOMA_203: cambia con cada cookie guardada o borrada */
-void wn_cookie_clear(void) { soma151_http_lock(); memset(jar, 0, sizeof jar); jar_gen++; soma151_http_unlock(); }
-uint32_t wn_cookie_gen(void) { return jar_gen; }
-/* SOMA_203: el tarro entero, para que el navegador aislado lo conserve si su proceso se cae. Al importar no se cree nada: cada
- * cadena se termina a la fuerza y los indicadores se reducen a 0/1. */
-uint32_t wn_cookie_export(void *out, uint32_t max)
-{
-    if (max < sizeof jar) return 0;
-    soma151_http_lock(); memcpy(out, jar, sizeof jar); soma151_http_unlock();
-    return (uint32_t)sizeof jar;
-}
-int wn_cookie_import(const void *in, uint32_t len)
-{
-    if (len != sizeof jar) return -1;
-    soma151_http_lock();
-    memcpy(jar, in, sizeof jar);
-    for (int i = 0; i < WN_COOKIES; i++) {
-        struct wcookie *k = &jar[i];
-        k->host[sizeof k->host - 1] = 0; k->path[sizeof k->path - 1] = 0; k->name[sizeof k->name - 1] = 0; k->val[sizeof k->val - 1] = 0;
-        k->used = !!k->used; k->hostonly = !!k->hostonly; k->secure = !!k->secure; k->httponly = !!k->httponly;
-        if (!k->host[0] || !k->name[0]) k->used = 0;
-    }
-    jar_gen++;
-    soma151_http_unlock();
-    return 0;
-}
-static void wn_cookie_store_impl(const char *url, const char *sc)
-{
-    struct wn_url u; if (wn_url_parse(url, &u) || !u.has_host) return;
-    struct wcookie c; memset(&c, 0, sizeof c); c.hostonly = 1; wu_copy(c.host, u.host, sizeof c.host);
-    /* ruta por defecto */
-    wu_copy(c.path, u.path, sizeof c.path); for (char *q = c.path; *q; q++) if (*q == '?') { *q = 0; break; }
-    { char *sl = 0; for (char *q = c.path; *q; q++) if (*q == '/') sl = q; if (sl && sl != c.path) *sl = 0; else { c.path[0] = '/'; c.path[1] = 0; } }
-    const char *p = sc; const char *e = p; while (*e && *e != ';') e++;
-    const char *eq = p; while (eq < e && *eq != '=') eq++;
-    if (eq == e) return;
-    uint32_t nl = (uint32_t)(eq - p); while (nl && wu_isspace(p[nl - 1])) nl--; while (nl && wu_isspace(*p)) { p++; nl--; }
-    if (!nl || nl >= sizeof c.name) return;
-    memcpy(c.name, p, nl); c.name[nl] = 0; wu_copyn(c.val, eq + 1, (uint32_t)(e - eq - 1), sizeof c.val);
-    int del = 0;
-    while (*e) {
-        e++; while (wu_isspace(*e)) e++; const char *a = e; while (*e && *e != ';') e++;
-        if (wu_startsi(a, "domain=")) { const char *v = a + 7; if (*v == '.') v++; char d[96]; wu_copyn(d, v, (uint32_t)(e - v), sizeof d); for (char *q = d; *q; q++) *q = (char)wu_lower(*q); if (domain_match(u.host, d, 0)) { wu_copy(c.host, d, sizeof c.host); c.hostonly = 0; } else return; }
-        else if (wu_startsi(a, "path=")) { wu_copyn(c.path, a + 5, (uint32_t)(e - a - 5), sizeof c.path); if (c.path[0] != '/') { c.path[0] = '/'; c.path[1] = 0; } }
-        else if (wu_startsi(a, "max-age=")) { int v = wu_atoi(a + 8); if (v <= 0) del = 1; }
-        else if (wu_startsi(a, "expires=")) { if (wu_findi(a, "1970") && a < e) del = 1; }
-        else if (wu_startsi(a, "secure")) c.secure = 1;
-        else if (wu_startsi(a, "httponly")) c.httponly = 1;
-    }
-    for (int i = 0; i < WN_COOKIES; i++) {
-        struct wcookie *k = &jar[i];
-        if (k->used && wu_streq(k->host, c.host) && wu_streq(k->name, c.name) && wu_streq(k->path, c.path)) { if (del) k->used = 0; else { c.used = 1; *k = c; } return; }
-    }
-    if (del) return;
-    c.used = 1; for (int i = 0; i < WN_COOKIES; i++) if (!jar[i].used) { jar[i] = c; return; }
-    jar[jar_rr++ % WN_COOKIES] = c;
-}
-void wn_cookie_store(const char *url, const char *sc)
-{ soma151_http_lock(); wn_cookie_store_impl(url, sc); jar_gen++; soma151_http_unlock(); }
-static int wn_cookie_header_impl(const char *url, char *out, uint32_t max, int for_js)
-{
-    struct wn_url u; out[0] = 0; if (wn_url_parse(url, &u) || !u.has_host) return 0;
-    uint32_t n = 0;
-    for (int i = 0; i < WN_COOKIES; i++) {
-        struct wcookie *k = &jar[i]; if (!k->used) continue;
-        if (!domain_match(u.host, k->host, k->hostonly) || !path_match(u.path, k->path)) continue;
-        if (k->secure && !wu_streq(u.scheme, "https")) continue;
-        if (for_js && k->httponly) continue;
-        uint32_t need = wu_strlen(k->name) + wu_strlen(k->val) + 3; if (n + need >= max) break;
-        if (n) { out[n++] = ';'; out[n++] = ' '; }
-        n += wu_copy(out + n, k->name, max - n); out[n++] = '='; n += wu_copy(out + n, k->val, max - n);
-    }
-    out[n] = 0; return (int)n;
-}
-
-int wn_cookie_header(const char *url, char *out, uint32_t max, int for_js)
-{ soma151_http_lock(); int n = wn_cookie_header_impl(url, out, max, for_js); soma151_http_unlock(); return n; }
+#include "web_galletas.inc"   /* SOMA_961_GALLETAS */
 /* ------------------------------ transporte ------------------------------ */
 static uint8_t gw_ip[4] = { 10, 0, 2, 2 };
 static int raw_gw_state = -1;     /* -1 desconocido, 0 no disponible, 1 disponible (puerto 8096) */
@@ -679,14 +587,17 @@ static int cab_tiene(const char *c, const char *n)                      /* SOMA_
     while (c && *c) { if (wu_strnieq(c, n, l)) return 1; while (*c && *c != '\n') c++; if (*c) c++; }
     return 0;
 }
-static int do_hop(const struct wn_req *rq, const char *url_in, const char *method, int use_body, struct hop *H, int *via_gw)
+static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *method, int use_body, struct hop *H, int *via_gw, char *cookie)
 {
     if (soma151_is_cancelled(rq->cancel)) return -13;
     char url[WN_URL_MAX * 3]; url_sanitize(url_in, url, sizeof url);
     int gwcmd = wu_starts(url_in, "soma-gw:/");              /* SOMA_PARCHE_028_UI: orden directa a la pasarela */
     struct wn_url u; if (gwcmd) memset(&u, 0, sizeof u); else if (wn_url_parse(url, &u) || !u.has_host) return -10;
     if (raw_gw_state == 0 && web_now_ms() - raw_gw_t > 20000) raw_gw_state = -1;   /* la pasarela pudo arrancar despues */
-    char cookie[900]; wn_cookie_header(url, cookie, sizeof cookie, 0);
+    /* SOMA_961_GALLETAS: antes cabian 900 bytes. Lo que sale de una pagina de otro sitio solo lleva las que lo permiten (SameSite) */
+    { char hr[130]; const char *de = rq->origen_doc && *rq->origen_doc ? rq->origen_doc : rq->referer; int ctx = WN_GAL_PROPIA;
+      if (de && web_url_host(de, hr, sizeof hr) && !wn_mismo_sitio(hr, u.host)) ctx = !rq->top_level ? WN_GAL_AJENA : wu_streq(method, "GET") ? WN_GAL_LLEGA : WN_GAL_LLEGA_POST;
+      wn_cookie_header_ctx(url, cookie, WN_GAL_CAB, ctx); }
     if (rq->extra_headers) cookie[0] = 0;                               /* SOMA_195: las peticiones del LLM no llevan las cookies del navegador */
     int sin_ck = rq->no_cookies;
     if (rq->galletas_propias && rq->origen_doc) { char oh[160]; wn_url_origin(url, oh, sizeof oh); if (!web_mismo_origen(rq->origen_doc, oh)) sin_ck = 1; }   /* SOMA_960: tambien tras redirigir */
@@ -762,7 +673,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
          * que casi nunca esta: fallaban todas las imagenes seguidas */
         raw_gw_state = 0; raw_gw_t = web_now_ms(); wb_free(&raw);
         if (gwcmd || rq->via_gateway) return -1;
-        return do_hop(rq, url, method, use_body, H, via_gw);
+        return do_hop_ck(rq, url, method, use_body, H, via_gw, cookie);
     }
     if (gateway && rc == 0 && !legacy) raw_gw_state = 1;
     if (rc < 0) { wb_free(&raw); return rc; }
@@ -812,6 +723,12 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     }
     H->body = body; *via_gw = gateway; (void)connect_host;
     return 0;
+}
+
+static int do_hop(const struct wn_req *rq, const char *url_in, const char *method, int use_body, struct hop *H, int *via_gw)
+{
+    char *ck = (char *)kmalloc(WN_GAL_CAB); if (!ck) return -3;
+    int r = do_hop_ck(rq, url_in, method, use_body, H, via_gw, ck); kfree(ck); return r;
 }
 
 static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)

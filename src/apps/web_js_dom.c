@@ -890,7 +890,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_REFERRER: return S(rt, "");
     case P_COOKIE:
         if (set) { if (HOST(rt)->set_cookie) HOST(rt)->set_cookie(HOST(rt)->ud, js_tostr(rt, a0)->d); return jundef(); }
-        { char buf[4096]; buf[0] = 0; const char *c = HOST(rt)->get_cookie ? HOST(rt)->get_cookie(HOST(rt)->ud, buf, sizeof buf) : 0; return S(rt, c ? c : buf); }
+        { static char buf[16384]; buf[0] = 0; const char *c = HOST(rt)->get_cookie ? HOST(rt)->get_cookie(HOST(rt)->ud, buf, sizeof buf) : 0; return S(rt, c ? c : buf); }
     case P_READYSTATE: { jv v = js_get(rt, jobjv(n->js), Kc(rt, "@@rs")); return IS_UNDEF(v) ? S(rt, "loading") : v; }
     case P_CHARSET: return S(rt, "UTF-8");
     case P_CONTENTTYPE: return S(rt, "text/html");
@@ -1051,11 +1051,17 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     int loc = is_local(so);
     switch (magic) {
     case M_ST_GETITEM: { const char *v = storage_op(rt, loc, js_tostr(rt, ARG(0))->d, 0, 0); return v ? S(rt, v) : jnull(); }
-    case M_ST_SETITEM: { jstr *k = js_tostr(rt, ARG(0)), *v = js_tostr(rt, ARG(1)); storage_op(rt, loc, k->d, v->d, 1); return jundef(); }
+    case M_ST_SETITEM: { jstr *k = js_tostr(rt, ARG(0)), *v = js_tostr(rt, ARG(1)); storage_op(rt, loc, k->d, v->d, 1);
+        const char *q = storage_op(rt, loc, k->d, 0, 0);
+        if (!q || !wu_streq(q, v->d)) {                               /* SOMA_961: no cabe: el error que las paginas esperan, no perderlo en silencio */
+            jv a[2] = { S(rt, "Failed to execute 'setItem' on 'Storage': Setting the value exceeded the quota."), S(rt, "QuotaExceededError") };
+            js_throw(rt, js_construct(rt, js_get_c(rt, jobjv(rt->global), "DOMException"), a, 2, 0));
+        }
+        return jundef(); }
     case M_ST_REMOVEITEM: storage_op(rt, loc, js_tostr(rt, ARG(0))->d, 0, 2); return jundef();
     case M_ST_CLEAR: storage_op(rt, loc, 0, 0, 3); return jundef();
     case M_ST_KEY: { char ib[16]; wu_itoa(f64_to_i64(js_tonum(rt, ARG(0))), ib); const char *k = storage_op(rt, loc, ib, 0, 4); return k ? S(rt, k) : jnull(); }
-    case M_ST_LENGTH: { int c = 0; for (; c < 4096; c++) { char ib[16]; wu_itoa(c, ib); if (!storage_op(rt, loc, ib, 0, 4)) break; } return jint(c); }
+    case M_ST_LENGTH: { const char *t = storage_op(rt, loc, "", 0, 5); if (t) return jint(wu_atoi(t)); int c = 0; for (; c < 4096; c++) { char ib[16]; wu_itoa(c, ib); if (!storage_op(rt, loc, ib, 0, 4)) break; } return jint(c); }
     default: return jundef();
     }
 }

@@ -360,6 +360,11 @@ void  js_wk_sched(struct jrt *rt);                       /* mueve los demas moto
 void  js_wk_asiste(struct jrt *rt);                      /* desde la pagina, con limite de ritmo: deja avanzar a sus workers */
 jobj *js_regex_new(struct jrt *rt, jstr *src, jstr *flags);
 uint64_t web_epoch_ms(void);
+/* SOMA_961: web_js_zona.c */
+void wjs_zona_pon(int i, int manual);
+int64_t js_zona_ms(int64_t utc, const char *id, int *bien);
+int64_t js_zona_a_utc(int64_t local);
+const char *js_zona_id(void);
 /* codigos de operacion de String (lib2 y regex) */
 enum { S_CHARAT, S_CHARCODEAT, S_CODEPOINTAT, S_AT, S_INDEXOF, S_LASTINDEXOF, S_INCLUDES, S_STARTSWITH, S_ENDSWITH, S_SLICE, S_SUBSTRING, S_SUBSTR, S_UPPER, S_LOWER, S_TRIM, S_TRIMSTART, S_TRIMEND,
        S_SPLIT, S_REPLACE, S_REPLACEALL, S_MATCH, S_MATCHALL, S_SEARCH, S_PADSTART, S_PADEND, S_REPEAT, S_CONCAT, S_LOCALECMP, S_NORMALIZE, S_TOSTRING, S_ITER, S_ANCHOR };

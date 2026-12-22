@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_960_FETCH -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_961_GALLETAS -->
+### Las sesiones de las webs caben y la hora es la buena (961)
+- **Entrar en una web y seguir dentro**: el navegador cortaba las cookies a 255 letras y enviaba como mucho 900 en total. La sesión de Claude, ChatGPT, Google o Microsoft ocupa varios miles, así que se perdía. Ahora cabe.
+- Las cookies caducan cuando toca y respetan las reglas de seguridad de hoy (`SameSite`, `__Host-`, `__Secure-`, dominios como `github.io`).
+- El almacenamiento de las webs pasa de 160 datos para todas juntas a 6000, y si se llena la página se entera.
+- **La hora**: las páginas creían que era enero de 2026 y que el reloj iba en hora universal. Ahora tienen la fecha, la hora y la zona de SOMA, con el horario de verano.
+- Pruebas: `test_web_galletas_961` y `tests/web/961_sesiones.html` (que también pasa Chrome).
+- Detalle: `docs/PARCHE_961_GALLETAS.md`.
+
+<!-- SOMA_960_FETCH -->
 ### Las webs hablan con su servidor como deben (960)
 - Cuando una página pedía datos (`fetch`, `XMLHttpRequest`) se quedaba parada hasta tener toda la respuesta. Ahora sigue viva y puede pedir varias cosas a la vez.
 - Las cabeceras que pone la página (la clave de la sesión, el tipo de datos...) se enviaban solo en parte: ahora van todas, y la página ve las de la respuesta.

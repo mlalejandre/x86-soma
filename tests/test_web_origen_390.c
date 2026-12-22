@@ -120,7 +120,10 @@ int main(void)
     /* cookies y Origin */
     wn_cookie_clear();
     wn_cookie_store("http://otro.test/", "sesion=secreta; Path=/");
-    r = pide("http://otro.test/api", "http://publico.test/", 0, 0, 0, &rs); CHECK_EQ_INT(r, 0); CHECK(strstr(g_sent, "Cookie: sesion=secreta") != 0); wn_free(&rs);
+    r = pide("http://otro.test/api", "http://otro.test/", 0, 0, 0, &rs); CHECK_EQ_INT(r, 0); CHECK(strstr(g_sent, "Cookie: sesion=secreta") != 0); wn_free(&rs);
+    /* SOMA_961_GALLETAS: pedida desde otro sitio ya no viaja (SameSite=Lax si no dice nada), y al llegar por un enlace si */
+    r = pide("http://otro.test/api", "http://publico.test/", 0, 0, 0, &rs); CHECK_EQ_INT(r, 0); CHECK(strstr(g_sent, "Cookie:") == 0); wn_free(&rs);
+    r = pide("http://otro.test/", "http://publico.test/", 1, 0, 0, &rs); CHECK_EQ_INT(r, 0); CHECK(strstr(g_sent, "Cookie: sesion=secreta") != 0); wn_free(&rs);
     r = pide("http://otro.test/api", "http://publico.test/", 0, 1, "http://publico.test", &rs); CHECK_EQ_INT(r, 0);
     CHECK(strstr(g_sent, "Cookie:") == 0); CHECK(strstr(g_sent, "\r\nOrigin: http://publico.test\r\n") != 0); wn_free(&rs);
     /* una respuesta pedida sin credenciales no deja cookies (Fetch: credentials "omit") */
