@@ -22,6 +22,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_js_url.h"
+#include "web_js_ventana.h"
 #include "web_diag.h"
 
 #define ARG(i) ((i) < argc ? args[i] : jundef())
@@ -1117,8 +1118,8 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_EMBEDS: return doc_collect(rt, 5);
     case P_STYLESHEETS: return jobjv(js_arr_new(rt, 0));
     case P_FONTS: { jv f = js_get(rt, jobjv(n->js), Kc(rt, "\377\376fonts")); if (f.t == JT_OBJ) return f; return jundef(); }
-    case P_DOCHIDDEN: return jbool(0);
-    case P_VISIBILITY: return S(rt, "visible");
+    case P_DOCHIDDEN: return jbool(HOST(rt)->oculta && HOST(rt)->oculta(HOST(rt)->ud));
+    case P_VISIBILITY: return S(rt, HOST(rt)->oculta && HOST(rt)->oculta(HOST(rt)->ud) ? "hidden" : "visible");
     case P_LASTMOD: return S(rt, "01/01/2026 00:00:00");
     case P_DOCTYPE: return jnull();
     case P_CURRENTSCRIPT: return DOM(rt)->cur_script ? W(rt, DOM(rt)->cur_script) : jnull();
@@ -1308,6 +1309,14 @@ static jv g_nav(struct jrt *rt, jv t, jv *args, int argc, int magic)
 }
 static jv g_hist(struct jrt *rt, jv t, jv *args, int argc, int magic) { if (HOST(rt)->history) HOST(rt)->history(HOST(rt)->ud, (int)f64_to_i64(js_tonum(rt, ARG(0)))); return jundef(); }
 static jv g_ua(struct jrt *rt, jv t, jv *args, int argc, int magic) { return S(rt, HOST(rt)->ua ? HOST(rt)->ua : "SOMA"); }
+/* SOMA_984: __win(op, id, a, b) -> numero, o el texto (ops 6 y 9; null si no hay) */
+static jv g_win(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    const struct wjs_host *h = HOST(rt); (void)t; (void)magic; int op = f64_to_i32(js_tonum(rt, ARG(0))); jstr *a = argc > 2 && args[2].t != JT_UNDEF ? js_tostr(rt, args[2]) : 0, *b = argc > 3 ? js_tostr(rt, args[3]) : 0; char *o = 0;
+    int r = h->ventana(h->ud, op, (uint32_t)f64_to_i32(js_tonum(rt, ARG(1))), a ? a->d : op == 9 ? 0 : "", a ? a->len : 0, b ? b->d : "", &o); if (op != 6 && op != 9) return jint(r);
+    jv v = o ? S(rt, o) : jnull(); if (o) kfree(o);
+    return v;
+}
 static jv g_alert(struct jrt *rt, jv t, jv *args, int argc, int magic)   /* SOMA_983: 0 alert, 1 confirm, 2 prompt */
 {
     const struct wjs_host *h = HOST(rt); jstr *m = js_tostr(rt, ARG(0)), *d = magic == 2 && argc > 1 ? js_tostr(rt, args[1]) : 0; (void)t;
@@ -1677,7 +1686,9 @@ void js_dom_init(struct jrt *rt)
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
     if (ok) r = js_eval_string(rt, WEB_URL, (uint32_t)wu_strlen(WEB_URL), &ok);             /* SOMA_982: src/apps/web_js_url.js */
+    if (HOST(rt) && HOST(rt)->ventana) js_def(rt, rt->global, js_intern_c(rt, "__win"), jobjv(js_native(rt, "__win", g_win, 4, 0)), 0);
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
+    if (ok) r = js_eval_string(rt, WEB_VENTANA, (uint32_t)wu_strlen(WEB_VENTANA), &ok);             /* SOMA_984: src/apps/web_js_ventana.js */
     { void js_cripto_init(struct jrt *rt); js_cripto_init(rt); if (ok) r = js_eval_string(rt, WEB_CRIPTO, (uint32_t)wu_strlen(WEB_CRIPTO), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__cri")); }   /* SOMA_977_CRIPTO: src/apps/web_js_cripto.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);

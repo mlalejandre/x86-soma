@@ -604,6 +604,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **983** `alert`, `confirm` y `prompt` paran el script en `host_dialogo` (`web_dialogo.inc`), que da vueltas en
   `wp_dlg_gira`. Mientras tanto la página no recibe órdenes: en `dialogo_gira` (websvc.c), una orden nueva que toque la página
   tiene que esperar en `s_luego`  <!-- SOMA_983_DIALOGOS -->
+- **984** el proceso del navegador guarda una `struct wpage` por pestaña (`web_ventanas.inc`); la interfaz elige la que se ve
+  con `W3C_PESTANA`. Todo lo que sea de una página va en su `wpage` o apunta a ella: nada de estado global «de la página».
+  Antes de mandar una orden de otra pestaña, `r3_pestana`  <!-- SOMA_984_PESTANAS -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

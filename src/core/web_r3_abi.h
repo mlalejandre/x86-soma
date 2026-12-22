@@ -100,6 +100,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_EVAL_RES,          /* SOMA_827_CONSOLA: datos = codigo JS -> respuesta: el resultado como texto */
     W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */
     W3C_AUTOLLENA,         /* SOMA_824_CLAVES: datos = usuario \0 contrasena: rellena el formulario de entrada de la pagina */         /* SOMA_823_SUBIR: datos = rutas elegidas, separadas por "\n" (vacio = cancelado) -> respuesta a[0] cuantas */
+    W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
 };
 
@@ -137,6 +138,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t blob_len; uint64_t blob_va; /* SOMA_203: datos grandes de la ultima respuesta, dentro del monton del proceso */
     int32_t  sel_on; uint32_t copia_seq;   /* SOMA_969: sube cuando la pagina quiere copiar algo (W3C_SEL_TEXT con a[0] = 1 lo da) */          /* SOMA_818_SELECCION: hay texto seleccionado */
     uint32_t pide_seq; int32_t pide_multi; char pide_acepta[96];   /* SOMA_823_SUBIR: un <input type=file> pide archivo (sube con cada clic) */
+    uint32_t pest_seq, pest_id;        /* SOMA_984: sube si hay que mirar la lista de pestanas; la que se ve */
     uint32_t cl_seq, raton_no;   /* SOMA_970: la pagina se ha quedado con el raton: arrastrar no selecciona ni desplaza */
     char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: contrasena enviada (sube con cada una) */
     int32_t  media_x, media_y, media_w, media_h;   /* SOMA_832_VIDEO_EN_PAGINA: el <video> del clic (coordenadas del documento) */
@@ -155,6 +157,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     int32_t  fix[W3_NFIX][4];          /* x, y, ancho, alto en la vista */
     uint8_t  reply[W3_REPLY_MAX];
 };
+struct w3_pest { uint32_t id; int32_t quiere; char titulo[64], url[2048]; };   /* SOMA_984: quiere: 1 es nueva, 2 quiere verse, 4 cerrarse */
 struct w3_img_reply { int32_t ok, w, h, pad; char abs[2048]; };          /* SOMA_203 */
 _Static_assert(sizeof(struct w3_state) <= W3_OUT_PAGES * 4096u, "w3_state no cabe en la region de salida");
 #endif

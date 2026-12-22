@@ -978,6 +978,7 @@ una conversación larga con un asistente, o cualquier web que cambia sin parar, 
 las webs muestran cabeceras de cristal, fondos desenfocados, recortes con forma, bordes de degradado y sombras de texto, como en Safari (981); ver `docs/PARCHE_981_EFECTOS.md`.  <!-- SOMA_981_EFECTOS -->
 funcionan las webs que hablan en directo con su servidor (chats, cotizaciones, editores compartidos), y las direcciones con acentos, espacios o la ñ (982); ver `docs/PARCHE_982_WEBSOCKET.md`.  <!-- SOMA_982_WEBSOCKET -->
 cuando una web pregunta «¿seguro que quieres borrar?» o pide un dato, sale el cuadro y la web espera la respuesta, como en Safari (983); ver `docs/PARCHE_983_DIALOGOS.md`.  <!-- SOMA_983_DIALOGOS -->
+al volver a una pestaña está tal como se dejó, con lo escrito y donde se iba leyendo; las demás siguen trabajando por detrás (984); ver `docs/PARCHE_984_PESTANAS.md`.  <!-- SOMA_984_PESTANAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

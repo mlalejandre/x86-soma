@@ -191,7 +191,8 @@
 
   // ------------------------------------------------------------ peticiones en marcha
   var vivas = new Map();
-  g.__netEv = function (id, clase, num, a, b) { var h = vivas.get(id); if (!h) return; if (clase == 3 || clase == 4 || clase == 14) vivas.delete(id); h(clase, num, a, b); };
+  var vent = null; hide(g, '__ventEv', function (f) { vent = f; });      // SOMA_984: web_js_ventana.js
+  g.__netEv = function (id, clase, num, a, b) { if (clase >= 20) { if (vent) vent(id, clase, a, b); return; } var h = vivas.get(id); if (!h) return; if (clase == 3 || clase == 4 || clase == 14) vivas.delete(id); h(clase, num, a, b); };
   var SEGURA = /^(accept|accept-language|content-language|content-type|range)$/, VISIBLE = /^(cache-control|content-language|content-length|content-type|expires|last-modified|pragma)$/;
   function cabeceras(t, propia, cred) {
     var h = new Headers(), ls = t.split(/\r?\n/), ex = {}, todas = false;
@@ -376,16 +377,4 @@
   lee(WebSocket, ['url', 'readyState', 'bufferedAmount', 'extensions', 'protocol']); evento(WebSocket, ['open', 'message', 'error', 'close']);
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k, i) { [WebSocket, WebSocket.prototype].forEach(function (o) { Object.defineProperty(o, k, { value: i, enumerable: true }); }); });
   nombre(WebSocket, 'WebSocket');
-
-  // ------------------------------------------------------------ BroadcastChannel: entre partes de la misma pagina (cada ventana es otro proceso)
-  var canales = [];
-  class BroadcastChannel extends g.EventTarget {
-    constructor(n) { super(); if (!arguments.length) throw new TypeError("Failed to construct 'BroadcastChannel': 1 argument required, but only 0 present."); hide(this, '_r', { name: String(n) }); canales.push(this); }
-    postMessage(d) {
-      var t = this; if (this._x) throw DE("Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed", 'InvalidStateError'); var m = g.structuredClone(d);
-      canales.forEach(function (c) { if (c !== t && c._r.name === t._r.name) setTimeout(function () { if (!c._x) c.dispatchEvent(new g.MessageEvent('message', { data: g.structuredClone(m), origin: g.location.origin })); }, 0); });
-    }
-    close() { this._x = true; canales = canales.filter(function (c) { return c !== this; }, this); }
-  }
-  lee(BroadcastChannel, ['name']); evento(BroadcastChannel, ['message', 'messageerror']); nombre(BroadcastChannel, 'BroadcastChannel');
 })(this);

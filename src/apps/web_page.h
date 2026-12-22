@@ -25,9 +25,13 @@ struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int
 struct wp_store;
 struct wp_svg;
 
+enum { WPQ_NUEVA = 1, WPQ_FOCO = 2, WPQ_CERRAR = 4 };
+struct wpmsj;
 struct wdlg { int on, que, si, foco, len, cur, todo; char *msg, txt[2048]; };   /* SOMA_983_DIALOGOS (web_dialogo.inc) */
 struct wpage {
     struct wdlg dlg;
+    /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */
+    uint32_t id, abridor, msj_n, tit_h; int oculta, quiere, red_viva; char nombre[64], abre_origen[164]; struct wpmsj *msj; uint64_t t_visto, late_en;
     struct wdoc *doc; struct wcss *css; struct wlay *lay; struct wjs *js;
     char url[WN_URL_MAX]; char title[160];
     char status[112]; int status_kind; int phase; int progress;
@@ -125,4 +129,5 @@ uint32_t wp_consola(uint32_t desde, char *o, uint32_t cap, uint32_t *hasta);   /
 int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK; *out con kmalloc */
 void wp_log(int level, const char *msg);
 extern void (*wp_dlg_gira)(struct wpage *p); void wp_dlg_pinta(struct wpage *p); void wp_dlg_raton(struct wpage *p, int clic, int mx, int my); void wp_dlg_tecla(struct wpage *p, int k, const char *t, int mods); uint32_t wp_dlg_huella(const struct wpage *p);   /* SOMA_983 */
+extern uint32_t wp_pag_gen; struct wpage *wp_pag_id(uint32_t id); struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva); int wp_pags(struct wpage **o, int max); int wp_pags_late(struct wpage *vista, uint64_t ahora); int wp_pags_desaloja(const struct wpage *vista);   /* SOMA_984 */
 #endif

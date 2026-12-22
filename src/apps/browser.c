@@ -154,8 +154,9 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 }
 
 /* ------------------------------------------------------------ estado */
-struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+struct tab { uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
+    char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
+enum { J_LOAD = 1, J_PESTS, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -291,6 +292,8 @@ static void r3_pull_hist(struct wpage *p)
     }
     r3_hist_dirty = 0;
 }
+static uint32_t r3_pest_vista, r3_pest_seq, r3_pest_arr;               /* SOMA_984: ver r3_pestana */
+static int q_push(int type, int a, int b, int c, const char *s);
 /* Trae a la sombra el ultimo estado del proceso y le manda lo que la interfaz haya cambiado (desplazamiento, cierres). */
 static void r3_sync(struct wpage *p)
 {
@@ -308,6 +311,7 @@ static void r3_sync(struct wpage *p)
     /* aviso (alert): la interfaz lo cierra poniendo alert_pending a 0 */
     if (r3_alert_shown && !p->alert_pending) { (void)web_r3_send(W3C_ALERT_ACK, 0, 0, 0, 0); r3_alert_shown = 2; }
     if (st->alert_pending) { if (r3_alert_shown == 0) { p->alert_pending = 1; wu_copy(p->alert_msg, st->alert_msg, sizeof p->alert_msg); r3_alert_shown = 1; } } else { r3_alert_shown = 0; p->alert_pending = 0; }
+    if (st->pest_seq != r3_pest_seq) { r3_pest_seq = st->pest_seq; q_push(J_PESTS, 0, 0, 0, 0); }   /* SOMA_984 */
     if (st->media_seq != p->media_seq) { wu_copy(p->media_url, st->media_url, sizeof p->media_url); p->media_x = st->media_x; p->media_y = st->media_y; p->media_w = st->media_w; p->media_h = st->media_h; p->media_seq = st->media_seq; }   /* SOMA_350; SOMA_832 */
     /* <select> desplegado: la interfaz lo cierra poniendo dd_sel a 0 */
     if (r3_dd_shown == 1 && !p->dd_sel) { int32_t a[1] = { -1 }; (void)web_r3_send(W3C_SELECT, a, 1, 0, 0); r3_dd_shown = 2; }
@@ -357,6 +361,20 @@ static int r3_run(struct wpage *p, int op, const int32_t *a, int na, const char 
     return 0;
 }
 
+/* SOMA_984_PESTANAS: el proceso guarda viva la pagina de cada pestana. Antes de mandarle nada de una pestana hay que ponerla delante. 1 = seguia
+ * viva (no hay que cargarla); 0 = vacia; -1 = no contesta */
+static struct tab *s_tabs[MAX_TABS]; static int s_cur;
+static int r3_pestana(struct wpage *p)
+{
+    struct tab *t = s_tabs[s_cur]; if (!t || !r3_ensure(p)) return -1;
+    uint32_t arr = 0; web_r3_stats(&arr, 0, 0, 0, 0); if (arr != r3_pest_arr) { r3_pest_arr = arr; r3_pest_vista = 0; }   /* es otro proceso */
+    if (r3_pest_vista == t->id) return 1;
+    int32_t a[2] = { 1, (int32_t)t->id }, viva = 0; if (web_r3_call(W3C_PESTANA, a, 2, 0, 0, &viva, sizeof viva, 20000) != (int)sizeof viva) return -1;
+    r3_pest_vista = t->id; r3_hist_key = 0; r3_hist_dirty = viva; r3_sy_sent = r3_sx_sent = r3_sy_seen = -1; r3_alert_shown = r3_dd_shown = 0; p->dd_sel = 0; p->alert_pending = 0; p->media_seq = web_r3_state() ? web_r3_state()->media_seq : 0;
+    if (!viva) r3_force_hist = 1;
+    return viva;
+}
+static void r3_pest_olvida(uint32_t id) { if (web_r3_alive()) { int32_t a[2] = { 2, (int32_t)id }; (void)web_r3_send(W3C_PESTANA, a, 2, 0, 0); } }
 static struct wpage *bx_new(void)
 {
     if (!browser_r3_wanted()) return wp_new();
@@ -379,6 +397,7 @@ static int bx_navigate(struct wpage *p, const char *url, int flags)
         wu_copy(p->status, "No arranca el navegador aislado (falta memoria o procesos): cierra algo y vuelve a intentarlo", sizeof p->status);
         return -1;
     }
+    (void)r3_pestana(p); st = web_r3_state();                      /* SOMA_984 */
     if (r3_force_hist || (st && (p->hn != st->hn || p->hpos != st->hpos))) { r3_force_hist = 0; r3_push_hist(p); }   /* la interfaz cambio el historial (pestana nueva o restaurada) */
     int32_t a[1] = { flags };
     int r = r3_run(p, W3C_NAVIGATE, a, 1, url, 180000);
@@ -819,12 +838,15 @@ static void tab_save(void)
 }
 static struct tab *tab_new(void)
 {
-    struct tab *t = (struct tab *)kmalloc(sizeof *t); if (!t) return 0; memset(t, 0, sizeof *t); t->hpos = -1; return t;
+    struct tab *t = (struct tab *)kmalloc(sizeof *t); if (!t) return 0; memset(t, 0, sizeof *t); t->hpos = -1; static uint32_t sig; t->id = ++sig; return t;
 }
 static void tab_load(int i)
 {
     struct tab *t = s_tabs[i]; if (!t || !s_pg) return;
     s_cur = i;
+#if defined(__x86_64__)
+    if (s_r3 && web_r3_alive() && r3_pestana(s_pg) == 1) { r3_sync(s_pg); r3_pull_hist(s_pg); return; }   /* SOMA_984: sigue viva: tal como estaba */
+#endif
     memcpy(s_pg->hist, t->hist, sizeof t->hist); s_pg->hn = t->hn; s_pg->hpos = t->hpos;
 #if defined(__x86_64__)
     r3_force_hist = 1;                                                      /* SOMA_202 */
@@ -1333,6 +1355,35 @@ static void priv_sale(struct wpage *p, int cargar)                 /* hilo traba
     s_job_busy = 0;
 }
 
+static uint32_t s_pest_va;                                               /* SOMA_984: la pestana que se cierra */
+static void pest_fuera(void)
+{
+#if defined(__x86_64__)
+    if (s_r3 && s_pest_va) r3_pest_olvida(s_pest_va);
+#endif
+    s_pest_va = 0;
+}
+#if defined(__x86_64__)
+static void run_job(struct job *j);
+/* SOMA_984: lo que cuenta el proceso: titulos que cambian, ventanas que abre una web y ventanas que se cierran solas */
+static void pests_mira(void)
+{
+    static struct w3_pest L[24]; int32_t a[2] = { 3, 0 }; int r = web_r3_call(W3C_PESTANA, a, 2, 0, 0, L, sizeof L, 3000), n = r > 0 ? r / (int)sizeof L[0] : 0, ver = -1; uint32_t cierra = 0;
+    for (int i = 0; i < n; i++) {
+        struct w3_pest *w = &L[i]; w->titulo[sizeof w->titulo - 1] = 0; w->url[sizeof w->url - 1] = 0; int k = 0; while (k < s_ntabs && s_tabs[k]->id != w->id) k++;
+        if (k == s_ntabs) {
+            if (!(w->quiere & 1)) continue;
+            struct tab *t = s_ntabs < MAX_TABS ? tab_new() : 0; if (!t) { r3_pest_olvida(w->id); clip_toast("Demasiadas pesta\303\261as abiertas"); continue; }
+            t->id = w->id; wu_copy(t->url, w->url, sizeof t->url); wu_copy(t->title, w->titulo[0] ? w->titulo : w->url, sizeof t->title); k = s_cur + 1; tab_inserta(k, t);
+        }
+        if (w->quiere & 4) { cierra = w->id; continue; }
+        if (w->quiere & 2) ver = k;
+        if (k != s_cur) { if (w->titulo[0]) wu_copy(s_tabs[k]->title, w->titulo, sizeof s_tabs[k]->title); if (w->url[0]) wu_copy(s_tabs[k]->url, w->url, sizeof s_tabs[k]->url); }
+    }
+    if (ver >= 0 && ver != s_cur && !cierra) { struct job j = { J_SWITCH, ver, 0, 0, 0 }; run_job(&j); }
+    if (cierra) for (int k = 0; k < s_ntabs; k++) if (s_tabs[k]->id == cierra) { struct job j = { J_CLOSE, k, 0, 0, 0 }; run_job(&j); break; }
+}
+#endif
 static void run_job(struct job *j)
 {
     struct wpage *p = s_pg; if (!p) return;
@@ -1416,6 +1467,9 @@ static void run_job(struct job *j)
     case J_EVAL: { char o[64]; wp_eval_js(p, j->s ? j->s : "", o, sizeof o); break; }
     case J_FIND: wp_find_scroll(p, j->s ? j->s : ""); break;
     case J_VISOR: wv_descarga(); break;                                     /* SOMA_289_VISOR */
+#if defined(__x86_64__)
+    case J_PESTS: if (s_r3) pests_mira(); break;                              /* SOMA_984 */
+#endif
     case J_SWITCH:
         if (j->a >= 0 && j->a < s_ntabs && j->a != s_cur) { s_job_busy = 1; tab_save(); tab_load(j->a); s_job_busy = 0; }
         break;
@@ -1445,9 +1499,9 @@ static void run_job(struct job *j)
     case J_CLOSE: {
         int i = j->a; if (i < 0 || i >= s_ntabs) break;
         if (s_ntabs == 1) { s_job_busy = 1; s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, "about:blank", 0); s_job_busy = 0; break; }
-        if (i != s_cur) { cerr_pon(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--; if (s_cur > i) s_cur--; break; }   /* SOMA_822: se guarda */
+        s_pest_va = s_tabs[i]->id; if (i != s_cur) { pest_fuera(); cerr_pon(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--; if (s_cur > i) s_cur--; break; }   /* SOMA_822: se guarda */
         tab_save(); cerr_pon(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--;
-        int n = i < s_ntabs ? i : s_ntabs - 1; s_job_busy = 1; tab_load(n); s_job_busy = 0; break; }
+        int n = i < s_ntabs ? i : s_ntabs - 1; s_job_busy = 1; tab_load(n); pest_fuera(); s_job_busy = 0; break; }
     default: break;
     }
 }

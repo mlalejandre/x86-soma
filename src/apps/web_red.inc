@@ -167,7 +167,8 @@ static int red_pump(struct wpage *p, int solo_red)
     static uint64_t ultimo; int algo = w > 0; hay = w >= 0;
     for (int i = 0; i < RED_N; i++) {
         struct redj *j = s_red[i]; if (!j) continue;
-        if (j->p != p || !p->js) { if (j->estado != 2) { s_red[i] = 0; redj_free(j); } else { j->aborta = 1; hay = 1; } continue; }   /* de una pagina que ya no esta */
+        if (j->p && j->p != p) continue;                              /* SOMA_984: de otra pestana */
+        if (!j->p || !p->js) { if (j->estado != 2) { s_red[i] = 0; redj_free(j); } else { j->aborta = 1; hay = 1; } continue; }   /* de una pagina que ya no esta */
         if (!p->in_script && !solo_red) algo |= red_entrega(p, i);
         if (p->dead || p->nav_pending || !p->js) return 1;
         if (s_red[i]) hay = 1;
@@ -175,8 +176,10 @@ static int red_pump(struct wpage *p, int solo_red)
     uint64_t t = now_ms(); if (algo) ultimo = t;
     return !hay ? -1 : algo ? 1 : t - ultimo < 1500 ? 2 : 8;               /* un chat abierto y callado no debe gastar CPU */
 }
+static void ws_olvida(struct wpage *p);
 static void red_olvida(struct wpage *p)                                    /* la pagina se va: lo suyo se cancela */
 {
+    ws_olvida(p);
     for (int i = 0; i < RED_N; i++) { struct redj *j = s_red[i]; if (!j || j->p != p) continue; if (j->estado == 2) { j->aborta = 1; j->p = 0; } else { s_red[i] = 0; redj_free(j); } }
 }
 /* SOMA_982_WEBSOCKET: las conexiones abiertas. Lo que llega se guarda en una lista y ws_reparte se lo da al JavaScript: 11 abierta, 12 texto,
@@ -206,13 +209,15 @@ static int ws_reparte(struct wpage *p, int entrega)                       /* 1 =
     int r = -1;
     for (int i = 0; i < WS_N; i++) {
         struct wsj *j = s_ws[i]; if (!j) continue;
-        if (j->p != p || !p->js) { j->cierra = 2; if (j->estado == 3) { s_ws[i] = 0; wsj_libera(j); } else if (r < 0) r = 0; continue; }
+        if (j->p && j->p != p) continue;
+        if (!j->p || !p->js) { j->cierra = 2; if (j->estado == 3) { s_ws[i] = 0; wsj_libera(j); } else if (r < 0) r = 0; continue; }
         if (r < 0) r = 0;
         for (int k = 0; entrega && j->ent && k < 200; k++) { struct wsm *m = j->ent; j->ent = m->sig; if (!j->ent) j->fe = &j->ent; if (m->op > 11) j->ent_n -= m->n; int id = j->id; r = 1; wjs_red_ev(p->js, id, m->op, 0, m->d, m->n, ""); kfree(m); if (s_ws[i] != j || p->dead || p->nav_pending) return 1; }
         if (entrega && j->estado == 3 && !j->ent) { int id = j->id, c = j->w.codigo | j->w.limpio << 16; char z[128]; wu_copy(z, j->w.razon, sizeof z); s_ws[i] = 0; wsj_libera(j); r = 1; wjs_red_ev(p->js, id, 14, c, "", 0, z); if (p->dead || p->nav_pending) return 1; }
     }
     return r;
 }
+static void ws_olvida(struct wpage *p) { for (int i = 0; i < WS_N; i++) if (s_ws[i] && s_ws[i]->p == p) { s_ws[i]->p = 0; s_ws[i]->cierra = 2; } }
 static int host_ws(struct wpage *p, int op, int id, const struct wjs_red *q)   /* 3 abrir, 4 mandar (simple: binario), 5 cerrar (cuerpo: codigo y razon) */
 {
     int i; if (op == 3) {

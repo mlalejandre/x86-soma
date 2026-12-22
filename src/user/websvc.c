@@ -203,6 +203,7 @@ static void fill_state(void)
     S->inner_scroll = !P->lay_busy && ((scan_flags() & 2) != 0 || (P->js && (wjs_escucha(P->js, "wheel") || wjs_escucha(P->js, "mousewheel"))));   /* SOMA_970: si la pagina escucha la rueda, decide ella */
     S->raton_no = P->rat_no;
     S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
+    S->pest_seq = wp_pag_gen; S->pest_id = P->id;                                    /* SOMA_984 */
     S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
     S->copia_seq = P->copia_seq; S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
     S->img_ok = P->img_ok; S->img_fail = P->img_fail; S->nimg = P->nimg; S->heap_used = (uint32_t)(h_used >> 10);
@@ -386,6 +387,7 @@ static void dialogo_gira(struct wpage *p)
     case W3C_CLICK: wp_dlg_raton(p, a[5] ? a[5] == 2 : 1, a[0], a[1]); break;
     case W3C_KEY: wp_dlg_tecla(p, a[0], d, a[1]); break;
     case W3C_VIEWPORT: if (a[0] > 0 && a[1] > 0 && a[0] <= W3_MAX_W && a[1] <= W3_MAX_H) { p->vw = a[0]; p->vh = a[1]; p->need_style = 1; } break;
+    case W3C_PESTANA: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; return;
     case W3C_HIT: case W3C_GET_HIST: case W3C_CONSOLA: case W3C_SEL_TEXT: case W3C_GET_IMG: run_cmd(); return;
     default: S->reply_len = 0; S->reply_status = 0; break;
     }
@@ -425,6 +427,27 @@ static void restore_state(void)
 }
 
 /* ------------------------------------------------------------ ordenes */
+static void reply(int status, const void *d, uint32_t n);
+/* SOMA_984_PESTANAS: otra pagina pasa a ser la que se ve: lo guardado de la anterior no vale */
+static void cambia_vista(struct wpage *q)
+{
+    P = q; s_key = 0; s_shash = 0; s_fw = s_fh = 0; s_last_sy = P->sy; s_scan_lay = 0; s_capas_no_lay = 0; s_capas_on = 0; s_paint_due = 0; s_mx = s_my = -1;
+}
+static void pestana(int que, uint32_t id)
+{
+    if (que == 1 && id) {
+        int viva = 0; struct wpage *q;
+        if (P && !P->doc && !P->hn && !wp_pag_id(id)) { P->id = id; q = P; }      /* la que se creo al arrancar: aun sin usar */
+        else { while (h_used > (h_end - W3_HEAP_VA) / 5 * 3 && wp_pags_desaloja(P)) { } q = wp_pag_ve(id, P->vw, P->vh, &viva); }
+        if (q && q != P) cambia_vista(q);
+        int32_t r = q ? viva : 0; publish(1); reply(1, &r, sizeof r);
+    } else if (que == 2) { struct wpage *q = wp_pag_id(id); if (q && q != P) wp_free(q); }
+    else if (que == 3) {
+        static struct w3_pest L[24]; struct wpage *q[24]; int n = wp_pags(q, 24); memset(L, 0, sizeof L);
+        for (int i = 0; i < n; i++) { L[i].id = q[i]->id; L[i].quiere = q[i]->quiere; q[i]->quiere &= WPQ_CERRAR; scopy(L[i].titulo, q[i]->title, sizeof L[i].titulo); scopy(L[i].url, q[i]->url, sizeof L[i].url); }
+        reply(1, L, (uint32_t)n * sizeof L[0]);
+    } else if (que == 4) { struct wpage *q[24]; int n = wp_pags(q, 24); for (int i = 0; i < n; i++) if (q[i] != P) wp_free(q[i]); }
+}
 static void reply(int status, const void *d, uint32_t n)
 {
     if (n > W3_REPLY_MAX) n = W3_REPLY_MAX;
@@ -470,7 +493,8 @@ static void run_cmd(void)
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
     case W3C_BUSCA: { static char q[128]; uint32_t l = C->len < sizeof q - 1 ? C->len : sizeof q - 1; memcpy(q, d, l); q[l] = 0;   /* SOMA_830 */
         int32_t r[2] = { 0, 0 }; (void)wp_busca(P, q, a[0], &r[0], &r[1]); reply(1, r, sizeof r); break; }
-    case W3C_PRIVADO: { int32_t m = wp_privado(P, a[0]); s_sv_ck = wn_cookie_gen(); s_sv_st = wp_store_gen(); reply(1, &m, 4); break; }   /* SOMA_831_PRIVADO: lo de antes no se vuelve a entregar */
+    case W3C_PESTANA: pestana(a[0], (uint32_t)a[1]); break;                          /* SOMA_984 */
+    case W3C_PRIVADO: { pestana(4, 0);                                               /* lo de un modo no sigue vivo en el otro */  int32_t m = wp_privado(P, a[0]); s_sv_ck = wn_cookie_gen(); s_sv_st = wp_store_gen(); reply(1, &m, 4); break; }   /* SOMA_831_PRIVADO: lo de antes no se vuelve a entregar */
     case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = wp_texto(P, t, sizeof t, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
     case W3C_CONSOLA: { static char t[24 * 1024]; uint32_t h = 0; uint32_t n = wp_consola((uint32_t)a[0], t + 4, sizeof t - 4, &h); memcpy(t, &h, 4); reply(1, t, n + 4); break; }   /* SOMA_827 */
     case W3C_EVAL_RES: { static char o[4096]; o[0] = 0; wp_eval_js(P, d, o, sizeof o); uint32_t ol = 0; while (ol < sizeof o && o[ol]) ol++; reply(1, o, ol); break; }
@@ -551,6 +575,7 @@ static void ws_main(void)
     for (;;) {
         if (s_luego) { s_luego = 0; run_cmd(); publish(1); }
         int next = P ? wp_tick(P, timer_get_uptime_ms()) : 200;
+        if (P) { int k = wp_pags_late(P, timer_get_uptime_ms()); if (k < next) next = k; }                                    /* SOMA_984 */
         wn_keepalive_prune();                                    /* SOMA_343_DESCARGAS: cierra las conexiones guardadas que caducaron */
         publish(0); save_state();
         if (s_paint_due) { uint64_t t = timer_get_uptime_ms() - s_paint_t; int falta = t < PINTA_MIN_MS ? (int)(PINTA_MIN_MS - t) : 1; if (next > falta) next = falta; }   /* SOMA_342 */

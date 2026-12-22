@@ -1,0 +1,22 @@
+<!DOCTYPE html><meta charset=utf-8><title>984 ventanas</title><script src=comun.js></script>
+<button id=b style="position:absolute;left:10px;top:10px;width:100px;height:40px">abrir</button>
+<script>
+var h = location.hash.slice(1), espera = function (ms) { return new Promise(function (s) { setTimeout(s, ms); }); };
+function sig(tipo, f, ms) { return new Promise(function (s, no) { var t = setTimeout(function () { no(new Error('no llega ' + tipo)); }, ms || 3000); addEventListener(tipo, function g(e) { if (f && !f(e)) return; clearTimeout(t); removeEventListener(tipo, g); s(e); }); }); }
+if (h == 'hija') {                                                       // la ventana que se abre
+  addEventListener('message', function (e) { if (e.data.fin) { window.close(); return; } e.source.postMessage({ eco: e.data, suma: e.data.v && e.data.v[0] + e.data.v[1], origen: e.origin, mismo: e.source === opener }, e.origin); });
+  var c = new BroadcastChannel('k984'); c.onmessage = function (m) { c.postMessage(['visto', m.data]); }; addEventListener('storage', function (e) { opener.postMessage({ st: [e.key, e.oldValue, e.newValue] }, '*'); });
+  opener.postMessage({ hola: name, cerrada: opener.closed, donde: opener.location.pathname }, '*');
+} else {
+  A('sin gesto no hay ventana', async function () { if (navigator.webdriver || /Chrome/.test(navigator.userAgent) && !/SOMA/.test(navigator.userAgent)) return true; return window.open('about:blank') === null; });
+  A('nombre y opener', function () { IG('opener', opener, null); window.name = 'madre'; IG('name', window.name, 'madre'); IG('visible', [document.hidden, document.visibilityState], [false, 'visible']); });
+  A('abrir y hablar', async function () {
+    var w; document.getElementById('b').onclick = function () { w = window.open('984_ventanas.html#hija', 'la_hija'); }; var m = sig('message', function (e) { return e.data.hola; }, 9000); await ORDEN('c 40 30'); T('ventana', !!w && !w.closed);
+    m = await m; IG('se presenta', m.data, { hola: 'la_hija', cerrada: false, donde: location.pathname }); T('es ella', m.source === w); IG('origen', m.origin, location.origin); IG('su direccion', w.location.href, location.href.replace(/[?#].*/, '') + '#hija');
+    m = sig('message', function (e) { return e.data.eco; }); w.postMessage({ v: new Uint8Array([3, 4]), f: new Date(5) }, location.origin); m = (await m).data; IG('datos', [m.suma, m.eco.v.length, m.eco.f.getTime(), m.origen, m.mismo], [7, 2, 5, location.origin, true]);
+    var c = new BroadcastChannel('k984'), r = new Promise(function (s) { c.onmessage = function (e) { s(e.data); }; }); c.postMessage('hola canal'); IG('canal', await Promise.race([r, espera(3000)]), ['visto', 'hola canal']); c.close();
+    localStorage.setItem('k984', 'uno'); m = sig('message', function (e) { return e.data.st; }); await espera(300); localStorage.setItem('k984', 'dos'); m = await m; T('storage ' + JSON.stringify(m.data), m.data.st[0] == 'k984' && /^(uno|dos)$/.test(m.data.st[2])); await espera(300); localStorage.removeItem('k984');
+    w.postMessage({ no: 1 }, 'http://otro.example'); w.postMessage({ fin: 1 }, '*'); for (var i = 0; i < 60 && !w.closed; i++) await espera(50); T('cerrada', w.closed);
+  }, 20000);
+}
+</script>

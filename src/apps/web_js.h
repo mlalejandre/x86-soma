@@ -24,6 +24,8 @@ struct wjs_host {
     void (*load_script)(void *ud, struct wnode *script);                       /* <script src> insertado dinamicamente */
     void (*history)(void *ud, int delta);
     void (*alert)(void *ud, const char *msg);
+    int  (*ventana)(void *ud, int op, uint32_t id, const char *a, uint32_t an, const char *b, char **out);   /* SOMA_984: ver host_ventana */
+    int  (*oculta)(void *ud);
     int  (*dialogo)(void *ud, int que, const char *msg, const char *def, char **out);   /* SOMA_983: 0 alert, 1 confirm, 2 prompt; no vuelve hasta que contestan. 1 = Aceptar */
     const char *(*get_cookie)(void *ud, char *buf, uint32_t max);
     void (*set_cookie)(void *ud, const char *c);

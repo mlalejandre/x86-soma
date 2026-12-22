@@ -1,5 +1,6 @@
 /* SOMA_PARCHE_NAVEGADOR: pagina web viva (red, HTML, CSS, scripts, maquetacion, imagenes, formularios, navegacion, interaccion). */
 #include "web_page.h"
+static int pag_viva(const struct wpage *p);                        /* web_ventanas.inc */
 #include "web_fault.h"
 #include "console.h"
 #ifndef SOMA_WEB_PERF_LOG
@@ -1069,6 +1070,7 @@ static int dl_collect(struct wpage *p)
     for (int i = 0; i < WDL_RES; i++) {
         struct dlimg *j = &dl_jobs[i];
         if (!j->used || !j->done) continue;
+        if (j->p != p && pag_viva(j->p)) continue;                    /* SOMA_984: de otra pestana: la recoge ella */
         if (j->kind == DLK_SCRIPT) { if (j->p != p || j->t0 != p->load_t0) dl_job_free(j); continue; }   /* script de otra pagina: fuera; de esta, lo recoge su turno */
         if (j->kind == DLK_FONT) { font_done(p, j); dl_job_free(j); did = 1; continue; }   /* SOMA_348 */
         int valid = j->p == p && p->load_t0 == j->t0 && j->idx >= 0 && j->idx < p->nimg && p->imgs[j->idx].state == 4 &&
@@ -1392,7 +1394,7 @@ static struct cssjob *css_job_of(struct wpage *p, struct wnode *n)
 }
 static void css_prefetch(struct wpage *p)
 {
-    for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->done && (j->orphan || j->p != p || j->t0 != p->load_t0)) css_job_free(j); }
+    for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->done && (j->orphan || (j->p != p && !pag_viva(j->p)) || (j->p == p && j->t0 != p->load_t0))) css_job_free(j); }
     int seen = 0;
     for (struct wnode *n = p->doc->root; n && seen < 30 && !p->stop; n = wd_walk_next(n, 0)) {
         if (!css_link_wanted(n)) continue;
@@ -2180,6 +2182,7 @@ static int dyn_scripts_pump(struct wpage *p, uint32_t budget_ms)
     return p->dynq_n > 0;
 }
 static void host_history(void *ud, int delta) { struct wpage *p = (struct wpage *)ud; p->nav_delta = delta; p->nav_mode = 5; p->nav_pending = 1; }
+static int host_ventana(void *ud, int op, uint32_t id, const char *a, uint32_t an, const char *b, char **out); static int host_oculta(void *ud); static int pag_reparte(struct wpage *p); static void pag_storage(struct wpage *p, const char *k, const char *antes, const char *v); static struct wpage *pag_abre(struct wpage *p, const char *url, const char *nombre, int suelta);
 static void host_alert(void *ud, const char *msg) { struct wpage *p = (struct wpage *)ud; wu_copy(p->alert_msg, msg, sizeof p->alert_msg); p->alert_pending = 1; }
 static void key_info(int key, const char *utf8, char *name, uint32_t max, int *kc);
 #include "web_dialogo.inc"   /* SOMA_983_DIALOGOS */
@@ -2189,6 +2192,12 @@ static const char *host_storage(void *ud, int local, const char *key, const char
 {
     struct wpage *p = (struct wpage *)ud; char origin[160]; wn_url_origin(p->url, origin, sizeof origin);
     if (!local && !p->ss) { p->ss = (struct wp_store *)kmalloc(sizeof *p->ss); if (!p->ss) return 0; memset(p->ss, 0, sizeof *p->ss); }
+    if (local && op >= 1 && op <= 3) {                                    /* SOMA_984: las otras pestanas de la misma web se enteran */
+        const char *q = op == 3 ? 0 : store_op(&g_local, origin, key ? key : "", 0, 0); char *antes = q ? sdup(q) : 0;
+        q = store_op(&g_local, origin, key ? key : "", val, op); if (op == 3 || !antes || op == 2 || !wu_streq(antes, val ? val : "")) pag_storage(p, op == 3 ? 0 : key, antes, op == 1 ? val : 0);
+        if (antes) kfree(antes);
+        return q;
+    }
     return store_op(local ? &g_local : p->ss, origin, key ? key : "", val, op);
 }
 static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, int *h)
@@ -2297,7 +2306,7 @@ static void host_init(struct wpage *p)
 {
     struct wjs_host *h = &p->host; memset(h, 0, sizeof *h);
     h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate; h->clic = host_clic;
-    h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
+    h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
     h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
@@ -2851,11 +2860,12 @@ static void flush_nav(struct wpage *p)
     nav_core(p, u, mode == 1 ? WPN_REPLACE : mode == 4 ? WPN_RELOAD : 0, 0, 0, 0);
 }
 
+#include "web_ventanas.inc"   /* SOMA_984_PESTANAS */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
 {
     struct wpage *p = (struct wpage *)kmalloc(sizeof *p); if (!p) return 0;
-    memset(p, 0, sizeof *p); host_init(p); p->hpos = -1; p->vw = 800; p->vh = 560;
+    memset(p, 0, sizeof *p); host_init(p); p->hpos = -1; p->vw = 800; p->vh = 560; pag_alta(p); p->id = ++s_pag_sig; p->t_visto = now_ms();
     wd_archivo = sub_hook;                                         /* SOMA_823_SUBIR */
 #if SOMA_WEB_ASYNC_IMAGES
     wn_http_lock_init(); /* registrar mutex de cookies+HTTP ANTES de iniciar web_img_io */
@@ -2865,6 +2875,7 @@ struct wpage *wp_new(void)
 void wp_free(struct wpage *p)
 {
     if (!p) return;
+    pag_baja(p); red_olvida(p);                                   /* SOMA_984 */
     if (p->copia) kfree(p->copia);
     p->copia = 0;
     script_io_reset152();                                    /* SOMA_152D */
@@ -3033,6 +3044,10 @@ static void follow_link(struct wpage *p, struct wnode *a)
     if (wu_startsi(href, "javascript:")) { char o[160]; wp_eval_js(p, href + 11, o, sizeof o); return; }
     if (wu_startsi(href, "mailto:") || wu_startsi(href, "tel:") || wu_startsi(href, "sms:")) { set_status(p, WPS_ERR, "Enlace de correo/telefono: no soportado"); return; }
     char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
+    {   /* SOMA_984: target="_blank" (u otro nombre): en una pestana nueva */
+        const char *tg = wd_attr(a, "target"), *rl = wd_attr(a, "rel"); if (!tg && p->doc && p->doc->head) for (struct wnode *n = p->doc->head->first; n && !tg; n = n->next) if (n->type == WN_ELEM && n->tag == WT_BASE) tg = wd_attr(n, "target");
+        if (tg && *tg && !wu_strieq(tg, "_self") && !wu_strieq(tg, "_top") && !wu_strieq(tg, "_parent") && (wu_startsi(u, "http://") || wu_startsi(u, "https://") || wu_startsi(u, "file:"))) { if (pag_abre(p, u, tg, wu_strieq(tg, "_blank") ? !(rl && wu_findi(rl, "opener") && !wu_findi(rl, "noopener")) : (rl && (wu_findi(rl, "noopener") || wu_findi(rl, "noreferrer"))))) return; }
+    }
     host_navigate(p, u, 0);
 }
 /* SOMA_350_NAVEGADOR_VIDEO: clic en un <video>: su MP4 (src o el primer <source> MP4) va al reproductor nativo de SOMA (H.264 + AAC),
@@ -3470,7 +3485,7 @@ int wp_tick(struct wpage *p, uint64_t now)
     if (!p->focus && !p->user_acted && p->af_until && now < p->af_until && now >= p->af_next && !p->in_script && p->lay) { p->af_next = now + 250; apply_autofocus(p); }   /* SOMA_188 */
     if (p->nav_pending) { flush_nav(p); return 1; }
     if (p->doc && !p->in_script) {                                 /* SOMA_964_ANIMACIONES */
-        p->an_nueva = 0; int t = an_paso(p, now); if (t >= 0 && t < next) next = t;
+        p->an_nueva = 0; int t = p->oculta ? -1 : an_paso(p, now); if (t >= 0 && t < next) next = t;
         if (p->nanev) { an_dispara(p); next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }
     }
     int scripting = 0;
@@ -3497,16 +3512,18 @@ int wp_tick(struct wpage *p, uint64_t now)
             return 1;
         }
     }
-    { int e = red_pump(p, scripting); if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
+    if (p->msj && pag_reparte(p)) { next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_984 */
+    { int e = red_pump(p, scripting); p->red_viva = e >= 0; if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
     if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);
         if (t >= 0 && t < next) next = t;
         if (p->nav_pending) { flush_nav(p); return 1; }
     }
     if (!scripting && p->doc && p->styles_pending) { p->styles_pending = 0; relayout(p, 1); }
-    if (!scripting && p->doc && p->js && !p->in_script) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
+    if (!scripting && p->doc && p->js && !p->in_script && !p->oculta) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
     uint32_t gap = 16; if (p->layout_dur * 3 > gap) gap = p->layout_dur * 3;
     if (scripting) { }                                            /* SOMA_152B: se maqueta al acabar los scripts */
+    else if (p->oculta && p->phase == WP_IDLE && p->lay) { }          /* SOMA_984: lo que no se ve no se maqueta hasta que se vea (o lo pregunte el script) */
     else if (p->doc && p->need_style && now - p->last_layout_ms >= gap) {
         uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0);
     } else if (p->need_style) { int f = (int)(gap - (uint32_t)(now - p->last_layout_ms)); if (f < 1) f = 1; if (f > 10) f = 10; if (f < next) next = f; }

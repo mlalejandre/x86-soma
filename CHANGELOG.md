@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_983_DIALOGOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_984_PESTANAS -->
+### Las pestañas siguen vivas al cambiar de una a otra, y las webs pueden abrir ventanas (984)
+- Cambiar de pestaña es inmediato y no recarga: queda lo escrito, la posición, el vídeo del chat, la partida. Antes, cada cambio volvía a cargar la web desde cero y se perdía lo que hubiera a medias.
+- Las pestañas de detrás siguen funcionando, más despacio: una respuesta de un asistente termina de llegar, un chat recibe mensajes, y el título de la pestaña se actualiza.
+- Las webs pueden abrir ventanas (`window.open`), que salen como pestañas: «entrar con Google», pagos, compartir. Se hablan entre ellas y se cierran solas al acabar.
+- Una ventana que no ha pedido el usuario se bloquea, y se dice en la barra de estado.
+- Los enlaces hechos para abrirse aparte (`target="_blank"`) se abren en una pestaña nueva. Antes sustituían a la página.
+- Las pestañas de la misma web se enteran de los cambios de las otras (`storage`, `BroadcastChannel`), y saben cuándo no se las ve (`document.hidden`).
+- Si falta memoria, se descarta la pestaña que lleva más tiempo sin verse, y se carga al volver, como antes.
+- Los avisos puestos con `document.onvisibilitychange` y parecidos ya no llegan dos veces.
+- Prueba: `tests/web/984_ventanas.html` (también la pasa Chrome). Visto en SOMA dentro de QEMU: abrir, hablar, cerrar y volver.
+- Detalle: `docs/PARCHE_984_PESTANAS.md`.
+
+<!-- SOMA_983_DIALOGOS -->
 ### Preguntas de las webs (confirmar, escribir un dato, aviso) de verdad (983)
 - `confirm` pregunta de verdad. Antes contestaba siempre que no: en muchas webs no se podía borrar, cerrar ni enviar nada.
 - `prompt` deja escribir la respuesta, con lo que proponía la web ya seleccionado. Antes se cancelaba solo.

@@ -1,0 +1,60 @@
+// SOMA_984_PESTANAS: ventanas y pestanas de la misma web: window.open, opener, postMessage entre ellas, BroadcastChannel, el evento storage y
+// document.hidden. La otra ventana es otra pagina con su propio JavaScript (web_ventanas.inc): aqui solo hay un mando a distancia.
+(function (g) {
+  'use strict';
+  var W = g.__win, C = g.__clonado, U8 = g.Uint8Array, rawstr = g.__rawstr, rawbytes = g.__rawbytes, enc = g.__utf8enc, dec = g.__utf8dec, oye = g.__ventEv;
+  delete g.__win; delete g.__ventEv; if (!W || !C || !oye) return;
+  var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false }); };
+  var DE = function (m, n) { return new g.DOMException(m, n); };
+  function empaca(d, t, nom) {
+    var m = C.ser(d, t), l = m.b.map(function (b) { return new U8(b); }), p = [enc(JSON.stringify([nom || '', l.map(function (x) { return x.length; })]) + '\n')].concat(l, [enc(m.j)]), n = 0, o = 0; p.forEach(function (x) { n += x.length; });
+    var r = new U8(n); p.forEach(function (x) { r.set(x, o); o += x.length; }); C.separa(m); return rawstr(r);
+  }
+  var texto = function (u) { return dec(u, false, true, 0); };
+  function abre(s) { var u = rawbytes(s), i = u.indexOf(10), h = JSON.parse(texto(u.subarray(0, i))), b = []; i++; h[1].forEach(function (n) { b.push(u.slice(i, i + n).buffer); i += n; }); return { nom: h[0], lee: function () { return C.des(texto(u.subarray(i)), b.map(function (x) { return x.slice(0); }), [], []); } }; }
+  // ---- la otra ventana
+  var vistas = new Map(), nada = function () {};
+  function ventana(id) {
+    var v = vistas.get(id); if (v) return v;
+    var lugar = { assign: function (u) { W(5, id, String(u)); }, replace: function (u) { W(5, id, String(u)); }, reload: nada, toString: function () { return dir(); } };
+    var dir = function () { var u = W(6, id); if (u === null) throw DE("Blocked a frame with origin \"" + g.location.origin + "\" from accessing a cross-origin frame.", 'SecurityError'); return u; };
+    Object.defineProperty(lugar, 'href', { get: dir, set: function (u) { W(5, id, String(u)); }, enumerable: true });
+    ['origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) { Object.defineProperty(lugar, k, { get: function () { return new g.URL(dir())[k]; }, enumerable: true }); });
+    v = { postMessage: function (d, o, t) { if (o && typeof o == 'object') { t = o.transfer; o = o.targetOrigin; } o = o === undefined ? '/' : String(o); if (o != '*' && o != '/') { try { new g.URL(o); } catch (e) { throw DE("Failed to execute 'postMessage' on 'Window': Invalid target origin '" + o + "' in a call to 'postMessage'.", 'SyntaxError'); } } W(1, id, empaca(d, t), o); },
+      close: function () { W(3, id); }, focus: function () { W(4, id); }, blur: nada, addEventListener: nada, removeEventListener: nada, opener: null, name: '', length: 0 };
+    Object.defineProperty(v, 'closed', { get: function () { return W(2, id) === 1; }, enumerable: true });
+    Object.defineProperty(v, 'location', { get: function () { return lugar; }, set: function (u) { W(5, id, String(u)); }, enumerable: true });
+    v.window = v.self = v.top = v.parent = v.frames = v; Object.defineProperty(v, Symbol.toStringTag, { value: 'Window' }); vistas.set(id, v); return v;
+  }
+  hide(g, 'open', function open(u, n, f) {
+    u = u === undefined || u === null ? '' : String(u); n = n === undefined ? '_blank' : String(n); f = f === undefined ? '' : String(f).toLowerCase();
+    if (u) { try { u = new g.URL(u, g.document.baseURI || g.location.href).href; } catch (e) { throw DE("Failed to execute 'open' on 'Window': Unable to open a window with invalid URL '" + u + "'.", 'SyntaxError'); } }
+    if (/^_(self|top|parent)$/i.test(n)) { if (u) g.location.href = u; return g; }
+    var sola = /(^|[\s,])no(opener|referrer)(?!\s*=\s*(0|no|false))/.test(f), id = W(0, sola ? 1 : 0, u, n); return id && !sola ? ventana(id) : null;
+  });
+  var id0 = W(8, 0), abridor = id0 ? ventana(id0) : null;
+  Object.defineProperty(g, 'opener', { configurable: true, enumerable: true, get: function () { return abridor; }, set: function (v) { abridor = v; } });
+  Object.defineProperty(g, 'name', { configurable: true, enumerable: true, get: function () { return W(9, 0) || ''; }, set: function (v) { W(9, 0, String(v)); } });
+  hide(g, 'close', function close() { W(3, 0); });
+  // ---- BroadcastChannel
+  var canales = [], lista = ['message', 'messageerror'];
+  var suena = function (c, lee, o) { if (!c._x) c.dispatchEvent(new g.MessageEvent('message', { data: lee(), origin: o })); };
+  class BroadcastChannel extends g.EventTarget {
+    constructor(n) { super(); if (!arguments.length) throw new TypeError("Failed to construct 'BroadcastChannel': 1 argument required, but only 0 present."); hide(this, '_n', String(n)); hide(this, '_on', {}); canales.push(this); }
+    get name() { return this._n; }
+    postMessage(d) {
+      var t = this; if (this._x) throw DE("Failed to execute 'postMessage' on 'BroadcastChannel': Channel is closed", 'InvalidStateError');
+      var m = empaca(d, undefined, this._n), a = abre(m); canales.forEach(function (c) { if (c !== t && c._n === t._n) setTimeout(function () { suena(c, a.lee, g.location.origin); }, 0); }); W(7, 0, m);
+    }
+    close() { this._x = true; canales = canales.filter(function (c) { return c !== this; }, this); }
+  }
+  lista.forEach(function (k) { Object.defineProperty(BroadcastChannel.prototype, 'on' + k, { configurable: true, enumerable: true, get: function () { return this._on[k] || null; }, set: function (f) { this._on[k] = typeof f == 'function' ? f : null; } }); });
+  Object.defineProperty(BroadcastChannel.prototype, Symbol.toStringTag, { value: 'BroadcastChannel', configurable: true }); hide(g, 'BroadcastChannel', BroadcastChannel);
+  // ---- lo que llega de las demas
+  oye(function (id, clase, a, b) {
+    if (clase == 21) { var m = abre(a); g.dispatchEvent(new g.MessageEvent('message', { data: m.lee(), origin: b, source: ventana(id) })); }
+    else if (clase == 22) { var c = abre(a); canales.slice().forEach(function (x) { if (x._n === c.nom) suena(x, c.lee, b); }); }
+    else if (clase == 23) { var p = texto(rawbytes(a)).split('\0'), v = p.map(function (x) { return x && x[0] == x[0].toUpperCase() ? x.slice(1) : null; }), e = new g.StorageEvent('storage', { key: v[0], oldValue: v[1], newValue: v[2], url: g.location.href, storageArea: g.localStorage }); g.dispatchEvent(e); }
+    else if (clase == 24) { g.document.dispatchEvent(new g.Event('visibilitychange', { bubbles: true })); g.dispatchEvent(new g.Event(a == '1' ? 'focus' : 'blur')); }
+  });
+})(this);
