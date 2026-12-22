@@ -5,7 +5,22 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_988_DESPLAZA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_989_RETOQUES -->
+### Catorce cosas que en Chrome se veían bien y aquí no (989)
+- **Hojas de estilo cortadas**: si una hoja enlazada llevaba un dibujo con comillas dentro (`url("data:…\"…")`), se perdía todo lo que venía detrás. Swagger, Bootstrap y muchas más se veían a medias.
+- `all: unset`, `inherit`, `initial` y `revert`: lo usan casi todas las bibliotecas de botones.
+- Las variables con `!important` se tienen en cuenta antes de usarlas, y una variable que no existe deja el valor de fuera (Ionic: 3,6 % → 0,4 % de diferencia con Chrome).
+- `border-width` vale aunque se escriba antes que `border-style`.
+- Los fondos con foto y las fotos con `object-fit` respetan las esquinas redondeadas. Los avatares redondos salían cuadrados.
+- Un elemento flotante se queda en la línea donde está, si cabe, y no baja a la siguiente.
+- De un grupo de botones de opción marcados, solo queda el último.
+- `<fieldset>` con su `<legend>` sobre el borde, y los botones y campos desactivados, en gris.
+- `canvas.toDataURL()` y `toBlob()` dan la imagen de verdad. Devolvían vacío: no se podía guardar un dibujo ni una gráfica.
+- La letra de máquina tiene su ancho exacto y su negrita: el código ocupa lo mismo que en Chrome.
+- `getComputedStyle(…, '::before').content` y `top` dan el valor escrito.
+- Detalle: `docs/PARCHE_989_RETOQUES.md`.
+
+<!-- SOMA_988_DESPLAZA -->
 ### Las cajas de la página se desplazan también a lo ancho (988)
 - Lo que no cabe a lo ancho se desplaza: bloques de código largos, tablas, carruseles y filas de tarjetas. Antes se quedaba cortado y no había forma de verlo.
 - Con Mayúsculas y la rueda se mueve de lado, y las barras de las cajas se cogen y se arrastran con el ratón, en los dos sentidos.

@@ -36,9 +36,37 @@ static int zip_haz(const uint8_t *d, uint32_t n, int fmt, struct wb *o)
     else if (fmt == 2) { uint32_t c = 0xFFFFFFFFu; for (uint32_t i = 0; i < n; i++) { c ^= d[i]; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1))); } c = ~c; for (int i = 0; i < 4; i++) wb_addc(o, (char)(c >> (8 * i))); for (int i = 0; i < 4; i++) wb_addc(o, (char)(n >> (8 * i))); }
     return !o->err;
 }
+/* SOMA_989: un PNG con esos puntos RGBA (canvas.toDataURL y toBlob) */
+static void png_trozo(struct wb *o, const char *nom, const uint8_t *d, uint32_t n)
+{
+    static uint32_t T[256]; if (!T[1]) for (uint32_t i = 0; i < 256; i++) { uint32_t c = i; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1))); T[i] = c; }
+    for (int i = 3; i >= 0; i--) wb_addc(o, (char)(n >> (8 * i)));
+    uint32_t c = 0xFFFFFFFFu; for (int i = 0; i < 4; i++) c = T[(c ^ (uint8_t)nom[i]) & 255] ^ (c >> 8);
+    for (uint32_t i = 0; i < n; i++) c = T[(c ^ d[i]) & 255] ^ (c >> 8);
+    wb_addn(o, nom, 4); if (n) wb_addn(o, (const char *)d, n);
+    c = ~c; for (int i = 3; i >= 0; i--) wb_addc(o, (char)(c >> (8 * i)));
+}
+static int png_haz(const uint8_t *d, uint32_t n, uint32_t w, uint32_t h, struct wb *o)
+{
+    if (!w || !h || w > 32767 || h > 32767 || n < (uint64_t)w * h * 4) return 0;
+    int op = 1; for (uint32_t i = 3; op && i < w * h * 4; i += 4) op = d[i] == 255;
+    uint32_t bp = op ? 3 : 4, fila = w * bp + 1; if ((uint64_t)fila * h > (256u << 20)) return 0;
+    uint8_t *b = (uint8_t *)kmalloc((size_t)fila * h), *p = b; if (!b) return 0;
+    for (uint32_t y = 0; y < h; y++) {                                     /* filtro: la diferencia con la fila de arriba */
+        const uint8_t *s = d + (size_t)y * w * 4, *u = y ? s - (size_t)w * 4 : 0; *p++ = y ? 2 : 0;
+        for (uint32_t x = 0; x < w; x++) for (uint32_t k = 0; k < bp; k++) *p++ = (uint8_t)(s[x * 4 + k] - (u ? u[x * 4 + k] : 0));
+    }
+    struct wb z = {0}; int ok = zip_haz(b, fila * h, 1, &z); kfree(b);
+    if (ok) {
+        static const char F[8] = { (char)0x89, 'P', 'N', 'G', 13, 10, 26, 10 }; wb_addn(o, F, 8);
+        uint8_t c[13] = { (uint8_t)(w >> 24), (uint8_t)(w >> 16), (uint8_t)(w >> 8), (uint8_t)w, (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)h, 8, (uint8_t)(op ? 2 : 6), 0, 0, 0 };
+        png_trozo(o, "IHDR", c, 13); png_trozo(o, "IDAT", (const uint8_t *)z.p, z.len); png_trozo(o, "IEND", 0, 0);
+    }
+    wb_free(&z); return ok && !o->err;
+}
 static jv g_zip(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     (void)t; (void)magic; const uint8_t *d = 0; uint32_t n = 0; if (argc < 3 || !js_bin_bytes(args[2], &d, &n)) return jnull();
-    int f = f64_to_i32(js_tonum(rt, args[1])); struct wb o = {0}; int ok = js_truthy(args[0]) ? zip_haz(d, n, f, &o) : wz_inflate(d, n, f, &o, 256u << 20) == 0;
+    int f = f64_to_i32(js_tonum(rt, args[1])); struct wb o = {0}; int ok = f == 3 ? argc > 4 && png_haz(d, n, (uint32_t)f64_to_i32(js_tonum(rt, args[3])), (uint32_t)f64_to_i32(js_tonum(rt, args[4])), &o) : js_truthy(args[0]) ? zip_haz(d, n, f, &o) : wz_inflate(d, n, f, &o, 256u << 20) == 0;
     jv r = ok ? jobjv(js_bin_u8_new(rt, o.p ? (const uint8_t *)o.p : (const uint8_t *)"", o.len)) : jnull(); wb_free(&o); return r;
 }

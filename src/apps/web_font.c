@@ -228,7 +228,7 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
      * de verdad de un 599/700 es solo un 1-2 % mayor que el del 400 (Source Serif: 1058 frente a 1046 px en un titular) */
     if (wg) return (int)(((uint64_t)vf_adv((uint32_t)wg) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
     if ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000) return 0;
-    if ((fl & WF_MONO) && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO)) return ((px * 1233 + 1024) / 2048) * 64;
+    if ((fl & WF_MONO) && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO)) return fl & WF_WEB ? (px * 1233 * 64 + 1024) / 2048 : ((px * 1233 + 1024) / 2048) * 64;   /* SOMA_989: en las webs, sin redondear */
     if (cp == 0xAD || (cp >= 0x200B && cp <= 0x200F) || cp == 0xFEFF) return 0;
     if (cp == 0xA0) cp = ' ';
     if (!wf_init() && !(fl & (WF_ORB | WF_TEC | WF_XMASK))) return px * 32;
@@ -327,7 +327,8 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
             int webg = 0; { int wf = wf_webface(fl); if (wf) { wf_use(wf); webg = ((cp < 256) ? vf_ascii[cp] : vf_lookup(cp)) != 0; } }   /* SOMA_348 */
             int cur = 0; if ((fl & WF_ITALIC) && (fl & WF_WEB)) { cur = 4; }   /* SOMA_976: la cursiva se inclina de verdad, no a bandas */
             if (mono_ok && !webg && !(cp > 0x2FF && web_letras && !font_vec_tiene(cp) && wf_res(1) && (wf_use(WF_R0 + 1), vf_lookup(cp)))) {   /* SOMA_976: lo que no tiene la letra de maquina, del respaldo */
-                font_vec_draw(gx, baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, a64 >> 6, 0);
+                int cel = (px * 1233 + 1024) / 2048; font_vec_draw(gx, baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, cel, 0);
+                if ((fl & WF_BOLD) && (fl & WF_WEB)) font_vec_draw(gx + (px >= 20 ? 2 : 1), baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, cel, 0);   /* SOMA_989: negrita */
             } else if (wf_init() || (fl & (WF_ORB | WF_TEC | WF_XMASK))) {
                 int face; uint32_t g = wf_pick(cp, fl, &face);
                 if (g) {

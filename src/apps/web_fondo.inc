@@ -124,6 +124,24 @@ static void grad_fila(const struct wgrad *g, int y, int x0, int n, uint32_t *o)
     }
 }
 
+/* las esquinas de lo que se recorta (overflow con border-radius): se guarda lo que hay y al final se devuelve fuera de la curva */
+struct wrec { struct wesq e; int x, y; uint32_t *px; int n[4]; };
+static int rec_mete2(struct wrec *R, const struct wbox *b, int x, int y, int borde)   /* borde: la curva de fuera */
+{
+    esq_pon(&R->e, b->st, b->w, b->h); R->x = x; R->y = y; if (!borde) { esq_mete(&R->e, b->bt, b->br, b->bb, b->bl); R->x = x + b->bl; R->y = y + b->bt; } R->px = 0; if (!R->e.hay || R->e.w <= 0 || R->e.h <= 0) return 0;
+    size_t t = 0; for (int i = 0; i < 4; i++) { R->n[i] = (int)t; t += (size_t)((R->e.rx[i] + 255) >> 8) * (size_t)((R->e.ry[i] + 255) >> 8); }
+    if (!t || t > 3000000 || !(R->px = (uint32_t *)kmalloc(t * 4u))) return 0;
+    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h) continue; int X = i == 1 || i == 2 ? R->x + R->e.w - w : R->x, Y = i >= 2 ? R->y + R->e.h - h : R->y; memset(R->px + R->n[i], 0, (size_t)w * (size_t)h * 4u); for (int j = 0; j < h; j++) { int a = X < 0 ? -X : 0; if (Y + j >= 0 && w - a > 0) (void)fb_read_rect(X + a, Y + j, w - a, 1, R->px + R->n[i] + (size_t)j * w + a); } }
+    return 1;
+}
+static void rec_saca(struct wrec *R)
+{
+    if (!R->px) return;
+    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h || w > PF_MAX) continue; int dx = i == 1 || i == 2 ? R->e.w - w : 0, dy = i >= 2 ? R->e.h - h : 0;
+        for (int j = 0; j < h; j++) { uint32_t *p = R->px + R->n[i] + (size_t)j * w; esq_fila(&R->e, dy + j, dx, dx + w, s_cob); for (int k = 0; k < w; k++) p[k] = p[k] >> 24 || s_cob[k] < 255 ? pre_por(p[k] | 0xFF000000u, 255u - s_cob[k]) : 0; fb_mezcla_pre(R->x + dx, R->y + dy + j, p, w, 255); } }
+    kfree(R->px); R->px = 0;
+}
+static int rec_mete(struct wrec *R, const struct wbox *b, int x, int y) { return rec_mete2(R, b, x, y, 0); }
 /* ---------------------------------------------------------------- las capas de background */
 static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int w, int h, int alpha);
 static struct { int hay, x0, y0, x1, y1; } s_lienzo;                     /* el fondo de la pagina: se coloca segun la raiz y se pinta en toda la ventana */
@@ -134,7 +152,8 @@ static void fondo_capa(struct wpt *P, const struct wbox *b, const struct wfcapa 
     if (f->tipo == WF_URL) {                                               /* las fotos, por el camino de siempre (con su cache) */
         static struct wbox B; static struct wstyle S; B = *b; S = *s; B.st = &S; S.fon = 0; S.bg_image = f->url; S.bg_repeat = f->norep == 0 ? 0 : f->norep == 2 ? 1 : f->norep == 1 ? 2 : 3; S.bg_size_mode = f->modo; S.bg_w = f->sw; S.bg_h = f->sh;
         S.bg_pos_x = (int16_t)(f->px.pct / 100); S.bg_off_x = (int16_t)f->px.px; S.bg_pos_y = (int16_t)(f->py.pct / 100); S.bg_off_y = (int16_t)f->py.px;
-        if (f->fija) { struct wpt Q = *P; clip_isect(&Q, x, y, w, h); B.bl = B.br = B.bt = B.bb = 0; draw_bgimage(&Q, &B, P->vx, P->vy, P->L->vw, P->L->vh, alpha); clip_apply(P); } else draw_bgimage(P, &B, x, y, w, h, alpha);
+        if (f->fija) { struct wpt Q = *P; clip_isect(&Q, x, y, w, h); B.bl = B.br = B.bt = B.bb = 0; draw_bgimage(&Q, &B, P->vx, P->vy, P->L->vw, P->L->vh, alpha); clip_apply(P); }
+        else { struct wrec r; r.px = 0; if (!s_lienzo.hay && w == b->w && h == b->h) (void)rec_mete2(&r, b, x, y, f->clip == 0); draw_bgimage(P, &B, x, y, w, h, alpha); if (r.px) rec_saca(&r); }   /* SOMA_989: con las esquinas redondeadas (antes salian cuadradas) */
         return;
     }
     if (f->fija && P->L->capa) P->L->fij_mal = 1;                          /* al desplazar no se puede mover lo pintado */
@@ -201,23 +220,6 @@ static void fondo_texto(struct wpt *P, struct wbox *b, int x, int y, int w, int 
     const struct wstyle *s = b->st; if (s->bg_color >> 24) fillr(P, x, y, w, h, mul_alpha(s->bg_color, alpha));
     for (int i = (int)s->fon->n - 1; i >= 0; i--) if (s->fon->c[i].clip == 3) { static struct wfcapa f; f = s->fon->c[i]; f.clip = 0; fondo_capa(P, b, &f, x, y, w, h, alpha); }
     clip_apply(P); for (int j = 0; j < H; j++) { uint32_t *a = A + (size_t)j * W, *m = M + (size_t)j * W; for (int i = 0; i < W; i++) a[i] = pre_por(a[i] | 0xFF000000u, 255 - ((m[i] >> 8) & 255)); fb_mezcla_pre(x0, y0 + j, a, W, 255); }
-}
-/* las esquinas de lo que se recorta (overflow con border-radius): se guarda lo que hay y al final se devuelve fuera de la curva */
-struct wrec { struct wesq e; int x, y; uint32_t *px; int n[4]; };
-static int rec_mete(struct wrec *R, const struct wbox *b, int x, int y)
-{
-    esq_pon(&R->e, b->st, b->w, b->h); esq_mete(&R->e, b->bt, b->br, b->bb, b->bl); R->x = x + b->bl; R->y = y + b->bt; R->px = 0; if (!R->e.hay || R->e.w <= 0 || R->e.h <= 0) return 0;
-    size_t t = 0; for (int i = 0; i < 4; i++) { R->n[i] = (int)t; t += (size_t)((R->e.rx[i] + 255) >> 8) * (size_t)((R->e.ry[i] + 255) >> 8); }
-    if (!t || t > 3000000 || !(R->px = (uint32_t *)kmalloc(t * 4u))) return 0;
-    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h) continue; int X = i == 1 || i == 2 ? R->x + R->e.w - w : R->x, Y = i >= 2 ? R->y + R->e.h - h : R->y; memset(R->px + R->n[i], 0, (size_t)w * (size_t)h * 4u); for (int j = 0; j < h; j++) { int a = X < 0 ? -X : 0; if (Y + j >= 0 && w - a > 0) (void)fb_read_rect(X + a, Y + j, w - a, 1, R->px + R->n[i] + (size_t)j * w + a); } }
-    return 1;
-}
-static void rec_saca(struct wrec *R)
-{
-    if (!R->px) return;
-    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h || w > PF_MAX) continue; int dx = i == 1 || i == 2 ? R->e.w - w : 0, dy = i >= 2 ? R->e.h - h : 0;
-        for (int j = 0; j < h; j++) { uint32_t *p = R->px + R->n[i] + (size_t)j * w; esq_fila(&R->e, dy + j, dx, dx + w, s_cob); for (int k = 0; k < w; k++) p[k] = p[k] >> 24 || s_cob[k] < 255 ? pre_por(p[k] | 0xFF000000u, 255u - s_cob[k]) : 0; fb_mezcla_pre(R->x + dx, R->y + dy + j, p, w, 255); } }
-    kfree(R->px); R->px = 0;
 }
 /* ---------------------------------------------------------------- bordes */
 /* guiones y puntos: cuantos caben enteros y el hueco que queda entre ellos (Q8) */

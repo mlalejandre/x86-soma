@@ -1264,6 +1264,16 @@ static void il_float(struct wil *S, const struct wii *it)
     struct wbox *x = it->box; if (!x) return;
     size_block_w(S->L, x, S->cw, -1, 1);
     if (x->kind == BK_REPL) x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb; else lay_bfc(S->L, x);
+    int ancho = x->ml + x->w + x->mr;
+    if (S->lhas && !S->npf && ancho > 0 && S->lx + ancho <= S->lright && !(x->st && x->st->clear)) {   /* SOMA_989: si cabe, va en esta misma linea; lo ya puesto le hace sitio */
+        place_float(S->cx, S->L, x, S->ly, S->left0, S->right0); if (x->y - x->mt != S->ly) return;
+        if (x->st->floating != FL_LEFT) { S->lright = wmin(S->lright, x->x - x->ml); return; }
+        for (int i = S->fs; i < S->nfr; i++) S->fr[i].x += ancho;
+        for (int i = 0; i < S->nla; i++) S->la[i].bx->x += ancho;
+        for (int i = 0; i < S->nld; i++) { S->ld[i].x0 += ancho; S->ld[i].x1 += ancho; }
+        for (int i = 0; i < S->sp; i++) S->stk[i].x0 += ancho;
+        S->lx += ancho; S->lleft += ancho; S->lstart_x += ancho; return;
+    }
     if (S->lhas && S->npf < 24) { S->pf[S->npf++] = x; return; }
     place_float(S->cx, S->L, x, S->ly, S->left0, S->right0);
     if (!S->lhas) il_start_line(S);
@@ -1336,6 +1346,13 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
 }
 
 /* ----------------------------- bloques ----------------------------- */
+/* SOMA_989: el <legend> de un <fieldset>: se ajusta a su texto y va encima del borde de arriba */
+static struct wbox *leyenda(const struct wbox *b)
+{
+    if (!b->node || b->node->tag != WT_FIELDSET || (b->flags & BF_ANON) || b->kind != BK_BLOCK) return 0;
+    for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT))) return c->node && c->node->tag == WT_LEGEND && !(c->flags & BF_ANON) ? c : 0;
+    return 0;
+}
 static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
 {
     int left = b->pl + b->bl, top = b->pt + b->bt, y = top, pend = 0, first = 1;
@@ -1348,7 +1365,7 @@ static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
             place_float(cx, L, c, y + (pend > 0 ? pend : 0), left, left + cw); continue;
         }
         if (c->kind == BK_TROW) continue;
-        size_block_w(L, c, cw, cbh, 0);
+        size_block_w(L, c, cw, cbh, c == leyenda(b));
         int mt = (first && b->top_abs) ? 0 : c->mt_eff;
         int cy = y + collapse(pend, mt);
         if (c->st && c->st->clear) { int cl = fl_clear_y(cx->fl, c->st->clear); if (cl != -BIG && cl - cx->oy > cy) cy = cl - cx->oy; }
@@ -1751,6 +1768,12 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
         else if (b->st && b->st->clearfix && !(b->flags & BF_ANON)) {
             int bm = -BIG; for (int i = 0; i < cx->fl->n; i++) if (cx->fl->r[i].y0 >= cx->oy + top && cx->fl->r[i].y1 > bm) bm = cx->fl->r[i].y1;
             if (bm != -BIG && bm - cx->oy - top > ch) ch = bm - cx->oy - top;
+        }
+        struct wbox *le = leyenda(b); b->ley = 0;
+        if (le && !wl181_off()) {
+            int sube = wmin(b->bt, le->h), lh = le->h; for (struct wbox *c = b->first; c; c = c->next) if (c != le && !(c->flags & BF_ABS)) c->y -= sube;
+            le->y = 0; ch -= sube; if (ch < 0) ch = 0;
+            if (lh > b->bt) b->ley = (lh - b->bt) / 2;
         }
         b->sch = ch;   /* SOMA_181 */
         if (b->def_h >= 0) ch = b->def_h;
@@ -2182,14 +2205,13 @@ static uint32_t parse_hex_attr(const char *v)
 static void line_h(struct wpt *P, int x0, int x1, int y, uint32_t c) { fillr(P, x0, y, x1 - x0, 1, c); }
 
 #include "web_campo.inc"   /* SOMA_972_CONTROLES */
-static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
+static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     const struct wstyle *s = b->st; struct wnode *n = b->node; struct wlay *L = P->L;
     int cx_ = x + b->bl + b->pl, cy_ = y + b->bt + b->pt, cw = b->w - b->bl - b->br - b->pl - b->pr, ch = b->cont_h;
     int px = s->font_px, fl = fontfl(s); uint32_t col = mul_alpha(s->color, alpha);
     int asc, dsc; txt_metrics(s, &asc, &dsc); (void)dsc;
     int disabled = (n->flags & WNF_DISABLED) != 0 || wd_attr(n, "disabled") != 0;
-    if (disabled) col = (col & 0xFF000000u) | 0x00808080u;
     switch (b->ctl) {
     case CTL_IMG: {
         if (n->tag == WT_SVG && s->en_svg && !wd_attr(n, "data-soma-svg")) { svg_pinta(P, n, cx_, cy_, cw, ch, alpha); break; }   /* SOMA_979 */
@@ -2201,11 +2223,12 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
                 int dw = (int)(ii.w * sc / 1000), dh = (int)(ii.h * sc / 1000); if (dw < 1) dw = 1; if (dh < 1) dh = 1;
                 int ox = cx_ + (int)((int64_t)(cw - dw) * s->obj_pos_x / 100), oy = cy_ + (int)((int64_t)(ch - dh) * s->obj_pos_y / 100);
                 struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); draw_image(&Q, ox, oy, dw, dh, &ii, 0, alpha); clip_apply(P);
-            } else draw_image(P, cx_, cy_, cw, ch, &ii, s->radius, alpha);
+            } else draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);
         }
         else {
             if (n->tag == WT_SVG) { /* sin pasarela no hay dibujo: se deja el hueco */ }
-            else if (ii.state == 3 || !src) {
+            else if (!src || !*src) { }
+            else if (ii.state == 3) {
                 fillr(P, cx_, cy_, cw, ch, mul_alpha(0xFFF2F2F2u, alpha));
                 const char *alt = wd_attr(n, "alt");
                 if (alt && *alt) { struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); wf_draw(cx_ + 2, cy_ + asc, alt, wu_strlen(alt), px, 0x666666, 0, alpha); clip_apply(P); }
@@ -2218,7 +2241,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         int iw = 0, ih = 0; const uint32_t *ipx = 0;
         if (wd_canvas.img && wd_canvas.img(n, &iw, &ih, &ipx)) {
             struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1;
-            draw_image(P, cx_, cy_, cw, ch, &ii, s->radius, alpha);
+            draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);
         }
         break; }
     case CTL_TEXT: case CTL_PASSWORD: case CTL_TEXTAREA: {
@@ -2307,6 +2330,13 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         }
         break;
     }
+}
+
+/* SOMA_989: las fotos y los lienzos se recortan a la curva de su borde (con object-fit salian cuadrados) */
+static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
+{
+    struct wrec r; r.px = 0; if ((b->ctl == CTL_IMG || b->ctl == CTL_CANVAS) && b->st && b->node->tag != WT_SVG) (void)rec_mete2(&r, b, x, y, 0);
+    paint_ctl0(P, b, x, y, alpha); if (r.px) { clip_apply(P); rec_saca(&r); }
 }
 
 static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_818_SELECCION */
@@ -2482,15 +2512,20 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
         int onscreen = !s_solo_texto && !(y - SOM_MAX(s) > P->cy1 || y + b->h + SOM_MAX(s) < P->cy0 || x - SOM_MAX(s) > P->cx1 || x + b->w + SOM_MAX(s) < P->cx0);
         if (onscreen) {
             int propio = b->kind == BK_REPL && (b->ctl == CTL_CHECK || b->ctl == CTL_RADIO || b->ctl == CTL_RANGE) && !s->sin_ap;   /* SOMA_975: con su aspecto propio, ni fondo ni borde de la pagina */
+            int by = y + b->ley, bh = b->h - b->ley;                       /* SOMA_989: <fieldset>: el borde empieza a media altura del <legend> */
             if (!skipbg && !propio) {
                 const int gb[4] = { b->bt, b->br, b->bb, b->bl };           /* SOMA_965_PINTURA */
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 0, a2);
-                pinta_fondo(P, b, x, y, b->w, b->h, a2);
+                pinta_fondo(P, b, x, by, b->w, bh, a2);
                 if (s->fon && s->fon->c[s->fon->n - 1].clip == 3) fondo_texto(P, b, x, y, b->w, b->h, a2, b, ox, oy, 0);
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 1, a2);
             }
             if (s->bg_color && (s->bg_color >> 24) == 255) P->bg = s->bg_color & 0xFFFFFF;
-            if (!propio) draw_border(P, x, y, b->w, b->h, b, a2);
+            if (b->ley) {
+                const struct wbox *le = leyenda(b); int lx = le ? x + le->x : x, lw = le ? le->w : 0, y1 = by + b->bt; const int Z[3][4] = { { x - 1, by - 1, lx - x + 1, y1 - by + 1 }, { lx + lw, by - 1, x + b->w + 1 - lx - lw, y1 - by + 1 }, { x - 1, y1, b->w + 2, bh + 2 } };
+                for (int k = 0; k < 3; k++) { struct wpt Q = *P; clip_isect(&Q, Z[k][0], Z[k][1], Z[k][2], Z[k][3]); if (Q.cx0 < Q.cx1 && Q.cy0 < Q.cy1) draw_border(&Q, x, by, b->w, bh, b, a2); }
+                clip_apply(P);
+            } else if (!propio) draw_border(P, x, y, b->w, b->h, b, a2);
             /* SOMA_347: un <li> elemento de un contenedor flex o grid no lleva vineta (Chrome y Safari: ul{display:flex} quita los puntos) */
             if (s->display == D_LIST_ITEM && !(b->parent && (b->parent->kind == BK_FLEX || b->parent->kind == BK_GRID) && !wl181_off())) paint_marker(P, b, x, y, a2);
             if (b->mc_n > 1 && s->crule_s && s->crule_w) {   /* SOMA_534_COLUMNAS: column-rule, en medio de cada separacion */

@@ -34,6 +34,7 @@ struct wbox {
     int32_t *tcols; int32_t ncols;       /* tablas: anchos de columna */
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
     int32_t sch;                         /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
+    int32_t ley;                         /* SOMA_989: <fieldset>: lo que baja su borde por el <legend> */
     int32_t scw;                         /* SOMA_988: hasta donde llega lo de dentro, a lo ancho (sin el borde) */
     int32_t zi, def_h, cbh;
     int32_t mw, mcb, mh, mbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */

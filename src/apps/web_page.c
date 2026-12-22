@@ -1245,6 +1245,7 @@ static void css_absolutize(const char *css, uint32_t n, const char *base, struct
 {
     for (uint32_t i = 0; i < n; ) {
         if (css[i] == '/' && i + 1 < n && css[i + 1] == '*') { uint32_t j = i + 2; while (j + 1 < n && !(css[j] == '*' && css[j + 1] == '/')) j++; j = j + 2 < n ? j + 2 : n; wb_addn(o, css + i, j - i); i = j; continue; }
+        if (css[i] == '"' || css[i] == '\'') { uint32_t j = i + 1; while (j < n && css[j] != css[i] && css[j] != '\n') j += css[j] == '\\' ? 2 : 1; j = j + 1 < n ? j + 1 : n; wb_addn(o, css + i, j - i); i = j; continue; }   /* SOMA_989: los textos, tal cual */
         int imp = (i + 7 <= n && wu_strnieq(css + i, "@import", 7));
         int isurl = (i + 4 <= n && wu_strnieq(css + i, "url(", 4));
         if (imp) {
@@ -1261,13 +1262,15 @@ static void css_absolutize(const char *css, uint32_t n, const char *base, struct
         if (isurl) {
             uint32_t j = i + 4; while (j < n && wu_isspace(css[j])) j++;
             char q = 0; if (j < n && (css[j] == '"' || css[j] == '\'')) q = css[j++];
-            uint32_t k = j; while (k < n && (q ? css[k] != q : css[k] != ')') && css[k] != '\n') k++;
+            /* SOMA_989: con sus \" dentro (los dibujos en data:), y sin cortar los largos: solo se rehace lo que es relativo */
+            uint32_t k = j; while (k < n && (q ? css[k] != q : css[k] != ')')) k += css[k] == '\\' ? 2 : 1;
+            if (k > n) k = n;
             uint32_t e = k; while (e > j && wu_isspace(css[e - 1])) e--;
-            char ref[WN_URL_MAX], res[WN_URL_MAX]; wu_copyn(ref, css + j, e - j < sizeof ref - 1 ? e - j : sizeof ref - 1, sizeof ref);
             if (q && k < n) k++;
             while (k < n && css[k] != ')') k++;
-            if (!is_abs_ref(ref) && ref[0] && wn_url_resolve(base, ref, res, sizeof res) == 0) { wb_add(o, "url(\""); wb_add(o, res); wb_add(o, "\")"); }
-            else { wb_add(o, "url(\""); wb_add(o, ref); wb_add(o, "\")"); }
+            char ref[WN_URL_MAX], res[WN_URL_MAX]; uint32_t rl = e - j; wu_copyn(ref, css + j, rl < sizeof ref - 1 ? rl : sizeof ref - 1, sizeof ref);
+            if (rl < sizeof ref - 1 && !is_abs_ref(ref) && ref[0] && wn_url_resolve(base, ref, res, sizeof res) == 0) { wb_add(o, "url(\""); wb_add(o, res); wb_add(o, "\")"); }
+            else wb_addn(o, css + i, (k < n ? k + 1 : n) - i);
             i = k < n ? k + 1 : n; continue;
         }
         wb_addc(o, css[i]); i++;
@@ -1487,6 +1490,7 @@ static void set_src_once(struct wpage *p, struct wnode *n, const char *v)
     const char *cur = wd_attr(n, "src"); if (cur && wu_streq(cur, v)) return;
     wd_set_attr(p->doc, n, "src", wa_strdup(&p->doc->ar, v));
 }
+static void radio_select(struct wpage *p, struct wnode *r);
 static void prep_dom(struct wpage *p, int imgs_only)
 {
     struct wnode *n = p->doc->root;
@@ -1494,7 +1498,7 @@ static void prep_dom(struct wpage *p, int imgs_only)
         if (n->type == WN_ELEM) {
             if (n->tag == WT_INPUT) {
                 const char *t = wd_attr(n, "type");
-                if (!imgs_only && t && (wu_strieq(t, "checkbox") || wu_strieq(t, "radio")) && wd_attr(n, "checked")) n->flags |= WNF_CHECKED;
+                if (!imgs_only && t && (wu_strieq(t, "checkbox") || wu_strieq(t, "radio")) && wd_attr(n, "checked") && !(n->flags & WNF_CHECKED)) { n->flags |= WNF_CHECKED; if (t[0] == 'r' || t[0] == 'R') radio_select(p, n); }   /* SOMA_989: de un grupo, el ultimo */
             } else if (n->tag == WT_IMG) {
                 const char *src = wd_attr(n, "src"); char pick[WN_URL_MAX];
                 if (n->parent && n->parent->tag == WT_PICTURE) {
@@ -1857,7 +1861,6 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "width") || wu_streq(prop, "height")) { int w = wu_streq(prop, "width"); if (n->box && (n->flags & WNF_INDOC)) fmt_px(w ? n->box->w : n->box->h, out, max); else wu_copy(out, "auto", max); return 0; }
     if (wu_streq(prop, "top") || wu_streq(prop, "right") || wu_streq(prop, "bottom") || wu_streq(prop, "left")) {
         int i = side188(prop); const struct wlen *l = i == 0 ? &s->top : i == 1 ? &s->right : i == 2 ? &s->bottom : &s->left;
-        if (s->position == P_STATIC) { wu_copy(out, "auto", max); return 0; }
         fmt_len188(l, (i & 1) ? pw : -1, "auto", out, max); return 0; }
     if (wu_streq(prop, "min-width")) { fmt_len188(&s->min_w, pw, "auto", out, max); return 0; }
     if (wu_streq(prop, "min-height")) { fmt_len188(&s->min_h, -1, "auto", out, max); return 0; }
@@ -1888,7 +1891,10 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "text-overflow")) { wu_copy(out, s->text_overflow ? "ellipsis" : "clip", max); return 0; }
     if (wu_streq(prop, "direction")) { wu_copy(out, "ltr", max); return 0; }
     if (wu_streq(prop, "writing-mode")) { wu_copy(out, "horizontal-tb", max); return 0; }
-    if (wu_streq(prop, "content")) { wu_copy(out, "normal", max); return 0; }
+    if (wu_streq(prop, "content")) {                                     /* SOMA_989: el texto de ::before y ::after, entre comillas */
+        const struct wnode *c = (n->flags & WNF_PSEUDO) ? n->first : 0; if (!(n->flags & WNF_PSEUDO)) { wu_copy(out, "normal", max); return 0; }
+        uint32_t k = 0; out[k++] = '"'; for (; c; c = c->next) if (c->type == WN_TEXT) for (uint32_t i = 0; i < c->tlen && k + 4 < max; i++) { if (c->name[i] == '"' || c->name[i] == '\\') out[k++] = '\\'; out[k++] = c->name[i]; }
+        out[k++] = '"'; out[k] = 0; return 0; }
     if (wu_streq(prop, "user-select") || wu_streq(prop, "-webkit-user-select")) { wu_copy(out, s->no_sel ? "none" : "auto", max); return 0; }
     if (wu_streq(prop, "background-image")) {
         if (s->fo[0] && (s->fon || !s->bg_image)) return lista188(s->fo[0], out, max);   /* SOMA_965 */

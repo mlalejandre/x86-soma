@@ -80,6 +80,7 @@ struct wstyle {
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;
     uint8_t flex_dir;             /* 0 row, 1 row-rev, 2 col, 3 col-rev */
     uint8_t flex_wrap, justify, align_items, align_self, align_content;
+    int16_t bw_e[4];              /* SOMA_989: border-width tal como se pidio (3 si no); border_w es 0 sin estilo */
     uint8_t border_style[4];      /* 0 none, 1 solid, 2 dashed, 3 dotted */
     uint8_t border_collapse, text_overflow, word_break, bg_repeat, bg_size_mode, opacity;
     uint8_t grad_dir, has_grad, pointer, clearfix;

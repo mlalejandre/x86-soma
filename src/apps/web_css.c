@@ -357,7 +357,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(STROKE_LINECAP,"stroke-linecap") X(STROKE_LINEJOIN,"stroke-linejoin") X(STROKE_MITERLIMIT,"stroke-miterlimit") X(STROKE_DASHARRAY,"stroke-dasharray") X(STROKE_DASHOFFSET,"stroke-dashoffset") \
  X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(TEXT_ANCHOR,"text-anchor") X(DOMINANT_BASELINE,"dominant-baseline") X(ALIGNMENT_BASELINE,"alignment-baseline") X(STOP_COLOR,"stop-color") X(STOP_OPACITY,"stop-opacity") X(PAINT_ORDER,"paint-order") \
  X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */ \
- X(SCROLLBAR_WIDTH,"scrollbar-width") X(SCROLLBAR_COLOR,"scrollbar-color") X(SCROLL_SNAP_TYPE,"scroll-snap-type") X(SCROLL_SNAP_ALIGN,"scroll-snap-align") X(SCROLL_PADDING,"scroll-padding") X(SCROLL_PADDING_TOP,"scroll-padding-top") X(SCROLL_PADDING_LEFT,"scroll-padding-left") X(SCROLL_MARGIN,"scroll-margin") X(SCROLL_MARGIN_TOP,"scroll-margin-top") X(SCROLL_MARGIN_LEFT,"scroll-margin-left") X(SCROLL_BEHAVIOR,"scroll-behavior")   /* SOMA_988 */   /* SOMA_534_COLUMNAS */
+ X(SCROLLBAR_WIDTH,"scrollbar-width") X(SCROLLBAR_COLOR,"scrollbar-color") X(SCROLL_SNAP_TYPE,"scroll-snap-type") X(SCROLL_SNAP_ALIGN,"scroll-snap-align") X(SCROLL_PADDING,"scroll-padding") X(SCROLL_PADDING_TOP,"scroll-padding-top") X(SCROLL_PADDING_LEFT,"scroll-padding-left") X(SCROLL_MARGIN,"scroll-margin") X(SCROLL_MARGIN_TOP,"scroll-margin-top") X(SCROLL_MARGIN_LEFT,"scroll-margin-left") X(SCROLL_BEHAVIOR,"scroll-behavior") X(ALL,"all")   /* SOMA_988 */   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
 enum { PR_NONE = 0,
 #define X(a, b) PR_##a,
@@ -408,6 +408,7 @@ struct wsel;
 struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd, amb; uint8_t traida;   /* SOMA_986: de que hoja es; vino por @import */ uint8_t origin, ini, capa; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
 
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok, cq, hay_cq; };   /* SOMA_962: una condicion de @media (web_media.inc) */
+#define WC_SCR 16384u                    /* SOMA_989: los dibujos en data: dentro de una variable son largos */
 struct wcss {
     void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
@@ -495,7 +496,7 @@ static void apply_border_one(struct actx *a, struct wstyle *st, int mask, const 
     if (!seen_style) sty = 0;
     if (w < 0) w = 0;
     if (w > 200) w = 200;
-    for (int i = 0; i < 4; i++) if (mask & (1 << i)) { st->border_w[i] = (int16_t)(sty ? w : 0); st->border_style[i] = (uint8_t)sty; st->border_color[i] = col; }
+    for (int i = 0; i < 4; i++) if (mask & (1 << i)) { st->bw_e[i] = (int16_t)w; st->border_w[i] = (int16_t)(sty ? w : 0); st->border_style[i] = (uint8_t)sty; st->border_color[i] = col; }
 }
 
 /* SOMA_188: escapes CSS en url()/cadenas: "\00003c" -> '<' (hasta 6 cifras hex + un espacio opcional), "\X" -> 'X'.
@@ -932,7 +933,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_OPACITY) { st->opacity = 255; return; }
         if (prop == PR_MARGIN) { for (int i = 0; i < 4; i++) { st->margin[i].kind = LK_VAL; st->margin[i].px = st->margin[i].pct = 0; } return; }
         if (prop == PR_PADDING) { for (int i = 0; i < 4; i++) { st->padding[i].kind = LK_VAL; st->padding[i].px = st->padding[i].pct = 0; } return; }
-        if (prop == PR_BORDER) { for (int i = 0; i < 4; i++) { st->border_w[i] = 0; st->border_style[i] = 0; } return; }
+        if (prop == PR_BORDER) { for (int i = 0; i < 4; i++) { st->bw_e[i] = 3; st->border_w[i] = 0; st->border_style[i] = 0; } return; }
         return;
     }
     switch (prop) {
@@ -1032,8 +1033,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         while (n < 4 && (p = next_tok(p, e, &ts, &tl))) { int px = (int)WZ(3); if (is_kw(ts, tl, "thin")) px = (int)WZ(1); else if (is_kw(ts, tl, "medium")) px = (int)WZ(3); else if (is_kw(ts, tl, "thick")) px = (int)WZ(5); else if (parse_len(ts, tl, &a->lc, &b4[0], 0) && b4[0].kind == LK_VAL) px = b4[0].px; w[n++] = px; }
         if (!n) return;
         int bw[4] = { w[0], n > 1 ? w[1] : w[0], n > 2 ? w[2] : w[0], n > 3 ? w[3] : (n > 1 ? w[1] : w[0]) };
-        if (prop == PR_BORDER_WIDTH) { for (int i = 0; i < 4; i++) if (st->border_style[i]) st->border_w[i] = (int16_t)bw[i]; }
-        else { int i = prop - PR_BORDER_TOP_WIDTH; if (st->border_style[i]) st->border_w[i] = (int16_t)bw[0]; }
+        if (prop == PR_BORDER_WIDTH) { for (int i = 0; i < 4; i++) { st->bw_e[i] = (int16_t)bw[i]; if (st->border_style[i]) st->border_w[i] = (int16_t)bw[i]; } }   /* SOMA_989: el ancho dicho se guarda aunque el estilo llegue despues */
+        else { int i = prop - PR_BORDER_TOP_WIDTH; st->bw_e[i] = (int16_t)bw[0]; if (st->border_style[i]) st->border_w[i] = (int16_t)bw[0]; }
         return; }
     case PR_BORDER_STYLE: case PR_BORDER_TOP_STYLE: case PR_BORDER_RIGHT_STYLE: case PR_BORDER_BOTTOM_STYLE: case PR_BORDER_LEFT_STYLE: {
         int s[4]; int n = 0; const char *p = v, *e = v + vl;
@@ -1043,7 +1044,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         for (int i = 0; i < 4; i++) {
             if (prop != PR_BORDER_STYLE && i != prop - PR_BORDER_TOP_STYLE) continue;
             int sv = prop == PR_BORDER_STYLE ? bs[i] : bs[0];
-            st->border_style[i] = (uint8_t)sv; if (sv && st->border_w[i] == 0) st->border_w[i] = 3; if (!sv) st->border_w[i] = 0;
+            st->border_style[i] = (uint8_t)sv; st->border_w[i] = sv ? st->bw_e[i] : 0;
         }
         return; }
     case PR_BORDER_COLOR: case PR_BORDER_TOP_COLOR: case PR_BORDER_RIGHT_COLOR: case PR_BORDER_BOTTOM_COLOR: case PR_BORDER_LEFT_COLOR: {
@@ -1794,7 +1795,7 @@ struct wcss *wc_new(struct wdoc *d)
     struct wcss *c = (struct wcss *)kmalloc(sizeof(*c)); if (!c) return 0;
     memset(c, 0, sizeof(*c)); c->d = d;
     c->match_cap = 1024; c->match = (struct wrule **)kmalloc(sizeof(struct wrule *) * 1024);
-    c->scratch = (char *)kmalloc(2048);
+    c->scratch = (char *)kmalloc(WC_SCR);
     if (!c->match || !c->scratch) { wc_free(c); return 0; }
     return c;
 }
@@ -2340,7 +2341,7 @@ int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_
 {
     out[0] = 0; if (!st || max < 2) return -1;
     uint32_t nl = wu_strlen(name); const struct wvar *v = find_var_slow(st->vars, name, nl); if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); if (q && q->hay) v = &q->v; }
-    if (!v || !v->val) return -1;
+    if (!v || !v->val || wu_strieq(v->val, "initial")) return -1;
     int r = expand_vars(0, st->vars, v->val, wu_strlen(v->val), out, max, 0);
     if (!r) { wu_copy(out, v->val, max); }
     /* recorta espacios como Chrome */
@@ -2360,7 +2361,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     memset(st, 0, sizeof(*st));
     st->display = D_INLINE; st->opacity = 255; st->flex_shrink = 100; st->width.kind = LK_AUTO; st->height.kind = LK_AUTO;
     st->min_w.kind = LK_VAL; st->min_h.kind = LK_VAL; st->max_w.kind = LK_NONE; st->max_h.kind = LK_NONE; st->flex_basis.kind = LK_AUTO;
-    for (int i = 0; i < 4; i++) { st->margin[i].kind = LK_VAL; st->padding[i].kind = LK_VAL; st->border_color[i] = 1; }
+    for (int i = 0; i < 4; i++) { st->margin[i].kind = LK_VAL; st->padding[i].kind = LK_VAL; st->border_color[i] = 1; st->bw_e[i] = (int16_t)WZ(3); }
     st->top.kind = st->right.kind = st->bottom.kind = st->left.kind = LK_AUTO;
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
@@ -2413,8 +2414,8 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
         return;
     }
     if (vl > 4 && findn(v, vl, "var(")) {
-        int r = expand_vars(c, st->vars, v, vl, c->scratch, 2048, 0);
-        if (!r) return;
+        int r = expand_vars(c, st->vars, v, vl, c->scratch, WC_SCR, 0);
+        if (!r) { if (d->prop != PR_ANIMATION && d->prop != PR_TRANSITION) apply_prop(a, st, d->prop, "unset", 5, 0, 0); return; }   /* SOMA_989: no se puede resolver: como si dijera unset, no lo que hubiera antes */
         v = c->scratch; vl = (uint32_t)r - 1;
     }
     apply_prop(a, st, d->prop, v, vl, 0, 0);
@@ -2424,13 +2425,25 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
 {
     /* barrido 0: propiedades personalizadas, 1: fuente, 2: el resto */
     int fi = -1, fk = -1;                                                /* SOMA_975: la ultima `font:`; lo que se dijo antes de la familia, el grosor o el interlineado ya no cuenta */
-    for (int sweep = 0; sweep < 3; sweep++) {
+    /* SOMA_989: `all: unset` (o inherit, initial, revert): lo dicho antes no cuenta y se empieza de cero */
+    int ti = -1, tk = -1, rev = 0;
+    for (int i = 0; i < nm + 1; i++) {
+        const struct wdecl *dl = i < nm ? m[i]->decls : inl; int nd = i < nm ? m[i]->nd : ninl; if (i < nm && m[i]->origin == 0) continue;
+        for (int k = 0; k < nd; k++) if (dl[k].prop == PR_ALL && (dl[k].imp != 0) == (important != 0)) { ti = i; tk = k; }
+    }
+    if (ti >= 0) {
+        const struct wdecl *d = ti < nm ? &m[ti]->decls[tk] : &inl[tk]; static struct wstyle V; V = *st; rev = is_kw(d->val, d->vlen, "revert") || is_kw(d->val, d->vlen, "revert-layer");
+        if (is_kw(d->val, d->vlen, "inherit")) *st = *a->par; else init_style(st, a->par);
+        st->vars = V.vars; st->pse[0] = V.pse[0]; st->pse[1] = V.pse[1]; st->svp = V.svp; st->svp_hay = 0; st->en_svg = V.en_svg; st->cqn = V.cqn; a->lc.font_px = st->font_px;
+    }
+    for (int sweep = 0, vi = 0; sweep < 3; sweep++) {                     /* vi: SOMA_989: las variables con !important, antes de usar ninguna */
         for (int i = 0; i < nm + 1; i++) {
             const struct wdecl *dl; int nd;
             if (i < nm) { dl = m[i]->decls; nd = m[i]->nd; if (m[i]->origin == 0 && important) continue; } else { dl = inl; nd = ninl; }
             for (int k = 0; k < nd; k++) {
                 const struct wdecl *d = &dl[k];
-                if ((d->imp != 0) != (important != 0)) continue;
+                if ((d->imp != 0) != (important != 0 || vi)) continue;
+                if (ti >= 0 && d->prop != PR_CUSTOM && (i < ti || (i == ti && k <= tk)) && !(rev && i < nm && m[i]->origin == 0)) continue;
                 int is_custom = d->prop == PR_CUSTOM;
                 int is_font = d->prop == PR_FONT_SIZE || d->prop == PR_FONT, fam = d->prop == PR_FONT_FAMILY;
                 if ((sweep == 0) != is_custom) { if (sweep == 0 || is_custom) continue; }
@@ -2444,6 +2457,7 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 else { int save = a->lc.font_px; a->lc.font_px = st->font_px; apply_decl(c, st, a, d); a->lc.font_px = save; }
             }
         }
+        if (sweep == 0 && !important) { if (!vi) { vi = 1; sweep = -1; continue; } vi = 0; }
         if (sweep == 1 && !important && st->fmono != a->par->fmono && !st->fs_abs && !st->fs_zero) { st->font_px = (int16_t)(st->fmono ? (st->font_px * 13 + 8) / 16 : (st->font_px * 16 + 6) / 13); a->lc.font_px = st->font_px; }   /* SOMA_988 */
     }
 }

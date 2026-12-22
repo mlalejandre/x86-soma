@@ -1,0 +1,25 @@
+<!DOCTYPE html><meta charset=utf-8><title>989 retoques</title><script src=comun.js></script><link rel=stylesheet href=989_retoques.css>
+<style>body{margin:0;font:16px Arial}
+.t1 button{all:unset;color:rgb(1,1,1)} .t2{color:red;font-size:30px;border:3px solid;padding:9px} .t2.x{all:inherit;padding:1px} .t3{display:flex;all:revert;top:1px} #v{--c:rgb(5,5,5) !important} #v p{color:var(--c)} #v.k{--c:red}
+#w{color:rgb(6,6,6);border-color:red} #w p{color:lime;color:var(--nada)} #b1{border-width:0 0 1px 0;border-style:solid} #b2{border-style:solid;border-width:0} #b3{border-style:solid} #b4{border-width:7px}
+label{display:block;width:200px} label span{float:right} fieldset{width:200px}</style>
+<i class="i1 q" style="display:block"></i><i class=i2></i><i class=i3></i><i class=i4></i>
+<div class=t1><button id=bt disabled>a</button><button id=bu>b</button></div><div class=t2 id=t0><div class="t2 x" id=t2></div></div><p class=t3 id=t3></p><div id=v class=k><p id=vp></p></div><div id=w><p id=wp></p></div>
+<div id=b1></div><div id=b2></div><div id=b3></div><div id=b4></div>
+<label id=la>Texto<span id=s1>56/100</span></label><p style="width:200px">uno <b style="float:left" id=s3>izq</b><i id=s4>dos</i></p>
+<input type=radio name=g checked id=r1><input type=radio name=g checked id=r2><form><input type=radio name=g checked id=r3></form>
+<fieldset id=f><legend id=l>Grupo</legend><div id=d1 style="height:20px"></div></fieldset><canvas id=c width=40 height=30></canvas><button id=ds disabled>n</button>
+<script>
+var g = function (e, k) { return getComputedStyle(typeof e == 'string' ? document.querySelector(e) : e)[k]; }, q = function (e) { return e.getBoundingClientRect(); };
+IG('hoja con comillas dentro', [g('.i1', 'width'), g('.i3', 'color'), g('.i4', 'color'), getComputedStyle(document.querySelector('.i2'), '::before').content], ['11px', 'rgb(3, 0, 0)', 'rgb(4, 0, 0)', '"url(nada.png) \\" fin"']);
+IG('all: unset', [g(bu, 'display'), g(bu, 'borderTopWidth'), g(bu, 'paddingLeft'), g(bu, 'color'), g(bu, 'fontSize')], ['inline', '0px', '0px', 'rgb(1, 1, 1)', '16px']);
+IG('all: inherit', [g(t2, 'fontSize'), g(t2, 'borderTopWidth'), g(t2, 'paddingTop'), g(t2, 'color')], ['30px', '3px', '1px', 'rgb(255, 0, 0)']); IG('all: revert', [g(t3, 'display'), g(t3, 'marginTop'), g(t3, 'top')], ['block', '16px', '1px']);
+IG('variable importante', g(vp, 'color'), 'rgb(5, 5, 5)'); IG('variable que no hay', g(wp, 'color'), 'rgb(6, 6, 6)'); IG('bordes', [b1, b2, b3, b4].map(function (b) { return g(b, 'borderTopWidth') + g(b, 'borderBottomWidth'); }), ['0px1px', '0px0px', '3px3px', '0px0px']);
+IG('flotante en su linea', [q(s1).top - q(la).top, Math.round(q(s1).right), q(la).height], [0, 200, 18]); IG('y a la izquierda', [q(s3).left, q(s3).top == q(s4).top, q(s4).left > q(s3).right], [0, true, true]);
+IG('un boton por grupo', [r1, r2, r3].map(function (r) { return r.checked; }), [false, true, true]); IG('legend', [q(l).top - q(f).top, q(l).width < 80, q(d1).top - q(l).bottom < 8], [0, true, true]);
+var x = c.getContext('2d'); x.fillStyle = 'rgba(10,20,30,1)'; x.fillRect(0, 0, 40, 30); x.fillStyle = 'rgb(200,0,0)'; x.fillRect(5, 5, 1, 1); T('toDataURL', /^data:image\/png;base64,iVBOR/.test(c.toDataURL('image/webpx')));
+A('y se vuelve a leer', async function () {
+  var m = new Image(); m.src = c.toDataURL(); await new Promise(function (s) { m.onload = s; }); var k = document.createElement('canvas'), y; k.width = 40; k.height = 30; y = k.getContext('2d'); y.drawImage(m, 0, 0); IG('puntos', [m.naturalWidth, [].slice.call(y.getImageData(5, 5, 1, 1).data), [].slice.call(y.getImageData(39, 29, 1, 1).data)], [40, [200, 0, 0, 255], [10, 20, 30, 255]]);
+  var b = await new Promise(function (s) { c.toBlob(s); }); IG('toBlob', [b.type, b.size > 60, new Uint8Array(await b.slice(0, 4).arrayBuffer())[1]], ['image/png', true, 80]);
+});
+</script>

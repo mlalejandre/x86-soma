@@ -1,0 +1,2 @@
+.i1{mask-image:url("data:image/svg+xml;charset=utf-8,<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M10 6)\"/></svg>");width:11px;height:1px}
+.i2::before{content:"url(nada.png) \" fin"} .i3{background:url( 'x y.png' );color:rgb(3,0,0)} .i4{color:rgb(4,0,0)}

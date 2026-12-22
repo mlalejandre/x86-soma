@@ -1714,7 +1714,7 @@ void js_dom_init(struct jrt *rt)
     if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)wu_strlen(WEB_APIS), &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
     if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)wu_strlen(WEB_SVG), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
-    reg_g(rt, "__zip", g_zip, 3); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
+    reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
     if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;

@@ -2729,7 +2729,6 @@ const char WEB_PRELUDE[] =
 "    };\n"
 "    if (!g.OffscreenCanvas) g.OffscreenCanvas = function OffscreenCanvas(w, h) {\n"
 "      var c = doc.createElement('canvas'); c.width = w; c.height = h;\n"
-"      c.convertToBlob = function () { return Promise.resolve(new g.Blob([], { type: 'image/png' })); };\n"
 "      c.transferToImageBitmap = function () { return bitmapOf(c, c.width, c.height); };\n"
 "      return c;\n"
 "    };\n"
