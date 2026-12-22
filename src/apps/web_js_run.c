@@ -1,6 +1,7 @@
 /* SOMA_PARCHE_NAVEGADOR: nucleo del interprete JavaScript (valores, objetos, ambitos, ejecucion). */
 #include "web_js_i.h"
 #include "web_fault.h"
+#include "web_diag.h"
 #include <stdarg.h>
 /* SOMA_750_GITHUB: ASan no ve los saltos de __builtin_longjmp (si los de longjmp de libc): sin avisarle, la pila que se abandona
  * queda envenenada y con clang las pruebas fallan al azar (gcc tiene la misma regla, pero no se notaba) */
@@ -443,6 +444,8 @@ static jv get_from(struct jrt *rt, jobj *start, jv self, jstr *key)
             if (key == rt->s_length) { if (o->cls == JC_FUNC && o->u.fn.node && o->u.fn.node->p) return jint(((struct jfi *)o->u.fn.node->p)->nparams); return jint(o->cls == JC_NATIVE ? o->flag : 0); }
         }
     }
+    if (start == rt->global && rt->dyn && rt->dyn->global) { int f = 0; jv v = rt->dyn->global(rt, key, &f); if (f) return v; }   /* SOMA_959_POR_ID */
+    if (start == rt->global && web_diag_hook && key->d[0] >= 'A' && key->d[0] <= 'Z') web_diag_hook('A', key->d, key->len);   /* SOMA_959_DIAGNOSTICO */
     return jundef();
 }
 static int dyn_is(struct jrt *rt, jobj *o, jstr *key)
@@ -693,6 +696,8 @@ static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typ
              return v->v; }
     if (name == rt->s_undefined) return jundef();
     for (jobj *o = rt->global; o; o = o->proto) { struct jprop *p = js_find_own(o, name); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
+    if (rt->dyn && rt->dyn->global) { int f = 0; jv v = rt->dyn->global(rt, name, &f); if (f) return v; }
+    if (web_diag_hook && name->d[0] >= 'A' && name->d[0] <= 'Z') web_diag_hook('A', name->d, name->len);   /* SOMA_959_DIAGNOSTICO */
     if (for_typeof) return jundef();
     js_throw_err(rt, E_REFERENCE, "%s no esta definido", name->d); return jundef();
 }

@@ -1,0 +1,140 @@
+/* SOMA_959_BANCO: el motor web de SOMA (el mismo codigo de websvc: red, HTML, CSS, JavaScript, maquetacion y pintado) como programa
+ * de Linux. Abre una direccion http:// o un archivo, deja correr la pagina, y saca una captura, lo que dijo la consola y el resultado de
+ * un JavaScript. Sirve para ver en un segundo lo que en SOMA costaria compilar la ISO y arrancar.
+ *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-c "x y"]... [-k texto] [-D (diagnostico)] [-q] */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <time.h>
+#include <unistd.h>
+#include <poll.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include "web_page.h"
+
+extern uint32_t *g_fb; extern int g_fbw, g_fbh;
+void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
+static char *s_lo; static uint64_t s_t0;
+static uint64_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+uint64_t web_now_ms(void) { return mono() - s_t0 + 1000; }
+void web_yield(void) {}
+extern char *g_co_lo, *g_co_hi;
+uint32_t web_stack_left(void)
+{
+    char c, *sp = &c;
+    if (g_co_lo && sp >= g_co_lo && sp < g_co_hi) return (uint32_t)(sp - g_co_lo);
+    if (sp < s_lo) return 0;
+    size_t q = (size_t)(sp - s_lo); return q > 60000000 ? 60000000 : (uint32_t)q;
+}
+void *kmalloc(size_t n) { return n > (512u << 20) ? 0 : calloc(1, n ? n : 1); }
+void kfree(void *p) { free(p); }
+int wp_fs_read(const char *path, char **out, uint32_t *len)
+{
+    FILE *f = fopen(path, "rb"); *out = 0; *len = 0; if (!f) return -1;
+    fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f); char *b = kmalloc((size_t)n + 1);
+    if (fread(b, 1, (size_t)n, f) != (size_t)n) { fclose(f); kfree(b); return -1; }
+    fclose(f); *out = b; *len = (uint32_t)n; return 0;
+}
+/* red: los sockets de Linux con la cara de src/net */
+uint8_t net_ip[4] = { 127, 0, 0, 1 };
+int bootinfo_disabled(const char *q) { (void)q; return 0; }
+void net_client_lock(void) {}
+void net_client_unlock(void) {}
+void unet_idle(void) { usleep(200); }
+void wdl_pump(void) {}
+int wdl_start(void (*fn)(void *), void *a) { fn(a); return 0; }
+uint32_t tls_trust_gen(void) { return 0; }
+void tls_trust_setup(void) {}
+size_t kheap_max_bytes(void) { return (size_t)768 << 20; }
+int dns_resolve(const char *h, uint8_t *ip, uint32_t ms)
+{
+    (void)ms; struct addrinfo hi = { .ai_family = AF_INET }, *r = 0;
+    if (getaddrinfo(h, 0, &hi, &r) || !r) return 0;
+    memcpy(ip, &((struct sockaddr_in *)r->ai_addr)->sin_addr, 4); freeaddrinfo(r); return 1;
+}
+int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
+{
+    (void)ms; int s = socket(AF_INET, SOCK_STREAM, 0), u = 1; struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
+    memcpy(&a.sin_addr, ip, 4); setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &u, sizeof u);
+    if (connect(s, (struct sockaddr *)&a, sizeof a)) { close(s); return -1; }
+    return s;
+}
+int tcp_send(int h, const void *d, uint32_t n) { const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
+int tcp_recv(int h, void *b, uint16_t max, uint32_t ms)
+{
+    struct pollfd f = { h, POLLIN, 0 }; if (poll(&f, 1, (int)ms) <= 0) return 0;
+    ssize_t r = recv(h, b, max, 0); return r > 0 ? (int)r : r == 0 ? -2 : -1;
+}
+int tcp_close(int h) { return close(h); }
+int tls13_connect(void) { return -1; }
+int tls13_send(void) { return -1; }
+int tls13_recv(void) { return -1; }
+int tls13_close(void) { return 0; }
+int tls13_verify = 1;
+const char *tls13_err_name(int e) { (void)e; return "este banco no habla https"; }
+
+static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-k texto] [-D] [-q]\n"); exit(2); }
+static struct wpage *P; static int s_q; static uint32_t s_con;
+static void consola(void)
+{
+    static char b[1 << 16]; uint32_t h = s_con;
+    while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } }
+}
+static void corre(uint64_t ms)
+{
+    uint64_t fin = mono() + ms;
+    while (mono() < fin) { int n = wp_tick(P, web_now_ms()); consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+}
+static void captura(const char *f, int w, int h)
+{
+    for (int i = 0; i < w * h; i++) g_fb[i] = 0xFFFFFFFF;
+    fb_set_clip(0, 0, w, h); wp_paint(P, 0, 0, w, h);
+    FILE *o = fopen(f, "wb"); if (!o) { perror(f); return; }
+    fprintf(o, "P6 %d %d 255\n", w, h);
+    for (int i = 0; i < w * h; i++) { unsigned char c[3] = { (unsigned char)(g_fb[i] >> 16), (unsigned char)(g_fb[i] >> 8), (unsigned char)g_fb[i] }; fwrite(c, 1, 3, o); }
+    fclose(o);
+}
+static int real(int argc, char **argv)
+{
+    int w = 1280, h = 800; uint64_t ms = 1500; const char *url = 0;
+    for (int i = 1; i < argc; i++) { if (argv[i][0] != '-') url = argv[i]; else if (!strcmp(argv[i], "-w")) w = atoi(argv[++i]); else if (!strcmp(argv[i], "-h")) h = atoi(argv[++i]); else if (!strcmp(argv[i], "-q")) s_q = 1; else if (!strcmp(argv[i], "-D")) ; else i++; }
+    if (!url) uso();
+    char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
+    g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
+    P = wp_new(); if (!P) return 3;
+    wp_set_viewport(P, w, h);
+    uint64_t t0 = mono(); wp_navigate(P, u, WPN_NORMAL); consola();
+    uint64_t t1 = mono(); int corrido = 0; static char r[1 << 20];
+    for (int i = 1; i < argc; i++) {
+        if (argv[i][0] != '-' || !argv[i][1]) continue;
+        const char *v = i + 1 < argc ? argv[i + 1] : ""; char k = argv[i][1];
+        if (k == 'q') continue;
+        if (k != 'D') i++;
+        if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
+        if (k == 'w' || k == 'h') continue;
+        if (!corrido) { corre(ms); corrido = 1; }
+        if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
+        else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
+        else if (k == 'o') captura(v, w, h);
+        else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }
+        else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 0, 0, 0); corre(200); }
+        else if (k == 'm') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); corre(50); }
+        else if (k == 'k') { for (const char *s = v; *s; s++) { char c[2] = { *s, 0 }; wp_key(P, (unsigned char)*s, c, 0); } corre(100); }
+        else uso();
+    }
+    if (!corrido) corre(ms);
+    fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
+    fflush(stdout); return 0;
+}
+#include <pthread.h>
+static int g_ac; static char **g_av; static int g_r;
+static void *hilo(void *a) { char c; (void)a; s_lo = &c - (64 << 20) + 65536; g_r = real(g_ac, g_av); return 0; }
+int main(int argc, char **argv)
+{
+    pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
+    pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0);
+    fflush(stdout); _exit(g_r);
+}

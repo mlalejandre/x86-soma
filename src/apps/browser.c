@@ -155,7 +155,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO };   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -1011,6 +1011,48 @@ static void con_pon(int lv, const char *t)                       /* con la llave
 {
     hist_toma(); uint32_t i = s_con_n++ % CON_N; wu_copy(s_con_l[i], t, sizeof s_con_l[i]); s_con_lv[i] = (uint8_t)lv; s_con_gen++; hist_suelta();
 }
+/* SOMA_959_DIAGNOSTICO: "navegador diagnostico [webs]": abre cada web, espera a que termine y apunta que fallo, que APIs y que CSS le
+ * faltaron. El informe queda en Descargas para mandarlo tal cual. */
+#define DIAG_ARCHIVO "/usuario/Descargas/diagnostico_web.txt"
+static char s_dg_t[48 * 1024]; static volatile int s_dg_n; static char s_dg_webs[600]; static volatile int s_dg_vivo;
+static uint32_t s_dg_desde;
+/* lo que dijo la consola desde `desde` (y por donde va): los avisos del propio navegador (descargas, imagenes) no pasan por __diag */
+static int diag_consola(uint32_t desde, char *b, uint32_t cap, uint32_t *hasta)
+{
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[1] = { (int32_t)desde }; int n = web_r3_call(W3C_CONSOLA, a, 1, 0, 0, b, cap - 1, 3000); if (n < 4) { b[0] = 0; return 0; } memcpy(hasta, b, 4); memmove(b, b + 4, (uint32_t)n - 4); b[n - 4] = 0; return n - 4; }
+#endif
+    int n = (int)wp_consola(desde, b, cap - 1, hasta); b[n > 0 ? n : 0] = 0; return n;
+}
+static void diag_toma(struct wpage *p)                             /* hilo trabajador */
+{
+    static char b[24 * 1024]; uint32_t n = 0; char q[40], num[16];
+    n += wu_copy(s_dg_t + n, "== ", sizeof s_dg_t - n); n += wu_copy(s_dg_t + n, p->url, 1000); n += wu_copy(s_dg_t + n, "\nT\303\255tulo: ", 40);
+    n += wu_copy(s_dg_t + n, p->title, 200); n += wu_copy(s_dg_t + n, "\nEstado: ", 40); n += wu_copy(s_dg_t + n, p->status, 200); n += wu_copy(s_dg_t + n, "\n", 4);
+    uint32_t ini = n;
+    for (uint32_t d = 0; n + 4100 < sizeof s_dg_t; ) {
+        uint32_t k = wu_copy(q, "__diag(", sizeof q); wu_itoa(d, num); k += wu_copy(q + k, num, sizeof q - k); wu_copy(q + k, ")", sizeof q - k);
+        s_dg_t[n] = 0;
+#if defined(__x86_64__)
+        if (s_r3) { int r = web_r3_call(W3C_EVAL_RES, 0, 0, q, wu_strlen(q) + 1, s_dg_t + n, 4095, 4000); s_dg_t[n + (r > 0 ? (uint32_t)r : 0)] = 0; }
+        else
+#endif
+        wp_eval_js(p, q, s_dg_t + n, 4096);
+        uint32_t l = wu_strlen(s_dg_t + n); if (!l || wu_starts(s_dg_t + n, "undefined")) { s_dg_t[n] = 0; break; }
+        d += l; n += l;
+    }
+    int puesto = 0; uint32_t hasta = s_dg_desde; (void)diag_consola(s_dg_desde, b, sizeof b, &hasta); s_dg_desde = hasta;
+    for (char *l = b; *l && n + 400 < sizeof s_dg_t; ) {
+        char *e = l; while (*e && *e != '\n') e++;
+        char c = *e; *e = 0;
+        if (l[0] >= '1' && l[0] <= '7' && l[1] == '\t' && !wu_find(s_dg_t + ini, l + 2)) {
+            if (!puesto++) n += wu_copy(s_dg_t + n, "Avisos del navegador:\n", 40);
+            n += wu_copy(s_dg_t + n, "  ", 4); n += wu_copy(s_dg_t + n, l + 2, 300); n += wu_copy(s_dg_t + n, "\n", 4);
+        }
+        l = c ? e + 1 : e;
+    }
+    s_dg_t[n] = 0; s_dg_n = (int)n;
+}
 static void con_trae(void)                                         /* hilo trabajador: lo nuevo de la pagina */
 {
     static char b[24 * 1024]; int n = -1; uint32_t hasta = s_con_desde;
@@ -1310,6 +1352,7 @@ static void run_job(struct job *j)
     case J_CLPAG: hist_carga(); cl_carga(); cl_pagina(); break;
     case J_IMPRIME: s_job_busy = 1; pdf_guarda(p); s_job_busy = 0; break;     /* SOMA_826_PDF */
     case J_CONEVAL: if (j->s) con_ejecuta(p, j->s); break;                    /* SOMA_827_CONSOLA */
+    case J_DIAG: diag_toma(p); break;                                         /* SOMA_959_DIAGNOSTICO */
     case J_IA: if (j->s) ia_lanza(p, j->a, j->s); break;                      /* SOMA_828_IA */
     case J_LECTURA: lec_hace(p); break;                                       /* SOMA_829_LECTURA */
     case J_BUSCA: {                                                           /* SOMA_830_BUSCAR */
@@ -4340,4 +4383,40 @@ int browser_wasm_prueba(char *o, uint32_t cap)
     wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, s_pg->title, r);
     return ok;
+}
+
+/* SOMA_959_DIAGNOSTICO: el recorrido, en su propio hilo (varios minutos). Sin webs, las que se usan todos los dias. */
+static const char DIAG_WEBS[] = "claude.ai chatgpt.com openai.com anthropic.com google.com youtube.com github.com es.wikipedia.org x.com reddit.com elpais.com amazon.es apple.com netflix.com linkedin.com figma.com";
+static void diag_hilo(void *arg)
+{
+    (void)arg; struct wb o = {0}; const char *q = s_dg_webs[0] ? s_dg_webs : DIAG_WEBS; int van = 0;
+    wb_add(&o, "Diagn\303\263stico del navegador de SOMA\n\n");
+    while (*q) {
+        while (*q == ' ') q++;
+        char u[300]; uint32_t k = 0; const char *w = q; while (*w && *w != ' ') w++;
+        if (w == q) break;
+        if (!wu_find(q, "://") || wu_find(q, "://") > w) k = wu_copy(u, "https://", sizeof u);
+        while (q < w && k + 1 < sizeof u) u[k++] = *q++;
+        u[k] = 0; q = w; van++;
+        { char m[360]; uint32_t l = wu_copy(m, "Diagn\303\263stico: ", sizeof m); wu_copy(m + l, u, sizeof m - l); clip_toast_ms(m, 3000); }
+        kprint("navegador diagnostico: "); kprint(u); kprint("\n");
+        if (van == 1) gui_open_browser(u); else browser_load_url(u);
+        uint32_t t = 0, quieto = 0; thread_sleep(1500);
+        while (t < 45000 && quieto < 6000) { thread_sleep(250); t += 250; if (!browser_is_loading() && s_qh == s_qt && !s_job_busy) quieto += 250; else quieto = 0; }   /* 6 s sin cargar nada: lo que llega tarde tambien cuenta */
+        s_dg_n = -1; q_push(J_DIAG, 0, 0, 0, 0);
+        for (int i = 0; i < 200 && s_dg_n < 0; i++) thread_sleep(50);
+        if (s_dg_n > 0) wb_addn(&o, s_dg_t, (uint32_t)s_dg_n); else { wb_add(&o, "== "); wb_add(&o, u); wb_add(&o, "\nNo respondi\303\263.\n"); }
+        wb_add(&o, quieto >= 6000 ? "\n" : "(segu\303\255a cargando a los 45 s)\n\n");
+        if (o.p) (void)vfs_write(DIAG_ARCHIVO, o.p, o.len);         /* tras cada web: si se apaga a medias, queda lo hecho */
+    }
+    clip_toast_ms("Diagn\303\263stico guardado en Descargas: diagnostico_web.txt", 6000);
+    kprint("navegador diagnostico: guardado en " DIAG_ARCHIVO "\n");
+    wb_free(&o); s_dg_vivo = 0;
+}
+int browser_diagnostico(const char *webs)
+{
+    if (s_dg_vivo) return 0;
+    s_dg_vivo = 1; wu_copy(s_dg_webs, webs ? webs : "", sizeof s_dg_webs);
+    struct tcb *t = thread_create("diag_web", diag_hilo, 0); if (!t) { s_dg_vivo = 0; return -1; }
+    thread_set_owner(t, ACCT_WEB); return 1;
 }

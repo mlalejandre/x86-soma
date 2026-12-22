@@ -2,6 +2,7 @@
 #include "web_css.h"
 
 /* ============================ colores ============================ */
+#include "web_diag.h"
 static const char color_names[] =
  "aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff "
  "darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b darkgray a9a9a9 darkgrey a9a9a9 darkgreen 006400 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff "
@@ -1777,8 +1778,40 @@ static int add_rule_ptr(struct wcss *c, struct wrule *r)
     c->rules[c->nrules++] = r; return 1;
 }
 
+/* SOMA_959_DIAGNOSTICO: sin repetir y con las veces */
+#define DIAG_N 200
+static struct { char tipo; uint16_t veces; char t[150]; } s_diag[DIAG_N]; static int s_ndiag; static uint32_t s_diag_mas;
+static void diag_nota(char tipo, const char *t, uint32_t n)
+{
+    if (web_diag_quieto || !n) return;
+    if (tipo == 'C' && t[0] == '-' && n > 1 && t[1] != 'w') return;          /* -moz-, -ms-, -o-: son para otros */
+    if (n > sizeof s_diag[0].t - 1) n = sizeof s_diag[0].t - 1;
+    for (int i = 0; i < s_ndiag; i++) if (s_diag[i].tipo == tipo && !memcmp(s_diag[i].t, t, n) && !s_diag[i].t[n]) { if (s_diag[i].veces < 65535) s_diag[i].veces++; return; }
+    if (s_ndiag >= DIAG_N) { s_diag_mas++; return; }
+    s_diag[s_ndiag].tipo = tipo; s_diag[s_ndiag].veces = 1; memcpy(s_diag[s_ndiag].t, t, n); s_diag[s_ndiag].t[n] = 0; s_ndiag++;
+}
+static uint32_t diag_lee(char *o, uint32_t cap)
+{
+    static const struct { char tipo; const char *n; } T[] = { { 'E', "Errores" }, { 'A', "APIs que busc\303\263 y no hay" }, { 'C', "CSS que no se conoce" }, { 'H', "Descargas que fallaron" }, { 'V', "Avisos" } };
+    struct wb b = {0};
+    for (unsigned k = 0; k < sizeof T / sizeof T[0]; k++) {
+        int puesto = 0;
+        for (int i = 0; i < s_ndiag; i++) if (s_diag[i].tipo == T[k].tipo) {
+            if (!puesto++) { wb_add(&b, T[k].n); wb_add(&b, ":\n"); }
+            wb_add(&b, "  "); for (const char *c = s_diag[i].t; *c; c++) wb_addc(&b, *c == '\n' ? ' ' : *c);
+            if (s_diag[i].veces > 1) { wb_add(&b, " (x"); wb_addint(&b, s_diag[i].veces); wb_add(&b, ")"); }
+            wb_add(&b, "\n");
+        }
+    }
+    if (s_diag_mas) { wb_add(&b, "Y "); wb_addint(&b, s_diag_mas); wb_add(&b, " m\303\241s sin apuntar.\n"); }
+    if (!s_ndiag) wb_add(&b, "Sin errores ni nada que falte.\n");
+    uint32_t n = b.p ? b.len : 0; if (n >= cap) n = cap - 1;
+    if (n) memcpy(o, b.p, n);
+    o[n] = 0; wb_free(&b); return n;
+}
 struct wcss *wc_new(struct wdoc *d)
 {
+    s_ndiag = 0; s_diag_mas = 0; web_diag_hook = diag_nota; web_diag_lee = diag_lee;
     struct wcss *c = (struct wcss *)kmalloc(sizeof(*c)); if (!c) return 0;
     memset(c, 0, sizeof(*c)); c->d = d;
     c->match_cap = 1024; c->match = (struct wrule **)kmalloc(sizeof(struct wrule *) * 1024);
@@ -1834,7 +1867,7 @@ static int parse_decls(struct wcss *c, const char *s, const char *e, struct wdec
         int imp = 0;
         if (ve - vs >= 10) { const char *b = ve - 1; while (b > vs && wu_isspace(*b)) b--; if (b - vs >= 8 && wu_strnieq(b - 8, "important", 9)) { const char *q = b - 9; while (q > vs && wu_isspace(*q)) q--; if (*q == '!') { imp = 1; ve = q; while (ve > vs && wu_isspace(ve[-1])) ve--; } } }
         int pid = prop_id(ns, (uint32_t)(ne - ns));
-        if (!pid) continue;
+        if (!pid) { if (web_diag_hook) web_diag_hook('C', ns, (uint32_t)(ne - ns)); continue; }   /* SOMA_959_DIAGNOSTICO */
         out[n].prop = (uint16_t)pid; out[n].imp = (uint8_t)imp; out[n].val = vs; out[n].vlen = (uint16_t)(ve - vs > 65000 ? 65000 : ve - vs);
         out[n].name = pid == PR_CUSTOM ? ns : 0; out[n].nlen = (uint16_t)(ne - ns);
         c = c; n++;
@@ -2248,7 +2281,12 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
     }
 }
 
+static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin);
 void wc_add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
+{
+    int q = origin == 0; web_diag_quieto += q; add_sheet(c, css, len, origin); web_diag_quieto -= q;   /* SOMA_959: la hoja del navegador no cuenta */
+}
+static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
 {
     if (!c || !css || !len) return;
     char *cp = (char *)wa_alloc(&c->d->ar, len + 1); if (!cp) return;

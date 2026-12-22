@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_958_CI_MAKE -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+### Qué le falta a cada web (959)
+- `navegador diagnostico [webs]`: abre cada web (sin decir ninguna, 16 conocidas: Claude, ChatGPT, OpenAI, Google, YouTube, GitHub...), espera a
+  que termine y apunta en `Descargas/diagnostico_web.txt` los errores, las APIs y el CSS que buscó y no hay, y las descargas que fallaron.
+- Un elemento con `id` es también una variable global (`caja`, `window.caja`), como en los demás navegadores: las páginas que lo usan se paraban.
+- `getElementById` ya no recorre toda la página cada vez.
+- Para desarrollar: el motor web entero como programa de Linux y páginas que se comprueban solas, también en Chrome.
+- Prueba: `test_motor_web_959`.
+- Detalle: `docs/PARCHE_959_NAVEGADOR_DIAGNOSTICO.md`.
+
+<!-- SOMA_958_CI_MAKE -->
 ### La CI de GitHub compilaba el núcleo en mitad de las pruebas (958)
 - En GitHub, «Pruebas en host (ubuntu)» fallaba con `grub-mkrescue: error: xorriso not found`: una de las pruebas rápidas era un `make` sin
   objetivo, que compilaba el núcleo entero e intentaba hacer la ISO. Era `fuzz-archivos`, mal leído; ahora se pasa de verdad.

@@ -1,5 +1,6 @@
 /* SOMA_PARCHE_NAVEGADOR: biblioteca estandar de JavaScript (Object, Function, Error, Symbol, globales). */
 #include "web_js_i.h"
+#include "web_diag.h"
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 
 /* ------------------------------ ayudas ------------------------------ */
@@ -505,7 +506,8 @@ jstr *js_inspect(struct jrt *rt, jv v, int depth)
     struct wb b = {0}; inspect_into(rt, &b, v, depth, 1, 0, 0); jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return r;
 }
 enum { CON_LOG, CON_INFO, CON_WARN, CON_ERROR, CON_DEBUG, CON_ASSERT, CON_CLEAR, CON_NOP, CON_TABLE, CON_COUNT, CON_TIME, CON_TIMEEND, CON_TRACE };
-void js_log(struct jrt *rt, int level, const char *msg) { if (rt->host && rt->host->log) rt->host->log(rt->host->ud, level, msg); }
+void js_log(struct jrt *rt, int level, const char *msg) { if (web_diag_hook && msg && level >= 1) web_diag_hook(level >= 2 ? 'E' : 'V', msg, wu_strlen(msg));   /* SOMA_959_DIAGNOSTICO */
+    if (rt->host && rt->host->log) rt->host->log(rt->host->ud, level, msg); }
 static jv console_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (magic == CON_CLEAR || magic == CON_NOP) return jundef();

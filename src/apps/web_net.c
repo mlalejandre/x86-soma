@@ -1,6 +1,7 @@
 /* SOMA_PARCHE_NAVEGADOR: cliente HTTP/1.1 (redirecciones, chunked, gzip, cookies). HTTPS mediante la pasarela del host. */
 #include "web_net.h"
 #include "web_inflate.h"
+#include "web_diag.h"
 #include "tcp.h"
 #include "tls13.h"      /* SOMA_176A: HTTPS directo (TLS 1.3 propio) */
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
@@ -830,5 +831,10 @@ int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
     int rc = wn_fetch_impl(rq, rs);
 #endif
     soma151_http_unlock();
+    if (web_diag_hook && rq->url && (rc || rs->status >= 400 || rs->corte)) {              /* SOMA_959_DIAGNOSTICO: que descarga fallo y por que */
+        char m[200]; uint32_t k = 0;
+        if (rc) k += wu_copy(m, rs->err[0] ? rs->err : "sin respuesta", 80); else { if (rs->corte) k += wu_copy(m, "incompleta, ", 20); k += wu_itoa((uint32_t)rs->status, m + k); }
+        m[k++] = ' '; m[k] = 0; k += wu_copy(m + k, rq->url, sizeof m - k); web_diag_hook('H', m, k);
+    }
     return rc;
 }

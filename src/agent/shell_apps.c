@@ -1206,6 +1206,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
     if (agent_net_denied("navegador", args, out_buf, max_out)) return 1;   /* SOMA_193 */
     uint32_t p = 0;
     while (args && *args == ' ') args++;
+    if (args && soma_empieza(args, "diagnostico")) {               /* SOMA_959_DIAGNOSTICO: "navegador diagnostico [web ...]" */
+        int browser_diagnostico(const char *webs); const char *q = args + 11; while (*q == ' ') q++;
+        int r = browser_diagnostico(q);
+        soma_str_put(out_buf, max_out, &p, r > 0 ? (*q ? "Abriendo esas webs; el informe quedar\303\241 en Descargas (diagnostico_web.txt)."
+            : "Abriendo 16 webs conocidas (unos 8 minutos); el informe quedar\303\241 en Descargas (diagnostico_web.txt).") : r == 0 ? "Ya hay un diagn\303\263stico en marcha." : "No se pudo empezar (sin hilos libres).");
+        return 1;
+    }
 #if defined(__x86_64__)
     int es_medidas = 0; { const char *w = "medidas"; int i = 0; while (args && w[i] && args[i] == w[i]) i++; es_medidas = args && !w[i] && (args[i] == 0 || args[i] == ' '); }
     if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 'p' && args[3] == 'i' && args[4] == 'd' && args[5] == 'o') {   /* SOMA_523: "navegador rapido on|off" */

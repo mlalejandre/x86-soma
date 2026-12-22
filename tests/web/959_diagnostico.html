@@ -1,0 +1,5 @@
+<!DOCTYPE html><meta charset=utf-8><title>diagnostico 959</title><script src=comun.js></script>
+<style>p{propiedad-inventada:1;color:red}b{propiedad-inventada:2}i{-moz-cosa:1}</style>
+<p id=p>hola</p><script src="no_existe_959.js"></script>
+<script>T('css conocido', getComputedStyle(p).color == 'rgb(255, 0, 0)'); T('api', typeof CosaQueNoHay == 'undefined' && !window.OtraQueNoHay);
+setTimeout(function(){ noExiste959(); }, 10);</script>

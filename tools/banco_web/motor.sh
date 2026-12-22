@@ -1,0 +1,24 @@
+#!/bin/sh
+# SOMA_959_BANCO: compila el motor web de SOMA para esta maquina (build/banco/motor). Solo recompila lo que cambia.
+#   sh tools/banco_web/motor.sh && build/banco/motor www/pagina.html -o /tmp/x.ppm
+# SAN=1 lo compila con ASan y UBSan (build/banco_san/motor).
+set -e
+cd "$(dirname "$0")/../.."
+D=build/banco; F="-O2 -g"
+[ -n "$SAN" ] && { D=build/banco_san; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
+mkdir -p $D
+CC=${HOST_CC:-gcc}
+INC="-Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Isrc/user -Ithird_party/brotli/include"
+{
+  echo "D := $D"; echo "CC := $CC"
+  echo "FL := $F -std=gnu11 -w -MMD -MP -fno-strict-aliasing -DSOMA_WEBSVC=1 -DWEB_HOST_TEST=1 -DSOMA_F64_HW=1 -DSOMA_WEB_ASYNC_IMAGES=0 $INC"
+  printf 'O :='; for f in src/apps/web_page.c src/apps/web_html.c src/apps/web_css.c src/apps/web_layout.c src/apps/web_js_*.c src/apps/web_regex.c src/apps/web_font.c src/apps/web_net.c src/apps/web_inflate.c \
+    src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c src/apps/bmp_dec.c src/ui/soma_fonts.c src/apps/web_wfont.c src/apps/web_hcache.c src/apps/web_f64.c tests/layhost/fbhost.c tests/layhost/fbtarget.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
+printf ' %s' "$D/$(echo $f | tr / _ | sed 's/\.c$/.o/')"; done; echo
+  echo '$D/motor: $O'; printf '\t$(CC) $(FL) $^ -lpthread -lm -o $@\n'
+  for f in src/apps/*.c src/core/jpeg.c src/ui/soma_fonts.c tests/layhost/*.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
+    X=; case $f in third_party*) X="-Ithird_party/brotli/include";; esac
+    echo "\$D/$(echo $f | tr / _ | sed 's/\.c$/.o/'): $f"; printf '\t$(CC) $(FL) %s -c $< -o $@\n' "$X"; done
+  echo '-include $(O:.o=.d)'
+} > $D/mk
+make --no-print-directory -s -j"$(getconf _NPROCESSORS_ONLN)" -f $D/mk $D/motor

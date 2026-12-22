@@ -131,7 +131,8 @@ struct wdoc *wd_new(void)
 struct wd_canvas_hooks wd_canvas;   /* SOMA_526_CANVAS */
 int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo);   /* SOMA_823_SUBIR */
 void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR: quien guarde punteros a nodos de un documento se entera de que se va */
-void wd_free(struct wdoc *d) { if (!d) return; if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); }
+static void id_cache_vacia(void);
+void wd_free(struct wdoc *d) { if (!d) return; if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
 
 static struct wnode *new_node(struct wdoc *d, int type)
 {
@@ -185,8 +186,10 @@ void wd_remove(struct wnode *c)
     p->flags |= WNF_DIRTY; /* SOMA_146: invalidar layout al eliminar un hijo */
 }
 
+static uint32_t s_id_gen;   /* SOMA_959_POR_ID: sube al insertar un nodo y al cambiar un id */
 void wd_insert_before(struct wnode *p, struct wnode *c, struct wnode *ref)
 {
+    s_id_gen++;
     if (!p || !c || c == ref) return;
     if (c->parent) wd_remove(c);
     c->parent = p;
@@ -208,6 +211,7 @@ const char *wd_attr(const struct wnode *n, const char *name)
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val)
 {
     if (!n || !name) return;
+    if (name[0] == 'i' && name[1] == 'd' && !name[2]) s_id_gen++;                              /* SOMA_959_POR_ID */
     const char *v = wa_strdup(&d->ar, val ? val : "");
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
     for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { a->val = v; n->flags |= WNF_DIRTY; return; }
@@ -231,15 +235,32 @@ static struct wnode *tree_next(struct wnode *n, struct wnode *root)
     return 0;
 }
 
-struct wnode *wd_by_id(struct wnode *root, const char *id)
+/* SOMA_959_POR_ID: getElementById recorria el arbol entero cada vez. Una cache pequena: lo encontrado se vuelve a comprobar (sigue
+ * teniendo ese id y sigue colgando de esa raiz) y lo no encontrado vale hasta que se inserte algo o cambie algun id. */
+static struct { const struct wnode *root; struct wnode *n; uint32_t h, gen; } s_idc[256];
+static void id_cache_vacia(void) { memset(s_idc, 0, sizeof s_idc); }
+static struct wnode *id_busca(struct wnode *root, const char *id)
 {
-    if (!root || !id || !*id) return 0;
     for (struct wnode *n = root; n; n = tree_next(n, root)) {
         if (n->type != WN_ELEM) continue;
         const char *v = wd_attr(n, "id");
         if (v && wu_streq(v, id)) return n;
     }
     return 0;
+}
+struct wnode *wd_by_id(struct wnode *root, const char *id)
+{
+    if (!root || !id || !*id) return 0;
+    uint32_t h = 2166136261u; for (const char *c = id; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    int k = (int)((h ^ (h >> 8) ^ (h >> 16)) & 255);
+    if (s_idc[k].root == root && s_idc[k].h == h) {
+        struct wnode *n = s_idc[k].n;
+        if (!n) { if (s_idc[k].gen == s_id_gen) return 0; }
+        else { const char *v = wd_attr(n, "id"); if (v && wu_streq(v, id)) { const struct wnode *p = n; while (p && p != root) p = p->parent; if (p) return n; } }
+    }
+    struct wnode *r = id_busca(root, id);
+    s_idc[k].root = root; s_idc[k].h = h; s_idc[k].n = r; s_idc[k].gen = s_id_gen;
+    return r;
 }
 
 int wd_has_class(const struct wnode *n, const char *cls)

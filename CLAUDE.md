@@ -541,6 +541,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **958** en la receta de `make test`, un `$(MAKE)` lleva siempre objetivo; `pruebas_rapidas.py` conserva la linea entera
   (`orden_make`). Un objetivo nuevo que deba ir en un Mac sin compilador cruzado se apunta en la lista de
   `SOMA_MAC_NO_TOOLCHAIN`.  <!-- SOMA_958_CI_MAKE -->
+- **959** el navegador se prueba con el motor de verdad en Linux: `sh tools/banco_web/motor.sh` (20 s la primera vez) y
+  `build/banco/motor pagina.html -o x.ppm -D -e "js"`. Cada arreglo lleva su página en `tests/web/NNN_*.html`, que se
+  comprueba sola (`tests/test_motor_web_959.py [filtro] [--chrome]`). Del 959 en adelante, los parches del navegador tocan
+  `web_net.c`, `web_page.c`, `websvc.c`, `web_r3.c/.h` y `web_r3_abi.h` (protegidos) con permiso del autor (22/12/2026); los
+  demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
   -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--

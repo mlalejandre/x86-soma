@@ -10,6 +10,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
+#include "web_diag.h"
 
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 enum { HK_NODE = 1, HK_STYLE, HK_CSTYLE, HK_DATASET, HK_STORAGE, HK_CLASSLIST };
@@ -274,7 +275,14 @@ static jv dyn_named(struct jrt *rt, jobj *o, jstr *key, int *found)
     }
     return jundef();
 }
-static const struct jdyn DYN = { dyn_get, dyn_put, dyn_del, dyn_has, dyn_keys, dyn_named };
+/* SOMA_959_POR_ID: un elemento con id es tambien una variable global (y window.id), si nada mas se llama asi */
+static jv dyn_global(struct jrt *rt, jstr *key, int *found)
+{
+    if (!key->len || key->len > 60 || key->d[0] == '@' || (key->d[0] == '_' && key->d[1] == '_')) return jundef();
+    struct wdoc *d = DOC(rt); struct wnode *n = d ? wd_by_id(d->root, key->d) : 0; if (!n) return jundef();
+    *found = 1; return W(rt, n);
+}
+static const struct jdyn DYN = { dyn_get, dyn_put, dyn_del, dyn_has, dyn_keys, dyn_named, dyn_global };
 
 /* ------------------------------------------------------------ utilidades de nodos */
 static int script_is_js(const struct wnode *n)
@@ -1096,6 +1104,16 @@ static jv g_fetch(struct jrt *rt, jv t, jv *args, int argc, int magic)
     js_set_c(rt, o, "body", Sn(rt, out ? out : "", olen)); if (out) kfree(out);
     return jobjv(o);
 }
+/* SOMA_959_DIAGNOSTICO: __diag(desde): un trozo (3000 bytes) del informe de la pagina; "" = no hay mas */
+static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    static char b[40000]; static uint32_t n;
+    int32_t d = argc > 0 && args[0].t == JT_NUM ? f64_to_i32(args[0].u.n) : 0;
+    if (d <= 0) { d = 0; n = web_diag_lee ? web_diag_lee(b, sizeof b) : 0; }
+    if ((uint32_t)d >= n) return Sn(rt, "", 0);
+    uint32_t e = (uint32_t)d + 3000; if (e >= n) e = n; else while (e > (uint32_t)d + 1 && ((uint8_t)b[e] & 0xC0) == 0x80) e--;
+    return Sn(rt, b + d, e - (uint32_t)d);
+}
 static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = tonode(rt, ARG(0)); return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1); }
 static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1250,6 +1268,7 @@ static void reg_g(struct jrt *rt, const char *name, jnative f, int nargs) { js_d
 
 void js_dom_init(struct jrt *rt)
 {
+    web_diag_quieto++;                                               /* SOMA_959: lo que mira el propio motor al arrancar no cuenta */
     struct dom *d = (struct dom *)js_alloc(rt, (uint32_t)sizeof *d); rt->dom = d; rt->dyn = &DYN;
     wu_copy(d->url, HOST(rt)->url ? HOST(rt)->url : "about:blank", sizeof d->url);
     /* jerarquia de prototipos */
@@ -1325,7 +1344,8 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
-    int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
+    reg_g(rt, "__diag", g_diag, 1);
+    int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok); web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */
     if (ok) { jv mo = js_get_c(rt, jobjv(rt->global), "__soma148MutationNotify");
         if (js_is_callable(mo)) d->mo148_cb = mo.u.o;

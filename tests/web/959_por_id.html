@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset=utf-8><title>por id 959</title><script src=comun.js></script>
+<div id=caja>a</div><div id=name>n</div><div id=quita>q</div>
+<script>
+T('suelto', caja === document.getElementById('caja')); T('window', window.caja === caja); T('typeof', typeof caja == 'object');
+T('no tapa lo que hay', typeof window.name == 'string'); T('no existe', typeof cajon == 'undefined' && window.cajon === undefined);
+var d = document.createElement('p'); d.id = 'cajon'; document.body.appendChild(d); T('aparece al insertarlo', document.getElementById('cajon') === d && window.cajon === d);
+d.id = 'otro'; T('cambia de id', !document.getElementById('cajon') && document.getElementById('otro') === d);
+quita.remove(); T('se quita', !document.getElementById('quita'));
+var x = document.createElement('p'); x.id = 'quita'; document.body.appendChild(x); T('otro con el mismo id', document.getElementById('quita') === x);
+var caja2 = 5; T('una variable gana', caja2 === 5); function f() { var caja = 1; return caja; } T('local gana', f() === 1);
+</script>

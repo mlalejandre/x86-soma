@@ -25,6 +25,7 @@ struct jdyn {
     int (*has)(struct jrt *rt, jobj *o, jstr *key);
     jobj *(*keys)(struct jrt *rt, jobj *o);
     jv (*named)(struct jrt *rt, jobj *o, jstr *key, int *found);   /* SOMA_187A: document.<nombre> (formularios, imagenes...) cuando la propiedad no existe */
+    jv (*global)(struct jrt *rt, jstr *key, int *found);           /* SOMA_959: window.<id> y el id suelto, cuando no hay otra cosa con ese nombre */
 };
 struct scope;
 struct jn;
