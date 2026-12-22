@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_954_LLAVE -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_955_SOMA_VIVA -->
+### Usar SOMA desde fuera para probar cada parche (955)
+- `tools/soma_viva.py`: arranca SOMA en unos 10 s, lo deja abierto y lo maneja desde fuera: mover el ratón, arrastrar, escribir con tildes,
+  sacar fotos, quitar y poner el pendrive y pulsar el botón de encendido. Para comprobar un cambio no hace falta volver a arrancar.
+- `soma_viva.py mono` lo usa al azar, vigila los fallos y, si algo se rompe, enseña las últimas acciones.
+- Prueba: `test_soma_viva_955`.
+- Detalle: `docs/PARCHE_955_SOMA_VIVA.md`.
+
+<!-- SOMA_954_LLAVE -->
 ### El pendrive se suelta y la pantalla se bloquea (954)
 - Si el **pendrive de SOMA** se desconecta, se dice en el acto («Vuelve a conectarlo: lo que tienes abierto sigue aquí»), y también cuando
   vuelve. Antes uno se enteraba al fallar un guardado.

@@ -536,6 +536,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   suyo.  <!-- SOMA_953_A_SALVO -->
 - **954** lo que se dibuje encima de todo (avisos, tarjetas) no sale con `gui_bloqueo_activo` (`clip_tapa`), y una tecla
   global pulsada mientras no se atendia no actua despues.  <!-- SOMA_954_LLAVE -->
+- **955** lo que se ve se prueba usandolo: `python3 tools/soma_viva.py arranca` (10 s) y luego `hace "raton ...; clic; escribe
+  ...; foto a"` sin volver a arrancar. Antes de entregar algo del escritorio, `mono --semilla N`.  <!-- SOMA_955_SOMA_VIVA -->
   -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--
