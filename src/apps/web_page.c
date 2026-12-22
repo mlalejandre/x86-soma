@@ -430,6 +430,8 @@ static int img_cb(void *ud, const char *src, struct wimginfo *o)
     if (o->fixed_w < 0 && o->fixed_h < 0) e->sin_fijo = 1;           /* SOMA_342_NAVEGADOR_AGIL: un uso a tamano natural: no se reduce por el fijo */
     if (o->fixed_w > e->fw) e->fw = o->fixed_w;
     if (o->fixed_h > e->fh) e->fh = o->fixed_h;
+    if (o->ve_w > e->bw && o->ve_w <= 2048) { e->bw = o->ve_w; p->img_scan_key = 0; }     /* SOMA_981: fondos y mascaras en SVG */
+    if (o->ve_h > e->bh && o->ve_h <= 2048) { e->bh = o->ve_h; p->img_scan_key = 0; }
     if (o->painting && !g_wl181_off) e->painted = 1;   /* SOMA_188: imagen de fondo a la vista: se carga como cercana */
     o->state = e->state;
     if (o->need_size && e->state != 2 && e->state != 3) e->size_dep = 1;   /* SOMA_152B: la maquetacion uso un hueco provisional */
@@ -947,7 +949,8 @@ static void img_scan(struct wpage *p)
     }
     /* SOMA_188: un SVG que se muestra bastante mas grande de lo que se rasterizo se vuelve a dibujar a su tamano (sin pixelar) */
     for (int i = 0; i < p->nimg; i++) {
-        struct wp_img *x = &p->imgs[i];
+        struct wp_img *x = &p->imgs[i]; if (x->bw > x->dw) x->dw = x->bw;
+        if (x->bh > x->dh) x->dh = x->bh;
         if (!x->is_svg || x->state != 2 || !x->px || x->frames > 1 || x->redraws >= 3 || x->dw <= 0 || x->dh <= 0 || x->dw > 2048 || x->dh > 2048) continue;
         if (x->dw <= x->pw + x->pw / 4 + 2 && x->dh <= x->ph + x->ph / 4 + 2) continue;
         uint32_t by = (uint32_t)x->pw * (uint32_t)x->ph * 4;
@@ -1978,6 +1981,13 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         if (!(s->shadow_color >> 24)) { wu_copy(out, "none", max); return 0; }
         char col[48]; fmt_color(s->shadow_color, col, sizeof col); struct wb b = {0}; wb_add(&b, col);
         int v[4] = { s->shadow_x, s->shadow_y, s->shadow_blur, s->shadow_spread }; for (int i = 0; i < 4; i++) { wb_addc(&b, ' '); wb_addint(&b, v[i]); wb_add(&b, "px"); }
+        wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
+    if (wu_streq(prop, "filter") || wu_streq(prop, "backdrop-filter") || wu_streq(prop, "-webkit-backdrop-filter")) { struct wb b = {0}; wc_fil_txt(prop[0] == 'f' ? s->fil : s->bdf, &b, fmt_color); wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }   /* SOMA_981 */
+    if (wu_streq(prop, "clip-path")) { wu_copy(out, s->ef[2] ? s->ef[2] : "none", max); return 0; }
+    if (wu_streq(prop, "mask-image") || wu_streq(prop, "-webkit-mask-image")) return lista188(s->mk[0] ? s->mk[0] : "none", out, max);
+    if (wu_streq(prop, "mix-blend-mode")) { wu_copy(out, wc_mez_nom(s->mezcla), max); return 0; }
+    if (wu_streq(prop, "text-shadow")) {
+        struct wb b = {0}; for (uint32_t i = 0; s->tsom && i < s->tsom->n; i++) { const struct wsombra *q = &s->tsom->s[i]; char col[48]; fmt_color(q->c, col, sizeof col); if (i) wb_add(&b, ", "); wb_add(&b, col); const int v[3] = { q->x, q->y, q->b }; for (int k = 0; k < 3; k++) { wb_addc(&b, ' '); wb_addint(&b, v[k]); wb_add(&b, "px"); } }
         wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
     if (wu_startsi(prop, "transition") || wu_startsi(prop, "animation")) {   /* SOMA_964: las listas, como se escribieron */
         static const struct { const char *n; uint8_t an, i; const char *d; } K[] = { { "transition-property", 0, 0, "all" }, { "transition-duration", 0, 1, "0s" }, { "transition-timing-function", 0, 2, "ease" }, { "transition-delay", 0, 3, "0s" }, { "animation-name", 1, 0, "none" }, { "animation-duration", 1, 1, "0s" }, { "animation-timing-function", 1, 2, "ease" }, { "animation-delay", 1, 3, "0s" }, { "animation-iteration-count", 1, 4, "1" }, { "animation-direction", 1, 5, "normal" }, { "animation-fill-mode", 1, 6, "none" }, { "animation-play-state", 1, 7, "running" } };
@@ -3545,7 +3555,7 @@ int wp_tick(struct wpage *p, uint64_t now)
     if (p->doc && p->nimg > 0) {                              /* SOMA_180: fotograma actual de las imagenes animadas visibles */
         int changed = 0, any = 0;
         for (int i = 0; i < p->nimg && !any; i++) any = p->imgs[i].state == 2 && p->imgs[i].frames > 1;
-        if (any) img_scan(p);
+        if (any || !p->img_scan_key) img_scan(p);                   /* SOMA_981: o un fondo SVG que hay que dibujar mas grande */
         for (int i = 0; i < p->nimg; i++) {
             struct wp_img *e = &p->imgs[i]; if (e->state != 2 || e->frames < 2 || !e->delay || !e->total_ms) continue;
             if (p->lay && e->dist > 200 && e->dist < WP_FAR) continue;   /* fuera de la vista: no gasta repintados (WP_FAR = fondo CSS: posicion desconocida) */

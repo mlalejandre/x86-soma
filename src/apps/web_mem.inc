@@ -104,7 +104,8 @@ void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud)
     protege(ud);
     struct wtira *t = &d->tira[2]; uint32_t k = 0;
     for (uint32_t i = 0; i < t->n; i++) {
-        struct wnode *n = (struct wnode *)(uintptr_t)t->p[i]; n->f2 &= (uint16_t)~F2_SUELTO; if (!n->type || n->parent || (n->flags & (WNF_INDOC | WNF_PSEUDO)) || n == d->root) continue;      /* colgado de otro, o ya libre */
+        struct wnode *n = (struct wnode *)(uintptr_t)t->p[i]; if (SUELTO_YA(n)) continue;
+        n->f2 &= (uint16_t)~F2_SUELTO; if (!n->type || n->parent || (n->flags & (WNF_INDOC | WNF_PSEUDO)) || n == d->root) continue;      /* colgado de otro, o ya libre */
         if (n->f2 & F2_VISTO) continue;                                 /* apuntado dos veces */
         if (libre(d, n)) suelta(d, n); else { n->f2 |= F2_VISTO; t->p[k++] = n; }
     }

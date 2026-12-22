@@ -1,0 +1,24 @@
+<!DOCTYPE html><meta charset=utf-8><title>981 efectos</title><script src=comun.js></script>
+<style>body{margin:0;color:#111}.c{width:100px;height:60px;background:#c33;margin:4px}#t1{transition:filter .2s linear,clip-path .2s linear,backdrop-filter .2s}@keyframes k{from{filter:blur(8px) brightness(.5)}to{filter:blur(0) brightness(1)}}#an{animation:k .3s linear infinite}
+.v{--b:3px;filter:blur(var(--b)) drop-shadow(0 2px 4px rgb(0 0 0 / 50%))}</style>
+<div class=c id=a style="filter:blur(4px)"></div><div class="c v" id=v></div><div class=c id=g style="filter:grayscale(50%) hue-rotate(.25turn) saturate(150%)"></div><div class=c id=m style="filter:foo(3px)"></div>
+<div class=c id=b style="backdrop-filter:blur(10px)"></div>
+<div class=c id=cl style="clip-path:circle(20px at 50px 30px)"></div><div class=c id=po style="clip-path:polygon(0 0,100% 0,0 100%)"></div><div class=c id=in style="clip-path:inset(0 50% 0 0)"></div>
+<div class=c id=ts style="text-shadow:1px 2px 3px red,0 0 5px #00f"><span id=th>x</span></div><div class=c id=mb style="mix-blend-mode:multiply"></div><div class=c id=mk style="-webkit-mask:linear-gradient(#000,transparent) no-repeat 0 0/50% 100%"></div>
+<div class=c id=t1></div><div class=c id=an></div>
+<script>
+var $ = function (x) { return document.getElementById(x); }, cs = function (x) { return getComputedStyle($(x)); };
+IG('blur', cs('a').filter, 'blur(4px)'); IG('var y sombra', cs('v').filter, 'blur(3px) drop-shadow(rgba(0, 0, 0, 0.5) 0px 2px 4px)'); IG('cadena', cs('g').filter, 'grayscale(0.5) hue-rotate(90deg) saturate(1.5)'); IG('malo', cs('m').filter, 'none');
+IG('detras', cs('b').backdropFilter, 'blur(10px)');
+IG('sombra de texto', cs('th').textShadow, 'rgb(255, 0, 0) 1px 2px 3px, rgb(0, 0, 255) 0px 0px 5px'); IG('mezcla', cs('mb').mixBlendMode, 'multiply'); T('mascara', /linear-gradient/.test(cs('mk').maskImage || cs('mk').webkitMaskImage));
+T('supports', CSS.supports('backdrop-filter', 'blur(2px)') && CSS.supports('filter', 'blur(2px)') && CSS.supports('clip-path', 'circle(50%)') && CSS.supports('mix-blend-mode', 'screen'));
+function en(id, x, y) { var r = $(id).getBoundingClientRect(), e = document.elementFromPoint(r.left + x, r.top + y); return !!e && e.id == id; }
+IG('clic circulo', [en('cl', 50, 30), en('cl', 5, 5), en('cl', 72, 30)], [true, false, false]); IG('clic poligono', [en('po', 10, 10), en('po', 90, 50)], [true, false]); IG('clic inset', [en('in', 20, 30), en('in', 80, 30)], [true, false]);
+A('transicion', async function () {
+  var e = $('t1'), v = []; e.style.filter = 'blur(0px)'; e.style.clipPath = 'inset(0px)'; cs('t1').filter; e.style.filter = 'blur(20px)'; e.style.clipPath = 'inset(20px)';
+  for (var i = 0; i < 12; i++) { await new Promise(requestAnimationFrame); v.push(parseFloat(/blur\(([\d.]+)/.exec(cs('t1').filter)[1])); await new Promise(function (s) { setTimeout(s, 15); }); }
+  T('pasa por en medio ' + v, v.some(function (x) { return x > 1 && x < 19; })); await new Promise(function (s) { setTimeout(s, 150); }); IG('acaba', cs('t1').filter, 'blur(20px)');
+});
+A('animacion', async function () { var v = {}; for (var i = 0; i < 10; i++) { v[cs('an').filter] = 1; await new Promise(function (s) { setTimeout(s, 25); }); } T('varios valores', Object.keys(v).length > 3); });
+A('element.animate', async function () { var a = $('a').animate([{ filter: 'blur(0px)' }, { filter: 'blur(10px)' }], { duration: 1000, fill: 'both' }); a.pause(); a.currentTime = 500; IG('a medias', cs('a').filter, 'blur(5px)'); a.cancel(); IG('como estaba', cs('a').filter, 'blur(4px)'); });
+</script>

@@ -353,7 +353,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside") \
- X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image") \
+ X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image") X(MASK_SIZE,"mask-size") X(MASK_POSITION,"mask-position") X(MASK_REPEAT,"mask-repeat") X(MASK_ORIGIN,"mask-origin") X(MASK_CLIP,"mask-clip") X(MASK_COMPOSITE,"mask-composite") X(TEXT_SHADOW,"text-shadow") \
  X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(STROKE_LINECAP,"stroke-linecap") X(STROKE_LINEJOIN,"stroke-linejoin") X(STROKE_MITERLIMIT,"stroke-miterlimit") X(STROKE_DASHARRAY,"stroke-dasharray") X(STROKE_DASHOFFSET,"stroke-dashoffset") \
  X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(TEXT_ANCHOR,"text-anchor") X(DOMINANT_BASELINE,"dominant-baseline") X(ALIGNMENT_BASELINE,"alignment-baseline") X(STOP_COLOR,"stop-color") X(STOP_OPACITY,"stop-opacity") X(PAINT_ORDER,"paint-order") \
  X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */   /* SOMA_534_COLUMNAS */
@@ -411,7 +411,7 @@ struct wcss {
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
-    void *fns[128], *fks[128], *sns[128], *pks[64]; struct wpistas *pi_mz[64]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i;   /* SOMA_965 */
+    void *fns[128], *fks[128], *sns[128], *pks[64]; struct wpistas *pi_mz[64]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i; void *igs[128]; struct wfilt *fi_mz[64]; struct wclipf *cl_mz[64];   /* SOMA_965 */
     struct wkfs *kfs; struct wgx *gx_mz[64]; unsigned gx_i; void (*anima)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini); void *anima_ud;   /* SOMA_964: @keyframes y quien anima (web_anim.inc) */
     struct wtf *tfs[256]; void *txs[256];                         /* SOMA_963: listas de transformaciones y textos ya guardados (en la arena del documento) */
     struct wdoc *d;
@@ -772,6 +772,7 @@ int64_t wc_atan2(int64_t y, int64_t x) { return q_atan2(y, x); }   /* 1/1000 de 
 static void an_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, int an);   /* SOMA_964: web_mueve.inc */
 static const char *lista_i(const char *l, int i, uint32_t *n);
 #include "web_pintura.inc"   /* SOMA_965_PINTURA */
+static int ef_pon(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl); static void ef_fija(struct actx *a, struct wstyle *st);
 #include "web_pistas.inc"   /* SOMA_967_MAQUETA */
 static struct wgx *gx_of(struct actx *a, struct wstyle *st)
 {
@@ -913,7 +914,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_FLOAT) { st->floating = FL_NONE; return; }
         if (prop == PR_OVERFLOW) { st->overflow_x = st->overflow_y = 0; return; }
         if (prop == PR_Z_INDEX) { st->z_index = 0; st->z_hay = 0; return; }
-        if (aisla_bit(prop)) { st->aisla &= (uint16_t)~aisla_bit(prop); return; }
+        if (aisla_bit(prop)) { st->aisla &= (uint16_t)~aisla_bit(prop); (void)ef_pon(a, st, prop, "none", 4); return; }
+        if (prop == PR_TEXT_SHADOW) { st->tsom = 0; return; }
         if (prop == PR_BACKGROUND_COLOR || prop == PR_BACKGROUND) { st->bg_color = 0; if (prop == PR_BACKGROUND) { st->bg_image = 0; st->has_grad = 0; memset(st->fo, 0, sizeof st->fo); } return; }
         if (prop == PR_WIDTH) { st->width.kind = LK_AUTO; return; } if (prop == PR_HEIGHT) { st->height.kind = LK_AUTO; return; }
         if (prop == PR_DISPLAY) { st->display = D_INLINE; return; }
@@ -937,7 +939,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_CLEAR: st->clear = is_kw(v, vl, "left") ? 1 : is_kw(v, vl, "right") ? 2 : is_kw(v, vl, "both") ? 3 : 0; return;
     case PR_VISIBILITY: st->visibility = !is_kw(v, vl, "visible"); return;
     case PR_CLIP: case PR_CLIP_PATH: {
-        if (prop == PR_CLIP_PATH) { st->aisla &= (uint16_t)~AISLA_RECORTE; if (!is_kw(v, vl, "none")) st->aisla |= AISLA_RECORTE; }   /* SOMA_187A: solo el idioma "visualmente oculto" (rect(0,0,0,0), inset(50%)); el recorte general no se dibuja */
+        if (prop == PR_CLIP_PATH) { (void)ef_pon(a, st, prop, v, vl); st->aisla &= (uint16_t)~AISLA_RECORTE; if (!is_kw(v, vl, "none")) st->aisla |= AISLA_RECORTE; }   /* SOMA_187A: solo el idioma "visualmente oculto" (rect(0,0,0,0), inset(50%)); el recorte general no se dibuja */
         int hide = 0;
         if (prop == PR_CLIP && vl > 5 && !memcmp(v, "rect(", 5)) {
             hide = 1; int num = 0, any = 0;
@@ -961,8 +963,9 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop != PR_OVERFLOW_X) st->overflow_y = o;
         if (prop == PR_OVERFLOW && next_tok(p, v + vl, &ts, &tl)) st->overflow_y = (is_kw(ts, tl, "hidden") || is_kw(ts, tl, "clip")) ? 1 : (is_kw(ts, tl, "scroll") || is_kw(ts, tl, "auto")) ? 2 : 0;
         return; }
+    case PR_MASK_SIZE: case PR_MASK_POSITION: case PR_MASK_REPEAT: case PR_MASK_ORIGIN: case PR_MASK_CLIP: case PR_MASK_COMPOSITE: case PR_TEXT_SHADOW: (void)ef_pon(a, st, prop, v, vl); return;   /* SOMA_981 */
     case PR_ISOLATION: case PR_MIX_BLEND_MODE: case PR_WILL_CHANGE: case PR_CONTAIN: case PR_FILTER: case PR_BACKDROP_FILTER: case PR_PERSPECTIVE: case PR_MASK: case PR_MASK_IMAGE: {   /* SOMA_978 */
-        int b = aisla_bit(prop), si = !is_kw(v, vl, prop == PR_ISOLATION || prop == PR_WILL_CHANGE ? "auto" : prop == PR_MIX_BLEND_MODE ? "normal" : "none"); st->aisla &= (uint16_t)~b;
+        (void)ef_pon(a, st, prop, v, vl); int b = aisla_bit(prop), si = !is_kw(v, vl, prop == PR_ISOLATION || prop == PR_WILL_CHANGE ? "auto" : prop == PR_MIX_BLEND_MODE ? "normal" : "none"); st->aisla &= (uint16_t)~b;
         if (prop == PR_WILL_CHANGE && si) {
             static const char *const T[] = { "transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter", 0 }, *const O[] = { "opacity", "isolation", "mix-blend-mode", "clip-path", "mask", "z-index", "position", 0 };
             for (const char *p = v; (p = next_tok(p, v + vl, &ts, &tl)) != 0;) { while (tl && ts[tl - 1] == ',') tl--; for (int i = 0; T[i]; i++) if (is_kw(ts, tl, T[i])) st->aisla |= AISLA_VAT; for (int i = 0; O[i]; i++) if (is_kw(ts, tl, O[i])) st->aisla |= AISLA_VA; }
@@ -1150,7 +1153,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         return; }
     case PR_BACKGROUND: {
         st->bg_color = 0; st->bg_image = 0; st->has_grad = 0; st->bg_repeat = 0; st->bg_size_mode = 0; st->bg_pos_x = 0; st->bg_pos_y = 0; st->bg_off_x = st->bg_off_y = 0;
-        fo_corta(a, st, v, vl); apply_bg_geometry(a, st, v, vl, 1, 0);
+        fo_corta(a, st, v, vl, st->fo); apply_bg_geometry(a, st, v, vl, 1, 0);
         if (!(st->bg_color >> 24)) { const char *q = v, *s, *t; while ((q = parte_coma(q, v + vl, &s, &t))) { if (q > v + vl) { const char *r = s; while ((r = next_tok(r, t, &ts, &tl))) { uint32_t c = tok_color(ts, tl, st->color, &ok); if (ok) st->bg_color = c; } } } }   /* SOMA_965: el color va en la ultima capa */
         return; }
     case PR_BACKGROUND_COLOR: { uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) st->bg_color = c; return; }
@@ -2366,7 +2369,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->top.kind = st->right.kind = st->bottom.kind = st->left.kind = LK_AUTO;
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
-    st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->wface = 0;
+    st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->wface = 0;
     st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
@@ -2451,6 +2454,7 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
 
 
 #include "web_mueve.inc"   /* SOMA_964_ANIMACIONES */
+#include "web_efes.inc"   /* SOMA_981_EFECTOS */
 void wc_anima(struct wcss *c, void (*f)(void *, struct wnode *, struct wstyle *, const struct wstyle *, const struct wstyle *), void *ud) { c->anima = f; c->anima_ud = ud; }
 
 /* SOMA_966: la lista de variables que ven los hijos: sin las que @property declara "inherits: false" */
@@ -2683,7 +2687,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     }
     pst->pse[0] = pst->pse[1] = 0;
     font_resolve(c, pst);        /* SOMA_348_FUENTES_WEB */
-    tf_fija(pst); fo_fija(&a, pst); pi_fija(&a, pst);
+    tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); pi_fija(&a, pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
@@ -2817,10 +2821,10 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
-    tf_fija(st); fo_fija(&a, st); pi_fija(&a, st);
+    tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); pi_fija(&a, st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
-        if (nini) { static struct wstyle I; I = *st; sort_rules(c, ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }
+        if (nini) { static struct wstyle I; I = *st; sort_rules(c, ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); ef_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }
         else c->anima(c->anima_ud, n, st, par, 0);
     }
     counters_after_cascade(c);   /* SOMA_188 */

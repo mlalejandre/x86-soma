@@ -1,12 +1,12 @@
 /* SOMA_964_ANIMACIONES, la parte de estilos (incluido en web_css.c): @keyframes, las listas de transition y animation, las curvas y la mezcla
  * entre dos estilos ya calculados. Quien lleva el tiempo es web_anim.inc (web_page.c). */
 /* grupos de propiedades que se mezclan juntas. AG_MAQ: cambian la maquetacion; AG_HER: las heredan los hijos (hay que recalcular estilos) */
-enum { AG_OPACITY, AG_TRANSFORM, AG_TRANSLATE, AG_ROTATE, AG_SCALE, AG_COLOR, AG_BG, AG_BCOLOR, AG_RADIUS, AG_SHADOW, AG_BGPOS, AG_ORIGIN, AG_VISIBLE, AG_FILL, AG_STROKE, AG_SW,
+enum { AG_OPACITY, AG_TRANSFORM, AG_TRANSLATE, AG_ROTATE, AG_SCALE, AG_COLOR, AG_BG, AG_BCOLOR, AG_RADIUS, AG_SHADOW, AG_BGPOS, AG_ORIGIN, AG_VISIBLE, AG_FILL, AG_STROKE, AG_SW, AG_FILTRO, AG_DETRAS, AG_RECORTE, AG_TSOM,
        AG_WIDTH, AG_HEIGHT, AG_MINW, AG_MAXW, AG_MINH, AG_MAXH, AG_TOP, AG_RIGHT, AG_BOTTOM, AG_LEFT, AG_MT, AG_MR, AG_MB, AG_ML, AG_PT, AG_PR, AG_PB, AG_PL, AG_BW, AG_FONT, AG_LH, AG_LS,
        AG_GROW, AG_SHRINK, AG_BASIS, AG_GAP, AG_TRACKS, AG_ZI, AG_OTRA };
 #define AB(x) (1ull << (x))
 #define AG_MAQ (~(AB(AG_WIDTH) - 1) & (AB(AG_OTRA + 1) - 1))
-#define AG_HER (AB(AG_COLOR) | AB(AG_VISIBLE) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) | AB(AG_FONT) | AB(AG_LH) | AB(AG_LS) | AB(AG_OTRA))
+#define AG_HER (AB(AG_COLOR) | AB(AG_VISIBLE) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) | AB(AG_TSOM) | AB(AG_FONT) | AB(AG_LH) | AB(AG_LS) | AB(AG_OTRA))
 #define AG_TODO (AB(AG_OTRA) - 1)
 static uint64_t ag_de(int prop)
 {
@@ -17,6 +17,7 @@ static uint64_t ag_de(int prop)
     case PR_BORDER: case PR_BORDER_TOP: case PR_BORDER_RIGHT: case PR_BORDER_BOTTOM: case PR_BORDER_LEFT: return AB(AG_BCOLOR) | AB(AG_BW);
     case PR_BORDER_WIDTH: case PR_BORDER_TOP_WIDTH: case PR_BORDER_RIGHT_WIDTH: case PR_BORDER_BOTTOM_WIDTH: case PR_BORDER_LEFT_WIDTH: return AB(AG_BW);
     case PR_BORDER_RADIUS: case PR_TOP_LEFT_RADIUS: case PR_TOP_RIGHT_RADIUS: case PR_BOTTOM_LEFT_RADIUS: case PR_BOTTOM_RIGHT_RADIUS: return AB(AG_RADIUS);
+    case PR_FILTER: return AB(AG_FILTRO); case PR_BACKDROP_FILTER: return AB(AG_DETRAS); case PR_CLIP_PATH: return AB(AG_RECORTE); case PR_TEXT_SHADOW: return AB(AG_TSOM);   /* SOMA_981 */
     case PR_BOX_SHADOW: return AB(AG_SHADOW); case PR_TRANSFORM_ORIGIN: return AB(AG_ORIGIN); case PR_VISIBILITY: return AB(AG_VISIBLE); case PR_FILL: return AB(AG_FILL); case PR_STROKE: return AB(AG_STROKE); case PR_STROKE_WIDTH: return AB(AG_SW);
     case PR_WIDTH: return AB(AG_WIDTH); case PR_HEIGHT: return AB(AG_HEIGHT); case PR_MIN_WIDTH: return AB(AG_MINW); case PR_MAX_WIDTH: return AB(AG_MAXW); case PR_MIN_HEIGHT: return AB(AG_MINH); case PR_MAX_HEIGHT: return AB(AG_MAXH);
     case PR_TOP: return AB(AG_TOP); case PR_RIGHT: return AB(AG_RIGHT); case PR_BOTTOM: return AB(AG_BOTTOM); case PR_LEFT: return AB(AG_LEFT); case PR_INSET: return AB(AG_TOP) | AB(AG_RIGHT) | AB(AG_BOTTOM) | AB(AG_LEFT); case PR_INSET_INLINE: return AB(AG_RIGHT) | AB(AG_LEFT); case PR_INSET_BLOCK: return AB(AG_TOP) | AB(AG_BOTTOM);
@@ -105,6 +106,7 @@ static const struct wpistas *mz_pis(struct wcss *c, const struct wpistas *a, con
     *o = *b; for (int i = 0; i < o->n; i++) { mz_len(&o->p[i].mn, &a->p[i].mn, &b->p[i].mn, k, 1); mz_len(&o->p[i].mx, &a->p[i].mx, &b->p[i].mx, k, 1); }
     return o;
 }
+static const struct wfilt *mz_fil(struct wcss *c, const struct wfilt *x, const struct wfilt *y, int64_t k); static const struct wclipf *mz_cl(struct wcss *c, const struct wclipf *x, const struct wclipf *y, int64_t k);
 /* o = mezcla de A y B en k (Q16; puede salirse de 0..1 con las curvas que rebotan) para los grupos de g; lo demas de o no se toca */
 void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g)
 {
@@ -128,6 +130,10 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
         const struct wstyle *q = med ? A : B; if (B->shadow_color >> 24 && !(o->shadow_color >> 24)) o->shadow_color = 0x01000000u; o->ish_color = q->ish_color; o->ish_x = q->ish_x; o->ish_y = q->ish_y; o->ish_blur = q->ish_blur; o->ish_spread = q->ish_spread;
     }
     SI(AG_BGPOS) { o->fon = mz_fon(c, A->fon, B->fon, k, (g & AB(AG_BG)) != 0); MZI(bg_pos_x, -30000, 30000); MZI(bg_pos_y, -30000, 30000); MZI(bg_off_x, -30000, 30000); MZI(bg_off_y, -30000, 30000); mz_len(&o->bg_w, &A->bg_w, &B->bg_w, k, 1); mz_len(&o->bg_h, &A->bg_h, &B->bg_h, k, 1); }
+    SI(AG_FILTRO) o->fil = mz_fil(c, A->fil, B->fil, k);
+    SI(AG_DETRAS) o->bdf = mz_fil(c, A->bdf, B->bdf, k);
+    SI(AG_RECORTE) o->rec = mz_cl(c, A->rec, B->rec, k);
+    SI(AG_TSOM) o->tsom = mz_som(c, A->tsom, B->tsom, k);
     SI(AG_ORIGIN) { mz_len(&o->to_x, &A->to_x, &B->to_x, k, 0); mz_len(&o->to_y, &A->to_y, &B->to_y, k, 0); }
     SI(AG_VISIBLE) o->visibility = A->visibility == B->visibility ? A->visibility : k <= 0 ? A->visibility : k >= Q1 ? B->visibility : 0;   /* se ve mientras dura */
     SI(AG_FILL) o->svg_fill = (A->svg_fill >> 24) && (B->svg_fill >> 24) ? mz_color(A->svg_fill, B->svg_fill, k) | 0xFF000000u : (med ? A : B)->svg_fill;
@@ -167,6 +173,7 @@ uint64_t wc_difiere(const struct wstyle *A, const struct wstyle *B)
     for (int i = 0; i < 4; i++) { if ((A->border_w[i] || B->border_w[i])) D(AG_BCOLOR, border_color[i]); D(AG_BW, border_w[i]); DL(AG_MT + i, margin[i]); DL(AG_PT + i, padding[i]); }
     if (A->fon != B->fon) g |= fon_igual(A->fon, B->fon, 0) ? AB(AG_BGPOS) : AB(AG_BG);
     if (A->som != B->som) g |= AB(AG_SHADOW);
+    D(AG_FILTRO, fil); D(AG_DETRAS, bdf); D(AG_RECORTE, rec); D(AG_TSOM, tsom);
     for (int i = 0; i < 8; i++) DL(AG_RADIUS, rad[i >> 2][i & 3]);
     D(AG_RADIUS, radius); D(AG_SHADOW, shadow_color); if (A->shadow_color >> 24 || B->shadow_color >> 24) { D(AG_SHADOW, shadow_x); D(AG_SHADOW, shadow_y); D(AG_SHADOW, shadow_blur); D(AG_SHADOW, shadow_spread); }
     D(AG_BGPOS, bg_pos_x); D(AG_BGPOS, bg_pos_y); D(AG_BGPOS, bg_off_x); D(AG_BGPOS, bg_off_y); DL(AG_BGPOS, bg_w); DL(AG_BGPOS, bg_h); DL(AG_ORIGIN, to_x); DL(AG_ORIGIN, to_y); D(AG_VISIBLE, visibility); D(AG_FILL, svg_fill); D(AG_STROKE, svg_stroke); D(AG_SW, svg_sw);
@@ -186,7 +193,7 @@ uint64_t wc_mezclable(const struct wstyle *A, const struct wstyle *B, uint64_t g
 #undef L
     return g & ~AB(AG_OTRA);
 }
-static const struct { uint8_t g; const char *n; } AG_NOM[] = { { AG_OPACITY, "opacity" }, { AG_TRANSFORM, "transform" }, { AG_TRANSLATE, "translate" }, { AG_ROTATE, "rotate" }, { AG_SCALE, "scale" }, { AG_COLOR, "color" }, { AG_BG, "background-color" }, { AG_BCOLOR, "border-color" }, { AG_RADIUS, "border-radius" }, { AG_SHADOW, "box-shadow" }, { AG_BGPOS, "background-position" }, { AG_ORIGIN, "transform-origin" }, { AG_VISIBLE, "visibility" }, { AG_FILL, "fill" }, { AG_STROKE, "stroke" }, { AG_SW, "stroke-width" },
+static const struct { uint8_t g; const char *n; } AG_NOM[] = { { AG_OPACITY, "opacity" }, { AG_FILTRO, "filter" }, { AG_DETRAS, "backdrop-filter" }, { AG_RECORTE, "clip-path" }, { AG_TSOM, "text-shadow" }, { AG_TRANSFORM, "transform" }, { AG_TRANSLATE, "translate" }, { AG_ROTATE, "rotate" }, { AG_SCALE, "scale" }, { AG_COLOR, "color" }, { AG_BG, "background-color" }, { AG_BCOLOR, "border-color" }, { AG_RADIUS, "border-radius" }, { AG_SHADOW, "box-shadow" }, { AG_BGPOS, "background-position" }, { AG_ORIGIN, "transform-origin" }, { AG_VISIBLE, "visibility" }, { AG_FILL, "fill" }, { AG_STROKE, "stroke" }, { AG_SW, "stroke-width" },
     { AG_WIDTH, "width" }, { AG_HEIGHT, "height" }, { AG_MINW, "min-width" }, { AG_MAXW, "max-width" }, { AG_MINH, "min-height" }, { AG_MAXH, "max-height" }, { AG_TOP, "top" }, { AG_RIGHT, "right" }, { AG_BOTTOM, "bottom" }, { AG_LEFT, "left" }, { AG_MT, "margin-top" }, { AG_MR, "margin-right" }, { AG_MB, "margin-bottom" }, { AG_ML, "margin-left" }, { AG_PT, "padding-top" }, { AG_PR, "padding-right" }, { AG_PB, "padding-bottom" }, { AG_PL, "padding-left" },
     { AG_BW, "border-width" }, { AG_FONT, "font-size" }, { AG_LH, "line-height" }, { AG_LS, "letter-spacing" }, { AG_GROW, "flex-grow" }, { AG_SHRINK, "flex-shrink" }, { AG_BASIS, "flex-basis" }, { AG_GAP, "gap" }, { AG_TRACKS, "grid-template-rows" }, { AG_ZI, "z-index" } };
 /* el nombre de la propiedad i del grupo g (los eventos van por propiedad suelta: border-color son cuatro); 0 = no hay mas */
@@ -342,7 +349,7 @@ void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct 
         g |= AB(g0); falta &= ~g;
         A = *base; B = *base;
         for (int r = 0; r < 2; r++) { const struct wkf *f = r ? q : p; if (!f) continue; struct wstyle *s = r ? &B : &A; for (int im = 0; im < 2; im++) for (int i = 0; i < f->nd; i++) if (f->d[i].prop != PR_ANIMATION_TIMING && (f->d[i].prop == PR_CUSTOM) == !im) apply_decl(c, s, &a, &f->d[i]); for (int i = 0; i < 4; i++) if (s->border_color[i] == 1) s->border_color[i] = s->color;
-            fo_fija(&a, s); }
+            fo_fija(&a, s); ef_fija(&a, s); }
         int x0 = p ? p->pct : 0, x1 = q ? q->pct : Q1; int64_t t = x1 > x0 ? (x - x0) * Q1 / (x1 - x0) : x >= x1 ? Q1 : 0;
         if (g & AB(AG_OTRA)) { /* lo que no se mezcla (display, background-image...): el estilo entero del fotograma mas cercano, y encima lo demas */
             struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }

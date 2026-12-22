@@ -17,7 +17,7 @@ enum { WPK_CORTAR = 0x112, WPK_PEGAR = 0x113 };
 
 struct wp_hist { char url[2048]; int scroll_y; char title[64]; };   /* SOMA 188B: 2048 (era 512): las busquedas de Google pasan de 512 */
 struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int tries; uint32_t hash; int pw, ph; uint32_t serial; /* SOMA_152 */ int frames, cur; uint16_t *delay; uint32_t total_ms; /* SOMA_180: animacion (px tiene `frames` fotogramas de pw*ph) */ int size_dep; /* SOMA_152B */
-                int dist, dw, dh; uint8_t ratio_only, is_svg, redraws, painted;
+                int dist, dw, dh; int bw, bh; uint8_t ratio_only, is_svg, redraws, painted;
                 uint8_t aplazada;
                 int fw, fh; uint8_t sin_fijo;
                 uint32_t retry_at; uint8_t js_want; };   /* SOMA_346: js_want = la pidio el JS (new Image()): se carga aunque no se dibuje */   /* SOMA_345_NAVEGADOR_REAL: tras un fallo de red no se repite antes de este instante (ms, 32 bits bajos) */   /* SOMA_342_NAVEGADOR_AGIL: el mayor ancho/alto fijo con que se muestra (CSS o atributos;

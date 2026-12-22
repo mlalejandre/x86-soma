@@ -975,6 +975,7 @@ las webs disponen de `crypto.subtle` entero, contrastado con OpenSSL: lo piden l
 el orden de las capas (`z-index`), los `<dialog>` y los popover se comportan como en Chrome (978); ver `docs/PARCHE_978_ORDEN.md`.  <!-- SOMA_978_ORDEN -->
 los dibujos SVG de las webs llevan texto, rayas, recortes, flechas e imágenes; se pueden pulsar y los scripts los miden, así que funcionan ApexCharts, Plotly, D3, Mermaid o Leaflet (979); ver `docs/PARCHE_979_SVG.md`.  <!-- SOMA_979_SVG -->
 una conversación larga con un asistente, o cualquier web que cambia sin parar, usa siempre la misma memoria: lo que ya no está en la página se reutiliza (980); ver `docs/PARCHE_980_MEMORIA.md`.  <!-- SOMA_980_MEMORIA -->
+las webs muestran cabeceras de cristal, fondos desenfocados, recortes con forma, bordes de degradado y sombras de texto, como en Safari (981); ver `docs/PARCHE_981_EFECTOS.md`.  <!-- SOMA_981_EFECTOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

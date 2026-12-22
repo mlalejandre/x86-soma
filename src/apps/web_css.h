@@ -49,6 +49,14 @@ struct wfcapa { uint8_t tipo, norep, modo, clip, ori, fija, repite, lado, circ, 
 struct wfondo { uint32_t n; struct wfcapa c[WF_CAPAS]; };              /* la primera va encima */
 struct wsombra { uint32_t c; int16_t x, y, b, e; uint8_t dentro; };
 struct wsombras { uint32_t n; struct wsombra s[WF_SOM]; };
+/* SOMA_981_EFECTOS (web_efes.inc, web_efecto.inc). v: Q16; en el giro, 1/1000 de grado; en los desenfoques, x e y, 1/16 de pixel */
+enum { FI_BLUR = 1, FI_BRILLO, FI_CONTRASTE, FI_GRIS, FI_GIRO, FI_INVIERTE, FI_OPACO, FI_SATURA, FI_SEPIA, FI_SOMBRA };
+#define FI_MAX 8
+struct wfiop { uint8_t op; int32_t v, x, y; uint32_t c; };
+struct wfilt { uint32_t n; struct wfiop o[FI_MAX]; };
+enum { CL_INSET = 1, CL_ELIPSE, CL_POLIGONO };                         /* inset: 4 margenes, 4 radios x, 4 radios y. elipse: rx, ry, cx, cy; regla = es un circulo; ext: farthest-side. poligono: x, y...; regla = evenodd */
+#define CL_MAX 128
+struct wclipf { uint8_t tipo, regla, ext, caja; uint16_t n; struct wlen p[CL_MAX]; };
 /* SOMA_967_MAQUETA: pistas de una rejilla: minimo y maximo de cada una; nombres de linea ("indice:nombre;"); repeat(auto-fill / auto-fit) */
 #define WP_N 48
 struct wpista { struct wlen mn, mx; };
@@ -128,7 +136,9 @@ struct wstyle {
     const char *tr[4], *an[8];
     /* SOMA_965_PINTURA: background-image, -position, -size, -repeat, -attachment, -origin y -clip como textos; lo que sale de ahi; las sombras;
      * las esquinas ([horizontal, vertical][arriba izq., arriba der., abajo der., abajo izq.]) y outline */
-    const char *fo[7]; const struct wfondo *fon; const struct wsombras *som; struct wlen rad[2][4];
+    const char *fo[7]; const struct wfondo *fon; const struct wsombras *som;
+    const char *ef[3], *mk[7]; const struct wfilt *fil, *bdf; const struct wclipf *rec; const struct wfondo *mas; const struct wsombras *tsom; uint8_t mezcla, mk_op;   /* SOMA_981: filter, backdrop-filter, clip-path y mask, escritos; y ya leidos */
+    struct wlen rad[2][4];
     int16_t ol_w, ol_off; uint8_t ol_s; uint32_t ol_c, tfill; uint8_t tfill_hay;   /* tfill: -webkit-text-fill-color (se hereda) */
     struct wvar *vars_h; const char *cont_n; const struct wnode *cqn; uint8_t cont_t, vni;   /* SOMA_966: las variables que heredan los hijos; container-name, el contenedor mas cercano y container-type (1 ancho, 2 los dos) */
     const struct wpistas *gt[4]; const char *gts[4];   /* SOMA_967: grid-template-columns, -rows, grid-auto-columns, -rows: convertidas y como se escribieron */
@@ -223,4 +233,5 @@ uint32_t wc_parse_color(const char *s, int *ok);
 int wc_line_px(const struct wstyle *s);
 extern int (*wc_lh_normal)(const struct wstyle *s);              /* SOMA_967: line-height: normal, de las medidas de la fuente (web_layout.c) */
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */
+void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, char *o, uint32_t max)); int wc_fil_matriz(const struct wfiop *o, int32_t *m); const char *wc_mez_nom(int i);   /* SOMA_981 */
 #endif

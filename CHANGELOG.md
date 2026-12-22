@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_980_MEMORIA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_981_EFECTOS -->
+### Desenfoques, cristales, recortes, máscaras y sombras de texto (981)
+- Cristal esmerilado (`backdrop-filter`): cabeceras y menús que dejan ver borroso lo de detrás.
+- Filtros: desenfoque, brillo, contraste, gris, sepia, saturación, tono, invertir y sombra con la forma del dibujo.
+- Recortes con forma (`clip-path`: círculo, elipse, polígono, rectángulo redondeado). Lo recortado tampoco recibe clics.
+- Máscaras: listas que se desvanecen por el borde, iconos de un color hechos con `mask` (antes salía un cuadrado) y bordes de degradado.
+- Mezclas (`mix-blend-mode`), las 16.
+- Sombras de texto, con su desenfoque.
+- Todo se puede animar: imágenes que aparecen de borrosas a nítidas, recortes que se abren.
+- Los fondos e iconos en SVG se dibujan al tamaño que se ven. Antes, los pequeños salían pixelados.
+- Prueba: `tests/web/981_efectos.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_981_EFECTOS.md`.
+
+<!-- SOMA_980_MEMORIA -->
 ### Las webs que están abiertas mucho rato ya no se quedan sin memoria (980)
 - Una conversación larga no llena la memoria. Antes, cada letra que llegaba de una respuesta guardaba otra copia del texto entero, y cada mensaje quitado se quedaba hasta cambiar de página.
 - Escribir mucho en un campo, relojes, contadores y listas que se renuevan tampoco gastan más con el tiempo.

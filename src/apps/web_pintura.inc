@@ -15,8 +15,14 @@ static int es_img(const char *t, uint32_t n)
     if (n > 7 && t[0] == '-' && t[1] == 'w') { t += 8; n -= 8; }                 /* -webkit- */
     return (n > 4 && wu_strnieq(t, "url(", 4)) || (n > 10 && wu_strnieq(t, "image-set(", 10)) || (n > 12 && t[n - 1] == ')' && (wu_strnieq(t, "linear-grad", 11) || wu_strnieq(t, "radial-grad", 11) || wu_strnieq(t, "conic-grad", 10) || wu_strnieq(t, "repeating-", 10)));
 }
+/* mask-composite: 0 add, 1 subtract, 2 intersect, 3 exclude; -1 = otra cosa */
+static int mk_modo(const char *s, uint32_t n)
+{
+    static const char *const K[] = { "add", "subtract", "intersect", "exclude", "source-over", "source-out", "source-in", "xor" }; for (int i = 0; i < 8; i++) if (is_kw(s, n, K[i])) return i & 3;
+    return -1;
+}
 /* background: cada capa reparte sus trozos; se quedan en st->fo como si se hubieran escrito por separado */
-static void fo_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
+static void fo_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, const char **D)   /* D: st->fo o st->mk (mask) */
 {
     static const char *const DEF[7] = { "none", "0% 0%", "auto", "repeat", "scroll", "padding-box", "border-box" };
     struct wb o[7]; memset(o, 0, sizeof o); const char *p = v, *e = v + vl, *s, *t; int cap = 0;
@@ -27,6 +33,7 @@ static void fo_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t 
         while ((q = next_tok(q, t, &ts, &tl))) {
             int k = -1, ok;
             if (tl == 1 && *ts == '/') { barra = 1; continue; }
+            if (D == st->mk) { int m = mk_modo(ts, tl); if (m >= 0) { if (cap == 1) st->mk_op = (uint8_t)m; continue; } if (is_kw(ts, tl, "alpha") || is_kw(ts, tl, "luminance") || is_kw(ts, tl, "match-source") || is_kw(ts, tl, "no-clip")) continue; }   /* SOMA_981 */
             if (es_img(ts, tl) || is_kw(ts, tl, "none")) k = FO_IMG;
             else if (is_kw(ts, tl, "scroll") || is_kw(ts, tl, "fixed") || is_kw(ts, tl, "local")) k = FO_ATT;
             else if (is_kw(ts, tl, "border-box") || is_kw(ts, tl, "padding-box") || is_kw(ts, tl, "content-box") || is_kw(ts, tl, "text")) { k = cajas++ ? FO_CLIP : FO_ORI; if (k == FO_ORI) { wb_addn(&o[FO_CLIP], ts, tl); if (is_kw(ts, tl, "text")) continue; } else { o[FO_CLIP].len = n0[FO_CLIP]; } }
@@ -36,9 +43,9 @@ static void fo_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t 
             if (o[k].len > n0[k]) wb_addc(&o[k], ' ');
             wb_addn(&o[k], ts, tl);
         }
-        for (int i = 0; i < 7; i++) if (o[i].len == n0[i]) wb_add(&o[i], DEF[i]);
+        for (int i = 0; i < 7; i++) if (o[i].len == n0[i]) wb_add(&o[i], D == st->mk && i == FO_ORI ? "border-box" : DEF[i]);
     }
-    for (int i = 0; i < 7; i++) { st->fo[i] = o[i].p ? css_guarda(a->c, o[i].p, o[i].len) : 0; wb_free(&o[i]); }
+    for (int i = 0; i < 7; i++) { D[i] = o[i].p ? css_guarda(a->c, o[i].p, o[i].len) : 0; wb_free(&o[i]); }
 }
 /* "left 10px top 20%", "center", "right"... -> dos longitudes: pct % del hueco que sobra + px */
 static void fo_pos(struct actx *a, const char *s, const char *t, struct wlen *x, struct wlen *y)
@@ -122,30 +129,36 @@ static const struct wfondo *fo_guarda(struct wcss *c, const struct wfondo *f)
     q->h = h; q->sz = sz; memcpy(&q->f, f, sz); q->sig = *k; *k = q; return &q->f;
 }
 static int fo_caja(const char *s, const char *t, int def) { uint32_t n = (uint32_t)(t - s); return is_kw(s, n, "border-box") ? 0 : is_kw(s, n, "padding-box") ? 1 : is_kw(s, n, "content-box") ? 2 : is_kw(s, n, "text") ? 3 : def; }
+static const struct wfondo *fo_haz(struct actx *a, struct wstyle *st, const char *const *fo)
+{
+    struct wcss *c = a->c;
+    struct fok { const char *fo[7]; int32_t fp, vw, vh, rp; uint32_t col; } key; memset(&key, 0, sizeof key); for (int i = 0; i < 7; i++) key.fo[i] = fo[i];
+    key.fp = st->font_px; key.vw = a->lc.vw; key.vh = a->lc.vh; key.rp = a->lc.root_px; key.col = st->color; struct fokn { struct fokn *sig; struct fok k; const struct wfondo *f; } **k = (struct fokn **)&c->fks[wu_hash((const char *)&key, sizeof key) & 127];
+    for (struct fokn *q = *k; q; q = q->sig) if (!memcmp(&q->k, &key, sizeof key)) return q->f;
+    static struct wfondo F; memset(&F, 0, sizeof F); a->lc.font_px = st->font_px;
+    const char *im = fo[FO_IMG], *p = im ? im : "none", *e = p + wu_strlen(p), *s, *t; int i = 0;
+    while (F.n < WF_CAPAS && (p = parte_coma(p, e, &s, &t)) != 0) {
+        struct wfcapa *f = &F.c[F.n]; uint32_t n; const char *q; f->cc = st->color; int hay = fo_imagen(a, f, s, t); f->cc = 0; if (!hay) f->tipo = WF_NADA;
+        tf_px(&f->px, 0); tf_px(&f->py, 0); if (fo[FO_POS]) { q = lista_i(fo[FO_POS], i, &n); fo_pos(a, q, q + n, &f->px, &f->py); }
+        f->sw.kind = f->sh.kind = LK_AUTO;
+        if (fo[FO_SIZE]) { q = lista_i(fo[FO_SIZE], i, &n); if (is_kw(q, n, "cover")) f->modo = 1; else if (is_kw(q, n, "contain")) f->modo = 2; else { const char *ts; uint32_t tl; struct wlen l; const char *r = next_tok(q, q + n, &ts, &tl); if (r && parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL) { f->sw = l; f->modo = 3; } if (r && next_tok(r, q + n, &ts, &tl) && parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL) { f->sh = l; f->modo = 3; } } }
+        if (fo[FO_REP]) { q = lista_i(fo[FO_REP], i, &n); const char *ts; uint32_t tl; const char *r = next_tok(q, q + n, &ts, &tl); if (r) { if (is_kw(ts, tl, "repeat-x")) f->norep = 2; else if (is_kw(ts, tl, "repeat-y")) f->norep = 1; else { f->norep = is_kw(ts, tl, "no-repeat") ? 3 : 0; if (next_tok(r, q + n, &ts, &tl)) f->norep = (uint8_t)((f->norep & 1) | (is_kw(ts, tl, "no-repeat") ? 2 : 0)); } } }
+        if (fo[FO_ATT]) { q = lista_i(fo[FO_ATT], i, &n); f->fija = (uint8_t)is_kw(q, n, "fixed"); }
+        f->ori = 1; if (fo[FO_ORI]) { q = lista_i(fo[FO_ORI], i, &n); f->ori = (uint8_t)fo_caja(q, q + n, 1); }
+        if (fo[FO_CLIP]) { q = lista_i(fo[FO_CLIP], i, &n); f->clip = (uint8_t)fo_caja(q, q + n, 0); }
+        F.n++; i++;
+    }
+    const struct wfondo *r = F.n ? fo_guarda(c, &F) : 0;
+    struct fokn *q = (struct fokn *)wa_alloc(&c->d->ar, sizeof *q); if (q) { q->k = key; q->f = r; q->sig = *k; *k = q; }
+    return r;
+}
 /* al acabar la cascada: el fondo de verdad. Una sola imagen con lo de siempre sigue por el camino de siempre (st->bg_image) */
 static void fo_fija(struct actx *a, struct wstyle *st)
 {
-    struct wcss *c = a->c; st->fon = 0; const char *im = st->fo[FO_IMG]; int clip = st->fo[FO_CLIP] && wu_find(st->fo[FO_CLIP], "text") != 0;
+    st->fon = 0; const char *im = st->fo[FO_IMG]; int clip = st->fo[FO_CLIP] && wu_find(st->fo[FO_CLIP], "text") != 0;
     if ((!im && !(st->fo[FO_CLIP] && st->bg_color)) || g_wl181_off) return;
     if (im && !wu_find(im, "gradient(") && !wu_find(im, ",") && !wu_find(im, "image-set") && !clip && !(st->fo[FO_ATT] && wu_find(st->fo[FO_ATT], "fixed")) && !(st->fo[FO_CLIP] && !wu_streq(st->fo[FO_CLIP], "border-box"))) return;
-    struct fok { const char *fo[7]; int32_t fp, vw, vh, rp; uint32_t col; } key; memset(&key, 0, sizeof key); for (int i = 0; i < 7; i++) key.fo[i] = st->fo[i];
-    key.fp = st->font_px; key.vw = a->lc.vw; key.vh = a->lc.vh; key.rp = a->lc.root_px; key.col = st->color; struct fokn { struct fokn *sig; struct fok k; const struct wfondo *f; } **k = (struct fokn **)&c->fks[wu_hash((const char *)&key, sizeof key) & 127];
-    for (struct fokn *q = *k; q; q = q->sig) if (!memcmp(&q->k, &key, sizeof key)) { st->fon = q->f; if (st->fon) st->has_grad = 1; return; }
-    static struct wfondo F; memset(&F, 0, sizeof F); a->lc.font_px = st->font_px;
-    const char *p = im ? im : "none", *e = p + wu_strlen(p), *s, *t; int i = 0;
-    while (F.n < WF_CAPAS && (p = parte_coma(p, e, &s, &t)) != 0) {
-        struct wfcapa *f = &F.c[F.n]; uint32_t n; const char *q; f->cc = st->color; int hay = fo_imagen(a, f, s, t); f->cc = 0; if (!hay) f->tipo = WF_NADA;
-        tf_px(&f->px, 0); tf_px(&f->py, 0); if (st->fo[FO_POS]) { q = lista_i(st->fo[FO_POS], i, &n); fo_pos(a, q, q + n, &f->px, &f->py); }
-        f->sw.kind = f->sh.kind = LK_AUTO;
-        if (st->fo[FO_SIZE]) { q = lista_i(st->fo[FO_SIZE], i, &n); if (is_kw(q, n, "cover")) f->modo = 1; else if (is_kw(q, n, "contain")) f->modo = 2; else { const char *ts; uint32_t tl; struct wlen l; const char *r = next_tok(q, q + n, &ts, &tl); if (r && parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL) { f->sw = l; f->modo = 3; } if (r && next_tok(r, q + n, &ts, &tl) && parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL) { f->sh = l; f->modo = 3; } } }
-        if (st->fo[FO_REP]) { q = lista_i(st->fo[FO_REP], i, &n); const char *ts; uint32_t tl; const char *r = next_tok(q, q + n, &ts, &tl); if (r) { if (is_kw(ts, tl, "repeat-x")) f->norep = 2; else if (is_kw(ts, tl, "repeat-y")) f->norep = 1; else { f->norep = is_kw(ts, tl, "no-repeat") ? 3 : 0; if (next_tok(r, q + n, &ts, &tl)) f->norep = (uint8_t)((f->norep & 1) | (is_kw(ts, tl, "no-repeat") ? 2 : 0)); } } }
-        if (st->fo[FO_ATT]) { q = lista_i(st->fo[FO_ATT], i, &n); f->fija = (uint8_t)is_kw(q, n, "fixed"); }
-        f->ori = 1; if (st->fo[FO_ORI]) { q = lista_i(st->fo[FO_ORI], i, &n); f->ori = (uint8_t)fo_caja(q, q + n, 1); }
-        if (st->fo[FO_CLIP]) { q = lista_i(st->fo[FO_CLIP], i, &n); f->clip = (uint8_t)fo_caja(q, q + n, 0); }
-        F.n++; i++;
-    }
-    st->fon = F.n ? fo_guarda(c, &F) : 0; if (st->fon) st->has_grad = 1;
-    struct fokn *q = (struct fokn *)wa_alloc(&c->d->ar, sizeof *q); if (q) { q->k = key; q->f = st->fon; q->sig = *k; *k = q; }
+    st->fon = fo_haz(a, st, st->fo); if (st->fon) st->has_grad = 1;
 }
 static const struct wsombras *so_guarda(struct wcss *c, const struct wsombras *S)
 {

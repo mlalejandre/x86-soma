@@ -2104,6 +2104,7 @@ static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int 
     default: break;
     }
     if (dw <= 0 || dh <= 0) return;
+    if (P->L->img_cb && (dw > ii.pw || dh > ii.ph)) { struct wimginfo q; memset(&q, 0, sizeof q); q.painting = P->L->painting; q.ve_w = dw; q.ve_h = dh; (void)P->L->img_cb(P->L->img_ud, s->bg_image, &q); }
     int ox = px + (int)((int64_t)(pw - dw) * s->bg_pos_x / 100) + s->bg_off_x, oy = py + (int)((int64_t)(ph - dh) * s->bg_pos_y / 100) + s->bg_off_y;
     struct wpt Q = *P; clip_isect(&Q, px, py, pw, ph);
     int rep = s->bg_repeat;     /* SOMA_181: 0 repetir, 1 repeat-x, 2 repeat-y, 3 no-repeat (el pintado tenia 1=no-repeat, 2=x, 3=y: no-repeat se repetia en vertical) */
@@ -2295,6 +2296,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 
 static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_818_SELECCION */
 static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_830_BUSCAR */
+static void sombra_texto(struct wpt *P, const struct wstyle *s, const struct wfrag *f, int x, int by, int alpha);   /* web_efecto.inc */
 static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     for (int i = 0; i < b->ndecos && !s_solo_texto; i++) {
@@ -2344,6 +2346,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
             if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, tw2 + ew, wmax(1, s->font_px / 14), mul_alpha(tc, alpha));
             done_y = f->y; continue;
         }
+        if (s->tsom && !s_solo_texto) sombra_texto(P, s, f, x + f->x, by, alpha);   /* SOMA_981 */
         if (f->jsp > 0) {                                            /* SOMA_248_DOC: justificado: palabra a palabra */
             int64_t pen = (int64_t)(x + f->x) * 64; uint32_t a = 0; int fl2 = fontfl(s), a8 = (int)(((tc >> 24) * (uint32_t)alpha) / 255);
             while (a < f->len) {
@@ -2414,6 +2417,7 @@ static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int 
 struct wzona { int x0, y0, x1, y1; };
 #include "web_orden.inc"   /* SOMA_978_ORDEN */
 #include "web_capas.inc"   /* SOMA_963_TRANSFORMA */
+#include "web_efecto.inc"   /* SOMA_981_EFECTOS */
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth)
 {
     if (depth > 90 || web_stack_left() < 4000) return;
@@ -2445,8 +2449,11 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     if (s && !anon && !wl181_off() && b != s_sin_tf) {                /* SOMA_963_TRANSFORMA */
         if (s->tf_cx) { clip_apply(P); paint_tf(P, b, ox, oy, x, y, a2, depth); clip_apply(P); return; }
         if (s->no_dorso && s->tf_hay) { struct wmat m; (void)wc_tf_matriz(s, b->w, b->h, 0, &m); if (m.dorso) return; }
+        if (b != s_sin_ef && !s_solo_texto && b != L->root && hay_efecto(s)) { paint_efecto(P, b, ox, oy, x, y, alpha, a2, depth); return; }   /* SOMA_981 */
         if (s->opacity < 255 && (b->first || b->items || b->abs_chain || b->ln) && b != L->root && paint_grupo(P, b, ox, oy, x, y, a2, depth)) return;
     }
+    if (s && !anon && b == s_sin_tf && b != s_sin_ef && !s_solo_texto && hay_efecto(s)) { paint_efecto(P, b, ox, oy, x, y, alpha, alpha, depth); return; }
+    if (b == s_sin_ef) s_sin_ef = 0;
     if (b == s_sin_tf) { a2 = alpha; s_sin_tf = 0; }                    /* su opacidad y su transformacion las pone quien llamo */
     struct wpt save = *P; uint32_t save_bg = P->bg;
     int vis = !(s && !anon && s->visibility);
@@ -2553,6 +2560,7 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     if (s && !anon && s->tf_cx && !wl181_off()) {                      /* SOMA_963: el punto, visto desde dentro de la caja girada */
         struct wmat m, v; if (wc_tf_matriz(s, b->w, b->h, 1, &m)) { if (!wc_mat_inv(&m, &v) || (s->no_dorso && m.dorso)) return 0; int64_t qx = px - x, qy = py - y; px = x + (int)((v.a * qx + v.c * qy + v.e) >> 16); py = y + (int)((v.b * qx + v.d * qy + v.f) >> 16); }
     }
+    if (s && !anon && s->rec && b != L->root && !cl_dentro(s->rec, b, px - x, py - y)) return 0;   /* SOMA_981: fuera del recorte */
     int clip = s && !anon && (s->overflow_x || s->overflow_y) && b != L->root;
     int inside = px >= x && px < x + b->w && py >= y && py < y + b->h;
     if (clip && !inside) return 0;
@@ -2605,7 +2613,7 @@ int wl_scan_flags(struct wlay *L)
     int f = 0;
     if (!L || !L->d || !L->d->root) return 0;
     for (struct wnode *n = L->d->root; n && f != 3;) {
-        if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY)) f |= 1;
+        if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY || n->st->bdf || n->st->mezcla)) f |= 1;
         if ((n->flags & WNF_INDOC) && n->box && n->st && (n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) && box_scroll_max(n->box) > 0) f |= 2;
         if (n->first) { n = n->first; continue; }
         while (n && !n->next) n = n->parent;

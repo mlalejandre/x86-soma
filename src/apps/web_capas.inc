@@ -32,7 +32,7 @@ static void caja_zona(struct wlay *L, struct wbox *b, int x, int y, struct wzona
     struct wmat m; if (prof && s && !anon && s->tf_cx && wc_tf_matriz(s, b->w, b->h, 1, &m)) yo = zona_mat(&yo, &m, x, y, 0);
     zona_mete(z, yo.x0, yo.y0, yo.x1, yo.y1);
 }
-static uint32_t *s_capa[12][2]; static size_t s_capa_n[12][2]; static int s_capa_prof;   /* los bufer se quedan para el cuadro siguiente */
+static uint32_t *s_capa[14][2]; static size_t s_capa_n[14][2]; static int s_capa_prof;   /* los bufer se quedan para el cuadro siguiente */
 static uint32_t *capa_buf(int k, size_t n)
 {
     if (s_capa_prof >= 12) return 0;

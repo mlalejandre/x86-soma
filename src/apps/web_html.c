@@ -121,10 +121,13 @@ void __asan_poison_memory_region(void const volatile *p, size_t n); void __asan_
 #define VETA(p, n) __asan_poison_memory_region(p, n)
 #define ABRE(p, n) __asan_unpoison_memory_region(p, n)
 #define YA 1
+int __asan_address_is_poisoned(void const volatile *p);
+#define SUELTO_YA(p) __asan_address_is_poisoned(p)                      /* apuntado como suelto y devuelto ya con su arbol */
 #else
 #define VETA(p, n) ((void)0)
 #define ABRE(p, n) ((void)0)
 #define YA 0
+#define SUELTO_YA(p) 0
 #endif
 static int tira(struct wdoc *d, int que, const void *p); static const char *atomo(struct wdoc *d, const char *s, uint32_t n); static struct wdoc *s_docs; static struct wdoc *doc_de(const struct wnode *n); static void estilos_tira(struct wdoc *d, struct wnode *n); static void mem_fuera(struct wdoc *d);   /* SOMA_980: web_mem.inc */
 struct wdoc *wd_new(void)
