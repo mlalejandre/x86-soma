@@ -2,7 +2,7 @@
 #define SOMA_WEB_CSS_H
 #include "web_dom.h"
 
-enum { LK_AUTO = 0, LK_VAL = 1, LK_NONE = 2, LK_FR = 3, LK_FIT = 4, LK_MINC = 5 };   /* SOMA_181: LK_FIT (fit-content / max-content) y LK_MINC (min-content) solo en width */
+enum { LK_AUTO = 0, LK_VAL = 1, LK_NONE = 2, LK_FR = 3, LK_FIT = 4, LK_MINC = 5, LK_MAXC = 6, LK_FITC = 7 };   /* SOMA_181: LK_FIT (fit-content / max-content) y LK_MINC (min-content) solo en width */
 struct wlen { int32_t px; int32_t pct; uint8_t kind; uint16_t ex; };   /* pct en 1/100 % ; fr: px = fr*100 ; ex: SOMA_530_CSS (min/max/clamp) */
 /* SOMA_530_CSS: min(), max() y clamp() que mezclan % con px no se pueden resolver al calcular el estilo (falta el ancho del
  * contenedor): px y pct quedan como aproximacion para quien no lo mire, y ex apunta a la expresion entera, que se evalua con la base
@@ -13,7 +13,7 @@ struct wcss;
 int wc_supports(struct wcss *c, const char *a, uint32_t an, const char *b, uint32_t bn);
 
 enum { D_NONE = 0, D_BLOCK, D_INLINE, D_INLINE_BLOCK, D_LIST_ITEM, D_FLEX, D_INLINE_FLEX, D_TABLE, D_TABLE_ROW,
-       D_TABLE_CELL, D_TABLE_GROUP, D_TABLE_CAPTION, D_GRID, D_CONTENTS, D_INLINE_TABLE };
+       D_TABLE_CELL, D_TABLE_GROUP, D_TABLE_CAPTION, D_GRID, D_CONTENTS, D_INLINE_TABLE, D_INLINE_GRID };
 enum { P_STATIC = 0, P_RELATIVE, P_ABSOLUTE, P_FIXED, P_STICKY };
 enum { FL_NONE = 0, FL_LEFT, FL_RIGHT };
 enum { TA_LEFT = 0, TA_CENTER, TA_RIGHT, TA_JUSTIFY };
@@ -49,6 +49,10 @@ struct wfcapa { uint8_t tipo, norep, modo, clip, ori, fija, repite, lado, circ, 
 struct wfondo { uint32_t n; struct wfcapa c[WF_CAPAS]; };              /* la primera va encima */
 struct wsombra { uint32_t c; int16_t x, y, b, e; uint8_t dentro; };
 struct wsombras { uint32_t n; struct wsombra s[WF_SOM]; };
+/* SOMA_967_MAQUETA: pistas de una rejilla: minimo y maximo de cada una; nombres de linea ("indice:nombre;"); repeat(auto-fill / auto-fit) */
+#define WP_N 48
+struct wpista { struct wlen mn, mx; };
+struct wpistas { int16_t n, rep_at, rep_n, rep_fit; const char *nom; struct wpista p[WP_N]; };
 struct wstyle {
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
@@ -112,6 +116,9 @@ struct wstyle {
     const char *fo[7]; const struct wfondo *fon; const struct wsombras *som; struct wlen rad[2][4];
     int16_t ol_w, ol_off; uint8_t ol_s; uint32_t ol_c, tfill; uint8_t tfill_hay;   /* tfill: -webkit-text-fill-color (se hereda) */
     struct wvar *vars_h; const char *cont_n; const struct wnode *cqn; uint8_t cont_t, vni;   /* SOMA_966: las variables que heredan los hijos; container-name, el contenedor mas cercano y container-type (1 ancho, 2 los dos) */
+    const struct wpistas *gt[4]; const char *gts[4];   /* SOMA_967: grid-template-columns, -rows, grid-auto-columns, -rows: convertidas y como se escribieron */
+    uint8_t w_hay, h_hay, dis0, tabla_fija;   /* width y height puestos por la hoja (tambien auto); display antes de volverlo de bloque; table-layout: fixed */
+    uint8_t jc_hay, ac_hay, min_w_hay, min_h_hay, bfc;   /* justify-content y align-content puestos (no normal); min-width y min-height puestos (no auto); display: flow-root */
     uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
@@ -177,8 +184,10 @@ void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 int wc_tf_matriz(const struct wstyle *s, int w, int h, int origen, struct wmat *o);   /* SOMA_963: 0 = identidad */
 int64_t wc_seno(int64_t g); int64_t wc_atan2(int64_t y, int64_t x);   /* 1/1000 de grado; Q16 */
+int wc_numero(const char **p, int32_t *mil);                         /* un numero en milesimas; 0 = no hay */
 int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);
 int wc_line_px(const struct wstyle *s);
+extern int (*wc_lh_normal)(const struct wstyle *s);              /* SOMA_967: line-height: normal, de las medidas de la fuente (web_layout.c) */
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */
 #endif

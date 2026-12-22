@@ -2101,12 +2101,12 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     struct wpage *p = (struct wpage *)ud; ensure_layout(p);
     const struct wstyle *s = n ? n->st : 0; if (!s) return -1;
     struct wbox *nbox = (n->flags & WNF_INDOC) ? n->box : 0;   /* SOMA_188: nodos fuera del documento no tienen caja valida */
-    static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table" };
+    static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table", "inline-grid" };
     static const char *POS[] = { "static", "relative", "absolute", "fixed", "sticky" };
     static const char *OVF[] = { "visible", "hidden", "scroll", "auto" };
     static const char *TA[] = { "left", "center", "right", "justify" };
     int bw = nbox ? nbox->w : 0, bh = nbox ? nbox->h : 0;
-    if (wu_streq(prop, "display")) wu_copy(out, s->display < 15 ? DISP[s->display] : "block", max);
+    if (wu_streq(prop, "display")) wu_copy(out, s->display < 16 ? DISP[s->display] : "block", max);
     else if (wu_streq(prop, "visibility")) wu_copy(out, s->visibility ? "hidden" : "visible", max);
     else if (wu_streq(prop, "position")) wu_copy(out, s->position < 5 ? POS[s->position] : "static", max);
     else if (wu_streq(prop, "float")) wu_copy(out, s->floating == FL_LEFT ? "left" : s->floating == FL_RIGHT ? "right" : "none", max);

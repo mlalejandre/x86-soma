@@ -640,7 +640,7 @@ static void itx_walk(struct itx *x, struct wnode *n, int depth)
         if (t == WT_SCRIPT || t == WT_STYLE || t == WT_TEMPLATE || t == WT_HEAD || t == WT_NOSCRIPT) continue;
         if (t == WT_BR) { x->ws_pending = 0; if (x->req) itx_flush(x); wb_addc(x->b, '\n'); continue; }
         int d = s->display, blockish = d == D_BLOCK || d == D_LIST_ITEM || d == D_FLEX || d == D_GRID || d == D_TABLE || d == D_TABLE_CAPTION || d == D_TABLE_GROUP;
-        if (n->st && (n->st->display == D_FLEX || n->st->display == D_INLINE_FLEX || n->st->display == D_GRID)) blockish = 1;   /* hijos de flex/grid: bloques */
+        if (n->st && (n->st->display == D_FLEX || n->st->display == D_INLINE_FLEX || n->st->display == D_GRID || n->st->display == D_INLINE_GRID)) blockish = 1;   /* hijos de flex/grid: bloques */
         int rq = t == WT_P ? 2 : (blockish || d == D_TABLE_ROW) ? 1 : 0;
         if (rq) { x->ws_pending = 0; itx_req(x, rq); }
         if (c->tag == WT_INPUT || c->tag == WT_TEXTAREA || c->tag == WT_SELECT || c->tag == WT_IMG) { if (c->tag != WT_IMG && c->tag != WT_INPUT) {} }

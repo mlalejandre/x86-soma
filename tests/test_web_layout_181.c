@@ -137,7 +137,7 @@ int main(void)
               "#t{grid-column:main-start/main-end;grid-row:1;height:10px}#c{grid-column:content-start/content-end;grid-row:2;height:10px}#s{grid-column:sidebar-start/sidebar-end;grid-row:2/span 2;height:10px}"
               "#w{height:10px}#w i{display:inline-block;width:148px;height:5px}</style><div id=g><div id=t></div><div id=c></div><div id=s></div><div id=w><i></i></div></div>", 1200, 600, &d);
     rect("grid 347 nombres", L, d, "t", 0, 0, 990, 10); rect("grid 347 nombres", L, d, "c", 0, 10, 670, 10);
-    rect("grid 347 nombres", L, d, "s", 690, 10, 300, 10); rect("grid 347 minimo fijo", L, d, "w", 0, 20, 67, 10);
+    rect("grid 347 nombres", L, d, "s", 690, 10, 300, 10); rect("grid 347 minimo fijo", L, d, "w", 0, 20, 66, 10);
     /* SOMA_347_NAVEGADOR_INHERIT: *,*::before,*::after{box-sizing:inherit} con html{box-sizing:border-box} (Bootstrap, WordPress):
      * el relleno va dentro del ancho. Y width:unset es auto (no el ancho del padre). Valores = Chrome. */
     L = build("<style>html{box-sizing:border-box}*,*::before,*::after{box-sizing:inherit}body{margin:0}#a{width:100px;padding:10px 20px;height:30px}"

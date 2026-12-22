@@ -14,7 +14,7 @@ enum { BF_FLOAT = 1, BF_ABS = 2, BF_FIXED = 4, BF_BFC = 8, BF_ANON = 16, BF_REL 
 enum { II_TEXT = 1, II_OPEN, II_CLOSE, II_BR, II_ATOM, II_FLOAT, II_ABS };
 struct wii { uint8_t type; const struct wstyle *st; struct wnode *node; struct wnode *link; const char *txt; uint32_t len; struct wbox *box; };
 
-struct wfrag { int32_t x, y, w; int16_t asc, dsc; uint8_t va; int16_t sh; const char *txt; uint16_t len; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
+struct wfrag { int32_t x, y, w; int16_t asc, dsc, rx, ry; uint8_t va; int16_t sh; const char *txt; uint16_t len; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
 struct wdeco { int32_t x0, y0, x1, y1; const struct wstyle *st; struct wnode *node; struct wnode *link; uint8_t first, last; };
 
 struct wbox {
@@ -35,6 +35,7 @@ struct wbox {
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
     int32_t sch;                         /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
     int32_t zi, def_h, cbh;
+    int32_t mw, mcb, mh, mbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */
     struct wbox *abs_chain;              /* lista de absolutos de este bloque contenedor */
     int32_t mc_n, mc_cw, mc_gap, mc_h;   /* SOMA_534_COLUMNAS: columnas usadas, ancho de columna, separacion y alto (para las lineas entre columnas) */

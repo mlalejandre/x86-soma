@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_966_HOJAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_967_MAQUETA -->
+### Cada cosa en su sitio (967)
+- Las páginas se colocan como en Safari: columnas, barras laterales que llegan abajo, botones centrados, tarjetas a la misma altura, menús en su sitio. De 176 casos comparados con Chrome coincidían 108; ahora, todos los que lleva la prueba (196).
+- Los clics ya no atraviesan las zonas sin color de fondo. Era lo que impedía abrir algunos menús.
+- Las palabras largas no se parten por la mitad si la página no lo pide.
+- Reglas de color o tamaño que se aplicaban a quien no debían (selectores largos) ya aciertan.
+- Prueba: `tests/web/967_maqueta.html` (que también pasa Chrome).
+- Ajustadas dos pruebas antiguas: una columna de 66,25 px mide 66 (como en Chrome) y la selección cubre la línea entera.
+- Detalle: `docs/PARCHE_967_MAQUETA.md`.
+
+<!-- SOMA_966_HOJAS -->
 ### Las hojas de estilo modernas se entienden enteras (966)
 - Las webs hechas con herramientas actuales (Tailwind 4 y parecidas) recuperan sus degradados, sombras y centrados: dependían de variables que SOMA no conocía.
 - Cuando una hoja reparte sus reglas en capas, gana la que tiene que ganar. Antes mandaba la última escrita.

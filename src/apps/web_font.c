@@ -235,6 +235,18 @@ int wf_width64(const char *s, uint32_t n, int px, int fl)
 int wf_width(const char *s, uint32_t n, int px, int fl) { return (wf_width64(s, n, px, fl) + 63) >> 6; }
 int wf_ascent(int px) { return (px * 93 + 50) / 100; }
 int wf_descent(int px) { return (px * 24 + 50) / 100; }
+/* SOMA_967_MAQUETA: lo que sube, lo que baja y el hueco entre lineas, de la tabla hhea de la cara que se va a usar (cada fuente tiene los suyos),
+ * redondeados por separado como hace Chrome */
+void wf_medidas(int px, int fl, int *a, int *d, int *hueco)
+{
+    int f = wf_webface(fl), xi = wf_xfam(fl);
+    if (!f) { if (xi >= 0 && (!(fl & WF_MONO) || fx_tipo(xi) == FX_MONO) && wf_x_ready(xi, 0)) f = WF_X0 + 2 * xi; else if (!(fl & WF_MONO) && wf_web_serif(fl)) f = 5; else if (!(fl & WF_MONO) && wf_web_arial(fl)) f = 1; }
+    if (!f) (void)wf_init();
+    const struct vf_font *v = &wf_faces[f].f; int h[3] = { 0, 0, 0 };
+    if (wf_faces[f].ok && v->hhea && v->hhea + 10 <= v->len && v->upem) for (int i = 0; i < 3; i++) h[i] = (int16_t)(v->d[v->hhea + 4 + i * 2] << 8 | v->d[v->hhea + 5 + i * 2]);
+    if (h[0] <= 0) { *a = wf_web_ascent(px); *d = wf_web_descent(px); *hueco = 0; return; }
+    int u = (int)v->upem; *a = (h[0] * px * 2 + u) / (2 * u); *d = (-h[1] * px * 2 + u) / (2 * u); *hueco = h[2] > 0 ? (h[2] * px * 2 + u) / (2 * u) : 0; if (*d < 0) *d = 0;
+}
 /* SOMA_182: ascenso/descenso del contenido web (Liberation: 0,905 + media holgura; DejaVu: 0,93 / 0,24) */
 int wf_web_ascent(int px) { return g_wf182_on && wf_arial_ready() ? (px * 92 + 50) / 100 : wf_ascent(px); }
 int wf_web_descent(int px) { return g_wf182_on && wf_arial_ready() ? (px * 23 + 50) / 100 : wf_descent(px); }

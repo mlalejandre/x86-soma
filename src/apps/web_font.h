@@ -28,6 +28,7 @@ int  wf_ascent(int px);
 int  wf_descent(int px);
 int  wf_web_ascent(int px);                                     /* SOMA_182: como wf_ascent, para contenido web */
 int  wf_web_descent(int px);
+void wf_medidas(int px, int fl, int *a, int *d, int *hueco);     /* SOMA_967: las de la fuente de verdad */
 /* PARCHE 085: fuente de la interfaz (Ajustes): familia (0 sans, 1 mono) y escala en %. wf_ui_gen cambia con cada ajuste. */
 void wf_ui_set(int mono, int scale);
 /* SOMA_184: familia de la interfaz y los documentos: WF_FAM_SANS (DejaVu Sans), WF_FAM_MONO (DejaVu Sans Mono), WF_FAM_LIBERATION */

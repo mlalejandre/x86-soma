@@ -134,6 +134,7 @@ int main(void)
     uint32_t gen0 = wl_inner_gen(L);
     static uint32_t fb[800 * 600]; g_fb = fb; g_fbw = 800; g_fbh = 600;
     fb_set_clip(0, 0, 800, 600); wl_paint(L, 0, 0, 800, 600, 0, 0);
+    py -= 4; ph += 8;   /* SOMA_967: la seleccion cubre la linea entera, algo mas alta que la caja del texto */
     int dentro = azules(px, py, px + pw, py + ph), fuera = azules(0, 0, 800, 600) - dentro;
     CHECK(dentro > pw * ph / 3, "la palabra se pinta con el fondo de la seleccion (%d px de %d)", dentro, pw * ph);
     CHECK(fuera == 0, "y nada mas (%d px fuera)", fuera);

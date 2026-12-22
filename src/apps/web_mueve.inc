@@ -96,6 +96,15 @@ static const struct wfondo *mz_fon(struct wcss *c, const struct wfondo *a, const
     *o = k < 32768 ? *a : *b; for (uint32_t i = 0; i < o->n; i++) { mz_len(&o->c[i].px, &a->c[i].px, &b->c[i].px, k, 0); mz_len(&o->c[i].py, &a->c[i].py, &b->c[i].py, k, 0); mz_len(&o->c[i].sw, &a->c[i].sw, &b->c[i].sw, k, 1); mz_len(&o->c[i].sh, &a->c[i].sh, &b->c[i].sh, k, 1); }
     return o;
 }
+static const struct wpistas *mz_pis(struct wcss *c, const struct wpistas *a, const struct wpistas *b, int64_t k)   /* pistas de rejilla (0fr -> 1fr) */
+{
+    if (a == b || k <= 0) return a;
+    if (k == Q1 || !a || !b || a->n != b->n || a->rep_n || b->rep_n) return k < 32768 ? a : b;
+    struct wpistas **s = &c->pi_mz[c->mz_i++ & 63]; if (!*s) *s = (struct wpistas *)wa_alloc(&c->d->ar, sizeof **s);
+    struct wpistas *o = *s; if (!o) return b;
+    *o = *b; for (int i = 0; i < o->n; i++) { mz_len(&o->p[i].mn, &a->p[i].mn, &b->p[i].mn, k, 1); mz_len(&o->p[i].mx, &a->p[i].mx, &b->p[i].mx, k, 1); }
+    return o;
+}
 /* o = mezcla de A y B en k (Q16; puede salirse de 0..1 con las curvas que rebotan) para los grupos de g; lo demas de o no se toca */
 void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g)
 {
@@ -143,12 +152,7 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_BASIS) mz_len(&o->flex_basis, &A->flex_basis, &B->flex_basis, k, 1);
     SI(AG_GAP) { mz_len(&o->gap_r, &A->gap_r, &B->gap_r, k, 1); mz_len(&o->gap_c, &A->gap_c, &B->gap_c, k, 1); }
     SI(AG_ZI) MZI(z_index, -32000, 32000);
-    SI(AG_TRACKS) {
-        if (A->grid_cols == B->grid_cols) for (int i = 0; i < GRID_MAX_TRACKS; i++) mz_len(&o->grid_tracks[i], &A->grid_tracks[i], &B->grid_tracks[i], k, 1); else { o->grid_cols = (med ? A : B)->grid_cols; memcpy(o->grid_tracks, (med ? A : B)->grid_tracks, sizeof o->grid_tracks); }
-        if (A->gx && B->gx && A->gx != B->gx && A->gx->nrows == B->gx->nrows) {   /* el truco de grid-template-rows: 0fr -> 1fr para desplegar */
-            struct wgx *q = c->gx_mz[c->gx_i++ & 63]; if (!q) { q = c->gx_mz[(c->gx_i - 1) & 63] = (struct wgx *)wa_alloc(&c->d->ar, sizeof *q); } if (q) { *q = *(med ? A : B)->gx; for (int i = 0; i < q->nrows; i++) mz_len(&q->rows[i], &A->gx->rows[i], &B->gx->rows[i], k, 1); o->gx = q; }
-        } else o->gx = (med ? A : B)->gx;
-    }
+    SI(AG_TRACKS) for (int i = 0; i < 2; i++) o->gt[i] = mz_pis(c, A->gt[i], B->gt[i], k);
 #undef SI
     tf_fija(o);
 }
@@ -167,8 +171,8 @@ uint64_t wc_difiere(const struct wstyle *A, const struct wstyle *B)
     D(AG_BGPOS, bg_pos_x); D(AG_BGPOS, bg_pos_y); D(AG_BGPOS, bg_off_x); D(AG_BGPOS, bg_off_y); DL(AG_BGPOS, bg_w); DL(AG_BGPOS, bg_h); DL(AG_ORIGIN, to_x); DL(AG_ORIGIN, to_y); D(AG_VISIBLE, visibility); D(AG_FILL, svg_fill); D(AG_STROKE, svg_stroke); D(AG_SW, svg_sw);
     DL(AG_WIDTH, width); DL(AG_HEIGHT, height); DL(AG_MINW, min_w); DL(AG_MAXW, max_w); DL(AG_MINH, min_h); DL(AG_MAXH, max_h); DL(AG_TOP, top); DL(AG_RIGHT, right); DL(AG_BOTTOM, bottom); DL(AG_LEFT, left);
     D(AG_FONT, font_px); D(AG_LH, lh_val); D(AG_LS, letter_sp); D(AG_GROW, flex_grow); D(AG_SHRINK, flex_shrink); DL(AG_BASIS, flex_basis); DL(AG_GAP, gap_r); DL(AG_GAP, gap_c); D(AG_ZI, z_index);
-    if (A->grid_cols != B->grid_cols) g |= AB(AG_TRACKS); else for (int i = 0; i < GRID_MAX_TRACKS; i++) DL(AG_TRACKS, grid_tracks[i]);
-    if (A->gx != B->gx && A->gx && B->gx) { if (A->gx->nrows != B->gx->nrows) g |= AB(AG_TRACKS); else for (int i = 0; i < A->gx->nrows; i++) DL(AG_TRACKS, gx->rows[i]); }
+    D(AG_TRACKS, gt[0]);
+    D(AG_TRACKS, gt[1]);
 #undef D
 #undef DL
     return g;

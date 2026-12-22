@@ -553,6 +553,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pixeles x,y,rrggbb -->` en su página de `tests/web`, con los colores que da Chrome.  <!-- SOMA_965_PINTURA -->
 - **966** las capas, las variables declaradas y los contenedores están en `web_capasl.inc`; el orden de dos reglas lo decide
   solo `regla_clave`.  <!-- SOMA_966_HOJAS -->
+- **967** flex y rejilla están en `web_flex.inc`: cada elemento se mide (`mide`) y luego se coloca (`coloca`), y las dos cosas
+  se recuerdan. Las pistas se leen en `web_pistas.inc`. Un fallo de colocación se arregla añadiendo su caso a
+  `tests/web/967_maqueta.html` con lo que mide Chrome.  <!-- SOMA_967_MAQUETA -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-780 documentos.
+781 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 967 | [cada cosa en su sitio](PARCHE_967_MAQUETA.md) |
 | 966 | [las hojas de estilo modernas se entienden enteras](PARCHE_966_HOJAS.md) |
 | 965 | [fondos, bordes y sombras como en Safari](PARCHE_965_PINTURA.md) |
 | 964 | [las páginas se mueven](PARCHE_964_ANIMACIONES.md) |

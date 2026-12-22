@@ -54,7 +54,7 @@ static const char web_ua_css[] =
     "svg{overflow:hidden}\n"
     "iframe{border:0}\n"
     "form{display:block}\n"
-    "input,select,textarea,button{font-size:13.333px;color:#000;display:inline-block}\n"
+    "input,select,textarea,button{font:13.333px Arial;letter-spacing:normal;text-transform:none;text-indent:0;text-align:left;color:#000;display:inline-block}\n"
     "input,textarea,select{background:#fff;border:1px solid #767676;padding:2px 4px;border-radius:2px}\n"
     /* SOMA_188: valores de Chrome; el borde de 2px de input/button se pinta como el tema (linea de 1px redondeada) */
     "input{padding:1px 2px;border:2px -soma-field #767676;border-radius:0}textarea{padding:2px;border-radius:0}select{padding:0;background:#efefef;border-radius:0}\n"
