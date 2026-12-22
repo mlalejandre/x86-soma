@@ -3179,3 +3179,4 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
     }
     c->px = lx + (fijo ? 0 : sx); c->py = ly + (fijo ? 0 : sy); return 1;
 }
+void wl_protege(struct wlay *L) { if (L && L->d == g_bus_doc) for (int i = 0; i < g_nbus; i++) wd_protege(L->d, g_bus[i].n); }   /* SOMA_980 */

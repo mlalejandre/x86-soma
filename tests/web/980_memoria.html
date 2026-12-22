@@ -1,0 +1,50 @@
+<!DOCTYPE html><meta charset=utf-8><title>980 memoria</title><script src=comun.js></script>
+<style>body{font:14px sans-serif}.m{padding:4px;border:1px solid #ccc}.m p{margin:2px}.r{color:red}</style>
+<div id=chat></div><div id=t>uno</div><input id=i value=ab><form id=f><input id=fi value=zz></form><div id=caja><p class=r id=p1>hola <b>negrita</b></p></div>
+<script>
+var $ = function (x) { return document.getElementById(x); }, chat = $('chat');
+function espera(ms) { return new Promise(function (s) { setTimeout(s, ms); }); }
+function mensaje(n, txt) { var d = document.createElement('div'); d.className = 'm'; d.setAttribute('data-n', n); d.innerHTML = '<p>mensaje ' + n + '</p><p style="color:rgb(1,2,3)">' + txt + '</p><ul><li>uno<li>dos</ul>'; return d; }
+/* lo que el script guarda sigue siendo lo mismo aunque pase por medio una limpieza */
+var guardado = mensaje(7, 'guardado'); guardado.propia = { a: 1 }; var clics = 0; guardado.querySelector('p').addEventListener('click', function () { clics++; });
+var hijo = mensaje(8, 'hijo').querySelector('ul'); hijo.parentNode.marca = 'padre';
+var p1 = $('p1'), est = getComputedStyle(p1), cl = p1.classList, ds = p1.dataset; p1.b_ = p1.firstElementChild; p1.b_.nota = 5; p1.remove();
+var frag = document.createDocumentFragment(); frag.appendChild(mensaje(9, 'fragmento')); frag.firstChild.nota = 'f';
+var debil = window.WeakRef ? new WeakRef(p1) : { deref: function () { return p1; } };
+var mapa = new WeakMap(); mapa.set(guardado, 'm');
+/* un chat largo: respuestas que llegan letra a letra, mensajes que se quitan y se ponen */
+var largo = new Array(200).join('palabra ');
+A('chat', async function () {
+  for (var v = 0; v < 60; v++) {
+    var d = mensaje(v, ''), p = d.children[1]; chat.appendChild(d);
+    for (var k = 0; k < 40; k++) p.textContent = largo.slice(0, 40 * k) + v + '.' + k;
+    for (var k = 0; k < 20; k++) { var x = document.createElement('span'); x.textContent = 'x' + k; d.appendChild(x); }
+    $('t').firstChild.data = 'texto ' + v; $('i').value = 'valor ' + v; d.setAttribute('title', 'titulo ' + v);
+    if (chat.children.length > 5) chat.removeChild(chat.firstChild);
+    var tmp = document.createElement('div'); tmp.innerHTML = '<table><tr><td>' + largo + '</table>'; tmp = null;
+    if (v % 3 == 0) await espera(0);
+  }
+  return chat.children.length == 5 && chat.lastChild.children[1].textContent == largo.slice(0, 1560) + '59.39' && chat.firstChild.title == 'titulo 55';
+}, 30000);
+A('basura', async function () { for (var v = 0; v < 40; v++) { var a = []; for (var k = 0; k < 20000; k++) a.push({ k: k }); await espera(0); } return true; }, 30000);
+A('guardado', async function () {
+  IG('texto', guardado.textContent, 'mensaje 7guardadounodos'); IG('atributo', guardado.getAttribute('data-n'), '7'); IG('propia', guardado.propia.a, 1); IG('mapa', mapa.get(guardado), 'm');
+  guardado.querySelector('p').click(); IG('oyente', clics, 1);
+  IG('padre de un hijo', [hijo.parentNode.marca, hijo.children.length, hijo.parentNode.firstChild.textContent], ['padre', 2, 'mensaje 8']);
+  IG('fragmento', [frag.firstChild.nota, frag.textContent], ['f', 'mensaje 9fragmentounodos']);
+  IG('clases y datos', [cl.contains('r'), Object.keys(ds).length, p1.firstElementChild === p1.b_, p1.b_.nota, debil.deref() === p1], [true, 0, true, 5, true]);
+});
+A('volver a poner', async function () {
+  $('caja').appendChild(p1); chat.appendChild(guardado); chat.appendChild(frag); await espera(20);
+  IG('estilo vivo', est.color, 'rgb(255, 0, 0)'); cl.add('q'); IG('clase', p1.className, 'r q');
+  IG('estilo del guardado', getComputedStyle(guardado.children[1]).color, 'rgb(1, 2, 3)'); T('se ve', guardado.getBoundingClientRect().height > 40);
+  IG('por id', $('p1') === p1, true); IG('fragmento puesto', chat.lastChild.nota, 'f');
+});
+A('campos', async function () {
+  IG('valor', $('i').value, 'valor 59'); $('fi').value = 'cambiado'; $('f').reset(); IG('reset', $('fi').value, 'zz');
+  $('i').focus(); $('i').value = 'q'; for (var k = 0; k < 300; k++) $('i').value = 'valor largo ' + k; IG('muchos', $('i').value, 'valor largo 299');
+});
+A('imagen suelta', function () { return new Promise(function (s) { (function () { var im = new Image(); im.onload = function () { s(im.width == 1 || im.naturalWidth); }; im.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; })(); for (var a = [], k = 0; k < 200000; k++) a.push([k]); }); });
+A('observador', async function () { var n = 0, o = new MutationObserver(function (l) { l.forEach(function (r) { n += r.removedNodes.length; T('quitado', !r.removedNodes[0] || r.removedNodes[0].nodeName == 'DIV'); }); }); o.observe(chat, { childList: true }); while (chat.firstChild) chat.removeChild(chat.firstChild); await espera(0); IG('avisos', n, 7); o.disconnect(); });
+A('repetir', async function () { for (var v = 0; v < 30; v++) { var d = document.createElement('div'); d.attachShadow({ mode: 'open' }).innerHTML = '<style>p{color:blue}</style><p>s' + v; chat.appendChild(d); await espera(0); IG('sombra', d.shadowRoot.querySelector('p').textContent, 's' + v); chat.removeChild(d); } return chat.children.length == 0; }, 20000);
+</script>

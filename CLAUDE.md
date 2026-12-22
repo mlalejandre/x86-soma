@@ -592,6 +592,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **979** un `<svg>` de la página se dibuja desde sus nodos (`web_svgdom.inc`), no desde un texto. El dibujante
   (`web_svg2.inc`) no sabe de páginas: todo lo que necesita se lo da `svg_ganchos`. Pintar, buscar qué hay en un punto y medir
   usan el mismo recorrido (`S->modo`)  <!-- SOMA_979_SVG -->
+- **980** en el documento, textos y valores de atributos se piden con `wd_cad` y se devuelven con `wd_cad_tira`, nunca con
+  `wa_strndup`. Los nodos sueltos y sus estilos los libera `wd_recicla` (`web_mem.inc`) entre tareas; quien guarde un `struct
+  wnode *` de una tarea a otra tiene que apuntarlo en `mem_protege`  <!-- SOMA_980_MEMORIA -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

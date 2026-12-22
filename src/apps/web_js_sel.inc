@@ -39,7 +39,7 @@ static jv g_sel(struct jrt *rt, jv t, jv *args, int argc, int magic)
         if (op == 2) return jstrv(js_u16_slice(rt, s, a, a + c));
         const char *old = n->name;
         if (op == 1) {
-            jstr *r = js_u16_slice(rt, s, a, len); struct wnode *m = wd_new_text(d, dupn(rt, r->d, r->len), r->len); if (!m) js_throw_err(rt, E_RANGE, "memoria agotada");
+            jstr *r = js_u16_slice(rt, s, a, len); struct wnode *m = wd_new_text(d, r->d, r->len); if (!m) js_throw_err(rt, E_RANGE, "memoria agotada");
             if (n->parent) { wd_insert_before(n->parent, m, n->next); }
             wd_texto_parte(n, a, m); set_text(rt, n, js_u16_slice(rt, s, 0, a)); mo148_emit(rt, n, "characterData", 0, old); return W(rt, m);
         }

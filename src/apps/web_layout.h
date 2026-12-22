@@ -82,6 +82,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
  * pegajoso en su sitio. x, y: respecto a la ventana. cw, ch: por dentro del borde; sw, sh: el contenido entero; cx..cy1: lo que se ve de el
  * tras recortarlo sus antepasados; padre, px, py: offsetParent, offsetLeft y offsetTop. */
 struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
+void wl_protege(struct wlay *L);                                            /* SOMA_980 */
 int  wl_svg(struct wlay *L, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r);   /* SOMA_979 */
 int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */

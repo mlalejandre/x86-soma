@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_979_SVG -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_980_MEMORIA -->
+### Las webs que están abiertas mucho rato ya no se quedan sin memoria (980)
+- Una conversación larga no llena la memoria. Antes, cada letra que llegaba de una respuesta guardaba otra copia del texto entero, y cada mensaje quitado se quedaba hasta cambiar de página.
+- Escribir mucho en un campo, relojes, contadores y listas que se renuevan tampoco gastan más con el tiempo.
+- Lo que un script guarda (un mensaje quitado, un trozo suelto) sigue intacto, con sus datos y sus avisos, y se puede volver a poner.
+- Una imagen que se está cargando avisa al terminar aunque el script no la guarde.
+- Prueba: `tests/web/980_memoria.html`.
+- Detalle: `docs/PARCHE_980_MEMORIA.md`.
+
+<!-- SOMA_979_SVG -->
 ### Gráficas, mapas e iconos de las webs, como en Chrome (979)
 - Las gráficas salen completas: ejes con sus textos, líneas de puntos, zonas recortadas. Probado con ApexCharts, Plotly, ECharts, D3 y Mermaid.
 - Se puede pulsar y pasar el ratón por cada parte de un dibujo: barras, puntos de una gráfica, países de un mapa.

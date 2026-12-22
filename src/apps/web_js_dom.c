@@ -32,7 +32,7 @@ struct dom {
     jobj *p_tag[WT_COUNT];
     jobj *local, *session;
     char url[WN_URL_MAX + 64]; struct wnode *cur_script; jobj *mo148_cb;
-    jobj *wraps;                   /* SOMA 189: todos los envoltorios de nodos (wnode->js esta fuera del monton JS: esta lista los mantiene vivos) */
+    jobj **env; uint32_t nenv, capenv;   /* SOMA_980: los envoltorios de nodos y lo demas que apunta a uno (estilos, listas de clases...). Punteros flojos: ver dom_marca */
 };
 #define DOM(rt) ((struct dom *)(rt)->dom)
 #define HOST(rt) ((rt)->host)
@@ -45,9 +45,60 @@ static void touch(struct jrt *rt) { if (HOST(rt) && HOST(rt)->dirty) HOST(rt)->d
  * suelto usado de plantilla con innerHTML) no cambia nada de lo que se ve: no hace falta recalcular estilos ni maquetar. Al meterlo
  * en el documento, appendChild/insertBefore avisan como siempre. */
 static void touch_on(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch(rt); }
+/* SOMA_980_MEMORIA: que envoltorios siguen haciendo falta. Un nodo cuelga de su arbol: si el script tiene cualquiera de sus nodos, los tiene todos (puede
+ * llegar a ellos), con lo que les haya puesto. El arbol del documento, siempre. Los demas se sueltan: el nodo se queda sin envoltorio y wd_recicla lo libera. */
+static void env_mete(struct jrt *rt, jobj *o)
+{
+    struct dom *d = DOM(rt); if (!d) return;
+    if (d->nenv >= d->capenv) { uint32_t c = d->capenv ? d->capenv * 2 : 1024; jobj **q = (jobj **)kmalloc((size_t)c * sizeof *q); if (!q) return; if (d->env) { memcpy(q, d->env, d->nenv * sizeof *q); kfree(d->env); } d->env = q; d->capenv = c; }
+    d->env[d->nenv++] = o; js_gc_pesa(rt, 600);
+}
+static struct wnode *env_raiz(struct wnode *n) { while (n->parent) n = n->parent; return n; }
+static void env_arbol(struct jrt *rt, struct wnode *n)
+{
+    for (struct wnode *c = n; c;) {
+        if (c->js) js_gc_marca(rt, c->js);
+        if (c->type == WN_ELEM && c->shadow) env_arbol(rt, c->shadow);
+        if (c->first) { c = c->first; continue; }
+        while (c && c != n && !c->next) c = c->parent;
+        if (!c || c == n) break;
+        c = c->next;
+    }
+}
+/* se llama al marcar, hasta que no da nada nuevo */
+static int dom_marca(struct jrt *rt, int vuelta)
+{
+    struct dom *d = DOM(rt); static uint32_t s_v; int nuevo = 0; if (!d) return 0;
+    if (!vuelta) { s_v++; s_v |= 0x80000000u; }                        /* con el bit de arriba no se confunde con las de wd_recicla */
+    if (!vuelta && DOC(rt)->root) { DOC(rt)->root->guarda = s_v; env_arbol(rt, DOC(rt)->root); nuevo = 1; }
+    for (uint32_t i = 0; i < d->nenv; i++) {
+        jobj *o = d->env[i]; struct wnode *n = (struct wnode *)o->u.host.p; if (!n) continue;
+        /* lo que esta cargando avisa al acabar aunque nadie lo tenga */
+        int espera = !vuelta && o->u.host.kind == HK_NODE && n->type == WN_ELEM && !(n->flags & WNF_INDOC) && ((n->tag == WT_IMG && !(n->flags & WNF_IMGEV) && wd_attr(n, "src")) || n->tag == WT_SCRIPT || n->tag == WT_IFRAME || n->tag == WT_LINK || n->tag == WT_VIDEO || n->tag == WT_AUDIO);
+        if (!espera && !js_gc_marcado(rt, o)) continue;
+        struct wnode *r = env_raiz(n); if (r->guarda == s_v) continue;
+        r->guarda = s_v; env_arbol(rt, r); nuevo = 1;
+    }
+    return nuevo;
+}
+static void dom_poda(struct jrt *rt)                                    /* tras marcar: fuera los que nadie tiene */
+{
+    struct dom *d = DOM(rt); uint32_t k = 0; if (!d) return;
+    for (uint32_t i = 0; i < d->nenv; i++) { jobj *o = d->env[i]; if (js_gc_marcado(rt, o)) { d->env[k++] = o; continue; } struct wnode *n = (struct wnode *)o->u.host.p; if (o->u.host.kind == HK_NODE && n && n->js == o) n->js = 0; }
+    d->nenv = k;
+}
+void js_dom_protege(struct jrt *rt)                                     /* para wd_recicla */
+{
+    struct dom *d = DOM(rt); if (!d) return;
+    for (uint32_t i = 0; i < d->nenv; i++) if (d->env[i]->u.host.kind != HK_NODE) wd_protege(DOC(rt), (struct wnode *)d->env[i]->u.host.p);
+    wd_protege(DOC(rt), d->cur_script); wd_protege(DOC(rt), rt->envia); wd_protege(DOC(rt), rt->rat.rel);
+}
+void js_dom_env_fuera(struct jrt *rt) { struct dom *d = DOM(rt); if (d && d->env) { kfree(d->env); d->env = 0; d->nenv = d->capenv = 0; } }
 static jv hostobj(struct jrt *rt, jobj *proto, int kind, void *p, int dynamic)
 {
-    jobj *o = js_obj_new(rt, proto); o->cls = JC_HOST; o->u.host.kind = kind; o->u.host.p = p; if (dynamic) o->flag |= 1; return jobjv(o);
+    jobj *o = js_obj_new(rt, proto); o->cls = JC_HOST; o->u.host.kind = kind; o->u.host.p = p; if (dynamic) o->flag |= 1;
+    if (kind != HK_STORAGE && kind != HK_RANGO) env_mete(rt, o);
+    return jobjv(o);
 }
 static struct wnode *node_or_null(jv v) { return (v.t == JT_OBJ && v.u.o->cls == JC_HOST && v.u.o->u.host.kind == HK_NODE) ? (struct wnode *)v.u.o->u.host.p : 0; }
 static struct wnode *tonode(struct jrt *rt, jv v)
@@ -106,8 +157,6 @@ static jobj *wrap(struct jrt *rt, struct wnode *n)
     else if ((proto = proto_extra(rt, n)) != 0) {}
     else proto = (n->tag < WT_COUNT && d->p_tag[n->tag]) ? d->p_tag[n->tag] : d->p_html;
     jobj *o = hostobj(rt, proto, HK_NODE, n, 0).u.o; if (n->type == WN_DOC || (n->type == WN_ELEM && n->tag == WT_FORM)) o->flag |= 2; n->js = o;   /* SOMA_187A: flag 2 = acceso por nombre */
-    if (!d->wraps) d->wraps = js_arr_new(rt, 64);
-    js_arr_push(rt, d->wraps, jobjv(o));
     return o;
 }
 static jv W(struct jrt *rt, struct wnode *n) { return n ? jobjv(wrap(rt, n)) : jnull(); }
@@ -179,7 +228,7 @@ static jv lista_viva(struct jrt *rt, struct wnode *n, int kind, jstr *q, const c
     if (w) { struct jprop *p = js_find_own(w, Kc(rt, donde)); if (p && p->val.t == JT_OBJ) return p->val; }
     jv v = nodelist(rt, 0, 0); jobj *a = v.u.o; if (kind != HK_L_NODOS && kind != HK_L_NOMBRE) a->proto = DOM(rt)->p_coleccion;
     js_def(rt, a, Kc(rt, "\377\376raiz"), W(rt, n), 0); if (q) js_def(rt, a, Kc(rt, "\377\376q"), jstrv(q), 0);
-    a->u.host.p = n; a->u.host.kind = kind; a->u.host.gen = wd_gen - 1;
+    a->u.host.p = n; a->u.host.kind = kind; a->u.host.gen = wd_gen - 1; env_mete(rt, a);
     if (w) js_def(rt, w, Kc(rt, donde), v, 0);
     return v;
 }
@@ -195,8 +244,8 @@ static int is_elem(const struct wnode *n) { return n && n->type == WN_ELEM && n-
 static int is_frag(const struct wnode *n) { return n && n->type == WN_ELEM && n->name && n->name[0] == '#'; }
 static char *dupn(struct jrt *rt, const char *s, uint32_t n)
 {
-    char *p = wa_strndup(&DOC(rt)->ar, s, n);
-    if (!p) js_throw_err(rt, E_RANGE, "memoria agotada");
+    char *p = (char *)(uintptr_t)wd_cad(DOC(rt), s, n);                /* SOMA_980: solo para pasarla a wd_set_attr, que la copia: se devuelve en la siguiente limpieza */
+    if (!p) js_throw_err(rt, E_RANGE, "memoria agotada"); else wd_cad_tira(DOC(rt), p);
     return p;
 }
 static jstr *Kc(struct jrt *rt, const char *c) { return js_intern_c(rt, c); }
@@ -413,7 +462,7 @@ static struct wnode *to_node_or_text(struct jrt *rt, jv v)
 {
     struct wnode *n = node_or_null(v);
     if (n) return n;
-    jstr *s = js_tostr(rt, v); return wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len);
+    jstr *s = js_tostr(rt, v); return wd_new_text(DOC(rt), s->d, s->len);
 }
 static struct wnode *first_elem(struct wnode *n) { for (n = n->first; n; n = n->next) if (n->type == WN_ELEM) return n; return 0; }
 static struct wnode *last_elem(struct wnode *n) { struct wnode *r = 0; for (n = n->first; n; n = n->next) if (n->type == WN_ELEM) r = n; return r; }
@@ -516,7 +565,7 @@ static void set_ctl_value(struct jrt *rt, struct wnode *n, jstr *s)
     }
     if (n->tag == WT_OPTION) { wd_set_attr(DOC(rt), n, "value", dupn(rt, s->d, s->len)); return; }
     if (n->value && wu_strlen(n->value) == s->len && !memcmp(n->value, s->d, s->len)) { n->flags |= WNF_EDITED; return; }   /* lo mismo que habia: el cursor no se mueve */
-    n->value = dupn(rt, s->d, s->len); n->flags |= WNF_EDITED; n->sel = (int32_t)s->len; n->sel_anc = 0; touch(rt);
+    wd_valor(DOC(rt), n, s->d, s->len); n->flags |= WNF_EDITED; n->sel = (int32_t)s->len; n->sel_anc = 0; touch(rt);
 }
 /* SOMA_972: la seleccion de un campo, para el script (en unidades UTF-16) */
 static int con_seleccion(const struct wnode *n)
@@ -541,7 +590,7 @@ static void campo_sel_pon(struct jrt *rt, struct wnode *n, const char *v, int a,
     if (a < 0) a = 0;
     if (a > b) a = b;
     int x = de16(v, a), y = de16(v, b); n->sel = atras ? x : y; n->sel_anc = x == y ? 0 : (atras ? y : x) + 1; n->flags |= WNF_EDITED;
-    if (!n->value && n->tag != WT_SELECT) n->value = dupn(rt, v, wu_strlen(v));
+    if (!n->value && n->tag != WT_SELECT) wd_valor(DOC(rt), n, v, wu_strlen(v));
     touch_on(rt, n);
 }
 static void set_checked(struct jrt *rt, struct wnode *n, int on)
@@ -559,13 +608,13 @@ static void set_checked(struct jrt *rt, struct wnode *n, int on)
     }
     touch(rt);
 }
-static void reset_form(struct wnode *f)
+static void reset_form(struct jrt *rt, struct wnode *f)
 {
     for (struct wnode *c = f->first; c; c = c->next) {
         if (c->type != WN_ELEM) continue;
-        c->value = 0; c->sel_anc = 0; c->flags &= (uint16_t)~(c->tag == WT_OPTION ? WNF_EDITED | WNF_CHECKED : WNF_EDITED); c->f2 &= (uint16_t)~F2_TOCADO;
+        wd_valor(DOC(rt), c, 0, 0); c->sel_anc = 0; c->flags &= (uint16_t)~(c->tag == WT_OPTION ? WNF_EDITED | WNF_CHECKED : WNF_EDITED); c->f2 &= (uint16_t)~F2_TOCADO;
         if (is_checkable(c)) { if (wd_attr(c, "checked")) c->flags |= WNF_CHECKED; else c->flags &= (uint16_t)~WNF_CHECKED; }
-        reset_form(c);
+        reset_form(rt, c);
     }
 }
 /* class tokens */
@@ -776,9 +825,11 @@ static void set_text(struct jrt *rt, struct wnode *n, jstr *s)
 {
     if (n->type == WN_TEXT || n->type == WN_COMMENT) {
         if (n->tlen == s->len && n->name && !memcmp(n->name, s->d, s->len)) return;   /* SOMA_352: el mismo texto (un reloj que no ha cambiado) */
-        n->name = dupn(rt, s->d, s->len); n->tlen = s->len;
+        const char *q = wd_cad(DOC(rt), s->d, s->len); if (!q) js_throw_err(rt, E_RANGE, "memoria agotada");
+        if (!(n->parent && n->parent->type == WN_ELEM && (n->parent->tag == WT_STYLE || n->parent->tag == WT_SCRIPT || n->parent->tag == WT_TITLE))) wd_cad_tira(DOC(rt), n->name);
+        n->name = q; n->tlen = s->len;
     }
-    else { while (n->first) wd_remove(n->first); if (s->len) wd_append(n, wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len)); }
+    else { while (n->first) wd_remove(n->first); if (s->len) wd_append(n, wd_new_text(DOC(rt), s->d, s->len)); }
     touch_on(rt, n);
 }
 static void set_text(struct jrt *rt, struct wnode *n, jstr *s);
@@ -1039,7 +1090,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             jstr *s = js_tostr(rt, a0);
             if (!t && d->head) { t = wd_new_elem(d, "title", 5); wd_append(d->head, t); }
             if (t) set_text(rt, t, s);
-            d->title = dupn(rt, s->d, s->len); touch(rt); return jundef();
+            d->title = wd_cad(DOC(rt), s->d, s->len); touch(rt); return jundef();
         }
         if (!t) return S(rt, d->title ? d->title : "");
         { struct wb b = {0}; wd_text_content(t, &b); uint32_t i = 0, o = 0; char *p = b.p ? b.p : ""; jstr *tmp = js_str_new(rt, p, b.len); char *w = tmp->d; int sp = 1;
@@ -1094,7 +1145,7 @@ static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name,
 {
     if (wu_streq(name, "checked") && !(n->flags & WNF_EDITED)) { if (on) n->flags |= WNF_CHECKED; else n->flags &= (uint16_t)~WNF_CHECKED; }
     else if (wu_streq(name, "disabled")) { if (on) n->flags |= WNF_DISABLED; else n->flags &= (uint16_t)~WNF_DISABLED; }
-    else if (wu_streq(name, "value") && !(n->flags & WNF_EDITED)) n->value = 0;
+    else if (wu_streq(name, "value") && !(n->flags & WNF_EDITED)) wd_valor(DOC(rt), n, 0, 0);
     touch_on(rt, n);
     if (n->tag == WT_DETAILS && wu_streq(name, "open")) { jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376alterna")); if (js_is_callable(f)) { jv v[2] = { W(rt, n), jbool(on) }; js_call(rt, f, jundef(), v, 2); } }   /* SOMA_972: suceso toggle y grupos con name */
 }
@@ -1137,7 +1188,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_BYTAG: { jstr *s = js_tostr(rt, ARG(0)); NOMBRE_ATR(s->d, s->len, low, sizeof low); return lista_viva(rt, n, HK_L_TAG, js_str_new(rt, low, wu_strlen(low)), 0); }
     case M_BYCLASS: return lista_viva(rt, n, HK_L_CLASE, js_tostr(rt, ARG(0)), 0);
     case M_BYNAME: return lista_viva(rt, n, HK_L_NOMBRE, js_tostr(rt, ARG(0)), 0);
-    case M_RESET: reset_form(n); touch(rt); return jundef();
+    case M_RESET: reset_form(rt, n); touch(rt); return jundef();
     case M_SUBMIT: if (HOST(rt)->submit) HOST(rt)->submit(HOST(rt)->ud, n); return jundef();
     case M_SELECT: { if (n->tag != WT_INPUT && n->tag != WT_TEXTAREA) return jundef(); jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); campo_sel_pon(rt, n, v, 0, 1 << 30, 0); return jundef(); }
     case M_RECT: if (HOST(rt) && HOST(rt)->caja) { struct wlcaja c; if (!HOST(rt)->caja(HOST(rt)->ud, n, &c)) return make_rect(rt, 0, 0, 0, 0); return make_rect(rt, c.x, c.y, c.w, c.h); }   /* SOMA_962_VISTA */
@@ -1145,7 +1196,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_BYID: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *r = wd_by_id(n, s->d);   /* SOMA_971: en este arbol (un fragmento, otro documento) */
         return W(rt, r); }
     case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); return W(rt, e); }
-    case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
+    case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), s->d, s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
     case M_CREATEFRAG: return W(rt, wd_new_elem(DOC(rt), "#document-fragment", 18));
     case M_HASFOCUS: return jbool(1);
     case M_WRITE: { jstr *s = js_tostr(rt, ARG(0)); if (DOC(rt)->body) { wd_parse_fragment(DOC(rt), DOC(rt)->body, s->d, s->len); touch(rt); } return jundef(); }
@@ -1440,7 +1491,7 @@ static jv make_ctor_fn(struct jrt *rt, jv t, jv *args, int argc, int magic)
         if (argc > 1) wd_set_attr(DOC(rt), n, "height", dupn(rt, js_tostr(rt, args[1])->d, js_tostr(rt, args[1])->len));
         return el; }
     case 1: { jv a[1] = { S(rt, "option") }; jv el = node_method(rt, W(rt, DOC(rt)->root), a, 1, M_CREATEELEM); struct wnode *n = node_or_null(el);
-        if (argc > 0) { jstr *s = js_tostr(rt, args[0]); wd_append(n, wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len)); }
+        if (argc > 0) { jstr *s = js_tostr(rt, args[0]); wd_append(n, wd_new_text(DOC(rt), s->d, s->len)); }
         if (argc > 1) wd_set_attr(DOC(rt), n, "value", dupn(rt, js_tostr(rt, args[1])->d, js_tostr(rt, args[1])->len));
         if (argc > 3 && js_truthy(args[3])) wd_set_attr(DOC(rt), n, "selected", "");
         return el; }
@@ -1526,10 +1577,11 @@ static jv g_csssup(struct jrt *rt, jv t, jv *args, int argc, int magic)
 static void reg_g(struct jrt *rt, const char *name, jnative f, int nargs) { js_def(rt, rt->global, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, 0)), 0); }
 static void reg_g2(struct jrt *rt, const char *name, jnative f, int nargs, int magic) { js_def(rt, rt->global, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, magic)), 0); }
 
+static void todo_poda(struct jrt *rt) { dom_poda(rt); rangos_poda(rt); }
 void js_dom_init(struct jrt *rt)
 {
     web_diag_quieto++;                                               /* SOMA_959: lo que mira el propio motor al arrancar no cuenta */
-    struct dom *d = (struct dom *)js_alloc(rt, (uint32_t)sizeof *d); rt->dom = d; rt->dyn = &DYN;
+    struct dom *d = (struct dom *)js_alloc(rt, (uint32_t)sizeof *d); rt->dom = d; rt->dyn = &DYN; rt->al_marcar = dom_marca; rt->al_podar = todo_poda;   /* SOMA_980 */
     wu_copy(d->url, HOST(rt)->url ? HOST(rt)->url : "about:blank", sizeof d->url);
     /* jerarquia de prototipos */
     mkclass(rt, "EventTarget", 0);
@@ -1624,7 +1676,7 @@ void js_dom_init(struct jrt *rt)
         {   /* SOMA_969: src/apps/web_js_edita.js */
             static const char *const SN[] = { "__rnew", "__rget", "__rset", "__rcmp", "__rtxt", "__sget", "__sset", "__rmide", "__rpunto", "__rhijo", "__clip", "__captura" };
             for (int i = 0; i < 12; i++) reg_g2(rt, SN[i], g_sel, 2, i);
-            rt->al_podar = rangos_poda; if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)wu_strlen(WEB_EDITA), &ok);
+            if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)wu_strlen(WEB_EDITA), &ok);
             if (ok) r = js_eval_string(rt, WEB_RATON, (uint32_t)wu_strlen(WEB_RATON), &ok);
             for (int i = 0; i < 12; i++) (void)js_delete(rt, rt->global, Kc(rt, SN[i]));
             jv e = js_get_c(rt, jobjv(rt->global), "__editaEv"); if (js_is_callable(e)) js_def(rt, rt->global, Kc(rt, "\377\376edita"), e, 0);

@@ -149,7 +149,7 @@ static uint32_t svg_huella(const struct svg *S)
     for (int i = 0, k = svgd_cuantos(S); i < k; i++) {
         const struct wnode *n = (const struct wnode *)svgd_dom(S, i); ME((uintptr_t)n); if (!n) continue;
         if (n->type != WN_ELEM) { ME((uintptr_t)n->name); ME(n->tlen); for (uint32_t j = 0; j < n->tlen && j < 200; j++) ME((uint8_t)n->name[j]); continue; }
-        for (const struct wattr *a = n->attrs; a; a = a->next) { ME((uintptr_t)a->name); ME((uintptr_t)a->val); }
+        for (const struct wattr *a = n->attrs; a; a = a->next) { ME((uintptr_t)a->name); const char *q = a->val; uint32_t l = q ? wu_strlen(q) : 0, j = 0; ME(l); for (; j + 8 <= l; j += 8) { uint64_t v; memcpy(&v, q + j, 8); ME(v); } for (; j < l; j++) ME((uint8_t)q[j]); }   /* SOMA_980: el contenido: la memoria se reutiliza */
         const struct wstyle *s = n->st; if (!s) continue;
         ME(s->color); ME(s->svg_fill); ME(s->svg_stroke); ME((uint32_t)s->svg_sw << 16 | s->opacity << 8 | s->visibility << 1 | (s->display == D_NONE)); ME((uint64_t)(uint32_t)s->font_px << 32 | (uint32_t)fontfl(s)); ME(s->letter_sp);
         ME((uint64_t)(uint32_t)s->width.px << 32 | (uint32_t)s->height.px);

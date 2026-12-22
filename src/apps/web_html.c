@@ -115,6 +115,18 @@ uint32_t wd_latin1_to_utf8(const uint8_t *in, uint32_t n, char *out, uint32_t ma
 }
 
 /* ---------------- DOM basico ---------------- */
+#include "web_css.h"
+#ifdef __SANITIZE_ADDRESS__                                             /* el banco con SAN=1: lo devuelto no se puede ni leer, y se devuelve en cuanto se puede */
+void __asan_poison_memory_region(void const volatile *p, size_t n); void __asan_unpoison_memory_region(void const volatile *p, size_t n);
+#define VETA(p, n) __asan_poison_memory_region(p, n)
+#define ABRE(p, n) __asan_unpoison_memory_region(p, n)
+#define YA 1
+#else
+#define VETA(p, n) ((void)0)
+#define ABRE(p, n) ((void)0)
+#define YA 0
+#endif
+static int tira(struct wdoc *d, int que, const void *p); static const char *atomo(struct wdoc *d, const char *s, uint32_t n); static struct wdoc *s_docs; static struct wdoc *doc_de(const struct wnode *n); static void estilos_tira(struct wdoc *d, struct wnode *n); static void mem_fuera(struct wdoc *d);   /* SOMA_980: web_mem.inc */
 struct wdoc *wd_new(void)
 {
     struct wdoc *d = (struct wdoc *)kmalloc(sizeof(struct wdoc));
@@ -124,7 +136,7 @@ struct wdoc *wd_new(void)
     struct wnode *r = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode));
     if (!r) { kfree(d); return 0; }
     r->type = WN_DOC; r->flags = WNF_INDOC; r->name = "#document"; r->uid = ++d->next_uid;
-    d->root = r; d->nodes = 1;
+    d->root = r; d->nodes = 1; d->sigd = s_docs; s_docs = d;
     return d;
 }
 
@@ -133,23 +145,23 @@ int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *t
 void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR: quien guarde punteros a nodos de un documento se entera de que se va */
 static void id_cache_vacia(void);
 static void rango_olvida(const struct wrango *r);
-void wd_free(struct wdoc *d) { if (!d) return; rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
+void wd_free(struct wdoc *d) { if (!d) return; rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); mem_fuera(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
 
 static struct wnode *new_node(struct wdoc *d, int type)
 {
     if (d->nodes > 60000) return 0;
-    struct wnode *n = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode));
+    struct wnode *n = d->libres; if (n) { ABRE(n, sizeof *n); d->libres = n->next; n->next = 0; } else n = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode));
     if (!n) return 0;
-    n->type = (uint8_t)type; n->uid = ++d->next_uid; d->nodes++;
+    n->type = (uint8_t)type; n->uid = ++d->next_uid; d->nodes++; n->f2 = F2_SUELTO; (void)tira(d, 2, n);
     return n;
 }
 
 struct wnode *wd_new_elem(struct wdoc *d, const char *name, uint32_t nlen)
 {
     struct wnode *n = new_node(d, WN_ELEM); if (!n) return 0;
-    char *nm = (char *)wa_alloc(&d->ar, nlen + 1); if (!nm) return 0;
+    char tmp[64], *nm = nlen < sizeof tmp ? tmp : (char *)wa_alloc(&d->ar, nlen + 1); if (!nm) return 0;
     for (uint32_t i = 0; i < nlen; i++) nm[i] = (char)wu_lower(name[i]);
-    nm[nlen] = 0; n->name = nm; n->tlen = nlen;
+    nm[nlen] = 0; n->name = nm == tmp ? atomo(d, tmp, nlen) : nm; n->tlen = nlen; if (!n->name) return 0;
     n->tag = (uint8_t)wd_tag_of(nm, nlen);
     if (is_void_tag(n->tag)) n->flags |= WNF_VOID;
     n->flags |= WNF_DIRTY;
@@ -159,7 +171,7 @@ struct wnode *wd_new_elem(struct wdoc *d, const char *name, uint32_t nlen)
 struct wnode *wd_new_text(struct wdoc *d, const char *s, uint32_t n)
 {
     struct wnode *t = new_node(d, WN_TEXT); if (!t) return 0;
-    t->name = wa_strndup(&d->ar, s, n); t->tlen = n; if (!t->name) return 0;
+    t->name = wd_cad(d, s, n); t->tlen = n; if (!t->name) return 0;
     return t;
 }
 
@@ -185,6 +197,7 @@ int wd_rango_mete(struct wrango *r)
 }
 void wd_rangos_poda(int (*vivo)(void *ud, void *r), void *ud) { int w = 0; for (int i = 0; i < s_nrg; i++) if (vivo(ud, s_rg[i])) s_rg[w++] = s_rg[i]; s_nrg = w; }
 static void rango_olvida(const struct wrango *r) { int w = 0; for (int i = 0; i < s_nrg; i++) if (s_rg[i] != r) s_rg[w++] = s_rg[i]; s_nrg = w; }   /* SOMA_972 */
+#include "web_mem.inc"   /* SOMA_980_MEMORIA */
 void wd_rsel_viva(struct wdoc *d) { d->rsel.d = d; if (!d->rsel_lista && wd_rango_mete(&d->rsel)) d->rsel_lista = 1; }
 uint32_t wd_indice(const struct wnode *n) { uint32_t i = 0; for (const struct wnode *k = n->prev; k; k = k->prev) i++; return i; }
 int wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32_t bo)
@@ -234,6 +247,8 @@ void wd_remove(struct wnode *c)
     if (c->prev) c->prev->next = c->next; else p->first = c->next;
     if (c->next) c->next->prev = c->prev; else p->last = c->prev;
     c->parent = c->prev = c->next = 0;
+    if (c->flags & WNF_INDOC) { struct wdoc *d = doc_de(p); if (d) { estilos_tira(d, c); if (!(c->f2 & F2_SUELTO)) { c->f2 |= F2_SUELTO; (void)tira(d, 2, c); } } }   /* SOMA_980 */
+    else if (!(c->f2 & F2_SUELTO)) { struct wdoc *d = doc_de(p); if (!d) d = s_docs && !s_docs->sigd ? s_docs : 0; if (d) { c->f2 |= F2_SUELTO; (void)tira(d, 2, c); } }
     mark_indoc(c, 0);
     p->flags |= WNF_DIRTY; /* SOMA_146: invalidar layout al eliminar un hijo */
 }
@@ -266,11 +281,12 @@ void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *
     if (!n || !name) return;
     wd_gen++;
     if (name[0] == 'i' && name[1] == 'd' && !name[2]) s_id_gen++;                              /* SOMA_959_POR_ID */
-    const char *v = wa_strdup(&d->ar, val ? val : "");
+    const char *v = wd_cad(d, val ? val : "", val ? wu_strlen(val) : 0);
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
-    for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { a->val = v; n->flags |= WNF_DIRTY; return; }
-    struct wattr *a = (struct wattr *)wa_alloc(&d->ar, sizeof(*a)); if (!a) return;
-    a->name = wa_strdup(&d->ar, name); a->val = v; a->next = 0;
+    for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { if (name[0] != '#' && (!wu_streq(name, "style") || !wu_find(a->val, "url("))) wd_cad_tira(d, a->val); a->val = v; n->flags |= WNF_DIRTY; return; }
+    struct wattr *a = d->atrs; if (a) d->atrs = a->next; else a = (struct wattr *)wa_alloc(&d->ar, sizeof(*a));
+    if (!a) return;
+    a->name = atomo(d, name, wu_strlen(name)); a->val = v; a->next = 0;
     if (!n->attrs) n->attrs = a; else { struct wattr *t = n->attrs; while (t->next) t = t->next; t->next = a; }
     n->flags |= WNF_DIRTY;
 }
@@ -347,7 +363,7 @@ void wd_text_content(const struct wnode *n, struct wb *out)
 void wd_set_text(struct wdoc *d, struct wnode *n, const char *s)
 {
     if (!n) return;
-    if (n->type == WN_TEXT || n->type == WN_COMMENT) { n->name = wa_strdup(&d->ar, s); n->tlen = wu_strlen(s); n->flags |= WNF_DIRTY; if (n->parent) n->parent->flags |= WNF_DIRTY; return; }
+    if (n->type == WN_TEXT || n->type == WN_COMMENT) { wd_cad_tira(d, n->name); n->name = wd_cad(d, s, wu_strlen(s)); n->tlen = wu_strlen(s); n->flags |= WNF_DIRTY; if (n->parent) n->parent->flags |= WNF_DIRTY; return; }
     while (n->first) wd_remove(n->first);
     if (s && *s) { struct wnode *t = wd_new_text(d, s, wu_strlen(s)); if (t) wd_append(n, t); }
 }
@@ -421,9 +437,9 @@ struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep)
     struct wnode *c = 0;
     if (n->type == WN_TEXT || n->type == WN_COMMENT) { c = wd_new_text(d, n->name, n->tlen); if (c) c->type = n->type; return c; }
     c = wd_new_elem(d, n->name, n->tlen); if (!c) return 0;
-    if (n->flags & WNF_XML) { memcpy((char *)c->name, n->name, n->tlen); c->flags = (uint16_t)((c->flags & ~WNF_VOID) | WNF_XML); }
+    if (n->flags & WNF_XML) { c->name = atomo(d, n->name, n->tlen); c->flags = (uint16_t)((c->flags & ~WNF_VOID) | WNF_XML); }
     for (const struct wattr *a = n->attrs; a; a = a->next) wd_set_attr(d, c, a->name, a->val);
-    c->value = n->value; c->flags |= (n->flags & WNF_CHECKED);
+    c->value = n->value ? wd_cad(d, n->value, wu_strlen(n->value)) : 0; c->flags |= (n->flags & WNF_CHECKED);
     c->f2 |= (uint16_t)(n->f2 & F2_SVG);
     if (deep) for (const struct wnode *k = n->first; k; k = k->next) { struct wnode *kc = wd_clone(d, k, 1); if (kc) wd_append(c, kc); }
     return c;
@@ -834,10 +850,11 @@ struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
     struct wnode *r = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode)); if (!r) return 0;
     r->type = WN_DOC; r->name = "#document"; r->uid = ++d->next_uid; if (xml) r->flags |= WNF_XML;
     if (xml) return !t || xml_lee(d, r, t, len) ? r : 0;
-    struct wdoc *o = (struct wdoc *)kmalloc(sizeof *o); if (!o) return 0;
-    *o = *d; o->root = r; o->html = o->head = o->body = 0;             /* el analizador escribe en el documento: con una copia, el de la pagina no se toca */
-    wd_parse(o, t ? t : "", len);
-    d->ar = o->ar; d->nodes = o->nodes; d->next_uid = o->next_uid; kfree(o);
+    struct wdoc *o = (struct wdoc *)kmalloc(sizeof *o), *m; if (!o) return 0;
+    *o = *d; d->root = r; d->html = d->head = d->body = 0;             /* el analizador escribe en el documento: luego se deja como estaba, menos la memoria */
+    wd_parse(d, t ? t : "", len);
+    m = (struct wdoc *)kmalloc(sizeof *m); if (!m) { d->root = o->root; d->html = o->html; d->head = o->head; d->body = o->body; kfree(o); return r; }
+    *m = *d; *d = *o; d->ar = m->ar; d->nodes = m->nodes; d->next_uid = m->next_uid; memcpy(&d->cad, &m->cad, __builtin_offsetof(struct wdoc, sigd) - __builtin_offsetof(struct wdoc, cad)); kfree(o); kfree(m);
     return r;
 }
 

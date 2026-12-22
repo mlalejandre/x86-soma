@@ -2760,7 +2760,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
 {
     wu_tick();
     struct wstyle *st = n->st; int fresh = 0;
-    if (!st) { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) return; n->st = st; fresh = 1; }
+    if (!st) { st = (struct wstyle *)wd_estilo_libre(c->d); if (st) n->st = st; else { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) return; n->st = st; fresh = 1; } }   /* SOMA_980: uno usado trae sus pse[] y su svp, que valen */
     /* SOMA_188: un estilo recien reservado no esta a cero (en el kernel kmalloc no limpia): sus pse[] son basura */
     struct wnode *keep_pse[2] = { fresh ? 0 : st->pse[0], fresh ? 0 : st->pse[1] }; struct wsvgp *keep_svp = fresh ? 0 : st->svp;
     init_style(st, par); { const struct wnode *q = n->parent; if (q && q->st == par && par->cont_t) st->cqn = q; }

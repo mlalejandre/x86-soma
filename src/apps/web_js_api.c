@@ -213,7 +213,7 @@ void wjs_free(struct wjs *js)
     js_worker_free_all(rt);   /* SOMA_840_WEB_WORKERS: sus workers primero (viven fuera del arena) */
     js_atomics_olvida(rt); js_sab_suelta_todo(rt);   /* SOMA_841_HILOS: sus esperas y sus bloques compartidos */
     js_co_free_all(rt);   /* SOMA_183: pilas de las corrutinas (viven fuera del arena) */
-    js_dom_rangos_fuera(rt);
+    js_dom_rangos_fuera(rt); js_dom_env_fuera(rt); rt->al_marcar = 0;
     wa_free_all(&rt->ar); js_gc_free_all(rt);
     if (rt->sstack) kfree(rt->sstack);
     if (rt->big_stack) kfree(rt->big_stack);
@@ -292,3 +292,4 @@ int wjs_halted(struct wjs *js) { return js->rt.halted; }
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) { if (collections) *collections = js_gc_count(&js->rt); if (live_bytes) *live_bytes = js_gc_live(&js->rt); }   /* SOMA 189 */
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }
 void wjs_set_script(struct wjs *js, struct wnode *n) { if (js->rt.doc) js_dom_set_script(&js->rt, n); }
+void wjs_protege(struct wjs *js) { if (js && js->rt.doc) js_dom_protege(&js->rt); }   /* SOMA_980 */

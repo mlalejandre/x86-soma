@@ -45,6 +45,8 @@ enum wtag {
 #define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
 #define F2_DESTINO   128    /* :target */
 #define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */
+#define F2_VISTO     1024   /* SOMA_980: ya mirado en esta vuelta de wd_recicla */
+#define F2_SUELTO    2048   /* apuntado en la lista de sueltos */
 #define F2_MEDIAS    256    /* casilla a medias (indeterminate) */
 struct wattr { struct wattr *next; const char *name; const char *val; };
 
@@ -62,7 +64,7 @@ struct wnode {
     int32_t sel;                   /* cursor / opcion elegida */
     int32_t sel_anc;               /* SOMA_819_CAMPOS: campo de texto: el otro extremo de la seleccion + 1 (0 = sin seleccion) */
     int32_t scy;                   /* SOMA_181: desplazamiento vertical interno (overflow:auto/scroll) */
-    uint32_t uid;
+    uint32_t uid, guarda;          /* guarda: SOMA_980: la vuelta del recolector o de wd_recicla en que alguien lo tiene (solo en la raiz de su arbol) */
     uint32_t cbloom_gen;           /* SOMA_152: generacion del filtro de clases (web_css) */
     uint64_t cbloom;               /* SOMA_152: filtro de Bloom de las clases del elemento */
     int32_t cqw, cqh; uint8_t cq_ok;   /* SOMA_966: si es un contenedor (@container), lo que midio por dentro la ultima vez */
@@ -87,8 +89,11 @@ static inline struct wnode *wd_walk_next(struct wnode *n, const struct wnode *st
 /* SOMA_969_EDITAR: un trozo del documento (Range del DOM): principio (0) y final (1), como (nodo, unidades UTF-16 o numero de hijo). Los que estan
  * en la lista se ponen al dia solos cuando el documento cambia (wd_remove, wd_insert_before, wd_texto_cambia) */
 struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
+struct wtira { const void **p; uint32_t n, cap; };
 struct wdoc {
     struct wa_arena ar;
+    /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */
+    struct wcadb *cad; int ncad, capcad; void *cadl[14]; void *atomos[256]; struct wtira tira[4]; uint32_t cad_b, tira_b, sue_antes, vuelta; struct wnode *libres; struct wattr *atrs; struct wdoc *sigd;
     struct wnode *root, *html, *head, *body;
     const char *title;
     char base[4096];               /* URL base del documento */
@@ -157,6 +162,8 @@ void wd_del_attr(struct wnode *n, const char *name);
 int  wd_tag_of(const char *name, uint32_t n);
 struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml);   /* SOMA_971: otro documento (DOMParser, createHTMLDocument) en la misma memoria; 0 = XML mal formado */
 struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l);
+const char *wd_cad(struct wdoc *d, const char *s, uint32_t n); void wd_cad_tira(struct wdoc *d, const char *s); void *wd_estilo_libre(struct wdoc *d); void wd_valor(struct wdoc *d, struct wnode *n, const char *s, uint32_t len);   /* SOMA_980 */
+void wd_protege(struct wdoc *d, const struct wnode *n); int wd_por_reciclar(const struct wdoc *d); void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud);
 int wd_es_svg(const struct wnode *n); const char *wd_nombre(const struct wnode *n); const char *wd_nombre_atr(const struct wnode *n, const char *a);   /* SOMA_979 */
 extern uint32_t wd_gen;                                                /* SOMA_971 */
 struct wnode *wd_by_id(struct wnode *root, const char *id);

@@ -182,6 +182,8 @@ static void drain(struct jgc *g)
 /* la usa web_js_co.c para entregar las pilas de las corrutinas */
 void js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi) { struct jgc *g = (struct jgc *)rt->gc; if (g && lo && hi > lo) scan_range(g, lo, hi, 1); }
 
+void js_gc_pesa(struct jrt *rt, uint32_t n) { struct jgc *g = (struct jgc *)rt->gc; if (g) g->alloc_since += n; }   /* SOMA_980: memoria de fuera que se libera al recoger (nodos) */
+void js_gc_marca(struct jrt *rt, void *p) { mark_word((struct jgc *)rt->gc, (uintptr_t)p, 0); }   /* SOMA_980 */
 int js_gc_marcado(struct jrt *rt, const void *p)
 {
     struct jgc *g = (struct jgc *)rt->gc; uintptr_t w = (uintptr_t)p; if (!g || !p || w < g->lo || w > g->hi) return 0;
@@ -266,7 +268,10 @@ void js_gc_collect(struct jrt *rt)
         g->msp = 0; g->overflow = 0; g->alloc_since = 0; g->running = 0; return;
     }
     drain(g);
-    while (js_co_gc_vivas(rt, 0)) drain(g);                    /* SOMA_968: las corrutinas suspendidas que alguien puede reanudar */
+    for (int v = 0, mas = 1; mas; v++) {                       /* SOMA_968: las corrutinas suspendidas que alguien puede reanudar; SOMA_980: los nodos de cada arbol que alguien tiene */
+        mas = js_co_gc_vivas(rt, 0); if (mas) drain(g);
+        if (rt->al_marcar && rt->al_marcar(rt, v)) { mas = 1; drain(g); }
+    }
     (void)js_co_gc_vivas(rt, 1);
     if (rt->al_podar) rt->al_podar(rt);
     sweep(g);

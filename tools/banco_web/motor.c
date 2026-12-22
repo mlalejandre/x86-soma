@@ -188,12 +188,13 @@ static int real(int argc, char **argv)
         if (argv[i][0] != '-' || !argv[i][1]) continue;
         const char *v = i + 1 < argc ? argv[i + 1] : ""; char k = argv[i][1];
         if (k == 'q') continue;
-        if (k != 'D') i++;
+        if (k != 'D' && k != 'M') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
         if (k == 'w' || k == 'h') continue;
         if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 30000; t += 50) { corre(t ? 20 : 50); for (;;) { r[0] = 0; wp_eval_js(P, "window.SACA_?SACA_():''", r, sizeof r); if (!r[0]) break; orden(r); corre(20); wp_eval_js(P, "HECHO_()", r, sizeof r); corre(5); } r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
         if (!corrido) { corre(ms); corrido = 1; }
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
+        else if (k == 'M') printf("memoria: documento %u KB, textos %u KB, nodos %u, sueltos %u, estilos libres %u, maquetacion %u KB\n", (unsigned)(P->doc->ar.total >> 10), P->doc->cad_b >> 10, P->doc->nodes, P->doc->tira[2].n, P->doc->tira[3].n, P->lay ? (unsigned)(P->lay->ar.total >> 10) : 0);   /* SOMA_980 */
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }

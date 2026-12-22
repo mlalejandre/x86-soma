@@ -48,7 +48,7 @@ static int numero_paso(struct wpage *p, struct wnode *n, int dir)
     v = r ? (dir > 0 ? v - r + st : v - r) : v + dir * st;
     if (v < lo) v = lo;
     if (v > hi) v = hi;
-    pon_mil(p, n, v); avisa_valor(p, n, 1); p->focus_orig = n->value; return 1;
+    pon_mil(p, n, v); avisa_valor(p, n, 1); foco_orig(p, n->value); return 1;
 }
 /* ------------------------------------------------------------ botones de radio: las flechas pasan al siguiente del grupo */
 static int radio_tecla(struct wpage *p, struct wnode *r, int dir)
@@ -124,7 +124,7 @@ static void fecha_pon(struct wpage *p, struct wnode *n)
         if (t == 3) wb_addc(&b, 'T');
         if (t == 2 || t == 3) { cifras(&b, f[3], 2); wb_addc(&b, ':'); cifras(&b, f[4], 2); }
     }
-    const char *v = b.p ? b.p : ""; if (!wu_streq(v, wl_ctl_text(n))) { set_value(p, n, v, b.len, 0); avisa_valor(p, n, 1); p->focus_orig = n->value; }
+    const char *v = b.p ? b.p : ""; if (!wu_streq(v, wl_ctl_text(n))) { set_value(p, n, v, b.len, 0); avisa_valor(p, n, 1); foco_orig(p, n->value); }
     wb_free(&b); p->need_style = 1;
 }
 static void fecha_pulsa(struct wpage *p, struct wnode *n, int px)

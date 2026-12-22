@@ -155,6 +155,7 @@ struct jrt {
     int heap_over;                /* SOMA 188B: ya se supero una vez el tope de memoria (queda la reserva para los manejadores) */
     /* SOMA 189: recolector de basura (web_js_gc.c) */
     int fija; /* SOMA_973 */ struct wnode *envia; /* SOMA_972: el boton que envia el formulario */ struct { struct wnode *rel; int bot, det, mvx, mvy, dx, dy, hay; } rat;   /* SOMA_970_RATON */
+    int (*al_marcar)(struct jrt *rt, int vuelta);   /* SOMA_980: durante el marcado; 1 = ha marcado algo mas */
     void (*al_podar)(struct jrt *rt);   /* SOMA_969: tras marcar y antes de barrer: quien guarda punteros flojos */
     void *gc; const char *gc_root_lo, *gc_root_hi; char *gc_main_hi, *gc_outer_sp; uint32_t gc_sstack_size;
     struct jtry *base_try;        /* marco de excepcion mas externo (para abortar scripts detenidos) */
@@ -365,7 +366,7 @@ jv    js_run_program(struct jrt *rt, struct jn *prog);
 jv    js_eval_string(struct jrt *rt, const char *src, uint32_t len, int *ok);
 /* biblioteca */
 void  js_lib_init(struct jrt *rt);
-void  js_dom_init(struct jrt *rt);
+void  js_dom_init(struct jrt *rt); void js_gc_pesa(struct jrt *rt, uint32_t n); void js_gc_marca(struct jrt *rt, void *p); void js_dom_protege(struct jrt *rt); void js_dom_env_fuera(struct jrt *rt);   /* SOMA_980 */
 void  js_regex_init(struct jrt *rt);
 jv    js_json_parse(struct jrt *rt, const char *s, uint32_t n);
 jstr *js_json_stringify(struct jrt *rt, jv v, jv replacer, jv indent);
