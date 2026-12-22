@@ -40,6 +40,7 @@ int         clip_image_to_bmp(uint8_t *out, uint32_t max);
 
 /* --- avisos y panel de historial --- */
 void        clip_toast(const char *msg);                       /* aviso breve en pantalla */
+void        clip_tapa(int si);                               /* SOMA_954_LLAVE: 1 = no ensena avisos ni el historial (pantalla bloqueada) */
 void        clip_toast_quita(void);                         /* SOMA_951_USO_DIARIO: el que hay a la vista, fuera ya */
 uint32_t    clip_toast_firma(void);
 void        clip_toast_ms(const char *msg, uint32_t ms);       /* SOMA_238_GUARDADO: aviso que dura ms (SOMA_609: con 3 s o mas, al historial) */

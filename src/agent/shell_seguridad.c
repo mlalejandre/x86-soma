@@ -391,7 +391,7 @@ static int cmd_bloqueo(const char *args, char *out_buf, uint32_t max_out)
         return 1;
     }
     if (*a) { kprint("uso: bloqueo | bloqueo contrasena | bloqueo quitar | bloqueo minutos <N> | bloqueo estado\n"); return 1; }
-    if (!hay) { kprint("A\303\272n no hay contrase\303\261a: p\303\263nla con 'bloqueo contrasena'.\n"); return 1; }
+    if (!hay) { kprint("A\303\272n no hay contrase\303\261a: ponla con 'bloqueo contrasena'.\n"); return 1; }
     gui_bloqueo_req = GUI_BLQ_BLOQUEAR;
     kprint("Pantalla bloqueada.\n");
     return 1;

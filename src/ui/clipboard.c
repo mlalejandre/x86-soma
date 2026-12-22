@@ -306,12 +306,15 @@ static void ov_line(const struct clip_ent *e, char *out, uint32_t max)
     out[k] = 0;
 }
 
+static int g_clip_tapado;
+void clip_tapa(int si) { g_clip_tapado = si; if (si) g_ov_open = 0; }   /* SOMA_954_LLAVE: con la pantalla bloqueada, ni avisos ni portapapeles */
 void clip_overlay_draw(void)
 {
     uint32_t sw = fb_get_width(), sh = fb_get_height();
     if (sw == 0 || sh == 0) return;
     uint64_t now = timer_get_uptime_ms();
     osd_dibuja(sw, sh, now);                                 /* SOMA_500_OSD */
+    if (g_clip_tapado) return;
 
     if (g_ov_open) {
         int n = ov_count();

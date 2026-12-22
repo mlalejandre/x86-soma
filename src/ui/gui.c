@@ -579,6 +579,7 @@ static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 int pres_cambiada(void); const char *pres_ruta(void); int pres_guarda(const char *ruta, char *usada, uint32_t ucap);   /* SOMA_953_A_SALVO (pres.h choca con los nombres del escritorio) */
 #include "gui_minimizar.c"       /* minimizar */
 #include "gui_salvo.c"           /* SOMA_953_A_SALVO: el trabajo sin guardar */
+#include "gui_llave.c"           /* SOMA_954_LLAVE: el pendrive se ha soltado o ha vuelto */
 #include "gui_lang.c"            /* pintado en vivo y ventana estandar de SOMA-LANG */
 #include "gui_abrir.c"           /* abrir aplicaciones */
 #include "gui_prueba.c"          /* SOMA_489_HZ_UNICO: la prueba de ventanas (antes en gui_orbe_frente.c) */
@@ -1438,6 +1439,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 hz_cierra(her_num_windows - 1); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present();
             }
             if (console_take_help()) { if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
+            if (llave_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_954_LLAVE */
             int ay = her_ayuda_tick();
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
             else if (ay == 1) fb_present();

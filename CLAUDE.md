@@ -534,6 +534,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **953** una aplicacion con documentos propios da `X_cambiada()`, `X_ruta()` y `X_salva(ruta)` y se apunta en
   `salvo_lista`/`salvo_uno` (`gui_salvo.c`) y en `her_inst_dirty`. Guardar sin preguntar nunca pisa un archivo que no sea el
   suyo.  <!-- SOMA_953_A_SALVO -->
+- **954** lo que se dibuje encima de todo (avisos, tarjetas) no sale con `gui_bloqueo_activo` (`clip_tapa`), y una tecla
+  global pulsada mientras no se atendia no actua despues.  <!-- SOMA_954_LLAVE -->
   -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--

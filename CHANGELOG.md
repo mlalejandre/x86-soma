@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_953_A_SALVO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_954_LLAVE -->
+### El pendrive se suelta y la pantalla se bloquea (954)
+- Si el **pendrive de SOMA** se desconecta, se dice en el acto («Vuelve a conectarlo: lo que tienes abierto sigue aquí»), y también cuando
+  vuelve. Antes uno se enteraba al fallar un guardado.
+- Con la **pantalla bloqueada** se veían por encima los avisos (con nombres de documentos) y, si estaba abierto, el historial del
+  portapapeles. Ya no.
+- Un Alt+F4 pulsado con la pantalla bloqueada se guardaba y cerraba la ventana al desbloquear (venía del 951).
+- Prueba: `test_llave_954`.
+- Detalle: `docs/PARCHE_954_LLAVE.md`.
+
+<!-- SOMA_953_A_SALVO -->
 ### El trabajo sin guardar no se pierde (953)
 - **Al apagar no se miraba si había trabajo sin guardar.** Ahora el menú lo dice («Hay trabajo sin guardar: carta.docx, Libro1.xlsx y 1 más») y
   ofrece **«Guardar todo y apagar»**. Si algo no se puede guardar, no apaga y dice qué.

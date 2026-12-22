@@ -107,7 +107,7 @@ static int blq_pide(uint32_t w, uint32_t h, const char *titulo, const char *sub,
             if ((unsigned char)c < 32) continue;
             if (n + 1u < cap) { out[n++] = c; out[n] = 0; msg = 0; err = 0; }
         }
-        (void)console_take_super(); (void)console_take_help();           /* ni el orbe ni la ayuda mientras esta bloqueado */
+        (void)console_take_super(); (void)console_take_help(); (void)console_take_cierra();           /* ni el orbe ni la ayuda mientras esta bloqueado */
         uint64_t now = timer_get_uptime_ms();
         if (cambio || now - pinta >= 1000u) {                             /* el reloj se mueve una vez por segundo */
             uint32_t vis = 0; for (uint32_t i = 0; i < n; i++) if (((unsigned char)out[i] & 0xC0) != 0x80) vis++;
@@ -209,7 +209,7 @@ static int blq_guarda_nueva(uint32_t w, uint32_t h)
 static void her_bloqueo_run(uint32_t w, uint32_t h, int modo)
 {
     mouse_erase_cursor();
-    gui_bloqueo_activo = 1;
+    gui_bloqueo_activo = 1; clip_tapa(1); fb_tr_off(); fb_cguard_keep(0);   /* SOMA_954_LLAVE: nada de lo de detras asoma */
     if (modo == GUI_BLQ_BLOQUEAR) {
         if (gui_bloqueo_hay_clave()) {
             kprint("[BLOQUEO] pantalla bloqueada\n");
@@ -228,7 +228,7 @@ static void her_bloqueo_run(uint32_t w, uint32_t h, int modo)
         }
     }
     gui_bloqueo_hay_clave();
-    gui_bloqueo_activo = 0;
+    gui_bloqueo_activo = 0; clip_tapa(0);
     blq_ult = timer_get_uptime_ms();
 }
 
