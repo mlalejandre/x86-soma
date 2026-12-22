@@ -28,7 +28,7 @@ m = re.search(r"#define MAX_TABS (\d+)", br)
 n = int(m.group(1)) if m else 0
 ck(n >= 20, "hasta 20 pestanas (eran 6)")
 ck(10 + n - 1 < 30 and 30 + n - 1 < 50, "los codigos de resalte de pestanas (10+i, 30+i) no se pisan con el de 'nueva' (50)")
-ck("cerr_pon(s_tabs[i])" in br and "#define CERR_MAX 10" in br, "las cerradas se guardan (10)")
+ck("cerr_pon(s_tabs[i])" in br and "#define NC_MAX 10" in lee("src/apps/nav_cerradas.h"), "las cerradas se guardan (10)")   # SOMA_956: en nav_cerradas.h desde el 942
 ck("tab_save(); cerr_pon(s_tabs[i]);" in br, "la de delante, con lo ultimo que se veia")
 ck("if (k == 20 && keyboard_shift_held()) { q_push(J_REABRE" in br, "Ctrl+Mayus+T")
 ck(br.find("q_push(J_REABRE") < br.find("if (k == 20) { q_push(J_NEWTAB"), "antes que Ctrl+T")

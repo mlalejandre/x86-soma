@@ -70,6 +70,9 @@ def lineas_makefile(ref):
     return [l[1:].strip() for l in git('diff', '-U0', ref, '--', 'Makefile').split('\n') if l.startswith('+') and not l.startswith('+++') and l[1:].strip()]
 
 
+SUELTO = 'Makefile (fuera de las recetas de pruebas)'               # SOMA_956_PRUEBAS_AL_DIA
+
+
 def motivo(grupo, archivos, mk=()):
     """por que hay que pasar este grupo (None: no le afecta)"""
     orden = '\n'.join(grupo)
@@ -84,6 +87,7 @@ def motivo(grupo, archivos, mk=()):
             for n in cierre(r) & set(nombres): return nombres[n]
         if r.startswith(('tests/', 'tools/')) and r != 'tools/cc_cache.py':
             t = lee(r)
+            if SUELTO in mk and r.endswith('.py') and re.search(r'''["']Makefile["']''', t): return 'Makefile'
             for n, a in nombres.items():
                 if n in t: return a
             if r.endswith('.py') and any(RECORRE.search(l) and re.search(r'src|RAIZ|ROOT|ls-files', l) for l in t.split('\n')): return ARBOL
@@ -95,7 +99,9 @@ def elige(grupos, archivos, ref='HEAD', recorren=False):
     mk = []
     if 'Makefile' in archivos:
         for l in lineas_makefile(ref):
-            mk += re.findall(r'tests/test_[A-Za-z0-9_]+|tests/[A-Za-z0-9_]+\.py', l)
+            de = re.findall(r'tests/test_[A-Za-z0-9_]+|tests/[A-Za-z0-9_]+\.py', l)
+            # una variable, un objetivo... : las pruebas que leen el Makefile (la 933 se quedo atras con el 946 por no mirarlas)
+            mk += de or ([] if l.startswith('#') else [SUELTO])
     r = []
     for g in grupos:
         m = motivo(g, archivos, mk)

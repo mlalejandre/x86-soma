@@ -950,6 +950,7 @@ Los textos de las aplicaciones llevan sus tildes y sus eñes (952); ver `docs/PA
 Al apagar, SOMA dice qué hay sin guardar y lo guarda todo; con el botón de encendido deja copias (953); ver `docs/PARCHE_953_A_SALVO.md`.  <!-- SOMA_953_A_SALVO -->
 SOMA avisa si el pendrive se desconecta, y con la pantalla bloqueada no se ve nada de lo de detrás (954); ver `docs/PARCHE_954_LLAVE.md`.  <!-- SOMA_954_LLAVE -->
 `tools/soma_viva.py` deja un SOMA abierto en QEMU y lo usa como una persona: ratón, teclado, fotos y un mono (955); ver `docs/PARCHE_955_SOMA_VIVA.md`.  <!-- SOMA_955_SOMA_VIVA -->
+Dos pruebas al día y `make comprueba` mira también las que leen el Makefile (956); ver `docs/PARCHE_956_PRUEBAS_AL_DIA.md`.  <!-- SOMA_956_PRUEBAS_AL_DIA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

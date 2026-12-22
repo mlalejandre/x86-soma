@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-769 documentos.
+770 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 956 | [dos pruebas que se habían quedado atrás](PARCHE_956_PRUEBAS_AL_DIA.md) |
 | 955 | [usar SOMA desde fuera para probar cada parche](PARCHE_955_SOMA_VIVA.md) |
 | 954 | [el pendrive se suelta y la pantalla se bloquea](PARCHE_954_LLAVE.md) |
 | 953 | [el trabajo sin guardar no se pierde](PARCHE_953_A_SALVO.md) |

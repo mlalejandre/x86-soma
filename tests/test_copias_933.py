@@ -57,7 +57,7 @@ for c in pasos: ck("WERROR=1" in c, "todos con WERROR=1 (si no, cambia build/<ar
 
 # las pruebas del anfitrion no tocan las opciones guardadas del nucleo (ni sus make de dentro), y ci-nucleo va entero con WERROR=1
 mk = open(os.path.join(R, "Makefile")).read()
-ck("SOMA_SIN_NUCLEO := test test-rapido ci" in mk, "test, test-rapido y ci: solo pruebas del anfitrion")
+ck(re.search(r"^SOMA_SIN_NUCLEO := test test-rapido (?:comprueba )?ci$", mk, re.M), "test, test-rapido, comprueba y ci: solo pruebas del anfitrion")   # SOMA_956
 ck("ifeq ($(MAKELEVEL),0)" in mk and "export SOMA_SOLO_ANFITRION := 1" in mk, "lo heredan los make de dentro (pruebas-lcm, pruebas-discos...)")
 i_w = mk.find("ifeq ($(SOMA_SOLO_ANFITRION),)"); i_f = mk.find("$(file > $(BUILD)/.cflags,$(SOMA_KFLAGS))")
 ck(0 < i_w < i_f, "las opciones solo se apuntan si no es solo del anfitrion")
