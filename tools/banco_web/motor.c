@@ -166,11 +166,22 @@ static void pinta_nada(void) { if (!P || !g_fb) return; fb_target_begin(g_fb, (u
 static void captura(const char *f, int w, int h)
 {
     for (int i = 0; i < w * h; i++) g_fb[i] = 0xFFFFFFFF;
-    fb_target_begin(g_fb, (uint32_t)w, (uint32_t)h); fb_set_clip(0, 0, w, h); uint64_t t0 = mono(); wp_paint(P, 0, 0, w, h); fb_target_end(); if (getenv("MIDE")) fprintf(stderr, "pintar %llu ms\n", (unsigned long long)(mono() - t0));
+    fb_target_begin(g_fb, (uint32_t)w, (uint32_t)h); fb_set_clip(0, 0, w, h); uint64_t t0 = mono(); wp_paint(P, 0, 0, w, h); wp_dlg_pinta(P); fb_target_end(); if (getenv("MIDE")) fprintf(stderr, "pintar %llu ms\n", (unsigned long long)(mono() - t0));
     FILE *o = fopen(f, "wb"); if (!o) { perror(f); return; }
     fprintf(o, "P6 %d %d 255\n", w, h);
     for (int i = 0; i < w * h; i++) { unsigned char c[3] = { (unsigned char)(g_fb[i] >> 16), (unsigned char)(g_fb[i] >> 8), (unsigned char)g_fb[i] }; fwrite(c, 1, 3, o); }
     fclose(o);
+}
+static const char *s_resp;                                               /* -A: lo que contesta el usuario a los dialogos: s, n, t:texto, o:foto.ppm; separados por | */
+static void captura(const char *f, int w, int h);
+static void dlg_gira(struct wpage *p)
+{
+    char o[300]; int n = 0; if (!s_resp || !*s_resp) { wp_dlg_tecla(p, 27, "", 0); return; }
+    while (*s_resp && *s_resp != '|' && n < 299) o[n++] = *s_resp++;
+    o[n] = 0; if (*s_resp == '|') s_resp++;
+    if (o[0] == 'o') { captura(o + 2, p->vw, p->vh); return; }
+    if (o[0] == 't') for (char *c = o + 2; *c;) { char u[5] = { 0 }; int k = 1; while ((c[k] & 0xC0) == 0x80) k++; memcpy(u, c, (size_t)k); wp_dlg_tecla(p, (unsigned char)u[0], u, 0); c += k; }
+    wp_dlg_tecla(p, o[0] == 'n' ? 27 : 13, "", 0);
 }
 static int real(int argc, char **argv)
 {
@@ -180,6 +191,7 @@ static int real(int argc, char **argv)
     char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
     wjs_zona_pon(1, 0);        /* Europe/Madrid */
+    wp_dlg_gira = dlg_gira; for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "-A")) s_resp = argv[i + 1];
     fb_offscreen_enable(); P = wp_new(); if (!P) return 3;
     wp_set_viewport(P, w, h);
     uint64_t t0 = mono(); wp_navigate(P, u, WPN_NORMAL); consola();
@@ -190,7 +202,7 @@ static int real(int argc, char **argv)
         if (k == 'q') continue;
         if (k != 'D' && k != 'M') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
-        if (k == 'w' || k == 'h') continue;
+        if (k == 'w' || k == 'h' || k == 'A') continue;
         if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 30000; t += 50) { corre(t ? 20 : 50); for (;;) { r[0] = 0; wp_eval_js(P, "window.SACA_?SACA_():''", r, sizeof r); if (!r[0]) break; orden(r); corre(20); wp_eval_js(P, "HECHO_()", r, sizeof r); corre(5); } r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
         if (!corrido) { corre(ms); corrido = 1; }
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }

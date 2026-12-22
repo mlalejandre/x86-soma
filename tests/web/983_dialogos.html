@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset=utf-8><title>983 dialogos</title><script src=comun.js></script>
+<!-- dialogos: s|s|n|s|t:texto ñ|n|s|t:nuevo|s|s -->
+<script>
+IG('alert', alert('hola\nmundo'), undefined); var t0 = Date.now();
+IG('confirm si', confirm('\u00bfSeguro?'), true); IG('confirm no', confirm('\u00bfSeguro?'), false);
+IG('prompt con lo que habia', prompt('Nombre', 'Ana'), 'Ana'); IG('prompt escrito', prompt('Nombre'), 'texto ñ'); IG('prompt cancelado', prompt('Nombre', 'x'), null); IG('prompt vacio', prompt('Nombre'), ''); IG('encima de lo que habia', prompt('Nombre', 'viejo'), 'nuevo');
+A('desde un aviso', async function () { var v = await new Promise(function (s) { setTimeout(function () { s(window.confirm('dentro')); }, 5); }); IG('valor', v, true); });
+A('se puede seguir', async function () { alert(); await new Promise(requestAnimationFrame); return true; });
+</script>

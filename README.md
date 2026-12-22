@@ -977,6 +977,7 @@ los dibujos SVG de las webs llevan texto, rayas, recortes, flechas e imágenes; 
 una conversación larga con un asistente, o cualquier web que cambia sin parar, usa siempre la misma memoria: lo que ya no está en la página se reutiliza (980); ver `docs/PARCHE_980_MEMORIA.md`.  <!-- SOMA_980_MEMORIA -->
 las webs muestran cabeceras de cristal, fondos desenfocados, recortes con forma, bordes de degradado y sombras de texto, como en Safari (981); ver `docs/PARCHE_981_EFECTOS.md`.  <!-- SOMA_981_EFECTOS -->
 funcionan las webs que hablan en directo con su servidor (chats, cotizaciones, editores compartidos), y las direcciones con acentos, espacios o la ñ (982); ver `docs/PARCHE_982_WEBSOCKET.md`.  <!-- SOMA_982_WEBSOCKET -->
+cuando una web pregunta «¿seguro que quieres borrar?» o pide un dato, sale el cuadro y la web espera la respuesta, como en Safari (983); ver `docs/PARCHE_983_DIALOGOS.md`.  <!-- SOMA_983_DIALOGOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -601,6 +601,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **982** un WebSocket corre entero en su corrutina (`web_ws.inc`, solo en el proceso del navegador) y deja lo que llega en
   una lista; al JavaScript se lo da `ws_reparte` (`web_red.inc`) en el bucle de la página. `URL` y `URLSearchParams` son
   `web_js_url.js`  <!-- SOMA_982_WEBSOCKET -->
+- **983** `alert`, `confirm` y `prompt` paran el script en `host_dialogo` (`web_dialogo.inc`), que da vueltas en
+  `wp_dlg_gira`. Mientras tanto la página no recibe órdenes: en `dialogo_gira` (websvc.c), una orden nueva que toque la página
+  tiene que esperar en `s_luego`  <!-- SOMA_983_DIALOGOS -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

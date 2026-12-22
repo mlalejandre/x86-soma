@@ -25,7 +25,9 @@ struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int
 struct wp_store;
 struct wp_svg;
 
+struct wdlg { int on, que, si, foco, len, cur, todo; char *msg, txt[2048]; };   /* SOMA_983_DIALOGOS (web_dialogo.inc) */
 struct wpage {
+    struct wdlg dlg;
     struct wdoc *doc; struct wcss *css; struct wlay *lay; struct wjs *js;
     char url[WN_URL_MAX]; char title[160];
     char status[112]; int status_kind; int phase; int progress;
@@ -122,4 +124,5 @@ uint32_t wp_consola(uint32_t desde, char *o, uint32_t cap, uint32_t *hasta);   /
 /* servicios aportados por quien enlaza (browser.c en el kernel; arnes en pruebas) */
 int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK; *out con kmalloc */
 void wp_log(int level, const char *msg);
+extern void (*wp_dlg_gira)(struct wpage *p); void wp_dlg_pinta(struct wpage *p); void wp_dlg_raton(struct wpage *p, int clic, int mx, int my); void wp_dlg_tecla(struct wpage *p, int k, const char *t, int mods); uint32_t wp_dlg_huella(const struct wpage *p);   /* SOMA_983 */
 #endif

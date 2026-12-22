@@ -188,6 +188,7 @@ static uint64_t page_key(void)
     MIX(P->gen); MIX((uintptr_t)P->lay); MIX(P->vw); MIX(P->vh);   /* SOMA_203: el desplazamiento ya no esta aqui (ver publish) */ MIX(P->caret_on); MIX((uintptr_t)P->focus);
     MIX((uintptr_t)P->dd_sel); MIX(P->img_ok); MIX(P->img_fail); MIX(P->nimg); MIX(P->anim_tick); MIX(P->lay ? wl_inner_gen(P->lay) : 0);
     if (P->focus) { MIX((uintptr_t)P->focus->value); MIX(P->focus->sel); MIX(P->focus->flags); }
+    MIX(wp_dlg_huella(P));                                       /* SOMA_983 */
     #undef MIX
     return k;
 }
@@ -263,7 +264,7 @@ static void publish(int force)
         uint64_t k = page_key(), now = timer_get_uptime_ms();
         int vw = P->vw, vh = P->vh, doc_h = wp_doc_height(P), fl = scan_flags();
         if (P->sy != s_last_sy) { s_dir = P->sy > s_last_sy ? 1 : -1; s_last_sy = P->sy; s_scroll_ms = now; }
-        int base_over = doc_h > vh && !P->dd_sel && (!P->focus || now - s_scroll_ms < 1500);
+        int base_over = doc_h > vh && !P->dlg.on && !P->dd_sel && (!P->focus || now - s_scroll_ms < 1500);
         int over = !(fl & 1) && base_over;
         /* SOMA_525_CAPAS: con fijos o pegajosos se prueba a pintar en dos capas (ver W3F_CAPAS); si no se puede (un pegajoso visible
          * que aun se mueve con la pagina, demasiados fijos, uno que tapa media vista, la superficie no da para tanto), no se vuelve a
@@ -327,6 +328,7 @@ static void publish(int force)
                 fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)fh);
                 fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)fh, 0x00FFFFFF);
                 if (P->lay) { wl_paint(P->lay, 0, 0, vw, fh, P->sx, fsy); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; }
+                wp_dlg_pinta(P);                                  /* SOMA_983 */
                 fb_target_end();
             }
             if (!ok_capas) { S->frame_ovh = 0; S->nfix = 0; s_capas_on = 0; }
@@ -346,7 +348,7 @@ static void publish(int force)
  * maquetacion que hay es la de este documento y nadie la esta rehaciendo, se pinta y se publica el fotograma ya (como hace el
  * compositor de Chrome mientras el hilo principal ejecuta JavaScript). Si no se puede pintar ahora, al menos queda aplicado y el
  * nucleo lo sabe (seq_done): el fotograma llegara en cuanto acabe el trabajo. */
-static int s_dentro_ya;
+static int s_dentro_ya, s_luego;                       /* s_luego (SOMA_983): una orden que espera a que acabe el script parado en un dialogo */
 static void publica_ya(void) { publish(1); }
 /* el trabajo largo puede ir por una pila cualquiera (la del interprete de JavaScript, la de una funcion async): el pintado va por
  * una pila propia de 512 KiB, recien estrenada cada vez */
@@ -366,6 +368,28 @@ static void desplaza_ya(void)
     if (!s_dentro_ya && s_pstk_lo && P->lay && !P->lay_busy && P->doc && P->lay->d == P->doc && !P->lay->painting) {
         s_dentro_ya = 1; en_pila_propia(publica_ya); s_dentro_ya = 0;
     } else post_state();
+}
+
+/* SOMA_983_DIALOGOS: el script esta parado en alert, confirm o prompt (web_dialogo.inc). Lo que hace el usuario va al cuadro; ir a otra pagina lo
+ * cierra, y la orden se atiende al volver (ws_main); el resto, lo que no toca a la pagina */
+static void run_cmd(void);
+static void dialogo_gira(struct wpage *p)
+{
+    if (!s_pstk_lo) { s_pstk_lo = (char *)kmalloc(512u << 10); if (s_pstk_lo) s_pstk_hi = s_pstk_lo + (512u << 10); }
+    if (!s_dentro_ya && s_pstk_lo) { s_dentro_ya = 1; en_pila_propia(publica_ya); s_dentro_ya = 0; }
+    long r = ws3(SYS_WEB_WAIT, 120, 0, 0); const int32_t *a = C->a; const char *d = (const char *)(W3_IN_VA + sizeof(struct w3_cmd));
+    if (r == 2) { p->stop = 1; return; }
+    if (r != 1 || C->magic != W3_MAGIC || C->len > W3_CMD_DATA_MAX) return;
+    switch (C->op) {
+    case W3C_NAVIGATE: case W3C_HISTORY: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; return;
+    case W3C_MOVE: wp_dlg_raton(p, 0, a[0], a[1]); break;
+    case W3C_CLICK: wp_dlg_raton(p, a[5] ? a[5] == 2 : 1, a[0], a[1]); break;
+    case W3C_KEY: wp_dlg_tecla(p, a[0], d, a[1]); break;
+    case W3C_VIEWPORT: if (a[0] > 0 && a[1] > 0 && a[0] <= W3_MAX_W && a[1] <= W3_MAX_H) { p->vw = a[0]; p->vh = a[1]; p->need_style = 1; } break;
+    case W3C_HIT: case W3C_GET_HIST: case W3C_CONSOLA: case W3C_SEL_TEXT: case W3C_GET_IMG: run_cmd(); return;
+    default: S->reply_len = 0; S->reply_status = 0; break;
+    }
+    S->seq_done = C->seq; publish(1);
 }
 
 /* SOMA_203: COOKIES Y ALMACENAMIENTO A SALVO DE UNA CAIDA. Cuando cambian, se entrega al nucleo una copia (como mucho una por
@@ -523,7 +547,9 @@ static void run_cmd(void)
 
 static void ws_main(void)
 {
+    wp_dlg_gira = dialogo_gira;
     for (;;) {
+        if (s_luego) { s_luego = 0; run_cmd(); publish(1); }
         int next = P ? wp_tick(P, timer_get_uptime_ms()) : 200;
         wn_keepalive_prune();                                    /* SOMA_343_DESCARGAS: cierra las conexiones guardadas que caducaron */
         publish(0); save_state();

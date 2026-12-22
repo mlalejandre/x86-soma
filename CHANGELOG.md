@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_982_WEBSOCKET -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_983_DIALOGOS -->
+### Preguntas de las webs (confirmar, escribir un dato, aviso) de verdad (983)
+- `confirm` pregunta de verdad. Antes contestaba siempre que no: en muchas webs no se podía borrar, cerrar ni enviar nada.
+- `prompt` deja escribir la respuesta, con lo que proponía la web ya seleccionado. Antes se cancelaba solo.
+- El cuadro dice qué web pregunta, parte los textos largos en líneas, y se maneja con ratón o teclado (Intro, Escape, tabulador, flechas, pegar).
+- La web espera quieta hasta la respuesta. Ir a otra página, recargar o pulsar parar cierra la pregunta.
+- Prueba: `tests/web/983_dialogos.html` (también la pasa Chrome). Visto en SOMA dentro de QEMU: escribir, aceptar y recargar con la pregunta abierta.
+- Detalle: `docs/PARCHE_983_DIALOGOS.md`.
+
+<!-- SOMA_982_WEBSOCKET -->
 ### Conexiones en directo (WebSocket) y direcciones web según la norma (982)
 - WebSocket de verdad, normal y cifrado: texto, bytes, mensajes grandes, protocolos, cierre con su motivo. Antes fallaba siempre, y con él los chats, las cotizaciones y los editores compartidos.
 - Hasta tres conexiones en directo a la vez por ventana.

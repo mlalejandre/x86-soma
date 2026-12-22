@@ -1308,7 +1308,14 @@ static jv g_nav(struct jrt *rt, jv t, jv *args, int argc, int magic)
 }
 static jv g_hist(struct jrt *rt, jv t, jv *args, int argc, int magic) { if (HOST(rt)->history) HOST(rt)->history(HOST(rt)->ud, (int)f64_to_i64(js_tonum(rt, ARG(0)))); return jundef(); }
 static jv g_ua(struct jrt *rt, jv t, jv *args, int argc, int magic) { return S(rt, HOST(rt)->ua ? HOST(rt)->ua : "SOMA"); }
-static jv g_alert(struct jrt *rt, jv t, jv *args, int argc, int magic) { if (HOST(rt)->alert) HOST(rt)->alert(HOST(rt)->ud, js_tostr(rt, ARG(0))->d); return jundef(); }
+static jv g_alert(struct jrt *rt, jv t, jv *args, int argc, int magic)   /* SOMA_983: 0 alert, 1 confirm, 2 prompt */
+{
+    const struct wjs_host *h = HOST(rt); jstr *m = js_tostr(rt, ARG(0)), *d = magic == 2 && argc > 1 ? js_tostr(rt, args[1]) : 0; (void)t;
+    if (!h->dialogo) { if (h->alert) h->alert(h->ud, m->d); return magic == 1 ? jbool(0) : magic ? jnull() : jundef(); }
+    uint64_t t0 = web_now_ms(); char *o = 0; int si = h->dialogo(h->ud, magic, m->d, d ? d->d : "", &o); if (rt->task_start) rt->task_start += web_now_ms() - t0;
+    jv r = magic == 1 ? jbool(si) : !magic ? jundef() : si && o ? S(rt, o) : jnull(); if (o) kfree(o);
+    return r;
+}
 static jv g_now(struct jrt *rt, jv t, jv *args, int argc, int magic) { return jnum(f64_from_i64((int64_t)web_now_ms())); }
 /* SOMA_192: crypto.getRandomValues/randomUUID piden aqui 32 bits al generador del nucleo (antes usaban Math.random). */
 static jv g_rnd32(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)rt; return jnum(f64_from_i64((int64_t)rng_u32())); }
@@ -1660,7 +1667,7 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__resolve", g_resolve, 2); reg_g(rt, "__url", g_url, 0); reg_g(rt, "__nav", g_nav, 2); reg_g(rt, "__rnd32", g_rnd32, 0); reg_g(rt, "__hist", g_hist, 1); reg_g(rt, "__ua", g_ua, 0);
     wcv_js_register(rt);   /* SOMA_526_CANVAS */
     reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
-    reg_g(rt, "__alert", g_alert, 1); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
+    reg_g(rt, "__alert", g_alert, 1); js_def(rt, rt->global, js_intern_c(rt, "__confirm"), jobjv(js_native(rt, "__confirm", g_alert, 1, 1)), 0); js_def(rt, rt->global, js_intern_c(rt, "__prompt"), jobjv(js_native(rt, "__prompt", g_alert, 2, 2)), 0); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */

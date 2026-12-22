@@ -2181,6 +2181,8 @@ static int dyn_scripts_pump(struct wpage *p, uint32_t budget_ms)
 }
 static void host_history(void *ud, int delta) { struct wpage *p = (struct wpage *)ud; p->nav_delta = delta; p->nav_mode = 5; p->nav_pending = 1; }
 static void host_alert(void *ud, const char *msg) { struct wpage *p = (struct wpage *)ud; wu_copy(p->alert_msg, msg, sizeof p->alert_msg); p->alert_pending = 1; }
+static void key_info(int key, const char *utf8, char *name, uint32_t max, int *kc);
+#include "web_dialogo.inc"   /* SOMA_983_DIALOGOS */
 static const char *host_get_cookie(void *ud, char *buf, uint32_t max) { struct wpage *p = (struct wpage *)ud; wn_cookie_header(p->url, buf, max, 1); return buf; }
 static void host_set_cookie(void *ud, const char *c) { struct wpage *p = (struct wpage *)ud; wn_cookie_store_js(p->url, c); }
 static const char *host_storage(void *ud, int local, const char *key, const char *val, int op)
@@ -2295,7 +2297,7 @@ static void host_init(struct wpage *p)
 {
     struct wjs_host *h = &p->host; memset(h, 0, sizeof *h);
     h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate; h->clic = host_clic;
-    h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
+    h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
     h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
