@@ -1,0 +1,21 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>998</title><script src="comun.js"></script><!-- espera 1000 -->
+<style>body{margin:0}.b div{position:absolute;width:180px;height:90px;box-sizing:border-box;border:20px solid red}p{margin:0 0 10px;font:16px/20px "Liberation Sans",Arial;width:180px}</style>
+<div class="b"><div style="left:0;top:0;border-image:linear-gradient(red,blue) 1"></div><div style="left:200px;top:0;border-image:linear-gradient(90deg,#f0f,#0ff) 30 / 10px / 5px"></div>
+<div style="left:400px;top:0;border-image:url(998/rejilla.png) 30"></div><div style="left:600px;top:0;border-image:url(998/rejilla.png) 30 round"></div><div style="left:800px;top:0;border-image:url(998/rejilla.png) 33.34% fill"></div>
+<div style="left:0;top:110px;border-image:none;border-color:green"></div><div style="left:200px;top:110px;border:0;border-bottom:8px solid;border-image:linear-gradient(to right,orange,purple) 1"></div><div style="left:400px;top:110px;border-image:linear-gradient(red,blue) 1;border:20px solid lime"></div></div>
+<div style="position:absolute;top:220px" id="t"><p>although the applications,<sup>[2]</sup> uno</p><p>although the applicat<b>ions</b><i>12</i>3 uno</p><p>although the applicatio<b>ns, </b><sup>[2]</sup> uno</p><p style="width:120px">although <span style="display:inline-block">caja</span>,<sup>[2]</sup> uno</p><p>although the applications-<b>dos</b></p><p>unapalabralarguisimaquenocabe<b>enlalinea</b> y</p><p style="overflow-wrap:break-word">unapalabralarguisimaquenocabe<b>enlalinea</b> y</p><p>although the applic <span style="padding:0 20px">a</span>bc</p></div>
+<script>
+var c = function (s) { return getComputedStyle(document.querySelectorAll('.b div')[4])[s]; };
+IG('calculados', [c('borderImageSlice'), c('borderImageRepeat'), c('borderImageWidth'), c('borderImageOutset')].join('|'), '33.34% fill|stretch|1|0');
+IG('border la quita', getComputedStyle(document.querySelectorAll('.b div')[7]).borderImageSource, 'none');
+var ps = function (x) { try { return JSON.stringify(JSON.parse(x)); } catch (e) { return e.name[0]; } };
+IG('numeros de JSON', ['01', '1.', '-01', '0.', '1e', '-0', '1.5e3', '\f1', '[1,-2.5E-1]'].map(ps).join(' '), 'S S S S S 0 1500 S [1,-0.25]');
+IG('fechas lejanas', [8.64e15, -62198755200000, -1].map(function (t) { return new Date(t).toISOString(); }).join(' '), '+275760-09-13T00:00:00.000Z -000001-01-01T00:00:00.000Z 1969-12-31T23:59:59.999Z');
+IG('leerlas', ['+275760-09-13T00:00:00.000Z', '-000001-01-01T00:00:00Z', '-000000-01-01T00:00:00Z', '2020-13-01'].map(Date.parse).join(' '), '8640000000000000 -62198755200000 NaN NaN');
+var fl = function (v) { var d = document.createElement('div'); d.style.cssText = 'width:480px;' + v; document.body.appendChild(d); var c = getComputedStyle(d); return c.flexBasis + ' ' + c.paddingLeft; };
+IG('un calc largo y anidado', fl('--c:calc(min(480px,1440px) / 48);flex:0 0 calc(calc(var(--c) * 12) + 1px);padding-left:calc(calc(((100px - calc(min(40px, 90px) - calc(calc(min(40px, 90px) / 4) * 2) * 2)) / 2)) * 1 + (0px / 2))'), '121px 50px');
+/* en que linea cae cada trozo (0, 1...): lo pegado pasa entero */
+IG('lineas', [].map.call(document.querySelectorAll('#t p'), function (p) { var y = p.getBoundingClientRect().top; return [].map.call(p.children, function (e) { var r = e.getClientRects()[0]; return Math.floor((r.top + r.height / 2 - y) / 20) + (r.left > 8 ? 'x' : ''); }).join(''); }).join(' '), '1x 1x1x 1x1x 0x0x 1x 0x 1x 1');
+</script>
+<!-- pixeles 5,5,fe0001 90,5,fe0001 5,80,0200fe 90,45,ffffff 203,10,dd23ff 375,60,27d9ff 415,15,7e7e5f 490,8,963232 415,45,329632 560,75,ffffff 612,12,7e7e5f 660,10,ffffff 700,80,ffffff 815,15,7e7e5f 890,45,bdbd9e 5,120,008000 90,155,ffffff 205,196,fb9f05 375,196,84057c 410,150,00ff00 575,195,00ff00 -->
+</html>

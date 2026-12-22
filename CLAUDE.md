@@ -644,6 +644,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   entonces. Ese tipo no sale nunca de ahí: quien lea `vars[i].v` directamente tiene que mirar `VACIA` antes. En
   `web_js_module.c`, los enlaces de un módulo se ponen antes de ejecutar los que importa (`__ins` da el espacio de nombres sin
   ejecutar; `__imp` ejecuta).  <!-- SOMA_997_ENLACES -->
+- **998** lo que va pegado (una palabra y la nota de detrás, «hardware,[2]») pasa junto a la otra línea: `il_pega` mira lo que
+  ocupa hasta el siguiente sitio donde se puede cortar, y `pegado` impide cortar ahí. Un valor de CSS largo no se copia a un
+  búfer corto para mirarlo: así se perdían los `calc()` de `flex`.  <!-- SOMA_998_REMATES -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

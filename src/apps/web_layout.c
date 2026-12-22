@@ -1026,6 +1026,7 @@ struct wil {
     struct wbox *pf[24]; int npf;
     struct wbox *pa[8]; int npa;                  /* SOMA_967: absolutos de bloque: van debajo de la linea en curso */
     int seg_open; uint32_t seg_s, seg_e; int seg_w, seg_x; const struct wii *seg_it;
+    int ix, pega, pegado;                       /* SOMA_998: elemento en curso; lo que ocupa lo que va pegado detras; 1: lo ultimo acaba en una letra (no se corta ahi), 2: en una imagen (solo ante , . ) ) */
 };
 static int grow(void **p, int *cap, int n, size_t sz)
 {
@@ -1193,12 +1194,28 @@ static void il_break_word(struct wil *S, const struct wii *it, uint32_t s, uint3
     S->pend_sp = 0;
 }
 
+/* SOMA_998: lo que ocupa lo que va pegado detras del elemento i, hasta donde se pueda cortar: "hardware,<sup>[2]</sup>" pasa entero a la otra linea */
+static int parte_tras(const char *t, uint32_t e) { uint8_t c = (uint8_t)t[e - 1]; if (c == '-') return 1; if (c < 0x80) return 0; uint32_t p = e - 1, a; while (p && ((uint8_t)t[p] & 0xC0) == 0x80) p--; uint32_t cp = wu_utf8_next(t + p, &a); return ideo(cp) || cp == 0x2014 || cp == 0x200B || cp == 0xAD || cp == 0x2013; }
+static int il_pega(const struct wil *S, int i, int foto)
+{
+    int w = 0; for (int j = i + 1; j < S->b->nitems && j < i + 40; j++) {
+        const struct wii *q = &S->b->items[j]; if (q->type == II_OPEN || q->type == II_CLOSE) { w += hextra_half(q->st, q->type == II_CLOSE); continue; }
+        if (q->type == II_FLOAT || q->type == II_ABS || (q->type == II_TEXT && !q->len)) continue;
+        if (q->type != II_TEXT || q->txt[0] == ' ' || q->txt[0] == '\n') break;
+        uint32_t a, cp = wu_utf8_next(q->txt, &a); int su; if (foto && !no_empieza(cp)) break;
+        if (ideo(cp) || cp == 0x2014 || q->st->word_break == 1) break;
+        uint32_t e = pieza(q->txt, q->len, 0, 0, &su); w += textw(q->st, q->txt, e); if (e < q->len || parte_tras(q->txt, e)) break;
+        foto = 0;
+    }
+    return w > 0 ? w : 0;
+}
 static void il_word(struct wil *S, const struct wii *it, uint32_t s, uint32_t n, int w)
 {
-    int nowrap = il_nowrap(S);
+    int nowrap = il_nowrap(S), pega = S->pega; S->pega = 0; if (w + pega > S->right0 - S->left0) pega = 0;
+    if (S->pegado && S->lhas && !S->pend_sp && !(it->st->word_break && S->lx + w > S->lright)) { uint32_t a, cp = wu_utf8_next(it->txt + s, &a); if (S->pegado == 2 ? no_empieza(cp) : !ideo(cp) && cp != 0x2014) nowrap = 1; }
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
-        if (nowrap || S->lx + sp + w <= S->lright) {
+        if (nowrap || S->lx + sp + w + pega <= S->lright) {
             if (!S->seg_open) { S->lx += sp; S->seg_open = 1; S->seg_s = s; S->seg_x = S->lx; S->seg_w = 0; S->seg_it = it; }
             else { S->seg_w += sp; S->lx += sp; }
             S->seg_e = s + n; S->seg_w += w; S->lx += w; S->lhas = 1; S->pend_sp = S->sp_ya = 0; return;
@@ -1223,13 +1240,14 @@ static void il_text(struct wil *S, const struct wii *it)
             int su; pos = pieza(it->txt, it->len, pos, breakall, &su);
         }
         uint32_t n = pos - s0;
-        if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st); continue; }
+        if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st); S->pegado = 0; continue; }
         if (kind == 1) {
-            if (pre) { il_word(S, it, s0, n, (int)n * sw); }
+            S->pegado = 0; if (pre) { il_word(S, it, s0, n, (int)n * sw); }
             else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st);
             continue;
         }
-        il_word(S, it, s0, n, textw(st, it->txt + s0, n));
+        int fin = pos >= it->len && !breakall && !parte_tras(it->txt, pos); if (fin) S->pega = il_pega(S, S->ix, 0);      /* SOMA_998 */
+        il_word(S, it, s0, n, textw(st, it->txt + s0, n)); S->pegado = fin;
     }
     il_flush_seg(S);
 }
@@ -1245,16 +1263,16 @@ static void il_atom(struct wil *S, const struct wii *it)
             int a, d; txt_metrics(x->st, &a, &d); x->baseline = x->bt + x->pt + a + (x->cont_h - (a + d)) / 2;
         } else x->baseline = x->h;
     } else lay_bfc(L, x);
-    int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S);
+    int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S), pega = il_pega(S, S->ix, 1); if (outer + pega > S->right0 - S->left0) pega = 0;
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
-        if (nowrap || S->lx + sp + outer <= S->lright) break;
+        if (nowrap || S->lx + sp + outer + pega <= S->lright) break;
         if (S->lhas) { il_finish_line(S, 0, it->st); continue; }
         if (il_avoid_floats(S)) continue;
         break;
     }
     int sp = S->lhas ? S->pend_sp : 0;
-    x->x = S->lx + sp + x->ml; S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0;
+    x->x = S->lx + sp + x->ml; S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0; S->pegado = 2;
     int bl = x->baseline >= 0 ? x->baseline : x->h;
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
     if (x->st->vertical_align) { s_va_px = x->st->va_px; va = x->st->vertical_align; vs = S->sp ? S->stk[S->sp - 1].st : S->b->st; }
@@ -1300,11 +1318,13 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
     for (int i = 0; i < b->nitems; i++) {
         const struct wii *it = &b->items[i];
         if (web_stack_left() < 3000) break;
+        S->ix = i;
         switch (it->type) {
         case II_TEXT: il_text(S, it); break;
         case II_OPEN: {
             const struct wstyle *s = it->st; int ml = lenv(&s->margin[3], cw, 0), pl = wmax(0, lenv(&s->padding[3], cw, 0)), bl = s->border_style[3] ? s->border_w[3] : 0;
             if (S->sp < 32) {
+                if ((ml + pl + bl) > 0 && S->lhas && S->pend_sp && !il_nowrap(S)) { int g = il_pega(S, i - 1, 0); if (g <= S->right0 - S->left0 && S->lx + S->pend_sp + g > S->lright) { il_flush_seg(S); il_finish_line(S, 0, s); } }   /* SOMA_998: con su relleno y lo pegado, a la otra linea */
                 if ((ml + pl + bl) > 0 && S->lhas) { if (S->pend_sp) S->sp_ya = 1; S->lx += S->pend_sp; S->pend_sp = 0; }
                 struct went *e = &S->stk[S->sp++]; e->st = s; e->node = it->node; e->x0 = S->lx + ml + (S->lhas ? S->pend_sp : 0); e->first = 1; e->visual = 1;   /* SOMA_967: todos dejan su caja: getBoundingClientRect la necesita */
                 const struct went *pa = S->sp > 1 ? e - 1 : 0; e->rx = pa ? pa->rx : 0; e->ry = pa ? pa->ry : 0;
@@ -2125,10 +2145,12 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
 static void cursor_pinta(struct wpt *P, const struct wbox *b, int x, int y);   /* SOMA_969: web_sel.inc */
 static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf; static int s_capa_prof;   /* web_capas.inc */
 #include "web_fondo.inc"   /* SOMA_965_PINTURA */
+#include "web_bpinta.inc"   /* SOMA_998_REMATES */
 static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct wbox *b, int alpha)   /* SOMA_965: ver anillo() */
 {
     const struct wstyle *s = b->st; int g[4] = { b->bt, b->br, b->bb, b->bl }; uint32_t c[4]; uint8_t est[4]; struct wesq e; esq_pon(&e, s, w, h);
     if (!(g[0] | g[1] | g[2] | g[3]) || w <= 0 || h <= 0) return;
+    if (s->bim && borde_img(P, b, x, y, w, h, g, alpha)) return;          /* SOMA_998 */
     int campo = 1, recto = !e.hay, igual = 1; for (int i = 0; i < 4; i++) { if (s->border_style[i] < 4) campo = 0; est[i] = s->border_style[i] >= 4 ? 1 : s->border_style[i]; c[i] = mul_alpha(s->border_color[i] == 1 ? s->color : s->border_color[i], alpha); if (g[i] && c[i] != c[0]) igual = 0; }
     if (campo) {   /* SOMA_188: borde de control como el tema de Chrome: linea de 1px gris redondeada; el resto del grosor es relleno */
         if (!(c[0] & 0xFFFFFF)) c[0] = mul_alpha(0xFF767676u, alpha);

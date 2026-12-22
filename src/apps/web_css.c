@@ -152,7 +152,7 @@ static int calc_val(const char **pp, const char *end, const struct lctx *cx, str
 static int calc_factor(const char **pp, const char *end, const struct lctx *cx, struct lin *o, int depth)
 {
     const char *p = *pp; while (p < end && wu_isspace(*p)) p++;
-    if (p >= end || depth > 6) return 0;
+    if (p >= end || depth > 30) return 0;      /* SOMA_998: 6 no bastaban (Figma anida 8) */
     if (*p == '(') { p++; if (!calc_val(&p, end, cx, o, depth + 1)) return 0; while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ')') p++; *pp = p; return 1; }
     if (wu_startsi(p, "calc(")) { p += 5; if (!calc_val(&p, end, cx, o, depth + 1)) return 0; while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ')') p++; *pp = p; return 1; }
     if (wu_startsi(p, "min(") || wu_startsi(p, "max(") || wu_startsi(p, "clamp(")) {
@@ -365,7 +365,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
- X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
+ X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(BORDER_IMAGE,"border-image") X(BORDER_IMAGE_SOURCE,"border-image-source") X(BORDER_IMAGE_SLICE,"border-image-slice") X(BORDER_IMAGE_WIDTH,"border-image-width") X(BORDER_IMAGE_OUTSET,"border-image-outset") X(BORDER_IMAGE_REPEAT,"border-image-repeat") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside") \
  X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image") X(MASK_SIZE,"mask-size") X(MASK_POSITION,"mask-position") X(MASK_REPEAT,"mask-repeat") X(MASK_ORIGIN,"mask-origin") X(MASK_CLIP,"mask-clip") X(MASK_COMPOSITE,"mask-composite") X(TEXT_SHADOW,"text-shadow") \
@@ -826,10 +826,10 @@ static void apply_flex(struct actx *a, struct wstyle *st, const char *v, uint32_
     if (is_kw(v, vl, "auto")) { st->flex_grow = 100; st->flex_shrink = 100; st->flex_basis.kind = LK_AUTO; return; }
     st->flex_grow = 0; st->flex_shrink = 100; st->flex_basis.kind = LK_VAL; st->flex_basis.px = 0; st->flex_basis.pct = 0;
     while ((p = next_tok(p, e, &ts, &tl))) {
-        char b[24]; if (tl >= sizeof(b)) continue; memcpy(b, ts, tl); b[tl] = 0;
+        char b[24]; if (tl < sizeof b) { memcpy(b, ts, tl); b[tl] = 0; } else b[0] = 0;      /* SOMA_998: un calc() largo es la base */
         const char *q = b; int32_t nv;
-        if (parse_num(&q, &nv) && *q == 0 && idx < 2) { if (idx == 0) st->flex_grow = (int16_t)(nv / 10); else st->flex_shrink = (int16_t)(nv / 10); idx++; if (idx == 1 && 0) {} continue; }
-        struct wlen l; if (parse_len(ts, tl, &a->lc, &l, 0)) st->flex_basis = l;
+        if (*b && parse_num(&q, &nv) && *q == 0 && idx < 2) { if (idx == 0) st->flex_grow = (int16_t)(nv / 10); else st->flex_shrink = (int16_t)(nv / 10); idx++; if (idx == 1 && 0) {} continue; }
+        struct wlen l; if (parse_len(ts, tl, &a->lc, &l, 0)) { if (l.px < 0 && !l.pct) l.px = 0; st->flex_basis = l; }
     }
 }
 
@@ -856,7 +856,7 @@ int64_t wc_atan2(int64_t y, int64_t x) { return q_atan2(y, x); }   /* 1/1000 de 
 static void an_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, int an);   /* SOMA_964: web_mueve.inc */
 static const char *lista_i(const char *l, int i, uint32_t *n);
 #include "web_pintura.inc"   /* SOMA_965_PINTURA */
-static int ef_pon(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl); static void ef_fija(struct actx *a, struct wstyle *st);
+static int ef_pon(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl); static void ef_fija(struct actx *a, struct wstyle *st); static int bi_pon(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl); static void bi_fija(struct actx *a, struct wstyle *st);
 #include "web_pistas.inc"   /* SOMA_967_MAQUETA */
 static struct wgx *gx_of(struct actx *a, struct wstyle *st)
 {
@@ -994,6 +994,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             default: break;
             }
         }
+        if (prop == PR_BORDER_IMAGE) { memset(st->bi, 0, sizeof st->bi); return; }
+        if (prop >= PR_BORDER_IMAGE_SOURCE && prop <= PR_BORDER_IMAGE_REPEAT) { st->bi[prop - PR_BORDER_IMAGE_SOURCE] = 0; return; }
         if (prop == PR_BOX_SIZING) { st->box_sizing = 0; return; }   /* SOMA_347: valores iniciales que faltaban */
         if (prop == PR_FONT_STYLE) { st->italic = 0; return; }
         if (prop == PR_FONT_WEIGHT) { peso_pon(st, 400); return; }
@@ -1119,7 +1121,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (parse_len(v, vl, &a->lc, &l, 1) && l.kind == LK_VAL && l.px >= 0) st->padding[prop - PR_PADDING_TOP] = l;
         return;
     case PR_BOX_SIZING: st->box_sizing = is_kw(v, vl, "border-box"); return;
-    case PR_BORDER: apply_border_one(a, st, 15, v, vl); return;
+    case PR_BORDER_IMAGE: case PR_BORDER_IMAGE_SOURCE: case PR_BORDER_IMAGE_SLICE: case PR_BORDER_IMAGE_WIDTH: case PR_BORDER_IMAGE_OUTSET: case PR_BORDER_IMAGE_REPEAT: (void)bi_pon(a, st, prop, v, vl); return;   /* SOMA_998 */
+    case PR_BORDER: memset(st->bi, 0, sizeof st->bi); apply_border_one(a, st, 15, v, vl); return;
     case PR_BORDER_TOP: apply_border_one(a, st, 1, v, vl); return;
     case PR_BORDER_RIGHT: apply_border_one(a, st, 2, v, vl); return;
     case PR_BORDER_BOTTOM: apply_border_one(a, st, 4, v, vl); return;
@@ -2114,20 +2117,9 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
             else { w0 = wu_atoi(vs); const char *sp = vs; while (sp < vs + vl && !wu_isspace(*sp)) sp++; w1 = sp < vs + vl ? wu_atoi(sp + 1) : w0; if (w0 <= 0) w0 = 400; if (w1 < w0) w1 = w0; }
         } else if (is_kw(ns, nl, "font-style")) {
             it = (vl >= 6 && (wu_strnieq(vs, "italic", 6) || wu_strnieq(vs, "oblique", 7))) ? 1 : 0;
-        } else if (is_kw(ns, nl, "unicode-range")) {
+        } else if (is_kw(ns, nl, "unicode-range")) {   /* SOMA_998: con comodines (u+00??) tambien */
             /* Google Fonts parte cada familia por escrituras: se carga la que cubre el latin basico (A-z) */
-            latin = 0; rg = vs; rgl = vl;
-            for (const char *r = vs; r < vs + vl; ) {
-                while (r < vs + vl && (wu_isspace(*r) || *r == ',')) r++;
-                if (r + 2 >= vs + vl || (r[0] != 'U' && r[0] != 'u') || r[1] != '+') break;
-                r += 2; uint32_t lo = 0, hi; int nd = 0;
-                while (r < vs + vl && (ff_isx348(*r) || *r == '?')) { lo = lo * 16 + (*r == '?' ? 0 : (uint32_t)wu_hexval(*r)); r++; nd++; }
-                hi = lo;
-                if (r < vs + vl && *r == '-') { r++; hi = 0; while (r < vs + vl && ff_isx348(*r)) { hi = hi * 16 + (uint32_t)wu_hexval(*r); r++; } }
-                if (lo <= 0x41 && hi >= 0x7A) latin = 1;
-                (void)nd;
-                while (r < vs + vl && *r != ',') r++;
-            }
+            rg = vs; rgl = vl; char *t = (char *)kmalloc(vl + 1); if (t) { memcpy(t, vs, vl); t[vl] = 0; latin = wc_rango_tiene(t, 'A') && wc_rango_tiene(t, 'z'); kfree(t); }
         }
     }
     if (!fam[0] || !url) return;
@@ -2706,6 +2698,7 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
 
 #include "web_mueve.inc"   /* SOMA_964_ANIMACIONES */
 #include "web_efes.inc"   /* SOMA_981_EFECTOS */
+#include "web_bimg.inc"   /* SOMA_998_REMATES */
 void wc_anima(struct wcss *c, void (*f)(void *, struct wnode *, struct wstyle *, const struct wstyle *, const struct wstyle *), void *ud) { c->anima = f; c->anima_ud = ud; }
 
 /* SOMA_966: la lista de variables que ven los hijos: sin las que @property declara "inherits: false" */
@@ -2943,7 +2936,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     }
     pst->pse[0] = pst->pse[1] = 0;
     font_resolve(c, pst);        /* SOMA_348_FUENTES_WEB */
-    tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); pi_fija(&a, pst);
+    tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); bi_fija(&a, pst); pi_fija(&a, pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
@@ -3087,7 +3080,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
-    tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); pi_fija(&a, st);
+    tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); bi_fija(&a, st); pi_fija(&a, st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
         if (nini) { static struct wstyle I; I = *st; sort_rules(c, ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); ef_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }

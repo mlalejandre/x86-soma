@@ -2066,6 +2066,10 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "font-weight")) { char t[16]; t[wu_itoa(s->peso, t)] = 0; wu_copy(out, t, max); }
     else if (wu_streq(prop, "font-variation-settings")) fvar_txt(wc_fvar(p->css, s), out, max, 0);
     else if (wu_streq(prop, "font-feature-settings")) fvar_txt(s->frasg ? wc_ftexto(p->css, s->frasg) : 0, out, max, 1);   /* SOMA_996 */
+    else if (wu_starts(prop, "border-image")) {                           /* SOMA_998 */
+        static const char *const N[] = { "source", "slice", "width", "outset", "repeat" }, *const D[] = { "none", "100%", "1", "0", "stretch" };
+        if (!prop[12]) { if (!s->bi[0]) { wu_copy(out, "none", max); return 0; } uint32_t k = 0; for (int i = 0; i < 5; i++) { if (i) k += wu_copy(out + k, i == 2 || i == 3 ? " / " : " ", max - k); k += wu_copy(out + k, s->bi[i] ? s->bi[i] : D[i], max - k); } return 0; }
+        for (int i = 0; i < 5; i++) if (wu_streq(prop + 13, N[i])) { wu_copy(out, s->bi[i] ? s->bi[i] : D[i], max); return 0; } }
     else if (wu_streq(prop, "font-kerning")) wu_copy(out, s->fr_kern ? "none" : "auto", max);
     else if (wu_streq(prop, "font-variant-numeric") || wu_streq(prop, "font-variant-ligatures") || wu_streq(prop, "font-variant-caps")) {
         static const char *const N[] = { "lining-nums", "oldstyle-nums", "proportional-nums", "tabular-nums", "diagonal-fractions", "stacked-fractions", "ordinal", "slashed-zero" }, *const Li[] = { "no-common-ligatures", "discretionary-ligatures", "historical-ligatures", "no-contextual" }; uint32_t k = 0; out[0] = 0;

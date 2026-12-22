@@ -128,7 +128,17 @@ static jv math_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 
 /* ------------------------------ JSON ------------------------------ */
 struct jp { struct jrt *rt; const char *s, *e; int depth; };
-static void jskip(struct jp *p) { while (p->s < p->e && wu_isspace(*p->s)) p->s++; }
+static void jskip(struct jp *p) { while (p->s < p->e && (*p->s == ' ' || *p->s == '\t' || *p->s == '\n' || *p->s == '\r')) p->s++; }
+/* SOMA_998: un numero de JSON: -? (0 | 1-9 cifras) (. cifras)? (e +-? cifras)?; ni 01 ni 1. (hay bibliotecas que lo comprueban y, si no, ponen su propio JSON) */
+static int jnum_vale(const char *s, const char *e)
+{
+    if (s < e && *s == '-') s++;
+    if (s >= e || !wu_isdigit(*s)) return 0;
+    if (*s == '0') s++; else while (s < e && wu_isdigit(*s)) s++;
+    if (s < e && *s == '.') { s++; if (s >= e || !wu_isdigit(*s)) return 0; while (s < e && wu_isdigit(*s)) s++; }
+    if (s < e && (*s == 'e' || *s == 'E')) { s++; if (s < e && (*s == '+' || *s == '-')) s++; if (s >= e || !wu_isdigit(*s)) return 0; while (s < e && wu_isdigit(*s)) s++; }
+    return s >= e || !(wu_isdigit(*s) || *s == '.' || *s == '-' || *s == '+');
+}
 static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->e - p->s)); }
 static jv jval(struct jp *p);
 static jstr *jstring(struct jp *p)
@@ -171,7 +181,7 @@ static jv jval(struct jp *p)
     if (p->e - p->s >= 4 && !memcmp(p->s, "true", 4)) { p->s += 4; return jbool(1); }
     if (p->e - p->s >= 5 && !memcmp(p->s, "false", 5)) { p->s += 5; return jbool(0); }
     if (p->e - p->s >= 4 && !memcmp(p->s, "null", 4)) { p->s += 4; return jnull(); }
-    if (c == '-' || wu_isdigit(c)) { const char *end; char tmp[64]; uint32_t n = 0; while (p->s + n < p->e && n < 63 && (wu_isdigit(p->s[n]) || p->s[n] == '-' || p->s[n] == '+' || p->s[n] == '.' || p->s[n] == 'e' || p->s[n] == 'E')) { tmp[n] = p->s[n]; n++; } tmp[n] = 0; f64 v = f64_parse(tmp, &end); if (!end || end == tmp) jerr(p); p->s += end - tmp; return jnum(v); }
+    if ((c == '-' || wu_isdigit(c)) && jnum_vale(p->s, p->e)) { const char *end; char tmp[64]; uint32_t n = 0; while (p->s + n < p->e && n < 63 && (wu_isdigit(p->s[n]) || p->s[n] == '-' || p->s[n] == '+' || p->s[n] == '.' || p->s[n] == 'e' || p->s[n] == 'E')) { tmp[n] = p->s[n]; n++; } tmp[n] = 0; f64 v = f64_parse(tmp, &end); if (!end || end == tmp) jerr(p); p->s += end - tmp; return jnum(v); }
     jerr(p); return jundef();
 }
 jv js_json_parse(struct jrt *rt, const char *s, uint32_t n)
@@ -292,10 +302,13 @@ static int parse_date(const char *s, int64_t *out)
 {
     const char *p = s; while (wu_isspace(*p)) p++;
     int64_t y = 0, mo = 1, d = 1, h = 0, mi = 0, sec = 0, ms = 0; int tz = 0; int neg = 0; int con_tz = 0;
-    if (wu_isdigit(p[0]) && wu_isdigit(p[1]) && wu_isdigit(p[2]) && wu_isdigit(p[3]) && (p[4] == '-' || p[4] == 0 || p[4] == 'T' || p[4] == '/')) {   /* ISO */
-        y = wu_atoi(p); p += 4;
+    int largo = (*p == '+' || *p == '-') && wu_isdigit(p[1]); for (int i = 1; largo && i < 7; i++) if (!wu_isdigit(p[i])) largo = 0;      /* SOMA_998: +275760-09-13 */
+    if (largo || (wu_isdigit(p[0]) && wu_isdigit(p[1]) && wu_isdigit(p[2]) && wu_isdigit(p[3]) && (p[4] == '-' || p[4] == 0 || p[4] == 'T' || p[4] == '/'))) {   /* ISO */
+        const char *p0; if (largo) { y = wu_atoi(p + 1); if (*p == '-') { if (!y) return 0; y = -y; } p += 7; } else { y = wu_atoi(p); p += 4; }
+        p0 = p;
         if (*p == '-' || *p == '/') { p++; mo = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '-' || *p == '/') { p++; d = wu_atoi(p); while (wu_isdigit(*p)) p++; } }
-        con_tz = s[wu_isspace(*s) ? 5 : 4] != '/' && !((*p == 'T' || *p == ' ') && wu_isdigit(p[1]));
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
+        con_tz = *p0 != '/' && !((*p == 'T' || *p == ' ') && wu_isdigit(p[1])) && (*p0 != '-' || (wu_isdigit(p0[1]) && wu_isdigit(p0[2]) && (p0[3] != '-' || (wu_isdigit(p0[4]) && wu_isdigit(p0[5])))));   /* 2020-1-1, con una cifra, es hora local */
         if (*p == 'T' || *p == ' ') { p++; h = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; mi = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; sec = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '.') { p++; int dg = 0; ms = 0; while (wu_isdigit(*p)) { if (dg < 3) { ms = ms * 10 + (*p - '0'); dg++; } p++; } while (dg++ < 3) ms *= 10; } } } }
         if (*p == 'Z' || *p == 'z') { p++; con_tz = 1; } else if (*p == '+' || *p == '-') { con_tz = 1; neg = *p == '-'; p++; int th = wu_atoi(p); p += 2; if (*p == ':') p++; int tm = wu_atoi(p); tz = (th * 60 + tm) * (neg ? -1 : 1); }
         *out = con_tz ? ms_from_parts(y, mo - 1, d, h, mi, sec, ms) - (int64_t)tz * 60000 : js_zona_a_utc(ms_from_parts(y, mo - 1, d, h, mi, sec, ms)); return 1;   /* SOMA_961: con hora y sin zona, hora local; solo la fecha, UTC */
@@ -353,6 +366,7 @@ static jv date_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 #define DUTC 64
 enum { DG_TIME, DG_YEAR, DG_MONTH, DG_DATE, DG_DAY, DG_HOURS, DG_MIN, DG_SEC, DG_MS, DS_TIME, DS_YEAR, DS_MONTH, DS_DATE, DS_HOURS, DS_MIN, DS_SEC, DS_MS, DT_ISO, DT_TOSTRING, DT_DATESTR, DT_TIMESTR, DT_LOCALE, DT_LOCALEDATE, DT_LOCALETIME, DT_TZO, DT_UTCSTR, DT_JSON };
+static void ano(struct wb *b, int y, int n) { char t[16]; int v = y < 0 ? -y : y, l = wu_itoa(v, t); if (y < 0) wb_addc(b, '-'); else if (n == 6) wb_addc(b, '+'); for (; l < n; n--) wb_addc(b, '0'); wb_addn(b, t, (uint32_t)l); }   /* SOMA_998: los de mas de cuatro cifras y los de antes de Cristo */
 static void p2(struct wb *b, int v) { wb_addc(b, (char)('0' + v / 10 % 10)); wb_addc(b, (char)('0' + v % 10)); }
 /* SOMA_349_NAVEGADOR_MEDIDAS: toLocaleString/DateString/TimeString (y por ellas Intl.DateTimeFormat) con las opciones de ECMA-402: solo los componentes
  * pedidos (weekday, year, month, day, hour, minute, second; numeric, 2-digit, long, short) y hour12. Antes salian siempre la fecha
@@ -449,11 +463,11 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (!valid) { if (magic == DT_ISO) js_throw_err(rt, E_RANGE, "Fecha invalida"); if (magic == DT_JSON) return jnull(); return jstrv(js_intern_c(rt, "Invalid Date")); }
     struct wb b = {0};
     switch (magic) {
-    case DT_ISO: case DT_JSON: { char y[24]; int l = wu_itoa(d.y, y); for (int i = l; i < 4; i++) wb_addc(&b, '0'); wb_addn(&b, y, (uint32_t)l); wb_addc(&b, '-'); p2(&b, d.mo); wb_addc(&b, '-'); p2(&b, d.d); wb_addc(&b, 'T'); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_addc(&b, '.'); wb_addc(&b, (char)('0' + d.ms / 100)); p2(&b, d.ms % 100); wb_addc(&b, 'Z'); break; }
-    case DT_UTCSTR: wb_add(&b, DAY[d.wd]); wb_add(&b, ", "); p2(&b, d.d); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); wb_addint(&b, d.y); wb_addc(&b, ' '); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT"); break;
-    case DT_DATESTR: wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); wb_addint(&b, d.y); break;
+    case DT_ISO: case DT_JSON: { ano(&b, (int)d.y, d.y < 0 || d.y > 9999 ? 6 : 4); wb_addc(&b, '-'); p2(&b, d.mo); wb_addc(&b, '-'); p2(&b, d.d); wb_addc(&b, 'T'); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_addc(&b, '.'); wb_addc(&b, (char)('0' + d.ms / 100)); p2(&b, d.ms % 100); wb_addc(&b, 'Z'); break; }
+    case DT_UTCSTR: wb_add(&b, DAY[d.wd]); wb_add(&b, ", "); p2(&b, d.d); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); ano(&b, (int)d.y, 4); wb_addc(&b, ' '); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT"); break;
+    case DT_DATESTR: wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); ano(&b, (int)d.y, 4); break;
     case DT_TIMESTR: case DT_TOSTRING: {
-        if (magic == DT_TOSTRING) { wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); wb_addint(&b, d.y); wb_addc(&b, ' '); }
+        if (magic == DT_TOSTRING) { wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); ano(&b, (int)d.y, 4); wb_addc(&b, ' '); }
         int m = (int)(zo / 60000), a = m < 0 ? -m : m; p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s);
         wb_add(&b, m < 0 ? " GMT-" : " GMT+"); p2(&b, a / 60); p2(&b, a % 60); wb_add(&b, " ("); wb_add(&b, js_zona_id()); wb_addc(&b, ')'); break; }
     case DT_LOCALE: case DT_LOCALEDATE: case DT_LOCALETIME: dt_locale349(rt, &b, &d, magic, ARG(0), ARG(1)); break;

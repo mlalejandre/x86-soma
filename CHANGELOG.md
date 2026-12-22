@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_997_ENLACES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_998_REMATES -->
+### Seis fallos encontrados comparando webs reales con Chrome (998)
+- figma.com se quedaba en blanco (148 elementos; Chrome, 1.672). Una biblioteca comprueba si el `JSON` y las fechas del navegador siguen la norma y, si no, pone los suyos, que fallaban. SOMA daba por bueno `01` y escribía mal los años de más de cuatro cifras. Ahora se abre y mide de alto lo mismo que en Chrome (8.184 px).
+- También en Figma, la fila de tarjetas de la portada medía cero: su ancho era un `calc()` con ocho niveles y SOMA paraba en seis.
+- Una palabra seguida de una nota o de una negrita ya no se separa de ella al final de la línea. En Wikipedia, las llamadas «[2][3]» se salían de la columna o empezaban línea solas.
+- `border-image` completo: con imagen o degradado, estirado, repetido o ajustado. Se usa mucho para bordes difuminados.
+- Una letra repartida en trozos por `unicode-range` con comodines (`u+00??`), como la de MDN, se quedaba sin cargar.
+- **Cómo se ha comprobado**: la prueba nueva da lo mismo en SOMA y en Chrome (colores en 21 puntos, líneas, fechas y JSON).
+- Detalle: `docs/PARCHE_998_REMATES.md`.
+
+<!-- SOMA_997_ENLACES -->
 ### Lo que un módulo importa es la variable del otro, no una copia (997)
 - SOMA copiaba el valor de cada `import` al empezar. Las herramientas nuevas (Rolldown, Vite 8) reparten el programa en trozos cuyas variables se llenan más tarde, así que el otro trozo se quedaba con «indefinido» y la página se paraba («… no es una función»).
 - Ahora un `import` lee siempre la variable del otro módulo, también si pasa por un tercero. Los módulos que se importan entre sí funcionan como en los demás navegadores: las funciones se pueden usar ya, y leer una constante antes de su línea es un error.

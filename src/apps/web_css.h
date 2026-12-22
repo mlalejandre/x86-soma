@@ -47,6 +47,7 @@ struct wfcol { uint32_t c; struct wlen p; uint8_t hay, sug; };       /* hay: con
 struct wfcapa { uint8_t tipo, norep, modo, clip, ori, fija, repite, lado, circ, ext, n; const char *url; uint32_t cc; int32_t ang;   /* norep: bit0 x, bit1 y; modo: 0 auto, 1 cover, 2 contain, 3 medidas; clip y ori: 0 borde, 1 relleno, 2 contenido, 3 texto */
     struct wlen rx, ry, cx, cy, px, py, sw, sh; struct wfcol col[WF_COL]; };
 struct wfondo { uint32_t n; struct wfcapa c[WF_CAPAS]; };              /* la primera va encima */
+struct wbimg { const struct wfondo *f; struct wlen corte[4], ancho[4], fuera[4]; uint8_t rep[2], lleno; };   /* SOMA_998: border-image (web_bimg.inc) */
 struct wsombra { uint32_t c; int16_t x, y, b, e; uint8_t dentro; };
 struct wsombras { uint32_t n; struct wsombra s[WF_SOM]; };
 /* SOMA_981_EFECTOS (web_efes.inc, web_efecto.inc). v: Q16; en el giro, 1/1000 de grado; en los desenfoques, x e y, 1/16 de pixel */
@@ -145,6 +146,7 @@ struct wstyle {
     /* SOMA_965_PINTURA: background-image, -position, -size, -repeat, -attachment, -origin y -clip como textos; lo que sale de ahi; las sombras;
      * las esquinas ([horizontal, vertical][arriba izq., arriba der., abajo der., abajo izq.]) y outline */
     const char *fo[7]; const struct wfondo *fon; const struct wsombras *som;
+    const char *bi[5]; const struct wbimg *bim;      /* SOMA_998 */
     const char *ef[3], *mk[7]; const struct wfilt *fil, *bdf; const struct wclipf *rec; const struct wfondo *mas; const struct wsombras *tsom; uint8_t mezcla, mk_op;   /* SOMA_981: filter, backdrop-filter, clip-path y mask, escritos; y ya leidos */
     struct wlen rad[2][4];
     int16_t ol_w, ol_off; uint8_t ol_s; uint32_t ol_c, tfill; uint8_t tfill_hay;   /* tfill: -webkit-text-fill-color (se hereda) */
