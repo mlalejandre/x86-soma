@@ -18,7 +18,7 @@ enum { P_STATIC = 0, P_RELATIVE, P_ABSOLUTE, P_FIXED, P_STICKY };
 enum { FL_NONE = 0, FL_LEFT, FL_RIGHT };
 enum { TA_LEFT = 0, TA_CENTER, TA_RIGHT, TA_JUSTIFY };
 enum { WS_NORMAL = 0, WS_NOWRAP, WS_PRE, WS_PRE_WRAP, WS_PRE_LINE };
-enum { VA_BASELINE = 0, VA_TOP, VA_MIDDLE, VA_BOTTOM, VA_SUB, VA_SUPER, VA_TEXT_TOP, VA_TEXT_BOTTOM };
+enum { VA_BASELINE = 0, VA_TOP, VA_MIDDLE, VA_BOTTOM, VA_SUB, VA_SUPER, VA_TEXT_TOP, VA_TEXT_BOTTOM, VA_LARGO };
 enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMAN, LS_UALPHA, LS_UROMAN, LS_DZ, LS_CIERRA, LS_ABRE };   /* los 4 ultimos: SOMA_972 */
 enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY };
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
@@ -73,13 +73,16 @@ SVPLIST(X)
     SVP_N };
 struct wsvgp { const char *v[SVP_N]; };
 struct wmzb { char *p; uint32_t cap; };                                 /* SOMA_987 (web_trazo.inc) */
+enum { PT_BOTON = 0, PT_CARRIL, PT_ARCHIVO, PT_MARCA, PT_SELEC, PT_BARRA, PT_BARRA_B, PT_PROG, PT_PROG_V, PT_N };   /* SOMA_990 (web_partes.inc) */
 struct wstyle {
+    uint16_t par[PT_N];           /* SOMA_990: el estilo de cada parte del control (wc_parte), 0 = no tiene */
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
     uint8_t text_transform;       /* 0 none, 1 upper, 2 lower, 3 capitalize */
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;
     uint8_t flex_dir;             /* 0 row, 1 row-rev, 2 col, 3 col-rev */
     uint8_t flex_wrap, justify, align_items, align_self, align_content;
+    int16_t va_px;                /* SOMA_990: vertical-align en px (VA_LARGO): lo que sube */
     int16_t bw_e[4];              /* SOMA_989: border-width tal como se pidio (3 si no); border_w es 0 sin estilo */
     uint8_t border_style[4];      /* 0 none, 1 solid, 2 dashed, 3 dotted */
     uint8_t border_collapse, text_overflow, word_break, bg_repeat, bg_size_mode, opacity;
@@ -241,4 +244,5 @@ void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, c
 void wc_amb_vacia(struct wcss *c); void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde); int wc_amb_viva(const struct wcss *c, uint32_t id); int wc_amb_muertas(struct wcss *c, int quita); void wc_amb_act(struct wcss *c, uint32_t id);   /* SOMA_986 (web_ambito.inc) */
 extern struct wmzb *wc_mz_buf; void wc_est_copia(struct wstyle *o, struct wsvgp *sv, const struct wstyle *s); void wc_svp_atributos(struct wcss *c, struct wnode *n, struct wstyle *st); int wc_svp_calculado(const struct wnode *n, const char *prop, char *out, uint32_t max);   /* SOMA_987 */
 int wc_txt_mezcla(const char *nom, const char *a, const char *b, const struct wstyle *st, int64_t t, struct wb *o); const char *wc_svp_defecto(const char *nom);
+const struct wstyle *wc_parte(const struct wcss *c, const struct wstyle *st, int k); const char *wc_parte_txt(const struct wcss *c, const struct wstyle *st, int k);   /* SOMA_990 */
 #endif

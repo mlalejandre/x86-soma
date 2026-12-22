@@ -56,7 +56,8 @@ static int sticky_dx(const struct wbox *b, int x, int xi, int xf)
     if (d < 0 && ini > d) d = ini < 0 ? ini : 0;
     return d;
 }
-static int barra_se_ve(const struct wbox *b, int eje) { const struct wstyle *s = b->st; return !s->sin_barra && (eje ? box_scrollx_max(b) > 0 && s->overflow_x == 2 : box_scroll_max(b) > 0 && s->overflow_y == 2); }
+static const struct wcss *s_bcss;                                       /* SOMA_990: para ::-webkit-scrollbar */
+static int barra_se_ve(const struct wbox *b, int eje) { const struct wstyle *s = b->st, *k = wc_parte(s_bcss, s, PT_BARRA); if (k && (k->display == D_NONE || ((eje ? k->height : k->width).kind == LK_VAL && !(eje ? k->height : k->width).px && !(eje ? k->height : k->width).pct))) return 0; return !s->sin_barra && (eje ? box_scrollx_max(b) > 0 && s->overflow_x == 2 : box_scroll_max(b) > 0 && s->overflow_y == 2); }
 /* la barra de b: el sitio del boton en su eje (0: a lo alto), contado desde el borde de dentro */
 static void barra_mide(const struct wbox *b, int eje, int *largo, int *boton, int *en)
 {
@@ -67,7 +68,7 @@ static void barra_mide(const struct wbox *b, int eje, int *largo, int *boton, in
 }
 static void barras_pinta(struct wpt *P, const struct wbox *b, int x, int y)
 {
-    int l, q, e, c = b->st->barra_c ? (int)b->st->barra_c : 0x66808080;
+    s_bcss = P->L->css; const struct wstyle *k = wc_parte(s_bcss, b->st, PT_BARRA_B); int l, q, e, c = b->st->barra_c ? (int)b->st->barra_c : k && k->bg_color >> 24 ? (int)k->bg_color : 0x66808080;
     for (int eje = 0; eje < 2; eje++) if (barra_se_ve(b, eje)) {
         barra_mide(b, eje, &l, &q, &e); int g = b->st->barra_fina ? 3 : 5;
         if (eje) rrect(P, x + b->bl + e + 1, y + b->h - b->bb - g - 2, q - 2, g, g / 2, (uint32_t)c); else rrect(P, x + b->w - b->br - g - 2, y + b->bt + e + 1, g, q - 2, g / 2, (uint32_t)c);
@@ -76,7 +77,7 @@ static void barras_pinta(struct wpt *P, const struct wbox *b, int x, int y)
 /* hay una barra bajo el punto (de la pagina)? Da su caja; *eje, y *toma: por donde se coge el boton (-1: fuera del boton) */
 struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma)
 {
-    struct wbox *b = 0; struct wnode *n = wl_hit(L, px, py, 0, &b); while (n && (n->type != WN_ELEM || !n->box)) n = n->parent;
+    s_bcss = L->css; struct wbox *b = 0; struct wnode *n = wl_hit(L, px, py, 0, &b); while (n && (n->type != WN_ELEM || !n->box)) n = n->parent;
     if (!b && n) b = n->box;
     for (int g = 0; b && b != L->root && g < 100; g++, b = (b->flags & BF_ABS) && b->abs_cb ? b->abs_cb : b->parent) for (int k = 0; k < 2; k++) if (b->st && !(b->flags & BF_ANON) && b->node && barra_se_ve(b, k)) {
         int x, y, fijo = 0, l, q, e; caja_pos(L, b, L->scroll_y, &x, &y, &fijo, 0); if (fijo) { x += L->scroll_x; y += L->scroll_y; }

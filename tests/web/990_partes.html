@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset=utf-8><title>990 partes</title><script src=comun.js></script>
+<style>body{margin:0;font:16px Arial} #r{-webkit-appearance:none;appearance:none;display:block;margin:0;width:200px;height:20px;background:none} #r::-webkit-slider-runnable-track{height:6px;background:#ddd} #r::-webkit-slider-thumb{-webkit-appearance:none;width:40px;height:20px;background:teal;margin-top:-7px}
+#f::file-selector-button{padding:10px;border:0;font-size:16px;line-height:20px} li::marker{color:red} #i{display:inline-block;width:10px;height:10px;background:red} #x{color:rgb(1,2,3)} .b{border:1px solid currentColor} .c{color:rgb(9,9,9)!important}
+.d{display:inline-block} .m{margin-left:16px} p::selection{color:red}</style>
+<input type=range id=r value=0><div><i id=i style="vertical-align:-4px"></i><span id=t>a</span></div><div><i id=i2 style="display:inline-block;width:10px;height:10px;vertical-align:50%"></i><span id=t2>a</span></div>
+<div id=x><div class="b c" id=b></div><div class=c id=b2 style="border:1px solid;border-top-color:currentColor"></div></div><div class=d id=e1><a>uno</a> <a class=m> dos</a></div><br><div class=d id=e2><a>uno</a> <a class=m>dos</a></div>
+<input type=file id=f><ul><li>x</ul><p>y</p>
+<script>
+var q = function (e) { return e.getBoundingClientRect(); }, g = function (e, k) { return getComputedStyle(e)[k]; };
+IG('sube y baja', [Math.round(q(i).bottom - q(i2).bottom - (q(i.parentNode).top - q(i2.parentNode).top)) > 4, g(i, 'verticalAlign')], [true, '-4px']);
+IG('currentColor al final', [g(b, 'borderTopColor'), g(b2, 'borderTopColor'), g(b2, 'borderLeftColor')], ['rgb(9, 9, 9)', 'rgb(9, 9, 9)', 'rgb(9, 9, 9)']);
+T('los blancos se juntan', Math.abs(q(e1).width - q(e2).width) < 1 && q(e1).height == q(e2).height); T('archivo: crece con su boton', q(f).height >= 38);
+A('deslizador con su boton', async function () { await ORDEN('c 180 10'); IG('tope: medio boton', r.value, '100'); await ORDEN('c 100 10'); IG('mitad', r.value, '50'); await ORDEN('d 100 10 60 10'); IG('arrastra', r.value, '25'); });
+</script>

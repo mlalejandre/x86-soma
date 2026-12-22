@@ -90,6 +90,7 @@ int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);
 /* SOMA_181: desplaza la caja con overflow bajo (px,py) (coordenadas de pagina); 1 si consumio el gesto */
+int wl_rango_boton(const struct wlay *L, const struct wnode *n);   /* SOMA_990 */
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy); int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje);
 struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma); int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, int py); int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);   /* SOMA_988 (web_desplaza.inc) */
 uint32_t wl_inner_gen(const struct wlay *L);

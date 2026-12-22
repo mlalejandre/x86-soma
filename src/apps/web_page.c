@@ -1884,7 +1884,7 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "white-space")) { wu_copy(out, s->white_space < 5 ? WS[s->white_space] : "normal", max); return 0; }
     if (wu_streq(prop, "text-transform")) { wu_copy(out, s->text_transform < 4 ? TT[s->text_transform] : "none", max); return 0; }
     if (wu_streq(prop, "letter-spacing")) { if (!s->letter_sp) wu_copy(out, "normal", max); else fmt_px(s->letter_sp, out, max); return 0; }
-    if (wu_streq(prop, "vertical-align")) { wu_copy(out, s->vertical_align < 8 ? VA[s->vertical_align] : "baseline", max); return 0; }
+    if (wu_streq(prop, "vertical-align")) { if (s->vertical_align == VA_LARGO) { fmt_px(s->va_px, out, max); return 0; } wu_copy(out, s->vertical_align < 8 ? VA[s->vertical_align] : "baseline", max); return 0; }
     if (wu_streq(prop, "list-style-type")) { wu_copy(out, s->list_style < 8 ? LST[s->list_style] : "disc", max); return 0; }
     if (wu_streq(prop, "pointer-events")) { wu_copy(out, s->no_ptr ? "none" : "auto", max); return 0; }
     if (wu_streq(prop, "clear")) { wu_copy(out, s->clear == 1 ? "left" : s->clear == 2 ? "right" : s->clear == 3 ? "both" : "none", max); return 0; }

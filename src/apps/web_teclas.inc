@@ -26,7 +26,7 @@ static int rango_pon(struct wpage *p, struct wnode *n, int64_t v, int64_t lo, in
 static void rango_en(struct wpage *p, struct wnode *n, int px)
 {
     struct wlcaja c; int64_t lo, hi, st; if (!p->lay || !wl_caja(p->lay, n, 0, 0, &c) || !n->box) return;
-    int a = n->box->bl + n->box->pl + 8, w = c.w - 2 * a, x = px - c.x - a; if (w < 1) return;
+    int a = n->box->bl + n->box->pl + wl_rango_boton(p->lay, n) / 2, w = c.w - 2 * a, x = px - c.x - a; if (w < 1) return;
     if (x < 0) x = 0;
     if (x > w) x = w;
     num_lim(n, 1, &lo, &hi, &st);

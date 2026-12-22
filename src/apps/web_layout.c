@@ -127,6 +127,7 @@ static int edisp(const struct wnode *n)
     return d;
 }
 /* SOMA_972 (web_campo.inc) */
+static void txt_metrics(const struct wstyle *st, int *a, int *d); struct wpt; static void parte_pinta(struct wpt *P, const struct wstyle *s, int x, int y, int w, int h, int alpha);
 struct cmp_lin; static const struct cmp_lin *campo_lineas(const struct wnode *n, const char *t, int cw); static int campo_filas(const struct wnode *n, const char *t, int cw);
 static int campo_alto(const struct wbox *b); static int lista_alto(const struct wbox *b); static void lista_mide(struct wnode *n, const struct wstyle *s, int *w, int *h); static int fecha_ancho(int tipo, const struct wstyle *s);
 static int is_replaced(const struct wnode *n)
@@ -669,7 +670,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_BTN_INPUT: { const char *t = wl_ctl_text(n); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
     case CTL_RANGE: nw = 129; nh = 16; break;
     case CTL_COLOR: nw = 38; nh = 15; break;
-    case CTL_FILE: nw = 260; nh = lh; break;                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
+    case CTL_FILE: { const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); nw = 260; nh = lh; if (k) { int a, d; txt_metrics(k, &a, &d); int q = a + d + lenv(&k->padding[0], 0, 0) + lenv(&k->padding[2], 0, 0) + k->border_w[0] + k->border_w[2] + lenv(&k->margin[0], 0, 0) + lenv(&k->margin[2], 0, 0); if (q > nh) nh = q; nw = textw(k, wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", wd_attr(n, "multiple") ? 15 : 14) + lenv(&k->padding[1], 0, 0) + lenv(&k->padding[3], 0, 0) + k->border_w[1] + k->border_w[3] + lenv(&k->margin[1], 0, 0) + lenv(&k->margin[3], 0, 0) + textw(s, "Ning\303\272n archivo seleccionado", 28) + 2; } break; }                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
     case CTL_SELECT: {
         struct wnode *o[1024]; int c = 0, mx = 0; opt_collect(n, o, &c, 1024);
         for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
@@ -1013,7 +1014,7 @@ struct went { const struct wstyle *st; struct wnode *node; int x0, first, visual
 struct wldeco { int rx, ry, sh; int x0, x1, depth; const struct wstyle *st; struct wnode *node; uint8_t first, last; };
 struct wil {
     struct wlay *L; struct wbox *b; struct wctx *cx;
-    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr;
+    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, sp_ya;   /* sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
     int asc, dsc, tbh, last_base, indent;
     struct wfrag *fr; int nfr, capfr, fs;
     int ending;                                  /* SOMA_248_DOC: cerrando el bloque (ultima linea: no se justifica) */
@@ -1037,18 +1038,20 @@ static void txt_metrics(const struct wstyle *st, int *a, int *d)
     int px = st->font_px, fa = asc_de(st), fd = dsc_de(st), lh = wc_line_px(st); (void)px;
     int lead = lh - (fa + fd); *a = fa + (lead >> 1); *d = lh - *a;
 }
+static int s_va_px;
 static int va_shift(int va, const struct wstyle *vs, int asc, int dsc)
 {
     switch (va) {
     case VA_SUB: return -(vs->font_px / 5 + 1);                       /* SOMA_967: vs es el de fuera, como en Chrome */
     case VA_SUPER: return vs->font_px / 3 + 1;
+    case VA_LARGO: return s_va_px;                                       /* SOMA_990: vertical-align: -3px */
     case VA_MIDDLE: { int xh = vs->font_px * 5 / 9; return xh / 2 - (asc - dsc) / 2; }
     default: return 0;
     }
 }
 static void eff_va(struct wil *S, int *va, const struct wstyle **vs)
 {
-    for (int i = S->sp - 1; i >= 0; i--) if (S->stk[i].st->vertical_align) { *va = S->stk[i].st->vertical_align; *vs = i ? S->stk[i - 1].st : S->b->st; return; }
+    for (int i = S->sp - 1; i >= 0; i--) if (S->stk[i].st->vertical_align) { s_va_px = S->stk[i].st->va_px; *va = S->stk[i].st->vertical_align; *vs = i ? S->stk[i - 1].st : S->b->st; return; }
     *va = 0; *vs = S->b->st;
 }
 static int va_is_tb(int va) { return va == VA_TOP || va == VA_BOTTOM || va == VA_TEXT_TOP || va == VA_TEXT_BOTTOM; }
@@ -1065,7 +1068,7 @@ static void il_start_line(struct wil *S)
     if (r != BIG) S->lright = wmin(S->lright, r - S->cx->ox);
     if (S->lright < S->lleft) S->lright = S->lleft;
     if (S->first_line) S->lleft += S->indent;
-    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = 0; S->spfr = 0; S->asc = S->dsc = S->tbh = 0;
+    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = 0; S->asc = S->dsc = S->tbh = 0;
     S->fs = S->nfr; S->nla = 0; S->nld = 0;
     for (int i = 0; i < S->sp; i++) { S->stk[i].x0 = S->lx; }
 }
@@ -1197,12 +1200,12 @@ static void il_word(struct wil *S, const struct wii *it, uint32_t s, uint32_t n,
         if (nowrap || S->lx + sp + w <= S->lright) {
             if (!S->seg_open) { S->lx += sp; S->seg_open = 1; S->seg_s = s; S->seg_x = S->lx; S->seg_w = 0; S->seg_it = it; }
             else { S->seg_w += sp; S->lx += sp; }
-            S->seg_e = s + n; S->seg_w += w; S->lx += w; S->lhas = 1; S->pend_sp = 0; return;
+            S->seg_e = s + n; S->seg_w += w; S->lx += w; S->lhas = 1; S->pend_sp = S->sp_ya = 0; return;
         }
         if (S->lhas) { il_flush_seg(S); il_finish_line(S, 0, it->st); continue; }
         if (il_avoid_floats(S)) continue;
         if (w > S->right0 - S->left0 && it->st->word_break) { il_break_word(S, it, s, n); return; }
-        S->seg_open = 1; S->seg_s = s; S->seg_x = S->lx; S->seg_w = 0; S->seg_it = it; S->seg_e = s + n; S->seg_w = w; S->lx += w; S->lhas = 1; S->pend_sp = 0; return;
+        S->seg_open = 1; S->seg_s = s; S->seg_x = S->lx; S->seg_w = 0; S->seg_it = it; S->seg_e = s + n; S->seg_w = w; S->lx += w; S->lhas = 1; S->pend_sp = S->sp_ya = 0; return;
     }
 }
 
@@ -1219,10 +1222,10 @@ static void il_text(struct wil *S, const struct wii *it)
             int su; pos = pieza(it->txt, it->len, pos, breakall, &su);
         }
         uint32_t n = pos - s0;
-        if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas) S->pend_sp = sp_carry(&S->spfr, st); continue; }
+        if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st); continue; }
         if (kind == 1) {
             if (pre) { il_word(S, it, s0, n, (int)n * sw); }
-            else if (S->lhas) S->pend_sp = sp_carry(&S->spfr, st);
+            else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st);
             continue;
         }
         il_word(S, it, s0, n, textw(st, it->txt + s0, n));
@@ -1237,7 +1240,7 @@ static void il_atom(struct wil *S, const struct wii *it)
     size_block_w(L, x, S->cw, cbh, 1); x->cbh = cbh;
     if (x->kind == BK_REPL) {
         x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb;
-        if (x->ctl == CTL_TEXT || x->ctl == CTL_PASSWORD || x->ctl == CTL_BTN_INPUT || x->ctl == CTL_SELECT || x->ctl == CTL_TEXTAREA) {
+        if (x->ctl == CTL_TEXT || x->ctl == CTL_PASSWORD || x->ctl == CTL_BTN_INPUT || x->ctl == CTL_SELECT || x->ctl == CTL_FILE || x->ctl == CTL_TEXTAREA) {
             int a, d; txt_metrics(x->st, &a, &d); x->baseline = x->bt + x->pt + a + (x->cont_h - (a + d)) / 2;
         } else x->baseline = x->h;
     } else lay_bfc(L, x);
@@ -1250,10 +1253,10 @@ static void il_atom(struct wil *S, const struct wii *it)
         break;
     }
     int sp = S->lhas ? S->pend_sp : 0;
-    x->x = S->lx + sp + x->ml; S->lx += sp + outer; S->lhas = 1; S->pend_sp = 0;
+    x->x = S->lx + sp + x->ml; S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0;
     int bl = x->baseline >= 0 ? x->baseline : x->h;
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
-    if (x->st->vertical_align) { va = x->st->vertical_align; vs = S->sp ? S->stk[S->sp - 1].st : S->b->st; }
+    if (x->st->vertical_align) { s_va_px = x->st->va_px; va = x->st->vertical_align; vs = S->sp ? S->stk[S->sp - 1].st : S->b->st; }
     int asc = bl + x->mt, dsc = x->h - bl + x->mb, sh = va_is_tb(va) ? 0 : va_shift(va, vs, asc, dsc);
     if (grow((void **)&S->la, &S->capla, S->nla, sizeof(*S->la))) { struct wlat *a = &S->la[S->nla++]; a->bx = x; a->asc = asc; a->dsc = dsc; a->va = va; a->sh = sh; }
     il_account(S, asc, dsc, va, sh);
@@ -1301,7 +1304,7 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
         case II_OPEN: {
             const struct wstyle *s = it->st; int ml = lenv(&s->margin[3], cw, 0), pl = wmax(0, lenv(&s->padding[3], cw, 0)), bl = s->border_style[3] ? s->border_w[3] : 0;
             if (S->sp < 32) {
-                if ((ml + pl + bl) > 0 && S->lhas) { S->lx += S->pend_sp; S->pend_sp = 0; }
+                if ((ml + pl + bl) > 0 && S->lhas) { if (S->pend_sp) S->sp_ya = 1; S->lx += S->pend_sp; S->pend_sp = 0; }
                 struct went *e = &S->stk[S->sp++]; e->st = s; e->node = it->node; e->x0 = S->lx + ml + (S->lhas ? S->pend_sp : 0); e->first = 1; e->visual = 1;   /* SOMA_967: todos dejan su caja: getBoundingClientRect la necesita */
                 const struct went *pa = S->sp > 1 ? e - 1 : 0; e->rx = pa ? pa->rx : 0; e->ry = pa ? pa->ry : 0;
                 if (s->position == P_RELATIVE) { e->rx += s->left.kind == LK_VAL ? lenv(&s->left, cw, 0) : s->right.kind == LK_VAL ? -lenv(&s->right, cw, 0) : 0; e->ry += s->top.kind == LK_VAL && !s->top.pct ? s->top.px : s->bottom.kind == LK_VAL && !s->bottom.pct ? -s->bottom.px : 0; }
@@ -2176,7 +2179,10 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     const struct wstyle *s = b->st; if (s->list_style == LS_NONE || s->list_inside) return;
     int px = s->font_px, fb = first_baseline(b, 0); if (fb < 0) fb = b->pt + b->bt + asc_de(s);
-    int base = y + fb; uint32_t col = mul_alpha(s->color, alpha);
+    const struct wstyle *k = wc_parte(P->L->css, s, PT_MARCA); const char *mt = wc_parte_txt(P->L->css, s, PT_MARCA);   /* SOMA_990: ::marker */
+    if (k && k->font_px != s->font_px) px = k->font_px;
+    int base = y + fb; uint32_t mc = k ? k->color : s->color, col = mul_alpha(mc, alpha);
+    if (mt) { int w = textw(k, mt, wu_strlen(mt)); wf_draw(x - w, base, mt, wu_strlen(mt), px, mc & 0xFFFFFF, fontfl(k), (int)(col >> 24)); return; }
     int right = x - px / 3 - 2; if (s->list_inside) right = x + b->bl + b->pl - 2;
     if (s->list_style == LS_DISC || s->list_style == LS_CIRCLE || s->list_style == LS_SQUARE) {
         int d = wmax(5, px * 3 / 8), cx_ = right - d - px / 8, cy_ = base - px * 3 / 10 - d / 2 - 1;
@@ -2193,7 +2199,7 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     }
     (void)marca_num(s, n, t);
     int len = wu_strlen(t); t[len++] = '.'; t[len] = 0;
-    int w = textw(s, t, len); wf_draw(right - w, base, t, len, px, s->color & 0xFFFFFF, fontfl(s), alpha);
+    const struct wstyle *ms = k ? k : s; int w = textw(ms, t, len); wf_draw(right - w, base, t, len, px, mc & 0xFFFFFF, fontfl(ms), (int)(col >> 24));
 }
 
 #include "web_svgdom.inc"   /* SOMA_979_SVG */
@@ -2305,15 +2311,18 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         clip_apply(P);
         if (!s->sin_ap) { int ax = cx_ + cw - 11, ay = cy_ + ch / 2 - 2; for (int i = 0; i < 4; i++) { fillr(P, ax + i, ay + i, 2, 1, col); fillr(P, ax + 7 - i, ay + i, 2, 1, col); } }
         break; }
-    case CTL_RANGE: if (!s->sin_ap) pinta_rango(P, b, cx_, cy_, cw, ch, disabled, alpha); break;
+    case CTL_RANGE: pinta_rango(P, b, cx_, cy_, cw, ch, disabled, alpha); break;
     case CTL_COLOR: { const char *v = n->value ? n->value : wd_attr(n, "value"); rrect(P, cx_, cy_, cw, ch, 2, mul_alpha(parse_hex_attr(v), alpha)); break; }
     case CTL_FILE: {
-        /* SOMA_823_SUBIR: en espanol, como Chrome en espanol, y con lo elegido */
-        const char *bt = wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo"; int bw = textw(s, bt, wu_strlen(bt)) + 14;
-        const char *el = n->value && n->value[0] ? n->value : "Ning\303\272n archivo seleccionado";
-        fillr(P, cx_, cy_, bw, ch, mul_alpha(0xFFE9EAEDu, alpha)); wf_draw(cx_ + 7, cy_ + (ch - (asc + dsc)) / 2 + asc, bt, wu_strlen(bt), px, 0x222222, fl, alpha);
+        /* SOMA_823_SUBIR: en espanol, como Chrome en espanol, y con lo elegido. SOMA_990: el boton, con ::file-selector-button */
+        const char *bt = wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", *el = n->value && n->value[0] ? n->value : "Ning\303\272n archivo seleccionado";
+        const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); if (!k) k = s;
+        int tw_ = textw(k, bt, wu_strlen(bt)), pl = lenv(&k->padding[3], cw, 0) + k->border_w[3], bw = tw_ + pl + lenv(&k->padding[1], cw, 0) + k->border_w[1], ka, kd; txt_metrics(k, &ka, &kd); int bh = ka + kd + lenv(&k->padding[0], cw, 0) + lenv(&k->padding[2], cw, 0) + k->border_w[0] + k->border_w[2];
+        int bx = cx_ + lenv(&k->margin[3], cw, 0), by = cy_ + wmax(0, ch - bh) / 2 + (k->margin[0].kind == LK_VAL && k->margin[0].px < 0 ? k->margin[0].px : 0), ta = by + k->border_w[0] + lenv(&k->padding[0], cw, 0) + ka;
+        if (k != s) parte_pinta(P, k, bx, by, bw, bh, alpha);
+        uint32_t kc = mul_alpha(k->color, alpha); wf_draw(bx + pl, ta, bt, wu_strlen(bt), k->font_px, kc & 0xFFFFFF, fontfl(k), (int)(kc >> 24));
         struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, wmax(ch, 1));
-        wf_draw(cx_ + bw + 8, cy_ + (ch - (asc + dsc)) / 2 + asc, el, wu_strlen(el), px, n->value && n->value[0] ? 0x222222 : 0x666666, fl, alpha);
+        wf_draw(bx + bw + lenv(&k->margin[1], cw, 0), wmax(cy_ + (ch - (asc + dsc)) / 2 + asc, 0), el, wu_strlen(el), px, col & 0xFFFFFF, fl, (int)(col >> 24));
         clip_apply(P); break; }
     default:
         if (n->tag == WT_VIDEO || n->tag == WT_AUDIO || n->tag == WT_IFRAME) {
@@ -2339,6 +2348,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     paint_ctl0(P, b, x, y, alpha); if (r.px) { clip_apply(P); rec_saca(&r); }
 }
 
+static int s_sel_x0, s_sel_x1; static uint32_t s_sel_c;             /* SOMA_990: lo seleccionado del trozo que se pinta y su color de letra (0: el suyo) */
 static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_818_SELECCION */
 static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_830_BUSCAR */
 static void sombra_texto(struct wpt *P, const struct wstyle *s, const struct wfrag *f, int x, int by, int alpha);   /* web_efecto.inc */
@@ -2376,6 +2386,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
         if (f->node && !s_solo_texto && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
+        s_sel_c = 0;
         if (f->node && !s_solo_texto && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
         int last_on_line = i + 1 >= b->nfrags || b->frags[i + 1].y != f->y;
         if ((ell && f->x + f->w > limit) || (f->y == clamp_y && last_on_line)) {
@@ -2403,6 +2414,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
             }
         } else
         wf_draw(x + f->x, by, f->txt, f->len, s->font_px, tc & 0xFFFFFF, fontfl(s), (int)(((tc >> 24) * (uint32_t)alpha) / 255));
+        if (s_sel_c) { struct wpt Q = *P; clip_isect(&Q, s_sel_x0, by - f->asc, s_sel_x1 - s_sel_x0, f->asc + f->dsc); if (Q.cx0 < Q.cx1 && Q.cy0 < Q.cy1) wf_draw(x + f->x, by, f->txt, f->len, s->font_px, s_sel_c & 0xFFFFFF, fontfl(s), (int)(s_sel_c >> 24)); clip_apply(P); }
         if (s->text_decor) {
             int th = wmax(1, s->font_px / 14); uint32_t c = mul_alpha(tc, alpha);
             if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, f->w, th, c);
@@ -2990,7 +3002,7 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (!ok || !sw_frag_sel(P->L->d, f, fo, &lo, &hi)) return;
     int x0 = lo ? textw(f->st, f->txt, lo) : 0, x1 = hi >= f->len ? f->w : textw(f->st, f->txt, hi);
     if (hi >= f->len && f + 1 < b->frags + b->nfrags && f[1].y == f->y && f[1].node && (f[1].node->flags & WNF_SEL) && f[1].x > f->x + f->w && f[1].x - f->x - f->w < f->st->font_px) x1 = f[1].x - f->x;   /* SOMA_969: el blanco entre dos trozos */
-    if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, SEL_FONDO);
+    if (x1 > x0) { const struct wstyle *k = wc_parte(P->L->css, f->st, PT_SELEC); fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, k && k->bg_color >> 24 ? k->bg_color : SEL_FONDO); s_sel_x0 = x + x0; s_sel_x1 = x + x1; s_sel_c = k && k->color != 1 ? k->color : 0; }   /* SOMA_990: ::selection */
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
 struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; struct wnode *dentro; int lectura; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */

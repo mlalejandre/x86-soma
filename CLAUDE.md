@@ -618,6 +618,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `box_scrollx` (ancho); lo que se sale de una caja lo mide `mide_desplaza` al acabar de maquetar  <!-- SOMA_988_DESPLAZA -->
 - **989** una `url("...")` de una hoja se copia tal cual (puede llevar `\"` y ser larguísima); solo se rehace si es relativa
   (`css_absolutize`)  <!-- SOMA_989_RETOQUES -->
+- **990** el estilo de una parte (`::-webkit-slider-thumb`, `::marker`...) se pide con `wc_parte` al pintar y no se guarda: se
+  rehace en cada cálculo de estilos y lo comparten muchos nodos  <!-- SOMA_990_PARTES -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

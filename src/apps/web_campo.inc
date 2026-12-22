@@ -195,6 +195,9 @@ static void pinta_barra(struct wpt *P, const struct wbox *b, int x, int y, int a
 {
     const struct wnode *n = b->node; int w = b->w, h = b->h, prog = n->tag == WT_PROGRESS, mx = milesimas(wd_attr(n, "max"), 1000), mn = prog ? 0 : milesimas(wd_attr(n, "min"), 0), v = milesimas(wd_attr(n, "value"), prog ? -1 : 0);
     if (mx <= mn) mx = mn + 1;
+    { const struct wstyle *pb = wc_parte(P->L->css, b->st, PT_PROG), *pv = wc_parte(P->L->css, b->st, PT_PROG_V);   /* SOMA_990 */
+      if (b->st->sin_ap && (pb || pv)) { int ix = x + b->bl + b->pl, iy = y + b->bt + b->pt, iw = w - b->bl - b->br - b->pl - b->pr, ih = h - b->bt - b->bb - b->pt - b->pb; if (pb) parte_pinta(P, pb, ix, iy, iw, ih, alpha);
+          int q = (int)((int64_t)iw * wmax(0, wclamp(v, mn, mx) - mn) / (mx - mn)); if (pv) parte_pinta(P, pv, ix, iy, q, ih, alpha); else fillr(P, ix, iy, q, ih, mul_alpha(b->st->acento ? b->st->acento : 0xFF008000u, alpha)); return; } }
     if (b->st->sin_ap) { int q = wmax(0, wclamp(v, mn, mx) - mn); fillr(P, x + b->bl + b->pl, y + b->bt + b->pt, (int)((int64_t)(w - b->bl - b->br - b->pl - b->pr) * q / (mx - mn)), h - b->bt - b->bb - b->pt - b->pb, mul_alpha(b->st->acento ? b->st->acento : b->st->color, alpha)); return; }
     int bh = prog ? wmax(4, h * 45 / 100) : wmax(4, h * 45 / 100), by = y + (h - bh) / 2; uint32_t c = acento(b->st);
     rrect(P, x, by, w, bh, bh / 2, mul_alpha(0xFFB9B9B9u, alpha)); rrect(P, x + 1, by + 1, w - 2, bh - 2, (bh - 2) / 2, mul_alpha(0xFFEFEFEFu, alpha));
@@ -206,12 +209,32 @@ static void pinta_barra(struct wpt *P, const struct wbox *b, int x, int y, int a
     int fw = (int)((int64_t)w * (wclamp(v, mn, mx) - mn) / (mx - mn)); if (fw <= 0) return;
     struct wpt Q = *P; clip_isect(&Q, x, by, fw, bh); clip_apply(&Q); rrect(&Q, x, by, w, bh, bh / 2, mul_alpha(c, alpha)); clip_apply(P);
 }
+/* SOMA_990: una parte con su fondo, su borde y su sombra */
+static void parte_pinta(struct wpt *P, const struct wstyle *s, int x, int y, int w, int h, int alpha)
+{
+    if (w <= 0 || h <= 0 || s->display == D_NONE || s->visibility) return;
+    static struct wbox B; memset(&B, 0, sizeof B); B.st = s; B.w = w; B.h = h; B.bt = s->border_w[0]; B.br = s->border_w[1]; B.bb = s->border_w[2]; B.bl = s->border_w[3]; if (s->opacity < 255) alpha = alpha * s->opacity / 255;
+    const int g[4] = { B.bt, B.br, B.bb, B.bl }; if (s->som) pinta_sombras(P, s, x, y, w, h, g, 0, alpha);
+    pinta_fondo(P, &B, x, y, w, h, alpha); if (s->som) pinta_sombras(P, s, x, y, w, h, g, 1, alpha);
+    draw_border(P, x, y, w, h, &B, alpha);
+}
+static int parte_lado(const struct wstyle *s, const struct wlen *l, int def, int rel, int alto) { int v = l->kind == LK_VAL ? lenv(l, rel, def) : def; if (l->kind == LK_VAL && !s->box_sizing) v += alto ? s->border_w[0] + s->border_w[2] : s->border_w[1] + s->border_w[3]; return v; }
+/* lo que mide de ancho el boton de un deslizador */
+int wl_rango_boton(const struct wlay *L, const struct wnode *n) { const struct wstyle *t = wc_parte(L->css, n->st, PT_BOTON); return t && (t->sin_ap || n->st->sin_ap) ? parte_lado(t, &t->width, n->st->sin_ap && !t->sin_ap ? 16 : 0, 0, 0) : 16; }
 static void pinta_rango(struct wpt *P, const struct wbox *b, int cx, int cy, int cw, int ch, int dis, int alpha)
 {
     const struct wnode *n = b->node; int lo = milesimas(wd_attr(n, "min"), 0), hi = milesimas(wd_attr(n, "max"), 100000), v = milesimas(n->value ? n->value : wd_attr(n, "value"), (int)(((int64_t)lo + hi) / 2)); if (hi <= lo) hi = lo + 1;
-    uint32_t c = dis ? 0xFFCBCBCBu : acento(b->st); int kx = cx + 8 + (int)((int64_t)(cw - 16) * (wclamp(v, lo, hi) - lo) / (hi - lo)), my = cy + ch / 2;
-    rrect(P, cx, my - 4, cw, 8, 4, mul_alpha(0xFFB2B2B2u, alpha)); rrect(P, cx + 1, my - 3, cw - 2, 6, 3, mul_alpha(0xFFEFEFEFu, alpha));
-    rrect(P, cx, my - 4, kx - cx + 4, 8, 4, mul_alpha(c, alpha)); rrect(P, kx - 8, my - 8, 16, 16, 8, mul_alpha(c, alpha));
+    const struct wstyle *t = wc_parte(P->L->css, b->st, PT_BOTON), *k = wc_parte(P->L->css, b->st, PT_CARRIL); int suyo = b->st->sin_ap, tw = wl_rango_boton(P->L, n);
+    uint32_t c = dis ? 0xFFCBCBCBu : acento(b->st); int kx = cx + tw / 2 + (int)((int64_t)(cw - tw) * (wclamp(v, lo, hi) - lo) / (hi - lo)), my = cy + ch / 2;
+    if (!suyo) {
+        rrect(P, cx, my - 4, cw, 8, 4, mul_alpha(0xFFB2B2B2u, alpha)); rrect(P, cx + 1, my - 3, cw - 2, 6, 3, mul_alpha(0xFFEFEFEFu, alpha));
+        rrect(P, cx, my - 4, kx - cx + 4, 8, 4, mul_alpha(c, alpha));
+        if (!t || !t->sin_ap) { rrect(P, kx - 8, my - 8, 16, 16, 8, mul_alpha(c, alpha)); return; }
+    }
+    int th = t && (t->sin_ap || suyo) ? parte_lado(t, &t->height, t->sin_ap ? 0 : 16, 0, 1) : 16, kh = suyo && k && k->height.kind == LK_VAL ? parte_lado(k, &k->height, 0, ch, 1) : 0, ty = my - th / 2;
+    if (kh) { int ky = my - kh / 2; parte_pinta(P, k, cx, ky, cw, kh, alpha); ty = ky + k->border_w[0] + (t && t->margin[0].kind == LK_VAL ? t->margin[0].px : 0); }
+    else if (suyo && k) parte_pinta(P, k, cx, my - th / 2, cw, th, alpha);
+    if (t && (t->sin_ap || suyo)) parte_pinta(P, t, kx - tw / 2, ty, tw, th, alpha); else rrect(P, kx - 8, my - 8, 16, 16, 8, mul_alpha(c, alpha));
 }
 static void pinta_casilla(struct wpt *P, const struct wbox *b, int x, int y, int w, int h, int rad, int dis, int alpha)
 {

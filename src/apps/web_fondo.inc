@@ -203,7 +203,7 @@ static void pinta_fondo(struct wpt *P, const struct wbox *b, int x, int y, int w
         else { struct wesq e; esq_pon(&e, s, w, h); int cx = x, cy = y; if (clip) { esq_mete(&e, b->bt, b->br, b->bb, b->bl); cx += b->bl; cy += b->bt; } if (clip == 2) { esq_mete(&e, b->pt, b->pr, b->pb, b->pl); cx += b->pl; cy += b->pt; } color_curvo(P, &e, cx, cy, c); }
     }
     if (f) { for (int i = (int)f->n - 1; i >= 0; i--) if (f->c[i].clip != 3) fondo_capa(P, b, &f->c[i], x, y, w, h, alpha); }
-    else if (s->bg_image) draw_bgimage(P, b, x, y, w, h, alpha);
+    else if (s->bg_image) { struct wrec r; r.px = 0; if (!s_lienzo.hay && w == b->w && h == b->h) (void)rec_mete2(&r, b, x, y, 1); draw_bgimage(P, b, x, y, w, h, alpha); if (r.px) rec_saca(&r); }   /* SOMA_990 */
 }
 
 static uint32_t tcol(const struct wstyle *s) { return s_solo_texto ? 0xFFFFFFFFu : s->tfill_hay ? s->tfill : s->color; }

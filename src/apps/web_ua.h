@@ -65,6 +65,7 @@ static const char web_ua_css[] =
     "button,select,input[type=button],input[type=submit],input[type=reset],input[type=checkbox],input[type=radio],input[type=color],input[type=search],input[type=range],input[type=file],input[type=image]{box-sizing:border-box}\n"
     "fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px groove #c0c0c0;min-width:min-content}\n"
     "legend{padding:0 2px}\n"
+    "::file-selector-button{padding:1px 6px;margin-right:4px;background:#efefef;color:#000;border:1px solid #767676;border-radius:3px;font-size:13px}\n"
     "input:disabled,textarea:disabled{color:#545454;background-color:rgba(239,239,239,.3);border-color:rgba(118,118,118,.3)}select:disabled{opacity:.7;color:#545454;border-color:rgba(118,118,118,.3)}\n"
     "button:disabled,input[type=submit]:disabled,input[type=button]:disabled,input[type=reset]:disabled{color:rgba(16,16,16,.3);background-color:rgba(239,239,239,.3);border-color:rgba(118,118,118,.3)}\n"
     "progress,meter{display:inline-block;vertical-align:-0.2em;box-sizing:border-box}\n"

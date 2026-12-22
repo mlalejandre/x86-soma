@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_989_RETOQUES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_990_PARTES -->
+### Cada parte de un control, con el estilo que le da la página (990)
+- Los deslizadores con aspecto propio enseñan su botón y su carril (`::-webkit-slider-thumb`): antes el botón desaparecía. El ratón lo coge por su sitio.
+- El botón de «Elegir archivo» (`::file-selector-button`), las viñetas y los números de las listas (`::marker`), el color de lo seleccionado (`::selection`), las barras de progreso y las de desplazamiento toman el estilo de la página.
+- `::-webkit-scrollbar { display: none }` esconde la barra.
+- `vertical-align: -3px`: casi todos los iconos dentro de un texto lo llevan; salían un poco altos.
+- `border: 1px solid currentColor` toma el color final del elemento.
+- Dos blancos seguidos, a los lados de un enlace con margen, cuentan como uno: hacían saltar de línea el último trozo de muchas filas.
+- Los fondos puestos con `style="background-image: …"` también respetan las esquinas redondeadas.
+- Detalle: `docs/PARCHE_990_PARTES.md`.
+
+<!-- SOMA_989_RETOQUES -->
 ### Catorce cosas que en Chrome se veían bien y aquí no (989)
 - **Hojas de estilo cortadas**: si una hoja enlazada llevaba un dibujo con comillas dentro (`url("data:…\"…")`), se perdía todo lo que venía detrás. Swagger, Bootstrap y muchas más se veían a medias.
 - `all: unset`, `inherit`, `initial` y `revert`: lo usan casi todas las bibliotecas de botones.
