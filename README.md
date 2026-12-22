@@ -996,6 +996,7 @@ figma.com se abre entera; `border-image`, palabras pegadas a una nota que ya no 
 las webs hechas con muchos módulos pequeños cargan bastante antes: sus trozos se piden a la vez y no en fila; microsoft.com sale entera (999); ver `docs/PARCHE_999_MODULOS.md`.  <!-- SOMA_999_MODULOS -->
 las webs grandes cargan bastante antes: el navegador habla HTTP/2 y pide todos los trozos de una web a la vez en vez de cinco en cinco (1000); ver `docs/PARCHE_1000_HTTP2.md`.  <!-- SOMA_1000_HTTP2 -->
 el navegador mide la carga de cada web (cuándo se ve, cuándo termina, qué se ha pedido) y las páginas lo pueden consultar como en los demás navegadores (1001); ver `docs/PARCHE_1001_TIEMPOS.md`.  <!-- SOMA_1001_TIEMPOS -->
+el navegador descifra las webs con las instrucciones que trae el procesador para eso (AES-NI), unas treinta veces más rápido que antes (1002); ver `docs/PARCHE_1002_CIFRADO.md`.  <!-- SOMA_1002_CIFRADO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1001_TIEMPOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1002_CIFRADO -->
+### Las webs se descifran con las instrucciones del procesador: unas treinta veces más rápido (1002)
+- Todo lo que llega de una web viene cifrado. SOMA lo descifraba por software a unos 25 MB/s: una web de 10 MB gastaba casi medio segundo solo en eso, con el navegador parado.
+- Los procesadores de los últimos doce años traen instrucciones para hacerlo. Con ellas va a unos 800 MB/s en el equipo de pruebas.
+- Solo lo usa el navegador, y solo si el procesador lo tiene; si no, sigue como antes. El correo, la IA y las actualizaciones no cambian.
+- `tlscrypto.c` (con permiso del autor): dos líneas que llaman al camino rápido si está puesto. El cálculo de siempre no se toca.
+- No usa tablas en memoria, así que no deja en la caché rastros de la clave.
+- **Cómo se ha comprobado**: la prueba nueva cifra y abre 4.000 mensajes de todos los tamaños por los dos caminos y compara octeto a octeto, con el ejemplo de la norma y con huellas falsas, que tiene que rechazar. En SOMA (QEMU), una página por HTTPS con 9 MB de bajada comprobados con su huella y 0,9 MB de subida.
+- Detalle: `docs/PARCHE_1002_CIFRADO.md`.
+
+<!-- SOMA_1001_TIEMPOS -->
 ### El aviso de «página cargada» llega cuando de verdad ha cargado, y las webs pueden medir su velocidad (1001)
 - El aviso `load` salía en cuanto acababan los scripts, antes que las imágenes. Los carruseles y galerías que miden sus fotos en ese momento encontraban tamaño cero. Ahora espera a las que están a la vista y a los scripts que meten otros scripts, como en los navegadores. Si algo no llega, a los 10 segundos sale igual.
 - `performance` tiene datos de verdad: cuándo llegó el documento, cuándo se vio algo, cada petición con sus tiempos y lo más grande que se ve. Antes todo era cero y las herramientas de las webs hacían cuentas absurdas.

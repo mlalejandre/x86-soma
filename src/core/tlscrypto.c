@@ -192,14 +192,18 @@ static void gcm_tag(const struct aes128 *a, const uint8_t iv[12], const uint8_t 
     uint8_t yb[16]; st128(yb, y);
     for (int i = 0; i < 16; i++) tag[i] = yb[i] ^ ek[i];
 }
+/* SOMA_1002_CIFRADO: el mismo calculo con las instrucciones del procesador (src/user/web_aes.c). Solo lo pone el proceso del navegador; 0 = por software */
+int (*tls_gcm_hw)(int abre, const uint8_t key[16], const uint8_t iv[12], const uint8_t *aad, size_t alen, const uint8_t *in, size_t n, uint8_t *out, uint8_t tag[16]);
 void gcm128_seal(const uint8_t key[16], const uint8_t iv[12], const uint8_t *aad, size_t alen, const uint8_t *in, size_t n, uint8_t *out, uint8_t tag[16])
 {
+    if (tls_gcm_hw) { (void)tls_gcm_hw(0, key, iv, aad, alen, in, n, out, tag); return; }
     struct aes128 a; aes128_init(&a, key);
     gcm_ctr(&a, iv, in, n, out);
     gcm_tag(&a, iv, aad, alen, out, n, tag);
 }
 int gcm128_open(const uint8_t key[16], const uint8_t iv[12], const uint8_t *aad, size_t alen, const uint8_t *in, size_t n, const uint8_t tag[16], uint8_t *out)
 {
+    if (tls_gcm_hw) return tls_gcm_hw(1, key, iv, aad, alen, in, n, out, (uint8_t *)(uintptr_t)tag);
     struct aes128 a; aes128_init(&a, key);
     uint8_t t[16]; gcm_tag(&a, iv, aad, alen, in, n, t);
     uint8_t d = 0; for (int i = 0; i < 16; i++) d |= (uint8_t)(t[i] ^ tag[i]);

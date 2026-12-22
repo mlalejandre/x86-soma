@@ -656,6 +656,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   escribir las cabeceras (`hp_pon`) y mandarlas no se puede ceder el turno: las tablas de las dos puntas dejarían de
   coincidir. Las conexiones HTTP/1.1 se racionan en `http_exchange` (`h1_vivas`), no en quien pide. Si se toca,
   `tests/fuzz_h2_1000.c`. El `load` de una imagen no pasa por la ventana ni en captura.  <!-- SOMA_1000_HTTP2 -->
+- **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
+  de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
+  `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--
+  SOMA_1002_CIFRADO -->
 - **1001** `load` lo da `carga_mira` (web_page.c), no `scripts_finish`: espera a las imágenes a la vista y a los scripts
   metidos por otros, 10 s como mucho (`carga_lim`). `performance.now()` cuenta desde `load_t0`. Cada petición queda apuntada
   en web_net.c (`wn_apunta`) a nombre de `wn_dueno`: quien arranque una descarga fuera de `wp_tick` tiene que ponerlo.  <!--

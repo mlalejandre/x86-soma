@@ -277,11 +277,12 @@ WEBSVC_INC = -Isrc/apps -Isrc/net -Isrc/arch/x86_64 -Isrc/drivers -Isrc/ui -Isrc
 # SOMA_348_FUENTES_WEB: decodificador Brotli de Google (licencia MIT, third_party/brotli/LICENSE) para WOFF2, solo en el navegador de ring 3
 BROTLI_SRCS = $(wildcard third_party/brotli/common/*.c) $(wildcard third_party/brotli/dec/*.c)
 BROTLI_INC = -Ithird_party/brotli/soma -Ithird_party/brotli/include
-$(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) src/apps/web_f64.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
+$(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
 	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: $(WEBSVC_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc f64hw hw_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: src/apps/web_f64.c   # SOMA_845_F64_HW: los numeros de JS por SSE2
+	+@$(LOTE) $(BUILD)/user/websvc aeshw aes_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 $(EXTRA_CFLAGS) -w ::: src/user/web_aes.c   # SOMA_1002_CIFRADO: AES-NI
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/websvc/*.o -o $@
 OBJS_ARCH += $(BUILD)/web_r3.o
 # SOMA_311_CORREO_AISLADO: mimesvc, el lector de correo aislado (el mismo correo_core.c que el nucleo usa para IMAP y SMTP)
@@ -1109,6 +1110,7 @@ test:
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_ccmp_175
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_tls_176.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_tls_176
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_tls_176
+	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then $(HOST_CC) -O2 -Wall -Wextra -Isrc/core -Isrc -Isrc/arch/x86_64 tests/test_gcm_hw_1002.c src/user/web_aes.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_gcm_hw_1002 && ./build/tests/test_gcm_hw_1002; fi
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then set -ex; $(HOST_CC) $(TEST_CFLAGS) -DHDA_HOST_TEST tests/test_mic_177.c -o build/tests/test_mic_177; ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mic_177; else echo "test_mic_177: hda.c usa ensamblador x86 (rdtsc) y este equipo es $(HOST_MACHINE): se omite"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_micrec_177"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_micrec_177.c -lm -o build/tests/test_micrec_177; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_micrec_177; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_micrec_177: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_uvc_178"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_uvc_178.c src/core/uvc.c -o build/tests/test_uvc_178; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_uvc_178; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_uvc_178: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS

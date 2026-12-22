@@ -573,6 +573,7 @@ static void run_cmd(void)
 static void ws_main(void)
 {
     wp_dlg_gira = dialogo_gira;
+    { int web_aes_pon(void); (void)web_aes_pon(); }                      /* SOMA_1002_CIFRADO */
     for (;;) {
         if (s_luego) { s_luego = 0; run_cmd(); publish(1); }
         int next = P ? wp_tick(P, timer_get_uptime_ms()) : 200;
