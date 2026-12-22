@@ -1025,6 +1025,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "$(HOST_CC) -O2 -g -Wall -Wextra -fsanitize=address,undefined tests/test_memfn_199.c -o build/tests/test_memfn_199"; $(HOST_CC) -O2 -g -Wall -Wextra -fsanitize=address,undefined tests/test_memfn_199.c -o build/tests/test_memfn_199; else echo "test_memfn_199: memfn.h es ensamblador x86 y este equipo es $(HOST_MACHINE): se omite (se prueba en Linux x86_64 y en QEMU)"; fi   # SOMA_267_DISCOS
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_f64_200.c src/apps/web_f64.c -o build/tests/test_f64_200
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_http_201.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/fuzz_http_201
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_h2_1000.c src/apps/web_inflate.c -o build/tests/fuzz_h2_1000
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_origen_390.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_origen_390      # SOMA_390_NAVEGADOR_ORIGEN
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_galletas_961.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_galletas_961      # SOMA_961_GALLETAS
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_hora_red_587.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_hora_red_587      # SOMA_587_HORA_RED
@@ -1485,6 +1486,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ./build/tests/test_memfn_199; fi
 	./build/tests/test_f64_200
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_http_201 3000 1
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_h2_1000 6000 1
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_origen_390
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_galletas_961
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_hora_red_587
@@ -1669,6 +1671,8 @@ fuzz-http:
 	@mkdir -p build/fuzz
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_http_201.c src/apps/web_net.c src/apps/web_inflate.c -o build/fuzz/fuzz_http_201
 	ASAN_OPTIONS=detect_leaks=0 ./build/fuzz/fuzz_http_201 $(or $(FUZZ_ITERS),20000) $(or $(FUZZ_SEED),1)
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_h2_1000.c src/apps/web_inflate.c -o build/fuzz/fuzz_h2_1000
+	ASAN_OPTIONS=detect_leaks=0 ./build/fuzz/fuzz_h2_1000 $(or $(FUZZ_ITERS),20000) $(or $(FUZZ_SEED),1)
 
 fuzz-tls:
 	@mkdir -p build/fuzz

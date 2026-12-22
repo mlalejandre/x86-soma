@@ -651,6 +651,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   los que importa) y `run_scripts_budget` espera con `mod_listo`. Mientras solo se espera a la red (`script_wait`, `mod_esp`),
   los temporizadores, las respuestas y el pintado siguen. Un módulo de más en la página se pide con `propia`, nunca con
   `__fetch`, que para todo.  <!-- SOMA_999_MODULOS -->
+- **1000** HTTP/2 va en `src/apps/web_h2.inc` (dentro de web_net.c, solo en el proceso del navegador). `h2_pide` deja la
+  respuesta como si fuera de HTTP/1.1 y lo demás no se entera; -100 = no se llegó a atender, repítela por otra conexión. Entre
+  escribir las cabeceras (`hp_pon`) y mandarlas no se puede ceder el turno: las tablas de las dos puntas dejarían de
+  coincidir. Las conexiones HTTP/1.1 se racionan en `http_exchange` (`h1_vivas`), no en quien pide. Si se toca,
+  `tests/fuzz_h2_1000.c`. El `load` de una imagen no pasa por la ventana ni en captura.  <!-- SOMA_1000_HTTP2 -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

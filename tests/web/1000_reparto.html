@@ -1,0 +1,26 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>1000</title><script src="comun.js"></script>
+<style>.c{width:300px;font:20px/24px sans-serif}h2{margin:0;font:700 20px/24px sans-serif}.e{text-wrap:balance}</style>
+<body><div id="t"></div><script>
+function $(h) { document.getElementById('t').innerHTML = h; return document.querySelector('#t').firstElementChild; }
+function lineas(e) { var r = document.createRange(), o = []; r.selectNodeContents(e); Array.from(r.getClientRects()).forEach(function (c) { var u = o[o.length - 1]; if (u && Math.abs(u.top - c.top) < 8) u.right = Math.max(u.right, c.right); else o.push({ top: c.top, left: c.left, right: c.right }); }); return o.map(function (x) { return x.right - x.left; }); }
+var TX = 'Un titular que ocupa dos lineas pero la segunda solo';
+A('text-wrap: balance', async function () {
+  var a = lineas($('<div class="c">' + TX + '</div>')), b = lineas($('<div class="c e">' + TX + '</div>'));
+  IG('mismas lineas', b.length, a.length); T('la mas ancha encoge', Math.max.apply(0, b) < Math.max.apply(0, a)); T('quedan parejas', Math.min.apply(0, b) / Math.max.apply(0, b) > 0.7);
+  var c = $('<div class="c e" style="text-align:center">' + TX + '</div>'), l = lineas(c); IG('una linea no cambia', lineas($('<div class="c e">Corto</div>')).length, 1);
+  var h = $('<div class="c e"><h2>' + TX + '</h2></div>').firstElementChild; IG('se hereda', getComputedStyle(h).textWrapStyle, 'balance');
+  IG('nowrap', lineas($('<div class="c" style="text-wrap:nowrap">' + TX + '</div>')).length, 1); IG('white-space', getComputedStyle($('<p style="text-wrap:nowrap"></p>')).whiteSpace, 'nowrap');
+  IG('desconocido', getComputedStyle($('<p style="text-wrap:balance;text-wrap:raro"></p>')).textWrapStyle, 'balance'); IG('supports', CSS.supports('text-wrap', 'balance') + ' ' + CSS.supports('text-wrap', 'pretty') + ' ' + CSS.supports('text-wrap', 'raro'), 'true true false');
+  var m = $('<div class="c e" style="height:auto">' + TX + '</div>'); IG('alto', m.offsetHeight, 24 * a.length); IG('ancho de la caja', m.offsetWidth, 300);
+});
+A('lo escondido no se ve', async function () {
+  var d = $('<div><div hidden><p><a id="esc" href="#">enlace</a></p></div><p id="ves">si</p></div>'), e = document.getElementById('esc'), v = [], r = e.getBoundingClientRect(); IG('sin caja', [r.x, r.y, r.width, r.height, e.getClientRects().length], [0, 0, 0, 0, 0]);
+  await new Promise(function (f) { new IntersectionObserver(function (l) { l.forEach(function (x) { v.push((x.target.id || '?') + x.isIntersecting); }); f(); }, { rootMargin: '200px' }).observe(document.getElementById('ves')); });
+  await new Promise(function (f) { new IntersectionObserver(function (l) { l.forEach(function (x) { v.push(x.target.id + x.isIntersecting); }); f(); }, { rootMargin: '200px' }).observe(e); }); IG('avisos', v.join(), 'vestrue,escfalse');
+});
+A('el load de una imagen', async function () {
+  var v = [], f = function (q) { return function (e) { if (e.target.tagName == 'IMG') v.push(q); }; }; addEventListener('load', f('ventana'), true); document.addEventListener('load', f('documento'), true); addEventListener('error', f('error'), true);
+  var i = new Image(); document.body.append(i); await new Promise(function (s) { i.onload = s; i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; });
+  await new Promise(function (s) { i.onerror = s; i.src = 'data:image/gif;base64,AAAA'; }); IG('no pasa por la ventana', v.join(), 'documento,error'); i.remove();
+});
+</script></body></html>

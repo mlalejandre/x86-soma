@@ -108,5 +108,6 @@ const char *wn_tls_last_error(void);
 int wn_https_directo(void);   /* SOMA_316_RED_AISLADA: 1 si la red es real (https con TLS propio; en QEMU va por la pasarela) */
 /* SOMA_343_DESCARGAS: conexiones keep-alive guardadas (web_net.c) */
 void wn_keepalive_prune(void);
+int wn_h2_de(const char *url);                                                 /* SOMA_1000: con ese servidor se habla HTTP/2 (proceso del navegador) */
 void wn_keepalive_stats(uint32_t *reused, uint32_t *nuevas);
 #endif

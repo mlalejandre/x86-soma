@@ -83,7 +83,7 @@ static int send_record(struct tls13 *t, int inner, const uint8_t *d, uint32_t n)
 
 /* ---- analizador de mensajes de handshake cifrados: solo conserva el Finished (32 bytes) y guarda las huellas */
 struct hsp { struct sha256_ctx th; struct sha256_ctx before_fin; uint8_t hdr[4]; uint32_t hdr_n, body_left, ty; uint8_t cap[48]; uint32_t cap_n; int got_fin; int certreq;
-             struct tls13 *t; struct sha256_ctx before_cv; int got_cert, got_cv, cert_over; };     /* SOMA_194: Certificate y CertificateVerify se guardan para validarlos */
+             struct tls13 *t; struct sha256_ctx before_cv; int got_cert, got_cv, cert_over; uint8_t ee[512]; uint32_t ee_n; };     /* SOMA_194: Certificate y CertificateVerify se guardan para validarlos */
 int tls13_verify = 1;
 uint64_t (*tls13_unix_time)(void);
 static void hs_feed(struct hsp *h, const uint8_t *p, uint32_t n)
@@ -106,6 +106,7 @@ static void hs_feed(struct hsp *h, const uint8_t *p, uint32_t n)
         uint32_t k = h->body_left < n ? h->body_left : n;
         sha256_update(&h->th, p, k);
         if (h->ty == 20 && h->cap_n + k <= sizeof h->cap) { mcp(h->cap + h->cap_n, p, k); h->cap_n += k; }
+        if (h->ty == 8 && h->ee_n + k <= sizeof h->ee) { mcp(h->ee + h->ee_n, p, k); h->ee_n += k; }   /* SOMA_1000: EncryptedExtensions; si no cabe, ALPN no se ve y se trata abajo */
         if (h->t && h->ty == 11) { if (h->t->certmsg_n + k <= TLS_CERT_MAX) { mcp(h->t->certmsg + h->t->certmsg_n, p, k); h->t->certmsg_n += k; } else h->cert_over = 1; }
         if (h->t && h->ty == 15) { if (h->t->cvmsg_n + k <= TLS_CV_MAX) { mcp(h->t->cvmsg + h->t->cvmsg_n, p, k); h->t->cvmsg_n += k; } else h->cert_over = 1; }
         p += k; n -= k; h->body_left -= k;
@@ -115,9 +116,9 @@ static void hs_feed(struct hsp *h, const uint8_t *p, uint32_t n)
 
 static void derive_secret(const uint8_t secret[32], const char *label, const uint8_t hash[32], uint8_t out[32]) { hkdf_expand_label(secret, label, hash, 32, out, 32); }
 
-int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms)
+static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms, int alpn)
 {
-    t->io = *io; t->rec_n = 0; t->plain_n = t->plain_off = 0; t->state = 0; t->err = 0; t->alert = 0; t->cert_verified = 0; t->cseq = t->sseq = 0;
+    t->io = *io; t->h2 = 0; t->rec_n = 0; t->plain_n = t->plain_off = 0; t->state = 0; t->err = 0; t->alert = 0; t->cert_verified = 0; t->cseq = t->sseq = 0;
     uint64_t t_end = t->io.now_ms() + timeout_ms;
     uint8_t priv[32], pub[32], crandom[32], sid[32];
     tls_random(priv, 32); tls_random(crandom, 32); tls_random(sid, 32);
@@ -143,12 +144,13 @@ int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uin
         0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04,                                    /* supported_versions: TLS 1.3 */
         0x00, 0x33, 0x00, 0x26, 0x00, 0x24, 0x00, 0x1d, 0x00, 0x20 };               /* key_share: x25519 + 32 bytes */
     mcp(ch + n, ext_a, sizeof ext_a); n += sizeof ext_a; mcp(ch + n, pub, 32); n += 32;
+    if (alpn) { static const uint8_t ext_b[] = { 0x00, 0x10, 0x00, 0x0e, 0x00, 0x0c, 2, 'h', '2', 8, 'h', 't', 't', 'p', '/', '1', '.', '1' }; mcp(ch + n, ext_b, sizeof ext_b); n += sizeof ext_b; }   /* SOMA_1000 */
     uint32_t el = n - ext_len_at - 2; ch[ext_len_at] = (uint8_t)(el >> 8); ch[ext_len_at + 1] = (uint8_t)el;
     uint32_t bl = n - 4; ch[1] = (uint8_t)(bl >> 16); ch[2] = (uint8_t)(bl >> 8); ch[3] = (uint8_t)bl;
     uint8_t rh[5] = { 22, 3, 1, (uint8_t)(n >> 8), (uint8_t)n };
     uint8_t *o = t->out; mcp(o, rh, 5); mcp(o + 5, ch, n);
     struct hsp hp; sha256_init(&hp.th); hp.hdr_n = 0; hp.body_left = 0; hp.got_fin = 0; hp.certreq = 0; hp.cap_n = 0;
-    hp.t = t; hp.got_cert = hp.got_cv = hp.cert_over = 0; t->certmsg_n = t->cvmsg_n = 0;
+    hp.t = t; hp.got_cert = hp.got_cv = hp.cert_over = 0; hp.ee_n = 0; t->certmsg_n = t->cvmsg_n = 0;
     hs_feed(&hp, ch, n);
     if (t->io.send(t->io.ctx, o, 5 + n)) { t->err = TLS_E_IO; return -1; }
     /* ---- ServerHello */
@@ -228,6 +230,15 @@ int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uin
         uint8_t d = 0; if (hp.cap_n != 32) d = 1; else for (int i = 0; i < 32; i++) d |= (uint8_t)(vd[i] ^ hp.cap[i]);
         if (d) { t->err = TLS_E_FINISHED; return -1; }
     }
+    /* ---- SOMA_1000: que protocolo ha elegido el servidor. Lo cubre la huella que acaba de comprobar el Finished */
+    if (alpn && hp.ee_n >= 2) {
+        uint32_t l = (uint32_t)(hp.ee[0] << 8 | hp.ee[1]), e = 2; if (l + 2 > hp.ee_n) { t->err = TLS_E_SIZE; return -1; }
+        while (e + 4 <= l + 2) {
+            uint32_t ty = (uint32_t)(hp.ee[e] << 8 | hp.ee[e + 1]), k = (uint32_t)(hp.ee[e + 2] << 8 | hp.ee[e + 3]); if (e + 4 + k > l + 2) { t->err = TLS_E_PROTO; return -1; }
+            if (ty == 16 && k == 5 && hp.ee[e + 6] == 2 && hp.ee[e + 7] == 'h' && hp.ee[e + 8] == '2') t->h2 = 1;
+            e += 4 + k;
+        }
+    }
     /* ---- SOMA_194: con quien hablamos. El Finished ya demuestra que nadie altero el saludo; falta comprobar que la clave que lo firmo
      * (CertificateVerify) es la de un certificado valido para `sni` que llega a una autoridad de confianza. Sin esto, cualquiera en la red
      * podia hacerse pasar por el sitio. */
@@ -266,6 +277,8 @@ int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uin
     return 0;
 }
 
+int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 0); }
+int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 1); }
 int tls13_send(struct tls13 *t, const void *d, uint32_t n)
 {
     if (t->state != 1) return -1;

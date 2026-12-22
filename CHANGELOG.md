@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_999_MODULOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1000_HTTP2 -->
+### HTTP/2: todo lo de una web se pide a la vez por una sola conexión (1000)
+- Con HTTP/1.1 cada conexión lleva una petición cada vez y el navegador tiene ocho. Una web de 300 trozos los pedía de cinco en cinco. Ahora, si el servidor habla HTTP/2 (casi todos), van todos a la vez por una sola conexión. Si no, sigue como antes.
+- Medido con la misma red: linear.app pide sus primeros 230 trozos en 1,5 segundos; antes, en ese tiempo, llevaba unos 70. microsoft.com tiene lo principal en 2,5 segundos; antes, en 5.
+- `tls13.c` y `tls13.h` (con permiso del autor): al saludar se dice que se habla HTTP/2 y HTTP/1.1, y se lee cuál elige el servidor. El cifrado y la comprobación de certificados no se tocan. Solo lo pide el navegador; correo, IA y actualizaciones usan la llamada de siempre.
+- Subidas, descargas largas, cookies, cancelar una petición y que el servidor cierre la conexión a medias funcionan por HTTP/2. Una petición que el servidor no llegó a mirar se repite sola.
+- figma.com se quedaba parada 12 segundos: el aviso de «imagen cargada» llegaba también a la ventana, y una de sus herramientas se apuntaba otra vez con cada uno. En los navegadores no llega.
+- La misma web pedía por adelantado 30 páginas de 1,6 MB que están en menús cerrados. Lo que cuelga de algo escondido ya no cuenta como visible.
+- `text-wrap: balance`: los titulares reparten las palabras entre sus líneas en vez de dejar una suelta en la última.
+- `CSS.supports()` y `@supports` miran también el valor en las propiedades de una sola palabra.
+- **Cómo se ha comprobado**: `fuzz_h2_1000` pasa los ejemplos de la norma (RFC 7541), manda y recibe contra un servidor simulado y repite con lo recibido roto al azar (360.000 veces, sin un fallo de memoria). Contra un servidor de verdad (Node), 120 peticiones a la vez, 9 MB de bajada comprobados con su huella y 0,9 MB de subida, tanto en el banco como en SOMA arrancado en QEMU con su propio TLS.
+- Detalle: `docs/PARCHE_1000_HTTP2.md`.
+
+<!-- SOMA_999_MODULOS -->
 ### Los módulos de una web se piden todos a la vez, y cada uno una sola vez (999)
 - Cada `import` se pedía al llegar a él y con la página parada: uno, esperar, el siguiente. Ahora, antes de ejecutar un módulo, se piden a la vez todos los que necesita, y los que necesitan esos. Con ocho módulos que tardan 0,15 s cada uno, el conjunto llega en menos de 1,1 s aunque unos cuelguen de otros.
 - Cada dirección se pide una sola vez. microsoft.com pedía seis veces el módulo de los iconos.

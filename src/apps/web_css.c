@@ -354,7 +354,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(GRID_TEMPLATE_COLUMNS,"grid-template-columns") X(GRID_COLUMN,"grid-column") X(COLOR,"color") X(FONT_SIZE,"font-size") X(FONT_WEIGHT,"font-weight") \
  X(FONT_STYLE,"font-style") X(FONT_VARIATION_SETTINGS,"font-variation-settings") X(FONT_STRETCH,"font-stretch") X(FONT_FEATURE_SETTINGS,"font-feature-settings") X(FONT_KERNING,"font-kerning") X(FONT_VARIANT,"font-variant") X(FONT_VARIANT_NUMERIC,"font-variant-numeric") X(FONT_VARIANT_LIGATURES,"font-variant-ligatures") X(FONT_VARIANT_CAPS,"font-variant-caps") X(FONT_OPTICAL_SIZING,"font-optical-sizing") X(FONT_FAMILY,"font-family") X(FONT,"font") X(LINE_HEIGHT,"line-height") X(TEXT_ALIGN,"text-align") X(TEXT_DECORATION,"text-decoration") \
  X(TEXT_DECORATION_LINE,"text-decoration-line") X(TEXT_TRANSFORM,"text-transform") X(TEXT_INDENT,"text-indent") X(LETTER_SPACING,"letter-spacing") \
- X(WHITE_SPACE,"white-space") X(VERTICAL_ALIGN,"vertical-align") X(TEXT_OVERFLOW,"text-overflow") X(WORD_BREAK,"word-break") X(OVERFLOW_WRAP,"overflow-wrap") \
+ X(WHITE_SPACE,"white-space") X(TEXT_WRAP,"text-wrap") X(TEXT_WRAP_STYLE,"text-wrap-style") X(TEXT_WRAP_MODE,"text-wrap-mode") X(VERTICAL_ALIGN,"vertical-align") X(TEXT_OVERFLOW,"text-overflow") X(WORD_BREAK,"word-break") X(OVERFLOW_WRAP,"overflow-wrap") \
  X(WORD_WRAP,"word-wrap") X(LIST_STYLE,"list-style") X(LIST_STYLE_TYPE,"list-style-type") X(LIST_STYLE_POSITION,"list-style-position") \
  X(BACKGROUND,"background") X(BACKGROUND_COLOR,"background-color") X(BACKGROUND_IMAGE,"background-image") X(BACKGROUND_REPEAT,"background-repeat") \
  X(BACKGROUND_SIZE,"background-size") X(BACKGROUND_POSITION,"background-position") X(BORDER_COLLAPSE,"border-collapse") X(BORDER_SPACING,"border-spacing") \
@@ -766,6 +766,11 @@ static int valor_vale(int prop, const char *v, uint32_t vl)
     case PR_TEXT_ALIGN: l = TA_K; break;
     case PR_TEXT_TRANSFORM: l = "none uppercase lowercase capitalize full-width full-size-kana math-auto"; break;
     case PR_WHITE_SPACE: l = "normal nowrap pre pre-wrap pre-line break-spaces"; break;
+    case PR_TEXT_WRAP: {                                                 /* SOMA_1000: una o dos palabras */
+        const char *e = v + vl; int n = 0; while (v < e) { while (v < e && *v == ' ') v++; const char *q = v; while (q < e && *q != ' ') q++; if (q > v && (++n > 2 || k_en("wrap nowrap balance pretty stable auto inherit initial unset revert revert-layer", v, (uint32_t)(q - v)) < 0)) return 0; v = q; }
+        return 1; }
+    case PR_TEXT_WRAP_STYLE: l = "auto balance pretty stable"; break;
+    case PR_TEXT_WRAP_MODE: l = "wrap nowrap"; break;
     case PR_WORD_BREAK: l = "normal break-all keep-all break-word auto-phrase"; break;
     case PR_OVERFLOW_WRAP: case PR_WORD_WRAP: l = "normal break-word anywhere"; break;
     case PR_OBJECT_FIT: l = "fill contain cover none scale-down"; break;
@@ -932,7 +937,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
          * (Bootstrap y muchos temas de WordPress) dejaba todo en content-box y las cajas con relleno salian mas grandes. */
         int unset_inh = is_kw(v, vl, "unset") && (prop == PR_COLOR || prop == PR_FONT_SIZE || prop == PR_FONT_WEIGHT || prop == PR_FONT_FAMILY ||
             prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || (prop >= PR_FONT_FEATURE_SETTINGS && prop <= PR_FONT_VARIANT_CAPS) || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
-            prop == PR_LETTER_SPACING || prop == PR_WHITE_SPACE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
+            prop == PR_LETTER_SPACING || prop == PR_WHITE_SPACE || prop == PR_TEXT_WRAP || prop == PR_TEXT_WRAP_STYLE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
             prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE ||
             prop == PR_FILL || prop == PR_STROKE || prop == PR_STROKE_WIDTH);
         if (inherit || unset_inh) {
@@ -952,6 +957,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_FONT: st->font_px = par->font_px; st->fs_zero = par->fs_zero; peso_pon(st, par->peso); st->fvar = par->fvar; st->fancho = par->fancho; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; return;
             case PR_TEXT_TRANSFORM: st->text_transform = par->text_transform; return;
             case PR_WHITE_SPACE: st->white_space = par->white_space; return;
+            case PR_TEXT_WRAP: case PR_TEXT_WRAP_STYLE: st->reparto = par->reparto; return;
             case PR_LETTER_SPACING: st->letter_sp = par->letter_sp; return;
             case PR_WORD_BREAK: st->word_break = par->word_break; return;
             case PR_LIST_STYLE: case PR_LIST_STYLE_TYPE: case PR_LIST_STYLE_POSITION: st->list_style = par->list_style; st->list_inside = par->list_inside; return;
@@ -1238,6 +1244,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         for (int i = 0; i < 9; i++) if (is_kw(v, vl, K[i])) { st->fancho = V[i]; return; }
         char b[24]; if (vl >= sizeof b || vl < 2 || v[vl - 1] != '%') return;
         memcpy(b, v, vl); b[vl] = 0; const char *p = b; int32_t x; if (parse_num(&p, &x) && x >= 0 && x <= 320000) st->fancho = (int16_t)(x / 10); return; }
+    case PR_TEXT_WRAP: case PR_TEXT_WRAP_STYLE: case PR_TEXT_WRAP_MODE: {   /* SOMA_1000_REPARTO */
+        const char *p = v; int re = 0, m = -1; while ((p = next_tok(p, v + vl, &ts, &tl))) { if (is_kw(ts, tl, "balance")) re = 1; else if (is_kw(ts, tl, "pretty")) re = 2; else if (is_kw(ts, tl, "stable")) re = 3; else if (is_kw(ts, tl, "nowrap")) m = 0; else if (is_kw(ts, tl, "wrap")) m = 1; else if (!is_kw(ts, tl, "auto")) return; }
+        if (prop != PR_TEXT_WRAP_MODE) st->reparto = (uint8_t)re;
+        if (prop == PR_TEXT_WRAP && m < 0) m = 1;
+        if (m == 0) st->white_space = st->white_space == WS_PRE_WRAP ? WS_PRE : st->white_space == WS_NORMAL ? WS_NOWRAP : st->white_space; else if (m == 1) st->white_space = st->white_space == WS_PRE ? WS_PRE_WRAP : st->white_space == WS_NOWRAP ? WS_NORMAL : st->white_space;
+        return; }
     case PR_FONT_KERNING: st->fr_kern = is_kw(v, vl, "none"); return;
     case PR_FONT_VARIANT: case PR_FONT_VARIANT_NUMERIC: case PR_FONT_VARIANT_LIGATURES: case PR_FONT_VARIANT_CAPS: {      /* SOMA_996: cada palabra, un bit */
         static const struct { const char *k; uint8_t q, b; } K[] = { { "lining-nums", 0, 1 }, { "oldstyle-nums", 0, 2 }, { "proportional-nums", 0, 4 }, { "tabular-nums", 0, 8 }, { "diagonal-fractions", 0, 16 }, { "stacked-fractions", 0, 32 }, { "ordinal", 0, 64 }, { "slashed-zero", 0, 128 },
@@ -2231,7 +2243,8 @@ static int sup_decl(struct wcss *c, const char *ps, const char *pe, const char *
     }
     if (pid == PR_POSITION) return is_kw(vs, vl, "static") || is_kw(vs, vl, "relative") || is_kw(vs, vl, "absolute") || is_kw(vs, vl, "fixed") || is_kw(vs, vl, "sticky") || is_kw(vs, vl, "-webkit-sticky");
     for (uint32_t i = 0; i + 7 <= vl; i++) if (wu_strnieq(vs + i, "subgrid", 7) || (i + 7 <= vl && wu_strnieq(vs + i, "masonry", 7))) return 0;   /* aun no */
-    return 1;
+    for (uint32_t i = 0; i + 4 <= vl; i++) if (wu_strnieq(vs + i, "var(", 4)) return 1;
+    return k_en("inherit initial unset revert revert-layer", vs, vl) >= 0 || valor_vale(pid, vs, vl);     /* SOMA_1000 */
 }
 static int sup_cond(struct wcss *c, const char *p, const char *e, int depth);
 /* una condicion entre parentesis (p apunta a '(' o a "selector(") ; avanza *pp */
@@ -2599,7 +2612,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->par[PT_SELEC] = par->par[PT_SELEC]; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
     st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->frasg = par->frasg; st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; st->fr_kern = par->fr_kern; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
-    st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
+    st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;

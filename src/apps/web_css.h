@@ -146,6 +146,7 @@ struct wstyle {
     /* SOMA_965_PINTURA: background-image, -position, -size, -repeat, -attachment, -origin y -clip como textos; lo que sale de ahi; las sombras;
      * las esquinas ([horizontal, vertical][arriba izq., arriba der., abajo der., abajo izq.]) y outline */
     const char *fo[7]; const struct wfondo *fon; const struct wsombras *som;
+    uint8_t reparto;                                 /* SOMA_1000: text-wrap: 1 balance, 2 pretty, 3 stable (heredado) */
     const char *bi[5]; const struct wbimg *bim;      /* SOMA_998 */
     const char *ef[3], *mk[7]; const struct wfilt *fil, *bdf; const struct wclipf *rec; const struct wfondo *mas; const struct wsombras *tsom; uint8_t mezcla, mk_op;   /* SOMA_981: filter, backdrop-filter, clip-path y mask, escritos; y ya leidos */
     struct wlen rad[2][4];

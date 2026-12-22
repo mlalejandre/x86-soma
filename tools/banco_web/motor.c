@@ -149,14 +149,18 @@ static int tls_espera(SSL *s, int r, uint64_t t0, uint32_t ms)
     while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
     return 1;
 }
+static int s_alpn;
+int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms) { s_alpn = !getenv("BANCO_H1"); int r = tls13_connect(t, io, sni, ms); return r; }   /* SOMA_1000 */
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms)
 {
+    int alpn = s_alpn; s_alpn = 0;
     int h = *(int *)io->ctx, r; uint64_t t0 = mono();
     if (!s_ctx) { s_ctx = SSL_CTX_new(TLS_client_method()); SSL_CTX_set_default_verify_paths(s_ctx); SSL_CTX_set_verify(s_ctx, SSL_VERIFY_PEER, 0); SSL_CTX_set_options(s_ctx, SSL_OP_IGNORE_UNEXPECTED_EOF); }
     memset(t, 0, sizeof *t); t->err = -1;
-    SSL *s = SSL_new(s_ctx); SSL_set_fd(s, h); SSL_set_tlsext_host_name(s, sni); SSL_set1_host(s, sni);
+    SSL *s = SSL_new(s_ctx); SSL_set_fd(s, h); SSL_set_tlsext_host_name(s, sni); SSL_set1_host(s, sni); if (alpn) SSL_set_alpn_protos(s, (const unsigned char *)"\x02h2\x08http/1.1", 12);
     fcntl(h, F_SETFL, fcntl(h, F_GETFL) | O_NONBLOCK);
     while ((r = SSL_connect(s)) != 1) if (tls_espera(s, r, t0, ms) != 1) { SSL_free(s); return -1; }
+    { const unsigned char *q = 0; unsigned k = 0; SSL_get0_alpn_selected(s, &q, &k); t->h2 = k == 2 && q[0] == 'h' && q[1] == '2'; }
     memcpy(t->rec, &s, sizeof s); return 0;
 }
 int tls13_send(struct tls13 *t, const void *d, uint32_t n)

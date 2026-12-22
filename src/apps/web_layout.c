@@ -1026,6 +1026,7 @@ struct wil {
     struct wbox *pf[24]; int npf;
     struct wbox *pa[8]; int npa;                  /* SOMA_967: absolutos de bloque: van debajo de la linea en curso */
     int seg_open; uint32_t seg_s, seg_e; int seg_w, seg_x; const struct wii *seg_it;
+    int recorte;                                /* SOMA_1000: lo que se le quita al ancho para repartir las lineas (text-wrap: balance) */
     int ix, pega, pegado;                       /* SOMA_998: elemento en curso; lo que ocupa lo que va pegado detras; 1: lo ultimo acaba en una letra (no se corta ahi), 2: en una imagen (solo ante , . ) ) */
 };
 static int grow(void **p, int *cap, int n, size_t sz)
@@ -1215,7 +1216,7 @@ static void il_word(struct wil *S, const struct wii *it, uint32_t s, uint32_t n,
     if (S->pegado && S->lhas && !S->pend_sp && !(it->st->word_break && S->lx + w > S->lright)) { uint32_t a, cp = wu_utf8_next(it->txt + s, &a); if (S->pegado == 2 ? no_empieza(cp) : !ideo(cp) && cp != 0x2014) nowrap = 1; }
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
-        if (nowrap || S->lx + sp + w + pega <= S->lright) {
+        if (nowrap || S->lx + sp + w + pega <= S->lright - S->recorte) {
             if (!S->seg_open) { S->lx += sp; S->seg_open = 1; S->seg_s = s; S->seg_x = S->lx; S->seg_w = 0; S->seg_it = it; }
             else { S->seg_w += sp; S->lx += sp; }
             S->seg_e = s + n; S->seg_w += w; S->lx += w; S->lhas = 1; S->pend_sp = S->sp_ya = 0; return;
@@ -1266,7 +1267,7 @@ static void il_atom(struct wil *S, const struct wii *it)
     int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S), pega = il_pega(S, S->ix, 1); if (outer + pega > S->right0 - S->left0) pega = 0;
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
-        if (nowrap || S->lx + sp + outer + pega <= S->lright) break;
+        if (nowrap || S->lx + sp + outer + pega <= S->lright - S->recorte) break;
         if (S->lhas) { il_finish_line(S, 0, it->st); continue; }
         if (il_avoid_floats(S)) continue;
         break;
@@ -1308,12 +1309,37 @@ static int has_visual(const struct wstyle *s)
     return 0;
 }
 
+/* SOMA_1000_REPARTO: text-wrap: balance. El menor ancho con el que el texto ocupa las mismas lineas (hasta 6): asi quedan parecidas. Los trozos que no se
+ * pueden partir se miden una vez y luego se tantea. Devuelve lo que sobra del ancho; 0 si hay algo que no es texto corrido */
+#define RE_N 400
+static int re_lineas(const int *w, const int *sp, int n, int an) { int l = 1, x = 0; for (int i = 0; i < n; i++) { if (x && x + sp[i] + w[i] > an) { l++; x = w[i]; } else x += (x ? sp[i] : 0) + w[i]; } return l; }
+static int reparto(const struct wbox *b, int cw)
+{
+    static int w[RE_N], sp[RE_N]; int n = 0, hueco = 0, corte = 1, tot = 0, mayor = 0;
+    for (int i = 0; i < b->nitems; i++) {
+        const struct wii *q = &b->items[i]; if (q->type == II_ABS) continue;
+        if (q->type == II_OPEN || q->type == II_CLOSE) { int h = hextra_half(q->st, q->type == II_CLOSE); if (h) { if (q->type == II_OPEN && corte) { if (n >= RE_N) return 0; w[n] = h; sp[n++] = hueco; hueco = corte = 0; } else if (n) w[n - 1] += h; } continue; }
+        if (q->type != II_TEXT) return 0;
+        const struct wstyle *s = q->st; if (s->white_space != WS_NORMAL) return 0;
+        for (uint32_t p = 0; p < q->len;) {
+            if (q->txt[p] == ' ' || q->txt[p] == '\n') { p++; hueco = spacew(s); corte = 1; continue; }
+            int su; uint32_t p0 = p; p = pieza(q->txt, q->len, p, 0, &su); int a = textw(s, q->txt + p0, p - p0);
+            if (corte || !n) { if (n >= RE_N) return 0; w[n] = a; sp[n++] = hueco; } else w[n - 1] += a;
+            hueco = 0; corte = p < q->len ? q->txt[p] != ' ' && q->txt[p] != '\n' : parte_tras(q->txt, p);
+        }
+    }
+    for (int i = 0; i < n; i++) { if (w[i] > mayor) mayor = w[i]; tot += w[i] + sp[i]; }
+    if (n < 2 || tot <= cw || mayor >= cw || cw <= 0) return 0;
+    int l = re_lineas(w, sp, n, cw); if (l < 2 || l > 6) return 0;
+    int a = mayor, z = cw; while (a < z) { int m = (a + z) / 2; if (re_lineas(w, sp, n, m) <= l) z = m; else a = m + 1; }
+    return cw - z;
+}
 static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
 {
     struct wil *S = (struct wil *)kmalloc(sizeof(*S)); if (!S) return 0;
     memset(S, 0, sizeof *S); S->L = L; S->b = b; S->cx = cx; S->cw = cw;
     S->left0 = b->pl + b->bl; S->right0 = S->left0 + cw; S->ly = b->pt + b->bt; S->first_line = 1;
-    S->indent = lenv(&b->st->text_indent, cw, 0);
+    S->indent = lenv(&b->st->text_indent, cw, 0); if (b->st->reparto == 1 && !S->indent) S->recorte = reparto(b, cw);
     il_start_line(S);
     for (int i = 0; i < b->nitems; i++) {
         const struct wii *it = &b->items[i];
@@ -1324,7 +1350,7 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
         case II_OPEN: {
             const struct wstyle *s = it->st; int ml = lenv(&s->margin[3], cw, 0), pl = wmax(0, lenv(&s->padding[3], cw, 0)), bl = s->border_style[3] ? s->border_w[3] : 0;
             if (S->sp < 32) {
-                if ((ml + pl + bl) > 0 && S->lhas && S->pend_sp && !il_nowrap(S)) { int g = il_pega(S, i - 1, 0); if (g <= S->right0 - S->left0 && S->lx + S->pend_sp + g > S->lright) { il_flush_seg(S); il_finish_line(S, 0, s); } }   /* SOMA_998: con su relleno y lo pegado, a la otra linea */
+                if ((ml + pl + bl) > 0 && S->lhas && S->pend_sp && !il_nowrap(S)) { int g = il_pega(S, i - 1, 0); if (g <= S->right0 - S->left0 && S->lx + S->pend_sp + g > S->lright - S->recorte) { il_flush_seg(S); il_finish_line(S, 0, s); } }   /* SOMA_998: con su relleno y lo pegado, a la otra linea */
                 if ((ml + pl + bl) > 0 && S->lhas) { if (S->pend_sp) S->sp_ya = 1; S->lx += S->pend_sp; S->pend_sp = 0; }
                 struct went *e = &S->stk[S->sp++]; e->st = s; e->node = it->node; e->x0 = S->lx + ml + (S->lhas ? S->pend_sp : 0); e->first = 1; e->visual = 1;   /* SOMA_967: todos dejan su caja: getBoundingClientRect la necesita */
                 const struct went *pa = S->sp > 1 ? e - 1 : 0; e->rx = pa ? pa->rx : 0; e->ry = pa ? pa->ry : 0;
@@ -3252,7 +3278,7 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
 {
     memset(c, 0, sizeof *c);
     int x, y, w, h; if (!wl_node_rect(L, n, &x, &y, &w, &h)) return 0;
-    struct wnode *e = n; while (e && !e->box) e = e->parent;
+    struct wnode *e = n; while (e && !e->box) { if (e->st && e->st->display == D_NONE) return 0; e = e->parent; }   /* SOMA_1000: ni lo que cuelga de algo escondido */
     if (!e || (n->st && n->st->display == D_NONE)) return 0;
     struct wbox *b = e->box; int bx, by, fijo = 0; caja_pos(L, b, sy, &bx, &by, &fijo, 0);
     /* wl_node_rect no cuenta desplazamientos: la diferencia entre su origen y el de aqui vale para lo que haya dentro */

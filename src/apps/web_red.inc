@@ -5,7 +5,7 @@
  *
  * Al poder llevar cabeceras propias hace falta la consulta previa (CORS, OPTIONS) a otro origen, que antes no hacia falta. */
 #define RED_N 512                  /* SOMA_999: con 96, la que hacia 97 fallaba */
-#define RED_VIVAS 5                /* a la vez: el proceso tiene 8 conexiones y las comparte con imagenes, hojas y scripts */
+#define RED_VIVAS 24 /* SOMA_1000: era 5 */                /* a la vez: el proceso tiene 8 conexiones y las comparte con imagenes, hojas y scripts */
 #define RED_MAX_JUNTO (4u << 20)
 struct redj {
     int id; uint8_t estado, cab_lista, cab_dada, propia, cred, modo, redir, simple, espera; volatile int aborta;   /* estado: 1 en cola, 2 en marcha, 3 acabada */

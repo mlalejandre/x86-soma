@@ -60,7 +60,7 @@ const char WEB_PRELUDE[] =
 "          if (!pn && n.nodeType === 11 && g.__shadowHost) { var hh = g.__shadowHost(n); if (hh) { if (!ev.composed && self.getRootNode && self.getRootNode() === n) break; n = hh; continue; } }\n"
 "          n = pn;\n"
 "        }\n"
-"        if (p[p.length - 1] === g.document) p.push(g);\n"
+"        if (p[p.length - 1] === g.document && ev.type !== 'load') p.push(g);   /* SOMA_1000: el load de una imagen no llega a la ventana, ni en captura */\n"
 "      }\n"
 "      else p = [self];\n"
 "      hide(ev, '_path', p);\n"

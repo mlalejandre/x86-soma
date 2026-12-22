@@ -241,6 +241,9 @@ static uint32_t ka_gen(void) { return tls_trust_gen ^ ((uint32_t)tls13_verify * 
 #define KA_ON 0
 static uint32_t ka_gen(void) { return 0; }
 #endif
+#if KA_ON
+static void h2_poda(void);
+#endif
 static struct kaconn ka[KA_N];
 static uint32_t ka_reused, ka_new;
 static int ka_same(const struct kaconn *k, const uint8_t *ip, uint16_t port, const char *sni)
@@ -287,6 +290,9 @@ void wn_keepalive_prune(void)
 {
     uint64_t now = web_now_ms();
     for (int i = 0; i < KA_N; i++) if (ka[i].used && now - ka[i].t > KA_IDLE_MS) ka_close(&ka[i]);
+#if KA_ON
+    h2_poda();                                                           /* SOMA_1000 */
+#endif
 }
 void wn_keepalive_stats(uint32_t *reused, uint32_t *nuevas) { if (reused) *reused = ka_reused; if (nuevas) *nuevas = ka_new; }
 /* Una conexion completa: envia `req` y recoge la respuesta (cabeceras + cuerpo en bruto, completo segun CL/chunked/EOF). */
@@ -314,10 +320,21 @@ static void curso_entrega(struct wn_curso *C, const char *p, uint32_t len)
         C->pos = e + 1; C->resto = sz;
     }
 }
-static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen,
-                         struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out,
-                         const volatile int *cancel, const char *tls_sni, struct wn_curso *C)
+/* SOMA_960_FETCH: sin comprimir (y sin redirigir) se entrega segun llega; comprimida, al final */
+static void cab_viva(struct wn_curso *C, const char *hp, int hl, int trozos)
 {
+    const char *he = hp + hl, *lo = wu_findi(hp, "\nlocation:"), *ce = wu_findi(hp, "\ncontent-encoding:"), *xs = wu_findi(hp, "\nx-soma-status:"); int st = wu_atoi(hp + 9);
+    if (!C->vivo || (hl > 12 && hp[9] == '3' && lo && lo < he && !C->no_redir) || (ce && ce < he && !wu_starts(ce + 18, " identity")) || (xs && xs < he)) return;
+    C->empezado = C->entregado = 1; C->trozos = trozos; C->pos = (uint32_t)hl; C->resto = 0; C->vivo->cab(C->vivo->ud, st, hp, (uint32_t)hl, C->url);
+}
+#if KA_ON
+#include "web_h2.inc"   /* SOMA_1000_HTTP2 */
+#endif
+static int http_exchange1(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen,
+                         struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out,
+                         const volatile int *cancel, const char *tls_sni, struct wn_curso *C, int con_h2)
+{
+    (void)con_h2;
     uint64_t deadline = web_now_ms() + timeout_ms;
     net_client_lock();
     int es_head = reqlen > 5 && !memcmp(req, "HEAD ", 5);                             /* SOMA_960: su respuesta no trae cuerpo aunque diga su tamano */
@@ -348,7 +365,9 @@ again:;
     } else
 #endif
     h = tcp_connect(ip, port, timeout_ms > 8000 ? 8000 : timeout_ms);
-    if (h < 0 && KA_ON && ka_drop_oldest()) { tried_fresh = 1; goto again; }   /* SOMA_345: sin hueco; se cierra una guardada y otra vez */
+#if KA_ON
+    if (h < 0 && (ka_drop_oldest() || h2_suelta_vieja())) { tried_fresh = 1; goto again; }   /* SOMA_345: sin hueco; se cierra una guardada y otra vez */
+#endif
 #if defined(SOMA_WEBSVC)
     /* SOMA_960_FETCH: el proceso tiene 8 conexiones; con varias descargas vivas, no abrir a la primera suele ser que no queda hueco: se espera */
     if (h < 0 && wdl_live() > 3 && web_now_ms() + 4000 < deadline) { uint64_t fin = web_now_ms() + 4000; while (h < 0 && web_now_ms() < fin && !(C->aborta && *C->aborta)) { uint64_t t = web_now_ms() + 40; while (web_now_ms() < t) unet_idle(); h = tcp_connect(ip, port, 8000); } }
@@ -363,11 +382,21 @@ again:;
 #if !defined(SOMA_NETSVC) && !defined(WEB_HOST_TEST)
         tls_trust_setup();                                               /* SOMA_194: autoridades de confianza, reloj y politica */
 #endif
+#if KA_ON
+        if (cancel || !con_h2 ? tls13_connect(tls, &io, tls_sni, (uint32_t)left) : tls13_connect_h2(tls, &io, tls_sni, (uint32_t)left)) {
+#else
         if (tls13_connect(tls, &io, tls_sni, (uint32_t)left)) {
+#endif
             const char *en = tls13_err_name(tls->err); uint32_t k = 0; while (en[k] && k < 86) { tls_last_err[k] = en[k]; k++; } tls_last_err[k] = 0;
             if (tls->alert) { tls_last_err[k++] = ' '; tls_last_err[k++] = '('; k += wu_itoa(tls->alert, tls_last_err + k); tls_last_err[k++] = ')'; tls_last_err[k] = 0; }
             kfree(tls); tcp_close(h); net_client_unlock(); return -14;
         }
+#if KA_ON
+        if (!cancel && con_h2) {                                         /* SOMA_1000: el servidor habla HTTP/2: la conexion pasa a ser de todas */
+            h2_apunta(tls_sni, tls->h2 ? 1 : 2, 0);
+            if (tls->h2) { net_client_unlock(); if (h2_nueva(ip, port, tls_sni, h, tls)) return -101; tls13_close(tls); kfree(tls); tcp_close(h); return -102; }
+        }
+#endif
     }
 conectada:;
     int rc = 0, fin_ok = 0, conn_close = 0;
@@ -408,14 +437,7 @@ conectada:;
                         l = e + 2;
                     }
                     if (es_head) { clen = 0; chunked = 0; }
-                    /* SOMA_960_FETCH: sin comprimir (y sin redirigir) se entrega segun llega; comprimida, al final */
-                    if (C->vivo && !(hl > 12 && hp[9] == '3' && wu_findi(hp, "\nlocation:") && wu_findi(hp, "\nlocation:") < he && !C->no_redir)) {
-                        const char *ce = wu_findi(hp, "\ncontent-encoding:"); int st = wu_atoi(hp + 9);
-                        if (!(ce && ce < he && !wu_starts(ce + 18, " identity")) && !(wu_findi(hp, "\nx-soma-status:") && wu_findi(hp, "\nx-soma-status:") < he)) {
-                            C->empezado = C->entregado = 1; C->trozos = chunked; C->pos = (uint32_t)hl; C->resto = 0;
-                            C->vivo->cab(C->vivo->ud, st, hp, (uint32_t)hl, C->url);
-                        }
-                    }
+                    cab_viva(C, hp, hl, chunked);
                     if (wu_starts(hp, "HTTP/1.1 204") || wu_starts(hp, "HTTP/1.1 304") || wu_starts(hp, "HTTP/1.0 204")) clen = 0;
                 }
             }
@@ -455,6 +477,35 @@ conectada:;
     *hdr_len_out = hl;
     if (rc == 0 && hl < 0) rc = -6;
     return rc;
+}
+/* SOMA_1000_HTTP2: por la conexion HTTP/2 que ya haya con ese servidor; si no, una nueva. Las de HTTP/1.1 esperan su turno aqui: el proceso tiene 8 conexiones */
+static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen, struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out, const volatile int *cancel, const char *tls_sni, struct wn_curso *C)
+{
+#if KA_ON
+    static int h1_vivas; int con_h2 = tls_sni && !cancel; uint64_t fin = web_now_ms() + timeout_ms;
+    if (cancel) return http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, 0);
+#if !defined(WEB_HOST_TEST)
+    if (tls_sni) tls_trust_setup();
+#endif
+    for (int v = 0; v < 6;) {
+        if (con_h2) {
+            struct h2con *c = h2_busca(ip, port, tls_sni);
+            if (c) { int r = h2_pide(c, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, C); if (r != -100) return r; out->len = 0; v++; continue; }
+            int i = h2_sabe(tls_sni); if (i >= 0 && s_h2_sabe[i].si != 2 && s_h2_sabe[i].conectando && web_now_ms() - s_h2_sabe[i].conectando < 9000 && web_now_ms() < fin && !(C->aborta && *C->aborta)) { unet_idle(); continue; }   /* otra esta abriendo la conexion: se espera a ver cual es */
+        }
+        int n2 = 0; for (int i = 0; i < H2_CON; i++) n2 += s_h2[i].uso;
+        int cabe = 7 - n2 < 3 ? 3 : 7 - n2 > 5 ? 5 : 7 - n2;
+        if (h1_vivas >= cabe && wdl_inside() && !(C->aborta && *C->aborta)) { fin = web_now_ms() + timeout_ms; unet_idle(); continue; }
+        if (con_h2) h2_apunta(tls_sni, 0, 1);
+        h1_vivas++; int r = http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, con_h2); h1_vivas--;
+        if (r != -101 && r != -102) { if (con_h2) { int i = h2_sabe(tls_sni); if (i >= 0 && s_h2_sabe[i].si != 1) s_h2_sabe[i].conectando = 0; } return r; }
+        if (r == -102) con_h2 = 0;
+        v++;
+    }
+    return -5;
+#else
+    return http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, 0);
+#endif
 }
 static int hexv(int c) { return wu_ishex(c) ? wu_hexval(c) : -1; }
 static int dechunk(const char *p, uint32_t n, struct wb *out)
