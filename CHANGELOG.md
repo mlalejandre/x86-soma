@@ -5,7 +5,22 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_950_MONTAJE_ARRASTRA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_951_USO_DIARIO -->
+### Detalles del día a día (951)
+- **Alt+F4** cierra la ventana de delante, con el mismo aviso que la × si hay cambios sin guardar.
+- **Imágenes** se abre con tus fotos, y «siguiente» recorre la carpeta de la que estás viendo. Antes pasaba siempre a las imágenes de
+  muestra del sistema. La rueda hacia arriba acerca, como en el resto de aplicaciones.
+- Los **avisos** y el historial del portapapeles usan la letra del sistema: con tildes y símbolos (la × salía como +). Un aviso se borra
+  en cuanto deja de hacer falta.
+- En el **Calendario**, el miércoles salía «mi?» y el sábado «sá».
+- La **tecla Windows** en SSH o Consolas abre el panel, salvo con una sesión abierta o jugando. Y si sale la tarjeta «Estás en…», ponerse a
+  escribir ya busca.
+- «Notepad», «Bloc de notas» y «Notas» eran la misma aplicación: ahora es **Notas** en todas partes. Tildes en Imágenes y Cámara.
+- **Archivos** distingue una carpeta vacía de una unidad que no está conectada.
+- Prueba: `test_uso_diario_951`.
+- Detalle: `docs/PARCHE_951_USO_DIARIO.md`.
+
+<!-- SOMA_950_MONTAJE_ARRASTRA -->
 ### Arrastrar los vídeos a la línea de tiempo (950)
 - Vídeos y fotos de la biblioteca de Montaje se arrastran a la línea de tiempo: la miniatura va con el ratón y una marca enseña entre
   qué clips entrará. Soltados sobre la imagen, van al final. La música cae en su pista, en ese instante. Esc lo deja como estaba.

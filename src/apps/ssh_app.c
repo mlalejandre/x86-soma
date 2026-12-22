@@ -900,3 +900,5 @@ int ssh_cmd(const char *args, char *out, uint32_t max)
     (void)ejecuta(h, pu, u, orden, out, max, &p);
     return 1;
 }
+/* SOMA_951_USO_DIARIO: 1 = hay una sesion a la vista (lo que se teclea es para el otro equipo) */
+int ssh_app_en_sesion(void) { return g_modo == MO_TERM || g_modo == MO_CONECTA; }

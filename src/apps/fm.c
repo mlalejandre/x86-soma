@@ -720,7 +720,10 @@ static void fm_reload_usb(void) {
     if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
     kfree(d);
 }
+/* SOMA_951_USO_DIARIO: la carpeta no se pudo leer (el pendrive no esta): no es lo mismo que una carpeta vacia */
+static int fm_sin_medio;
 static void fm_reload_unid(void) {
+    fm_sin_medio = 0;
     if (vfs_es_usb(current_folder) && unid_ruta(current_folder, 0) < 0) { fm_reload_usb(); return; }   /* SOMA_363_ACCESO */
     int cap = MAX_FM_FILES, total = 0, n;                       /* un nombre exFAT ocupa hasta 768 bytes */
     if (unid_listar(current_folder, 0, 0, &total) >= 0 && total + 8 < cap) cap = total + 8;   /* SOMA_740: solo lo que hay */
@@ -728,7 +731,7 @@ static void fm_reload_unid(void) {
     if (!d) { cap = 64; d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d); }
     if (!d) { fm_say("Memoria insuficiente"); return; }
     n = unid_listar(current_folder, d, cap, &total);
-    if (n < 0) { fm_say(vfs_es_usb(current_folder) ? "Ese medio USB ya no esta" : "La unidad del usuario no esta disponible en este pendrive"); kfree(d); return; }
+    if (n < 0) { fm_say(vfs_es_usb(current_folder) ? "Ese medio USB ya no est\303\241" : "Mi unidad no est\303\241 disponible en este pendrive"); fm_sin_medio = 1; kfree(d); return; }   /* SOMA_951_USO_DIARIO */
     int largos = 0;
     for (int i = 0; i < n && fm_sitio(); ++i) {
         if (!fm_match(d[i].name) || fm_es_oculto(d[i].name, (d[i].attr & 0x02) != 0)) continue;   /* SOMA_768: ocultos */
@@ -1973,7 +1976,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         if (fm_filter_len || fm_search_active) {
             ftx(L.srch_x + 32, L.by, FM_BTN, fm_filter, 13, 0x00FFFFFF, 0);
             if (fm_search_active && ((now / 530) & 1) == 0) fb_fill_rect((uint32_t)(L.srch_x + 33 + ftw(fm_filter, 13)), (uint32_t)(L.by + 8), 2, 16, KC_ACC);
-        } else ftx(L.srch_x + 32, L.by, FM_BTN, "Buscar en esta carpeta", 13, KC_FAINT, 0);
+        } else ftx(L.srch_x + 32, L.by, FM_BTN, ftw("Buscar en esta carpeta", 13) <= L.srch_w - 40 ? "Buscar en esta carpeta" : "Buscar", 13, KC_FAINT, 0);   /* SOMA_951_USO_DIARIO: entero o corto, no cortado */
         fb_reset_clip();
         if (fm_filter_len) { int32_t cx = L.srch_x + L.srch_w - 16, cy = L.by + FM_BTN / 2; fb_line_aa((cx - 4) * 16, (cy - 4) * 16, (cx + 4) * 16, (cy + 4) * 16, 22, 0xFF8A97ADu); fb_line_aa((cx - 4) * 16, (cy + 4) * 16, (cx + 4) * 16, (cy - 4) * 16, 22, 0xFF8A97ADu); }
     }
@@ -2065,6 +2068,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         else if (fm_view == FV_BIG && fm_big_state == 3) { a = "BIGFS no disponible"; b = bigfs_strerror(fm_big_err); }
         else if (fm_filter_len) { a = "Sin resultados"; b = "Prueba con otro texto de busqueda"; }
         else if (!fm_real()) b = "No hay archivos de este tipo";
+        else if (fm_sin_medio && unid_ruta(current_folder, 0) >= 0) { a = "Esta unidad no est\303\241 conectada"; b = "Conecta el pendrive y pulsa Recargar"; }   /* SOMA_951_USO_DIARIO */
         ftx(mx0 + (mw - ftw(a, 15)) / 2, cy + 78, 22, a, 15, KC_TXT, 1);
         ftx(mx0 + (mw - ftw(b, 12)) / 2, cy + 102, 18, b, 12, KC_DIM, 0);
     } else if (fm_mode == 0) {

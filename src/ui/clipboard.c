@@ -201,6 +201,14 @@ void clip_osd(int tipo, int pct)
     g_osd_tipo = tipo; g_osd_pct = pct; g_osd_hasta = now + OSD_MS;
 }
 int clip_osd_animando(void) { return g_osd_tipo != 0; }
+/* SOMA_951_USO_DIARIO: el que hay a la vista (0 = ninguno), para que el latido recomponga cuando aparece, cambia o se va */
+uint32_t clip_toast_firma(void)
+{
+    if (!g_toast[0] || timer_get_uptime_ms() >= g_toast_until) return 0;
+    uint32_t h = 2166136261u; for (const char *p = g_toast; *p; ++p) h = (h ^ (uint8_t)*p) * 16777619u;
+    return h ? h : 1u;
+}
+void clip_toast_quita(void) { g_toast_until = 0; }
 int clip_toast_visible(void) { return (g_toast[0] && timer_get_uptime_ms() < g_toast_until) || g_osd_tipo; }   /* SOMA_496_COLA; SOMA_500_OSD */
 static void osd_sol(int32_t cx, int32_t cy, uint32_t rgb)
 {
@@ -288,6 +296,7 @@ static void ov_line(const struct clip_ent *e, char *out, uint32_t max)
         if (e->kind == CLIP_FILE) { const char *p = e->cut ? "[cortado] " : "[archivo] "; while (*p && k + 1 < max) out[k++] = *p++; }
         for (uint32_t i = 0; i < e->len && k + 1 < max && k < 60; i++) {
             char ch = e->text[i];
+            if (k + 3 >= 60 && ((unsigned char)ch & 0xC0u) == 0xC0u) break;   /* SOMA_951: una letra de varios bytes no se parte */
             if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
             if ((unsigned char)ch < 32) continue;
             out[k++] = ch;
@@ -309,23 +318,21 @@ void clip_overlay_draw(void)
         uint32_t pw = 620, row = 36, ph = 76 + (n ? (uint32_t)n * row : 40) + 8;
         if (pw > sw - 20) pw = sw - 20;
         uint32_t px = (sw - pw) / 2, py = sh > ph + 60 ? (sh - ph) / 3 : 10;
-        fb_fill_rect(px + 6, py + 6, pw, ph, 0x00050810);
-        fb_fill_rect(px, py, pw, ph, 0x000F172A);
-        fb_draw_rect(px, py, pw, ph, 0x0038BDF8);
-        fb_fill_rect(px, py, pw, 34, 0x001E293B);
-        font_draw_string(px + 14, py + 12, "Portapapeles  (historial)", 0x00F8FAFC, 1);
-        font_draw_string(px + pw - 270, py + 12, "Ctrl+C copiar   Ctrl+V pegar", 0x0094A3B8, 1);
+        fb_fill_rrect_aa((int32_t)px, (int32_t)py, (int32_t)pw, (int32_t)ph, 16, 0xFF0F1624u);   /* SOMA_951_USO_DIARIO: la letra y las formas del resto */
+        fb_stroke_rrect_aa((int32_t)px, (int32_t)py, (int32_t)pw, (int32_t)ph, 16, 0xFF2E4673u);
+        si_text((int32_t)px + 18, (int32_t)py + 4, 32, "Portapapeles", 15, 0x00F8FAFCu, 1);
+        si_text((int32_t)(px + pw) - 18 - si_text_w("Ctrl+C copiar  \302\267  Ctrl+V pegar", 12, 0), (int32_t)py + 4, 32, "Ctrl+C copiar  \302\267  Ctrl+V pegar", 12, 0x0094A3B8u, 0);
         if (n == 0) {
-            font_draw_string(px + 20, py + 56, "Vacio. Copia texto, una imagen o un archivo con Ctrl+C.", 0x0094A3B8, 1);
+            si_text((int32_t)px + 20, (int32_t)py + 44, 28, "Vac\303\255o. Copia texto, una imagen o un archivo con Ctrl+C.", 13, 0x0094A3B8u, 0);
         }
         int shown = 0;
         for (int i = 0; i < CLIP_HIST_MAX; i++) {
             if (hist[i].kind == CLIP_NONE) continue;
             uint32_t ry = py + 40 + (uint32_t)shown * row;
             int sel = (shown == g_ov_sel);
-            fb_fill_rect(px + 8, ry, pw - 16, row - 4, sel ? 0x001D4ED8 : 0x00162033);
+            fb_fill_rrect_aa((int32_t)px + 8, (int32_t)ry, (int32_t)pw - 16, (int32_t)row - 4, 8, sel ? 0xFF1D4ED8u : 0xFF162033u);
             char num[4] = { (char)('1' + shown), 0, 0, 0 };
-            font_draw_string(px + 18, ry + 10, num, 0x0038BDF8, 1);
+            si_text((int32_t)px + 20, (int32_t)ry, (int32_t)row - 4, num, 13, 0x0038BDF8u, 1);
             uint32_t tx = px + 44;
             if (hist[i].kind == CLIP_IMAGE && hist[i].px) {
                 int tw = 40, th = 28;
@@ -333,10 +340,10 @@ void clip_overlay_draw(void)
                 tx += 52;
             }
             char line[80]; ov_line(&hist[i], line, sizeof line);
-            font_draw_string(tx, ry + 10, line, 0x00E2E8F0, 1);
+            si_text_fit((int32_t)tx, (int32_t)ry, (int32_t)row - 4, line, (int32_t)(px + pw - 20 - tx), 13, 0x00E2E8F0u, 0);
             shown++;
         }
-        font_draw_string(px + 14, py + ph - 22, "Enter / 1-8: pegar    Supr: borrar    C: vaciar    Esc: cerrar", 0x0094A3B8, 1);
+        si_text((int32_t)px + 18, (int32_t)(py + ph) - 30, 26, "Intro o 1-8: pegar  \302\267  Supr: borrar  \302\267  C: vaciar  \302\267  Esc: cerrar", 12, 0x0094A3B8u, 0);
         g_ov_dirty = 1;
     } else if (g_ov_dirty) {
         /* el panel acaba de cerrarse: refrescar toda la pantalla para borrarlo */
@@ -345,11 +352,16 @@ void clip_overlay_draw(void)
     }
 
     if (g_toast[0] && now < g_toast_until) {
-        uint32_t tl = cstrlen(g_toast), tw = tl * 8 + 36, th = 34;
-        uint32_t tx = (sw - tw) / 2, ty = sh > 120 ? sh - 110 : 10;
-        fb_fill_rounded_rect((int32_t)tx, (int32_t)ty, (int32_t)tw, (int32_t)th, 8, 0x00111827);
-        fb_draw_rounded_rect((int32_t)tx, (int32_t)ty, (int32_t)tw, (int32_t)th, 8, 0x0010B981);
-        font_draw_string(tx + 18, ty + 13, g_toast, 0x00F8FAFC, 1);
+        /* SOMA_951_USO_DIARIO: con la letra del sistema (tildes, \303\227, comillas), como el aviso del volumen; y si no cabe, acaba en
+         * puntos suspensivos (antes el ancho salia negativo) */
+        int32_t tw = si_text_w(g_toast, 14, 0) + 58, th = 42, mx = (int32_t)sw - 40;
+        if (tw > mx) tw = mx;
+        int32_t tx = ((int32_t)sw - tw) / 2, ty = sh > 120 ? (int32_t)sh - 114 : 10;
+        fb_fill_rrect_aa(tx, ty, tw, th, 14, 0xF40F1624u);
+        fb_stroke_rrect_aa(tx, ty, tw, th, 14, 0x7064748Bu);
+        fb_fill_rrect_aa(tx + 18, ty + th / 2 - 4, 8, 8, 4, 0xFF34D399u);
+        si_text_fit(tx + 38, ty, th, g_toast, tw - 54, 14, 0x00E8EEF8u, 0);
+        fb_damage(tx - 2, ty - 2, tw + 4, th + 4);
     } else if (g_toast[0]) {
         g_toast[0] = 0;
         g_ov_dirty = 0;

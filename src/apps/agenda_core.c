@@ -71,6 +71,13 @@ static const char *const MESES[12] = { "enero", "febrero", "marzo", "abril", "ma
 static const char *const DIAS[7] = { "lunes", "martes", "mi\303\251rcoles", "jueves", "viernes", "s\303\241bado", "domingo" };
 static const char *const CATS[AG_NCAT] = { "General", "Trabajo", "Deporte", "Salud", "Social", "Viaje", "Familia", "Estudio" };
 const char *ag_nombre_mes(int m) { return (m >= 1 && m <= 12) ? MESES[m - 1] : "?"; }
+/* SOMA_951_USO_DIARIO: las 3 primeras letras («mié», «sáb»): letras, no bytes */
+void ag_nombre_dia3(int d, char out[8])
+{
+    const char *s = ag_nombre_dia(d); int n = 0, k = 0;
+    while (s[n] && n < 7) { if (((unsigned char)s[n] & 0xC0u) != 0x80u && k++ == 3) break; out[n] = s[n]; n++; }
+    out[n] = 0;
+}
 const char *ag_nombre_dia(int d) { return (d >= 0 && d <= 6) ? DIAS[d] : "?"; }
 const char *ag_nombre_cat(int c) { return (c >= 0 && c < AG_NCAT) ? CATS[c] : CATS[0]; }
 

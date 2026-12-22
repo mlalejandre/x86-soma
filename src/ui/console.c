@@ -663,6 +663,8 @@ static volatile uint32_t kbd_help_count;
 static volatile uint32_t kbd_emoji_count;                    /* SOMA_620_EMOJI: Control+. */
 uint32_t console_take_emoji(void) { return __sync_lock_test_and_set(&kbd_emoji_count, 0); }
 uint32_t console_take_help(void) { return __sync_lock_test_and_set(&kbd_help_count, 0); }
+static volatile uint32_t kbd_cierra_count;               /* SOMA_951_USO_DIARIO: Alt+F4 */
+uint32_t console_take_cierra(void) { return __sync_lock_test_and_set(&kbd_cierra_count, 0); }
 /* SOMA_245_PTT: el Alt izquierdo es "pulsar para hablar" en todo el sistema. Con el modo encendido (console_set_alt_voice), el
  * teclado solo informa: Alt abajo/arriba, numero de pulsaciones y si se toco otra tecla con Alt (atajo: no es dictado). La GUI
  * graba mientras esta pulsado y, si fue solo un toque, llama al orbe como antes (console_post_super). */
@@ -790,6 +792,7 @@ static void keyboard_scancode_(uint8_t sc)
         return;
     }
     if (sc == 0x3B) { kbd_help_count++; kbd_events++; return; }                        /* SOMA_294_AYUDA: F1 */
+    if (sc == 0x3E && lalt_down) { kbd_cierra_count++; kbd_events++; gui_despierta(); return; }   /* SOMA_951_USO_DIARIO: Alt+F4 cierra la ventana de delante */
     if (sc == 0x34 && ctrl_active && !shift_active && !altgr_active) { kbd_emoji_count++; kbd_events++; gui_despierta(); return; }   /* SOMA_620_EMOJI: Control+. = emoji */
     if (sc & 0x80) {
         return;

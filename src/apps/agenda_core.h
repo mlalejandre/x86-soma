@@ -43,6 +43,7 @@ int64_t ag_utc_a_local(int64_t min_utc);               /* con ag_desfase_fn; si 
 extern int (*ag_desfase_fn)(int64_t min_utc);         /* SOMA_332_HORA: minutos a sumar a UTC en ese instante (la zona elegida) */
 const char *ag_nombre_mes(int m);                      /* 1..12 */
 const char *ag_nombre_dia(int dsem);                   /* 0 lunes .. 6 domingo */
+void ag_nombre_dia3(int dsem, char out[8]);            /* SOMA_951: «lun», «mar», «mié»... (UTF-8 entero) */
 const char *ag_nombre_cat(int c);
 
 /* ---- el calendario */

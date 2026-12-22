@@ -334,7 +334,7 @@ static const char *her_inst_name(enum app_mode app, int slot)
 }
 static const char *her_app_base_title(enum app_mode app)
 {
-    switch (app) { case APP_NOTEPAD: return "Notepad"; case APP_IMAGE_VIEWER: return "Imagenes"; case APP_PDF: return "Lector PDF"; case APP_FILE_MANAGER: return "Archivos"; case APP_PAINT: return "SOMA Paint"; case APP_CODER_APP: return "SOMA Studio"; default: return "SOMA"; }
+    switch (app) { case APP_NOTEPAD: return "Notas"; case APP_IMAGE_VIEWER: return "Im\303\241genes"; case APP_PDF: return "Lector PDF"; case APP_FILE_MANAGER: return "Archivos"; case APP_PAINT: return "Paint"; case APP_CODER_APP: return "SOMA Studio"; default: return "SOMA"; }
 }
 static int her_open_noinit;
 static void her_open_app_path(enum app_mode app, const char *path, uint32_t cw, uint32_t ch);                                  /* 1 = la ventana nueva va a cargar un archivo: no cargar el de muestra */
@@ -1432,6 +1432,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             else if (vz == 1) fb_present();
         }
         {   /* SOMA_294_AYUDA: F1 y los consejos (la tarjeta la dibuja fb_present encima de todo; nunca se queda con la entrada) */
+            if (console_take_cierra() && !gui_bloqueo_activo && !gui_pp_activo && !hzp_abierto && !hz_modal_abierta && her_num_windows > 0 && !her_dragging && !her_resizing) {   /* SOMA_951_USO_DIARIO: como la X de la ventana (con su aviso si hay algo sin guardar) */
+                hz_cierra(her_num_windows - 1); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present();
+            }
             if (console_take_help()) { if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
             int ay = her_ayuda_tick();
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }

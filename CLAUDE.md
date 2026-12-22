@@ -526,6 +526,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **949** una aplicacion que pinta seguido (video, arrastres) guarda lo que no cambia y pinta solo lo que se mueve
   (`montaje_gui_render`); su `*_version` es la de lo que ya pinto su tic. En el latido, la barra va con `hz_barra_late`, no
   con `hz_barra_repinta`.  <!-- SOMA_949_MONTAJE_AGIL -->
+- **951** los avisos (`clip_toast`) y todo lo que se ve van con `si_text*` (tildes y simbolos), nunca con `font_draw_string`.
+  Una palabra recortada se corta por letras, no por bytes. Una aplicacion se llama igual en el panel, en su titulo y en los
+  avisos.  <!-- SOMA_951_USO_DIARIO -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--
   SOMA_947_VENTANA_RECORTADA -->

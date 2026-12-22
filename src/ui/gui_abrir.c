@@ -148,17 +148,17 @@ const char *gui_app_title(int app)
 {
     switch ((enum app_mode)app) {
     case APP_AGENT_CHAT: return "SOMA (agente)"; case APP_TERMINAL_SHELL: return "Terminal"; case APP_WEB_BROWSER: return "Navegador";
-    case APP_FILE_MANAGER: return "Archivos"; case APP_IMAGE_VIEWER: return "Imagenes"; case APP_NOTEPAD: return "Bloc de notas";
+    case APP_FILE_MANAGER: return "Archivos"; case APP_IMAGE_VIEWER: return "Im\303\241genes"; case APP_NOTEPAD: return "Notas";   /* SOMA_951_USO_DIARIO: el mismo nombre en el panel, el titulo y los avisos */
     case APP_AGENT_MEMORY: return "Memoria de agentes"; case APP_LAYOUT: return "Maquetador"; case APP_AGENTS: return "Agentes";
     case APP_PAINT: return "Paint"; case APP_CODER_APP: return "Coder"; case APP_MEDIA: return "Media"; case APP_SETTINGS: return "Ajustes";
-    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_PARTITURA: return "Partituras"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
+    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_PARTITURA: return "Partituras"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "C\303\241mara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
     case APP_MINERO: return "El Minero";   /* SOMA_415_MINERO */
     case APP_COMPRESOR: return "Compresor";   /* SOMA_460_COMPRESOR */
     case APP_MONTAJE: return "Montaje";       /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA: return "Presentaciones";   /* SOMA_633_PRES_VENTANA */
     case APP_DESCARGAS: return "Descargas";       /* SOMA_733_GESTOR_DESCARGAS */
     case APP_MODELADO: return "Modelado 3D";      /* SOMA_813_MODELADO_3D */
-    default: return "Aplicacion";
+    default: return "Aplicaci\303\263n";
     }
 }
 int gui_app_list(int *apps, int max) { int n = 0; for (int i = 0; i < her_num_windows && n < max; i++) apps[n++] = (int)her_windows[i].app; return n; }

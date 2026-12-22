@@ -41,6 +41,7 @@ struct hz_panel {
     uint32_t ver_id; int ver_prim, ver_nl, ver_vis; struct hz_rect ver_cerrar, ver_copiar;
 };
 
+static void hzp_letra_previa(char c) { if (hzp_nletras + 1 < (int)sizeof hzp_letras) hzp_letras[hzp_nletras++] = c; }   /* SOMA_951_USO_DIARIO */
 static void hzp_pide_letra(char c)
 {
     if (hzp_nletras + 1 < (int)sizeof hzp_letras) hzp_letras[hzp_nletras++] = c;

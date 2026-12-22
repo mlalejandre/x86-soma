@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-764 documentos.
+765 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 951 | [detalles del día a día](PARCHE_951_USO_DIARIO.md) |
 | 950 | [arrastrar los vídeos a la línea de tiempo](PARCHE_950_MONTAJE_ARRASTRA.md) |
 | 949 | [Montaje ya no frena el sistema](PARCHE_949_MONTAJE_AGIL.md) |
 | 948 | [rebobinar un vídeo de más de 8 MB ya no lo rompe](PARCHE_948_VIDEO_REBOBINA.md) |

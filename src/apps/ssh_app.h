@@ -13,6 +13,7 @@ int  ssh_app_key(char c);                         /* 0 = Esc sin nada abierto (c
 int  ssh_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held, int rclick);
 int  ssh_app_tick(void);                          /* 1 = repintar (llega salida, cambia el estado) */
 uint32_t ssh_app_version(void);
+int  ssh_app_en_sesion(void);
 int  ssh_app_clip_op(int op);                     /* 0 = que la tecla siga hasta la terminal (Ctrl+C sin seleccion) */
 void ssh_app_conecta(const char *equipo);         /* abre la sesion con un equipo guardado (o usuario@host[:puerto]) */
 /* la orden `ssh` (consola y agente) */

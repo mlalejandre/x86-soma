@@ -10,7 +10,6 @@ R = Path(__file__).resolve().parent.parent
 PERMITIDOS = {   # archivo: (trozo de la linea, por que)
     ("src/apps/calc_app.c", "g_scroll += wheel > 0 ? 1 : -1"): "el historial cuenta desde abajo (lo ultimo, abajo): arriba = mas antiguo",
     ("src/apps/ssh_app.c", "g_vt.vista += wheel * 3"): "lineas hacia atras desde el final de la terminal",
-    ("src/apps/imgview.c", "g_strip_scroll += wheel > 0 ? 2 : -2"): "la tira de miniaturas, en horizontal",
 }
 pat = re.compile(r"[A-Za-z_][\w.>\[\]-]*\s*\+=\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(wheel\s*>\s*0")
 fallos = 0; n = 0

@@ -104,7 +104,7 @@ static void vista_mes(int x, int y, int w, int h, int64_t ahora)
     int filas = (off + ag_dias_mes(yy, mm) + 6) / 7, cw = w / 7, rh = (h - 24) / filas; if (rh < 40) rh = 40;
     static struct ag_oc oc[400]; const struct ag_cal *c = agenda_cal();
     int n = ag_agenda_rango(c, ini * 1440, (ini + filas * 7) * 1440, oc, 400);
-    for (int i = 0; i < 7; i++) { char t[4]; t[0] = ag_nombre_dia(i)[0]; t[1] = ag_nombre_dia(i)[1]; t[2] = ag_nombre_dia(i)[2]; t[3] = 0; tx(x + i * cw + 8, y, 22, t, 11, KC_FAINT, 1); }
+    for (int i = 0; i < 7; i++) { char t[8]; ag_nombre_dia3(i, t); tx(x + i * cw + 8, y, 22, t, 11, KC_FAINT, 1); }
     for (int f = 0; f < filas; f++) for (int i = 0; i < 7; i++) {
         int64_t dia = ini + f * 7 + i; int cy2, cm, cd; ag_civil(dia, &cy2, &cm, &cd); int cx = x + i * cw, cy = y + 24 + f * rh;
         int fuera = cm != mm, hoy = dia == ag_dia_de(ahora), sel = dia == g_dia;

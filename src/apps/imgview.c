@@ -1,6 +1,6 @@
 /* PARCHE 088: visor de imagenes rehecho con la estetica del explorador.
  * Abre PNG, JPEG (base, progresivo y CMYK), GIF y BMP de cualquier tamano (los decodificadores del navegador y el VFS sin tope de
- * 16 KiB), por ejemplo los descargados con 'descargar' o guardados desde el navegador. Galeria de todas las imagenes de RamFS con
+ * 16 KiB), por ejemplo los descargados con 'descargar' o guardados desde el navegador. Galeria de la carpeta con
  * miniaturas, zoom con la rueda hacia el puntero, arrastre, ajustar / 1:1, giro, fondo de cuadros para la transparencia, copiar y pegar. */
 #include "imgview.h"
 #include "image.h"
@@ -13,6 +13,8 @@
 #include "clipboard.h"
 #include "web_img.h"
 #include "web_font.h"
+#include "unidades.h"
+#include "acceso.h"
 
 #define KC_WIN     0x000C111B
 #define KC_BAR     0x00131A27
@@ -33,7 +35,7 @@
 /* SOMA_212_IMAGENES: varias ventanas del visor. Lo que es de una ventana (imagen, zoom, desplazamiento, fondo, posicion en la
  * galeria...) vive en una instancia; la galeria y sus miniaturas se comparten. La GUI elige la instancia con imgview_select(). */
 struct iv_inst {
-    char g_path[128];
+    char g_path[256];
     uint32_t *g_px; int g_w, g_h, g_nw, g_nh; uint32_t g_fsize; char g_fmt[16];
     uint32_t *g_mip[NMIP]; int g_mw[NMIP], g_mh[NMIP];
     int g_zoom, g_ox, g_oy;
@@ -82,7 +84,7 @@ static void iv_boot(void) { if (!iv_ready) { iv_ready = 1; iv_defaults(&iv_insts
 #define g_strip_scroll (IV->g_strip_scroll)
 #define g_last_vw (IV->g_last_vw)
 #define g_last_vh (IV->g_last_vh)
-static char g_gal[MAXG][96]; static int g_ng;
+static char g_gal[MAXG][256]; static int g_ng;
 /* SOMA_548_IMAGENES_QUIETAS: version de lo que se ve (para la copia de la ventana y el latido del escritorio, SOMA_545). Sube con
  * cada llamada que puede cambiar el dibujo; y mientras el ultimo dibujo haya hecho alguna miniatura de la galeria (se hacen dos por
  * fotograma, al dibujar), cambia en cada consulta para que el escritorio siga dibujando hasta tenerlas todas. */
@@ -135,11 +137,13 @@ static void after_load(void)
     g_alpha = 0; for (int i = 0; i < g_w * g_h; i += 13) if ((g_px[i] >> 24) != 0xFF) { g_alpha = 1; break; }
     build_mips(); g_zoom = 0; g_ox = g_oy = 0;
 }
+static void gal_de(const char *path);
 static void iv_carga(const char *path)                     /* SOMA_549_PDF_QUIETO: antes imgview_load_file (abajo, con la version) */
 {
     iv_boot();
     free_img();
     s_cpy(g_path, path, sizeof g_path);
+    gal_de(path);                                                /* SOMA_951_USO_DIARIO */
     g_gi = -1; for (int i = 0; i < g_ng; i++) if (str_eq(g_gal[i], path)) { g_gi = i; break; }
     uint32_t n = 0; uint8_t *d = (uint8_t *)vfs_read_alloc(path, &n);
     if (!d && str_eq(path, "/workspace/logo_soma.bmp")) { d = (uint8_t *)kmalloc(20000); if (d) { int k = image_create_demo_bmp(d, 20000, 80, 40); n = k > 0 ? (uint32_t)k : 0; } }
@@ -162,11 +166,39 @@ static void iv_carga(const char *path)                     /* SOMA_549_PDF_QUIET
 }
 
 /* ---------------------------------------------------------------- galeria */
+/* SOMA_951_USO_DIARIO: la galeria son las imagenes de la carpeta de la que se esta viendo (anterior y siguiente recorren esa carpeta, por
+ * orden de nombre). Abierto sin nada, las de Mi unidad/Imagenes; si no hay ninguna, las de muestra de RamFS, como antes. Antes eran
+ * siempre las de RamFS: abriendo una foto desde Archivos, «siguiente» llevaba al logotipo de SOMA */
+static char g_gdir[256];
+static int gal_antes(const char *a, const char *b) { while (*a && lower((uint8_t)*a) == lower((uint8_t)*b)) { a++; b++; } return lower((uint8_t)*a) < lower((uint8_t)*b); }
+static int scan_carpeta(const char *dir)
+{
+    int total = 0, n = 0, cap;
+    if (unid_ruta(dir, 0) < 0 || unid_listar(dir, 0, 0, &total) < 0 || total <= 0) return 0;
+    cap = total < 2000 ? total : 2000;
+    struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
+    if (!d) return 0;
+    n = unid_listar(dir, d, cap, &total);
+    int ld = s_len(dir);
+    for (int i = 0; i < n; i++) {
+        if (d[i].is_dir || d[i].name[0] == '.' || (d[i].attr & 0x02) || !is_img(d[i].name) || ld + 1 + s_len(d[i].name) >= (int)sizeof g_gal[0]) continue;
+        int k = g_ng;                                             /* en su sitio, por nombre; si no caben, se quedan las primeras */
+        while (k > 0 && gal_antes(d[i].name, g_gal[k - 1] + ld + 1)) k--;
+        if (k >= MAXG) continue;
+        int fin = g_ng < MAXG ? g_ng++ : MAXG - 1;
+        for (int j = fin; j > k; j--) memcpy(g_gal[j], g_gal[j - 1], sizeof g_gal[0]);
+        s_cpy(g_gal[k], dir, sizeof g_gal[0]); s_cat(g_gal[k], "/", sizeof g_gal[0]); s_cat(g_gal[k], d[i].name, sizeof g_gal[0]);
+    }
+    kfree(d);
+    return g_ng;
+}
 static void scan_gallery(void)
 {
     static char list[8192];
     for (int i = 0; i < MAXG; i++) { if (g_th[i]) kfree(g_th[i]); g_th[i] = 0; g_thfail[i] = 0; }
     g_ng = 0;
+    if (g_gdir[0] && scan_carpeta(g_gdir)) return;
+    g_gdir[0] = 0;
     int n = vfs_format_list_ext(1, 0, list, sizeof list - 1); if (n <= 0) return;
     list[n] = 0; const char *p = list;
     if (p[0] == 'A' && p[1] == 'r') { while (*p && *p != ':') p++; if (*p) p++; }
@@ -174,8 +206,18 @@ static void scan_gallery(void)
         while (*p == ' ' || *p == ',') p++;
         char f[96]; int k = 0; while (*p && *p != ',' && k < 95) f[k++] = *p++;
         f[k] = 0; while (*p && *p != ',') p++;
-        if (k && is_img(f) && !vfs_is_hidden(f)) s_cpy(g_gal[g_ng++], f, 96);
+        if (k && is_img(f) && !vfs_is_hidden(f)) s_cpy(g_gal[g_ng++], f, sizeof g_gal[0]);
     }
+}
+/* la carpeta de una imagen que se abre: si no es la de la galeria, se vuelve a leer */
+static void gal_de(const char *path)
+{
+    char dir[256]; s_cpy(dir, path, sizeof dir);
+    int c = s_len(dir); while (c > 0 && dir[c - 1] != '/') c--;
+    dir[c > 0 ? c - 1 : 0] = 0;
+    if (unid_ruta(dir, 0) < 0) dir[0] = 0;
+    if (str_eq(dir, g_gdir)) return;
+    s_cpy(g_gdir, dir, sizeof g_gdir); scan_gallery();
 }
 static void make_thumb(int i)
 {
@@ -206,6 +248,7 @@ void imgview_init(void)
 {
     ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     iv_boot();
+    if (!g_px && !g_gdir[0] && acceso_usuario()) acceso_carpeta(ACC_IMAGENES, g_gdir, sizeof g_gdir);   /* SOMA_951_USO_DIARIO */
     scan_gallery();
     if (!g_px) {
         if (g_ng > 0) imgview_load_file(g_gal[0]);
@@ -456,8 +499,8 @@ int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
         else { int nx = g_dox + (mx - g_dx), ny = g_doy + (my - g_dy); if (nx != g_ox || ny != g_oy) { g_ox = nx; g_oy = ny; r = 1; } mouse_set_cursor(CURSOR_MOVE); }
     }
     if (wheel) {
-        if (g_strip && g_ng > 1 && in_r(mx, my, L.x, L.sy, L.w, STRIP_H)) { g_strip_scroll += wheel > 0 ? 2 : -2; if (g_strip_scroll < 0) g_strip_scroll = 0; g_gi = g_gi; return 1; }
-        if (g_px && in_r(mx, my, L.vx, L.vy, L.vw, L.vh)) { zoom_step(wheel > 0 ? -1 : 1, mx - (L.vx + L.vw / 2), my - (L.vy + L.vh / 2)); r = 1; }
+        if (g_strip && g_ng > 1 && in_r(mx, my, L.x, L.sy, L.w, STRIP_H)) { g_strip_scroll -= wheel > 0 ? 2 : -2; if (g_strip_scroll < 0) g_strip_scroll = 0; g_gi = g_gi; return 1; }
+        if (g_px && in_r(mx, my, L.vx, L.vy, L.vw, L.vh)) { zoom_step(wheel > 0 ? 1 : -1, mx - (L.vx + L.vw / 2), my - (L.vy + L.vh / 2)); r = 1; }
     }
     return r;
 }

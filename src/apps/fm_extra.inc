@@ -87,7 +87,7 @@ static void fm_expulsa(const char *ruta)
 
 /* ------------------------------------------------------------------ abrir con */
 enum { AC_NOTAS, AC_CODIGO, AC_IMAGEN, AC_PAINT, AC_PDF, AC_MEDIA, AC_WEB, AC_DOC, AC_HOJA, AC_ZIP, AC_PARTI, AC_N };
-static const char *const AC_NOMBRE[AC_N] = { "Bloc de notas", "Editor de c\303\263digo", "Visor de im\303\241genes", "SOMA Paint", "Lector de PDF",
+static const char *const AC_NOMBRE[AC_N] = { "Notas", "Editor de c\303\263digo", "Im\303\241genes", "Paint", "Lector de PDF",
                                              "Reproductor", "Navegador", "Procesador de textos", "Hoja de c\303\241lculo", "Compresor", "Partituras" };
 static const char *const AC_EXT[AC_N] = {
     "txt md csv tsv json log conf ini xml srt tex yaml yml toml",

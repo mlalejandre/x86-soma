@@ -82,7 +82,7 @@ static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, 
     h = hz_lq_mezcla(h, (uint64_t)current_app);
     h = hz_lq_mezcla(h, hz_lq_raton());                     /* SOMA_801_LATIDO_JUSTO (antes, el punto exacto siempre) */
     h = hz_lq_mezcla(h, (uint64_t)console_kbd_events());
-    h = hz_lq_mezcla(h, (uint64_t)her_bc_gen());
+    h = hz_lq_mezcla(h, (uint64_t)her_bc_gen() | (uint64_t)clip_toast_firma() << 32);   /* SOMA_951: al irse un aviso, lo de debajo en el acto */
     h = hz_lq_mezcla(h, (uint64_t)fb_get_width() << 32 | fb_get_height());
     h = hz_lq_mezcla(h, (uint64_t)(uintptr_t)hz_fondo_buf);
     h = hz_lq_mezcla(h, (uint64_t)(hz_tema_claro | hz_barra_arriba << 1 | settings_active_opaque() << 2));

@@ -148,7 +148,7 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;
-        case APP_CAMERA:         title = "Camara"; break;                     /* SOMA_178_T480S */
+        case APP_CAMERA:         title = "C\303\241mara"; break;                     /* SOMA_178_T480S */
         case APP_CAPTURE:        title = "Captura"; break;                    /* SOMA_179_T480S */
         case APP_SOMA_APP:       title = gui_soma_win_get_title(); break; /*PL12_CHROME_TITLE*/
         default: break;

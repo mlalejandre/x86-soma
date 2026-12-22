@@ -265,6 +265,7 @@ static void hz_cajon_abre_ex(enum app_mode app, struct hz_rect ancla, uint32_t W
 static void hz_cajon_recoge(void);
 static int hz_cajon_de(enum app_mode app, uint32_t W, uint32_t H);   /* SOMA_568_BARRA_CAJONES: gui_cajon.c */
 static int hz_rescate(uint32_t W, uint32_t H);
+static void hzp_letra_previa(char c);                    /* SOMA_951_USO_DIARIO (gui_panel.c) */
 static void hz_alttab(uint32_t W, uint32_t H);
 static int hz_alt_abajo(void);
 
@@ -2167,13 +2168,14 @@ static void hz_cierra(int idx)
     if (her_inst_dirty(v->app, v->term_slot) && !(armada == v->wid && now < hasta)) {
         static char aviso[128]; char nm[64]; her_win_nombre(v, nm, sizeof nm);
         uint32_t p = 0; for (const char *t = nm; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
-        for (const char *t = ": cambios sin guardar. Pulsa \303\227 otra vez para cerrar sin guardar"; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
+        for (const char *t = ": cambios sin guardar. Repite (\303\227 o Alt+F4) para cerrar sin guardar"; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
         aviso[p] = 0;
         armada = v->wid; hasta = now + 8000u;
         clip_toast_ms(aviso, 8000);
         return;
     }
     uint32_t wid = v->wid;
+    if (armada == wid) clip_toast_quita();                  /* SOMA_951_USO_DIARIO: el aviso ya no dice nada */
     armada = 0;
     if (v->cajon) { hz_cajon_recoge(); return; }            /* SOMA_507_CAJONES: un cajon se recoge en la barra */
     if (hz_dh.wid == wid) hz_dh.tipo = 0;
@@ -2735,7 +2737,9 @@ static int hz_captura_teclado(void)
 {
     if (her_num_windows <= 0 || agent_global_focus) return 0;
     enum app_mode a = her_windows[her_num_windows - 1].app;
-    return a == APP_MEGADRIVE || a == APP_SSH || a == APP_SOMA_APP || (a == APP_TERMINAL_SHELL && tbg_state == 1 && tbg_live);
+    /* SOMA_951_USO_DIARIO: solo si de verdad se lo queda: jugando o con una sesion abierta (en la lista de equipos o en la biblioteca
+     * de juegos, la tecla Windows abre el panel como en cualquier otra) */
+    return (a == APP_MEGADRIVE && md_app_en_juego()) || (a == APP_SSH && ssh_app_en_sesion()) || a == APP_SOMA_APP || (a == APP_TERMINAL_SHELL && tbg_state == 1 && tbg_live);
 }
 enum { HZR_VOLVER = 1, HZR_INICIO, HZR_ABIERTO, HZR_AYUDA, HZR_APAGAR, HZR_N = 5 };
 struct hz_resc { int sel, elegida; char nom[64]; struct hz_rect r, b[HZR_N]; };
@@ -2781,6 +2785,7 @@ static int hz_resc_tec(void *ctx, char c)
     if (c == 16 && R->sel > 0) R->sel--;
     if ((c == 14 || c == '\t') && R->sel < HZR_N - 1) R->sel++;
     if (c == '\r' || c == '\n') { R->elegida = R->sel + 1; return 1; }
+    if ((uint8_t)c > 32 && (uint8_t)c != 127) { hzp_letra_previa(c); R->elegida = HZR_INICIO; return 1; }   /* SOMA_951_USO_DIARIO: ponerse a escribir es buscar: al panel, con lo escrito */
     return 0;
 }
 static void hz_ayuda(void);
@@ -2861,7 +2866,7 @@ static void hz_ay_dib(void *ctx, uint32_t W, uint32_t H)
                   fb_fill_rect((uint32_t)(x + 8), (uint32_t)cy, 10, 2, 0x00E8EEF8u);
                   fb_stroke_rrect_aa(x + 38, cy - 5, 10, 10, 1, 0xFFE8EEF8u);
                   si_icon(SI_CLOSE, x + 73, cy, 11, 0x00FB7185u); }
-                t1 = "Apartar, maximizar, cerrar"; t2 = "En el t\303\255tulo de cada ventana. Doble clic en el t\303\255tulo: maximizar."; break;
+                t1 = "Apartar, maximizar, cerrar"; t2 = "En el t\303\255tulo de cada ventana. Doble clic en el t\303\255tulo: maximizar. Alt+F4: cerrar."; break;
         case 4: si_icon(SI_UNDO, x + 14, cy, 18, 0x0094C8FFu); t1 = "Deshacer"; t2 = "Aparece 8 segundos junto a la barra despu\303\251s de apartar o maximizar."; break;
         case 5: si_icon(SI_GRID, x + 14, cy, 18, 0x0094C8FFu); t1 = "Todo lo abierto"; t2 = "Clic en el hueco libre de la barra, o clic derecho en ella."; break;
         case 6: hz_tecla(x, cy, "Alt", 0); si_icon(SI_MIC, x + 52, cy, 16, 0x00A78BFAu); t1 = "Hablar con SOMA"; t2 = "Mant\303\251n Alt pulsada y habla (con micr\303\263fono). Un toque corto abre SOMA."; break;
