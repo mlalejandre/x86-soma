@@ -258,6 +258,14 @@ int wjs_dispatch(struct wjs *js, struct wnode *target, const char *type, int x, 
     struct dispargs d; d.t = target; d.type = type; d.x = x; d.y = y; d.key = key; d.keystr = keystr; d.mods = mods; d.res = 0;
     pcall(js, do_dispatch, &d); return d.res;
 }
+/* SOMA_960_FETCH: algo de la peticion `id` para el JavaScript (web_red.inc) */
+struct redargs { int id, clase, num; const char *a, *b; uint32_t an; };
+static void do_red(struct jrt *rt, void *u) { struct redargs *r = (struct redargs *)u; (void)js_dom_red_ev(rt, r->id, r->clase, r->num, r->a, r->an, r->b); if (!rt->in_task || rt->task_start) js_run_micro(rt); }
+int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b)
+{
+    struct redargs r = { id, clase, num, a, b, an };
+    return js && js->rt.doc ? pcall(js, do_red, &r) : -1;
+}
 static void do_load(struct jrt *rt, void *u) { (void)u; js_dom_fire_load(rt); js_run_micro(rt); }
 void wjs_fire_load(struct wjs *js) { pcall(js, do_load, 0); }
 static void do_ready(struct jrt *rt, void *u) { js_dom_set_ready(rt, (const char *)u); js_run_micro(rt); }

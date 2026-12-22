@@ -43,10 +43,10 @@ static void trabajo(void *a)
 
 int main(void)
 {
-    struct job J[6]; memset(J, 0, sizeof J);
-    for (int i = 0; i < 6; i++) { J[i].id = i + 1; J[i].steps = 3 + i * 2; }
+    struct job J[WDL_N + 2]; memset(J, 0, sizeof J);
+    for (int i = 0; i < WDL_N + 2; i++) { J[i].id = i + 1; J[i].steps = 3 + i * 2; }
     CK(!wdl_inside() && wdl_live() == 0, "al principio no hay descargas");
-    int lanz = 0; for (int i = 0; i < 6; i++) lanz += wdl_start(trabajo, &J[i]) == 0;
+    int lanz = 0; for (int i = 0; i < WDL_N + 2; i++) lanz += wdl_start(trabajo, &J[i]) == 0;
     CK(lanz == WDL_N && wdl_live() == WDL_N, "como mucho WDL_N a la vez");
     CK(wdl_start(0, 0) == -1, "sin funcion: no");
     char *lo0 = (char *)0x1234; g_co_lo = lo0;
@@ -63,10 +63,10 @@ int main(void)
     long max1 = 0, min2 = 1 << 30; for (int i = 0; i < WDL_N; i++) { if (J[i].trace[0] > max1) max1 = J[i].trace[0]; if (J[i].trace[1] < min2) min2 = J[i].trace[1]; }
     CK(max1 < min2, "por turnos, no una detras de otra");
     /* los huecos se reutilizan (y sus pilas) */
-    int otra = 0; for (int i = 4; i < 6; i++) otra += wdl_start(trabajo, &J[i]) == 0;
+    int otra = 0; for (int i = WDL_N; i < WDL_N + 2; i++) otra += wdl_start(trabajo, &J[i]) == 0;
     CK(otra == 2, "terminadas, sus huecos sirven para otras");
     while (wdl_live()) wdl_pump();
-    CK(J[4].done && J[5].done, "y terminan");
+    CK(J[WDL_N].done && J[WDL_N + 1].done, "y terminan");
     wdl_yield();                                                       /* fuera de una descarga no hace nada */
     printf("test_web_dl_343: %d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;

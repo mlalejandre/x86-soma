@@ -954,6 +954,7 @@ Dos pruebas al día y `make comprueba` mira también las que leen el Makefile (9
 La prueba del parche 947 se omite en el Mac (ARM), donde no compilaba (957); ver `docs/PARCHE_957_MAC_947.md`.  <!-- SOMA_957_MAC_947 -->
 La CI de GitHub vuelve a pasar: las pruebas rápidas ya no intentan construir la ISO, y en el Mac arrancan (958); ver `docs/PARCHE_958_CI_MAKE.md`.  <!-- SOMA_958_CI_MAKE -->
 `navegador diagnostico` abre tus webs y apunta en Descargas qué falló, qué APIs y qué CSS les faltan (959); ver `docs/PARCHE_959_NAVEGADOR_DIAGNOSTICO.md`.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+las páginas piden datos sin pararse: con sus cabeceras, por trozos según llegan, cancelables y con archivos (`fetch`, `XMLHttpRequest`, `EventSource`) (960); ver `docs/PARCHE_960_FETCH.md`.  <!-- SOMA_960_FETCH -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

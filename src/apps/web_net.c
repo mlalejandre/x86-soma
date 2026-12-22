@@ -2,6 +2,9 @@
 #include "web_net.h"
 #include "web_inflate.h"
 #include "web_diag.h"
+#if defined(SOMA_WEBSVC)
+#include "web_dl.h"
+#endif
 #include "tcp.h"
 #include "tls13.h"      /* SOMA_176A: HTTPS directo (TLS 1.3 propio) */
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
@@ -383,13 +386,33 @@ void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_C
 /* SOMA_598_LLM_SIN_CORTES: por que acabo la ultima respuesta sin estar completa (0 = completa). Antes, al agotarse el tiempo o
  * llenarse el maximo, lo recibido se daba por bueno sin decir nada: una respuesta larga del modelo llegaba cortada. Y con
  * wn_inactividad (streaming), el plazo cuenta desde lo ultimo que llego: mientras el modelo escribe, no se acaba. */
-static int g_corte; static int g_inactividad;
+/* SOMA_960_FETCH: con varias descargas a la vez (corrutinas) una variable global mezclaba el corte y el plazo de unas y otras: van en
+ * wn_curso, que tambien lleva la lectura por trozos de una respuesta que se entrega segun llega. */
+struct wn_curso { int corte, inactividad; const struct wn_vivo *vivo; const volatile int *aborta; const char *url; int no_redir;
+                  int empezado, entregado, trozos; uint32_t pos; int64_t resto; };
+/* entrega lo nuevo del cuerpo (out[hl..]) a quien escucha, quitando el troceado */
+static void curso_entrega(struct wn_curso *C, const char *p, uint32_t len)
+{
+    if (!C->empezado) return;
+    if (!C->trozos) { if (len > C->pos) { C->vivo->datos(C->vivo->ud, p + C->pos, len - C->pos); C->pos = len; } return; }
+    while (C->pos < len) {
+        if (C->resto > 0) { uint32_t n = len - C->pos; if ((int64_t)n > C->resto) n = (uint32_t)C->resto; C->vivo->datos(C->vivo->ud, p + C->pos, n); C->pos += n; C->resto -= n; if (C->resto == 0) C->resto = -2; continue; }
+        uint32_t i = C->pos;
+        if (C->resto == -2) { if (len - i < 2) return; i += p[i] == '\r' ? 2 : 1; C->pos = i; C->resto = 0; continue; }   /* el CRLF que cierra el trozo */
+        uint32_t e = i; while (e < len && p[e] != '\n') e++;
+        if (e >= len) return;                                            /* la linea del tamano aun no esta entera */
+        int64_t sz = 0; for (; i < e; i++) { int h = wu_ishex(p[i]) ? wu_hexval(p[i]) : -1; if (h < 0) break; sz = sz * 16 + h; if (sz > 0x7fffffff) return; }
+        if (sz == 0) { C->pos = len; C->empezado = 0; return; }
+        C->pos = e + 1; C->resto = sz;
+    }
+}
 static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen,
                          struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out,
-                         const volatile int *cancel, const char *tls_sni)
+                         const volatile int *cancel, const char *tls_sni, struct wn_curso *C)
 {
     uint64_t deadline = web_now_ms() + timeout_ms;
     net_client_lock();
+    int es_head = reqlen > 5 && !memcmp(req, "HEAD ", 5);                             /* SOMA_960: su respuesta no trae cuerpo aunque diga su tamano */
     int keep_ok = KA_ON && !cancel && !blen && reqlen > 4 && !memcmp(req, "GET ", 4);   /* SOMA_343_DESCARGAS: solo GET se reutiliza o repite */
 #if KA_ON && !defined(WEB_HOST_TEST)
     if (keep_ok && tls_sni) tls_trust_setup();                       /* la generacion de la confianza, al dia antes de reutilizar */
@@ -418,6 +441,10 @@ again:;
 #endif
     h = tcp_connect(ip, port, timeout_ms > 8000 ? 8000 : timeout_ms);
     if (h < 0 && KA_ON && ka_drop_oldest()) { tried_fresh = 1; goto again; }   /* SOMA_345: sin hueco; se cierra una guardada y otra vez */
+#if defined(SOMA_WEBSVC)
+    /* SOMA_960_FETCH: el proceso tiene 8 conexiones; con varias descargas vivas, no abrir a la primera suele ser que no queda hueco: se espera */
+    if (h < 0 && wdl_live() > 3 && web_now_ms() + 4000 < deadline) { uint64_t fin = web_now_ms() + 4000; while (h < 0 && web_now_ms() < fin && !(C->aborta && *C->aborta)) { uint64_t t = web_now_ms() + 40; while (web_now_ms() < t) unet_idle(); h = tcp_connect(ip, port, 8000); } }
+#endif
     if (h < 0) { net_client_unlock(); return -1; }
     tctx.h = h;
     if (tls_sni) {                                                       /* SOMA_176A: apreton de manos TLS 1.3 sobre la conexion TCP */
@@ -447,15 +474,15 @@ conectada:;
     int hl = -1; int chunked = 0; int64_t clen = -1;
     char *tmp = (char *)kmalloc(16384); if (!tmp) { tcp_close(h); net_client_unlock(); return -3; }
     while (rc == 0) {
-        if (soma151_is_cancelled(cancel)) { rc = -13; break; }
-        if (web_now_ms() > deadline) { rc = out->len ? 0 : -4; g_corte = WN_CORTE_TIEMPO; break; }
+        if (soma151_is_cancelled(cancel) || (C->aborta && *C->aborta)) { rc = -13; break; }
+        if (web_now_ms() > deadline) { rc = out->len ? 0 : -4; C->corte = WN_CORTE_TIEMPO; break; }
         /* 100 ms en el hilo IO permite reaccionar a un cambio de pagina.
          * El contrato de tcp_recv(0) es: no hay datos todavia. */
-        int n = tls ? tls13_recv(tls, tmp, 16384, cancel ? 100 : 3000) : tcp_recv(h, tmp, 16384, cancel ? 100 : 3000);
+        int n = tls ? tls13_recv(tls, tmp, 16384, cancel || C->aborta ? 100 : 3000) : tcp_recv(h, tmp, 16384, cancel || C->aborta ? 100 : 3000);
         if (tls) { if (n == TLS_IO_EOF) n = TCP_EOF; else if (n == TLS_IO_ERR) n = TCP_ERR; }
         if (n > 0) {
-            if (out->len + (uint32_t)n > max_total) { rc = 0; g_corte = WN_CORTE_TAMANO; break; }
-            if (g_inactividad) deadline = web_now_ms() + timeout_ms;    /* SOMA_598: llega algo: el plazo vuelve a empezar */
+            if (out->len + (uint32_t)n > max_total) { rc = 0; C->corte = WN_CORTE_TAMANO; break; }
+            if (C->inactividad) deadline = web_now_ms() + timeout_ms;    /* SOMA_598: llega algo: el plazo vuelve a empezar */
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 0);          /* SOMA_364_CHAT_VIVO */
             wb_addn(out, tmp, (uint32_t)n); if (out->err) { rc = -3; break; }
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 1);
@@ -472,10 +499,20 @@ conectada:;
                         else if (wu_startsi(l, "transfer-encoding:") && wu_findi(l, "chunked") && wu_findi(l, "chunked") < e) chunked = 1;
                         l = e + 2;
                     }
+                    if (es_head) { clen = 0; chunked = 0; }
+                    /* SOMA_960_FETCH: sin comprimir (y sin redirigir) se entrega segun llega; comprimida, al final */
+                    if (C->vivo && !(hl > 12 && hp[9] == '3' && wu_findi(hp, "\nlocation:") && wu_findi(hp, "\nlocation:") < he && !C->no_redir)) {
+                        const char *ce = wu_findi(hp, "\ncontent-encoding:"); int st = wu_atoi(hp + 9);
+                        if (!(ce && ce < he && !wu_starts(ce + 18, " identity")) && !(wu_findi(hp, "\nx-soma-status:") && wu_findi(hp, "\nx-soma-status:") < he)) {
+                            C->empezado = C->entregado = 1; C->trozos = chunked; C->pos = (uint32_t)hl; C->resto = 0;
+                            C->vivo->cab(C->vivo->ud, st, hp, (uint32_t)hl, C->url);
+                        }
+                    }
                     if (wu_starts(hp, "HTTP/1.1 204") || wu_starts(hp, "HTTP/1.1 304") || wu_starts(hp, "HTTP/1.0 204")) clen = 0;
                 }
             }
             if (hl > 0) {
+                curso_entrega(C, out->p, out->len);
                 if (clen >= 0 && out->len >= (uint32_t)hl + (uint32_t)clen) { fin_ok = out->len == (uint32_t)hl + (uint32_t)clen; break; }
                 if (chunked && out->len >= 5 && out->len > (uint32_t)hl && !memcmp(out->p + out->len - 5, "0\r\n\r\n", 5)) { fin_ok = 1; break; }
             }
@@ -486,7 +523,7 @@ conectada:;
                 kfree(tmp); if (tls) kfree(tls); tcp_close(h); reused = 0; tried_fresh = 1; goto again;
             }
             if (!out->len && n == TCP_ERR) rc = -5;
-            if (out->len && n == TCP_ERR) g_corte = WN_CORTE_RED;          /* SOMA_598: la conexion se rompio a medias */
+            if (out->len && n == TCP_ERR) C->corte = WN_CORTE_RED;          /* SOMA_598: la conexion se rompio a medias */
             break;
         }
         web_yield();
@@ -531,7 +568,7 @@ static int dechunk(const char *p, uint32_t n, struct wb *out)
     }
 }
 
-void wn_free(struct wn_resp *rs) { if (rs && rs->body) { kfree(rs->body); rs->body = 0; rs->len = 0; } }
+void wn_free(struct wn_resp *rs) { if (rs && rs->cab) { kfree(rs->cab); rs->cab = 0; rs->cab_n = 0; } if (rs && rs->body) { kfree(rs->body); rs->body = 0; rs->len = 0; } }
 
 static void append_hdr(struct wb *r, const char *k, const char *v) { wb_add(r, k); wb_add(r, ": "); wb_add(r, v); wb_add(r, "\r\n"); }
 
@@ -591,7 +628,7 @@ int64_t wn_http_fecha(const char *v, uint32_t n)
     int64_t dias = era * 146097 + doe - 719468;
     return dias * 86400 + hh * 3600 + mm * 60 + ss;
 }
-struct hop { int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
+struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
 {
     int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
@@ -636,6 +673,12 @@ static void url_sanitize(const char *s, char *out, uint32_t max)
     }
     out[k] = 0;
 }
+static int cab_tiene(const char *c, const char *n)                      /* SOMA_960: la pagina pone la cabecera n ("accept:") */
+{
+    uint32_t l = wu_strlen(n);
+    while (c && *c) { if (wu_strnieq(c, n, l)) return 1; while (*c && *c != '\n') c++; if (*c) c++; }
+    return 0;
+}
 static int do_hop(const struct wn_req *rq, const char *url_in, const char *method, int use_body, struct hop *H, int *via_gw)
 {
     if (soma151_is_cancelled(rq->cancel)) return -13;
@@ -645,7 +688,9 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (raw_gw_state == 0 && web_now_ms() - raw_gw_t > 20000) raw_gw_state = -1;   /* la pasarela pudo arrancar despues */
     char cookie[900]; wn_cookie_header(url, cookie, sizeof cookie, 0);
     if (rq->extra_headers) cookie[0] = 0;                               /* SOMA_195: las peticiones del LLM no llevan las cookies del navegador */
-    if (rq->no_cookies) cookie[0] = 0;                                  /* SOMA_390: fetch/XHR a otro origen sin credenciales */
+    int sin_ck = rq->no_cookies;
+    if (rq->galletas_propias && rq->origen_doc) { char oh[160]; wn_url_origin(url, oh, sizeof oh); if (!web_mismo_origen(rq->origen_doc, oh)) sin_ck = 1; }   /* SOMA_960: tambien tras redirigir */
+    if (sin_ck) cookie[0] = 0;                                  /* SOMA_390: fetch/XHR a otro origen sin credenciales */
     int priv = !gwcmd && web_host_privado(u.host);                      /* SOMA_390: localhost, 192.168.x.x escritos tal cual... */
     int ref_pub = !rq->top_level && wn_ref_publica(rq->referer);        /* ...pedido por una pagina de Internet (no es navegacion) */
     if (priv && ref_pub) return -15;
@@ -677,8 +722,8 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     char hostv[160]; if (gateway) wu_copy(hostv, "10.0.2.2", sizeof hostv); else { wu_copy(hostv, u.host, sizeof hostv); if (u.port != (direct_tls ? 443 : 80)) { uint32_t n = wu_strlen(hostv); hostv[n++] = ':'; wu_itoa(u.port, hostv + n); } }
     append_hdr(&req, "Host", hostv);
     append_hdr(&req, "User-Agent", "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36");
-    append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
-    append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
+    if (!cab_tiene(rq->cab_pagina, "accept:")) append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
+    if (!cab_tiene(rq->cab_pagina, "accept-language:")) append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
     append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : (gateway ? "gzip, deflate" : "gzip, deflate, br"));   /* SOMA_348: Brotli sin pasarela */
 #else
@@ -687,6 +732,12 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (rq->referer && *rq->referer) append_hdr(&req, "Referer", rq->referer);
     if (rq->origin && *rq->origin) append_hdr(&req, gateway && !legacy ? "X-Soma-Origin" : "Origin", rq->origin);   /* SOMA_390 */
     if (rq->extra_headers && !gateway) wb_add(&req, rq->extra_headers);   /* SOMA_195 */
+    if (rq->origen_doc && *rq->origen_doc) {                              /* SOMA_960_FETCH: Origin en lo que no es GET o va a otro origen */
+        char oh[160]; wn_url_origin(url, oh, sizeof oh); int otro = !web_mismo_origen(rq->origen_doc, oh);
+        if (otro || !(wu_streq(method, "GET") || wu_streq(method, "HEAD"))) append_hdr(&req, gateway && !legacy ? "X-Soma-Origin" : "Origin", rq->origen_doc);
+        if (rq->sec_modo && !gateway) { append_hdr(&req, "Sec-Fetch-Site", otro ? "cross-site" : "same-origin"); append_hdr(&req, "Sec-Fetch-Mode", rq->sec_modo); append_hdr(&req, "Sec-Fetch-Dest", rq->sec_dest ? rq->sec_dest : "empty"); }
+    }
+    if (rq->cab_pagina && !gateway) wb_add(&req, rq->cab_pagina);
     if (gateway && !legacy) {
         append_hdr(&req, "X-Soma-Method", method);
         if (cookie[0]) append_hdr(&req, "X-Soma-Cookie", cookie);
@@ -696,14 +747,14 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (use_body && rq->body_len) {
         char t[16]; wu_itoa(rq->body_len, t); append_hdr(&req, "Content-Length", t);
         append_hdr(&req, "Content-Type", rq->ctype ? rq->ctype : "application/x-www-form-urlencoded");
-    } else if (wu_streq(method, "POST")) append_hdr(&req, "Content-Length", "0");
-    append_hdr(&req, "Connection", (!KA_ON || use_body || legacy || wu_streq(method, "POST")) ? "close" : "keep-alive"); wb_add(&req, "\r\n");   /* SOMA_343 */
+    } else if (wu_streq(method, "POST") || wu_streq(method, "PUT") || wu_streq(method, "PATCH")) append_hdr(&req, "Content-Length", "0");
+    append_hdr(&req, "Connection", (!KA_ON || use_body || legacy || !(wu_streq(method, "GET") || wu_streq(method, "HEAD"))) ? "close" : "keep-alive"); wb_add(&req, "\r\n");   /* SOMA_343 */
     if (req.err) { wb_free(&req); return -3; }
     struct wb raw = {0}; int hl = -1;
     uint32_t tmo = rq->timeout_ms ? rq->timeout_ms : 15000, maxb = rq->max_body ? rq->max_body : (8u << 20);
-    g_corte = 0; g_inactividad = rq->stream;                             /* SOMA_598 */
-    int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0);
-    H->corte = g_corte;
+    struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect;   /* SOMA_598, SOMA_960 */
+    int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0, &C);
+    H->corte = C.corte; H->entregado = C.entregado;
     wb_free(&req);
     if (gateway && rc == -1 && raw_gw_state == -1 && !legacy) {
         /* no hay pasarela binaria: se prueba el proxy antiguo. SOMA_345_NAVEGADOR_REAL: solo si nunca ha respondido; antes, un fallo
@@ -729,7 +780,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
         else if (wu_startsi(l, "access-control-allow-origin:")) { const char *v = l + 28; while (*v == ' ') v++; wu_copyn(H->acao, v, (uint32_t)(e - v), sizeof H->acao); }   /* SOMA_390 */
         else if (wu_startsi(l, "access-control-allow-credentials:")) { const char *v = l + 33; while (*v == ' ') v++; H->acac = (e - v) >= 4 && wu_strnieq(v, "true", 4); }
         else if (wu_startsi(l, "content-encoding:")) { char t[40]; wu_copyn(t, l + 17, (uint32_t)(e - l - 17), sizeof t); if (wu_findi(t, "gzip")) enc_gz = 1; else if (wu_findi(t, "deflate")) enc_df = 1; else if (wu_findi(t, "br")) enc_br = 1; }
-        else if (!rq->no_cookies && (wu_startsi(l, "set-cookie:") || wu_startsi(l, "x-soma-set-cookie:"))) {   /* SOMA_390: sin credenciales tampoco se guardan */ const char *v = l + (l[0] == 'x' || l[0] == 'X' ? 18 : 11); while (*v == ' ') v++; char t[512]; wu_copyn(t, v, (uint32_t)(e - v), sizeof t); wn_cookie_store(url, t); }
+        else if (!sin_ck && (wu_startsi(l, "set-cookie:") || wu_startsi(l, "x-soma-set-cookie:"))) {   /* SOMA_390: sin credenciales tampoco se guardan */ const char *v = l + (l[0] == 'x' || l[0] == 'X' ? 18 : 11); while (*v == ' ') v++; char t[512]; wu_copyn(t, v, (uint32_t)(e - v), sizeof t); wn_cookie_store(url, t); }
         else if (gateway && !legacy && wu_startsi(l, "x-soma-status:")) H->status = wu_atoi(l + 14);
         else if (gateway && !legacy && wu_startsi(l, "x-soma-gateway:")) {
             char t[96]; wu_copyn(t, l + 15, (uint32_t)(e - l - 15), sizeof t);
@@ -741,6 +792,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     const char *bp = p + hl; uint32_t bl = raw.len - (uint32_t)hl;
     struct wb body = {0};
     if (chunked) { if (dechunk(bp, bl, &body) < 0 && !body.len) { wb_addn(&body, bp, bl); } } else wb_addn(&body, bp, bl);
+    if (rq->quiere_cab || (rq->vivo && !H->entregado)) { H->cab = (char *)kmalloc((uint32_t)hl + 1); if (H->cab) { memcpy(H->cab, p, (uint32_t)hl); H->cab[hl] = 0; H->cab_n = (uint32_t)hl; } }   /* SOMA_960 */
     wb_free(&raw);
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
     if (enc_br && body.len) {                                              /* SOMA_348_FUENTES_WEB: Brotli */
@@ -764,10 +816,10 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
 
 static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
 {
-    memset(rs, 0, sizeof *rs);
+    memset(rs, 0, sizeof *rs); struct wn_req sin_cab;
     char cur[WN_URL_MAX]; wu_copy(cur, rq->url, sizeof cur);
     const char *method = rq->method && *rq->method ? rq->method : "GET"; char mbuf[8]; wu_copy(mbuf, method, sizeof mbuf); method = mbuf;
-    int use_body = rq->body_len > 0 && wu_streq(method, "POST");
+    int use_body = rq->body_len > 0 && !wu_streq(method, "GET") && !wu_streq(method, "HEAD");   /* SOMA_960: antes solo POST; un PUT o un PATCH llegaban vacios */
     for (int hop = 0; hop < 10; hop++) {
         if (soma151_is_cancelled(rq->cancel)) { wu_copy(rs->err, "cancelada", sizeof rs->err); return -13; }
         struct hop H; memset(&H, 0, sizeof H); int via = 0;
@@ -778,13 +830,19 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
         }
         rs->via_gateway = via;
         if (H.status >= 300 && H.status < 400 && H.location[0] && !rq->no_redirect) {
-            char nxt[WN_URL_MAX]; wn_url_resolve(cur, H.location, nxt, sizeof nxt); wb_free(&H.body);
+            char nxt[WN_URL_MAX]; wn_url_resolve(cur, H.location, nxt, sizeof nxt); wb_free(&H.body); kfree(H.cab); H.cab = 0;
             if (H.status == 303 || ((H.status == 301 || H.status == 302) && wu_streq(method, "POST"))) { wu_copy(mbuf, "GET", sizeof mbuf); use_body = 0; }
+            if (rq->cab_pagina) {                                        /* SOMA_960: lo que la pagina puso (claves incluidas) no sigue a otro servidor */
+                char o1[160], o2[160]; wn_url_origin(cur, o1, sizeof o1); wn_url_origin(nxt, o2, sizeof o2);
+                if (!web_mismo_origen(o1, o2)) { sin_cab = *rq; sin_cab.cab_pagina = 0; rq = &sin_cab; }
+            }
             wu_copy(cur, nxt, sizeof cur); rs->redirects++; continue;
         }
         rs->status = H.status; wu_copy(rs->final_url, cur, sizeof rs->final_url); wu_copy(rs->ctype, H.ctype, sizeof rs->ctype);
         wu_copy(rs->acao, H.acao, sizeof rs->acao); rs->acac = H.acac; rs->ip_private = H.ip_private;   /* SOMA_390 */
         rs->fecha = H.fecha;                                                                           /* SOMA_587_HORA_RED */
+        rs->cab = H.cab; rs->cab_n = H.cab_n;                                                          /* SOMA_960_FETCH */
+        if (rq->vivo && !H.entregado) { rq->vivo->cab(rq->vivo->ud, H.status, H.cab ? H.cab : "", H.cab_n, cur); if (H.body.len) rq->vivo->datos(rq->vivo->ud, H.body.p, H.body.len); }
         rs->corte = H.corte;                                                                           /* SOMA_598_LLM_SIN_CORTES */
         if (rq->top_level && H.ip_private) wn_local_marca(cur);
         const char *cs = wu_findi(H.ctype, "charset="); if (cs) { cs += 8; if (*cs == '"') cs++; uint32_t k = 0; while (cs[k] && cs[k] != ';' && cs[k] != '"' && k + 1 < sizeof rs->charset) { rs->charset[k] = (char)wu_lower(cs[k]); k++; } rs->charset[k] = 0; }

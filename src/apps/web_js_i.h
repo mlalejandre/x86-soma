@@ -332,6 +332,7 @@ void  js_run_big(struct jrt *rt, void (*fn)(void *), void *arg);
 /* puente DOM (web_js_dom.c) */
 int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
 void  js_dom_fire_load(struct jrt *rt);
+int   js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b);   /* SOMA_960_FETCH */
 void  js_dom_set_ready(struct jrt *rt, const char *st);   /* SOMA_347_NAVEGADOR_DEFER */
 void  js_dom_set_script(struct jrt *rt, struct wnode *n);
 void  js_dom_set_url(struct jrt *rt, const char *url);

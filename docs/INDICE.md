@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-773 documentos.
+774 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 960 | [las webs hablan con su servidor como deben](PARCHE_960_FETCH.md) |
 | 959 | [qué le falta a cada web](PARCHE_959_NAVEGADOR_DIAGNOSTICO.md) |
 | 958 | [la CI de GitHub compilaba el núcleo en mitad de las pruebas](PARCHE_958_CI_MAKE.md) |
 | 957 | [la prueba del 947 no compilaba en el Mac](PARCHE_957_MAC_947.md) |

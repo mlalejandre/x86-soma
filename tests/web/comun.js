@@ -3,3 +3,7 @@ var R_ = [], M_ = [];
 function T(n, c) { var ok = false, e = ''; try { ok = typeof c == 'function' ? !!c() : !!c; } catch (x) { e = ' (' + (x && x.message || x) + ')'; } R_.push(ok); if (!ok) M_.push(n + e); }
 function IG(n, a, b) { T(n + ': ' + JSON.stringify(a) + ' en vez de ' + JSON.stringify(b), JSON.stringify(a) === JSON.stringify(b)); }
 function fin() { return (M_.length ? 'MAL ' : 'BIEN ') + R_.filter(function (x) { return x; }).length + '/' + R_.length + (M_.length ? '\n  ' + M_.join('\n  ') : ''); }
+/* pruebas que tardan: A(nombre, function async) ; PEND_ cuenta las que faltan */
+var PEND_ = 0, COLA_ = Promise.resolve();
+function A(n, f, ms) { PEND_++; COLA_ = COLA_.then(function () { return Promise.race([f(), new Promise(function (s, no) { setTimeout(function () { no(new Error('no acaba')); }, ms || 4000); })]); }).then(function (v) { if (v !== undefined) T(n, v); }, function (e) { T(n + ' (' + (e && (e.stack || e.message) || e) + ')', false); }).then(function () { PEND_--; }); }
+var OTRO = 'http://127.0.0.1:' + (/otro=(\d+)/.exec(location.search) || [0, '1'])[1];

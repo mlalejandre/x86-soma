@@ -11,6 +11,11 @@
 #endif
 struct wn_url { char scheme[12]; char host[128]; int port; char path[WN_URL_MAX]; char frag[128]; int has_host; };
 
+struct wn_vivo {                                           /* SOMA_960_FETCH */
+    void *ud;
+    void (*cab)(void *ud, int status, const char *hdrs, uint32_t n, const char *url);   /* una vez, antes del cuerpo; n = bloque de cabeceras */
+    void (*datos)(void *ud, const char *d, uint32_t n);
+};
 struct wn_req {
     const char *url; const char *method;                  /* method NULL = GET */
     const char *body; uint32_t body_len; const char *ctype;
@@ -27,6 +32,11 @@ struct wn_req {
      * top_level = navegacion de la pagina (barra, enlace, formulario). Lo que no es navegacion y lleva como Referer una pagina de
      * Internet no puede ir a la red local (do_hop lo rechaza con -15). */
     int no_cookies; const char *origin; int top_level;
+    /* SOMA_960_FETCH: lo que pide el JavaScript de una pagina. cab_pagina: sus cabeceras ("nombre: valor\r\n"...; no viajan por la
+     * pasarela). vivo: avisa de las cabeceras y del cuerpo segun llegan. aborta: lo pone a 1 quien cancela. origen_doc: el origen de la
+     * pagina; en cada salto (tambien tras redirigir) decide la cabecera Origin y, con galletas_propias, si van cookies. */
+    const char *cab_pagina; const struct wn_vivo *vivo; const volatile int *aborta; const char *origen_doc; int galletas_propias, quiere_cab;
+    const char *sec_modo, *sec_dest;
     int sin_fechas;                                       /* SOMA_587_HORA_RED: no comprobar las fechas de los certificados (para poner la hora) */
 };
 /* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):
@@ -40,6 +50,7 @@ struct wn_resp {
     char acao[200]; int acac;   /* SOMA_390: Access-Control-Allow-Origin y Access-Control-Allow-Credentials: true de la respuesta final */
     int ip_private;             /* SOMA_390: la respuesta final llego de la red local (direccion privada o nombre local) */
     int64_t fecha;              /* SOMA_587_HORA_RED: la cabecera Date de la respuesta final (segundos UTC; 0 = no la traia) */
+    char *cab; uint32_t cab_n;  /* SOMA_960: el bloque de cabeceras de la respuesta final, si se pidio (quiere_cab); lo libera wn_free */
     int corte;                  /* SOMA_598_LLM_SIN_CORTES: WN_CORTE_* si la respuesta llego incompleta (0 = entera) */
 };
 enum { WN_CORTE_TIEMPO = 1, WN_CORTE_TAMANO = 2, WN_CORTE_RED = 3 };

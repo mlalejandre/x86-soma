@@ -7,8 +7,8 @@
  *        cabecera Origin;
  *      - la pagina solo ve la respuesta si el servidor la autoriza: Access-Control-Allow-Origin: * (sin cookies) o su origen exacto
  *        (y, con cookies, Access-Control-Allow-Credentials: true). Si no, fetch falla con TypeError, como en Chrome y Firefox.
- *    SOMA no envia las cabeceras que la pagina pone con setRequestHeader/headers (solo Content-Type), asi que no hay peticiones
- *    "no simples" y no hace falta la consulta previa (OPTIONS).
+ *    SOMA_960_FETCH: las cabeceras de la pagina ya se envian, asi que una peticion "no simple" a otro origen lleva antes la consulta
+ *    previa (OPTIONS): ver web_red.inc.
  *
  * 2. Una pagina de Internet no pide nada a la red local (Private Network Access de Chrome). Antes, cualquier pagina podia cargar
  *    <img src="http://192.168.1.1/..."> o hacer fetch a tu router, a tu NAS o al panel de SOMA en 127.0.0.1, con tu navegador como

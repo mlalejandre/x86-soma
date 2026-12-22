@@ -10,6 +10,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
+#include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
 
 #define ARG(i) ((i) < argc ? args[i] : jundef())
@@ -1114,6 +1115,22 @@ static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
     uint32_t e = (uint32_t)d + 3000; if (e >= n) e = n; else while (e > (uint32_t)d + 1 && ((uint8_t)b[e] & 0xC0) == 0x80) e--;
     return Sn(rt, b + d, e - (uint32_t)d);
 }
+/* SOMA_960_FETCH: __net(url, metodo, cuerpo, cabeceras, tipo, modo, cred, redir, simple) -> numero de la peticion (-1: por el camino de
+ * siempre); __net2(op, id): 1 cancelar, 2 esperar. Lo que llega entra por la funcion que el prelude deja en "@@net". */
+static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    const struct wjs_host *h = HOST(rt); if (!h || !h->red) return jint(-1);
+    if (magic) return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), 0));
+    jstr *u = js_tostr(rt, ARG(0)), *m = js_tostr(rt, ARG(1)), *b = js_tostr(rt, ARG(2)), *c = js_tostr(rt, ARG(3)), *ty = js_tostr(rt, ARG(4));
+    struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))) };
+    return jint(h->red(h->ud, 0, 0, &q));
+}
+int js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b)
+{
+    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "@@net")); if (!js_is_callable(f)) return 0;
+    jv v[5] = { jint(id), jint(clase), jint(num), Sn(rt, a ? a : "", an), S(rt, b ? b : "") };
+    (void)js_call(rt, f, jundef(), v, 5); return 1;
+}
 static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = tonode(rt, ARG(0)); return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1); }
 static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1345,7 +1362,10 @@ void js_dom_init(struct jrt *rt)
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1);
-    int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok); web_diag_quieto--;
+    if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
+    int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
+    if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
+    { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */
     if (ok) { jv mo = js_get_c(rt, jobjv(rt->global), "__soma148MutationNotify");
         if (js_is_callable(mo)) d->mo148_cb = mo.u.o;

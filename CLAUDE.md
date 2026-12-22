@@ -546,6 +546,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   comprueba sola (`tests/test_motor_web_959.py [filtro] [--chrome]`). Del 959 en adelante, los parches del navegador tocan
   `web_net.c`, `web_page.c`, `websvc.c`, `web_r3.c/.h` y `web_r3_abi.h` (protegidos) con permiso del autor (22/12/2026); los
   demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+- **960** el JavaScript del navegador que se escribe nuevo va en `src/apps/web_js_*.js` y `python3 tools/js_a_h.py` lo pasa a
+  su `.h` (no se edita). Para ver una página de `tests/web` en SOMA: `python3 tests/test_motor_web_959.py --sirve`.  <!--
+  SOMA_960_FETCH -->
   -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--

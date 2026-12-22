@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_960_FETCH -->
+### Las webs hablan con su servidor como deben (960)
+- Cuando una página pedía datos (`fetch`, `XMLHttpRequest`) se quedaba parada hasta tener toda la respuesta. Ahora sigue viva y puede pedir varias cosas a la vez.
+- Las cabeceras que pone la página (la clave de la sesión, el tipo de datos...) se enviaban solo en parte: ahora van todas, y la página ve las de la respuesta.
+- Un chat puede ir escribiendo según llega el texto, y cancelarse.
+- `PUT`, `PATCH` y `DELETE` llegaban vacíos al servidor; los archivos de un formulario, sin su contenido. Arreglado.
+- `EventSource` funciona (antes siempre daba error), y se vuelve a conectar solo.
+- A otro sitio solo se le dice de qué web vienes, no la página exacta, y las claves que pone una página no siguen a otro servidor al redirigir.
+- Prueba: `tests/web/960_fetch.html` (58 comprobaciones, que también pasa Chrome).
+- Detalle: `docs/PARCHE_960_FETCH.md`.
+
+<!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
 ### Qué le falta a cada web (959)
 - `navegador diagnostico [webs]`: abre cada web (sin decir ninguna, 16 conocidas: Claude, ChatGPT, OpenAI, Google, YouTube, GitHub...), espera a
   que termine y apunta en `Descargas/diagnostico_web.txt` los errores, las APIs y el CSS que buscó y no hay, y las descargas que fallaron.

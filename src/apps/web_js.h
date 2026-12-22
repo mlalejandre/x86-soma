@@ -7,6 +7,8 @@
 struct wjs;
 
 /* Servicios que aporta el navegador al motor */
+/* modo: 0 cors, 1 no-cors, 2 same-origin. cred: 0 omit, 1 same-origin, 2 include. redir: 0 follow, 1 error, 2 manual. simple: sin consulta previa */
+struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; };
 struct wjs_host {
     void *ud;
     void (*log)(void *ud, int level, const char *msg);                       /* console.* / errores (0 info,1 aviso,2 error) */
@@ -34,7 +36,11 @@ struct wjs_host {
      * img_info: estado de su imagen (0 sin src o desconocida, 1 cargando, 2 cargada, 3 error) y tamano natural. */
     void (*img_src)(void *ud, struct wnode *img);
     int  (*img_info)(void *ud, struct wnode *img, int *w, int *h);
+    /* SOMA_960_FETCH: peticiones sin esperar. op 0: pide (url, metodo, cuerpo, cabeceras "n: v\r\n", tipo) y devuelve su numero (>0) o -1;
+     * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono). Lo que llega entra por wjs_red_ev. */
+    int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
 };
+int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);
 void wjs_free(struct wjs *js);

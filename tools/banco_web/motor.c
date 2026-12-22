@@ -43,9 +43,8 @@ uint8_t net_ip[4] = { 127, 0, 0, 1 };
 int bootinfo_disabled(const char *q) { (void)q; return 0; }
 void net_client_lock(void) {}
 void net_client_unlock(void) {}
-void unet_idle(void) { usleep(200); }
-void wdl_pump(void) {}
-int wdl_start(void (*fn)(void *), void *a) { fn(a); return 0; }
+#include "../../src/apps/web_dl.h"
+void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); usleep(200); }   /* SOMA_960: como websvc: las descargas van en corrutinas de verdad */
 uint32_t tls_trust_gen(void) { return 0; }
 void tls_trust_setup(void) {}
 size_t kheap_max_bytes(void) { return (size_t)768 << 20; }
@@ -65,7 +64,8 @@ int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
 int tcp_send(int h, const void *d, uint32_t n) { const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
 int tcp_recv(int h, void *b, uint16_t max, uint32_t ms)
 {
-    struct pollfd f = { h, POLLIN, 0 }; if (poll(&f, 1, (int)ms) <= 0) return 0;
+    struct pollfd f = { h, POLLIN, 0 }; uint64_t t0 = mono();
+    while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
     ssize_t r = recv(h, b, max, 0); return r > 0 ? (int)r : r == 0 ? -2 : -1;
 }
 int tcp_close(int h) { return close(h); }
@@ -76,7 +76,7 @@ int tls13_close(void) { return 0; }
 int tls13_verify = 1;
 const char *tls13_err_name(int e) { (void)e; return "este banco no habla https"; }
 
-static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-k texto] [-D] [-q]\n"); exit(2); }
+static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-k texto] [-D] [-q]\n"); exit(2); }
 static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)
 {
@@ -115,6 +115,7 @@ static int real(int argc, char **argv)
         if (k != 'D') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
         if (k == 'w' || k == 'h') continue;
+        if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 20000; t += 50) { corre(50); r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
         if (!corrido) { corre(ms); corrido = 1; }
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }

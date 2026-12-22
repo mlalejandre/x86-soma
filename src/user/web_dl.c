@@ -8,7 +8,9 @@ void *kmalloc(size_t n);
 void soma_co_switch(void **save_sp, void *new_sp);
 extern char *g_co_lo, *g_co_hi;    /* pila en curso para web_stack_left() (web_js_co.c) */
 
+#ifndef WDL_STACK
 #define WDL_STACK (128u * 1024u)   /* wn_fetch se cambia a su propia pila de 256 KiB: aqui basta con poco */
+#endif
 
 struct wdl {
     void (*fn)(void *); void *arg;

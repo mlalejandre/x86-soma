@@ -3,18 +3,57 @@
 solas. Compila tools/banco_web/motor.c con src/apps/web_page.c, web_css.c, web_layout.c, web_html.c, web_net.c, web_js_run.c, web_js_dom.c,
 web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo en Linux x86_64.
   python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa"""
-import http.server, os, platform, re, shutil, subprocess, sys, threading
+import gzip, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
     print("test_motor_web_959: solo en Linux x86_64: SE OMITE"); sys.exit(0)
 arg = [a for a in sys.argv[1:] if not a.startswith("--")]
 subprocess.run(["sh", str(R / "tools/banco_web/motor.sh")], check=True)
-MOTOR = R / "build/banco/motor"
+MOTOR = R / ("build/banco_san/motor" if os.environ.get("SAN") else "build/banco/motor")        # SAN=1: con los comprobadores de memoria
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=str(R / "tests/web"), **k)
+    protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
+    def handle_one_request(self):
+        try: super().handle_one_request()
+        except OSError: self.close_connection = True
+    def _r(self, st, cuerpo=b"", **cab):
+        self.send_response(st)
+        for k, v in cab.items(): self.send_header(k.replace("_", "-"), v)
+        self.send_header("Content-Length", str(len(cuerpo))); self.end_headers()
+        if self.command != "HEAD": self.wfile.write(cuerpo)
+    def _trozos(self, tipo, trozos, pausa):
+        self.send_response(200); self.send_header("Content-Type", tipo); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+        try:
+            for t in trozos: self.wfile.write(b"%x\r\n%s\r\n" % (len(t), t)); self.wfile.flush(); time.sleep(pausa)
+            self.wfile.write(b"0\r\n\r\n")
+        except OSError: CORTADAS.append(self.path)
+        self.close_connection = True
+    def _todo(self):                                        # SOMA_960_FETCH: un servidor con lo que piden las aplicaciones web
+        u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query)); o = self.headers.get("Origin") or ""
+        n = int(self.headers.get("Content-Length") or 0); b = self.rfile.read(n) if n else b""
+        VISTAS.append((self.command, self.path))
+        co = {"Access-Control-Allow-Origin": o} if q.get("cors") and o else {}
+        if q.get("cors") == "cred": co["Access-Control-Allow-Credentials"] = "true"
+        if q.get("cors") and q.get("ve"): co["Access-Control-Expose-Headers"] = q["ve"]
+        if self.command == "OPTIONS": return self._r(204, **co, **({"Access-Control-Allow-Methods": "PUT, DELETE", "Access-Control-Allow-Headers": "x-uno, content-type, authorization", "Access-Control-Max-Age": "600"} if q.get("cors") else {}))
+        if u.path == "/eco":
+            j = json.dumps({"metodo": self.command, "cab": {k.lower(): v for k, v in self.headers.items()}, "cuerpo": b.decode("latin-1")}).encode()
+            return self._r(int(q.get("st", 200)), j, Content_Type="application/json", X_Uno="uno", X_Dos="dos", Set_Cookie="c960=%s" % q.get("ck", "si"), **co)
+        if u.path == "/va": return self._r(int(q.get("st", 302)), b"", Location=q["a"], **co)
+        if u.path == "/chat": return self._trozos("text/event-stream", [("data: {\"n\":%d}\n\n" % i).encode() for i in range(int(q.get("n", 5)))], float(q.get("p", 0.12)))
+        if u.path == "/sucesos": return self._trozos("text/event-stream", [b"retry: 50\n: nota\ndata: a\ndata: b\nid: 7\n\n", b"event: otro\nda", b"ta: \xc3\xb1\n\n", ("data: ult=%s\n\n" % self.headers.get("Last-Event-ID")).encode()], 0.02)
+        if u.path == "/gz": return self._r(200, gzip.compress(b"hola comprimida " * 50), Content_Encoding="gzip", Content_Type="text/plain", **co)
+        if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
+        if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
+        return self._r(405)
+    do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _todo
+VISTAS = []; CORTADAS = []
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv2.serve_forever, daemon=True).start()   # otro origen
+if "--sirve" in sys.argv:                                 # para verlas en SOMA (QEMU): navegador http://10.0.2.2:PUERTO/960_fetch.html?otro=PUERTO2
+    print("puertos", srv.server_port, srv2.server_port, flush=True); threading.Event().wait()
 B = "http://127.0.0.1:%d/" % srv.server_port
 bien = mal = 0
 def di(ok, n, d=""):
@@ -22,16 +61,18 @@ def di(ok, n, d=""):
     if ok: bien += 1
     else: mal += 1; print("MAL", n, d)
 def motor(pag, *a):
-    r = subprocess.run([str(MOTOR), B + pag, *a], capture_output=True, text=True, errors="replace", timeout=120)
+    r = subprocess.run([str(MOTOR), B + pag + "?otro=%d" % srv2.server_port, *a], capture_output=True, text=True, errors="replace", timeout=180, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
     return r.stdout + ("" if r.returncode == 0 else "\nSALIDA %d %s" % (r.returncode, r.stderr[-300:]))
 for f in sorted((R / "tests/web").glob("[0-9]*.html")):
     if arg and arg[0] not in f.name: continue
     t = f.read_text(encoding="utf-8"); ms = (re.search(r"<!--\s*espera (\d+)", t) or [0, "300"])[1]
     if "--chrome" in sys.argv:
-        c = subprocess.run(["google-chrome", "--headless=new", "--no-sandbox", "--window-size=1280,800", "--virtual-time-budget=6000", "--dump-dom", B + "marco.html?" + f.name], capture_output=True, text=True).stdout
-        o = (re.search(r"RES\[(.*?)\]FIN", c, re.S) or [0, "sin respuesta"])[1]
-    else: o = motor(f.name, "-q", "-t", ms, "-e", "fin()")
-    di(o.strip().startswith("BIEN"), f.name, o.strip()[:1500])
+        # con Node y puppeteer-core (SOMA_PUPPETEER=carpeta con node_modules): la misma pagina en Chrome, con el reloj de verdad
+        js = "const p=require('puppeteer-core');(async()=>{const b=await p.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox'],headless:true});const g=await b.newPage();await g.setViewport({width:1280,height:800});g.on('pageerror',e=>console.log('ERROR '+e.message));await g.goto(process.argv[1],{waitUntil:'load'});await new Promise(r=>setTimeout(r,%s));await g.waitForFunction('!(window.PEND_>0)',{timeout:40000});console.log(await g.evaluate('fin()'));await b.close()})()" % ms
+        o = subprocess.run(["node", "-e", js, B + f.name + "?otro=%d" % srv2.server_port], capture_output=True, text=True, cwd=os.environ.get("SOMA_PUPPETEER", ".")); o = o.stdout + o.stderr[-400:]
+    else: o = motor(f.name, "-q", "-t", ms, "-f", "!(window.PEND_ > 0)", "-e", "fin()")
+    di(o.strip().startswith("BIEN") or "\nBIEN " in o, f.name, o.strip()[:1500])
+di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
 if not arg or arg[0] in "959":
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)

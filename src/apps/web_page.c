@@ -958,7 +958,7 @@ static int img_load_index(struct wpage *p, int i)
     return 1;
 }
 #if defined(SOMA_WEBSVC) && defined(__x86_64__)
-/* SOMA_343_DESCARGAS: en el proceso del navegador las imagenes se descargan de WDL_N en WDL_N, cada una en su corrutina (web_dl.h).
+/* SOMA_343_DESCARGAS: en el proceso del navegador las imagenes se descargan de WDL_RES en WDL_RES, cada una en su corrutina (web_dl.h).
  * La descarga solo trae los bytes; decodificar se hace aqui, en el bucle principal, como antes. Cada trabajo lleva su propia copia
  * de la URL y del referente, y al recogerlo se comprueba que la pagina, la imagen y la URL siguen siendo las mismas. */
 #define SOMA_DL 1
@@ -967,7 +967,7 @@ static int url_blocked(const char *u);                           /* SOMA_344_SCR
 static int under_template(const struct wnode *n);
 struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint32_t hash; struct wnode *node; char *url, *ref; struct wn_resp rs; int rc; };
 enum { DLK_IMG = 0, DLK_SCRIPT = 1, DLK_FONT = 2 };              /* SOMA_344_SCRIPTS: tambien scripts; SOMA_348: y fuentes web */
-static struct dlimg dl_jobs[WDL_N];
+static struct dlimg dl_jobs[WDL_RES];
 static void dl_img_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
@@ -1013,7 +1013,7 @@ static void font_done(struct wpage *p, struct dlimg *j)
     p->need_style = 1;                                                   /* se vuelve a maquetar con la fuente (font-display: swap) */
 }
 static int dl_free_slots(void);
-static int dl_font_inflight(const struct wpage *p) { int k = 0; for (int i = 0; i < WDL_N; i++) if (dl_jobs[i].used && dl_jobs[i].kind == DLK_FONT && dl_jobs[i].p == p) k++; return k; }
+static int dl_font_inflight(const struct wpage *p) { int k = 0; for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && dl_jobs[i].kind == DLK_FONT && dl_jobs[i].p == p) k++; return k; }
 /* pide las fuentes de @font-face que usa algun elemento; las ya cargadas en otra pagina se toman de la cache */
 static void fonts_scan(struct wpage *p)
 {
@@ -1029,7 +1029,7 @@ static void fonts_scan(struct wpage *p)
         int dup = 0; for (int k = 0; k < n; k++) if (k != i && f[k].state == 1) { char u2[WN_URL_MAX]; abs_url(p, f[k].url, u2, sizeof u2); if (wu_streq(u, u2)) { dup = 1; break; } }
         if (dup) { f[i].state = 1; continue; }                           /* la misma fuente (variable) para varios pesos: una descarga */
         if (dl_font_inflight(p) >= 2 || dl_free_slots() <= 1) break;
-        struct dlimg *j = 0; for (int k = 0; k < WDL_N; k++) if (!dl_jobs[k].used) { j = &dl_jobs[k]; break; }
+        struct dlimg *j = 0; for (int k = 0; k < WDL_RES; k++) if (!dl_jobs[k].used) { j = &dl_jobs[k]; break; }
         if (!j) break;
         memset(j, 0, sizeof *j); j->kind = DLK_FONT;
         j->url = sdup(u); j->ref = sdup(p->url);
@@ -1040,12 +1040,12 @@ static void fonts_scan(struct wpage *p)
     }
     if (changed) p->need_style = 1;
 }
-static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_N; i++) if (dl_jobs[i].used && !dl_jobs[i].done && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
+static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && !dl_jobs[i].done && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
 static int dl_collect(struct wpage *p)
 {
     int did = 0;
-    for (int i = 0; i < WDL_N; i++) {
+    for (int i = 0; i < WDL_RES; i++) {
         struct dlimg *j = &dl_jobs[i];
         if (!j->used || !j->done) continue;
         if (j->kind == DLK_SCRIPT) { if (j->p != p || j->t0 != p->load_t0) dl_job_free(j); continue; }   /* script de otra pagina: fuera; de esta, lo recoge su turno */
@@ -1072,7 +1072,7 @@ static int dl_submit(struct wpage *p, int idx)
 {
     struct wp_img *e = &p->imgs[idx];
     if (!wu_startsi(e->url, "http://") && !wu_startsi(e->url, "https://")) return 0;
-    struct dlimg *j = 0; for (int i = 0; i < WDL_N; i++) if (!dl_jobs[i].used) { j = &dl_jobs[i]; break; }
+    struct dlimg *j = 0; for (int i = 0; i < WDL_RES; i++) if (!dl_jobs[i].used) { j = &dl_jobs[i]; break; }
     if (!j) return 0;
     memset(j, 0, sizeof *j); j->kind = DLK_IMG;
     j->url = sdup(e->url); j->ref = sdup(p->url);
@@ -1096,14 +1096,14 @@ static void dl_script_job(void *arg)
 }
 static struct dlimg *dl_find_script(struct wpage *p, struct wnode *node)
 {
-    for (int i = 0; i < WDL_N; i++) { struct dlimg *j = &dl_jobs[i]; if (j->used && j->kind == DLK_SCRIPT && j->p == p && j->t0 == p->load_t0 && j->node == node) return j; }
+    for (int i = 0; i < WDL_RES; i++) { struct dlimg *j = &dl_jobs[i]; if (j->used && j->kind == DLK_SCRIPT && j->p == p && j->t0 == p->load_t0 && j->node == node) return j; }
     return 0;
 }
-static int dl_free_slots(void) { int n = 0; for (int i = 0; i < WDL_N; i++) n += !dl_jobs[i].used; return n; }
+static int dl_free_slots(void) { int n = 0; for (int i = 0; i < WDL_RES; i++) n += !dl_jobs[i].used; return n; }
 static int dl_submit_script(struct wpage *p, struct wnode *node, const char *url)
 {
     if (!wu_startsi(url, "http://") && !wu_startsi(url, "https://")) return 0;
-    struct dlimg *j = 0; for (int i = 0; i < WDL_N; i++) if (!dl_jobs[i].used) { j = &dl_jobs[i]; break; }
+    struct dlimg *j = 0; for (int i = 0; i < WDL_RES; i++) if (!dl_jobs[i].used) { j = &dl_jobs[i]; break; }
     if (!j) return 0;
     memset(j, 0, sizeof *j); j->kind = DLK_SCRIPT;
     j->url = sdup(url); j->ref = sdup(p->url);
@@ -1157,7 +1157,7 @@ static int img_load_dl(struct wpage *p)
     img_scan(p);
     int lim = p->vh > 0 ? p->vh + p->vh / 2 : 900, waiting = 0;
     uint32_t now32 = (uint32_t)web_now_ms();
-    for (int round = 0; round <= WDL_N; round++) {
+    for (int round = 0; round <= WDL_RES; round++) {
         int best = -1;
         for (int i = 0; i < p->nimg; i++) {
             struct wp_img *x = &p->imgs[i]; if (x->state != 1) continue;
@@ -1345,11 +1345,11 @@ static void scope_css(struct wb *o, const char *p, const char *e, const char *ta
 }
 static struct wnode *shadow_host_of(struct wnode *n) { for (struct wnode *a = n->parent; a; a = a->parent) if (wd_is_shadow_root(a)) return a->parent; return 0; }
 #if defined(SOMA_DL)
-/* SOMA_352_MENOS_MAQUETAR: las hojas de estilo enlazadas se piden todas a la vez (hasta WDL_N, en las corrutinas de web_dl) y se
+/* SOMA_352_MENOS_MAQUETAR: las hojas de estilo enlazadas se piden todas a la vez (hasta WDL_RES, en las corrutinas de web_dl) y se
  * anaden en el orden del documento, que es el de la cascada. Antes se bajaban una detras de otra: con 8 hojas a 300 ms, 2,4 s
  * antes de ver nada. Un trabajo que no se recoge (la pagina se paro, o ya no hace falta) se libera cuando termina. */
 struct cssjob { int used, done, rc, orphan; struct wpage *p; uint64_t t0; struct wnode *node; char *url, *ref; struct wn_resp rs; };
-static struct cssjob css_jobs[WDL_N];
+static struct cssjob css_jobs[WDL_RES];
 static void css_job_fn(void *arg)
 {
     struct cssjob *j = (struct cssjob *)arg;
@@ -1366,12 +1366,12 @@ static int css_link_wanted(struct wnode *n)
 }
 static struct cssjob *css_job_of(struct wpage *p, struct wnode *n)
 {
-    for (int i = 0; i < WDL_N; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && !j->orphan && j->p == p && j->t0 == p->load_t0 && j->node == n) return j; }
+    for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && !j->orphan && j->p == p && j->t0 == p->load_t0 && j->node == n) return j; }
     return 0;
 }
 static void css_prefetch(struct wpage *p)
 {
-    for (int i = 0; i < WDL_N; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->done && (j->orphan || j->p != p || j->t0 != p->load_t0)) css_job_free(j); }
+    for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->done && (j->orphan || j->p != p || j->t0 != p->load_t0)) css_job_free(j); }
     int seen = 0;
     for (struct wnode *n = p->doc->root; n && seen < 30 && !p->stop; n = wd_walk_next(n, 0)) {
         if (!css_link_wanted(n)) continue;
@@ -1380,7 +1380,7 @@ static void css_prefetch(struct wpage *p)
         if (css_job_of(p, n)) continue;
         char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
         if (!wu_startsi(u, "http://") && !wu_startsi(u, "https://")) continue;
-        struct cssjob *j = 0; for (int i = 0; i < WDL_N; i++) if (!css_jobs[i].used) { j = &css_jobs[i]; break; }
+        struct cssjob *j = 0; for (int i = 0; i < WDL_RES; i++) if (!css_jobs[i].used) { j = &css_jobs[i]; break; }
         if (!j) return;
         memset(j, 0, sizeof *j); j->url = sdup(u); j->ref = sdup(p->url);
         if (!j->url || !j->ref) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; return; }
@@ -1405,7 +1405,7 @@ static int css_take(struct wpage *p, struct wnode *n, const char *url, const cha
     css_prefetch(p);                                                /* hueco libre: la siguiente */
     return 1;
 }
-static void css_jobs_release(struct wpage *p) { for (int i = 0; i < WDL_N; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->p == p) { if (j->done) css_job_free(j); else j->orphan = 1; } } }
+static void css_jobs_release(struct wpage *p) { for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->p == p) { if (j->done) css_job_free(j); else j->orphan = 1; } } }
 #endif
 static void scan_styles(struct wpage *p, int allow_net)
 {
@@ -2179,6 +2179,7 @@ static int host_fetch(void *ud, const char *method, const char *url, const char 
     *status = rs.status; *out = rs.body; *outlen = rs.len; rs.body = 0; wu_copy(ctype, rs.ctype, ctmax);
     return 0;
 }
+#include "web_red.inc"   /* SOMA_960_FETCH */
 static void host_submit(void *ud, struct wnode *form) { form_submit((struct wpage *)ud, form, 0); }
 static void activate_node(struct wpage *p, struct wnode *n, int x, int y);
 static void host_activate(void *ud, struct wnode *n) { activate_node((struct wpage *)ud, n, 0, 0); }
@@ -2342,13 +2343,14 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red;
 }
 
 /* ------------------------------------------------------------ documento */
 static void reset_doc(struct wpage *p)
 {
     struct wlay *l = p->lay; p->lay = 0;
+    red_olvida(p);                                                      /* SOMA_960_FETCH */
     if (p->js) { wjs_free(p->js); p->js = 0; }
     if (l) wl_free(l);
     if (p->css) { wc_free(p->css); p->css = 0; }
@@ -3452,6 +3454,7 @@ int wp_tick(struct wpage *p, uint64_t now)
             return 1;
         }
     }
+    { int e = red_pump(p, scripting); if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
     if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);
         if (t >= 0 && t < next) next = t;
