@@ -32,14 +32,14 @@ static int lh_normal(const struct wstyle *s) { int a, d, g; wf_medidas(s->font_p
 #define SEL_FONDO_CAMPO 0xFFACCEF7u                               /* SOMA_819_CAMPOS: el mismo azul que la seleccion de la pagina */
 static int textw(const struct wstyle *s, const char *t, uint32_t n)
 {
-    int w = ceil64(wf_width64(t, n, s->font_px, fontfl(s)));
-    if (s->letter_sp && n) { uint32_t cnt = 0, i = 0, adv; while (i < n) { wu_utf8_next(t + i, &adv); i += adv; cnt++; } w += cnt * s->letter_sp; }
-    return w;
+    int w = wf_width64(t, n, s->font_px, fontfl(s));
+    if (s->letter_sp && n) { int cnt = 0; uint32_t i = 0, adv; while (i < n) { wu_utf8_next(t + i, &adv); i += adv; cnt++; } w += (int)(((int64_t)cnt * s->letter_sp) >> 4); }
+    return ceil64(w);
 }
-static int spacew(const struct wstyle *s) { int w = (wf_cp_adv64(' ', s->font_px, fontfl(s)) + 32) >> 6; return w + s->letter_sp; }
+static int spacew(const struct wstyle *s) { return (wf_cp_adv64(' ', s->font_px, fontfl(s)) + (s->letter_sp >> 4) + 32) >> 6; }
 /* SOMA_182: con Liberation Sans el espacio mide fracciones de pixel (16 px: 4,44); redondear cada espacio acumula un error del 1 % por linea.
  * Se arrastra el resto en 1/64 px por linea para que la suma sea la de Chrome. La anchura intrinseca usa la misma cuenta. */
-static int spacew64(const struct wstyle *s) { return wf_cp_adv64(' ', s->font_px, fontfl(s)) + s->letter_sp * 64; }
+static int spacew64(const struct wstyle *s) { return wf_cp_adv64(' ', s->font_px, fontfl(s)) + (s->letter_sp >> 4); }
 static int sp_carry(int *fr, const struct wstyle *s)
 {
     if (!g_wf182_on) return spacew(s);
@@ -1182,7 +1182,7 @@ static void il_break_word(struct wil *S, const struct wii *it, uint32_t s, uint3
 {
     const struct wstyle *st = it->st; uint32_t p = s, e = s + n, seg0 = s; int acc = 0, fl = fontfl(st);
     while (p < e) {
-        uint32_t adv; int cwid = ((wf_sig(it->txt + p, it->len - p, st->font_px, fl | WF_WEB, &adv) + 32) >> 6) + st->letter_sp;   /* SOMA_976 */
+        uint32_t adv; int cwid = ((wf_sig(it->txt + p, it->len - p, st->font_px, fl | WF_WEB, &adv) + (st->letter_sp >> 4) + 32) >> 6);   /* SOMA_976 */
         if (acc > 0 && S->lx + acc + cwid > S->lright) {
             il_emit_frag(S, it, seg0, p, acc, S->lx); S->lx += acc; S->lhas = 1; il_finish_line(S, 0, st); seg0 = p; acc = 0;
         }
@@ -1608,16 +1608,20 @@ static int grid_areas_parse(const char *t, struct garea *out, int max, int *nrow
 static int grid_line_named(const struct wstyle *s, const char *name, int axis, int is_end, const struct garea *areas, int na, int rep_at, int rep_n, int rep_k)
 {
     if (!name || !*name) return 0;
-    const char *nm = s->gx ? (axis ? s->gx->rnames : s->gx->cnames) : 0; uint32_t L = (uint32_t)wu_strlen(name);
+    int van = 0; if (*name == '-' || wu_isdigit(*name)) { van = wu_atoi(name); while (*name && *name != ' ') name++; if (*name) name++; }   /* SOMA_992: "3 col": la tercera linea que se llama asi; "-1 col", la ultima */
+    const char *nm = s->gx ? (axis ? s->gx->rnames : s->gx->cnames) : 0; uint32_t L = (uint32_t)wu_strlen(name), ult = 0; int tot = 0; int vistas[128];
     for (const char *p = nm; p && *p; ) {
         int idx = wu_atoi(p); while (*p && *p != ':') p++; if (*p) p++;
         const char *q = p; while (*q && *q != ';') q++;
         if ((uint32_t)(q - p) == L && !memcmp(p, name, L)) {
             if (rep_at >= 0 && idx >= rep_at + rep_n) idx += (rep_k - 1) * rep_n;
-            return idx + 1;
+            if (!van || van == 1) return idx + 1;
+            ult = idx + 1; if (van < 0) { if (tot < 128) vistas[tot] = ult; tot++; } else van--;
         }
         p = *q ? q + 1 : q;
     }
+    if (van < 0) { if (tot > 128) tot = 128; return tot + van >= 0 && tot ? vistas[tot + van] : 0; }
+    if (van > 1) return ult ? ult + van - 1 : 0;                         /* no hay tantas: siguen fuera de lo escrito */
     uint32_t bl = L; int want_end = is_end;
     if (L > 6 && !memcmp(name + L - 6, "-start", 6)) { bl = L - 6; want_end = 0; }
     else if (L > 4 && !memcmp(name + L - 4, "-end", 4)) { bl = L - 4; want_end = 1; }
@@ -2328,7 +2332,8 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     default:
         if (n->tag == WT_IFRAME) { (void)wl_marco_pinta(n, cx_, cy_, cw, ch); clip_apply(P); break; }   /* SOMA_991 */
         if (n->tag == WT_VIDEO || n->tag == WT_AUDIO) {
-            fillr(P, cx_, cy_, cw, ch, mul_alpha(n->tag == WT_IFRAME ? 0xFFF4F4F4u : 0xFF111111u, alpha));
+            int mandos = n->tag == WT_AUDIO || wd_attr(n, "controls");      /* SOMA_992: sin controles es de adorno: no se ve nada (o su portada) hasta que hay imagen */
+            if (mandos) fillr(P, cx_, cy_, cw, ch, mul_alpha(0xFF111111u, alpha));
             /* SOMA_349: <video poster>: la imagen de portada encajada (como object-fit: contain), como Chrome antes de reproducir.
              * Antes solo un rectangulo negro con el triangulo. */
             const char *poster = n->tag == WT_VIDEO ? wd_attr(n, "poster") : 0; struct wimginfo pi;
@@ -2337,7 +2342,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
                 int dw = (int)(pi.w * sc / 1000), dh = (int)(pi.h * sc / 1000);
                 if (dw > 0 && dh > 0) draw_image(P, cx_ + (cw - dw) / 2, cy_ + (ch - dh) / 2, dw, dh, &pi, 0, alpha);
             }
-            if (n->tag != WT_AUDIO && cw > 40 && ch > 30) { int cxm = cx_ + cw / 2, cym = cy_ + ch / 2; for (int i = 0; i < 10; i++) fillr(P, cxm - 5 + i / 2, cym - 10 + i, 10 - i, 1, mul_alpha(n->tag == WT_IFRAME ? 0xFF999999u : 0xFFFFFFFFu, alpha)); for (int i = 0; i < 10; i++) fillr(P, cxm - 5, cym + i, 1, 1, 0); }
+            if (n->tag != WT_AUDIO && mandos && cw > 40 && ch > 30) { int cxm = cx_ + cw / 2, cym = cy_ + ch / 2; for (int i = 0; i < 10; i++) fillr(P, cxm - 5 + i / 2, cym - 10 + i, 10 - i, 1, mul_alpha(n->tag == WT_IFRAME ? 0xFF999999u : 0xFFFFFFFFu, alpha)); for (int i = 0; i < 10; i++) fillr(P, cxm - 5, cym + i, 1, 1, 0); }
         }
         break;
     }
@@ -2347,7 +2352,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     struct wrec r; r.px = 0; if ((b->ctl == CTL_IMG || b->ctl == CTL_CANVAS || b->node->tag == WT_IFRAME) && b->st && b->node->tag != WT_SVG) (void)rec_mete2(&r, b, x, y, 0);
-    paint_ctl0(P, b, x, y, alpha); if (r.px) { clip_apply(P); rec_saca(&r); }
+    wf_ls = b->st ? b->st->letter_sp : 0; paint_ctl0(P, b, x, y, alpha); wf_ls = 0; if (r.px) { clip_apply(P); rec_saca(&r); }
 }
 
 static int s_sel_x0, s_sel_x1; static uint32_t s_sel_c;             /* SOMA_990: lo seleccionado del trozo que se pinta y su color de letra (0: el suyo) */
@@ -2392,7 +2397,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         if (f->node && !s_solo_texto && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
         int last_on_line = i + 1 >= b->nfrags || b->frags[i + 1].y != f->y;
         if ((ell && f->x + f->w > limit) || (f->y == clamp_y && last_on_line)) {
-            static const char E3[] = "\xE2\x80\xA6"; int fl2 = fontfl(s), ew = textw(s, E3, 3);
+            wf_ls = s->letter_sp; static const char E3[] = "\xE2\x80\xA6"; int fl2 = fontfl(s), ew = textw(s, E3, 3);
             int room = (ell ? limit : limit) - f->x - ew; uint32_t n2 = 0;
             if (f->y == clamp_y && !(ell && f->x + f->w > limit) && f->x + f->w + ew <= limit) n2 = f->len;
             else while (n2 < f->len) { uint32_t nx = n2 + 1; while (nx < f->len && ((unsigned char)f->txt[nx] & 0xC0) == 0x80) nx++; if (textw(s, f->txt, nx) > room) break; n2 = nx; }
@@ -2402,8 +2407,9 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
             int tw2 = n2 ? textw(s, f->txt, n2) : 0;
             wf_draw(x + f->x + tw2, by, E3, 3, s->font_px, tc & 0xFFFFFF, fl2, a8);
             if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, tw2 + ew, wmax(1, s->font_px / 14), mul_alpha(tc, alpha));
-            done_y = f->y; continue;
+            done_y = f->y; wf_ls = 0; continue;
         }
+        wf_ls = s->letter_sp;                                        /* SOMA_992: se media, pero no se pintaba */
         if (s->tsom && !s_solo_texto) sombra_texto(P, s, f, x + f->x, by, alpha);   /* SOMA_981 */
         if (f->jsp > 0) {                                            /* SOMA_248_DOC: justificado: palabra a palabra */
             int64_t pen = (int64_t)(x + f->x) * 64; uint32_t a = 0; int fl2 = fontfl(s), a8 = (int)(((tc >> 24) * (uint32_t)alpha) / 255);
@@ -2412,11 +2418,13 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
                 if (e > a) wf_draw((int32_t)(pen >> 6), by, f->txt + a, e - a, s->font_px, tc & 0xFFFFFF, fl2, a8);
                 uint32_t e2 = e < f->len ? e + 1 : e;
                 pen += (int64_t)wf_width64(f->txt + a, e2 - a, s->font_px, fl2 | WF_RAW | WF_WEB) + (e < f->len ? f->jsp : 0);
+                if (wf_ls) { int cn = 0; for (uint32_t q = a; q < e2; q++) cn += ((unsigned char)f->txt[q] & 0xC0) != 0x80; pen += ((int64_t)cn * wf_ls) >> 4; }
                 a = e2;
             }
         } else
         wf_draw(x + f->x, by, f->txt, f->len, s->font_px, tc & 0xFFFFFF, fontfl(s), (int)(((tc >> 24) * (uint32_t)alpha) / 255));
         if (s_sel_c) { struct wpt Q = *P; clip_isect(&Q, s_sel_x0, by - f->asc, s_sel_x1 - s_sel_x0, f->asc + f->dsc); if (Q.cx0 < Q.cx1 && Q.cy0 < Q.cy1) wf_draw(x + f->x, by, f->txt, f->len, s->font_px, s_sel_c & 0xFFFFFF, fontfl(s), (int)(s_sel_c >> 24)); clip_apply(P); }
+        wf_ls = 0;
         if (s->text_decor) {
             int th = wmax(1, s->font_px / 14); uint32_t c = mul_alpha(tc, alpha);
             if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, f->w, th, c);

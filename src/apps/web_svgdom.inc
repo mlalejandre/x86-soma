@@ -50,7 +50,7 @@ static int gs_imagen(void *ud, const char *url, const uint32_t **px, int *w, int
 static void gs_letra(const void *dom, int *fs, int *fl, int *ls, int *pre)
 {
     const struct wstyle *s = ((const struct wnode *)dom)->st; if (!s) { *fs = 16 << 16; *fl = *ls = *pre = 0; return; }
-    *fs = s->font_px << 16; *fl = fontfl(s); *ls = s->letter_sp << 16; const char *x = wd_attr((const struct wnode *)dom, "xml:space"); *pre = s->white_space == WS_PRE || s->white_space == WS_PRE_WRAP || (x && wu_streq(x, "preserve"));
+    *fs = s->font_px << 16; *fl = fontfl(s); *ls = s->letter_sp << 6; const char *x = wd_attr((const struct wnode *)dom, "xml:space"); *pre = s->white_space == WS_PRE || s->white_space == WS_PRE_WRAP || (x && wu_streq(x, "preserve"));
 }
 static const char *num_txt(char *t, int64_t milesimas) { struct wb b = {0}; if (milesimas < 0) { wb_addc(&b, '-'); milesimas = -milesimas; } wb_addint(&b, (int)(milesimas / 1000)); int f = (int)(milesimas % 1000); if (f) { wb_addc(&b, '.'); wb_addc(&b, (char)('0' + f / 100)); wb_addc(&b, (char)('0' + f / 10 % 10)); wb_addc(&b, (char)('0' + f % 10)); } wu_copy(t, b.p ? b.p : "0", 32); wb_free(&b); return t; }
 static const char *hex_txt(char *t, uint32_t c) { static const char hx[] = "0123456789abcdef"; t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = hx[c >> (20 - 4 * i) & 15]; t[7] = 0; return t; }

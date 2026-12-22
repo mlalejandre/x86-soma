@@ -7,7 +7,7 @@ static uint32_t raiz32(uint32_t v) { uint32_t r = 0, b = 1u << 30; while (b > v)
 static void esq_pon(struct wesq *e, const struct wstyle *s, int w, int h)
 {
     e->w = w; e->h = h; e->hay = 0; if (!s->radius) { memset(e->rx, 0, sizeof e->rx); memset(e->ry, 0, sizeof e->ry); return; }
-    for (int i = 0; i < 4; i++) { e->rx[i] = (int32_t)(s->rad[0][i].px * 256 + (int64_t)s->rad[0][i].pct * w * 256 / 10000); e->ry[i] = (int32_t)(s->rad[1][i].px * 256 + (int64_t)s->rad[1][i].pct * h * 256 / 10000); if (e->rx[i] <= 0 || e->ry[i] <= 0) e->rx[i] = e->ry[i] = 0; else e->hay = 1; }
+    for (int i = 0; i < 4; i++) { e->rx[i] = (int32_t)((int64_t)wmin(s->rad[0][i].px, 32000) * 256 + (int64_t)s->rad[0][i].pct * w * 256 / 10000); e->ry[i] = (int32_t)((int64_t)wmin(s->rad[1][i].px, 32000) * 256 + (int64_t)s->rad[1][i].pct * h * 256 / 10000); if (e->rx[i] <= 0 || e->ry[i] <= 0) e->rx[i] = e->ry[i] = 0; else e->hay = 1; }
     int64_t f = 65536; const int64_t W = (int64_t)w * 256, H = (int64_t)h * 256;                          /* si no caben, todas menguan a la vez */
     int64_t S[4] = { (int64_t)e->rx[0] + e->rx[1], (int64_t)e->ry[1] + e->ry[2], (int64_t)e->rx[3] + e->rx[2], (int64_t)e->ry[0] + e->ry[3] };
     for (int i = 0; i < 4; i++) { int64_t L = i & 1 ? H : W; if (S[i] > L && L * 65536 / S[i] < f) f = L * 65536 / S[i]; }

@@ -7,7 +7,10 @@ cd "$(dirname "$0")/../.."
 D=build/banco; F="-O2 -g"; L=
 [ -n "$SAN" ] && { D=build/banco_san; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
 mkdir -p $D
+L="$L -Wl,--wrap=wn_fetch"   # BANCO_CAMBIA=carpeta: lo que se llame igual que un archivo de ella sale de ella
 CC=${HOST_CC:-gcc}
+# SOMA_992_REAL: con OpenSSL en la maquina, el banco habla https
+if echo "#include <openssl/ssl.h>" | $CC -E - >/dev/null 2>&1; then F="$F -DBANCO_TLS"; L="$L -lssl -lcrypto"; fi
 INC="-Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Isrc/user -Ithird_party/brotli/include"
 {
   echo "D := $D"; echo "CC := $CC"

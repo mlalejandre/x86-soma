@@ -73,9 +73,9 @@ int main(void)
     paint("<!doctype html><style>body{margin:0;background:#fff}div{display:flex;align-items:center;height:40px;font:16px sans-serif;line-height:1;color:#000}</style><div>MMMMMMMM</div>");
     { int top = -1, bot = -1; for (int y = 0; y < 40; y++) for (int x = 0; x < 100; x++) if ((g_fb[y * g_fbw + x] & 0xFF) < 128) { if (top < 0) top = y; bot = y; }
       checks++; if (top < 0 || (top + bot) / 2 < 15 || (top + bot) / 2 > 25) { fails++; printf("FALLO flex anonimo centrado: tinta en filas %d..%d (esperado centro ~20)\n", top, bot); } }
-    /* SOMA_349: <video poster>: la portada encajada en la caja (contain), centrada; fuera de ella, el fondo negro del video */
+    /* SOMA_349: <video poster>: la portada encajada en la caja (contain), centrada; fuera de ella, nada (como Chrome; SOMA_992: antes negro) */
     paint("<!doctype html><style>body{margin:0}</style><video poster=r.png width=200 height=100></video>");
-    px("video poster: centro", 100, 50, 255, 0, 0); px("video poster: banda lateral negra", 10, 50, 17, 17, 17);
+    px("video poster: centro", 100, 50, 255, 0, 0); px("video poster: a los lados, nada", 10, 50, 255, 255, 255);
     if (getenv("DUMP")) for (int y = 0; y < 40; y += 2) { for (int x = 0; x < 200; x += 2) { uint32_t v = g_fb[y * g_fbw + x]; putchar(((v >> 16) & 255) > 200 && ((v >> 8) & 255) < 80 ? 'R' : (v & 0xFFFFFF) == 0xFFFFFF ? '.' : '#'); } putchar('\n'); }
     printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO test_web_bgimg_347" : "test_web_bgimg_347 OK", checks, fails);
     return fails != 0;

@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang=es><meta charset=utf-8><title>992 webs de verdad</title><script src=comun.js></script>
+<!-- espera 1500 -->
+<style>
+@layer a { svg { color: red !important } p { color: blue } }
+@font-face { font-family: ancha; src: url(ancha.ttf) format("truetype") }
+html { height: 100% } body { margin: 0; font: 16px Arial; height: 100% }
+.mala-' { color: red }
+.list-\[\'x\'\] { color: rgb(1,1,1) } .t:after { content: "}" } #tras { color: rgb(3,2,1) }
+.c0 { padding-left: 1px } .c39 { padding-left: 39px }
+#l { font: 10px ancha } #s1, #s2, #s3 { font: 64px Arial; position: absolute; top: 300px } #s1 { letter-spacing: -.06em; color: #000 } #s2 { left: 300px } #s3 { left: 600px; letter-spacing: -.0125em; font-size: 32px }
+.k { width: 0 } #k1 { width: calc(100px * (200px / 50px)) } #k2 { width: clamp(25px, 25px + (480px - 25px)*(1000px - 390px)/(1920px - 390px), 480px) } #k3 { width: round(down, 137px, 10px) } #k4 { width: calc(mod(137px, 50px) + rem(-7px, 5px)) }
+#k5 { width: calc(100px * sin(30deg) + abs(-20px)) } #k6 { width: calc(1px * pow(2, 6)) } #k7 { width: hypot(30px, 40px) } #k8 { width: calc(100px * tan(atan2(300px, 100px))) } #k9 { width: calc(infinity * 1px); max-width: 77px; border-radius: 3.40282e38px }
+#o { opacity: calc(1 - .5); z-index: calc(2 * 3); order: calc(3); flex-grow: calc(1 + 1); position: relative; color: hsl(0, 0%, 30%) }
+.r { display: grid; width: 1200px; grid-template-columns: [principio-del-contenido] repeat(12, [col] minmax(0, 1fr)) [final-del-contenido] } .r div { height: 10px }
+#a { grid-column: 3 col / span 6 } #b { grid-column-start: col 4; grid-column-end: span 2 } #c { grid-column: principio-del-contenido / final-del-contenido } #d { grid-column: -1 col / final-del-contenido } #e { grid-column: 2 / 5 col }
+</style>
+<svg width=9 height=9 fill=red color=blue font-size=9><path d="M0 0h9v9z" opacity=.5 /></svg><p>a</p>
+<span id=l>aa</span><div id=tras class="t list-['x']">x</div><div id=m>x</div><span id=s1>Infra</span><span id=s2>Infra</span><span id=s3>Infra</span>
+<div class=k id=k1></div><div class=k id=k2></div><div class=k id=k3></div><div class=k id=k4></div><div class=k id=k5></div><div class=k id=k6></div><div class=k id=k7></div><div class=k id=k8></div><div class=k id=k9></div><div id=o>x</div>
+<div class=r><div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=e></div></div><div style="height:3000px"></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, w = function (i) { return Math.round($(i).getBoundingClientRect().width); }, g = function (e, k) { return getComputedStyle(e)[k]; };
+for (var i = 0, c = []; i < 40; i++) c.push('c' + i); $('m').className = c.join(' ');
+IG('la clase que hace 40', g($('m'), 'paddingLeft'), '39px'); IG('tras unas comillas escapadas', g($('tras'), 'color'), 'rgb(3, 2, 1)');
+IG('cuentas', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return w('k' + n); }), [400, 206, 130, 35, 70, 64, 50, 300, 77]);
+IG('numeros con calc()', [g($('o'), 'opacity'), g($('o'), 'zIndex'), g($('o'), 'order'), g($('o'), 'flexGrow'), g($('o'), 'color')], ['0.5', '6', '3', '2', 'rgb(77, 77, 77)']);
+IG('lineas con numero y nombre', ['a', 'b', 'c', 'd', 'e'].map(function (n) { var r = $(n).getBoundingClientRect(); return [r.x, r.width]; }), [[200, 600], [300, 200], [0, 1200], [1100, 100], [100, 300]]);
+IG('letras juntas', [w('s2') - w('s1'), g($('s1'), 'letterSpacing'), g($('s3'), 'letterSpacing')], [19, '-3.84px', '-0.4px']);
+T('el alto de la pagina', document.documentElement.scrollHeight > 3000 && document.documentElement.clientHeight == innerHeight);
+IG('la direccion lleva su barra', new URL('http://a.es').pathname, '/');
+A('letra sin imagenes en la pagina', async function () { for (var i = 0; i < 60 && w('l') != 60; i++) await new Promise(function (s) { setTimeout(s, 20); }); IG('ha llegado', w('l'), 60); });
+</script>

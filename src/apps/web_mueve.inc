@@ -155,7 +155,7 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_BW) { MZI(border_w[i], 0, 1000); o->border_style[i] = A->border_style[i] && B->border_style[i] ? (med ? A : B)->border_style[i] : A->border_style[i] | B->border_style[i]; } }
     SI(AG_FONT) { MZI(font_px, 1, 2000); o->fs_zero = (med ? A : B)->fs_zero; }
     SI(AG_LH) { if (A->lh_mode == B->lh_mode) MZI(lh_val, 0, 32000); else { o->lh_mode = (med ? A : B)->lh_mode; o->lh_val = (med ? A : B)->lh_val; } }
-    SI(AG_LS) MZI(letter_sp, -1000, 1000);
+    SI(AG_LS) MZI(letter_sp, -1024000, 1024000);
     SI(AG_GROW) MZI(flex_grow, 0, 32000);
     SI(AG_SHRINK) MZI(flex_shrink, 0, 32000);
     SI(AG_BASIS) mz_len(&o->flex_basis, &A->flex_basis, &B->flex_basis, k, 1);

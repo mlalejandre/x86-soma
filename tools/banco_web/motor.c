@@ -13,7 +13,13 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+#ifdef BANCO_TLS
+#include <openssl/ssl.h>
+#endif
 #include "web_page.h"
+#include "tls13.h"
 #ifdef __SANITIZE_ADDRESS__
 /* SOMA_964: las descargas y los scripts corren en pilas propias (web_dl.c) y ASan, al saltar una excepcion de JavaScript, no sabe limpiarlas: daba
  * errores falsos. Se limpia a mano lo que hay de aqui hacia arriba. */
@@ -79,17 +85,47 @@ uint32_t tls_trust_gen(void) { return 0; }
 void tls_trust_setup(void) {}
 uint64_t web_epoch_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 size_t kheap_max_bytes(void) { return (size_t)768 << 20; }
+/* SOMA_992_REAL: webs de verdad. Con HTTPS_PROXY (lo que piden muchas maquinas de trabajo) las direcciones de fuera van por el; el nombre se guarda
+ * con una direccion inventada (198.18.x.x, reservada para bancos de pruebas) que tcp_connect sabe deshacer. */
+static char s_fuera[256][256]; static int s_nfuera;
+static int intermediario(char *h, int *puerto)
+{
+    const char *e = getenv("HTTPS_PROXY"); if (!e || !*e) e = getenv("https_proxy");
+    if (!e || sscanf(e, "http://%127[^:/]:%d", h, puerto) != 2) return 0;
+    return 1;
+}
+static int es_de_casa(const char *h) { return !strcmp(h, "localhost") || !strncmp(h, "127.", 4) || (strlen(h) > 10 && !strcmp(h + strlen(h) - 10, ".localhost")); }
 int dns_resolve(const char *h, uint8_t *ip, uint32_t ms)
 {
+    char ph[128]; int pp;
+    if (!es_de_casa(h) && intermediario(ph, &pp)) {
+        int i = 0; while (i < s_nfuera && strcmp(s_fuera[i], h)) i++;
+        if (i == s_nfuera) { if (i >= 256 || strlen(h) > 255) return 0; strcpy(s_fuera[s_nfuera++], h); }
+        ip[0] = 198; ip[1] = 18; ip[2] = 0; ip[3] = (uint8_t)i; return 1;
+    }
     (void)ms; struct addrinfo hi = { .ai_family = AF_INET }, *r = 0;
     if (getaddrinfo(h, 0, &hi, &r) || !r) return 0;
     memcpy(ip, &((struct sockaddr_in *)r->ai_addr)->sin_addr, 4); freeaddrinfo(r); return 1;
 }
 int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
 {
-    (void)ms; int s = socket(AF_INET, SOCK_STREAM, 0), u = 1; struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
+    int s = socket(AF_INET, SOCK_STREAM, 0), u = 1; struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
+    int fuera = ip[0] == 198 && ip[1] == 18; char ph[128]; int pp = 0;
     memcpy(&a.sin_addr, ip, 4); setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &u, sizeof u);
+    if (fuera) { if (!intermediario(ph, &pp)) { close(s); return -1; } a.sin_port = htons((uint16_t)pp); inet_pton(AF_INET, strcmp(ph, "localhost") ? ph : "127.0.0.1", &a.sin_addr); }
     if (connect(s, (struct sockaddr *)&a, sizeof a)) { close(s); return -1; }
+    if (fuera) {
+        char q[700], r[2048]; int n = snprintf(q, sizeof q, "CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n", s_fuera[ip[3]], port, s_fuera[ip[3]], port), k = 0;
+        if (send(s, q, (size_t)n, MSG_NOSIGNAL) != n) { close(s); return -1; }
+        uint64_t t0 = mono();
+        while (k < (int)sizeof r - 1 && (k < 4 || memcmp(r + k - 4, "\r\n\r\n", 4))) {
+            struct pollfd f = { s, POLLIN, 0 };
+            if (poll(&f, 1, 0) <= 0) { if (mono() - t0 > (ms ? ms : 8000) + 8000) { close(s); return -1; } unet_idle(); continue; }
+            if (recv(s, r + k, 1, 0) != 1) { close(s); return -1; }
+            k++;
+        }
+        r[k] = 0; if (strncmp(r, "HTTP/1.", 7) || !strstr(r, " 200")) { close(s); return -1; }
+    }
     return s;
 }
 int tcp_send(int h, const void *d, uint32_t n) { const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
@@ -100,13 +136,60 @@ int tcp_recv(int h, void *b, uint16_t max, uint32_t ms)
     ssize_t r = recv(h, b, max, 0); return r > 0 ? (int)r : r == 0 ? -2 : -1;
 }
 int tcp_close(int h) { return close(h); }
-int tls13_connect(void) { return -1; }
-int tls13_send(void) { return -1; }
-int tls13_recv(void) { return -1; }
-int tls13_close(void) { return 0; }
 int tls13_verify = 1;
-const char *tls13_err_name(int e) { (void)e; return "este banco no habla https"; }
+#ifdef BANCO_TLS
+/* SOMA_992_REAL: el cifrado lo pone OpenSSL (el de SOMA se prueba en SOMA); los certificados se comprueban siempre, con SSL_CERT_FILE si lo hay */
+static SSL_CTX *s_ctx;
+static SSL *ssl_de(struct tls13 *t) { SSL *s; memcpy(&s, t->rec, sizeof s); return s; }
+static int tls_espera(SSL *s, int r, uint64_t t0, uint32_t ms)
+{
+    int e = SSL_get_error(s, r); struct pollfd f = { SSL_get_fd(s), e == SSL_ERROR_WANT_WRITE ? POLLOUT : POLLIN, 0 };
+    if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE) return e == SSL_ERROR_ZERO_RETURN ? -2 : -1;
+    while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
+    return 1;
+}
+int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms)
+{
+    int h = *(int *)io->ctx, r; uint64_t t0 = mono();
+    if (!s_ctx) { s_ctx = SSL_CTX_new(TLS_client_method()); SSL_CTX_set_default_verify_paths(s_ctx); SSL_CTX_set_verify(s_ctx, SSL_VERIFY_PEER, 0); SSL_CTX_set_options(s_ctx, SSL_OP_IGNORE_UNEXPECTED_EOF); }
+    memset(t, 0, sizeof *t); t->err = -1;
+    SSL *s = SSL_new(s_ctx); SSL_set_fd(s, h); SSL_set_tlsext_host_name(s, sni); SSL_set1_host(s, sni);
+    fcntl(h, F_SETFL, fcntl(h, F_GETFL) | O_NONBLOCK);
+    while ((r = SSL_connect(s)) != 1) if (tls_espera(s, r, t0, ms) != 1) { SSL_free(s); return -1; }
+    memcpy(t->rec, &s, sizeof s); return 0;
+}
+int tls13_send(struct tls13 *t, const void *d, uint32_t n)
+{
+    uint64_t t0 = mono(); uint32_t k = 0; int r;
+    while (k < n) { r = SSL_write(ssl_de(t), (const char *)d + k, (int)(n - k)); if (r > 0) k += (uint32_t)r; else if (tls_espera(ssl_de(t), r, t0, 20000) != 1) return -1; }
+    return 0;
+}
+int tls13_recv(struct tls13 *t, void *b, uint32_t max, uint32_t ms)
+{
+    uint64_t t0 = mono(); int r, e;
+    while ((r = SSL_read(ssl_de(t), b, (int)max)) <= 0) if ((e = tls_espera(ssl_de(t), r, t0, ms)) != 1) return e;
+    return r;
+}
+void tls13_close(struct tls13 *t) { SSL_shutdown(ssl_de(t)); SSL_free(ssl_de(t)); }
+const char *tls13_err_name(int e) { (void)e; return "no se pudo cifrar la conexion"; }
+#else
+int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms) { (void)t; (void)io; (void)sni; (void)ms; return -1; }
+int tls13_send(struct tls13 *t, const void *d, uint32_t n) { (void)t; (void)d; (void)n; return -1; }
+int tls13_recv(struct tls13 *t, void *b, uint32_t n, uint32_t ms) { (void)t; (void)b; (void)n; (void)ms; return -1; }
+void tls13_close(struct tls13 *t) { (void)t; }
+const char *tls13_err_name(int e) { (void)e; return "este banco se ha compilado sin https"; }
+#endif
 
+/* SOMA_992_REAL: BANCO_CAMBIA=carpeta: si un archivo de ella se llama como lo que se pide, se da ese (para poner chivatos en el script de una web) */
+int __real_wn_fetch(const struct wn_req *q, struct wn_resp *r);
+int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
+{
+    const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; int rc = __real_wn_fetch(q, r);
+    if (!d || !b || !b[1] || rc || snprintf(f, sizeof f, "%s/%.*s", d, (int)strcspn(b + 1, "?#"), b + 1) >= (int)sizeof f || !(a = fopen(f, "rb"))) return rc;
+    fseek(a, 0, SEEK_END); long n = ftell(a); rewind(a); char *m = kmalloc((size_t)n + 1);
+    if (m && fread(m, 1, (size_t)n, a) == (size_t)n) { m[n] = 0; kfree(r->body); r->body = m; r->len = (uint32_t)n; } else kfree(m);
+    fclose(a); return rc;
+}
 static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-s selector] [-k texto] [-D] [-q]\n"); exit(2); }
 static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)

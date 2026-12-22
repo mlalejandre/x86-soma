@@ -18,8 +18,8 @@ static void capa_rango(struct wcss *c, int padre, int *r) { for (int i = 1; i < 
 static uint64_t regla_clave(const struct wcss *c, const struct wrule *r, int imp)
 {
     uint32_t k = r->capa ? c->capas[r->capa].rk : 255; if (imp) k = 255 - k;
-    int fuera = !(r->sel->parts[0].esp & (ESP_HOST | ESP_SLOT)); if (imp) fuera = !fuera;      /* SOMA_986: lo de fuera gana a lo que el componente dice de su anfitrion */
-    return ((uint64_t)r->origin << 58) | ((uint64_t)fuera << 57) | ((uint64_t)k << 49) | ((uint64_t)r->sel->spec << 24);
+    int fuera = !(r->sel && r->sel->parts[0].esp & (ESP_HOST | ESP_SLOT)); if (imp) fuera = !fuera;      /* SOMA_986: lo de fuera gana a lo que el componente dice de su anfitrion */
+    return ((uint64_t)r->origin << 58) | ((uint64_t)fuera << 57) | ((uint64_t)k << 49) | ((uint64_t)(r->sel ? r->sel->spec : 0) << 24);   /* SOMA_992: los atributos de un dibujo no traen selector */
 }
 /* a igual peso: el sitio de su hoja en la pagina, lo que trae con @import antes que lo suyo, y el orden dentro de ella */
 static uint64_t regla_sitio(const struct wcss *c, const struct wrule *r) { return ((uint64_t)(r->amb && c->amb_ord ? c->amb_ord[r->amb] : 0) << 33) | ((uint64_t)!r->traida << 32) | (uint32_t)r->order; }

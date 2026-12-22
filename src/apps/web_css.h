@@ -106,7 +106,7 @@ struct wstyle {
     int16_t border_w[4];          /* top right bottom left */
     struct wsvgp *svp; uint64_t svp_hay; uint8_t en_svg;      /* SOMA_979: dentro de un <svg>: lo que dice el CSS de sus propiedades, como texto (SVP_) */
     uint8_t z_hay, inerte; uint16_t aisla; uint32_t bd_col;   /* SOMA_978: z-index que no es auto; inert (heredado); lo que hace contexto de apilamiento (AISLA_); color de ::backdrop */
-    int32_t z_index; int16_t radius, letter_sp, order, spacing_h, spacing_v;
+    int32_t z_index, letter_sp; int16_t radius, order, spacing_h, spacing_v;
     int16_t flex_grow, flex_shrink;   /* x100 */
     int16_t grid_cols, col_span, bg_pos_x, bg_pos_y;
     uint32_t color, bg_color, border_color[4], grad_a, grad_b;

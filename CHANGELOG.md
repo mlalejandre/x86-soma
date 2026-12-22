@@ -5,7 +5,25 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_991_MARCOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_992_REALES -->
+### Las webs de verdad se ven como deben (992)
+- El banco de pruebas abre por primera vez sitios reales, con su cifrado y sus certificados comprobados. De ahí sale todo lo demás.
+- **Tipografías**: las de la web solo se pedían si a la página le quedaban fotos por cargar; sin ellas no llegaban nunca.
+- **Muchas clases**: de un elemento con más de 16 clases solo valían las primeras (React y todo lo hecho con Tailwind salía sin rellenos ni colores).
+- **Hojas grandes**: el tope era 1 MB; la de YouTube pesa 3,8 y no se aplicaba nada. Ahora 12 MB (4 en equipos con poca memoria).
+- Una comilla escapada en un selector (`.list-\[\'▲\'\]`) hacía perder el resto de la hoja: Vercel salía sin estilo.
+- Una página con capas (`@layer`) y un dibujo con atributos podía cerrar el motor (fallo del 986). Era el caso de anthropic.com.
+- **Espacio entre letras**: `letter-spacing` se medía pero no se dibujaba, y solo en píxeles enteros. Ahora se pinta, con decimales.
+- `calc()` divide largos entre largos (la letra que crece con la ventana) y sabe `round`, `mod`, `rem`, `abs`, `sign`, `sqrt`, `pow`, `hypot`, `exp`, `log`, los senos y cosenos, `pi`, `e` e `infinity`; también en `opacity`, `z-index`, `order` y `flex`.
+- Rejillas: «la tercera línea que se llama `col`» y nombres de más de 15 letras.
+- `https://react.dev` es `https://react.dev/`: sin la barra, los sitios hechos con React rehacían la página entera.
+- Un `<video>` de adorno (sin controles) ya no es un cuadro negro; esquinas de `999999px`; `scrollHeight` con `html { height: 100% }`.
+- La prueba `test_web_bgimg_347` esperaba bandas negras a los lados de la portada de un vídeo sin controles; Chrome no pinta nada ahí, y así queda.
+- Las pruebas que compilan el CSS suelto añaden `web_f64.c` (Makefile).
+- Comprobado en el banco: la página de prueba en SOMA y en Chrome, y capturas de los dos lado a lado en doce sitios.
+- Detalle: `docs/PARCHE_992_REALES.md`.
+
+<!-- SOMA_991_MARCOS -->
 ### Páginas dentro de páginas (iframe) (991)
 - Los marcos (`<iframe>`) enseñan su página, con su JavaScript, sus estilos y su red. Antes eran un cuadro gris. Mientras baja lo de dentro, la página de fuera sigue respondiendo.
 - Se usan como lo demás: clics, teclado, rueda, enlaces, listas desplegables y vídeos.

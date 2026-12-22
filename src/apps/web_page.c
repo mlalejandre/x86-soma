@@ -26,6 +26,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 /* SOMA_842_SCRIPTS_GRANDES: un script (y lo que pide fetch/XHR) puede ser mucho mayor que una hoja de estilo: el modulo base de YouTube
  * pasa de 2 MiB y llegaba cortado, con un SyntaxError "cadena sin cerrar" al final. */
 #define WP_MAX_SCRIPT (web_big_mem() ? (16u << 20) : (6u << 20))
+#define WP_MAX_CSS (web_big_mem() ? (12u << 20) : (4u << 20))   /* SOMA_992: era 1 MB; la hoja de YouTube son 3,8 */
 #define WP_MAX_FETCH  (web_big_mem() ? (24u << 20) : (6u << 20))
 #define WP_IMG_BUDGET (web_img_budget())   /* SOMA_188: 192 MiB con memoria grande (portales de noticias pasaban de 20) */
 #define WP_IMG_STORE_PIX (1024u * 768u)     /* SOMA_PARCHE_028_UI: una imagen se guarda con hasta ~0,8 Mpx (la pagina rara vez la muestra mayor) */
@@ -1304,7 +1305,7 @@ static int rel_has(const char *rel, const char *tok)
 static void fetch_sheet(struct wpage *p, const char *url, const char *media)
 {
     struct wn_resp rs; set_status(p, WPS_BUSY, "Descargando hoja de estilo...");
-    if (load_sub(p, url, 0, 0, 0, 0, 0, 1u << 20, 12000, &rs) == 0 && rs.body && rs.status >= 200 && rs.status < 300) {   /* SOMA_191 */
+    if (load_sub(p, url, 0, 0, 0, 0, 0, WP_MAX_CSS, 12000, &rs) == 0 && rs.body && rs.status >= 200 && rs.status < 300) {   /* SOMA_191 */
         to_utf8(&rs, 0);
         add_sheet_text(p, rs.body, rs.len, media, rs.final_url[0] ? rs.final_url : url);
     } else { char m[160] = "CSS no disponible: "; wu_copy(m + 19, url, sizeof m - 19); wlog(1, m); }
@@ -1320,7 +1321,7 @@ static void css_job_fn(void *arg)
 {
     struct cssjob *j = (struct cssjob *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = 1u << 20;   /* como fetch_sheet */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_CSS;   /* como fetch_sheet */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -1883,7 +1884,9 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "gap") || wu_streq(prop, "row-gap") || wu_streq(prop, "column-gap")) { const struct wlen *l = prop[0] == 'r' ? &s->gap_r : &s->gap_c; if (l->kind == LK_VAL && !l->px && !l->pct) wu_copy(out, "normal", max); else fmt_len188(l, pw, "normal", out, max); return 0; }
     if (wu_streq(prop, "white-space")) { wu_copy(out, s->white_space < 5 ? WS[s->white_space] : "normal", max); return 0; }
     if (wu_streq(prop, "text-transform")) { wu_copy(out, s->text_transform < 4 ? TT[s->text_transform] : "none", max); return 0; }
-    if (wu_streq(prop, "letter-spacing")) { if (!s->letter_sp) wu_copy(out, "normal", max); else fmt_px(s->letter_sp, out, max); return 0; }
+    if (wu_streq(prop, "letter-spacing")) { if (!s->letter_sp) { wu_copy(out, "normal", max); return 0; }
+        int64_t m = ((int64_t)s->letter_sp * 1000 + (s->letter_sp < 0 ? -512 : 512)) / 1024; char t[32]; int k = 0; if (m < 0) { t[k++] = '-'; m = -m; } k += wu_itoa((int)(m / 1000), t + k); int d = (int)(m % 1000);
+        if (d) { t[k++] = '.'; t[k++] = (char)('0' + d / 100); if (d % 100) { t[k++] = (char)('0' + d / 10 % 10); if (d % 10) t[k++] = (char)('0' + d % 10); } } t[k] = 0; wu_copy(out, t, max); wu_copy(out + wu_strlen(out), "px", max - wu_strlen(out)); return 0; }
     if (wu_streq(prop, "vertical-align")) { if (s->vertical_align == VA_LARGO) { fmt_px(s->va_px, out, max); return 0; } wu_copy(out, s->vertical_align < 8 ? VA[s->vertical_align] : "baseline", max); return 0; }
     if (wu_streq(prop, "list-style-type")) { wu_copy(out, s->list_style < 8 ? LST[s->list_style] : "disc", max); return 0; }
     if (wu_streq(prop, "pointer-events")) { wu_copy(out, s->no_ptr ? "none" : "auto", max); return 0; }
@@ -2152,7 +2155,8 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
     if (p->lay) wl_node_rect(p->lay, n, x, y, w, h);
 }
 static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; if (que >= 20) { r[0] = smil_orden(p, n, que - 20, a); return 1; } ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
-static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
+static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); int r = p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; if (r && p->doc && n == p->doc->html && c->sh < p->lay->doc_h) c->sh = p->lay->doc_h;   /* SOMA_992: con html { height: 100% } decia medir la ventana */
+    return r; }   /* SOMA_962_VISTA */
 static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
 #define CLIP_MAX_WEB (156u * 1024u)
 /* SOMA_969_EDITAR: la seleccion y las medidas de texto que pide el script (web_js_sel.inc) */
@@ -2646,9 +2650,19 @@ static int visor_page(struct wpage *p, const char *url, int tipo, int flags)
     set_status(p, WPS_OK, tipo == WT_PDF ? "Documento PDF" : "Documento LaTeX"); p->progress = 100; p->phase = WP_IDLE;
     return 0;
 }
+/* SOMA_992: "https://react.dev" es "https://react.dev/" (y el nombre, en minusculas): sin la barra, location.pathname no casaba con lo que mandaba el
+ * servidor y los sitios hechos con React rehacian la pagina entera */
+static void url_barra(char *u, uint32_t max)
+{
+    int k = wu_startsi(u, "https://") ? 8 : wu_startsi(u, "http://") ? 7 : 0; if (!k) return;
+    for (int i = 0; i < k; i++) u[i] = (char)wu_lower(u[i]);
+    while (u[k] && u[k] != '/' && u[k] != '?' && u[k] != '#') { u[k] = (char)wu_lower(u[k]); k++; }
+    uint32_t n = wu_strlen(u); if (u[k] == '/' || n + 2 > max) return;
+    memmove(u + k + 1, u + k, n - (uint32_t)k + 1); u[k] = '/';
+}
 static int nav_core(struct wpage *p, const char *url_in, int flags, const char *post, uint32_t plen, const char *pctype)
 {
-    char url[WN_URL_MAX]; int implicit = 0; norm_url(url_in, url, sizeof url, &implicit);
+    char url[WN_URL_MAX]; int implicit = 0; norm_url(url_in, url, sizeof url, &implicit); url_barra(url, sizeof url);
     if (!url[0]) return -1;
     if (!wu_startsi(url, "about:")) { web_fault_point(1); web_fault_point(4); web_fault_point(5); }   /* SOMA_198: solo pruebas (panic web N) */
     if (wu_startsi(url, "about:fallo")) {                          /* SOMA_198: aviso tras cerrar una pagina que hizo fallar al motor */
@@ -2708,7 +2722,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
         char alt[WN_URL_MAX]; wu_copy(alt, "http://", sizeof alt); wu_copy(alt + 7, url + 8, sizeof alt - 7);
         wn_free(&rs); rc = load_res(p, alt, 0, 0, 0, 0, 0, WP_MAX_HTML, 20000, &rs); if (rc == 0) wu_copy(url, alt, sizeof url);
     }
-    char final_url[WN_URL_MAX]; wu_copy(final_url, rs.final_url[0] ? rs.final_url : url, sizeof final_url);
+    char final_url[WN_URL_MAX]; wu_copy(final_url, rs.final_url[0] ? rs.final_url : url, sizeof final_url); url_barra(final_url, sizeof final_url);
     if (!(flags & WPN_NOSORRY) && !post && rs.body) {                           /* SOMA_190: Google pide un reCAPTCHA: se busca en DuckDuckGo */
         char alt[WN_URL_MAX];
         if (!sorry190_off() && wu_google_sorry_alt(final_url, rs.status, alt, sizeof alt)) {
@@ -3494,6 +3508,11 @@ static int wp_tick0(struct wpage *p, uint64_t now)
 #endif
     if (!scripting) memoria(p);                                    /* SOMA_980 */
     if (img_events(p, now)) next = 1;                              /* SOMA_346_NAVEGADOR_RENDER */
+#if defined(SOMA_DL)
+    if (p->doc && p->css && !p->stop && !p->img_pending) {        /* SOMA_992: las fuentes solo se pedian si quedaban imagenes: sin ellas no llegaban nunca */
+        fonts_scan(p); if (dl_font_inflight(p)) { wdl_pump(); (void)dl_collect(p); if (next > 2) next = 2; }
+    }
+#endif
     if (p->doc && p->img_pending > 0 && !p->stop) {
         int did = 0;
         for (int k = 0; k < SOMA_WEB_IMAGES_PER_TICK && p->img_pending > 0; k++) did |= img_load_one(p);

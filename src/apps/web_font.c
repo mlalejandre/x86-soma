@@ -295,22 +295,23 @@ static void draw_glyph(int32_t x, int32_t by, struct vf_ce *ce, uint32_t rgb, in
 /* SOMA_601_ACCESIBILIDAD: el lector de pantalla (definido en gui_font.c; aqui, debil, para lo que enlaza web_font sin gui_font:
  * el proceso del navegador y las pruebas de anfitrion. SOMA_602 lo arregla: la 601 rompia esas pruebas) */
 __attribute__((weak)) void (*acc_texto_hook)(int32_t x, int32_t y, const char *s, uint32_t n) = 0;
+int wf_ls;
 void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, uint32_t rgb, int fl, int alpha)
 {
     if (!s || alpha <= 0) return;
     if (acc_texto_hook && alpha > 60) acc_texto_hook(x, baseline_y, s, n);
     ui_adj(&px, &fl);
     px = clamp_px(px);
-    int64_t pen = (int64_t)x * 64; uint32_t i = 0;
+    int64_t pen = (int64_t)x * 64, pen0 = pen; uint32_t i = 0; int64_t ls = 0;
     int mono_ok = (fl & WF_MONO) && font_vec_available() && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO);   /* SOMA_517: mono anadida, con su cara */
     while (i < n && s[i]) {
-        uint32_t adv;
+        uint32_t adv; if (ls) pen = pen0 + (ls >> 4); int64_t p1 = pen;
         if (em_quiza(s + i, n - i)) {                                    /* SOMA_976_EMOJI */
             uint32_t c[16]; int k, u; uint32_t b = em_grupo(s + i, n - i, c, &k), g = em_dibujo(c, k, &u);
             if (g) {
                 if (u < k) { b = 0; for (int q = 0; q < u; q++) { wu_utf8_next(s + i + b, &adv); b += adv; } }
                 int t = (px * 9 + 4) / 8, a = em_avance(px); if (t > VF_MAX_EM) t = VF_MAX_EM;
-                em_pinta((int32_t)((pen + 32) >> 6) + ((a >> 6) - t) / 2, baseline_y + t / 16, t, g, rgb, (uint32_t)(alpha > 255 ? 255 : alpha)); pen += a; i += b; continue;
+                em_pinta((int32_t)((pen + 32) >> 6) + ((a >> 6) - t) / 2, baseline_y + t / 16, t, g, rgb, (uint32_t)(alpha > 255 ? 255 : alpha)); pen += a; i += b; pen0 += pen - p1; ls += wf_ls; continue;
             }
         }
         uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
@@ -321,7 +322,7 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
         if (a64 && wf_emoji(cp)) {                                   /* SOMA_620_EMOJI: en color, del tamano de la letra */
             int t = (px * 9 + 4) / 8;
             emoji_dibuja((int32_t)((pen + 32) >> 6) + ((a64 >> 6) - t) / 2, baseline_y - (t * 85) / 100, t, cp, (uint32_t)(alpha > 255 ? 255 : alpha));
-            pen += a64; continue;
+            pen += a64; pen0 += a64; ls += wf_ls; continue;
         }
         if (cp > 32 && cp != 0xA0 && a64) {
             int webg = 0; { int wf = wf_webface(fl); if (wf) { wf_use(wf); webg = ((cp < 256) ? vf_ascii[cp] : vf_lookup(cp)) != 0; } }   /* SOMA_348 */
@@ -339,6 +340,6 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
                 }
             }
         }
-        pen += a64;
+        pen += a64; pen0 += a64; ls += wf_ls;
     }
 }

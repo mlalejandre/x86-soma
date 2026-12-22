@@ -25,6 +25,7 @@ int  wf_width(const char *s, uint32_t n, int px, int fl);       /* ancho en px (
 uint32_t wf_grupo(const char *s, uint32_t n);                            /* SOMA_976_EMOJI: bytes de lo que se ve como un solo signo (un emoji con sus adornos) */
 int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes);  /* su ancho (1/64 px) y sus bytes */
 int  wf_cp_adv64(uint32_t cp, int px, int fl);
+extern int wf_ls;                         /* SOMA_992: letter-spacing de lo que se pinta, en 1/1024 px (0 = nada) */
 void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, uint32_t rgb, int fl, int alpha);
 int  wf_ascent(int px);
 int  wf_descent(int px);
