@@ -95,10 +95,32 @@ static uint32_t adv1(const jstr *s, uint32_t i)
     uint32_t a = 1; wu_utf8_next(s->d + i, &a); if (!a) a = 1;
     return i + a;
 }
+/* SOMA_971_UNIDADES: para una expresion sin bandera u que nombra mitades de par, el texto va con los pares partidos en dos (cada mitad, 3 bytes); lo
+ * que sale de ahi se vuelve a juntar. Sin caracteres de fuera del plano basico, es el mismo texto. */
+static jstr *partido(struct jrt *rt, jobj *re, jstr *s)
+{
+    if (!wre_por_unidades(prog(re)) || js_u16len(s) == s->len) return s;
+    uint32_t i = 0; while (i < s->len && (uint8_t)s->d[i] < 0xF0) i++;
+    if (i >= s->len) return s;
+    struct wb w = {0};
+    for (i = 0; i < s->len; ) { uint32_t a, c = wu_utf8_next(s->d + i, &a); if (c >= 0x10000) { char t[8]; int k = wu_utf8_put(0xD800 + ((c - 0x10000) >> 10), t); k += wu_utf8_put(0xDC00 + ((c - 0x10000) & 0x3FF), t + k); wb_addn(&w, t, (uint32_t)k); } else wb_addn(&w, s->d + i, a); i += a; }
+    jstr *r = js_str_new(rt, w.p, w.len); wb_free(&w); r->part = 1; return r;
+}
+static jstr *juntado(struct jrt *rt, const char *d, uint32_t n, int part)
+{
+    if (!part) return js_str_new(rt, d, n);
+    struct wb w = {0};
+    for (uint32_t i = 0; i < n; ) {
+        const uint8_t *q = (const uint8_t *)d + i;
+        if (i + 6 <= n && q[0] == 0xED && q[1] >= 0xA0 && q[1] < 0xB0 && q[3] == 0xED && q[4] >= 0xB0) { uint32_t h = (((q[1] & 0x3Fu) << 6) | (q[2] & 0x3Fu)) - 0x800, l = (((q[4] & 0x3Fu) << 6) | (q[5] & 0x3Fu)) - 0xC00; char t[4]; int k = wu_utf8_put(0x10000 + (h << 10) + l, t); wb_addn(&w, t, (uint32_t)k); i += 6; }
+        else { wb_addc(&w, d[i]); i++; }
+    }
+    jstr *r = js_str_new(rt, w.p ? w.p : "", w.len); wb_free(&w); return r;
+}
 static jv group_val(struct jrt *rt, jstr *s, const int32_t *caps, int g)
 {
     if (caps[2 * g] < 0) return jundef();
-    return jstrv(js_str_new(rt, s->d + caps[2 * g], (uint32_t)(caps[2 * g + 1] - caps[2 * g])));
+    return jstrv(juntado(rt, s->d + caps[2 * g], (uint32_t)(caps[2 * g + 1] - caps[2 * g]), s->part));
 }
 static jv groups_obj(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
 {
@@ -110,12 +132,12 @@ static jv groups_obj(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
     return jobjv(o);
 }
 static int js_regex_con_indices(jobj *re) { jstr *f = re->u.re.flags; for (uint32_t i = 0; i < f->len; i++) if (f->d[i] == 'd') return 1; return 0; }
-static jv build_result(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
+static jv build_result(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps, jstr *s0)
 {
     int ng = wre_ngroups(prog(re));
     jobj *a = js_arr_new(rt, (uint32_t)ng + 1);
     for (int g = 0; g <= ng; g++) js_arr_push(rt, a, group_val(rt, s, caps, g));
-    js_set_c(rt, a, "index", jint(js_byte_to_u16(rt, s, (uint32_t)caps[0]))); js_set_c(rt, a, "input", jstrv(s));
+    js_set_c(rt, a, "index", jint(js_byte_to_u16(rt, s, (uint32_t)caps[0]))); js_set_c(rt, a, "input", jstrv(s0));
     js_set_c(rt, a, "groups", groups_obj(rt, re, s, caps));
     if (js_regex_con_indices(re)) {                                    /* SOMA_968: bandera d: donde empieza y acaba cada grupo */
         jobj *ix = js_arr_new(rt, (uint32_t)ng + 1), *gr = 0;
@@ -132,12 +154,13 @@ static jv build_result(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
 /* RegExpBuiltinExec */
 static jv builtin_exec(struct jrt *rt, jobj *re, jstr *s)
 {
+    jstr *s0 = s; s = partido(rt, re, s);
     int fl = wre_flags(prog(re)), use = (fl & (WRE_G | WRE_Y)) != 0; uint32_t li = use ? get_li(rt, re) : 0;
     int32_t caps[2 * (WRE_MAXG + 1)]; int beyond; uint32_t lb = li_to_byte(rt, s, li, &beyond);
     if (beyond) { if (use) set_li(rt, re, 0); return jnull(); }
     if (!exec_at(rt, re, s, lb, caps)) { if (use) set_li(rt, re, 0); return jnull(); }
     if (use) set_li_b(rt, re, s, (uint32_t)caps[1]);
-    return build_result(rt, re, s, caps);
+    return build_result(rt, re, s, caps, s0);
 }
 static jv re_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -146,7 +169,7 @@ static jv re_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 static jv re_test(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    jobj *re = this_re(rt, thisv, "RegExp.prototype.test"); jstr *s = js_tostr(rt, ARG(0)); (void)magic;
+    jobj *re = this_re(rt, thisv, "RegExp.prototype.test"); jstr *s = partido(rt, re, js_tostr(rt, ARG(0))); (void)magic;
     int fl = wre_flags(prog(re)), use = (fl & (WRE_G | WRE_Y)) != 0; uint32_t li = use ? get_li(rt, re) : 0;
     int32_t caps[2 * (WRE_MAXG + 1)]; int beyond; uint32_t lb = li_to_byte(rt, s, li, &beyond);
     if (beyond || !exec_at(rt, re, s, lb, caps)) { if (use) set_li(rt, re, 0); return jbool(0); }
@@ -272,10 +295,11 @@ static void expand_tpl(struct wb *b, jstr *tpl, jstr *s, const int32_t *caps, st
 static jv op_replace(struct jrt *rt, int op, jobj *re, jstr *s, jv rep)
 {
     struct wre *p = prog(re); int fl = wre_flags(p), all = (fl & WRE_G) != 0, sticky = (fl & WRE_Y) != 0, ng = wre_ngroups(p);
+    jstr *s0 = s; s = partido(rt, re, s);
     if (op == S_REPLACEALL && !all) js_throw_err(rt, E_TYPE, "replaceAll debe llamarse con una RegExp global");
     int fn = js_is_callable(rep); jstr *rs = fn ? 0 : js_tostr(rt, rep);
     struct wb out = {0}; uint32_t last = 0, pos = 0; int32_t caps[2 * (WRE_MAXG + 1)]; int matched = 0;
-    if (!all && sticky) { int beyond; pos = li_to_byte(rt, s, get_li(rt, re), &beyond); if (beyond) { set_li(rt, re, 0); return jstrv(s); } }
+    if (!all && sticky) { int beyond; pos = li_to_byte(rt, s, get_li(rt, re), &beyond); if (beyond) { set_li(rt, re, 0); return jstrv(s0); } }
     if (all) set_li(rt, re, 0);
     while (pos <= s->len) {
         if (!exec_at(rt, re, s, pos, caps)) { if (sticky) set_li(rt, re, 0); break; }
@@ -284,7 +308,7 @@ static jv op_replace(struct jrt *rt, int op, jobj *re, jstr *s, jv rep)
         if (fn) {
             jv a[WRE_MAXG + 4]; int n = 0;
             for (int g = 0; g <= ng; g++) a[n++] = group_val(rt, s, caps, g);
-            a[n++] = jint(js_byte_to_u16(rt, s, (uint32_t)caps[0])); a[n++] = jstrv(s);
+            a[n++] = jint(js_byte_to_u16(rt, s, (uint32_t)caps[0])); a[n++] = jstrv(s0);
             jv go = groups_obj(rt, re, s, caps); if (!IS_UNDEF(go)) a[n++] = go;
             jstr *r = js_tostr(rt, js_call(rt, rep, jundef(), a, n)); wb_addn(&out, r->d, r->len);
         } else expand_tpl(&out, rs, s, caps, p);
@@ -292,15 +316,16 @@ static jv op_replace(struct jrt *rt, int op, jobj *re, jstr *s, jv rep)
         if (!all) { if (sticky) set_li_b(rt, re, s, last); break; }
         pos = caps[1] == caps[0] ? adv1(s, (uint32_t)caps[1]) : (uint32_t)caps[1];
     }
-    if (!matched) { wb_free(&out); return jstrv(s); }
+    if (!matched) { wb_free(&out); return jstrv(s0); }
     if (last < s->len) wb_addn(&out, s->d + last, s->len - last);
-    jstr *r = js_str_new(rt, out.p ? out.p : "", out.len); wb_free(&out); return jstrv(r);
+    jstr *r = juntado(rt, out.p ? out.p : "", out.len, s->part); wb_free(&out); return jstrv(r);
 }
 static jv op_split(struct jrt *rt, jobj *re, jstr *s, jv limv)
 {
     struct wre *p = prog(re); int ng = wre_ngroups(p); int64_t lim = IS_UNDEF(limv) ? 0x7fffffff : (int64_t)(uint32_t)f64_to_i64(js_tonum(rt, limv));
     jobj *out = js_arr_new(rt, 4); int32_t caps[2 * (WRE_MAXG + 1)];
     if (lim == 0) return jobjv(out);
+    s = partido(rt, re, s);
     if (!s->len) { if (!exec_at(rt, re, s, 0, caps) || caps[1] != 0) js_arr_push(rt, out, jstrv(s)); return jobjv(out); }
     uint32_t pp = 0, q = 0;
     while (q < s->len) {
@@ -310,12 +335,12 @@ static jv op_split(struct jrt *rt, jobj *re, jstr *s, jv limv)
         if (r <= 0 || (uint32_t)caps[0] >= s->len) break;
         uint32_t ms = (uint32_t)caps[0], me = (uint32_t)caps[1];
         if (me == pp) { q = adv1(s, ms); continue; }
-        js_arr_push(rt, out, jstrv(js_str_new(rt, s->d + pp, ms - pp)));
+        js_arr_push(rt, out, jstrv(juntado(rt, s->d + pp, ms - pp, s->part)));
         if ((int64_t)out->alen >= lim) return jobjv(out);
         for (int g = 1; g <= ng; g++) { js_arr_push(rt, out, group_val(rt, s, caps, g)); if ((int64_t)out->alen >= lim) return jobjv(out); }
         pp = me; q = me == ms ? adv1(s, me) : me;
     }
-    js_arr_push(rt, out, jstrv(js_str_new(rt, s->d + pp, s->len - pp)));
+    js_arr_push(rt, out, jstrv(juntado(rt, s->d + pp, s->len - pp, s->part)));
     return jobjv(out);
 }
 jv js_regex_string_op(struct jrt *rt, int op, jstr *s, jv *args, int argc)
@@ -325,23 +350,23 @@ jv js_regex_string_op(struct jrt *rt, int op, jstr *s, jv *args, int argc)
     switch (op) {
     case S_MATCH: {
         if (!(fl & WRE_G)) return builtin_exec(rt, re, s);
-        jobj *out = js_arr_new(rt, 8); uint32_t pos = 0; set_li(rt, re, 0);
+        jobj *out = js_arr_new(rt, 8); uint32_t pos = 0; set_li(rt, re, 0); s = partido(rt, re, s);
         while (pos <= s->len && exec_at(rt, re, s, pos, caps)) {
-            js_arr_push(rt, out, jstrv(js_str_new(rt, s->d + caps[0], (uint32_t)(caps[1] - caps[0]))));
+            js_arr_push(rt, out, group_val(rt, s, caps, 0));
             pos = caps[1] == caps[0] ? adv1(s, (uint32_t)caps[1]) : (uint32_t)caps[1];
         }
         return out->alen ? jobjv(out) : jnull();
     }
     case S_MATCHALL: {
         if (!(fl & WRE_G)) js_throw_err(rt, E_TYPE, "matchAll requiere una RegExp global");
-        jobj *out = js_arr_new(rt, 8); uint32_t pos = 0;
+        jobj *out = js_arr_new(rt, 8); uint32_t pos = 0; jstr *s0 = s; s = partido(rt, re, s);
         while (pos <= s->len && exec_at(rt, re, s, pos, caps)) {
-            js_arr_push(rt, out, build_result(rt, re, s, caps));
+            js_arr_push(rt, out, build_result(rt, re, s, caps, s0));
             pos = caps[1] == caps[0] ? adv1(s, (uint32_t)caps[1]) : (uint32_t)caps[1];
         }
         jv arr = jobjv(out); return js_call(rt, js_get_c(rt, arr, "values"), arr, 0, 0);
     }
-    case S_SEARCH: return exec_at(rt, re, s, 0, caps) ? jint(js_byte_to_u16(rt, s, (uint32_t)caps[0])) : jint(-1);
+    case S_SEARCH: s = partido(rt, re, s); return exec_at(rt, re, s, 0, caps) ? jint(js_byte_to_u16(rt, s, (uint32_t)caps[0])) : jint(-1);
     case S_REPLACE: case S_REPLACEALL: return op_replace(rt, op, re, s, argc > 1 ? args[1] : jundef());
     case S_SPLIT: return op_split(rt, re, s, argc > 1 ? args[1] : jundef());
     default: js_throw_err(rt, E_TYPE, "Operacion de cadena no soportada con RegExp");

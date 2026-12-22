@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-784 documentos.
+785 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 971 | [lo que las páginas esperan encontrar](PARCHE_971_COMPAT.md) |
 | 970 | [el ratón de las páginas, de verdad](PARCHE_970_RATON.md) |
 | 969 | [escribir, seleccionar y copiar en cualquier página](PARCHE_969_EDITAR.md) |
 | 968 | [JavaScript habla como los demás navegadores](PARCHE_968_LENGUA.md) |

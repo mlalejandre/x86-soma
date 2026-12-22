@@ -12,10 +12,11 @@ struct rnode {
     struct rng *rs; int nrs; char *name;
 };
 struct wre { struct rnode top; int ngroups, flags; char *names[WRE_MAXG + 1]; int first;
-    uint8_t anclado, hay_primeros; uint32_t primeros[8]; };   /* SOMA_843: ^ al principio de todo; bytes con los que puede empezar */
+    uint8_t anclado, hay_primeros, unid;   /* unid: SOMA_971, sin bandera u y con mitades de par (\\uD83D[\\uDE00-\\uDE4F]): empareja unidad a unidad */ 
+    uint32_t primeros[8]; };   /* SOMA_843: ^ al principio de todo; bytes con los que puede empezar */
 
 /* ------------------------------------------------------------------ analisis */
-struct rp { struct wre *re; struct wa_arena *ar; const char *e, *cur; char *err; uint32_t errmax; int failed, depth, uni; };
+struct rp { struct wre *re; struct wa_arena *ar; const char *e, *cur; char *err; uint32_t errmax; int failed, depth, uni; uint32_t pend; };
 
 static void fail(struct rp *p, const char *m) { if (!p->failed) wu_copy(p->err, m, p->errmax); p->failed = 1; }
 static struct rnode g_dummy;
@@ -139,11 +140,12 @@ static uint32_t read_escape(struct rp *p, int in_class, char *cls, struct rnode 
         }
         if (p->cur + 4 <= p->e && wu_ishex(p->cur[0]) && wu_ishex(p->cur[1]) && wu_ishex(p->cur[2]) && wu_ishex(p->cur[3])) {
             uint32_t v = 0; for (int i = 0; i < 4; i++) v = v * 16 + (uint32_t)wu_hexval(*p->cur++);
+            if (!p->uni && v >= 0xD800 && v <= 0xDFFF) return v;        /* SOMA_971 */
             if (v >= 0xD800 && v <= 0xDBFF && p->cur + 6 <= p->e && p->cur[0] == '\\' && p->cur[1] == 'u' && wu_ishex(p->cur[2]) && wu_ishex(p->cur[3]) && wu_ishex(p->cur[4]) && wu_ishex(p->cur[5])) {
                 uint32_t lo = 0; for (int i = 2; i < 6; i++) lo = lo * 16 + (uint32_t)wu_hexval(p->cur[i]);
                 if (lo >= 0xDC00 && lo <= 0xDFFF) { p->cur += 6; return 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00); }
             }
-            return v >= 0xD800 && v <= 0xDFFF ? 0xFFFD : v;
+            return v;
         }
         return 'u';
     case 'c': if (p->cur < p->e && wu_isalpha(*p->cur)) return (uint32_t)(*p->cur++ & 31); return 'c';
@@ -215,10 +217,12 @@ static struct rnode *parse_class(struct rp *p)
         uint32_t lo; char cls = 0;
         if (*p->cur == '\\') { p->cur++; if (p->cur >= p->e) { fail(p, "escape al final"); break; } lo = read_escape(p, 1, &cls, n); if (cls == 'p') continue; if (cls) { class_esc(p, n, cls); continue; } }
         else lo = read_cp(p);
+        if (lo >= 0x10000 && p->re->unid) { lo -= 0x10000; add_rng(p, n, 0xD800 + (lo >> 10), 0xD800 + (lo >> 10)); lo = 0xDC00 + (lo & 0x3FF); }
         if (p->cur + 1 < p->e && *p->cur == '-' && p->cur[1] != ']') {
             p->cur++; uint32_t hi; char c2 = 0;
             if (*p->cur == '\\') { p->cur++; hi = read_escape(p, 1, &c2, n); if (c2) { add_rng(p, n, lo, lo); add_rng(p, n, '-', '-'); if (c2 != 'p') class_esc(p, n, c2); continue; } }
             else hi = read_cp(p);
+            if (hi >= 0x10000 && p->re->unid) { hi -= 0x10000; add_rng(p, n, 0xDC00 + (hi & 0x3FF), 0xDC00 + (hi & 0x3FF)); hi = 0xD800 + (hi >> 10); }
             if (hi < lo) { fail(p, "rango invalido en la clase"); break; }
             add_rng(p, n, lo, hi);
         } else add_rng(p, n, lo, lo);
@@ -256,6 +260,7 @@ static struct rnode *try_merge(struct rp *p, struct rnode *g)
 }
 static struct rnode *parse_atom(struct rp *p)
 {
+    if (p->pend) { struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)p->pend; p->pend = 0; return n; }   /* SOMA_971: la segunda mitad */
     char c = *p->cur;
     if (c == '^') { p->cur++; return nn(p, R_BOL); }
     if (c == '$') { p->cur++; return nn(p, R_EOL); }
@@ -298,16 +303,18 @@ static struct rnode *parse_atom(struct rp *p)
         if (cls) { class_esc(p, cn, cls); return cn; }
         struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)cp; return n;
     }
-    uint32_t cp = read_cp(p); struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)cp; return n;
+    uint32_t cp = read_cp(p); struct rnode *n = nn(p, R_CHAR);
+    if (cp >= 0x10000 && p->re->unid) { cp -= 0x10000; p->pend = 0xDC00 + (cp & 0x3FF); cp = 0xD800 + (cp >> 10); }
+    n->a = (int32_t)cp; return n;
 }
 static struct rnode *parse_seq(struct rp *p)
 {
     struct rnode *head = 0, *tail = 0;
-    while (p->cur < p->e && *p->cur != '|' && *p->cur != ')' && !p->failed) {
+    while ((p->pend || (p->cur < p->e && *p->cur != '|' && *p->cur != ')')) && !p->failed) {
         int g0 = p->re->ngroups;
         struct rnode *a = parse_atom(p);
         if (p->failed) break;
-        if (p->cur < p->e && (*p->cur == '*' || *p->cur == '+' || *p->cur == '?' || *p->cur == '{')) {
+        if (!p->pend && p->cur < p->e && (*p->cur == '*' || *p->cur == '+' || *p->cur == '?' || *p->cur == '{')) {
             int32_t mn = 0, mx = -1; const char *after = 0; int ok = 1;
             switch (*p->cur) {
             case '*': mn = 0; mx = -1; after = p->cur + 1; break;
@@ -406,6 +413,10 @@ struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int fl
     struct rp p; memset(&p, 0, sizeof p);
     p.re = re; p.ar = ar; p.cur = pat; p.e = pat + n; p.err = err; p.errmax = errmax; p.uni = (flags & WRE_U) != 0;
     err[0] = 0; re->flags = flags; re->top.t = R_GROUP; re->top.a = -1; re->first = -1;
+    if (!p.uni && !(flags & WRE_V)) for (uint32_t i = 0; i < n && !re->unid; i++) {   /* SOMA_971 */
+        if ((uint8_t)pat[i] >= 0xF0) { for (uint32_t j = 0; j < n; j++) if (pat[j] == '[') re->unid = 1; }
+        else if (pat[i] == '\\' && i + 5 < n) { if (pat[i + 1] == 'u' && (pat[i + 2] | 32) == 'd' && wu_ishex(pat[i + 3]) && wu_hexval(pat[i + 3]) >= 8) re->unid = 1; else i++; }
+    }
     parse_disj(&p, &re->top);
     if (!p.failed && p.cur < p.e) fail(&p, "parentesis ')' sin abrir");
     if (p.failed) return 0;
@@ -416,6 +427,7 @@ struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int fl
 }
 int wre_ngroups(const struct wre *re) { return re->ngroups; }
 const char *wre_group_name(const struct wre *re, int i) { return i > 0 && i <= re->ngroups ? re->names[i] : 0; }
+int wre_por_unidades(const struct wre *re) { return re->unid; }
 int wre_flags(const struct wre *re) { return re->flags; }
 
 /* ------------------------------------------------------------------ emparejamiento */

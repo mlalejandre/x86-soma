@@ -121,6 +121,20 @@ static void wh_log(void *ud, int level, const char *msg)
     if (level == 2 && msg[0] == 'U' && wu_starts(msg, "Uncaught") && w->a_padre.bytes < WK_COLA_MAX) { struct wkmsg *m = msg_error(msg); if (m) cola_pon(&w->a_padre, m); }
 }
 static void wh_dirty(void *ud, int what) { (void)ud; (void)what; }
+/* SOMA_971: el texto de un blob: de esta pagina o, desde un worker, de quien lo creo (lo que hay que liberar con kfree; 0 = no esta) */
+struct pideblob { const char *u; char *t; uint32_t n; };
+static void do_blob(struct jrt *rt, void *ud)
+{
+    struct pideblob *b = (struct pideblob *)ud; jv f = js_get_c(rt, jobjv(rt->global), "__blobTexto"); if (!js_is_callable(f)) return;
+    jv a = jstrv(js_str_cstr(rt, b->u)), r = js_call(rt, f, jundef(), &a, 1); if (r.t != JT_STR) return;
+    b->t = (char *)kmalloc(r.u.s->len + 1); if (b->t) { memcpy(b->t, r.u.s->d, r.u.s->len); b->t[r.u.s->len] = 0; b->n = r.u.s->len; }
+}
+char *js_blob_texto(struct jrt *rt, const char *u, uint32_t *n)
+{
+    struct pideblob b = { u, 0, 0 }; do_blob(rt, &b);
+    for (struct jrt *r = rt; !b.t && r->wk_yo && r->wk_yo->padre; ) { r = wjs_rt(r->wk_yo->padre); (void)wjs_call_in(r->js, do_blob, &b); }
+    *n = b.n; return b.t;
+}
 static int wh_fetch(void *ud, const char *method, const char *url, const char *body, uint32_t blen, const char *req_ctype,
                     int with_cred, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax)
 {

@@ -25,6 +25,7 @@ struct ps {
     struct jfc *fc; struct pjmp *jmp; int *bcap; int no_in; int in_async; int in_gen; int in_fn; int nfunc; int strict;
     const char *prev_start, *prev2_start, *prev_end; uint32_t ntok;   /* SOMA 188B: inicio y fin de los ultimos tokens (texto exacto de Function.prototype.toString) */
     char err[160]; int err_line; const char *fsrc;
+    int tpl, esc_mal;   /* SOMA_971: escapes de una plantilla: los malos se apuntan (en una etiquetada valen: String.raw`\\u...`) */
     int spec;   /* SOMA_352: > 0 = analisis de prueba (try_arrow): el error se descarta, no se formatea */
 };
 
@@ -95,12 +96,12 @@ static void read_escape(struct ps *p, struct wb *b)
     case 'n': wb_addc(b, '\n'); break; case 't': wb_addc(b, '\t'); break; case 'r': wb_addc(b, '\r'); break;
     case 'b': wb_addc(b, '\b'); break; case 'f': wb_addc(b, '\f'); break; case 'v': wb_addc(b, '\v'); break;
     case '0': if (!wu_isdigit(*p->cur)) { wb_addc(b, 0); break; } /* fallthrough */
-    case '1': case '2': case '3': case '4': case '5': case '6': case '7': { int v = c - '0'; int k = 0; while (k < 2 && *p->cur >= '0' && *p->cur <= '7') { v = v * 8 + (*p->cur++ - '0'); k++; } put_utf8(b, (uint32_t)v); break; }
-    case 'x': { int h1 = hexd(p->cur[0]), h2 = hexd(p->cur[1]); if (h1 < 0 || h2 < 0) perr(p, "escape \\x invalido"); p->cur += 2; put_utf8(b, (uint32_t)(h1 * 16 + h2)); break; }
+    case '1': case '2': case '3': case '4': case '5': case '6': case '7': { if (p->tpl) { p->esc_mal = 1; return; } int v = c - '0'; int k = 0; while (k < 2 && *p->cur >= '0' && *p->cur <= '7') { v = v * 8 + (*p->cur++ - '0'); k++; } put_utf8(b, (uint32_t)v); break; }
+    case 'x': { int h1 = hexd(p->cur[0]), h2 = hexd(p->cur[1]); if (h1 < 0 || h2 < 0) { if (p->tpl) { p->esc_mal = 1; return; } perr(p, "escape \\x invalido"); } p->cur += 2; put_utf8(b, (uint32_t)(h1 * 16 + h2)); break; }
     case 'u': {
         uint32_t cp = 0;
-        if (*p->cur == '{') { p->cur++; while (*p->cur && *p->cur != '}') { int h = hexd(*p->cur++); if (h < 0) perr(p, "escape \\u invalido"); cp = cp * 16 + (uint32_t)h; } p->cur++; }
-        else { for (int i = 0; i < 4; i++) { int h = hexd(*p->cur++); if (h < 0) perr(p, "escape \\u invalido"); cp = cp * 16 + (uint32_t)h; }
+        if (*p->cur == '{') { p->cur++; while (*p->cur && *p->cur != '}') { int h = hexd(*p->cur++); if (h < 0) { if (p->tpl) { p->esc_mal = 1; return; } perr(p, "escape \\u invalido"); } cp = cp * 16 + (uint32_t)h; } p->cur++; }
+        else { for (int i = 0; i < 4; i++) { int h = hexd(*p->cur++); if (h < 0) { if (p->tpl) { p->esc_mal = 1; return; } perr(p, "escape \\u invalido"); } cp = cp * 16 + (uint32_t)h; }
                if (cp >= 0xD800 && cp < 0xDC00 && p->cur[0] == '\\' && p->cur[1] == 'u') { uint32_t lo = 0; const char *q = p->cur + 2; int okk = 1; for (int i = 0; i < 4; i++) { int h = hexd(q[i]); if (h < 0) { okk = 0; break; } lo = lo * 16 + (uint32_t)h; } if (okk && lo >= 0xDC00 && lo < 0xE000) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); p->cur += 6; } } }
         put_utf8(b, cp); break; }
     case '\r': if (*p->cur == '\n') p->cur++; p->line++; break;
@@ -370,19 +371,19 @@ static const char *tpl_fin_expr(const char *s, const char *e)
     }
     return e;
 }
-static struct jn *parse_template(struct ps *p, jstr *raw)
+static struct jn *parse_template(struct ps *p, jstr *raw, int etiq)
 {
     struct jn *n = mk(p, N_TPL); struct jn *tail = 0, *etail = 0;
     const char *s = raw->d, *e = raw->d + raw->len; struct wb cur = {0};
     struct jn *strs = 0, *exprs = 0; (void)tail;
-    struct ps save_ps = *p; const char *ini = s; int con_barra = 0;   /* SOMA_968: el texto sin interpretar de cada trozo (strings.raw) */
+    struct ps save_ps = *p; const char *ini = s; int con_barra = 0, mal = 0;   /* SOMA_968: el texto sin interpretar de cada trozo (strings.raw) */
     while (s < e) {
         if (*s == '\\') {
             if (!con_barra) con_barra = 1;
-            struct ps tmp = *p; tmp.cur = s + 1; tmp.e = e; read_escape(&tmp, &cur); s = tmp.cur; continue;
+            struct ps tmp = *p; tmp.cur = s + 1; tmp.e = e; tmp.tpl = 1; tmp.esc_mal = 0; read_escape(&tmp, &cur); s = tmp.cur; if (tmp.esc_mal) { if (!etiq) perr(p, "escape invalido en una plantilla"); mal = 1; } continue;
         }
         if (*s == '$' && s + 1 < e && s[1] == '{') {
-            struct jn *sn = mk(p, N_STR); sn->str = mkstr(p, cur.p ? cur.p : "", cur.len); wb_clear(&cur);
+            struct jn *sn = mk(p, N_STR); sn->str = mal ? 0 : mkstr(p, cur.p ? cur.p : "", cur.len); wb_clear(&cur); mal = 0;
             if (con_barra) { sn->p = mkstr(p, ini, (uint32_t)(s - ini)); con_barra = 0; }
             if (!strs) strs = sn; else { struct jn *q = strs; while (q->next) q = q->next; q->next = sn; }
             s += 2; const char *st = s;
@@ -398,7 +399,7 @@ static struct jn *parse_template(struct ps *p, jstr *raw)
             s++; ini = s;
         } else wb_addc(&cur, *s++);
     }
-    struct jn *sn = mk(p, N_STR); sn->str = mkstr(p, cur.p ? cur.p : "", cur.len); wb_free(&cur);
+    struct jn *sn = mk(p, N_STR); sn->str = mal ? 0 : mkstr(p, cur.p ? cur.p : "", cur.len); wb_free(&cur);
     if (con_barra) sn->p = mkstr(p, ini, (uint32_t)(e - ini));
     if (!strs) strs = sn; else { struct jn *q = strs; while (q->next) q = q->next; q->next = sn; }
     n->a = strs; n->b = exprs; (void)save_ps; return n;
@@ -486,6 +487,12 @@ static struct jn *parse_binding(struct ps *p)
     if (isp(p, "{")) return parse_object_lit(p);
     struct jn *id = mk(p, N_IDENT); id->str = ident_name(p); return id;
 }
+static struct jn *cambia(struct ps *p, struct jn *t)                    /* SOMA_971: destino de = o de ++ */
+{
+    if (t->t == N_ARGS) t->t = N_IDENT;
+    if (t->t == N_IDENT && p->fc) for (int i = 0; i < p->fc->fi->nvp; i++) if (p->fc->fi->vn[i] == t->str) p->fc->fi->prm_set = 1;
+    return t;
+}
 static struct jn *parse_params(struct ps *p, int *count)
 {
     struct jn *head = 0, *tail = 0; int n = 0, fin = 0; expectp(p, "(");
@@ -510,6 +517,7 @@ static void begin_fn(struct ps *p, struct jfc *fc, struct jfi *fi, int arrow)
 static void declare_params(struct ps *p, struct jn *params)
 {
     for (struct jn *q = params; q; q = q->next) { collect_names(p, q->t == N_ASSIGN ? q->a : q, 1); }
+    p->fc->fi->nvp = p->fc->fi->nvn;
 }
 /* cuerpo { ... } de funcion: sentencias */
 static struct jn *parse_fn_body(struct ps *p)
@@ -610,7 +618,7 @@ static struct jn *parse_primary(struct ps *p)
     switch (t.type) {
     case TK_NUM: n = mk(p, N_NUM); n->num = t.num; if (t.big) { n->ival = 0x42; n->str = t.str; } next(p); return n;
     case TK_STR: n = mk(p, N_STR); n->str = t.str; next(p); return n;
-    case TK_TPL: next(p); return parse_template(p, t.str);
+    case TK_TPL: next(p); return parse_template(p, t.str, 0);
     case TK_REGEX: n = mk(p, N_REGEX); n->str = t.str; n->p = (void *)t.start; next(p); return n;
     case TK_ID: {
         const char *s = t.str->d;
@@ -636,7 +644,7 @@ static struct jn *parse_primary(struct ps *p)
             restore(p, &ls);
         }
         n = mk(p, N_IDENT); n->str = t.str; next(p);
-        if (wu_streq(s, "arguments")) { for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 1; if (!f->is_arrow) break; } }
+        if (wu_streq(s, "arguments")) { for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 1; if (!f->is_arrow) break; } if (!p->strict && p->fc) n->t = N_ARGS; }   /* SOMA_971 */
         return n;
     }
     case TK_PUNCT:
@@ -678,7 +686,7 @@ static struct jn *parse_postfix_chain(struct ps *p)
         else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e;
             if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args = 1; }   /* SOMA_188: eval directo: ambitos en el monton */
             c->b = parse_args(p); e = c; }
-        else if (p->tok.type == TK_TPL) { struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str); next(p); e = c; }
+        else if (p->tok.type == TK_TPL) { struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str, 1); next(p); e = c; }
         else break;
     }
     return e;
@@ -689,7 +697,7 @@ static struct jn *parse_unary(struct ps *p)
     if (p->tok.type == TK_PUNCT) {
         const char *o = p->tok.op;
         if (wu_streq(o, "!") || wu_streq(o, "~") || wu_streq(o, "+") || wu_streq(o, "-")) { struct jn *n = mk(p, N_UNARY); n->op = (uint8_t)o[0]; next(p); n->a = parse_unary(p); return n; }
-        if (wu_streq(o, "++") || wu_streq(o, "--")) { struct jn *n = mk(p, N_UPDATE); n->op = (uint8_t)o[0]; n->fl = 1; next(p); n->a = parse_unary(p); return n; }
+        if (wu_streq(o, "++") || wu_streq(o, "--")) { struct jn *n = mk(p, N_UPDATE); n->op = (uint8_t)o[0]; n->fl = 1; next(p); n->a = cambia(p, parse_unary(p)); return n; }
     } else if (p->tok.type == TK_ID && p->tok.kw) {
         const char *s = p->tok.str->d;
         if (wu_streq(s, "typeof")) { struct jn *n = mk(p, N_UNARY); n->op = 't'; next(p); n->a = parse_unary(p); return n; }
@@ -701,7 +709,7 @@ static struct jn *parse_unary(struct ps *p)
         restore(p, &ls);
     }
     struct jn *e = parse_postfix_chain(p);
-    if (p->tok.type == TK_PUNCT && !p->tok.nl && (isp(p, "++") || isp(p, "--"))) { struct jn *n = mk(p, N_UPDATE); n->op = (uint8_t)p->tok.op[0]; n->a = e; next(p); return n; }
+    if (p->tok.type == TK_PUNCT && !p->tok.nl && (isp(p, "++") || isp(p, "--"))) { struct jn *n = mk(p, N_UPDATE); n->op = (uint8_t)p->tok.op[0]; n->a = cambia(p, e); next(p); return n; }
     return e;
 }
 struct binop { const char *op; int prec; int code; };
@@ -801,6 +809,7 @@ static struct jn *parse_assign(struct ps *p)
     struct jn *l = parse_cond(p);
     int code = assign_code(p);
     if (code >= 0) {
+        l = cambia(p, l);
         if (!(l->t == N_IDENT || l->t == N_MEMBER || l->t == N_ARRAY || l->t == N_OBJECT)) perr(p, "destino de asignacion invalido");
         struct jn *n = mk(p, N_ASSIGN); n->op = (uint8_t)code; n->a = l; next(p); n->b = parse_assign(p); if (l->t == N_IDENT) pon_nombre(n->b, l->str); return n;
     }

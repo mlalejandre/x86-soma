@@ -221,9 +221,11 @@ static void rangos_pone(struct wnode *c)
     for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != c->parent) continue; if (ix < 0) ix = wd_indice(c); if (r->o[k] > (uint32_t)ix) r->o[k]++; }
 }
 
+uint32_t wd_gen;                                                       /* SOMA_971: sube con cada cambio del arbol o de un atributo (listas vivas) */
 void wd_remove(struct wnode *c)
 {
     if (!c || !c->parent) return;
+    wd_gen++;
     if (s_nrg) rangos_quita(c);
     struct wnode *p = c->parent;
     if (c->prev) c->prev->next = c->next; else p->first = c->next;
@@ -236,7 +238,7 @@ void wd_remove(struct wnode *c)
 static uint32_t s_id_gen;   /* SOMA_959_POR_ID: sube al insertar un nodo y al cambiar un id */
 void wd_insert_before(struct wnode *p, struct wnode *c, struct wnode *ref)
 {
-    s_id_gen++;
+    s_id_gen++; wd_gen++;
     if (!p || !c || c == ref) return;
     if (c->parent) wd_remove(c);
     c->parent = p;
@@ -259,6 +261,7 @@ const char *wd_attr(const struct wnode *n, const char *name)
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val)
 {
     if (!n || !name) return;
+    wd_gen++;
     if (name[0] == 'i' && name[1] == 'd' && !name[2]) s_id_gen++;                              /* SOMA_959_POR_ID */
     const char *v = wa_strdup(&d->ar, val ? val : "");
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
@@ -271,7 +274,7 @@ void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *
 
 void wd_del_attr(struct wnode *n, const char *name)
 {
-    struct wattr **pp = &n->attrs;
+    struct wattr **pp = &n->attrs; wd_gen++;
     while (*pp) { if (wu_streq((*pp)->name, name)) { *pp = (*pp)->next; n->flags |= WNF_DIRTY; return; } pp = &(*pp)->next; }
 }
 
@@ -365,18 +368,19 @@ void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
     struct wnode *root = (struct wnode *)n;
     struct wnode *c = inner_only ? root->first : root;
     while (c) {
-        int raw = c->parent && (c->parent->tag == WT_SCRIPT || c->parent->tag == WT_STYLE);
+        int solo = 0, raw = c->parent && (c->parent->tag == WT_SCRIPT || c->parent->tag == WT_STYLE);
         if (c->type == WN_TEXT) { if (raw) wb_addn(o, c->name, c->tlen); else esc_text(o, c->name, c->tlen, 0); }
         else if (c->type == WN_COMMENT) { wb_add(o, "<!--"); wb_addn(o, c->name, c->tlen); wb_add(o, "-->"); }
         else if (c->type == WN_ELEM) {
             wb_addc(o, '<'); wb_add(o, c->name);
             for (struct wattr *a = c->attrs; a; a = a->next) { wb_addc(o, ' '); wb_add(o, a->name); wb_add(o, "=\""); esc_text(o, a->val, wu_strlen(a->val), 1); wb_addc(o, '"'); }
-            wb_addc(o, '>');
+            if ((c->flags & WNF_XML) && !c->first) { wb_add(o, "/>"); solo = 1; } else wb_addc(o, '>');
         }
         /* siguiente en preorden emitiendo cierres */
         if (c->type == WN_ELEM && c->first) { c = c->first; continue; }
         for (;;) {
-            if (c->type == WN_ELEM && !(c->flags & WNF_VOID)) { wb_add(o, "</"); wb_add(o, c->name); wb_addc(o, '>'); }
+            if (c->type == WN_ELEM && !(c->flags & WNF_VOID) && !solo) { wb_add(o, "</"); wb_add(o, c->name); wb_addc(o, '>'); }
+            solo = 0;
             if (c == root) { c = 0; break; }
             if (inner_only && c->parent == root && !c->next) { c = 0; break; }
             if (c->next) { c = c->next; break; }
@@ -392,6 +396,7 @@ struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep)
     struct wnode *c = 0;
     if (n->type == WN_TEXT || n->type == WN_COMMENT) { c = wd_new_text(d, n->name, n->tlen); if (c) c->type = n->type; return c; }
     c = wd_new_elem(d, n->name, n->tlen); if (!c) return 0;
+    if (n->flags & WNF_XML) { memcpy((char *)c->name, n->name, n->tlen); c->flags = (uint16_t)((c->flags & ~WNF_VOID) | WNF_XML); }
     for (const struct wattr *a = n->attrs; a; a = a->next) wd_set_attr(d, c, a->name, a->val);
     c->value = n->value; c->flags |= (n->flags & WNF_CHECKED);
     if (deep) for (const struct wnode *k = n->first; k; k = k->next) { struct wnode *kc = wd_clone(d, k, 1); if (kc) wd_append(c, kc); }
@@ -743,4 +748,69 @@ void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint
     s->d = d; s->stk[0] = ctx; s->sp = 1; s->frag = 1; s->body_started = 1; s->keep_comments = !web_feat_off("htmlparse");
     parse_core(s, html, len);
     wb_free(&s->txt); kfree(s);
+}
+
+/* SOMA_971_DOCUMENTOS: DOMParser y createHTMLDocument dan un documento de verdad (otro nodo WN_DOC, fuera de la pagina: sin WNF_INDOC) */
+struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l)
+{
+    struct wnode *n = wd_new_elem(d, nm, l); if (!n) return 0;
+    char *q = (char *)n->name; for (uint32_t i = 0; i < l; i++) q[i] = nm[i];
+    n->flags = (uint16_t)((n->flags & ~WNF_VOID) | WNF_XML); return n;
+}
+static int xml_blanco(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; }
+static int xml_lee(struct wdoc *d, struct wnode *r, const char *p, uint32_t len)
+{
+    const char *e = p + len; struct wnode *c = r; int hondo = 0, raiz = 0;
+    if (len >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) p += 3;
+    while (p < e) {
+        const char *q = p;
+        if (*p != '<') {
+            while (p < e && *p != '<') p++;
+            if (c == r) { for (; q < p; q++) if (!xml_blanco(*q)) return 0; continue; }
+            struct wb b = {0}; wd_decode_entities(q, (uint32_t)(p - q), &b); struct wnode *t = wd_new_text(d, b.p ? b.p : "", b.len); wb_free(&b); if (t) wd_append(c, t); continue;
+        }
+        if (e - p >= 4 && !memcmp(p, "<!--", 4)) { p += 4; q = p; while (p + 2 < e && memcmp(p, "-->", 3)) p++; if (p + 2 >= e) return 0; struct wnode *t = wd_new_text(d, q, (uint32_t)(p - q)); if (t) { t->type = WN_COMMENT; wd_append(c, t); } p += 3; continue; }
+        if (e - p >= 9 && !memcmp(p, "<![CDATA[", 9)) { p += 9; q = p; while (p + 2 < e && memcmp(p, "]]>", 3)) p++; if (p + 2 >= e || c == r) return 0; struct wnode *t = wd_new_text(d, q, (uint32_t)(p - q)); if (t) wd_append(c, t); p += 3; continue; }
+        if (p[1] == '?') { while (p + 1 < e && !(p[0] == '?' && p[1] == '>')) p++; if (p + 1 >= e) return 0; p += 2; continue; }
+        if (p[1] == '!') { int k = 0; while (p < e && !(*p == '>' && k <= 0)) { if (*p == '[') k++; else if (*p == ']') k--; p++; } if (p >= e) return 0; p++; continue; }
+        if (p[1] == '/') {
+            p += 2; q = p; while (p < e && *p != '>' && !xml_blanco(*p)) p++;
+            if (c == r || wu_strlen(c->name) != (uint32_t)(p - q) || memcmp(c->name, q, (uint32_t)(p - q))) return 0;
+            while (p < e && *p != '>') p++;
+            if (p >= e) return 0;
+            p++; c = c->parent; hondo--; continue;
+        }
+        p++; q = p; while (p < e && !xml_blanco(*p) && *p != '>' && *p != '/') p++;
+        if (p == q || (c == r && raiz) || hondo > 400) return 0;
+        struct wnode *n = xml_elem(d, q, (uint32_t)(p - q)); if (!n) return 0;
+        for (;;) {
+            while (p < e && xml_blanco(*p)) p++;
+            if (p >= e) return 0;
+            if (*p == '>' || *p == '/') break;
+            q = p; while (p < e && *p != '=' && !xml_blanco(*p) && *p != '>') p++;
+            char nm[128]; uint32_t l = (uint32_t)(p - q); if (l >= sizeof nm) l = sizeof nm - 1; memcpy(nm, q, l); nm[l] = 0;
+            while (p < e && xml_blanco(*p)) p++;
+            if (p >= e || *p != '=') return 0;
+            p++; while (p < e && xml_blanco(*p)) p++;
+            if (p >= e || (*p != '"' && *p != '\'')) return 0;
+            char com = *p++; q = p; while (p < e && *p != com) p++;
+            if (p >= e) return 0;
+            struct wb b = {0}; wd_decode_entities(q, (uint32_t)(p - q), &b); wd_set_attr(d, n, nm, b.p ? b.p : ""); wb_free(&b); p++;
+        }
+        wd_append(c, n); if (c == r) raiz = 1;
+        if (*p == '/') { p++; if (p >= e || *p != '>') return 0; } else { c = n; hondo++; }
+        p++;
+    }
+    return c == r && raiz;
+}
+struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
+{
+    struct wnode *r = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode)); if (!r) return 0;
+    r->type = WN_DOC; r->name = "#document"; r->uid = ++d->next_uid; if (xml) r->flags |= WNF_XML;
+    if (xml) return !t || xml_lee(d, r, t, len) ? r : 0;
+    struct wdoc *o = (struct wdoc *)kmalloc(sizeof *o); if (!o) return 0;
+    *o = *d; o->root = r; o->html = o->head = o->body = 0;             /* el analizador escribe en el documento: con una copia, el de la pagina no se toca */
+    wd_parse(o, t ? t : "", len);
+    d->ar = o->ar; d->nodes = o->nodes; d->next_uid = o->next_uid; kfree(o);
+    return r;
 }

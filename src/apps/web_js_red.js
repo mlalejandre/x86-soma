@@ -173,7 +173,7 @@
   class Request extends Body {
     constructor(x, i) {
       super(); i = i || {}; var o = x instanceof Request ? x : null, r = o ? Object.assign({}, o._r) : { method: 'GET', mode: 'cors', credentials: 'same-origin', cache: 'default', redirect: 'follow', referrer: 'about:client', referrerPolicy: '', integrity: '', keepalive: false, signal: null, destination: '', duplex: 'half', f: null };
-      if (!o) { var u; try { u = new g.URL(String(x), g.document.baseURI || g.location.href); } catch (e) { throw new TypeError("Failed to construct 'Request': Failed to parse URL from " + x); } if (u.username || u.password) throw new TypeError('Request cannot be constructed from a URL that includes credentials: ' + x); r.url = u.href; }
+      if (!o) { var u; try { u = new g.URL(String(x), (g.document && g.document.baseURI) || g.location.href); } catch (e) { throw new TypeError("Failed to construct 'Request': Failed to parse URL from " + x); } if (u.username || u.password) throw new TypeError('Request cannot be constructed from a URL that includes credentials: ' + x); r.url = u.href; }
       ['mode', 'credentials', 'cache', 'redirect', 'integrity', 'keepalive', 'referrerPolicy'].forEach(function (k) { if (i[k] !== undefined) r[k] = k == 'keepalive' ? !!i[k] : String(i[k]); });
       if (i.referrer !== undefined) r.referrer = String(i.referrer);
       if (i.method !== undefined) { var m = String(i.method); if (!NOMV.test(m)) throw new TypeError("Failed to construct 'Request': '" + m + "' is not a valid HTTP method."); if (/^(delete|get|head|options|post|put)$/i.test(m)) m = m.toUpperCase(); if (/^(connect|trace|track)$/i.test(m)) throw new TypeError("Failed to construct 'Request': '" + m + "' HTTP method is unsupported."); r.method = m; }

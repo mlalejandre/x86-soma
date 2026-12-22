@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_970_RATON -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_971_COMPAT -->
+### Lo que las páginas esperan encontrar (971)
+- Muchas páginas se quedaban a medias porque SOMA no tenía algo que daban por hecho. Se ha comparado con Chrome todo lo que ofrece un navegador, nombre a nombre, y se ha añadido lo que faltaba y se usa de verdad.
+- El limpiador de HTML que usan los chats y foros (DOMPurify) devolvía la página entera en vez del mensaje. Arreglado.
+- Funcionan bibliotecas que fallaban al cargar: GSAP, D3, Plotly, anime.js, Swagger, Shoelace, visor de PDF, y las de tablas y calendarios.
+- Los menús emergentes modernos (popover) se abren y se cierran solos.
+- `z-index` muy grandes (99999) ya no ponen el menú debajo de la página.
+- Los feeds y archivos XML se leen bien, con sus mayúsculas.
+- Prueba: `tests/web/971_compat.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_971_COMPAT.md`.
+
+<!-- SOMA_970_RATON -->
 ### El ratón de las páginas, de verdad (970)
 - Las páginas se enteran de cuándo pulsas, mueves y sueltas el ratón. Antes solo recibían el clic ya terminado, y por eso no iban los deslizadores, los mapas ni dibujar con el ratón.
 - Se pueden arrastrar tarjetas y soltarlas en otro sitio (tableros, listas ordenables).

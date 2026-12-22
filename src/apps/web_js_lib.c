@@ -47,6 +47,7 @@ static int tiene_propia(struct jrt *rt, jv v, jstr *k)
     if (o->cls == JC_PROXY) return 0;
     js_fn_proto_ensure(rt, v);
     if (js_find_own(o, k)) return 1;
+    LISTA_AL_DIA(rt, o);
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) return k == rt->s_length || (js_to_index(rt, jstrv(k), &ix) && (uint64_t)ix < o->alen && !IS_HOLE(o->el[ix]));
     if (o->cls == JC_STRING) return k == rt->s_length || (js_to_index(rt, jstrv(k), &ix) && (uint64_t)ix < js_u16len(o->el[0].u.s));
     if (o->cls == JC_TYPED) return js_to_index(rt, jstrv(k), &ix) && (uint64_t)ix < js_ta_length(o);
@@ -62,6 +63,7 @@ static jobj *own_keys(struct jrt *rt, jv v, int all)
     jobj *o = v.u.o;
     if (o->cls == JC_PROXY) return js_proxy_own_keys(rt, o, all);   /* SOMA_188 */
     if (o->cls == JC_HOST && (o->flag & 1) && rt->dyn && rt->dyn->keys) { jobj *dk = rt->dyn->keys(rt, o); for (uint32_t i = 0; i < dk->alen; i++) js_arr_push(rt, out, dk->el[i]); }
+    LISTA_AL_DIA(rt, o);
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) for (uint32_t i = 0; i < o->alen; i++) { if (IS_HOLE(o->el[i])) continue; char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_intern_n(rt, t, (uint32_t)l))); }
     if (o->cls == JC_STRING) for (uint32_t i = 0; i < js_u16len(o->el[0].u.s); i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }
     if (o->cls == JC_TYPED) for (uint32_t i = 0; i < js_ta_length(o); i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_intern_n(rt, t, (uint32_t)l))); }   /* SOMA_186 */
@@ -172,7 +174,9 @@ static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jobjv(o);
     }
     case O_GETPROTO: { if (IS_NULLISH(a)) js_throw_err(rt, E_TYPE, "No se puede convertir a objeto"); jobj *o = a.t == JT_OBJ ? a.u.o : js_toobj(rt, a); if (o->cls == JC_PROXY) { jobj *pp = js_proxy_proto(rt, o); return pp ? jobjv(pp) : jnull(); } return o->proto ? jobjv(o->proto) : jnull(); }
-    case O_SETPROTO: if (a.t == JT_OBJ) a.u.o->proto = ARG(1).t == JT_OBJ ? args[1].u.o : 0; return a;
+    case O_SETPROTO: if (a.t == JT_OBJ && ARG(1).t == JT_OBJ) for (jobj *q = args[1].u.o; q && q->cls != JC_PROXY; q = q->proto) if (q == a.u.o) js_throw_err(rt, E_TYPE, "Cyclic __proto__ value");   /* SOMA_971 */
+        if (a.t == JT_OBJ) a.u.o->proto = ARG(1).t == JT_OBJ ? args[1].u.o : 0;
+        return a;
     case O_DEFPROP: if (a.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Object.defineProperty llamado en un valor que no es objeto");
         if (a.u.o->cls == JC_PROXY) {   /* SOMA_188 */
             jobj *ph = a.u.o->el[1].t == JT_OBJ ? a.u.o->el[1].u.o : 0; if (!ph) js_throw_err(rt, E_TYPE, "Proxy revocado");
@@ -249,7 +253,7 @@ static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case F_APPLY: {
         jv arr = ARG(1); if (IS_NULLISH(arr)) return js_call(rt, thisv, ARG(0), args, 0);
         if (arr.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Los argumentos de apply deben ser un array");
-        jobj *a = arr.u.o; if (a->cls != JC_ARRAY && a->cls != JC_ARGS) { jv l = js_get(rt, arr, rt->s_length); int n = (int)f64_to_i64(js_tonum(rt, l)); jv *av = (jv *)js_alloc(rt, (uint32_t)(n + 1) * (uint32_t)sizeof(jv)); for (int i = 0; i < n; i++) av[i] = js_getv(rt, arr, jint(i)); return js_call(rt, thisv, ARG(0), av, n); }
+        jobj *a = arr.u.o; LISTA_AL_DIA(rt, a); if (a->cls != JC_ARRAY && a->cls != JC_ARGS) { jv l = js_get(rt, arr, rt->s_length); int n = (int)f64_to_i64(js_tonum(rt, l)); jv *av = (jv *)js_alloc(rt, (uint32_t)(n + 1) * (uint32_t)sizeof(jv)); for (int i = 0; i < n; i++) av[i] = js_getv(rt, arr, jint(i)); return js_call(rt, thisv, ARG(0), av, n); }
         return js_call(rt, thisv, ARG(0), a->el, (int)a->alen);
     }
     case F_BIND: {
@@ -537,6 +541,7 @@ static void inspect_into(struct jrt *rt, struct wb *b, jv v, int depth, int top,
         }
         wb_add(b, " }"); return;
     }
+    LISTA_AL_DIA(rt, o);
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) {
         wb_addc(b, '['); if (o->alen) wb_addc(b, ' ');
         for (uint32_t i = 0; i < o->alen && i < 100; i++) { if (i) wb_add(b, ", "); inspect_into(rt, b, o->el[i], depth - 1, 0, stk, ns); }

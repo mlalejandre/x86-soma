@@ -103,7 +103,7 @@ static const struct tc CASES[] = {
     { "DOM/web components", "var r; customElements.whenDefined('z-e').then(function(c){ r=typeof c }); customElements.define('z-e', class extends HTMLElement {})", "r", "function" },
     { "DOM/web components", "var ok; try { customElements.define('nodash', class extends HTMLElement {}) } catch(e) { ok=e.name } ok", 0, "SyntaxError" },
     { "DOM/web components", "var s=new CSSStyleSheet(); s.replaceSync('a{color:red} b{color:blue}'); var h=document.createElement('div'); var sr=h.attachShadow({mode:'open'}); sr.adoptedStyleSheets=[s]; sr.adoptedStyleSheets.push(new CSSStyleSheet()); [s.cssRules.length, s.cssRules[1].selectorText, sr.adoptedStyleSheets.length, 'adoptedStyleSheets' in Document.prototype].join()", 0, "2,b,2,true" },
-    { "DOM/web components", "var s=new CSSStyleSheet(); s.insertRule('p{x:1}'); s.insertRule('q{y:2}',1); s.deleteRule(0); s.cssRules[0].cssText", 0, "q{y:2}" },
+    { "DOM/web components", "var s=new CSSStyleSheet(); s.insertRule('p{x:1}'); s.insertRule('q{y:2}',1); s.deleteRule(0); s.cssRules[0].cssText", 0, "q { y: 2; }" },
     { "DOM/web components", "var t=document.createElement('template'); t.innerHTML='<p>uno</p><p>dos</p>'; var c=t.content; [c.nodeType, c.childNodes.length, t.childNodes.length, document.importNode(c,true).childNodes.length].join()", 0, "11,2,0,2" },
     { "DOM/web components", "var f=document.createDocumentFragment(); f.append('a', document.createElement('b')); f.prepend('z'); f.childNodes.length+'|'+f.firstChild.data", 0, "3|z" },
     { "DOM/web components", "var d=document.createElement('div'); var c=document.createElement('span'); d.appendChild(c); c.getRootNode()===d", 0, "true" },

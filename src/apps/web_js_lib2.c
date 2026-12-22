@@ -23,6 +23,7 @@ static jv iter_next(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (thisv.t != JT_OBJ || !thisv.u.o->el) js_throw_err(rt, E_TYPE, "next llamado sobre un valor que no es iterador");
     jobj *it = thisv.u.o; jv src = it->el[0]; uint32_t i = (uint32_t)f64_to_i64(it->el[1].u.n); int kind = it->magic;
     if (src.t == JT_OBJ && (src.u.o->cls == JC_ARRAY || src.u.o->cls == JC_ARGS)) {
+        LISTA_AL_DIA(rt, src.u.o);
         jobj *a = src.u.o; if (i >= a->alen) { return js_make_iter_result(rt, jundef(), 1); }
         it->el[1] = jint(i + 1); jv v = a->el[i];
         if (kind == IT_KEYS) return js_make_iter_result(rt, jint(i), 0);
@@ -60,6 +61,7 @@ enum { A_PUSH, A_POP, A_SHIFT, A_UNSHIFT, A_SLICE, A_SPLICE, A_CONCAT, A_JOIN, A
        A_FILTER, A_MAP, A_FOREACH, A_REDUCE, A_REDUCERIGHT, A_SOME, A_EVERY, A_SORT, A_FLAT, A_FLATMAP, A_FILL, A_KEYS, A_VALUES, A_ENTRIES, A_AT, A_TOSTRING, A_COPYWITHIN, A_TOSORTED, A_TOREVERSED, A_WITH };
 static jobj *as_array(struct jrt *rt, jv t, int must_real)
 {
+    if (t.t == JT_OBJ && (t.u.o->cls == JC_ARRAY || t.u.o->cls == JC_ARGS)) LISTA_AL_DIA(rt, t.u.o);
     if (t.t == JT_OBJ && (t.u.o->cls == JC_ARRAY || t.u.o->cls == JC_ARGS)) return t.u.o;
     if (IS_NULLISH(t)) js_throw_err(rt, E_TYPE, "Array.prototype llamado sobre null o undefined");
     if (must_real) js_throw_err(rt, E_TYPE, "metodo de Array llamado sobre un objeto que no es array");
@@ -161,7 +163,8 @@ static jv array_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (thisv.t == JT_OBJ && thisv.u.o->cls == JC_ARRAY && thisv.u.o->proto != rt->p_array && r.t == JT_OBJ && r.u.o != thisv.u.o && r.u.o->cls == JC_ARRAY && r.u.o->proto == rt->p_array
         && (magic == A_MAP || magic == A_FILTER || magic == A_SLICE || magic == A_SPLICE || magic == A_CONCAT || magic == A_FLAT || magic == A_FLATMAP)) {
         jv c = js_get(rt, thisv, rt->s_constructor), sp = c.t == JT_OBJ ? js_get(rt, c, js_intern_c(rt, "\377\376species")) : jundef();
-        if (c.t == JT_OBJ && (IS_UNDEF(sp) || (sp.t == JT_OBJ && sp.u.o == c.u.o))) r.u.o->proto = thisv.u.o->proto;
+        jv A = js_get(rt, jobjv(rt->p_array), rt->s_constructor);    /* SOMA_971: con constructor === Array (las selecciones de d3 v3), una lista normal */
+        if (sp.t == JT_OBJ && !(A.t == JT_OBJ && A.u.o == sp.u.o)) { jv p = js_get(rt, sp, rt->s_prototype); if (p.t == JT_OBJ) r.u.o->proto = p.u.o; }
     }
     return r;
 }
@@ -275,7 +278,15 @@ static jv array_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 struct fromctx { jobj *out; jv fn; struct jrt *rt; jv este; };
 static int from_cb(struct jrt *rt, jv item, void *ud) { struct fromctx *c = (struct fromctx *)ud; if (c->fn.t != JT_UNDEF) { jv a[2] = { item, jint(c->out->alen) }; item = js_call(rt, c->fn, c->este, a, 2); } js_arr_push(rt, c->out, item); return 1; }
+static jv array_static1(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
+/* SOMA_971: Array.of y Array.from llamados sobre una clase que hereda de Array dan una de esa clase */
 static jv array_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    jv r = array_static1(rt, thisv, args, argc, magic);
+    if (magic && r.t == JT_OBJ && thisv.t == JT_OBJ && thisv.u.o->cls == JC_FUNC) { jv p = js_get(rt, thisv, rt->s_prototype); if (p.t == JT_OBJ) for (jobj *q = p.u.o; q; q = q->proto) if (q == rt->p_array) { r.u.o->proto = p.u.o; break; } }
+    return r;
+}
+static jv array_static1(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (magic == 0) return jbool(ARG(0).t == JT_OBJ && (args[0].u.o->cls == JC_ARRAY || (args[0].u.o->cls == JC_PROXY && js_proxy_is_array(args[0].u.o))));   /* SOMA_188 */
     if (magic == 2) return jobjv(js_array_from(rt, args, (uint32_t)argc));

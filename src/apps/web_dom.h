@@ -31,6 +31,7 @@ enum wtag {
 #define WNF_EDITED   0x100  /* valor de formulario modificado por el usuario */
 #define WNF_PSEUDO   0x200
 #define WNF_BUSCA    0x1000 /* SOMA_830_BUSCAR: texto con alguna coincidencia de la busqueda en la pagina */
+#define WNF_XML      0x2000 /* SOMA_971: elemento de un documento XML: mayusculas y minusculas cuentan, y el nombre lleva su prefijo */
 #define WNF_SEL      0x800  /* SOMA_818_SELECCION: texto con parte seleccionada (web_layout.c, wl_sel) */
 #define WNF_IMGEV    0x400  /* SOMA_346: ya se le disparo load/error a esta <img> con su src actual */  /* SOMA_188: ::before/::after sintetico (fuera de la lista de hijos; invisible para el DOM de JS) */
 
@@ -130,6 +131,9 @@ extern int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val);
 void wd_del_attr(struct wnode *n, const char *name);
 int  wd_tag_of(const char *name, uint32_t n);
+struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml);   /* SOMA_971: otro documento (DOMParser, createHTMLDocument) en la misma memoria; 0 = XML mal formado */
+struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l);
+extern uint32_t wd_gen;                                                /* SOMA_971 */
 struct wnode *wd_by_id(struct wnode *root, const char *id);
 int  wd_has_class(const struct wnode *n, const char *cls);
 void wd_text_content(const struct wnode *n, struct wb *out);

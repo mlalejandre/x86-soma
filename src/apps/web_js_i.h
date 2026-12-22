@@ -5,7 +5,7 @@
 #include "web_util.h"
 
 typedef struct jstr { uint32_t len, hash; uint32_t u16; /* SOMA_185: unidades UTF-16 + 1 (0 = sin calcular) */ uint8_t interned;
-    uint8_t solo, comp; uint32_t cap;   /* SOMA_524_CADENAS: solo = la tiene una sola variable y nadie mas la ha visto; cap = bytes de d (0 = justos) */
+    uint8_t solo, comp, part; uint32_t cap;   /* part: SOMA_971, copia con los pares partidos (solo en web_js_regex.c) */    /* SOMA_524_CADENAS: solo = la tiene una sola variable y nadie mas la ha visto; cap = bytes de d (0 = justos) */
     char *d;   /* SOMA_968_CADENAS: el texto va justo detras (casi siempre) o en un bufer compartido (struct jcomp) */
     } jstr;
 /* SOMA_968_CADENAS: bufer que comparten las cadenas largas que crecen por el final: s, s + x, s + x + y... son cabeceras de 48 bytes
@@ -29,10 +29,13 @@ struct jdyn {
     int (*del)(struct jrt *rt, jobj *o, jstr *key);
     int (*has)(struct jrt *rt, jobj *o, jstr *key);
     jobj *(*keys)(struct jrt *rt, jobj *o);
+    void (*fresca)(struct jrt *rt, jobj *o);                       /* SOMA_971: pone al dia una lista viva (children, getElementsBy...) antes de mirarla */
     jv (*named)(struct jrt *rt, jobj *o, jstr *key, int *found);   /* SOMA_187A: document.<nombre> (formularios, imagenes...) cuando la propiedad no existe */
     jv (*global)(struct jrt *rt, jstr *key, int *found);           /* SOMA_959: window.<id> y el id suelto, cuando no hay otra cosa con ese nombre */
 };
 struct scope;
+/* SOMA_971_LISTAS: NodeList y HTMLCollection: guardan sus nodos como arguments (el[]) pero no son Array; flag 4 = lista del DOM */
+#define LISTA_AL_DIA(rt, o) do { if ((o)->cls == JC_ARGS && ((o)->flag & 4) && (rt)->dyn) (rt)->dyn->fresca((rt), (o)); } while (0)
 struct jn;
 /* SOMA_968_MAPAS: borrar en un Map o un Set deja un hueco (clave JT_HUECO) y, cuando hay demasiados, se juntan las entradas. Quien iba por la
  * mitad (for-of, forEach, un iterador guardado) sabe donde queda su sitio por esta cadena de cambios: cada uno apunta al cambio que aun no
@@ -46,7 +49,7 @@ struct jobj {
     union {
         struct { struct jn *node; struct scope *env; jobj *home; jv bthis; struct jn *cls; } fn;
         struct { jnative f; } nat;
-        struct { void *p; int kind; } host;
+        struct { void *p; int kind; uint32_t gen; } host;   /* gen: SOMA_971, listas vivas del documento */
         struct { f64 t; } date;
         struct { uint32_t *h; struct jhueco *cam; uint32_t hcap, hcount, huecos; } map;   /* SOMA 189: indice de claves de Map/Set (hcount = entradas indexadas; ~0 = rehacer) */
         struct { uint32_t *d; uint32_t n; int neg; } big;   /* SOMA_968: BigInt sin limite (web_js_big.c) */
@@ -58,14 +61,14 @@ struct jobj {
 /* ---------- AST ---------- */
 enum {
     N_NUM = 1, N_STR, N_TPL, N_REGEX, N_IDENT, N_THIS, N_NULL, N_TRUE, N_FALSE, N_UNDEF, N_ARRAY, N_OBJECT, N_PROP, N_FUNC, N_CLASS,
-    N_UNARY, N_UPDATE, N_BINARY, N_LOGICAL, N_ASSIGN, N_COND, N_CALL, N_NEW, N_MEMBER, N_SEQ, N_SPREAD, N_AWAIT, N_SUPER, N_HOLE, N_TAGGED, N_NEWTARGET,
+    N_UNARY, N_UPDATE, N_BINARY, N_LOGICAL, N_ASSIGN, N_COND, N_CALL, N_NEW, N_MEMBER, N_SEQ, N_SPREAD, N_AWAIT, N_SUPER, N_ARGS, N_HOLE, N_TAGGED, N_NEWTARGET,
     N_VAR, N_EXPR, N_BLOCK, N_IF, N_FOR, N_FORIN, N_FOROF, N_WHILE, N_DO, N_RETURN, N_BREAK, N_CONTINUE, N_THROW, N_TRY, N_SWITCH, N_CASE,
     N_LABEL, N_EMPTY, N_FUNCDECL, N_CLASSDECL, N_PROGRAM, N_DECL, N_YIELD, N_WITH
 };
 enum { NF_ARROW = 1, NF_ASYNC = 2, NF_EXPRBODY = 4, NF_METHOD = 8, NF_GETTER = 16, NF_SETTER = 32, NF_STATIC = 64, NF_CTOR = 128, NF_DERIVED = 256,
        NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_LEX = 16384, NF_GEN = 32768 };
 struct jfi { jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
-    int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
+    int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
 struct jn {
     uint8_t t, op; uint16_t fl; int line;
 #ifdef WJS_DEBUG_COL
@@ -201,6 +204,7 @@ jstr *js_str_new(struct jrt *rt, const char *s, uint32_t n);
 void     js_module_init(struct jrt *rt);
 int      js_module_transform(const char *src, uint32_t len, struct wb *out, int async_wrap);
 void     js_ordena_indices(jobj *ks, uint32_t desde);
+char    *js_blob_texto(struct jrt *rt, const char *u, uint32_t *n);
 jobj    *js_own_keys(struct jrt *rt, jv v, int all);
 int      js_user_sym(const jstr *k);
 void     js_fn_proto_ensure(struct jrt *rt, jv v);   /* SOMA_345_NAVEGADOR_REAL: crea el "prototype" de una funcion si aun no se habia leido */   /* SOMA_345_NAVEGADOR_REAL: clave "@@..." que es un simbolo de verdad (no una ranura interna) */

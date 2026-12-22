@@ -68,6 +68,9 @@ static const char web_ua_css[] =
     "legend{padding:0 2px}\n"
     "progress,meter{display:inline-block;width:160px;height:14px;background:#e6e6e6}\n"
     "q{quotes:none}\n"
+    /* SOMA_971: popover y <dialog> modal: encima de todo */
+    "[popover]{position:fixed;inset:0;width:fit-content;height:fit-content;margin:auto;border:3px solid;padding:0.25em;overflow:auto;color:#000;background:#fff;z-index:2147483646}\n"
+    "[popover]:not([soma-popover-abierto]){display:none}\n"
     "[inert]{pointer-events:none;user-select:none}\n"   /* SOMA_188 */
 ;
 /* SOMA_181: valores de la hoja base anteriores al parche (se añaden detras con soma.weblayout=off) */

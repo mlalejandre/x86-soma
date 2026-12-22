@@ -505,11 +505,11 @@ static void opt_collect(struct wnode *n, struct wnode **out, int *cnt, int max)
         else if (c->tag == WT_OPTGROUP) opt_collect(c, out, cnt, max);
     }
 }
-int wl_select_count(struct wnode *n) { struct wnode *o[256]; int c = 0; opt_collect(n, o, &c, 256); return c; }
-struct wnode *wl_select_option(struct wnode *n, int i) { struct wnode *o[256]; int c = 0; opt_collect(n, o, &c, 256); return (i >= 0 && i < c) ? o[i] : 0; }
+int wl_select_count(struct wnode *n) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); return c; }
+struct wnode *wl_select_option(struct wnode *n, int i) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); return (i >= 0 && i < c) ? o[i] : 0; }
 int wl_select_index(struct wnode *n)
 {
-    struct wnode *o[256]; int c = 0; opt_collect(n, o, &c, 256);
+    struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024);
     if (n->flags & WNF_EDITED) return n->sel < c ? n->sel : 0;
     for (int i = 0; i < c; i++) if (wd_attr(o[i], "selected")) return i;
     return 0;
@@ -629,7 +629,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_COLOR: nw = 38; nh = 15; break;
     case CTL_FILE: nw = 260; nh = lh; break;                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
     case CTL_SELECT: {
-        struct wnode *o[256]; int c = 0, mx = 0; opt_collect(n, o, &c, 256);
+        struct wnode *o[1024]; int c = 0, mx = 0; opt_collect(n, o, &c, 1024);
         for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
         if (wl181_off()) { nw = (mx ? mx : 40) + 22; nh = lh; break; }
         nw = (mx ? mx : 40) + 18; nh = lh + 2; break; }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */

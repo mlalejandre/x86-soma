@@ -1,0 +1,71 @@
+<!DOCTYPE html><meta charset=utf-8><title>971 compatibilidad</title><script src=comun.js></script><div id=z></div>
+<template id=tp><p>uno</p></template>
+<script>
+var z = document.getElementById('z'), E = function (t, h) { var e = document.createElement(t); if (h) e.innerHTML = h; return e; };
+// lenguaje
+T('super.x = v llama al set de la madre', function () { class A { get s() { return this._s } set s(v) { this._s = v } } class B extends A { set s(v) { super.s = v; this.z = 2 } get s() { return super.s } } var b = new B; b.s = 5; return b.s == 5 && b.z == 2; });
+T('super.x = v sin set: se define en this', function () { class A { } class B extends A { set s(v) { super.s = v } } var b = new B; b.s = 5; return b.s == 5; });
+T('super.x += 1', function () { class A { get n() { return this.m || 3 } set n(v) { this.m = v } } class B extends A { f() { super.n += 1; super.k ??= 7; return this.k + this.m } } return new B().f() == 11; });
+IG('arguments se escribe', (function () { arguments[0] = 7; return arguments[0]; })(1), 7);
+IG('arguments cambia el parametro', (function (t) { arguments[0] = 7; return t; })(1), 7);
+IG('el parametro cambia arguments', (function (t) { t = 8; return arguments[0]; })(1), 8);
+IG('en modo estricto no', (function (t) { 'use strict'; t = 8; return arguments[0]; })(1), 1);
+IG('arguments[0] = this y apply', (function () { var t = arguments[0]; return arguments[0] = this, t.apply(null, arguments); }).call('k', function (a) { return a + ''; }), 'k');
+IG('{...proxy}', { ...new Proxy({}, { ownKeys: () => ['a'], getOwnPropertyDescriptor: () => ({ value: 1, enumerable: true, configurable: true }), get: (t, k) => k }) }, { a: 'a' });
+IG('{...arguments}', (function () { return { ...arguments }; })(1, 2), { 0: 1, 1: 2 });
+IG('String.raw con escapes malos', String.raw`\u{x}\xg\1`, '\\u{x}\\xg\\1');
+T('plantilla normal con escape malo', function () { try { (0, eval)('`\\u{x}`'); } catch (e) { return e.name == 'SyntaxError'; } });
+T('map de una clase propia', function () { class L extends Array { } return new L(1, 2).map(x => x) instanceof L && L.of(1) instanceof L && L.from([1]) instanceof L; });
+T('map con otro prototipo y constructor Array', function () { var P = [], q = [1]; P.sort = 1; Object.setPrototypeOf(q, P); return typeof q.map(x => x).sort == 'function'; });
+T('ciclo en setPrototypeOf', function () { var a = {}, b = {}; Object.setPrototypeOf(a, b); try { Object.setPrototypeOf(b, a); } catch (e) { return e instanceof TypeError; } });
+IG('mitades de par en una regex', ['a😀b'.replace(/[\ud800-\udbff][\udc00-\udfff]/g, '-'), 'a😀b😎c'.split(/\ud83d[\ude00-\udeff]/).join(), /[\ud800-\udbff]/.exec('x😀').index, '😀😎'.match(/(?:[\ud800-\udbff][\udc00-\udfff])/g).length], ['a-b', 'a,b,c', 1, 2]);
+if (Map.prototype.getOrInsert) T('getOrInsert', function () { var m = new Map; return m.getOrInsert('a', 1) == 1 && m.getOrInsertComputed('a', () => 2) == 1; });
+// estilos
+IG('"x" in style', ['transform' in z.style, 'webkitTransform' in z.style, 'cssFloat' in z.style, 'nada' in z.style, z.style.nada, typeof z.style.gridArea], [true, true, true, false, undefined, 'string']);
+T('getComputedStyle se recorre', function () { var c = getComputedStyle(z); return c.length > 300 && typeof c[0] == 'string' && c.item(0) == c[0] && c.nada === undefined && c.mixBlendMode == 'normal' && c instanceof CSSStyleDeclaration; });
+z.style.zIndex = '99999'; IG('z-index grande', getComputedStyle(z).zIndex, '99999'.replace(/x/, '')); z.style.zIndex = '';
+// listas vivas
+z.innerHTML = '<p class=x>1</p><p class=x>2</p>'; var ch = z.children, cl = z.getElementsByClassName('x'), qs = z.querySelectorAll('p');
+cl[0].className = ''; z.appendChild(E('b')); IG('vivas y fija', [ch.length, cl.length, qs.length, z.children === ch], [3, 1, 2, true]);
+T('no son Array', !Array.isArray(ch) && ch instanceof HTMLCollection && qs instanceof NodeList && !(qs instanceof Array) && String(ch) == '[object HTMLCollection]' && String(qs) == '[object NodeList]');
+IG('se recorren', [[...ch].length, Array.from(qs).length, [].slice.call(ch).length, [].concat(qs).length], [3, 2, 3, 1]);
+while (ch.length) z.removeChild(ch[0]); IG('vaciar con while', ch.length, 0);
+z.innerHTML = '<form><input name=uno><select name=dos><option>a<option>b</select></form>'; var fo = z.firstChild; IG('form.elements.nombre', [fo.elements.uno.name, fo.elements.length, fo.dos.options.length, 'uno' in fo.elements], ['uno', 2, 2, true]);
+// documentos
+var dp = new DOMParser().parseFromString('<title>T</title><b id=q>x</b>', 'text/html');
+IG('DOMParser html', [dp.nodeType, dp.title, dp.body.innerHTML, dp.getElementById('q').textContent, document.getElementById('q'), dp.body.ownerDocument === dp, dp.defaultView, dp instanceof Document, document.getElementsByTagName.call(dp, 'body')[0] === dp.body], [9, 'T', '<b id="q">x</b>', 'x', null, true, null, true, true]);
+var x = new DOMParser().parseFromString('<?xml version="1.0"?><rss xmlns:m="http://m/"><item><pubDate>hoy</pubDate><m:content url="a&amp;b"/><d><![CDATA[<b>]]></d></item></rss>', 'text/xml');
+IG('XML', [x.documentElement.tagName, x.getElementsByTagName('pubDate')[0].textContent, x.querySelector('pubDate').textContent, x.getElementsByTagName('m:content')[0].getAttribute('url'), x.getElementsByTagNameNS('http://m/', 'content')[0].localName, x.querySelector('d').textContent, x instanceof XMLDocument], ['rss', 'hoy', 'hoy', 'a&b', 'content', '<b>', true]);
+T('XML mal formado', new DOMParser().parseFromString('<a><b></a>', 'text/xml').querySelector('parsererror') !== null);
+var cd = document.implementation.createDocument(null, 'raiz'); cd.documentElement.appendChild(cd.createElement('Hijo')).setAttribute('aB', '1'); IG('XMLSerializer', new XMLSerializer().serializeToString(cd), '<raiz><Hijo aB="1"/></raiz>');
+T('contenido de template, en otro documento', function () { var d = document.getElementById('tp').content.ownerDocument; return d !== document && d.nodeType == 9 && document.getElementById('tp').content.firstChild.textContent == 'uno'; });
+// tablas y formularios
+var t = E('table'); t.insertRow().insertCell().textContent = 'a'; t.createTHead().insertRow(); t.createCaption(); t.insertRow(1);
+IG('tabla', [t.outerHTML, t.rows.length, t.tBodies.length, t.rows[1].rowIndex, t.rows[1].sectionRowIndex], ['<table><caption></caption><thead><tr></tr></thead><tbody><tr></tr><tr><td>a</td></tr></tbody></table>', 3, 1, 1, 0]);
+var i = E('input'); i.type = 'date'; i.value = '2026-02-28'; i.stepUp(); IG('fecha', [i.value, i.valueAsNumber, i.valueAsDate.toISOString()], ['2026-03-01', 1772323200000, '2026-03-01T00:00:00.000Z']);
+i = E('input'); i.type = 'number'; i.min = '1'; i.max = '5'; i.step = '1.5'; i.value = '1'; i.stepUp(2); var u = i.value; i.stepUp(5); IG('numero', [u, i.value], ['4', '4']);
+i = E('textarea'); i.value = 'hola mundo'; i.setRangeText('X', 0, 4, 'end'); IG('setRangeText', i.value, 'X mundo');
+IG('propiedades', [z.translate, z.spellcheck, E('img').draggable, z.draggable, (z.ariaLabel = 'k', z.getAttribute('aria-label')), z.ariaHidden], [true, true, true, false, 'k', null]);
+// CSSOM
+var st = E('style'); st.textContent = '@media (min-width: 1px) { a { color: red } } b { color: blue } @keyframes k { from { top: 0px } to { top: 9px } } @font-face { font-family: F; src: url(x) }'; document.head.append(st); var cr = st.sheet.cssRules;
+IG('reglas', [cr.length, cr[0].type, cr[0].media.mediaText, cr[0].cssRules[0].style.color, cr[1].selectorText, cr[2].name, cr[2].cssRules[1].style.top, cr[3].type, cr[0] instanceof CSSMediaRule], [4, 4, '(min-width: 1px)', 'red', 'b', 'k', '9px', 5, true]);
+cr[1].style.color = 'green'; z.innerHTML = '<b>v</b>'; IG('cambiar una regla', getComputedStyle(z.firstChild).color, 'rgb(0, 128, 0)');
+// slots
+A('slots', async function () {
+  var h = E('div', '<i slot=a>1</i>texto<u>2</u>'), r = h.attachShadow({ mode: 'open' }), n = 0; r.innerHTML = '<slot name=a></slot><slot id=s><em>nada</em></slot><slot name=b><em>vacio</em></slot>'; document.body.append(h); var s = r.getElementById('s');
+  IG('asignados', [s.assignedNodes().length, s.assignedElements().length, r.querySelector('[name=a]').assignedElements()[0].tagName, h.querySelector('u').assignedSlot === s, r.querySelector('[name=b]').assignedNodes().length, r.querySelector('[name=b]').assignedNodes({ flatten: true }).length], [2, 1, 'I', true, 0, 1]);
+  await new Promise(f => setTimeout(f, 10)); s.addEventListener('slotchange', function () { n++; }); h.append(E('u')); await new Promise(f => setTimeout(f, 10)); IG('slotchange', n, 1); h.remove();
+});
+A('popover', async function () {
+  z.innerHTML = '<button popovertarget=pp style="position:fixed;left:10px;top:10px;width:80px;height:30px">b</button><div id=pp popover>hola</div>'; var p = document.getElementById('pp'), l = [];
+  p.addEventListener('beforetoggle', e => l.push('b' + e.newState)); p.addEventListener('toggle', e => l.push(e.newState)); IG('oculto', getComputedStyle(p).display, 'none');
+  await ORDEN('c 30 25'); await new Promise(f => setTimeout(f, 20)); IG('abierto', [getComputedStyle(p).display, l.join()], ['block', 'bopen,open']); await ORDEN('c 600 500'); await new Promise(f => setTimeout(f, 20)); IG('cerrado', getComputedStyle(p).display, 'none');
+});
+T('DOMMatrix', function () { var m = new DOMMatrix('translate(10px,20px) scale(2)').inverse(), p = new DOMPoint(12, 24).matrixTransform(m); return p.x == 1 && p.y == 2 && new DOMMatrix([1, 2, 3, 4, 5, 6]).multiply({ a: 2 }).a == 2; });
+A('modulos en un worker y await suelto', async function () {
+  var u = c => URL.createObjectURL(new Blob([c], { type: 'text/javascript' })), a = u('export let v=1; await new Promise(r=>setTimeout(r,20)); v=2;'), w = new Worker(u('import {v} from "' + a + '"; postMessage([v, new Request("http://a/b").url])'), { type: 'module' });
+  IG('worker', await new Promise(f => { w.onmessage = e => f(e.data); }), [2, 'http://a/b']); IG('import()', (await import(a)).v, 2);
+});
+T('document.fonts se recorre', [...document.fonts].length >= 0 && document.fonts.size >= 0);
+T('clases conectadas', localStorage instanceof Storage && z.classList instanceof DOMTokenList && z.dataset instanceof DOMStringMap && E('slot') instanceof HTMLSlotElement && String(window) == '[object Window]');
+</script>

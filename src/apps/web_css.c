@@ -932,7 +932,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop != PR_OVERFLOW_X) st->overflow_y = o;
         if (prop == PR_OVERFLOW && next_tok(p, v + vl, &ts, &tl)) st->overflow_y = (is_kw(ts, tl, "hidden") || is_kw(ts, tl, "clip")) ? 1 : (is_kw(ts, tl, "scroll") || is_kw(ts, tl, "auto")) ? 2 : 0;
         return; }
-    case PR_Z_INDEX: if (is_kw(v, vl, "auto")) st->z_index = 0; else st->z_index = (int16_t)wu_atoi(v); return;
+    case PR_Z_INDEX: if (is_kw(v, vl, "auto")) st->z_index = 0; else { int neg = *v == '-'; int64_t z = 0; for (const char *q = v + (neg || *v == '+'); *q >= '0' && *q <= '9'; q++) if (z < 0x7FFFFFFF) z = z * 10 + (*q - '0'); if (z > 0x7FFFFFFF) z = 0x7FFFFFFF; st->z_index = (int32_t)(neg ? -z : z); } return;   /* SOMA_971: z-index:99999 no cabia en 16 bits y salia negativo */
     case PR_TOP: if (parse_len(v, vl, &a->lc, &l, 1)) st->top = l; return;
     case PR_RIGHT: if (parse_len(v, vl, &a->lc, &l, 1)) st->right = l; return;
     case PR_BOTTOM: if (parse_len(v, vl, &a->lc, &l, 1)) st->bottom = l; return;
@@ -1556,7 +1556,7 @@ static int match_from(const struct wsel *sel, int i, struct wnode *n);
 static int match_simple(const struct wsimple *s, struct wnode *n)
 {
     if (s->tag) { if (n->tag != s->tag) return 0; }
-    else if (s->name && !wu_streq(n->name, s->name)) return 0;
+    else if (s->name && !((n->flags & WNF_XML) ? wu_strieq(n->name, s->name) : wu_streq(n->name, s->name))) return 0;
     if (s->ncls) { uint64_t m = simple_mask152(s); if ((node_bloom152(n) & m) != m) return 0; }   /* SOMA_152 */
     if (s->id) { const char *v = wd_attr(n, "id"); if (!v || !wu_streq(v, s->id)) return 0; }
     for (int i = 0; i < s->ncls; i++) if (!wd_has_class(n, s->cls[i])) return 0;

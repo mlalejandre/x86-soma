@@ -77,7 +77,7 @@ struct wstyle {
     uint8_t lh_mode;              /* 0 normal, 1 multiplicador (lh_val x100), 2 px */
     int16_t lh_val;
     int16_t border_w[4];          /* top right bottom left */
-    int16_t radius, letter_sp, z_index, order, spacing_h, spacing_v;
+    int32_t z_index; int16_t radius, letter_sp, order, spacing_h, spacing_v;
     int16_t flex_grow, flex_shrink;   /* x100 */
     int16_t grid_cols, col_span, bg_pos_x, bg_pos_y;
     uint32_t color, bg_color, border_color[4], grad_a, grad_b;
