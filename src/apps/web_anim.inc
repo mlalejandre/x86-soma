@@ -4,7 +4,7 @@
  * Lo que solo cambia el dibujo (opacidad, transform, colores) no vuelve a maquetar; un ancho maqueta sin recalcular estilos. */
 struct wtramo {
     struct wtramo *sig; uint8_t clase, dir, fill, quieto, avisado, acabado, ini_ok, nuevo;   /* clase: 1 transicion, 2 @keyframes, 3 JavaScript; dir: bit0 al reves, bit1 alterna; fill: bit0 antes, bit1 despues */
-    uint64_t g; int64_t t0, local; int32_t ms, delay, fin; int64_t veces, vez, vel; const char *cv, *ecv; uint32_t cn, ecn;   /* t0: hora en que local = 0; vel: Q16 */
+    uint64_t g; int64_t t0, local, local0; int32_t ms, delay, fin; int64_t veces, vez, vel; const char *cv, *ecv; uint32_t cn, ecn;   /* t0: hora en que local = 0; vel: Q16 */
     const char *nom; const struct wkfs *K; struct wa_arena ar; int32_t rf; uint32_t id; struct wstyle *A, *B, *R;
 };
 struct wmov { struct wnode *n; struct wmov *sig, *ant; struct wtramo *t; uint32_t vuelta; uint8_t visto, toco; struct wstyle base; };
@@ -54,7 +54,7 @@ static struct wtramo *tr_nuevo(struct wmov *m, int clase)            /* al final
 #define AN_NADA (-(1ll << 40))
 static int tr_fase(struct wtramo *t, int64_t now, int64_t *x)
 {
-    if (t->nuevo) { if (!t->quieto) t->local = 0; } else if (!t->quieto) t->local = (now - t->t0) * t->vel / 65536;
+    if (t->nuevo) { if (!t->quieto) t->local = t->local0; } else if (!t->quieto) t->local = (now - t->t0) * t->vel / 65536;
     int64_t a = t->local - t->delay, act = t->veces < 0 ? 1ll << 40 : (int64_t)t->ms * t->veces / 65536, v, k; int f = a < 0 || (t->vel < 0 && a == 0 && 0) ? 0 : a >= act ? 2 : 1;
     *x = AN_NADA;
     if (f == 0) { if (!(t->fill & 1)) return 0; v = 0; k = 0; }
@@ -167,7 +167,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         sm = m->sig; if (!m->t || !m->n->st || !(m->n->flags & WNF_INDOC)) continue;
         struct wnode *n = m->n; struct wstyle *st = n->st; uint64_t g = 0, fin = 0; int mueve = 0;
         for (struct wtramo *t = m->t; t; t = t->sig) {
-            if (t->nuevo && !p->an_mira) { t->nuevo = 0; if (!t->quieto) t->t0 = now; }   /* el reloj empieza en su primer cuadro, no a mitad de un script */
+            if (t->nuevo && !p->an_mira) { t->nuevo = 0; if (!t->quieto) t->t0 = now - t->local0 * 65536 / t->vel; }   /* el reloj empieza en su primer cuadro, no a mitad de un script */
             if (t->acabado) continue;
             int64_t x, vez = t->vez; int f = tr_fase(t, now, &x); if (t->quieto) { if (t->clase == 3) { mueve = 1; t->acabado = 1; } else if (f && !t->avisado && p->js) { mueve = 1; t->avisado = 1; an_avisa(p, n, AV_ASTART, t->nom, 0); } continue; }
             mueve = 1; if (!p->js && f) { if (f == 1) vivas = 2; else if (!vivas) vivas = 1; continue; }   /* sin JavaScript todavia: los avisos, cuando lo haya */
@@ -220,13 +220,13 @@ static int host_anima(void *ud, struct wnode *n, int op, int id, const char *txt
     if (op == 1) { if (t) { uint64_t g = t->g; tr_quita(p, m, t, 0); if (n->st) wc_mezcla(p->css, n->st, &m->base, &m->base, 0, g & ~wc_ag_clase(5)); p->need_style = 1; } return 0; }
     if (op == 2) { if (!t) return 0; int64_t fin = t->delay + (t->veces < 0 ? 0 : (int64_t)t->ms * t->veces / 65536); if (v[0]) { t->nuevo = 0; t->quieto = 0; t->t0 = (int64_t)now_ms() - fin; } else tr_quita(p, m, t, 1); p->an_vivas = 1; p->an_t = 0; if (!v[0]) p->need_style = 1; return 1; }
     if (!m) { if (!(m = mov_de(p, n))) return 0; if (n->st) { m->base = *n->st; m->visto = !n->st->oculto && (n->flags & WNF_INDOC); } m->vuelta = p->an_vuelta; }
-    if (!t) { if (!txt || !(t = tr_nuevo(m, 3))) return 0; }
+    int nueva = !t; if (!t) { if (!txt || !(t = tr_nuevo(m, 3))) return 0; }
     if (txt) {
         wa_free_all(&t->ar); memset(&t->ar, 0, sizeof t->ar); t->ecv = 0; uint32_t k = wu_strlen(txt), d = 2; for (const char *q = txt; *q; q++) if (*q == ';' || *q == '}') d++;
         uint32_t z = k + d * 120 + 512; struct wa_chunk *c = (struct wa_chunk *)kmalloc(sizeof *c + z); if (c) { memset(c, 0, sizeof *c + z); c->size = z; t->ar.head = c; t->ar.total = z; }   /* justo: puede haber cientos */
         t->K = wc_kf_texto(p->css, &t->ar, txt, k); if (!t->K) { tr_quita(p, m, t, 0); return 0; } t->g = t->K->g; }
     if (curva) { uint32_t k = wu_strlen(curva); t->ecv = wa_strndup(&t->ar, curva, k); t->ecn = k; }
-    int64_t now = (int64_t)now_ms(); t->vel = v[1] * 65536 / 1000; if (!t->vel) t->vel = 1; t->quieto = v[2] != 0; t->local = v[0]; t->t0 = now - v[0] * 65536 / t->vel; t->ms = (int32_t)(v[3] < 1 ? 1 : v[3]); t->delay = (int32_t)v[4]; t->veces = v[3] < 1 && v[5] >= 0 ? 0 : v[5]; t->dir = (uint8_t)v[6]; t->fill = (uint8_t)v[7];
+    int64_t now = (int64_t)now_ms(); t->vel = v[1] * 65536 / 1000; if (!t->vel) t->vel = 1; t->quieto = v[2] != 0; t->local = v[0]; t->t0 = now - v[0] * 65536 / t->vel; t->local0 = v[0]; if (nueva) t->nuevo = 1; t->ms = (int32_t)(v[3] < 1 ? 1 : v[3]); t->delay = (int32_t)v[4]; t->veces = v[3] < 1 && v[5] >= 0 ? 0 : v[5]; t->dir = (uint8_t)v[6]; t->fill = (uint8_t)v[7];
     if (!t->cv) { t->cv = "linear"; t->cn = 6; }
     t->acabado = 0; p->an_vivas = p->an_nueva = 1; p->an_t = 0; if (n->st && (n->flags & WNF_INDOC) && (t->g & wc_ag_clase(2)) && !n->st->capa) { n->st->capa = 1; }
     if (t->g & (wc_ag_clase(1) | wc_ag_clase(5))) p->need_style = 1;

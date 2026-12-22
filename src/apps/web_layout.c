@@ -2239,8 +2239,9 @@ void wl_layout(struct wlay *L, int vw, int vh)
     if (root->y + root->h + root->mb > L->doc_h) L->doc_h = root->y + root->h + root->mb;
     /* fondo del lienzo: el del html o, si no tiene, el del body */
     struct wnode *body = L->d->body;
-    if (h->st->bg_color) { L->canvas_bg = h->st->bg_color; L->canvas_nodes[0] = h; }
-    else if (body && body->st && body->st->bg_color) { L->canvas_bg = body->st->bg_color; L->canvas_nodes[0] = body; }
+#define TIENE_FONDO(s) ((s)->bg_color || (s)->fon || (s)->bg_image)   /* SOMA_965 */
+    if (TIENE_FONDO(h->st)) { L->canvas_bg = h->st->bg_color; L->canvas_nodes[0] = h; }
+    else if (body && body->st && TIENE_FONDO(body->st)) { L->canvas_bg = body->st->bg_color; L->canvas_nodes[0] = body; }
 }
 
 /* ============================== pintado ============================== */
@@ -2288,41 +2289,6 @@ static void rrect(struct wpt *P, int x, int y, int w, int h, int r, uint32_t arg
         fillr(P, x + in, y + h - 1 - i, w - 2 * in, 1, argb);
     }
     fillr(P, x, y + r, w, h - 2 * r, argb);
-}
-/* SOMA_346_NAVEGADOR_RENDER: interpolacion con alfa premultiplicado, como manda CSS (y hace Chrome): un extremo transparente no aporta
- * su color. Antes se mezclaba canal a canal: "linear-gradient(#fff0, rgb(0 0 0 / .6))", la sombra sobre las fotos para leer el titular,
- * pasaba por grises claros y dejaba un velo blanco sobre la foto. */
-static uint32_t lerp_col(uint32_t a, uint32_t b, int t, int den)
-{
-    if (den <= 0) return a;
-    int aa = (int)(a >> 24), ab = (int)(b >> 24), ao = aa + (ab - aa) * t / den;
-    if (ao <= 0) return 0;
-    uint32_t o = (uint32_t)ao << 24;
-    for (int s = 0; s < 24; s += 8) {
-        int ca = (int)((a >> s) & 255) * aa, cb = (int)((b >> s) & 255) * ab;   /* premultiplicados (x255) */
-        int c = (ca + (cb - ca) * t / den) / ao; if (c > 255) c = 255; if (c < 0) c = 0;
-        o |= (uint32_t)c << s;
-    }
-    return o;
-}
-static void gradient(struct wpt *P, int x, int y, int w, int h, uint32_t a, uint32_t b, int horiz, int alpha)
-{
-    if (horiz) { int x0 = x < P->cx0 ? P->cx0 : x, x1 = x + w > P->cx1 ? P->cx1 : x + w; for (int i = x0; i < x1; i++) fillr(P, i, y, 1, h, mul_alpha(lerp_col(a, b, i - x, w > 1 ? w - 1 : 1), alpha)); }
-    else { int y0 = y < P->cy0 ? P->cy0 : y, y1 = y + h > P->cy1 ? P->cy1 : y + h; for (int j = y0; j < y1; j++) fillr(P, x, j, w, 1, mul_alpha(lerp_col(a, b, j - y, h > 1 ? h - 1 : 1), alpha)); }
-}
-/* SOMA_PARCHE_028_UI: degradado recortado a las esquinas redondeadas de la caja (botones tipo pastilla, tarjetas) */
-static void gradient_r(struct wpt *P, int x, int y, int w, int h, uint32_t a, uint32_t b, int horiz, int alpha, int r)
-{
-    if (r > w / 2) r = w / 2;
-    if (r > h / 2) r = h / 2;
-    if (r <= 0) { gradient(P, x, y, w, h, a, b, horiz, alpha); return; }
-    if (horiz) {
-        int x0 = x < P->cx0 ? P->cx0 : x, x1 = x + w > P->cx1 ? P->cx1 : x + w;
-        for (int i = x0; i < x1; i++) { int k = i - x, e = k < r ? k : (w - 1 - k < r ? w - 1 - k : -1), in = e >= 0 ? corner_inset(r, e) : 0; fillr(P, i, y + in, 1, h - 2 * in, mul_alpha(lerp_col(a, b, k, w > 1 ? w - 1 : 1), alpha)); }
-    } else {
-        int y0 = y < P->cy0 ? P->cy0 : y, y1 = y + h > P->cy1 ? P->cy1 : y + h;
-        for (int j = y0; j < y1; j++) { int k = j - y, e = k < r ? k : (h - 1 - k < r ? h - 1 - k : -1), in = e >= 0 ? corner_inset(r, e) : 0; fillr(P, x + in, j, w - 2 * in, 1, mul_alpha(lerp_col(a, b, k, h > 1 ? h - 1 : 1), alpha)); }
-    }
 }
 /* SOMA_152_WEB_FLUIDO: cache de imagenes ya escaladas (y recortadas al radio). Antes cada repintado completo de la vista
  * (al terminar una maquetacion, un reloj en JS, una imagen nueva...) volvia a escalar pixel a pixel todas las fotos
@@ -2488,74 +2454,24 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     kfree(xt);
     kfree(tmp);
 }
-/* SOMA_347_NAVEGADOR_ICONOS: un borde redondeado se dibujaba como rectangulo redondeado del color del borde y, encima, otro
- * relleno con el color de fondo: tapaba la imagen de fondo (el logo "G" del boton de 20minutos), los degradados y lo que hubiera
- * debajo de un fondo transparente. Si el fondo no es un color opaco, se guarda el interior antes y se restaura despues
- * (solo los pixeles dentro de la curva interior). */
-struct ring347 { uint32_t *buf; int x, y, w, h; };
-static int ring_need(const struct wstyle *s) { return !(s->bg_color && (s->bg_color >> 24) == 255 && !s->has_grad && !s->bg_image); }
-static void ring_save(struct wpt *P, struct ring347 *R, int ix, int iy, int iw, int ih)
+static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
+static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf; static int s_capa_prof;   /* web_capas.inc */
+#include "web_fondo.inc"   /* SOMA_965_PINTURA */
+static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct wbox *b, int alpha)   /* SOMA_965: ver anillo() */
 {
-    R->buf = 0;
-    int x0 = ix > P->cx0 ? ix : P->cx0, y0 = iy > P->cy0 ? iy : P->cy0, x1 = ix + iw < P->cx1 ? ix + iw : P->cx1, y1 = iy + ih < P->cy1 ? iy + ih : P->cy1;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 <= x0 || y1 <= y0 || (int64_t)(x1 - x0) * (y1 - y0) > (1 << 20)) return;
-    uint32_t *b = (uint32_t *)kmalloc((size_t)(x1 - x0) * (size_t)(y1 - y0) * 4u); if (!b) return;
-    if (!fb_read_rect(x0, y0, x1 - x0, y1 - y0, b)) { kfree(b); return; }
-    R->buf = b; R->x = x0; R->y = y0; R->w = x1 - x0; R->h = y1 - y0;
-}
-static void ring_restore(struct ring347 *R, int ix, int iy, int iw, int ih, int ir)
-{
-    if (!R->buf) return;
-    if (ir > iw / 2) ir = iw / 2;
-    if (ir > ih / 2) ir = ih / 2;
-    for (int j = 0; j < R->h; j++) {
-        int rel = R->y + j - iy, in = 0;
-        if (ir > 0 && rel < ir) in = corner_inset(ir, rel); else if (ir > 0 && rel >= ih - ir) in = corner_inset(ir, ih - 1 - rel);
-        uint32_t *row = R->buf + (size_t)j * (size_t)R->w;
-        for (int i = 0; i < R->w; i++) { int X = R->x + i; row[i] = (row[i] & 0xFFFFFFu) | (X >= ix + in && X < ix + iw - in ? 0xFF000000u : 0); }
+    const struct wstyle *s = b->st; int g[4] = { b->bt, b->br, b->bb, b->bl }; uint32_t c[4]; uint8_t est[4]; struct wesq e; esq_pon(&e, s, w, h);
+    if (!(g[0] | g[1] | g[2] | g[3]) || w <= 0 || h <= 0) return;
+    int campo = 1, recto = !e.hay, igual = 1; for (int i = 0; i < 4; i++) { if (s->border_style[i] < 4) campo = 0; est[i] = s->border_style[i] >= 4 ? 1 : s->border_style[i]; c[i] = mul_alpha(s->border_color[i] == 1 ? s->color : s->border_color[i], alpha); if (g[i] && c[i] != c[0]) igual = 0; }
+    if (campo) {   /* SOMA_188: borde de control como el tema de Chrome: linea de 1px gris redondeada; el resto del grosor es relleno */
+        if (!(c[0] & 0xFFFFFF)) c[0] = mul_alpha(0xFF767676u, alpha);
+        for (int i = 0; i < 4; i++) { g[i] = 1; c[i] = c[0]; est[i] = 1; if (!s->radius) e.rx[i] = e.ry[i] = 512; }
+        e.hay = 1; anillo(P, x, y, &e, g, c, est); return;
     }
-    fb_blit_alpha(R->x, R->y, R->buf, R->w, R->h, R->w);
-    kfree(R->buf); R->buf = 0;
-}
-static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct wbox *b, int alpha)
-{
-    const struct wstyle *s = b->st; int r = s->radius;
-    int bt = b->bt, br = b->br, bb = b->bb, bl = b->bl;
-    if (!(bt || br || bb || bl)) return;
-    if (s->border_style[0] >= 4 && s->border_style[1] >= 4 && s->border_style[2] >= 4 && s->border_style[3] >= 4) {
-        /* SOMA_188: borde de control como el tema de Chrome: linea de 1px gris redondeada; el resto del grosor es relleno */
-        uint32_t c = s->border_color[0] == 1 ? s->color : s->border_color[0]; if ((c & 0xFFFFFF) == 0) c = 0xFF767676u;
-        int rr = r > 0 ? r : 2;
-        struct ring347 R = {0}; if (ring_need(s)) ring_save(P, &R, x + 1, y + 1, w - 2, h - 2);
-        rrect(P, x, y, w, h, rr, mul_alpha(c, alpha));
-        if (R.buf) { ring_restore(&R, x + 1, y + 1, w - 2, h - 2, wmax(0, rr - 1)); return; }
-        uint32_t in = s->bg_color && (s->bg_color >> 24) == 255 ? s->bg_color : (P->bg | 0xFF000000u);
-        rrect(P, x + 1, y + 1, w - 2, h - 2, wmax(0, rr - 1), mul_alpha(in, 255));
+    if (recto && (igual || !((g[0] || g[2]) && (g[1] || g[3])))) {
+        for (int i = 0; i < 4; i++) { if (!g[i] || !est[i]) continue; int rx = i == 1 ? x + w - g[1] : x, ry = i == 2 ? y + h - g[2] : i & 1 ? y + g[0] : y, rw = i & 1 ? g[i] : w, rh = i & 1 ? h - g[0] - g[2] : g[i]; if (est[i] == 1) fillr(P, rx, ry, rw, rh, c[i]); else { if (i & 1) { ry = y; rh = h; } borde_recto(P, rx, ry, rw, rh, i & 1, est[i], c[i]); } }
         return;
     }
-    if (r > 0 && bt == br && br == bb && bb == bl && s->border_style[0] == 1) {
-        uint32_t c = s->border_color[0] == 1 ? s->color : s->border_color[0];
-        struct ring347 R = {0}; if (ring_need(s)) ring_save(P, &R, x + bl, y + bt, w - 2 * bl, h - 2 * bt);
-        rrect(P, x, y, w, h, r, mul_alpha(c, alpha));
-        if (R.buf) { ring_restore(&R, x + bl, y + bt, w - 2 * bl, h - 2 * bt, wmax(0, r - bl)); return; }
-        rrect(P, x + bl, y + bt, w - 2 * bl, h - 2 * bt, wmax(0, r - bl), mul_alpha(s->bg_color && (s->bg_color >> 24) == 255 ? s->bg_color : (P->bg | 0xFF000000u), 255));
-        return;
-    }
-    for (int side = 0; side < 4; side++) {
-        int wd = side == 0 ? bt : side == 1 ? br : side == 2 ? bb : bl; if (!wd) continue;
-        uint32_t c = s->border_color[side] == 1 ? s->color : s->border_color[side]; c = mul_alpha(c, alpha);
-        int rx, ry, rw, rh;
-        switch (side) { case 0: rx = x; ry = y; rw = w; rh = wd; break; case 1: rx = x + w - wd; ry = y + bt; rw = wd; rh = h - bt - bb; break; case 2: rx = x; ry = y + h - wd; rw = w; rh = wd; break; default: rx = x; ry = y + bt; rw = wd; rh = h - bt - bb; break; }
-        int st = s->border_style[side];
-        if (st == 1 || st >= 4) fillr(P, rx, ry, rw, rh, c);
-        else {
-            int seg = st == 3 ? wd : wd * 3, gap = st == 3 ? wd : wd * 2; if (seg < 2) seg = 2; if (gap < 2) gap = 2;
-            if (side & 1) { for (int p = 0; p < rh; p += seg + gap) fillr(P, rx, ry + p, rw, wmin(seg, rh - p), c); }
-            else { for (int p = 0; p < rw; p += seg + gap) fillr(P, rx + p, ry, wmin(seg, rw - p), rh, c); }
-        }
-    }
+    anillo(P, x, y, &e, g, c, est);
 }
 static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int w, int h, int alpha)
 {
@@ -2625,34 +2541,6 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     int w = textw(s, t, len); wf_draw(right - w, base, t, len, px, s->color & 0xFFFFFF, fontfl(s), alpha);
 }
 
-/* SOMA_188: box-shadow inset: franjas concentricas desde el borde interior; grosor por lado = spread +/- desplazamiento,
-   difuminado lineal sobre el blur (aprox. de la gaussiana). Cada pixel se pinta una sola vez. */
-static int ish_alpha(int d, int t, int blur)
-{
-    int h = blur / 2; if (t <= 0 && !blur) return 0;
-    if (d < t - h) return 256;
-    if (d >= t + h + (blur & 1)) return 0;
-    if (!blur) return d < t ? 256 : 0;
-    return (int)(256 * (t + h + (blur & 1) - d) / (blur + 1));
-}
-static void paint_inset_shadow(struct wpt *P, const struct wstyle *s, int x, int y, int w, int h, int alpha)
-{
-    if (w <= 0 || h <= 0) return;
-    uint32_t c = mul_alpha(s->ish_color, alpha); if (!(c >> 24)) return;
-    int sp = s->ish_spread, bl = s->ish_blur;
-    int tt = sp + s->ish_y, tb = sp - s->ish_y, tlf = sp + s->ish_x, tr = sp - s->ish_x;
-    int maxd = wmax(wmax(tt, tb), wmax(tlf, tr)) + bl; if (maxd <= 0) return;
-    if (maxd > wmin(w, h) / 2 + 1) maxd = wmin(w, h) / 2 + 1;
-    uint32_t ca = c >> 24, rgb = c & 0xFFFFFF;
-    for (int d = 0; d < maxd; d++) {
-        int iw = w - 2 * d, ih = h - 2 * d; if (iw <= 0 || ih <= 0) break;
-        int at = ish_alpha(d, tt, bl), ab = ish_alpha(d, tb, bl), al = ish_alpha(d, tlf, bl), ar = ish_alpha(d, tr, bl);
-        if (at) fillr(P, x + d, y + d, iw, 1, ((ca * (uint32_t)at >> 8) << 24) | rgb);
-        if (ab && ih > 1) fillr(P, x + d, y + h - 1 - d, iw, 1, ((ca * (uint32_t)ab >> 8) << 24) | rgb);
-        if (al && ih > 2) fillr(P, x + d, y + d + 1, 1, ih - 2, ((ca * (uint32_t)al >> 8) << 24) | rgb);
-        if (ar && ih > 2 && iw > 1) fillr(P, x + w - 1 - d, y + d + 1, 1, ih - 2, ((ca * (uint32_t)ar >> 8) << 24) | rgb);
-    }
-}
 static uint32_t parse_hex_attr(const char *v)
 {
     if (!v) return 0xFF000000u;
@@ -2824,24 +2712,20 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
 static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_830_BUSCAR */
 static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
-    for (int i = 0; i < b->ndecos; i++) {
+    for (int i = 0; i < b->ndecos && !s_solo_texto; i++) {
         const struct wdeco *d = &b->decos[i]; const struct wstyle *s = d->st;
         int dx = x + d->x0, dy = y + d->y0, dw = d->x1 - d->x0, dh = d->y1 - d->y0;
         if (dy > P->cy1 || dy + dh < P->cy0) continue;
-        if (s->bg_color) rrect(P, dx, dy, dw, dh, s->radius, mul_alpha(s->bg_color, alpha));
-        if (s->has_grad) gradient(P, dx, dy, dw, dh, s->grad_a, s->grad_b, s->grad_dir, alpha);
-        if (s->bg_image) {   /* SOMA_347_NAVEGADOR_ICONOS: imagen de fondo de un elemento en linea (antes solo color y degradado) */
-            struct wbox tb; memset(&tb, 0, sizeof tb); tb.st = s;
-            tb.bt = s->border_style[0] ? s->border_w[0] : 0; tb.bb = s->border_style[2] ? s->border_w[2] : 0;
-            tb.bl = d->first && s->border_style[3] ? s->border_w[3] : 0; tb.br = d->last && s->border_style[1] ? s->border_w[1] : 0;
-            draw_bgimage(P, &tb, dx, dy, dw, dh, alpha);
-        }
-        for (int sd = 0; sd < 4; sd++) {
-            int wd = s->border_style[sd] ? s->border_w[sd] : 0; if (!wd) continue;
-            uint32_t c = mul_alpha(s->border_color[sd] == 1 ? s->color : s->border_color[sd], alpha);
-            if (sd == 0) fillr(P, dx, dy, dw, wd, c); else if (sd == 2) fillr(P, dx, dy + dh - wd, dw, wd, c);
-            else if (sd == 3 && d->first) fillr(P, dx, dy, wd, dh, c); else if (sd == 1 && d->last) fillr(P, dx + dw - wd, dy, wd, dh, c);
-        }
+        struct wbox tb; memset(&tb, 0, sizeof tb); tb.st = s; tb.w = dw; tb.h = dh;      /* SOMA_965: como cualquier caja */
+        tb.bt = s->border_style[0] ? s->border_w[0] : 0; tb.bb = s->border_style[2] ? s->border_w[2] : 0;
+        tb.bl = d->first && s->border_style[3] ? s->border_w[3] : 0; tb.br = d->last && s->border_style[1] ? s->border_w[1] : 0;
+        const int gb[4] = { tb.bt, tb.br, tb.bb, tb.bl };
+        if (s->som) pinta_sombras(P, s, dx, dy, dw, dh, gb, 0, alpha);
+        pinta_fondo(P, &tb, dx, dy, dw, dh, alpha);
+        if (s->fon && s->fon->c[s->fon->n - 1].clip == 3) fondo_texto(P, &tb, dx, dy, dw, dh, alpha, b, x, y, 1);
+        if (s->som) pinta_sombras(P, s, dx, dy, dw, dh, gb, 1, alpha);
+        draw_border(P, dx, dy, dw, dh, &tb, alpha);
+        if (s->ol_s) pinta_contorno(P, s, dx, dy, dw, dh, alpha);
     }
     /* SOMA_188: text-overflow: ellipsis (una linea) y -webkit-line-clamp (ultima linea visible) terminan en ... */
     const struct wstyle *bs = (b->st && !(b->flags & BF_ANON)) ? b->st : 0;
@@ -2853,12 +2737,12 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         if (nl <= bs->line_clamp) clamp_y = INT32_MIN;
     }
     for (int i = 0; i < b->nfrags; i++) {
-        const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y;
+        const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y; const uint32_t tc = tcol(s);
         if (f->y == done_y) continue;
         if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
-        if (f->node && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
-        if (f->node && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
+        if (f->node && !s_solo_texto && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
+        if (f->node && !s_solo_texto && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
         int last_on_line = i + 1 >= b->nfrags || b->frags[i + 1].y != f->y;
         if ((ell && f->x + f->w > limit) || (f->y == clamp_y && last_on_line)) {
             static const char E3[] = "\xE2\x80\xA6"; int fl2 = fontfl(s), ew = textw(s, E3, 3);
@@ -2866,26 +2750,26 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
             if (f->y == clamp_y && !(ell && f->x + f->w > limit) && f->x + f->w + ew <= limit) n2 = f->len;
             else while (n2 < f->len) { uint32_t nx = n2 + 1; while (nx < f->len && ((unsigned char)f->txt[nx] & 0xC0) == 0x80) nx++; if (textw(s, f->txt, nx) > room) break; n2 = nx; }
             while (n2 > 0 && f->txt[n2 - 1] == ' ') n2--;
-            int a8 = (int)(((s->color >> 24) * (uint32_t)alpha) / 255);
-            if (n2) wf_draw(x + f->x, by, f->txt, n2, s->font_px, s->color & 0xFFFFFF, fl2, a8);
+            int a8 = (int)(((tc >> 24) * (uint32_t)alpha) / 255);
+            if (n2) wf_draw(x + f->x, by, f->txt, n2, s->font_px, tc & 0xFFFFFF, fl2, a8);
             int tw2 = n2 ? textw(s, f->txt, n2) : 0;
-            wf_draw(x + f->x + tw2, by, E3, 3, s->font_px, s->color & 0xFFFFFF, fl2, a8);
-            if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, tw2 + ew, wmax(1, s->font_px / 14), mul_alpha(s->color, alpha));
+            wf_draw(x + f->x + tw2, by, E3, 3, s->font_px, tc & 0xFFFFFF, fl2, a8);
+            if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, tw2 + ew, wmax(1, s->font_px / 14), mul_alpha(tc, alpha));
             done_y = f->y; continue;
         }
         if (f->jsp > 0) {                                            /* SOMA_248_DOC: justificado: palabra a palabra */
-            int64_t pen = (int64_t)(x + f->x) * 64; uint32_t a = 0; int fl2 = fontfl(s), a8 = (int)(((s->color >> 24) * (uint32_t)alpha) / 255);
+            int64_t pen = (int64_t)(x + f->x) * 64; uint32_t a = 0; int fl2 = fontfl(s), a8 = (int)(((tc >> 24) * (uint32_t)alpha) / 255);
             while (a < f->len) {
                 uint32_t e = a; while (e < f->len && f->txt[e] != ' ') e++;
-                if (e > a) wf_draw((int32_t)(pen >> 6), by, f->txt + a, e - a, s->font_px, s->color & 0xFFFFFF, fl2, a8);
+                if (e > a) wf_draw((int32_t)(pen >> 6), by, f->txt + a, e - a, s->font_px, tc & 0xFFFFFF, fl2, a8);
                 uint32_t e2 = e < f->len ? e + 1 : e;
                 pen += (int64_t)wf_width64(f->txt + a, e2 - a, s->font_px, fl2 | WF_RAW | WF_WEB) + (e < f->len ? f->jsp : 0);
                 a = e2;
             }
         } else
-        wf_draw(x + f->x, by, f->txt, f->len, s->font_px, s->color & 0xFFFFFF, fontfl(s), (int)(((s->color >> 24) * (uint32_t)alpha) / 255));
+        wf_draw(x + f->x, by, f->txt, f->len, s->font_px, tc & 0xFFFFFF, fontfl(s), (int)(((tc >> 24) * (uint32_t)alpha) / 255));
         if (s->text_decor) {
-            int th = wmax(1, s->font_px / 14); uint32_t c = mul_alpha(s->color, alpha);
+            int th = wmax(1, s->font_px / 14); uint32_t c = mul_alpha(tc, alpha);
             if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, f->w, th, c);
             if (s->text_decor & 2) fillr(P, x + f->x, by - s->font_px * 3 / 10, f->w, th, c);
             if (s->text_decor & 4) fillr(P, x + f->x, by - wf_ascent(s->font_px), f->w, th, c);
@@ -2935,6 +2819,7 @@ static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int 
 }
 
 /* SOMA_181: posicionados relativos con z-index > 0 y sticky se pintan (y reciben el clic) por encima del resto del flujo de su padre */
+#define SOM_MAX(s) ((s)->som || (s)->ol_s ? 260 : 0)   /* SOMA_965: lo que una sombra o un contorno puede salirse */
 static int is_lifted(const struct wbox *c) { const struct wstyle *s = c->st; return s && !(c->flags & BF_ANON) && !wl181_off() && (s->position == P_STICKY || (s->position == P_RELATIVE && s->z_index > 0)); }
 static void paint_abs_list(struct wpt *P, struct wbox *cb, int x, int y, int alpha, int depth, int fixed_pass)
 {
@@ -2995,31 +2880,19 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     struct wpt save = *P; uint32_t save_bg = P->bg;
     int vis = !(s && !anon && s->visibility);
     /* SOMA_PARCHE_028_UI: overflow:hidden con border-radius -> el contenido (p. ej. la foto de una tarjeta) se recorta al arco */
-    uint32_t *rc_buf = 0; int rc_r = 0;
-    if (s && !anon && vis && s->radius > 0 && (s->overflow_x || s->overflow_y) && b != L->root && b->kind != BK_REPL && (b->first || b->items) &&
-        !(y > P->cy1 || y + b->h < P->cy0 || x > P->cx1 || x + b->w < P->cx0)) {
-        rc_r = wmin(wmin(s->radius, 48), wmin(b->w, b->h) / 2);
-        if (rc_r >= 2) { rc_buf = (uint32_t *)kmalloc((size_t)rc_r * rc_r * 16u); if (rc_buf && !fb_corners_save(x, y, b->w, b->h, rc_r, rc_buf)) { kfree(rc_buf); rc_buf = 0; } }
-    }
+    struct wrec rec; rec.px = 0;
     if (s && !anon && vis && b->kind != BK_TROW) {
         int skipbg = (b->node && (b->node == L->canvas_nodes[0]));
-        int onscreen = !(y > P->cy1 || y + b->h < P->cy0 || x > P->cx1 || x + b->w < P->cx0);
+        int onscreen = !s_solo_texto && !(y - SOM_MAX(s) > P->cy1 || y + b->h + SOM_MAX(s) < P->cy0 || x - SOM_MAX(s) > P->cx1 || x + b->w + SOM_MAX(s) < P->cx0);
         if (onscreen) {
             if (!skipbg) {
-                for (int k = 3; k >= 0; k--) if ((s->xsh_c[k] >> 24) && !wl181_off()) {   /* SOMA_188: sombras adicionales (la primera queda encima) */
-                    uint32_t sc = mul_alpha(s->xsh_c[k], a2);
-                    if (sc >> 24) fb_draw_box_shadow(x, y, b->w, b->h, s->radius, s->xsh_x[k], s->xsh_y[k], s->xsh_s[k], s->xsh_b[k], sc);
-                }
-                if (s->shadow_color >> 24) {       /* SOMA_PARCHE_028_UI: box-shadow */
-                    uint32_t sc = mul_alpha(s->shadow_color, a2);
-                    if (sc >> 24) fb_draw_box_shadow(x, y, b->w, b->h, s->radius, s->shadow_x, s->shadow_y, s->shadow_spread, s->shadow_blur, sc);
-                }
-                if (s->bg_color) rrect(P, x, y, b->w, b->h, s->radius, mul_alpha(s->bg_color, a2));
-                if (s->has_grad) gradient_r(P, x, y, b->w, b->h, s->grad_a, s->grad_b, s->grad_dir, a2, s->radius);
-                if (s->bg_image) draw_bgimage(P, b, x, y, b->w, b->h, a2);
+                const int gb[4] = { b->bt, b->br, b->bb, b->bl };           /* SOMA_965_PINTURA */
+                if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 0, a2);
+                pinta_fondo(P, b, x, y, b->w, b->h, a2);
+                if (s->fon && s->fon->c[s->fon->n - 1].clip == 3) fondo_texto(P, b, x, y, b->w, b->h, a2, b, ox, oy, 0);
+                if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 1, a2);
             }
             if (s->bg_color && (s->bg_color >> 24) == 255) P->bg = s->bg_color & 0xFFFFFF;
-            if (!skipbg && (s->ish_color >> 24)) paint_inset_shadow(P, s, x + b->bl, y + b->bt, b->w - b->bl - b->br, b->h - b->bt - b->bb, a2);
             draw_border(P, x, y, b->w, b->h, b, a2);
             /* SOMA_347: un <li> elemento de un contenedor flex o grid no lleva vineta (Chrome y Safari: ul{display:flex} quita los puntos) */
             if (s->display == D_LIST_ITEM && !(b->parent && (b->parent->kind == BK_FLEX || b->parent->kind == BK_GRID) && !wl181_off())) paint_marker(P, b, x, y, a2);
@@ -3032,17 +2905,17 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
                 }
             }
         }
-    } else if (b->kind == BK_TROW && s && !anon && vis) {
+    } else if (b->kind == BK_TROW && s && !anon && vis && !s_solo_texto) {
         const struct wstyle *gs = (b->node && b->node->parent && b->node->parent->st && b->node->parent->st->display == D_TABLE_GROUP) ? b->node->parent->st : 0;
         if (gs && gs->bg_color) fillr(P, x, y, b->w, b->h, mul_alpha(gs->bg_color, a2));
         if (s->bg_color) fillr(P, x, y, b->w, b->h, mul_alpha(s->bg_color, a2));
     }
     if (s && !anon && (s->overflow_x || s->overflow_y) && b != L->root) {
         clip_isect(P, x + b->bl, y + b->bt, b->w - b->bl - b->br, b->h - b->bt - b->bb);
-        if (s->radius > 0 && 0) {}
+        if (s->radius > 0 && vis && b->kind != BK_REPL && (b->first || b->items || b->abs_chain) && P->cx0 < P->cx1 && P->cy0 < P->cy1) (void)rec_mete(&rec, b, x, y);
     }
     int bsc = box_scroll(b); int y0 = y; y -= bsc;   /* SOMA_181: el contenido sube al desplazar */
-    if (b->kind == BK_REPL) { if (vis) paint_ctl(P, b, x, y, a2); }
+    if (b->kind == BK_REPL) { if (vis && !s_solo_texto) paint_ctl(P, b, x, y, a2); }
     else {
         for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT)) && !is_lifted(c)) paint_box(P, c, x, y, a2, depth + 1);
         for (struct wbox *c = b->first; c; c = c->next) if ((c->flags & BF_FLOAT) && !(c->flags & BF_ABS)) paint_box(P, c, x, y, a2, depth + 1);
@@ -3061,7 +2934,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
         fillr(P, x + b->w - b->br - 7, by, 5, bh, 0x66808080u);
     }
     *P = save; P->bg = save_bg; clip_apply(P);
-    if (rc_buf) { fb_corners_restore(x, y, b->w, b->h, rc_r, rc_buf); kfree(rc_buf); }
+    if (rec.px) rec_saca(&rec);
+    if (s && !anon && vis && s->ol_s && !s_solo_texto && b->kind != BK_TROW) pinta_contorno(P, s, x, y, b->w, b->h, a2);
 }
 
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y)
@@ -3075,6 +2949,16 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
     clip_apply(&P);
     uint32_t cbg = L->canvas_bg ? L->canvas_bg : 0xFFFFFFFFu;
     fillr(&P, sx, sy, sw, sh, 0xFF000000u | cbg); P.bg = cbg & 0xFFFFFF;
+    {   /* SOMA_965: degradado o imagen del fondo de la pagina (de <html> o, si no tiene, de <body>) */
+        const struct wnode *q = L->canvas_nodes[0]; const struct wbox *hb = L->d && L->d->html && L->d->html->box ? L->d->html->box : L->root;
+        if (q && q->st && (q->st->fon || q->st->bg_image) && !wl181_off()) {
+            static struct wbox B; static struct wstyle S; memset(&B, 0, sizeof B); S = *q->st; S.radius = 0; S.bg_color = 0; B.st = &S; B.w = hb->w > 0 ? hb->w : sw; B.h = hb->h > 0 ? hb->h : sh;
+            s_lienzo.hay = 1; s_lienzo.x0 = sx; s_lienzo.y0 = sy; s_lienzo.x1 = sx + sw; s_lienzo.y1 = sy + sh;
+            if (S.fon) { for (int i = (int)S.fon->n - 1; i >= 0; i--) if (S.fon->c[i].tipo > WF_URL) fondo_capa(&P, &B, &S.fon->c[i], sx - scroll_x, sy - scroll_y, B.w, B.h, 255); else if (S.fon->c[i].tipo == WF_URL) fondo_capa(&P, &B, &S.fon->c[i], sx - scroll_x, sy - scroll_y, B.w, wmax(B.h, sh + scroll_y), 255); }
+            else draw_bgimage(&P, &B, sx - scroll_x, sy - scroll_y, B.w, wmax(B.h, sh + scroll_y), 255);
+            s_lienzo.hay = 0; clip_apply(&P);
+        }
+    }
     L->painting = 1; paint_box(&P, L->root, sx - scroll_x, sy - scroll_y, 255, 0); L->painting = 0;   /* SOMA_188 */
     fb_set_clip(ocx0, ocy0, ocx1 - ocx0, ocy1 - ocy0);
 }

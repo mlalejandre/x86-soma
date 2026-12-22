@@ -72,6 +72,13 @@ for f in sorted((R / "tests/web").glob("[0-9]*.html")):
         o = subprocess.run(["node", "-e", js, B + f.name + "?otro=%d" % srv2.server_port], capture_output=True, text=True, cwd=os.environ.get("SOMA_PUPPETEER", ".")); o = o.stdout + o.stderr[-400:]
     else: o = motor(f.name, "-q", "-t", ms, "-f", "!(window.PEND_ > 0)", "-e", "fin()")
     di(o.strip().startswith("BIEN") or "\nBIEN " in o, f.name, o.strip()[:1500])
+    px = re.search(r"<!--\s*pixeles ([^>]*)-->", t)          # SOMA_965: colores que da Chrome en unos puntos (x,y,rrggbb): SOMA, casi iguales
+    if px and "--chrome" not in sys.argv:
+        ppm = R / "build/banco/pixeles.ppm"; ppm.parent.mkdir(parents=True, exist_ok=True); motor(f.name, "-q", "-t", ms, "-o", str(ppm)); d = ppm.read_bytes(); w, h = map(int, d[:40].split()[1:3]); b = d[-w * h * 3:]; m = []
+        for x, y, c in re.findall(r"(\d+),(\d+),([0-9a-f]{6})", px[1]):
+            i = (int(y) * w + int(x)) * 3; q = b[i:i + 3]
+            if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
+        di(not m, f.name + " (pixeles)", "\n  ".join(m))
 di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
 if not arg or arg[0] in "959":
     d = motor("959_diagnostico.html", "-q", "-D")

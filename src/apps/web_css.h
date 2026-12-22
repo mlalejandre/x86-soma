@@ -38,6 +38,17 @@ enum { TF_MUEVE = 1, TF_ESCALA, TF_GIRA, TF_GIRAX, TF_GIRAY, TF_SESGA, TF_MATRIZ
 struct wtfop { uint8_t op; struct wlen x, y; int32_t v[6]; };
 struct wtf { struct wtf *sig; uint8_t n; struct wtfop op[TF_MAX]; };
 struct wmat { int64_t a, b, c, d, e, f; int dorso; };           /* x' = a x + c y + e; y' = b x + d y + f (Q16); dorso: se ve por detras */
+/* SOMA_965_PINTURA (web_pintura.inc, web_fondo.inc): capas de background, sombras. Longitudes con pct en 1/100 % y px */
+enum { WF_NADA = 0, WF_URL, WF_LINEAL, WF_RADIAL, WF_CONICO };
+#define WF_COL 24
+#define WF_CAPAS 8
+#define WF_SOM 8
+struct wfcol { uint32_t c; struct wlen p; uint8_t hay, sug; };       /* hay: con posicion; sug: solo un punto medio */
+struct wfcapa { uint8_t tipo, norep, modo, clip, ori, fija, repite, lado, circ, ext, n; const char *url; uint32_t cc; int32_t ang;   /* norep: bit0 x, bit1 y; modo: 0 auto, 1 cover, 2 contain, 3 medidas; clip y ori: 0 borde, 1 relleno, 2 contenido, 3 texto */
+    struct wlen rx, ry, cx, cy, px, py, sw, sh; struct wfcol col[WF_COL]; };
+struct wfondo { uint32_t n; struct wfcapa c[WF_CAPAS]; };              /* la primera va encima */
+struct wsombra { uint32_t c; int16_t x, y, b, e; uint8_t dentro; };
+struct wsombras { uint32_t n; struct wsombra s[WF_SOM]; };
 struct wstyle {
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
@@ -96,6 +107,10 @@ struct wstyle {
     /* SOMA_964_ANIMACIONES: las listas de transition (propiedad, duracion, curva, retardo) y de animation (nombre, duracion, curva,
      * retardo, repeticiones, sentido, relleno, estado) como textos; 0 = no puesto */
     const char *tr[4], *an[8];
+    /* SOMA_965_PINTURA: background-image, -position, -size, -repeat, -attachment, -origin y -clip como textos; lo que sale de ahi; las sombras;
+     * las esquinas ([horizontal, vertical][arriba izq., arriba der., abajo der., abajo izq.]) y outline */
+    const char *fo[7]; const struct wfondo *fon; const struct wsombras *som; struct wlen rad[2][4];
+    int16_t ol_w, ol_off; uint8_t ol_s; uint32_t ol_c, tfill; uint8_t tfill_hay;   /* tfill: -webkit-text-fill-color (se hereda) */
     uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
@@ -158,6 +173,7 @@ int wc_hover_affects(struct wcss *c, struct wnode *old_hover, struct wnode *new_
 void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 int wc_tf_matriz(const struct wstyle *s, int w, int h, int origen, struct wmat *o);   /* SOMA_963: 0 = identidad */
+int64_t wc_seno(int64_t g); int64_t wc_atan2(int64_t y, int64_t x);   /* 1/1000 de grado; Q16 */
 int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);
 int wc_line_px(const struct wstyle *s);

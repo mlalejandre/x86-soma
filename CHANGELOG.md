@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_964_ANIMACIONES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_965_PINTURA -->
+### Fondos, bordes y sombras como en Safari (965)
+- Los degradados salen como los pensó quien hizo la página: varios colores, en ángulo, radiales y cónicos. Antes se quedaban en dos colores, en vertical u horizontal.
+- La rueda de carga más habitual (un anillo con un trozo de otro color) ya se ve; antes era un anillo liso.
+- Sombras suaves de verdad, titulares con letras en degradado, tarjetas con esquinas distintas, cuadrículas y rayas de fondo, y el contorno que marca dónde está el foco.
+- El fondo degradado de la página entera ya se dibuja.
+- Prueba: `tests/web/965_pintura.html` compara 70 puntos con los colores que da Chrome.
+- Detalle: `docs/PARCHE_965_PINTURA.md`.
+
+<!-- SOMA_964_ANIMACIONES -->
 ### Las páginas se mueven (964)
 - Las transiciones y animaciones de las páginas se ven: ruedas de carga, menús que se despliegan, avisos que entran y salen, botones que cambian de color poco a poco. Antes todo saltaba de golpe al final.
 - Funcionan también las que se hacen desde JavaScript (`element.animate()`), que son las que usan muchas aplicaciones web modernas.

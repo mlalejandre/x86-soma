@@ -548,6 +548,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
 - **963** lo que se pinta girado o en grupo pasa por `web_capas.inc` (`fb_capa_mete`/`fb_capa_saca`, que se anidan). El banco
   (`motor.sh`) pinta con `drivers/fb.c`: sus capturas son las de SOMA.  <!-- SOMA_963_TRANSFORMA -->
+- **965** fondos, bordes, esquinas y sombras se dibujan en `web_fondo.inc` (por filas, con `fb_mezcla_pre`); lo que se lee de
+  la hoja, en `web_pintura.inc` (`st->fo` son los textos, `st->fon` lo ya convertido). Una prueba de dibujo se hace con `<!--
+  pixeles x,y,rrggbb -->` en su página de `tests/web`, con los colores que da Chrome.  <!-- SOMA_965_PINTURA -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

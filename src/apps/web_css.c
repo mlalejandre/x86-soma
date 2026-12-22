@@ -341,7 +341,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(BACKGROUND_SIZE,"background-size") X(BACKGROUND_POSITION,"background-position") X(BORDER_COLLAPSE,"border-collapse") X(BORDER_SPACING,"border-spacing") \
  X(CURSOR,"cursor") X(TOP_LEFT_RADIUS,"border-top-left-radius") X(TOP_RIGHT_RADIUS,"border-top-right-radius") X(BOTTOM_LEFT_RADIUS,"border-bottom-left-radius") \
  X(BOTTOM_RIGHT_RADIUS,"border-bottom-right-radius") X(PLACE_ITEMS,"place-items") X(INSET_BLOCK_START,"inset-block-start") X(MARGIN_INLINE,"margin-inline") \
- X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") \
+ X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") X(BACKGROUND_POSITION_Y,"background-position-y") X(BACKGROUND_ATTACHMENT,"background-attachment") X(BACKGROUND_ORIGIN,"background-origin") X(BACKGROUND_CLIP,"background-clip") X(OUTLINE,"outline") X(OUTLINE_WIDTH,"outline-width") X(OUTLINE_STYLE,"outline-style") X(OUTLINE_COLOR,"outline-color") X(OUTLINE_OFFSET,"outline-offset") X(TEXT_FILL,"text-fill-color") \
  X(BOX_SHADOW,"box-shadow") \
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
@@ -399,6 +399,7 @@ struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origi
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
     struct wmq *mq; int nmq, capmq, ini;
+    void *fns[128], *fks[128], *sns[128]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i;   /* SOMA_965 */
     struct wkfs *kfs; struct wgx *gx_mz[64]; unsigned gx_i; void (*anima)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini); void *anima_ud;   /* SOMA_964: @keyframes y quien anima (web_anim.inc) */
     struct wtf *tfs[256]; void *txs[256];                         /* SOMA_963: listas de transformaciones y textos ya guardados (en la arena del documento) */
     struct wdoc *d;
@@ -812,7 +813,11 @@ static int parse_tracks(struct actx *a, const char *v, uint32_t vl, struct wlen 
 }
 static struct wgx *gx_of(struct actx *a, struct wstyle *st);
 #include "web_transf.inc"   /* SOMA_963_TRANSFORMA */
+int64_t wc_seno(int64_t g) { return q_sen(g); }
+int64_t wc_atan2(int64_t y, int64_t x) { return q_atan2(y, x); }   /* 1/1000 de grado */
 static void an_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, int an);   /* SOMA_964: web_mueve.inc */
+static const char *lista_i(const char *l, int i, uint32_t *n);
+#include "web_pintura.inc"   /* SOMA_965_PINTURA */
 static void apply_grid_cols(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
 {
     int am = 0;
@@ -894,7 +899,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_STROKE_WIDTH: st->svg_sw = par->svg_sw; return;
             case PR_TEXT_DECORATION: case PR_TEXT_DECORATION_LINE: st->text_decor = par->text_decor; return;
             case PR_VERTICAL_ALIGN: st->vertical_align = par->vertical_align; return;
-            case PR_BORDER_RADIUS: st->radius = par->radius; return;
+            case PR_BORDER_RADIUS: st->radius = par->radius; memcpy(st->rad, par->rad, sizeof st->rad); return;
             case PR_OPACITY: st->opacity = par->opacity; return;
             case PR_OVERFLOW: st->overflow_x = par->overflow_x; st->overflow_y = par->overflow_y; return;
             case PR_OVERFLOW_X: st->overflow_x = par->overflow_x; return;
@@ -931,12 +936,16 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_MAX_HEIGHT) { st->max_h.kind = LK_NONE; return; }
         if (prop == PR_MIN_WIDTH) { st->min_w.kind = LK_VAL; st->min_w.px = st->min_w.pct = 0; return; }
         if (prop == PR_MIN_HEIGHT) { st->min_h.kind = LK_VAL; st->min_h.px = st->min_h.pct = 0; return; }
-        if (prop == PR_BORDER_RADIUS) { st->radius = 0; return; }
+        if (prop == PR_BORDER_RADIUS) { st->radius = 0; memset(st->rad, 0, sizeof st->rad); for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL; return; }
+        if (prop == PR_BOX_SHADOW) { st->som = 0; st->shadow_color = st->ish_color = 0; for (int i = 0; i < 4; i++) st->xsh_c[i] = 0; return; }
+        if (prop == PR_BACKGROUND_IMAGE) { st->bg_image = 0; st->has_grad = 0; st->fo[FO_IMG] = 0; return; }
+        if (prop == PR_OUTLINE || prop == PR_OUTLINE_STYLE) { st->ol_s = 0; return; }
+        if (prop == PR_TEXT_FILL) { st->tfill_hay = 0; return; }
         if (prop == PR_TEXT_DECORATION || prop == PR_TEXT_DECORATION_LINE) { st->text_decor = 0; return; }
         if (prop == PR_FLOAT) { st->floating = FL_NONE; return; }
         if (prop == PR_OVERFLOW) { st->overflow_x = st->overflow_y = 0; return; }
         if (prop == PR_Z_INDEX) { st->z_index = 0; return; }
-        if (prop == PR_BACKGROUND_COLOR || prop == PR_BACKGROUND) { st->bg_color = 0; if (prop == PR_BACKGROUND) { st->bg_image = 0; st->has_grad = 0; } return; }
+        if (prop == PR_BACKGROUND_COLOR || prop == PR_BACKGROUND) { st->bg_color = 0; if (prop == PR_BACKGROUND) { st->bg_image = 0; st->has_grad = 0; memset(st->fo, 0, sizeof st->fo); } return; }
         if (prop == PR_WIDTH) { st->width.kind = LK_AUTO; return; } if (prop == PR_HEIGHT) { st->height.kind = LK_AUTO; return; }
         if (prop == PR_DISPLAY) { st->display = D_INLINE; return; }
         if (prop == PR_COLOR) { st->color = 0xFF000000u; return; }
@@ -1046,8 +1055,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         for (int i = 0; i < 4; i++) { if (prop == PR_BORDER_COLOR) st->border_color[i] = bc[i]; else if (i == prop - PR_BORDER_TOP_COLOR) st->border_color[i] = bc[0]; }
         return; }
     case PR_BORDER_RADIUS: case PR_TOP_LEFT_RADIUS: case PR_TOP_RIGHT_RADIUS: case PR_BOTTOM_LEFT_RADIUS: case PR_BOTTOM_RIGHT_RADIUS: {
-        const char *p = next_tok(v, v + vl, &ts, &tl); (void)p;
-        if (parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL) { int r = l.px; if (l.pct >= 4900) r = 999; if (r > 999) r = 999; if (r < 0) r = 0; if (prop == PR_BORDER_RADIUS || r > st->radius) st->radius = (int16_t)r; }
+        ra_lee(a, st, prop == PR_BORDER_RADIUS ? -1 : prop == PR_TOP_LEFT_RADIUS ? 0 : prop == PR_TOP_RIGHT_RADIUS ? 1 : prop == PR_BOTTOM_RIGHT_RADIUS ? 2 : 3, v, vl);   /* SOMA_965 */
         return; }
     case PR_OPACITY: { char b[16]; if (vl >= sizeof(b)) return; memcpy(b, v, vl); b[vl] = 0; const char *q = b; int32_t nv; if (!parse_num(&q, &nv)) return;
         if (*q == '%') nv *= 10;
@@ -1152,20 +1160,25 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         return; }
     case PR_BACKGROUND: {
         st->bg_color = 0; st->bg_image = 0; st->has_grad = 0; st->bg_repeat = 0; st->bg_size_mode = 0; st->bg_pos_x = 0; st->bg_pos_y = 0; st->bg_off_x = st->bg_off_y = 0;
-        apply_bg_geometry(a, st, v, vl, 1, 0);
+        fo_corta(a, st, v, vl); apply_bg_geometry(a, st, v, vl, 1, 0);
+        if (!(st->bg_color >> 24)) { const char *q = v, *s, *t; while ((q = parte_coma(q, v + vl, &s, &t))) { if (q > v + vl) { const char *r = s; while ((r = next_tok(r, t, &ts, &tl))) { uint32_t c = tok_color(ts, tl, st->color, &ok); if (ok) st->bg_color = c; } } } }   /* SOMA_965: el color va en la ultima capa */
         return; }
     case PR_BACKGROUND_COLOR: { uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) st->bg_color = c; return; }
-    case PR_BACKGROUND_IMAGE: { st->bg_image = 0; st->has_grad = 0; const char *p = v, *e = v + vl; while ((p = next_tok(p, e, &ts, &tl))) { if (ts[0] != ',') apply_bg_token(a, st, ts, tl, a->c); } return; }
-    case PR_BACKGROUND_REPEAT: { const char *p = v, *e = v + vl; int rx = -1, ry = -1;
+    case PR_BACKGROUND_ATTACHMENT: st->fo[FO_ATT] = css_guarda(a->c, v, vl); return;
+    case PR_BACKGROUND_ORIGIN: st->fo[FO_ORI] = css_guarda(a->c, v, vl); return;
+    case PR_BACKGROUND_CLIP: st->fo[FO_CLIP] = css_guarda(a->c, v, vl); return;
+    case PR_BACKGROUND_IMAGE: { st->fo[FO_IMG] = is_kw(v, vl, "none") ? 0 : css_guarda(a->c, v, vl); st->bg_image = 0; st->has_grad = 0; const char *p = v, *e = v + vl; while ((p = next_tok(p, e, &ts, &tl))) { if (ts[0] != ',') apply_bg_token(a, st, ts, tl, a->c); } return; }
+    case PR_BACKGROUND_REPEAT: { st->fo[FO_REP] = css_guarda(a->c, v, vl); const char *p = v, *e = v + vl; int rx = -1, ry = -1;
         while ((p = next_tok(p, e, &ts, &tl))) {
             if (is_kw(ts, tl, "repeat-x")) { rx = 1; ry = 0; } else if (is_kw(ts, tl, "repeat-y")) { rx = 0; ry = 1; } else if (is_kw(ts, tl, "no-repeat")) { if (rx < 0) rx = 0; else ry = 0; if (ry < 0) ry = 0; }
             else if (is_kw(ts, tl, "repeat") || is_kw(ts, tl, "round") || is_kw(ts, tl, "space")) { if (rx < 0) rx = 1; else ry = 1; if (ry < 0) ry = 1; }
         }
         if (rx >= 0) st->bg_repeat = (uint8_t)(rx && ry ? 0 : rx ? 1 : ry ? 2 : 3);
         return; }
-    case PR_BACKGROUND_SIZE: apply_bg_geometry(a, st, v, vl, 0, 1); return;
-    case PR_BACKGROUND_POSITION: st->bg_off_x = st->bg_off_y = 0; apply_bg_geometry(a, st, v, vl, 0, 0); return;
-    case PR_BACKGROUND_POSITION_X: { struct bgpt pt[1]; const char *p = next_tok(v, v + vl, &ts, &tl); if (p) { int kw = bg_kw_of(ts, tl); pt[0].kw = (uint8_t)kw; pt[0].has_len = 0;
+    case PR_BACKGROUND_SIZE: st->fo[FO_SIZE] = css_guarda(a->c, v, vl); apply_bg_geometry(a, st, v, vl, 0, 1); return;
+    case PR_BACKGROUND_POSITION: st->fo[FO_POS] = css_guarda(a->c, v, vl); st->bg_off_x = st->bg_off_y = 0; apply_bg_geometry(a, st, v, vl, 0, 0); return;
+    case PR_BACKGROUND_POSITION_Y: { const char *o = st->fo[FO_POS]; uint32_t n = 0; while (o && o[n] && o[n] != ' ' && o[n] != ',') n++; struct wb b = {0}; if (n) wb_addn(&b, o, n); else wb_add(&b, "0%"); wb_addc(&b, ' '); wb_addn(&b, v, vl); const char *g = css_guarda(a->c, b.p ? b.p : "", b.len); wb_free(&b); struct wdecl d; memset(&d, 0, sizeof d); if (g) { st->fo[FO_POS] = g; st->bg_off_x = st->bg_off_y = 0; apply_bg_geometry(a, st, g, wu_strlen(g), 0, 0); } return; }
+    case PR_BACKGROUND_POSITION_X: { { const char *o = st->fo[FO_POS]; while (o && *o && *o != ' ') o++; struct wb b = {0}; wb_addn(&b, v, vl); wb_add(&b, o && *o ? o : " 0%"); st->fo[FO_POS] = css_guarda(a->c, b.p, b.len); wb_free(&b); } struct bgpt pt[1]; const char *p = next_tok(v, v + vl, &ts, &tl); if (p) { int kw = bg_kw_of(ts, tl); pt[0].kw = (uint8_t)kw; pt[0].has_len = 0;
             if (!kw && parse_len(ts, tl, &a->lc, &l, 1) && l.kind == LK_VAL) { pt[0].has_len = 1; pt[0].len = l; }
             int xp, xo; bg_axis(&pt[0], &xp, &xo); st->bg_pos_x = (int16_t)xp; st->bg_off_x = (int16_t)xo; } return; }
     case PR_TRANSFORM: case PR_TRANSLATE: case PR_ROTATE: case PR_SCALE: {   /* SOMA_963_TRANSFORMA */
@@ -1244,6 +1257,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_STROKE_WIDTH: { char b[24]; uint32_t n = vl < 23 ? vl : 23; memcpy(b, v, n); b[n] = 0; int w = 0, frac = 0, d = 0; const char *q = b; while (*q >= '0' && *q <= '9') w = w * 10 + (*q++ - '0'); if (*q == '.') { q++; while (*q >= '0' && *q <= '9' && d < 2) { frac = frac * 10 + (*q++ - '0'); d++; } } while (d < 2) { frac *= 10; d++; } st->svg_sw = (int16_t)(w * 100 + frac); if (!st->svg_sw) st->svg_sw = 1; return; }
     case PR_BOX_SHADOW: {
         /* SOMA_PARCHE_028_UI: primera sombra exterior de la lista. SOMA_188: y la primera interior ("inset") */
+        so_lee(a, st, v, vl);   /* SOMA_965: la lista entera, para pintar */
         const char *p = v, *e = v + vl; int nl = 0, vals[4] = { 0, 0, 0, 0 }, inset = 0, got = 0, have_out = 0, have_in = 0; uint32_t col = 0x59000000u;
         st->shadow_color = 0; st->ish_color = 0; st->xsh_c[0] = st->xsh_c[1] = st->xsh_c[2] = st->xsh_c[3] = 0; int nxsh = 0;
         for (;;) {
@@ -1269,6 +1283,20 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             if (nl < 4 && parse_len(ts, tl, &a->lc, &l, 1) && l.kind == LK_VAL) { vals[nl++] = l.px; got = 1; }
         }
         return; }
+    /* SOMA_965_PINTURA */
+    case PR_OUTLINE: case PR_OUTLINE_STYLE: case PR_OUTLINE_WIDTH: case PR_OUTLINE_COLOR: {
+        const char *p = v, *e = v + vl; if (prop == PR_OUTLINE) { st->ol_w = (int16_t)WZ(3); st->ol_s = 0; st->ol_c = 1; }
+        while ((p = next_tok(p, e, &ts, &tl))) {
+            int bs = border_style_of(ts, tl); if (is_kw(ts, tl, "auto")) { st->ol_s = 1; if (prop == PR_OUTLINE) st->ol_c = 0xFF1A73E8u; continue; }
+            if (bs >= 0) { st->ol_s = (uint8_t)bs; continue; }
+            if (is_kw(ts, tl, "thin")) { st->ol_w = 1; continue; }
+            if (is_kw(ts, tl, "medium")) { st->ol_w = 3; continue; }
+            if (is_kw(ts, tl, "thick")) { st->ol_w = 5; continue; }
+            uint32_t c = tok_color(ts, tl, st->color, &ok); if (ok) { st->ol_c = c; continue; }
+            if (parse_len(ts, tl, &a->lc, &l, 0) && l.kind == LK_VAL && l.px >= 0) st->ol_w = (int16_t)(l.px > 200 ? 200 : l.px); }
+        return; }
+    case PR_OUTLINE_OFFSET: if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) st->ol_off = (int16_t)(l.px > 500 ? 500 : l.px < -500 ? -500 : l.px); return;
+    case PR_TEXT_FILL: { if (is_kw(v, vl, "currentcolor")) { st->tfill_hay = 0; return; } uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) { st->tfill = c; st->tfill_hay = 1; } return; }
     default: break;
     }
     (void)cname; (void)cnl;
@@ -2308,6 +2336,8 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->vars = par->vars; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
+    for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */
+    st->ol_w = (int16_t)WZ(3); st->ol_c = 1; st->tfill = par->tfill; st->tfill_hay = par->tfill_hay;
 }
 
 /* SOMA_PARCHE_028_UI: busqueda acotada a [h, h+hl). Los valores de las declaraciones apuntan DENTRO del texto de la hoja
@@ -2612,7 +2642,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     }
     pst->pse[0] = pst->pse[1] = 0;
     font_resolve(c, pst);        /* SOMA_348_FUENTES_WEB */
-    tf_fija(pst);
+    tf_fija(pst); fo_fija(&a, pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
@@ -2736,10 +2766,10 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
-    tf_fija(st);
+    tf_fija(st); fo_fija(&a, st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
-        if (nini) { static struct wstyle I; I = *st; sort_rules(ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); c->anima(c->anima_ud, n, st, par, &I); }
+        if (nini) { static struct wstyle I; I = *st; sort_rules(ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }
         else c->anima(c->anima_ud, n, st, par, 0);
     }
     counters_after_cascade(c);   /* SOMA_188 */

@@ -1984,6 +1984,12 @@ static void fmt_len188(const struct wlen *l, int base, const char *autov, char *
     fmt_px(l->px + (l->pct && base > 0 ? (int)((int64_t)base * l->pct / 10000) : 0), out, max);
 }
 static int side188(const char *q) { return wu_startsi(q, "top") ? 0 : wu_startsi(q, "right") ? 1 : wu_startsi(q, "bottom") ? 2 : wu_startsi(q, "left") ? 3 : -1; }
+/* SOMA_965: una lista de CSS tal como se escribio, separada por ", " */
+static int lista188(const char *l, char *out, uint32_t max)
+{
+    uint32_t k = 0; int d = 0; char q = 0; for (; *l && k + 3 < max; l++) { if (q) { if (*l == q) q = 0; } else if (*l == '"' || *l == '\'') q = *l; else if (*l == '(') d++; else if (*l == ')') d--; if (wu_isspace(*l) && !q && k && (out[k - 1] == ' ' || out[k - 1] == '(')) continue; out[k++] = *l; if (*l == ',' && !q) out[k++] = ' '; }
+    out[k] = 0; return 0;
+}
 static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyle *s, const char *prop, char *out, uint32_t max)
 {
     (void)p;
@@ -2034,11 +2040,19 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "writing-mode")) { wu_copy(out, "horizontal-tb", max); return 0; }
     if (wu_streq(prop, "content")) { wu_copy(out, "normal", max); return 0; }
     if (wu_streq(prop, "user-select") || wu_streq(prop, "-webkit-user-select")) { wu_copy(out, "auto", max); return 0; }
-    if (wu_streq(prop, "outline-style")) { wu_copy(out, "none", max); return 0; }
     if (wu_streq(prop, "background-image")) {
+        if (s->fo[0] && (s->fon || !s->bg_image)) return lista188(s->fo[0], out, max);   /* SOMA_965 */
         if (!s->bg_image) { wu_copy(out, "none", max); return 0; }
         struct wb b = {0}; wb_add(&b, "url(\""); wb_add(&b, s->bg_image); wb_add(&b, "\")"); wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
-    if (wu_streq(prop, "border-radius") || (wu_startsi(prop, "border-") && wu_find(prop, "-radius"))) { fmt_px(s->radius, out, max); return 0; }
+    {   static const char *const FO[] = { "background-position", "background-size", "background-repeat", "background-attachment", "background-origin", "background-clip" }, *const FD0[] = { "0% 0%", "auto", "repeat", "scroll", "padding-box", "border-box" };
+        for (int i = 0; i < 6; i++) if (wu_streq(prop, FO[i])) return lista188(s->fo[i + 1] ? s->fo[i + 1] : FD0[i], out, max);
+        static const char *const RA[] = { "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" };
+        for (int i = 0; i < 4; i++) if (wu_streq(prop, RA[i])) { fmt_len188(&s->rad[0][i], -1, "0px", out, max); return 0; } }
+    if (wu_streq(prop, "border-radius")) {
+        int ig = 1; for (int i = 1; i < 4; i++) if (s->rad[0][i].px != s->rad[0][0].px || s->rad[0][i].pct != s->rad[0][0].pct) ig = 0;
+        uint32_t k = 0; for (int i = 0; i < (ig ? 1 : 4); i++) { char t[24]; fmt_len188(&s->rad[0][i], -1, "0px", t, sizeof t); if (k && k + 1 < max) out[k++] = ' '; k += wu_copy(out + k, t, max - k); } return 0; }
+    if (wu_streq(prop, "outline-style")) { wu_copy(out, s->ol_s ? BS[s->ol_s & 3] : "none", max); return 0; }
+    if (wu_streq(prop, "outline-width")) { fmt_px(s->ol_s ? s->ol_w : 0, out, max); return 0; }
     if (wu_startsi(prop, "border-") && (wu_find(prop, "-style") || wu_find(prop, "-color"))) {
         int i = side188(prop + 7); if (i < 0) i = 0;
         if (wu_find(prop, "-style")) wu_copy(out, s->border_style[i] < 6 ? BS[s->border_style[i]] : "solid", max);

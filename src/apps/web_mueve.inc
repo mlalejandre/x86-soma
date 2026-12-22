@@ -63,6 +63,39 @@ static const struct wtf *mz_tf(struct wcss *c, const struct wtf *a, const struct
     r.n = 3; r.op[0].op = TF_MUEVE; tf_px(&r.op[0].x, (int)(mz_n(d[0][0], d[1][0], k) >> 16)); tf_px(&r.op[0].y, (int)(mz_n(d[0][1], d[1][1], k) >> 16)); r.op[1].op = TF_GIRA; r.op[1].v[0] = (int32_t)mz_n(d[0][2], d[1][2], k); r.op[2].op = TF_ESCALA; r.op[2].v[0] = (int32_t)mz_n(d[0][3], d[1][3], k); r.op[2].v[1] = (int32_t)mz_n(d[0][4], d[1][4], k);
     return tf_guarda(c, &r);
 }
+/* SOMA_965: sombras una a una (la que falta, transparente) y fondos con las mismas capas (las posiciones, los tamanos y los colores) */
+static const struct wsombras *mz_som(struct wcss *c, const struct wsombras *a, const struct wsombras *b, int64_t k)
+{
+    static const struct wsombras vacia; if (a == b || k <= 0) return a;
+    if (k == Q1) return b;
+    if (!a) a = &vacia;
+    if (!b) b = &vacia;
+    struct wsombras **s = &c->so_mz[c->mz_i++ & 63]; if (!*s) *s = (struct wsombras *)wa_alloc(&c->d->ar, sizeof **s);
+    struct wsombras *o = *s; if (!o) return b;
+    memset(o, 0, sizeof *o); o->n = a->n > b->n ? a->n : b->n;
+    for (uint32_t i = 0; i < o->n; i++) {
+        struct wsombra x, y; if (i < a->n) x = a->s[i]; else { memset(&x, 0, sizeof x); x.dentro = b->s[i].dentro; } if (i < b->n) y = b->s[i]; else { memset(&y, 0, sizeof y); y.dentro = x.dentro; }
+        if (x.dentro != y.dentro) { o->s[i] = k < 32768 ? x : y; continue; }
+        o->s[i].dentro = x.dentro; o->s[i].c = mz_color(x.c, y.c, k); o->s[i].x = (int16_t)mz_n(x.x, y.x, k); o->s[i].y = (int16_t)mz_n(x.y, y.y, k); o->s[i].b = (int16_t)mz_n(x.b, y.b, k); if (o->s[i].b < 0) o->s[i].b = 0; o->s[i].e = (int16_t)mz_n(x.e, y.e, k);
+    }
+    return o;
+}
+static int fon_igual(const struct wfondo *a, const struct wfondo *b, int col)   /* las mismas capas, salvo posicion y tamano (y colores si col) */
+{
+    if (!a || !b || a->n != b->n) return 0;
+    for (uint32_t i = 0; i < a->n; i++) { const struct wfcapa *x = &a->c[i], *y = &b->c[i]; if (x->tipo != y->tipo || x->n != y->n || x->url != y->url || x->clip != y->clip || x->repite != y->repite || x->lado != y->lado) return 0; if (!col && (x->ang != y->ang || memcmp(x->col, y->col, sizeof x->col))) return 0; }
+    return 1;
+}
+static const struct wfondo *mz_fon(struct wcss *c, const struct wfondo *a, const struct wfondo *b, int64_t k, int col)
+{
+    if (a == b || k <= 0) return a;
+    if (k == Q1) return b;
+    if (!fon_igual(a, b, 0)) { (void)col; return k < 32768 ? a : b; }          /* background-image no se mezcla: cambia de golpe */
+    struct wfondo **s = &c->fo_mz[c->mz_i++ & 63]; if (!*s) *s = (struct wfondo *)wa_alloc(&c->d->ar, sizeof **s);
+    struct wfondo *o = *s; if (!o) return b;
+    *o = k < 32768 ? *a : *b; for (uint32_t i = 0; i < o->n; i++) { mz_len(&o->c[i].px, &a->c[i].px, &b->c[i].px, k, 0); mz_len(&o->c[i].py, &a->c[i].py, &b->c[i].py, k, 0); mz_len(&o->c[i].sw, &a->c[i].sw, &b->c[i].sw, k, 1); mz_len(&o->c[i].sh, &a->c[i].sh, &b->c[i].sh, k, 1); }
+    return o;
+}
 /* o = mezcla de A y B en k (Q16; puede salirse de 0..1 con las curvas que rebotan) para los grupos de g; lo demas de o no se toca */
 void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g)
 {
@@ -74,16 +107,17 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_ROTATE) o->tfi[1] = mz_tf(c, A->tfi[1], B->tfi[1], k);
     SI(AG_SCALE) o->tfi[2] = mz_tf(c, A->tfi[2], B->tfi[2], k);
     SI(AG_COLOR) o->color = mz_color(A->color, B->color, k);
-    SI(AG_BG) { o->bg_color = mz_color(A->bg_color, B->bg_color, k); if (A->has_grad && B->has_grad) { o->grad_a = mz_color(A->grad_a, B->grad_a, k); o->grad_b = mz_color(A->grad_b, B->grad_b, k); } else { const struct wstyle *q = med ? A : B; o->has_grad = q->has_grad; o->grad_a = q->grad_a; o->grad_b = q->grad_b; o->grad_dir = q->grad_dir; o->bg_image = q->bg_image; } }
+    SI(AG_BG) { o->bg_color = mz_color(A->bg_color, B->bg_color, k); if (A->has_grad && B->has_grad) { o->grad_a = mz_color(A->grad_a, B->grad_a, k); o->grad_b = mz_color(A->grad_b, B->grad_b, k); } else { const struct wstyle *q = med ? A : B; o->has_grad = q->has_grad; o->grad_a = q->grad_a; o->grad_b = q->grad_b; o->grad_dir = q->grad_dir; o->bg_image = q->bg_image; } o->fon = mz_fon(c, A->fon, B->fon, k, 1); }
     SI(AG_BCOLOR) for (int i = 0; i < 4; i++) o->border_color[i] = mz_color(A->border_color[i], B->border_color[i], k);
-    SI(AG_RADIUS) MZI(radius, 0, 32000);
+    SI(AG_RADIUS) { MZI(radius, 0, 32000); for (int i = 0; i < 8; i++) mz_len(&o->rad[i >> 2][i & 3], &A->rad[i >> 2][i & 3], &B->rad[i >> 2][i & 3], k, 1); }
     SI(AG_SHADOW) {
+        o->som = mz_som(c, A->som, B->som, k);
         uint32_t ca = A->shadow_color, cb = B->shadow_color; o->shadow_color = mz_color(ca, cb, k); int16_t *f[4] = { &o->shadow_x, &o->shadow_y, &o->shadow_blur, &o->shadow_spread }; const int16_t fa[4] = { A->shadow_x, A->shadow_y, A->shadow_blur, A->shadow_spread }, fb[4] = { B->shadow_x, B->shadow_y, B->shadow_blur, B->shadow_spread };
         for (int i = 0; i < 4; i++) *f[i] = (int16_t)mz_n(ca >> 24 ? fa[i] : 0, cb >> 24 ? fb[i] : 0, k);
         for (int i = 0; i < 4; i++) { const struct wstyle *q = med ? A : B; o->xsh_c[i] = A->xsh_c[i] && B->xsh_c[i] ? mz_color(A->xsh_c[i], B->xsh_c[i], k) : q->xsh_c[i]; o->xsh_x[i] = q->xsh_x[i]; o->xsh_y[i] = q->xsh_y[i]; o->xsh_b[i] = q->xsh_b[i]; o->xsh_s[i] = q->xsh_s[i]; }
-        const struct wstyle *q = med ? A : B; o->ish_color = q->ish_color; o->ish_x = q->ish_x; o->ish_y = q->ish_y; o->ish_blur = q->ish_blur; o->ish_spread = q->ish_spread;
+        const struct wstyle *q = med ? A : B; if (B->shadow_color >> 24 && !(o->shadow_color >> 24)) o->shadow_color = 0x01000000u; o->ish_color = q->ish_color; o->ish_x = q->ish_x; o->ish_y = q->ish_y; o->ish_blur = q->ish_blur; o->ish_spread = q->ish_spread;
     }
-    SI(AG_BGPOS) { MZI(bg_pos_x, -30000, 30000); MZI(bg_pos_y, -30000, 30000); MZI(bg_off_x, -30000, 30000); MZI(bg_off_y, -30000, 30000); mz_len(&o->bg_w, &A->bg_w, &B->bg_w, k, 1); mz_len(&o->bg_h, &A->bg_h, &B->bg_h, k, 1); }
+    SI(AG_BGPOS) { o->fon = mz_fon(c, A->fon, B->fon, k, (g & AB(AG_BG)) != 0); MZI(bg_pos_x, -30000, 30000); MZI(bg_pos_y, -30000, 30000); MZI(bg_off_x, -30000, 30000); MZI(bg_off_y, -30000, 30000); mz_len(&o->bg_w, &A->bg_w, &B->bg_w, k, 1); mz_len(&o->bg_h, &A->bg_h, &B->bg_h, k, 1); }
     SI(AG_ORIGIN) { mz_len(&o->to_x, &A->to_x, &B->to_x, k, 0); mz_len(&o->to_y, &A->to_y, &B->to_y, k, 0); }
     SI(AG_VISIBLE) o->visibility = A->visibility == B->visibility ? A->visibility : k <= 0 ? A->visibility : k >= Q1 ? B->visibility : 0;   /* se ve mientras dura */
     SI(AG_FILL) o->svg_fill = (A->svg_fill >> 24) && (B->svg_fill >> 24) ? mz_color(A->svg_fill, B->svg_fill, k) | 0xFF000000u : (med ? A : B)->svg_fill;
@@ -126,6 +160,9 @@ uint64_t wc_difiere(const struct wstyle *A, const struct wstyle *B)
 #define DL(x, f) if (A->f.kind != B->f.kind || A->f.px != B->f.px || A->f.pct != B->f.pct || A->f.ex != B->f.ex) g |= AB(x)
     D(AG_OPACITY, opacity); D(AG_TRANSFORM, tf); D(AG_TRANSLATE, tfi[0]); D(AG_ROTATE, tfi[1]); D(AG_SCALE, tfi[2]); D(AG_COLOR, color); D(AG_BG, bg_color); if (A->has_grad && B->has_grad) { D(AG_BG, grad_a); D(AG_BG, grad_b); }
     for (int i = 0; i < 4; i++) { if ((A->border_w[i] || B->border_w[i])) D(AG_BCOLOR, border_color[i]); D(AG_BW, border_w[i]); DL(AG_MT + i, margin[i]); DL(AG_PT + i, padding[i]); }
+    if (A->fon != B->fon) g |= fon_igual(A->fon, B->fon, 0) ? AB(AG_BGPOS) : AB(AG_BG);
+    if (A->som != B->som) g |= AB(AG_SHADOW);
+    for (int i = 0; i < 8; i++) DL(AG_RADIUS, rad[i >> 2][i & 3]);
     D(AG_RADIUS, radius); D(AG_SHADOW, shadow_color); if (A->shadow_color >> 24 || B->shadow_color >> 24) { D(AG_SHADOW, shadow_x); D(AG_SHADOW, shadow_y); D(AG_SHADOW, shadow_blur); D(AG_SHADOW, shadow_spread); }
     D(AG_BGPOS, bg_pos_x); D(AG_BGPOS, bg_pos_y); D(AG_BGPOS, bg_off_x); D(AG_BGPOS, bg_off_y); DL(AG_BGPOS, bg_w); DL(AG_BGPOS, bg_h); DL(AG_ORIGIN, to_x); DL(AG_ORIGIN, to_y); D(AG_VISIBLE, visibility); D(AG_FILL, svg_fill); D(AG_STROKE, svg_stroke); D(AG_SW, svg_sw);
     DL(AG_WIDTH, width); DL(AG_HEIGHT, height); DL(AG_MINW, min_w); DL(AG_MAXW, max_w); DL(AG_MINH, min_h); DL(AG_MAXH, max_h); DL(AG_TOP, top); DL(AG_RIGHT, right); DL(AG_BOTTOM, bottom); DL(AG_LEFT, left);
@@ -299,7 +336,8 @@ void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct 
         for (const struct wkf *f = K->k; f; f = f->sig) if (f != p && f != q && (!p || f->pct > p->pct) && (!q || f->pct < q->pct)) g &= ~f->g;   /* otro fotograma en medio que si tiene ese grupo */
         g |= AB(g0); falta &= ~g;
         A = *base; B = *base;
-        for (int r = 0; r < 2; r++) { const struct wkf *f = r ? q : p; if (!f) continue; struct wstyle *s = r ? &B : &A; for (int im = 0; im < 2; im++) for (int i = 0; i < f->nd; i++) if (f->d[i].prop != PR_ANIMATION_TIMING && (f->d[i].prop == PR_CUSTOM) == !im) apply_decl(c, s, &a, &f->d[i]); for (int i = 0; i < 4; i++) if (s->border_color[i] == 1) s->border_color[i] = s->color; }
+        for (int r = 0; r < 2; r++) { const struct wkf *f = r ? q : p; if (!f) continue; struct wstyle *s = r ? &B : &A; for (int im = 0; im < 2; im++) for (int i = 0; i < f->nd; i++) if (f->d[i].prop != PR_ANIMATION_TIMING && (f->d[i].prop == PR_CUSTOM) == !im) apply_decl(c, s, &a, &f->d[i]); for (int i = 0; i < 4; i++) if (s->border_color[i] == 1) s->border_color[i] = s->color;
+            fo_fija(&a, s); }
         int x0 = p ? p->pct : 0, x1 = q ? q->pct : Q1; int64_t t = x1 > x0 ? (x - x0) * Q1 / (x1 - x0) : x >= x1 ? Q1 : 0;
         if (g & AB(AG_OTRA)) { /* lo que no se mezcla (display, background-image...): el estilo entero del fotograma mas cercano, y encima lo demas */
             struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }
