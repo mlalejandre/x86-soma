@@ -573,6 +573,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **972** la validez de un campo se calcula en un solo sitio (`wf_validez`, `src/apps/web_valida.inc`): la usan el script, el
   CSS (`:invalid`) y el envío. Los estados nuevos de un nodo van en `f2` (`F2_*`), porque `flags` está llena. Quien cambie lo
   escrito o elegido en un campo llama a `campo_cambia`; quien cambie el foco, a `wd_foco`  <!-- SOMA_972_CONTROLES -->
+- **973** el cuerpo de una función puede estar sin analizar (`fi->pz`): quien vaya a leer `f->b`, `strict`, `has_await` o
+  `ncap` de una función llama antes a `js_analiza`. El texto de un script tiene que durar lo que sus funciones: `js_fuente` lo
+  guarda en el montón del script  <!-- SOMA_973_PEREZOSO -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

@@ -148,7 +148,7 @@ static int pcall(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud)
 /* ------------------------------------------------------------ evaluacion */
 jv js_eval_string(struct jrt *rt, const char *src, uint32_t len, int *ok)
 {
-    int line = 0; char msg[160];
+    int line = 0; char msg[160]; if (!rt->fija) src = js_fuente(rt, src, len);
     struct jn *prog = js_parse(rt, src, len, &line, msg, sizeof msg);
     if (!prog) { *ok = 0; char m2[200]; uint32_t k = wu_copy(m2, msg, sizeof m2); if (k + 12 < sizeof m2) { wu_copy(m2 + k, " (linea ", sizeof m2 - k); k += 8; k += (uint32_t)wu_itoa(line, m2 + k); m2[k++] = ')'; m2[k] = 0; } return jobjv(js_make_error(rt, E_SYNTAX, m2)); }
     *ok = 1; return js_run_program(rt, prog);
@@ -161,8 +161,9 @@ static void do_eval(struct jrt *rt, void *u)
      * SOMA_850_SCRIPTS_ENORMES: la cuenta era de 64 bytes de monton por byte de fuente, de antes del recolector y con add_var
      * cuadratico; ahora el arbol ocupa 23-33 bytes por byte (vue, react-dom, chart, mermaid) y lo que sobra lo recoge el recolector.
      * Con 64, el modulo base de YouTube (7 MiB) se rechazaba con 206 MiB libres. Si aun asi no cabe, salta el tope del monton. */
-    if (e->len > (64u << 10) && (uint64_t)e->len * 24u + js_gc_live(rt) > rt->heap_cap)
+    if (e->len > (64u << 10) && (uint64_t)e->len * 8u + js_gc_live(rt) > rt->heap_cap)
         js_throw_err(rt, E_RANGE, "script demasiado grande para la memoria del navegador (%d KiB de fuente, %d MiB libres)", (int)(e->len >> 10), (int)((rt->heap_cap > js_gc_live(rt) ? rt->heap_cap - js_gc_live(rt) : 0) >> 20));
+    e->src = js_fuente(rt, e->src, e->len);   /* SOMA_973: quien llama devuelve su memoria al volver y las funciones siguen mirando su texto */
     js_fuente_apunta(rt, e->src, e->len, e->name ? e->name : "script");   /* SOMA_858 */
     struct jn *prog = js_parse(rt, e->src, e->len, &line, msg, sizeof msg);
     if (!prog) js_throw_err(rt, E_SYNTAX, "%s (%s, linea %d)", msg, e->name ? e->name : "script", line);
@@ -200,8 +201,10 @@ struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host)
 void wjs_init_body(struct jrt *rt, void *ud)
 {
     (void)ud;
+    rt->fija = 1;                                                       /* SOMA_973: el codigo de aqui dentro esta en el programa: no hay que copiarlo */
     js_lib_init(rt);
     if (rt->doc) js_dom_init(rt);
+    rt->fija = 0;
 }
 void wjs_free(struct wjs *js)
 {

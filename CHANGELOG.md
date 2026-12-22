@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_972_CONTROLES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_973_PEREZOSO -->
+### Las webs grandes abren antes y con la mitad de memoria (973)
+- Una aplicación web trae millones de letras de JavaScript y al abrirla usa una parte. SOMA lo analizaba todo. Ahora apunta dónde empieza cada función y la analiza cuando se llama.
+- Medido con las bibliotecas grandes: Plotly pasa de 205 a 97 MB, Mermaid de 120 a 47, el visor de PDF de 125 a 63, ECharts de 67 a 38. Mermaid y Plotly abren en la mitad de tiempo.
+- También cada página normal: SOMA carga su propio JavaScript de compatibilidad en 5 MB menos.
+- Aplicaciones que antes no cabían en memoria (por encima de unos 10 MB de código) ahora caben.
+- Buscar en textos largos que llevan acentos o emojis ya no recorre el texto entero cada vez.
+- Corregido: pedir el texto de una función (`toString`) cuando su script ya había terminado leía memoria devuelta.
+- Prueba: `tests/web/973_perezoso.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_973_PEREZOSO.md`.
+
+<!-- SOMA_972_CONTROLES -->
 ### Los formularios se comportan como en cualquier navegador (972)
 - Un texto largo en un área de texto (el cuadro de un chat, por ejemplo) se parte en líneas, se desplaza y el cursor sube y baja por lo que se ve. Antes seguía recto y se perdía.
 - Los formularios avisan de lo que falta o está mal en vez de enviarse: campo obligatorio, correo, formato, mínimo y máximo. Con mensaje en español y el foco en el campo.

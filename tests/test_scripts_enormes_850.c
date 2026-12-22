@@ -33,6 +33,7 @@ int main(void)
     uint32_t usado = js_heap_total(rt) - a0; int mal = 0;
     if (!p) { printf("FAIL: no analiza (%s)\n", msg); return 1; }
     struct jn *fn = p->b; struct jfi *fi = fn && fn->p ? (struct jfi *)fn->p : 0;
+    if (fi && fi->pz) js_analiza(rt, p->b);                             /* SOMA_973: el cuerpo se analiza al llamar */
     if (!fi || fi->nvn != N) { printf("FAIL: %d variables (deberian ser %d)\n", fi ? fi->nvn : -1, N); mal++; }
     else for (int i = 0; i < N; i += 997) { char nm[16]; snprintf(nm, sizeof nm, "v%d", i); if (strcmp(fi->vn[i]->d, nm)) { printf("FAIL: la variable %d es %s\n", i, fi->vn[i]->d); mal++; break; } }
     if (usado > (96u << 20)) { printf("FAIL: el analisis gasto %u MiB\n", usado >> 20); mal++; }

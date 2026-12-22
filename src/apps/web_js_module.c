@@ -198,6 +198,9 @@ static void exp_lista(struct mtx *m, struct mstate *S, int id, int emite)
 int js_module_transform(const char *src, uint32_t len, struct wb *out, int async_wrap)
 {
     struct mstate S; memset(&S, 0, sizeof S);
+    /* SOMA_973: la marca de orden de bytes y la linea #! solo valen al principio, y la envoltura las deja en medio */
+    if (len > 2 && !memcmp(src, "\357\273\277", 3)) { src += 3; len -= 3; }
+    if (len > 1 && src[0] == '#' && src[1] == '!') while (len && *src != '\n') { src++; len--; }
     struct mtx m; memset(&m, 0, sizeof m); m.s = src; m.e = src + len; m.p = src;
     const char *copy = src; int depth = 0; struct mtok k, prevk; memset(&prevk, 0, sizeof prevk);
     for (;;) {

@@ -1469,7 +1469,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
 {
     struct jn *fn = fo->u.fn.node;
     if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase no puede llamarse sin 'new'"); }
-    struct jfi *fi = (struct jfi *)fn->p;
+    struct jfi *fi = (struct jfi *)fn->p; if (fi->pz) js_analiza(rt, fn);   /* SOMA_973 */
     int sync_async = 0; int in_body = rt->co_body; rt->co_body = 0;   /* SOMA_183: cuerpo de una corrutina: se ejecuta como funcion normal */
     if (!fi->strict && !newtarget && !(fn->fl & NF_ARROW) && (thisv.t == JT_UNDEF || thisv.t == JT_NULL) && sloppy_this()) thisv = jobjv(rt->global);   /* SOMA 188B: en codigo no estricto, this sin receptor es el objeto global (ES 10.2.1.2 OrdinaryCallBindThis) */
     if (!in_body && js_co_available()) {

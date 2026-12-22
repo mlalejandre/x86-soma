@@ -26,6 +26,7 @@ struct ps {
     const char *prev_start, *prev2_start, *prev_end; uint32_t ntok;   /* SOMA 188B: inicio y fin de los ultimos tokens (texto exacto de Function.prototype.toString) */
     char err[160]; int err_line; const char *fsrc;
     int tpl, esc_mal;   /* SOMA_971: escapes de una plantilla: los malos se apuntan (en una etiquetada valen: String.raw`\\u...`) */
+    int pereza, nperez;   /* SOMA_973 */
     int spec;   /* SOMA_352: > 0 = analisis de prueba (try_arrow): el error se descarta, no se formatea */
 };
 
@@ -79,6 +80,7 @@ static void skip_ws(struct ps *p)
         if (c == '\n') { p->tok.nl = 1; p->line++; p->cur++; }
         else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v') p->cur++;
         else if ((uint8_t)c == 0xC2 && p->cur + 1 < p->e && (uint8_t)p->cur[1] == 0xA0) p->cur += 2;
+        else if ((uint8_t)c == 0xEF && p->cur + 2 < p->e && (uint8_t)p->cur[1] == 0xBB && (uint8_t)p->cur[2] == 0xBF) p->cur += 3;   /* SOMA_973: la marca del principio de un archivo cuenta como un blanco */
         else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
         else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') { p->tok.nl = 1; p->line++; } p->cur++; } p->cur += 2; }
         else if (c == '<' && p->cur + 3 < p->e && !memcmp(p->cur, "<!--", 4)) { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
@@ -527,6 +529,7 @@ static struct jn *parse_fn_body(struct ps *p)
     while (!isp(p, "}")) { if (p->tok.type == TK_EOF) perr(p, "se esperaba '}'"); struct jn *s = parse_stmt(p); if (!head) head = s; else tail->next = s; tail = s; }
     next(p); p->no_in = sn; return head;
 }
+#include "web_js_perezoso.inc"   /* SOMA_973 */
 static struct jn *parse_function(struct ps *p, int flags, int is_decl)
 {
     struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)flags;
@@ -544,7 +547,8 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_inf = p->in_fn; p->in_fn = 1; int save_gen = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0;
     int cnt = 0; f->a = parse_params(p, &cnt); fi->nparams = cnt; declare_params(p, f->a);
     int *sb = p->bcap; int lcap = 0; p->bcap = fc.top = &lcap; int save_strict = p->strict;
-    f->b = parse_fn_body(p); fi->strict = p->strict; p->strict = save_strict;
+    if (!pz_apunta(p, fi, f->fl, src0)) { f->b = parse_fn_body(p); fi->strict = p->strict; }
+    p->strict = save_strict;
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lcap;
     p->bcap = sb; p->in_async = save_async; p->in_fn = save_inf; p->in_gen = save_gen; p->fc = fc.up;
     (void)is_decl; return f;
@@ -554,7 +558,7 @@ static struct jn *make_arrow(struct ps *p, struct jn *params, int cnt, int flags
     struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = params; f->p = fi; fi->nparams = cnt; fi->src = src0;
     declare_params(p, params);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_gen = p->in_gen; p->in_gen = 0; int *sb = p->bcap; int lcap = 0; p->bcap = fc->top = &lcap;
-    if (isp(p, "{")) { int ss = p->strict; f->b = parse_fn_body(p); fi->strict = p->strict; p->strict = ss; }
+    if (isp(p, "{")) { int ss = p->strict; if (!pz_apunta(p, fi, f->fl, src0)) { f->b = parse_fn_body(p); fi->strict = p->strict; } p->strict = ss; }
     else { f->fl |= NF_EXPRBODY; int sn = p->no_in; f->b = parse_assign(p); p->no_in = sn; }
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lcap;
     p->bcap = sb; p->in_async = save_async; p->in_gen = save_gen; p->fc = fc->up; return f;
@@ -951,22 +955,33 @@ expr:
     n = mk(p, N_EXPR); n->a = parse_expr(p); asi(p); return n;
 }
 
-struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
+static struct jn *analiza_todo(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax, int pereza, int *nperez)
 {
     struct ps *p = (struct ps *)js_alloc(rt, sizeof *p); if (!p) return 0;
     __builtin_memset(p, 0, sizeof *p);                                   /* SOMA_750_GITHUB: tok.line se leia sin iniciar (linea 21264 en un error) */
-    p->rt = rt; p->s = p->cur = src; p->e = src + len; p->line = 1; p->prev_regex_ok = 1; p->fsrc = src;
+    p->rt = rt; p->s = p->cur = src; p->e = src + len; p->line = 1; p->prev_regex_ok = 1; p->fsrc = src; p->pereza = pereza;
     struct jn *prog = mk(p, N_PROGRAM); struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); prog->p = fi;
     struct jfc fc; fc.up = 0; fc.fi = fi; fc.is_arrow = 0; p->fc = &fc;
     struct pjmp jb; jb.up = 0; p->jmp = &jb;
     /* SOMA_750_GITHUB: tras el salto, lo que se lee va por copias volatiles (un registro puede llegar cambiado: con clang y ASan la
      * linea del error salia 21264) */
-    struct ps *volatile vp = p; int *volatile vel = err_line; char *volatile vmsg = errmsg; volatile uint32_t vmax = errmax;
-    if (__builtin_setjmp(jb.jb)) { struct ps *q = vp; if (vel) *vel = q->err_line; if (vmsg) wu_copy(vmsg, q->err, vmax); return 0; }
+    struct ps *volatile vp = p; int *volatile vnp = nperez; int *volatile vel = err_line; char *volatile vmsg = errmsg; volatile uint32_t vmax = errmax;
+    if (__builtin_setjmp(jb.jb)) { struct ps *q = vp; *vnp = q->nperez; if (vel) *vel = q->err_line; if (vmsg) wu_copy(vmsg, q->err, vmax); return 0; }
     p->tok.type = TK_PUNCT; next(p);
     if (p->tok.type == TK_STR && p->tok.str && wu_streq(p->tok.str->d, "use strict")) p->strict = 1;
     int cap = 0; p->bcap = fc.top = &cap; struct jn *head = 0, *tail = 0;
     while (p->tok.type != TK_EOF) { struct jn *s = parse_stmt(p); if (!head) head = s; else tail->next = s; tail = s; }
     p->jmp = 0; prog->b = head; prog->ival = cap; fi->ncap += cap; fi->src = src; fi->srclen = len;
     return prog;
+}
+/* SOMA_973: con pereza si el script es grande; si no se entiende, otra vez sin ella (y con el error de siempre) */
+struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
+{
+    int n = 0; struct jn *r = analiza_todo(rt, src, len, err_line, errmsg, errmax, len >= PZ_MIN_SCRIPT, &n);
+    return r || !n ? r : analiza_todo(rt, src, len, err_line, errmsg, errmax, 0, &n);
+}
+const char *js_fuente(struct jrt *rt, const char *src, uint32_t len)
+{
+    if (!len || js_gc_suya(rt, src)) return src;
+    char *d = (char *)js_alloc_atomic(rt, len + 1); memcpy(d, src, len); d[len] = 0; return d;
 }

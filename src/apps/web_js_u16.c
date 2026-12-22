@@ -50,6 +50,26 @@ uint32_t js_u16len(jstr *s)
     s->u16 = n + 1; return n;
 }
 
+/* la tabla de una cadena larga (las 4 ultimas): donde empieza, en bytes, cada 256 unidades */
+static uint32_t *u16_tab(struct jrt *rt, jstr *s)
+{
+    uint32_t *tab = 0;
+    for (int k = 0; k < 4; k++) if (rt->u16t[k].s == s) { tab = rt->u16t[k].tab; break; }
+    if (!tab) {
+        uint32_t n16 = js_u16len(s), nt = n16 / 256 + 1;
+        tab = (uint32_t *)js_alloc_atomic(rt, nt * (uint32_t)sizeof(uint32_t));
+        uint32_t uu = 0, ii = 0, next = 256, t = 1; tab[0] = 0;
+        while (ii < s->len && t < nt) {
+            uint8_t c = (uint8_t)s->d[ii]; uint32_t un = seq_units(c);
+            if (uu == next) { tab[t++] = ii; next += 256; }
+            else if (uu + un > next) { tab[t++] = ii | 0x80000000u; next += 256; }   /* un par sustituto cruza el punto: se apunta su comienzo (unidad next-1) */
+            uu += un; ii += seq_bytes(c);
+        }
+        while (t < nt) tab[t++] = 0xFFFFFFFFu;
+        uint32_t slot = rt->u16t_next++ & 3; rt->u16t[slot].s = s; rt->u16t[slot].tab = tab;
+    }
+    return tab;
+}
 /* Cursor: devuelve (u, i) = (unidad, byte) de un caracter que empieza en una posicion <= la pedida, para no recorrer desde el principio. */
 static void cursor_for(struct jrt *rt, jstr *s, uint32_t idx, uint32_t *u, uint32_t *i)
 {
@@ -57,21 +77,7 @@ static void cursor_for(struct jrt *rt, jstr *s, uint32_t idx, uint32_t *u, uint3
     /* SOMA 189: en cadenas largas con caracteres no ASCII, un acceso hacia atras o alternando cadenas volvia a recorrer desde el
      * principio (20 % del tiempo en Google). Tabla de puntos de control cada 256 unidades para las ultimas 4 cadenas largas. */
     if (s->len >= 1024 && idx >= 256 && idx - *u >= 256) {
-        uint32_t *tab = 0;
-        for (int k = 0; k < 4; k++) if (rt->u16t[k].s == s) { tab = rt->u16t[k].tab; break; }
-        if (!tab) {
-            uint32_t n16 = js_u16len(s), nt = n16 / 256 + 1;
-            tab = (uint32_t *)js_alloc_atomic(rt, nt * (uint32_t)sizeof(uint32_t));
-            uint32_t uu = 0, ii = 0, next = 256, t = 1; tab[0] = 0;
-            while (ii < s->len && t < nt) {
-                uint8_t c = (uint8_t)s->d[ii]; uint32_t un = seq_units(c);
-                if (uu == next) { tab[t++] = ii; next += 256; }
-                else if (uu + un > next) { tab[t++] = ii | 0x80000000u; next += 256; }   /* un par sustituto cruza el punto: se apunta su comienzo (unidad next-1) */
-                uu += un; ii += seq_bytes(c);
-            }
-            while (t < nt) tab[t++] = 0xFFFFFFFFu;
-            uint32_t slot = rt->u16t_next++ & 3; rt->u16t[slot].s = s; rt->u16t[slot].tab = tab;
-        }
+        uint32_t *tab = u16_tab(rt, s);
         uint32_t cp = idx / 256, e = tab[cp];
         if (e != 0xFFFFFFFFu && cp > 0) { if (e & 0x80000000u) { *u = cp * 256 - 1; *i = e & 0x7FFFFFFFu; } else { *u = cp * 256; *i = e; } }
     }
@@ -101,7 +107,15 @@ uint32_t js_byte_to_u16(struct jrt *rt, jstr *s, uint32_t off)
     if (off >= s->len) return n16;
     uint32_t u = 0, i = 0;
     if (rt->u16c_s == s && rt->u16c_off <= off) { u = rt->u16c_idx; i = rt->u16c_off; }
-    while (i < off && i < s->len) { uint8_t c = (uint8_t)s->d[i]; u += seq_units(c); i += seq_bytes(c); }
+    if (s->len >= 1024 && off - i >= 1024) {                              /* SOMA_973: por la tabla; antes, todo el trozo letra a letra (el analizador de TypeScript busca hacia atras y hacia delante en textos de 1 MB) */
+        const uint32_t *tab = u16_tab(rt, s); uint32_t nt = n16 / 256 + 1, a = 0, z = nt - 1;
+        while (a < z) { uint32_t m = (a + z + 1) / 2, v = tab[m] == 0xFFFFFFFFu ? 0xFFFFFFFFu : tab[m] & 0x7FFFFFFFu; if (v <= off) a = m; else z = m - 1; }
+        uint32_t v = tab[a] & 0x7FFFFFFFu; if (a && v > i) { i = v; u = a * 256 - (tab[a] >> 31); }
+    }
+    while (i < off && i < s->len) {
+        if (i + 8 <= off) { uint64_t w; memcpy(&w, s->d + i, 8); if (!(w & 0x8080808080808080ull)) { i += 8; u += 8; continue; } }
+        uint8_t c = (uint8_t)s->d[i]; u += seq_units(c); i += seq_bytes(c);
+    }
     rt->u16c_s = s; rt->u16c_idx = u; rt->u16c_off = i;
     return u;
 }

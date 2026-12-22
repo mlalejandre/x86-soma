@@ -68,6 +68,7 @@ enum {
 enum { NF_ARROW = 1, NF_ASYNC = 2, NF_EXPRBODY = 4, NF_METHOD = 8, NF_GETTER = 16, NF_SETTER = 32, NF_STATIC = 64, NF_CTOR = 128, NF_DERIVED = 256,
        NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_LEX = 16384, NF_GEN = 32768 };
 struct jfi { jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
+    const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
     int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
 struct jn {
     uint8_t t, op; uint16_t fl; int line;
@@ -147,7 +148,7 @@ struct jrt {
     int timed_out;                /* halted por tiempo (se puede reanudar con la siguiente tarea) */
     int heap_over;                /* SOMA 188B: ya se supero una vez el tope de memoria (queda la reserva para los manejadores) */
     /* SOMA 189: recolector de basura (web_js_gc.c) */
-    struct wnode *envia; /* SOMA_972: el boton que envia el formulario */ struct { struct wnode *rel; int bot, det, mvx, mvy, dx, dy, hay; } rat;   /* SOMA_970_RATON */
+    int fija; /* SOMA_973 */ struct wnode *envia; /* SOMA_972: el boton que envia el formulario */ struct { struct wnode *rel; int bot, det, mvx, mvy, dx, dy, hay; } rat;   /* SOMA_970_RATON */
     void (*al_podar)(struct jrt *rt);   /* SOMA_969: tras marcar y antes de barrer: quien guarda punteros flojos */
     void *gc; const char *gc_root_lo, *gc_root_hi; char *gc_main_hi, *gc_outer_sp; uint32_t gc_sstack_size;
     struct jtry *base_try;        /* marco de excepcion mas externo (para abortar scripts detenidos) */
@@ -350,6 +351,8 @@ void  js_co_free_all(struct jrt *rt);
 void  js_co_reset(struct jrt *rt);
 int   js_co_available(void);
 /* analisis */
+void js_analiza(struct jrt *rt, struct jn *f);                          /* SOMA_973 */
+const char *js_fuente(struct jrt *rt, const char *src, uint32_t len);  /* SOMA_973: el texto de un script, en memoria que dura lo que sus funciones */
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax);
 void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom);   /* SOMA_858 */
 jv    js_run_program(struct jrt *rt, struct jn *prog);
