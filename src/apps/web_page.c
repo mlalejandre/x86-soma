@@ -1713,7 +1713,7 @@ static void anim_scan188(struct wpage *p)
         if (n->type != WN_ELEM || !n->st) continue;
         const struct wstyle *s = n->st;
         int shown = s->display != D_NONE;
-        uint32_t tf = mix188(mix188(mix188((uint32_t)s->rot10, (uint32_t)s->sc_x), (uint32_t)s->sc_y), (uint32_t)(s->tr_x.px * 7 + s->tr_x.pct) ^ (uint32_t)(s->tr_y.px * 13 + s->tr_y.pct) << 1);
+        uint32_t tf = mix188(mix188(mix188((uint32_t)(uintptr_t)s->tf, (uint32_t)(uintptr_t)s->tfi[0]), (uint32_t)(uintptr_t)s->tfi[1]), (uint32_t)(uintptr_t)s->tfi[2]);   /* SOMA_963 */
         uint32_t sig = mix188(mix188(mix188(mix188(tf, s->opacity), s->visibility), s->bg_color), s->color);
         sig = mix188(sig, (uint32_t)(s->height.px * 3 + s->height.kind) ^ (uint32_t)(s->max_h.px * 5 + s->max_h.kind) << 3);
         sig = mix188(sig, (uint32_t)(s->width.px + s->width.pct) ^ (uint32_t)(s->top.px + s->left.px * 3 + s->right.px * 5 + s->bottom.px * 7) << 2);
@@ -2098,17 +2098,18 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         char col[48]; fmt_color(s->shadow_color, col, sizeof col); struct wb b = {0}; wb_add(&b, col);
         int v[4] = { s->shadow_x, s->shadow_y, s->shadow_blur, s->shadow_spread }; for (int i = 0; i < 4; i++) { wb_addc(&b, ' '); wb_addint(&b, v[i]); wb_add(&b, "px"); }
         wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
-    if (wu_streq(prop, "transform")) {
-        int has = s->rot10 || (s->sc_x && s->sc_x != 100) || (s->sc_y && s->sc_y != 100) || (s->tr_x.kind == LK_VAL && (s->tr_x.px || s->tr_x.pct)) || (s->tr_y.kind == LK_VAL && (s->tr_y.px || s->tr_y.pct));
-        if (!has) { wu_copy(out, "none", max); return 0; }
-        int bw = n->box && (n->flags & WNF_INDOC) ? n->box->w : 0, bh = n->box && (n->flags & WNF_INDOC) ? n->box->h : 0;
-        int tx = s->tr_x.kind == LK_VAL ? s->tr_x.px + (int)((int64_t)bw * s->tr_x.pct / 10000) : 0, ty = s->tr_y.kind == LK_VAL ? s->tr_y.px + (int)((int64_t)bh * s->tr_y.pct / 10000) : 0;
-        if (s->rot10) { wu_copy(out, "matrix(1, 0, 0, 1, 0, 0)", max); return 0; }   /* sin coma flotante: la rotacion no se serializa exacta */
-        int sx = s->sc_x == -32768 ? 0 : s->sc_x ? s->sc_x : 100, sy = s->sc_y == -32768 ? 0 : s->sc_y ? s->sc_y : 100;
-        struct wb b = {0}; wb_add(&b, "matrix(");
-        int vals[2] = { sx, sy };
-        for (int i = 0; i < 2; i++) { int v = vals[i]; wb_addint(&b, v / 100); if (v % 100) { wb_addc(&b, '.'); int f = v % 100; if (f < 10) wb_addc(&b, '0'); if (f % 10 == 0) f /= 10; wb_addint(&b, f); } if (!i) wb_add(&b, ", 0, 0, "); }
-        wb_add(&b, ", "); wb_addint(&b, tx); wb_add(&b, ", "); wb_addint(&b, ty); wb_addc(&b, ')');
+    if (wu_streq(prop, "transform") || wu_streq(prop, "rotate") || wu_streq(prop, "scale") || wu_streq(prop, "translate")) {   /* SOMA_963_TRANSFORMA */
+        struct wstyle t = *s; int k = prop[0] == 'r' ? 1 : prop[0] == 's' ? 2 : prop[0] == 't' && prop[2] == 'a' && prop[4] == 's' && prop[5] == 'l' ? 0 : -1;
+        const struct wtf *q = k < 0 ? s->tf : s->tfi[k]; if (!q) { wu_copy(out, "none", max); return 0; }
+        t.tf = k < 0 ? s->tf : 0; for (int i = 0; i < 3; i++) t.tfi[i] = i == k ? s->tfi[i] : 0;
+        int bw = n->box && (n->flags & WNF_INDOC) ? n->box->w : 0, bh = n->box && (n->flags & WNF_INDOC) ? n->box->h : 0; struct wmat m; (void)wc_tf_matriz(&t, bw, bh, 0, &m);
+        int64_t v[6] = { m.a, m.b, m.c, m.d, m.e, m.f }; struct wb b = {0};
+#define Q6(x) do { int64_t q_ = (x), u_ = ((q_ < 0 ? -q_ : q_) * 1000000 + 32768) >> 16; char f_[8]; if (q_ < 0 && u_) wb_addc(&b, '-'); if (q_ && (q_ & 0xFFFF)) u_ = (u_ + 5) / 10 * 10; wb_addint(&b, u_ / 1000000); u_ %= 1000000; if (u_) { for (int i_ = 5; i_ >= 0; i_--) { f_[i_] = (char)('0' + u_ % 10); u_ /= 10; } int l_ = 6; while (l_ && f_[l_ - 1] == '0') l_--; wb_addc(&b, '.'); wb_addn(&b, f_, (uint32_t)l_); } } while (0)
+        if (k == 1) { Q6((int64_t)s->tfi[1]->op[0].v[0] * 65536 / 1000); wb_add(&b, "deg"); }
+        else if (k == 2) { Q6(m.a); if (m.a != m.d) { wb_addc(&b, ' '); Q6(m.d); } }
+        else if (k == 0) { Q6(m.e); wb_add(&b, "px"); if (m.f) { wb_addc(&b, ' '); Q6(m.f); wb_add(&b, "px"); } }
+        else { wb_add(&b, "matrix("); for (int i = 0; i < 6; i++) { if (i) wb_add(&b, ", "); Q6(v[i]); } wb_addc(&b, ')'); }
+#undef Q6
         wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
     return -1;
 }
@@ -2286,6 +2287,7 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
     if (p->lay) wl_node_rect(p->lay, n, x, y, w, h);
 }
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
+static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
 static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
 static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), p->vw, p->vh); }
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
@@ -2365,7 +2367,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo;
 }
 
 /* ------------------------------------------------------------ documento */

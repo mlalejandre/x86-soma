@@ -44,6 +44,7 @@ struct wjs_host {
     int  (*caja)(void *ud, struct wnode *n, struct wlcaja *c);
     void (*cuadro)(void *ud, int que);
     int  (*medios)(void *ud, const char *q);
+    struct wnode *(*bajo)(void *ud, int x, int y);                 /* SOMA_963: el elemento que hay en ese punto de la ventana */
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
 };
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */

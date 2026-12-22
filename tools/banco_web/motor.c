@@ -15,10 +15,34 @@
 #include <netinet/tcp.h>
 #include "web_page.h"
 
-extern uint32_t *g_fb; extern int g_fbw, g_fbh;
-void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
+/* SOMA_963: se pinta con drivers/fb.c, el de verdad; su parte de tarjeta grafica no se usa (como en websvc.c) */
+#include "../../src/drivers/fb.h"
+#include "../../src/core/smp.h"
+static uint32_t *g_fb; static int g_fbw, g_fbh;
+void fb_offscreen_enable(void);
+struct bootfb_info;
+const struct bootfb_info *bootfb_get(void) { return 0; }
+void *bootfb_map(void) { return 0; }
+void bootfb_console_stop(void) {}
+void bootfb_console_resume(void) {}
+void bootfb_swap_rb(void) {}
+int bootfb_splash_puesto(void) { return 0; }
+int bootfb_splash_a_bufer(uint32_t *d, uint32_t w, uint32_t h) { (void)d; (void)w; (void)h; return -1; }
+int bootfb_use_firmware(void) { return 0; }
+int bootinfo_efi(void) { return 0; }
+void clip_overlay_draw(void) {}
+void console_clear(void) {}
+uint32_t pci_bar0(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0; }
+uint16_t pci_device_id(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0xFFFF; }
+uint16_t pci_vendor_id(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0xFFFF; }
+int vmm_map_page(uint64_t v, uint64_t p, uint64_t fl) { (void)v; (void)p; (void)fl; return -1; }
+volatile uint8_t kheap_owner;
+int smp_cpus(void) { return 1; }
+void smp_parallel(smp_fn fn, void *arg) { fn(0, 1, arg); }
+uint64_t timer_get_uptime_ms(void);
 static char *s_lo; static uint64_t s_t0;
 static uint64_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+uint64_t timer_get_uptime_ms(void) { return mono(); }
 uint64_t web_now_ms(void) { return mono() - s_t0 + 1000; }
 void web_yield(void) {}
 extern char *g_co_lo, *g_co_hi;
@@ -92,7 +116,7 @@ static void corre(uint64_t ms)
 static void captura(const char *f, int w, int h)
 {
     for (int i = 0; i < w * h; i++) g_fb[i] = 0xFFFFFFFF;
-    fb_set_clip(0, 0, w, h); wp_paint(P, 0, 0, w, h);
+    fb_target_begin(g_fb, (uint32_t)w, (uint32_t)h); fb_set_clip(0, 0, w, h); uint64_t t0 = mono(); wp_paint(P, 0, 0, w, h); fb_target_end(); if (getenv("MIDE")) fprintf(stderr, "pintar %llu ms\n", (unsigned long long)(mono() - t0));
     FILE *o = fopen(f, "wb"); if (!o) { perror(f); return; }
     fprintf(o, "P6 %d %d 255\n", w, h);
     for (int i = 0; i < w * h; i++) { unsigned char c[3] = { (unsigned char)(g_fb[i] >> 16), (unsigned char)(g_fb[i] >> 8), (unsigned char)g_fb[i] }; fwrite(c, 1, 3, o); }
@@ -106,7 +130,7 @@ static int real(int argc, char **argv)
     char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
     wjs_zona_pon(1, 0);        /* Europe/Madrid */
-    P = wp_new(); if (!P) return 3;
+    fb_offscreen_enable(); P = wp_new(); if (!P) return 3;
     wp_set_viewport(P, w, h);
     uint64_t t0 = mono(); wp_navigate(P, u, WPN_NORMAL); consola();
     uint64_t t1 = mono(); int corrido = 0; static char r[1 << 20];

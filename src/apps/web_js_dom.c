@@ -785,7 +785,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
                 return jint(magic == P_CLIENTW ? vw : magic == P_CLIENTH ? vh : magic == P_SCROLLW ? (hay && c.w > vw ? c.w : vw) : doc_alto(rt, vh));
             }
             if (!hay) return jint(0);
-            switch (magic) { case P_OFFSETW: return jint(c.w); case P_OFFSETH: return jint(c.h); case P_OFFSETT: return jint(c.py); case P_OFFSETL: return jint(c.px);
+            switch (magic) { case P_OFFSETW: return jint(c.propia ? c.cw + c.bl + c.br : c.w); case P_OFFSETH: return jint(c.propia ? c.ch + c.bt + c.bb : c.h); case P_OFFSETT: return jint(c.py); case P_OFFSETL: return jint(c.px);
                              case P_CLIENTW: return jint(c.cw); case P_CLIENTH: return jint(c.ch); case P_SCROLLW: return jint(c.sw); default: return jint(c.sh); }
         }
         int x, y, w, h; node_rect(rt, n, &x, &y, &w, &h);
@@ -1007,7 +1007,10 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_WRITE: { jstr *s = js_tostr(rt, ARG(0)); if (DOC(rt)->body) { wd_parse_fragment(DOC(rt), DOC(rt)->body, s->d, s->len); touch(rt); } return jundef(); }
     case M_NOP: return jundef();
     case M_FALSE: return jbool(0);
-    case M_ELEMFROMPOINT: return W(rt, DOC(rt)->body);
+    case M_ELEMFROMPOINT:                                            /* SOMA_963: el que hay de verdad en ese punto (antes, siempre body) */
+        if (HOST(rt) && HOST(rt)->bajo) { int x = f64_to_i32(js_tonum(rt, ARG(0))), y = f64_to_i32(js_tonum(rt, ARG(1))), vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (x < 0 || y < 0 || x >= vw || y >= vh) return jnull();
+            struct wnode *q = HOST(rt)->bajo(HOST(rt)->ud, x, y); while (q && (q->type != WN_ELEM || (q->flags & WNF_PSEUDO))) q = q->parent; return W(rt, q ? q : DOC(rt)->html ? DOC(rt)->html : DOC(rt)->body); }
+        return W(rt, DOC(rt)->body);
     case M_NAMEDITEM: { jobj *a = thisv.u.o; jstr *s = js_tostr(rt, ARG(0)); for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
     case M_ITEM: { if (thisv.t != JT_OBJ) return jnull(); jobj *a = thisv.u.o; int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); return (i >= 0 && (uint32_t)i < a->alen) ? a->el[i] : jnull(); }
     default: break;
@@ -1169,8 +1172,8 @@ static jv g_vista(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (magic == VG_CUADRO) { h->cuadro(h->ud, f64_to_i32(js_tonum(rt, ARG(0)))); return jundef(); }
     if (magic == VG_RODO) { struct wdoc *d = DOC(rt); jobj *a = js_arr_new(rt, 4); for (int i = 0; i < d->nrodo; i++) js_arr_push(rt, a, W(rt, d->rodo[i])); d->nrodo = 0; return jobjv(a); }
     struct wlcaja c; if (!h->caja(h->ud, tonode(rt, ARG(0)), &c)) return jnull();
-    int v[12] = { c.x, c.y, c.w, c.h, c.propia ? c.cw - c.pl - c.pr : 0, c.propia ? c.ch - c.pt - c.pb : 0, c.pl, c.pt, c.cx, c.cy, c.cx1, c.cy1 };
-    jobj *a = js_arr_new(rt, 12); for (int i = 0; i < 12; i++) js_arr_push(rt, a, jint(v[i])); return jobjv(a);
+    int v[14] = { c.x, c.y, c.w, c.h, c.propia ? c.cw - c.pl - c.pr : 0, c.propia ? c.ch - c.pt - c.pb : 0, c.pl, c.pt, c.cx, c.cy, c.cx1, c.cy1, c.propia ? c.cw + c.bl + c.br : c.w, c.propia ? c.ch + c.bt + c.bb : c.h };
+    jobj *a = js_arr_new(rt, 14); for (int i = 0; i < 14; i++) js_arr_push(rt, a, jint(v[i])); return jobjv(a);
 }
 void js_dom_cuadro(struct jrt *rt, int que)
 {

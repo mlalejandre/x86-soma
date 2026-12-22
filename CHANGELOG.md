@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_962_VISTA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_963_TRANSFORMA -->
+### Girar, escalar y transparencias de verdad (963)
+- Lo girado, ampliado, sesgado o en espejo se ve así, con su texto y sus imágenes. Antes solo se movía de sitio.
+- Una tarjeta medio transparente se ve como un conjunto: ya no se transparentan unas partes a través de otras.
+- El ratón acierta en lo girado o ampliado, y las páginas que preguntan qué hay bajo el puntero reciben el elemento correcto (antes, siempre la página entera): arrastrar, menús y dibujos dependen de eso.
+- Prueba: `tests/web/963_transforma.html` (que también pasa Chrome).
+- Detalle: `docs/PARCHE_963_TRANSFORMA.md`.
+
+<!-- SOMA_962_VISTA -->
 ### Las páginas saben dónde está cada cosa y cuándo te desplazas (962)
 - **Páginas que cargan al bajar, cabeceras que se encogen, imágenes que aparecen**: al desplazarte no se avisaba a la página, y a los observadores se les decía siempre "se ve". Ahora funcionan.
 - **Menús y globos en su sitio**: las medidas que pide la página eran aproximadas (el borde no contaba, lo fijo se movía, lo de dentro de una caja desplazada estaba mal colocado). Ahora son las de Chrome.

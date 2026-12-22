@@ -230,7 +230,7 @@ static void flush_run(struct wcont *C)
                 ns->max_w.kind = ns->max_h.kind = LK_NONE; ns->flex_grow = 0; ns->flex_shrink = 100; ns->flex_basis.kind = LK_AUTO; ns->order = 0;
                 ns->align_self = AI_AUTO; ns->justify_self = 0; ns->ar_w = ns->ar_h = 0; ns->garea = 0; ns->gx = 0;
                 for (int k = 0; k < 2; k++) { ns->gs[k] = ns->ge[k] = ns->gsp[k] = 0; }
-                ns->tr_x.kind = ns->tr_y.kind = LK_AUTO; ns->rot10 = 0; ns->sc_x = ns->sc_y = 0; ns->z_index = 0;
+                ns->tr_x.kind = ns->tr_y.kind = LK_AUTO; ns->tf = 0; memset(ns->tfi, 0, sizeof ns->tfi); ns->tf_hay = ns->tf_cx = 0; ns->z_index = 0;
                 a->st = ns;
             }
         }
@@ -2953,78 +2953,8 @@ static void paint_abs_list(struct wpt *P, struct wbox *cb, int x, int y, int alp
     }
 }
 
-/* SOMA_188: transform rotate()/scale() en cajas decorativas (iconos CSS: X, chevrones, hamburguesas). Aritmetica entera:
- * seno en 1/16384, coordenadas en 1/256 px, relleno convexo con 4 subfilas y cobertura horizontal exacta. */
-static const uint16_t SIN90[91] = { 0, 286, 572, 857, 1143, 1428, 1713, 1997, 2280, 2563, 2845, 3126, 3406, 3686, 3964, 4240, 4516, 4790, 5063, 5334, 5604, 5872, 6138, 6402, 6664,
-    6924, 7182, 7438, 7692, 7943, 8192, 8438, 8682, 8923, 9162, 9397, 9630, 9860, 10087, 10311, 10531, 10749, 10963, 11174, 11381, 11585, 11786, 11982, 12176, 12365, 12551, 12733, 12911,
-    13085, 13255, 13421, 13583, 13741, 13894, 14044, 14189, 14330, 14466, 14598, 14726, 14849, 14968, 15082, 15191, 15296, 15396, 15491, 15582, 15668, 15749, 15826, 15897, 15964, 16026,
-    16083, 16135, 16182, 16225, 16262, 16294, 16322, 16344, 16362, 16374, 16382, 16384 };
-static int isin10(int d10)
-{
-    d10 = ((d10 % 3600) + 3600) % 3600; int q = d10 / 900, r = d10 % 900, sgn = q >= 2 ? -1 : 1; if (q & 1) r = 900 - r;
-    int a = r / 10, f = r % 10; int v = SIN90[a] + (a < 90 ? (SIN90[a + 1] - SIN90[a]) * f / 10 : 0);
-    return sgn * v;
-}
-static int icos10(int d10) { return isin10(d10 + 900); }
-static void fill_quad(struct wpt *P, const int64_t *qx, const int64_t *qy, int n, uint32_t argb)
-{
-    int64_t ymin = qy[0], ymax = qy[0], xmin = qx[0], xmax = qx[0];
-    for (int i = 1; i < n; i++) { if (qy[i] < ymin) ymin = qy[i]; if (qy[i] > ymax) ymax = qy[i]; if (qx[i] < xmin) xmin = qx[i]; if (qx[i] > xmax) xmax = qx[i]; }
-    int px0 = (int)(xmin >> 8) - 1, px1 = (int)(xmax >> 8) + 2, py0 = (int)(ymin >> 8), py1 = (int)(ymax >> 8) + 1;
-    if (px0 < P->cx0) px0 = P->cx0;
-    if (px1 > P->cx1) px1 = P->cx1;
-    if (py0 < P->cy0) py0 = P->cy0;
-    if (py1 > P->cy1) py1 = P->cy1;
-    int w = px1 - px0; if (w <= 0 || py1 <= py0 || w > 4096) return;
-    uint16_t *cov = (uint16_t *)kmalloc((uint32_t)w * 2u); if (!cov) return;
-    int a0 = (int)(argb >> 24);
-    for (int py = py0; py < py1; py++) {
-        memset(cov, 0, (size_t)w * 2u); int any = 0;
-        for (int k = 0; k < 4; k++) {
-            int64_t sy = ((int64_t)py << 8) + 32 + 64 * k, xl = INT64_MAX, xr = INT64_MIN;
-            for (int i = 0; i < n; i++) {
-                int64_t ax = qx[i], ay = qy[i], bx = qx[(i + 1) % n], by = qy[(i + 1) % n];
-                if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) { int64_t xx = ax + (bx - ax) * (sy - ay) / (by - ay); if (xx < xl) xl = xx; if (xx > xr) xr = xx; }
-            }
-            if (xl >= xr) continue;
-            any = 1;
-            for (int64_t cx = xl >> 8; cx <= (xr >> 8); cx++) {
-                int ix = (int)cx - px0; if (ix < 0 || ix >= w) continue;
-                int64_t l = cx << 8, r = l + 256; if (xl > l) l = xl; if (xr < r) r = xr;
-                if (r > l) cov[ix] = (uint16_t)(cov[ix] + (r - l));
-            }
-        }
-        if (!any) continue;
-        for (int i = 0; i < w; i++) if (cov[i]) { int a = a0 * (cov[i] > 1024 ? 1024 : cov[i]) / 1024; if (a > 0) fb_fill_rect_alpha(px0 + i, py, 1, 1, ((uint32_t)a << 24) | (argb & 0xFFFFFF)); }
-    }
-    kfree(cov);
-}
-static void xf_rect(struct wpt *P, int64_t cx, int64_t cy, int rx0, int ry0, int rx1, int ry1, int s10, int c10, int scx, int scy, uint32_t argb)
-{   /* rectangulo relativo al centro (px) -> escalado, girado y trasladado */
-    int64_t qx[4], qy[4]; int xs[4] = { rx0, rx1, rx1, rx0 }, ys[4] = { ry0, ry0, ry1, ry1 };
-    for (int i = 0; i < 4; i++) {
-        int64_t px = (int64_t)xs[i] * 256 * scx / 100, py = (int64_t)ys[i] * 256 * scy / 100;
-        qx[i] = cx + (px * c10 - py * s10) / 16384; qy[i] = cy + (px * s10 + py * c10) / 16384;
-    }
-    fill_quad(P, qx, qy, 4, argb);
-}
-static void paint_xform_box(struct wpt *P, struct wbox *b, int x, int y, int a2)
-{
-    const struct wstyle *s = b->st; int sn = isin10(s->rot10), cs = icos10(s->rot10);
-    int scx = s->sc_x ? s->sc_x : 100, scy = s->sc_y ? s->sc_y : 100;
-    int64_t cx = ((int64_t)x << 8) + ((int64_t)b->w << 7), cy = ((int64_t)y << 8) + ((int64_t)b->h << 7);
-    int hw = b->w / 2, hh = b->h / 2, rw = b->w - hw, rh = b->h - hh;
-    if (s->bg_color) xf_rect(P, cx, cy, -hw, -hh, rw, rh, sn, cs, scx, scy, mul_alpha(s->bg_color, a2));
-    for (int side = 0; side < 4; side++) {
-        int bw = side == 0 ? b->bt : side == 1 ? b->br : side == 2 ? b->bb : b->bl; uint32_t bc = s->border_color[side];
-        if (bw <= 0 || !s->border_style[side] || !(bc >> 24)) continue;
-        bc = mul_alpha(bc, a2);
-        if (side == 0) xf_rect(P, cx, cy, -hw, -hh, rw, -hh + bw, sn, cs, scx, scy, bc);
-        else if (side == 1) xf_rect(P, cx, cy, rw - bw, -hh, rw, rh, sn, cs, scx, scy, bc);
-        else if (side == 2) xf_rect(P, cx, cy, -hw, rh - bw, rw, rh, sn, cs, scx, scy, bc);
-        else xf_rect(P, cx, cy, -hw, -hh, -hw + bw, rh, sn, cs, scx, scy, bc);
-    }
-}
+static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
+#include "web_capas.inc"   /* SOMA_963_TRANSFORMA */
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth)
 {
     if (depth > 90 || web_stack_left() < 4000) return;
@@ -3053,12 +2983,12 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     int a2 = (s && !anon && s->opacity < 255) ? alpha * s->opacity / 255 : alpha;
     if (a2 <= 0) return;
     if (b->h > 0 && b->abs_chain == 0 && (y > P->cy1 + 600 || y + b->h < P->cy0 - 600)) return;
-    if (s && !anon && !wl181_off()) {   /* SOMA_188: transform scale(0) oculta; rotate/scale en cajas decorativas se dibujan transformadas */
-        if (s->sc_x == -32768 || s->sc_y == -32768) return;
-        if ((s->rot10 || (s->sc_x && s->sc_x != 100) || (s->sc_y && s->sc_y != 100)) && !b->first && !b->nfrags && !b->abs_chain && b->kind != BK_REPL && !s->visibility && s->radius == 0 && b->w > 0 && b->h > 0) {
-            clip_apply(P); paint_xform_box(P, b, x, y, a2); return;
-        }
+    if (s && !anon && !wl181_off() && b != s_sin_tf) {                /* SOMA_963_TRANSFORMA */
+        if (s->tf_cx) { clip_apply(P); paint_tf(P, b, ox, oy, x, y, a2, depth); clip_apply(P); return; }
+        if (s->no_dorso && s->tf_hay) { struct wmat m; (void)wc_tf_matriz(s, b->w, b->h, 0, &m); if (m.dorso) return; }
+        if (s->opacity < 255 && (b->first || b->items || b->abs_chain) && b != L->root && paint_grupo(P, b, ox, oy, x, y, a2, depth)) return;
     }
+    if (b == s_sin_tf) { a2 = alpha; s_sin_tf = 0; }                    /* su opacidad y su transformacion las pone quien llamo */
     struct wpt save = *P; uint32_t save_bg = P->bg;
     int vis = !(s && !anon && s->visibility);
     /* SOMA_PARCHE_028_UI: overflow:hidden con border-radius -> el contenido (p. ej. la foto de una tarjeta) se recorta al arco */
@@ -3160,6 +3090,9 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     if (s && !anon && s->display == D_NONE) return 0;
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->scroll_y);
+    if (s && !anon && s->tf_cx && !wl181_off()) {                      /* SOMA_963: el punto, visto desde dentro de la caja girada */
+        struct wmat m, v; if (wc_tf_matriz(s, b->w, b->h, 1, &m)) { if (!wc_mat_inv(&m, &v) || (s->no_dorso && m.dorso)) return 0; int64_t qx = px - x, qy = py - y; px = x + (int)((v.a * qx + v.c * qy + v.e) >> 16); py = y + (int)((v.b * qx + v.d * qy + v.f) >> 16); }
+    }
     int clip = s && !anon && (s->overflow_x || s->overflow_y) && b != L->root;
     int inside = px >= x && px < x + b->w && py >= y && py < y + b->h;
     if (clip && !inside) return 0;
@@ -3741,8 +3674,19 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
         c->cw = w - b->bl - b->br; c->ch = h - b->bt - b->bb; if (c->cw < 0) c->cw = 0; if (c->ch < 0) c->ch = 0;
         int nat = b->sch + b->pt + b->pb; c->sw = c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch;
     }
+    int lx = c->x, ly = c->y;                                          /* offsetLeft y offsetTop no cuentan las transformaciones */
+    /* SOMA_963_TRANSFORMA: el propio elemento y sus antepasados girados o escalados */
+    { struct wbox *q = b; int g = 0; if (e != n) { q = b; }
+      while (q && q != L->root && g++ < 600) {
+          if (q->st && !(q->flags & BF_ANON) && q->st->tf_cx) {
+              struct wmat m; if (wc_tf_matriz(q->st, q->w, q->h, 1, &m)) { int qx, qy, f2 = 0; caja_pos(L, q, sy, &qx, &qy, &f2, 0); if (!f2) { qx -= sx; qy -= sy; }
+                  struct wzona z = { c->x, c->y, c->x + c->w, c->y + c->h }; z = zona_mat(&z, &m, qx, qy, 0); c->x = z.x0; c->y = z.y0; c->w = z.x1 - z.x0 - 1; c->h = z.y1 - z.y0 - 1; }
+          }
+          if (q->flags & BF_FIXED) break;
+          q = (q->flags & BF_ABS) ? q->abs_cb : q->parent;
+      } }
     /* lo que se ve de el: se recorta con cada antepasado que esconde o desplaza lo que sobra */
-    c->cx = c->x; c->cy = c->y; c->cx1 = c->x + w; c->cy1 = c->y + h;
+    c->cx = c->x; c->cy = c->y; c->cx1 = c->x + c->w; c->cy1 = c->y + c->h;
     struct wbox *q = b; int g = 0;
     while (q && q != L->root && g++ < 600) {
         if (q->flags & BF_FIXED) break;
@@ -3760,8 +3704,8 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
             if (a->tag == WT_BODY && (!a->st || a->st->position == P_STATIC)) { ax = ay = 0; f2 = 0; }
             else if (a->box) { ax += a->box->bl; ay += a->box->bt - box_scroll(a->box); }
             if (!f2) { ax -= sx; ay -= sy; }
-            c->px = c->x - ax; c->py = c->y - ay; return 1;
+            c->px = lx - ax; c->py = ly - ay; return 1;
         }
     }
-    c->px = c->x + (fijo ? 0 : sx); c->py = c->y + (fijo ? 0 : sy); return 1;
+    c->px = lx + (fijo ? 0 : sx); c->py = ly + (fijo ? 0 : sy); return 1;
 }

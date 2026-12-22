@@ -546,6 +546,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   comprueba sola (`tests/test_motor_web_959.py [filtro] [--chrome]`). Del 959 en adelante, los parches del navegador tocan
   `web_net.c`, `web_page.c`, `websvc.c`, `web_r3.c/.h` y `web_r3_abi.h` (protegidos) con permiso del autor (22/12/2026); los
   demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+- **963** lo que se pinta girado o en grupo pasa por `web_capas.inc` (`fb_capa_mete`/`fb_capa_saca`, que se anidan). El banco
+  (`motor.sh`) pinta con `drivers/fb.c`: sus capturas son las de SOMA.  <!-- SOMA_963_TRANSFORMA -->
 - **962** `cuadro()` (web_page.c) es el pulso de la página: lo que deba pasar una vez por cuadro va en `__cuadroEv`
   (`web_js_vista.js`). Las condiciones de `@media` se evalúan en `web_media.inc`; no volver a los rangos de anchura.  <!--
   SOMA_962_VISTA -->

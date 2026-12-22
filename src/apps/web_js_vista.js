@@ -31,6 +31,8 @@
   hide(g.Element.prototype, 'getBoundingClientRect', { getBoundingClientRect() { var c = caja(this); return c ? new DOMRect(c[0], c[1], c[2], c[3]) : new DOMRect(0, 0, 0, 0); } }.getBoundingClientRect);
   hide(g.Element.prototype, 'getClientRects', { getClientRects() { var c = caja(this); return c ? [new DOMRect(c[0], c[1], c[2], c[3])] : []; } }.getClientRects);
 
+  hide(g.document, 'elementsFromPoint', function (x, y) { var l = [], e = doc.elementFromPoint(x, y); for (; e; e = e.parentElement) l.push(e); return l; });
+
   // ------------------------------------------------------------ desplazarse
   // el primer antepasado que se desplaza por si mismo; null = la pagina
   var rueda = function (e) { for (e = e.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) { var o = g.getComputedStyle(e).overflowY; if (o == 'auto' || o == 'scroll' || o == 'hidden') return e; } return null; };
@@ -125,7 +127,7 @@
     obsR.forEach(function (o) {
       var l = [];
       o._t.forEach(function (s, e) {
-        var c = caja(e), w = c ? c[4] : 0, h = c ? c[5] : 0, bw = c ? c[2] : 0, bh = c ? c[3] : 0, nw = s.b == 'border-box' ? bw : w, nh = s.b == 'border-box' ? bh : h;
+        var c = caja(e), w = c ? c[4] : 0, h = c ? c[5] : 0, bw = c ? c[12] : 0, bh = c ? c[13] : 0, nw = s.b == 'border-box' ? bw : w, nh = s.b == 'border-box' ? bh : h;
         if (s.w === nw && s.h === nh) return; if (s.w < 0 && !nw && !nh) { s.w = s.h = 0; return; } s.w = nw; s.h = nh;
         var cs = Object.freeze([new ResizeObserverSize(w, h)]); l.push(new ResizeObserverEntry({ target: e, contentRect: new DOMRectReadOnly(c ? c[6] : 0, c ? c[7] : 0, w, h), borderBoxSize: Object.freeze([new ResizeObserverSize(bw, bh)]), contentBoxSize: cs, devicePixelContentBoxSize: cs }));
       });

@@ -32,6 +32,12 @@ struct wgx { struct wlen rows[GRID_MAX_ROWS]; int8_t nrows; struct wlen auto_row
               * el repeat(auto-fill/auto-fit) de las columnas (desde la pista rep_at, rep_n pistas; se expande al maquetar con el ancho
               * real) y, en un elemento, las lineas por nombre de grid-column/grid-row (0 col ini, 1 col fin, 2 fila ini, 3 fila fin) */
              int8_t rep_at, rep_n; const char *cnames, *rnames; const char *nm[4]; };   /* SOMA_181: filas y areas de una rejilla */
+/* SOMA_963_TRANSFORMA (web_transf.inc): una lista de transformaciones. v: Q16 o, en los giros, 1/1000 de grado */
+enum { TF_MUEVE = 1, TF_ESCALA, TF_GIRA, TF_GIRAX, TF_GIRAY, TF_SESGA, TF_MATRIZ };
+#define TF_MAX 12
+struct wtfop { uint8_t op; struct wlen x, y; int32_t v[6]; };
+struct wtf { struct wtf *sig; uint8_t n; struct wtfop op[TF_MAX]; };
+struct wmat { int64_t a, b, c, d, e, f; int dorso; };           /* x' = a x + c y + e; y' = b x + d y + f (Q16); dorso: se ve por detras */
 struct wstyle {
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
@@ -48,7 +54,9 @@ struct wstyle {
     struct wnode *pse[2];
     uint32_t svg_fill, svg_stroke;   /* SOMA_188: fill/stroke de CSS (heredados) para SVG en linea: 0 = no fijado, 1 = none, 2 = currentColor, si no 0xFF000000|rgb */
     int16_t svg_sw;                  /* stroke-width x100 (0 = no fijado) */
-    int16_t rot10, sc_x, sc_y;       /* SOMA_188: transform rotate (decimas de grado) y scale (en %, 0 = sin escala) */         /* SOMA_188: nodos sinteticos de ::before y ::after (NULL o display:none si no hay) */
+    const struct wtf *tf, *tfi[3];   /* SOMA_963: transform; y translate, rotate y scale sueltas */
+    struct wlen to_x, to_y;          /* transform-origin (AUTO = 50 %) */
+    uint8_t tf_hay, tf_cx, no_dorso; /* tiene alguna; no son solo desplazamientos (se pinta con matriz); backface-visibility: hidden */         /* SOMA_188: nodos sinteticos de ::before y ::after (NULL o display:none si no hay) */
     int16_t font_px;
     uint8_t lh_mode;              /* 0 normal, 1 multiplicador (lh_val x100), 2 px */
     int16_t lh_val;
@@ -129,6 +137,8 @@ int wc_hover_affects(struct wcss *c, struct wnode *old_hover, struct wnode *new_
 /* estilo en linea */
 void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
+int wc_tf_matriz(const struct wstyle *s, int w, int h, int origen, struct wmat *o);   /* SOMA_963: 0 = identidad */
+int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);
 int wc_line_px(const struct wstyle *s);
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */

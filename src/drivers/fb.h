@@ -150,6 +150,11 @@ void fb_cursor_set_hotspot(int32_t hx, int32_t hy);
 void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha);   /* captura lo de debajo; alpha 255 = opaca */
 void fb_tr_off(void);
 void fb_tr_release(void);
+/* SOMA_963_TRANSFORMA: capas que se anidan (dibujar aparte y colocar despues) */
+int  fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h);      /* 1 = se dibuja en buf hasta fb_capa_saca */
+void fb_capa_saca(void);
+void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *src, int32_t w, uint32_t op);   /* una fila premultiplicada */
+void fb_funde(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *antes, uint32_t op);
 void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h);   /* PARCHE 088: dibujar en un bufer propio */
 void fb_target_end(void);
 int  fb_target_on(void);   /* SOMA_526_CANVAS: 1 si ya se dibuja en un bufer propio (no se anida) */

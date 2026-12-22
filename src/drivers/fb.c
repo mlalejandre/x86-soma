@@ -2608,6 +2608,50 @@ void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int3
     }
 }
 
+/* SOMA_963_TRANSFORMA: capas. Dibujar un trozo aparte y ponerlo despues girado, escalado o medio transparente. A diferencia de
+ * fb_target_begin, se anidan (hasta 12) y valen dentro de el. */
+static struct { uint32_t *bb; uint32_t w, h; int32_t c[8]; int dc, dn, on; } cp_pila[12]; static int cp_n;
+int fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h)
+{
+    if (cp_n >= 12 || !buf || !w || !h) return 0;
+    cp_pila[cp_n].bb = fb_backbuffer; cp_pila[cp_n].w = fb_cur_w; cp_pila[cp_n].h = fb_cur_h; cp_pila[cp_n].dc = dirty_count; cp_pila[cp_n].dn = drawn_count; cp_pila[cp_n].on = tg_on;
+    int32_t c[8] = { clip_x0, clip_y0, clip_x1, clip_y1, clip_rx0, clip_ry0, clip_rx1, clip_ry1 }; memcpy(cp_pila[cp_n].c, c, sizeof c); cp_n++;
+    tg_on = 1; fb_backbuffer = buf; fb_cur_w = w; fb_cur_h = h;
+    clip_x0 = clip_y0 = clip_rx0 = clip_ry0 = 0; clip_x1 = clip_rx1 = (int32_t)w; clip_y1 = clip_ry1 = (int32_t)h;
+    return 1;
+}
+void fb_capa_saca(void)
+{
+    if (!cp_n) return;
+    cp_n--; int32_t *c = cp_pila[cp_n].c; fb_backbuffer = cp_pila[cp_n].bb; fb_cur_w = cp_pila[cp_n].w; fb_cur_h = cp_pila[cp_n].h; tg_on = cp_pila[cp_n].on;
+    dirty_count = cp_pila[cp_n].dc; drawn_count = cp_pila[cp_n].dn;
+    clip_x0 = c[0]; clip_y0 = c[1]; clip_x1 = c[2]; clip_y1 = c[3]; clip_rx0 = c[4]; clip_ry0 = c[5]; clip_rx1 = c[6]; clip_ry1 = c[7];
+}
+/* una fila de color ya multiplicado por su alfa (0xAARRGGBB), con la opacidad `op` (0..255) */
+void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *src, int32_t w, uint32_t op)
+{
+    int32_t cx = x, cy = y, cw = w, ch = 1;
+    if (!fb_active || !src || !clip_rect(&cx, &cy, &cw, &ch)) return;
+    fb_damage(cx, cy, cw, 1);
+    uint32_t *d = fb_target() + (uint32_t)cy * fb_cur_w + (uint32_t)cx; src += cx - x; op += op >> 7;
+    for (int32_t i = 0; i < cw; i++) {
+        uint32_t s = src[i]; if (!(s >> 24)) continue;
+        uint32_t rb = (((s & 0xFF00FFu) * op) >> 8) & 0xFF00FFu, ag = (((s >> 8) & 0xFF00FFu) * op) & 0xFF00FF00u, a = ag >> 24, na = 256 - a - (a >> 7), v = d[i];
+        d[i] = 0xFF000000u | ((rb + ((((v & 0xFF00FFu) * na) >> 8) & 0xFF00FFu)) & 0xFF00FFu) | ((ag + ((((v >> 8) & 0xFF00FFu) * na) & 0xFF00FF00u)) & 0xFF00u);
+    }
+}
+/* lo que hay ahora se queda en `op` y lo de antes (guardado con fb_read_rect en el mismo sitio) en 255 - op: un grupo medio transparente */
+void fb_funde(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *antes, uint32_t op)
+{
+    int32_t cx = x, cy = y, cw = w, ch = h;
+    if (!fb_active || !antes || !clip_rect(&cx, &cy, &cw, &ch)) return;
+    op += op >> 7; uint32_t no = 256 - op;
+    for (int32_t r = 0; r < ch; r++) {
+        uint32_t *d = fb_target() + (uint32_t)(cy + r) * fb_cur_w + (uint32_t)cx; const uint32_t *a = antes + (size_t)(cy + r - y) * (size_t)w + (cx - x);
+        for (int32_t i = 0; i < cw; i++) if (d[i] != a[i]) d[i] = 0xFF000000u | ((((d[i] & 0xFF00FFu) * op + (a[i] & 0xFF00FFu) * no) >> 8) & 0xFF00FFu) | (((((d[i] >> 8) & 0xFFu) * op + ((a[i] >> 8) & 0xFFu) * no)) & 0xFF00u);
+    }
+}
+
 void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
 {
     if (!fb_active || !src || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;

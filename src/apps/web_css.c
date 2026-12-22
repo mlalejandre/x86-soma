@@ -343,7 +343,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(BOTTOM_RIGHT_RADIUS,"border-bottom-right-radius") X(PLACE_ITEMS,"place-items") X(INSET_BLOCK_START,"inset-block-start") X(MARGIN_INLINE,"margin-inline") \
  X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") \
  X(BOX_SHADOW,"box-shadow") \
- X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
+ X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
  X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
@@ -399,6 +399,7 @@ struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origi
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
     struct wmq *mq; int nmq, capmq;
+    struct wtf *tfs[256]; void *txs[256];                         /* SOMA_963: listas de transformaciones y textos ya guardados (en la arena del documento) */
     struct wdoc *d;
     int root_px;           /* SOMA_346: tamano de letra calculado de <html> (base de rem); 0 = aun no calculado */
     struct wstyle *phst;   /* SOMA_188: estilo temporal de ::placeholder */
@@ -809,6 +810,7 @@ static int parse_tracks(struct actx *a, const char *v, uint32_t vl, struct wlen 
     return n;
 }
 static struct wgx *gx_of(struct actx *a, struct wstyle *st);
+#include "web_transf.inc"   /* SOMA_963_TRANSFORMA */
 static void apply_grid_cols(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
 {
     int am = 0;
@@ -1064,8 +1066,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_TRANSITION: case PR_TRANSITION_DURATION: case PR_TRANSITION_DELAY: case PR_ANIMATION: case PR_ANIMATION_DURATION: case PR_ANIMATION_DELAY: case PR_ANIMATION_ITER: case PR_TRANSITION_PROPERTY: case PR_ANIMATION_NAME: {
         if (g_wl181_off) return;
         int isan = prop == PR_ANIMATION || prop == PR_ANIMATION_DURATION || prop == PR_ANIMATION_DELAY || prop == PR_ANIMATION_ITER || prop == PR_ANIMATION_NAME;
-        if (prop == PR_TRANSITION_PROPERTY) { st->tr_prop = is_kw(v, vl, "all") ? 0 : wa_strndup(&a->c->d->ar, v, vl); if (is_kw(v, vl, "none")) st->tr_ms = 0; return; }
-        if (prop == PR_ANIMATION_NAME) { st->an_name = is_kw(v, vl, "none") ? 0 : wa_strndup(&a->c->d->ar, v, vl); return; }
+        if (prop == PR_TRANSITION_PROPERTY) { st->tr_prop = is_kw(v, vl, "all") ? 0 : css_guarda(a->c, v, vl); if (is_kw(v, vl, "none")) st->tr_ms = 0; return; }
+        if (prop == PR_ANIMATION_NAME) { st->an_name = is_kw(v, vl, "none") ? 0 : css_guarda(a->c, v, vl); return; }
         /* lista separada por comas: cada elemento aporta [propiedad|nombre] duracion [funcion] [retardo] [repeticiones] */
         int best = 0, cur_d = -1, cur_l = 0, iters = 1, inf = 0; const char *p = v, *e = v + vl; char names[96]; uint32_t nn = 0; names[0] = 0;
         int single_d = prop == PR_TRANSITION_DURATION || prop == PR_ANIMATION_DURATION, single_l = prop == PR_TRANSITION_DELAY || prop == PR_ANIMATION_DELAY;
@@ -1100,11 +1102,11 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (best > 60000) best = 60000;
         if (isan) {
             if (prop == PR_ANIMATION_ITER) { st->an_inf = (uint8_t)inf; if (!inf && st->an_ms) st->an_ms = (uint16_t)(st->an_ms * (iters > 0 ? iters : 1) > 60000 ? 60000 : st->an_ms * (iters > 0 ? iters : 1)); return; }
-            if (prop == PR_ANIMATION) { st->an_inf = (uint8_t)inf; st->an_name = nn && !is_kw(names, nn, "none") ? wa_strndup(&a->c->d->ar, names, nn) : 0; st->an_ms = (uint16_t)best; return; }
+            if (prop == PR_ANIMATION) { st->an_inf = (uint8_t)inf; st->an_name = nn && !is_kw(names, nn, "none") ? css_guarda(a->c, names, nn) : 0; st->an_ms = (uint16_t)best; return; }
             if (prop == PR_ANIMATION_DELAY) { st->an_ms = (uint16_t)(st->an_ms + best > 60000 ? 60000 : st->an_ms + best); return; }
             st->an_ms = (uint16_t)best; return;
         }
-        if (prop == PR_TRANSITION) { st->tr_prop = nn && !is_kw(names, nn, "all") ? wa_strndup(&a->c->d->ar, names, nn) : 0; if (nn && is_kw(names, nn, "none")) { st->tr_ms = 0; return; } st->tr_ms = (uint16_t)best; return; }
+        if (prop == PR_TRANSITION) { st->tr_prop = nn && !is_kw(names, nn, "all") ? css_guarda(a->c, names, nn) : 0; if (nn && is_kw(names, nn, "none")) { st->tr_ms = 0; return; } st->tr_ms = (uint16_t)best; return; }
         if (prop == PR_TRANSITION_DELAY) { st->tr_ms = (uint16_t)(st->tr_ms + best > 60000 ? 60000 : st->tr_ms + best); return; }
         st->tr_ms = (uint16_t)best; return; }
     case PR_GRID_AUTO_FLOW: st->grid_flow = (uint8_t)((findn(v, vl, "column") ? 1 : 0) | (findn(v, vl, "dense") ? 2 : 0)); return;   /* SOMA_188 */
@@ -1197,49 +1199,13 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_BACKGROUND_POSITION_X: { struct bgpt pt[1]; const char *p = next_tok(v, v + vl, &ts, &tl); if (p) { int kw = bg_kw_of(ts, tl); pt[0].kw = (uint8_t)kw; pt[0].has_len = 0;
             if (!kw && parse_len(ts, tl, &a->lc, &l, 1) && l.kind == LK_VAL) { pt[0].has_len = 1; pt[0].len = l; }
             int xp, xo; bg_axis(&pt[0], &xp, &xo); st->bg_pos_x = (int16_t)xp; st->bg_off_x = (int16_t)xo; } return; }
-    case PR_TRANSFORM: case PR_TRANSLATE: {
-        /* SOMA_181: solo desplazamientos (translate/translateX/translateY/translate3d); rotate/scale no se dibujan */
-        struct wlen zx, zy; memset(&zx, 0, sizeof zx); memset(&zy, 0, sizeof zy); zx.kind = zy.kind = LK_VAL; int any = 0;
-        const char *p = v, *e = v + vl;
-        if (prop == PR_TRANSLATE) {
-            int idx = 0; const char *q = p; while ((q = next_tok(q, e, &ts, &tl)) && idx < 2) { if (is_kw(ts, tl, "none")) break; if (!parse_len(ts, tl, &a->lc, &l, 1) || l.kind != LK_VAL) break; if (idx == 0) zx = l; else zy = l; idx++; any = 1; }
-        } else { st->rot10 = 0; st->sc_x = st->sc_y = 0; } if (prop != PR_TRANSLATE) while (p < e) {
-            while (p < e && !wu_isalpha(*p)) p++;
-            const char *fs = p; while (p < e && (wu_isalpha(*p) || wu_isdigit(*p))) p++;
-            uint32_t fl = (uint32_t)(p - fs); if (p >= e || *p != '(') continue;
-            const char *as = ++p; int dep = 1; while (p < e && dep) { if (*p == '(') dep++; else if (*p == ')') dep--; p++; }
-            const char *ae = p - 1; if (ae < as) ae = as;
-            int tx = fl == 10 && wu_strnieq(fs, "translateX", 10) ? 1 : fl == 10 && wu_strnieq(fs, "translateY", 10) ? 2 : (fl == 9 && wu_strnieq(fs, "translate", 9)) || (fl == 11 && wu_strnieq(fs, "translate3d", 11)) ? 3 : 0;
-            if (!tx) {   /* SOMA_188: rotate()/rotateZ() y scale()/scaleX()/scaleY() */
-                char ab[40]; uint32_t al = (uint32_t)(ae - as); if (al > 39) al = 39; memcpy(ab, as, al); ab[al] = 0;
-                if ((fl == 6 && wu_strnieq(fs, "rotate", 6)) || (fl == 7 && wu_strnieq(fs, "rotateZ", 7))) {
-                    const char *q = ab; while (*q == ' ') q++; int neg = *q == '-'; if (*q == '-' || *q == '+') q++;
-                    int64_t ip = 0, fr = 0, fd = 1; while (*q >= '0' && *q <= '9') ip = ip * 10 + (*q++ - '0'); if (*q == '.') { q++; while (*q >= '0' && *q <= '9' && fd < 100000) { fr = fr * 10 + (*q++ - '0'); fd *= 10; } }
-                    int64_t milli = ip * 1000 + fr * 1000 / fd;   /* milesimas de la unidad */
-                    int64_t d10 = wu_strnieq(q, "turn", 4) ? milli * 3600 / 1000 : wu_strnieq(q, "rad", 3) ? milli * 18000 / 31416 / 10 : wu_strnieq(q, "grad", 4) ? milli * 9 / 1000 : milli / 100;
-                    if (neg) d10 = -d10;
-                    st->rot10 = (int16_t)(((st->rot10 + d10) % 3600 + 3600) % 3600); any = 1;
-                } else if ((fl == 5 && wu_strnieq(fs, "scale", 5)) || (fl == 6 && (wu_strnieq(fs, "scaleX", 6) || wu_strnieq(fs, "scaleY", 6))) || (fl == 7 && wu_strnieq(fs, "scale3d", 7))) {
-                    int vals[2] = { 100, 100 }, nv = 0; const char *q = ab;
-                    while (*q && nv < 2) { while (*q == ' ' || *q == ',') q++; if (!*q) break; int neg = *q == '-'; if (neg) q++; int ip = 0, fr = 0, fd = 1; while (*q >= '0' && *q <= '9') ip = ip * 10 + (*q++ - '0'); if (*q == '.') { q++; while (*q >= '0' && *q <= '9' && fd < 1000) { fr = fr * 10 + (*q++ - '0'); fd *= 10; } } int pc = ip * 100 + fr * 100 / fd; if (*q == '%') { pc = ip; q++; } vals[nv++] = neg ? -pc : pc; while (*q && *q != ' ' && *q != ',') q++; }
-                    if (!nv) continue;
-                    int sx2 = vals[0], sy2 = nv > 1 ? vals[1] : vals[0];
-                    if (fl == 6 && (fs[5] == 'X' || fs[5] == 'x')) sy2 = 100; else if (fl == 6) { sy2 = vals[0]; sx2 = 100; }
-                    int cx = st->sc_x ? st->sc_x : 100, cy = st->sc_y ? st->sc_y : 100; cx = cx * sx2 / 100; cy = cy * sy2 / 100;
-                    st->sc_x = (int16_t)(cx == 0 ? -32768 : cx); st->sc_y = (int16_t)(cy == 0 ? -32768 : cy); any = 1;
-                }
-                continue;
-            }
-            struct wlen a2[2]; int n2 = 0; const char *q = as, *ts2; uint32_t tl2;
-            while (n2 < 2 && (q = next_tok(q, ae, &ts2, &tl2))) { if (tl2 == 1 && ts2[0] == ',') continue; if (!parse_len(ts2, tl2, &a->lc, &a2[n2], 1) || a2[n2].kind != LK_VAL) { n2 = -1; break; } n2++; }
-            if (n2 <= 0) continue;
-            if (tx == 1) { zx.px += a2[0].px; zx.pct += a2[0].pct; } else if (tx == 2) { zy.px += a2[0].px; zy.pct += a2[0].pct; }
-            else { zx.px += a2[0].px; zx.pct += a2[0].pct; if (n2 > 1) { zy.px += a2[1].px; zy.pct += a2[1].pct; } }
-            any = 1;
-        }
-        if (is_kw(v, vl, "none")) { st->rot10 = 0; st->sc_x = st->sc_y = 0; }
-        if (any || is_kw(v, vl, "none")) { st->tr_x = zx; st->tr_y = zy; if (!any) st->tr_x.kind = st->tr_y.kind = LK_AUTO; }
+    case PR_TRANSFORM: case PR_TRANSLATE: case PR_ROTATE: case PR_SCALE: {   /* SOMA_963_TRANSFORMA */
+        struct wtf t; int que = prop == PR_TRANSFORM ? 0 : prop == PR_TRANSLATE ? 1 : prop == PR_ROTATE ? 2 : 3;
+        if (!tf_lee(a, v, vl, que, &t)) return;
+        const struct wtf *g = tf_guarda(a->c, &t); if (que) st->tfi[que - 1] = g; else st->tf = g;
         return; }
+    case PR_TRANSFORM_ORIGIN: tf_origen(a, st, v, vl); return;
+    case PR_BACKFACE: st->no_dorso = (uint8_t)is_kw(v, vl, "hidden"); return;
     case PR_ASPECT_RATIO: {
         const char *p = v, *e = v + vl; int32_t n1 = 0, n2 = 0, k = 0; st->ar_w = st->ar_h = 0;
         while ((p = next_tok(p, e, &ts, &tl))) {
@@ -2666,6 +2632,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     }
     pst->pse[0] = pst->pse[1] = 0;
     font_resolve(c, pst);        /* SOMA_348_FUENTES_WEB */
+    tf_fija(pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
@@ -2786,6 +2753,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
+    tf_fija(st);
     counters_after_cascade(c);   /* SOMA_188 */
     if (n->tag == WT_OL || n->tag == WT_UL) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) *lv = 0; }
     if (st->display == D_LIST_ITEM) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) (*lv)++; }

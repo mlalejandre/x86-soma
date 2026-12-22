@@ -1,0 +1,16 @@
+<!DOCTYPE html><meta charset=utf-8><title>transforma 963</title><script src=comun.js></script>
+<style>body{margin:0}.c{position:absolute;width:100px;height:50px;background:#48f}#o{left:300px;top:0;transform:scale(2)}#d{left:10px;top:10px;width:20px;height:10px}</style>
+<div class=c id=a style="left:100px;top:100px"></div><div class=c id=o><div class=c id=d></div></div><div class=c id=v style="left:500px;top:200px;transform:rotateY(180deg);backface-visibility:hidden"></div>
+<script>
+var cs = function (e, p) { return getComputedStyle(e)[p]; }, M = function (t) { a.style.transform = t; return cs(a, 'transform'); };
+var cerca = function (n, t, v) { var m = /matrix\((.*)\)/.exec(M(t)); m = m ? m[1].split(',').map(Number) : []; T(n + ' ' + m + ' ' + v, m.length == 6 && v.every(function (x, i) { return Math.abs(x - m[i]) < (i > 3 ? .06 : .0004); })); };
+IG('nada', M('none'), 'none'); cerca('mueve', 'translate(10px, 50%)', [1, 0, 0, 1, 10, 25]); cerca('gira', 'rotate(30deg)', [.866025, .5, -.5, .866025, 0, 0]); cerca('rad', 'rotate(1rad)', [.540302, .841471, -.841471, .540302, 0, 0]); cerca('turn', 'rotate(-.25turn)', [0, -1, 1, 0, 0, 0]);
+cerca('escala', 'scale(1.5, .25)', [1.5, 0, 0, .25, 0, 0]); cerca('por ciento', 'scale(150%)', [1.5, 0, 0, 1.5, 0, 0]); cerca('sesga', 'skew(20deg, 10deg)', [1, .176327, .36397, 1, 0, 0]); cerca('lista', 'translate(20px) rotate(90deg) scale(2)', [0, 2, -2, 0, 20, 0]); cerca('orden', 'scale(2) translate(20px)', [2, 0, 0, 2, 40, 0]);
+cerca('matriz', 'matrix(1.2, .3, -.4, .9, 5, 6)', [1.2, .3, -.4, .9, 5, 6]); cerca('calc', 'translateX(calc(100% - 20px)) rotate(calc(45deg * 2))', [0, 1, -1, 0, 80, 0]);
+a.style.transform = ''; a.style.rotate = '90deg'; a.style.translate = '10px 5px'; IG('sueltas', [cs(a, 'rotate'), cs(a, 'translate'), cs(a, 'transform')], ['90deg', '10px 5px', 'none']);
+var r = function (e) { var b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); }, cer = function (n, x, y) { T(n + ' ' + x, x.every(function (v, i) { return Math.abs(v - y[i]) <= 1; })); };
+cer('rect girado', r(a), [135, 80, 50, 100]); a.style.rotate = a.style.translate = ''; a.style.transform = 'rotate(45deg)'; cer('rect 45', r(a), [97, 72, 106, 106]); IG('offset no cambia', [a.offsetLeft, a.offsetWidth], [100, 100]);
+a.style.transformOrigin = '0 0'; a.style.transform = 'scale(3)'; cer('origen', r(a), [100, 100, 300, 150]); a.style.transformOrigin = 'right bottom'; cer('origen con palabras', r(a), [-100, 0, 300, 150]);
+a.style.transform = ''; cer('dentro de otra', r(d), [270, -5, 40, 20]);
+var p = function (x, y) { var e = document.elementFromPoint(x, y); return e ? e.id || e.tagName : null; }; IG('clic dentro de lo escalado', [p(252, 60), p(275, 5), p(449, 60), p(455, 90)], ['o', 'd', 'o', p(455, 90)]); T('fuera de lo girado', (a.style.cssText += ';transform:rotate(45deg);transform-origin:50% 50%', p(195, 105) != 'a' && p(150, 125) == 'a' && p(115, 90) == 'a')); T('por detras no se toca', p(550, 225) != 'v');
+</script>

@@ -87,3 +87,17 @@ void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int3
 void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t h, uint32_t rgb, uint32_t alpha) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) put(x + i, y + j, rgb, (int)(mask[j * w + i] * alpha / 255)); }
 int font_vec_available(void) { return 0; }
 void font_vec_draw(int32_t x, int32_t y, uint32_t cp, uint32_t fg, int em, int cell_w, int baseline) { (void)x; (void)y; (void)cp; (void)fg; (void)em; (void)cell_w; (void)baseline; }
+/* SOMA_963_TRANSFORMA: como drivers/fb.c */
+static struct { uint32_t *b; int w, h; int32_t c[4]; } cph[12]; static int cphn;
+int fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h) { if (cphn >= 12 || !buf || !w || !h) return 0; cph[cphn].b = g_fb; cph[cphn].w = g_fbw; cph[cphn].h = g_fbh; fb_get_clip(&cph[cphn].c[0], &cph[cphn].c[1], &cph[cphn].c[2], &cph[cphn].c[3]); cphn++; g_fb = buf; g_fbw = (int)w; g_fbh = (int)h; fb_set_clip(0, 0, (int32_t)w, (int32_t)h); return 1; }
+void fb_capa_saca(void) { if (!cphn) return; cphn--; int32_t *c = cph[cphn].c; g_fb = cph[cphn].b; g_fbw = cph[cphn].w; g_fbh = cph[cphn].h; fb_set_clip(c[0], c[1], c[2] - c[0], c[3] - c[1]); }
+void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *s, int32_t w, uint32_t op)
+{
+    for (int i = 0; i < w; i++) { int px = x + i; if (!(s[i] >> 24) || px < cx0 || y < cy0 || px >= cx1 || y >= cy1 || px < 0 || y < 0 || px >= g_fbw || y >= g_fbh) continue; uint32_t *d = &g_fb[y * g_fbw + px], a = (s[i] >> 24) * op / 255, r = 0xFF000000u;
+        for (int k = 0; k < 24; k += 8) { uint32_t v = ((s[i] >> k) & 255) * op / 255 + ((*d >> k) & 255) * (255 - a) / 255; r |= (v > 255 ? 255 : v) << k; } *d = r; }
+}
+void fb_funde(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *p, uint32_t op)
+{
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int px = x + i, py = y + j; if (px < cx0 || py < cy0 || px >= cx1 || py >= cy1 || px < 0 || py < 0 || px >= g_fbw || py >= g_fbh) continue; uint32_t *d = &g_fb[py * g_fbw + px], a = p[j * w + i], r = 0xFF000000u;
+        for (int k = 0; k < 24; k += 8) r |= ((((*d >> k) & 255) * op + ((a >> k) & 255) * (255 - op)) / 255) << k; *d = r; }
+}
