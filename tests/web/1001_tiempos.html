@@ -1,0 +1,24 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>1001</title><script src="comun.js"></script>
+<body><h1>Tiempos</h1><img id="im" src="/foto?s=.5" width="300" height="200"><div id="t"></div><script>
+var V = [], EN = [], im = document.getElementById('im');
+document.addEventListener('DOMContentLoaded', function () { V.push('dcl ' + document.readyState + ' ' + im.complete); }); addEventListener('load', function () { V.push('load ' + document.readyState + ' ' + im.complete); });
+new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { EN.push(e.entryType); }); }).observe({ entryTypes: ['resource', 'mark', 'navigation'] });
+A('el load espera a las imagenes', async function () {
+  for (var i = 0; i < 100 && V.length < 2; i++) await new Promise(function (r) { setTimeout(r, 30); }); IG('orden', V.join('|'), 'dcl interactive false|load complete true');
+  await new Promise(function (r) { setTimeout(r, 60); }); var n = performance.getEntriesByType('navigation')[0]; T('navigation', n instanceof PerformanceNavigationTiming && n instanceof PerformanceResourceTiming && n.name == location.href && n.responseStatus == 200 && n.type == 'navigate');
+  T('tiempos en orden', n.responseStart <= n.responseEnd && n.responseEnd <= n.domInteractive && n.domInteractive <= n.domContentLoadedEventStart && n.domContentLoadedEventStart <= n.domContentLoadedEventEnd && n.domContentLoadedEventEnd < n.loadEventStart && n.loadEventStart <= n.loadEventEnd && n.duration == n.loadEventEnd);
+  T('el load, tras la foto: ' + n.loadEventStart, n.loadEventStart > 450); var t = performance.timing; T('timing', t.navigationStart > 1e12 && t.loadEventEnd >= t.navigationStart + 450 && t.unloadEventEnd === 0);
+  var r = performance.getEntriesByName(new URL('/foto?s=.5', location.href).href)[0]; T('resource', r && r.entryType == 'resource' && r.initiatorType == 'img' && r.duration >= 480 && r.duration < 2000 && r.responseEnd > 480 && r.encodedBodySize == 42 && r.toJSON().name == r.name);
+  var a = performance.now(); await fetch('/lenta?s=.2').then(function (x) { return x.text(); }); await new Promise(function (r) { setTimeout(r, 30); }); var f = performance.getEntriesByType('resource').filter(function (e) { return /lenta/.test(e.name); })[0]; T('fetch', f && f.initiatorType == 'fetch' && f.startTime >= a - 2 && f.duration >= 190);
+  await new Promise(function (r) { setTimeout(r, 120); }); T('observador: ' + EN, EN.indexOf('navigation') >= 0 && EN.filter(function (x) { return x == 'resource'; }).length >= 2);
+  var p = performance.getEntriesByType('paint'); IG('paint', p.map(function (e) { return e.name; }).sort(), ['first-contentful-paint', 'first-paint']);
+});
+A('marcas y medidas', async function () {
+  var m = performance.mark('a', { startTime: 10, detail: { x: 1 } }), E = function (f) { try { f(); return 'no'; } catch (e) { return e.name; } }; T('mark', m instanceof PerformanceMark && m.startTime == 10 && m.detail.x == 1 && m.duration === 0); performance.mark('b', { startTime: 25 });
+  var d = performance.measure('ab', 'a', 'b'); T('measure', d instanceof PerformanceMeasure && d.startTime == 10 && d.duration == 15); var c = performance.measure('c', { start: 5, duration: 7, detail: 'q' }), j = c.toJSON(); IG('con objeto', [j.name, j.entryType, j.startTime, j.duration, c.detail], ['c', 'measure', 5, 7, 'q']);
+  IG('errores', [E(function () { performance.measure('x', 'nada'); }), E(function () { performance.mark('navigationStart'); }), E(function () { new PerformanceEntry(); }), E(function () { new PerformanceObserver(function () { }).observe({}); }), E(function () { new PerformanceObserver(); })], ['SyntaxError', 'SyntaxError', 'TypeError', 'TypeError', 'TypeError']);
+  performance.clearMarks('a'); IG('clearMarks', performance.getEntriesByType('mark').map(function (e) { return e.name; }), ['b']); performance.clearMeasures(); IG('clearMeasures', performance.getEntriesByType('measure').length, 0);
+  var l = await new Promise(function (r) { new PerformanceObserver(function (l, o) { o.disconnect(); r(l.getEntries()); }).observe({ type: 'largest-contentful-paint', buffered: true }); }), u = l[l.length - 1]; T('largest-contentful-paint', u && u.size > 3000 && u.element && u.element.nodeType == 1);
+  T('supportedEntryTypes', PerformanceObserver.supportedEntryTypes.includes('resource') && Object.isFrozen(PerformanceObserver.supportedEntryTypes)); T('timeOrigin', Math.abs(performance.timeOrigin + performance.now() - Date.now()) < 60);
+});
+</script></body></html>

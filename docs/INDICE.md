@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-814 documentos.
+815 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1001 | [el aviso de «página cargada» llega cuando de verdad ha cargado, y las webs pueden medir su velocidad](PARCHE_1001_TIEMPOS.md) |
 | 1000 | [HTTP/2: todo lo de una web se pide a la vez por una sola conexión](PARCHE_1000_HTTP2.md) |
 | 999 | [los módulos de una web se piden todos a la vez, y cada uno una sola vez](PARCHE_999_MODULOS.md) |
 | 998 | [seis fallos encontrados comparando webs reales con Chrome](PARCHE_998_REMATES.md) |

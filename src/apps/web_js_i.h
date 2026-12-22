@@ -383,7 +383,7 @@ void  js_check_stack(struct jrt *rt);
 void  js_run_big(struct jrt *rt, void (*fn)(void *), void *arg);
 /* puente DOM (web_js_dom.c) */
 int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
-void  js_dom_fire_load(struct jrt *rt);
+void  js_dom_fire_load(struct jrt *rt, int que);
 int   js_dom_escucha(struct jrt *rt, const char *tipo);   /* SOMA_970: alguien ha pedido ese evento alguna vez */
 void  js_dom_rangos_fuera(struct jrt *rt);
 int   js_dom_edita(struct jrt *rt, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969_EDITAR */

@@ -87,6 +87,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
 struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
 void wl_protege(struct wlay *L);                                            /* SOMA_980 */
 int  wl_svg(struct wlay *L, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r);   /* SOMA_979 */
+int  wl_hay_texto(struct wlay *L);                                       /* SOMA_1001: hay algo escrito que se vea */
 int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);

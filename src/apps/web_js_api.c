@@ -283,8 +283,8 @@ void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int 
     struct jrt *r = &js->rt; r->rat.rel = rel; r->rat.bot = botones; r->rat.det = detalle; r->rat.mvx = mvx; r->rat.mvy = mvy; r->rat.dx = dx; r->rat.dy = dy; r->rat.hay = 1;
 }
 void wjs_cuadro(struct wjs *js, int que) { if (js && js->rt.doc) (void)pcall(js, do_cuadro, &que); }
-static void do_load(struct jrt *rt, void *u) { (void)u; js_dom_fire_load(rt); js_run_micro(rt); }
-void wjs_fire_load(struct wjs *js) { pcall(js, do_load, 0); }
+static void do_load(struct jrt *rt, void *u) { js_dom_fire_load(rt, *(int *)u); js_run_micro(rt); }
+void wjs_fire_load(struct wjs *js, int que) { pcall(js, do_load, &que); }
 static void do_ready(struct jrt *rt, void *u) { js_dom_set_ready(rt, (const char *)u); js_run_micro(rt); }
 void wjs_set_ready(struct wjs *js, const char *st) { pcall(js, do_ready, (void *)st); }   /* SOMA_347_NAVEGADOR_DEFER */
 int wjs_heap_used(struct wjs *js) { uint32_t t = js_heap_total(&js->rt); return t > 0x7FFFFFFFu ? 0x7FFFFFFF : (int)t; }

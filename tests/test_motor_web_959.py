@@ -77,6 +77,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             h = [x for x in q.get("h", "").split(",") if x]; b = "".join("import {v as v%s} from '/mod?i=%s%s';" % (x, x, "&h=" + q["n" + x] if "n" + x in q else "") for x in h) + "(window.L=window.L||[]).push('%s');export const v='%s'%s;" % (q["i"], q["i"], "".join("+v" + x for x in h))
             return self._r(200, b.encode(), Content_Type="text/javascript")
         if u.path == "/modveces": b = json.dumps(H.veces).encode(); H.veces = {}; return self._r(200, b, Content_Type="application/json", Cache_Control="no-store")
+        if u.path == "/foto": time.sleep(float(q.get("s", .4))); return self._r(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), Content_Type="image/gif")   # SOMA_1001
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)

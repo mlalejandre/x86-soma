@@ -2888,6 +2888,8 @@ static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_
     return 0;
 }
 static void sw_walk(struct wlay *L, sw_fn fn, void *ud) { if (L && L->root) (void)sw_box(L, L->root, 0, 0, 0, fn, ud); }
+static int sw_hay(void *ud, const struct sw_frag *q) { (void)ud; return q->f != 0; }
+int wl_hay_texto(struct wlay *L) { return L && L->root && sw_box(L, L->root, 0, 0, 0, sw_hay, 0); }   /* SOMA_1001 */
 
 /* posicion (en bytes del fragmento) mas cercana a la x dada, por caracteres UTF-8 */
 static uint32_t sw_char_at(const struct wfrag *f, int rel)

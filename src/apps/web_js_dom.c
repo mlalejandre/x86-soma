@@ -17,6 +17,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_raton.h"   /* SOMA_970 */
 #include "web_js_cripto.h"   /* SOMA_977 */
 #include "web_js_svg.h"   /* SOMA_979 */
+#include "web_js_tiempos.h"
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
@@ -1403,6 +1404,20 @@ static jv g_vista(struct jrt *rt, jv t, jv *args, int argc, int magic)
     int v[14] = { c.x, c.y, c.w, c.h, c.propia ? c.cw - c.pl - c.pr : 0, c.propia ? c.ch - c.pt - c.pb : 0, c.pl, c.pt, c.cx, c.cy, c.cx1, c.cy1, c.propia ? c.cw + c.bl + c.br : c.w, c.propia ? c.ch + c.bt + c.bb : c.h };
     jobj *a = js_arr_new(rt, 14); for (int i = 0; i < 14; i++) js_arr_push(rt, a, jint(v[i])); return jobjv(a);
 }
+/* SOMA_1001_TIEMPOS: __tpo(op, i), para web_js_tiempos.js. Los tiempos, en ms desde que se empezo a ir a la pagina */
+static jv g_tiempo(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    const struct wjs_host *h = HOST(rt); int64_t v[8] = {0}, z[8] = {0}; const char *ti = "", *u = ""; int op = magic ? 4 : f64_to_i32(js_tonum(rt, ARG(0)));
+    if (!h || !h->tiempo) return jnum(f64_from_i64((int64_t)web_now_ms()));
+    int r = h->tiempo(h->ud, op, op == 1 || op == 3 ? (uint32_t)f64_to_i32(js_tonum(rt, ARG(1))) : 0, v, &ti, &u);
+    if (op == 4) return jnum(f64_from_i64(r && v[0] ? v[0] : (int64_t)web_now_ms()));
+    (void)h->tiempo(h->ud, 4, 0, z, &ti, &ti); int64_t b = z[0];
+    if (op >= 2) return jint(r && v[0] > b ? (int)(v[0] - b) : 0);
+    if (!r) return jnull();
+    jobj *a = js_arr_new(rt, 9); int n = op ? 7 : 5; for (int i = 0; i < n; i++) { int64_t x = v[i]; if (op ? i >= 1 && i <= 3 : i < 2) x = x > b ? x - b : 0; js_arr_push(rt, a, jnum(f64_from_i64(x))); }
+    if (op) { (void)h->tiempo(h->ud, 1, (uint32_t)v[0], v, &ti, &u); js_arr_push(rt, a, S(rt, ti)); js_arr_push(rt, a, S(rt, u)); }
+    return jobjv(a);
+}
 /* SOMA_964_ANIMACIONES: __anima(el, op, id, fotogramas, curva, [8 numeros]) -> id; __animas(el) -> una linea por transicion o animacion */
 static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1693,7 +1708,7 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
-    reg_g(rt, "__diag", g_diag, 1);
+    reg_g(rt, "__diag", g_diag, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
@@ -1716,6 +1731,7 @@ void js_dom_init(struct jrt *rt)
             jv e = js_get_c(rt, jobjv(rt->global), "__editaEv"); if (js_is_callable(e)) js_def(rt, rt->global, Kc(rt, "\377\376edita"), e, 0);
             (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
         }
+        if (HOST(rt)->tiempo) { reg_g2(rt, "__tpo", g_tiempo, 2, 0); if (ok) r = js_eval_string(rt, WEB_TIEMPOS, (uint32_t)wu_strlen(WEB_TIEMPOS), &ok); }   /* SOMA_1001: src/apps/web_js_tiempos.js */
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
@@ -1823,12 +1839,13 @@ static void fire_simple(struct jrt *rt, jv target, const char *type, int bubbles
     jv a[2] = { S(rt, type), jobjv(init) }; jv ev = js_construct(rt, js_get_c(rt, jobjv(rt->global), "Event"), a, 2, 0);
     js_call(rt, js_get_c(rt, target, "dispatchEvent"), target, &ev, 1);
 }
-void js_dom_fire_load(struct jrt *rt)
+void js_dom_fire_load(struct jrt *rt, int que)                              /* SOMA_1001: que: 1 DOMContentLoaded, 2 load */
 {
     jv doc = jobjv(DOC(rt)->root->js), win = jobjv(rt->global); jv a = S(rt, "interactive");
     jv cur = js_get(rt, doc, Kc(rt, "\377\376rs"));   /* SOMA_347: si ya es "interactive" (scripts diferidos), no se repite */
-    if (!(IS_STR(cur) && cur.u.s->len == 11 && !memcmp(cur.u.s->d, "interactive", 11))) { g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, doc, "readystatechange", 0); }
-    fire_simple(rt, doc, "DOMContentLoaded", 1);
+    if ((que & 1) && !(IS_STR(cur) && cur.u.s->len == 11 && !memcmp(cur.u.s->d, "interactive", 11))) { g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, doc, "readystatechange", 0); }
+    if (que & 1) fire_simple(rt, doc, "DOMContentLoaded", 1);
+    if (!(que & 2)) return;
     a = S(rt, "complete"); g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, doc, "readystatechange", 0);
     fire_simple(rt, win, "load", 0);
 }

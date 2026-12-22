@@ -225,7 +225,7 @@ static struct h2con *h2_nueva(const uint8_t *ip, uint16_t port, const char *sni,
 /* la peticion (en texto de HTTP/1.1) por la conexion c. Como http_exchange; -100: no ha llegado a atenderse y se puede repetir por otra */
 static int h2_pide(struct h2con *c, const char *req, uint32_t rn, const char *body, uint32_t bn, struct wb *out, uint32_t tope, uint32_t tmo, int *hl, struct wn_curso *C)
 {
-    uint64_t fin = web_now_ms() + tmo; struct h2pet P; memset(&P, 0, sizeof P); P.out = out; P.C = C; P.tope = tope; P.hl = -1; P.t = web_now_ms(); int hueco = -1;
+    uint64_t fin = web_now_ms() + tmo; struct h2pet P; memset(&P, 0, sizeof P); P.out = out; P.C = C; P.tope = tope; P.hl = -1; P.t = web_now_ms(); C->h2 = 1; int hueco = -1;
     c->np++;                                                             /* desde ya: que no la cierren */
     for (;;) {                                                           /* sitio para una mas */
         if (c->muerta || c->adios) { c->np--; return -100; }

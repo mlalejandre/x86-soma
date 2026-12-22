@@ -303,7 +303,7 @@ void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_C
 /* SOMA_960_FETCH: con varias descargas a la vez (corrutinas) una variable global mezclaba el corte y el plazo de unas y otras: van en
  * wn_curso, que tambien lleva la lectura por trozos de una respuesta que se entrega segun llega. */
 struct wn_curso { int corte, inactividad; const struct wn_vivo *vivo; const volatile int *aborta; const char *url; int no_redir;
-                  int empezado, entregado, trozos; uint32_t pos; int64_t resto; };
+                  int empezado, entregado, trozos; uint32_t pos; int64_t resto; uint64_t t_cab; int h2; };
 /* entrega lo nuevo del cuerpo (out[hl..]) a quien escucha, quitando el troceado */
 static void curso_entrega(struct wn_curso *C, const char *p, uint32_t len)
 {
@@ -323,8 +323,9 @@ static void curso_entrega(struct wn_curso *C, const char *p, uint32_t len)
 /* SOMA_960_FETCH: sin comprimir (y sin redirigir) se entrega segun llega; comprimida, al final */
 static void cab_viva(struct wn_curso *C, const char *hp, int hl, int trozos)
 {
+    C->t_cab = web_now_ms(); if (!C->vivo) return;
     const char *he = hp + hl, *lo = wu_findi(hp, "\nlocation:"), *ce = wu_findi(hp, "\ncontent-encoding:"), *xs = wu_findi(hp, "\nx-soma-status:"); int st = wu_atoi(hp + 9);
-    if (!C->vivo || (hl > 12 && hp[9] == '3' && lo && lo < he && !C->no_redir) || (ce && ce < he && !wu_starts(ce + 18, " identity")) || (xs && xs < he)) return;
+    if ((hl > 12 && hp[9] == '3' && lo && lo < he && !C->no_redir) || (ce && ce < he && !wu_starts(ce + 18, " identity")) || (xs && xs < he)) return;
     C->empezado = C->entregado = 1; C->trozos = trozos; C->pos = (uint32_t)hl; C->resto = 0; C->vivo->cab(C->vivo->ud, st, hp, (uint32_t)hl, C->url);
 }
 #if KA_ON
@@ -587,7 +588,7 @@ int64_t wn_http_fecha(const char *v, uint32_t n)
     int64_t dias = era * 146097 + doe - 719468;
     return dias * 86400 + hh * 3600 + mm * 60 + ss;
 }
-struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
+struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; uint64_t t_cab; int h2; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
 {
     int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
@@ -716,7 +717,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     uint32_t tmo = rq->timeout_ms ? rq->timeout_ms : 15000, maxb = rq->max_body ? rq->max_body : (8u << 20);
     struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect;   /* SOMA_598, SOMA_960 */
     int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0, &C);
-    H->corte = C.corte; H->entregado = C.entregado;
+    H->corte = C.corte; H->entregado = C.entregado; H->t_cab = C.t_cab; H->h2 = C.h2;
     wb_free(&req);
     if (gateway && rc == -1 && raw_gw_state == -1 && !legacy) {
         /* no hay pasarela binaria: se prueba el proxy antiguo. SOMA_345_NAVEGADOR_REAL: solo si nunca ha respondido; antes, un fallo
@@ -811,6 +812,7 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
         rs->fecha = H.fecha;                                                                           /* SOMA_587_HORA_RED */
         rs->cab = H.cab; rs->cab_n = H.cab_n;                                                          /* SOMA_960_FETCH */
         if (rq->vivo && !H.entregado) { rq->vivo->cab(rq->vivo->ud, H.status, H.cab ? H.cab : "", H.cab_n, cur); if (H.body.len) rq->vivo->datos(rq->vivo->ud, H.body.p, H.body.len); }
+        rs->t_cab = H.t_cab; rs->h2 = H.h2;
         rs->corte = H.corte;                                                                           /* SOMA_598_LLM_SIN_CORTES */
         if (rq->top_level && H.ip_private) wn_local_marca(cur);
         const char *cs = wu_findi(H.ctype, "charset="); if (cs) { cs += 8; if (*cs == '"') cs++; uint32_t k = 0; while (cs[k] && cs[k] != ';' && cs[k] != '"' && k + 1 < sizeof rs->charset) { rs->charset[k] = (char)wu_lower(cs[k]); k++; } rs->charset[k] = 0; }
@@ -840,8 +842,35 @@ void web_call_on_stack(char *top, void (*fn)(void *), void *arg);
 struct wn_fetch_args { const struct wn_req *rq; struct wn_resp *rs; int rc; };
 static void wn_fetch_thunk(void *u) { struct wn_fetch_args *a = (struct wn_fetch_args *)u; a->rc = wn_fetch_impl(a->rq, a->rs); }
 #endif
+#if KA_ON
+/* SOMA_1001_TIEMPOS */
+#define WN_AP 1024
+const void *wn_dueno; uint32_t wn_apuntes; static struct wn_apunte *s_ap;
+const struct wn_apunte *wn_apunte_de(const void *dueno, uint64_t desde, uint32_t *i)
+{
+    if (!s_ap) return 0;
+    if (wn_apuntes > WN_AP && *i < wn_apuntes - WN_AP) *i = wn_apuntes - WN_AP;
+    for (; *i < wn_apuntes; (*i)++) { struct wn_apunte *a = &s_ap[*i % WN_AP]; if (a->dueno == dueno && a->t0 >= desde && a->url) return a; }
+    return 0;
+}
+static void wn_apunta(const struct wn_req *rq, const struct wn_resp *rs, const void *dueno, uint64_t t0)
+{
+    if (!dueno || !rq->url || !wu_starts(rq->url, "http")) return;
+    if (!s_ap && !(s_ap = (struct wn_apunte *)kmalloc(WN_AP * sizeof *s_ap))) return;
+    if (!wn_apuntes) memset(s_ap, 0, WN_AP * sizeof *s_ap);
+    struct wn_apunte *a = &s_ap[wn_apuntes % WN_AP]; uint32_t n = wu_strlen(rq->url); if (a->url) kfree(a->url);
+    a->url = (char *)kmalloc(n + 1); if (a->url) memcpy(a->url, rq->url, n + 1);
+    a->dueno = dueno; a->t0 = t0; a->t1 = web_now_ms(); a->tc = rs->t_cab; a->n = rs->len; a->estado = rs->status; a->h2 = (uint8_t)rs->h2; wu_copy(a->tipo, rq->sec_modo ? "fetch" : rs->ctype, sizeof a->tipo); wn_apuntes++;
+}
+#else
+const void *wn_dueno; uint32_t wn_apuntes;
+const struct wn_apunte *wn_apunte_de(const void *dueno, uint64_t desde, uint32_t *i) { (void)dueno; (void)desde; (void)i; return 0; }
+#endif
 int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
 {
+#if KA_ON
+    uint64_t t_ap = web_now_ms(); const void *due = wn_dueno;
+#endif
     soma151_http_lock();
 #ifdef WN_FETCH_OWN_STACK
     int rc; char *stk = (char *)kmalloc(256u * 1024u);
@@ -855,6 +884,9 @@ int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
     else { memset(rs, 0, sizeof *rs); wu_copy(rs->err, "sin memoria", sizeof rs->err); rc = -3; }
 #else
     int rc = wn_fetch_impl(rq, rs);
+#endif
+#if KA_ON
+    wn_apunta(rq, rs, due, t_ap);
 #endif
     soma151_http_unlock();
     if (web_diag_hook && rq->url && (rc || rs->status >= 400 || rs->corte)) {              /* SOMA_959_DIAGNOSTICO: que descarga fallo y por que */

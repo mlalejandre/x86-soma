@@ -16,8 +16,9 @@ struct wdl {
     void (*fn)(void *); void *arg;
     char *stack;
     void *sp, *caller_sp;
-    int live;
+    int live; const void *dueno;                  /* SOMA_1001: para que pagina es (wn_dueno) */
 };
+extern const void *wn_dueno;
 static struct wdl D[WDL_N];
 static struct wdl *cur;
 
@@ -50,7 +51,7 @@ int wdl_start(void (*fn)(void *), void *arg)
         uint64_t *sp = (uint64_t *)(top - 64);    /* r15 r14 r13 r12 rbx rbp ret relleno: lo que soma_co_switch saca al entrar */
         for (int k = 0; k < 8; k++) sp[k] = 0;
         sp[3] = (uint64_t)(uintptr_t)d; sp[6] = (uint64_t)(uintptr_t)soma_dl_tramp;
-        d->sp = sp; d->fn = fn; d->arg = arg; d->live = 1;
+        d->sp = sp; d->fn = fn; d->arg = arg; d->live = 1; d->dueno = wn_dueno;
         return 0;
     }
     return -1;
@@ -64,9 +65,9 @@ void wdl_pump(void)
         if (!d->live) continue;
         char *lo = g_co_lo, *hi = g_co_hi;
         g_co_lo = d->stack; g_co_hi = d->stack + WDL_STACK;
-        cur = d;
+        cur = d; const void *de = wn_dueno; wn_dueno = d->dueno;
         soma_co_switch(&d->caller_sp, d->sp);
-        cur = 0;
+        cur = 0; wn_dueno = de;
         g_co_lo = lo; g_co_hi = hi;
     }
 }

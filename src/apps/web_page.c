@@ -2302,6 +2302,17 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
 static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; if (que >= 20) { r[0] = smil_orden(p, n, que - 20, a); return 1; } ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); int r = p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; if (r && p->doc && n == p->doc->html && c->sh < p->lay->doc_h) c->sh = p->lay->doc_h;   /* SOMA_992: con html { height: 100% } decia medir la ventana */
     return r; }   /* SOMA_962_VISTA */
+/* SOMA_1001_TIEMPOS: ver g_tiempo y web_js_tiempos.js */
+static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url)
+{
+    struct wpage *p = (struct wpage *)ud;
+    if (op == 0) { v[0] = (int64_t)p->nav_tc; v[1] = (int64_t)p->nav_t1; v[2] = p->nav_n; v[3] = p->nav_h2; v[4] = p->nav_estado; return 1; }
+    if (op == 2) { v[0] = (int64_t)p->t_pinta; return 1; }
+    if (op == 3) { if ((int)i > p->tp_oye) p->tp_oye = (int)i; p->tp_n = ~wn_apuntes; return 1; }
+    if (op == 4) { v[0] = (int64_t)p->load_t0; return 1; }
+    const struct wn_apunte *a = wn_apunte_de(p, p->nav_t1 ? p->nav_t1 : p->load_t0, &i); if (!a) return 0;
+    v[0] = i; v[1] = (int64_t)a->t0; v[2] = (int64_t)a->tc; v[3] = (int64_t)a->t1; v[4] = a->n; v[5] = a->estado; v[6] = a->h2; *tipo = a->tipo; *url = a->url; return 1;
+}
 static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
 #define CLIP_MAX_WEB (156u * 1024u)
 /* SOMA_969_EDITAR: la seleccion y las medidas de texto que pide el script (web_js_sel.inc) */
@@ -2404,7 +2415,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2665,7 +2676,23 @@ static void fire_load(struct wpage *p)
     if (!p->js) return;
     struct wnode *b = p->doc->body; const char *ol = b ? wd_attr(b, "onload") : 0;
     if (ol && *ol) { struct wb c = {0}; wb_add(&c, "if(!window.onload)window.onload=function(event){"); wb_add(&c, ol); wb_add(&c, "\n};"); wjs_eval(p->js, c.p, c.len, "onload"); wb_free(&c); }
-    wjs_fire_load(p->js);
+    wjs_fire_load(p->js, 2);
+}
+/* SOMA_1001: el load espera a las imagenes a la vista, a los scripts metidos por otros y a los marcos, como en los navegadores (10 s como mucho) */
+#define CARGA_MAX 10000
+static int carga_falta(struct wpage *p, uint64_t now)
+{
+    if (p->stop || now >= p->carga_lim) return 0;
+#if defined(SOMA_DL)
+    if (p->img_pending - p->img_waiting > 0 || p->dynq_n > 0 || dl_busy(p)) return 1;
+#endif
+    return 0;
+}
+static void carga_mira(struct wpage *p, uint64_t now)
+{
+    if (!p->carga_lim || carga_falta(p, now)) return;
+    p->carga_lim = 0; fire_load(p); if (p->dead || p->nav_pending || !p->doc) return;
+    if (p->need_style || p->styles_pending) relayout(p, 1);
 }
 
 /* ------------------------------------------------------------ paginas generadas */
@@ -2773,7 +2800,8 @@ static void scripts_finish(struct wpage *p)
 {
     /* SOMA_152_WEB_FLUIDO: antes se maquetaba la pagina entera dos veces mas aunque los scripts no hubieran tocado
      * nada. Solo se vuelve a maquetar si el DOM/estilos cambiaron (touch -> need_style) o faltan hojas por cargar. */
-    if (p->stop == 0) { if (p->need_style || p->styles_pending) relayout(p, 1); fire_load(p); }
+    if (p->stop == 0) { if (p->need_style || p->styles_pending) relayout(p, 1); if (p->js) { wjs_fire_load(p->js, 1); p->carga_lim = web_now_ms() + CARGA_MAX; if (p->need_style || p->styles_pending) relayout(p, 1); } }
+    if (p->js && p->doc && !p->dead && !p->nav_pending) carga_mira(p, web_now_ms());
     p->forced = 0; if (p->need_style || p->styles_pending) relayout(p, 1);
     apply_autofocus(p); p->af_until = web_now_ms() + 10000; p->user_acted = 0;
     p->an_nueva = p->an_vivas = 1;   /* SOMA_964: las animaciones que ya habia avisan ahora de que empezaron */
@@ -2879,7 +2907,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     soma151_generation++;
 #endif
     if (!post && wu_startsi(url, "file:")) { int vt = wt_tipo_url(url); if (vt) { if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy; return visor_page(p, url, vt, flags); } }   /* SOMA_289_VISOR: un archivo local no se lee dos veces */
-    p->stop = 0; p->load_t0 = now_ms(); p->falta_i = 0; p->phase = WP_FETCH; p->progress = 5;
+    p->stop = 0; p->load_t0 = now_ms(); p->t_pinta = p->nav_t1 = p->nav_tc = 0; p->tp_oye = p->tp_p = 0; p->carga_lim = 0; p->nav_n = 0; wn_dueno = p; p->falta_i = 0; p->phase = WP_FETCH; p->progress = 5;
     user_blocklist_load();                                   /* SOMA_152D */
     if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy;
     int saved_scroll = (flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn ? p->hist[p->hpos].scroll_y : 0;
@@ -2889,6 +2917,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
         char alt[WN_URL_MAX]; wu_copy(alt, "http://", sizeof alt); wu_copy(alt + 7, url + 8, sizeof alt - 7);
         wn_free(&rs); rc = load_res(p, alt, 0, 0, 0, 0, 0, WP_MAX_HTML, 20000, &rs); if (rc == 0) wu_copy(url, alt, sizeof url);
     }
+    p->nav_t1 = now_ms(); p->nav_tc = rs.t_cab > p->load_t0 ? rs.t_cab : p->nav_t1; p->nav_n = rs.len; p->nav_h2 = rs.h2; p->nav_estado = rc ? 0 : rs.status;   /* SOMA_1001 */
     char final_url[WN_URL_MAX]; wu_copy(final_url, rs.final_url[0] ? rs.final_url : url, sizeof final_url); url_barra(final_url, sizeof final_url);
     if (!(flags & WPN_NOSORRY) && !post && rs.body) {                           /* SOMA_190: Google pide un reCAPTCHA: se busca en DuckDuckGo */
         char alt[WN_URL_MAX];
@@ -3596,6 +3625,7 @@ static int cuadro(struct wpage *p, uint64_t now)
     if (p->resized) que |= 2;
     if (p->cd_mira && p->gen != p->cd_gen) que |= 4;
     if (p->doc->nrodo) que |= 8;
+    if (p->tp_oye && (p->tp_n != wn_apuntes || (!p->tp_p && p->t_pinta) || (p->tp_oye > 1 && p->gen != p->cd_gen))) { que |= 16; p->tp_n = wn_apuntes; p->tp_p = p->t_pinta != 0; }   /* SOMA_1001 */
     if (!que && !p->cd_pedido) return -1;
     if (now - p->cd_t < 16) return (int)(16 - (now - p->cd_t));
     p->cd_t = now; p->cd_sx = p->sx; p->cd_sy = p->sy; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
@@ -3615,7 +3645,8 @@ static void mem_protege(void *ud)
 static void memoria(struct wpage *p) { if (p->doc && p->lay && p->js && !p->need_style && !p->in_script && !p->an_maq && !p->styles_pending && wd_por_reciclar(p->doc)) wd_recicla(p->doc, mem_protege, p); }
 static int wp_tick0(struct wpage *p, uint64_t now)
 {
-    int next = 120;
+    int next = 120; wn_dueno = p;
+    if (!p->t_pinta && p->doc && p->lay && !p->oculta && p->phase != WP_FETCH && wl_hay_texto(p->lay)) p->t_pinta = now;   /* SOMA_1001 */
     if (p->dead) return 1000;
 #if SOMA_WEB_ASYNC_IMAGES
     /* El boton STOP de browser.c escribe p->stop directamente. */
@@ -3676,6 +3707,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
 #endif
     if (!scripting) memoria(p);                                    /* SOMA_980 */
     if (img_events(p, now)) next = 1;                              /* SOMA_346_NAVEGADOR_RENDER */
+    if (p->carga_lim && p->js && p->doc && !p->in_script && !scripting) { carga_mira(p, now); if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } if (p->carga_lim && next > 16) next = 16; }
 #if defined(SOMA_DL)
     if (p->doc && p->css && !p->stop && !p->img_pending) {        /* SOMA_992: las fuentes solo se pedian si quedaban imagenes: sin ellas no llegaban nunca */
         fonts_scan(p); if (dl_font_inflight(p)) { wdl_pump(); (void)dl_collect(p); if (next > 2) next = 2; }

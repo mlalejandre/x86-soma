@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1000_HTTP2 -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1001_TIEMPOS -->
+### El aviso de «página cargada» llega cuando de verdad ha cargado, y las webs pueden medir su velocidad (1001)
+- El aviso `load` salía en cuanto acababan los scripts, antes que las imágenes. Los carruseles y galerías que miden sus fotos en ese momento encontraban tamaño cero. Ahora espera a las que están a la vista y a los scripts que meten otros scripts, como en los navegadores. Si algo no llega, a los 10 segundos sale igual.
+- `performance` tiene datos de verdad: cuándo llegó el documento, cuándo se vio algo, cada petición con sus tiempos y lo más grande que se ve. Antes todo era cero y las herramientas de las webs hacían cuentas absurdas.
+- `PerformanceObserver` avisa. Antes se podía crear y no decía nada.
+- `performance.now()` cuenta desde que se empezó a ir a la página, no desde que arrancó el motor.
+- Con esto se puede comparar con Chrome, en la misma máquina y con la misma red. Hasta ver algo: linear.app 0,9 s (Chrome 1,4), apple.com 0,4 (1,1), bbc.com 0,3 (0,8), marca.com 0,8 (0,9), react.dev 0,3 (0,7). Es el banco de pruebas en Linux; en SOMA hay que sumar su propio cifrado, más lento.
+- **Cómo se ha comprobado**: la prueba nueva pasa igual en SOMA y en Chrome, con una foto que tarda medio segundo.
+- Detalle: `docs/PARCHE_1001_TIEMPOS.md`.
+
+<!-- SOMA_1000_HTTP2 -->
 ### HTTP/2: todo lo de una web se pide a la vez por una sola conexión (1000)
 - Con HTTP/1.1 cada conexión lleva una petición cada vez y el navegador tiene ocho. Una web de 300 trozos los pedía de cinco en cinco. Ahora, si el servidor habla HTTP/2 (casi todos), van todos a la vez por una sola conexión. Si no, sigue como antes.
 - Medido con la misma red: linear.app pide sus primeros 230 trozos en 1,5 segundos; antes, en ese tiempo, llevaba unos 70. microsoft.com tiene lo principal en 2,5 segundos; antes, en 5.

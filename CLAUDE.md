@@ -656,6 +656,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   escribir las cabeceras (`hp_pon`) y mandarlas no se puede ceder el turno: las tablas de las dos puntas dejarían de
   coincidir. Las conexiones HTTP/1.1 se racionan en `http_exchange` (`h1_vivas`), no en quien pide. Si se toca,
   `tests/fuzz_h2_1000.c`. El `load` de una imagen no pasa por la ventana ni en captura.  <!-- SOMA_1000_HTTP2 -->
+- **1001** `load` lo da `carga_mira` (web_page.c), no `scripts_finish`: espera a las imágenes a la vista y a los scripts
+  metidos por otros, 10 s como mucho (`carga_lim`). `performance.now()` cuenta desde `load_t0`. Cada petición queda apuntada
+  en web_net.c (`wn_apunta`) a nombre de `wn_dueno`: quien arranque una descarga fuera de `wp_tick` tiene que ponerlo.  <!--
+  SOMA_1001_TIEMPOS -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

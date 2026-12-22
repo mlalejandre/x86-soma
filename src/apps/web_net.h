@@ -58,6 +58,7 @@ struct wn_resp {
     int ip_private;             /* SOMA_390: la respuesta final llego de la red local (direccion privada o nombre local) */
     int64_t fecha;              /* SOMA_587_HORA_RED: la cabecera Date de la respuesta final (segundos UTC; 0 = no la traia) */
     char *cab; uint32_t cab_n;  /* SOMA_960: el bloque de cabeceras de la respuesta final, si se pidio (quiere_cab); lo libera wn_free */
+    uint64_t t_cab; int h2;     /* SOMA_1001: cuando llegaron las cabeceras (web_now_ms) y si fue por HTTP/2 */
     int corte;                  /* SOMA_598_LLM_SIN_CORTES: WN_CORTE_* si la respuesta llego incompleta (0 = entera) */
 };
 enum { WN_CORTE_TIEMPO = 1, WN_CORTE_TAMANO = 2, WN_CORTE_RED = 3 };
@@ -108,6 +109,11 @@ const char *wn_tls_last_error(void);
 int wn_https_directo(void);   /* SOMA_316_RED_AISLADA: 1 si la red es real (https con TLS propio; en QEMU va por la pasarela) */
 /* SOMA_343_DESCARGAS: conexiones keep-alive guardadas (web_net.c) */
 void wn_keepalive_prune(void);
+/* SOMA_1001_TIEMPOS: lo que se ha pedido, para performance.getEntries(). wn_dueno: para quien (la pagina a la que se da el turno); cada descarga recuerda el suyo */
+struct wn_apunte { const void *dueno; char *url; uint64_t t0, tc, t1; uint32_t n; int estado; uint8_t h2; char tipo[24]; };
+extern const void *wn_dueno;
+extern uint32_t wn_apuntes;                                                    /* cuantos se han hecho desde el principio */
+const struct wn_apunte *wn_apunte_de(const void *dueno, uint64_t desde, uint32_t *i);      /* el i o el siguiente suyo; 0 = no hay mas */
 int wn_h2_de(const char *url);                                                 /* SOMA_1000: con ese servidor se habla HTTP/2 (proceso del navegador) */
 void wn_keepalive_stats(uint32_t *reused, uint32_t *nuevas);
 #endif

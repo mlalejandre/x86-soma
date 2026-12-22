@@ -116,7 +116,7 @@ static void abre(const char *kind)
     memset(&H, 0, sizeof H); H.log = jlog; H.dirty = dirty; H.url = "file:///w/p/index.html";
     D = wd_new(); wd_parse(D, ih, (uint32_t)strlen(ih)); J = wjs_new(D, &H);
     ck("app.js sin errores", wjs_eval(J, app, (uint32_t)strlen(app), "app.js") == 0);
-    wjs_fire_load(J);
+    wjs_fire_load(J, 3);
 }
 static void cierra(void) { wjs_free(J); wd_free(D); }
 

@@ -60,6 +60,8 @@ struct wjs_host {
     /* SOMA_972_CONTROLES: fase 0: antes de el.click(); 1: despues; 2: despues, anulado; 3: ensena por que no vale el campo; 4 y 5: envia (5: con el boton envia) */
     int  (*clic)(void *ud, struct wnode *n, int fase);
     void (*animas)(void *ud, struct wnode *n, struct wb *o);
+    /* SOMA_1001_TIEMPOS: ver web_js_tiempos.js. op 0 a 3, y 4: cuando se empezo a ir a esta pagina. En ms desde el arranque; 0 = no hay */
+    int  (*tiempo)(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url);
 };
 void wjs_hoy(int *a, int *m, int *d, int *h, int *mi);   /* SOMA_972: la fecha y la hora de aqui */
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
@@ -85,7 +87,7 @@ int  wjs_has_timers(struct wjs *js);
 /* Eventos del DOM disparados desde el navegador. Devuelve 1 si preventDefault. */
 int  wjs_dispatch(struct wjs *js, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
 void wjs_set_ready(struct wjs *js, const char *st);    /* SOMA_347: readyState ("interactive") + readystatechange */
-void wjs_fire_load(struct wjs *js);                    /* DOMContentLoaded + load */
+void wjs_fire_load(struct wjs *js, int que);           /* que: 1 DOMContentLoaded, 2 load, 3 los dos */
 int  wjs_heap_used(struct wjs *js);
 int  wjs_halted(struct wjs *js);
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes);   /* SOMA 189: recolecciones hechas y bytes vivos */

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "web_dl.h"
+const void *wn_dueno;   /* SOMA_1001: esta en web_net.c */
 
 #if defined(__x86_64__)
 void *kmalloc(size_t n) { return malloc(n); }
