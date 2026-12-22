@@ -584,6 +584,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **976** para medir o recorrer texto en el navegador se usa `wf_sig` o `wf_width64`, nunca código a código: un emoji puede
   ser una serie de códigos. Dónde se corta una línea lo dice `pieza` (web_layout.c), igual al medir y al colocar. Las letras
   de respaldo van en `src/user/web_letras.c`, solo en el proceso del navegador, comprimidas  <!-- SOMA_976_EMOJI -->
+- **977** las cuentas de `crypto.subtle` van en `web_js_cripto.c` (`__cri`, que se borra antes de que corra la página) y los
+  formatos y permisos en `web_js_cripto.js`. Una página nunca puede leer una clave no exportable  <!-- SOMA_977_CRIPTO -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

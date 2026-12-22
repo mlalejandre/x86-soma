@@ -75,7 +75,17 @@ uint32_t web_stack_left(void)
 }
 char *web_stack_hi(const char *sp) { (void)sp; return 0; }
 /* Sin red ni paginas: las URL y el azar de bajo nivel son lo unico que el motor pide a web_net.c y al nucleo.
- * rng_bytes alimenta Math.random (xorshift64* sembrado con el reloj): NO es criptografico, y crypto.getRandomValues no debe usarse para secretos. */
+ * rng_bytes alimenta Math.random y crypto: xorshift64* sembrado con el reloj, mezclado con RDRAND si el procesador lo tiene (SOMA_977_CRIPTO).
+ * Sin RDRAND NO es criptografico, y crypto.getRandomValues no debe usarse para secretos. */
+static uint64_t rdrand(void)
+{
+    uint64_t x = 0;
+#if defined(__x86_64__)
+    static int hay = -1; if (hay < 0) { uint32_t a = 1, b, c = 0, d; __asm__ volatile ("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d)); hay = (int)(c >> 30 & 1); }
+    for (int i = 0; hay && i < 10; i++) { unsigned char ok; __asm__ volatile ("rdrand %0; setc %1" : "=r"(x), "=qm"(ok)); if (ok) return x; }
+#endif
+    return x;
+}
 int bootinfo_disabled(const char *f) { (void)f; return 0; }
 struct wn_url;
 int wn_url_parse(const char *url, struct wn_url *u) { (void)url; (void)u; return -1; }
@@ -85,7 +95,7 @@ void rng_bytes(void *out, size_t n)
     static uint64_t s;
     if (!s) { i64 t[6] = {0}; u_sys3(SYS_SOMA_CON, 1, (i64)t, 0); s = 0x9E3779B97F4A7C15ULL ^ (u_uptime_ms() << 20) ^ (uint64_t)(t[3] * 3600 + t[4] * 60 + t[5]) ^ (uint64_t)u_getpid(); if (!s) s = 1; }
     uint8_t *o = (uint8_t *)out;
-    while (n) { s ^= s >> 12; s ^= s << 25; s ^= s >> 27; uint64_t v = s * 0x2545F4914F6CDD1DULL; for (int i = 0; i < 8 && n; i++, n--) { *o++ = (uint8_t)v; v >>= 8; } }
+    while (n) { s ^= s >> 12; s ^= s << 25; s ^= s >> 27; uint64_t v = s * 0x2545F4914F6CDD1DULL ^ rdrand(); for (int i = 0; i < 8 && n; i++, n--) { *o++ = (uint8_t)v; v >>= 8; } }
 }
 
 /* Date.now(): el reloj del equipo (SYS_SOMA_CON op 1 = anio, mes, dia, hora, minuto, segundo) -> ms desde 1970 */

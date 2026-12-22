@@ -15,6 +15,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_base.h"    /* SOMA_968 */
 #include "web_js_edita.h"   /* SOMA_969 */
 #include "web_js_raton.h"   /* SOMA_970 */
+#include "web_js_cripto.h"   /* SOMA_977 */
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
@@ -1598,6 +1599,7 @@ void js_dom_init(struct jrt *rt)
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
+    { void js_cripto_init(struct jrt *rt); js_cripto_init(rt); if (ok) r = js_eval_string(rt, WEB_CRIPTO, (uint32_t)wu_strlen(WEB_CRIPTO), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__cri")); }   /* SOMA_977_CRIPTO: src/apps/web_js_cripto.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
         if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);

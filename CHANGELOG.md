@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_976_EMOJI -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_977_CRIPTO -->
+### Las webs pueden cifrar y firmar (crypto.subtle completo) (977)
+- Las páginas de inicio de sesión que usan PKCE u otras firmas ya pueden terminar: antes `crypto.subtle` estaba vacío y fallaban sin avisar.
+- Resúmenes SHA‑1, 256, 384 y 512; HMAC; AES en modos CBC, CTR, GCM y KW; PBKDF2 y HKDF; ECDSA y ECDH con P‑256, P‑384 y P‑521; Ed25519 y X25519; RSA con PKCS1, PSS y OAEP.
+- Claves en formato raw, jwk, spki y pkcs8, con los mismos errores que Chrome.
+- Las claves se pueden mandar a otro hilo y guardar en IndexedDB sin que la página vea lo que llevan dentro.
+- Prueba: `tests/web/977_cripto.html`, con resultados de OpenSSL (también la pasa Chrome).
+- Detalle: `docs/PARCHE_977_CRIPTO.md`.
+
+<!-- SOMA_976_EMOJI -->
 ### Emoji en color y todos los símbolos en las webs (976)
 - Los emoji se ven, en color y nítidos a cualquier tamaño. En las webs salía un «?» en su lugar: en las respuestas de los chats, en redes, en botones y títulos.
 - Familias, banderas, tonos de piel, oficios y teclas son un solo signo: se seleccionan, se saltan con las flechas y se borran enteros.
