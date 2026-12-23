@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-837 documentos.
+838 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1024 | [sOMA ya sabe manejar una web a partir de una orden, por ahora en el banco de pruebas](PARCHE_1024_AGENTE.md) |
 | 1023 | [el navegador sabe decir qué se puede pulsar en una página (primer paso del modo asistido y del autónomo)](PARCHE_1023_ELEMENTOS.md) |
 | 1022 | [los botones de las webs hechas con componentes responden también al pulsar su texto](PARCHE_1022_RANURAS.md) |
 | 1021 | [el buscador de Wikipedia vuelve a buscar lo que se escribe](PARCHE_1021_PROXY.md) |

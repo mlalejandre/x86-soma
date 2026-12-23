@@ -725,6 +725,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1023** lo que se puede pulsar de una página lo da `wp_elementos` (web_elems.inc; `W3C_ELEMS`; `motor pagina -E`), nunca
   JavaScript de la página. Un tipo o una marca nueva se añade allí, en `EL_F_*` y en `NA_F_*` (nav_agente.h). El valor de una
   contraseña no sale. El plan de los modos asistido y autónomo está en `docs/NAVEGADOR_MODOS.md`.  <!-- SOMA_1023_ELEMENTOS -->
+- **1024** el navegador manejado por el modelo está en `src/apps/nav_agente.c` (sin memoria, hilos ni ventanas): `na_peticion`,
+  `na_lee_accion`, `na_valida`, `na_riesgo`, `na_haz`. El riesgo se calcula solo con lo que dice el motor, y otra vez justo
+  antes de hacer la acción. Una acción nueva se añade en `NA_VERBOS`, `NA_SISTEMA`, `na_riesgo` y `na_haz`, con su caso en
+  `tests/test_nav_agente_1024.c`. Para verlo: `motor web -G "encargo"` o `tools/banco_web/agente.py`.  <!-- SOMA_1024_AGENTE -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

@@ -1581,6 +1581,7 @@ test:
 	@echo "[prueba] test_privado_cerradas_942"; $(HOST_CC) $(TEST_CFLAGS) tests/test_privado_cerradas_942.c -o build/tests/test_privado_cerradas_942 && ./build/tests/test_privado_cerradas_942   # SOMA_942_PRIVADO_CERRADAS: las cerradas en privado, en su propia lista
 	python3 tests/test_buscar_830.py   # SOMA_830_BUSCAR: buscar en la pagina
 	python3 tests/test_lectura_829.py   # SOMA_829_LECTURA: modo lectura
+	@echo "[prueba] test_nav_agente_1024"; $(HOST_CC) $(TEST_CFLAGS) tests/test_nav_agente_1024.c src/apps/nav_agente.c -o build/tests/test_nav_agente_1024 && ./build/tests/test_nav_agente_1024   # SOMA_1024_AGENTE: el navegador manejado por el modelo: respuesta, riesgo y permiso
 	python3 tests/test_ia_828.py   # SOMA_828_IA: preguntar a SOMA sobre la pagina
 	python3 tests/test_consola_827.py   # SOMA_827_CONSOLA: la consola de la pagina
 	python3 tests/test_pdf_826.py   # SOMA_826_PDF: guardar como PDF

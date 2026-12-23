@@ -3141,7 +3141,7 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (x1 > x0) { const struct wstyle *k = wc_parte(P->L->css, f->st, PT_SELEC); fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, k && k->bg_color >> 24 ? k->bg_color : SEL_FONDO); s_sel_x0 = x + x0; s_sel_x1 = x + x1; s_sel_c = k && k->color != 1 ? k->color : 0; }   /* SOMA_990: ::selection */
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
-struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; struct wnode *dentro; int lectura; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
+struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; struct wnode *dentro; int lectura; int y0, y1; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
 /* SOMA_829_LECTURA: lo que no es el articulo: menus, cabeceras, pies, laterales, formularios y botones */
 static int sw_fuera_lectura(const struct wnode *n, const struct wnode *dentro)
 {
@@ -3159,6 +3159,7 @@ static int sw_txt_fn(void *ud, const struct sw_frag *q)
 {
     struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo = 0, hi = f->len;
     if (!t->todo && !sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
+    if (t->y1 > t->y0 && (q->y + f->dsc < t->y0 || q->y - f->asc > t->y1)) return 0;   /* SOMA_1024_AGENTE: solo un tramo de la pagina */
     if (t->lectura && sw_fuera_lectura(f->node, t->dentro)) return 0;   /* SOMA_829_LECTURA */
     if (t->o->len >= t->max) return 1;
     if (t->have) {
@@ -3191,11 +3192,13 @@ int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)
 }
 
 /* SOMA_828_IA: todo el texto que se ve de la pagina, en el orden de lectura (lo mismo que Ctrl+A y copiar, sin tocar la seleccion) */
+static int s_txt_y0, s_txt_y1;
+int wl_texto_tramo(struct wlay *L, struct wb *out, uint32_t max, int y0, int y1) { s_txt_y0 = y0; s_txt_y1 = y1; int n = wl_texto_vis(L, out, max, 0); s_txt_y0 = s_txt_y1 = 0; return n; }   /* SOMA_1024_AGENTE */
 int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura)
 {
     if (!L || !L->root || !out) return 0;
     uint32_t l0 = out->len;
-    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max; t.todo = 1; t.lectura = lectura;
+    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max; t.todo = 1; t.lectura = lectura; t.y0 = s_txt_y0; t.y1 = s_txt_y1;
     if (lectura && L->d && L->d->root) {                               /* SOMA_829: con <article> o <main>, solo lo de dentro */
         struct wnode *art = 0, *mai = 0;
         for (struct wnode *n = L->d->root; n && !art; ) {

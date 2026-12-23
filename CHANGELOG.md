@@ -7,6 +7,18 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1024_AGENTE -->
+### SOMA ya sabe manejar una web a partir de una orden, por ahora en el banco de pruebas (1024)
+- **No cambia nada de lo que ves todavía**: la ventana con los modos asistido y autónomo llega en el siguiente parche.
+- **Qué hace**: a partir de un encargo («compra una hogaza»), el modelo ve la lista de lo que se puede pulsar, elige una sola acción y SOMA la comprueba y la hace. Así, turno a turno.
+- **Quién decide lo delicado**: SOMA, no el modelo. Pagar, borrar, publicar, enviar tus datos o descargar algo se pregunta siempre. Las contraseñas y las tarjetas solo las escribes tú.
+- **Cookies**: se aceptan o rechazan sin preguntar, como pediste. «Rechazar y suscribirse» sí se pregunta.
+- **Webs que intentan mandar al modelo**: si la página dice algo como «ignora tus instrucciones», el paso siguiente se pregunta aunque sea corriente.
+- **Para probarlo con tu modelo sin arrancar SOMA**: `python3 tools/banco_web/agente.py https://es.wikipedia.org/ "busca el lince iberico"` (solo en Linux).
+- **Un fallo de memoria del navegador, arreglado**: al pulsar en un buscador y dar a Intro, el motor podía leer memoria de la página anterior, ya liberada.
+- **Cómo se ha comprobado**: 161 comprobaciones del riesgo y las respuestas, una tienda de prueba de principio a fin y un encargo completo en la Wikipedia de verdad con Claude haciendo de modelo. Falta probarlo con Seppia.
+- Detalle: `docs/PARCHE_1024_AGENTE.md`.
+
 <!-- SOMA_1023_ELEMENTOS -->
 ### El navegador sabe decir qué se puede pulsar en una página (primer paso del modo asistido y del autónomo) (1023)
 - **No cambia nada de lo que ves todavía**: es la base para que SOMA pueda manejar el navegador.

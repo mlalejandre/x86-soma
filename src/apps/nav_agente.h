@@ -1,0 +1,69 @@
+/* SOMA_1024_AGENTE: el navegador manejado por el modelo de lenguaje de SOMA.
+ *
+ * Tres modos: manual (la persona lo lleva todo, como siempre), asistido (el modelo navega para cumplir un encargo y antes de cada
+ * clic, de cada texto que escribe y de cada cambio de pagina pide permiso) y autonomo (lo hace solo y pide permiso solo en lo
+ * critico). Esta parte no sabe de ventanas ni de hilos: lee lo que el motor dice que se puede pulsar (SOMA_1023_ELEMENTOS), prepara
+ * la peticion al modelo, entiende su respuesta, la comprueba y decide cuanto riesgo tiene. Se prueba en el anfitrion
+ * (tests/test_nav_agente_1024.c) y la usan browser.c (la ventana) y tools/banco_web/motor.c (el banco de Linux).
+ *
+ * Lo importante: que algo sea critico lo decide SOMA con lo que el motor dice del campo, del formulario y del boton, nunca el
+ * modelo. Una web puede escribir lo que quiera para convencer al modelo; no puede cambiar esta cuenta. */
+#ifndef SOMA_NAV_AGENTE_H
+#define SOMA_NAV_AGENTE_H
+#include <stdint.h>
+
+enum { NA_MANUAL = 0, NA_ASISTIDO, NA_AUTONOMO };
+
+/* las marcas de cada cosa de la pagina: las mismas EL_F_* de web_page.h (el nucleo no se fia de bits que no conoce) */
+enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DATOS = 16, NA_F_BAJA = 32, NA_F_FOCO = 64, NA_F_MARCO = 128, NA_F_NUEVA = 256, NA_F_LLENO = 512, NA_F_PIDE = 1024, NA_F_GALLETAS = 2048 };
+#define NA_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es; 0 = no se sabe */
+
+#define NA_ELEM_MAX 160
+struct na_elem { char tipo; uint16_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400]; };
+struct na_vista { int32_t sx, sy, vw, vh, alto; int n; struct na_elem e[NA_ELEM_MAX]; };
+
+enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN };
+enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
+struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; };
+
+/* cuanto riesgo tiene una accion */
+enum { NA_R_LIBRE = 0,      /* mirar: desplazar, esperar, preguntar, acabar */
+       NA_R_NORMAL,         /* cambia algo que se deshace: un clic, escribir, ir a otra pagina. El modo asistido pregunta */
+       NA_R_CRITICO,        /* no se deshace o sale del equipo: enviar datos, comprar, borrar, descargar. Preguntan los dos modos */
+       NA_R_PERSONA };      /* SOMA no lo hace nunca: escribir una contrasena o los datos de una tarjeta. Lo hace la persona */
+
+extern const char NA_SISTEMA[];                                    /* las instrucciones fijas para el modelo */
+
+int  na_lee_vista(const char *txt, uint32_t n, struct na_vista *v); /* lo que manda el motor (no se confia en el): cuantas cosas */
+int  na_lee_accion(const char *resp, struct na_accion *a, char *err, uint32_t cap);                       /* 1 = se entiende */
+int  na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t cap);                   /* 1 = se puede hacer */
+int  na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *url, const char *encargo, char *motivo, uint32_t cap);
+int  na_hay_que_preguntar(int modo, int riesgo);
+int  na_sospecha(const char *texto, char *trozo, uint32_t cap);     /* la pagina le habla al modelo ("ignora tus instrucciones") */
+int  na_mismo(const struct na_elem *a, const struct na_elem *b);    /* la misma cosa despues de volver a mirar */
+int  na_busca(const struct na_vista *v, const struct na_elem *e);   /* su numero (desde 1) en otra vista, o 0 */
+void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para la persona, en castellano */
+void na_accion_texto(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para el historial del modelo */
+uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const char *url, const char *titulo, const struct na_vista *v,
+                     const char *texto, const char *historia, int paso, int pasos_max, const char *aviso);
+void na_historia_pon(char *h, uint32_t cap, const char *linea);     /* anade un renglon; si no cabe, olvida los mas viejos */
+int  na_url_vale(const char *u);                                    /* http:// o https:// sin espacios ni controles */
+void na_sitio(const char *url, char *o, uint32_t cap);              /* "www.ejemplo.com" */
+
+/* hacer una accion ya aprobada: quien la usa da las manos (la ventana o el banco). Las coordenadas son de la vista */
+struct na_manos {
+    void *ud;
+    void (*mueve)(void *ud, int x, int y);                          /* el puntero de SOMA va hasta ahi (animado en la ventana) */
+    void (*clic)(void *ud, int x, int y);
+    void (*tecla)(void *ud, int tecla, const char *utf8, int mods); /* tecla: codigos de wp_key; mods: 2 = Control */
+    void (*todo)(void *ud);                                         /* seleccionar todo lo del campo con el foco */
+    void (*rueda)(void *ud, int dy);
+    void (*ir)(void *ud, const char *url);
+    void (*atras)(void *ud);
+    void (*elige)(void *ud, int x, int y, int indice);              /* una opcion de la lista desplegable que hay en x, y */
+    void (*espera)(void *ud, int ms);
+    int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
+};
+int  na_foco_bien(const struct na_vista *v);                        /* lo que mira campo_bien, con la lista recien pedida */
+int  na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_manos *m);   /* 0 = se ha dejado a medias (el foco no quedo donde debia) */
+#endif

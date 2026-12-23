@@ -2666,7 +2666,7 @@ static void reset_doc(struct wpage *p)
     an_olvida(p);
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
-    p->bar_n = 0; p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0;
+    p->bar_n = 0; p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0; p->fdrag = 0; p->pide_archivo = 0;   /* SOMA_1024: el campo pulsado y el de elegir archivo eran del documento que se va (memoria ya libre) */
     p->destino = p->activo = 0; p->rango = 0; p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
     p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
@@ -4158,17 +4158,19 @@ int wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf)
 }
 
 /* SOMA_828_IA: el texto de la pagina para preguntar a SOMA */
-int wp_texto(struct wpage *p, char *out, uint32_t max, int lectura)
+static int texto_de(struct wpage *p, char *out, uint32_t max, int lectura, int y0, int y1)
 {
     if (!out || !max) return 0;
     out[0] = 0;
     if (!p || !p->lay || p->lay_busy) return 0;
     struct wb b = { 0, 0, 0, 0 };
-    int n = wl_texto_vis(p->lay, &b, max - 1, lectura);
+    int n = y1 > y0 ? wl_texto_tramo(p->lay, &b, max - 1, y0, y1) : wl_texto_vis(p->lay, &b, max - 1, lectura);
     if (n > 0 && b.p) memcpy(out, b.p, (uint32_t)n); else n = 0;
     out[n] = 0; wb_free(&b);
     return n;
 }
+int wp_texto(struct wpage *p, char *out, uint32_t max, int lectura) { return texto_de(p, out, max, lectura, 0, 0); }
+int wp_texto_tramo(struct wpage *p, char *out, uint32_t max, int y0, int y1) { return texto_de(p, out, max, 0, y0, y1); }   /* SOMA_1024_AGENTE */
 
 #include "web_elems.inc"   /* SOMA_1023_ELEMENTOS */
 

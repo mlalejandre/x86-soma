@@ -95,7 +95,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_SEL_TEXT,          /* SOMA_818_SELECCION: respuesta: el texto seleccionado (UTF-8, sin 0 final) */
     W3C_SET_FILES,
     W3C_BUSCA,             /* SOMA_830_BUSCAR: a = {dir}; datos = lo buscado ("" = borrar) -> respuesta: {total, actual} */
-    W3C_TEXTO,             /* SOMA_828_IA: a = {lectura}: respuesta: el texto visible de la pagina (lectura, SOMA_829: solo el articulo) */
+    W3C_TEXTO,             /* SOMA_828_IA: a = {lectura, y0, y1} (SOMA_1024: con y1 > y0, solo ese tramo): respuesta: el texto visible de la pagina (lectura, SOMA_829: solo el articulo) */
     W3C_CONSOLA,           /* SOMA_827_CONSOLA: a = {desde} -> respuesta: uint32 hasta + lineas "nivel\ttexto\n" */
     W3C_EVAL_RES,          /* SOMA_827_CONSOLA: datos = codigo JS -> respuesta: el resultado como texto */
     W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */

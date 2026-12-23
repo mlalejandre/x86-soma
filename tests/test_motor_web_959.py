@@ -144,6 +144,17 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
+if not arg or arg[0] in "1024":                             # SOMA_1024_AGENTE: el modelo maneja la pagina (aqui contesta un guion)
+    def guion(modo, *resp): return subprocess.run([str(MOTOR), B + "agente_1024.html", "-q", "-t", "300", "-G", "compra una hogaza"], input="".join(x + "\n.\n" for x in resp), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_MODO=modo, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
+    ev = lambda r: [l[4:-4] for l in r.splitlines() if l.startswith("===") and "TURNO" not in l]
+    r = guion("autonomo", "ACCION: CLIC 1", "ACCION: ELIGE 1 hogaza", "ACCION: ESCRIBE 2 cortada a\u00f1o", "ACCION: TECLA INTRO", "ACCION: CLIC 2", "n", "ACCION: ESCRIBE 3 x", "ACCION: CLIC 1", "n", "ACCION: FIN sin pagar"); v = ev(r)
+    di(len(v) == 10 and [x[:5] for x in v[:4]] == ["HECHO"] * 4, "autonomo: cookies, lista, texto e Intro, sin preguntar", str(v))
+    di("agente_1024_cesta.html?tipo=Hogaza&nota=cortada+a%C3%B1o" in r, "lo elegido y lo escrito llegan", str(v))
+    di(len(v) == 10 and v[4].startswith("PERMISO (critico): Pulsar: bot\u00f3n \u00abPagar ahora\u00bb") and v[5] == "RECHAZADO" and "PAGINA: PAGADO" not in r, "pagar se pregunta y, si no, no se paga", str(v))
+    di(len(v) == 10 and v[6].startswith("LO HACE LA PERSONA"), "la contrasena la escribe la persona", str(v)); di(len(v) == 10 and "dar ordenes" in v[7] and v[9] == "FIN: sin pagar", "si la pagina da ordenes, hasta lo corriente se pregunta", str(v))
+    r = guion("asistido", "ACCION: CLIC 1", "n", "ACCION: CLIC 1", "s", "ACCION: BAJA", "ACCION: BAJA", "ACCION: FIN ya"); v = ev(r)
+    di([x.split()[0] for x in v] == ["PERMISO", "RECHAZADO", "PERMISO", "HECHO:", "HECHO:", "HECHO:", "FIN:"], "asistido: cada clic se pregunta y desplazar no", str(v))
+    di("TEXTO-DE-ARRIBA" in r.split("=== FIN TURNO 1")[0] and "TEXTO-DE-ABAJO" not in r.split("=== FIN TURNO 1")[0] and "TEXTO-DE-ABAJO" in r.split("=== TURNO 5")[1] and "TEXTO-DE-ARRIBA" not in r.split("=== TURNO 5")[1], "el texto es el de lo que se ve y lo de justo debajo")
 if not arg or arg[0] in "959":
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)
