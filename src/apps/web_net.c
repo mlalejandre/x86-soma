@@ -73,10 +73,12 @@ int wn_url_parse(const char *url, struct wn_url *u)
 static int scheme_is_hier(const char *s) { return wu_streq(s, "http") || wu_streq(s, "https") || wu_streq(s, "file") || wu_streq(s, "ftp"); }
 void wn_url_origin(const char *url, char *out, uint32_t max)
 {
-    struct wn_url u; out[0] = 0; if (wn_url_parse(url, &u) || !u.has_host) return;
-    uint32_t n = wu_copy(out, u.scheme, max); wu_copy(out + n, "://", max - n); n = wu_strlen(out); n += wu_copy(out + n, u.host, max - n);
-    int def = wu_streq(u.scheme, "https") ? 443 : 80;
-    if (u.port && u.port != def) { out[n++] = ':'; char t[12]; wu_itoa(u.port, t); wu_copy(out + n, t, max - n); }
+    out[0] = 0; struct wn_url *u = (struct wn_url *)kmalloc(sizeof *u); if (!u) return;          /* SOMA_1016_PILA: 8 KiB fuera de la pila */
+    if (wn_url_parse(url, u) || !u->has_host) { kfree(u); return; }
+    uint32_t n = wu_copy(out, u->scheme, max); wu_copy(out + n, "://", max - n); n = wu_strlen(out); n += wu_copy(out + n, u->host, max - n);
+    int def = wu_streq(u->scheme, "https") ? 443 : 80;
+    if (u->port && u->port != def && n + 2 < max) { out[n++] = ':'; char t[12]; wu_itoa(u->port, t); wu_copy(out + n, t, max - n); }
+    kfree(u);
 }
 /* SOMA 188B: con URL de 8192 la resolucion necesitaba ~80 KiB de pila (la llaman hilos con 60). Los bufer de trabajo viven en el
  * monton: un bloque que se reserva una vez y se reutiliza; si esta ocupado (otro hilo o la llamada recursiva de "//host") se usa

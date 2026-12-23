@@ -628,6 +628,13 @@ static int hmargin(const struct wbox *b)
     return lenv(&s->margin[3], 0, 0) + lenv(&s->margin[1], 0, 0);
 }
 
+/* SOMA_1016_PILA: aparte y sin integrar: su lista de 8 KiB contaba en la pila de cada imagen que se media, aunque no fuese una lista */
+static __attribute__((noinline)) int ancho_opciones(struct wnode *n, const struct wstyle *s)
+{
+    struct wnode *o[1024]; int c = 0, mx = 0; opt_collect(n, o, &c, 1024);
+    for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
+    return mx;
+}
 static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw, int *ph)
 {
     const struct wstyle *s = b->st; struct wnode *n = b->node; int intr = cbw < 0;
@@ -675,8 +682,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_COLOR: nw = 38; nh = 15; break;
     case CTL_FILE: { const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); nw = 260; nh = lh; if (k) { int a, d; txt_metrics(k, &a, &d); int q = a + d + lenv(&k->padding[0], 0, 0) + lenv(&k->padding[2], 0, 0) + k->border_w[0] + k->border_w[2] + lenv(&k->margin[0], 0, 0) + lenv(&k->margin[2], 0, 0); if (q > nh) nh = q; nw = textw(k, wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", wd_attr(n, "multiple") ? 15 : 14) + lenv(&k->padding[1], 0, 0) + lenv(&k->padding[3], 0, 0) + k->border_w[1] + k->border_w[3] + lenv(&k->margin[1], 0, 0) + lenv(&k->margin[3], 0, 0) + textw(s, "Ning\303\272n archivo seleccionado", 28) + 2; } break; }                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
     case CTL_SELECT: {
-        struct wnode *o[1024]; int c = 0, mx = 0; opt_collect(n, o, &c, 1024);
-        for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
+        int mx = ancho_opciones(n, s);
         if (wl181_off()) { nw = (mx ? mx : 40) + 22; nh = lh; break; }
         nw = (mx ? mx : 40) + 18; nh = lh + 2; break; }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */
     case CTL_TEXTAREA: {

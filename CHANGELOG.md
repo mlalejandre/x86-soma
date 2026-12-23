@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1015_FUZZJS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1016_PILA -->
+### El navegador gasta mucha menos pila al colocar imágenes, y un documento sin estilos ya no falla (1016)
+- **El fallo**: en la prueba que abre una web con el navegador dentro del núcleo, el hilo se quedaba sin pila y el sistema se paraba. Medir una imagen gastaba más de 24 KiB de los 60 que tiene ese hilo.
+- **A quién afecta**: al uso normal, no; el navegador trabaja en su propio proceso, con 2 MiB. Sí a las comprobaciones de GitHub y al navegador de reserva dentro del núcleo.
+- **Páginas de proyectos**: un HTML abierto sin hojas de estilo fallaba al buscar botones de ventana emergente. Ya no.
+- **Cómo se ha comprobado**: compilación completa sin avisos, `make sbx-check` y `make pruebas-js` enteros, y las 67 páginas de prueba del navegador, todo bien.
+- Detalle: `docs/PARCHE_1016_PILA.md`.
+
+<!-- SOMA_1015_FUZZJS -->
 ### La prueba de resistencia del JavaScript vuelve a compilar (1015)
 - **El fallo**: desde el parche 1001, que cambió la forma de avisar a la web de que ha terminado de cargar, esta prueba no compilaba y las comprobaciones de GitHub salían en rojo. No afecta al sistema, solo a la prueba.
 - **Cómo se ha comprobado**: compila y pasa; además, 6.000 programas al azar sin ningún fallo de memoria ni cuelgue.

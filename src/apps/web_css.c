@@ -3298,6 +3298,7 @@ otra:
  * documento: memoria que solo se libera al salir de la pagina; con scripts que consultan el DOM en bucle se agotaba). */
 static struct wsel *cached_sel(struct wcss *c, const char *sel, uint32_t n)
 {
+    if (!c) return 0;                                                       /* SOMA_1016: un documento sin estilos (HTML de un proyecto en jsrun) */
     uint32_t h = 2166136261u;
     for (uint32_t i = 0; i < n; i++) { h ^= (uint8_t)sel[i]; h *= 16777619u; }
     h = (h ^ (h >> 13)) & 511u;

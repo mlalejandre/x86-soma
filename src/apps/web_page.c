@@ -473,11 +473,10 @@ static int svg_ratio_only(const char *d, uint32_t n)
     }
     return vb && !w && !h;
 }
-static int img_cb(void *ud, const char *src, struct wimginfo *o)
+static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *u)
 {
-    struct wpage *p = (struct wpage *)ud; char u[WN_URL_MAX];
     if (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:")) { o->state = 3; return 0; }
-    abs_url(p, src, u, sizeof u);
+    abs_url(p, src, u, WN_URL_MAX);
     uint32_t h = wu_hash(u, wu_strlen(u)); struct wp_img *e = img_find(p, u, h);
     if (!e) { e = img_add(p, u, h); if (!e) { o->state = 3; return 0; } e->state = 1; p->img_pending++; }
     if (o->fixed_w < 0 && o->fixed_h < 0) e->sin_fijo = 1;           /* SOMA_342_NAVEGADOR_AGIL: un uso a tamano natural: no se reduce por el fijo */
@@ -493,6 +492,11 @@ static int img_cb(void *ud, const char *src, struct wimginfo *o)
         if (e->frames > 1 && e->cur > 0 && e->cur < e->frames) { o->px = e->px + (size_t)e->cur * (size_t)e->pw * (size_t)e->ph; o->serial = e->serial + (uint32_t)e->cur; }   /* SOMA_180 */
         return 1; }
     return 0;
+}
+static int img_cb(void *ud, const char *src, struct wimginfo *o)          /* SOMA_1016_PILA: la maquetacion llama aqui desde muy adentro: la direccion (8 KiB), en el monton */
+{
+    char *u = (char *)kmalloc(WN_URL_MAX); if (!u) { o->state = 1; return 0; }
+    int r = img_cb_u((struct wpage *)ud, src, o, u); kfree(u); return r;
 }
 /* PARCHE 085: pixeles ya decodificados de una imagen de la pagina (para "Guardar imagen como"). 1 = hay; url absoluta en abs. */
 int wp_img_get(struct wpage *p, const char *src, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax)
