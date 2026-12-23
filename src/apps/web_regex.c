@@ -16,7 +16,7 @@ struct wre { struct rnode top; int ngroups, flags; char *names[WRE_MAXG + 1]; in
     uint32_t primeros[8]; };   /* SOMA_843: ^ al principio de todo; bytes con los que puede empezar */
 
 /* ------------------------------------------------------------------ analisis */
-struct rp { struct wre *re; struct wa_arena *ar; const char *e, *cur; char *err; uint32_t errmax; int failed, depth, uni; uint32_t pend; };
+struct rp { struct wre *re; struct wa_arena *ar; const char *s, *e, *cur; char *err; uint32_t errmax; int failed, depth, uni; uint32_t pend; };
 
 static void fail(struct rp *p, const char *m) { if (!p->failed) wu_copy(p->err, m, p->errmax); p->failed = 1; }
 static struct rnode g_dummy;
@@ -129,7 +129,11 @@ static uint32_t read_escape(struct rp *p, int in_class, char *cls, struct rnode 
             add_prop(p, cnode, a, (uint32_t)(p->cur - a), c == 'P'); p->cur++; *cls = 'p'; return 0;
         }
         return (uint32_t)(uint8_t)c;
-    case 'n': return '\n'; case 't': return '\t'; case 'r': return '\r'; case 'f': return '\f'; case 'v': return '\v'; case '0': return 0;
+    case 'n': return '\n'; case 't': return '\t'; case 'r': return '\r'; case 'f': return '\f'; case 'v': return '\v';
+    case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': {      /* SOMA_1013: \012 en octal, como siempre sin la u; con ella, solo \0 */
+        if (p->uni) { if (c != '0' || (p->cur < p->e && wu_isdigit(*p->cur))) fail(p, "escape invalido"); return 0; }
+        uint32_t v = (uint32_t)(c - '0'); for (int i = 0; i < 2 && p->cur < p->e && *p->cur >= '0' && *p->cur <= '7' && v * 8 + (uint32_t)(*p->cur - '0') < 256; i++) v = v * 8 + (uint32_t)(*p->cur++ - '0');
+        return v; }
     case 'b': if (in_class) return '\b'; return 'b';
     case 'x': if (p->cur + 2 <= p->e && wu_ishex(p->cur[0]) && wu_ishex(p->cur[1])) { uint32_t v = (uint32_t)(wu_hexval(p->cur[0]) * 16 + wu_hexval(p->cur[1])); p->cur += 2; return v; } return 'x';
     case 'u':
@@ -258,6 +262,11 @@ static struct rnode *try_merge(struct rp *p, struct rnode *g)
     }
     return c;
 }
+static int cuantos_grupos(const struct rp *p)
+{
+    int n = 0, cl = 0; for (const char *q = p->s; q < p->e; q++) { if (*q == '\\') q++; else if (cl) { if (*q == ']') cl = 0; } else if (*q == '[') cl = 1; else if (*q == '(' && (q + 1 >= p->e || q[1] != '?' || (q + 3 < p->e && q[2] == '<' && q[3] != '=' && q[3] != '!'))) n++; }
+    return n;
+}
 static struct rnode *parse_atom(struct rp *p)
 {
     if (p->pend) { struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)p->pend; p->pend = 0; return n; }   /* SOMA_971: la segunda mitad */
@@ -293,7 +302,11 @@ static struct rnode *parse_atom(struct rp *p)
         if (p->cur >= p->e) { fail(p, "escape al final del patron"); return nn(p, R_EMPTY); }
         char e = *p->cur;
         if (e == 'b' || e == 'B') { p->cur++; return nn(p, e == 'b' ? R_WORDB : R_NWORDB); }
-        if (e >= '1' && e <= '9') { int v = 0; while (p->cur < p->e && wu_isdigit(*p->cur)) { if (v < 1000) v = v * 10 + (*p->cur - '0'); p->cur++; } struct rnode *n = nn(p, R_BACK); n->a = v; return n; }
+        if (e >= '1' && e <= '9') {
+            const char *q = p->cur; int v = 0; while (q < p->e && wu_isdigit(*q)) { if (v < 1000) v = v * 10 + (*q - '0'); q++; }
+            int hay = cuantos_grupos(p); if (p->uni && v > hay) { fail(p, "referencia a un grupo que no hay"); return nn(p, R_EMPTY); }
+            if (v <= hay) { p->cur = q; struct rnode *n = nn(p, R_BACK); n->a = v; return n; }      /* si no hay tantos parentesis, es un caracter en octal (o el 8 y el 9 tal cual) */
+        }
         if (e == 'k' && p->cur + 1 < p->e && p->cur[1] == '<') {
             p->cur += 2; const char *nm = p->cur; while (p->cur < p->e && *p->cur != '>') p->cur++;
             struct rnode *n = nn(p, R_NBACK); n->name = wa_strndup(p->ar, nm, (uint32_t)(p->cur - nm)); if (p->cur < p->e) p->cur++; return n;
@@ -411,7 +424,7 @@ struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int fl
     struct wre *re = (struct wre *)wa_zalloc(ar, (uint32_t)sizeof *re);
     if (!re) { wu_copy(err, "memoria agotada", errmax); return 0; }
     struct rp p; memset(&p, 0, sizeof p);
-    p.re = re; p.ar = ar; p.cur = pat; p.e = pat + n; p.err = err; p.errmax = errmax; p.uni = (flags & WRE_U) != 0;
+    p.re = re; p.ar = ar; p.s = p.cur = pat; p.e = pat + n; p.err = err; p.errmax = errmax; p.uni = (flags & WRE_U) != 0;
     err[0] = 0; re->flags = flags; re->top.t = R_GROUP; re->top.a = -1; re->first = -1;
     if (!p.uni && !(flags & WRE_V)) for (uint32_t i = 0; i < n && !re->unid; i++) {   /* SOMA_971 */
         if ((uint8_t)pat[i] >= 0xF0) { for (uint32_t j = 0; j < n; j++) if (pat[j] == '[') re->unid = 1; }

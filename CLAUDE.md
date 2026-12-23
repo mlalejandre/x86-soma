@@ -694,6 +694,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1012** lo que una página quiere guardar pasa por `baja_pon` (web_page.c), que sube `baja_seq`; la ventana lo recoge en
   `baja_guarda` (browser.c) con la orden `W3C_BAJA`. El nombre lo dice la web y se limpia siempre con `gd_nombre_limpio`;
   nunca se pisa un archivo. Una respuesta con `Content-Disposition: attachment` no cambia de página.  <!-- SOMA_1012_BAJAR -->
+- **1013** una tabla nunca es más estrecha que su contenido (`size_block_w`, `outer_mm`, `lay_abs`); en `table_cols`, primero
+  las celdas de una columna y luego las que cogen más, de menos a más, repartiendo con `reparte_col`. El contenido de un
+  `<button>` se centra también con `min-height` (`alto_boton`). En las expresiones regulares sin `u`, `\012` es octal y `\2`
+  solo es una referencia si hay dos grupos.  <!-- SOMA_1013_MEDIDAS -->
   -->
   -->
 - **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);

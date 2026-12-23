@@ -797,11 +797,27 @@ static void intr_items(struct wlay *L, struct wbox *b)
     mx = wmax(mx, cur + flsum); b->imax = mx; b->imin = mn; if (b->imin > b->imax) b->imax = b->imin;
 }
 
+static int alto_css(const struct wbox *c, int cbh);   /* web_flex.inc */
 /* ----------------------------- tablas: columnas ----------------------------- */
 struct wtcol { int mn, mx, fixed, pct; };
 #define MAXCOLS 64
 static int tbl_spacing(const struct wbox *t) { return t->st->border_collapse ? 0 : t->st->spacing_h; }
 
+/* d de mas entre las span columnas de una celda: para el minimo, primero hasta lo que cada una querria; el resto, en proporcion a lo que quiere (las de
+ * ancho dicho, solo si no hay otras) */
+static void reparte_col(struct wtcol *c, int span, int d, int maximo)
+{
+    int fijas = 0; for (int i = 0; i < span; i++) fijas += c[i].fixed > 0; if (fijas == span) fijas = 0;
+#define VALE(i) (!fijas || !c[i].fixed)
+    if (!maximo) {
+        int64_t h = 0; for (int i = 0; i < span; i++) if (VALE(i) && c[i].mx > c[i].mn) h += c[i].mx - c[i].mn;
+        if (h > 0) { int k = d < h ? d : (int)h, dado = 0; int64_t ac = 0, ad = 0; for (int i = 0; i < span; i++) if (VALE(i) && c[i].mx > c[i].mn) { ac += c[i].mx - c[i].mn; int64_t t = ac * k / h; c[i].mn += (int)(t - ad); dado += (int)(t - ad); ad = t; } d -= dado; }
+    }
+    if (d <= 0) return;
+    int64_t w = 0, ac = 0, ad = 0; int n = 0; for (int i = 0; i < span; i++) if (VALE(i)) { w += c[i].mx; n++; }
+    for (int i = 0; i < span; i++) if (VALE(i)) { ac += w ? c[i].mx : 1; int64_t t = ac * d / (w ? w : n); if (maximo) c[i].mx += (int)(t - ad); else c[i].mn += (int)(t - ad); ad = t; }
+#undef VALE
+}
 static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols)
 {
     int occ[MAXCOLS]; memset(occ, 0, sizeof occ); int ncols = 0, rowi = 0;
@@ -820,12 +836,14 @@ static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols
         rowi++;
     }
     if (ncols > MAXCOLS) ncols = MAXCOLS;
-    int sp = tbl_spacing(t);
-    for (int pass = 0; pass < 2; pass++)
+    /* SOMA_1013: primero las celdas de una columna y luego las que cogen mas, de menos a mas; lo que les falta se reparte segun lo que pide cada columna */
+    int sp = tbl_spacing(t), sig = 1;
+    for (int span0 = 1; span0; span0 = sig) {
+        sig = 0;
         for (struct wbox *r = t->first; r; r = r->next) {
             if (r->kind != BK_TROW) continue;
             for (struct wbox *c = r->first; c; c = c->next) {
-                if ((pass == 0) != (c->colspan == 1)) continue;
+                if (c->colspan != span0) { if (c->colspan > span0 && (!sig || c->colspan < sig)) sig = c->colspan; continue; }
                 if (c->col >= MAXCOLS) continue;
                 edges(c, cw); intrinsic(L, c);
                 int ex = c->pl + c->pr + c->bl + c->br; int mn = c->imin + ex, mx = c->imax + ex;
@@ -846,14 +864,15 @@ static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols
                     if (pct > k->pct) k->pct = pct;
                 } else {
                     int span = wmin(c->colspan, ncols - c->col); if (span < 1) continue;
-                    int smn = 0, smx = 0; for (int k = 0; k < span; k++) { smn += cols[c->col + k].mn; smx += cols[c->col + k].mx; }
+                    int smn = 0, smx = 0; for (int k = 0; k < span; k++) { const struct wtcol *q = &cols[c->col + k]; smn += wmax(q->mn, q->fixed); smx += wmax(q->mx, q->fixed); }
                     smn += sp * (span - 1); smx += sp * (span - 1);
-                    if (mn > smn) { int d = mn - smn; for (int k = 0; k < span; k++) cols[c->col + k].mn += d / span + (k < d % span); }
-                    if (mx > smx) { int d = mx - smx; for (int k = 0; k < span; k++) cols[c->col + k].mx += d / span + (k < d % span); }
+                    if (mx > smx) reparte_col(cols + c->col, span, mx - smx, 1);
+                    if (mn > smn) reparte_col(cols + c->col, span, mn - smn, 0);
                     if (pct && span) for (int k = 0; k < span; k++) if (!cols[c->col + k].pct) cols[c->col + k].pct = pct / span;
                 }
             }
         }
+    }
     for (int i = 0; i < ncols; i++) { if (cols[i].mx < cols[i].mn) cols[i].mx = cols[i].mn; if (cols[i].fixed && cols[i].fixed < cols[i].mn) cols[i].fixed = cols[i].mn; }
     return ncols;
 }
@@ -873,6 +892,7 @@ static void outer_mm(const struct wbox *c, int *omin, int *omax)
         if (s->width.kind == LK_MINC || s->max_w.kind == LK_MINC) *omax = *omin;
         if (s->width.kind == LK_FIT ? s->width.px : s->min_w.kind == LK_FIT && s->min_w.px) *omin = *omax;
     }
+    if (c->kind == BK_TABLE && *omin < c->imin + ex && !(s && s->tabla_fija && s->width.kind == LK_VAL)) { *omin = c->imin + ex; if (*omax < *omin) *omax = *omin; }
     if (s && !(c->flags & BF_ANON) && s->max_w.kind == LK_VAL && !s->max_w.pct) { int mw = s->max_w.px - (s->box_sizing ? hextra(c) : 0) + ex; if (*omax > mw) *omax = mw; if (*omin > mw) *omin = mw; }
     if (s && !(c->flags & BF_ANON) && s->min_w.kind == LK_VAL && !s->min_w.pct && s->min_w.px) { int mw = s->min_w.px - (s->box_sizing ? hextra(c) : 0) + ex; if (*omax < mw) *omax = mw; if (*omin < mw) *omin = mw; }   /* SOMA_967 */
     /* SOMA_349: un reemplazado (imagen) con max-width o width en porcentaje es "comprimible" (CSS Sizing 3, 5.2.2): aporta 0 al ancho
@@ -882,6 +902,13 @@ static void outer_mm(const struct wbox *c, int *omin, int *omax)
 }
 
 static void rej_intr(struct wlay *L, struct wbox *b, int *mn, int *mx);
+/* el alto que se sabe de una caja antes de maquetarla: el que dice su estilo; -1 = no se sabe */
+static int alto_sabido(const struct wbox *p, int prof)
+{
+    while (p && (p->flags & BF_ANON)) p = p->parent;
+    if (!p || !p->st || prof > 8 || p->st->height.kind != LK_VAL) return -1;
+    return alto_css(p, p->st->height.pct ? alto_sabido(p->parent, prof + 1) : -1);
+}
 static void intrinsic(struct wlay *L, struct wbox *b)
 {
     if (b->iok) return;
@@ -889,7 +916,8 @@ static void intrinsic(struct wlay *L, struct wbox *b)
     if (web_stack_left() < 5000) return;
     const struct wstyle *s = b->st; int mx = 0, mn = 0;
     switch (b->kind) {
-    case BK_REPL: { int w, h; repl_size(L, b, -1, -1, &w, &h); b->imin = b->imax = w;
+    case BK_REPL: { int w, h, cbh = -1; if (s && ((s->height.kind == LK_VAL && s->height.pct) || (s->max_h.kind == LK_VAL && s->max_h.pct) || (s->min_h.kind == LK_VAL && s->min_h.pct))) cbh = alto_sabido(b->parent, 0);   /* SOMA_1013: un icono con height: 100% mide segun su caja (booking.com) */
+        repl_size(L, b, -1, cbh, &w, &h); b->imin = b->imax = w;
         /* SOMA_PARCHE_028_UI: una imagen con ancho o tope en porcentaje (width:100%, max-width:100%) se encoge con su contenedor */
         if (b->ctl == CTL_IMG && s && ((s->width.kind == LK_VAL && s->width.pct) || (s->max_w.kind == LK_VAL && s->max_w.pct))) b->imin = 0;
         return; }
@@ -937,7 +965,7 @@ static void first_margin(struct wbox *b, int cw, int depth)
     }
 }
 
-static int alto_css(const struct wbox *c, int cbh); static int ancho_prop(const struct wbox *c, int h); static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx); static void rel_pon(struct wbox *b, int cbw, int cbh); static void desplaza(struct wbox *b);   /* web_flex.inc */
+static int ancho_prop(const struct wbox *c, int h); static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx); static void rel_pon(struct wbox *b, int cbw, int cbh); static void desplaza(struct wbox *b);   /* web_flex.inc */
 static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int fit)
 {
     const struct wstyle *s = b->st;
@@ -964,6 +992,7 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
         if (s->min_w.kind >= LK_FIT) minw = ancho_pal(&s->min_w, b, cbw - b->ml - b->mr - ex);
         if (content > maxw) content = maxw;
         if (content < minw) content = minw;
+        if (b->kind == BK_TABLE && !(s->tabla_fija && s->width.kind == LK_VAL)) { intrinsic(L, b); if (content < b->imin) content = b->imin; }      /* SOMA_1013: una tabla nunca es mas estrecha que lo que lleva, diga lo que diga width */
     }
     b->w = content + ex;
     if (unconstrained != 2 && b->tab_sub != TS_CELL) {
@@ -1800,7 +1829,7 @@ static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_
     if (a->kind == BK_REPL) { repl_size(L, a, cwid, chei, &rw, &rh); w = rw; }
     else if (s->width.kind == LK_VAL) w = wmax(0, lenv(&s->width, cwid, 0) - (s->box_sizing ? ex : 0)); else if (s->width.kind == LK_MINC) w = a->imin;
     else if (hl && hr && s->width.kind != LK_FIT && a->kind != BK_TABLE) w = hueco; else if (s->ar_w && altof >= 0) w = ancho_prop(a, altof); else w = s->width.kind == LK_MINC ? a->imin : s->width.kind == LK_FIT && s->width.px ? a->imax : wmin(wmax(a->imin, hueco), a->imax);
-    a->w = wclamp(w, mn, mx) + ex;
+    a->w = wclamp(w, mn, mx) + ex; if (a->kind == BK_TABLE && !(s->tabla_fija && s->width.kind == LK_VAL) && a->w < a->imin + ex) a->w = a->imin + ex;
     if (a->kind == BK_REPL) repl_alto(L, a, cwid, chei);
     else { int m0, m1; lim_v(a, chei, &m0, &m1); if (altof < 0) altof = alto_prop(a, a->w - ex); if (altof >= 0) coloca(L, a, wclamp(altof, m0, m1) + relv(a), chei); else (void)mide(L, a, cwid, chei); }
     if (hl && hr) { int f = cwid - lv - rv - a->w - a->ml - a->mr; if (f > 0) { if ((a->mauto & 3) == 3) { a->ml += f / 2; a->mr += f - f / 2; } else if (a->mauto & 1) a->ml += f; else if (a->mauto & 2) a->mr += f; } }
@@ -1813,16 +1842,19 @@ static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_
 }
 
 /* ----------------------------- contenido ----------------------------- */
+/* el alto que tendra por dentro un <button>: el suyo o, desde SOMA_1013, el minimo; -1 = el de lo que lleva */
+static int alto_boton(const struct wbox *b) { int mn, mx; if (b->def_h >= 0) return b->def_h; lim_v(b, b->cbh, &mn, &mx); return mn > 0 ? mn : -1; }
 static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
 {
     wu_tick();
-    if (b->node && b->node->tag == WT_BUTTON && b->kind == BK_BLOCK && b->def_h >= 0 && !b->pad0 && !(b->flags & BF_ANON) && !wl181_off()) {
+    if (b->node && b->node->tag == WT_BUTTON && b->kind == BK_BLOCK && !b->pad0 && !(b->flags & BF_ANON) && !wl181_off() && alto_boton(b) >= 0) {
         /* SOMA_181: el contenido de un <button> con alto fijo se centra en vertical (como en los navegadores) */
-        b->pad0 = 1; int sdh = b->def_h, spt = b->pt, spb = b->pb;
+        b->pad0 = 1; int sdh = b->def_h, spt = b->pt, spb = b->pb, hay = alto_boton(b);
         b->def_h = -1; lay_bfc(L, b);
-        int ch0 = b->cont_h; b->def_h = sdh;
-        if (ch0 < sdh) { int off = (sdh - ch0) / 2; b->pt = spt + off; b->pb = spb + (sdh - ch0 - off); b->def_h = ch0; }
-        lay_bfc(L, b);
+        int ch0 = sdh < 0 ? b->sch : b->cont_h, h0 = b->h, c0 = b->cont_h; b->def_h = sdh;
+        if (ch0 < hay) { int off = (hay - ch0) / 2; b->pt = spt + off; b->pb = spb + (hay - ch0 - off); b->def_h = sdh < 0 ? -1 : ch0; }
+        else if (sdh < 0) { b->pad0 = 0; return; }
+        lay_bfc(L, b); if (sdh < 0) { b->h = h0; b->cont_h = c0; }
         b->def_h = sdh; b->pt = spt; b->pb = spb; b->pad0 = 0;
         return;
     }

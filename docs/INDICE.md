@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-826 documentos.
+827 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1013 | [tablas, botones e iconos con su medida justa, y dos fallos que dejaban webs a medias](PARCHE_1013_MEDIDAS.md) |
 | 1012 | [los botones de «Descargar» y «Exportar» de las webs guardan el archivo](PARCHE_1012_BAJAR.md) |
 | 1011 | [los dibujos de las webs (canvas) como en Chrome y las imágenes hechas por la propia página](PARCHE_1011_LIENZO.md) |
 | 1010 | [las webs saben qué letras hay y cuándo llegan, y los campos privados de cada clase son suyos](PARCHE_1010_LETRAS.md) |

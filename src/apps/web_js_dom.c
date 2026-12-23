@@ -767,7 +767,9 @@ static jv attr_prop(struct jrt *rt, struct wnode *n, const struct attrdef *a, in
     switch (a->kind) {
     case AK_BOOL: return jbool(v != 0 || (n->tag == WT_SCRIPT && (n->f2 & F2_DIN) && wu_streq(a->attr, "async")));
     case AK_URL: return v ? abs_url(rt, v) : S(rt, "");
-    case AK_INT: if (!v) return jint(a->attr[0] == 'c' && a->attr[1] == 'o' && a->attr[2] == 'l' && a->attr[3] == 's' ? 20 : (a->attr[0] == 'r' ? 2 : (a->attr[0] == 's' ? (n->tag == WT_SELECT ? 0 : 20) : (a->attr[0] == 'm' ? -1 : 0)))); return jint(wu_atoi(v));
+    case AK_INT: if (a->attr[3] == 's' && a->attr[4] == 'p') { int q = v ? wu_atoi(v) : 1; return jint(q < 1 ? 1 : q); }      /* colspan, rowspan */
+        if (!v) return jint(a->attr[0] == 'c' && a->attr[1] == 'o' && a->attr[2] == 'l' && a->attr[3] == 's' ? 20 : (a->attr[0] == 'r' ? 2 : (a->attr[0] == 's' ? (n->tag == WT_SELECT ? 0 : 20) : (a->attr[0] == 'm' ? -1 : 0))));
+        return jint(wu_atoi(v));
     default: return S(rt, v ? v : "");
     }
 }

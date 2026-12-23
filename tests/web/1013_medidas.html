@@ -1,0 +1,26 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1013</title><script src="comun.js"></script>
+<style>body{margin:0;width:800px}table{border-collapse:collapse;font:16px Arial}td{padding:0;border:0}button{width:100px;padding:0;border:0;font:16px/20px Arial;display:block}.i{display:flex}.i span{display:block;height:20px;flex:none}</style></head>
+<body><div id="x"></div><button id="b1" style="min-height:48px"><div>x</div></button><button id="b2" style="min-height:48px;padding:8px;box-sizing:border-box"><div>x</div></button><button id="b3" style="height:40px"><div>x</div></button>
+<div class="i"><span id="i1"><svg viewBox="0 0 24 24" style="height:100%;width:auto"></svg></span></div>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+function t(h) { $('x').innerHTML = h; var q = $('x').querySelector('table'); return [].map.call([q].concat([].slice.call(q.querySelectorAll('td'))), function (d) { return Math.round(d.getBoundingClientRect().width); }); }
+function D(n) { return '<div style="width:' + n + 'px;height:5px"></div>'; }
+A('tablas', function () {
+  IG('nunca mas estrecha que lo que lleva', t('<table style="width:100px"><tr><td>' + D(300) + '</table>'), [300, 300]); IG('ni con max-width', t('<table style="max-width:100px"><tr><td>' + D(300) + '</table>')[0], 300);
+  IG('primero las celdas de una columna', t('<table><tr><td colspan="3">' + D(290) + '<tr><td>' + D(140) + '<td colspan="2">' + D(150) + '</table>'), [290, 290, 140, 150]);
+  IG('la de ancho dicho no crece', t('<table><tr><td colspan="2">' + D(300) + '<tr><td style="width:50px">' + D(10) + '<td>' + D(20) + '</table>'), [300, 300, 50, 250]);
+  IG('colSpan', [document.createElement('td').colSpan, document.createElement('td').rowSpan], [1, 1]);
+});
+A('botones', function () { IG('lo de dentro, en medio', ['b1', 'b2', 'b3'].map(function (i) { return [$(i).firstChild.getBoundingClientRect().y - $(i).getBoundingClientRect().y, $(i).offsetHeight]; }), [[14, 48], [14, 48], [10, 40]]); });
+A('iconos', function () { IG('height: 100%', [$('i1').offsetWidth, $('i1').firstChild.getBoundingClientRect().width], [20, 20]); });
+A('expresiones regulares', function () {
+  IG('en octal', [/^[\001-\010\013!#-\[\]-\177]+$/.test('ab'), /\101\x42\103/.test('ABC'), /[\101-\103]+/.exec('xABCD')[0], /(a)\1/.test('aa'), /(a)\2/.test('a\x02'), /\8/.test('8'), /\0/.test('\0')], [true, true, 'ABC', true, true, true, true]);
+  var e = ''; try { new RegExp('\\1', 'u'); } catch (x) { e = x.name; } IG('con la u, no', e, 'SyntaxError');
+});
+A('indexedDB', async function () {
+  IG('metodos en el prototipo', ['continue', 'advance', 'update', 'delete', 'continuePrimaryKey'].map(function (k) { return typeof IDBCursor.prototype[k]; }).join(), 'function,function,function,function,function');
+  var v = await new Promise(function (r) { var o = [], q = indexedDB.open('b1013', 2); q.onupgradeneeded = function (e) { o.push(e.constructor.name, e.oldVersion, e.newVersion); var s = q.result.createObjectStore('s'); s.put(1, 'a'); s.put(2, 'b'); s.openCursor().onsuccess = function (e) { var c = e.target.result; if (!c) return r(o); o.push(c instanceof IDBCursorWithValue, c.key, c.value); c.continue(); }; }; });
+  IG('recorrido', v, ['IDBVersionChangeEvent', 0, 2, true, 'a', 1, true, 'b', 2]);
+});
+</script></body></html>

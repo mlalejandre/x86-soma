@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1012_BAJAR -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1013_MEDIDAS -->
+### Tablas, botones e iconos con su medida justa, y dos fallos que dejaban webs a medias (1013)
+- **Tablas**: si el contenido no cabía en el ancho pedido, se salía por la derecha. Se veía en las fichas de Wikipedia. Ahora la tabla crece lo justo y las columnas se reparten como en Chrome y Safari.
+- **Botones** con una altura mínima (Pinterest y muchas otras): el texto quedaba pegado arriba; ahora va en medio.
+- **Iconos** que toman la altura de su caja: algunos reservaban 300 puntos de ancho y descolocaban la cabecera y el buscador de Booking.
+- **Pinterest se quedaba a medias**: usa una expresión regular escrita a la antigua (muy copiada para comprobar correos) que SOMA rechazaba. Ahora muestra su aviso de cookies y responde.
+- **Datos guardados por las webs (indexedDB)**: faltaban piezas que busca la biblioteca más usada para ello.
+- **Cómo se ha comprobado**: página de pruebas nueva con 11 comprobaciones, mismo resultado que Chrome; las 66 anteriores siguen bien.
+- Detalle: `docs/PARCHE_1013_MEDIDAS.md`.
+
+<!-- SOMA_1012_BAJAR -->
 ### Los botones de «Descargar» y «Exportar» de las webs guardan el archivo (1012)
 - **Botones de «Descargar», «Exportar a Excel/CSV» o «Guardar imagen»** de las webs: muchas preparan el archivo en la propia página y lo ofrecen con un enlace especial. SOMA intentaba abrirlo como si fuera otra página, o no hacía nada. Ahora se guarda en Descargas con el nombre que dice la web, y un aviso lo confirma.
 - **Archivos que el servidor manda para guardar** (facturas, extractos, copias de datos): se guardan sin salir de la página en la que estás, y con tu sesión iniciada, así que funciona también dentro de tu cuenta.
