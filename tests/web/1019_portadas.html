@@ -1,0 +1,29 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1019</title><script src="comun.js"></script>
+<style>body{margin:8px;width:800px}#a{width:300px;margin:10px auto}#p{position:relative;width:400px;height:200px;border:5px solid;padding:10px}#q{position:absolute;width:50px;height:20px;margin:3px}#r{position:absolute;right:20px;bottom:30px;width:60px;height:40px}#u{position:relative;bottom:4px}
+.c{width:400px;height:60px;border:1px solid;margin:4px;padding:5px;position:relative;display:flex}.b{position:absolute;width:50px;height:20px}.c i{width:150px;height:20px;display:block}</style></head>
+<body><div id="a">a</div><div id="p">hola<div id="q"></div><div id="r"></div><div id="u">u</div></div><div id="z"></div>
+<script type="module">
+class Base { static import(a, b) { return a + b; } static async otra() { return 1; } }
+class Hija extends Base { static usa() { return this.import(1, 2) + Base.import(3, 4); } }
+var o = { import(a) { return a + 1; } }; window.MOD = [Hija.usa(), o.import(1)];
+try { window.MOD.push(typeof (await import('data:text/javascript,export default 5')).default); } catch (e) { window.MOD.push(e.message); }
+</script>
+<script>
+var $ = function (i) { return document.getElementById(i); }, est = function (i, l) { var c = getComputedStyle($(i)); return l.split(' ').map(function (k) { return c[k]; }); };
+A('un metodo que se llama import', async function () { for (var i = 0; i < 100 && !(window.MOD && MOD.length > 2); i++) await new Promise(function (r) { setTimeout(r, 10); }); IG('en un modulo', window.MOD, [10, 2, 'number']); });
+A('sin pantalla tactil', function () {
+  IG('no hay ontouch*', ['ontouchstart' in document, 'ontouchstart' in window, 'ontouchmove' in document.body, 'onclick' in document], [false, false, false, true]);
+  var e = ''; try { document.createEvent('TouchEvent'); } catch (x) { e = x.name; } IG('ni se crean', e, 'NotSupportedError');
+});
+A('medidas usadas', function () {
+  var m = (document.documentElement.clientWidth, (800 - 300) / 2) + 'px'; IG('margen auto', est('a', 'marginLeft marginRight'), [m, m]);
+  IG('relativa sin top', est('p', 'top left'), ['0px', '0px']); IG('relativa con bottom', est('u', 'top bottom'), ['-4px', '4px']); IG('absoluta', est('r', 'top right bottom left'), ['150px', '20px', '30px', '340px']); IG('absoluta suelta', est('q', 'left right'), ['10px', '354px']);
+});
+function pos(css, h) { $('z').innerHTML = '<div class="c" style="' + css + '">' + h + '</div>'; var r = $('z').querySelector('.b').getBoundingClientRect(), q = $('z').firstChild.getBoundingClientRect(); return [r.x - q.x, r.y - q.y].map(Math.round).join(); }
+A('absoluto dentro de un flex', function () {
+  IG('con espacios alrededor', pos('justify-content:space-between', '<i style="flex:1"></i> <time class="b" style="order:-1"></time> <i></i>'), '6,6');
+  var j = ['start', 'end', 'flex-start', 'flex-end', 'center']; IG('row', j.map(function (k) { return pos('justify-content:' + k, '<b class="b"></b><i></i>'); }), ['6,6', '356,6', '6,6', '356,6', '181,6']);
+  IG('row-reverse', j.map(function (k) { return pos('flex-direction:row-reverse;justify-content:' + k, '<b class="b"></b><i></i>'); }), ['6,6', '356,6', '356,6', '6,6', '181,6']);
+  IG('wrap-reverse', pos('flex-wrap:wrap-reverse', '<b class="b"></b>'), '6,46');
+});
+</script></body></html>

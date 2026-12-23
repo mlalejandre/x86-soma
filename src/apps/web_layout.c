@@ -365,6 +365,7 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
         struct wbox *x = build_elem(B, c, C->b, 1); if (!x) return;
         x->flags |= ab ? (s->position == P_FIXED && !x->abs_cb ? (BF_ABS | BF_FIXED) : BF_ABS) : BF_FLOAT;
         if (C->flexlike && fl) x->flags &= ~BF_FLOAT;
+        if (C->flexlike && ab) flush_run(C);                                     /* SOMA_1019: hijo directo aunque haya un espacio antes: si no, su sitio era el de ese espacio */
         if (C->need_blocks && !C->run.n) { addchild(C->b, x); }
         else { it.type = ab ? II_ABS : II_FLOAT; it.box = x; it.st = s; it.node = c; ia_push(&C->run, &it); }
         return;

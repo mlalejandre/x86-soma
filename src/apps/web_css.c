@@ -1206,6 +1206,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             if (is_kw(ts, tl, "row")) st->flex_dir = 0; else if (is_kw(ts, tl, "row-reverse")) st->flex_dir = 1; else if (is_kw(ts, tl, "column")) st->flex_dir = 2; else if (is_kw(ts, tl, "column-reverse")) st->flex_dir = 3;
             else if (is_kw(ts, tl, "nowrap")) st->flex_wrap = 0; else if (is_kw(ts, tl, "wrap")) st->flex_wrap = 1; else if (is_kw(ts, tl, "wrap-reverse")) st->flex_wrap = 2; } return; }
     case PR_JUSTIFY_CONTENT: { int al = align_of(v, vl); if (al < 0) return;
+        if (is_kw(v, vl, "start") || is_kw(v, vl, "left")) al = 10 + JC_INI; else if (is_kw(v, vl, "end") || is_kw(v, vl, "right")) al = 10 + JC_FIN;
         st->jc_hay = !(al == AI_STRETCH || al == AI_BASELINE || al == AI_AUTO);
         st->justify = (uint8_t)(al >= 10 ? al - 10 : (al == AI_START ? JC_START : al == AI_END ? JC_END : al == AI_CENTER ? JC_CENTER : JC_START)); return; }
     case PR_ALIGN_ITEMS: { int al = align_of(v, vl); if (al >= 0 && al < 10) st->align_items = (uint8_t)al; return; }

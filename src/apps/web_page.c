@@ -2092,6 +2092,27 @@ static void fmt_len188(const struct wlen *l, int base, const char *autov, char *
     if (l->pct && base < 0) { char t[24]; int k = wu_itoa(l->pct / 100, t); t[k++] = '%'; t[k] = 0; wu_copy(out, t, max); return; }
     fmt_px(l->px + (l->pct && base > 0 ? (int)((int64_t)base * l->pct / 10000) : 0), out, max);
 }
+/* SOMA_1019: margen o relleno usado de un lado: con auto o %, lo que ha salido al colocar la caja (jQuery, carruseles y menus parten de ahi) */
+static int lado1019(const struct wnode *n, const struct wstyle *s, int relleno, int i)
+{
+    const struct wlen *l = relleno ? &s->padding[i] : &s->margin[i]; const struct wbox *b = n->box && (n->flags & WNF_INDOC) ? n->box : 0;
+    if (b && (l->kind == LK_AUTO || l->pct) && s->display != D_INLINE) return relleno ? (i == 0 ? b->pt : i == 1 ? b->pr : i == 2 ? b->pb : b->pl) : (i == 0 ? b->mt : i == 1 ? b->mr : i == 2 ? b->mb : b->ml);
+    return l->kind == LK_VAL ? l->px : 0;
+}
+/* top, right, bottom y left usados de una caja con posicion (CSSOM 9): la distancia de verdad a la caja que la contiene. 0 = que lo diga el estilo */
+static int borde1019(struct wpage *p, struct wnode *n, const struct wstyle *s, int i, int *v)
+{
+    if (!n->box || !(n->flags & WNF_INDOC) || s->position == P_STATIC || s->position == P_STICKY) return 0;
+    const struct wlen *L[4] = { &s->top, &s->right, &s->bottom, &s->left }; const struct wlen *l = L[i], *o = L[(i + 2) & 3];
+    if (l->kind == LK_VAL && !l->pct) return 0;
+    if (s->position == P_RELATIVE) { if (l->kind == LK_VAL || (o->kind == LK_VAL && o->pct)) return 0; *v = o->kind == LK_VAL ? -o->px : 0; return 1; }
+    if (l->kind == LK_VAL) return 0;
+    int x, y, w, h, cx = 0, cy = 0, cw = p->vw, ch = p->vh; if (!wl_node_rect(p->lay, n, &x, &y, &w, &h)) return 0;
+    if (s->position == P_FIXED) return 0;
+    struct wnode *c = n->parent; while (c && !(c->type == WN_ELEM && c->st && c->st->position != P_STATIC)) c = c->parent;
+    if (c) { if (!c->box || c->st->display == D_INLINE || !wl_node_rect(p->lay, c, &cx, &cy, &cw, &ch)) return 0; cx += c->box->bl; cy += c->box->bt; cw -= c->box->bl + c->box->br; ch -= c->box->bt + c->box->bb; }
+    *v = i == 0 ? y - n->box->mt - cy : i == 3 ? x - n->box->ml - cx : i == 1 ? cx + cw - x - w - n->box->mr : cy + ch - y - h - n->box->mb; return 1;
+}
 static int side188(const char *q) { return wu_startsi(q, "top") ? 0 : wu_startsi(q, "right") ? 1 : wu_startsi(q, "bottom") ? 2 : wu_startsi(q, "left") ? 3 : -1; }
 /* SOMA_965: una lista de CSS tal como se escribio, separada por ", " */
 static int lista188(const char *l, char *out, uint32_t max)
@@ -2102,7 +2123,7 @@ static int lista188(const char *l, char *out, uint32_t max)
 static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyle *s, const char *prop, char *out, uint32_t max)
 {
     (void)p;
-    static const char *JC[] = { "flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly" };
+    static const char *JC[] = { "flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly", "start", "end" };
     static const char *AI[] = { "normal", "flex-start", "flex-end", "center", "baseline", "auto" };
     static const char *WS[] = { "normal", "nowrap", "pre", "pre-wrap", "pre-line" };
     static const char *VA[] = { "baseline", "top", "middle", "bottom", "sub", "super", "text-top", "text-bottom" };
@@ -2123,6 +2144,7 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     }
     if (wu_streq(prop, "top") || wu_streq(prop, "right") || wu_streq(prop, "bottom") || wu_streq(prop, "left")) {
         int i = side188(prop); const struct wlen *l = i == 0 ? &s->top : i == 1 ? &s->right : i == 2 ? &s->bottom : &s->left;
+        int v; if (borde1019(p, n, s, i, &v)) { fmt_px(v, out, max); return 0; }
         fmt_len188(l, (i & 1) ? pw : -1, "auto", out, max); return 0; }
     if (wu_startsi(prop, "grid-template-") && n->box && (n->flags & WNF_INDOC)) {
         int k = wu_streq(prop + 14, "rows") ? 1 : wu_streq(prop + 14, "columns") ? 0 : -1;
@@ -2137,13 +2159,13 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "max-width")) { fmt_len188(&s->max_w, pw, "none", out, max); return 0; }
     if (wu_streq(prop, "max-height")) { fmt_len188(&s->max_h, -1, "none", out, max); return 0; }
     if (wu_streq(prop, "margin") || wu_streq(prop, "padding") || wu_streq(prop, "border-width")) {
-        int v[4]; for (int i = 0; i < 4; i++) v[i] = prop[0] == 'm' ? (s->margin[i].kind == LK_VAL ? s->margin[i].px : 0) : prop[0] == 'p' ? (s->padding[i].kind == LK_VAL ? s->padding[i].px : 0) : (s->border_style[i] ? s->border_w[i] : 0);
+        int v[4]; for (int i = 0; i < 4; i++) v[i] = prop[0] == 'm' ? lado1019(n, s, 0, i) : prop[0] == 'p' ? lado1019(n, s, 1, i) : (s->border_style[i] ? s->border_w[i] : 0);
         int k = (v[3] != v[1]) ? 4 : (v[2] != v[0]) ? 3 : (v[1] != v[0]) ? 2 : 1;
         struct wb b = {0}; for (int i = 0; i < k; i++) { if (i) wb_addc(&b, ' '); wb_addint(&b, v[i]); wb_add(&b, "px"); }
         wu_copy(out, b.p ? b.p : "0px", max); wb_free(&b); return 0; }
     if (wu_streq(prop, "flex-direction")) { wu_copy(out, FD[s->flex_dir & 3], max); return 0; }
     if (wu_streq(prop, "flex-wrap")) { wu_copy(out, s->flex_wrap == 2 ? "wrap-reverse" : s->flex_wrap ? "wrap" : "nowrap", max); return 0; }
-    if (wu_streq(prop, "justify-content")) { wu_copy(out, s->justify == JC_START ? "normal" : s->justify < 6 ? JC[s->justify] : "normal", max); return 0; }
+    if (wu_streq(prop, "justify-content")) { wu_copy(out, s->justify == JC_START ? s->jc_hay ? "flex-start" : "normal" : s->justify < 8 ? JC[s->justify] : "normal", max); return 0; }
     if (wu_streq(prop, "align-items")) { wu_copy(out, s->align_items < 6 ? AI[s->align_items] : "normal", max); return 0; }
     if (wu_streq(prop, "align-self")) { wu_copy(out, s->align_self == AI_AUTO ? "auto" : s->align_self < 6 ? AI[s->align_self] : "auto", max); return 0; }
     if (wu_streq(prop, "align-content")) { wu_copy(out, s->align_content ? (s->align_content < 6 ? JC[s->align_content] : "normal") : "normal", max); return 0; }
@@ -2292,8 +2314,8 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "box-sizing")) wu_copy(out, s->box_sizing ? "border-box" : "content-box", max);
     else if (wu_streq(prop, "text-decoration") || wu_streq(prop, "text-decoration-line")) wu_copy(out, s->text_decor & 1 ? "underline" : s->text_decor & 2 ? "line-through" : s->text_decor & 4 ? "overline" : "none", max);
     else if (wu_streq(prop, "line-height")) { if (s->lh_mode == 0) wu_copy(out, "normal", max); else fmt_px(wc_line_px(s), out, max); }
-    else if (wu_startsi(prop, "margin-")) { int i = wu_streq(prop + 7, "top") ? 0 : wu_streq(prop + 7, "right") ? 1 : wu_streq(prop + 7, "bottom") ? 2 : 3; fmt_px(s->margin[i].kind == LK_VAL ? s->margin[i].px : 0, out, max); }
-    else if (wu_startsi(prop, "padding-")) { int i = wu_streq(prop + 8, "top") ? 0 : wu_streq(prop + 8, "right") ? 1 : wu_streq(prop + 8, "bottom") ? 2 : 3; fmt_px(s->padding[i].kind == LK_VAL ? s->padding[i].px : 0, out, max); }
+    else if (wu_startsi(prop, "margin-")) { int i = wu_streq(prop + 7, "top") ? 0 : wu_streq(prop + 7, "right") ? 1 : wu_streq(prop + 7, "bottom") ? 2 : 3; fmt_px(lado1019(n, s, 0, i), out, max); }
+    else if (wu_startsi(prop, "padding-")) { int i = wu_streq(prop + 8, "top") ? 0 : wu_streq(prop + 8, "right") ? 1 : wu_streq(prop + 8, "bottom") ? 2 : 3; fmt_px(lado1019(n, s, 1, i), out, max); }
     else if (wu_startsi(prop, "border-") && wu_find(prop, "-width")) { int i = wu_startsi(prop + 7, "top") ? 0 : wu_startsi(prop + 7, "right") ? 1 : wu_startsi(prop + 7, "bottom") ? 2 : 3; fmt_px(s->border_style[i] ? s->border_w[i] : 0, out, max); }
     else return host_computed188(p, n, s, prop, out, max);
     return 0;

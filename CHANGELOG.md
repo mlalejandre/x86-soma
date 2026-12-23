@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1018_TLS12 -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1019_PORTADAS -->
+### Las webs dejan de tomar el equipo por un móvil táctil, y las portadas de los diarios salen bien colocadas (1019)
+- **Versión de móvil por error**: SOMA decía tener eventos táctiles sin tener pantalla táctil, y muchas webs elegían su versión de móvil. Se veía en la tira de cotizaciones de Expansión.
+- **Piezas que no aparecían**: el carrusel de cotizaciones de Expansión no cargaba, por un método que se llama `import`. Lo usa una biblioteca muy extendida (Polymer).
+- **Cabecera de El Mundo**: la fecha salía en el lado contrario; ya está en su sitio.
+- **Medidas que piden las webs**: los márgenes automáticos y las posiciones se dan ya calculados, como en Chrome. Lo usan menús y carruseles.
+- **Cómo se ha comprobado**: página de pruebas nueva con el mismo resultado que Chrome, las 67 anteriores bien, y las portadas de El Mundo y Expansión comparadas con las de Chrome.
+- Detalle: `docs/PARCHE_1019_PORTADAS.md`.
+
+<!-- SOMA_1018_TLS12 -->
 ### El Mundo, Marca y Expansión ya abren: el navegador entiende también la versión anterior de la conexión segura (1018)
 - **Webs que no abrían**: El Mundo, Marca y Expansión solo admiten TLS 1.2 y SOMA solo hablaba la 1.3. Salía «no se pudo establecer la conexión segura».
 - **Sin perder seguridad**: se intenta siempre la 1.3. Con la 1.2 solo se aceptan los cifrados que hoy se consideran seguros, y el certificado se comprueba igual. Si alguien en medio fuerza la versión antigua con un servidor que sabe la nueva, SOMA corta.

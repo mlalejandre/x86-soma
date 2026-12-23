@@ -21,7 +21,7 @@ enum { TA_LEFT = 0, TA_CENTER, TA_RIGHT, TA_JUSTIFY };
 enum { WS_NORMAL = 0, WS_NOWRAP, WS_PRE, WS_PRE_WRAP, WS_PRE_LINE };
 enum { VA_BASELINE = 0, VA_TOP, VA_MIDDLE, VA_BOTTOM, VA_SUB, VA_SUPER, VA_TEXT_TOP, VA_TEXT_BOTTOM, VA_LARGO };
 enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMAN, LS_UALPHA, LS_UROMAN, LS_DZ, LS_CIERRA, LS_ABRE };   /* los 4 ultimos: SOMA_972 */
-enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY };
+enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY, JC_INI, JC_FIN };   /* SOMA_1019: JC_INI y JC_FIN: start y end, que no dependen de *-reverse */
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
 
 struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; };

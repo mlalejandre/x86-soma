@@ -13,6 +13,11 @@ static int estirable(const struct wbox *c)
     if (c->kind != BK_REPL) return 1;
     const struct wnode *n = c->node; return n && (n->tag == WT_INPUT || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) && c->ctl != CTL_COLOR && c->ctl != CTL_IMG;
 }
+/* SOMA_1019: justify-content ya visto desde el eje de la caja: con *-reverse, start y end quedan al reves que flex-start y flex-end */
+static int reparto_de(const struct wstyle *s, int rejilla)
+{
+    int inv = !rejilla && (s->flex_dir & 1); return s->justify == JC_INI ? (inv ? JC_END : JC_START) : s->justify == JC_FIN ? (inv ? JC_START : JC_END) : s->justify;
+}
 static int alinea(const struct wstyle *s, const struct wbox *c) { return (c->flags & BF_ANON) || c->st->align_self == AI_AUTO ? s->align_items : c->st->align_self; }
 /* minimo y maximo del contenido en alto (cbh < 0: los % no cuentan) y en ancho */
 static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx)
@@ -125,8 +130,9 @@ static void flex_abs(struct wbox *b, int cw, int ch)                   /* los ab
 {
     const struct wstyle *s = b->st;
     for (struct wbox *c = b->first; c; c = c->next) if (c->flags & BF_ABS) {
-        int fila = b->kind == BK_GRID || s->flex_dir < 2, jc = s->justify, al = alinea(s, c), j = jc == JC_CENTER || jc == JC_AROUND || jc == JC_EVENLY ? 1 : jc == JC_END ? 2 : 0, a = al == AI_CENTER ? 1 : al == AI_END ? 2 : 0;
+        int fila = b->kind == BK_GRID || s->flex_dir < 2, jc = reparto_de(s, b->kind == BK_GRID), al = alinea(s, c), j = jc == JC_CENTER || jc == JC_AROUND || jc == JC_EVENLY ? 1 : jc == JC_END ? 2 : 0, a = al == AI_CENTER ? 1 : al == AI_END ? 2 : 0;
         if (b->kind == BK_GRID) j = (c->st->justify_self ? c->st->justify_self : s->justify_items) == 3 ? 1 : (c->st->justify_self ? c->st->justify_self : s->justify_items) == 2 ? 2 : 0; else if (s->flex_dir & 1) j = 2 - j;
+        if (b->kind != BK_GRID && s->flex_wrap == 2) a = 2 - a;                 /* SOMA_1019: las lineas, de abajo arriba */
         c->sx = b->pl + b->bl; c->sy = b->pt + b->bt; c->est_w = cw; c->est_h = ch; c->est_x = (uint8_t)(fila ? j : a); c->est_y = (uint8_t)(fila ? a : j);
     }
 }
@@ -174,7 +180,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
         for (int q = 0; q < nl; q++) {
             int l = s->flex_wrap == 2 ? nl - 1 - q : q, a0 = lin[l][0], m = lin[l][1], alto = lin[l][2], usado = hueco * (m - 1), na = 0, asc = 0, off, extra, yl = y + (ex2 * q + 128) / 256;
             for (int i = a0; i < a0 + m; i++) { usado += it[i].main + it[i].ex; na += (it[i].autos & 1) + (it[i].autos >> 1); struct wbox *c = it[i].b; if (alinea(s, c) == AI_BASELINE && !(c->mauto & 12)) { int bl = c->mt + (c->baseline >= 0 ? c->baseline : c->h); if (bl > asc) asc = bl; } }
-            int libre = cw - usado, jc = s->justify, ra = libre > 0 && na ? libre * 256 / na : 0; if (inv) jc = jc == JC_START ? JC_START : jc; reparte(libre > 0 && na ? JC_START : jc, libre, m, &off, &extra);
+            int libre = cw - usado, jc = reparto_de(s, 0), ra = libre > 0 && na ? libre * 256 / na : 0; reparte(libre > 0 && na ? JC_START : jc, libre, m, &off, &extra);
             int64_t x = (int64_t)off * 256; int acm = 0;
             for (int i = a0; i < a0 + m; i++) {
                 struct wbox *c = it[i].b; if (ra) { if (it[i].autos & 1) { int v = (acm + ra + 128) / 256 - (acm + 128) / 256; c->ml += v; acm += ra; } if (it[i].autos & 2) { int v = (acm + ra + 128) / 256 - (acm + 128) / 256; c->mr += v; acm += ra; } }
@@ -208,7 +214,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
         int natural = hueco * (n - 1), na = 0, off, extra; for (int i = 0; i < n; i++) { natural += it[i].hyp + it[i].ex; na += (it[i].autos & 1) + (it[i].autos >> 1); }
         int ch = cbh >= 0 ? cbh : wclamp(natural, minh, maxh); flex_reparte(it, n, ch - hueco * (n - 1));
         int usado = hueco * (n - 1); for (int i = 0; i < n; i++) usado += it[i].main + it[i].ex;
-        int libre = ch - usado, ra = libre > 0 && na ? libre * 256 / na : 0, acm = 0; reparte(libre > 0 && na ? JC_START : s->justify, libre, n, &off, &extra); int64_t y = (int64_t)off * 256;
+        int libre = ch - usado, ra = libre > 0 && na ? libre * 256 / na : 0, acm = 0; reparte(libre > 0 && na ? JC_START : reparto_de(s, 0), libre, n, &off, &extra); int64_t y = (int64_t)off * 256;
         for (int i = 0; i < n; i++) {
             struct wbox *c = it[i].b; int h = it[i].main + relv(c), al = alinea(s, c), fuera;
             if (cbh < 0 && ch == natural && c->lw == c->w && c->ldh < 0 && c->h == h) { } else coloca(L, c, h, ch);
@@ -382,7 +388,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     int gc = lenv(&s->gap_c, cw, 0), gr = lenv(&s->gap_r, cbh < 0 ? 0 : cbh, 0), vac[RJ_COL], nv; rej_vacias(&R, vac, &nv);
     if (!R.n) { int t = 0; if (s->gt[1]) { pistas(R.fil, R.nf, R.it, 0, 1, cbh, gr, 0, 0); for (int i = 0; i < R.nf; i++) t += R.fil[i].base; t = (t + 32) / 64 + gr * (R.nf - 1); } rej_suelta(&R); flex_abs(b, cw, wmax(wmax(cbh, minh), t)); return wmax(t, minh); }
     pistas(R.col, R.nc, R.it, R.n, 0, cw + gc * nv, gc, !s->jc_hay, 0);
-    int64_t X[RJ_COL + 1], x = 0; { int64_t t = Q6(gc * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int off, extra; reparte(s->jc_hay ? s->justify : JC_START, cw - (int)((t + 32) >> 6), R.nc - nv, &off, &extra); x = Q6(off); for (int i = 0; i < R.nc; i++) { X[i] = x; x += R.col[i].base + (vac[i] ? 0 : Q6(gc) + extra / 4); } X[R.nc] = x; }
+    int64_t X[RJ_COL + 1], x = 0; { int64_t t = Q6(gc * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int off, extra; reparte(s->jc_hay ? reparto_de(s, 1) : JC_START, cw - (int)((t + 32) >> 6), R.nc - nv, &off, &extra); x = Q6(off); for (int i = 0; i < R.nc; i++) { X[i] = x; x += R.col[i].base + (vac[i] ? 0 : Q6(gc) + extra / 4); } X[R.nc] = x; }
     pst_guarda(L, b, 0, R.col, R.nc);
 #define FIN_C(i) (X[(i)] + R.col[(i)].base)
     for (int q = 0; q < R.n; q++) {

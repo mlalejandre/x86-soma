@@ -210,7 +210,10 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
         int after_dot = prevk.t == 'p' && prevk.b - prevk.a == 1 && *prevk.a == '.';
         if (k.t == 'i' && !after_dot && tis(&k, "import")) {
             struct mtx sm = m; struct mtok n1; m_next(&m, &n1);
-            if (tpc(&n1, '(')) { addn(&S.body, copy, k.a); wb_add(&S.body, "__dimp"); copy = k.b; m = sm; prevk = k; continue; }
+            if (tpc(&n1, '(')) {                                                /* SOMA_1019: `static import(a, b) {` es un metodo que se llama asi (Polymer) */
+                int h = 1; struct mtok q; do { m_next(&m, &q); if (q.t == 'p') { if (*q.a == '(') h++; else if (*q.a == ')') h--; } } while (q.t && h); m_next(&m, &q);
+                if (!h && tpc(&q, '{') && !q.nl) { m = sm; prevk = k; continue; }
+                addn(&S.body, copy, k.a); wb_add(&S.body, "__dimp"); copy = k.b; m = sm; prevk = k; continue; }
             if (tpc(&n1, '.')) { struct mtok n2; m_next(&m, &n2); if (tis(&n2, "meta")) { addn(&S.body, copy, k.a); wb_add(&S.body, "__meta"); copy = n2.b; prevk = n2; continue; } m = sm; prevk = k; continue; }
             if (depth != 0) { m = sm; prevk = k; continue; }
             /* import estatico */

@@ -709,6 +709,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   y el correo siguen exigiendo 1.3. En 1.2 solo ECDHE (X25519 o P-256) con AES-128-GCM: nada de RSA directo, CBC, SHA-1,
   reanudación ni renegociación. El orden de los mensajes es fijo y la marca «DOWNGRD» corta la conexión. Quien sustituya
   `tls13_connect` en una prueba, que defina también `tls13_connect_web`.  <!-- SOMA_1018_TLS12 -->
+- **1019** sin pantalla táctil no existe ningún `ontouch*` y `createEvent('TouchEvent')` falla, como en los navegadores de
+  escritorio. En un módulo, `import(...) {` es un método con ese nombre, no una carga. `getComputedStyle` da los márgenes,
+  rellenos y `top/left/right/bottom` ya calculados (`lado1019`, `borde1019`). `start` y `end` de `justify-content` van aparte
+  (`JC_INI`, `JC_FIN`): no se invierten con `*-reverse`.  <!-- SOMA_1019_PORTADAS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

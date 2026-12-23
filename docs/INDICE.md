@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-832 documentos.
+833 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1019 | [las webs dejan de tomar el equipo por un móvil táctil, y las portadas de los diarios salen bien colocadas](PARCHE_1019_PORTADAS.md) |
 | 1018 | [El Mundo, Marca y Expansión ya abren: el navegador entiende también la versión anterior de la conexión segura](PARCHE_1018_TLS12.md) |
 | 1017 | [la prueba de uso prolongado ya no confunde una caché del navegador con una fuga de memoria](PARCHE_1017_PRUEBALARGA.md) |
 | 1016 | [el navegador gasta mucha menos pila al colocar imágenes, y un documento sin estilos ya no falla](PARCHE_1016_PILA.md) |
