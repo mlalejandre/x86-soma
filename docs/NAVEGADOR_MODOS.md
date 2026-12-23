@@ -2,7 +2,7 @@
 
 <!-- SOMA_1023_ELEMENTOS -->
 
-Diseño acordado con el autor el 23 de diciembre de 2026. Cada paso es un parche; la tabla del final dice por dónde va.
+Diseño acordado con el autor el 23 de diciembre de 2026. Cada paso es un parche; al final, por dónde va y qué falta.
 
 ## Qué hace cada modo
 
@@ -57,6 +57,10 @@ Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del bot�
 | 1021, 1022 | arreglos encontrados al probarlo (Wikipedia, botones de IKEA) |
 | 1023 | la lista de lo que se puede pulsar |
 | 1024 | el núcleo del agente: petición, respuesta, validación y riesgo; y el banco `motor -G` |
-| 1025 | los modos en la ventana: selector, permiso, pausa |
-| 1026 | el segundo puntero |
-| 1027 | la orden `navegador agente` y las pruebas en QEMU |
+| 1025 | los modos en la ventana: selector, permiso, pausa, el segundo puntero y la orden `navegador haz` |
+
+## Qué falta
+
+- Usarlo con Seppia en webs de verdad y ajustar las instrucciones del modelo (`NA_SISTEMA`) con lo que falle.
+- Preguntar solo una vez por cosas repetidas («permitir siempre en este sitio»), si se echa en falta.
+- Lo dibujado en un `<canvas>` no se puede manejar.

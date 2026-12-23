@@ -178,7 +178,7 @@ OBJS_CORE = \
 	$(BUILD)/gui_font.o $(BUILD)/soma_fonts.o $(BUILD)/accesib.o $(BUILD)/permisos.o $(BUILD)/avisos.o \
 	$(BUILD)/mouse.o \
 	$(BUILD)/gui.o \
-	$(BUILD)/browser.o $(BUILD)/web_visor.o $(BUILD)/web_hist.o $(BUILD)/web_marc.o $(BUILD)/web_claves.o \
+	$(BUILD)/browser.o $(BUILD)/nav_agente.o $(BUILD)/web_visor.o $(BUILD)/web_hist.o $(BUILD)/web_marc.o $(BUILD)/web_claves.o \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
 	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o $(BUILD)/escritorio.o \
@@ -1582,6 +1582,7 @@ test:
 	python3 tests/test_buscar_830.py   # SOMA_830_BUSCAR: buscar en la pagina
 	python3 tests/test_lectura_829.py   # SOMA_829_LECTURA: modo lectura
 	@echo "[prueba] test_nav_agente_1024"; $(HOST_CC) $(TEST_CFLAGS) tests/test_nav_agente_1024.c src/apps/nav_agente.c -o build/tests/test_nav_agente_1024 && ./build/tests/test_nav_agente_1024   # SOMA_1024_AGENTE: el navegador manejado por el modelo: respuesta, riesgo y permiso
+	python3 tests/test_modos_1025.py   # SOMA_1025_MODOS: los modos asistido y autonomo del navegador
 	python3 tests/test_ia_828.py   # SOMA_828_IA: preguntar a SOMA sobre la pagina
 	python3 tests/test_consola_827.py   # SOMA_827_CONSOLA: la consola de la pagina
 	python3 tests/test_pdf_826.py   # SOMA_826_PDF: guardar como PDF

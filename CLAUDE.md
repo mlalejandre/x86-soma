@@ -729,6 +729,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `na_lee_accion`, `na_valida`, `na_riesgo`, `na_haz`. El riesgo se calcula solo con lo que dice el motor, y otra vez justo
   antes de hacer la acción. Una acción nueva se añade en `NA_VERBOS`, `NA_SISTEMA`, `na_riesgo` y `na_haz`, con su caso en
   `tests/test_nav_agente_1024.c`. Para verlo: `motor web -G "encargo"` o `tools/banco_web/agente.py`.  <!-- SOMA_1024_AGENTE -->
+- **1025** los modos del navegador están en `src/apps/browser_modos.inc`: el hilo `navegador_agente` decide, el trabajador hace
+  (`J_AGENTE`, `ag_op`) y el escritorio pinta. Lo que haga la persona entra por `q_push` (y para al agente); lo que haga el
+  programa por su cuenta, por `q_mete`. Ninguna orden de consola puede dar un permiso ni pasar a autónomo: las órdenes también
+  las escribe un modelo. En QEMU, `navegador modos`; para contestar a mano por el modelo, `tools/banco_web/modelo_a_mano.py`.  <!-- SOMA_1025_MODOS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

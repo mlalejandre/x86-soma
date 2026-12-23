@@ -7,6 +7,18 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1025_MODOS -->
+### El navegador con tres modos: manual, asistido y autónomo, y un segundo puntero para SOMA (1025)
+- **Dónde**: Ctrl+Mayús+A en el navegador. Arriba del panel se elige **Manual**, **Asistido** o **Autónomo**; abajo se escribe qué quieres hacer.
+- **Asistido**: SOMA navega y te pide permiso antes de cada clic, de cada texto y de cada cambio de página. Su puntero ya señala lo que propone.
+- **Autónomo**: lo hace solo y pregunta en lo crítico: pagar, enviar tus datos, publicar, borrar, descargar. Las contraseñas y las tarjetas las escribes tú. Las cookies las acepta o rechaza sin preguntar.
+- **Dos punteros**: el tuyo sigue siendo el de siempre en todo el escritorio. El de SOMA es ámbar, lleva su nombre y solo existe dentro de la página.
+- **Puedes trabajar en otra ventana** mientras tanto, también con el navegador tapado o minimizado. Si te necesita, sale un aviso que queda en la campana.
+- **Si tocas la página, se para** hasta que pulses Seguir. Con Parar lo deja del todo.
+- **También por orden**: `navegador haz busca trenes a Valencia` (en modo asistido) y `navegador haz para`. Los permisos solo se dan con el ratón, en el panel.
+- **Cómo se ha comprobado**: en QEMU, de principio a fin con Claude contestando como modelo por la red: escribiendo en Notas a la vez, minimizando, negando un pago y cerrando a mitad. Y `navegador modos`, 15 de 15. Falta usarlo con Seppia y en tu equipo.
+- Detalle: `docs/PARCHE_1025_MODOS.md`.
+
 <!-- SOMA_1024_AGENTE -->
 ### SOMA ya sabe manejar una web a partir de una orden, por ahora en el banco de pruebas (1024)
 - **No cambia nada de lo que ves todavía**: la ventana con los modos asistido y autónomo llega en el siguiente parche.

@@ -38,6 +38,15 @@ Lo que quiero ahora: sigue con el navegador por docs/NAVEGADOR_SIGUE.md, por don
 **Sin comprobar:** la página de un vídeo de YouTube, Google, Reddit, AliExpress, El País, Idealista, Media Markt y PcComponentes. Piden
 demostrar que se es una persona, así que no se prueban con herramientas automáticas: hay que abrirlas a mano en el equipo.
 
+## Los modos asistido y autónomo
+
+Hechos en los parches 1021 a 1025. El diseño, lo que protege y lo que falta están en [`NAVEGADOR_MODOS.md`](NAVEGADOR_MODOS.md).
+
+Vistos al probarlos y sin arreglar:
+
+- **Tabla con barras de Wikipedia** (Lynx pardinus, «Número total de linces»): se pinta encima de la foto que flota a su derecha, y sus números, que van en cajas colocadas, no salen al copiar ni en el texto que lee SOMA.
+- **`document.activeElement`** con el foco dentro de un componente: Chrome da el componente.
+
 ## Cómo se trabaja
 
 | Para | Orden |
@@ -48,6 +57,7 @@ demostrar que se es una persona, así que no se prueban con herramientas automá
 | Comparar lo que da una expresión de JavaScript | `sh tools/banco_web/frente_a_chrome.sh js URL "expresión"` |
 | Saber qué estilos difieren en un elemento | `sh tools/banco_web/frente_a_chrome.sh estilo URL "elemento"` |
 | Abrir webs de verdad en QEMU desde una sesión | `tools/banco_web/red_sesion.py` (lo explica al principio) |
+| Ver cómo maneja una web tu modelo (o tú, contestando por él) | `python3 tools/banco_web/agente.py URL "encargo"` · `tools/banco_web/modelo_a_mano.py` |
 | Pruebas que puede romper lo cambiado | `python3 tools/pruebas_rapidas.py --cambios HEAD` |
 
 El método que mejor ha ido: abrir una web, mirar la foto doble, buscar el primer elemento que difiere, reducirlo a una página de diez

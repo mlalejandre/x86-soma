@@ -1213,6 +1213,14 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
             : "Abriendo 16 webs conocidas (unos 8 minutos); el informe quedar\303\241 en Descargas (diagnostico_web.txt).") : r == 0 ? "Ya hay un diagn\303\263stico en marcha." : "No se pudo empezar (sin hilos libres).");
         return 1;
     }
+    if (args && soma_empieza(args, "haz") && (args[3] == 0 || args[3] == ' ')) {   /* SOMA_1025_MODOS: "navegador haz <encargo>" | "navegador haz para" */
+        int browser_haz(const char *encargo); const char *q = args + 3; while (*q == ' ') q++;
+        if (!*q) { soma_str_put(out_buf, max_out, &p, "Uso: navegador haz <lo que quieras hacer> | navegador haz para"); return 1; }
+        if (!str_eq(q, "para")) gui_open_web();
+        int r = browser_haz(q);
+        soma_str_put(out_buf, max_out, &p, r == 1 ? "En marcha: lo ver\303\241s en el navegador. Los permisos se dan all\303\255." : r == 2 ? "Parando." : "SOMA ya est\303\241 ocupado en el navegador (o no hay nada que parar).");
+        return 1;
+    }
 #if defined(__x86_64__)
     int es_medidas = 0; { const char *w = "medidas"; int i = 0; while (args && w[i] && args[i] == w[i]) i++; es_medidas = args && !w[i] && (args[i] == 0 || args[i] == ' '); }
     if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 'p' && args[3] == 'i' && args[4] == 'd' && args[5] == 'o') {   /* SOMA_523: "navegador rapido on|off" */
@@ -1290,6 +1298,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         int browser_lec_prueba(char *o, uint32_t cap); char r[200];
         browser_lec_prueba(r, sizeof r);
         kprint("navegador lectura: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
+    if (args && soma_empieza(args, "modos")) {                    /* SOMA_1025_MODOS: "navegador modos" (prueba) */
+        int browser_modos_prueba(char *o, uint32_t cap); char r[200];
+        browser_modos_prueba(r, sizeof r);
+        kprint("navegador modos: "); kprint(r); kprint("\n");
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
     }
