@@ -725,6 +725,25 @@ int x509_verify_tls_chain(const uint8_t *msg, uint32_t len, const char *host, ui
     return X509_E_TOOLONG;
 }
 
+static int firma_ec(const struct x509_key *leaf, int alg, const uint8_t *h, const uint8_t *sig, uint32_t sl)       /* ECDSA con r y s en DER */
+{
+    struct der d = { sig, sig + sl }, seq, r, s;
+    if (!der_expect(&d, 0x30, &seq) || !der_expect(&seq, 0x02, &r) || !der_expect(&seq, 0x02, &s) || der_len(&seq)) return X509_E_CV;
+    return ecdsa_verify(leaf->type == X509_K_P256 ? &CURVE_P256 : &CURVE_P384, leaf->a, leaf->alen, h, h_len(alg), r.p, der_len(&r), s.p, der_len(&s)) ? X509_OK : X509_E_CV;
+}
+/* SOMA_1018: la firma del ServerKeyExchange de TLS 1.2 (RFC 5246 7.4.3 y RFC 8446 4.2.3): PKCS#1 v1.5 o PSS con RSA; con ECDSA la curva
+ * es la de la clave, no la del esquema. Nada de SHA-1. */
+int x509_verify_tls12_ske(const struct x509_key *leaf, const uint8_t *sg, uint32_t sgn, const uint8_t *m, uint32_t mn)
+{
+    if (sgn < 4) return X509_E_FORMAT;
+    uint32_t e = (uint32_t)sg[0] << 8 | sg[1], sl = (uint32_t)sg[2] << 8 | sg[3]; if (sl != sgn - 4 || !sl) return X509_E_FORMAT;
+    int alg = (e == 0x0401 || e == 0x0403 || e == 0x0804) ? H_SHA256 : (e == 0x0501 || e == 0x0503 || e == 0x0805) ? H_SHA384 : (e == 0x0601 || e == 0x0806) ? H_SHA512 : 0;
+    if (!alg) return X509_E_ALG;
+    uint8_t h[64]; h_all(alg, m, mn, h); int ec = (e & 0xFF) == 3 && e < 0x0800;
+    if (ec) return leaf->type == X509_K_P256 || leaf->type == X509_K_P384 ? firma_ec(leaf, alg, h, sg + 4, sl) : X509_E_CV;
+    if (leaf->type != X509_K_RSA) return X509_E_CV;
+    return ((e & 0xFF00) == 0x0800 ? rsa_pss_verify(leaf, alg, h, sg + 4, sl) : rsa_pkcs1_verify(leaf, alg, h, sg + 4, sl)) ? X509_OK : X509_E_CV;
+}
 int x509_verify_tls_cv(const struct x509_key *leaf, const uint8_t *cv, uint32_t cvlen, const uint8_t th[32])
 {
     static const char ctx[] = "TLS 1.3, server CertificateVerify";
@@ -741,9 +760,7 @@ int x509_verify_tls_cv(const struct x509_key *leaf, const uint8_t *cv, uint32_t 
     h_all(alg, content, sizeof content, h);
     if ((scheme & 0xFF00) == 0x0800) return (leaf->type == X509_K_RSA && rsa_pss_verify(leaf, alg, h, sig, sl)) ? X509_OK : X509_E_CV;
     if ((scheme == 0x0403 && leaf->type != X509_K_P256) || (scheme == 0x0503 && leaf->type != X509_K_P384)) return X509_E_CV;
-    struct der d = { sig, sig + sl }, seq, r, s;
-    if (!der_expect(&d, 0x30, &seq) || !der_expect(&seq, 0x02, &r) || !der_expect(&seq, 0x02, &s) || der_len(&seq)) return X509_E_CV;
-    return ecdsa_verify(leaf->type == X509_K_P256 ? &CURVE_P256 : &CURVE_P384, leaf->a, leaf->alen, h, h_len(alg), r.p, der_len(&r), s.p, der_len(&s)) ? X509_OK : X509_E_CV;
+    return firma_ec(leaf, alg, h, sig, sl);
 }
 
 /* SOMA_370_SSH: las firmas de las claves de servidor de SSH (rsa-sha2-256/512 y ecdsa-sha2-nistp256). Los enteros vienen como

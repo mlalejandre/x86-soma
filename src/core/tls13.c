@@ -13,7 +13,7 @@ const char *tls13_err_name(int e)
 {
     switch (e) {
     case TLS_E_IO: return "error de red durante TLS"; case TLS_E_ALERT: return "el servidor rechazo la conexion TLS (alerta)";
-    case TLS_E_VERSION: return "el servidor no admite TLS 1.3"; case TLS_E_HELLO: return "ServerHello no valido";
+    case TLS_E_VERSION: return "el servidor no admite una version segura de TLS"; case TLS_E_HELLO: return "ServerHello no valido";
     case TLS_E_DECRYPT: return "registro TLS corrupto (etiqueta GCM)"; case TLS_E_FINISHED: return "el Finished del servidor no cuadra";
     case TLS_E_PROTO: return "mensaje TLS inesperado"; case TLS_E_TIMEOUT: return "tiempo agotado en TLS";
     case TLS_E_CERTREQ: return "el servidor pide certificado de cliente"; case TLS_E_SIZE: return "registro TLS demasiado grande";
@@ -116,9 +116,11 @@ static void hs_feed(struct hsp *h, const uint8_t *p, uint32_t n)
 
 static void derive_secret(const uint8_t secret[32], const char *label, const uint8_t hash[32], uint8_t out[32]) { hkdf_expand_label(secret, label, hash, 32, out, 32); }
 
-static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms, int alpn)
+#include "tls12.inc"
+
+static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms, int alpn, int v12)
 {
-    t->io = *io; t->h2 = 0; t->rec_n = 0; t->plain_n = t->plain_off = 0; t->state = 0; t->err = 0; t->alert = 0; t->cert_verified = 0; t->cseq = t->sseq = 0;
+    t->io = *io; t->h2 = 0; t->v12 = 0; t->rec_n = 0; t->plain_n = t->plain_off = 0; t->state = 0; t->err = 0; t->alert = 0; t->cert_verified = 0; t->cseq = t->sseq = 0;
     uint64_t t_end = t->io.now_ms() + timeout_ms;
     uint8_t priv[32], pub[32], crandom[32], sid[32];
     tls_random(priv, 32); tls_random(crandom, 32); tls_random(sid, 32);
@@ -128,7 +130,8 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
     ch[n++] = 1; ch[n++] = 0; ch[n++] = 0; ch[n++] = 0;                            /* tipo y longitud (se rellena) */
     ch[n++] = 3; ch[n++] = 3; mcp(ch + n, crandom, 32); n += 32;
     ch[n++] = 32; mcp(ch + n, sid, 32); n += 32;
-    ch[n++] = 0; ch[n++] = 2; ch[n++] = 0x13; ch[n++] = 0x01;                      /* TLS_AES_128_GCM_SHA256 */
+    ch[n++] = 0; ch[n++] = v12 ? 6 : 2; ch[n++] = 0x13; ch[n++] = 0x01;            /* TLS_AES_128_GCM_SHA256 */
+    if (v12) { ch[n++] = 0xC0; ch[n++] = 0x2B; ch[n++] = 0xC0; ch[n++] = 0x2F; }   /* SOMA_1018: en 1.2, ECDHE con ECDSA o RSA y el mismo cifrado */
     ch[n++] = 1; ch[n++] = 0;                                                      /* sin compresion */
     uint32_t ext_len_at = n; n += 2;
     uint32_t sl = 0; if (sni) while (sni[sl] && sl < 200) sl++;
@@ -137,11 +140,15 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
         ch[n++] = (uint8_t)((sl + 3) >> 8); ch[n++] = (uint8_t)(sl + 3); ch[n++] = 0; ch[n++] = (uint8_t)(sl >> 8); ch[n++] = (uint8_t)sl;
         mcp(ch + n, sni, sl); n += sl;
     }
+    static const uint8_t ext_g[] = { 0x00, 0x0a, 0x00, 0x04, 0x00, 0x02, 0x00, 0x1d };                              /* supported_groups: x25519 */
+    static const uint8_t ext_12[] = { 0x00, 0x0a, 0x00, 0x06, 0x00, 0x04, 0x00, 0x1d, 0x00, 0x17,                   /* SOMA_1018: y P-256 */
+        0x00, 0x0b, 0x00, 0x02, 0x01, 0x00, 0x00, 0x17, 0x00, 0x00, 0xff, 0x01, 0x00, 0x01, 0x00 };                 /* puntos sin comprimir, extended_master_secret, sin renegociacion */
+    static const uint8_t ver_13[] = { 0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04 }, ver_12[] = { 0x00, 0x2b, 0x00, 0x05, 0x04, 0x03, 0x04, 0x03, 0x03 };   /* supported_versions: TLS 1.3; y 1.2 */
+    if (v12) { mcp(ch + n, ext_12, sizeof ext_12); n += sizeof ext_12; mcp(ch + n, ver_12, sizeof ver_12); n += sizeof ver_12; }
+    else { mcp(ch + n, ext_g, sizeof ext_g); n += sizeof ext_g; mcp(ch + n, ver_13, sizeof ver_13); n += sizeof ver_13; }
     static const uint8_t ext_a[] = {
-        0x00, 0x0a, 0x00, 0x04, 0x00, 0x02, 0x00, 0x1d,                              /* supported_groups: x25519 */
         /* signature_algorithms. SOMA_194: solo los que x509.c verifica (fuera P-521 y SHA-1): PSS y ECDSA P-256/P-384 para el saludo, PKCS#1 para los certificados */
         0x00, 0x0d, 0x00, 0x12, 0x00, 0x10, 0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x04, 0x03, 0x05, 0x03, 0x04, 0x01, 0x05, 0x01, 0x06, 0x01,
-        0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04,                                    /* supported_versions: TLS 1.3 */
         0x00, 0x33, 0x00, 0x26, 0x00, 0x24, 0x00, 0x1d, 0x00, 0x20 };               /* key_share: x25519 + 32 bytes */
     mcp(ch + n, ext_a, sizeof ext_a); n += sizeof ext_a; mcp(ch + n, pub, 32); n += 32;
     if (alpn) { static const uint8_t ext_b[] = { 0x00, 0x10, 0x00, 0x0e, 0x00, 0x0c, 2, 'h', '2', 8, 'h', 't', 't', 'p', '/', '1', '.', '1' }; mcp(ch + n, ext_b, sizeof ext_b); n += sizeof ext_b; }   /* SOMA_1000 */
@@ -173,6 +180,15 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
         static const uint8_t hrr[32] = { 0xCF,0x21,0xAD,0x74,0xE5,0x9A,0x61,0x11,0xBE,0x1D,0x8C,0x02,0x1E,0x65,0xB8,0x91,0xC2,0xA2,0x11,0x16,0x7A,0xBB,0x8C,0x5E,0x07,0x9E,0x09,0xE2,0xC8,0xA8,0x33,0x9C };
         int ishrr = 1; for (int i = 0; i < 32; i++) if (s[6 + i] != hrr[i]) ishrr = 0;
         if (ishrr) { t->err = TLS_E_HELLO; return -1; }
+        if (v12) {                                                                   /* SOMA_1018: sin supported_versions, el servidor ha elegido 1.2 o menos */
+            uint32_t q = 38, fin = mlen + 4; int sv = 0; q += 1u + s[q] + 3; if (q + 2 <= fin) { uint32_t xl = (uint32_t)(s[q] << 8 | s[q + 1]); q += 2; if (xl < fin - q) fin = q + xl; }
+            while (q + 4 <= fin) { if (!s[q] && s[q + 1] == 43) sv = 1; q += 4u + (uint32_t)(s[q + 2] << 8 | s[q + 3]); }
+            if (!sv) {
+                hs_feed(&hp, s, mlen + 4); int e = conecta12(t, s, mlen, &hp.th, crandom, sid, priv, pub, sni, t_end, alpn);
+                if (e) { for (int i = 0; i < 32; i++) priv[i] = 0; t->err = e; t->h2 = 0; return -1; }
+                return 0;
+            }
+        }
         uint32_t p = 4 + 2 + 32; uint32_t sidl = s[p]; p += 1 + sidl;
         if (p + 3 > mlen + 4) { t->err = TLS_E_HELLO; return -1; }
         if (!(s[p] == 0x13 && s[p + 1] == 0x01) || s[p + 2] != 0) { t->err = TLS_E_HELLO; return -1; }
@@ -277,13 +293,14 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
     return 0;
 }
 
-int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 0); }
-int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 1); }
+int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 0, 0); }
+int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms) { return conecta(t, io, sni, timeout_ms, 1, 0); }
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms, int h2) { return conecta(t, io, sni, timeout_ms, h2 != 0, 1); }   /* SOMA_1018 */
 int tls13_send(struct tls13 *t, const void *d, uint32_t n)
 {
     if (t->state != 1) return -1;
     const uint8_t *p = (const uint8_t *)d;
-    while (n) { uint32_t k = n > 16000 ? 16000 : n; if (send_record(t, 23, p, k)) { t->state = -1; t->err = TLS_E_IO; return -1; } p += k; n -= k; }
+    while (n) { uint32_t k = n > 16000 ? 16000 : n; if (t->v12 ? send12(t, 23, p, k) : send_record(t, 23, p, k)) { t->state = -1; t->err = TLS_E_IO; return -1; } p += k; n -= k; }
     return 0;
 }
 
@@ -306,6 +323,7 @@ int tls13_recv(struct tls13 *t, void *buf, uint32_t max, uint32_t timeout_ms)
             if (r == 1) return 0;
             if (r == -100) { t->state = 2; return TLS_IO_EOF; }                           /* el TCP se cerro sin close_notify */
             if (r < 0) { t->state = -1; t->err = -r; return TLS_IO_ERR; }
+            if (t->v12) { r = recibe12(t); if (r < 0) return r; if (r) break; continue; }     /* SOMA_1018 */
             if (t->rec[0] == 20) { rec_done(t); continue; }
             if (t->rec[0] == 21) { t->alert = t->rec[6]; rec_done(t); t->state = t->alert == 0 ? 2 : -1; if (t->alert) t->err = TLS_E_ALERT; return t->alert == 0 ? TLS_IO_EOF : TLS_IO_ERR; }
             if (t->rec[0] != 23) { t->state = -1; t->err = TLS_E_PROTO; return TLS_IO_ERR; }
@@ -339,6 +357,6 @@ give:
 
 void tls13_close(struct tls13 *t)
 {
-    if (t->state == 1) { uint8_t al[2] = { 1, 0 }; send_record(t, 21, al, 2); }
+    if (t->state == 1) { uint8_t al[2] = { 1, 0 }; if (t->v12) send12(t, 21, al, 2); else send_record(t, 21, al, 2); }
     t->state = 0;
 }

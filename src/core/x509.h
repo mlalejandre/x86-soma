@@ -36,6 +36,8 @@ int  x509_add_anchors_pem(const char *pem, uint32_t len);
 int x509_verify_tls_chain(const uint8_t *msg, uint32_t len, const char *host, uint64_t now, struct x509_key *leaf);
 /* Comprueba el CertificateVerify de TLS 1.3 (cuerpo: esquema u16, longitud u16, firma) sobre la huella de 32 bytes del saludo. */
 int x509_verify_tls_cv(const struct x509_key *leaf, const uint8_t *cv, uint32_t cvlen, const uint8_t transcript_hash[32]);
+/* SOMA_1018: la firma del ServerKeyExchange de TLS 1.2 (esquema u16, longitud u16, firma) sobre m */
+int x509_verify_tls12_ske(const struct x509_key *leaf, const uint8_t *sg, uint32_t sgn, const uint8_t *m, uint32_t mn);
 
 /* Piezas sueltas (pruebas) */
 void sha512(const void *p, size_t n, uint8_t out[64]);

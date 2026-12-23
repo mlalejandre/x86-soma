@@ -56,6 +56,7 @@ static void s_mira(void)
 static void s_nueva(void) { s_ent.len = s_sal.len = 0; s_pos = 0; s_ini = 0; hp_vacia(&s_te); hp_vacia(&s_ts); }
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t to) { (void)io; (void)sni; (void)to; t->h2 = 0; return -1; }
 int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t to) { (void)io; (void)sni; (void)to; s_nueva(); t->h2 = 1; return 0; }
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t to, int h2) { return h2 ? tls13_connect_h2(t, io, sni, to) : tls13_connect(t, io, sni, to); }   /* SOMA_1018 */
 int tls13_send(struct tls13 *t, const void *d, uint32_t n) { (void)t; if (s_roto && !rn(60)) return -1; wb_addn(&s_ent, d, n); s_mira(); return 0; }
 int tls13_recv(struct tls13 *t, void *buf, uint32_t max, uint32_t to)
 {

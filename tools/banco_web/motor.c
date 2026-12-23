@@ -166,6 +166,7 @@ int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uin
     { const unsigned char *q = 0; unsigned k = 0; SSL_get0_alpn_selected(s, &q, &k); t->h2 = k == 2 && q[0] == 'h' && q[1] == '2'; }
     memcpy(t->rec, &s, sizeof s); return 0;
 }
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms, int h2) { return h2 ? tls13_connect_h2(t, io, sni, ms) : tls13_connect(t, io, sni, ms); }   /* SOMA_1018 */
 int tls13_send(struct tls13 *t, const void *d, uint32_t n)
 {
     uint64_t t0 = mono(); uint32_t k = 0; int r;
@@ -182,6 +183,7 @@ void tls13_close(struct tls13 *t) { SSL_shutdown(ssl_de(t)); SSL_free(ssl_de(t))
 const char *tls13_err_name(int e) { (void)e; return "no se pudo cifrar la conexion"; }
 #else
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms) { (void)t; (void)io; (void)sni; (void)ms; return -1; }
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms, int h2) { (void)h2; return tls13_connect(t, io, sni, ms); }
 int tls13_send(struct tls13 *t, const void *d, uint32_t n) { (void)t; (void)d; (void)n; return -1; }
 int tls13_recv(struct tls13 *t, void *b, uint32_t n, uint32_t ms) { (void)t; (void)b; (void)n; (void)ms; return -1; }
 void tls13_close(struct tls13 *t) { (void)t; }

@@ -33,6 +33,7 @@ struct tls13 {
     uint32_t cert_len, cert_n; 
     uint8_t out[TLS_MAX_REC + 64];
     int h2;                                                                   /* SOMA_1000: 1 = el servidor ha elegido HTTP/2 (solo con tls13_connect_h2) */
+    int v12;                                                                  /* SOMA_1018: 1 = la conexion es TLS 1.2 */
 };
 enum { TLS_E_IO = 1, TLS_E_ALERT, TLS_E_VERSION, TLS_E_HELLO, TLS_E_DECRYPT, TLS_E_FINISHED, TLS_E_PROTO, TLS_E_TIMEOUT, TLS_E_CERTREQ, TLS_E_SIZE,
        TLS_E_CERT = 32 };                                                     /* SOMA_194: 32 + codigo X509_E_* (x509.h): el certificado no es valido */
@@ -45,6 +46,8 @@ const char *tls13_err_name(int e);
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms);
 /* SOMA_1000: lo mismo, diciendo en el saludo que se habla HTTP/2 y HTTP/1.1 (ALPN, RFC 7301); lo que elige el servidor queda en t->h2 */
 int tls13_connect_h2(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms);
+/* SOMA_1018: la del navegador: si el servidor no sabe 1.3 vale TLS 1.2 (tls12.inc; queda en t->v12). h2: ofrecer tambien HTTP/2 */
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t timeout_ms, int h2);
 int tls13_send(struct tls13 *t, const void *d, uint32_t n);                  /* 0 = bien, <0 error */
 /* >0 bytes, 0 = nada todavia (timeout), TLS_IO_EOF = el servidor cerro, TLS_IO_ERR = error */
 int tls13_recv(struct tls13 *t, void *buf, uint32_t max, uint32_t timeout_ms);

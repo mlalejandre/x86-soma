@@ -76,7 +76,7 @@ static int ws_corre(struct wn_ws *w)
 #if !defined(SOMA_NETSVC) && !defined(WEB_HOST_TEST)
         tls_trust_setup();
 #endif
-        if (tls13_connect(c.tls, &io, u.host, 15000)) { kfree(c.tls); tcp_close(c.h); return -14; }
+        if (tls13_connect_web(c.tls, &io, u.host, 15000, 0)) { kfree(c.tls); tcp_close(c.h); return -14; }
     }
     struct wb r = {0}; uint8_t az[20]; char clave[32], ok[32], v[200]; web_azar(az, 16); ws_b64(az, 16, clave);
     { struct sha1_ctx s; sha1_init(&s); sha1_update(&s, clave, wu_strlen(clave)); sha1_update(&s, "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", 36); sha1_final(&s, az); ws_b64(az, 20, ok); }

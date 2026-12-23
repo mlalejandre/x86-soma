@@ -386,9 +386,9 @@ again:;
         tls_trust_setup();                                               /* SOMA_194: autoridades de confianza, reloj y politica */
 #endif
 #if KA_ON
-        if (cancel || !con_h2 ? tls13_connect(tls, &io, tls_sni, (uint32_t)left) : tls13_connect_h2(tls, &io, tls_sni, (uint32_t)left)) {
+        if (tls13_connect_web(tls, &io, tls_sni, (uint32_t)left, !cancel && con_h2)) {      /* SOMA_1018: TLS 1.3, y 1.2 para quien no lo sepa */
 #else
-        if (tls13_connect(tls, &io, tls_sni, (uint32_t)left)) {
+        if (tls13_connect_web(tls, &io, tls_sni, (uint32_t)left, 0)) {
 #endif
             const char *en = tls13_err_name(tls->err); uint32_t k = 0; while (en[k] && k < 86) { tls_last_err[k] = en[k]; k++; } tls_last_err[k] = 0;
             if (tls->alert) { tls_last_err[k++] = ' '; tls_last_err[k++] = '('; k += wu_itoa(tls->alert, tls_last_err + k); tls_last_err[k++] = ')'; tls_last_err[k] = 0; }

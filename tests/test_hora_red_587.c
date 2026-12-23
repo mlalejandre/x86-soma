@@ -46,6 +46,7 @@ int tcp_close(int h) { (void)h; return 0; }
 int tls13_verify = 1;
 const char *tls13_err_name(int e) { (void)e; return "tls"; }
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t to) { (void)t; (void)io; (void)sni; (void)to; return -3; }
+int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t to, int h2) { (void)h2; return tls13_connect(t, io, sni, to); }   /* SOMA_1018 */
 int tls13_send(struct tls13 *t, const void *d, uint32_t n) { (void)t; (void)d; (void)n; return 0; }
 int tls13_recv(struct tls13 *t, void *buf, uint32_t max, uint32_t to) { (void)t; (void)buf; (void)max; (void)to; return 0; }
 void tls13_close(struct tls13 *t) { (void)t; }

@@ -705,6 +705,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   compila aparte, sin el sistema).  <!-- SOMA_1015_FUZZJS -->
 - **1017** `tools/soak_check.py` mira lo que suben a la vez el mínimo y el máximo de la segunda mitad y cuenta el menor. Una
   fuga sube los dos; una caché que se reserva y se suelta, solo uno.  <!-- SOMA_1017_PRUEBALARGA -->
+- **1018** `tls13_connect_web` (solo el navegador) admite TLS 1.2 si el servidor no sabe 1.3 (`src/core/tls12.inc`); el túnel
+  y el correo siguen exigiendo 1.3. En 1.2 solo ECDHE (X25519 o P-256) con AES-128-GCM: nada de RSA directo, CBC, SHA-1,
+  reanudación ni renegociación. El orden de los mensajes es fijo y la marca «DOWNGRD» corta la conexión. Quien sustituya
+  `tls13_connect` en una prueba, que defina también `tls13_connect_web`.  <!-- SOMA_1018_TLS12 -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--
