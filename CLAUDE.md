@@ -701,6 +701,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1014** `web_js_letras.js` se carga siempre, también sin maquetador (`jsrun`, con `HOST(rt)->fuente` a cero): entonces una
   `FontFace` creada se da por cargada y `document.fonts.ready` se cumple al momento. Si se cambia algo del JavaScript de las
   webs, pasar también `make pruebas-js`.  <!-- SOMA_1014_PRUEBASJS -->
+- **1015** si cambia la firma de una función de `web_js.h`, buscar también quién la usa en `tests/` (`fuzz_js_200.c` se
+  compila aparte, sin el sistema).  <!-- SOMA_1015_FUZZJS -->
   -->
   -->
 - **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);

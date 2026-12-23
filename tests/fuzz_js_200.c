@@ -110,7 +110,7 @@ static void run_case(void)
     if (j) {
         (void)wjs_eval(j, buf, bl, "fuzz.js");
         for (int k = 0; k < 12; k++) { int ran = 0; g_now += 60; int nx = wjs_pump(j, g_now, &ran); if (nx < 0 && !ran) break; }
-        if (d->root) { (void)wjs_dispatch(j, d->root->first ? d->root->first : d->root, "click", 5, 5, 0, "", 0); wjs_fire_load(j); }
+        if (d->root) { (void)wjs_dispatch(j, d->root->first ? d->root->first : d->root, "click", 5, 5, 0, "", 0); wjs_fire_load(j, 3); }   /* SOMA_1015: los dos avisos, DOMContentLoaded y load */
         for (int k = 0; k < 4; k++) { int ran = 0; g_now += 60; (void)wjs_pump(j, g_now, &ran); }
         wjs_free(j);
     }

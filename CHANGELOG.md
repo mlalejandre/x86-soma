@@ -5,7 +5,13 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1014_PRUEBASJS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1015_FUZZJS -->
+### La prueba de resistencia del JavaScript vuelve a compilar (1015)
+- **El fallo**: desde el parche 1001, que cambió la forma de avisar a la web de que ha terminado de cargar, esta prueba no compilaba y las comprobaciones de GitHub salían en rojo. No afecta al sistema, solo a la prueba.
+- **Cómo se ha comprobado**: compila y pasa; además, 6.000 programas al azar sin ningún fallo de memoria ni cuelgue.
+- Detalle: `docs/PARCHE_1015_FUZZJS.md`.
+
+<!-- SOMA_1014_PRUEBASJS -->
 ### Las pruebas de JavaScript vuelven a pasar todas: tipos de letra sin pantalla y degradado exacto (1014)
 - **El fallo**: al pasar todas las pruebas del sistema seguidas, dos de las de JavaScript fallaban desde los parches 1010 y 1011. En el navegador no se notaba; en la batería completa, sí.
 - **Tipos de letra**: el programa que ejecuta JavaScript sin ventana (`jsrun`) se había quedado sin `FontFace`. Ya la tiene otra vez.
