@@ -21,6 +21,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
+#include "web_js_medios.h"   /* SOMA_1032: generado desde web_js_medios.js */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_js_url.h"
 #include "web_js_clases.h"
@@ -1401,10 +1402,10 @@ static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
 static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     const struct wjs_host *h = HOST(rt); if (!h || !h->red) return jint(-1);
-    if (magic == 2) { jstr *a = js_tostr(rt, ARG(2)), *b = js_tostr(rt, ARG(3)), *c = js_tostr(rt, ARG(4)); struct wjs_red q; memset(&q, 0, sizeof q); q.url = a->d; q.cab = b->d; q.cuerpo = c->d; q.cuerpo_n = c->len; q.simple = js_truthy(ARG(5)); return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), &q)); }   /* SOMA_982: __net3(op, id, url, protocolos, datos, binario) */
+    if (magic == 2) { jstr *a = js_tostr(rt, ARG(2)), *b = js_tostr(rt, ARG(3)), *c = js_tostr(rt, ARG(4)); struct wjs_red q; memset(&q, 0, sizeof q); q.url = a->d; q.cab = b->d; q.cuerpo = c->d; q.cuerpo_n = c->len; q.simple = js_truthy(ARG(5)); q.para = rt->wk_yo ? rt->js : 0; return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), &q)); }   /* SOMA_982: __net3(op, id, url, protocolos, datos, binario) */
     if (magic) return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), 0));
     jstr *u = js_tostr(rt, ARG(0)), *m = js_tostr(rt, ARG(1)), *b = js_tostr(rt, ARG(2)), *c = js_tostr(rt, ARG(3)), *ty = js_tostr(rt, ARG(4));
-    struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))) };
+    struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))), rt->wk_yo ? rt->js : 0 };
     return jint(h->red(h->ud, 0, 0, &q));
 }
 int js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b)
@@ -1439,6 +1440,25 @@ static jv g_tiempo(struct jrt *rt, jv t, jv *args, int argc, int magic)
     jobj *a = js_arr_new(rt, 9); int n = op ? 7 : 5; for (int i = 0; i < n; i++) { int64_t x = v[i]; if (op ? i >= 1 && i <= 3 : i < 2) x = x > b ? x - b : 0; js_arr_push(rt, a, jnum(f64_from_i64(x))); }
     if (op) { (void)h->tiempo(h->ud, 1, (uint32_t)v[0], v, &ti, &u); js_arr_push(rt, a, S(rt, ti)); js_arr_push(rt, a, S(rt, u)); }
     return jobjv(a);
+}
+/* SOMA_1032_VIDEO: __medio(op, elemento, a, b, c, d, e, datos o texto, f), para web_js_medios.js */
+static jv g_medio(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    (void)t; (void)magic; const struct wjs_host *h = HOST(rt); int op = f64_to_i32(js_tonum(rt, ARG(0))); struct wnode *n = ARG(1).t == JT_OBJ ? tonode(rt, ARG(1)) : 0; int64_t v[6];
+    for (int i = 0; i < 5; i++) { f64 x = js_tonum(rt, ARG(2 + i)); v[i] = f64_is_finite(x) ? f64_to_i64(x) : 0; }
+    { f64 x = js_tonum(rt, ARG(8)); v[5] = f64_is_finite(x) ? f64_to_i64(x) : 0; }
+    const uint8_t *d = 0; uint32_t dn = 0; const char *s = 0; if (op == 12) { if (ARG(7).t == JT_OBJ && !js_bin_bytes(ARG(7), &d, &dn)) return jint(-1); if (ARG(7).t == JT_OBJ && !d) d = (const uint8_t *)""; } else if (ARG(7).t == JT_STR) s = js_tostr(rt, ARG(7))->d;
+    static int64_t o[128]; int r = h->medio(h->ud, op, n, v, s, d, dn, o, 128); if (op != 14 && op != 18) return jint(r);
+    if (r <= 0) return jnull();
+    jobj *a = js_arr_new(rt, (uint32_t)r); for (int i = 0; i < r; i++) js_arr_push(rt, a, jnum(f64_from_i64(o[i])));
+    return jobjv(a);
+}
+void js_dom_medio_ev(struct jrt *rt, struct wnode *n, int que, const int64_t *v, const char *txt)
+{
+    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376medio")); if (!js_is_callable(f)) return;
+    jv a[9] = { jobjv(wrap(rt, n)), jint(que) }; for (int i = 0; i < 4; i++) a[2 + i] = jnum(f64_from_i64(v[i]));
+    if (que == 1) { a[6] = jint((int)(v[4] >> 32)); a[7] = jint((int)(uint32_t)v[4]); } else { a[6] = jnum(f64_from_i64(v[4])); a[7] = jint(0); }
+    a[8] = txt && *txt ? S(rt, txt) : jundef(); (void)js_call(rt, f, jundef(), a, 9);
 }
 /* SOMA_1010_LETRAS: __fte(op, i, x), para web_js_letras.js */
 static jv g_fuente(struct jrt *rt, jv t, jv *args, int argc, int magic)
@@ -1829,6 +1849,7 @@ void js_dom_init(struct jrt *rt)
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
     reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
     if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)wu_strlen(WEB_LIENZO), &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
+    if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
     if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;

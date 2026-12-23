@@ -47,12 +47,14 @@ enum wtag {
 #define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
 #define F2_DESTINO   128    /* :target */
 #define F2_DIN       4096   /* SOMA_993: <script> hecho por el script y sin tocarle async: se ejecuta en cuanto llega */
+#define F2_MEDIO     4096   /* SOMA_1032: <video>, <audio>: ya se le ha dicho que esta en el documento */
 #define F2_E_YO      8192   /* SOMA_994: su estilo hay que rehacerlo (web_incr.inc) */
 #define F2_E_SUB     16384  /* y el de todo lo de dentro */
 #define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */
 #define F2_VISTO     1024   /* SOMA_980: ya mirado en esta vuelta de wd_recicla */
 #define F2_SUELTO    2048   /* apuntado en la lista de sueltos */
 #define F2_MEDIAS    256    /* casilla a medias (indeterminate) */
+#define F2_V_YA      256    /* SOMA_1032: <video>: ya se ha visto algo de el (la portada no vuelve) */
 struct wattr { struct wattr *next; const char *name; const char *val; };
 static inline uint32_t wd_atbit(const char *n) { uint32_t a = (uint8_t)n[0], b = a ? (uint8_t)n[1] : 0, c = b ? (uint8_t)n[2] : 0; return 1u << ((a * 5 ^ b * 11 ^ c * 23) & 31); }
 
@@ -76,7 +78,7 @@ struct wnode {
     uint32_t cbloom_gen;           /* SOMA_152: generacion del filtro de clases (web_css) */
     uint64_t cbloom;               /* SOMA_152: filtro de Bloom de las clases del elemento */
     int32_t cqw, cqh; uint8_t cq_ok;   /* SOMA_966: si es un contenedor (@container), lo que midio por dentro la ultima vez */
-    const char *isrc; int32_t idens;   /* SOMA_1008: <img>: la que toca de su srcset o de su <picture>, y su densidad en milesimas (0 = 1x) */
+    const char *isrc; int32_t idens;   /* SOMA_1008: <img>: la que toca de su srcset o de su <picture>, y su densidad en milesimas (0 = 1x). SOMA_1032: <video>: ancho<<16 | alto del suyo (0: no se sabe) */
     struct wmov *mov;              /* SOMA_964: sus transiciones y animaciones (web_anim.inc) */
     struct wnode *shadow;          /* SOMA_188: raiz sombra ("#shadow-root", parent = anfitrion; no esta en la lista de hijos) */
 };
@@ -101,6 +103,7 @@ struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
 struct wtira { const void **p; uint32_t n, cap; };
 struct wdoc {
     void *css_de;                          /* SOMA_994: a quien se avisa de los cambios (struct wcss) */
+    uint8_t hay_medio;             /* SOMA_1032_VIDEO: algun <video> o <audio> */
     uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */
     struct wa_arena ar;

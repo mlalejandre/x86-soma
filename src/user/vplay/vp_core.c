@@ -130,11 +130,12 @@ static int mk_add(int video, uint64_t off, uint32_t size, uint64_t pts, int key)
     (*t)[*n].off = off; (*t)[*n].size = size; (*t)[*n].pts_us = pts; (*t)[*n].key = (uint32_t)key; (*n)++;
     return 1;
 }
-static int mk_mas(uint64_t hasta_us) { if (!mkv_ || mk.fin) return 1; if (!mkv_scan(&mk, hasta_us, mk_add)) { fail("Sin memoria para el indice del video"); return 0; } return 1; }
+static int vivo_;                     /* SOMA_1032_VIDEO: lo que llega es un flujo, no un archivo */
+static int mk_mas(uint64_t hasta_us) { if (!mkv_ || mk.fin) return 1; if (vivo_) mk.hay = C->feed_error ? VP_VIVO : C->in_end; if (!mkv_scan(&mk, hasta_us, mk_add)) { fail("Sin memoria para el indice del video"); return 0; } return 1; }
 static int load_mkv(void)
 {
     if (!mkv_open(&mk, mk_rd, C->file_size, mk_alloc)) { fail("No es un MKV o WebM con video H.264, H.265 o VP9 o sonido AAC u Opus"); return 0; }
-    mkv_ = 1;
+    mkv_ = 1; vivo_ = C->file_size >= VP_VIVO;
     info.duration_ms = mk.dur_us / 1000u;
     if (mk.v.present && C->mode != VP_MODE_AUDIO) {                 /* SOMA_622: tambien en modo fotogramas */
         if (mk.v.w > VP_MAX_W || mk.v.h > VP_MAX_H || mk.v.w < 16 || mk.v.h < 16) { fail("El video es mayor de 1920x1088: SOMA no lo reproduce"); return 0; }
@@ -153,6 +154,7 @@ static int load_mkv(void)
     }
     if (!info.v.present && !info.a.present) { fail("El MKV no tiene pistas que SOMA sepa leer"); return 0; }
     if (!mk_mas(MKV_DELANTE_US)) return 0;
+    while (vivo_ && !C->feed_error && !C->quit && ((info.v.present && !nv) || (info.a.present && !na))) { E->sleep_ms(4); if (!mk_mas(MKV_DELANTE_US)) return 0; }      /* que haya algo de cada pista */
     C->has_video = info.v.present; C->has_audio = info.a.present; C->dur_ms = (uint32_t)info.duration_ms;
     if (C->mode == VP_MODE_PLAY && info.v.present) { C->w = info.v.width; C->h = info.v.height; }
     return 1;
@@ -253,6 +255,8 @@ static int aq_trae(void)                                      /* 1 = hay sonido 
 }
 
 /* ------------------------------------------------------------------ reloj */
+static int espera_;                   /* SOMA_1032_VIDEO: sin sonido, tras un salto: el reloj no anda hasta que sale la primera imagen */
+static int mira_;                     /* SOMA_1032_VIDEO: en pausa y recien saltado: falta ensenar la imagen de ese sitio */
 static uint64_t drained_ms;           /* cuando se acabo el audio y la cola quedo vacia (0 = aun suena) */
 static uint64_t clock_us(void)
 {
@@ -266,6 +270,7 @@ static uint64_t clock_us(void)
             return base_us + us;
         }
     }
+    if (espera_ && !video_eof) return base_us;
     if (na && !audio_eof) return base_us;                                       /* el audio aun no ha arrancado: el reloj espera */
     return base_us + (E->now_ms() - wall0_ms - wall_paused_ms) * 1000u;
 }
@@ -277,10 +282,12 @@ static void seek_to(uint64_t t_us)
     if (mkv_) {                                                  /* SOMA_583: las tablas vuelven a empezar en el Cluster de antes */
         nv = na = 0; mk.pos = mkv_seek_pos(&mk, t_us); mk.fin = 0; mk.last_us = 0; mk.cl_tc = 0;
         (void)mk_mas(t_us + MKV_DELANTE_US);
+        while (vivo_ && !C->feed_error && !C->quit && (mk.last_us < t_us || (na && as[na - 1].pts_us < t_us) || (nv && vs[nv - 1].pts_us < t_us)) && C->in_end - C->in_keep < VP_IN_CAP - 65536u) { E->sleep_ms(4); if (!mk_mas(t_us + MKV_DELANTE_US)) break; }      /* SOMA_1032: un flujo: que haya llegado hasta alli */
         if (acodec_) od_reset();
     }
     /* el video arranca en la clave anterior a t (se decodifica sin mostrar hasta llegar a t); el audio y el reloj, en t */
-    if (nv) { vi = mp4_seek_index(vs, nv, t_us, 1); dec_reset(); if (vi == 0 || !na) t_us = vs[vi].pts_us; }
+    if (nv) { vi = mp4_seek_index(vs, nv, t_us, 1); dec_reset(); if (vi == 0 && vs[0].pts_us > t_us) t_us = vs[0].pts_us; }      /* SOMA_1032: tambien sin sonido, justo donde se pide */
+    espera_ = nv && !na; mira_ = nv != 0;
     base_us = t_us;
     if (na) { ai = mp4_seek_index(as, na, t_us, 0); if (as[ai].pts_us < t_us && ai + 1 < na) ai++; base_us = as[ai].pts_us; }
     target_us = t_us; pend = 0; fed_us = 0; drained_ms = 0; audio_eof = na == 0; video_eof = nv == 0; pcm_left_n = 0;
@@ -357,12 +364,13 @@ static void publish(void)
     C->w = pend_w; C->h = pend_h; C->frame_buf = (uint32_t)back; C->frame_seq = C->frame_seq + 1;
     C->frames_shown = C->frames_shown + 1;
     back ^= 1; pend = 0;
-    ult_pub_ms = E->now_ms();
+    ult_pub_ms = E->now_ms(); mira_ = 0;
+    if (espera_) { espera_ = 0; wall0_ms = ult_pub_ms; wall_paused_ms = 0; if (pend_pts > base_us) base_us = pend_pts; }
 }
 static int video_step(uint64_t now)                             /* 1 = ha hecho algo; -1 = faltan bytes */
 {
     if (pend) {
-        if (now + EARLY_US >= pend_pts) { publish(); return 1; }
+        if (espera_ || now + EARLY_US >= pend_pts) { publish(); return 1; }
         return 0;
     }
     if (video_eof) return 0;
@@ -642,6 +650,13 @@ static int vp_frames(void)
     }
     return 0;
 }
+static void suelta_anillo(void)
+{
+    uint64_t lo = ~0ULL;
+    if (!video_eof && vi < nv) lo = vs[vi].off;
+    if (!audio_eof && ai < na && as[ai].off < lo && !audio_en_aq() && !audio_lejos()) lo = as[ai].off;   /* SOMA_897 */
+    if (lo != ~0ULL && lo > C->in_keep) C->in_keep = lo;
+}
 
 int vp_run(struct vp_env *env, void *shared)
 {
@@ -659,8 +674,10 @@ int vp_run(struct vp_env *env, void *shared)
         if (in_wait(0, hn, head) > 0) { int t = vp_aud_tipo(head, hn); if (t) return vp_aud_run(t); }
     }
     if (!load()) { while (!C->quit) E->sleep_ms(20); return 1; }
-    seek_to(0);
-    uint64_t pause_t0 = 0; int was_paused = 0;
+    {   /* SOMA_1032_VIDEO: donde se pide desde el principio; un flujo empieza en su primer sonido (la imagen, en la clave de antes) */
+        uint32_t s = C->cmd_seq; seek_to(s != C->cmd_ack && C->cmd == VP_CMD_SEEK ? (uint64_t)C->cmd_arg * 1000u : vivo_ && na ? as[0].pts_us : 0); C->cmd_ack = s;
+    }
+    uint64_t pause_t0 = 0, antes_ms = 0; int was_paused = 0;
     while (!C->quit) {
         if (C->cmd_seq != C->cmd_ack) {
             uint32_t s = C->cmd_seq;
@@ -671,6 +688,13 @@ int vp_run(struct vp_env *env, void *shared)
         if (C->state == VP_ST_ERROR) { E->sleep_ms(20); continue; }
         if (C->paused) {
             if (!was_paused) { was_paused = 1; pause_t0 = E->now_ms(); }
+            antes_ms = 0;
+            if (mira_) {                                         /* SOMA_1032: un salto en pausa ensena la imagen de alli, como en cualquier reproductor */
+                if (mkv_ && !mk.fin && mk.last_us < target_us + MKV_DELANTE_US) (void)mk_mas(target_us + 2u * MKV_DELANTE_US);
+                int v = video_step(pend ? pend_pts : target_us); suelta_anillo(); C->pos_ms = (uint32_t)(base_us / 1000u);
+                if (video_eof && !pend) mira_ = 0;
+                if (v > 0) continue;
+            }
             E->sleep_ms(12); continue;
         }
         if (was_paused) { was_paused = 0; wall_paused_ms += E->now_ms() - pause_t0; }
@@ -682,11 +706,10 @@ int vp_run(struct vp_env *env, void *shared)
         int starving = (a < 0 && (video_eof || v <= 0)) || (v < 0 && a <= 0 && !pend);
         if (C->feed_error && (a < 0 || v < 0)) { if (a < 0) audio_eof = 1; if (v < 0) video_eof = 1; }
         C->buffering = starving && !C->feed_error;
+        if (vivo_ && starving && !info.a.present && antes_ms) wall_paused_ms += E->now_ms() - antes_ms;      /* SOMA_1032: sin sonido el reloj es el del sistema: parado mientras no llega nada */
+        antes_ms = E->now_ms();
         /* lo que el nucleo puede soltar del anillo: por debajo de la siguiente muestra de cada pista */
-        uint64_t lo = ~0ULL;
-        if (!video_eof && vi < nv) lo = vs[vi].off;
-        if (!audio_eof && ai < na && as[ai].off < lo && !audio_en_aq() && !audio_lejos()) lo = as[ai].off;   /* SOMA_897 */
-        if (lo != ~0ULL && lo > C->in_keep) C->in_keep = lo;
+        suelta_anillo();
         uint64_t dur = info.duration_ms;
         uint32_t pos = (uint32_t)(now / 1000u); if (dur && pos > dur) pos = (uint32_t)dur;
         C->pos_ms = pos;

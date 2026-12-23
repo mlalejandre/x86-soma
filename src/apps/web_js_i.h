@@ -416,6 +416,7 @@ int   js_dom_escucha(struct jrt *rt, const char *tipo);   /* SOMA_970: alguien h
 void  js_dom_rangos_fuera(struct jrt *rt);
 int   js_dom_edita(struct jrt *rt, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969_EDITAR */
 void  js_dom_cuadro(struct jrt *rt, int que);                     /* SOMA_962_VISTA */
+void  js_dom_medio_ev(struct jrt *rt, struct wnode *n, int que, const int64_t *v, const char *txt);   /* SOMA_1032_VIDEO */
 int   js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b);   /* SOMA_960_FETCH */
 void  js_dom_set_ready(struct jrt *rt, const char *st);   /* SOMA_347_NAVEGADOR_DEFER */
 void  js_dom_set_script(struct jrt *rt, struct wnode *n);

@@ -9,7 +9,7 @@ struct wjs;
 /* Servicios que aporta el navegador al motor */
 /* modo: 0 cors, 1 no-cors, 2 same-origin. cred: 0 omit, 1 same-origin, 2 include. redir: 0 follow, 1 error, 2 manual. simple: sin consulta previa */
 struct wlcaja;
-struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; };
+struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; struct wjs *para; };      /* para: SOMA_1032: el worker que lo pide (0 = la pagina) */
 struct wcfont;
 struct wjs_host {
     void *ud;
@@ -43,7 +43,7 @@ struct wjs_host {
     void (*img_src)(void *ud, struct wnode *img);
     int  (*img_info)(void *ud, struct wnode *img, int *w, int *h);
     /* SOMA_960_FETCH: peticiones sin esperar. op 0: pide (url, metodo, cuerpo, cabeceras "n: v\r\n", tipo) y devuelve su numero (>0) o -1;
-     * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono). Lo que llega entra por wjs_red_ev. */
+     * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono); 9: cancela todo lo de q->para (un worker que se cierra). Lo que llega entra por wjs_red_ev. */
     /* SOMA_962_VISTA: caja: medidas de un elemento (web_layout.h); 0 = no se pinta. cuadro: que: 1 quiero un cuadro (requestAnimationFrame),
      * 2 avisame si cambia la maquetacion, 3 ya no hace falta. medios: 1 si se cumple la consulta de medios */
     int  (*caja)(void *ud, struct wnode *n, struct wlcaja *c);
@@ -65,12 +65,14 @@ struct wjs_host {
     int  (*tiempo)(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url);
     /* SOMA_1010_LETRAS: ver web_js_letras.js. op 0: la fuente i en *f y su familia (0 = no hay, 1 = de una hoja que vale, 2 = de una que no, 3 = puesta por un script) */
     int  (*fuente)(void *ud, int op, int i, const char *txt, const struct wcfont **f, const char **fam);
+    int  (*medio)(void *ud, int op, struct wnode *n, const int64_t *a, const char *txt, const uint8_t *d, uint32_t dn, int64_t *o, int max);   /* SOMA_1032_VIDEO: ver host_medio en web_medios.inc */
 };
 void wjs_hoy(int *a, int *m, int *d, int *h, int *mi);   /* SOMA_972: la fecha y la hora de aqui */
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
 /* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */
 void wjs_cuadro(struct wjs *js, int que);
 int  wjs_blob(struct wjs *js, const char *url, struct wb *o);             /* SOMA_1011: lo que hay detras de un blob:, como data: */
+void wjs_medio_ev(struct wjs *js, struct wnode *n, int que, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, const char *txt);   /* SOMA_1032: a __medioEv de web_js_medios.js */
 int  wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o);             /* SOMA_1003: las reglas que un script ha puesto en un <style>; 0 = vale su texto */
 void wjs_ocio(struct wjs *js);                                            /* SOMA_1004: recoge memoria si hay bastante que recoger */
 void wjs_protege(struct wjs *js);                                         /* SOMA_980: los nodos que tienen los scripts */
@@ -79,6 +81,7 @@ void wjs_conmuta(struct wjs *js, struct wnode *d);   /* SOMA_972: abre o cierra 
 int  wjs_escucha(struct wjs *js, const char *tipo);
 void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int mvx, int mvy, int dx, int dy);   /* SOMA_970: para el proximo evento de raton */
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969: ver js_dom_edita */
+int wjs_ocupado(struct wjs *js);                                              /* SOMA_1032: esta a mitad de una tarea (un worker que espera) */
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);

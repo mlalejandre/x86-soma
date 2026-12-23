@@ -1686,7 +1686,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
         if (fn->fl & NF_GEN) return js_gen_create(rt, fo, thisv, args, argc);
         if ((fn->fl & NF_ASYNC) && fi->has_await) { jv pr; if (js_async_try(rt, fo, thisv, args, argc, &pr)) return pr; sync_async = 1; rt->co_sync++; }
     }
-    if (rt->depth > (web_big_mem() ? 800 : 400)) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded");   /* SOMA_188: 800 con memoria grande (la pila nativa sigue vigilada) */
+    if (rt->depth > (web_big_mem() ? 10000 : 400)) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded");   /* SOMA_1032: lo que manda es la pila nativa (js_check_stack): esto solo es un tope; en Chrome son unas 10.000 */
     int arrow = (fn->fl & NF_ARROW) != 0; int is_async = (fn->fl & NF_ASYNC) != 0 && !in_body;
     int on_stack = !fi->has_closure && !is_async;
     char *save_top = rt->stop;

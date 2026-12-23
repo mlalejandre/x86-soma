@@ -992,8 +992,8 @@ static void img_scan(struct wpage *p)
     for (int i = 0; i < p->nimg; i++) { p->imgs[i].dist = (p->imgs[i].painted || p->imgs[i].js_want) ? 0 : WP_FAR; p->imgs[i].dw = p->imgs[i].dh = 0; }   /* SOMA_346: js_want */
     char u[WN_URL_MAX];
     for (struct wnode *n = p->doc->root; n; ) {
-        if (n->type == WN_ELEM && (n->tag == WT_IMG || n->tag == WT_SVG || n->tag == WT_INPUT) && n->box) {
-            const char *src = wl_img_src(n);
+        if (n->type == WN_ELEM && (n->tag == WT_IMG || n->tag == WT_SVG || n->tag == WT_INPUT || n->tag == WT_VIDEO) && n->box) {
+            const char *src = n->tag == WT_VIDEO ? wd_attr(n, "poster") : wl_img_src(n);      /* SOMA_1032: y las portadas de los videos */
             if (src && *src) {
                 abs_url(p, src, u, sizeof u);
                 struct wp_img *e = img_find(p, u, wu_hash(u, wu_strlen(u)));
@@ -2585,6 +2585,8 @@ static int host_fuente(void *ud, int op, int i, const char *txt, const struct wc
     return r;
 }
 /* SOMA_1001_TIEMPOS: ver g_tiempo y web_js_tiempos.js */
+static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const char *txt, const uint8_t *d, uint32_t dn, int64_t *o, int max);   /* SOMA_1032: web_medios.inc */
+static void medio_olvida(struct wpage *p);
 static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url)
 {
     struct wpage *p = (struct wpage *)ud;
@@ -2706,7 +2708,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->fuente = host_fuente; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2715,7 +2717,7 @@ static void reset_doc(struct wpage *p)
 {
     marcos_fuera(p);
     struct wlay *l = p->lay; p->lay = 0;
-    red_olvida(p);                                                      /* SOMA_960_FETCH */
+    red_olvida(p); medio_olvida(p);                                     /* SOMA_960_FETCH, SOMA_1032_VIDEO */
     if (p->js) { wjs_free(p->js); p->js = 0; }
     if (l) wl_free(l);
     if (p->css) { { if (p->doc) p->doc->css_de = 0; wc_free(p->css); } p->css = 0; }
@@ -3327,6 +3329,7 @@ static void flush_nav(struct wpage *p)
 enum { RAT_MUEVE = 0, RAT_PULSA, RAT_SUELTA, RAT_RUEDA, RAT_FUERA, RAT_MENU };
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics); static void set_focus(struct wpage *p, struct wnode *n); static int wp_tick0(struct wpage *p, uint64_t now);
 #include "web_marcos.inc"   /* SOMA_991_MARCOS */
+#include "web_medios.inc"   /* SOMA_1032_VIDEO */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
 {
@@ -3342,7 +3345,7 @@ void wp_free(struct wpage *p)
 {
     if (!p) return;
     marcos_fuera(p); if (p->trae) { p->trae->huerfano = 1; if (p->trae->hecho) mtrae_suelta(p->trae); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = p->trae; break; } p->trae = 0; }   /* SOMA_991 */
-    pag_baja(p); red_olvida(p);                                   /* SOMA_984 */
+    pag_baja(p); red_olvida(p); medio_olvida(p);                  /* SOMA_984 */
     if (p->copia) kfree(p->copia);
     if (p->baja_d) kfree(p->baja_d);
     p->copia = 0;
@@ -3562,6 +3565,7 @@ static int video_mp4_ok(const char *u, const char *ty)
 }
 static void video_play350(struct wpage *p, struct wnode *v)
 {
+    if (p->js) { wjs_medio_ev(p->js, v, 4, wd_attr(v, "controls") ? 1 : 3, 0, 0, 0, 0, 0); return; }      /* SOMA_1032_VIDEO: como si le dieran a play o a pausa */
     const char *src = wd_attr(v, "src"), *ty = wd_attr(v, "type");
     if (!src || !*src || !video_mp4_ok(src, ty)) {
         src = 0;
@@ -4019,6 +4023,8 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     }
     if (p->msj && pag_reparte(p)) { next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_984 */
     { int e = red_pump(p, scripting); p->red_viva = e >= 0; if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
+    if (p->js && p->doc && !p->in_script && !scripting) { medio_nuevos(p); if (p->dead) return 1; int e = medio_sondas(p); if (e >= 0 && e < next) next = e; if (p->dead) return 1; }   /* SOMA_1032_VIDEO */
+    if (p->js && p->doc && !p->in_script) { int e = medio_bombea(p); if (e >= 0 && e < next) next = e; }
     if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);
         if (t >= 0 && t < next) next = t;

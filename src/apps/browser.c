@@ -1274,11 +1274,66 @@ static char s_vid_pag[2048], s_vid_url[1024], s_vid_err[128];
 static volatile int s_vid_hover; static uint64_t s_vid_mov_ms;
 static uint32_t s_vid_hechos;                                     /* para las pruebas */
 static int vid_controles(void);
+static struct w3_medio s_md; static char s_md_url[2048]; static volatile int s_md_on;      /* SOMA_1032_VIDEO: lo ultimo que se ha hecho de lo que pide la pagina; s_md_on: suena algo suyo */
 static void vid_para(void)
 {
     if (s_vid_on && vps_gen() == s_vid_gen) vps_stop();
-    s_vid_on = 0;
+    if (s_md_on) (void)web_r3_tubo(0, 0);
+    s_vid_on = 0; s_md_on = 0;
 }
+/* SOMA_1032_VIDEO: los <video> y <audio> que maneja la propia pagina (web_js_medios.js). Un hilo mira 25 veces por segundo como tiene que estar el reproductor
+ * (w3_state.medio) y lo deja asi, y le va contando a la pagina por donde va. Vale aunque la ventana este tapada: por eso no esta en el dibujo */
+static int md_cuenta(uint32_t gen, int est, const struct vps_info *vi, int orden, int ms)
+{
+    int32_t a[8] = { (int32_t)gen, est, orden ? ms : vi ? (int32_t)vi->pos_ms : 0, vi ? (int32_t)vi->dur_ms : 0, vi ? (vi->paused ? 1 : 0) | (vi->buffering ? 2 : 0) | (vi->has_audio ? 4 : 0) : 0, vi ? (int32_t)vi->w : 0, vi ? (int32_t)vi->h : 0, orden };
+    const char *e = vi && est == VPS_ERROR ? vi->err : ""; return web_r3_send(W3C_MEDIO, a, 8, e, wu_strlen(e)) != 0;
+}
+/* La ultima imagen, mientras el mismo video empieza en otro sitio (cada salto de un flujo es un reproductor nuevo): sin ella parpadearia en negro */
+static uint32_t *s_md_foto; static int s_md_fw, s_md_fh; static volatile int s_md_foto_usa;
+static void md_foto(int guarda)
+{
+    s_md_foto_usa = 0; uint32_t fw = 0, fh = 0, seq = 0; const uint32_t *px = guarda && s_md_on ? vps_frame(&fw, &fh, &seq) : 0;
+    if (guarda && !px && s_md_foto && s_md_on) { s_md_foto_usa = 1; return; }      /* dos saltos seguidos: aun no habia salido la segunda */
+    if (!px || !fw || !fh || (uint64_t)fw * fh > 1920u * 1200u) return;
+    static uint32_t cab; if (fw * fh > cab) { uint32_t *n = (uint32_t *)kmalloc((uint64_t)fw * fh * 4u); if (!n) return; uint32_t *v = s_md_foto; s_md_foto = n; cab = fw * fh; thread_sleep(40); kfree(v); }      /* la ventana puede estar pintando la vieja */
+    memcpy(s_md_foto, px, (uint64_t)fw * fh * 4u); s_md_fw = (int)fw; s_md_fh = (int)fh; s_md_foto_usa = 1;
+}
+static void md_arranca(void)
+{
+    struct vps_source src; char err[128]; err[0] = 0; int ajeno = vps_active() && !(s_vid_on && vps_gen() == s_vid_gen); struct vps_info vi; vps_get_info(&vi);
+    if (ajeno && !s_md.gesto && vi.state != VPS_ENDED && vi.state != VPS_ERROR && !vi.paused) { (void)md_cuenta(s_md.gen, VPS_IDLE, 0, 0, 0); return; }      /* YouTube o Media estan sonando y aqui nadie ha tocado nada */
+    vid_para(); s_vid_err[0] = 0;
+    if (s_md.tipo == 1 ? !yt_fuente_mp4(s_md_url, &src) : web_r3_tubo(s_md.gen, &src) != 0) { (void)md_cuenta(s_md.gen, VPS_IDLE, 0, 0, 0); return; }
+    if (!vps_start_en(&src, (uint32_t)s_md.salto_ms, s_md.pausa, s_md.vol, err, sizeof err)) { memset(&vi, 0, sizeof vi); wu_copy(vi.err, err, sizeof vi.err); (void)md_cuenta(s_md.gen, VPS_ERROR, &vi, 0, 0); return; }
+    s_vid_gen = vps_gen(); s_md_on = 1; s_vid_on = 1; s_vid_mov_ms = web_now_ms(); s_vid_hechos++; s_vid_pag[0] = 0; wu_copy(s_vid_url, s_md_url, sizeof s_vid_url);
+}
+static void md_hilo(void *u)
+{
+    (void)u; uint64_t t_ult = 0; int est_ult = -1, fl_ult = -1, w_ult = 0; uint32_t salto_mandado = 0;
+    for (;;) {
+        const struct w3_state *st = s_r3 && web_r3_alive() ? web_r3_state() : 0; struct w3_medio m; if (st) m = st->medio; else memset(&m, 0, sizeof m);
+        if (m.gen != s_md.gen || m.tipo != s_md.tipo) {
+            md_foto(m.tipo && s_md_on && m.x == s_md.x && m.y == s_md.y && m.w == s_md.w && m.h == s_md.h && m.w > 1);
+            if (s_md_on && !m.tipo) vid_para();
+            s_md = m; if (m.tipo == 1) wu_copy(s_md_url, st->medio_url, sizeof s_md_url); else s_md_url[0] = 0;
+            est_ult = fl_ult = -1; t_ult = 0; salto_mandado = m.salto;
+            if (m.tipo) md_arranca();
+        }
+        if (s_md_on && s_md.tipo) {
+            if (vps_gen() != s_vid_gen) { s_vid_on = 0; s_md_on = 0; (void)web_r3_tubo(0, 0); (void)md_cuenta(s_md.gen, VPS_IDLE, 0, 0, 0); }      /* otra aplicacion ha puesto un video */
+            else {
+                if (m.pausa != s_md.pausa) vps_pause(m.pausa);
+                if (m.vol != s_md.vol) vps_volumen(m.vol);
+                if (m.salto != salto_mandado) { salto_mandado = m.salto; if (m.tipo == 1) vps_seek((uint32_t)m.salto_ms); t_ult = 0; }
+                s_md = m; s_vid_x = m.x; s_vid_y = m.y; s_vid_w = m.w; s_vid_h = m.h;
+                struct vps_info vi; vps_get_info(&vi); uint64_t t = web_now_ms(); int fl = (vi.paused ? 1 : 0) | (vi.buffering ? 2 : 0), n = web_r3_pending();
+                if (((vi.state != est_ult || fl != fl_ult || (int)vi.w != w_ult) && n < 12) || (t - t_ult >= 250 && n < 3 && vi.state == VPS_PLAYING)) { if (md_cuenta(m.gen, vi.state, &vi, 0, 0)) { est_ult = vi.state; fl_ult = fl; w_ult = (int)vi.w; t_ult = t; } }
+            }
+        }
+        thread_sleep(s_md.tipo ? 40 : 120);
+    }
+}
+static void md_mira(void) { static int hay; if (!hay && s_r3 && web_r3_state() && web_r3_state()->medio.tipo) hay = thread_create("navmedios", md_hilo, 0) != 0; }      /* el hilo, la primera vez que una pagina pone algo */
 static void vid_arranca(struct wpage *p, const char *url)         /* hilo trabajador */
 {
     struct vps_source src; char err[128]; err[0] = 0;
@@ -1293,14 +1348,17 @@ static void vid_arranca(struct wpage *p, const char *url)         /* hilo trabaj
 static void vid_mira(struct wpage *p)                             /* cada vuelta del dibujo: sigue siendo nuestro y de esta pagina? */
 {
     if (!s_vid_on) return;
+    if (s_md_on) return;                                          /* SOMA_1032: lo lleva md_hilo */
     if (vps_gen() != s_vid_gen) { s_vid_on = 0; return; }
     if (!p || !wu_streq(p->url, s_vid_pag)) vid_para();
 }
-static void vid_pausa(void) { if (!s_vid_on || vps_gen() != s_vid_gen) return; struct vps_info vi; vps_get_info(&vi); if (vi.state == VPS_ENDED) { vps_seek(0); vps_pause(0); return; } vps_pause(!vi.paused); }
-static void vid_salta(uint32_t per_mil) { if (!s_vid_on || vps_gen() != s_vid_gen) return; struct vps_info vi; vps_get_info(&vi); if (!vi.dur_ms) return; if (per_mil > 1000) per_mil = 1000; uint32_t t = (uint32_t)((uint64_t)vi.dur_ms * per_mil / 1000u); if (t + 500 > vi.dur_ms) t = vi.dur_ms > 500 ? vi.dur_ms - 500 : 0; vps_seek(t); }
+static void vid_pausa(void) { if (s_md_on) { (void)md_cuenta(s_md.gen, 0, 0, 1, 0); return; } if (!s_vid_on || vps_gen() != s_vid_gen) return; struct vps_info vi; vps_get_info(&vi); if (vi.state == VPS_ENDED) { vps_seek(0); vps_pause(0); return; } vps_pause(!vi.paused); }
+static void vid_info(struct vps_info *vi) { vps_get_info(vi); if (s_md_on && s_md.dur_ms > 0) vi->dur_ms = (uint32_t)s_md.dur_ms; }      /* SOMA_1032: lo que dura un flujo lo sabe la pagina */
+static void vid_salta(uint32_t per_mil) { if (!s_vid_on || vps_gen() != s_vid_gen) return; struct vps_info vi; vid_info(&vi); if (!vi.dur_ms) return; if (per_mil > 1000) per_mil = 1000; uint32_t t = (uint32_t)((uint64_t)vi.dur_ms * per_mil / 1000u); if (t + 500 > vi.dur_ms) t = vi.dur_ms > 500 ? vi.dur_ms - 500 : 0; if (s_md_on) { (void)md_cuenta(s_md.gen, 0, 0, 2, (int)t); return; } vps_seek(t); }
 static void vid_grande(void)                                      /* "ver en grande": al reproductor de SOMA, desde donde iba */
 {
-    if (!s_vid_on) return;
+    if (!s_vid_on || (s_md_on && s_md.tipo != 1)) return;
+    if (s_md_on) (void)md_cuenta(s_md.gen, VPS_IDLE, 0, 0, 0);
     char args[1040]; wu_copy(args, "mp4 ", sizeof args); wu_copy(args + 4, s_vid_url, sizeof args - 4);
     vid_para();
     char out[200]; out[0] = 0;
@@ -2348,13 +2406,18 @@ static int vid_controles(void)
 }
 static void vid_pinta(struct wpage *p, const struct geo *g)
 {
-    if (!s_vid_on) return;
+    if (!s_vid_on && s_md_foto_usa && s_md.tipo && s_vid_w > 1 && s_vid_h > 1) { web_r3_video(g->vx, g->vy, g->vw - SB_W, g->vh, p->sx, p->sy, s_vid_x, s_vid_y, s_vid_w, s_vid_h, s_md.ajuste, s_md_foto, s_md_fw, s_md_fh); return; }      /* SOMA_1032: entre un reproductor y el siguiente */
+    if (!s_vid_on || (s_md_on && (s_vid_w < 2 || s_vid_h < 2))) return;
     int x, y, w, h; if (!vid_rect(p, g, &x, &y, &w, &h)) return;
     fb_set_clip(g->vx, g->vy, g->vw - SB_W, g->vh);
-    fb_fill_rect((uint32_t)(x > 0 ? x : 0), (uint32_t)(y > 0 ? y : 0), (uint32_t)w, (uint32_t)h, 0x00000000);
-    struct vps_info vi; vps_get_info(&vi);
+    if (!s_md_on) fb_fill_rect((uint32_t)(x > 0 ? x : 0), (uint32_t)(y > 0 ? y : 0), (uint32_t)w, (uint32_t)h, 0x00000000);
+    struct vps_info vi; vid_info(&vi);
     uint32_t fw = 0, fh = 0, seq = 0; const uint32_t *px = vps_frame(&fw, &fh, &seq);
-    if (px && fw && fh) {
+    if (s_md_on && (!px || !fw || !fh) && s_md_foto_usa && vi.state != VPS_ERROR) { px = s_md_foto; fw = (uint32_t)s_md_fw; fh = (uint32_t)s_md_fh; }
+    if (s_md_on) {                                                        /* SOMA_1032: en el hueco que deja la pagina, y los mandos solo si los pide */
+        web_r3_video(g->vx, g->vy, g->vw - SB_W, g->vh, p->sx, p->sy, s_vid_x, s_vid_y, s_vid_w, s_vid_h, s_md.ajuste, px, (int)fw, (int)fh);
+        if (!s_md.mandos) { fb_reset_clip(); return; }
+    } else if (px && fw && fh) {
         int dw = w, dh = (int)((int64_t)w * fh / fw); if (dh > h) { dh = h; dw = (int)((int64_t)h * fw / fh); }
         fb_blit_scale_suave(x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, px, (int32_t)fw, (int32_t)fh, (int32_t)fw);
     }
@@ -2372,11 +2435,12 @@ static void vid_pinta(struct wpage *p, const struct geo *g)
         int bx = x + 48 + tw + 10, bw = (x + w - 72) - bx;
         if (bw > 30) {
             fb_fill_rect((uint32_t)bx, (uint32_t)(cy - 2), (uint32_t)bw, 4, 0x00555555);
-            if (vi.total_bytes) { uint64_t hv = vi.have_bytes > vi.total_bytes ? vi.total_bytes : vi.have_bytes; fb_fill_rect((uint32_t)bx, (uint32_t)(cy - 2), (uint32_t)(bw * hv / vi.total_bytes), 4, 0x00999999); }
+            if (vi.total_bytes && vi.total_bytes < VP_VIVO) { uint64_t hv = vi.have_bytes > vi.total_bytes ? vi.total_bytes : vi.have_bytes; fb_fill_rect((uint32_t)bx, (uint32_t)(cy - 2), (uint32_t)(bw * hv / vi.total_bytes), 4, 0x00999999); }
             int pw = vi.dur_ms ? (int)((uint64_t)bw * vi.pos_ms / vi.dur_ms) : 0; if (pw > bw) pw = bw;
             fb_fill_rect((uint32_t)bx, (uint32_t)(cy - 2), (uint32_t)pw, 4, 0x00FF3B30);
             fb_fill_rounded_rect(bx + pw - 6, cy - 6, 12, 12, 6, 0x00FFFFFF);
         }
+        if (s_md_on) { fb_reset_clip(); return; }                       /* SOMA_1032: pantalla completa y cerrar son cosa de la pagina */
         int gx = x + w - 52;                                            /* ver en grande: cuatro esquinas */
         fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy - 7), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy - 7), 2, 5, 0x00FFFFFF);
         fb_fill_rect((uint32_t)(gx + 2), (uint32_t)(cy - 7), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx + 5), (uint32_t)(cy - 7), 2, 5, 0x00FFFFFF);
@@ -2390,15 +2454,15 @@ static void vid_pinta(struct wpage *p, const struct geo *g)
 /* 1 = el clic era del video (no va a la pagina) */
 static int vid_clic(struct wpage *p, const struct geo *g, int mx, int my)
 {
-    if (!s_vid_on) return 0;
+    if (!s_vid_on || (s_md_on && !s_md.mandos)) return 0;
     int x, y, w, h; if (!vid_rect(p, g, &x, &y, &w, &h) || !in_r(mx, my, x, y, w, h)) return 0;
-    s_vid_mov_ms = web_now_ms();
+    s_vid_mov_ms = web_now_ms(); if (s_md_on && !(vid_controles() && h >= VID_BAR + 10 && my >= y + h - VID_BAR)) return 0;      /* SOMA_1032: fuera de los mandos, el clic es de la pagina */
     if (vid_controles() && h >= VID_BAR + 10 && my >= y + h - VID_BAR) {
-        struct vps_info vi; vps_get_info(&vi);
+        struct vps_info vi; vid_info(&vi);
         char t[32]; vid_hora(t, vi.pos_ms); uint32_t l = wu_strlen(t); wu_copy(t + l, " / ", sizeof t - l); l = wu_strlen(t); vid_hora(t + l, vi.dur_ms);
         int tw = w >= 300 ? tx_w(t, (int)wu_strlen(t), 12, 0) : 0, bx = x + 48 + tw + 10, bw = (x + w - 72) - bx;
-        if (mx >= x + w - 34) { vid_para(); return 1; }
-        if (mx >= x + w - 66) { vid_grande(); return 1; }
+        if (!s_md_on && mx >= x + w - 34) { vid_para(); return 1; }
+        if (!s_md_on && mx >= x + w - 66) { vid_grande(); return 1; }
         if (bw > 30 && mx >= bx - 6 && mx <= bx + bw + 6) { int r = mx - bx; if (r < 0) r = 0; if (r > bw) r = bw; vid_salta((uint32_t)(r * 1000 / bw)); return 1; }
     }
     vid_pausa();
@@ -2414,7 +2478,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     dl_mira();                                                              /* SOMA_825_DESCARGAS: antes de la geometria */
     media_check350(p);                                                      /* SOMA_350: clic en un <video> */
 #if defined(__x86_64__)
-    vid_mira(p);                                                            /* SOMA_832 */
+    md_mira(); vid_mira(p);                                                 /* SOMA_832; SOMA_1032 */
 #endif
     if (wv_sync(p->title, p->url)) q_push(J_VISOR, 0, 0, 0, 0);            /* SOMA_289_VISOR: la pagina es un PDF o un .tex */
     s_win_x = win_x; s_win_y = win_y; s_win_w = win_w; s_win_h = win_h;

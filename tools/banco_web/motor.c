@@ -308,6 +308,44 @@ static void consola(void)
     while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } }
 }
 static void pinta_nada(void);
+/* SOMA_1032_VIDEO: el banco hace de reproductor: sigue lo que dice wp_medio como browser.c y vplay, con el reloj de verdad y sin decodificar. El flujo (MediaSource)
+ * se lee con el mismo mkv.h del reproductor, para saber hasta donde hay, y con BANCO_MEDIO=carpeta se guarda en carpeta/N.mkv (ffprobe dice si esta bien).
+ * BANCO_MEDIO_DUR=ms: lo que duran los archivos sueltos (5000); BANCO_MEDIO_OCUPADO=1: el reproductor lo tiene otra aplicacion */
+#include "../../src/user/vplay/mkv.h"
+static struct { uint32_t gen, salto; int tipo, est, abierto, fin, n; uint64_t t0; int64_t pos, vmax, amax; uint8_t *d; uint32_t len, cap; struct mkv k; FILE *f; uint32_t mv, ma; } SM;
+static int sm_rd(uint64_t o, uint32_t n, uint8_t *d) { if (o + n > SM.len) return -1; memcpy(d, SM.d + o, n); return 1; }
+static int sm_add(int video, uint64_t off, uint32_t n, uint64_t pts, int key) { (void)off; (void)key; if (off + n > SM.len && !SM.fin) { } if (video) { SM.mv++; if ((int64_t)pts > SM.vmax) SM.vmax = (int64_t)pts; } else { SM.ma++; if ((int64_t)pts > SM.amax) SM.amax = (int64_t)pts; } return 1; }
+static void *sm_al(uint64_t n) { return malloc(n); }
+static int sm_manda(uint32_t gen, const void *d, uint32_t n)
+{
+    if (gen != SM.gen || SM.tipo != 2) return 0;
+    if (!n) { SM.fin = 1; return 0; }
+    if (SM.len + n > SM.cap) { SM.cap = (SM.len + n) * 2; SM.d = realloc(SM.d, SM.cap); } memcpy(SM.d + SM.len, d, n); SM.len += n; if (SM.f) { fwrite(d, 1, n, SM.f); fflush(SM.f); }
+    return (int)n;
+}
+static void sm_paso(void)
+{
+    static uint64_t av; struct wp_medio_st o; (void)wp_medio(P, &o); uint64_t t = mono();
+    if (o.gen != SM.gen) {
+        if (SM.f) fclose(SM.f);
+        SM.f = 0; SM.gen = o.gen; SM.tipo = o.tipo; SM.est = o.tipo ? 1 : 0; SM.abierto = SM.fin = 0; SM.len = 0; SM.vmax = SM.amax = -1; SM.pos = o.tipo == 1 ? o.salto_ms * 1000 : -1; SM.salto = o.salto; SM.t0 = t; SM.mv = SM.ma = 0; memset(&SM.k, 0, sizeof SM.k);
+        if (o.tipo) { SM.n++; const char *c = getenv("BANCO_MEDIO"); if (c && o.tipo == 2) { char f[900]; snprintf(f, sizeof f, "%s/%d.mkv", c, SM.n); SM.f = fopen(f, "wb"); } if (getenv("BANCO_RED")) fprintf(stderr, "MEDIO %d tipo %d desde %d ms, volumen %d, en %d,%d %dx%d %s\n", SM.n, o.tipo, o.salto_ms, o.vol, o.x, o.y, o.w, o.h, o.url ? o.url : ""); }
+        if (o.tipo && getenv("BANCO_MEDIO_OCUPADO")) wp_medio_estado(o.gen, 0, 0, 0, 0, 0, 0, 0);
+        return;
+    }
+    if (!SM.tipo) return;
+    int fl = o.pausa ? 1 : 0; int64_t dt = (int64_t)(t - SM.t0) * 1000, dur = 0; if (!dt) return;
+    if (SM.tipo == 2 && SM.len) {
+        SM.k.rd = sm_rd; SM.k.fsize = (uint64_t)1 << 40; if (!SM.abierto && mkv_open(&SM.k, sm_rd, (uint64_t)1 << 40, sm_al)) SM.abierto = 1;
+        if (SM.abierto) { SM.k.fin = 0; SM.k.last_us = 0; mkv_scan(&SM.k, (uint64_t)1 << 60, sm_add); }
+        if (SM.pos < 0 && SM.abierto && (SM.ma || SM.mv)) SM.pos = o.salto_ms * 1000;
+    }
+    if (SM.est == 1) { if (dt > 30000 && (SM.tipo == 1 || SM.pos >= 0)) SM.est = 2, SM.t0 = t; if (t - av > 100) { av = t; wp_medio_estado(SM.gen, SM.est, (int)(SM.pos > 0 ? SM.pos / 1000 : 0), 0, fl, 0, 0, 0); } return; }
+    SM.t0 = t; if (SM.salto != o.salto) { SM.salto = o.salto; SM.pos = (int64_t)o.salto_ms * 1000; if (SM.est == 3) SM.est = 2; }
+    int64_t hasta; if (SM.tipo == 1) { const char *e = getenv("BANCO_MEDIO_DUR"); dur = hasta = (int64_t)(e ? atoi(e) : 5000) * 1000; } else hasta = SM.k.v.present && SM.k.a.present ? (SM.vmax < SM.amax && !SM.fin ? SM.vmax : SM.fin && SM.vmax > SM.amax ? SM.vmax : SM.amax) : SM.k.v.present ? SM.vmax : SM.amax;
+    if (SM.est == 2 && !o.pausa) { SM.pos += dt; if (SM.pos >= hasta) { SM.pos = hasta; if (SM.tipo == 1 || SM.fin) SM.est = 3; else fl |= 2; } }
+    static int fa, ea; if (t - av >= 100 || fl != fa || SM.est != ea) { av = t; fa = fl; ea = SM.est; wp_medio_estado(SM.gen, SM.est, (int)(SM.pos / 1000), (int)(dur / 1000), fl | 4, SM.k.v.present ? (int)SM.k.v.w : 640, SM.k.v.present ? (int)SM.k.v.h : 360, 0); }
+}
 static void baja_mira(void)                                               /* SOMA_1012: lo que la pagina manda a Descargas: BAJA nombre|octetos|archivo|principio */
 {
     static uint32_t v; if (P->baja_seq == v) return;
@@ -320,7 +358,7 @@ static void corre(uint64_t ms)
     if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
     static int s_pau = -1; if (s_pau < 0) { const char *e = getenv("BANCO_PAUSAS"); s_pau = e ? atoi(e) : 0; }      /* SOMA_1005: cada turno de mas de tantos ms: cuando y cuanto */
-    while (mono() < fin) { baja_mira(); uint64_t tp = mono(); int n = wp_tick(P, web_now_ms()); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+    while (mono() < fin) { baja_mira(); sm_paso(); uint64_t tp = mono(); int n = wp_tick(P, web_now_ms()); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
 /* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
  * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */
@@ -532,6 +570,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
+    wp_medio_manda = sm_manda;
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);

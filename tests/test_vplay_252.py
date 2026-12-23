@@ -144,6 +144,9 @@ def videos():
                  "-c:v", "libx264", "-profile:v", "high", "-bf", "2", "-g", "90", "-b:v", "900k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "64k"],
         "mudo": ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8", "-c:v", "libx264", "-profile:v", "main", "-g", "50", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart"],
     }
+    for n, son in (('vivo', 1), ('vivomudo', 0)):               # SOMA_1032_VIDEO: un flujo como el que hace el navegador con lo que le da la pagina (MediaSource)
+        recetas[n] = ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8"] + (["-f", "lavfi", "-i", "sine=frequency=440:duration=8:sample_rate=44100", "-c:a", "aac", "-ac", "2"] if son else []) + [
+                      "-c:v", "libx264", "-profile:v", "main", "-g", "50", "-pix_fmt", "yuv420p", "-live", "1", "-f", "matroska"]
     # SOMA_897_VIDEO_ENTERO: una grabacion de 24 s a 4 Mb/s (12 MB, mas que el anillo de 8 MiB) con el sonido mal intercalado
     recetas["grab897"] = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=24", "-f", "lavfi", "-i", "sine=frequency=330:duration=24:sample_rate=48000",
                           "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-b:v", "4000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "96k"]
@@ -301,7 +304,7 @@ def main():
     fallos = 0
     casos = [("yt18", "normal", None), ("yt18", "saltos", None), ("yt18", "corte", None), ("yt18", "lento", "40"),
              ("alto", "normal", None), ("alto", "saltos", None), ("alto", "corte", None), ("alto", "lento", "70"),
-             ("mudo", "normal", None), ("mudo", "saltos", None),
+             ("mudo", "normal", None), ("mudo", "saltos", None), ("vivo", "vivo", None), ("vivo", "vivo", "300"), ("vivomudo", "vivo", None),   # SOMA_1032
              ("audiofinal", "normal", None), ("audiofinal", "saltos", None), ("audiotarde", "normal", None), ("audiotarde", "lento", "600")]   # SOMA_897
     sumas = {}
     for nombre, guion, kib in casos:

@@ -351,7 +351,12 @@ int ithread_set_affinity(int c) { (void)c; return 0; }      /* SOMA_582: libhevc
 static uint64_t e_now(void) { return (uint64_t)u_uptime_ms(); }
 static void e_sleep(uint32_t ms) { u_sleep(ms ? ms : 1); }
 static int e_aopen(uint32_t rate) { return (int)u_audio_open(rate); }
-static int64_t e_awrite(const void *p, uint32_t n) { return (int64_t)u_audio_write(p, n); }
+static int64_t e_awrite(const void *p, uint32_t n)
+{
+    uint32_t v = ((struct vp_ctrl *)VP_SH_VA)->vol; if (v >= 100) return (int64_t)u_audio_write(p, n);      /* SOMA_1032_VIDEO: volumen */
+    static int16_t t[2048]; if (n > sizeof t) n = sizeof t; const int16_t *s = (const int16_t *)p; for (uint32_t i = 0; i < n / 2; i++) t[i] = (int16_t)((int32_t)s[i] * (int32_t)v / 100);
+    return (int64_t)u_audio_write(t, n);
+}
 static int e_astatus(uint64_t *fr, uint64_t *us) { u64 st[3]; i64 r = u_audio_status(st); if (r) return (int)r; *fr = st[0]; *us = st[1]; return 0; }
 static void e_aclose(void) { (void)u_audio_close(0); }
 

@@ -86,7 +86,10 @@ struct vp_ctrl {
     /* ---- SOMA_863_VIDEO_SIMD (al final): proceso -> nucleo, rutinas de video en uso: 0 = no lo dice (un vplay anterior),
      * 1 = C, 3 = SSE4.2, 4 = AVX2 (VP_SIMD_* de vp_simd.h + 1) */
     volatile uint32_t simd;
+    /* ---- SOMA_1032_VIDEO (al final): nucleo -> reproductor: volumen, 0 a 100 */
+    volatile uint32_t vol;
 };
+#define VP_VIVO (1ull << 40)               /* SOMA_1032: file_size de un flujo que se va haciendo (los videos de las webs): Matroska sin final conocido; se acaba con feed_error */
 #define VPC_MAGIC   0x52435056u              /* "VPCR" */
 #define VPC_AU_MAX  8u                       /* tramas AAC por trabajo */
 enum { VPC_VIDEO = 1, VPC_AUDIO = 2 };
@@ -142,7 +145,7 @@ int  vp_codifica(void);                        /* SOMA_631: modo codificar (vp_c
  * El nucleo lanza vplay.elf en ring 3, le da el archivo por la memoria compartida (lo va pidiendo a "fetch": red o
  * almacen) y recoge los fotogramas. Un video cada vez. */
 /* De donde sale el archivo. fetch lee hasta "max" bytes a partir de "off" (puede bloquear, corre en un hilo propio):
- * devuelve los bytes leidos (> 0), 0 si off esta al final o mas alla, < 0 si falla; deja en *total el tamano del archivo.
+ * devuelve los bytes leidos (> 0), 0 si off esta al final o mas alla, < 0 si falla (-2, SOMA_1032: se acabo el flujo); deja en *total el tamano del archivo.
  * close (opcional) se llama una vez, al terminar. */
 struct vps_source {
     int64_t (*fetch)(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, uint64_t *total, char *err, uint32_t emax);
@@ -163,6 +166,8 @@ int  vps_start(const struct vps_source *src, char *err, uint32_t emax);    /* 1 
 void vps_stop(void);                                                       /* no bloquea mas de medio segundo */
 int  vps_active(void);
 void vps_pause(int on);
+int  vps_start_en(const struct vps_source *src, uint32_t ms, int pausa, int vol, char *err, uint32_t emax);      /* SOMA_1032_VIDEO: desde ese ms, parado o no, y con ese volumen */
+void vps_volumen(int v);                                                    /* SOMA_1032_VIDEO: 0 a 100; cada vps_start empieza en 100 */
 void vps_seek(uint32_t ms);
 void vps_get_info(struct vps_info *o);
 const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq);        /* el ultimo fotograma (XRGB, w pixeles por fila) o 0 */

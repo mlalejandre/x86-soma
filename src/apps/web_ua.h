@@ -53,6 +53,7 @@ static const char web_ua_css[] =
     "svg{overflow:hidden}\n"
     "iframe{border:0}\n"
     "form{display:block}\n"
+    "video{object-fit:contain}\n"   /* SOMA_1032_VIDEO */
     "input,select,textarea,button{font:13.333px Arial;letter-spacing:normal;text-transform:none;text-indent:0;text-align:left;color:#000;display:inline-block}\n"
     "input,textarea,select{background:#fff;border:1px solid #767676;padding:2px 4px;border-radius:2px}\n"
     /* SOMA_188: valores de Chrome; el borde de 2px de input/button se pinta como el tema (linea de 1px redondeada) */

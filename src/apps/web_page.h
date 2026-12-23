@@ -29,6 +29,8 @@ enum { WPQ_NUEVA = 1, WPQ_FOCO = 2, WPQ_CERRAR = 4 };
 struct wpmsj;
 struct wdlg { int on, que, si, foco, len, cur, todo; char *msg, txt[2048]; };   /* SOMA_983_DIALOGOS (web_dialogo.inc) */
 struct mtrae; struct wn_resp;
+/* SOMA_1032_VIDEO: como tiene que estar el reproductor de SOMA (web_medios.inc). tipo: 0 parado, 1 una direccion, 2 un flujo; w = 0: no se ve */
+struct wp_medio_st { uint32_t gen, salto; int tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; const char *url; };
 struct wpage {
     struct wdlg dlg;
     /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */
@@ -61,6 +63,7 @@ struct wpage {
     int defer_ph347;                              /* SOMA_347_NAVEGADOR_DEFER: 1 = ya se analizo el documento: tocan los scripts diferidos */
     struct wnode *jsimg[64]; int njsimg;          /* SOMA_346_NAVEGADOR_RENDER: <img> cuyo src cambio el JS (se les dispara load/error) */
     int img_ev_done; uint32_t img_ev_gen; uint64_t img_ev_t;   /* SOMA_346: cuando se repasaron por ultima vez las <img> del documento */
+    uint32_t med_gen;                             /* SOMA_1032: cuando se buscaron <video> y <audio> nuevos */
     uint32_t link_ev_gen; int link_ev_pend; uint64_t link_ev_t;  /* SOMA_858: y los <link rel=stylesheet> (su load) */
     struct wnode *dynq[64]; int dynq_h, dynq_n;   /* SOMA_152C: <script src> insertados por JS, pendientes (async) */
     struct wnode *mod_de; uint64_t mod_t0; int mod_n, mod_async, mod_esp, mod_visto;   /* SOMA_999: el <script type=module> cuyos imports se estan pidiendo */
@@ -145,4 +148,10 @@ extern void (*wp_dlg_gira)(struct wpage *p); void wp_dlg_pinta(struct wpage *p);
 extern uint32_t wp_pag_gen; struct wpage *wp_pag_id(uint32_t id); struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva); int wp_pags(struct wpage **o, int max); int wp_pags_late(struct wpage *vista, uint64_t ahora); int wp_pags_desaloja(const struct wpage *vista);   /* SOMA_984 */
 struct wn_resp;
 struct wpage *wp_bajo(struct wpage *p, int *x, int *y); struct wpage *wp_foco(struct wpage *p, int *dx, int *dy);   /* SOMA_991 */
+/* SOMA_1032_VIDEO */
+int  wp_medio(struct wpage *vista, struct wp_medio_st *o);                     /* 1 = hay algo sonando */
+void wp_medio_estado(uint32_t gen, int est, int pos_ms, int dur_ms, int fl, int w, int h, const char *err);
+void wp_medio_orden(uint32_t gen, int que, int ms);
+
+extern int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* lo pone quien tiene el reproductor (websvc.c, el banco) */
 #endif

@@ -25,6 +25,7 @@
 
 uint64_t timer_get_uptime_ms(void);
 #include "progz.h"
+#include "../../user/vplay/vp_abi.h"   /* SOMA_1032_VIDEO: struct vps_source */
 PROGZ_DECL(websvc);                                         /* SOMA_314_PROGZ: websvc.elf va comprimido en la imagen */
 
 #define Q_N 64
@@ -429,6 +430,73 @@ int64_t web_r3_sys_wait(int proc_idx, int64_t ms)
     }
 }
 static void clampi(int32_t *v, int lo, int hi) { if (*v < lo) *v = lo; if (*v > hi) *v = hi; }
+/* SOMA_1032_VIDEO: el tubo por el que pasa el video de una pagina hasta el reproductor (vplay). Lo llena el proceso del navegador (W3P_MEDIO) y lo vacia el hilo
+ * del reproductor (tubo_lee, una struct vps_source). El nucleo no mira lo que lleva: lo desmonta vplay, que tambien esta aislado */
+#define TUBO_CAP (4u << 20)
+static uint8_t *t_buf; static volatile uint64_t t_w, t_r; static volatile uint32_t t_gen; static volatile int t_fin, t_leen;
+static int64_t tubo_mete(uint32_t gen, uint64_t a, uint64_t n)
+{
+    if (!t_buf || !gen || gen != t_gen) return 0;
+    if (!n) { t_fin = 1; return 0; }
+    if (a < W3_HEAP_VA || n > (uint64_t)r_heap.npages * 4096u || a - W3_HEAP_VA > (uint64_t)r_heap.npages * 4096u - n) return -1;
+    uint64_t c = TUBO_CAP - (t_w - t_r); if (n > c) n = c;
+    if (n > (512u << 10)) n = 512u << 10;
+    for (uint64_t k = 0; k < n;) { uint64_t p = (t_w + k) % TUBO_CAP, z = TUBO_CAP - p; if (z > n - k) z = n - k; reg_read(&r_heap, a - W3_HEAP_VA + k, t_buf + p, z); k += z; }
+    t_w += n; return (int64_t)n;
+}
+static int64_t tubo_lee(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, uint64_t *total, char *err, uint32_t emax)
+{
+    uint32_t mi = (uint32_t)(uintptr_t)ctx; (void)err; (void)emax; *total = 1ull << 40;
+    for (;;) {
+        if (t_gen != mi || off < t_r) return -1;
+        t_r = off < t_w ? off : t_w;                                      /* lo de antes ya lo tiene el reproductor */
+        if (off < t_w) { uint64_t n = t_w - off; if (n > max) n = max; for (uint64_t k = 0; k < n;) { uint64_t p = (off + k) % TUBO_CAP, z = TUBO_CAP - p; if (z > n - k) z = n - k; memcpy(buf + k, t_buf + p, z); k += z; } return (int64_t)n; }
+        if (t_fin) return -2;
+        thread_sleep(5);
+    }
+}
+static void tubo_suelta(void *ctx) { (void)ctx; if (t_leen > 0) t_leen--; }
+int web_r3_tubo(uint32_t gen, struct vps_source *s)                       /* empieza un flujo; gen = 0: se acaba el que hubiera */
+{
+    t_gen = 0; if (!gen) return 0;
+    for (int i = 0; i < 100 && t_leen > 0; i++) thread_sleep(5);
+    if (!t_buf && !(t_buf = (uint8_t *)kmalloc(TUBO_CAP))) return -1;
+    t_w = t_r = 0; t_fin = 0; t_leen = 1; __asm__ volatile ("" ::: "memory"); t_gen = gen; s->fetch = tubo_lee; s->close = tubo_suelta; s->ctx = (void *)(uintptr_t)gen; return 0;
+}
+/* La imagen de un video en su hueco: (x, y, w, h) la vista en la pantalla; sx, sy, por donde va; (vx, vy, vw, vh) el sitio del <video> en el documento; ajuste:
+ * como object-fit (0 llenar, 1 entera, 2 cubrir). Se pinta donde el fotograma de la pagina tiene W3_HUECO, y en ningun otro sitio */
+void web_r3_video(int x, int y, int w, int h, int sx, int sy, int vx, int vy, int vw, int vh, int ajuste, const uint32_t *px, int fw, int fh)
+{
+    if (!g_fb || !g_fw || !g_fh || vw < 2 || vh < 2) return;
+    int dx = g_fsx - sx, dy = g_fsy - sy; const uint32_t *pg = g_fb; int ph = g_fh, capas = (g_fflags & W3F_CAPAS) && g_ovh > 0;
+    if (capas && (sx != g_fsx || !capas_valen(sy))) { pg = g_fb + (size_t)g_fw * (size_t)g_fh; ph = g_ovh; dx = dy = 0; }
+    else if ((g_fflags & W3F_FIXED) && !capas) dx = dy = 0;
+    int vX = x + vx - sx, vY = y + vy - sy, dw = vw, dh = vh; if (dx == 0 && dy == 0 && pg == g_fb && (g_fflags & W3F_FIXED) && !capas) { vX = x + vx - g_fsx; vY = y + vy - g_fsy; }
+    if (px && ajuste != 0 && fw > 0 && fh > 0) { int a = (int)((int64_t)vw * fh / fw), por_ancho = ajuste == 2 ? a >= vh : a <= vh; if (por_ancho) dh = a; else dw = (int)((int64_t)vh * fw / fh); }
+    int ox = vX + (vw - dw) / 2, oy = vY + (vh - dh) / 2;                  /* donde cae la imagen */
+    int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
+    int x0 = vX > x ? vX : x, y0 = vY > y ? vY : y, x1 = vX + vw < x + w ? vX + vw : x + w, y1 = vY + vh < y + h ? vY + vh : y + h;
+    if (x0 < c0) x0 = c0;
+    if (y0 < c1) y0 = c1;
+    if (x1 > c2) x1 = c2;
+    if (y1 > c3) y1 = c3;
+    if (x1 <= x0 || y1 <= y0) return;
+    /* por tramos seguidos de hueco en cada fila, y filas iguales juntas: casi siempre es un solo rectangulo */
+    for (int r = y0; r < y1;) {
+        int fr = r - y - dy; const uint32_t *f = fr >= 0 && fr < ph ? pg + (size_t)fr * (size_t)g_fw : 0; int a = x0;
+        if (!f) { r++; continue; }
+        int alto = 1;                                                     /* cuantas filas tienen los mismos tramos que esta (se compara el hueco) */
+        while (r + alto < y1 && fr + alto < ph) { const uint32_t *q = f + (size_t)alto * (size_t)g_fw; int i = x0 - x - dx, e = x1 - x - dx, ig = 1; if (i < 0) i = 0; if (e > g_fw) e = g_fw; for (; i < e && ig; i++) if ((q[i] == W3_HUECO) != (f[i] == W3_HUECO)) ig = 0; if (!ig) break; alto++; }
+        while (a < x1) {
+            while (a < x1 && !(a - x - dx >= 0 && a - x - dx < g_fw && f[a - x - dx] == W3_HUECO)) a++;
+            int b = a; while (b < x1 && b - x - dx < g_fw && f[b - x - dx] == W3_HUECO) b++;
+            if (b > a) { fb_set_clip(a, r, b - a, alto); fb_fill_rect((uint32_t)a, (uint32_t)r, (uint32_t)(b - a), (uint32_t)alto, 0); if (px) fb_blit_scale_suave(ox, oy, dw, dh, px, fw, fh, fw); }
+            a = b;
+        }
+        r += alto;
+    }
+    fb_set_clip(c0, c1, c2 - c0, c3 - c1);
+}
 int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
 {
     if (!mine(proc_idx)) return -1;
@@ -461,6 +529,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         g_paint_ms = (uint32_t)meta[5] > 60000u ? 60000u : (uint32_t)meta[5]; g_paint_sum += g_paint_ms; g_paint_n++;
         return 0;
     }
+    if ((what & 255) == W3P_MEDIO) return tubo_mete((uint32_t)(what >> 8), a, b);      /* SOMA_1032_VIDEO */
     if (what == W3P_SAVE) {                         /* SOMA_203: copia de cookies y almacenamiento; el nucleo la guarda sin mirarla */
         uint64_t now = timer_get_uptime_ms();
         if (b < 8 || b > W3_SAVE_MAX || a < W3_HEAP_VA || a - W3_HEAP_VA > (uint64_t)r_heap.npages * 4096u - b) return -1;
@@ -481,6 +550,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
     if (!in) return -1;
     reg_read(&r_out, 0, in, ST_HDR);
     if (in->magic != W3_MAGIC) return -1;
+    in->medio_url[sizeof in->medio_url - 1] = 0; clampi(&in->medio.tipo, 0, 2); clampi(&in->medio.vol, 0, 100); clampi(&in->medio.ajuste, 0, 4); clampi(&in->medio.salto_ms, 0, 0x7FFFFFFF); clampi(&in->medio.dur_ms, 0, 0x7FFFFFFF); clampi(&in->medio.w, 0, 0x4000); clampi(&in->medio.h, 0, 0x4000); clampi(&in->medio.x, -(1 << 24), 1 << 24); clampi(&in->medio.y, -(1 << 28), 1 << 28);   /* SOMA_1032 */
     in->url[sizeof in->url - 1] = 0; in->title[sizeof in->title - 1] = 0; in->status[sizeof in->status - 1] = 0; in->hover_href[sizeof in->hover_href - 1] = 0;
     in->alert_msg[sizeof in->alert_msg - 1] = 0; in->log_msg[sizeof in->log_msg - 1] = 0; in->fs_path[sizeof in->fs_path - 1] = 0;
     clampi(&in->dd_count, 0, W3_DD_MAX); clampi(&in->vw, 0, W3_MAX_W); clampi(&in->vh, 0, W3_MAX_H); clampi(&in->hn, 0, 64); clampi(&in->hpos, -1, 63);

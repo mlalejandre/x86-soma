@@ -1,7 +1,7 @@
 /* SOMA_PARCHE_NAVEGADOR: capa de arranque del motor JS (pila grande, marcos de excepcion, API publica wjs_*). */
 #include "web_js_i.h"
 
-#define WJS_BIG_STACK  (web_big_mem() ? (1536u * 1024u) : (768u * 1024u))   /* SOMA_188: el doble con memoria grande */       /* pila en la que se ejecuta el interprete (los hilos del kernel solo tienen 32 KiB) */
+#define WJS_BIG_STACK  (web_big_mem() ? (10u << 20) : (768u * 1024u))   /* SOMA_188: el doble con memoria grande. SOMA_1032: 10 MB (en ring 3 solo ocupa lo que se toca): React recorre el arbol llamandose a si mismo y con 800 llamadas de fondo twitch.tv no pasaba */       /* pila en la que se ejecuta el interprete (los hilos del kernel solo tienen 32 KiB) */
 #define WJS_STACK_SLACK (56u * 1024u)       /* margen bajo stack_lo para funciones nativas y avisos */
 #define WJS_SSTACK     (160u * 1024u)       /* pila LIFO de ambitos */
 #define WJS_HEAP_CAP   (24u << 20)
@@ -266,6 +266,7 @@ int wjs_dispatch(struct wjs *js, struct wnode *target, const char *type, int x, 
 /* SOMA_960_FETCH: algo de la peticion `id` para el JavaScript (web_red.inc) */
 struct redargs { int id, clase, num; const char *a, *b; uint32_t an; };
 static void do_red(struct jrt *rt, void *u) { struct redargs *r = (struct redargs *)u; (void)js_dom_red_ev(rt, r->id, r->clase, r->num, r->a, r->an, r->b); if (!rt->in_task || rt->task_start) js_run_micro(rt); }
+int wjs_ocupado(struct wjs *js) { return js && js->rt.in_task; }
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b)
 {
     struct redargs r = { id, clase, num, a, b, an };
@@ -282,6 +283,9 @@ void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int 
 {
     struct jrt *r = &js->rt; r->rat.rel = rel; r->rat.bot = botones; r->rat.det = detalle; r->rat.mvx = mvx; r->rat.mvy = mvy; r->rat.dx = dx; r->rat.dy = dy; r->rat.hay = 1;
 }
+struct medioargs { struct wnode *n; int que; int64_t v[5]; const char *txt; };   /* SOMA_1032_VIDEO */
+static void do_medio(struct jrt *rt, void *u) { struct medioargs *m = (struct medioargs *)u; js_dom_medio_ev(rt, m->n, m->que, m->v, m->txt); if (!rt->in_task || rt->task_start) js_run_micro(rt); }
+void wjs_medio_ev(struct wjs *js, struct wnode *n, int que, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, const char *txt) { struct medioargs m = { n, que, { a, b, c, d, e }, txt }; if (js && js->rt.doc) (void)pcall(js, do_medio, &m); }
 void wjs_cuadro(struct wjs *js, int que) { if (js && js->rt.doc) (void)pcall(js, do_cuadro, &que); }
 static void do_load(struct jrt *rt, void *u) { js_dom_fire_load(rt, *(int *)u); js_run_micro(rt); }
 void wjs_fire_load(struct wjs *js, int que) { pcall(js, do_load, &que); }

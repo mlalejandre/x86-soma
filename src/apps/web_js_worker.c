@@ -97,9 +97,10 @@ static struct wkmsg *msg_error(const char *txt)
 
 /* ------------------------------------------------------------ la lista de cada motor */
 static struct wkr *wk_busca(struct jrt *rt, uint32_t id) { for (struct wkr *w = rt->wk_list; w; w = w->next) if (w->id == id) return w; return 0; }
+static int wh_red(void *ud, int op, int id, const struct wjs_red *q);
 static void wk_libera(struct wkr *w)
 {
-    if (w->hijo) { wjs_free(w->hijo); w->hijo = 0; }
+    if (w->hijo) { struct wjs_red q; memset(&q, 0, sizeof q); q.para = w->hijo; (void)wh_red(w, 9, 0, &q); wjs_free(w->hijo); w->hijo = 0; }
     if (w->doc) { wd_free(w->doc); w->doc = 0; }
     cola_vacia(&w->a_hijo); cola_vacia(&w->a_padre);
     if (w->src) { kfree(w->src); w->src = 0; }
@@ -144,6 +145,9 @@ static int wh_fetch(void *ud, const char *method, const char *url, const char *b
     if (!h || !h->fetch) return -1;
     return h->fetch(h->ud, method, url, body, blen, req_ctype, with_cred, status, out, outlen, ctype, ctmax);
 }
+/* SOMA_1032_VIDEO: la red de un worker, sin esperas, como la de la pagina: la lleva ella (web_red.inc) y le entrega al worker lo suyo. Antes cada fetch de un
+ * worker paraba la pagina entera hasta tener la respuesta: los reproductores de video (twitch.tv, hls.js) la piden siempre desde uno */
+static int wh_red(void *ud, int op, int id, const struct wjs_red *q) { const struct wjs_host *h = ph(ud); return h && h->red ? h->red(h->ud, op, id, q) : -1; }
 static const char *wh_get_cookie(void *ud, char *buf, uint32_t max) { (void)ud; if (max) buf[0] = 0; return buf; }   /* sin document.cookie */
 static void wh_set_cookie(void *ud, const char *c) { (void)ud; (void)c; }
 static const char *wh_storage(void *ud, int local, const char *key, const char *val, int op) { (void)ud; (void)local; (void)key; (void)val; (void)op; return 0; }
@@ -268,7 +272,7 @@ static void wk_arranca(struct jrt *rt, struct wkr *w)
     /* SOMA_986: solo lo que un worker sabe hacer. Antes se copiaba todo lo del padre y se quitaba parte: lo que se fue anadiendo despues (red, ventanas,
      * medidas...) recibia el worker creyendo que era la pagina y leia memoria ajena (monaco) */
     memset(&w->host, 0, sizeof w->host); w->host.ua = wjs_rt(w->padre)->host->ua;
-    w->host.ud = w; w->host.log = wh_log; w->host.dirty = wh_dirty; w->host.fetch = wh_fetch;
+    w->host.ud = w; w->host.log = wh_log; w->host.dirty = wh_dirty; w->host.fetch = wh_fetch; if (ph(w) && ph(w)->red) w->host.red = wh_red;
     w->host.get_cookie = wh_get_cookie; w->host.set_cookie = wh_set_cookie; w->host.storage = wh_storage;
     w->host.layout_rect = wh_rect; w->host.viewport = wh_viewport; w->host.computed = wh_computed; w->host.img_info = wh_img_info;
     w->host.url = w->url;

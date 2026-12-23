@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><title>1032</title><style>body{margin:0;width:800px}video,iframe{display:block;border:0}</style>
+<!-- SOMA_1032_VIDEO: HTMLMediaElement y MediaSource como en Chrome (lo que dice cada linea esta comprobado alli), lo que ocupan los videos, y la red de un worker -->
+<video id=v width=320 height=180 muted></video><video id=w muted src=p.mp4></video><video id=x muted style="width:400px"><source src="nada.webm" type="video/xyz"><source src=p.mp4 type=video/mp4></video><audio id=y muted></audio>
+<iframe id=k style="aspect-ratio:16/9;width:480px"></iframe><div style="display:flex;flex-direction:column;width:240px"><video id=h src=p.mp4></video></div><div style="display:flex;height:60px"><video id=j src=p.mp4></video></div>
+<script>
+var R = []; function oye(v) { var L = []; 'loadstart durationchange loadedmetadata resize loadeddata canplay canplaythrough play playing pause waiting seeking seeked ended error emptied'.split(' ').forEach(function (k) { v.addEventListener(k, function () { L.push(k) }) }); return L }
+var esp = (o, k) => new Promise(r => o.addEventListener(k, r, { once: true })), dor = m => new Promise(r => setTimeout(r, m)), $ = i => document.getElementById(i), cj = e => { var r = e.getBoundingClientRect(); return Math.floor(r.width) + 'x' + Math.floor(r.height) };
+async function va() {
+  var v = $('v'), w = $('w'), y = $('y'), Lv = oye(v), Lw = oye(w), Ly = oye(y);
+  R.push('tipos ' + ['video/mp4', 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"', 'video/webm; codecs="nada"', 'foo/bar'].map(t => v.canPlayType(t) + '/' + MediaSource.isTypeSupported(t)).join(' '));
+  if (w.readyState < 4) await esp(w, 'canplaythrough'); await dor(60);
+  R.push('archivo ' + Lw.join(' ') + ' ' + w.duration.toFixed(1) + ' ' + w.videoWidth + 'x' + w.videoHeight + ' rs' + w.readyState + ' ns' + w.networkState + ' ' + $('x').currentSrc.split('/').pop());
+  R.push('cajas ' + ['v', 'w', 'x', 'k', 'h', 'j'].map(i => i + cj($(i))).join(' '));
+  Lw.length = 0; await w.play(); await dor(400); var t0 = w.currentTime; w.currentTime = 3; await esp(w, 'seeked'); await dor(250); var t = w.currentTime; w.pause(); await dor(50); R.push('suena ' + (t0 > .2) + ' ' + Lw[0] + ' ' + (t > 3 && t < 3.9) + ' ' + w.paused);
+  try { y.src = 'noexiste.mp4'; await y.play(); R.push('y?') } catch (e) { R.push('falta ' + e.name + ' ' + (y.error && y.error.code) + ' ' + Ly.indexOf('error')) }
+  if (!navigator.webdriver) { try { w.muted = false; await w.play() } catch (e) { R.push('sin tocar ' + e.name) } w.muted = true }
+  var ms = new MediaSource(); v.src = URL.createObjectURL(ms); await esp(ms, 'sourceopen'); R.push('ms ' + ms.readyState + ' ' + ms.duration); Lv.length = 0;
+  var b = ms.addSourceBuffer('video/mp4; codecs="avc1.4d400b"'), trae = async u => new Uint8Array(await (await fetch(u)).arrayBuffer()), D = await trae('v.mp4'), D2 = await trae('v2.mp4');
+  function trozos(d) { var o = [], p = 0, dv = new DataView(d.buffer); while (p < d.length) { var n = dv.getUint32(p); if (String.fromCharCode(d[p + 4], d[p + 5], d[p + 6], d[p + 7]) == 'moof') o.push(p); p += n } o.push(d.length); return { ini: d.slice(0, o[0]), seg: o.slice(0, -1).map((a, i) => d.slice(a, o[i + 1])) } }
+  var A = trozos(D), B = trozos(D2), me = async d => { b.appendBuffer(d); if (!b.updating) R.push('sin updating'); await esp(b, 'updateend') }, bu = () => { var r = []; for (var i = 0; i < b.buffered.length; i++) r.push(b.buffered.start(i).toFixed(1) + '-' + b.buffered.end(i).toFixed(1)); return r.join() };
+  await me(A.ini); R.push('ini ' + ms.duration); await me(A.seg[0].slice(0, 300)); await me(A.seg[0].slice(300)); await me(A.seg[2]); R.push('huecos ' + bu());
+  try { b.appendBuffer(A.seg[1]); b.appendBuffer(A.seg[1]) } catch (e) { R.push('doble ' + e.name) } await esp(b, 'updateend'); R.push('lleno ' + bu());
+  v.currentTime = .5; await dor(30); await v.play(); await dor(500); R.push('anda ' + (v.currentTime > .7) + ' ' + Lv.slice(-2).join(' '));
+  await me(B.ini); await me(B.seg[3]); await me(B.seg[4]); R.push('otra calidad ' + bu()); v.currentTime = 2.6; await esp(v, 'seeked'); if (v.videoWidth != 80) await esp(v, 'resize'); R.push('cambia ' + v.videoWidth + 'x' + v.videoHeight + ' ' + (v.currentTime > 2.9));
+  b.remove(0, 1); await esp(b, 'updateend'); R.push('quita ' + bu()); v.currentTime = 5.3; await dor(100); R.push('sin datos ' + v.seeking + ' rs' + v.readyState); await me(B.seg[5]); if (v.seeking) await esp(v, 'seeked'); ms.endOfStream(); R.push('fin ' + ms.readyState + ' ' + ms.duration.toFixed(1)); Lv.length = 0; if (!v.ended) await esp(v, 'ended'); R.push('acaba ' + v.ended + ' ' + v.paused + ' ' + (v.currentTime == v.duration));
+  try { ms.addSourceBuffer('video/mp4; codecs="vp8"') } catch (e) { R.push(e.name) } v.removeAttribute('src'); v.load(); await dor(50); R.push('suelta ' + ms.readyState + ' ' + v.networkState + ' ' + v.readyState);
+  // la red de un worker no para la pagina, y lo suyo le llega a el
+  var W = new Worker(URL.createObjectURL(new Blob(["onmessage=function(e){fetch(e.data).then(function(r){return r.text()}).then(function(t){postMessage(t)},function(x){postMessage('MAL '+x)})}"]))), n = 0, q = setInterval(() => n++, 20), t1 = performance.now(); W.postMessage(new URL('/lenta?s=.6', location).href); var m = await esp(W, 'message'); clearInterval(q); R.push('worker ' + m.data + ' ' + (performance.now() - t1 > 500) + ' ' + (n > 15));
+  W.postMessage(new URL('/lenta?s=2', location).href); await dor(60); W.terminate(); await dor(60);
+  function hondo(n) { return n ? 1 + hondo(n - 1) : 0 } R.push('hondo ' + hondo(2200)); try { (function f() { f() })() } catch (e) { R.push('sin fin ' + e.name) }
+}
+va().catch(e => R.push('MAL ' + e + ' ' + e.stack)).then(() => { window.LISTO = 1 }); function fin() { return R.join('\n') }
+</script>

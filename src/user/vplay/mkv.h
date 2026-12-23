@@ -62,6 +62,7 @@ struct mkv {
     struct mkv_cue *cues; uint32_t ncues;
     /* exploracion de Cluster */
     uint64_t pos; int fin; uint64_t cl_tc; uint64_t last_us;
+    uint64_t hay;                                 /* SOMA_1032_VIDEO: un flujo en marcha: hasta donde ha llegado (0 = es un archivo). No se espera a lo que falta: se vuelve luego */
 };
 
 static inline int mkv_vint(const uint8_t *b, uint32_t n, uint64_t *v, uint32_t *len, int keep_marker)
@@ -283,6 +284,7 @@ static int mkv_scan(struct mkv *k, uint64_t hasta_us, mkv_add_fn add)
     int vueltas = 0;
     while (!k->fin && k->last_us < hasta_us && ++vueltas < 20000) {
         uint32_t id; uint64_t sz, d;
+        if (k->hay && k->pos + 32 > k->hay) break;
         if (k->pos >= k->seg_end || !mkv_hdr(k, k->pos, &id, &sz, &d)) { k->fin = 1; break; }
         if (id == MKV_ID_CLUSTER) { k->cl_tc = 0; k->pos = d; continue; }            /* se entra: sus hijos siguen */
         if (sz == MKV_UNKNOWN) { k->fin = 1; break; }

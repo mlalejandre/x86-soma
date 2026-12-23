@@ -647,7 +647,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     /* SOMA_PARCHE_028_UI: con el ancho puesto por CSS y el alto automatico, los atributos width/height solo dan la proporcion
      * (como en los navegadores actuales): evita fotos estiradas con img{width:100%;height:auto} */
     int ar_w = 0, ar_h = 0;
-    if (b->ctl == CTL_IMG || b->ctl == CTL_CANVAS) {                  /* SOMA_967: los atributos dan la proporcion mientras no se sepa la de verdad */
+    if (b->ctl == CTL_IMG || b->ctl == CTL_CANVAS || n->tag == WT_VIDEO) {                  /* SOMA_967: los atributos dan la proporcion mientras no se sepa la de verdad */
         int aw = attr_px(n, "width", -1, &ip), ah = attr_px(n, "height", -1, &ip); if (aw > 0 && ah > 0) { ar_w = aw; ar_h = ah; }
         if (n->tag == WT_SVG && (aw <= 0 || ah <= 0)) {
             const char *vb = wd_attr(n, "viewBox"); if (!vb) vb = wd_attr(n, "viewbox"); int64_t v[4] = { 0, 0, 0, 0 }; int k = 0; for (; vb && *vb && k < 4; k++) { while (*vb && (wu_isspace(*vb) || *vb == ',')) vb++; int32_t q; if (!wc_numero(&vb, &q)) break; v[k] = q; }
@@ -693,11 +693,17 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         if (s->campo_auto) { const char *t = wl_ctl_text(n); if (!*t && wd_attr(n, "placeholder")) t = wd_attr(n, "placeholder"); int k = campo_filas(n, t, wmax(8, w >= 0 ? w : cbw > 0 ? cbw - b->pl - b->pr - b->bl - b->br : nw)); nh = wmax(1, rs ? wmax(rows, k) : k) * lh; }
         break; }   /* SOMA_188: cols x ancho medio (entero) + barra de 15px (como Chrome) */
     default:
-        nw = (n->tag == WT_AUDIO) ? 300 : 300; nh = (n->tag == WT_AUDIO) ? 32 : 150;
+        nw = 300; nh = n->tag == WT_AUDIO ? 54 : 150;
+        if (n->tag == WT_VIDEO) {                                         /* SOMA_1032_VIDEO: lo que mide el video, o su portada mientras no se haya visto nada de el */
+            struct wimginfo ii; const char *po = n->f2 & F2_V_YA ? 0 : wd_attr(n, "poster");
+            if (po && *po && img_info_need(L, po, &ii, w < 0 || h < 0, w, h) && ii.state == 2 && ii.w > 0 && ii.h > 0) { nw = ii.w; nh = ii.h; aspect = 1; }
+            else if (n->idens) { nw = n->idens >> 16; nh = n->idens & 0xFFFF; aspect = 1; }
+            else if (ar_w > 0 && ar_h > 0) { nw = ar_w; nh = ar_h; aspect = 1; }
+        }
         if (n->tag == WT_EMBED || n->tag == WT_OBJECT) { nw = 0; nh = 0; }
         break;
     }
-    if (s->ar_w && s->ar_h && !wl181_off() && b->ctl == CTL_IMG) {   /* SOMA_181: aspect-ratio explicito sobre la proporcion natural */
+    if (s->ar_w && s->ar_h && !wl181_off() && (b->ctl == CTL_IMG || b->ctl == CTL_CANVAS || n->tag == WT_VIDEO || n->tag == WT_IFRAME || n->tag == WT_OBJECT || n->tag == WT_EMBED)) {   /* SOMA_181: aspect-ratio explicito sobre la proporcion natural */
         if (w >= 0 && h < 0) { h = (int)((int64_t)w * s->ar_h / s->ar_w); }
         else if (h >= 0 && w < 0) { w = (int)((int64_t)h * s->ar_w / s->ar_h); }
         else if (w < 0 && h < 0 && nw > 0) { w = nw; h = (int)((int64_t)nw * s->ar_h / s->ar_w); }
@@ -717,6 +723,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
 }
 
 static void intrinsic(struct wlay *L, struct wbox *b);
+static int repl_encoge(const struct wbox *b) { return b->ctl == CTL_IMG || b->ctl == CTL_CANVAS || (b->node && (b->node->tag == WT_VIDEO || b->node->tag == WT_IFRAME)); }      /* SOMA_1032: el ancho en % los encoge con su contenedor: tambien los videos */
 
 static int hextra_half(const struct wstyle *s, int right)   /* margen+relleno+borde de un elemento en linea, lado izq(0)/der(1) */
 {
@@ -905,7 +912,7 @@ static void outer_mm(const struct wbox *c, int *omin, int *omax)
     /* SOMA_349: un reemplazado (imagen) con max-width o width en porcentaje es "comprimible" (CSS Sizing 3, 5.2.2): aporta 0 al ancho
      * minimo aunque tenga width fijo. img{width:220px;max-width:100%} en una celda de tabla (PyPI) se quedaba sus 220 px y la columna
      * de texto se estrechaba. */
-    if (s && c->kind == BK_REPL && c->ctl == CTL_IMG && !wl181_off() && ((s->max_w.kind == LK_VAL && s->max_w.pct) || (s->width.kind == LK_VAL && s->width.pct))) *omin = ex;
+    if (s && c->kind == BK_REPL && repl_encoge(c) && !wl181_off() && ((s->max_w.kind == LK_VAL && s->max_w.pct) || (s->width.kind == LK_VAL && s->width.pct))) *omin = ex;
 }
 
 static void rej_intr(struct wlay *L, struct wbox *b, int *mn, int *mx);
@@ -926,7 +933,7 @@ static void intrinsic(struct wlay *L, struct wbox *b)
     case BK_REPL: { int w, h, cbh = -1; if (s && ((s->height.kind == LK_VAL && s->height.pct) || (s->max_h.kind == LK_VAL && s->max_h.pct) || (s->min_h.kind == LK_VAL && s->min_h.pct))) cbh = alto_sabido(b->parent, 0);   /* SOMA_1013: un icono con height: 100% mide segun su caja (booking.com) */
         repl_size(L, b, -1, cbh, &w, &h); b->imin = b->imax = w;
         /* SOMA_PARCHE_028_UI: una imagen con ancho o tope en porcentaje (width:100%, max-width:100%) se encoge con su contenedor */
-        if (b->ctl == CTL_IMG && s && ((s->width.kind == LK_VAL && s->width.pct) || (s->max_w.kind == LK_VAL && s->max_w.pct))) b->imin = 0;
+        if (repl_encoge(b) && s && ((s->width.kind == LK_VAL && s->width.pct) || (s->max_w.kind == LK_VAL && s->max_w.pct))) b->imin = 0;
         return; }
     case BK_TABLE: {
         struct wtcol cols[MAXCOLS]; int n = table_cols(L, b, 0, cols); int sp = tbl_spacing(b);
@@ -2337,6 +2344,7 @@ static uint32_t parse_hex_attr(const char *v)
 static void line_h(struct wpt *P, int x0, int x1, int y, uint32_t c) { fillr(P, x0, y, x1 - x0, 1, c); }
 
 #include "web_campo.inc"   /* SOMA_972_CONTROLES */
+__attribute__((weak)) int wl_medio_hueco(const struct wnode *n) { (void)n; return 0; }   /* SOMA_1032_VIDEO (web_medios.inc) */
 __attribute__((weak)) int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h) { (void)n; (void)x; (void)y; (void)w; (void)h; return 0; }   /* web_marcos.inc */
 static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
@@ -2453,18 +2461,22 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         clip_apply(P); break; }
     default:
         if (n->tag == WT_IFRAME) { (void)wl_marco_pinta(n, cx_, cy_, cw, ch); clip_apply(P); break; }   /* SOMA_991 */
+        if (n->tag == WT_VIDEO && wl_medio_hueco(n)) { fillr(P, cx_, cy_, cw, ch, 0xFF000000u); struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); if (Q.cx1 > Q.cx0 && Q.cy1 > Q.cy0) fb_fill_rect((uint32_t)Q.cx0, (uint32_t)Q.cy0, (uint32_t)(Q.cx1 - Q.cx0), (uint32_t)(Q.cy1 - Q.cy0), 0x5A000001u); clip_apply(P); break; }   /* SOMA_1032_VIDEO: W3_HUECO */
         if (n->tag == WT_VIDEO || n->tag == WT_AUDIO) {
             int mandos = n->tag == WT_AUDIO || wd_attr(n, "controls");      /* SOMA_992: sin controles es de adorno: no se ve nada (o su portada) hasta que hay imagen */
             if (mandos) fillr(P, cx_, cy_, cw, ch, mul_alpha(0xFF111111u, alpha));
             /* SOMA_349: <video poster>: la imagen de portada encajada (como object-fit: contain), como Chrome antes de reproducir.
              * Antes solo un rectangulo negro con el triangulo. */
-            const char *poster = n->tag == WT_VIDEO ? wd_attr(n, "poster") : 0; struct wimginfo pi;
+            const char *poster = n->tag == WT_VIDEO && !(n->f2 & F2_V_YA) ? wd_attr(n, "poster") : 0; struct wimginfo pi;
             if (poster && *poster && cw > 0 && ch > 0 && img_info(P->L, poster, &pi) && pi.state == 2 && pi.w > 0 && pi.h > 0) {
                 int64_t sx = (int64_t)cw * 1000 / pi.w, sy = (int64_t)ch * 1000 / pi.h, sc = sx < sy ? sx : sy;
                 int dw = (int)(pi.w * sc / 1000), dh = (int)(pi.h * sc / 1000);
                 if (dw > 0 && dh > 0) draw_image(P, cx_ + (cw - dw) / 2, cy_ + (ch - dh) / 2, dw, dh, &pi, 0, alpha);
             }
-            if (n->tag != WT_AUDIO && mandos && cw > 40 && ch > 30) { int cxm = cx_ + cw / 2, cym = cy_ + ch / 2; for (int i = 0; i < 10; i++) fillr(P, cxm - 5 + i / 2, cym - 10 + i, 10 - i, 1, mul_alpha(n->tag == WT_IFRAME ? 0xFF999999u : 0xFFFFFFFFu, alpha)); for (int i = 0; i < 10; i++) fillr(P, cxm - 5, cym + i, 1, 1, 0); }
+            if (n->tag != WT_AUDIO && mandos && cw > 40 && ch > 30) {      /* SOMA_1032_VIDEO: el boton de reproducir: un circulo y su triangulo, de borde suave */
+                int r = wmin(wmin(cw, ch) / 4, 30), cxm = cx_ + cw / 2, cym = cy_ + ch / 2, a = r * 9 / 10; rrect(P, cxm - r, cym - r, 2 * r, 2 * r, r, mul_alpha(0xB0000000u, alpha));
+                for (int i = 0; i < a; i++) { int k = 2 * (i < a - 1 - i ? i : a - 1 - i) + 1, w8 = k * 222, e = w8 >> 8, f = w8 & 255; fillr(P, cxm - a / 3, cym - a / 2 + i, e, 1, mul_alpha(0xFFFFFFFFu, alpha)); fillr(P, cxm - a / 3 + e, cym - a / 2 + i, 1, 1, mul_alpha((uint32_t)f << 24 | 0xFFFFFFu, alpha)); }
+            }
         }
         break;
     }

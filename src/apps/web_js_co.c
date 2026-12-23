@@ -23,7 +23,7 @@
 #ifndef CO_ESCALA
 #define CO_ESCALA 1u
 #endif
-#define CO_STACK (CO_ESCALA * (web_big_mem() ? (1024u * 1024u) : (512u * 1024u)))
+#define CO_STACK (CO_ESCALA * (web_big_mem() ? (4096u * 1024u) : (512u * 1024u)))      /* SOMA_1032: era 1 MiB; solo ocupa lo que se toca */
 #define CO_SLACK (56u * 1024u)            /* margen bajo stack_lo para funciones nativas (regex, JSON, DOM) */
 
 enum { CS_NEW = 0, CS_SUSP, CS_RUN, CS_DONE };

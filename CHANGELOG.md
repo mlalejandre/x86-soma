@@ -7,6 +7,18 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1032_VIDEO -->
+### El navegador reproduce los vídeos de las webs dentro de la página, también los que usan MediaSource (1032)
+- `<video>` y `<audio>` son los de verdad: `play`, `pause`, `currentTime`, `buffered`, volumen, eventos y errores en el orden de Chrome (`web_js_medios.js`). Antes una página no podía manejar los suyos.
+- MediaSource (`web_mse.inc`): MP4 fragmentado con H.264, AAC u Opus, con cambio de calidad, huecos y directos. Es lo que usan hls.js, dash.js, Video.js, Plyr y twitch.tv.
+- La imagen se ve dentro de la página y lo que la web pone encima (botones, títulos, avisos) se ve por delante. Los mandos de SOMA solo salen si la página los pide con `controls`.
+- Un `<video>` ocupa lo que mide su vídeo o su portada, y `aspect-ratio` vale también para `<video>` e `<iframe>`. En un flex, las imágenes y los vídeos se estiran como en Chrome.
+- La red de un worker ya no para la página: cada `fetch` de un worker la dejaba congelada hasta que llegaba la respuesta.
+- Corregido: las descargas del navegador tenían 128 KiB de pila y algunas necesitaban hasta 138 (medido en elmundo.es), así que pisaban memoria ajena. Ahora son 256 KiB y se vigilan.
+- El JavaScript puede llamarse a sí mismo unas 5.000 veces seguidas, como en Chrome; se paraba en 800 y las aplicaciones grandes hechas con React fallaban.
+- Reproductor: saltos exactos en vídeos sin sonido, un salto en pausa enseña la imagen de ese sitio, y volumen.
+- Detalle: `docs/PARCHE_1032_VIDEO.md`.
+
 <!-- SOMA_1031_NUCLEOS -->
 ### El navegador usa varios núcleos para decodificar fotos y recoger memoria, y pregunta menos al árbol de la página (1031)
 - Ayudantes (`web_hilos.h`, `websvc.c`): el proceso del navegador toma hasta tres núcleos libres mientras tiene cálculo que repartir y los devuelve al acabar. Si no hay, todo va como antes.

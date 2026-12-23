@@ -8,10 +8,20 @@ static int relh(const struct wbox *c) { return c->pl + c->pr + c->bl + c->br; }
 static int recorta(const struct wbox *c) { return c->st && !(c->flags & BF_ANON) && (c->st->overflow_x || c->st->overflow_y); }
 static const struct wstyle *estilo(const struct wbox *c) { return c->flags & BF_ANON ? 0 : c->st; }
 /* SOMA_975_RETOQUES: los campos de formulario se estiran como una caja normal; las imagenes y el selector de color no */
+static int prop_suya(const struct wbox *c) { return c->ctl == CTL_IMG || c->ctl == CTL_CANVAS || (c->node && c->node->tag == WT_VIDEO && (c->node->idens || (!(c->node->f2 & F2_V_YA) && wd_attr(c->node, "poster")))); }      /* SOMA_1032: tiene proporcion */
 static int estirable(const struct wbox *c)
 {
     if (c->kind != BK_REPL) return 1;
     const struct wnode *n = c->node; return n && (n->tag == WT_INPUT || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) && c->ctl != CTL_COLOR && c->ctl != CTL_IMG;
+}
+/* SOMA_1032_VIDEO: en un flex (no en una rejilla) las imagenes y los videos tambien se estiran si no tienen puesto ese lado, y si es el ancho el que se
+ * sabe, el alto va detras con su proporcion; comprobado con Chrome. alto: el lado que se mira es el alto (fila) o el ancho (columna) */
+static int estira_flex(const struct wbox *c, int alto)
+{
+    if (c->kind != BK_REPL || estirable(c)) return 1;
+    const struct wnode *n = c->node; const struct wstyle *s = c->st; if (!n || !s || n->tag == WT_INPUT || n->tag == WT_PROGRESS || n->tag == WT_METER) return 0;
+    if (n->tag == WT_CANVAS) return 1;                                   /* sus atributos son lo que mide por dentro, no lo que ocupa */
+    return alto ? s->h_hay || !wd_attr(n, "height") : s->w_hay || !wd_attr(n, "width");
 }
 /* SOMA_1019: justify-content ya visto desde el eje de la caja: con *-reverse, start y end quedan al reves que flex-start y flex-end */
 static int reparto_de(const struct wstyle *s, int rejilla)
@@ -71,7 +81,7 @@ static int depende_alto(const struct wbox *c, int prof)                /* si lo 
 static void repl_alto(struct wlay *L, struct wbox *c, int cw, int cbh)  /* un elemento reemplazado con su ancho (c->w) ya decidido */
 {
     int w, h, cont = c->w - relh(c); repl_size(L, c, cw, cbh, &w, &h); int fijo = alto_css(c, cbh); const struct wstyle *s = c->st;
-    if (fijo < 0 && s->ar_w && s->ar_h) h = alto_prop(c, cont); else if (fijo < 0 && cont != w && w > 0 && (c->ctl == CTL_IMG || c->ctl == CTL_CANVAS)) h = (int)((int64_t)h * cont / w);
+    if (fijo < 0 && s->ar_w && s->ar_h) h = alto_prop(c, cont); else if (fijo < 0 && cont != w && w > 0 && prop_suya(c) && (s->h_hay || c->ctl == CTL_CANVAS || !wd_attr(c->node, "height") || wd_attr(c->node, "width"))) h = (int)((int64_t)h * cont / w);
     int mn, mx; lim_v(c, cbh, &mn, &mx); c->cont_h = wclamp(h, mn, mx); c->h = c->cont_h + relv(c); c->baseline = -1;
 }
 /* alto (borde a borde) de c con c->w ya puesto y sin alto impuesto */
@@ -151,7 +161,10 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
         for (int i = 0; i < n; i++) {
             struct wbox *c = it[i].b; const struct wstyle *cs = estilo(c); int ex = relh(c), q = cs && cs->box_sizing ? ex : 0, esp = -1, rw = 0, rh = 0, altof = alto_css(c, cbh);
             if (cs && cs->width.kind == LK_VAL) esp = wmax(0, lenv(&cs->width, cw, 0) - q); else if (cs && cs->width.kind == LK_MINC) esp = c->imin;
-            if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); if (esp < 0 || cs->max_w.kind == LK_VAL) esp = rw; }
+            if (c->kind == BK_REPL) {
+                repl_size(L, c, cw, cbh, &rw, &rh); int H = cbh >= 0 && !s->flex_wrap && alinea(s, c) == AI_STRETCH && !(c->mauto & 12) && cs->height.kind == LK_AUTO && estira_flex(c, 1) && (cs->w_hay ? cs->width.kind == LK_AUTO : c->ctl == CTL_CANVAS || !wd_attr(c->node, "width")) && prop_suya(c) && rw > 0 && rh > 0 ? wmax(0, cbh - c->mt - c->mb - relv(c)) : -1;
+                if (H >= 0) { int mn, mx; lim_v(c, cbh, &mn, &mx); esp = (int)((int64_t)rw * wclamp(H, mn, mx) / rh); } else if (esp < 0 || cs->max_w.kind == LK_VAL) esp = rw;      /* SOMA_1032: el alto se sabe: el ancho, con su proporcion */
+            }
             else if (esp < 0 && altof >= 0 && cs && cs->ar_w) esp = ancho_prop(c, altof);
             else if (esp < 0 && cs && cs->ar_w && cbh >= 0 && !s->flex_wrap && alinea(s, c) == AI_STRETCH && !(c->mauto & 12)) esp = ancho_prop(c, wmax(0, cbh - c->mt - c->mb - relv(c)));
             it[i].base = cs && cs->flex_basis.kind == LK_VAL ? wmax(0, lenv(&cs->flex_basis, cw, 0) - q) : cs && (cs->flex_basis.kind == LK_FIT || cs->flex_basis.kind == LK_MINC) ? (cs->flex_basis.kind == LK_FIT ? c->imax : c->imin) : esp >= 0 ? esp : c->imax;
@@ -187,7 +200,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
                 int px = (int)((x + 128) >> 8); c->x = left + (inv ? cw - px - c->w - c->mr : px + c->ml); x += (int64_t)(c->ml + c->w + c->mr + hueco) * 256 + extra;
                 int al = alinea(s, c), h = c->h, fuera = alto - h - c->mt - c->mb; const struct wstyle *cs = estilo(c);
                 if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; coloca(L, c, h, cbh); continue; }
-                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || (cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)))) && estirable(c) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || (cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)))) && estira_flex(c, 1) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
                 c->y = yl + c->mt + (al == AI_END ? alto - h - c->mt - c->mb : al == AI_CENTER ? (alto - h - c->mt - c->mb) / 2 : al == AI_BASELINE ? asc - c->mt - (c->baseline >= 0 ? c->baseline : c->h) : 0);
                 coloca(L, c, h, cbh);
             }
@@ -198,7 +211,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
     } else {
         for (int i = 0; i < n; i++) {
             struct wbox *c = it[i].b; const struct wstyle *cs = estilo(c); int al = alinea(s, c), mn, mx, w; lim_h(c, cw, &mn, &mx); int rw = 0, rh = 0, hueco_w = wmax(0, cw - c->ml - c->mr - relh(c)), altof = alto_css(c, cbh);
-            if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); w = cs->width.kind != LK_VAL && al == AI_STRETCH && !(c->mauto & 3) && ((c->ctl == CTL_IMG && c->node && c->node->tag == WT_SVG && wd_attr(c->node, "width") == 0) || (estirable(c) && cs->width.kind != LK_FIT)) ? hueco_w : rw; }
+            if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); w = cs->width.kind != LK_VAL && al == AI_STRETCH && !(c->mauto & 3) && estira_flex(c, 0) && cs->width.kind != LK_FIT && cs->width.kind != LK_MINC ? hueco_w : rw; }
             else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, cw, 0) - (cs->box_sizing ? relh(c) : 0));
             else if (cs && cs->width.kind == LK_MINC) w = c->imin; else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
             else if (al == AI_STRETCH && !(c->mauto & 3) && !(cs && cs->width.kind == LK_FIT)) w = hueco_w; else w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hueco_w), c->imax);

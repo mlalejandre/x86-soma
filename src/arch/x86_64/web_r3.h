@@ -26,6 +26,9 @@ void web_r3_stats(uint32_t *starts, uint32_t *deaths, int64_t *last_exit, uint32
 int  web_r3_get_image(const char *src, int want_px, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax);   /* 1 = la imagen esta */
 void web_r3_image_free(void);
 void web_r3_stats2(uint32_t *frames, uint32_t *paint_last, uint32_t *paint_avg, uint32_t *frame_h, uint32_t *saves, uint32_t *save_len);
+struct vps_source;
+int  web_r3_tubo(uint32_t gen, struct vps_source *s);   /* SOMA_1032_VIDEO: el flujo de un <video> de la pagina hacia el reproductor; 0 = puesto */
+void web_r3_video(int x, int y, int w, int h, int sx, int sy, int vx, int vy, int vw, int vh, int ajuste, const uint32_t *px, int fw, int fh);
 int  web_r3_selftest(const char *url);             /* orden `webr3 <url>`: 0 = bien */
 /* llamadas al sistema del proceso (usermode.c) */
 int64_t web_r3_sys_wait(int proc_idx, int64_t ms);

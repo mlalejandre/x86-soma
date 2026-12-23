@@ -58,6 +58,7 @@ static inline uint32_t w3_heap_bytes(uint64_t free_bytes)
 #define SYS_WEB_FS    29   /* fs(0): lee el archivo cuya ruta esta en w3_state.fs_path -> longitud (datos en W3_IN_VA + W3_FILE_OFF) | <0
                             * fs(1) (SOMA_203): devuelve igual la ultima copia de cookies y almacenamiento entregada con W3P_SAVE */
 #define USER_SYS_WEB_MASK ((1u << SYS_WEB_WAIT) | (1u << SYS_WEB_POST) | (1u << SYS_WEB_FS))
+enum { W3P_MEDIO = 3 /* SOMA_1032_VIDEO: que = 3 | gen << 8; a = direccion en el monton, b = octetos (0: se acabo) -> cuantos han cabido */ };
 enum { W3P_STATE = 0, W3P_FRAME = 1, W3P_SAVE = 2 /* SOMA_203: a = direccion en el monton, b = longitud */ };
 #define W3F_FIXED 1u         /* frame_flags: la pagina tiene elementos fijos o pegajosos: el fotograma no se puede mostrar corrido */
 /* SOMA_525_CAPAS: el fotograma va en dos capas: el fondo (frame_h filas, sin fijos ni pegajosos), que se muestra corrido, y detras,
@@ -103,6 +104,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve */
     W3C_BAJA,              /* SOMA_1012: respuesta: uint32 n; los n bytes de lo que hay que guardar, via blob_va */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
+    W3C_MEDIO,             /* SOMA_1032_VIDEO: a = {gen, VPS_*, pos ms, dur ms, banderas (1 en pausa, 2 esperando datos, 4 con sonido), ancho, alto, orden (0; 1 seguir o parar; 2 saltar a a[2])}; datos = el error */
     W3C_ELEMS,             /* SOMA_1023_ELEMENTOS: respuesta: lo que se puede pulsar de lo que se ve, como texto (web_elems.inc) */
 };
 
@@ -117,6 +119,10 @@ _Static_assert(sizeof(struct w3_cmd) == 256, "w3_cmd");
 _Static_assert(W3_HEAP_VA + W3_HEAP_MAX <= W3_SURF_VA, "el monton del navegador no puede pisar su superficie");
 
 #define W3_DD_MAX 96
+/* SOMA_1032_VIDEO: como tiene que estar el reproductor (struct wp_medio_st). gen cambia con cada cosa que se pone en marcha; tipo: 0 parado, 1 url, 2 lo que
+ * llega por W3P_MEDIO. En la pagina, su sitio se pinta de W3_HUECO: ahi, y solo ahi, va la imagen, y lo que la pagina ponga encima se ve encima */
+struct w3_medio { uint32_t gen, salto; int32_t tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; };
+#define W3_HUECO 0x5A000001u
 struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t magic;
     uint32_t seq_done;                 /* ultima orden terminada */
@@ -145,6 +151,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t cl_seq, raton_no;   /* SOMA_970: la pagina se ha quedado con el raton: arrastrar no selecciona ni desplaza */
     char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: contrasena enviada (sube con cada una) */
     int32_t  media_x, media_y, media_w, media_h;   /* SOMA_832_VIDEO_EN_PAGINA: el <video> del clic (coordenadas del documento) */
+    struct w3_medio medio; char medio_url[2048];   /* SOMA_1032_VIDEO */
     char     url[4096];
     char     title[160];
     char     status[112];

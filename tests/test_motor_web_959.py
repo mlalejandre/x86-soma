@@ -165,6 +165,33 @@ if not arg or arg[0] in "1031":                             # SOMA_1031_NUCLEOS:
     for n, k in ((3, {}), (3, {"HL_GC_STRESS": "3000"}), (1, {"HL_GC_STRESS": "9000"}), (0, {"HL_GC_STRESS": "9000"})):
         o, e = con(n, B + "1031_recogida.html", "-q", "-e", "fin()", HL_GC_MIN="0", HL_GC_COMPRUEBA="1", **k); v = re.search(r"repartidas (\d+) \(distintas de en serie: (\d+)\)", e)
         di("BIEN" in o and v and v[2] == "0" and ((int(v[1]) > 0) == (n > 0)), "recogida con %d ayudantes %s: %s" % (n, k or "", v and v[0]), o[-300:] + e[-300:])
+if not arg or arg[0] in "1032":                             # SOMA_1032_VIDEO: los videos de las paginas; el reproductor lo hace el banco (sm_paso), que lee el flujo con el mismo mkv.h
+    ESP = """tipos maybe/false probably/true /false /false
+archivo loadstart durationchange resize loadedmetadata loadeddata canplay canplaythrough 6.0 160x90 rs4 ns1 p.mp4
+cajas v320x180 w160x90 x400x225 k480x270 h240x135 j106x60
+suena true play true true
+falta NotSupportedError 4 3
+sin tocar NotAllowedError
+ms open NaN
+ini Infinity
+huecos 0.1-1.1,2.1-3.1
+doble InvalidStateError
+lleno 0.1-3.1
+anda true play playing
+otra calidad 0.1-5.1
+cambia 80x46 true
+quita 1.1-5.1
+sin datos true rs1
+fin ended 6.1
+acaba true true true
+NotSupportedError
+suelta closed 0 0
+worker lenta true true
+hondo 2200
+sin fin RangeError"""
+    r = subprocess.run([str(MOTOR), B + "1032/video.html", "-q", "-t", "60000", "-f", "window.LISTO", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_MEDIO_DUR="6000", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+    o = r.stdout.strip().splitlines()
+    for k, l in enumerate(ESP.splitlines()): di(l in o, "video: " + l, "\n".join(o)[-1500:] + r.stderr[-300:] if k == 0 else next((x for x in o if x.split(" ")[0] == l.split(" ")[0]), "falta"))
 if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)

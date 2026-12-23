@@ -9,7 +9,8 @@
 #define RED_MAX_JUNTO (4u << 20)
 struct redj {
     int id; uint8_t estado, cab_lista, cab_dada, propia, cred, modo, redir, simple, espera; volatile int aborta;   /* estado: 1 en cola, 2 en marcha, 3 acabada */
-    struct wpage *p; char *url, *metodo, *cab, *tipo, *cuerpo, *ref; uint32_t cuerpo_n; char origen[160];
+    struct wpage *p; struct wjs *js; char *url, *metodo, *cab, *tipo, *cuerpo, *ref;      /* js: SOMA_1032: el worker que la pidio (0 = la pagina) */
+    uint32_t cuerpo_n; char origen[160];
     int status; char *hdrs; uint32_t hdrs_n; char *final; struct wb datos; int rc; char err[96];
 };
 static struct redj *s_red[RED_N]; static int s_red_id;
@@ -143,13 +144,13 @@ static void red_arranca(void)
 /* entrega lo que haya de j; 1 = entrego algo. Acabada y entregada, se libera. */
 static int red_entrega(struct wpage *p, int i)
 {
-    struct redj *j = s_red[i]; int hubo = 0, id = j->id;
-    if (j->cab_lista && !j->cab_dada && !(j->estado == 3 && j->rc && j->err[0] && j->aborta)) { j->cab_dada = 1; hubo = 1; wjs_red_ev(p->js, id, 1, j->status | j->propia << 16, j->hdrs ? j->hdrs : "", j->hdrs_n, j->final ? j->final : j->url); if (s_red[i] != j) return 1; }
-    if (j->cab_dada && j->datos.len) { struct wb d = j->datos; memset(&j->datos, 0, sizeof j->datos); hubo = 1; wjs_red_ev(p->js, id, 2, 0, d.p, d.len, ""); wb_free(&d); if (s_red[i] != j) return 1; }
+    struct redj *j = s_red[i]; int hubo = 0, id = j->id; struct wjs *a = j->js ? j->js : p->js;
+    if (j->cab_lista && !j->cab_dada && !(j->estado == 3 && j->rc && j->err[0] && j->aborta)) { j->cab_dada = 1; hubo = 1; wjs_red_ev(a, id, 1, j->status | j->propia << 16, j->hdrs ? j->hdrs : "", j->hdrs_n, j->final ? j->final : j->url); if (s_red[i] != j) return 1; }
+    if (j->cab_dada && j->datos.len) { struct wb d = j->datos; memset(&j->datos, 0, sizeof j->datos); hubo = 1; wjs_red_ev(a, id, 2, 0, d.p, d.len, ""); wb_free(&d); if (s_red[i] != j) return 1; }
     if (j->estado == 3 && !j->datos.len) {
         int mal = j->rc != 0 || j->aborta; char e[96]; wu_copy(e, j->err, sizeof e); s_red[i] = 0;
         if (wu_streq(e, "cors")) { char m[180]; uint32_t k = wu_copy(m, "bloqueado: el servidor no permite a esta p\303\241gina leer ", sizeof m); wu_copy(m + k, j->url, sizeof m - k); wlog(1, m); }
-        redj_free(j); wjs_red_ev(p->js, id, mal ? 4 : 3, 0, "", 0, e); hubo = 1;
+        redj_free(j); wjs_red_ev(a, id, mal ? 4 : 3, 0, "", 0, e); hubo = 1;
     }
     return hubo;
 }
@@ -169,7 +170,7 @@ static int red_pump(struct wpage *p, int solo_red)
         struct redj *j = s_red[i]; if (!j) continue;
         if (j->p && j->p != p) continue;                              /* SOMA_984: de otra pestana */
         if (!j->p || !p->js) { if (j->estado != 2) { s_red[i] = 0; redj_free(j); } else { j->aborta = 1; hay = 1; } continue; }   /* de una pagina que ya no esta */
-        if (!p->in_script && !solo_red) algo |= red_entrega(p, i);
+        if (!p->in_script && !solo_red && !(j->js && wjs_ocupado(j->js))) algo |= red_entrega(p, i);
         if (p->dead || p->nav_pending || !p->js) return 1;
         if (s_red[i]) hay = 1;
     }
@@ -192,7 +193,7 @@ static void red_olvida(struct wpage *p)                                    /* la
 #endif
 #define WS_COLA_MAX (32u << 20)
 struct wsm { struct wsm *sig; int op; uint32_t n; char d[]; };
-struct wsj { int id, estado, abierta; volatile int cierra; struct wpage *p; char *url, *protos; char origen[160], proto[80]; struct wsm *ent, **fe, *sal, **fs; uint32_t ent_n; struct wn_ws w; };   /* estado: 2 en marcha, 3 acabada */
+struct wsj { int id, estado, abierta; volatile int cierra; struct wpage *p; struct wjs *js; char *url, *protos; char origen[160], proto[80]; struct wsm *ent, **fe, *sal, **fs; uint32_t ent_n; struct wn_ws w; };   /* estado: 2 en marcha, 3 acabada */
 static struct wsj *s_ws[WS_N];
 static int wsm_pon(struct wsm ***f, int op, const char *d, uint32_t n) { struct wsm *m = (struct wsm *)kmalloc(sizeof *m + n + 1); if (!m) return 0; m->sig = 0; m->op = op; m->n = n; memcpy(m->d, d, n); m->d[n] = 0; **f = m; *f = &m->sig; return 1; }
 static void wsj_libera(struct wsj *j) { for (struct wsm *m = j->ent, *s; m; m = s) { s = m->sig; kfree(m); } for (struct wsm *m = j->sal, *s; m; m = s) { s = m->sig; kfree(m); } kfree(j->url); kfree(j->protos); kfree(j); }
@@ -212,8 +213,10 @@ static int ws_reparte(struct wpage *p, int entrega)                       /* 1 =
         if (j->p && j->p != p) continue;
         if (!j->p || !p->js) { j->cierra = 2; if (j->estado == 3) { s_ws[i] = 0; wsj_libera(j); } else if (r < 0) r = 0; continue; }
         if (r < 0) r = 0;
-        for (int k = 0; entrega && j->ent && k < 200; k++) { struct wsm *m = j->ent; j->ent = m->sig; if (!j->ent) j->fe = &j->ent; if (m->op > 11) j->ent_n -= m->n; int id = j->id; r = 1; wjs_red_ev(p->js, id, m->op, 0, m->d, m->n, ""); kfree(m); if (s_ws[i] != j || p->dead || p->nav_pending) return 1; }
-        if (entrega && j->estado == 3 && !j->ent) { int id = j->id, c = j->w.codigo | j->w.limpio << 16; char z[128]; wu_copy(z, j->w.razon, sizeof z); s_ws[i] = 0; wsj_libera(j); r = 1; wjs_red_ev(p->js, id, 14, c, "", 0, z); if (p->dead || p->nav_pending) return 1; }
+        if (j->js && wjs_ocupado(j->js)) continue;
+        struct wjs *a = j->js ? j->js : p->js;
+        for (int k = 0; entrega && j->ent && k < 200; k++) { struct wsm *m = j->ent; j->ent = m->sig; if (!j->ent) j->fe = &j->ent; if (m->op > 11) j->ent_n -= m->n; int id = j->id; r = 1; wjs_red_ev(a, id, m->op, 0, m->d, m->n, ""); kfree(m); if (s_ws[i] != j || p->dead || p->nav_pending) return 1; }
+        if (entrega && j->estado == 3 && !j->ent) { int id = j->id, c = j->w.codigo | j->w.limpio << 16; char z[128]; wu_copy(z, j->w.razon, sizeof z); s_ws[i] = 0; wsj_libera(j); r = 1; wjs_red_ev(a, id, 14, c, "", 0, z); if (p->dead || p->nav_pending) return 1; }
     }
     return r;
 }
@@ -225,7 +228,7 @@ static int host_ws(struct wpage *p, int op, int id, const struct wjs_red *q)   /
         for (i = 0; i < WS_N && s_ws[i]; i++) { }
         if (i == WS_N) { wlog(1, "WebSocket: demasiadas conexiones abiertas a la vez"); return -1; }
         struct wsj *j = (struct wsj *)kmalloc(sizeof *j); if (!j) return -1;
-        memset(j, 0, sizeof *j); j->p = p; j->id = ++s_red_id; j->fe = &j->ent; j->fs = &j->sal; j->url = sdup(q->url); j->protos = sdup(q->cab ? q->cab : ""); wn_url_origin(p->url, j->origen, sizeof j->origen); j->estado = 2;
+        memset(j, 0, sizeof *j); j->p = p; j->js = q->para; j->id = ++s_red_id; j->fe = &j->ent; j->fs = &j->sal; j->url = sdup(q->url); j->protos = sdup(q->cab ? q->cab : ""); wn_url_origin(p->url, j->origen, sizeof j->origen); j->estado = 2;
         if (!j->url || !j->protos || wdl_start(ws_trabajo, j) != 0) { wsj_libera(j); return -1; }
         s_ws[i] = j; return j->id;
 #else
@@ -239,13 +242,19 @@ static int host_ws(struct wpage *p, int op, int id, const struct wjs_red *q)   /
 }
 static int host_red(void *ud, int op, int id, const struct wjs_red *q)
 {
-    struct wpage *p = (struct wpage *)ud; int i; if (op >= 3) return host_ws(p, op, id, q);
+    struct wpage *p = (struct wpage *)ud; int i;
+    if (op == 9) {                                                       /* SOMA_1032: un worker que se cierra: lo suyo se cancela */
+        for (i = 0; i < RED_N; i++) { struct redj *j = s_red[i]; if (!j || !q->para || j->js != q->para) continue; if (j->estado == 2) { j->aborta = 1; j->p = 0; j->js = 0; } else { s_red[i] = 0; redj_free(j); } }
+        for (i = 0; i < WS_N; i++) if (s_ws[i] && q->para && s_ws[i]->js == q->para) { s_ws[i]->p = 0; s_ws[i]->js = 0; s_ws[i]->cierra = 2; }
+        return 0;
+    }
+    if (op >= 3) return host_ws(p, op, id, q);
     if (op == 0) {
         if (!wu_startsi(q->url, "http://") && !wu_startsi(q->url, "https://")) return -1;      /* data: y file: van por el camino de siempre */
         for (i = 0; i < RED_N && s_red[i]; i++) { }
         if (i == RED_N) return -1;
         struct redj *j = (struct redj *)kmalloc(sizeof *j); if (!j) return -1;
-        memset(j, 0, sizeof *j); j->p = p; j->id = ++s_red_id; j->estado = 1; j->modo = (uint8_t)q->modo; j->cred = (uint8_t)q->cred; j->redir = (uint8_t)q->redir; j->simple = (uint8_t)q->simple;
+        memset(j, 0, sizeof *j); j->p = p; j->js = q->para; j->id = ++s_red_id; j->estado = 1; j->modo = (uint8_t)q->modo; j->cred = (uint8_t)q->cred; j->redir = (uint8_t)q->redir; j->simple = (uint8_t)q->simple;
         j->url = sdup(q->url); j->metodo = sdup(q->metodo); j->cab = sdup(q->cab ? q->cab : ""); j->tipo = sdup(q->tipo ? q->tipo : "");
         for (char *c = j->url; *c; c++) if (*c == '#') { *c = 0; break; }
         if (wu_startsi(p->url, "http://") || wu_startsi(p->url, "https://")) wn_url_origin(p->url, j->origen, sizeof j->origen);

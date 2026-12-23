@@ -34,7 +34,7 @@ struct vpi {
     struct vps_source src;
     volatile int state; char err[128];
     volatile uint64_t total;
-    uint32_t mode;
+    uint32_t mode; volatile int vol; int ini_pausa;           /* SOMA_1032_VIDEO: vol: 0 a 100; ini_pausa: empieza parado */
     /* reproducir */
     uint32_t *frame, frame_px; uint32_t fw, fh, fseq; volatile int paused;
     /* extraer audio */
@@ -123,12 +123,13 @@ static void vplay_thread(void *arg)
             }
     if (!why) {
         struct vp_ctrl *c = (struct vp_ctrl *)(uintptr_t)sh.frames[0];
-        c->version = VP_VERSION; c->paused = (uint32_t)I->paused; c->mode = I->mode; c->out_max_ms = I->max_ms;
+        c->version = VP_VERSION; c->paused = (uint32_t)I->paused; c->vol = idx ? 100u : (uint32_t)I->vol; c->mode = I->mode; c->out_max_ms = I->max_ms;
         if (I->mode == VP_MODE_AUDIO) { c->out_rate = I->out_rate; c->out_from_ms = I->from_ms; }   /* SOMA_626 */
         if (I->mode == VP_MODE_CODIFICA) { c->enc_w = I->enc[0]; c->enc_h = I->enc[1]; c->enc_qp = I->enc[2]; c->enc_gop = I->enc[3]; c->enc_ach = I->enc[4]; c->enc_kbps = I->enc[5]; }
         if (I->mode == VP_MODE_FRAMES) {                       /* SOMA_622: el primer salto ya va pedido */
             c->max_w = I->max_w; c->cmd = VP_CMD_SEEK; c->cmd_arg = I->start_ms; c->cmd_seq = 1; I->want_gen = 1;
         }
+        if (I->mode == VP_MODE_PLAY && idx == 0 && I->start_ms) { c->cmd = VP_CMD_SEEK; c->cmd_arg = I->start_ms; c->cmd_seq = 1; }      /* SOMA_1032: empieza ya en su sitio */
         c->magic = VP_MAGIC;
         struct uexec_spec sp = {0}; sp.may_thr = 2;   /* SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
         /* SOMA_864_VIDEO_HILOS: hilos de calculo en los nucleos secundarios para el H.265 (llamada 32). El 2 no exige AVX2: los hilos
@@ -205,6 +206,7 @@ static void vplay_thread(void *arg)
                 }
                 c->in_end = end + (uint64_t)n; reintentos = 0;
             } else if (n == 0 && I->total && end >= I->total) { /* fin del archivo */ }
+            else if (n == -2) { feed_dead = 1; c->feed_error = 1; }      /* SOMA_1032_VIDEO: se acabo el flujo: lo que hay se ve entero y termina */
             else if (reintentos < 6 && c->state != VP_ST_START && c->state != VP_ST_LOADING) {
                 /* SOMA_897_VIDEO_ENTERO: el pendrive ocupado un momento (otra lectura, la busqueda de ROMs...) no deja el video
                  * sin datos para siempre: se vuelve a pedir, cada vez esperando mas (40 ms ... 1,3 s, unos 2,5 s en total) */
@@ -242,7 +244,7 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
     stop_i(I);
     for (int w = 0; w < 200 && I->alive > 0; ++w) thread_sleep(10);     /* el anterior suelta el audio y la memoria */
     if (I->alive > 0) { scopy(err, emax, "El reproductor anterior aun no ha terminado"); if (src->close) src->close(src->ctx); return 0; }
-    I->src = *src; I->total = 0; I->err[0] = 0; I->state = VPS_LOADING; I->fseq = 0; I->fw = I->fh = 0; I->paused = 0;
+    I->src = *src; I->total = 0; I->err[0] = 0; I->state = VPS_LOADING; I->fseq = 0; I->fw = I->fh = 0; I->paused = idx == 0 && I->ini_pausa;
     I->out_bytes = 0; I->pos_ms = I->dur_ms = 0; I->truncated = 0;
     uint32_t my = ++I->gen;
     I->alive++;
@@ -254,11 +256,13 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
     return 1;
 }
 
-int vps_start(const struct vps_source *src, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; return start_i(PL, 0, src, err, emax); }
+int vps_start(const struct vps_source *src, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; PL->vol = 100; PL->start_ms = 0; PL->ini_pausa = 0; return start_i(PL, 0, src, err, emax); }
+int vps_start_en(const struct vps_source *src, uint32_t ms, int pausa, int vol, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; PL->vol = vol < 0 ? 0 : vol > 100 ? 100 : vol; PL->start_ms = ms; PL->ini_pausa = pausa != 0; return start_i(PL, 0, src, err, emax); }      /* SOMA_1032_VIDEO */
 void vps_stop(void) { stop_i(PL); }
 int  vps_active(void) { return PL->state != VPS_IDLE; }
 uint32_t vps_gen(void) { return PL->gen; }                              /* SOMA_832_VIDEO_EN_PAGINA */
 void vps_pause(int on) { struct vp_ctrl *c = PL->ctrl; PL->paused = on ? 1 : 0; if (c) c->paused = (uint32_t)PL->paused; }
+void vps_volumen(int v) { struct vp_ctrl *c = PL->ctrl; PL->vol = v < 0 ? 0 : v > 100 ? 100 : v; if (c) c->vol = (uint32_t)PL->vol; }   /* SOMA_1032_VIDEO */
 void vps_seek(uint32_t ms) { struct vp_ctrl *c = PL->ctrl; if (!c) return; c->cmd = VP_CMD_SEEK; c->cmd_arg = ms; c->cmd_seq = c->cmd_seq + 1; }
 
 void vps_get_info(struct vps_info *o)
