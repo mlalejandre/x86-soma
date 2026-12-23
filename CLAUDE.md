@@ -720,6 +720,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1021** recorrer un `Proxy` con `for-in` pide sus claves a `js_proxy_own_keys` y sigue por `js_proxy_proto` (`collect_keys` en
   web_js_run.c). Todo lo que mire `o->pv` o `o->proto` de un objeto cualquiera tiene que apartar antes `JC_PROXY`: ahí no hay
   nada del objeto de verdad.  <!-- SOMA_1021_PROXY -->
+- **1022** para saber qué hay alrededor de donde se pulsa se sube con `wc_padre` (web_css.c), no con `n->parent`: lo que se mete en un
+  `<slot>` cuelga del slot. `wl_hit` puede devolver un `<slot>`, que no tiene caja.  <!-- SOMA_1022_RANURAS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

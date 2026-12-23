@@ -2539,7 +2539,12 @@ static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **ti
     const struct wn_apunte *a = wn_apunte_de(p, p->nav_t1 ? p->nav_t1 : p->load_t0, &i); if (!a) return 0;
     v[0] = i; v[1] = (int64_t)a->t0; v[2] = (int64_t)a->tc; v[3] = (int64_t)a->t1; v[4] = a->n; v[5] = a->estado; v[6] = a->h2; *tipo = a->tipo; *url = a->url; return 1;
 }
-static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
+static struct wnode *host_bajo(void *ud, int x, int y)   /* SOMA_963 */
+{
+    struct wpage *p = (struct wpage *)ud; ensure_layout(p); struct wnode *n = p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0;
+    if (n && !n->box && n->name && wu_streq(n->name, "slot")) { struct wnode *r = n; while (r && !wd_is_shadow_root(r)) r = r->parent; if (r) n = r->parent; }   /* SOMA_1022_RANURAS: el texto metido en una ranura es, para elementFromPoint, del componente */
+    return n;
+}
 #define CLIP_MAX_WEB (156u * 1024u)
 /* SOMA_969_EDITAR: la seleccion y las medidas de texto que pide el script (web_js_sel.inc) */
 static void caret_reset(struct wpage *p);
@@ -3333,7 +3338,7 @@ static int is_text_ctl(const struct wnode *n)
 }
 static struct wnode *focusable(struct wnode *n)
 {
-    for (; n; n = n->parent) {
+    for (; n; n = wc_padre(n)) {   /* SOMA_1022_RANURAS */
         if (n->type != WN_ELEM) continue;
         if (ctl_disabled(n)) return 0;
         switch (n->tag) {
@@ -3549,7 +3554,7 @@ static int host_clic(void *ud, struct wnode *n, int fase)
 static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
 {
     (void)px; (void)py;
-    for (struct wnode *a = n; a; a = a->parent) {
+    for (struct wnode *a = n; a; a = wc_padre(a)) {   /* SOMA_1022_RANURAS */
         if (a->type != WN_ELEM) continue;
         switch (a->tag) {
         case WT_A: if (wd_attr(a, "href")) { follow_link(p, a); return; } break;
@@ -3627,7 +3632,7 @@ int wp_hit_cursor(struct wpage *p, int px, int py)
     struct wnode *link; struct wnode *n = wl_hit(p->lay, px, py, &link, 0);
     if (!n) return WPK_NONE;
     if (link) return WPK_LINK;
-    for (struct wnode *a = n; a; a = a->parent) {
+    for (struct wnode *a = n; a; a = wc_padre(a)) {   /* SOMA_1022_RANURAS */
         if (a->type != WN_ELEM) continue;
         if (is_text_ctl(a)) return WPK_TEXT;
         { const char *ce = wd_attr(a, "contenteditable"); if (ce && !wu_strieq(ce, "false")) return WPK_TEXT; }

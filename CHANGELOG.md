@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1022_RANURAS -->
+### Los botones de las webs hechas con componentes responden también al pulsar su texto (1022)
+- **Botones que no hacían nada**: en muchas webs actuales (IKEA, por ejemplo) el botón está dentro de un componente y su texto, fuera. Pulsar justo encima de las letras no hacía nada; había que acertar en el borde.
+- **Lo mismo con los enlaces, el foco y el envío de formularios** de esos componentes, y con la forma del puntero al pasar por encima.
+- **Cómo se ha comprobado**: página de pruebas nueva con el mismo resultado que Chrome, y las 69 anteriores bien.
+- Detalle: `docs/PARCHE_1022_RANURAS.md`.
+
 <!-- SOMA_1021_PROXY -->
 ### El buscador de Wikipedia vuelve a buscar lo que se escribe (1021)
 - **Buscar en la cabecera de Wikipedia**: llevaba a una página de búsqueda vacía. Ahora abre el artículo o los resultados.

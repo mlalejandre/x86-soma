@@ -3,7 +3,7 @@
  * Antes la pagina solo se enteraba del clic, ya terminado. Ahora recibe cada cosa cuando pasa: moverse, pulsar, soltar, la rueda y salir de la
  * ventana, en el orden de los navegadores (pointer* antes que mouse*, out/leave/over/enter al cambiar de elemento), con los botones pulsados y
  * con captura (setPointerCapture). Con eso funcionan deslizadores, mapas, dibujo a mano, menus que se abren al pasar y arrastrar tarjetas. */
-static struct wnode *rat_elem(struct wnode *n) { while (n && n->type != WN_ELEM) n = n->parent; return n; }
+static struct wnode *rat_elem(struct wnode *n) { while (n && n->type != WN_ELEM) n = wc_padre(n); return n; }   /* SOMA_1022_RANURAS */
 static struct wnode *rat_hit(struct wpage *p, int px, int py)          /* bajo el contenido sigue estando <html>, como en los navegadores */
 {
     struct wnode *n = rat_elem(wl_hit(p->lay, px, py, 0, 0)); return n || !p->doc ? n : p->doc->html;

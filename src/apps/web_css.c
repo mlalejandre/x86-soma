@@ -3233,6 +3233,14 @@ static const struct wnode *slot_for(const struct wnode *h, const struct wnode *n
     }
     return 0;
 }
+/* SOMA_1022_RANURAS: el padre en lo que se ve: lo que se mete en un <slot> cuelga del slot, y no del componente. Para saber que hay alrededor de
+ * donde se pulsa (un <button> dentro del componente con su texto fuera); de la sombra se sale al componente, que ya es el parent de su raiz */
+struct wnode *wc_padre(const struct wnode *n)
+{
+    if (!n || !n->parent) return 0;
+    if (n->parent->type == WN_ELEM && n->parent->shadow && n != n->parent->shadow) { const struct wnode *z = slot_for(n->parent, n); if (z) return (struct wnode *)(uintptr_t)z; }
+    return n->parent;
+}
 void wc_vista(struct wcss *c, int vw, int vh) { if (c) { c->vw = vw; c->vh = vh; } }
 int g_inc_no; uint32_t g_inc_n, g_inc_pasadas[2], g_inc_porque[16];                         /* SOMA_994: para comprobar y medir */
 void wc_inc_pide(struct wcss *c) { if (c) c->inc_si = 1; }

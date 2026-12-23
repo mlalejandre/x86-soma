@@ -168,6 +168,7 @@ struct wstyle {
 
 /* SOMA_978: isolation, mix-blend-mode, will-change, contain, filter, backdrop-filter, perspective, clip-path y mask. Los de ATRAPA contienen a los fijos y absolutos de dentro */
 enum { AISLA_ISOL = 1, AISLA_MEZCLA = 2, AISLA_VA = 4, AISLA_VAT = 8, AISLA_CONT = 16, AISLA_FILTRO = 32, AISLA_FFONDO = 64, AISLA_PERSP = 128, AISLA_RECORTE = 256, AISLA_MASC = 512, AISLA_ATRAPA = AISLA_VAT | AISLA_CONT | AISLA_FILTRO | AISLA_FFONDO | AISLA_PERSP };
+struct wnode *wc_padre(const struct wnode *n);   /* SOMA_1022_RANURAS */
 extern uint32_t wc_est_gen;   /* cambia cada vez que se calcula o se anima un estilo */
 /* SOMA_978: n no puede recibir ni clic ni foco: inert, o hay un <dialog> modal abierto y esta fuera */
 static inline int wl_inerte(const struct wdoc *d, const struct wnode *n)

@@ -1016,6 +1016,7 @@ las webs que solo hablan TLS 1.2 (El Mundo, Marca, Expansión…) ya abren, con 
 las webs muestran su versión de escritorio y no la de móvil táctil (1019); ver `docs/PARCHE_1019_PORTADAS.md`.  <!-- SOMA_1019_PORTADAS -->
 `docs/NAVEGADOR_SIGUE.md` dice qué va, qué falta y cómo seguir con el navegador (1020); ver `docs/PARCHE_1020_RELEVO.md`.  <!-- SOMA_1020_RELEVO -->
 el buscador de la cabecera de Wikipedia, y los campos de las webs hechas con Vue, envían lo escrito (1021); ver `docs/PARCHE_1021_PROXY.md`.  <!-- SOMA_1021_PROXY -->
+los botones y enlaces hechos con componentes web responden al pulsar su texto (1022); ver `docs/PARCHE_1022_RANURAS.md`.  <!-- SOMA_1022_RANURAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

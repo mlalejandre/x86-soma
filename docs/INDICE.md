@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-835 documentos.
+836 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1022 | [los botones de las webs hechas con componentes responden también al pulsar su texto](PARCHE_1022_RANURAS.md) |
 | 1021 | [el buscador de Wikipedia vuelve a buscar lo que se escribe](PARCHE_1021_PROXY.md) |
 | 1020 | [el navegador queda listo para seguir en otra sesión: estado, pendientes y herramientas, todo en el repositorio](PARCHE_1020_RELEVO.md) |
 | 1019 | [las webs dejan de tomar el equipo por un móvil táctil, y las portadas de los diarios salen bien colocadas](PARCHE_1019_PORTADAS.md) |

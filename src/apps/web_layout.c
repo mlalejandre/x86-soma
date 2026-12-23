@@ -2771,7 +2771,7 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
         for (int i = b->nitems - 1; i >= 0; i--) { struct wii *it = &b->items[i]; if ((it->type == II_ATOM || it->type == II_FLOAT) && it->box && !it->box->ci && (r = hit_box(L, it->box, px, py, x, y, bo, depth + 1))) return r; }
         for (int i = b->nfrags - 1; i >= 0; i--) {
             const struct wfrag *f = &b->frags[i];
-            if (px >= x + f->x && px < x + f->x + f->w && py >= y + f->y - f->asc && py < y + f->y + f->dsc && ptr_ok(f->node)) { if (bo) *bo = b; return f->node && f->node->type == WN_TEXT ? f->node->parent : f->node; }
+            if (px >= x + f->x && px < x + f->x + f->w && py >= y + f->y - f->asc && py < y + f->y + f->dsc && ptr_ok(f->node)) { if (bo) *bo = b; return f->node && f->node->type == WN_TEXT ? wc_padre(f->node) : f->node; }   /* SOMA_1022_RANURAS: el texto de una ranura es de la ranura */
         }
     }
     {   /* los del flujo, del ultimo al primero: primero los flotantes */
@@ -2832,7 +2832,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
     orden_haz(L); L->hit_vt = L->scroll_y; L->hit_vb = L->scroll_y + (L->vista_h ? L->vista_h : L->vh);
     struct wnode *n = hit_box(L, L->root, px, py, 0, 0, boxout, 0);
     while (n && (n->flags & WNF_PSEUDO)) n = n->parent;   /* SOMA_188: clic en ::before/::after = clic en el elemento */
-    if (n && link) { for (struct wnode *p = n; p; p = p->parent) if (p->type == WN_ELEM && p->tag == WT_A && wd_attr(p, "href")) { *link = p; break; } }
+    if (n && link) { for (struct wnode *p = n; p; p = wc_padre(p)) if (p->type == WN_ELEM && p->tag == WT_A && wd_attr(p, "href")) { *link = p; break; } }
     return n;
 }
 static int node_within(const struct wnode *a, const struct wnode *n, const struct wnode *stop)

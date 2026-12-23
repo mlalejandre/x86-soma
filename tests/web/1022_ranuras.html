@@ -1,0 +1,25 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>1022 ranuras</title><script src="comun.js"></script>
+<style>body{margin:0;font:16px/20px Arial}.c{position:absolute;left:20px;width:200px;height:30px}</style></head><body>
+<div class="c" id="h1" style="top:10px">Aceptar <b id="b1">todas</b></div>
+<div class="c" id="h2" style="top:50px">Al ancla</div>
+<div class="c" id="h3" style="top:90px"><span id="s3">Con foco</span></div>
+<div class="c" id="h4" style="top:130px"><span slot="t" id="s4">Titulo</span>sin ranura</div>
+<div class="c" id="h5" style="top:170px"><i id="i5">Enviar</i></div>
+<script>
+/* componentes cuyo boton esta dentro (en la sombra) y su texto fuera, como los de IKEA */
+var V = [], S = {};
+function C(id, html) { S[id] = document.getElementById(id).attachShadow({ mode: 'open' }); S[id].innerHTML = '<style>button,a{display:block;padding:0;border:0;font:inherit;width:200px;height:30px;text-align:left}</style>' + html; return S[id]; }
+C('h1', '<button id="q"><span><slot></slot></span></button>').getElementById('q').addEventListener('click', function (e) { V.push('boton:' + (e.target.id || e.target.tagName)); });
+document.getElementById('h1').addEventListener('click', function (e) { V.push('anfitrion:' + e.target.id); });
+C('h2', '<a href="#ancla"><slot></slot></a>');
+C('h3', '<button id="q"><slot></slot></button>');
+C('h4', '<button id="q"><slot name="t"></slot></button>').getElementById('q').addEventListener('click', function () { V.push('h4'); });
+C('h5', '<form><button id="q"><slot></slot></button></form>').querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); V.push('envio'); });
+A('un clic en el texto suelto llega al boton de dentro', async function () { V = []; await ORDEN('c 40 25'); IG('texto suelto', V.join(), 'boton:SLOT,anfitrion:h1'); });
+A('y en un elemento que se le mete', async function () { V = []; var r = document.getElementById('b1').getBoundingClientRect(); await ORDEN('c ' + Math.round(r.x + 8) + ' ' + Math.round(r.y + 8)); IG('elemento', V.join(), 'boton:b1,anfitrion:b1'); });
+A('un enlace de dentro se sigue', async function () { await ORDEN('c 40 65'); IG('enlace', location.hash, '#ancla'); });
+A('el foco va al boton de dentro', async function () { await ORDEN('c 40 105'); IG('foco dentro', S.h3.activeElement && S.h3.activeElement.id, 'q'); });
+A('una ranura con nombre', async function () { V = []; await ORDEN('c 40 145'); IG('con nombre', V.join(), 'h4'); });
+A('el boton de dentro envia su formulario', async function () { V = []; await ORDEN('c 40 185'); IG('envio', V.join(), 'envio'); });
+A('elementFromPoint da el componente, no lo de dentro', async function () { IG('de punto', document.elementFromPoint(40, 25).id, 'h1'); IG('de punto dentro', S.h1.elementFromPoint(40, 25).tagName, 'DIV'); });
+</script></body></html>
