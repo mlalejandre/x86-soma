@@ -226,7 +226,8 @@ static void corre(uint64_t ms)
 {
     if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
-    while (mono() < fin) { int n = wp_tick(P, web_now_ms()); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+    static int s_pau = -1; if (s_pau < 0) { const char *e = getenv("BANCO_PAUSAS"); s_pau = e ? atoi(e) : 0; }      /* SOMA_1005: cada turno de mas de tantos ms: cuando y cuanto */
+    while (mono() < fin) { uint64_t tp = mono(); int n = wp_tick(P, web_now_ms()); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
 /* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
  * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */

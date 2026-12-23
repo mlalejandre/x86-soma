@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1004_CIERRES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1005_HOJAS -->
+### Las webs que cargan sus estilos desde un script ya no se quedan paradas en «Descargando hojas de estilo» (1005)
+- **La página ya no se para a esperar una hoja de estilo que ha pedido un script.** YouTube mete así una tras otra y se quedaba en «Descargando hojas de estilo…» sin atender nada. Ahora llegan por detrás, y mientras tanto la página sigue: scripts, animaciones y dedo o ratón. Es lo que hacen Chrome y Safari.
+- Si una hoja no llega, el script se entera (`error`); antes lo esperaba para siempre.
+- `<style>`, `preload` y `prefetch` avisan también cuando están listos. Muchas webs cargan sus estilos así.
+- El banco de pruebas puede decir ahora cuánto dura cada parón de la página, para ir quitándolos.
+- **Cómo se ha comprobado**: página de pruebas nueva con hojas que tardan, que fallan y que se cruzan; mismo resultado que Chrome.
+- Detalle: `docs/PARCHE_1005_HOJAS.md`.
+
+<!-- SOMA_1004_CIERRES -->
 ### El navegador ya no se cierra solo en webs con mucho CSS, y se para menos a recoger memoria (1004)
 - **Mucho CSS cerraba el navegador.** Cada página tenía 64 MB fijos para su contenido y sus reglas. renfe.com los llenaba en cinco segundos y el siguiente elemento se quedaba sin estilo. Ahora el tope va con la memoria del equipo (hasta 768 MB), cada regla ocupa la mitad y, si aun así no cabe, se pinta mal pero no se cierra.
 - **`innerHTML` en un título con otro título dentro** dejaba vacía la lista de elementos abiertos y se leía memoria ajena (apple.com).

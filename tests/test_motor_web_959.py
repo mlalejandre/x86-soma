@@ -78,6 +78,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self._r(200, b.encode(), Content_Type="text/javascript")
         if u.path == "/modveces": b = json.dumps(H.veces).encode(); H.veces = {}; return self._r(200, b, Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/foto": time.sleep(float(q.get("s", .4))); return self._r(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), Content_Type="image/gif")   # SOMA_1001
+        if u.path == "/hoja": time.sleep(float(q.get("s", .6))); return self._r(200, b"#q{width:%dpx}" % int(q.get("w", 77)), Content_Type="text/css", Cache_Control="no-store")   # SOMA_1005
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)

@@ -1,0 +1,14 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>1005</title><script src="comun.js"></script>
+<body><div id="q">a</div><script>
+function L(h, rel, as) { var l = document.createElement('link'); l.rel = rel || 'stylesheet'; if (as) l.as = as; l.href = h; var p = new Promise(function (r) { l.onload = function () { r('load'); }; l.onerror = function () { r('error'); }; }); document.head.appendChild(l); return p.then(function (x) { return [x, !!l.sheet]; }); }
+var q = document.getElementById('q');
+A('una hoja metida por un script no para la pagina', async function () {
+  var antes = q.offsetWidth, n = 0, sigue = true, max = 0, u = performance.now(); (function f() { var t = performance.now(); if (t - u > max) max = t - u; u = t; n++; if (sigue) setTimeout(f, 10); })();
+  var p = L('/hoja?w=77&s=.7'); IG('medir no la espera', q.offsetWidth, antes); IG('y al llegar', await p, ['load', true]); sigue = false; IG('se aplica', q.offsetWidth, 77); T('entretanto ha seguido (' + n + ', ' + Math.round(max) + ' ms)', n > 15 && max < 400);
+});
+A('la que falla, avisa', async function () { IG('404', (await L('noexiste_1005.css'))[0], 'error'); });
+A('data:', async function () { IG('data', await L('data:text/css,%23q{height:44px}'), ['load', true]); IG('alto', q.offsetHeight, 44); });
+A('style avisa', async function () { var s = document.createElement('style'), p = new Promise(function (r) { s.onload = function () { r('si'); }; }); s.textContent = '#q{color:rgb(1,2,3)}'; document.head.append(s); IG('load', await p, 'si'); IG('color', getComputedStyle(q).color, 'rgb(1, 2, 3)'); });
+A('preload avisa', async function () { IG('preload', (await L('/hoja?w=5&s=0', 'preload', 'style'))[0], 'load'); IG('y no se aplica', q.offsetWidth, 77); });
+A('dos a la vez, en su orden', async function () { var a = L('/hoja?w=90&s=.3'), b = L('/hoja?w=91&s=0'); await b; await a; IG('gana la de detras', q.offsetWidth, 91); });
+</script>

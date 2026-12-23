@@ -1446,12 +1446,30 @@ static int css_take(struct wpage *p, struct wnode *n, const char *url, const cha
     if (j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300) {
         to_utf8(&j->rs, 0);
         add_sheet_text(p, j->rs.body, j->rs.len, media, j->rs.final_url[0] ? j->rs.final_url : url);
-    } else { char m[160] = "CSS no disponible: "; wu_copy(m + 19, url, sizeof m - 19); wlog(1, m); }
+    } else { char m[160] = "CSS no disponible: "; wu_copy(m + 19, url, sizeof m - 19); wlog(1, m); n->f2 |= F2_FALLA; }
     css_job_free(j);
     css_prefetch(p);                                                /* hueco libre: la siguiente */
     return 1;
 }
+/* SOMA_1005_FLUIDO: 1 = las hojas que faltan ya han llegado y ponerlas no hara esperar a nadie. Si no, quedan pedidas y la pagina sigue mientras: antes, una
+ * hoja metida por un script paraba la pagina entera hasta que llegaba */
+static int css_listas(struct wpage *p)
+{
+    if (!p->doc || p->stop) return 1;
+    css_prefetch(p); int seen = 0;
+    for (struct wnode *n = p->doc->root; n && seen < 30; n = wd_walk_next(n, 0)) {
+        if (!css_link_wanted(n)) continue;
+        const char *href = wd_attr(n, "href"); if (!href || !*href) continue;
+        seen++; struct cssjob *j = css_job_of(p, n); char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
+        if (!j) { if (wdl_live() && (wu_startsi(u, "http://") || wu_startsi(u, "https://"))) return 0; continue; }      /* sin hueco todavia */
+        if (!j->done && wu_streq(j->url, u)) return 0;
+    }
+    return 1;
+}
 static void css_jobs_release(struct wpage *p) { for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->p == p) { if (j->done) css_job_free(j); else j->orphan = 1; } } }
+#else
+#define css_listas(p) 1
+#define wdl_pump() ((void)0)
 #endif
 #include "web_hojas.inc"   /* SOMA_986_AMBITOS */
 static void scan_styles(struct wpage *p, int allow_net)
@@ -2398,9 +2416,11 @@ static int img_events(struct wpage *p, uint64_t now)
     if (p->gen != p->link_ev_gen || (p->link_ev_pend && now - p->link_ev_t >= 250)) {   /* (la hoja se pide en otra pasada: se vuelve a mirar) */
         p->link_ev_gen = p->gen; p->link_ev_t = now; p->link_ev_pend = 0;
         for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) {
-            if (n->type != WN_ELEM || n->tag != WT_LINK || (n->flags & WNF_IMGEV)) continue;
+            if (n->type != WN_ELEM || (n->tag != WT_LINK && n->tag != WT_STYLE) || (n->flags & WNF_IMGEV)) continue;
+            /* SOMA_1005: tambien <style>, y los avisos de lo que la pagina pide por adelantado (preload, prefetch): hay quien espera su load */
+            if (n->tag == WT_LINK && wd_attr(n, "href") && !css_deferida348(n)) { const char *re = wd_attr(n, "rel"); if (rel_has(re, "preload") || rel_has(re, "prefetch") || rel_has(re, "modulepreload")) { n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, "load", 0, 0, 0, 0, 0); fired = 1; continue; } }
             if (n->sel != 7) { if (rel_has(wd_attr(n, "rel"), "stylesheet") && n->parent) p->link_ev_pend = 1; continue; }
-            n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, "load", 0, 0, 0, 0, 0); fired = 1;
+            n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, n->tag == WT_LINK && (n->f2 & F2_FALLA) ? "error" : "load", 0, 0, 0, 0, 0); fired = 1;
         }
     }
     return fired;
@@ -2684,7 +2704,7 @@ static int carga_falta(struct wpage *p, uint64_t now)
 {
     if (p->stop || now >= p->carga_lim) return 0;
 #if defined(SOMA_DL)
-    if (p->img_pending - p->img_waiting > 0 || p->dynq_n > 0 || dl_busy(p)) return 1;
+    if (p->img_pending - p->img_waiting > 0 || p->dynq_n > 0 || p->styles_pending || dl_busy(p)) return 1;
 #endif
     return 0;
 }
@@ -2692,7 +2712,7 @@ static void carga_mira(struct wpage *p, uint64_t now)
 {
     if (!p->carga_lim || carga_falta(p, now)) return;
     p->carga_lim = 0; fire_load(p); if (p->dead || p->nav_pending || !p->doc) return;
-    if (p->need_style || p->styles_pending) relayout(p, 1);
+    if (p->need_style || p->styles_pending) relayout(p, css_listas(p));
 }
 
 /* ------------------------------------------------------------ paginas generadas */
@@ -2800,9 +2820,9 @@ static void scripts_finish(struct wpage *p)
 {
     /* SOMA_152_WEB_FLUIDO: antes se maquetaba la pagina entera dos veces mas aunque los scripts no hubieran tocado
      * nada. Solo se vuelve a maquetar si el DOM/estilos cambiaron (touch -> need_style) o faltan hojas por cargar. */
-    if (p->stop == 0) { if (p->need_style || p->styles_pending) relayout(p, 1); if (p->js) { wjs_fire_load(p->js, 1); p->carga_lim = web_now_ms() + CARGA_MAX; if (p->need_style || p->styles_pending) relayout(p, 1); } }
+    if (p->stop == 0) { if (p->need_style || p->styles_pending) relayout(p, css_listas(p)); if (p->js) { wjs_fire_load(p->js, 1); p->carga_lim = web_now_ms() + CARGA_MAX; if (p->need_style || p->styles_pending) relayout(p, css_listas(p)); } }
     if (p->js && p->doc && !p->dead && !p->nav_pending) carga_mira(p, web_now_ms());
-    p->forced = 0; if (p->need_style || p->styles_pending) relayout(p, 1);
+    p->forced = 0; if (p->need_style || p->styles_pending) relayout(p, css_listas(p));
     apply_autofocus(p); p->af_until = web_now_ms() + 10000; p->user_acted = 0;
     p->an_nueva = p->an_vivas = 1;   /* SOMA_964: las animaciones que ya habia avisan ahora de que empezaron */
     update_title(p);
@@ -3692,7 +3712,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         if (t >= 0 && t < next) next = t;
         if (p->nav_pending) { flush_nav(p); return 1; }
     }
-    if (!scripting && p->doc && p->styles_pending) { p->styles_pending = 0; relayout(p, 1); }
+    if (!scripting && p->doc && p->styles_pending) { if (css_listas(p)) { p->styles_pending = 0; relayout(p, 1); } else { wdl_pump(); if (next > 4) next = 4; } }
     if (!scripting && p->doc && p->js && !p->in_script && !p->oculta) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
     uint32_t gap = 16; if (p->layout_dur * 3 > gap) gap = p->layout_dur * 3;
     if (scripting) { }                                            /* SOMA_152B: se maqueta al acabar los scripts */

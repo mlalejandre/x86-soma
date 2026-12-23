@@ -665,6 +665,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   compartida (`o->fo`): se miran con `js_pos`/`js_ve` y se cambian de atributos con `js_flags`, nunca escribiendo en la forma.
   `struct jn` comparte sitio entre `c`/`p` y entre `d`/`num`. Quien guarde un `wnode` entre dos turnos lo apunta en
   `mem_protege`.  <!-- SOMA_1004_CIERRES -->
+- **1005** las hojas que mete un script (insertadas después de leer el documento) se piden en segundo plano y no frenan ni los
+  scripts ni las medidas; solo las del HTML bloquean el primer pintado. Todo `<link>` y `<style>` acaba en `load` o `error`.
+  <!-- SOMA_1005_HOJAS -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

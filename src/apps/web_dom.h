@@ -38,6 +38,7 @@ enum wtag {
 /* SOMA_972: mas estado de un elemento (f2) */
 #define F2_ACTIVO    1      /* :active */
 #define F2_HOJA      32768  /* SOMA_1003: <style> con las reglas puestas por un script (insertRule): valen esas y no su texto */
+#define F2_FALLA     2      /* SOMA_1005: <link>: su hoja no ha llegado */
 #define F2_MALO      2      /* setCustomValidity con mensaje */
 #define F2_TOCADO    4      /* el usuario lo ha cambiado (:user-invalid) */
 #define F2_POP       8      /* popover abierto */
