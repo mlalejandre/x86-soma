@@ -30,6 +30,8 @@ ck(arb not in el("src/apps/fop.c"), "las que recorren el arbol, no")
 ck(arb in el("src/apps/fop.c", recorren=True), "y si se piden, si")
 ck(el("tests/test_vmm.c") == [vmm], "la propia prueba")
 ck(c.motivo(["python3 tests/test_vmm.py"], ["Makefile"], ["tests/test_vmm"]) == "Makefile", "una linea nueva del Makefile elige su prueba")
+js = ["make --no-print-directory pruebas-js"]; fz = ["make --no-print-directory fuzz-js FUZZ_ITERS=400"]                 # SOMA_1020
+ck([g for g, _ in c.elige([js, fz, py], ["src/apps/web_js_dom.c"])] == [js, fz], "por lo que ejecuta un `make objetivo`")
 mk = (R / "Makefile").read_text(encoding="utf-8")
 ck(c.motivo(["python3 tests/test_copias_933.py"], ["Makefile"], [c.SUELTO]) == "Makefile", "una linea suelta del Makefile elige las pruebas que lo leen (956)")
 ck(c.motivo(["python3 tests/test_copias_933.py"], ["Makefile"], ["tests/test_otra"]) is None, "y una receta de prueba nueva, no")

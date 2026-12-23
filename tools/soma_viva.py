@@ -182,7 +182,7 @@ def arranca(a):
     (D / "cmds.txt").write_text(a.cmds); (D / "llave").write_text("llave"); (D / "pendrive").write_text(str(a.pendrive or ""))
     q = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm", "-accel", "tcg", "-m", a.memoria, "-smp", str(a.nucleos), "-cpu", a.cpu, "-cdrom", a.iso, "-boot", "d", "-no-reboot",
          "-vga", "none", "-device", "VGA,edid=on,xres=1920,yres=1080,vgamem_mb=16",
-         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0", "-fw_cfg", "name=opt/soma/sin_asistente,string=1",
+         "-netdev", "user,id=n0" + (",net=" + a.red if a.red else ""), "-device", "virtio-net-pci,netdev=n0", "-fw_cfg", "name=opt/soma/sin_asistente,string=1",
          "-fw_cfg", f"name=opt/soma/cmds,file={D / 'cmds.txt'}", "-serial", f"file:{D / 'serie.txt'}", "-display", "none",
          "-qmp", f"unix:{D / 'qmp.sock'},server,nowait"] + (["-drive", f"file={disco},format=raw,if=virtio"] if not a.pendrive else []) + (["-device", "qemu-xhci,id=x", "-drive", f"if=none,id=pen,file={a.pendrive},format=raw", "-device", "usb-storage,bus=x.0,drive=pen,id=llave"] if a.pendrive else []) + a.extra.split()
     p = subprocess.Popen(q, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(D / "qemu.err", "w"), start_new_session=True)
@@ -199,7 +199,7 @@ def arranca(a):
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="que", required=True)
     s = sp.add_parser("arranca"); s.add_argument("--iso", default=str(RAIZ / "build/soma.iso")); s.add_argument("--disco"); s.add_argument("--sigue", action="store_true", help="con el disco de la vez anterior")
-    s.add_argument("--cpu", default="qemu64,vendor=GenuineIntel"); s.add_argument("--nucleos", type=int, default=2); s.add_argument("--memoria", default="2G")
+    s.add_argument("--cpu", default="qemu64,vendor=GenuineIntel"); s.add_argument("--nucleos", type=int, default=2); s.add_argument("--memoria", default="2G"); s.add_argument("--red", default="", help="red de QEMU: 10.0.3.0/24 para que el navegador use su TLS y no la pasarela")
     s.add_argument("--cmds", default="@6000;echo listo"); s.add_argument("--extra", default=""); s.add_argument("--tras", type=int, default=-1, metavar="N", help="listo tras N ordenes de --cmds (por defecto, todas)"); s.add_argument("--pendrive")
     s = sp.add_parser("pendrive"); s.add_argument("carpeta"); s.add_argument("img")
     s = sp.add_parser("hace"); s.add_argument("guion"); s = sp.add_parser("serie"); s.add_argument("n", nargs="?", type=int, default=30); sp.add_parser("para")

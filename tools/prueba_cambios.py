@@ -73,9 +73,23 @@ def lineas_makefile(ref):
 SUELTO = 'Makefile (fuera de las recetas de pruebas)'               # SOMA_956_PRUEBAS_AL_DIA
 
 
+_metas = {}
+
+
+def dentro(orden):
+    """SOMA_1020: lo que ejecutan los `make objetivo` de una orden: pruebas-js y fuzz-js no nombran en la receta ningun archivo del
+    navegador, y por eso no se elegian al cambiarlo"""
+    r = []
+    for l in re.findall(r'\bmake\b([^;&|\n]*)', orden):
+        for m in re.findall(r'(?<![\w=/.-])[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?![\w=/.])', l):
+            if m not in _metas: _metas[m] = subprocess.run(['make', '-n', '--no-print-directory', m], cwd=RAIZ, capture_output=True, text=True).stdout
+            r.append(_metas[m])
+    return '\n'.join(r)
+
+
 def motivo(grupo, archivos, mk=()):
     """por que hay que pasar este grupo (None: no le afecta)"""
-    orden = '\n'.join(grupo)
+    orden = '\n'.join(grupo); orden += '\n' + dentro(orden)
     rutas = set(RUTA.findall(orden))
     nombres = {os.path.basename(a): a for a in archivos if a != 'Makefile' and '/' in a and a != 'docs/INDICE.md'}   # README.md... : solo por su ruta
     for r in rutas:

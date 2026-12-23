@@ -1,5 +1,7 @@
 # Navegador web de SOMA (parche 025)
 
+> Este archivo cuenta los primeros parches. Lo que admite hoy el navegador y cómo seguir: [`NAVEGADOR_SIGUE.md`](NAVEGADOR_SIGUE.md).
+
 Sustituye al visor HTML anterior por un navegador con motor propio, escrito en C freestanding
 (sin libc, sin FPU: la aritmética de JavaScript usa coma flotante por software), válido para
 `ARCH=x86_64` y `ARCH=aarch64`.

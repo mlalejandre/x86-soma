@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1019_PORTADAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1020_RELEVO -->
+### El navegador queda listo para seguir en otra sesión: estado, pendientes y herramientas, todo en el repositorio (1020)
+- **Para continuar otro día**: el documento nuevo dice qué webs van, qué falta por orden de provecho y qué permisos has dado. Trae la frase que hay que pegar para seguir por ahí.
+- **Herramientas**: las que comparan una web en SOMA y en Chrome, y la que deja a SOMA abrir webs de verdad en la máquina virtual, solo existían en esta sesión. Ahora están en el repositorio.
+- **Comprobaciones de cada parche**: se saltaban dos pruebas de JavaScript al cambiar el navegador, y por ahí se colaron dos fallos. Ya las pasan.
+- **No cambia nada de SOMA**: solo documentos, herramientas y pruebas.
+- **Cómo se ha comprobado**: la elección de pruebas, con un caso nuevo; las herramientas, usándolas con webs de verdad.
+- Detalle: `docs/PARCHE_1020_RELEVO.md`.
+
+<!-- SOMA_1019_PORTADAS -->
 ### Las webs dejan de tomar el equipo por un móvil táctil, y las portadas de los diarios salen bien colocadas (1019)
 - **Versión de móvil por error**: SOMA decía tener eventos táctiles sin tener pantalla táctil, y muchas webs elegían su versión de móvil. Se veía en la tira de cotizaciones de Expansión.
 - **Piezas que no aparecían**: el carrusel de cotizaciones de Expansión no cargaba, por un método que se llama `import`. Lo usa una biblioteca muy extendida (Polymer).

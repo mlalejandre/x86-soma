@@ -713,6 +713,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   escritorio. En un módulo, `import(...) {` es un método con ese nombre, no una carga. `getComputedStyle` da los márgenes,
   rellenos y `top/left/right/bottom` ya calculados (`lado1019`, `borde1019`). `start` y `end` de `justify-content` van aparte
   (`JC_INI`, `JC_FIN`): no se invierten con `*-reverse`.  <!-- SOMA_1019_PORTADAS -->
+- **1020** para seguir con el navegador, leer antes `docs/NAVEGADOR_SIGUE.md` (estado, pendientes por orden, herramientas y
+  permisos en archivos protegidos). Para ver qué falla en una web, `tools/banco_web/frente_a_chrome.sh`; para abrirlas en QEMU
+  desde una sesión, `tools/banco_web/red_sesion.py`. `--cambios` elige también las pruebas que se lanzan con `make objetivo`.
+  Al cerrar una tanda, `make ci-rapido`, `sbx-check` y `soak-check` sobre una copia limpia.  <!-- SOMA_1020_RELEVO -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

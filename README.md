@@ -1014,6 +1014,7 @@ colocar imágenes muy anidadas ya no agota la memoria de trabajo del hilo (1016)
 la prueba de fugas distingue mejor una caché de una fuga de verdad (1017); ver `docs/PARCHE_1017_PRUEBALARGA.md`.  <!-- SOMA_1017_PRUEBALARGA -->
 las webs que solo hablan TLS 1.2 (El Mundo, Marca, Expansión…) ya abren, con el certificado comprobado igual (1018); ver `docs/PARCHE_1018_TLS12.md`.  <!-- SOMA_1018_TLS12 -->
 las webs muestran su versión de escritorio y no la de móvil táctil (1019); ver `docs/PARCHE_1019_PORTADAS.md`.  <!-- SOMA_1019_PORTADAS -->
+`docs/NAVEGADOR_SIGUE.md` dice qué va, qué falta y cómo seguir con el navegador (1020); ver `docs/PARCHE_1020_RELEVO.md`.  <!-- SOMA_1020_RELEVO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
