@@ -1008,6 +1008,7 @@ Instagram, Facebook, Threads, X y el reproductor web de Spotify se ven como en C
 canvas con sombras, filtros, tramas, todos los modos de mezcla y JPEG; direcciones `blob:` en imágenes, hojas de estilo y marcos (1011); ver `docs/PARCHE_1011_LIENZO.md`.  <!-- SOMA_1011_LIENZO -->
 enlaces con `download`, archivos hechos por la propia página y adjuntos, a la carpeta Descargas (1012); ver `docs/PARCHE_1012_BAJAR.md`.  <!-- SOMA_1012_BAJAR -->
 tablas que nunca se salen de su sitio, botones con el texto en medio, iconos a la medida de su caja (1013); ver `docs/PARCHE_1013_MEDIDAS.md`.  <!-- SOMA_1013_MEDIDAS -->
+el motor de JavaScript suelto (`jsrun`) vuelve a tener `FontFace` (1014); ver `docs/PARCHE_1014_PRUEBASJS.md`.  <!-- SOMA_1014_PRUEBASJS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

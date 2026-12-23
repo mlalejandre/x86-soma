@@ -127,7 +127,7 @@ f(2, 3).then(function (v) { r.push(v); print(r.join()); });
 FINJS
 caso "AsyncFunction" 0 "false,AsyncFunction,true,[object AsyncFunction],function,true,undefined,5" 'af531.js'
 # SOMA_526_CANVAS: el canvas 2D pinta de verdad (relleno, arco con alfa, trazo, borrado, degradado, giro, putImageData,
-# Path2D con datos SVG, isPointInPath y canvas.width que lo borra). Pixeles leidos con getImageData, como en Chrome.
+# Path2D con datos SVG, isPointInPath y canvas.width que lo borra). Pixeles leidos con getImageData, como en Chrome (SOMA_1014: el degradado, tambien al bit).
 cat > "$WS/cv526.js" <<'FINJS'
 var c = document.createElement('canvas'); c.width = 100; c.height = 50; var x = c.getContext('2d'), d, r = [];
 function px(X, Y) { var i = (Y * 100 + X) * 4; return d[i] + '.' + d[i + 1] + '.' + d[i + 2] + '.' + d[i + 3]; }
@@ -143,7 +143,7 @@ var p = new Path2D('M10 10 h 20 v 20 h -20 Z'); x.fillStyle = '#ff00ff'; x.fill(
 c.width = 100; rd(); r.push(px(20, 20), x.fillStyle, c.height);
 print(r.join(' '));
 FINJS
-caso "canvas 2D" 0 "255.0.0.255 0.0.0.0 0.0.0.0 #ff0000 0.0.255.128 0.0.0.0 rgba(0, 0, 255, 0.5) 0.255.0.255 0.0.0.0 0.0.0.0 0.0.0.255 127.127.127.255 18.52.86.255 0.0.0.0 true 200.200.200.200 0.0.0.0 255.0.255.255 true false 0.0.0.0 #000000 50" 'cv526.js'
+caso "canvas 2D" 0 "255.0.0.255 0.0.0.0 0.0.0.0 #ff0000 0.0.255.128 0.0.0.0 rgba(0, 0, 255, 0.5) 0.255.0.255 0.0.0.0 0.0.0.0 1.1.1.255 128.128.128.255 18.52.86.255 0.0.0.0 true 200.200.200.200 0.0.0.0 255.0.255.255 true false 0.0.0.0 #000000 50" 'cv526.js'
 # SOMA_345_NAVEGADOR_REAL: lo que faltaba de JavaScript moderno (yarnpkg.com, hecho con esbuild, se rompia con
 # "__getOwnPropDescs no es una funcion") y los simbolos en Reflect.ownKeys / getOwnPropertySymbols / Object.assign / {...o}
 cat > "$WS/es345.js" <<'FINJS'

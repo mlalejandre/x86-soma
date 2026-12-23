@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1013_MEDIDAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1014_PRUEBASJS -->
+### Las pruebas de JavaScript vuelven a pasar todas: tipos de letra sin pantalla y degradado exacto (1014)
+- **El fallo**: al pasar todas las pruebas del sistema seguidas, dos de las de JavaScript fallaban desde los parches 1010 y 1011. En el navegador no se notaba; en la batería completa, sí.
+- **Tipos de letra**: el programa que ejecuta JavaScript sin ventana (`jsrun`) se había quedado sin `FontFace`. Ya la tiene otra vez.
+- **Dibujo**: desde el 1011 los degradados salen con el mismo color que en Chrome; la prueba esperaba el valor antiguo, que se desviaba un punto. Ahora espera el de Chrome.
+- **Cómo se ha comprobado**: los 43 casos de `make pruebas-js` y las 67 páginas de prueba del navegador, todos bien.
+- Detalle: `docs/PARCHE_1014_PRUEBASJS.md`.
+
+<!-- SOMA_1013_MEDIDAS -->
 ### Tablas, botones e iconos con su medida justa, y dos fallos que dejaban webs a medias (1013)
 - **Tablas**: si el contenido no cabía en el ancho pedido, se salía por la derecha. Se veía en las fichas de Wikipedia. Ahora la tabla crece lo justo y las columnas se reparten como en Chrome y Safari.
 - **Botones** con una altura mínima (Pinterest y muchas otras): el texto quedaba pegado arriba; ahora va en medio.

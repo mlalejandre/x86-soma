@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-827 documentos.
+828 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1014 | [las pruebas de JavaScript vuelven a pasar todas: tipos de letra sin pantalla y degradado exacto](PARCHE_1014_PRUEBASJS.md) |
 | 1013 | [tablas, botones e iconos con su medida justa, y dos fallos que dejaban webs a medias](PARCHE_1013_MEDIDAS.md) |
 | 1012 | [los botones de «Descargar» y «Exportar» de las webs guardan el archivo](PARCHE_1012_BAJAR.md) |
 | 1011 | [los dibujos de las webs (canvas) como en Chrome y las imágenes hechas por la propia página](PARCHE_1011_LIENZO.md) |

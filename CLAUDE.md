@@ -698,6 +698,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   las celdas de una columna y luego las que cogen más, de menos a más, repartiendo con `reparte_col`. El contenido de un
   `<button>` se centra también con `min-height` (`alto_boton`). En las expresiones regulares sin `u`, `\012` es octal y `\2`
   solo es una referencia si hay dos grupos.  <!-- SOMA_1013_MEDIDAS -->
+- **1014** `web_js_letras.js` se carga siempre, también sin maquetador (`jsrun`, con `HOST(rt)->fuente` a cero): entonces una
+  `FontFace` creada se da por cargada y `document.fonts.ready` se cumple al momento. Si se cambia algo del JavaScript de las
+  webs, pasar también `make pruebas-js`.  <!-- SOMA_1014_PRUEBASJS -->
   -->
   -->
 - **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);

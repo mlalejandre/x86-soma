@@ -1819,10 +1819,11 @@ void js_dom_init(struct jrt *rt)
             (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
         }
         if (HOST(rt)->tiempo) { reg_g2(rt, "__tpo", g_tiempo, 2, 0); if (ok) r = js_eval_string(rt, WEB_TIEMPOS, (uint32_t)wu_strlen(WEB_TIEMPOS), &ok); }   /* SOMA_1001: src/apps/web_js_tiempos.js */
-        if (HOST(rt)->fuente) { reg_g(rt, "__fte", g_fuente, 3); if (ok) r = js_eval_string(rt, WEB_LETRAS, (uint32_t)wu_strlen(WEB_LETRAS), &ok); }   /* SOMA_1010: src/apps/web_js_letras.js */
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
+    if (HOST(rt) && HOST(rt)->fuente) reg_g(rt, "__fte", g_fuente, 3);
+    if (ok) r = js_eval_string(rt, WEB_LETRAS, (uint32_t)wu_strlen(WEB_LETRAS), &ok);      /* SOMA_1010: src/apps/web_js_letras.js; SOMA_1014: tambien sin maquetador */
     if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)wu_strlen(WEB_APIS), &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
     if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)wu_strlen(WEB_SVG), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */

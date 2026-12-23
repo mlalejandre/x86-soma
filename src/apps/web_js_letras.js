@@ -2,7 +2,8 @@
 // 1 pidela; 2 pon una (x: el cuerpo de un @font-face), escondida: devuelve su numero o -1; 3 escondela (x) o ensenala. Estado: 0 sin pedir, 1 en camino, 2 puesta, 3 fallo
 (function (g) {
   'use strict';
-  var N = g.__fte, doc = g.document; delete g.__fte; if (!N || !doc) return;
+  var N = g.__fte, doc = g.document; delete g.__fte; if (!doc) return;
+  var SIN = !N; if (SIN) N = function (op) { return op == 0 ? null : op == 2 ? -2 : 0; };                                    // SOMA_1014: sin maquetador (jsrun): no hay fuentes que cargar; las que se crean se dan por cargadas
   var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true }); };
   var D = new WeakMap(), css = [], mias = new Set(), mirando = false, esperan = [], enCamino = new Set(), listo = null, ES = ['unloaded', 'loading', 'loaded', 'error'];
   var fallo = function (n, m) { return new DOMException(m, n); };
@@ -31,7 +32,7 @@
     if (!/format\(/i.test(s)) s = s.replace(/(url\("[^"]*"\))/g, '$1 format("woff2")');
     r.i = N(2, 0, 'font-family:"' + r.fam.replace(/^(["'])(.*)\1$/, '$2').replace(/["\\]/g, '') + '";src:' + s + ';font-weight:' + r.desc.weight + ';font-style:' + r.desc.style + (/^U\+0+-10FFFF$/i.test(r.desc.unicodeRange) ? '' : ';unicode-range:' + r.desc.unicodeRange)); return r.i >= 0;
   }
-  function carga(f, r) { if (r.st == 'error') return; if (r.i < 0 && !alta(f, r)) { r.st = 'loading'; setTimeout(function () { fin(f, r, 3); }, 0); return; } N(1, r.i); pasa(f, r); if (!de(f)) esperan.push([f, r]); mira(); }
+  function carga(f, r) { if (r.st == 'error') return; if (SIN) { fin(f, r, 2); return; } if (r.i < 0 && !alta(f, r)) { r.st = 'loading'; setTimeout(function () { fin(f, r, 3); }, 0); return; } N(1, r.i); pasa(f, r); if (!de(f)) esperan.push([f, r]); mira(); }
   function pasa(f, r) { if (r.st != 'unloaded') return; r.st = 'loading'; if (de(f)) { if (!enCamino.size) aviso('loading', []); enCamino.add(f); } }
   function fin(f, r, e) { if (r.st == 'loaded' || (r.st == 'error' && e == 3)) return; r.st = ES[e]; if (e == 2) r.ok(f); else r.mal(r.dato ? fallo('SyntaxError', 'Invalid font data in ArrayBuffer.') : fallo('NetworkError', 'A network error occurred.')); }
   var S, C = [], Cm = [];
@@ -53,7 +54,7 @@
   function acaba() {
     if (!enCamino.size) return; var b = [], m = []; enCamino.forEach(function (f) { (D.get(f).st == 'error' ? m : b).push(f); }); enCamino.clear(); aviso('loadingdone', b); if (m.length) aviso('loadingerror', m);
   }
-  function mira() { if (mirando) return; mirando = true; setTimeout(vuelta, 4); }
+  function mira() { if (mirando || SIN) return; mirando = true; setTimeout(vuelta, 4); }
   function vuelta() {
     var h = repasa(); if (!h) acaba();
     if (listo && !h && doc.readyState != 'loading' && hojas()) { var l = listo; listo = null; l(S); }
@@ -82,7 +83,7 @@
     constructor() { if (S) throw new TypeError('Illegal constructor'); super(); }
     get size() { return lista().length; }
     get status() { repasa(); return enCamino.size ? 'loading' : 'loaded'; }
-    get ready() { if (!listo) this._p = new Promise(function (r) { listo = r; }); mira(); return this._p; }
+    get ready() { if (SIN) return Promise.resolve(this); if (!listo) this._p = new Promise(function (r) { listo = r; }); mira(); return this._p; }
     add(f) { var r = d(f); if (css[r.i] === f && r.i >= 0) throw fallo('InvalidModificationError', "Cannot add a CSS-connected FontFace."); if (mias.has(f)) return this; mias.add(f); if (alta(f, r)) N(3, r.i, 0); if (r.st == 'loading') enCamino.add(f); mira(); return this; }
     delete(f) { var r = D.get(f); if (!r || !mias.delete(f)) return false; enCamino.delete(f); if (r.i >= 0) N(3, r.i, 1); return true; }
     clear() { mias.forEach(function (f) { this.delete(f); }, this); }
