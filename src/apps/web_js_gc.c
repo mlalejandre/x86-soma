@@ -42,6 +42,7 @@ struct jgc {
     uintptr_t lo, hi;
     struct gment *ms; uint32_t msp, mcap; int overflow;
     int running, disabled, quar; uint32_t stress, stress_n, collections;
+    struct gpar *par;                      /* SOMA_1031_NUCLEOS: durante una recogida repartida */
     struct gchunk **mapa; uintptr_t mapa0; uint32_t mapan;       /* SOMA_1004: durante una recogida: por cada 64 KiB de memoria, el trozo que empieza ahi */
 
 };
@@ -176,8 +177,132 @@ GC_NOSAN static void scan_range(struct jgc *g, const char *lo, const char *hi, i
         mark_word(g, w, edge);
     }
 }
+#if defined(SOMA_HILOS)
+/* SOMA_1031_NUCLEOS: marcar y barrer entre varios nucleos. Todo esta parado (el interprete espera aqui dentro), asi que solo hay que ponerse de acuerdo en las
+ * marcas y en quien mira que. Cada uno lleva su pila de bloques por recorrer; el que va sobrado deja parte en el fondo comun y el que se queda sin nada coge
+ * de ahi. Se acaba cuando nadie trabaja y el fondo esta vacio. Si algo no cabe o un ayudante se muere, lo que quede sin recorrer lo arregla el repaso de
+ * siempre (g->overflow): lo marcado se vuelve a mirar entero. */
+#define GP_PILA 8192                   /* bloques por recorrer que lleva cada uno */
+#define GP_FONDO 65536                 /* los del fondo comun */
+#define GP_LOTE 128
+#if defined(WEB_HOST_TEST)
+static uint32_t gp_min(void) { extern char *getenv(const char *); static int v = -1; if (v < 0) { const char *e = getenv("HL_GC_MIN"); v = e ? (int)wu_atoi(e) : 24; } return (uint32_t)v << 20; }
+#define GP_MIN gp_min()
+#else
+#define GP_MIN (32u << 20)             /* con menos vivo no compensa pedir los nucleos */
+#endif
+struct gpar {
+    struct jgc *g; struct gment *fondo; volatile uint32_t nf; volatile int cerrojo, activos, fin, desborda, fase, turno; int na, h[WH_N];
+    volatile uint32_t sig; struct glib { void *cab[2][GC_NCLS], *cola[2][GC_NCLS]; uint64_t libre; } l[1 + WH_N]; struct gment *pila[1 + WH_N];
+};
+static inline void gp_toma(struct gpar *P) { while (__atomic_exchange_n(&P->cerrojo, 1, __ATOMIC_ACQUIRE)) while (P->cerrojo) __asm__ volatile ("pause"); }
+static inline void gp_deja(struct gpar *P) { __atomic_store_n(&P->cerrojo, 0, __ATOMIC_RELEASE); }
+static void gp_echa(struct gpar *P, struct gment *ms, uint32_t *msp, uint32_t n)       /* n de los mas viejos, al fondo: suelen colgar mas cosas de ellos */
+{
+    gp_toma(P); uint32_t k = P->nf;
+    if (k + n > GP_FONDO) P->desborda = 1; else { memcpy(P->fondo + k, ms, (size_t)n * sizeof *ms); __atomic_store_n(&P->nf, k + n, __ATOMIC_RELEASE); }
+    gp_deja(P); memmove(ms, ms + n, (size_t)(*msp - n) * sizeof *ms); *msp -= n;
+}
+static int gp_coge(struct gpar *P, struct gment *ms, uint32_t *msp)      /* 0 = no queda nada en ningun sitio */
+{
+    int activo = 1;
+    for (uint32_t v = 1;; v++) {
+        if (P->fin) return 0;
+        if (__atomic_load_n(&P->nf, __ATOMIC_ACQUIRE)) {
+            gp_toma(P); uint32_t n = P->nf; if (n > GP_LOTE) n = GP_LOTE;
+            if (n) { memcpy(ms, P->fondo + P->nf - n, (size_t)n * sizeof *ms); __atomic_store_n(&P->nf, P->nf - n, __ATOMIC_RELEASE); *msp = n; if (!activo) __atomic_add_fetch(&P->activos, 1, __ATOMIC_SEQ_CST); }
+            gp_deja(P); if (n) return 1;
+        }
+        if (activo) { activo = 0; __atomic_sub_fetch(&P->activos, 1, __ATOMIC_SEQ_CST); }
+        else if (!__atomic_load_n(&P->activos, __ATOMIC_SEQ_CST) && !__atomic_load_n(&P->nf, __ATOMIC_ACQUIRE)) return 0;   /* solo echa al fondo quien esta activo */
+        if (!wh_quien() && (v & 4095) == 0) for (int i = 0; i < P->na; i++) if (P->h[i] >= 0 && wh_sigue(P->h[i]) != 1) { P->h[i] = -1; P->desborda = P->fin = 1; }   /* no deberia haber acabado: se ha muerto */
+        __asm__ volatile ("pause");
+    }
+}
+GC_NOSAN static void gp_marca(struct gpar *P, int yo)
+{
+    struct jgc *g = P->g; struct gment *ms = P->pila[yo]; uint32_t msp = 0, cnt = 0; uintptr_t lo = g->lo, hi = g->hi;
+    while (gp_coge(P, ms, &msp)) {
+        struct gment q[GC_COLA]; uint32_t qa = 0, qn = 0;
+        while (msp || qn) {
+            if (msp && qn < GC_COLA) { struct gment m = ms[--msp]; __builtin_prefetch(m.p); if (m.n > 64) __builtin_prefetch(m.p + 64); q[(qa + qn++) & (GC_COLA - 1)] = m; if (qn < GC_COLA && msp) continue; }
+            struct gment m = q[qa++ & (GC_COLA - 1)]; qn--;
+            for (uintptr_t a = (uintptr_t)m.p, e = a + (m.n & ~7u); a < e; a += 8) {
+                uintptr_t w = *(const uintptr_t *)a; if (w < lo || w > hi) continue;
+                struct gchunk *c = find_chunk(g, w); struct gment s;
+                if (c) {
+                    char *d = gc_data(c); if ((char *)w < d) continue;
+                    uint32_t i = (uint32_t)(((uint64_t)((char *)w - d) * c->inv) >> 32); if (i >= c->nblocks) continue;
+                    uint64_t b = 1ull << (i & 63); if (__atomic_load_n(&c->mark[i >> 6], __ATOMIC_RELAXED) & b) continue;
+                    if (__atomic_fetch_or(&c->mark[i >> 6], b, __ATOMIC_RELAXED) & b) continue;      /* otro se ha adelantado */
+                    if (!__atomic_load_n(&c->nmarked, __ATOMIC_RELAXED)) __atomic_store_n(&c->nmarked, 1, __ATOMIC_RELAXED);      /* solo se mira si es 0 */
+                    if (c->atomic) continue;
+                    s.p = d + (size_t)i * c->bsize; s.n = c->bsize;
+                } else {
+                    struct glarge *L = find_large(g, w, 0); if (!L || __atomic_exchange_n(&L->mark, 1, __ATOMIC_RELAXED) || L->atomic) continue;
+                    s.p = (char *)(L + 1); s.n = L->size;
+                }
+                if (msp == GP_PILA) gp_echa(P, ms, &msp, GP_PILA / 2);
+                ms[msp++] = s;
+            }
+            if ((++cnt & 63) == 0 && msp > 2 * GP_LOTE && P->nf < GP_LOTE) gp_echa(P, ms, &msp, GP_LOTE);
+            if ((cnt & 1023) == 0) { if (P->fin) return; wu_tick(); }
+        }
+    }
+}
+static void gp_barre(struct gpar *P, int yo);
+static void gp_ayuda(void *a)
+{
+    struct gpar *P = (struct gpar *)a; int yo = __atomic_add_fetch(&P->turno, 1, __ATOMIC_SEQ_CST); gp_marca(P, yo);
+    while (!__atomic_load_n(&P->fase, __ATOMIC_ACQUIRE)) __asm__ volatile ("pause");      /* mientras, el principal remata lo que cuelga de los nodos */
+    if (P->fase == 1) gp_barre(P, yo);
+}
+/* llama a los que haya y marca con ellos lo que tiene g->ms. Los ayudantes se quedan para el barrido (gp_acaba) */
+static int gp_marcar(struct jgc *g)
+{
+    int n = g->quar || g->committed - g->free_bytes + g->large_bytes < GP_MIN ? 0 : wh_libres(); if (n <= 0 || g->msp > GP_FONDO) return 0;
+    { int cabe = 1 + (int)((g->committed - g->free_bytes + g->large_bytes) >> 26); if (n > cabe) n = cabe; }       /* uno por cada 64 MiB, mas uno */
+    struct gpar *P = (struct gpar *)kmalloc(sizeof *P + ((size_t)GP_FONDO + (size_t)(n + 1) * GP_PILA) * sizeof(struct gment)); if (!P) return 0;
+    memset(P, 0, sizeof *P); P->g = g; P->fondo = (struct gment *)(P + 1); for (int i = 0; i <= n; i++) P->pila[i] = P->fondo + GP_FONDO + (size_t)i * GP_PILA;
+    memcpy(P->fondo, g->ms, (size_t)g->msp * sizeof *g->ms); P->nf = g->msp; g->msp = 0; P->activos = 1; g->par = P;
+    for (int i = 0; i < n; i++) {
+        __atomic_add_fetch(&P->activos, 1, __ATOMIC_SEQ_CST); int h = wh_lanza(gp_ayuda, P);
+        if (h < 0) { __atomic_sub_fetch(&P->activos, 1, __ATOMIC_SEQ_CST); break; }
+        P->h[P->na++] = h;
+    }
+    gp_marca(P, 0); if (P->desborda) g->overflow = 1;
+    return 1;
+}
+#endif
+#if defined(SOMA_HILOS)
+#if defined(WEB_HOST_TEST)
+/* pruebas (HL_GC_COMPRUEBA=1): lo que marcan entre varios tiene que ser, bit a bit, lo que marca uno solo desde las mismas raices */
+static void drain(struct jgc *g); uint32_t g_gc_repartidas, g_gc_distintas, g_gc_ms;
+static int gp_marcar_prueba(struct jgc *g)
+{
+    extern char *getenv(const char *); static int si = -1; if (si < 0) si = getenv("HL_GC_COMPRUEBA") != 0;
+    if (!si) { int q = gp_marcar(g); g_gc_repartidas += (uint32_t)q; return q; }
+    uint32_t n = g->msp, tot = g->nchunks * 64 + g->nlarge; uint64_t *a = (uint64_t *)kmalloc((size_t)(tot + 1) * 8), *b = (uint64_t *)kmalloc((size_t)(tot + 1) * 8); struct gment *s = (struct gment *)kmalloc((size_t)(n + 1) * sizeof *s); uint32_t *nm = (uint32_t *)kmalloc((size_t)(g->nchunks + 1) * 4);
+    memcpy(s, g->ms, (size_t)n * sizeof *s);
+    for (uint32_t i = 0; i < g->nchunks; i++) { memcpy(a + i * 64, g->chunks[i]->mark, 512); nm[i] = g->chunks[i]->nmarked; } for (uint32_t i = 0; i < g->nlarge; i++) a[g->nchunks * 64 + i] = g->large[i]->mark;
+    int q = gp_marcar(g);
+    if (q) {
+        g_gc_repartidas++; for (uint32_t i = 0; i < g->nchunks; i++) { memcpy(b + i * 64, g->chunks[i]->mark, 512); memcpy(g->chunks[i]->mark, a + i * 64, 512); } for (uint32_t i = 0; i < g->nlarge; i++) { b[g->nchunks * 64 + i] = g->large[i]->mark; g->large[i]->mark = (uint8_t)a[g->nchunks * 64 + i]; }
+        for (uint32_t i = 0; i < n; i++) ms_push(g, s[i].p, s[i].n);
+        drain(g);                                                      /* con g->par puesto, en serie */
+        for (uint32_t i = 0; i < g->nchunks; i++) if (memcmp(b + i * 64, g->chunks[i]->mark, 512)) g_gc_distintas++;
+        for (uint32_t i = 0; i < g->nlarge; i++) if (b[g->nchunks * 64 + i] != g->large[i]->mark) g_gc_distintas++;
+    }
+    kfree(a); kfree(b); kfree(s); kfree(nm); return q;
+}
+#define gp_marcar gp_marcar_prueba
+#endif
+#endif
 static void drain(struct jgc *g)
 {
+#if defined(SOMA_HILOS)
+    if (g->msp > 2000 && !g->par && gp_marcar(g) && !g->overflow) return;
+#endif
     for (;;) {
         uint32_t cnt = 0;
         /* SOMA_1004: cada bloque que sale de la pila espera su turno en una cola corta mientras la memoria lo trae: casi todo el tiempo de marcar era
@@ -185,7 +310,16 @@ static void drain(struct jgc *g)
         struct gment q[GC_COLA]; uint32_t qa = 0, qn = 0;
         while (g->msp || qn) {
             if (g->msp && qn < GC_COLA) { struct gment m = g->ms[--g->msp]; __builtin_prefetch(m.p); if (m.n > 64) __builtin_prefetch(m.p + 64); q[(qa + qn++) & (GC_COLA - 1)] = m; if (qn < GC_COLA && g->msp) continue; }
-            struct gment m = q[qa++ & (GC_COLA - 1)]; qn--; scan_range(g, m.p, m.p + m.n, 0); if ((++cnt & 1023) == 0) wu_tick();      /* cede la CPU: marcar cientos de MiB tarda */
+            struct gment m = q[qa++ & (GC_COLA - 1)]; qn--; scan_range(g, m.p, m.p + m.n, 0);
+            if ((++cnt & 1023) == 0) {
+                wu_tick();                                     /* cede la CPU: marcar cientos de MiB tarda */
+#if defined(SOMA_HILOS)
+                if (g->msp > 64 && !g->par && !g->overflow) {   /* SOMA_1031: esto va para largo: entre varios. Lo que espera en la cola vuelve a la pila */
+                    while (qn) { struct gment x = q[qa++ & (GC_COLA - 1)]; qn--; ms_push(g, x.p, x.n); }
+                    if (gp_marcar(g) && !g->overflow) return;
+                }
+#endif
+            }
         }
         if (!g->overflow) break;
         g->overflow = 0;                                       /* repaso: vuelve a recorrer todo lo marcado */
@@ -214,14 +348,42 @@ int js_gc_suya(struct jrt *rt, const void *p)
     return js_gc_marcado(rt, p) ? 2 : 1;
 }
 /* ------------------------------ barrido ------------------------------ */
+#if defined(SOMA_HILOS)
+/* cada uno coge trozos de 16 en 16 y hace sus propias listas de libres; los que no tienen nada vivo los deja para el principal, que decide cuantos guarda */
+static void gp_barre(struct gpar *P, int yo)
+{
+    struct jgc *g = P->g; struct glib *l = &P->l[yo];
+    for (uint32_t i; (i = __atomic_fetch_add(&P->sig, 16, __ATOMIC_RELAXED)) < g->nchunks; ) for (uint32_t f = i + 16 < g->nchunks ? i + 16 : g->nchunks; i < f; i++) {
+        struct gchunk *c = g->chunks[i]; if (!c->nmarked) continue;
+        char *d = gc_data(c); void *h = l->cab[c->atomic][c->cls], *cola = l->cola[c->atomic][c->cls]; uint32_t n = 0;
+        for (uint32_t k = c->nblocks; k-- > 0; ) {
+            if (c->mark[k >> 6] & (1ull << (k & 63))) continue;
+            char *b = d + (size_t)k * c->bsize; GC_UNPOISON(b, c->bsize); lib_pon(b, h); if (!h) cola = b; h = b; n++; GC_POISON(b + sizeof(void *), c->bsize - sizeof(void *));
+        }
+        l->cab[c->atomic][c->cls] = h; l->cola[c->atomic][c->cls] = cola; l->libre += (uint64_t)n * c->bsize; memset(c->mark, 0, sizeof c->mark);
+    }
+}
+static void gp_barrido(struct jgc *g)
+{
+    struct gpar *P = g->par; __atomic_store_n(&P->fase, 1, __ATOMIC_RELEASE); gp_barre(P, 0); int mal = 0;
+    for (int i = 0; i < P->na; i++) if (P->h[i] >= 0) { int q; while ((q = wh_sigue(P->h[i])) == 1) __asm__ volatile ("pause"); if (q < 0) mal = 1; }
+    if (mal) { for (int i = 0; i <= WH_N; i++) memset(&P->l[i], 0, sizeof P->l[i]); }     /* se murio barriendo: sus listas pueden estar a medias. Se pierden los huecos hasta la siguiente recogida, nada mas */
+    for (int i = 0; i <= WH_N; i++) for (int a = 0; a < 2; a++) for (int c = 0; c < GC_NCLS; c++) if (P->l[i].cab[a][c]) { GC_UNPOISON(P->l[i].cola[a][c], sizeof(void *)); lib_pon(P->l[i].cola[a][c], g->freel[a][c]); g->freel[a][c] = P->l[i].cab[a][c]; }
+    for (int i = 0; i <= WH_N; i++) g->free_bytes += P->l[i].libre;
+}
+#endif
 static void sweep(struct jgc *g)
 {
     for (int a = 0; a < 2; a++) for (int c = 0; c < GC_NCLS; c++) g->freel[a][c] = 0;
-    g->free_bytes = 0; uint32_t w = 0, empty = 0;
+    g->free_bytes = 0; uint32_t w = 0, empty = 0; int ya = 0;
+#if defined(SOMA_HILOS)
+    if (g->par) { gp_barrido(g); kfree(g->par); g->par = 0; ya = 1; }
+#endif
     for (uint32_t i = 0; i < g->nchunks; i++) {
         struct gchunk *c = g->chunks[i];
         if ((i & 63) == 63) wu_tick();
         if (!c->nmarked && ++empty > GC_KEEP_EMPTY) { GC_UNPOISON(c, GC_CHUNK); g->committed -= GC_CHUNK; kfree(c); continue; }
+        if (ya && c->nmarked) { c->nmarked = 0; g->chunks[w++] = c; continue; }      /* SOMA_1031: este ya esta barrido */
         char *d = gc_data(c); void **head = &g->freel[c->atomic][c->cls]; void *h = *head;
         for (uint32_t k = c->nblocks; k-- > 0; ) {
             if (c->mark[k >> 6] & (1ull << (k & 63))) continue;
@@ -286,6 +448,9 @@ void js_gc_collect(struct jrt *rt)
     if (__asan_get_current_fake_stack()) { g->alloc_since = 0; return; }
 #endif
     g->running = 1; g->msp = 0; g->overflow = 0;
+#if defined(WEB_HOST_TEST) && defined(SOMA_HILOS)
+    uint64_t t0 = web_now_ms();
+#endif
     sort_large(g); mapa_haz(g);
     gc_mark_roots(rt, g);
     if (g->overflow == 2) {                                    /* raices incompletas: se deshace el marcado y no se libera nada */
@@ -306,6 +471,9 @@ void js_gc_collect(struct jrt *rt)
     g->threshold = g->live_last; if (g->threshold < (8u << 20)) g->threshold = 8u << 20;   /* la siguiente recogida, cuando se haya reservado otro tanto de lo vivo */
     if (g->mcap > (1u << 20)) { kfree(g->ms); g->ms = 0; g->mcap = 0; }
     g->running = 0;
+#if defined(WEB_HOST_TEST) && defined(SOMA_HILOS)
+    g_gc_ms += (uint32_t)(web_now_ms() - t0);
+#endif
 }
 static int gc_should(struct jrt *rt, struct jgc *g, uint32_t want)
 {

@@ -54,6 +54,7 @@ enum wtag {
 #define F2_SUELTO    2048   /* apuntado en la lista de sueltos */
 #define F2_MEDIAS    256    /* casilla a medias (indeterminate) */
 struct wattr { struct wattr *next; const char *name; const char *val; };
+static inline uint32_t wd_atbit(const char *n) { uint32_t a = (uint8_t)n[0], b = a ? (uint8_t)n[1] : 0, c = b ? (uint8_t)n[2] : 0; return 1u << ((a * 5 ^ b * 11 ^ c * 23) & 31); }
 
 struct wnode {
     uint8_t  type, tag;
@@ -61,6 +62,7 @@ struct wnode {
     struct wnode *parent, *first, *last, *next, *prev;
     const char *name;              /* elemento: nombre en minusculas; texto/comentario: datos */
     uint32_t tlen;                 /* longitud del texto */
+    uint32_t atm;                  /* SOMA_1031: resumen de los nombres de sus atributos (wd_atbit): si falta el bit, no lo tiene */
     struct wattr *attrs;
     struct wstyle *st;             /* estilo calculado (web_css) */
     struct wbox *box;              /* caja de maquetacion (web_layout) */

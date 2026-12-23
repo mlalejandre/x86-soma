@@ -746,6 +746,7 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `her_app_version`: la que está tapada no cuenta, y el navegador de detrás va limitado. No hay copia de la ventana del navegador, así que
   cada cambio de versión suyo es dibujarla entera en el núcleo 0.  <!-- SOMA_1029_JUEGO_FLUIDO -->
 - **1030** precarga de una web: `web_precarga.inc` (`prec_mira` lee el HTML que da `wn_req.ojea`; `hc_fetch` coge lo adelantado). Un recurso nuevo que pida el motor pasa por `hc_fetch`, con la misma dirección que da `abs_url`, o se bajará dos veces. Velocidad con red: `velocidad.py lejos 40`.  <!-- SOMA_1030_PRECARGA -->
+- **1031** cálculo en otros núcleos desde `websvc`: `wh_lanza(fn, arg)` y `wh_sigue(h)` (`web_hilos.h`); -1 = no hay núcleo, hazlo ahí. Allí no se llama al sistema ni se toca la página ni el montón de JavaScript, y el código no puede tener variables `static` que cambien. Se comprueba con `HL_GC_COMPRUEBA=1` y `BANCO_HILOS=0..3`.  <!-- SOMA_1031_NUCLEOS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

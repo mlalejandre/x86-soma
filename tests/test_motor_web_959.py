@@ -94,6 +94,10 @@ class H(http.server.SimpleHTTPRequestHandler):
             V_1030.append(u.path[7:] + ("?" + u.query if u.query else "")); time.sleep(float(q.get("s", 0)))
             if u.path.endswith(".css"): return self._r(200, b".%s{color:rgb(1,2,3)}" % u.path[7:-4].encode(), Content_Type="text/css", Cache_Control="no-store")
             return self._r(200, b"(window.L=window.L||[]).push('%s')" % u.path[7:-3].encode(), Content_Type="text/javascript", Cache_Control="no-store")
+        if u.path == "/png1031":                                 # SOMA_1031_NUCLEOS: fotos que cuestan de decodificar, siempre las mismas
+            i = int(q["i"]); w, h = 500 + 40 * i, 400; r = random.Random(i); f = b"".join(b"\0" + bytes([y * i // 2 & 255, y & 255, 90]) * (w // 2) + r.randbytes((w - w // 2) * 3) for y in range(h)); c = lambda n, d: len(d).to_bytes(4, "big") + n + d + zlib.crc32(n + d).to_bytes(4, "big")
+            return self._r(200, b"\x89PNG\r\n\x1a\n" + c(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"\x08\x02\0\0\0") + c(b"IDAT", zlib.compress(f, 1)) + c(b"IEND", b""), Content_Type="image/png")
+        if u.path == "/fotos1031": return self._r(200, b"<!doctype html><body style='margin:0'>" + b"".join(b"<img src='/png1031?i=%d' style='width:310px;float:left'>" % i for i in range(1, 9)), Content_Type="text/html")
         if u.path == "/adjunto": return self._r(200, b"a;b\n1;2\n", Content_Type="text/csv", Content_Disposition=q["d"])   # SOMA_1012
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
@@ -151,6 +155,16 @@ if not arg or arg[0] in "1030":                             # SOMA_1030_PRECARGA
         di("uno,dos,tres|asincrono,dos,modulo,tras,tres,uno|rgb(1, 2, 3)|rgb(1, 2, 3)|10" in r.stdout.replace("asincrono,uno", "uno").replace("uno,asincrono,dos,tres|", "uno,dos,tres|").replace("uno,dos,asincrono,tres|", "uno,dos,tres|"), "cada script en su orden, los estilos puestos y todo en performance" + n, r.stdout[-300:])
     VISTAS.clear(); r = motor("1030_red_viva.html", "-q", "-t", "900", "-e", "document.title"); v = [p for _, p in VISTAS if "1030" in p]
     di("hecho" in r and "/eco?fin1030" in v and v.index("/eco?fin1030") < v.index("/eco?tras1030"), "la red avanza mientras un script trabaja", str(v) + r[-200:])
+if not arg or arg[0] in "1031":                             # SOMA_1031_NUCLEOS: fotos y recogida de memoria entre varios nucleos
+    def con(n, *a, **k): r = subprocess.run([str(MOTOR), *a], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_HILOS=str(n), BANCO_MIDE="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0", **k)); return r.stdout, r.stderr
+    fotos = {}
+    for n in (0, 3):
+        f = R / ("build/banco/1031_%d.ppm" % n); o, e = con(n, B + "fotos1031", "-q", "-t", "900", "-e", "[].map.call(document.images,function(i){return i.complete&&i.naturalWidth}).join()", "-o", str(f)); fotos[n] = f.read_bytes()
+        di("540,580,620,660,700,740,780,820" in o, "las ocho fotos, con %d ayudantes" % n, o[-200:]); v = int((re.search(r"ayudantes llamados (\d+)", e) or [0, "-1"])[1]); di(v == 0 if n == 0 else v >= 6, "decodificadas fuera del hilo principal: %d" % v, e[-300:])
+    di(fotos[0] == fotos[3] and len(set(fotos[0])) > 200, "las fotos salen iguales, pixel a pixel")
+    for n, k in ((3, {}), (3, {"HL_GC_STRESS": "3000"}), (1, {"HL_GC_STRESS": "9000"}), (0, {"HL_GC_STRESS": "9000"})):
+        o, e = con(n, B + "1031_recogida.html", "-q", "-e", "fin()", HL_GC_MIN="0", HL_GC_COMPRUEBA="1", **k); v = re.search(r"repartidas (\d+) \(distintas de en serie: (\d+)\)", e)
+        di("BIEN" in o and v and v[2] == "0" and ((int(v[1]) > 0) == (n > 0)), "recogida con %d ayudantes %s: %s" % (n, k or "", v and v[0]), o[-300:] + e[-300:])
 if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)

@@ -631,12 +631,12 @@ static int fmt180_is_new(const uint8_t *d, uint32_t n)
 {
     return (n >= 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WEBP", 4)) || (n >= 4 && d[0] == 0 && d[1] == 0 && (d[2] == 1 || d[2] == 2) && d[3] == 0) || wi_is_svg(d, n);
 }
-static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
+/* a que tamano se quiere una imagen al decodificarla */
+static void img_medida(const struct wp_img *e, int *pw, int *ph)
 {
-    struct wimg im; memset(&im, 0, sizeof im);
     /* PARCHE 086: los JPEG se reducen ya al decodificar hasta el tamano al que se muestran (o 1024x768 si aun no se sabe); si falta
      * memoria se liberan imagenes lejanas y se reintenta mas pequena, en vez de dar la imagen por danada */
-    int mw = e->dw > 0 ? e->dw : 1024, mh = e->dh > 0 ? e->dh : 768, dr = -1;
+    int mw = e->dw > 0 ? e->dw : 1024, mh = e->dh > 0 ? e->dh : 768;
     /* SOMA_342_NAVEGADOR_AGIL: con el ancho fijado por CSS y el alto automatico (las portadas: img{width:240px}) la caja es provisional
      * y se decodificaba a tamano completo: 990x556 para verla a 240. El ancho fijo es de verdad: el JPEG sale ya reducido en el
      * dominio DCT (1/2, 1/4, 1/8: mucho menos trabajo), nunca por debajo de lo que se ve. Lo mismo con solo el alto fijo. */
@@ -645,6 +645,12 @@ static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *da
         else if (e->fw > 0) { mw = e->fw; mh = 1; }
         else if (e->fh > 0) { mw = 1; mh = e->fh; }
     }
+    *pw = mw; *ph = mh;
+}
+static struct wimg *s_ya; static int s_ya_dr;                          /* SOMA_1031: ya la ha decodificado un ayudante */
+static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
+{
+    struct wimg im; memset(&im, 0, sizeof im); int mw, mh, dr = -1; img_medida(e, &mw, &mh);
     if (len > 8 && fmt180_off()) {
         if (fmt180_is_new(data, len)) { e->state = 3; img_note_fail(p, e->url, "formato desactivado (soma.webimg=off)", 200, len); return; }
         goto classic;
@@ -674,7 +680,7 @@ static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *da
         if (dr == -2) { wi_free(&im); if (img_aplaza(p, e)) return; e->state = 3; img_note_fail(p, e->url, "sin memoria para decodificarla", 200, len); return; }
     } else if (len > 8) {
 classic:
-        dr = wi_decode_fit(data, len, &im, mw, mh);
+        if (s_ya) { im = *s_ya; dr = s_ya_dr; s_ya = 0; } else dr = wi_decode_fit(data, len, &im, mw, mh);
         for (int t = 0; dr == -2 && t < 3; t++) {
             wi_free(&im); img_evict(p, 8u << 20, e); mw /= 2; mh /= 2;
             dr = wi_decode_fit(data, len, &im, mw > 16 ? mw : 16, mh > 16 ? mh : 16);
@@ -1107,7 +1113,8 @@ static void fvar_txt(const char *v, char *o, uint32_t max, int ras)      /* ras:
 #include "web_dl.h"
 static int url_blocked(const char *u);                           /* SOMA_344_SCRIPTS: definidas mas abajo */
 static int under_template(const struct wnode *n); static int js_modules_on(struct wpage *p);
-struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint32_t hash; struct wnode *node; char *url, *ref; struct wn_resp rs; int rc; };
+struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint32_t hash; struct wnode *node; char *url, *ref; struct wn_resp rs; int rc;
+    int hilo, dr, mw, mh; struct wimg im; };   /* SOMA_1031_NUCLEOS: hilo: que ayudante la decodifica (+1); im y dr, lo que ha sacado */
 enum { DLK_IMG = 0, DLK_SCRIPT = 1, DLK_FONT = 2 };              /* SOMA_344_SCRIPTS: tambien scripts; SOMA_348: y fuentes web */
 static struct dlimg dl_jobs[WDL_RES];
 static void dl_img_job(void *arg)
@@ -1210,8 +1217,28 @@ static void fonts_scan(struct wpage *p)
     }
     if (changed) { wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
 }
-static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && !dl_jobs[i].done && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
+static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && (!dl_jobs[i].done || dl_jobs[i].hilo) && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
+/* SOMA_1031_NUCLEOS: las fotos se decodifican en otro nucleo mientras la pagina sigue: una grande para la pagina entera decimas de segundo, y al desplazar
+ * se notaba. SVG y animaciones, aqui (los SVG usan una estructura comun); las pequenas tambien, que cuesta mas pedir el nucleo */
+#define IMG_HILO_MIN 6000
+#if defined(SOMA_HILOS)
+static void img_hilo(void *a) { struct dlimg *j = (struct dlimg *)a; j->dr = wi_decode_fit((const uint8_t *)j->rs.body, j->rs.len, &j->im, j->mw, j->mh); }
+#endif
+/* 1 = esta en ello (o hay otras por delante): no se recoge todavia */
+static int img_reparte(struct dlimg *j, const struct wp_img *e)
+{
+#if defined(SOMA_HILOS)
+    const uint8_t *d = (const uint8_t *)j->rs.body; uint32_t n = j->rs.len; 
+    if (j->hilo < 0 || n < IMG_HILO_MIN || fmt180_off() || wi_is_svg(d, n) || wi_anim_frames(d, n) > 1) return 0;
+    memset(&j->im, 0, sizeof j->im); img_medida(e, &j->mw, &j->mh);
+    int h = wh_lanza(img_hilo, j); if (h >= 0) { j->hilo = h + 1; return 1; }
+    int van = 0; for (int i = 0; i < WDL_RES; i++) van += dl_jobs[i].used && dl_jobs[i].hilo > 0;
+    return van > 0 && n > 60000;                                       /* todos ocupados con otras: las grandes esperan; las demas, aqui */
+#else
+    (void)j; (void)e; return 0;
+#endif
+}
 static void prec_barre(void);
 static int dl_collect(struct wpage *p)
 {
@@ -1219,15 +1246,23 @@ static int dl_collect(struct wpage *p)
     for (int i = 0; i < WDL_RES; i++) {
         struct dlimg *j = &dl_jobs[i];
         if (!j->used || !j->done) continue;
+#if defined(SOMA_HILOS)
+        int ya = 0; if (j->hilo > 0) { int q = wh_sigue(j->hilo - 1); if (q == 1) continue; ya = q == 0; j->hilo = -1; if (q < 0) memset(&j->im, 0, sizeof j->im); }   /* si se ha muerto, se prueba aqui */
+        if (ya && (j->p != p || p->load_t0 != j->t0)) { wi_free(&j->im); ya = 0; }
+#endif
         if (j->p != p && pag_viva(j->p)) continue;                    /* SOMA_984: de otra pestana: la recoge ella */
         if (j->kind == DLK_SCRIPT) { if (j->p != p || j->t0 != p->load_t0) dl_job_free(j); continue; }   /* script de otra pagina: fuera; de esta, lo recoge su turno */
         if (j->kind == DLK_FONT) { font_done(p, j); dl_job_free(j); did = 1; continue; }   /* SOMA_348 */
         int valid = j->p == p && p->load_t0 == j->t0 && j->idx >= 0 && j->idx < p->nimg && p->imgs[j->idx].state == 4 &&
                     p->imgs[j->idx].hash == j->hash && wu_streq(p->imgs[j->idx].url, j->url);
         if (valid) {
-            struct wp_img *e = &p->imgs[j->idx];
+            struct wp_img *e = &p->imgs[j->idx]; int bien = j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300;
+#if defined(SOMA_HILOS)
+            if (bien && !ya && img_reparte(j, e)) continue;
+            if (ya) { s_ya = &j->im; s_ya_dr = j->dr; }
+#endif
             if (p->img_pending > 0) p->img_pending--;
-            if (j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300) img_decode_into(p, e, (const uint8_t *)j->rs.body, j->rs.len);
+            if (bien) { img_decode_into(p, e, (const uint8_t *)j->rs.body, j->rs.len); s_ya = 0; }
             else if (j->rc != -13 && j->rc != 0 && j->rs.status == 0 && e->tries < 3 && !p->stop) {   /* un fallo de red: otra vez */
                 e->state = 1; p->img_pending++;
                 e->retry_at = (uint32_t)web_now_ms() + (e->tries < 2 ? 400u : 1500u); if (!e->retry_at) e->retry_at = 1;   /* SOMA_345: con espera */
@@ -1235,8 +1270,11 @@ static int dl_collect(struct wpage *p)
             else { e->state = 3; img_note_fail(p, e->url, j->rs.err[0] ? j->rs.err : (j->rc ? "error de red" : "estado HTTP"), j->rs.status, j->rs.len); }
             did = 1;
         }
+#if defined(SOMA_HILOS)
+        else if (ya) wi_free(&j->im);
+#endif
         wn_free(&j->rs); kfree(j->url); kfree(j->ref);
-        j->url = j->ref = 0; j->used = j->done = 0;
+        j->url = j->ref = 0; j->used = j->done = j->hilo = 0;
     }
     return did;
 }

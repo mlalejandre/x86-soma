@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "mem.h"
+#include "web_hilos.h"
 
 /* callbacks con firma fija y utilidades opcionales: no avisar de parametros/funciones sin uso */
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -163,7 +164,7 @@ static unsigned wu_ycnt WU_UNUSED;
 static uint64_t wu_ylast WU_UNUSED;
 /* SOMA_PARCHE_028_UI: se cede por TIEMPO (cada ~4 ms de trabajo), no por numero de pasos: asi la GUI sigue fluida
  * aunque cada paso cueste mucho (maquetar una pagina grande, decodificar una imagen...) */
-WU_FN void wu_tick(void) { if ((++wu_ycnt & 3u) == 0) { uint64_t t = web_now_ms(); if (t - wu_ylast >= 4) { wu_ylast = t; web_yield(); } } }
+WU_FN void wu_tick(void) { if (wh_quien()) return; if ((++wu_ycnt & 3u) == 0) { uint64_t t = web_now_ms(); if (t - wu_ylast >= 4) { wu_ylast = t; web_yield(); } } }
 /* Margen de pila restante del hilo actual en bytes (kernel: calculado; host: grande) */
 uint32_t web_stack_left(void);
 

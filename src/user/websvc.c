@@ -41,8 +41,14 @@ struct hblk { uint64_t size; uint64_t tag; };          /* en libres, tag = sigui
 static struct hblk *h_free[H_NCLASS], *h_big;
 /* SOMA_341_NAVEGADOR_MEMORIA: hasta W3C_INIT, lo minimo que el nucleo siempre concede; despues, lo que diga (a[4], en MiB) */
 static uint64_t h_brk = W3_HEAP_VA, h_end = W3_HEAP_VA + W3_HEAP_MIN, h_used;
+/* SOMA_1031_NUCLEOS: con ayudantes en marcha, el monton es de varios nucleos: cerrojo de espera activa (lo de dentro son decenas de instrucciones). Sin ellos,
+ * nada: el hilo principal los lanza y los recoge, asi que wh_vivos no puede dejar de ser 0 a medias de un kmalloc suyo */
+#include "../apps/web_hilos.h"
+static volatile int wh_vivos, h_cerrojo;                 /* h_cerrojo: 0, o 1 + quien lo tiene */
+static inline int h_toma(void) { if (!wh_vivos) return 0; int yo = 1 + wh_quien(), no = 0; while (!__atomic_compare_exchange_n(&h_cerrojo, &no, yo, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) { no = 0; __asm__ volatile ("pause"); } return 1; }
+static inline void h_deja(int t) { if (t) __atomic_store_n(&h_cerrojo, 0, __ATOMIC_RELEASE); }
 static struct hblk *h_grow(uint64_t need) { if (h_end - h_brk < need) return 0; struct hblk *b = (struct hblk *)h_brk; h_brk += need; b->size = need; return b; }
-void *kmalloc(size_t n)
+static void *km_pide(size_t n)
 {
     if (n == 0 || n > W3_HEAP_MAX) return 0;
     uint64_t need = ((uint64_t)n + 16u + 15u) & ~15ULL;
@@ -66,9 +72,11 @@ void *kmalloc(size_t n)
     b->tag = H_MAGIC; h_used += b->size;
     return (uint8_t *)b + 16;
 }
-void kfree(void *p)
+void *kmalloc(size_t n) { int t = h_toma(); void *p = km_pide(n); h_deja(t); return p; }
+static void km_suelta(void *p);
+void kfree(void *p) { if (!p) return; int t = h_toma(); km_suelta(p); h_deja(t); }
+static void km_suelta(void *p)
 {
-    if (!p) return;
     struct hblk *b = (struct hblk *)((uint8_t *)p - 16);
     if (b->tag != H_MAGIC || (uint64_t)b < W3_HEAP_VA || (uint64_t)b >= h_brk) ws_exit(-77);      /* doble liberacion o puntero ajeno */
     h_used -= b->size;
@@ -91,11 +99,57 @@ static char *s_stk_lo, *s_stk_hi;
 extern char *g_co_lo, *g_co_hi;
 static uint64_t s_poll_at;
 
-uint64_t web_now_ms(void) { return timer_get_uptime_ms(); }
+uint64_t web_now_ms(void) { return wh_quien() ? 0 : timer_get_uptime_ms(); }
 #include "../apps/web_dl.h"                       /* SOMA_343_DESCARGAS */
+/* SOMA_1031_NUCLEOS: los ayudantes (web_hilos.h). Pedir un nucleo cuesta una ida y vuelta al nucleo 0 (uno o dos milisegundos si esta pintando), asi que el que
+ * acaba espera un rato corto por si hay mas (WH_CALOR) y solo entonces se va. e: 0 sin nucleo, 1 trabajando, 2 ha acabado y espera, 3 se ha ido (hay que recogerlo) */
+#define WH_CALOR 8000000ull                              /* ciclos: unos 3 ms */
+char *wh_base; static struct { volatile int e; long nucleo; void (*volatile fn)(void *); void *volatile arg; uint32_t v; } WH[WH_N]; static int wh_no;     /* wh_no: el sistema no los da, o uno se ha muerto */
+static inline uint64_t wh_reloj(void) { uint32_t a, d; __asm__ volatile ("rdtsc" : "=a"(a), "=d"(d)); return (uint64_t)d << 32 | a; }
+void wh_cuerpo(long i); void wh_cuerpo(long i)
+{
+    for (;;) {
+        WH[i].fn(WH[i].arg); __atomic_store_n(&WH[i].e, 2, __ATOMIC_SEQ_CST);
+        uint64_t t = wh_reloj(); while (__atomic_load_n(&WH[i].e, __ATOMIC_ACQUIRE) == 2) {
+            if (wh_reloj() - t > WH_CALOR) { int e = 2; if (__atomic_compare_exchange_n(&WH[i].e, &e, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return; }      /* o le acaban de dar otra */
+            __asm__ volatile ("pause");
+        }
+    }
+}
+__asm__(".pushsection .text\n.global wh_entra, wh_fin\nwh_entra:\n    call wh_cuerpo\nwh_fin:\n    ud2\n.popsection\n");   /* rdi = cual; el sistema reconoce wh_fin como el final */
+extern char wh_entra[], wh_fin[];
+static void wh_recoge(void) { for (int i = 0; i < WH_N; i++) if (WH[i].e == 3 && ws3(SYS_SOMA_THR, 3, WH[i].nucleo, 0) != 1) { WH[i].e = 0; wh_vivos--; } }
+int wh_libres(void)
+{
+    if (wh_no) return 0;
+    wh_recoge(); int hay = 0, sitio = 0; for (int i = 0; i < WH_N; i++) { hay += WH[i].e == 2; sitio += WH[i].e == 0; }
+    long n = sitio ? ws3(SYS_SOMA_THR, 0, 0, 0) : 0; return hay + (n < 0 ? 0 : n > sitio ? sitio : (int)n);
+}
+int wh_lanza(void (*fn)(void *), void *arg)
+{
+    if (wh_no) return -1;
+    wh_recoge();
+    for (int i = 0; i < WH_N; i++) if (WH[i].e == 2) { WH[i].fn = fn; WH[i].arg = arg; int e = 2; if (__atomic_compare_exchange_n(&WH[i].e, &e, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return i; }   /* uno que estaba esperando */
+    int i = 0; while (i < WH_N && WH[i].e) i++;
+    if (i == WH_N || ws3(SYS_SOMA_THR, 0, 0, 0) <= 0) return -1;
+    if (!wh_base) { char *b = (char *)kmalloc((size_t)WH_N * WH_PILA + 64); if (!b) return -1; wh_base = (char *)(((uintptr_t)b + 63) & ~(uintptr_t)63); }
+    static uint64_t q[4];                                                  /* fija: el sistema no lee del monton, y la pila puede estar en el */
+    WH[i].fn = fn; WH[i].arg = arg; WH[i].e = 1; q[0] = (uint64_t)(uintptr_t)wh_entra; q[1] = (uint64_t)(uintptr_t)(wh_base + (i + 1) * WH_PILA - 64); q[2] = (uint64_t)i; q[3] = (uint64_t)(uintptr_t)wh_fin;
+    wh_vivos++; __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    long c = ws3(SYS_SOMA_THR, 1, (long)(uintptr_t)q, 0);
+    if (c <= 0) { WH[i].e = 0; wh_vivos--; if (c == -38 || c == -22) wh_no = 1; return -1; }
+    WH[i].nucleo = c; return i;
+}
+int wh_sigue(int h)
+{
+    if (__atomic_load_n(&WH[h].e, __ATOMIC_ACQUIRE) != 1) return 0;
+    if (++WH[h].v & 63 || ws3(SYS_SOMA_THR, 3, WH[h].nucleo, 0) == 1 || WH[h].e != 1) return 1;       /* de vez en cuando se mira si vive */
+    WH[h].e = 0; wh_no = 1; if (h_cerrojo == 2 + h) h_cerrojo = 0; wh_vivos--; return -1;              /* se ha muerto trabajando: que no se lleve el cerrojo */
+}
 static void desplaza_ya(void);
 void web_yield(void)
 {
+    if (wh_quien()) return;
     if (wdl_inside()) { wdl_yield(); return; }          /* SOMA_343_DESCARGAS: una descarga que espera cede al bucle principal */
     uint64_t now = timer_get_uptime_ms();
     /* SOMA_523_NAVEGADOR: cada 30 ms se mira si el usuario pulso parar o si desplazo la pagina (-2: el nucleo solo entrega un
@@ -110,7 +164,7 @@ void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); we
 static char *s_pstk_lo, *s_pstk_hi;                  /* SOMA_523_NAVEGADOR: pila del pintado rapido (ver desplaza_ya) */
 uint32_t web_stack_left(void)
 {
-    char c; char *sp = &c;
+    char c; char *sp = &c; { int w = wh_quien(); if (w) return (uint32_t)(sp - (wh_base + (w - 1) * WH_PILA)); }
     if (s_pstk_lo && sp >= s_pstk_lo && sp < s_pstk_hi) return (uint32_t)(sp - s_pstk_lo);
     if (g_co_lo && sp >= g_co_lo && sp < g_co_hi) return (uint32_t)(sp - g_co_lo);
     if (sp >= s_stk_lo && sp < s_stk_hi) return (uint32_t)(sp - s_stk_lo);

@@ -56,14 +56,32 @@ uint64_t timer_get_uptime_ms(void);
 static char *s_lo; static uint64_t s_t0;
 static uint64_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 uint64_t timer_get_uptime_ms(void) { return mono(); }
-uint64_t web_now_ms(void) { return mono() - s_t0 + 1000; }
+uint64_t web_now_ms(void) { return wh_quien() ? 0 : mono() - s_t0 + 1000; }
 void wdl_pump(void);
 static int s_bombeo = 1;
-void web_yield(void) { if (s_bombeo) wdl_pump(); }                      /* SOMA_1030: como websvc.c: las descargas avanzan aunque la pagina este trabajando (BANCO_BOMBEO=0: como antes) */
+void web_yield(void) { if (!wh_quien() && s_bombeo) wdl_pump(); }                      /* SOMA_1030: como websvc.c: las descargas avanzan aunque la pagina este trabajando (BANCO_BOMBEO=0: como antes) */
 extern char *g_co_lo, *g_co_hi;
+/* SOMA_1031_NUCLEOS: los ayudantes, con hilos de Linux en las pilas de siempre (wh_quien los reconoce por ellas). BANCO_HILOS=0: sin ellos; =n: cuantos */
+#include <pthread.h>
+char *wh_base; static struct { int uso; pthread_t t; void (*fn)(void *); void *arg; int fin; } WH[WH_N]; uint32_t s_wh_veces;
+static int wh_max(void) { static int m = -1; if (m < 0) { const char *e = getenv("BANCO_HILOS"); m = e ? atoi(e) : WH_N; if (m > WH_N) m = WH_N; } return m; }
+static void *wh_cuerpo(void *a) { long i = (long)a; WH[i].fn(WH[i].arg); __atomic_store_n(&WH[i].fin, 1, __ATOMIC_RELEASE); return 0; }
+int wh_libres(void) { int n = wh_max(); for (int i = 0; i < WH_N; i++) n -= WH[i].uso && !__atomic_load_n(&WH[i].fin, __ATOMIC_ACQUIRE); return n > 0 ? n : 0; }
+int wh_lanza(void (*fn)(void *), void *arg)
+{
+    if (!wh_libres()) return -1;
+    int i = 0; while (i < WH_N && WH[i].uso && !__atomic_load_n(&WH[i].fin, __ATOMIC_ACQUIRE)) i++;      /* como en SOMA: el que ha acabado vale para otra cosa */
+    if (i == WH_N) return -1;
+    if (WH[i].uso) { pthread_join(WH[i].t, 0); WH[i].uso = 0; }
+    if (!wh_base && posix_memalign((void **)&wh_base, 4096, (size_t)WH_N * WH_PILA)) return -1;
+    pthread_attr_t A; pthread_attr_init(&A); pthread_attr_setstack(&A, wh_base + (size_t)i * WH_PILA, WH_PILA); WH[i].fn = fn; WH[i].arg = arg; WH[i].fin = 0;
+    int r = pthread_create(&WH[i].t, &A, wh_cuerpo, (void *)(long)i); pthread_attr_destroy(&A); if (r) return -1;
+    WH[i].uso = 1; s_wh_veces++; return i;
+}
+int wh_sigue(int h) { return !__atomic_load_n(&WH[h].fin, __ATOMIC_ACQUIRE); }
 uint32_t web_stack_left(void)
 {
-    char c, *sp = &c;
+    char c, *sp = &c; { int w = wh_quien(); if (w) return (uint32_t)(sp - (wh_base + (w - 1) * WH_PILA)); }
     if (g_co_lo && sp >= g_co_lo && sp < g_co_hi) return (uint32_t)(sp - g_co_lo);
     if (sp < s_lo) return 0;
     size_t q = (size_t)(sp - s_lo); return q > 60000000 ? 60000000 : (uint32_t)q;
@@ -479,8 +497,8 @@ static int real(int argc, char **argv)
     }
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
-    if (getenv("BANCO_MIDE")) { struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
-        fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0)); }
+    if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
+        fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj; recogiendo %u ms, repartidas %u (distintas de en serie: %u), ayudantes llamados %u veces\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0), g_gc_ms, g_gc_repartidas, g_gc_distintas, s_wh_veces); }
     fflush(stdout); return 0;
 }
 #include <pthread.h>

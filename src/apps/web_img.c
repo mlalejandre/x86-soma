@@ -5,7 +5,11 @@
 #include "image.h"
 #include "jpeg.h"
 #include "web_jpeg.h"
+#if defined(SOMA_HILOS)
+int wi_oom_[1 + WH_N];
+#else
 int wi_oom;
+#endif
 static void *wi_alloc(size_t n) { void *p = kmalloc(n); if (!p) wi_oom = 1; return p; }   /* PARCHE 086 */
 #define kmalloc(n) wi_alloc(n)
 

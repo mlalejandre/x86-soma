@@ -163,6 +163,7 @@ int web_r3_start(int vw, int vh)
     sp.regions[0] = &r_in; sp.regions[1] = &r_out; sp.regions[2] = &r_heap; sp.regions[3] = &r_surf; sp.nregions = 4;
     sp.reserve_frames = SBX_RESERVE_FRAMES;
     sp.max_sockets = USER_MAX_SOCKETS_WEB;          /* SOMA_345_NAVEGADOR_REAL: con 4, en las webs que sirven desde varios servidores las imagenes fallaban con "no se pudo conectar" */
+    sp.may_thr = 2;                                 /* SOMA_1031_NUCLEOS: y ayudantes en otros nucleos (fotos, recogida de memoria): web_hilos.h */
     sp.nucleo_propio = 1;                           /* SOMA_871_NUCLEO_PROPIO: el motor web en su propio nucleo, si hay de sobra */
     int idx = -2, err = 0;
     struct progz pz;                                         /* SOMA_314_PROGZ: se descomprime, se lanza y se libera */

@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>1031</title><script src=comun.js></script>
+<!-- SOMA_1031_NUCLEOS: arboles que nacen y mueren mientras se recoge entre varios nucleos: ninguno vivo puede perder nada -->
+<script>
+function arbol(n) { return n ? { a: arbol(n - 1), b: arbol(n - 1), s: 'x' + n, v: [n, n + 1], f: function () { return n } } : null }
+function cuenta(o) { return o ? 1 + cuenta(o.a) + cuenta(o.b) + (o.s == 'x' + o.v[0] && o.v[1] == o.f() + 1 ? 0 : 1e9) : 0 }
+var raiz = [], m = new Map(), w = new WeakMap(), k = []; for (var i = 0; i < 5; i++) raiz.push(arbol(12));
+for (var j = 0; j < 60; j++) { raiz[j % 5] = arbol(12); var o = { j: j }; m.set(j, [o, 'v' + j]); w.set(o, new Array(300).fill(j)); k.push(o); }
+T('arboles', raiz.map(cuenta).join() == '4095,4095,4095,4095,4095');
+T('mapas', k.every(function (o, i) { return m.get(i)[0] === o && m.get(i)[1] == 'v' + i && w.get(o)[299] === i }));
+var d = document.createElement('div'); for (var i = 0; i < 300; i++) { var e = document.createElement('i'); e.dato = { n: i }; d.appendChild(e); } arbol(13);
+T('nodos sueltos', [].every.call(d.children, function (e, i) { return e.dato.n == i }));
+</script>

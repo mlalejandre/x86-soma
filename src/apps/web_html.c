@@ -301,16 +301,20 @@ void wd_append(struct wnode *p, struct wnode *c) { wd_insert_before(p, c, 0); }
 
 const char *wd_attr(const struct wnode *n, const char *name)
 {
-    if (!n) return 0;
+    if (!n || !name || !(n->atm & wd_atbit(name))) return 0;                  /* SOMA_1031: casi todas las preguntas son por uno que no esta */
     for (const struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) return a->val;
     return 0;
 }
 
+/* SOMA_1031: los id que alguna vez se han puesto (64 Ki bits, uno por resumen). Preguntar por uno que no ha existido nunca (los scripts lo hacen sin parar:
+ * "hay ya un #loquesea?") recorria el arbol entero cada vez que algo habia cambiado. Solo crece: sobra algun bit, nunca falta */
+static uint32_t s_idm[2048];
+static inline uint32_t id_res(const char *s) { uint32_t h = 2166136261u; for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u; return h; }
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val)
 {
     if (!n || !name) return;
     wd_gen++;
-    if (name[0] == 'i' && name[1] == 'd' && !name[2]) s_id_gen++;                              /* SOMA_959_POR_ID */
+    if (name[0] == 'i' && name[1] == 'd' && !name[2]) { s_id_gen++; if (val) { uint32_t h = id_res(val); h ^= h >> 16; s_idm[h >> 5 & 2047] |= 1u << (h & 31); } }                              /* SOMA_959_POR_ID */
     const char *v = wd_cad(d, val ? val : "", val ? wu_strlen(val) : 0);
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
     for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { avisa(n, 1, name, a->val, v); if (name[0] != '#' && (!wu_streq(name, "style") || !wu_find(a->val, "url("))) wd_cad_tira(d, a->val); a->val = v; n->flags |= WNF_DIRTY; return; }
@@ -318,6 +322,7 @@ void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *
     struct wattr *a = d->atrs; if (a) d->atrs = a->next; else a = (struct wattr *)wa_alloc(&d->ar, sizeof(*a));
     if (!a) return;
     a->name = atomo(d, name, wu_strlen(name)); a->val = v; a->next = 0;
+    n->atm |= wd_atbit(name);
     if (!n->attrs) n->attrs = a; else { struct wattr *t = n->attrs; while (t->next) t = t->next; t->next = a; }
     n->flags |= WNF_DIRTY;
 }
@@ -352,7 +357,7 @@ static struct wnode *id_busca(struct wnode *root, const char *id)
 struct wnode *wd_by_id(struct wnode *root, const char *id)
 {
     if (!root || !id || !*id) return 0;
-    uint32_t h = 2166136261u; for (const char *c = id; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    uint32_t h = id_res(id); { uint32_t q = h ^ h >> 16; if (!(s_idm[q >> 5 & 2047] >> (q & 31) & 1)) return 0; }
     int k = (int)((h ^ (h >> 8) ^ (h >> 16)) & 255);
     if (s_idc[k].root == root && s_idc[k].h == h) {
         struct wnode *n = s_idc[k].n;

@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1031_NUCLEOS -->
+### El navegador usa varios núcleos para decodificar fotos y recoger memoria, y pregunta menos al árbol de la página (1031)
+- Ayudantes (`web_hilos.h`, `websvc.c`): el proceso del navegador toma hasta tres núcleos libres mientras tiene cálculo que repartir y los devuelve al acabar. Si no hay, todo va como antes.
+- Las fotos (JPEG, PNG, WebP) de más de 6 KB se decodifican en otro núcleo: la página ya no se para al cargarlas ni al desplazarse.
+- La recogida de memoria del JavaScript se reparte: marcar y barrer. Con un ayudante, las pausas quedan en la mitad (bbc.com, de 390 a 210 ms en total; elcorteingles.es, de 540 a 280).
+- Buscar un atributo que un elemento no tiene, o un `id` que no existe, ya no recorre nada: rtve.es gasta un 10 % menos de procesador al cargar.
+- Detalle: `docs/PARCHE_1031_NUCLEOS.md`.
+
 <!-- SOMA_1030_PRECARGA -->
 ### Las webs piden lo que necesitan en cuanto se lee su HTML, y la red no se para mientras trabaja la página (1030)
 - Explorador de precarga (`web_precarga.inc`): el HTML se lee según llega, también comprimido con gzip, deflate o Brotli, y sus hojas de estilo, scripts y fuentes salen ya, hasta 20 a la vez y primero lo que para la página. Antes las hojas salían al acabar de analizar y los scripts después, de tres en tres.

@@ -1990,7 +1990,7 @@ static int add_rule_ptr(struct wcss *c, struct wrule *r)
 static struct { char tipo; uint16_t veces; char t[150]; } s_diag[DIAG_N]; static int s_ndiag; static uint32_t s_diag_mas;
 static void diag_nota(char tipo, const char *t, uint32_t n)
 {
-    if (web_diag_quieto || !n) return;
+    if ((web_diag_quieto && tipo != 'H') || !n) return;                      /* SOMA_1031: las descargas van a su aire: lo que falla puede llegar mientras el motor mira algo suyo */
     if (tipo == 'C' && t[0] == '-' && n > 1 && t[1] != 'w') return;          /* -moz-, -ms-, -o-: son para otros */
     if (n > sizeof s_diag[0].t - 1) n = sizeof s_diag[0].t - 1;
     for (int i = 0; i < s_ndiag; i++) if (s_diag[i].tipo == tipo && !memcmp(s_diag[i].t, t, n) && !s_diag[i].t[n]) { if (s_diag[i].veces < 65535) s_diag[i].veces++; return; }
