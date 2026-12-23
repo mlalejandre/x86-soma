@@ -739,6 +739,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1027** el modelo abre pestañas con `NUEVA url` y cambia con `PESTANA n` (`AGO_NUEVA`, `AGO_PESTANA`; en el banco, una `wpage`
   por pestaña). Lo que se le pide a SOMA para el navegador lo reconoce `ar_navega` (agent_ruta.c) y lo lleva
   `browser_haz_soma` desde `agent_thread_main` (gui_agente.c), en autónomo.  <!-- SOMA_1027_PESTANAS -->
+- **1028** en el intérprete de JavaScript, el ámbito de una llamada o un bloque se libera al acabar (`scope_suelta`) si `capt` es 0. Quien
+  guarde un `struct scope *` en algo que viva más que la llamada tiene que llamar a `scope_capta`. Los cambios de velocidad se miden con
+  `tools/banco_web/velocidad.py` (graba, mide, compara).  <!-- SOMA_1028_AMBITOS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

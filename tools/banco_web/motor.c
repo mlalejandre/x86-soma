@@ -190,10 +190,54 @@ void tls13_close(struct tls13 *t) { (void)t; }
 const char *tls13_err_name(int e) { (void)e; return "este banco se ha compilado sin https"; }
 #endif
 
+/* SOMA_1028_AMBITOS: BANCO_GRABA=carpeta guarda cada respuesta de la red (tambien las que llegan a trozos: fetch, modulos); BANCO_REPITE=carpeta
+ * las da de ahi, sin red y sin esperas: la misma web, igual todas las veces, para medir lo que cuesta cargarla (tools/banco_web/velocidad.py).
+ * Lo que no este grabado falla como un corte de red (BANCO_RED=1 lo dice). */
+struct gr_vivo { const struct wn_vivo *de; int status; char *cab, *url, *d; uint32_t ncab, n, cap; };
+static void gr_cab(void *ud, int status, const char *h, uint32_t n, const char *url)
+{
+    struct gr_vivo *g = ud; g->status = status; free(g->cab); free(g->url); g->cab = malloc(n + 1); memcpy(g->cab, h, n); g->ncab = n; g->url = strdup(url ? url : ""); g->n = 0;
+    g->de->cab(g->de->ud, status, h, n, url);
+}
+static void gr_datos(void *ud, const char *d, uint32_t n)
+{
+    struct gr_vivo *g = ud; if (g->n + n > g->cap) { g->cap = (g->n + n) * 2 + 4096; g->d = realloc(g->d, g->cap); } memcpy(g->d + g->n, d, n); g->n += n;
+    g->de->datos(g->de->ud, d, n);
+}
+static void gr_ruta(char *f, size_t max, const char *d, const struct wn_req *q)
+{
+    uint64_t h = 1469598103934665603ull; const char *m = q->method ? q->method : "GET";
+    for (const char *s = m; *s; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull;
+    for (const char *s = q->url; *s && *s != '#'; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull;
+    for (uint32_t i = 0; q->body && i < q->body_len; i++) h = (h ^ (uint8_t)q->body[i]) * 1099511628211ull;
+    snprintf(f, max, "%s/%016llx%s", d, (unsigned long long)h, q->vivo ? "v" : "");
+}
+static void gr_pon(FILE *a, const void *d, uint32_t n) { fwrite(&n, 4, 1, a); if (n) fwrite(d, 1, n, a); }
+static char *gr_lee(FILE *a, uint32_t *n) { char *m; if (fread(n, 4, 1, a) != 1) { *n = 0; return 0; } m = malloc(*n + 1); if (*n && fread(m, 1, *n, a) != *n) { free(m); *n = 0; return 0; } m[*n] = 0; return m; }
+static void gr_guarda(const char *d, const struct wn_req *q, const struct wn_resp *r, const struct gr_vivo *g)
+{
+    char f[900], f2[910]; gr_ruta(f, sizeof f, d, q); snprintf(f2, sizeof f2, "%s.tmp", f); FILE *a = fopen(f2, "wb"); if (!a) return;
+    fwrite(r, sizeof *r, 1, a); gr_pon(a, r->body, r->body ? r->len : 0); gr_pon(a, r->cab, r->cab ? r->cab_n : 0);
+    if (g) { fwrite(&g->status, 4, 1, a); gr_pon(a, g->cab, g->ncab); gr_pon(a, g->url ? g->url : "", g->url ? (uint32_t)strlen(g->url) : 0); gr_pon(a, g->d, g->n); }
+    fclose(a); rename(f2, f);
+}
+static int gr_repite(const char *d, const struct wn_req *q, struct wn_resp *r)
+{
+    char f[900]; gr_ruta(f, sizeof f, d, q); FILE *a = fopen(f, "rb"); uint32_t n;
+    if (!a || fread(r, sizeof *r, 1, a) != 1) { if (a) fclose(a); memset(r, 0, sizeof *r); snprintf(r->err, sizeof r->err, "no esta grabada"); if (getenv("BANCO_RED")) fprintf(stderr, "RED sin grabar: %s %s\n", q->method ? q->method : "GET", q->url); return -1; }
+    char *b = gr_lee(a, &n), *c; r->body = 0; if (b) { r->body = kmalloc((size_t)n + 1); memcpy(r->body, b, (size_t)n + 1); r->len = n; free(b); }
+    c = gr_lee(a, &n); r->cab = 0; r->cab_n = 0; if (c && n) { r->cab = kmalloc((size_t)n + 1); memcpy(r->cab, c, (size_t)n + 1); r->cab_n = n; } free(c);
+    if (q->vivo) { int st = 0; uint32_t nh, nu, nd; if (fread(&st, 4, 1, a) == 1) { char *h = gr_lee(a, &nh), *u = gr_lee(a, &nu), *x = gr_lee(a, &nd); if (h && u) { q->vivo->cab(q->vivo->ud, st, h, nh, u); if (x && nd) q->vivo->datos(q->vivo->ud, x, nd); } free(h); free(u); free(x); } }
+    fclose(a); r->t_cab = web_now_ms(); return 0;
+}
 /* SOMA_992_REAL: BANCO_CAMBIA=carpeta: si un archivo de ella se llama como lo que se pide, se da ese (para poner chivatos en el script de una web) */
 int __real_wn_fetch(const struct wn_req *q, struct wn_resp *r);
 int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
 {
+    { const char *rp = getenv("BANCO_REPITE"), *gr = getenv("BANCO_GRABA");
+      if (rp && *rp) return gr_repite(rp, q, r);
+      if (gr && *gr) { struct gr_vivo g; struct wn_vivo v; struct wn_req q2 = *q; memset(&g, 0, sizeof g); if (q->vivo) { g.de = q->vivo; v.ud = &g; v.cab = gr_cab; v.datos = gr_datos; q2.vivo = &v; }
+                       int rc = __real_wn_fetch(&q2, r); if (!rc) gr_guarda(gr, q, r, q->vivo ? &g : 0); free(g.cab); free(g.url); free(g.d); return rc; } }
     const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; static uint64_t s_t00; uint64_t t0 = mono(); if (!s_t00) s_t00 = t0;
     if (d && b && b[1] && q->vivo && snprintf(f, sizeof f, "%s/%.*s", d, (int)strcspn(b + 1, "?#"), b + 1) < (int)sizeof f && (a = fopen(f, "rb"))) {      /* a trozos (fetch, modulos): la cabecera y el archivo */
         static char m[1 << 24]; uint32_t n = (uint32_t)fread(m, 1, sizeof m, a); fclose(a); memset(r, 0, sizeof *r); r->status = 200; const char *h = "content-type: text/javascript\r\naccess-control-allow-origin: *\r\n";
@@ -419,6 +463,8 @@ static int real(int argc, char **argv)
     }
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
+    if (getenv("BANCO_MIDE")) { struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
+        fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10); }
     fflush(stdout); return 0;
 }
 #include <pthread.h>

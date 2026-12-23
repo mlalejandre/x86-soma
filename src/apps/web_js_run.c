@@ -825,6 +825,17 @@ static void lx_mete(struct jrt *rt, struct scope *s, const struct jlx *lx)
 }
 static struct scope *blq_scope(struct jrt *rt, struct scope *sc, const struct jlx *lx, int cap, int pila) { struct scope *s = new_scope(rt, sc, cap, pila); lx_mete(rt, s, lx); return s; }
 static struct scope *fn_scope(struct scope *s) { while (s && !s->is_fn) s = s->parent; return s; }
+/* SOMA_1028_AMBITOS: una funcion nueva se queda su ambito y todos los de fuera (si uno ya esta apuntado, los de mas afuera tambien) */
+static inline void scope_capta(struct scope *s) { for (; s && !s->capt; s = s->parent) s->capt = 1; }
+/* la llamada o el bloque han acabado y ninguna funcion se ha quedado el ambito: sus bloques vuelven ya a la lista de libres, sin esperar a
+ * la recogida. En las webs de hoy mas de la mitad de lo que se reserva son ambitos de llamadas, y la mayoria acaba asi */
+static inline void scope_suelta(struct jrt *rt, struct scope *s)
+{
+    if (!s->heap || s->capt) return;
+    if (s->hidx) js_gc_free(rt, s->hidx, s->hcap * (uint32_t)sizeof(uint32_t));
+    if (s->vars) js_gc_free(rt, s->vars, s->cap * (uint32_t)sizeof(struct jvar));
+    js_gc_free(rt, s, (uint32_t)sizeof *s);
+}
 
 /* ------------------------------ evaluacion ------------------------------ */
 static jv eval(struct jrt *rt, struct jn *n, struct scope *sc);
@@ -1575,8 +1586,7 @@ static void bind_pattern(struct jrt *rt, struct jn *pat, jv val, struct scope *s
 static __attribute__((noinline)) jv make_closure(struct jrt *rt, struct jn *fn, struct scope *sc, jobj *home)
 {
     jobj *f = js_obj_new(rt, (fn->fl & NF_GEN) && rt->p_genfn ? ((fn->fl & NF_ASYNC) ? rt->p_agenfn : rt->p_genfn) : ((fn->fl & NF_ASYNC) && rt->p_asyncfn) ? rt->p_asyncfn : rt->p_function);   /* SOMA_531: AsyncFunction */
-    f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home;
-    if (sc && !sc->heap) { /* un ambito de pila capturado: no deberia ocurrir (has_closure fuerza heap) */ }
+    f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home; scope_capta(sc);   /* SOMA_1028_AMBITOS */
     return jobjv(f);
 }
 jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
@@ -1732,14 +1742,13 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
         if (caught) js_promise_reject(rt, promise, tb.exc); else js_promise_resolve(rt, promise, result);
         return jobjv(promise);
     }
-    if (newtarget) {
-        if (result.t == JT_OBJ) return result;
+    if (newtarget && result.t != JT_OBJ) {
         if (fn->fl & NF_DERIVED || (fo->u.fn.cls && (fo->u.fn.cls->fl & NF_DERIVED))) {
             if (sc->this_v.t == JT_UNDEF && sc->is_fn) js_throw_err(rt, E_REFERENCE, "El constructor derivado debe llamar a super()");
-            return sc->this_v;
-        }
-        return thisv;
+            result = sc->this_v;
+        } else result = thisv;
     }
+    scope_suelta(rt, sc);                                              /* SOMA_1028_AMBITOS: si ninguna funcion se lo ha quedado, ya esta libre */
     return result;
 }
 
@@ -1756,7 +1765,7 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
     jobj *proto = js_obj_new(rt, protoparent);
     struct scope *cs = new_scope(rt, sc, 2, 0);
     struct jn *ctor_node = 0; for (struct jn *m = n->b; m; m = m->next) if (m->fl & NF_CTOR) ctor_node = m->b;
-    jobj *ctor = js_obj_new(rt, parent ? parent : rt->p_function); ctor->cls = JC_FUNC; ctor->u.fn.node = ctor_node; ctor->u.fn.env = cs; ctor->u.fn.home = proto; ctor->u.fn.cls = n;
+    jobj *ctor = js_obj_new(rt, parent ? parent : rt->p_function); ctor->cls = JC_FUNC; ctor->u.fn.node = ctor_node; ctor->u.fn.env = cs; scope_capta(cs); ctor->u.fn.home = proto; ctor->u.fn.cls = n;
     if (ctor_node) { ctor_node->str = n->str; ctor_node->fl |= NF_CTOR; }
     ctor->flag = 1;
     js_def(rt, ctor, rt->s_prototype, jobjv(proto), JP_NOCONF | JP_RO);
@@ -1791,7 +1800,7 @@ static __attribute__((noinline)) int exec_block(struct jrt *rt, struct jn *b, st
         struct scope *bs = blq_scope(rt, sc, lx, b->ival, b->fl & NB_PILA);   /* SOMA_974: en la pila si nadie puede quedarselo */
         if (lx->fn) hoist_funcs(rt, b->a, bs);
         int c = stmts_exec(rt, b->a, bs);
-        rt->stop = save_top; return c;
+        rt->stop = save_top; scope_suelta(rt, bs); return c;   /* SOMA_1028_AMBITOS */
     }
     if (lx->fn) hoist_funcs(rt, b->a, sc);
     return stmts_exec(rt, b->a, sc);
@@ -1847,7 +1856,7 @@ static int forof_item(struct jrt *rt, jv item, void *ud)
     char *tope = rt->stop; struct scope *is = new_scope(rt, f->sc, n->ival + 1, n->fl & NB_PILA);
     struct jn *decl = n->a;
     if (decl->t == N_VAR) bind_pattern(rt, decl->a->a, item, is, decl->op); else bind_pattern(rt, decl, item, is, -1);
-    int brk; int c = exec_loop_body(rt, n->c, is, f->label, &brk); rt->stop = tope;
+    int brk; int c = exec_loop_body(rt, n->c, is, f->label, &brk); rt->stop = tope; scope_suelta(rt, is);   /* SOMA_1028_AMBITOS */
     if (brk) { f->code = c; return 0; }
     return 1;
 }
@@ -1995,15 +2004,15 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
         if (init) { if (init->t == N_VAR) exec(rt, init, ls); else eval(rt, init, ls); }
         for (;;) {
             if (n->b && !js_truthy(eval(rt, n->b, ls))) break;
-            int brk; int c = exec_loop_body(rt, n->d, ls, n->str, &brk); if (brk) { if (c == C_NORMAL) break; rt->stop = tope; return c; }
+            int brk; int c = exec_loop_body(rt, n->d, ls, n->str, &brk); if (brk) { if (c == C_NORMAL) break; rt->stop = tope; if (ls != sc) scope_suelta(rt, ls); return c; }
             if (fresh && n->ival > 0) {   /* copia por iteracion para que los cierres capturen su propia variable */
                 struct scope *nx = new_scope(rt, sc, n->ival + 1, 0);
                 for (uint32_t i = 0; i < ls->n; i++) { if (ls->vars[i].v.t == JT_STR) ls->vars[i].v.u.s->solo = 0; scope_add(rt, nx, ls->vars[i].name, ls->vars[i].v, ls->vars[i].kind); }   /* SOMA_524: dos copias */
-                ls = nx;
+                scope_suelta(rt, ls); ls = nx;                             /* SOMA_1028_AMBITOS: la copia de la vuelta anterior, si nadie se la quedo */
             }
             if (n->c) eval(rt, n->c, ls);
         }
-        rt->stop = tope; return C_NORMAL;
+        rt->stop = tope; if (ls != sc) scope_suelta(rt, ls); return C_NORMAL;
     }
     case N_FORIN: {
         jv obj = eval(rt, n->b, sc); if (IS_NULLISH(obj)) return C_NORMAL;
@@ -2011,7 +2020,7 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
         for (uint32_t i = 0; i < keys->alen; i++) {
             char *tope = rt->stop; struct scope *is = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA); struct jn *decl = n->a;
             if (decl->t == N_VAR) bind_pattern(rt, decl->a->a, keys->el[i], is, decl->op); else bind_pattern(rt, decl, keys->el[i], is, -1);
-            int brk; int c = exec_loop_body(rt, n->c, is, n->str, &brk); rt->stop = tope; if (brk) { if (c == C_NORMAL) break; return c; }
+            int brk; int c = exec_loop_body(rt, n->c, is, n->str, &brk); rt->stop = tope; scope_suelta(rt, is); if (brk) { if (c == C_NORMAL) break; return c; }
         }
         return C_NORMAL;
     }
@@ -2027,7 +2036,7 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
         if (!start) for (struct jn *c = n->b; c; c = c->next) if (c->fl & 1) { start = c; break; }
         if (lx->fn) for (struct jn *c = n->b; c; c = c->next) hoist_funcs(rt, c->b, bs);
         for (struct jn *c = start; c && r == C_NORMAL; c = c->next) r = stmts_exec(rt, c->b, bs);
-        rt->stop = tope; return r == C_BREAK && !rt->brk_label ? C_NORMAL : r;
+        rt->stop = tope; if (bs != sc) scope_suelta(rt, bs); return r == C_BREAK && !rt->brk_label ? C_NORMAL : r;
     }
     case N_TRY: {
         struct jtry tb; int code = C_NORMAL; int caught = 0; int pending_throw = 0; jv exc = jundef();
@@ -2042,7 +2051,7 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
             if (!caught2) {
                 char *tope = rt->stop; struct scope *cs = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA);
                 if (n->d) bind_pattern(rt, n->d, exc, cs, 1);
-                code = exec_block(rt, n->b, cs); rt->stop = tope;
+                code = exec_block(rt, n->b, cs); rt->stop = tope; scope_suelta(rt, cs);
                 if (n->c) rt->try_top = tb2.up;
             } else { pending_throw = 1; exc = tb2.exc; }
         } else if (caught) { pending_throw = 1; }

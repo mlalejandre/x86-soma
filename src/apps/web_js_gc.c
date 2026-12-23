@@ -49,6 +49,10 @@ struct jgc {
 static const uint16_t GC_BIG[12] = { 320, 384, 448, 512, 640, 768, 896, 1024, 1280, 1536, 1792, 2048 };
 static inline int gc_cls(uint32_t n) { if (n <= 16) return 0; if (n <= 256) return (int)((n + 15) / 16) - 1; for (int i = 0; i < 11; i++) if (n <= GC_BIG[i]) return 16 + i; return 27; }
 static inline uint32_t gc_cls_size(int c) { return c < 16 ? (uint32_t)(c + 1) * 16u : GC_BIG[c - 16]; }
+/* SOMA_1028_AMBITOS: el enlace de la lista de libres, del reves (~): el marcado es conservador y, si un puntero viejo de la pila senala un bloque
+ * libre, asi no sigue de uno en otro y da por viva la lista entera */
+static inline void lib_pon(void *b, void *sig) { *(uintptr_t *)b = ~(uintptr_t)sig; }
+static inline void *lib_sig(const void *b) { return (void *)~*(const uintptr_t *)b; }
 static inline char *gc_data(struct gchunk *c) { return (char *)(((uintptr_t)c + GC_HDR + 63) & ~(uintptr_t)63); }     /* SOMA_1007: a 64 octetos: un nodo del programa, en una sola linea de cache */
 
 /* SOMA_750_GITHUB: clang no define __SANITIZE_ADDRESS__ (lo dice __has_feature): sin esto, con clang el recorrido conservador de las
@@ -227,7 +231,7 @@ static void sweep(struct jgc *g)
             if (g->quar && !__asan_address_is_poisoned(b + sizeof(void *))) { c->dead[k >> 6] |= 1ull << (k & 63); GC_POISON(b, c->bsize); continue; }
 #endif
             GC_UNPOISON(b, c->bsize);
-            *(void **)b = h; h = b; g->free_bytes += c->bsize;
+            lib_pon(b, h); h = b; g->free_bytes += c->bsize;
             GC_POISON(b + sizeof(void *), c->bsize - sizeof(void *));
         }
         *head = h; memset(c->mark, 0, sizeof c->mark); c->nmarked = 0;
@@ -337,7 +341,7 @@ static int add_chunk(struct jgc *g, int cls, int atomic)
     if ((uintptr_t)c < g->lo) g->lo = (uintptr_t)c;
     if ((uintptr_t)c + GC_CHUNK > g->hi) g->hi = (uintptr_t)c + GC_CHUNK;
     char *d = gc_data(c); void *h = g->freel[atomic][cls];
-    for (uint32_t k = c->nblocks; k-- > 0; ) { char *b = d + (size_t)k * c->bsize; *(void **)b = h; h = b; GC_POISON(b + sizeof(void *), c->bsize - sizeof(void *)); }
+    for (uint32_t k = c->nblocks; k-- > 0; ) { char *b = d + (size_t)k * c->bsize; lib_pon(b, h); h = b; GC_POISON(b + sizeof(void *), c->bsize - sizeof(void *)); }
     g->freel[atomic][cls] = h; g->free_bytes += (uint64_t)c->nblocks * c->bsize;
     return 1;
 }
@@ -376,10 +380,26 @@ void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
     }
     char *b = (char *)*head; uint32_t bs = gc_cls_size(cls);
     GC_UNPOISON(b, bs);
-    *head = *(void **)b; if (!nozero) memset(b, 0, bs); else *(void **)b = 0;
+    *head = lib_sig(b); if (!nozero) memset(b, 0, bs); else *(void **)b = 0;
     if (*head) __builtin_prefetch(*head, 1);                          /* SOMA_1007: el siguiente que se dara, ya en camino */   /* sin el enlace de la lista libre dentro */
     g->free_bytes -= bs; g->alloc_since += bs;
     return b;
+}
+/* SOMA_1028_AMBITOS: devolver ya un bloque pequeno que nadie mas tiene (el ambito de una llamada que no se ha quedado ninguna funcion):
+ * vuelve a la lista de libres de su tamano y no cuenta para la siguiente recogida. No hace nada con los grandes ni durante una recogida.
+ * Un puntero viejo en la pila de C que aun lo senale solo lo marca (el marcado es conservador): el barrido rehace las listas de libres. */
+void js_gc_free(struct jrt *rt, void *p, uint32_t n)
+{
+    struct jgc *g = (struct jgc *)rt->gc; if (!g || !p || g->running || !n || n > GC_MAXSMALL) return;
+    int cls = gc_cls(n); uint32_t bs = gc_cls_size(cls);
+#ifdef GC_QUAR
+    if (g->quar) {                                             /* cuarentena: no se reutiliza, y el primer acceso lo caza ASan */
+        struct gchunk *c = find_chunk(g, (uintptr_t)p); if (!c || c->atomic || c->bsize != bs) __builtin_trap();
+        uint32_t k = (uint32_t)(((char *)p - gc_data(c)) / c->bsize); c->dead[k >> 6] |= 1ull << (k & 63); GC_POISON(p, bs); return;
+    }
+#endif
+    lib_pon(p, g->freel[0][cls]); g->freel[0][cls] = p; g->free_bytes += bs; g->alloc_since = g->alloc_since > bs ? g->alloc_since - bs : 0;
+    GC_POISON((char *)p + sizeof(void *), bs - sizeof(void *));
 }
 void js_gc_free_all(struct jrt *rt)
 {

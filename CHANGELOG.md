@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1028_AMBITOS -->
+### El JavaScript de las webs gasta un 15 % menos de procesador al cargar (1028)
+- Más de la mitad de la memoria que reservaba el JavaScript de una web (60 % en la portada de la BBC) eran las variables de llamadas ya acabadas, que esperaban a la recogida. Ahora vuelven al acabar la llamada o el bloque, salvo si alguna función se las ha quedado.
+- Menos recogidas de memoria (BBC, de 11 a 5; El Corte Inglés, de 10 a 6), que son pausas en las que la página no responde.
+- La lista de bloques libres ya no confunde al recogedor: un puntero viejo en la pila la daba por viva entera.
+- Medido en diez webs grabadas: 25,6 s de procesador antes, 21,8 después (−15 %). `tools/banco_web/velocidad.py` graba una web y mide su carga siempre igual, sin red.
+- Detalle: `docs/PARCHE_1028_AMBITOS.md`.
+
 <!-- SOMA_1027_PESTANAS -->
 ### SOMA abre pestañas para enseñarte varias opciones, y pedírselo desde el sistema es lo mismo que pedírselo en el navegador (1027)
 - **Pestañas**: si pides alternativas, comparar precios o «ábreme las tres mejores», SOMA deja cada opción en su pestaña y al acabar te dice qué hay en cada una. Las pestañas se quedan abiertas para que las mires tú.

@@ -1,0 +1,31 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>1028 ambitos</title><script src="comun.js"></script></head><body>
+<script>
+/* El ambito de una llamada o de un bloque se libera al acabar si ninguna funcion se lo ha quedado. Aqui, todas las formas de quedarselo: tras mucha
+ * basura (que reutiliza lo liberado), cada funcion guardada tiene que seguir viendo sus variables. */
+function basura() { var t = 0; for (var i = 0; i < 3000; i++) { (function (a, b, c) { let d = a + 1; { let e = d, f = b; t += e + f + c; } })(i, 7, 9); } return t; }
+var F = [];
+(function () { for (let i = 0; i < 5; i++) F.push(() => i); })();
+(function () { for (let i = 0; i < 5; i++) { if (i == 3) F.push(function () { return i++; }); } })();
+(function () { for (const k in { a: 1, b: 2 }) F.push(() => k); for (const v of ['x', 'y']) F.push(() => v); })();
+(function () { try { throw { m: 'mal' }; } catch (e) { let z = 1; F.push(() => e.m + z); } })();
+(function () { switch (1) { case 1: let q = 'sw'; F.push(() => q); } })();
+(function (p) { { let h = p * 2; { let r = h + 1; F.push(() => { return () => r + h + p; }); } } })(10);
+basura();
+IG('cierres guardados', F.slice(0, 11).map(function (f) { return f(); }).join(), '0,1,2,3,4,3,a,b,x,y,mal1');
+IG('y otra vez', F[5](), 4); IG('switch', F[11](), 'sw'); var g = F[12](); basura(); IG('de dentro de otro', g(), 51);
+class A { #p = 5; x = (() => this.#p)(); static y = 3; constructor(v) { this.v = v; this.f = () => this.v + this.#p; } get g() { return () => this.x; } }
+class B extends A { constructor() { const s = () => super(8); s(); this.h = () => super.g(); } }
+var b = new B(); basura(); IG('clases', [b.f(), b.x, b.h(), A.y].join(), '13,5,5,3');
+function* G(n) { for (let i = 0; i < n; i++) { const k = i * i; const r = yield () => k + i; if (r) return r; } }
+var it = G(4), y1 = it.next().value; basura(); var y2 = it.next().value; basura(); IG('generador', [y1(), y2(), it.next('fin').value].join(), '0,2,fin');
+function args() { var a = arguments; return function (i) { return a[i]; }; } var ar = args('u', 'v'); basura(); IG('arguments', ar(1), 'v');
+function ev(n) { let loc = n; return eval('(function(){return loc+1})'); } var e1 = ev(4); basura(); IG('eval', e1(), 5);
+function porDefecto(a, f = () => a, { c } = { c: () => a + 1 }) { a = 9; return [f, c]; } var pd = porDefecto(1); basura(); IG('por defecto', pd[0]() > 0 && pd[1]() > 1, true);
+function etiq() { var o = []; fuera: for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { if (j == 1) continue fuera; if (i == 2) break fuera; o.push(() => i + '' + j); } return o; }
+var et = etiq(); basura(); IG('etiquetas', et.map(function (f) { return f(); }).join(), '00,10');
+function lanza(n) { let k = n; if (n > 3) throw k; return lanza(n + 1); } var pil = 0; for (var i = 0; i < 200; i++) { try { lanza(0); } catch (x) { pil += x; } } IG('excepciones', pil, 800);
+function rec(n) { let m = n; { let q = m; return q ? q + rec(q - 1) : 0; } } IG('recursivo', rec(150), 11325);
+function valor(o) { let r = { o: o }; { let s = r; return s; } } var vv = valor({ z: 6 }); basura(); IG('lo devuelto', vv.o.z, 6);
+var orden = []; async function as(n) { for (let i = 0; i < n; i++) { let w = i; await null; basura(); orden.push(() => w + i); } return orden.map(function (f) { return f(); }).join(); }
+A('async', async function () { var r = await as(3); IG('async', r, '0,2,4'); await new Promise(function (s) { setTimeout(s, 5); }); basura(); IG('mas tarde', orden[2](), 4); return true; });
+</script></body></html>

@@ -103,8 +103,9 @@ struct jenl { jobj *ns; jstr *key; struct scope *s; uint32_t i; };       /* de q
 enum { B_ADD = 1, B_SUB, B_MUL, B_DIV, B_MOD, B_EXP, B_EQ, B_NE, B_SEQ, B_SNE, B_LT, B_GT, B_LE, B_GE, B_SHL, B_SHR, B_USHR, B_AND, B_OR, B_XOR, B_INSTANCEOF, B_IN, B_LAND, B_LOR, B_NULLISH };
 
 /* ---------- ambito ---------- */
+/* SOMA_1028_AMBITOS: capt = alguna funcion creada dentro lo tiene (o tiene a uno de dentro): vive lo que ella. Sin capt, al acabar la llamada o el bloque no lo tiene nadie */
 struct scope {
-    struct scope *parent; struct jvar *vars; uint32_t n, cap; uint8_t is_fn, arrow, heap;   /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
+    struct scope *parent; struct jvar *vars; uint32_t n, cap; uint8_t is_fn, arrow, heap, capt;   /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
     uint32_t *hidx; uint32_t hcap;   /* SOMA 189: indice por nombre para ambitos grandes (la busqueda lineal era el 23 % del tiempo en Google) */
     jv this_v; jobj *callee; jv *argv; int argc; jobj *newtarget; jobj *home;
     jobj *with_obj; uint8_t has_with;   /* SOMA_188: sentencia with (el bit se hereda: sin with en la cadena no cuesta nada) */
@@ -243,6 +244,7 @@ void     js_proxy_init(struct jrt *rt);
 void     js_big_init(struct jrt *rt);
 /* SOMA 189: recolector de basura */
 void    *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic);
+void     js_gc_free(struct jrt *rt, void *p, uint32_t n);   /* SOMA_1028_AMBITOS: un bloque pequeno que nadie mas tiene, de vuelta ya */
 void     js_gc_collect(struct jrt *rt);
 void     js_gc_free_all(struct jrt *rt);
 void     js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi);
