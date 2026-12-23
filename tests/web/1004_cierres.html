@@ -1,0 +1,29 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>1004</title><script src="comun.js"></script>
+<style>.f{background-image:linear-gradient(red,blue),linear-gradient(red,red);background-size:10px 10px,20px 20px;transition:background-size .05s;width:50px;height:50px}.f.g{background-size:30px 30px,40px 40px}</style>
+<body><div id="t"></div><script>
+var t = document.getElementById('t');
+A('innerHTML dentro de lo mismo', async function () {
+  function h(e, x) { var n = document.createElement(e); n.innerHTML = x; return n.innerHTML; }
+  IG('h2', h('h2', '<h1>a</h1><h3>b'), '<h1>a</h1><h3>b</h3>'); IG('option', h('option', '<option>1<option>2'), '<option>1</option><option>2</option>'); IG('optgroup', h('optgroup', '<optgroup><option>x'), '<optgroup><option>x</option></optgroup>');
+  IG('cierres de mas', h('h2', '</h2></div></p>x'), '<p></p>x'); IG('textarea', h('textarea', '&lt;b&gt; <i>x'), '&lt;b&gt; &lt;i&gt;x'); var q = document.createElement('textarea'); q.innerHTML = '&lt;b&gt;&aacute;'; IG('quitar entidades', q.value, '<b>\u00e1'); IG('style', h('style', 'a>b{}<!-- '), 'a>b{}<!-- ');
+});
+A('muchas reglas', async function () {
+  var s = document.createElement('style'), x = []; for (var i = 0; i < 40000; i++) x.push('.q' + i + ' .w' + i + ' a[href="' + i + '"]:hover,.q' + i + '>.z{width:' + i % 300 + 'px;color:red;margin:1px 2px}'); s.textContent = x.join('\n'); document.head.appendChild(s);
+  t.innerHTML = '<div class="q39999"><div class="z">a</div></div>'; IG('la ultima vale', document.querySelector('.z').offsetWidth, 39999 % 300); s.remove(); T('y deja de valer', document.querySelector('.z').offsetWidth > 300);
+}, 15000);
+A('scripts metidos y sacados', async function () {
+  for (var v = 0; v < 6; v++) { for (var i = 0; i < 40; i++) { var s = document.createElement('script'); s.src = 'comun.js?' + v + '.' + i; document.head.appendChild(s); s.remove(); s = null; } t.innerHTML = '<p>'.repeat(400); await new Promise(function (r) { setTimeout(r, 30); }); } t.innerHTML = ''; T('sigue vivo', true);
+}, 15000);
+A('fondos en movimiento', async function () { t.innerHTML = '<div class="f"></div>'; var e = t.firstChild; e.offsetWidth; e.className = 'f g'; for (var i = 0; i < 8; i++) { getComputedStyle(e).backgroundSize; await new Promise(function (r) { setTimeout(r, 15); }); } IG('acaba', getComputedStyle(e).backgroundSize, '30px 30px, 40px 40px'); });
+A('formas de los objetos', async function () {
+  var a = { x: 1, y: 2 }, b = { x: 3, y: 4 }; delete a.x; a.z = 5; IG('borrar no toca a otros', [Object.keys(a), Object.keys(b), b.x, a.x === undefined], [['y', 'z'], ['x', 'y'], 3, true]);
+  Object.defineProperty(b, 'y', { enumerable: false }); var c = { x: 1, y: 2 }; IG('atributos', [Object.keys(b), Object.keys(c), b.y], [['x'], ['x', 'y'], 4]);
+  var n = 0, d = { get v() { return ++n; }, set v(q) { n = q; }, k: 1 }, e = { get v() { return 'otro'; }, k: 1 }; d.v = 10; IG('accesores', [d.v, d.v, e.v, d.k], [11, 12, 'otro', 1]); Object.defineProperty(d, 'v', { value: 7, writable: true }); d.v = 8; IG('de accesor a dato', [d.v, n], [8, 12]);
+  var m = {}, i; for (i = 0; i < 3000; i++) m['p' + i] = i; for (i = 0; i < 3000; i += 2) delete m['p' + i]; var s = 0; for (var k in m) s += m[k]; IG('de mapa', [Object.keys(m).length, s, m.p2999, 'p2' in m], [1500, 2250000, 2999, false]);
+  var l = []; for (i = 0; i < 3000; i++) { var o = {}; o['u' + i] = i; o.fijo = -i; l.push(o); } IG('cada uno con su nombre', l.every(function (o, i) { return o['u' + i] === i && o.fijo === -i && Object.keys(o).join() == 'u' + i + ',fijo'; }), true);
+  var f = Object.freeze({ a: 1 }), g = { a: 1 }; f.a = 2; f.b = 1; g.a = 2; g.b = 3; IG('freeze', [f.a, f.b, g.a, g.b], [1, null, 2, 3].map(function (x) { return x === null ? undefined : x; })); var z = Object.seal({ a: 1 }); z.a = 2; delete z.a; z.c = 1; IG('seal', JSON.stringify(z) + Object.isSealed(z) + Object.isSealed({ a: 1 }), '{"a":2}truefalse');
+  class P { constructor() { this.a = 1; this.b = 2; } } class Q extends P { constructor(x) { super(); if (x) this.c = 3; this.d = 4; } } IG('clases', JSON.stringify([new Q(1), new Q(0), new P(), new Q(1)]), '[{"a":1,"b":2,"c":3,"d":4},{"a":1,"b":2,"d":4},{"a":1,"b":2},{"a":1,"b":2,"c":3,"d":4}]');
+  var r = { a: 1 }; r.b = 2; r.a = 3; var w = Object.assign({}, r, { c: 1 }), u = { ...w, a: 9 }; IG('orden', JSON.stringify([r, w, u]), '[{"a":3,"b":2},{"a":3,"b":2,"c":1},{"a":9,"b":2,"c":1}]'); var { a: _, ...resto } = u; IG('resto', JSON.stringify(resto), '{"b":2,"c":1}');
+  var p = {}; Object.defineProperty(p, 'x', { get: function () { return 1; }, configurable: true, enumerable: true }); var p2 = {}; p2.x = 5; IG('mismo nombre, otra cosa', [p.x, p2.x, JSON.stringify(Object.getOwnPropertyDescriptor(p2, 'x'))], [1, 5, '{"value":5,"writable":true,"enumerable":true,"configurable":true}']);
+});
+</script></body></html>

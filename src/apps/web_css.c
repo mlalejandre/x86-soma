@@ -1502,8 +1502,8 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
 struct wattrsel { const char *n; const char *v; uint8_t op; uint8_t ci; };
 struct wsimple {
     uint8_t comb, tag, ncls, nattr, nth_kind;
-    const char *name, *id, *cls[8]; uint32_t ch[8];                    /* SOMA_967: antes 3 clases y 2 atributos, y el resto se olvidaba: la regla valia para quien no debia */
-    struct wattrsel at[6];
+    const char *name, *id, **cls; uint32_t *ch;     /* SOMA_1004: aparte y a la medida: la regla corriente ocupa la mitad */                     /* SOMA_967: antes 3 clases y 2 atributos, y el resto se olvidaba: la regla valia para quien no debia */
+    struct wattrsel *at;
     uint32_t pseudo, estado;   /* estado: SOMA_972, web_valida.inc */
     int16_t nth_a, nth_b;
     struct wlist *lists;                 /* SOMA 144: grupos funcionales :is/:where/:not */
@@ -1559,7 +1559,7 @@ static int parte_de(const char *nm); static void parte_haz(struct wcss *c, struc
 static const char *parse_compound(struct wcss *c, const char *p, const char *e, struct wsimple *s, uint32_t *spec, int in_not)
 {
     char id[400]; int any = 0;                                          /* SOMA_993: eran 64: hay clases de Tailwind mas largas */
-    memset(s, 0, sizeof(*s));
+    { const char **cl = s->cls; uint32_t *hh = s->ch; struct wattrsel *aa = s->at; memset(s, 0, sizeof(*s)); s->cls = cl; s->ch = hh; s->at = aa; }      /* 8, 8 y 6 sitios que pone quien llama */
     for (;;) {
         if (p >= e) break;
         char ch = *p;
@@ -1677,7 +1677,8 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
 
 static struct wsel *compile_selector(struct wcss *c, const char *s, uint32_t n)
 {
-    struct wsimple tmp[16]; uint8_t combs[16]; int cnt = 0; uint32_t spec = 0;
+    struct wsimple tmp[16]; struct { const char *cls[8]; uint32_t ch[8]; struct wattrsel at[6]; } ex[16]; for (int i = 0; i < 16; i++) { tmp[i].cls = ex[i].cls; tmp[i].ch = ex[i].ch; tmp[i].at = ex[i].at; }
+    uint8_t combs[16]; int cnt = 0; uint32_t spec = 0;
     const char *p = s, *e = s + n; char pend = 0;
     c->pe_seen = 0;
     while (p < e && wu_isspace(*p)) p++;
@@ -1699,7 +1700,11 @@ static struct wsel *compile_selector(struct wcss *c, const char *s, uint32_t n)
     struct wsel *sel = (struct wsel *)wa_zalloc(&c->d->ar, sizeof(*sel));
     struct wsimple *parts = (struct wsimple *)wa_zalloc(&c->d->ar, sizeof(struct wsimple) * (uint32_t)cnt);
     if (!sel || !parts) return 0;
-    for (int i = 0; i < cnt; i++) { parts[i] = tmp[cnt - 1 - i]; parts[i].comb = combs[cnt - 1 - i]; }
+    for (int i = 0; i < cnt; i++) {
+        struct wsimple *q = &parts[i]; const struct wsimple *t = &tmp[cnt - 1 - i]; *q = *t; q->comb = combs[cnt - 1 - i]; q->cls = 0; q->ch = 0; q->at = 0;
+        if (t->ncls) { q->cls = (const char **)wa_alloc(&c->d->ar, t->ncls * (uint32_t)(sizeof *q->cls + sizeof *q->ch)); if (!q->cls) return 0; q->ch = (uint32_t *)(void *)(q->cls + t->ncls); memcpy(q->cls, t->cls, t->ncls * sizeof *q->cls); memcpy(q->ch, t->ch, t->ncls * sizeof *q->ch); }
+        if (t->nattr) { q->at = (struct wattrsel *)wa_alloc(&c->d->ar, t->nattr * (uint32_t)sizeof *q->at); if (!q->at) return 0; memcpy(q->at, t->at, t->nattr * sizeof *q->at); }
+    }
     sel->parts = parts; sel->n = (uint8_t)cnt; sel->spec = spec; sel->pe = (uint8_t)c->pe_seen;
     return sel;
 }
@@ -3031,7 +3036,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
 {
     wu_tick();
     struct wstyle *st = n->st; int fresh = 0;
-    if (!st) { st = (struct wstyle *)wd_estilo_libre(c->d); if (st) n->st = st; else { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) return; n->st = st; fresh = 1; } }   /* SOMA_980: uno usado trae sus pse[] y su svp, que valen */
+    if (!st) { st = (struct wstyle *)wd_estilo_libre(c->d); if (st) n->st = st; else { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) { static struct wstyle s_ult; st = &s_ult; }   /* SOMA_1004: sin sitio, uno para todos: mal pintado, pero sin estilo se cerraba el navegador */ n->st = st; fresh = 1; } }   /* SOMA_980: uno usado trae sus pse[] y su svp, que valen */
     /* SOMA_188: un estilo recien reservado no esta a cero (en el kernel kmalloc no limpia): sus pse[] son basura */
     struct wnode *keep_pse[2] = { fresh ? 0 : st->pse[0], fresh ? 0 : st->pse[1] }; struct wsvgp *keep_svp = fresh ? 0 : st->svp;
     init_style(st, par); { const struct wnode *q = n->parent; if (q && q->st == par && par->cont_t) st->cqn = q; }

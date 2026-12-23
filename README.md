@@ -998,6 +998,7 @@ las webs grandes cargan bastante antes: el navegador habla HTTP/2 y pide todos l
 el navegador mide la carga de cada web (cuándo se ve, cuándo termina, qué se ha pedido) y las páginas lo pueden consultar como en los demás navegadores (1001); ver `docs/PARCHE_1001_TIEMPOS.md`.  <!-- SOMA_1001_TIEMPOS -->
 el navegador descifra las webs con las instrucciones que trae el procesador para eso (AES-NI), unas treinta veces más rápido que antes (1002); ver `docs/PARCHE_1002_CIFRADO.md`.  <!-- SOMA_1002_CIFRADO -->
 las webs que cambian estilos desde sus scripts (casi todas las hechas con React) se comportan como en los demás navegadores: un valor que no vale se ignora y queda el de antes (1003); ver `docs/PARCHE_1003_CSSOM.md`.  <!-- SOMA_1003_CSSOM -->
+arreglados los cierres inesperados del navegador en webs grandes, y muchas menos pausas en las páginas con muchos scripts (1004); ver `docs/PARCHE_1004_CIERRES.md`.  <!-- SOMA_1004_CIERRES -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

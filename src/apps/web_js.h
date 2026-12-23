@@ -68,6 +68,7 @@ void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zon
 /* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */
 void wjs_cuadro(struct wjs *js, int que);
 int  wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o);             /* SOMA_1003: las reglas que un script ha puesto en un <style>; 0 = vale su texto */
+void wjs_ocio(struct wjs *js);                                            /* SOMA_1004: recoge memoria si hay bastante que recoger */
 void wjs_protege(struct wjs *js);                                         /* SOMA_980: los nodos que tienen los scripts */
 void wjs_envia(struct wjs *js, struct wnode *boton);                     /* SOMA_972: el submitter del proximo submit */
 void wjs_conmuta(struct wjs *js, struct wnode *d);   /* SOMA_972: abre o cierra un <details>, con su suceso toggle */

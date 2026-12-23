@@ -4507,7 +4507,7 @@ static void diag_hilo(void *arg)
         for (int i = 0; i < 200 && s_dg_n < 0; i++) thread_sleep(50);
         if (s_dg_n > 0) wb_addn(&o, s_dg_t, (uint32_t)s_dg_n); else { wb_add(&o, "== "); wb_add(&o, u); wb_add(&o, "\nNo respondi\303\263.\n"); }
         wb_add(&o, quieto >= 6000 ? "\n" : "(segu\303\255a cargando a los 45 s)\n\n");
-        if (o.p) (void)vfs_write(DIAG_ARCHIVO, o.p, o.len);         /* tras cada web: si se apaga a medias, queda lo hecho */
+        if (o.p && vfs_write(DIAG_ARCHIVO, o.p, o.len) < 0) kprint(o.p);         /* SOMA_1004: sin la carpeta de la persona (un SOMA en vivo, sin disco), por la consola. Tras cada web: si se apaga a medias, queda lo hecho */
     }
     clip_toast_ms("Diagn\303\263stico guardado en Descargas: diagnostico_web.txt", 6000);
     kprint("navegador diagnostico: guardado en " DIAG_ARCHIVO "\n");

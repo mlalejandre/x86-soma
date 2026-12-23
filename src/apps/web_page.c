@@ -1644,7 +1644,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #endif
     struct wlay *nl = wl_new(p->doc, p->css, img_cb, p);
     if (!nl) { p->lay_busy = 0; return; }
-    nl->ar.limit = web_big_mem() ? (48u << 20) : (14u << 20); if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
+    { size_t m = kheap_max_bytes() / 8; nl->ar.limit = !web_big_mem() ? (14u << 20) : m < (48u << 20) ? (48u << 20) : m > (384u << 20) ? (384u << 20) : (uint32_t)m; }   /* SOMA_1004 */ if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
     nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
     wl_layout(nl, p->vw, p->vh);
 #if SOMA_WEB_PERF_LOG
@@ -2458,7 +2458,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
 {
     reset_doc(p);
     p->doc = wd_new(); if (!p->doc) return -1;
-    p->doc->ar.limit = web_big_mem() ? (64u << 20) : (16u << 20);   /* SOMA_188 */
+    { size_t m = kheap_max_bytes() / 4; p->doc->ar.limit = !web_big_mem() ? (16u << 20) : m < (64u << 20) ? (64u << 20) : m > (768u << 20) ? (768u << 20) : (uint32_t)m; }   /* SOMA_188; SOMA_1004: eran 64 MiB fijos, y una web con mucho CSS los llenaba */
     wu_copy(p->doc->base, url, sizeof p->doc->base);
     wd_parse(p->doc, html, len);
     wu_copy(p->doc->base, p->marco_de && wu_startsi(url, "about:") ? p->marco_base : url, sizeof p->doc->base);   /* SOMA_991: srcdoc: las direcciones son respecto a la de fuera */
@@ -3074,7 +3074,7 @@ const char *wp_status(const struct wpage *p) { return p->status; }
 void wp_paint(struct wpage *p, int sx, int sy, int sw, int sh) { if (p->lay) wl_paint(p->lay, sx, sy, sw, sh, p->sx, p->sy); }
 int wp_doc_height(const struct wpage *p) { return p->lay ? p->lay->doc_h : 0; }
 void wp_scroll_by(struct wpage *p, int dx, int dy)
-{
+{ p->t_mano = now_ms();
     int mx = p->lay ? p->lay->doc_h - p->vh : 0, mxx = p->lay ? p->lay->doc_w - p->vw : 0; if (mx < 0) mx = 0; if (mxx < 0) mxx = 0;
     p->sy += dy; p->sx += dx; if (p->sy < 0) p->sy = 0; if (p->sy > mx) p->sy = mx; if (p->sx < 0) p->sx = 0; if (p->sx > mxx) p->sx = mxx;
 }
@@ -3535,7 +3535,7 @@ static void focus_fixup(struct wpage *p)
     if (p->focus && !(p->focus->flags & WNF_INDOC)) { wd_foco(p->doc, 0); p->focus = 0; if (p->lay) p->lay->focus = 0; p->caret_on = 0; }
 }
 void wp_key(struct wpage *p, int key, const char *utf8, int mods)
-{
+{ p->t_mano = now_ms();
     if (p->marco_foco) { struct wpage *c = wp_foco(p, 0, 0); if (c != p) { c->late_en = 0; wp_key(c, key, utf8, mods); return; } }   /* SOMA_991 */
     if (!p->lay || p->dead) return;
     p->user_acted = 1; p->t_gesto = now_ms(); p->con_raton = 0;
@@ -3638,7 +3638,8 @@ static void mem_protege(void *ud)
 {
     struct wpage *p = (struct wpage *)ud; struct wnode *const N[] = { p->focus, p->hover, p->destino, p->activo, p->rango, p->dd_sel, p->script_wait, p->fdrag, p->rat_en, p->rat_bajo, p->rat_cap, p->bar_n, p->pide_archivo, p->lay ? p->lay->hover : 0, p->lay ? p->lay->focus : 0, p->lay ? p->lay->fecha_n : 0 };
     for (unsigned i = 0; i < sizeof N / sizeof *N; i++) wd_protege(p->doc, N[i]);
-    for (int i = 0; i < 64; i++) { if (i < p->njsimg) wd_protege(p->doc, p->jsimg[i]); if (p->dynq_n) wd_protege(p->doc, p->dynq[i]); }
+    for (int i = 0; i < 64; i++) { if (i < p->njsimg) wd_protege(p->doc, p->jsimg[i]); if (i < p->dynq_n) wd_protege(p->doc, p->dynq[(p->dynq_h + i) & 63]); }   /* SOMA_1004: los que ya se han sacado de la cola pueden estar liberados */
+    for (int i = 0; i < p->nanev; i++) wd_protege(p->doc, p->anev[i].n);   /* SOMA_1004: avisos de animacion por dar (weather.com) */
     for (int i = 0; i < SUB_MAX; i++) if (g_sub[i].d == p->doc) wd_protege(p->doc, g_sub[i].n);
     wjs_protege(p->js); wl_protege(p->lay); marcos_protege(p);
 }
@@ -3770,6 +3771,8 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     if (p->an_nueva && next > 16) next = 16;                  /* SOMA_964: ha empezado alguna */
     if (netwait && next > 4) next = 4;                        /* SOMA_152D: volver pronto a recoger la descarga */
     if ((p->script_wait || p->mod_esp) && next > 4) next = 4;
+    /* SOMA_1004: un rato sin nada que hacer y sin nadie tocando: se recoge la memoria de los scripts ahora y no en medio de un gesto */
+    if (!scripting && next >= 60 && p->js && !p->in_script && !p->script_phase && !p->carga_lim && now - p->t_mano > 1500 && now - p->t_ocio > 4000) { p->t_ocio = now; wjs_ocio(p->js); }
     return scripting ? 1 : next;
 }
 

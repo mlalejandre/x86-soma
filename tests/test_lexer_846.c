@@ -25,11 +25,14 @@ static const char *base; static size_t blen; static uint64_t H;
 static void hb(const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for (size_t i = 0; i < n; i++) { H ^= b[i]; H *= 1099511628211ull; } }
 static void hu(uint64_t v) { hb(&v, 8); }
 static void hs(jstr *s) { if (!s) { hu(0xABCD); return; } hu(s->len); hb(s->d, s->len); }
+/* SOMA_1004: en struct jn, c y p comparten sitio, y d y num tambien: c, en if, for, try, ?: y campos de clase; d, en for y try */
+#define USA_C(n) ((n)->t == N_IF || (n)->t == N_FOR || (n)->t == N_FORIN || (n)->t == N_FOROF || (n)->t == N_TRY || (n)->t == N_COND)
+#define USA_D(n) ((n)->t == N_FOR || (n)->t == N_TRY)
 static void nodo(struct jn *n, int prof)
 {
     if (prof > 2000) { hu(0xDEAD); return; }
     for (; n; n = n->next) {
-        hu(n->t); hu(n->op); hu(n->fl); hu((uint64_t)n->line); hs(n->str); hu(n->num); hu((uint64_t)n->ival);
+        hu(n->t); hu(n->op); hu(n->fl); hu((uint64_t)n->line); hs(n->str); hu(USA_D(n) ? 0 : n->num); hu((uint64_t)n->ival);
         if (n->t == N_REGEX) hs((jstr *)n->p);
         else if (n->p && (n->t == N_FUNC || n->t == N_PROGRAM || n->t == N_CLASS || n->t == N_FUNCDECL || n->t == N_CLASSDECL)) {
             struct jfi *f = (struct jfi *)n->p; hu((uint64_t)f->nvn); for (int i = 0; i < f->nvn; i++) hs(f->vn[i]);
@@ -37,7 +40,7 @@ static void nodo(struct jn *n, int prof)
             hu(f->srclen); if (f->src && f->src >= base && f->src + f->srclen <= base + blen) hb(f->src, f->srclen); else hu(0x5555);
             hu((uint64_t)f->nparams); hu((uint64_t)f->has_await); hu((uint64_t)f->strict);
         }
-        hu(1); nodo(n->a, prof + 1); hu(2); nodo(n->b, prof + 1); hu(3); if (!(n->fl & NF_FIELD)) nodo(n->c, prof + 1); else if (n->c) { struct jfi *f = (struct jfi *)n->c; hu((uint64_t)f->nvn); for (int i = 0; i < f->nvn; i++) hs(f->vn[i]); hu((uint64_t)f->ncap); }   /* campo de clase: c es su jfi */ hu(4); nodo(n->d, prof + 1); hu(5);
+        hu(1); nodo(n->a, prof + 1); hu(2); nodo(n->b, prof + 1); hu(3); if (USA_C(n)) nodo(n->c, prof + 1); else if (n->t == N_PROP && (n->fl & NF_FIELD) && n->c) { struct jfi *f = (struct jfi *)n->c; hu((uint64_t)f->nvn); for (int i = 0; i < f->nvn; i++) hs(f->vn[i]); hu((uint64_t)f->ncap); }   /* campo de clase: c es su jfi */ hu(4); nodo(USA_D(n) ? n->d : 0, prof + 1); hu(5);
     }
 }
 static struct jrt *rt; static uint64_t total = 1469598103934665603ull; static int nprog, nerr;

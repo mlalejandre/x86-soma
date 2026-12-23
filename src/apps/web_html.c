@@ -592,10 +592,11 @@ static void implied_end_for_start(struct ps *s, int t)
     case WT_DT: case WT_DD:
         i = in_stack(s, WT_DD, list_stops, 7); if (i > 0) pop_to(s, i);
         i = in_stack(s, WT_DT, list_stops, 7); if (i > 0) pop_to(s, i); break;
-    case WT_OPTION: if (cur(s)->tag == WT_OPTION) s->sp--; break;
-    case WT_OPTGROUP: if (cur(s)->tag == WT_OPTION) s->sp--; if (cur(s)->tag == WT_OPTGROUP) s->sp--; break;
+    /* SOMA_1004_CIERRES: el primero de la pila (el elemento al que se le pone innerHTML) no se quita: con un <h2> dentro de otro <h2> la pila quedaba vacia */
+    case WT_OPTION: if (s->sp > 1 && cur(s)->tag == WT_OPTION) s->sp--; break;
+    case WT_OPTGROUP: if (s->sp > 1 && cur(s)->tag == WT_OPTION) s->sp--; if (s->sp > 1 && cur(s)->tag == WT_OPTGROUP) s->sp--; break;
     case WT_H1: case WT_H2: case WT_H3: case WT_H4: case WT_H5: case WT_H6:
-        if (cur(s)->tag >= WT_H1 && cur(s)->tag <= WT_H6) s->sp--;
+        if (s->sp > 1 && cur(s)->tag >= WT_H1 && cur(s)->tag <= WT_H6) s->sp--;
         break;
     case WT_TR:
         i = in_stack(s, WT_TD, cell_stops, 3); if (i < 0) i = in_stack(s, WT_TH, cell_stops, 3);
@@ -794,7 +795,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             if (tag == WT_TITLE && el->first && el->first->type == WN_TEXT && !s->d->title) s->d->title = el->first->name;
             p = close;
             if (p < end) { while (p < end && *p != '>') p++; if (p < end) p++; }
-            s->sp--;
+            if (s->sp > 1) s->sp--;
             continue;
         }
         if (tag == WT_PRE || tag == WT_TEXTAREA) s->skip_nl = 1;
@@ -819,7 +820,10 @@ void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint
     struct ps *s = (struct ps *)kmalloc(sizeof(struct ps)); if (!s) return;
     memset(s, 0, sizeof(*s));
     s->d = d; s->stk[0] = ctx; s->sp = 1; s->frag = 1; s->body_started = 1; s->keep_comments = !web_feat_off("htmlparse");
-    parse_core(s, html, len);
+    /* SOMA_1004: dentro de estos todo es texto (textarea.innerHTML = '&lt;b&gt;' es la forma corriente de quitar entidades) */
+    if (ctx->tag == WT_TEXTAREA || ctx->tag == WT_TITLE) { wd_decode_entities(html, len, &s->txt); flush_text(s); }
+    else if (ctx->tag == WT_STYLE || ctx->tag == WT_SCRIPT) { wb_addn(&s->txt, html, len); flush_text(s); }
+    else parse_core(s, html, len);
     wb_free(&s->txt); kfree(s);
 }
 

@@ -4,8 +4,8 @@
 # SAN=1 lo compila con ASan y UBSan (build/banco_san/motor).
 set -e
 cd "$(dirname "$0")/../.."
-D=build/banco; F="-O2 -g"; L=
-[ -n "$SAN" ] && { D=build/banco_san; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
+D=build/banco; F="-O2 -g"; L=; P="-DBANCO_PILA_KB=2048"
+[ -n "$SAN" ] && { D=build/banco_san; P="-DBANCO_PILA_KB=65536 -DWDL_STACK=1048576u"; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
 mkdir -p $D
 L="$L -Wl,--wrap=wn_fetch"   # BANCO_CAMBIA=carpeta: lo que se llame igual que un archivo de ella sale de ella
 CC=${HOST_CC:-gcc}
@@ -14,7 +14,7 @@ if echo "#include <openssl/ssl.h>" | $CC -E - >/dev/null 2>&1; then F="$F -DBANC
 INC="-Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Isrc/user -Ithird_party/brotli/include"
 {
   echo "D := $D"; echo "CC := $CC"
-  echo "FL := $F -std=gnu11 -w -MMD -MP -fno-strict-aliasing -DSOMA_WEBSVC=1 -DWEB_HOST_TEST=1 -DSOMA_F64_HW=1 -DWDL_STACK=1048576u -DSOMA_WEB_ASYNC_IMAGES=0 $INC"
+  echo "FL := $F -std=gnu11 -w -MMD -MP -fno-strict-aliasing -DSOMA_WEBSVC=1 -DWEB_HOST_TEST=1 -DSOMA_F64_HW=1 $P -DSOMA_WEB_ASYNC_IMAGES=0 $INC"
   printf 'O :='; for f in src/apps/web_page.c src/apps/web_html.c src/apps/web_css.c src/apps/web_layout.c src/apps/web_js_*.c src/apps/web_regex.c src/apps/web_font.c src/apps/web_net.c src/apps/web_inflate.c \
     src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c src/core/crypto.c src/apps/bmp_dec.c src/ui/soma_fonts.c src/apps/web_wfont.c src/apps/web_hcache.c src/apps/web_f64.c src/user/web_dl.c src/user/web_letras.c src/drivers/fb.c src/ui/gui_font.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
 printf ' %s' "$D/$(echo $f | tr / _ | sed 's/\.c$/.o/')"; done; echo

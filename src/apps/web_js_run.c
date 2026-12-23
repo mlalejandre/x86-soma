@@ -246,39 +246,87 @@ jobj *js_array_from(struct jrt *rt, jv *items, uint32_t n)
 {
     jobj *a = js_arr_new(rt, n); if (n) { memcpy(a->el, items, n * sizeof(jv)); a->alen = n; } return a;
 }
-static void idx_rebuild(struct jrt *rt, jobj *o)
+/* ---- SOMA_1004_FORMAS */
+static void tabla_ix(struct jrt *rt, struct jtabla *t)
 {
-    uint32_t nc = 16; while (nc < o->np * 2 + 2) nc *= 2;
-    uint32_t *ix = (uint32_t *)js_alloc(rt, nc * 4);
-    for (uint32_t i = 0; i < o->np; i++) { uint32_t h = js_str_hash(o->props[i].key) & (nc - 1); while (ix[h]) h = (h + 1) & (nc - 1); ix[h] = i + 1; }
-    o->idx = ix; o->icap = nc;
+    uint32_t nc = 16; while (nc < t->usado * 2 + 4) nc *= 2;
+    uint32_t *ix = (uint32_t *)js_alloc_atomic(rt, nc * 4); memset(ix, 0, nc * 4);
+    for (uint32_t i = 0; i < t->usado; i++) { uint32_t h = js_str_hash(t->k[i]) & (nc - 1); while (ix[h]) h = (h + 1) & (nc - 1); ix[h] = i + 1; }
+    t->ix = ix; t->icap = nc;
 }
-struct jprop *js_find_own(jobj *o, jstr *key)
+static void tabla_mete(struct jrt *rt, struct jtabla *t, jstr *key, int fl)
 {
-    if (o->idx) {
-        uint32_t h = js_str_hash(key) & (o->icap - 1);
-        while (o->idx[h]) { struct jprop *p = &o->props[o->idx[h] - 1]; if (p->key == key) return p; h = (h + 1) & (o->icap - 1); }
-        return 0;
+    if (t->usado == t->cap) {
+        uint32_t nc = t->cap ? t->cap * 2 : 4; jstr **k = (jstr **)js_alloc(rt, nc * (uint32_t)sizeof *k); uint8_t *f = (uint8_t *)js_alloc_atomic(rt, nc);
+        if (t->usado) { memcpy(k, t->k, t->usado * sizeof *k); memcpy(f, t->fl, t->usado); }
+        t->k = k; t->fl = f; t->cap = nc;
     }
-    for (uint32_t i = 0; i < o->np; i++) if (o->props[i].key == key) return &o->props[i];
-    return 0;
+    t->k[t->usado] = key; t->fl[t->usado] = (uint8_t)fl; t->usado++;
+    if (t->ix) { if (t->usado * 2 > t->icap) tabla_ix(rt, t); else { uint32_t h = js_str_hash(key) & (t->icap - 1); while (t->ix[h]) h = (h + 1) & (t->icap - 1); t->ix[h] = t->usado; } }
+    else if (t->usado > 8) tabla_ix(rt, t);
 }
-static struct jprop *add_prop(struct jrt *rt, jobj *o, jstr *key)
+static struct jtabla *tabla_copia(struct jrt *rt, const struct jtabla *a, uint32_t n)
 {
-
+    struct jtabla *t = (struct jtabla *)js_alloc(rt, sizeof *t); uint32_t nc = 4; while (nc < n + 1) nc *= 2;
+    if (!n) return t;
+    t->k = (jstr **)js_alloc(rt, nc * (uint32_t)sizeof *t->k); t->fl = (uint8_t *)js_alloc_atomic(rt, nc); t->cap = nc;
+    memcpy(t->k, a->k, n * sizeof *t->k); memcpy(t->fl, a->fl, n); t->usado = n; if (n > 8) tabla_ix(rt, t);
+    return t;
+}
+/* la forma de quien tiene la forma f y gana key; 0 = que se quede una para el solo */
+static struct jforma *forma_sig(struct jrt *rt, struct jforma *f, jstr *key, int fl)
+{
+    if (f->sk == key && f->sf == fl) return f->sig;
+    uint32_t h = js_str_hash(key) + (uint32_t)fl * 7u;
+    if (f->mas) for (uint32_t i = h & (f->cmas - 1); f->mas[i]; i = (i + 1) & (f->cmas - 1)) { struct jforma *q = f->mas[i]; if (q->t->k[q->n - 1] == key && q->t->fl[q->n - 1] == fl) return q; }
+    if (f->n >= 256 || f->nmas >= 1024 || rt->nformas > 60000) return 0;
+    struct jforma *nf = (struct jforma *)js_alloc(rt, sizeof *nf); rt->nformas++;
+    nf->t = f->t->usado == f->n ? f->t : tabla_copia(rt, f->t, f->n); tabla_mete(rt, nf->t, key, fl); nf->n = f->n + 1;
+    if (!f->sk) { f->sk = key; f->sf = (uint8_t)fl; f->sig = nf; return nf; }
+    if ((f->nmas + 1) * 2 > f->cmas) {
+        uint32_t nc = f->cmas ? f->cmas * 2 : 8; struct jforma **m = (struct jforma **)js_alloc(rt, nc * (uint32_t)sizeof *m);
+        for (uint32_t i = 0; i < f->cmas; i++) if (f->mas[i]) { struct jforma *q = f->mas[i]; uint32_t j = (js_str_hash(q->t->k[q->n - 1]) + (uint32_t)q->t->fl[q->n - 1] * 7u) & (nc - 1); while (m[j]) j = (j + 1) & (nc - 1); m[j] = q; }
+        f->mas = m; f->cmas = nc;
+    }
+    uint32_t i = h & (f->cmas - 1); while (f->mas[i]) i = (i + 1) & (f->cmas - 1);
+    f->mas[i] = nf; f->nmas++; return nf;
+}
+static void forma_propia(struct jrt *rt, jobj *o)                        /* desde ahora su forma es solo suya y se puede cambiar */
+{
+    if (o->fo && o->fo->propia) return;
+    struct jforma *f = (struct jforma *)js_alloc(rt, sizeof *f); f->propia = 1; f->n = o->np; f->t = tabla_copia(rt, o->fo ? o->fo->t : 0, o->np); o->fo = f;
+}
+int js_pos(const jobj *o, jstr *key)
+{
+    uint32_t n = o->np; if (!n) return -1;
+    const struct jtabla *t = o->fo->t; jstr *const *k = t->k;
+    if (n <= 8 || !t->ix) { for (uint32_t i = 0; i < n; i++) if (k[i] == key) return (int)i; return -1; }
+    uint32_t m = t->icap - 1, h = js_str_hash(key) & m;
+    for (uint32_t i; (i = t->ix[h]); h = (h + 1) & m) if (k[i - 1] == key) return i <= n ? (int)i - 1 : -1;
+    return -1;
+}
+struct jprop *js_ver(const jobj *o, int i, struct jprop *p)
+{
+    if (i < 0) return 0;
+    p->key = o->fo->t->k[i]; p->flags = o->fo->t->fl[i];
+    if (p->flags & JP_ACC) { struct jacc *a = js_acc(o, i); p->val = a->get; p->set = a->set; } else { p->val = o->pv[i]; p->set = jundef(); }
+    return p;
+}
+void js_flags(struct jrt *rt, jobj *o, int i, int fl) { if (o->fo->t->fl[i] == (uint8_t)fl) return; forma_propia(rt, o); o->fo->t->fl[i] = (uint8_t)fl; }
+static int add_prop(struct jrt *rt, jobj *o, jstr *key, int fl)          /* key, internada y que no este ya. Su sitio */
+{
 #ifdef WJS_DEBUG_COL
     if (o == rt->p_object && rt->cur_line) { extern int fprintf(void *, const char *, ...); extern void *stderr; fprintf(stderr, "[proto] Object.prototype.%s en l:%d:%d\n", key->d, rt->cur_line, rt->cur_col); }
 #endif
-    if (!key->interned) key = js_intern(rt, key);
-    if (o->np >= o->cap) {
-        uint32_t nc = o->cap ? o->cap * 2 : 4; struct jprop *np = (struct jprop *)js_alloc(rt, nc * (uint32_t)sizeof(struct jprop));
-        if (o->np) memcpy(np, o->props, o->np * sizeof(struct jprop));
-        o->props = np; o->cap = nc;
+    if (!o->fo) { if (!rt->fo0) { rt->fo0 = (struct jforma *)js_alloc(rt, sizeof *rt->fo0); rt->fo0->t = tabla_copia(rt, 0, 0); } o->fo = rt->fo0; }
+    struct jforma *f = o->fo, *nf = f->propia ? 0 : forma_sig(rt, f, key, fl);
+    if (o->np >= o->cap) {                                               /* si otros con esta forma han seguido creciendo, se reserva ya para eso */
+        uint32_t nc = o->np < 8 ? o->np + 2 : o->np + o->np / 2, h = nf ? nf->t->usado : 0; if (h > nc && h <= o->np + 24) nc = h;
+        jv *v = (jv *)js_alloc(rt, nc * (uint32_t)sizeof *v); if (o->np) memcpy(v, o->pv, o->np * sizeof *v);
+        o->pv = v; o->cap = nc;
     }
-    struct jprop *p = &o->props[o->np++]; memset(p, 0, sizeof *p); p->key = key; p->flags = JP_ENUM;
-    if (o->idx) { if (o->np * 2 > o->icap) idx_rebuild(rt, o); else { uint32_t h = js_str_hash(key) & (o->icap - 1); while (o->idx[h]) h = (h + 1) & (o->icap - 1); o->idx[h] = o->np; } }
-    else if (o->np > 8) idx_rebuild(rt, o);
-    return p;
+    if (nf) o->fo = nf; else { forma_propia(rt, o); f = o->fo; tabla_mete(rt, f->t, key, fl); f->n++; }
+    o->pv[o->np] = jundef(); return (int)o->np++;
 }
 static int dyn_is(struct jrt *rt, jobj *o, jstr *key);
 int js_delete(struct jrt *rt, jobj *o, jstr *key)
@@ -287,28 +335,28 @@ int js_delete(struct jrt *rt, jobj *o, jstr *key)
     if (dyn_is(rt, o, key)) return rt->dyn->del(rt, o, key);
     if (o->cls == JC_PROXY) return js_proxy_delete(rt, o, key);   /* SOMA_188 */
     if ((o->cls == JC_ARRAY || o->cls == JC_ARGS) && key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix = wu_atoi(key->d); if (ix >= 0 && (uint32_t)ix < o->alen) { o->el[ix] = jhole(); return 1; } }
-    for (uint32_t i = 0; i < o->np; i++) if (o->props[i].key == key) {
-        if (o->frozen || (o->props[i].flags & JP_NOCONF)) return 0;
-        memmove(&o->props[i], &o->props[i + 1], (o->np - i - 1) * sizeof(struct jprop)); o->np--;
-        if (o->idx) idx_rebuild(rt, o);
-        return 1;
-    }
+    int i = js_pos(o, key); if (i < 0) return 1;
+    if (o->frozen || (js_fl(o, i) & JP_NOCONF)) return 0;
+    forma_propia(rt, o); struct jtabla *t = o->fo->t; uint32_t q = o->np - (uint32_t)i - 1;
+    memmove(&t->k[i], &t->k[i + 1], q * sizeof *t->k); memmove(&t->fl[i], &t->fl[i + 1], q); memmove(&o->pv[i], &o->pv[i + 1], q * sizeof *o->pv);
+    o->np--; o->fo->n--; t->usado--; t->k[t->usado] = 0; o->pv[o->np] = jundef(); if (t->ix) tabla_ix(rt, t);
     return 1;
 }
 void js_def(struct jrt *rt, jobj *o, jstr *key, jv val, int flags)
 {
     if (!key->interned) key = js_intern(rt, key);
-    struct jprop *p = js_find_own(o, key); if (!p) p = add_prop(rt, o, key);
-    p->val = val; p->flags = (uint8_t)flags; p->set = jundef();
+    int i = js_pos(o, key); if (i < 0) i = add_prop(rt, o, key, (uint8_t)flags); else js_flags(rt, o, i, flags);
+    o->pv[i] = val;
 }
 void js_def_acc(struct jrt *rt, jobj *o, jstr *key, jv getter, jv setter, int flags)
 {
     if (!key->interned) key = js_intern(rt, key);
-    struct jprop *p = js_find_own(o, key); if (!p) p = add_prop(rt, o, key);
-    if (!(p->flags & JP_ACC)) { p->val = jundef(); p->set = jundef(); }
-    if (getter.t == JT_OBJ) p->val = getter;
-    if (setter.t == JT_OBJ) p->set = setter;
-    p->flags = (uint8_t)(flags | JP_ACC);
+    int i = js_pos(o, key), era = i >= 0 && (js_fl(o, i) & JP_ACC); struct jacc *a = (struct jacc *)js_alloc(rt, sizeof *a); a->get = a->set = jundef();
+    if (era) *a = *js_acc(o, i);
+    if (getter.t == JT_OBJ) a->get = getter;
+    if (setter.t == JT_OBJ) a->set = setter;
+    if (i < 0) i = add_prop(rt, o, key, (uint8_t)(flags | JP_ACC)); else js_flags(rt, o, i, flags | JP_ACC);
+    o->pv[i] = jobjv((jobj *)(void *)a);
 }
 void js_set_c(struct jrt *rt, jobj *o, const char *key, jv val) { js_def(rt, o, js_intern_c(rt, key), val, JP_ENUM); }
 jobj *js_native(struct jrt *rt, const char *name, jnative f, int nargs, int magic)
@@ -463,7 +511,7 @@ void js_fn_proto_ensure(struct jrt *rt, jv v)
     if (v.t != JT_OBJ) return;
     jobj *o = v.u.o;
     if (o->cls != JC_FUNC || !o->u.fn.node || (o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER))) return;
-    if (!js_find_own(o, rt->s_prototype)) (void)js_get(rt, v, rt->s_prototype);
+    if (js_pos(o, rt->s_prototype) < 0) (void)js_get(rt, v, rt->s_prototype);
 }
 
 /* ------------------------------ acceso a propiedades ------------------------------ */
@@ -472,10 +520,10 @@ static jv get_from(struct jrt *rt, jobj *start, jv self, jstr *key)
 {
     for (jobj *o = start; o; o = o->proto) {
         if (o->cls == JC_PROXY) return js_proxy_get(rt, o, key, self);   /* SOMA_188 */
-        struct jprop *p = js_find_own(o, key);
-        if (p) {
-            if (p->flags & JP_ACC) { if (p->val.t != JT_OBJ) return jundef(); return js_call(rt, p->val, self, 0, 0); }
-            return p->val;
+        int i = js_pos(o, key);
+        if (i >= 0) {
+            if (js_fl(o, i) & JP_ACC) { jv g = js_acc(o, i)->get; if (g.t != JT_OBJ) return jundef(); return js_call(rt, g, self, 0, 0); }
+            return o->pv[i];
         }
         if (o->cls == JC_FUNC || o->cls == JC_NATIVE || o->cls == JC_BOUND) {
             if (key == rt->s_prototype && o->cls == JC_FUNC && o->u.fn.node && !(o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER))) {
@@ -493,7 +541,7 @@ static jv get_from(struct jrt *rt, jobj *start, jv self, jstr *key)
 static int dyn_is(struct jrt *rt, jobj *o, jstr *key)
 {
     if (o->cls != JC_HOST || !(o->flag & 1) || !rt->dyn) return 0;
-    for (jobj *q = o; q; q = q->proto) if (js_find_own(q, key)) return 0;
+    for (jobj *q = o; q; q = q->proto) if (js_pos(q, key) >= 0) return 0;
     return 1;
 }
 jv js_get(struct jrt *rt, jv obj, jstr *key)
@@ -565,7 +613,7 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
     /* SOMA_859_WEBS: el "prototype" perezoso de una funcion es propio aunque aun no exista: asignarlo no mira la cadena. tslib hace
      * Object.setPrototypeOf(Hija, Madre) y luego Hija.prototype = ...; si Madre tiene prototype de solo lectura (clases de Babel),
      * la asignacion se perdia y ObservableQuery de Apollo (Twitch) no heredaba de Observable */
-    if (key == rt->s_prototype && o->cls == JC_FUNC && o->u.fn.node && !(o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) && !js_find_own(o, key)) {
+    if (key == rt->s_prototype && o->cls == JC_FUNC && o->u.fn.node && !(o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) && js_pos(o, key) < 0) {
         if (!o->frozen && o->extensible) js_def(rt, o, key, val, JP_NOCONF);
         return;
     }
@@ -580,18 +628,19 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
         }
     }
     if (o->cls == JC_TYPED && key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) { if (!o->frozen) js_ta_set(rt, o, (uint32_t)(ix > 0xFFFFFFFFll ? 0xFFFFFFFFu : ix), val); return; } }   /* SOMA_186 */
-    struct jprop *p = js_find_own(o, key);
-    if (p) {
-        if (p->flags & JP_ACC) { if (p->set.t == JT_OBJ) js_call(rt, p->set, obj, &val, 1); return; }
-        if ((p->flags & JP_RO) || o->frozen) return;
-        p->val = val; return;
+    int i = js_pos(o, key);
+    if (i >= 0) {
+        int fl = js_fl(o, i);
+        if (fl & JP_ACC) { jv s = js_acc(o, i)->set; if (s.t == JT_OBJ) js_call(rt, s, obj, &val, 1); return; }
+        if ((fl & JP_RO) || o->frozen) return;
+        o->pv[i] = val; return;
     }
     for (jobj *q = o->proto; q; q = q->proto) {
-        struct jprop *pp = js_find_own(q, key);
-        if (pp) { if (pp->flags & JP_ACC) { if (pp->set.t == JT_OBJ) js_call(rt, pp->set, obj, &val, 1); return; } if (pp->flags & JP_RO) return; break; }
+        int k = js_pos(q, key);
+        if (k >= 0) { int fl = js_fl(q, k); if (fl & JP_ACC) { jv s = js_acc(q, k)->set; if (s.t == JT_OBJ) js_call(rt, s, obj, &val, 1); return; } if (fl & JP_RO) return; break; }
     }
     if (!o->extensible || o->frozen) return;
-    p = add_prop(rt, o, key); p->val = val;
+    i = add_prop(rt, o, key, JP_ENUM); o->pv[i] = val;
 }
 void js_putv(struct jrt *rt, jv obj, jv key, jv val)
 {
@@ -613,7 +662,7 @@ int js_has(struct jrt *rt, jobj *o, jstr *key)
         if (q->cls == JC_PROXY) return js_proxy_has(rt, q, key);   /* SOMA_188 */
         if ((q->cls == JC_ARRAY || q->cls == JC_ARGS)) { LISTA_AL_DIA(rt, q); if (key == rt->s_length) return 1; int64_t ix; if (key->d[0] >= '0' && key->d[0] <= '9' && js_to_index(rt, jstrv(key), &ix)) return (uint32_t)ix < q->alen && !IS_HOLE(q->el[ix]); }
         if (q->cls == JC_TYPED && key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) return (uint64_t)ix < js_ta_length(q); }   /* SOMA_186 */
-        if (js_find_own(q, key)) return 1;
+        if (js_pos(q, key) >= 0) return 1;
         /* SOMA_859_WEBS: solo las funciones que tendran prototype perezoso; una flecha o un metodo no tienen («"prototype" in A» de
          * Preact era cierto para un componente flecha y luego A.prototype.render fallaba: el aviso de cookies de Didomi) */
         if (q->cls == JC_FUNC && key == rt->s_prototype && q->u.fn.node && !(q->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER))) return 1;
@@ -774,7 +823,7 @@ static jv enlace_lee(struct jrt *rt, struct jenl *e, jstr *name)
             if (q->v.t == JT_STR) q->v.u.s->solo = 0;
             return q->v;
         }
-        struct jprop *p = js_find_own(e->ns, e->key); if (!p) return js_get(rt, jobjv(e->ns), e->key);
+        struct jprop pv, *p = js_ve(e->ns, e->key, &pv); if (!p) return js_get(rt, jobjv(e->ns), e->key);
         if (!(p->flags & JP_ACC)) return p->val;
         if (p->val.t != JT_OBJ) return jundef();
         jobj *f = p->val.u.o; if (f->cls != JC_FUNC) return js_call(rt, p->val, jobjv(e->ns), 0, 0);
@@ -802,7 +851,7 @@ static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typ
 static jv ident_global(struct jrt *rt, jstr *name, int for_typeof)       /* no esta en ningun ambito */
 {
     if (name == rt->s_undefined) return jundef();
-    for (jobj *o = rt->global; o; o = o->proto) { struct jprop *p = js_find_own(o, name); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
+    for (jobj *o = rt->global; o; o = o->proto) { struct jprop pv, *p = js_ve(o, name, &pv); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
     if (rt->dyn && rt->dyn->global) { int f = 0; jv v = rt->dyn->global(rt, name, &f); if (f) return v; }
     if (web_diag_hook && name->d[0] >= 'A' && name->d[0] <= 'Z') web_diag_hook('A', name->d, name->len);   /* SOMA_959_DIAGNOSTICO */
     if (for_typeof) return jundef();
@@ -1031,7 +1080,7 @@ static jv super_get(struct jrt *rt, struct scope *sc, jstr *key)
 {
     struct scope *f = fn_scope(sc); jobj *home = f ? f->home : 0;
     if (!home || !home->proto) return jundef();
-    for (jobj *q = home->proto; q; q = q->proto) if (q->cls == JC_PROXY || js_find_own(q, key)) return get_from(rt, q, f->this_v, key);
+    for (jobj *q = home->proto; q; q = q->proto) if (q->cls == JC_PROXY || js_pos(q, key) >= 0) return get_from(rt, q, f->this_v, key);
     if (f->this_v.t == JT_OBJ && dyn_is(rt, f->this_v.u.o, key)) { int found = 0; jv v = rt->dyn->get(rt, f->this_v.u.o, key, &found); if (found) return v; }   /* SOMA_971: super.innerHTML */
     return jundef();
 }
@@ -1041,12 +1090,12 @@ static void super_put(struct jrt *rt, struct scope *sc, jstr *key, jv val)
     struct scope *f = fn_scope(sc); jobj *home = f ? f->home : 0; if (!f) return;
     if (!key->interned) key = js_intern(rt, key);
     for (jobj *q = home ? home->proto : 0; q; q = q->proto) {
-        struct jprop *pp = js_find_own(q, key); if (!pp) continue;
+        struct jprop pv, *pp = js_ve(q, key, &pv); if (!pp) continue;
         if (pp->flags & JP_ACC) { if (pp->set.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Cannot set property %s which has only a getter", key->d); js_call(rt, pp->set, f->this_v, &val, 1); return; }
         break;
     }
     if (f->this_v.t != JT_OBJ) return;
-    jobj *o = f->this_v.u.o; struct jprop *p = js_find_own(o, key);
+    jobj *o = f->this_v.u.o; struct jprop pv, *p = js_ve(o, key, &pv);
     if (p && (p->flags & JP_ACC)) return;
     if (dyn_is(rt, o, key)) rt->dyn->put(rt, o, key, val);              /* super.innerHTML = ... en un elemento propio */
     else if (p || o->cls == JC_PROXY || o->cls == JC_ARRAY || o->cls == JC_TYPED) js_put(rt, f->this_v, key, val);
@@ -1104,7 +1153,7 @@ static jv eval_direct(struct jrt *rt, const char *src, uint32_t len, struct scop
     struct scope *es = blq_scope(rt, sc, fi->lx, fi->lx->nv + 8, 0);
     for (int i = 0; i < fi->nvn; i++) {
         jstr *nm = fi->vn[i];
-        if (global) { if (!js_find_own(rt->global, nm)) js_def(rt, rt->global, nm, jundef(), JP_ENUM); continue; }
+        if (global) { if (js_pos(rt->global, nm) < 0) js_def(rt, rt->global, nm, jundef(), JP_ENUM); continue; }
         int found = 0; for (struct scope *q = sc; q && !found; q = q->parent) { for (uint32_t k = 0; k < q->n; k++) if (q->vars[k].name == nm) { found = 1; break; } if (q == f) break; }
         if (!found) scope_add(rt, f, nm, jundef(), 0);
     }
@@ -1268,7 +1317,7 @@ static jv eval_object(struct jrt *rt, struct jn *n, struct scope *sc)
                     if (so->cls != JC_HOST) continue;
                 }
                 if (so->cls == JC_ARRAY || so->cls == JC_ARGS) for (uint32_t i = 0; i < so->alen; i++) { char t[16]; int l = wu_itoa(i, t); js_def(rt, o, js_intern_n(rt, t, (uint32_t)l), so->el[i], JP_ENUM); }
-                for (uint32_t i = 0; i < so->np; i++) { struct jprop *pp = &so->props[i]; if (!(pp->flags & JP_ENUM) || (pp->key->d[0] == '\377' && pp->key->d[1] == '\376' && !js_user_sym(pp->key))) continue;   /* SOMA_345: {...o} copia tambien los simbolos */ js_def(rt, o, pp->key, (pp->flags & JP_ACC) ? js_get(rt, s, pp->key) : pp->val, JP_ENUM); }
+                for (uint32_t i = 0; i < so->np; i++) { struct jprop pv, *pp = js_ver(so, (int)i, &pv); if (!(pp->flags & JP_ENUM) || (pp->key->d[0] == '\377' && pp->key->d[1] == '\376' && !js_user_sym(pp->key))) continue;   /* SOMA_345: {...o} copia tambien los simbolos */ js_def(rt, o, pp->key, (pp->flags & JP_ACC) ? js_get(rt, s, pp->key) : pp->val, JP_ENUM); }
             } else if (s.t == JT_STR) { uint32_t n16 = js_u16len(s.u.s); for (uint32_t i = 0; i < n16; i++) { char t[16]; int l = wu_itoa(i, t); js_def(rt, o, js_intern_n(rt, t, (uint32_t)l), jstrv(js_u16_char(rt, s.u.s, i)), JP_ENUM); } }
             continue;
         }
@@ -1414,8 +1463,8 @@ static void bind_pattern(struct jrt *rt, struct jn *pat, jv val, struct scope *s
             if (p->t == N_SPREAD) {
                 jobj *rest = js_obj_new(rt, rt->p_object);
                 if (val.t == JT_OBJ && (val.u.o->cls == JC_OBJECT || val.u.o->cls == JC_FUNC)) {
-                    for (uint32_t i = 0; i < val.u.o->np; i++) { struct jprop *pp = &val.u.o->props[i]; if ((pp->flags & JP_ENUM) && !js_find_own(used, pp->key)) js_def(rt, rest, pp->key, (pp->flags & JP_ACC) ? js_get(rt, val, pp->key) : pp->val, JP_ENUM); }
-                } else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tostr(rt, ks->el[i])); if (!js_find_own(used, k)) js_def(rt, rest, k, js_get(rt, val, k), JP_ENUM); } }
+                    for (uint32_t i = 0; i < val.u.o->np; i++) { struct jprop pv, *pp = js_ver(val.u.o, (int)i, &pv); if ((pp->flags & JP_ENUM) && js_pos(used, pp->key) < 0) js_def(rt, rest, pp->key, (pp->flags & JP_ACC) ? js_get(rt, val, pp->key) : pp->val, JP_ENUM); }
+                } else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tostr(rt, ks->el[i])); if (js_pos(used, k) < 0) js_def(rt, rest, k, js_get(rt, val, k), JP_ENUM); } }
                 bind_target(rt, p->a, jobjv(rest), sc, mode); continue;
             }
             jstr *key = (p->fl & NF_COMPUTED) ? js_intern(rt, js_tostr(rt, eval(rt, p->a, sc))) : p->a->str; if (used) js_def(rt, used, key, jundef(), 0);
@@ -1667,7 +1716,7 @@ static void collect_keys(struct jrt *rt, jv v, jobj *out, int own_only)
         if (o->cls == JC_TYPED) for (uint32_t i = 0; i < js_ta_length(o); i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }   /* SOMA_186 */
         uint32_t desde = out->alen;
         for (uint32_t i = 0; i < o->np; i++) {
-            struct jprop *p = &o->props[i]; if (!(p->flags & JP_ENUM) || (p->key->d[0] == '\377' && p->key->d[1] == '\376')) continue;
+            struct jprop pv, *p = js_ver(o, (int)i, &pv); if (!(p->flags & JP_ENUM) || (p->key->d[0] == '\377' && p->key->d[1] == '\376')) continue;
             int dup = 0; if (o != v.u.o) for (uint32_t k = 0; k < out->alen; k++) if (out->el[k].u.s == p->key) { dup = 1; break; }
             if (!dup) js_arr_push(rt, out, jstrv(p->key));
         }
@@ -1881,7 +1930,7 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
 jv js_run_program(struct jrt *rt, struct jn *prog)
 {
     struct jfi *fi = (struct jfi *)prog->p;
-    for (int i = 0; i < fi->nvn; i++) { if (!js_find_own(rt->global, fi->vn[i])) js_def(rt, rt->global, fi->vn[i], jundef(), JP_ENUM); }
+    for (int i = 0; i < fi->nvn; i++) { if (js_pos(rt->global, fi->vn[i]) < 0) js_def(rt, rt->global, fi->vn[i], jundef(), JP_ENUM); }
     hoist_funcs(rt, prog->b, rt->gscope);
     jv last = jundef();
     for (struct jn *s = prog->b; s; s = s->next) {

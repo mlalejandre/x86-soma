@@ -660,6 +660,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   escribe como un navegador; una propiedad nueva con gramática propia se apunta en `CO_P`. Las reglas que mete un script en un
   `<style>` viven en una lista de JavaScript (`F2_HOJA`, `js_dom_hoja`) y el texto del elemento no cambia. `@supports` y
   `CSS.supports` preguntan lo mismo (`wc_css_vale_h`).  <!-- SOMA_1003_CSSOM -->
+- **1004** el `kmalloc` del navegador devuelve memoria con lo que hubiera dentro; el banco hace ahora lo mismo (antes la daba
+  a ceros y ocultaba fallos). Las propiedades de un objeto de JavaScript están en `o->pv` y sus nombres en una forma
+  compartida (`o->fo`): se miran con `js_pos`/`js_ve` y se cambian de atributos con `js_flags`, nunca escribiendo en la forma.
+  `struct jn` comparte sitio entre `c`/`p` y entre `d`/`num`. Quien guarde un `wnode` entre dos turnos lo apunta en
+  `mem_protege`.  <!-- SOMA_1004_CIERRES -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1003_CSSOM -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1004_CIERRES -->
+### El navegador ya no se cierra solo en webs con mucho CSS, y se para menos a recoger memoria (1004)
+- **Mucho CSS cerraba el navegador.** Cada página tenía 64 MB fijos para su contenido y sus reglas. renfe.com los llenaba en cinco segundos y el siguiente elemento se quedaba sin estilo. Ahora el tope va con la memoria del equipo (hasta 768 MB), cada regla ocupa la mitad y, si aun así no cabe, se pinta mal pero no se cierra.
+- **`innerHTML` en un título con otro título dentro** dejaba vacía la lista de elementos abiertos y se leía memoria ajena (apple.com).
+- **Scripts ya sacados de la página**: el limpiador de memoria seguía mirando los que habían salido de la cola, que podían estar liberados (bbc.com).
+- **Fondos en movimiento con varias capas**: se copiaban más datos de los que había (amazon.es, booking.com).
+- `textarea.innerHTML` guarda texto y no etiquetas. Es la forma corriente de quitar los códigos tipo `&aacute;`.
+- **Menos pausas.** Para liberar memoria hay que parar la página. En figma.com esas paradas sumaban 4,5 segundos y en booking.com 7; ahora, 1,3 y 2,8. Los objetos de los scripts comparten la lista de nombres de sus propiedades, como en los demás motores, y la memoria se recorre sin esperas de más.
+- Si no pasa nada y nadie toca la página, se aprovecha para recoger entonces y no en medio de un gesto.
+- Crear objetos cuesta menos de la mitad.
+- **Cómo se ha comprobado**: el banco de pruebas daba la memoria a ceros y el SOMA de verdad no, así que estos fallos no se veían. Ahora la da con basura. Más de 50 webs de verdad paseadas con los detectores de memoria del compilador: rodar, mover el ratón y pulsar. Los cinco cierres salieron ahí. La prueba nueva repite cada caso y pasa igual en Chrome.
+- Detalle: `docs/PARCHE_1004_CIERRES.md`.
+
+<!-- SOMA_1003_CSSOM -->
 ### Los estilos que cambian los scripts se guardan y se leen como en Chrome (1003)
 - `el.style.width = "10"` (sin px), `"NaNpx"` o un color que no existe se guardaban y borraban el valor bueno. Ahora se ignoran y queda el de antes, como en los navegadores. Es algo muy corriente en animaciones y en código de React.
 - `el.style.width = null` quita la propiedad. Antes escribía «width: null».

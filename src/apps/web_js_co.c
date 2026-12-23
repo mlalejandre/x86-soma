@@ -310,7 +310,7 @@ jv js_gen_create(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc)
     int async = (fo->u.fn.node->fl & NF_ASYNC) != 0;
     struct jco *co = co_new(rt, async ? 2 : 0, fo, thisv, args, argc);
     jobj *gp = async ? rt->p_asyncgen : rt->p_generator;
-    { struct jprop *pp = js_find_own(fo, rt->s_prototype); if (pp && pp->val.t == JT_OBJ) gp = pp->val.u.o; }   /* SOMA_968: function* f() {}; f.prototype.x = ... */
+    { struct jprop pv, *pp = js_ve(fo, rt->s_prototype, &pv); if (pp && pp->val.t == JT_OBJ) gp = pp->val.u.o; }   /* SOMA_968: function* f() {}; f.prototype.x = ... */
     jobj *g = js_obj_new(rt, gp); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = co->kind; co->self = g;
     return jobjv(g);
 }

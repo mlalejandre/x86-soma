@@ -18,7 +18,13 @@ enum { JT_UNDEF = 0, JT_NULL, JT_BOOL, JT_NUM, JT_STR, JT_OBJ };
 
 enum { JC_OBJECT = 0, JC_ARRAY, JC_FUNC, JC_NATIVE, JC_ERROR, JC_DATE, JC_REGEXP, JC_PROMISE, JC_MAP, JC_SET, JC_HOST, JC_BOOL, JC_NUMBER, JC_STRING, JC_ARGS, JC_BOUND, JC_GEN, JC_ABUF, JC_TYPED, JC_DVIEW, JC_PROXY, JC_BIGINT };
 enum { JP_ENUM = 1, JP_ACC = 2, JP_RO = 4, JP_NOCONF = 8 };
-struct jprop { jstr *key; jv val; jv set; uint8_t flags; };
+/* SOMA_1004_FORMAS: un objeto guarda solo sus valores; los nombres y atributos de sus propiedades estan en una «forma» que comparten todos los que se
+ * han llenado igual (como en los demas motores). tabla: los nombres de una rama, compartidos por sus formas (cada una usa los n primeros).
+ * propia: de un solo objeto (se borraron o cambiaron propiedades, o tiene muchas). Un accesor guarda en su valor un struct jacc. */
+struct jtabla { jstr **k; uint8_t *fl; uint32_t *ix; uint32_t usado, cap, icap; };
+struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; struct jforma *sig; struct jforma **mas; uint32_t nmas, cmas; };      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas */
+struct jacc { jv get, set; };
+struct jprop { jstr *key; jv val; jv set; uint8_t flags; };               /* copia de una propiedad, para mirarla */
 
 struct jrt;
 typedef jv (*jnative)(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
@@ -44,7 +50,7 @@ struct jhueco { struct jhueco *sig; uint32_t *q; uint32_t n; };   /* q: que entr
 #define JT_HUECO 0x7F
 struct jobj {
     uint8_t cls, frozen, extensible, flag; int16_t magic;
-    jobj *proto; struct jprop *props; uint32_t np, cap; uint32_t *idx; uint32_t icap;
+    jobj *proto; struct jforma *fo; jv *pv; uint32_t np, cap;            /* SOMA_1004: pv: los np valores, en el orden de fo */
     jv *el; uint32_t alen, acap;                         /* array / map entries / args */
     union {
         struct { struct jn *node; struct scope *env; jobj *home; jv bthis; struct jn *cls; } fn;
@@ -80,8 +86,10 @@ struct jn {
 #ifdef WJS_DEBUG_COL
     int col;                       /* solo en pruebas del anfitrion: columna para depurar codigo minificado */
 #endif
-    struct jn *a, *b, *c, *d, *next;
-    jstr *str; f64 num; void *p; int ival;
+    int ival; struct jn *a, *b, *next;
+    jstr *str;
+    union { struct jn *c; void *p; };       /* SOMA_1004: 64 octetos y no 80 (una web grande tiene un millon). c: if, for, try, ?: y campos de clase; p: los demas */
+    union { struct jn *d; f64 num; };       /* d: for y try; num: numeros e identificadores (donde se encontro) */
 };
 
 #define NB_PILA 1                       /* SOMA_974: (fl de un bloque, bucle o try) nadie de dentro crea funciones: su ambito puede ir en la pila */
@@ -149,6 +157,7 @@ struct jrt {
     int cur_col;
 #endif
     jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
+    struct jforma *fo0; uint32_t nformas;   /* SOMA_1004: la forma vacia; cuantas hay */
     jobj *g_console; struct jv *tmp_roots; jobj *cur_native; jobj *unhandled; int timer_depth;
     void *dom;                    /* estado del DOM (web_js_dom.c) */
     void *recache; uint32_t recache_pos;   /* cache de regex compiladas */
@@ -290,7 +299,12 @@ int   js_str_eq(const jstr *a, const jstr *b);
 jobj *js_obj_new(struct jrt *rt, jobj *proto);
 jobj *js_arr_new(struct jrt *rt, uint32_t cap);
 void  js_arr_push(struct jrt *rt, jobj *a, jv v);
-struct jprop *js_find_own(jobj *o, jstr *key);
+int js_pos(const jobj *o, jstr *key);                                     /* SOMA_1004: el sitio de una propiedad suya, o -1 (key, internada) */
+static inline int js_fl(const jobj *o, int i) { return o->fo->t->fl[i]; }
+static inline struct jacc *js_acc(const jobj *o, int i) { return (struct jacc *)(void *)o->pv[i].u.o; }
+struct jprop *js_ver(const jobj *o, int i, struct jprop *p);              /* la copia en p; 0 si i < 0 */
+static inline struct jprop *js_ve(const jobj *o, jstr *key, struct jprop *p) { return js_ver(o, js_pos(o, key), p); }
+void js_flags(struct jrt *rt, jobj *o, int i, int fl);
 jv    js_get(struct jrt *rt, jv obj, jstr *key);
 jv    js_getv(struct jrt *rt, jv obj, jv key);
 jv    js_get_c(struct jrt *rt, jv obj, const char *key);
@@ -384,6 +398,7 @@ void  js_run_big(struct jrt *rt, void (*fn)(void *), void *arg);
 /* puente DOM (web_js_dom.c) */
 int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
 void  js_dom_fire_load(struct jrt *rt, int que);
+void  js_gc_ocio(struct jrt *rt);
 int   js_dom_hoja(struct jrt *rt, struct wnode *n, struct wb *o);
 int   js_dom_escucha(struct jrt *rt, const char *tipo);   /* SOMA_970: alguien ha pedido ese evento alguna vez */
 void  js_dom_rangos_fuera(struct jrt *rt);

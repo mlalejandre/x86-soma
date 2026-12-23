@@ -81,7 +81,7 @@ struct wpage {
     struct wpage *marco_sobre, *marco_foco, *marco_cap;                 /* de los suyos: el que tiene el raton, el teclado y el boton pulsado */
     struct wnode *bar_n; int bar_toma; uint8_t bar_eje;   /* SOMA_988: la barra de una caja que se esta moviendo */
     int smil_n; uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
-    int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t; int tp_oye; uint32_t tp_n; int tp_p; uint64_t t_pinta, nav_tc, nav_t1; uint32_t nav_n; int nav_h2, nav_estado;   uint64_t carga_lim;   /* SOMA_1001_TIEMPOS; carga_lim: el load esta por avisar y, como mucho, entonces */
+    int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t; int tp_oye; uint32_t tp_n; int tp_p; uint64_t t_pinta, nav_tc, nav_t1; uint32_t nav_n; int nav_h2, nav_estado;   uint64_t carga_lim, t_mano, t_ocio;   /* t_mano: la ultima vez que la persona movio, pulso o rodo; t_ocio: la ultima recogida en un rato libre (SOMA_1004) */   /* SOMA_1001_TIEMPOS; carga_lim: el load esta por avisar y, como mucho, entonces */
       /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
     struct wnode *rat_en, *rat_bajo, *rat_cap; int rat_x, rat_y, rat_xa, rat_ya, rat_px, rat_py, rat_dx, rat_dy, rat_bot; uint8_t rat_hay, rat_pdn, rat_no, rat_arr;   /* SOMA_970: web_raton.inc */

@@ -96,7 +96,8 @@ static const struct wfondo *mz_fon(struct wcss *c, const struct wfondo *a, const
     if (!fon_igual(a, b, 0)) { (void)col; return k < 32768 ? a : b; }          /* background-image no se mezcla: cambia de golpe */
     struct wfondo **s = &c->fo_mz[c->mz_i++ & 63]; if (!*s) *s = (struct wfondo *)wa_alloc(&c->d->ar, sizeof **s);
     struct wfondo *o = *s; if (!o) return b;
-    *o = k < 32768 ? *a : *b; for (uint32_t i = 0; i < o->n; i++) { mz_len(&o->c[i].px, &a->c[i].px, &b->c[i].px, k, 0); mz_len(&o->c[i].py, &a->c[i].py, &b->c[i].py, k, 0); mz_len(&o->c[i].sw, &a->c[i].sw, &b->c[i].sw, k, 1); mz_len(&o->c[i].sh, &a->c[i].sh, &b->c[i].sh, k, 1); }
+    { const struct wfondo *q = k < 32768 ? a : b; memcpy(o, q, sizeof *q - sizeof q->c + sizeof q->c[0] * q->n); }      /* SOMA_1004: solo tiene sitio para sus capas (web_pintura.inc) */
+    for (uint32_t i = 0; i < o->n; i++) { mz_len(&o->c[i].px, &a->c[i].px, &b->c[i].px, k, 0); mz_len(&o->c[i].py, &a->c[i].py, &b->c[i].py, k, 0); mz_len(&o->c[i].sw, &a->c[i].sw, &b->c[i].sw, k, 1); mz_len(&o->c[i].sh, &a->c[i].sh, &b->c[i].sh, k, 1); }
     return o;
 }
 static const struct wpistas *mz_pis(struct wcss *c, const struct wpistas *a, const struct wpistas *b, int64_t k)   /* pistas de rejilla (0fr -> 1fr) */

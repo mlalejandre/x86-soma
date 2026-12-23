@@ -211,7 +211,7 @@ static int sel_index(struct wnode *n);
 static void lista_rehace(struct jrt *rt, jobj *a)
 {
     struct wnode *n = (struct wnode *)a->u.host.p; int kind = a->u.host.kind, cap, c = 0; struct wnode **b = nbuf(rt, &cap); const char *q = 0;
-    if (kind == HK_L_TAG || kind == HK_L_CLASE || kind == HK_L_NOMBRE) { struct jprop *p = js_find_own(a, Kc(rt, "\377\376q")); q = p && p->val.t == JT_STR ? p->val.u.s->d : ""; }
+    if (kind == HK_L_TAG || kind == HK_L_CLASE || kind == HK_L_NOMBRE) { struct jprop pv, *p = js_ve(a, Kc(rt, "\377\376q"), &pv); q = p && p->val.t == JT_STR ? p->val.u.s->d : ""; }
     switch (kind) {
     case HK_L_NODOS: for (struct wnode *k = n->first; k && c < cap; k = k->next) b[c++] = k; break;
     case HK_L_HIJOS: for (struct wnode *k = n->first; k && c < cap; k = k->next) if (k->type == WN_ELEM) b[c++] = k; break;
@@ -230,7 +230,7 @@ static void lista_fresca(struct jrt *rt, jobj *a) { if (a->u.host.kind && (a->u.
 static jv lista_viva(struct jrt *rt, struct wnode *n, int kind, jstr *q, const char *donde)   /* donde: propiedad oculta del nodo que la guarda (la misma lista cada vez) */
 {
     jobj *w = donde ? wrap(rt, n) : 0;
-    if (w) { struct jprop *p = js_find_own(w, Kc(rt, donde)); if (p && p->val.t == JT_OBJ) return p->val; }
+    if (w) { struct jprop pv, *p = js_ve(w, Kc(rt, donde), &pv); if (p && p->val.t == JT_OBJ) return p->val; }
     jv v = nodelist(rt, 0, 0); jobj *a = v.u.o; if (kind != HK_L_NODOS && kind != HK_L_NOMBRE) a->proto = DOM(rt)->p_coleccion;
     js_def(rt, a, Kc(rt, "\377\376raiz"), W(rt, n), 0); if (q) js_def(rt, a, Kc(rt, "\377\376q"), jstrv(q), 0);
     a->u.host.p = n; a->u.host.kind = kind; a->u.host.gen = wd_gen - 1; env_mete(rt, a);
@@ -910,7 +910,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_PREVELEM: return W(rt, prev_elem(n));
     case P_CHILDCOUNT: { int c = 0; for (struct wnode *k = n->first; k; k = k->next) if (k->type == WN_ELEM) c++; return jint(c); }
     case P_OWNERDOC: { if (n->type == WN_DOC) return jnull(); struct wnode *t = n; while (t->parent) t = t->parent;
-        if (is_frag(t) && t->js && js_find_own((jobj *)t->js, Kc(rt, "__tplc"))) { jv f = js_get_c(rt, jobjv(rt->global), "__inerte"); if (js_is_callable(f)) return js_call(rt, f, jundef(), 0, 0); }   /* contenido de <template> */
+        if (is_frag(t) && t->js && js_pos((jobj *)t->js, Kc(rt, "__tplc")) >= 0) { jv f = js_get_c(rt, jobjv(rt->global), "__inerte"); if (js_is_callable(f)) return js_call(rt, f, jundef(), 0, 0); }   /* contenido de <template> */
         return W(rt, t->type == WN_DOC ? t : DOC(rt)->root); }   /* SOMA_971 */
     case P_ISCONNECTED: { const struct wnode *r = n; if (!(n->flags & WNF_INDOC)) while (r->parent) r = r->parent; return jbool((n->flags & WNF_INDOC) || r->type == WN_DOC); }   /* SOMA_1003: tambien en otro documento */
     case P_BASEURI: return S(rt, DOC(rt)->base[0] ? DOC(rt)->base : dm->url);
@@ -1799,14 +1799,14 @@ static void key_code_name(const char *k, char *out, uint32_t max)
     }
     wu_copy(out, k, max);   /* Enter, Tab, Escape, ArrowUp... coinciden con key */
 }
-int js_dom_escucha(struct jrt *rt, const char *tipo) { jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos")); return tp.t == JT_OBJ && js_find_own(tp.u.o, Kc(rt, tipo)) != 0; }   /* SOMA_970 */
+int js_dom_escucha(struct jrt *rt, const char *tipo) { jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos")); return tp.t == JT_OBJ && js_pos(tp.u.o, Kc(rt, tipo)) >= 0; }   /* SOMA_970 */
 int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods)
 {
     const char *cls = event_class(type);
     int hay_rat = rt->rat.hay; rt->rat.hay = 0;
     if ((cls[0] == 'T' && cls[1] == 'r') || cls[0] == 'A' || (hay_rat && (cls[0] == 'M' || cls[0] == 'P' || cls[0] == 'W'))) {      /* SOMA_964, SOMA_970: puede haber miles y casi nunca los escucha nadie */
         jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos"));   /* lo que alguien ha pedido escuchar alguna vez (web_js_prelude.h) */
-        if (tp.t == JT_OBJ && !js_find_own(tp.u.o, Kc(rt, type))) {
+        if (tp.t == JT_OBJ && js_pos(tp.u.o, Kc(rt, type)) < 0) {
             char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2);
             const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent;
             if (!q) return 0;

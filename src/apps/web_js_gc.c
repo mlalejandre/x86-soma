@@ -20,15 +20,16 @@
 #define GC_HDR     576u                       /* cabecera del trozo (mapa de 4096 bits) alineada a 64 */
 #define GC_NCLS    28
 #define GC_MAXSMALL 2048u
+#define GC_COLA 16                            /* potencia de 2 */
 #define GC_KEEP_EMPTY 32                      /* trozos vacios que se conservan tras un barrido */
 
 #if defined(WEB_HOST_TEST) && defined(__SANITIZE_ADDRESS__)
 #define GC_QUAR 1                             /* pruebas con ASan: HL_GC_QUAR=1 no reutiliza lo liberado (cuarentena) para cazar el primer acceso */
 #undef GC_HDR
 #define GC_HDR 1088u
-struct gchunk { uint32_t bsize, nblocks, nmarked; uint8_t atomic, cls; uint64_t mark[64]; uint64_t dead[64]; };
+struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint64_t mark[64]; uint64_t dead[64]; };
 #else
-struct gchunk { uint32_t bsize, nblocks, nmarked; uint8_t atomic, cls; uint64_t mark[64]; };
+struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint64_t mark[64]; };
 #endif
 struct glarge { uint32_t size; uint8_t mark, atomic; uint16_t pad; uint64_t pad2; };   /* 16 bytes: los datos quedan alineados */
 struct gment { char *p; uint32_t n; };
@@ -41,6 +42,7 @@ struct jgc {
     uintptr_t lo, hi;
     struct gment *ms; uint32_t msp, mcap; int overflow;
     int running, disabled, quar; uint32_t stress, stress_n, collections;
+    struct gchunk **mapa; uintptr_t mapa0; uint32_t mapan;       /* SOMA_1004: durante una recogida: por cada 64 KiB de memoria, el trozo que empieza ahi */
 
 };
 
@@ -101,6 +103,11 @@ uint32_t js_heap_total(struct jrt *rt)
 /* ------------------------------ busqueda de bloque ------------------------------ */
 static struct gchunk *find_chunk(struct jgc *g, uintptr_t w)
 {
+    if (g->mapa) {                                            /* SOMA_1004: sin buscar: empieza en estos 64 KiB o en los anteriores */
+        uintptr_t k = (w >> 16) - g->mapa0; if (k >= g->mapan) return 0;
+        struct gchunk *c = g->mapa[k]; if (c && (uintptr_t)c <= w) return c;
+        c = k ? g->mapa[k - 1] : 0; return c && w - (uintptr_t)c < GC_CHUNK ? c : 0;
+    }
     uint32_t lo = 0, hi = g->nchunks;
     while (lo < hi) { uint32_t m = (lo + hi) >> 1; uintptr_t b = (uintptr_t)g->chunks[m]; if (w < b) hi = m; else if (w >= b + GC_CHUNK) lo = m + 1; else return g->chunks[m]; }
     return 0;
@@ -141,7 +148,7 @@ static inline void mark_word(struct jgc *g, uintptr_t w, int edge)
     struct gchunk *c = find_chunk(g, w);
     if (c) {
         char *d = gc_data(c); if ((char *)w < d) return;
-        uint32_t idx = (uint32_t)(((char *)w - d) / c->bsize);
+        uint32_t idx = (uint32_t)(((uint64_t)((char *)w - d) * c->inv) >> 32);     /* entre c->bsize, sin dividir */
         if (edge && idx > 0 && (char *)w == d + (size_t)idx * c->bsize && idx - 1 < c->nblocks) {   /* puntero "uno despues del final" en la pila */
             uint32_t pi = idx - 1; if (!(c->mark[pi >> 6] & (1ull << (pi & 63)))) { c->mark[pi >> 6] |= 1ull << (pi & 63); c->nmarked++; if (!c->atomic) ms_push(g, d + (size_t)pi * c->bsize, c->bsize); }
         }
@@ -169,7 +176,13 @@ static void drain(struct jgc *g)
 {
     for (;;) {
         uint32_t cnt = 0;
-        while (g->msp) { struct gment m = g->ms[--g->msp]; scan_range(g, m.p, m.p + m.n, 0); if ((++cnt & 1023) == 0) wu_tick(); }   /* cede la CPU: marcar cientos de MiB tarda */
+        /* SOMA_1004: cada bloque que sale de la pila espera su turno en una cola corta mientras la memoria lo trae: casi todo el tiempo de marcar era
+         * esperar a la memoria, bloque a bloque */
+        struct gment q[GC_COLA]; uint32_t qa = 0, qn = 0;
+        while (g->msp || qn) {
+            if (g->msp && qn < GC_COLA) { struct gment m = g->ms[--g->msp]; __builtin_prefetch(m.p); if (m.n > 64) __builtin_prefetch(m.p + 64); q[(qa + qn++) & (GC_COLA - 1)] = m; if (qn < GC_COLA && g->msp) continue; }
+            struct gment m = q[qa++ & (GC_COLA - 1)]; qn--; scan_range(g, m.p, m.p + m.n, 0); if ((++cnt & 1023) == 0) wu_tick();      /* cede la CPU: marcar cientos de MiB tarda */
+        }
         if (!g->overflow) break;
         g->overflow = 0;                                       /* repaso: vuelve a recorrer todo lo marcado */
         for (uint32_t i = 0; i < g->nchunks; i++) {
@@ -250,6 +263,15 @@ __attribute__((noinline)) GC_NOSAN static void gc_mark_roots(struct jrt *rt, str
     }
 }
 
+static void mapa_haz(struct jgc *g)
+{
+    if (!g->nchunks) return;
+    uintptr_t a = (uintptr_t)g->chunks[0] >> 16, b = (uintptr_t)g->chunks[g->nchunks - 1] >> 16; if (b - a > (1u << 20)) return;      /* mas de 64 GiB de lado a lado: como antes */
+    uint32_t n = (uint32_t)(b - a) + 2; g->mapa = (struct gchunk **)kmalloc((size_t)n * sizeof *g->mapa); if (!g->mapa) return;
+    memset(g->mapa, 0, (size_t)n * sizeof *g->mapa); g->mapa0 = a; g->mapan = n;
+    for (uint32_t i = 0; i < g->nchunks; i++) g->mapa[((uintptr_t)g->chunks[i] >> 16) - a] = g->chunks[i];
+}
+static void mapa_quita(struct jgc *g) { if (g->mapa) kfree(g->mapa); g->mapa = 0; g->mapan = 0; }
 void js_gc_collect(struct jrt *rt)
 {
     struct jgc *g = (struct jgc *)rt->gc;
@@ -260,12 +282,12 @@ void js_gc_collect(struct jrt *rt)
     if (__asan_get_current_fake_stack()) { g->alloc_since = 0; return; }
 #endif
     g->running = 1; g->msp = 0; g->overflow = 0;
-    sort_large(g);
+    sort_large(g); mapa_haz(g);
     gc_mark_roots(rt, g);
     if (g->overflow == 2) {                                    /* raices incompletas: se deshace el marcado y no se libera nada */
         for (uint32_t i = 0; i < g->nchunks; i++) { memset(g->chunks[i]->mark, 0, sizeof g->chunks[i]->mark); g->chunks[i]->nmarked = 0; }
         for (uint32_t i = 0; i < g->nlarge; i++) g->large[i]->mark = 0;
-        g->msp = 0; g->overflow = 0; g->alloc_since = 0; g->running = 0; return;
+        mapa_quita(g); g->msp = 0; g->overflow = 0; g->alloc_since = 0; g->running = 0; return;
     }
     drain(g);
     for (int v = 0, mas = 1; mas; v++) {                       /* SOMA_968: las corrutinas suspendidas que alguien puede reanudar; SOMA_980: los nodos de cada arbol que alguien tiene */
@@ -274,7 +296,7 @@ void js_gc_collect(struct jrt *rt)
     }
     (void)js_co_gc_vivas(rt, 1);
     if (rt->al_podar) rt->al_podar(rt);
-    sweep(g);
+    mapa_quita(g); sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;
     g->threshold = g->live_last; if (g->threshold < (8u << 20)) g->threshold = 8u << 20;   /* la siguiente recogida, cuando se haya reservado otro tanto de lo vivo */
@@ -284,7 +306,8 @@ void js_gc_collect(struct jrt *rt)
 static int gc_should(struct jrt *rt, struct jgc *g, uint32_t want)
 {
     if (g->running || g->disabled || !rt->in_task || !rt->gc_main_hi) return 0;
-    uint64_t pr = g->threshold, mn = rt->heap_cap / 16; if (mn > (32u << 20)) mn = 32u << 20;   /* SOMA_974: con memoria de sobra, menos recogidas (cada una recorre todo lo vivo) */
+    uint64_t pr = g->threshold, mn = rt->heap_cap / 16; if (mn > (96u << 20)) mn = 96u << 20;   /* SOMA_974: con memoria de sobra, menos recogidas (cada una recorre todo lo vivo); SOMA_1004: eran 32 */
+    if (g->live_last * 5 < rt->heap_cap) pr += pr / 2;
     if (!g->stress && pr < mn) pr = mn;
     if (g->alloc_since >= pr) return 1;
     uint64_t tot = g->committed + g->large_bytes + rt->ar.total + want;      /* cerca del tope: recoge antes de pedir mas al nucleo */
@@ -292,6 +315,13 @@ static int gc_should(struct jrt *rt, struct jgc *g, uint32_t want)
     return tot + (tot >> 3) > rt->heap_cap && g->alloc_since >= min;
 }
 
+/* SOMA_1004: en un rato libre: si ya se ha llenado un tercio de lo que haria falta para recoger */
+void js_gc_ocio(struct jrt *rt)
+{
+    struct jgc *g = (struct jgc *)rt->gc; if (!g || g->running || g->disabled) return;
+    uint64_t m = g->live_last / 3; if (m < (12u << 20)) m = 12u << 20;
+    if (g->alloc_since >= m) js_gc_collect(rt);
+}
 static int add_chunk(struct jgc *g, int cls, int atomic)
 {
     if (g->nchunks == g->capchunks) {
@@ -301,7 +331,7 @@ static int add_chunk(struct jgc *g, int cls, int atomic)
         g->chunks = na; g->capchunks = nc;
     }
     struct gchunk *c = (struct gchunk *)kmalloc(GC_CHUNK); if (!c) return 0;
-    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->atomic = (uint8_t)atomic; c->nblocks = (GC_CHUNK - GC_HDR) / c->bsize;
+    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->atomic = (uint8_t)atomic; c->nblocks = (GC_CHUNK - GC_HDR) / c->bsize; c->inv = 0xFFFFFFFFu / c->bsize + 1;
     uint32_t i = g->nchunks; while (i > 0 && (uintptr_t)g->chunks[i - 1] > (uintptr_t)c) { g->chunks[i] = g->chunks[i - 1]; i--; }
     g->chunks[i] = c; g->nchunks++; g->committed += GC_CHUNK;
     if ((uintptr_t)c < g->lo) g->lo = (uintptr_t)c;

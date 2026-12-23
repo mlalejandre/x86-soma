@@ -293,4 +293,6 @@ void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) {
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }
 void wjs_set_script(struct wjs *js, struct wnode *n) { if (js->rt.doc) js_dom_set_script(&js->rt, n); }
 int wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o) { return js && js->rt.doc ? js_dom_hoja(&js->rt, n, o) : 0; }
+static void do_ocio(struct jrt *rt, void *u) { (void)u; js_gc_ocio(rt); }
+void wjs_ocio(struct wjs *js) { pcall(js, do_ocio, 0); }
 void wjs_protege(struct wjs *js) { if (js && js->rt.doc) js_dom_protege(&js->rt); }   /* SOMA_980 */

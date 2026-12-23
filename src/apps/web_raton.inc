@@ -40,6 +40,7 @@ static void rat_sobre(struct wpage *p, struct wnode *n)                /* :hover
 }
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics)
 {
+    p->t_mano = now_ms();
     if (!p->lay || p->dead) return 0;
     { int r = 0; if (!p->marco_paso && marco_raton(p, que, px, py, boton, mods, n_clics, &r)) { p->late_en = 0; return r; } }   /* SOMA_991 */
     if ((que == RAT_PULSA || que == RAT_SUELTA) && p->rat_hay && (px - p->sx != p->rat_x || py - p->sy != p->rat_y)) { (void)wp_raton(p, RAT_MUEVE, px, py, 0, mods, 0); if (!p->lay || p->dead) return 0; }   /* nunca se pulsa ni se suelta sin haber llegado */
@@ -116,6 +117,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 /* la rueda: primero la pagina (que puede quedarsela), luego la caja que haya debajo, luego la pagina entera. 1 = ya esta */
 int wp_rueda(struct wpage *p, int px, int py, int dx, int dy, int mods)
 {
+    p->t_mano = now_ms();
     if (!p->lay || p->dead) return 0;
     { int cx, cy; struct wpage *c = marco_en(p, 0, px, py, &cx, &cy);     /* SOMA_991: primero lo de dentro del marco; si no se mueve mas, la de fuera */
       if (c) { if (wp_rueda(c, cx, cy, dx, dy, mods)) return 1; int m = c->lay ? c->lay->doc_h - c->vh : 0, v = c->sy + ((mods & 1) ? 0 : dy); if (m < 0) m = 0; v = v < 0 ? 0 : v > m ? m : v; if (v != c->sy) { c->sy = v; c->late_en = 0; return 1; } return !p->js ? 0 : wl_inner_scroll2(p->lay, px, py, dy, 0); } }

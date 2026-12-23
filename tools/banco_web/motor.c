@@ -66,7 +66,8 @@ uint32_t web_stack_left(void)
     if (sp < s_lo) return 0;
     size_t q = (size_t)(sp - s_lo); return q > 60000000 ? 60000000 : (uint32_t)q;
 }
-void *kmalloc(size_t n) { return n > (512u << 20) ? 0 : calloc(1, n ? n : 1); }
+/* SOMA_1004: con basura dentro, como el de verdad (antes, a ceros: un dato sin iniciar no se notaba aqui y en SOMA cerraba el navegador) */
+void *kmalloc(size_t n) { if (!n || n > (3072u << 20)) return 0; void *p = malloc(n); if (p) memset(p, 0xA5, n > 65536 ? 65536 : n); return p; }
 void kfree(void *p) { free(p); }
 int wp_fs_read(const char *path, char **out, uint32_t *len)
 {
@@ -329,9 +330,12 @@ static int real(int argc, char **argv)
 }
 #include <pthread.h>
 static int g_ac; static char **g_av; static int g_r;
-static void *hilo(void *a) { char c; (void)a; s_lo = &c - (64 << 20) + 65536; g_r = real(g_ac, g_av); return 0; }
+/* la pila, como en SOMA (2 MiB; con ASan, 64); BANCO_PILA: otra, en KiB */
+static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA"); long kb = e ? atol(e) : BANCO_PILA_KB; s_lo = &c - kb * 1024 + (kb > 4096 ? 65536 : 2048); g_r = real(g_ac, g_av); return 0; }
+#include <signal.h>
 int main(int argc, char **argv)
 {
+    signal(SIGPIPE, SIG_IGN);
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0);
