@@ -130,10 +130,12 @@ int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
     }
     return s;
 }
+/* SOMA_1008: BANCO_CORTA=n: n de cada mil lecturas de la red fallan, como si se cortara la conexion a medias */
+static int corta(void) { static int p = -1; if (p < 0) { const char *e = getenv("BANCO_CORTA"); p = e ? atoi(e) : 0; if (p) srand((unsigned)time(0) ^ (unsigned)getpid()); } return p && rand() % 1000 < p; }
 int tcp_send(int h, const void *d, uint32_t n) { const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
 int tcp_recv(int h, void *b, uint16_t max, uint32_t ms)
 {
-    struct pollfd f = { h, POLLIN, 0 }; uint64_t t0 = mono();
+    struct pollfd f = { h, POLLIN, 0 }; uint64_t t0 = mono(); if (corta()) return -1;
     while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
     ssize_t r = recv(h, b, max, 0); return r > 0 ? (int)r : r == 0 ? -2 : -1;
 }
@@ -172,7 +174,7 @@ int tls13_send(struct tls13 *t, const void *d, uint32_t n)
 }
 int tls13_recv(struct tls13 *t, void *b, uint32_t max, uint32_t ms)
 {
-    uint64_t t0 = mono(); int r, e;
+    uint64_t t0 = mono(); int r, e; if (corta()) return -1;
     while ((r = SSL_read(ssl_de(t), b, (int)max)) <= 0) if ((e = tls_espera(ssl_de(t), r, t0, ms)) != 1) return e;
     return r;
 }
@@ -334,13 +336,32 @@ static int g_ac; static char **g_av; static int g_r;
 /* la pila, como en SOMA (2 MiB; con ASan, 64); BANCO_PILA: otra, en KiB */
 static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA"); long kb = e ? atol(e) : BANCO_PILA_KB; s_lo = &c - kb * 1024 + (kb > 4096 ? 65536 : 2048); g_r = real(g_ac, g_av); return 0; }
 #include <signal.h>
+/* SOMA_1007: BANCO_PERFIL=archivo: en que instruccion esta cada milesima de CPU (tools/banco_web/perfil.py archivo dice en que funcion y linea) */
+#if defined(__linux__) && defined(__x86_64__)
+#include <ucontext.h>
+#include <sys/time.h>
+#define PF_N 400000
+extern char __executable_start; static uint32_t *g_pf; static volatile int g_pfn;
+static void pf_toma(int s, siginfo_t *si, void *u) { (void)s; (void)si; uint64_t d = (uint64_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uint64_t)&__executable_start; int i = __sync_fetch_and_add(&g_pfn, 1); if (i < PF_N) g_pf[i] = d < 0xFFFFFFFFu ? (uint32_t)d : 0; }
+static void perfil(int fin)
+{
+    const char *f = getenv("BANCO_PERFIL"); if (!f || !*f) return;
+    struct itimerval t = { { 0, 1000 }, { 0, 1000 } };
+    if (!fin) { struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = pf_toma; a.sa_flags = SA_SIGINFO | SA_RESTART; g_pf = calloc(PF_N, 4); sigaction(SIGPROF, &a, 0); setitimer(ITIMER_PROF, &t, 0); return; }
+    memset(&t, 0, sizeof t); setitimer(ITIMER_PROF, &t, 0);
+    FILE *o = fopen(f, "w"); for (int i = 0; o && i < g_pfn && i < PF_N; i++) fprintf(o, "%x\n", g_pf[i]);
+    if (o) fclose(o);
+}
+#else
+static void perfil(int fin) { (void)fin; }
+#endif
 int main(int argc, char **argv)
 {
-    signal(SIGPIPE, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
-    pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0);
+    pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);
     if (getenv("BANCO_INC")) fprintf(stderr, "INC pasadas enteras %u, cortas %u, elementos %u, distintos %u; porque:", g_inc_pasadas[0], g_inc_pasadas[1], g_inc_n, s_malos), ({ for (int i = 0; i < 16; i++) if (g_inc_porque[i]) fprintf(stderr, " %d:%u", i, g_inc_porque[i]); fputc('\n', stderr); });
     fflush(stdout); _exit(g_r);
 }

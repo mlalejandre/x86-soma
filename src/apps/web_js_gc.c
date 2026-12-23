@@ -49,7 +49,7 @@ struct jgc {
 static const uint16_t GC_BIG[12] = { 320, 384, 448, 512, 640, 768, 896, 1024, 1280, 1536, 1792, 2048 };
 static inline int gc_cls(uint32_t n) { if (n <= 16) return 0; if (n <= 256) return (int)((n + 15) / 16) - 1; for (int i = 0; i < 11; i++) if (n <= GC_BIG[i]) return 16 + i; return 27; }
 static inline uint32_t gc_cls_size(int c) { return c < 16 ? (uint32_t)(c + 1) * 16u : GC_BIG[c - 16]; }
-static inline char *gc_data(struct gchunk *c) { return (char *)c + GC_HDR; }
+static inline char *gc_data(struct gchunk *c) { return (char *)(((uintptr_t)c + GC_HDR + 63) & ~(uintptr_t)63); }     /* SOMA_1007: a 64 octetos: un nodo del programa, en una sola linea de cache */
 
 /* SOMA_750_GITHUB: clang no define __SANITIZE_ADDRESS__ (lo dice __has_feature): sin esto, con clang el recorrido conservador de las
  * pilas se compilaba con ASan y ASan lo paraba como desbordamiento */
@@ -331,7 +331,7 @@ static int add_chunk(struct jgc *g, int cls, int atomic)
         g->chunks = na; g->capchunks = nc;
     }
     struct gchunk *c = (struct gchunk *)kmalloc(GC_CHUNK); if (!c) return 0;
-    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->atomic = (uint8_t)atomic; c->nblocks = (GC_CHUNK - GC_HDR) / c->bsize; c->inv = 0xFFFFFFFFu / c->bsize + 1;
+    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->atomic = (uint8_t)atomic; c->nblocks = (GC_CHUNK - GC_HDR - 63) / c->bsize; c->inv = 0xFFFFFFFFu / c->bsize + 1;
     uint32_t i = g->nchunks; while (i > 0 && (uintptr_t)g->chunks[i - 1] > (uintptr_t)c) { g->chunks[i] = g->chunks[i - 1]; i--; }
     g->chunks[i] = c; g->nchunks++; g->committed += GC_CHUNK;
     if ((uintptr_t)c < g->lo) g->lo = (uintptr_t)c;
@@ -376,7 +376,8 @@ void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
     }
     char *b = (char *)*head; uint32_t bs = gc_cls_size(cls);
     GC_UNPOISON(b, bs);
-    *head = *(void **)b; if (!nozero) memset(b, 0, bs); else *(void **)b = 0;   /* sin el enlace de la lista libre dentro */
+    *head = *(void **)b; if (!nozero) memset(b, 0, bs); else *(void **)b = 0;
+    if (*head) __builtin_prefetch(*head, 1);                          /* SOMA_1007: el siguiente que se dara, ya en camino */   /* sin el enlace de la lista libre dentro */
     g->free_bytes -= bs; g->alloc_since += bs;
     return b;
 }

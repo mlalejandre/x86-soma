@@ -673,6 +673,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `tests/web/1006_nativos.html`, que repite esas pruebas. Las expresiones regulares corrientes van por el camino rápido
   (`js_re_pura`); si la página cambia `exec` o `Symbol.replace`, por los algoritmos del estándar en `web_js_base.js`.
   Exponencial, logaritmo, seno, potencia… están en `web_f64_mate.inc` (fdlibm).  <!-- SOMA_1006_NATIVOS -->
+- **1007** para saber en qué se va el tiempo de una web: `BANCO_PERFIL=/tmp/p ./build/banco/motor https://… -q` y `python3
+  tools/banco_web/perfil.py /tmp/p [función]`; y `BANCO_PAUSAS=100` para los parones. `eval` y `exec` solo reparten: lo
+  pesado, en funciones aparte (`APARTE`). Un `N_MEMBER` guarda en `p` y `num` dónde estaba la propiedad (`ic_get`, `ic_put`);
+  no usar esos campos para otra cosa. Para probar cortes de red: `BANCO_CORTA=12`. Nada del prelude debe recorrer el documento
+  entero en JavaScript.  <!-- SOMA_1007_FLUIDO -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

@@ -169,13 +169,15 @@ static int co_salta(struct jrt *rt, struct jco *co, struct jco *quien)
     }
     if (rt->co_naux >= 8) return 0;
     if (!rt->co_aux[rt->co_naux]) { rt->co_aux[rt->co_naux] = (char *)kmalloc(16384); if (!rt->co_aux[rt->co_naux]) return 0; }
-    struct trueque t; memset(&t, 0, sizeof t); t.co = co; t.due = d;
+    /* SOMA_1007: los apuntes del cambio, al fondo de la pila auxiliar. Estaban en la pila de quien llama, que es justo la que se aparta y se pisa si
+     * quien reanuda y la reanudada comparten sitio: el navegador se cerraba (o seguia con la memoria estropeada) en webs con muchas cosas a medias */
+    struct trueque *t = (struct trueque *)(void *)rt->co_aux[rt->co_naux]; memset(t, 0, sizeof *t); t->co = co; t->due = d;
     uint64_t *sp = (uint64_t *)((((uintptr_t)rt->co_aux[rt->co_naux++] + 16384) & ~(uintptr_t)15) - 64); memset(sp, 0, 64);
-    sp[3] = (uint64_t)(uintptr_t)&t; sp[2] = (uint64_t)(uintptr_t)trueque_main; sp[6] = (uint64_t)(uintptr_t)soma_co_tramp2;
+    sp[3] = (uint64_t)(uintptr_t)t; sp[2] = (uint64_t)(uintptr_t)trueque_main; sp[6] = (uint64_t)(uintptr_t)soma_co_tramp2;
     rt->co_hueco[co->hueco].due = CO_U(co); co->state = CS_RUN;
-    soma_co_switch(&t.vuelta, sp);
+    soma_co_switch(&t->vuelta, sp);
     rt->co_hueco[co->hueco].due = CO_U(d); rt->co_naux--;
-    return !t.mal;
+    return !t->mal;
 }
 #endif
 /* SOMA 189: raices del recolector que viven en pilas de C: la pila en curso (desde cur_sp) y las de quienes esperan a que vuelva. Devuelve 0

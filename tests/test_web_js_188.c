@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "web_js.h"
+#include "web_css.h"
 
 void *kmalloc(size_t n) { return calloc(1, n ? n : 1); }
 void kfree(void *p) { free(p); }
@@ -222,6 +223,7 @@ int main(void)
     g_jsco_off = getenv("JSCO_OFF") != 0;   /* con ASan las pilas de corrutina dan falsos positivos (sigaltstack) */
     for (int i = 0; i < n; i++) {
         struct wdoc *d = wd_new(); wd_parse(d, html, (uint32_t)strlen(html));
+        d->sheets = wc_new(d);                                       /* SOMA_1007: document.styleSheets busca con selectores */
         struct wjs *j = wjs_new(d, &h); char out[2048] = "";
         int rc = wjs_eval_str(j, CASES[i].src, out, sizeof out);
         if (CASES[i].post && rc == 0) {
@@ -229,7 +231,7 @@ int main(void)
             rc = wjs_eval_str(j, CASES[i].post, out, sizeof out);
         }
         if (rc != 0 || strcmp(out, CASES[i].exp)) { fail++; printf("FAIL [%s] #%d: %s\n   esperado [%s] obtenido [%s] rc=%d\n", CASES[i].grp, i, CASES[i].src, CASES[i].exp, out, rc); }
-        wjs_free(j); wd_free(d);
+        wjs_free(j); wc_free((struct wcss *)d->sheets); wd_free(d);
     }
     if (fail) { printf("test_web_js_188: %d fallos de %d\n", fail, n); return 1; }
     printf("test_web_js_188: %d casos OK (Proxy, eval directo, static, web components, DOM, BigInt, this, huecos)\n", n);

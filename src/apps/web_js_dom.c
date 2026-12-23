@@ -1511,6 +1511,41 @@ static jv g_hojar(struct jrt *rt, jv t, jv *args, int argc, int magic)
     jv id = jnum(f64_from_i64((int64_t)hoja_num(n))); if (argc < 2) return id;
     jobj *w = wrap(rt, n); js_def(rt, w, Kc(rt, "\377\376hl"), ARG(1), 0); js_def(rt, w, Kc(rt, "\377\376hi"), id, 0); n->f2 |= F2_HOJA; touch_on(rt, n); return id;
 }
+/* SOMA_1007_FLUIDO: elementos personalizados: los que hay de n para abajo (n incluido), en orden, sin entrar en los <template>; tambien los que tienen arbol
+ * sombra (quien llama entra en el). Con nombre, solo los de ese nombre. En JavaScript, cada define() miraba el documento entero: YouTube hace 800 */
+static int ce_es(const struct wnode *q, const char *nom) { return q->type == WN_ELEM && ((q->name && !q->tag && q->name[0] != '#' && wu_strchr(q->name, '-') && (!nom || wu_streq(q->name, nom))) || q->shadow); }
+static const struct wnode *ce_sig(const struct wnode *q, const struct wnode *n)
+{
+    if (q->first && !(q->type == WN_ELEM && q->tag == WT_TEMPLATE)) return q->first;
+    while (q != n && !q->next) q = q->parent;
+    return q == n ? 0 : q->next;
+}
+static int ce_inerte(const struct wnode *n) { for (const struct wnode *q = n; q; q = q->parent) if (q->type == WN_ELEM && q->tag == WT_TEMPLATE) return 1; return 0; }
+static jv g_ce_busca(struct jrt *rt, jv t, jv *args, int argc, int m)      /* m 1: solo si hay alguno */
+{
+    (void)t; struct wnode *n = node_or_null(ARG(0)); const char *nom = argc > 1 && IS_STR(args[1]) ? args[1].u.s->d : 0;
+    if (m) { if (n) for (const struct wnode *q = n; q; q = ce_sig(q, n)) if (ce_es(q, 0)) return jbool(1); return jbool(0); }
+    jobj *a = js_arr_new(rt, 1); if (!n || ce_inerte(n)) return jobjv(a);
+    for (const struct wnode *q = n; q; q = ce_sig(q, n)) if (ce_es(q, nom)) js_arr_push(rt, a, W(rt, (struct wnode *)(uintptr_t)q));
+    return jobjv(a);
+}
+/* SOMA_1007: el texto de una hoja, regla a regla. styled-components y emotion meten miles, de una en una */
+static jv g_parte_css(struct jrt *rt, jv t, jv *args, int argc, int m)
+{
+    (void)t; (void)m; jobj *a = js_arr_new(rt, 1); if (!argc) return jobjv(a);
+    jstr *s = js_tostr(rt, args[0]); const char *d = s->d; uint32_t n = s->len, st = 0; int h = 0; char q = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        char c = d[i]; int fin = 0;
+        if (q) { if (c == '\\') i++; else if (c == q) q = 0; continue; }
+        if (c == '"' || c == '\'') q = c;
+        else if (c == '/' && i + 1 < n && d[i + 1] == '*') { i += 2; while (i + 1 < n && !(d[i] == '*' && d[i + 1] == '/')) i++; i++; }
+        else if (c == '{') h++;
+        else if (c == '}') { if (--h <= 0) { h = 0; fin = 1; } }
+        else if (c == ';' && !h) fin = 1;
+        if (fin) { uint32_t x = st, y = i + 1; while (x < y && wu_isspace(d[x])) x++; while (y > x && wu_isspace(d[y - 1])) y--; if (y > x) js_arr_push(rt, a, !x && y == n ? jstrv(s) : jstrv(js_str_new(rt, d + x, y - x))); st = i + 1; }
+    }
+    return jobjv(a);
+}
 int js_dom_hoja(struct jrt *rt, struct wnode *n, struct wb *o)               /* sus reglas en texto; 0 = ya no valen */
 {
     if (!rt->dom || !n->js) return 0;
@@ -1741,7 +1776,7 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
-    reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
+    reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);

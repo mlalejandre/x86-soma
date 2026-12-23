@@ -266,22 +266,27 @@ static jv array_proto1(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (!IS_UNDEF(ARG(0)) && !js_is_callable(args[0])) js_throw_err(rt, E_TYPE, "El comparador debe ser una funcion");
         if (magic == A_TOSORTED) { a = js_array_from(rt, a->el, a->alen); }
         if (a->frozen && a->alen > 1) solo_lectura(rt, a);
-        struct sortctx c = { rt, ARG(0) }; jv *tmp = (jv *)js_alloc(rt, (a->alen + 1) * (uint32_t)sizeof(jv)); msort(&c, a->el, tmp, a->alen); return jobjv(a);
+        struct sortctx c = { rt, ARG(0) }; uint32_t nl = a->alen; jv *tmp = (jv *)js_alloc(rt, (nl * 2 + 1) * (uint32_t)sizeof(jv));
+        if (nl) memcpy(tmp, a->el, nl * sizeof(jv));
+        msort(&c, tmp, tmp + nl, nl);                                  /* SOMA_1007: aparte: comparando se puede tocar la lista */
+        while (a->alen < nl) js_arr_push(rt, a, jundef());
+        if (nl) memcpy(a->el, tmp, nl * sizeof(jv));
+        return jobjv(a);
     }
     case A_WITH: { jobj *a = js_array_from(rt, as_array(rt, thisv, 0)->el, as_array(rt, thisv, 0)->alen); int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); if (i < 0) i += a->alen; if (i < 0 || i >= (int64_t)a->alen) js_throw_err(rt, E_RANGE, "Indice fuera de rango"); a->el[i] = ARG(1); return jobjv(a); }
     case A_REDUCE: case A_REDUCERIGHT: {
         jobj *a = as_array(rt, thisv, 0); if (!js_is_callable(ARG(0))) js_throw_err(rt, E_TYPE, "%s no es una funcion", "El callback de reduce");
         int64_t n = a->alen, i = magic == A_REDUCE ? 0 : n - 1, step = magic == A_REDUCE ? 1 : -1; jv acc;
         if (argc > 1) acc = args[1]; else { while (i >= 0 && i < n && IS_HOLE(a->el[i])) i += step; if (i < 0 || i >= n) js_throw_err(rt, E_TYPE, "Reduce de un array vacio sin valor inicial"); acc = a->el[i]; i += step; }
-        for (; i >= 0 && i < (int64_t)a->alen; i += step) { if (IS_HOLE(a->el[i])) continue; jv cb[4] = { acc, a->el[i], jint(i), thisv.t == JT_OBJ ? thisv : jobjv(a) }; acc = js_call(rt, args[0], jundef(), cb, 4); }
+        for (; i >= 0 && i < n; i += step) { if (i >= (int64_t)a->alen || IS_HOLE(a->el[i])) continue; jv cb[4] = { acc, a->el[i], jint(i), thisv.t == JT_OBJ ? thisv : jobjv(a) }; acc = js_call(rt, args[0], jundef(), cb, 4); }
         return acc;
     }
     case A_FIND: case A_FINDINDEX: case A_FINDLAST: case A_FINDLASTINDEX: case A_FILTER: case A_MAP: case A_FOREACH: case A_SOME: case A_EVERY: case A_FLATMAP: {
         jobj *a = as_array(rt, thisv, 0); jv fn = ARG(0); if (!js_is_callable(fn)) js_throw_err(rt, E_TYPE, "El callback no es una funcion");
         jobj *out = (magic == A_FILTER || magic == A_MAP || magic == A_FLATMAP) ? js_arr_new(rt, a->alen) : 0; int last = (magic == A_FINDLAST || magic == A_FINDLASTINDEX);
-        for (int64_t k = 0; k < (int64_t)a->alen; k++) {
-            int64_t i = last ? (int64_t)a->alen - 1 - k : k; if (i >= (int64_t)a->alen) break;
-            jv v = a->el[i];
+        int64_t len = a->alen;                                         /* SOMA_1007: lo que la funcion anada mientras tanto no cuenta (twitch.tv: no acababa nunca) */
+        for (int64_t k = 0; k < len; k++) {
+            int64_t i = last ? len - 1 - k : k; jv v = i < (int64_t)a->alen ? a->el[i] : jhole();
             if (IS_HOLE(v)) { if (magic == A_MAP) { js_arr_push_raw(rt, out, v); continue; } if (magic == A_FILTER || magic == A_FOREACH || magic == A_SOME || magic == A_EVERY || magic == A_FLATMAP) continue; v.u.n = 0; }
             jv cb[3] = { v, jint(i), thisv.t == JT_OBJ ? thisv : jobjv(a) }; jv r = js_call(rt, fn, ARG(1), cb, 3);
             switch (magic) {

@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1006_NATIVOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1007_FLUIDO -->
+### Arreglado otro cierre del navegador; YouTube arranca en la mitad de tiempo y Twitch ya no se queda colgado (1007)
+- **Un cierre inesperado, encontrado.** Con más de 32 tareas de JavaScript a medias (algo corriente en webs que piden muchas cosas, y más si la conexión se corta), dos podían compartir el mismo sitio de la memoria, y al pasar de una a otra se borraban los apuntes del propio cambio. El navegador se cerraba o seguía con la memoria estropeada. Salió en nike.com simulando cortes de red; ahora hay una prueba que lo repite siempre.
+- **YouTube**: cada vez que la página da de alta un componente (lo hace unas 800 veces), SOMA repasaba el documento entero, y en JavaScript. Ahora lo busca el motor y solo lo que toca. El parón del arranque pasa de 3,2 a 0,75 segundos y la portada está completa en unos 4 segundos en la máquina de pruebas; antes, más de 6.
+- **Twitch se quedaba colgado doce segundos**: si al recorrer una lista se le añadían elementos, SOMA los recorría también, y no acababa nunca. Ahora cuenta los que había al empezar, como manda el estándar. Vale para `forEach`, `map`, `filter`, `find`, `reduce` y los demás. Ordenar una lista que se cambia mientras tanto también queda bien.
+- **Los scripts en general van entre un 10 y un 15 % más deprisa**: cada `objeto.propiedad` del programa recuerda dónde estaba la última vez, y las funciones y variables cuestan menos.
+- Las webs que escriben sus estilos regla a regla (styled-components, emotion) ya no trocean cada regla letra a letra en JavaScript.
+- **Para seguir afinando**: el banco de pruebas dice ahora en qué función y en qué línea del motor se va el tiempo de una web de verdad.
+- **Cómo se ha comprobado**: página de pruebas nueva con 40 casos raros (listas que crecen, métodos que cambian, prototipos que se cambian, componentes dentro de plantillas), mismo resultado que Chrome; las 60 páginas de pruebas anteriores, y un paseo por webs reales.
+- Detalle: `docs/PARCHE_1007_FLUIDO.md`.
+
+<!-- SOMA_1006_NATIVOS -->
 ### Webs como la BBC responden hasta cuatro veces antes: usan ya las funciones de JavaScript del motor y no sus copias lentas (1006)
 - **Casi todas las webs grandes llevan una biblioteca (core-js) que prueba las funciones del navegador** y, si alguna falla en un detalle raro, pone la suya. La suya está escrita en JavaScript y es entre diez y cincuenta veces más lenta. A SOMA le cambiaba 105 funciones, entre ellas `map`, `filter`, `concat`, `slice`, `replace`, `JSON.parse` y las expresiones regulares enteras. Ahora no le cambia ninguna que no cambie también en Chrome.
 - En bbc.com el parón más largo pasa de 7,3 a 2,0 segundos en la misma máquina de pruebas; en marca.com, de 0,8 a 0,4.

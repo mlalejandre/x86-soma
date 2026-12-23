@@ -1,0 +1,49 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>1007</title><script src="comun.js"></script>
+<body><div id="z"><x-uno id="a"></x-uno><template><x-uno id="t"></x-uno></template><p><x-dos id="b"></x-dos></p></div><script>
+A('lo que se anade mientras se recorre', async function () {
+  ['forEach', 'map', 'filter', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'flatMap'].forEach(function (m) {
+    var a = [1, 2, 3], n = 0; a[m](function () { if (n++ < 50) a.push(9); return m == 'every'; }); IG(m + ' creciendo', n, 3);
+  });
+  function quita(m, r) { var a = [1, 2, 3], v = []; a[m](function (x) { v.push(x); a.pop(); return r; }); return v; }
+  IG('forEach menguando', quita('forEach'), [1, 2]); IG('find menguando', quita('find').length, 3); IG('every menguando', quita('every', true), [1, 2]); IG('find da undefined en lo quitado', quita('find')[2] === undefined, true);
+  var a = [1, 2, 3], n = 0; a.reduce(function (s) { if (n++ < 50) a.push(1); return s; }, 0); IG('reduce', n, 3);
+  a = [3, 1, 2]; a.sort(function (x, y) { if (a.length < 20) a.push(0); return x - y; }); IG('sort', a.slice(0, 3), [1, 2, 3]); a = [3, 1, 2]; a.sort(function (x, y) { a.length = 0; return x - y; }); IG('sort vaciando', a, [1, 2, 3]);
+});
+A('el sitio recordado de cada propiedad', async function () {
+  function lee(o) { return o.v; } function pon(o, x) { o.v = x; } function llama(o) { return o.m(); }
+  function P() { } P.prototype.v = 'proto'; P.prototype.m = function () { return 'P' + this.v; }; class Q extends P { m() { return 'Q' + super.m(); } }
+  var r = [], p = new P(); r.push(lee({ v: 1 }), lee({ a: 0, v: 2 }), lee(p), lee(p)); p.v = 'suya'; r.push(lee(p)); delete p.v; r.push(lee(p)); P.prototype.v = 'otra'; r.push(lee(p), lee('texto'), lee([]), lee(new Q()));
+  IG('leer', r, [1, 2, 'proto', 'proto', 'suya', 'proto', 'otra', null, null, 'otra']);
+  var o = { v: 1 }, c = Object.freeze({ v: 1 }), g = { _v: 5, get v() { return this._v; }, set v(x) { this._v = x * 2; } }, s = Object.defineProperty({}, 'v', { value: 7 }), i; for (i = 0; i < 3; i++) { pon(o, i); pon(c, i); pon(g, i + 1); pon(s, i); }
+  IG('escribir', [o.v, c.v, g.v, s.v], [2, 1, 6, 7]); Object.defineProperty(o, 'v', { writable: false }); pon(o, 9); IG('ya de solo lectura', o.v, 2);
+  IG('metodos', [llama(p), llama(new Q()), llama({ m: function () { return 1; } }), llama(new Q())], ['Potra', 'QPotra', 1, 'QPotra']); P.prototype.m = function () { return 'nueva'; }; IG('metodo cambiado', llama(p), 'nueva');
+  var h = { v: 1 }, k = Object.create(h); IG('heredada', lee(k), 1); k.v = 2; IG('tapada', [lee(k), lee(h)], [2, 1]); Object.setPrototypeOf(p, { v: 'nuevo' }); IG('otro prototipo', lee(p), 'nuevo'); IG('length', (function (x) { return x.length; }).call(null, 'abc'), 3);
+  var q = function (x) { return x.length; }; IG('length de todo', [q('ab'), q([1]), q({ length: 9 }), q(q), q(new Uint8Array(4))], [2, 1, 9, 1, 4]);
+});
+A('var, let y const en su sitio', async function () {
+  var x = 1; { let x = 2; { const x = 3; IG('dentro', x, 3); } IG('medio', x, 2); } IG('fuera', x, 1); var fs = []; for (let i = 0; i < 3; i++) { let j = i * 2; fs.push(function () { return i + j; }); } IG('cierres', fs.map(function (f) { return f(); }), [0, 3, 6]);
+  try { throw 1; } catch (e) { var e = 5; IG('catch', e, 5); } IG('var e', e, undefined); var r = 0; for (var k = 0; k < 3; k++) { var z; z = (z || 0) + 1; r = z; } IG('var sin valor no borra', r, 3);
+  function f(n) { if (n) { var y = n; f(n - 1); return y; } } IG('recursiva', f(5), 5); var h; try { (function () { h = w; let w = 1; })(); } catch (e) { h = e.name; } IG('antes de su linea', h, 'ReferenceError');
+});
+A('fallos que salen de una funcion con cierres', async function () { function f(n) { var g = function () { return n; }; if (n == 0) throw new Error('x' + g()); f(n - 1); } for (var i = 0; i < 300; i++) try { f(20); } catch (e) { if (e.message != 'x0') throw e; } T('la profundidad se queda como estaba', (function h(n) { return n ? h(n - 1) : true; })(300)); });
+A('elementos personalizados', async function () {
+  var v = []; class U extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<x-dos id="s"></x-dos>'; v.push('u ' + this.id); } connectedCallback() { v.push('con ' + this.id); } disconnectedCallback() { v.push('des ' + this.id); } }
+  customElements.define('x-uno', U); IG('los del documento, y no los de la plantilla', v, ['u a', 'con a']); v = [];
+  class D extends HTMLElement { connectedCallback() { v.push(this.id); } disconnectedCallback() { v.push('-' + this.id); } } customElements.define('x-dos', D); IG('tambien dentro del arbol sombra', v.sort(), ['b', 's']); v = [];
+  var d = document.createElement('div'); d.innerHTML = '<p><x-dos id="n"></x-dos></p>'; IG('sin conectar', v, []); document.getElementById('z').appendChild(d); IG('al meterlo', v, ['n']); d.remove(); IG('al sacarlo', v, ['n', '-n']); v = [];
+  var f = document.createDocumentFragment(); f.append(document.createElement('x-dos'), 'x', document.createElement('b')); f.firstChild.id = 'f'; document.body.append(f); IG('un fragmento', v, ['f']); v = [];
+  for (var i = 0; i < 200; i++) customElements.define('y-' + i, class extends HTMLElement { }); var y = document.createElement('y-7'), t = performance.now(); IG('instancia', [y instanceof customElements.get('y-7'), new (customElements.get('y-9'))().localName], [true, 'y-9']);
+});
+A('reglas metidas de una en una', async function () {
+  var s = document.createElement('style'); document.head.append(s); var h = s.sheet; ['.k1{color:red}', '@media all{.k2{color:blue} .k3{color:lime}}', '.k4::before{content:"}{;"}', '.k5{background:url("a;b")} /* } */'].forEach(function (r) { h.insertRule(r, h.cssRules.length); });
+  IG('cuantas', h.cssRules.length, 4); var m = 0; try { h.insertRule('.a{} .b{}'); } catch (e) { m = e.name; } IG('dos a la vez no', m, 'SyntaxError'); var c = new CSSStyleSheet(); c.replaceSync('a{b:c} @import "x"; d{e:"\\"}"}'); T('replaceSync', c.cssRules.length >= 2); IG('hojas', [].indexOf.call(document.styleSheets, h) >= 0, true);
+});
+A('muchas cosas a medias, unas dentro de otras', async function () {      // mas de 32: comparten pila; esto cerraba el navegador
+  function hondo(n, x) { var a = [n, x, n + x]; return n ? hondo(n - 1, x) + a[0] - n : a[1]; }
+  function* G(i) { var s = [i, 'g' + i], k = 0; while (true) { var y = yield s[0] * 1000 + k++; if (typeof y == 'function') y(i); if (hondo(y === 1 ? 60 : 3, i) !== i || s[0] !== i || s[1] !== 'g' + i) throw new Error('roto ' + i); } }
+  var g = [], i, mal = 0; for (i = 0; i < 140; i++) { g.push(G(i)); g[i].next(); }
+  for (i = 0; i < 140; i += 7) g[i].next(function (yo) { for (var j = 0; j < 140; j++) if (j != yo && Math.floor(g[j].next(1).value / 1000) !== j) mal++; }); IG('generadores', mal, 0);
+  var bien = 0; async function H(n) { var l = [n]; await new Promise(function (r) { setTimeout(r, n % 7); }); for (var x of (function* () { yield n; yield n + 1; })()) l.push(x); if (n % 3 == 0) await Promise.all([1, 2].map(async function (z) { await 0; return z; })); if (l.join() == [n, n, n + 1].join()) bien++; }
+  await Promise.all(Array.from({ length: 200 }, function (_, n) { return H(n); })); IG('funciones async', bien, 200);
+}, 15000);
+</script>

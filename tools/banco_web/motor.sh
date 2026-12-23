@@ -4,7 +4,7 @@
 # SAN=1 lo compila con ASan y UBSan (build/banco_san/motor).
 set -e
 cd "$(dirname "$0")/../.."
-D=build/banco; F="-O2 -g"; L=; P="-DBANCO_PILA_KB=2048"
+D=build/banco; F="-O2 -g -fno-stack-protector"; L=; P="-DBANCO_PILA_KB=2048"
 [ -n "$SAN" ] && { D=build/banco_san; P="-DBANCO_PILA_KB=65536 -DWDL_STACK=1048576u"; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
 mkdir -p $D
 L="$L -Wl,--wrap=wn_fetch"   # BANCO_CAMBIA=carpeta: lo que se llame igual que un archivo de ella sale de ella
