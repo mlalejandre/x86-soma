@@ -722,6 +722,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   nada del objeto de verdad.  <!-- SOMA_1021_PROXY -->
 - **1022** para saber qué hay alrededor de donde se pulsa se sube con `wc_padre` (web_css.c), no con `n->parent`: lo que se mete en un
   `<slot>` cuelga del slot. `wl_hit` puede devolver un `<slot>`, que no tiene caja.  <!-- SOMA_1022_RANURAS -->
+- **1023** lo que se puede pulsar de una página lo da `wp_elementos` (web_elems.inc; `W3C_ELEMS`; `motor pagina -E`), nunca
+  JavaScript de la página. Un tipo o una marca nueva se añade allí, en `EL_F_*` y en `NA_F_*` (nav_agente.h). El valor de una
+  contraseña no sale. El plan de los modos asistido y autónomo está en `docs/NAVEGADOR_MODOS.md`.  <!-- SOMA_1023_ELEMENTOS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1023_ELEMENTOS -->
+### El navegador sabe decir qué se puede pulsar en una página (primer paso del modo asistido y del autónomo) (1023)
+- **No cambia nada de lo que ves todavía**: es la base para que SOMA pueda manejar el navegador.
+- **Qué hace**: da la lista de enlaces, botones y campos que se ven, con su nombre y su sitio. Solo sale lo que de verdad recibiría el clic: lo tapado o escondido no aparece.
+- **Seguridad**: la lista la hace el motor, no la página, así que una web no puede falsearla con JavaScript. Las contraseñas escritas no salen nunca. Marca lo delicado: contraseñas, pagos, datos personales, descargas y avisos de cookies.
+- **De paso**: `elementFromPoint` encuentra bien los elementos fijos justo después de desplazar la página.
+- **El diseño de los tres modos** queda en `docs/NAVEGADOR_MODOS.md`.
+- **Cómo se ha comprobado**: página de pruebas nueva en la que se pulsa cada cosa de la lista y la página dice quién recibió el clic; y los avisos de cookies de El Mundo, IKEA y Renfe de verdad.
+- Detalle: `docs/PARCHE_1023_ELEMENTOS.md`.
+
 <!-- SOMA_1022_RANURAS -->
 ### Los botones de las webs hechas con componentes responden también al pulsar su texto (1022)
 - **Botones que no hacían nada**: en muchas webs actuales (IKEA, por ejemplo) el botón está dentro de un componente y su texto, fuera. Pulsar justo encima de las letras no hacía nada; había que acertar en el borde.

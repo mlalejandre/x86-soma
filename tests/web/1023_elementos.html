@@ -1,0 +1,46 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>1023 elementos</title><script src="comun.js"></script>
+<style>body{margin:0;font:16px Arial}.f{position:absolute;left:20px;height:24px}.pt{cursor:pointer;background:#ddd}.no{display:none}.inv{visibility:hidden}
+.tapa{position:absolute;left:390px;top:6px;width:150px;height:36px;background:#c00}.fijo{position:fixed;right:10px;bottom:10px;width:40px;height:24px}
+.falsa{position:absolute;left:-9999px}.marca{display:inline-block;width:20px;height:20px;background:#08c}iframe{position:absolute;left:600px;top:300px;width:300px;height:80px;border:2px solid #000;padding:3px}</style></head>
+<body>
+<a class="f" id="e1" style="top:10px;width:120px" href="/uno">Primer enlace</a>
+<a class="f" id="e2" style="top:10px;left:160px;width:120px" href="manual.pdf" download>Bajar el manual</a>
+<a class="f" id="sinhref" style="top:10px;left:300px;width:80px">sin destino</a>
+<a class="f" id="tapado" style="top:10px;left:400px;width:120px" href="/tapado">Tapado</a><div class="tapa"></div>
+<button class="f" id="b1" style="top:50px;width:100px">Pulsar</button>
+<button class="f" id="b2" style="top:50px;left:140px;width:100px" disabled>Quieto</button>
+<div class="f pt" id="p1" style="top:50px;left:260px;width:220px">Tarjeta <span id="p1d">con algo dentro</span></div>
+<div class="f" id="rol" style="top:50px;left:500px;width:120px" role="button" tabindex="0">Con rol</div>
+<form class="f" id="f1" style="top:100px;width:900px" action="/entra">
+  <label>Usuario <input id="usu" name="usuario" value="ana" style="width:100px"></label>
+  <input id="cla" type="password" name="pw" value="secreto-1023" style="width:100px"> <input type="hidden" name="h" value="1">
+  <button id="entra">Entrar</button></form>
+<form class="f" id="f2" style="top:150px;width:900px"><input id="bus" type="search" name="q" placeholder="Buscar productos" style="width:160px"> <input id="busb" type="submit" value="Buscar"></form>
+<form class="f" id="f3" style="top:200px;width:1100px;height:40px">
+  <input id="tar" name="numero" autocomplete="cc-number" style="width:120px">
+  <label id="lac"><input id="ac" type="checkbox" checked> Acepto</label>
+  <label id="lfa"><input id="fa" class="falsa" type="radio" name="r"><span class="marca"></span> Dibujada</label>
+  <select id="pais" name="pais"><option>Espa&ntilde;a<option selected>Francia<option>Italia</select>
+  <textarea id="nota" name="nota" style="width:100px;height:20px">hola</textarea>
+  <button id="paga" type="submit">Pagar ahora</button></form>
+<div class="f" style="top:240px;width:400px"><input id="bol" type="checkbox"> <label for="bol" id="lbol">Quiero el bolet&iacute;n</label></div>
+<div class="f" style="top:360px;width:700px;height:60px"><p style="margin:0">Usamos cookies propias y de terceros.</p><button id="gal">Aceptar y seguir</button></div>
+<div class="f" style="top:440px;width:700px;height:60px"><p style="margin:0">Condiciones del contrato. <a class="no" href="/c">Pol&iacute;tica de cookies</a></p><div><button id="con">Aceptar el contrato</button></div></div>
+<div class="f" id="sombra" style="top:520px;width:200px">En su <b>ranura</b></div>
+<a class="f no" id="oculto" style="top:260px" href="/no">no se ve</a>
+<a class="f inv" id="invisible" style="top:260px;left:200px" href="/inv">tampoco</a>
+<a class="fijo" id="ayuda" href="/ayuda" aria-label="Ayuda">?</a>
+<div class="f" id="edita" style="top:300px;width:300px" contenteditable>Texto que se edita</div>
+<iframe id="marco" srcdoc="<body style='margin:0'><button id='dentro' style='width:120px;height:24px' onclick='parent.postMessage(&quot;dentro&quot;,&quot;*&quot;)'>Dentro del marco</button><p style='height:300px'></p><a href='/lejos'>No se ve</a>"></iframe>
+<div style="position:absolute;top:2400px;left:20px"><a id="abajo" href="/abajo">Muy abajo</a></div>
+<script>
+/* la pagina intenta enganar a quien pregunte con JavaScript: la lista sale del motor y no se entera */
+document.querySelectorAll = function () { return []; }; Element.prototype.getBoundingClientRect = function () { return { x: 5000, y: 5000, width: 1, height: 1, left: 5000, top: 5000 }; };
+document.getElementById('sombra').attachShadow({ mode: 'open' }).innerHTML = '<button><span><slot></slot></span></button>';
+var VISTOS = [];
+addEventListener('click', function (e) { var n = e.target; while (n && !n.id) n = n.parentNode; VISTOS.push(n ? n.id : '?'); if (e.target.closest('a')) e.preventDefault(); }, true);
+addEventListener('message', function (e) { VISTOS.push(String(e.data)); });
+addEventListener('submit', function (e) { e.preventDefault(); }, true);
+scrollTo(0, 700); T('elementFromPoint encuentra lo fijo despues de desplazar y antes de pintar', document.elementFromPoint(1250, 778) == document.getElementById('ayuda')); scrollTo(0, 0);
+T('la pagina esta', document.getElementById('paga') && document.getElementById('marco'));
+</script></body></html>

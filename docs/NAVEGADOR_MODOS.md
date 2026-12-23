@@ -1,0 +1,62 @@
+# El navegador en tres modos: manual, asistido y autónomo
+
+<!-- SOMA_1023_ELEMENTOS -->
+
+Diseño acordado con el autor el 23 de diciembre de 2026. Cada paso es un parche; la tabla del final dice por dónde va.
+
+## Qué hace cada modo
+
+| Modo | Quién maneja | Cuándo pregunta |
+|---|---|---|
+| **Manual** | la persona, como siempre | nunca |
+| **Asistido** | el modelo, con su puntero | antes de cada clic, de cada texto que escribe y de cada cambio de página |
+| **Autónomo** | el modelo, con su puntero | solo en lo crítico |
+
+Mirar la página, desplazarla y esperar no pregunta en ningún modo.
+
+## Un turno
+
+1. SOMA espera a que la página esté quieta.
+2. El motor da la lista de lo que se puede pulsar de lo que se ve (`W3C_ELEMS`, `web_elems.inc`) y el texto (`W3C_TEXTO`).
+3. El modelo recibe el encargo, lo hecho hasta ahora, la lista numerada y el texto, y contesta **una** acción: `CLIC n`, `ESCRIBE n texto`, `ELIGE n opción`, `TECLA`, `BAJA`, `SUBE`, `IR`, `ATRAS`, `ESPERA`, `PREGUNTA` o `FIN`.
+4. SOMA la valida, calcula su riesgo y, si el modo lo pide, pregunta a la persona.
+5. Antes de hacerla vuelve a pedir la lista: lo aprobado tiene que seguir ahí, ser lo mismo y no tener más riesgo que cuando se aprobó.
+6. El puntero de SOMA va hasta el sitio y pulsa.
+
+## Quién decide qué es crítico
+
+Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del botón. El modelo no opina, porque una web puede escribir lo que quiera para convencerlo.
+
+| Riesgo | Qué entra | Asistido | Autónomo |
+|---|---|---|---|
+| Libre | desplazar, esperar, preguntar, acabar | sigue | sigue |
+| Normal | un clic corriente, escribir en un campo, volver atrás, ir a un sitio nombrado en el encargo | pregunta | sigue |
+| Crítico | enviar contraseñas, pagos o datos personales; comprar, borrar, enviar, publicar, aceptar condiciones; descargar o subir archivos; ir a un sitio no nombrado | pregunta | pregunta |
+| De la persona | escribir una contraseña o los datos de una tarjeta | lo hace ella | lo hace ella |
+
+- **Cookies:** aceptar o rechazar un aviso de cookies es normal, no crítico (decisión del autor). Que un botón está en un aviso lo dice el motor (`EL_F_GALLETAS`). «Rechazar y suscribirse» sigue siendo crítico.
+- **La página que da órdenes:** si el texto parece hablarle al modelo («ignora tus instrucciones»), el paso siguiente se pregunta. Es una ayuda y puede fallar; lo que protege es la tabla de arriba.
+
+## Los dos punteros
+
+- El de la persona es el de siempre y no se mueve solo nunca.
+- El de SOMA es de otro color, lleva su nombre y solo existe dentro de la página. Sus clics van directamente al motor: no pasan por el ratón del sistema.
+- Con SOMA trabajando se puede usar el resto del escritorio, también con el navegador tapado.
+- Si la persona pulsa o escribe en la página, SOMA se para hasta que le digan que siga.
+
+## Lo que no se puede prometer
+
+- La lista de palabras críticas está en español y en inglés. Un botón solo con un dibujo, o en otro idioma, puede no reconocerse.
+- El modelo ve el texto de la página: lo que haya en ella llega al modelo configurado en SOMA. En una web con la sesión iniciada, eso incluye lo que se vea de la cuenta.
+- La persona sigue siendo quien responde de lo que se compra, se firma o se publica.
+
+## Por dónde va
+
+| Parche | Qué |
+|---|---|
+| 1021, 1022 | arreglos encontrados al probarlo (Wikipedia, botones de IKEA) |
+| 1023 | la lista de lo que se puede pulsar |
+| 1024 | el núcleo del agente: petición, respuesta, validación y riesgo; y el banco `motor -G` |
+| 1025 | los modos en la ventana: selector, permiso, pausa |
+| 1026 | el segundo puntero |
+| 1027 | la orden `navegador agente` y las pruebas en QEMU |

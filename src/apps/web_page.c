@@ -2541,7 +2541,8 @@ static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **ti
 }
 static struct wnode *host_bajo(void *ud, int x, int y)   /* SOMA_963 */
 {
-    struct wpage *p = (struct wpage *)ud; ensure_layout(p); struct wnode *n = p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0;
+    struct wpage *p = (struct wpage *)ud; ensure_layout(p); if (p->lay) { p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy; }   /* SOMA_1023: lo fijo, donde esta tras desplazar y antes de pintar */
+    struct wnode *n = p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0;
     if (n && !n->box && n->name && wu_streq(n->name, "slot")) { struct wnode *r = n; while (r && !wd_is_shadow_root(r)) r = r->parent; if (r) n = r->parent; }   /* SOMA_1022_RANURAS: el texto metido en una ranura es, para elementFromPoint, del componente */
     return n;
 }
@@ -4168,6 +4169,8 @@ int wp_texto(struct wpage *p, char *out, uint32_t max, int lectura)
     out[n] = 0; wb_free(&b);
     return n;
 }
+
+#include "web_elems.inc"   /* SOMA_1023_ELEMENTOS */
 
 /* SOMA_830_BUSCAR: buscar en la pagina; lleva la vista a la coincidencia actual si no se ve. Devuelve cuantas */
 int wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual)

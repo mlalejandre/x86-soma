@@ -103,6 +103,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve */
     W3C_BAJA,              /* SOMA_1012: respuesta: uint32 n; los n bytes de lo que hay que guardar, via blob_va */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
+    W3C_ELEMS,             /* SOMA_1023_ELEMENTOS: respuesta: lo que se puede pulsar de lo que se ve, como texto (web_elems.inc) */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */

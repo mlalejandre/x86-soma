@@ -1,7 +1,7 @@
 /* SOMA_959_BANCO: el motor web de SOMA (el mismo codigo de websvc: red, HTML, CSS, JavaScript, maquetacion y pintado) como programa
  * de Linux. Abre una direccion http:// o un archivo, deja correr la pagina, y saca una captura, lo que dijo la consola y el resultado de
  * un JavaScript. Sirve para ver en un segundo lo que en SOMA costaria compilar la ISO y arrancar.
- *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-c "x y"]... [-k texto] [-D (diagnostico)] [-q] */
+ *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-c "x y"]... [-k texto] [-D (diagnostico)] [-E (lo que se puede pulsar)] [-q] */
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -310,7 +310,7 @@ static void dlg_gira(struct wpage *p)
 static int real(int argc, char **argv)
 {
     int w = 1280, h = 800; uint64_t ms = 1500; const char *url = 0;
-    for (int i = 1; i < argc; i++) { if (argv[i][0] != '-') url = argv[i]; else if (!strcmp(argv[i], "-w")) w = atoi(argv[++i]); else if (!strcmp(argv[i], "-h")) h = atoi(argv[++i]); else if (!strcmp(argv[i], "-q")) s_q = 1; else if (!strcmp(argv[i], "-D")) ; else i++; }
+    for (int i = 1; i < argc; i++) { if (argv[i][0] != '-') url = argv[i]; else if (!strcmp(argv[i], "-w")) w = atoi(argv[++i]); else if (!strcmp(argv[i], "-h")) h = atoi(argv[++i]); else if (!strcmp(argv[i], "-q")) s_q = 1; else if (!strcmp(argv[i], "-D") || !strcmp(argv[i], "-E")) ; else i++; }
     if (!url) uso();
     char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
@@ -324,7 +324,7 @@ static int real(int argc, char **argv)
         if (argv[i][0] != '-' || !argv[i][1]) continue;
         const char *v = i + 1 < argc ? argv[i + 1] : ""; char k = argv[i][1];
         if (k == 'q') continue;
-        if (k != 'D' && k != 'M') i++;
+        if (k != 'D' && k != 'M' && k != 'E') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
         if (k == 'w' || k == 'h' || k == 'A') continue;
         if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 30000; t += 50) { corre(t ? 20 : 50); for (;;) { r[0] = 0; wp_eval_js(P, "window.SACA_?SACA_():''", r, sizeof r); if (!r[0]) break; orden(r); corre(20); wp_eval_js(P, "HECHO_()", r, sizeof r); corre(5); } r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
@@ -332,6 +332,7 @@ static int real(int argc, char **argv)
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
         else if (k == 'M') printf("memoria: documento %u KB, textos %u KB, nodos %u, sueltos %u, estilos libres %u, maquetacion %u KB\n", (unsigned)(P->doc->ar.total >> 10), P->doc->cad_b >> 10, P->doc->nodes, P->doc->tira[2].n, P->doc->tira[3].n, P->lay ? (unsigned)(P->lay->ar.total >> 10) : 0);   /* SOMA_980 */
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
+        else if (k == 'E') { static char el[48 * 1024]; (void)wp_elementos(P, el, sizeof el); fputs(el, stdout); }   /* SOMA_1023_ELEMENTOS: lo que se puede pulsar de lo que se ve */
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }
         else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); pulsa(x, y); corre(200); }

@@ -128,6 +128,10 @@ int  wp_set_files(struct wpage *p, const char *rutas);
 int  wp_autollena(struct wpage *p, const char *usuario, const char *clave);   /* SOMA_824_CLAVES */
 int  wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf);
 int  wp_texto(struct wpage *p, char *out, uint32_t max, int lectura);   /* SOMA_828_IA: el texto visible; lectura (829): solo el articulo */
+/* SOMA_1023_ELEMENTOS: lo que se puede pulsar o rellenar de lo que se ve (web_elems.inc dice el formato). Marcas de cada cosa: */
+enum { EL_F_MARCADO = 1, EL_F_QUIETO = 2, EL_F_CLAVE = 4, EL_F_PAGO = 8, EL_F_DATOS = 16, EL_F_BAJA = 32, EL_F_FOCO = 64, EL_F_MARCO = 128, EL_F_NUEVA = 256, EL_F_LLENO = 512, EL_F_PIDE = 1024, EL_F_GALLETAS = 2048 };   /* GALLETAS: esta en un aviso de cookies */
+#define EL_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es (1..15; 0 = de ninguno o hay demasiados) */
+int  wp_elementos(struct wpage *p, char *out, uint32_t max);
 int  wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual);   /* SOMA_830_BUSCAR */
 int  wp_privado(struct wpage *p, int on);                       /* SOMA_831_PRIVADO: entra (1) o sale (0); devuelve el modo */
 int  wp_es_privado(void);

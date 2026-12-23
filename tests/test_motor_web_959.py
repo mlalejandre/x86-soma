@@ -123,6 +123,27 @@ if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: l
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)
     di("1012/bajar_1012.html" in r and "OTRA" not in r, "la pagina sigue donde estaba", r)
+if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTOS: lo que se puede pulsar, dicho por el motor
+    r = motor("1023_elementos.html", "-q", "-t", "300", "-E"); L = [l.split("\t") for l in r.splitlines() if "\t" in l]; E = {l[6]: l for l in L[1:] if len(l) >= 10}
+    di(L and L[0][:5] == ["P", "0", "0", "1280", "800"], "la cabecera con la vista", r)
+    di([l[0] for l in L[1:]] == list("aabbobtcetetkrsmekbbbamb"), "los tipos, en el orden de la pagina", r)
+    for no in ("sin destino", "Tapado", "no se ve", "tampoco", "Muy abajo", "No se ve"): di(no not in E, "no sale lo que no recibiria un clic: " + no, r)
+    di("secreto-1023" not in r and int(E["pw"][1]) & 512, "la contrasena no sale; solo que hay algo escrito", r)
+    m = {k: int(E[k][1]) for k in E}
+    di(m["Usuario"] & 4 and m["Entrar"] & 4 and not m["Buscar"] & 28, "el formulario con contrasena queda marcado, el buscador no", str(m))
+    di(m["numero"] & 8 and m["Pagar ahora"] & 8 and m["Acepto"] & 1, "el de pago y la casilla marcada", str(m))
+    di(m["Bajar el manual"] & 32 and m["Quieto"] & 2 and m["Dentro del marco"] & 128, "descarga, desactivado y dentro de un marco", str(m))
+    di("Quiero el bolet\u00edn" in E, "una casilla se llama como su <label for>", r)
+    di(m["Aceptar y seguir"] & 2048 and not m["Aceptar el contrato"] & 2048 and not m["Pulsar"] & 2048, "el boton de un aviso de cookies, y solo ese", str(m))
+    di(m["Usuario"] >> 12 == m["Entrar"] >> 12 == 1 and m["Buscar productos"] >> 12 == m["Buscar"] >> 12 == 2 and m["Pagar ahora"] >> 12 == 3 and m["Pulsar"] >> 12 == 0, "de que formulario es cada cosa", str(m))
+    di("En su ranura" in E, "un boton dentro de un componente se llama como lo que le ponen", r)
+    di(E["pais"][7] == "Francia" and E["pais"][9] == "Espa\u00f1a|Francia|Italia" and E["Usuario"][7] == "ana" and E["Primer enlace"][8] == "/uno", "valores, opciones y destinos", r)
+    pide = ["Primer enlace", "Pulsar", "Tarjeta con algo dentro", "Con rol", "Buscar", "Acepto", "Dibujada", "Pagar ahora", "Ayuda", "Dentro del marco"]
+    v = motor("1023_elementos.html", "-q", "-t", "300", *sum([["-c", "%s %s" % (E[k][2], E[k][3])] for k in pide], []), "-e", "VISTOS.join()+'|'+document.getElementById('fa').checked").strip().splitlines()[-1]
+    di(v == "e1,b1,p1d,rol,busb,ac,lfa,fa,paga,ayuda,dentro|true", "un clic en el punto de cada cosa lo recibe ella", v)
+    r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
+    di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
+    s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
 if not arg or arg[0] in "959":
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)
