@@ -1,0 +1,46 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1011</title><script src="comun.js"></script></head>
+<body><iframe id="f" width="100" height="50"></iframe><div id="d" style="width:20px;height:10px"></div>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+function L(f) { var c = document.createElement('canvas'); c.width = c.height = 100; var x = c.getContext('2d'); f(x); return function (a, b) { return [].slice.call(x.getImageData(a, b, 1, 1).data); }; }
+/* de 6 en 6: las cuentas no tienen por que ser iguales al ultimo bit */
+function P(n, f, l) { var p = L(f), m = []; l.forEach(function (q) { var v = p(q[0], q[1]), w = q[2]; if (!v.every(function (a, i) { return Math.abs(a - w[i]) <= 6 || (i < 3 && !v[3] && !w[3]); })) m.push(q[0] + ',' + q[1] + ': ' + v + ' en vez de ' + w); }); T(n + ' ' + m.join(' | '), !m.length); }
+A('operaciones', function () {
+  function o(m) { return function (x) { x.fillStyle = 'red'; x.fillRect(0, 0, 60, 60); x.globalCompositeOperation = m; x.fillStyle = 'rgba(0,0,255,.5)'; x.fillRect(30, 30, 60, 60); }; } var V = [0, 0, 0, 0];
+  P('source-in', o('source-in'), [[10, 10, V], [45, 45, [0, 0, 255, 128]], [80, 80, V]]); P('source-out', o('source-out'), [[10, 10, V], [45, 45, V], [80, 80, [0, 0, 255, 128]]]); P('destination-in', o('destination-in'), [[10, 10, V], [45, 45, [255, 0, 0, 128]], [80, 80, V]]);
+  P('destination-atop', o('destination-atop'), [[10, 10, V], [45, 45, [255, 0, 0, 128]], [80, 80, [0, 0, 255, 128]]]); P('xor', o('xor'), [[10, 10, [255, 0, 0, 255]], [45, 45, [255, 0, 0, 128]], [80, 80, [0, 0, 255, 128]]]); P('copy', o('copy'), [[10, 10, V], [45, 45, [0, 0, 255, 128]]]);
+  P('multiply', o('multiply'), [[45, 45, [128, 0, 0, 255]]]); P('difference', o('difference'), [[45, 45, [255, 0, 127, 255]]]); P('lighter', o('lighter'), [[45, 45, [255, 0, 128, 255]]]);
+  P('con recorte', function (x) { x.fillStyle = 'red'; x.fillRect(0, 0, 100, 100); x.beginPath(); x.rect(0, 0, 50, 100); x.clip(); x.globalCompositeOperation = 'destination-in'; x.fillRect(0, 0, 10, 10); }, [[5, 5, [255, 0, 0, 255]], [30, 30, V], [80, 80, [255, 0, 0, 255]]]);
+});
+A('sombras y filtros', function () {
+  P('sombra', function (x) { x.shadowColor = '#00f'; x.shadowOffsetX = 20; x.shadowOffsetY = 20; x.fillStyle = 'red'; x.fillRect(10, 10, 40, 40); }, [[20, 20, [255, 0, 0, 255]], [60, 60, [0, 0, 255, 255]], [60, 15, [0, 0, 0, 0]]]);
+  P('solo la sombra', function (x) { x.shadowColor = '#0f0'; x.shadowOffsetX = 1000; x.shadowBlur = 4; x.fillRect(-970, 30, 40, 40); }, [[50, 50, [0, 255, 0, 255]], [5, 5, [0, 0, 0, 0]]]);
+  P('filter', function (x) { x.filter = 'invert(1)'; x.fillStyle = 'red'; x.fillRect(0, 0, 50, 50); x.filter = 'none'; x.fillRect(50, 50, 20, 20); }, [[20, 20, [0, 255, 255, 255]], [60, 60, [255, 0, 0, 255]]]);
+  var x = document.createElement('canvas').getContext('2d'); x.shadowColor = 'red'; x.shadowBlur = -1; x.filter = 'nada(3)'; IG('como se leen', [x.shadowColor, x.shadowBlur, x.filter], ['#ff0000', 0, 'none']);
+});
+A('rellenos', function () {
+  var m = document.createElement('canvas'); m.width = m.height = 10; var y = m.getContext('2d'); y.fillStyle = 'red'; y.fillRect(0, 0, 5, 10); y.fillStyle = 'blue'; y.fillRect(5, 0, 5, 10); var R = [255, 0, 0, 255], B = [0, 0, 255, 255];
+  P('repetido', function (x) { x.fillStyle = x.createPattern(m, 'repeat'); x.fillRect(0, 0, 100, 100); }, [[2, 2, R], [7, 50, B], [92, 92, R]]); P('a lo ancho y corrido', function (x) { x.fillStyle = x.createPattern(m, 'repeat-x'); x.translate(5, 20); x.fillRect(0, 0, 90, 60); }, [[7, 25, R], [12, 25, B], [12, 35, [0, 0, 0, 0]]]);
+  P('conico', function (x) { var g = x.createConicGradient(0, 50, 50); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); x.fillStyle = g; x.fillRect(0, 0, 100, 100); }, [[50, 95, [191, 0, 64, 255]], [5, 50, [128, 0, 128, 255]]]);
+  P('radial descentrado', function (x) { var g = x.createRadialGradient(30, 50, 0, 50, 50, 50); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); x.fillStyle = g; x.fillRect(0, 0, 100, 100); }, [[30, 50, R], [99, 50, B], [65, 50, [128, 0, 127, 255]], [15, 50, [128, 0, 127, 255]]]);
+  P('con la transformacion de al pintar', function (x) { var g = x.createLinearGradient(0, 0, 50, 0); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); x.fillStyle = g; x.translate(50, 0); x.fillRect(0, 0, 50, 50); }, [[51, 10, [250, 0, 5, 255]], [98, 10, [8, 0, 247, 255]]]);
+  P('imagen ampliada', function (x) { x.drawImage(m, 0, 0, 100, 100); }, [[10, 50, R], [90, 50, B]]); var z = L(function (x) { x.drawImage(m, 0, 0, 100, 100); })(50, 50); T('entre dos colores ' + z, z[0] > 60 && z[2] > 60);
+});
+A('trazados', function () {
+  function n(f) { var p = L(f), s = 0; for (var i = 0; i < 100; i += 1) for (var j = 0; j < 100; j += 1) if (p(i, j)[3] > 127) s++; return s; }
+  var v = n(function (x) { x.moveTo(20, 10); x.arcTo(50, 10, 50, 50, 10); x.arcTo(50, 50, 10, 50, 10); x.arcTo(10, 50, 10, 10, 10); x.arcTo(10, 10, 50, 10, 10); x.fill(); }); T('arcTo ' + v, Math.abs(v - 1514) < 25);
+  var w = n(function (x) { x.beginPath(); x.roundRect(10, 10, 40, 40, [5, 10, 0, 20]); x.fill(); }); T('roundRect ' + w, Math.abs(w - 1488) < 25);
+  P('addPath con matriz', function (x) { var q = new Path2D(); q.addPath(new Path2D('M0 0h10v10h-10z'), new DOMMatrix([2, 0, 0, 2, 10, 10])); x.fill(q); }, [[28, 28, [0, 0, 0, 255]], [5, 5, [0, 0, 0, 0]]]);
+  var x = document.createElement('canvas').getContext('2d'); x.lineWidth = 10; x.moveTo(10, 70); x.lineTo(90, 70); IG('isPointInStroke', [x.isPointInStroke(50, 73), x.isPointInStroke(50, 77)], [true, false]); x.font = '20px Arial'; var a = x.measureText('abc').width; x.letterSpacing = '5px'; IG('letterSpacing', Math.round(x.measureText('abc').width - a), 15);
+});
+A('imagenes', async function () {
+  var c = document.createElement('canvas'); c.width = 20; c.height = 10; var x = c.getContext('2d'); x.fillStyle = 'red'; x.fillRect(0, 0, 10, 10); x.fillStyle = 'blue'; x.fillRect(10, 0, 10, 10); T('jpeg', c.toDataURL('image/jpeg', .8).slice(0, 23) == 'data:image/jpeg;base64,');
+  var b = await new Promise(function (r) { c.toBlob(r, 'image/jpeg'); }), i = await createImageBitmap(b); IG('de un archivo', [b.type, i.width, i.height, i instanceof ImageBitmap], ['image/jpeg', 20, 10, true]); i = await createImageBitmap(c, 8, 0, 6, 5, { resizeWidth: 12 }); IG('recortada', [i.width, i.height], [12, 10]);
+  P('el recorte', function (y) { y.drawImage(i, 0, 0); }, [[1, 5, [255, 0, 0, 255]], [10, 5, [0, 0, 255, 255]]]); var o = new OffscreenCanvas(5, 5); o.getContext('2d'); IG('OffscreenCanvas', [o instanceof OffscreenCanvas, c instanceof OffscreenCanvas, o.transferToImageBitmap().width], [true, false, 5]);
+});
+A('direcciones blob:', async function () {
+  function U(t, k) { return URL.createObjectURL(new Blob([t], { type: k })); } var c = document.createElement('canvas'); c.width = 20; c.height = 10; var i = new Image(); i.src = URL.createObjectURL(await new Promise(function (r) { c.toBlob(r); })); await i.decode(); IG('una imagen', i.naturalWidth, 20);
+  var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = U('#d{width:77px!important}', 'text/css'); document.head.append(l); await new Promise(function (r) { l.onload = l.onerror = r; }); IG('una hoja', $('d').offsetWidth, 77);
+  var m = new Promise(function (r) { onmessage = function (e) { r(e.data); }; }); $('f').src = U('<script>parent.postMessage("hola","*")</scr' + 'ipt>', 'text/html'); IG('un marco', await m, 'hola');
+});
+</script></body></html>

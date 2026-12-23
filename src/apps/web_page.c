@@ -229,9 +229,8 @@ static void set_status(struct wpage *p, int kind, const char *msg) { p->status_k
 struct larga { char *s; const char *de; uint32_t n, id, h; uint64_t uso; };
 static struct larga *g_lg; static uint32_t g_lg_id, g_lg_mem; static uint64_t g_lg_t;
 static uint32_t larga_h(const char *s, uint32_t n) { uint32_t h = n * 2654435761u, d = n / 61 + 1; for (uint32_t i = 0; i < n; i += d) h = (h ^ (uint8_t)s[i]) * 16777619u; return (h ^ (uint8_t)s[n - 1]) * 16777619u; }      /* a saltos: solo para descartar */
-static int larga_pon(const char *s, uint32_t n, char *out, uint32_t max)     /* 0: no hace falta (o no hay memoria) */
+static int larga_mete(const char *s, uint32_t n, char *out, uint32_t max)
 {
-    if (n < LARGA_MIN || !wu_strnieq(s, "data:", 5)) return 0;
     if (!g_lg) { g_lg = (struct larga *)kmalloc(sizeof *g_lg * LARGA_N); if (!g_lg) return 0; memset(g_lg, 0, sizeof *g_lg * LARGA_N); }
     uint32_t h = larga_h(s, n); struct larga *e = 0;
     for (int i = 0; i < LARGA_N && !e; i++) if (g_lg[i].s && g_lg[i].n == n && g_lg[i].h == h && (g_lg[i].de == s || !memcmp(g_lg[i].s, s, n))) e = &g_lg[i];
@@ -247,17 +246,27 @@ static int larga_pon(const char *s, uint32_t n, char *out, uint32_t max)     /* 
     uint32_t k = 0; while (k < n && s[k] != ',' && s[k] != ';' && k < 80) k++;
     char b[128]; wu_copyn(b, s, k, sizeof b); k = wu_strlen(b); wu_copy(b + k, ";larga=", sizeof b - k); k = wu_strlen(b); k += (uint32_t)wu_itoa((int)e->id, b + k); b[k++] = ','; b[k] = 0; wu_copy(out, b, max); return 1;
 }
+static int larga_pon(const char *s, uint32_t n, char *out, uint32_t max) { return n >= LARGA_MIN && wu_strnieq(s, "data:", 5) ? larga_mete(s, n, out, max) : 0; }     /* 0: no hace falta (o no hay memoria) */
 static const char *larga_ve(const char *u)                                /* la entera; la misma u si no es de estas */
 {
     const char *q = wu_starts(u, "data:") && g_lg ? wu_find(u, ";larga=") : 0; if (!q) return u;
     uint32_t id = (uint32_t)wu_atoi(q + 7); for (int i = 0; i < LARGA_N; i++) if (g_lg[i].s && g_lg[i].id == id) return g_lg[i].s;
     return u;
 }
+/* SOMA_1011: blob:soma/n: lo que un script tiene en la mano (una foto recien elegida, un dibujo). Se le pide y queda como un data: largo */
+static int blob_url(struct wpage *p, const char *ref, char *out, uint32_t max)
+{
+    static struct { const void *js; uint32_t n; char c[128]; } H[64]; uint32_t n = (uint32_t)wu_atoi(ref + 10), k = n & 63; if (!p->js) return 0;
+    if (H[k].js == p->js && H[k].n == n && larga_ve(H[k].c) != H[k].c) { wu_copy(out, H[k].c, max); return 1; }
+    struct wb b = {0}; int ok = wjs_blob(p->js, ref, &b) && b.len && larga_mete(b.p, b.len, H[k].c, sizeof H[k].c); wb_free(&b); H[k].js = ok ? p->js : 0; H[k].n = n; if (ok) wu_copy(out, H[k].c, max);
+    return ok;
+}
 static void abs_url(struct wpage *p, const char *ref, char *out, uint32_t max)
 {
     if (!ref) { out[0] = 0; return; }
     while (wu_isspace(*ref)) ref++;
     if ((ref[0] | 32) == 'd' && ref[1] && ref[2] && ref[3] && ref[4] == ':' && larga_pon(ref, wu_strlen(ref), out, max)) return;
+    if ((ref[0] | 32) == 'b' && wu_starts(ref, "blob:soma/") && blob_url(p, ref, out, max)) return;
     if (p->doc && p->doc->base[0]) { if (wn_url_resolve(p->doc->base, ref, out, max) == 0) return; }
     else if (p->url[0] && wn_url_resolve(p->url, ref, out, max) == 0) return;
     wu_copy(out, ref, max);

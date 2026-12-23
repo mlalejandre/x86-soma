@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1010_LETRAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1011_LIENZO -->
+### Los dibujos de las webs (canvas) como en Chrome y las imágenes hechas por la propia página (1011)
+- **Canvas** (gráficas, juegos, editores de fotos, códigos QR, mapas): faltaba más de la mitad de lo que las webs usan. Ahora:
+  - sombras y filtros (desenfoque, gris, invertir…), tramas repetidas, degradados cónicos y radiales descentrados;
+  - los 26 modos de juntar un dibujo con lo que ya hay; antes, 21 de ellos pintaban encima sin más. Por eso no salía el código QR de Facebook;
+  - rectángulos de esquinas redondeadas hechos con `arcTo`, que salían deformados, y con un radio distinto en cada esquina;
+  - imágenes ampliadas suaves, no a cuadros, y fotos grandes colocadas en su sitio.
+- **Fotos elegidas o creadas en la propia página**: la vista previa de una foto que se va a subir, y todo lo que una web prepara en memoria (`blob:`), no se veía nunca. Ahora sale en imágenes, fondos, hojas de estilo, letras y marcos.
+- **Guardar en JPEG** desde un canvas: es lo que hacen muchas webs para encoger la foto antes de subirla.
+- **Cómo se ha comprobado**: 38 dibujos comparados píxel a píxel con Chrome y página de pruebas nueva con 33 comprobaciones; las 63 anteriores siguen bien; sin errores de memoria.
+- Detalle: `docs/PARCHE_1011_LIENZO.md`.
+
+<!-- SOMA_1010_LETRAS -->
 ### Las webs saben qué letras hay y cuándo llegan, y los campos privados de cada clase son suyos (1010)
 - **Letras propias de las webs**: hasta ahora SOMA decía siempre «ya están todas» y las que añadía un programa no se cargaban nunca. Ahora la lista es la de verdad, se cargan cuando la web lo pide, también desde memoria, y se avisa al llegar o si fallan. Muchas webs esperan a ese aviso para enseñar un texto o un dibujo.
 - **Campos privados de las clases** (`#dato`): si una clase y la que hereda de ella usaban el mismo nombre, se pisaban. LinkedIn, por ejemplo, mostraba «Algo ha ido mal». Tampoco se escapan ya al convertir un objeto en texto, y leer el de otro da error, como en Chrome y Safari.

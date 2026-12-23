@@ -687,6 +687,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   una fuente puesta por un script lleva `suelta`, y `oculta` mientras no se añade. Un nombre privado se guarda como `#x~7`,
   con el número de su clase (`prv_clase` en web_js_parse.c): no se enumera y leerlo donde no está es un `TypeError`. Los
   trozos de un atajo de estilo (`transition-duration` a partir de `transition`) los saca `co_saca2`.  <!-- SOMA_1010_LETRAS
+- **1011** un dibujo con sombra, filtro o una operación que mira todo el lienzo va aparte y se junta (`aparta`/`sigue` en
+  web_js_canvas.c, `cv_junta` en web_lienzo.inc); lo que se añada que pinte en un canvas pasa por ahí. Los degradados y tramas
+  usan la transformación de cuando se pinta. Una dirección `blob:soma/n` la resuelve `abs_url` (web_page.c) con `wjs_blob`:
+  por dentro circula como un `data:` largo. Las tablas JPEG estándar están en src/core/jpeg_dht.inc.  <!-- SOMA_1011_LIENZO
+  -->
   -->
 - **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);
   quien reciba una dirección y quiera el contenido, con `larga_ve`. La imagen de un `<img>` es `wl_img_src(n)` (la elige

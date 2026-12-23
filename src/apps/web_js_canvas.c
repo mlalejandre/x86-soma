@@ -7,8 +7,8 @@
  *     transformacion actual (translate, scale, rotate, transform, setTransform);
  *   - relleno con regla nonzero o evenodd y antialias (4 subfilas por pixel y cobertura horizontal exacta);
  *   - trazo con grosor, extremos (butt, round, square), uniones (miter, round, bevel), miterLimit y discontinuas (setLineDash);
- *   - colores CSS, degradados lineales y radiales, globalAlpha y globalCompositeOperation (source-over, destination-over,
- *     destination-out, copy, lighter; el resto como source-over);
+ *   - colores CSS, degradados lineales, radiales y conicos, dibujos repetidos (createPattern), globalAlpha y todos los globalCompositeOperation;
+ *   - sombras y filter (SOMA_1011): el dibujo se hace en un lienzo aparte y web_lienzo.inc lo junta con lo que hay;
  *   - clip() con cualquier trazado (mascara de cobertura), save() y restore();
  *   - fillText y measureText con las fuentes del navegador (tambien girado o escalado), drawImage desde <img> u otro canvas,
  *     getImageData, putImageData y createImageData.
@@ -17,6 +17,15 @@
 #include "web_js_i.h"
 #include "web_css.h"
 #include "web_font.h"
+
+/* SOMA_1011: toDataURL('image/jpeg'): el codificador de las capturas, con otro nombre: asi el proceso del navegador lo lleva dentro */
+#define jpeg_encode_rgb cv_jpeg
+size_t cv_jpeg(const uint32_t *argb, int w, int h, int stride, int quality, uint8_t *out, size_t cap);
+#define uvc_std_dht_build dht_norma
+#include "../core/jpeg_dht.inc"
+#include "../core/jpeg_enc.c"
+#undef uvc_std_dht_build
+#undef jpeg_encode_rgb
 
 #define CV_MAXDIM   8192
 #define CV_MAXPIX   (4096u * 4096u)
@@ -27,20 +36,23 @@
 #define CV_STACK    32
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 
-struct cvgrad { int kind; f64 x0, y0, r0, x1, y1, r1; f64 m[6]; int n; uint16_t off[CV_NSTOP]; uint32_t col[CV_NSTOP]; };
-struct cvpaint { uint32_t col; int grad; struct cvgrad g; };
+struct cvgrad { int kind; f64 x0, y0, r0, x1, y1, r1; int n; uint16_t off[CV_NSTOP]; uint32_t col[CV_NSTOP]; };
+struct cvpat { int ref, w, h, rep; uint32_t *px; };                     /* SOMA_1011: rep: bit 0 a lo ancho, bit 1 a lo alto */
+struct cvpaint { uint32_t col; int grad; struct cvgrad g; struct cvpat *pat; f64 pm[6]; };
 struct cvmask { int ref; uint8_t *m; };
 struct cvst {
     f64 m[6]; struct cvpaint fill, stroke; f64 lw, miter; int alpha, cap, join, comp, smooth;
     char fam[96]; int fpeso;                        /* SOMA_995: la familia, por si es de la pagina */
     int fpx, ffl, align, base; int ndash; f64 dash[CV_NDASH]; f64 dashoff; struct cvmask *mask;
+    uint32_t scol; f64 sdx, sdy; int sig; const void *fil;   /* SOMA_1011: sombra (sig: desviacion en 1/16 de pixel) y filtro */
 };
 struct cvs {
     struct cvs *next; struct wdoc *d; struct wnode *n; int w, h; uint32_t *px;
     struct cvst st; struct cvst *stk; int sp;
     int32_t *pp; uint8_t *pf; uint32_t np, cap;     /* trazado: puntos en 1/256 px del canvas; pf bit 0 = empieza subtrazado, bit 1 = cerrado */
     uint32_t sub0; f64 ux, uy, sx0, sy0; int has;   /* inicio del subtrazado, ultimo punto (espacio del usuario), inicio del subtrazado */
-    int32_t *pp2; uint8_t *pf2; uint32_t np2, cap2, sub02; f64 ux2, uy2, sx02, sy02; int has2, aparte;   /* trazado guardado mientras se usa un Path2D */
+    int32_t *pp2; uint8_t *pf2; uint32_t np2, cap2, sub02; f64 ux2, uy2, sx02, sy02; uint32_t *capa; int suc[4], crudo;   /* SOMA_1011: el lienzo aparte y lo que tiene sucio; crudo: sin el (clearRect) */
+    int has2, aparte;   /* trazado guardado mientras se usa un Path2D */
 };
 static struct cvs *g_cv; static uint32_t g_cv_bytes;
 
@@ -88,15 +100,18 @@ static int attr_dim(struct wnode *n, const char *a, int dflt)
     int x = 0; while (*v >= '0' && *v <= '9' && x < 100000) x = x * 10 + (*v++ - '0');
     return x > CV_MAXDIM ? CV_MAXDIM : x;
 }
+static void pat_drop(struct cvpat *k) { if (k && --k->ref <= 0) { if (k->px) { kfree(k->px); g_cv_bytes -= (uint32_t)k->w * (uint32_t)k->h * 4u; } kfree(k); } }
+static void st_drop(struct cvst *s) { mask_drop(s->mask); pat_drop(s->fill.pat); pat_drop(s->stroke.pat); s->mask = 0; s->fill.pat = s->stroke.pat = 0; }
 static void cv_reset(struct cvs *c)
 {
-    while (c->sp > 0) mask_drop(c->stk[--c->sp].mask);
-    mask_drop(c->st.mask); st_init(&c->st); c->np = 0; c->has = 0;
+    while (c->sp > 0) st_drop(&c->stk[--c->sp]);
+    st_drop(&c->st); st_init(&c->st); c->np = 0; c->has = 0;
 }
 static void cv_free(struct cvs *c)
 {
-    cv_reset(c); mask_drop(c->st.mask); c->st.mask = 0;
+    cv_reset(c);
     if (c->px) { kfree(c->px); g_cv_bytes -= (uint32_t)c->w * (uint32_t)c->h * 4u; }
+    if (c->capa) kfree(c->capa);
     if (c->stk) kfree(c->stk);
     if (c->pp) kfree(c->pp);
     if (c->pf) kfree(c->pf);
@@ -115,6 +130,7 @@ static int cv_size(struct cvs *c)
     int w = attr_dim(c->n, "width", 300), h = attr_dim(c->n, "height", 150);
     if (c->px && w == c->w && h == c->h) return 1;
     if (c->px) { kfree(c->px); g_cv_bytes -= (uint32_t)c->w * (uint32_t)c->h * 4u; c->px = 0; }
+    if (c->capa) { kfree(c->capa); c->capa = 0; }
     cv_reset(c); c->w = w; c->h = h;
     if (w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > CV_MAXPIX) return 0;
     uint32_t b = (uint32_t)w * (uint32_t)h * 4u;
@@ -241,7 +257,7 @@ static void p_arcto(struct cvs *c, f64 x1, f64 y1, f64 x2, f64 y2, f64 r)
     f64 cx = fadd(x1, fmul(f64_div(hx, hl), dist)), cy = fadd(y1, fmul(f64_div(hy, hl), dist));
     f64 s0 = f64_atan2(fsub(ty0, cy), fsub(tx0, cx)), s1 = f64_atan2(fsub(ty1, cy), fsub(tx1, cx));
     p_line(c, tx0, ty0);
-    p_ellipse(c, cx, cy, r, r, F64_ZERO, s0, s1, f64_lt(F64_ZERO, cross) ? 0 : 1);
+    p_ellipse(c, cx, cy, r, r, F64_ZERO, s0, s1, f64_lt(F64_ZERO, cross) ? 1 : 0);
 }
 
 /* ------------------------------------------------------------ rasterizado */
@@ -290,40 +306,91 @@ static void sort_edges(struct cedge *e, uint32_t n)             /* por y0 (Shell
 }
 
 /* fuente de color de un pixel (straight ARGB) */
-struct csrc { const struct cvpaint *p; uint32_t lut[256]; int64_t gx0, gy0, gdx, gdy, glen2; int64_t gr0, gr1; int kind; };
+struct csrc { const struct cvpaint *p; uint32_t lut[1024]; int64_t gx0, gy0, gdx, gdy, glen2; int64_t gr0, gr1; int kind; int64_t iv[6]; int liso, suave, sh; int64_t rx, ry, rA, rr, rd; };
 static uint32_t lerp_col(uint32_t a, uint32_t b, int t)          /* t 0..256 */
 {
-    uint32_t r = 0; for (int s = 0; s < 32; s += 8) { int x = (int)((a >> s) & 255), y = (int)((b >> s) & 255); r |= (uint32_t)((x + (y - x) * t / 256) & 255) << s; } return r;
+    uint32_t r = 0; for (int s = 0; s < 32; s += 8) { int x = (int)((a >> s) & 255), y = (int)((b >> s) & 255); r |= (uint32_t)((x * 256 + (y - x) * t + 128) >> 8 & 255) << s; } return r;
 }
-static void src_init(struct csrc *S, const struct cvpaint *p)
+static int inversa(const f64 *m, int64_t *o)                    /* SOMA_1011: la inversa de m, en 1/65536; 0 = no tiene */
 {
-    S->p = p; S->kind = p->grad ? p->g.kind : 0;
+    f64 det = fsub(fmul(m[0], m[3]), fmul(m[1], m[2])), k = N(65536); if (f64_eq(det, F64_ZERO) || f64_is_nan(det)) return 0;
+    k = f64_div(k, det); o[0] = f64_to_i64(fmul(m[3], k)); o[1] = f64_to_i64(fmul(f64_neg(m[2]), k)); o[2] = f64_to_i64(fmul(f64_neg(m[1]), k)); o[3] = f64_to_i64(fmul(m[0], k));
+    o[4] = f64_to_i64(fmul(fsub(fmul(m[2], m[5]), fmul(m[3], m[4])), k)); o[5] = f64_to_i64(fmul(fsub(fmul(m[1], m[4]), fmul(m[0], m[5])), k)); return 1;
+}
+static void src_init(struct csrc *S, const struct cvpaint *p, const struct cvst *st)
+{
+    S->p = p; S->kind = p->pat ? 5 : p->grad ? p->g.kind : 0; S->suave = st->smooth;
     if (!S->kind) return;
+    if (S->kind == 5) { f64 m[6]; for (int i = 0; i < 6; i++) m[i] = st->m[i]; mmul(m, p->pm); if (!inversa(m, S->iv)) S->kind = 6; S->liso = !S->suave || (S->iv[0] == 65536 && S->iv[3] == 65536 && !S->iv[1] && !S->iv[2] && !((S->iv[4] | S->iv[5]) & 0xFFFF)); return; }
     const struct cvgrad *g = &p->g;
-    for (int i = 0; i < 256; i++) {
-        int t = i * 1024 / 255; uint32_t col = g->col[0];
+    for (int i = 0; i < 1024; i++) {
+        int t = i * 1024 / 1023; uint32_t col = g->col[0];
         if (g->n > 0 && t >= g->off[g->n - 1]) col = g->col[g->n - 1];
-        else for (int k = 0; k + 1 < g->n; k++) if (t >= g->off[k] && t <= g->off[k + 1]) { int span = g->off[k + 1] - g->off[k]; col = span ? lerp_col(g->col[k], g->col[k + 1], (t - g->off[k]) * 256 / span) : g->col[k + 1]; break; }
+        else for (int k = 0; k + 1 < g->n; k++) if (t >= g->off[k] && t <= g->off[k + 1]) { int span = g->off[k + 1] - g->off[k]; col = span ? lerp_col(g->col[k], g->col[k + 1], ((t - g->off[k]) * 256 + span / 2) / span) : g->col[k + 1]; break; }
         if (g->n == 0) col = 0;
         S->lut[i] = col;
     }
-    f64 ax, ay, bx, by; xf(g->m, g->x0, g->y0, &ax, &ay); xf(g->m, g->x1, g->y1, &bx, &by);
-    S->gx0 = fx(ax); S->gy0 = fx(ay); S->gdx = (int64_t)fx(bx) - S->gx0; S->gdy = (int64_t)fx(by) - S->gy0;
-    S->glen2 = S->gdx * S->gdx + S->gdy * S->gdy; if (!S->glen2) S->glen2 = 1;
-    f64 sc = mscale(g->m); S->gr0 = fx(fmul(g->r0, sc)); S->gr1 = fx(fmul(g->r1, sc));
-    if (S->kind == 2) { S->gx0 = fx(bx); S->gy0 = fx(by); }   /* radial: se toma el centro del circulo final */
+    if (S->kind == 1) {
+        f64 ax, ay, bx, by; xf(st->m, g->x0, g->y0, &ax, &ay); xf(st->m, g->x1, g->y1, &bx, &by);        /* SOMA_1011: con la transformacion de cuando se pinta, no la de cuando se eligio */
+        S->gx0 = fx(ax); S->gy0 = fx(ay); S->gdx = (int64_t)fx(bx) - S->gx0; S->gdy = (int64_t)fx(by) - S->gy0;
+        if (st->m[1] != F64_ZERO || st->m[2] != F64_ZERO || st->m[0] != st->m[3]) {                       /* girado o estirado: la franja va con la figura */
+            int64_t v[6]; if (!inversa(st->m, v)) { S->kind = 6; return; }
+            f64 dx = fsub(g->x1, g->x0), dy = fsub(g->y1, g->y0), k = N(65536); int64_t X = fx(dx), Y = fx(dy); (void)k;
+            S->gdx = (X * v[0] + Y * v[2]) / 65536; S->gdy = (X * v[1] + Y * v[3]) / 65536; S->glen2 = X * X + Y * Y;
+        } else S->glen2 = S->gdx * S->gdx + S->gdy * S->gdy;
+        if (!S->glen2) S->kind = 6;
+        return;
+    }
+    if (!inversa(st->m, S->iv)) { S->kind = 6; return; }
+    if (S->kind == 4) { S->gx0 = fx(g->x0); S->gy0 = fx(g->y0); f64 t = f64_mod(g->r0, fmul(F64_PI, N(2))); if (f64_lt(t, F64_ZERO)) t = fadd(t, fmul(F64_PI, N(2))); S->rA = f64_to_i64(f64_div(fmul(t, N(180000)), F64_PI)); return; }
+    /* radial, entre dos circulos cualesquiera; con menos decimales cuanto mayor, para que los cuadrados quepan en 64 bits */
+    S->gx0 = fx(g->x0); S->gy0 = fx(g->y0); S->gdx = (int64_t)fx(g->x1) - S->gx0; S->gdy = (int64_t)fx(g->y1) - S->gy0; S->gr0 = fx(g->r0); S->gr1 = fx(g->r1);
+    S->rA = 0;
+}
+static int64_t s_raiz(__int128 v) { int sh = 0; if (v <= 0) return 0; while (v >> 62) { v >>= 2; sh++; } return (int64_t)isqrt64((uint64_t)v) << sh; }
+static uint32_t pat_px(const struct cvpat *q, int64_t x, int64_t y)
+{
+    if (q->rep & 1) { x %= q->w; if (x < 0) x += q->w; } else if (x < 0 || x >= q->w) return 0;
+    if (q->rep & 2) { y %= q->h; if (y < 0) y += q->h; } else if (y < 0 || y >= q->h) return 0;
+    return q->px[(size_t)y * (size_t)q->w + (size_t)x];
+}
+static uint32_t entre(uint32_t a, uint32_t b, uint32_t c, uint32_t d, int fx8, int fy8)    /* SOMA_1011: cuatro pixeles (alfa sin premultiplicar), entre los cuatro */
+{
+    if (a == b && a == c && a == d) return a;
+    uint32_t w[4] = { (uint32_t)((256 - fx8) * (256 - fy8)), (uint32_t)(fx8 * (256 - fy8)), (uint32_t)((256 - fx8) * fy8), (uint32_t)(fx8 * fy8) }, p[4] = { a, b, c, d }; uint64_t A = 0, q[3] = { 0, 0, 0 };
+    for (int i = 0; i < 4; i++) { uint64_t k = (uint64_t)w[i] * (p[i] >> 24); A += k; for (int j = 0; j < 3; j++) q[j] += k * ((p[i] >> (8 * j)) & 255); }
+    if (!A) return 0;
+    uint32_t o = (uint32_t)((A + 32768) >> 16) << 24; for (int j = 0; j < 3; j++) o |= (uint32_t)((q[j] + A / 2) / A) << (8 * j); return o;
 }
 static uint32_t src_at(const struct csrc *S, int x, int y)
 {
     if (!S->kind) return S->p->col;
+    if (S->kind == 6) return 0;
     int64_t px = (int64_t)x * 256 + 128, py = (int64_t)y * 256 + 128, t;
-    if (S->kind == 1) t = ((px - S->gx0) * S->gdx + (py - S->gy0) * S->gdy) * 255 / S->glen2;
+    if (S->kind == 1) t = ((px - S->gx0) * S->gdx + (py - S->gy0) * S->gdy) * 1023 / S->glen2;
     else {
-        int64_t dx = px - S->gx0, dy = py - S->gy0; int64_t d = isqrt64((uint64_t)(dx * dx + dy * dy));
-        int64_t den = S->gr1 - S->gr0; t = den ? (d - S->gr0) * 255 / den : 255;
+        int64_t u = ((S->iv[0] * px + S->iv[1] * py) >> 8) + S->iv[4], v = ((S->iv[2] * px + S->iv[3] * py) >> 8) + S->iv[5];      /* en 1/65536, en el espacio de la figura */
+        if (S->kind == 5) {
+            const struct cvpat *q = S->p->pat; if (S->liso) return pat_px(q, u >> 16, v >> 16);
+            u -= 32768; v -= 32768; int64_t a = u >> 16, b = v >> 16; return entre(pat_px(q, a, b), pat_px(q, a + 1, b), pat_px(q, a, b + 1), pat_px(q, a + 1, b + 1), (int)((u >> 8) & 255), (int)((v >> 8) & 255));
+        }
+        int64_t dx = (u >> 8) - S->gx0, dy = (v >> 8) - S->gy0;
+        if (S->kind == 4) { int64_t g = (int64_t)wc_atan2(dy, dx) - S->rA; g %= 360000; if (g < 0) g += 360000; t = g * 1023 / 360000; }
+        else {
+            /* |p - t d| = r0 + t dr: la mayor t con radio no negativo */
+            __int128 A = (__int128)S->gdx * S->gdx + (__int128)S->gdy * S->gdy, B, C; int64_t dr = S->gr1 - S->gr0; A -= (__int128)dr * dr; B = (__int128)dx * S->gdx + (__int128)dy * S->gdy + (__int128)S->gr0 * dr; C = (__int128)dx * dx + (__int128)dy * dy - (__int128)S->gr0 * S->gr0;
+            if (!S->gdx && !S->gdy) { int64_t d = isqrt64((uint64_t)(dx * dx + dy * dy)); if (!dr) return 0; t = (d - S->gr0) * 1023 / dr; }
+            else {
+                int n = 0; int64_t T[2], a = (int64_t)(A >> 8), b = (int64_t)(B >> 8);
+                if (!a) { if (!b) return 0; T[n++] = (int64_t)(C >> 8) * 1023 / (2 * b); }
+                else { __int128 D = B * B - A * C; if (D < 0) return 0; int64_t q = s_raiz(D) >> 8, z0 = (b + q) * 1023 / a, z1 = (b - q) * 1023 / a; T[n++] = z0 > z1 ? z0 : z1; T[n++] = z0 > z1 ? z1 : z0; }
+                int ok = 0; t = 0; for (int i = 0; i < n && !ok; i++) if (S->gr0 * 1023 + T[i] * dr >= 0) { t = T[i]; ok = 1; }
+                if (!ok) return 0;
+            }
+        }
     }
     if (t < 0) t = 0;
-    if (t > 255) t = 255;
+    if (t > 1023) t = 1023;
     return S->lut[t];
 }
 static inline uint32_t blend(uint32_t d, uint32_t s, int a, int op)     /* a: alfa efectivo del origen 0..255 */
@@ -333,8 +400,9 @@ static inline uint32_t blend(uint32_t d, uint32_t s, int a, int op)     /* a: al
     if (op == 2) return (s & 0xFFFFFFu) | ((uint32_t)a << 24);                                          /* copy */
     if (op == 1) { uint32_t t = d; d = (s & 0xFFFFFFu) | ((uint32_t)a << 24); s = t; a = da; da = (int)(d >> 24); }   /* destination-over: el destino encima */
     if (op == 4) {                                                                                       /* lighter */
-        uint32_t r = 0; for (int sh = 0; sh < 24; sh += 8) { int v = (int)(((d >> sh) & 255) * da + ((s >> sh) & 255) * a) / 255; r |= (uint32_t)(v > 255 ? 255 : v) << sh; }
-        int na = da + a; return r | ((uint32_t)(na > 255 ? 255 : na) << 24);
+        int na = da + a; if (na > 255) na = 255; if (!na) return 0;
+        uint32_t r = 0; for (int sh = 0; sh < 24; sh += 8) { int v = (int)(((d >> sh) & 255) * (uint32_t)da + ((s >> sh) & 255) * (uint32_t)a) / na; r |= (uint32_t)(v > 255 ? 255 : v) << sh; }
+        return r | ((uint32_t)na << 24);
     }
     if (a >= 255) return (s & 0xFFFFFFu) | 0xFF000000u;
     if (a <= 0) return d;
@@ -346,11 +414,35 @@ static inline uint32_t blend(uint32_t d, uint32_t s, int a, int op)     /* a: al
     }
     return r | ((uint32_t)oa << 24);
 }
+static void ensucia(struct cvs *c, int x0, int y0, int x1, int y1) { int *z = c->suc; if (x0 < z[0]) z[0] = x0; if (y0 < z[1]) z[1] = y0; if (x1 > z[2]) z[2] = x1; if (y1 > z[3]) z[3] = y1; }
+/* SOMA_1011: hay dibujos que no van directos: con sombra, con filtro o con una operacion que mira todo el lienzo. Se hacen aparte y se juntan.
+ * for (cv_fase F = aparta(c); sigue(c, &F); ) dibuja; */
+struct cvfase { int n, comp; uint32_t *px; struct cvmask *mk; f64 tx, ty; int fase; };
+static struct cvfase aparta(struct cvs *c)
+{
+    struct cvst *s = &c->st; struct cvfase F; memset(&F, 0, sizeof F); int so = (s->scol >> 24) && (s->sig || !f64_eq(s->sdx, F64_ZERO) || !f64_eq(s->sdy, F64_ZERO)); F.fase = -1;
+    if (c->crudo || !c->px || !wd_canvas.junta || !(so || s->fil || s->comp == 2 || s->comp > 4)) return F;
+    if (!c->capa) { c->capa = (uint32_t *)kmalloc((size_t)c->w * (size_t)c->h * 4u); if (!c->capa) return F; memset(c->capa, 0, (size_t)c->w * (size_t)c->h * 4u); }
+    F.fase = so ? 1 : 2; F.comp = s->comp; F.px = c->px; F.mk = s->mask; F.tx = s->m[4]; F.ty = s->m[5]; return F;
+}
+static int sigue(struct cvs *c, struct cvfase *F)               /* 1 = a dibujar (otra vez) */
+{
+    struct cvst *s = &c->st; if (F->fase < 0) return !F->n++;
+    if (F->n++) {
+        c->px = F->px; s->comp = F->comp; s->mask = F->mk; s->m[4] = F->tx; s->m[5] = F->ty;
+        (void)wd_canvas.junta(c->px, c->capa, c->w, c->h, c->suc, s->mask ? s->mask->m : 0, s->comp, s->fil, F->fase == 1 ? s->scol : 0, F->fase == 1 ? s->sig : 0);
+        for (int y = c->suc[1]; y < c->suc[3]; y++) if (c->suc[2] > c->suc[0]) memset(c->capa + (size_t)y * (size_t)c->w + c->suc[0], 0, (size_t)(c->suc[2] - c->suc[0]) * 4u);
+        if (F->fase++ == 2) return 0;
+    }
+    c->suc[0] = c->w; c->suc[1] = c->h; c->suc[2] = c->suc[3] = 0; c->px = c->capa; s->comp = 0; s->mask = 0;
+    if (F->fase == 1) { s->m[4] = fadd(F->tx, s->sdx); s->m[5] = fadd(F->ty, s->sdy); }
+    return 1;
+}
 /* compone una fila: cov[i] 0..256 para x = x0 + i */
 static void comp_row(struct cvs *c, const struct csrc *S, int y, int x0, int x1, const uint16_t *cov)
 {
     const struct cvst *st = &c->st; const uint8_t *mk = st->mask ? st->mask->m + (size_t)y * (size_t)c->w : 0;
-    uint32_t *row = c->px + (size_t)y * (size_t)c->w;
+    uint32_t *row = c->px + (size_t)y * (size_t)c->w; if (c->px == c->capa) ensucia(c, x0, y, x1, y + 1);
     for (int x = x0; x < x1; x++) {
         int cv = cov[x - x0]; if (!cv) continue;
         if (mk) { cv = cv * mk[x] / 255; if (!cv) continue; }
@@ -649,7 +741,7 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
     if (by1 > c->h) by1 = c->h;
     struct csrc *S = (struct csrc *)kmalloc(sizeof *S); uint16_t *cov = (uint16_t *)kmalloc((size_t)(bx1 > bx0 ? bx1 - bx0 : 1) * 2u);
     if (S && cov && bx1 > bx0 && by1 > by0) {
-        src_init(S, stroke ? &st->stroke : &st->fill);
+        src_init(S, stroke ? &st->stroke : &st->fill, st);
         for (int64_t yy = by0; yy < by1; yy++) {
             int any = 0;
             for (int64_t xx = bx0; xx < bx1; xx++) {
@@ -674,7 +766,7 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
 }
 
 /* ------------------------------------------------------------ drawImage */
-static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int salpha, f64 sx, f64 sy, f64 sw, f64 sh, f64 dx, f64 dy, f64 dw, f64 dh)
+static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int salpha, f64 sx, f64 sy, f64 sw, f64 sh, f64 dx, f64 dy, f64 dw, f64 dh)
 {
     if (!spx || sw0 <= 0 || sh0 <= 0 || f64_eq(sw, F64_ZERO) || f64_eq(sh, F64_ZERO) || f64_eq(dw, F64_ZERO) || f64_eq(dh, F64_ZERO)) return;
     struct cvst *st = &c->st;
@@ -711,7 +803,8 @@ static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int s
     if (by1 > c->h) by1 = c->h;
     /* reduccion fuerte: se promedia un bloque para no perder detalle */
     int64_t stepx = ia < 0 ? -ia : ia, stepy = id < 0 ? -id : id;
-    int box = (stepx > 2 * 65536 || stepy > 2 * 65536) && st->smooth;
+    int box = (stepx > 2 * 65536 || stepy > 2 * 65536) && st->smooth, justo = !st->smooth || (ia == 65536 && id == 65536 && !ib && !ic && !((ie | iff) & 0xFFFF)), ux = (int)((ux1 + 65535) >> 16), vy = (int)((vy1 + 65535) >> 16);
+    if (c->px == c->capa && bx0 < bx1 && by0 < by1) ensucia(c, (int)bx0, (int)by0, (int)bx1, (int)by1);
     for (int64_t yy = by0; yy < by1; yy++) {
         uint32_t *row = c->px + (size_t)yy * (size_t)c->w; const uint8_t *mk = st->mask ? st->mask->m + (size_t)yy * (size_t)c->w : 0;
         for (int64_t xx = bx0; xx < bx1; xx++) {
@@ -723,9 +816,15 @@ static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int s
                 int x0 = (int)(u >> 16), y0 = (int)(v >> 16), bw = (int)(stepx >> 16), bh = (int)(stepy >> 16), n = 0; uint32_t acc[4] = { 0, 0, 0, 0 };
                 if (bw > 8) bw = 8;
                 if (bh > 8) bh = 8;
-                for (int a = 0; a < bh; a++) for (int b = 0; b < bw; b++) { int px = x0 + b, py = y0 + a; if (px >= sw0 || py >= sh0) continue; uint32_t p = spx[(size_t)py * (size_t)sw0 + px]; if (!salpha) p |= 0xFF000000u; for (int k = 0; k < 4; k++) acc[k] += (p >> (k * 8)) & 255; n++; }
+                for (int a = 0; a < bh; a++) for (int b = 0; b < bw; b++) { int px = x0 + b, py = y0 + a; if (px >= sw0 || py >= sh0) continue; uint32_t p = spx[(size_t)py * (size_t)sw0 + px]; if (!salpha) p |= 0xFF000000u; uint32_t al = p >> 24; for (int k = 0; k < 3; k++) acc[k] += ((p >> (k * 8)) & 255) * al; acc[3] += al; n++; }
                 if (!n) continue;
-                s = 0; for (int k = 0; k < 4; k++) s |= (acc[k] / (uint32_t)n) << (k * 8);
+                s = (acc[3] / (uint32_t)n) << 24; if (acc[3]) for (int k = 0; k < 3; k++) s |= (acc[k] / acc[3]) << (k * 8);
+            } else if (!justo) {                                         /* SOMA_1011: entre los cuatro de alrededor, sin salirse del trozo pedido */
+                int64_t p = u - 32768, q = v - 32768; int a0 = (int)(p >> 16), b0 = (int)(q >> 16), a1 = a0 + 1, b1 = b0 + 1, lx = (int)(ux0 >> 16), ly = (int)(vy0 >> 16); if (a0 < lx) a0 = lx;
+                if (b0 < ly) b0 = ly;
+                if (a1 >= ux) a1 = ux - 1;
+                if (b1 >= vy) b1 = vy - 1;
+                const uint32_t *f0 = spx + (size_t)b0 * (size_t)sw0, *f1 = spx + (size_t)b1 * (size_t)sw0; uint32_t o = salpha ? 0 : 0xFF000000u; s = entre(f0[a0] | o, f0[a1] | o, f1[a0] | o, f1[a1] | o, (int)((p >> 8) & 255), (int)((q >> 8) & 255));
             } else {
                 int iu = (int)(u >> 16), iv = (int)(v >> 16); s = spx[(size_t)iv * (size_t)sw0 + iu]; if (!salpha) s |= 0xFF000000u;
             }
@@ -735,13 +834,17 @@ static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int s
     }
 }
 
+static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int salpha, f64 sx, f64 sy, f64 sw, f64 sh, f64 dx, f64 dy, f64 dw, f64 dh)
+{
+    for (struct cvfase F = aparta(c); sigue(c, &F);) pon_imagen(c, spx, sw0, sh0, salpha, sx, sy, sw, sh, dx, dy, dw, dh);
+}
 /* ------------------------------------------------------------ JS */
 enum {
     O_SAVE = 1, O_RESTORE, O_SETTF, O_TF, O_TRANSLATE, O_SCALE, O_ROTATE, O_RESETTF, O_GETTF, O_FILLC, O_STROKEC, O_FILLG, O_STROKEG, O_LW, O_ALPHA,
-    O_CAP, O_JOIN, O_MITER, O_FONT, O_ALIGN, O_BASE, O_DASH, O_COMP, O_SMOOTH,
+    O_CAP, O_JOIN, O_MITER, O_FONT, O_ALIGN, O_BASE, O_DASH, O_COMP, O_SMOOTH, O_SOMBRA, O_FILTRO, O_FILLP, O_STROKEP,
     O_BEGIN = 30, O_CLOSE, O_MOVE, O_LINE, O_QUAD, O_BEZ, O_ARC, O_ARCTO, O_ELLIPSE, O_RECT, O_RRECT,
     O_FILL = 41, O_STROKE, O_CLIP, O_INPATH, O_FILLRECT, O_STROKERECT, O_CLEARRECT, O_FILLTEXT, O_STROKETEXT, O_MEASURE, O_IMAGE, O_GETDATA, O_PUTDATA,
-    O_PPUSH = 54, O_PPOP, O_SIZE = 60
+    O_PPUSH = 54, O_PPOP, O_INSTROKE, O_SIZE = 60, O_JPEG
 };
 static jv color_str(struct jrt *rt, uint32_t c)
 {
@@ -759,10 +862,10 @@ static jv color_str(struct jrt *rt, uint32_t c)
 }
 static void set_grad(struct jrt *rt, struct cvs *c, struct cvpaint *pt, jv *args, int argc)
 {
-    struct cvgrad *g = &pt->g; memset(g, 0, sizeof *g);
+    pat_drop(pt->pat); pt->pat = 0; struct cvgrad *g = &pt->g; memset(g, 0, sizeof *g);
     g->kind = (int)f64_to_i64(js_tonum(rt, ARG(2)));
     g->x0 = num(rt, ARG(3)); g->y0 = num(rt, ARG(4)); g->r0 = num(rt, ARG(5)); g->x1 = num(rt, ARG(6)); g->y1 = num(rt, ARG(7)); g->r1 = num(rt, ARG(8));
-    for (int i = 0; i < 6; i++) g->m[i] = c->st.m[i];
+    (void)c;
     jstr *s = js_tostr(rt, ARG(9));                          /* "off color;off color;..." (off en 0..1) */
     const char *p = s->d, *e = s->d + s->len;
     while (p < e && g->n < CV_NSTOP) {
@@ -778,12 +881,27 @@ static void set_grad(struct jrt *rt, struct cvs *c, struct cvpaint *pt, jv *args
         if (ok) { int k = g->n++; while (k > 0 && g->off[k - 1] > o) { g->off[k] = g->off[k - 1]; g->col[k] = g->col[k - 1]; k--; } g->off[k] = (uint16_t)o; g->col[k] = col; }
         p = z < e ? z + 1 : e;
     }
-    pt->grad = g->kind == 1 || g->kind == 2;
+    pt->grad = g->kind == 1 || g->kind == 2 || g->kind == 4;
     if (!pt->grad) pt->col = 0;
 }
 static jv m6(struct jrt *rt, const f64 *m)
 {
     jobj *a = js_arr_new(rt, 6); for (int i = 0; i < 6; i++) { jv v; v.t = JT_NUM; v.u.n = m[i]; js_arr_push(rt, a, v); } return jobjv(a);
+}
+static void cr_mueve(struct crast *R, int32_t dx, int32_t dy)
+{
+    if (!dx && !dy) return;
+    for (uint32_t i = 0; i < R->ne; i++) { R->e[i].x0 += dx; R->e[i].x1 += dx; R->e[i].y0 += dy; R->e[i].y1 += dy; }
+    R->xmin += dx; R->xmax += dx; R->ymin += dy; R->ymax += dy;
+}
+static void pinta_r(struct cvs *c, struct crast *R, int evenodd, int trazo)          /* el trazado ya esta en pixeles: con sombra, se corre */
+{
+    struct csrc *S = (struct csrc *)kmalloc(sizeof *S); if (!S) return;
+    for (struct cvfase F = aparta(c); sigue(c, &F);) {
+        int32_t dx = F.fase == 1 ? fx(c->st.sdx) : 0, dy = F.fase == 1 ? fx(c->st.sdy) : 0;
+        src_init(S, trazo ? &c->st.stroke : &c->st.fill, &c->st); cr_mueve(R, dx, dy); if (R->ne) raster(c, R, evenodd, S, 0); cr_mueve(R, -dx, -dy);
+    }
+    kfree(S); wd_canvas.serial++;
 }
 static void fill_path(struct cvs *c, int evenodd, int clip)
 {
@@ -795,13 +913,13 @@ static void fill_path(struct cvs *c, int evenodd, int clip)
             if (R.ne) raster(c, &R, evenodd, 0, m); else memset(m, 0, (size_t)c->w * (size_t)c->h);
             k->ref = 1; k->m = m; mask_drop(c->st.mask); c->st.mask = k;
         } else { if (m) kfree(m); if (k) kfree(k); }
-    } else if (R.ne) { struct csrc *S = (struct csrc *)kmalloc(sizeof *S); if (S) { src_init(S, &c->st.fill); raster(c, &R, evenodd, S, 0); kfree(S); } wd_canvas.serial++; }
+    } else pinta_r(c, &R, evenodd, 0);
     cr_free(&R);
 }
 static void stroke_path(struct cvs *c)
 {
     struct crast R; cr_init(&R); do_stroke(c, &R);
-    if (R.ne) { struct csrc *S = (struct csrc *)kmalloc(sizeof *S); if (S) { src_init(S, &c->st.stroke); raster(c, &R, 0, S, 0); kfree(S); } wd_canvas.serial++; }
+    pinta_r(c, &R, 0, 1);
     cr_free(&R);
 }
 static void rect_path(struct cvs *c, f64 x, f64 y, f64 w, f64 h)
@@ -837,6 +955,12 @@ static int in_path(struct cvs *c, f64 x, f64 y, int evenodd)
     }
     return evenodd ? (w & 1) : w != 0;
 }
+static int in_stroke(struct cvs *c, f64 x, f64 y)              /* SOMA_1011: isPointInStroke */
+{
+    f64 dx, dy; xf(c->st.m, x, y, &dx, &dy); int64_t px = fx(dx), py = fx(dy); int w = 0; struct crast R; cr_init(&R); do_stroke(c, &R);
+    for (uint32_t i = 0; i < R.ne; i++) { const struct cedge *e = &R.e[i]; if (py < e->y0 || py >= e->y1) continue; if (e->x0 + (py - e->y0) * ((int64_t)e->x1 - e->x0) / ((int64_t)e->y1 - e->y0) > px) w += e->dir; }
+    cr_free(&R); return w != 0;
+}
 /* __cv(canvas, op, ...) */
 static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -844,7 +968,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     struct cvs *c = cv_get(rt, ARG(0)); if (!c) return jundef();
     int op = (int)f64_to_i64(js_tonum(rt, ARG(1)));
     struct cvst *st = &c->st;
-    int numeric = (op >= O_SETTF && op <= O_MITER) || op == O_ALIGN || op == O_BASE || op == O_COMP || op == O_SMOOTH || (op >= O_MOVE && op <= O_RRECT) || op == O_INPATH || (op >= O_FILLRECT && op <= O_CLEARRECT) || op == O_GETDATA;
+    int numeric = (op >= O_SETTF && op <= O_MITER) || op == O_ALIGN || op == O_BASE || op == O_COMP || op == O_SMOOTH || op == O_INSTROKE || (op >= O_MOVE && op <= O_RRECT) || op == O_INPATH || (op >= O_FILLRECT && op <= O_CLEARRECT) || op == O_GETDATA;
     f64 a[9]; for (int i = 0; i < 9; i++) a[i] = numeric && op != O_GETTF && op != O_RESETTF ? num(rt, ARG(2 + i)) : F64_ZERO;
     switch (op) {
     case O_SIZE:
@@ -854,6 +978,17 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         if (c->aparte) return jundef();
         c->pp2 = c->pp; c->pf2 = c->pf; c->np2 = c->np; c->cap2 = c->cap; c->sub02 = c->sub0; c->ux2 = c->ux; c->uy2 = c->uy; c->sx02 = c->sx0; c->sy02 = c->sy0; c->has2 = c->has;
         c->pp = 0; c->pf = 0; c->np = c->cap = 0; c->has = 0; c->aparte = 1; return jundef();
+    case O_INSTROKE: return jbool(ok3(a[0], a[1], F64_ZERO) && in_stroke(c, a[0], a[1]));
+    case O_JPEG: {                                           /* SOMA_1011: calidad 1..100 -> los bytes, o null */
+        if (!c->px || c->w > 4096 || c->h > 4096) return jnull();
+        size_t n = (size_t)c->w * (size_t)c->h, cap = n * 2 + 4096; uint32_t *t = (uint32_t *)kmalloc(n * 4u); uint8_t *o = (uint8_t *)kmalloc(cap); jv v = jnull();
+        if (t && o) {
+            for (size_t i = 0; i < n; i++) { uint32_t p = c->px[i], al = p >> 24; t[i] = al == 255 ? p & 0xFFFFFF : ((p >> 16 & 255) * al / 255) << 16 | ((p >> 8 & 255) * al / 255) << 8 | (p & 255) * al / 255; }   /* lo transparente, en negro, como todos */
+            size_t k = cv_jpeg(t, c->w, c->h, c->w, f64_to_i32(js_tonum(rt, ARG(2))), o, cap); if (k) v = jobjv(js_bin_u8_new(rt, o, (uint32_t)k));
+        }
+        if (t) kfree(t);
+        if (o) kfree(o);
+        return v; }
     case O_PPOP:
         if (!c->aparte) return jundef();
         if (c->pp) kfree(c->pp);
@@ -862,9 +997,9 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         c->pp2 = 0; c->pf2 = 0; c->aparte = 0; return jundef();
     case O_SAVE:
         if (!c->stk) { c->stk = (struct cvst *)kmalloc(sizeof(struct cvst) * CV_STACK); if (!c->stk) return jundef(); }
-        if (c->sp < CV_STACK) { c->stk[c->sp++] = *st; if (st->mask) st->mask->ref++; }
+        if (c->sp < CV_STACK) { c->stk[c->sp++] = *st; if (st->mask) st->mask->ref++; if (st->fill.pat) st->fill.pat->ref++; if (st->stroke.pat) st->stroke.pat->ref++; }
         return jundef();
-    case O_RESTORE: if (c->sp > 0) { mask_drop(st->mask); *st = c->stk[--c->sp]; } return jundef();
+    case O_RESTORE: if (c->sp > 0) { st_drop(st); *st = c->stk[--c->sp]; } return jundef();
     case O_SETTF: if (ok3(a[0], a[1], a[2]) && ok3(a[3], a[4], a[5])) for (int i = 0; i < 6; i++) st->m[i] = a[i]; return jundef();
     case O_TF: if (ok3(a[0], a[1], a[2]) && ok3(a[3], a[4], a[5])) mmul(st->m, a); return jundef();
     case O_TRANSLATE: if (ok3(a[0], a[1], F64_ZERO)) { f64 m[6] = { F64_ONE, F64_ZERO, F64_ZERO, F64_ONE, a[0], a[1] }; mmul(st->m, m); } return jundef();
@@ -875,7 +1010,18 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     case O_FILLC: case O_STROKEC: {
         jstr *s = js_tostr(rt, ARG(2)); int ok = 0; uint32_t col = wc_parse_color(s->d, &ok); if (!ok) return jnull();
         if (col == 0x00000001u) col = 0;
-        struct cvpaint *p = op == O_FILLC ? &st->fill : &st->stroke; p->grad = 0; p->col = col; return color_str(rt, col); }
+        struct cvpaint *p = op == O_FILLC ? &st->fill : &st->stroke; pat_drop(p->pat); p->pat = 0; p->grad = 0; p->col = col; return color_str(rt, col); }
+    case O_SOMBRA: {                                         /* SOMA_1011: color, dx, dy, desenfoque; devuelve el color como se lee */
+        jstr *s = js_tostr(rt, ARG(2)); int ok = 0; uint32_t col = wc_parse_color(s->d, &ok); f64 dx = num(rt, ARG(3)), dy = num(rt, ARG(4)), b = num(rt, ARG(5)); if (!ok || !ok3(dx, dy, b)) return jnull();
+        if (col == 0x00000001u) col = 0;
+        st->scol = col; st->sdx = dx; st->sdy = dy; int64_t g = f64_to_i64(f64_round(fmul(b, N(8)))); st->sig = g < 0 ? 0 : g > 16 * 400 ? 16 * 400 : (int)g; return color_str(rt, col); }
+    case O_FILTRO: { jstr *s = js_tostr(rt, ARG(2)); st->fil = wd_canvas.filtro ? wd_canvas.filtro(c->d, s->d) : 0; return jundef(); }
+    case O_FILLP: case O_STROKEP: {                          /* el canvas con el dibujo, como se repite y su transformacion */
+        struct cvs *o = cv_get(rt, ARG(2)); struct cvpaint *p = op == O_FILLP ? &st->fill : &st->stroke; pat_drop(p->pat); p->pat = 0; p->grad = 0; p->col = 0; if (!o || !o->px || g_cv_bytes + (uint32_t)o->w * (uint32_t)o->h * 4u > CV_TOTAL) return jundef();
+        struct cvpat *q = (struct cvpat *)kmalloc(sizeof *q); if (!q) return jundef();
+        q->ref = 1; q->w = o->w; q->h = o->h; q->rep = f64_to_i32(js_tonum(rt, ARG(3))) & 3; q->px = (uint32_t *)kmalloc((size_t)q->w * (size_t)q->h * 4u); if (!q->px) { kfree(q); return jundef(); }
+        memcpy(q->px, o->px, (size_t)q->w * (size_t)q->h * 4u); g_cv_bytes += (uint32_t)q->w * (uint32_t)q->h * 4u; for (int i = 0; i < 6; i++) p->pm[i] = num(rt, ARG(4 + i));
+        p->pat = q; return jundef(); }
     case O_FILLG: case O_STROKEG: set_grad(rt, c, op == O_FILLG ? &st->fill : &st->stroke, args, argc); return jundef();
     case O_LW: if (!f64_is_nan(a[0]) && f64_lt(F64_ZERO, a[0])) st->lw = a[0]; return jundef();
     case O_ALPHA: if (!f64_is_nan(a[0]) && f64_le(F64_ZERO, a[0]) && f64_le(a[0], F64_ONE)) st->alpha = (int)f64_to_i64(f64_round(fmul(a[0], N(256)))); return jundef();
@@ -884,7 +1030,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     case O_MITER: if (!f64_is_nan(a[0]) && f64_lt(F64_ZERO, a[0])) st->miter = a[0]; return jundef();
     case O_ALIGN: st->align = (int)f64_to_i64(a[0]) & 3; return jundef();
     case O_BASE: st->base = (int)f64_to_i64(a[0]) & 3; return jundef();
-    case O_COMP: st->comp = (int)f64_to_i64(a[0]) & 7; return jundef();
+    case O_COMP: st->comp = (int)f64_to_i64(a[0]) & 31; return jundef();
     case O_SMOOTH: st->smooth = !f64_eq(a[0], F64_ZERO); return jundef();
     case O_FONT: { jstr *s = js_tostr(rt, ARG(2)); parse_font(st, s->d); return jundef(); }
     case O_DASH: {                                           /* __cv(c, O_DASH, desfase, n, v0, v1...) */
@@ -921,14 +1067,15 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         c->pp = opp + snp * 2; c->pf = opf + snp; c->np = save_np - snp;
         if (op == O_FILLRECT) fill_path(c, 0, 0);
         else if (op == O_STROKERECT) stroke_path(c);
-        else { int oc = st->comp, oa = st->alpha; struct cvpaint of = st->fill; st->comp = 3; st->alpha = 256; st->fill.grad = 0; st->fill.col = 0xFF000000u; fill_path(c, 0, 0); st->comp = oc; st->alpha = oa; st->fill = of; }
+        else { int oc = st->comp, oa = st->alpha; struct cvpaint of = st->fill; st->fill.pat = 0; st->comp = 3; st->alpha = 256; st->fill.grad = 0; st->fill.col = 0xFF000000u; c->crudo = 1; fill_path(c, 0, 0); c->crudo = 0; st->comp = oc; st->alpha = oa; st->fill = of; }
         c->pp = opp; c->pf = opf; c->np = onp;
         c->np = snp; c->has = shas; c->ux = sux; c->uy = suy; c->sx0 = ssx; c->sy0 = ssy; c->sub0 = ssub;
         return jundef(); }
     case O_FILLTEXT: case O_STROKETEXT: {
         jstr *s = js_tostr(rt, ARG(2)); f64 x = num(rt, ARG(3)), y = num(rt, ARG(4)), mw = argc > 5 && ARG(5).t != JT_UNDEF ? num(rt, ARG(5)) : F64_NAN;
         if (!ok3(x, y, F64_ZERO) || !c->px) return jundef();
-        do_text(c, s->d, s->len, x, y, mw, op == O_STROKETEXT); wd_canvas.serial++; return jundef(); }
+        for (struct cvfase F = aparta(c); sigue(c, &F);) do_text(c, s->d, s->len, x, y, mw, op == O_STROKETEXT);
+        wd_canvas.serial++; return jundef(); }
     case O_MEASURE: {
         jstr *s = js_tostr(rt, ARG(2)); int asc = 0, dsc = 0, w = 0;
         if (wd_canvas.text_w) w = wd_canvas.text_w(s->d, s->len, st->fpx, cv_letra(c, st, st->fpx), &asc, &dsc); else { w = (int)s->len * st->fpx * 32; asc = st->fpx * 8 / 10; dsc = st->fpx / 5; }
@@ -947,8 +1094,11 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
                 do_image(c, cp, o->w, o->h, 1, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]); kfree(cp);
             } else do_image(c, o->px, o->w, o->h, 1, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
         } else if (sn && wd_canvas.page_img) {
-            const uint32_t *px = 0; int w = 0, h = 0, al = 1;
-            if (wd_canvas.page_img(rt->doc, sn, &px, &w, &h, &al)) do_image(c, px, w, h, al, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+            const uint32_t *px = 0; int w = 0, h = 0, al = 1, nw = 0, nh = 0;
+            if (!wd_canvas.page_img(rt->doc, sn, &px, &w, &h, &al, &nw, &nh)) return jundef();
+            if (nw > 0 && nw != w) { f64 k = f64_div(N(w), N(nw)); v[0] = fmul(v[0], k); v[2] = fmul(v[2], k); }
+            if (nh > 0 && nh != h) { f64 k = f64_div(N(h), N(nh)); v[1] = fmul(v[1], k); v[3] = fmul(v[3], k); }
+            do_image(c, px, w, h, al, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
         }
         wd_canvas.serial++; return jundef(); }
     case O_GETDATA: {

@@ -171,6 +171,12 @@ static void txt_q(struct wb *b, int64_t m)                               /* m en
     char f[4]; int l = 4; for (int i = 3; i >= 0; i--) { f[i] = (char)('0' + m % 10); m /= 10; } while (l && f[l - 1] == '0') l--;
     wb_addc(b, '.'); wb_addn(b, f, (uint32_t)l);
 }
+const struct wfilt *wc_filtro(struct wcss *c, const char *t)              /* SOMA_1011: el ctx.filter de un canvas */
+{
+    static struct wstyle st; memset(&st, 0, sizeof st); st.font_px = 10; st.color = 0xFF000000u;
+    struct actx a; memset(&a, 0, sizeof a); a.par = &st; a.c = c; a.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); a.lc.vw = c->vw; a.lc.vh = c->vh; a.lc.font_px = st.font_px; a.lc.cqw = c->vw; a.lc.cqh = c->vh;
+    return fi_lee(&a, &st, t);
+}
 void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, char *o, uint32_t max))
 {
     for (uint32_t i = 0; f && i < f->n; i++) {

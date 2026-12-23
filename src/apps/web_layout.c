@@ -1883,6 +1883,7 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
 /* SOMA_526_CANVAS: lo que el canvas 2D necesita de la maquetacion: texto con las fuentes del navegador e imagenes de la pagina */
 #define CV526_NL 16
 static struct wlay *g_cv526_lay[CV526_NL];
+static const void *cv_filtro(struct wdoc *d, const char *t); static int cv_junta(uint32_t *dst, uint32_t *s, int W, int H, const int *z, const uint8_t *mk, int op, const void *fil, uint32_t scol, int sig);   /* web_lienzo.inc */
 static int cv995_cara(struct wdoc *d, const char *fam, int peso, int it, int px) { return d && d->css_de ? wc_cara((struct wcss *)d->css_de, fam, peso, it, px) : 0; }
 static void cv526_text(uint8_t *mask, int mw, int mh, int x, int base, const char *s, uint32_t n, int px, int fl)
 {
@@ -1899,13 +1900,13 @@ static int cv526_text_w(const char *s, uint32_t n, int px, int fl, int *asc, int
 {
     *asc = wf_web_ascent(px); *dsc = wf_web_descent(px); return wf_width64(s, n, px, fl);   /* en 1/64 px; la macro de arriba le pone WF_WEB, como al dibujar */
 }
-static int cv526_page_img(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha)
+static int cv526_page_img(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha, int *nw, int *nh)
 {
     for (int i = 0; i < CV526_NL; i++) {
         struct wlay *L = g_cv526_lay[i]; if (!L || L->d != d) continue;
         struct wimginfo ii; const char *src = wl_img_src(img);
         if (!src || !img_info(L, src, &ii) || ii.state != 2 || !ii.px) return 0;
-        *px = ii.px; *w = ii.pw > 0 ? ii.pw : ii.w; *h = ii.ph > 0 ? ii.ph : ii.h; *alpha = ii.has_alpha; return *w > 0 && *h > 0;
+        *px = ii.px; *w = ii.pw > 0 ? ii.pw : ii.w; *h = ii.ph > 0 ? ii.ph : ii.h; *alpha = ii.has_alpha; *nw = ii.w > 0 ? ii.w : *w; *nh = ii.h > 0 ? ii.h : *h; return *w > 0 && *h > 0;
     }
     return 0;
 }
@@ -1915,7 +1916,7 @@ struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud)
     struct wlay *L = (struct wlay *)kmalloc(sizeof(*L)); if (!L) return 0;
     memset(L, 0, sizeof *L); L->d = d; L->css = css; L->img_cb = cb; L->img_ud = ud; L->ar.limit = 48u << 20; L->zoom = 100;
     for (int i = 0; i < CV526_NL; i++) if (!g_cv526_lay[i]) { g_cv526_lay[i] = L; break; }
-    wd_canvas.cara = cv995_cara; wd_canvas.text = cv526_text; wd_canvas.text_w = cv526_text_w; wd_canvas.page_img = cv526_page_img;
+    wd_canvas.cara = cv995_cara; wd_canvas.text = cv526_text; wd_canvas.text_w = cv526_text_w; wd_canvas.page_img = cv526_page_img; wd_canvas.filtro = cv_filtro; wd_canvas.junta = cv_junta;
     return L;
 }
 void wl_free(struct wlay *L)
@@ -2569,6 +2570,7 @@ struct wzona { int x0, y0, x1, y1; };
 #include "web_orden.inc"   /* SOMA_978_ORDEN */
 #include "web_capas.inc"   /* SOMA_963_TRANSFORMA */
 #include "web_efecto.inc"   /* SOMA_981_EFECTOS */
+#include "web_lienzo.inc"   /* SOMA_1011_LIENZO */
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth)
 {
     if (depth > 90 || web_stack_left() < 4000) return;

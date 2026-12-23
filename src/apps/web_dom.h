@@ -162,7 +162,9 @@ struct wd_canvas_hooks {
     void (*text)(uint8_t *mask, int mw, int mh, int x, int baseline, const char *s, uint32_t n, int px, int fl);   /* cobertura 0..255 */
     int  (*cara)(struct wdoc *d, const char *fam, int peso, int cursiva, int px);              /* SOMA_995: la @font-face de la pagina, 0 = no es suya */
     int  (*text_w)(const char *s, uint32_t n, int px, int fl, int *asc, int *dsc);            /* ancho en 1/64 px */
-    int  (*page_img)(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha);
+    int  (*page_img)(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha, int *nw, int *nh);   /* nw, nh: su tamano de verdad (los pixeles guardados pueden ser menos) */
+    const void *(*filtro)(struct wdoc *d, const char *t);                                     /* SOMA_1011: un filter de CSS, leido; 0 = ninguno */
+    int  (*junta)(uint32_t *dst, uint32_t *s, int W, int H, const int *z, const uint8_t *mk, int op, const void *fil, uint32_t scol, int sig);   /* ver web_lienzo.inc */
 };
 extern struct wd_canvas_hooks wd_canvas;
 extern void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR */

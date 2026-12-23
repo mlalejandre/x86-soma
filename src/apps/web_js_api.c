@@ -292,6 +292,14 @@ int wjs_halted(struct wjs *js) { return js->rt.halted; }
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) { if (collections) *collections = js_gc_count(&js->rt); if (live_bytes) *live_bytes = js_gc_live(&js->rt); }   /* SOMA 189 */
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }
 void wjs_set_script(struct wjs *js, struct wnode *n) { if (js->rt.doc) js_dom_set_script(&js->rt, n); }
+struct blobd { const char *u; struct wb *o; int ok; };
+static void do_blob(struct jrt *rt, void *ud)
+{
+    struct blobd *b = (struct blobd *)ud; jv f = js_get_c(rt, jobjv(rt->global), "__blobDatos"); if (!js_is_callable(f)) return;
+    jv a = jstrv(js_str_cstr(rt, b->u)), r = js_call(rt, f, jobjv(rt->global), &a, 1); if (r.t != JT_STR) return;
+    jstr *s = js_tostr(rt, r); wb_addn(b->o, s->d, s->len); b->ok = !b->o->err;
+}
+int wjs_blob(struct wjs *js, const char *url, struct wb *o) { struct blobd b = { url, o, 0 }; if (js && js->rt.doc) (void)pcall(js, do_blob, &b); return b.ok; }
 int wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o) { return js && js->rt.doc ? js_dom_hoja(&js->rt, n, o) : 0; }
 static void do_ocio(struct jrt *rt, void *u) { (void)u; js_gc_ocio(rt); }
 void wjs_ocio(struct wjs *js) { pcall(js, do_ocio, 0); }
