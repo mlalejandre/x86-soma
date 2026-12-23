@@ -8,8 +8,6 @@
 struct wcss;
 int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only);
 int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
-void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
-const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
 #include "web_js_vista.h"   /* SOMA_962 */
 #include "web_js_base.h"    /* SOMA_968 */
@@ -285,6 +283,8 @@ static int css_n_calc(void) { static int n; if (!n) for (int i = 0; i < N_CSS_NO
 static const char *css_calc_i(int k) { for (int i = 0; i < N_CSS_NOMBRES; i++) if (CSS_NOMBRES[i].c && k-- == 0) return CSS_NOMBRES[i].n; return 0; }
 static int css_key_ok(const char *k) { if (!*k) return 0; for (; *k; k++) if (!(wu_isalnum(*k) || *k == '-' || *k == '_')) return 0; return 1; }
 
+#include "web_cssom.inc"   /* SOMA_1003_CSSOM */
+static jv jv_wb(struct jrt *rt, struct wb *b) { jv r = Sn(rt, b->p ? b->p : "", b->len); wb_free(b); return r; }
 /* ------------------------------------------------------------ propiedades dinamicas (style, dataset, storage) */
 static const char *storage_op(struct jrt *rt, int local, const char *k, const char *v, int op)
 {
@@ -306,7 +306,7 @@ static jv dyn_get(struct jrt *rt, jobj *o, jstr *key, int *found)
     case HK_STYLE:
         if (key->d[0] >= '0' && key->d[0] <= '9') { jv r = estilo_i(rt, o, key); *found = 1; return r.t == JT_STR && r.u.s->len ? r : jundef(); }
         if (!css_key_ok(key->d)) return jundef();
-        hyphenate(key->d, prop, sizeof prop); if (css_nombre(prop) < 0) return jundef(); wc_get_inline(n, prop, buf, sizeof buf); *found = 1; return S(rt, buf);
+        hyphenate(key->d, prop, sizeof prop); if (css_nombre(prop) < 0) return jundef(); *found = 1; { struct wb o = {0}; co_el_da(n, prop, &o, 0); return jv_wb(rt, &o); }
     case HK_CSTYLE:
         if (key->d[0] >= '0' && key->d[0] <= '9') { const char *c = css_calc_i(wu_atoi(key->d)); if (!c) return jundef(); *found = 1; return S(rt, c); }
         if (!css_key_ok(key->d)) return jundef();
@@ -327,7 +327,7 @@ static void dyn_put(struct jrt *rt, jobj *o, jstr *key, jv val)
     case HK_STYLE:
         if (!css_key_ok(key->d)) return;
         hyphenate(key->d, prop, sizeof prop); if (css_nombre(prop) < 0) { js_def(rt, o, key, val, JP_ENUM); return; } const char *old_style = wd_attr(n, "style");
-        wc_set_inline(DOC(rt), n, prop, vs->len ? vs->d : "");
+        co_el_pon(DOC(rt), n, prop, vs->d, val.t == JT_NULL ? 0 : vs->len, 0);
         if (!mo148_diff(old_style, wd_attr(n, "style"))) return;        /* SOMA_352: el mismo valor que ya tenia: nada que maquetar */
         mo148_emit(rt, n, "attributes", "style", old_style);
         touch_on(rt, n); return;
@@ -343,12 +343,9 @@ static void dyn_put(struct jrt *rt, jobj *o, jstr *key, jv val)
 }
 static int dyn_del(struct jrt *rt, jobj *o, jstr *key)
 {
-    char buf[600], prop[120]; struct wnode *n = (struct wnode *)o->u.host.p;
+    char buf[600]; struct wnode *n = (struct wnode *)o->u.host.p;
     switch (o->u.host.kind) {
-    case HK_STYLE: { hyphenate(key->d, prop, sizeof prop); const char *old = wd_attr(n, "style");
-        wc_set_inline(DOC(rt), n, prop, "");
-        if (mo148_diff(old, wd_attr(n, "style"))) { mo148_emit(rt, n, "attributes", "style", old); touch_on(rt, n); }
-        return 1; }
+    case HK_STYLE: return 1;                                             /* SOMA_1003: borrar la propiedad no toca el estilo */
     case HK_DATASET: { wu_copy(buf, "data-", sizeof buf); hyphenate(key->d, buf + 5, sizeof buf - 5);
         const char *old = wd_attr(n, buf); wd_del_attr(n, buf);
         if (old) { mo148_emit(rt, n, "attributes", buf, old); touch_on(rt, n); }
@@ -915,7 +912,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_OWNERDOC: { if (n->type == WN_DOC) return jnull(); struct wnode *t = n; while (t->parent) t = t->parent;
         if (is_frag(t) && t->js && js_find_own((jobj *)t->js, Kc(rt, "__tplc"))) { jv f = js_get_c(rt, jobjv(rt->global), "__inerte"); if (js_is_callable(f)) return js_call(rt, f, jundef(), 0, 0); }   /* contenido de <template> */
         return W(rt, t->type == WN_DOC ? t : DOC(rt)->root); }   /* SOMA_971 */
-    case P_ISCONNECTED: return jbool((n->flags & WNF_INDOC) != 0);
+    case P_ISCONNECTED: { const struct wnode *r = n; if (!(n->flags & WNF_INDOC)) while (r->parent) r = r->parent; return jbool((n->flags & WNF_INDOC) || r->type == WN_DOC); }   /* SOMA_1003: tambien en otro documento */
     case P_BASEURI: return S(rt, DOC(rt)->base[0] ? DOC(rt)->base : dm->url);
     case P_TEXTCONTENT: case P_INNERTEXT: if (set) { set_text(rt, n, js_tostr(rt, a0)); return jundef(); } if (n->type == WN_DOC) return jnull();
         if (magic == P_INNERTEXT && !web_feat_off("innertext")) return inner_text(rt, n);   /* SOMA_188 (soma.innertext=off: como antes) */
@@ -1230,30 +1227,31 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (k->len && k->d[0] == '-' && k->d[1] == '-') wu_copy(prop, k->d, sizeof prop); else hyphenate(k->d, prop, sizeof prop);
         if (magic == M_STYLE_GET) {
             if (thisv.u.o->u.host.kind == HK_CSTYLE) return S(rt, css_calculado(rt, sn, prop, buf, sizeof buf));
-            wc_get_inline(sn, prop, buf, sizeof buf); return S(rt, buf);
+            { struct wb o = {0}; co_el_da(sn, prop, &o, 0); return jv_wb(rt, &o); }
         }
         if (thisv.u.o->u.host.kind == HK_CSTYLE) return jundef();
         if (magic == M_STYLE_SET) { jstr *v = js_tostr(rt, ARG(1)); const char *old = wd_attr(sn, "style");
-            wc_set_inline(DOC(rt), sn, prop, v->len ? v->d : "");
+            int imp = 0; if (argc > 2 && !IS_NULLISH(ARG(2))) { jstr *q = js_tostr(rt, ARG(2)); if (wu_strieq(q->d, "important")) imp = 1; else if (q->len) return jundef(); }
+            co_el_pon(DOC(rt), sn, prop, v->d, ARG(1).t == JT_NULL ? 0 : v->len, imp);
             if (mo148_diff(old, wd_attr(sn, "style"))) { mo148_emit(rt, sn, "attributes", "style", old); touch_on(rt, sn); }   /* SOMA_352: sin cambio, sin maquetar */
             return jundef(); }
-        wc_get_inline(sn, prop, buf, sizeof buf); const char *old = wd_attr(sn, "style");
-        wc_set_inline(DOC(rt), sn, prop, "");
+        struct wb o = {0}; co_el_da(sn, prop, &o, 0); const char *old = wd_attr(sn, "style");
+        co_el_pon(DOC(rt), sn, prop, "", 0, 0);
         if (mo148_diff(old, wd_attr(sn, "style"))) { mo148_emit(rt, sn, "attributes", "style", old); touch_on(rt, sn); }
-        return S(rt, buf);
+        return jv_wb(rt, &o);
     }
     if (magic == M_CSSTEXT || magic == M_STYLE_LENGTH || magic == M_STYLE_ITEM) {
         if (thisv.t != JT_OBJ || !thisv.u.o->u.host.kind) return jundef();
         if (thisv.u.o->u.host.kind == HK_CSTYLE) { if (magic == M_STYLE_LENGTH) return jint(css_n_calc()); if (magic == M_CSSTEXT) return S(rt, ""); const char *c = css_calc_i(f64_to_i32(js_tonum(rt, ARG(0)))); return S(rt, c ? c : ""); }
         struct wnode *sn = (struct wnode *)thisv.u.o->u.host.p; const char *cur = wd_attr(sn, "style");
         if (magic == M_CSSTEXT) { if (argc > 0) { jstr *s = js_tostr(rt, args[0]); const char *old = wd_attr(sn, "style");
-            wd_set_attr(DOC(rt), sn, "style", dupn(rt, s->d, s->len));
+            { struct cobl *b = co_lee(s->d, 0); if (b) { co_a(DOC(rt), sn, b); co_vacia(b); } }
             mo148_emit(rt, sn, "attributes", "style", old); if (mo148_diff(old, wd_attr(sn, "style"))) touch_on(rt, sn);
-            return jundef(); } return S(rt, cur ? cur : ""); }
-        int c = 0; char names[64][64]; const char *p = cur ? cur : "";
-        while (*p && c < 64) { while (*p == ';' || wu_isspace(*p)) p++; const char *s = p; while (*p && *p != ':' && *p != ';') p++; uint32_t l = (uint32_t)(p - s); while (l && wu_isspace(s[l - 1])) l--; if (l && *p == ':') { if (l > 63) l = 63; memcpy(names[c], s, l); names[c][l] = 0; c++; } while (*p && *p != ';') p++; }
-        if (magic == M_STYLE_LENGTH) return jint(c);
-        int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); return (i >= 0 && i < c) ? S(rt, names[i]) : S(rt, "");
+            return jundef(); }
+            struct wb o = {0}; struct cobl *b = cur ? co_de(sn) : 0; if (b) { co_escribe(b, &o); co_vacia(b); } return jv_wb(rt, &o); }
+        struct cobl *b = cur ? co_de(sn) : 0; int c = b ? b->n : 0; int64_t i = magic == M_STYLE_LENGTH ? -1 : f64_to_i64(js_tonum(rt, ARG(0)));
+        jv r = magic == M_STYLE_LENGTH ? jint(c) : i >= 0 && i < c ? S(rt, b->d[i].p) : S(rt, ""); if (b) co_vacia(b);
+        return r;
     }
     /* classList */
     if (magic >= M_CL_ADD && magic <= M_CL_ITER) {
@@ -1486,6 +1484,25 @@ static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
     wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len)); n->sel_anc = 0;   /* SOMA_986 */
     touch_dom(rt); return jundef();
 }
+static jv g_decl(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct cobl *b = co_lee(js_tostr(rt, ARG(0))->d, 0); struct wb o = {0}; if (b) { co_escribe(b, &o); co_vacia(b); } return jv_wb(rt, &o); }      /* SOMA_1003: un bloque de declaraciones, como lo escribe un navegador */
+/* SOMA_1003_CSSOM: las reglas de un <style> que cambia un script. Viven en una lista de JavaScript (una cadena por regla) colgada de su envoltorio; la hoja
+ * se rehace una vez al maquetar, no en cada insertRule, y el texto del elemento no se toca. __hojaR(el, lista) la pone; __hojaR(el) da un numero que
+ * cambia si cambia el texto del elemento: entonces la lista deja de valer. */
+static uint64_t hoja_num(const struct wnode *n) { uint64_t h = 7; for (const struct wnode *c = n->first; c; c = c->next) h = h * 1000003u + ((uint64_t)(uintptr_t)c->name >> 3) + c->tlen; return h & 0xFFFFFFFFFFFFULL; }
+static jv g_hojar(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
+    jv id = jnum(f64_from_i64((int64_t)hoja_num(n))); if (argc < 2) return id;
+    jobj *w = wrap(rt, n); js_def(rt, w, Kc(rt, "\377\376hl"), ARG(1), 0); js_def(rt, w, Kc(rt, "\377\376hi"), id, 0); n->f2 |= F2_HOJA; touch_on(rt, n); return id;
+}
+int js_dom_hoja(struct jrt *rt, struct wnode *n, struct wb *o)               /* sus reglas en texto; 0 = ya no valen */
+{
+    if (!rt->dom || !n->js) return 0;
+    jv l = js_get(rt, jobjv(n->js), Kc(rt, "\377\376hl")), id = js_get(rt, jobjv(n->js), Kc(rt, "\377\376hi"));
+    if (l.t != JT_OBJ || js_tonum(rt, id) != f64_from_i64((int64_t)hoja_num(n))) return 0;
+    for (uint32_t i = 0; i < l.u.o->alen; i++) if (IS_STR(l.u.o->el[i])) { wb_addn(o, l.u.o->el[i].u.s->d, l.u.o->el[i].u.s->len); wb_addc(o, '\n'); }
+    return 1;
+}
 static jv g_feat(struct jrt *rt, jv t, jv *args, int argc, int magic) { jstr *n = js_tostr(rt, ARG(0)); char b[32]; uint32_t k = n->len < 31 ? n->len : 31; memcpy(b, n->d, k); b[k] = 0; return jbool(!web_feat_off(b)); }   /* SOMA_188 */
 static jv g_shadowhost(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = node_or_null(ARG(0)); return n && wd_is_shadow_root(n) ? W(rt, n->parent) : jnull(); }
 static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
@@ -1703,12 +1720,12 @@ void js_dom_init(struct jrt *rt)
     for (int i = 0; i < 9; i++) js_getter(rt, rt->global, WP[i], win_prop, 0, i);
     reg_g(rt, "__resolve", g_resolve, 2); reg_g(rt, "__url", g_url, 0); reg_g(rt, "__nav", g_nav, 2); reg_g(rt, "__rnd32", g_rnd32, 0); reg_g(rt, "__hist", g_hist, 1); reg_g(rt, "__ua", g_ua, 0);
     wcv_js_register(rt);   /* SOMA_526_CANVAS */
-    reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
+    wc_css_vale_h = wc_css_vale; reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
     reg_g(rt, "__alert", g_alert, 1); js_def(rt, rt->global, js_intern_c(rt, "__confirm"), jobjv(js_native(rt, "__confirm", g_alert, 1, 1)), 0); js_def(rt, rt->global, js_intern_c(rt, "__prompt"), jobjv(js_native(rt, "__prompt", g_alert, 2, 2)), 0); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
-    reg_g(rt, "__diag", g_diag, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
+    reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);

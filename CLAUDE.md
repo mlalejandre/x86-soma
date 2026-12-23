@@ -656,6 +656,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   escribir las cabeceras (`hp_pon`) y mandarlas no se puede ceder el turno: las tablas de las dos puntas dejarían de
   coincidir. Las conexiones HTTP/1.1 se racionan en `http_exchange` (`h1_vivas`), no en quien pide. Si se toca,
   `tests/fuzz_h2_1000.c`. El `load` de una imagen no pasa por la ventana ni en captura.  <!-- SOMA_1000_HTTP2 -->
+- **1003** `el.style`, `cssText` y el `style` de una regla pasan por `src/apps/web_cssom.inc`: `co_valor` mira el valor y lo
+  escribe como un navegador; una propiedad nueva con gramática propia se apunta en `CO_P`. Las reglas que mete un script en un
+  `<style>` viven en una lista de JavaScript (`F2_HOJA`, `js_dom_hoja`) y el texto del elemento no cambia. `@supports` y
+  `CSS.supports` preguntan lo mismo (`wc_css_vale_h`).  <!-- SOMA_1003_CSSOM -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

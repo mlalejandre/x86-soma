@@ -85,7 +85,7 @@ void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); us
 uint32_t tls_trust_gen(void) { return 0; }
 void tls_trust_setup(void) {}
 uint64_t web_epoch_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
-size_t kheap_max_bytes(void) { return (size_t)768 << 20; }
+size_t kheap_max_bytes(void) { static size_t m; if (!m) { const char *e = getenv("BANCO_MB"); m = (size_t)(e ? atoi(e) : 2048) << 20; } return m; }   /* como un equipo con 8 GB; BANCO_MB para otros */
 /* SOMA_992_REAL: webs de verdad. Con HTTPS_PROXY (lo que piden muchas maquinas de trabajo) las direcciones de fuera van por el; el nombre se guarda
  * con una direccion inventada (198.18.x.x, reservada para bancos de pruebas) que tcp_connect sabe deshacer. */
 static char s_fuera[256][256]; static int s_nfuera;

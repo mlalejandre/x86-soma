@@ -246,8 +246,8 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 /* SOMA_152: 1 si cambiar el elemento bajo el puntero de old a new puede cambiar algun estilo (reglas :hover) */
 int wc_hover_affects(struct wcss *c, struct wnode *old_hover, struct wnode *new_hover);
 /* estilo en linea */
-void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
-const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
+extern int (*wc_css_vale_h)(const char *prop, uint32_t pn, const char *v, uint32_t n);      /* SOMA_1003: web_cssom.inc, para @supports */
+int wc_valor_vale(const char *prop, const char *v, uint32_t n);                             /* las propiedades de una sola palabra: 0 = esa no vale */
 int wc_tf_matriz(const struct wstyle *s, int w, int h, int origen, struct wmat *o);   /* SOMA_963: 0 = identidad */
 int64_t wc_seno(int64_t g); int64_t wc_atan2(int64_t y, int64_t x);   /* 1/1000 de grado; Q16 */
 /* SOMA_972 (web_valida.inc): ValidityState */

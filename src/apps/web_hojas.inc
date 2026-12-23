@@ -42,13 +42,14 @@ static void hoja_style(struct wpage *p, struct wnode *n)
     const char *ty = wd_attr(n, "type"), *med = wd_attr(n, "media"); n->sel = 7;
     if ((ty && *ty && !wu_findi(ty, "css")) || wd_attr(n, "disabled")) return;
     struct wb t = {0}; const char *s = 0; uint32_t len = 0;
-    struct wnode *f = n->first; if (f && !f->next && f->type == WN_TEXT) { s = f->name; len = f->tlen; } else if (f) { wd_text_content(n, &t); s = t.p; len = t.len; }
+    int puesta = 0; if (n->f2 & F2_HOJA) { puesta = p->js && wjs_hoja(p->js, n, &t); if (puesta) { s = t.p; len = t.len; } else n->f2 &= (uint16_t)~F2_HOJA; }   /* SOMA_1003 */
+    struct wnode *f = n->first; if (puesta) { } else if (f && !f->next && f->type == WN_TEXT) { s = f->name; len = f->tlen; } else if (f) { wd_text_content(n, &t); s = t.p; len = t.len; }
     if (s && len) {
         uint32_t x = med ? wu_hash(med, wu_strlen(med)) * 2654435761u : 0, h = wu_hash(s, len) ^ x; int id = hoja_busca(p, h, len), v = n->sel_anc;
         if (!id) {
             uint32_t l = v > 0 && v < p->nhoja ? p->hoja[v].len : 0;      /* solo se ha anadido al final (insertRule, un trozo mas): se lee lo nuevo */
             int prof = 0; for (int k = v; l && k && prof < 40; k = p->hoja[k].antes) prof++;
-            if (l && l < len && prof < 40 && s[l - 1] == '}' && (wu_hash(s, l) ^ x) == p->hoja[v].h) { id = hoja_nueva(p, h, len, v); add_sheet_text(p, s + l, len - l, med, 0); }
+            if (l && l < len && prof < 40 && (s[l - 1] == '}' || s[l - 1] == '\n') && (wu_hash(s, l) ^ x) == p->hoja[v].h) { id = hoja_nueva(p, h, len, v); add_sheet_text(p, s + l, len - l, med, 0); }
             else { id = hoja_nueva(p, h, len, 0); add_sheet_text(p, s, len, med, 0); }
         }
         n->sel_anc = id; hoja_pon(p, n, id, 0);

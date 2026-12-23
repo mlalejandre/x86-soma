@@ -137,4 +137,5 @@
       Object.defineProperty(P, k, { configurable: true, enumerable: true, get: function () { if (this === P || !(this instanceof C)) mal(); return undefined; }, set: function (v) { Object.defineProperty(this, k, { value: v, writable: true, configurable: true, enumerable: true }); } });
     });
   });
+  if (g.SVGStyleElement) Object.defineProperty(g.SVGStyleElement.prototype, 'sheet', Object.getOwnPropertyDescriptor(g.HTMLStyleElement.prototype, 'sheet'));      // SOMA_1003
 })(this);

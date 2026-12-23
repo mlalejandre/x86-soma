@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-816 documentos.
+817 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1003 | [los estilos que cambian los scripts se guardan y se leen como en Chrome](PARCHE_1003_CSSOM.md) |
 | 1002 | [las webs se descifran con las instrucciones del procesador: unas treinta veces más rápido](PARCHE_1002_CIFRADO.md) |
 | 1001 | [el aviso de «página cargada» llega cuando de verdad ha cargado, y las webs pueden medir su velocidad](PARCHE_1001_TIEMPOS.md) |
 | 1000 | [HTTP/2: todo lo de una web se pide a la vez por una sola conexión](PARCHE_1000_HTTP2.md) |

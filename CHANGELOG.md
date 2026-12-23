@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1002_CIFRADO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1003_CSSOM -->
+### Los estilos que cambian los scripts se guardan y se leen como en Chrome (1003)
+- `el.style.width = "10"` (sin px), `"NaNpx"` o un color que no existe se guardaban y borraban el valor bueno. Ahora se ignoran y queda el de antes, como en los navegadores. Es algo muy corriente en animaciones y en código de React.
+- `el.style.width = null` quita la propiedad. Antes escribía «width: null».
+- `setProperty('color', 'red', 'important')` vale de verdad: antes se perdía el «important».
+- Lo que se lee sale igual que en Chrome: «0» es «0px», «#123» es «rgb(17, 34, 51)», y `margin: 1px 2px` se puede leer lado a lado (`marginLeft`).
+- Las reglas que un script mete con `insertRule` valen en la línea siguiente. Antes había que esperar, y una medida hecha justo después salía mal. Además ya no se reescribe el texto de la hoja con cada tanda.
+- Una regla mal escrita da `SyntaxError`, que es lo que esperan Emotion y styled-components para saltársela.
+- `@supports` y `CSS.supports()` miran el valor entero con las mismas reglas.
+- La portada de Google daba un error al arrancar: usa una hoja de estilo en un documento aparte y aquí no existía.
+- **Cómo se ha comprobado**: la prueba nueva repite 130 valores y 16 operaciones con hojas, con lo que contesta Chrome a cada una como resultado esperado. Pasa igual en los dos.
+- Detalle: `docs/PARCHE_1003_CSSOM.md`.
+
+<!-- SOMA_1002_CIFRADO -->
 ### Las webs se descifran con las instrucciones del procesador: unas treinta veces más rápido (1002)
 - Todo lo que llega de una web viene cifrado. SOMA lo descifraba por software a unos 25 MB/s: una web de 10 MB gastaba casi medio segundo solo en eso, con el navegador parado.
 - Los procesadores de los últimos doce años traen instrucciones para hacerlo. Con ellas va a unos 800 MB/s en el equipo de pruebas.

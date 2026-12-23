@@ -781,6 +781,8 @@ static int valor_vale(int prop, const char *v, uint32_t vl)
     }
     return k_en(l, v, vl) >= 0;
 }
+int (*wc_css_vale_h)(const char *prop, uint32_t pn, const char *v, uint32_t n);
+int wc_valor_vale(const char *prop, const char *v, uint32_t n) { int p = prop_id(prop, wu_strlen(prop)); return !p || k_en("inherit initial unset revert revert-layer", v, n) >= 0 || valor_vale(p, v, n); }   /* SOMA_1003 */
 /* SOMA_992: un numero (o un %) suelto, tambien con calc() y las demas funciones: en milesimas */
 static int num_de(const struct actx *a, const char *v, uint32_t n, int32_t *o, int *pc)
 {
@@ -2244,6 +2246,7 @@ static int sup_decl(struct wcss *c, const char *ps, const char *pe, const char *
     if (pid == PR_POSITION) return is_kw(vs, vl, "static") || is_kw(vs, vl, "relative") || is_kw(vs, vl, "absolute") || is_kw(vs, vl, "fixed") || is_kw(vs, vl, "sticky") || is_kw(vs, vl, "-webkit-sticky");
     for (uint32_t i = 0; i + 7 <= vl; i++) if (wu_strnieq(vs + i, "subgrid", 7) || (i + 7 <= vl && wu_strnieq(vs + i, "masonry", 7))) return 0;   /* aun no */
     for (uint32_t i = 0; i + 4 <= vl; i++) if (wu_strnieq(vs + i, "var(", 4)) return 1;
+    if (wc_css_vale_h && !wc_css_vale_h(ps, (uint32_t)(pe - ps), vs, vl)) return 0;                      /* SOMA_1003 */
     return k_en("inherit initial unset revert revert-layer", vs, vl) >= 0 || valor_vale(pid, vs, vl);     /* SOMA_1000 */
 }
 static int sup_cond(struct wcss *c, const char *p, const char *e, int depth);
@@ -3291,49 +3294,3 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel)
     return 0;
 }
 
-/* ============================ estilo en linea ============================ */
-void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val)
-{
-    struct wb out = {0, 0, 0, 0}; const char *cur = wd_attr(n, "style"); int done = 0;
-    uint32_t pl = wu_strlen(prop);
-    if (cur) {
-        const char *p = cur;
-        while (*p) {
-            while (*p == ';' || wu_isspace(*p)) p++;
-            if (!*p) break;
-            const char *ns = p; int dp = 0; while (*p && (*p != ';' || dp)) { if (*p == '(') dp++; else if (*p == ')' && dp) dp--; p++; }
-            const char *ne = ns; while (ne < p && *ne != ':') ne++;
-            const char *nt = ne; while (nt > ns && wu_isspace(nt[-1])) nt--;
-            /* SOMA_352_MENOS_MAQUETAR: "a: 1; b: 2;" como Chrome, siempre igual: antes quedaba un espacio final segun el orden de
-             * las escrituras, y escribir dos veces el mismo valor cambiaba el atributo (y se volvia a maquetar) */
-            if ((uint32_t)(nt - ns) == pl && wu_strnieq(ns, prop, pl)) {
-                if (val && *val && !done) { if (out.len) wb_addc(&out, ' '); wb_add(&out, prop); wb_add(&out, ": "); wb_add(&out, val); wb_addc(&out, ';'); }
-                done = 1;
-            } else { const char *de = p; while (de > ns && wu_isspace(de[-1])) de--; if (out.len) wb_addc(&out, ' '); wb_addn(&out, ns, (uint32_t)(de - ns)); wb_addc(&out, ';'); }
-        }
-    }
-    if (!done && val && *val) { if (out.len) wb_addc(&out, ' '); wb_add(&out, prop); wb_add(&out, ": "); wb_add(&out, val); wb_addc(&out, ';'); }
-    wd_set_attr(d, n, "style", out.p ? out.p : "");
-    wb_free(&out);
-}
-
-const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max)
-{
-    const char *cur = wd_attr(n, "style"); uint32_t pl = wu_strlen(prop);
-    out[0] = 0;
-    if (!cur) return out;
-    const char *p = cur;
-    while (*p) {
-        while (*p == ';' || wu_isspace(*p)) p++;
-        if (!*p) break;
-        const char *ns = p; while (*p && *p != ';') p++;
-        const char *ne = ns; while (ne < p && *ne != ':') ne++;
-        const char *nt = ne; while (nt > ns && wu_isspace(nt[-1])) nt--;
-        if ((uint32_t)(nt - ns) == pl && wu_strnieq(ns, prop, pl) && ne < p) {
-            const char *vs = ne + 1; while (vs < p && wu_isspace(*vs)) vs++;
-            const char *ve = p; while (ve > vs && wu_isspace(ve[-1])) ve--;
-            wu_copyn(out, vs, (uint32_t)(ve - vs), max); return out;
-        }
-    }
-    return out;
-}
