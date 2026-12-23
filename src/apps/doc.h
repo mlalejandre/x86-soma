@@ -29,6 +29,8 @@ uint32_t doc_version(void);
 int   doc_ruta_valida(const char *ruta, int escribir);
 uint8_t *doc_lee_imagen(const char *ruta, uint32_t *n, char *msg, uint32_t cap);   /* SOMA_445_IMAGENES: kmalloc; 0 y msg si no */
 /* deshacer: doc_paso guarda el estado ANTES de un cambio (tipo: 0 suelto; >0 los seguidos del mismo tipo se juntan, p. ej. escribir) */
+void doc_fecha(char *o);                                          /* SOMA_1060_CAMBIOS: la de ahora (UTC), "2026-12-23T17:05:00Z" (24 bytes) */
+void doc_marca(int i, int on);                                    /* marcar o no lo que se edita (control de cambios) */
 void  doc_paso(int i, int tipo);
 int   doc_deshace(int i);                                       /* 1 = hecho */
 int   doc_rehace(int i);

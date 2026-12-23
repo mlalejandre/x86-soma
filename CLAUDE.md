@@ -257,6 +257,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **463** Partituras compone con IA (notación ABC validada compás a compás).
 - **464-466** Calculadora: problemas de matemáticas y física paso a paso en siete fases (la IA dirige, la calculadora calcula),
   fórmulas LaTeX, gráficas y figuras, documento al Maquetador y análisis dimensional de las unidades.
+- **1060** control de cambios: cada carácter lleva `ins` y `del` en su atributo (revisión + 1) y cada párrafo `mins` y `mdel` para su fin
+  (`doc_cambios.inc`). `d->rastreo` lo pone `doc_paso` antes de cada edición: quien edite sin pasar por ahí no marca. Los lectores usan
+  `DC_REV_CRUDO`. Quien saque texto del documento mira `dc_borrado` o trabaja sobre `dc_final`. «SOMA-DOC A» es el formato 10.  <!-- SOMA_1060_CAMBIOS -->
 - **454-459** Procesador de textos: corrector, vínculos, índice, el Maquetador dentro, convertir editable/maquetado, notas al pie.
 - **467** esta puesta al día para GitHub (README, este archivo, el índice de documentos, los temas de los exportadores).
 - **468-482** SOMA Horizonte: barra, Inicio, botones – □ ×, Deshacer, Todo lo abierto, Alt+Tab, columnas y pilas, el estado de
@@ -1023,8 +1026,7 @@ Para trabajar en Consolas:
 - Las capturas de `test_mdapp_372` (en el directorio que se le pase) son la forma rápida de ver la interfaz: mirarlas antes de
   entregar un cambio visual.
 
-Ideas pendientes que ha pedido el autor: el control de cambios en el Procesador de textos (las notas son del 459 y los
-comentarios del 934); seguir ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con
+Ideas pendientes que ha pedido el autor: seguir ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con
 IA. Del plan del navegador (`docs/NAVEGADOR_ANALISIS_523.md`) quedan `@container`, `writing-mode`, consola de JavaScript,
 MediaSource y Service Workers (selección de texto 818, historial 820, marcadores 821, 20 pestañas 822 y WebAssembly ya están).  <!-- SOMA_934_COMENTARIOS -->
 De la valoración de la 0.3 (`docs/` y el documento de valoración) quedan: varios monitores y HiDPI fraccional (hace falta el

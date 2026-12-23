@@ -40,8 +40,8 @@ enum { DCL_ESTILO = 0, DCL_SANS, DCL_SERIF, DCL_MONO, DCL_X0, DCL_N = DCL_X0 + F
 #ifndef DC_MAXATR
 #define DC_MAXATR 60000u                  /* (las pruebas lo bajan para ver la compactacion) */
 #endif
-struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; uint16_t enl, com; };   /* tam en medios puntos (0 = el del estilo); enl: SOMA_455; com: SOMA_934 */
-enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16, DCC_ENL = 32, DCC_COM = 64 };   /* campos (y bits de "mezclado") */
+struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; uint16_t enl, com, ins, del; };   /* SOMA_1060: ins, del */   /* tam en medios puntos (0 = el del estilo); enl: SOMA_455; com: SOMA_934 */
+enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16, DCC_ENL = 32, DCC_COM = 64, DCC_INS = 128, DCC_DEL = 256 };   /* campos (y bits de "mezclado") */
 /* SOMA_455_VINCULOS: un vinculo (hipervinculo) es un campo mas del atributo: enl = el numero de su direccion en una tabla comun a
  * todos los documentos (las direcciones se guardan una vez: "https://...", "mailto:..." o "#marca"), 0 = sin vinculo. Quitar el
  * formato (dc_aplica) no quita el vinculo; dc_pon(DCC_ENL, 0) si. */
@@ -102,7 +102,7 @@ struct dc_imgdat { uint32_t ref, n; uint8_t b[]; };
 struct dc_img { struct dc_imgdat *dat; uint16_t pw, ph; int32_t ancho, alto; uint8_t fmt; };   /* pw x ph: pixeles; ancho x alto: twips */
 
 struct dc_par { char *t; uint16_t *f; uint32_t n, cap; uint8_t estilo, alin; uint16_t fm; struct dc_pfmt pf;
-                uint16_t tabla, fila; uint8_t col; uint32_t fondo; };   /* SOMA_444_TABLAS: su celda y el sombreado (DC_RGB) */   /* fm: el formato de la marca de parrafo (lo que se escribe si esta vacio) */
+                uint16_t tabla, fila; uint8_t col; uint32_t fondo; uint16_t mins, mdel; };   /* SOMA_1060_CAMBIOS: su fin de parrafo, insertado o borrado (revision + 1) */   /* SOMA_444_TABLAS: su celda y el sombreado (DC_RGB) */   /* fm: el formato de la marca de parrafo (lo que se escribe si esta vacio) */
 /* SOMA_934_COMENTARIOS: un comentario va sobre un tramo del texto como un campo mas del atributo (como un vinculo): com = su numero
  * en d->com + 1 (0 = sin comentario). Asi sigue al texto en todo lo que se edite (escribir dentro, borrar, partir parrafos, deshacer).
  * Un caracter lleva como mucho un comentario. Escribir justo detras del tramo no lo alarga; quitar el formato no lo quita. Copiar y
@@ -112,13 +112,21 @@ struct dc_par { char *t; uint16_t *f; uint32_t n, cap; uint8_t estilo, alin; uin
 #define DC_COM_TXT   8000u                /* bytes del texto de uno */
 #define DC_COM_AUTOR 64u
 struct dc_com { char *t; uint32_t n; char autor[DC_COM_AUTOR]; char fecha[24]; uint8_t hecho; };   /* fecha: "2026-12-21T10:30:00Z" o "" */
+/* SOMA_1060_CAMBIOS: control de cambios (doc_cambios.inc). autor "" = quien usa SOMA. d->marcar: el documento marca lo que se edita; d->rastreo: con
+ * que revision (+ 1; 0 = sin marcar; DC_REV_CRUDO = un lector: cada cosa con lo que trae). Un cambio (struct dc_cam) es un tramo seguido de la misma
+ * clase y autor; si acaba en un fin de parrafo, b es el principio del siguiente. */
+#define DC_REV_MAX   4000u
+#define DC_REV_CRUDO 0xFFFFu
+struct dc_rev { char autor[DC_COM_AUTOR]; char fecha[24]; };
 struct dc_doc { struct dc_par *p; uint32_t np, cap; struct dc_atr *at; uint32_t nat, capat;   /* at[k] = atributo DC_ATR_FIJOS + k */
                 struct dc_pag pag; struct dc_doc *zona[DCZ_N];                        /* SOMA_440_PAGINA (0 = no hay) */
                 struct dc_tbl *tb; uint32_t ntb, captb;                             /* SOMA_444_TABLAS */
                 struct dc_img *img; uint32_t nimg, capimg;                          /* SOMA_445_IMAGENES */
                 struct dc_doc **nota; uint32_t nnota, capnota;                      /* SOMA_459_NOTAS */
-                struct dc_com *com; uint32_t ncom, capcom; };                       /* SOMA_934_COMENTARIOS */
+                struct dc_com *com; uint32_t ncom, capcom;                          /* SOMA_934_COMENTARIOS */
+                struct dc_rev *rev; uint32_t nrev, caprev; uint16_t rastreo; uint8_t marcar; };   /* SOMA_1060_CAMBIOS */
 struct dc_pos { uint32_t p, o; };
+struct dc_cam { struct dc_pos a, b; uint16_t ins, del; };        /* SOMA_1060_CAMBIOS: ins, del: revision + 1 */
 
 int  dc_nuevo(struct dc_doc *d);                                  /* un parrafo vacio. 0 = bien */
 void dc_libera(struct dc_doc *d);
@@ -206,6 +214,18 @@ int  dc_nota_copia(struct dc_doc *d, const struct dc_doc *src, int k);   /* una 
 int  dc_nota_orden(const struct dc_doc *d, int k);                 /* su numero en el texto (1, 2...) o 0 si no esta */
 uint32_t dc_notas_hay(const struct dc_doc *d);                     /* cuantas notas hay en el texto */
 void dc_notas_limpia(struct dc_doc *d);                            /* fuera las que ya no estan; en d->nota por orden; una vez cada una */
+/* SOMA_1060_CAMBIOS */
+int  dc_rev_nueva(struct dc_doc *d, const char *autor, const char *fecha);   /* su numero (0..; la misma si ya esta) o -1 */
+int  dc_borrado(const struct dc_doc *d, const struct dc_par *p, uint32_t o); /* ese caracter esta marcado como borrado */
+int  dc_cam_hay(const struct dc_doc *d);
+uint32_t dc_cam_cuantos(const struct dc_doc *d);
+int  dc_cam_en(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);   /* el del cursor (o el que acaba en el) */
+int  dc_cam_sig(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);  /* el primero que hay en x o detras */
+int  dc_cam_ant(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);  /* el ultimo que hay delante de x */
+int  dc_cam_resuelve(struct dc_doc *d, struct dc_pos a, struct dc_pos b, int acepta);   /* acepta o rechaza lo que hay en [a, b); 1 si habia algo */
+int  dc_par_final(struct dc_par *o, const struct dc_doc *d, uint32_t i);   /* ese parrafo sin lo borrado: 1 = en o (dc_par_suelta); 0 = vale el del documento */
+void dc_par_suelta(struct dc_par *o);
+int  dc_final(struct dc_doc *o, const struct dc_doc *d);           /* una copia con todo aceptado (o, sin iniciar). 0 = bien */
 /* SOMA_934_COMENTARIOS */
 int  dc_com_nuevo(struct dc_doc *d, const char *t, uint32_t n, const char *autor, const char *fecha);   /* su numero (0..) o -1 */
 int  dc_com_texto(struct dc_doc *d, int k, const char *t, uint32_t n);   /* 0 bien */

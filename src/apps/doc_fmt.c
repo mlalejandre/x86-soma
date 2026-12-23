@@ -158,6 +158,17 @@ static void docx_img(struct gb *b, const struct dc_doc *d, int k, uint16_t f)
     gb_s(b, "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\""); gb_n(b, cx); gb_s(b, "\" cy=\""); gb_n(b, cy);
     gb_s(b, "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>");
 }
+/* SOMA_1060_CAMBIOS: en Word, lo insertado va entre <w:ins> y lo borrado entre <w:del> (con w:delText), con autor y fecha; el fin de un parrafo, en la
+ * letra de su marca (w:pPr / w:rPr). g_docx_cam: el numero de cada uno (w:id) */
+static uint32_t g_docx_cam;
+static void docx_cam(struct gb *b, const struct dc_doc *d, const char *que, uint16_t r, int suelta)
+{
+    const struct dc_rev *v = &d->rev[r - 1];
+    gb_s(b, "<w:"); gb_s(b, que); gb_s(b, " w:id=\""); gb_n(b, 900000 + ++g_docx_cam); gb_s(b, "\" w:author=\""); gb_esc(b, v->autor[0] ? v->autor : "SOMA"); gb_s(b, "\"");
+    if (v->fecha[0]) { gb_s(b, " w:date=\""); gb_esc(b, v->fecha); gb_s(b, "\""); }
+    gb_s(b, suelta ? "/>" : ">");
+}
+static uint16_t rev_ok(const struct dc_doc *d, uint16_t r) { return r <= d->nrev ? r : 0; }
 static int especial(const struct dc_par *p, uint32_t a) { return dc_campo(p, a) || dc_img_en(p, a) || dc_nota_en(p, a); }
 /* SOMA_455_VINCULOS: un vinculo es <w:hyperlink r:id="rIdU<numero>"> (la relacion, externa) o w:anchor="marca" (#marca) alrededor
  * de sus tramos */
@@ -185,9 +196,13 @@ static void docx_runs(struct gb *b, const struct dc_doc *d, const struct dc_par 
         }
         uint16_t f = p->f[i];
         uint32_t j = i; while (j < p->n && p->f[j] == f) j++;
+        uint16_t cin = rev_ok(d, dc_atr_de(d, f)->ins), cde = rev_ok(d, dc_atr_de(d, f)->del);   /* SOMA_1060_CAMBIOS */
+        if (cin) docx_cam(b, d, "ins", cin, 0);
+        if (cde) docx_cam(b, d, "del", cde, 0);
         /* el tramo [i, j) con el mismo formato; dentro, los tabuladores son <w:tab/> y los campos, un w:fldSimple aparte */
         for (uint32_t a = i; a < j; ) {
             int k = dc_campo(p, a);
+            if (k && cde) { a += 3; continue; }                          /* (un campo borrado no se guarda) */
             if (k) {                                                     /* SOMA_440_PAGINA: numero de pagina o de paginas */
                 gb_s(b, k == DCK_PAG ? "<w:fldSimple w:instr=\" PAGE \"><w:r>" : "<w:fldSimple w:instr=\" NUMPAGES \"><w:r>");
                 if (f) docx_rpr(b, dc_atr_de(d, f));
@@ -204,11 +219,13 @@ static void docx_runs(struct gb *b, const struct dc_doc *d, const struct dc_par 
             while (a < j && !especial(p, a)) {
                 if (p->t[a] == '\t') { gb_s(b, "<w:tab/>"); a++; continue; }
                 uint32_t e = a; while (e < j && p->t[e] != '\t' && !especial(p, e)) e++;
-                gb_s(b, "<w:t xml:space=\"preserve\">"); esc_n(b, p->t + a, e - a); gb_s(b, "</w:t>");
+                gb_s(b, cde ? "<w:delText xml:space=\"preserve\">" : "<w:t xml:space=\"preserve\">"); esc_n(b, p->t + a, e - a); gb_s(b, cde ? "</w:delText>" : "</w:t>");
                 a = e;
             }
             gb_s(b, "</w:r>");
         }
+        if (cde) gb_s(b, "</w:del>");
+        if (cin) gb_s(b, "</w:ins>");
         i = j;
     }
 }
@@ -223,7 +240,8 @@ static void docx_par(struct gb *b, const struct dc_doc *d, uint32_t i, uint32_t 
         const char *st = g_docx_ref && p->estilo == DCE_NORMAL ? "FootnoteText" : p->estilo == DCE_T1 ? "Heading1" : p->estilo == DCE_T2 ? "Heading2" : p->estilo == DCE_T3 ? "Heading3" : p->estilo == DCE_CITA ? "Quote" : (p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA) ? "ListParagraph"
                        : p->estilo == DCE_IND1 ? "TOC1" : p->estilo == DCE_IND2 ? "TOC2" : p->estilo == DCE_IND3 ? "TOC3" : 0;   /* SOMA_456_INDICE */
         const struct dc_pfmt *pf = &p->pf;
-        if (st || jc(p->alin) || pf->pon || pf->marcas || pf->ntab) {
+        uint16_t mi = rev_ok(d, p->mins), md = rev_ok(d, p->mdel);          /* SOMA_1060_CAMBIOS */
+        if (st || jc(p->alin) || pf->pon || pf->marcas || pf->ntab || mi || md) {
             gb_s(b, "<w:pPr>");                                          /* en el orden del esquema */
             if (st) { gb_s(b, "<w:pStyle w:val=\""); gb_s(b, st); gb_s(b, "\"/>"); }
             if (pf->marcas & DCM_JUNTO) gb_s(b, "<w:keepNext/>");         /* SOMA_439_PARRAFO */
@@ -233,6 +251,7 @@ static void docx_par(struct gb *b, const struct dc_doc *d, uint32_t i, uint32_t 
             if (p->estilo == DCE_NUMERADA) { gb_s(b, "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\""); gb_n(b, *lista); gb_s(b, "\"/></w:numPr>"); }
             docx_ppr(b, pf);
             if (jc(p->alin)) { gb_s(b, "<w:jc w:val=\""); gb_s(b, jc(p->alin)); gb_s(b, "\"/>"); }
+            if (mi || md) { gb_s(b, "<w:rPr>"); if (mi) docx_cam(b, d, "ins", mi, 1); if (md) docx_cam(b, d, "del", md, 1); gb_s(b, "</w:rPr>"); }
             gb_s(b, "</w:pPr>");
         }
         /* SOMA_456_INDICE: el indice, dentro de un campo TOC (Word lo puede actualizar); cada titulo, con su marca */
@@ -346,7 +365,7 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
     struct dc_pag g; dc_pag_de(d, &g);                                 /* SOMA_440_PAGINA */
     int sale[DCZ_N]; for (int k = 0; k < DCZ_N; k++) sale[k] = docx_zona_sale(d, &g, k);
 #define XW "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
-    g_docpr = 0;                                                       /* SOMA_445_IMAGENES */
+    g_docpr = 0; g_docx_cam = 0;                                       /* SOMA_445_IMAGENES */
     int fmts = 0; for (uint32_t k = 0; k < d->nimg; k++) fmts |= 1 << d->img[k].fmt;
     for (int k = 0; k < DCZ_N; k++) if (sale[k] && d->zona[k]) for (uint32_t q = 0; q < d->zona[k]->nimg; q++) fmts |= 1 << d->zona[k]->img[q].fmt;
     for (uint32_t k = 0; k < d->nnota; k++) if (d->nota[k]) for (uint32_t q = 0; q < d->nota[k]->nimg; q++) fmts |= 1 << d->nota[k]->img[q].fmt;   /* SOMA_459_NOTAS */
@@ -358,6 +377,7 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
     gb_s(&b, "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
         "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
         "<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>");
+    if (d->marcar) gb_s(&b, "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>");   /* SOMA_1060_CAMBIOS */
     if (nnotas) gb_s(&b, "<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/>");   /* SOMA_459_NOTAS */
     if (ncoms) gb_s(&b, "<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/>"
                         "<Override PartName=\"/word/commentsExtended.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml\"/>");   /* SOMA_934_COMENTARIOS */
@@ -399,6 +419,7 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         }
         docx_rels_img(&b, d, "");
         docx_rels_enl(&b, d);                                            /* SOMA_455_VINCULOS */
+        if (d->marcar) gb_s(&b, "<Relationship Id=\"rIdS\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>");   /* SOMA_1060_CAMBIOS */
         if (nnotas) gb_s(&b, "<Relationship Id=\"rIdF\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>");   /* SOMA_459_NOTAS */
         if (ncoms) gb_s(&b, "<Relationship Id=\"rIdC\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/>"
                             "<Relationship Id=\"rIdCE\" Type=\"http://schemas.microsoft.com/office/2011/relationships/commentsExtended\" Target=\"commentsExtended.xml\"/>");   /* SOMA_934 */
@@ -434,6 +455,10 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         for (uint32_t k = 0; k < listas; k++) { gb_s(&b, "<w:num w:numId=\""); gb_n(&b, (int64_t)k + 2); gb_s(&b, "\"><w:abstractNumId w:val=\"1\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride></w:num>"); }
         gb_s(&b, "</w:numbering>");
         if (pon(z, "word/numbering.xml", &b)) mal = 1;
+        if (!mal && d->marcar) {                                         /* SOMA_1060_CAMBIOS: Word tambien sigue marcando */
+            gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:trackRevisions/></w:settings>");
+            if (pon(z, "word/settings.xml", &b)) mal = 1;
+        }
     }
     uint32_t lista = 1;
     if (!mal) {
@@ -642,17 +667,53 @@ static void odt_com_abre(struct gb *b, const struct dc_doc *d, uint32_t c)
     g_odt_com = c;
 }
 static void odt_com_cierra(struct gb *b) { if (!g_odt_com) return; gb_s(b, "<office:annotation-end office:name=\""); odt_com_nombre(b, g_odt_com - 1); gb_s(b, "\"/>"); g_odt_com = 0; }
-static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p, uint32_t q, const char *pre, int pm)
+/* SOMA_1060_CAMBIOS: en ODT cada cambio es una region (text:changed-region, con quien y cuando) en text:tracked-changes, delante del cuerpo. Lo
+ * insertado sigue en su sitio, entre text:change-start y text:change-end; lo borrado se lleva a su region y en su sitio queda un text:change.
+ * Un fin de parrafo borrado: los dos parrafos, juntos en el cuerpo, y en la region dos vacios (el segundo, con su estilo) */
+static struct gb g_odt_reg; static uint32_t g_odt_nreg;
+static void gb_mas(struct gb *b, const struct gb *x) { if (x->err) b->err = 1; else if (x->n) gb_s(b, x->p); }
+static void odt_info(const struct dc_doc *d, uint16_t r, const char *que)
 {
+    struct gb *b = &g_odt_reg; const struct dc_rev *v = &d->rev[r - 1];
+    gb_s(b, "<text:"); gb_s(b, que); gb_s(b, "><office:change-info><dc:creator>"); gb_esc(b, v->autor[0] ? v->autor : "SOMA"); gb_s(b, "</dc:creator>");
+    { char f[24]; uint32_t k = 0; while (v->fecha[k] && v->fecha[k] != 'Z' && k < sizeof f - 1) { f[k] = v->fecha[k]; k++; } f[k] = 0; if (k) { gb_s(b, "<dc:date>"); gb_esc(b, f); gb_s(b, "</dc:date>"); } }
+    gb_s(b, "</office:change-info>");
+}
+static uint32_t odt_region(const struct dc_doc *d, uint16_t r, const char *que)
+{
+    struct gb *b = &g_odt_reg; uint32_t n = ++g_odt_nreg;
+    gb_s(b, "<text:changed-region xml:id=\"ct"); gb_n(b, n); gb_s(b, "\" text:id=\"ct"); gb_n(b, n); gb_s(b, "\">"); odt_info(d, r, que); return n;
+}
+/* ins: lo borrado lo habia insertado antes otro (como lo escribe LibreOffice: un text:insertion detras del text:deletion) */
+static void odt_region_borrado(const struct dc_doc *d, uint16_t ins) { gb_s(&g_odt_reg, "</text:deletion>"); if (ins) { odt_info(d, ins, "insertion"); gb_s(&g_odt_reg, "</text:insertion>"); } gb_s(&g_odt_reg, "</text:changed-region>"); }
+static void odt_region_fin(const char *que) { gb_s(&g_odt_reg, "</text:"); gb_s(&g_odt_reg, que); gb_s(&g_odt_reg, "></text:changed-region>"); }
+static void odt_marca(struct gb *b, const char *que, uint32_t n) { gb_s(b, "<text:"); gb_s(b, que); gb_s(b, " text:change-id=\"ct"); gb_n(b, n); gb_s(b, "\"/>"); }
+static uint32_t g_odt_ini;                                          /* el fin de parrafo insertado que se cierra al empezar el siguiente */
+static int odt_lista(const struct dc_par *p) { return p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA; }
+static int odt_unido(const struct dc_doc *d, const struct dc_par *p)   /* su fin esta borrado y se puede escribir unido al siguiente */
+{
+    if (p < d->p || p + 1 >= d->p + d->np || !p->mdel || p->mdel > d->nrev || odt_lista(p) || odt_lista(p + 1)) return 0;
+    return p->tabla == p[1].tabla && (!p->tabla || (p->fila == p[1].fila && p->col == p[1].col));
+}
+static void odt_par_estilo(struct gb *b, const struct dc_par *p, uint32_t q, const char *pre)
+{
+    gb_s(b, " text:style-name=\""); gb_s(b, pre); if (q) { gb_s(b, "Q"); gb_n(b, q); } else { gb_s(b, "P"); gb_n(b, p->estilo); gb_n(b, p->alin); } gb_s(b, "\"");
+}
+static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p, uint32_t q, const char *pre, int pm, const struct odt_q *qs)
+{
+    int cuerpo = d->nrev && p >= d->p && p < d->p + d->np, sigue = cuerpo && p > d->p && odt_unido(d, p - 1), une = cuerpo && odt_unido(d, p);
     int h = p->estilo == DCE_T1 ? 1 : p->estilo == DCE_T2 ? 2 : p->estilo == DCE_T3 ? 3 : 0;
-    if (h) { gb_s(b, "<text:h text:outline-level=\""); gb_n(b, h); gb_s(b, "\""); } else gb_s(b, "<text:p");
-    if (pm) gb_s(b, " text:style-name=\"PM\">");
+    if (sigue) { }                                                     /* SOMA_1060: sigue en el mismo text:p */
+    else if (h) { gb_s(b, "<text:h text:outline-level=\""); gb_n(b, h); gb_s(b, "\""); } else gb_s(b, "<text:p");
+    if (sigue) { }
+    else if (pm) gb_s(b, " text:style-name=\"PM\">");
     else if (q) { gb_s(b, " text:style-name=\""); gb_s(b, pre); gb_s(b, "Q"); gb_n(b, q); gb_s(b, "\">"); }
     else { gb_s(b, " text:style-name=\""); gb_s(b, pre); gb_s(b, "P"); gb_n(b, p->estilo); gb_n(b, p->alin); gb_s(b, "\">"); }
     if (h && p >= d->p && p < d->p + d->np) {                         /* SOMA_456_INDICE: la marca del titulo (para el indice) */
         char an[420]; if (dc_ancla(d, (uint32_t)(p - d->p), an, sizeof an)) { char nm[16]; dc_ancla_nombre(an, nm); gb_s(b, "<text:bookmark text:name=\""); gb_s(b, nm); gb_s(b, "\"/>"); }
     }
-    int esp = 1; uint16_t ve = 0;
+    if (g_odt_ini && cuerpo) { odt_marca(b, "change-end", g_odt_ini); g_odt_ini = 0; }   /* SOMA_1060_CAMBIOS */
+    int esp = 1; uint16_t ve = 0; struct gb *b0 = b;
     for (uint32_t i = 0; i <= p->n; ) {
         uint16_t e = i < p->n ? dc_atr_de(d, p->f[i])->enl : 0;    /* SOMA_455_VINCULOS: <text:a> alrededor de sus tramos */
         if (d->ncom && i < p->n) {                                       /* SOMA_935_ODT_COMENTARIOS: empieza o acaba uno */
@@ -672,6 +733,9 @@ static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p
         if (i == p->n) break;
         uint16_t f = p->f[i]; uint32_t j = i; while (j < p->n && p->f[j] == f) j++;
         if (f >= DC_ATR_FIJOS + d->nat) f = 0;
+        uint16_t cin = cuerpo ? rev_ok(d, dc_atr_de(d, f)->ins) : 0, cde = cuerpo ? rev_ok(d, dc_atr_de(d, f)->del) : 0; uint32_t ni = 0; int esp0 = esp;   /* SOMA_1060_CAMBIOS */
+        if (cin && !cde) { ni = odt_region(d, cin, "insertion"); odt_region_fin("insertion"); odt_marca(b, "change-start", ni); }
+        if (cde) { uint32_t nd = odt_region(d, cde, "deletion"); odt_marca(b, "change", nd); b = &g_odt_reg; gb_s(b, "<text:p>"); esp = 1; }
         if (f) { gb_s(b, "<text:span text:style-name=\""); gb_s(b, pre); gb_s(b, "T"); gb_n(b, f); gb_s(b, "\">"); }
         for (uint32_t a = i; a < j; ) {                                  /* SOMA_445_IMAGENES: las imagenes, como marcos en linea */
             uint32_t e = a; while (e < j && !dc_img_en(p, e) && !dc_nota_en(p, e)) e++;
@@ -698,8 +762,20 @@ static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p
             a = e + 3;
         }
         if (f) gb_s(b, "</text:span>");
+        if (cde) { gb_s(b, "</text:p>"); odt_region_borrado(d, cin); b = b0; esp = esp0; }
+        if (cin && !cde) odt_marca(b, "change-end", ni);
         i = j;
     }
+    if (cuerpo && !une && rev_ok(d, p->mins) && p + 1 < d->p + d->np) { g_odt_ini = odt_region(d, p->mins, "insertion"); odt_region_fin("insertion"); odt_marca(b, "change-start", g_odt_ini); }   /* SOMA_1060: su fin, insertado */
+    if (une) {                                                          /* o borrado: en el cuerpo sigue el siguiente */
+        uint32_t nd = odt_region(d, p->mdel, "deletion"); odt_marca(b, "change", nd);
+        gb_s(&g_odt_reg, "<text:p"); odt_par_estilo(&g_odt_reg, p, q, pre); gb_s(&g_odt_reg, "/>");
+        const struct dc_par *g = p + 1; int hg = DCE_ES_TITULO(g->estilo) ? g->estilo - DCE_T1 + 1 : 0;
+        if (hg) { gb_s(&g_odt_reg, "<text:h text:outline-level=\""); gb_n(&g_odt_reg, hg); gb_s(&g_odt_reg, "\""); } else gb_s(&g_odt_reg, "<text:p");
+        odt_par_estilo(&g_odt_reg, g, qs->id[g - d->p], pre); gb_s(&g_odt_reg, "/>"); odt_region_borrado(d, rev_ok(d, p->mins));
+        return;
+    }
+    { const struct dc_par *a = p; while (cuerpo && a > d->p && odt_unido(d, a - 1)) a--; h = DCE_ES_TITULO(a->estilo); }   /* se cierra lo que abrio el primero */
     gb_s(b, h ? "</text:h>" : "</text:p>");
 }
 static const char *odt_padre(int e) { return g_odt_nota && e == DCE_NORMAL ? "Footnote" : e == DCE_T1 ? "Heading_20_1" : e == DCE_T2 ? "Heading_20_2" : e == DCE_T3 ? "Heading_20_3" : e == DCE_CITA ? "Quotations" : e == DCE_VINETA || e == DCE_NUMERADA ? "List_20_Paragraph"
@@ -800,11 +876,11 @@ static void odt_tramo(struct gb *b, const struct dc_doc *d, uint32_t a, uint32_t
         if (p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA) {
             int e = p->estilo;
             gb_s(b, "<text:list text:style-name=\""); gb_s(b, pre); gb_s(b, e == DCE_VINETA ? "L1\">" : "L2\">");
-            while (i <= z && d->p[i].estilo == e) { gb_s(b, "<text:list-item>"); odt_par(b, d, &d->p[i], q->id[i], pre, pm && i == 0); gb_s(b, "</text:list-item>"); i++; }
+            while (i <= z && d->p[i].estilo == e) { gb_s(b, "<text:list-item>"); odt_par(b, d, &d->p[i], q->id[i], pre, pm && i == 0, q); gb_s(b, "</text:list-item>"); i++; }
             gb_s(b, "</text:list>");
             continue;
         }
-        odt_par(b, d, p, q->id[i], pre, pm && i == 0); i++;
+        odt_par(b, d, p, q->id[i], pre, pm && i == 0, q); i++;
     }
 }
 static void odt_cuerpo(struct gb *b, const struct dc_doc *d, const char *pre, const struct odt_q *q, int pm)
@@ -867,7 +943,7 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
 {
     *nout = 0;
     struct zw *z = zw_nuevo(); if (!z) return 0;
-    g_docpr = 0;                                                       /* SOMA_445_IMAGENES */
+    g_docpr = 0; g_docx_cam = 0;                                       /* SOMA_445_IMAGENES */
     static const char MIME[] = "application/vnd.oasis.opendocument.text";
     int mal = zw_pon(z, "mimetype", (const uint8_t *)MIME, sizeof MIME - 1, 0) != 0;     /* el primero y sin comprimir */
     struct gb b; zero(&b, sizeof b); struct odt_q q; zero(&q, sizeof q);
@@ -915,7 +991,11 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
             odt_ppr(&b, p, g.inicio ? g.inicio : 0); gb_s(&b, "</style:style>");
         }
         gb_s(&b, "</office:automatic-styles><office:body><office:text>");
-        if (!mal) odt_cuerpo(&b, d, "", &q, pm && !d->p[0].tabla);
+        zero(&g_odt_reg, sizeof g_odt_reg); g_odt_nreg = 0; g_odt_ini = 0;    /* SOMA_1060_CAMBIOS: las regiones van delante, y salen al escribir el cuerpo */
+        struct gb cu; zero(&cu, sizeof cu);
+        if (!mal) odt_cuerpo(&cu, d, "", &q, pm && !d->p[0].tabla);
+        if (g_odt_nreg || d->marcar) { gb_s(&b, d->marcar ? "<text:tracked-changes>" : "<text:tracked-changes text:track-changes=\"false\">"); gb_mas(&b, &g_odt_reg); gb_s(&b, "</text:tracked-changes>"); }
+        gb_mas(&b, &cu); gb_libera(&cu); gb_libera(&g_odt_reg);
         gb_s(&b, "</office:text></office:body></office:document-content>");
         if (pon(z, "content.xml", &b)) mal = 1;
     }

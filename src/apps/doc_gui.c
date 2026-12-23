@@ -100,7 +100,8 @@ enum { B_ARCHIVO = 1, B_DESHACER, B_REHACER, B_ESTILO, B_NEGRITA, B_CURSIVA, B_S
        B_INDICE,                                                                                                /* SOMA_456_INDICE */
        B_MAQUETA, B_MQ_DOC, B_MQ_SRC, B_MQ_ZM, B_MQ_ZP, B_MQ_RECARGA, B_MQ_EDITA, B_MQ_COPIA, B_MQ_PDF, B_MQ_HTML, B_MQ_REVISA, B_MQ_CREA, B_MQ_VUELVE,   /* SOMA_457_MAQUETA */
        B_MQ_EDITABLE, B_MQ_DESDE,
-       B_NOTA, B_COMENT };   /* SOMA_934_COMENTARIOS: B_COMENT */                                                                                                /* SOMA_459_NOTAS */                                                                                         /* SOMA_458_CONVIERTE */
+       B_NOTA, B_COMENT,
+       B_CAMBIOS, B_CAM_MARCA, B_CAM_ANT, B_CAM_SIG, B_CAM_SI, B_CAM_NO, B_CAM_SIT, B_CAM_NOT };   /* SOMA_1060_CAMBIOS: el control de cambios */   /* SOMA_934_COMENTARIOS: B_COMENT */                                                                                                /* SOMA_459_NOTAS */                                                                                         /* SOMA_458_CONVIERTE */
 enum { M_NADA, M_ARCHIVO, M_ESTILO, M_CTX, M_FUENTE, M_TAM, M_COLOR, M_FONDO, M_INTER, M_PARRAFO, M_PAGINA, M_TABLA };
 enum { A_NUEVO = 1, A_ABRIR, A_GUARDAR, A_GUARDAR_COMO, A_PDF, A_EXP_DOCX, A_EXP_ODT, A_EXP_MD, A_EXP_TXT, A_CERRAR, A_DOC0 = 20,
        A_ESTILO0 = 40, A_CORTAR = 60, A_COPIAR, A_PEGAR, A_TODO, A_IA_CORRIGE, A_QUITA_FMT, A_BROCHA,
@@ -130,12 +131,12 @@ enum { A_INDICE = 480, A_IND_ACT };
 enum { A_FUENTEX0 = 500 };                                         /* SOMA_517_FUENTES: 500..519, las familias anadidas */
 enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX, A_IMPRIMIR };   /* SOMA_600: A_IMPRIMIR */
 enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };
-enum { A_COM = 520, A_COM_HECHO, A_COM_QUITA };                   /* SOMA_934_COMENTARIOS */                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
+enum { A_COM = 520, A_COM_HECHO, A_COM_QUITA, A_CAM_SI, A_CAM_NO };                   /* SOMA_934_COMENTARIOS */                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
 static int g_tb_rej = -1;                                          /* la casilla de la rejilla bajo el raton */
 #define TB_REJ_C 10
 static const uint32_t TB_FONDOS[10] = { 0xD9E2F3, 0xDEEAF6, 0xE2EFD9, 0xFFF2CC, 0xFBE4D5, 0xF2F2F2, 0xD9D9D9, 0x1F4E79, 0x548235, 0xC00000 };
-enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA, BA_COMENT };   /* SOMA_934_COMENTARIOS: BA_COMENT */   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
+enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA, BA_COMENT, BA_CAMBIOS };   /* SOMA_934_COMENTARIOS: BA_COMENT */   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
 /* SOMA_431_FORMATO: las paletas (los resaltados son los de Word, que asi van y vuelven igual en DOCX) */
 static const uint32_t COLORES[20] = { 0x000000, 0x595959, 0x7F7F7F, 0xBFBFBF, 0xFFFFFF, 0xC00000, 0xFF0000, 0xFFC000, 0xFFFF00, 0x92D050,
                                       0x00B050, 0x00B0F0, 0x0070C0, 0x002060, 0x7030A0, 0x1F4E79, 0x833C0B, 0x375623, 0x7F6000, 0xC55A11 };
@@ -846,6 +847,12 @@ static int ort_palabra(const struct dc_doc *d, const struct dc_par *p, uint32_t 
         if (!or_es_letra(c)) { o = i; continue; }
         uint32_t ini = o, fin = o, j = o; int raro = 0;
         while (j < p->n) { uint32_t k = j, c2 = or_utf8(p->t, p->n, &k); if (!or_es_letra(c2)) break; j = k; fin = j; }
+        if (d->nrev) {                                                 /* SOMA_1060_CAMBIOS: "peor" detras de un "mejor" borrado es otra palabra; con algo borrado por medio, no se revisa */
+            uint32_t todo = fin; while (ini < fin && dc_borrado(d, p, ini)) ini = dc_sig(p, ini);
+            while (fin > ini && dc_borrado(d, p, dc_ant(p, fin))) fin = dc_ant(p, fin);
+            if (ini >= fin) { o = todo; continue; }
+            for (uint32_t q = ini; q < fin; q++) if (dc_borrado(d, p, q)) raro = 1;
+        }
         /* el "token" entero (hasta los espacios): si es un correo, un enlace o lleva cifras, fuera */
         uint32_t t0 = ini; while (t0 > 0 && p->t[t0 - 1] != ' ' && p->t[t0 - 1] != '\t') t0--;
         uint32_t t1 = fin; while (t1 < p->n && p->t[t1] != ' ' && p->t[t1] != '\t') t1++;
@@ -859,6 +866,14 @@ static int ort_palabra(const struct dc_doc *d, const struct dc_par *p, uint32_t 
 static void ort_subraya(int x0, int x1, int y)                      /* la linea ondulada roja */
 {
     for (int x = x0; x < x1; x += 2) { int up = ((x - x0) / 2) & 1; rect(x, y + (up ? 0 : 1), x + 2 <= x1 ? 2 : x1 - x, 1, 0x00E0202Au); }
+}
+/* SOMA_1060_CAMBIOS: el color de quien hizo el cambio (el tuyo, rojo, como en Word) */
+static uint32_t cam_color(const struct dc_doc *d, uint16_t r)
+{
+    static const uint32_t C[6] = { 0x001F7A4Du, 0x006A3FB5u, 0x00B3560Au, 0x000F6E8Cu, 0x00A0286Eu, 0x005B6B12u };
+    const char *a = r && r <= d->nrev ? d->rev[r - 1].autor : ""; if (!a[0]) return 0x00C62828u;
+    uint32_t h = 2166136261u; for (; *a; a++) h = (h ^ (uint8_t)*a) * 16777619u;
+    return C[h % 6];
 }
 static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struct lin *l, int ox, int oy, int con_sel)
 {
@@ -956,6 +971,7 @@ static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struc
         int bl = by - ((at->fl & DCF_SUP) ? lleno * 35 / 100 : 0) + ((at->fl & DCF_SUB) ? lleno * 15 / 100 : 0);   /* SOMA_431_FORMATO: sup/sub */
         int azul = at->enl && !DCE_ES_INDICE(p->estilo);              /* SOMA_456_INDICE: las lineas del indice, en negro (como Word) */
         uint32_t c = at->color ? (at->color & 0xFFFFFFu) : azul ? 0x000563C1u : col;   /* SOMA_455_VINCULOS: azul y subrayado */
+        int cam = (at->ins || at->del) && !g_en_pdf; if (cam) c = cam_color(d, at->del ? at->del : at->ins);   /* SOMA_1060_CAMBIOS */
         if (has_wf()) wf_draw(x, bl, p->t + a, e - a, px, c, fl_de(d, f, p->estilo), 255);
         else font_draw_string((uint32_t)(x < 0 ? 0 : x), (uint32_t)(bl - 10 < 0 ? 0 : bl - 10), p->t + a, c, 1);
         if (at->enl && g_en_pdf && g_npdf_enl < PDFW_ENL && dc_url_segura(dc_url(at->enl))) {   /* en el PDF, una zona que se pulsa */
@@ -972,6 +988,25 @@ static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struc
             if (at->fl & DCF_S) rect(x, bl - px * 3 / 10, x1 - x, g, c);
         }
         a = e;
+    }
+    if (d->nrev && !g_en_pdf) {                                          /* SOMA_1060_CAMBIOS: lo insertado, subrayado; lo borrado, tachado; el fin de parrafo, su signo; y una raya en el margen */
+        int hay = 0, g = l->px / 14 < 1 ? 1 : l->px / 14;
+        for (uint32_t a = l->o0; a < l->o1; ) {
+            uint16_t f = p->f[a]; uint32_t e = a; while (e < l->o1 && p->f[e] == f) e++;
+            const struct dc_atr *at = dc_atr_de(d, f);
+            if (at->ins || at->del) {
+                int x0 = ox + pos_x(p, l, a), x1 = ox + pos_x(p, l, e); hay = 1;
+                if (at->ins) rect(x0, by + g + 2, x1 - x0, g, cam_color(d, at->ins));
+                if (at->del) rect(x0, by - l->px * 3 / 10, x1 - x0, g, cam_color(d, at->del));
+            }
+            a = e;
+        }
+        if (l->ultima && (p->mins || p->mdel)) {
+            int x0 = ox + pos_x(p, l, l->o1) + zs(2, m->z), w = has_wf() ? wf_width("\302\266", 2, l->px, WF_RAW | WF_LIB) : 8; uint32_t c = cam_color(d, p->mdel ? p->mdel : p->mins); hay = 1;
+            if (has_wf()) wf_draw(x0, by, "\302\266", 2, l->px, c, WF_RAW | WF_LIB, 255);
+            if (p->mdel) rect(x0, by - l->px * 3 / 10, w, g, c); else rect(x0, by + g + 2, w, g, c);
+        }
+        if (hay) rect(ox - zs(14, m->z), oy + l->y, g < 2 ? 2 : g, l->h, 0x00C62828u);
     }
     if (!g_en_pdf && g_ort_on && ort_sistema()) {                      /* SOMA_454_ORTOGRAFIA: las palabras mal escritas, subrayadas */
         struct dc_pos sa, sb; int haysel = sel(&sa, &sb);
@@ -1328,6 +1363,7 @@ static int indice_numeros(struct dc_doc *d)
 uint8_t *doc_gui_pdf(const struct dc_doc *d, const char *titulo, uint32_t *n, int *paginas)
 {
     *n = 0; if (paginas) *paginas = 0;
+    if (dc_cam_hay(d)) { struct dc_doc c; if (!dc_final(&c, d)) { uint8_t *r = doc_gui_pdf(&c, titulo, n, paginas); dc_libera(&c); return r; } }   /* SOMA_1060_CAMBIOS: como queda al aceptarlos */
     {   /* SOMA_456_INDICE: con un indice, se imprime una copia con sus paginas al dia (el documento no se toca) */
         int hay = 0; for (uint32_t p = 0; p < d->np; p++) if (DCE_ES_INDICE(d->p[p].estilo)) { hay = 1; break; }
         if (hay) {
@@ -1481,20 +1517,27 @@ static void borra(int adelante)
     struct dc_pos a, b;
     if (sel(&a, &b)) { paso(0); borra_sel(); g_racha++; cambio(); return; }
     struct dc_pos c = g_cur;
+    if (d->marcar) {                                                    /* SOMA_1060_CAMBIOS: lo que ya esta borrado se pasa de largo */
+        if (!adelante) { while (c.o && dc_borrado(d, &d->p[c.p], dc_ant(&d->p[c.p], c.o))) c.o = dc_ant(&d->p[c.p], c.o); }
+        else while (dc_borrado(d, &d->p[c.p], c.o)) c.o = dc_sig(&d->p[c.p], c.o);
+        g_cur = g_anc = c;
+    }
     if (!adelante) {
         if (c.o == 0) {
             if (d->p[c.p].estilo != DCE_NORMAL && (d->p[c.p].estilo == DCE_VINETA || d->p[c.p].estilo == DCE_NUMERADA || d->p[c.p].estilo == DCE_CITA)) { paso(0); d->p[c.p].estilo = DCE_NORMAL; cambio(); return; }   /* Retroceso al principio de un elemento: deja de serlo */
             if (c.p == 0) return;
             struct dc_pos x = { c.p - 1, d->p[c.p - 1].n };
+            if (d->marcar && d->p[x.p].mdel) { mueve_a(x, 0); return; }   /* SOMA_1060: ya estaba borrado */
             paso(0); g_cur = g_anc = dc_borra(d, x, c); cambio(); return;
         }
         struct dc_pos x = { c.p, dc_ant(&d->p[c.p], c.o) };
         paso(1); g_cur = g_anc = dc_borra(d, x, c); cambio(); return;
     }
     struct dc_pos x;
-    if (c.o >= d->p[c.p].n) { if (c.p + 1 >= d->np) return; x.p = c.p + 1; x.o = 0; paso(0); }
+    if (c.o >= d->p[c.p].n) { if (c.p + 1 >= d->np) return; x.p = c.p + 1; x.o = 0; if (d->marcar && d->p[c.p].mdel) { mueve_a(x, 0); return; } paso(0); }
     else { x.p = c.p; x.o = dc_sig(&d->p[c.p], c.o); paso(2); }
-    g_cur = g_anc = dc_borra(d, c, x); cambio();
+    { uint32_t n0 = d->p[c.p].n, np0 = d->np; g_cur = g_anc = dc_borra(d, c, x); if (d->marcar && d->np == np0 && d->p[c.p].n == n0) g_cur = g_anc = x; }   /* SOMA_1060: marcado, el cursor pasa detras */
+    cambio();
 }
 static void palabra_en(struct dc_pos x, struct dc_pos *a, struct dc_pos *b);
 /* SOMA_431_FORMATO: sin seleccion, lo pendiente para lo que se escriba (en un parrafo vacio, su marca: se queda aunque se salga) */
@@ -1742,11 +1785,12 @@ static int sub_doc(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, str
     uint16_t de = 0, nueva = 0, f0 = 0;                                /* SOMA_444_TABLAS: la tabla de d que se esta copiando y la de x */
     for (uint32_t i = a.p; i <= b.p && i < d->np; i++) {
         const struct dc_par *p = &d->p[i];
-        if (i > a.p) w = dc_inserta(x, w, "\n", 1, 0);
+        if (i > a.p && !(d->p[i - 1].mdel && d->p[i - 1].tabla == p->tabla)) w = dc_inserta(x, w, "\n", 1, 0);   /* SOMA_1060: ni lo borrado ni su fin de parrafo */
         x->p[w.p].estilo = p->estilo; x->p[w.p].alin = p->alin;
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
         x->p[w.p].fm = dc_atr_id(x, dc_atr_de(d, p->fm));            /* SOMA_431_FORMATO: los atributos, traducidos a los de x */
         for (uint32_t o = o0; o < o1; ) {
+            if (dc_borrado(d, p, o)) { o = dc_sig(p, o); continue; }
             int im = dc_img_en(p, o);                                    /* SOMA_445_IMAGENES: la imagen, copiada a x (los mismos bytes) */
             if (im) { int k = dc_img_copia(x, d, im - 1); if (k >= 0) w = dc_inserta_img(x, w, k, dc_atr_id(x, dc_atr_de(d, p->f[o]))); o += 3; continue; }
             uint16_t f = p->f[o]; uint32_t e = o; while (e < o1 && p->f[e] == f && !dc_img_en(p, e)) e++;
@@ -2255,6 +2299,48 @@ static void barra_ok(int alt)
 }
 
 /* ---------------------------------------------------------------- menus */
+/* ---------------------------------------------------------------- SOMA_1060_CAMBIOS: el control de cambios */
+/* el cambio en el que se esta: el del cursor (o el elegido); c->a a c->b */
+static int cam_aqui(struct dc_cam *c) { struct dc_pos a, b; if (g_zona >= 0) return 0; return dc_cam_en(DM(), sel(&a, &b) ? dc_ajusta(DM(), a) : g_cur, c); }
+static void cam_elige(const struct dc_cam *c) { g_anc = c->a; g_cur = c->b; g_fmt_ok = 0; g_seguir = 1; ++g_ver; }
+static void cam_va(int dir)
+{
+    if (g_zona >= 0) sale_zona();
+    struct dc_doc *d = DM(); struct dc_cam c; struct dc_pos a, b; int hs = sel(&a, &b);
+    struct dc_pos z = { 0, 0 }, x = dir > 0 ? (hs ? b : g_cur) : (hs ? a : g_cur);
+    int hay = dir > 0 ? dc_cam_sig(d, x, &c) && (dc_pos_cmp(c.a, x) >= 0 || !hs) : dc_cam_ant(d, x, &c);
+    if (!hay) hay = dir > 0 ? dc_cam_sig(d, z, &c) : dc_cam_ant(d, dc_fin(d), &c);   /* da la vuelta */
+    if (hay) cam_elige(&c); else avisa("No hay cambios marcados.");
+}
+static void cam_resuelve(int acepta, int todos)
+{
+    if (g_zona >= 0) sale_zona();
+    struct dc_doc *d = DM(); struct dc_pos a, b; struct dc_cam c;
+    if (!dc_cam_hay(d)) { avisa("No hay cambios marcados."); return; }
+    if (todos) {
+        uint32_t n = dc_cam_cuantos(d); struct dc_pos z = { 0, 0 }; paso(0); (void)dc_cam_resuelve(d, z, dc_fin(d), acepta);
+        g_cur = g_anc = dc_ajusta(d, g_cur); cambio(); char t[96]; t[0] = 0; cat(t, acepta ? "Aceptados " : "Rechazados ", sizeof t); num(t, sizeof t, n); cat(t, n == 1 ? " cambio (Ctrl+Z lo deshace)." : " cambios (Ctrl+Z lo deshace).", sizeof t); avisa(t); return;
+    }
+    int hs = sel(&a, &b), uno = cam_aqui(&c);
+    if (!uno && !hs) { cam_va(1); return; }                            /* fuera de un cambio: primero se ensena */
+    if (hs && !(uno && !dc_pos_cmp(a, c.a) && !dc_pos_cmp(b, c.b))) { } else { a = c.a; b = c.b; }   /* lo elegido (puede llevar varios) o el del cursor, entero */
+    paso(0); int r = dc_cam_resuelve(d, a, b, acepta); g_cur = g_anc = dc_ajusta(d, a); cambio();
+    if (!r) { avisa("Ah\303\255 no hay cambios."); return; }
+    if (dc_cam_hay(d)) cam_va(1); else avisa("No quedan cambios.");
+}
+static void cam_marca(void)
+{
+    if (g_zona >= 0) sale_zona();
+    int on = !DM()->marcar; doc_marca(g_doc, on); g_racha++; ++g_ver;
+    avisa(on ? "Marcando los cambios: lo que escribas y borres queda se\303\261alado." : "Ya no se marcan los cambios. Lo marcado sigue ah\303\255 hasta que lo aceptes o lo rechaces.");
+}
+/* "Insertado por Ana, 20/12/2026 09:00" */
+static void cam_texto(const struct dc_doc *d, const struct dc_cam *c, char *t, int cap)
+{
+    const struct dc_rev *v = &d->rev[(c->del ? c->del : c->ins) - 1]; const char *f = v->fecha; t[0] = 0;
+    cat(t, c->del ? "Borrado por " : "Insertado por ", cap); cat(t, v->autor[0] ? v->autor : "ti", cap);
+    if (sl(f) >= 16) { char q[20] = { ',', ' ', f[8], f[9], '/', f[5], f[6], '/', f[0], f[1], f[2], f[3], ' ', f[11], f[12], ':', f[14], f[15], 0 }; cat(t, q, cap); }
+}
 static void menu_add(const char *t, int id, int on) { if (g_nmi < 48) { cpy(g_mi[g_nmi].t, t, sizeof g_mi[0].t); g_mi[g_nmi].id = id; g_mi[g_nmi].on = on; g_mi[g_nmi].fl = 0; ++g_nmi; } }
 static void tam_txt(char *t, int max, int mp) { t[0] = 0; num(t, max, mp / 2); if (mp & 1) cat(t, ",5", max); }   /* medios puntos -> "10,5" */
 static int fl_fuente(int f) { return f == DCL_SERIF ? WF_RAW | WF_LIB | WF_SERIF : f == DCL_MONO ? WF_RAW | WF_MONO : DCL_ES_X(f) ? WF_RAW | WF_LIB | WF_XFAM(f - DCL_X0) : WF_RAW | WF_LIB; }
@@ -2385,7 +2471,8 @@ static void abre_menu(int m, int x, int y)
             menu_add("Insertar una nota al pie", A_NOTA, 0);
             int ck = d ? dc_com_en(d, g_cur) : 0;                          /* SOMA_934_COMENTARIOS */
             if (ck && (uint32_t)ck <= d->ncom) { menu_add("Editar el comentario", A_COM, 0); menu_add(d->com[ck - 1].hecho ? "Volver a abrir el comentario" : "Resolver el comentario", A_COM_HECHO, 0); menu_add("Borrar el comentario", A_COM_QUITA, 0); }
-            else menu_add("Nuevo comentario", A_COM, 0); }
+            else menu_add("Nuevo comentario", A_COM, 0);
+            struct dc_cam cc; if (cam_aqui(&cc)) { menu_add("Aceptar el cambio", A_CAM_SI, 0); menu_add("Rechazar el cambio", A_CAM_NO, 0); } }   /* SOMA_1060_CAMBIOS */
         if (g_zona >= DCZ_N) {}
         else if (g_zona >= 0) {                                             /* SOMA_440_PAGINA */
             menu_add("Insertar el n\303\272mero de p\303\241gina", A_CAMPO_PAG, 0); menu_add("Insertar el n\303\272mero de p\303\241ginas", A_CAMPO_NPAG, 0);
@@ -2551,6 +2638,8 @@ static void accion(int a)
     case A_MQ_CREA: g_maqv = 1; abre_barra(BA_CREA); return;
     case A_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
     case A_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case A_CAM_SI: cam_resuelve(1, 0); return;                        /* SOMA_1060_CAMBIOS */
+    case A_CAM_NO: cam_resuelve(0, 0); return;
     case A_COM: com_abre(); return;                                   /* SOMA_934_COMENTARIOS */
     case A_COM_HECHO: com_hecho(dc_com_en(D(), g_cur) - 1); return;
     case A_COM_QUITA: com_quita(dc_com_en(D(), g_cur) - 1); return;
@@ -2662,6 +2751,14 @@ static void boton_accion(int b, int x, int y)
     case B_MAQUETA: doc_gui_maquetado(0); return;                      /* SOMA_457_MAQUETA */
     case B_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
     case B_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case B_CAMBIOS: if (g_barra == BA_CAMBIOS) cierra_barra(); else { cierra_barra(); g_menu = M_NADA; g_barra = BA_CAMBIOS; if (!DM()->marcar && !dc_cam_hay(DM())) cam_marca(); } return;   /* SOMA_1060_CAMBIOS */
+    case B_CAM_MARCA: cam_marca(); return;
+    case B_CAM_ANT: cam_va(-1); return;
+    case B_CAM_SIG: cam_va(1); return;
+    case B_CAM_SI: cam_resuelve(1, 0); return;
+    case B_CAM_NO: cam_resuelve(0, 0); return;
+    case B_CAM_SIT: cam_resuelve(1, 1); return;
+    case B_CAM_NOT: cam_resuelve(0, 1); return;
     case B_COMENT: if (g_barra == BA_COMENT) cierra_barra(); else com_abre(); return;   /* SOMA_934_COMENTARIOS */
     case B_MQ_DESDE: a_maquetado(".html"); return;
     case B_MQ_DOC: layout_ver(0); return;
@@ -2829,6 +2926,7 @@ static void pinta_barra_herr(int x, int y, int w)
             bx += boton(bx, by, tw("\303\215ndice", 13, 0) + 22, "\303\215ndice", g_zona < 0 && d && DCE_ES_INDICE(d->p[g_cur.p].estilo), B_INDICE, 0, 0) + 4;   /* SOMA_456_INDICE */
             bx += boton(bx, by, tw("Nota al pie", 13, 0) + 22, "Nota al pie", g_zona >= DCZ_N, B_NOTA, 0, 0) + 4;   /* SOMA_459_NOTAS */
             bx += boton(bx, by, tw("Comentario", 13, 0) + 22, "Comentario", g_barra == BA_COMENT || g_com_act, B_COMENT, 0, 0) + 4;   /* SOMA_934_COMENTARIOS */
+            bx += boton(bx, by, tw("Cambios", 13, 0) + 22, "Cambios", g_barra == BA_CAMBIOS || DM()->marcar, B_CAMBIOS, 0, 0) + 4;   /* SOMA_1060_CAMBIOS */
             bx += boton(bx, by, tw("Buscar", 13, 0) + 22, "Buscar", g_barra == BA_BUSCAR, B_BUSCAR, 0, 0) + 4;
             bx += boton(bx, by, 40, "IA", g_barra == BA_IA || g_ia_panel, B_IA, WF_BOLD, g_barra == BA_IA || g_ia_panel ? 0 : 0x00A78BFAu) + 4;
             boton(bx, by, tw("PDF", 13, 0) + 20, "PDF", 0, B_PDF, 0, 0);
@@ -2917,6 +3015,25 @@ static void pinta_barra(int x, int y, int w)
 {
     int h = alto_barra(); rect(x, y, w, h, K_BAR); rect(x, y, w, 1, K_LINE);
     int fy = y + h - BAR_H + 9;
+    if (g_barra == BA_CAMBIOS) {                                       /* SOMA_1060_CAMBIOS: marcar o no, ir de uno a otro, aceptar y rechazar; y de quien es el del cursor */
+        const struct dc_doc *d = DM(); struct dc_cam c; int hay = dc_cam_hay(d), bx = x + 12;
+        static const struct { const char *t; int v; } B[] = { { "Marcar", B_CAM_MARCA }, { "Anterior", B_CAM_ANT }, { "Siguiente", B_CAM_SIG }, { "Aceptar", B_CAM_SI }, { "Rechazar", B_CAM_NO }, { "Aceptar todos", B_CAM_SIT }, { "Rechazar todos", B_CAM_NOT } };
+        for (int i = 0; i < 7; i++) {
+            int bw = tw(B[i].t, 13, 0) + 22; if (!i) bw += 18;
+            if (bx + bw > x + w - 12) break;
+            boton(bx, fy, bw, i ? B[i].t : 0, !i && d->marcar, B[i].v, 0, i && !hay ? K_FAINT : 0);
+            if (!i) { fb_fill_rrect_aa(bx + 9, fy + 9, 12, 12, 6, d->marcar ? 0xFFE05252u : 0xFF3A4658u); tx(bx + 28, fy, 30, B[0].t, 13, d->marcar ? K_ACC2 : K_TXT, 0); }
+            bx += bw + (i == 0 || i == 2 || i == 4 ? 14 : 5);
+        }
+        char t[220]; t[0] = 0;
+        if (hay && cam_aqui(&c)) {
+            uint32_t n = 0, k = 0; struct dc_pos q = { 0, 0 }; struct dc_cam z; while (dc_cam_sig(d, q, &z)) { n++; if (dc_pos_cmp(z.a, c.a) <= 0) k = n; if (dc_pos_cmp(z.b, q) <= 0) break; q = z.b; if (q.p + 1 == d->np && q.o == d->p[q.p].n) break; }
+            num(t, sizeof t, k); cat(t, " de ", sizeof t); num(t, sizeof t, n); cat(t, "   \302\267   ", sizeof t); char u[160]; cam_texto(d, &c, u, sizeof u); cat(t, u, sizeof t);
+        } else if (hay) { uint32_t n = dc_cam_cuantos(d); num(t, sizeof t, n); cat(t, n == 1 ? " cambio" : " cambios", sizeof t); }
+        else cat(t, d->marcar ? "Todav\303\255a no hay cambios" : "Sin cambios", sizeof t);
+        if (bx + 40 < x + w) txc(bx + 6, fy, x + w - 14 - bx - 6, 30, t, 12, K_DIM, 0);
+        return;
+    }
     if ((g_barra == BA_ABRIR || g_barra == BA_IMAGEN) && g_nsug) {     /* SOMA_445_IMAGENES: tambien las imagenes que hay */
         int sx = x + 12;
         for (int i = 0; i < g_nsug; ++i) {
@@ -3266,6 +3383,7 @@ static void pinta_pie(int x, int y, int w)
         if (e) { int x0 = x + 14 + tw(t, 12, 0); char u[90]; cpy(u, dc_url(e), sizeof u); if (sl(dc_url(e)) > 80) { u[77] = '.'; u[78] = '.'; u[79] = '.'; u[80] = 0; }
                  cat(t, "   \302\267   V\303\255nculo: ", sizeof t); cat(t, u, sizeof t); cat(t, " (Ctrl+clic)", sizeof t); hit(x0, y, x + 14 + tw(t, 12, 0) - x0, ST_H, H_MENU_IT, A_VIN_ABRE); }
     }
+    if (DM()->marcar) cat(t, "   \302\267   Marcando cambios", sizeof t);    /* SOMA_1060 */
     cat(t, "   \302\267   ", sizeof t); cat(t, doc_titulo(g_doc), sizeof t); if (doc_cambiado(g_doc)) cat(t, " (sin guardar)", sizeof t);
     txc(x + 14, y, w - 28, ST_H, t, 12, K_DIM, 0);
 }
@@ -3626,7 +3744,7 @@ int doc_gui_key(char ch)
         case 16: if (shift) formato(DCF_SUP); else exporta(".pdf"); return 1;
         case 1: accion(A_TODO); return 1;
         case 12: alinea(DCA_IZQ); return 1;
-        case 5: alinea(DCA_CENTRO); return 1;
+        case 5: if (shift) cam_marca(); else alinea(DCA_CENTRO); return 1;   /* SOMA_1060_CAMBIOS: Ctrl+Mayus+E, como en Word */
         case 18: alinea(DCA_DER); return 1;
         case 31: g_zoom = g_zoom + 10 > 250 ? 250 : g_zoom + 10; g_seguir = 1; return 1;
         case 30: g_zoom = g_zoom - 10 < 50 ? 50 : g_zoom - 10; g_seguir = 1; return 1;

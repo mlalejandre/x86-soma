@@ -930,6 +930,7 @@ Recientes en el cuadro de abrir y guardar: lo último abierto o guardado, en cua
 github_check ya no recompila todo en cada ejecución: de ~40 min a unos pocos sin cambios (933); ver `docs/PARCHE_933_COPIAS_QUIETAS.md`.  <!-- SOMA_933_COPIAS_QUIETAS -->
 Comentarios en el Procesador de textos, como en Word (934); ver `docs/PARCHE_934_COMENTARIOS.md`.  <!-- SOMA_934_COMENTARIOS -->
 Los comentarios también en ODT, como LibreOffice (935); ver `docs/PARCHE_935_ODT_COMENTARIOS.md`.  <!-- SOMA_935_ODT_COMENTARIOS -->
+El Procesador de textos tiene control de cambios, como Word y LibreOffice, y van y vienen en DOCX y ODT (1060); ver `docs/PARCHE_1060_CAMBIOS.md`.  <!-- SOMA_1060_CAMBIOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

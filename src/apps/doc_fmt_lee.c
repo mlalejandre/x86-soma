@@ -12,6 +12,13 @@ static int contiene(const char *s, const char *w) { uint32_t n = sl(w); for (; *
 static int num(const char *v) { int a = 0; for (; *v >= '0' && *v <= '9' && a < 100000; v++) a = a * 10 + (*v - '0'); return a; }
 static void cpy(char *d, uint32_t cap, const char *s) { uint32_t i = 0; if (!cap) return; while (s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
 
+/* SOMA_1060_CAMBIOS: quien y cuando ("SOMA" es quien usa SOMA) -> la revision + 1. Solo en el cuerpo (los encabezados y las notas se leen con todo aceptado) */
+static uint16_t rev_de(struct dc_doc *d, const char *au, const char *fe)
+{
+    char f[24]; cpy(f, sizeof f, fe); uint32_t n = 0; while (f[n]) n++;
+    if (n == 19 && f[10] == 'T') { f[19] = 'Z'; f[20] = 0; } else if (n > 20 && f[19] == '.') { f[19] = 'Z'; f[20] = 0; }   /* LibreOffice: con fracciones y sin la Z */
+    return (uint16_t)(dc_rev_nueva(d, igual(au, "SOMA") ? "" : au, f) + 1);
+}
 /* parrafo nuevo al final */
 static int nuevo_par(struct dc_doc *d, int estilo, int alin)
 {
@@ -225,6 +232,7 @@ static const char *const CAMPO_TXT[3] = { "", DC_CAMPO_PAG, DC_CAMPO_NPAG };
 static uint16_t enl_campo(const uint16_t *e, int n) { for (int k = (n > 8 ? 8 : n) - 1; k >= 0; k--) if (e[k]) return e[k]; return 0; }
 static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struct docx_ctx *c, struct docx_sec *sec)
 {
+    uint16_t act_ins = 0, act_del = 0, par_ins = 0, par_del = 0;      /* SOMA_1060_CAMBIOS: el w:ins y el w:del abiertos; los del fin de este parrafo */
     struct numdef *nd = c->nd; uint32_t nn = c->nn; struct dst *de = c->de; uint32_t nde = c->nde; char *t = c->t;
     enum { NMAX = 256 };
     struct xr x; zero(&x, sizeof x); x.s = xml; x.n = len;
@@ -325,7 +333,7 @@ static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struc
             continue;
         }
         if (igual(g, "p") && !x.cierra) {
-            en_p = 1; estilo = DCE_NORMAL; alin = DCA_IZQ; hay_num = 0; num_id = 0; pst[0] = 0; zero(&ppf, sizeof ppf); en_ppr_rpr = 0;
+            en_p = 1; estilo = DCE_NORMAL; alin = DCA_IZQ; hay_num = 0; num_id = 0; pst[0] = 0; zero(&ppf, sizeof ppf); en_ppr_rpr = 0; par_ins = par_del = 0;
             if (primero) primero = 0; else if (nuevo_par(d, DCE_NORMAL, DCA_IZQ)) break;
             par0 = d->np - 1;
             {   struct dc_par *cq = &d->p[par0];                            /* SOMA_444_TABLAS: su celda (o fuera de las tablas) */
@@ -352,11 +360,18 @@ static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struc
                 d->p[k].estilo = (uint8_t)e; d->p[k].alin = (uint8_t)alin; d->p[k].pf = ppf;
                 if (k > par0) d->p[k].pf.marcas = (uint8_t)((ppf.marcas & ~DCM_SALTO) | salto); else d->p[k].pf.marcas |= salto;
             }
+            d->p[d->np - 1].mins = par_ins; d->p[d->np - 1].mdel = par_del;   /* SOMA_1060_CAMBIOS */
             en_p = 0; continue;
         }
         if (igual(g, "pPr")) { en_ppr = !x.cierra && !x.vacia; continue; }
         if (en_ppr) {
             if (igual(g, "rPr") || igual(g, "pPrChange")) { en_ppr_rpr = !x.cierra && !x.vacia; continue; }   /* la letra de la marca o lo de antes de un cambio */
+            if (en_ppr_rpr && d->rastreo == DC_REV_CRUDO && !x.cierra && (igual(g, "ins") || igual(g, "del") || igual(g, "moveTo") || igual(g, "moveFrom"))) {   /* SOMA_1060_CAMBIOS: su fin de parrafo */
+                char au[DC_COM_AUTOR], fe[40]; if (!xr_attr(&x, "author", au, sizeof au)) au[0] = 0;
+                if (!xr_attr(&x, "date", fe, sizeof fe)) fe[0] = 0;
+                if (igual(g, "ins") || igual(g, "moveTo")) par_ins = rev_de(d, au, fe); else par_del = rev_de(d, au, fe);
+                continue;
+            }
             if (en_ppr_rpr) continue;
             /* SOMA_439_PARRAFO */
             if (!x.cierra && (igual(g, "keepNext") || igual(g, "keepLines") || igual(g, "pageBreakBefore"))) {
@@ -416,7 +431,15 @@ static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struc
             if (k >= 0) c->cm_act = (uint16_t)(k + 1);                  /* (uno dentro de otro: el de dentro) */
             continue;
         }
-        if (igual(g, "r") && !x.cierra) { zero(&ra, sizeof ra); ra.enl = ENL_AHORA(); ra.com = c->cm_act; f = ra.enl || ra.com ? dc_atr_id(d, &ra) : 0; continue; }   /* SOMA_934: y su comentario */
+        if (d->rastreo == DC_REV_CRUDO && !en_rpr && (igual(g, "ins") || igual(g, "del") || igual(g, "moveTo") || igual(g, "moveFrom"))) {   /* SOMA_1060_CAMBIOS: lo de dentro, insertado o borrado (mover = borrar e insertar) */
+            uint16_t *w = igual(g, "ins") || igual(g, "moveTo") ? &act_ins : &act_del;
+            if (x.cierra) { *w = 0; continue; }
+            if (x.vacia) continue;
+            char au[DC_COM_AUTOR], fe[40]; if (!xr_attr(&x, "author", au, sizeof au)) au[0] = 0;
+            if (!xr_attr(&x, "date", fe, sizeof fe)) fe[0] = 0;
+            *w = rev_de(d, au, fe); continue;
+        }
+        if (igual(g, "r") && !x.cierra) { zero(&ra, sizeof ra); ra.enl = ENL_AHORA(); ra.com = c->cm_act; ra.ins = act_ins; ra.del = act_del; f = ra.enl || ra.com || ra.ins || ra.del ? dc_atr_id(d, &ra) : 0; continue; }   /* SOMA_934: y su comentario */
         if (igual(g, "footnoteReference") && !x.cierra && c->fn_id && d->np) {   /* SOMA_459_NOTAS: la llamada; su texto, al final (lee_docx) */
             char vi[16]; int k = xr_attr(&x, "id", vi, sizeof vi) && vi[0] != '-' ? dc_nota_nueva(d) : -1;
             if (k >= 0 && (uint32_t)k < c->fn_cap) { c->fn_id[k] = num(vi); struct dc_atr na = ra; na.fl &= (uint8_t)~(DCF_SUP | DCF_SUB); dc_inserta_nota(d, dc_fin(d), k, dc_atr_id(d, &na)); }
@@ -506,6 +529,7 @@ static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struc
             else if (!d->p[d->np - 1].n) d->p[d->np - 1].pf.marcas |= DCM_SALTO;
         }
         if (igual(g, "t") && !x.vacia) { uint32_t k = xr_texto(&x, "t", t, DC_MAXN); pon_txt(d, t, k, f); }
+        else if (act_del && igual(g, "delText") && !x.vacia) { uint32_t k = xr_texto(&x, "delText", t, DC_MAXN); pon_txt(d, t, k, f); }   /* SOMA_1060_CAMBIOS */
         else if (igual(g, "tab")) pon_txt(d, "\t", 1, f);
         else if (igual(g, "br") && xr_attr(&x, "type", v, sizeof v) && igual(v, "page")) br_pag = 1;   /* SOMA_439_PARRAFO: lo que siga, en otra pagina */
         else if (igual(g, "br") || igual(g, "cr")) pon_txt(d, " ", 1, f);
@@ -612,7 +636,11 @@ static int lee_docx(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, u
     c.mar = (struct dc_marca *)hj_alloc(512u * (uint32_t)sizeof *c.mar); c.nmar = 0;   /* SOMA_456_INDICE */
     c.fn_cap = DC_NOTA_MAX; c.fn_id = (int32_t *)hj_alloc(c.fn_cap * 4u); if (!c.fn_id) c.fn_cap = 0;   /* SOMA_459_NOTAS */
     c.cm_cap = DC_COM_MAX; c.cm_id = (int32_t *)hj_alloc(c.cm_cap * 4u); if (!c.cm_id) c.cm_cap = 0;   /* SOMA_934_COMENTARIOS */
+    {   uint32_t sl_ = 0; uint8_t *st = zr_lee(s, n, "word/settings.xml", &sl_);   /* SOMA_1060_CAMBIOS: sigue marcando lo que se edite */
+        if (st) { struct xr y; zero(&y, sizeof y); y.s = (const char *)st; y.n = sl_; while (xr_sig(&y)) if (igual(y.tag, "trackRevisions") && !y.cierra) d->marcar = (uint8_t)on_val(&y); hj_free(st); } }
+    d->rastreo = DC_REV_CRUDO;
     docx_parrafos(d, (const char *)xml, len, &c, &sec);
+    d->rastreo = 0;
     hj_free(xml);
     if (c.cm_id) { docx_comentarios(d, s, n, c.cm_id); hj_free(c.cm_id); c.cm_id = 0; c.cm_cap = 0; } c.cm_act = 0;   /* (los encabezados, pies y notas, sin comentarios) */
     if (c.fn_id && d->nnota) {                                          /* SOMA_459_NOTAS: el texto de cada nota, de word/footnotes.xml */
@@ -678,7 +706,9 @@ static int lee_docx(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, u
 struct ost { char nom[48]; char padre[48]; struct dc_atr a; struct dc_pfmt pf; uint8_t alin, lista, comun; int8_t estilo; char maestra[48]; int32_t num_pag; int32_t ancho_col; uint32_t fondo_celda; uint8_t bordes; };   /* SOMA_444_TABLAS: columna y celda */   /* SOMA_440_PAGINA: pagina maestra y numero (-1 = no lo dice) */   /* SOMA_439_PARRAFO: pf, con las tabulaciones desde la sangria */   /* SOMA_431_FORMATO: a = formato de letra */   /* comun: de styles.xml */   /* lista: 1 viñetas, 2 numerada */
 struct odt_an { char nom[64]; int k; struct dc_pos a; int cerrado; };   /* SOMA_935_ODT_COMENTARIOS: cada office:annotation del cuerpo */
 #define ODT_AN_MAX 2000u
+struct odt_cam;
 struct odt { struct ost *e; uint32_t n; const uint8_t *zip; uint32_t nzip; struct dc_marca *mar; uint32_t nmar; int tabs_margen;
+             struct odt_cam *cam; uint32_t ncam;                         /* SOMA_1060_CAMBIOS */
              struct odt_an *an; uint32_t nan; };   /* tabs_margen: SOMA_456_INDICE, ver lee_odt */   /* SOMA_445_IMAGENES: el ZIP, para Pictures/; SOMA_456_INDICE: las marcas */
 static struct ost *ost_busca(struct odt *o, const char *nom) { for (uint32_t i = 0; i < o->n; i++) if (igual(o->e[i].nom, nom)) return &o->e[i]; return 0; }
 static int odt_estilo_nombre(const char *v)
@@ -837,6 +867,37 @@ static void ost_maestra(struct odt *o, const char *nom, const char **maestra, in
         nom = e->padre;
     }
 }
+/* SOMA_1060_CAMBIOS: las regiones de text:tracked-changes: su nombre, que es, quien y cuando y, de lo borrado, donde esta su texto en el XML */
+struct odt_cam { char id[40]; uint8_t borra, abierto; uint16_t rev, rev2; uint32_t ini, fin; struct dc_pos a; };
+#define ODT_CAM_MAX 6000u
+static void odt_cambios(struct dc_doc *d, struct odt *o, struct xr *x)
+{
+    struct odt_cam *c = 0; char au[DC_COM_AUTOR], fe[40]; au[0] = fe[0] = 0; int en_info = 0;
+    if (!o->cam) o->cam = (struct odt_cam *)hj_alloc(ODT_CAM_MAX * (uint32_t)sizeof *o->cam);
+    for (uint32_t a = x->p; xr_sig(x); a = x->p) {                     /* a: donde empieza esta etiqueta (o el texto de delante) */
+        const char *g = x->tag;
+        if (igual(g, "tracked-changes")) break;
+        if (igual(g, "changed-region")) {
+            if (x->cierra) { c = 0; continue; }
+            if (!o->cam || o->ncam >= ODT_CAM_MAX) { c = 0; continue; }
+            c = &o->cam[o->ncam]; zero(c, sizeof *c); if (xr_attr(x, "id", c->id, sizeof c->id) && c->id[0]) o->ncam++; else c = 0;
+            au[0] = fe[0] = 0; continue;
+        }
+        if (!c) continue;
+        if (igual(g, "change-info")) { en_info = !x->cierra && !x->vacia; if (x->cierra) { if (!c->rev) c->rev = rev_de(d, au, fe); else if (c->abierto) c->rev2 = rev_de(d, au, fe); c->abierto = 0; if (c->borra && !c->ini) c->ini = x->p; } continue; }
+        if (en_info) { if (x->cierra || x->vacia) continue; if (igual(g, "creator")) (void)xr_texto(x, "creator", au, sizeof au); else if (igual(g, "date")) (void)xr_texto(x, "date", fe, sizeof fe); continue; }
+        if (igual(g, "insertion") && !x->cierra) { c->abierto = 1; au[0] = fe[0] = 0; }   /* detras de un deletion: lo borrado lo habia insertado otro */
+        else if (igual(g, "deletion")) { if (!x->cierra) { c->borra = 1; } else if (c->ini && !c->fin) { c->fin = a; while (c->fin < x->n && x->s[c->fin] != '<') c->fin++; } }
+    }
+}
+static struct odt_cam *odt_cam_busca(struct odt *o, struct xr *x) { char id[40]; if (!o->cam || !xr_attr(x, "change-id", id, sizeof id)) return 0; for (uint32_t z = o->ncam; z-- > 0; ) if (igual(o->cam[z].id, id)) return &o->cam[z]; return 0; }
+/* [a, el final) queda con esa marca, tambien los fines de parrafo de en medio */
+static void odt_cam_marca(struct dc_doc *d, struct dc_pos a, int campo, uint16_t r)
+{
+    struct dc_pos b = dc_fin(d); if (dc_pos_cmp(a, b) >= 0) return;
+    (void)dc_pon(d, a, b, campo, r);
+    for (uint32_t i = a.p; i < b.p; i++) if (campo == DCC_INS) d->p[i].mins = r; else d->p[i].mdel = r;
+}
 /* los parrafos (y listas) de content.xml (cuerpo: desde <office:text>) o de un encabezado o pie de styles.xml (todo el trozo).
  * maestra / num_pag: los del primer parrafo */
 static void odt_parrafos(struct dc_doc *d, struct odt *o, const char *xml, uint32_t ini, uint32_t len, int cuerpo, char *t, const char **maestra, int32_t *num_pag)
@@ -860,6 +921,26 @@ static void odt_parrafos(struct dc_doc *d, struct odt *o, const char *xml, uint3
         if (!en_cuerpo) { if (igual(g, "text") && !x.cierra && !x.vacia) en_cuerpo = 1; continue; }
         if (cuerpo && igual(g, "text") && x.cierra) break;
         int sv = fr_dentro && (igual(g, "title") || igual(g, "desc"));  /* SOMA_445_IMAGENES: el titulo y la descripcion de un marco */
+        if (cuerpo && !salta && igual(g, "tracked-changes") && !x.cierra) {   /* SOMA_1060_CAMBIOS */
+            char tc[8]; d->marcar = !(xr_attr(&x, "track-changes", tc, sizeof tc) && igual(tc, "false"));
+            if (!x.vacia) odt_cambios(d, o, &x);
+            continue;
+        }
+        if (cuerpo && !salta && !campo && (igual(g, "change-start") || igual(g, "change-end") || igual(g, "change")) && !x.cierra) {
+            struct odt_cam *c = odt_cam_busca(o, &x); if (!c || !c->rev) continue;
+            if (igual(g, "change-start")) { if (!c->borra) { c->a = dc_fin(d); c->abierto = en_p ? 1 : 2; } continue; }
+            if (igual(g, "change-end")) { if (c->abierto) { if (c->abierto == 2) { c->a.p++; c->a.o = 0; } odt_cam_marca(d, c->a, DCC_INS, c->rev); } c->abierto = 0; continue; }
+            if (!c->borra || !c->ini || c->fin <= c->ini || !en_p) continue;   /* lo borrado, otra vez en su sitio */
+            struct dc_doc z; if (dc_nuevo(&z)) continue;
+            struct dc_marca *m0 = o->mar; o->mar = 0; odt_parrafos(&z, o, xml, c->ini, c->fin, 0, t, 0, 0); o->mar = m0;
+            for (uint32_t i = 0; i < z.np; i++) { z.p[i].tabla = 0; z.p[i].fila = 0; z.p[i].col = 0; z.p[i].fondo = 0; } z.ntb = 0;   /* (una tabla borrada, sus parrafos) */
+            struct dc_pos a = dc_fin(d), b; struct dc_par pr = d->p[a.p];
+            if (d->np + z.np < DC_MAXP && !dc_inserta_doc(d, a, &z, &b)) {
+                if (!a.o) { d->p[a.p].estilo = pr.estilo; d->p[a.p].alin = pr.alin; d->p[a.p].pf = pr.pf; }   /* el parrafo empieza por lo borrado: sigue con su estilo */
+                odt_cam_marca(d, a, DCC_DEL, c->rev); if (c->rev2) odt_cam_marca(d, a, DCC_INS, c->rev2);
+            }
+            dc_libera(&z); c->ini = 0; continue;                         /* (una vez cada una) */
+        }
         if (cuerpo && o->an && en_p && !salta && !campo && igual(g, "annotation") && !x.cierra && !x.vacia) {   /* SOMA_935_ODT_COMENTARIOS */
             char au[DC_COM_AUTOR], fe[40], nom[64], rs[8], *tx = (char *)hj_alloc(DC_COM_TXT + 1), *w = (char *)hj_alloc(DC_COM_TXT + 1);
             uint32_t nt = 0, pars = 0, fin = 0; int prof = 1; au[0] = fe[0] = 0;
@@ -1111,7 +1192,8 @@ static int lee_odt(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, ui
     const char *maestra = 0; int32_t num_pag = -1;
     o.mar = (struct dc_marca *)hj_alloc(512u * (uint32_t)sizeof *o.mar); o.nmar = 0;   /* SOMA_456_INDICE */
     o.an = (struct odt_an *)hj_alloc(ODT_AN_MAX * (uint32_t)sizeof *o.an); o.nan = 0;   /* SOMA_935_ODT_COMENTARIOS */
-    odt_parrafos(d, &o, (const char *)xml, 0, len, 1, t, &maestra, &num_pag);
+    d->rastreo = DC_REV_CRUDO; odt_parrafos(d, &o, (const char *)xml, 0, len, 1, t, &maestra, &num_pag); d->rastreo = 0;   /* SOMA_1060_CAMBIOS */
+    if (o.cam) { hj_free(o.cam); o.cam = 0; }
     for (uint32_t z = 0; o.an && z < o.nan; z++) {                    /* SOMA_935: uno sin fin (un punto): la palabra de detras o la de delante */
         if (o.an[z].cerrado) continue;
         struct dc_pos a = dc_ajusta(d, o.an[z].a), b = a; const struct dc_par *p = &d->p[a.p];

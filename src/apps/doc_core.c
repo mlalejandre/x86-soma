@@ -69,6 +69,7 @@ void dc_libera(struct dc_doc *d)
     if (d->nota) hj_free(d->nota);
     for (uint32_t k = 0; k < d->ncom; k++) if (d->com[k].t) hj_free(d->com[k].t);   /* SOMA_934_COMENTARIOS */
     if (d->com) hj_free(d->com);
+    if (d->rev) hj_free(d->rev);                                      /* SOMA_1060_CAMBIOS */
     dz(d, sizeof *d);
 }
 int dc_copia(struct dc_doc *dst, const struct dc_doc *src)
@@ -86,6 +87,7 @@ int dc_copia(struct dc_doc *dst, const struct dc_doc *src)
         dm(p->t, src->p[i].t, src->p[i].n); dmf(p->f, src->p[i].f, src->p[i].n); p->n = src->p[i].n; p->t[p->n] = 0;
         p->estilo = src->p[i].estilo; p->alin = src->p[i].alin; p->fm = src->p[i].fm; p->pf = src->p[i].pf;   /* SOMA_439_PARRAFO */
         p->tabla = src->p[i].tabla; p->fila = src->p[i].fila; p->col = src->p[i].col; p->fondo = src->p[i].fondo;   /* SOMA_444_TABLAS */
+        p->mins = src->p[i].mins; p->mdel = src->p[i].mdel;            /* SOMA_1060_CAMBIOS */
         dst->np = i + 1;
     }
     if (!dst->np) { dc_libera(dst); if (dc_nuevo(dst)) return -1; }   /* SOMA_431_FORMATO: sin perder la tabla */
@@ -122,6 +124,11 @@ int dc_copia(struct dc_doc *dst, const struct dc_doc *src)
         if (dc_com_nuevo(dst, c->t, c->n, c->autor, c->fecha) != (int)k) { dc_libera(dst); return -1; }
         dst->com[k].hecho = c->hecho;
     }
+    if (src->nrev) {                                                  /* SOMA_1060_CAMBIOS */
+        dst->rev = (struct dc_rev *)hj_alloc(src->nrev * (uint32_t)sizeof *dst->rev); if (!dst->rev) { dc_libera(dst); return -1; }
+        dm(dst->rev, src->rev, src->nrev * (uint32_t)sizeof *dst->rev); dst->nrev = dst->caprev = src->nrev;
+    }
+    dst->marcar = src->marcar; dst->rastreo = src->rastreo;
     return 0;
 }
 
@@ -142,6 +149,7 @@ uint32_t dc_ant(const struct dc_par *p, uint32_t o) { if (!o) return 0; o--; whi
 uint32_t dc_sig(const struct dc_par *p, uint32_t o) { if (o >= p->n) return p->n; o++; while (o < p->n && cont((uint8_t)p->t[o])) o++; return o; }
 
 /* ---------------------------------------------------------------- editar */
+static uint16_t rev_entra(struct dc_doc *d, uint16_t f); static void rev_borra(struct dc_doc *d, struct dc_pos a, struct dc_pos b); static int rev_toca(const struct dc_doc *d, const struct dc_par *p, uint32_t a, uint32_t b);   /* SOMA_1060_CAMBIOS (doc_cambios.inc) */
 /* parte el parrafo en at; el nuevo lleva el estilo est */
 static struct dc_pos parte(struct dc_doc *d, struct dc_pos at, int est)
 {
@@ -154,6 +162,7 @@ static struct dc_pos parte(struct dc_doc *d, struct dc_pos at, int est)
     b->tabla = a->tabla; b->fila = a->fila; b->col = a->col; b->fondo = a->fondo;   /* SOMA_444_TABLAS: en la misma celda */
     uint32_t k = a->n - at.o;
     if (k && par_hueco(b, k)) { dm(b->t, a->t + at.o, k); dmf(b->f, a->f + at.o, k); b->n = k; b->t[k] = 0; a->n = at.o; a->t[a->n] = 0; }
+    if (d->rastreo != DC_REV_CRUDO) { b->mins = a->mins; b->mdel = a->mdel; a->mins = d->rastreo <= d->nrev ? d->rastreo : 0; a->mdel = 0; }   /* SOMA_1060_CAMBIOS: el fin nuevo es el del primero; un lector no toca el suyo */
     struct dc_pos r = { at.p + 1, 0 };
     return r;
 }
@@ -170,6 +179,7 @@ struct dc_pos dc_inserta(struct dc_doc *d, struct dc_pos at, const char *s, uint
 {
     at = dc_ajusta(d, at);
     if (f >= DC_ATR_FIJOS + d->nat) f = 0;                        /* SOMA_431_FORMATO: solo atributos de este documento */
+    f = rev_entra(d, f);                                          /* SOMA_1060_CAMBIOS */
     for (uint32_t i = 0; i < n; ) {
         if (s[i] == '\r') { i++; continue; }
         if (s[i] == '\n') { at = parte(d, at, d->p[at.p].estilo); i++; continue; }
@@ -201,10 +211,17 @@ static struct dc_pos borra_tramo(struct dc_doc *d, struct dc_pos a, struct dc_po
     dm(pa->t + a.o, pb->t + b.o, cola); dmf(pa->f + a.o, pb->f + b.o, cola);
     pa->n = a.o + cola; pa->t[pa->n] = 0;
     if (!pa->n) pa->fm = f0;
+    pa->mins = pb->mins; pa->mdel = pb->mdel;                     /* SOMA_1060_CAMBIOS: el fin que queda es el del ultimo */
     for (uint32_t i = a.p + 1; i <= b.p; i++) par_libera(&d->p[i]);
     dm(&d->p[a.p + 1], &d->p[b.p + 1], (d->np - b.p - 1) * (uint32_t)sizeof d->p[0]);
     d->np -= b.p - a.p;
     return a;
+}
+/* SOMA_1060_CAMBIOS: une dos parrafos seguidos (x = el final de uno, y = el principio del siguiente); si el primero esta vacio, el que queda es el segundo, con su estilo */
+static void une_par(struct dc_doc *d, struct dc_pos x, struct dc_pos y)
+{
+    if (d->p[x.p].n) { (void)borra_tramo(d, x, y); return; }
+    par_libera(&d->p[x.p]); dm(&d->p[x.p], &d->p[x.p + 1], (d->np - x.p - 1) * (uint32_t)sizeof d->p[0]); d->np--;
 }
 /* SOMA_444_TABLAS: lo que cruza celdas (o entra o sale de una tabla) se borra por tramos del mismo sitio, sin unir celdas */
 struct dc_pos dc_borra(struct dc_doc *d, struct dc_pos a, struct dc_pos b)
@@ -212,6 +229,7 @@ struct dc_pos dc_borra(struct dc_doc *d, struct dc_pos a, struct dc_pos b)
     a = dc_ajusta(d, a); b = dc_ajusta(d, b);
     if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
     if (!dc_pos_cmp(a, b)) return a;
+    if (d->rastreo && d->rastreo <= d->nrev) { rev_borra(d, a, b); return dc_ajusta(d, a); }   /* SOMA_1060_CAMBIOS */
     uint32_t fin = b.p;
     for (;;) {
         uint32_t ini = fin; while (ini > a.p && mismo_sitio(&d->p[ini - 1], &d->p[fin])) ini--;
@@ -231,7 +249,7 @@ const struct dc_atr *dc_atr_de(const struct dc_doc *d, uint16_t id)
     if (d && (uint32_t)(id - DC_ATR_FIJOS) < d->nat) return &d->at[id - DC_ATR_FIJOS];
     return &CERO;
 }
-int dc_atr_igual(const struct dc_atr *a, const struct dc_atr *b) { return a->fl == b->fl && a->fuente == b->fuente && a->tam == b->tam && a->color == b->color && a->fondo == b->fondo && a->enl == b->enl && a->com == b->com; }   /* SOMA_934: com */
+int dc_atr_igual(const struct dc_atr *a, const struct dc_atr *b) { return a->fl == b->fl && a->fuente == b->fuente && a->tam == b->tam && a->color == b->color && a->fondo == b->fondo && a->enl == b->enl && a->com == b->com && a->ins == b->ins && a->del == b->del; }   /* SOMA_934: com */
 void dc_atr_norma(struct dc_atr *a)
 {
     a->fl &= DCF_MARCAS;
@@ -260,7 +278,7 @@ static void compacta(struct dc_doc *d)
 uint16_t dc_atr_id(struct dc_doc *d, const struct dc_atr *a0)
 {
     struct dc_atr a = *a0; dc_atr_norma(&a);
-    if (!a.fuente && !a.tam && !a.color && !a.fondo && !a.enl && !a.com) return a.fl;    /* solo marcas (SOMA_934: y sin comentario) */
+    if (!a.fuente && !a.tam && !a.color && !a.fondo && !a.enl && !a.com && !a.ins && !a.del) return a.fl;    /* solo marcas (SOMA_934: y sin comentario) */
     for (uint32_t k = 0; k < d->nat; k++) if (dc_atr_igual(&d->at[k], &a)) return (uint16_t)(DC_ATR_FIJOS + k);
     if (d->nat >= DC_MAXATR) { compacta(d); if (d->nat >= DC_MAXATR) return a.fl; }
     if (d->nat == d->capat) {
@@ -281,6 +299,8 @@ void dc_atr_campo(struct dc_atr *a, int campo, uint32_t v)
     else if (campo == DCC_VERT) a->fl = (uint8_t)((a->fl & ~(DCF_SUP | DCF_SUB)) | (v & (DCF_SUP | DCF_SUB)));
     else if (campo == DCC_ENL) a->enl = (uint16_t)(v <= 0xFFFFu ? v : 0);   /* SOMA_455_VINCULOS */
     else if (campo == DCC_COM) a->com = (uint16_t)(v <= DC_COM_MAX ? v : 0);   /* SOMA_934_COMENTARIOS */
+    else if (campo == DCC_INS) a->ins = (uint16_t)(v <= DC_REV_MAX ? v : 0);   /* SOMA_1060_CAMBIOS */
+    else if (campo == DCC_DEL) a->del = (uint16_t)(v <= DC_REV_MAX ? v : 0);
     dc_atr_norma(a);
 }
 /* ---------------------------------------------------------------- SOMA_455_VINCULOS: las direcciones de los vinculos */
@@ -363,7 +383,7 @@ static void aplica_cambio(const struct cambio_atr *c, struct dc_atr *a)
 {
     if (c->modo == 0) { if (c->on) { a->fl |= c->mask; if (c->mask & DCF_SUP) a->fl &= (uint8_t)~DCF_SUB; if (c->mask & DCF_SUB) a->fl &= (uint8_t)~DCF_SUP; } else a->fl &= (uint8_t)~c->mask; }
     else if (c->modo == 1) dc_atr_campo(a, c->campo, c->v);
-    else { uint16_t e = a->enl, cm = a->com; *a = c->x ? *c->x : CERO; a->enl = e; a->com = cm; }   /* SOMA_455_VINCULOS: quitar o copiar el formato no toca el vinculo (SOMA_934: ni el comentario) */
+    else { uint16_t e = a->enl, cm = a->com, in = a->ins, de = a->del; *a = c->x ? *c->x : CERO; a->enl = e; a->com = cm; a->ins = in; a->del = de; }   /* SOMA_455_VINCULOS: quitar o copiar el formato no toca el vinculo (SOMA_934: ni el comentario) */
     dc_atr_norma(a);
 }
 static int cambia_rango(struct dc_doc *d, struct dc_pos a, struct dc_pos b, const struct cambio_atr *c)
@@ -1258,9 +1278,9 @@ static int pega_par_(struct dc_doc *d, struct dc_pos at, const struct dc_doc *sr
     uint16_t de = 0, a_ = 0; int hay = 0; uint32_t nat0 = d->nat;
     for (uint32_t q = 0; q < s->n; q++) {
         uint16_t f = s->f[q];
-        if (f < DC_ATR_FIJOS) { p->f[at.o + q] = f; continue; }
+        if (f < DC_ATR_FIJOS && !(d->rastreo && d->rastreo <= d->nrev)) { p->f[at.o + q] = f; continue; }
         if (d->nat < nat0) hay = 0;
-        if (!hay || de != f) { de = f; struct dc_atr t_ = *dc_atr_de(src, f); t_.com = 0; a_ = dc_atr_id(d, &t_); hay = 1; if (d->nat < nat0) hay = 0; nat0 = d->nat; }   /* SOMA_934: sin sus comentarios */
+        if (!hay || de != f) { de = f; struct dc_atr t_ = *dc_atr_de(src, f); t_.com = 0; t_.ins = d->rastreo <= d->nrev ? d->rastreo : 0; t_.del = 0; a_ = dc_atr_id(d, &t_); hay = 1; if (d->nat < nat0) hay = 0; nat0 = d->nat; }   /* SOMA_934: sin sus comentarios */
         p->f[at.o + q] = a_;
     }
     return 0;
@@ -1277,7 +1297,8 @@ int dc_inserta_doc(struct dc_doc *d, struct dc_pos at, const struct dc_doc *src,
         for (uint32_t i = 0; i < src->np; i++) {
             const struct dc_par *s = &src->p[i];
             struct dc_par *q = par_nuevo(d, en + i, s->estilo, s->alin); if (!q) return -1;
-            q->pf = s->pf; if (s->fm < DC_ATR_FIJOS) q->fm = s->fm; else { struct dc_atr t_ = *dc_atr_de(src, s->fm); t_.com = 0; q->fm = dc_atr_id(d, &t_); }   /* SOMA_934 */
+            q->pf = s->pf; if (s->fm < DC_ATR_FIJOS) q->fm = s->fm; else { struct dc_atr t_ = *dc_atr_de(src, s->fm); t_.com = 0; t_.ins = t_.del = 0; q->fm = dc_atr_id(d, &t_); }
+            q->mins = d->rastreo <= d->nrev ? d->rastreo : 0;           /* SOMA_1060_CAMBIOS */   /* SOMA_934 */
             if (s->tabla && s->tabla <= src->ntb) {
                 if (!mapa[s->tabla]) mapa[s->tabla] = (uint16_t)dc_tabla_def(d, &src->tb[s->tabla - 1]);
                 q = &d->p[en + i];
@@ -1313,8 +1334,8 @@ uint32_t dc_texto(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, char
     for (uint32_t i = a.p; i <= b.p && i < d->np; i++) {
         const struct dc_par *p = &d->p[i];
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
-        for (uint32_t q = o0; q < o1 && k + 1 < cap; q++) { if (q + 3 <= p->n && (img_cp(p->t + q) >= 0 || nota_cp(p->t + q) >= 0)) { q += 2; continue; } o[k++] = p->t[q]; }   /* SOMA_445_IMAGENES, SOMA_459_NOTAS: sin ellas */
-        if (i < b.p && k + 1 < cap) o[k++] = dc_sep_tras(d, i);         /* SOMA_444_TABLAS: entre celdas, tabulador */
+        for (uint32_t q = o0; q < o1 && k + 1 < cap; q++) { if (dc_borrado(d, p, q)) continue; if (q + 3 <= p->n && (img_cp(p->t + q) >= 0 || nota_cp(p->t + q) >= 0)) { q += 2; continue; } o[k++] = p->t[q]; }   /* SOMA_445_IMAGENES, SOMA_459_NOTAS: sin ellas */
+        if (i < b.p && k + 1 < cap && !p->mdel) o[k++] = dc_sep_tras(d, i);         /* SOMA_444_TABLAS: entre celdas, tabulador */
     }
     if (cap) o[k] = 0;
     return k;
@@ -1345,7 +1366,7 @@ int dc_busca(const struct dc_doc *d, struct dc_pos desde, const char *q, struct 
         for (uint32_t o = o0; o < p->n; o = dc_sig(p, o)) {
             uint32_t f;
             if (vuelta == d->np && o >= desde.o) return 0;
-            if (coincide(p, o, q, qn, &f)) { a->p = b->p = i; a->o = o; b->o = f; return 1; }
+            if (coincide(p, o, q, qn, &f) && !rev_toca(d, p, o, f)) { a->p = b->p = i; a->o = o; b->o = f; return 1; }
         }
     }
     return 0;
@@ -1357,7 +1378,7 @@ int dc_reemplaza_todo(struct dc_doc *d, const char *q, const char *r)
     for (uint32_t i = 0; i < d->np; i++) {
         for (uint32_t o = 0; o < d->p[i].n; ) {
             uint32_t f;
-            if (coincide(&d->p[i], o, q, qn, &f)) {
+            if (coincide(&d->p[i], o, q, qn, &f) && !rev_toca(d, &d->p[i], o, f)) {   /* SOMA_1060: lo borrado no se busca */
                 uint16_t fm = d->p[i].f[o];
                 struct dc_pos a = { i, o }, b = { i, f };
                 dc_borra(d, a, b);
@@ -1376,6 +1397,7 @@ void dc_cuenta(const struct dc_doc *d, uint32_t *pal, uint32_t *car)
         int en = 0;
         for (uint32_t o = 0; o < d->p[i].n; o++) {
             unsigned char x = (unsigned char)d->p[i].t[o];
+            if (dc_borrado(d, &d->p[i], o)) continue;                  /* SOMA_1060_CAMBIOS */
             if (!cont(x)) c++;
             int letra = !(x == ' ' || x == '\t' || x == ',' || x == '.' || x == ';' || x == ':' || x == '!' || x == '?' || x == '(' || x == ')' || x == '"');
             if (letra && !en) w++;
@@ -1402,6 +1424,7 @@ uint32_t dc_serializa_tam(const struct dc_doc *d)
     for (uint32_t k = 0; k < d->nnota; k++) if (d->nota[k]) n += 32 + dc_serializa_tam(d->nota[k]);   /* SOMA_459_NOTAS */
     for (uint32_t k = 0; k < d->ncom; k++) n += 48 + d->com[k].n + DC_COM_AUTOR + 24;   /* SOMA_934_COMENTARIOS */
     n += d->nat * 8;
+    n += 16 + d->nrev * (24 + DC_COM_AUTOR + 24) + d->nat * 12 + d->np * 16;   /* SOMA_1060_CAMBIOS */
     return n;
 }
 /* SOMA_440_PAGINA: "SOMA-DOC 4" = el 3 con, detras de la cabecera, la pagina ("G ancho alto sup inf izq der cab pie inicio marcas")
@@ -1448,8 +1471,12 @@ static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
      * la linea siguiente el autor, la fecha y el texto seguidos, de esos largos), numerados desde 1 por donde empiezan, y un campo
      * mas en cada "A": el numero del suyo (0 = sin comentario) */
     int lc[1]; uint32_t ncm = dc_com_lista(d, lc, 0);
-    int v9 = ncm > 0, v8 = v9 || d->nnota > 0, v7 = v8 || hay_enl(d);   /* SOMA_459_NOTAS: el 8 lleva todo lo del 7 */
-    sput(o, cap, &k, v9 ? "SOMA-DOC 9\n" : v8 ? "SOMA-DOC 8\n" : v7 ? "SOMA-DOC 7\n" : hay_imgs(d) ? "SOMA-DOC 6\n" : v5 ? "SOMA-DOC 5\n" : v4 ? "SOMA-DOC 4\n" : "SOMA-DOC 3\n", 11);    /* SOMA_439_PARRAFO: el 2 con el formato de parrafo ("Q ...") */
+    /* SOMA_1060_CAMBIOS: "SOMA-DOC A" (el 10) = el 9 con, detras de los comentarios, "W marcar" y cada revision ("R la lf" y en la linea siguiente su
+     * autor y su fecha seguidos), dos campos mas en cada "A" (insertado y borrado: revision + 1) y, detras de cada parrafo cuyo fin esta marcado,
+     * "K insertado borrado" */
+    int vA = d->marcar || dc_cam_hay(d);
+    int v9 = vA || ncm > 0, v8 = v9 || d->nnota > 0, v7 = v8 || hay_enl(d);   /* SOMA_459_NOTAS: el 8 lleva todo lo del 7 */
+    sput(o, cap, &k, vA ? "SOMA-DOC A\n" : v9 ? "SOMA-DOC 9\n" : v8 ? "SOMA-DOC 8\n" : v7 ? "SOMA-DOC 7\n" : hay_imgs(d) ? "SOMA-DOC 6\n" : v5 ? "SOMA-DOC 5\n" : v4 ? "SOMA-DOC 4\n" : "SOMA-DOC 3\n", 11);    /* SOMA_439_PARRAFO: el 2 con el formato de parrafo ("Q ...") */
     if (!pag_es_defecto(d)) {
         struct dc_pag g; dc_pag_de(d, &g);
         uint32_t v[10] = { g.ancho, g.alto, g.sup, g.inf, g.izq, g.der, g.cab, g.pie, g.inicio, g.marcas };
@@ -1485,7 +1512,7 @@ static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
         if (vac) dc_libera(&vacia);
     }
     uint16_t *cloc = 0;                                              /* SOMA_934_COMENTARIOS: su numero -> el del archivo */
-    if (v9) {
+    if (ncm) {
         int *lista = (int *)hj_alloc(ncm * (uint32_t)sizeof(int)); cloc = (uint16_t *)hj_alloc((d->ncom + 1) * 2u);
         if (lista && cloc) {
             dc_com_lista(d, lista, ncm);
@@ -1499,6 +1526,14 @@ static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
             }
         } else { if (cloc) hj_free(cloc); cloc = 0; }
         if (lista) hj_free(lista);
+    }
+    if (vA) {                                                        /* SOMA_1060_CAMBIOS */
+        sput(o, cap, &k, "W ", 2); sputn(o, cap, &k, d->marcar ? 1u : 0u); sput(o, cap, &k, "\n", 1);
+        for (uint32_t z = 0; z < d->nrev; z++) {
+            uint32_t la = (uint32_t)ds(d->rev[z].autor), lf = (uint32_t)ds(d->rev[z].fecha);
+            sput(o, cap, &k, "R ", 2); sputn(o, cap, &k, la); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, lf); sput(o, cap, &k, "\n", 1);
+            sput(o, cap, &k, d->rev[z].autor, la); sput(o, cap, &k, d->rev[z].fecha, lf); sput(o, cap, &k, "\n", 1);
+        }
     }
     nuevo = 0; ult = 0;
     uint16_t *loc = 0;                                               /* SOMA_455_VINCULOS: direccion -> su numero en el archivo */
@@ -1520,6 +1555,7 @@ static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
         sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->color); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->fondo);
         if (v7) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, loc && x->enl && x->enl <= DC_URL_N ? loc[x->enl] : 0); }
         if (v9) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, cloc && x->com && x->com <= d->ncom ? cloc[x->com] : 0); }   /* SOMA_934 */
+        if (vA) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->ins <= d->nrev ? x->ins : 0); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->del <= d->nrev ? x->del : 0); }   /* SOMA_1060 */
         sput(o, cap, &k, "\n", 1);
     }
     if (loc) hj_free(loc);
@@ -1549,6 +1585,7 @@ static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
             sput(o, cap, &k, "C ", 2); sputn(o, cap, &k, nuevo); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->fila); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->col);
             sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->fondo); sput(o, cap, &k, "\n", 1);
         }
+        if (vA && (p->mins || p->mdel)) { sput(o, cap, &k, "K ", 2); sputn(o, cap, &k, p->mins); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->mdel); sput(o, cap, &k, "\n", 1); }   /* SOMA_1060 */
     }
     *kk = k;
 }
@@ -1604,8 +1641,9 @@ static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
     dz(d, sizeof *d);
     if (n < 11) return -1;
     const char *H = "SOMA-DOC 1\n"; for (int i = 0; i < 9; i++) if (s[i] != H[i]) return -1;
-    if (s[10] != '\n' || s[9] < '1' || s[9] > '9') return -1;
-    int v2 = s[9] >= '2', v3 = s[9] >= '3', v4 = s[9] >= '4', v5 = s[9] >= '5', v6 = s[9] >= '6', v7 = s[9] >= '7', v8 = s[9] >= '8', v9 = s[9] == '9';   /* SOMA_934_COMENTARIOS: el 9 */   /* SOMA_439_PARRAFO: el 3; SOMA_440_PAGINA: el 4; SOMA_444_TABLAS: el 5; SOMA_445_IMAGENES: el 6; SOMA_455_VINCULOS: el 7; SOMA_459_NOTAS: el 8 */
+    int vA = s[9] == 'A';                                             /* SOMA_1060_CAMBIOS: el 10 */
+    if (s[10] != '\n' || ((s[9] < '1' || s[9] > '9') && !vA)) return -1;
+    int v2 = s[9] >= '2', v3 = s[9] >= '3', v4 = s[9] >= '4', v5 = s[9] >= '5', v6 = s[9] >= '6', v7 = s[9] >= '7', v8 = s[9] >= '8', v9 = s[9] >= '9';   /* SOMA_934_COMENTARIOS: el 9 */   /* SOMA_439_PARRAFO: el 3; SOMA_440_PAGINA: el 4; SOMA_444_TABLAS: el 5; SOMA_445_IMAGENES: el 6; SOMA_455_VINCULOS: el 7; SOMA_459_NOTAS: el 8 */
     if (v8 && zona) return -2;                                        /* ni un encabezado ni una nota llevan notas */
     uint32_t i = 11;
     if (v4 && !zona && i + 1 < n && s[i] == 'G' && s[i + 1] == ' ') {   /* SOMA_440_PAGINA: la pagina, ya en rango */
@@ -1668,6 +1706,20 @@ static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
         int r = dc_com_nuevo(d, s + i + la + lf, lt, au, fe); if (r < 0) { dc_libera(d); return -4; }
         d->com[r].hecho = (uint8_t)he; i += la + lf + lt + 1;
     }
+    if (vA) {                                                         /* SOMA_1060_CAMBIOS: si se marca lo que se edita, y las revisiones */
+        uint32_t m, la, lf;
+        if (i + 1 >= n || s[i] != 'W' || s[i + 1] != ' ') { dc_libera(d); return -2; }
+        i += 2; if (!lnum(s, n, &i, &m) || m > 1 || i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+        while (i + 1 < n && s[i] == 'R' && s[i + 1] == ' ') {
+            char au[DC_COM_AUTOR], fe[24]; i += 2;
+            if (!lnum(s, n, &i, &la) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &lf) || i >= n || s[i++] != '\n' || la >= DC_COM_AUTOR || lf >= 24
+                || la + lf >= n - i || s[i + la + lf] != '\n' || !utf8_ok(s + i, la) || !utf8_ok(s + i + la, lf)) { dc_libera(d); return -2; }
+            dm(au, s + i, la); au[la] = 0; dm(fe, s + i + la, lf); fe[lf] = 0; i += la + lf + 1;
+            uint32_t antes = d->nrev; int r = dc_rev_nueva(d, au, fe);
+            if (r != (int)antes) { dc_libera(d); return r < 0 && antes < DC_REV_MAX ? -4 : -2; }   /* ni repetidas ni de mas */
+        }
+        d->marcar = (uint8_t)m;
+    }
     uint16_t *ul = 0; uint32_t nul = 0;                               /* SOMA_455_VINCULOS: las direcciones del archivo */
     while (v7 && i + 1 < n && s[i] == 'U' && s[i + 1] == ' ') {
         i += 2; uint32_t a = i; while (i < n && s[i] != '\n') i++;
@@ -1678,9 +1730,10 @@ static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
         ul[++nul] = id;
     }
     while (v2 && i + 1 < n && s[i] == 'A' && s[i + 1] == ' ') {           /* SOMA_431_FORMATO: la tabla de atributos */
-        uint32_t fl, fu, ta, co, fo, en = 0, cm = 0; i += 2;
+        uint32_t fl, fu, ta, co, fo, en = 0, cm = 0, in = 0, de = 0; i += 2;
         if (!lnum(s, n, &i, &fl) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fu) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &ta) || i >= n || s[i++] != ' '
-            || !lnum(s, n, &i, &co) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fo) || (v7 && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &en) || en > nul)) || (v9 && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &cm) || cm > d->ncom)) || i >= n || s[i++] != '\n') { if (ul) hj_free(ul); dc_libera(d); return -2; }
+            || !lnum(s, n, &i, &co) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fo) || (v7 && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &en) || en > nul)) || (v9 && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &cm) || cm > d->ncom))
+            || (vA && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &in) || in > d->nrev || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &de) || de > d->nrev)) || i >= n || s[i++] != '\n') { if (ul) hj_free(ul); dc_libera(d); return -2; }
         if (fl > DCF_MARCAS || fu >= DCL_N || ta > DC_TAM_MAX || (ta && ta < DC_TAM_MIN) || co > 0x01FFFFFFu || (co && co < 0x01000000u) || fo > 0x01FFFFFFu || (fo && fo < 0x01000000u) || d->nat >= DC_MAXATR) { if (ul) hj_free(ul); dc_libera(d); return -2; }
         if (d->nat == d->capat) {
             uint32_t nc = d->capat ? d->capat * 2 : 16; if (nc > DC_MAXATR) nc = DC_MAXATR;
@@ -1688,7 +1741,7 @@ static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
             if (d->at) { dm(x, d->at, d->nat * (uint32_t)sizeof *x); hj_free(d->at); }
             d->at = x; d->capat = nc;
         }
-        struct dc_atr *x = &d->at[d->nat++]; x->fl = (uint8_t)fl; x->fuente = (uint8_t)fu; x->tam = (uint16_t)ta; x->color = co; x->fondo = fo; x->enl = en ? ul[en] : 0; x->com = (uint16_t)cm;   /* SOMA_934 */
+        struct dc_atr *x = &d->at[d->nat++]; x->fl = (uint8_t)fl; x->fuente = (uint8_t)fu; x->tam = (uint16_t)ta; x->color = co; x->fondo = fo; x->enl = en ? ul[en] : 0; x->com = (uint16_t)cm; x->ins = (uint16_t)in; x->del = (uint16_t)de;   /* SOMA_934; SOMA_1060 */
     }
     if (ul) hj_free(ul);
     while (i < n) {
@@ -1741,6 +1794,11 @@ static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
                 for (int z = 0; z < 4; z++) if (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &v[z])) { dc_libera(d); return -2; }
                 if (!v[0] || v[0] > d->ntb || v[1] > 65535u || v[2] >= DC_MAXCOL || (v[3] && (v[3] < 0x01000000u || v[3] > 0x01FFFFFFu)) || i >= n || s[i] != '\n') { dc_libera(d); return -2; }
                 i++; p = &d->p[d->np - 1]; p->tabla = (uint16_t)v[0]; p->fila = (uint16_t)v[1]; p->col = (uint8_t)v[2]; p->fondo = v[3];
+            }
+            if (vA && i + 1 < n && s[i] == 'K' && s[i + 1] == ' ') {     /* SOMA_1060_CAMBIOS: su fin, insertado o borrado */
+                uint32_t mi, md; i += 2;
+                if (!lnum(s, n, &i, &mi) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &md) || mi > d->nrev || md > d->nrev || !(mi | md) || i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+                p = &d->p[d->np - 1]; p->mins = (uint16_t)mi; p->mdel = (uint16_t)md;
             }
             continue;
         }
@@ -2123,3 +2181,4 @@ uint32_t dc_a_markdown(const struct dc_doc *d, char *o, uint32_t cap)
     if (cap) o[k < cap ? k : cap - 1] = 0;
     return k < cap ? k : cap - 1;
 }
+#include "doc_cambios.inc"                                         /* SOMA_1060_CAMBIOS: el control de cambios */

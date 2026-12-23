@@ -156,6 +156,14 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 - **Cómo se ha comprobado**: en QEMU, de principio a fin con Claude contestando como modelo por la red: escribiendo en Notas a la vez, minimizando, negando un pago y cerrando a mitad. Y `navegador modos`, 15 de 15. Falta usarlo con Seppia y en tu equipo.
 - Detalle: `docs/PARCHE_1025_MODOS.md`.
 
+<!-- SOMA_1060_CAMBIOS -->
+### Control de cambios en el Procesador de textos, compatible con Word y LibreOffice (1060)
+- Botón **Cambios** (o Ctrl+Mayús+E): desde ahí, lo que se escribe sale subrayado y lo que se borra, tachado, en el color de quien lo hizo y con una raya en el margen.
+- Una barra para ir de un cambio a otro y aceptarlos o rechazarlos, de uno en uno o todos, que dice de quién es cada uno y cuándo se hizo. También en el botón derecho y con `textos cambios`.
+- Van y vienen en `.docx` y `.odt`, incluidos los fines de párrafo y lo que insertó una persona y borró otra. El PDF, Markdown, HTML, LaTeX y el texto salen como queda al aceptarlos.
+- Lo borrado no cuenta como palabra, no se busca, no se revisa la ortografía, no se copia y no llega a la IA.
+- Detalle: `docs/PARCHE_1060_CAMBIOS.md`.
+
 <!-- SOMA_1024_AGENTE -->
 ### SOMA ya sabe manejar una web a partir de una orden, por ahora en el banco de pruebas (1024)
 - **No cambia nada de lo que ves todavía**: la ventana con los modos asistido y autónomo llega en el siguiente parche.

@@ -11,6 +11,9 @@
 #include "sandbox.h"
 #endif
 #include "acceso.h"
+#ifndef WEB_HOST_TEST
+#include "hora.h"                                                   /* SOMA_1060_CAMBIOS: cuando se hizo cada cambio */
+#endif
 
 
 #define NPASOS 60
@@ -259,9 +262,20 @@ int doc_abre(const char *ruta, char *msg, uint32_t cap)
     g_doc[i] = a; g_actual = i; ++g_ver;
     return i;
 }
+static int guarda(struct dc_doc *d, int i, const char *ruta, char *msg, uint32_t cap);
+/* SOMA_1060_CAMBIOS: Word, LibreOffice y SOMA guardan los cambios marcados; lo demas (PDF, HTML, LaTeX, Markdown, texto) sale como queda al aceptarlos */
 int doc_guarda(int i, const char *ruta, char *msg, uint32_t cap)
 {
-    struct dc_doc *d = doc_doc(i); if (cap) msg[0] = 0;
+    struct dc_doc *d = doc_doc(i), z; const char *r = ruta && ruta[0] ? ruta : d ? g_doc[i]->ruta : "";
+    if (!d || !dc_cam_hay(d) || termina(r, ".docx") || termina(r, ".docm") || termina(r, ".odt") || termina(r, ".sdoc")) return guarda(d, i, ruta, msg, cap);
+    if (dc_final(&z, d)) { cpy(msg, cap, "Sin memoria para escribir el archivo."); return -2; }
+    int e = guarda(&z, i, ruta, msg, cap); dc_libera(&z);
+    if (!e) { uint32_t p = sl(msg); put(msg, cap, &p, " (con los cambios aceptados; para conservarlos marcados, .docx u .odt)"); }
+    return e;
+}
+static int guarda(struct dc_doc *d, int i, const char *ruta, char *msg, uint32_t cap)
+{
+    if (cap) msg[0] = 0;
     if (!d) { cpy(msg, cap, "No hay ning\303\272n documento abierto."); return -1; }
     const char *dst = ruta && ruta[0] ? ruta : g_doc[i]->ruta;
     int f = formato_guardar(dst);
@@ -364,9 +378,34 @@ static void empuja(struct paso *p, int *n, const struct dc_doc *d)
     if (dc_copia(&p[*n].d, d)) return;
     p[*n].bytes = b; ++*n;
 }
+/* SOMA_1060_CAMBIOS: con que se marca lo que se edite desde ahora: quien usa SOMA y la hora, en tramos de diez minutos (una revision por tramo) */
+void doc_fecha(char *o)
+{
+#ifdef WEB_HOST_TEST
+    uint32_t v[6] = { 2026, 12, 23, 17, 5, 0 };                      /* (las pruebas del anfitrion: una fecha fija) */
+#else
+    struct rtc_time t; hora_utc(&t); uint32_t v[6] = { t.year, t.month, t.day, t.hour, t.min, t.sec };
+#endif
+    int an[6] = { 4, 2, 2, 2, 2, 2 }; const char sep[6] = { '-', '-', 'T', ':', ':', 'Z' };
+    int k = 0; for (int i = 0; i < 6; i++) { for (int q = an[i] - 1; q >= 0; q--) { uint32_t d = v[i]; for (int z = 0; z < q; z++) d /= 10; o[k++] = (char)('0' + d % 10); } o[k++] = sep[i]; }
+    o[k] = 0;
+}
+static void rastrea(struct dc_doc *d)
+{
+    d->rastreo = 0; if (!d->marcar) return;
+    char f[24]; doc_fecha(f);
+    for (uint32_t k = d->nrev; k-- > 0; ) if (!d->rev[k].autor[0]) { int m = 1; for (int q = 0; q < 15; q++) if (d->rev[k].fecha[q] != f[q]) m = 0; if (m) { d->rastreo = (uint16_t)(k + 1); return; } break; }
+    int r = dc_rev_nueva(d, "", f); if (r >= 0) d->rastreo = (uint16_t)(r + 1);
+}
+void doc_marca(int i, int on)
+{
+    struct doc_abierto *a = i >= 0 && i < DOC_ABIERTOS ? g_doc[i] : 0; if (!a || a->d.marcar == !!on) return;
+    a->d.marcar = (uint8_t)!!on; rastrea(&a->d); a->ult_tipo = 0; ++a->version; ++g_ver;
+}
 void doc_paso(int i, int tipo)
 {
     struct doc_abierto *a = i >= 0 && i < DOC_ABIERTOS ? g_doc[i] : 0; if (!a) return;
+    rastrea(&a->d);                                                   /* SOMA_1060_CAMBIOS */
     if (tipo && tipo == a->ult_tipo && a->ult_ver == a->version && a->nd) { a->ult_ver = a->version + 1; return; }   /* sigue la misma racha (p. ej. escribir) */
     empuja(a->des, &a->nd, &a->d);
     pasos_libera(a->reh, &a->nr);
@@ -375,9 +414,10 @@ void doc_paso(int i, int tipo)
 static int cambia(int i, struct paso *de, int *nde, struct paso *a, int *na)
 {
     struct doc_abierto *x = i >= 0 && i < DOC_ABIERTOS ? g_doc[i] : 0; if (!x || !*nde) return 0;
-    empuja(a, na, &x->d);
+    empuja(a, na, &x->d); uint8_t marcar = x->d.marcar;
     dc_libera(&x->d);
     x->d = de[*nde - 1].d; --*nde;                                   /* el paso pasa a ser el documento (sin copiar) */
+    x->d.marcar = marcar; rastrea(&x->d);                            /* SOMA_1060: deshacer no enciende ni apaga el marcar */
     x->version++; x->ult_tipo = 0; ++g_ver;
     return 1;
 }
@@ -387,8 +427,10 @@ int doc_puede(int i, int rehacer) { struct doc_abierto *x = i >= 0 && i < DOC_AB
 char *doc_markdown(int i, uint32_t *n)
 {
     struct dc_doc *d = doc_doc(i); *n = 0; if (!d) return 0;
+    struct dc_doc z; int fin = dc_cam_hay(d); if (fin) { if (dc_final(&z, d)) return 0; d = &z; }   /* SOMA_1060: sin lo borrado */
     uint32_t c = dc_serializa_tam(d) * 2 + 256; char *b = (char *)kmalloc(c);
     if (b) *n = dc_a_markdown(d, b, c);
+    if (fin) dc_libera(&z);
     return b;
 }
 
@@ -411,7 +453,8 @@ static const char *AYUDA =
     "  textos vinculos               los vinculos (con textos escribe: [texto](https://...))\n"   /* SOMA_455_VINCULOS */
     "  textos indice [n]             el indice de los titulos (delante del parrafo n; si ya hay uno, lo actualiza)\n"   /* SOMA_456_INDICE */
     "  textos nota <n> <texto>       una nota al pie al final del parrafo n (con textos escribe: texto[^1] y [^1]: la nota)\n"   /* SOMA_459_NOTAS */
-    "  textos comentarios            los comentarios del documento (con su texto y su autor)\n";   /* SOMA_934_COMENTARIOS */
+    "  textos comentarios            los comentarios del documento (con su texto y su autor)\n"
+    "  textos cambios [marcar si|no] | cambios aceptar|rechazar [n]   control de cambios (sin n, todos)\n";   /* SOMA_1060_CAMBIOS */   /* SOMA_934_COMENTARIOS */
 static const char *ruta_entera(const char *r, char *b, uint32_t cap)
 {
     if (!*r || *r == '/') return r;
@@ -444,7 +487,8 @@ static void ver(const struct dc_doc *d, uint32_t a, uint32_t b, char *out, uint3
     char *tmp = (char *)kmalloc(DC_MAXN * 2 + 64); if (!tmp) return;
     for (uint32_t i = a; i <= b && i < d->np; ++i) {
         struct dc_doc uno = *d; uno.p = (struct dc_par *)&d->p[i]; uno.np = 1; uno.cap = 1;   /* SOMA_431_FORMATO: con la tabla de atributos */
-        uint32_t k = dc_a_markdown(&uno, tmp, DC_MAXN * 2 + 64);
+        struct dc_par vf; int sin = dc_par_final(&vf, d, i); if (sin) uno.p = &vf;   /* SOMA_1060_CAMBIOS: sin lo borrado */
+        uint32_t k = dc_a_markdown(&uno, tmp, DC_MAXN * 2 + 64); if (sin) dc_par_suelta(&vf);
         while (k && (tmp[k - 1] == '\n')) tmp[--k] = 0;
         if (k > 600) { tmp[600] = 0; cpy(tmp + 597, 4, "\342\200\246"); }
         putn(out, max, p, (int64_t)i + 1); put(out, max, p, d->p[i].alin == DCA_CENTRO ? " [centro] " : d->p[i].alin == DCA_DER ? " [derecha] " : d->p[i].alin == DCA_JUST ? " [justificado] " : " ");
@@ -592,6 +636,35 @@ int doc_cmd(const char *args, char *out, uint32_t max)
         }
         uint32_t nn = x.np; dc_libera(&x); doc_toca(i);
         put(out, max, &p, cambiar ? "Cambiado (" : "Insertado ("); putn(out, max, &p, nn); put(out, max, &p, nn == 1 ? " p\303\241rrafo).\n" : " p\303\241rrafos).\n");
+        return 1;
+    }
+    if ((r = palabra(args, "cambios"))) {                               /* SOMA_1060_CAMBIOS */
+        const char *q; int ac = -1;
+        if ((q = palabra(r, "marcar"))) { int on = !(palabra(q, "no") || palabra(q, "off")); doc_marca(i, on); put(out, max, &p, on ? "Se marca lo que se cambie desde ahora.\n" : "Ya no se marca lo que se cambie (lo marcado sigue ah\303\255).\n"); return 1; }
+        if ((q = palabra(r, "aceptar")) || (q = palabra(r, "acepta"))) ac = 1; else if ((q = palabra(r, "rechazar")) || (q = palabra(r, "rechaza"))) ac = 0;
+        struct dc_cam c; struct dc_pos x = { 0, 0 }; uint32_t k = 0, cual = 0;
+        if (ac >= 0) {
+            while (*q == ' ') q++;
+            while (*q >= '0' && *q <= '9' && cual < 100000) cual = cual * 10 + (uint32_t)(*q++ - '0');
+            if (!dc_cam_hay(d)) { put(out, max, &p, "No hay cambios marcados.\n"); return 1; }
+            uint32_t n = dc_cam_cuantos(d);
+            if (cual > n) { put(out, max, &p, "Solo hay "); putn(out, max, &p, n); put(out, max, &p, " (textos cambios los lista).\n"); return 1; }
+            struct dc_pos a0 = { 0, 0 }, b0 = dc_fin(d);
+            if (cual) { while (k < cual && dc_cam_sig(d, x, &c)) { k++; x = c.b; } a0 = c.a; b0 = c.b; }
+            doc_paso(i, 0); (void)dc_cam_resuelve(d, a0, b0, ac); doc_toca(i);
+            put(out, max, &p, ac ? "Aceptado" : "Rechazado"); if (!cual) { put(out, max, &p, "s los "); putn(out, max, &p, n); } put(out, max, &p, " (textos deshacer lo recupera).\n"); return 1;
+        }
+        put(out, max, &p, d->marcar ? "Marcando los cambios.\n" : "Sin marcar los cambios (textos cambios marcar si).\n");
+        while (dc_cam_sig(d, x, &c) && p + 400 < max) {
+            const struct dc_rev *v = &d->rev[(c.del ? c.del : c.ins) - 1];
+            put(out, max, &p, "["); putn(out, max, &p, ++k); put(out, max, &p, "] (p\303\241rrafo "); putn(out, max, &p, (int64_t)c.a.p + 1); put(out, max, &p, c.del ? ") borrado \"" : ") insertado \"");
+            for (uint32_t w = c.a.p, m = 0; w <= c.b.p && w < d->np && m < 160; w++) for (uint32_t o = w == c.a.p ? c.a.o : 0; o < (w == c.b.p ? c.b.o : d->p[w].n); o++) { if (m++ >= 160 && ((uint8_t)d->p[w].t[o] & 0xC0) != 0x80) { put(out, max, &p, "..."); break; } char ch[2] = { d->p[w].t[o], 0 }; put(out, max, &p, ch); }
+            if (c.b.p > c.a.p) put(out, max, &p, "\302\266");
+            put(out, max, &p, "\" \342\200\224 "); put(out, max, &p, v->autor[0] ? v->autor : "t\303\272"); if (v->fecha[0]) { put(out, max, &p, ", "); put(out, max, &p, v->fecha); } put(out, max, &p, "\n");
+            if (dc_pos_cmp(c.b, x) <= 0) break;
+            x = c.b;
+        }
+        if (!k) put(out, max, &p, "No hay cambios marcados.\n");
         return 1;
     }
     if (palabra(args, "comentarios")) {                                 /* SOMA_934_COMENTARIOS: la lista (se ponen en la ventana) */
