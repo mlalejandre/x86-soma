@@ -733,6 +733,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`J_AGENTE`, `ag_op`) y el escritorio pinta. Lo que haga la persona entra por `q_push` (y para al agente); lo que haga el
   programa por su cuenta, por `q_mete`. Ninguna orden de consola puede dar un permiso ni pasar a autónomo: las órdenes también
   las escribe un modelo. En QEMU, `navegador modos`; para contestar a mano por el modelo, `tools/banco_web/modelo_a_mano.py`.  <!-- SOMA_1025_MODOS -->
+- **1026** el campo del panel de SOMA en el navegador es un `struct tfield` (`ia_campo`): las teclas del campo se atienden antes que
+  los atajos del navegador. En `browser_handle_key`, una flecha y un Ctrl+letra pueden dar el mismo código (la derecha y Ctrl+F
+  son 6): se distinguen con `keyboard_last_mods() & 4`. El dictado con botón es `gui_dictado_alterna` (gui_voz.c).  <!-- SOMA_1026_PANEL -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

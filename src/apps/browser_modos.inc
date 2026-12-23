@@ -16,16 +16,18 @@ enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_I
 struct ag {
     struct na_vista v, w;                                          /* lo que vio el modelo; lo que hay ahora */
     char lista[AG_LISTA], texto[AG_TEXTO], pet[AG_PET], resp[6000], hist[6000], lin[1400], des[700], mot[300], aviso[400], err[200];
-    char encargo[300], url[WH_URL], url0[WH_URL], tit[160];
+    char encargo[600], url[WH_URL], url0[WH_URL], tit[160];
     struct na_accion a; int modo, i, riesgo, fallo; uint32_t toca;
 };
 static int s_ag_modo;                                              /* NA_MANUAL, NA_ASISTIDO, NA_AUTONOMO: el elegido en el panel */
 static volatile int s_ag_on, s_ag_para, s_ag_resp;                 /* AG_*; la persona ha dicho "parar"; 1 si/seguir, 2 no */
 static volatile uint32_t s_ag_toca; static int s_ag_paso;
-static char s_ag_txt[700], s_ag_mot[300], s_ag_dice[300];          /* la tarjeta; lo que contesta a una pregunta */
+static char s_ag_txt[700], s_ag_mot[300], s_ag_dice[600];          /* la tarjeta; lo que contesta a una pregunta */
 static struct { volatile uint32_t seq, hecho; volatile int r; int op, x, y, n; const char *s; struct ag *g; } s_ago;
 
 /* SOMA maneja la pagina ahora mismo: el raton de la persona no le llega a la pagina (si no, los dos punteros se pelean por :hover) */
+static int ag_activo(void) { return s_ag_on != AG_NO; }
+static int ag_pide(void) { return s_ag_on >= AG_PERMISO; }      /* espera a la persona */
 static int ag_lleva(void) { return s_ag_on == AG_PIENSA || s_ag_on == AG_HACE; }
 /* SOMA_1025_MODOS: el puntero de SOMA: solo existe en la pagina (coordenadas de la vista) y no tiene nada que ver con el del sistema */
 static int s_pu_x = -1, s_pu_y, s_pu_x0, s_pu_y0; static uint64_t s_pu_ms, s_pu_clic; static uint32_t s_pu_dur;
@@ -231,7 +233,7 @@ static int ag_navega(struct ag *g)
         if (g->a.que == NA_FIN) { ag_anota(g, g->a.texto[0] ? g->a.texto : "Hecho."); return 1; }
         if (g->a.que == NA_PREGUNTA) {
             ag_anota(g, g->a.texto); s_ia_foco = 1; int r = ag_espera(AG_PREGUNTA, g->a.texto, 0); if (!r) return 0;
-            g->toca = s_ag_toca; static char d[300]; hist_toma(); wu_copy(d, s_ag_dice, sizeof d); hist_suelta();
+            g->toca = s_ag_toca; static char d[600]; hist_toma(); wu_copy(d, s_ag_dice, sizeof d); hist_suelta();
             ag_h(g, paso, g->des, " -> La persona contesta: ", d); ag_anota(g, d); continue;
         }
         static char dice[700]; na_describe(&g->a, &g->v, dice, sizeof dice);

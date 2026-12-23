@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1026_PANEL -->
+### SOMA tiene su botón en la barra del navegador, y lo que le escribes se edita como cualquier texto (1026)
+- **Botón nuevo en la barra**, a la derecha de la dirección: abre el panel con los modos Manual, Asistido y Autónomo, igual que Ctrl+Mayús+A. Se pone ámbar mientras SOMA navega y parpadea un punto cuando te necesita.
+- **Lo que escribes en el panel** ya es un campo de verdad: el cursor va donde pulsas, se selecciona arrastrando o con doble clic, valen Mayús + flechas, Inicio, Fin, Supr, Ctrl+A, copiar, cortar y pegar. Crece hasta cinco renglones; Mayús+Intro hace renglón nuevo.
+- **Dictar con un clic**: el micrófono del campo empieza a grabar y otro clic acaba; el texto aparece en el campo. Mantener Alt sigue valiendo.
+- **Botón de enviar**, para quien no usa Intro.
+- **Arreglo de paso**: en el navegador, la flecha derecha abría «Buscar» en vez de mover el cursor, también dentro de los campos de las webs.
+- **Cómo se ha comprobado**: usándolo con el ratón en QEMU y `navegador modos` (19 de 19). El dictado con el botón no lo he podido probar con un micrófono de verdad: en QEMU no hay; sí que el texto dictado entra en el campo.
+- Detalle: `docs/PARCHE_1026_PANEL.md`.
+
 <!-- SOMA_1025_MODOS -->
 ### El navegador con tres modos: manual, asistido y autónomo, y un segundo puntero para SOMA (1025)
 - **Dónde**: Ctrl+Mayús+A en el navegador. Arriba del panel se elige **Manual**, **Asistido** o **Autónomo**; abajo se escribe qué quieres hacer.

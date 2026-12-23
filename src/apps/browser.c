@@ -13,6 +13,7 @@
 #include "llavero.h"
 #include "gestor_desc.h"                                /* SOMA_825_DESCARGAS */
 #include "pdfw.h"                                       /* SOMA_826_PDF */
+#include "textfield.h"
 #include "nav_agente.h"                                 /* SOMA_1025_MODOS */
 #include "llm.h"                                        /* SOMA_828_IA */
 #include "hora.h"
@@ -194,10 +195,11 @@ static char s_con_in[512]; static int s_con_len;
 /* SOMA_828_IA: "Preguntar a SOMA" sobre la pagina: un panel a la derecha (Ctrl+Mayus+A) */
 #define IA_W 380
 #define IA_N 10
-struct ia_ent { char q[300]; char r[4000]; int estado; };            /* estado: 0 pensando, 1 contestada, 2 error */
+struct ia_ent { char q[600]; char r[4000]; int estado; };            /* estado: 0 pensando, 1 contestada, 2 error */
 static struct ia_ent s_ia[IA_N]; static int s_ia_n; static volatile int s_ia_ocupado;
 static int s_ia_open, s_ia_foco; static uint32_t s_ia_gen;
-static char s_ia_in[300]; static int s_ia_len;
+static char s_ia_in[600]; static struct tfield s_ia_tf; static int s_ia_bx[2][2];   /* SOMA_1026_PANEL: un campo de verdad (cursor, seleccion, portapapeles); bx: donde estan el microfono y enviar */
+int gui_dictado_estado(void); int gui_dictado_alterna(void);
 int (*browser_ia_modelo)(const char *sistema, const char *peticion, char *resp, uint32_t cap);   /* las pruebas ponen uno falso */
 static int64_t s_dl_desde = -1;                                   /* SOMA_825_DESCARGAS: se abrio el navegador (UTC); el boton, con descargas de despues */
 static int s_dl_hay, s_dl_abierto; static uint32_t s_dl_ver; static uint64_t s_dl_auto_ms; static uint32_t s_dl_ult_id;
@@ -816,7 +818,7 @@ static void hist_apunta(struct wpage *p)                         /* hilo trabaja
 
 /* ------------------------------------------------------------ cola de trabajos */
 static void start_worker(void);
-static void ag_persona(int tipo, int c); static int ag_lleva(void); static void ag_trabaja(struct wpage *p, uint32_t seq); static void ag_parar(void); static int ag_escrito(const char *t); static int s_ag_modo;   /* SOMA_1025_MODOS */
+static void ag_persona(int tipo, int c); static int ag_lleva(void); static void ag_trabaja(struct wpage *p, uint32_t seq); static void ag_parar(void); static int ag_escrito(const char *t); static int s_ag_modo; static int ag_activo(void); static int ag_pide(void);   /* SOMA_1025_MODOS */
 static int q_mete(int type, int a, int b, int c, const char *s)
 {
     start_worker();
@@ -1169,7 +1171,7 @@ static void con_ejecuta(struct wpage *p, const char *code)          /* hilo trab
     con_pon(9, o[0] ? o : "undefined");
 }
 /* SOMA_828_IA: la pregunta, en un hilo propio (el modelo tarda): el trabajador saca el texto de la pagina y lanza el hilo */
-struct ia_pet { int i; char q[300]; char tit[160]; char url[300]; char texto[24 * 1024]; };
+struct ia_pet { int i; char q[600]; char tit[160]; char url[300]; char texto[24 * 1024]; };
 static const char IA_SISTEMA[] =
     "Eres SOMA, el asistente del sistema operativo SOMA. La persona esta leyendo una pagina web en el navegador y te pregunta sobre "
     "ella. Contesta en espanol, claro y breve (como mucho unos 12 renglones), basandote en el texto de la pagina que se te da. Si la "
@@ -1713,7 +1715,7 @@ static void ensure_init(void)
 
 static int s_font;
 static int s_hover_ui = -1;        /* elemento de la interfaz bajo el puntero: 0..3 botones, 4 ir, 10+i pestana, 30+i cierre de pestana, 50 nueva pestana */
-struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w, mb_y, dl_x; };   /* dl_x: SOMA_825, el boton de descargas (0 = no hay) */   /* mb_y: SOMA_821, la barra de marcadores (0 = no hay) */
+struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w, mb_y, dl_x, ia_x; };   /* ia_x: SOMA_1026, el boton de SOMA (0 = no cabe) */   /* dl_x: SOMA_825, el boton de descargas (0 = no hay) */   /* mb_y: SOMA_821, la barra de marcadores (0 = no hay) */
 #define MB_H 30
 static void sug_render(const struct geo *g);                     /* SOMA_820_HISTORIAL */
 static void ico_estrella(int x, int cy, uint32_t col, int llena); /* SOMA_821_MARCADORES */
@@ -1744,6 +1746,7 @@ static int ia_tecla(int k, const char *u, int un);
 static void ia_render(const struct geo *g, int wx, int ww);
 static uint32_t pu_firma(void); static void pu_pinta(const struct geo *g);   /* SOMA_1025_MODOS */
 static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww);
+static void ia_boton(const struct geo *g, int ny); static struct tfield *ia_campo(void); static void ia_raton(int mx, int my, int held);   /* SOMA_1026_PANEL */
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -1754,6 +1757,7 @@ static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
     g->ub_x = wx + 10 + 4 * NAVSTEP + 2; g->ub_w = (wx + ww - 10) - g->ub_x; if (g->ub_w < 60) g->ub_w = 60;
     if (s_con_open && g->vh > CON_H + 80) g->vh -= CON_H;
     if (s_ia_open && g->vw > IA_W + 320) g->vw -= IA_W;              /* SOMA_828_IA: el panel, a la derecha de la pagina */           /* SOMA_827_CONSOLA: debajo de la pagina, encima de la linea de estado */
+    g->ia_x = 0; if (g->ub_w > 240) { g->ub_w -= NAVSTEP + 4; g->ia_x = g->ub_x + g->ub_w + 6; }   /* SOMA_1026_PANEL: a la derecha del todo */
     g->dl_x = 0; if (s_dl_hay && g->ub_w > 200) { g->ub_w -= NAVSTEP + 4; g->dl_x = g->ub_x + g->ub_w + 6; }   /* SOMA_825: sitio para su boton */
 }
 #define PRIV_W 100                                                /* SOMA_831_PRIVADO: la pastilla "Privado" */
@@ -2261,6 +2265,7 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_vid_on);
 #endif
     MIX(pu_firma());                                                 /* SOMA_1025_MODOS */
+    if (s_ia_open) { MIX(gui_dictado_estado()); if (gui_dictado_estado() == 1) MIX(web_now_ms() / 400); } if (ag_pide()) MIX(web_now_ms() / 500);   /* SOMA_1026_PANEL */
     MIX(s_ia_open); MIX(s_ia_foco); MIX(s_ia_gen); MIX(s_ia_ocupado); if (s_ia_open && s_ia_foco) MIX(web_now_ms() / 500);   /* SOMA_828_IA */
     if (s_dl_abierto && s_dl_auto_ms) MIX((web_now_ms() - s_dl_auto_ms) / 4000);
     {
@@ -2500,6 +2505,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         ico_back(gx + 12, gy + 12, 0xFFFFFFFFu, 1);
     }
     dl_boton(&g, ny);                                                     /* SOMA_825_DESCARGAS */
+    ia_boton(&g, ny);                                                     /* SOMA_1026_PANEL */
     fb_fill_rect((uint32_t)g.vx, (uint32_t)(g.vy - 2), (uint32_t)g.vw, 2, 0x00141926);
     if (busy) { int pw = (g.vw * (p->progress < 5 ? 5 : p->progress > 100 ? 100 : p->progress)) / 100; fb_fill_rect((uint32_t)g.vx, (uint32_t)(g.vy - 2), (uint32_t)pw, 2, C_CYA); }
 
@@ -2606,7 +2612,7 @@ tras_pagina:
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, STAT_H, C_BG);
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, 1, 0x00141926);
     {
-        const char *st = s_hover_href[0] ? s_hover_href : wv_estado() ? wv_estado() : p->status; uint32_t col = s_hover_href[0] ? C_DIM : p->status_kind == WPS_ERR ? C_AMB : p->status_kind == WPS_BUSY ? C_CYA : 0x0064748B;   /* SOMA_733: la barra de una descarga dice "Descarga" */
+        const char *st = s_hover_ui == 8 ? "SOMA: pregunta sobre la p\303\241gina o p\303\255dele que navegue por ti (Ctrl+May\303\272s+A)" : s_hover_href[0] ? s_hover_href : wv_estado() ? wv_estado() : p->status; uint32_t col = s_hover_ui == 8 || s_hover_href[0] ? C_DIM : p->status_kind == WPS_ERR ? C_AMB : p->status_kind == WPS_BUSY ? C_CYA : 0x0064748B;   /* SOMA_733: la barra de una descarga dice "Descarga" */
         fb_set_clip(wx, g.stat_y, ww, STAT_H);
         int n = fit(st, ww - 110, 12, 0); tx(wx + 12, g.stat_y + 4, st, n, 12, col, 0);
         if (s_zoom != 100) {                                          /* SOMA_532_ZOOM: el zoom, a la derecha (resaltado un momento al cambiarlo) */
@@ -2813,6 +2819,7 @@ void browser_zoom(int dir)
 #endif
 }
 int browser_zoom_actual(void) { return s_zoom; }
+extern int keyboard_last_mods(void);                            /* bit 4: era una flecha, Inicio, Fin, Supr o Re/AvPag */
 void browser_handle_key(char c)
 {
     ensure_init(); if (!s_pg) return;
@@ -2833,13 +2840,18 @@ void browser_handle_key(char c)
         memcpy(u, s_u8, (uint32_t)s_u8n); un = s_u8n; u[un] = 0; s_u8n = 0; k = 0x100;
     } else if (k >= 32 && k != 127) { u[0] = c; u[1] = 0; un = 1; }
     else u[0] = 0;
+    if (s_ia_open && s_ia_foco && !s_cm_open) {                           /* SOMA_1026_PANEL: en el campo del panel, las flechas, Inicio, Fin y Supr son suyas (antes la flecha derecha abria Buscar) */
+        int md = keyboard_last_mods(), esp = md & 4, ctrl = keyboard_ctrl_held(), sh = keyboard_shift_held();
+        int suya = esp || k == 27 || k == 127 || ((k >= 32 || k == 8 || k == 10 || k == 13) && !ctrl) || (k == 1 && ctrl && !sh);
+        if (suya && ia_tecla(k, u, un)) return;
+    }
     /* atajos globales */
     {   /* SOMA_486_HZ_WEB: Alt+Izquierda / Alt+Derecha: atras y adelante, como en todos los navegadores */
         int ad = 0, ao = 0; uint32_t aq = 0; console_ptt_state(&ad, &ao, &aq);
         if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
     }
     if (k == 12 && !keyboard_shift_held()) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }   /* SOMA_829: Ctrl+Mayus+L es el modo lectura */
-    if (k == 6) { if (!s_find_open) { s_find_len = 0; s_find[0] = 0; s_find_total = -1; } s_find_open = 1; s_url_focus = 0; return; }   /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo); SOMA_830: empieza vacia */
+    if (k == 6 && !(keyboard_last_mods() & 4)) { if (!s_find_open) { s_find_len = 0; s_find[0] = 0; s_find_total = -1; } s_find_open = 1; s_url_focus = 0; return; }   /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo); SOMA_830: empieza vacia; SOMA_1026: la flecha derecha tambien da 6 y abria Buscar */
     if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
     if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
     if (k == 20 && keyboard_shift_held()) { q_push(J_REABRE, 0, 0, 0, 0); return; }   /* SOMA_822: Ctrl+Mayus+T */
@@ -2859,7 +2871,6 @@ void browser_handle_key(char c)
     if ((k == 10 || k == 'j' || k == 'J') && keyboard_ctrl_held() && keyboard_shift_held()) { con_alterna(); return; }   /* SOMA_827: Ctrl+Mayus+J */
     if ((k == 1 || k == 'a' || k == 'A') && keyboard_ctrl_held() && keyboard_shift_held()) { ia_alterna(); return; }   /* SOMA_828: Ctrl+Mayus+A */
     if ((k == 12 || k == 'l' || k == 'L') && keyboard_ctrl_held() && keyboard_shift_held()) { lec_alterna(); return; }   /* SOMA_829: Ctrl+Mayus+L */
-    if (s_ia_open && s_ia_foco && ia_tecla(k, u, un)) return;
     if (s_con_open && s_con_foco && con_tecla(k, u, un)) return;
     if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
     if ((k == 14 || k == 'n' || k == 'N') && keyboard_ctrl_held() && keyboard_shift_held()) { q_push(J_PRIVADO, !s_priv, 0, 0, 0); return; }   /* SOMA_831_PRIVADO: Ctrl+Mayus+N */
@@ -2887,7 +2898,6 @@ void browser_handle_key(char c)
     {   /* SOMA_819_CAMPOS: Mayus (bit 0) y Ctrl (bit 1), como los recibe wp_key: Mayus + flechas selecciona en el campo */
         int mods = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0);
         /* SOMA_969_EDITAR: Ctrl+B llega como 2, igual que la flecha izquierda; keyboard_last_mods dice si era una flecha. A la pagina le llega la letra */
-        extern int keyboard_last_mods(void);
         if ((mods & 2) && k >= 1 && k <= 26 && k != 8 && k != 9 && k != 10 && k != 13 && !(keyboard_last_mods() & 4)) { u[0] = (char)('a' + k - 1); u[1] = 0; k = u[0]; }
         if (k == 0x100) { q_push(J_KEY, 0x100, 0, mods, u); return; }
         q_push(J_KEY, k, 0, mods, u);
@@ -2917,6 +2927,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     if (pk_click(mx, my, wx, wy, ww, wh)) return 0;                      /* SOMA_823_SUBIR: el selector de archivos es modal */
     if (cl_click(&g, mx, my)) return 0;                                  /* SOMA_824_CLAVES */
     if (dl_clic(&g, mx, my, 0)) return 0;                                /* SOMA_825_DESCARGAS: su boton y su panel */
+    if (g.ia_x && in_r(mx, my, g.ia_x, g.nav_y + (NAV_H - NAVB) / 2, NAVB, NAVB)) { ia_alterna(); return 0; }   /* SOMA_1026_PANEL: lo mismo que Ctrl+Mayus+A */
     if (con_clic(&g, mx, my)) return 0;                                  /* SOMA_827_CONSOLA */
     if (ia_clic(&g, mx, my, wx, ww)) return 0;                           /* SOMA_828_IA */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
@@ -3063,7 +3074,8 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
             else if (in_r(mx, my, g.ub_x, ny, g.ub_w, NAVB)) h = 6;                           /* la barra de direcciones */
         }
         if (h < 0 && g.mb_y && my >= g.mb_y && my < g.mb_y + MB_H) h = mb_clic(&g, mx, my, 2);   /* SOMA_821: resalte en la barra de marcadores */
-        { int d = dl_clic(&g, mx, my, 1); if (d >= 0) h = d; }                                   /* SOMA_825: el boton y el panel de descargas */
+        { int d = dl_clic(&g, mx, my, 1); if (d >= 0) h = d; }
+        if (g.ia_x && in_r(mx, my, g.ia_x, ny, NAVB, NAVB)) h = 8;                                 /* SOMA_1026_PANEL */                                   /* SOMA_825: el boton y el panel de descargas */
         s_hover_ui = held ? -1 : h;
         int f = sug_fila(&g, mx, my);                                     /* SOMA_820_HISTORIAL: resalte en la lista de la barra */
         if (f >= 0) { if (f != s_sug_hl) { s_sug_hl = f; s_sug_gen++; } set_cursor(CURSOR_HAND); return; }
@@ -3075,6 +3087,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         return;
     }
     if (savedlg_active()) { set_cursor(CURSOR_ARROW); return; }
+    if (s_ia_open && (ia_campo()->dragging || tf_hit(ia_campo(), mx, my))) { ia_raton(mx, my, held); return; }   /* SOMA_1026_PANEL: arrastrar selecciona en el campo */
     if (pk_raton(mx, my, wheel, (int)win_x, (int)win_y, (int)win_w, (int)win_h)) return;   /* SOMA_823_SUBIR */
     if (wv_activo()) {                                                    /* SOMA_289_VISOR: rueda, arrastre y resalte, en el visor */
         if (in_r(mx, my, g.vx, g.vy, g.vw, g.vh) || held) { (void)wv_raton(mx, my, g.vx, g.vy, g.vw, g.vh, wheel, held); if (wheel) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; } }
@@ -3153,6 +3166,7 @@ int browser_clip_op(int op)
 {
     ensure_init(); if (!s_pg) return 0;
     s_last_render = web_now_ms(); s152_input_ms = s_last_render;
+    if (s_ia_open && s_ia_foco && !s_url_focus && !s_find_open) { (void)tf_clip(ia_campo(), op); s_ia_gen++; return 1; }   /* SOMA_1026_PANEL */
     if (op == CLIP_OP_COPY || op == CLIP_OP_CUT) {
         if (s_url_focus) {
             clip_set_text(s_url, (uint32_t)s_url_len); clip_toast("Direcci\303\263n copiada");
@@ -4120,13 +4134,61 @@ static int ia_pregunta(const char *q)                              /* 1 = lanzad
     return 1;
 }
 static const char *const IA_RAPIDAS[3][2] = { { "Resumir", "Resume esta p\303\241gina." }, { "Puntos clave", "\302\277Cu\303\241les son los puntos clave de esta p\303\241gina?" }, { "Expl\303\255camelo f\303\241cil", "Expl\303\255came esta p\303\241gina con palabras sencillas." } };
+/* SOMA_1026_PANEL: lo que se escribe en el panel es un campo como los demas del sistema (textfield.c): cursor donde se pulsa, seleccion con el raton
+ * y con Mayus + flechas, doble clic, Ctrl+A, copiar y pegar. Crece hasta cinco renglones. Intro envia; Mayus+Intro, renglon nuevo */
+static struct tfield *ia_campo(void)
+{
+    if (!s_ia_tf.buf) { tf_init(&s_ia_tf, s_ia_in, sizeof s_ia_in, 1); s_ia_tf.bare = 1; s_ia_tf.prop = 1; }
+    return &s_ia_tf;
+}
+static void ia_envia(void)
+{
+    struct tfield *t = ia_campo(); uint32_t n = wu_strlen(s_ia_in); while (n && (s_ia_in[n - 1] == ' ' || s_ia_in[n - 1] == '\n')) n--;
+    if (!n) return;
+    static char q[sizeof s_ia_in]; memcpy(q, s_ia_in, n); q[n] = 0; for (uint32_t i = 0; i < n; i++) if (q[i] == '\n') q[i] = ' ';
+    if (s_ag_modo ? ag_escrito(q) : ia_pregunta(q)) tf_set(t, "");
+}
 static int ia_tecla(int k, const char *u, int un)
 {
-    if (k == 27) { s_ia_foco = 0; s_ia_gen++; return 1; }
-    if (k == 10 || k == 13) { s_ia_in[s_ia_len] = 0; if (s_ag_modo ? ag_escrito(s_ia_in) : ia_pregunta(s_ia_in)) { s_ia_len = 0; s_ia_in[0] = 0; } return 1; }
-    if (k == 8 || k == 127) { if (s_ia_len > 0) { s_ia_len--; while (s_ia_len > 0 && ((uint8_t)s_ia_in[s_ia_len] & 0xC0) == 0x80) s_ia_len--; s_ia_in[s_ia_len] = 0; s_ia_gen++; } return 1; }
-    if (un > 0 && (uint8_t)u[0] >= 32 && s_ia_len + un < (int)sizeof s_ia_in - 1) { memcpy(s_ia_in + s_ia_len, u, (uint32_t)un); s_ia_len += un; s_ia_in[s_ia_len] = 0; s_ia_gen++; return 1; }
-    return 0;
+    struct tfield *t = ia_campo(); int sh = keyboard_shift_held();
+    if (k == 27) { if (gui_dictado_estado() == 1) return 0; s_ia_foco = 0; s_ia_gen++; return 1; }
+    if ((k == 10 || k == 13) && !sh) { ia_envia(); s_ia_gen++; return 1; }
+    if (k == 0x100) { if (un > 0) tf_insert(t, u, (uint32_t)un); s_ia_gen++; return 1; }
+    if (tf_key(t, (char)(k == 13 ? 10 : k), keyboard_ctrl_held(), sh) == TF_NONE) return 0;
+    s_ia_gen++; return 1;
+}
+static void ia_raton(int mx, int my, int held)
+{
+    struct tfield *t = ia_campo(); if (t->dragging && tf_drag(t, mx, my, held)) s_ia_gen++;
+    set_cursor(CURSOR_TEXT); s_last_render = web_now_ms(); if (held) s152_input_ms = s_last_render;
+}
+#define IA_CAMPO_MAX 5
+static int ia_campo_alto(int w) { int n = tf_lines(ia_campo(), w - 24 - 76); if (n < 1) n = 1; if (n > IA_CAMPO_MAX) n = IA_CAMPO_MAX; return n * tf_line_h() + 13; }
+static int ia_campo_y(const struct geo *g, int w) { return g->vy + g->vh - 12 - ia_campo_alto(w); }
+/* el microfono y la flecha de enviar */
+static void ico_micro(int cx, int cy, uint32_t col)
+{
+    fb_fill_rrect_aa(cx - 3, cy - 8, 6, 11, 3, col);
+    static const int8_t A[7][2] = { { -6, -2 }, { -6, 1 }, { -4, 4 }, { 0, 6 }, { 4, 4 }, { 6, 1 }, { 6, -2 } };
+    for (int i = 0; i < 6; i++) fb_line_aa((cx + A[i][0]) * 16, (cy + A[i][1]) * 16, (cx + A[i + 1][0]) * 16, (cy + A[i + 1][1]) * 16, 20, col);
+    fb_line_aa(cx * 16, (cy + 6) * 16, cx * 16, (cy + 9) * 16, 20, col); fb_line_aa((cx - 3) * 16, (cy + 9) * 16, (cx + 3) * 16, (cy + 9) * 16, 20, col);
+}
+static void ico_sube(int cx, int cy, uint32_t col)
+{
+    fb_line_aa(cx * 16, (cy - 6) * 16, cx * 16, (cy + 6) * 16, 26, col); fb_line_aa((cx - 5) * 16, (cy - 1) * 16, cx * 16, (cy - 6) * 16, 26, col); fb_line_aa((cx + 5) * 16, (cy - 1) * 16, cx * 16, (cy - 6) * 16, 26, col);
+}
+/* SOMA_1026_PANEL: el boton de la barra: un destello. Azul con el panel abierto; ambar mientras SOMA navega, con un punto si espera a la persona */
+static void ia_boton(const struct geo *g, int ny)
+{
+    if (!g->ia_x) return;
+    int x = g->ia_x, cx = x + NAVB / 2, cy = ny + NAVB / 2, pide = ag_pide();
+    if (s_hover_ui == 8 || s_ia_open) fb_fill_rounded_rect(x, ny, NAVB, NAVB, NAVB / 2, s_ia_open ? 0x00143258 : C_HOVER);
+    uint32_t col = ag_activo() ? 0xFFFBBF24u : s_ia_open ? (0xFF000000u | C_CYA) : 0xFFE2E8F0u;
+    static const int8_t P[8][2] = { { 0, -9 }, { 2, -2 }, { 9, 0 }, { 2, 2 }, { 0, 9 }, { -2, 2 }, { -9, 0 }, { -2, -2 } };
+    for (int i = 0; i < 8; i++) { int j = (i + 1) & 7; fb_line_aa((cx - 1 + P[i][0]) * 16, (cy + 1 + P[i][1]) * 16, (cx - 1 + P[j][0]) * 16, (cy + 1 + P[j][1]) * 16, 20, col); }
+    fb_fill_rrect_aa(cx - 3, cy - 1, 4, 4, 2, col);
+    fb_line_aa((cx + 7) * 16, (cy - 10) * 16, (cx + 7) * 16, (cy - 4) * 16, 18, col); fb_line_aa((cx + 4) * 16, (cy - 7) * 16, (cx + 10) * 16, (cy - 7) * 16, 18, col);   /* el destello pequeno */
+    if (pide && ((web_now_ms() / 500) & 1)) fb_fill_rrect_aa(x + NAVB - 11, ny + NAVB - 11, 9, 9, 4, 0xFFF59E0Bu);
 }
 /* parte el texto en renglones de ancho w (por palabras): guarda inicio y largo de cada uno; devuelve cuantos */
 static int ia_renglones(const char *t, int w, int px, const char **ini, int *len, int max)
@@ -4156,7 +4218,7 @@ static void ia_render(const struct geo *g, int wx, int ww)
     { int cx = x + w - 22, cy = y + 22; fb_line_aa((cx - 5) * 16, (cy - 5) * 16, (cx + 5) * 16, (cy + 5) * 16, 22, 0xFF8A97ADu); fb_line_aa((cx - 5) * 16, (cy + 5) * 16, (cx + 5) * 16, (cy - 5) * 16, 22, 0xFF8A97ADu); }
     int cx = x + 14;
     if (s_ag_modo == NA_MANUAL) for (int k = 0; k < 3; k++) { int bw = tx_w(IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, 0) + 20; fb_fill_rounded_rect(cx, y + 78, bw, 26, 13, s_ia_ocupado ? 0x00161D2B : 0x00222B3D); tx(cx + 10, y + 83, IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, s_ia_ocupado ? C_DIM : C_TXT, 0); cx += bw + 6; }
-    int top = y + (s_ag_modo == NA_MANUAL ? 114 : 82), iy = y + h - 44, lh = 18, tw = w - 36;
+    int top = y + (s_ag_modo == NA_MANUAL ? 114 : 82), ch = ia_campo_alto(w), iy = y + h - 12 - ch, lh = 18, tw = w - 36;
     static const char *ini[600]; static int len[600]; static uint8_t tipo[600]; int n = 0;
     hist_toma();
     int th = ag_tarjeta_alto(w), ty = iy - 8 - th; if (th) { iy = ty; }   /* la tarjeta, entre lo dicho y la linea de escribir */
@@ -4174,14 +4236,19 @@ static void ia_render(const struct geo *g, int wx, int ww)
         if (tipo[k] == 0) { fb_fill_rect((uint32_t)(x + 14), (uint32_t)yy, 3, (uint32_t)lh, 0x000B6BCB); tx(x + 26, yy + 1, ini[k], len[k], 13, 0x0093C5FD, 0); }
         else tx(x + 16, yy + 1, ini[k], len[k], 13, tipo[k] == 2 ? 0x00F87171 : tipo[k] == 3 ? C_DIM : C_TXT, 0);
     }
-    fb_reset_clip(); if (th) { ag_tarjeta(x, ty, w, th); iy = y + g->vh - 44; }
+    fb_reset_clip(); if (th) { ag_tarjeta(x, ty, w, th); iy = y + h - 12 - ch; }
     hist_suelta();
-    fb_fill_rounded_rect(x + 12, iy, w - 24, 32, 16, s_ia_foco ? 0x00182238 : 0x00121A28);
-    fb_set_clip(x + 24, iy, w - 48, 32);
-    if (!s_ia_len && (!s_ia_foco || s_ag_on)) { const char *t = s_ag_on == AG_PREGUNTA ? "Escribe tu respuesta\342\200\246" : s_ag_on ? "SOMA est\303\241 navegando\342\200\246" : s_ag_modo ? "\302\277Qu\303\251 quieres hacer?" : "Escribe una pregunta\342\200\246"; tx(x + 26, iy + 8, t, (int)wu_strlen(t), 13, C_DIM, 0); }
-    int cw = tx_w(s_ia_in, s_ia_len, 13, 0), off = cw > w - 60 ? cw - (w - 60) : 0;
-    tx(x + 26 - off, iy + 8, s_ia_in, s_ia_len, 13, C_TXT, 0);
-    if (s_ia_foco && (!s_ag_on || s_ag_on == AG_PREGUNTA) && ((web_now_ms() / 500) & 1)) fb_fill_rect((uint32_t)(x + 26 + cw - off), (uint32_t)(iy + 7), 2, 18, C_CYA);
+    fb_fill_rounded_rect(x + 12, iy, w - 24, ch, ch > 34 ? 14 : 16, s_ia_foco ? 0x00182238 : 0x00121A28);
+    if (s_ia_foco) fb_stroke_rrect_aa(x + 12, iy, w - 24, ch, ch > 34 ? 14 : 16, 0xFF2B4A7Au);
+    { const char *ph = s_ag_on == AG_PREGUNTA ? "Escribe tu respuesta\342\200\246" : s_ag_on ? "SOMA est\303\241 navegando\342\200\246" : s_ag_modo ? "\302\277Qu\303\251 quieres hacer?" : "Escribe una pregunta\342\200\246";
+      tf_render(ia_campo(), x + 14, iy + 1, w - 24 - 76, ch - 2, s_ia_foco, ph, C_TXT); }
+    {   /* el microfono (un clic dicta, otro acaba) y enviar */
+        int by = iy + ch - 30, mx0 = x + w - 12 - 68, ex0 = x + w - 12 - 34, d = gui_dictado_estado(), hay = s_ia_in[0] != 0, puede = hay && (!s_ag_on || s_ag_on == AG_PREGUNTA) && (s_ag_modo || !s_ia_ocupado);
+        s_ia_bx[0][0] = mx0; s_ia_bx[0][1] = by; s_ia_bx[1][0] = ex0; s_ia_bx[1][1] = by;
+        if (d == 1) fb_fill_rrect_aa(mx0, by, 28, 28, 14, ((web_now_ms() / 400) & 1) ? 0xFFDC2626u : 0xFF991B1Bu);
+        ico_micro(mx0 + 14, by + 13, d == 1 ? 0xFFFFFFFFu : d == 2 ? 0xFFFBBF24u : d < 0 ? 0xFF475569u : 0xFFB6C2D4u);
+        fb_fill_rrect_aa(ex0, by, 28, 28, 14, puede ? 0xFF0B6BCBu : 0xFF1B2538u); ico_sube(ex0 + 14, by + 14, puede ? 0xFFFFFFFFu : 0xFF64748Bu);
+    }
     fb_reset_clip();
 }
 static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww)
@@ -4192,7 +4259,11 @@ static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww)
     s_ia_foco = 1; s_url_focus = 0; s_url_all = 0; s_con_foco = 0; s_ia_gen++;
     if (in_r(mx, my, x + w - 34, y + 10, 26, 26)) { ia_alterna(); return 1; }
     if (ag_tira_clic(x, y + 40, w, mx, my)) return 1;                      /* SOMA_1025_MODOS */
-    { hist_toma(); int th = ag_tarjeta_alto(w), r = th && ag_tarjeta_clic(x, y + g->vh - 44 - 8 - th, w, th, mx, my); hist_suelta(); if (r) return 1; }
+    { struct tfield *t = ia_campo();                                       /* SOMA_1026_PANEL: el campo, el microfono y enviar */
+      if (tf_hit(t, mx, my)) { tf_press(t, mx, my, keyboard_shift_held()); return 1; }
+      if (in_r(mx, my, s_ia_bx[0][0], s_ia_bx[0][1], 28, 28)) { (void)gui_dictado_alterna(); return 1; }
+      if (in_r(mx, my, s_ia_bx[1][0], s_ia_bx[1][1], 28, 28)) { ia_envia(); return 1; } }
+    { hist_toma(); int th = ag_tarjeta_alto(w), r = th && ag_tarjeta_clic(x, ia_campo_y(g, w) - 8 - th, w, th, mx, my); hist_suelta(); if (r) return 1; }
     if (s_ag_modo != NA_MANUAL) return 1;
     int cx = x + 14;
     for (int k = 0; k < 3; k++) { int bw = tx_w(IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, 0) + 20; if (in_r(mx, my, cx, y + 78, bw, 26)) { (void)ia_pregunta(IA_RAPIDAS[k][1]); return 1; } cx += bw + 6; }
@@ -4278,6 +4349,17 @@ int browser_modos_prueba(char *o, uint32_t cap)
     MO(mo_espera(AG_PAUSA, 30000), "la persona toca la pagina: en pausa"); ag_contesta(1);
     MO(mo_espera(AG_PERMISO, 30000) && wu_find(s_ag_txt, "A la cesta"), "sigue donde estaba");
     ag_parar(); MO(mo_espera(AG_NO, 30000) && wu_find(s_ia[s_ia_n - 1].r, "Parado") && wu_find(s_pg->url, "m1025a"), "parar"); MO(!s_guion_mal, "la peticion al modelo, sin la contrasena");
+    {   /* SOMA_1026_PANEL: el campo del panel: escribir con tildes, mover el cursor, seleccionar, cortar y pegar */
+        struct tfield *t = ia_campo(); tf_set(t, ""); s_ia_foco = 1; console_inject_text("cami\303\263n rojo");
+        for (int k = 0; k < 40 && wu_strlen(s_ia_in) < 12; k++) thread_sleep(50);
+        MO(wu_streq(s_ia_in, "cami\303\263n rojo") && t->cur == 12, "lo dictado o escrito entra en el campo, con sus tildes");
+        tf_key(t, 1, 0, 0); tf_key(t, 6, 0, 1); tf_key(t, 6, 0, 1); (void)browser_clip_op(CLIP_OP_CUT); tf_key(t, 5, 0, 0); (void)browser_clip_op(CLIP_OP_PASTE);
+        MO(wu_streq(s_ia_in, "mi\303\263n rojoca"), "seleccionar con Mayus y flechas, cortar y pegar");
+        struct geo gp; geo_of(&gp, (int)s_win_x, (int)s_win_y, (int)s_win_w, (int)s_win_h);
+        MO(gp.ia_x > 0 && t->w > 100 && t->h >= 30, "el boton de la barra y el campo estan");
+        tf_press(t, t->x + 10, t->y + t->h / 2, 0); MO(t->cur == 0 && t->anc == 0, "un clic lleva el cursor a donde se pulsa");
+        tf_set(t, "");
+    }
 #undef MO
     browser_ia_modelo = 0; ag_modo_pon(NA_MANUAL); s_guion = 0;
     char nb[16]; int n; char *q = o; uint32_t r = cap; const char *t[4] = { bien == total ? "BIEN: " : "MAL: ", 0, " de ", 0 };

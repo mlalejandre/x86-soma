@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-839 documentos.
+840 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1026 | [sOMA tiene su botón en la barra del navegador, y lo que le escribes se edita como cualquier texto](PARCHE_1026_PANEL.md) |
 | 1025 | [el navegador con tres modos: manual, asistido y autónomo, y un segundo puntero para SOMA](PARCHE_1025_MODOS.md) |
 | 1024 | [sOMA ya sabe manejar una web a partir de una orden, por ahora en el banco de pruebas](PARCHE_1024_AGENTE.md) |
 | 1023 | [el navegador sabe decir qué se puede pulsar en una página (primer paso del modo asistido y del autónomo)](PARCHE_1023_ELEMENTOS.md) |

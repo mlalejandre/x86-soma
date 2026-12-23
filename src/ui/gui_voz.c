@@ -18,6 +18,7 @@
 static volatile int her_voz_state;               /* 0 nada, 1 grabando, 2 transcribiendo, 3 texto listo para escribir */
 static uint64_t her_voz_t0;
 static char her_voz_msg[120];
+static int her_voz_boton;                        /* SOMA_1026_PANEL: este dictado se empezo con un boton (acaba con otro clic, no al soltar Alt) */
 static int her_voz_shown_kind;                   /* que se dibujo la ultima vez (si cambia, se repinta todo) */
 
 #if defined(__x86_64__)
@@ -141,13 +142,17 @@ static int her_voz_tick_ptt(void)
     if (avail && seq != her_voz_seq_seen) {       /* nueva pulsacion de Alt */
         her_voz_seq_seen = seq;
         her_voz_press_live = 1; her_voz_press_at = now;
-        her_voz_block = her_voz_why_not();
+        her_voz_block = her_voz_state == 1 ? 0 : her_voz_why_not();   /* SOMA_1026: grabando ya por el boton, Alt lo acaba al soltar */
         if (voz_speak_state()) voz_speak_stop();       /* SOMA_250_TTS: Alt calla al orbe (y el microfono no se oye a si mismo) */
-        if (!her_voz_block) {
+        if (!her_voz_block && her_voz_state != 1) {
             if (micrec_record(16000) == 0) { her_voz_state = 1; her_voz_t0 = now; her_voz_msg[0] = 0; }
             else her_voz_block = "No se pudo empezar a grabar";
         }
     }
+    if (!her_voz_press_live && her_voz_boton && her_voz_state == 1 && now - her_voz_t0 > HER_VOZ_MAX_MS) {   /* SOMA_1026 */
+        her_voz_boton = 0; her_voz_stop_and_transcribe(); her_voz_say("M\303\241ximo 2 minutos por dictado: lo grabado se est\303\241 transcribiendo");
+    }
+    if (her_voz_state != 1) her_voz_boton = 0;
     if (her_voz_press_live) {
         uint64_t held = now - her_voz_press_at;
         if (other) {                              /* Alt + tecla: era un atajo, no un dictado */
@@ -315,7 +320,7 @@ void voz_ptt_overlay_draw(void)
         if (s >= 60) { d[p++] = (char)('0' + s / 60 % 10); d[p++] = ':'; s %= 60; d[p++] = (char)('0' + s / 10); }
         else if (s >= 10) d[p++] = (char)('0' + s / 10);
         d[p++] = (char)('0' + s % 10); d[p++] = ' '; d[p++] = 's'; d[p] = 0; }
-    si_text(px + 86, py + 42, 22, kind == 1 ? "Suelta Alt para terminar \302\267 Esc cancela" : "Lo escribo donde est\303\251 el cursor", 12, 0x0094A3B8u, 0);
+    si_text(px + 86, py + 42, 22, kind == 1 ? (her_voz_boton ? "Pulsa otra vez el micr\303\263fono para terminar \302\267 Esc cancela" : "Suelta Alt para terminar \302\267 Esc cancela") : "Lo escribo donde est\303\251 el cursor", 12, 0x0094A3B8u, 0);
     int32_t ox = px + pw - 126, ow = 104, oy = py + ph / 2;
     si_text(ox + ow - si_text_w(d, 12, 0), py + 8, 18, d, 12, kind == 1 ? 0x00FECDD3u : 0x00BFDBFEu, 0);
     if (kind == 1) {                                          /* la onda de lo que se va oyendo (de izquierda a derecha, la ultima a la derecha) */
@@ -334,4 +339,31 @@ void voz_ptt_overlay_draw(void)
         if (a1 > a0) fb_fill_rrect_aa(bx + a0, by, a1 - a0, 6, 3, 0xFF60A5FAu);
     }
     fb_damage(px - 4, py - 4, pw + 8, ph + 8);
+}
+
+/* SOMA_1026_PANEL: el dictado con un boton, para quien no sabe lo de mantener Alt: un clic empieza a grabar y otro acaba; el texto entra por el
+ * teclado, a quien tenga el foco. gui_dictado_estado: -1 no hay (sin microfono o sin AVX2), 0 listo, 1 grabando, 2 transcribiendo */
+int gui_dictado_estado(void)
+{
+#if defined(__x86_64__)
+    struct micrec_info mi; micrec_info(&mi);
+    if (!usermode_avx2_ok() || !mi.available) return -1;
+    return her_voz_state == 1 ? 1 : her_voz_state >= 2 ? 2 : 0;
+#else
+    return -1;
+#endif
+}
+int gui_dictado_alterna(void)                                    /* 1 = grabando, 2 = transcribiendo, 0 = no se pudo (y se dice por que) */
+{
+#if defined(__x86_64__)
+    if (her_voz_state == 1) { her_voz_press_live = 0; her_voz_boton = 0; her_voz_stop_and_transcribe(); return 2; }
+    if (gui_dictado_estado() < 0) { clip_toast_ms("El dictado necesita un micr\303\263fono (y un procesador con AVX2)", 4000); return 0; }
+    const char *w = her_voz_why_not(); if (w) { her_voz_say(w); return 0; }
+    if (voz_speak_state()) voz_speak_stop();
+    if (micrec_record(16000) != 0) { her_voz_say("No se pudo empezar a grabar"); return 0; }
+    her_voz_state = 1; her_voz_t0 = timer_get_uptime_ms(); her_voz_msg[0] = 0; her_voz_press_live = 0; her_voz_boton = 1;
+    return 1;
+#else
+    clip_toast_ms("El dictado solo est\303\241 en los equipos x86_64", 4000); return 0;
+#endif
 }

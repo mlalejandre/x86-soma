@@ -1020,6 +1020,7 @@ los botones y enlaces hechos con componentes web responden al pulsar su texto (1
 el motor del navegador da la lista de lo que se puede pulsar en una página, base de los modos asistido y autónomo de `docs/NAVEGADOR_MODOS.md` (1023); ver `docs/PARCHE_1023_ELEMENTOS.md`.  <!-- SOMA_1023_ELEMENTOS -->
 el núcleo que deja a un modelo manejar una web, con lo crítico decidido por SOMA y no por el modelo (1024); ver `docs/PARCHE_1024_AGENTE.md`.  <!-- SOMA_1024_AGENTE -->
 el navegador tiene modo manual, asistido y autónomo, con un puntero propio para SOMA (1025); ver `docs/PARCHE_1025_MODOS.md`.  <!-- SOMA_1025_MODOS -->
+el navegador tiene un botón para SOMA en la barra y el campo del panel se edita con ratón, selección, portapapeles y dictado con un clic (1026); ver `docs/PARCHE_1026_PANEL.md`.  <!-- SOMA_1026_PANEL -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
