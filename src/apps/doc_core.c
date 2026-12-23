@@ -2182,3 +2182,4 @@ uint32_t dc_a_markdown(const struct dc_doc *d, char *o, uint32_t cap)
     return k < cap ? k : cap - 1;
 }
 #include "doc_cambios.inc"                                         /* SOMA_1060_CAMBIOS: el control de cambios */
+#include "doc_compara.inc"                                         /* SOMA_1061_COMPARA: de un documento a otro, cambiando solo lo que cambia */

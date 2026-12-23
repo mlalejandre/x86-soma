@@ -131,18 +131,18 @@ enum { A_INDICE = 480, A_IND_ACT };
 enum { A_FUENTEX0 = 500 };                                         /* SOMA_517_FUENTES: 500..519, las familias anadidas */
 enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX, A_IMPRIMIR };   /* SOMA_600: A_IMPRIMIR */
 enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };
-enum { A_COM = 520, A_COM_HECHO, A_COM_QUITA, A_CAM_SI, A_CAM_NO };                   /* SOMA_934_COMENTARIOS */                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
+enum { A_COM = 520, A_COM_HECHO, A_COM_QUITA, A_CAM_SI, A_CAM_NO, A_COMPARA };                   /* SOMA_934_COMENTARIOS */                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
 static int g_tb_rej = -1;                                          /* la casilla de la rejilla bajo el raton */
 #define TB_REJ_C 10
 static const uint32_t TB_FONDOS[10] = { 0xD9E2F3, 0xDEEAF6, 0xE2EFD9, 0xFFF2CC, 0xFBE4D5, 0xF2F2F2, 0xD9D9D9, 0x1F4E79, 0x548235, 0xC00000 };
-enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA, BA_COMENT, BA_CAMBIOS };   /* SOMA_934_COMENTARIOS: BA_COMENT */   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
+enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA, BA_COMENT, BA_CAMBIOS, BA_COMPARA };   /* SOMA_934_COMENTARIOS: BA_COMENT */   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
 /* SOMA_431_FORMATO: las paletas (los resaltados son los de Word, que asi van y vuelven igual en DOCX) */
 static const uint32_t COLORES[20] = { 0x000000, 0x595959, 0x7F7F7F, 0xBFBFBF, 0xFFFFFF, 0xC00000, 0xFF0000, 0xFFC000, 0xFFFF00, 0x92D050,
                                       0x00B050, 0x00B0F0, 0x0070C0, 0x002060, 0x7030A0, 0x1F4E79, 0x833C0B, 0x375623, 0x7F6000, 0xC55A11 };
 static const uint32_t FONDOS[15] = { 0xFFFF00, 0x00FF00, 0x00FFFF, 0xFF00FF, 0x0000FF, 0xFF0000, 0x000080, 0x008080, 0x008000, 0x800080,
                                      0x800000, 0x808000, 0x808080, 0xC0C0C0, 0x000000 };
-enum { IA_INSERTA = 1, IA_REEMPLAZA, IA_COPIA, IA_CIERRA, IA_REPITE };
+enum { IA_INSERTA = 1, IA_REEMPLAZA, IA_COPIA, IA_CIERRA, IA_REPITE, IA_REVISA };   /* SOMA_1061: IA_REVISA */
 enum { F_NADA, F_BARRA, F_BARRA2 };
 
 /* ---------------------------------------------------------------- estado */
@@ -1948,8 +1948,10 @@ static void sel_abre_doc(int tipo)
     }
     cpy(carpeta, doc_carpeta(), sizeof carpeta);
     { uint32_t n = sl(carpeta); while (n > 1 && carpeta[n - 1] == '/') carpeta[--n] = 0; }
+    if (tipo == BA_COMPARA) { selector_abre(&g_sel, SEL_ABRIR, "Comparar con otra versi\303\263n (la de despu\303\251s)", carpeta, 0, "docx,docm,dotx,odt,ott,md,markdown,txt,text,sdoc"); return; }   /* SOMA_1061 */
     selector_abre(&g_sel, SEL_ABRIR, "Abrir un documento", carpeta, 0, "docx,docm,dotx,odt,ott,md,markdown,txt,text,sdoc,html,htm,tex");
 }
+static void compara_con(const char *ruta);
 static int sel_fin_doc(int r)
 {
     if (r == SEL_SIGUE || r == SEL_NADA) return 1;
@@ -1957,6 +1959,7 @@ static int sel_fin_doc(int r)
     char ruta[SEL_RUTA_MAX]; cpy(ruta, selector_ruta(&g_sel), sizeof ruta);
     if (g_sel_para == BA_IMAGEN) inserta_imagen(ruta);
     else if (g_sel_para == BA_GUARDAR) guarda(ruta);
+    else if (g_sel_para == BA_COMPARA) compara_con(ruta);             /* SOMA_1061 */
     else abre(ruta);
     ++g_ver;
     return 1;
@@ -2119,6 +2122,22 @@ static void ia_aplica(int reemplazar)
     dc_libera(&x);
     g_ia_panel = 0; doc_ia_olvida();
     avisa(reemplazar ? "Hecho (Ctrl+Z lo deshace)." : "Insertado (Ctrl+Z lo deshace).");
+}
+/* SOMA_1061_COMPARA: lo que ha contestado la IA, como cambios marcados suyos: solo las palabras que cambian, para aceptarlos o rechazarlos uno a uno */
+static void cam_ensena(void);
+static void ia_revisa(void)
+{
+    const char *t = doc_ia_texto(); if (!t[0] || g_ia_doc != g_doc || g_ia_docver != doc_version()) { error("El documento ha cambiado desde que se le pidi\303\263: vuelve a ped\303\255rselo."); return; }
+    if (g_zona >= 0) { error("En el encabezado, el pie y las notas no se marcan los cambios: usa Reemplazar."); return; }
+    struct dc_doc *d = DM(), x; struct dc_pos a = { 0, 0 }, b = dc_fin(d); if (g_ia_sel) { a = g_ia_a; b = g_ia_b; }
+    if (dc_cam_hay(d)) { error("Ya hay cambios marcados: ac\303\251ptalos o rech\303\241zalos antes."); return; }
+    if (dc_de_markdown(&x, t, sl(t))) { error("Sin memoria."); return; }
+    (void)dc_reemplaza_todo(&x, "[imagen]", ""); char fe[24]; doc_fecha(fe); paso(0);
+    int k = dc_rev_nueva(d, "IA", fe); if (k >= 0) d->rastreo = (uint16_t)(k + 1);
+    int r = k < 0 ? -1 : dc_compara(d, a, b, &x, 1); d->rastreo = 0; dc_libera(&x); cambio();
+    g_ia_panel = 0; doc_ia_olvida(); if (r) { deshace(0); error("Sin memoria."); return; }
+    uint32_t n = dc_cam_cuantos(d); if (!n) { avisa("La IA no propone ning\303\272n cambio."); return; }
+    cam_ensena(); char m[120]; m[0] = 0; num(m, sizeof m, n); cat(m, n == 1 ? " cambio propuesto por la IA: ac\303\251ptalo o rech\303\241zalo abajo." : " cambios propuestos por la IA: ac\303\251ptalos o rech\303\241zalos abajo.", sizeof m); avisa(m);
 }
 /* SOMA_455_VINCULOS: la barra Vinculo: "Texto" (g_tbarra2) y "Direccion" (g_tbarra). alt = 1: quitar el vinculo */
 static int vin_rango_ok(void) { struct dc_doc *d = D(); return g_vin_rango && g_vin_a.p == g_vin_b.p && g_vin_a.p < d->np && g_vin_b.o <= d->p[g_vin_a.p].n && g_vin_a.o <= g_vin_b.o; }
@@ -2328,6 +2347,14 @@ static void cam_resuelve(int acepta, int todos)
     if (!r) { avisa("Ah\303\255 no hay cambios."); return; }
     if (dc_cam_hay(d)) cam_va(1); else avisa("No quedan cambios.");
 }
+/* SOMA_1061_COMPARA: a la vista, en el primer cambio y con su barra */
+static void cam_ensena(void) { cierra_barra(); g_barra = BA_CAMBIOS; struct dc_pos z = { 0, 0 }; g_cur = g_anc = z; struct dc_cam c; if (dc_cam_sig(DM(), z, &c)) cam_elige(&c); }
+static void compara_con(const char *ruta)
+{
+    if (g_zona >= 0) sale_zona();
+    char m[300]; int n = doc_compara(g_doc, ruta, m, sizeof m); if (n < 0) { error(m); return; }
+    g_cur = g_anc = dc_ajusta(DM(), g_cur); cambio(); if (n) cam_ensena(); avisa(m);
+}
 static void cam_marca(void)
 {
     if (g_zona >= 0) sale_zona();
@@ -2445,6 +2472,7 @@ static void abre_menu(int m, int x, int y)
         menu_add("Exportar a PDF   (Ctrl+P)", A_PDF, 0); menu_add("Exportar a Word (.docx)", A_EXP_DOCX, 0); menu_add("Exportar a LibreOffice (.odt)", A_EXP_ODT, 0);
         menu_add("Exportar a Markdown (.md)", A_EXP_MD, 0); menu_add("Exportar a texto (.txt)", A_EXP_TXT, 0);
         menu_add("Maquetar en HTML (.html)", A_EXP_HTML, 0); menu_add("Maquetar en LaTeX (.tex)", A_EXP_TEX, 0);   /* SOMA_458_CONVIERTE */
+        menu_add("Comparar con otra versi\303\263n\342\200\246", A_COMPARA, 0);   /* SOMA_1061_COMPARA */
         menu_add("Revisar la ortograf\303\255a al escribir", A_ORT_ONOFF, g_ort_on);   /* SOMA_454_ORTOGRAFIA */
         if (g_ort_on) menu_add("Siguiente falta de ortograf\303\255a", A_ORT_SIG, 0);
         menu_add(g_cerrar_armado ? "Cerrar SIN GUARDAR (pulsa otra vez)" : "Cerrar el documento", A_CERRAR, g_cerrar_armado);
@@ -2638,6 +2666,7 @@ static void accion(int a)
     case A_MQ_CREA: g_maqv = 1; abre_barra(BA_CREA); return;
     case A_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
     case A_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case A_COMPARA: if (dc_cam_hay(DM())) { error("Este documento ya tiene cambios marcados: ac\303\251ptalos o rech\303\241zalos antes de comparar."); return; } sel_abre_doc(BA_COMPARA); return;   /* SOMA_1061 */
     case A_CAM_SI: cam_resuelve(1, 0); return;                        /* SOMA_1060_CAMBIOS */
     case A_CAM_NO: cam_resuelve(0, 0); return;
     case A_COM: com_abre(); return;                                   /* SOMA_934_COMENTARIOS */
@@ -3152,8 +3181,9 @@ static void pinta_ia(int x, int y, int w, int h)
     int by = y + h - 44, bx = x + 12;
     if (st == DIA_LISTA) {
         if (!doc_ia_es_respuesta() && g_ia_doc == g_doc) {
+            if (g_zona < 0) { bx += boton(bx, by, tw("Revisar", 13, 0) + 24, "Revisar", 1, 0, 0, 0) + 6; g_hit[g_nh - 1].tipo = H_IA_BTN; g_hit[g_nh - 1].val = IA_REVISA; }   /* SOMA_1061 */
             const char *rt = g_ia_sel ? "Reemplazar" : "Sustituir todo";
-            bx += boton(bx, by, tw(rt, 13, 0) + 24, rt, 1, 0, 0, 0) + 6; g_hit[g_nh - 1].tipo = H_IA_BTN; g_hit[g_nh - 1].val = IA_REEMPLAZA;
+            bx += boton(bx, by, tw(rt, 13, 0) + 20, rt, 0, 0, 0, 0) + 6; g_hit[g_nh - 1].tipo = H_IA_BTN; g_hit[g_nh - 1].val = IA_REEMPLAZA;
         }
         bx += boton(bx, by, tw("Insertar", 13, 0) + 24, "Insertar", 0, 0, 0, 0) + 6; g_hit[g_nh - 1].tipo = H_IA_BTN; g_hit[g_nh - 1].val = IA_INSERTA;
         bx += boton(bx, by, tw("Copiar", 13, 0) + 24, "Copiar", 0, 0, 0, 0) + 6; g_hit[g_nh - 1].tipo = H_IA_BTN; g_hit[g_nh - 1].val = IA_COPIA;
@@ -3534,6 +3564,7 @@ static int doc_gui_click_(int32_t mx, int32_t my)
             if (t->val == IA_CIERRA) { g_ia_panel = 0; if (doc_ia_estado() != DIA_PENSANDO) doc_ia_olvida(); }
             else if (t->val == IA_INSERTA) ia_aplica(0);
             else if (t->val == IA_REEMPLAZA) ia_aplica(1);
+            else if (t->val == IA_REVISA) ia_revisa();
             else if (t->val == IA_COPIA) { const char *s = doc_ia_texto(); clip_set_text(s, sl(s)); avisa("Copiado."); }
             else if (t->val == IA_REPITE) { char o[400]; cpy(o, g_ia_orden, sizeof o); if (g_ia_sel && g_ia_docver == doc_version()) { g_anc = g_ia_a; g_cur = g_ia_b; } doc_ia_olvida(); ia_pide(o); }
             return 0;

@@ -156,6 +156,13 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 - **Cómo se ha comprobado**: en QEMU, de principio a fin con Claude contestando como modelo por la red: escribiendo en Notas a la vez, minimizando, negando un pago y cerrando a mitad. Y `navegador modos`, 15 de 15. Falta usarlo con Seppia y en tu equipo.
 - Detalle: `docs/PARCHE_1025_MODOS.md`.
 
+<!-- SOMA_1061_COMPARA -->
+### Comparar dos versiones de un documento, y revisar lo que propone la IA palabra por palabra (1061)
+- *Archivo > Comparar con otra versión*: las diferencias salen como cambios marcados, para aceptar o rechazar cada una. También con `textos comparar <archivo>`.
+- **Revisar**, en el panel de la IA: su corrección sale como cambios marcados suyos, solo en las palabras que cambian. Antes solo se podía sustituir el texto entero.
+- Lo que sigue igual conserva su formato, sus vínculos, sus comentarios y sus imágenes.
+- Detalle: `docs/PARCHE_1061_COMPARA.md`.
+
 <!-- SOMA_1060_CAMBIOS -->
 ### Control de cambios en el Procesador de textos, compatible con Word y LibreOffice (1060)
 - Botón **Cambios** (o Ctrl+Mayús+E): desde ahí, lo que se escribe sale subrayado y lo que se borra, tachado, en el color de quien lo hizo y con una raya en el margen.

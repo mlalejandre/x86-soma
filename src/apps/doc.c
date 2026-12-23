@@ -357,6 +357,28 @@ int doc_bautiza(int i)
     ++g_ver;
     return 1;
 }
+/* SOMA_1061_COMPARA: el archivo, leido aparte (sin abrirlo), con sus cambios aceptados */
+int doc_compara(int i, const char *ruta, char *msg, uint32_t cap)
+{
+    struct dc_doc *d = doc_doc(i), x, z; if (cap) msg[0] = 0;
+    if (!d) { cpy(msg, cap, "No hay ning\303\272n documento abierto."); return -1; }
+    if (dc_cam_hay(d)) { cpy(msg, cap, "Este documento ya tiene cambios marcados: ac\303\251ptalos o rech\303\241zalos antes de comparar."); return -1; }
+    if (!doc_ruta_valida(ruta, 0)) { cpy(msg, cap, "Solo comparo con documentos: .docx, .odt, .md, .txt o .sdoc (con la ruta entera)."); return -1; }
+    uint32_t n = 0, tn = 0; uint8_t *b = lee_archivo(ruta, &n, DC_MAX_ENTRADA); char *txt = 0;
+    if (!b) { cpy(msg, cap, n ? "El archivo es demasiado grande (48 MB como mucho)." : "No encuentro ese archivo."); return -1; }
+    int tipo = dc_formato_de(b, n, ruta), r = tipo ? a_texto_propio(b, n, tipo, &txt, &tn, msg, cap) : -1; kfree(b);
+    if (r) { if (!msg[0]) cpy(msg, cap, "No s\303\251 leer ese archivo."); return r; }
+    r = dc_carga(&x, txt, tn); kfree(txt); if (r) { cpy(msg, cap, "Ese archivo no es un documento."); return -2; }
+    r = dc_final(&z, &x); dc_libera(&x); if (r) { cpy(msg, cap, "Sin memoria."); return -2; }
+    const char *nom = ruta; for (const char *q = ruta; *q; ++q) if (*q == '/') nom = q + 1;
+    char fe[24]; doc_fecha(fe); struct dc_pos a = { 0, 0 };
+    doc_paso(i, 0); int k = dc_rev_nueva(d, nom, fe); if (k >= 0) d->rastreo = (uint16_t)(k + 1);
+    r = k < 0 ? -1 : dc_compara(d, a, dc_fin(d), &z, 0); d->rastreo = 0; dc_libera(&z); doc_toca(i);
+    if (r) { (void)doc_deshace(i); cpy(msg, cap, "Sin memoria para comparar."); return -2; }
+    uint32_t c = dc_cam_cuantos(d), p = 0;
+    if (!c) put(msg, cap, &p, "Los dos documentos dicen lo mismo."); else { putn(msg, cap, &p, c); put(msg, cap, &p, c == 1 ? " diferencia con " : " diferencias con "); put(msg, cap, &p, nom); put(msg, cap, &p, ", marcadas: aceptarla" ); if (c > 1) put(msg, cap, &p, "s"); put(msg, cap, &p, " todas deja el texto de ese archivo."); }
+    return (int)c;
+}
 static void pasos_libera(struct paso *p, int *n) { for (int k = 0; k < *n; ++k) dc_libera(&p[k].d); *n = 0; }
 int doc_cierra(int i)
 {
@@ -454,6 +476,7 @@ static const char *AYUDA =
     "  textos indice [n]             el indice de los titulos (delante del parrafo n; si ya hay uno, lo actualiza)\n"   /* SOMA_456_INDICE */
     "  textos nota <n> <texto>       una nota al pie al final del parrafo n (con textos escribe: texto[^1] y [^1]: la nota)\n"   /* SOMA_459_NOTAS */
     "  textos comentarios            los comentarios del documento (con su texto y su autor)\n"
+    "  textos comparar <archivo>     las diferencias con otro documento, como cambios marcados\n"
     "  textos cambios [marcar si|no] | cambios aceptar|rechazar [n]   control de cambios (sin n, todos)\n";   /* SOMA_1060_CAMBIOS */   /* SOMA_934_COMENTARIOS */
 static const char *ruta_entera(const char *r, char *b, uint32_t cap)
 {
@@ -637,6 +660,11 @@ int doc_cmd(const char *args, char *out, uint32_t max)
         uint32_t nn = x.np; dc_libera(&x); doc_toca(i);
         put(out, max, &p, cambiar ? "Cambiado (" : "Insertado ("); putn(out, max, &p, nn); put(out, max, &p, nn == 1 ? " p\303\241rrafo).\n" : " p\303\241rrafos).\n");
         return 1;
+    }
+    if ((r = palabra(args, "comparar")) || (r = palabra(args, "compara"))) {   /* SOMA_1061_COMPARA */
+        r = sin_blancos(r); if (emp(r, "con ")) r = sin_blancos(r + 4);
+        if (!*r) { put(out, max, &p, "Uso: textos comparar <archivo> (el documento abierto es el de antes; el archivo, el de despues)\n"); return 1; }
+        char rb[192], m[300]; (void)doc_compara(i, ruta_entera(r, rb, sizeof rb), m, sizeof m); put(out, max, &p, m); put(out, max, &p, "\n"); return 1;
     }
     if ((r = palabra(args, "cambios"))) {                               /* SOMA_1060_CAMBIOS */
         const char *q; int ac = -1;

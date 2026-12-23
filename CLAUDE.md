@@ -260,6 +260,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1060** control de cambios: cada carácter lleva `ins` y `del` en su atributo (revisión + 1) y cada párrafo `mins` y `mdel` para su fin
   (`doc_cambios.inc`). `d->rastreo` lo pone `doc_paso` antes de cada edición: quien edite sin pasar por ahí no marca. Los lectores usan
   `DC_REV_CRUDO`. Quien saque texto del documento mira `dc_borrado` o trabaja sobre `dc_final`. «SOMA-DOC A» es el formato 10.  <!-- SOMA_1060_CAMBIOS -->
+- **1061** `dc_compara` (`doc_compara.inc`) lleva un trozo de un documento a decir lo que otro tocando solo lo que cambia; con
+  `rastreo` puesto, como cambios marcados. Para que la IA corrija un texto, mejor esto que sustituirlo entero.  <!-- SOMA_1061_COMPARA -->
 - **454-459** Procesador de textos: corrector, vínculos, índice, el Maquetador dentro, convertir editable/maquetado, notas al pie.
 - **467** esta puesta al día para GitHub (README, este archivo, el índice de documentos, los temas de los exportadores).
 - **468-482** SOMA Horizonte: barra, Inicio, botones – □ ×, Deshacer, Todo lo abierto, Alt+Tab, columnas y pilas, el estado de

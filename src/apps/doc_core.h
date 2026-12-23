@@ -223,6 +223,9 @@ int  dc_cam_en(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);   /* 
 int  dc_cam_sig(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);  /* el primero que hay en x o detras */
 int  dc_cam_ant(const struct dc_doc *d, struct dc_pos x, struct dc_cam *c);  /* el ultimo que hay delante de x */
 int  dc_cam_resuelve(struct dc_doc *d, struct dc_pos a, struct dc_pos b, int acepta);   /* acepta o rechaza lo que hay en [a, b); 1 si habia algo */
+/* SOMA_1061_COMPARA: [a, b) pasa a decir lo que x, cambiando solo lo que cambia (con dc_rev_nueva y rastreo, como cambios marcados). hereda: lo
+ * nuevo dentro de un parrafo, con la letra de donde entra. 0 = bien */
+int  dc_compara(struct dc_doc *d, struct dc_pos a, struct dc_pos b, const struct dc_doc *x, int hereda);
 int  dc_par_final(struct dc_par *o, const struct dc_doc *d, uint32_t i);   /* ese parrafo sin lo borrado: 1 = en o (dc_par_suelta); 0 = vale el del documento */
 void dc_par_suelta(struct dc_par *o);
 int  dc_final(struct dc_doc *o, const struct dc_doc *d);           /* una copia con todo aceptado (o, sin iniciar). 0 = bien */

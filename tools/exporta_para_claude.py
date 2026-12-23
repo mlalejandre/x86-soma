@@ -302,7 +302,7 @@ TEMAS = {
                 "servicios del sistema: permisos, avisos, registro, cortafuegos, papelera, copias, imprimir, accesibilidad, SMB y emoji (600-620)"),
     "cola": (["src/agent/cola.[ch]", "src/ui/gui_agente.c", "tests/test_cola_496.c", "docs/PARCHE_496_*.md"],
              "la cola de peticiones a SOMA, la pausa y la reanudacion (496)"),
-    "procesador": (["src/apps/doc_cambios.inc", "tests/test_cambios_1060.c", "tests/test_doc_fmt_1060.py", "tests/doc_cli_1060.c", "tests/lo_cambios_1060.py", "tests/test_docgui_1060.c", "docs/PARCHE_1060_CAMBIOS.md", "src/apps/doc*.[ch]", "src/apps/ortografia*.[ch]", "src/apps/layout.[ch]", "tests/*doc*_4[3-5]*", "docs/PARCHE_43[19]_*.md",
+    "procesador": (["src/apps/doc_compara.inc", "tests/test_compara_1061.c", "tests/test_docgui_1061.c", "docs/PARCHE_1061_COMPARA.md", "src/apps/doc_cambios.inc", "tests/test_cambios_1060.c", "tests/test_doc_fmt_1060.py", "tests/doc_cli_1060.c", "tests/lo_cambios_1060.py", "tests/test_docgui_1060.c", "docs/PARCHE_1060_CAMBIOS.md", "src/apps/doc*.[ch]", "src/apps/ortografia*.[ch]", "src/apps/layout.[ch]", "tests/*doc*_4[3-5]*", "docs/PARCHE_43[19]_*.md",
                     "docs/PARCHE_44[05]_*.md", "docs/PARCHE_45[4-9]_*.md"],
                    "el Procesador de textos desde el 431 (y el Maquetador dentro)"),
 }
