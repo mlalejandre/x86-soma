@@ -27,6 +27,7 @@ struct ps {
     char err[160]; int err_line; const char *fsrc;
     int tpl, esc_mal;   /* SOMA_971: escapes de una plantilla: los malos se apuntan (en una etiquetada valen: String.raw`\\u...`) */
     int pereza, nperez;   /* SOMA_973 */
+    struct jprv *prv, *prv_col;   /* SOMA_1010 */
     int spec;   /* SOMA_352: > 0 = analisis de prueba (try_arrow): el error se descarta, no se formatea */
 };
 
@@ -193,6 +194,7 @@ static void lex(struct ps *p)
             }
             t->type = TK_ID; t->str = js_intern_n(p->rt, b, k); t->kw = 0;   /* un nombre con escapes nunca es palabra reservada */
         } else { t->type = TK_ID; t->str = js_intern_n(p->rt, s, (uint32_t)(p->cur - s)); t->kw = is_kw(s, (uint32_t)(p->cur - s)); }
+        if (c == '#') { int ya = 0; for (struct jprv *q = p->prv; q && !ya; q = q->up) for (int i = 0; i < q->n && !ya; i++) if (q->nom[i] == t->str) { t->str = q->real[i]; ya = 1; } }
         p->prev_regex_ok = t->kw && !(wu_streq(t->str->d, "this") || wu_streq(t->str->d, "null") || wu_streq(t->str->d, "true") || wu_streq(t->str->d, "false") || wu_streq(t->str->d, "super"));
         return;
     }
@@ -571,6 +573,18 @@ static struct jn *make_arrow(struct ps *p, struct jn *params, int cnt, int flags
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lx->cuenta;
     p->bcap = sb; p->in_async = save_async; p->in_gen = save_gen; p->fc = fc->up; return f;
 }
+/* SOMA_1010: los #nombres que declara la clase que empieza aqui (p->tok es su llave), antes de leerla: dentro se pueden usar antes de declararlos.
+ * Cada uno se guarda con el numero de su clase (#x~7): el #x de una clase y el de la que hereda de ella no tienen nada que ver */
+static struct jprv *prv_clase(struct ps *p)
+{
+    if (!isp(p, "{")) return p->prv;
+    struct jprv *q = (struct jprv *)pal(p, sizeof *q); if (!q) return p->prv;
+    int lin = 0, args = 0; q->up = p->prv; p->prv_col = q; (void)pz_cierre(p, &lin, &args); p->prv_col = 0; if (!q->n) return p->prv;
+    uint32_t id = ++p->rt->nprv;
+    for (int i = 0; i < q->n; i++) { char b[200]; uint32_t n = q->nom[i]->len < 180 ? q->nom[i]->len : 180; memcpy(b, q->nom[i]->d, n); b[n++] = '~'; n += (uint32_t)wu_itoa((int64_t)id, b + n); q->real[i] = js_intern_n(p->rt, b, n); }
+    return q;
+}
+static jstr *prv_corto(struct ps *p, jstr *s) { if (!s || s->d[0] != '#') return s; uint32_t n = s->len; while (n && s->d[n - 1] != '~') n--; return n ? js_intern_n(p->rt, s->d, n - 1) : s; }
 static struct jn *parse_class(struct ps *p, int is_decl)
 {
     struct jn *c = mk(p, is_decl ? N_CLASSDECL : N_CLASS);
@@ -578,6 +592,7 @@ static struct jn *parse_class(struct ps *p, int is_decl)
     if (p->tok.type == TK_ID && !isid(p, "extends")) { c->str = p->tok.str; next(p); }
     if (p->fc) p->fc->fi->has_closure = 1;
     if (eatid(p, "extends")) { c->a = parse_assign(p); c->fl |= NF_DERIVED; }
+    struct jprv *prv0 = p->prv; p->prv = prv_clase(p);
     expectp(p, "{"); struct jn *tail = 0; int cls_strict = p->strict; p->strict = 1;   /* SOMA 188B: el cuerpo de una clase es estricto */
     while (!isp(p, "}")) {
         if (eatp(p, ";")) continue;
@@ -602,19 +617,19 @@ static struct jn *parse_class(struct ps *p, int is_decl)
         m->a = parse_prop_key(p, &computed); if (computed) fl |= NF_COMPUTED;
         if (isp(p, "(")) {
             struct jn *f = parse_function(p, NF_METHOD | (is_async ? NF_ASYNC : 0) | (is_gen ? NF_GEN : 0), 0);
-            if (m->a->t == N_STR && !computed) { f->str = m->a->str; if (!(fl & NF_STATIC) && !(fl & (NF_GETTER | NF_SETTER)) && wu_streq(m->a->str->d, "constructor")) { fl |= NF_CTOR; if (c->fl & NF_DERIVED) f->fl |= NF_DERIVED; } }
+            if (m->a->t == N_STR && !computed) { f->str = prv_corto(p, m->a->str); if (!(fl & NF_STATIC) && !(fl & (NF_GETTER | NF_SETTER)) && wu_streq(m->a->str->d, "constructor")) { fl |= NF_CTOR; if (c->fl & NF_DERIVED) f->fl |= NF_DERIVED; } }
             m->b = f; fl |= NF_METHOD;
         } else {
             fl |= NF_FIELD; if (eatp(p, "=")) {
                 struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); struct jfc fc; begin_fn(p, &fc, fi, 1);
-                m->b = parse_assign(p); if (!computed) pon_nombre(m->b, m->a->str); p->fc = fc.up; m->c = (struct jn *)fi;
+                m->b = parse_assign(p); if (!computed) pon_nombre(m->b, prv_corto(p, m->a->str)); p->fc = fc.up; m->c = (struct jn *)fi;
             }
             asi(p);
         }
         m->fl = (uint16_t)fl;
         if (!c->b) c->b = m; else tail->next = m; tail = m;
     }
-    next(p); p->nfunc++; if (is_decl) { if (c->str) lex_pon(p, c->str, 1); else note_lex(p); }   /* SOMA_974: una clase cuenta como funcion: se queda con su ambito */
+    p->prv = prv0; next(p); p->nfunc++; if (is_decl) { if (c->str) lex_pon(p, c->str, 1); else note_lex(p); }   /* SOMA_974: una clase cuenta como funcion: se queda con su ambito */
     { struct jfi *cfi = (struct jfi *)pal(p, sizeof *cfi); cfi->src = csrc; cfi->casa = p->rt->de_casa; cfi->srclen = (uint32_t)((p->prev_end > csrc ? p->prev_end : p->cur) - csrc); c->p = cfi; }   /* texto de la clase para toString */
     p->strict = cls_strict; return c;
 }
@@ -656,7 +671,7 @@ static struct jn *parse_primary(struct ps *p)
             if (isid(p, "function") && !p->tok.nl) { next(p); return parse_function(p, NF_ASYNC, 0); }
             restore(p, &ls);
         }
-        n = mk(p, N_IDENT); n->str = t.str; next(p);
+        n = mk(p, t.str->d[0] == '#' ? N_STR : N_IDENT); n->str = t.str; next(p);
         if (wu_streq(s, "arguments")) { for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 1; if (!f->is_arrow) break; } if (!p->strict && p->fc) n->t = N_ARGS; }   /* SOMA_971 */
         return n;
     }
@@ -772,10 +787,10 @@ static struct jn *try_arrow(struct ps *p, int flags, const char *src0)
     struct lstate ls; save(p, &ls); struct pjmp jb; jb.up = p->jmp; p->jmp = &jb;
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); struct jfc fc; int cnt = 0; struct jn *params = 0;
     char saveerr[160]; memcpy(saveerr, p->err, sizeof saveerr); int saveel = p->err_line;
-    struct jfc *old_fc = p->fc; int old_nf = p->nfunc; int old_in_async = p->in_async; int old_in_gen = p->in_gen; int old_spec = p->spec;
+    struct jprv *old_prv = p->prv; struct jfc *old_fc = p->fc; int old_nf = p->nfunc; int old_in_async = p->in_async; int old_in_gen = p->in_gen; int old_spec = p->spec;
     if (__builtin_setjmp(jb.jb)) {
         /* fallo: se restaura todo */
-        p->jmp = jb.up; restore(p, &ls); p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; return 0;
+        p->jmp = jb.up; restore(p, &ls); p->prv = old_prv; p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; return 0;
     }
     p->spec = old_spec + 1;
     begin_fn(p, &fc, fi, 1);

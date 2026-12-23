@@ -78,8 +78,10 @@ struct jvar { jstr *name; jv v; uint8_t kind; };       /* 0 var, 1 let, 2 const 
 /* SOMA_974_AMBITOS: lo que declara un bloque o el cuerpo de una funcion con let, const, class o function, ya puesto como tiene que estar al entrar
  * (sin valor todavia: leerlo antes de su linea es un error). Asi cada variable esta siempre en el mismo sitio y no hay que buscarla */
 struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
+struct jprv { struct jprv *up; int n, tope; jstr **nom, **real; };   /* SOMA_1010: los de una clase: como se escriben y como se guardan (#x de dos clases son dos cosas distintas) */
 struct jfi { struct jlx *lx; uint8_t dinamico, casa;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
+    struct jprv *prv;                                      /* SOMA_1010: los nombres #privados que valen en su cuerpo, si aun no se ha analizado */
     const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
     int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
 struct jn {
@@ -140,6 +142,7 @@ struct jrt {
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
     jobj *limpio;                                             /* SOMA_1009: las funciones del navegador tal como eran antes de los scripts de la pagina: las que usa su propio JavaScript */
+    uint32_t nprv;                                            /* SOMA_1010: clases con nombres privados que se llevan leidas */
     uint8_t de_casa;                                          /* SOMA_1008: lo que se analiza ahora es del navegador (web_js_*.js): sus funciones se presentan como [native code] */
     jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;

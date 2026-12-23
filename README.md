@@ -1004,6 +1004,7 @@ las webs grandes usan las funciones de JavaScript del propio motor y no copias l
 arreglado un cierre del navegador en webs con muchas peticiones a la vez; YouTube y Twitch cargan mucho antes (1007); ver `docs/PARCHE_1007_FLUIDO.md`.  <!-- SOMA_1007_FLUIDO -->
 Correos, MSN, RTVE, Renfe y AEMET se ven como en Chrome; imágenes a la medida de la pantalla y portadas con cientos de fotos (1008); ver `docs/PARCHE_1008_FIRME.md`.  <!-- SOMA_1008_FIRME -->
 Instagram, Facebook, Threads, X y el reproductor web de Spotify se ven como en Chrome (1009); ver `docs/PARCHE_1009_SOCIAL.md`.  <!-- SOMA_1009_SOCIAL -->
+`document.fonts` y `FontFace` de verdad; campos `#privados` propios de cada clase, como manda el lenguaje (1010); ver `docs/PARCHE_1010_LETRAS.md`.  <!-- SOMA_1010_LETRAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

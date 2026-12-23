@@ -1,0 +1,34 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1010</title><script src="comun.js"></script>
+<style>@font-face{font-family:"No Esta";src:url(1010/noesta.woff2);font-weight:300 700;font-style:italic;unicode-range:U+0041-5A}@font-face{font-family:Dos;src:local("x1010"),url(ancha.ttf) format("truetype")}</style></head>
+<body><p style="font-family:Dos" id="p">hola</p><span id="s" style="font:40px Mia1010,monospace">aaaa</span><i id="e"></i>
+<script>
+var $ = function (i) { return document.getElementById(i); }, F = document.fonts, R = function (p) { return p.then(function (v) { return v && v.length !== undefined ? v.length : v && v.status; }, function (e) { return e.name; }); }, sucesos = [];
+F.addEventListener('loadingdone', function (e) { sucesos.push(e.constructor.name); });
+A('las de las hojas', async function () {
+  IG('lista', [...F].map(function (f) { return [f.family, f.weight, f.style, f.unicodeRange]; }), [['No Esta', '300 700', 'italic', 'U+41-5A'], ['Dos', 'normal', 'normal', 'U+0-10FFFF']]);
+  IG('load', [await R(F.load('10px Dos')), await R(F.load('10px Nada')), await R(F.load('italic 10px "No Esta"', 'A')), await R(F.load('italic 10px "No Esta"')), await R(F.load('nada'))], [1, 0, 'NetworkError', 0, 'SyntaxError']);
+  IG('check', [F.check('10px Dos'), F.check('10px Nada')], [true, true]); await F.ready; IG('ready', [...F].map(function (f) { return f.status; }), ['error', 'loaded']);
+  await new Promise(function (r) { setTimeout(r, 60); }); IG('avisa', sucesos[0], 'FontFaceSetLoadEvent');
+});
+A('las de un script', async function () {
+  var a = $('s').offsetWidth, f = new FontFace('Mia1010', 'url(ancha.ttf)', { weight: '400' }); IG('nueva', [f.status, F.has(f)], ['unloaded', false]); await f.load(); IG('cargada', f.status, 'loaded'); IG('sin anadir no se usa', $('s').offsetWidth, a);
+  F.add(f); T('anadida, si', $('s').offsetWidth != a); IG('quitar', [F.delete(f), F.delete(f), $('s').offsetWidth], [true, false, a]);
+  var b = await (await fetch('ancha.ttf')).arrayBuffer(), g = new FontFace('Mia1010', b); await g.loaded; F.add(g); T('de memoria', $('s').offsetWidth != a); F.clear(); IG('clear', [F.size, $('s').offsetWidth], [2, a]);
+  IG('fallos', [await R(new FontFace('x', 'url(noesta1010.woff2)').load()), await R(new FontFace('x', 'nada').loaded), await R(new FontFace('x', new Uint8Array(9)).loaded)], ['NetworkError', 'SyntaxError', 'SyntaxError']);
+});
+A('trozos de un atajo', function () {
+  var s = $('e').style; function v(p, x, l) { s.cssText = ''; s.setProperty(p, x); return l.map(function (q) { return s.getPropertyValue(q); }); }
+  IG('font', v('font', 'italic bold 10px/2 "A B", serif', ['font-family', 'font-weight', 'font-style', 'font-size', 'line-height', 'font-stretch']), ['"A B", serif', 'bold', 'italic', '10px', '2', 'normal']); IG('font que no vale', [v('font', 'nada', ['font'])[0], v('font', '10px', ['font'])[0]], ['', '']);
+  IG('transition', v('transition', 'opacity .2s ease-in 1s, color 3s', ['transition-property', 'transition-duration', 'transition-delay', 'transition-timing-function']), ['opacity, color', '0.2s, 3s', '1s, 0s', 'ease-in, ease']);
+  IG('animation', v('animation', 'a 1s infinite', ['animation-name', 'animation-duration', 'animation-iteration-count', 'animation-fill-mode']), ['a', '1s', 'infinite', 'none']);
+  IG('grid', v('grid-area', 'a', ['grid-row-start', 'grid-column-end']).concat(v('grid-row', '1 / span 2', ['grid-row-start', 'grid-row-end'])), ['a', 'a', '1', 'span 2']);
+  IG('otros', v('list-style', 'none inside', ['list-style-type', 'list-style-position']).concat(v('text-decoration', 'underline red', ['text-decoration-line', 'text-decoration-color']), v('background', 'red url(a.png) no-repeat', ['background-repeat', 'background-color'])), ['none', 'inside', 'underline', 'red', 'no-repeat', 'red']);
+});
+A('nombres privados de cada clase', function () {
+  class A1 { #e = new Set(); #m() { return 'A'; } add(x) { return this.#e.add(x).size; } m() { return this.#m(); } has(x) { return #e in x; } get #g() { return 'ga'; } g() { return this.#g; } }
+  class B1 extends A1 { #e = 0; #m() { return 'B'; } inc() { this.#e += 1; return this.#e + ':' + super.add(this.#e) + this.#m() + super.m(); } get #g() { return 'gb'; } g() { return this.#g + super.g(); } tiene(x) { return #e in x; } }
+  var b = new B1(); IG('no se pisan', [b.inc(), b.inc(), b.g(), b.has(new A1()), b.tiene(new A1())], ['1:1BA', '2:2BA', 'gbga', true, false]); IG('no se ven', [JSON.stringify(b), Object.getOwnPropertyNames(b).length, Object.keys(b).length], ['{}', 0, 0]);
+  class P { #z = 1; static lee(o) { try { return o.#z; } catch (e) { return e.name; } } static pon(o) { try { o.#z = 5; return o.#z; } catch (e) { return e.name; } } } IG('quien no lo tiene', [P.lee({}), P.pon({}), P.lee(new P()), P.pon(Object.freeze(new P())), P.lee(new Proxy(new P(), {}))], ['TypeError', 'TypeError', 1, 5, 'TypeError']);
+  class C { #x = 1; static mk() { return class D { #y = 2; r(c) { return c.#x + this.#y; } }; } h = () => { var q = () => this.#x++; q(); return this.#x; } } IG('clases dentro de clases', [new (C.mk())().r(new C()), new C().h()], [3, 2]);
+});
+</script></body></html>

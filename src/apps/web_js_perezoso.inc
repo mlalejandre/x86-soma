@@ -11,6 +11,14 @@
 #endif
 #define PZ_MIN_CUERPO 60
 enum { PZ_PC = 1, PZ_P, PZ_LB, PZ_LO, PZ_C };                            /* ( de if/for/while, (, { de bloque, { de objeto, [ */
+static void prv_mete(struct ps *p, const char *s, uint32_t l, const char *c)
+{
+    struct jprv *q = p->prv_col; while (c < p->e && wu_isspace(*c)) c++;
+    if (c + 2 < p->e && c[0] == 'i' && c[1] == 'n' && !idpart((uint8_t)c[2])) return;                   /* #x in o */
+    jstr *k = js_intern_n(p->rt, s, l); for (int i = 0; i < q->n; i++) if (q->nom[i] == k) return;
+    if (q->n >= q->tope) { int t = q->tope ? q->tope * 2 : 8; jstr **a = (jstr **)pal(p, (uint32_t)t * 2 * sizeof *a); if (!a) return; for (int i = 0; i < q->n; i++) a[i] = q->nom[i]; q->nom = a; q->real = a + t; q->tope = t; }
+    q->nom[q->n++] = k;
+}
 /* p->tok es la '{' y p->cur va justo detras. Devuelve donde esta la '}' que la cierra (0 = no se sabe) y cuantas lineas hay en medio */
 static const char *pz_cierre(struct ps *p, int *lineas, int *args)
 {
@@ -20,13 +28,14 @@ static const char *pz_cierre(struct ps *p, int *lineas, int *args)
         uint8_t ch = (uint8_t)*c;
         if ((++v & 0xFFFF) == 0) wu_tick();
         if (idstart(ch) || ch == '\\') {
-            const char *s = c++; while (c < e && (idpart((uint8_t)*c) || *c == '\\')) c++;
+            int antes = punto; const char *s = c++; while (c < e && (idpart((uint8_t)*c) || *c == '\\')) c++;
             uint32_t l = (uint32_t)(c - s); int kw = !punto && is_kw(s, l); ctl = 0; op = 1; blq = 1;
             if (kw) {
                 op = (l == 4 && (s[0] == 't' || s[0] == 'n') && (wu_strneq(s, "this", 4) || wu_strneq(s, "true", 4) || wu_strneq(s, "null", 4))) || (l == 5 && (wu_strneq(s, "false", 5) || wu_strneq(s, "super", 5)));
                 ctl = (l == 2 && s[0] == 'i' && s[1] == 'f') || (l == 3 && wu_strneq(s, "for", 3)) || (l == 5 && wu_strneq(s, "while", 5)) || (l == 4 && wu_strneq(s, "with", 4));
                 blq = op || (l == 4 && wu_strneq(s, "else", 4)) || (l == 2 && s[0] == 'd') || (l == 3 && wu_strneq(s, "try", 3)) || (l == 7 && wu_strneq(s, "finally", 7)) || (l == 5 && (wu_strneq(s, "catch", 5) || wu_strneq(s, "class", 5)));
             } else if (l == 9 && !punto && s[0] == 'a' && !memcmp(s, "arguments", 9)) *args = 1;
+            if (s[0] == '#' && p->prv_col && n == 1 && !antes) prv_mete(p, s, l, c);
             punto = 0; continue;
         }
         if (ch == ' ' || ch == '\t' || ch == '\r') { c++; continue; }
@@ -88,7 +97,7 @@ static int pz_apunta(struct ps *p, struct jfi *fi, int fl, const char *src0)
     { int l0 = p->tok.line; (void)parse_fn_body(p); const char *r = p->prev_end - 1; extern int printf(const char *, ...); pz_n++; if (r != f) printf("PZ_MAL %d linea %d lineas %d: %.60s\n", (int)(f - r), l0, lin, f - 30); return 2; }
 #endif
     if (args && p->fc->is_arrow) for (struct jfc *q = p->fc->up; q; q = q->up) { q->fi->uses_args = 1; if (!q->is_arrow) break; }
-    fi->pz = p->tok.start; fi->pz_fin = f + 1; fi->pz_lin = p->tok.line; fi->pz_fl = (uint16_t)fl; fi->pz_strict = (uint8_t)(p->strict != 0);
+    fi->pz = p->tok.start; fi->pz_fin = f + 1; fi->pz_lin = p->tok.line; fi->pz_fl = (uint16_t)fl; fi->pz_strict = (uint8_t)(p->strict != 0); fi->prv = p->prv;
     p->nperez++; p->cur = f; p->line += lin; lex(p); next(p); return 1;
 }
 /* la primera llamada: ahora si */
@@ -97,7 +106,7 @@ void js_analiza(struct jrt *rt, struct jn *f)
     struct jfi *fi = (struct jfi *)f->p; if (!fi->pz) return;
     if ((char *)__builtin_frame_address(0) < rt->stack_lo + 24 * 1024) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded");
     struct ps *p = (struct ps *)js_alloc(rt, sizeof *p); __builtin_memset(p, 0, sizeof *p);
-    p->rt = rt; p->s = p->cur = p->fsrc = fi->pz; p->e = fi->pz_fin; p->line = fi->pz_lin; p->prev_regex_ok = 1; p->pereza = 1; p->strict = fi->pz_strict;
+    p->rt = rt; p->s = p->cur = p->fsrc = fi->pz; p->e = fi->pz_fin; p->line = fi->pz_lin; p->prev_regex_ok = 1; p->pereza = 1; p->strict = fi->pz_strict; p->prv = fi->prv;
     int nvn = fi->nvn, ncap = fi->ncap; struct jfc fc; fc.up = 0; fc.fi = fi; fc.is_arrow = (fi->pz_fl & NF_ARROW) != 0; p->fc = &fc;
     p->in_async = (fi->pz_fl & NF_ASYNC) != 0; p->in_gen = (fi->pz_fl & (NF_GEN | NF_ARROW)) == NF_GEN; p->in_fn = 1;
     struct pjmp jb; jb.up = 0; p->jmp = &jb; struct ps *volatile vp = p; struct jfi *volatile vfi = fi; volatile int v1 = nvn, v2 = ncap; struct jrt *volatile vrt = rt; volatile uint8_t casa = rt->de_casa; rt->de_casa = fi->casa;

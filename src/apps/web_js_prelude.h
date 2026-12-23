@@ -2920,12 +2920,6 @@ const char WEB_PRELUDE[] =
 "    };\n"
 "    g.NodeIterator = NI; void follows;\n"
 "  })();\n"
-"  (function () { var F = new Set(), o = new EventTarget(); Object.defineProperty(o, 'size', { get: function () { return F.size; } }); Object.defineProperty(o, 'ready', { get: function () { return Promise.resolve(o); } });\n"   /* SOMA_971: con las fuentes que se le ponen; se recorre como un Set */
-"    defs(o, { status: 'loaded', load: function () { return Promise.resolve([]); }, check: function () { return true; }, add: function (f) { F.add(f); return o; }, delete: function (f) { return F.delete(f); }, clear: function () { F.clear(); }, has: function (f) { return F.has(f); }, forEach: function (f, t) { F.forEach(function (x) { f.call(t, x, x, o); }); }, values: function () { return F.values(); }, keys: function () { return F.keys(); }, entries: function () { return F.entries(); } });\n"
-"    o[Symbol.iterator] = function () { return F.values(); }; Object.defineProperty(doc, 'fonts', { value: o, configurable: true }); })();\n"
-"  /* SOMA_348_FUENTES_WEB: FontFace (las fuentes de @font-face las carga el navegador; las de JavaScript se dan por cargadas) */\n"
-"  if (!g.FontFace) { g.FontFace = function FontFace(family, source, desc) { if (!(this instanceof FontFace)) throw new TypeError(\"Failed to construct 'FontFace': Please use the 'new' operator\"); var d = desc || {}, self = this; this.family = String(family); this.style = d.style || 'normal'; this.weight = String(d.weight || 'normal'); this.stretch = d.stretch || 'normal'; this.display = d.display || 'auto'; this.unicodeRange = d.unicodeRange || 'U+0-10FFFF'; this.status = 'unloaded'; this.loaded = new Promise(function (r) { self._ok = r; }); };\n"
-"    g.FontFace.prototype.load = function () { this.status = 'loaded'; if (this._ok) this._ok(this); return this.loaded; }; }\n"
 "  Object.defineProperty(doc, 'implementation', { value: { createHTMLDocument: function (t) { return g.__detachedDoc(null, t === undefined ? undefined : t); }, createDocument: function (ns, q) { var d = g.__docXml(); if (q) d.appendChild(d.createElementNS(ns, q)); return d; }, createDocumentType: function (n, p, s) { return { name: n, publicId: p, systemId: s, nodeType: 10, nodeName: n }; }, hasFeature: function () { return true; } }, configurable: true });\n"
 "  Object.defineProperty(doc, 'dir', { value: '', writable: true, configurable: true });\n"
 "  Object.defineProperty(doc, 'designMode', { value: 'off', writable: true, configurable: true });\n"

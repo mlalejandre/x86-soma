@@ -2476,6 +2476,23 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
 static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; if (que >= 20) { r[0] = smil_orden(p, n, que - 20, a); return 1; } ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); int r = p->lay && !(n->type == WN_ELEM && n->st && n->st->display == D_CONTENTS) ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; if (r && p->doc && n == p->doc->html && c->sh < p->lay->doc_h) c->sh = p->lay->doc_h;   /* SOMA_992: con html { height: 100% } decia medir la ventana */
     return r; }   /* SOMA_962_VISTA */
+/* SOMA_1010_LETRAS: ver g_fuente y web_js_letras.js */
+static int host_fuente(void *ud, int op, int i, const char *txt, const struct wcfont **o, const char **fam)
+{
+    struct wpage *p = (struct wpage *)ud; if (!p->css) return op == 2 ? -1 : 0;
+    if (!op && !i && p->doc) ensure_layout(p);                                    /* las hojas que haya, al dia */
+    int n, r = 1; struct wcfont *f = wc_fonts(p->css, &n);
+    if (op == 2) { r = wc_fuente_pon(p->css, txt); return r; }
+    if (i < 0 || i >= n) return 0;
+    if (!op) { *o = &f[i]; return wc_fuente_vale(p->css, i, fam); }
+    if (op == 1) {
+        f[i].want = 1;
+#if defined(SOMA_DL)
+        if (!f[i].state && wu_strnieq(f[i].url, "data:", 5)) { fuente_puesta(f, n, i, fuente_datos(f[i].url, (f[i].w1 >= 600) | f[i].italic << 1)); wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
+#endif
+    } else if (f[i].oculta != (txt != 0)) { f[i].oculta = txt != 0; wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
+    return r;
+}
 /* SOMA_1001_TIEMPOS: ver g_tiempo y web_js_tiempos.js */
 static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url)
 {
@@ -2592,7 +2609,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->fuente = host_fuente; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */

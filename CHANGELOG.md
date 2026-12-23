@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1009_SOCIAL -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1010_LETRAS -->
+### Las webs saben qué letras hay y cuándo llegan, y los campos privados de cada clase son suyos (1010)
+- **Letras propias de las webs**: hasta ahora SOMA decía siempre «ya están todas» y las que añadía un programa no se cargaban nunca. Ahora la lista es la de verdad, se cargan cuando la web lo pide, también desde memoria, y se avisa al llegar o si fallan. Muchas webs esperan a ese aviso para enseñar un texto o un dibujo.
+- **Campos privados de las clases** (`#dato`): si una clase y la que hereda de ella usaban el mismo nombre, se pisaban. LinkedIn, por ejemplo, mostraba «Algo ha ido mal». Tampoco se escapan ya al convertir un objeto en texto, y leer el de otro da error, como en Chrome y Safari.
+- **Estilos abreviados**: después de escribir `font`, `transition`, `animation`, `background`, `grid-area`, `list-style` o `text-decoration`, la web puede leer cada parte por separado.
+- **Cómo se ha comprobado**: página de pruebas nueva con 25 comprobaciones, mismo resultado que Chrome; las 62 anteriores siguen bien.
+- Detalle: `docs/PARCHE_1010_LETRAS.md`.
+
+<!-- SOMA_1009_SOCIAL -->
 ### Instagram, Facebook, Threads, X y Spotify funcionan (1009)
 - **Instagram, Facebook, Threads y X**, que se quedaban en blanco o en la pantalla de carga, se ven y responden. Cada una fallaba por algo distinto:
   - Instagram, Facebook y Threads cambian el reloj del navegador por uno suyo, y las piezas internas de SOMA empezaban a usarlo: cada uno esperaba al otro y la página no arrancaba nunca. Ahora lo de SOMA va siempre con lo suyo.

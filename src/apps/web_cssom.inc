@@ -173,7 +173,7 @@ static const struct cop { const char *p; char g[4]; const char *kw; } CO_P[] = {
     { "writing-mode", "K", "horizontal-tb vertical-rl vertical-lr sideways-rl sideways-lr lr rl tb lr-tb rl-tb tb-rl" }, { "fill-rule clip-rule", "K", "nonzero evenodd" }, { "stroke-linecap", "K", "butt round square" }, { "stroke-linejoin", "K", "miter round bevel" }, { "text-anchor", "K", "start middle end" }, { "scrollbar-width", "K", "auto thin none" }, { "content-visibility", "K", "visible auto hidden" }, { "appearance -webkit-appearance", "K", "auto none textfield menulist-button button checkbox radio menulist searchfield textarea listbox meter progress-bar slider-horizontal push-button square-button" },
     { "animation-direction", "Mc", "normal reverse alternate alternate-reverse" }, { "animation-fill-mode", "Mc", "none forwards backwards both" }, { "animation-play-state", "Mc", "running paused" }, { "transition-duration transition-delay animation-duration animation-delay", "V", "auto" },
     { "cursor", "D", "auto default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing e-resize n-resize ne-resize nw-resize s-resize se-resize sw-resize w-resize ew-resize ns-resize nesw-resize nwse-resize col-resize row-resize all-scroll zoom-in zoom-out -webkit-grab -webkit-grabbing -webkit-zoom-in -webkit-zoom-out" },
-    { "content", "E", "normal none open-quote close-quote no-open-quote no-close-quote" }, { "grid-template-columns grid-template-rows grid-auto-columns grid-auto-rows", "U", "none auto min-content max-content subgrid masonry" }, { "font-variation-settings font-feature-settings", "e", "normal" },
+    { "font", "o", "caption icon menu message-box small-caption status-bar" }, { "content", "E", "normal none open-quote close-quote no-open-quote no-close-quote" }, { "grid-template-columns grid-template-rows grid-auto-columns grid-auto-rows", "U", "none auto min-content max-content subgrid masonry" }, { "font-variation-settings font-feature-settings", "e", "normal" },
 };
 static int co_busca(const char *prop)                                    /* su regla en CO_P, o -1 */
 {
@@ -268,6 +268,9 @@ static int co_valor(const char *prop, const char *v, uint32_t n, struct wb *o)
     case 'U': for (int i = 0; i < c && ok; i++) ok = k[i].t == CT_LIN || k[i].t == CT_FR || k[i].t == CT_FN || co_id(&k[i], kw) || co_longitud(&k[i], &b, 0); break;
     case 'e': if (c == 1 && co_id(&k[0], kw)) break;
         ok = co_comas(k, c); for (int i = 0; i < c && ok; ) { ok = k[i++].t == CT_STR; int nu = i < c && (k[i].t == CT_NUM || k[i].t == CT_MATH || (prop[5] == 'f' && co_id(&k[i], "on off"))); if (nu) i++; else if (prop[5] == 'v') ok = 0; if (i < c) ok = ok && k[i++].t == CT_COMA; } break;
+    case 'o': { if (c == 1 && co_id(&k[0], kw)) break; int z = -1; for (int i = 0; i < c && ok && z < 0; i++) { if (k[i].t == CT_LEN || k[i].t == CT_PCT || k[i].t == CT_MATH || co_id(&k[i], "xx-small x-small small medium large x-large xx-large xxx-large larger smaller math")) z = i; else ok = i < 5 && (k[i].t == CT_NUM || k[i].t == CT_ANG || co_id(&k[i], "normal italic oblique bold bolder lighter small-caps ultra-condensed extra-condensed condensed semi-condensed semi-expanded expanded extra-expanded ultra-expanded")); }
+        if (z >= 0 && z + 1 < c && k[z + 1].t == CT_BARRA) z += 2;
+        ok = ok && z >= 0 && z + 1 < c; for (int i = z + 1; i < c && ok; i++) ok = k[i].t == CT_ID || k[i].t == CT_STR || k[i].t == CT_COMA; ok = ok && co_comas(k + z + 1, c - z - 1); break; }
     default: ok = wc_valor_vale(prop, v, n); break;
     }
     if (ok && caja && c > 1) {                                           /* 1px 1px 1px 1px -> 1px */
@@ -385,6 +388,49 @@ static void co_escribe(const struct cobl *b, struct wb *o)
         wb_addc(o, ';'); wb_free(&v);
     }
 }
+/* SOMA_1010: los atajos que se dicen por elementos separados por comas (transition, animation, background) o por palabras sueltas */
+static const char *const CO_CURVA = "ease ease-in ease-out ease-in-out linear step-start step-end", *const CO_REPITE = "repeat repeat-x repeat-y no-repeat space round";
+static void co_uno(struct wb *o, const struct wb *b, const struct ctok *t, int *hay) { if (*hay) wb_addc(o, ' '); wb_addn(o, b->p + t->o, t->n); *hay = 1; }
+static int co_saca2(const char *de, const char *fin, const char *p, struct wb *b, const struct ctok *k, int c, struct wb *o)
+{
+    if (wu_starts(de, "grid-")) {                                            /* a / b / c / d */
+        int que = wu_streq(de, "grid-area") ? (wu_starts(p, "grid-column") ? 1 : 0) + (wu_streq(fin, "end") ? 2 : 0) : wu_streq(fin, "end"), i[5] = { 0, -1, -1, -1, -1 }, m = 1; if (!wu_streq(fin, "end") && !wu_streq(fin, "start")) return 0;
+        for (int j = 0; j < c && m < 5; j++) if (k[j].t == CT_BARRA) i[m++] = j + 1;
+        if (que >= m) { int a = que >= 2 && que - 2 < m ? que - 2 : 0, q = i[a] >= 0 ? i[a] : 0; if (k[q].t == CT_ID && !co_id(&k[q], "span auto") && (q + 1 >= c || k[q + 1].t == CT_BARRA)) wb_addn(o, b->p + k[q].o, k[q].n); else wb_add(o, "auto"); return 1; }
+        int hay = 0; for (int j = i[que]; j < c && k[j].t != CT_BARRA; j++) co_uno(o, b, &k[j], &hay);
+        return hay;
+    }
+    if (wu_streq(de, "font")) {
+        int z = -1, h = -1, fa, hay = 0; for (int i = 0; i < c && z < 0; i++) if (k[i].t == CT_LEN || k[i].t == CT_PCT || k[i].t == CT_MATH || co_id(&k[i], "xx-small x-small small medium large x-large xx-large xxx-large larger smaller math")) z = i;
+        if (z < 0) return 0;
+        fa = z + 1; if (fa + 1 < c && k[fa].t == CT_BARRA) { h = fa + 1; fa += 2; }
+        if (wu_streq(p, "font-size")) co_uno(o, b, &k[z], &hay);
+        else if (wu_streq(p, "line-height")) { if (h >= 0) co_uno(o, b, &k[h], &hay); }
+        else if (wu_streq(p, "font-family")) { for (int i = fa; i < c; i++) { if (k[i].t == CT_COMA) { wb_addc(o, ','); continue; } co_uno(o, b, &k[i], &hay); } }
+        else for (int i = 0; i < z && !hay; i++) { const char *kw = wu_streq(fin, "style") ? "italic oblique" : wu_streq(fin, "weight") ? "bold bolder lighter" : wu_streq(fin, "variant") ? "small-caps" : wu_streq(fin, "stretch") ? "ultra-condensed extra-condensed condensed semi-condensed semi-expanded expanded extra-expanded ultra-expanded" : ""; if (co_id(&k[i], kw) || (wu_streq(fin, "weight") && k[i].t == CT_NUM)) co_uno(o, b, &k[i], &hay); }
+        if (!hay) wb_add(o, "normal");
+        return 1;
+    }
+    if (wu_streq(de, "list-style") || wu_streq(de, "text-decoration")) {
+        int l = de[0] == 'l', hay = 0; static const char *const LIN = "underline overline line-through blink", *const EST = "solid double dotted dashed wavy";
+        for (int i = 0; i < c; i++) { char t = l ? co_id(&k[i], "inside outside") ? 'p' : k[i].t == CT_IMG ? 'i' : 't' : co_id(&k[i], LIN) || co_id(&k[i], "none") ? 'l' : co_id(&k[i], EST) ? 's' : co_es_color((struct ctok *)&k[i], b) ? 'c' : 't'; if (t == fin[0] || (l && t == 't' && fin[0] == 'i' && co_id(&k[i], "none") && c == 1)) co_uno(o, b, &k[i], &hay); }
+        if (!hay) wb_add(o, l ? fin[0] == 'p' ? "outside" : fin[0] == 'i' ? "none" : "disc" : fin[0] == 'l' ? "none" : fin[0] == 's' ? "solid" : fin[0] == 'c' ? "currentcolor" : "auto");
+        return 1;
+    }
+    int an = de[0] == 'a', tr = de[0] == 't', cuantas = 0; const char *cp = p + wu_strlen(de) + 1; if (!an && !tr && !wu_streq(de, "background")) return 0;
+    for (int i = 0; i < c; i++) {
+        int f = i, tm = 0, hay = 0, barra = 0; while (f < c && k[f].t != CT_COMA) f++;
+        if (cuantas++) wb_add(o, ", ");
+        for (; i < f; i++) {
+            const char *n; int t = k[i].t;
+            if (an || tr) n = t == CT_TIME ? tm++ ? "delay" : "duration" : t == CT_FN || co_id(&k[i], CO_CURVA) ? "timing-function" : !an ? "property" : t == CT_NUM || co_id(&k[i], "infinite") ? "iteration-count" : co_id(&k[i], "normal reverse alternate alternate-reverse") ? "direction" : co_id(&k[i], "none forwards backwards both") ? "fill-mode" : co_id(&k[i], "running paused") ? "play-state" : "name";
+            else if (t == CT_BARRA) { barra = 1; continue; } else n = co_id(&k[i], CO_REPITE) ? "repeat" : co_id(&k[i], "scroll fixed local") ? "attachment" : t == CT_IMG || co_id(&k[i], "none") ? "image" : co_id(&k[i], "border-box padding-box content-box text") ? "clip" : barra && (t != CT_ID || co_id(&k[i], "auto cover contain")) ? "size" : co_es_color((struct ctok *)&k[i], b) ? "color" : "position";
+            if (wu_streq(n, cp)) co_uno(o, b, &k[i], &hay);
+        }
+        if (!hay) wb_add(o, !an && !tr ? wu_streq(cp, "image") ? "none" : "initial" : wu_streq(cp, "duration") || wu_streq(cp, "delay") ? "0s" : wu_streq(cp, "timing-function") ? "ease" : wu_streq(cp, "property") ? "all" : wu_streq(cp, "iteration-count") ? "1" : wu_streq(cp, "direction") ? "normal" : wu_streq(cp, "play-state") ? "running" : "none");
+    }
+    return cuantas > 0;
+}
 /* un trozo de un atajo que se guarda entero: border-width a partir de border, background-color de background... */
 static int co_saca(const char *de, const char *v, const char *p, struct wb *o)
 {
@@ -398,6 +444,7 @@ static int co_saca(const char *de, const char *v, const char *p, struct wb *o)
         int im = fin[0] == 'i'; for (int i = 0; i < c && !hay; i++) if (im ? k[i].t == CT_IMG : co_es_color(&k[i], &b)) { wb_addn(o, b.p + k[i].o, k[i].n); hay = 1; }
         if (!hay) { wb_add(o, im ? "none" : "initial"); hay = 1; }
     } else if (c == 3 && wu_streq(de, "flex")) { int i = wu_streq(fin, "grow") ? 0 : wu_streq(fin, "shrink") ? 1 : wu_streq(fin, "basis") ? 2 : -1; if (i >= 0) { wb_addn(o, b.p + k[i].o, k[i].n); hay = 1; } }
+    else if (c > 0) hay = co_saca2(de, fin, p, &b, k, c, o);
     wb_free(&b); if (k) kfree(k); return hay;
 }
 static int co_da(const struct cobl *b, const char *p, struct wb *o, int *imp)      /* el valor de p; 0 = no esta */
@@ -406,6 +453,8 @@ static int co_da(const struct cobl *b, const char *p, struct wb *o, int *imp)   
     if (i >= 0) { wb_add(o, b->d[i].v); if (imp) *imp = b->d[i].imp; return 1; }
     if ((l = co_lados(p)) >= 0 && co_reune(b, l, o, imp)) return 1;
     for (i = b->n - 1; i >= 0; i--) { const char *q = b->d[i].p; if (!b->d[i].var && wu_starts(p, q) && p[wu_strlen(q)] == '-' && co_saca(q, b->d[i].v, p, o)) { if (imp) *imp = b->d[i].imp; return 1; } }
+    if ((wu_starts(p, "grid-row-") || wu_starts(p, "grid-column-")) && (i = co_sitio(b, "grid-area")) >= 0 && !b->d[i].var && co_saca("grid-area", b->d[i].v, p, o)) { if (imp) *imp = b->d[i].imp; return 1; }
+    if (wu_streq(p, "line-height") && (i = co_sitio(b, "font")) >= 0 && !b->d[i].var && co_saca("font", b->d[i].v, p, o)) { if (imp) *imp = b->d[i].imp; return 1; }
     if (wu_starts(p, "border-") && (i = co_sitio(b, "border")) >= 0 && !b->d[i].var && co_en("border-width border-style border-color", p, wu_strlen(p)) && co_saca("border", b->d[i].v, p, o)) { if (imp) *imp = b->d[i].imp; return 1; }
     return 0;
 }

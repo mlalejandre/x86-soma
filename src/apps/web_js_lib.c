@@ -73,7 +73,7 @@ static jobj *own_keys(struct jrt *rt, jv v, int all)
         if (js_pos(o, rt->s_name) < 0) js_arr_push(rt, out, jstrv(rt->s_name));
     }
     uint32_t desde = out->alen;
-    for (uint32_t i = 0; i < o->np; i++) { struct jprop pv, *p = js_ver(o, (int)i, &pv); if ((!all && !(p->flags & JP_ENUM)) || (p->key->d[0] == '\377' && p->key->d[1] == '\376')) continue; js_arr_push(rt, out, jstrv(p->key)); }
+    for (uint32_t i = 0; i < o->np; i++) { struct jprop pv, *p = js_ver(o, (int)i, &pv); if ((!all && !(p->flags & JP_ENUM)) || (p->key->d[0] == '\377' && p->key->d[1] == '\376') || (p->key->d[0] == '#' && p->key->len > 3 && wu_strchr(p->key->d, '~'))) continue; js_arr_push(rt, out, jstrv(p->key)); }
     if (o->cls != JC_FUNC && out->alen > desde + 1) js_ordena_indices(out, desde);
     return out;
 }

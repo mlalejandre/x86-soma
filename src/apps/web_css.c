@@ -2185,6 +2185,17 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
     f->url = wa_strndup(&c->d->ar, url, urll); f->fam = (uint8_t)fi; f->w0 = (int16_t)w0; f->w1 = (int16_t)w1; f->italic = (uint8_t)it; f->latin = (uint8_t)latin; f->autow = (uint8_t)aw; f->amb = c->amb_act; f->rango = rg ? wa_strndup(&c->d->ar, rg, rgl) : 0; memset(c->fcache, 0, sizeof c->fcache);
     if (!f->url) c->nfont--;
 }
+int wc_fuente_pon(struct wcss *c, const char *txt)
+{
+    int n = c->nfont, a = c->amb_act; c->amb_act = 0; parse_font_face(c, txt, txt + wu_strlen(txt)); c->amb_act = a;
+    if (c->nfont == n) return -1;
+    c->fonts[n].oculta = c->fonts[n].suelta = 1; return n;
+}
+int wc_fuente_vale(struct wcss *c, int i, const char **fam)
+{
+    const struct wcfont *f = &c->fonts[i]; const struct wambr *doc = c->ambs && c->amb_ord ? amb_en(c, c->d->root) : 0; *fam = c->fams[f->fam];
+    return f->suelta ? 3 : f->amb && doc && !(doc->b[f->amb >> 5] >> (f->amb & 31) & 1) ? 2 : 1;
+}
 struct wcfont *wc_fonts(struct wcss *c, int *n) { if (n) *n = c ? c->nfont : 0; return c ? c->fonts : 0; }
 /* SOMA_995: esta el signo cp en un unicode-range? */
 int wc_rango_tiene(const char *r, uint32_t cp)
@@ -2250,7 +2261,7 @@ static void font_resolve(struct wcss *c, struct wstyle *st)
     if (c->fcache[h].fam == st->wfam && c->fcache[h].k0 == k0 && c->fcache[h].k1 == k1) { st->wface = c->fcache[h].cara; if (st->wface) st->bold = c->fcache[h].neg; return; }
     int best = -1, bs = 0x7FFFFFFF; const struct wambr *doc = c->ambs && c->amb_ord ? amb_en(c, c->d->root) : 0;
     for (int i = 0; i < c->nfont; i++) {
-        struct wcfont *f = &c->fonts[i]; if (f->fam + 1 != st->wfam || f->state == 3) continue;
+        struct wcfont *f = &c->fonts[i]; if (f->fam + 1 != st->wfam || f->state == 3 || f->oculta) continue;
         if (f->amb && doc && !(doc->b[f->amb >> 5] >> (f->amb & 31) & 1)) continue;      /* SOMA_1008: las de hojas del documento; las de un arbol sombra no cuentan, como en los navegadores (renfe.com) */
         int sc = ((f->italic != (st->italic ? 1 : 0)) ? 10000 : 0) + peso_lejos(st->peso, f->w0, f->w1);
         if (!f->latin) sc += 100000;

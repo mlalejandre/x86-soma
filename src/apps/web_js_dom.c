@@ -16,6 +16,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_cripto.h"   /* SOMA_977 */
 #include "web_js_svg.h"   /* SOMA_979 */
 #include "web_js_tiempos.h"
+#include "web_js_letras.h"
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
@@ -1436,6 +1437,16 @@ static jv g_tiempo(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (op) { (void)h->tiempo(h->ud, 1, (uint32_t)v[0], v, &ti, &u); js_arr_push(rt, a, S(rt, ti)); js_arr_push(rt, a, S(rt, u)); }
     return jobjv(a);
 }
+/* SOMA_1010_LETRAS: __fte(op, i, x), para web_js_letras.js */
+static jv g_fuente(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    (void)t; (void)magic; const struct wjs_host *h = HOST(rt); int op = f64_to_i32(js_tonum(rt, ARG(0))), i = f64_to_i32(js_tonum(rt, ARG(1))); const struct wcfont *f = 0; const char *fam = "";
+    if (op == 2) { jstr *s = js_tostr(rt, ARG(2)); return jint(s ? h->fuente(h->ud, 2, 0, s->d, &f, &fam) : -1); }
+    if (op) return jint(h->fuente(h->ud, op, i, op == 3 && js_truthy(ARG(2)) ? "1" : 0, &f, &fam));
+    int r = h->fuente(h->ud, 0, i, 0, &f, &fam); if (!r) return jnull();
+    jobj *a = js_arr_new(rt, 9); js_arr_push(rt, a, S(rt, fam)); js_arr_push(rt, a, jint(f->w0)); js_arr_push(rt, a, jint(f->w1)); js_arr_push(rt, a, jint(f->autow)); js_arr_push(rt, a, jint(f->italic)); js_arr_push(rt, a, jint(f->state)); js_arr_push(rt, a, S(rt, f->rango ? f->rango : "")); js_arr_push(rt, a, jint(r == 1)); js_arr_push(rt, a, jint(r == 3));
+    return jobjv(a);
+}
 /* SOMA_964_ANIMACIONES: __anima(el, op, id, fotogramas, curva, [8 numeros]) -> id; __animas(el) -> una linea por transicion o animacion */
 static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1805,6 +1816,7 @@ void js_dom_init(struct jrt *rt)
             (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
         }
         if (HOST(rt)->tiempo) { reg_g2(rt, "__tpo", g_tiempo, 2, 0); if (ok) r = js_eval_string(rt, WEB_TIEMPOS, (uint32_t)wu_strlen(WEB_TIEMPOS), &ok); }   /* SOMA_1001: src/apps/web_js_tiempos.js */
+        if (HOST(rt)->fuente) { reg_g(rt, "__fte", g_fuente, 3); if (ok) r = js_eval_string(rt, WEB_LETRAS, (uint32_t)wu_strlen(WEB_LETRAS), &ok); }   /* SOMA_1010: src/apps/web_js_letras.js */
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }

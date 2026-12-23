@@ -10,6 +10,7 @@ struct wjs;
 /* modo: 0 cors, 1 no-cors, 2 same-origin. cred: 0 omit, 1 same-origin, 2 include. redir: 0 follow, 1 error, 2 manual. simple: sin consulta previa */
 struct wlcaja;
 struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; };
+struct wcfont;
 struct wjs_host {
     void *ud;
     void (*log)(void *ud, int level, const char *msg);                       /* console.* / errores (0 info,1 aviso,2 error) */
@@ -62,6 +63,8 @@ struct wjs_host {
     void (*animas)(void *ud, struct wnode *n, struct wb *o);
     /* SOMA_1001_TIEMPOS: ver web_js_tiempos.js. op 0 a 3, y 4: cuando se empezo a ir a esta pagina. En ms desde el arranque; 0 = no hay */
     int  (*tiempo)(void *ud, int op, uint32_t i, int64_t *v, const char **tipo, const char **url);
+    /* SOMA_1010_LETRAS: ver web_js_letras.js. op 0: la fuente i en *f y su familia (0 = no hay, 1 = de una hoja que vale, 2 = de una que no, 3 = puesta por un script) */
+    int  (*fuente)(void *ud, int op, int i, const char *txt, const struct wcfont **f, const char **fam);
 };
 void wjs_hoy(int *a, int *m, int *d, int *h, int *mi);   /* SOMA_972: la fecha y la hora de aqui */
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */

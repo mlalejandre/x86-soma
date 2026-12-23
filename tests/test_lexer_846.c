@@ -24,7 +24,8 @@ static void dirty(void *ud, int v) { (void)ud; (void)v; }
 static const char *base; static size_t blen; static uint64_t H;
 static void hb(const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for (size_t i = 0; i < n; i++) { H ^= b[i]; H *= 1099511628211ull; } }
 static void hu(uint64_t v) { hb(&v, 8); }
-static void hs(jstr *s) { if (!s) { hu(0xABCD); return; } hu(s->len); hb(s->d, s->len); }
+/* SOMA_1010: un nombre privado lleva detras el numero de su clase (#x~7): aqui, sin el */
+static void hs(jstr *s) { if (!s) { hu(0xABCD); return; } uint32_t n = s->len; if (n && s->d[0] == '#') for (uint32_t i = 1; i < n; i++) if (s->d[i] == '~') n = i; hu(n); hb(s->d, n); }
 /* SOMA_1004: en struct jn, c y p comparten sitio, y d y num tambien: c, en if, for, try, ?: y campos de clase; d, en for y try */
 #define USA_C(n) ((n)->t == N_IF || (n)->t == N_FOR || (n)->t == N_FORIN || (n)->t == N_FOROF || (n)->t == N_TRY || (n)->t == N_COND)
 #define USA_D(n) ((n)->t == N_FOR || (n)->t == N_TRY)

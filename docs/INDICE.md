@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-823 documentos.
+824 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1010 | [las webs saben qué letras hay y cuándo llegan, y los campos privados de cada clase son suyos](PARCHE_1010_LETRAS.md) |
 | 1009 | [Instagram, Facebook, Threads, X y Spotify funcionan](PARCHE_1009_SOCIAL.md) |
 | 1008 | [cargan bien webs que salían en blanco o descolocadas: Correos, MSN, RTVE, Renfe, AEMET](PARCHE_1008_FIRME.md) |
 | 1007 | [arreglado otro cierre del navegador; YouTube arranca en la mitad de tiempo y Twitch ya no se queda colgado](PARCHE_1007_FLUIDO.md) |
