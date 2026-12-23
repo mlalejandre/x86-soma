@@ -5,7 +5,16 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1020_RELEVO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
+
+<!-- SOMA_1021_PROXY -->
+### El buscador de Wikipedia vuelve a buscar lo que se escribe (1021)
+- **Buscar en la cabecera de Wikipedia**: llevaba a una página de búsqueda vacía. Ahora abre el artículo o los resultados.
+- **Otras webs**: el fallo estaba en cómo el navegador recorría un tipo de objeto de JavaScript (`Proxy`) que usa Vue, una biblioteca muy extendida. A los campos y botones hechos con ella les podían faltar atributos, como el nombre o el texto de ayuda.
+- **Cómo se ha comprobado**: página de pruebas nueva con el mismo resultado que Chrome, las 68 anteriores bien, y la búsqueda hecha en la Wikipedia de verdad.
+- Detalle: `docs/PARCHE_1021_PROXY.md`.
+
+<!-- SOMA_1020_RELEVO -->
 ### El navegador queda listo para seguir en otra sesión: estado, pendientes y herramientas, todo en el repositorio (1020)
 - **Para continuar otro día**: el documento nuevo dice qué webs van, qué falta por orden de provecho y qué permisos has dado. Trae la frase que hay que pegar para seguir por ahí.
 - **Herramientas**: las que comparan una web en SOMA y en Chrome, y la que deja a SOMA abrir webs de verdad en la máquina virtual, solo existían en esta sesión. Ahora están en el repositorio.

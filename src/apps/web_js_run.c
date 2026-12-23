@@ -1806,7 +1806,20 @@ static void collect_keys(struct jrt *rt, jv v, jobj *out, int own_only)
 {
     if (v.t == JT_STR) { uint32_t n16 = js_u16len(v.u.s); for (uint32_t i = 0; i < n16; i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); } return; }
     if (v.t != JT_OBJ) return;
-    for (jobj *o = v.u.o; o; o = o->proto) {
+    int saltos = 0;
+    for (jobj *o = v.u.o, *sig; o; o = sig) {
+        sig = o->proto;
+        if (o->cls == JC_PROXY) {                                         /* SOMA_1021_PROXY: for-in sobre un Proxy (las props de Vue): sus claves enumerables, con sus trampas, y sigue por su prototipo */
+            uint32_t antes = out->alen; jobj *ks = js_proxy_own_keys(rt, o, 0);
+            for (uint32_t i = 0; ks && i < ks->alen; i++) {
+                jstr *q = ks->el[i].u.s; int dup = 0;
+                for (uint32_t k = 0; k < antes && !dup; k++) { jstr *z = out->el[k].u.s; dup = z == q || (z->len == q->len && !memcmp(z->d, q->d, q->len)); }
+                if (!dup) js_arr_push(rt, out, ks->el[i]);
+            }
+            if (own_only) break;
+            if (++saltos > 1000) break;                                   /* getPrototypeOf puede devolver siempre el mismo */
+            sig = js_proxy_proto(rt, o); continue;
+        }
         LISTA_AL_DIA(rt, o); if (o->cls == JC_ARRAY || o->cls == JC_ARGS) for (uint32_t i = 0; i < o->alen; i++) { if (IS_HOLE(o->el[i])) continue; char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }
         if (o->cls == JC_TYPED) for (uint32_t i = 0; i < js_ta_length(o); i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }   /* SOMA_186 */
         uint32_t desde = out->alen;

@@ -1,0 +1,26 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>1021 proxy</title><script src="comun.js"></script></head><body>
+<form id="f" action="/x"></form>
+<script>
+/* for-in sobre un Proxy: asi pasa Vue los atributos de un componente (el buscador de Wikipedia perdia el name de su campo) */
+function CL(o) { var r = []; for (var k in o) r.push(k); return r.join(); }
+var t = { b: 1, a: 2, class: 'c' }; Object.defineProperty(t, 'oculta', { value: 1, enumerable: false });
+IG('sin trampas', CL(new Proxy(t, {})), 'b,a,class');
+IG('con get', CL(new Proxy(t, { get: function (o, k) { return o[k]; } })), 'b,a,class');
+IG('con ownKeys', CL(new Proxy(t, { ownKeys: function (o) { return Reflect.ownKeys(o); } })), 'b,a,class');
+IG('ownKeys y descriptor', CL(new Proxy({}, { ownKeys: function () { return ['x', 'y', 'z']; }, getOwnPropertyDescriptor: function (o, k) { return { value: 1, enumerable: k != 'y', configurable: true }; } })), 'x,z');
+IG('una lista', CL(new Proxy([7, 8], {})), '0,1');
+IG('un Proxy de otro', CL(new Proxy(new Proxy(t, {}), {})), 'b,a,class');
+var h = Object.create(new Proxy({ h: 1, o: 3 }, {})); h.o = 2;
+IG('de prototipo, sin repetir', CL(h), 'o,h');
+IG('el prototipo del de dentro', CL(new Proxy(Object.create({ p: 1 }, { q: { value: 1, enumerable: true } }), {})), 'q,p');
+IG('getPrototypeOf', CL(new Proxy({ q: 1 }, { getPrototypeOf: function () { return { r: 1 }; } })), 'q,r');
+IG('los simbolos no', CL(new Proxy({ [Symbol('s')]: 1, n: 1 }, {})), 'n');
+IG('numeros antes', CL(new Proxy({ z: 1, 2: 1, 1: 1 }, {})), '1,2,z');
+IG('salir a medias', (function () { for (var k in new Proxy(t, {})) return k; })(), 'b');
+IG('un error en la trampa sale', (function () { try { CL(new Proxy({}, { ownKeys: function () { throw new Error('no'); } })); return 'nada'; } catch (e) { return e.message; } })(), 'no');
+/* lo que hace Vue con el resto de los atributos */
+var i = document.createElement('input'), at = new Proxy({ name: 'search', type: 'search', placeholder: 'Buscar' }, {});
+for (var k in at) i.setAttribute(k, at[k]);
+document.getElementById('f').appendChild(i); i.value = 'lince';
+IG('el campo se envia con su nombre', new URLSearchParams(new FormData(document.getElementById('f'))).toString(), 'search=lince');
+</script></body></html>
