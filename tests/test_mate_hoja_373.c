@@ -56,7 +56,7 @@ int main(void)
     VER("B13", "1");
     VER("B14", "#\xC2\xA1VALOR!");           /* desde la hoja no se vuelve a entrar en la hoja */
     /* al reves: el motor usa las funciones de la hoja (las mismas cuentas que Excel) */
-    calc("PAGO(0.05/12, 360, -100000)", "536.821623012138");
+    calc("PAGO(0.05/12, 360, -100000)", "536.82162301214");      /* SOMA_1006: 1 + 0.05/12 ya va redondeado; la potencia, exacta (era ...138) */
     calc("redondea(PAGO(0.05/12, 360, -100000), 2)", "536.82");
     calc("VNA(0.1, 100, 200, 300)", "481.592787377911");
     calc("excel(\"SUMA(1;2;3)*2\")", "12");

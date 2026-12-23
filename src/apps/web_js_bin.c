@@ -425,7 +425,8 @@ static jv ta_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             }
             return jundef();
         }
-        if (src.t != JT_OBJ && src.t != JT_STR) js_throw_err(rt, E_TYPE, "origen no valido para set()");
+        if (IS_NULLISH(src)) js_throw_err(rt, E_TYPE, "origen no valido para set()");
+        if (src.t != JT_OBJ && src.t != JT_STR) return jundef();
         int64_t ln = f64_to_i64(js_tonum(rt, js_get(rt, src, rt->s_length))); if (ln < 0) ln = 0;
         if ((uint64_t)off + (uint64_t)ln > n) js_throw_err(rt, E_RANGE, "la longitud de origen mas el desplazamiento supera la del destino");
         for (int64_t i = 0; i < ln; i++) js_ta_set(rt, self, (uint32_t)(off + i), js_getv(rt, src, jint(i)));
@@ -523,9 +524,12 @@ static jv ta_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     return jundef();
 }
+static jv ta_abstracta(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { if (!magic) { rt->new_target = 0; js_throw_err(rt, E_TYPE, "Abstract class TypedArray not directly constructable"); } return thisv; }
 static jv ta_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)     /* magic = tipo*2 + (1 = of) */
 {
-    int kind = magic >> 1; jobj *o;
+    int kind = -1; jobj *o; magic &= 1;                                /* SOMA_1006: el tipo lo dice this */
+    if (js_is_callable(thisv)) { jv q = js_get(rt, thisv, rt->s_prototype); for (jobj *z = q.t == JT_OBJ ? q.u.o : 0; z && kind < 0; z = z->proto) for (int k = 0; k < TA_N; k++) if (rt->p_ta[k] == z) kind = k; }
+    if (kind < 0) js_throw_err(rt, E_TYPE, "TypedArray.from llamado sobre algo que no es un TypedArray");
     if (magic & 1) { o = ta_alloc(rt, kind, (uint32_t)argc); for (int i = 0; i < argc; i++) js_ta_set(rt, o, (uint32_t)i, args[i]); return jobjv(o); }
     jv src = ARG(0), fn = ARG(1), th = ARG(2);
     if (fn.t != JT_UNDEF && !js_is_callable(fn)) js_throw_err(rt, E_TYPE, "La funcion de mapeo no es una funcion");
@@ -758,16 +762,18 @@ void js_bin_init(struct jrt *rt)
         { "toReversed", T_TOREVERSED, 0 }, { "toSorted", T_TOSORTED, 1 }, { "sort", T_SORT, 1 }, { "forEach", T_FOREACH, 1 }, { "map", T_MAP, 1 }, { "filter", T_FILTER, 1 },
         { "reduce", T_REDUCE, 1 }, { "reduceRight", T_REDUCERIGHT, 1 }, { "find", T_FIND, 1 }, { "findIndex", T_FINDINDEX, 1 }, { "findLast", T_FINDLAST, 1 },
         { "findLastIndex", T_FINDLASTINDEX, 1 }, { "every", T_EVERY, 1 }, { "some", T_SOME, 1 }, { "values", T_VALUES, 0 }, { "keys", T_KEYS, 0 }, { "entries", T_ENTRIES, 0 },
-        { "toString", T_TOSTRING, 0 }, { "toLocaleString", T_TOSTRING, 0 }, { 0, 0, 0 } };
+        { "toLocaleString", T_TOSTRING, 0 }, { 0, 0, 0 } };
     for (int i = 0; TM[i].n; i++) js_method(rt, tp, TM[i].n, ta_proto, TM[i].a, TM[i].m);
     js_getter(rt, tp, "buffer", ta_proto, 0, T_BUFFER); js_getter(rt, tp, "byteLength", ta_proto, 0, T_BYTELENGTH); js_getter(rt, tp, "byteOffset", ta_proto, 0, T_BYTEOFFSET);
     js_getter(rt, tp, "length", ta_proto, 0, T_LENGTH); js_getter(rt, tp, "\377\376toStringTag", ta_proto, 0, T_TAG);
-    js_def(rt, tp, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(tp), "values"), 0);
+    js_def(rt, tp, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(tp), "values"), 0); js_def(rt, tp, js_intern_c(rt, "toString"), js_get_c(rt, jobjv(rt->p_array), "toString"), 0);
+    jobj *TA = js_native(rt, "TypedArray", ta_abstracta, 0, 0); js_def(rt, TA, rt->s_prototype, jobjv(tp), JP_NOCONF | JP_RO); js_def(rt, tp, rt->s_constructor, jobjv(TA), 0);   /* SOMA_1006: %TypedArray% */
+    js_getter(rt, TA, "\377\376species", ta_abstracta, 0, 1); js_method(rt, TA, "from", ta_static, 1, -2); js_method(rt, TA, "of", ta_static, 0, -1);
     for (int k = 0; k < TA_N; k++) {
         jobj *pr = js_obj_new(rt, tp); rt->p_ta[k] = pr;
         jobj *c = bin_ctor(rt, TA_NAME[k], ta_ctor, 3, k, pr);
         js_def(rt, c, js_intern_c(rt, "BYTES_PER_ELEMENT"), jint(TA_SZ[k]), JP_RO | JP_NOCONF); js_def(rt, pr, js_intern_c(rt, "BYTES_PER_ELEMENT"), jint(TA_SZ[k]), JP_RO | JP_NOCONF);
-        js_method(rt, c, "from", ta_static, 1, k * 2); js_method(rt, c, "of", ta_static, 0, k * 2 + 1);
+        c->proto = TA;
     }
     /* DataView */
     jobj *dp = js_obj_new(rt, rt->p_object); rt->p_dview = dp; bin_ctor(rt, "DataView", dv_ctor, 1, 0, dp);

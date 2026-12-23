@@ -1355,7 +1355,7 @@ class Handler(BaseHTTPRequestHandler):
         accept = self.headers.get("X-Soma-Accept") or "*/*"
         want_image = accept.lower().startswith("image/")
         h = {
-            "User-Agent": self.headers.get("User-Agent") or "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36",
+            "User-Agent": self.headers.get("User-Agent") or "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/605.1.15",
             "Accept": "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/*;q=0.8,*/*;q=0.5" if (want_image and HAVE_PIL) else accept,
             "Accept-Language": self.headers.get("Accept-Language") or "es-ES,es;q=0.9,en;q=0.8",
             "Referer": self.headers.get("X-Soma-Referer"),

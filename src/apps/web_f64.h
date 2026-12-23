@@ -37,7 +37,7 @@ f64 f64_ceil(f64 a);
 f64 f64_trunc(f64 a);
 f64 f64_round(f64 a);            /* Math.round */
 f64 f64_sqrt(f64 a);
-f64 f64_exp(f64 a);
+f64 f64_exp(f64 a); f64 f64_expm1(f64 a); f64 f64_log1p(f64 a); f64 f64_log10(f64 a);
 f64 f64_log(f64 a);
 f64 f64_pow(f64 a, f64 b);
 f64 f64_sin(f64 a);

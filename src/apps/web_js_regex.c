@@ -6,6 +6,7 @@
 #define RC_N 64
 struct rc_ent { jstr *src; int fl; struct wre *re; };
 
+jv js_regex_string_op(struct jrt *rt, int op, jstr *s, jv *args, int argc);
 static jstr *LI(struct jrt *rt) { return js_intern_c(rt, "lastIndex"); }
 static int parse_flags(struct jrt *rt, jstr *f)
 {
@@ -167,8 +168,34 @@ static jv re_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jobj *re = this_re(rt, thisv, "RegExp.prototype.exec"); jstr *s = js_tostr(rt, ARG(0)); (void)magic;
     return builtin_exec(rt, re, s);
 }
+/* SOMA_1006_NATIVOS: ¿es una expresion corriente, sin exec ni Symbol.replace... cambiados por la pagina? Entonces, por el camino rapido. re_nat: 0 exec, 1.. los simbolos */
+static const char *const RE_SIM[6] = { "exec", "\377\376replace", "\377\376match", "\377\376matchAll", "\377\376search", "\377\376split" };
+int js_re_pura(struct jrt *rt, jobj *re, int con_sim)
+{
+    jobj *P = rt->p_regexp; if (re->proto != P) return 0;
+    if (P->fo != rt->re_fo) { for (int i = 0; i < 6; i++) rt->re_ix[i] = js_pos(P, js_intern_c(rt, RE_SIM[i])); rt->re_fo = P->fo; }
+    for (int i = 0; i < (con_sim ? 6 : 1); i++) { int k = rt->re_ix[i]; if (k < 0 || (uint32_t)k >= P->np || (js_fl(P, k) & JP_ACC) || P->pv[k].t != JT_OBJ || P->pv[k].u.o != rt->re_nat[i]) return 0; }
+    if (re->np > 1) for (int i = 0; i < (con_sim ? 6 : 1); i++) if (js_pos(re, js_intern_c(rt, RE_SIM[i])) >= 0) return 0;
+    return 1;
+}
+static jv re_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
+/* RegExp.prototype[Symbol.replace], match...: si el objeto no es corriente, el algoritmo del estandar, en web_js_base.js */
+static jv re_sim(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    if (thisv.t != JT_OBJ) js_throw_err(rt, E_TYPE, "RegExp.prototype[Symbol...] llamado sobre un valor que no es objeto");
+    static const int OP[6] = { 0, S_REPLACE, S_MATCH, S_MATCHALL, S_SEARCH, S_SPLIT };
+    if ((thisv.u.o->cls == JC_REGEXP && js_re_pura(rt, thisv.u.o, 0)) || rt->re_gen.t != JT_OBJ) {
+        if (thisv.u.o->cls == JC_REGEXP && magic == 3 && !(wre_flags((struct wre *)thisv.u.o->u.re.prog) & WRE_G)) goto gen;   /* matchAll sin g: uno */
+        jv a2[2] = { thisv, ARG(1) }; return js_regex_string_op(rt, OP[magic], js_tostr(rt, ARG(0)), a2, 2);
+    }
+gen: return js_call(rt, js_getv(rt, rt->re_gen, jint(magic)), thisv, args, argc);
+}
+static jv re_pon_gen(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { rt->re_gen = ARG(0); return jundef(); }
 static jv re_test(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
+    if (thisv.t == JT_OBJ && !(thisv.u.o->cls == JC_REGEXP && js_re_pura(rt, thisv.u.o, 0))) {   /* con el exec de la pagina */
+        jv f = js_get_c(rt, thisv, "exec"), s1 = jstrv(js_tostr(rt, ARG(0))); if (js_is_callable(f)) { jv r = js_call(rt, f, thisv, &s1, 1); if (r.t != JT_OBJ && r.t != JT_NULL) js_throw_err(rt, E_TYPE, "exec debe devolver un objeto o null"); return jbool(r.t == JT_OBJ); }
+    }
     jobj *re = this_re(rt, thisv, "RegExp.prototype.test"); jstr *s = partido(rt, re, js_tostr(rt, ARG(0))); (void)magic;
     int fl = wre_flags(prog(re)), use = (fl & (WRE_G | WRE_Y)) != 0; uint32_t li = use ? get_li(rt, re) : 0;
     int32_t caps[2 * (WRE_MAXG + 1)]; int beyond; uint32_t lb = li_to_byte(rt, s, li, &beyond);
@@ -196,7 +223,7 @@ static jv re_tostring(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)args; (void)argc; (void)magic;
     if (thisv.t != JT_OBJ) js_throw_err(rt, E_TYPE, "RegExp.prototype.toString llamado sobre un valor invalido");
-    if (thisv.u.o->cls != JC_REGEXP) return jstrv(js_str_cstr(rt, "/(?:)/"));
+    if (thisv.u.o->cls != JC_REGEXP) { struct wb w = {0}; jstr *a = js_tostr(rt, js_get_c(rt, thisv, "source")), *f = js_tostr(rt, js_get_c(rt, thisv, "flags")); wb_addc(&w, '/'); wb_addn(&w, a->d, a->len); wb_addc(&w, '/'); wb_addn(&w, f->d, f->len); jstr *r = js_str_new(rt, w.p, w.len); wb_free(&w); return jstrv(r); }   /* SOMA_1006 */
     jobj *re = thisv.u.o; struct wb b = {0};
     wb_addc(&b, '/'); jstr *s = source_of(rt, re); wb_addn(&b, s->d, s->len); wb_addc(&b, '/'); wb_addn(&b, re->u.re.flags->d, re->u.re.flags->len);
     jstr *r = js_str_new(rt, b.p, b.len); wb_free(&b); return jstrv(r);
@@ -205,6 +232,11 @@ static jv re_getter(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)args; (void)argc;
     if (thisv.t != JT_OBJ || thisv.u.o->cls != JC_REGEXP) {
+        if (magic == -2 && thisv.t == JT_OBJ) {                       /* SOMA_1006: flags se lee de cualquier objeto */
+            static const struct { const char *n; char c; } FL[] = { { "hasIndices", 'd' }, { "global", 'g' }, { "ignoreCase", 'i' }, { "multiline", 'm' }, { "dotAll", 's' }, { "unicode", 'u' }, { "unicodeSets", 'v' }, { "sticky", 'y' } };
+            char b[12]; uint32_t k = 0; for (int i = 0; i < 8; i++) if (js_truthy(js_get_c(rt, thisv, FL[i].n))) b[k++] = FL[i].c;
+            return jstrv(js_str_new(rt, b, k));
+        }
         if (thisv.t == JT_OBJ && thisv.u.o == rt->p_regexp) return magic == -1 ? jstrv(js_str_cstr(rt, "(?:)")) : magic == -2 ? jstrv(rt->s_empty) : jundef();
         js_throw_err(rt, E_TYPE, "Getter de RegExp llamado sobre un objeto que no es RegExp");
     }
@@ -230,19 +262,16 @@ static jv regexp_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     (void)thisv; (void)magic;
     jobj *nt = rt->new_target; rt->new_target = 0;
     jv pat = ARG(0), fl = ARG(1); jstr *src, *flags;
+    int como = 0;                                                      /* SOMA_1006: Symbol.match dice si se trata como expresion */
+    if (pat.t == JT_OBJ) { jv m = js_get(rt, pat, js_intern_c(rt, "\377\376match")); como = IS_UNDEF(m) ? pat.u.o->cls == JC_REGEXP : js_truthy(m); }
+    if (como && !nt && IS_UNDEF(fl)) { jv C = js_get(rt, pat, rt->s_constructor), Y = js_get(rt, jobjv(rt->global), js_intern_c(rt, "RegExp")); if (C.t == JT_OBJ && ((Y.t == JT_OBJ && Y.u.o == C.u.o) || (C.u.o->cls == JC_NATIVE && C.u.o->u.nat.f == regexp_ctor))) return pat; }
+    if (como && pat.u.o->cls != JC_REGEXP) { if (IS_UNDEF(fl)) fl = js_get_c(rt, pat, "flags"); pat = js_get_c(rt, pat, "source"); }
     if (pat.t == JT_OBJ && pat.u.o->cls == JC_REGEXP) {
-        if (!nt && IS_UNDEF(fl)) return pat;
         src = pat.u.o->u.re.src; flags = IS_UNDEF(fl) ? pat.u.o->u.re.flags : js_tostr(rt, fl);
     } else { src = IS_UNDEF(pat) ? rt->s_empty : js_tostr(rt, pat); flags = IS_UNDEF(fl) ? rt->s_empty : js_tostr(rt, fl); }
     jobj *o = js_regex_new(rt, src, flags);
     if (nt) { jv p = js_get(rt, jobjv(nt), rt->s_prototype); if (p.t == JT_OBJ) o->proto = p.u.o; }
     return jobjv(o);
-}
-static jv re_escape(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
-{
-    (void)thisv; (void)magic; jstr *s = js_tostr(rt, ARG(0)); struct wb b = {0};
-    for (uint32_t i = 0; i < s->len; i++) { char c = s->d[i]; if (wu_strchr("\\^$.*+?()[]{}|/", c) && c) wb_addc(&b, '\\'); wb_addc(&b, c); }
-    jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);
 }
 void js_regex_init(struct jrt *rt)
 {
@@ -250,7 +279,6 @@ void js_regex_init(struct jrt *rt)
     jobj *c = js_native(rt, "RegExp", regexp_ctor, 2, 0);
     js_def(rt, c, rt->s_prototype, jobjv(proto), JP_NOCONF | JP_RO); js_def(rt, proto, rt->s_constructor, jobjv(c), 0);
     js_def(rt, rt->global, js_intern_c(rt, "RegExp"), jobjv(c), 0);
-    js_method(rt, c, "escape", re_escape, 1, 0);
     {   /* SOMA_859_WEBS: propiedades estaticas heredadas */
         static const char *const N[] = { "lastMatch", "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "lastParen", "leftContext", "rightContext", "input" };
         static const char *const A[] = { "$&", 0, 0, 0, 0, 0, 0, 0, 0, 0, "$+", "$`", "$'", "$_" };
@@ -260,7 +288,11 @@ void js_regex_init(struct jrt *rt)
     js_getter(rt, proto, "source", re_getter, 0, -1); js_getter(rt, proto, "flags", re_getter, 0, -2);
     js_getter(rt, proto, "global", re_getter, 0, WRE_G); js_getter(rt, proto, "ignoreCase", re_getter, 0, WRE_I); js_getter(rt, proto, "multiline", re_getter, 0, WRE_M);
     js_getter(rt, proto, "dotAll", re_getter, 0, WRE_S); js_getter(rt, proto, "unicode", re_getter, 0, WRE_U); js_getter(rt, proto, "sticky", re_getter, 0, WRE_Y);
-    js_getter(rt, proto, "hasIndices", re_getter, 0, RF_D);
+    js_getter(rt, proto, "hasIndices", re_getter, 0, RF_D); js_getter(rt, proto, "unicodeSets", re_getter, 0, WRE_V);
+    rt->re_nat[0] = js_get_c(rt, jobjv(proto), "exec").u.o;
+    static const char *const NM[6] = { 0, "[Symbol.replace]", "[Symbol.match]", "[Symbol.matchAll]", "[Symbol.search]", "[Symbol.split]" };
+    for (int i = 1; i < 6; i++) { rt->re_nat[i] = js_native(rt, NM[i], re_sim, i == 1 || i == 5 ? 2 : 1, i); js_def(rt, proto, js_intern_c(rt, RE_SIM[i]), jobjv(rt->re_nat[i]), 0); }
+    js_def(rt, rt->global, js_intern_c(rt, "__reGen"), jobjv(js_native(rt, "__reGen", re_pon_gen, 1, 0)), 0);
 }
 
 /* ------------------------------------------------------------ operaciones de String */

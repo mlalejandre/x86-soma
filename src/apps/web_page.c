@@ -20,7 +20,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #include "web_tipo.h"   /* SOMA_289_VISOR */
 #include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 
-#define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36"
+#define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/605.1.15"
 #define WP_MAX_HTML (3u << 20)
 #define WP_MAX_RES (2u << 20)
 /* SOMA_842_SCRIPTS_GRANDES: un script (y lo que pide fetch/XHR) puede ser mucho mayor que una hoja de estilo: el modulo base de YouTube

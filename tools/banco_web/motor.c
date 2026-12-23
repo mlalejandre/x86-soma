@@ -337,6 +337,7 @@ static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA
 int main(int argc, char **argv)
 {
     signal(SIGPIPE, SIG_IGN);
+    { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0);

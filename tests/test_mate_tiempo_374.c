@@ -33,7 +33,7 @@ int main(void)
     caso("factorial(400) / factorial(398)", "159600", 0, 3000);
     caso("fib(300)", "222232244629420445529739893461909967206666939096499764990979600", 0, 3000);
     /* limite de tiempo */
-    mate_limite_ms = 300;
+    mate_limite_ms = 40;                                               /* SOMA_1006: eran 300; con las funciones de fdlibm le da tiempo a acabar */
     caso("integra(sin(x^x)*cos(x^3)*e^(sin(x)), x, 0, 60)", 0, "tarda demasiado", 1500);
     caso("sumatorio(sin(k)/k^1.01, k, 1, inf) + integra(x^x^x, x, 0, 3) + resuelve(x^x^x = 7.3)", 0, "tarda demasiado", 2500);
     /* tras abandonar, el motor queda bien */

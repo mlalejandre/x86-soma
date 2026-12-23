@@ -214,7 +214,7 @@ void js_step(struct jrt *rt)
     static uint64_t last_yield;          /* SOMA_PARCHE_028_UI: cesion por tiempo (los scripts no congelan la GUI) */
     rt->steps = 0;
     { uint64_t t = web_now_ms(); if (t - last_yield >= 4) { last_yield = t; web_yield(); } }
-    if (!rt->halted && rt->task_start && web_now_ms() > rt->task_start && web_now_ms() - rt->task_start > (rt->task_ms ? rt->task_ms : 12000u)) { rt->halted = 1; rt->timed_out = 1; wu_copy(rt->errbuf, "tiempo de ejecucion del script excedido", sizeof rt->errbuf); }   /* SOMA_274_JS: limite configurable. SOMA_858: task_start puede ir por delante (plazo alargado) */
+    if (!rt->halted && rt->task_start && web_now_ms() > rt->task_start && web_now_ms() - rt->task_start > (rt->task_ms ? rt->task_ms : 30000u)) { rt->halted = 1; rt->timed_out = 1; wu_copy(rt->errbuf, "tiempo de ejecucion del script excedido", sizeof rt->errbuf); }   /* SOMA_274_JS: limite configurable. SOMA_858: task_start puede ir por delante (plazo alargado) */
     if (rt->halted) {                               /* script detenido: salta al marco externo saltandose los try/catch del script */
         if (rt->base_try) rt->try_top = rt->base_try;
         js_throw_err(rt, E_ERROR, "%s", rt->errbuf[0] ? rt->errbuf : "script detenido");
@@ -414,7 +414,7 @@ jstr *js_tostr(struct jrt *rt, jv v)
     switch (v.t) {
     case JT_UNDEF: return rt->s_undefined; case JT_NULL: return rt->s_null; case JT_BOOL: return v.u.b ? rt->s_true : rt->s_false;
     case JT_NUM: return js_num_to_str(rt, v.u.n); case JT_STR: return v.u.s;
-    default: { jv p = js_toprim(rt, v, 1); return js_tostr(rt, p); }
+    default: { jv p = js_toprim(rt, v, 1); if (p.t == JT_STR && p.u.s->len > 2 && p.u.s->d[0] == '\377' && p.u.s->d[1] == '\376') js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string"); return js_tostr(rt, p); }   /* SOMA_1006 */
     }
 }
 static f64 str_to_num(const char *s, uint32_t n)
@@ -577,6 +577,7 @@ jv js_get(struct jrt *rt, jv obj, jstr *key)
         if (key == rt->s_length) return jint(js_u16len(s));
         if (key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) { jstr *c = (uint64_t)ix < js_u16len(s) ? js_u16_char(rt, s, (uint32_t)ix) : 0; return c ? jstrv(c) : jundef(); } }
         if (key->len == 11 && s->len > 2 && s->d[0] == '\377' && s->d[1] == '\376' && !memcmp(key->d, "description", 11)) return js_sym_description(rt, s);   /* SOMA_187 */
+        if (s->len > 2 && s->d[0] == '\377' && s->d[1] == '\376') return get_from(rt, rt->p_symbol, obj, key);   /* SOMA_1006 */
         return get_from(rt, rt->p_string, obj, key);
     }
     case JT_NUM: case JT_BOOL: return get_from(rt, proto_of_prim(rt, obj).u.o, obj, key);
@@ -619,7 +620,7 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
     }
     if (o->cls == JC_ARGS && (o->flag & 4) && (key == rt->s_length || (key->d[0] >= '0' && key->d[0] <= '9'))) return;   /* una lista del DOM no se escribe */
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) {
-        if (key == rt->s_length) { f64 n = js_tonum(rt, val); if (!f64_is_int(n) || (n >> 63)) js_throw_err(rt, E_RANGE, "Longitud de array no valida"); if (!o->frozen) arr_set_len(rt, o, (uint32_t)f64_to_i64(n)); return; }
+        if (key == rt->s_length) { f64 n = js_tonum(rt, val); if (!f64_is_int(n) || (n >> 63)) js_throw_err(rt, E_RANGE, "Longitud de array no valida"); if (!o->frozen && !o->magic) arr_set_len(rt, o, (uint32_t)f64_to_i64(n)); return; }
         int64_t ix; if (key->d[0] >= '0' && key->d[0] <= '9' && js_to_index(rt, jstrv(key), &ix)) {
             if (o->frozen) return;
             if ((uint64_t)ix > o->alen + (1u << 22)) js_throw_err(rt, E_RANGE, "indice de array demasiado grande");
@@ -1052,6 +1053,7 @@ static jv bin_op(struct jrt *rt, int op, jv a, jv b)
     case B_ADD: {
         if (a.t == JT_NUM && b.t == JT_NUM) return jnum(f64_add(a.u.n, b.u.n));
         a = js_toprim(rt, a, 2); b = js_toprim(rt, b, 2);
+        if ((a.t == JT_STR && ES_SIM(a.u.s)) || (b.t == JT_STR && ES_SIM(b.u.s))) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string");   /* SOMA_1006 */
         if (a.t == JT_STR || b.t == JT_STR) return jstrv(js_str_concat(rt, js_tostr(rt, a), js_tostr(rt, b)));
         return jnum(f64_add(js_tonum(rt, a), js_tonum(rt, b)));
     }
@@ -1345,7 +1347,7 @@ static jv eval(struct jrt *rt, struct jn *n, struct scope *sc)
     case N_STR: return jstrv(n->str);
     case N_TPL: {
         jstr *r = n->a->str; struct jn *e = n->b, *s = n->a->next;
-        while (e) { jv v = eval(rt, e, sc); r = js_str_concat(rt, r, js_tostr(rt, v.t == JT_OBJ ? js_toprim(rt, v, 1) : v)); if (s) { r = js_str_concat(rt, r, s->str); s = s->next; } e = e->next; }
+        while (e) { jv v = eval(rt, e, sc); if (v.t == JT_STR && ES_SIM(v.u.s)) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string"); r = js_str_concat(rt, r, js_tostr(rt, v.t == JT_OBJ ? js_toprim(rt, v, 1) : v)); if (s) { r = js_str_concat(rt, r, s->str); s = s->next; } e = e->next; }
         return jstrv(r);
     }
     case N_REGEX: return jobjv(js_regex_new(rt, n->str, (jstr *)n->p));

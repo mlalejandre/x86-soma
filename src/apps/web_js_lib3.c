@@ -70,7 +70,7 @@ static jv number_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case N_TOSTRING: { int radix = IS_UNDEF(ARG(0)) ? 10 : (int)f64_to_i64(js_tonum(rt, args[0])); if (radix < 2 || radix > 36) js_throw_err(rt, E_RANGE, "radix debe estar entre 2 y 36"); if (radix == 10) return jstrv(js_num_to_str(rt, n)); int l = f64_to_str(n, buf, radix); return jstrv(js_str_new(rt, buf, (uint32_t)l)); }
     case N_TOFIXED: { int d = (int)f64_to_i64(js_tonum(rt, ARG(0))); if (d < 0 || d > 100) js_throw_err(rt, E_RANGE, "toFixed() digits debe estar entre 0 y 100"); int l = f64_to_fixed(n, d, buf); return jstrv(js_str_new(rt, buf, (uint32_t)l)); }
     case N_TOPRECISION: { if (IS_UNDEF(ARG(0))) return jstrv(js_num_to_str(rt, n)); int p = (int)f64_to_i64(js_tonum(rt, args[0])); if (p < 1 || p > 100) js_throw_err(rt, E_RANGE, "toPrecision() argumento debe estar entre 1 y 100"); int l = f64_to_precision(n, p, buf); return jstrv(js_str_new(rt, buf, (uint32_t)l)); }
-    case N_TOEXP: { int d = IS_UNDEF(ARG(0)) ? -1 : (int)f64_to_i64(js_tonum(rt, args[0])); if (!IS_UNDEF(ARG(0)) && (d < 0 || d > F64_DIGITS_MAX)) js_throw_err(rt, E_RANGE, "toExponential() digits debe estar entre 0 y 100"); int l = f64_to_exponential(n, d, buf); return jstrv(js_str_new(rt, buf, (uint32_t)l)); }
+    case N_TOEXP: { f64 fd = IS_UNDEF(ARG(0)) ? 0 : js_tonum(rt, args[0]); if (!f64_is_finite(n)) return jstrv(js_num_to_str(rt, n)); int d = IS_UNDEF(ARG(0)) ? -1 : f64_lt(fd, 0) || f64_lt(cnum("1000"), fd) ? 1000 : (int)f64_to_i64(fd); if (!IS_UNDEF(ARG(0)) && (d < 0 || d > F64_DIGITS_MAX)) js_throw_err(rt, E_RANGE, "toExponential() digits debe estar entre 0 y 100"); int l = f64_to_exponential(n, d, buf); return jstrv(js_str_new(rt, buf, (uint32_t)l)); }
     case N_TOLOCALE: return jstrv(locale_number(rt, n, ARG(0), ARG(1)));
     }
     return jundef();
@@ -95,6 +95,12 @@ static jv number_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 enum { M_ABS, M_CEIL, M_FLOOR, M_ROUND, M_TRUNC, M_SIGN, M_SQRT, M_CBRT, M_POW, M_EXP, M_EXPM1, M_LOG, M_LOG2, M_LOG10, M_LOG1P, M_SIN, M_COS, M_TAN, M_ASIN, M_ACOS, M_ATAN, M_ATAN2, M_SINH, M_COSH, M_TANH,
        M_MIN, M_MAX, M_RANDOM, M_HYPOT, M_FROUND, M_CLZ32, M_IMUL, M_ASINH, M_ACOSH, M_ATANH };
 static uint32_t xr(struct jrt *rt) { uint32_t *s = rt->rng; uint32_t t = s[0] ^ (s[0] << 11); s[0] = s[1]; s[1] = s[2]; s[2] = s[3]; s[3] = s[3] ^ (s[3] >> 19) ^ t ^ (t >> 8); return s[3]; }
+static f64 log2_(f64 x)
+{
+    int e = (int)((x >> 52) & 0x7FF); if ((x >> 63) || !e || e == 0x7FF) return f64_div(f64_log(x), f64_log(cnum("2")));
+    f64 m = (x & 0xFFFFFFFFFFFFFULL) | (1023ULL << 52); if (m == F64_ONE) return f64_from_i32(e - 1023);
+    return f64_add(f64_from_i32(e - 1023), f64_div(f64_log(m), f64_log(cnum("2"))));
+}
 static jv math_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     f64 x = argc ? js_tonum(rt, args[0]) : F64_NAN, y = argc > 1 ? js_tonum(rt, args[1]) : F64_NAN; f64 one = F64_ONE;
@@ -103,22 +109,25 @@ static jv math_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_SIGN: return jnum(f64_is_nan(x) ? x : f64_eq(x, 0) ? x : (x >> 63) ? f64_neg(one) : one);
     case M_SQRT: return jnum(f64_sqrt(x));
     case M_CBRT: { if (f64_eq(x, 0) || !f64_is_finite(x)) return jnum(x); f64 r = f64_pow(f64_abs(x), cnum("0.3333333333333333")); r = f64_sub(r, f64_div(f64_sub(f64_mul(f64_mul(r, r), r), f64_abs(x)), f64_mul(cnum("3"), f64_mul(r, r)))); return jnum((x >> 63) ? f64_neg(r) : r); }
-    case M_POW: return jnum(f64_pow(x, y)); case M_EXP: return jnum(f64_exp(x)); case M_EXPM1: return jnum(f64_sub(f64_exp(x), one));
-    case M_LOG: return jnum(f64_log(x)); case M_LOG2: return jnum(f64_div(f64_log(x), f64_log(cnum("2")))); case M_LOG10: return jnum(f64_div(f64_log(x), f64_log(cnum("10")))); case M_LOG1P: return jnum(f64_log(f64_add(one, x)));
+    case M_POW: return jnum(f64_pow(x, y)); case M_EXP: return jnum(f64_exp(x)); case M_EXPM1: return jnum(f64_expm1(x));
+    case M_LOG: return jnum(f64_log(x)); case M_LOG2: return jnum(log2_(x)); case M_LOG10: return jnum(f64_log10(x)); case M_LOG1P: return jnum(f64_log1p(x));
     case M_SIN: return jnum(f64_sin(x)); case M_COS: return jnum(f64_cos(x)); case M_TAN: return jnum(f64_tan(x)); case M_ASIN: return jnum(f64_asin(x)); case M_ACOS: return jnum(f64_acos(x)); case M_ATAN: return jnum(f64_atan(x)); case M_ATAN2: return jnum(f64_atan2(x, y));
-    case M_SINH: { f64 e = f64_exp(x); return jnum(f64_div(f64_sub(e, f64_div(one, e)), cnum("2"))); }
-    case M_COSH: { f64 e = f64_exp(x); return jnum(f64_div(f64_add(e, f64_div(one, e)), cnum("2"))); }
-    case M_TANH: { if (f64_lt(cnum("20"), f64_abs(x))) return jnum((x >> 63) ? f64_neg(one) : one); f64 e = f64_exp(f64_mul(cnum("2"), x)); return jnum(f64_div(f64_sub(e, one), f64_add(e, one))); }
-    case M_ASINH: return jnum(f64_log(f64_add(x, f64_sqrt(f64_add(f64_mul(x, x), one)))));
-    case M_ACOSH: return jnum(f64_log(f64_add(x, f64_sqrt(f64_sub(f64_mul(x, x), one)))));
-    case M_ATANH: return jnum(f64_mul(cnum("0.5"), f64_log(f64_div(f64_add(one, x), f64_sub(one, x)))));
+    case M_SINH: if (f64_eq(x, 0) || !f64_is_finite(x)) return jnum(x); if (f64_lt(f64_abs(x), one)) return jnum(f64_div(f64_sub(f64_expm1(x), f64_expm1(f64_neg(x))), cnum("2"))); return jnum(f64_mul(f64_sub(f64_exp(f64_sub(x, one)), f64_exp(f64_sub(f64_neg(x), one))), f64_div(cnum("2.718281828459045"), cnum("2"))));
+    case M_COSH: { f64 E = cnum("2.718281828459045"), t = f64_exp(f64_sub(f64_abs(x), one)); if (f64_is_inf(x)) return jnum(F64_INF); return jnum(f64_mul(f64_add(t, f64_div(one, f64_mul(t, f64_mul(E, E)))), f64_div(E, cnum("2")))); }   /* sin pasarse antes de tiempo */
+    case M_TANH: { f64 a = f64_abs(x), dos = cnum("2"), r; if (f64_is_nan(x) || f64_eq(x, 0)) return jnum(x); if (f64_lt(cnum("22"), a)) r = one; else if (f64_le(one, a)) r = f64_sub(one, f64_div(dos, f64_add(f64_expm1(f64_mul(dos, a)), dos))); else { f64 t = f64_expm1(f64_neg(f64_mul(dos, a))); r = f64_neg(f64_div(t, f64_add(t, dos))); } return jnum((x >> 63) ? f64_neg(r) : r); }
+    case M_ASINH: { if (f64_eq(x, 0) || !f64_is_finite(x)) return jnum(x); f64 a = f64_abs(x), r = f64_lt(cnum("1e9"), a) ? f64_add(f64_log(a), f64_log(cnum("2"))) : f64_log1p(f64_add(a, f64_div(f64_mul(a, a), f64_add(one, f64_sqrt(f64_add(f64_mul(a, a), one)))))); return jnum((x >> 63) ? f64_neg(r) : r); }
+    case M_ACOSH: if (f64_lt(cnum("94906265.62425156"), x)) return jnum(f64_add(f64_log(x), f64_log(cnum("2")))); if (f64_lt(x, one)) return jnum(F64_NAN); return jnum(f64_log1p(f64_add(f64_sub(x, one), f64_mul(f64_sqrt(f64_sub(x, one)), f64_sqrt(f64_add(x, one))))));
+    case M_ATANH: if (f64_eq(x, 0)) return jnum(x); return jnum(f64_mul(cnum("0.5"), f64_log1p(f64_div(f64_mul(cnum("2"), x), f64_sub(one, x)))));
     case M_MIN: case M_MAX: {
         f64 r = magic == M_MIN ? F64_INF : F64_NINF;
         for (int i = 0; i < argc; i++) { f64 v = js_tonum(rt, args[i]); if (f64_is_nan(v)) return jnum(F64_NAN); if (magic == M_MIN ? (f64_lt(v, r) || (f64_eq(v, r) && (v >> 63))) : (f64_lt(r, v) || (f64_eq(v, r) && !(v >> 63)))) r = v; }
         return jnum(r);
     }
     case M_RANDOM: { uint64_t hi = xr(rt) >> 5, lo = xr(rt) >> 6; return jnum(f64_div(f64_from_u64(hi * 67108864ULL + lo), cnum("9007199254740992"))); }
-    case M_HYPOT: { f64 s = 0; for (int i = 0; i < argc; i++) { f64 v = js_tonum(rt, args[i]); s = f64_add(s, f64_mul(v, v)); } return jnum(f64_sqrt(s)); }
+    case M_HYPOT: {
+        f64 m = 0, s = 0; int inf = 0, nan = 0; for (int i = 0; i < argc; i++) { f64 v = f64_abs(js_tonum(rt, args[i])); if (f64_is_inf(v)) inf = 1; else if (f64_is_nan(v)) nan = 1; else { args[i] = jnum(v); if (f64_lt(m, v)) m = v; } }
+        if (inf || nan || f64_eq(m, 0)) return jnum(inf ? F64_INF : nan ? F64_NAN : 0);
+        int g = f64_lt(cnum("1e150"), m) || f64_lt(m, cnum("1e-150")); for (int i = 0; i < argc; i++) { f64 v = args[i].u.n; if (g) v = f64_div(v, m); s = f64_add(s, f64_mul(v, v)); } s = f64_sqrt(s); return jnum(g ? f64_mul(s, m) : s); }
     case M_FROUND: return jnum(js_f32_round(x));   /* SOMA_186: redondeo real a 32 bits */
     case M_CLZ32: { uint32_t v = f64_to_u32(x); return jint(v ? __builtin_clz(v) : 32); }
     case M_IMUL: return jint((int32_t)((uint32_t)f64_to_i32(x) * (uint32_t)f64_to_i32(y)));
@@ -127,7 +136,11 @@ static jv math_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 
 /* ------------------------------ JSON ------------------------------ */
-struct jp { struct jrt *rt; const char *s, *e; int depth; };
+/* SOMA_1006: JSON.rawJSON (un objeto con esta marca) y el texto de cada valor, que JSON.parse da a su funcion: con txt, en vez del valor sale un
+ * objeto con el valor y su texto */
+#define JSON_CRUDO 0x4A53
+#define JSON_TXT 0x4A54
+struct jp { struct jrt *rt; const char *s, *e; int depth, txt; };
 static void jskip(struct jp *p) { while (p->s < p->e && (*p->s == ' ' || *p->s == '\t' || *p->s == '\n' || *p->s == '\r')) p->s++; }
 /* SOMA_998: un numero de JSON: -? (0 | 1-9 cifras) (. cifras)? (e +-? cifras)?; ni 01 ni 1. (hay bibliotecas que lo comprueban y, si no, ponen su propio JSON) */
 static int jnum_vale(const char *s, const char *e)
@@ -140,7 +153,13 @@ static int jnum_vale(const char *s, const char *e)
     return s >= e || !(wu_isdigit(*s) || *s == '.' || *s == '-' || *s == '+');
 }
 static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->e - p->s)); }
-static jv jval(struct jp *p);
+static jv jval1(struct jp *p);
+static jv jval(struct jp *p)
+{
+    if (!p->txt) return jval1(p);
+    jskip(p); const char *a = p->s; jv v = jval1(p); if (v.t == JT_OBJ) return v;
+    jv t[2] = { v, jstrv(js_str_new(p->rt, a, (uint32_t)(p->s - a))) }; jobj *o = js_array_from(p->rt, t, 2); o->cls = JC_OBJECT; o->magic = JSON_TXT; return jobjv(o);
+}
 static jstr *jstring(struct jp *p)
 {
     struct wb b = {0}; p->s++;
@@ -158,7 +177,7 @@ static jstr *jstring(struct jp *p)
     p->s++;
     jstr *r = js_str_new(p->rt, b.p ? b.p : "", b.len); wb_free(&b); return r;
 }
-static jv jval(struct jp *p)
+static jv jval1(struct jp *p)
 {
     js_check_stack(p->rt); jskip(p); if (p->s >= p->e) jerr(p);
     char c = *p->s;
@@ -186,7 +205,7 @@ static jv jval(struct jp *p)
 }
 jv js_json_parse(struct jrt *rt, const char *s, uint32_t n)
 {
-    struct jp p = { rt, s, s + n, 0 }; jv v = jval(&p); jskip(&p); if (p.s < p.e) jerr(&p); return v;
+    struct jp p = { rt, s, s + n, 0, 0 }; jv v = jval(&p); jskip(&p); if (p.s < p.e) jerr(&p); return v;
 }
 static void jquote(struct wb *b, jstr *s)
 {
@@ -205,6 +224,8 @@ static int jser(struct js_ctx *c, jv holder, jstr *key, jv v, jstr *indent)
     struct jrt *rt = c->rt; js_check_stack(rt);
     if (v.t == JT_OBJ) { jv tj = js_get_c(rt, v, "toJSON"); if (js_is_callable(tj)) { jv a1[1] = { jstrv(key) }; v = js_call(rt, tj, v, a1, 1); } }
     if (js_is_callable(c->replacer)) { jv a2[2] = { jstrv(key), v }; v = js_call(rt, c->replacer, holder, a2, 2); }
+    if (v.t == JT_OBJ && v.u.o->cls == JC_STRING && ES_SIM(v.u.o->el[0].u.s)) { wb_add(&c->b, "{}"); return 1; }
+    if (v.t == JT_OBJ && v.u.o->cls == JC_OBJECT && v.u.o->magic == JSON_CRUDO) { jstr *s = js_tostr(rt, js_get_c(rt, v, "rawJSON")); wb_addn(&c->b, s->d, s->len); return 1; }   /* SOMA_1006 */
     if (v.t == JT_OBJ && (v.u.o->cls == JC_NUMBER || v.u.o->cls == JC_STRING || v.u.o->cls == JC_BOOL)) v = v.u.o->el[0];
     switch (v.t) {
     case JT_NULL: wb_add(&c->b, "null"); return 1;
@@ -254,16 +275,26 @@ jstr *js_json_stringify(struct jrt *rt, jv v, jv replacer, jv indent)
     int ok = jser(&c, jobjv(h), rt->s_empty, v, rt->s_empty);
     jstr *r = ok ? js_str_new(rt, c.b.p ? c.b.p : "", c.b.len) : 0; wb_free(&c.b); return r;
 }
-static jv revive(struct jrt *rt, jv reviver, jv holder, jstr *key)
+static jv revive(struct jrt *rt, jv reviver, jv holder, jstr *key, jv tx)
 {
-    jv val = js_get(rt, holder, key);
-    if (val.t == JT_OBJ) { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jv nv = revive(rt, reviver, val, ks->el[i].u.s); if (IS_UNDEF(nv)) js_delete(rt, val.u.o, ks->el[i].u.s); else js_put(rt, val, ks->el[i].u.s, nv); } }
-    jv a[2] = { jstrv(key), val }; return js_call(rt, reviver, holder, a, 2);
+    jv val = js_get(rt, holder, key); jobj *cx = js_obj_new(rt, rt->p_object); js_check_stack(rt);
+    if (val.t == JT_OBJ) {
+        jobj *ks = js_own_keys(rt, val, 0); int igual = tx.t == JT_OBJ && tx.u.o->magic != JSON_TXT && (tx.u.o->cls == JC_ARRAY) == (val.u.o->cls == JC_ARRAY);
+        for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = ks->el[i].u.s; jv nv = revive(rt, reviver, val, k, igual ? js_get(rt, tx, k) : jundef()); if (IS_UNDEF(nv)) js_delete(rt, val.u.o, k); else js_put(rt, val, k, nv); }
+    } else if (tx.t == JT_OBJ && tx.u.o->magic == JSON_TXT && js_same_zero(tx.u.o->el[0], val)) js_set_c(rt, cx, "source", tx.u.o->el[1]);
+    jv a[3] = { jstrv(key), val, jobjv(cx) }; return js_call(rt, reviver, holder, a, 3);
 }
 static jv json_parse_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    jstr *s = js_tostr(rt, ARG(0)); jv v = js_json_parse(rt, s->d, s->len);
-    if (js_is_callable(ARG(1))) { jobj *h = js_obj_new(rt, rt->p_object); js_def(rt, h, rt->s_empty, v, JP_ENUM); return revive(rt, args[1], jobjv(h), rt->s_empty); }
+    if (magic == 2) return jbool(ARG(0).t == JT_OBJ && args[0].u.o->cls == JC_OBJECT && args[0].u.o->magic == JSON_CRUDO);
+    jstr *s = js_tostr(rt, ARG(0));
+    if (magic == 1) {
+        if (!s->len || wu_strchr(" \t\n\r", s->d[0]) || wu_strchr(" \t\n\r", s->d[s->len - 1]) || s->d[0] == '{' || s->d[0] == '[') js_throw_err(rt, E_SYNTAX, "JSON.rawJSON: solo valores simples");
+        js_json_parse(rt, s->d, s->len); jobj *o = js_obj_new(rt, 0); js_set_c(rt, o, "rawJSON", jstrv(s)); o->magic = JSON_CRUDO; o->frozen = 1; o->extensible = 0; return jobjv(o);
+    }
+    jv v = js_json_parse(rt, s->d, s->len);
+    if (js_is_callable(ARG(1))) {
+        struct jp p = { rt, s->d, s->d + s->len, 0, 1 }; jv tx = jval(&p); jobj *h = js_obj_new(rt, rt->p_object); js_def(rt, h, rt->s_empty, v, JP_ENUM); return revive(rt, args[1], jobjv(h), rt->s_empty, tx); }
     return v;
 }
 static jv json_str_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
@@ -437,10 +468,15 @@ static void dt_locale349(struct jrt *rt, struct wb *b, const struct dt *d, int m
 }
 static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
+    if (magic == DT_JSON) {                                            /* SOMA_1006: vale para cualquier objeto con toISOString */
+        if (IS_NULLISH(thisv)) js_throw_err(rt, E_TYPE, "toJSON llamado sobre null o undefined");
+        jv o = thisv.t == JT_OBJ ? thisv : jobjv(js_toobj(rt, thisv)), v = js_toprim(rt, o, 0); if (v.t == JT_NUM && !f64_is_finite(v.u.n)) return jnull();
+        return js_call(rt, js_get_c(rt, o, "toISOString"), o, 0, 0);
+    }
     if (thisv.t != JT_OBJ || thisv.u.o->cls != JC_DATE) js_throw_err(rt, E_TYPE, "this no es un objeto Date");
     f64 t = tv(thisv); struct dt d; int valid = !f64_is_nan(t);
     /* SOMA_961_GALLETAS: magic + DUTC = la version UTC del metodo; las demas, en la zona de SOMA (o la de options.timeZone) */
-    int utc = (magic & DUTC) != 0 || magic == DT_ISO || magic == DT_JSON || magic == DT_UTCSTR; magic &= DUTC - 1; int64_t zo = 0;
+    int utc = (magic & DUTC) != 0 || magic == DT_ISO || magic == DT_UTCSTR; magic &= DUTC - 1; int64_t zo = 0;
     if (valid && !utc) {
         const char *id = 0; int bien = 1;
         if (magic == DT_LOCALE || magic == DT_LOCALEDATE || magic == DT_LOCALETIME) { jv o = ARG(1); if (o.t == JT_OBJ) { jv z = js_get_c(rt, o, "timeZone"); if (z.t == JT_STR) id = z.u.s->d; } }
@@ -460,10 +496,10 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         for (int i = 0; i < argc && base + i < 7; i++) { f64 n = js_tonum(rt, args[i]); if (!f64_is_finite(n)) { thisv.u.o->u.date.t = F64_NAN; return jnum(F64_NAN); } v[base + i] = f64_to_i64(n); if (i >= (magic == DS_YEAR ? 3 : magic == DS_MONTH ? 2 : magic == DS_HOURS ? 4 : magic == DS_MIN ? 3 : magic == DS_SEC ? 2 : 1) - 1 + 1 && 0) break; }
         { int64_t n = ms_from_parts(v[0], v[1], v[2], v[3], v[4], v[5], v[6]); thisv.u.o->u.date.t = time_clip(f64_from_i64(utc ? n : js_zona_a_utc(n))); } return jnum(thisv.u.o->u.date.t);
     }
-    if (!valid) { if (magic == DT_ISO) js_throw_err(rt, E_RANGE, "Fecha invalida"); if (magic == DT_JSON) return jnull(); return jstrv(js_intern_c(rt, "Invalid Date")); }
+    if (!valid) { if (magic == DT_ISO) js_throw_err(rt, E_RANGE, "Fecha invalida"); return jstrv(js_intern_c(rt, "Invalid Date")); }
     struct wb b = {0};
     switch (magic) {
-    case DT_ISO: case DT_JSON: { ano(&b, (int)d.y, d.y < 0 || d.y > 9999 ? 6 : 4); wb_addc(&b, '-'); p2(&b, d.mo); wb_addc(&b, '-'); p2(&b, d.d); wb_addc(&b, 'T'); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_addc(&b, '.'); wb_addc(&b, (char)('0' + d.ms / 100)); p2(&b, d.ms % 100); wb_addc(&b, 'Z'); break; }
+    case DT_ISO: { ano(&b, (int)d.y, d.y < 0 || d.y > 9999 ? 6 : 4); wb_addc(&b, '-'); p2(&b, d.mo); wb_addc(&b, '-'); p2(&b, d.d); wb_addc(&b, 'T'); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_addc(&b, '.'); wb_addc(&b, (char)('0' + d.ms / 100)); p2(&b, d.ms % 100); wb_addc(&b, 'Z'); break; }
     case DT_UTCSTR: wb_add(&b, DAY[d.wd]); wb_add(&b, ", "); p2(&b, d.d); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); ano(&b, (int)d.y, 4); wb_addc(&b, ' '); p2(&b, d.h); wb_addc(&b, ':'); p2(&b, d.mi); wb_addc(&b, ':'); p2(&b, d.s); wb_add(&b, " GMT"); break;
     case DT_DATESTR: wb_add(&b, DAY[d.wd]); wb_addc(&b, ' '); wb_add(&b, MON[d.mo - 1]); wb_addc(&b, ' '); p2(&b, d.d); wb_addc(&b, ' '); ano(&b, (int)d.y, 4); break;
     case DT_TIMESTR: case DT_TOSTRING: {
@@ -510,13 +546,13 @@ void js_lib_numbers_init(struct jrt *rt)
     static const struct { const char *n; int m; } MF[] = { { "abs", M_ABS }, { "ceil", M_CEIL }, { "floor", M_FLOOR }, { "round", M_ROUND }, { "trunc", M_TRUNC }, { "sign", M_SIGN }, { "sqrt", M_SQRT }, { "cbrt", M_CBRT }, { "pow", M_POW }, { "exp", M_EXP }, { "expm1", M_EXPM1 },
         { "log", M_LOG }, { "log2", M_LOG2 }, { "log10", M_LOG10 }, { "log1p", M_LOG1P }, { "sin", M_SIN }, { "cos", M_COS }, { "tan", M_TAN }, { "asin", M_ASIN }, { "acos", M_ACOS }, { "atan", M_ATAN }, { "atan2", M_ATAN2 }, { "sinh", M_SINH }, { "cosh", M_COSH },
         { "tanh", M_TANH }, { "asinh", M_ASINH }, { "acosh", M_ACOSH }, { "atanh", M_ATANH }, { "min", M_MIN }, { "max", M_MAX }, { "random", M_RANDOM }, { "hypot", M_HYPOT }, { "fround", M_FROUND }, { "clz32", M_CLZ32 }, { "imul", M_IMUL }, { 0, 0 } };
-    for (int i = 0; MF[i].n; i++) js_method(rt, m, MF[i].n, math_fn, 1, MF[i].m);
+    for (int i = 0; MF[i].n; i++) js_method(rt, m, MF[i].n, math_fn, MF[i].m == M_POW || MF[i].m == M_ATAN2 || MF[i].m == M_MIN || MF[i].m == M_MAX || MF[i].m == M_HYPOT || MF[i].m == M_IMUL ? 2 : MF[i].m == M_RANDOM ? 0 : 1, MF[i].m);
     static const struct { const char *n; const char *v; } MC[] = { { "PI", "3.141592653589793" }, { "E", "2.718281828459045" }, { "LN2", "0.6931471805599453" }, { "LN10", "2.302585092994046" }, { "LOG2E", "1.4426950408889634" }, { "LOG10E", "0.4342944819032518" }, { "SQRT2", "1.4142135623730951" }, { "SQRT1_2", "0.7071067811865476" }, { 0, 0 } };
     for (int i = 0; MC[i].n; i++) js_def(rt, m, js_intern_c(rt, MC[i].n), jnum(cnum(MC[i].v)), JP_RO);
     uint64_t seed = web_now_ms() * 2654435761u + 12345; rt->rng[0] = (uint32_t)seed | 1; rt->rng[1] = (uint32_t)(seed >> 16) ^ 0x9E3779B9u; rt->rng[2] = 0x85EBCA6Bu; rt->rng[3] = 0xC2B2AE35u;
     { uint32_t e[4]; rng_bytes(e, sizeof e); for (int i = 0; i < 4; i++) rt->rng[i] ^= e[i]; rt->rng[0] |= 1; }   /* SOMA_192: Math.random ya no se siembra solo con la hora */
     for (int i = 0; i < 16; i++) xr(rt);
-    jobj *j = js_obj_new(rt, rt->p_object); js_def(rt, rt->global, js_intern_c(rt, "JSON"), jobjv(j), 0); js_method(rt, j, "parse", json_parse_fn, 2, 0); js_method(rt, j, "stringify", json_str_fn, 3, 0);
+    jobj *j = js_obj_new(rt, rt->p_object); js_def(rt, rt->global, js_intern_c(rt, "JSON"), jobjv(j), 0); js_method(rt, j, "parse", json_parse_fn, 2, 0); js_method(rt, j, "stringify", json_str_fn, 3, 0); js_method(rt, j, "rawJSON", json_parse_fn, 1, 1); js_method(rt, j, "isRawJSON", json_parse_fn, 1, 2);
     jobj *dc = mkctor3(rt, "Date", date_ctor, 7, 0, rt->p_date); js_method(rt, dc, "now", date_static, 0, D_NOW); js_method(rt, dc, "parse", date_static, 1, D_PARSE); js_method(rt, dc, "UTC", date_static, 7, D_UTC);
     static const struct { const char *n; int m; } DM[] = { { "getTime", DG_TIME }, { "valueOf", DG_TIME }, { "getFullYear", DG_YEAR }, { "getMonth", DG_MONTH }, { "getDate", DG_DATE }, { "getDay", DG_DAY }, { "getHours", DG_HOURS }, { "getMinutes", DG_MIN }, { "getSeconds", DG_SEC }, { "getMilliseconds", DG_MS },
         { "getUTCFullYear", DG_YEAR | DUTC }, { "getUTCMonth", DG_MONTH | DUTC }, { "getUTCDate", DG_DATE | DUTC }, { "getUTCDay", DG_DAY | DUTC }, { "getUTCHours", DG_HOURS | DUTC }, { "getUTCMinutes", DG_MIN | DUTC }, { "getUTCSeconds", DG_SEC | DUTC }, { "getUTCMilliseconds", DG_MS | DUTC },

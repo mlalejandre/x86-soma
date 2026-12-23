@@ -119,6 +119,7 @@ static void from_desc(struct jrt *rt, jobj *o, jstr *key, jv d)
     if (js_is_callable(g) || js_is_callable(s)) { fl &= ~JP_RO; js_def_acc(rt, o, key, g, s, fl); return; }
     if (ex && (ex->flags & JP_ACC) && !js_has(rt, d.u.o, js_intern_c(rt, "value")) && w.t == JT_UNDEF
         && !js_has(rt, d.u.o, js_intern_c(rt, "get")) && !js_has(rt, d.u.o, js_intern_c(rt, "set"))) { js_flags(rt, o, js_pos(o, key), (fl & ~JP_RO) | JP_ACC); return; }   /* solo atributos */
+    if (o->cls == JC_ARRAY && key == rt->s_length) { if (js_has(rt, d.u.o, js_intern_c(rt, "value"))) js_put(rt, jobjv(o), key, js_get_c(rt, d, "value")); if (js_has(rt, d.u.o, js_intern_c(rt, "writable")) && !js_truthy(w)) o->magic = 1; return; }   /* SOMA_1006: longitud fija */
     if (o->cls == JC_ARRAY) { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) { js_putv(rt, jobjv(o), jstrv(key), js_get_c(rt, d, "value")); return; } }
     if (ex && !(ex->flags & JP_ACC)) { /* conserva atributos no indicados */
         if (e.t == JT_UNDEF) fl = (fl & ~JP_ENUM) | (ex->flags & JP_ENUM);
@@ -128,7 +129,7 @@ static void from_desc(struct jrt *rt, jobj *o, jstr *key, jv d)
     }
     js_def(rt, o, key, js_get_c(rt, d, "value"), fl);
 }
-static int es_ctor858(struct jrt *rt, jv v)                              /* SOMA_858: [[Construct]] */
+int js_es_ctor(struct jrt *rt, jv v)                              /* SOMA_858: [[Construct]] */
 {
     if (v.t != JT_OBJ) return 0;
     jobj *f = v.u.o;
@@ -144,6 +145,12 @@ static jv obj_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jv v = ARG(0); if (IS_NULLISH(v)) return jobjv(js_obj_new(rt, rt->p_object)); return jobjv(js_toobj(rt, v));
 }
 static int fromentries_cb(struct jrt *r, jv item, void *ud) { js_put(r, jobjv((jobj *)ud), js_intern(r, js_tostr(r, js_getv(r, item, jint(0)))), js_getv(r, item, jint(1))); return 1; }
+/* SOMA_1006: leer una propiedad puede ejecutar un get que quite o esconda las siguientes */
+static int sigue_ahi(jv v, jstr *k)
+{
+    if (v.t != JT_OBJ || (v.u.o->cls != JC_OBJECT && v.u.o->cls != JC_FUNC) || (k->d[0] >= '0' && k->d[0] <= '9')) return 1;
+    int i = js_pos(v.u.o, k); return i >= 0 && (js_fl(v.u.o, i) & JP_ENUM);
+}
 static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jv a = ARG(0);
@@ -154,12 +161,12 @@ static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         jobj *ks = own_keys(rt, a, 0);
         if (magic == O_KEYS) return jobjv(ks);
         jobj *out = js_arr_new(rt, ks->alen);
-        for (uint32_t i = 0; i < ks->alen; i++) { jv v = js_get(rt, a, ks->el[i].u.s); if (magic == O_VALUES) js_arr_push(rt, out, v); else { jv pr[2] = { ks->el[i], v }; js_arr_push(rt, out, jobjv(js_array_from(rt, pr, 2))); } }
+        for (uint32_t i = 0; i < ks->alen; i++) { if (!sigue_ahi(a, ks->el[i].u.s)) continue; jv v = js_get(rt, a, ks->el[i].u.s); if (magic == O_VALUES) js_arr_push(rt, out, v); else { jv pr[2] = { ks->el[i], v }; js_arr_push(rt, out, jobjv(js_array_from(rt, pr, 2))); } }
         return jobjv(out);
     }
     case O_ASSIGN: {
         if (IS_NULLISH(a)) js_throw_err(rt, E_TYPE, "No se puede convertir undefined o null a objeto");
-        for (int i = 1; i < argc; i++) { if (IS_NULLISH(args[i])) continue; jobj *ks = own_keys(rt, args[i], 0); if (args[i].t == JT_OBJ) own_syms_into(args[i].u.o, ks, rt, 1); for (uint32_t k = 0; k < ks->alen; k++) js_put(rt, a, ks->el[k].u.s, js_get(rt, args[i], ks->el[k].u.s)); }   /* SOMA_345: y los simbolos enumerables */
+        for (int i = 1; i < argc; i++) { if (IS_NULLISH(args[i])) continue; jobj *ks = own_keys(rt, args[i], 0); if (args[i].t == JT_OBJ) own_syms_into(args[i].u.o, ks, rt, 1); for (uint32_t k = 0; k < ks->alen; k++) if (sigue_ahi(args[i], ks->el[k].u.s)) js_put(rt, a, ks->el[k].u.s, js_get(rt, args[i], ks->el[k].u.s)); }   /* SOMA_345: y los simbolos enumerables */
         return a;
     }
     case O_FREEZE: if (a.t == JT_OBJ) { a.u.o->frozen = 1; a.u.o->extensible = 0; } return a;
@@ -199,7 +206,7 @@ static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         jstr *k = js_intern(rt, js_tostr(rt, ARG(1)));
         struct jprop pv, *p = js_ve(a.u.o, k, &pv);
         if (!p) {
-            if (a.u.o->cls == JC_ARRAY) { jv v = js_get(rt, a, k); if (!IS_UNDEF(v) || k == rt->s_length) { jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", v); js_set_c(rt, d, "writable", jbool(1)); js_set_c(rt, d, "enumerable", jbool(k != rt->s_length)); js_set_c(rt, d, "configurable", jbool(k != rt->s_length)); return jobjv(d); } }
+            if (a.u.o->cls == JC_ARRAY) { jv v = js_get(rt, a, k); if (!IS_UNDEF(v) || k == rt->s_length) { jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", v); js_set_c(rt, d, "writable", jbool(!a.u.o->frozen && !(k == rt->s_length && a.u.o->magic))); js_set_c(rt, d, "enumerable", jbool(k != rt->s_length)); js_set_c(rt, d, "configurable", jbool(k != rt->s_length)); return jobjv(d); } }
             if ((a.u.o->cls == JC_FUNC || a.u.o->cls == JC_NATIVE || a.u.o->cls == JC_BOUND) && (k == rt->s_name || k == rt->s_length)) {
                 jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", js_get(rt, a, k)); js_set_c(rt, d, "writable", jbool(0)); js_set_c(rt, d, "enumerable", jbool(0)); js_set_c(rt, d, "configurable", jbool(1)); return jobjv(d);
             }
@@ -235,7 +242,10 @@ static jv obj_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case OP_VALUEOF: if (thisv.t == JT_OBJ && thisv.u.o->el && (thisv.u.o->cls == JC_STRING || thisv.u.o->cls == JC_NUMBER || thisv.u.o->cls == JC_BOOL)) return thisv.u.o->el[0]; return thisv;
     case OP_ISPROTO: { if (thisv.t != JT_OBJ || ARG(0).t != JT_OBJ) return jbool(0); for (jobj *o = args[0].u.o->proto; o; o = o->proto) if (o == thisv.u.o) return jbool(1); return jbool(0); }
-    case OP_PROPENUM: { if (thisv.t != JT_OBJ) return jbool(0); jstr *k = js_intern(rt, js_tostr(rt, ARG(0))); struct jprop pv, *p = js_ve(thisv.u.o, k, &pv); if (p) return jbool(p->flags & JP_ENUM); return jbool(js_has(rt, thisv.u.o, k) && thisv.u.o->cls == JC_ARRAY); }
+    case OP_PROPENUM: { jstr *k = js_intern(rt, js_tostr(rt, ARG(0))); if (IS_NULLISH(thisv)) js_throw_err(rt, E_TYPE, "No se puede convertir a objeto");
+        if (thisv.t == JT_STR || (thisv.t == JT_OBJ && thisv.u.o->cls == JC_STRING)) { int64_t ix; if (js_to_index(rt, jstrv(k), &ix)) return jbool((uint64_t)ix < js_u16len(thisv.t == JT_STR ? thisv.u.s : thisv.u.o->el[0].u.s)); }   /* SOMA_1006 */
+        if (thisv.t != JT_OBJ) return jbool(0);
+        struct jprop pv, *p = js_ve(thisv.u.o, k, &pv); if (p) return jbool(p->flags & JP_ENUM); return jbool(js_has(rt, thisv.u.o, k) && thisv.u.o->cls == JC_ARRAY); }
     case OP_TOLOCALE: return jstrv(js_tostr(rt, thisv));
     case OP_PROTOGET: return thisv.t == JT_OBJ && thisv.u.o->proto ? jobjv(thisv.u.o->proto) : jnull();
     case OP_PROTOSET: if (thisv.t == JT_OBJ) { if (ARG(0).t == JT_OBJ) thisv.u.o->proto = args[0].u.o; else if (ARG(0).t == JT_NULL) thisv.u.o->proto = 0; } return jundef();
@@ -344,6 +354,13 @@ static jv sym_tostring(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (thisv.t != JT_STR || thisv.u.s->len < 3) return jstrv(js_tostr(rt, thisv));
     return jstrv(js_sym_tostring(rt, thisv.u.s));
 }
+static jv sym_valor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    if (thisv.t == JT_OBJ && thisv.u.o->cls == JC_STRING && thisv.u.o->el) thisv = thisv.u.o->el[0];
+    if (thisv.t != JT_STR || !js_user_sym(thisv.u.s)) js_throw_err(rt, E_TYPE, "no es un simbolo");
+    return thisv;
+}
+static jv sym_descr(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { return js_sym_description(rt, sym_valor(rt, thisv, 0, 0, 0).u.s); }
 static jv bool_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jv v = jbool(js_truthy(ARG(0)));
@@ -364,7 +381,7 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     switch (magic) {
     case G_PARSEINT: {
         jstr *s = js_tostr(rt, ARG(0)); const char *p = s->d; int radix = argc > 1 ? f64_to_i32(js_tonum(rt, args[1])) : 0; int neg = 0;
-        while (wu_isspace(*p)) p++;
+        { uint32_t q; while (*p && (q = js_blanco(p, (uint32_t)(s->d + s->len - p)))) p += q; }
         if (*p == '-') { neg = 1; p++; } else if (*p == '+') p++;
         if ((radix == 0 || radix == 16) && p[0] == '0' && (p[1] | 32) == 'x') { p += 2; radix = 16; } if (radix == 0) radix = 10;
         if (radix < 2 || radix > 36) return jnum(F64_NAN);
@@ -374,7 +391,7 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jnum(neg ? f64_neg(v) : v);
     }
     case G_PARSEFLOAT: {
-        jstr *s = js_tostr(rt, ARG(0)); const char *p = s->d; while (wu_isspace(*p)) p++;
+        jstr *s = js_tostr(rt, ARG(0)); const char *p = s->d; { uint32_t q; while (*p && (q = js_blanco(p, (uint32_t)(s->d + s->len - p)))) p += q; }
         if (wu_starts(p, "Infinity") || wu_starts(p, "+Infinity")) return jnum(F64_INF);
         if (wu_starts(p, "-Infinity")) return jnum(F64_NINF);
         const char *end; f64 v = f64_parse(p, &end); if (!end) return jnum(F64_NAN); return jnum(v);
@@ -417,6 +434,7 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);
     }
     case G_BTOA: {
+        if (!argc) js_throw_err(rt, E_TYPE, "btoa: falta la cadena");
         jstr *s = js_tostr(rt, ARG(0)); struct wb in = {0};
         for (uint32_t i = 0; i < s->len;) { uint32_t adv; uint32_t cp = wu_utf8_next(s->d + i, &adv); if (!adv) adv = 1; if (cp > 255) js_throw_err(rt, E_ERROR, "La cadena contiene caracteres fuera del rango Latin1"); wb_addc(&in, (char)cp); i += adv; }
         struct wb o = {0};
@@ -424,7 +442,10 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         jstr *r = js_str_new(rt, o.p ? o.p : "", o.len); wb_free(&in); wb_free(&o); return jstrv(r);
     }
     case G_ATOB: {
+        if (!argc) js_throw_err(rt, E_TYPE, "atob: falta la cadena");
         jstr *s = js_tostr(rt, ARG(0)); struct wb o = {0}; uint32_t acc = 0; int bits = 0;
+        { uint32_t n = 0, ig = 0; for (uint32_t i = 0; i < s->len; i++) { char c = s->d[i]; if (wu_isspace(c)) continue; if (c == '=') ig++; else if (ig) ig = 9; n++; }   /* SOMA_1006: sobra uno, o los = no cuadran */
+          if (ig ? ig > 2 || n % 4 : n % 4 == 1) { jv f = js_get_c(rt, jobjv(rt->global), "DOMException"), a2[2] = { jstrv(js_str_cstr(rt, "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.")), jstrv(js_str_cstr(rt, "InvalidCharacterError")) }; if (js_is_callable(f)) js_throw(rt, js_construct(rt, f, a2, 2, 0)); js_throw_err(rt, E_ERROR, "La cadena a decodificar no esta correctamente codificada"); } }
         for (uint32_t i = 0; i < s->len; i++) { char c = s->d[i]; if (c == '=' || wu_isspace(c)) continue; const char *p = wu_strchr(B64, c); if (!p || !c) js_throw_err(rt, E_ERROR, "La cadena a decodificar no esta correctamente codificada"); acc = (acc << 6) | (uint32_t)(p - B64); bits += 6; if (bits >= 8) { bits -= 8; char t[4]; int n = wu_utf8_put((acc >> bits) & 255, t); wb_addn(&o, t, (uint32_t)n); } }
         jstr *r = js_str_new(rt, o.p ? o.p : "", o.len); wb_free(&o); return jstrv(r);
     }
@@ -493,12 +514,12 @@ static jv reflect_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (!recv.u.o->extensible || recv.u.o->frozen) return jbool(0);
         js_put(rt, recv, k, ARG(2)); return jbool(1);
     }
-    case R_APPLY: { jv a2[2] = { ARG(1), ARG(2) }; return func_proto(rt, t, a2, 2, F_APPLY); }
-    case R_CONSTRUCT: { jv a = ARG(1);
+    case R_APPLY: if (ARG(2).t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.apply: los argumentos deben ser una lista"); { jv a2[2] = { ARG(1), ARG(2) }; return func_proto(rt, t, a2, 2, F_APPLY); }
+    case R_CONSTRUCT: { jv a = ARG(1); if (a.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.construct: los argumentos deben ser una lista");
         /* SOMA_858: el destino y newTarget tienen que ser constructores (core-js lo mira asi: si no salta, cree que Reflect.construct
          * no vale, y su isConstructor de respaldo decia que Promise no lo era en react.dev) */
-        if (!es_ctor858(rt, t)) js_throw_err(rt, E_TYPE, "%s no es un constructor", "el destino de Reflect.construct");
-        if (argc > 2 && !es_ctor858(rt, args[2])) js_throw_err(rt, E_TYPE, "%s no es un constructor", "newTarget");
+        if (!js_es_ctor(rt, t)) js_throw_err(rt, E_TYPE, "%s no es un constructor", "el destino de Reflect.construct");
+        if (argc > 2 && !js_es_ctor(rt, args[2])) js_throw_err(rt, E_TYPE, "%s no es un constructor", "newTarget");
         return js_construct(rt, t, a.t == JT_OBJ ? a.u.o->el : 0, a.t == JT_OBJ ? (int)a.u.o->alen : 0, argc > 2 && args[2].t == JT_OBJ ? args[2].u.o : 0); }
     case R_GETPROTO: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.getPrototypeOf llamado sobre un valor que no es objeto"); return obj_static(rt, thisv, args, argc, O_GETPROTO);
     case R_GETOWNDESC: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.getOwnPropertyDescriptor llamado sobre un valor que no es objeto"); return obj_static(rt, thisv, args, argc, O_GETOWNDESC);   /* SOMA_188 */
@@ -664,6 +685,7 @@ void js_lib_init(struct jrt *rt)
     js_method(rt, rt->p_error, "toString", err_tostring, 0, 0); js_method(rt, ec, "captureStackTrace", console_fn, 1, CON_NOP);
     /* Symbol */
     jobj *sc = mkctor(rt, "Symbol", sym_ctor, 0, 0, rt->p_symbol); js_method(rt, sc, "for", sym_for, 1, 0); js_method(rt, sc, "keyFor", sym_keyfor, 1, 0); js_method(rt, rt->p_symbol, "toString", sym_tostring, 0, 0);
+    js_method(rt, rt->p_symbol, "valueOf", sym_valor, 0, 0); js_getter(rt, rt->p_symbol, "description", sym_descr, 0, 0); js_def(rt, rt->p_symbol, js_intern_c(rt, "\377\376toPrimitive"), jobjv(js_native(rt, "[Symbol.toPrimitive]", sym_valor, 1, 0)), JP_RO);   /* SOMA_1006 */
     static const char *WK[] = { "iterator", "asyncIterator", "hasInstance", "toPrimitive", "toStringTag", "species", "isConcatSpreadable", "match", "matchAll", "replace", "search", "split", "unscopables", "dispose", "asyncDispose", 0 };
     for (int i = 0; WK[i]; i++) { char b[40]; wu_copy(b, "\377\376", sizeof b); wu_copy(b + 2, WK[i], sizeof b - 2); js_def(rt, sc, js_intern_c(rt, WK[i]), jstrv(js_intern_c(rt, b)), 0); }
     /* Boolean */

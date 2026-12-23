@@ -164,8 +164,8 @@
     set hash(v) { v = String(v).replace(/[\t\n\r]/g, ''); if (v[0] == '#') v = v.slice(1); this._r.f = v === '' ? null : cod(v, E_FRAG); this._t = null; }
     toString() { return this.href; }
     toJSON() { return this.href; }
-    static canParse(u, b) { try { return !!lee(String(u), b === undefined ? null : lee(String(b), null) || { p: 'x:', c: '' }) && (b === undefined || !!lee(String(b), null)); } catch (e) { return false; } }
-    static parse(u, b) { try { return new URL(u, b); } catch (e) { return null; } }
+    static canParse(u) { if (!arguments.length) throw new TypeError("Failed to execute 'canParse' on 'URL': 1 argument required, but only 0 present."); var b = arguments[1]; try { return !!lee(String(u), b === undefined ? null : lee(String(b), null) || { p: 'x:', c: '' }) && (b === undefined || !!lee(String(b), null)); } catch (e) { return false; } }
+    static parse(u) { if (!arguments.length) throw new TypeError("Failed to execute 'parse' on 'URL': 1 argument required, but only 0 present."); try { return new URL(u, arguments[1]); } catch (e) { return null; } }
   }
   function origen(r) { return r.p + '//' + r.h + (r.o ? ':' + r.o : ''); }
   function toca(u) { u._t = null; if (u._s) u._s._l = trocea(u._r.q); }
@@ -174,5 +174,6 @@
     var h = m[1] === '' ? '' : servidor(m[1], e); if (h === null) return; r.h = h; if (con && m[2]) puerto(r, m[2]); u._t = null;
   }
   ['href', 'origin', 'protocol', 'username', 'password', 'host', 'hostname', 'port', 'pathname', 'search', 'searchParams', 'hash', 'toString', 'toJSON'].forEach(function (k) { var d = Object.getOwnPropertyDescriptor(URL.prototype, k); d.enumerable = true; Object.defineProperty(URL.prototype, k, d); });
+  ['canParse', 'parse'].forEach(function (k) { Object.defineProperty(URL, k, { enumerable: true }); });
   ['createObjectURL', 'revokeObjectURL'].forEach(function (k) { if (viejo[k]) hide(URL, k, viejo[k]); }); nombre(URL, 'URL'); hide(g, 'webkitURL', URL);
 })(this);

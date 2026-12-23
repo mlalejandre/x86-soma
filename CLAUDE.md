@@ -668,6 +668,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1005** las hojas que mete un script (insertadas después de leer el documento) se piden en segundo plano y no frenan ni los
   scripts ni las medidas; solo las del HTML bloquean el primer pintado. Todo `<link>` y `<style>` acaba en `load` o `error`.
   <!-- SOMA_1005_HOJAS -->
+- **1006** las bibliotecas (core-js) prueban cada función del lenguaje y, si falla en un detalle, la cambian por la suya, en
+  JavaScript y mucho más lenta. Al tocar una función de `web_js_lib*.c` o `web_js_regex.c`, pasar
+  `tests/web/1006_nativos.html`, que repite esas pruebas. Las expresiones regulares corrientes van por el camino rápido
+  (`js_re_pura`); si la página cambia `exec` o `Symbol.replace`, por los algoritmos del estándar en `web_js_base.js`.
+  Exponencial, logaritmo, seno, potencia… están en `web_f64_mate.inc` (fdlibm).  <!-- SOMA_1006_NATIVOS -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

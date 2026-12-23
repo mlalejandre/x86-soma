@@ -439,7 +439,7 @@ struct wcss {
     int root_px;           /* SOMA_346: tamano de letra calculado de <html> (base de rem); 0 = aun no calculado */
     struct wstyle *phst;   /* SOMA_188: estilo temporal de ::placeholder */
     struct wrule **rules; int nrules, cap;
-    struct wrule *univ; struct wrule *tagt[WT_COUNT]; struct wrule *idt[WC_HB351]; struct wrule *clst[WC_HB351];   /* SOMA_351: 1024 cubos (antes 128) */
+    struct wrule *univ; struct wrule *tagt[WT_COUNT]; struct wrule *idt[WC_HB351]; struct wrule *clst[WC_HB351]; struct wrule *att[256];   /* SOMA_351: 1024 cubos (antes 128) */
     uint16_t *abl; struct wnode **ast; int nast, cast;   /* SOMA_351: filtro de antepasados durante wc_compute */
     char **imports; int nimp, cimp, imp_next;
     uint32_t order;
@@ -2524,20 +2524,29 @@ static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
 }
 
 /* ============================ calculo de estilos ============================ */
+static uint32_t at_clave(const char *n) { uint32_t h = 2166136261u; for (; *n; n++) { h ^= (uint8_t)wu_lower(*n); h *= 16777619u; } return h ? h : 1; }
 static void build_index(struct wcss *c)
 {
     if (c->ncapas) { int k = 0; capa_rango(c, 0, &k); }   /* SOMA_966 */
-    c->univ = c->espl = 0; memset(c->tagt, 0, sizeof(c->tagt)); memset(c->idt, 0, sizeof(c->idt)); memset(c->clst, 0, sizeof(c->clst));
+    c->univ = c->espl = 0; memset(c->tagt, 0, sizeof(c->tagt)); memset(c->idt, 0, sizeof(c->idt)); memset(c->clst, 0, sizeof(c->clst)); memset(c->att, 0, sizeof(c->att));
+    /* SOMA_1006: de las clases que pide una regla se apunta por la menos corriente. En airbnb.es hay 4.100 reglas «.lo-que-sea.dir.dir-ltr», y cada
+     * elemento, que lleva siempre esas dos, las miraba todas */
+    uint16_t *veces = (uint16_t *)kmalloc(sizeof(uint16_t) * 8192); if (veces) memset(veces, 0, sizeof(uint16_t) * 8192);
+    if (veces) for (int i = 0; i < c->nrules; i++) { const struct wsimple *s = sel_clave(c->rules[i]->sel, 0); for (int j = 0; j < s->ncls; j++) { uint16_t *v = &veces[wu_hash(s->cls[j], wu_strlen(s->cls[j])) & 8191]; if (*v < 0xFFFF) (*v)++; } }
     for (int i = c->nrules - 1; i >= 0; i--) {                            /* del final al principio: cada lista queda en orden de aparicion sin recorrerla */
         struct wrule *r = c->rules[i], **slot; const struct wsimple *s = sel_clave(r->sel, 0); r->khash = 0;
         if (r->amb && !(c->amb_ord && c->amb_ord[r->amb])) continue;      /* SOMA_986: su hoja ya no esta (quitada, cambiada o desactivada) */
         if (r->sel->parts[0].esp) slot = &c->espl;
         else if (s->id) { r->khash = wu_hash(s->id, wu_strlen(s->id)); slot = &c->idt[r->khash & (WC_HB351 - 1)]; }
-        else if (s->ncls) { r->khash = wu_hash(s->cls[0], wu_strlen(s->cls[0])); slot = &c->clst[r->khash & (WC_HB351 - 1)]; }
+        else if (s->ncls) {
+            uint32_t mejor = 0xFFFFFFFFu; for (int j = 0; j < s->ncls; j++) { uint32_t h = wu_hash(s->cls[j], wu_strlen(s->cls[j])), v = veces ? veces[h & 8191] : 0; if (v < mejor) { mejor = v; r->khash = h; } }
+            slot = &c->clst[r->khash & (WC_HB351 - 1)]; }
         else if (s->tag) slot = &c->tagt[s->tag];
+        else if (s->nattr) { r->khash = at_clave(s->at[0].n); slot = &c->att[r->khash & 255]; }      /* [data-x]: por el nombre del atributo */
         else slot = &c->univ;
         r->bnext = *slot; *slot = r;
     }
+    if (veces) kfree(veces);
 }
 
 static const struct wvar *find_var_slow(const struct wvar *v, const char *name, uint32_t nl)
@@ -3047,13 +3056,14 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     int nm = 0; struct wrule **m = c->match; struct wrule *ri[16]; int nini = 0; struct wrule *rbd[12]; int nbd = 0; struct wrule *rpt[40]; uint8_t ptk[40]; int npt = 0;
     /* SOMA_351_ESTILOS_RAPIDOS: cada lista lleva el hash completo de su clave (0 = universal o etiqueta): una regla de un cubo
      * compartido por otra clase se descarta sin mirar el selector, y las clases repetidas no recorren su cubo dos veces. */
-    struct wrule *lists[8]; uint32_t lkey[8]; int nl = 0;
+    struct wrule *lists[48]; uint32_t lkey[48]; int nl = 0;
     lists[nl] = c->univ; lkey[nl++] = 0;
     struct wnode *raiz = c->n_amb ? raiz_sombra(n) : 0; const struct wambr *mapa = c->n_amb ? amb_en(c, raiz ? raiz : c->d->root) : 0;   /* SOMA_986 */
     if (c->espl && (n->shadow || (n->parent && n->parent->shadow) || (raiz && wd_attr(n, "part")))) { lists[nl] = c->espl; lkey[nl++] = 0; }
     if (n->tag) { lists[nl] = c->tagt[n->tag]; lkey[nl++] = 0; }
     const char *id = wd_attr(n, "id");
     if (id && *id) { uint32_t h = wu_hash(id, wu_strlen(id)); lists[nl] = c->idt[h & (WC_HB351 - 1)]; lkey[nl++] = h; }
+    for (const struct wattr *t = n->attrs; t; t = t->next) { uint32_t h = at_clave(t->name); struct wrule *r = c->att[h & 255]; if (!r) continue; int dup = 0; for (int q = 1; q < nl; q++) if (lkey[q] == h) dup = 1; if (!dup && nl < 48) { lists[nl] = r; lkey[nl++] = h; } }
     const char *cl = wd_attr(n, "class");
     struct wrule *clists[256]; uint32_t ckey[256]; int ncl = 0;      /* SOMA_992: eran 16: con mas clases (Tailwind) las ultimas no valian */
     if (cl) { const char *p = cl; while (*p && ncl < 256) { while (wu_isspace(*p)) p++; const char *s = p; while (*p && !wu_isspace(*p)) p++; if (p > s) { uint32_t h = wu_hash(s, (uint32_t)(p - s)); int dup = 0; for (int q = 0; q < ncl; q++) if (ckey[q] == h) dup = 1; if (!dup) { ckey[ncl] = h; clists[ncl++] = c->clst[h & (WC_HB351 - 1)]; } } } }

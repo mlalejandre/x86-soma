@@ -21,6 +21,9 @@
 #define f64_div hw_f64_div
 #define f64_eq hw_f64_eq
 #define f64_exp hw_f64_exp
+#define f64_expm1 hw_f64_expm1
+#define f64_log1p hw_f64_log1p
+#define f64_log10 hw_f64_log10
 #define f64_floor hw_f64_floor
 #define f64_from_i64 hw_f64_from_i64
 #define f64_from_u64 hw_f64_from_u64
@@ -60,6 +63,9 @@
 #undef f64_div
 #undef f64_eq
 #undef f64_exp
+#undef f64_expm1
+#undef f64_log1p
+#undef f64_log10
 #undef f64_floor
 #undef f64_from_i64
 #undef f64_from_u64

@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1005_HOJAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1006_NATIVOS -->
+### Webs como la BBC responden hasta cuatro veces antes: usan ya las funciones de JavaScript del motor y no sus copias lentas (1006)
+- **Casi todas las webs grandes llevan una biblioteca (core-js) que prueba las funciones del navegador** y, si alguna falla en un detalle raro, pone la suya. La suya está escrita en JavaScript y es entre diez y cincuenta veces más lenta. A SOMA le cambiaba 105 funciones, entre ellas `map`, `filter`, `concat`, `slice`, `replace`, `JSON.parse` y las expresiones regulares enteras. Ahora no le cambia ninguna que no cambie también en Chrome.
+- En bbc.com el parón más largo pasa de 7,3 a 2,0 segundos en la misma máquina de pruebas; en marca.com, de 0,8 a 0,4.
+- De paso se corrigen fallos de verdad: `includes` y `lastIndexOf` no hacían caso de por dónde empezar; `pop` o `sort` sobre una lista congelada callaban; `finally` y `catch` no pasaban por el `then` de la página; `RegExp.escape` escapaba dos veces; `atob` aceptaba textos mal hechos.
+- **Estilos en airbnb.es, veinte veces más rápidos.** Esa web tiene 4.100 reglas que comparten dos clases que lleva todo, y cada elemento las miraba todas. Ahora una regla se busca por su clase menos corriente (o por el nombre del atributo). La página se quedaba parada tres segundos; ahora, medio.
+- `classList[0]` daba `undefined`; ya da la clase, y las repetidas cuentan una vez.
+- Un script largo tiene ahora 30 segundos antes de que se corte, y no 12: en un equipo lento se cortaba a medias y la web quedaba coja.
+- **Matemáticas**: seno, exponencial, logaritmo, potencia y demás dan las mismas cifras que en los otros navegadores y van entre tres y siete veces más deprisa. `10**-5` es `0.00001`.
+- El navegador se presenta con el número de motor de Safari actual (605.1.15). El de antes, 537.36, es de hace diez años y algunas bibliotecas lo trataban como tal.
+- **Cómo se ha comprobado**: cinco versiones de core-js (de la 3.8 a la 3.45) cargadas en SOMA y en Chrome, comparando función a función qué cambia cada una. Las matemáticas, con cinco millones de valores contra la biblioteca del sistema: menos de una unidad en la última cifra.
+- Detalle: `docs/PARCHE_1006_NATIVOS.md`.
+
+<!-- SOMA_1005_HOJAS -->
 ### Las webs que cargan sus estilos desde un script ya no se quedan paradas en «Descargando hojas de estilo» (1005)
 - **La página ya no se para a esperar una hoja de estilo que ha pedido un script.** YouTube mete así una tras otra y se quedaba en «Descargando hojas de estilo…» sin atender nada. Ahora llegan por detrás, y mientras tanto la página sigue: scripts, animaciones y dedo o ratón. Es lo que hacen Chrome y Safari.
 - Si una hoja no llega, el script se entera (`error`); antes lo esperaba para siempre.

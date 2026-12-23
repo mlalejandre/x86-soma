@@ -24,6 +24,7 @@ enum { JP_ENUM = 1, JP_ACC = 2, JP_RO = 4, JP_NOCONF = 8 };
 struct jtabla { jstr **k; uint8_t *fl; uint32_t *ix; uint32_t usado, cap, icap; };
 struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; struct jforma *sig; struct jforma **mas; uint32_t nmas, cmas; };      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas */
 struct jacc { jv get, set; };
+#define ES_SIM(s) ((s)->d[0] == '\377' && (s)->len > 2 && (s)->d[1] == '\376')   /* los simbolos son textos con esta marca */
 struct jprop { jstr *key; jv val; jv set; uint8_t flags; };               /* copia de una propiedad, para mirarla */
 
 struct jrt;
@@ -136,6 +137,7 @@ struct jrt {
     jobj *global; struct scope *gscope;
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
+    jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;
     jstr *s_length, *s_prototype, *s_constructor, *s_proto, *s_name, *s_message, *s_empty, *s_undefined, *s_null, *s_true, *s_false, *s_object, *s_function,
          *s_number, *s_string, *s_boolean, *s_nan, *s_stack, *s_then, *s_value, *s_done, *s_next, *s_index, *s_input, *s_get, *s_set;
@@ -332,7 +334,7 @@ int   js_same_zero(jv a, jv b);
 int   js_to_index(struct jrt *rt, jv v, int64_t *out);       /* 1 si es indice entero >= 0 */
 /* llamadas y errores */
 jv    js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc);
-jv    js_construct(struct jrt *rt, jv fn, jv *args, int argc, jobj *newtarget);
+jv    js_construct(struct jrt *rt, jv fn, jv *args, int argc, jobj *newtarget); int js_es_ctor(struct jrt *rt, jv v);
 int   js_is_callable(jv v);
 void  js_throw(struct jrt *rt, jv exc) __attribute__((noreturn));
 void  js_throw_err(struct jrt *rt, int kind, const char *fmt, ...) __attribute__((noreturn));
@@ -387,7 +389,7 @@ void  js_dom_init(struct jrt *rt); void js_gc_pesa(struct jrt *rt, uint32_t n); 
 void  js_regex_init(struct jrt *rt);
 jv    js_json_parse(struct jrt *rt, const char *s, uint32_t n);
 jstr *js_json_stringify(struct jrt *rt, jv v, jv replacer, jv indent);
-jstr *js_num_to_str(struct jrt *rt, f64 n);
+jstr *js_num_to_str(struct jrt *rt, f64 n); uint32_t js_blanco(const char *p, uint32_t n);
 jstr *js_inspect(struct jrt *rt, jv v, int depth);
 void  js_log(struct jrt *rt, int level, const char *msg);
 /* scope helpers (run) */

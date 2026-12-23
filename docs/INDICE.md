@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-819 documentos.
+820 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1006 | [webs como la BBC responden hasta cuatro veces antes: usan ya las funciones de JavaScript del motor y no sus copias lentas](PARCHE_1006_NATIVOS.md) |
 | 1005 | [las webs que cargan sus estilos desde un script ya no se quedan paradas en «Descargando hojas de estilo»](PARCHE_1005_HOJAS.md) |
 | 1004 | [el navegador ya no se cierra solo en webs con mucho CSS, y se para menos a recoger memoria](PARCHE_1004_CIERRES.md) |
 | 1003 | [los estilos que cambian los scripts se guardan y se leen como en Chrome](PARCHE_1003_CSSOM.md) |

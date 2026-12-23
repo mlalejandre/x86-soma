@@ -83,7 +83,7 @@ static int ws_corre(struct wn_ws *w)
     wb_add(&r, "GET "); wb_add(&r, u.path[0] ? u.path : "/"); wb_add(&r, " HTTP/1.1\r\n");
     { char hv[160]; wu_copy(hv, u.host, sizeof hv - 8); if (u.port != (seg ? 443 : 80)) { uint32_t n = wu_strlen(hv); hv[n++] = ':'; wu_itoa(u.port, hv + n); } append_hdr(&r, "Host", hv); }
     append_hdr(&r, "Connection", "Upgrade"); append_hdr(&r, "Upgrade", "websocket"); append_hdr(&r, "Pragma", "no-cache"); append_hdr(&r, "Cache-Control", "no-cache");
-    append_hdr(&r, "User-Agent", "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36"); append_hdr(&r, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
+    append_hdr(&r, "User-Agent", "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/605.1.15"); append_hdr(&r, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
     if (w->origen && *w->origen) append_hdr(&r, "Origin", w->origen);
     append_hdr(&r, "Sec-WebSocket-Version", "13"); append_hdr(&r, "Sec-WebSocket-Key", clave); if (w->protos && *w->protos) append_hdr(&r, "Sec-WebSocket-Protocol", w->protos);
     { static char ck[WN_GAL_CAB]; char oh[160]; wn_url_origin(url, oh, sizeof oh); struct wn_url d; int mismo = w->origen && !wn_url_parse(w->origen, &d) && wn_mismo_sitio(d.host, u.host); if (wn_cookie_header_ctx(url, ck, sizeof ck, mismo ? WN_GAL_PROPIA : WN_GAL_AJENA) > 0) append_hdr(&r, "Cookie", ck); }

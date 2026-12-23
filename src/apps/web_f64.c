@@ -254,31 +254,7 @@ static f64 ldexp2(f64 x, int k)
     while (k < 0) { int s = -k > 1000 ? 1000 : -k; x = f64_mul(x, (uint64_t)(1023 - s) << 52); k += s; }
     return x;
 }
-f64 f64_exp(f64 x)
-{
-    if (f64_is_nan(x)) return x;
-    if (f64_is_inf(x)) return (x & SIGN) ? 0 : F64_INF;
-    if (f64_lt(fi(710), x)) return F64_INF;
-    if (f64_lt(x, fi(-746))) return 0;
-    f64 kf = f64_round(f64_mul(x, 0x3FF71547652B82FEULL)); int k = (int)f64_to_i64(kf);
-    f64 r = f64_sub(x, f64_mul(kf, C_LN2));
-    f64 term = F64_ONE, sum = F64_ONE;
-    for (int i = 1; i < 28; i++) { term = f64_div(f64_mul(term, r), fi(i)); sum = f64_add(sum, term); }
-    return ldexp2(sum, k);
-}
-f64 f64_log(f64 x)
-{
-    if (f64_is_nan(x) || (x & SIGN && !is_zero(x))) return F64_NAN;
-    if (is_zero(x)) return F64_NINF;
-    if (f64_is_inf(x)) return x;
-    int e = 0; uint64_t m = 0; unpack(x, &e, &m);
-    f64 mm = rp(0, 0, m, 0);                                 /* [1,2) */
-    if (f64_lt(0x3FF6A09E667F3BCDULL, mm)) { mm = f64_mul(mm, 0x3FE0000000000000ULL); e++; }
-    f64 t = f64_div(f64_sub(mm, F64_ONE), f64_add(mm, F64_ONE)); f64 t2 = f64_mul(t, t);
-    f64 sum = 0, p = t;
-    for (int i = 1; i < 60; i += 2) { sum = f64_add(sum, f64_div(p, fi(i))); p = f64_mul(p, t2); }
-    return f64_add(f64_mul(sum, fi(2)), f64_mul(fi(e), C_LN2));
-}
+#include "web_f64_mate.inc"
 f64 f64_pow(f64 a, f64 b)
 {
     if (is_zero(b)) return F64_ONE;
@@ -288,50 +264,10 @@ f64 f64_pow(f64 a, f64 b)
     int bodd = bint && fexp(f64_abs(b)) < 1075 && (f64_to_i64(b) & 1);
     if (is_zero(a)) { int neg = (a & SIGN) && bodd; if (b & SIGN) return neg ? F64_NINF : F64_INF; return neg ? SIGN : 0; }
     if (f64_is_inf(a)) { if (a & SIGN) { if (b & SIGN) return bodd ? SIGN : 0; return bodd ? F64_NINF : F64_INF; } return (b & SIGN) ? 0 : F64_INF; }
-    if (bint && f64_lt(f64_abs(b), fi(1024))) {          /* potencia entera por cuadrados */
-        int64_t n = f64_to_i64(b); int neg = n < 0; if (neg) n = -n;
-        f64 base = a, r = F64_ONE; while (n) { if (n & 1) r = f64_mul(r, base); base = f64_mul(base, base); n >>= 1; }
-        return neg ? f64_div(F64_ONE, r) : r;
-    }
-    if (a & SIGN) { if (!bint) return F64_NAN; f64 r = f64_exp(f64_mul(b, f64_log(f64_abs(a)))); return bodd ? f64_neg(r) : r; }
-    return f64_exp(f64_mul(b, f64_log(a)));
-}
-static f64 sin_poly(f64 r)
-{
-    f64 r2 = f64_mul(r, r), term = r, sum = r;
-    for (int i = 1; i < 14; i++) { term = f64_neg(f64_div(f64_mul(term, r2), fi((2 * i) * (2 * i + 1)))); sum = f64_add(sum, term); }
-    return sum;
-}
-static f64 cos_poly(f64 r)
-{
-    f64 r2 = f64_mul(r, r), term = F64_ONE, sum = F64_ONE;
-    for (int i = 1; i < 14; i++) { term = f64_neg(f64_div(f64_mul(term, r2), fi((2 * i - 1) * (2 * i)))); sum = f64_add(sum, term); }
-    return sum;
-}
-static void sincos_red(f64 x, f64 *s, f64 *c)
-{
-    f64 kf = f64_round(f64_div(x, C_PI2)); int64_t k = f64_to_i64(kf);
-    /* pi/2 en dos partes para mejor reduccion */
-    f64 r = f64_sub(x, f64_mul(kf, 0x3FF921FB54400000ULL)); r = f64_sub(r, f64_mul(kf, 0x3DD0B4611A600000ULL)); r = f64_sub(r, f64_mul(kf, 0x3BA3198A2E037073ULL));
-    f64 sr = sin_poly(r), cr = cos_poly(r);
-    switch ((int)(k & 3)) { case 0: *s = sr; *c = cr; break; case 1: *s = cr; *c = f64_neg(sr); break; case 2: *s = f64_neg(sr); *c = f64_neg(cr); break; default: *s = f64_neg(cr); *c = sr; }
-}
-f64 f64_sin(f64 x) { if (!f64_is_finite(x)) return F64_NAN; if (is_zero(x)) return x; f64 s, c; sincos_red(x, &s, &c); return s; }
-f64 f64_cos(f64 x) { if (!f64_is_finite(x)) return F64_NAN; f64 s, c; sincos_red(x, &s, &c); return c; }
-f64 f64_tan(f64 x) { if (!f64_is_finite(x)) return F64_NAN; if (is_zero(x)) return x; f64 s, c; sincos_red(x, &s, &c); return f64_div(s, c); }
-f64 f64_atan(f64 x)
-{
-    if (f64_is_nan(x) || is_zero(x)) return x;
-    int neg = (x & SIGN) != 0; f64 a = f64_abs(x); int inv = 0;
-    if (f64_is_inf(a)) { f64 r = C_PI2; return neg ? f64_neg(r) : r; }
-    if (f64_lt(F64_ONE, a)) { a = f64_div(F64_ONE, a); inv = 1; }
-    a = f64_div(a, f64_add(F64_ONE, f64_sqrt(f64_add(F64_ONE, f64_mul(a, a)))));
-    a = f64_div(a, f64_add(F64_ONE, f64_sqrt(f64_add(F64_ONE, f64_mul(a, a)))));
-    f64 a2 = f64_mul(a, a), p = a, sum = a;
-    for (int i = 1; i < 16; i++) { p = f64_neg(f64_mul(p, a2)); sum = f64_add(sum, f64_div(p, fi(2 * i + 1))); }
-    sum = f64_mul(sum, fi(4));
-    if (inv) sum = f64_sub(C_PI2, sum);
-    return neg ? f64_neg(sum) : sum;
+    if (bint && f64_lt(f64_abs(b), fi(1024))) { f64 r = pow_n(a, (int)f64_to_i64(b)); if (r) return r; }
+    if (f64_abs(b) == 0x3FE0000000000000ULL && !(a & SIGN)) { f64 r = f64_sqrt(a); return b & SIGN ? f64_div(F64_ONE, r) : r; }
+    if (a & SIGN) { if (!bint) return F64_NAN; f64 r = pow_pos(f64_abs(a), b); return bodd ? f64_neg(r) : r; }
+    return pow_pos(a, b);
 }
 f64 f64_atan2(f64 y, f64 x)
 {
@@ -344,8 +280,6 @@ f64 f64_atan2(f64 y, f64 x)
     if (xn) r = yn ? f64_sub(r, F64_PI) : f64_add(r, F64_PI);
     return r;
 }
-f64 f64_asin(f64 x) { f64 a = f64_abs(x); if (f64_lt(F64_ONE, a) || f64_is_nan(x)) return F64_NAN; if (a == F64_ONE) return (x & SIGN) ? f64_neg(C_PI2) : C_PI2; return f64_atan(f64_div(x, f64_sqrt(f64_sub(F64_ONE, f64_mul(x, x))))); }
-f64 f64_acos(f64 x) { f64 a = f64_asin(x); if (f64_is_nan(a)) return a; return f64_sub(C_PI2, a); }
 
 /* ---------- texto -> numero ---------- */
 static f64 p10[23]; static int p10_ok;

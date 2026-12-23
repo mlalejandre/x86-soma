@@ -191,6 +191,13 @@ static jv then_especie(struct jrt *rt, jv thisv, jobj *p, jv onf, jv onr, int *h
 }
 static jv promise_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
+    if (thisv.t == JT_OBJ && magic != P_THEN) {                       /* SOMA_1006: catch y finally llaman al then que haya (puede ser de la pagina, o de otra clase de promesa) */
+        jv t = js_get(rt, thisv, rt->s_then); int mio = t.t == JT_OBJ && t.u.o->cls == JC_NATIVE && t.u.o->u.nat.f == promise_proto && t.u.o->magic == P_THEN;
+        if (!mio || (thisv.u.o->cls == JC_PROMISE && magic == P_FINALLY && (thisv.u.o->np || thisv.u.o->proto != rt->p_promise))) {
+            jv fn = ARG(0), a2[2] = { jundef(), fn }; if (magic == P_FINALLY) { a2[0] = fn; if (js_is_callable(fn)) { a2[0] = jobjv(capture(rt, finally_fn, 0, fn, jundef(), jundef())); a2[1] = jobjv(capture(rt, finally_fn, 1, fn, jundef(), jundef())); } }
+            return js_call(rt, t, thisv, a2, 2);
+        }
+    }
     if (thisv.t != JT_OBJ || thisv.u.o->cls != JC_PROMISE) js_throw_err(rt, E_TYPE, "Metodo de Promise llamado sobre un objeto incompatible");
     jobj *p = thisv.u.o;
     switch (magic) {
@@ -488,6 +495,6 @@ void js_lib_async_init(struct jrt *rt)
     js_getter(rt, rt->p_set, "size", mapset_proto, 0, MP_SIZE); js_def(rt, rt->p_set, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(rt->p_set), "values"), 0);
     js_method(rt, wm, "get", mapset_proto, 1, MP_GET); js_method(rt, wm, "set", mapset_proto, 2, MP_SET); js_method(rt, wm, "has", mapset_proto, 1, MP_HAS); js_method(rt, wm, "delete", mapset_proto, 1, MP_DELETE);
     js_method(rt, ws, "add", mapset_proto, 1, SP_ADD); js_method(rt, ws, "has", mapset_proto, 1, MP_HAS); js_method(rt, ws, "delete", mapset_proto, 1, MP_DELETE);
-    static const struct { const char *n; int m; } TS[] = { { "setTimeout", T_TIMEOUT }, { "setInterval", T_INTERVAL }, { "clearTimeout", T_CLEAR }, { "clearInterval", T_CLEAR }, { "requestAnimationFrame", T_RAF }, { "cancelAnimationFrame", T_CLEAR }, { "requestIdleCallback", T_IDLE }, { "cancelIdleCallback", T_CLEAR }, { "setImmediate", T_IDLE }, { 0, 0 } };
+    static const struct { const char *n; int m; } TS[] = { { "setTimeout", T_TIMEOUT }, { "setInterval", T_INTERVAL }, { "clearTimeout", T_CLEAR }, { "clearInterval", T_CLEAR }, { "requestAnimationFrame", T_RAF }, { "cancelAnimationFrame", T_CLEAR }, { "requestIdleCallback", T_IDLE }, { "cancelIdleCallback", T_CLEAR }, { 0, 0 } };
     for (int i = 0; TS[i].n; i++) js_method(rt, rt->global, TS[i].n, timer_fn, 2, TS[i].m);
 }
