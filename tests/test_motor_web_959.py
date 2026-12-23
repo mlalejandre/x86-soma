@@ -3,7 +3,7 @@
 solas. Compila tools/banco_web/motor.c con src/apps/web_page.c, web_css.c, web_layout.c, web_html.c, web_net.c, web_js_run.c, web_js_dom.c,
 web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo en Linux x86_64.
   python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa"""
-import gzip, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
+import gzip, zlib, random, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
@@ -79,12 +79,35 @@ class H(http.server.SimpleHTTPRequestHandler):
         if u.path == "/modveces": b = json.dumps(H.veces).encode(); H.veces = {}; return self._r(200, b, Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/foto": time.sleep(float(q.get("s", .4))); return self._r(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), Content_Type="image/gif")   # SOMA_1001
         if u.path == "/hoja": time.sleep(float(q.get("s", .6))); return self._r(200, b"#q{width:%dpx}" % int(q.get("w", 77)), Content_Type="text/css", Cache_Control="no-store")   # SOMA_1005
+        if u.path == "/p1030.html":                             # SOMA_1030_PRECARGA: una pagina que llega en dos mitades; la segunda, cuando ya se ha pedido lo de la primera (o a los 4 s)
+            a, c = PAG_1030; gz = q.get("z") == "gzip"; z = zlib.compressobj(9, zlib.DEFLATED, 31); V_1030.clear()
+            m = [z.compress(a) + z.flush(zlib.Z_FULL_FLUSH), z.compress(c) + z.flush()] if gz else [a, c]
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header(*(("Content-Length", str(sum(map(len, m)))) if q.get("cl") else ("Transfer-Encoding", "chunked")))
+            if gz: self.send_header("Content-Encoding", "gzip")
+            self.end_headers(); pon = lambda d: (self.wfile.write(d if q.get("cl") else b"%x\r\n%s\r\n" % (len(d), d)), self.wfile.flush())
+            pon(m[0]); fin = time.time() + 4
+            while time.time() < fin and len(V_1030) < 9: time.sleep(.01)
+            time.sleep(.15); V_1030.append("--"); pon(m[1])
+            if not q.get("cl"): self.wfile.write(b"0\r\n\r\n")
+            return
+        if u.path.startswith("/p1030/"):
+            V_1030.append(u.path[7:] + ("?" + u.query if u.query else "")); time.sleep(float(q.get("s", 0)))
+            if u.path.endswith(".css"): return self._r(200, b".%s{color:rgb(1,2,3)}" % u.path[7:-4].encode(), Content_Type="text/css", Cache_Control="no-store")
+            return self._r(200, b"(window.L=window.L||[]).push('%s')" % u.path[7:-3].encode(), Content_Type="text/javascript", Cache_Control="no-store")
         if u.path == "/adjunto": return self._r(200, b"a;b\n1;2\n", Content_Type="text/csv", Content_Disposition=q["d"])   # SOMA_1012
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _todo
-VISTAS = []; CORTADAS = []
+VISTAS = []; CORTADAS = []; V_1030 = []
+# lo que hay que pedir antes de que llegue la segunda mitad, y lo que no se debe pedir nunca
+PAG_1030 = [b"""<!doctype html><html><head><title>uno</title><!-- <script src="/p1030/comentario.js"></script> --><meta charset=utf-8>
+<base href="/p1030/"><link rel="stylesheet" href="a.css"><link rel='alternate stylesheet' href='alterna.css'><LINK REL=preload AS=script HREF=pre.js>
+<script>var t='<script src="/p1030/texto.js"><\\/script>';</script><noscript><link rel=stylesheet href=noscript.css></noscript><template><script src="plantilla.js"></script></template>
+<script src="uno.js?s=.3"></script><script async src="asincrono.js"></script><script defer src=tras.js></script><script nomodule src="viejo.js"></script>
+<script type="text/plain" src="plano.js"></script><script type=module src="modulo.js"></script><script src="dos.js?a=1&amp;b=2" data-x="a>b"></script>
+<link rel=preload as=image href=foto.js><link rel=preload as=style href=b.css><style>/*""" + base64.b64encode(random.Random(1030).randbytes(5000)) + b"""*/ p > a{}</style></head><body><p class=a>a</p>
+<script src="tr""", b"""es.js"></script><p class=z>z</p><link rel=stylesheet href=z.css><script>var EN_LINEA=(window.L||[]).join()</script></body></html>"""]
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv2.serve_forever, daemon=True).start()   # otro origen
 if "--sirve" in sys.argv:                                 # para verlas en SOMA (QEMU): navegador http://10.0.2.2:PUERTO/960_fetch.html?otro=PUERTO2
@@ -119,6 +142,15 @@ for f in sorted((R / "tests/web").glob("[0-9]*.html")):
             if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
         di(not m, f.name + " (pixeles)", "\n  ".join(m))
 di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
+if not arg or arg[0] in "1030":                             # SOMA_1030_PRECARGA: lo que pide una pagina sale segun llega su HTML
+    for z in ("", "z=gzip", "cl=1", "z=gzip&cl=1"):
+        r = subprocess.run([str(MOTOR), B + "p1030.html?" + z, "-q", "-t", "700", "-e", "[EN_LINEA,L.slice().sort().join(),getComputedStyle(document.querySelector('.a')).color,getComputedStyle(document.querySelector('.z')).color,performance.getEntriesByType('resource').length].join('|')"], capture_output=True, text=True, errors="replace", timeout=60, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+        k = V_1030.index("--") if "--" in V_1030 else 0; antes, luego = V_1030[:k], V_1030[k + 1:]; n = " (%s)" % (z or "a trozos")
+        di(sorted(antes) == sorted(["a.css", "pre.js", "uno.js?s=.3", "asincrono.js", "tras.js", "modulo.js", "dos.js?a=1&b=2", "b.css"]), "se pide antes de tener la pagina entera" + n, str(V_1030) + r.stderr[-200:])
+        di(sorted(luego) == ["tres.js", "z.css"], "lo de la segunda mitad, despues; y nada dos veces" + n, str(V_1030))
+        di("uno,dos,tres|asincrono,dos,modulo,tras,tres,uno|rgb(1, 2, 3)|rgb(1, 2, 3)|10" in r.stdout.replace("asincrono,uno", "uno").replace("uno,asincrono,dos,tres|", "uno,dos,tres|").replace("uno,dos,asincrono,tres|", "uno,dos,tres|"), "cada script en su orden, los estilos puestos y todo en performance" + n, r.stdout[-300:])
+    VISTAS.clear(); r = motor("1030_red_viva.html", "-q", "-t", "900", "-e", "document.title"); v = [p for _, p in VISTAS if "1030" in p]
+    di("hecho" in r and "/eco?fin1030" in v and v.index("/eco?fin1030") < v.index("/eco?tras1030"), "la red avanza mientras un script trabaja", str(v) + r[-200:])
 if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)

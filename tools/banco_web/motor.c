@@ -57,7 +57,9 @@ static char *s_lo; static uint64_t s_t0;
 static uint64_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 uint64_t timer_get_uptime_ms(void) { return mono(); }
 uint64_t web_now_ms(void) { return mono() - s_t0 + 1000; }
-void web_yield(void) {}
+void wdl_pump(void);
+static int s_bombeo = 1;
+void web_yield(void) { if (s_bombeo) wdl_pump(); }                      /* SOMA_1030: como websvc.c: las descargas avanzan aunque la pagina este trabajando (BANCO_BOMBEO=0: como antes) */
 extern char *g_co_lo, *g_co_hi;
 uint32_t web_stack_left(void)
 {
@@ -221,11 +223,25 @@ static void gr_guarda(const char *d, const struct wn_req *q, const struct wn_res
     if (g) { fwrite(&g->status, 4, 1, a); gr_pon(a, g->cab, g->ncab); gr_pon(a, g->url ? g->url : "", g->url ? (uint32_t)strlen(g->url) : 0); gr_pon(a, g->d, g->n); }
     fclose(a); rename(f2, f);
 }
+/* SOMA_1030: BANCO_RTT=ms: la grabacion, como si viniera de lejos: cada servidor nuevo cuesta tres idas y vueltas (TCP, TLS, la peticion), los demas una, y el
+ * cuerpo una mas por cada 128 KB. Una ida y vuelta no empieza hasta que alguien mira que ha llegado la anterior: como en la red de verdad, si nadie
+ * atiende las descargas se paran. Siempre igual, asi que sirve para comparar. */
+static void gr_ida(int ms) { uint64_t f = mono() + (uint64_t)ms; while (mono() < f) unet_idle(); }
+static void gr_lejos(const struct wn_req *q, const char *d, uint32_t n)
+{
+    const char *url = q->url; uint32_t todo = n;
+    static int rtt = -1; static struct { char h[100]; int si; } S[200]; static int ns; if (rtt < 0) { const char *e = getenv("BANCO_RTT"); rtt = e ? atoi(e) : 0; }
+    if (rtt <= 0) return;
+    char h[100]; int k = 0; const char *u = strstr(url, "://"); for (u = u ? u + 3 : url; *u && *u != '/' && *u != '?' && k < 99; u++) h[k++] = *u; h[k] = 0;
+    int i = 0; while (i < ns && strcmp(S[i].h, h)) i++;
+    if (i == ns && ns < 200) { strcpy(S[ns++].h, h); gr_ida(rtt); gr_ida(rtt); S[i].si = 1; } else while (i < ns && !S[i].si) unet_idle();
+    gr_ida(rtt); for (; n > 131072; n -= 131072) { if (q->ojea && d) q->ojea(q->ojea_ud, d, todo - n + 131072, q->url); gr_ida(rtt); }
+}
 static int gr_repite(const char *d, const struct wn_req *q, struct wn_resp *r)
 {
     char f[900]; gr_ruta(f, sizeof f, d, q); FILE *a = fopen(f, "rb"); uint32_t n;
     if (!a || fread(r, sizeof *r, 1, a) != 1) { if (a) fclose(a); memset(r, 0, sizeof *r); snprintf(r->err, sizeof r->err, "no esta grabada"); if (getenv("BANCO_RED")) fprintf(stderr, "RED sin grabar: %s %s\n", q->method ? q->method : "GET", q->url); return -1; }
-    char *b = gr_lee(a, &n), *c; r->body = 0; if (b) { r->body = kmalloc((size_t)n + 1); memcpy(r->body, b, (size_t)n + 1); r->len = n; free(b); }
+    char *b = gr_lee(a, &n), *c; gr_lejos(q, b, n); r->body = 0; if (b) { r->body = kmalloc((size_t)n + 1); memcpy(r->body, b, (size_t)n + 1); r->len = n; free(b); }
     c = gr_lee(a, &n); r->cab = 0; r->cab_n = 0; if (c && n) { r->cab = kmalloc((size_t)n + 1); memcpy(r->cab, c, (size_t)n + 1); r->cab_n = n; } free(c);
     if (q->vivo) { int st = 0; uint32_t nh, nu, nd; if (fread(&st, 4, 1, a) == 1) { char *h = gr_lee(a, &nh), *u = gr_lee(a, &nu), *x = gr_lee(a, &nd); if (h && u) { q->vivo->cab(q->vivo->ud, st, h, nh, u); if (x && nd) q->vivo->datos(q->vivo->ud, x, nd); } free(h); free(u); free(x); } }
     fclose(a); r->t_cab = web_now_ms(); return 0;
@@ -235,7 +251,7 @@ int __real_wn_fetch(const struct wn_req *q, struct wn_resp *r);
 int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
 {
     { const char *rp = getenv("BANCO_REPITE"), *gr = getenv("BANCO_GRABA");
-      if (rp && *rp) return gr_repite(rp, q, r);
+      if (rp && *rp) { uint64_t t0 = mono(); int rc = gr_repite(rp, q, r); if (!rc && getenv("BANCO_RED")) fprintf(stderr, "RED %6d +%5d ms %3d %7u %s %s\n", (int)(t0 - s_t0), (int)(mono() - t0), r->status, r->len, q->method ? q->method : "GET", q->url); return rc; }
       if (gr && *gr) { struct gr_vivo g; struct wn_vivo v; struct wn_req q2 = *q; memset(&g, 0, sizeof g); if (q->vivo) { g.de = q->vivo; v.ud = &g; v.cab = gr_cab; v.datos = gr_datos; q2.vivo = &v; }
                        int rc = __real_wn_fetch(&q2, r); if (!rc) gr_guarda(gr, q, r, q->vivo ? &g : 0); free(g.cab); free(g.url); free(g.d); return rc; } }
     const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; static uint64_t s_t00; uint64_t t0 = mono(); if (!s_t00) s_t00 = t0;
@@ -464,7 +480,7 @@ static int real(int argc, char **argv)
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
     if (getenv("BANCO_MIDE")) { struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
-        fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10); }
+        fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0)); }
     fflush(stdout); return 0;
 }
 #include <pthread.h>
@@ -478,13 +494,15 @@ static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA
 #include <sys/time.h>
 #define PF_N 400000
 extern char __executable_start; static uint32_t *g_pf; static volatile int g_pfn;
-static void pf_toma(int s, siginfo_t *si, void *u) { (void)s; (void)si; uint64_t d = (uint64_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uint64_t)&__executable_start; int i = __sync_fetch_and_add(&g_pfn, 1); if (i < PF_N) g_pf[i] = d < 0xFFFFFFFFu ? (uint32_t)d : 0; }
+const char *wjs_donde(struct wjs *js, int d); static const char *(*g_pj)[3];
+static void pf_toma(int s, siginfo_t *si, void *u) { if (g_pj && P && P->js) { int i = g_pfn; if (i < PF_N) for (int k = 0; k < 3; k++) g_pj[i][k] = wjs_donde(P->js, k); } (void)s; (void)si; uint64_t d = (uint64_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uint64_t)&__executable_start; int i = __sync_fetch_and_add(&g_pfn, 1); if (i < PF_N) g_pf[i] = d < 0xFFFFFFFFu ? (uint32_t)d : 0; }
 static void perfil(int fin)
 {
     const char *f = getenv("BANCO_PERFIL"); if (!f || !*f) return;
     struct itimerval t = { { 0, 1000 }, { 0, 1000 } };
-    if (!fin) { struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = pf_toma; a.sa_flags = SA_SIGINFO | SA_RESTART; g_pf = calloc(PF_N, 4); sigaction(SIGPROF, &a, 0); setitimer(ITIMER_PROF, &t, 0); return; }
+    if (!fin) { struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = pf_toma; a.sa_flags = SA_SIGINFO | SA_RESTART; g_pf = calloc(PF_N, 4); if (getenv("BANCO_PERFIL_JS")) g_pj = calloc(PF_N, sizeof *g_pj); sigaction(SIGPROF, &a, 0); setitimer(ITIMER_PROF, &t, 0); return; }
     memset(&t, 0, sizeof t); setitimer(ITIMER_PROF, &t, 0);
+    { const char *fj = getenv("BANCO_PERFIL_JS"); FILE *o = fj ? fopen(fj, "w") : 0; for (int i = 0; o && i < g_pfn && i < PF_N; i++) { for (int k = 0; k < 3; k++) { const char *s = g_pj[i][k]; char b[111]; int n = 0; while (s && n < 110 && s[n] && (unsigned char)s[n] >= 32) { b[n] = s[n] == '\t' ? ' ' : s[n]; n++; } b[n] = 0; fprintf(o, "%p %s%c", (void *)s, b, k == 2 ? '\n' : '\t'); } } if (o) fclose(o); }
     FILE *o = fopen(f, "w"); for (int i = 0; o && i < g_pfn && i < PF_N; i++) fprintf(o, "%x\n", g_pf[i]);
     if (o) fclose(o);
 }
@@ -495,6 +513,7 @@ int main(int argc, char **argv)
 {
     signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
+    { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);

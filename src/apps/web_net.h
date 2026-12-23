@@ -44,6 +44,9 @@ struct wn_req {
      * pagina; en cada salto (tambien tras redirigir) decide la cabecera Origin y, con galletas_propias, si van cookies. */
     const char *cab_pagina; const struct wn_vivo *vivo; const volatile int *aborta; const char *origen_doc; int galletas_propias, quiere_cab;
     const char *sec_modo, *sec_dest;
+    /* SOMA_1030_PRECARGA: ojea recibe el texto de una pagina (200, text/html) segun llega, ya descomprimido y siempre desde el principio; al final no se
+     * avisa: el cuerpo entero es la respuesta */
+    void (*ojea)(void *ud, const char *t, uint32_t n, const char *url); void *ojea_ud;
     int sin_fechas;                                       /* SOMA_587_HORA_RED: no comprobar las fechas de los certificados (para poner la hora) */
 };
 /* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):

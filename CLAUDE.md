@@ -745,6 +745,7 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1029** la versión con la que cuenta una ventana en el latido se pide con `hz_lq_ver(i, &v)` (gui_latido.c), no con
   `her_app_version`: la que está tapada no cuenta, y el navegador de detrás va limitado. No hay copia de la ventana del navegador, así que
   cada cambio de versión suyo es dibujarla entera en el núcleo 0.  <!-- SOMA_1029_JUEGO_FLUIDO -->
+- **1030** precarga de una web: `web_precarga.inc` (`prec_mira` lee el HTML que da `wn_req.ojea`; `hc_fetch` coge lo adelantado). Un recurso nuevo que pida el motor pasa por `hc_fetch`, con la misma dirección que da `abs_url`, o se bajará dos veces. Velocidad con red: `velocidad.py lejos 40`.  <!-- SOMA_1030_PRECARGA -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

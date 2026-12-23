@@ -101,6 +101,7 @@ void web_yield(void)
     /* SOMA_523_NAVEGADOR: cada 30 ms se mira si el usuario pulso parar o si desplazo la pagina (-2: el nucleo solo entrega un
      * W3C_SCROLL). Antes la rueda esperaba a que acabase el script o la hoja de estilo en curso: segundos en una pagina pesada. */
     if (now - s_poll_at >= 30) { s_poll_at = now; long r = ws3(SYS_WEB_WAIT, -2, 0, 0); if (r == 2 && P) P->stop = 1; else if (r == 1) desplaza_ya(); }
+    wdl_pump();                                          /* SOMA_1030_PRECARGA: la red avanza aunque la pagina este ejecutando o colocando: antes, un script de medio segundo la paraba entera medio segundo */
     ws3(SYS_YIELD, 0, 0, 0);
 }
 /* SOMA_343_DESCARGAS: dentro de una descarga, esperar a la red es ceder el turno; fuera (una hoja de estilo, un script, la pagina),

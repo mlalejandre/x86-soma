@@ -188,6 +188,7 @@ extern int g_wf182_on;    /* SOMA_182 */
 extern int g_wc351_off;   /* SOMA_351_ESTILOS_RAPIDOS: 1 = sin filtro de antepasados (solo pruebas) */
 struct wcss;                                   /* contexto de estilos del documento */
 struct wcss *wc_new(struct wdoc *d);
+void wc_diag_vacia(void);                             /* SOMA_1030_PRECARGA */
 int wc_subst_vars(const struct wvar *vars, const char *in, char *out, uint32_t max);   /* SOMA_347: var(--x) en un valor */
 /* SOMA_348_FUENTES_WEB: reglas @font-face de la pagina. state: 0 sin pedir, 1 pedida, 2 cargada (face = cara de web_font), 3 fallo.
  * want: la usa algun elemento (se pide). latin: su unicode-range cubre el latin basico (o no tiene). */

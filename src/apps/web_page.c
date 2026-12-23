@@ -357,8 +357,12 @@ static const char *img_accept347(void)
 #if defined(SOMA_WEBSVC)
 #include "web_hcache.h"
 #endif
+#if defined(SOMA_WEBSVC) && defined(__x86_64__)
+#define SOMA_PRECARGA 1                                             /* SOMA_1030_PRECARGA (web_precarga.inc) */
+static int prec_coge(const struct wn_req *rq, struct wn_resp *rs, int *rc); static void prec_ojea(void *ud, const char *t, uint32_t n, const char *url);
+#endif
 /* la red, pasando por la cache de subrecursos (en el proceso del navegador) */
-static int hc_fetch(const struct wn_req *rq, struct wn_resp *rs)
+static int hc_red(const struct wn_req *rq, struct wn_resp *rs)
 {
 #if defined(SOMA_WEBSVC)
     /* SOMA_353_CACHE_HTTP: CSS, scripts, fuentes, imagenes y fetch/XHR GET que el servidor declara frescos (web_hcache.c) */
@@ -370,6 +374,13 @@ static int hc_fetch(const struct wn_req *rq, struct wn_resp *rs)
 #else
     return wb_network_fetch(rq, rs);
 #endif
+}
+static int hc_fetch(const struct wn_req *rq, struct wn_resp *rs)
+{
+#if defined(SOMA_PRECARGA)
+    int rc; if ((!rq->method || !*rq->method || wu_streq(rq->method, "GET")) && !rq->body_len && !rq->extra_headers && !rq->via_gateway && !rq->no_redirect && prec_coge(rq, rs, &rc)) return rc;      /* ya estaba pedida */
+#endif
+    return hc_red(rq, rs);
 }
 static int load_res_c(struct wpage *p, const char *url, const char *method, const char *body, uint32_t blen, const char *ctype, int binary, uint32_t maxb, uint32_t tmo, struct wn_resp *rs, int cached);
 /* SOMA_390_NAVEGADOR_ORIGEN: lo que se pasa en `cached` de load_res_c */
@@ -402,6 +413,9 @@ static int load_res_c(struct wpage *p, const char *url, const char *method, cons
     char org[160]; org[0] = 0;                                                     /* SOMA_390_NAVEGADOR_ORIGEN */
     rq.top_level = (cached & WPF_NAV) != 0;
     if (cached & (WPF_CORS | WPF_CRED)) { wn_url_origin(p->url, org, sizeof org); rq.origin = org; rq.no_cookies = !(cached & WPF_CRED); }
+#if defined(SOMA_PRECARGA)
+    if ((cached & WPF_NAV) && maxb == WP_MAX_HTML) { rq.ojea = prec_ojea; rq.ojea_ud = p; }   /* SOMA_1030: el documento se va leyendo segun llega */
+#endif
     return (cached & WPF_CACHE) ? hc_fetch(&rq, rs) : wb_network_fetch(&rq, rs);
 }
 
@@ -1092,7 +1106,7 @@ static void fvar_txt(const char *v, char *o, uint32_t max, int ras)      /* ras:
 #define SOMA_DL 1
 #include "web_dl.h"
 static int url_blocked(const char *u);                           /* SOMA_344_SCRIPTS: definidas mas abajo */
-static int under_template(const struct wnode *n);
+static int under_template(const struct wnode *n); static int js_modules_on(struct wpage *p);
 struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint32_t hash; struct wnode *node; char *url, *ref; struct wn_resp rs; int rc; };
 enum { DLK_IMG = 0, DLK_SCRIPT = 1, DLK_FONT = 2 };              /* SOMA_344_SCRIPTS: tambien scripts; SOMA_348: y fuentes web */
 static struct dlimg dl_jobs[WDL_RES];
@@ -1198,9 +1212,10 @@ static void fonts_scan(struct wpage *p)
 }
 static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && !dl_jobs[i].done && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
+static void prec_barre(void);
 static int dl_collect(struct wpage *p)
 {
-    int did = 0;
+    int did = 0; prec_barre();
     for (int i = 0; i < WDL_RES; i++) {
         struct dlimg *j = &dl_jobs[i];
         if (!j->used || !j->done) continue;
@@ -1283,7 +1298,7 @@ static void dl_prefetch_scripts(struct wpage *p, struct wnode *from)
         if (n->type != WN_ELEM || n->tag != WT_SCRIPT || n->sel || under_template(n)) continue;
         { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "module")) continue; }      /* SOMA_999: esos los pide su registro */
         const char *src = wd_attr(n, "src");
-        if (!src || !*src || !script_is_classic_or_module(n)) continue;
+        if (!src || !*src || !script_is_classic_or_module(n) || (js_modules_on(p) && wd_attr(n, "nomodule"))) continue;      /* SOMA_1030: los nomodule no se ejecutan: se bajaban para nada */
         if (dl_find_script(p, n)) { lanzados++; continue; }
         char u[WN_URL_MAX]; abs_url(p, src, u, sizeof u);
         if (url_blocked(u)) continue;
@@ -1541,6 +1556,9 @@ static void css_jobs_release(struct wpage *p) { for (int i = 0; i < WDL_RES; i++
 #else
 #define css_listas(p) 1
 #define wdl_pump() ((void)0)
+#endif
+#if defined(SOMA_PRECARGA)
+#include "web_precarga.inc"   /* SOMA_1030_PRECARGA */
 #endif
 #include "web_hojas.inc"   /* SOMA_986_AMBITOS */
 /* SOMA_1008: @import. Cada hoja se trae con las que ella importa delante, en profundidad (el orden de la cascada), y con su capa y su medio. Las de un
@@ -2536,7 +2554,7 @@ static int host_tiempo(void *ud, int op, uint32_t i, int64_t *v, const char **ti
     if (op == 2) { v[0] = (int64_t)p->t_pinta; return 1; }
     if (op == 3) { if ((int)i > p->tp_oye) p->tp_oye = (int)i; p->tp_n = ~wn_apuntes; return 1; }
     if (op == 4) { v[0] = (int64_t)p->load_t0; return 1; }
-    const struct wn_apunte *a = wn_apunte_de(p, p->nav_t1 ? p->nav_t1 : p->load_t0, &i); if (!a) return 0;
+    const struct wn_apunte *a = wn_apunte_de(p, p->load_t0, &i); if (!a) return 0;
     v[0] = i; v[1] = (int64_t)a->t0; v[2] = (int64_t)a->tc; v[3] = (int64_t)a->t1; v[4] = a->n; v[5] = a->estado; v[6] = a->h2; *tipo = a->tipo; *url = a->url; return 1;
 }
 static struct wnode *host_bajo(void *ud, int x, int y)   /* SOMA_963 */
@@ -3148,6 +3166,9 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy;
     int saved_scroll = (flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn ? p->hist[p->hpos].scroll_y : 0;
     set_status(p, WPS_BUSY, wu_startsi(url, "file:") ? "Leyendo archivo..." : "Conectando...");
+#if defined(SOMA_PRECARGA)
+    prec_empieza(p); if (!p->marco_de) wc_diag_vacia();
+#endif
     struct wn_resp rs; int rc; if (p->traido) { rs = *p->traido; memset(p->traido, 0, sizeof *p->traido); rc = p->traido_rc; p->traido = 0; } else rc = load_res(p, url, post ? "POST" : 0, post, plen, pctype, 0, WP_MAX_HTML, 20000, &rs);   /* SOMA_991: lo de un marco ya viene bajado */
     if (rc != 0 && implicit && !post && wu_startsi(url, "https://") == 1) {          /* https implicito sin pasarela: se prueba http */
         char alt[WN_URL_MAX]; wu_copy(alt, "http://", sizeof alt); wu_copy(alt + 7, url + 8, sizeof alt - 7);
@@ -3180,6 +3201,9 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
         int kind = kind_of(rs.ctype, rs.body, rs.len);
         if (kind == K_HTML) {
             to_utf8(p, &rs, 1); html = rs.body; hlen = rs.len;
+#if defined(SOMA_PRECARGA)
+            if (hlen && rs.status < 400) { if (s_pmira && s_pmira->p == p) { s_pmira->pos = 0; s_pmira->cruda = 0; } prec_ojea(p, html, hlen, final_url); }   /* desde el principio: al pasarlo a UTF-8 puede haberse movido; lo ya pedido no se repite */
+#endif
             if (hlen == 0 && rs.status >= 400) { page_error(&page, "Error HTTP", "El servidor no devolvio contenido.", url, 0); html = page.p; hlen = page.len; }
         } else if (kind == K_TEXT) {
             p->latina = 0; to_utf8(p, &rs, 0); wb_add(&page, "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>"); const char *nm = final_url; const char *sl = nm; while (*sl) { if (*sl == '/') nm = sl + 1; sl++; } html_escape(&page, nm, wu_strlen(nm));

@@ -8,6 +8,8 @@ motor (analizar, ejecutar el JavaScript, colocar), que es lo que cambia un parch
   python3 tools/banco_web/velocidad.py mide [n] [webs]    n cargas de cada una (3): la mejor y la mediana, en ms de procesador
   python3 tools/banco_web/velocidad.py mide 3 > antes.txt ; (parche) ; python3 tools/banco_web/velocidad.py mide 3 > despues.txt
   python3 tools/banco_web/velocidad.py compara antes.txt despues.txt
+  python3 tools/banco_web/velocidad.py lejos 40 [n] [webs]   SOMA_1030: como si los servidores estuvieran a 40 ms: lo que tarda por el reloj hasta
+                                                          DOMContentLoaded y hasta load, sin adelantar lo que pide el HTML y adelantandolo
 
 Las grabaciones llevan paginas de otros: no se guardan en el repositorio. Lo que una web pide con una direccion distinta en cada carga (un
 numero al azar, la hora) no esta en la grabacion y falla como un corte de red: BANCO_RED=1 dice cuales."""
@@ -45,6 +47,19 @@ def mide(n, webs):
         tot += min(v); print("%-50s %8d %8d %6d %9d" % (u.split("://", 1)[1][:50], min(v), int(statistics.median(v)), g, k), flush=True)
     print("%-50s %8d" % ("TOTAL (suma de las mejores)", tot))
 
+def lejos(rtt, n, webs):
+    print("%-26s %27s   %27s" % ("web (ms de reloj)", "DOMContentLoaded", "load"))
+    for u in webs:
+        R = {"0": [], "1": []}
+        for _ in range(n):
+            for k in "01":                                     # alternando: lo que haga la maquina a la vez les toca a los dos
+                s = corre(u, {"BANCO_RTT": str(rtt), "BANCO_REPITE": str(carpeta(u)), "BANCO_BOMBEO": k, "BANCO_PRECARGA": k},
+                          ["-f", CARGADA, "-e", "var t=performance.timing;'@'+(t.domContentLoadedEventEnd-t.navigationStart)+' '+(t.loadEventEnd-t.navigationStart)"]); m = re.search(r"@(\d+) (\d+)", s)
+                if m: R[k].append((int(m.group(1)), int(m.group(2))))
+        if not R["0"] or not R["1"]: print("%-26s no ha terminado" % u.split("://", 1)[1][:26]); continue
+        d = [[int(statistics.median(x[i] for x in R[k])) for k in "01"] for i in (0, 1)]
+        print("%-26s" % u.split("://", 1)[1][:26] + "   ".join(" %7d -> %7d (%+4.0f %%)" % (a, b, 100.0 * (b - a) / max(1, a)) for a, b in d), flush=True)
+
 def compara(a, b):
     def lee(f): return {l[:50].strip(): int(l[50:].split()[0]) for l in open(f) if l[50:].split() and l[50:].split()[0].isdigit()}
     x, y = lee(a), lee(b)
@@ -53,8 +68,9 @@ def compara(a, b):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("graba", "mide", "compara") or not os.path.exists(M): print(__doc__); sys.exit(2)
+    if not a or a[0] not in ("graba", "mide", "compara", "lejos") or not os.path.exists(M): print(__doc__); sys.exit(2)
     if a[0] == "graba": graba(a[1:] or WEBS)
     elif a[0] == "compara": compara(a[1], a[2])
+    elif a[0] == "lejos": r = a[1:]; ms = int(r.pop(0)) if r and r[0].isdigit() else 40; n = int(r.pop(0)) if r and r[0].isdigit() else 3; lejos(ms, n, r or WEBS)
     else:
         hay = len(a) > 1 and a[1].isdigit(); mide(int(a[1]) if hay else 3, a[2 if hay else 1:] or WEBS)

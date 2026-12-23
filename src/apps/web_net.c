@@ -305,7 +305,8 @@ void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_C
 /* SOMA_960_FETCH: con varias descargas a la vez (corrutinas) una variable global mezclaba el corte y el plazo de unas y otras: van en
  * wn_curso, que tambien lleva la lectura por trozos de una respuesta que se entrega segun llega. */
 struct wn_curso { int corte, inactividad; const struct wn_vivo *vivo; const volatile int *aborta; const char *url; int no_redir;
-                  int empezado, entregado, trozos; uint32_t pos; int64_t resto; uint64_t t_cab; int h2; };
+                  int empezado, entregado, trozos; uint32_t pos; int64_t resto; uint64_t t_cab; int h2;
+                  void (*ojea)(void *ud, const char *t, uint32_t n, const char *url); void *ojea_ud; uint32_t oj_sig; };   /* SOMA_1030: oj_sig: con cuanto cuerpo toca volver a mirar */
 /* entrega lo nuevo del cuerpo (out[hl..]) a quien escucha, quitando el troceado */
 static void curso_entrega(struct wn_curso *C, const char *p, uint32_t len)
 {
@@ -329,6 +330,27 @@ static void cab_viva(struct wn_curso *C, const char *hp, int hl, int trozos)
     const char *he = hp + hl, *lo = wu_findi(hp, "\nlocation:"), *ce = wu_findi(hp, "\ncontent-encoding:"), *xs = wu_findi(hp, "\nx-soma-status:"); int st = wu_atoi(hp + 9);
     if ((hl > 12 && hp[9] == '3' && lo && lo < he && !C->no_redir) || (ce && ce < he && !wu_starts(ce + 18, " identity")) || (xs && xs < he)) return;
     C->empezado = C->entregado = 1; C->trozos = trozos; C->pos = (uint32_t)hl; C->resto = 0; C->vivo->cab(C->vivo->ud, st, hp, (uint32_t)hl, C->url);
+}
+static int dechunk(const char *p, uint32_t n, struct wb *out);
+/* SOMA_1030_PRECARGA: deja leer lo que ha llegado de una pagina. Cada vez se descomprime desde el principio, pero solo cuando hay el doble que la anterior:
+ * en total, como mucho otra vez lo que cuesta la pagina (unos milisegundos), y a cambio lo que pide sale una o dos idas y vueltas antes */
+static void curso_ojea(struct wn_curso *C, const char *p, uint32_t len, int hl)
+{
+    if (!C->ojea || hl <= 0 || len < (uint32_t)hl + (C->oj_sig ? C->oj_sig : 1500)) return;
+    const char *he = p + hl, *ct = wu_findi(p, "\ncontent-type:"), *ce = wu_findi(p, "\ncontent-encoding:"), *te = wu_findi(p, "\ntransfer-encoding:");
+    if (wu_atoi(p + 9) != 200 || !ct || ct >= he || !wu_startsi(ct + 14 + (ct[14] == ' '), "text/html")) { C->ojea = 0; return; }
+    const char *b = he; uint32_t n = len - (uint32_t)hl; struct wb d = {0}, u = {0}; C->oj_sig = n * 2;
+    if (te && te < he && wu_findi(te, "chunked") && wu_findi(te, "chunked") < he) { (void)dechunk(b, n, &d); b = d.p; n = d.len; }
+    if (ce && ce < he && n) {
+        const char *v = ce + 18; while (*v == ' ') v++;
+        if (wu_startsi(v, "gzip") || wu_startsi(v, "deflate")) { (void)wz_inflate((const uint8_t *)b, n, wu_startsi(v, "gzip") ? 2 : 3, &u, 4u << 20); b = u.p; n = u.len; }
+#if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
+        else if (wu_startsi(v, "br")) { (void)wbr_decode((const uint8_t *)b, n, &u, 4u << 20); b = u.p; n = u.len; }
+#endif
+        else if (!wu_startsi(v, "identity")) n = 0;
+    }
+    if (b && n) C->ojea(C->ojea_ud, b, n, C->url);
+    wb_free(&d); wb_free(&u);
 }
 #if KA_ON
 #include "web_h2.inc"   /* SOMA_1000_HTTP2 */
@@ -445,7 +467,7 @@ conectada:;
                 }
             }
             if (hl > 0) {
-                curso_entrega(C, out->p, out->len);
+                curso_entrega(C, out->p, out->len); curso_ojea(C, out->p, out->len, hl);
                 if (clen >= 0 && out->len >= (uint32_t)hl + (uint32_t)clen) { fin_ok = out->len == (uint32_t)hl + (uint32_t)clen; break; }
                 if (chunked && out->len >= 5 && out->len > (uint32_t)hl && !memcmp(out->p + out->len - 5, "0\r\n\r\n", 5)) { fin_ok = 1; break; }
             }
@@ -739,7 +761,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     if (req.err) { wb_free(&req); return -3; }
     struct wb raw = {0}; int hl = -1;
     uint32_t tmo = rq->timeout_ms ? rq->timeout_ms : 15000, maxb = rq->max_body ? rq->max_body : (8u << 20);
-    struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect;   /* SOMA_598, SOMA_960 */
+    struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect; C.ojea = rq->ojea; C.ojea_ud = rq->ojea_ud;   /* SOMA_598, SOMA_960, SOMA_1030 */
     int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0, &C);
     H->corte = C.corte; H->entregado = C.entregado; H->t_cab = C.t_cab; H->h2 = C.h2;
     wb_free(&req);
@@ -880,7 +902,7 @@ const struct wn_apunte *wn_apunte_de(const void *dueno, uint64_t desde, uint32_t
 }
 static void wn_apunta(const struct wn_req *rq, const struct wn_resp *rs, const void *dueno, uint64_t t0)
 {
-    if (!dueno || !rq->url || !wu_starts(rq->url, "http")) return;
+    if (!dueno || !rq->url || !wu_starts(rq->url, "http") || rq->top_level) return;      /* SOMA_1030: la propia pagina no es un recurso suyo; y los hay pedidos antes de que acabe de llegar */
     if (!s_ap && !(s_ap = (struct wn_apunte *)kmalloc(WN_AP * sizeof *s_ap))) return;
     if (!wn_apuntes) memset(s_ap, 0, WN_AP * sizeof *s_ap);
     struct wn_apunte *a = &s_ap[wn_apuntes % WN_AP]; uint32_t n = wu_strlen(rq->url); if (a->url) kfree(a->url);

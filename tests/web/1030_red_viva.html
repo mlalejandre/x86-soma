@@ -1,0 +1,8 @@
+<!doctype html><title>1030</title>
+<!-- SOMA_1030_PRECARGA: tres redirecciones seguidas (cada una necesita que alguien atienda la red) mientras un script no suelta el procesador -->
+<script>
+function va(u, n) { return n ? '/va?a=' + encodeURIComponent(va(u, n - 1)) : u }
+fetch(va('/eco?fin1030', 3));
+setTimeout(function () { var t = performance.now(), n = 0; while (performance.now() - t < 500) n++; fetch('/eco?tras1030').then(function () { document.title = 'hecho'; }); }, 20);
+function fin() { return 'BIEN' }
+</script>

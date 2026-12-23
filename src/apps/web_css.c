@@ -2016,9 +2016,11 @@ static uint32_t diag_lee(char *o, uint32_t cap)
     if (n) memcpy(o, b.p, n);
     o[n] = 0; wb_free(&b); return n;
 }
+static int s_diag_ya;
+void wc_diag_vacia(void) { s_ndiag = 0; s_diag_mas = 0; s_diag_ya = 1; web_diag_hook = diag_nota; web_diag_lee = diag_lee; }   /* SOMA_1030: al empezar a cargar: lo que falle antes de tener el documento es de la pagina nueva */
 struct wcss *wc_new(struct wdoc *d)
 {
-    s_ndiag = 0; s_diag_mas = 0; web_diag_hook = diag_nota; web_diag_lee = diag_lee;
+    if (!s_diag_ya) { s_ndiag = 0; s_diag_mas = 0; } s_diag_ya = 0; web_diag_hook = diag_nota; web_diag_lee = diag_lee;
     struct wcss *c = (struct wcss *)kmalloc(sizeof(*c)); if (!c) return 0;
     memset(c, 0, sizeof(*c)); c->d = d;
     c->match_cap = 1024; c->match = (struct wrule **)kmalloc(sizeof(struct wrule *) * 1024);

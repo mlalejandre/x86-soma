@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1030_PRECARGA -->
+### Las webs piden lo que necesitan en cuanto se lee su HTML, y la red no se para mientras trabaja la página (1030)
+- Explorador de precarga (`web_precarga.inc`): el HTML se lee según llega, también comprimido con gzip, deflate o Brotli, y sus hojas de estilo, scripts y fuentes salen ya, hasta 20 a la vez y primero lo que para la página. Antes las hojas salían al acabar de analizar y los scripts después, de tres en tres.
+- Las descargas avanzan mientras la página ejecuta JavaScript o coloca (`web_yield` en `websvc.c`). Antes, un script de medio segundo paraba la red medio segundo.
+- Con servidores a 40 ms, el tiempo hasta DOMContentLoaded baja un 62 % en bbc.com, un 66 % en marca.com, un 57 % en elmundo.es y un 45 % en aemet.es.
+- Los `<script nomodule>` ya no se bajan: no se ejecutan nunca.
+- `performance.getEntriesByType('resource')` y el diagnóstico cuentan también lo pedido antes de que acabe de llegar la página.
+- Banco: `BANCO_RTT`, `BANCO_BOMBEO`, `BANCO_PRECARGA` y `BANCO_PERFIL_JS`; `velocidad.py lejos`; `perfil_js.py`; `pasarela_grabada.py` sirve las webs grabadas a un SOMA en QEMU.
+- Detalle: `docs/PARCHE_1030_PRECARGA.md`.
+
 <!-- SOMA_1029_JUEGO_FLUIDO -->
 ### Se puede jugar mientras el navegador trabaja detrás (1029)
 - Con una página animada detrás de un juego, el escritorio dibujaba el navegador entero hasta diez veces por segundo en el mismo hilo que pinta el juego, y le quitaba cuadros. Ahora, jugando, dos veces por segundo; y si el juego lo tapa del todo, ninguna.

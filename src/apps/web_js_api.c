@@ -304,3 +304,8 @@ int wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o) { return js && js->r
 static void do_ocio(struct jrt *rt, void *u) { (void)u; js_gc_ocio(rt); }
 void wjs_ocio(struct wjs *js) { pcall(js, do_ocio, 0); }
 void wjs_protege(struct wjs *js) { if (js && js->rt.doc) js_dom_protege(&js->rt); }   /* SOMA_980 */
+
+#if defined(WEB_HOST_TEST)
+/* SOMA_1030: para el banco (BANCO_PERFIL_JS, perfil_js.py): la funcion de JavaScript en marcha, desde una senal: solo lee. d: 0 la de dentro, 1 quien la llamo... */
+const char *wjs_donde(struct wjs *js, int d) { if (!js) return 0; int k = js->rt.depth - 1 - d; if (k < 0 || k >= JS_TRAZA) return 0; return js->rt.fsrc[k] ? js->rt.fsrc[k] : js->rt.fstk[k] ? js->rt.fstk[k]->d : "(propia)"; }
+#endif

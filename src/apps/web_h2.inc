@@ -262,6 +262,7 @@ static int h2_pide(struct h2con *c, const char *req, uint32_t rn, const char *bo
     for (;;) {
         if (P.err) { rc = P.err; break; }
         if (P.fin) break;
+        curso_ojea(C, out->p, out->len, P.hl);                           /* SOMA_1030 */
         if (c->muerta) { rc = -5; break; }
         if (C->aborta && *C->aborta) { rc = -13; break; }
         if (C->inactividad && P.visto && P.t + tmo > fin) fin = P.t + tmo;
