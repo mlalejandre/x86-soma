@@ -5,7 +5,23 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1007_FLUIDO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1008_FIRME -->
+### Cargan bien webs que salían en blanco o descolocadas: Correos, MSN, RTVE, Renfe, AEMET (1008)
+- **Webs que no cargaban o salían rotas, vistas una a una al lado de Chrome y arregladas.**
+  - **Correos** salía en blanco: sus piezas se cargan con una forma de `import()` que SOMA buscaba en la carpeta equivocada.
+  - **MSN** se quedaba en blanco: los componentes de Microsoft leen la lista de reglas de una hoja antes de añadir una, y esa lista tiene que estar viva.
+  - **RTVE** salía con todo amontonado a la izquierda: faltaban columnas escritas con una cuenta (`span calc(20 / 1)`).
+  - **Renfe** no enseñaba el menú: la cabecera quedaba debajo de la foto cuando acababa de aparecer, y sin sus letras ni sus iconos.
+  - **AEMET** usaba en pantalla parte de los estilos de imprimir, y su logotipo no era el suyo.
+- **Imágenes**: en una portada con más de 160 fotos, las demás no salían nunca (tampoco el logotipo de RTVE). Ya no hay ese tope. Y cuando la web ofrece varias versiones de una foto, SOMA coge la que toca para la pantalla, como Chrome: más nítidas o más ligeras según el caso.
+- **Hojas de estilo que llaman a otras**: se piden a la vez en lugar de una detrás de otra, en el orden correcto y sin tope de 24.
+- **Columnas**: tres columnas del 33,33 % llegan justas al borde, sin huecos de un píxel, y los carruseles de fotos más usados funcionan.
+- **Programas de las webs**: imágenes y programas metidos en la propia página, por largos que sean; clases que heredan de un `Proxy`; trabajadores que traen programas de otro sitio (reCAPTCHA los necesita); las funciones de SOMA se presentan como las de cualquier navegador; el gestor de etiquetas de Adobe, que usan muchas empresas, ya no falla.
+- **Acentos** en los textos que ponen los programas de webs antiguas.
+- **Cómo se ha comprobado**: página de pruebas nueva con 27 comprobaciones, mismo resultado que Chrome; las 60 anteriores siguen bien.
+- Detalle: `docs/PARCHE_1008_FIRME.md`.
+
+<!-- SOMA_1007_FLUIDO -->
 ### Arreglado otro cierre del navegador; YouTube arranca en la mitad de tiempo y Twitch ya no se queda colgado (1007)
 - **Un cierre inesperado, encontrado.** Con más de 32 tareas de JavaScript a medias (algo corriente en webs que piden muchas cosas, y más si la conexión se corta), dos podían compartir el mismo sitio de la memoria, y al pasar de una a otra se borraban los apuntes del propio cambio. El navegador se cerraba o seguía con la memoria estropeada. Salió en nike.com simulando cortes de red; ahora hay una prueba que lo repite siempre.
 - **YouTube**: cada vez que la página da de alta un componente (lo hace unas 800 veces), SOMA repasaba el documento entero, y en JavaScript. Ahora lo busca el motor y solo lo que toca. El parón del arranque pasa de 3,2 a 0,75 segundos y la portada está completa en unos 4 segundos en la máquina de pruebas; antes, más de 6.

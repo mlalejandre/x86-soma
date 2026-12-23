@@ -161,19 +161,27 @@ void js_throw(struct jrt *rt, jv exc)
 void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom)   /* SOMA_858: este texto es de este script */
 {
     if (!a || !nom) return;
-    uint32_t i = rt->nfte++ % 32u; rt->fte[i].a = a; rt->fte[i].b = a + len; wu_copy(rt->fte[i].nom, nom, sizeof rt->fte[i].nom);
+    uint32_t i = rt->nfte++ % JS_FUENTES; rt->fte[i].a = a; rt->fte[i].b = a + len; wu_copy(rt->fte[i].nom, nom, sizeof rt->fte[i].nom);
 }
 static const char *fuente_de(struct jrt *rt, const char *p, const char *def)
 {
-    if (p) for (uint32_t k = 0; k < 32 && k < rt->nfte; k++) { uint32_t i = (rt->nfte - 1 - k) % 32u; if (p >= rt->fte[i].a && p < rt->fte[i].b) return rt->fte[i].nom; }
+    if (p) for (uint32_t k = 0; k < JS_FUENTES && k < rt->nfte; k++) { uint32_t i = (rt->nfte - 1 - k) % JS_FUENTES; if (p >= rt->fte[i].a && p < rt->fte[i].b) return rt->fte[i].nom; }
     return def;
+}
+/* SOMA_1008: de que script es este texto, y el de la funcion que se esta ejecutando: de ahi salen las direcciones de import() */
+const char *js_fuente_nombre(struct jrt *rt, const char *p) { return fuente_de(rt, p, 0); }
+const char *js_quien_llama(struct jrt *rt)
+{
+    for (int d = (rt->depth < JS_TRAZA ? rt->depth : JS_TRAZA) - 1; d >= 0; d--) if (rt->fsrc[d]) return fuente_de(rt, rt->fsrc[d], rt->cur_src);
+    return rt->cur_src;
 }
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)
 {
     wb_add(b, head);
     const char *src0 = rt->cur_src ? rt->cur_src : "<anonymous>", *src = src0; int line = rt->cur_line, shown = 0;
     for (int d = rt->depth - 1; d >= 0 && shown < 10; d--, shown++) {
-        if (d >= 40) { line = 0; continue; }
+        if (d >= JS_TRAZA) { line = 0; continue; }
+        if (!rt->fsrc[d]) { line = rt->fline[d]; shown--; continue; }      /* SOMA_1008: funciones del propio navegador: como si fueran nativas */
         src = fuente_de(rt, rt->fsrc[d], src0);
         jstr *nm = rt->fstk[d];
         wb_add(b, "\n    at "); if (nm && nm->len) { wb_addn(b, nm->d, nm->len); wb_add(b, " ("); }
@@ -1576,6 +1584,7 @@ static void init_fields(struct jrt *rt, jobj *ctor, jv self)
 static jv construct_obj(struct jrt *rt, jv fnv, jv *args, int argc, jobj *nt)
 {
     jobj *f = fnv.u.o; js_check_stack(rt);
+    if (f->cls == JC_PROXY) return js_proxy_construct(rt, f, args, argc, nt);      /* SOMA_1008: class C extends new Proxy(B, {...}) */
     if (f->cls == JC_BOUND) {                                           /* SOMA_856_YOUTUBE_ARRANCA: new con una funcion ligada lleva sus argumentos */
         uint32_t nb = f->alen > 2 ? f->alen - 2 : 0;                     /* (antes se perdian: new (G.bind(null, a, b))() daba G sin a ni b; */
         if (!nb) return construct_obj(rt, f->el[0], args, argc, nt == f ? 0 : nt);   /* el inyector de YouTube crea asi sus servicios) */
@@ -1647,7 +1656,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
     if (!arrow) { sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->newtarget = newtarget; sc->home = fo->u.fn.home; }
     jobj *promise = 0;
     if (is_async) promise = js_promise_new(rt);
-    if (rt->depth >= 0 && rt->depth < 40) { rt->fstk[rt->depth] = fi->name; rt->fline[rt->depth] = rt->cur_line; rt->fsrc[rt->depth] = fi->src; }   /* SOMA_188 */
+    if (rt->depth >= 0 && rt->depth < JS_TRAZA) { rt->fstk[rt->depth] = fi->name; rt->fline[rt->depth] = rt->cur_line; rt->fsrc[rt->depth] = fi->casa ? 0 : fi->src; }   /* SOMA_188 */
     rt->depth++;
     struct jtry tb; int caught = 0; jv result = jundef();
     if (is_async) {                                                    /* SOMA_1007: quien recoja el fallo deja la profundidad y la pila como estaban: solo hace falta aqui si hay que convertirlo en una promesa */

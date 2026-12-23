@@ -677,6 +677,7 @@ static jv abs_url(struct jrt *rt, const char *v)
 {
     char out[WN_URL_MAX + 64]; const char *base = DOC(rt)->base[0] ? DOC(rt)->base : DOM(rt)->url;
     if (!v || !*v) return S(rt, base);
+    if (wu_startsi(v, "data:")) return S(rt, v);                       /* SOMA_1008: entera, aunque no quepa en out */
     if (wn_url_resolve(base, v, out, sizeof out) != 0) return S(rt, v);
     return S(rt, out);
 }
@@ -913,7 +914,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             mo148_emit(rt, n, "characterData", 0, old);
         } return jundef(); } return (n->type == WN_TEXT || n->type == WN_COMMENT) ? text_of(rt, n) : jnull();
     case P_PARENTNODE: return wd_is_shadow_root(n) ? jnull() : W(rt, n->parent);   /* SOMA_188: la raiz sombra no tiene padre */
-    case P_PARENTELEMENT: return (n->parent && n->parent->type == WN_ELEM && !wd_is_shadow_root(n) && !wd_is_shadow_root(n->parent)) ? W(rt, n->parent) : jnull();
+    case P_PARENTELEMENT: return (is_elem(n->parent) && !wd_is_shadow_root(n)) ?   /* SOMA_1008: un fragmento no es un elemento */ W(rt, n->parent) : jnull();
     case P_CHILDNODES: return lista_viva(rt, n, HK_L_NODOS, 0, "\377\376ln");
     case P_CHILDREN: return lista_viva(rt, n, HK_L_HIJOS, 0, "\377\376lh");
     case P_FIRSTCHILD: return W(rt, n->first);
@@ -1076,7 +1077,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case P_LABELS: return jobjv(js_arr_new(rt, 0));
     case P_NATW: case P_NATH: case P_COMPLETE: case P_CURRENTSRC: {
-        if (magic == P_CURRENTSRC) return abs_url(rt, wd_attr(n, "src"));
+        if (magic == P_CURRENTSRC) { int w0, h0; if (n->tag == WT_IMG && HOST(rt) && HOST(rt)->img_info) (void)HOST(rt)->img_info(HOST(rt)->ud, n, &w0, &h0); const char *cs = n->isrc && n->tag == WT_IMG ? n->isrc : wd_attr(n, "src"); return cs && *cs ? abs_url(rt, cs) : S(rt, ""); }
         /* SOMA_346_NAVEGADOR_RENDER: estado y tamano natural de verdad (antes complete siempre era true y naturalWidth era la caja) */
         int iw = 0, ih = 0, ist = HOST(rt) && HOST(rt)->img_info ? HOST(rt)->img_info(HOST(rt)->ud, n, &iw, &ih) : -1;
         if (magic == P_COMPLETE) return jbool(ist != 1);
@@ -1210,7 +1211,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return nodelist_free(rt, buf, c);
     }
     case M_MATCHES: return jbool(is_elem(n) && wc_matches(css(rt), n, js_tostr(rt, ARG(0))->d));
-    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); for (struct wnode *p = n; p && p->type == WN_ELEM; p = p->parent) if (is_elem(p) && wc_matches(css(rt), p, s->d)) return W(rt, p); return jnull(); }
+    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); for (struct wnode *p = n; is_elem(p); p = p->parent) if (wc_matches(css(rt), p, s->d)) return W(rt, p); return jnull(); }
     case M_BYTAG: { jstr *s = js_tostr(rt, ARG(0)); NOMBRE_ATR(s->d, s->len, low, sizeof low); return lista_viva(rt, n, HK_L_TAG, js_str_new(rt, low, wu_strlen(low)), 0); }
     case M_BYCLASS: return lista_viva(rt, n, HK_L_CLASE, js_tostr(rt, ARG(0)), 0);
     case M_BYNAME: return lista_viva(rt, n, HK_L_NOMBRE, js_tostr(rt, ARG(0)), 0);
@@ -1230,7 +1231,9 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_FALSE: return jbool(0);
     case M_ELEMFROMPOINT:                                            /* SOMA_963: el que hay de verdad en ese punto (antes, siempre body) */
         if (HOST(rt) && HOST(rt)->bajo) { int x = f64_to_i32(js_tonum(rt, ARG(0))), y = f64_to_i32(js_tonum(rt, ARG(1))), vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (x < 0 || y < 0 || x >= vw || y >= vh) return jnull();
-            struct wnode *q = HOST(rt)->bajo(HOST(rt)->ud, x, y); while (q && (q->type != WN_ELEM || (q->flags & WNF_PSEUDO))) q = q->parent; return W(rt, q ? q : DOC(rt)->html ? DOC(rt)->html : DOC(rt)->body); }
+            struct wnode *q = HOST(rt)->bajo(HOST(rt)->ud, x, y); while (q && (q->type != WN_ELEM || (q->flags & WNF_PSEUDO))) q = q->parent;
+            while (q) { struct wnode *r = q; while (r && !wd_is_shadow_root(r)) r = r->parent; if (!r || r == n) break; q = r->parent; }      /* SOMA_1008: desde fuera, un arbol sombra es su anfitrion */
+            return W(rt, q ? q : DOC(rt)->html ? DOC(rt)->html : DOC(rt)->body); }
         return W(rt, DOC(rt)->body);
     case M_NAMEDITEM: { jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); jstr *s = js_tostr(rt, ARG(0)); for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
     case M_ITEM: { if (thisv.t != JT_OBJ) return jnull(); jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); return (i >= 0 && (uint32_t)i < a->alen) ? a->el[i] : jnull(); }
@@ -1319,6 +1322,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 static jv g_resolve(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     char out[WN_URL_MAX + 64]; jstr *b = js_tostr(rt, ARG(0)), *r = js_tostr(rt, ARG(1));
+    if (wu_startsi(r->d, "data:")) return jstrv(r);
     if (wn_url_resolve(b->d, r->d, out, sizeof out) != 0) return jstrv(r);
     return S(rt, out);
 }
@@ -1739,7 +1743,7 @@ void js_dom_init(struct jrt *rt)
     js_getter(rt, d->p_text, "wholeText", node_prop, 0, P_TEXTCONTENT);
     reg_methods(rt, d->p_node, NODE_M); reg_methods(rt, d->p_elem, ELEM_M); reg_methods(rt, d->p_doc, DOC_M);
     reg_methods(rt, d->p_doc, (const struct mdef[]){ { "querySelector", M_QS, 1 }, { "querySelectorAll", M_QSA, 1 }, { "getElementsByTagName", M_BYTAG, 1 }, { "getElementsByClassName", M_BYCLASS, 1 }, { 0, 0, 0 } });
-    reg_methods(rt, d->p_frag, (const struct mdef[]){ { "querySelector", M_QS, 1 }, { "querySelectorAll", M_QSA, 1 }, { "getElementById", M_BYID, 1 }, { 0, 0, 0 } });
+    reg_methods(rt, d->p_frag, (const struct mdef[]){ { "querySelector", M_QS, 1 }, { "querySelectorAll", M_QSA, 1 }, { "getElementById", M_BYID, 1 }, { "elementFromPoint", M_ELEMFROMPOINT, 2 }, { 0, 0, 0 } });
     {   /* SOMA 188B: mezcla ParentNode tambien en DocumentFragment y Document (YouTube: Array.from(fragment.children)) */
         static const struct pdef PN[] = { { "children", P_CHILDREN, 0 }, { "firstElementChild", P_FIRSTELEM, 0 }, { "lastElementChild", P_LASTELEM, 0 }, { "childElementCount", P_CHILDCOUNT, 0 }, { 0, 0, 0 } };
         reg_props(rt, d->p_frag, PN); reg_props(rt, d->p_doc, PN);
@@ -1778,6 +1782,7 @@ void js_dom_init(struct jrt *rt)
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
+    rt->de_casa = 1;
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
@@ -1815,6 +1820,7 @@ void js_dom_init(struct jrt *rt)
         if (js_is_callable(mo)) d->mo148_cb = mo.u.o;
         (void)js_delete(rt, rt->global, Kc(rt, "__soma148MutationNotify"));
     }
+    rt->de_casa = 0;
     if (!ok) { jstr *m = js_tostr(rt, js_get(rt, r, rt->s_message)); char b[300]; wu_copy(b, "prelude: ", sizeof b); wu_copy(b + 9, m->d, sizeof b - 9); js_log(rt, 2, b); }
 }
 

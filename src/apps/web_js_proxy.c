@@ -174,6 +174,6 @@ void js_proxy_init(struct jrt *rt)
 {
     if (!js_proxy_on()) return;
     jobj *c = js_native(rt, "Proxy", proxy_ctor, 2, 0);
-    js_def(rt, rt->global, js_intern_c(rt, "Proxy"), jobjv(c), 0);
+    rt->proxy_de = c; js_def(rt, rt->global, js_intern_c(rt, "Proxy"), jobjv(c), 0);
     js_def(rt, c, js_intern_c(rt, "revocable"), jobjv(js_native(rt, "revocable", proxy_revocable, 2, 0)), 0);
 }

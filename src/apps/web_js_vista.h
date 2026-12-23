@@ -31,7 +31,7 @@ static const char WEB_VISTA[] =
 "  hide(g.Element.prototype, 'getBoundingClientRect', { getBoundingClientRect() { var c = caja(this); return c ? new DOMRect(c[0], c[1], c[2], c[3]) : new DOMRect(0, 0, 0, 0); } }.getBoundingClientRect);\n"
 "  hide(g.Element.prototype, 'getClientRects', { getClientRects() { var c = caja(this); return c ? [new DOMRect(c[0], c[1], c[2], c[3])] : []; } }.getClientRects);\n"
 "\n"
-"  hide(g.document, 'elementsFromPoint', function (x, y) { var l = [], e = doc.elementFromPoint(x, y); for (; e; e = e.parentElement) l.push(e); return l; });\n"
+"  [g.document, g.DocumentFragment.prototype].forEach(function (d) { hide(d, 'elementsFromPoint', function (x, y) { var l = [], e = this.elementFromPoint(x, y); for (; e; e = e.parentElement) l.push(e); return l; }); });\n"
 "\n"
 "\n"
 "\n"

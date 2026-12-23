@@ -19,11 +19,13 @@ static inline int wmin(int a, int b) { return a < b ? a : b; }
 static inline int wclamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 static inline int ceil64(int v) { return g_wl181_off ? ((v + 63) >> 6) : ((v + 32) >> 6); }   /* SOMA_181: redondeo al entero mas cercano (antes por exceso: cada palabra sumaba ~0,5 px y las lineas ajustadas se partian de mas) */
 
+static int64_t lpct128(const struct wlen *l) { return (int64_t)l->pct * 128 + (l->pct < 0 ? -(int)l->pf : l->pf); }
 static int lenv(const struct wlen *l, int base, int def)
 {
-    if (l->kind == LK_VAL) return l->ex ? wc_expr_eval(l->ex, base) : l->px + (int)(((int64_t)base * l->pct) / 10000);   /* SOMA_530_CSS */
+    if (l->kind == LK_VAL) return l->ex ? wc_expr_eval(l->ex, base) : l->px + (int)(lpct128(l) * base / 1280000);   /* SOMA_530_CSS */
     return def;
 }
+static int lenv64(const struct wlen *l, int base) { return l->ex ? wc_expr_eval(l->ex, base) * 64 : l->px * 64 + (int)(lpct128(l) * base / 20000); }
 static int fontfl(const struct wstyle *s) { return (s->bold ? WF_BOLD : 0) | (s->italic ? WF_ITALIC : 0) | (s->mono ? WF_MONO : 0) | (s->serif ? WF_SERIF : 0) | WF_FACE(s->wface) | WF_RAS(s->fras); }   /* SOMA_348: cara de @font-face */
 /* SOMA_967_MAQUETA: lo que la letra sube y baja, de las medidas de su propia fuente y redondeado como en Chrome */
 static int asc_de(const struct wstyle *s) { int a, d, g; wf_medidas(s->font_px, fontfl(s) | WF_WEB, &a, &d, &g); return a; }
@@ -49,11 +51,11 @@ static int sp_carry(int *fr, const struct wstyle *s)
 }
 
 /* ----------------------------- contexto de flotantes ----------------------------- */
-struct wflr { int x0, y0, x1, y1; };
+struct wflr { int x0, y0, x1, y1, q; };      /* q: SOMA_1008: lo que le falta al borde derecho de uno a la izquierda, en 1/64 */
 struct wfl { struct wflr *r; int n, cap, maxb, lasty; };
 struct wctx { struct wfl *fl; int ox, oy; };
 
-static void fl_push(struct wlay *L, struct wfl *f, int x0, int y0, int x1, int y1)
+static void fl_push(struct wlay *L, struct wfl *f, int x0, int y0, int x1, int y1, int fq)
 {
     if (f->n == f->cap) {
         int nc = f->cap ? f->cap * 2 : 16; struct wflr *np = (struct wflr *)wa_alloc(&L->ar, nc * sizeof(*np));
@@ -61,7 +63,7 @@ static void fl_push(struct wlay *L, struct wfl *f, int x0, int y0, int x1, int y
         if (f->r) memcpy(np, f->r, f->n * sizeof(*np));
         f->r = np; f->cap = nc;
     }
-    f->r[f->n].x0 = x0; f->r[f->n].y0 = y0; f->r[f->n].x1 = x1; f->r[f->n].y1 = y1; f->n++;
+    f->r[f->n].x0 = x0; f->r[f->n].y0 = y0; f->r[f->n].x1 = x1; f->r[f->n].y1 = y1; f->r[f->n].q = fq; f->n++;
     if (y1 > f->maxb) f->maxb = y1;
 }
 /* borde izquierdo ocupado / derecho ocupado en la franja [y, y+h) */
@@ -75,6 +77,7 @@ static void fl_band(const struct wfl *f, int y, int h, int *l, int *r)
         if (q->x0 == -BIG) { if (q->x1 > *l) *l = q->x1; } else if (q->x1 == BIG) { if (q->x0 < *r) *r = q->x0; }
     }
 }
+static int fl_resto(const struct wfl *f, int y, int l) { for (int i = f->n - 1; i >= 0; i--) { const struct wflr *q = &f->r[i]; if (q->x0 == -BIG && q->x1 == l && q->y0 <= y && q->y1 > y) return q->q; } return 0; }
 static int fl_clear_y(const struct wfl *f, int side /* 1 izq, 2 der, 3 ambos */)
 {
     int y = -BIG;
@@ -531,7 +534,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
 const char *wl_img_src(const struct wnode *n)
 {
     if (n->tag == WT_SVG) return wd_attr(n, "data-soma-svg");
-    const char *s = wd_attr(n, "src");
+    const char *s = n->isrc ? n->isrc : wd_attr(n, "src");
     if (n->tag == WT_INPUT) return s;
     const char *ds = wd_attr(n, "data-src"); if (!ds) ds = wd_attr(n, "data-original"); if (!ds) ds = wd_attr(n, "data-lazy-src");
     if (ds && *ds && (!s || !*s || wu_starts(s, "data:image/gif") || wu_starts(s, "data:image/svg"))) return ds;
@@ -650,7 +653,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_IMG: {
         struct wimginfo ii; const char *src = wl_img_src(n);
         /* SOMA_152B: si el CSS/atributos ya fijan ancho y alto, el tamano natural no cambia la maquetacion */
-        if (src && img_info_need(L, src, &ii, w < 0 || h < 0, w, h) && ii.state == 2 && ii.w > 0 && ii.h > 0) { nw = ii.w; nh = ii.h; aspect = 1;
+        if (src && img_info_need(L, src, &ii, w < 0 || h < 0, w, h) && ii.state == 2 && ii.w > 0 && ii.h > 0) { nw = ii.w; nh = ii.h; aspect = 1; if (n->idens > 0) { nw = wmax(1, (int)((int64_t)nw * 1000 / n->idens)); nh = wmax(1, (int)((int64_t)nh * 1000 / n->idens)); }
             if (ii.ratio_only && w < 0 && h < 0 && !intr && cbw > 0 && !wl181_off()) { w = cbw - hextra(b); if (w < 0) w = 0; }   /* SOMA_188: SVG solo con proporcion: ancho disponible */
         }
         else if (src && ii.state == 3 && n->tag != WT_SVG) { const char *alt = wd_attr(n, "alt"); nw = alt ? textw(s, alt, wu_strlen(alt)) + 4 : 0; nh = alt && *alt ? lh + 2 : 0; if (w < 0 && h < 0 && !alt) { nw = 16; nh = 16; } }
@@ -856,6 +859,8 @@ static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols
 }
 
 /* ----------------------------- tamanos intrinsecos ----------------------------- */
+/* SOMA_1008: min-content, fit-content (en lo que haya) y max-content */
+static int ancho_pal(const struct wlen *l, const struct wbox *c, int hay) { return l->kind == LK_MINC ? c->imin : l->px ? c->imax : wmin(wmax(c->imin, hay), c->imax); }
 static void outer_mm(const struct wbox *c, int *omin, int *omax)
 {
     const struct wstyle *s = c->st; int ex = hextra(c) + hmargin(c);
@@ -863,6 +868,10 @@ static void outer_mm(const struct wbox *c, int *omin, int *omax)
     if (s && !(c->flags & BF_ANON) && s->width.kind == LK_VAL && !s->width.pct) {
         int fw = s->width.px - (s->box_sizing ? hextra(c) : 0); if (fw < 0) fw = 0;
         *omin = *omax = fw + ex;
+    }
+    if (s && !(c->flags & BF_ANON)) {
+        if (s->width.kind == LK_MINC || s->max_w.kind == LK_MINC) *omax = *omin;
+        if (s->width.kind == LK_FIT ? s->width.px : s->min_w.kind == LK_FIT && s->min_w.px) *omin = *omax;
     }
     if (s && !(c->flags & BF_ANON) && s->max_w.kind == LK_VAL && !s->max_w.pct) { int mw = s->max_w.px - (s->box_sizing ? hextra(c) : 0) + ex; if (*omax > mw) *omax = mw; if (*omin > mw) *omin = mw; }
     if (s && !(c->flags & BF_ANON) && s->min_w.kind == LK_VAL && !s->min_w.pct && s->min_w.px) { int mw = s->min_w.px - (s->box_sizing ? hextra(c) : 0) + ex; if (*omax < mw) *omax = mw; if (*omin < mw) *omin = mw; }   /* SOMA_967 */
@@ -932,21 +941,27 @@ static int alto_css(const struct wbox *c, int cbh); static int ancho_prop(const 
 static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int fit)
 {
     const struct wstyle *s = b->st;
-    edges(b, cbw);
+    edges(b, cbw); b->wq = 0;
     int ex = b->pl + b->pr + b->bl + b->br, content;
     int unconstrained = 0;
     if (b->kind == BK_REPL) {
         int w, h; repl_size(L, b, cbw, cbh, &w, &h); content = w; b->cont_h = h; unconstrained = 0;
     } else {
+        if (s->min_w.kind >= LK_FIT || s->max_w.kind >= LK_FIT) intrinsic(L, b);
         int minw = s->min_w.kind == LK_VAL ? lenv(&s->min_w, cbw, 0) : 0, maxw = s->max_w.kind == LK_VAL ? lenv(&s->max_w, cbw, BIG) : BIG;
         if (s->box_sizing) { minw = wmax(0, minw - ex); if (maxw != BIG) maxw = wmax(0, maxw - ex); }
         int ap = -1; if (s->ar_w && s->ar_h && !(b->flags & BF_ANON) && s->width.kind != LK_VAL && alto_css(b, cbh) >= 0) ap = ancho_prop(b, alto_css(b, cbh));   /* SOMA_967: ancho a partir del alto */
         if (ap >= 0) { content = ap; unconstrained = 1; }
-        else if (s->width.kind == LK_VAL && !(b->flags & BF_ANON)) { content = lenv(&s->width, cbw, 0); if (s->box_sizing) content = wmax(0, content - ex); }
+        else if (s->width.kind == LK_VAL && !(b->flags & BF_ANON)) {
+            content = lenv(&s->width, cbw, 0); int c64 = s->width.pct ? lenv64(&s->width, cbw) : 0, q = c64 & 63; if (s->box_sizing) content = wmax(0, content - ex);
+            if (c64 > 0 && q && content > minw && content < maxw) { if (fit) b->wq = (uint8_t)q; else if (q >= 32) content++; }
+        }
         else if (fit || b->kind == BK_TABLE || (b->node && b->node->tag == WT_BUTTON && !(b->flags & BF_ANON)) || ((s->width.kind == LK_FIT || s->width.kind == LK_MINC) && !(b->flags & BF_ANON))) {
             intrinsic(L, b); int avail = wmax(0, cbw - b->ml - b->mr - ex);
-            content = s->width.kind == LK_MINC ? b->imin : wmin(wmax(b->imin, avail), b->imax); unconstrained = 1;
+            content = s->width.kind >= LK_FIT && !(b->flags & BF_ANON) ? ancho_pal(&s->width, b, avail) : wmin(wmax(b->imin, avail), b->imax); unconstrained = 1;
         } else { content = wmax(0, cbw - b->ml - b->mr - ex); unconstrained = 2; }
+        if (s->max_w.kind >= LK_FIT) maxw = ancho_pal(&s->max_w, b, cbw - b->ml - b->mr - ex);
+        if (s->min_w.kind >= LK_FIT) minw = ancho_pal(&s->min_w, b, cbw - b->ml - b->mr - ex);
         if (content > maxw) content = maxw;
         if (content < minw) content = minw;
     }
@@ -978,6 +993,7 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
 
 /* ----------------------------- maquetacion en linea ----------------------------- */
 static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx);
+static void reparte(int jc, int libre, int n, int *off, int *extra);
 static void lay_bfc(struct wlay *L, struct wbox *b)
 {
     b->flags |= BF_BFC; if (b->top_abs) { b->top_abs = 0; b->mt_eff = b->mt; }
@@ -996,17 +1012,19 @@ static void place_float(struct wctx *cx, struct wlay *L, struct wbox *x, int y_l
     struct wfl *f = cx->fl; int wo = x->ml + x->w + x->mr, ho = x->mt + x->h + x->mb, isleft = x->st->floating == FL_LEFT;
     int y = cx->oy + y_local; if (y < f->lasty) y = f->lasty;
     if (x->st->clear) { int side = x->st->clear; int cl = fl_clear_y(f, side == 3 ? 3 : (side == 1 ? 1 : (side == 2 ? 2 : 3))); if (cl != -BIG && cl > y) y = cl; }
-    int cl = cx->ox + left0, cr = cx->ox + right0, l = cl, r = cr;
+    int cl = cx->ox + left0, cr = cx->ox + right0, l = cl, r = cr, fq = 0;
     for (int guard = 0; guard < 400; guard++) {
         fl_band(f, y, ho, &l, &r);
         if (l < cl) l = cl;
         if (r > cr) r = cr;
-        if (r - l >= wo || (l == cl && r == cr)) break;
+        fq = isleft && l != cl ? fl_resto(f, y, l) : 0;
+        if (r - l >= wo + (fq + x->wq > 63) || (l == cl && r == cr)) break;
         int nb = fl_next_bottom(f, y); if (nb == BIG) break; y = nb;
     }
     int fx = isleft ? l : r - wo;
     x->x = fx + x->ml - cx->ox; x->y = y + x->mt - cx->oy;
-    if (ho > 0) fl_push(L, f, isleft ? -BIG : fx, y, isleft ? fx + wo : BIG, y + ho);
+    int fs = fq + x->wq; if (isleft && fs) { int a = fq >= 32, z = fs / 64 + (fs % 64 >= 32); x->x += a; x->w += z - a; }      /* los bordes, al pixel mas cercano: sin huecos entre columnas de 33,33 % */
+    if (ho > 0) fl_push(L, f, isleft ? -BIG : fx, y, isleft ? fx + wo + fs / 64 : BIG, y + ho, isleft ? fs % 64 : 0);
     f->lasty = y;
 }
 
@@ -1015,7 +1033,7 @@ struct went { const struct wstyle *st; struct wnode *node; int x0, first, visual
 struct wldeco { int rx, ry, sh; int x0, x1, depth; const struct wstyle *st; struct wnode *node; uint8_t first, last; };
 struct wil {
     struct wlay *L; struct wbox *b; struct wctx *cx;
-    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, sp_ya;   /* sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
+    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, lxq, sp_ya;   /* sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
     int asc, dsc, tbh, last_base, indent;
     struct wfrag *fr; int nfr, capfr, fs;
     int ending;                                  /* SOMA_248_DOC: cerrando el bloque (ultima linea: no se justifica) */
@@ -1071,7 +1089,7 @@ static void il_start_line(struct wil *S)
     if (r != BIG) S->lright = wmin(S->lright, r - S->cx->ox);
     if (S->lright < S->lleft) S->lright = S->lleft;
     if (S->first_line) S->lleft += S->indent;
-    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = 0; S->asc = S->dsc = S->tbh = 0;
+    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = S->lxq = 0; S->asc = S->dsc = S->tbh = 0;
     S->fs = S->nfr; S->nla = 0; S->nld = 0;
     for (int i = 0; i < S->sp; i++) { S->stk[i].x0 = S->lx; }
 }
@@ -1267,13 +1285,13 @@ static void il_atom(struct wil *S, const struct wii *it)
     int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S), pega = il_pega(S, S->ix, 1); if (outer + pega > S->right0 - S->left0) pega = 0;
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
-        if (nowrap || S->lx + sp + outer + pega <= S->lright - S->recorte) break;
+        if (nowrap || S->lx + sp + outer + pega + (S->lxq + x->wq > 63) <= S->lright - S->recorte) break;
         if (S->lhas) { il_finish_line(S, 0, it->st); continue; }
         if (il_avoid_floats(S)) continue;
         break;
     }
     int sp = S->lhas ? S->pend_sp : 0;
-    x->x = S->lx + sp + x->ml; S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0; S->pegado = 2;
+    x->x = S->lx + sp + x->ml; { int q = S->lxq + x->wq, a = S->lxq >= 32, z = q / 64 + (q % 64 >= 32); x->x += a; if (x->wq) x->w += z - a; S->lx += q / 64; S->lxq = q % 64; } S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0; S->pegado = 2;
     int bl = x->baseline >= 0 ? x->baseline : x->h;
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
     if (x->st->vertical_align) { s_va_px = x->st->va_px; va = x->st->vertical_align; vs = S->sp ? S->stk[S->sp - 1].st : S->b->st; }
@@ -1781,7 +1799,7 @@ static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_
     if (altof < 0 && ht && hb && s->height.kind != LK_FIT) { altof = wmax(0, chei - tv - bv - a->mt - a->mb - relv(a)); if (a->kind == BK_REPL) altof = -1; }
     if (a->kind == BK_REPL) { repl_size(L, a, cwid, chei, &rw, &rh); w = rw; }
     else if (s->width.kind == LK_VAL) w = wmax(0, lenv(&s->width, cwid, 0) - (s->box_sizing ? ex : 0)); else if (s->width.kind == LK_MINC) w = a->imin;
-    else if (hl && hr && s->width.kind != LK_FIT && a->kind != BK_TABLE) w = hueco; else if (s->ar_w && altof >= 0) w = ancho_prop(a, altof); else w = wmin(wmax(a->imin, hueco), a->imax);
+    else if (hl && hr && s->width.kind != LK_FIT && a->kind != BK_TABLE) w = hueco; else if (s->ar_w && altof >= 0) w = ancho_prop(a, altof); else w = s->width.kind == LK_MINC ? a->imin : s->width.kind == LK_FIT && s->width.px ? a->imax : wmin(wmax(a->imin, hueco), a->imax);
     a->w = wclamp(w, mn, mx) + ex;
     if (a->kind == BK_REPL) repl_alto(L, a, cwid, chei);
     else { int m0, m1; lim_v(a, chei, &m0, &m1); if (altof < 0) altof = alto_prop(a, a->w - ex); if (altof >= 0) coloca(L, a, wclamp(altof, m0, m1) + relv(a), chei); else (void)mide(L, a, cwid, chei); }
@@ -1807,6 +1825,12 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
         lay_bfc(L, b);
         b->def_h = sdh; b->pt = spt; b->pb = spb; b->pad0 = 0;
         return;
+    }
+    if (b->kind == BK_BLOCK && b->st && b->st->ac_hay && b->st->align_content != JC_START && !(b->flags & BF_ANON) && !b->pad0) {
+        /* SOMA_1008: align-content tambien vale en un bloque: su contenido, centrado o abajo si le sobra alto */
+        b->pad0 = 1; lay_bfc(L, b); int sobra = b->cont_h - b->sch, off = 0, ex = 0; if (sobra > 0) reparte(b->st->align_content, sobra, 1, &off, &ex);
+        if (off > 0) { int sdh = b->def_h, spt = b->pt, h = b->cont_h; b->pt = spt + off; b->def_h = h - off; lay_bfc(L, b); b->def_h = sdh; b->pt = spt; b->cont_h = h; }
+        b->pad0 = 0; return;
     }
     int ex_v = b->pt + b->pb + b->bt + b->bb, top = b->pt + b->bt;
     int cw = wmax(0, b->w - b->pl - b->pr - b->bl - b->br);

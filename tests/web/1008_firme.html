@@ -1,0 +1,44 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1008</title><script src="comun.js"></script><script src="1008/c.js"></script>
+<link rel="stylesheet" href="1008/a.css"><link rel="stylesheet" media="print" href="1008/p.css"><style>@import "1008/b.css" print; body{margin:0;font:16px/20px Arial}@keyframes a{from{opacity:0}}.z1008{width:50px}</style></head>
+<body><div class="x1008 y1008" id="i1"></div><div class="y1008" id="i2"></div><div class="z1008" id="i3"></div>
+<div style="width:1000px" id="col"><div style="float:left;width:33.3333%;height:5px"></div><div style="float:left;width:33.3333%;height:5px"></div><div style="float:left;width:33.3333%;height:5px"></div></div>
+<div style="clear:both;width:310px;position:relative;height:10px;overflow:hidden" id="sub"><div style="width:calc(100% * 70 / 3);position:absolute;right:0" id="sub2"></div></div>
+<div style="height:200px;align-content:center" id="ac"><p style="margin:0;height:20px" id="ac2">x</p></div>
+<div style="width:100px"><p style="margin:0;min-width:max-content" id="mw1">hola que tal estamos hoy aqui</p><p style="margin:0;width:1px;min-width:min-content" id="mw2">hola que tal</p></div>
+<div style="display:grid;width:1200px;grid-template-columns:repeat(4,1fr)" id="rej"><i style="grid-column:span calc(20 / 10)" id="g1">a</i><i style="grid-area:2 / 2 / span 2 / span 3" id="g2">b</i></div>
+<div><div id="cap" style="animation:a .1s"><div id="cap1" style="position:fixed;top:300px;left:700px;width:50px;height:50px;z-index:5"></div></div></div><div id="cap2" style="position:fixed;top:300px;left:700px;width:50px;height:50px"></div>
+<picture><source media="(max-width:10px)" srcset="data:image/gif;base64,AA"><source media="(min-width:11px)" srcset="" id="so"><img id="pi" src="data:,"></picture><img id="ss">
+<div id="an"></div><script>
+var $ = function (i) { return document.getElementById(i); }, an = function (i) { return Math.round($(i).getBoundingClientRect().width); };
+function foto(w) { var c = document.createElement('canvas'); c.width = w; c.height = w / 2; var x = c.getContext('2d'), d = x.createImageData(w, w / 2); for (var i = 0, s = 7; i < d.data.length; i++) { s = s * 16807 % 2147483647; d.data[i] = i % 4 == 3 ? 255 : s & 255; } x.putImageData(d, 0, 0); return c.toDataURL(); }
+A('datos largos en la direccion', async function () {
+  var f = foto(130), i = new Image(); T('es larga', f.length > 9000); i.src = f; await new Promise(function (r) { i.onload = i.onerror = r; }); IG('la imagen', i.naturalWidth, 130);
+  var s = document.createElement('script'); s.src = 'data:text/javascript,' + encodeURIComponent('window.L1008="' + 'x'.repeat(24000) + '"'); document.head.append(s); await new Promise(function (r) { s.onload = s.onerror = r; }); IG('el script', (window.L1008 || '').length, 24000);
+  IG('fetch', (await (await fetch('data:,' + 'y'.repeat(20000))).text()).length, 20000);
+});
+A('import() dentro de new Function', async function () { IG('desde su script', (await Promise.all(dentro1008)).map(function (m) { return m.default; }), ['m.js', 'm.js', 'm.js']); });
+A('workers', async function () {
+  var b = URL.createObjectURL(new Blob(['self.k=5'])), w = new Worker(URL.createObjectURL(new Blob(['importScripts("' + b + '");var e;try{importScripts("' + location.origin + '/noesta1008.js")}catch(x){e=x.name}postMessage([k,name.length,e])'])), { name: "'\\" + 'n'.repeat(300) });
+  IG('importScripts y nombre', await new Promise(function (r) { w.onmessage = function (e) { r(e.data); }; w.onerror = function () { r('error'); }; }), [5, 302, 'NetworkError']);
+});
+A('hojas', async function () {
+  IG('@import: su orden y su capa', [an('i1'), $('i1').offsetHeight, an('i2'), $('i2').offsetHeight], [30, 10, 10, 20]); IG('la de imprimir no se sale', an('i3'), 50);
+  var h = new CSSStyleSheet(), s = h.cssRules[h.insertRule(':root{}')].style; document.adoptedStyleSheets = [h]; s.setProperty('--v8', '7px'); IG('cssRules esta viva', getComputedStyle(document.documentElement).getPropertyValue('--v8'), '7px');
+});
+A('arbol', async function () {
+  var d = document.createElement('div'), r = d.attachShadow({ mode: 'open' }); r.innerHTML = '<p style="margin:0;height:9px"><b>x</b></p>'; $('an').append(d); var f = document.createDocumentFragment(), q = document.createElement('u'); f.append(q);
+  IG('padres', [q.parentElement, r.firstChild.parentElement, r.querySelector('b').closest('div')], [null, null, null]); var c = d.getBoundingClientRect(); d.style.cssText = 'position:fixed;top:0;left:900px;width:20px;z-index:9'; T('desde fuera, el anfitrion', document.elementFromPoint(915, 4) === d && r.elementFromPoint(915, 4) === r.firstChild);
+  IG('<head> con atributos', document.head.dataset.p, 'si'); var o = document.createElement('a'); o._onclick = 5; T('sin nombres nuestros', o.onclick === null && o._onclick === 5); T('nativas', /native code/.test(String(document.querySelectorAll)) && /native code/.test(String(fetch)));
+});
+A('clases de un Proxy', async function () { class B { constructor(x) { this.x = x; } } class C extends new Proxy(B, { construct: function (t, a, n) { return Reflect.construct(t, a, n); } }) { constructor() { super(4); this.c = 1; } } var c = new C(); IG('hereda', [c.x, c.c, c instanceof C, c instanceof B], [4, 1, true, true]); T('Image es constructor', Reflect.construct(Object, [], Image) instanceof HTMLImageElement); });
+A('medidas', async function () {
+  var c = $('col').children, r = c[2].getBoundingClientRect(); IG('tres columnas llegan al borde', Math.round(r.right), 1000); $('sub2').innerHTML = '<div style="width:calc(100% / 70);height:10px;float:left"></div>'.repeat(70); T('setenta columnas', Math.abs($('sub').getBoundingClientRect().left - $('sub2').children[67].getBoundingClientRect().left) < 2);
+  IG('align-content en un bloque', $('ac2').offsetTop - $('ac').offsetTop, 90); T('min-width: max-content', an('mw1') > 150 && $('mw1').offsetHeight == 20); T('min-content', an('mw2') > 15 && an('mw2') < 60);
+  var a = $('rej').offsetLeft; IG('rejilla', [an('g1'), $('g2').offsetLeft - a, an('g2')], [600, 300, 900]); IG('sus columnas', getComputedStyle($('rej')).gridTemplateColumns, '300px 300px 300px 300px'); IG('display', getComputedStyle($('g1')).display, 'block');
+});
+A('imagenes a medida', async function () {
+  var p = $('pi'), f = foto(80), g = foto(40); $('so').srcset = f; await new Promise(function (r) { setTimeout(r, 200); }); IG('<picture> por su medio', [p.currentSrc == f, p.naturalWidth, p.getAttribute('src')], [true, 80, 'data:,']);
+  var s = $('ss'); s.sizes = '(max-width: 10px) 9px, 40px'; s.srcset = g + ' 40w, ' + f + ' 80w'; await new Promise(function (r) { s.onload = r; setTimeout(r, 500); }); IG('srcset por sizes', s.naturalWidth, 40);
+});
+A('la que ya aparecio no tapa', async function () { await new Promise(function (r) { setTimeout(r, 400); }); IG('z-index tras la animacion', document.elementFromPoint(710, 310).id, 'cap1'); });
+</script>

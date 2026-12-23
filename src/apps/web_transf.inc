@@ -41,7 +41,7 @@ static const char *q_num(const char *p, const char *e, int64_t *mill)
 static int64_t q_de_mill(int64_t m) { return m >= 0 ? (m * Q1 + 500000) / 1000000 : -((-m * Q1 + 500000) / 1000000); }
 static int tf_numero(struct actx *a, const char *s, const char *e, int64_t *q)   /* "1.5", "150%", "calc(...)" -> Q16 */
 {
-    if (e - s > 5 && wu_strnieq(s, "calc(", 5)) { struct lin r; memset(&r, 0, sizeof r); const char *p = s + 5; if (!calc_val(&p, e, &a->lc, &r, 0)) return 0; *q = r.scalar ? r.sc * Q1 / 1000 : r.pct * Q1 / 100000; return 1; }
+    if (e - s > 5 && wu_strnieq(s, "calc(", 5)) { struct lin r; memset(&r, 0, sizeof r); const char *p = s + 5; if (!calc_val(&p, e, &a->lc, &r, 0)) return 0; *q = r.scalar ? r.sc * Q1 / 1000 : r.pct / 1000 * Q1 / 100000; return 1; }
     int64_t m; const char *p = q_num(s, e, &m); if (!p) return 0; if (p < e && *p == '%') m /= 100; *q = q_de_mill(m); return 1;
 }
 static int tf_angulo(struct actx *a, const char *s, const char *e, int32_t *g)   /* -> 1/1000 de grado */

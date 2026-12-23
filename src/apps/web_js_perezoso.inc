@@ -100,8 +100,8 @@ void js_analiza(struct jrt *rt, struct jn *f)
     p->rt = rt; p->s = p->cur = p->fsrc = fi->pz; p->e = fi->pz_fin; p->line = fi->pz_lin; p->prev_regex_ok = 1; p->pereza = 1; p->strict = fi->pz_strict;
     int nvn = fi->nvn, ncap = fi->ncap; struct jfc fc; fc.up = 0; fc.fi = fi; fc.is_arrow = (fi->pz_fl & NF_ARROW) != 0; p->fc = &fc;
     p->in_async = (fi->pz_fl & NF_ASYNC) != 0; p->in_gen = (fi->pz_fl & (NF_GEN | NF_ARROW)) == NF_GEN; p->in_fn = 1;
-    struct pjmp jb; jb.up = 0; p->jmp = &jb; struct ps *volatile vp = p; struct jfi *volatile vfi = fi; volatile int v1 = nvn, v2 = ncap; struct jrt *volatile vrt = rt;
-    if (__builtin_setjmp(jb.jb)) { vfi->nvn = v1; vfi->ncap = v2; vfi->vh = 0; js_throw_err(vrt, E_SYNTAX, "%s (linea %d)", vp->err, vp->err_line); }
+    struct pjmp jb; jb.up = 0; p->jmp = &jb; struct ps *volatile vp = p; struct jfi *volatile vfi = fi; volatile int v1 = nvn, v2 = ncap; struct jrt *volatile vrt = rt; volatile uint8_t casa = rt->de_casa; rt->de_casa = fi->casa;
+    if (__builtin_setjmp(jb.jb)) { vrt->de_casa = casa; vfi->nvn = v1; vfi->ncap = v2; vfi->vh = 0; js_throw_err(vrt, E_SYNTAX, "%s (linea %d)", vp->err, vp->err_line); }
     p->tok.type = TK_PUNCT; next(p); struct jlx *lx = lx_nuevo(p); p->bcap = fc.top = fi->lx = lx;
-    struct jn *b = parse_fn_body(p); f->b = b; fi->strict = p->strict; fi->ncap += lx->cuenta; fi->pz = 0;
+    struct jn *b = parse_fn_body(p); f->b = b; fi->strict = p->strict; fi->ncap += lx->cuenta; fi->pz = 0; rt->de_casa = casa;
 }

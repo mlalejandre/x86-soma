@@ -12,6 +12,7 @@
  * referencias y una lista de ArrayBuffer; aqui se copian los bytes (kmalloc, fuera de los dos arenas) y en el otro lado se
  * rehacen. Los ArrayBuffer de la lista de transferencia quedan separados en el origen, como en un navegador. */
 #include "web_js_i.h"
+#include "web_net.h"
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 
 #define WK_MAX 8                     /* workers vivos por pagina (y por worker) */
@@ -24,7 +25,7 @@ enum { WK_ESPERA = 0, WK_LISTO, WK_CERRADO };
 struct wkr {
     struct wkr *next; uint32_t id; int estado, quiere_cerrar;
     struct wjs *padre, *hijo; struct wdoc *doc; struct wjs_host host;
-    char url[600], nombre[64]; char *src; uint32_t srcn;
+    char url[WN_URL_MAX + 64], *nombre; char *src;      /* SOMA_1008: enteros: msn.com le pasa los ajustes al worker detras de la # */ uint32_t srcn;
     struct wkcola a_hijo, a_padre;
 };
 
@@ -102,6 +103,7 @@ static void wk_libera(struct wkr *w)
     if (w->doc) { wd_free(w->doc); w->doc = 0; }
     cola_vacia(&w->a_hijo); cola_vacia(&w->a_padre);
     if (w->src) { kfree(w->src); w->src = 0; }
+    if (w->nombre) kfree(w->nombre);
     kfree(w);
 }
 void js_worker_free_all(struct jrt *rt)
@@ -162,7 +164,7 @@ static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         struct wkr *w = (struct wkr *)kmalloc(sizeof *w); if (!w) js_throw_err(rt, E_RANGE, "Worker: sin memoria");
         memset(w, 0, sizeof *w);
         w->id = ++rt->wk_next; w->padre = rt->js;
-        wu_copy(w->url, js_tostr(rt, ARG(0))->d, sizeof w->url); wu_copy(w->nombre, js_tostr(rt, ARG(1))->d, sizeof w->nombre);
+        wu_copy(w->url, js_tostr(rt, ARG(0))->d, sizeof w->url); { jstr *nm = js_tostr(rt, ARG(1)); if (nm->len && (w->nombre = (char *)kmalloc(nm->len + 1))) { memcpy(w->nombre, nm->d, nm->len); w->nombre[nm->len] = 0; } }
         w->next = rt->wk_list; rt->wk_list = w;
         return jnum(f64_from_i64(w->id));
     }
@@ -194,12 +196,18 @@ static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case K_CARGAR: {                                                 /* cargar(url): importScripts, sincrono */
         const struct wjs_host *h = rt->host; if (!h || !h->fetch) js_throw_err(rt, E_ERROR, "importScripts: sin red");
-        int st = 0; char *o = 0; uint32_t on = 0; char ct[80];
+        /* SOMA_1008: es un script, no un dato: puede ser de otro sitio sin que este lo permita aparte (reCAPTCHA los trae de gstatic.com). A cambio no se devuelve su
+         * texto: se ejecuta aqui y tiene que venir como JavaScript */
+        int st = 200, r = 0; char *o = 0; uint32_t on = 0; char ct[80]; ct[0] = 0;
         jstr *u = js_tostr(rt, ARG(0));
-        int r = h->fetch(h->ud, "GET", u->d, 0, 0, 0, 1, &st, &o, &on, ct, sizeof ct);
-        if (r != 0 || st < 200 || st >= 300) { if (o) kfree(o); js_throw_err(rt, E_ERROR, "importScripts: no se pudo cargar %s", u->d); }
-        jstr *s = js_str_new(rt, o ? o : "", on); if (o) kfree(o);
-        return jstrv(s);
+        if (wu_starts(u->d, "blob:")) { if (!(o = js_blob_texto(rt, u->d, &on))) r = -1; }
+        else r = h->fetch(h->ud, "GET", u->d, 0, 0, 0, 2, &st, &o, &on, ct, sizeof ct);
+        if (r == 0 && ct[0] && !wu_findi(ct, "script") && !wu_startsi(u->d, "data:")) r = -1;
+        if (r != 0 || st < 200 || st >= 300) { if (o) kfree(o); jobj *e = js_make_error(rt, E_ERROR, "importScripts: no se pudo cargar"); js_put(rt, jobjv(e), js_intern_c(rt, "name"), jstrv(js_intern_c(rt, "NetworkError"))); js_throw(rt, jobjv(e)); }
+        const char *src = js_fuente(rt, o ? o : "", on); if (o) kfree(o);
+        js_fuente_apunta(rt, src, on, u->d);
+        int ok; jv v = js_eval_string(rt, src, on, &ok); if (!ok) js_throw_err(rt, E_SYNTAX, "%s", v.t == JT_STR ? v.u.s->d : "importScripts");
+        return jundef();
     }
     }
     return jundef();
@@ -247,14 +255,13 @@ static const char WK_GLOBAL[] =
     "  g.close = function () { W.cerrar(0); };\n"
     "  g.importScripts = function () {\n"
     "    for (var i = 0; i < arguments.length; i++) {\n"
-    "      var u = String(arguments[i]), src;\n"
-    "      if (u.indexOf('data:') === 0) { var c = u.indexOf(','); src = u.slice(c + 1); src = /;base64$/.test(u.slice(0, c)) ? atob(src) : decodeURIComponent(src); }\n"
-    "      else src = W.cargar(new URL(u, g.location.href).href);\n"
-    "      (0, eval)(src);\n"
+    "      var u = String(arguments[i]);\n"
+    "      W.cargar(/^(data|blob):/.test(u) ? u : new URL(u, g.location.href).href);\n"
     "    }\n"
     "  };\n"
     "})(this);\n";
 
+static void do_nombre(struct jrt *rt, void *u) { const char *n = (const char *)u; js_put(rt, jobjv(rt->global), js_intern_c(rt, "__wkNombre"), jstrv(js_str_new(rt, n, wu_strlen(n)))); }
 static void wk_arranca(struct jrt *rt, struct wkr *w)
 {
     (void)rt;
@@ -270,13 +277,7 @@ static void wk_arranca(struct jrt *rt, struct wkr *w)
     w->hijo = w->doc ? wjs_new(w->doc, &w->host) : 0;
     if (!w->hijo) { w->estado = WK_CERRADO; struct wkmsg *m = msg_error("Worker: no se pudo crear (sin memoria)"); if (m) cola_pon(&w->a_padre, m); return; }
     struct jrt *hr = wjs_rt(w->hijo); hr->wk_yo = w; hr->task_ms = WK_TASK_MS;
-    /* el nombre va por una global temporal: wjs_eval no recibe valores */
-    {
-        char b[200]; uint32_t q = wu_copy(b, "this.__wkNombre='", sizeof b);
-        for (const char *p = w->nombre; *p && q + 4 < sizeof b; p++) if (*p != '\'' && *p != '\\' && (unsigned char)*p >= 32) b[q++] = *p;
-        wu_copy(b + q, "';", sizeof b - q);
-        (void)wjs_eval(w->hijo, b, wu_strlen(b), "worker");
-    }
+    if (w->nombre) (void)wjs_call_in(w->hijo, do_nombre, w->nombre);
     (void)wjs_eval(w->hijo, WK_GLOBAL, sizeof WK_GLOBAL - 1, "worker");
     w->estado = WK_LISTO;
     (void)wjs_eval(w->hijo, w->src, w->srcn, w->url);

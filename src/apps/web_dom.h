@@ -74,6 +74,7 @@ struct wnode {
     uint32_t cbloom_gen;           /* SOMA_152: generacion del filtro de clases (web_css) */
     uint64_t cbloom;               /* SOMA_152: filtro de Bloom de las clases del elemento */
     int32_t cqw, cqh; uint8_t cq_ok;   /* SOMA_966: si es un contenedor (@container), lo que midio por dentro la ultima vez */
+    const char *isrc; int32_t idens;   /* SOMA_1008: <img>: la que toca de su srcset o de su <picture>, y su densidad en milesimas (0 = 1x) */
     struct wmov *mov;              /* SOMA_964: sus transiciones y animaciones (web_anim.inc) */
     struct wnode *shadow;          /* SOMA_188: raiz sombra ("#shadow-root", parent = anfitrion; no esta en la lista de hijos) */
 };

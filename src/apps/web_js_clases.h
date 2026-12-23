@@ -137,4 +137,9 @@ static const char WEB_CLASES[] =
 "    });\n"
 "  });\n"
 "  if (g.SVGStyleElement) Object.defineProperty(g.SVGStyleElement.prototype, 'sheet', Object.getOwnPropertyDescriptor(g.HTMLStyleElement.prototype, 'sheet'));      // SOMA_1003\n"
+"\n"
+"  [g, g.navigator, g.document, g.history].concat('Node Element HTMLElement Document DocumentFragment EventTarget Navigator History CharacterData Range'.split(' ').map(function (n) { return g[n] && g[n].prototype; })).forEach(function (o) {\n"
+"    if (o) Object.getOwnPropertyNames(o).forEach(function (k) { var d = Object.getOwnPropertyDescriptor(o, k), f = d && d.value; if (typeof f == 'function' && !f.name && k[0] != '_') Object.defineProperty(f, 'name', { value: k, configurable: true }); });\n"
+"  });\n"
+"  [['Image', 'HTMLImageElement'], ['Option', 'HTMLOptionElement'], ['Audio', 'HTMLAudioElement']].forEach(function (p) { if (g[p[0]] && g[p[1]] && !g[p[0]].prototype) Object.defineProperty(g[p[0]], 'prototype', { value: g[p[1]].prototype }); });\n"
 "})(this);\n";

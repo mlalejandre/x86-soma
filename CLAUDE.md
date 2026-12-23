@@ -678,6 +678,12 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pesado, en funciones aparte (`APARTE`). Un `N_MEMBER` guarda en `p` y `num` dónde estaba la propiedad (`ic_get`, `ic_put`);
   no usar esos campos para otra cosa. Para probar cortes de red: `BANCO_CORTA=12`. Nada del prelude debe recorrer el documento
   entero en JavaScript.  <!-- SOMA_1007_FLUIDO -->
+- **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);
+  quien reciba una dirección y quiera el contenido, con `larga_ve`. La imagen de un `<img>` es `wl_img_src(n)` (la elige
+  `elige_img`: `srcset`, `<picture>`); nunca se cambia su `src`. Un ancho en `%` guarda sus decimales en `pf` y `wq`. Los
+  `@import` se traen en `imp_trae`, en profundidad. Una hoja que se envuelve en `@media` pasa por `css_equilibra`. Lo que el
+  navegador guarda en objetos de la página no puede llamarse como algo que use una web (`_onload` chocaba con Adobe).  <!--
+  SOMA_1008_FIRME -->
 - **1002** AES-GCM tiene dos caminos que deben dar lo mismo: el de `src/core/tlscrypto.c` (por software, todo el sistema) y el
   de `src/user/web_aes.c` (AES-NI y PCLMUL, solo websvc, por el gancho `tls_gcm_hw`). Si se toca uno,
   `tests/test_gcm_hw_1002.c`. web_aes.c se compila aparte, sin `-mgeneral-regs-only`: no enlazarlo en el núcleo.  <!--

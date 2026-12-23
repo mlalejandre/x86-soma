@@ -17,7 +17,7 @@ void wc_amb_vacia(struct wcss *c)
     if (c->ambs && c->n_amb) memset(c->ambs, 0, sizeof(struct wambr) * c->cap_amb);
     if (!c->amb_ord) c->amb_ord = (uint16_t *)kmalloc(sizeof(uint16_t) * AMB_N);
     if (c->amb_ord) memset(c->amb_ord, 0, sizeof(uint16_t) * AMB_N);
-    c->n_amb = 0; c->amb_k = 0; c->amb_firma = 2166136261u; c->nsec1 = 0;
+    memset(c->fcache, 0, sizeof c->fcache); c->n_amb = 0; c->amb_k = 0; c->amb_firma = 2166136261u; c->nsec1 = 0;
 }
 int wc_amb_viva(const struct wcss *c, uint32_t id) { return c && c->amb_ord && id < AMB_N && c->amb_ord[id]; }
 /* reglas de hojas que ya no estan; con quita, las tira (las demas siguen en su orden) */

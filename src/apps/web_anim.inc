@@ -69,6 +69,8 @@ static int tr_fase(struct wtramo *t, int64_t now, int64_t *x)
     if (f == 1) t->vez = v;
     *x = t->ecv ? wc_curva(t->ecv, t->ecn, k) : k; return f;
 }
+/* SOMA_1008: la que ya acabo y no se queda puesta no hace capa: la cabecera de renfe.com quedaba debajo de la foto cuando acababa de aparecer */
+static int tr_viva(struct wtramo *t, int64_t now) { int64_t x; return tr_fase(t, now, &x) != 2 || (t->fill & 2); }
 static uint64_t tr_pone(struct wpage *p, struct wmov *m, struct wtramo *t, int64_t now, struct wstyle *st, const struct wstyle *par, int otra)
 {
     int64_t x; (void)tr_fase(t, now, &x); if (x == AN_NADA) return 0;
@@ -131,7 +133,7 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
         t->ini_ok = 1; t->K = K; t->g = K->g; an_lee(t, st, i, now); int64_t x; if (t->acabado && tr_fase(t, now, &x) != 2) t->acabado = 0;
     }
     for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 2 && !t->ini_ok) tr_quita(p, m, t, 1); }
-    uint64_t cap = 0; for (struct wtramo *t = m->t; t; t = t->sig) { cap |= t->g; (void)tr_pone(p, m, t, now, st, par, 1); if (!t->acabado) p->an_vivas = 1; }
+    uint64_t cap = 0; for (struct wtramo *t = m->t; t; t = t->sig) { if (tr_viva(t, now)) cap |= t->g; (void)tr_pone(p, m, t, now, st, par, 1); if (!t->acabado) p->an_vivas = 1; }
     st->capa = (cap & wc_ag_clase(2)) != 0;
     if (!m->t && !tr) mov_quita(p, m, 0);
 }
@@ -191,6 +193,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         wc_mezcla(p->css, st, &m->base, &m->base, 0, g & ~wc_ag_clase(5));
         const struct wnode *pn = n->parent; if (wd_is_shadow_root(pn)) pn = pn->parent;
         for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 1 && t->acabado) { fin |= t->g; tr_quita(p, m, t, 0); } else if (tr_pone(p, m, t, now, st, pn && pn->st ? pn->st : &m->base, 0) & wc_ag_clase(5)) { if (!t->acabado) { if (now - p->last_layout_ms >= 90) pide_est(p, m->n, 0); } else pide_est(p, m->n, 0); } else if (t->acabado) fin |= t->g; }
+        if (st->capa) { int q = 0; for (struct wtramo *t = m->t; t && !q; t = t->sig) q = (t->g & wc_ag_clase(2)) && tr_viva(t, now); if (!q) { st->capa = 0; p->an_pinta = 1; p->lay->ord_ok = 0; } }
         uint64_t d = (wc_difiere(&V, st) | (g & wc_ag_clase(6))) & ~wc_ag_clase(5);   /* los textos se escriben en el mismo sitio: no se comparan */
         if (d & wc_ag_clase(4)) { if (n->tag == WT_SVG) svg = 1; m->toco |= (uint8_t)an_hereda(p, n, &V, st, d, 0, &svg); }
         if (m->toco && (fin & wc_ag_clase(1))) { m->toco = 0; pide_est(p, m->n, 1); }
@@ -238,7 +241,7 @@ static int host_anima(void *ud, struct wnode *n, int op, int id, const char *txt
     if (curva) { uint32_t k = wu_strlen(curva); t->ecv = wa_strndup(&t->ar, curva, k); t->ecn = k; }
     int64_t now = (int64_t)now_ms(); t->vel = v[1] * 65536 / 1000; if (!t->vel) t->vel = 1; t->quieto = v[2] != 0; t->local = v[0]; t->t0 = now - v[0] * 65536 / t->vel; t->local0 = v[0]; if (nueva) t->nuevo = 1; t->ms = (int32_t)(v[3] < 1 ? 1 : v[3]); t->delay = (int32_t)v[4]; t->veces = v[3] < 1 && v[5] >= 0 ? 0 : v[5]; t->dir = (uint8_t)v[6]; t->fill = (uint8_t)v[7];
     if (!t->cv) { t->cv = "linear"; t->cn = 6; }
-    t->acabado = 0; p->an_vivas = p->an_nueva = 1; p->an_t = 0; if (n->st && (n->flags & WNF_INDOC) && (t->g & wc_ag_clase(2)) && !n->st->capa) { n->st->capa = 1; }
+    t->acabado = 0; p->an_vivas = p->an_nueva = 1; p->an_t = 0; if (n->st && (n->flags & WNF_INDOC) && (t->g & wc_ag_clase(2)) && !n->st->capa) { n->st->capa = 1; if (p->lay) p->lay->ord_ok = 0; }
     if (t->g & (wc_ag_clase(1) | wc_ag_clase(5))) pide_est(p, n, 0);
     return (int)t->id;
 }

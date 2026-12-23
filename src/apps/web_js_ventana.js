@@ -33,7 +33,7 @@
     var sola = /(^|[\s,])no(opener|referrer)(?!\s*=\s*(0|no|false))/.test(f), id = W(0, sola ? 1 : 0, u, n); return id && !sola ? ventana(id) : null;
   });
   // ---- SOMA_991: marcos (<iframe>): dentro, parent y top; fuera, contentWindow, frames y length
-  var idp = W(10, 0), idt = W(11, 0), IF = g.HTMLIFrameElement && g.HTMLIFrameElement.prototype, D = g.document;
+  var idp = W(10, 0), idt = W(11, 0), IF = g.HTMLIFrameElement && g.HTMLIFrameElement.prototype, D = g.document, MO = g.MutationObserver;   // el de verdad: la pagina puede poner el suyo
   if (idp) {
     var pa = ventana(idp), to = idt == idp ? pa : ventana(idt); pa.top = to; pa.parent = to; Object.defineProperty(pa, 'frames', { value: pa });
     ['parent', 'top'].forEach(function (k, i) { Object.defineProperty(g, k, { configurable: k == 'parent', enumerable: true, get: function () { return i ? to : pa; }, set: function () { } }); });
@@ -47,7 +47,7 @@
       if (el.__md) return el.__md; var d = D.implementation.createHTMLDocument(''), b = null, pon = function (h) { el.setAttribute('srcdoc', h); }, w = cw && cw.get ? cw.get.call(el) : null;
       hide(d, 'open', function () { b = ''; return d; }); hide(d, 'write', function () { if (b === null) { b = ''; g.setTimeout(function () { if (b !== null) d.close(); }, 0); } b += [].join.call(arguments, ''); }); hide(d, 'writeln', function () { d.write([].join.call(arguments, '') + '\n'); });
       hide(d, 'close', function () { if (b === null) return; var h = b; b = null; pon(h); }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } });
-      var esp = false; new g.MutationObserver(function () { if (esp) return; esp = true; g.setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+      var esp = false; new MO(function () { if (esp) return; esp = true; g.setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
       hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); } catch (e) { } } return d;
     };
     Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (this.__md) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });

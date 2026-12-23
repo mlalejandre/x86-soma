@@ -25,8 +25,8 @@ static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx)
 static void lim_h(const struct wbox *c, int cbw, int *mn, int *mx)
 {
     const struct wstyle *s = estilo(c); *mn = 0; *mx = BIG; if (!s) return; int q = s->box_sizing ? relh(c) : 0;
-    if (s->min_w.kind == LK_VAL) *mn = wmax(0, lenv(&s->min_w, cbw, 0) - q); else if (s->min_w.kind == LK_FIT) *mn = c->imax; else if (s->min_w.kind == LK_MINC) *mn = c->imin;
-    if (s->max_w.kind == LK_VAL) *mx = wmax(0, lenv(&s->max_w, cbw, BIG) - q); else if (s->max_w.kind == LK_FIT) *mx = wmax(c->imin, wmin(c->imax, cbw)); else if (s->max_w.kind == LK_MINC) *mx = c->imin;
+    if (s->min_w.kind == LK_VAL) *mn = wmax(0, lenv(&s->min_w, cbw, 0) - q); else if (s->min_w.kind >= LK_FIT) *mn = ancho_pal(&s->min_w, c, cbw - relh(c) - hmargin(c));
+    if (s->max_w.kind == LK_VAL) *mx = wmax(0, lenv(&s->max_w, cbw, BIG) - q); else if (s->max_w.kind >= LK_FIT) *mx = ancho_pal(&s->max_w, c, cbw - relh(c) - hmargin(c));
     if (*mx < *mn) *mx = *mn;
 }
 static void rel_pon(struct wbox *b, int cbw, int cbh)                  /* position: relative */
@@ -195,7 +195,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); w = cs->width.kind != LK_VAL && al == AI_STRETCH && !(c->mauto & 3) && ((c->ctl == CTL_IMG && c->node && c->node->tag == WT_SVG && wd_attr(c->node, "width") == 0) || (estirable(c) && cs->width.kind != LK_FIT)) ? hueco_w : rw; }
             else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, cw, 0) - (cs->box_sizing ? relh(c) : 0));
             else if (cs && cs->width.kind == LK_MINC) w = c->imin; else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
-            else if (al == AI_STRETCH && !(c->mauto & 3) && !(cs && cs->width.kind == LK_FIT)) w = hueco_w; else w = wmin(wmax(c->imin, hueco_w), c->imax);
+            else if (al == AI_STRETCH && !(c->mauto & 3) && !(cs && cs->width.kind == LK_FIT)) w = hueco_w; else w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hueco_w), c->imax);
             c->w = wclamp(w, mn, mx) + relh(c); c->flags |= BF_BFC;
             int nat = -1, esp = altof, q = cs && cs->box_sizing ? relv(c) : 0; if (esp < 0 && c->kind != BK_REPL) esp = alto_prop(c, c->w - relh(c));
             int bas = cs && cs->flex_basis.kind == LK_VAL && !(cbh < 0 && (cs->flex_basis.pct || !cs->flex_basis.px)) ? wmax(0, lenv(&cs->flex_basis, wmax(0, cbh), 0) - q) : -1;
@@ -252,7 +252,7 @@ static void pistas(struct wpis *t, int nt, struct writ *it, int n, int eje, int 
             if (nx) {                                                          /* topes */
                 sl = 0; for (int i = c0; i < c0 + cs; i++) sl += t[i].lim;
                 int todo_min = 1; for (int i = c0; i < c0 + cs; i++) if (t[i].inf && t[i].mx.kind != LK_MINC) todo_min = 0;
-                int64_t f = (todo_min ? it[q].a[1] : it[q].z[0]) - sl - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (!pis_fijo(&t[i].mx, cabe) && t[i].mx.kind != LK_FR && (todo_min || t[i].mx.kind != LK_MINC)) { int nn = 0; for (int j = c0; j < c0 + cs; j++) nn += !pis_fijo(&t[j].mx, cabe) && t[j].mx.kind != LK_FR && (todo_min || t[j].mx.kind != LK_MINC); int v = t[i].lim + (int)(f / nn); if (t[i].mx.kind == LK_FITC) { int m = Q6(lenv(&(struct wlen){ t[i].mx.px, t[i].mx.pct, LK_VAL, 0 }, wmax(cabe, 0), 0)); if (v > m) v = wmax(t[i].base, m); } t[i].lim = v; }
+                int64_t f = (todo_min ? it[q].a[1] : it[q].z[0]) - sl - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (!pis_fijo(&t[i].mx, cabe) && t[i].mx.kind != LK_FR && (todo_min || t[i].mx.kind != LK_MINC)) { int nn = 0; for (int j = c0; j < c0 + cs; j++) nn += !pis_fijo(&t[j].mx, cabe) && t[j].mx.kind != LK_FR && (todo_min || t[j].mx.kind != LK_MINC); int v = t[i].lim + (int)(f / nn); if (t[i].mx.kind == LK_FITC) { int m = Q6(lenv(&(struct wlen){ .px = t[i].mx.px, .pct = t[i].mx.pct, .pf = t[i].mx.pf, .kind = LK_VAL }, wmax(cabe, 0), 0)); if (v > m) v = wmax(t[i].base, m); } t[i].lim = v; }
             }
         }
         if (!hay) break;
@@ -363,6 +363,7 @@ static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej
     for (int i = 0; i < n; i++) { struct wbox *c = it[i].b; intrinsic(L, c); int a, z; outer_mm(c, &a, &z); const struct wstyle *cs = estilo(c); it[i].z[0] = Q6(z); it[i].a[1] = Q6(a); int m = a; if (recorta(c) || (cs && cs->min_w.kind == LK_VAL && cs->min_w_hay)) m = wmin(a, hextra(c) + hmargin(c) + (cs && cs->min_w.kind == LK_VAL && !cs->min_w.pct ? wmax(0, cs->min_w.px - (cs->box_sizing ? hextra(c) : 0)) : 0)); if (cs && cs->width.kind == LK_VAL && !cs->width.pct) m = a; it[i].a[0] = Q6(m); }
     return 1;
 }
+static void pst_guarda(struct wlay *L, struct wbox *b, int k, const struct wpis *t, int n) { if (n > 200) n = 200; if (b->npst[k] < n) b->pst[k] = (int32_t *)wa_alloc(&L->ar, sizeof(int32_t) * (uint32_t)n); b->npst[k] = b->pst[k] ? n : 0; for (int i = 0; i < b->npst[k]; i++) b->pst[k][i] = (int32_t)t[i].base; }
 static void rej_suelta(struct wrej *R) { kfree(R->it); kfree(R->col); kfree(R->fil); }
 static void rej_vacias(const struct wrej *R, int vac[RJ_COL], int *nv) { *nv = 0; for (int i = 0; i < R->nc; i++) { vac[i] = R->col[i].inf == 2 && R->col[i].mx.kind == LK_VAL; *nv += vac[i]; } }
 static void rej_intr(struct wlay *L, struct wbox *b, int *mn, int *mx)      /* lo que pide a lo ancho */
@@ -380,6 +381,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     if (!R.n) { int t = 0; if (s->gt[1]) { pistas(R.fil, R.nf, R.it, 0, 1, cbh, gr, 0, 0); for (int i = 0; i < R.nf; i++) t += R.fil[i].base; t = (t + 32) / 64 + gr * (R.nf - 1); } rej_suelta(&R); flex_abs(b, cw, wmax(wmax(cbh, minh), t)); return wmax(t, minh); }
     pistas(R.col, R.nc, R.it, R.n, 0, cw + gc * nv, gc, !s->jc_hay, 0);
     int64_t X[RJ_COL + 1], x = 0; { int64_t t = Q6(gc * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int off, extra; reparte(s->jc_hay ? s->justify : JC_START, cw - (int)((t + 32) >> 6), R.nc - nv, &off, &extra); x = Q6(off); for (int i = 0; i < R.nc; i++) { X[i] = x; x += R.col[i].base + (vac[i] ? 0 : Q6(gc) + extra / 4); } X[R.nc] = x; }
+    pst_guarda(L, b, 0, R.col, R.nc);
 #define FIN_C(i) (X[(i)] + R.col[(i)].base)
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int x0 = (int)((X[R.it[q].c0] + 32) >> 6), x1 = (int)((FIN_C(R.it[q].c0 + R.it[q].cs - 1) + 32) >> 6), an = x1 - x0, js = cs && cs->justify_self ? cs->justify_self : s->justify_items, rw, rh;
@@ -387,7 +389,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         if (c->kind == BK_REPL) { repl_size(L, c, an, -1, &rw, &rh); w = estirable(c) && !js && !(c->mauto & 3) && cs->width.kind != LK_VAL && cs->width.kind != LK_FIT ? hw : rw; }
         else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, an, 0) - (cs->box_sizing ? relh(c) : 0)); else if (cs && cs->width.kind == LK_MINC) w = c->imin;
         else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
-        else if (js || (c->mauto & 3) || (cs && cs->width.kind == LK_FIT)) w = wmin(wmax(c->imin, hw), c->imax); else w = hw;
+        else if (js || (c->mauto & 3) || (cs && cs->width.kind == LK_FIT)) w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hw), c->imax); else w = hw;
         c->w = wclamp(w, mn, mx) + relh(c); c->flags |= BF_BFC; int fuera = an - c->w - c->ml - c->mr;
         if ((c->mauto & 3) && fuera > 0) { if ((c->mauto & 3) == 3) c->ml += fuera / 2; else if (c->mauto & 1) c->ml += fuera; fuera = 0; }
         c->x = left + x0 + c->ml + (c->mauto & 3 ? 0 : js == 2 ? fuera : js == 3 ? fuera / 2 : 0);
@@ -407,5 +409,5 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         c->y = top + y0 + c->mt + (c->mauto & 12 ? 0 : al == AI_END ? fuera : al == AI_CENTER ? fuera / 2 : 0);
         if (b->baseline < 0 && R.it[q].r0 == 0 && c->baseline >= 0) b->baseline = c->y + c->baseline;
     }
-    kfree(Y); rej_suelta(&R); flex_abs(b, cw, ch); return ch;
+    pst_guarda(L, b, 1, R.fil, R.nf); kfree(Y); rej_suelta(&R); flex_abs(b, cw, ch); return ch;
 }

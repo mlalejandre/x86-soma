@@ -78,7 +78,7 @@ struct jvar { jstr *name; jv v; uint8_t kind; };       /* 0 var, 1 let, 2 const 
 /* SOMA_974_AMBITOS: lo que declara un bloque o el cuerpo de una funcion con let, const, class o function, ya puesto como tiene que estar al entrar
  * (sin valor todavia: leerlo antes de su linea es un error). Asi cada variable esta siempre en el mismo sitio y no hay que buscarla */
 struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
-struct jfi { struct jlx *lx; uint8_t dinamico;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
+struct jfi { struct jlx *lx; uint8_t dinamico, casa;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
     const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
     int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
@@ -126,6 +126,8 @@ struct jtry { struct jtry *up; void *jb[5]; jv exc; int depth; char *sstop; stru
 #define CO_REPARTE 32
 #endif
 #define CO_HUECOS 400
+#define JS_TRAZA 400                  /* SOMA_1008: funciones activas que salen en Error.stack (eran 40: con React salian las de fuera) */
+#define JS_FUENTES 256u              /* y scripts de los que se sabe el nombre */
 struct jrt {
     struct wjs *js;
     struct wa_arena ar; uint32_t heap_cap;
@@ -137,6 +139,7 @@ struct jrt {
     jobj *global; struct scope *gscope;
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
+    uint8_t de_casa;                                          /* SOMA_1008: lo que se analiza ahora es del navegador (web_js_*.js): sus funciones se presentan como [native code] */
     jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;
     jstr *s_length, *s_prototype, *s_constructor, *s_proto, *s_name, *s_message, *s_empty, *s_undefined, *s_null, *s_true, *s_false, *s_object, *s_function,
@@ -149,12 +152,12 @@ struct jrt {
     int in_event; jobj *cur_event; int async_depth;
     jv last_exc; int exc_pending;
     int cur_line; const char *cur_src;
-    jstr *fstk[40]; int fline[40];
+    jstr *fstk[JS_TRAZA]; int fline[JS_TRAZA];
     /* SOMA_858_CHATGPT: el texto de cada funcion activa y un registro de que texto es de que script: la traza dice el archivo de
      * cada llamada (los modulos se evaluan con eval y todos salian con el nombre del primer script) */
-    const char *fsrc[40]; struct { const char *a, *b; char nom[120]; } fte[32]; uint32_t nfte;   /* SOMA_188: nombres de las funciones activas y linea de la llamada (Error.stack) */
+    const char *fsrc[JS_TRAZA]; struct { const char *a, *b; char nom[256]; } fte[JS_FUENTES]; uint32_t nfte;   /* SOMA_188: nombres de las funciones activas y linea de la llamada (Error.stack) */
     jobj *eval_fn; jstr *s_eval188;   /* SOMA_188: eval nativo (para reconocer el eval directo) */
-    char srcname188[96];              /* SOMA_188: copia del nombre del script en curso (cur_src apuntaba a la pila de quien llamaba) */
+    jobj *proxy_de; char srcname188[256];             /* SOMA_188: copia del nombre del script en curso (cur_src apuntaba a la pila de quien llamaba) */
 #ifdef WJS_DEBUG_COL
     int cur_col;
 #endif
@@ -380,7 +383,7 @@ int   js_co_available(void);
 void js_analiza(struct jrt *rt, struct jn *f);                          /* SOMA_973 */
 const char *js_fuente(struct jrt *rt, const char *src, uint32_t len);  /* SOMA_973: el texto de un script, en memoria que dura lo que sus funciones */
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax);
-void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom);   /* SOMA_858 */
+void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom); const char *js_fuente_nombre(struct jrt *rt, const char *p); const char *js_quien_llama(struct jrt *rt);   /* SOMA_858 */
 jv    js_run_program(struct jrt *rt, struct jn *prog);
 jv    js_eval_string(struct jrt *rt, const char *src, uint32_t len, int *ok);
 /* biblioteca */

@@ -134,7 +134,7 @@ static const char *next_tok(const char *p, const char *end, const char **ts, uin
     *tl = (uint32_t)(p - *ts); return p;
 }
 
-struct lin { int64_t px, pct; int scalar; int64_t sc; int8_t cuad, ang; };   /* px/pct en milesimas; cuad: es largo x largo (SOMA_992); ang: sc son milesimas de grado */
+struct lin { int64_t px, pct; int scalar; int64_t sc; int8_t cuad, ang; };   /* px en milesimas; pct en millonesimas de 1 % (SOMA_1008: 100%/70 sin perder nada); cuad: es largo x largo (SOMA_992); ang: sc son milesimas de grado */
 #include "web_calcf.inc"
 
 /* SOMA_248_DOC: escala global de las unidades absolutas (px, pt, cm, mm, in...) en %. 100 = normal (el navegador). Los documentos
@@ -161,13 +161,13 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
         while (n < 3) { if (!calc_val(&p, end, cx, &a[n], depth + 1)) return 0; n++; while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ',') { p++; continue; } break; }
         if (p < end && *p == ')') p++;
         /* sin contenedor conocido: se elige por el valor en px (aprox. 800 px para %) */
-        int64_t k[3]; for (int i = 0; i < n; i++) k[i] = a[i].px + a[i].pct * 8;
+        int64_t k[3]; for (int i = 0; i < n; i++) k[i] = a[i].px + a[i].pct / 125;
         int pick = 0;
         if (isclamp && n == 3) { pick = k[1] < k[0] ? 0 : (k[1] > k[2] ? 2 : 1); }
         else for (int i = 1; i < n; i++) if (ismin ? k[i] < k[pick] : k[i] > k[pick]) pick = i;
         *o = a[pick]; *pp = p; return 1;
     }
-    int32_t v; memset(o, 0, sizeof *o);
+    int32_t v; const char *p0 = p; memset(o, 0, sizeof *o);
     if (p < end && wu_isalpha(*p)) { int r = calc_funcion(&p, end, cx, o, depth); if (r) *pp = p; return r; }   /* SOMA_992: round(), mod(), abs(), sin(), pow()... */
     if (p + 1 < end && *p == '-' && wu_isalpha(p[1])) { p++; if (!calc_funcion(&p, end, cx, o, depth)) return 0; o->px = -o->px; o->pct = -o->pct; o->sc = -o->sc; *pp = p; return 1; }
     if (!parse_num(&p, &v)) return 0;
@@ -177,7 +177,12 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
     uint32_t ul = (uint32_t)unit_len(p, (uint32_t)(end - p));
     o->px = 0; o->pct = 0; o->scalar = 0; o->sc = v;
     if (ul == 0) { o->scalar = 1; }
-    else if (ul == 1 && *p == '%') o->pct = v;
+    else if (ul == 1 && *p == '%') {
+        int64_t m = 0; int k = -1, neg = 0; if (*p0 == '-' || *p0 == '+') neg = *p0++ == '-';      /* todos sus decimales: 33.333333% */
+        for (; p0 < p && (wu_isdigit(*p0) || *p0 == '.') && k < 6; p0++) if (*p0 == '.') k = k < 0 ? 0 : 6; else { if (m < 1000000000000LL) m = m * 10 + (*p0 - '0'); if (k >= 0) k++; }
+        for (k = k < 0 ? 0 : k; k < 6; k++) m *= 10;
+        o->pct = p0 < p && !wu_isdigit(*p0) ? (int64_t)v * 1000 : neg ? -m : m;
+    }
     else if (ul == 2 && wu_strnieq(p, "px", 2)) o->px = WZ(v);
     else if (ul == 2 && wu_strnieq(p, "em", 2)) o->px = (int64_t)v * cx->font_px;
     else if (ul == 3 && wu_strnieq(p, "rem", 3)) o->px = (int64_t)v * cx->root_px;
@@ -252,7 +257,7 @@ static struct wexpr g_wexpr[WEXPR_N]; static uint32_t g_nwexpr = 1;
 static uint16_t wexpr_pon(int op, int n, const struct lin *a)
 {
     struct wexpr x; memset(&x, 0, sizeof x); x.op = (uint8_t)op; x.n = (uint8_t)n;
-    for (int i = 0; i < n; i++) { x.px[i] = (int32_t)((a[i].px + (a[i].px >= 0 ? 500 : -500)) / 1000); x.pct[i] = (int32_t)(a[i].pct / 10); }
+    for (int i = 0; i < n; i++) { x.px[i] = (int32_t)((a[i].px + (a[i].px >= 0 ? 500 : -500)) / 1000); x.pct[i] = (int32_t)(a[i].pct / 10000); }
     for (uint32_t i = 1; i < g_nwexpr; i++) if (!memcmp(&g_wexpr[i], &x, sizeof x)) return (uint16_t)i;
     if (g_nwexpr >= WEXPR_N) return 0;
     g_wexpr[g_nwexpr] = x; return (uint16_t)g_nwexpr++;
@@ -288,6 +293,13 @@ static uint16_t wexpr_de(const char *b, uint32_t n, const struct lctx *cx)
     if (p < e || (op == 3 && k != 3) || (op != 3 && k < 2) || !hay_pct || !hay_px) return 0;
     return wexpr_pon(op, k, a);
 }
+static void parte_pal(struct wstyle *st) { st->word_break = st->wb_css == 1 ? 1 : st->wb_css == 3 || st->ow_css == 2 ? 3 : st->ow_css ? 2 : 0; }
+static int ancho_clave(const char *v, uint32_t n, struct wlen *o)       /* SOMA_1008: min-width y max-width con palabras */
+{
+    static const char *const K[] = { "min-content", "fit-content", "max-content", "-webkit-min-content", "-webkit-fit-content", "-webkit-max-content", "-moz-fit-content" };
+    for (int i = 0; i < 7; i++) if (wu_strlen(K[i]) == n && wu_strnieq(v, K[i], n)) { int k = i == 6 ? 1 : i % 3; memset(o, 0, sizeof *o); o->kind = k ? LK_FIT : LK_MINC; o->px = k == 2; return 1; }
+    return 0;
+}
 static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wlen *o, int allow_num_as_px)
 {
     char b[600]; if (n >= sizeof(b)) return 0;   /* SOMA_992: 600; SOMA_530_CSS: antes 96 (un clamp() largo no cabia) */
@@ -311,12 +323,27 @@ static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wl
         o->kind = LK_VAL;
         o->px = (int32_t)((l.scalar ? l.sc : l.px + (l.px >= 0 ? 500 : -500)) / 1000);
         if (l.scalar) o->px = (int32_t)WZ(l.sc / 1000);
-        o->pct = (int32_t)(l.pct / 10);
+        o->pct = (int32_t)(l.pct / 10000); { int64_t q = l.pct % 10000; o->pf = (uint8_t)((q < 0 ? -q : q) * 128 / 10000); }
         if (!g_wl181_off) o->ex = wexpr_de(b, n, cx);                  /* SOMA_530_CSS */
     }
     return 1;
 }
 
+/* SOMA_1008: el atributo sizes de una imagen: "(max-width: 600px) 100vw, 50vw" */
+int wc_sizes(const char *s, int vw, int vh)
+{
+    struct lctx cx = { 16, 16, vw, vh, 0, 0 };
+    while (s && *s) {
+        const char *q = s, *u = s; int d = 0; for (; *q && (d || *q != ','); q++) { if (*q == '(') d++; else if (*q == ')') d--; if (!d && wu_isspace(*q)) { const char *z = q; while (wu_isspace(*z)) z++; if (*z && *z != ',') u = z; } }
+        while (u < q && wu_isspace(*u)) u++;
+        const char *e = q; while (e > u && wu_isspace(e[-1])) e--;
+        const char *c = s, *ce = u; while (c < ce && wu_isspace(*c)) c++;
+        while (ce > c && wu_isspace(ce[-1])) ce--;
+        struct wlen l; if (e > u && (c == ce || wc_media(c, (uint32_t)(ce - c), vw, vh)) && parse_len(u, (uint32_t)(e - u), &cx, &l, 0) && l.kind == LK_VAL && !l.pct && l.px >= 0) return l.px;
+        s = *q ? q + 1 : q;
+    }
+    return vw;
+}
 int wc_parse_length_px(const char *s, int base)
 {
     struct lctx cx = { 16, 16, 1024, 768, 0, 0 }; struct wlen l;
@@ -789,7 +816,7 @@ static int num_de(const struct actx *a, const char *v, uint32_t n, int32_t *o, i
     char b[300]; if (n >= sizeof b) return 0;
     memcpy(b, v, n); b[n] = 0; const char *p = b; struct lin l; memset(&l, 0, sizeof l);
     if (!calc_val(&p, b + n, &a->lc, &l, 0) || (!l.scalar && (!l.pct || l.px))) return 0;
-    int64_t x = l.scalar ? l.sc : l.pct; if (pc) *pc = !l.scalar; else if (!l.scalar) return 0;
+    int64_t x = l.scalar ? l.sc : l.pct / 1000; if (pc) *pc = !l.scalar; else if (!l.scalar) return 0;
     *o = (int32_t)(x > 2000000000 ? 2000000000 : x < -2000000000 ? -2000000000 : x); return 1;
 }
 static void apply_lh(struct actx *a, struct wstyle *st, const char *t, uint32_t n)
@@ -877,7 +904,7 @@ static void set_gnm(struct actx *a, struct wstyle *st, int k, const char *name)
     struct wgx *g = gx_of(a, st); if (g) g->nm[k] = name;
 }
 /* "a / b" de grid-column / grid-row: 2, span 2, 1 / 3, 1 / span 2, 1 / -1 */
-static void grid_place(const char *v, uint32_t vl, int16_t *gs, int16_t *ge, int16_t *gsp, const char **ns, const char **ne, struct wa_arena *ar)
+static void grid_place(const char *v, uint32_t vl, int16_t *gs, int16_t *ge, int16_t *gsp, const char **ns, const char **ne, struct wa_arena *ar, const struct lctx *lc)
 {
     const char *p = v, *e = v + vl, *ts; uint32_t tl; int part = 0, span_next = 0;
     *gs = *ge = *gsp = 0; if (ns) *ns = 0; if (ne) *ne = 0;
@@ -885,7 +912,8 @@ static void grid_place(const char *v, uint32_t vl, int16_t *gs, int16_t *ge, int
         if (tl == 1 && ts[0] == '/') { part = 1; span_next = 0; continue; }
         if (is_kw(ts, tl, "span")) { span_next = 1; continue; }
         if (is_kw(ts, tl, "auto")) continue;
-        char b[16]; int num = wu_isdigit(ts[0]) || ((ts[0] == '-' || ts[0] == '+') && tl > 1 && wu_isdigit(ts[1])); if (num && tl >= sizeof b) continue; if (num) { memcpy(b, ts, tl); b[tl] = 0; }
+        char b[16]; int num = wu_isdigit(ts[0]), hecho = 0; if (tl > 5 && ts[tl - 1] == ')' && wu_isalpha(ts[0])) { struct lin q; const char *c = ts; memset(&q, 0, sizeof q); if (lc && calc_val(&c, ts + tl, lc, &q, 0) && q.scalar) { int64_t z = (q.sc + (q.sc < 0 ? -500 : 500)) / 1000; b[wu_itoa((int)z, b)] = 0; hecho = 1; } }      /* SOMA_1008: span calc(20 / 2) */
+        num = num || ((ts[0] == '-' || ts[0] == '+') && tl > 1 && wu_isdigit(ts[1])); if (hecho) num = 1; else { if (num && tl >= sizeof b) continue; if (num) { memcpy(b, ts, tl); b[tl] = 0; } }
         if (!num) {                                                          /* SOMA_347: linea con nombre (se resuelve al maquetar) */
             int van = part == 0 ? *gs : *ge;
             if (!span_next && ar && van && (part ? ne : ns)) {               /* SOMA_992: "3 col" o "col 3": numero y nombre */
@@ -961,7 +989,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_WHITE_SPACE: st->white_space = par->white_space; return;
             case PR_TEXT_WRAP: case PR_TEXT_WRAP_STYLE: st->reparto = par->reparto; return;
             case PR_LETTER_SPACING: st->letter_sp = par->letter_sp; return;
-            case PR_WORD_BREAK: st->word_break = par->word_break; return;
+            case PR_WORD_BREAK: st->wb_css = par->wb_css; parte_pal(st); return; case PR_OVERFLOW_WRAP: case PR_WORD_WRAP: st->ow_css = par->ow_css; parte_pal(st); return;
             case PR_LIST_STYLE: case PR_LIST_STYLE_TYPE: case PR_LIST_STYLE_POSITION: st->list_style = par->list_style; st->list_inside = par->list_inside; return;
             case PR_CURSOR: st->pointer = par->pointer; return;
             case PR_TEXT_INDENT: st->text_indent = par->text_indent; return;
@@ -1100,7 +1128,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_INSET_INLINE: { struct wlen b4[4]; apply_box4(a, b4, v, vl, 1); st->left = b4[0]; st->right = b4[1]; return; }   /* SOMA_188 */
     case PR_INSET_BLOCK: { struct wlen b4[4]; apply_box4(a, b4, v, vl, 1); st->top = b4[0]; st->bottom = b4[1]; return; }
     case PR_WIDTH: st->w_hay = 1;
-        if (!g_wl181_off && (is_kw(v, vl, "fit-content") || is_kw(v, vl, "max-content") || is_kw(v, vl, "-moz-fit-content") || (vl > 12 && wu_strnieq(v, "fit-content(", 12)))) { memset(&st->width, 0, sizeof st->width); st->width.kind = LK_FIT; return; }
+        if (!g_wl181_off && (is_kw(v, vl, "fit-content") || is_kw(v, vl, "max-content") || is_kw(v, vl, "-moz-fit-content") || (vl > 12 && wu_strnieq(v, "fit-content(", 12)))) { memset(&st->width, 0, sizeof st->width); st->width.kind = LK_FIT; st->width.px = is_kw(v, vl, "max-content"); return; }      /* SOMA_1008: px = 1: max-content */
         if (!g_wl181_off && is_kw(v, vl, "min-content")) { memset(&st->width, 0, sizeof st->width); st->width.kind = LK_MINC; return; }
         if (parse_len(v, vl, &a->lc, &l, 0) && !(l.kind == LK_VAL && l.px < 0 && l.pct <= 0)) st->width = l;
         return;
@@ -1110,11 +1138,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (parse_len(v, vl, &a->lc, &l, 0) && !(l.kind == LK_VAL && l.px < 0 && l.pct <= 0)) st->height = l;
         return;
     case PR_MIN_WIDTH: case PR_MIN_HEIGHT:
+        if (prop == PR_MIN_WIDTH && ancho_clave(v, vl, &st->min_w)) { st->min_w_hay = 1; return; }
         if (!parse_len(v, vl, &a->lc, &l, 0)) return;
         if (prop == PR_MIN_WIDTH) { st->min_w_hay = l.kind != LK_AUTO; if (l.kind == LK_AUTO || l.kind == LK_NONE || l.kind == LK_FR) { memset(&l, 0, sizeof l); l.kind = LK_VAL; } st->min_w = l; }
         else { st->min_h_hay = l.kind != LK_AUTO; if (l.kind != LK_VAL) { memset(&l, 0, sizeof l); l.kind = LK_VAL; } st->min_h = l; }
         return;
-    case PR_MAX_WIDTH: if (parse_len(v, vl, &a->lc, &l, 0)) { if (l.kind == LK_AUTO) l.kind = LK_NONE; st->max_w = l; } return;
+    case PR_MAX_WIDTH: if (ancho_clave(v, vl, &st->max_w)) return; if (parse_len(v, vl, &a->lc, &l, 0)) { if (l.kind == LK_AUTO) l.kind = LK_NONE; st->max_w = l; } return;
     case PR_MAX_HEIGHT: if (parse_len(v, vl, &a->lc, &l, 0)) { if (l.kind == LK_AUTO) l.kind = LK_NONE; st->max_h = l; } return;
     case PR_MARGIN: apply_box4(a, st->margin, v, vl, 1); return;
     case PR_MARGIN_INLINE: { struct wlen b4[4]; apply_box4(a, b4, v, vl, 1); st->margin[3] = b4[0]; st->margin[1] = b4[1]; return; }   /* SOMA_188: inicio fin */
@@ -1217,19 +1246,25 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_GRID_AUTO_ROWS: st->gts[3] = is_kw(v, vl, "auto") ? 0 : css_guarda(a->c, v, vl); return;
     case PR_GRID_TEMPLATE: case PR_GRID: pi_corta(a, st, v, vl, prop == PR_GRID); return;
     /* SOMA_347_NAVEGADOR_GRID: las lineas con nombre se guardan en gx->nm[] y se resuelven al maquetar */
-    case PR_GRID_COLUMN: { const char *q = findn(v, vl, "span"); if (q) { st->col_span = (int16_t)wu_atoi(q + 4); } else st->col_span = 1; const char *n0, *n1; grid_place(v, vl, &st->gs[0], &st->ge[0], &st->gsp[0], &n0, &n1, &a->c->d->ar); set_gnm(a, st, 0, n0); set_gnm(a, st, 1, n1); if (st->gsp[0] > 0) st->col_span = st->gsp[0]; return; }
-    case PR_GRID_ROW: { const char *n0, *n1; grid_place(v, vl, &st->gs[1], &st->ge[1], &st->gsp[1], &n0, &n1, &a->c->d->ar); set_gnm(a, st, 2, n0); set_gnm(a, st, 3, n1); return; }
-    case PR_GRID_COLUMN_START: { int16_t e2, sp; const char *n0; grid_place(v, vl, &st->gs[0], &e2, &sp, &n0, 0, &a->c->d->ar); set_gnm(a, st, 0, n0); if (sp) st->gsp[0] = sp; return; }
-    case PR_GRID_COLUMN_END: { int16_t s2, sp; const char *n0; grid_place(v, vl, &s2, &st->ge[0], &sp, &n0, 0, &a->c->d->ar); set_gnm(a, st, 1, n0); if (!st->ge[0] && s2) st->ge[0] = s2; if (sp) st->gsp[0] = sp; return; }
-    case PR_GRID_ROW_START: { int16_t e2, sp; const char *n0; grid_place(v, vl, &st->gs[1], &e2, &sp, &n0, 0, &a->c->d->ar); set_gnm(a, st, 2, n0); if (sp) st->gsp[1] = sp; return; }
-    case PR_GRID_ROW_END: { int16_t s2, sp; const char *n0; grid_place(v, vl, &s2, &st->ge[1], &sp, &n0, 0, &a->c->d->ar); set_gnm(a, st, 3, n0); if (!st->ge[1] && s2) st->ge[1] = s2; if (sp) st->gsp[1] = sp; return; }
+    case PR_GRID_COLUMN: { const char *q = findn(v, vl, "span"); if (q) { st->col_span = (int16_t)wu_atoi(q + 4); } else st->col_span = 1; const char *n0, *n1; grid_place(v, vl, &st->gs[0], &st->ge[0], &st->gsp[0], &n0, &n1, &a->c->d->ar, &a->lc); set_gnm(a, st, 0, n0); set_gnm(a, st, 1, n1); if (st->gsp[0] > 0) st->col_span = st->gsp[0]; return; }
+    case PR_GRID_ROW: { const char *n0, *n1; grid_place(v, vl, &st->gs[1], &st->ge[1], &st->gsp[1], &n0, &n1, &a->c->d->ar, &a->lc); set_gnm(a, st, 2, n0); set_gnm(a, st, 3, n1); return; }
+    case PR_GRID_COLUMN_START: { int16_t e2, sp; const char *n0; grid_place(v, vl, &st->gs[0], &e2, &sp, &n0, 0, &a->c->d->ar, &a->lc); set_gnm(a, st, 0, n0); if (sp) st->gsp[0] = sp; return; }
+    case PR_GRID_COLUMN_END: { int16_t s2, sp; const char *n0; grid_place(v, vl, &s2, &st->ge[0], &sp, &n0, 0, &a->c->d->ar, &a->lc); set_gnm(a, st, 1, n0); if (!st->ge[0] && s2) st->ge[0] = s2; if (sp) st->gsp[0] = sp; return; }
+    case PR_GRID_ROW_START: { int16_t e2, sp; const char *n0; grid_place(v, vl, &st->gs[1], &e2, &sp, &n0, 0, &a->c->d->ar, &a->lc); set_gnm(a, st, 2, n0); if (sp) st->gsp[1] = sp; return; }
+    case PR_GRID_ROW_END: { int16_t s2, sp; const char *n0; grid_place(v, vl, &s2, &st->ge[1], &sp, &n0, 0, &a->c->d->ar, &a->lc); set_gnm(a, st, 3, n0); if (!st->ge[1] && s2) st->ge[1] = s2; if (sp) st->gsp[1] = sp; return; }
     case PR_GRID_AREA: {
-        const char *p = v, *e = v + vl; int hasslash = 0; for (const char *q = v; q < e; q++) if (*q == '/') hasslash = 1;
-        if (!hasslash) { const char *s1; uint32_t l1; if (next_tok(p, e, &s1, &l1) && !wu_isdigit(s1[0]) && !is_kw(s1, l1, "auto") && !is_kw(s1, l1, "span")) { st->garea = wa_strndup(&a->c->d->ar, s1, l1); } return; }
-        int16_t vals[4] = { 0, 0, 0, 0 }; int k = 0; const char *ts; uint32_t tl; const char *nms[4] = { 0, 0, 0, 0 };
-        while (k < 4 && (p = next_tok(p, e, &ts, &tl))) { if (tl == 1 && ts[0] == '/') { k++; continue; } if (is_kw(ts, tl, "auto") || is_kw(ts, tl, "span")) continue; char b[12]; if (wu_isalpha(ts[0]) || ts[0] == '_') { nms[k] = wa_strndup(&a->c->d->ar, ts, tl); continue; } if (tl < sizeof b) { memcpy(b, ts, tl); b[tl] = 0; if (wu_isdigit(b[0]) || b[0] == '-') vals[k] = (int16_t)wu_atoi(b); } }
-        st->gs[1] = vals[0]; st->gs[0] = vals[1]; st->ge[1] = vals[2]; st->ge[0] = vals[3];
-        set_gnm(a, st, 2, nms[0]); set_gnm(a, st, 0, nms[1]); set_gnm(a, st, 3, nms[2]); set_gnm(a, st, 1, nms[3]); return; }   /* SOMA_347 */
+        /* SOMA_1008: fila / columna / fila final / columna final, cada una con todo lo que admite grid-row (span 2, nombres, calc()) */
+        const char *p = v, *e = v + vl, *q[4] = { 0, 0, 0, 0 }; uint32_t n[4] = { 0, 0, 0, 0 }; int k = 0, d = 0; q[0] = v;
+        for (; p < e; p++) { if (*p == '(') d++; else if (*p == ')') d--; else if (*p == '/' && !d && k < 3) { n[k] = (uint32_t)(p - q[k]); q[++k] = p + 1; } }
+        n[k] = (uint32_t)(e - q[k]);
+        if (!k) { const char *s1; uint32_t l1; if (next_tok(v, e, &s1, &l1) && !wu_isdigit(s1[0]) && s1[0] != '-' && !is_kw(s1, l1, "auto") && !is_kw(s1, l1, "span")) { st->garea = wa_strndup(&a->c->d->ar, s1, l1); return; } }
+        for (int i = 0; i < 2; i++) {                                    /* 0: filas (partes 0 y 2), 1: columnas (1 y 3) */
+            char t[200]; uint32_t m = 0; const char *n0 = 0, *n1 = 0; int j = 1 - i;
+            if (q[i] && n[i] < 90) { memcpy(t, q[i], n[i]); m = n[i]; } else { memcpy(t, "auto", 4); m = 4; }
+            if (q[i + 2] && n[i + 2] < 90) { t[m++] = '/'; memcpy(t + m, q[i + 2], n[i + 2]); m += n[i + 2]; }
+            grid_place(t, m, &st->gs[j], &st->ge[j], &st->gsp[j], &n0, &n1, &a->c->d->ar, &a->lc); set_gnm(a, st, j ? 2 : 0, n0); set_gnm(a, st, j ? 3 : 1, n1);
+        }
+        st->col_span = st->gsp[0] > 0 ? st->gsp[0] : 1; return; }
     case PR_GRID_TEMPLATE_AREAS: { struct wgx *g = gx_of(a, st); if (g) g->areas = is_kw(v, vl, "none") ? 0 : wa_strndup(&a->c->d->ar, v, vl); return; }
     case PR_JUSTIFY_ITEMS: case PR_JUSTIFY_SELF: case PR_PLACE_SELF: {
         const char *p = next_tok(v, v + vl, &ts, &tl); if (!p) return;
@@ -1296,15 +1331,15 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         else if (vl > 2 && vl < 24 && (wu_strieq(b + vl - 2, "em") || wu_strieq(b + vl - 2, "px")) && b[vl - 3] <= '9' && b[vl - 3] >= '0') {   /* -0.0125em: con todos sus decimales */
             const char *z = 0; f64 x = f64_parse(b, &z); if (z != b + vl - 2) return;
             x = f64_mul(x, f64_from_i64(1024 * (int64_t)(wu_lower(b[vl - 2]) == 'e' ? a->lc.font_px : WZ(1)))); int64_t m = f64_to_i64(f64_floor(f64_add(x, 0x3FE0000000000000ULL))); st->letter_sp = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
-        else if (calc_val(&c, b + vl, &a->lc, &q, 0) && !(q.scalar && q.sc)) { int64_t m = (q.px + q.pct * a->lc.font_px / 100) * 1024; m = (m + (m < 0 ? -500 : 500)) / 1000; st->letter_sp = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
+        else if (calc_val(&c, b + vl, &a->lc, &q, 0) && !(q.scalar && q.sc)) { int64_t m = (q.px + q.pct * a->lc.font_px / 100000) * 1024; m = (m + (m < 0 ? -500 : 500)) / 1000; st->letter_sp = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
         return; }
     case PR_WHITE_SPACE: st->white_space = is_kw(v, vl, "nowrap") ? WS_NOWRAP : is_kw(v, vl, "pre") ? WS_PRE : is_kw(v, vl, "pre-wrap") || is_kw(v, vl, "break-spaces") ? WS_PRE_WRAP : is_kw(v, vl, "pre-line") ? WS_PRE_LINE : WS_NORMAL; return;
     case PR_VERTICAL_ALIGN: if (vl && (wu_isdigit(*v) || *v == '-' || *v == '.' || *v == '+' || wu_startsi(v, "calc(")) && parse_len(v, vl, &a->lc, &l, 1) && l.kind == LK_VAL) { int px = l.px + (l.pct ? (int)((int64_t)wc_line_px(st) * l.pct / 10000) : 0); st->va_px = (int16_t)px; st->vertical_align = px ? VA_LARGO : VA_BASELINE; return; }
         st->vertical_align = is_kw(v, vl, "top") ? VA_TOP : is_kw(v, vl, "middle") ? VA_MIDDLE : is_kw(v, vl, "bottom") ? VA_BOTTOM : is_kw(v, vl, "sub") ? VA_SUB :
         is_kw(v, vl, "super") ? VA_SUPER : is_kw(v, vl, "text-top") ? VA_TEXT_TOP : is_kw(v, vl, "text-bottom") ? VA_TEXT_BOTTOM : VA_BASELINE; return;
     case PR_TEXT_OVERFLOW: st->text_overflow = is_kw(v, vl, "ellipsis"); return;
-    case PR_WORD_BREAK: st->word_break = is_kw(v, vl, "break-all") ? 1 : is_kw(v, vl, "break-word") ? 3 : st->word_break >= 2 ? st->word_break : 0; return;
-    case PR_OVERFLOW_WRAP: case PR_WORD_WRAP: st->word_break = st->word_break == 1 ? 1 : is_kw(v, vl, "break-word") ? 2 : is_kw(v, vl, "anywhere") ? 3 : 0; return;
+    case PR_WORD_BREAK: st->wb_css = is_kw(v, vl, "break-all") ? 1 : is_kw(v, vl, "keep-all") ? 2 : is_kw(v, vl, "break-word") ? 3 : 0; parte_pal(st); return;
+    case PR_OVERFLOW_WRAP: case PR_WORD_WRAP: st->ow_css = is_kw(v, vl, "break-word") ? 1 : is_kw(v, vl, "anywhere") ? 2 : 0; parte_pal(st); return;
     case PR_LIST_STYLE: case PR_LIST_STYLE_TYPE: case PR_LIST_STYLE_POSITION: {
         if (prop == PR_LIST_STYLE) { st->list_style = LS_DISC; st->list_inside = 0; }   /* SOMA_967: la abreviada repone lo que no dice ("list-style: outside") */
         const char *p = v, *e = v + vl;
@@ -2060,16 +2095,17 @@ static int parse_decls(struct wcss *c, const char *s, const char *e, struct wdec
 #include "web_media.inc"   /* SOMA_962_VISTA */
 #include "web_capasl.inc"   /* SOMA_966_HOJAS */
 
-static void add_import(struct wcss *c, const char *u, uint32_t n)
+static void add_import(struct wcss *c, const char *u, uint32_t n, const char *cola, uint32_t nc0)
 {
     if (c->nimp >= c->cimp) {
         int nc = c->cimp ? c->cimp * 2 : 8; char **ni = (char **)kmalloc(sizeof(char *) * (uint32_t)nc); if (!ni) return;
         if (c->imports) { memcpy(ni, c->imports, sizeof(char *) * (uint32_t)c->nimp); kfree(c->imports); }
         c->imports = ni; c->cimp = nc;
     }
-    char *g = (char *)wa_alloc(&c->d->ar, n + 3); if (!g) return;         /* SOMA_986: delante, de que hoja es */
-    g[0] = (char)c->amb_act; g[1] = (char)(c->amb_act >> 8); memcpy(g + 2, u, n); g[n + 2] = 0; c->imports[c->nimp++] = g + 2;
+    char *g = (char *)wa_alloc(&c->d->ar, n + nc0 + 4); if (!g) return;         /* SOMA_986: delante, de que hoja es */
+    g[0] = (char)c->amb_act; g[1] = (char)(c->amb_act >> 8); memcpy(g + 2, u, n); g[n + 2] = 0; memcpy(g + n + 3, cola, nc0); g[n + nc0 + 3] = 0; c->imports[c->nimp++] = g + 2;
 }
+const char *wc_mira_import(const struct wcss *c, int i) { return i >= 0 && c->imp_next + i < c->nimp ? c->imports[c->imp_next + i] : 0; }      /* los que faltan por traer; detras de la direccion y un cero, la cola */
 const char *wc_next_import(struct wcss *c)
 {
     c->trae_act = 0; if (c->imp_next >= c->nimp) return 0;
@@ -2144,8 +2180,9 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
     if (!fam[0] || !url) return;
     int fi = -1; for (int i = 0; i < c->nfam; i++) if (wu_strieq(c->fams[i], fam)) { fi = i; break; }
     if (fi < 0) { if (c->nfam >= WC_MAXFAM) return; fi = c->nfam++; wu_copy(c->fams[fi], fam, sizeof c->fams[fi]); }
+    for (int i = 0; i < c->nfont; i++) { struct wcfont *q = &c->fonts[i]; if (q->fam == fi && q->w0 == w0 && q->w1 == w1 && q->italic == it && !q->rango == !rg && wu_strlen(q->url) == urll && !memcmp(q->url, url, urll) && (!rg || (wu_strlen(q->rango) == rgl && !memcmp(q->rango, rg, rgl))) && q->amb && !wc_amb_viva(c, q->amb)) { q->amb = c->amb_act; return; } }   /* la misma hoja, leida otra vez */
     struct wcfont *f = &c->fonts[c->nfont++]; memset(f, 0, sizeof *f);
-    f->url = wa_strndup(&c->d->ar, url, urll); f->fam = (uint8_t)fi; f->w0 = (int16_t)w0; f->w1 = (int16_t)w1; f->italic = (uint8_t)it; f->latin = (uint8_t)latin; f->autow = (uint8_t)aw; f->rango = rg ? wa_strndup(&c->d->ar, rg, rgl) : 0; memset(c->fcache, 0, sizeof c->fcache);
+    f->url = wa_strndup(&c->d->ar, url, urll); f->fam = (uint8_t)fi; f->w0 = (int16_t)w0; f->w1 = (int16_t)w1; f->italic = (uint8_t)it; f->latin = (uint8_t)latin; f->autow = (uint8_t)aw; f->amb = c->amb_act; f->rango = rg ? wa_strndup(&c->d->ar, rg, rgl) : 0; memset(c->fcache, 0, sizeof c->fcache);
     if (!f->url) c->nfont--;
 }
 struct wcfont *wc_fonts(struct wcss *c, int *n) { if (n) *n = c ? c->nfont : 0; return c ? c->fonts : 0; }
@@ -2211,9 +2248,10 @@ static void font_resolve(struct wcss *c, struct wstyle *st)
     if (!st->wfam || !c->nfont) return;
     uint32_t k0 = (uint32_t)st->peso << 16 | (uint16_t)st->font_px, k1 = (uint32_t)(uint16_t)st->fancho << 16 | (uint32_t)st->fvar << 8 | (uint32_t)(st->italic ? 2 : 0) | st->fopt, h = ((k0 ^ k1 * 31u ^ st->wfam) * 2654435761u) >> 26;
     if (c->fcache[h].fam == st->wfam && c->fcache[h].k0 == k0 && c->fcache[h].k1 == k1) { st->wface = c->fcache[h].cara; if (st->wface) st->bold = c->fcache[h].neg; return; }
-    int best = -1, bs = 0x7FFFFFFF;
+    int best = -1, bs = 0x7FFFFFFF; const struct wambr *doc = c->ambs && c->amb_ord ? amb_en(c, c->d->root) : 0;
     for (int i = 0; i < c->nfont; i++) {
         struct wcfont *f = &c->fonts[i]; if (f->fam + 1 != st->wfam || f->state == 3) continue;
+        if (f->amb && doc && !(doc->b[f->amb >> 5] >> (f->amb & 31) & 1)) continue;      /* SOMA_1008: las de hojas del documento; las de un arbol sombra no cuentan, como en los navegadores (renfe.com) */
         int sc = ((f->italic != (st->italic ? 1 : 0)) ? 10000 : 0) + peso_lejos(st->peso, f->w0, f->w1);
         if (!f->latin) sc += 100000;
         if (sc <= bs) { bs = sc; best = i; }                              /* a igualdad, la ultima (la que manda en la hoja) */
@@ -2439,16 +2477,16 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                     if (wu_startsi(u, "url(")) { u += 4; while (wu_isspace(*u)) u++; char q = (*u == '"' || *u == '\'') ? *u++ : 0; us = u; while (u < pre_e && (q ? *u != q : (*u != ')' && !wu_isspace(*u)))) u++; ul = (uint32_t)(u - us); while (u < pre_e && *u != ')') u++; if (u < pre_e) u++; }
                     else if (*u == '"' || *u == '\'') { char q = *u++; us = u; while (u < pre_e && *u != q) u++; ul = (uint32_t)(u - us); if (u < pre_e) u++; }
                     else continue;
-                    int ok = 1; while (u < pre_e && wu_isspace(*u)) u++;
-                    if (pre_e - u >= 5 && wu_strnieq(u, "layer", 5)) { u += 5; if (u < pre_e && *u == '(') { const char *a = ++u; while (u < pre_e && *u != ')') u++; (void)capa_pon(c, a, (uint32_t)(u - a), c->capa_act); if (u < pre_e) u++; } while (u < pre_e && wu_isspace(*u)) u++; }
-                    if (u < pre_e) ok = wc_media(u, (uint32_t)(pre_e - u), c->vw, c->vh);
-                    if (ok && ul) add_import(c, us, ul);
+                    while (u < pre_e && wu_isspace(*u)) u++;
+                    while (pre_e > u && wu_isspace(pre_e[-1])) pre_e--;
+                    if (pre_e - u >= 6 && wu_strnieq(u, "layer(", 6)) { const char *a = u + 6, *z = a; while (z < pre_e && *z != ')') z++; (void)capa_pon(c, a, (uint32_t)(z - a), c->capa_act); }
+                    if (ul) add_import(c, us, ul, u, (uint32_t)(pre_e - u));      /* SOMA_1008: con lo que diga detras (capa, medio): se aplica al traerla */
                 }
                 continue;
             }
             const char *bs = p + 1, *be = skip_to_block_end(bs, e);
             p = be < e ? be + 1 : e;
-            if (depth > 4) continue;
+            if (depth > 9) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
                 parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq, 0), depth + 1);
             } else if (nl == 9 && wu_strnieq(ns, "container", 9)) {      /* SOMA_966_HOJAS */
@@ -2631,7 +2669,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->frasg = par->frasg; st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; st->fr_kern = par->fr_kern; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
     st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
-    st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
+    st->word_break = par->word_break; st->wb_css = par->wb_css; st->ow_css = par->ow_css; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */

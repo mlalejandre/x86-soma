@@ -3,7 +3,8 @@
 #include "web_dom.h"
 
 enum { LK_AUTO = 0, LK_VAL = 1, LK_NONE = 2, LK_FR = 3, LK_FIT = 4, LK_MINC = 5, LK_MAXC = 6, LK_FITC = 7 };   /* SOMA_181: LK_FIT (fit-content / max-content) y LK_MINC (min-content) solo en width */
-struct wlen { int32_t px; int32_t pct; uint8_t kind; uint16_t ex; };   /* pct en 1/100 % ; fr: px = fr*100 ; ex: SOMA_530_CSS (min/max/clamp) */
+struct wlen { int32_t px; int32_t pct; uint8_t kind, pf; uint16_t ex; };   /* SOMA_1008: pf: lo que le falta a pct, en 1/128 de 1/100 % (con el signo de pct) */
+           /* pct en 1/100 % ; fr: px = fr*100 ; ex: SOMA_530_CSS (min/max/clamp) */
 /* SOMA_530_CSS: min(), max() y clamp() que mezclan % con px no se pueden resolver al calcular el estilo (falta el ancho del
  * contenedor): px y pct quedan como aproximacion para quien no lo mire, y ex apunta a la expresion entera, que se evalua con la base
  * de verdad en la maquetacion (wc_expr_eval). */
@@ -86,7 +87,8 @@ struct wstyle {
     int16_t va_px;                /* SOMA_990: vertical-align en px (VA_LARGO): lo que sube */
     int16_t bw_e[4];              /* SOMA_989: border-width tal como se pidio (3 si no); border_w es 0 sin estilo */
     uint8_t border_style[4];      /* 0 none, 1 solid, 2 dashed, 3 dotted */
-    uint8_t border_collapse, text_overflow, word_break, bg_repeat, bg_size_mode, opacity;
+    uint8_t border_collapse, text_overflow, word_break, wb_css, ow_css,   /* SOMA_1008: word-break y overflow-wrap por separado; word_break: lo que sale de los dos */
+        bg_repeat, bg_size_mode, opacity;
     uint8_t grad_dir, has_grad, pointer, clearfix;
     uint8_t serif;                /* SOMA_347_NAVEGADOR_SERIF: font-family con serifa (heredado) */
     uint8_t wfam, wface;          /* SOMA_348_FUENTES_WEB: familia de @font-face (1..N, 0 = ninguna; heredada) y cara cargada que le toca (0 = aun no) */
@@ -190,7 +192,7 @@ int wc_subst_vars(const struct wvar *vars, const char *in, char *out, uint32_t m
  * want: la usa algun elemento (se pide). latin: su unicode-range cubre el latin basico (o no tiene). */
 #define WC_MAXFONT 400
 #define WC_MAXFAM  100
-struct wcfont { const char *url, *rango; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin, autow; };   /* SOMA_995: rango = unicode-range; autow = sin font-weight: el que traiga */
+struct wcfont { const char *url, *rango; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin, autow; uint16_t amb; };   /* SOMA_995: rango = unicode-range; autow = sin font-weight: el que traiga */
 extern int (*wc_rasgos)(const uint32_t *tag, const uint8_t *v, int n);   /* SOMA_996 */
 int wc_rango_tiene(const char *r, uint32_t cp);
 int wc_cara(struct wcss *c, const char *fam, int peso, int cursiva, int px);      /* + 0x100 = hay que engordarla; para lo que no tiene estilo (canvas) */
@@ -212,7 +214,7 @@ void wc_free(struct wcss *c);
 /* anade una hoja (origin 0 = UA, 1 = autor) */
 void wc_add_sheet(struct wcss *c, const char *css, uint32_t len, int origin);
 /* @import pendientes: devuelve la siguiente URL pendiente o NULL */
-const char *wc_next_import(struct wcss *c);
+const char *wc_next_import(struct wcss *c); const char *wc_mira_import(const struct wcss *c, int i);
 /* calcula el estilo de todo el arbol para un viewport */
 int  wc_media(const char *q, uint32_t n, int vw, int vh);        /* SOMA_962_VISTA: 1 si la consulta de medios se cumple */
 void wc_vista(struct wcss *c, int vw, int vh);                 /* tamano de la ventana antes de leer hojas (los @import con condicion) */
@@ -259,6 +261,8 @@ int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);
 int wc_line_px(const struct wstyle *s);
 extern int (*wc_lh_normal)(const struct wstyle *s);              /* SOMA_967: line-height: normal, de las medidas de la fuente (web_layout.c) */
+int wc_media(const char *s, uint32_t n, int vw, int vh);
+int wc_sizes(const char *s, int vw, int vh);
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */
 void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, char *o, uint32_t max)); int wc_fil_matriz(const struct wfiop *o, int32_t *m); const char *wc_mez_nom(int i);   /* SOMA_981 */
 void wc_amb_vacia(struct wcss *c); void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde); int wc_amb_viva(const struct wcss *c, uint32_t id); int wc_amb_muertas(struct wcss *c, int quita); void wc_amb_act(struct wcss *c, uint32_t id);   /* SOMA_986 (web_ambito.inc) */

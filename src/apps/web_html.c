@@ -761,7 +761,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             if (s->d->html) for (struct wattr *a = el->attrs; a; a = a->next) if (!wd_attr(s->d->html, a->name)) wd_set_attr(s->d, s->d->html, a->name, a->val);
             continue;
         }
-        if (tag == WT_HEAD) { if (!s->body_started) ensure_head(s); continue; }   /* SOMA_188: un <head> tras empezar el cuerpo se ignora */
+        if (tag == WT_HEAD) { if (!s->body_started && !s->d->head) { ensure_head(s); if (s->d->head) for (struct wattr *a = el->attrs; a; a = a->next) wd_set_attr(s->d, s->d->head, a->name, a->val); } continue; }   /* SOMA_1008: con sus atributos */   /* SOMA_188: un <head> tras empezar el cuerpo se ignora */
         if (tag == WT_BODY) {
             if (s->body_started && s->d->body) { for (struct wattr *a = el->attrs; a; a = a->next) if (!wd_attr(s->d->body, a->name)) wd_set_attr(s->d, s->d->body, a->name, a->val); continue; }
             ensure_body(s);

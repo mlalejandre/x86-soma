@@ -550,7 +550,7 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
         if (eatp(p, "*")) f->fl |= NF_GEN;   /* SOMA_183: generador */
         if (p->tok.type == TK_ID && !isp(p, "(")) { f->str = p->tok.str; next(p); }
     }
-    struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->name = f->str; fi->src = src0;
+    struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->name = f->str; fi->src = src0; fi->casa = p->rt->de_casa;
     struct jfc fc; begin_fn(p, &fc, fi, 0);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_inf = p->in_fn; p->in_fn = 1; int save_gen = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0;
     int cnt = 0; f->a = parse_params(p, &cnt); fi->nparams = cnt; declare_params(p, f->a);
@@ -563,7 +563,7 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
 }
 static struct jn *make_arrow(struct ps *p, struct jn *params, int cnt, int flags, struct jfc *fc, struct jfi *fi, const char *src0)
 {
-    struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = params; f->p = fi; fi->nparams = cnt; fi->src = src0;
+    struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = params; f->p = fi; fi->nparams = cnt; fi->src = src0; fi->casa = p->rt->de_casa;
     declare_params(p, params);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_gen = p->in_gen; p->in_gen = 0; struct jlx *sb = p->bcap, *lx = lx_nuevo(p); p->bcap = fc->top = fi->lx = lx;
     if (isp(p, "{")) { int ss = p->strict; if (!pz_apunta(p, fi, f->fl, src0)) { f->b = parse_fn_body(p); fi->strict = p->strict; } p->strict = ss; }
@@ -585,7 +585,7 @@ static struct jn *parse_class(struct ps *p, int is_decl)
         if (isid(p, "static")) { struct lstate ls; save(p, &ls); next(p); if (isp(p, "(") || isp(p, "=") || isp(p, ";") || isp(p, "}")) restore(p, &ls); else fl |= NF_STATIC; }
         if ((fl & NF_STATIC) && isp(p, "{")) {   /* SOMA_188: bloque estatico (ES2022): metodo sin parametros que se ejecuta con this = la clase */
             struct jn *f = mk(p, N_FUNC); f->fl = NF_METHOD;
-            struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->src = p->tok.start;
+            struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->src = p->tok.start; fi->casa = p->rt->de_casa;
             struct jfc fc; begin_fn(p, &fc, fi, 0);
             int sa = p->in_async, sf = p->in_fn, sg = p->in_gen; p->in_async = 0; p->in_fn = 1; p->in_gen = 0;
             struct jlx *sb = p->bcap, *lx = lx_nuevo(p); p->bcap = fc.top = fi->lx = lx;
@@ -615,7 +615,7 @@ static struct jn *parse_class(struct ps *p, int is_decl)
         if (!c->b) c->b = m; else tail->next = m; tail = m;
     }
     next(p); p->nfunc++; if (is_decl) { if (c->str) lex_pon(p, c->str, 1); else note_lex(p); }   /* SOMA_974: una clase cuenta como funcion: se queda con su ambito */
-    { struct jfi *cfi = (struct jfi *)pal(p, sizeof *cfi); cfi->src = csrc; cfi->srclen = (uint32_t)((p->prev_end > csrc ? p->prev_end : p->cur) - csrc); c->p = cfi; }   /* texto de la clase para toString */
+    { struct jfi *cfi = (struct jfi *)pal(p, sizeof *cfi); cfi->src = csrc; cfi->casa = p->rt->de_casa; cfi->srclen = (uint32_t)((p->prev_end > csrc ? p->prev_end : p->cur) - csrc); c->p = cfi; }   /* texto de la clase para toString */
     p->strict = cls_strict; return c;
 }
 static struct jn *parse_primary(struct ps *p)
@@ -638,7 +638,8 @@ static struct jn *parse_primary(struct ps *p)
             if (wu_streq(s, "this")) { next(p); return mk(p, N_THIS); }
             if (wu_streq(s, "import")) {   /* SOMA_188: import() dinamico en scripts clasicos e import.meta (fuera de modulos: objeto vacio) */
                 next(p);
-                if (isp(p, "(")) { n = mk(p, N_IDENT); n->str = js_intern_c(p->rt, "__dimpg"); return n; }
+                if (isp(p, "(")) { const char *de = js_fuente_nombre(p->rt, t.start); struct jn *c = mk(p, N_CALL);      /* SOMA_1008: __dimpg("de que script")(...) */
+                    c->a = mk(p, N_IDENT); c->a->str = js_intern_c(p->rt, "__dimpg"); c->b = mk(p, N_STR); c->b->str = js_intern_c(p->rt, de ? de : ""); return c; }
                 if (isp(p, ".")) { next(p); if (!(p->tok.type == TK_ID && wu_streq(p->tok.str->d, "meta"))) perr(p, "se esperaba import.meta"); next(p); n = mk(p, N_IDENT); n->str = js_intern_c(p->rt, "__metag"); return n; }
                 perr(p, "import solo puede usarse en modulos");
             }
@@ -987,6 +988,7 @@ static struct jn *analiza_todo(struct jrt *rt, const char *src, uint32_t len, in
 /* SOMA_973: con pereza si el script es grande; si no se entiende, otra vez sin ella (y con el error de siempre) */
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
 {
+    if (!js_fuente_nombre(rt, src) && wu_find(src, "import")) { const char *q = js_quien_llama(rt); if (q) { char u[256]; wu_copy(u, q, sizeof u); js_fuente_apunta(rt, src, len, u); } }   /* SOMA_1008: import() dentro de new Function(): desde el script que la hizo (Stencil: correos.es) */
     int n = 0; struct jn *r = analiza_todo(rt, src, len, err_line, errmsg, errmax, len >= PZ_MIN_SCRIPT, &n);
     return r || !n ? r : analiza_todo(rt, src, len, err_line, errmsg, errmax, 0, &n);
 }

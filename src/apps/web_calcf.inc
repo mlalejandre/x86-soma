@@ -2,7 +2,7 @@
  * acos(), atan(), atan2() y las constantes pi, e e infinity. Va dentro de web_css.c. Los valores, en milesimas, como todo calc(). */
 #include "web_f64.h"
 static int calc_val(const char **pp, const char *end, const struct lctx *cx, struct lin *o, int depth);
-static int64_t cf_v(const struct lin *a) { return a->scalar ? a->sc : a->px + a->pct * 8; }
+static int64_t cf_v(const struct lin *a) { return a->scalar ? a->sc : a->px + a->pct / 125; }
 static f64 cf_f(int64_t v) { return f64_div(f64_from_i64(v), f64_from_i64(1000)); }
 static int64_t cf_i(f64 v)
 {
@@ -42,7 +42,7 @@ static int calc_funcion(const char **pp, const char *end, const struct lctx *cx,
         else if (f == 2) { if (!y) return 0; r = x % y; }
         else if (f == 3) r = x < 0 ? -x : x;
         else { f64 t = F64_ZERO; for (int i = 0; i < k; i++) { f64 v = cf_f(cf_v(&a[i])); t = f64_add(t, f64_mul(v, v)); } r = cf_i(f64_sqrt(t)); }
-        if (a[0].scalar) { o->sc = r; o->ang = a[0].ang; } else { o->scalar = 0; if (a[0].pct && !a[0].px) o->pct = r / 8; else o->px = r; }
+        if (a[0].scalar) { o->sc = r; o->ang = a[0].ang; } else { o->scalar = 0; if (a[0].pct && !a[0].px) o->pct = r * 125; else o->px = r; }
         *pp = p; return 1;
     }
     f64 v = cf_f(x), t = F64_ZERO; int ang = 0;

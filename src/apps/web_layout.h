@@ -21,7 +21,7 @@ struct wbox {
     struct wnode *node; const struct wstyle *st;
     struct wbox *parent, *first, *last, *next;
     uint8_t kind, ctl, flags, tab_sub;
-    int32_t x, y, w, h;
+    int32_t x, y, w, h; uint8_t wq;      /* SOMA_1008: lo que le falta a w, en 1/64 (un ancho en %) */
     int32_t ml, mr, mt, mb, pl, pr, pt, pb, bl, br, bt, bb;
     int32_t baseline, imin, imax, rdx, rdy, mt_eff, mb_eff;
     uint8_t iok, top_abs, bot_abs, pad0;
@@ -30,7 +30,7 @@ struct wbox {
     struct wdeco *decos; int32_t ndecos;
     struct wbox *abs_cb, *abs_head, *abs_next;
     int32_t sx, sy;                      /* posicion estatica para absolutos */
-    int32_t list_n, colspan, rowspan, col, row;
+    int32_t list_n, colspan, rowspan, col, row; int32_t *pst[2]; int32_t npst[2];   /* SOMA_1008: las columnas y filas de una rejilla, en 1/64: getComputedStyle */
     int32_t *tcols; int32_t ncols;       /* tablas: anchos de columna */
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
     int32_t sch;                         /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */

@@ -135,12 +135,12 @@ int js_es_ctor(struct jrt *rt, jv v)                              /* SOMA_858: [
     jobj *f = v.u.o;
     for (int i = 0; i < 8 && (f->cls == JC_BOUND || f->cls == JC_PROXY); i++) { jv t = f->el[0]; if (t.t != JT_OBJ) return 0; f = t.u.o; }
     if (f->cls == JC_FUNC) { struct jn *nd = f->u.fn.node; return !(nd && (nd->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER | NF_ASYNC | NF_GEN)) && !(nd->fl & NF_CTOR)); }
-    if (f->cls == JC_NATIVE) return js_pos(f, rt->s_prototype) >= 0;
+    if (f->cls == JC_NATIVE) return f == rt->proxy_de || js_pos(f, rt->s_prototype) >= 0;
     return 0;
 }
 static jv obj_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    if (rt->new_target && rt->new_target->cls == JC_FUNC) return nt_object(rt, rt->p_object);
+    if (rt->new_target && rt->new_target != rt->cur_native) return nt_object(rt, rt->p_object);
     rt->new_target = 0;
     jv v = ARG(0); if (IS_NULLISH(v)) return jobjv(js_obj_new(rt, rt->p_object)); return jobjv(js_toobj(rt, v));
 }
@@ -273,10 +273,11 @@ static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case F_TOSTRING: {
         jobj *f = thisv.u.o;
+        int casa = f->cls == JC_FUNC && ((f->u.fn.cls && f->u.fn.cls->p && ((struct jfi *)f->u.fn.cls->p)->casa) || (f->u.fn.node && f->u.fn.node->p && ((struct jfi *)f->u.fn.node->p)->casa)); if (casa) goto nativa;
         if (f->cls == JC_FUNC && f->u.fn.cls && f->u.fn.cls->p) { struct jfi *ci = (struct jfi *)f->u.fn.cls->p; if (ci->src) return jstrv(js_str_new(rt, ci->src, ci->srclen)); }   /* SOMA 188B */
         if (f->cls == JC_FUNC && f->u.fn.node && f->u.fn.node->p) { struct jfi *fi = (struct jfi *)f->u.fn.node->p; if (fi->src) return jstrv(js_str_new(rt, fi->src, fi->srclen)); }
         if (f->cls == JC_FUNC && f->u.fn.cls) return jstrv(js_str_cstr(rt, "class { }"));
-        jv nm = js_get(rt, thisv, rt->s_name); char b[120]; wu_copy(b, "function ", sizeof b); uint32_t n = wu_strlen(b); if (nm.t == JT_STR) n += wu_copy(b + n, nm.u.s->d, sizeof b - n); wu_copy(b + n, "() { [native code] }", sizeof b - n); return jstrv(js_str_cstr(rt, b));
+nativa:; jv nm = js_get(rt, thisv, rt->s_name); char b[120]; wu_copy(b, "function ", sizeof b); uint32_t n = wu_strlen(b); if (nm.t == JT_STR) n += wu_copy(b + n, nm.u.s->d, sizeof b - n); wu_copy(b + n, "() { [native code] }", sizeof b - n); return jstrv(js_str_cstr(rt, b));
     }
     case F_HASINST: return jbool(js_instanceof(rt, ARG(0), thisv));
     }
