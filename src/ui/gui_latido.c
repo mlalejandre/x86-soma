@@ -28,10 +28,37 @@ uint32_t hz_lq_fallo[7];                                      /* SOMA_801: por q
 static uint32_t hz_lq_vwid[HER_MAX_WINDOWS], hz_lq_vver[HER_MAX_WINDOWS]; static int hz_lq_vn;
 static int hz_lq_zona_ok; static uint64_t hz_lq_zona_clave;     /* la firma del ultimo latido completo, antes de que este la cambie */
 static int hz_lq_vver_de(uint32_t wid, uint32_t *v) { for (int i = 0; i < hz_lq_vn; ++i) if (hz_lq_vwid[i] == wid) { *v = hz_lq_vver[i]; return 1; } return 0; }
+/* SOMA_1029_JUEGO_FLUIDO: la version con la que cuenta la ventana i en el latido.
+ * - Tapada del todo por otra opaca, lo que cambie dentro no se ve: siempre la misma (antes, un navegador trabajando detras de un juego
+ *   maximizado hacia recomponer el escritorio en cada latido, y no hay copia de su ventana: se dibujaba entera para nada).
+ * - El navegador a la vista pero detras (SOMA lo maneja, una pagina con animacion): como mucho 10 veces por segundo, y 2 con un juego delante.
+ *   Su reloj es suyo: nadie lo mira, y cada dibujo entero le costaba un cuadro o mas al juego, que se pinta en este mismo hilo. */
+static int hz_lq_cubierta(int i)
+{
+    const struct her_win_node *w = &her_windows[i];
+    if (hz_tapada_en_pila(i)) return 1;
+    for (int j = i + 1; j < her_num_windows; ++j) {
+        const struct her_win_node *q = &her_windows[j];
+        if (q->cajon || hz_tapada_en_pila(j) || (settings_opacity() < 100 && !(j == her_num_windows - 1 && settings_active_opaque()))) continue;
+        if (q->x <= w->x && q->y <= w->y && q->x + q->w >= w->x + w->w && q->y + q->h >= w->y + w->h) return 1;
+    }
+    return 0;
+}
+static uint32_t hz_lq_web_wid, hz_lq_web_ver; static uint64_t hz_lq_web_ms;
+static int hz_lq_ver(int i, uint32_t *v)
+{
+    const struct her_win_node *w = &her_windows[i];
+    if (i == her_num_windows - 1) return her_app_version(w->app, v);
+    if (hz_lq_cubierta(i)) { *v = 0; return 1; }
+    if (w->app != APP_WEB_BROWSER) return her_app_version(w->app, v);
+    uint64_t now = timer_get_uptime_ms(); uint32_t cada = current_app == APP_MEGADRIVE && md_app_sincro() ? 500u : 100u;
+    if (hz_lq_web_wid != w->wid || now - hz_lq_web_ms >= cada) { if (!her_app_version(w->app, &hz_lq_web_ver)) return 0; hz_lq_web_wid = w->wid; hz_lq_web_ms = now; }
+    *v = hz_lq_web_ver; return 1;
+}
 static void hz_lq_vguarda(void)
 {
     hz_lq_vn = 0;
-    for (int i = 0; i < her_num_windows && hz_lq_vn < HER_MAX_WINDOWS; ++i) { uint32_t v; if (her_app_version(her_windows[i].app, &v)) { hz_lq_vwid[hz_lq_vn] = her_windows[i].wid; hz_lq_vver[hz_lq_vn] = v; hz_lq_vn++; } }
+    for (int i = 0; i < her_num_windows && hz_lq_vn < HER_MAX_WINDOWS; ++i) { uint32_t v; if (hz_lq_ver(i, &v)) { hz_lq_vwid[hz_lq_vn] = her_windows[i].wid; hz_lq_vver[hz_lq_vn] = v; hz_lq_vn++; } }
 }
 static uint64_t hz_lq_mezcla(uint64_t h, uint64_t v)
 {
@@ -91,7 +118,7 @@ static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, 
         uint32_t v;
         /* SOMA_552_NAVEGADOR_QUIETO: el navegador tiene version pero no copia de su ventana (seria de varios MiB): en los latidos
          * completos se sigue dibujando entero, y en los de solo la barra no hace falta */
-        if (w->cajon || (!her_bc_app_ok(w->app) && w->app != APP_WEB_BROWSER) || !her_app_version(w->app, &v)) { hz_lq_porque = w->cajon ? "un cajon de la barra" : gui_app_title((int)w->app); return 0; }   /* SOMA_801: el motivo, para escritorio latido */
+        if (w->cajon || (!her_bc_app_ok(w->app) && w->app != APP_WEB_BROWSER && !(i < her_num_windows - 1 && hz_lq_cubierta(i))) || !hz_lq_ver(i, &v)) { hz_lq_porque = w->cajon ? "un cajon de la barra" : gui_app_title((int)w->app); return 0; }   /* SOMA_801: el motivo, para escritorio latido */
         if (sust == 1 && w->wid == sust_wid) v = sust_ver;  /* SOMA_801_LATIDO_JUSTO */
         if (sust == 2 && !hz_lq_vver_de(w->wid, &v)) { hz_lq_porque = "ventana nueva"; return 0; }   /* SOMA_807: todas con su version de entonces */
         h = hz_lq_mezcla(h, (uint64_t)w->app << 32 | w->wid);
@@ -165,7 +192,7 @@ static int hz_lq_zona(uint64_t now, int32_t *zx, int32_t *zy, int32_t *zw, int32
     int32_t x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1; int n = 0;
     for (int i = 0; i < her_num_windows; ++i) {
         const struct her_win_node *w = &her_windows[i]; uint32_t v, va;
-        if (hz_tapada_en_pila(i) || !her_app_version(w->app, &v) || !hz_lq_vver_de(w->wid, &va) || v == va) continue;
+        if (hz_tapada_en_pila(i) || !hz_lq_ver(i, &v) || !hz_lq_vver_de(w->wid, &va) || v == va) continue;
         if ((int32_t)w->x < x0) x0 = (int32_t)w->x;
         if ((int32_t)w->y < y0) y0 = (int32_t)w->y;
         if ((int32_t)(w->x + w->w) > x1) x1 = (int32_t)(w->x + w->w);
@@ -185,7 +212,7 @@ static void hz_lq_ventana_al_dia(uint32_t wid)
     for (i = 0; i < her_num_windows; ++i) if (her_windows[i].wid == wid) break;
     if (i >= her_num_windows || !hz_lq_valida) return;
     for (int q = 0; q < hz_lq_vn; ++q) if (hz_lq_vwid[q] == wid) j = q;
-    uint32_t v; if (j < 0 || !her_app_version(her_windows[i].app, &v)) return;
+    uint32_t v; if (j < 0 || !hz_lq_ver(i, &v)) return;
     uint32_t va = hz_lq_vver[j];
     if (!hz_lq_firma_(&k, timer_get_uptime_ms(), 2, 0, 0) || k != hz_lq_clave_ant) return;   /* antes estaba al dia con las de entonces */
     hz_lq_vver[j] = v;

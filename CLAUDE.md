@@ -742,6 +742,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1028** en el intérprete de JavaScript, el ámbito de una llamada o un bloque se libera al acabar (`scope_suelta`) si `capt` es 0. Quien
   guarde un `struct scope *` en algo que viva más que la llamada tiene que llamar a `scope_capta`. Los cambios de velocidad se miden con
   `tools/banco_web/velocidad.py` (graba, mide, compara).  <!-- SOMA_1028_AMBITOS -->
+- **1029** la versión con la que cuenta una ventana en el latido se pide con `hz_lq_ver(i, &v)` (gui_latido.c), no con
+  `her_app_version`: la que está tapada no cuenta, y el navegador de detrás va limitado. No hay copia de la ventana del navegador, así que
+  cada cambio de versión suyo es dibujarla entera en el núcleo 0.  <!-- SOMA_1029_JUEGO_FLUIDO -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

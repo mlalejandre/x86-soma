@@ -12,7 +12,7 @@ int her_borde_on = 1;                                   /* escritorio borde on|o
 static int her_borde_ocupada(const struct her_win_node *w)
 {
     switch (w->app) {
-    case APP_WEB_BROWSER:    return browser_loading();
+    case APP_WEB_BROWSER:    return browser_loading() && !(current_app == APP_MEGADRIVE && md_app_sincro());   /* SOMA_1029_JUEGO_FLUIDO: jugando, sin destello detras (30 volcados por segundo) */
     case APP_TERMINAL_SHELL: return tbg_state == 1 && w->term_slot == tbg_ui_slot();
     case APP_AGENT_CHAT:     return her_agent_busy;
     case APP_PARTITURA:      return partitura_gui_ocupada();

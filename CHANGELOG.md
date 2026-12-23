@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1029_JUEGO_FLUIDO -->
+### Se puede jugar mientras el navegador trabaja detrás (1029)
+- Con una página animada detrás de un juego, el escritorio dibujaba el navegador entero hasta diez veces por segundo en el mismo hilo que pinta el juego, y le quitaba cuadros. Ahora, jugando, dos veces por segundo; y si el juego lo tapa del todo, ninguna.
+- Medido en QEMU con el mismo juego y la misma página: de 28 a 41 cuadros por segundo, los mismos que sin navegador en esa medida.
+- Con cualquier otra ventana delante, el navegador de detrás se repinta como mucho diez veces por segundo. Nada cambia cuando está delante.
+- Detalle: `docs/PARCHE_1029_JUEGO_FLUIDO.md`.
+
 <!-- SOMA_1028_AMBITOS -->
 ### El JavaScript de las webs gasta un 15 % menos de procesador al cargar (1028)
 - Más de la mitad de la memoria que reservaba el JavaScript de una web (60 % en la portada de la BBC) eran las variables de llamadas ya acabadas, que esperaban a la recogida. Ahora vuelven al acabar la llamada o el bloque, salvo si alguna función se las ha quedado.
