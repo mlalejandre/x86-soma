@@ -52,6 +52,10 @@ rc, inf = sc.analiza(fuga_osc, 12, 96, 24); check(rc == 1 and "fuga" in inf, "un
 # mitad y sube cuatro al final) tampoco es fuga con las 20 rondas de la CI; una fuga de 120 KiB por ronda si
 larga = serie([20000 * K] * 10 + [22000 * K, 22000 * K, 26400 * K, 26400 * K, 22000 * K, 22000 * K, 26400 * K, 26400 * K, 26400 * K, 26400 * K], [1600] * 20)
 rc, inf = sc.analiza(larga, 20, 96, 24); check(rc == 0, "una cache que se queda cuatro rondas al final no es fuga")
+# SOMA_1017: medidas de verdad (23-12-2026): la cache se queda las siete ultimas rondas; y las mismas con una fuga encima
+real = [59809, 55450, 59822, 55450, 59822, 61257, 56496, 60868, 60868, 60868, 60868, 60868, 56496] + [60868] * 7
+rc, inf = sc.analiza(serie([v * K for v in real], [1623] * 20), 20, 96, 24); check(rc == 0, "una cache que se queda hasta el final no es fuga")
+rc, inf = sc.analiza(serie([(v + 120 * i) * K for i, v in enumerate(real)], [1623] * 20), 20, 96, 24); check(rc == 1 and "fuga" in inf, "la misma con una fuga de 120 KiB por ronda: fuga")
 fuga20 = serie([20000 * K + r * 120 * K for r in range(20)], [1600] * 20)
 rc, inf = sc.analiza(fuga20, 20, 96, 24); check(rc == 1 and "fuga" in inf, "120 KiB por ronda en 20 rondas: fuga")
 def con_marca(ronda):

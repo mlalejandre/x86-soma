@@ -128,10 +128,14 @@ def analiza(texto: str, rondas: int, fuga_kib: float, fuga_bloques: float, dur: 
     w = max(2, (rondas - mitad) // 2)
     suelo = lambda a, b: (min(m[0] for m in medidas[a:b]), min(m[1] for m in medidas[a:b]))
     base, fin, n = suelo(mitad, mitad + w), suelo(rondas - w, rondas), rondas - w - mitad
-    kib = (fin[0] - base[0]) / 1024.0 / n
-    blq = (fin[1] - base[1]) / n
-    lineas = [f"SOAK x86_64: {rondas} rondas en {dur:.0f} s | usado {base[0] // 1024} -> {fin[0] // 1024} KiB ({kib:+.1f} KiB/ronda) | "
-              f"bloques {base[1]} -> {fin[1]} ({blq:+.1f}/ronda) | integridad {'OK' if not malas else 'MAL en ' + str(malas)}"]
+    # SOMA_1017_SUELO_Y_TECHO: esa cache llega a quedarse siete rondas seguidas, hasta la ultima: el minimo del final la llevaba dentro
+    # y el del principio no. Una fuga sube a la vez el minimo y el maximo; una cache que va y viene, solo uno de los dos: cuenta el menor.
+    techo = lambda a, b: (max(m[0] for m in medidas[a:b]), max(m[1] for m in medidas[a:b]))
+    tbase, tfin = techo(mitad, mitad + w), techo(rondas - w, rondas)
+    kib = min(fin[0] - base[0], tfin[0] - tbase[0]) / 1024.0 / n
+    blq = min(fin[1] - base[1], tfin[1] - tbase[1]) / n
+    lineas = [f"SOAK x86_64: {rondas} rondas en {dur:.0f} s | usado {base[0] // 1024}..{tbase[0] // 1024} -> {fin[0] // 1024}..{tfin[0] // 1024} KiB ({kib:+.1f} KiB/ronda) | "
+              f"bloques {base[1]}..{tbase[1]} -> {fin[1]}..{tfin[1]} ({blq:+.1f}/ronda) | integridad {'OK' if not malas else 'MAL en ' + str(malas)}"]
     for i, h in enumerate(medidas):
         lineas.append(f"  ronda {i:2d}: usado {h[0] // 1024:7d} KiB  bloques {h[1]:6d}  integridad {h[2]}")
     if malas or errores_orden:

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-830 documentos.
+831 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1017 | [la prueba de uso prolongado ya no confunde una caché del navegador con una fuga de memoria](PARCHE_1017_PRUEBALARGA.md) |
 | 1016 | [el navegador gasta mucha menos pila al colocar imágenes, y un documento sin estilos ya no falla](PARCHE_1016_PILA.md) |
 | 1015 | [la prueba de resistencia del JavaScript vuelve a compilar](PARCHE_1015_FUZZJS.md) |
 | 1014 | [las pruebas de JavaScript vuelven a pasar todas: tipos de letra sin pantalla y degradado exacto](PARCHE_1014_PRUEBASJS.md) |

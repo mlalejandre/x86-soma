@@ -703,6 +703,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   webs, pasar también `make pruebas-js`.  <!-- SOMA_1014_PRUEBASJS -->
 - **1015** si cambia la firma de una función de `web_js.h`, buscar también quién la usa en `tests/` (`fuzz_js_200.c` se
   compila aparte, sin el sistema).  <!-- SOMA_1015_FUZZJS -->
+- **1017** `tools/soak_check.py` mira lo que suben a la vez el mínimo y el máximo de la segunda mitad y cuenta el menor. Una
+  fuga sube los dos; una caché que se reserva y se suelta, solo uno.  <!-- SOMA_1017_PRUEBALARGA -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

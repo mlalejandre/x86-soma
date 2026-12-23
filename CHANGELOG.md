@@ -5,7 +5,14 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1016_PILA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1017_PRUEBALARGA -->
+### La prueba de uso prolongado ya no confunde una caché del navegador con una fuga de memoria (1017)
+- **El fallo**: el navegador guarda unos 4,4 MiB que va soltando y volviendo a coger. Si se quedaban hasta el final de la prueba, esta avisaba de una fuga que no había, y GitHub salía en rojo por azar.
+- **Sigue detectando fugas**: la misma serie de medidas con una fuga añadida de 120 KiB por ronda se marca como fallo, igual que antes.
+- **Cómo se ha comprobado**: 18 casos de la prueba, dos de ellos nuevos con las medidas reales, y pasadas completas de 20 rondas en QEMU sin fallo.
+- Detalle: `docs/PARCHE_1017_PRUEBALARGA.md`.
+
+<!-- SOMA_1016_PILA -->
 ### El navegador gasta mucha menos pila al colocar imágenes, y un documento sin estilos ya no falla (1016)
 - **El fallo**: en la prueba que abre una web con el navegador dentro del núcleo, el hilo se quedaba sin pila y el sistema se paraba. Medir una imagen gastaba más de 24 KiB de los 60 que tiene ese hilo.
 - **A quién afecta**: al uso normal, no; el navegador trabaja en su propio proceso, con 2 MiB. Sí a las comprobaciones de GitHub y al navegador de reserva dentro del núcleo.
