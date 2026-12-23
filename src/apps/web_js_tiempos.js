@@ -29,7 +29,7 @@
   doc.addEventListener('readystatechange', function () { if (doc.readyState == 'interactive' && !nav.domInteractive) nav.domInteractive = now(); if (doc.readyState == 'complete' && !nav.domComplete) nav.domComplete = now(); });
   doc.addEventListener('DOMContentLoaded', function () { if (!nav.domInteractive) nav.domInteractive = now(); nav.domContentLoadedEventStart = now(); });
   g.addEventListener('DOMContentLoaded', function () { nav.domContentLoadedEventEnd = now(); });
-  g.addEventListener('load', function (e) { if (nav.loadEventStart || (e.target !== doc && e.target !== g)) return; nav.loadEventStart = now(); g.setTimeout(function () { nav.loadEventEnd = nav.duration = now(); avisa(nav); }, 0); });
+  g.addEventListener('load', function (e) { if (nav.loadEventStart || (e.target !== doc && e.target !== g)) return; nav.loadEventStart = now(); setTimeout(function () { nav.loadEventEnd = nav.duration = now(); avisa(nav); }, 0); });
 
   // --- las peticiones y el pintado
   function tipo(c, u) { return c == 'fetch' || c == 'xmlhttprequest' ? c : /^image\//.test(c) ? 'img' : /css/.test(c) ? 'link' : /javascript|ecmascript/.test(c) ? 'script' : /font/.test(c) || /\.woff2?(\?|$)/.test(u) ? 'css' : /^(audio|video)\//.test(c) ? 'video' : /html/.test(c) ? 'iframe' : 'other'; }
@@ -58,7 +58,7 @@
   var primera = function (e) {
     if (!e.isTrusted) return; if (e.type != 'pointermove') toca = 1; if (e.type == 'scroll') return;
     ['pointerdown', 'mousedown', 'keydown', 'click'].forEach(function (t) { g.removeEventListener(t, primera, true); }); var t = now(), s = e.timeStamp, q = e.target;
-    g.setTimeout(function () { var f = now(); mete(haz(Ent, e.type, 'first-input', s, Math.max(8, Math.round((f - s) / 8) * 8), { processingStart: t, processingEnd: f, cancelable: e.cancelable, target: q, interactionId: 1 })); }, 0);
+    setTimeout(function () { var f = now(); mete(haz(Ent, e.type, 'first-input', s, Math.max(8, Math.round((f - s) / 8) * 8), { processingStart: t, processingEnd: f, cancelable: e.cancelable, target: q, interactionId: 1 })); }, 0);
   };
   ['pointerdown', 'mousedown', 'keydown', 'click'].forEach(function (t) { g.addEventListener(t, primera, true); });
 
@@ -68,7 +68,7 @@
   function avisa(e) { O.forEach(function (o) { if (o._t.has(e.entryType)) { o._q.push(e); reparte(); } }); }
   function reparte() {
     if (pend) return; pend = 1;
-    g.setTimeout(function () { pend = 0; O.forEach(function (o) { if (!o._q.length) return; var l = Object.create(PerformanceObserverEntryList.prototype); hide(l, '_l', o.takeRecords().sort(orden)); try { o._f.call(o, l, o, { droppedEntriesCount: 0 }); } catch (x) { g.reportError ? g.reportError(x) : console.error(x); } }); }, 0);
+    setTimeout(function () { pend = 0; O.forEach(function (o) { if (!o._q.length) return; var l = Object.create(PerformanceObserverEntryList.prototype); hide(l, '_l', o.takeRecords().sort(orden)); try { o._f.call(o, l, o, { droppedEntriesCount: 0 }); } catch (x) { g.reportError ? g.reportError(x) : console.error(x); } }); }, 0);
   }
   class PerformanceObserver {
     constructor(f) { if (typeof f != 'function') throw new TypeError("Failed to construct 'PerformanceObserver': parameter 1 is not of type 'Function'."); hide(this, '_f', f); hide(this, '_t', new Set()); hide(this, '_q', []); }

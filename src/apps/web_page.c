@@ -20,7 +20,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #include "web_tipo.h"   /* SOMA_289_VISOR */
 #include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 
-#define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/605.1.15"
+#define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15"
 #define WP_MAX_HTML (3u << 20)
 #define WP_MAX_RES (2u << 20)
 /* SOMA_842_SCRIPTS_GRANDES: un script (y lo que pide fetch/XHR) puede ser mucho mayor que una hoja de estilo: el modulo base de YouTube
@@ -1087,7 +1087,7 @@ static void dl_img_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 10000; rq.max_body = 8u << 20; rq.want_binary = 1; rq.accept = img_accept347();
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 10000; rq.max_body = 8u << 20; rq.want_binary = 1; rq.accept = img_accept347(); rq.sec_dest = "image";
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     if (j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300 && !j->rs.via_gateway && wu_startsi(j->url, "http://") &&
         img_needs_gateway((const uint8_t *)j->rs.body, j->rs.len)) {                    /* como la carga en sincrono: WebP/AVIF por la pasarela */
@@ -1104,7 +1104,7 @@ static void dl_font_job(void *arg)
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
     rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 15000; rq.max_body = WFF_MAX_IN; rq.want_binary = 1;
-    rq.accept = "font/woff2,font/woff,font/ttf,application/font-woff;q=0.9,*/*;q=0.5";
+    rq.accept = "font/woff2,font/woff,font/ttf,application/font-woff;q=0.9,*/*;q=0.5"; rq.sec_dest = "font";
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -1234,7 +1234,7 @@ static void dl_script_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.sec_dest = "script"; rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -1458,7 +1458,7 @@ static void css_job_fn(void *arg)
 {
     struct cssjob *j = (struct cssjob *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_CSS;   /* como fetch_sheet */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_CSS; rq.sec_dest = "style"; rq.accept = "text/css,*/*;q=0.1";   /* como fetch_sheet */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -2100,7 +2100,14 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     int pw = n->parent && (n->parent->flags & WNF_INDOC) && n->parent->box ? n->parent->box->w : -1;
     if (prop[0] == '-' && prop[1] == '-') return wc_custom_prop(s, prop, out, max);
     if (wu_streq(prop, "inline-size")) prop = "width"; else if (wu_streq(prop, "block-size")) prop = "height";
-    if (wu_streq(prop, "width") || wu_streq(prop, "height")) { int w = wu_streq(prop, "width"); if (n->box && (n->flags & WNF_INDOC)) fmt_px(w ? n->box->w : n->box->h, out, max); else wu_copy(out, "auto", max); return 0; }
+    if (wu_streq(prop, "width") || wu_streq(prop, "height")) {
+        /* SOMA_1009: la medida del contenido (con box-sizing: border-box, la de la caja); sin caja, lo que diga el estilo. jQuery y muchas mas parten de aqui */
+        int w = wu_streq(prop, "width"); const struct wlen *l = w ? &s->width : &s->height; const struct wbox *b = n->box && (n->flags & WNF_INDOC) ? n->box : 0;
+        if (b && !(s->display == D_INLINE && b->kind == 0 && !s->floating && s->position != P_ABSOLUTE && s->position != P_FIXED)) { int v = w ? b->w : b->h; if (!s->box_sizing) v -= w ? b->pl + b->pr + b->bl + b->br : b->pt + b->pb + b->bt + b->bb; fmt_px(v < 0 ? 0 : v, out, max); }
+        else if (l->kind == LK_VAL && s->display != D_INLINE) { if (l->pct && !l->px) { uint32_t k = (uint32_t)wu_itoa(l->pct / 100, out); int f = l->pct % 100; if (f) { out[k++] = '.'; out[k++] = (char)('0' + f / 10); if (f % 10) out[k++] = (char)('0' + f % 10); } out[k++] = '%'; out[k] = 0; } else fmt_px(l->px, out, max); }
+        else wu_copy(out, l->kind == LK_MINC ? "min-content" : "auto", max);
+        return 0;
+    }
     if (wu_streq(prop, "top") || wu_streq(prop, "right") || wu_streq(prop, "bottom") || wu_streq(prop, "left")) {
         int i = side188(prop); const struct wlen *l = i == 0 ? &s->top : i == 1 ? &s->right : i == 2 ? &s->bottom : &s->left;
         fmt_len188(l, (i & 1) ? pw : -1, "auto", out, max); return 0; }
@@ -2212,11 +2219,9 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
 {
     struct wpage *p = (struct wpage *)ud; ensure_layout(p);
     const struct wstyle *s = n ? n->st : 0; if (!s) return -1;
-    struct wbox *nbox = (n->flags & WNF_INDOC) ? n->box : 0;   /* SOMA_188: nodos fuera del documento no tienen caja valida */
     static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table", "inline-grid" };
     static const char *POS[] = { "static", "relative", "absolute", "fixed", "sticky" };
     static const char *TA[] = { "start", "left", "right", "center", "justify", "end", "-webkit-left", "-webkit-center", "-webkit-right" };
-    int bw = nbox ? nbox->w : 0, bh = nbox ? nbox->h : 0;
     if (n->type == WN_ELEM && wc_svp_calculado(n, prop, out, max)) return 0;   /* SOMA_987 */
     if (wu_streq(prop, "display")) {
         int d = s->display; const struct wnode *q = n->parent; while (q && q->type == WN_ELEM && q->st && q->st->display == D_CONTENTS) q = q->parent;
@@ -2230,8 +2235,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "float")) wu_copy(out, s->floating == FL_LEFT ? "left" : s->floating == FL_RIGHT ? "right" : "none", max);
     else if (wu_streq(prop, "color")) fmt_color(s->color, out, max);
     else if (wu_streq(prop, "background-color")) fmt_color(s->bg_color, out, max);
-    else if (wu_streq(prop, "width")) { if (nbox) fmt_px(bw, out, max); else wu_copy(out, "auto", max); }
-    else if (wu_streq(prop, "height")) { if (nbox) fmt_px(bh, out, max); else wu_copy(out, "auto", max); }
+    else if (wu_streq(prop, "width") || wu_streq(prop, "height")) return host_computed188(p, n, s, prop, out, max);
     else if (wu_streq(prop, "font-size")) fmt_px(s->font_px, out, max);
     else if (wu_streq(prop, "font-weight")) { char t[16]; t[wu_itoa(s->peso, t)] = 0; wu_copy(out, t, max); }
     else if (wu_streq(prop, "font-variation-settings")) fvar_txt(wc_fvar(p->css, s), out, max, 0);

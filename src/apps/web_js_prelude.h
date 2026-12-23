@@ -1537,7 +1537,7 @@ const char WEB_PRELUDE[] =
 "      throw new TypeError('Failed to resolve module specifier \"' + spec + '\"');\n"
 "    };\n"
 "    var mkns = function () { var ns = Object.create(null); try { Object.defineProperty(ns, Symbol.toStringTag, { value: 'Module' }); } catch (e) {} return ns; };\n"
-"    var later = function (f) { return new Promise(function (res, rej) { g.queueMicrotask(function () { try { res(f()); } catch (e) { rej(e); } }); }); };\n"
+"    var later = function (f) { return new Promise(function (res, rej) { queueMicrotask(function () { try { res(f()); } catch (e) { rej(e); } }); }); };\n"
 "    var ev = g.__evalNombre || function (s) { return (0, eval)(s); };\n"
 "    var compile = function (src, url) {\n"
 "      try { return ev(g.__modTransform(src, false), url); }\n"

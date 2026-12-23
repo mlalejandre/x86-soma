@@ -66,7 +66,7 @@ static const char WEB_MAS[] =
 "  }\n"
 "\n"
 "  if (!D.startViewTransition) { class ViewTransition { constructor(p) { hide(this, '_p', p); } get updateCallbackDone() { return this._p; } get ready() { return this._p.then(function () {}); } get finished() { return this._p.then(function () {}); } skipTransition() {} } nombre(ViewTransition, 'ViewTransition');\n"
-"    hide(g.Document.prototype, 'startViewTransition', function startViewTransition(f) { if (f && typeof f == 'object') f = f.update; return new ViewTransition(new Promise(function (s) { g.requestAnimationFrame(s); }).then(function () { return f && f(); })); }); }\n"
+"    hide(g.Document.prototype, 'startViewTransition', function startViewTransition(f) { if (f && typeof f == 'object') f = f.update; return new ViewTransition(new Promise(function (s) { requestAnimationFrame(s); }).then(function () { return f && f(); })); }); }\n"
 "\n"
 "  class ClipboardItem { constructor(o) { if (!o || !Object.keys(o).length) throw new TypeError(\"Failed to construct 'ClipboardItem': Empty dictionary argument\"); hide(this, '_o', o); } get types() { return Object.keys(this._o); } get presentationStyle() { return 'unspecified'; } getType(t) { var o = this._o; return t in o ? Promise.resolve(o[t]).then(function (v) { return typeof v == 'string' ? new g.Blob([v], { type: t }) : v; }) : Promise.reject(DE(\"The type was not found\", 'NotFoundError')); } static supports(t) { return /^text\\/(plain|html)$/.test(t); } }\n"
 "  nombre(ClipboardItem, 'ClipboardItem'); var cb = N.clipboard;\n"

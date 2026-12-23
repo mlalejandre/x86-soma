@@ -249,7 +249,7 @@ static void pistas(struct wpis *t, int nt, struct writ *it, int n, int eje, int 
                 if (nmax) { sb = 0; for (int i = c0; i < c0 + cs; i++) sb += t[i].base; f = it[q].z[0] - sb - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (t[i].mn.kind == LK_MAXC) t[i].base += (int)(f / nmax); }
                 for (int i = c0; i < c0 + cs; i++) if (t[i].lim < t[i].base) t[i].lim = t[i].base;
             }
-            if (nx) {                                                          /* topes */
+            if (nx && !nfr) {                                                  /* topes. SOMA_1009: si cruza una fr, lo que falte es cosa de la fr */
                 sl = 0; for (int i = c0; i < c0 + cs; i++) sl += t[i].lim;
                 int todo_min = 1; for (int i = c0; i < c0 + cs; i++) if (t[i].inf && t[i].mx.kind != LK_MINC) todo_min = 0;
                 int64_t f = (todo_min ? it[q].a[1] : it[q].z[0]) - sl - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (!pis_fijo(&t[i].mx, cabe) && t[i].mx.kind != LK_FR && (todo_min || t[i].mx.kind != LK_MINC)) { int nn = 0; for (int j = c0; j < c0 + cs; j++) nn += !pis_fijo(&t[j].mx, cabe) && t[j].mx.kind != LK_FR && (todo_min || t[j].mx.kind != LK_MINC); int v = t[i].lim + (int)(f / nn); if (t[i].mx.kind == LK_FITC) { int m = Q6(lenv(&(struct wlen){ .px = t[i].mx.px, .pct = t[i].mx.pct, .pf = t[i].mx.pf, .kind = LK_VAL }, wmax(cabe, 0), 0)); if (v > m) v = wmax(t[i].base, m); } t[i].lim = v; }
@@ -293,6 +293,8 @@ static int linea_de(const struct wstyle *s, int eje, const char *nom, int fin, c
     struct wstyle t; struct wgx x; memset(&x, 0, sizeof x); x.areas = s->gx ? s->gx->areas : 0; if (eje) x.rnames = g ? g->nom : 0; else x.cnames = g ? g->nom : 0; t.gx = &x;
     return grid_line_named(&t, nom, eje, fin, ar, na, g && g->rep_n ? g->rep_at : -1, g ? g->rep_n : 0, rep_k);
 }
+/* 6.6: el minimo automatico de lo que cruza varias pistas es cero si alguna es fr (SOMA_1009) */
+static int cruza_fr(const struct wpis *t, int c0, int cs, int nt) { if (cs < 2) return 0; for (int i = c0; i < c0 + cs && i < nt; i++) if (t[i].mx.kind == LK_FR) return 1; return 0; }
 static uint64_t mas_c(int c0, int cs) { return (cs >= 64 ? ~0ull : (1ull << cs) - 1) << c0; }
 struct wrej { struct wpis *col, *fil; int nc, nf; struct writ *it; int n; };
 /* coloca los elementos (8.5) y monta las pistas. cw < 0: para saber cuanto pide */
@@ -360,7 +362,7 @@ static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej
         for (int i = s->gt[0]->rep_at; i < s->gt[0]->rep_at + kc * s->gt[0]->rep_n && i < nc; i++) { int u = 0; for (int q = 0; q < n; q++) if (it[q].c0 <= i && i < it[q].c0 + it[q].cs) u = 1; if (!u) { memset(&R->col[i], 0, sizeof R->col[i]); R->col[i].mn.kind = R->col[i].mx.kind = LK_VAL; R->col[i].inf = 2; } }
     }
     R->nc = nc; R->nf = nf; R->n = n;
-    for (int i = 0; i < n; i++) { struct wbox *c = it[i].b; intrinsic(L, c); int a, z; outer_mm(c, &a, &z); const struct wstyle *cs = estilo(c); it[i].z[0] = Q6(z); it[i].a[1] = Q6(a); int m = a; if (recorta(c) || (cs && cs->min_w.kind == LK_VAL && cs->min_w_hay)) m = wmin(a, hextra(c) + hmargin(c) + (cs && cs->min_w.kind == LK_VAL && !cs->min_w.pct ? wmax(0, cs->min_w.px - (cs->box_sizing ? hextra(c) : 0)) : 0)); if (cs && cs->width.kind == LK_VAL && !cs->width.pct) m = a; it[i].a[0] = Q6(m); }
+    for (int i = 0; i < n; i++) { struct wbox *c = it[i].b; intrinsic(L, c); int a, z; outer_mm(c, &a, &z); const struct wstyle *cs = estilo(c); it[i].z[0] = Q6(z); it[i].a[1] = Q6(a); int m = a; if (recorta(c) || cruza_fr(R->col, it[i].c0, it[i].cs, nc) || (cs && cs->min_w.kind == LK_VAL && cs->min_w_hay)) m = wmin(a, hextra(c) + hmargin(c) + (cs && cs->min_w.kind == LK_VAL && !cs->min_w.pct ? wmax(0, cs->min_w.px - (cs->box_sizing ? hextra(c) : 0)) : 0)); if (cs && cs->width.kind == LK_VAL && !cs->width.pct) m = a; it[i].a[0] = Q6(m); }
     return 1;
 }
 static void pst_guarda(struct wlay *L, struct wbox *b, int k, const struct wpis *t, int n) { if (n > 200) n = 200; if (b->npst[k] < n) b->pst[k] = (int32_t *)wa_alloc(&L->ar, sizeof(int32_t) * (uint32_t)n); b->npst[k] = b->pst[k] ? n : 0; for (int i = 0; i < b->npst[k]; i++) b->pst[k][i] = (int32_t)t[i].base; }
@@ -393,7 +395,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         c->w = wclamp(w, mn, mx) + relh(c); c->flags |= BF_BFC; int fuera = an - c->w - c->ml - c->mr;
         if ((c->mauto & 3) && fuera > 0) { if ((c->mauto & 3) == 3) c->ml += fuera / 2; else if (c->mauto & 1) c->ml += fuera; fuera = 0; }
         c->x = left + x0 + c->ml + (c->mauto & 3 ? 0 : js == 2 ? fuera : js == 3 ? fuera / 2 : 0);
-        int h = mide(L, c, an, -1); R.it[q].a[0] = R.it[q].a[1] = R.it[q].z[0] = Q6(h + c->mt + c->mb); if ((recorta(c) || (cs && cs->min_h.kind == LK_VAL && cs->min_h_hay)) && c->kind != BK_REPL) { int m0, m1; lim_v(c, -1, &m0, &m1); R.it[q].a[0] = altof >= 0 ? R.it[q].a[1] : Q6(m0 + relv(c) + c->mt + c->mb); }
+        int h = mide(L, c, an, -1); R.it[q].a[0] = R.it[q].a[1] = R.it[q].z[0] = Q6(h + c->mt + c->mb); if ((recorta(c) || cruza_fr(R.fil, R.it[q].r0, R.it[q].rs, R.nf) || (cs && cs->min_h.kind == LK_VAL && cs->min_h_hay)) && c->kind != BK_REPL) { int m0, m1; lim_v(c, -1, &m0, &m1); R.it[q].a[0] = altof >= 0 ? R.it[q].a[1] : Q6(m0 + relv(c) + c->mt + c->mb); }
     }
     int estira = !s->ac_hay, ch = cbh; pistas(R.fil, R.nf, R.it, R.n, 1, cbh, gr, estira, 0); int64_t t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base;
     int nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); if (cbh < 0) { ch = wclamp(nat, minh, maxh); if (ch != nat) { pistas(R.fil, R.nf, R.it, R.n, 1, ch, gr, estira, 0); t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base; nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); } }

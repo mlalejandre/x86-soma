@@ -639,6 +639,12 @@ static int cab_tiene(const char *c, const char *n)                      /* SOMA_
     while (c && *c) { if (wu_strnieq(c, n, l)) return 1; while (*c && *c != '\n') c++; if (*c) c++; }
     return 0;
 }
+static const char *sec_sitio(const char *de, const char *a)
+{
+    char x[160], y[160]; wn_url_origin(de, x, sizeof x); wn_url_origin(a, y, sizeof y); if (web_mismo_origen(x, y)) return "same-origin";
+    if (!web_url_host(de, x, sizeof x) || !web_url_host(a, y, sizeof y)) return "cross-site";
+    return wn_mismo_sitio(x, y) ? "same-site" : "cross-site";
+}
 static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *method, int use_body, struct hop *H, int *via_gw, char *cookie)
 {
     if (soma151_is_cancelled(rq->cancel)) return -13;
@@ -684,7 +690,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     wb_add(&req, method); wb_add(&req, " "); wb_add(&req, path); wb_add(&req, " HTTP/1.1\r\n");
     char hostv[160]; if (gateway) wu_copy(hostv, "10.0.2.2", sizeof hostv); else { wu_copy(hostv, u.host, sizeof hostv); if (u.port != (direct_tls ? 443 : 80)) { uint32_t n = wu_strlen(hostv); hostv[n++] = ':'; wu_itoa(u.port, hostv + n); } }
     append_hdr(&req, "Host", hostv);
-    append_hdr(&req, "User-Agent", "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/605.1.15");
+    append_hdr(&req, "User-Agent", "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15");
     if (!cab_tiene(rq->cab_pagina, "accept:")) append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
     if (!cab_tiene(rq->cab_pagina, "accept-language:")) append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
@@ -698,7 +704,13 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     if (rq->origen_doc && *rq->origen_doc) {                              /* SOMA_960_FETCH: Origin en lo que no es GET o va a otro origen */
         char oh[160]; wn_url_origin(url, oh, sizeof oh); int otro = !web_mismo_origen(rq->origen_doc, oh);
         if (otro || !(wu_streq(method, "GET") || wu_streq(method, "HEAD"))) append_hdr(&req, gateway && !legacy ? "X-Soma-Origin" : "Origin", rq->origen_doc);
-        if (rq->sec_modo && !gateway) { append_hdr(&req, "Sec-Fetch-Site", otro ? "cross-site" : "same-origin"); append_hdr(&req, "Sec-Fetch-Mode", rq->sec_modo); append_hdr(&req, "Sec-Fetch-Dest", rq->sec_dest ? rq->sec_dest : "empty"); }
+        if (rq->sec_modo && !gateway) { append_hdr(&req, "Sec-Fetch-Site", sec_sitio(rq->origen_doc, url)); append_hdr(&req, "Sec-Fetch-Mode", rq->sec_modo); append_hdr(&req, "Sec-Fetch-Dest", rq->sec_dest ? rq->sec_dest : "empty"); }
+    }
+    if (!rq->sec_modo && !gateway && direct_tls && (rq->top_level || rq->sec_dest)) {      /* SOMA_1009: como todos los navegadores: para que es lo que se pide. Hay webs que sin ello contestan con un error */
+        int nav = rq->top_level || wu_streq(rq->sec_dest, "iframe");
+        append_hdr(&req, "Sec-Fetch-Site", rq->referer && *rq->referer ? sec_sitio(rq->referer, url) : "none");
+        append_hdr(&req, "Sec-Fetch-Mode", nav ? "navigate" : wu_streq(rq->sec_dest, "font") ? "cors" : "no-cors"); append_hdr(&req, "Sec-Fetch-Dest", rq->sec_dest ? rq->sec_dest : "document");
+        if (nav) append_hdr(&req, "Upgrade-Insecure-Requests", "1");
     }
     if (rq->cab_pagina && !gateway) wb_add(&req, rq->cab_pagina);
     if (gateway && !legacy) {

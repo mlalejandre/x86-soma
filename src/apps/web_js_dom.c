@@ -1820,6 +1820,10 @@ void js_dom_init(struct jrt *rt)
         if (js_is_callable(mo)) d->mo148_cb = mo.u.o;
         (void)js_delete(rt, rt->global, Kc(rt, "__soma148MutationNotify"));
     }
+    {   jobj *L = js_obj_new(rt, 0), *G = rt->global;                /* SOMA_1009 */
+        for (uint32_t k = 0; k < G->np; k++) { struct jprop pv, *q; jstr *nm = G->fo->t->k[k]; if (!nm || nm->d[0] == '_' || (uint8_t)nm->d[0] > 127 || !(q = js_ve(G, nm, &pv)) || (q->flags & JP_ACC)) continue;
+            if (js_is_callable(q->val) || wu_streq(nm->d, "JSON") || wu_streq(nm->d, "Math") || wu_streq(nm->d, "Reflect")) js_def(rt, L, nm, q->val, 0); }
+        js_def(rt, G, js_intern_c(rt, "\377\376limpio"), jobjv(L), 0); rt->limpio = L; }
     rt->de_casa = 0;
     if (!ok) { jstr *m = js_tostr(rt, js_get(rt, r, rt->s_message)); char b[300]; wu_copy(b, "prelude: ", sizeof b); wu_copy(b + 9, m->d, sizeof b - 9); js_log(rt, 2, b); }
 }

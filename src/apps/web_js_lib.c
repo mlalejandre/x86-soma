@@ -279,7 +279,7 @@ static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (f->cls == JC_FUNC && f->u.fn.cls) return jstrv(js_str_cstr(rt, "class { }"));
 nativa:; jv nm = js_get(rt, thisv, rt->s_name); char b[120]; wu_copy(b, "function ", sizeof b); uint32_t n = wu_strlen(b); if (nm.t == JT_STR) n += wu_copy(b + n, nm.u.s->d, sizeof b - n); wu_copy(b + n, "() { [native code] }", sizeof b - n); return jstrv(js_str_cstr(rt, b));
     }
-    case F_HASINST: return jbool(js_instanceof(rt, ARG(0), thisv));
+    case F_HASINST: return jbool(js_is_callable(thisv) && js_instancia(rt, ARG(0), thisv));
     }
     return jundef();
 }
@@ -675,7 +675,7 @@ void js_lib_init(struct jrt *rt)
         }
     }
     js_method(rt, rt->p_function, "call", func_proto, 1, F_CALL); js_method(rt, rt->p_function, "apply", func_proto, 2, F_APPLY); js_method(rt, rt->p_function, "bind", func_proto, 1, F_BIND);
-    js_method(rt, rt->p_function, "toString", func_proto, 0, F_TOSTRING); js_def(rt, rt->p_function, js_intern_c(rt, "\377\376hasInstance"), jobjv(js_native(rt, "[Symbol.hasInstance]", func_proto, 1, F_HASINST)), 0);
+    js_method(rt, rt->p_function, "toString", func_proto, 0, F_TOSTRING); rt->s_hasinst = js_intern_c(rt, "\377\376hasInstance"); rt->f_hasinst = js_native(rt, "[Symbol.hasInstance]", func_proto, 1, F_HASINST); js_def(rt, rt->p_function, rt->s_hasinst, jobjv(rt->f_hasinst), 0);
     /* Error */
     jobj *ec = 0;
     for (int k = 0; k < 7; k++) {

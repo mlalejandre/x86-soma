@@ -18,6 +18,16 @@ static int calc_funcion(const char **pp, const char *end, const struct lctx *cx,
     static const char *const NOM[] = { "round", "mod", "rem", "abs", "sign", "sqrt", "pow", "hypot", "exp", "log", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pi", "e", "infinity" };
     const char *p = *pp, *s = p; while (p < end && (wu_isalpha(*p) || wu_isdigit(*p))) p++;
     uint32_t n = (uint32_t)(p - s); int f = -1; for (int i = 0; i < 20; i++) if (wu_strlen(NOM[i]) == n && wu_strnieq(s, NOM[i], n)) f = i;
+    if (n == 3 && wu_strnieq(s, "env", 3) && p < end && *p == '(') {      /* SOMA_1009: env(safe-area-inset-top, 20px): los margenes de un movil con muesca, aqui cero; las que no hay, lo que traigan detras */
+        p++; while (p < end && wu_isspace(*p)) p++;
+        const char *a = p; while (p < end && *p != ',' && *p != ')') p++;
+        int hay = (p - a > 9 && wu_strnieq(a, "safe-area", 9)) || (p - a > 14 && wu_strnieq(a, "keyboard-inset", 14)); struct lin r; memset(&r, 0, sizeof r); memset(o, 0, sizeof *o);
+        if (p < end && *p == ',') { p++; if (hay) { int d = 0; while (p < end && (d || *p != ')')) { if (*p == '(') d++; else if (*p == ')') d--; p++; } } else if (!calc_val(&p, end, cx, &r, depth + 1)) return 0; }
+        else if (!hay) return 0;
+        while (p < end && wu_isspace(*p)) p++;
+        if (p < end) { if (*p != ')') return 0; p++; }
+        *o = r; *pp = p; return 1;
+    }
     if (f < 0) return 0;
     memset(o, 0, sizeof *o); o->scalar = 1;
     if (f >= 17) { o->sc = f == 17 ? 3142 : f == 18 ? 2718 : 1000000000000LL; *pp = p; return 1; }

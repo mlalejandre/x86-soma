@@ -55,7 +55,7 @@ struct jobj {
     jv *el; uint32_t alen, acap;                         /* array / map entries / args */
     union {
         struct { struct jn *node; struct scope *env; jobj *home; jv bthis; struct jn *cls; } fn;
-        struct { jnative f; } nat;
+        struct { jnative f; int lee; } nat;      /* lee: SOMA_1009: 1 lee una propiedad, 2 la escribe: la misma funcion, segun traiga argumento */
         struct { void *p; int kind; uint32_t gen; } host;   /* gen: SOMA_971, listas vivas del documento */
         struct { f64 t; } date;
         struct { uint32_t *h; struct jhueco *cam; uint32_t hcap, hcount, huecos; } map;   /* SOMA 189: indice de claves de Map/Set (hcount = entradas indexadas; ~0 = rehacer) */
@@ -139,6 +139,7 @@ struct jrt {
     jobj *global; struct scope *gscope;
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
+    jobj *limpio;                                             /* SOMA_1009: las funciones del navegador tal como eran antes de los scripts de la pagina: las que usa su propio JavaScript */
     uint8_t de_casa;                                          /* SOMA_1008: lo que se analiza ahora es del navegador (web_js_*.js): sus funciones se presentan como [native code] */
     jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;
@@ -157,7 +158,7 @@ struct jrt {
      * cada llamada (los modulos se evaluan con eval y todos salian con el nombre del primer script) */
     const char *fsrc[JS_TRAZA]; struct { const char *a, *b; char nom[256]; } fte[JS_FUENTES]; uint32_t nfte;   /* SOMA_188: nombres de las funciones activas y linea de la llamada (Error.stack) */
     jobj *eval_fn; jstr *s_eval188;   /* SOMA_188: eval nativo (para reconocer el eval directo) */
-    jobj *proxy_de; char srcname188[256];             /* SOMA_188: copia del nombre del script en curso (cur_src apuntaba a la pila de quien llamaba) */
+    jobj *proxy_de, *f_hasinst; jstr *s_hasinst; char srcname188[256];             /* SOMA_188: copia del nombre del script en curso (cur_src apuntaba a la pila de quien llamaba) */
 #ifdef WJS_DEBUG_COL
     int cur_col;
 #endif
@@ -343,6 +344,7 @@ void  js_throw(struct jrt *rt, jv exc) __attribute__((noreturn));
 void  js_throw_err(struct jrt *rt, int kind, const char *fmt, ...) __attribute__((noreturn));
 enum { E_ERROR = 0, E_TYPE, E_REFERENCE, E_RANGE, E_SYNTAX, E_EVAL, E_URI };
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b);   /* SOMA_188 */
+int js_instancia(struct jrt *rt, jv v, jv ctor);
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg);
 int   js_instanceof(struct jrt *rt, jv v, jv ctor);
 /* iteracion */

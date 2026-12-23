@@ -6,7 +6,7 @@ static const char WEB_RATON[] =
 "  var met = function (o, m) { for (var k in m) Object.defineProperty(o, k, { value: m[k], writable: true, configurable: true, enumerable: false }); };\n"
 "  var get = function (o, k, f) { Object.defineProperty(o, k, { get: f, set: function (v) { Object.defineProperty(this, k, { value: v, writable: true, configurable: true, enumerable: true }); }, configurable: true, enumerable: true }); };\n"
 "  met(EP, {\n"
-"    setPointerCapture: function setPointerCapture(id) { if (+id !== 1) throw new g.DOMException('No active pointer with the given id is found.', 'NotFoundError'); if (!this.isConnected) throw new g.DOMException('InvalidStateError', 'InvalidStateError'); if (quien === this) return; quien = this; CAP(this); var yo = this; g.queueMicrotask(function () { yo.dispatchEvent(new g.PointerEvent('gotpointercapture', { bubbles: true, composed: true, pointerId: 1 })); }); },\n"
+"    setPointerCapture: function setPointerCapture(id) { if (+id !== 1) throw new g.DOMException('No active pointer with the given id is found.', 'NotFoundError'); if (!this.isConnected) throw new g.DOMException('InvalidStateError', 'InvalidStateError'); if (quien === this) return; quien = this; CAP(this); var yo = this; queueMicrotask(function () { yo.dispatchEvent(new g.PointerEvent('gotpointercapture', { bubbles: true, composed: true, pointerId: 1 })); }); },\n"
 "    releasePointerCapture: function releasePointerCapture(id) { if (quien !== this) return; quien = null; CAP(null); this.dispatchEvent(new g.PointerEvent('lostpointercapture', { bubbles: true, composed: true })); },\n"
 "    hasPointerCapture: function hasPointerCapture(id) { return +id === 1 && quien === this; }\n"
 "  });\n"

@@ -83,7 +83,7 @@
   // ------------------------------------------------------------ <details>: toggle, y name para que solo haya uno abierto
   var TE = g.ToggleEvent, pend = new Map();
   hide(g, '__alterna', function (d, si) {
-    if (pend.has(d)) { pend.get(d).a = si; } else { var o = { v: !si, a: si }; pend.set(d, o); g.setTimeout(function () { pend.delete(d); d.dispatchEvent(new TE('toggle', { oldState: o.v ? 'open' : 'closed', newState: o.a ? 'open' : 'closed' })); }, 0); }
+    if (pend.has(d)) { pend.get(d).a = si; } else { var o = { v: !si, a: si }; pend.set(d, o); setTimeout(function () { pend.delete(d); d.dispatchEvent(new TE('toggle', { oldState: o.v ? 'open' : 'closed', newState: o.a ? 'open' : 'closed' })); }, 0); }
     var n = si && d.getAttribute('name'); if (n) { var r = d.getRootNode(); if (r.querySelectorAll) r.querySelectorAll('details[open]').forEach(function (x) { if (x !== d && x.getAttribute('name') == n) x.removeAttribute('open'); }); }
   });
 
@@ -91,7 +91,7 @@
   // Los modales van encima de todo (F2_MODAL, web_orden.inc), lo de fuera no recibe ni clics ni foco, Escape los cierra y el foco vuelve a donde estaba.
   var D = P('HTMLDialogElement'); if (D) {
     var nombre = 'HTMLDialogElement', mal = function (f, m) { throw new g.DOMException("Failed to execute '" + f + "' on '" + nombre + "': " + m, 'InvalidStateError'); }, modales = [];
-    var avisa = function (d, si) { var o = si ? 'closed' : 'open', n = si ? 'open' : 'closed'; var t = { o: d.__tg ? d.__tg.o : o, n: n }; hide(d, '__tg', t); g.setTimeout(function () { if (d.__tg !== t) return; hide(d, '__tg', null); if (TE) d.dispatchEvent(new TE('toggle', { oldState: t.o, newState: t.n })); }, 0); };
+    var avisa = function (d, si) { var o = si ? 'closed' : 'open', n = si ? 'open' : 'closed'; var t = { o: d.__tg ? d.__tg.o : o, n: n }; hide(d, '__tg', t); setTimeout(function () { if (d.__tg !== t) return; hide(d, '__tg', null); if (TE) d.dispatchEvent(new TE('toggle', { oldState: t.o, newState: t.n })); }, 0); };
     Object.defineProperty(D, '__tg', { value: null, writable: true, configurable: true }); Object.defineProperty(D, '__rv', { value: '', writable: true, configurable: true });
     acc(D, 'open', function () { return this.hasAttribute('open'); }, function (v) { if (v) this.setAttribute('open', ''); else this.removeAttribute('open'); });
     acc(D, 'returnValue', function () { return this.__rv; }, function (v) { hide(this, '__rv', String(v)); });
@@ -112,7 +112,7 @@
       if (!d.open) return; if (TE) d.dispatchEvent(new TE('beforetoggle', { oldState: 'open', newState: 'closed' })); if (!d.open) return;
       d.removeAttribute('open'); var era = C(d, 3, 16); C(d, 3, 16, false); modales = modales.filter(function (x) { return x !== d; }); if (v !== U) hide(d, '__rv', String(v));
       var a = d.__antes; hide(d, '__antes', null); if (a && a !== doc.body && a.isConnected && (era || d.contains(doc.activeElement))) a.focus({ preventScroll: true });
-      g.setTimeout(function () { d.dispatchEvent(new g.Event('close')); }, 0); avisa(d, false);
+      setTimeout(function () { d.dispatchEvent(new g.Event('close')); }, 0); avisa(d, false);
     };
     var pide = function (d, v) { if (d.open && d.dispatchEvent(new g.Event('cancel', { cancelable: true }))) cierra(d, v); };
     pon(D, { show: function show() { abre(this, false, 'show'); }, showModal: function showModal() { abre(this, true, 'showModal'); }, close: function close(v) { cierra(this, v); }, requestClose: function requestClose(v) { pide(this, v); } });
@@ -123,7 +123,7 @@
     g.addEventListener('click', function (e) {
       if (e.defaultPrevented) return; doc.querySelectorAll('dialog[open][closedby=any i]').forEach(function (d) { var r = d.getBoundingClientRect(), t = e.composedPath()[0]; if (!d.contains(t) || (t === d && (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom))) if (d !== recien) pide(d); }); recien = null;
     });
-    var recien = null, sm = D.showModal; pon(D, { showModal: function showModal() { sm.call(this); recien = this; g.setTimeout(function () { recien = null; }, 0); } });
+    var recien = null, sm = D.showModal; pon(D, { showModal: function showModal() { sm.call(this); recien = this; setTimeout(function () { recien = null; }, 0); } });
     g.addEventListener('submit', function (e) { var f = e.target, b = e.submitter, m = (b && b.getAttribute('formmethod')) || (f.getAttribute && f.getAttribute('method')) || ''; if (e.defaultPrevented || m.toLowerCase() != 'dialog') return; e.preventDefault(); var d = f.closest('dialog'); if (d) cierra(d, b && b.hasAttribute('value') ? b.value : U); });
   }
 })(this);

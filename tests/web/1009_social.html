@@ -1,0 +1,36 @@
+<!doctype html><html lang="es"><head data-p="si"><meta charset="utf-8"><title>1009</title><script src="comun.js"></script>
+<style>:root{--b:env(safe-area-inset-right)}body{margin:0;font:16px/20px Arial}.f{position:fixed;width:10px;height:10px}.r{gap:8px;width:900px;height:400px;padding:8px;grid-template:"ar ar ar""ca ca ca""iz ce de"1fr"pi pi pi"/auto 1fr;display:grid}.cw{padding:10px;border:1px solid;height:50px}</style></head>
+<body><i class="f" id="e1" style="right:max(30px,var(--b))"></i><i class="f" id="e2" style="right:env(noexiste, 7px)"></i><i class="f" id="e3" style="right:calc(10px + env(safe-area-inset-bottom, 20px))"></i>
+<div style="width:1000px"><div class="cw" id="c1"></div><div class="cw" id="c2" style="box-sizing:border-box;width:50%"></div><div class="cw" id="c3" style="display:none;width:33.5%"></div></div>
+<div id="rj"></div><svg width="110" height="110" id="sv"><path id="lo" d="M71 54a600 600 0 0 1 2.853-4.869 700 700 0 0 1 3.202 5.416L20 90Z"/></svg><div id="d" class="c"></div>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+A('nativos sueltos', function () {
+  function D(p, k) { while (p && !Object.getOwnPropertyDescriptor(p, k)) p = Object.getPrototypeOf(p); return Object.getOwnPropertyDescriptor(p, k); }
+  var d = $('d'); IG('leer no escribe', ['id', 'className', 'title', 'tabIndex'].map(function (k) { return D(d, k).get.call(d, 'zz'); }), ['d', 'c', '', -1]); IG('sigue igual', [d.id, d.className, d.title], ['d', 'c', '']);
+  IG('nombres', [D(d, 'id').get.name, D(d, 'id').set.name, D(new Map(), 'size').get.name], ['get id', 'set id', 'get size']);
+});
+A('instanceof a medida', function () {
+  function N() {} Object.defineProperty(N, Symbol.hasInstance, { value: function (x) { return x === 5; } }); IG('funcion', [5 instanceof N, 6 instanceof N, new N() instanceof N], [true, false, false]);
+  class B { static [Symbol.hasInstance](x) { return x == 7; } } IG('clase', [7 instanceof B, new B() instanceof B], [true, false]);
+});
+A('env() y medidas', function () {
+  IG('env', ['e1', 'e2', 'e3'].map(function (i) { return Math.round(document.documentElement.clientWidth - $(i).getBoundingClientRect().right); }), [30, 7, 10]);
+  IG('ancho y alto calculados', ['c1', 'c2', 'c3'].map(function (i) { var c = getComputedStyle($(i)); return c.width + ' ' + c.height; }), ['978px 50px', '500px 50px', '33.5% 50px']);
+});
+A('rejilla con areas pegadas', function () {
+  var A = '<div style="grid-area:iz;width:200px">b</div><div style="grid-area:ce">d</div><div style="grid-area:de;width:32px">e</div>';
+  function v(x) { var d = document.createElement('div'); d.className = 'r'; d.innerHTML = A + x; $('rj').append(d); return [].map.call(d.children, function (e) { return Math.round(e.getBoundingClientRect().width); }); }
+  IG('de lado a lado', v('<div style="grid-area:pi">p</div>'), [200, 652, 32, 900]);
+  IG('cruza la fr y no la ensancha', v('<div style="grid-row:ce;grid-column:iz / de"><div style="width:1184px">x</div></div>'), [200, 652, 32, 900]);
+  IG('ni las de los lados', v('<div style="grid-row:ce;grid-column:iz / de;overflow:hidden"><div style="width:1184px">x</div></div>'), [200, 652, 32, 900]);
+});
+A('arco de radio enorme', async function () {
+  var c = document.createElement('canvas'); c.width = c.height = 110; var x = c.getContext('2d'); x.fill(new Path2D($('lo').getAttribute('d'))); var p = x.getImageData(0, 0, 110, 110).data, n = 0; for (var i = 3; i < p.length; i += 4) n += p[i] > 128; T('un triangulo, no un circulo: ' + n, n > 100 && n < 400);
+});
+A('la pagina cambia lo suyo y el navegador sigue', async function () {
+  var S = setTimeout, P = Promise, J = JSON, M = Map, o = []; window.setTimeout = function () { return 1; }; window.JSON = { parse: function () { throw 1; }, stringify: function () { throw 2; } }; window.Map = null;
+  requestIdleCallback(function () { o.push('ric'); }); new ResizeObserver(function () { o.push('ro'); }).observe($('d')); structuredClone(new Date()); fetch('comun.js').then(function () { o.push('fetch'); }); $('d').animate([{ opacity: 0 }, { opacity: 1 }], 30).finished.then(function () { o.push('an'); });
+  await new P(function (r) { S(r, 500); }); window.setTimeout = S; window.JSON = J; window.Map = M; IG('todo llega', [...new Set(o)].sort(), ['an', 'fetch', 'ric', 'ro']);
+});
+</script></body></html>

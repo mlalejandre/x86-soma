@@ -678,6 +678,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pesado, en funciones aparte (`APARTE`). Un `N_MEMBER` guarda en `p` y `num` dónde estaba la propiedad (`ic_get`, `ic_put`);
   no usar esos campos para otra cosa. Para probar cortes de red: `BANCO_CORTA=12`. Nada del prelude debe recorrer el documento
   entero en JavaScript.  <!-- SOMA_1007_FLUIDO -->
+- **1009** el JavaScript del propio navegador (web_js_prelude.h y web_js_*.js) usa los globales limpios (`rt->limpio`): si una
+  web cambia `setTimeout` o `Promise`, lo nuestro no se entera; por eso ahí se escribe `setTimeout(...)`, nunca
+  `g.setTimeout(...)`. Un nativo que hace de getter o de setter lleva su marca (`u.nat.lee`). Las peticiones llevan
+  `Sec-Fetch-*` (`sec_sitio` en web_net.c); si se añade un tipo de recurso, que diga su `sec_dest`. En una rejilla, lo que
+  cruza una pista `fr` no ensancha las demás (`cruza_fr`).  <!-- SOMA_1009_SOCIAL -->
 - **1008** las direcciones `data:` largas circulan por dentro con un nombre corto (`larga_pon`, `larga_ve` en web_page.c);
   quien reciba una dirección y quiera el contenido, con `larga_ve`. La imagen de un `<img>` es `wl_img_src(n)` (la elige
   `elige_img`: `srcset`, `<picture>`); nunca se cambia su `src`. Un ancho en `%` guarda sus decimales en `pf` y `wq`. Los

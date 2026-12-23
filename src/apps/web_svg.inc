@@ -403,6 +403,8 @@ static void sv_cubic(struct svg *S, fx res, fx x0, fx y0, fx x1, fx y1, fx x2, f
     }
 }
 static int sv_circ_n(fx r_user, fx res) { fx rpx = fxmul(r_user, res) / FX1; int n = 7 * (int)sv_isqrt((uint64_t)(rpx < 0 ? 0 : rpx)) + 10; return n > 400 ? 400 : n; }
+/* a / b con 30 bits, |a / b| hasta 64 (mas, se satura); sin dividir en 128 bits, que el proceso de imagenes no tiene con que */
+static int64_t sv_raz(fx a, fx b) { int neg = a < 0; if (neg) a = -a; while (b >= (fx)1 << 32) { a >>= 1; b >>= 1; } if (a / b >= 64) return neg ? -(65ll << 30) : 65ll << 30; int64_t q = (a / b) * (1ll << 30) + (a % b) * (1ll << 30) / b; return neg ? -q : q; }
 /* arco eliptico de (x1,y1) a (x2,y2) */
 static void sv_arc(struct svg *S, fx res, fx x1, fx y1, fx rx, fx ry, fx phi, int fa, int fs, fx x2, fx y2)
 {
@@ -412,12 +414,18 @@ static void sv_arc(struct svg *S, fx res, fx x1, fx y1, fx rx, fx ry, fx phi, in
     fx sp, cp; sv_sincos(phi, &sp, &cp);
     fx dx2 = (x1 - x2) / 2, dy2 = (y1 - y2) / 2;
     fx x1p = fxmul(cp, dx2) + fxmul(sp, dy2), y1p = -fxmul(sp, dx2) + fxmul(cp, dy2);
-    fx ux = fxdiv(x1p, rx), uy = fxdiv(y1p, ry);
-    fx lam = fxmul(ux, ux) + fxmul(uy, uy), cux = 0, cuy = 0;
-    if (lam > FX1) { fx s = fxsqrt(lam); rx = fxmul(rx, s); ry = fxmul(ry, s); ux = fxdiv(ux, s); uy = fxdiv(uy, s); }
-    else if (lam > 0) { fx k = fxsqrt(fxdiv(FX1 - lam, lam)); if (fa == fs) k = -k; cux = fxmul(k, uy); cuy = -fxmul(k, ux); }
+    /* SOMA_1009: con 30 bits: en un arco de radio grande y poca cuerda (los logotipos sacados de un programa de dibujo) lam se quedaba en nada y salia el circulo entero */
+    const int64_t U = 1ll << 30; int64_t vx = sv_raz(x1p, rx), vy = sv_raz(y1p, ry);
+    if (vx > 64 * U || vx < -64 * U || vy > 64 * U || vy < -64 * U) { sv_pt(S, x2, y2); return; }
+    int64_t lm = (int64_t)(((__int128)vx * vx + (__int128)vy * vy) >> 30); fx ux, uy, cux = 0, cuy = 0;
+    if (lm > U) { fx s = fxsqrt(lm >> 14); rx = fxmul(rx, s); ry = fxmul(ry, s); ux = fxdiv(vx >> 14, s); uy = fxdiv(vy >> 14, s); }
+    else {
+        ux = vx >> 14; uy = vy >> 14; uint64_t l60 = (uint64_t)((__int128)vx * vx + (__int128)vy * vy), c = sv_isqrt(l60);   /* c: media cuerda, 30 bits */
+        if (c) { int64_t h = (int64_t)sv_isqrt((1ull << 60) - (l60 > 1ull << 60 ? 1ull << 60 : l60)); if (fa == fs) h = -h; cux = (h * vy / (int64_t)c) >> 14; cuy = -(h * vx / (int64_t)c) >> 14; }
+    }
     fx th1 = sv_atan2(uy - cuy, ux - cux), th2 = sv_atan2(-uy - cuy, -ux - cux), dth = th2 - th1;
     if (!fs && dth > 0) dth -= FXI(360); else if (fs && dth < 0) dth += FXI(360);
+    if (!fa && (dth > FXI(200) || dth < -FXI(200))) { sv_pt(S, x2, y2); return; }
     fx ad = dth < 0 ? -dth : dth; int full = sv_circ_n(rx > ry ? rx : ry, res), n = (int)(ad * full / FXI(360)) + 2;
     fx mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     for (int i = 1; i < n; i++) {

@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1008_FIRME -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1009_SOCIAL -->
+### Instagram, Facebook, Threads, X y Spotify funcionan (1009)
+- **Instagram, Facebook, Threads y X**, que se quedaban en blanco o en la pantalla de carga, se ven y responden. Cada una fallaba por algo distinto:
+  - Instagram, Facebook y Threads cambian el reloj del navegador por uno suyo, y las piezas internas de SOMA empezaban a usarlo: cada uno esperaba al otro y la página no arrancaba nunca. Ahora lo de SOMA va siempre con lo suyo.
+  - Sus servidores, además, daban una página de error a un navegador que no dice desde dónde pide cada cosa. SOMA lo dice ya, con las mismas cabeceras que los demás, y añade su versión sin dejar de llamarse SOMA.
+  - X lee las propiedades de la página de una manera poco común, y SOMA al leerlas las cambiaba.
+- **Reproductor web de Spotify**: carga su portada con sus listas, artistas y carátulas, colocada como en Chrome. Comprobaba sus datos con una herramienta muy usada (Zod) que dependía de una función del lenguaje que SOMA no atendía; muchas otras webs modernas la usan.
+- **Logotipos** con curvas muy abiertas (el de Meta, por ejemplo) salían como un rectángulo de color.
+- **Pantallas con columnas fijas a los lados y una central que ocupa el resto**: un contenido ancho ya no estira las de los lados.
+- **Medidas** que las webs preguntan al navegador (`width`, `height`, márgenes de seguridad de la pantalla): se contestan como Chrome y Safari.
+- **Cómo se ha comprobado**: página de pruebas nueva con 12 comprobaciones, mismo resultado que Chrome; las 61 anteriores siguen bien, y las webs, una a una al lado de Chrome.
+- Detalle: `docs/PARCHE_1009_SOCIAL.md`.
+
+<!-- SOMA_1008_FIRME -->
 ### Cargan bien webs que salían en blanco o descolocadas: Correos, MSN, RTVE, Renfe, AEMET (1008)
 - **Webs que no cargaban o salían rotas, vistas una a una al lado de Chrome y arregladas.**
   - **Correos** salía en blanco: sus piezas se cargan con una forma de `import()` que SOMA buscaba en la carpeta equivocada.

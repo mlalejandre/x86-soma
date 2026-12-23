@@ -376,7 +376,10 @@ jobj *js_native(struct jrt *rt, const char *name, jnative f, int nargs, int magi
 void js_method(struct jrt *rt, jobj *o, const char *name, jnative f, int nargs, int magic) { js_def(rt, o, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, magic)), 0); }
 void js_getter(struct jrt *rt, jobj *o, const char *name, jnative get, jnative set, int magic)
 {
-    jv g = get ? jobjv(js_native(rt, name, get, 0, magic)) : jundef(), s = set ? jobjv(js_native(rt, name, set, 1, magic)) : jundef();
+    char b[80]; memcpy(b, "get ", 4); wu_copy(b + 4, name, sizeof b - 4); jobj *G = get ? js_native(rt, b, get, 0, magic) : 0; memcpy(b, "set ", 4); jobj *S = set ? js_native(rt, b, set, 1, magic) : 0;
+    if (G) G->u.nat.lee = 1;      /* SOMA_1009: descriptor.get.call(nodo, otra cosa) escribia (x.com) */
+    if (S) S->u.nat.lee = 2;
+    jv g = G ? jobjv(G) : jundef(), s = S ? jobjv(S) : jundef();
     js_def_acc(rt, o, js_intern_c(rt, name), g, s, 0);
 }
 int js_is_callable(jv v) { return v.t == JT_OBJ && (v.u.o->cls == JC_FUNC || v.u.o->cls == JC_NATIVE || v.u.o->cls == JC_BOUND || (v.u.o->cls == JC_PROXY && js_proxy_callable(v.u.o))); }
@@ -694,8 +697,15 @@ int js_has(struct jrt *rt, jobj *o, jstr *key)
 }
 int js_instanceof(struct jrt *rt, jv v, jv ctor)
 {
+    if (ctor.t == JT_OBJ && rt->s_hasinst) {                              /* SOMA_1009: Symbol.hasInstance propio (Zod, y con el Spotify) */
+        jv h = js_get(rt, ctor, rt->s_hasinst); if (!IS_NULLISH(h) && h.u.o != rt->f_hasinst) { jv a[1] = { v }; return js_truthy(js_call(rt, h, ctor, a, 1)); }
+    }
+    return js_instancia(rt, v, ctor);
+}
+int js_instancia(struct jrt *rt, jv v, jv ctor)                              /* la de siempre: por la cadena de prototipos */
+{
     if (!js_is_callable(ctor)) js_throw_err(rt, E_TYPE, "El lado derecho de instanceof no es invocable");
-    if (ctor.u.o->cls == JC_BOUND) ctor = ctor.u.o->el[0];
+    if (ctor.u.o->cls == JC_BOUND) return js_instanceof(rt, v, ctor.u.o->el[0]);
     if (v.t != JT_OBJ) return 0;
     jv pr = js_get(rt, ctor, rt->s_prototype); if (pr.t != JT_OBJ) return 0;
     for (jobj *o = v.u.o->proto; o; o = o->proto) if (o == pr.u.o) return 1;
@@ -874,6 +884,9 @@ static __attribute__((noinline)) jv lookup_ident(struct jrt *rt, jstr *name, str
 static __attribute__((noinline)) jv ident_global(struct jrt *rt, jstr *name, int for_typeof)       /* no esta en ningun ambito */
 {
     if (name == rt->s_undefined) return jundef();
+    /* SOMA_1009: lo del navegador no usa lo que la pagina haya cambiado. Instagram pone su setTimeout, que va por su planificador, que va por un MessageChannel, que
+     * aqui iba por setTimeout: no arrancaba nunca */
+    if (rt->limpio && rt->depth > 0 && rt->depth <= JS_TRAZA && !rt->fsrc[rt->depth - 1]) { struct jprop pv, *p = js_ve(rt->limpio, name, &pv); if (p) return p->val; }
     for (jobj *o = rt->global; o; o = o->proto) { struct jprop pv, *p = js_ve(o, name, &pv); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
     if (rt->dyn && rt->dyn->global) { int f = 0; jv v = rt->dyn->global(rt, name, &f); if (f) return v; }
     if (web_diag_hook && name->d[0] >= 'A' && name->d[0] <= 'Z') web_diag_hook('A', name->d, name->len);   /* SOMA_959_DIAGNOSTICO */
@@ -1556,7 +1569,7 @@ jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
     jobj *f = fn.u.o;
     js_check_stack(rt);
     switch (f->cls) {
-    case JC_NATIVE: rt->new_target = 0; rt->cur_native = f; return f->u.nat.f(rt, thisv, args, argc, f->magic);
+    case JC_NATIVE: rt->new_target = 0; rt->cur_native = f; if (f->u.nat.lee) { jv nada = jundef(); return f->u.nat.f(rt, thisv, argc ? args : &nada, f->u.nat.lee == 1 ? 0 : argc ? argc : 1, f->magic); } return f->u.nat.f(rt, thisv, args, argc, f->magic);
     case JC_FUNC: { jv r = call_closure(rt, f, thisv, args, argc, 0);
         rt->sc_flag = 0;   /* SOMA_858_CHATGPT: un "?." que se corto dentro de la funcion no corta la expresion de quien la llamo (zod:
                             * en x.loose().extend(y) el params?.parent de clone() dejaba la marca puesta y .extend daba undefined) */

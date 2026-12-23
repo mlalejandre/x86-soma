@@ -69,7 +69,7 @@ static void pi_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t 
         while (p < b && wu_isspace(*p)) p++;
         if (p >= b) break;
         if (*p == '"' || *p == '\'') { const char *t = p++; while (p < b && *p != *t) p++; if (p < b) p++; if (sin) wb_add(&fi, " auto"); wb_addn(&ar, t, (uint32_t)(p - t)); wb_addc(&ar, ' '); sin = 1; continue; }
-        const char *t = p; int dd = 0; while (p < b && !(wu_isspace(*p) && !dd)) { if (*p == '(' || *p == '[') dd++; else if (*p == ')' || *p == ']') dd--; p++; }
+        const char *t = p; int dd = 0; while (p < b && !((wu_isspace(*p) || *p == '"' || *p == '\'') && !dd)) { if (*p == '(' || *p == '[') dd++; else if (*p == ')' || *p == ']') dd--; p++; }
         if (is_kw(t, (uint32_t)(p - t), "auto-flow")) { afl[0] = 1; continue; }
         if (is_kw(t, (uint32_t)(p - t), "dense")) { st->grid_flow |= 2; continue; }
         wb_addc(&fi, ' '); wb_addn(&fi, t, (uint32_t)(p - t)); if (*t != '[') sin = 0;

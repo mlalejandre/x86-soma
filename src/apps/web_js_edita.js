@@ -96,7 +96,7 @@
 
   // ------------------------------------------------------------ Selection
   var Sel = clase('Selection'); hide(g, 'Selection', Sel); var S = Object.create(Sel.prototype), ultimo = null, pend = 0;
-  function avisa() { if (pend) return; pend = 1; g.setTimeout(function () { pend = 0; doc.dispatchEvent(new g.Event('selectionchange')); }, 0); }
+  function avisa() { if (pend) return; pend = 1; setTimeout(function () { pend = 0; doc.dispatchEvent(new g.Event('selectionchange')); }, 0); }
   var igual = function (a, b) { return a && b ? a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] : a === b; };
   function pon(a, ao, b, bo) {
     var q = SG(), v = [a, ao, b, bo]; if (igual(q, v)) return; SS(a, ao, b, bo); var h = editable(a); if (h && doc.activeElement !== h && !(doc.activeElement && doc.activeElement !== doc.body && h.contains(doc.activeElement) && doc.activeElement.isContentEditable)) h.focus({ preventScroll: true }); avisa();
@@ -238,7 +238,7 @@
   function deshaz(h, d) { var p = H.get(h), a = p && (d < 0 ? p.a : p.d); if (!a || !a.length) return false; (d < 0 ? p.d : p.a).push(foto(h)); p.k = ''; repon(h, a.pop()); return true; }
 
   // ------------------------------------------------------------ una orden: beforeinput, el cambio, input
-  function DT(txt, html) { var m = {}; if (txt !== U && txt !== null) m['text/plain'] = String(txt); if (html) m['text/html'] = html; var k = function (t) { t = String(t).toLowerCase(); return t == 'text' ? 'text/plain' : t == 'url' ? 'text/uri-list' : t; }; var o = Object.create(g.DataTransfer && g.DataTransfer.prototype || Object.prototype); met(o, { getData: function (t) { return m[k(t)] || ''; }, setData: function (t, v) { m[k(t)] = String(v); }, clearData: function (t) { if (t) delete m[k(t)]; else m = {}; }, setDragImage: function () {} }); get(o, 'types', function () { return Object.keys(m); }); get(o, 'items', function () { var l = Object.keys(m).map(function (t) { return { kind: 'string', type: t, getAsString: function (f) { var v = m[t]; g.setTimeout(function () { f(v); }, 0); }, getAsFile: function () { return null; } }; }); l.add = function (v, t) { m[k(t)] = String(v); }; l.clear = function () { m = {}; }; return l; }); o.files = []; o.files.item = function () { return null; }; o.dropEffect = 'none'; o.effectAllowed = 'uninitialized'; return o; }
+  function DT(txt, html) { var m = {}; if (txt !== U && txt !== null) m['text/plain'] = String(txt); if (html) m['text/html'] = html; var k = function (t) { t = String(t).toLowerCase(); return t == 'text' ? 'text/plain' : t == 'url' ? 'text/uri-list' : t; }; var o = Object.create(g.DataTransfer && g.DataTransfer.prototype || Object.prototype); met(o, { getData: function (t) { return m[k(t)] || ''; }, setData: function (t, v) { m[k(t)] = String(v); }, clearData: function (t) { if (t) delete m[k(t)]; else m = {}; }, setDragImage: function () {} }); get(o, 'types', function () { return Object.keys(m); }); get(o, 'items', function () { var l = Object.keys(m).map(function (t) { return { kind: 'string', type: t, getAsString: function (f) { var v = m[t]; setTimeout(function () { f(v); }, 0); }, getAsFile: function () { return null; } }; }); l.add = function (v, t) { m[k(t)] = String(v); }; l.clear = function () { m = {}; }; return l; }); o.files = []; o.files.item = function () { return null; }; o.dropEffect = 'none'; o.effectAllowed = 'uninitialized'; return o; }
   hide(g, 'DataTransfer', function DataTransfer() { return DT(); }); g.DataTransfer.prototype = Object.create(Object.prototype, { constructor: { value: g.DataTransfer, configurable: true, writable: true } }); Object.defineProperty(g.DataTransfer.prototype, Symbol.toStringTag, { value: 'DataTransfer', configurable: true });
   var blancoDe = function (tipo, h) { var q = rg(); if (!q) return []; if (q[0] === q[2] && q[1] === q[3] && /^delete/.test(tipo)) { var d = /Forward/.test(tipo) ? 1 : -1, p = /Word/.test(tipo) ? pasoPal(q[0], q[1], d, h) : paso(q[0], q[1], d, h); if (p) q = d < 0 ? [p[0], p[1], q[2], q[3]] : [q[0], q[1], p[0], p[1]]; } return [new g.StaticRange({ startContainer: q[0], startOffset: q[1], endContainer: q[2], endOffset: q[3] })]; };
   function ev(nombre, h, tipo, dato, dt, can) { var e = new g.InputEvent(nombre, { bubbles: true, cancelable: can, composed: true, data: dato === U ? null : dato, inputType: tipo }); hide(e, '__dt', dt || null); hide(e, '__tr', can ? blancoDe(tipo, h) : []); return h.dispatchEvent(e); }
@@ -268,7 +268,7 @@
     if (k == 0x112) { var x = portapapeles('cut', DT()); if (!x[0]) return true; if (/^(INPUT|TEXTAREA)$/.test(x[1].tagName)) return false; return ordena('deleteByCut', null, null, borra); }
     return tecla(k, txt, m);
   });
-  doc.addEventListener('focusin', function (e) { var h = editable(e.target); if (!h || h !== e.target) return; g.queueMicrotask(function () { var q = SG(); if (doc.activeElement === h && (!q || !h.contains(q[0]))) en(primera(h)); }); }, true);
+  doc.addEventListener('focusin', function (e) { var h = editable(e.target); if (!h || h !== e.target) return; queueMicrotask(function () { var q = SG(); if (doc.activeElement === h && (!q || !h.contains(q[0]))) en(primera(h)); }); }, true);
 
   // ------------------------------------------------------------ execCommand
   function orden(c, v) {
