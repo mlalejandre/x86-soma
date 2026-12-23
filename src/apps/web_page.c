@@ -2908,6 +2908,7 @@ static void page_error(struct wb *o, const char *title, const char *msg, const c
     wb_add(o, "</body></html>");
 }
 enum { K_HTML = 1, K_TEXT, K_IMAGE, K_BIN, K_SVG };
+static void baja_pon(struct wpage *p, char *d, uint32_t n, const char *url, const char *nom, const char *ct);
 static int kind_of(const char *ct, const char *b, uint32_t n)
 {
     if (wu_findi(ct, "svg")) return K_IMAGE;                      /* SOMA_180: los SVG se muestran como imagen */
@@ -3130,6 +3131,10 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
             return nav_core(p, alt, flags | WPN_NOSORRY, 0, 0, 0);
         }
     }
+    if (rc == 0 && rs.adjunto && rs.body && rs.status >= 200 && rs.status < 300) {        /* SOMA_1012: es para guardar: la pagina se queda como estaba */
+        char *d = rs.corte || rs.len >= WP_MAX_HTML ? 0 : rs.body; if (d) rs.body = 0;
+        baja_pon(p, d, d ? rs.len : 0, final_url, rs.adj_nom, rs.ctype); wn_free(&rs); p->progress = 100; p->phase = WP_IDLE; return 0;
+    }
     struct wb page = {0}; const char *html = 0; uint32_t hlen = 0; int seed_img = 0; int err = 0;
     {   /* SOMA_289_VISOR: un PDF o un .tex (por el tipo de contenido, la firma %PDF- o la extension si no es una pagina web) */
         int vt = post ? WT_NADA : wt_tipo_pagina(final_url, rs.ctype, (const uint8_t *)rs.body, rs.body ? rs.len : 0);
@@ -3245,6 +3250,7 @@ void wp_free(struct wpage *p)
     marcos_fuera(p); if (p->trae) { p->trae->huerfano = 1; if (p->trae->hecho) mtrae_suelta(p->trae); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = p->trae; break; } p->trae = 0; }   /* SOMA_991 */
     pag_baja(p); red_olvida(p);                                   /* SOMA_984 */
     if (p->copia) kfree(p->copia);
+    if (p->baja_d) kfree(p->baja_d);
     p->copia = 0;
     script_io_reset152();                                    /* SOMA_152D */
 #if SOMA_WEB_ASYNC_SCRIPTS
@@ -3406,13 +3412,42 @@ static struct wnode *default_button(struct wnode *form)
     }
     return 0;
 }
+/* SOMA_1012_BAJAR: deja en la pagina algo que guardar; la ventana lo recoge al ver subir baja_seq. d: de kmalloc, y pasa a ser suyo; sin d, lo baja el gestor */
+static void baja_pon(struct wpage *p, char *d, uint32_t n, const char *url, const char *nom, const char *ct)
+{
+    static const struct { const char *t, *e; } EXT[] = { { "csv", ".csv" }, { "json", ".json" }, { "html", ".html" }, { "plain", ".txt" }, { "png", ".png" }, { "jpeg", ".jpg" }, { "gif", ".gif" }, { "webp", ".webp" }, { "svg", ".svg" }, { "pdf", ".pdf" }, { "zip", ".zip" }, { "spreadsheetml", ".xlsx" }, { "wordprocessingml", ".docx" }, { "presentationml", ".pptx" }, { "xml", ".xml" }, { "mp4", ".mp4" }, { "mpeg", ".mp3" } };
+    struct wpage *q = p->marco_de ? marco_raiz(p) : p; if (!q) q = p;
+    if (q->baja_d) kfree(q->baja_d);
+    q->baja_d = d; q->baja_n = n; wu_copy(q->baja_url, url && !wu_startsi(url, "data:") ? url : "", sizeof q->baja_url); char *o = q->baja_nom; uint32_t k = 0;
+    if ((!nom || !*nom) && q->baja_url[0]) { nom = q->baja_url; for (const char *z = nom; *z && *z != '?' && *z != '#'; z++) if (*z == '/') nom = z + 1; }
+    for (; nom && *nom && *nom != '?' && *nom != '#' && k + 1 < sizeof q->baja_nom; nom++) o[k++] = *nom;
+    o[k] = 0; if (!k) k = wu_copy(o, "descarga", sizeof q->baja_nom);
+    int punto = 0; for (uint32_t i = k > 6 ? k - 6 : 1; i < k; i++) if (o[i] == '.') punto = 1;
+    if (!punto && ct) for (unsigned i = 0; i < sizeof EXT / sizeof *EXT; i++) if (wu_findi(ct, EXT[i].t)) { wu_copy(o + k, EXT[i].e, sizeof q->baja_nom - k); break; }
+    static uint32_t veces; q->baja_seq = ++veces; set_status(p, WPS_OK, "Guardando en Descargas...");
+}
+/* <a download>: lo que lleva la propia pagina (data:, blob:) y lo de su mismo sitio se guarda; lo de otro sitio se abre, como en todos */
+static int baja_enlace(struct wpage *p, struct wnode *a, const char *u)
+{
+    const char *nom = wd_attr(a, "download"); if (!nom) return 0;
+    if (wu_startsi(u, "data:")) {
+        struct wn_resp rs; memset(&rs, 0, sizeof rs); if (load_data_url(u, &rs) != 0 || !rs.body) { wn_free(&rs); return 1; }
+        char *d = rs.body; rs.body = 0; baja_pon(p, d, rs.len, 0, nom, rs.ctype); wn_free(&rs); return 1;
+    }
+    char x[160], y[160]; if (!wu_startsi(u, "http://") && !wu_startsi(u, "https://")) return 0;
+    wn_url_origin(p->url, x, sizeof x); wn_url_origin(u, y, sizeof y); if (!web_mismo_origen(x, y)) return 0;
+    struct wn_resp rs; int rc = load_res(p, u, 0, 0, 0, 0, 0, 32u << 20, 60000, &rs);     /* con las galletas de la pagina: lo que hay tras una cuenta tambien */
+    if (rc == 0 && rs.body && rs.status >= 200 && rs.status < 300 && !rs.corte) { char *d = rs.body; rs.body = 0; baja_pon(p, d, rs.len, u, *nom ? nom : rs.adj_nom, rs.ctype); }
+    else baja_pon(p, 0, 0, u, nom, 0);
+    wn_free(&rs); return 1;
+}
 static void follow_link(struct wpage *p, struct wnode *a)
 {
     const char *href = wd_attr(a, "href"); if (!href) return;
     while (wu_isspace(*href)) href++;
     if (wu_startsi(href, "javascript:")) { char o[160]; wp_eval_js(p, href + 11, o, sizeof o); return; }
     if (wu_startsi(href, "mailto:") || wu_startsi(href, "tel:") || wu_startsi(href, "sms:")) { set_status(p, WPS_ERR, "Enlace de correo/telefono: no soportado"); return; }
-    char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
+    char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u); if (baja_enlace(p, a, u)) return;
     {   /* SOMA_984: target="_blank" (u otro nombre): en una pestana nueva */
         const char *tg = wd_attr(a, "target"), *rl = wd_attr(a, "rel"); if (!tg && p->doc && p->doc->head) for (struct wnode *n = p->doc->head->first; n && !tg; n = n->next) if (n->type == WN_ELEM && n->tag == WT_BASE) tg = wd_attr(n, "target");
         if (tg && p->marco_de && (wu_strieq(tg, "_top") || wu_strieq(tg, "_parent"))) { struct wpage *q = tg[1] == 't' || tg[1] == 'T' ? marco_raiz(p) : pag_de(p->marco_de); if (q && q != p) { queue_nav(q, u, 0); return; } }   /* SOMA_991 */

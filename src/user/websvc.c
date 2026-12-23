@@ -206,6 +206,7 @@ static void fill_state(void)
     S->sel_on = F->lay && !F->lay_busy && wl_sel_has(F->lay);                        /* SOMA_818_SELECCION */
     S->pest_seq = wp_pag_gen; S->pest_id = P->id;                                    /* SOMA_984 */
     S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
+    if (P->baja_seq > S->baja_seq) { S->baja_n = P->baja_d ? P->baja_n : 0; scopy(S->baja_url, P->baja_url, sizeof S->baja_url); scopy(S->baja_nom, P->baja_nom, sizeof S->baja_nom); S->baja_seq = P->baja_seq; }   /* SOMA_1012 */
     S->copia_seq = P->copia_seq; S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
     S->img_ok = P->img_ok; S->img_fail = P->img_fail; S->nimg = P->nimg; S->heap_used = (uint32_t)(h_used >> 10);
     scopy(S->url, P->url, sizeof S->url); scopy(S->title, P->title, sizeof S->title); scopy(S->status, wp_status(P), sizeof S->status);
@@ -559,6 +560,7 @@ static void run_cmd(void)
         } else ir.ok = 0;
         reply(1, &ir, sizeof ir); break;
     }
+    case W3C_BAJA: { uint32_t n = P->baja_d && P->baja_n <= W3_BLOB_MAX ? P->baja_n : 0; if (n) { S->blob_va = (uint64_t)(uintptr_t)P->baja_d; S->blob_len = n; } reply(1, &n, sizeof n); break; }   /* SOMA_1012 */
     case W3C_CRASH:                                    /* solo pruebas: un fallo de verdad DENTRO de este proceso */
         if (a[0] == 1) __asm__ volatile ("ud2");
         else if (a[0] == 2) { for (volatile int z = 0;; z++) { } }

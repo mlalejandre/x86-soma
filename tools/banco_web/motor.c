@@ -228,12 +228,19 @@ static void consola(void)
     while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } }
 }
 static void pinta_nada(void);
+static void baja_mira(void)                                               /* SOMA_1012: lo que la pagina manda a Descargas: BAJA nombre|octetos|archivo|principio */
+{
+    static uint32_t v; if (P->baja_seq == v) return;
+    v = P->baja_seq; char u[80], t[8]; int k = 0, m = 0; const char *q = strrchr(P->baja_url, '/'); q = q ? q + 1 : P->baja_url; while (q[k] && q[k] != '?' && k < 79) { u[k] = q[k]; k++; } u[k] = 0;
+    for (uint32_t i = 0; P->baja_d && i < P->baja_n && m < 5; i++) { unsigned char c = (unsigned char)P->baja_d[i]; if (c == '\n' || c == '\r') break; if (c >= 32 && c < 127) t[m++] = (char)c; } t[m] = 0;
+    printf("BAJA %s|%u|%s|%s\n", P->baja_nom, P->baja_n, u, t);
+}
 static void corre(uint64_t ms)
 {
     if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
     static int s_pau = -1; if (s_pau < 0) { const char *e = getenv("BANCO_PAUSAS"); s_pau = e ? atoi(e) : 0; }      /* SOMA_1005: cada turno de mas de tantos ms: cuando y cuanto */
-    while (mono() < fin) { uint64_t tp = mono(); int n = wp_tick(P, web_now_ms()); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+    while (mono() < fin) { baja_mira(); uint64_t tp = mono(); int n = wp_tick(P, web_now_ms()); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
 /* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
  * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */

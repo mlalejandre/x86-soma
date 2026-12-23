@@ -156,7 +156,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 /* ------------------------------------------------------------ estado */
 struct tab { uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
     char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_PESTS, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_PESTS, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON, J_BAJA };   /* SOMA_1012: J_BAJA */   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -292,6 +292,7 @@ static void r3_pull_hist(struct wpage *p)
     }
     r3_hist_dirty = 0;
 }
+static uint32_t s_baja_vista;                                          /* SOMA_1012 */
 static uint32_t r3_pest_vista, r3_pest_seq, r3_pest_arr;               /* SOMA_984: ver r3_pestana */
 static int q_push(int type, int a, int b, int c, const char *s);
 /* Trae a la sombra el ultimo estado del proceso y le manda lo que la interfaz haya cambiado (desplazamiento, cierres). */
@@ -312,6 +313,7 @@ static void r3_sync(struct wpage *p)
     if (r3_alert_shown && !p->alert_pending) { (void)web_r3_send(W3C_ALERT_ACK, 0, 0, 0, 0); r3_alert_shown = 2; }
     if (st->alert_pending) { if (r3_alert_shown == 0) { p->alert_pending = 1; wu_copy(p->alert_msg, st->alert_msg, sizeof p->alert_msg); r3_alert_shown = 1; } } else { r3_alert_shown = 0; p->alert_pending = 0; }
     if (st->pest_seq != r3_pest_seq) { r3_pest_seq = st->pest_seq; q_push(J_PESTS, 0, 0, 0, 0); }   /* SOMA_984 */
+    if (st->baja_seq != s_baja_vista) { s_baja_vista = st->baja_seq; if (s_baja_vista) q_push(J_BAJA, 0, 0, 0, 0); }   /* SOMA_1012 */
     if (st->media_seq != p->media_seq) { wu_copy(p->media_url, st->media_url, sizeof p->media_url); p->media_x = st->media_x; p->media_y = st->media_y; p->media_w = st->media_w; p->media_h = st->media_h; p->media_seq = st->media_seq; }   /* SOMA_350; SOMA_832 */
     /* <select> desplegado: la interfaz lo cierra poniendo dd_sel a 0 */
     if (r3_dd_shown == 1 && !p->dd_sel) { int32_t a[1] = { -1 }; (void)web_r3_send(W3C_SELECT, a, 1, 0, 0); r3_dd_shown = 2; }
@@ -1015,6 +1017,39 @@ static void pdf_nombre(const char *tit, char *o, uint32_t cap)
         if (vfs_size(o) < 0) return;
     }
 }
+/* SOMA_1012_BAJAR: lo que la pagina quiere guardar (un enlace con download, una respuesta que viene como adjunto) va a Descargas; si solo hay direccion,
+ * lo baja el gestor. El nombre lo dice la web: se limpia, y nunca pisa otro archivo */
+static uint32_t s_bajados; static char s_baja_ult[300];
+static void baja_guarda(struct wpage *p)
+{
+    char url[2048], pide[160], nom[GD_NOMBRE_MAX], ruta[300]; const uint8_t *d = 0; uint32_t n = 0; url[0] = pide[0] = 0;
+#if defined(__x86_64__)
+    if (s_r3) {
+        const struct w3_state *st = web_r3_state(); if (!st) return;
+        wu_copy(url, st->baja_url, sizeof url); wu_copy(pide, st->baja_nom, sizeof pide); if (st->baja_n) n = web_r3_baja(&d);
+    } else
+#endif
+    { if (!p) return; wu_copy(url, p->baja_url, sizeof url); wu_copy(pide, p->baja_nom, sizeof pide); d = (const uint8_t *)p->baja_d; n = d ? p->baja_n : 0; }
+    gd_nombre_limpio(pide, nom, sizeof nom); char m[380]; uint32_t l;
+    if (!n) {
+        if ((wu_startsi(url, "http://") || wu_startsi(url, "https://")) && gd_anade(url)) { wu_copy(m, "Descargando: ", sizeof m); l = wu_strlen(m); wu_copy(m + l, nom, sizeof m - l); clip_toast_ms(m, 3000); }
+        else clip_toast("No se pudo guardar el archivo");
+        return;
+    }
+    char dir[96]; acceso_carpeta(ACC_DESCARGAS, dir, sizeof dir); if (unid_ruta(dir, 0) >= 0) (void)unid_mkdir(dir, 0);      /* la primera vez puede no estar */
+    const char *ext = nom + wu_strlen(nom); for (const char *q = nom + 1; nom[0] && *q; q++) if (*q == '.') ext = q;
+    int hay = 1; for (int k = 1; k < 100 && hay; k++) {
+        l = wu_copy(ruta, dir, sizeof ruta); l += wu_copy(ruta + l, "/", sizeof ruta - l); uint32_t b = (uint32_t)(ext - nom); if (b > sizeof ruta - l - 40) b = (uint32_t)sizeof ruta - l - 40;
+        memcpy(ruta + l, nom, b); l += b; if (k > 1) { ruta[l++] = ' '; ruta[l++] = '('; l += (uint32_t)wu_itoa(k, ruta + l); ruta[l++] = ')'; } wu_copy(ruta + l, ext, sizeof ruta - l); hay = vfs_size(ruta) >= 0;
+    }
+    if (!hay && vfs_write(ruta, (const char *)d, n) >= 0) {
+        s_bajados++; wu_copy(s_baja_ult, ruta, sizeof s_baja_ult); const char *b = ruta; for (const char *q = ruta; *q; q++) if (*q == '/') b = q + 1;
+        wu_copy(m, acceso_usuario() ? "Guardado en Descargas: " : "Guardado hasta apagar (sin carpeta personal): ", sizeof m); l = wu_strlen(m); wu_copy(m + l, b, sizeof m - l); clip_toast_ms(m, 4000);
+    } else clip_toast("No se pudo guardar el archivo");
+#if defined(__x86_64__)
+    if (s_r3) web_r3_image_free();
+#endif
+}
 static void pdf_guarda(struct wpage *p)
 {
     const int cw = PDF_W - 2 * PDF_M, ch = PDF_H - 2 * PDF_M;
@@ -1468,6 +1503,7 @@ static void run_job(struct job *j)
     case J_FIND: wp_find_scroll(p, j->s ? j->s : ""); break;
     case J_VISOR: wv_descarga(); break;                                     /* SOMA_289_VISOR */
 #if defined(__x86_64__)
+    case J_BAJA: baja_guarda(s_pg); break;                                    /* SOMA_1012 */
     case J_PESTS: if (s_r3) pests_mira(); break;                              /* SOMA_984 */
 #endif
     case J_SWITCH:

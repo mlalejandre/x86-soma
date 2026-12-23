@@ -79,6 +79,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if u.path == "/modveces": b = json.dumps(H.veces).encode(); H.veces = {}; return self._r(200, b, Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/foto": time.sleep(float(q.get("s", .4))); return self._r(200, base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), Content_Type="image/gif")   # SOMA_1001
         if u.path == "/hoja": time.sleep(float(q.get("s", .6))); return self._r(200, b"#q{width:%dpx}" % int(q.get("w", 77)), Content_Type="text/css", Cache_Control="no-store")   # SOMA_1005
+        if u.path == "/adjunto": return self._r(200, b"a;b\n1;2\n", Content_Type="text/csv", Content_Disposition=q["d"])   # SOMA_1012
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)
@@ -118,6 +119,10 @@ for f in sorted((R / "tests/web").glob("[0-9]*.html")):
             if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
         di(not m, f.name + " (pixeles)", "\n  ".join(m))
 di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
+if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
+    r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
+    di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)
+    di("1012/bajar_1012.html" in r and "OTRA" not in r, "la pagina sigue donde estaba", r)
 if not arg or arg[0] in "959":
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)

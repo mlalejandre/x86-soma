@@ -260,6 +260,15 @@ int web_r3_get_image(const char *src, int want_px, const uint32_t **px, int *w, 
     if (h) *h = ir.h;
     return 1;
 }
+/* SOMA_1012: lo que la pagina quiere guardar. *d queda en el buffer del nucleo (web_r3_image_free) */
+uint32_t web_r3_baja(const uint8_t **d)
+{
+    uint32_t n = 0, s = web_r3_alive() ? web_r3_send(W3C_BAJA, 0, 0, 0, 0) : 0; if (!s) return 0;
+    web_r3_image_free(); g_blob_seq = s;
+    if (web_r3_wait(s, 8000) != 1 || g_reply_seq != s || g_reply_len != sizeof n) { if (g_blob_seq == s) g_blob_seq = 0; return 0; }
+    memcpy(&n, g_reply, sizeof n); if (!n || !g_blob || g_blob_len != n) return 0;
+    *d = g_blob; return n;
+}
 /* SOMA_826_PDF: el trozo i de la pagina al ancho del papel. *px queda en el buffer de imagen del nucleo (web_r3_image_free) */
 int web_r3_imprime(int ancho, int alto, int i, const uint32_t **px)
 {

@@ -59,6 +59,7 @@ struct wn_resp {
     int64_t fecha;              /* SOMA_587_HORA_RED: la cabecera Date de la respuesta final (segundos UTC; 0 = no la traia) */
     char *cab; uint32_t cab_n;  /* SOMA_960: el bloque de cabeceras de la respuesta final, si se pidio (quiere_cab); lo libera wn_free */
     uint64_t t_cab; int h2;     /* SOMA_1001: cuando llegaron las cabeceras (web_now_ms) y si fue por HTTP/2 */
+    int adjunto; char adj_nom[160];   /* SOMA_1012: Content-Disposition: attachment, y con que nombre */
     int corte;                  /* SOMA_598_LLM_SIN_CORTES: WN_CORTE_* si la respuesta llego incompleta (0 = entera) */
 };
 enum { WN_CORTE_TIEMPO = 1, WN_CORTE_TAMANO = 2, WN_CORTE_RED = 3 };

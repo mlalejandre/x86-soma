@@ -101,6 +101,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */
     W3C_AUTOLLENA,         /* SOMA_824_CLAVES: datos = usuario \0 contrasena: rellena el formulario de entrada de la pagina */         /* SOMA_823_SUBIR: datos = rutas elegidas, separadas por "\n" (vacio = cancelado) -> respuesta a[0] cuantas */
     W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve */
+    W3C_BAJA,              /* SOMA_1012: respuesta: uint32 n; los n bytes de lo que hay que guardar, via blob_va */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
 };
 
@@ -137,6 +138,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     int32_t  inner_scroll;             /* SOMA_203: la pagina tiene cajas con desplazamiento propio (la rueda se decide en el motor) */
     uint32_t blob_len; uint64_t blob_va; /* SOMA_203: datos grandes de la ultima respuesta, dentro del monton del proceso */
     int32_t  sel_on; uint32_t copia_seq;   /* SOMA_969: sube cuando la pagina quiere copiar algo (W3C_SEL_TEXT con a[0] = 1 lo da) */          /* SOMA_818_SELECCION: hay texto seleccionado */
+    uint32_t baja_seq, baja_n; char baja_url[2048], baja_nom[160];   /* SOMA_1012: la pagina tiene algo que guardar en Descargas (baja_n = 0: solo la direccion) */
     uint32_t pide_seq; int32_t pide_multi; char pide_acepta[96];   /* SOMA_823_SUBIR: un <input type=file> pide archivo (sube con cada clic) */
     uint32_t pest_seq, pest_id;        /* SOMA_984: sube si hay que mirar la lista de pestanas; la que se ve */
     uint32_t cl_seq, raton_no;   /* SOMA_970: la pagina se ha quedado con el raton: arrastrar no selecciona ni desplaza */

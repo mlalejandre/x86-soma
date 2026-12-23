@@ -588,7 +588,7 @@ int64_t wn_http_fecha(const char *v, uint32_t n)
     int64_t dias = era * 146097 + doe - 719468;
     return dias * 86400 + hh * 3600 + mm * 60 + ss;
 }
-struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; uint64_t t_cab; int h2; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
+struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; uint64_t t_cab; int h2; int adjunto; char adj_nom[160]; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
 {
     int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
@@ -638,6 +638,16 @@ static int cab_tiene(const char *c, const char *n)                      /* SOMA_
     uint32_t l = wu_strlen(n);
     while (c && *c) { if (wu_strnieq(c, n, l)) return 1; while (*c && *c != '\n') c++; if (*c) c++; }
     return 0;
+}
+/* SOMA_1012: attachment; filename="x.csv"; filename*=UTF-8''x%20y.csv (esta manda) */
+static void adjunto_lee(const char *v, struct hop *H)
+{
+    while (wu_isspace(*v)) v++;
+    if (!wu_strnieq(v, "attachment", 10)) return;
+    H->adjunto = 1; const char *q = wu_findi(v, "filename*="); uint32_t k = 0;
+    if (q) { const char *c = wu_strchr(q, '\''); c = c ? wu_strchr(c + 1, '\'') : 0; if (c) { for (c++; *c && *c != ';' && *c != ' ' && k + 1 < sizeof H->adj_nom; c++) { if (*c == '%' && wu_ishex(c[1]) && wu_ishex(c[2])) { H->adj_nom[k++] = (char)(wu_hexval(c[1]) * 16 + wu_hexval(c[2])); c += 2; } else H->adj_nom[k++] = *c; } } }
+    if (!k && (q = wu_findi(v, "filename="))) { q += 9; char x = *q == '"' ? *q++ : 0; for (; *q && (x ? *q != x : *q != ';') && k + 1 < sizeof H->adj_nom; q++) { if (*q == '\\' && q[1]) q++; H->adj_nom[k++] = *q; } }
+    H->adj_nom[k] = 0;
 }
 static const char *sec_sitio(const char *de, const char *a)
 {
@@ -742,7 +752,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     if (gateway && rc == 0 && !legacy) raw_gw_state = 1;
     if (rc < 0) { wb_free(&raw); return rc; }
     /* analisis de cabeceras */
-    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; H->acao[0] = 0; H->acac = 0; H->ip_private = priv; H->fecha = 0; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
+    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; H->acao[0] = 0; H->acac = 0; H->ip_private = priv; H->fecha = 0; H->adjunto = 0; H->adj_nom[0] = 0; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
     const char *p = raw.p; if (raw.len < 12 || !wu_starts(p, "HTTP/1.")) { wb_free(&raw); return -7; }
     const char *sp = p; while (*sp && *sp != ' ') sp++; H->status = wu_atoi(sp);
     const char *he = p + hl;
@@ -750,6 +760,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
         const char *e = l; while (e < he && *e != '\r') e++;
         if (wu_startsi(l, "location:")) { const char *v = l + 9; while (*v == ' ') v++; wu_copyn(H->location, v, (uint32_t)(e - v), sizeof H->location); }
         else if (wu_startsi(l, "content-type:")) { const char *v = l + 13; while (*v == ' ') v++; wu_copyn(H->ctype, v, (uint32_t)(e - v), sizeof H->ctype); }
+        else if (wu_startsi(l, "content-disposition:")) { char v[400]; wu_copyn(v, l + 20, (uint32_t)(e - l - 20), sizeof v); adjunto_lee(v, H); }   /* SOMA_1012 */
         else if (wu_startsi(l, "transfer-encoding:")) { if (wu_findi(l, "chunked")) chunked = 1; }
         else if (wu_startsi(l, "date:")) H->fecha = wn_http_fecha(l + 5, (uint32_t)(e - l - 5));   /* SOMA_587_HORA_RED */
         else if (wu_startsi(l, "access-control-allow-origin:")) { const char *v = l + 28; while (*v == ' ') v++; wu_copyn(H->acao, v, (uint32_t)(e - v), sizeof H->acao); }   /* SOMA_390 */
@@ -819,7 +830,7 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
             }
             wu_copy(cur, nxt, sizeof cur); rs->redirects++; continue;
         }
-        rs->status = H.status; wu_copy(rs->final_url, cur, sizeof rs->final_url); wu_copy(rs->ctype, H.ctype, sizeof rs->ctype);
+        rs->status = H.status; rs->adjunto = H.adjunto; wu_copy(rs->adj_nom, H.adj_nom, sizeof rs->adj_nom); wu_copy(rs->final_url, cur, sizeof rs->final_url); wu_copy(rs->ctype, H.ctype, sizeof rs->ctype);
         wu_copy(rs->acao, H.acao, sizeof rs->acao); rs->acac = H.acac; rs->ip_private = H.ip_private;   /* SOMA_390 */
         rs->fecha = H.fecha;                                                                           /* SOMA_587_HORA_RED */
         rs->cab = H.cab; rs->cab_n = H.cab_n;                                                          /* SOMA_960_FETCH */

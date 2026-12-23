@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1011_LIENZO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_1012_BAJAR -->
+### Los botones de «Descargar» y «Exportar» de las webs guardan el archivo (1012)
+- **Botones de «Descargar», «Exportar a Excel/CSV» o «Guardar imagen»** de las webs: muchas preparan el archivo en la propia página y lo ofrecen con un enlace especial. SOMA intentaba abrirlo como si fuera otra página, o no hacía nada. Ahora se guarda en Descargas con el nombre que dice la web, y un aviso lo confirma.
+- **Archivos que el servidor manda para guardar** (facturas, extractos, copias de datos): se guardan sin salir de la página en la que estás, y con tu sesión iniciada, así que funciona también dentro de tu cuenta.
+- **Seguro**: el nombre se limpia, no se pisa ningún archivo que ya tengas (se añade «(2)») y la web no puede elegir la carpeta.
+- **Cómo se ha comprobado**: seis formas distintas de descargar en una página de pruebas, con el contenido y el nombre exactos; las 64 anteriores siguen bien.
+- Detalle: `docs/PARCHE_1012_BAJAR.md`.
+
+<!-- SOMA_1011_LIENZO -->
 ### Los dibujos de las webs (canvas) como en Chrome y las imágenes hechas por la propia página (1011)
 - **Canvas** (gráficas, juegos, editores de fotos, códigos QR, mapas): faltaba más de la mitad de lo que las webs usan. Ahora:
   - sombras y filtros (desenfoque, gris, invertir…), tramas repetidas, degradados cónicos y radiales descentrados;

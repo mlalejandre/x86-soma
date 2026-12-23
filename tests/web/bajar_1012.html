@@ -1,0 +1,14 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>1012</title></head><body>
+<a id="a3" href="bajar_1012.txt" download>guardar</a><a id="a4" href="adjunto?d=attachment%3B%20filename%3D%22cuentas%20de%20mayo.csv%22">adjunto</a><a id="a5" href="adjunto?d=attachment%3B%20filename%3Dx.csv%3B%20filename*%3DUTF-8''a%25C3%25B1o.csv">adjunto</a>
+<script>
+/* SOMA_1012_BAJAR: la mira test_motor_web_959.py: lo que se guarda sale en la linea BAJA del banco */
+function enlace(u, n) { var a = document.createElement('a'); a.href = u; a.download = n; document.body.append(a); a.click(); a.remove(); }
+function baja(i) {
+  if (i == 0) enlace(URL.createObjectURL(new Blob(['a;b;c', '\n1;'], { type: 'text/csv' })), 'informe.csv');
+  if (i == 1) { var c = document.createElement('canvas'); c.width = c.height = 9; enlace(c.toDataURL(), 'dibujo'); }
+  if (i == 2) enlace('data:text/plain,hola', 'texto.txt');
+  if (i >= 3 && i < 6) document.getElementById('a' + i).click();
+  if (i == 6) { var x = document.createElement('a'); x.href = '#nada'; x.click(); }
+  return 'orden ' + i;
+}
+</script></body></html>
