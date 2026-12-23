@@ -402,6 +402,42 @@ static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (a
     return 1;
 }
 
+static volatile int g_pfn;
+/* SOMA_1033: BANCO_FLUIDEZ=1: lo que cuesta en ms de procesador (media / peor), lo que se hace al moverse por la pagina ya cargada: pintar el fotograma entero
+ * (dos pantallas), una tira de 160 puntos, recolocar, y mover el raton por encima. =2: muchas mas tiras, para mirarlas con BANCO_PERFIL */
+static double cpu_ms(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
+static void fluidez(void)
+{
+    if (!P->lay) return;
+    int w = P->vw, h = P->vh, H = wp_doc_height(P), n[4] = { 0, 0, 0, 0 }; double s[4] = { 0, 0, 0, 0 }, m[4] = { 0, 0, 0, 0 }; uint32_t *b = malloc((size_t)w * (size_t)h * 8u);
+#define MIDE(k, x) do { double t = cpu_ms(); x; t = cpu_ms() - t; s[k] += t; n[k]++; if (t > m[k]) m[k] = t; } while (0)
+    int tope = H - h; if (tope > 12 * h) tope = 12 * h; if (tope < 0) tope = 0;
+    for (int y = 0; y <= tope; y += h / 2) {
+        P->sy = y; if (getenv("BANCO_FLUIDEZ")[0] == '2') { if (!y) g_pfn = 0; } else corre(40);
+        if (!P->lay) return;
+        fb_target_begin(b, (uint32_t)w, (uint32_t)h * 2u); MIDE(0, wl_paint(P->lay, 0, 0, w, h * 2, 0, y)); fb_target_end();
+        for (int k = 0, K = getenv("BANCO_FLUIDEZ")[0] == '2' ? 80 : 4; k < K; k++) { fb_target_begin(b, (uint32_t)w, 160); MIDE(1, wl_paint(P->lay, 0, 0, w, 160, 0, y + k % 4 * 200)); fb_target_end(); }
+        for (int k = 0; getenv("BANCO_FLUIDEZ")[0] != '2' && k < 12; k++) { int mx = w * (k + 1) / 14, my = h * (k + 2) / 16; MIDE(3, (wp_mouse_move(P, mx, my), wp_tick(P, web_now_ms()))); }
+    }
+    for (int k = 0; k < 6; k++) { P->need_style = 2; MIDE(2, wp_tick(P, web_now_ms())); }
+    printf("FLUIDEZ dos pantallas %.1f / %.1f  tira %.2f / %.2f  recolocar %.1f / %.1f  raton %.2f / %.2f  (%d de alto)\n", s[0] / n[0], m[0], s[1] / n[1], m[1], s[2] / n[2], m[2], s[3] / n[3], m[3], H); free(b);
+#undef MIDE
+}
+/* SOMA_1033: BANCO_TIRAS=1: la pagina pintada de una vez y pintada a tiras tiene que ser la misma, punto por punto */
+static void tiras(void)
+{
+    if (!P->lay) return;
+    int w = P->vw, h = P->vh * 2, H = wp_doc_height(P), malos = 0, n = 0; static const int A[] = { 7, 160, 33, 256, 64, 1, 91 }; uint32_t *a = malloc((size_t)w * (size_t)h * 4u), *b = malloc((size_t)w * (size_t)h * 4u);
+    for (int y = 0; y < H && y < 12 * h; y += h) {
+        corre(20); if (!P->lay) return;
+        P->sy = y; P->lay->capa = 1; P->lay->capa_vh = P->vh; P->lay->capa_dv = 0; P->lay->nfij = 0; P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29;      /* los fijos van en la otra capa */
+        fb_target_begin(a, (uint32_t)w, (uint32_t)h); fb_fill_rect(0, 0, (uint32_t)w, (uint32_t)h, 0xFFFFFF); wl_paint(P->lay, 0, 0, w, h, 0, y); fb_target_end();
+        for (int r = 0, k = 0; r < h; k++) { int t = A[k % 7]; if (t > h - r) t = h - r; fb_target_begin(b + (size_t)r * (size_t)w, (uint32_t)w, (uint32_t)t); fb_fill_rect(0, 0, (uint32_t)w, (uint32_t)t, 0xFFFFFF); P->lay->capa_dv = -r; wl_paint(P->lay, 0, 0, w, t, 0, y + r); fb_target_end(); r += t; }
+        P->lay->capa = 0;
+        for (int r = 0, d = 0; r < h; r++) { int k = 0; while (k < w && ((a[(size_t)r * w + k] ^ b[(size_t)r * w + k]) & 0xFFFFFF) == 0) k++; if (k < w) { malos++; if (d++ < (getenv("BANCO_TIRAS")[0] - 48) * 2) printf("TIRAS fila %d, columna %d: %06x y %06x\n", y + r, k, a[(size_t)r * w + k] & 0xFFFFFF, b[(size_t)r * w + k] & 0xFFFFFF); } n++; }
+    }
+    printf("TIRAS %d filas distintas de %d\n", malos, n); free(a); free(b);
+}
 static void pinta_nada(void) { if (!P || !g_fb) return; fb_target_begin(g_fb, (uint32_t)g_fbw, (uint32_t)g_fbh); fb_set_clip(0, 0, g_fbw, g_fbh); wp_paint(P, 0, 0, g_fbw, g_fbh); fb_target_end(); }
 static void captura(const char *f, int w, int h)
 {
@@ -535,6 +571,8 @@ static int real(int argc, char **argv)
     }
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
+    if (getenv("BANCO_FLUIDEZ")) fluidez();
+    if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj; recogiendo %u ms, repartidas %u (distintas de en serie: %u), ayudantes llamados %u veces\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0), g_gc_ms, g_gc_repartidas, g_gc_distintas, s_wh_veces); }
     fflush(stdout); return 0;

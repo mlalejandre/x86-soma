@@ -113,7 +113,7 @@ static void pinta_capas(struct wpt *P, struct wbox *S, int neg, int alpha, int d
         Q.cx0 = w.corte[0]; Q.cy0 = w.corte[1]; Q.cx1 = w.corte[2]; Q.cy1 = w.corte[3]; Q.st = w.vt; Q.sb = w.vb; if (Q.cx0 >= Q.cx1 || Q.cy0 >= Q.cy1) continue;
         int x = w.x + a->x + a->rdx, y = w.y + a->y + a->rdy;
         if (a->st->bd_col >> 24 && a->zi >= 0x7FFFFF00 && L->capa != 1 && !s_solo_texto) { clip_apply(&Q); fillr(&Q, P->vx, P->vy, L->vw, wmax(L->vh, P->ty1 - P->ty0), mul_alpha(a->st->bd_col, alpha)); if (L->capa == 2) L->fij_mal = 1; }
-        if (!a->ln && a->h > 0 && !a->abs_chain && (y > Q.cy1 + 600 || y + a->h < Q.cy0 - 600)) continue;
+        if (!a->ln && !(a->st && a->st->position == P_STICKY) && a->h > 0 && !a->abs_chain && (y > Q.cy1 + 600 || y + a->h < Q.cy0 - 600)) continue;      /* SOMA_1033: un pegajoso se pinta donde esta pegado, no aqui: con la pagina bajada 600 puntos desaparecia */
         if (!capa_fija(&Q, S, a, r, x, y)) continue;
         struct wrec R[6]; int k = 0; clip_apply(&Q);
         for (; k < w.nred; k++) { const struct wbox *p = w.red[k]; R[k].px = 0; if (x < w.rx[k] + p->w && y < w.ry[k] + p->h && x + a->w > w.rx[k] && y + a->h > w.ry[k]) (void)rec_mete(&R[k], p, w.rx[k], w.ry[k]); }

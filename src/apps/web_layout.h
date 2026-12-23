@@ -55,7 +55,8 @@ struct wlay {
     int marco;                    /* SOMA_991: es el interior de un <iframe> */
     int painting;                 /* SOMA_188: dentro de wl_paint */
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
-    int capa, nfij, fij_mal; int32_t fij[16][4];
+    int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4];      /* mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
+   
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
     struct wsvgc *svgs; int svg_img;                       /* SOMA_979 (web_svgdom.inc): los <svg> de la pagina, con lo ya dibujado */

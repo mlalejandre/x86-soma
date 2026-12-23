@@ -162,6 +162,8 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     char     dd_opt[W3_DD_MAX][64];    /* textos del <select> desplegado */
     uint32_t media_seq;                /* SOMA_350_NAVEGADOR_VIDEO: sube con cada clic en un <video> (0 = ninguno) */
     char     media_url[1024];          /* su MP4 (http/https) */
+    int32_t  frame_base, frame_cap;    /* SOMA_1033_COMPOSITOR: la superficie es un anillo de frame_cap filas (web_anillo.h); [frame_sy, frame_sy + frame_h) es lo que vale */
+    int32_t  frame_y0, frame_y1, frame_nuevo;   /* las filas recien pintadas; 1 = todo es nuevo: no se mezcla con lo de antes */
     int32_t  frame_ovh, nfix;          /* SOMA_525_CAPAS: filas de la vista exacta detras del fondo; rectangulos validos */
     int32_t  fix_symin, fix_symax;     /* desplazamientos para los que las capas valen (los pegajosos siguen como estan) */
     int32_t  fix[W3_NFIX][4];          /* x, y, ancho, alto en la vista */

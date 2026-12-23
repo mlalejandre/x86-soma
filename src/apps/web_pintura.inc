@@ -1,7 +1,6 @@
 /* SOMA_965_PINTURA, la parte de estilos (incluido en web_css.c): las capas de background con sus degradados, las listas de sombras y las
  * esquinas. Las propiedades se guardan como textos (st->fo) y aqui, ya acabada la cascada, se convierten en un wfondo; los iguales se comparten.
  * Quien los dibuja es web_fondo.inc (web_layout.c). */
-enum { FO_IMG, FO_POS, FO_SIZE, FO_REP, FO_ATT, FO_ORI, FO_CLIP };
 static const char *parte_coma(const char *p, const char *e, const char **s, const char **t)   /* el siguiente trozo hasta una coma de fuera; 0 = no hay mas */
 {
     if (p > e || !p) return 0;

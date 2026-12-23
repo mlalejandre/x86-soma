@@ -5,6 +5,7 @@
  * punteros suyos), con tamanos acotados y cadenas terminadas a la fuerza. Si el proceso muere, se nota y se vuelve a lanzar. */
 #include <stdint.h>
 #include <stddef.h>
+#include "web_anillo.h"
 #include "web_r3.h"
 #include "usermode.h"
 #include "sandbox.h"
@@ -39,16 +40,27 @@ static int g_idx = -1; static volatile int g_up;
 static volatile int g_stop_req;
 static struct w3_state *g_st;                       /* copia validada del estado (sin la zona de respuestas) */
 static uint8_t *g_reply; static uint32_t g_reply_len; static int g_reply_status; static uint32_t g_reply_seq;
-static uint32_t *g_fb; static uint32_t g_fb_cap; static volatile int g_fw, g_fh, g_fsx, g_fsy; static volatile uint32_t g_fseq;
-/* SOMA_525_CAPAS: la vista exacta (g_ovh filas, detras del fondo en g_fb) y los rectangulos de fijos y pegajosos */
-static int g_ovh, g_nfix, g_symin, g_symax; static int32_t g_fix[W3_NFIX][4];
+/* SOMA_1033_COMPOSITOR: lo pintado, en un anillo de filas (web_anillo.h). Hay dos: una tira nueva va al que se esta viendo, a filas que no se ven; si todo es nuevo
+ * va al otro y se cambia de golpe. Antes se escribia encima del que la ventana estaba dibujando: medio fotograma de cada, y con el desplazamiento del otro */
+struct lienzo { volatile uint32_t ver; uint32_t *px; uint32_t cap_px; int w, n, sx, lo, base, cap; uint32_t fl; int ovh, nfix, symin, symax; int32_t fix[W3_NFIX][4]; };
+static struct lienzo g_L[2]; static volatile int g_act, g_lee = -1; static volatile uint32_t g_fseq;
+/* lo que hay, en una copia que no cambia mientras se dibuja (ver: impar mientras se escribe la cabecera) */
+static const struct lienzo *lienzo_lee(void)
+{
+    static struct lienzo c; int a; uint32_t v;
+    do { do { a = g_act; g_lee = a; __sync_synchronize(); } while (a != g_act); v = g_L[a].ver; __sync_synchronize(); memcpy(&c, &g_L[a], sizeof c); __sync_synchronize(); } while ((v & 1) || g_L[a].ver != v);
+    return c.px && c.w && c.n ? &c : 0;
+}
+static void lienzo_deja(void) { __sync_synchronize(); g_lee = -1; }
+static void lienzos_fuera(void) { for (int i = 0; i < 2; i++) { if (g_L[i].px) kfree(g_L[i].px); memset(&g_L[i], 0, sizeof g_L[i]); } }
+/* SOMA_525_CAPAS: la vista exacta (ovh filas, detras del anillo) y los rectangulos de fijos y pegajosos */
 static uint32_t g_starts, g_deaths; static int64_t g_last_exit;
 static void (*g_log_cb)(int level, const char *msg);
 static volatile uint64_t g_last_sys; static volatile int g_in_wait;   /* perro guardian: el proceso sano llama al nucleo varias veces por segundo */
 #define W3_HANG_MS 20000
 /* SOMA_203 */
-static uint32_t g_fflags, g_paint_ms, g_paint_sum, g_paint_n;
-static int capas_valen(int sy) { return (g_fflags & W3F_CAPAS) && g_ovh > 0 && sy >= g_symin && sy <= g_symax; }
+static uint32_t g_paint_ms, g_paint_sum, g_paint_n;
+static int capas_valen(const struct lienzo *L, int sy) { return (L->fl & W3F_CAPAS) && L->ovh > 0 && sy >= L->symin && sy <= L->symax; }
 static int32_t g_acc_seen, g_scroll_pend;           /* desplazamientos pedidos por el motor: suma vista y parte aun sin recoger */
 static uint8_t *g_save; static uint32_t g_save_len, g_save_cap, g_saves; static uint64_t g_save_ms;   /* cookies + almacenamiento del ultimo proceso */
 static uint32_t g_blob_seq; static uint8_t *g_blob; static uint32_t g_blob_len;                        /* pixeles pedidos con W3C_GET_IMG */
@@ -142,8 +154,7 @@ void web_r3_stop(void)
 void web_r3_liberar(void)
 {
     web_r3_stop();
-    if (g_fb) kfree(g_fb);
-    g_fb = 0; g_fb_cap = 0; g_fw = g_fh = 0; g_ovh = 0; g_nfix = 0; g_fflags = 0; g_fseq++;
+    lienzos_fuera(); g_fseq++;
     web_r3_image_free();
     if (g_st) memset(g_st, 0, ST_HDR);              /* sin magic: el navegador no lo toma por una caida y no relanza el proceso */
 }
@@ -154,7 +165,7 @@ int web_r3_start(int vw, int vh)
     if (!g_st) g_st = (struct w3_state *)kmalloc(ST_HDR);
     if (!g_reply) g_reply = (uint8_t *)kmalloc(W3_REPLY_MAX + 1);
     if (!g_st || !g_reply) return -1;
-    memset(g_st, 0, ST_HDR); g_reply_len = 0; g_fseq = 0; g_fw = g_fh = 0; g_stop_req = 0; g_acc_seen = 0; g_scroll_pend = 0; g_blob_seq = 0;
+    memset(g_st, 0, ST_HDR); g_reply_len = 0; g_fseq = 0; g_L[0].n = g_L[1].n = 0; g_L[0].ver = g_L[1].ver = 0; g_stop_req = 0; g_acc_seen = 0; g_scroll_pend = 0; g_blob_seq = 0;
     if (reg_init(&r_in, W3_IN_VA, W3_IN_MAX / 4096u, NXR, 1) || reg_init(&r_out, W3_OUT_VA, W3_OUT_PAGES, NXW, 0) ||
         reg_init(&r_heap, W3_HEAP_VA, (g_heap_bytes = w3_heap_bytes(pmm_libre_bytes())) / 4096u, NXW, 2) || reg_init(&r_surf, W3_SURF_VA, (uint32_t)(W3_SURF_MAX / 4096u), NXW, 1)) { teardown(); return -1; }
     r_in.demand = 0;                                /* la entrada solo crece cuando el NUCLEO escribe en ella */
@@ -291,7 +302,7 @@ void web_r3_stats2(uint32_t *frames, uint32_t *paint_last, uint32_t *paint_avg, 
     if (frames) *frames = g_paint_n;
     if (paint_last) *paint_last = g_paint_ms;
     if (paint_avg) *paint_avg = g_paint_n ? g_paint_sum / g_paint_n : 0;
-    if (frame_h) *frame_h = (uint32_t)g_fh;
+    if (frame_h) *frame_h = (uint32_t)g_L[g_act].n;
     if (saves) *saves = g_saves;
     if (save_len) *save_len = g_save_len;
 }
@@ -311,10 +322,19 @@ void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *
     if (media) *media = g_esp_n ? (uint32_t)(g_esp_total / g_esp_n) : 0;
     if (reset) { g_esp_max = g_esp_n = g_esp_lentas = 0; g_esp_total = 0; }
 }
-static void rueda_mide(int sx, int sy, int h)
+/* que se ve: 0 lo pintado, corrido hasta donde va la pagina; 1 la vista exacta, sin correr (SOMA_203: hay fijos y no van en capas); 2 lo mismo, la de las capas
+ * (SOMA_525: la pagina va por donde las capas ya no valen) */
+static int modo_de(const struct lienzo *L, int sx, int sy) { return !(L->fl & (W3F_FIXED | W3F_CAPAS)) ? 0 : !(L->fl & W3F_CAPAS) ? 1 : sx == L->sx && capas_valen(L, sy) ? 0 : 2; }
+/* la fila r de la vista (0 = no esta pintada) y cuantas seguidas hay desde ella */
+static const uint32_t *fila_de(const struct lienzo *L, int modo, int sy, int r, int *seguidas)
 {
-    int cubre = g_fb && g_fw && g_fh && sx == g_fsx && ((g_fflags & W3F_FIXED) && !(g_fflags & W3F_CAPAS) ? sy == g_fsy : (sy >= g_fsy && sy + h <= g_fsy + g_fh));
-    if ((g_fflags & W3F_CAPAS) && !capas_valen(sy)) cubre = 0;
+    if (modo == 2) { *seguidas = L->ovh - r; return r >= 0 && r < L->ovh ? L->px + ((size_t)L->cap + (size_t)r) * (size_t)L->w : 0; }
+    int y = (modo == 1 ? L->lo : sy) + r; if (y < L->lo || y >= L->lo + L->n) return 0;
+    *seguidas = an_tramo(L->base, L->cap, y, L->lo + L->n); return L->px + (size_t)an_fila(L->base, L->cap, y) * (size_t)L->w;
+}
+static void rueda_mide(const struct lienzo *L, int sx, int sy, int h)
+{
+    int cubre = L && modo_de(L, sx, sy) != 2 && sx == L->sx && (modo_de(L, sx, sy) == 1 ? sy == L->lo : sy >= L->lo && sy + h <= L->lo + L->n);
     uint64_t now = timer_get_uptime_ms();
     if (!cubre) { if (!g_esp_desde) g_esp_desde = now ? now : 1; return; }
     if (g_esp_desde) {
@@ -324,42 +344,37 @@ static void rueda_mide(int sx, int sy, int h)
 }
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy)
 {
-    rueda_mide(sx, sy, h);
-    fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00FFFFFF);
-    if (!g_fb || !g_fw || !g_fh) return;
-    int dx = g_fsx - sx, dy = g_fsy - sy;
-    if ((g_fflags & W3F_FIXED) && !(g_fflags & W3F_CAPAS)) dx = dy = 0;   /* SOMA_203: con elementos fijos el fotograma no se corre: se espera al siguiente */
-    if ((g_fflags & W3F_CAPAS) && g_ovh > 0 && (sx != g_fsx || !capas_valen(sy))) {   /* SOMA_525_CAPAS: fuera de lo que vale: la vista exacta, quieta */
-        int32_t q0, q1, q2, q3; fb_get_clip(&q0, &q1, &q2, &q3);
-        int a0 = x > q0 ? x : q0, a1 = y > q1 ? y : q1, a2 = x + w < q2 ? x + w : q2, a3 = y + h < q3 ? y + h : q3;
-        if (a2 > a0 && a3 > a1) { fb_set_clip(a0, a1, a2 - a0, a3 - a1); fb_blit(x, y, g_fb + (size_t)g_fw * (size_t)g_fh, g_fw, g_ovh < h ? g_ovh : h, g_fw); fb_set_clip(q0, q1, q2 - q0, q3 - q1); }
-        return;
-    }
-    int row0 = dy < 0 ? -dy : 0, rows = g_fh - row0;                 /* SOMA_203: el fotograma puede ser mas alto que la vista: solo las filas que se ven */
-    if (dy < 0) dy = 0;
-    if (rows > h - dy) rows = h - dy;
+    const struct lienzo *L = lienzo_lee(); rueda_mide(L, sx, sy, h);
+    if (!L) { lienzo_deja(); fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00FFFFFF); return; }
     int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
     int nx0 = x > c0 ? x : c0, ny0 = y > c1 ? y : c1, nx1 = x + w < c2 ? x + w : c2, ny1 = y + h < c3 ? y + h : c3;
-    if (nx1 > nx0 && ny1 > ny0 && rows > 0) {
-        fb_set_clip(nx0, ny0, nx1 - nx0, ny1 - ny0);
-        fb_blit(x + dx, y + dy, g_fb + (size_t)row0 * (size_t)g_fw, g_fw, rows, g_fw);
-        if ((g_fflags & W3F_CAPAS) && g_ovh > 0) {                  /* SOMA_525_CAPAS: los fijos, en su sitio de la vista, sin correr */
-            const uint32_t *ov = g_fb + (size_t)g_fw * (size_t)g_fh;
-            for (int i = 0; i < g_nfix; i++) {
-                int rx = g_fix[i][0], ry = g_fix[i][1], rw = g_fix[i][2], rh = g_fix[i][3];
-                if (rx < 0) { rw += rx; rx = 0; }
-                if (ry < 0) { rh += ry; ry = 0; }
-                if (rx + rw > g_fw) rw = g_fw - rx;
-                if (ry + rh > g_ovh) rh = g_ovh - ry;
-                if (rw <= 0 || rh <= 0) continue;
-                int32_t k0 = x + rx > nx0 ? x + rx : nx0, k1 = y + ry > ny0 ? y + ry : ny0, k2 = x + rx + rw < nx1 ? x + rx + rw : nx1, k3 = y + ry + rh < ny1 ? y + ry + rh : ny1;
-                if (k2 <= k0 || k3 <= k1) continue;
-                fb_set_clip(k0, k1, k2 - k0, k3 - k1);
-                fb_blit(x, y, ov, g_fw, g_ovh, g_fw);
-            }
-        }
-        fb_set_clip(c0, c1, c2 - c0, c3 - c1);
+    if (nx1 <= nx0 || ny1 <= ny0) { lienzo_deja(); return; }
+    int modo = modo_de(L, sx, sy), dx = modo ? 0 : L->sx - sx;
+    fb_set_clip(nx0, ny0, nx1 - nx0, ny1 - ny0);
+    if (dx > 0) fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)(dx < w ? dx : w), (uint32_t)h, 0x00FFFFFF);      /* solo se borra lo que no va a taparse: menos trabajo y ni un parpadeo */
+    if (dx + L->w < w) { int a = dx + L->w > 0 ? dx + L->w : 0; fb_fill_rect((uint32_t)(x + a), (uint32_t)y, (uint32_t)(w - a), (uint32_t)h, 0x00FFFFFF); }
+    for (int r = 0; r < h;) {
+        int n = 0; const uint32_t *f = fila_de(L, modo, sy, r, &n);
+        if (!f) { n = 1; if (modo == 0 && sy + r < L->lo) n = L->lo - sy - r; else n = h - r; if (n > h - r) n = h - r; fb_fill_rect((uint32_t)x, (uint32_t)(y + r), (uint32_t)w, (uint32_t)n, 0x00FFFFFF); r += n; continue; }
+        if (n > h - r) n = h - r;
+        fb_blit(x + dx, y + r, f, L->w, n, L->w); r += n;
     }
+    if (modo == 0 && (L->fl & W3F_CAPAS) && L->ovh > 0) {           /* SOMA_525_CAPAS: los fijos, en su sitio de la vista, sin correr */
+        const uint32_t *ov = L->px + (size_t)L->w * (size_t)L->cap;
+        for (int i = 0; i < L->nfix; i++) {
+            int rx = L->fix[i][0], ry = L->fix[i][1], rw = L->fix[i][2], rh = L->fix[i][3];
+            if (rx < 0) { rw += rx; rx = 0; }
+            if (ry < 0) { rh += ry; ry = 0; }
+            if (rx + rw > L->w) rw = L->w - rx;
+            if (ry + rh > L->ovh) rh = L->ovh - ry;
+            if (rw <= 0 || rh <= 0) continue;
+            int32_t k0 = x + rx > nx0 ? x + rx : nx0, k1 = y + ry > ny0 ? y + ry : ny0, k2 = x + rx + rw < nx1 ? x + rx + rw : nx1, k3 = y + ry + rh < ny1 ? y + ry + rh : ny1;
+            if (k2 <= k0 || k3 <= k1) continue;
+            fb_set_clip(k0, k1, k2 - k0, k3 - k1);
+            fb_blit(x, y, ov, L->w, L->ovh, L->w);
+        }
+    }
+    fb_set_clip(c0, c1, c2 - c0, c3 - c1); lienzo_deja();
 }
 
 /* ---------------------------------------------------------------- llamadas al sistema del proceso */
@@ -467,11 +482,10 @@ int web_r3_tubo(uint32_t gen, struct vps_source *s)                       /* emp
  * como object-fit (0 llenar, 1 entera, 2 cubrir). Se pinta donde el fotograma de la pagina tiene W3_HUECO, y en ningun otro sitio */
 void web_r3_video(int x, int y, int w, int h, int sx, int sy, int vx, int vy, int vw, int vh, int ajuste, const uint32_t *px, int fw, int fh)
 {
-    if (!g_fb || !g_fw || !g_fh || vw < 2 || vh < 2) return;
-    int dx = g_fsx - sx, dy = g_fsy - sy; const uint32_t *pg = g_fb; int ph = g_fh, capas = (g_fflags & W3F_CAPAS) && g_ovh > 0;
-    if (capas && (sx != g_fsx || !capas_valen(sy))) { pg = g_fb + (size_t)g_fw * (size_t)g_fh; ph = g_ovh; dx = dy = 0; }
-    else if ((g_fflags & W3F_FIXED) && !capas) dx = dy = 0;
-    int vX = x + vx - sx, vY = y + vy - sy, dw = vw, dh = vh; if (dx == 0 && dy == 0 && pg == g_fb && (g_fflags & W3F_FIXED) && !capas) { vX = x + vx - g_fsx; vY = y + vy - g_fsy; }
+    if (vw < 2 || vh < 2) return;
+    const struct lienzo *L = lienzo_lee(); if (!L) { lienzo_deja(); return; }
+    int modo = modo_de(L, sx, sy), dx = modo ? 0 : L->sx - sx; if (modo == 1) { sx = L->sx; sy = L->lo; }
+    int vX = x + vx - sx, vY = y + vy - sy, dw = vw, dh = vh;
     if (px && ajuste != 0 && fw > 0 && fh > 0) { int a = (int)((int64_t)vw * fh / fw), por_ancho = ajuste == 2 ? a >= vh : a <= vh; if (por_ancho) dh = a; else dw = (int)((int64_t)vh * fw / fh); }
     int ox = vX + (vw - dw) / 2, oy = vY + (vh - dh) / 2;                  /* donde cae la imagen */
     int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
@@ -480,22 +494,22 @@ void web_r3_video(int x, int y, int w, int h, int sx, int sy, int vx, int vy, in
     if (y0 < c1) y0 = c1;
     if (x1 > c2) x1 = c2;
     if (y1 > c3) y1 = c3;
-    if (x1 <= x0 || y1 <= y0) return;
+    if (x1 <= x0 || y1 <= y0) { lienzo_deja(); return; }
     /* por tramos seguidos de hueco en cada fila, y filas iguales juntas: casi siempre es un solo rectangulo */
     for (int r = y0; r < y1;) {
-        int fr = r - y - dy; const uint32_t *f = fr >= 0 && fr < ph ? pg + (size_t)fr * (size_t)g_fw : 0; int a = x0;
+        int hay = 0; const uint32_t *f = fila_de(L, modo, sy, r - y, &hay); int a = x0;
         if (!f) { r++; continue; }
         int alto = 1;                                                     /* cuantas filas tienen los mismos tramos que esta (se compara el hueco) */
-        while (r + alto < y1 && fr + alto < ph) { const uint32_t *q = f + (size_t)alto * (size_t)g_fw; int i = x0 - x - dx, e = x1 - x - dx, ig = 1; if (i < 0) i = 0; if (e > g_fw) e = g_fw; for (; i < e && ig; i++) if ((q[i] == W3_HUECO) != (f[i] == W3_HUECO)) ig = 0; if (!ig) break; alto++; }
+        while (r + alto < y1 && alto < hay) { const uint32_t *q = f + (size_t)alto * (size_t)L->w; int i = x0 - x - dx, e = x1 - x - dx, ig = 1; if (i < 0) i = 0; if (e > L->w) e = L->w; for (; i < e && ig; i++) if ((q[i] == W3_HUECO) != (f[i] == W3_HUECO)) ig = 0; if (!ig) break; alto++; }
         while (a < x1) {
-            while (a < x1 && !(a - x - dx >= 0 && a - x - dx < g_fw && f[a - x - dx] == W3_HUECO)) a++;
-            int b = a; while (b < x1 && b - x - dx < g_fw && f[b - x - dx] == W3_HUECO) b++;
+            while (a < x1 && !(a - x - dx >= 0 && a - x - dx < L->w && f[a - x - dx] == W3_HUECO)) a++;
+            int b = a; while (b < x1 && b - x - dx < L->w && f[b - x - dx] == W3_HUECO) b++;
             if (b > a) { fb_set_clip(a, r, b - a, alto); fb_fill_rect((uint32_t)a, (uint32_t)r, (uint32_t)(b - a), (uint32_t)alto, 0); if (px) fb_blit_scale_suave(ox, oy, dw, dh, px, fw, fh, fw); }
             a = b;
         }
         r += alto;
     }
-    fb_set_clip(c0, c1, c2 - c0, c3 - c1);
+    fb_set_clip(c0, c1, c2 - c0, c3 - c1); lienzo_deja();
 }
 int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
 {
@@ -503,29 +517,38 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
     static struct w3_state tmp_guard;               /* solo por su tamano de cabecera: se lee a una copia y se valida antes de publicarla */
     (void)tmp_guard;
     if (what == W3P_FRAME) {
-        if (a == 0 || b == 0 || a > W3_MAX_W) return -1;
-        if (a == 0 || b > W3_FRAME_MAX_H || a * b * 4u > W3_SURF_MAX) return -1;
-        if ((int)a > (g_vw_ok[0] > g_vw_ok[1] ? g_vw_ok[0] : g_vw_ok[1]) || (int)b > 2 * (g_vh_ok[0] > g_vh_ok[1] ? g_vh_ok[0] : g_vh_ok[1])) return -1;   /* mayor que la vista que pidio el nucleo (SOMA_203: hasta el doble de alto, por el margen de desplazamiento) */
-        int32_t capas[4]; reg_read(&r_out, offsetof(struct w3_state, frame_ovh), capas, sizeof capas);   /* SOMA_525_CAPAS: ovh, nfix, symin, symax */
-        int ovh = 0;
-        { int32_t fl0; reg_read(&r_out, offsetof(struct w3_state, frame_flags), &fl0, sizeof fl0);
-          int vhmax = g_vh_ok[0] > g_vh_ok[1] ? g_vh_ok[0] : g_vh_ok[1];
-          if (((uint32_t)fl0 & W3F_CAPAS) && capas[0] > 0 && capas[0] <= vhmax && capas[1] > 0 && capas[1] <= W3_NFIX &&
-              (uint64_t)a * ((uint64_t)b + (uint64_t)capas[0]) * 4u <= W3_SURF_MAX) ovh = capas[0]; }
-        uint32_t need = (uint32_t)a * ((uint32_t)b + (uint32_t)ovh);
-        if (need > g_fb_cap) {
-            uint32_t *nb = (uint32_t *)kmalloc((size_t)need * 4u);
-            if (!nb) return -1;
-            if (g_fb) kfree(g_fb);
-            g_fb = nb; g_fb_cap = need;
+        int vw_ok = g_vw_ok[0] > g_vw_ok[1] ? g_vw_ok[0] : g_vw_ok[1], vh_ok = g_vh_ok[0] > g_vh_ok[1] ? g_vh_ok[0] : g_vh_ok[1];
+        if (a == 0 || b == 0 || a > W3_MAX_W || b > W3_FRAME_MAX_H || (int)a > vw_ok) return -1;      /* mas ancho que la vista que pidio el nucleo */
+        int32_t meta[6], an[5], capas[4]; reg_read(&r_out, offsetof(struct w3_state, frame_w), meta, sizeof meta); reg_read(&r_out, offsetof(struct w3_state, frame_base), an, sizeof an);
+        reg_read(&r_out, offsetof(struct w3_state, frame_ovh), capas, sizeof capas);   /* SOMA_525_CAPAS: ovh, nfix, symin, symax */
+        clampi(&meta[2], 0, 0x3FFFFFFF); clampi(&meta[3], 0, 0x3FFFFFFF); clampi(&an[0], 0, 0x3FFFFFFF);
+        int fw = (int)a, n = (int)b, lo = meta[3], base = an[0], cap = an[1], y0 = an[2], y1 = an[3], nuevo = an[4] != 0, ovh = 0;
+        if (cap < n || cap > W3_FRAME_MAX_H || cap > 3 * vh_ok || (uint64_t)fw * (uint64_t)cap * 4u > W3_SURF_MAX) return -1;      /* SOMA_1033: el anillo, hasta tres vistas */
+        if (((uint32_t)meta[4] & W3F_CAPAS) && capas[0] > 0 && capas[0] <= vh_ok && capas[1] > 0 && capas[1] <= W3_NFIX && (uint64_t)fw * ((uint64_t)cap + (uint64_t)capas[0]) * 4u <= W3_SURF_MAX) ovh = capas[0];
+        struct lienzo *L = &g_L[g_act]; uint32_t need = (uint32_t)fw * ((uint32_t)cap + (uint32_t)ovh);
+        if (!L->px || !L->n || L->w != fw || L->cap != cap || L->base != base || L->sx != meta[2] || L->ovh != ovh || L->cap_px < need) nuevo = 1;
+        if (nuevo) {
+            int k = 1 - g_act; L = &g_L[k]; uint64_t t0 = timer_get_uptime_ms(); while (g_lee == k && timer_get_uptime_ms() - t0 < 100) __asm__ volatile ("pause");      /* la ventana aun dibuja con el */
+            if (need > L->cap_px) { uint32_t *nb = (uint32_t *)kmalloc((size_t)need * 4u); if (!nb) return -1; if (L->px) kfree(L->px); L->px = nb; L->cap_px = need; }
+            y0 = lo; y1 = lo + n;
+        } else {
+            if (y0 < lo) y0 = lo;
+            if (y1 > lo + n) y1 = lo + n;
+            int l = L->lo > lo ? L->lo : lo, h = L->lo + L->n < lo + n ? L->lo + L->n : lo + n;      /* antes de escribir: lo que se va a pisar deja de contar */
+            if (y0 < h && y1 > l) { if (y1 >= h) h = y0; else l = y1; }
+            if (h < l) h = l;
+            if (l < L->lo) l = L->lo;
+            L->ver++; __sync_synchronize(); L->lo = l; L->n = h - l; __sync_synchronize(); L->ver++; __sync_synchronize();
         }
-        reg_read(&r_surf, 0, g_fb, (uint64_t)need * 4u);
-        int32_t meta[6]; reg_read(&r_out, offsetof(struct w3_state, frame_w), meta, sizeof meta);
-        clampi(&meta[2], 0, 0x3FFFFFFF); clampi(&meta[3], 0, 0x3FFFFFFF);
-        g_fw = (int)a; g_fh = (int)b; g_fsx = meta[2]; g_fsy = meta[3]; g_fflags = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); g_fseq++;
-        g_ovh = ovh; g_nfix = 0; g_symin = capas[2]; g_symax = capas[3];
-        if (ovh) { reg_read(&r_out, offsetof(struct w3_state, fix), g_fix, sizeof g_fix); g_nfix = capas[1];
-                   for (int i = 0; i < g_nfix; i++) { clampi(&g_fix[i][0], -0x4000, 0x4000); clampi(&g_fix[i][1], -0x4000, 0x4000); clampi(&g_fix[i][2], 0, 0x4000); clampi(&g_fix[i][3], 0, 0x4000); } }
+        for (int y = y0; y < y1;) { int m = an_tramo(base, cap, y, y1); size_t f = (size_t)an_fila(base, cap, y) * (size_t)fw; reg_read(&r_surf, f * 4u, L->px + f, (uint64_t)m * (uint64_t)fw * 4u); y += m; }
+        if (nuevo && ovh) reg_read(&r_surf, (uint64_t)cap * (uint64_t)fw * 4u, L->px + (size_t)cap * (size_t)fw, (uint64_t)ovh * (uint64_t)fw * 4u);
+        L->ver++; __sync_synchronize();
+        if (ovh) { reg_read(&r_out, offsetof(struct w3_state, fix), L->fix, sizeof L->fix);
+                   for (int i = 0; i < capas[1]; i++) { clampi(&L->fix[i][0], -0x4000, 0x4000); clampi(&L->fix[i][1], -0x4000, 0x4000); clampi(&L->fix[i][2], 0, 0x4000); clampi(&L->fix[i][3], 0, 0x4000); } }
+        L->w = fw; L->sx = meta[2]; L->base = base; L->cap = cap; L->fl = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); L->ovh = ovh; L->nfix = ovh ? capas[1] : 0; L->symin = capas[2]; L->symax = capas[3]; L->lo = lo; L->n = n;
+        __sync_synchronize(); L->ver++; __sync_synchronize();
+        if (nuevo) g_act = 1 - g_act;
+        g_fseq++;
         g_paint_ms = (uint32_t)meta[5] > 60000u ? 60000u : (uint32_t)meta[5]; g_paint_sum += g_paint_ms; g_paint_n++;
         return 0;
     }
@@ -631,10 +654,10 @@ int web_r3_selftest(const char *url)
         fs = g_fseq; thread_sleep(300);
     }
     uint32_t h = 2166136261u, nz = 0;
-    for (uint32_t i = 0; g_fb && i < (uint32_t)(g_fw * g_fh); i++) { h ^= g_fb[i]; h *= 16777619u; if ((g_fb[i] & 0xFFFFFF) != 0xFFFFFF) nz++; }
+    int fw = 0, fh = 0; { const struct lienzo *L = lienzo_lee(); if (L) { fw = L->w; fh = L->n; } for (int y = 0; L && y < fh; y++) { const uint32_t *f = L->px + (size_t)an_fila(L->base, L->cap, L->lo + y) * (size_t)fw; for (int i = 0; i < fw; i++) { h ^= f[i]; h *= 16777619u; if ((f[i] & 0xFFFFFF) != 0xFFFFFF) nz++; } } lienzo_deja(); }
     kprint("  titulo: "); kprint(g_st->title); kprint("\n  url:    "); kprint(g_st->url); kprint("\n  estado: "); kprint(g_st->status);
     kprint("\n  fase "); kprint_dec((uint32_t)g_st->phase); kprint(", alto del documento "); kprint_dec((uint32_t)g_st->doc_h); kprint(" px, imagenes "); kprint_dec((uint32_t)g_st->img_ok); kprint("/"); kprint_dec((uint32_t)g_st->nimg);
-    kprint("\n  fotogramas "); kprint_dec(g_fseq); kprint(" ("); kprint_dec((uint32_t)g_fw); kprint("x"); kprint_dec((uint32_t)g_fh); kprint("), pixeles no blancos "); kprint_dec(nz); kprint(", huella 0x"); kprint_hex32(h);
+    kprint("\n  fotogramas "); kprint_dec(g_fseq); kprint(" ("); kprint_dec((uint32_t)fw); kprint("x"); kprint_dec((uint32_t)fh); kprint("), pixeles no blancos "); kprint_dec(nz); kprint(", huella 0x"); kprint_hex32(h);
     kprint("\n  memoria del proceso: monton "); kprint_dec(r_heap.used * 4u); kprint(" KiB de "); kprint_dec(g_heap_bytes >> 20); kprint(" MiB, superficie "); kprint_dec(r_surf.used * 4u); kprint(" KiB; en "); kprint_dec((uint32_t)(timer_get_uptime_ms() - t0)); kprint(" ms\n");
     kprint(g_fseq && g_st->url[0] ? "WEBR3: OK\n" : "WEBR3: FALLO (sin fotograma o sin pagina)\n");
     return !(g_fseq && g_st->url[0]);

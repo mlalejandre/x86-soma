@@ -2,6 +2,7 @@
 #define SOMA_WEB_CSS_H
 #include "web_dom.h"
 
+enum { FO_IMG, FO_POS, FO_SIZE, FO_REP, FO_ATT, FO_ORI, FO_CLIP };      /* struct wstyle.fo */
 enum { LK_AUTO = 0, LK_VAL = 1, LK_NONE = 2, LK_FR = 3, LK_FIT = 4, LK_MINC = 5, LK_MAXC = 6, LK_FITC = 7 };   /* SOMA_181: LK_FIT (fit-content / max-content) y LK_MINC (min-content) solo en width */
 struct wlen { int32_t px; int32_t pct; uint8_t kind, pf; uint16_t ex; };   /* SOMA_1008: pf: lo que le falta a pct, en 1/128 de 1/100 % (con el signo de pct) */
            /* pct en 1/100 % ; fr: px = fr*100 ; ex: SOMA_530_CSS (min/max/clamp) */

@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1033_COMPOSITOR -->
+### Desplazarse por una web solo pinta la tira que falta, y la ventana ya no dibuja a medias (1033)
+- Lo pintado es un anillo de filas de hasta tres pantallas (`web_anillo.h`). Al bajar se pinta y se copia solo lo nuevo; antes se repintaban dos pantallas enteras cada tres cuartos de pantalla y se notaba el tirón.
+- Cuando la página cambia se pinta lo que se ve y el margen después, a ratos: el cambio se ve antes.
+- El núcleo guarda dos copias y cambia de una a otra de golpe. Antes se escribía encima de la que la ventana estaba dibujando y podía verse medio fotograma de cada.
+- Corregido: un elemento pegajoso (`position: sticky`) desaparecía al bajar más de 600 puntos desde su sitio: cabeceras, índices y filtros de muchas webs.
+- Corregido: con varios títulos pegajosos, el siguiente dejaba un rastro al pasar por encima del anterior. Y los fondos con `background-attachment: fixed` ya no se mueven con la página.
+- El banco mide lo que cuesta moverse por una web (`BANCO_FLUIDEZ`) y comprueba que a tiras sale lo mismo (`BANCO_TIRAS`).
+- Detalle: `docs/PARCHE_1033_COMPOSITOR.md`.
+
 <!-- SOMA_1032_VIDEO -->
 ### El navegador reproduce los vídeos de las webs dentro de la página, también los que usan MediaSource (1032)
 - `<video>` y `<audio>` son los de verdad: `play`, `pause`, `currentTime`, `buffered`, volumen, eventos y errores en el orden de Chrome (`web_js_medios.js`). Antes una página no podía manejar los suyos.

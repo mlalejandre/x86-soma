@@ -2524,7 +2524,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y; const uint32_t tc = tcol(s);
         if (f->y == done_y) continue;
         if (P->L->op_linea) { alpha = alfa0; for (const struct wnode *n = f->node; n && n != b->node; n = n->parent) if (n->type == WN_ELEM && n->st && n->st->opacity < 255) { if (n->st->display != D_INLINE) break; alpha = alpha * n->st->opacity / 255; } if (alpha <= 0) continue; }   /* SOMA_976: opacity en un elemento de linea */
-        if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
+        if (by - f->asc - f->asc / 2 > P->cy1 || by + f->dsc + f->asc / 2 < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
         if (f->node && !s_solo_texto && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
         s_sel_c = 0;
@@ -2645,6 +2645,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
                 y = ys;
             } else if (raw < 0) { if (-raw < L->fij_hi) L->fij_hi = -raw; }
             else { if (room - raw > L->fij_lo) L->fij_lo = room - raw; y += room; }
+            if ((raw < 0 || raw > room) && L->nmov < 32 && b->w > 0 && b->h > 0) { int vt = P->vy + L->capa_dv; if (y - vt < 4 * L->capa_vh && y + b->h - vt > -4 * L->capa_vh) { int32_t *r = L->mov[L->nmov++]; r[0] = x - P->vx; r[1] = y - vt; r[2] = b->w; r[3] = b->h; } }      /* SOMA_1033: uno que aun se mueve puede pasar por encima de uno pegado */
         } else { if (L->capa && !anon && s->bottom.kind == LK_VAL) L->fij_mal = 1; y += sticky_dy(L, b, y, P->st, P->sb); }
         x += sticky_dx(b, x, P->sl, P->sr);
     }
@@ -2826,7 +2827,7 @@ int wl_scan_flags(struct wlay *L)
     int f = 0;
     if (!L || !L->d || !L->d->root) return 0;
     for (struct wnode *n = L->d->root; n && f != 3;) {
-        if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY || n->st->bdf || n->st->mezcla)) f |= 1;
+        if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY || n->st->bdf || n->st->mezcla || (n->st->fo[FO_ATT] && wu_find(n->st->fo[FO_ATT], "fixed")))) f |= 1;      /* SOMA_1033: y los fondos fijos, que no se pueden correr con la pagina */
         if ((n->flags & WNF_INDOC) && n->box && n->st && ((n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) ? box_scroll_max(n->box) > 0 || (n->st->overflow_x == 2 && box_scrollx_max(n->box) > 0) : 0)) f |= 2;
         if (n->first) { n = n->first; continue; }
         while (n && !n->next) n = n->parent;

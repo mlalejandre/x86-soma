@@ -1027,6 +1027,7 @@ se puede jugar mientras el navegador, o SOMA en él, trabaja detrás: ya no le q
 las webs piden hojas, scripts y fuentes según llega su HTML y la red avanza aunque la página esté trabajando (1030); ver `docs/PARCHE_1030_PRECARGA.md`.  <!-- SOMA_1030_PRECARGA -->
 el navegador reparte entre núcleos la decodificación de fotos y la recogida de memoria del JavaScript (1031); ver `docs/PARCHE_1031_NUCLEOS.md`.  <!-- SOMA_1031_NUCLEOS -->
 Vídeos en las webs con MediaSource, dentro de la página; la red de los workers no para la página (1032); ver `docs/PARCHE_1032_VIDEO.md`.  <!-- SOMA_1032_VIDEO -->
+Desplazamiento de las webs a tiras, sin repintar lo que ya estaba (1033); ver `docs/PARCHE_1033_COMPOSITOR.md`.  <!-- SOMA_1033_COMPOSITOR -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
