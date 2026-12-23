@@ -155,6 +155,33 @@ int ar_investiga(const char *m)
     return ar_any(m, ver) && ar_any(m, red);
 }
 
+/* SOMA_1027_PESTANAS: ver agent_ruta.h */
+static int ar_dominio(const char *m)                                 /* hay algo como renfe.com o www.aemet.es (no un archivo.txt) */
+{
+    for (const char *p = m; *p; p++) {
+        if (*p != '.' || p == m) continue;
+        int antes = 0, tras = 0; for (const char *q = p - 1; q >= m && (((*q | 32) >= 'a' && (*q | 32) <= 'z') || (*q >= '0' && *q <= '9') || *q == '-'); q--) antes++;
+        const char *e = p + 1; while (((*e | 32) >= 'a' && (*e | 32) <= 'z')) { e++; tras++; }
+        if (antes >= 2 && tras >= 2 && tras <= 6 && (*e == 0 || *e == ' ' || *e == '/' || *e == ',' || *e == '.' || *e == '?') && !is_ext(p - antes, (uint32_t)(e - p + antes))) return 1;
+    }
+    return 0;
+}
+int ar_navega(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "archivo", "archivos", "fichero", "carpeta", "carpetas", "terminal", "ajustes", "mi unidad", "pendrive", "el documento", "la hoja", "codigo fuente", 0 };
+    if (ar_any(m, no)) return 0;
+    int pal = 1; for (const char *p = m; *p; p++) if (*p == ' ' && p[1] && p[1] != ' ') pal++;
+    if (pal < 4) return 0;                                              /* "abre el navegador", "navega a marca.com": ordenes, no encargos */
+    static const char *const si[] = { "navega", "navegar", "navegue", "navegues", "navegando", "con el navegador", "en el navegador", "desde el navegador", "por el navegador",
+        "usa el navegador", "usando el navegador", "utiliza el navegador", "utilizando el navegador", "usar el navegador", "abre el navegador y", "abre el navegador para",
+        "compara precios", "comparame precios", "comparar precios", "compara los precios", "comparame los precios", "compara el precio", "busca el mejor precio", "buscame el mejor precio",
+        "abre pestanas", "abre varias pestanas", "en pestanas", "en otra pestana", "en una pestana", "en varias pestanas", "pestana nueva", "nueva pestana", 0 };
+    if (ar_any(m, si)) return 1;
+    static const char *const ve[] = { "entra en", "entra a", "entra al", "metete en", "ve a", "vete a", "abre", "visita", "mira en", "busca en", "mirame en", "buscame en", "consulta en", 0 };
+    return ar_dominio(m) && ar_any(m, ve) && (ar_word(m, "y") || ar_word(m, "para"));   /* un sitio con nombre y algo que hacer en el */
+}
+
 /* SOMA_433_NOTICIAS_IA: ver agent_ruta.h */
 int ar_noticias(const char *m)
 {

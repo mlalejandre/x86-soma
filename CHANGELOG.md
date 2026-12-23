@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1027_PESTANAS -->
+### SOMA abre pestañas para enseñarte varias opciones, y pedírselo desde el sistema es lo mismo que pedírselo en el navegador (1027)
+- **Pestañas**: si pides alternativas, comparar precios o «ábreme las tres mejores», SOMA deja cada opción en su pestaña y al acabar te dice qué hay en cada una. Las pestañas se quedan abiertas para que las mires tú.
+- **Desde el sistema**: «usa el navegador para…», «navega a… y…», «entra en renfe.com y mira…» o «compárame precios de…», dicho a SOMA en su panel, en el orbe o en la Terminal, abre el navegador y lo hace en modo autónomo. La respuesta vuelve a SOMA.
+- **`navegador haz`** pasa también a autónomo, como pediste. Lo que no cambia: pagar, enviar datos, descargar y lo demás crítico se sigue aprobando con el ratón, en la tarjeta.
+- **Una pestaña nueva a un sitio que no has nombrado** se pregunta, igual que ir a él.
+- **Cómo se ha comprobado**: en QEMU, escribiéndoselo a SOMA en su panel y contestando yo por el modelo: abrió la tienda, dejó la cesta en otra pestaña y la respuesta volvió a SOMA. `navegador modos`, 22 de 22.
+- Detalle: `docs/PARCHE_1027_PESTANAS.md`.
+
 <!-- SOMA_1026_PANEL -->
 ### SOMA tiene su botón en la barra del navegador, y lo que le escribes se edita como cualquier texto (1026)
 - **Botón nuevo en la barra**, a la derecha de la dirección: abre el panel con los modos Manual, Asistido y Autónomo, igual que Ctrl+Mayús+A. Se pone ámbar mientras SOMA navega y parpadea un punto cuando te necesita.

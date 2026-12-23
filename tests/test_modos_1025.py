@@ -18,7 +18,7 @@ ck("{ ag_persona(type, c); return q_mete(type, a, b, c, s); }" in br, "todo lo q
 ck("q_push(" not in re.sub(r"/\*.*?\*/", "", mo, flags=re.S), "lo del agente entra por q_mete: no se para a si mismo")
 ck(all(x in f(mo, "static void ag_persona(") for x in ("J_RATON", "J_KEY", "J_LOAD", "J_SWITCH", "J_CLOSE", "J_BACK")), "pulsar, escribir, ir a otra pagina y cambiar de pestana lo paran")
 h = f(mo, "int browser_haz(")
-ck("NA_AUTONOMO" not in h and "ag_contesta" not in h and "ag_contesta" not in sh, "por orden ni se pasa a autonomo ni se da un permiso: una orden la puede escribir un modelo")
+ck("ag_contesta" not in h and "ag_contesta" not in sh and "ag_contesta" not in f(mo, "int browser_haz_soma("), "ninguna orden da un permiso: una orden la puede escribir un modelo")
 ck(set(re.findall(r"(\w+)\([^;{}]*\)[^;{}]*\{[^}]*ag_contesta\(", mo)) <= {"ag_escrito", "ag_tarjeta_clic"} or "ag_contesta(r[k])" in f(mo, "static int ag_tarjeta_clic("), "el permiso lo da un clic en la tarjeta")
 c = f(mo, "static int ag_pulsa_cosa(")
 ck(c.index("ag_mira(") < c.index("na_busca(") < c.index("na_riesgo(") < c.index("ag_pulsa("), "antes de pulsar: mirar otra vez, encontrar la misma cosa y volver a calcular el riesgo")

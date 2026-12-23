@@ -736,6 +736,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **1026** el campo del panel de SOMA en el navegador es un `struct tfield` (`ia_campo`): las teclas del campo se atienden antes que
   los atajos del navegador. En `browser_handle_key`, una flecha y un Ctrl+letra pueden dar el mismo código (la derecha y Ctrl+F
   son 6): se distinguen con `keyboard_last_mods() & 4`. El dictado con botón es `gui_dictado_alterna` (gui_voz.c).  <!-- SOMA_1026_PANEL -->
+- **1027** el modelo abre pestañas con `NUEVA url` y cambia con `PESTANA n` (`AGO_NUEVA`, `AGO_PESTANA`; en el banco, una `wpage`
+  por pestaña). Lo que se le pide a SOMA para el navegador lo reconoce `ar_navega` (agent_ruta.c) y lo lleva
+  `browser_haz_soma` desde `agent_thread_main` (gui_agente.c), en autónomo.  <!-- SOMA_1027_PESTANAS -->
 - **1016** nada de `char x[WN_URL_MAX]` (8 KiB) ni listas grandes en funciones a las que llama la maquetación (`img_cb`,
   `repl_size`, `wn_url_origin`): al montón, o en una función aparte con `noinline`. El navegador dentro del núcleo corre en
   hilos de 60 KiB; `make sbx-check` lo comprueba. Las funciones `wc_*` admiten `c == 0` (documento sin estilos).  <!--

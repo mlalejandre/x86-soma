@@ -4349,6 +4349,16 @@ int browser_modos_prueba(char *o, uint32_t cap)
     MO(mo_espera(AG_PAUSA, 30000), "la persona toca la pagina: en pausa"); ag_contesta(1);
     MO(mo_espera(AG_PERMISO, 30000) && wu_find(s_ag_txt, "A la cesta"), "sigue donde estaba");
     ag_parar(); MO(mo_espera(AG_NO, 30000) && wu_find(s_ia[s_ia_n - 1].r, "Parado") && wu_find(s_pg->url, "m1025a"), "parar"); MO(!s_guion_mal, "la peticion al modelo, sin la contrasena");
+    {   /* SOMA_1027_PESTANAS: el modelo abre una pestana para ensenar otra opcion, vuelve a la primera, y las dos se quedan abiertas */
+        browser_load_url("file:///tmp/m1025a.html"); sp_espera_url("m1025a", 15000); thread_sleep(400); sp_cola();
+        static const char *const G4[] = { "ACCION: NUEVA http://10.0.2.2:1/cesta.html", "ACCION: PESTANA 1", "ACCION: FIN dos opciones", 0 };
+        int n0 = s_ntabs, c0 = s_cur; uint32_t t0 = s_ag_toca;
+        ag_modo_pon(NA_AUTONOMO); s_guion = G4; s_guion_n = 0; s_guion_mal = 0; (void)ag_empieza("compra una hogaza en 10.0.2.2");
+        MO(mo_espera(AG_NO, 60000) && s_guion_n == 3 && wu_find(s_ia[s_ia_n - 1].r, "dos opciones"), "el encargo con pestanas acaba");
+        MO(s_ntabs == n0 + 1 && s_cur == c0 && wu_find(s_pg->url, "m1025a") && wu_find(s_tabs[n0]->url, "10.0.2.2:1/cesta"), "queda una pestana nueva abierta y se vuelve a la primera");
+        MO(s_ag_toca == t0 && s_ia[s_ia_n - 1].estado == 1, "abrir y cambiar de pestana el modelo no cuenta como que la persona toca");
+        q_push(J_CLOSE, n0, 0, 0, 0); sp_cola();
+    }
     {   /* SOMA_1026_PANEL: el campo del panel: escribir con tildes, mover el cursor, seleccionar, cortar y pegar */
         struct tfield *t = ia_campo(); tf_set(t, ""); s_ia_foco = 1; console_inject_text("cami\303\263n rojo");
         for (int k = 0; k < 40 && wu_strlen(s_ia_in) < 12; k++) thread_sleep(50);

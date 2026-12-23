@@ -118,6 +118,10 @@ static void agent_thread_main(void *arg)
     else if (md_app_jugador_crea(m, agent_last_response, AGENT_RESP_MAX)) {   /* SOMA_726_JUGADOR: un juego de Mega Drive, al Programador en su lenguaje */
         agentes_reg_mision(m); agentes_reg_fase("jugador"); agentes_reg_fase("programador"); agentes_reg_fin(agent_last_response);
     }
+    else if (ar_navega(m)) {                                    /* SOMA_1027_PESTANAS: lo que se le pide a SOMA para el navegador lo hace el navegador, en autonomo, y aqui vuelve lo que cuente */
+        extern int browser_haz_soma(const char *encargo, char *out, uint32_t max);
+        agentes_reg_mision(m); agentes_reg_fase("navegador"); (void)browser_haz_soma(m, agent_last_response, AGENT_RESP_MAX); agentes_reg_fin(agent_last_response);
+    }
     else agent_run("soma", m);
     g_agent_thr_done = 1;
 }

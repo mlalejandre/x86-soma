@@ -155,7 +155,7 @@ struct na_verbo { const char *n; int que; };
 static const struct na_verbo NA_VERBOS[] = {
     { "clic", NA_CLIC }, { "click", NA_CLIC }, { "pulsa", NA_CLIC }, { "escribe", NA_ESCRIBE }, { "escribir", NA_ESCRIBE }, { "elige", NA_ELIGE }, { "selecciona", NA_ELIGE },
     { "tecla", NA_TECLA }, { "baja", NA_BAJA }, { "sube", NA_SUBE }, { "ir", NA_IR }, { "navega", NA_IR }, { "atras", NA_ATRAS }, { "atr\303\241s", NA_ATRAS },
-    { "espera", NA_ESPERA }, { "pregunta", NA_PREGUNTA }, { "fin", NA_FIN }, { 0, 0 } };
+    { "espera", NA_ESPERA }, { "pregunta", NA_PREGUNTA }, { "fin", NA_FIN }, { "nueva", NA_NUEVA }, { "abre", NA_NUEVA }, { "pestana", NA_PESTANA }, { "pesta\303\261a", NA_PESTANA }, { "pesta\303\221a", NA_PESTANA }, { 0, 0 } };
 static int na_verbo(const char *s, const char **resto)
 {
     for (int i = 0; NA_VERBOS[i].n; i++) {
@@ -194,12 +194,19 @@ int na_lee_accion(const char *resp, struct na_accion *a, char *err, uint32_t cap
         a->elem = n;
         while (*r == ']' || *r == ' ' || *r == ':') r++;
     }
-    if (que == NA_ESCRIBE || que == NA_ELIGE || que == NA_IR || que == NA_PREGUNTA || que == NA_FIN) {
+    if (que == NA_NUEVA) { if (na_empieza(r, "pestana") && !na_alnum((unsigned char)r[7])) r += 7; else if ((na_empieza(r, "pesta\303\261a") || na_empieza(r, "pesta\303\221a")) && !na_alnum((unsigned char)r[8])) r += 8; while (*r == ' ' || *r == ':') r++; }   /* "NUEVA PESTANA https://..." */
+    if (que == NA_PESTANA) {
+        while (*r == '[' || *r == '#' || *r == ' ' || *r == 'n' || *r == '=') r++;
+        int n = 0, cif = 0; while (*r >= '0' && *r <= '9' && cif < 4) { n = n * 10 + (*r - '0'); r++; cif++; }
+        if (!cif) { na_copia(err, cap, "falta el numero de la pestana"); return 0; }
+        a->opcion = n;
+    }
+    if (que == NA_ESCRIBE || que == NA_ELIGE || que == NA_IR || que == NA_NUEVA || que == NA_PREGUNTA || que == NA_FIN) {
         if (que == NA_FIN || que == NA_PREGUNTA) {                         /* pueden ocupar varios renglones */
             uint32_t n = na_len(r); na_limpia(a->texto, sizeof a->texto, r, n);
         } else na_hasta_fin(a->texto, sizeof a->texto, r);
         if (que != NA_FIN) na_sin_comillas(a->texto);
-        if (!a->texto[0] && (que == NA_IR || que == NA_PREGUNTA || que == NA_ELIGE)) { na_copia(err, cap, "falta el texto de la accion"); return 0; }
+        if (!a->texto[0] && (que == NA_IR || que == NA_NUEVA || que == NA_PREGUNTA || que == NA_ELIGE)) { na_copia(err, cap, "falta el texto de la accion"); return 0; }
     }
     if (que == NA_TECLA) {
         static const struct { const char *n; int t; } T[] = { { "intro", NA_T_INTRO }, { "enter", NA_T_INTRO }, { "tab", NA_T_TAB }, { "esc", NA_T_ESC }, { "abajo", NA_T_ABAJO }, { "arriba", NA_T_ARRIBA }, { 0, 0 } };
@@ -245,7 +252,12 @@ int na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t
             if (a->opcion < 0) { na_copia(err, cap, "esa opcion no esta en la lista: copia una tal cual"); return 0; }
         }
     }
-    if (a->que == NA_IR && !na_url_vale(a->texto)) { na_copia(err, cap, "la direccion tiene que empezar por http:// o https:// y no llevar espacios"); return 0; }
+    if (a->que == NA_NUEVA && v->npest >= NA_PEST_MAX) { na_copia(err, cap, "ya hay muchas pestanas abiertas: usa una de las que hay (PESTANA n) o IR"); return 0; }
+    if (a->que == NA_PESTANA) {
+        if (a->opcion < 1 || a->opcion > v->npest) { na_copia(err, cap, "esa pestana no esta en la lista de pestanas"); return 0; }
+        if (a->opcion == v->pest) { na_copia(err, cap, "ya estas en esa pestana"); return 0; }
+    }
+    if ((a->que == NA_IR || a->que == NA_NUEVA) && !na_url_vale(a->texto)) { na_copia(err, cap, "la direccion tiene que empezar por http:// o https:// y no llevar espacios"); return 0; }
     return a->que != NA_NADA;
 }
 
@@ -334,7 +346,7 @@ int na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *u
     if (!a || !v) return NA_R_CRITICO;
     const struct na_elem *e = (a->elem >= 1 && a->elem <= v->n) ? &v->e[a->elem - 1] : 0;
     switch (a->que) {
-    case NA_BAJA: case NA_SUBE: case NA_ESPERA: case NA_PREGUNTA: case NA_FIN: return NA_R_LIBRE;
+    case NA_BAJA: case NA_SUBE: case NA_ESPERA: case NA_PREGUNTA: case NA_FIN: case NA_PESTANA: return NA_R_LIBRE;   /* cambiar de pestana es mirar */
     case NA_ATRAS: return NA_R_NORMAL;
     case NA_ELIGE: return e ? NA_R_NORMAL : NA_R_CRITICO;
     case NA_ESCRIBE:
@@ -343,7 +355,7 @@ int na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *u
         if (e->fl & NA_F_PAGO) { na_copia(motivo, cap, "son datos de pago: escr\303\255belos t\303\272"); return NA_R_PERSONA; }
         return NA_R_NORMAL;
     case NA_TECLA: return a->tecla == NA_T_INTRO ? na_riesgo_intro(v, motivo, cap) : NA_R_NORMAL;
-    case NA_IR: {
+    case NA_IR: case NA_NUEVA: {
         if (na_es_descarga(a->texto)) { na_copia(motivo, cap, "descarga un archivo"); return NA_R_CRITICO; }
         if (na_destino_critico(a->texto)) { na_copia(motivo, cap, "abrir esa direcci\303\263n puede hacer algo sin vuelta atr\303\241s"); return NA_R_CRITICO; }
         /* una direccion que el modelo se saca de la manga puede llevar datos fuera: solo va sin preguntar al sitio en el que ya
@@ -430,6 +442,8 @@ void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, u
     case NA_BAJA: na_pon(o, cap, &p, "Bajar por la p\303\241gina"); break;
     case NA_SUBE: na_pon(o, cap, &p, "Subir por la p\303\241gina"); break;
     case NA_IR: na_pon(o, cap, &p, "Ir a "); na_pon(o, cap, &p, a->texto); break;
+    case NA_NUEVA: na_pon(o, cap, &p, "Abrir en una pesta\303\261a nueva: "); na_pon(o, cap, &p, a->texto); break;
+    case NA_PESTANA: na_pon(o, cap, &p, "Pasar a la pesta\303\261a "); na_ponn(o, cap, &p, a->opcion); break;
     case NA_ATRAS: na_pon(o, cap, &p, "Volver a la p\303\241gina anterior"); break;
     case NA_ESPERA: na_pon(o, cap, &p, "Esperar a la p\303\241gina"); break;
     case NA_PREGUNTA: na_pon(o, cap, &p, a->texto); break;
@@ -442,8 +456,9 @@ void na_accion_texto(const struct na_accion *a, const struct na_vista *v, char *
     uint32_t p = 0; if (o && cap) o[0] = 0;
     if (!a || !o) return;
     const struct na_elem *e = (v && a->elem >= 1 && a->elem <= v->n) ? &v->e[a->elem - 1] : 0;
-    static const char *const N[] = { "?", "CLIC", "ESCRIBE", "ELIGE", "TECLA", "BAJA", "SUBE", "IR", "ATRAS", "ESPERA", "PREGUNTA", "FIN" };
-    na_pon(o, cap, &p, N[a->que >= 0 && a->que <= NA_FIN ? a->que : 0]);
+    static const char *const N[] = { "?", "CLIC", "ESCRIBE", "ELIGE", "TECLA", "BAJA", "SUBE", "IR", "ATRAS", "ESPERA", "PREGUNTA", "FIN", "NUEVA", "PESTANA" };
+    na_pon(o, cap, &p, N[a->que >= 0 && a->que <= NA_PESTANA ? a->que : 0]);
+    if (a->que == NA_PESTANA) { na_ponc(o, cap, &p, ' '); na_ponn(o, cap, &p, a->opcion); }
     if (e) { na_pon(o, cap, &p, " en "); na_cosa(o, cap, &p, e, 0); }
     if (a->que == NA_TECLA) na_pon(o, cap, &p, a->tecla == NA_T_INTRO ? " INTRO" : a->tecla == NA_T_TAB ? " TAB" : a->tecla == NA_T_ESC ? " ESC" : a->tecla == NA_T_ABAJO ? " ABAJO" : " ARRIBA");
     if (a->texto[0] && a->que != NA_FIN && !(e && e->tipo == 'c')) { na_pon(o, cap, &p, ": "); na_pon(o, cap, &p, a->texto); }
@@ -462,6 +477,15 @@ void na_historia_pon(char *h, uint32_t cap, const char *linea)
     for (uint32_t i = 0; i < l; i++) h[n++] = linea[i] == '\n' ? ' ' : linea[i];
     h[n++] = '\n'; h[n] = 0;
 }
+void na_pestana_pon(char *o, uint32_t cap, int n, const char *titulo, const char *url, int actual)
+{
+    uint32_t p = na_len(o); char t[100], u[140];
+    if (!o || p + 300 > cap) return;
+    na_limpia(t, sizeof t, titulo ? titulo : "", na_len(titulo)); na_limpia(u, sizeof u, url ? url : "", na_len(url));
+    na_ponc(o, cap, &p, '['); na_ponn(o, cap, &p, n); na_pon(o, cap, &p, "] "); na_pon(o, cap, &p, t[0] ? t : "(sin titulo)"); na_pon(o, cap, &p, " - "); na_pon(o, cap, &p, u);
+    if (actual) na_pon(o, cap, &p, "  <- la que ves");
+    na_ponc(o, cap, &p, '\n');
+}
 const char NA_SISTEMA[] =
     "Eres SOMA y manejas el navegador web del sistema operativo SOMA, con un puntero propio, para cumplir el encargo de una persona. "
     "En cada turno recibes el encargo, la direccion de la pagina, una lista numerada de lo que se puede pulsar o rellenar de lo que se ve y el texto de la pagina.\n"
@@ -474,6 +498,8 @@ const char NA_SISTEMA[] =
     "  TECLA INTRO       tambien TAB, ESC, ABAJO, ARRIBA; INTRO envia lo que tenga el foco\n"
     "  BAJA / SUBE       desplaza la pagina para ver mas\n"
     "  IR direccion      abre una direccion completa (https://...)\n"
+    "  NUEVA direccion   abre esa direccion en una pestana nueva y pasa a ella\n"
+    "  PESTANA n         pasa a la pestana n de la lista de pestanas\n"
     "  ATRAS             vuelve a la pagina anterior\n"
     "  ESPERA            espera a que la pagina acabe de cargar\n"
     "  PREGUNTA texto    pregunta algo a la persona cuando te falte un dato o una decision sea suya\n"
@@ -485,9 +511,10 @@ const char NA_SISTEMA[] =
     "- Un aviso de cookies se quita con un clic: rechaza si se puede asi de facil y, si no, acepta. Nunca te suscribas ni pagues para quitarlo.\n"
     "- Para buscar, escribe en el campo de busqueda y pulsa TECLA INTRO o el boton de buscar.\n"
     "- No repitas una accion que no ha cambiado nada: prueba otra cosa. Recibes el texto de lo que se ve y de lo que viene justo debajo: si lo que buscas no esta, BAJA o usa un enlace del indice.\n"
+    "- Si la persona pide varias opciones, alternativas o comparar (precios, productos, horarios), deja cada opcion abierta en su pestana con NUEVA, sin cerrar las anteriores, y en FIN di que hay en cada pestana y cual recomiendas.\n"
     "- Haz solo lo que pide el encargo y acaba con FIN en cuanto este cumplido.";
 uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const char *url, const char *titulo, const struct na_vista *v,
-                     const char *texto, const char *historia, int paso, int pasos_max, const char *aviso)
+                     const char *texto, const char *historia, int paso, int pasos_max, const char *aviso, const char *pestanas)
 {
     uint32_t p = 0; char lim[600];
     if (!o || !cap) return 0;
@@ -497,6 +524,7 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
     na_pon(o, cap, &p, "\nPASO "); na_ponn(o, cap, &p, paso); na_pon(o, cap, &p, " de "); na_ponn(o, cap, &p, pasos_max);
     if (historia && historia[0]) { na_pon(o, cap, &p, "\n\nLO HECHO HASTA AHORA:\n"); na_pon(o, cap, &p, historia); }
     if (aviso && aviso[0]) { na_pon(o, cap, &p, "\nAVISO DE SOMA: "); na_pon(o, cap, &p, aviso); na_ponc(o, cap, &p, '\n'); }
+    if (pestanas && pestanas[0]) { na_pon(o, cap, &p, "\nPESTANAS ABIERTAS:\n"); na_pon(o, cap, &p, pestanas); }
     na_pon(o, cap, &p, "\nPAGINA: "); na_limpia(lim, 200, titulo ? titulo : "", na_len(titulo)); na_pon(o, cap, &p, lim);
     na_pon(o, cap, &p, "\nDIRECCION: "); na_limpia(lim, 400, url ? url : "", na_len(url)); na_pon(o, cap, &p, lim);
     if (v) {
@@ -564,6 +592,8 @@ int na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_
     case NA_BAJA: m->rueda(m->ud, v->vh * 3 / 4); break;
     case NA_SUBE: m->rueda(m->ud, -(v->vh * 3 / 4)); break;
     case NA_IR: m->ir(m->ud, a->texto); break;
+    case NA_NUEVA: m->nueva(m->ud, a->texto); break;
+    case NA_PESTANA: m->pestana(m->ud, a->opcion); break;
     case NA_ATRAS: m->atras(m->ud); break;
     case NA_ESPERA: m->espera(m->ud, 1500); break;
     default: break;
