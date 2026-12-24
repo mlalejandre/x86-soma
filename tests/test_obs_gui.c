@@ -28,20 +28,25 @@ int hora_desfase_en(int64_t m) { (void)m; return 60; }
 struct arch { char ruta[100]; char *d; uint32_t n; };
 static struct arch A[32]; static int nA;
 static struct arch *busca(const char *r) { for (int i = 0; i < nA; i++) if (!strcmp(A[i].ruta, r)) return &A[i]; return 0; }
+void disco_mira(void);
 int vfs_write(const char *r, const char *d, uint32_t n)
 {
+    disco_mira();
     struct arch *a = busca(r); if (!a) { if (nA >= 32) return -1; a = &A[nA++]; snprintf(a->ruta, sizeof a->ruta, "%s", r); a->d = 0; }
     free(a->d); a->d = malloc(n + 1); memcpy(a->d, d, n); a->d[n] = 0; a->n = n; return (int)n;
 }
 char *vfs_read_alloc(const char *r, uint32_t *n) { struct arch *a = busca(r); if (!a || !a->d) return 0; char *c = malloc(a->n + 1); memcpy(c, a->d, a->n + 1); *n = a->n; return c; }
 int vfs_read(const char *r, char *b, uint32_t m) { struct arch *a = busca(r); if (!a || !a->d) return -1; uint32_t n = a->n < m ? a->n : m; memcpy(b, a->d, n); return (int)n; }
-int vfs_delete(const char *r) { struct arch *a = busca(r); if (!a) return -1; free(a->d); a->d = 0; a->n = 0; return 0; }
+int vfs_delete(const char *r) { disco_mira(); struct arch *a = busca(r); if (!a) return -1; free(a->d); a->d = 0; a->n = 0; return 0; }
 #include "mutex.h"
 #include "thread.h"
-void kmutex_init(struct kmutex *m, const char *n) { (void)m; (void)n; }
-static int g_cerrojo;
-void kmutex_lock(struct kmutex *m) { (void)m; if (g_cerrojo++) { printf("FALLO: el cerrojo ya estaba cogido\n"); abort(); } }
-void kmutex_unlock(struct kmutex *m) { (void)m; g_cerrojo--; }
+/* SOMA_1075_OBS_HILOS: cada cerrojo por separado (coger dos veces el mismo es un fallo); y se sabe si el del servicio esta cogido, para
+ * comprobar que nunca se escribe en disco con el puesto */
+static struct kmutex *g_cogidos[4], *g_lk_srv; int g_disco_con_cerrojo, g_escrituras_disco;
+void kmutex_init(struct kmutex *m, const char *n) { if (!strcmp(n, "observatorio")) g_lk_srv = m; }
+void kmutex_lock(struct kmutex *m) { int libre = -1; for (int i = 0; i < 4; i++) { if (g_cogidos[i] == m) { printf("FALLO: el cerrojo ya estaba cogido\n"); abort(); } if (!g_cogidos[i]) libre = i; } if (libre < 0) abort(); g_cogidos[libre] = m; }
+void kmutex_unlock(struct kmutex *m) { for (int i = 0; i < 4; i++) if (g_cogidos[i] == m) { g_cogidos[i] = 0; return; } printf("FALLO: se suelta un cerrojo que no estaba cogido\n"); abort(); }
+void disco_mira(void) { g_escrituras_disco++; for (int i = 0; i < 4; i++) if (g_lk_srv && g_cogidos[i] == g_lk_srv) g_disco_con_cerrojo++; }
 #include <setjmp.h>
 static thread_func_t g_f_hilo; static jmp_buf g_sal; static int g_vueltas;
 static jmp_buf g_sal_q; static int g_en_q;                 /* el hilo de una pregunta corre entero en el acto */
@@ -51,6 +56,12 @@ struct tcb *thread_create(const char *n, thread_func_t f, void *a)
     g_f_hilo = f; return (struct tcb *)1;
 }
 static int g_en_hilo;
+/* SOMA_1075_OBS_HILOS: quien es el hilo que corre (1 el del servicio, 3 el de preguntar, 2 el de la ventana), la prioridad pedida y un gancho
+ * que salta en el primer punto de cesion (para colar un cambio en mitad de una cuenta larga) */
+static int g_prio_puesta = -1, g_cesiones_vistas; static void (*g_cede_prueba)(void);
+struct tcb *thread_current(void) { return (struct tcb *)(uintptr_t)(g_en_q ? 3 : g_en_hilo ? 1 : 2); }
+void thread_preempt_point(void) { g_cesiones_vistas++; if (g_cede_prueba) { void (*f)(void) = g_cede_prueba; g_cede_prueba = 0; f(); } }
+void thread_set_prio(struct tcb *t, int p) { (void)t; g_prio_puesta = p; }
 static void corre(int vueltas);
 void thread_sleep(uint32_t ms) { if (g_en_q) { g_ms += ms; return; } if (!g_en_hilo) { corre(1); return; } g_ms += ms; if (--g_vueltas <= 0) longjmp(g_sal, 1); }
 void thread_exit(void) { if (g_en_q) longjmp(g_sal_q, 1); longjmp(g_sal, 2); }
@@ -408,6 +419,25 @@ int main(int argc, char **argv)
             g_zoom = 2; pinta(); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 4 && q.foco_r == 10000 && q.foco_x == q.aqui_x); { int v = 0; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k])) { v++; CHECK(g_f[k].situado && g_f[k].dist_mm <= 10500); } CHECK(v >= 3 && v < ver0); } foto("55_foco_en_una_zona");
             g_3d = 2; pinta(); CHECK(pulsa(Z_FOCO, 0)); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 4 && q.foco_x == g_ca_ox && q.foco_r > 2000); CHECK(pulsa(Z_FOCO, 0)); g_zoom = 0;
             obs_srv_foco(1, 9999, 0, 0, 0); obs_srv_foco(2, 99, 0, 0, 0); obs_srv_foco(4, 0, 0, 0, 10); obs_srv_foco(7, 0, 0, 0, 0); obs_srv_resumen(&q); CHECK(!q.foco);
+        }
+        {   /* SOMA_1075_OBS_HILOS: el servicio corre de fondo, cede la CPU en las cuentas largas, y si algo cambia en mitad de una, la tira */
+            struct obs_resumen q; g_3d = 2; pinta(); CHECK(g_prio_puesta == PRIO_FONDO); CHECK(O2 && PO2 && AN2 && AC2 && AM2);
+            int c0 = g_cesiones_vistas; PASA(3); CHECK(g_cesiones_vistas - c0 >= 3 * 48);                                    /* la rejilla de la posicion, al menos una vez por fila */
+            CHECK(pulsa(Z_CASA, 6)); c0 = g_cesiones_vistas; PASA(2); CHECK(g_cesiones_vistas - c0 >= 2 * (48 + OBS_ACT_G)); /* y el mapa del movimiento */
+            obs_srv_resumen(&q); CHECK(q.cesiones >= 48 && q.yo == 2); { char t[700]; obs_srv_carga_texto(t, sizeof t); CHECK(strstr(t, "prioridad de fondo") && strstr(t, "sobre una copia")); }
+            /* alguien cambia algo desde la ventana justo cuando la cuenta de la posicion cede la CPU: ese resultado no se usa */
+            { uint32_t d0 = g_descartes; int32_t x0 = PO->x, pasos0 = (int32_t)PO->pasos; void cuela(void) { int e = g_en_hilo; g_en_hilo = 0; obs_srv_foco(0, 0, 0, 0, 0); g_en_hilo = e; }
+              g_cede_prueba = cuela; PASA(1); CHECK(!g_cede_prueba && g_descartes == d0 + 1); CHECK((int32_t)PO->pasos == pasos0 && PO->x == x0);       /* la posicion, como estaba */
+              PASA(2); CHECK(g_descartes == d0 + 1 && (int32_t)PO->pasos > pasos0); obs_srv_resumen(&q); CHECK(q.yo == 2 && q.descartes == d0 + 1); }
+            /* leer desde la ventana en mitad de una cuenta no la estropea */
+            { uint32_t d0 = g_descartes; void lee(void) { int e = g_en_hilo; g_en_hilo = 0; struct obs_resumen z; static struct obs_act_mapa m; obs_srv_resumen(&z); (void)obs_srv_lista(g_f, NF); (void)obs_srv_act_mapa(&m); g_en_hilo = e; }
+              g_cede_prueba = lee; PASA(1); CHECK(!g_cede_prueba && g_descartes == d0); }
+            CHECK(pulsa(Z_CASA, 6));
+            /* nunca se escribe en disco con el cerrojo del servicio cogido; y lo que se manda guardar, se guarda */
+            { int e0 = g_escrituras_disco; struct obs_hab h; memset(&h, 0, sizeof h); obs_hab_rect(&h, 20000, 20000, 23000, 23000); g_demo = 0; int k = obs_srv_hab_pon(-1, &h); g_demo = 1;
+              CHECK(k >= 0 && g_escrituras_disco == e0 + 1); { char r[64]; ruta_casa(pl_cual(), r); CHECK(busca(r) && busca(r)->d && strstr(busca(r)->d, "20000 20000")); }
+              g_demo = 0; obs_srv_hab_quita(k); g_demo = 1; pinta(); }
+            CHECK(g_disco_con_cerrojo == 0 && !g_cola_n);
         }
         /* en la esfera, las paredes; y se pueden ocultar */
         g_piso = 9; CHECK(pulsa(Z_VISTA3D, 1) && g_3d == 1); foto("38_esfera_con_habitaciones"); CHECK(pulsa(Z_VISTA3D, 4)); foto("39_esfera_con_habitaciones_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));

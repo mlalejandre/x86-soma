@@ -165,6 +165,9 @@ void obs_id_de_nombre(const char *nombre, uint8_t id[6]);
 uint32_t obs_situa(struct obs *o);
 /* SOMA_1069_OBS_POSICION: lo mismo, pero sin tocar las anclas (e->ancla) y dejando como estaba al que ahora no se puede situar */
 uint32_t obs_situa_resto(struct obs *o);
+/* SOMA_1075_OBS_HILOS: las cuentas largas (situar emisores, la rejilla de la posicion, el mapa del movimiento) llaman aqui cada poco, si se
+ * ha puesto: quien las usa dentro del sistema lo aprovecha para ceder la CPU a quien la este esperando. Por defecto, nada */
+extern void (*obs_cede)(void);
 void obs_puntos_borra(struct obs *o);          /* vuelve a haber solo el punto 0 y se olvida lo situado */
 void obs_puntos_limpia(struct obs *o);         /* SOMA_1069_OBS_POSICION: lo mismo, pero lo situado se queda donde esta */
 int  obs_puntos_valen(const struct obs *o);    /* 1 si ya hay 3 puntos o mas, medidos y que no estan en linea */

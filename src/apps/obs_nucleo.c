@@ -939,7 +939,8 @@ static int situa_uno(struct obs *o, uint32_t i)
     }
     return 1;
 }
-uint32_t obs_situa(struct obs *o) { uint32_t bien = 0; for (uint32_t i = 0; i < o->n; i++) bien += (uint32_t)situa_uno(o, i); return bien; }
+void (*obs_cede)(void);                                              /* SOMA_1075_OBS_HILOS */
+uint32_t obs_situa(struct obs *o) { uint32_t bien = 0; for (uint32_t i = 0; i < o->n; i++) { bien += (uint32_t)situa_uno(o, i); if (obs_cede) obs_cede(); } return bien; }
 uint32_t obs_situa_resto(struct obs *o)
 {
     uint32_t bien = 0;
@@ -947,6 +948,7 @@ uint32_t obs_situa_resto(struct obs *o)
         struct obs_emisor *e = &o->e[i]; if (e->estado == OBS_E_LIBRE) continue;
         if (e->ancla && e->pos_ok) { bien++; continue; }
         int32_t x = e->pos_x, y = e->pos_y, z = e->pos_z; uint32_t err = e->pos_err_mm; uint8_t ok = e->pos_ok, zok = e->pos_z_ok;
+        if (obs_cede) obs_cede();
         if (situa_uno(o, i)) bien++;
         else if (ok) { e->pos_x = x; e->pos_y = y; e->pos_z = z; e->pos_z_ok = zok; e->pos_err_mm = err; e->pos_ok = 1; bien++; }
     }

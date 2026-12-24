@@ -96,6 +96,7 @@ int obs_pos_paso(struct obs_pos *P, struct obs_ancla *a, uint32_t na)
     int32_t alfa = nuevo ? 256 : P->conf.alfa_q8, esc = P->escala_q8 < 256 ? 256 : P->escala_q8;
     int64_t gmax = 0, gmaxf[OBS_POS_F] = { 0, 0, 0 }, qmin = 0, mlv = 0; int hay = 0; int32_t mlx = 0, mly = 0;
     for (int f = f0; f < f1; f++) for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) {
+        if (!i && obs_cede) obs_cede();                                 /* SOMA_1075_OBS_HILOS: una vez por fila */
         int32_t x = x0 + i * celda + celda / 2, y = y0 + j * celda + celda / 2;
         int64_t q = q_de(P, a, na, x, y, f - 1, 0, 0, 0), lnl = -(q * 256 / esc) / 2; if (lnl < -(1 << 22)) lnl = -(1 << 22);
         int32_t *g = &P->G[f][j * G + i]; *g = nuevo ? (int32_t)lnl : (int32_t)(*g + (lnl - *g) * alfa / 256);

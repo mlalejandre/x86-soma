@@ -24,6 +24,9 @@
  * es junto al equipo (tiemblan todas); a lo largo de una linea solo se acota con otro emisor en la misma direccion, mas cerca o mas
  * lejos. Cuantos mas emisores situados, y mas repartidos, mas estrecha la zona. Todo con enteros y sin memoria propia. */
 #include <stdint.h>
+#ifndef OBS_ACT_CEDE
+#define OBS_ACT_CEDE() ((void)0)                /* SOMA_1075_OBS_HILOS: una vez por fila del mapa, por si quien lo usa quiere ceder la CPU */
+#endif
 
 #define OBS_ACT_ENLACES 32
 #define OBS_ACT_G       40                     /* celdas por lado de la rejilla */
@@ -163,6 +166,7 @@ static inline void obs_act_mapa(struct obs_act *a, uint64_t now, int32_t qx, int
     m->x0 = x0; m->y0 = y0; m->celda_mm = celda_mm; m->enlaces = (uint8_t)opinan; m->alterados = (uint8_t)alt; m->junto = opinan >= 3 && alt * 10 >= opinan * 7;
     int32_t smax = -(1 << 30); int cmax = 0;
     for (int cy = 0; cy < OBS_ACT_G; cy++) for (int cx = 0; cx < OBS_ACT_G; cx++) {
+        if (!cx) OBS_ACT_CEDE();
         int64_t px = x0 + (int64_t)cx * celda_mm + celda_mm / 2, py = y0 + (int64_t)cy * celda_mm + celda_mm / 2; int64_t S = 0;
         uint32_t d1 = obs_act_raiz((uint64_t)((px - qx) * (px - qx) + (py - qy) * (py - qy)));
         for (int k = 0; k < n; k++) {

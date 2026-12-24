@@ -1094,9 +1094,17 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
             if (out_buf) out_buf[0] = 0;
             a += 12; while (*a == ' ') a++;
             if (shell_starts_with(a, "posicion")) {                  /* SOMA_1069_OBS_POSICION: los calculos de donde esta el equipo, en texto */
-                extern void obs_srv_posicion_texto(char *o, uint32_t cap); static char t[3600];
-                obs_srv_posicion_texto(t, sizeof t); kprint(t[0] ? t : "red observatorio posicion: el Observatorio no esta abierto\n"); return 1;
+                extern void obs_srv_posicion_texto(char *o, uint32_t cap); char *t = (char *)kmalloc(3600);   /* SOMA_1075_OBS_HILOS: del monton, no fijo en la imagen */
+                if (!t) return 1;
+                obs_srv_posicion_texto(t, 3600); kprint(t[0] ? t : "red observatorio posicion: el Observatorio no esta abierto\n"); kfree(t); return 1;
             }
+#ifdef __x86_64__
+            if (shell_starts_with(a, "carga")) {                     /* SOMA_1075_OBS_HILOS: lo que gasta el servicio */
+                extern void obs_srv_carga_texto(char *o, uint32_t cap); char *t = (char *)kmalloc(700);
+                if (!t) return 1;
+                obs_srv_carga_texto(t, 700); kprint(t[0] ? t : "red observatorio carga: el Observatorio no esta abierto\n"); kfree(t); return 1;
+            }
+#endif
             if (!gui_is_running()) { kprint("red observatorio: hace falta el escritorio (vsoma)\n"); return 1; }
             gui_open_observatorio();
             if (shell_starts_with(a, "demo")) obs_srv_demo(1);

@@ -69,6 +69,7 @@ struct obs_resumen {
     /* SOMA_1074_OBS_FOCO: en que se centra (0 nada, 1 un emisor, 2 una habitacion, 3 un piso, 4 una zona redonda del plano), cual, cuantos emisores
      * caen dentro, en cuantos canales Wi-Fi se centra la escucha, y cuantas medidas por segundo (x10) llegan de lo enfocado */
     int foco, foco_a, foco_n, foco_canales, foco_hz10; int32_t foco_x, foco_y, foco_r;
+    uint32_t carga_us, cerrojo_max_us, cesiones, descartes;   /* SOMA_1075_OBS_HILOS: procesador gastado en el ultimo segundo, el rato mas largo con el cerrojo, cesiones de CPU por segundo y cuentas tiradas */
     int32_t aqui_x, aqui_y; int yo_hab, n_hab;   /* SOMA_1071_OBS_PLANO: donde esta el equipo en los ejes del plano (situado, o el punto de medida), en que habitacion y cuantas hay */   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
     int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
     /* situar en el mapa (opcional): geo 0 nada, 1 preguntando, 2 hecho, 3 no pudo ser */
@@ -130,6 +131,7 @@ void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r);
 void obs_srv_actividad(int on);
 int  obs_srv_act_mapa(struct obs_act_mapa *o);
 int  obs_srv_act_enlaces(struct obs_act_fila *o, int max);
+void obs_srv_carga_texto(char *o, uint32_t cap);   /* SOMA_1075_OBS_HILOS: lo que gasta el servicio: procesador por segundo, cesiones, el cerrojo, las escrituras */
 void obs_srv_pisos(int arriba, int abajo, int alto_mm, int ver);   /* SOMA_1070_OBS_ESFERA: cuantos pisos hay encima y debajo, cuanto mide cada uno y si se dibujan */
 void obs_srv_plantas(int on);                   /* considerar tambien la planta de arriba y la de abajo */
 int  obs_srv_ancla(int i, int que);             /* 0 no usarlo de ancla, 1 usarlo, 2 cambiar su planta (esta, arriba, abajo). 0 = hecho */

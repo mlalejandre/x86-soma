@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1075_OBS_HILOS -->
+### Observatorio: que no estorbe al resto del sistema (1075)
+- El servicio del Observatorio corre **de fondo**: nunca por delante del escritorio ni del sonido.
+- Las cuentas largas de cada segundo se hacen sobre una copia, sin el cerrojo de los datos y cediendo la CPU cada poco; lo que hay que guardar en disco se escribe después de soltarlo.
+- `red observatorio carga` dice lo que gasta.
+- Detalle: `docs/PARCHE_1075_OBS_HILOS.md`.
+
 <!-- SOMA_1074_OBS_FOCO -->
 ### Observatorio: el foco (1074)
 - Se puede **enfocar** un emisor, una habitación, un piso o la zona que se está viendo: la Wi-Fi escucha casi siempre solo los canales de lo enfocado y lo oye varias veces por segundo en vez de una cada varios segundos.

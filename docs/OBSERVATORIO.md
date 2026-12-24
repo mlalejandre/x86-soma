@@ -318,6 +318,33 @@ las balizas del propio router. Se puede quitar en Opciones.
 **Cortar.** Buscar redes, conectar o desconectar desde Ajustes corta antes el barrido en curso. Emparejar o buscar por Bluetooth
 para la exploración, que sigue sola al acabar.
 
+## Cómo convive con el resto del sistema
+
+El núcleo de SOMA solo cambia de hilo en los puntos en que un hilo cede o se duerme, así que una cuenta de 10 ms seguida detiene
+todo lo demás 10 ms (también el sonido), y un cerrojo cogido mientras se escribe en disco deja esperando a quien lo pida. El
+servicio (`obs_srv.c`) está hecho para no hacer ninguna de las dos cosas:
+
+- **De fondo.** El hilo del servicio y los de preguntar a un emisor y situar en el mapa corren con la prioridad más baja
+  (`PRIO_FONDO`): nunca por delante del escritorio, la entrada ni el sonido.
+- **El cerrojo, ratos cortos.** Protege los datos y se tiene cogido solo para recoger medidas y copiar resultados. Con él cogido no
+  se escribe en disco ni se hacen cuentas largas.
+- **Las cuentas largas, sobre una copia y sin el cerrojo.** La posición del equipo (la rejilla), situar el resto de emisores y el
+  mapa del movimiento se hacen cada segundo sobre una copia de los datos, cediendo la CPU cada poco (una vez por fila de la rejilla,
+  una vez por emisor). Al acabar se vuelve a coger el cerrojo y el resultado se da por bueno solo si entre tanto nadie de fuera cambió
+  nada; si cambió, se tira y se hace otra vez al segundo siguiente. Leer desde la ventana no cuenta como cambio.
+- **El disco, después.** Lo que hay que guardar (nombres, diario, lugares, plano, opciones) se copia a una cola y se escribe al
+  soltar el cerrojo, de uno en uno y en orden. Si la cola está llena se escribe en el momento, como antes.
+- **La ventana** solo copia lo último que el servicio dejó. Como las cuentas largas van sin el cerrojo, casi nunca tiene que
+  esperarlo, y leer no las estropea.
+
+`red observatorio carga` dice, del último segundo: cuánto procesador gastó el servicio, cuántas veces cedió la CPU, el rato más
+largo que tuvo el cerrojo, cuántas cuentas tiró y cuántas escrituras lleva fuera del cerrojo. En QEMU, sin anclas, gasta 0,4 ms de
+cada segundo y el rato más largo con el cerrojo fue de 2,5 ms. Con anclas, la cuenta de la posición lleva entre 6 y 9 ms por segundo
+en el equipo de pruebas de aquí; en el T480s está por medir, y esa orden es la manera.
+
+Lo que no cambia este trabajo: los barridos de la Wi-Fi los hace el hilo de su controlador, como antes; con el foco puesto son más
+seguidos y cortos. En aarch64 la orden `carga` no entra (la imagen del núcleo queda justo en su límite, sin margen).
+
 ## Pruebas
 
 - `tests/test_obs_nucleo.c`: el cálculo, con emisores simulados y con ruido, y archivos estropeados.
@@ -349,6 +376,7 @@ posición y las alturas.
 14. Con el recorrido hecho, dejar el portátil quieto, «Movimiento: vigilar», esperar a que aprenda sin pasar cerca, y después caminar entre el portátil y el router: mirar si lo nota, hacia dónde pinta la franja y, en «Ver las cuentas», cuánto tiembla cada señal en reposo y contigo en medio. Apuntar también si avisa sin que se mueva nadie.
 15. En Casa, «Medirla con la cámara» en una habitación de medidas conocidas: apuntar si la barra se mantiene verde, qué campo de visión dice (la cámara del T480s ronda los 70°), si la reconoce como rectángulo y cuánto se aparta cada pared de su medida real antes y después de ajustar el tamaño. Probar girando el portátil sobre la mesa y llevándolo en las manos.
 16. Sin estar conectado, elegir el router de un vecino y «Enfocar»: apuntar las medidas por segundo que dice la ficha antes y después, y si la conexión y el resto de emisores siguen bien. Repetir conectado a tu red.
+17. Con el Observatorio abierto, el recorrido hecho y «Movimiento: vigilar» puesto, reproducir música y mover ventanas: no debe haber cortes ni tirones. En la consola, `red observatorio carga`: apuntar el procesador por segundo, las cesiones y el rato más largo con el cerrojo.
 
 ## Qué falta
 

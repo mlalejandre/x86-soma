@@ -40,7 +40,7 @@ def main():
     sr, dr = os.path.join(RAIZ, 'firmware', 'ibt-12-16.sfi'), os.path.join(RAIZ, 'firmware', 'ibt-12-16.ddc')
     f = Falso(open(sr, 'rb').read(), open(dr, 'rb').read()); f.entorno = ENTORNO; puerto = f.escucha()
     reloj = Perif(f, addr=bytes(reversed(bytes.fromhex('D127AA000001'))), nombre=b'Pulsera Ana'); reloj.anuncia = False   # SOMA_1067_OBS_PREGUNTA: la pulsera deja que se le pregunte
-    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'bluetooth observa 6 nombres', 'bluetooth pregunta D1:27:AA:00:00:01 aleatoria', 'bluetooth pregunta 01:02:03:04:05:06', 'bluetooth observa 4', 'bluetooth observa 24', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'red observatorio posicion', 'uptime']
+    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'bluetooth observa 6 nombres', 'bluetooth pregunta D1:27:AA:00:00:01 aleatoria', 'bluetooth pregunta 01:02:03:04:05:06', 'bluetooth observa 4', 'bluetooth observa 24', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'red observatorio posicion', 'red observatorio carga', 'uptime']
     with tempfile.TemporaryDirectory() as d:
         raw, mon = os.path.join(d, 'serie.txt'), os.path.join(d, 'mon')
         q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x',
@@ -74,6 +74,7 @@ def main():
     obs = bloque(s, 'bluetooth observa 8'); L = emis('bluetooth observa 8')
     L2 = emis('bluetooth observa 6 nombres'); O1, O3 = 'bluetooth observa 8', 'bluetooth observa 24'
     ritmos = [int(x) for x in re.findall(r'cada (\d+) ms', bloque(s, O3))]
+    for l in bloque(s, 'red observatorio carga').strip().split('\n'): print('      ' + l)      # SOMA_1075_OBS_HILOS: lo que gasta el servicio, a la vista
     pruebas = [
         ('oye a todos (%d)' % len(L), len(L) == NE),
         ('la pulsera, con su nombre y direccion fija al azar', any('D1:27:AA:00:00:01 aleatoria' in l and 'Pulsera Ana' in l for l in L)),
@@ -92,6 +93,7 @@ def main():
         ('del estado de uso de un movil no sale nada', 'iPhone, iPad o Mac; solo LE' == dice(O1, '41:27:AA:00:00:06').strip()),
         ('cada cuanto se anuncia cada uno (%s)' % ritmos[:4], len(ritmos) >= NE - 2 and all(120 <= x <= 400 for x in ritmos)),
         ('el Observatorio se abre y saca las dos fotos', len(hechas) == 2),
+        ('el servicio corre de fondo, sobre copias, y dice lo que gasta (SOMA_1075_OBS_HILOS)', all(x in bloque(s, 'red observatorio carga') for x in ('prioridad de fondo', 'procesador en el ultimo segundo', 'sobre una copia', 'fuera del cerrojo'))),
         ('los calculos de la posicion, en texto (sin recorrido aun no hay anclas, y se dice)', all(x in bloque(s, 'red observatorio posicion') for x in ('posicion: no hay anclas', 'modelo: P = P0 - 10 n log10(d)', 's = 5 dB'))),
         ('el sistema sigue vivo', '[CMD] uptime' in s and 'PANIC' not in s and 'WATCHDOG' not in s and 'DANADA' not in s),
     ]
