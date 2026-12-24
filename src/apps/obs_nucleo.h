@@ -69,6 +69,7 @@ struct obs_emisor {
     int8_t   u3[2]; uint8_t u3n;               /* SOMA_1066_OBS_NOMBRES: las dos medidas anteriores (se filtra la mediana de tres: quita los picos sueltos) */
     /* SOMA_1066_OBS_RECORRIDO: su sitio, medido desde varios puntos (obs_situa): mm respecto al punto 0, x a la derecha e y al frente */
     int32_t  pos_x, pos_y; uint32_t pos_err_mm; uint8_t pos_ok, pos_n;   /* pos_n: desde cuantos puntos se le oyo */
+    uint8_t  ancla;                            /* SOMA_1069_OBS_POSICION: no se mueve y sirve para situar el equipo: obs_situa_resto no lo toca */
     uint32_t dist_mm, dist_lo_mm, dist_hi_mm;  /* la distancia y su anillo (lo <= dist <= hi) */
     int16_t  rumbo; uint8_t rumbo_conf, rumbo_punto;   /* direccion medida con el giro guiado: grados desde el frente, en el sentido de
                                                 * las agujas (-1 = no se sabe), y cuanto fiarse (0..100) */
@@ -104,6 +105,7 @@ struct obs {
     uint32_t n;                                /* emisores usados alguna vez (indices 0..n-1) */
     uint32_t medidas, descartadas, reciclados;
     uint8_t  punto, n_puntos;
+    uint8_t  sin_punto;                        /* SOMA_1069_OBS_POSICION: el equipo se esta moviendo: lo que se oye no se apunta a ningun punto */
     struct obs_punto puntos[OBS_MAX_PUNTOS];
     uint32_t ev_pon, ev_saca, ev_perdidos;
     struct obs_evento ev[OBS_MAX_EVENTOS];
@@ -159,7 +161,10 @@ void obs_id_de_nombre(const char *nombre, uint8_t id[6]);
  * potencia emite cada uno, esa potencia se ajusta a la vez (hacen falta al menos 3 puntos que no esten en linea; mejor 5).
  * Devuelve cuantos quedan situados. Con 4 puntos o mas, ademas, cada emisor queda calibrado con lo que salio. */
 uint32_t obs_situa(struct obs *o);
+/* SOMA_1069_OBS_POSICION: lo mismo, pero sin tocar las anclas (e->ancla) y dejando como estaba al que ahora no se puede situar */
+uint32_t obs_situa_resto(struct obs *o);
 void obs_puntos_borra(struct obs *o);          /* vuelve a haber solo el punto 0 y se olvida lo situado */
+void obs_puntos_limpia(struct obs *o);         /* SOMA_1069_OBS_POSICION: lo mismo, pero lo situado se queda donde esta */
 int  obs_puntos_valen(const struct obs *o);    /* 1 si ya hay 3 puntos o mas, medidos y que no estan en linea */
 int  obs_rumbo(int32_t dx, int32_t dy);        /* grados desde el frente (y), en el sentido de las agujas, de ese desplazamiento */
 int32_t obs_perdida_q8(uint32_t d_mm, int32_t n_q8);   /* dB (q8) que se pierden a esa distancia respecto a 1 m */

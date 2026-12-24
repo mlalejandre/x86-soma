@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1069_OBS_POSICION -->
+### Observatorio: dónde está el equipo (1069)
+- Los routers y los aparatos fijos ya situados sirven de **balizas**: con lo fuerte que se oye cada uno, el programa calcula dónde está el equipo, con su margen (el 50, el 68 y el 95 %), y detecta si un router se ha movido de sitio.
+- El botón **Cálculos** enseña el mapa de probabilidad, lo que aporta cada baliza y las comprobaciones.
+- Recorrido guiado («3 pasos largos hacia delante»), sitios con nombre que se reconocen por su huella, y situar en el mapa con un servicio de internet, solo si se pide.
+- Con paredes de por medio el margen es de metros, y el programa lo dice.
+- Detalle: `docs/PARCHE_1069_OBS_POSICION.md`.
+
 <!-- SOMA_1068_OBS_METADATOS -->
 ### Observatorio: lo que cada emisor dice de sí mismo (1068)
 - De cada baliza Wi-Fi se lee además cuántos clientes dice tener el router y lo ocupado que ve su canal, qué generación de Wi-Fi habla, su país, su modelo si lo anuncia, y cuánto lleva encendido (así se nota cuando se reinicia).

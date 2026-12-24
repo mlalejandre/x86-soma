@@ -6,6 +6,7 @@
  * Todo se queda en el equipo, en /etc/secreto/observatorio/ (los agentes de SOMA no lo leen y no se exporta). */
 #include "obs_nucleo.h"
 #include "obs_meta.h"
+#include "obs_pos.h"
 
 enum { OC_NADA = 0, OC_ROUTER, OC_MOVIL, OC_PC, OC_RELOJ, OC_CASCOS, OC_ALTAVOZ, OC_TECLADO, OC_RATON, OC_TV, OC_BALIZA, OC_LLAVES, OC_CASA, OC_IMPRESORA, OC_COCHE, OC_N };
 enum { OBS_TEND_QUIETO = 0, OBS_TEND_CERCA, OBS_TEND_LEJOS };
@@ -30,6 +31,9 @@ struct obs_fila {                               /* un emisor, listo para ensenar
      * reiniciado a la vista, la huella de su reloj (decimas de parte por millon) y si dos emisores comparten su direccion. Bluetooth: b */
     uint8_t  hay_w, hay_b, deriva_ok, doble; uint16_t reinicios; int32_t deriva_dppm; uint64_t encendido_s;
     struct obs_wmeta w; struct obs_bmeta b;
+    /* SOMA_1069_OBS_POSICION: ancla: 0 no, 1 sirve para situar el equipo, 2 apartada porque no encaja; su planta respecto al plano; si se puede
+     * usar de ancla (esta situado); y con que se calcula su distancia: intensidad a 1 m, la de ahora y su incertidumbre (q8) */
+    uint8_t  ancla, puede_ancla; int8_t ancla_planta; int32_t p0_q8, rssi_q8, var_q8;
 };
 struct obs_resumen {
     int on, demo, fondo, con_red, avisar;
@@ -47,6 +51,13 @@ struct obs_resumen {
     int lugar_cambios, plano_de;                /* SOMA_1067_OBS_LUGARES: lo que se sale de lo normal alli; de que lugar es el plano puesto (-1 = de ninguno) */
     uint32_t q_fin; int q_ok; const char *q_porque;   /* SOMA_1067_OBS_PREGUNTA: sube al acabar una pregunta; como fue */
     int lugar, lugar_pct;                       /* la escena guardada a la que mas se parece esto ahora (-1 = ninguna lo bastante) */
+    /* SOMA_1069_OBS_POSICION: yo: 0 no hay anclas, 1 las hay pero no se oyen bastantes, 2 el equipo esta situado en (yo_x, yo_y) mm del plano,
+     * con el 68 % de la probabilidad a menos de yo_r68; la planta (0 la del plano; 2 = otra, sin saber cual); en que sitio con nombre */
+    int yo, yo_planta, yo_anclas, yo_oidas, yo_apartadas, yo_puntos, yo_quieto; int32_t yo_x, yo_y; uint32_t yo_r68, yo_r95;
+    char sitio[OBS_SITIO_N]; int sitio_mil, n_sitios, situarme, plantas;
+    int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
+    /* situar en el mapa (opcional): geo 0 nada, 1 preguntando, 2 hecho, 3 no pudo ser */
+    int mapa, geo; int32_t geo_lat, geo_lon; uint32_t geo_m; int geo_n; const char *geo_porque;
     uint32_t clientes, routers_carga, sensores; int dicho24[14];   /* SOMA_1068_OBS_METADATOS: clientes que dicen tener los routers (y cuantos lo dicen), sensores a la vista, y la ocupacion que dicen ver en cada canal (0..100; -1 = nadie lo dice) */
     int mejor24, ocup24[14];                    /* canal de 2,4 GHz mas libre (1, 6 u 11); ocupacion por canal (0..100) */
 };
@@ -90,6 +101,29 @@ int  obs_srv_escena_usa(int k);                 /* cuantos emisores quedan situa
 /* SOMA_1067_OBS_PREGUNTA: preguntarle a ese emisor Bluetooth quien es (conecta un momento con el). 0 = en marcha */
 int  obs_srv_pregunta(int i);
 uint32_t obs_srv_preguntas(void);               /* sube cada vez que acaba una */
+/* SOMA_1069_OBS_POSICION */
+void obs_srv_situarme(int on);                  /* situar el equipo con las anclas (solo escucha) */
+void obs_srv_plantas(int on);                   /* considerar tambien la planta de arriba y la de abajo */
+int  obs_srv_ancla(int i, int que);             /* 0 no usarlo de ancla, 1 usarlo, 2 cambiar su planta (esta, arriba, abajo). 0 = hecho */
+int  obs_srv_sitio_marca(const char *nombre);   /* guarda como se oye todo desde aqui, con ese nombre, en el lugar en que se esta. 0 = hecho */
+void obs_srv_sitio_borra(int k);
+struct obs_calc_ancla { char quien[OBS_ETIQUETA]; int i; int32_t x, y; int8_t planta; uint8_t oida, movida; int32_t rssi_q8, esp_q8, res_q8, p0_q8, z_q8; uint32_t d_mm; };
+struct obs_calculo {                            /* todo lo que entra y sale del calculo de la posicion, para ensenarlo */
+    int hay;                                    /* como yo en el resumen */
+    int n_anclas, n_oidas; struct obs_calc_ancla a[OBS_POS_ANCLAS];
+    int32_t x, y, mx, my; int planta, p_planta[OBS_POS_F]; uint32_t r50, r68, r95, cota_mm; int64_t vxx, vyy, vxy;
+    int32_t chi2_q8, rms_q8, sesgo_q8, escala_q8; int gl;
+    struct obs_pos_conf conf;
+    int32_t gx0, gy0, celda; uint8_t mapa[OBS_POS_G * OBS_POS_G];
+    int n_puntos, quieto; struct { int32_t x, y; uint32_t err; } pt[OBS_MAX_PUNTOS];
+    int n_sitios, sitio, sitio_mil; int32_t sitio_rms_q8; struct { char nombre[OBS_SITIO_N]; int con_pos, veces; int32_t x, y; } s[OBS_SITIOS];
+    int lugar;
+};
+void obs_srv_calculo(struct obs_calculo *c);
+void obs_srv_posicion_texto(char *o, uint32_t cap);   /* lo mismo, en texto (la orden "red observatorio posicion") */
+void obs_srv_mapa(int on);                      /* permitir preguntar a un servicio de internet donde esta esto en el mapa */
+int  obs_srv_geo(void);                         /* pregunta ahora (manda las redes Wi-Fi que se oyen). 0 = en marcha */
+void obs_srv_demo_mueve(int32_t x_mm, int32_t y_mm);   /* en la demostracion: el equipo esta ahora ahi (sin decirselo al programa) */
 const char *obs_clase_nombre(int oc);
 int  obs_clase_de(const char *texto);           /* lo que parece por su nombre ("Movil de Marcos" -> OC_MOVIL) */
 const char *obs_empresa(uint16_t fab);          /* empresa Bluetooth, o "" */

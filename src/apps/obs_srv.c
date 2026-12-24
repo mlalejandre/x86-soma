@@ -10,6 +10,8 @@
 #include "idt.h"
 #include "hora.h"
 #include "clipboard.h"
+#include "http.h"
+#include "web_net.h"
 #ifdef __x86_64__
 #include "bt.h"
 #endif
@@ -41,6 +43,20 @@ static struct meta { uint8_t hay_w, hay_b; struct obs_wmeta w; struct obs_wreloj
 static volatile int g_q_activo; static int g_q_i, g_q_ok; static uint8_t g_q_tipo, g_q_id[6]; static uint32_t g_q_fin; static const char *g_q_porque = "";
 /* SOMA_1067_OBS_LUGARES */
 static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static uint8_t g_esc_sucio[OBS_NESC]; static uint64_t g_aprende_t, g_esc_t, g_fuera_t;
+/* SOMA_1069_OBS_POSICION: donde esta el equipo */
+#define F_POS     DIR_OBS "posicion_"           /* posicion_1.txt ...: las anclas y los sitios con nombre de cada lugar */
+#define F_MAPA    "/etc/observatorio_mapa.conf" /* la direccion del servicio que situa en el mapa (una linea) */
+#define MAPA_DEF  "https://api.beacondb.net/v1/geolocate"
+#define LP_SESION OBS_NESC                      /* lo de ahora, mientras no sea de ningun lugar guardado */
+static struct obs_pos *PO; static struct obs_lugar_pos *LP;
+static struct { struct obs_ancla ant[OBS_POS_ANCLAS]; uint16_t ai[OBS_POS_ANCLAS]; int32_t xa[OBS_MAX_EMISORES], ya[OBS_MAX_EMISORES]; uint8_t oa[OBS_MAX_EMISORES]; } *TS;   /* para trabajar: del monton, que en aarch64 la imagen no puede crecer */
+static struct obs_ancla g_an[OBS_POS_ANCLAS]; static uint16_t g_an_i[OBS_POS_ANCLAS]; static uint32_t g_nan;
+static volatile int g_situarme = 1, g_plantas = 1, g_mapa;
+static int g_yo, g_quieto; static int32_t g_yo_x, g_yo_y, g_dm_x, g_dm_y;
+static int32_t g_tr_x[12], g_tr_y[12]; static uint32_t g_tr_n;
+static uint32_t g_pt_err[OBS_MAX_PUNTOS]; static uint64_t g_situa_t; static int g_pt_nuevo; static uint8_t g_auto[OBS_MAX_EMISORES];
+static int g_sitio = -1, g_sitio_mil; static int32_t g_sitio_rms;
+static volatile int g_geo; static int32_t g_geo_lat, g_geo_lon; static uint32_t g_geo_m; static const char *g_geo_porque = "";
 static struct obs_mov g_mov;
 static volatile int g_on, g_demo, g_fondo, g_red = 1, g_avisar, g_hilo, g_ent = 1, g_nombres, g_rec;
 static uint32_t g_ver = 1; static uint64_t g_desde, g_paso_t;
@@ -61,6 +77,7 @@ static void ulk(void) { kmutex_unlock(&g_lk); }
 static void cero(void *p, uint32_t n) { memset(p, 0, n); }
 static void scpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; if (!cap) return; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
+static void scat(char *d, const char *s, uint32_t cap) { uint32_t n = slen(d); if (n + 1 < cap) scpy(d + n, s, cap - n); }
 
 /* ---------------------------------------------------------------- que es cada cosa */
 const char *obs_clase_nombre(int c)
@@ -170,19 +187,26 @@ static void titulo(const struct obs_emisor *e, uint32_t i, char *o, uint32_t cap
     const char *m = marca_de(e); int c = clase_emisor(e, i, 0);
     if (g_meta && g_meta[i].hay_b && g_meta[i].b.cat) {                 /* SOMA_1068_OBS_METADATOS: no dice su nombre, pero si que clase de aparato es */
         int k = g_meta[i].b.cat; scpy(o, obs_cat_nombre(k), cap);
-        if (m[0] && k != OBS_K_APPLE) { uint32_t n = slen(o); scpy(o + n, " ", cap - n); scpy(o + n + 1, m, cap - n - 1); }
+        if (m[0] && k != OBS_K_APPLE) { scat(o, " ", cap); scat(o, m, cap); }
         return;
     }
-    if (c) { scpy(o, obs_clase_nombre(c), cap); if (m[0]) { uint32_t n = slen(o); scpy(o + n, " ", cap - n); scpy(o + n + 1, m, cap - n - 1); } return; }
+    if (c) { scpy(o, obs_clase_nombre(c), cap); if (m[0]) { scat(o, " ", cap); scat(o, m, cap); } return; }
     scpy(o, m[0] ? m : e->dir == OBS_D_ROTATORIA ? "An\303\263nimo" : "Sin nombre", cap);
 }
 
 /* ---------------------------------------------------------------- lo guardado */
 static void conf_guarda(void)
 {
-    char b[96]; scpy(b, "fondo=0 red=0 avisar=0 entorno=0 nombres=0\n", sizeof b); b[41] = (char)('0' + (g_nombres != 0));
+    char b[96]; scpy(b, "fondo=0 red=0 avisar=0 entorno=0 nombres=0 situarme=0 plantas=0 mapa=0\n", sizeof b); b[41] = (char)('0' + (g_nombres != 0));
+    b[52] = (char)('0' + (g_situarme != 0)); b[62] = (char)('0' + (g_plantas != 0)); b[69] = (char)('0' + (g_mapa != 0));
     b[6] = (char)('0' + (g_fondo != 0)); b[12] = (char)('0' + (g_red != 0)); b[21] = (char)('0' + (g_avisar != 0)); b[31] = (char)('0' + g_ent);
     (void)vfs_write(F_CONF, b, slen(b));
+}
+static void ruta_pos(int k, char *r) { scpy(r, F_POS "1.txt", 64); r[sizeof(F_POS) - 1] = (char)('1' + k); }
+static void lp_carga(void)                      /* SOMA_1069_OBS_POSICION: las anclas y los sitios de cada lugar */
+{
+    cero(LP, sizeof *LP * (OBS_NESC + 1));
+    for (int k = 0; k < OBS_NESC; k++) { char r[64]; uint32_t n = 0; ruta_pos(k, r); char *t = vfs_read_alloc(r, &n); if (t) { obs_lugar_pos_lee(&LP[k], t, n); kfree(t); } }
 }
 static void ruta_esc(int k, char *r) { scpy(r, F_ESCENA "1.txt", 64); r[sizeof(F_ESCENA) - 1] = (char)('1' + k); }
 static void entorno_aplica(void) { static const int32_t N[3] = { 2 * 256, 3 * 256, 3 * 256 + 205 }; O->conf.n_q8 = N[g_ent]; }
@@ -197,7 +221,10 @@ static int carga(void)
     if (!DI) DI = (char *)kmalloc(DIARIO_CAP);
     if (!g_resp) g_resp = (struct resp *)kmalloc(sizeof *g_resp * OBS_MAX_EMISORES);
     if (!g_meta) g_meta = (struct meta *)kmalloc(sizeof *g_meta * OBS_MAX_EMISORES);
-    if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp || !g_meta) return -1;
+    if (!PO) PO = (struct obs_pos *)kmalloc(sizeof *PO);
+    if (!LP) LP = (struct obs_lugar_pos *)kmalloc(sizeof *LP * (OBS_NESC + 1));
+    if (!TS) TS = kmalloc(sizeof *TS);
+    if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp || !g_meta || !PO || !LP || !TS) return -1;
     cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES);
     cero(AG, sizeof *AG); cero(AG_DEMO, sizeof *AG_DEMO); cero(ES, sizeof *ES * OBS_NESC);
     obs_inicia(O, timer_get_uptime_ms()); obs_mov_inicia(&g_mov);
@@ -208,9 +235,11 @@ static int carga(void)
         g_dn = n - d; memcpy(DI, t + d, g_dn); kfree(t);
     }
     for (int k = 0; k < OBS_NESC; k++) { char r[64]; ruta_esc(k, r); if ((t = vfs_read_alloc(r, &n))) { if (!obs_escena_lee(t, n, &ES[k])) ES[k].utc_seg = 0; kfree(t); } }
+    lp_carga();
     char c[96]; int m = vfs_read(F_CONF, c, sizeof c - 1);
     if (m >= 32) { g_fondo = c[6] == '1'; g_red = c[12] == '1'; g_avisar = c[21] == '1'; if (c[31] >= '0' && c[31] <= '2') g_ent = c[31] - '0'; }
     if (m >= 42) g_nombres = c[41] == '1';
+    if (m >= 70 && c[43] == 's' && c[54] == 'p' && c[64] == 'm') { g_situarme = c[52] == '1'; g_plantas = c[62] == '1'; g_mapa = c[69] == '1'; }   /* SOMA_1069_OBS_POSICION */
     entorno_aplica();
     g_cargado = 1;
     return 0;
@@ -223,8 +252,8 @@ static int aparta(int demo)
         char *d = (char *)kmalloc(DIARIO_CAP); struct obs_escena *e = (struct obs_escena *)kmalloc(sizeof *e * OBS_NESC);
         if (!d || !e) { if (d) kfree(d); if (e) kfree(e); return -1; }
         cero(e, sizeof *e * OBS_NESC);
-        ES_REAL = ES; DI_REAL = DI; g_dn_real = g_dn; ES = e; DI = d; g_dn = 0;
-    } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; }
+        ES_REAL = ES; DI_REAL = DI; g_dn_real = g_dn; ES = e; DI = d; g_dn = 0; cero(LP, sizeof *LP * (OBS_NESC + 1));
+    } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; lp_carga(); }
     return 0;
 }
 static void agenda_guarda(void)                 /* con el cerrojo cogido */
@@ -248,7 +277,7 @@ static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a
 static int entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
 {
     int i = obs_mide(O, m);
-    if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); cero(&g_meta[i], sizeof g_meta[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
+    if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; g_auto[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); cero(&g_meta[i], sizeof g_meta[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
     return i;
 }
 /* SOMA_1066_OBS_NOMBRES: un Bluetooth que cambia de direccion pero dice su nombre ("iPhone de Marcos") es siempre el mismo emisor: su
@@ -326,6 +355,8 @@ static const struct dm { uint8_t tipo, dir, id0, id5, canal, seg; uint16_t apar,
     { OBS_T_BT_LE, 1, 0xC9, 0x09, 0, 0, 0x300, 0xFFFF, -74, 135, "Sensor cocina", 0 }, { OBS_T_BT_LE, 2, 0x41, 0x11, 0, 0, 0, 0x004C, -70, 40, "", 0 }, { OBS_T_BT_LE, 2, 0x5A, 0x12, 0, 0, 0, 0x004C, -83, 220, "", 0 },
     { OBS_T_BT_LE, 2, 0x6B, 0x13, 0, 0, 0, 0x0006, -79, 180, "", 0 },
     { OBS_T_BT_LE, 2, 0x4E, 0x14, 0, 0, 0x40, 0x004C, -63, 345, "iPhone de Marcos", 0 },   /* SOMA_1066_OBS_NOMBRES: cambia de direccion, pero dice su nombre */
+    /* SOMA_1069_OBS_POSICION: un repetidor y otro punto de acceso: con el router, tres anclas para situar el equipo */
+    { OBS_T_WIFI, 0, 0x74, 0xB0, 6, SEC_WPA2_WPA3, 0, 0xFFFF, -54, 215, "MiCasa_EXT", "Repetidor del pasillo" }, { OBS_T_WIFI, 0, 0x2C, 0xC0, 11, SEC_WPA2_WPA3, 0, 0xFFFF, -56, 95, "Despacho", 0 },
 };
 #define NDM ((int)(sizeof DM / sizeof DM[0]))
 static uint64_t g_dm_t[NDM], g_dm_mov;
@@ -346,6 +377,7 @@ static void demo_meta(int k, int i, uint64_t now)
     static const struct { uint16_t cli; uint8_t ocup, gen, flujos; uint16_t ancho; uint32_t dias; int16_t ppm10; const char *modelo; } W[6] = {
         { 7, 87, 6, 2, 20, 12, 34, "RF-600" }, { 3, 31, 6, 2, 80, 12, 34, "RF-600" }, { 2, 140, 4, 2, 20, 203, -118, 0 }, { 11, 156, 5, 3, 40, 41, 76, 0 }, { 0xFFFF, 0, 4, 1, 20, 0, -12, 0 }, { 0xFFFF, 0, 6, 4, 160, 5, 203, 0 } };
     struct meta *g = &g_meta[i];
+    if (DM[k].tipo == OBS_T_WIFI && k >= 6) k = 4;                      /* los puntos de acceso anadidos despues: sin nada especial que decir */
     if (DM[k].tipo == OBS_T_WIFI) {
         struct obs_wmeta w; cero(&w, sizeof w); uint64_t us = (now - g_desde) * 1000u;
         w.clientes = W[k].cli; w.hay_carga = W[k].cli != 0xFFFF; w.ocup = W[k].ocup; w.gen = W[k].gen; w.flujos = W[k].flujos; w.ancho = W[k].ancho; w.intervalo = 100;
@@ -381,9 +413,9 @@ static void fuente_demo(uint64_t now)
         if (k == 6) db += (int)(12 * obs_seno((int)(s * 4 % 360)) / 1000);            /* Ana va y viene */
         if (k == 9 && s % 260 > 90 && s % 260 < 190) continue;                        /* Marcos sale y vuelve */
         if (O->giro.activo) { int a = 45 * O->giro.sector - d->rumbo; db += 5 * obs_seno(a + 90) / 1000; }
-        if (O->n_puntos > 1) {                                           /* SOMA_1066_OBS_RECORRIDO: desde otro punto se oye mas o menos fuerte, segun lo que se acerca */
+        if (g_dm_x || g_dm_y) {                                          /* SOMA_1066_OBS_RECORRIDO: desde otro punto se oye mas o menos fuerte, segun lo que se acerca */
             uint32_t d0 = obs_distancia_mm(d->db * 256, (d->tipo == OBS_T_WIFI ? -38 : -59) * 256, O->conf.n_q8);
-            int64_t ex = (int64_t)d0 * obs_seno(d->rumbo) / 1000 - O->puntos[O->punto].x_mm, ey = (int64_t)d0 * obs_seno(d->rumbo + 90) / 1000 - O->puntos[O->punto].y_mm;
+            int64_t ex = (int64_t)d0 * obs_seno(d->rumbo) / 1000 - g_dm_x, ey = (int64_t)d0 * obs_seno(d->rumbo + 90) / 1000 - g_dm_y;   /* SOMA_1069_OBS_POSICION: donde esta de verdad el equipo inventado */
             uint64_t q = (uint64_t)(ex * ex + ey * ey), r = 0, b = (uint64_t)1 << 62; while (b > q) b >>= 2;
             while (b) { if (q >= r + b) { q -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
             db += (obs_perdida_q8(d0, O->conf.n_q8) - obs_perdida_q8(r < 300 ? 300 : (uint32_t)r, O->conf.n_q8)) / 256;
@@ -406,6 +438,141 @@ static void fuente_demo(uint64_t now)
     }
 }
 
+/* ---------------------------------------------------------------- SOMA_1069_OBS_POSICION: donde esta el equipo
+ * Los emisores situados que no se mueven (los routers; cualquier otro si la persona lo dice) son las anclas. Cada segundo, con lo
+ * fuerte que se oye cada una, obs_pos_paso dice donde esta el equipo. Cuando lleva un rato quieto en un sitio, ese sitio pasa a ser
+ * un punto de medida mas: con tres o mas se situan solos los demas emisores (obs_situa_resto), sin que nadie escriba donde esta. */
+static struct obs_lugar_pos *lp(void) { return &LP[g_plano_de >= 0 ? g_plano_de : g_lugar >= 0 ? g_lugar : LP_SESION]; }
+static void lp_guarda(int k)
+{
+    if (g_demo || k < 0 || k >= OBS_NESC) return;
+    char r[64]; ruta_pos(k, r); uint32_t cap = 12288; char *b = (char *)kmalloc(cap); if (!b) return;
+    uint32_t n = obs_lugar_pos_guarda(&LP[k], b, cap);
+    if (n) (void)vfs_write(r, b, n); else (void)vfs_delete(r);
+    kfree(b);
+}
+static int lp_cual(void) { return g_plano_de >= 0 ? g_plano_de : g_lugar; }   /* -1 = lo de ahora no es de ningun lugar guardado */
+/* lo que no se mueve: los routers y, de los Bluetooth de direccion fija, las teles, las impresoras y los altavoces */
+static int ancla_defecto(const struct obs_emisor *e, uint32_t i)
+{
+    int c = clase_emisor(e, i, obs_ag_busca(agenda(), e->tipo, e->id));
+    if (e->tipo == OBS_T_WIFI) return e->dir != OBS_D_ROTATORIA && c == OC_ROUTER;
+    return (e->dir == OBS_D_PUBLICA || e->dir == OBS_D_ALEATORIA_FIJA) && (c == OC_TV || c == OC_IMPRESORA || c == OC_ALTAVOZ);
+}
+static uint32_t raiz_u(uint64_t v) { return obs_pos_raiz(v); }
+/* la intensidad a 1 m de cada ancla se guarda con el lugar: sale del recorrido y hace falta para situarse otro dia */
+static void anclas_anota(int k)
+{
+    if (k < 0 || k >= OBS_NESC) return;
+    for (uint32_t i = 0; i < O->n; i++) {
+        const struct obs_emisor *e = &O->e[i]; if (e->estado == OBS_E_LIBRE || !e->pos_ok || !e->calibrado) continue;
+        struct obs_ancla_g *c = obs_ancla_g_de(&LP[k], e->tipo, e->id, 0);
+        if (!c && ancla_defecto(e, i)) c = obs_ancla_g_de(&LP[k], e->tipo, e->id, 1);
+        if (c) c->p0_q8 = e->p0_q8;
+    }
+    lp_guarda(k);
+}
+/* al poner el plano de un lugar: cada ancla, con su intensidad a 1 m. Si no se guardo, sale de lo que alli se oia y de su distancia */
+static void anclas_p0(int k)
+{
+    for (uint32_t i = 0; i < O->n; i++) {
+        struct obs_emisor *e = &O->e[i]; if (e->estado == OBS_E_LIBRE || !e->pos_ok || e->calibrado == 1) continue;
+        const struct obs_ancla_g *c = obs_ancla_g_de(&LP[k], e->tipo, e->id, 0);
+        if (c && c->p0_q8) { e->p0_q8 = c->p0_q8; e->calibrado = 2; continue; }
+        for (uint32_t j = 0; j < ES[k].n && j < OBS_ESC_MAX; j++) {
+            const struct obs_esc_e *x = &ES[k].e[j]; int ig = x->tipo == e->tipo && x->situado && x->veces; for (int b = 0; b < 6; b++) if (x->id[b] != e->id[b]) ig = 0;
+            if (!ig) continue;
+            uint32_t d = raiz_u((uint64_t)((int64_t)x->x_mm * x->x_mm + (int64_t)x->y_mm * x->y_mm)); if (d < 300) d = 300;
+            e->p0_q8 = x->med_q4 * 16 + obs_perdida_q8(d, O->conf.n_q8); e->calibrado = 2; break;
+        }
+    }
+}
+static void yo_olvida(void) { g_yo = 0; g_tr_n = 0; g_quieto = 0; g_pt_nuevo = 0; g_nan = 0; cero(g_auto, sizeof g_auto); cero(g_pt_err, sizeof g_pt_err); if (PO) { struct obs_pos_conf c; obs_pos_conf_defecto(&c); obs_pos_inicia(PO, &c); } if (O) O->sin_punto = 0; }
+/* las anclas de ahora (lo que cada una traia de antes, su prueba de encaje, se conserva) */
+static void anclas_monta(uint64_t now)
+{
+    struct obs_ancla *ant = TS->ant; uint16_t *ai = TS->ai; uint32_t na = g_nan;
+    for (uint32_t k = 0; k < na; k++) { ant[k] = g_an[k]; ai[k] = g_an_i[k]; }
+    struct obs_lugar_pos *L = lp(); g_nan = 0;
+    for (uint32_t i = 0; i < O->n; i++) {
+        struct obs_emisor *e = &O->e[i]; e->ancla = 0; if (e->estado == OBS_E_LIBRE || !e->pos_ok || g_auto[i]) continue;
+        const struct obs_ancla_g *c = obs_ancla_g_de(L, e->tipo, e->id, 0);
+        if (!(c ? c->usar : ancla_defecto(e, i))) continue;
+        e->ancla = 1; if (g_nan >= OBS_POS_ANCLAS) continue;
+        struct obs_ancla *a = &g_an[g_nan]; cero(a, sizeof *a);
+        for (uint32_t k = 0; k < na; k++) if (ai[k] == i && ant[k].tipo == e->tipo) { int ig = 1; for (int b = 0; b < 6; b++) if (ant[k].id[b] != e->id[b]) ig = 0; if (ig) *a = ant[k]; }
+        a->tipo = e->tipo; for (int b = 0; b < 6; b++) a->id[b] = e->id[b];
+        a->x = e->pos_x; a->y = e->pos_y; a->planta = c ? c->planta : 0; a->p0_q8 = e->p0_q8; a->rssi_q8 = e->rssi_q8; a->err_mm = e->pos_err_mm / 2;   /* su margen es lo mas que puede fallar: la mitad, como desviacion tipica */
+        a->oida = e->estado == OBS_E_PRESENTE && (now < e->ultima_ms || now - e->ultima_ms < 20000);
+        g_an_i[g_nan++] = (uint16_t)i;
+    }
+}
+static int fijo_para_huella(const struct obs_emisor *e, uint32_t i)
+{
+    if (e->estado != OBS_E_PRESENTE) return 0;
+    if (e->tipo == OBS_T_WIFI) return e->dir != OBS_D_ROTATORIA && clase_emisor(e, i, obs_ag_busca(agenda(), e->tipo, e->id)) == OC_ROUTER;
+    if (e->dir != OBS_D_PUBLICA && e->dir != OBS_D_ALEATORIA_FIJA) return 0;
+    int c = clase_emisor(e, i, obs_ag_busca(agenda(), e->tipo, e->id));
+    return c == OC_TV || c == OC_IMPRESORA || c == OC_ALTAVOZ || c == OC_CASA || c == OC_BALIZA;
+}
+/* como se oye todo lo que no se mueve desde aqui: los 24 mas fuertes */
+static void huella_ahora(struct obs_huella *h)
+{
+    cero(h, sizeof *h);
+    for (uint32_t i = 0; i < O->n; i++) {
+        const struct obs_emisor *e = &O->e[i]; if (!fijo_para_huella(e, i)) continue;
+        int16_t v = (int16_t)(e->rssi_q8 / 16); uint32_t k = h->n;
+        if (k == OBS_SITIO_E) { if (v <= h->e[k - 1].med_q4) continue; k--; } else h->n++;
+        while (k > 0 && h->e[k - 1].med_q4 < v) { h->e[k] = h->e[k - 1]; k--; }
+        h->e[k].tipo = e->tipo; for (int b = 0; b < 6; b++) h->e[k].id[b] = e->id[b];
+        h->e[k].med_q4 = v;
+    }
+}
+/* situar en el mapa: solo se mandan redes Wi-Fi fijas, con nombre, y que no hayan pedido quedarse fuera (las que acaban en _nomap) */
+static int vale_geo(const struct obs_emisor *e)
+{
+    if (e->estado != OBS_E_PRESENTE || e->tipo != OBS_T_WIFI || e->dir != OBS_D_PUBLICA || !e->nombre[0]) return 0;
+    uint32_t n = slen(e->nombre); static const char F[] = "_nomap";
+    if (n >= 6) { int ig = 1; for (int k = 0; k < 6; k++) if (e->nombre[n - 6 + k] != F[k]) ig = 0; if (ig) return 0; }
+    return 1;
+}
+static void posiciona(uint64_t now)
+{
+    g_sitio = -1;                                                        /* en que sitio con nombre del lugar se esta */
+    if (g_lugar >= 0 && LP[g_lugar].s.n) {
+        struct obs_huella h; int mil = 0; int32_t rms = 0; huella_ahora(&h);
+        int r = obs_sitio_reconoce(&LP[g_lugar].s, &h, 5 * 256, &mil, &rms);
+        if (r >= 0 && mil >= 600) { g_sitio = r; g_sitio_mil = mil; g_sitio_rms = rms; }
+    }
+    anclas_monta(now);
+    if (!g_situarme || g_rec || O->giro.activo || !g_nan) { g_yo = 0; g_tr_n = 0; g_quieto = 0; O->sin_punto = 0; return; }
+    PO->conf.n_q8 = O->conf.n_q8; PO->conf.plantas = (uint8_t)(g_plantas != 0);
+    if (!obs_pos_paso(PO, g_an, g_nan)) { g_yo = 1; g_tr_n = 0; g_quieto = 0; O->sin_punto = 1; return; }
+    g_yo = 2; g_yo_x = PO->x; g_yo_y = PO->y;
+    g_tr_x[g_tr_n % 12] = PO->x; g_tr_y[g_tr_n % 12] = PO->y; g_tr_n++;
+    int quieto = g_tr_n >= 12 && PO->pasos >= 8 && PO->r68 <= 5000;       /* 12 segundos sin moverse mas de 80 cm, y sabiendo donde */
+    for (int k = 0; k < 12 && quieto; k++) { int64_t dx = g_tr_x[k] - PO->x, dy = g_tr_y[k] - PO->y; if (dx * dx + dy * dy > 800 * 800) quieto = 0; }
+    g_quieto = quieto;
+    if (quieto) {                                                         /* este sitio es un punto de medida mas (cada metro, para que al volver sea el mismo) */
+        int32_t px = (PO->x + (PO->x < 0 ? -500 : 500)) / 1000 * 1000, py = (PO->y + (PO->y < 0 ? -500 : 500)) / 1000 * 1000; uint8_t n0 = O->n_puntos;
+        int k = obs_punto_pon(O, px, py, 0, "");
+        O->sin_punto = k < 0;
+        if (k >= 0 && O->n_puntos > n0) { g_pt_err[k] = PO->r68; g_pt_nuevo = 1; }
+    } else O->sin_punto = 1;
+    if ((g_pt_nuevo || now - g_situa_t >= 60000) && now - g_situa_t >= 20000 && O->n_puntos >= 3 && obs_puntos_valen(O)) {
+        int32_t *xa = TS->xa, *ya = TS->ya; uint8_t *oa = TS->oa;
+        uint64_t e2 = 0; uint32_t ne = 0; for (int k = 0; k < O->n_puntos; k++) if (g_pt_err[k]) { e2 += (uint64_t)g_pt_err[k] * g_pt_err[k]; ne++; }
+        uint32_t ep = ne ? raiz_u(e2 / ne) : PO->r68;                    /* lo que se falla, de media, al decir donde estaba cada punto */
+        g_situa_t = now; g_pt_nuevo = 0;
+        for (uint32_t i = 0; i < O->n; i++) { struct obs_emisor *e = &O->e[i]; xa[i] = e->pos_x; ya[i] = e->pos_y; oa[i] = e->pos_ok; if (e->pos_ok && !g_auto[i]) e->ancla = 1; }   /* lo situado a mano o por el plano no se toca */
+        (void)obs_situa_resto(O);
+        for (uint32_t i = 0; i < O->n; i++) {
+            struct obs_emisor *e = &O->e[i]; if (e->ancla || !e->pos_ok || (oa[i] && xa[i] == e->pos_x && ya[i] == e->pos_y)) continue;
+            g_auto[i] = 1; e->pos_err_mm = raiz_u((uint64_t)e->pos_err_mm * e->pos_err_mm + (uint64_t)ep * ep);   /* su margen, mas el de los puntos */
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- el hilo */
 /* SOMA_1067_OBS_LUGARES: cada segundo: a que lugar guardado se parece esto; si se esta en uno, se va aprendiendo lo normal alli (una vez por
  * minuto) y, si tiene plano y no hay otro puesto, se pone el suyo. Al salir del lugar, su plano se quita. Con el cerrojo cogido */
@@ -416,7 +583,9 @@ static void esc_guarda(int k)
     if (b) { uint32_t n = obs_escena_guarda(&ES[k], b, cap); if (n) (void)vfs_write(r, b, n); kfree(b); }
     g_esc_sucio[k] = 0;
 }
-static void plano_quita(void) { for (uint32_t i = 0; i < O->n; i++) O->e[i].pos_ok = 0; g_plano_de = -1; }
+static void plano_quita(void) { for (uint32_t i = 0; i < O->n; i++) O->e[i].pos_ok = 0; g_plano_de = -1; obs_puntos_limpia(O); yo_olvida(); }
+/* SOMA_1069_OBS_POSICION: el plano de un lugar: sus emisores, donde estaban; el origen, donde estaba el equipo al guardarlo */
+static uint32_t plano_pon(int k) { plano_quita(); uint32_t n = obs_escena_plano(O, &ES[k]); if (n) { g_plano_de = k; anclas_p0(k); } return n; }
 static void lugares(uint64_t now)
 {
     static struct obs_cambio c[64];
@@ -429,7 +598,7 @@ static void lugares(uint64_t now)
     if (lugar >= 0) g_fuera_t = now;
     if (g_plano_de >= 0 && g_plano_de != lugar && now - g_fuera_t > 30000) plano_quita();
     if (lugar < 0 || g_rec || O->giro.activo) return;
-    if (g_plano_de < 0) { int hay = 0; for (uint32_t i = 0; i < O->n; i++) if (O->e[i].pos_ok) hay = 1; if (!hay && obs_escena_plano(O, &ES[lugar])) g_plano_de = lugar; }
+    if (g_plano_de < 0) { int hay = 0; for (uint32_t i = 0; i < O->n; i++) if (O->e[i].pos_ok) hay = 1; if (!hay) (void)plano_pon(lugar); }
     if (pct >= 80 && now - g_aprende_t >= 60000) { g_aprende_t = now; obs_escena_aprende(O, &ES[lugar]); g_esc_sucio[lugar] = 1; }
     if (now - g_esc_t >= 600000) { g_esc_t = now; for (int k = 0; k < OBS_NESC; k++) if (g_esc_sucio[k]) esc_guarda(k); }
 }
@@ -485,7 +654,7 @@ static void hilo(void *a)
 #ifdef __x86_64__
         else { fuente_wifi(); fuente_bt(); }
 #endif
-        if (now - g_paso_t >= 1000) { g_paso_t = now; obs_tic(O, now); lugares(now); g_ver++; }
+        if (now - g_paso_t >= 1000) { g_paso_t = now; obs_tic(O, now); lugares(now); posiciona(now); g_ver++; }
         avisos_del_nucleo();
         if (g_dsucio && now - g_dt > 20000) { g_dt = now; diario_guarda(); }
         ulk();
@@ -504,7 +673,7 @@ static void radios(int on)
 #endif
     (void)on;
 }
-static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
+static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = 0; g_sitio = -1; g_geo = 0; cero(&LP[LP_SESION], sizeof LP[LP_SESION]); g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
 
 void obs_srv_pon(int on)
 {
@@ -553,7 +722,7 @@ static void llena(uint32_t i, struct obs_fila *f)
     if (f->lo_mm > f->dist_mm) f->lo_mm = f->dist_mm;
     if (f->hi_mm < f->dist_mm) f->hi_mm = f->dist_mm;
     if (e->pos_ok) {                                                    /* SOMA_1066_OBS_RECORRIDO: su sitio, visto desde donde se esta ahora */
-        int64_t dx = (int64_t)e->pos_x - O->puntos[O->punto].x_mm, dy = (int64_t)e->pos_y - O->puntos[O->punto].y_mm;
+        int64_t dx = (int64_t)e->pos_x - (g_yo == 2 ? g_yo_x : O->puntos[O->punto].x_mm), dy = (int64_t)e->pos_y - (g_yo == 2 ? g_yo_y : O->puntos[O->punto].y_mm);   /* SOMA_1069_OBS_POSICION: desde donde esta el equipo */
         uint64_t q = (uint64_t)(dx * dx + dy * dy), r = 0, b = (uint64_t)1 << 62; while (b > q) b >>= 2;
         while (b) { if (q >= r + b) { q -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
         uint32_t d = r < OBS_DIST_MIN ? OBS_DIST_MIN : (uint32_t)r, viva = f->dist_mm;
@@ -572,6 +741,8 @@ static void llena(uint32_t i, struct obs_fila *f)
     scpy(f->nombre, e->nombre, sizeof f->nombre);
     f->marca = marca_de(e);
     f->conectable = e->tipo == OBS_T_BT_LE && (g_marcas[i] & 4) != 0; f->preguntado = g_resp[i].est; scpy(f->r_fab, g_resp[i].fab, sizeof f->r_fab); scpy(f->r_modelo, g_resp[i].modelo, sizeof f->r_modelo);
+    f->puede_ancla = e->pos_ok && !g_auto[i]; f->p0_q8 = e->p0_q8; f->rssi_q8 = e->rssi_q8; f->var_q8 = e->var_q8;   /* SOMA_1069_OBS_POSICION */
+    if (e->ancla) { f->ancla = 1; for (uint32_t k = 0; k < g_nan; k++) if (g_an_i[k] == i) { f->ancla_planta = g_an[k].planta; if (g_an[k].movida) f->ancla = 2; } }
     const struct meta *g = &g_meta[i];                                   /* SOMA_1068_OBS_METADATOS */
     if (g->hay_w) {
         f->hay_w = 1; f->w = g->w; f->reinicios = g->r.reinicios; f->doble = g->r.doble; f->deriva_ok = g->r.deriva_ok; f->deriva_dppm = g->r.deriva_dppm;
@@ -613,6 +784,7 @@ int obs_srv_grafica(int i, struct obs_muestra *o, int max, uint32_t *ahora)
 void obs_srv_resumen(struct obs_resumen *r)
 {
     cero(r, sizeof *r);
+    r->situarme = g_situarme; r->plantas = g_plantas; r->mapa = g_mapa; r->geo_porque = "";
     r->on = g_on; r->demo = g_demo; r->fondo = g_fondo; r->con_red = g_red; r->avisar = g_avisar; r->ver = g_ver; r->entorno = g_ent; r->wifi_porque = "";
     if (!g_cargado) return;
 #ifdef __x86_64__
@@ -650,6 +822,14 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
+    r->yo = g_yo; r->yo_x = g_yo_x; r->yo_y = g_yo_y; r->yo_anclas = (int)g_nan; r->yo_quieto = g_quieto; r->yo_puntos = O->n_puntos;   /* SOMA_1069_OBS_POSICION */
+    for (uint32_t k = 0; k < g_nan; k++) { if (g_an[k].oida && !g_an[k].movida) r->yo_oidas++; if (g_an[k].movida) r->yo_apartadas++; }
+    if (g_yo == 2) { r->yo_r68 = PO->r68; r->yo_r95 = PO->r95; r->yo_planta = PO->planta == 0 ? 0 : PO->p_planta[0] > 2 * PO->p_planta[2] ? -1 : PO->p_planta[2] > 2 * PO->p_planta[0] ? 1 : 2; }
+    if (g_sitio >= 0 && g_lugar >= 0) { scpy(r->sitio, LP[g_lugar].s.s[g_sitio].nombre, sizeof r->sitio); r->sitio_mil = g_sitio_mil; }
+    if (g_lugar >= 0) r->n_sitios = (int)LP[g_lugar].s.n;
+    r->n_q8 = O->conf.n_q8; r->sombra_q8 = O->conf.sombra_q8;
+    r->geo = g_geo; r->geo_lat = g_geo_lat; r->geo_lon = g_geo_lon; r->geo_m = g_geo_m; r->geo_porque = g_geo_porque;
+    for (uint32_t i = 0; i < O->n; i++) if (vale_geo(&O->e[i])) r->geo_n++;
     for (int k = 0; k < O->n_puntos && k < OBS_MAX_PUNTOS; k++) { r->rec_p[k].x = O->puntos[k].x_mm; r->rec_p[k].y = O->puntos[k].y_mm; }
     if (g_rec) { r->rec_pct = giro_pct(timer_get_uptime_ms(), REC_MS, &r->rec_listo); r->rec_vale = obs_puntos_valen(O); }
     ulk();
@@ -680,9 +860,9 @@ void obs_srv_recorrido(int que, int32_t x, int32_t y)
 {
     if (!g_cargado || !g_on) return;
     lk();
-    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
-    else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
-    else if (que == 3 && g_rec) { g_rec = 0; (void)obs_situa(O); g_plano_de = -1; }
+    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = 0; g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
+    else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { g_dm_x = x; g_dm_y = y; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
+    else if (que == 3 && g_rec) { g_rec = 0; (void)obs_situa(O); g_plano_de = -1; yo_olvida(); if (g_lugar >= 0) anclas_anota(g_lugar); }
     else if (!que) g_rec = 0;
     g_ver++; ulk();
 }
@@ -767,13 +947,14 @@ int obs_srv_escena_guarda(const char *nombre)
     if (k == OBS_NESC) { ulk(); return -1; }
     obs_escena_toma(O, nombre, hora_utc_seg(), &ES[k]);
     esc_guarda(k);
+    LP[k] = LP[LP_SESION]; cero(&LP[k].s, sizeof LP[k].s); anclas_anota(k);   /* SOMA_1069_OBS_POSICION: sus anclas, con lo que se haya dicho de ellas */
     g_ver++; ulk();
     return k;
 }
 void obs_srv_escena_borra(int k)
 {
     if (!g_cargado || k < 0 || k >= OBS_NESC) return;
-    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
+    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) (void)vfs_delete(r); cero(&LP[k], sizeof LP[k]); ruta_pos(k, r); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
 }
 int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
 {
@@ -807,7 +988,7 @@ int obs_srv_escena_puntos(int k, struct obs_pt *o, int max)
 int obs_srv_escena_usa(int k)
 {
     if (!g_cargado || !g_on || k < 0 || k >= OBS_NESC || !ES[k].utc_seg) return 0;
-    lk(); plano_quita(); int n = (int)obs_escena_plano(O, &ES[k]); if (n) g_plano_de = k; g_fuera_t = timer_get_uptime_ms(); g_ver++; ulk();
+    lk(); int n = (int)plano_pon(k); g_fuera_t = timer_get_uptime_ms(); g_ver++; ulk();
     return n;
 }
 
@@ -847,4 +1028,141 @@ int obs_srv_pregunta(int i)
     ulk();
     if (!r && !thread_create("obs-pregunta", hilo_q, 0)) { g_q_activo = 0; lk(); g_resp[i].est = 3; ulk(); r = -1; }
     return r;
+}
+
+/* ---------------------------------------------------------------- SOMA_1069_OBS_POSICION: lo que pide la ventana */
+void obs_srv_situarme(int on) { if (carga()) return; g_situarme = on; g_ver++; conf_guarda(); }
+void obs_srv_plantas(int on) { if (carga()) return; g_plantas = on; g_ver++; conf_guarda(); }
+void obs_srv_mapa(int on) { if (carga()) return; g_mapa = on; if (!on) g_geo = 0; g_ver++; conf_guarda(); }
+void obs_srv_demo_mueve(int32_t x, int32_t y) { if (!g_cargado || !g_demo) return; lk(); g_dm_x = x; g_dm_y = y; ulk(); }
+int obs_srv_ancla(int i, int que)
+{
+    if (!g_cargado || !g_on || i < 0) return -1;
+    int r = -1; lk();
+    if ((uint32_t)i < O->n && O->e[i].estado != OBS_E_LIBRE && O->e[i].pos_ok && !g_auto[i]) {
+        struct obs_emisor *e = &O->e[i]; struct obs_ancla_g *c = obs_ancla_g_de(lp(), e->tipo, e->id, 0);
+        if (!c && (c = obs_ancla_g_de(lp(), e->tipo, e->id, 1))) { c->usar = (uint8_t)ancla_defecto(e, (uint32_t)i); c->p0_q8 = e->calibrado ? e->p0_q8 : 0; }
+        if (c) {
+            if (que == 2) c->planta = (int8_t)(c->planta == 0 ? 1 : c->planta == 1 ? -1 : 0); else c->usar = que != 0;
+            lp_guarda(lp_cual()); { struct obs_pos_conf cf = PO->conf; obs_pos_inicia(PO, &cf); } g_tr_n = 0; g_ver++; r = 0;
+        }
+    }
+    ulk();
+    return r;
+}
+int obs_srv_sitio_marca(const char *nombre)
+{
+    if (!g_cargado || !g_on || !nombre || !nombre[0]) return -1;
+    int r = -1; lk();
+    if (g_lugar >= 0) {
+        struct obs_huella h; huella_ahora(&h);
+        if (h.n >= 2 && obs_sitio_pon(&LP[g_lugar].s, nombre, &h, g_yo == 2, g_yo_x, g_yo_y) >= 0) { lp_guarda(g_lugar); g_ver++; r = 0; }
+    }
+    ulk();
+    return r;
+}
+void obs_srv_sitio_borra(int k)
+{
+    if (!g_cargado || k < 0) return;
+    lk(); if (g_lugar >= 0) { obs_sitio_quita(&LP[g_lugar].s, (uint32_t)k); lp_guarda(g_lugar); g_sitio = -1; g_ver++; } ulk();
+}
+void obs_srv_calculo(struct obs_calculo *c)
+{
+    cero(c, sizeof *c); c->sitio = -1; c->lugar = -1;
+    if (!g_cargado || !PO) return;
+    lk();
+    c->hay = g_yo; c->n_anclas = (int)g_nan; c->conf = PO->conf; c->lugar = g_lugar; c->quieto = g_quieto;
+    for (uint32_t k = 0; k < g_nan; k++) {
+        const struct obs_ancla *a = &g_an[k]; struct obs_calc_ancla *o = &c->a[k]; int con;
+        o->i = g_an_i[k]; titulo(&O->e[g_an_i[k]], g_an_i[k], o->quien, sizeof o->quien, &con);
+        o->x = a->x; o->y = a->y; o->planta = a->planta; o->oida = a->oida; o->movida = a->movida; o->rssi_q8 = a->rssi_q8; o->p0_q8 = a->p0_q8;
+        if (g_yo == 2) { o->esp_q8 = a->esp_q8; o->res_q8 = a->res_q8; o->z_q8 = a->z_q8; o->d_mm = a->d_mm; }
+        if (a->oida && !a->movida) c->n_oidas++;
+    }
+    if (g_yo == 2) {
+        c->x = PO->x; c->y = PO->y; c->mx = PO->mx; c->my = PO->my; c->planta = PO->planta; for (int f = 0; f < OBS_POS_F; f++) c->p_planta[f] = PO->p_planta[f];
+        c->r50 = PO->r50; c->r68 = PO->r68; c->r95 = PO->r95; c->cota_mm = PO->cota_mm; c->vxx = PO->vxx; c->vyy = PO->vyy; c->vxy = PO->vxy;
+        c->chi2_q8 = PO->chi2_q8; c->gl = PO->gl; c->rms_q8 = PO->rms_q8; c->sesgo_q8 = PO->sesgo_est_q8; c->escala_q8 = PO->escala_q8;
+        c->gx0 = PO->x0; c->gy0 = PO->y0; c->celda = PO->celda; memcpy(c->mapa, PO->mapa, sizeof c->mapa);
+    }
+    c->n_puntos = O->n_puntos; for (int k = 0; k < O->n_puntos && k < OBS_MAX_PUNTOS; k++) { c->pt[k].x = O->puntos[k].x_mm; c->pt[k].y = O->puntos[k].y_mm; c->pt[k].err = g_pt_err[k]; }
+    if (g_lugar >= 0) {
+        const struct obs_sitios *t = &LP[g_lugar].s; c->n_sitios = (int)t->n; c->sitio = g_sitio; c->sitio_mil = g_sitio_mil; c->sitio_rms_q8 = g_sitio_rms;
+        for (uint32_t k = 0; k < t->n && k < OBS_SITIOS; k++) { scpy(c->s[k].nombre, t->s[k].nombre, sizeof c->s[k].nombre); c->s[k].con_pos = t->s[k].con_pos; c->s[k].veces = t->s[k].veces; c->s[k].x = t->s[k].x; c->s[k].y = t->s[k].y; }
+    }
+    ulk();
+}
+/* situar en el mapa: se pregunta a un servicio de internet, y solo cuando la persona lo pide. Le llegan el identificador y la
+ * intensidad de las redes Wi-Fi que se oyen (hasta 24); contesta con una latitud, una longitud y un margen */
+static void hilo_geo(void *arg)
+{
+    (void)arg;
+    static struct obs_geo_ap ap[24]; uint32_t n = 0; const char *porque = "";
+    lk();
+    for (uint32_t i = 0; i < O->n; i++) {
+        const struct obs_emisor *e = &O->e[i]; if (!vale_geo(e)) continue;
+        int8_t v = (int8_t)(e->rssi_q8 / 256); uint32_t k = n;
+        if (k == 24) { if (v <= ap[k - 1].rssi) continue; k--; } else n++;
+        while (k > 0 && ap[k - 1].rssi < v) { ap[k] = ap[k - 1]; k--; }
+        for (int b = 0; b < 6; b++) ap[k].id[b] = e->id[b];
+        ap[k].rssi = v;
+    }
+    ulk();
+    char *body = (char *)kmalloc(2400), *buf = (char *)kmalloc(2048); char url[160]; int ok = 0;
+    int m = vfs_read(F_MAPA, url, sizeof url - 1); if (m < 12) scpy(url, MAPA_DEF, sizeof url); else { url[m] = 0; for (int k = 0; k < m; k++) if (url[k] == '\n' || url[k] == '\r' || url[k] == ' ') { url[k] = 0; break; } }
+    if (!body || !buf) porque = "Falta memoria";
+    else if (!obs_geo_pide(ap, n, body, 2400)) porque = "Hacen falta dos redes Wi-Fi fijas y con nombre";
+    else {
+#ifdef __x86_64__
+        struct http_response r; int st = wn_http_simple(url, body, buf, 2048, &r, 15000, 0);
+        if (st == 200 && r.body && obs_geo_lee(r.body, r.body_len, &g_geo_lat, &g_geo_lon, &g_geo_m)) ok = 1;
+        else porque = st == 404 ? "El servicio no conoce estas redes" : st <= 0 ? "Sin conexi\303\263n, o el servicio no contesta" : "El servicio ha contestado con un error";
+#else
+        porque = "A\303\272n no en esta placa";
+#endif
+    }
+    if (body) kfree(body);
+    if (buf) kfree(buf);
+    g_geo_porque = porque; g_geo = ok ? 2 : 3; g_ver++;
+    thread_exit();
+}
+int obs_srv_geo(void)
+{
+    if (!g_cargado || !g_on || !g_mapa || g_geo == 1) return -1;
+    if (g_demo) { g_geo_porque = "En la demostraci\303\263n no se pregunta a nadie"; g_geo = 3; g_ver++; return -1; }
+    g_geo = 1; g_geo_porque = ""; g_ver++;
+    if (!thread_create("obs-geo", hilo_geo, 0)) { g_geo = 3; g_geo_porque = "No se pudo empezar"; return -1; }
+    return 0;
+}
+/* los calculos de la posicion, en texto (la orden "red observatorio posicion") */
+static void tnum(char *o, uint32_t cap, int32_t q8) { char u[16]; u[0] = 0; obs_meta_num(u, sizeof u, (q8 * 10 + (q8 < 0 ? -128 : 128)) / 256, 1); scat(o, u, cap); }
+static void tm(char *o, uint32_t cap, uint32_t mm) { char u[16]; u[0] = 0; obs_meta_num(u, sizeof u, (int32_t)((mm + 50) / 100), 1); scat(o, u, cap); scat(o, " m", cap); }
+static void tent(char *o, uint32_t cap, int32_t v) { char u[16]; u[0] = 0; obs_meta_num(u, sizeof u, v, 0); scat(o, u, cap); }
+void obs_srv_posicion_texto(char *o, uint32_t cap)
+{
+    if (!cap) return;
+    o[0] = 0; struct obs_calculo *c = (struct obs_calculo *)kmalloc(sizeof *c); if (!c) return;
+    obs_srv_calculo(c);
+    scat(o, c->hay == 2 ? "posicion: situado\n" : c->hay == 1 ? "posicion: hay anclas, pero no se oyen tres que no esten en linea\n" : g_situarme ? "posicion: no hay anclas (hace falta un recorrido, o estar en un lugar guardado con su plano)\n" : "posicion: desactivado en Opciones\n", cap);
+    scat(o, "modelo: P = P0 - 10 n log10(d) - F plantas + comun + error;  n = ", cap); tnum(o, cap, c->conf.n_q8); scat(o, ", s = ", cap); tnum(o, cap, c->conf.sigma_q8);
+    scat(o, " dB (s2 x ", cap); tnum(o, cap, c->hay == 2 ? c->escala_q8 : 256); scat(o, "), sb = ", cap); tnum(o, cap, c->conf.sesgo_q8); scat(o, " dB, F = ", cap); tnum(o, cap, c->conf.faf_q8); scat(o, " dB\n", cap);
+    for (int k = 0; k < c->n_anclas; k++) {
+        const struct obs_calc_ancla *a = &c->a[k];
+        scat(o, "  ", cap); tent(o, cap, k + 1); scat(o, " ", cap); scat(o, a->quien, cap); scat(o, "  en (", cap); tent(o, cap, a->x); scat(o, ", ", cap); tent(o, cap, a->y); scat(o, ") mm, planta ", cap); tent(o, cap, a->planta);
+        scat(o, ", P0 ", cap); tnum(o, cap, a->p0_q8);
+        if (!a->oida) scat(o, "; no se oye", cap);
+        else { scat(o, "; oido ", cap); tnum(o, cap, a->rssi_q8); if (c->hay == 2) { scat(o, ", esperado ", cap); tnum(o, cap, a->esp_q8 + c->sesgo_q8); scat(o, ", resto ", cap); tnum(o, cap, a->res_q8); scat(o, " dB, a ", cap); tm(o, cap, a->d_mm); } }
+        if (a->movida) scat(o, " [apartada: no encaja]", cap);
+        scat(o, "\n", cap);
+    }
+    if (c->hay == 2) {
+        scat(o, "sitio: x = ", cap); tent(o, cap, c->x); scat(o, " mm, y = ", cap); tent(o, cap, c->y); scat(o, " mm; a menos de (50, 68, 95 %): ", cap); tm(o, cap, c->r50); scat(o, ", ", cap); tm(o, cap, c->r68); scat(o, ", ", cap); tm(o, cap, c->r95);
+        scat(o, "\najuste: chi2 = ", cap); tnum(o, cap, c->chi2_q8); scat(o, " con ", cap); tent(o, cap, c->gl); scat(o, " g.l.; resto medio ", cap); tnum(o, cap, c->rms_q8); scat(o, " dB; comun ", cap); tnum(o, cap, c->sesgo_q8);
+        scat(o, " dB; cota de Cramer-Rao ", cap); tm(o, cap, c->cota_mm);
+        scat(o, "\nplanta: esta ", cap); tent(o, cap, (c->p_planta[1] + 5) / 10); scat(o, " %, arriba ", cap); tent(o, cap, (c->p_planta[2] + 5) / 10); scat(o, " %, abajo ", cap); tent(o, cap, (c->p_planta[0] + 5) / 10); scat(o, " %\n", cap);
+    }
+    { int np = 0; for (int k = 0; k < c->n_puntos; k++) np += c->pt[k].err != 0; scat(o, "puntos de medida propios: ", cap); tent(o, cap, np); scat(o, c->quieto ? " (ahora quieto)" : "", cap); }
+    if (c->sitio >= 0) { scat(o, "; sitio con nombre: ", cap); scat(o, c->s[c->sitio].nombre, cap); scat(o, " (", cap); tent(o, cap, (c->sitio_mil + 5) / 10); scat(o, " %)", cap); }
+    scat(o, "\n", cap);
+    kfree(c);
 }

@@ -1092,9 +1092,13 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
         if (a && shell_starts_with(a, "observatorio")) {   /* SOMA_1065_OBS_APP: abre el Observatorio ("red observatorio demo": con la casa inventada) */
             extern void gui_open_observatorio(void); extern void obs_srv_demo(int on); extern int gui_is_running(void);
             if (out_buf) out_buf[0] = 0;
+            a += 12; while (*a == ' ') a++;
+            if (shell_starts_with(a, "posicion")) {                  /* SOMA_1069_OBS_POSICION: los calculos de donde esta el equipo, en texto */
+                extern void obs_srv_posicion_texto(char *o, uint32_t cap); static char t[3600];
+                obs_srv_posicion_texto(t, sizeof t); kprint(t[0] ? t : "red observatorio posicion: el Observatorio no esta abierto\n"); return 1;
+            }
             if (!gui_is_running()) { kprint("red observatorio: hace falta el escritorio (vsoma)\n"); return 1; }
             gui_open_observatorio();
-            a += 12; while (*a == ' ') a++;
             if (shell_starts_with(a, "demo")) obs_srv_demo(1);
             return 1;
         }

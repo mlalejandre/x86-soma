@@ -73,6 +73,69 @@ sondeos de los móviles: harían falta el modo monitor y revelan las redes que c
 Límites: el tiempo encendido es el del reloj de la radio, que en casi todos los routers arranca con el aparato; la huella del reloj
 necesita medio minuto de balizas seguidas y no se ha medido aún con una tarjeta de verdad; el nivel de ruido de la tarjeta no se lee.
 
+## Dónde está el equipo
+
+Los routers no se mueven. Una vez situados (con un recorrido, o con el plano guardado de un lugar) sirven de **anclas**: de lo fuerte
+que se oye cada uno sale el sitio del equipo, sin escribir coordenadas. Son anclas, sin pedirlo, los routers y los Bluetooth de
+dirección fija que tampoco se mueven (teles, impresoras, altavoces); cualquier otro emisor situado se puede añadir o quitar en su
+ficha, y decir si está en la planta de arriba o en la de abajo. Hacen falta tres anclas oídas que no estén en línea.
+
+### El modelo y el cálculo (`src/apps/obs_pos.c`)
+
+Un ancla *i* se oye desde el sitio *p* con `Pi = P0i − 10 n log10(di) − F·|plantas| + b + ei`: `P0i` es su intensidad a 1 m (sale
+del recorrido y se guarda con el lugar), `ei ~ N(0, s²)` lo particular de cada camino (paredes; `s` = 5 dB) y `b ~ N(0, sb²)` un error
+común a todas (cómo se sujeta el equipo; `sb` = 4 dB), que se integra y no hay que estimar. Como el sitio de cada ancla tampoco es
+exacto, cada una pesa `wi = 1/(s² + [(10 n/ln 10)·ui/di]²)`, con `ui` su margen. Con los residuos `ri`:
+
+    Q(p) = Σ wi ri² − (Σ wi ri)² / (Σ wi + 1/sb²)          −2 ln L(p) = Q(p)
+
+Una rejilla de 48 × 48 celdas por planta (la de abajo, esta y la de arriba) guarda el logaritmo de la probabilidad de cada celda; es
+un filtro de histograma: lo mismo que uno de partículas, pero sin azar y se puede dibujar. Cada segundo,
+`G ← (1 − a)·G + a·(−Q/2)` con `a` = 1/4. Esa memoria que se desvanece es deliberada: quedarse quieto no da información nueva (las
+paredes siguen donde estaban), así que el margen no se encoge por esperar.
+
+Se da la media de la probabilidad, su covarianza y los radios que encierran el 50, el 68 y el 95 %. Dos comprobaciones: `chi² = Q`
+en el mejor ajuste, que con el modelo cierto vale de media `N − 2`; si sale mayor, las varianzas se multiplican por `chi²/(N − 2)`
+y el margen crece. Y la cota de Cramér-Rao, lo mejor que ningún método podría afinar con esas anclas.
+
+Todo esto se ve pulsando **Cálculos** (el mapa de probabilidad, cada ancla con lo oído, lo esperado y el resto, y el resultado), y en
+la ficha de cualquier emisor, **cálculo** enseña de dónde sale su distancia. En texto: `red observatorio posicion`.
+
+### Lo que se comprueba (`tests/test_obs_pos.c`)
+
+Con casas simuladas (4 a 7 anclas, 5 dB de desviación por las paredes, 4 dB de error común):
+
+| Caso | Fallo medio | Dentro del radio del 50 / 68 / 95 % |
+|---|---|---|
+| Una planta | 2,6 m | 70 / 79 / 98 % |
+| Con plantas | 2,8 m | 66 / 86 / 97 % |
+| Anclas situadas con 1,2 m de error | 3,1 m | 69 / 82 / 99 % |
+| Paredes peores de lo supuesto (9 dB) | 3,7 m | 52 / 65 / 97 % |
+
+El margen que se dice se cumple, y tira a prudente. La precisión es de **metros**: es lo que da la intensidad de señal entre paredes.
+
+### Lo demás
+
+- **Recorrido guiado.** Al pulsar Recorrer, el programa dice adónde ir («3 pasos largos hacia delante», «a tu derecha»…): cinco
+  sitios, sin escribir nada. «Hacerlo a mi manera» deja marcar los puntos a mano, como antes.
+- **Puntos de medida propios.** Con el equipo situado y 12 segundos quieto, ese sitio pasa a ser un punto de medida más. Con tres o
+  más se van situando solos los demás emisores; su margen incluye el de esos puntos. Lo situado a mano o por el plano no se toca.
+- **Plantas.** Con todas las anclas en una planta casi no se distingue estar en otra de estar lejos (en la prueba lo nota 4 veces de
+  40). Si se dice qué anclas están arriba o abajo, acierta casi siempre.
+- **Un ancla que no encaja.** Cada segundo se prueba una, buscando el sitio sin ella. Si lo que se le oye se aparta más de 3,5 s
+  cinco veces seguidas, y las demás encajan, se aparta del cálculo y se avisa en su ficha; vuelve si pasa un minuto encajando. Solo
+  ve cambios grandes (unos 18 dB): que un router se mueva un par de metros no se distingue de una puerta cerrada.
+- **Sitios con nombre.** Dentro de un lugar guardado, «Poner nombre a este sitio» guarda cómo se oye todo desde ahí («Sofá»). Después
+  se reconoce comparando con el mismo modelo de errores; si no se parece a ninguno (8 dB de desajuste), no se dice ninguno.
+- **En el mapa (opcional, apagado).** Con la opción puesta, y solo al pedirlo y confirmarlo, se pregunta a un servicio de posición
+  por Wi-Fi: se le envían el identificador y la intensidad de hasta 24 redes fijas con nombre (nunca el nombre, ni las ocultas, ni
+  las que acaban en `_nomap`) y contesta latitud, longitud y margen. El servicio se elige en `/etc/observatorio_mapa.conf` (una
+  línea con su dirección; por defecto, `https://api.beacondb.net/v1/geolocate`). La dirección IP no sirve para esto: las balizas no
+  la llevan, y la pública de la conexión solo sitúa la ciudad.
+
+Se guarda con cada lugar, en `/etc/secreto/observatorio/posicion_N.txt`: sus anclas (planta, si se usan, intensidad a 1 m) y sus
+sitios con nombre.
+
 ## Qué se puede medir y qué no
 
 | | |
@@ -124,6 +187,7 @@ para la exploración, que sigue sola al acabar.
 7. `bluetooth observa 20` y `bluetooth observa 20 nombres`: cuántos dicen su nombre de cada manera.
 8. `wifi observa 20`: bajo cada red, lo que dice de sí misma (Wi-Fi, clientes, tiempo encendido, modelo). Comparar los clientes y el tiempo encendido de tu router con lo que diga su página de administración.
 9. `bluetooth observa 30`: bajo cada aparato, qué es, sus medidas si es un sensor y cada cuánto se anuncia.
+10. Recorrer (guiado) en una habitación con el router a la vista y, al acabar, mirar Cálculos: cuántas anclas hay, el margen y si el sitio que dice es donde estás. Moverse unos metros, esperar medio minuto y volver a mirar. `red observatorio posicion` da lo mismo en texto.
 
 ## Qué falta
 

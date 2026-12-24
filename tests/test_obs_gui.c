@@ -47,7 +47,7 @@ static thread_func_t g_f_hilo; static jmp_buf g_sal; static int g_vueltas;
 static jmp_buf g_sal_q; static int g_en_q;                 /* el hilo de una pregunta corre entero en el acto */
 struct tcb *thread_create(const char *n, thread_func_t f, void *a)
 {
-    if (!strcmp(n, "obs-pregunta")) { g_en_q = 1; if (!setjmp(g_sal_q)) f(a); g_en_q = 0; return (struct tcb *)1; }
+    if (!strcmp(n, "obs-pregunta") || !strcmp(n, "obs-geo")) { g_en_q = 1; if (!setjmp(g_sal_q)) f(a); g_en_q = 0; return (struct tcb *)1; }
     g_f_hilo = f; return (struct tcb *)1;
 }
 static int g_en_hilo;
@@ -69,6 +69,12 @@ void bt_obs_estado(struct obs_bt_estado *o) { *o = BE; o->escucha = BE.encendido
 static int g_preguntas; static uint8_t g_preg_addr[6];
 int bt_obs_pregunta(const uint8_t a[6], int al, struct obs_bt_resp *r) { (void)al; memset(r, 0, sizeof *r); memcpy(g_preg_addr, a, 6); g_preguntas++; r->porque = "";
     if (a[0] == 0x99) { r->porque = "no contesta o no admite conexiones"; return -3; } snprintf(r->nombre, sizeof r->nombre, "Reloj de Ana"); snprintf(r->fab, sizeof r->fab, "Garmin"); snprintf(r->modelo, sizeof r->modelo, "Venu 3"); return 0; }
+/* SOMA_1069_OBS_POSICION: el servicio que situa en el mapa, de mentira */
+#include "http.h"
+static int g_geo_st = 200; static char g_geo_pedido[2600], g_geo_url[200]; static int g_geo_veces;
+int wn_http_simple(const char *url, const char *body, char *buf, uint32_t cap, struct http_response *r, uint32_t ms, const volatile int *cancel)
+{ (void)ms; (void)cancel; g_geo_veces++; snprintf(g_geo_url, sizeof g_geo_url, "%s", url); snprintf(g_geo_pedido, sizeof g_geo_pedido, "%s", body ? body : "");
+  int n = snprintf(buf, cap, "{\"location\": {\"lat\": 40.416775, \"lng\": -3.70379}, \"accuracy\": 42.0}"); r->body = buf; r->body_len = (uint32_t)n; r->status_code = g_geo_st; return g_geo_st; }
 void bt_ui(struct bt_ui_estado *u) { memset(u, 0, sizeof *u); }
 int bt_ui_pide(int op, uint32_t a) { (void)a; g_bt_pide = op; return 0; }
 
@@ -182,14 +188,14 @@ int main(int argc, char **argv)
     /* la demostracion no toca nada de lo guardado */
     { char *d0 = strdup(busca("/etc/secreto/observatorio/nombres.txt")->d); uint32_t n0;
       vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && g_s.demo && !g_wifi_on && !g_bt_on); n0 = busca("/etc/secreto/observatorio/diario.txt")->n;
-      corre(600); pinta(); CHECK(g_s.n_wifi == 6 && g_s.n_bt == 9 && g_s.n_anon == 3 && g_s.n_conocidos >= 5 && quien_es("iPhone de Marcos") >= 0); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
+      corre(600); pinta(); CHECK(g_s.n_wifi == 8 && g_s.n_bt == 9 && g_s.n_anon == 3 && g_s.n_conocidos >= 5 && quien_es("iPhone de Marcos") >= 0); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
       int il = quien_es("Pulsera de Ana"); CHECK(il >= 0 && pulsa(Z_EMISOR, il)); foto("5_ficha");
       for (int k = 0; k < g_nf; k++) if (g_f[k].dir == OBS_D_ROTATORIA) { g_sel = g_f[k].i; break; } foto("6_anonimo"); obs_gui_key(27); CHECK(g_sel == -1);
       CHECK(pulsa(Z_GIRO, 0) && g_s.giro); corre(20); foto("7_giro");
       for (int k = 0; k < 8; k++) { corre(70); pinta(); CHECK(g_s.giro_listo && pulsa(Z_GIRO_SIG, 0)); }
       CHECK(!g_s.giro && g_s.hay_rumbos); { int ii = quien_es("Impresora"), d = fila(ii)->rumbo - 285; if (d < 0) d = -d; CHECK(fila(ii)->rumbo >= 0 && d < 30); g_sel = ii; } for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8_direcciones");
       /* SOMA_1066_OBS_RECORRIDO: cinco puntos por la casa inventada */
-      g_sel = -1; CHECK(pulsa(Z_REC, 0) && g_s.rec && g_s.rec_n == 1 && !g_s.rec_listo); CHECK(!pulsa(Z_REC_FIN, 0) || g_s.rec);
+      g_sel = -1; CHECK(pulsa(Z_REC, 0) && g_s.rec && g_s.rec_n == 1 && !g_s.rec_listo && g_guia == 0 && pulsa(Z_GUIA_NO, 0) && g_guia < 0); CHECK(!pulsa(Z_REC_FIN, 0) || g_s.rec);
       { static const int8_t MOV[4][4] = { { 3, 3, 3, -1 }, { 1, 1, 1, -1 }, { 0, 0, 0, -1 }, { 0, 0, 2, -1 } };   /* derecha 3; frente 3; izquierda 3; izquierda 2 y atras 1 */
         for (int p = 0; p < 4; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); for (int k = 0; MOV[p][k] >= 0; k++) CHECK(pulsa(Z_REC_MOV, MOV[p][k])); if (p == 1) foto("8b_recorrido"); CHECK(pulsa(Z_REC_MIDE, 0) && g_s.rec_n == p + 2); }
         CHECK(g_s.rec_p[4].x == -2000 && g_s.rec_p[4].y == 2000 && g_s.rec_vale); corre(110); pinta(); CHECK(pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4);
@@ -197,11 +203,51 @@ int main(int argc, char **argv)
         if (f) { long d = f->x_mm - 2680, e2 = f->y_mm + 120; CHECK(d * d + e2 * e2 < 1500L * 1500L); }   /* esta a 2 m del punto 0, casi al frente: desde el ultimo punto, a la derecha */
         CHECK(fila(quien_es("Impresora")) && !fila(quien_es("Impresora"))->situado);                      /* a 8 m no se puede saber con puntos tan juntos, y no se inventa */
         g_sel = ii; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8c_situados"); g_sel = -1; }
+      /* SOMA_1069_OBS_POSICION: con los routers situados, el equipo se situa solo (esta en el ultimo punto del recorrido: -2 m, 2 m) */
+      { static struct obs_calculo c; corre(250); pinta(); obs_srv_calculo(&c);
+        CHECK(g_s.yo == 2 && g_s.yo_oidas >= 3 && g_s.yo_anclas >= 3 && g_s.situarme);
+        { double e = hypot(g_s.yo_x + 2000, g_s.yo_y - 2000); printf("   posicion: a %.2f m del sitio real; margen dicho: 68 %% a menos de %.2f m, 95 %% a menos de %.2f m; %d anclas; chi2 %.2f con %d g.l.; cota %.2f m\n", e / 1000, g_s.yo_r68 / 1000.0, g_s.yo_r95 / 1000.0, g_s.yo_oidas, c.chi2_q8 / 256.0, c.gl, c.cota_mm / 1000.0);
+          CHECK(e <= g_s.yo_r95 + 500 && g_s.yo_r68 > 0 && g_s.yo_r68 <= g_s.yo_r95); }
+        for (int k = 0; k < c.n_anclas; k++) printf("      ancla %d: %s en (%d, %d) oida %d\n", k + 1, c.a[k].quien, c.a[k].x, c.a[k].y, c.a[k].oida);
+        CHECK(c.hay == 2 && c.n_anclas == g_s.yo_anclas && c.r50 <= c.r68 && c.gl == c.n_oidas - 2 && c.celda > 0 && c.conf.sigma_q8 == 5 * 256 && c.a[0].quien[0] && c.a[0].d_mm > 0);
+        { int luz = 0; for (int k = 0; k < OBS_POS_G * OBS_POS_G; k++) luz += c.mapa[k] == 255; CHECK(luz >= 1); }
+        CHECK(pulsa(Z_CALC, 1) && g_calc == 1); foto("8e_calculos"); obs_gui_key(27); CHECK(!g_calc);
+        { static char t[3600]; obs_srv_posicion_texto(t, sizeof t); CHECK(strstr(t, "posicion: situado") && strstr(t, "Router del sal") && strstr(t, "esperado") && strstr(t, "chi2 = ") && strstr(t, "planta: esta ")); if (g_cap) { char r[300]; snprintf(r, sizeof r, "%s/posicion.txt", g_cap); FILE *f = fopen(r, "w"); if (f) { fputs(t, f); fclose(f); } } }
+        /* quieto un rato: ese sitio es ya un punto de medida mas, sin que nadie lo diga */
+        CHECK(g_s.yo_quieto && g_s.yo_puntos >= 5);
+        /* el equipo se va a otro sitio sin decirselo al programa: la posicion le sigue, y alli nace otro punto */
+        { int p0 = g_s.yo_puntos; obs_srv_demo_mueve(1000, -2000); corre(400); pinta(); double e = hypot(g_s.yo_x - 1000, g_s.yo_y + 2000);
+          printf("   tras moverse 5 m: a %.2f m del sitio real (95 %%: %.2f m); puntos de medida %d -> %d\n", e / 1000, g_s.yo_r95 / 1000.0, p0, g_s.yo_puntos);
+          CHECK(g_s.yo == 2 && e <= g_s.yo_r95 + 1000 && g_s.yo_puntos >= p0); }
+        /* un ancla: su planta, quitarla y volver a ponerla; el calculo de la distancia de un emisor */
+        { int ia = quien_es("Despacho"), n0 = g_s.yo_anclas; CHECK(ia >= 0 && fila(ia)->ancla == 1 && fila(ia)->puede_ancla && fila(ia)->p0_q8 < 0); g_sel = ia; pinta();
+          CHECK(pulsa(Z_ANCLA, 2)); corre(12); pinta(); CHECK(fila(ia)->ancla_planta == 1); CHECK(pulsa(Z_ANCLA, 2)); corre(12); pinta(); CHECK(fila(ia)->ancla_planta == -1); CHECK(pulsa(Z_ANCLA, 2)); corre(12); pinta(); CHECK(fila(ia)->ancla_planta == 0);
+          CHECK(pulsa(Z_ANCLA, 0)); corre(12); pinta(); CHECK(!fila(ia)->ancla && g_s.yo_anclas == n0 - 1); CHECK(pulsa(Z_ANCLA, 1)); corre(12); pinta(); CHECK(fila(ia)->ancla == 1 && g_s.yo_anclas == n0);
+          CHECK(pulsa(Z_CALC, 2) && g_calc_e); foto("8f_calculo_distancia"); CHECK(pulsa(Z_CALC, 2) && !g_calc_e);
+          CHECK(fila(quien_es("Tele")) && fila(quien_es("Tele"))->ancla == 1);                            /* una tele tampoco se mueve: es ancla sin pedirlo */
+          int it = -1; for (int k = 0; k < g_nf && it < 0; k++) if (g_f[k].puede_ancla && !g_f[k].ancla && g_f[k].presente) it = g_f[k].i;
+          CHECK(it >= 0 && fila(it)->puede_ancla && !fila(it)->ancla); g_sel = it; pinta(); CHECK(pulsa(Z_ANCLA, 1)); corre(12); pinta(); CHECK(fila(it)->ancla == 1 && g_s.yo_anclas == n0 + 1); CHECK(pulsa(Z_ANCLA, 0)); g_sel = -1; }
+        /* sin la opcion, no se situa */
+        vista(V_OPC); foto("13b_opciones_posicion"); CHECK(pulsa(Z_OPCION, 6) && !g_s.situarme); corre(15); pinta(); CHECK(g_s.yo == 0); CHECK(pulsa(Z_OPCION, 6)); corre(30); pinta(); CHECK(g_s.yo == 2); vista(V_RADAR); }
+      /* el recorrido guiado: el programa dice adonde ir y nadie escribe coordenadas */
+      { CHECK(pulsa(Z_REC, 0) && g_s.rec && g_guia == 0 && g_s.yo == 0); CHECK(!pulsa(Z_REC_MOV, 0)); corre(40); pinta(); CHECK(!g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && g_guia == 0);   /* aun midiendo: no se pasa */
+        for (int p = 1; p < 5; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); if (p == 2) foto("8g_guiado"); CHECK(pulsa(Z_GUIA_SIG, 0) && g_guia == p && g_s.rec_n == p + 1 && g_s.rec_p[p].x == GUIA_X[p] && g_s.rec_p[p].y == GUIA_Y[p]); }
+        corre(110); pinta(); CHECK(g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4); corre(250); pinta();
+        printf("   tras el recorrido guiado: %u situados; el equipo, a %.2f m de donde acabo (-2 m, 0)\n", g_s.n_situados, hypot(g_s.yo_x + 2000, g_s.yo_y) / 1000);
+        CHECK(g_s.yo == 2 && g_s.yo_oidas >= 3 && hypot(g_s.yo_x + 2000, g_s.yo_y) <= g_s.yo_r95 + 500); }
       /* SOMA_1067_OBS_LUGARES: se guarda el lugar con su plano; aprende con las visitas; el plano se quita y se vuelve a poner */
       { int k = obs_srv_escena_guarda("Sal\303\263n"); struct obs_ficha_esc e[OBS_NESC]; static struct obs_pt pt[24]; CHECK(k >= 0); obs_srv_escenas(e);
         CHECK(e[k].situados >= 4 && e[k].visitas == 1 && obs_srv_escena_puntos(k, pt, 24) == (int)e[k].situados);
         corre(1300); pinta(); obs_srv_escenas(e); CHECK(e[k].visitas >= 2 && g_s.lugar == k && g_s.lugar_pct >= 80 && g_s.n_situados >= 4);
         CHECK(pulsa(Z_LUGAR, 0) && g_vista == V_ESCENAS && g_esc == k); foto("8d_lugar");
+        /* SOMA_1069_OBS_POSICION: sitios con nombre dentro del lugar, reconocidos por como se oye todo; y el mapa, que en la demostracion no se pregunta */
+        { vista(V_RADAR); CHECK(pulsa(Z_CALC, 1) && pulsa(Z_SITIO, 0) && g_edit == 3); teclea("Mesa"); obs_gui_key('\n'); CHECK(!g_edit); corre(15); pinta(); CHECK(g_s.n_sitios == 1 && !strcmp(g_s.sitio, "Mesa") && g_s.sitio_mil >= 600);
+          obs_srv_demo_mueve(2500, 3000); corre(300); pinta(); printf("   sitios: a 5 m de la Mesa, reconoce [%s] (%d por mil)\n", g_s.sitio, g_s.sitio_mil);
+          CHECK(pulsa(Z_CALC, 1) && pulsa(Z_SITIO, 0)); teclea("Ventana"); obs_gui_key('\n'); corre(15); pinta(); CHECK(g_s.n_sitios == 2 && !strcmp(g_s.sitio, "Ventana"));
+          CHECK(pulsa(Z_CALC, 1)); foto("8h_sitios");
+          obs_srv_demo_mueve(-2000, 0); corre(300); pinta(); CHECK(!strcmp(g_s.sitio, "Mesa")); CHECK(pulsa(Z_SITIO_BORRA, 1)); corre(15); pinta(); CHECK(g_s.n_sitios == 1);
+          CHECK(!busca("/etc/secreto/observatorio/posicion_1.txt") && !busca("/etc/secreto/observatorio/posicion_2.txt"));
+          CHECK(!pulsa(Z_GEO, 0)); obs_srv_mapa(1); pinta(); CHECK(g_s.mapa && pulsa(Z_GEO, 0) && g_geo_conf && pulsa(Z_GEO, 1) && !g_geo_conf); pinta(); CHECK(g_s.geo == 3 && g_geo_veces == 0); obs_srv_mapa(0); obs_gui_key(27); vista(V_ESCENAS); g_esc = k; }
         obs_srv_recorrido(1, 0, 0); obs_srv_recorrido(0, 0, 0); pinta(); CHECK(!g_s.n_situados && g_s.plano_de < 0);
         corre(20); pinta(); CHECK(g_s.plano_de == k && g_s.n_situados >= 4);                                  /* de vuelta en el lugar, su plano se pone solo */
         obs_srv_recorrido(1, 0, 0); obs_srv_recorrido(0, 0, 0); CHECK(pulsa(Z_ESC_PLANO, k) || g_s.plano_de == k); pinta(); CHECK(g_s.plano_de == k);
@@ -240,6 +286,16 @@ int main(int argc, char **argv)
         CHECK(n1 == n0 + 1 && strstr(busca("/etc/secreto/observatorio/diario.txt") ? DI : "", " R W 70:27:00:00:70:03 ") != 0);
         pinta(); CHECK(g_s.sensores == 1 && g_s.clientes == 9 && g_s.routers_carga == 1 && g_s.dicho24[1] == 50);
         g_sel = is; foto("16_sensor"); g_sel = -1; vista(V_LISTA); foto("17_lista_metadatos"); vista(V_DIARIO); foto("18_diario_reinicio"); vista(V_CANALES); foto("19_canales_ocupacion"); vista(V_RADAR); } }
+    /* SOMA_1069_OBS_POSICION: situar en el mapa: solo si se permite y se pide; se mandan las redes fijas con nombre, sin su nombre, y nada mas */
+    { CHECK(obs_srv_geo() < 0 && g_geo_veces == 0); obs_srv_mapa(1);
+      for (int q = 0; q < 12; q++) { oye_wifi(0x70, 3, "Oficina", 1, -52, -54); oye_wifi(0x10, 0xA0, "CASA", 6, -48, -50); oye_wifi(0x50, 1, "Vecino_nomap", 11, -60, -61); oye_wifi(0x90, 1, "", 3, -55, -56); oye_wifi(0x34, 2, "Bar", 9, -70, -71); oye_wifi(0x12, 9, "Movil de alguien", 9, -40, -41); corre(10); }
+      pinta(); CHECK(g_s.mapa && g_s.geo_n == 3 && !g_s.geo);
+      CHECK(obs_srv_geo() == 0); pinta(); CHECK(g_s.geo == 2 && g_s.geo_lat == 40416775 && g_s.geo_lon == -3703790 && g_s.geo_m == 42 && g_geo_veces == 1);
+      CHECK(strstr(g_geo_pedido, "70:27:00:00:70:03") && strstr(g_geo_pedido, "10:27:00:00:10:a0") && strstr(g_geo_pedido, "34:27:00:00:34:02") && !strstr(g_geo_pedido, "50:27") && !strstr(g_geo_pedido, "90:27") && !strstr(g_geo_pedido, "12:27") && !strstr(g_geo_pedido, "Oficina") && !strstr(g_geo_pedido, "Bar"));
+      CHECK(!strcmp(g_geo_url, "https://api.beacondb.net/v1/geolocate") && strstr(busca("/etc/observatorio.conf")->d, "mapa=1"));
+      vfs_write("/etc/observatorio_mapa.conf", "https://otro.ejemplo/v1/geolocate?key=K\n", 40); g_geo_st = 404; CHECK(obs_srv_geo() == 0); pinta(); CHECK(g_s.geo == 3 && g_s.geo_porque[0] && !strcmp(g_geo_url, "https://otro.ejemplo/v1/geolocate?key=K") && g_geo_veces == 2);
+      { static char t[3600]; obs_srv_posicion_texto(t, sizeof t); CHECK(strstr(t, "posicion: no hay anclas") && strstr(t, "modelo: P = P0") && strstr(t, "n = 3, s = 5 dB")); obs_srv_posicion_texto(t, 40); CHECK(strlen(t) < 40); }
+      obs_srv_mapa(0); pinta(); CHECK(!g_s.geo && !g_s.mapa); }
     /* pulsar y teclear en cualquier sitio, en todas las vistas y tamanos: nada se rompe (ASan) */
     { uint32_t z = 5; for (int k = 0; k < 3000; k++) { z = z * 1664525u + 1013904223u; if (k % 40 == 0) { WW = 640 + (int)(z >> 8) % 640; HH = 420 + (int)(z >> 5) % 340; } if (k % 7 == 0) vista((int)(z >> 9) % V_N); if (k % 3 == 0) pinta();
         int mx = (int)(z >> 7) % WW, my = (int)(z >> 11) % HH; if (k % 5 == 0) obs_gui_key("\t\033 n1234\n"[(z >> 13) % 9]); else obs_gui_click(mx, my, 0, 0, (uint32_t)WW, (uint32_t)HH); obs_gui_mouse(my, mx, 0, 0, (uint32_t)WW, (uint32_t)HH, (int)(z >> 20) % 3 - 1, 0); if (obs_gui_tick()) corre(1); } }
