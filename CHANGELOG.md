@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1080_OBS_ARREGLOS -->
+### Observatorio: arreglos tras las pruebas en el T480s (1080)
+
+- Las senales flojas de otros canales ya no quedan clavadas en el suelo de la segunda antena.
+- Al terminar el recorrido la ventana no se para, y dice si no ha situado ningun router.
+- El foco dedica mas barridos a lo enfocado.
+
 <!-- SOMA_1079_CARGA_DISCO -->
 ### El escritorio ya no arranca con el disco a medio leer (1079)
 

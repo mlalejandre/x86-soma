@@ -243,7 +243,7 @@ int main(int argc, char **argv)
       g_sel = -1; CHECK(pulsa(Z_REC, 0) && g_s.rec && g_s.rec_n == 1 && !g_s.rec_listo && g_guia == 0 && pulsa(Z_GUIA_NO, 0) && g_guia < 0); CHECK(!pulsa(Z_REC_FIN, 0) || g_s.rec);
       { static const int8_t MOV[4][4] = { { 3, 3, 3, -1 }, { 1, 1, 1, -1 }, { 0, 0, 0, -1 }, { 0, 0, 2, -1 } };   /* derecha 3; frente 3; izquierda 3; izquierda 2 y atras 1 */
         for (int p = 0; p < 4; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); for (int k = 0; MOV[p][k] >= 0; k++) CHECK(pulsa(Z_REC_MOV, MOV[p][k])); if (p == 1) foto("8b_recorrido"); CHECK(pulsa(Z_REC_MIDE, 0) && g_s.rec_n == p + 2); }
-        CHECK(g_s.rec_p[4].x == -2000 && g_s.rec_p[4].y == 2000 && g_s.rec_vale); corre(110); pinta(); CHECK(pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4);
+        CHECK(g_s.rec_p[4].x == -2000 && g_s.rec_p[4].y == 2000 && g_s.rec_vale); corre(110); pinta(); CHECK(pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.calculando); corre(3); pinta(); CHECK(!g_s.calculando && g_s.rec_hecho && g_s.rec_routers >= 1 && g_s.n_situados >= 4 && strstr(g_msg, "Situados: "));   /* SOMA_1080_OBS_ARREGLOS */
         int ii = quien_es("Router del sal\303\263n"); const struct obs_fila *f = fila(ii); CHECK(f && f->situado && f->err_mm <= 2500 && f->calibrado);
         if (f) { long d = f->x_mm - 2680, e2 = f->y_mm + 120; CHECK(d * d + e2 * e2 < 1500L * 1500L); }   /* esta a 2 m del punto 0, casi al frente: desde el ultimo punto, a la derecha */
         CHECK(fila(quien_es("Impresora")) && !fila(quien_es("Impresora"))->situado);                      /* a 8 m no se puede saber con puntos tan juntos, y no se inventa */
@@ -277,7 +277,7 @@ int main(int argc, char **argv)
       /* el recorrido guiado: el programa dice adonde ir y nadie escribe coordenadas */
       { CHECK(pulsa(Z_REC, 0) && g_s.rec && g_guia == 0 && g_s.yo == 0); CHECK(!pulsa(Z_REC_MOV, 0)); corre(40); pinta(); CHECK(!g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && g_guia == 0);   /* aun midiendo: no se pasa */
         for (int p = 1; p < GUIA_N; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); if (p == 2 || p == 5) foto(p == 2 ? "8g_guiado_alto" : "8g_guiado"); CHECK(pulsa(Z_GUIA_SIG, 0) && g_guia == p && g_s.rec_n == p + 1 && g_s.rec_p[p].x == GUIA_X[p] && g_s.rec_p[p].y == GUIA_Y[p] && g_s.rec_p[p].z == GUIA_Z[p]); }
-        corre(110); pinta(); CHECK(g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4); corre(250); pinta();
+        corre(110); pinta(); CHECK(g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && pulsa(Z_REC_FIN, 0) && !g_s.rec); corre(3); pinta(); CHECK(g_s.rec_hecho && g_s.n_situados >= 4); corre(250); pinta();
         printf("   tras el recorrido guiado: %u situados; el equipo, a %.2f m de donde acabo (-2 m, 0)\n", g_s.n_situados, hypot(g_s.yo_x + 2000, g_s.yo_y) / 1000);
         CHECK(g_s.yo == 2 && g_s.yo_oidas >= 3 && hypot(g_s.yo_x + 2000, g_s.yo_y) <= g_s.yo_r95 + 500); }
       /* SOMA_1070_OBS_ESFERA: es un piso. Tras medir en el suelo y en alto, la tele del vecino de arriba queda arriba y el altavoz del de abajo, abajo */

@@ -1,5 +1,6 @@
 /* SOMA_1062_OBS_NUCLEO: el nucleo del Observatorio, con un entorno simulado (emisores a distancias conocidas, con ruido) y con lineas
  * de grabacion buenas, malas y al azar. */
+#include "../src/apps/obs_suelo.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -380,6 +381,16 @@ int main(void)
       static const char vieja[] = "S 1801639800 0 De antes\nX W 10:22:33:44:55:01 -50 1000 Router\nP 9 x\nX L 10:22:33:44:55:02 -60 2000 Tele\n";
       OK(obs_escena_lee(vieja, (uint32_t)sizeof vieja - 1, &s2) && s2.n == 2 && s2.visitas == 1 && s2.e[0].med_q4 == -800 && s2.e[0].veces == 1 && !s2.e[0].situado, "una escena de antes, o con una linea P mala, se lee igual");
       for (int k = 0; k < 60000; k++) { uint32_t len = k % 3 ? n : azar() % n; char *q = malloc(len ? len : 1); memcpy(q, txt, len); for (int y = 0; y < 3 && len; y++) q[azar() % len] = (char)azar(); obs_escena_lee(q, len, &s2); if (s2.n > OBS_ESC_MAX) fallos++; free(q); } }
+
+    {   /* SOMA_1080_OBS_ARREGLOS: el suelo de la segunda antena */
+        static struct obs_suelo su; int n = 0;
+        for (int k = 0; k < 40; k++) n += obs_suelo_mira(&su, 100, -72 - (k % 9), -79);
+        OK(n >= 28 && obs_suelo_mira(&su, 100, -90, -79) && !obs_suelo_mira(&su, 100, -60, -70), "B clavada y debil mientras A cambia: es su suelo (%d)", n);
+        n = 0; for (int k = 0; k < 400; k++) n += obs_suelo_mira(&su, 11, -55 - (k % 7), -60);
+        OK(!n, "una B fuerte que no cambia no es ruido");
+        n = 0; for (int k = 0; k < 400; k++) n += obs_suelo_mira(&su, 36, -80, -81);
+        OK(!n, "sin que A cambie no se da nada por suelo");
+        OK(!obs_suelo_mira(&su, 6, -70, -128) && !obs_suelo_mira(&su, 100, -128, -79), "sin una de las antenas no se quita la otra"); }
 
     printf("test_obs_nucleo: %d comprobaciones, %d fallos\n", hechas, fallos);
     return fallos ? 1 : 0;

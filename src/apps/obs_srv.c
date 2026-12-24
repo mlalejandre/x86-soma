@@ -2,6 +2,7 @@
 #define OBS_ACT_CEDE() do { if (obs_cede) obs_cede(); } while (0)   /* SOMA_1075_OBS_HILOS: el mapa del movimiento cede la CPU una vez por fila */
 #include "obs_srv.h"
 #include "obs_radio.h"
+#include "obs_suelo.h"                                     /* SOMA_1080_OBS_ARREGLOS */
 #include "red_proto.h"
 #include "wpa.h"
 #include "fs.h"
@@ -52,6 +53,11 @@ static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static u
 #define MAPA_DEF  "https://api.beacondb.net/v1/geolocate"
 #define LP_SESION OBS_NESC                      /* lo de ahora, mientras no sea de ningun lugar guardado */
 static struct obs_pos *PO; static struct obs_lugar_pos *LP;
+#ifdef __x86_64__
+static struct obs_suelo g_suelo;                       /* SOMA_1080_OBS_ARREGLOS: el suelo de la segunda antena en cada canal */
+#endif
+/* el recorrido terminado y aun por calcular; los que se han intentado; si hay uno hecho, y los routers y Bluetooth que situo */
+static int g_fin_rec, g_fin_int, g_rec_hecho, g_rec_routers, g_rec_bt;
 static struct obs *O2; static struct obs_pos *PO2; static struct obs_ancla *AN2;   /* SOMA_1075_OBS_HILOS: las copias sobre las que se hacen las cuentas largas */
 static struct obs_plano *PL;                    /* SOMA_1071_OBS_PLANO: las habitaciones de cada lugar (y las de ahora, en LP_SESION) */
 /* SOMA_1072_OBS_MOVIMIENTO: lo que tiembla cada senal fija, el mapa, si se vigila, y desde donde */
@@ -471,6 +477,7 @@ static void fuente_wifi(void)
         struct obs_medida m; cero(&m, sizeof m);
         m.t_ms = w.t_ms; m.tipo = OBS_T_WIFI; m.dir = (uint8_t)obs_dir_wifi(w.bssid);
         for (int k = 0; k < 6; k++) m.id[k] = w.bssid[k];
+        if (obs_suelo_mira(&g_suelo, w.canal, w.a, w.b)) w.b = OBS_SIN_DATO;          /* SOMA_1080_OBS_ARREGLOS */
         m.rssi = w.a; m.rssi2 = w.b; if (m.rssi == OBS_SIN_DATO) { m.rssi = m.rssi2; m.rssi2 = OBS_SIN_DATO; }
         m.tx = w.tx; m.fab = OBS_FAB_NO; m.mhz = obs_canal_a_mhz(w.canal); m.extra = (uint16_t)(w.seg + 1);
         scpy(m.nombre, w.ssid, sizeof m.nombre);
@@ -923,6 +930,25 @@ static void paso_resitua(void)
     resitua_despues();
     ulk();
 }
+/* SOMA_1080_OBS_ARREGLOS: situar a todos al acabar el recorrido tarda medio segundo largo y se hacia con el cerrojo cogido, parando la
+ * ventana. Ahora se hace como paso_resitua(), sobre una copia. Si alguien cambia algo cinco veces seguidas, se hace con el cerrojo */
+static void paso_fin_recorrido(void)
+{
+    lkr();
+    if (!g_fin_rec) { ulk(); return; }
+    uint32_t gen = g_ajeno;
+    if (O2 && g_fin_int < 5) {
+        *O2 = *O;
+        ulk(); (void)obs_situa(O2); lkr();
+        if (!g_fin_rec) { ulk(); return; }                               /* se ha empezado otro, o se ha borrado todo */
+        if (g_ajeno != gen) { g_fin_int++; g_descartes++; ulk(); return; }
+        *O = *O2;
+    } else (void)obs_situa(O);
+    g_fin_rec = 0; g_rec_hecho = 1; g_rec_routers = g_rec_bt = 0;
+    for (uint32_t i = 0; i < O->n; i++) if (O->e[i].estado != OBS_E_LIBRE && O->e[i].pos_ok) { if (O->e[i].tipo == OBS_T_WIFI) g_rec_routers++; else g_rec_bt++; }
+    g_plano_de = -1; yo_olvida(); if (g_lugar >= 0) anclas_anota(g_lugar);
+    g_ver++; ulk();
+}
 static void graba_paso(uint64_t now)            /* SOMA_1076_OBS_GRABADORA: cada segundo, donde cree el programa que esta el equipo y lo que dice del movimiento */
 {
     if (!g_graba) return;
@@ -1003,7 +1029,12 @@ static void chk_informe(void)
     n = cat_txt(o, n, cap, "\nPosicion\n");                                /* en numeros, sin nombres: los calculos enteros, con red observatorio posicion */
     if (r.yo) { n = cat_txt(o, n, cap, "  anclas: "); n = cat_num(o, n, cap, (uint64_t)r.yo_anclas); n = cat_txt(o, n, cap, "; oidas ahora: "); n = cat_num(o, n, cap, (uint64_t)r.yo_oidas); n = cat_txt(o, n, cap, "; apartadas: "); n = cat_num(o, n, cap, (uint64_t)r.yo_apartadas); n = cat_txt(o, n, cap, "; puntos de medida: "); n = cat_num(o, n, cap, (uint64_t)r.yo_puntos);
         if (r.yo == 2) { n = cat_txt(o, n, cap, "\n  situado, con el 68 % a menos de "); n = cat_num(o, n, cap, r.yo_r68); n = cat_txt(o, n, cap, " mm y el 95 % a menos de "); n = cat_num(o, n, cap, r.yo_r95); n = cat_txt(o, n, cap, " mm\n"); } else n = cat_txt(o, n, cap, "\n  no se oyen bastantes anclas para situarse\n"); }
-    else n = cat_txt(o, n, cap, "  sin anclas: aun no se ha hecho el recorrido\n");
+    else if (r.rec || r.calculando) n = cat_txt(o, n, cap, "  recorrido sin terminar\n");    /* SOMA_1080_OBS_ARREGLOS: se dice la razon de verdad */
+    else if (!r.situarme) n = cat_txt(o, n, cap, "  situar el equipo esta apagado\n");
+    else if (!r.rec_hecho) n = cat_txt(o, n, cap, "  sin anclas: aun no se ha hecho el recorrido\n");
+    else n = cat_txt(o, n, cap, "  todavia sin posicion\n");
+    if (r.rec_hecho) { n = cat_txt(o, n, cap, "  ultimo recorrido: situados "); n = cat_num(o, n, cap, (uint64_t)r.rec_routers); n = cat_txt(o, n, cap, " routers y "); n = cat_num(o, n, cap, (uint64_t)r.rec_bt); n = cat_txt(o, n, cap, " Bluetooth\n");
+        if (!r.rec_routers) n = cat_txt(o, n, cap, "  sin ningun router no hay anclas: repetirlo midiendo en sitios separados 5 m o mas\n"); }
     n = cat_txt(o, n, cap, "\nMovimiento\n  "); if (r.act) { n = cat_txt(o, n, cap, "senales fijas: "); n = cat_num(o, n, cap, (uint64_t)r.act_enlaces); n = cat_txt(o, n, cap, "; con el reposo aprendido: "); n = cat_num(o, n, cap, (uint64_t)r.act_listos); n = cat_txt(o, n, cap, "; situadas: "); n = cat_num(o, n, cap, (uint64_t)r.act_situados); n = cat_txt(o, n, cap, "; probabilidad ahora: "); n = cat_num(o, n, cap, (uint64_t)r.act_p_mil); n = cat_txt(o, n, cap, " por mil\n"); } else n = cat_txt(o, n, cap, "no se vigila\n");
     n = cat_txt(o, n, cap, "\nNotas\n"); lkr(); n = cat_txt(o, n, cap, g_notas[0] ? g_notas : "  ninguna\n"); ulk();
     n = cat_txt(o, n, cap, "\nGrabacion\n  lineas: "); n = cat_num(o, n, cap, GR.lineas); n = cat_txt(o, n, cap, "; en " OBS_F_GRABA "\n");
@@ -1033,6 +1064,7 @@ static void hilo(void *a)
         avisos_del_nucleo();
         if (g_dsucio && now - g_dt > 20000) { g_dt = now; diario_guarda(); }
         ulk();
+        paso_fin_recorrido();                                           /* SOMA_1080_OBS_ARREGLOS */
         if (toca) {                                                     /* SOMA_1075_OBS_HILOS: las cuentas largas de cada segundo, cada una sobre su copia y sin el cerrojo */
             paso_posicion(now); paso_resitua();
             paso_actividad(now);
@@ -1056,7 +1088,7 @@ static void radios(int on)
 #endif
     (void)on;
 }
-static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = g_dm_z = 0; g_sitio = -1; g_geo = 0; cero(&LP[LP_SESION], sizeof LP[LP_SESION]); g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
+static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES); g_rec = 0; g_fin_rec = g_rec_hecho = 0; g_lugar = -1; g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = g_dm_z = 0; g_sitio = -1; g_geo = 0; cero(&LP[LP_SESION], sizeof LP[LP_SESION]); g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
 
 void obs_srv_pon(int on)
 {
@@ -1212,6 +1244,7 @@ void obs_srv_resumen(struct obs_resumen *r)
     if (g_mov.t_ult + 5000 < timer_get_uptime_ms()) { r->mov_listo = 0; r->mov_nivel = r->mov_activo = 0; }
     r->giro = O->giro.activo; r->giro_sector = O->giro.sector;
     if (r->giro) { r->giro_pct = giro_pct(timer_get_uptime_ms(), GIRO_MS, 2, 30000, &r->giro_listo); r->giro_oidos = obs_giro_medidas(O, O->giro.sector); }
+    r->calculando = g_fin_rec; r->rec_hecho = g_rec_hecho; r->rec_routers = g_rec_routers; r->rec_bt = g_rec_bt;   /* SOMA_1080_OBS_ARREGLOS */
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
@@ -1263,9 +1296,9 @@ void obs_srv_recorrido(int que, int32_t x, int32_t y)
 {
     if (!g_cargado || !g_on) return;
     lk();
-    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = g_dm_z = 0; g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
+    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = g_dm_z = 0; g_rec = 1; g_fin_rec = g_rec_hecho = 0; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
     else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { graba_punto(x, y, 0); g_dm_x = x; g_dm_y = y; g_dm_z = 0; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
-    else if (que == 3 && g_rec) { g_rec = 0; g_dm_z = 0; (void)obs_situa(O); g_plano_de = -1; yo_olvida(); if (g_lugar >= 0) anclas_anota(g_lugar); }
+    else if (que == 3 && g_rec) { g_rec = 0; g_dm_z = 0; g_fin_rec = 1; g_fin_int = 0; }   /* SOMA_1080_OBS_ARREGLOS: lo calcula paso_fin_recorrido() */
     else if (!que) g_rec = 0;
     g_ver++; ulk();
 }

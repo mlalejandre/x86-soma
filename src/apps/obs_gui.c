@@ -1193,6 +1193,13 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
     g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
     if (g_md && (g_vista != V_RADAR || g_3d != 2)) medir_fin();
     { static int vf, vg;                                            /* SOMA_1076_OBS_GRABADORA: avisar cuando acaba la comprobacion o se guarda la grabacion */
+      { static int vc; if (vc && !g_s.calculando && g_s.rec_hecho) {                  /* SOMA_1080_OBS_ARREGLOS */
+            char t[96]; t[0] = 0; int n = g_s.rec_routers + g_s.rec_bt;
+            if (g_s.rec_routers) { s_cat(t, "Situados: ", sizeof t); s_num(t, n, sizeof t); }
+            else if (n) { s_cat(t, "Ning\303\272n router situado: repite midiendo a 5 m o m\303\241s", sizeof t); }
+            else s_cat(t, "No se ha podido situar ninguno: prueba con puntos m\303\241s separados", sizeof t);
+            mensaje(t, g_s.rec_routers ? C_CON : C_AMBAR); }
+        vc = g_s.calculando; }
       if (g_s.chk_fin != vf) { vf = g_s.chk_fin; if (vf) mensaje(vf == 1 ? "Informe guardado en " OBS_F_INFORME : vf == 2 ? "Informe guardado en /observatorio_informe.txt" : "No se pudo guardar el informe: en la consola, red observatorio informe", vf > 0 ? C_CON : C_AMBAR); }
       else if (g_s.graba_fin != vg) { vg = g_s.graba_fin; if (vg && !g_s.chk) mensaje(vg == 1 ? "Grabaci\303\263n guardada en " OBS_F_GRABA : vg == 2 ? "Grabaci\303\263n guardada en /observatorio_grabacion.txt" : "No se pudo guardar la grabaci\303\263n", vg > 0 ? C_CON : C_AMBAR); } }
     g_foco_pinta = g_vista == V_RADAR && !g_md && !g_s.giro && !g_s.rec && !g_calc;
@@ -1274,7 +1281,7 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_REC: g_vista = V_RADAR; g_sel = -1; g_calc = 0; g_guia = 0; g_plan_x = g_plan_y = 0; obs_srv_recorrido(1, 0, 0); break;
     case Z_REC_MOV: { static const int8_t DX[4] = { -1, 0, 0, 1 }, DY[4] = { 0, 1, -1, 0 }; int32_t nx = g_plan_x + DX[id & 3] * 1000, ny = g_plan_y + DY[id & 3] * 1000; if (nx >= -20000 && nx <= 20000 && ny >= -20000 && ny <= 20000) { g_plan_x = nx; g_plan_y = ny; } break; }
     case Z_REC_MIDE: obs_srv_recorrido(2, g_plan_x, g_plan_y); break;
-    case Z_REC_FIN: { obs_srv_recorrido(3, 0, 0); obs_srv_resumen(&g_s); char t[60]; t[0] = 0; if (g_s.n_situados) { s_cat(t, "Situados: ", sizeof t); s_num(t, g_s.n_situados, sizeof t); } else s_cat(t, "No se ha podido situar ninguno: prueba con puntos m\303\241s separados", sizeof t); mensaje(t, g_s.n_situados ? C_CON : C_AMBAR); break; }
+    case Z_REC_FIN: obs_srv_recorrido(3, 0, 0); mensaje("Calculando posiciones\342\200\246", C_CON); break;   /* SOMA_1080_OBS_ARREGLOS: el resultado llega despues */
     case Z_REC_NO: obs_srv_recorrido(0, 0, 0); break;
     case Z_PREGUNTA: if (obs_srv_pregunta(g_sel) == 0) mensaje("Conectando un momento con \303\251l para preguntarle\342\200\246", C_BT); else mensaje("Ahora no se le puede preguntar", C_AMBAR); break;
     case Z_LUGAR: vista(V_ESCENAS); g_esc = g_s.lugar; break;

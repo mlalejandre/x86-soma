@@ -72,8 +72,8 @@ static int obs_toca_corto(void)
 {
     int repaso = obs_entero && obs_oc_n;                                  /* SOMA_1078_OBS_REPASO: antes hace falta uno entero */
     if (obs_medir && repaso) return 2;
-    if ((obs_barridos & 3) == 3) return 0;
-    return obs_foco_n ? 1 : repaso ? 2 : 0;
+    if (obs_foco_n) return (obs_barridos & 15) == 15 ? 0 : 1;             /* SOMA_1080_OBS_ARREGLOS: con foco, casi siempre lo enfocado */
+    return (obs_barridos & 3) != 3 && repaso ? 2 : 0;
 }
 /* en cada vuelta del gestor */
 static void obs_paso(uint64_t now)
@@ -114,6 +114,7 @@ void iwl_obs_canales(const uint8_t *c, int n)
     for (int i = 0; c && i < n && k < 8; i++) for (uint32_t j = 0; j < sizeof scan_chans; j++) if (scan_chans[j] == c[i]) { int ya = 0; for (int q = 0; q < k; q++) ya |= l[q] == c[i]; if (!ya) l[k++] = c[i]; break; }
     for (int i = 0; i < k; i++) obs_foco[i] = l[i];
     obs_foco_n = (uint8_t)k;
+    if (k && !obs_sc) obs_sig = 0;                                        /* SOMA_1080_OBS_ARREGLOS: sin esperar la pausa que quedaba */
 }
 void iwl_obs_pon(int on, int con_red)
 {

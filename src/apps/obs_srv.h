@@ -55,6 +55,7 @@ struct obs_resumen {
     int entorno;                                /* 0 abierto, 1 casa, 2 paredes gruesas */
     int nombres;                                /* SOMA_1066_OBS_NOMBRES: se pregunta su nombre a los Bluetooth (emite) */
     /* SOMA_1066_OBS_RECORRIDO: el recorrido en marcha: puntos medidos, donde se esta, avance de la medida de este punto, y si ya valen */
+    int calculando, rec_hecho, rec_routers, rec_bt;          /* SOMA_1080_OBS_ARREGLOS */
     int rec, rec_n, rec_pct, rec_listo, rec_vale; struct { int32_t x, y, z; } rec_p[OBS_MAX_PUNTOS]; uint32_t n_situados;
     int lugar_cambios, plano_de;                /* SOMA_1067_OBS_LUGARES: lo que se sale de lo normal alli; de que lugar es el plano puesto (-1 = de ninguno) */
     uint32_t q_fin; int q_ok; const char *q_porque;   /* SOMA_1067_OBS_PREGUNTA: sube al acabar una pregunta; como fue */
