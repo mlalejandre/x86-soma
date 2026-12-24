@@ -60,7 +60,8 @@ void  kfree(void *p) { free(p); }
 
 #ifndef SOMA_HOST_REAL_THREAD   /* con SOMA_HOST_REAL_THREAD se enlaza el planificador real (thread.c) */
 static struct tcb g_tcb;
-struct tcb *thread_current(void) { return &g_tcb; }
+struct tcb *(*host_yo_hook)(void);                  /* SOMA_1079_CARGA_DISCO: pruebas con dos hilos de verdad */
+struct tcb *thread_current(void) { return host_yo_hook ? host_yo_hook() : &g_tcb; }
 void host_agent_mode(int on) { g_tcb.agent_mode = on; }
 void thread_sleep(uint32_t ms) { g_ms += ms; }
 void thread_sleep_aviso(uint32_t ms, volatile int *aviso) { if (!aviso || !*aviso) g_ms += ms; }   /* SOMA_560_ESCRITORIO_ESPERA */

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-873 documentos.
+874 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1079 | [SOMA_1079_CARGA_DISCO: el escritorio ya no arranca con el disco a medio leer](PARCHE_1079_CARGA_DISCO.md) |
 | 1078 | [SOMA_1078_OBS_REPASO: oír lo bastante a los routers de otros canales](PARCHE_1078_OBS_REPASO.md) |
 | 1077 | [Observatorio: el cierre de la serie](PARCHE_1077_OBS_CIERRE.md) |
 | 1076 | [observatorio: grabar lo que se oye y comprobar el equipo](PARCHE_1076_OBS_GRABADORA.md) |

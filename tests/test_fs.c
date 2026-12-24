@@ -4,6 +4,9 @@
  *   test_fs persist-write IMG     escribe datos y guarda el disco en IMG
  *   test_fs persist-check IMG     arranca "de nuevo" desde IMG y verifica
  */
+#include <pthread.h>
+#include <unistd.h>
+#include "thread.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -361,8 +364,60 @@ static int disco_tarde(const char *img)
     TEST_MAIN_END("fs disco-tarde");
 }
 
+/* SOMA_1079_CARGA_DISCO: el disco ya esta registrado y otro hilo (sysmon) se pone a cargarlo. Mientras, el arranque pide
+ * archivos: tiene que esperar y verlos, y nada puede escribirse en una ranura aun sin leer. Dos hilos de verdad. */
+extern struct tcb *(*host_yo_hook)(void);
+extern void (*host_read_hook)(void);
+extern void (*host_lock_hook)(int toma);
+static struct tcb g_sysmon_tcb, g_boot_tcb;
+static __thread struct tcb *g_yo;
+static struct tcb *yo_hook(void) { return g_yo ? g_yo : &g_boot_tcb; }
+static pthread_mutex_t g_m;
+static void lock_hook(int toma) { if (toma) pthread_mutex_lock(&g_m); else pthread_mutex_unlock(&g_m); }
+static volatile int g_a_medias, g_cargado;
+static int g_lecturas;
+static void read_hook(void)
+{
+    if (g_yo != &g_sysmon_tcb) return;
+    if (++g_lecturas == 6) { g_a_medias = 1; usleep(200000); }     /* la carga se para aqui, como un pendrive lento */
+}
+static void *sysmon_hilo(void *a)
+{
+    (void)a;
+    g_yo = &g_sysmon_tcb;
+    vfs_write("/sys/telemetry.txt", "x", 1);
+    g_cargado = 1;
+    return 0;
+}
+static int disco_medio(const char *img)
+{
+    char b[64];
+    pthread_mutexattr_t at; pthread_t t;
+    pthread_mutexattr_init(&at); pthread_mutexattr_settype(&at, PTHREAD_MUTEX_RECURSIVE); pthread_mutex_init(&g_m, &at);
+    host_out_reset();
+    if (host_disk_load(img) != 0) { printf("  no se pudo cargar %s\n", img); return 1; }
+    host_yo_hook = yo_hook; host_read_hook = read_hook; host_lock_hook = lock_hook;
+    vfs_espera_disco();
+    pthread_create(&t, 0, sysmon_hilo, 0);
+    while (!g_a_medias && !g_cargado) usleep(100);
+    CHECK(g_a_medias && !g_cargado);                                  /* de verdad se pregunta a media carga */
+    CHECK_EQ_INT(vfs_read("/persist/uno.txt", b, sizeof b), 13);      /* espera y lo ve */
+    CHECK_STR(b, "contenido uno");
+    CHECK_EQ_INT(vfs_create("/persist/cinco.txt", "nuevo"), 0);       /* toma el cerrojo: no se bloquea con la carga */
+    vfs_disco_listo();
+    pthread_join(t, 0);
+    CHECK_EQ_INT(vfs_read("/persist/uno.txt", b, sizeof b), 13);
+    {   uint32_t rl = 0; char *r = vfs_read_alloc("/persist/grande.bin", &rl); int ok = r && rl == 200000;
+        for (int i = 0; ok && i < 200000; i++) if (r[i] != (char)(i * 31 + 7)) ok = 0;
+        CHECK(ok); free(r); }
+    CHECK(strstr(host_out(), "provisionales") == 0);
+    CHECK(strstr(host_out(), "Formateando") == 0);
+    TEST_MAIN_END("fs disco-medio");
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "disco-medio") == 0) return disco_medio(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "disco-tarde") == 0) return disco_tarde(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "persist-write") == 0) return persist_write(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "persist-check") == 0) return persist_check(argv[2]);

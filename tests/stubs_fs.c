@@ -66,8 +66,10 @@ static int g_ausente;                                /* SOMA_888_DISCO_TARDE: el
 void host_disk_ausente(int a) { g_ausente = a; }
 static int g_reads;                                  /* SOMA_269_RAM */
 int host_disk_reads(void) { return g_reads; }
+void (*host_read_hook)(void);                        /* SOMA_1079_CARGA_DISCO */
 int sysdisk_read(uint64_t sector, void *buf)
 {
+    if (host_read_hook) host_read_hook();
     g_reads++;
     if (g_ausente || sector >= DISK_SECTORS) return -1;
     memcpy(buf, g_disk + sector * 512u, 512);
@@ -86,8 +88,9 @@ int sysdisk_write(uint64_t sector, const void *buf)
 }
 
 void kmutex_init(struct kmutex *m, const char *name) { (void)m; (void)name; }
-void kmutex_lock(struct kmutex *m) { (void)m; }
-void kmutex_unlock(struct kmutex *m) { (void)m; }
+void (*host_lock_hook)(int toma);                    /* SOMA_1079: un cerrojo de verdad en la prueba de dos hilos */
+void kmutex_lock(struct kmutex *m) { (void)m; if (host_lock_hook) host_lock_hook(1); }
+void kmutex_unlock(struct kmutex *m) { (void)m; if (host_lock_hook) host_lock_hook(0); }
 
 void rtc_get_datetime(struct rtc_time *t)
 {

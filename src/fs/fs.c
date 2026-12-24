@@ -66,6 +66,22 @@ static int fs_initialized = 0;
 static volatile int vfs_esperando_disco;                     /* el arranque lo pone al empezar y lo quita vfs_disco_listo */
 static int vfs_provisional;                                  /* el VFS se inicio sin disco antes de tiempo */
 static int fs_spill_warned;
+/* SOMA_1079_CARGA_DISCO: el hilo que esta cargando el VFS (0 = ninguno). Con el disco ya registrado pero aun sin leer, sysmon
+ * (que escribe cada 2 s) podia ponerse a cargarlo y el arranque seguia sin esperar: la bienvenida no veia la configuracion y se
+ * podia escribir en ranuras aun sin leer. Ahora carga un solo hilo, con el cerrojo tomado, y los demas esperan. */
+static void *volatile vfs_cargando;
+static int vfs_mutex_hecho;
+static void vfs_cerrojo_prepara(void) { if (!vfs_mutex_hecho) { kmutex_init(&vfs_mutex, "vfs_lock"); vfs_mutex_hecho = 1; } }
+static void *vfs_yo(void) { struct tcb *t = thread_current(); return t ? (void *)t : (void *)1; }
+static void vfs_espera_carga(void)
+{
+    void *yo = vfs_yo();
+    for (;;) {
+        void *q = __atomic_load_n(&vfs_cargando, __ATOMIC_ACQUIRE);
+        if (!q || q == yo) return;                           /* q == yo: la propia carga, que usa el VFS que esta montando */
+        thread_sleep(5);
+    }
+}
 
 /* PARCHE 087: reserva exacta (con margen) para el contenido; conserva los datos si keep */
 /* SOMA_882_DISCO_FLUIDO: copia de datos de archivo a trozos de 1 MiB, cediendo la CPU entre uno y otro si toca (se acabo la rodaja o
@@ -764,10 +780,26 @@ static int vfs_monta_disco(void)
 }
 
 
+static void vfs_carga(void);
+
 void vfs_init(void)
 {
     if (fs_initialized) return;
+    void *yo = vfs_yo(), *nadie = 0;                        /* SOMA_1079_CARGA_DISCO */
+    if (__atomic_load_n(&vfs_cargando, __ATOMIC_ACQUIRE) == yo) return;
+    if (!__atomic_compare_exchange_n(&vfs_cargando, &nadie, yo, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { vfs_espera_carga(); return; }
+    if (!fs_initialized) {
+        vfs_cerrojo_prepara();
+        kmutex_lock(&vfs_mutex);                             /* hasta el final: quien no pase por vfs_init espera aqui */
+        vfs_carga();
+        fs_initialized = 1;
+        kmutex_unlock(&vfs_mutex);
+    }
+    __atomic_store_n(&vfs_cargando, (void *)0, __ATOMIC_RELEASE);
+}
 
+static void vfs_carga(void)
+{
     for (int i = 0; i < FS_MAX_FILES; ++i) {
         files[i].used = 0;
         files[i].size = 0;
@@ -776,8 +808,6 @@ void vfs_init(void)
         files[i].data = 0; files[i].cap = 0; files[i].spilled = 0; files[i].ram_only = 0;
     }
 
-    fs_initialized = 1;
-    {   static int mutex_hecho; if (!mutex_hecho) { kmutex_init(&vfs_mutex, "vfs_lock"); mutex_hecho = 1; } }   /* SOMA_888: vfs_init puede volver a ejecutarse */
     if (vfs_esperando_disco && sysdisk_capacity() == 0) {    /* SOMA_888_DISCO_TARDE */
         vfs_provisional = 1;
         kprint("VFS: un archivo se pidio antes de montar el disco (hilo ");
@@ -805,11 +835,12 @@ void vfs_init(void)
 
 /* SOMA_888_DISCO_TARDE: el arranque avisa antes de buscar el disco (vfs_espera_disco) y despues (vfs_disco_listo). Si entre tanto
  * algun hilo inicio el VFS sin disco, esos archivos provisionales se tiran y se carga el disco de verdad. */
-void vfs_espera_disco(void) { if (!fs_initialized) vfs_esperando_disco = 1; }
+void vfs_espera_disco(void) { vfs_cerrojo_prepara(); if (!fs_initialized) vfs_esperando_disco = 1; }
 int vfs_disco_pendiente(void) { return vfs_esperando_disco; }   /* SOMA_889: 1 mientras el arranque busca el disco del sistema */
 void vfs_disco_listo(void)
 {
     vfs_esperando_disco = 0;
+    vfs_espera_carga();                                      /* SOMA_1079: una carga a medias (tambien la provisional) acaba antes */
     if (!fs_initialized || !vfs_provisional) return;
     kmutex_lock(&vfs_mutex);
     for (int i = 0; i < FS_MAX_FILES; ++i) {
@@ -1591,6 +1622,7 @@ int vfs_create(const char *name, const char *initial_data)
 {
     if (name && name[0] == '/' && name[1] == 'u' && name[2] == 's' && name[3] == 'b' && (name[4] == 0 || name[4] == '/'))   /* SOMA_363 */
         return vfs_write(name, initial_data, str_len(initial_data)) >= 0 ? 0 : -1;
+    if (!fs_initialized) vfs_init();                         /* SOMA_1079: antes del cerrojo; dentro se quedaria esperando a la carga */
     kmutex_lock(&vfs_mutex);
     uint32_t len = str_len(initial_data);
     int r = vfs_create_unlocked(name, initial_data, len);

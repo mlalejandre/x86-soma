@@ -991,7 +991,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_estructura_516.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_estructura_516   # SOMA_516_PROGRAMADOR
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_235.c src/apps/coder_core.c src/apps/mdpy_ref.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_235
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_py_239.c src/apps/coder_core.c src/apps/mdpy_ref.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_py_239
-	$(HOST_CC) $(TEST_CFLAGS) tests/test_fs.c tests/stubs_common.c tests/stubs_fs.c src/fs/fs.c $(FS_UNIDADES) -o build/tests/test_fs
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_fs.c tests/stubs_common.c tests/stubs_fs.c src/fs/fs.c $(FS_UNIDADES) -o build/tests/test_fs -pthread
 	$(HOST_CC) $(TEST_CFLAGS) -include tests/host_heap_cfg.h tests/test_heap.c tests/stubs_common.c tests/stubs_heap.c tests/stubs_vmm.c src/core/mem.c -o build/tests/test_heap
 	$(HOST_CC) $(TEST_CFLAGS) -include tests/host_sched_cfg.h tests/test_sched.c src/core/thread.c src/core/panic.c src/core/mutex.c tests/stubs_common.c tests/stubs_vmm.c tests/stubs_sched.c -o build/tests/test_sched
 	$(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_PANIC=1 tests/test_panic.c src/core/panic.c tests/stubs_common.c tests/stubs_vmm.c -o build/tests/test_panic
@@ -1083,6 +1083,7 @@ test:
 	./build/tests/test_fs persist-write build/tests/disk.img
 	./build/tests/test_fs persist-check build/tests/disk.img
 	./build/tests/test_fs disco-tarde build/tests/disk.img   # SOMA_888_DISCO_TARDE: un archivo pedido antes de tener el disco no lo pisa
+	./build/tests/test_fs disco-medio build/tests/disk.img   # SOMA_1079_CARGA_DISCO: nadie ve el disco a medio cargar
 	./build/tests/test_heap
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_hwinfo.c src/core/hwinfo.c -o build/tests/test_hwinfo
 	./build/tests/test_hwinfo 2000

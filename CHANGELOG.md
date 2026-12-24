@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1079_CARGA_DISCO -->
+### El escritorio ya no arranca con el disco a medio leer (1079)
+
+A veces el pendrive se leía en un hilo de fondo mientras el arranque seguía: aparecía la bienvenida teniendo ya la configuración,
+y se podía escribir encima de archivos sin leer. Ahora quien necesita un archivo espera a que termine la carga.
+
 <!-- SOMA_1078_OBS_REPASO -->
 ### Observatorio: los routers de otros canales se oyen mucho más (1078)
 
