@@ -434,6 +434,49 @@ static void au_mira(void)                                            /* en el hi
     au_salida(listo);
 }
 
+/* ---------------------------------------------------------------- SOMA_1064_OBS_BLUETOOTH: los anuncios para el Observatorio
+ * El hilo del Bluetooth pasa los registros del proceso a un anillo del nucleo, comprobados y con la hora: asi quien los lee nunca
+ * toca la region del proceso, que puede desaparecer. */
+#define OB_RN 256u
+static struct obs_bt_ev g_ob_r[OB_RN]; static volatile uint32_t g_ob_cab, g_ob_cola; static uint32_t g_ob_perd;
+static volatile int g_ob_quiere;
+static int ob_toma(struct bt_ctl *C)
+{
+    uint32_t h = C->ob_cab, t = C->ob_cola; int algo = 0;
+    BBAR();
+    if (h - t > BT_OB_N) t = h;
+    for (; t != h; t++, algo = 1) {
+        if (g_ob_cab - g_ob_cola >= OB_RN) { g_ob_perd++; continue; }
+        struct bt_obs_ev e; uint32_t off = BT_OB_OFF + (t % BT_OB_N) * 64u;
+        const uint8_t *src = (const uint8_t *)(uintptr_t)g_sh.frames[off >> 12] + (off & 0xFFF);
+        for (uint32_t k = 0; k < sizeof e; k++) ((uint8_t *)&e)[k] = src[k];
+        if (e.rssi > 20 || e.rssi < -120) continue;
+        struct obs_bt_ev *d = &g_ob_r[g_ob_cab % OB_RN];
+        d->t_ms = timer_get_uptime_ms();
+        for (int k = 0; k < 6; k++) d->addr[k] = e.addr[5 - k];
+        d->aleatoria = e.aleatoria != 0; d->marcas = e.marcas & 7; d->rssi = e.rssi; d->tx = e.tx; d->apar = e.apar; d->fab = e.fab;
+        for (uint32_t k = 0; k < sizeof d->nombre; k++) d->nombre[k] = e.nombre[k];
+        bt_limpia_nombre(d->nombre, sizeof d->nombre);
+        BBAR(); g_ob_cab++;
+    }
+    C->ob_cola = t;
+    return algo;
+}
+int bt_obs_lee(struct obs_bt_ev *e)
+{
+    if (g_ob_cola == g_ob_cab) return 0;
+    BBAR(); *e = g_ob_r[g_ob_cola % OB_RN]; BBAR();
+    g_ob_cola++;
+    return 1;
+}
+void bt_obs_pon(int on) { if (on && !g_ob_quiere) g_ob_cola = g_ob_cab; g_ob_quiere = on; }
+void bt_obs_estado(struct obs_bt_estado *o)
+{
+    struct bt_ctl *C = g_ctl;
+    o->presente = bt_usb_presente(0, 0); o->encendido = bt_encendido();
+    o->escucha = o->encendido && C && C->ob_on; o->anuncios = o->encendido && C ? C->ob_anuncios : 0; o->perdidas = g_ob_perd + (o->encendido && C ? C->ob_perdidas : 0);
+}
+
 static void hilo(void *arg)
 {
     (void)arg;
@@ -459,6 +502,7 @@ static void hilo(void *arg)
                 entrada(&e); t++; algo = 1;
             }
             BBAR(); C->in_tail = t;
+            if (ob_toma(C)) algo = 1;                                   /* SOMA_1064_OBS_BLUETOOTH */
             repite();
             if (C->vinc_seq != g_vinc_seq) { g_vinc_seq = C->vinc_seq; vinc_toma(); }
             au_mira();                                                  /* SOMA_608_BLUETOOTH_AUDIO */
@@ -514,6 +558,16 @@ static int orden(uint32_t cmd, uint32_t arg, uint32_t ms)
     }
     return 0;
 }
+static int g_ob_puesto = -1; static uint32_t g_ob_gen;                /* SOMA_1064_OBS_BLUETOOTH: lo que ya sabe este proceso */
+static uint32_t g_arranques;
+void bt_obs_mantiene(void)
+{
+    int q = g_ob_quiere;
+    if (!bt_encendido() || (g_ob_gen == g_arranques && g_ob_puesto == q) || (g_ob_gen != g_arranques && !q)) return;
+    if (__atomic_exchange_n(&g_ocupado, 1, __ATOMIC_ACQUIRE)) return;    /* buscando o emparejando: otra vez sera */
+    if (bt_encendido() && orden(BT_C_OBSERVA, (uint32_t)q, 6000) == 0) { g_ob_puesto = q; g_ob_gen = g_arranques; }
+    __atomic_store_n(&g_ocupado, 0, __ATOMIC_RELEASE);
+}
 int bt_encendido(void) { return g_idx >= 0 && g_hilo && g_ctl && g_ctl->estado >= BT_E_LISTO && usermode_proc_alive(g_idx); }
 
 int bt_enciende(char *err, uint32_t cap)
@@ -567,7 +621,7 @@ int bt_enciende(char *err, uint32_t cap)
     kfree(buf);
     if (g_idx < 0) { g_idx = -1; cpy(err, "no se pudo arrancar el proceso del Bluetooth", cap); goto fin; }
     g_ctl = (struct bt_ctl *)(uintptr_t)g_sh.frames[0];
-    g_vinc_seq = 0; g_rep_u = 0; g_clave_seq = 0;
+    g_vinc_seq = 0; g_rep_u = 0; g_clave_seq = 0; g_arranques++;
     for (uint32_t i = 0; i < BT_MAX_VINC; i++) for (int k = 0; k < 8; k++) g_prev[i][k] = 0;
     g_parar = 0; g_hilo = 1; g_err[0] = 0;
     if (!thread_create("bt", hilo, 0)) { g_hilo = 0; termina(); cpy(err, "sin hilo", cap); goto fin; }
@@ -706,6 +760,32 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
             const char *t = bt_tipo_de(&l[i]); if (t[0]) { put(o, cap, &p, "  ["); put(o, cap, &p, t); put(o, cap, &p, "]"); }
             if (l[i].rssi != 127) { put(o, cap, &p, "  "); putn(o, cap, &p, l[i].rssi); put(o, cap, &p, " dBm"); }
             put(o, cap, &p, "\n");
+        }
+        return 1;
+    } else if (empieza(a, "observa")) {                               /* SOMA_1064_OBS_BLUETOOTH: probar la fuente del Observatorio */
+        a += 7; while (*a == ' ') a++;
+        uint32_t seg = 0; while (*a >= '0' && *a <= '9' && seg < 1000) seg = seg * 10 + (uint32_t)(*a++ - '0');
+        if (seg < 3) seg = 10;
+        if (seg > 120) seg = 120;
+        if (!bt_encendido()) { put(o, cap, &p, "bluetooth: apagado (bluetooth enciende)\n"); return 1; }
+        if (g_ob_quiere) { put(o, cap, &p, "bluetooth: el Observatorio ya esta escuchando\n"); return 1; }
+        static struct { struct obs_bt_ev e; uint32_t n; } v[40]; uint32_t nv = 0;
+        bt_obs_pon(1); bt_obs_mantiene();
+        uint64_t t0 = timer_get_uptime_ms(); struct obs_bt_ev e;
+        while (timer_get_uptime_ms() - t0 < seg * 1000u) {
+            while (bt_obs_lee(&e)) {
+                uint32_t k = 0; for (; k < nv; k++) { int ig = 1; for (int i = 0; i < 6; i++) if (v[k].e.addr[i] != e.addr[i]) ig = 0; if (ig) break; }
+                if (k == nv) { if (nv >= 40) continue; nv++; v[k].n = 0; }
+                v[k].e = e; v[k].n++;
+            }
+            thread_sleep(50); bt_obs_mantiene();
+        }
+        struct obs_bt_estado es; bt_obs_estado(&es); bt_obs_pon(0); bt_obs_mantiene();
+        put(o, cap, &p, "escucha pasiva: "); putn(o, cap, &p, nv); put(o, cap, &p, " emisores, "); putn(o, cap, &p, es.anuncios); put(o, cap, &p, es.escucha ? " anuncios\n" : " anuncios (la exploracion no llego a empezar)\n");
+        for (uint32_t k = 0; k < nv; k++) {
+            put(o, cap, &p, "  "); for (int i = 0; i < 6; i++) { hex2(o, cap, &p, v[k].e.addr[i]); if (i < 5) put(o, cap, &p, ":"); }
+            put(o, cap, &p, v[k].e.aleatoria ? " aleatoria " : " fija      "); putn(o, cap, &p, v[k].e.rssi); put(o, cap, &p, " dBm  medidas "); putn(o, cap, &p, v[k].n);
+            put(o, cap, &p, "  "); put(o, cap, &p, v[k].e.nombre[0] ? v[k].e.nombre : "(sin nombre)"); if (v[k].e.marcas & BT_OB_BALIZA) put(o, cap, &p, " [baliza]"); put(o, cap, &p, "\n");
         }
         return 1;
     } else if (empieza(a, "audio")) {                                 /* SOMA_608_BLUETOOTH_AUDIO */

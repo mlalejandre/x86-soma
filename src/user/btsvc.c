@@ -110,6 +110,57 @@ static void lee_ad(struct bt_disp *d, const uint8_t *p, uint32_t n)
     }
 }
 
+/* ---------------------------------------------------------------- SOMA_1064_OBS_BLUETOOTH: escuchar para el Observatorio
+ * Exploracion LE pasiva y sin fin: el adaptador solo recibe, no pide las respuestas de sondeo. Un aparato puede anunciarse 50 veces
+ * por segundo: se juntan sus anuncios y se manda la media cada medio segundo. Los clasicos no salen: para verlos habria que
+ * preguntar (Inquiry), y aqui no se pregunta nada. */
+#define OB_TAB 256
+static struct ob_ent { uint8_t usado; struct bt_obs_ev e; int32_t suma; uint64_t t; } g_ob[OB_TAB];
+static int g_ob_quiere, g_ob_on; static uint64_t g_ob_t;
+static void ob_manda(struct ob_ent *o)
+{
+    uint32_t h = C->ob_cab, q = C->ob_cola;
+    if (h - q >= BT_OB_N) { C->ob_perdidas = C->ob_perdidas + 1; return; }
+    o->e.rssi = (int8_t)(o->suma / o->e.n);
+    memcpy((uint8_t *)(uintptr_t)(BT_SH_VA + BT_OB_OFF) + (h % BT_OB_N) * 64u, &o->e, 64);
+    BAR(); C->ob_cab = h + 1;
+}
+static void ob_anuncio(const uint8_t *addr, int aleatoria, int tipo, const uint8_t *d, uint32_t n, int8_t rssi)
+{
+    if (!g_ob_quiere || rssi == 127 || rssi > 20) return;
+    C->ob_anuncios = C->ob_anuncios + 1;
+    uint32_t h = 2166136261u; for (int i = 0; i < 6; i++) h = (h ^ addr[i]) * 16777619u;
+    h = (h ^ (uint32_t)aleatoria) * 16777619u; h ^= h >> 16;
+    struct ob_ent *o = 0, *viejo = 0; uint64_t t = ahora();
+    for (uint32_t k = 0; k < 8; k++) {
+        struct ob_ent *x = &g_ob[(h + k) % OB_TAB];
+        if (x->usado && !memcmp(x->e.addr, addr, 6) && x->e.aleatoria == aleatoria) { o = x; break; }
+        if (!viejo || (!x->usado && viejo->usado) || (x->usado && viejo->usado && x->t < viejo->t)) viejo = x;
+    }
+    if (!o) {
+        o = viejo; memset(o, 0, sizeof *o); o->usado = 1; memcpy(o->e.addr, addr, 6);
+        o->e.aleatoria = (uint8_t)aleatoria; o->e.tx = 127; o->e.fab = 0xFFFF;
+    }
+    if (tipo == 0) o->e.marcas |= BT_OB_CONECTABLE;                /* ADV_IND */
+    for (uint32_t i = 0; i < n; ) {                                 /* [longitud][tipo][datos]... */
+        uint32_t l = d[i]; if (!l || i + 1 + l > n) break;
+        uint8_t q = d[i + 1]; const uint8_t *v = d + i + 2; uint32_t vl = l - 1;
+        if ((q == 0x09 || (q == 0x08 && !o->e.nombre[0])) && vl) { uint32_t k = 0; for (; k < vl && k + 1 < sizeof o->e.nombre && v[k]; k++) o->e.nombre[k] = (char)v[k]; o->e.nombre[k] = 0; }
+        else if (q == 0x0A && vl >= 1) { if ((int8_t)v[0] >= -40 && (int8_t)v[0] <= 20) o->e.tx = (int8_t)v[0]; }
+        else if (q == 0x19 && vl >= 2) o->e.apar = (uint16_t)(v[0] | v[1] << 8);
+        else if (q == 0x16 && vl >= 2 && v[0] == 0xAA && v[1] == 0xFE) o->e.marcas |= BT_OB_BALIZA;    /* Eddystone */
+        else if (q == 0xFF && vl >= 2) {
+            o->e.fab = (uint16_t)(v[0] | v[1] << 8);
+            if (o->e.fab == 0x004C && vl >= 25 && v[2] == 0x02 && v[3] == 0x15) {   /* iBeacon: el ultimo byte es su intensidad a 1 m */
+                o->e.marcas |= BT_OB_BALIZA; int m = (int8_t)v[24] + 59; if (m >= -40 && m <= 20) o->e.tx = (int8_t)m;
+            } else if (o->e.fab == 0x004C && vl >= 3 && v[2] == 0x12) o->e.marcas |= BT_OB_LOCALIZA;
+        }
+        i += 1 + l;
+    }
+    o->suma += rssi; o->e.n++;
+    if (t - o->t >= 500 || o->e.n == 0xFFFF) { ob_manda(o); o->t = t; o->suma = 0; o->e.n = 0; }
+}
+
 /* ---------------------------------------------------------------- eventos */
 static uint16_t g_esp_op; static int g_esp_hecho; static uint8_t g_esp[260]; static uint32_t g_esp_n;   /* la orden que se espera */
 static int g_inq_fin;
@@ -169,7 +220,8 @@ static void evento(const uint8_t *e, uint32_t n)
             if (9 * num + tot + num > rest) break;
             const uint8_t *rssis = datos + tot; uint32_t off = 0;
             for (uint32_t i = 0; i < num; i++) {
-                struct bt_disp *d = disp_de(dirs + 6 * i, (uint8_t)(tipo_dir[i] & 1 ? 2 : 1));
+                ob_anuncio(dirs + 6 * i, tipo_dir[i] & 1, q[i], datos + off, lens[i], (int8_t)rssis[i]);   /* SOMA_1064_OBS_BLUETOOTH */
+                struct bt_disp *d = C->estado == BT_E_BUSCANDO ? disp_de(dirs + 6 * i, (uint8_t)(tipo_dir[i] & 1 ? 2 : 1)) : 0;   /* fuera de una busqueda, la lista no cambia: su indice es el que se empareja */
                 if (d) { d->rssi = (int8_t)rssis[i]; lee_ad(d, datos + off, lens[i]); }
                 off += lens[i];
             }
@@ -625,6 +677,22 @@ static int monta_hid(struct le_con *c)
 #include "bt_clasico.inc"                                          /* SOMA_608_BLUETOOTH_AUDIO */
 
 /* ---- crear conexiones */
+/* SOMA_1064_OBS_BLUETOOTH: parar y volver a poner la exploracion pasiva (con otra exploracion o una conexion a medias no se puede) */
+static void ob_para(void)
+{
+    if (!g_ob_on) return;
+    static const uint8_t off[2] = { 0, 0 }; (void)orden(0x200C, off, 2, 0, 0);
+    g_ob_on = 0; C->ob_on = 0;
+}
+static void ob_mantiene(void)
+{
+    if (!g_ob_quiere) { ob_para(); return; }
+    if (g_ob_on || C->estado != BT_E_LISTO || ahora() - g_ob_t < 2000) return;
+    g_ob_t = ahora();
+    static const uint8_t par[7] = { 0x00, 0xA0, 0x00, 0x60, 0x00, 0x00, 0x00 };   /* pasiva; 60 ms de cada 100, y el resto para el Wi-Fi y el sonido */
+    static const uint8_t on[2] = { 0x01, 0x00 };                    /* con repetidos: cada anuncio es una medida */
+    if (orden(0x200B, par, 7, 0, 0) == 0 && orden(0x200C, on, 2, 0, 0) == 0) { g_ob_on = 1; C->ob_on = 1; }
+}
 static void cancela_creacion(void)
 {
     if (!g_creando) return;
@@ -688,6 +756,7 @@ static void cl_empareja(struct bt_disp *d);                         /* SOMA_608 
 static void empareja(uint32_t idx)
 {
     C->resultado = -1; C->err[0] = 0;
+    ob_para();                                                    /* SOMA_1064_OBS_BLUETOOTH */
     if (idx >= C->ndisp) { falla("no esta en la ultima busqueda"); C->estado = BT_E_LISTO; return; }
     struct bt_disp *d = &C->disp[idx];
     if (vinc_de(d->addr) >= 0) { C->resultado = 0; return; }
@@ -778,6 +847,7 @@ static void busca(uint32_t seg)
 {
     if (seg < 2) seg = 2;
     if (seg > 30) seg = 30;
+    ob_para();                                                    /* SOMA_1064_OBS_BLUETOOTH: luego sigue sola */
     cancela_creacion();                                           /* SOMA_590: la conexion automatica espera */
     C->ndisp = 0; memset(C->disp, 0, sizeof C->disp);
     C->estado = BT_E_BUSCANDO; paso("buscando");
@@ -822,7 +892,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     for (;;) {
         BAR();
         uint32_t s = C->seq;
-        if (s == C->hecho) { if (C->estado != BT_E_ERROR) { atiende(C->au_on || g_cl.sonando ? 3 : 200); le_mantiene(); cl_mantiene(); } else espera(1000); continue; }
+        if (s == C->hecho) { if (C->estado != BT_E_ERROR) { atiende(C->au_on || g_cl.sonando ? 3 : 200); le_mantiene(); cl_mantiene(); ob_mantiene(); } else espera(1000); continue; }
         uint32_t cmd = C->cmd, arg = C->arg;
         BAR();
         if (cmd == BT_C_FIN) {
@@ -833,6 +903,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         else if (cmd == BT_C_EMPAREJA && C->estado == BT_E_LISTO) empareja(arg);
         else if (cmd == BT_C_OLVIDA && C->estado == BT_E_LISTO) olvida(arg);
         else if (cmd == BT_C_CONECTA && C->estado == BT_E_LISTO) cl_conecta_vinc(arg);   /* SOMA_608 */
+        else if (cmd == BT_C_OBSERVA) { g_ob_quiere = arg != 0; g_ob_t = 0; if (g_ob_quiere) memset(g_ob, 0, sizeof g_ob); ob_mantiene(); }   /* SOMA_1064_OBS_BLUETOOTH */
         BAR(); C->hecho = s;
     }
 }

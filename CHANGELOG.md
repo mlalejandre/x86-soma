@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1064_OBS_BLUETOOTH -->
+### Observatorio: escuchar el Bluetooth sin emparejarse (1064)
+- El servicio de Bluetooth (`btsvc`, en ring 3) puede **explorar en pasivo**: entrega cada anuncio de baja energía que oye (dirección, tipo de dirección, intensidad, nombre si lo dice), sin preguntar a nadie ni emparejarse.
+- `bluetooth observa [segundos]` en la consola enseña lo que se oye. En QEMU se prueba con un adaptador simulado.
+- Detalle: `docs/PARCHE_1064_OBS_BLUETOOTH.md`.
+
 <!-- SOMA_1063_OBS_WIFI -->
 ### Observatorio: escuchar la Wi-Fi sin conectarse (1063)
 - La tarjeta Intel (`iwl`) puede **barrer en pasivo** para el Observatorio: recorre los canales y entrega cada baliza que oye (quién, intensidad en cada antena, canal), sin enviar nada y sin asociarse a ninguna red.

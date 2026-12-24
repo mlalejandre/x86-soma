@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-858 documentos.
+859 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1064 | [observatorio: escuchar el Bluetooth sin emparejarse](PARCHE_1064_OBS_BLUETOOTH.md) |
 | 1063 | [observatorio: escuchar la Wi-Fi sin conectarse](PARCHE_1063_OBS_WIFI.md) |
 | 1062 | [observatorio: el núcleo de cálculo](PARCHE_1062_OBS_NUCLEO.md) |
 | 1061 | [comparar dos versiones de un documento, y revisar lo que propone la IA palabra por palabra](PARCHE_1061_COMPARA.md) |

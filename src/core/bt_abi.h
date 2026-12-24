@@ -27,7 +27,10 @@
  * au_cab y au_cola en bytes, como los otros). El proceso lo codifica en SBC y lo manda por A2DP. */
 #define BT_AU_OFF     (BT_IN_OFF + BT_IN_N * 16u)
 #define BT_AU_RING    (64u * 1024u)
-#define BT_SH_PAGES   ((BT_AU_OFF + BT_AU_RING) / 4096u)
+/* SOMA_1064_OBS_BLUETOOTH: anillo proceso -> nucleo de anuncios oidos para el Observatorio (ob_cab y ob_cola, en registros) */
+#define BT_OB_OFF     (BT_AU_OFF + BT_AU_RING)
+#define BT_OB_N       256u
+#define BT_SH_PAGES   ((BT_OB_OFF + BT_OB_N * 64u) / 4096u)
 #define BT_HEAP       (4u << 20)
 #define BT_PKT_MAX    1100u                /* el paquete mas grande que se mueve (ACL de 1021 + cabecera, con margen) */
 #define BT_FW_MAX     (2u << 20)
@@ -53,8 +56,19 @@ struct bt_req { uint32_t fw_len, ddc_len; uint16_t vid, pid; uint32_t flags; uin
 /* una pulsacion o un movimiento (16 bytes) */
 struct bt_in_ev { uint8_t tipo, disp, botones; int8_t rueda; int16_t dx, dy; uint8_t kb[8]; };   /* tipo 1 teclado (kb = informe boot), 2 raton */
 
+/* SOMA_1064_OBS_BLUETOOTH: un emisor oido (media de sus anuncios del ultimo medio segundo); 64 bytes */
+#define BT_OB_BALIZA     1                 /* iBeacon o Eddystone: hecha para ser localizada */
+#define BT_OB_LOCALIZA   2                 /* un localizador de objetos (red "Buscar" de Apple) */
+#define BT_OB_CONECTABLE 4
+struct bt_obs_ev {
+    uint8_t  addr[6], aleatoria; int8_t rssi, tx; uint8_t marcas;   /* addr en el orden del aire; tx: 127 = no lo dice */
+    uint16_t apar, fab, n;                 /* apariencia (0 = no la dice), empresa (0xFFFF = no la dice), anuncios de esta media */
+    char     nombre[40]; uint8_t pad[8];
+};
+_Static_assert(sizeof(struct bt_obs_ev) == 64, "bt_obs_ev: 64 bytes");
+
 enum { BT_E_ARRANCANDO = 0, BT_E_FIRMWARE, BT_E_INICIANDO, BT_E_LISTO, BT_E_BUSCANDO, BT_E_ERROR = -1, BT_E_FIN = -2 };
-enum { BT_C_NADA = 0, BT_C_BUSCA, BT_C_PARA, BT_C_FIN, BT_C_EMPAREJA, BT_C_OLVIDA, BT_C_CONECTA };   /* EMPAREJA: arg = indice en disp; OLVIDA y CONECTA (SOMA_608): indice en vinc */
+enum { BT_C_NADA = 0, BT_C_BUSCA, BT_C_PARA, BT_C_FIN, BT_C_EMPAREJA, BT_C_OLVIDA, BT_C_CONECTA, BT_C_OBSERVA };   /* EMPAREJA: arg = indice en disp; OLVIDA y CONECTA (SOMA_608): indice en vinc */
 /* SOMA_608_BLUETOOTH_AUDIO: estado del audio (a2dp) */
 enum { BT_A_NADA = 0, BT_A_CONECTANDO, BT_A_LISTO, BT_A_SONANDO };
 
@@ -94,6 +108,7 @@ struct bt_ctl {
     volatile int32_t  a2dp_vinc;           /* indice en vinc de los auriculares (-1 = ninguno) */
     volatile uint32_t a2dp_frec, a2dp_bitpool, a2dp_mtu;
     volatile uint32_t a2dp_paquetes, a2dp_tramas, a2dp_perdidas;   /* enviados, tramas SBC, PCM que no se pudo mandar (bytes) */
+    volatile uint32_t ob_cab, ob_cola, ob_on, ob_anuncios, ob_perdidas;   /* SOMA_1064_OBS_BLUETOOTH: ob_on = se esta escuchando */
 };
 _Static_assert(sizeof(struct bt_ctl) <= 4096, "bt_ctl debe caber en una pagina (el nucleo la ve entera desde su marco)");
 #endif
