@@ -18,7 +18,7 @@ Mirar la página, desplazarla y esperar no pregunta en ningún modo.
 
 1. SOMA espera a que la página esté quieta.
 2. El motor da la lista de lo que se puede pulsar de lo que se ve (`W3C_ELEMS`, `web_elems.inc`) y el texto (`W3C_TEXTO`).
-3. El modelo recibe el encargo, lo hecho hasta ahora, las pestañas abiertas, la lista numerada y el texto, y contesta **una** acción: `CLIC n`, `ESCRIBE n texto`, `ELIGE n opción`, `TECLA`, `BAJA`, `SUBE`, `IR`, `NUEVA`, `PESTANA n`, `ATRAS`, `ESPERA`, `PREGUNTA` o `FIN`.
+3. El modelo recibe el encargo, lo hecho hasta ahora, las pestañas abiertas, la lista numerada y el texto, y contesta **una** acción: `CLIC n`, `ESCRIBE n texto`, `ELIGE n opción`, `TECLA`, `BAJA`, `SUBE`, `IR`, `NUEVA n` o `NUEVA dirección`, `PESTANA n`, `ATRAS`, `ESPERA`, `PREGUNTA` o `FIN`.
 4. SOMA la valida, calcula su riesgo y, si el modo lo pide, pregunta a la persona.
 5. Antes de hacerla vuelve a pedir la lista: lo aprobado tiene que seguir ahí, ser lo mismo y no tener más riesgo que cuando se aprobó.
 6. El puntero de SOMA va hasta el sitio y pulsa.
@@ -60,6 +60,7 @@ Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del bot�
 | 1025 | los modos en la ventana: selector, permiso, pausa, el segundo puntero y la orden `navegador haz` |
 | 1026 | el botón de SOMA en la barra y el campo del panel con ratón, selección, portapapeles y dictado |
 | 1027 | pestañas para enseñar varias opciones; lo que se le pide a SOMA en el sistema va al modo autónomo |
+| 1090 | fallos encontrados pidiéndole vuelos, ofertas, un hotel y una mesa |
 
 ## Qué falta
 

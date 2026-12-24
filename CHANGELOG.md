@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1090_NAVEGA -->
+### El navegador autónomo se desenvuelve en webs de viajes y tiendas (1090)
+
+- Escribe origen y destino, elige días en calendarios propios, rellena fechas y deslizadores, y recorre listas de resultados.
+- Sabe de qué producto es cada botón, distingue el precio tachado, abre cada oferta en su pestaña y apunta lo que ve.
+- Buscar en Google ya no pide permiso. Pagar, enviar datos y descargar siguen pidiéndolo.
+
 <!-- SOMA_1080_OBS_ARREGLOS -->
 ### Observatorio: arreglos tras las pruebas en el T480s (1080)
 

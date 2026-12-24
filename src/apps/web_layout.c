@@ -2957,6 +2957,11 @@ int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje)
     }
     return 0;
 }
+int wl_rueda_de(struct wlay *L, const struct wnode *n, int *pos)      /* SOMA_1090_NAVEGA: cuanto se puede desplazar por dentro (0 = nada) y por donde va */
+{
+    const struct wbox *b = n ? n->box : 0; (void)L; if (!b || !b->st || b->kind == BK_REPL || b->st->overflow_y != 2) return 0;
+    int m = box_scroll_max(b); *pos = m > 0 ? box_scroll(b) : 0; return m > 0 ? m : 0;
+}
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy) { return wl_inner_scroll2(L, px, py, dy, 0); }
 uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial + (L->d ? L->d->sel_gen : 0) : 0; }   /* SOMA_818_SELECCION: y la seleccion */   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
 /* SOMA_203: lo que el navegador aislado necesita saber de la pagina para desplazarla sin repintar: bit 0 = hay elementos fijos o
@@ -3301,7 +3306,7 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (x1 > x0) { const struct wstyle *k = wc_parte(P->L->css, f->st, PT_SELEC); fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, k && k->bg_color >> 24 ? k->bg_color : SEL_FONDO); s_sel_x0 = x + x0; s_sel_x1 = x + x1; s_sel_c = k && k->color != 1 ? k->color : 0; }   /* SOMA_990: ::selection */
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
-struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; struct wnode *dentro; int lectura; int y0, y1; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
+struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx, ltop; int todo; struct wnode *dentro; int lectura; int y0, y1; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
 /* SOMA_829_LECTURA: lo que no es el articulo: menus, cabeceras, pies, laterales, formularios y botones */
 static int sw_fuera_lectura(const struct wnode *n, const struct wnode *dentro)
 {
@@ -3322,8 +3327,13 @@ static int sw_txt_fn(void *ud, const struct sw_frag *q)
     if (t->y1 > t->y0 && (q->y + f->dsc < t->y0 || q->y - f->asc > t->y1)) return 0;   /* SOMA_1024_AGENTE: solo un tramo de la pagina */
     if (t->lectura && sw_fuera_lectura(f->node, t->dentro)) return 0;   /* SOMA_829_LECTURA */
     if (t->o->len >= t->max) return 1;
+    int tr = t->y1 > t->y0, tach = tr && (f->st->text_decor & 2);
     if (t->have) {
-        if (q->y != t->ly) {
+        /* SOMA_1090_NAVEGA: para el modelo, "20<sup>90</sup> EUR" es un renglon: "20,90 EUR", no tres ni "2090" */
+        if (tr && q->y != t->ly && q->x >= t->lx1 - 1 && q->x <= t->lx1 + 3 * t->lpx && q->y - f->asc < t->lbot - t->lpx / 3 && q->y + f->dsc > t->ltop + t->lpx / 3) {
+            char u = t->o->len ? t->o->p[t->o->len - 1] : 0, s = f->txt[lo];
+            if (u >= '0' && u <= '9' && s >= '0' && s <= '9') wb_addc(t->o, ','); else if (q->x > t->lx1 + 1 && u != ' ' && s != ' ') wb_addc(t->o, ' ');
+        } else if (q->y != t->ly) {
             sw_trim(t->o);
             int gap = (q->y - f->asc) - t->lbot;
             wb_add(t->o, q->b != t->lb && gap > t->lpx / 3 ? "\n\n" : "\n");
@@ -3331,8 +3341,10 @@ static int sw_txt_fn(void *ud, const struct sw_frag *q)
         else if (q->x > t->lx1 + 1 && t->o->len && t->o->p[t->o->len - 1] != ' ' && f->txt[lo] != ' ') wb_addc(t->o, ' ');
     }
     uint32_t n = hi - lo; if (t->o->len + n > t->max) n = t->max - t->o->len;
+    if (tach) wb_add(t->o, "(antes ");                                  /* SOMA_1090_NAVEGA: lo tachado no es el precio de ahora */
     wb_addn(t->o, f->txt + lo, n);
-    t->have = 1; t->lb = q->b; t->ly = q->y; t->lx1 = q->x + f->w; t->lbot = q->y + f->dsc; t->lpx = f->st->font_px > 0 ? f->st->font_px : 16;
+    if (tach) wb_add(t->o, ") ");
+    t->ltop = q->y - f->asc; t->have = 1; t->lb = q->b; t->ly = q->y; t->lx1 = q->x + f->w; t->lbot = q->y + f->dsc; t->lpx = f->st->font_px > 0 ? f->st->font_px : 16;
     return 0;
 }
 int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)

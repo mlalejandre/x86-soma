@@ -19,14 +19,17 @@ enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DA
 #define NA_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es; 0 = no se sabe */
 
 #define NA_ELEM_MAX 160
-struct na_elem { char tipo; uint16_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400]; };
+struct na_elem { char tipo; uint16_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
+    char donde[96]; };                                             /* SOMA_1090_NAVEGA: de que ficha, fila o mes es (web_elems.inc) */
 struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
+    int32_t lx, ly, lpos, lmax;                                    /* SOMA_1090_NAVEGA: la caja con desplazamiento propio: un punto suyo, por donde va y su tope (0 = no hay) */
+    char marcos[3000];                                             /* SOMA_1090_NAVEGA: lo que se lee dentro de los marcos */
     struct na_elem e[NA_ELEM_MAX]; };
 #define NA_PEST_MAX 12                                            /* con mas pestanas abiertas, el modelo no abre otra */
 
 enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA };   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
 enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
-struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; };   /* opcion: de una lista (ELIGE) o el numero de pestana (PESTANA) */
+struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
 
 /* cuanto riesgo tiene una accion */
 enum { NA_R_LIBRE = 0,      /* mirar: desplazar, esperar, preguntar, acabar */
@@ -47,7 +50,12 @@ int  na_busca(const struct na_vista *v, const struct na_elem *e);   /* su numero
 void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para la persona, en castellano */
 void na_accion_texto(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para el historial del modelo */
 uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const char *url, const char *titulo, const struct na_vista *v,
-                     const char *texto, const char *historia, int paso, int pasos_max, const char *aviso, const char *pestanas);
+                     const char *texto, const char *historia, int paso, int pasos_max, const char *aviso, const char *pestanas, const char *apuntes, const char *hoy);   /* SOMA_1090_NAVEGA: lo que ha ido apuntando; la fecha de hoy */
+uint32_t na_huella(const struct na_vista *v, const char *url, const char *texto);   /* SOMA_1090_NAVEGA: cambia si cambia algo de lo que se ve */
+int  na_fecha(const char *t, const char *formato, char *o, uint32_t cap);   /* "10/2/2027", "10 de febrero de 2027" o "2027-02-10" -> lo que pide #date, #time... */
+int  na_mismo_texto(const char *a, const char *b);                  /* sin mayusculas, tildes ni blancos de los lados */
+void na_historia_mas(char *h, uint32_t cap, const char *a, const char *b);   /* al final del ultimo renglon */
+void na_hoy(char *o, uint32_t cap, int a, int m, int d);
 void na_pestana_pon(char *o, uint32_t cap, int n, const char *titulo, const char *url, int es_la_que_se_ve);   /* un renglon de la lista de pestanas */
 void na_historia_pon(char *h, uint32_t cap, const char *linea);     /* anade un renglon; si no cabe, olvida los mas viejos */
 int  na_url_vale(const char *u);                                    /* http:// o https:// sin espacios ni controles */
@@ -63,9 +71,11 @@ struct na_manos {
     void (*rueda)(void *ud, int dy);
     void (*ir)(void *ud, const char *url);
     void (*atras)(void *ud);
-    void (*elige)(void *ud, int x, int y, int indice);              /* una opcion de la lista desplegable que hay en x, y */
+    void (*elige)(void *ud, int x, int y, int indice, const char *texto);   /* una opcion de la lista desplegable que hay en x, y (indice -2: la que diga texto) */
     void (*espera)(void *ud, int ms);
     void (*nueva)(void *ud, const char *url);                        /* SOMA_1027_PESTANAS: en una pestana nueva, y se pasa a ella */
+    void (*nueva_de)(void *ud, int x, int y);                        /* SOMA_1090_NAVEGA: el enlace que hay ahi, en una pestana nueva */
+    void (*rueda_en)(void *ud, int x, int y, int dy);                /* SOMA_1090_NAVEGA: la rueda con el puntero ahi */
     void (*pestana)(void *ud, int n);                                /* pasar a la pestana n (desde 1) */
     int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
 };

@@ -6,27 +6,40 @@
  * candidato se le pregunta a wl_hit en su centro, como al raton.
  *
  * Formato (texto, una linea por cosa, campos separados por tabulador; sin tabuladores ni saltos dentro de un campo):
- *   P <sx> <sy> <vw> <vh> <alto del documento>
- *   <tipo> <marcas> <x> <y> <w> <h> <nombre> <valor> <destino> <opciones>
+ *   P <sx> <sy> <vw> <vh> <alto del documento> <lx> <ly> <lpos> <lmax>
+ *   <tipo> <marcas> <x> <y> <w> <h> <nombre> <valor> <destino> <opciones> <donde>
+ * SOMA_1090_NAVEGA: l*: la caja grande con desplazamiento propio (una lista de resultados, un dialogo): un punto suyo, por donde va y hasta
+ * donde llega; ceros si no hay. donde: de que ficha, fila o mes es una cosa que se llama igual que otra ("Ver oferta" -> el producto).
+ *   x <texto>: lo que se lee dentro de un marco (<iframe>): un widget de reservas, un mapa. El texto de la pagina no lo trae.
+ * opciones, en un campo que no es una lista: "#date", "#time"... o "#range min max paso": como se rellena.
  * x, y: en la vista (0,0 = esquina de lo que se ve), ya recortado a lo visible. Tipos: a enlace, b boton, e boton que envia un
  * formulario, t campo de texto, c contrasena, k casilla, r opcion de radio, s lista desplegable, m texto largo o zona editable,
  * f elegir archivo, o otra cosa que se pulsa. Marcas: EL_* (web_page.h). El valor de una contrasena no sale nunca. */
 #define EL_MAX 200
 #define EL_NOMBRE 96
 struct el_form { const struct wnode *f; int fl; };
-struct el_ctx { struct wb *o; uint32_t max; int n; struct el_form fo[15]; int nfo; const struct wnode *eti[96]; int neti; };   /* eti: los <label for> de la pagina que se esta mirando */
+struct el_ctx { struct wb *o; uint32_t max; int n; struct el_form fo[15]; int nfo; const struct wnode *eti[96]; int neti; int ntm; };   /* eti: los <label for> de la pagina que se esta mirando */
 
 static int el_tiene(const char *s, const char *const *lista) { if (!s || !*s) return 0; for (; *lista; lista++) if (wu_findi(s, *lista)) return 1; return 0; }
+/* SOMA_1090_NAVEGA: "card" es tambien una ficha de la pagina ("origin-card-input", "giftcard-search"): solo es la tarjeta de pagar si va sola o con
+ * algo que lo diga. Lo que no quede claro sigue contando como pago */
+static int el_tarjeta(const char *s)
+{
+    static const char *const CON[] = { "num", "credit", "debit", "holder", "cvv", "cvc", "csc", "exp", "pan", "pay", "sec", "code", "name", "owner", "bank", "digit", "month", "year", "valid", "cc", "no.", "_no", "-no", "titular", 0 };
+    if (!s || !wu_findi(s, "card")) return 0;
+    return wu_strlen(s) <= 6 || el_tiene(s, CON);
+}
 /* lo delicado de un campo: EL_F_CLAVE, EL_F_PAGO, EL_F_DATOS */
 static int el_campo_riesgo(const struct wnode *n)
 {
     if (n->type != WN_ELEM || (n->tag != WT_INPUT && n->tag != WT_TEXTAREA && n->tag != WT_SELECT)) return 0;
     const char *t = wd_attr(n, "type"), *ac = wd_attr(n, "autocomplete"), *nm = wd_attr(n, "name"), *id = wd_attr(n, "id"), *ph = wd_attr(n, "placeholder");
-    static const char *const PAGO[] = { "card", "tarjeta", "cvv", "cvc", "ccnum", "iban", "expir", "caduc", 0 };
+    static const char *const PAGO[] = { "tarjeta", "cvv", "cvc", "ccnum", "iban", "expir", "caduc", 0 };
     static const char *const DATOS[] = { "email", "e-mail", "correo", "phone", "telef", "movil", "dni", "nif", "passport", "pasaporte", "address", "direcc", "apellid", "surname",
                                          "lastname", "last-name", "last_name", "family-name", "given-name", "firstname", "first-name", "first_name", "postal", "zip", "birth", "nacim", "bday", 0 };
     int r = 0;
     if (t && wu_strieq(t, "hidden")) return 0;
+    if (el_tarjeta(nm) || el_tarjeta(id) || el_tarjeta(ph) || el_tarjeta(ac)) r |= EL_F_PAGO;
     if ((t && wu_strieq(t, "password")) || (ac && wu_findi(ac, "password"))) r |= EL_F_CLAVE;
     if ((ac && wu_startsi(ac, "cc-")) || el_tiene(ac, PAGO) || el_tiene(nm, PAGO) || el_tiene(id, PAGO) || el_tiene(ph, PAGO)) r |= EL_F_PAGO;
     if ((t && (wu_strieq(t, "email") || wu_strieq(t, "tel"))) || el_tiene(ac, DATOS) || el_tiene(nm, DATOS) || el_tiene(id, DATOS)) r |= EL_F_DATOS;
@@ -73,6 +86,7 @@ static int el_rol(const struct wnode *n)
     if (wu_strieq(r, "link")) return 'a';
     if (wu_strieq(r, "checkbox") || wu_strieq(r, "switch") || wu_strieq(r, "menuitemcheckbox")) return 'k';
     if (wu_strieq(r, "radio") || wu_strieq(r, "menuitemradio")) return 'r';
+    if (wu_strieq(r, "gridcell")) return 'g';                                /* SOMA_1090_NAVEGA: un dia del calendario (el_tipo mira si se pulsa) */
     if (wu_strieq(r, "textbox") || wu_strieq(r, "searchbox") || wu_strieq(r, "combobox")) return 't';
     return 0;
 }
@@ -101,7 +115,7 @@ static int el_tipo(const struct wnode *n)
     default: break;
     }
     { const char *ce = wd_attr(n, "contenteditable"); if (ce && !wu_strieq(ce, "false")) { const char *pe = n->parent && n->parent->type == WN_ELEM ? wd_attr(n->parent, "contenteditable") : 0; if (!pe || wu_strieq(pe, "false")) return 'm'; } }
-    { int r = el_rol(n); if (r) return r; }
+    { int r = el_rol(n); if (r == 'g') { int g = 0; r = 'b'; for (struct wnode *q = n->first; q && g < 60 && r; q = wd_walk_next(q, n), g++) if (el_tipo(q)) r = 0; } if (r) return r; }   /* con un boton dentro, se pulsa el boton */
     if (wd_attr(n, "onclick")) return 'o';
     return 0;
 }
@@ -152,10 +166,26 @@ static const struct wnode *el_etiqueta_de(const struct el_ctx *c, const struct w
     for (int i = 0; id && *id && !l && i < c->neti; i++) { const char *f = wd_attr(c->eti[i], "for"); if (f && wu_streq(f, id)) l = c->eti[i]; }
     return l;
 }
+/* SOMA_1090_NAVEGA: aria-labelledby: el texto de otros (varios id separados por blancos) */
+static void el_nombrado(struct wb *o, uint32_t l0, const struct wnode *n)
+{
+    const char *v = wd_attr(n, "aria-labelledby"); struct wnode *r = (struct wnode *)n; if (!v || !*v) return;
+    while (r->parent) r = r->parent;
+    for (int k = 0; *v && k < 6; k++) {
+        char id[80]; uint32_t l = 0; while (wu_isspace(*v)) v++;
+        while (*v && !wu_isspace(*v)) { if (l + 1 < sizeof id) id[l++] = *v; v++; }
+        id[l] = 0; struct wnode *q = l ? wd_by_id(r, id) : 0; if (!q) continue;
+        if (o->len > l0) wb_addc(o, ' ');
+        const char *al = wd_attr(q, "aria-label"); if (al && *al) el_pon(o, l0, al, wu_strlen(al), EL_NOMBRE); else el_texto(o, l0, q, EL_NOMBRE);
+    }
+    el_recorta(o, l0);
+}
 static void el_nombre(const struct el_ctx *c, struct wb *o, const struct wnode *n, int tipo)
 {
     uint32_t l0 = o->len; const char *v;
-    if ((v = wd_attr(n, "aria-label")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
+    el_nombrado(o, l0, n);
+    if (o->len == l0 && (v = wd_attr(n, "aria-label")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
+    if (o->len == l0 && n->tag == WT_INPUT && tipo == 'e' && (v = wd_attr(n, "alt")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
     if (o->len == l0 && n->tag == WT_INPUT) {
         if (tipo == 'e' || tipo == 'b') { v = n->value ? n->value : wd_attr(n, "value"); if (v && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE); else if (tipo == 'e') el_pon(o, l0, "Enviar", 6, EL_NOMBRE); }
     }
@@ -175,7 +205,72 @@ static void el_nombre(const struct el_ctx *c, struct wb *o, const struct wnode *
         if (o->len == l0) { int g = 0; for (struct wnode *q = n->first; q && g < 200 && o->len == l0; q = wd_walk_next(q, n), g++) if (q->type == WN_ELEM && ((v = wd_attr(q, "alt")) || (v = wd_attr(q, "aria-label")) || (v = wd_attr(q, "title"))) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE); }
         if (o->len == l0 && (v = wd_attr(n, "title")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
     }
+    /* SOMA_1090_NAVEGA: un boton que es solo un dibujo: al menos, como lo llama la pagina por dentro, entre parentesis */
+    if (o->len == l0 && tipo != 'a' && (((v = wd_attr(n, "data-testid")) && *v) || ((v = wd_attr(n, "id")) && *v) || ((v = wd_attr(n, "class")) && *v))) { wb_addc(o, '('); el_pon(o, l0, v, wu_strlen(v), 40); wb_addc(o, ')'); }
     el_recorta(o, l0);
+}
+/* ------------------------------------------------------------ SOMA_1090_NAVEGA: de quien es una cosa que se llama como otras */
+static const char *el_clave(const struct wnode *n, uint32_t *l)       /* con que se comparan dos cosas: su aria-label o su primer texto */
+{
+    const char *v = wd_attr(n, "aria-label"); if (v && *v) { *l = wu_strlen(v); return v; }
+    int g = 0; for (struct wnode *q = n->first; q && g < 40; q = wd_walk_next(q, n), g++) if (q->type == WN_TEXT && q->name) for (uint32_t i = 0; i < q->tlen; i++) if (!wu_isspace(q->name[i])) { uint32_t f = q->tlen; while (f > i && wu_isspace(q->name[f - 1])) f--; *l = f - i; return q->name + i; }
+    *l = 0; return 0;
+}
+static int el_letras(const char *s, uint32_t n) { int r = 0; for (uint32_t i = 0; i < n; i++) { unsigned char c = (unsigned char)s[i]; if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80) { if (++r >= 3) return 1; } else r = 0; } return 0; }
+/* el texto de p sin lo de n ni lo de otros botones */
+static void el_ficha(struct wb *o, uint32_t l0, const struct wnode *p, const struct wnode *n, uint32_t max)
+{
+    int g = 0;
+    for (struct wnode *q = p->first ? p->first : (p->shadow ? p->shadow->first : 0); q && g < 400 && o->len - l0 < max; q = wd_walk_next(q, p), g++) {
+        if (q->type != WN_TEXT || !q->name) continue;
+        int no = 0; for (const struct wnode *e = q->parent; e && e != p && !no; e = e->parent) no = e == n || (e->type == WN_ELEM && (e->tag == WT_SCRIPT || e->tag == WT_STYLE || e->tag == WT_BUTTON || e->tag == WT_OPTION || (e->st && (e->st->display == D_NONE || e->st->visibility))));
+        const struct wnode *e = q->parent; if (no || (e && e->st && (e->st->text_decor & 2))) continue;   /* tachado: el precio de antes */
+        int cts = e && e->type == WN_ELEM && e->name && wu_strieq(e->name, "sup") && o->len > l0 && wu_isdigit(o->p[o->len - 1]) && q->tlen && wu_isdigit(q->name[0]);   /* 20<sup>90</sup> */
+        if (o->len > l0 && o->p[o->len - 1] != ' ') wb_addc(o, cts ? ',' : ' ');
+        el_pon(o, l0, q->name, q->tlen, max);
+    }
+    el_recorta(o, l0);
+}
+/* el dia de un calendario: "febrero 2027 1 2 3..." -> "febrero 2027" */
+static void el_sin_dias(struct wb *o, uint32_t l0)
+{
+    int letras = 0; for (uint32_t i = l0; i < o->len; ) {
+        uint32_t f = i; int num = 1; while (f < o->len && o->p[f] != ' ') { if (!wu_isdigit(o->p[f])) num = 0; f++; }
+        if (num && letras && f - i <= 2) { o->len = i; o->p[i] = 0; el_recorta(o, l0); return; }
+        if (!num) letras = 1;
+        i = f + 1;
+    }
+}
+static void el_donde(struct wb *o, const struct wnode *n)
+{
+    uint32_t l0 = o->len, kl = 0; const char *k = el_clave(n, &kl); const struct wnode *ult = 0; int otra = 0, nv = 0;
+    if (kl > 40) return;                                                   /* un titular ya dice lo que es */
+    if (k) for (const struct wnode *p = n->parent; p && nv < 12 && !otra; p = p->parent, nv++) {   /* la caja mas grande en la que no hay otra que se llame igual */
+        if (p->type != WN_ELEM) continue;
+        int g = 0; for (struct wnode *q = p->first; q && g < 1500 && !otra; q = wd_walk_next(q, p), g++) {
+            if (q == n || q->type != WN_ELEM || q->tag != n->tag || el_dentro(n, q)) continue;
+            uint32_t l; const char *s = el_clave(q, &l); if (s && l == kl) { uint32_t i = 0; while (i < l && s[i] == k[i]) i++; otra = i == l; }
+        }
+        if (!otra) ult = p;
+    }
+    uint32_t max = kl && kl <= 2 ? 30 : 90;
+    if (otra && ult) { el_ficha(o, l0, ult, n, max); if (el_letras(o->p + l0, o->len - l0)) { if (kl <= 2 && wu_isdigit(k[0])) el_sin_dias(o, l0); return; } o->len = l0; o->p[l0] = 0; }
+    if (!otra && kl > 2) return;                                           /* es unica: no hace falta */
+    for (const struct wnode *p = n->parent; p && nv < 24; p = p->parent, nv++) {   /* "+", "3" o sin nombre: lo primero de alrededor que se lea */
+        if (p->type != WN_ELEM || p->tag == WT_BODY) break;
+        el_ficha(o, l0, p, n, max); if (el_letras(o->p + l0, o->len - l0)) { if (kl && wu_isdigit(k[0])) el_sin_dias(o, l0); return; }
+        o->len = l0; if (o->p) o->p[l0] = 0;
+    }
+}
+/* como se rellena un campo que no es de texto corriente */
+static void el_formato(struct wb *o, const struct wnode *n)
+{
+    if (n->tag != WT_INPUT) return;
+    int f = wl_tipo_fecha(n); const char *t = wd_attr(n, "type"), *v;
+    if (f) { wb_addc(o, '#'); wb_add(o, f == 1 ? "date" : f == 2 ? "time" : f == 3 ? "datetime-local" : f == 4 ? "month" : "week"); return; }
+    if (!t || !wu_strieq(t, "range")) return;
+    static const char *const A[] = { "min", "max", "step" }, *const D[] = { "0", "100", "1" }; wb_add(o, "#range");
+    for (int i = 0; i < 3; i++) { v = wd_attr(n, A[i]); uint32_t l = v ? wu_strlen(v) : 0; if (!l || l > 11) v = D[i]; wb_addc(o, ' '); { uint32_t p0 = o->len; el_pon(o, p0, v, wu_strlen(v), 11); } }
 }
 static const char *el_opcion_texto(const struct wnode *o) { const char *l = wd_attr(o, "label"); if (l && *l) return l; for (const struct wnode *t = o->first; t; t = t->next) if (t->type == WN_TEXT && t->name) return t->name; return ""; }
 static void el_opciones(struct wb *o, const struct wnode *sel)
@@ -183,6 +278,7 @@ static void el_opciones(struct wb *o, const struct wnode *sel)
     int k = 0, g = 0;
     for (struct wnode *q = sel->first; q && g < 3000 && k < 24; q = wd_walk_next(q, sel), g++) {
         if (q->type != WN_ELEM || q->tag != WT_OPTION) continue;
+        if (k == 23) { struct wnode *r = q; int h = 0; while ((r = wd_walk_next(r, sel)) && h++ < 20) if (r->type == WN_ELEM && r->tag == WT_OPTION) break; if (r) { wb_add(o, "|\342\200\246"); return; } }   /* SOMA_1090_NAVEGA: hay mas */
         if (k++) wb_addc(o, '|');
         uint32_t l0 = o->len; const char *t = el_opcion_texto(q); el_pon(o, l0, t, wu_strlen(t), 40); el_recorta(o, l0);
         for (uint32_t i = l0; i < o->len; i++) if (o->p[i] == '|') o->p[i] = '/';
@@ -219,6 +315,11 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
             struct wpage *h = marco_de(n); if (!h || !h->lay || h->lay_busy) continue;
             int fx = k.x + ox + k.bl + k.pl, fy = k.y + oy + k.bt + k.pt, fw = k.w - k.bl - k.br - k.pl - k.pr, fh = k.h - k.bt - k.bb - k.pt - k.pb;
             int a0 = fx > c0x ? fx : c0x, b0 = fy > c0y ? fy : c0y, a1 = fx + fw < c1x ? fx + fw : c1x, b1 = fy + fh < c1y ? fy + fh : c1y;
+            if (a1 - a0 > 40 && b1 - b0 > 20 && c->ntm < 4) {              /* SOMA_1090_NAVEGA: lo que contesta un widget se lee en su marco */
+                struct wb t = { 0, 0, 0, 0 }; (void)wl_texto_tramo(h->lay, &t, 1200, h->sy, h->sy + fh * 2);
+                if (t.len) { c->ntm++; wb_add(c->o, "x\t"); { uint32_t p0 = c->o->len; el_pon(c->o, p0, t.p, t.len, 1200); } wb_addc(c->o, '\n'); }
+                wb_free(&t);
+            }
             if (a1 - a0 > 2 && b1 - b0 > 2) { el_pagina(c, h, fx, fy, a0, b0, a1, b1, prof + 1, gal || el_en_galletas(n) || el_marco_galletas(n)); el_etiquetas(c, p); }
             continue;
         }
@@ -233,7 +334,8 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         if (cual < 0) continue;
         int fl = el_form_riesgo(c, n) | (prof ? EL_F_MARCO : 0);
         if (n->flags & WNF_CHECKED) fl |= EL_F_MARCADO;
-        { const char *ad = wd_attr(n, "aria-disabled"), *ac = wd_attr(n, "aria-checked"); if ((n->flags & WNF_DISABLED) || wd_attr(n, "disabled") || (ad && wu_strieq(ad, "true"))) fl |= EL_F_QUIETO; if (ac && wu_strieq(ac, "true")) fl |= EL_F_MARCADO; }
+        { const char *ad = wd_attr(n, "aria-disabled"), *ac = wd_attr(n, "aria-checked"); if ((n->flags & WNF_DISABLED) || wd_attr(n, "disabled") || (ad && wu_strieq(ad, "true"))) fl |= EL_F_QUIETO; if (ac && wu_strieq(ac, "true")) fl |= EL_F_MARCADO;
+          static const char *const E[] = { "aria-selected", "aria-pressed", 0 }; for (int i = 0; E[i]; i++) { const char *q = wd_attr(n, E[i]); if (q && wu_strieq(q, "true")) fl |= EL_F_MARCADO; } }   /* SOMA_1090_NAVEGA: la pestana, el dia o el filtro elegido */
         if (tipo == 'a' && wd_attr(n, "download")) fl |= EL_F_BAJA;
         if (p->focus == n || (p->doc->focus == n)) fl |= EL_F_FOCO;
         { const char *tg = wd_attr(n, "target"); if (tg && wu_strieq(tg, "_blank")) fl |= EL_F_NUEVA; }
@@ -241,6 +343,7 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         fl |= el_form_num(c, n) << 12;
         if ((tipo == 'b' || tipo == 'e' || tipo == 'a' || tipo == 'o') && (gal || el_en_galletas(n))) fl |= EL_F_GALLETAS;
         const char *val = (tipo == 't' || tipo == 'm' || tipo == 's' || tipo == 'c') && (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) ? wl_ctl_text(n) : 0;
+        if (tipo == 'o' && n->tag == WT_INPUT) val = n->value ? n->value : wd_attr(n, "value");   /* SOMA_1090_NAVEGA: un deslizador */
         if (tipo == 'c') { if (val && *val) fl |= EL_F_LLENO; val = 0; }                 /* una contrasena no sale de aqui */
         struct wb *o = c->o; uint32_t l0;
         wb_addc(o, (char)tipo); wb_addc(o, '\t'); wb_addint(o, fl); wb_addc(o, '\t'); wb_addint(o, px[cual]); wb_addc(o, '\t'); wb_addint(o, py[cual]); wb_addc(o, '\t');
@@ -248,9 +351,27 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         el_nombre(c, o, n, tipo); wb_addc(o, '\t');
         l0 = o->len; if (val) el_pon(o, l0, val, wu_strlen(val), 80); el_recorta(o, l0); wb_addc(o, '\t');
         l0 = o->len; if (tipo == 'a') { const char *h = wd_attr(n, "href"); if (h) el_pon(o, l0, h, wu_strlen(h), 200); } el_recorta(o, l0); wb_addc(o, '\t');
-        if (n->tag == WT_SELECT) el_opciones(o, n);
+        if (n->tag == WT_SELECT) el_opciones(o, n); else el_formato(o, n);
+        wb_addc(o, '\t'); if (tipo != 'c') el_donde(o, n);                     /* SOMA_1090_NAVEGA */
         wb_addc(o, '\n'); c->n++;
     }
+}
+/* SOMA_1090_NAVEGA: la caja con desplazamiento propio que mas sitio ocupa de lo que se ve: ahi estan los resultados de media web de viajes */
+static int el_caja_rueda(struct wpage *p, int o[4])
+{
+    int g = 0, mejor = 0; o[0] = o[1] = o[2] = o[3] = 0;
+    for (struct wnode *n = p->doc->root; n && g < 60000; n = wd_walk_next(n, 0), g++) {
+        if (n->type != WN_ELEM || !n->box || !n->st || n->st->visibility) continue;
+        int pos = 0, m = wl_rueda_de(p->lay, n, &pos); if (m < 8) continue;
+        struct wlcaja k; if (!wl_caja(p->lay, n, p->sx, p->sy, &k)) continue;
+        int x0 = k.x < 0 ? 0 : k.x, y0 = k.y < 0 ? 0 : k.y, x1 = k.x + k.w > p->vw ? p->vw : k.x + k.w, y1 = k.y + k.h > p->vh ? p->vh : k.y + k.h;
+        if (x1 - x0 < 80 || y1 - y0 < 80) continue;
+        int a = (x1 - x0) / 8 * ((y1 - y0) / 8); if (a <= mejor) continue;
+        int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; struct wnode *h = wl_hit(p->lay, cx + p->sx, cy + p->sy, 0, 0); int si = 0;
+        for (const struct wnode *q = h; q && !si; q = wc_padre(q)) si = q == n;
+        if (si) { mejor = a; o[0] = cx; o[1] = cy; o[2] = pos; o[3] = m; }
+    }
+    return mejor;
 }
 /* lo que se puede pulsar de lo que se ve; devuelve los bytes escritos (texto, acabado en 0) */
 int wp_elementos(struct wpage *p, char *out, uint32_t max)
@@ -262,7 +383,9 @@ int wp_elementos(struct wpage *p, char *out, uint32_t max)
     if (!p->lay || p->lay_busy) return 0;
     p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy;               /* lo fijo se busca donde esta ahora, no donde se pinto la ultima vez */
     struct wb b = { 0, 0, 0, 0 }; struct el_ctx c; memset(&c, 0, sizeof c); c.o = &b; c.max = max - 400;
-    wb_addc(&b, 'P'); wb_addc(&b, '\t'); wb_addint(&b, p->sx); wb_addc(&b, '\t'); wb_addint(&b, p->sy); wb_addc(&b, '\t'); wb_addint(&b, p->vw); wb_addc(&b, '\t'); wb_addint(&b, p->vh); wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_h); wb_addc(&b, '\n');
+    wb_addc(&b, 'P'); wb_addc(&b, '\t'); wb_addint(&b, p->sx); wb_addc(&b, '\t'); wb_addint(&b, p->sy); wb_addc(&b, '\t'); wb_addint(&b, p->vw); wb_addc(&b, '\t'); wb_addint(&b, p->vh); wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_h);
+    { int q[4]; (void)el_caja_rueda(p, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); } }   /* SOMA_1090_NAVEGA */
+    wb_addc(&b, '\n');
     el_pagina(&c, p, 0, 0, 0, 0, p->vw, p->vh, 0, 0);
     uint32_t n = b.len; if (n > max - 1) { n = max - 1; while (n && b.p[n - 1] != '\n') n--; }   /* nunca media linea */
     if (n && b.p) memcpy(out, b.p, n);

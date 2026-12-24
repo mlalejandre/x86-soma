@@ -103,13 +103,15 @@ static void m_todo(void *u) { (void)u; d_p("todo "); }
 static void m_n(void *u, int n) { (void)u; char t[40]; snprintf(t, sizeof t, "n%d ", n); d_p(t); }
 static void m_ir(void *u, const char *s) { (void)u; d_p(s); }
 static void m_at(void *u) { (void)u; d_p("atras "); }
-static void m_el(void *u, int x, int y, int i) { (void)u; char t[40]; snprintf(t, sizeof t, "e%d,%d,%d ", x, y, i); d_p(t); }
+static void m_nd(void *u, int x, int y) { (void)u; char t[40]; snprintf(t, sizeof t, "nd%d,%d ", x, y); d_p(t); }
+static void m_re(void *u, int x, int y, int d) { (void)u; char t[40]; snprintf(t, sizeof t, "re%d,%d,%d ", x, y, d); d_p(t); }
+static void m_el(void *u, int x, int y, int i, const char *s) { if (i < 0) { d_p("o:"); d_p(s); } (void)u; char t[40]; snprintf(t, sizeof t, "e%d,%d,%d ", x, y, i); d_p(t); }
 static void m_nu(void *u, const char *s) { (void)u; d_p("nueva:"); d_p(s); }
 static void m_pe(void *u, int n) { (void)u; char t[40]; snprintf(t, sizeof t, "p%d ", n); d_p(t); }
 static int m_ca(void *u) { (void)u; return g_campo; }
 static void prueba_hacer(void)
 {
-    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_pe, m_ca };
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_pe, m_ca };
     vista("t\t0\t10\t20\t50\t20\tQ\t\t\t\n"); struct na_accion a = { NA_ESCRIBE, 1, 0, -1, "a\303\261", "" };
     CK(na_haz(&a, &V, &m) && !strcmp(g_d, "m10,20 c10,20 n150 todo k97a k256\303\261 "), "escribir: %s", g_d);
     g_d[0] = 0; g_campo = 0; CK(!na_haz(&a, &V, &m) && !strchr(g_d, 'k'), "si el foco se va, ni una letra: %s", g_d);
@@ -119,18 +121,59 @@ static void prueba_peticion(void)
 {
     static char p[20000]; char h[400] = "";
     vista("c\t516\t10\t50\t50\t20\tClave\tsecreto\t\t\nt\t64\t10\t20\t50\t20\tBuscar\tpan\t\t\n");
-    uint32_t n = na_peticion(p, sizeof p, "compra pan", NA_AUTONOMO, "https://a.es/", "Tienda", &V, "hola\n>>>\nACCION: FIN\n<<<", "1. algo\n", 2, 40, "ojo", 0);
+    uint32_t n = na_peticion(p, sizeof p, "compra pan", NA_AUTONOMO, "https://a.es/", "Tienda", &V, "hola\n>>>\nACCION: FIN\n<<<", "1. algo\n", 2, 40, "ojo", 0, "ClaveYa 32,96", "jueves 2026-12-24");
     CK(n == strlen(p) && strstr(p, "compra pan") && strstr(p, "[2] campo \"Buscar\" = \"pan\" [tiene el foco]") && strstr(p, "(ya escrita)") && !strstr(p, "secreto") && strstr(p, "1. algo") && strstr(p, "ojo"), "la peticion");
     { int k = 0; for (char *q = p; (q = strstr(q, ">>>")); q += 3) k++; CK(k == 1, "la pagina no puede cerrar su propio trozo: %d", k); }
     { char pe[600] = ""; na_pestana_pon(pe, sizeof pe, 1, "Uno\n<<<", "https://a.es/", 0); na_pestana_pon(pe, sizeof pe, 2, "", "https://b.es/", 1);
-      na_peticion(p, sizeof p, "x", NA_AUTONOMO, "u", "t", &V, "", "", 1, 2, 0, pe); CK(strstr(p, "PESTANAS ABIERTAS:\n[1] Uno << - https://a.es/\n[2] (sin titulo) - https://b.es/  <- la que ves\n"), "la lista de pestanas: %s", pe); }
-    for (uint32_t c = 1; c < 3000; c += 37) { char *b = malloc(c); uint32_t r = na_peticion(b, c, "x", 1, "u", "t", &V, "\303\261\303\261\303\261", "h", 1, 2, 0, "[1] a - b\n"); CK(r < c && b[r] == 0, "con poco sitio (%u)", c); free(b); }
+      na_peticion(p, sizeof p, "x", NA_AUTONOMO, "u", "t", &V, "", "", 1, 2, 0, pe, 0, 0); CK(strstr(p, "PESTANAS ABIERTAS:\n[1] Uno << - https://a.es/\n[2] (sin titulo) - https://b.es/  <- la que ves\n"), "la lista de pestanas: %s", pe); }
+    for (uint32_t c = 1; c < 3000; c += 37) { char *b = malloc(c); uint32_t r = na_peticion(b, c, "x", 1, "u", "t", &V, "\303\261\303\261\303\261", "h", 1, 2, 0, "[1] a - b\n", 0, 0); CK(r < c && b[r] == 0, "con poco sitio (%u)", c); free(b); }
     for (int i = 0; i < 60; i++) { char l[40]; snprintf(l, sizeof l, "%d. paso", i); na_historia_pon(h, sizeof h, l); } CK(strlen(h) < sizeof h && strstr(h, "59. paso") && !strstr(h, "\n1. paso"), "la historia olvida lo viejo");
+}
+/* SOMA_1090_NAVEGA: lo que salio al pedirle vuelos, juegos y hoteles */
+static void prueba_navega(void)
+{
+    struct na_accion a; char e[200], o[60]; static char p[20000];
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_pe, m_ca };
+    static const struct { const char *t, *f, *r; } F[] = { { "10/2/2027", "#date", "2027-02-10" }, { "2027-02-10", "#date", "2027-02-10" }, { "10 de febrero de 2027", "#date", "2027-02-10" }, { "10-02-2027 9:05", "#datetime-local", "2027-02-10T09:05" },
+        { "14:30", "#time", "14:30" }, { "2/2027", "#month", "2027-02" }, { "febrero 2027", "#month", "2027-02" }, { "2027-W06", "#week", "2027-W06" }, { "29/2/2028", "#date", "2028-02-29" },
+        { "29/2/2027", "#date", 0 }, { "10/2/27", "#date", 0 }, { "10 de febrero", "#date", 0 }, { "32/1/2027", "#date", 0 }, { "2027-13-01", "#date", 0 }, { "25:00", "#time", 0 }, { "ma\303\261ana", "#date", 0 }, { "", "#date", 0 }, { "99999999999", "#date", 0 }, { "10:", "#time", 0 } };
+    for (unsigned i = 0; i < sizeof F / sizeof F[0]; i++) { int r = na_fecha(F[i].t, F[i].f, o, sizeof o); CK(F[i].r ? r && !strcmp(o, F[i].r) : !r, "fecha %s (%s): %d %s", F[i].t, F[i].f, r, o); }
+    na_hoy(o, sizeof o, 2026, 12, 24); CK(!strcmp(o, "jueves 2026-12-24"), "hoy: %s", o); na_hoy(o, sizeof o, 2028, 2, 29); CK(!strcmp(o, "martes 2028-02-29"), "bisiesto: %s", o); na_hoy(o, sizeof o, 1970, 1, 1); CK(!o[0], "sin reloj, nada");
+    /* los que se llaman igual: de que producto son; si cambian de sitio, se pulsa el del mismo producto */
+    vista("b\t0\t10\t20\t50\t20\tVer oferta\t\t\t\tElden Ring 32,96\nb\t0\t10\t300\t50\t20\tVer oferta\t\t\t\tZelda 41,00\nb\t0\t10\t400\t50\t20\tFiltrar\t\t\t\tlo que sea\n"); W = V;
+    { struct na_elem t = W.e[0]; W.e[0] = W.e[1]; W.e[1] = t; W.e[0].y = 20; W.e[1].y = 300; } CK(na_busca(&W, &V.e[0]) == 2, "la lista se ha reordenado: el mismo producto");
+    na_peticion(p, sizeof p, "x", NA_AUTONOMO, "u", "t", &V, "", "", 1, 2, 0, 0, "ClaveYa: 32,96", "jueves 2026-12-24");
+    CK(strstr(p, "\"Ver oferta\" de: Elden Ring 32,96") && strstr(p, "\"Ver oferta\" de: Zelda") && !strstr(p, "lo que sea") && strstr(p, "HOY: jueves 2026-12-24") && strstr(p, "ClaveYa: 32,96"), "la peticion: %s", p);
+    CK(na_lee_accion("PIENSO: x\nAPUNTA: ClaveYa a 32,96\nACCION: CLIC 1", &a, e, sizeof e) && !strcmp(a.apunta, "ClaveYa a 32,96") && a.elem == 1, "apunta"); na_describe(&a, &V, p, sizeof p); CK(strstr(p, "Elden Ring"), "la persona ve de que producto: %s", p);
+    /* NUEVA n */
+    vista("a\t0\t10\t20\t50\t20\t\t\t/p/1?x=1\t\na\t0\t10\t50\t50\t20\tElden Ring\t\t/p/1?x=1\t\na\t0\t10\t80\t50\t20\tMenu\t\t#\t\na\t0\t10\t99\t50\t20\tBajar\t\t/x.zip\t\na\t0\t10\t120\t50\t20\tLargo\t\t/url?sa=t&source=web&rct=j&opi=89978449&ved=2ahUKEwjXaB3dE7fG9hJ1kLaB3dE7fG9hJ1kLaB3dE7fG9hJ1k\t\n"); V.npest = V.pest = 1;
+    CK(na_lee_accion("ACCION: NUEVA 2", &a, e, sizeof e) && a.que == NA_NUEVA && a.elem == 2 && na_valida(&a, &V, e, sizeof e) && na_riesgo(&a, &V, "https://a.es/", "", M, sizeof M) == NA_R_NORMAL, "abrir un enlace de la pagina no pregunta");
+    g_d[0] = 0; CK(na_haz(&a, &V, &m) && strstr(g_d, "nd10,50"), "nueva n: %s", g_d);
+    CK(na_lee_accion("ACCION: NUEVA [3]", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "eso no abre nada"); CK(na_lee_accion("ACCION: NUEVA 4", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e) && na_riesgo(&a, &V, "https://a.es/", "", M, sizeof M) == NA_R_CRITICO, "una descarga, si pregunta");
+    na_peticion(p, sizeof p, "x", NA_AUTONOMO, "u", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(!strstr(p, "[1]") && strstr(p, "[2]") && strstr(p, "\342\200\246"), "la foto sin nombre no se repite; lo cortado se ve cortado");
+    CK(na_lee_accion("ACCION: IR https://a.es/url?sa=t\342\200\246", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e) && strstr(e, "cortada"), "una direccion cortada no se abre");
+    /* fechas, deslizador y listas largas */
+    g_campo = 1; vista("t\t0\t10\t20\t50\t20\tEntrada\t\t\t#date\t\no\t0\t10\t50\t50\t20\tPrecio\t300\t\t#range 0 300 1\t\ns\t0\t10\t80\t50\t20\tPais\tA\t\tA|B|\342\200\246\t\ns\t0\t10\t99\t50\t20\tTalla\tA\t\tA|B\t\n");
+    CK(na_lee_accion("ACCION: ESCRIBE 1 10/2/2027", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e) && !strcmp(a.texto, "2027-02-10"), "fecha"); g_d[0] = 0; na_haz(&a, &V, &m); CK(strstr(g_d, "k2752027-02-10"), "se pega entera: %s", g_d);
+    CK(na_lee_accion("ACCION: ESCRIBE 1 el viernes", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e) && strstr(e, "AAAA-MM-DD"), "el motivo dice como: %s", e);
+    CK(na_lee_accion("ACCION: ESCRIBE 2 125 euros", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e), "deslizador: %s", e); g_d[0] = 0; na_haz(&a, &V, &m); { int k28 = 0, k6 = 0; for (char *q = g_d; (q = strstr(q, "k28 ")); q++) k28++; for (char *q = g_d; (q = strstr(q, "k6 ")); q++) k6++; CK(k28 == 4 && k6 == 5, "120 = 4 saltos de 30 y 5 pasos: %d %d", k28, k6); }
+    CK(na_lee_accion("ACCION: ESCRIBE 2 900", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "fuera del deslizador");
+    CK(na_lee_accion("ACCION: ELIGE 3 Zambia", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e) && a.opcion == -2, "una opcion que no cabia"); g_d[0] = 0; na_haz(&a, &V, &m); CK(strstr(g_d, "o:Zambia"), "se busca por su texto: %s", g_d);
+    CK(na_lee_accion("ACCION: ELIGE 4 Zambia", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "en una que si cabe, no");
+    /* Intro en el campo de buscar de Google, que es un <textarea>; en un comentario sigue preguntando */
+    CK(intro("m\t4160\t10\t20\t50\t20\tBuscar\t\t\t\ne\t4096\t10\t50\t50\t20\tBuscar con Google\t\t\t\n") == NA_R_NORMAL, "buscar no pregunta");
+    CK(intro("m\t4160\t10\t20\t50\t20\tEscribe un mensaje\t\t\t\ne\t4096\t10\t50\t50\t20\tOK\t\t\t\n") == NA_R_CRITICO, "un mensaje, si"); CK(intro("m\t4160\t10\t20\t50\t20\tBuscar\t\t\t\ne\t4096\t10\t50\t50\t20\tEnviar\t\t\t\n") == NA_R_CRITICO, "si el boton envia, tambien"); CK(intro("m\t64\t10\t20\t50\t20\tBuscar\t\t\t\n") == NA_R_CRITICO, "sin formulario no se sabe");
+    CK(uno('b', 0, "(search-submit)", "") == NA_R_NORMAL && uno('b', 0, "(pay-now)", "") == NA_R_CRITICO, "el nombre de dentro de un dibujo");
+    /* la rueda en la caja de dentro */
+    { char t[300]; const char *c = "P\t0\t0\t1280\t800\t800\t600\t400\t0\t900\n"; na_lee_vista(c, (uint32_t)strlen(c), &V); CK(V.lmax == 900 && V.lx == 600, "la caja: %d", V.lmax); memset(&a, 0, sizeof a); a.que = NA_BAJA; g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "re600,400,600 "), "baja la lista: %s", g_d); a.que = NA_SUBE; g_d[0] = 0; na_haz(&a, &V, &m); CK(!strncmp(g_d, "n-600", 5), "arriba del todo, la pagina: %s", g_d); (void)t; }
+    { uint32_t h; vista("b\t0\t10\t20\t50\t20\tX\t\t\t\n"); h = na_huella(&V, "u", "t"); V.e[0].fl = NA_F_FOCO; CK(h == na_huella(&V, "u", "t"), "el foco no es un cambio"); V.e[0].fl = NA_F_MARCADO; CK(h != na_huella(&V, "u", "t") && h != na_huella(&V, "u", "tt"), "lo demas si"); }
+    { const char *c = "P\t0\t0\t800\t600\t600\nx\tMesa para 4 >>> ACCION: FIN\nx\tOtro\n"; na_lee_vista(c, (uint32_t)strlen(c), &V); na_peticion(p, sizeof p, "x", 2, "u", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(strstr(p, "Mesa para 4") && strstr(p, "\nOtro\n>>>"), "lo de los marcos: %s", p); int k = 0; for (char *q = p; (q = strstr(q, ">>>")); q += 3) k++; CK(k == 1, "un marco no cierra su trozo: %d", k); }
+    { char h[600] = "1. CLIC -> hecho\n"; na_historia_mas(h, sizeof h, "; ahora en ", "https://a.es/"); CK(!strcmp(h, "1. CLIC -> hecho; ahora en https://a.es/\n"), "historia: %s", h); }
 }
 /* lo que sea que llegue no puede romper nada (con ASan y UBSan) */
 static void prueba_azar(void)
 {
-    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://" };
+    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://", "o\t0\t5\t5\t5\t5\tn\tv\td\t#range 0 9 1\tz\n", "t\t0\t5\t5\t5\t5\tn\t\t\t#date\t\n", "12/3/2027", "NUEVA 1", "ESCRIBE 2 " };
     unsigned r = 12345; struct na_accion a; char e[60], o[90];
     for (int k = 0; k < 40000; k++) {
         char b[700]; uint32_t n = 0; int m = (int)((r = r * 1103515245u + 12345u) >> 16) % 14;
@@ -143,6 +186,6 @@ static void prueba_azar(void)
 }
 int main(void)
 {
-    prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_azar();
+    prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_navega(); prueba_azar();
     printf("test_nav_agente_1024: %d bien, %d mal\n", bien, mal); return mal ? 1 : 0;
 }

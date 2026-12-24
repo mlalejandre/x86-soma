@@ -221,7 +221,7 @@ if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: l
 if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTOS: lo que se puede pulsar, dicho por el motor
     r = motor("1023_elementos.html", "-q", "-t", "300", "-E"); L = [l.split("\t") for l in r.splitlines() if "\t" in l]; E = {l[6]: l for l in L[1:] if len(l) >= 10}
     di(L and L[0][:5] == ["P", "0", "0", "1280", "800"], "la cabecera con la vista", r)
-    di([l[0] for l in L[1:]] == list("aabbobtcetetkrsmekbbbamb"), "los tipos, en el orden de la pagina", r)
+    di([l[0] for l in L[1:] if l[0] != "x"] == list("aabbobtcetetkrsmekbbbamb"), "los tipos, en el orden de la pagina", r)
     for no in ("sin destino", "Tapado", "no se ve", "tampoco", "Muy abajo", "No se ve"): di(no not in E, "no sale lo que no recibiria un clic: " + no, r)
     di("secreto-1023" not in r and int(E["pw"][1]) & 512, "la contrasena no sale; solo que hay algo escrito", r)
     m = {k: int(E[k][1]) for k in E}
@@ -239,6 +239,15 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
+if not arg or arg[0] in "1090":                             # SOMA_1090_NAVEGA: lo que ve el modelo de una web de viajes y de una tienda
+    r = motor("navega_1090.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {}; [E.setdefault(l[6], []).append(l) for l in F if len(l) == 11]
+    di("Origen" in E and not int(E["Origen"][0][1]) & 8 and int(E["cardNumber"][0][1]) & 8, "origin-card-input no es una tarjeta de pago; cardNumber si", r)
+    di(E["Entrada"][0][9] == "#date" and E["Tope"][0][9] == "#range 0 300 1" and E["Tope"][0][7] == "90" and "(lupa)" in E, "como se rellena una fecha y un deslizador; un dibujo se llama como su id", r)
+    di([l[10] for l in E["10"]] == ["enero 2027", "febrero 2027"] and int(E["10"][1][1]) & 1, "los dias del calendario, con su mes y el elegido marcado", r)
+    di([l[10] for l in E["Comprar"]] == ["Elden Ring 20,90 \u20ac", "Zelda 37,91 \u20ac"], "de que producto es cada boton, sin el precio tachado", r)
+    di(int(F[0][9]) > 500 and "Mesa para 4" in r, "la caja con su propio desplazamiento y lo que se lee en un marco", r)
+    r = subprocess.run([str(MOTOR), B + "navega_1090.html", "-q", "-t", "300", "-G", "x"], input="ACCION: FIN ya\n.\n", capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout
+    di("(antes 69,99 \u20ac) 20,90 \u20ac" in r, "el precio de ahora en un renglon y el tachado, dicho", r)
 if not arg or arg[0] in "1024" or arg[0] in "1027":                             # SOMA_1024_AGENTE: el modelo maneja la pagina (aqui contesta un guion)
     def guion(modo, *resp): return subprocess.run([str(MOTOR), B + "agente_1024.html", "-q", "-t", "300", "-G", "compra una hogaza"], input="".join(x + "\n.\n" for x in resp), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_MODO=modo, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
     ev = lambda r: [l[4:-4] for l in r.splitlines() if l.startswith("===") and "TURNO" not in l]
