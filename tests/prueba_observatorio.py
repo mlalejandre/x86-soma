@@ -24,6 +24,7 @@ ENTORNO = [
     (bytes.fromhex('C927AA000005'), 1, ad(None, None, 0x004C, bytes([2, 0x15]) + bytes(20) + bytes([0xC5])), r(-66)),   # iBeacon
     (bytes.fromhex('4127AA000006'), 1, ad(None, None, 0x004C, b'\x10\x05\x01\x02'), r(-74)),
     (bytes.fromhex('5527AA000007'), 1, ad(None, None, 0x0006, b'\x01\x02'), r(-84)),
+    (bytes.fromhex('6627AA000008'), 1, ad(None, None, 0x004C, b'\x10\x05\x01\x03'), r(-69), ad('iPhone de Prueba')),   # SOMA_1066_OBS_NOMBRES: el nombre, solo si se le pregunta
 ]
 
 def bloque(sal, o):
@@ -34,7 +35,7 @@ def main():
     cap = sys.argv[1] if len(sys.argv) > 1 else None
     sr, dr = os.path.join(RAIZ, 'firmware', 'ibt-12-16.sfi'), os.path.join(RAIZ, 'firmware', 'ibt-12-16.ddc')
     f = Falso(open(sr, 'rb').read(), open(dr, 'rb').read()); f.entorno = ENTORNO; puerto = f.escucha()
-    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'uptime']
+    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'bluetooth observa 6 nombres', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'uptime']
     with tempfile.TemporaryDirectory() as d:
         raw, mon = os.path.join(d, 'serie.txt'), os.path.join(d, 'mon')
         q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x',
@@ -60,13 +61,16 @@ def main():
         except subprocess.TimeoutExpired: q.kill()
         s = leer(); f.vivo = False
     obs = bloque(s, 'bluetooth observa 8'); L = [l for l in obs.splitlines() if l.startswith('  ')]
+    L2 = [l for l in bloque(s, 'bluetooth observa 6 nombres').splitlines() if l.startswith('  ')]
     pruebas = [
-        ('oye a los siete (%d)' % len(L), len(L) == 7),
+        ('oye a los ocho (%d)' % len(L), len(L) == 8),
         ('la pulsera, con su nombre y direccion fija al azar', any('D1:27:AA:00:00:01 aleatoria' in l and 'Pulsera Ana' in l for l in L)),
         ('los cascos, de direccion publica', any('AC:BC:32:00:00:02 fija' in l and 'Cascos' in l for l in L)),
         ('la baliza', any('C9:27:AA:00:00:05' in l and '[baliza]' in l for l in L)),
         ('varias medidas de cada uno', L and all(int(re.search(r'medidas (\d+)', l).group(1)) >= 6 for l in L)),
         ('mientras escucha no pide nada que emita (%s)' % (f.preguntas or 'nada'), not f.preguntas),
+        ('sin preguntar, el que calla su nombre sale sin el', any('66:27:AA:00:00:08' in l and '(sin nombre)' in l for l in L)),
+        ('preguntando (solo si se pide), lo dice', any('66:27:AA:00:00:08' in l and 'iPhone de Prueba' in l for l in L2)),
         ('el Observatorio se abre y saca las dos fotos', len(hechas) == 2),
         ('el sistema sigue vivo', '[CMD] uptime' in s and 'PANIC' not in s and 'WATCHDOG' not in s and 'DANADA' not in s),
     ]

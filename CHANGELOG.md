@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1066_OBS_NOMBRES -->
+### Observatorio: reconocer por el nombre, y el recorrido (1066)
+- Lo que un aparato dice de sí mismo se aprovecha: «iPhone de Marcos» se propone como nombre, y un emisor con dirección rotatoria se reconoce cuando vuelve con otra dirección y el mismo nombre.
+- **Recorrido**: llevando el equipo a varios sitios y diciendo dónde está, cada emisor queda situado en el plano en vez de solo a una distancia.
+- Detalle: `docs/PARCHE_1066_OBS_NOMBRES.md`.
+
 <!-- SOMA_1065_OBS_APP -->
 ### Observatorio: la aplicación (1065)
 - El **Observatorio** ya es una aplicación del escritorio: un radar con lo que se oye alrededor, la lista de emisores, la ocupación de los canales Wi-Fi, un diario de quién entra y sale, y las escenas (guardar cómo está un sitio y ver qué ha cambiado).

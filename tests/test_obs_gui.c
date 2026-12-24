@@ -94,7 +94,7 @@ static void corre(int v)
     g_en_hilo = 0; if (r == 2) g_f_hilo = 0;
 }
 static void oye_wifi(uint8_t id0, uint8_t ult, const char *n, int canal, int a, int b)
-{ if (wq_i == wq_n) wq_i = wq_n = 0; struct obs_wifi_ev *e = &WQ[wq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->bssid[0] = id0; e->bssid[1] = 0x27; e->bssid[4] = id0; e->bssid[5] = ult; e->canal = (uint8_t)canal; e->seg = SEC_WPA2_PSK; e->a = (int8_t)a; e->b = (int8_t)b; snprintf(e->ssid, sizeof e->ssid, "%s", n); }
+{ if (wq_i == wq_n) wq_i = wq_n = 0; struct obs_wifi_ev *e = &WQ[wq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->bssid[0] = id0; e->bssid[1] = 0x27; e->bssid[4] = id0; e->bssid[5] = ult; e->canal = (uint8_t)canal; e->seg = SEC_WPA2_PSK; e->a = (int8_t)a; e->b = (int8_t)b; e->tx = 127; snprintf(e->ssid, sizeof e->ssid, "%s", n); }
 static void oye_bt(uint8_t id0, int alea, const char *n, int db, uint16_t fab)
 { if (bq_i == bq_n) bq_i = bq_n = 0; struct obs_bt_ev *e = &BQ[bq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->addr[0] = id0; e->addr[5] = 9; e->aleatoria = (uint8_t)alea; e->rssi = (int8_t)db; e->tx = 127; e->fab = fab; snprintf(e->nombre, sizeof e->nombre, "%s", n); }
 
@@ -131,6 +131,13 @@ int main(int argc, char **argv)
     pinta(); CHECK(g_s.n_wifi == 3 && g_s.n_bt == 2 && g_s.n_anon == 1 && !g_s.n_conocidos && g_s.mejor24 == 1);
     int im = quien_es("Cosa de Marcos"), ir = quien_es("CASA"); CHECK(im >= 0 && ir >= 0 && quien_es("Apple") >= 0);
     CHECK(fila(ir)->nredes == 2 && fila(ir)->rssi == -48 && fila(ir)->clase == OC_ROUTER && !strcmp(wpa_sec_name(fila(ir)->seg), wpa_sec_name(SEC_WPA2_PSK)));
+    /* SOMA_1066_OBS_NOMBRES: un movil que cambia de direccion pero dice su nombre es siempre el mismo; el que no dice nada, uno nuevo cada vez */
+    for (int s = 0; s < 40; s++) { oye_bt((uint8_t)(0x40 + s / 10), 1, "iPhone de Luc\303\255a", -66, 0x4C); oye_bt((uint8_t)(0x60 + s / 10), 1, "", -70, 0x4C); oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); corre(10); }
+    { int il = quien_es("iPhone de Luc\303\255a"), cuantos = 0; for (int k = 0; k < g_nf; k++) if (!strcmp(g_f[k].titulo, "iPhone de Luc\303\255a")) cuantos++;
+      CHECK(il >= 0 && cuantos == 1 && fila(il)->dir == OBS_D_NOMBRE && fila(il)->clase == OC_MOVIL && fila(il)->n_medidas == 40 && g_s.n_anon >= 2);
+      CHECK(pulsa(Z_EMISOR, il) && pulsa(Z_NOMBRE, 0)); teclea("Luc\303\255a"); obs_gui_key('\n'); foto("1b_por_nombre");
+      for (int s = 0; s < 10; s++) { oye_bt(0x7E, 1, "iPhone de Luc\303\255a", -66, 0x4C); oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); corre(10); }
+      CHECK(quien_es("Luc\303\255a") == il && fila(il)->conocido && fila(il)->n_medidas == 50); CHECK(obs_srv_etiqueta(il, "") == 0); g_sel = -1; }
     /* ponerle nombre, desde la ventana */
     CHECK(pulsa(Z_EMISOR, im) && g_sel == im && pulsa(Z_NOMBRE, 0) && g_edit == 1); tf_set(&g_tf, ""); teclea("M\303\263vil de Marcos"); foto("1_nombre"); obs_gui_key('\n');
     CHECK(!g_edit && !strcmp(fila(im) ? (pinta(), fila(im)->titulo) : "", "M\303\263vil de Marcos") && fila(im)->conocido && fila(im)->clase == OC_MOVIL);
@@ -157,17 +164,26 @@ int main(int argc, char **argv)
     /* la demostracion no toca nada de lo guardado */
     { char *d0 = strdup(busca("/etc/secreto/observatorio/nombres.txt")->d); uint32_t n0;
       vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && g_s.demo && !g_wifi_on && !g_bt_on); n0 = busca("/etc/secreto/observatorio/diario.txt")->n;
-      corre(600); pinta(); CHECK(g_s.n_wifi == 6 && g_s.n_bt == 8 && g_s.n_conocidos >= 5); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
+      corre(600); pinta(); CHECK(g_s.n_wifi == 6 && g_s.n_bt == 9 && g_s.n_anon == 3 && g_s.n_conocidos >= 5 && quien_es("iPhone de Marcos") >= 0); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
       int il = quien_es("Pulsera de Ana"); CHECK(il >= 0 && pulsa(Z_EMISOR, il)); foto("5_ficha");
       for (int k = 0; k < g_nf; k++) if (g_f[k].dir == OBS_D_ROTATORIA) { g_sel = g_f[k].i; break; } foto("6_anonimo"); obs_gui_key(27); CHECK(g_sel == -1);
       CHECK(pulsa(Z_GIRO, 0) && g_s.giro); corre(20); foto("7_giro");
       for (int k = 0; k < 8; k++) { corre(70); pinta(); CHECK(g_s.giro_listo && pulsa(Z_GIRO_SIG, 0)); }
       CHECK(!g_s.giro && g_s.hay_rumbos); { int ii = quien_es("Impresora"), d = fila(ii)->rumbo - 285; if (d < 0) d = -d; CHECK(fila(ii)->rumbo >= 0 && d < 30); g_sel = ii; } for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8_direcciones");
+      /* SOMA_1066_OBS_RECORRIDO: cinco puntos por la casa inventada */
+      g_sel = -1; CHECK(pulsa(Z_REC, 0) && g_s.rec && g_s.rec_n == 1 && !g_s.rec_listo); CHECK(!pulsa(Z_REC_FIN, 0) || g_s.rec);
+      { static const int8_t MOV[4][4] = { { 3, 3, 3, -1 }, { 1, 1, 1, -1 }, { 0, 0, 0, -1 }, { 0, 0, 2, -1 } };   /* derecha 3; frente 3; izquierda 3; izquierda 2 y atras 1 */
+        for (int p = 0; p < 4; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); for (int k = 0; MOV[p][k] >= 0; k++) CHECK(pulsa(Z_REC_MOV, MOV[p][k])); if (p == 1) foto("8b_recorrido"); CHECK(pulsa(Z_REC_MIDE, 0) && g_s.rec_n == p + 2); }
+        CHECK(g_s.rec_p[4].x == -2000 && g_s.rec_p[4].y == 2000 && g_s.rec_vale); corre(110); pinta(); CHECK(pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4);
+        int ii = quien_es("Router del sal\303\263n"); const struct obs_fila *f = fila(ii); CHECK(f && f->situado && f->err_mm <= 2500 && f->calibrado);
+        if (f) { long d = f->x_mm - 2680, e2 = f->y_mm + 120; CHECK(d * d + e2 * e2 < 1500L * 1500L); }   /* esta a 2 m del punto 0, casi al frente: desde el ultimo punto, a la derecha */
+        CHECK(fila(quien_es("Impresora")) && !fila(quien_es("Impresora"))->situado);                      /* a 8 m no se puede saber con puntos tan juntos, y no se inventa */
+        g_sel = ii; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8c_situados"); g_sel = -1; }
       vista(V_LISTA); foto("9_lista"); vista(V_CANALES); g_sel = -1; foto("10_canales"); vista(V_DIARIO); foto("11_diario_demo"); vista(V_ESCENAS); foto("12_escenas_vacio"); vista(V_OPC); foto("13_opciones");
       CHECK(obs_srv_escena_guarda("De mentira") >= 0); CHECK(!busca("/etc/secreto/observatorio/escena_2.txt"));
       CHECK(!strcmp(d0, busca("/etc/secreto/observatorio/nombres.txt")->d) && busca("/etc/secreto/observatorio/diario.txt")->n == n0); free(d0);
       WW = 900; HH = 620; vista(V_RADAR); foto("14_pequena"); WW = 1280; HH = 760;
-      vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && !g_s.demo && g_wifi_on); { struct obs_ficha_esc e[OBS_NESC]; CHECK(obs_srv_escenas(e) == 1); } }
+      vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && !g_s.demo && g_wifi_on && g_bt_on == 1); CHECK(pulsa(Z_OPCION, 5) && g_s.nombres && g_bt_on == 2 && pulsa(Z_OPCION, 5) && g_bt_on == 1); { struct obs_ficha_esc e[OBS_NESC]; CHECK(obs_srv_escenas(e) == 1); } }
     /* pulsar y teclear en cualquier sitio, en todas las vistas y tamanos: nada se rompe (ASan) */
     { uint32_t z = 5; for (int k = 0; k < 3000; k++) { z = z * 1664525u + 1013904223u; if (k % 40 == 0) { WW = 640 + (int)(z >> 8) % 640; HH = 420 + (int)(z >> 5) % 340; } if (k % 7 == 0) vista((int)(z >> 9) % V_N); if (k % 3 == 0) pinta();
         int mx = (int)(z >> 7) % WW, my = (int)(z >> 11) % HH; if (k % 5 == 0) obs_gui_key("\t\033 n1234\n"[(z >> 13) % 9]); else obs_gui_click(mx, my, 0, 0, (uint32_t)WW, (uint32_t)HH); obs_gui_mouse(my, mx, 0, 0, (uint32_t)WW, (uint32_t)HH, (int)(z >> 20) % 3 - 1, 0); if (obs_gui_tick()) corre(1); } }

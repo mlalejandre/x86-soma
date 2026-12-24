@@ -32,7 +32,7 @@ class Falso:
         s.recibido = bytearray(); s.cab = {}; s.mal = []; s.ddc_rec = bytearray(); s.boot_param = None
         s.blanca = set(); s.creando = False; s.perifs = []
         s.lock = threading.RLock(); s.sock = None; s.vivo = True; s.inq_hasta = None; s.le_on = False; s.le_n = 0
-        s.entorno = []; s.le_tipo = 1; s.preguntas = []; s.t0 = time.time()   # SOMA_1064_OBS_BLUETOOTH: lo que se oye con la exploracion pasiva (_oye) y las ordenes que habrian emitido algo mientras tanto
+        s.entorno = []; s.le_tipo = 1; s.le_dup = 1; s.preguntas = []; s.t0 = time.time()   # SOMA_1064_OBS_BLUETOOTH: lo que se oye con la exploracion pasiva (_oye) y las ordenes que habrian emitido algo mientras tanto
         o = 644; s.bootp = None
         while o < len(sfi):
             op, pl = struct.unpack_from('<HB', sfi, o)
@@ -190,14 +190,16 @@ class Falso:
             s._evento(ev(0x07, bytes([st]) + addr + (nombre or b'').ljust(248, b'\0'))); return
         if s.le_on and s.le_tipo == 0 and op in (0x0401, 0x0419, 0x200A, 0x200D, 0x0405): s.preguntas.append(hex(op))
         if op == 0x200B: s.le_tipo = p[0]
+        if op == 0x200C: s.le_dup = p[1] if len(p) > 1 else 1
         if op == 0x200C: s.le_on = p[0] == 1; s.le_n = 0; s._evento(cc(op)); return
         s._evento(cc(op))
     def _con_lock(s, f):
         with s.lock: f()
     def _oye(s):                                  # SOMA_1064_OBS_BLUETOOTH: entorno = [(addr MSB primero, aleatoria, datos, f(segundos) -> dBm o None)]
         t = time.time() - s.t0
-        for addr, alea, ad, f in s.entorno:
+        for addr, alea, ad, f, *rsp in s.entorno:               # rsp: su respuesta de sondeo, que solo da si se le pregunta (exploracion activa)
             db = f(t)
+            if db is not None and rsp and s.le_tipo == 1: s._evento(ev(0x3E, bytes([0x02, 1, 0x04, alea]) + bytes(reversed(addr)) + bytes([len(rsp[0])]) + rsp[0] + struct.pack('b', int(db))))
             if db is not None: s._evento(ev(0x3E, bytes([0x02, 1, 0x00, alea]) + bytes(reversed(addr)) + bytes([len(ad)]) + ad + struct.pack('b', int(db))))
     def _reloj(s):
         while s.vivo:
@@ -217,7 +219,7 @@ class Falso:
                 if s.le_on and s.le_n == 3 and any(per.addr == TECLADO for per in s.perifs):
                     ad = bytes([2, 0x01, 0x06, 11, 0x09]) + b'Teclado K3' + bytes([3, 0x19, 0xC1, 0x03])
                     s._evento(ev(0x3E, bytes([0x02, 1, 0x00, 0x01]) + TECLADO + bytes([len(ad)]) + ad + bytes([0xC0]))); s.le_n += 1
-                if s.le_on and s.le_tipo == 0: s._oye(); continue
+                if s.le_on and s.le_dup == 0: s._oye(); continue   # la exploracion del Observatorio: sin quitar repetidos
                 if s.le_on and s.le_n < 3:
                     if s.le_n == 0:              # raton LE con nombre y apariencia de raton
                         ad = bytes([2, 0x01, 0x06, 9, 0x09]) + b'Raton MX' + bytes([3, 0x19, 0xC2, 0x03])

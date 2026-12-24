@@ -119,7 +119,9 @@ static void t_observatorio(void)
     fisica(-50, -60, 6); entra(f, n, 3); CK(!iwl_obs_lee(&e), "sin Observatorio no se guarda nada");
     iwl_obs_pon(1, 0);
     g_ms = 9000; fisica(-50, -63, 6); entra(f, n, 3);
-    CK(iwl_obs_lee(&e) && e.t_ms == 9000 && e.a == -50 && e.b == -63 && e.canal == 6 && e.bssid[5] == 0x21 && !strcmp(e.ssid, "vecina") && e.seg == SEC_OPEN, "la baliza llega con sus dos antenas");
+    CK(iwl_obs_lee(&e) && e.t_ms == 9000 && e.a == -50 && e.b == -63 && e.canal == 6 && e.bssid[5] == 0x21 && !strcmp(e.ssid, "vecina") && e.seg == SEC_OPEN && e.tx == 127, "la baliza llega con sus dos antenas");
+    { uint8_t g[300]; memcpy(g, f, n); g[n] = 35; g[n + 1] = 2; g[n + 2] = 17; g[n + 3] = 0; fisica(-50, -63, 6); entra(g, n + 4, 3); CK(iwl_obs_lee(&e) && e.tx == 17, "y con la potencia que dice el router (TPC Report)");
+      g[n + 2] = 100; fisica(-50, -63, 6); entra(g, n + 4, 3); CK(iwl_obs_lee(&e) && e.tx == 127, "una potencia imposible no se cree"); }
     CK(!iwl_obs_lee(&e), "una sola vez");
     entra(f, n, 3); CK(!iwl_obs_lee(&e), "sin medida de intensidad no vale");
     fisica(-70, 0, 6); entra(f, n, 3); CK(iwl_obs_lee(&e) && e.a == -70 && e.b == -128, "una antena que no la oye");

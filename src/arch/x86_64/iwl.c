@@ -313,7 +313,7 @@ static struct iwl_bss bss[IWL_MAX_BSS]; static int nbss;
 static volatile int scan_done; static uint8_t scan_status;
 static uint32_t scan_frames, scan_phys, last_phy_chan; static int last_phy_rssi = -128;
 static int last_phy_a = -128, last_phy_b = -128;                         /* SOMA_1063_OBS_WIFI */
-static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b);
+static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b, int tx);
 static void rx_phy(const uint8_t *p, uint32_t plen)
 {
     if (plen >= 60) last_phy_rate = *(const uint32_t *)(p + 56);           /* SOMA_447: rate_n_flags (velocidad de lo recibido) */
@@ -340,13 +340,14 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     uint16_t capab = (uint16_t)(f[24 + 10] | f[24 + 11] << 8), bint = (uint16_t)(f[24 + 8] | f[24 + 9] << 8);
     const uint8_t *ie = f + 36, *end = f + n;
     char ssid[33]; int sl = 0, hidden = 1; uint8_t chan = (uint8_t)last_phy_chan;
-    uint8_t rates[8], nr = 0, xr[8], nx = 0;
+    uint8_t rates[8], nr = 0, xr[8], nx = 0; int tpc = 127;              /* SOMA_1066_OBS_NOMBRES: TPC Report (35): la potencia con que sale esta baliza */
     ssid[0] = 0;
     while (ie + 2 <= end && ie + 2 + ie[1] <= end) {
         uint8_t id = ie[0], l = ie[1]; const uint8_t *d = ie + 2;
         if (id == 0) { sl = l > 32 ? 32 : l; for (int i = 0; i < sl; i++) { ssid[i] = (char)d[i]; if (d[i]) hidden = 0; } ssid[sl] = 0; }
         else if (id == 3 && l >= 1) chan = d[0];
         else if (id == 1) { nr = l > 8 ? 8 : l; for (int i = 0; i < nr; i++) rates[i] = d[i]; }
+        else if (id == 35 && l >= 2 && (int8_t)d[0] >= -10 && (int8_t)d[0] <= 36) tpc = (int8_t)d[0];
         else if (id == 50) { nx = l > 8 ? 8 : l; for (int i = 0; i < nx; i++) xr[i] = d[i]; }
         ie += 2 + l;
     }
@@ -354,7 +355,7 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     int sec = wpa_classify(f + 36, n - 36, (capab & 0x10) != 0, &rsn);  /* SOMA_175C: la misma clasificacion que la Pi */
     if (hidden) { ssid[0] = 0; }
     int k = 0; while (k < nbss && !(bss[k].bssid[0] == bssid[0] && bss[k].bssid[1] == bssid[1] && bss[k].bssid[2] == bssid[2] && bss[k].bssid[3] == bssid[3] && bss[k].bssid[4] == bssid[4] && bss[k].bssid[5] == bssid[5])) k++;
-    if (k == nbss) { if (nbss >= IWL_MAX_BSS) { obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b); return; } nbss++; bss[k].rssi = -128; bss[k].ssid[0] = 0; }
+    if (k == nbss) { if (nbss >= IWL_MAX_BSS) { obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b, tpc); return; } nbss++; bss[k].rssi = -128; bss[k].ssid[0] = 0; }
     for (int i = 0; i < 6; i++) bss[k].bssid[i] = bssid[i];
     if (!hidden || !bss[k].ssid[0]) { for (int i = 0; i <= sl && i < 33; i++) bss[k].ssid[i] = ssid[i]; }
     bss[k].chan = chan; bss[k].sec = (uint8_t)sec; bss[k].capab = capab; bss[k].bi = bint;
@@ -362,7 +363,7 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     bss[k].nrates = nr; for (int i = 0; i < nr; i++) bss[k].rates[i] = rates[i];
     bss[k].nxrates = nx; for (int i = 0; i < nx; i++) bss[k].xrates[i] = xr[i];
     wifi_ht_parse(f + 36, n - 36, &bss[k].ht);                           /* SOMA_447_WIFI_HT: HT, VHT y WMM del AP */
-    obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b);   /* SOMA_1063_OBS_WIFI */
+    obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b, tpc);   /* SOMA_1063_OBS_WIFI */
     last_phy_a = last_phy_b = -128;
     if (last_phy_rssi > bss[k].rssi) bss[k].rssi = (int8_t)last_phy_rssi;
     last_phy_rssi = -128;                                               /* SOMA_175B3: cada trama, su propia medida */

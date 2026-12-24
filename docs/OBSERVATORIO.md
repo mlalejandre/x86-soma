@@ -1,6 +1,6 @@
 # El Observatorio: el mapa de las señales que rodean al equipo
 
-<!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP -->
+<!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP SOMA_1066_OBS_NOMBRES SOMA_1066_OBS_RECORRIDO -->
 
 Una aplicación que escucha el Wi-Fi y el Bluetooth de alrededor y enseña qué aparatos hay, a qué distancia están, quién llega y
 quién se va. Se abre desde Inicio («Observatorio») o con `red observatorio`; `red observatorio demo` abre una casa inventada.
@@ -14,15 +14,27 @@ quién se va. Se abre desde Inicio («Observatorio») o con `red observatorio`; 
 - Lo demás del equipo sigue igual: si está conectado a una red o tiene un ratón Bluetooth vinculado, eso sí emite.
 - **Dónde se guarda:** `/etc/secreto/observatorio/` (nombres, diario, escenas). Los agentes de SOMA no leen esa carpeta y no se exporta.
 
+## Reconocer por el nombre
+
+Muchos Bluetooth cambian de dirección cada pocos minutos, pero algunos dicen su nombre («iPhone de Marcos», unos auriculares, una
+pulsera). A esos se les reconoce por el nombre: son un solo emisor aunque cambien de dirección, con su historial, su nombre puesto
+y sus apuntes en el diario. Dos aparatos con el mismo nombre se verán como uno.
+
+- Solo se usa lo que el aparato dice de sí mismo. A los que no dicen nada no se les sigue: no se usan las técnicas que deshacen el
+  cambio de dirección a partir de otros datos del anuncio.
+- Muchos aparatos solo dan el nombre en la respuesta de sondeo, que hay que pedir. **Opciones > Preguntar su nombre a los Bluetooth**
+  lo hace (exploración activa). Viene apagado: con él puesto, el equipo emite una pregunta a cada aparato y deja de ser solo oyente.
+
 ## Qué se puede medir y qué no
 
 | | |
 |---|---|
-| Distancia | Se calcula con la intensidad. En interior, el error normal es del 50 al 100 %: por eso siempre sale su margen. Calibrar un emisor (decir a qué distancia está) lo mejora |
+| Distancia | Se calcula con la intensidad (mediana de tres medidas y filtro de Kalman). Si el router dice con qué potencia emite (TPC Report), se usa. En interior, el error normal es del 50 al 100 %: por eso siempre sale su margen. Calibrar un emisor (decir a qué distancia está) lo mejora |
 | Dirección | Un solo receptor no la sabe. Hasta medirla, el ángulo del radar no significa nada, y la ventana lo dice |
 | Giro guiado | Se gira con el portátil en 8 pasos. El cuerpo tapa lo que queda detrás, y de comparar las 8 medidas sale la dirección aproximada. Si no está claro, no se inventa: queda con un «?» |
 | Movimiento | Mira cuánto se agita la señal del propio router. Dice que algo se mueve, no qué ni dónde. Experimental |
-| Móviles | Por Wi-Fi solo se oyen los routers. Por Bluetooth, los móviles cambian de dirección cada pocos minutos para que no los sigan: salen como «Anónimos» y un nombre puesto a uno se pierde. No se intenta averiguar quién es quién |
+| Recorrido | Se mide desde 3 puntos o más (mejor 5), diciendo cuántos metros se ha movido uno y sin girarse. Para cada emisor se busca el sitio que mejor explica lo oído desde todos, ajustando a la vez su potencia, que no se conoce. Sale su posición con su margen; si el margen es mayor que la distancia, no se sitúa. En la simulación, con 4 dB de sombra por camino, el error medio es de 1,5 m para lo que está a menos de 10 m; cuanto más separados los puntos, mejor |
+| Móviles | Por Wi-Fi solo se oyen los routers. Por Bluetooth, casi todos cambian de dirección; los que además no dicen su nombre salen como «Anónimos» y un nombre puesto a uno se pierde |
 
 Con lo que va bien ponerle nombre es con lo de dirección fija: routers, televisores, altavoces, muchos auriculares, pulseras y balizas.
 
@@ -60,9 +72,11 @@ para la exploración, que sigue sola al acabar.
 3. `bluetooth enciende` y `bluetooth observa 20`.
 4. Abrir el Observatorio, calibrar el router a 1 o 2 m y comprobar la distancia a otras.
 5. Hacer el giro guiado con el router en un sitio conocido.
+6. Hacer un recorrido de 5 puntos separados 2 o 3 m y comparar la posición del router con la de verdad.
+7. `bluetooth observa 20` y `bluetooth observa 20 nombres`: cuántos dicen su nombre de cada manera.
 
 ## Qué falta
 
-- Medir desde varios puntos de la casa para situar en 2D y 3D (el cálculo ya guarda desde qué punto se tomó cada medida).
+- El recorrido en 3D (medir a otra altura) y guardar el plano con las escenas.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.

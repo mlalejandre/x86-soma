@@ -116,7 +116,7 @@ static void lee_ad(struct bt_disp *d, const uint8_t *p, uint32_t n)
  * preguntar (Inquiry), y aqui no se pregunta nada. */
 #define OB_TAB 256
 static struct ob_ent { uint8_t usado; struct bt_obs_ev e; int32_t suma; uint64_t t; } g_ob[OB_TAB];
-static int g_ob_quiere, g_ob_on; static uint64_t g_ob_t;
+static int g_ob_quiere, g_ob_on; static uint64_t g_ob_t;      /* g_ob_quiere: 0 no, 1 solo escuchar, 2 preguntando ademas el nombre (SOMA_1066_OBS_NOMBRES) */
 static void ob_manda(struct ob_ent *o)
 {
     uint32_t h = C->ob_cab, q = C->ob_cola;
@@ -689,9 +689,11 @@ static void ob_mantiene(void)
     if (!g_ob_quiere) { ob_para(); return; }
     if (g_ob_on || C->estado != BT_E_LISTO || ahora() - g_ob_t < 2000) return;
     g_ob_t = ahora();
-    static const uint8_t par[7] = { 0x00, 0xA0, 0x00, 0x60, 0x00, 0x00, 0x00 };   /* pasiva; 60 ms de cada 100, y el resto para el Wi-Fi y el sonido */
+    /* pasiva; 60 ms de cada 100, y el resto para el Wi-Fi y el sonido. SOMA_1066_OBS_NOMBRES: solo si la persona lo pide, activa: a cada
+     * aparato que se anuncia se le pide su respuesta de sondeo, donde suele ir el nombre. Eso si emite */
+    uint8_t par[7] = { (uint8_t)(g_ob_quiere == 2 ? 0x01 : 0x00), 0xA0, 0x00, 0x60, 0x00, 0x00, 0x00 };
     static const uint8_t on[2] = { 0x01, 0x00 };                    /* con repetidos: cada anuncio es una medida */
-    if (orden(0x200B, par, 7, 0, 0) == 0 && orden(0x200C, on, 2, 0, 0) == 0) { g_ob_on = 1; C->ob_on = 1; }
+    if (orden(0x200B, par, 7, 0, 0) == 0 && orden(0x200C, on, 2, 0, 0) == 0) { g_ob_on = 1; C->ob_on = (uint32_t)g_ob_quiere; }
 }
 static void cancela_creacion(void)
 {
@@ -903,7 +905,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         else if (cmd == BT_C_EMPAREJA && C->estado == BT_E_LISTO) empareja(arg);
         else if (cmd == BT_C_OLVIDA && C->estado == BT_E_LISTO) olvida(arg);
         else if (cmd == BT_C_CONECTA && C->estado == BT_E_LISTO) cl_conecta_vinc(arg);   /* SOMA_608 */
-        else if (cmd == BT_C_OBSERVA) { g_ob_quiere = arg != 0; g_ob_t = 0; if (g_ob_quiere) memset(g_ob, 0, sizeof g_ob); ob_mantiene(); }   /* SOMA_1064_OBS_BLUETOOTH */
+        else if (cmd == BT_C_OBSERVA) { int q = arg > 2 ? 1 : (int)arg; if (q != g_ob_quiere) { ob_para(); if (q && !g_ob_quiere) memset(g_ob, 0, sizeof g_ob); } g_ob_quiere = q; g_ob_t = 0; ob_mantiene(); }   /* SOMA_1064_OBS_BLUETOOTH */
         BAR(); C->hecho = s;
     }
 }

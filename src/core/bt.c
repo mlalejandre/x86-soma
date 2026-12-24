@@ -474,7 +474,7 @@ void bt_obs_estado(struct obs_bt_estado *o)
 {
     struct bt_ctl *C = g_ctl;
     o->presente = bt_usb_presente(0, 0); o->encendido = bt_encendido();
-    o->escucha = o->encendido && C && C->ob_on; o->anuncios = o->encendido && C ? C->ob_anuncios : 0; o->perdidas = g_ob_perd + (o->encendido && C ? C->ob_perdidas : 0);
+    o->escucha = o->encendido && C ? (int)(C->ob_on > 2 ? 1 : C->ob_on) : 0; o->anuncios = o->encendido && C ? C->ob_anuncios : 0; o->perdidas = g_ob_perd + (o->encendido && C ? C->ob_perdidas : 0);
 }
 
 static void hilo(void *arg)
@@ -767,10 +767,12 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
         uint32_t seg = 0; while (*a >= '0' && *a <= '9' && seg < 1000) seg = seg * 10 + (uint32_t)(*a++ - '0');
         if (seg < 3) seg = 10;
         if (seg > 120) seg = 120;
+        while (*a == ' ') a++;
+        int nombres = empieza(a, "nombres");                          /* SOMA_1066_OBS_NOMBRES: "bluetooth observa 10 nombres" */
         if (!bt_encendido()) { put(o, cap, &p, "bluetooth: apagado (bluetooth enciende)\n"); return 1; }
         if (g_ob_quiere) { put(o, cap, &p, "bluetooth: el Observatorio ya esta escuchando\n"); return 1; }
         static struct { struct obs_bt_ev e; uint32_t n; } v[40]; uint32_t nv = 0;
-        bt_obs_pon(1); bt_obs_mantiene();
+        bt_obs_pon(nombres ? 2 : 1); bt_obs_mantiene();
         uint64_t t0 = timer_get_uptime_ms(); struct obs_bt_ev e;
         while (timer_get_uptime_ms() - t0 < seg * 1000u) {
             while (bt_obs_lee(&e)) {
@@ -781,7 +783,7 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
             thread_sleep(50); bt_obs_mantiene();
         }
         struct obs_bt_estado es; bt_obs_estado(&es); bt_obs_pon(0); bt_obs_mantiene();
-        put(o, cap, &p, "escucha pasiva: "); putn(o, cap, &p, nv); put(o, cap, &p, " emisores, "); putn(o, cap, &p, es.anuncios); put(o, cap, &p, es.escucha ? " anuncios\n" : " anuncios (la exploracion no llego a empezar)\n");
+        put(o, cap, &p, nombres ? "escucha preguntando nombres: " : "escucha pasiva: "); putn(o, cap, &p, nv); put(o, cap, &p, " emisores, "); putn(o, cap, &p, es.anuncios); put(o, cap, &p, es.escucha ? " anuncios\n" : " anuncios (la exploracion no llego a empezar)\n");
         for (uint32_t k = 0; k < nv; k++) {
             put(o, cap, &p, "  "); for (int i = 0; i < 6; i++) { hex2(o, cap, &p, v[k].e.addr[i]); if (i < 5) put(o, cap, &p, ":"); }
             put(o, cap, &p, v[k].e.aleatoria ? " aleatoria " : " fija      "); putn(o, cap, &p, v[k].e.rssi); put(o, cap, &p, " dBm  medidas "); putn(o, cap, &p, v[k].n);

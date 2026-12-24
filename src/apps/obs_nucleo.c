@@ -147,7 +147,10 @@ static void agrupa(struct obs *o)
 static int32_t p0_de(const struct obs *o, const struct obs_emisor *e)
 {
     const struct obs_conf *c = &o->conf;
-    if (e->tipo == OBS_T_WIFI) return e->mhz >= 4000 ? c->p0_wifi5_q8 : c->p0_wifi24_q8;
+    if (e->tipo == OBS_T_WIFI) {                                        /* SOMA_1066_OBS_NOMBRES: si el router dice con que potencia emite (lo normal son 20 dBm), se usa */
+        int32_t p = e->mhz >= 4000 ? c->p0_wifi5_q8 : c->p0_wifi24_q8;
+        return e->tx != OBS_TX_NO ? p + (acota(e->tx, 0, 30) - 20) * 256 : p;
+    }
     if (e->tipo == OBS_T_BT_LE) return e->tx != OBS_TX_NO ? (int32_t)e->tx * 256 + c->le_tx_a_p0_q8 : c->p0_le_q8;
     return c->p0_bt_q8;
 }
@@ -203,7 +206,7 @@ int obs_mide(struct obs *o, const struct obs_medida *m)
     int8_t r = m->rssi;
     if (m->rssi2 != OBS_SIN_DATO && m->rssi2 > r) r = m->rssi2;
     static const uint8_t cero[6] = { 0, 0, 0, 0, 0, 0 };
-    if (m->tipo < OBS_T_WIFI || m->tipo > OBS_T_BT_LE || m->dir > OBS_D_ROTATORIA || r < -120 || r > 20 || id_igual(m->id, cero)) {
+    if (m->tipo < OBS_T_WIFI || m->tipo > OBS_T_BT_LE || m->dir > OBS_D_NOMBRE || r < -120 || r > 20 || id_igual(m->id, cero)) {
         o->descartadas++; return -1;
     }
     o->medidas++;
@@ -219,10 +222,16 @@ int obs_mide(struct obs *o, const struct obs_medida *m)
         for (int k = 0; k < 6; k++) e->id[k] = m->id[k];
         e->primera_ms = m->t_ms; e->tx = OBS_TX_NO; e->fab = OBS_FAB_NO; e->rumbo = -1;
         e->rssi_min = e->rssi_max = r;
+        for (int k = 0; k < OBS_MAX_PUNTOS; k++) { o->rec_suma[i][k] = 0; o->rec_n[i][k] = 0; }
     }
+    if (o->rec_n[i][o->punto] < 0xFFFF) { o->rec_suma[i][o->punto] += r; o->rec_n[i][o->punto]++; }   /* SOMA_1066_OBS_RECORRIDO */
     const struct obs_conf *c = &o->conf;
-    int32_t z = (int32_t)r * 256;
     uint64_t dt = (!nuevo && m->t_ms > e->ultima_ms) ? m->t_ms - e->ultima_ms : 0;
+    int med = r;                                                        /* SOMA_1066_OBS_NOMBRES: la mediana de las tres ultimas */
+    if (nuevo || e->estado == OBS_E_PERDIDO || dt > 15000) e->u3n = 0;
+    if (e->u3n >= 2) { int a = e->u3[0], b = e->u3[1], lo = a < b ? a : b, hi = a < b ? b : a; med = r < lo ? lo : r > hi ? hi : r; }
+    e->u3[1] = e->u3[0]; e->u3[0] = r; if (e->u3n < 2) e->u3n++;
+    int32_t z = (int32_t)med * 256;
     if (dt > 60000) dt = 60000;
 
     e->dir = m->dir;
@@ -318,7 +327,7 @@ uint32_t obs_traza_pon(const struct obs_medida *m, char *o, uint32_t cap)
     static const char hex[] = "0123456789abcdef";
     uint32_t p = 0; int ok = cap > 0;
     char t = m->tipo == OBS_T_WIFI ? 'W' : m->tipo == OBS_T_BT_CLASICO ? 'C' : m->tipo == OBS_T_BT_LE ? 'L' : 0;
-    char d = m->dir == OBS_D_PUBLICA ? 'p' : m->dir == OBS_D_ALEATORIA_FIJA ? 'f' : m->dir == OBS_D_ROTATORIA ? 'r' : 0;
+    char d = m->dir == OBS_D_PUBLICA ? 'p' : m->dir == OBS_D_ALEATORIA_FIJA ? 'f' : m->dir == OBS_D_ROTATORIA ? 'r' : m->dir == OBS_D_NOMBRE ? 'n' : 0;
     if (!ok || !t || !d) return 0;
     ok = ok && pon_c(o, cap, &p, 'M') && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, m->t_ms) && pon_c(o, cap, &p, ' ') && pon_c(o, cap, &p, t) && pon_c(o, cap, &p, ' ');
     for (int i = 0; ok && i < 6; i++) {
@@ -387,7 +396,7 @@ int obs_traza_lee(const char *s, uint32_t n, struct obs_medida *m)
     for (int i = 0; i < 6; i++) { if (!lee_hex(&l, &m->id[i])) return 0; if (i < 5 && !lee_c(&l, ':')) return 0; }
     if (!lee_c(&l, ' ') || l.p >= l.n) return 0;
     char d = l.s[l.p++];
-    if (d == 'p') m->dir = OBS_D_PUBLICA; else if (d == 'f') m->dir = OBS_D_ALEATORIA_FIJA; else if (d == 'r') m->dir = OBS_D_ROTATORIA; else return 0;
+    if (d == 'p') m->dir = OBS_D_PUBLICA; else if (d == 'f') m->dir = OBS_D_ALEATORIA_FIJA; else if (d == 'r') m->dir = OBS_D_ROTATORIA; else if (d == 'n') m->dir = OBS_D_NOMBRE; else return 0;
     if (!lee_c(&l, ' ') || !lee_i(&l, -128, 127, &v)) return 0;
     m->rssi = (int8_t)v;
     if (!lee_c(&l, ' ') || !lee_i(&l, -128, 127, &v)) return 0;
@@ -709,4 +718,129 @@ int obs_escena_lee(const char *t, uint32_t n, struct obs_escena *s)
         p = fin + 1;
     }
     return cab;
+}
+
+/* ---------------------------------------------------------------- SOMA_1066_OBS_NOMBRES: la identidad por el nombre */
+void obs_id_de_nombre(const char *n, uint8_t id[6])
+{
+    uint64_t h = 1469598103934665603ull;
+    for (; n && *n; n++) { h ^= (uint8_t)*n; h *= 1099511628211ull; }
+    h ^= h >> 29;
+    for (int k = 0; k < 6; k++) id[k] = (uint8_t)(h >> (8 * k));
+    id[0] |= 0x02;                                                      /* nunca a cero, y con la marca de direccion inventada */
+}
+
+/* ---------------------------------------------------------------- SOMA_1066_OBS_RECORRIDO: situar desde varios puntos */
+static int32_t lg2_q8(uint32_t v)                                       /* log2 con 8 bits de fraccion (error < 0,01) */
+{
+    if (!v) v = 1;
+    int e = 0; while (v >> (e + 1)) e++;
+    uint32_t f = e >= 8 ? v >> (e - 8) : v << (8 - e); int x = (int)(f & 255);
+    return e * 256 + x + ((x * (256 - x) * 88) >> 16);
+}
+int32_t obs_perdida_q8(uint32_t d, int32_t n_q8) { return (int32_t)div_suelo((int64_t)n_q8 * (lg2_q8(d) - lg2_q8(1000)) * 49321, 1 << 22); }   /* 10 n log10(d / 1 m) */
+int obs_rumbo(int32_t x, int32_t y)
+{
+    int64_t ax = x < 0 ? -(int64_t)x : x, ay = y < 0 ? -(int64_t)y : y; if (!ax && !ay) return 0;
+    int64_t mn = ax < ay ? ax : ay, mx = ax < ay ? ay : ax, t = (mn << 12) / mx;
+    int a = (int)((t * (634 * 4096 - ((125 * t * t) >> 12))) >> 24);      /* 0..512 = 0..45 grados */
+    a = a * 45 / 512;
+    if (ax > ay) a = 90 - a;
+    if (y < 0) a = 180 - a;
+    if (x < 0) a = 360 - a;
+    return a % 360;
+}
+void obs_puntos_borra(struct obs *o)
+{
+    o->n_puntos = 1; o->punto = 0; pon0(&o->puntos[0], sizeof o->puntos[0]);
+    pon0(o->rec_suma, sizeof o->rec_suma); pon0(o->rec_n, sizeof o->rec_n);
+    for (uint32_t i = 0; i < o->n; i++) { o->e[i].pos_ok = 0; o->e[i].pos_n = 0; }
+}
+/* lo que se separan del segmento mas largo los puntos marcados en usa (mm): 0 = en linea */
+static uint32_t anchura(const struct obs *o, const uint8_t *usa)
+{
+    int a = -1, b = -1; int64_t top = -1;
+    for (int i = 0; i < o->n_puntos; i++) for (int j = i + 1; j < o->n_puntos; j++) {
+        if (!usa[i] || !usa[j]) continue;
+        int64_t dx = o->puntos[j].x_mm - o->puntos[i].x_mm, dy = o->puntos[j].y_mm - o->puntos[i].y_mm, d = dx * dx + dy * dy;
+        if (d > top) { top = d; a = i; b = j; }
+    }
+    if (a < 0 || top <= 0) return 0;
+    int64_t dx = o->puntos[b].x_mm - o->puntos[a].x_mm, dy = o->puntos[b].y_mm - o->puntos[a].y_mm, l = raiz((uint64_t)top), w = 0;
+    for (int k = 0; k < o->n_puntos; k++) {
+        if (!usa[k]) continue;
+        int64_t c = dx * (o->puntos[k].y_mm - o->puntos[a].y_mm) - dy * (o->puntos[k].x_mm - o->puntos[a].x_mm); if (c < 0) c = -c;
+        if (c / l > w) w = c / l;
+    }
+    return (uint32_t)w;
+}
+int obs_puntos_valen(const struct obs *o)
+{
+    uint8_t usa[OBS_MAX_PUNTOS]; int n = 0;
+    for (int k = 0; k < OBS_MAX_PUNTOS; k++) {
+        usa[k] = 0; if (k >= o->n_puntos) continue;
+        for (uint32_t i = 0; i < o->n && !usa[k]; i++) if (o->rec_n[i][k] >= 3) usa[k] = 1;
+        n += usa[k];
+    }
+    return n >= 3 && anchura(o, usa) >= 800;
+}
+struct sit { int32_t px[OBS_MAX_PUNTOS], py[OBS_MAX_PUNTOS], m[OBS_MAX_PUNTOS]; int np; int32_t n_q8, p0; };
+/* lo mal que explica ese sitio lo oido (dB al cuadrado, q16). c: la intensidad a 1 m que mejor cuadra alli. La que se suponia
+ * cuenta como un cuarto de medida: asi con 3 puntos no se queda sin sujecion, y con muchos casi no pesa */
+static int64_t coste(const struct sit *s, int32_t x, int32_t y, int32_t *c_out)
+{
+    int64_t r[OBS_MAX_PUNTOS], suma = 0, cst = 0;
+    for (int k = 0; k < s->np; k++) {
+        int64_t dx = x - s->px[k], dy = y - s->py[k]; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d < 300) d = 300;
+        r[k] = s->m[k] + obs_perdida_q8(d, s->n_q8); suma += r[k];
+    }
+    int64_t c = div_suelo(4 * suma + s->p0, 4 * s->np + 1);
+    for (int k = 0; k < s->np; k++) cst += (r[k] - c) * (r[k] - c);
+    cst += (c - s->p0) * (c - s->p0) / 4;
+    if (c_out) *c_out = (int32_t)c;
+    return cst;
+}
+uint32_t obs_situa(struct obs *o)
+{
+    uint32_t bien = 0;
+    for (uint32_t i = 0; i < o->n; i++) {
+        struct obs_emisor *e = &o->e[i]; struct sit s; uint8_t usa[OBS_MAX_PUNTOS]; int64_t cx = 0, cy = 0;
+        e->pos_ok = 0; e->pos_n = 0;
+        if (e->estado == OBS_E_LIBRE) continue;
+        s.np = 0; s.n_q8 = o->conf.n_q8; s.p0 = e->calibrado == 1 ? e->p0_q8 : p0_de(o, e);
+        for (int k = 0; k < OBS_MAX_PUNTOS; k++) {
+            usa[k] = k < o->n_puntos && o->rec_n[i][k] >= 3; if (!usa[k]) continue;
+            s.px[s.np] = o->puntos[k].x_mm; s.py[s.np] = o->puntos[k].y_mm; s.m[s.np] = (int32_t)((int64_t)o->rec_suma[i][k] * 256 / o->rec_n[i][k]);
+            cx += s.px[s.np]; cy += s.py[s.np]; s.np++;
+        }
+        e->pos_n = (uint8_t)s.np;
+        if (s.np < 3 || anchura(o, usa) < 800) continue;
+        cx /= s.np; cy /= s.np;
+        /* de lejos a cerca: cada 2 m en 80 m de lado, cada 50 cm, cada 12 cm */
+        int32_t bx = (int32_t)cx, by = (int32_t)cy, c0 = 0; int64_t mejor = -1;
+        static const int32_t PASO[3] = { 2000, 500, 125 }, MEDIO[3] = { 40000, 3000, 750 };
+        for (int niv = 0; niv < 3; niv++) {
+            int32_t ox = bx, oy = by;
+            for (int32_t y = oy - MEDIO[niv]; y <= oy + MEDIO[niv]; y += PASO[niv]) for (int32_t x = ox - MEDIO[niv]; x <= ox + MEDIO[niv]; x += PASO[niv]) {
+                int32_t c; int64_t q = coste(&s, x, y, &c);
+                if (mejor < 0 || q < mejor) { mejor = q; bx = x; by = y; c0 = c; }
+            }
+        }
+        /* el margen: hasta donde hay sitios que lo explican casi igual de bien (2,5 dB de desajuste por punto) */
+        int64_t tope = mejor + (int64_t)s.np * 400000; uint32_t err = 0;
+        for (int32_t y = (int32_t)cy - 40000; y <= (int32_t)cy + 40000; y += 2000) for (int32_t x = (int32_t)cx - 40000; x <= (int32_t)cx + 40000; x += 2000) {
+            if (coste(&s, x, y, 0) > tope) continue;
+            int64_t dx = x - bx, dy = y - by; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d > err) err = d;
+        }
+        for (int32_t y = by - 3000; y <= by + 3000; y += 500) for (int32_t x = bx - 3000; x <= bx + 3000; x += 500) {
+            if (coste(&s, x, y, 0) > tope) continue;
+            int64_t dx = x - bx, dy = y - by; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d > err) err = d;
+        }
+        if (err < 500) err = 500;
+        int64_t dx = bx - cx, dy = by - cy; uint32_t lejos = raiz((uint64_t)(dx * dx + dy * dy));
+        e->pos_x = bx; e->pos_y = by; e->pos_err_mm = err; if (lejos > 38000 || err > (lejos > 4000 ? lejos : 4000)) continue;
+        e->pos_x = bx; e->pos_y = by; e->pos_err_mm = err; e->pos_ok = 1; bien++;
+        if (s.np >= 4 && e->calibrado != 1) { e->p0_q8 = c0; e->calibrado = 2; distancias(o, e); }
+    }
+    return bien;
 }

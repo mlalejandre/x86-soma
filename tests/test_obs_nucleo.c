@@ -182,7 +182,7 @@ int main(void)
         char *p = malloc(len ? len : 1);                                  /* justo: ASan ve cualquier lectura de mas */
         if (k % 2) { memcpy(p, l, len); for (int c = 0; c < 1 + (int)(azar() % 3); c++) p[azar() % len] = (char)azar(); }
         else for (uint32_t c = 0; c < len; c++) p[c] = (char)azar();
-        if (obs_traza_lee(p, len, &r)) { buenas++; if (r.tipo < 1 || r.tipo > 3 || r.dir > 2 || r.nombre[OBS_NOMBRE - 1]) { fallos++; printf("FALLA: medida imposible leida\n"); } obs_mide(&o, &r); }
+        if (obs_traza_lee(p, len, &r)) { buenas++; if (r.tipo < 1 || r.tipo > 3 || r.dir > 3 || r.nombre[OBS_NOMBRE - 1]) { fallos++; printf("FALLA: medida imposible leida\n"); } obs_mide(&o, &r); }
         free(p);
       }
       OK(buenas > 1000, "de las estropeadas, algunas siguen valiendo (%d)", buenas);
@@ -285,6 +285,45 @@ int main(void)
       OK(obs_escena_compara(&o, &s, c, 2, &par) == 2, "como mucho los que caben");
       OK(!obs_escena_lee("X W 10:22:33:44:55:01 -50 1000 a\n", 33, &s2) && !obs_escena_lee("", 0, &s2), "sin cabecera no vale");
       for (int k = 0; k < 60000; k++) { uint32_t len = k % 3 ? n : azar() % n; char *q = malloc(len ? len : 1); memcpy(q, txt, len); for (int z = 0; z < 3 && len; z++) q[azar() % len] = (char)azar(); obs_escena_lee(q, len, &s2); if (s2.n > OBS_ESC_MAX) fallos++; free(q); } }
+
+    /* 20. SOMA_1066_OBS_NOMBRES: la identidad por el nombre, la mediana y la potencia que dice el router */
+    { uint8_t a[6], b[6], c[6]; obs_id_de_nombre("iPhone de Marcos", a); obs_id_de_nombre("iPhone de Marcos", b); obs_id_de_nombre("iPhone de Marta", c);
+      OK(!memcmp(a, b, 6) && memcmp(a, c, 6) && (a[0] & 2), "mismo nombre, misma identidad");
+      obs_inicia(&o, 0); struct obs_medida m = med(0, OBS_T_BT_LE, 1, -60, 0, "iPhone de Marcos"), r; m.dir = OBS_D_NOMBRE; memcpy(m.id, a, 6);
+      char l[160]; uint32_t n = obs_traza_pon(&m, l, sizeof l); OK(n && strstr(l, " n -60 ") && obs_traza_lee(l, n, &r) && r.dir == OBS_D_NOMBRE, "se graba: %s", l);
+      for (int k = 0; k < 40; k++) { m.t_ms = (uint64_t)k * 1000; m.rssi = (int8_t)(k % 9 == 4 ? -85 : -60); obs_mide(&o, &m); }   /* un pico suelto de 25 dB cada 9 medidas */
+      OK(o.e[0].rssi_q8 == -60 * 256 && o.e[0].rssi_min == -85 && o.e[0].dir == OBS_D_NOMBRE, "los picos sueltos no mueven el nivel (%d)", o.e[0].rssi_q8);
+      for (int k = 40; k < 60; k++) { m.t_ms = (uint64_t)k * 1000; m.rssi = -75; obs_mide(&o, &m); }
+      OK(o.e[0].rssi_q8 < -72 * 256, "un cambio de verdad si (%d)", o.e[0].rssi_q8);
+      m = med(0, OBS_T_WIFI, 2, -50, 2437, "R"); m.tx = 14; int i = obs_mide(&o, &m); OK(o.e[i].p0_q8 == o.conf.p0_wifi24_q8 - 6 * 256, "router que dice emitir con 14 dBm");
+      m = med(0, OBS_T_WIFI, 3, -50, 2437, "R"); m.tx = 90; i = obs_mide(&o, &m); OK(o.e[i].p0_q8 == o.conf.p0_wifi24_q8 + 10 * 256, "una potencia absurda se acota"); }
+
+    /* 21. SOMA_1066_OBS_RECORRIDO: una casa con emisores en sitios conocidos y potencias que no se saben; se mide desde cinco puntos */
+    { OK(obs_rumbo(0, 1000) == 0 && obs_rumbo(1000, 0) == 90 && obs_rumbo(0, -5) == 180 && obs_rumbo(-7, 0) == 270 && abs(obs_rumbo(1000, 1000) - 45) <= 1 && abs(obs_rumbo(-1000, 1732) - 330) <= 1, "rumbos");
+      OK(obs_perdida_q8(1000, 768) == 0 && abs(obs_perdida_q8(10000, 768) - 30 * 256) < 40 && abs(obs_perdida_q8(500, 512) + 6 * 256 + 5) < 40, "perdida con la distancia: %d %d", obs_perdida_q8(10000, 768), obs_perdida_q8(500, 512));
+      static const struct { double x, y, pot; } E[] = { { 4, 3, 0 }, { -3, 5, 7 }, { 6, -2, -8 }, { -5, -4, 4 }, { 1.5, 7, -5 }, { 8, 6, 9 }, { 0.5, -3, 2 }, { 30, 25, 0 } };
+      static const double P[5][2] = { { 0, 0 }, { 3, 0 }, { 3, 3 }, { 0, 3 }, { -2, 1.5 } };
+      double peor = 0, suma = 0; int situados = 0, dentro = 0;
+      for (int ronda = 0; ronda < 6; ronda++) {
+        obs_inicia(&o, 0); uint64_t tt = 0; double sombra[8][5]; for (int q = 0; q < 8; q++) for (int p = 0; p < 5; p++) sombra[q][p] = ruido(3);   /* cada camino, con su obstaculo: no se promedia */
+        for (int p = 0; p < 5; p++) { if (p) OK(obs_punto_pon(&o, (int32_t)(P[p][0] * 1000), (int32_t)(P[p][1] * 1000), 0, "") == p, "punto");
+            if (p == 2) OK(!obs_puntos_valen(&o), "con dos puntos aun no"); 
+            for (int k = 0; k < 25; k++, tt += 400) for (int q = 0; q < 8; q++) { double d = hypot(E[q].x - P[p][0], E[q].y - P[p][1]);
+                struct obs_medida m = med(tt, OBS_T_BT_LE, (uint8_t)(q + 1), (int)lround(-59 + E[q].pot - 30 * log10(d) + ruido(4) + sombra[q][p]), 0, ""); obs_mide(&o, &m); } }
+        OK(obs_puntos_valen(&o), "cinco puntos valen");
+        uint32_t nb = obs_situa(&o); OK(nb >= 2, "situados: %u", nb);
+        for (int q = 0; q < 7; q++) { const struct obs_emisor *e = &o.e[q]; if (!e->pos_ok) continue;
+            double err = hypot(e->pos_x / 1000.0 - E[q].x, e->pos_y / 1000.0 - E[q].y), lejos = hypot(E[q].x - 0.8, E[q].y - 1.5);
+            situados++; suma += err; if (err / lejos > peor) peor = err / lejos; if (err * 1000 <= e->pos_err_mm) dentro++;
+            OK(e->pos_n == 5 && e->calibrado == 2 && abs(e->p0_q8 - (int)((-59 + E[q].pot) * 256)) < 10 * 256, "y su potencia sale sola: %d frente a %d", e->p0_q8 / 256, (int)(-59 + E[q].pot)); }
+        OK(!o.e[7].pos_ok, "el que esta a 40 m no se situa (podria estar en cualquier sitio)");
+      }
+      OK(situados >= 20 && suma / situados < 1.8 && peor < 0.75, "error medio %.2f m, peor %.0f %% de su distancia (%d situados)", suma / situados, peor * 100, situados);
+      OK(dentro >= situados * 8 / 10, "el margen que se dice contiene al de verdad en %d de %d", dentro, situados);
+      /* puntos en linea: no se sabe a que lado esta cada cosa, y no se inventa */
+      obs_inicia(&o, 0); for (int p = 0; p < 4; p++) { if (p) obs_punto_pon(&o, p * 2000, 0, 0, ""); for (int k = 0; k < 10; k++) { struct obs_medida m = med((uint64_t)(p * 10 + k) * 400, OBS_T_BT_LE, 1, (int)lround(-59 - 30 * log10(hypot(4 - p * 2, 3))), 0, ""); obs_mide(&o, &m); } }
+      OK(!obs_puntos_valen(&o) && obs_situa(&o) == 0 && !o.e[0].pos_ok && o.e[0].pos_n == 4, "en linea no vale");
+      obs_puntos_borra(&o); OK(o.n_puntos == 1 && !o.punto && !o.rec_n[0][0], "borrar el recorrido"); }
 
     printf("test_obs_nucleo: %d comprobaciones, %d fallos\n", hechas, fallos);
     return fallos ? 1 : 0;

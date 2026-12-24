@@ -28,7 +28,8 @@
 
 enum { OBS_T_WIFI = 1, OBS_T_BT_CLASICO = 2, OBS_T_BT_LE = 3 };
 /* la direccion del emisor: de fabrica, o inventada (y entonces puede cambiar: el mismo aparato parecera otro) */
-enum { OBS_D_PUBLICA = 0, OBS_D_ALEATORIA_FIJA = 1, OBS_D_ROTATORIA = 2 };
+enum { OBS_D_PUBLICA = 0, OBS_D_ALEATORIA_FIJA = 1, OBS_D_ROTATORIA = 2,
+       OBS_D_NOMBRE = 3 };                     /* SOMA_1066_OBS_NOMBRES: cambia de direccion pero dice su nombre: se le reconoce por el (obs_id_de_nombre) */
 enum { OBS_E_LIBRE = 0, OBS_E_CANDIDATO, OBS_E_PRESENTE, OBS_E_PERDIDO };
 enum { OBS_EV_APARECE = 1, OBS_EV_DESAPARECE, OBS_EV_VUELVE, OBS_EV_SE_ACERCA, OBS_EV_SE_ALEJA,
        OBS_EV_EMPIEZA, OBS_EV_PARA };         /* solo en el diario: el Observatorio se puso a escuchar o dejo de hacerlo */
@@ -64,6 +65,9 @@ struct obs_emisor {
     int32_t  agit_q8;                          /* cuanto se mueve la senal alrededor de su nivel (dB al cuadrado, q8) */
     int32_t  dif_ant_q8;                       /* diferencia media entre las dos antenas */
     int8_t   rssi_min, rssi_max;
+    int8_t   u3[2]; uint8_t u3n;               /* SOMA_1066_OBS_NOMBRES: las dos medidas anteriores (se filtra la mediana de tres: quita los picos sueltos) */
+    /* SOMA_1066_OBS_RECORRIDO: su sitio, medido desde varios puntos (obs_situa): mm respecto al punto 0, x a la derecha e y al frente */
+    int32_t  pos_x, pos_y; uint32_t pos_err_mm; uint8_t pos_ok, pos_n;   /* pos_n: desde cuantos puntos se le oyo */
     uint32_t dist_mm, dist_lo_mm, dist_hi_mm;  /* la distancia y su anillo (lo <= dist <= hi) */
     int16_t  rumbo; uint8_t rumbo_conf, rumbo_punto;   /* direccion medida con el giro guiado: grados desde el frente, en el sentido de
                                                 * las agujas (-1 = no se sabe), y cuanto fiarse (0..100) */
@@ -103,6 +107,7 @@ struct obs {
     uint32_t ev_pon, ev_saca, ev_perdidos;
     struct obs_evento ev[OBS_MAX_EVENTOS];
     struct obs_giro giro;
+    int32_t  rec_suma[OBS_MAX_EMISORES][OBS_MAX_PUNTOS]; uint16_t rec_n[OBS_MAX_EMISORES][OBS_MAX_PUNTOS];   /* SOMA_1066_OBS_RECORRIDO: lo oido desde cada punto */
     struct obs_emisor e[OBS_MAX_EMISORES];
 };
 
@@ -144,6 +149,20 @@ struct obs_mov {
 void obs_mov_inicia(struct obs_mov *m);
 int  obs_mov_mide(struct obs_mov *m, uint64_t t_ms, int rssi);   /* 1 = acaba de empezar, -1 = acaba de parar, 0 = igual */
 
+/* SOMA_1066_OBS_NOMBRES: la identidad de un emisor que cambia de direccion pero anuncia siempre el mismo nombre: seis bytes sacados
+ * del nombre. Solo usa lo que el propio aparato dice de si mismo en abierto; a los que no dicen nada no se les sigue */
+void obs_id_de_nombre(const char *nombre, uint8_t id[6]);
+
+/* SOMA_1066_OBS_RECORRIDO: situar los emisores midiendo desde varios puntos (obs_punto_pon antes de medir en cada uno).
+ * obs_situa busca, para cada emisor, el sitio que mejor explica lo fuerte que se le oyo desde cada punto; como no se sabe con que
+ * potencia emite cada uno, esa potencia se ajusta a la vez (hacen falta al menos 3 puntos que no esten en linea; mejor 5).
+ * Devuelve cuantos quedan situados. Con 4 puntos o mas, ademas, cada emisor queda calibrado con lo que salio. */
+uint32_t obs_situa(struct obs *o);
+void obs_puntos_borra(struct obs *o);          /* vuelve a haber solo el punto 0 y se olvida lo situado */
+int  obs_puntos_valen(const struct obs *o);    /* 1 si ya hay 3 puntos o mas, medidos y que no estan en linea */
+int  obs_rumbo(int32_t dx, int32_t dy);        /* grados desde el frente (y), en el sentido de las agujas, de ese desplazamiento */
+int32_t obs_perdida_q8(uint32_t d_mm, int32_t n_q8);   /* dB (q8) que se pierden a esa distancia respecto a 1 m */
+
 /* como es una direccion (por sus bits; no hace falta preguntar nada al emisor) */
 int  obs_dir_bt_le(const uint8_t id[6], int aleatoria);   /* OBS_D_* de una direccion LE */
 int  obs_dir_wifi(const uint8_t id[6]);                   /* OBS_D_PUBLICA o OBS_D_ROTATORIA (administrada localmente) */
@@ -152,7 +171,7 @@ int  obs_mismo_aparato(const uint8_t a[6], const uint8_t b[6]);
 uint16_t obs_canal_a_mhz(uint32_t canal);                 /* canal Wi-Fi (1-14, 36-177) -> MHz; 0 si no existe */
 
 /* la grabacion: una linea de texto por medida, para guardar una sesion y volver a pasarla por el nucleo.
- *   M <t_ms> <W|C|L> <aa:bb:cc:dd:ee:ff> <p|f|r> <rssi> <rssi2> <tx> <mhz> <extra> <fab> <nombre...>
+ *   M <t_ms> <W|C|L> <aa:bb:cc:dd:ee:ff> <p|f|r|n> <rssi> <rssi2> <tx> <mhz> <extra> <fab> <nombre...>
  * obs_traza_pon escribe una linea (con su \n y el 0 final) y devuelve su longitud sin el 0, o 0 si no cabe.
  * obs_traza_lee lee una linea (hasta \n o n) y devuelve 1 si era una medida valida. Nunca lee fuera de [s, s+n). */
 uint32_t obs_traza_pon(const struct obs_medida *m, char *o, uint32_t cap);

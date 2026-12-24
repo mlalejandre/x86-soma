@@ -12,14 +12,14 @@ static int obs_sc, obs_malos; static uint8_t obs_sc_red;                 /* barr
 static uint64_t obs_t0, obs_sig; static uint32_t obs_barridos, obs_fallos, obs_balizas, obs_perdidas, obs_dura;
 static const char *obs_porque = "";
 
-static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b)
+static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b, int tx)
 {
     if (!obs_on || (a <= -128 && b <= -128)) return;
     obs_balizas++;
     if (obs_cab - obs_cola >= OBS_RN) { obs_perdidas++; return; }
     struct obs_wifi_ev *e = &obs_r[obs_cab % OBS_RN];
     e->t_ms = timer_get_uptime_ms(); mcpy(e->bssid, bssid, 6); e->canal = canal; e->seg = seg;
-    e->a = (int8_t)a; e->b = (int8_t)b;
+    e->a = (int8_t)a; e->b = (int8_t)b; e->tx = (int8_t)tx;
     int i = 0; for (; i < 32 && ssid[i]; i++) e->ssid[i] = ssid[i];
     e->ssid[i] = 0;
     __asm__ volatile ("" ::: "memory");

@@ -108,7 +108,7 @@ struct bt_ctl {
     volatile int32_t  a2dp_vinc;           /* indice en vinc de los auriculares (-1 = ninguno) */
     volatile uint32_t a2dp_frec, a2dp_bitpool, a2dp_mtu;
     volatile uint32_t a2dp_paquetes, a2dp_tramas, a2dp_perdidas;   /* enviados, tramas SBC, PCM que no se pudo mandar (bytes) */
-    volatile uint32_t ob_cab, ob_cola, ob_on, ob_anuncios, ob_perdidas;   /* SOMA_1064_OBS_BLUETOOTH: ob_on = se esta escuchando */
+    volatile uint32_t ob_cab, ob_cola, ob_on, ob_anuncios, ob_perdidas;   /* SOMA_1064_OBS_BLUETOOTH: ob_on: 0 no se escucha, 1 si, 2 preguntando ademas los nombres */
 };
 _Static_assert(sizeof(struct bt_ctl) <= 4096, "bt_ctl debe caber en una pagina (el nucleo la ve entera desde su marco)");
 #endif

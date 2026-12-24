@@ -20,6 +20,8 @@ struct obs_fila {                               /* un emisor, listo para ensenar
     uint8_t  id[6];
     char     titulo[OBS_ETIQUETA];              /* el nombre que le puso la persona; si no, el suyo; si no, lo que parece */
     char     nombre[OBS_NOMBRE];                /* el que anuncia ("" = no lo dice) */
+    /* SOMA_1066_OBS_RECORRIDO: situado midiendo desde varios puntos: donde esta respecto a donde se esta ahora (x a la derecha, y al frente) */
+    uint8_t  situado; int abre; int32_t x_mm, y_mm; uint32_t err_mm;
     const char *marca;                          /* fabricante, o "" */
 };
 struct obs_resumen {
@@ -32,6 +34,10 @@ struct obs_resumen {
     int giro, giro_sector, giro_pct; uint32_t giro_oidos; int giro_listo;   /* giro en marcha: sector actual, avance de su medida */
     int hay_rumbos; uint32_t ver;
     int entorno;                                /* 0 abierto, 1 casa, 2 paredes gruesas */
+    int nombres;                                /* SOMA_1066_OBS_NOMBRES: se pregunta su nombre a los Bluetooth (emite) */
+    /* SOMA_1066_OBS_RECORRIDO: el recorrido en marcha: puntos medidos, donde se esta, avance de la medida de este punto, y si ya valen */
+    int rec, rec_n, rec_pct, rec_listo, rec_vale; struct { int32_t x, y; } rec_p[OBS_MAX_PUNTOS]; uint32_t n_situados;
+    int lugar, lugar_pct;                       /* la escena guardada a la que mas se parece esto ahora (-1 = ninguna lo bastante) */
     int mejor24, ocup24[14];                    /* canal de 2,4 GHz mas libre (1, 6 u 11); ocupacion por canal (0..100) */
 };
 
@@ -50,6 +56,10 @@ int  obs_srv_lista(struct obs_fila *o, int max);   /* los presentes, y los conoc
 int  obs_srv_grafica(int i, struct obs_muestra *o, int max, uint32_t *ahora_ds);   /* del mas viejo al mas nuevo */
 int  obs_srv_etiqueta(int i, const char *t);    /* "" la quita. 0 bien */
 int  obs_srv_calibra(int i, uint32_t mm);
+void obs_srv_nombres(int on);                   /* SOMA_1066_OBS_NOMBRES */
+/* SOMA_1066_OBS_RECORRIDO: 1 empieza (aqui es el punto 0); 2 ahora se esta en (x, y) mm respecto al punto 0, mirando al mismo lado; 3 termina
+ * y situa; 0 lo deja */
+void obs_srv_recorrido(int que, int32_t x_mm, int32_t y_mm);
 void obs_srv_giro(int que);                     /* 1 empieza, 2 siguiente sector, 0 cancela */
 /* el diario, del mas nuevo al mas viejo */
 struct obs_linea { struct obs_apunte a; char quien[OBS_ETIQUETA]; uint8_t clase, conocido; int64_t fuera_seg; };   /* fuera_seg: en un "vuelve", cuanto falto (-1 = no se sabe) */
