@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-857 documentos.
+858 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1063 | [observatorio: escuchar la Wi-Fi sin conectarse](PARCHE_1063_OBS_WIFI.md) |
 | 1062 | [observatorio: el núcleo de cálculo](PARCHE_1062_OBS_NUCLEO.md) |
 | 1061 | [comparar dos versiones de un documento, y revisar lo que propone la IA palabra por palabra](PARCHE_1061_COMPARA.md) |
 | 1060 | [control de cambios en el Procesador de textos, compatible con Word y LibreOffice](PARCHE_1060_CAMBIOS.md) |

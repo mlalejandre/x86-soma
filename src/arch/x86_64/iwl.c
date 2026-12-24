@@ -10,6 +10,7 @@
  * Interruptor: soma.wifi=off. */
 #include <stdint.h>
 #include "iwl.h"
+#include "obs_radio.h"   /* SOMA_1063_OBS_WIFI */
 #include "iwl_fw.h"
 #include "pci.h"
 #include "pmm.h"
@@ -311,6 +312,8 @@ static void wlv(const char *s, uint32_t v);
 static struct iwl_bss bss[IWL_MAX_BSS]; static int nbss;
 static volatile int scan_done; static uint8_t scan_status;
 static uint32_t scan_frames, scan_phys, last_phy_chan; static int last_phy_rssi = -128;
+static int last_phy_a = -128, last_phy_b = -128;                         /* SOMA_1063_OBS_WIFI */
+static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b);
 static void rx_phy(const uint8_t *p, uint32_t plen)
 {
     if (plen >= 60) last_phy_rate = *(const uint32_t *)(p + 56);           /* SOMA_447: rate_n_flags (velocidad de lo recibido) */
@@ -320,6 +323,7 @@ static void rx_phy(const uint8_t *p, uint32_t plen)
     int ea = (int)(w & 0xFF), eb = (int)((w >> 8) & 0xFF);
     int a = ea ? -ea : -128, b = eb ? -eb : -128;
     last_phy_rssi = a > b ? a : b;
+    last_phy_a = a; last_phy_b = b;                                     /* SOMA_1063_OBS_WIFI: cada antena por su lado */
 }
 static void rx_mpdu(const uint8_t *p, uint32_t plen)
 {
@@ -350,7 +354,7 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     int sec = wpa_classify(f + 36, n - 36, (capab & 0x10) != 0, &rsn);  /* SOMA_175C: la misma clasificacion que la Pi */
     if (hidden) { ssid[0] = 0; }
     int k = 0; while (k < nbss && !(bss[k].bssid[0] == bssid[0] && bss[k].bssid[1] == bssid[1] && bss[k].bssid[2] == bssid[2] && bss[k].bssid[3] == bssid[3] && bss[k].bssid[4] == bssid[4] && bss[k].bssid[5] == bssid[5])) k++;
-    if (k == nbss) { if (nbss >= IWL_MAX_BSS) return; nbss++; bss[k].rssi = -128; bss[k].ssid[0] = 0; }
+    if (k == nbss) { if (nbss >= IWL_MAX_BSS) { obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b); return; } nbss++; bss[k].rssi = -128; bss[k].ssid[0] = 0; }
     for (int i = 0; i < 6; i++) bss[k].bssid[i] = bssid[i];
     if (!hidden || !bss[k].ssid[0]) { for (int i = 0; i <= sl && i < 33; i++) bss[k].ssid[i] = ssid[i]; }
     bss[k].chan = chan; bss[k].sec = (uint8_t)sec; bss[k].capab = capab; bss[k].bi = bint;
@@ -358,6 +362,8 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     bss[k].nrates = nr; for (int i = 0; i < nr; i++) bss[k].rates[i] = rates[i];
     bss[k].nxrates = nx; for (int i = 0; i < nx; i++) bss[k].xrates[i] = xr[i];
     wifi_ht_parse(f + 36, n - 36, &bss[k].ht);                           /* SOMA_447_WIFI_HT: HT, VHT y WMM del AP */
+    obs_baliza(bssid, ssid, chan, (uint8_t)sec, last_phy_a, last_phy_b);   /* SOMA_1063_OBS_WIFI */
+    last_phy_a = last_phy_b = -128;
     if (last_phy_rssi > bss[k].rssi) bss[k].rssi = (int8_t)last_phy_rssi;
     last_phy_rssi = -128;                                               /* SOMA_175B3: cada trama, su propia medida */
 }
@@ -703,8 +709,10 @@ static int rt_up(void)
     return 0;
 }
 
-/* busqueda pasiva en todos los canales (SCAN_REQ_UMAC v7, como iwl_mvm_scan_umac con adaptive dwell) */
-static int do_scan(void)
+/* busqueda pasiva en todos los canales (SCAN_REQ_UMAC v7, como iwl_mvm_scan_umac con adaptive dwell). SOMA_1063_OBS_WIFI: se arma y se
+ * manda aparte de esperarla; asociado = con la red puesta: como mucho 120 ms fuera del canal del router y 120 ms de vuelta en
+ * el entre canal y canal (IWL_SCAN_TYPE_MILD de Linux) */
+static int scan_manda(int asociado)
 {
     uint32_t nsc = fw.n_scan_channels ? fw.n_scan_channels : 40, nch = sizeof scan_chans;
     if (nch > nsc) nch = nsc;
@@ -720,14 +728,20 @@ static int do_scan(void)
     cmd[16] = 10; cmd[17] = 110; cmd[18] = 44;                           /* permanencia activa, pasiva, fragmentada */
     cmd[19] = 2; cmd[20] = 10;                                           /* adaptive dwell: APs por defecto y canales sociales */
     *(uint16_t *)(cmd + 22) = 300;                                       /* presupuesto maximo (busqueda completa) */
+    if (asociado) { *(uint32_t *)(cmd + 24) = *(uint32_t *)(cmd + 28) = 120; *(uint32_t *)(cmd + 32) = *(uint32_t *)(cmd + 36) = 120; }   /* max_out_time y suspend_time (LMAC 0 y 1) */
     *(uint32_t *)(cmd + 40) = 6;                                         /* scan_priority EXT_6 */
     cmd[44] = 0; cmd[45] = (uint8_t)nch;                                 /* canales: sin EBS, numero */
     for (uint32_t i = 0; i < nch; i++) { uint8_t *c = cmd + 48 + 8 * i; c[4] = scan_chans[i]; c[5] = 1; }
     uint8_t *tail = cmd + 48 + 8 * nsc;
     tail[0] = 0; tail[1] = 0; tail[2] = 1;                               /* plan 0: intervalo 0, 1 iteracion */
-    nbss = 0; scan_done = 0; scan_status = 0xFF; scan_frames = 0; scan_phys = 0; last_phy_rssi = -128;
+    scan_done = 0; scan_status = 0xFF;
+    return send_cmd(0x0D, 1, cmd, size, 1000);                           /* SCAN_REQ_UMAC */
+}
+static int do_scan(void)
+{
+    nbss = 0; scan_frames = 0; scan_phys = 0; last_phy_rssi = -128;
     for (int i = 0; i < IWL_MAX_BSS; i++) bss[i].ssid[0] = 0;
-    int r = send_cmd(0x0D, 1, cmd, size, 1000);                          /* SCAN_REQ_UMAC */
+    int r = scan_manda(0);
     if (r) return r;
     uint64_t end = timer_get_uptime_ms() + 15000;
     while (!scan_done && timer_get_uptime_ms() < end) {
@@ -1622,9 +1636,11 @@ static int connect_to(const struct iwl_bss *b, const uint8_t *pmk)
     return r;
 }
 
+static void obs_corta(void);
 static int scan_locked(void)
 {
     if (cn.state == W_UP) return -11;
+    obs_corta();                                                         /* SOMA_1063_OBS_WIFI */
     if (fresh_fw()) return -10;
     int r = do_scan();
     if (r == -2) { st.up = 0; st.ok = 0; st.stage = "busqueda"; st.why = "el firmware se detuvo durante la busqueda"; read_err_table(); }
@@ -1638,6 +1654,7 @@ static void mgr_connect(const char *ssid, const char *pass, int save)
     for (int i = 0; i < 33; i++) cn.ssid[i] = 0;
     int j = 0; while (ssid[j] && j < 32) { cn.ssid[j] = ssid[j]; j++; }
     lock();
+    obs_corta();                                                         /* SOMA_1063_OBS_WIFI */
     const struct iwl_bss *b = pick_bss(ssid);
     if (!b) { wl("la red no esta en la lista: buscando"); scanning = 1; scan_locked(); scanning = 0; b = pick_bss(ssid); }
     /* candidatos con ese nombre (varios AP o 2,4 y 5 GHz): primero los que no son canales DFS (52-144), por senal */
@@ -1686,6 +1703,7 @@ static void mgr_connect(const char *ssid, const char *pass, int save)
 static void mgr_disconnect(void)
 {
     lock();
+    obs_corta();                                                         /* SOMA_1063_OBS_WIFI */
     if (cn.state == W_UP) {
         uint8_t fr[32]; uint32_t n = hdr80211(fr, 0xC0, 0x00, cn.bssid, cn.bssid);
         fr[n++] = 3; fr[n++] = 0;                                         /* motivo 3: la estacion se va */
@@ -1698,6 +1716,8 @@ static void mgr_disconnect(void)
     unlock();
 }
 
+#include "iwl_obs.inc"                                                   /* SOMA_1063_OBS_WIFI: la fuente del Observatorio */
+
 static void mgr_thread(void *a)
 {
     (void)a;
@@ -1705,12 +1725,13 @@ static void mgr_thread(void *a)
     while (busy) thread_sleep(100);                                      /* el arranque inicial (hilo wifi) primero */
     next_auto = timer_get_uptime_ms() + 2000;
     for (;;) {
-        thread_sleep(cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : 100);   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
+        thread_sleep(cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : obs_sc ? 20 : 100);   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
         if (st.up && !__sync_lock_test_and_set(&io_lock, 1)) {
             rx_handle();
             if (cn.state == W_UP) rob_tick_all();                       /* SOMA_447 */
             if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) {
                 st.up = 0; st.ok = 0; st.stage = "en marcha"; st.why = "el firmware se detuvo con un error"; read_err_table();
+                obs_firmware_parado();                                   /* SOMA_1063_OBS_WIFI */
                 if (cn.state == W_UP) { cn.state = W_FAIL; cn.why = "el firmware se detuvo"; }
                 wlv("el firmware se detuvo (codigo)", st.fw_err_id);
                 cn.configured = 1; need_restart = 1; next_auto = timer_get_uptime_ms() + 3000;
@@ -1752,6 +1773,7 @@ static void mgr_thread(void *a)
             if (!st.up) need_restart = 1;
             continue;
         }
+        obs_paso(now);                                                   /* SOMA_1063_OBS_WIFI */
         /* conexion automatica a una red guardada */
         saved_load();
         if (cn.state != W_UP && !connecting && !user_disc && nsaved > 0 && st.up && now >= next_auto) {
@@ -2084,6 +2106,7 @@ void iwl_command(const char *args)
         }
         return;
     }
+    if (weq(w0, "observa")) { arg_word(args, 1, w1, sizeof w1); obs_orden(w1); return; }   /* SOMA_1063_OBS_WIFI */
     if (weq(w0, "arrancar")) {                                         /* repetir ("arrancar sinreset": sin SW_RESET) */
         if (busy) { kprint("wifi: ya esta arrancando\n"); return; }
         if (cn.state == W_UP) { kprint("wifi: conectada: primero wifi desconectar\n"); return; }

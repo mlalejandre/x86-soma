@@ -933,6 +933,7 @@ Los comentarios también en ODT, como LibreOffice (935); ver `docs/PARCHE_935_OD
 El Procesador de textos tiene control de cambios, como Word y LibreOffice, y van y vienen en DOCX y ODT (1060); ver `docs/PARCHE_1060_CAMBIOS.md`.  <!-- SOMA_1060_CAMBIOS -->
 El Procesador de textos compara dos versiones de un documento y enseña lo que propone la IA como cambios que se aceptan uno a uno (1061); ver `docs/PARCHE_1061_COMPARA.md`.  <!-- SOMA_1061_COMPARA -->
 Empieza el Observatorio, que escucha lo que se emite alrededor por Wi-Fi y Bluetooth sin conectarse a nada: este parche trae su núcleo de cálculo (1062); ver `docs/PARCHE_1062_OBS_NUCLEO.md` y `docs/OBSERVATORIO.md`.  <!-- SOMA_1062_OBS_NUCLEO -->
+La Wi-Fi Intel barre en pasivo para el Observatorio, sin conectarse a ninguna red (1063); ver `docs/PARCHE_1063_OBS_WIFI.md`.  <!-- SOMA_1063_OBS_WIFI -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

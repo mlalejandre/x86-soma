@@ -98,6 +98,46 @@ static void t_baliza(void)
     CK(l.vht && l.width == WHT_W80 && l.nss == 2, "y con eso SOMA se asociaria en 802.11ac a 80 MHz con 2 flujos");
 }
 
+/* SOMA_1063_OBS_WIFI: cada baliza, con la intensidad de cada antena, al anillo del Observatorio (y solo si esta escuchando) */
+static void fisica(int a, int b, int canal)
+{
+    uint8_t p[64]; memset(p, 0, sizeof p); p[22] = (uint8_t)canal;
+    uint32_t w = (uint32_t)(a ? -a : 0) | (uint32_t)(b ? -b : 0) << 8; memcpy(p + 28, &w, 4);
+    rx_phy(p, sizeof p);
+}
+static uint32_t baliza(uint8_t *f, uint8_t ult, const char *ssid)
+{
+    uint32_t n = 0; uint8_t l = (uint8_t)strlen(ssid);
+    f[n++] = 0x80; f[n++] = 0; f[n++] = 0; f[n++] = 0; memset(f + n, 0xFF, 6); n += 6; memcpy(f + n, AP, 6); f[n + 5] = ult; n += 6; memcpy(f + n, AP, 6); f[n + 5] = ult; n += 6; f[n++] = 0; f[n++] = 0;
+    memset(f + n, 0, 8); n += 8; f[n++] = 100; f[n++] = 0; f[n++] = 0x01; f[n++] = 0x04;
+    f[n++] = 0; f[n++] = l; memcpy(f + n, ssid, l); n += l; f[n++] = 1; f[n++] = 1; f[n++] = 0x82;
+    return n;
+}
+static void t_observatorio(void)
+{
+    uint8_t f[300]; struct obs_wifi_ev e; struct obs_wifi_estado es; uint32_t n = baliza(f, 0x21, "vecina");
+    fisica(-50, -60, 6); entra(f, n, 3); CK(!iwl_obs_lee(&e), "sin Observatorio no se guarda nada");
+    iwl_obs_pon(1, 0);
+    g_ms = 9000; fisica(-50, -63, 6); entra(f, n, 3);
+    CK(iwl_obs_lee(&e) && e.t_ms == 9000 && e.a == -50 && e.b == -63 && e.canal == 6 && e.bssid[5] == 0x21 && !strcmp(e.ssid, "vecina") && e.seg == SEC_OPEN, "la baliza llega con sus dos antenas");
+    CK(!iwl_obs_lee(&e), "una sola vez");
+    entra(f, n, 3); CK(!iwl_obs_lee(&e), "sin medida de intensidad no vale");
+    fisica(-70, 0, 6); entra(f, n, 3); CK(iwl_obs_lee(&e) && e.a == -70 && e.b == -128, "una antena que no la oye");
+    fisica(-70, -71, 6); entra(f, n, 0); CK(!iwl_obs_lee(&e), "una trama con error no cuenta");
+    for (int k = 0; k < 700; k++) { n = baliza(f, (uint8_t)k, "x"); fisica(-40, -41, 1); entra(f, n, 3); }
+    int c = 0; while (iwl_obs_lee(&e)) c++;
+    iwl_obs_estado(&es); CK(c == 512 && es.perdidas == 188, "lleno: se cuentan las perdidas (%d, %u)", c, es.perdidas);
+    CK(nbss == IWL_MAX_BSS, "con la lista de redes llena, el Observatorio sigue recibiendo");
+    obs_paso(10000); CK(!obs_sc, "sin tarjeta no hay barrido");
+    /* con el firmware en marcha: el fin del barrido, el que no acaba y el que para la tarjeta */
+    st.up = 1; obs_sc = 1; obs_sc_red = 0; obs_t0 = 9000; scan_done = 1; obs_paso(13000); CK(!obs_sc && obs_barridos == 1 && obs_dura == 4000 && obs_sig == 13500, "barrido acabado: el siguiente, enseguida");
+    int est = cn.state; cn.state = W_UP; obs_paso(20000); CK(!obs_sc, "conectada y sin permiso para barrer: no se barre");
+    obs_red = 1; obs_sc = 1; obs_sc_red = 1; obs_firmware_parado(); CK(!obs_sc && !obs_red && obs_porque[0], "si la tarjeta se para barriendo con la red puesta, no se repite");
+    iwl_obs_pon(1, 1); CK(obs_red && !obs_porque[0], "se puede volver a permitir");
+    cn.state = est; st.up = 0; iwl_obs_pon(0, 0); fisica(-40, -40, 1); entra(f, n, 3); CK(!iwl_obs_lee(&e), "apagado");
+    nbss = 0; g_ms = 5000;
+}
+
 static void t_pn(void)
 {
     uint8_t f[4200]; uint32_t n, m;
@@ -216,7 +256,7 @@ int main(void)
 {
     memcpy(st.mac, ME, 6); memcpy(cn.bssid, AP, 6);
     cn.configured = 1; cn.state = W_UP; cn.keys = 1; cn.open = 0; cn.lk.ht = 1; cn.band5 = 1;
-    t_baliza(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad();
+    t_baliza(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad();
     printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO" : "OK", checks, fails);
     return fails != 0;
 }

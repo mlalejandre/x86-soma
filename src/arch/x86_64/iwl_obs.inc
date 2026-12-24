@@ -1,0 +1,134 @@
+/* SOMA_1063_OBS_WIFI: la fuente Wi-Fi del Observatorio (lo incluye iwl.c, comparte su estado). Ver obs_radio.h.
+ *
+ * El gestor (mgr_thread) lanza un barrido pasivo tras otro y no espera a que acabe con el cerrojo cogido: el fin llega como un aviso
+ * mas, asi que con la red puesta los datos siguen saliendo entre canal y canal. Cada baliza que entra por rx_mpdu, de un barrido o
+ * del router al que se esta conectado, va a un anillo que vacia el Observatorio. Cualquier otra cosa que pida la persona (buscar,
+ * conectar, desconectar) corta antes el barrido. */
+#define OBS_RN 512u
+static struct obs_wifi_ev obs_r[OBS_RN];
+static volatile uint32_t obs_cab, obs_cola;                              /* escribe la cabeza quien tiene io_lock; la cola, el lector */
+static volatile int obs_on, obs_red;
+static int obs_sc, obs_malos; static uint8_t obs_sc_red;                 /* barrido en curso; fallos seguidos; ese barrido va con la red puesta */
+static uint64_t obs_t0, obs_sig; static uint32_t obs_barridos, obs_fallos, obs_balizas, obs_perdidas, obs_dura;
+static const char *obs_porque = "";
+
+static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b)
+{
+    if (!obs_on || (a <= -128 && b <= -128)) return;
+    obs_balizas++;
+    if (obs_cab - obs_cola >= OBS_RN) { obs_perdidas++; return; }
+    struct obs_wifi_ev *e = &obs_r[obs_cab % OBS_RN];
+    e->t_ms = timer_get_uptime_ms(); mcpy(e->bssid, bssid, 6); e->canal = canal; e->seg = seg;
+    e->a = (int8_t)a; e->b = (int8_t)b;
+    int i = 0; for (; i < 32 && ssid[i]; i++) e->ssid[i] = ssid[i];
+    e->ssid[i] = 0;
+    __asm__ volatile ("" ::: "memory");
+    obs_cab++;
+}
+int iwl_obs_lee(struct obs_wifi_ev *e)
+{
+    if (obs_cola == obs_cab) return 0;
+    __asm__ volatile ("" ::: "memory");
+    *e = obs_r[obs_cola % OBS_RN];
+    __asm__ volatile ("" ::: "memory");
+    obs_cola++;
+    return 1;
+}
+
+/* cortar el barrido en curso (con io_lock cogido): SCAN_ABORT_UMAC y esperar su aviso de fin */
+static void obs_corta(void)
+{
+    if (!obs_sc) return;
+    obs_sc = 0; obs_sig = timer_get_uptime_ms() + 1000;
+    if (!st.up || scan_done) return;
+    uint8_t c[8]; mzero(c, sizeof c);                                    /* uid 0, sin mas */
+    if (send_cmd(0x0E, 1, c, sizeof c, 500)) return;
+    uint64_t fin = timer_get_uptime_ms() + 1500;
+    while (!scan_done && timer_get_uptime_ms() < fin) { rx_handle(); if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) return; thread_sleep(5); }
+}
+/* el firmware se paro: si fue barriendo con la red puesta, no se vuelve a intentar asi */
+static void obs_firmware_parado(void)
+{
+    if (!obs_sc) return;
+    obs_sc = 0; obs_fallos++; obs_sig = timer_get_uptime_ms() + 15000;
+    if (obs_sc_red) { obs_red = 0; obs_porque = "Se par\303\263 al barrer: solo oye tu router"; }
+}
+/* en cada vuelta del gestor */
+static void obs_paso(uint64_t now)
+{
+    if (obs_sc) {
+        if (scan_done) { obs_sc = 0; obs_malos = 0; obs_barridos++; obs_dura = (uint32_t)(now - obs_t0); obs_sig = now + (obs_sc_red ? 4000 : 500); }
+        else if (!obs_on) { lock(); obs_corta(); unlock(); }
+        else if (now - obs_t0 > 25000) {
+            lock(); obs_corta(); unlock();
+            obs_fallos++; obs_sig = now + 10000;
+            if (++obs_malos >= 2 && obs_sc_red) { obs_red = 0; obs_porque = "No acaba de barrer: solo oye tu router"; }
+        }
+        return;
+    }
+    if (!obs_on || !st.up || wifi_off || connecting || need_restart || scanning || req_scan || now < obs_sig) return;
+    int red = cn.state == W_UP;
+    if (red && !obs_red) return;                                         /* conectada: bastan las balizas de su router */
+    lock();
+    int r = !red && fresh_fw() ? -10 : scan_manda(red);
+    unlock();
+    if (r) {
+        obs_fallos++; obs_malos++; obs_sig = now + 10000;
+        if (red && obs_malos >= 2) { obs_red = 0; obs_porque = "No deja barrer conectada: solo oye tu router"; }
+        return;
+    }
+    obs_sc = 1; obs_sc_red = (uint8_t)red; obs_t0 = now;
+}
+
+void iwl_obs_pon(int on, int con_red)
+{
+    if (on && !obs_on) { obs_cola = obs_cab; obs_malos = 0; obs_sig = 0; }
+    if (con_red && !obs_red) { obs_porque = ""; obs_malos = 0; }
+    obs_red = con_red; obs_on = on;
+}
+void iwl_obs_estado(struct obs_wifi_estado *o)
+{
+    mzero(o, sizeof *o);
+    o->presente = st.dev_id != 0; o->lista = st.up; o->activo = obs_on; o->barriendo = obs_sc;
+    o->asociada = cn.state == W_UP; o->con_red = obs_red;
+    o->barridos = obs_barridos; o->fallos = obs_fallos; o->balizas = obs_balizas; o->perdidas = obs_perdidas; o->dura_ms = obs_dura;
+    if (o->asociada) mcpy(o->bssid, cn.bssid, 6);
+    o->porque = obs_porque;
+    if (!o->presente) o->porque = "No hay tarjeta Wi-Fi compatible";
+    else if (wifi_off) o->porque = "Desactivado en Ajustes";
+    else if (!st.up) o->porque = "Poni\303\251ndose en marcha\342\200\246";
+}
+/* "wifi observa [segundos]": prueba de la fuente sin abrir el Observatorio */
+static void obs_orden(const char *seg)
+{
+    uint32_t s = 0; while (*seg >= '0' && *seg <= '9' && s < 1000) s = s * 10 + (uint32_t)(*seg++ - '0');
+    if (s < 5) s = 20;
+    if (s > 120) s = 120;
+    if (obs_on) { kprint("wifi: el Observatorio ya esta escuchando\n"); return; }
+    if (!st.dev_id) { kprint("wifi: no hay tarjeta\n"); return; }
+    kprint("wifi: escuchando "); kprint_dec(s); kprint(" s (solo escucha: no se envia nada)\n");
+    uint32_t b0 = obs_balizas, n0 = obs_barridos, f0 = obs_fallos;
+    static struct { uint8_t id[6]; char ssid[33]; uint8_t canal; int8_t a, b; uint32_t n; } v[48]; int nv = 0;
+    iwl_obs_pon(1, 1);
+    uint64_t fin = timer_get_uptime_ms() + s * 1000u;
+    while (timer_get_uptime_ms() < fin) {
+        struct obs_wifi_ev e;
+        while (iwl_obs_lee(&e)) {
+            int k = 0; while (k < nv) { int ig = 1; for (int i = 0; i < 6; i++) if (v[k].id[i] != e.bssid[i]) ig = 0; if (ig) break; k++; }
+            if (k == nv) { if (nv >= 48) continue; nv++; mcpy(v[k].id, e.bssid, 6); v[k].n = 0; v[k].ssid[0] = 0; }
+            if (e.ssid[0]) mcpy((uint8_t *)v[k].ssid, (const uint8_t *)e.ssid, 33);
+            v[k].canal = e.canal; v[k].a = e.a; v[k].b = e.b; v[k].n++;
+        }
+        thread_sleep(100);
+    }
+    iwl_obs_pon(0, 0);
+    for (int k = 0; k < nv; k++) {
+        kprint("  "); for (int i = 0; i < 6; i++) { kprint_hex8(v[k].id[i]); if (i < 5) kprint(":"); }
+        kprint("  canal "); kprint_dec(v[k].canal); kprint("  antenas ");
+        if (v[k].a == -128) kprint("--"); else { kprint("-"); kprint_dec((uint32_t)-v[k].a); }
+        kprint(" / "); if (v[k].b == -128) kprint("--"); else { kprint("-"); kprint_dec((uint32_t)-v[k].b); }
+        kprint(" dBm  balizas "); kprint_dec(v[k].n); kprint("  "); kprint(v[k].ssid[0] ? v[k].ssid : "(nombre oculto)"); kprint("\n");
+    }
+    kprint("wifi: "); kprint_dec((uint32_t)nv); kprint(" emisores, "); kprint_dec(obs_balizas - b0); kprint(" balizas, "); kprint_dec(obs_barridos - n0); kprint(" barridos (el ultimo, ");
+    kprint_dec(obs_dura); kprint(" ms), "); kprint_dec(obs_fallos - f0); kprint(" fallos"); if (obs_porque[0]) { kprint("; "); kprint(obs_porque); } kprint("\n");
+}

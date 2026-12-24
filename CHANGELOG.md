@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1063_OBS_WIFI -->
+### Observatorio: escuchar la Wi-Fi sin conectarse (1063)
+- La tarjeta Intel (`iwl`) puede **barrer en pasivo** para el Observatorio: recorre los canales y entrega cada baliza que oye (quién, intensidad en cada antena, canal), sin enviar nada y sin asociarse a ninguna red.
+- Con una red puesta, barre con menos frecuencia para no molestar a la conexión; se puede apagar.
+- `wifi observa [segundos]` en la consola enseña lo que se oye. Sin comprobar en un equipo de verdad: QEMU no tiene esta tarjeta.
+- Detalle: `docs/PARCHE_1063_OBS_WIFI.md`.
+
 <!-- SOMA_1062_OBS_NUCLEO -->
 ### Observatorio: el núcleo de cálculo (1062)
 - Empieza el **Observatorio**: un programa que escucha lo que emiten por Wi-Fi y Bluetooth los aparatos de alrededor, sin conectarse a ninguno, y dice qué hay, a qué distancia y cómo cambia.
