@@ -713,12 +713,14 @@ static int rt_up(void)
 /* busqueda pasiva en todos los canales (SCAN_REQ_UMAC v7, como iwl_mvm_scan_umac con adaptive dwell). SOMA_1063_OBS_WIFI: se arma y se
  * manda aparte de esperarla; asociado = con la red puesta: como mucho 120 ms fuera del canal del router y 120 ms de vuelta en
  * el entre canal y canal (IWL_SCAN_TYPE_MILD de Linux) */
+static uint8_t obs_oc[48], obs_oc_n;                                    /* SOMA_1078_OBS_REPASO: los canales en los que se ha oido algun router */
 static uint8_t obs_foco[8], obs_foco_n, obs_foco_ya;                    /* SOMA_1074_OBS_FOCO: los canales en que se centra el Observatorio, y si este barrido es de esos */
 static int scan_manda(int asociado)
 {
     const uint8_t *lista = scan_chans;
     uint32_t nsc = fw.n_scan_channels ? fw.n_scan_channels : 40, nch = sizeof scan_chans;
-    if (obs_foco_ya && obs_foco_n) { lista = obs_foco; nch = obs_foco_n; }  /* SOMA_1074_OBS_FOCO: un barrido corto, solo esos canales */
+    if (obs_foco_ya == 1 && obs_foco_n) { lista = obs_foco; nch = obs_foco_n; }  /* SOMA_1074_OBS_FOCO: un barrido corto, solo esos canales */
+    if (obs_foco_ya == 2 && obs_oc_n) { lista = obs_oc; nch = obs_oc_n; }  /* SOMA_1078_OBS_REPASO: solo los canales con routers */
     if (nch > nsc) nch = nsc;
     uint32_t size = 48 + 8 * nsc + 1220;
     static uint8_t cmd[48 + 8 * 64 + 1220];

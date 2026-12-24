@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-872 documentos.
+873 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1078 | [SOMA_1078_OBS_REPASO: oír lo bastante a los routers de otros canales](PARCHE_1078_OBS_REPASO.md) |
 | 1077 | [Observatorio: el cierre de la serie](PARCHE_1077_OBS_CIERRE.md) |
 | 1076 | [observatorio: grabar lo que se oye y comprobar el equipo](PARCHE_1076_OBS_GRABADORA.md) |
 | 1075 | [observatorio: que no estorbe al resto del sistema](PARCHE_1075_OBS_HILOS.md) |

@@ -154,7 +154,15 @@ static void t_observatorio(void)
         }
         iwl_obs_estado(&q); CK(cortos == 6 && enteros == 2 && q.barridos_foco == 6 && obs_barridos == b0 + 8, "tres de cada cuatro son cortos (%d y %d)", cortos, enteros);
         obs_sc = 1; obs_sc_red = 1; obs_sc_foco = 1; scan_done = 1; obs_paso(t + 50); CK(obs_sig == t + 50 + 1000, "con la red puesta, el corto se repite al segundo");
-        iwl_obs_canales(0, 0); iwl_obs_estado(&q); CK(!q.foco && !obs_toca_corto(), "sin foco, todos enteros"); obs_barridos = 1; obs_sc_foco = 0;
+        iwl_obs_canales(0, 0); iwl_obs_estado(&q); obs_entero = 0; CK(!q.foco && !obs_toca_corto(), "sin foco y sin un barrido entero antes, entero"); obs_barridos = 1; obs_sc_foco = 0;
+        /* SOMA_1078_OBS_REPASO: con un entero hecho, tres de cada cuatro miran solo los canales con routers; midiendo un punto, todos */
+        obs_oc_n = 0; obs_canal_oido(11); obs_canal_oido(100); obs_canal_oido(11); obs_canal_oido(200); iwl_obs_estado(&q);
+        CK(q.canales == 2 && obs_oc[0] == 11 && obs_oc[1] == 100, "canales con routers, sin repetir ni inventados (%u)", q.canales);
+        obs_entero = 1; obs_barridos = 0; CK(obs_toca_corto() == 2, "repaso"); obs_barridos = 3; CK(!obs_toca_corto(), "el cuarto, entero");
+        iwl_obs_medir(1); CK(obs_toca_corto() == 2, "midiendo un punto, tambien el cuarto");
+        uint32_t bf = obs_barridos_foco; obs_sc = 1; obs_sc_red = 1; obs_sc_foco = 2; scan_done = 1; obs_paso(t + 100);
+        CK(obs_sig == t + 100 + 500 && obs_barridos_foco == bf, "midiendo, seguidos; el repaso no cuenta como foco");
+        iwl_obs_medir(0); obs_entero = 0; obs_oc_n = 0; obs_barridos = 1; obs_sc_foco = 0;
     }
     int est = cn.state; cn.state = W_UP; obs_paso(20000); CK(!obs_sc, "conectada y sin permiso para barrer: no se barre");
     obs_red = 1; obs_sc = 1; obs_sc_red = 1; obs_firmware_parado(); CK(!obs_sc && !obs_red && obs_porque[0], "si la tarjeta se para barriendo con la red puesta, no se repite");

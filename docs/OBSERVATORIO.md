@@ -4,7 +4,7 @@
 
 Los parches, por orden: 1062 núcleo de cálculo, 1063 Wi-Fi, 1064 Bluetooth, 1065 la aplicación, 1066 nombres y recorrido, 1067
 preguntar y lugares, 1068 metadatos, 1069 posición del equipo, 1070 esfera y alturas, 1071 plano de la casa, 1072 movimiento,
-1073 medir con la cámara, 1074 foco, 1075 hilos, 1076 grabadora y comprobación, 1077 cierre. Cada uno tiene su
+1073 medir con la cámara, 1074 foco, 1075 hilos, 1076 grabadora y comprobación, 1077 cierre, 1078 repaso de canales. Cada uno tiene su
 `docs/PARCHE_NNNN_OBS_*.md`; este documento lo explica todo junto.
 
 <!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP SOMA_1066_OBS_NOMBRES SOMA_1066_OBS_RECORRIDO SOMA_1067_OBS_PREGUNTA SOMA_1067_OBS_LUGARES -->
@@ -350,6 +350,14 @@ en el equipo de pruebas de aquí; en el T480s está por medir, y esa orden es la
 
 Lo que no cambia este trabajo: los barridos de la Wi-Fi los hace el hilo de su controlador, como antes; con el foco puesto son más
 seguidos y cortos.
+
+## Cada cuánto se oye a cada router  <!-- SOMA_1078_OBS_REPASO -->
+
+El router propio (y los de su canal) se oyen varias veces por segundo sin barrer. A los demás solo se les oye cuando un barrido pasa
+por su canal, una baliza cada vez. Medido en un T480s conectado: un barrido de todos los canales tarda 10,7 s y cada router de otro
+canal llegaba una vez cada 17 s. Desde el 1078, tras un barrido entero, tres de cada cuatro miran solo los canales en los que se ha
+oído algún router, y mientras se mide un punto del recorrido, todos ellos y seguidos; el punto se da por medido cuando han acabado
+cinco (45 s como mucho). La comprobación del equipo prueba el foco en un router de otro canal que el propio.
 
 ## Para la prueba en un equipo de verdad: grabar y comprobar
 

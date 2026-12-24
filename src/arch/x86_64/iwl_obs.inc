@@ -12,11 +12,20 @@ static uint8_t obs_sc_foco; static uint32_t obs_barridos_foco;          /* SOMA_
 static int obs_sc, obs_malos; static uint8_t obs_sc_red;                 /* barrido en curso; fallos seguidos; ese barrido va con la red puesta */
 static uint64_t obs_t0, obs_sig; static uint32_t obs_barridos, obs_fallos, obs_balizas, obs_perdidas, obs_dura;
 static const char *obs_porque = "";
+/* SOMA_1078_OBS_REPASO: un barrido entero con la red puesta tarda 10 s y deja oir cada router de otro canal una vez cada 17 s: poco para
+ * situarlo. Tras uno entero, tres de cada cuatro miran solo los canales con routers; midiendo un punto del recorrido, todos, y seguidos */
+static uint8_t obs_medir, obs_entero;
+static void obs_canal_oido(uint8_t c)
+{
+    for (uint32_t i = 0; i < obs_oc_n; i++) if (obs_oc[i] == c) return;
+    for (uint32_t j = 0; j < sizeof scan_chans; j++) if (scan_chans[j] == c) { if (obs_oc_n < sizeof obs_oc) obs_oc[obs_oc_n++] = c; return; }
+}
 
 static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b, int tx, const uint8_t *f, uint32_t n)
 {
     if (!obs_on || (a <= -128 && b <= -128)) return;
     obs_balizas++;
+    obs_canal_oido(canal);                                               /* SOMA_1078_OBS_REPASO */
     if (obs_cab - obs_cola >= OBS_RN) { obs_perdidas++; return; }
     struct obs_wifi_ev *e = &obs_r[obs_cab % OBS_RN];
     e->t_ms = timer_get_uptime_ms(); mcpy(e->bssid, bssid, 6); e->canal = canal; e->seg = seg;
@@ -58,14 +67,22 @@ static void obs_firmware_parado(void)
     obs_sc = 0; obs_fallos++; obs_sig = timer_get_uptime_ms() + 15000;
     if (obs_sc_red) { obs_red = 0; obs_porque = "Se par\303\263 al barrer: solo oye tu router"; }
 }
-static int obs_toca_corto(void) { return obs_foco_n && (obs_barridos & 3) != 3; }   /* SOMA_1074_OBS_FOCO: tres cortos y uno entero */
+/* el barrido que toca: 0 entero, 1 solo lo enfocado (SOMA_1074_OBS_FOCO: tres de estos y uno entero), 2 solo los canales con routers */
+static int obs_toca_corto(void)
+{
+    int repaso = obs_entero && obs_oc_n;                                  /* SOMA_1078_OBS_REPASO: antes hace falta uno entero */
+    if (obs_medir && repaso) return 2;
+    if ((obs_barridos & 3) == 3) return 0;
+    return obs_foco_n ? 1 : repaso ? 2 : 0;
+}
 /* en cada vuelta del gestor */
 static void obs_paso(uint64_t now)
 {
     if (obs_sc) {
         if (scan_done) {
             obs_sc = 0; obs_malos = 0; obs_barridos++; obs_dura = (uint32_t)(now - obs_t0); obs_sig = now + (obs_sc_red ? 4000 : 500);
-            if (obs_sc_foco) { obs_barridos_foco++; obs_sig = now + (obs_sc_red ? 1000 : 100); }   /* SOMA_1074_OBS_FOCO: el corto molesta poco: se repite enseguida */
+            if (!obs_sc_foco) obs_entero = 1;                             /* SOMA_1078_OBS_REPASO */
+            if (obs_sc_foco) { if (obs_sc_foco == 1) obs_barridos_foco++; obs_sig = now + (obs_medir ? 500 : obs_sc_red ? 1000 : 100); }   /* SOMA_1074_OBS_FOCO: el corto molesta poco: se repite enseguida */
         }
         else if (!obs_on) { lock(); obs_corta(); unlock(); }
         else if (now - obs_t0 > 25000) {
@@ -100,16 +117,17 @@ void iwl_obs_canales(const uint8_t *c, int n)
 }
 void iwl_obs_pon(int on, int con_red)
 {
-    if (on && !obs_on) { obs_cola = obs_cab; obs_malos = 0; obs_sig = 0; }
+    if (on && !obs_on) { obs_cola = obs_cab; obs_malos = 0; obs_sig = 0; obs_entero = 0; obs_oc_n = 0; obs_medir = 0; }
     if (con_red && !obs_red) { obs_porque = ""; obs_malos = 0; }
     obs_red = con_red; obs_on = on;
 }
+void iwl_obs_medir(int on) { obs_medir = (uint8_t)(on != 0); }          /* SOMA_1078_OBS_REPASO */
 void iwl_obs_estado(struct obs_wifi_estado *o)
 {
     mzero(o, sizeof *o);
     o->presente = st.dev_id != 0; o->lista = st.up; o->activo = obs_on; o->barriendo = obs_sc;
     o->asociada = cn.state == W_UP; o->con_red = obs_red;
-    o->foco = obs_foco_n; o->barridos_foco = obs_barridos_foco;
+    o->foco = obs_foco_n; o->barridos_foco = obs_barridos_foco; o->canales = obs_oc_n;
     o->barridos = obs_barridos; o->fallos = obs_fallos; o->balizas = obs_balizas; o->perdidas = obs_perdidas; o->dura_ms = obs_dura;
     if (o->asociada) mcpy(o->bssid, cn.bssid, 6);
     o->porque = obs_porque;

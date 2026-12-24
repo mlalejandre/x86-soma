@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1078_OBS_REPASO -->
+### Observatorio: los routers de otros canales se oyen mucho más (1078)
+
+- Con la Wi-Fi conectada, un router de otro canal llegaba una vez cada 17 s. Ahora se repasan solo los canales con routers, y el recorrido espera a tener medidas suficientes en cada punto.
+- La comprobación del equipo prueba el foco en un router de otro canal.
+
 <!-- SOMA_1077_OBS_CIERRE -->
 ### Observatorio: entero también en ARM (1077)
 - El Observatorio se compila igual en x86_64 y en aarch64. Hasta el 1076, en ARM iba sin plano de la casa, movimiento, medida con cámara, foco ni grabadora, porque la imagen del núcleo no tenía sitio.

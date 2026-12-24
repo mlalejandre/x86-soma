@@ -71,6 +71,7 @@ void thread_exit(void) { if (g_en_q) longjmp(g_sal_q, 1); longjmp(g_sal, 2); }
 static struct obs_wifi_ev WQ[600]; static int wq_n, wq_i; static struct obs_bt_ev BQ[600]; static int bq_n, bq_i;
 static struct obs_wifi_estado WE; static struct obs_bt_estado BE; static int g_wifi_on, g_wifi_red, g_bt_on, g_bt_pide;
 void iwl_obs_pon(int on, int r) { g_wifi_on = on; g_wifi_red = r; }
+static int g_wifi_medir; void iwl_obs_medir(int on) { g_wifi_medir = on; }   /* SOMA_1078_OBS_REPASO */
 static int g_wifi_nc; static uint8_t g_wifi_c[8];
 void iwl_obs_canales(const uint8_t *c, int n) { g_wifi_nc = n; for (int i = 0; i < n && i < 8; i++) g_wifi_c[i] = c[i]; }   /* SOMA_1074_OBS_FOCO */
 int iwl_obs_lee(struct obs_wifi_ev *e) { if (wq_i >= wq_n) return 0; *e = WQ[wq_i++]; return 1; }
@@ -221,6 +222,9 @@ int main(int argc, char **argv)
     WE.asociada = 1; WE.bssid[0] = 0x10; WE.bssid[1] = 0x27; WE.bssid[4] = 0x10; WE.bssid[5] = 0xA0;
     for (int k = 0; k < 400; k++) { oye_wifi(0x10, 0xA0, "CASA", 6, -48 - (k & 1), -55); corre(1); } pinta(); CHECK(g_s.mov_listo && !g_s.mov_activo);
     for (int k = 0; k < 60; k++) { oye_wifi(0x10, 0xA0, "CASA", 6, -48 - (k % 12 < 6 ? 0 : 9), -60); corre(1); } pinta(); CHECK(g_s.mov_activo);
+    /* SOMA_1078_OBS_REPASO: en el recorrido la tarjeta barre los canales con routers, y el punto no vale hasta que acaban cinco barridos */
+    obs_srv_recorrido(1, 0, 0); corre(110); pinta(); CHECK(g_wifi_medir && g_s.rec && !g_s.rec_listo); WE.barridos += 2; corre(2); pinta(); CHECK(!g_s.rec_listo);
+    WE.barridos += 3; corre(2); pinta(); CHECK(g_s.rec_listo); obs_srv_recorrido(0, 0, 0); corre(2); CHECK(!g_wifi_medir);
     /* cerrar para de escuchar y todo queda guardado; al volver a abrir (como tras reiniciar) se reconoce a Marcos */
     obs_gui_close(); while (g_f_hilo) corre(1); CHECK(!g_wifi_on && !g_bt_on && !g_on); CHECK(strstr(busca("/etc/secreto/observatorio/diario.txt")->d, " P - "));
     g_cargado = 0; free(O); free(AG); free(AG_DEMO); free(ES); free(DI); O = 0; AG = AG_DEMO = 0; ES = 0; DI = 0; wq_n = wq_i = bq_n = bq_i = 0;

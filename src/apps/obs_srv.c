@@ -24,6 +24,8 @@
 #define F_CONF   "/etc/observatorio.conf"
 #define DIARIO_CAP (128u * 1024u)
 #define DIARIO_DEJA (96u * 1024u)               /* al llenarse se tira lo mas viejo hasta aqui */
+#define REC_VECES 5u                            /* SOMA_1078_OBS_REPASO: barridos que acaban en cada punto: el primero ya iba empezado */
+#define REC_TOPE  45000u
 #define REC_MS  10000u                          /* SOMA_1066_OBS_RECORRIDO: lo minimo en cada punto */
 #define GIRO_MS 6000u                           /* lo minimo quieto en cada orientacion */
 
@@ -869,14 +871,14 @@ static void avisos_del_nucleo(void)
         }
     }
 }
-static int giro_pct(uint64_t now, uint32_t ms, int *listo)                            /* cuanto falta en esta orientacion: tiempo y, con Wi-Fi, un barrido entero */
+static int giro_pct(uint64_t now, uint32_t ms, uint32_t veces, uint32_t tope, int *listo)                            /* cuanto falta en esta orientacion: tiempo y, con Wi-Fi, un barrido entero */
 {
     uint32_t q = (uint32_t)((now - g_giro_t) * 100 / ms); if (q > 100) q = 100;
 #ifdef __x86_64__
     if (!g_demo) {
         struct obs_wifi_estado es; iwl_obs_estado(&es);
-        if (es.lista && (!es.asociada || es.con_red) && now - g_giro_t < 30000) {            /* el barrido que ya iba empezado no vale: hacen falta dos fines */
-            uint32_t h = es.barridos - g_giro_b0, d = es.dura_ms ? es.dura_ms : 5000, p = h >= 2 ? 100 : (uint32_t)((now - g_giro_t) * 95 / (2 * d + 2000)); if (p > 95 && h < 2) p = 95;
+        if (es.lista && (!es.asociada || es.con_red) && now - g_giro_t < tope) {            /* el barrido que ya iba empezado no vale: hacen falta dos fines */
+            uint32_t h = es.barridos - g_giro_b0, d = es.dura_ms ? es.dura_ms : 5000, p = h >= veces ? 100 : (uint32_t)((now - g_giro_t) * 95 / (veces * d + 2000)); if (p > 95 && h < veces) p = 95;
             if (p < q) q = p;
         }
     }
@@ -989,7 +991,7 @@ static void chk_informe(void)
     n = cat_txt(o, n, cap, "hora (segundos UTC): "); n = cat_num(o, n, cap, (uint64_t)hora_utc_seg()); n = cat_txt(o, n, cap, "\n\nWi-Fi\n  tarjeta: "); n = cat_txt(o, n, cap, es.presente ? "si" : "no"); n = cat_txt(o, n, cap, "; firmware en marcha: "); n = cat_txt(o, n, cap, es.lista ? "si" : "no");
     n = cat_txt(o, n, cap, "; conectada a una red: "); n = cat_txt(o, n, cap, es.asociada ? "si" : "no"); n = cat_txt(o, n, cap, "; barre estando conectada: "); n = cat_txt(o, n, cap, es.con_red ? "si" : "no");
     n = cat_txt(o, n, cap, "\n  barridos en el minuto: "); n = cat_num(o, n, cap, es.barridos - CK.bar0); n = cat_txt(o, n, cap, " (cortos, de foco: "); n = cat_num(o, n, cap, CK.barf50 - CK.barf0); n = cat_txt(o, n, cap, "); fallos: "); n = cat_num(o, n, cap, es.fallos - CK.fallos0);
-    n = cat_txt(o, n, cap, "; balizas perdidas por ir llena la cola: "); n = cat_num(o, n, cap, es.perdidas - CK.perd0); n = cat_txt(o, n, cap, "; el ultimo barrido duro "); n = cat_num(o, n, cap, es.dura_ms); n = cat_txt(o, n, cap, " ms\n");
+    n = cat_txt(o, n, cap, "; balizas perdidas por ir llena la cola: "); n = cat_num(o, n, cap, es.perdidas - CK.perd0); n = cat_txt(o, n, cap, "; el ultimo barrido duro "); n = cat_num(o, n, cap, es.dura_ms); n = cat_txt(o, n, cap, " ms; canales con routers: "); n = cat_num(o, n, cap, es.canales); n = cat_txt(o, n, cap, "\n");
     if (es.porque && es.porque[0]) { n = cat_txt(o, n, cap, "  aviso de la tarjeta: "); n = cat_txt(o, n, cap, es.porque); n = cat_txt(o, n, cap, "\n"); }
     n = cat_txt(o, n, cap, "\nEmisores\n  Wi-Fi: "); n = cat_num(o, n, cap, (uint64_t)r.n_wifi); n = cat_txt(o, n, cap, "; Bluetooth: "); n = cat_num(o, n, cap, (uint64_t)r.n_bt); n = cat_txt(o, n, cap, " (anonimos: "); n = cat_num(o, n, cap, (uint64_t)r.n_anon); n = cat_txt(o, n, cap, "); situados: "); n = cat_num(o, n, cap, (uint64_t)r.n_situados);
     n = cat_txt(o, n, cap, "\n  medidas por segundo, sin foco (30 s): Wi-Fi "); n = cat_d1(o, n, cap, (uint64_t)(CK.w30 ? CK.w30 - 1 : 0) * 10 / 30); n = cat_txt(o, n, cap, "; Bluetooth "); n = cat_d1(o, n, cap, (uint64_t)CK.b30 * 10 / 30); n = cat_txt(o, n, cap, "\n");
@@ -1017,6 +1019,9 @@ static void hilo(void *a)
         uint64_t now = timer_get_uptime_ms();
 #ifdef __x86_64__
         if (!g_demo && now - g_bt_t > 2000) { g_bt_t = now; bt_obs_mantiene(); }     /* puede esperar al proceso del Bluetooth: sin el cerrojo */
+#endif
+#ifdef __x86_64__
+        if (!g_demo) iwl_obs_medir(g_rec);                              /* SOMA_1078_OBS_REPASO: en el recorrido, los canales con routers y seguidos */
 #endif
         int toca = 0; uint64_t u0 = us_ahora();
         lk();
@@ -1206,7 +1211,7 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->mov_listo = g_mov.aprendidas >= OBS_MOV_APRENDE; r->mov_aprende = g_mov.aprendidas * 100 / OBS_MOV_APRENDE; r->mov_nivel = g_mov.nivel; r->mov_activo = g_mov.activo;
     if (g_mov.t_ult + 5000 < timer_get_uptime_ms()) { r->mov_listo = 0; r->mov_nivel = r->mov_activo = 0; }
     r->giro = O->giro.activo; r->giro_sector = O->giro.sector;
-    if (r->giro) { r->giro_pct = giro_pct(timer_get_uptime_ms(), GIRO_MS, &r->giro_listo); r->giro_oidos = obs_giro_medidas(O, O->giro.sector); }
+    if (r->giro) { r->giro_pct = giro_pct(timer_get_uptime_ms(), GIRO_MS, 2, 30000, &r->giro_listo); r->giro_oidos = obs_giro_medidas(O, O->giro.sector); }
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
@@ -1229,7 +1234,7 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->geo = g_geo; r->geo_lat = g_geo_lat; r->geo_lon = g_geo_lon; r->geo_m = g_geo_m; r->geo_porque = g_geo_porque;
     for (uint32_t i = 0; i < O->n; i++) if (vale_geo(&O->e[i])) r->geo_n++;
     for (int k = 0; k < O->n_puntos && k < OBS_MAX_PUNTOS; k++) { r->rec_p[k].x = O->puntos[k].x_mm; r->rec_p[k].y = O->puntos[k].y_mm; r->rec_p[k].z = O->puntos[k].z_mm; }
-    if (g_rec) { r->rec_pct = giro_pct(timer_get_uptime_ms(), REC_MS, &r->rec_listo); r->rec_vale = obs_puntos_valen(O); }
+    if (g_rec) { r->rec_pct = giro_pct(timer_get_uptime_ms(), REC_MS, REC_VECES, REC_TOPE, &r->rec_listo); r->rec_vale = obs_puntos_valen(O); }
     ulk();
 }
 int obs_srv_etiqueta(int i, const char *t)
@@ -1689,9 +1694,12 @@ void obs_srv_comprueba(void)
     if (!g_demo) iwl_obs_estado(&es);
 #endif
     lk(); cero(&CK, sizeof CK); CK.w0 = g_cnt_w; CK.b0 = g_cnt_b; CK.bar0 = es.barridos; CK.fallos0 = es.fallos; CK.perd0 = es.perdidas; g_chk_t0 = timer_get_uptime_ms(); g_chk_fin = 0; g_chk = 1;
-    { int mejor = -1;                                                   /* el router que mejor se oye y que no es el propio: en ese se probara el foco */
+    { int mejor = -1, suyo = 0;                                         /* el router que mejor se oye y que no es el propio: en ese se probara el foco */
+      for (uint32_t i = 0; es.asociada && i < O->n; i++) { int mio = 1; for (int k = 0; k < 6; k++) if (es.bssid[k] != O->e[i].id[k]) mio = 0; if (mio && O->e[i].tipo == OBS_T_WIFI) suyo = g_canal[i]; }
+      /* SOMA_1078_OBS_REPASO: mejor uno de otro canal: el del canal propio ya se oye sin barrer y el foco no se notaria */
+      for (int otro = 1; otro >= 0 && mejor < 0; otro--)
       for (uint32_t i = 0; i < O->n; i++) { const struct obs_emisor *e = &O->e[i]; int mio = es.asociada; for (int k = 0; k < 6; k++) if (es.bssid[k] != e->id[k]) mio = 0;
-          if (e->estado != OBS_E_LIBRE && e->tipo == OBS_T_WIFI && !mio && g_canal[i] && (mejor < 0 || e->rssi_q8 > O->e[mejor].rssi_q8)) mejor = (int)i; }
+          if (e->estado != OBS_E_LIBRE && e->tipo == OBS_T_WIFI && !mio && g_canal[i] && (!otro || g_canal[i] != suyo) && (mejor < 0 || e->rssi_q8 > O->e[mejor].rssi_q8)) mejor = (int)i; }
       if (mejor >= 0) { CK.f_ok = 1; CK.f_i = (uint32_t)mejor; CK.f_n0 = O->e[mejor].n_medidas; CK.f_canal = g_canal[mejor]; CK.f_rssi = O->e[mejor].rssi_q8 / 256; } }
     obs_graba_nota(&GR, "comprobacion del equipo: 30 s tal cual, 20 s con foco, 10 s sin el"); g_ver++; ulk();
 }
