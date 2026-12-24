@@ -842,14 +842,14 @@ int obs_puntos_valen(const struct obs *o)
     }
     return n >= 3 && anchura(o, usa) >= 800;
 }
-struct sit { int32_t px[OBS_MAX_PUNTOS], py[OBS_MAX_PUNTOS], m[OBS_MAX_PUNTOS]; int np; int32_t n_q8, p0; };
+struct sit { int32_t px[OBS_MAX_PUNTOS], py[OBS_MAX_PUNTOS], pz[OBS_MAX_PUNTOS], m[OBS_MAX_PUNTOS]; int np; int32_t n_q8, p0; };
 /* lo mal que explica ese sitio lo oido (dB al cuadrado, q16). c: la intensidad a 1 m que mejor cuadra alli. La que se suponia
  * cuenta como un cuarto de medida: asi con 3 puntos no se queda sin sujecion, y con muchos casi no pesa */
-static int64_t coste(const struct sit *s, int32_t x, int32_t y, int32_t *c_out)
+static int64_t coste(const struct sit *s, int32_t x, int32_t y, int32_t z, int32_t *c_out)
 {
     int64_t r[OBS_MAX_PUNTOS], suma = 0, cst = 0;
     for (int k = 0; k < s->np; k++) {
-        int64_t dx = x - s->px[k], dy = y - s->py[k]; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d < 300) d = 300;
+        int64_t dx = x - s->px[k], dy = y - s->py[k], dz = z - s->pz[k]; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy + dz * dz)); if (d < 300) d = 300;
         r[k] = s->m[k] + obs_perdida_q8(d, s->n_q8); suma += r[k];
     }
     int64_t c = div_suelo(4 * suma + s->p0, 4 * s->np + 1);
@@ -858,46 +858,83 @@ static int64_t coste(const struct sit *s, int32_t x, int32_t y, int32_t *c_out)
     if (c_out) *c_out = (int32_t)c;
     return cst;
 }
-/* situa al emisor i. 1 = hecho */
+/* el mejor sitio a la altura z: de lejos a cerca (cada 2 m en 80 m de lado, cada 50 cm, cada 12 cm). desde = 1: solo afinar alrededor de (*bx, *by) */
+static int64_t busca_xy(const struct sit *s, int32_t z, int desde, int32_t *bx, int32_t *by, int32_t *c0)
+{
+    static const int32_t PASO[3] = { 2000, 500, 125 }, MEDIO[3] = { 40000, 3000, 750 }; int64_t mejor = -1;
+    for (int niv = desde; niv < 3; niv++) {
+        int32_t ox = *bx, oy = *by;
+        for (int32_t y = oy - MEDIO[niv]; y <= oy + MEDIO[niv]; y += PASO[niv]) for (int32_t x = ox - MEDIO[niv]; x <= ox + MEDIO[niv]; x += PASO[niv]) {
+            int32_t c; int64_t q = coste(s, x, y, z, &c);
+            if (mejor < 0 || q < mejor) { mejor = q; *bx = x; *by = y; *c0 = c; }
+        }
+    }
+    return mejor;
+}
+/* situa al emisor i. 1 = hecho.
+ * SOMA_1070_OBS_ESFERA: tambien su altura. Se prueba a que altura (cada 1,4 m, hasta dos plantas) lo oido se explica mejor. Solo se da por
+ * buena si mejora de verdad lo que se consigue suponiendolo a la misma altura: al menos 1,5 dB por punto y, ademas, lo que pide la
+ * prueba F al 95 % (un parametro de mas siempre ajusta algo mejor; con menos de 6 puntos no se intenta). Si todas las medidas se tomaron a la misma altura,
+ * arriba y abajo se oyen igual: se sabe cuanta, no hacia donde. Para saberlo hace falta haber medido a dos alturas (en el suelo y
+ * en alto), y que el sitio de arriba gane al de abajo, o al reves, con el mismo margen. */
 static int situa_uno(struct obs *o, uint32_t i)
 {
     {
-        struct obs_emisor *e = &o->e[i]; struct sit s; uint8_t usa[OBS_MAX_PUNTOS]; int64_t cx = 0, cy = 0;
-        e->pos_ok = 0; e->pos_n = 0;
+        struct obs_emisor *e = &o->e[i]; struct sit s; uint8_t usa[OBS_MAX_PUNTOS]; int64_t cx = 0, cy = 0; int32_t zlo = 0, zhi = 0;
+        e->pos_ok = 0; e->pos_n = 0; e->pos_z = 0; e->pos_z_ok = 0;
         if (e->estado == OBS_E_LIBRE) return 0;
         s.np = 0; s.n_q8 = o->conf.n_q8; s.p0 = e->calibrado == 1 ? e->p0_q8 : p0_de(o, e);
         for (int k = 0; k < OBS_MAX_PUNTOS; k++) {
             usa[k] = k < o->n_puntos && o->rec_n[i][k] >= 3; if (!usa[k]) continue;
-            s.px[s.np] = o->puntos[k].x_mm; s.py[s.np] = o->puntos[k].y_mm; s.m[s.np] = (int32_t)((int64_t)o->rec_suma[i][k] * 256 / o->rec_n[i][k]);
+            s.px[s.np] = o->puntos[k].x_mm; s.py[s.np] = o->puntos[k].y_mm; s.pz[s.np] = o->puntos[k].z_mm; s.m[s.np] = (int32_t)((int64_t)o->rec_suma[i][k] * 256 / o->rec_n[i][k]);
+            if (!s.np || s.pz[s.np] < zlo) zlo = s.pz[s.np];
+            if (!s.np || s.pz[s.np] > zhi) zhi = s.pz[s.np];
             cx += s.px[s.np]; cy += s.py[s.np]; s.np++;
         }
         e->pos_n = (uint8_t)s.np;
         if (s.np < 3 || anchura(o, usa) < 800) return 0;
         cx /= s.np; cy /= s.np;
-        /* de lejos a cerca: cada 2 m en 80 m de lado, cada 50 cm, cada 12 cm */
-        int32_t bx = (int32_t)cx, by = (int32_t)cy, c0 = 0; int64_t mejor = -1;
-        static const int32_t PASO[3] = { 2000, 500, 125 }, MEDIO[3] = { 40000, 3000, 750 };
-        for (int niv = 0; niv < 3; niv++) {
-            int32_t ox = bx, oy = by;
-            for (int32_t y = oy - MEDIO[niv]; y <= oy + MEDIO[niv]; y += PASO[niv]) for (int32_t x = ox - MEDIO[niv]; x <= ox + MEDIO[niv]; x += PASO[niv]) {
-                int32_t c; int64_t q = coste(&s, x, y, &c);
-                if (mejor < 0 || q < mejor) { mejor = q; bx = x; by = y; c0 = c; }
-            }
+        int vert = zhi - zlo >= 1200;                                   /* se midio a dos alturas: arriba y abajo ya no se oyen igual */
+        static const int32_t ZC[9] = { 0, 1400, 2800, 4200, 5600, -1400, -2800, -4200, -5600 };
+        int32_t bx = (int32_t)cx, by = (int32_t)cy, bz = 0, c0 = 0, x0, y0, cc0 = 0; int64_t mejor, q0, qpl = -1;
+        x0 = bx; y0 = by; q0 = mejor = busca_xy(&s, 0, 0, &x0, &y0, &cc0); bx = x0; by = y0; c0 = cc0;
+        if (s.np >= 6) for (int k = 1; k < (vert ? 9 : 5); k++) {
+            int32_t x = (int32_t)cx, y = (int32_t)cy, c = 0; int64_t q = busca_xy(&s, ZC[k], 0, &x, &y, &c);
+            if ((ZC[k] == 2800 || ZC[k] == -2800) && (qpl < 0 || q < qpl)) qpl = q;   /* lo mejor que se consigue suponiendolo una planta mas alla */
+            if (q < mejor) { mejor = q; bx = x; by = y; bz = ZC[k]; c0 = c; }
+        }
+        if (bz) for (int32_t z = bz - 1050; z <= bz + 1050; z += 350) {  /* la altura, mas fina */
+            if (!vert && z <= 0) continue;
+            int32_t x = bx, y = by, c = 0; int64_t q = busca_xy(&s, z, 1, &x, &y, &c);
+            if (q < mejor) { mejor = q; bx = x; by = y; bz = z; c0 = c; }
+        }
+        static const uint8_t FC[7] = { 255, 161, 19, 10, 8, 7, 6 };       /* el valor critico de F(1, v) al 95 %, segun los grados de libertad v */
+        int gl = s.np - 4 < 1 ? 1 : s.np - 4, fc = FC[gl > 6 ? 6 : gl];
+        int64_t poco = (int64_t)s.np * 147456, libre = mejor / gl, hace = poco > fc * libre ? poco : fc * libre; uint8_t zok = 0;
+        if (bz && q0 - mejor >= hace) {
+            zok = 1;
+            if (vert) { int32_t x = bx, y = by, c = 0; int64_t qm = busca_xy(&s, -bz, 1, &x, &y, &c);
+            if (qm - mejor >= hace) zok = 2; else if (bz < 0) bz = -bz; }
+        } else {                                                         /* a la misma altura; y se sabe que es asi si una planta mas alla lo explicaria claramente peor */
+            libre = q0 / gl;
+            if (s.np >= 6 && qpl >= 0 && qpl - q0 >= (poco > fc * libre ? poco : fc * libre)) zok = 2;
+            mejor = q0; bx = x0; by = y0; bz = 0; c0 = cc0;
         }
         /* el margen: hasta donde hay sitios que lo explican casi igual de bien (2,5 dB de desajuste por punto) */
         int64_t tope = mejor + (int64_t)s.np * 400000; uint32_t err = 0;
         for (int32_t y = (int32_t)cy - 40000; y <= (int32_t)cy + 40000; y += 2000) for (int32_t x = (int32_t)cx - 40000; x <= (int32_t)cx + 40000; x += 2000) {
-            if (coste(&s, x, y, 0) > tope) continue;
+            if (coste(&s, x, y, bz, 0) > tope) continue;
             int64_t dx = x - bx, dy = y - by; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d > err) err = d;
         }
         for (int32_t y = by - 3000; y <= by + 3000; y += 500) for (int32_t x = bx - 3000; x <= bx + 3000; x += 500) {
-            if (coste(&s, x, y, 0) > tope) continue;
+            if (coste(&s, x, y, bz, 0) > tope) continue;
             int64_t dx = x - bx, dy = y - by; uint32_t d = raiz((uint64_t)(dx * dx + dy * dy)); if (d > err) err = d;
         }
         if (err < 500) err = 500;
         int64_t dx = bx - cx, dy = by - cy; uint32_t lejos = raiz((uint64_t)(dx * dx + dy * dy));
-        e->pos_x = bx; e->pos_y = by; e->pos_err_mm = err; if (lejos > 38000 || err > (lejos > 4000 ? lejos : 4000)) return 0;
-        e->pos_x = bx; e->pos_y = by; e->pos_err_mm = err; e->pos_ok = 1;
+        /* el que esta encima o debajo se oye casi igual desde toda la casa: su sitio en planta se sabe peor, y se admite mas margen */
+        e->pos_x = bx; e->pos_y = by; e->pos_err_mm = err; if (lejos > 38000 || err > (lejos > 4000 ? lejos : 4000) + (uint32_t)(bz < 0 ? -bz : bz)) return 0;
+        e->pos_x = bx; e->pos_y = by; e->pos_z = bz; e->pos_z_ok = zok; e->pos_err_mm = err; e->pos_ok = 1;
         if (s.np >= 4 && e->calibrado != 1) { e->p0_q8 = c0; e->calibrado = 2; distancias(o, e); }
     }
     return 1;
@@ -909,9 +946,9 @@ uint32_t obs_situa_resto(struct obs *o)
     for (uint32_t i = 0; i < o->n; i++) {
         struct obs_emisor *e = &o->e[i]; if (e->estado == OBS_E_LIBRE) continue;
         if (e->ancla && e->pos_ok) { bien++; continue; }
-        int32_t x = e->pos_x, y = e->pos_y; uint32_t err = e->pos_err_mm; uint8_t ok = e->pos_ok;
+        int32_t x = e->pos_x, y = e->pos_y, z = e->pos_z; uint32_t err = e->pos_err_mm; uint8_t ok = e->pos_ok, zok = e->pos_z_ok;
         if (situa_uno(o, i)) bien++;
-        else if (ok) { e->pos_x = x; e->pos_y = y; e->pos_err_mm = err; e->pos_ok = 1; bien++; }
+        else if (ok) { e->pos_x = x; e->pos_y = y; e->pos_z = z; e->pos_z_ok = zok; e->pos_err_mm = err; e->pos_ok = 1; bien++; }
     }
     return bien;
 }

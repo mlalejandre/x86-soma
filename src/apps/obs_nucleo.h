@@ -69,6 +69,7 @@ struct obs_emisor {
     int8_t   u3[2]; uint8_t u3n;               /* SOMA_1066_OBS_NOMBRES: las dos medidas anteriores (se filtra la mediana de tres: quita los picos sueltos) */
     /* SOMA_1066_OBS_RECORRIDO: su sitio, medido desde varios puntos (obs_situa): mm respecto al punto 0, x a la derecha e y al frente */
     int32_t  pos_x, pos_y; uint32_t pos_err_mm; uint8_t pos_ok, pos_n;   /* pos_n: desde cuantos puntos se le oyo */
+    int32_t  pos_z; uint8_t pos_z_ok;          /* SOMA_1070_OBS_ESFERA: su altura respecto a la del recorrido (mm). 0 no se sabe (se le supone a la misma); 1 se sabe cuanta pero no si arriba o abajo (pos_z > 0); 2 se sabe */
     uint8_t  ancla;                            /* SOMA_1069_OBS_POSICION: no se mueve y sirve para situar el equipo: obs_situa_resto no lo toca */
     uint32_t dist_mm, dist_lo_mm, dist_hi_mm;  /* la distancia y su anillo (lo <= dist <= hi) */
     int16_t  rumbo; uint8_t rumbo_conf, rumbo_punto;   /* direccion medida con el giro guiado: grados desde el frente, en el sentido de

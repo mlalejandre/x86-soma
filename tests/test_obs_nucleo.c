@@ -323,6 +323,38 @@ int main(void)
       }
       OK(situados >= 20 && suma / situados < 1.8 && peor < 0.75, "error medio %.2f m, peor %.0f %% de su distancia (%d situados)", suma / situados, peor * 100, situados);
       OK(dentro >= situados * 8 / 10, "el margen que se dice contiene al de verdad en %d de %d", dentro, situados);
+      /* SOMA_1070_OBS_ESFERA: la altura. Un piso: emisores en la planta de arriba, en la de abajo y en esta; el recorrido guiado de siete
+       * sitios (cinco andando y, en el ultimo, el equipo en el suelo y en alto). Y lo mismo sin esos dos: arriba y abajo no se distinguen */
+      { static const struct { double x, y, z; } E3[6] = { { -1, 1, 3.0 }, { -2.5, -1, -2.8 }, { 3, 2.5, 0 }, { -4, 3, 0.3 }, { 9, 6, 3.0 }, { 0.5, -2, 3.2 } };
+        static const double P7[9][3] = { { 0, 0, 0 }, { 0, 0, -1.0 }, { 0, 0, 0.9 }, { 0, 2, 0 }, { 2, 2, 0 }, { 2, 0, 0 }, { -2, 0, 0 }, { -2, 0, -1.0 }, { -2, 0, 0.9 } };
+        int rondas = 60, arriba = 0, abajo = 0, mal_signo = 0, falsa = 0, misma = 0, plano_signo = 0, plano_alt = 0, lejos_dicho = 0; double ez = 0; int nz = 0;
+        for (int modo = 0; modo < 2; modo++) for (int ronda = 0; ronda < rondas; ronda++) {
+          int np = modo ? 5 : 9; if (modo && ronda >= 20) break;
+          obs_inicia(&o, 0); uint64_t tt = 0; double sombra[6][9]; for (int q = 0; q < 6; q++) for (int p = 0; p < 9; p++) sombra[q][p] = ruido(modo ? 0.5 : 2);
+          static const double PL[6][2] = { { 0, 0 }, { 0, 2 }, { 2, 2 }, { 2, 0 }, { -2, 0 }, { -1, 3 } };                    /* sin alturas: seis sitios, todos a la misma */
+          int npu = modo ? 6 : np;
+          for (int p = 0; p < npu; p++) { double px = modo ? PL[p][0] : P7[p][0], py = modo ? PL[p][1] : P7[p][1], pz = modo ? 0 : P7[p][2];
+              if (p) obs_punto_pon(&o, (int32_t)(px * 1000), (int32_t)(py * 1000), (int32_t)(pz * 1000), "");
+              for (int k = 0; k < 25; k++, tt += 400) for (int q = 0; q < 6; q++) { double d = sqrt((E3[q].x - px) * (E3[q].x - px) + (E3[q].y - py) * (E3[q].y - py) + (E3[q].z - pz) * (E3[q].z - pz));
+                  struct obs_medida m = med(tt, OBS_T_BT_LE, (uint8_t)(q + 1), (int)lround(-59 - 30 * log10(d) + ruido(3) + sombra[q][p]), 0, ""); obs_mide(&o, &m); } }
+          obs_situa(&o);
+          if (!modo) {
+              const struct obs_emisor *a = &o.e[0], *b = &o.e[1], *f = &o.e[5];
+              if (a->pos_ok && a->pos_z_ok == 2 && a->pos_z > 1400) { arriba++; ez += fabs(a->pos_z / 1000.0 - 3.0); nz++; } if (a->pos_ok && a->pos_z_ok == 2 && a->pos_z < -1400) mal_signo++;
+              if (f->pos_ok && f->pos_z_ok == 2 && f->pos_z > 1400) { arriba++; ez += fabs(f->pos_z / 1000.0 - 3.2); nz++; } if (f->pos_ok && f->pos_z_ok == 2 && f->pos_z < -1400) mal_signo++;
+              if (b->pos_ok && b->pos_z_ok == 2 && b->pos_z < -1400) { abajo++; ez += fabs(b->pos_z / 1000.0 + 2.8); nz++; } if (b->pos_ok && b->pos_z_ok == 2 && b->pos_z > 1400) mal_signo++;
+              for (int q = 2; q < 4; q++) { if (o.e[q].pos_ok && o.e[q].pos_z_ok && abs(o.e[q].pos_z) >= 1400) falsa++; if (o.e[q].pos_ok && o.e[q].pos_z_ok == 2 && abs(o.e[q].pos_z) < 1400) misma++; }
+              if (o.e[4].pos_ok && o.e[4].pos_z_ok == 2 && abs(o.e[4].pos_z) >= 1400) lejos_dicho++;
+              for (int q = 0; q < 6; q++) OK(o.e[q].pos_z_ok <= 2 && (o.e[q].pos_z_ok != 1 || o.e[q].pos_z > 0) && (o.e[q].pos_z_ok || !o.e[q].pos_z) && abs(o.e[q].pos_z) <= 6650, "la altura, coherente con lo que se dice saber de ella");
+          } else for (int q = 0; q < 6; q++) { if (o.e[q].pos_ok && o.e[q].pos_z_ok == 2 && o.e[q].pos_z) plano_signo++; if (o.e[q].pos_ok && o.e[q].pos_z_ok == 1 && (q == 0 || q == 1 || q == 5)) plano_alt++; }
+        }
+        printf("   altura (60 pisos): los 2 de arriba, vistos arriba %d de 120; el de abajo, abajo %d de 60; con el signo cambiado %d; fallo medio de la altura %.2f m\n", arriba, abajo, mal_signo, nz ? ez / nz : 0);
+        printf("   los 2 de esta planta: dados por de otra %d de 120, confirmados en esta %d; el de arriba a 11 m, dicho %d de 60\n", falsa, misma, lejos_dicho);
+        printf("   sin medir a dos alturas (20 pisos): se dice arriba o abajo %d veces (debe ser 0); se nota que no estan a esta altura %d de 60\n", plano_signo, plano_alt);
+        OK(arriba >= 70 && abajo >= 30, "los que estan encima o debajo, cerca, se situan en su planta (%d de 120 y %d de 60)", arriba, abajo);
+        OK(mal_signo <= 4, "y casi nunca en la contraria (%d de 180)", mal_signo);
+        OK(falsa <= 12, "los de esta planta casi nunca se dan por de otra (%d de 120)", falsa);
+        OK(plano_signo == 0, "sin haber medido a dos alturas no se dice si es arriba o abajo"); }
       /* puntos en linea: no se sabe a que lado esta cada cosa, y no se inventa */
       obs_inicia(&o, 0); for (int p = 0; p < 4; p++) { if (p) obs_punto_pon(&o, p * 2000, 0, 0, ""); for (int k = 0; k < 10; k++) { struct obs_medida m = med((uint64_t)(p * 10 + k) * 400, OBS_T_BT_LE, 1, (int)lround(-59 - 30 * log10(hypot(4 - p * 2, 3))), 0, ""); obs_mide(&o, &m); } }
       OK(!obs_puntos_valen(&o) && obs_situa(&o) == 0 && !o.e[0].pos_ok && o.e[0].pos_n == 4, "en linea no vale");

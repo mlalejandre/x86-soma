@@ -188,7 +188,7 @@ int main(int argc, char **argv)
     /* la demostracion no toca nada de lo guardado */
     { char *d0 = strdup(busca("/etc/secreto/observatorio/nombres.txt")->d); uint32_t n0;
       vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && g_s.demo && !g_wifi_on && !g_bt_on); n0 = busca("/etc/secreto/observatorio/diario.txt")->n;
-      corre(600); pinta(); CHECK(g_s.n_wifi == 8 && g_s.n_bt == 9 && g_s.n_anon == 3 && g_s.n_conocidos >= 5 && quien_es("iPhone de Marcos") >= 0); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
+      corre(600); pinta(); CHECK(g_s.n_wifi == 8 && g_s.n_bt == 11 && g_s.n_anon == 3 && g_s.n_conocidos >= 5 && quien_es("iPhone de Marcos") >= 0); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
       int il = quien_es("Pulsera de Ana"); CHECK(il >= 0 && pulsa(Z_EMISOR, il)); foto("5_ficha");
       for (int k = 0; k < g_nf; k++) if (g_f[k].dir == OBS_D_ROTATORIA) { g_sel = g_f[k].i; break; } foto("6_anonimo"); obs_gui_key(27); CHECK(g_sel == -1);
       CHECK(pulsa(Z_GIRO, 0) && g_s.giro); corre(20); foto("7_giro");
@@ -231,10 +231,43 @@ int main(int argc, char **argv)
         vista(V_OPC); foto("13b_opciones_posicion"); CHECK(pulsa(Z_OPCION, 6) && !g_s.situarme); corre(15); pinta(); CHECK(g_s.yo == 0); CHECK(pulsa(Z_OPCION, 6)); corre(30); pinta(); CHECK(g_s.yo == 2); vista(V_RADAR); }
       /* el recorrido guiado: el programa dice adonde ir y nadie escribe coordenadas */
       { CHECK(pulsa(Z_REC, 0) && g_s.rec && g_guia == 0 && g_s.yo == 0); CHECK(!pulsa(Z_REC_MOV, 0)); corre(40); pinta(); CHECK(!g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && g_guia == 0);   /* aun midiendo: no se pasa */
-        for (int p = 1; p < 5; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); if (p == 2) foto("8g_guiado"); CHECK(pulsa(Z_GUIA_SIG, 0) && g_guia == p && g_s.rec_n == p + 1 && g_s.rec_p[p].x == GUIA_X[p] && g_s.rec_p[p].y == GUIA_Y[p]); }
+        for (int p = 1; p < GUIA_N; p++) { corre(110); pinta(); CHECK(g_s.rec_listo); if (p == 2 || p == 5) foto(p == 2 ? "8g_guiado_alto" : "8g_guiado"); CHECK(pulsa(Z_GUIA_SIG, 0) && g_guia == p && g_s.rec_n == p + 1 && g_s.rec_p[p].x == GUIA_X[p] && g_s.rec_p[p].y == GUIA_Y[p] && g_s.rec_p[p].z == GUIA_Z[p]); }
         corre(110); pinta(); CHECK(g_s.rec_listo && !pulsa(Z_GUIA_SIG, 0) && pulsa(Z_REC_FIN, 0) && !g_s.rec && g_s.n_situados >= 4); corre(250); pinta();
         printf("   tras el recorrido guiado: %u situados; el equipo, a %.2f m de donde acabo (-2 m, 0)\n", g_s.n_situados, hypot(g_s.yo_x + 2000, g_s.yo_y) / 1000);
         CHECK(g_s.yo == 2 && g_s.yo_oidas >= 3 && hypot(g_s.yo_x + 2000, g_s.yo_y) <= g_s.yo_r95 + 500); }
+      /* SOMA_1070_OBS_ESFERA: es un piso. Tras medir en el suelo y en alto, la tele del vecino de arriba queda arriba y el altavoz del de abajo, abajo */
+      { int iu = quien_es("[LG] webOS TV"), id = quien_es("JBL Flip 6"), ir3 = quien_es("Router del sal\303\263n"); CHECK(iu >= 0 && id >= 0 && ir3 >= 0);
+        printf("   alturas: la tele de arriba, %d mm (ok %d, elev %d); el altavoz de abajo, %d mm (ok %d, elev %d); el router, %d mm (ok %d)\n", fila(iu)->alto_mm, fila(iu)->alto_ok, fila(iu)->elev, fila(id)->alto_mm, fila(id)->alto_ok, fila(id)->elev, fila(ir3)->alto_mm, fila(ir3)->alto_ok);
+        CHECK(fila(iu)->situado && fila(iu)->alto_ok == 2 && fila(iu)->alto_mm > 1800 && fila(iu)->alto_mm < 4500 && fila(iu)->elev > 30);
+        CHECK(fila(id)->situado && fila(id)->alto_ok == 2 && fila(id)->alto_mm < -1800 && fila(id)->alto_mm > -4500 && fila(id)->elev < -30);
+        CHECK(fila(ir3)->situado && abs(fila(ir3)->alto_mm) < 1000 && (fila(ir3)->ancla_planta == 0) && fila(iu)->ancla_planta == 1 && fila(id)->ancla_planta == -1);
+        CHECK(g_3d && g_vista == V_RADAR); g_sel = -1; pinta(); foto("20_esfera");
+        g_sel = iu; pinta(); foto("21_esfera_arriba"); CHECK(g_3d); g_sel = -1;
+        CHECK(pulsa(Z_VISTA3D, 4) && g_pitch2 == 0); foto("22_esfera_de_lado"); CHECK(pulsa(Z_VISTA3D, 3) && g_pitch2 == 180); foto("23_esfera_desde_arriba"); CHECK(pulsa(Z_VISTA3D, 2) && g_pitch2 == 48);
+        /* girarla arrastrando: medio grado por pixel; y soltar despues no es pulsar */
+        { int VX = 0, VY = 0, VW = WW, VH = HH, cx2 = 0, cy2 = 0, y0 = g_yaw2, p0 = g_pitch2; pinta(); for (int i = 0; i < g_nz; i++) if (g_z[i].a == Z_FONDO_MAPA && !g_z[i].id) { cx2 = g_z[i].x + g_z[i].w / 2 + 3; cy2 = g_z[i].y + g_z[i].h - 40; break; }
+          CHECK(cx2 > 0); obs_gui_mouse(cx2, cy2, VX, VY, VW, VH, 0, 0); obs_gui_mouse(cx2, cy2, VX, VY, VW, VH, 0, 1);
+          obs_gui_mouse(cx2 + 60, cy2 - 30, VX, VY, VW, VH, 0, 1); CHECK(g_yaw2 == ((y0 - 60) % 720 + 720) % 720 && g_pitch2 == p0 - 30); foto("24_esfera_girada");
+          g_sel = iu; obs_gui_click(cx2 + 60, cy2 - 30, VX, VY, VW, VH); CHECK(g_sel == iu); obs_gui_mouse(cx2 + 60, cy2 - 30, VX, VY, VW, VH, 0, 0); g_sel = -1;
+          for (int q = 0; q < 12; q++) obs_gui_mouse(cx2, cy2 + 40 * q, VX, VY, VW, VH, 0, 1); CHECK(g_pitch2 >= 0 && g_pitch2 <= 180); obs_gui_mouse(cx2, cy2, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; CHECK(pulsa(Z_VISTA3D, 2)); }
+        CHECK(pulsa(Z_VISTA3D, 0) && !g_3d); foto("25_plano"); CHECK(pulsa(Z_VISTA3D, 1) && g_3d);
+        g_sel = iu; pinta(); foto("26_ficha_altura"); g_sel = -1;
+        /* los pisos: a la vista de entrada, uno encima y otro debajo; se ocultan, se cambian y se elige uno para mirarlo */
+        { struct obs_resumen r; struct obs_fila f; pinta(); f = *fila(iu); obs_srv_resumen(&r); CHECK(r.pisos_ver == 1 && r.pisos_arriba == 1 && r.pisos_abajo == 1 && r.alto_planta_mm == 2800);
+          CHECK(f.piso == 1 && fila(id)->piso == -1 && fila(ir3)->piso == 0); CHECK(pulsa(Z_PISO, 1 + 4) && g_piso == 1); foto("27_piso_de_arriba"); CHECK(en_piso(&f));
+          CHECK(pulsa(Z_PISO, -1 + 4) && g_piso == -1); CHECK(!en_piso(&f)); CHECK(pulsa(Z_VISTA3D, 4)); foto("28_piso_de_abajo_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));
+          CHECK(pulsa(Z_PISO, -1 + 4) && g_piso == 9); CHECK(en_piso(&f));
+          CHECK(pulsa(Z_VISTA3D, 5)); obs_srv_resumen(&r); CHECK(!r.pisos_ver); pinta(); foto("29_pisos_ocultos"); CHECK(!pulsa(Z_PISO, 4));
+          CHECK(pulsa(Z_VISTA3D, 5)); obs_srv_resumen(&r); CHECK(r.pisos_ver == 1);
+          obs_srv_pisos(2, 0, 3050, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 2 && r.pisos_abajo == 0 && r.alto_planta_mm == 3000); CHECK(strstr(busca(F_CONF)->d, "mapa=0 arriba=2 abajo=0 alto=30 pisos=1\n")); pinta(); foto("30_dos_pisos_encima"); CHECK(pulsa(Z_PISO, 2 + 4) && !pulsa(Z_PISO, -1 + 4)); g_piso = 9;
+          { int64_t z = 3000; uint8_t ok = 1; piso_dicho(&z, &ok); CHECK(z == 3000 && ok == 2);          /* sin pisos debajo, lo que esta a otra altura esta arriba */
+            z = 900; ok = 1; piso_dicho(&z, &ok); CHECK(z == 900 && ok == 1); z = -3000; ok = 2; piso_dicho(&z, &ok); CHECK(z == -3000 && ok == 2);   /* dentro del piso no decide; y lo medido no lo toca */
+            obs_srv_pisos(0, 2, 3000, 1); z = 3000; ok = 1; piso_dicho(&z, &ok); CHECK(z == -3000 && ok == 2);
+            obs_srv_pisos(1, 1, 3000, 1); z = 3000; ok = 1; piso_dicho(&z, &ok); CHECK(z == 3000 && ok == 1);
+            obs_srv_pisos(0, 0, 3000, 1); z = 3000; ok = 1; piso_dicho(&z, &ok); CHECK(z == 3000 && ok == 1); }
+          obs_srv_pisos(9, -4, 9000, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 3 && r.pisos_abajo == 0 && r.alto_planta_mm == 4500);
+          obs_srv_pisos(1, 1, 2800, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 1 && r.alto_planta_mm == 2800); }
+    }
       /* SOMA_1067_OBS_LUGARES: se guarda el lugar con su plano; aprende con las visitas; el plano se quita y se vuelve a poner */
       { int k = obs_srv_escena_guarda("Sal\303\263n"); struct obs_ficha_esc e[OBS_NESC]; static struct obs_pt pt[24]; CHECK(k >= 0); obs_srv_escenas(e);
         CHECK(e[k].situados >= 4 && e[k].visitas == 1 && obs_srv_escena_puntos(k, pt, 24) == (int)e[k].situados);

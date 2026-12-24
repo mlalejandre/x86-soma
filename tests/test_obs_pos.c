@@ -23,7 +23,7 @@ static void oye(struct casa *c, double x, double y, int f, double ruido)
 {
     for (int i = 0; i < c->n; i++) {
         double dx = x - c->vx[i], dy = y - c->vy[i], dz = 2800.0 * (f - c->vf[i]), d = sqrt(dx * dx + dy * dy + dz * dz); if (d < 300) d = 300;
-        double p = c->a[i].p0_q8 / 256.0 - 30.0 * log10(d / 1000.0) - 15.0 * abs(f - c->vf[i]) + c->sombra[i] + c->comun + ruido * normal();
+        double p = c->a[i].p0_q8 / 256.0 - 30.0 * log10(d / 1000.0) - 15.0 * (abs(f - c->vf[i]) - abs(c->vf[i])) + c->sombra[i] + c->comun + ruido * normal();   /* P0: como se la oye desde la planta del plano */
         c->a[i].oida = p > -95; c->a[i].rssi_q8 = (int32_t)lround(p * 256);
     }
 }
@@ -207,15 +207,16 @@ static void t_sitios(void)
     { static const int S2[6] = { -49, -60, -72, -80, -100, -66 }; h = huella(S2, 6, 0); OK(obs_sitio_pon(&L.s, "Sof\303\241", &h, 1, 2000, 2000) == 0 && L.s.n == 3 && L.s.s[0].veces == 2 && L.s.s[0].h.e[0].med_q4 == -47 * 16 && L.s.s[0].x == 1500, "repasado: %d, x %d", L.s.s[0].h.e[0].med_q4, L.s.s[0].x); }
     /* las anclas de un lugar, y todo a texto y de vuelta */
     { uint8_t id[6] = { 0x10, 0x27, 0xAB, 0, 0, 7 }; struct obs_ancla_g *a = obs_ancla_g_de(&L, OBS_T_WIFI, id, 0); OK(!a, "un ancla que no esta");
-      a = obs_ancla_g_de(&L, OBS_T_WIFI, id, 1); OK(a && a->usar == 1 && L.na == 1 && obs_ancla_g_de(&L, OBS_T_WIFI, id, 1) == a, "se crea una vez"); a->planta = 1; a->p0_q8 = -9911; id[5] = 8; a = obs_ancla_g_de(&L, OBS_T_WIFI, id, 1); a->usar = 0; a->planta = -1; }
+      a = obs_ancla_g_de(&L, OBS_T_WIFI, id, 1); OK(a && a->usar == 1 && L.na == 1 && obs_ancla_g_de(&L, OBS_T_WIFI, id, 1) == a, "se crea una vez"); a->planta = 1; a->p0_q8 = -9911; id[5] = 8; a = obs_ancla_g_de(&L, OBS_T_WIFI, id, 1); a->usar = 0; a->planta = -1;
+      struct obs_alto_g *z = obs_alto_g_de(&L, OBS_T_BT_LE, id, 1); OK(z && L.nz == 1 && obs_alto_g_de(&L, OBS_T_BT_LE, id, 0) == z && !obs_alto_g_de(&L, OBS_T_WIFI, id, 0), "la altura de un emisor"); z->z = -2800; z->ok = 2; }
     static char t[8000]; uint32_t n = obs_lugar_pos_guarda(&L, t, sizeof t);
-    OK(n > 100 && strstr(t, "A W 10:27:ab:00:00:07 1 1 -9911\n") && strstr(t, "A W 10:27:ab:00:00:08 -1 0 0\n") && strstr(t, "H 1500 2000 1 2 Sof\303\241\n") && strstr(t, "h W 00:00:00:00:00:00 -752\n"), "el texto:\n%s", t);
+    OK(n > 100 && strstr(t, "A W 10:27:ab:00:00:07 1 1 -9911\n") && strstr(t, "A W 10:27:ab:00:00:08 -1 0 0\n") && strstr(t, "Z L 10:27:ab:00:00:08 -2800 2\n") && strstr(t, "H 1500 2000 1 2 Sof\303\241\n") && strstr(t, "h W 00:00:00:00:00:00 -752\n"), "el texto:\n%s", t);
     obs_lugar_pos_lee(&M, t, n); OK(!memcmp(&L, &M, sizeof L), "guardado y leido, igual");
     for (uint32_t c = 0; c < n; c++) OK(obs_lugar_pos_guarda(&L, t + 4000, c) == 0, "si no cabe, nada");
     obs_lugar_pos_guarda(&L, t, sizeof t);
     for (uint32_t c = 0; c <= n; c++) { char *q = malloc(c ? c : 1); memcpy(q, t, c); obs_lugar_pos_lee(&M, q, c); free(q); OK(M.na <= OBS_ANCLAS_G && M.s.n <= OBS_SITIOS, "recortado: no se sale"); }
     for (int v = 0; v < 30000; v++) { char *q = malloc(n); memcpy(q, t, n); for (int k = 0; k < 1 + v % 4; k++) q[azar() % n] = (char)azar(); obs_lugar_pos_lee(&M, q, n); free(q);
-        int ok = M.na <= OBS_ANCLAS_G && M.s.n <= OBS_SITIOS; for (uint32_t k = 0; k < M.s.n && ok; k++) ok = M.s.s[k].h.n <= OBS_SITIO_E && M.s.s[k].nombre[OBS_SITIO_N - 1] == 0; OK(ok, "estropeado: no se sale"); if (fallos) return; }
+        int ok = M.na <= OBS_ANCLAS_G && M.nz <= OBS_ALTOS_G && M.s.n <= OBS_SITIOS; for (uint32_t k = 0; k < M.s.n && ok; k++) ok = M.s.s[k].h.n <= OBS_SITIO_E && M.s.s[k].nombre[OBS_SITIO_N - 1] == 0; OK(ok, "estropeado: no se sale"); if (fallos) return; }
     for (int k = 0; k < 20; k++) { char nom[16]; snprintf(nom, sizeof nom, "S%d", k); h = huella(SOFA, 6, 0); obs_sitio_pon(&L.s, nom, &h, 0, 0, 0); }
     OK(L.s.n == OBS_SITIOS, "no caben mas de %d", OBS_SITIOS); obs_sitio_quita(&L.s, 0); OK(L.s.n == OBS_SITIOS - 1 && !strcmp(L.s.s[0].nombre, "Cocina"), "quitar uno"); obs_sitio_quita(&L.s, 99);
 }

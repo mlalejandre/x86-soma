@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1070_OBS_ESFERA -->
+### Observatorio: el radar en el espacio (1070)
+- El radar puede verse como una **esfera** que se gira: lo que está en el piso de arriba o en el de abajo sale encima o debajo.
+- La altura de un emisor se mide en el recorrido, dejando el equipo en el suelo y levantándolo por encima de la cabeza; solo se dice de lo que está casi encima o casi debajo, y «arriba» o «abajo» solo cuando se distingue.
+- Se dice cuántos pisos tiene el edificio y cuánto mide cada uno; la esfera los dibuja y se pueden ocultar.
+- Detalle: `docs/PARCHE_1070_OBS_ESFERA.md`.
+
 <!-- SOMA_1069_OBS_POSICION -->
 ### Observatorio: dónde está el equipo (1069)
 - Los routers y los aparatos fijos ya situados sirven de **balizas**: con lo fuerte que se oye cada uno, el programa calcula dónde está el equipo, con su margen (el 50, el 68 y el 95 %), y detecta si un router se ha movido de sitio.

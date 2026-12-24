@@ -56,6 +56,13 @@ static void fondo(struct obs_radar *R)
         R->fondo[i] = c;
     }
 }
+/* SOMA_1070_OBS_ESFERA: la misma escala, para un radio cualquiera: a cuantos pixeles del centro cae esa distancia (r0: el hueco del centro) */
+int obs_radar_escala(uint32_t mm, uint32_t max_mm, int r0, int r)
+{
+    if (mm > max_mm) mm = max_mm;
+    int b = log2_q8(700), a = log2_q8(mm + 700) - b, m = log2_q8(max_mm + 700) - b;
+    return r0 + (r - r0) * a / (m > 0 ? m : 1);
+}
 void obs_radar_alcance(struct obs_radar *R, uint32_t m) { if (m < 5000) m = 5000; if (m == R->max_mm || !R->lado) { R->max_mm = m; return; } R->max_mm = m; fondo(R); }
 int obs_radar_tam(struct obs_radar *R, int lado)
 {

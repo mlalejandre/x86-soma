@@ -8,7 +8,9 @@
  *
  *     Pi = P0i - 10 n log10(di / 1 m) - F |f - ki| + b + ei          di = distancia de p al ancla (con la altura entre plantas)
  *
- * P0i es la intensidad a 1 m (sale del recorrido), n el exponente de propagacion y F lo que quita un forjado. Hay dos errores:
+ * P0i es la intensidad a 1 m (sale del recorrido), n el exponente de propagacion y F lo que quita un forjado. (P0i se ajusto
+ * oyendo al ancla desde la planta del plano, asi que ya lleva dentro los forjados que haya entre ella y esa planta: en el calculo F
+ * solo multiplica a los que se anaden o se quitan al cambiar de planta, |f - ki| - |ki|.) Hay dos errores:
  * ei ~ N(0, s^2), lo que cada camino tiene de particular (paredes, muebles), y b ~ N(0, sb^2), comun a todas las anclas (como se
  * sujeta el equipo, quien esta delante). Con los residuos ri = Pi medida - Pi esperada en p, y N anclas oidas:
  *
@@ -109,14 +111,18 @@ int  obs_sitio_reconoce(const struct obs_sitios *s, const struct obs_huella *aho
 
 /* lo que se guarda de cada lugar, como texto:
  *   A <W|C|L> <aa:bb:cc:dd:ee:ff> <planta> <usar 0|1> <p0 q8>      un ancla: su planta, si se usa, y su intensidad a 1 m (0 = no se sabe)
+ *   Z <W|C|L> <aa:bb:cc:dd:ee:ff> <altura mm> <1|2>                la altura de un emisor situado (1: no se sabe si arriba o abajo)
  *   H <x> <y> <con sitio 0|1> <veces> <nombre...>                  un sitio con nombre, y detras una linea por emisor de su huella:
  *   h <W|C|L> <aa:bb:cc:dd:ee:ff> <dBm q4>                                                                                          */
 #define OBS_ANCLAS_G 32
+#define OBS_ALTOS_G  64
 struct obs_ancla_g { uint8_t tipo, id[6]; int8_t planta; uint8_t usar; int32_t p0_q8; };
-struct obs_lugar_pos { uint32_t na; struct obs_ancla_g a[OBS_ANCLAS_G]; struct obs_sitios s; };
+struct obs_alto_g { uint8_t tipo, id[6], ok; int32_t z; };   /* SOMA_1070_OBS_ESFERA: la altura de un emisor situado (ok: 1 sin saber si arriba o abajo, 2 sabiendolo) */
+struct obs_lugar_pos { uint32_t na; struct obs_ancla_g a[OBS_ANCLAS_G]; uint32_t nz; struct obs_alto_g z[OBS_ALTOS_G]; struct obs_sitios s; };
 uint32_t obs_lugar_pos_guarda(const struct obs_lugar_pos *l, char *o, uint32_t cap);   /* longitud (sin el 0 final); 0 si no cabe o no hay nada */
 void     obs_lugar_pos_lee(struct obs_lugar_pos *l, const char *t, uint32_t n);        /* nunca lee fuera de [t, t+n) */
 struct obs_ancla_g *obs_ancla_g_de(struct obs_lugar_pos *l, uint8_t tipo, const uint8_t id[6], int crea);
+struct obs_alto_g *obs_alto_g_de(struct obs_lugar_pos *l, uint8_t tipo, const uint8_t id[6], int crea);
 
 /* ------------------------------------------------------------------ situar en el mapa (opcional y solo si la persona lo pide)
  * La peticion que entienden los servicios de posicion por Wi-Fi (el formato de Mozilla y de Google):

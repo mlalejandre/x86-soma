@@ -33,9 +33,10 @@ static int32_t espera(const struct obs_pos *P, const struct obs_ancla *a, int32_
 {
     int64_t dx = (int64_t)x - a->x, dy = (int64_t)y - a->y, dz = (int64_t)P->conf.alto_mm * (f - a->planta);
     uint32_t d = obs_pos_raiz((uint64_t)(dx * dx + dy * dy + dz * dz)); if (d < 300) d = 300;
-    int k = f - a->planta; if (k < 0) k = -k;
+    int k = f - a->planta, k0 = a->planta; if (k < 0) k = -k;
+    if (k0 < 0) k0 = -k0;                                                /* los forjados que P0 ya lleva dentro: los que hay hasta la planta del plano */
     if (d_o) *d_o = d;
-    return a->p0_q8 - obs_perdida_q8(d, P->conf.n_q8) - P->conf.faf_q8 * k;
+    return a->p0_q8 - obs_perdida_q8(d, P->conf.n_q8) - P->conf.faf_q8 * (k - k0);
 }
 static int64_t sig2_de(const struct obs_pos *P) { int64_t s = P->conf.sigma_q8 < 256 ? 256 : P->conf.sigma_q8; return s * s; }               /* s^2, q16 */
 static int64_t isb2_de(const struct obs_pos *P) { int64_t b = P->conf.sesgo_q8; return b < 16 ? ((int64_t)1 << 44) : ((int64_t)1 << 40) / (b * b); }   /* 1/sb^2, q24 */
@@ -289,6 +290,10 @@ uint32_t obs_lugar_pos_guarda(const struct obs_lugar_pos *l, char *o, uint32_t c
         const struct obs_ancla_g *a = &l->a[k]; if (!l_tipo(a->tipo)) continue;
         st(&s, "A "); sc(&s, l_tipo(a->tipo)); sc(&s, ' '); sid(&s, a->id); sc(&s, ' '); sn(&s, a->planta); sc(&s, ' '); sn(&s, a->usar != 0); sc(&s, ' '); sn(&s, a->p0_q8); sc(&s, '\n');
     }
+    for (uint32_t k = 0; k < l->nz && k < OBS_ALTOS_G; k++) {
+        const struct obs_alto_g *a = &l->z[k]; if (!l_tipo(a->tipo) || !a->ok) continue;
+        st(&s, "Z "); sc(&s, l_tipo(a->tipo)); sc(&s, ' '); sid(&s, a->id); sc(&s, ' '); sn(&s, a->z); sc(&s, ' '); sn(&s, a->ok); sc(&s, '\n');
+    }
     for (uint32_t k = 0; k < l->s.n && k < OBS_SITIOS; k++) {
         const struct obs_sitio *t = &l->s.s[k];
         st(&s, "H "); sn(&s, t->x); sc(&s, ' '); sn(&s, t->y); sc(&s, ' '); sn(&s, t->con_pos != 0); sc(&s, ' '); sn(&s, t->veces); sc(&s, ' ');
@@ -328,19 +333,28 @@ struct obs_ancla_g *obs_ancla_g_de(struct obs_lugar_pos *l, uint8_t tipo, const 
     a->usar = 1;
     return a;
 }
+struct obs_alto_g *obs_alto_g_de(struct obs_lugar_pos *l, uint8_t tipo, const uint8_t id[6], int crea)
+{
+    for (uint32_t k = 0; k < l->nz && k < OBS_ALTOS_G; k++) if (l->z[k].tipo == tipo && id_igual(l->z[k].id, id)) return &l->z[k];
+    if (!crea || l->nz >= OBS_ALTOS_G || !l_tipo(tipo)) return 0;
+    struct obs_alto_g *a = &l->z[l->nz++]; pon0(a, sizeof *a); a->tipo = tipo; for (int k = 0; k < 6; k++) a->id[k] = id[k];
+    return a;
+}
 void obs_lugar_pos_lee(struct obs_lugar_pos *l, const char *t, uint32_t n)
 {
     pon0(l, sizeof *l); struct obs_sitio *act = 0;
     for (uint32_t p = 0; p < n; ) {
         uint32_t f = p; while (f < n && t[f] != '\n') f++;
         struct ent e = { t + p, f - p, 0 }; int64_t v[5]; uint8_t id[6];
-        if (e.n >= 2 && (e.t[0] == 'A' || e.t[0] == 'h') && e.t[1] == ' ') {
+        if (e.n >= 2 && (e.t[0] == 'A' || e.t[0] == 'h' || e.t[0] == 'Z') && e.t[1] == ' ') {
             char q = e.t[0]; e.p = 2; uint8_t tp = e.p < e.n ? tipo_l(e.t[e.p]) : 0; e.p++;
             if (tp && e_c(&e, ' ') && e_id(&e, id) && e_c(&e, ' ')) {
                 if (q == 'A') {
                     if (e_n(&e, -1, 1, &v[0]) && e_c(&e, ' ') && e_n(&e, 0, 1, &v[1]) && e_c(&e, ' ') && e_n(&e, -120 * 256, 30 * 256, &v[2]) && e.p == e.n) {
                         struct obs_ancla_g *a = obs_ancla_g_de(l, tp, id, 1); if (a) { a->planta = (int8_t)v[0]; a->usar = (uint8_t)v[1]; a->p0_q8 = (int32_t)v[2]; }
                     }
+                } else if (q == 'Z') {
+                    if (e_n(&e, -20000, 20000, &v[0]) && e_c(&e, ' ') && e_n(&e, 1, 2, &v[1]) && e.p == e.n) { struct obs_alto_g *a = obs_alto_g_de(l, tp, id, 1); if (a) { a->z = (int32_t)v[0]; a->ok = (uint8_t)v[1]; } }
                 } else if (act && act->h.n < OBS_SITIO_E && e_n(&e, -130 * 16, 30 * 16, &v[0]) && e.p == e.n && busca_h(&act->h, tp, id) < 0) {
                     act->h.e[act->h.n].tipo = tp; for (int k = 0; k < 6; k++) act->h.e[act->h.n].id[k] = id[k];
                     act->h.e[act->h.n++].med_q4 = (int16_t)v[0];

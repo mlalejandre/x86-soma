@@ -116,8 +116,8 @@ El margen que se dice se cumple, y tira a prudente. La precisión es de **metros
 
 ### Lo demás
 
-- **Recorrido guiado.** Al pulsar Recorrer, el programa dice adónde ir («3 pasos largos hacia delante», «a tu derecha»…): cinco
-  sitios, sin escribir nada. «Hacerlo a mi manera» deja marcar los puntos a mano, como antes.
+- **Recorrido guiado.** Al pulsar Recorrer, el programa dice adónde ir («3 pasos largos hacia delante», «a tu derecha»…): nueve
+  pasos, sin escribir nada (cinco sitios, y en dos de ellos también en el suelo y en alto; ver «En el espacio»). «Hacerlo a mi manera» deja marcar los puntos a mano, como antes.
 - **Puntos de medida propios.** Con el equipo situado y 12 segundos quieto, ese sitio pasa a ser un punto de medida más. Con tres o
   más se van situando solos los demás emisores; su margen incluye el de esos puntos. Lo situado a mano o por el plano no se toca.
 - **Plantas.** Con todas las anclas en una planta casi no se distingue estar en otra de estar lejos (en la prueba lo nota 4 veces de
@@ -136,6 +136,34 @@ El margen que se dice se cumple, y tira a prudente. La precisión es de **metros
 Se guarda con cada lugar, en `/etc/secreto/observatorio/posicion_N.txt`: sus anclas (planta, si se usan, intensidad a 1 m) y sus
 sitios con nombre.
 
+## En el espacio: la esfera y los pisos
+
+En un piso, lo que se oye está también encima y debajo. El radar tiene dos vistas: **Plano** (la de siempre) y **Esfera**, con el
+equipo en el centro. Se gira arrastrando; «Inclinada», «Desde arriba» y «De lado» la colocan de golpe.
+
+- **La altura de cada emisor.** El disco del medio es la altura del equipo. De cada emisor con altura medida sale un palo hasta ese
+  disco: lo que mide el palo es su altura. Una punta verde hacia arriba o hacia abajo dice que está en otro piso; si se sabe cuánto
+  se aparta pero no hacia dónde, la punta es doble, ámbar, y se dibuja también en hueco donde estaría al otro lado. Al que no se le ha
+  medido la altura se le dibuja sobre el disco, y su ficha no dice ninguna.
+- **Cómo se mide.** En el recorrido guiado, en dos sitios se deja el portátil en el suelo y se levanta por encima de la cabeza (unos
+  1,9 m de diferencia). A lo que está arriba se le oye mejor en alto y peor en el suelo, y al revés. El ajuste de cada emisor
+  (`situa_uno`, en `obs_nucleo.c`) prueba alturas hasta unos 6 m por encima y por debajo y solo acepta una distinta de cero si mejora el ajuste más de lo
+  que mejoraría por azar (prueba F al 95 % para un parámetro más, y un mínimo de 1,5 dB por punto). El signo se acepta si la altura
+  contraria lo explica claramente peor; hacen falta medidas a dos alturas y seis puntos o más. Que está a la altura del equipo solo se
+  afirma si un piso más allá lo explicaría claramente peor.
+- **Hasta dónde llega.** Solo se nota la altura de lo que está casi encima o casi debajo: a 10 m en horizontal, subir el portátil
+  1 m cambia la distancia a un emisor del piso de arriba en centímetros. En la prueba (casa simulada, 3 dB de ruido): de los que
+  están arriba y cerca se dice «arriba» en 80 de 120 casos y de los de abajo «abajo» en 53 de 60; ninguno con el signo cambiado, y
+  ninguno del mismo piso puesto en otro. Del resto no se dice altura.
+- **Los pisos del edificio (opcional).** En Opciones se dice cuántos pisos hay encima y debajo y cuánto hay de suelo a suelo (2,8 m
+  si no se toca). La esfera los dibuja, y se ocultan o se enseñan con «Pisos» en el radar. A la izquierda queda la lista de pisos,
+  como los botones de un ascensor, con cuántos emisores hay en cada uno: tocar uno deja los demás en penumbra. Con la escala del
+  radar, que aprieta lo lejano, un suelo plano se ve como un cuenco: cada punto está donde se dibujaría un emisor que estuviera ahí.
+  Lo dicho también se usa: en un bajo no hay nadie debajo y en un ático nadie encima, así que si de un emisor se sabe que está a
+  otra altura pero no hacia dónde, eso lo decide. No se dibujan las habitaciones de cada piso, solo su altura.
+- **Decir el piso de un ancla.** En la ficha de un router o aparato fijo se puede decir que está arriba o abajo; eso manda sobre lo
+  medido y se guarda con el lugar, igual que las alturas que salieron del recorrido.
+
 ## Qué se puede medir y qué no
 
 | | |
@@ -145,6 +173,7 @@ sitios con nombre.
 | Giro guiado | Se gira con el portátil en 8 pasos. El cuerpo tapa lo que queda detrás, y de comparar las 8 medidas sale la dirección aproximada. Si no está claro, no se inventa: queda con un «?» |
 | Movimiento | Mira cuánto se agita la señal del propio router. Dice que algo se mueve, no qué ni dónde. Experimental |
 | Recorrido | Se mide desde 3 puntos o más (mejor 5), diciendo cuántos metros se ha movido uno y sin girarse. Para cada emisor se busca el sitio que mejor explica lo oído desde todos, ajustando a la vez su potencia, que no se conoce. Sale su posición con su margen; si el margen es mayor que la distancia, no se sitúa. En la simulación, con 4 dB de sombra por camino, el error medio es de 1,5 m para lo que está a menos de 10 m; cuanto más separados los puntos, mejor |
+| Altura | Solo de lo que está casi encima o casi debajo, y solo tras medir en el suelo y en alto en dos sitios del recorrido. Arriba o abajo se dice cuando la altura contraria lo explica claramente peor; si no, queda como «arriba o abajo» |
 | Móviles | Por Wi-Fi solo se oyen los routers. Por Bluetooth, casi todos cambian de dirección; los que además no dicen su nombre salen como «Anónimos» y un nombre puesto a uno se pierde |
 
 Con lo que va bien ponerle nombre es con lo de dirección fija: routers, televisores, altavoces, muchos auriculares, pulseras y balizas.
@@ -174,7 +203,8 @@ para la exploración, que sigue sola al acabar.
 - `tests/test_iwl_rx_447.c`: las balizas hasta el anillo y el gestor de barridos.
 - `tests/prueba_observatorio.py`: entero en QEMU, con un adaptador Bluetooth simulado.
 
-**Sin comprobar en un equipo de verdad:** la Wi-Fi (QEMU no la tiene), la precisión de las distancias, el giro y el movimiento.
+**Sin comprobar en un equipo de verdad:** la Wi-Fi (QEMU no la tiene), la precisión de las distancias, el giro, el movimiento, la
+posición y las alturas.
 
 ### En el T480s
 
@@ -188,9 +218,11 @@ para la exploración, que sigue sola al acabar.
 8. `wifi observa 20`: bajo cada red, lo que dice de sí misma (Wi-Fi, clientes, tiempo encendido, modelo). Comparar los clientes y el tiempo encendido de tu router con lo que diga su página de administración.
 9. `bluetooth observa 30`: bajo cada aparato, qué es, sus medidas si es un sensor y cada cuánto se anuncia.
 10. Recorrer (guiado) en una habitación con el router a la vista y, al acabar, mirar Cálculos: cuántas anclas hay, el margen y si el sitio que dice es donde estás. Moverse unos metros, esperar medio minuto y volver a mirar. `red observatorio posicion` da lo mismo en texto.
+11. En el recorrido guiado, hacer también los pasos del suelo y de levantar el portátil. Después, en la Esfera, mirar si lo que sabes que está en el piso de arriba o en el de abajo (la tele o el router de un vecino) sale con su palo hacia donde toca, y qué altura dice su ficha.
+12. En Opciones, poner los pisos que hay encima y debajo del tuyo y comprobar que la esfera los dibuja y que «Pisos» los oculta.
 
 ## Qué falta
 
-- El recorrido en 3D (medir a otra altura) y guardar el plano con las escenas.
+- Guardar el plano con las escenas, y dibujar las habitaciones de cada piso.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.

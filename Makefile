@@ -742,9 +742,10 @@ $(BUILD)/%.o: src/apps/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # SOMA_1069_OBS_POSICION: en aarch64 la imagen del nucleo esta al limite (linker_aarch64.ld) y alli el Observatorio aun no tiene radio:
-# se compila buscando tamano y no velocidad, para no acercarse mas
+# se compila buscando tamano y no velocidad, para no acercarse mas. SOMA_1070_OBS_ESFERA: y sin tablas de desenrollado (.eh_frame), que
+# el nucleo no usa y son 10 KB solo en estos cinco ficheros
 ifeq ($(ARCH),aarch64)
-$(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -Os
+$(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -Os -fno-asynchronous-unwind-tables -fno-unwind-tables
 endif
 
 $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
