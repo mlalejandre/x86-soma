@@ -68,7 +68,7 @@ struct bt_obs_ev {
 _Static_assert(sizeof(struct bt_obs_ev) == 64, "bt_obs_ev: 64 bytes");
 
 enum { BT_E_ARRANCANDO = 0, BT_E_FIRMWARE, BT_E_INICIANDO, BT_E_LISTO, BT_E_BUSCANDO, BT_E_ERROR = -1, BT_E_FIN = -2 };
-enum { BT_C_NADA = 0, BT_C_BUSCA, BT_C_PARA, BT_C_FIN, BT_C_EMPAREJA, BT_C_OLVIDA, BT_C_CONECTA, BT_C_OBSERVA };   /* EMPAREJA: arg = indice en disp; OLVIDA y CONECTA (SOMA_608): indice en vinc */
+enum { BT_C_NADA = 0, BT_C_BUSCA, BT_C_PARA, BT_C_FIN, BT_C_EMPAREJA, BT_C_OLVIDA, BT_C_CONECTA, BT_C_OBSERVA, BT_C_PREGUNTA };   /* PREGUNTA (SOMA_1067_OBS_PREGUNTA): a ob_q_addr */   /* EMPAREJA: arg = indice en disp; OLVIDA y CONECTA (SOMA_608): indice en vinc */
 /* SOMA_608_BLUETOOTH_AUDIO: estado del audio (a2dp) */
 enum { BT_A_NADA = 0, BT_A_CONECTANDO, BT_A_LISTO, BT_A_SONANDO };
 
@@ -108,6 +108,10 @@ struct bt_ctl {
     volatile int32_t  a2dp_vinc;           /* indice en vinc de los auriculares (-1 = ninguno) */
     volatile uint32_t a2dp_frec, a2dp_bitpool, a2dp_mtu;
     volatile uint32_t a2dp_paquetes, a2dp_tramas, a2dp_perdidas;   /* enviados, tramas SBC, PCM que no se pudo mandar (bytes) */
+    /* SOMA_1067_OBS_PREGUNTA: preguntar a un aparato LE quien es. El nucleo pone la direccion (orden del aire) y su tipo; el proceso
+     * conecta, lee su nombre, fabricante y modelo (lo que cualquiera puede leer sin emparejar), desconecta y deja aqui el resultado:
+     * 0 bien, -2 no se pudo conectar, -3 no contesto, -4 es un vinculado, -5 no dijo nada */
+    uint8_t  ob_q_addr[6], ob_q_tipo, ob_q_pad; volatile int32_t ob_q_res; char ob_q_nombre[40], ob_q_fab[32], ob_q_modelo[32];
     volatile uint32_t ob_cab, ob_cola, ob_on, ob_anuncios, ob_perdidas;   /* SOMA_1064_OBS_BLUETOOTH: ob_on: 0 no se escucha, 1 si, 2 preguntando ademas los nombres */
 };
 _Static_assert(sizeof(struct bt_ctl) <= 4096, "bt_ctl debe caber en una pagina (el nucleo la ve entera desde su marco)");

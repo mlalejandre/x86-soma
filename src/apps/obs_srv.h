@@ -22,6 +22,8 @@ struct obs_fila {                               /* un emisor, listo para ensenar
     char     nombre[OBS_NOMBRE];                /* el que anuncia ("" = no lo dice) */
     /* SOMA_1066_OBS_RECORRIDO: situado midiendo desde varios puntos: donde esta respecto a donde se esta ahora (x a la derecha, y al frente) */
     uint8_t  situado; int abre; int32_t x_mm, y_mm; uint32_t err_mm;
+    /* SOMA_1067_OBS_PREGUNTA: lo que contesto al preguntarle (preguntado: 0 no, 1 en ello, 2 contesto, 3 no pudo ser) */
+    uint8_t  preguntado, conectable; char r_fab[24], r_modelo[24];
     const char *marca;                          /* fabricante, o "" */
 };
 struct obs_resumen {
@@ -37,6 +39,8 @@ struct obs_resumen {
     int nombres;                                /* SOMA_1066_OBS_NOMBRES: se pregunta su nombre a los Bluetooth (emite) */
     /* SOMA_1066_OBS_RECORRIDO: el recorrido en marcha: puntos medidos, donde se esta, avance de la medida de este punto, y si ya valen */
     int rec, rec_n, rec_pct, rec_listo, rec_vale; struct { int32_t x, y; } rec_p[OBS_MAX_PUNTOS]; uint32_t n_situados;
+    int lugar_cambios, plano_de;                /* SOMA_1067_OBS_LUGARES: lo que se sale de lo normal alli; de que lugar es el plano puesto (-1 = de ninguno) */
+    uint32_t q_fin; int q_ok; const char *q_porque;   /* SOMA_1067_OBS_PREGUNTA: sube al acabar una pregunta; como fue */
     int lugar, lugar_pct;                       /* la escena guardada a la que mas se parece esto ahora (-1 = ninguna lo bastante) */
     int mejor24, ocup24[14];                    /* canal de 2,4 GHz mas libre (1, 6 u 11); ocupacion por canal (0..100) */
 };
@@ -67,12 +71,19 @@ int  obs_srv_diario(struct obs_linea *o, int desde, int max, int solo_conocidos,
 void obs_srv_diario_borra(void);
 /* las escenas */
 #define OBS_NESC 8
-struct obs_ficha_esc { int hay; int64_t utc_seg; uint32_t n, rotatorios; char nombre[OBS_ETIQUETA]; int parecido; };
+struct obs_ficha_esc { int hay; int64_t utc_seg; uint32_t n, rotatorios, visitas, situados; char nombre[OBS_ETIQUETA]; int parecido; };
 int  obs_srv_escenas(struct obs_ficha_esc o[OBS_NESC]);
 int  obs_srv_escena_guarda(const char *nombre);   /* su sitio, o -1 si no caben mas */
 void obs_srv_escena_borra(int k);
 struct obs_dif { uint8_t clase, oc; int dif_db; char quien[OBS_ETIQUETA]; };
 int  obs_srv_escena_dif(int k, struct obs_dif *o, int max);
+/* SOMA_1067_OBS_LUGARES: el plano guardado de un lugar (para dibujarlo), y ponerlo en el radar */
+struct obs_pt { int32_t x_mm, y_mm; uint32_t err_mm; uint8_t oc, tipo; char quien[OBS_ETIQUETA]; };
+int  obs_srv_escena_puntos(int k, struct obs_pt *o, int max);
+int  obs_srv_escena_usa(int k);                 /* cuantos emisores quedan situados */
+/* SOMA_1067_OBS_PREGUNTA: preguntarle a ese emisor Bluetooth quien es (conecta un momento con el). 0 = en marcha */
+int  obs_srv_pregunta(int i);
+uint32_t obs_srv_preguntas(void);               /* sube cada vez que acaba una */
 const char *obs_clase_nombre(int oc);
 int  obs_clase_de(const char *texto);           /* lo que parece por su nombre ("Movil de Marcos" -> OC_MOVIL) */
 const char *obs_empresa(uint16_t fab);          /* empresa Bluetooth, o "" */

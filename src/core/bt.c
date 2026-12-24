@@ -558,7 +558,7 @@ static int orden(uint32_t cmd, uint32_t arg, uint32_t ms)
     }
     return 0;
 }
-static int g_ob_puesto = -1; static uint32_t g_ob_gen;                /* SOMA_1064_OBS_BLUETOOTH: lo que ya sabe este proceso */
+static int g_ob_puesto = -1; static uint32_t g_ob_gen;               /* SOMA_1064_OBS_BLUETOOTH: lo que ya sabe este proceso */
 static uint32_t g_arranques;
 void bt_obs_mantiene(void)
 {
@@ -567,6 +567,26 @@ void bt_obs_mantiene(void)
     if (__atomic_exchange_n(&g_ocupado, 1, __ATOMIC_ACQUIRE)) return;    /* buscando o emparejando: otra vez sera */
     if (bt_encendido() && orden(BT_C_OBSERVA, (uint32_t)q, 6000) == 0) { g_ob_puesto = q; g_ob_gen = g_arranques; }
     __atomic_store_n(&g_ocupado, 0, __ATOMIC_RELEASE);
+}
+int bt_obs_pregunta(const uint8_t addr[6], int aleatoria, struct obs_bt_resp *r)
+{
+    uint8_t *z = (uint8_t *)r; for (uint32_t i = 0; i < sizeof *r; i++) z[i] = 0;
+    r->porque = "";
+    if (!bt_encendido()) { r->porque = "el Bluetooth est\303\241 apagado"; return -1; }
+    if (__atomic_exchange_n(&g_ocupado, 1, __ATOMIC_ACQUIRE)) { r->porque = "el Bluetooth est\303\241 ocupado"; return -1; }
+    struct bt_ctl *C = g_ctl; int res = -1;
+    for (int k = 0; k < 6; k++) C->ob_q_addr[k] = addr[5 - k];
+    C->ob_q_tipo = aleatoria != 0; C->ob_q_res = -1;
+    if (orden(BT_C_PREGUNTA, 0, 25000) == 0) {
+        res = C->ob_q_res;
+        for (uint32_t i = 0; i < sizeof r->nombre; i++) r->nombre[i] = C->ob_q_nombre[i];
+        for (uint32_t i = 0; i < sizeof r->fab; i++) { r->fab[i] = C->ob_q_fab[i]; r->modelo[i] = C->ob_q_modelo[i]; }
+        bt_limpia_nombre(r->nombre, sizeof r->nombre); bt_limpia_nombre(r->fab, sizeof r->fab); bt_limpia_nombre(r->modelo, sizeof r->modelo);
+    }
+    r->porque = res == 0 ? "" : res == -3 ? "no contesta o no admite conexiones" : res == -4 ? "ya es uno de tus vinculados" : res == -5 ? "no dice nada de s\303\255 mismo" : "no se pudo conectar";
+    g_ob_puesto = -1;                                                   /* la exploracion se paro: que bt_obs_mantiene la reponga */
+    __atomic_store_n(&g_ocupado, 0, __ATOMIC_RELEASE);
+    return res;
 }
 int bt_encendido(void) { return g_idx >= 0 && g_hilo && g_ctl && g_ctl->estado >= BT_E_LISTO && usermode_proc_alive(g_idx); }
 
@@ -761,6 +781,20 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
             if (l[i].rssi != 127) { put(o, cap, &p, "  "); putn(o, cap, &p, l[i].rssi); put(o, cap, &p, " dBm"); }
             put(o, cap, &p, "\n");
         }
+        return 1;
+    } else if (empieza(a, "pregunta")) {                              /* SOMA_1067_OBS_PREGUNTA: bluetooth pregunta AA:BB:CC:DD:EE:FF [aleatoria] */
+        a += 8; while (*a == ' ') a++;
+        uint8_t ad[6]; int ok = 1;
+        for (int k = 0; k < 6 && ok; k++) {
+            int v = 0; for (int j = 0; j < 2; j++) { char c = *a; int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; if (d < 0) { ok = 0; break; } v = v * 16 + d; a++; }
+            ad[k] = (uint8_t)v; if (ok && k < 5) { if (*a == ':') a++; else ok = 0; }
+        }
+        if (!ok) { put(o, cap, &p, "uso: bluetooth pregunta AA:BB:CC:DD:EE:FF [aleatoria]   (conecta un momento con ese aparato: solo con los tuyos)\n"); return 1; }
+        while (*a == ' ') a++;
+        struct obs_bt_resp r; int res = bt_obs_pregunta(ad, empieza(a, "aleatoria"), &r);
+        if (res) { put(o, cap, &p, "bluetooth: "); put(o, cap, &p, r.porque); put(o, cap, &p, "\n"); return 1; }
+        put(o, cap, &p, "nombre: "); put(o, cap, &p, r.nombre[0] ? r.nombre : "(no lo dice)"); put(o, cap, &p, "\nfabricante: "); put(o, cap, &p, r.fab[0] ? r.fab : "(no lo dice)");
+        put(o, cap, &p, "\nmodelo: "); put(o, cap, &p, r.modelo[0] ? r.modelo : "(no lo dice)"); put(o, cap, &p, "\n");
         return 1;
     } else if (empieza(a, "observa")) {                               /* SOMA_1064_OBS_BLUETOOTH: probar la fuente del Observatorio */
         a += 7; while (*a == ' ') a++;

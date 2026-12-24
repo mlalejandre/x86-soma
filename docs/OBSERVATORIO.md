@@ -1,6 +1,6 @@
 # El Observatorio: el mapa de las señales que rodean al equipo
 
-<!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP SOMA_1066_OBS_NOMBRES SOMA_1066_OBS_RECORRIDO -->
+<!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP SOMA_1066_OBS_NOMBRES SOMA_1066_OBS_RECORRIDO SOMA_1067_OBS_PREGUNTA SOMA_1067_OBS_LUGARES -->
 
 Una aplicación que escucha el Wi-Fi y el Bluetooth de alrededor y enseña qué aparatos hay, a qué distancia están, quién llega y
 quién se va. Se abre desde Inicio («Observatorio») o con `red observatorio`; `red observatorio demo` abre una casa inventada.
@@ -24,6 +24,26 @@ y sus apuntes en el diario. Dos aparatos con el mismo nombre se verán como uno.
   cambio de dirección a partir de otros datos del anuncio.
 - Muchos aparatos solo dan el nombre en la respuesta de sondeo, que hay que pedir. **Opciones > Preguntar su nombre a los Bluetooth**
   lo hace (exploración activa). Viene apagado: con él puesto, el equipo emite una pregunta a cada aparato y deja de ser solo oyente.
+
+## Preguntarle a un emisor
+
+En la ficha de un Bluetooth que admite conexiones, **Preguntarle quién es** conecta un momento con él, lee lo que cualquier
+aparato le dice a quien se lo pide (su nombre, su fabricante y su modelo) y desconecta. No empareja, no escribe nada y no toca lo
+que pida cifrado. Es una acción de la persona, emisor por emisor; nunca se hace sola. Está pensada para los aparatos propios:
+conectarse a los de otros, aunque sea para leer esto, ya no es escuchar. En la consola: `bluetooth pregunta AA:BB:CC:DD:EE:FF [aleatoria]`.
+
+## Lugares
+
+Un lugar («Salón») es la escena de antes, que ahora aprende:
+
+- **Lo normal de cada emisor:** su nivel medio y cuánto suele variar. Una tele que baila 9 dB no es una variación; un router que nunca
+  se mueve y hoy llega 9 dB más flojo, sí (más de 3 veces su vaivén, y al menos 6 dB).
+- **Los ocasionales:** el que estaba en menos de la mitad de las visitas no se echa en falta.
+- **El plano:** si se guardó después de un recorrido, lleva el sitio de cada emisor. Al volver al lugar el plano se pone solo en el
+  radar. Vale con el equipo donde estaba y mirando al mismo lado; al salir del lugar se quita.
+- **Dónde estoy:** si lo que se oye se parece un 70 % o más a un lugar, el panel lo dice, con los cambios que haya.
+
+Se aprende una vez por minuto mientras el parecido pasa del 80 %, así que un cambio que dura acaba siendo lo normal.
 
 ## Qué se puede medir y qué no
 

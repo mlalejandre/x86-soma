@@ -31,15 +31,29 @@ static struct obs_escena *ES;
 static struct obs_escena *ES_REAL; static char *DI_REAL; static uint32_t g_dn_real;   /* durante la demostracion, lo de verdad se aparta */
 static char *DI; static uint32_t g_dn; static int g_dsucio; static uint64_t g_dt;
 static uint8_t g_marcas[OBS_MAX_EMISORES], g_canal[OBS_MAX_EMISORES];
+/* SOMA_1067_OBS_PREGUNTA: la direccion de verdad de cada emisor Bluetooth (la del nucleo puede salir de su nombre) y lo que contesto */
+#ifdef __x86_64__
+static uint8_t g_dir[OBS_MAX_EMISORES][6], g_alea[OBS_MAX_EMISORES];
+#endif
+static struct resp { uint8_t est; char fab[24], modelo[24]; } *g_resp;
+static volatile int g_q_activo; static int g_q_i, g_q_ok; static uint8_t g_q_tipo, g_q_id[6]; static uint32_t g_q_fin; static const char *g_q_porque = "";
+/* SOMA_1067_OBS_LUGARES */
+static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static uint8_t g_esc_sucio[OBS_NESC]; static uint64_t g_aprende_t, g_esc_t, g_fuera_t;
 static struct obs_mov g_mov;
 static volatile int g_on, g_demo, g_fondo, g_red = 1, g_avisar, g_hilo, g_ent = 1, g_nombres, g_rec;
 static uint32_t g_ver = 1; static uint64_t g_desde, g_paso_t;
-#ifdef __x86_64__
-static uint64_t g_bt_t;
-#endif
 static uint32_t g_giro_b0; static uint64_t g_giro_t;
 static int g_cargado;
 
+#ifdef __x86_64__
+static uint64_t g_bt_t;
+#endif
+static void g_bt_t_cero(void)
+{
+#ifdef __x86_64__
+    g_bt_t = 0;                                                          /* que el hilo reponga la exploracion cuanto antes */
+#endif
+}
 static void lk(void) { kmutex_lock(&g_lk); }
 static void ulk(void) { kmutex_unlock(&g_lk); }
 static void cero(void *p, uint32_t n) { memset(p, 0, n); }
@@ -156,7 +170,9 @@ static int carga(void)
     if (!AG_DEMO) AG_DEMO = (struct obs_agenda *)kmalloc(sizeof *AG_DEMO);
     if (!ES) ES = (struct obs_escena *)kmalloc(sizeof *ES * OBS_NESC);
     if (!DI) DI = (char *)kmalloc(DIARIO_CAP);
-    if (!O || !AG || !AG_DEMO || !ES || !DI) return -1;
+    if (!g_resp) g_resp = (struct resp *)kmalloc(sizeof *g_resp * OBS_MAX_EMISORES);
+    if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp) return -1;
+    cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES);
     cero(AG, sizeof *AG); cero(AG_DEMO, sizeof *AG_DEMO); cero(ES, sizeof *ES * OBS_NESC);
     obs_inicia(O, timer_get_uptime_ms()); obs_mov_inicia(&g_mov);
     uint32_t n = 0; char *t = vfs_read_alloc(F_AGENDA, &n);
@@ -203,10 +219,11 @@ static void diario_guarda(void) { if (g_dsucio && !g_demo) { g_dsucio = 0; (void
 static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a.utc_seg = hora_utc_seg(); a.ev = ev; apunta(&a); diario_guarda(); }
 
 /* ---------------------------------------------------------------- las fuentes */
-static void entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
+static int entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
 {
     int i = obs_mide(O, m);
-    if (i >= 0) { if (O->e[i].n_medidas == 1) g_marcas[i] = 0; g_marcas[i] |= marcas; g_canal[i] = canal; }
+    if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
+    return i;
 }
 /* SOMA_1066_OBS_NOMBRES: un Bluetooth que cambia de direccion pero dice su nombre ("iPhone de Marcos") es siempre el mismo emisor: su
  * identidad sale del nombre. Dos aparatos con el mismo nombre se veran como uno. A los que no dicen nada no se les sigue. */
@@ -241,7 +258,8 @@ static void fuente_bt(void)
         m.rssi = b.rssi; m.rssi2 = OBS_SIN_DATO; m.tx = b.tx; m.fab = b.fab; m.extra = b.apar;
         scpy(m.nombre, b.nombre, sizeof m.nombre);
         por_nombre(&m);
-        entra(&m, b.marcas, 0);
+        int i = entra(&m, b.marcas, 0);
+        if (i >= 0) { for (int k = 0; k < 6; k++) g_dir[i][k] = b.addr[k]; g_alea[i] = b.aleatoria; }
     }
 }
 #endif
@@ -297,7 +315,7 @@ static void fuente_demo(uint64_t now)
         scpy(m.nombre, d->nombre, sizeof m.nombre);
         if (d->tipo == OBS_T_WIFI && k < 2) m.tx = 23;                  /* el router de casa dice su potencia */
         por_nombre(&m);
-        entra(&m, 0, d->canal);
+        entra(&m, d->tipo == OBS_T_BT_LE && d->nombre[0] ? 4 : 0, d->canal);   /* los que dicen su nombre, ademas, dejan que se les pregunte */
         if (d->eti && !obs_ag_busca(AG_DEMO, d->tipo, m.id)) (void)obs_ag_pon(AG_DEMO, d->tipo, m.id, d->eti);
     }
     for (; g_dm_mov < now; g_dm_mov += 100) {
@@ -307,6 +325,32 @@ static void fuente_demo(uint64_t now)
 }
 
 /* ---------------------------------------------------------------- el hilo */
+/* SOMA_1067_OBS_LUGARES: cada segundo: a que lugar guardado se parece esto; si se esta en uno, se va aprendiendo lo normal alli (una vez por
+ * minuto) y, si tiene plano y no hay otro puesto, se pone el suyo. Al salir del lugar, su plano se quita. Con el cerrojo cogido */
+static void esc_guarda(int k)
+{
+    if (g_demo || !ES[k].utc_seg) return;
+    uint32_t cap = ES[k].n * 170 + 200; char *b = (char *)kmalloc(cap), r[64]; ruta_esc(k, r);
+    if (b) { uint32_t n = obs_escena_guarda(&ES[k], b, cap); if (n) (void)vfs_write(r, b, n); kfree(b); }
+    g_esc_sucio[k] = 0;
+}
+static void plano_quita(void) { for (uint32_t i = 0; i < O->n; i++) O->e[i].pos_ok = 0; g_plano_de = -1; }
+static void lugares(uint64_t now)
+{
+    static struct obs_cambio c[64];
+    int lugar = -1, pct = 0, cambios = 0;
+    if (O->ahora_ms - O->t0_ms > 15000) for (int k = 0; k < OBS_NESC; k++) {
+        int p = 0; if (!ES[k].utc_seg || ES[k].n < 2) continue;
+        uint32_t n = obs_escena_compara(O, &ES[k], c, 64, &p); if (p >= 70 && p > pct) { pct = p; lugar = k; cambios = (int)n; }
+    }
+    g_lugar = lugar; g_lugar_pct = pct; g_lugar_cambios = cambios;
+    if (lugar >= 0) g_fuera_t = now;
+    if (g_plano_de >= 0 && g_plano_de != lugar && now - g_fuera_t > 30000) plano_quita();
+    if (lugar < 0 || g_rec || O->giro.activo) return;
+    if (g_plano_de < 0) { int hay = 0; for (uint32_t i = 0; i < O->n; i++) if (O->e[i].pos_ok) hay = 1; if (!hay && obs_escena_plano(O, &ES[lugar])) g_plano_de = lugar; }
+    if (pct >= 80 && now - g_aprende_t >= 60000) { g_aprende_t = now; obs_escena_aprende(O, &ES[lugar]); g_esc_sucio[lugar] = 1; }
+    if (now - g_esc_t >= 600000) { g_esc_t = now; for (int k = 0; k < OBS_NESC; k++) if (g_esc_sucio[k]) esc_guarda(k); }
+}
 static void avisos_del_nucleo(void)
 {
     struct obs_evento ev; int64_t utc = hora_utc_seg(); uint64_t now = timer_get_uptime_ms();
@@ -359,7 +403,7 @@ static void hilo(void *a)
 #ifdef __x86_64__
         else { fuente_wifi(); fuente_bt(); }
 #endif
-        if (now - g_paso_t >= 1000) { g_paso_t = now; obs_tic(O, now); g_ver++; }
+        if (now - g_paso_t >= 1000) { g_paso_t = now; obs_tic(O, now); lugares(now); g_ver++; }
         avisos_del_nucleo();
         if (g_dsucio && now - g_dt > 20000) { g_dt = now; diario_guarda(); }
         ulk();
@@ -378,7 +422,7 @@ static void radios(int on)
 #endif
     (void)on;
 }
-static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); g_rec = 0; g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
+static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
 
 void obs_srv_pon(int on)
 {
@@ -391,7 +435,8 @@ void obs_srv_pon(int on)
         radios(1);
     } else {
         radios(0);
-        lk(); obs_giro_cancela(O); g_rec = 0; avisos_del_nucleo(); apunta_solo(OBS_EV_PARA); g_on = 0; g_ver++; ulk();
+        lk(); obs_giro_cancela(O); g_rec = 0; for (int k = 0; k < OBS_NESC; k++) if (g_esc_sucio[k]) esc_guarda(k);
+        avisos_del_nucleo(); apunta_solo(OBS_EV_PARA); g_on = 0; g_ver++; ulk();
     }
 }
 void obs_srv_abre(void) { obs_srv_pon(1); }
@@ -444,6 +489,7 @@ static void llena(uint32_t i, struct obs_fila *f)
     for (int k = 0; k < 6; k++) f->id[k] = e->id[k];
     scpy(f->nombre, e->nombre, sizeof f->nombre);
     f->marca = marca_de(e);
+    f->conectable = e->tipo == OBS_T_BT_LE && (g_marcas[i] & 4) != 0; f->preguntado = g_resp[i].est; scpy(f->r_fab, g_resp[i].fab, sizeof f->r_fab); scpy(f->r_modelo, g_resp[i].modelo, sizeof f->r_modelo);
     if (e->tipo == OBS_T_WIFI) for (uint32_t k = 0; k < O->n; k++) if (O->e[k].estado == OBS_E_PRESENTE && O->e[k].tipo == OBS_T_WIFI && O->e[k].grupo == e->grupo && f->nredes < 99) f->nredes++;
 }
 int obs_srv_lista(struct obs_fila *o, int max)
@@ -510,15 +556,10 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->giro = O->giro.activo; r->giro_sector = O->giro.sector;
     if (r->giro) { r->giro_pct = giro_pct(timer_get_uptime_ms(), GIRO_MS, &r->giro_listo); r->giro_oidos = obs_giro_medidas(O, O->giro.sector); }
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
+    r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
+    r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
     for (int k = 0; k < O->n_puntos && k < OBS_MAX_PUNTOS; k++) { r->rec_p[k].x = O->puntos[k].x_mm; r->rec_p[k].y = O->puntos[k].y_mm; }
     if (g_rec) { r->rec_pct = giro_pct(timer_get_uptime_ms(), REC_MS, &r->rec_listo); r->rec_vale = obs_puntos_valen(O); }
-    {   static uint32_t ver; static int lugar = -1, pct;                 /* a que escena se parece: una vez por segundo basta */
-        if (ver != g_ver) {
-            ver = g_ver; lugar = -1; pct = 0;
-            if (g_on && O->ahora_ms - O->t0_ms > 15000) for (int k = 0; k < OBS_NESC; k++) { struct obs_cambio c[1]; int p = 0; if (!ES[k].utc_seg || ES[k].n < 2) continue; (void)obs_escena_compara(O, &ES[k], c, 1, &p); if (p >= 70 && p > pct) { pct = p; lugar = k; } }
-        }
-        r->lugar = lugar; r->lugar_pct = pct;
-    }
     ulk();
 }
 int obs_srv_etiqueta(int i, const char *t)
@@ -547,9 +588,9 @@ void obs_srv_recorrido(int que, int32_t x, int32_t y)
 {
     if (!g_cargado || !g_on) return;
     lk();
-    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
+    if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
     else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
-    else if (que == 3 && g_rec) { g_rec = 0; (void)obs_situa(O); }
+    else if (que == 3 && g_rec) { g_rec = 0; (void)obs_situa(O); g_plano_de = -1; }
     else if (!que) g_rec = 0;
     g_ver++; ulk();
 }
@@ -618,7 +659,9 @@ int obs_srv_escenas(struct obs_ficha_esc o[OBS_NESC])
     for (int k = 0; k < OBS_NESC; k++) {
         if (!ES[k].utc_seg) continue;
         struct obs_cambio c[1]; int p = 0; if (g_on) (void)obs_escena_compara(O, &ES[k], c, 1, &p);
-        o[k].hay = 1; o[k].utc_seg = ES[k].utc_seg; o[k].n = ES[k].n; o[k].rotatorios = ES[k].rotatorios; scpy(o[k].nombre, ES[k].nombre, sizeof o[k].nombre);
+        o[k].hay = 1; o[k].utc_seg = ES[k].utc_seg; o[k].n = ES[k].n; o[k].rotatorios = ES[k].rotatorios; o[k].visitas = ES[k].visitas;
+        for (uint32_t j = 0; j < ES[k].n && j < OBS_ESC_MAX; j++) if (ES[k].e[j].situado) o[k].situados++;
+        scpy(o[k].nombre, ES[k].nombre, sizeof o[k].nombre);
         o[k].parecido = g_on && O->ahora_ms - O->t0_ms > 15000 ? p : -1; n++;                /* recien puesto a escuchar aun falta gente */
     }
     ulk();
@@ -631,17 +674,14 @@ int obs_srv_escena_guarda(const char *nombre)
     while (k < OBS_NESC && ES[k].utc_seg) k++;
     if (k == OBS_NESC) { ulk(); return -1; }
     obs_escena_toma(O, nombre, hora_utc_seg(), &ES[k]);
-    if (!g_demo) {
-        uint32_t cap = ES[k].n * 90 + 128; char *b = (char *)kmalloc(cap), r[64]; ruta_esc(k, r);
-        if (b) { uint32_t n = obs_escena_guarda(&ES[k], b, cap); if (n) (void)vfs_write(r, b, n); kfree(b); }
-    }
+    esc_guarda(k);
     g_ver++; ulk();
     return k;
 }
 void obs_srv_escena_borra(int k)
 {
     if (!g_cargado || k < 0 || k >= OBS_NESC) return;
-    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
+    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
 }
 int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
 {
@@ -656,4 +696,63 @@ int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
     }
     ulk();
     return (int)n;
+}
+
+/* ---------------------------------------------------------------- SOMA_1067_OBS_LUGARES: el plano de un lugar */
+int obs_srv_escena_puntos(int k, struct obs_pt *o, int max)
+{
+    int n = 0;
+    if (!g_cargado || k < 0 || k >= OBS_NESC) return 0;
+    lk();
+    for (uint32_t j = 0; j < ES[k].n && j < OBS_ESC_MAX && n < max; j++) {
+        const struct obs_esc_e *x = &ES[k].e[j]; if (!x->situado) continue;
+        struct obs_pt *p = &o[n++]; uint8_t con; cero(p, sizeof *p); p->x_mm = x->x_mm; p->y_mm = x->y_mm; p->err_mm = x->err_mm; p->tipo = x->tipo;
+        quien(x->tipo, x->id, p->quien, sizeof p->quien, &p->oc, &con); if (!con && x->nombre[0]) scpy(p->quien, x->nombre, sizeof p->quien);
+    }
+    ulk();
+    return n;
+}
+int obs_srv_escena_usa(int k)
+{
+    if (!g_cargado || !g_on || k < 0 || k >= OBS_NESC || !ES[k].utc_seg) return 0;
+    lk(); plano_quita(); int n = (int)obs_escena_plano(O, &ES[k]); if (n) g_plano_de = k; g_fuera_t = timer_get_uptime_ms(); g_ver++; ulk();
+    return n;
+}
+
+/* ---------------------------------------------------------------- SOMA_1067_OBS_PREGUNTA: preguntarle a un emisor quien es */
+static void hilo_q(void *a)
+{
+    (void)a; int res = -1; const char *porque = "en este equipo no se puede"; char nom[40], fab[32], mod[32]; nom[0] = fab[0] = mod[0] = 0;
+    if (g_demo) {                                                         /* la casa inventada contesta lo que se esperaria */
+        thread_sleep(2500); res = 0; porque = "";
+        for (int k = 0; k < NDM; k++) { uint8_t id[6]; demo_id(k, id); int ig = DM[k].tipo == g_q_tipo; for (int b = 0; b < 6; b++) if (id[b] != g_q_id[b]) ig = 0;
+            if (ig) { scpy(nom, DM[k].nombre, sizeof nom); scpy(fab, obs_empresa(DM[k].fab), sizeof fab); scpy(mod, "Modelo de ejemplo", sizeof mod); } }
+        if (!nom[0]) { scpy(nom, "iPhone de Marcos", sizeof nom); scpy(fab, "Apple", sizeof fab); scpy(mod, "Modelo de ejemplo", sizeof mod); }
+    }
+#ifdef __x86_64__
+    else { struct obs_bt_resp r; res = bt_obs_pregunta(g_dir[g_q_i], g_alea[g_q_i], &r); porque = r.porque; scpy(nom, r.nombre, sizeof nom); scpy(fab, r.fab, sizeof fab); scpy(mod, r.modelo, sizeof mod); }
+#endif
+    lk();
+    struct obs_emisor *e = &O->e[g_q_i]; int ig = e->estado != OBS_E_LIBRE && e->tipo == g_q_tipo; for (int b = 0; b < 6; b++) if (e->id[b] != g_q_id[b]) ig = 0;
+    if (ig) {                                                             /* sigue siendo el mismo emisor */
+        g_resp[g_q_i].est = res == 0 ? 2 : 3;
+        if (res == 0) { scpy(g_resp[g_q_i].fab, fab, sizeof g_resp[g_q_i].fab); scpy(g_resp[g_q_i].modelo, mod, sizeof g_resp[g_q_i].modelo); if (nom[0] && !e->nombre[0]) scpy(e->nombre, nom, sizeof e->nombre); }
+    }
+    g_q_ok = res == 0; g_q_porque = porque; g_q_fin++; g_ver++; g_bt_t_cero();
+    ulk();
+    g_q_activo = 0;
+    thread_exit();
+}
+uint32_t obs_srv_preguntas(void) { return g_q_fin; }
+int obs_srv_pregunta(int i)
+{
+    if (!g_cargado || !g_on || i < 0 || g_q_activo) return -1;
+    int r = -1; lk();
+    if ((uint32_t)i < O->n && O->e[i].estado == OBS_E_PRESENTE && O->e[i].tipo == OBS_T_BT_LE) {
+        g_q_i = i; g_q_tipo = O->e[i].tipo; for (int b = 0; b < 6; b++) g_q_id[b] = O->e[i].id[b];
+        g_resp[i].est = 1; g_q_activo = 1; g_ver++; r = 0;
+    }
+    ulk();
+    if (!r && !thread_create("obs-pregunta", hilo_q, 0)) { g_q_activo = 0; lk(); g_resp[i].est = 3; ulk(); r = -1; }
+    return r;
 }

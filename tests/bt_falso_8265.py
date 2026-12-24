@@ -296,8 +296,9 @@ class Perif:
         s.db = {1: ('s', 0x1800), 2: ('c', bytes([0x02, 3, 0, 0x00, 0x2A])), 3: ('v', nombre),
                 4: ('s', 0x1812), 5: ('c', bytes([0x02, 6, 0, 0x4B, 0x2A])), 6: ('v', mapa),
                 7: ('c', bytes([0x12, 8, 0, 0x4D, 0x2A])), 8: ('v', bytes(4)), 9: ('d', 0x2902), 10: ('d', 0x2908),
-                11: ('c', bytes([0x04, 12, 0, 0x4E, 0x2A])), 12: ('v', b'\x01')}
-        s.fin = {1: 3, 4: 12}
+                11: ('c', bytes([0x04, 12, 0, 0x4E, 0x2A])), 12: ('v', b'\x01'),
+                13: ('s', 0x180A), 14: ('c', bytes([0x02, 15, 0, 0x29, 0x2A])), 15: ('v', b'Fabricante de Prueba'), 16: ('c', bytes([0x02, 17, 0, 0x24, 0x2A])), 17: ('v', b'Modelo X1')}   # SOMA_1067_OBS_PREGUNTA
+        s.fin = {1: 3, 4: 12, 13: 17}; s.leidos = []
         f.perifs.append(s)
     def acl(s, cid, p):
         b = struct.pack('<HHHH', s.h | 0x2000, len(p) + 4, len(p), cid) + p
@@ -411,6 +412,13 @@ class Perif:
             return s.acl(4, bytes([0x11, 6]) + out) if out else err(0x0A, a)
         if op == 0x08:
             a, b = struct.unpack_from('<HH', p, 1); out = b''
+            uuid = struct.unpack_from('<H', p, 5)[0] if len(p) >= 7 else 0x2803
+            if uuid != 0x2803:                       # SOMA_1067_OBS_PREGUNTA: leer por tipo el valor de una caracteristica (su nombre, su modelo...)
+                for h in range(a, b + 1):
+                    if h in s.db and s.db[h][0] == 'c' and struct.unpack_from('<H', s.db[h][1], 3)[0] == uuid:
+                        vh = struct.unpack_from('<H', s.db[h][1], 1)[0]; v = s.db[vh][1][:19]; s.leidos.append(uuid)
+                        return s.acl(4, bytes([0x09, 2 + len(v)]) + struct.pack('<H', vh) + v)
+                return err(0x0A, a)
             for h in range(a, b + 1):
                 if h in s.db and s.db[h][0] == 'c' and len(out) + 7 <= 21: out += struct.pack('<H', h) + s.db[h][1]
             return s.acl(4, bytes([0x09, 7]) + out) if out else err(0x0A, a)

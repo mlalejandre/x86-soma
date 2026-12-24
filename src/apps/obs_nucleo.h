@@ -202,16 +202,26 @@ int      obs_apunte_de(const struct obs *o, const struct obs_evento *ev, int64_t
 
 /* una escena: la composicion del lugar en un momento, para compararla despues. Los de direccion rotatoria no entran (parecerian
  * nuevos siempre); solo se cuentan. Texto:   S <segundos UTC> <rotatorios> <nombre...>   y una linea por emisor:
- *   X <W|C|L> <aa:bb:cc:dd:ee:ff> <rssi> <dist_mm> <nombre...> */
+ *   X <W|C|L> <aa:bb:cc:dd:ee:ff> <rssi> <dist_mm> <nombre...>
+ * SOMA_1067_OBS_LUGARES: una escena es tambien un lugar conocido ("Salon"). Tras la cabecera puede ir "V <visitas>", y tras cada X,
+ *   P <situado 0|1> <x> <y> <err> <med_q4> <var_q4> <veces>
+ * Un emisor que estaba en menos de la mitad de las visitas es ocasional: que falte no es una variacion. */
 #define OBS_ESC_MAX 96
-struct obs_esc_e { uint8_t tipo, id[6]; int8_t rssi; uint32_t dist_mm; char nombre[OBS_NOMBRE]; };
-struct obs_escena { int64_t utc_seg; uint32_t n, rotatorios; char nombre[OBS_ETIQUETA]; struct obs_esc_e e[OBS_ESC_MAX]; };
+struct obs_esc_e { uint8_t tipo, id[6]; int8_t rssi; uint32_t dist_mm; char nombre[OBS_NOMBRE];
+    /* SOMA_1067_OBS_LUGARES: lo normal de este emisor en este lugar: su nivel medio y cuanto varia (dB y dB al cuadrado, con 4 bits de
+     * fraccion), en cuantas visitas estaba, y su sitio si se midio con un recorrido (mm respecto a donde estaba el equipo) */
+    int16_t med_q4; uint16_t var_q4, veces; uint8_t situado; int32_t x_mm, y_mm; uint32_t err_mm; };
+struct obs_escena { int64_t utc_seg; uint32_t n, rotatorios, visitas; char nombre[OBS_ETIQUETA]; struct obs_esc_e e[OBS_ESC_MAX]; };
 enum { OBS_C_IGUAL = 0, OBS_C_NUEVO, OBS_C_FALTA, OBS_C_CERCA, OBS_C_LEJOS };
 struct obs_cambio { uint8_t clase; int16_t emisor, escena; int16_t dif_db; };   /* indices (-1 = no aplica); dif_db: ahora menos antes */
 void obs_escena_toma(const struct obs *o, const char *nombre, int64_t utc_seg, struct obs_escena *s);
 /* compara lo de ahora con la escena: los cambios en c (como mucho max; los que faltan y los nuevos, primero). Devuelve cuantos hay
  * en c; *parecido: 0..100 */
 uint32_t obs_escena_compara(const struct obs *o, const struct obs_escena *s, struct obs_cambio *c, uint32_t max, int *parecido);
+/* SOMA_1067_OBS_LUGARES: una visita mas al lugar: cada emisor ajusta su nivel normal y lo que suele variar; los nuevos se apuntan */
+void obs_escena_aprende(const struct obs *o, struct obs_escena *s);
+/* pone a los emisores el sitio que tenian en el lugar (vale con el equipo donde estaba y mirando al mismo lado). Cuantos */
+uint32_t obs_escena_plano(struct obs *o, const struct obs_escena *s);
 uint32_t obs_escena_guarda(const struct obs_escena *s, char *o, uint32_t cap);
 int      obs_escena_lee(const char *t, uint32_t n, struct obs_escena *s);   /* 1 si la cabecera era valida */
 #endif

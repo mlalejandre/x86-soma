@@ -754,6 +754,39 @@ static void le_mantiene(void)
     }
     rearma();
 }
+/* SOMA_1067_OBS_PREGUNTA: conectar un momento con un aparato y leer lo que dice de si mismo a cualquiera: su nombre (0x2A00), su
+ * fabricante (0x2A29) y su modelo (0x2A24). Sin emparejar, sin escribir nada y sin tocar lo que pida cifrado. */
+static void lee_uuid(struct le_con *c, uint16_t uuid, char *o, uint32_t cap)
+{
+    uint8_t q[7] = { 0x08, 0x01, 0x00, 0xFF, 0xFF, (uint8_t)uuid, (uint8_t)(uuid >> 8) };
+    o[0] = 0;
+    int r = att_pide(c, q, 7, 0x09);
+    if (r < 4) return;
+    uint32_t l = c->att[1]; if (l < 3 || 2 + l > (uint32_t)r) return;
+    uint16_t h = (uint16_t)(c->att[2] | c->att[3] << 8); uint32_t n = l - 2; if (n > cap - 1) n = cap - 1;
+    memcpy(o, c->att + 4, n); o[n] = 0;
+    if (r >= 23) { uint8_t t[64]; int k = lee_largo(c, h, t, cap - 1 < sizeof t ? cap - 1 : sizeof t); if (k > 0) { memcpy(o, t, (uint32_t)k); o[k] = 0; } }   /* no cabia en una respuesta */
+}
+static void pregunta(void)
+{
+    C->ob_q_nombre[0] = C->ob_q_fab[0] = C->ob_q_modelo[0] = 0;
+    uint8_t addr[6]; memcpy(addr, C->ob_q_addr, 6); uint8_t tipo = C->ob_q_tipo & 1;
+    if (vinc_de(addr) >= 0) { C->ob_q_res = -4; return; }
+    if (conectados() >= LE_MAX) { C->ob_q_res = -2; return; }
+    ob_para(); cancela_creacion();
+    if (crea(addr, tipo, 0)) { C->ob_q_res = -2; return; }
+    uint64_t t0 = ahora();
+    while (!g_conn_hecha && ahora() - t0 < 6000) atiende(50);
+    if (!g_conn_hecha) { cancela_creacion(); C->ob_q_res = -3; return; }
+    struct le_con *c = 0; for (int i = 0; i < LE_MAX; i++) if (g_le[i].usado && !memcmp(g_le[i].addr, addr, 6)) c = &g_le[i];
+    if (g_conn_st || !c) { C->ob_q_res = -2; return; }
+    c->listo = 1;                                                   /* no es un vinculado a medias: le_mantiene no lo toca */
+    lee_uuid(c, 0x2A00, C->ob_q_nombre, sizeof C->ob_q_nombre);
+    if (c->usado) lee_uuid(c, 0x2A29, C->ob_q_fab, sizeof C->ob_q_fab);
+    if (c->usado) lee_uuid(c, 0x2A24, C->ob_q_modelo, sizeof C->ob_q_modelo);
+    if (c->usado) { uint8_t b[6] = { 0x06, 0x04, 3, (uint8_t)c->handle, (uint8_t)(c->handle >> 8), 0x13 }; manda(BT_T_CMD, b, 6); t0 = ahora(); while (c->usado && ahora() - t0 < 2000) atiende(50); }
+    C->ob_q_res = C->ob_q_nombre[0] || C->ob_q_fab[0] || C->ob_q_modelo[0] ? 0 : -5;
+}
 static void cl_empareja(struct bt_disp *d);                         /* SOMA_608 */
 static void empareja(uint32_t idx)
 {
@@ -905,6 +938,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         else if (cmd == BT_C_EMPAREJA && C->estado == BT_E_LISTO) empareja(arg);
         else if (cmd == BT_C_OLVIDA && C->estado == BT_E_LISTO) olvida(arg);
         else if (cmd == BT_C_CONECTA && C->estado == BT_E_LISTO) cl_conecta_vinc(arg);   /* SOMA_608 */
+        else if (cmd == BT_C_PREGUNTA && C->estado == BT_E_LISTO) pregunta();   /* SOMA_1067_OBS_PREGUNTA */
         else if (cmd == BT_C_OBSERVA) { int q = arg > 2 ? 1 : (int)arg; if (q != g_ob_quiere) { ob_para(); if (q && !g_ob_quiere) memset(g_ob, 0, sizeof g_ob); } g_ob_quiere = q; g_ob_t = 0; ob_mantiene(); }   /* SOMA_1064_OBS_BLUETOOTH */
         BAR(); C->hecho = s;
     }

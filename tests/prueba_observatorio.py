@@ -7,7 +7,7 @@ import math, os, random, re, socket, subprocess, sys, tempfile, time
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO = os.path.join(RAIZ, 'build', 'x86_64', 'soma.iso')
 sys.path.insert(0, os.path.join(RAIZ, 'tests'))
-from bt_falso_8265 import Falso
+from bt_falso_8265 import Falso, Perif
 
 def ad(nombre=None, apar=None, fab=None, extra=b''):
     b = bytes([2, 0x01, 0x06])
@@ -35,7 +35,8 @@ def main():
     cap = sys.argv[1] if len(sys.argv) > 1 else None
     sr, dr = os.path.join(RAIZ, 'firmware', 'ibt-12-16.sfi'), os.path.join(RAIZ, 'firmware', 'ibt-12-16.ddc')
     f = Falso(open(sr, 'rb').read(), open(dr, 'rb').read()); f.entorno = ENTORNO; puerto = f.escucha()
-    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'bluetooth observa 6 nombres', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'uptime']
+    reloj = Perif(f, addr=bytes(reversed(bytes.fromhex('D127AA000001'))), nombre=b'Pulsera Ana'); reloj.anuncia = False   # SOMA_1067_OBS_PREGUNTA: la pulsera deja que se le pregunte
+    ordenes = ['@9000', 'bluetooth enciende', 'bluetooth observa 8', 'bluetooth observa 6 nombres', 'bluetooth pregunta D1:27:AA:00:00:01 aleatoria', 'bluetooth pregunta 01:02:03:04:05:06', 'bluetooth observa 4', 'red observatorio', '@20000', 'echo FOTO1', '@4000', 'red observatorio demo', '@30000', 'echo FOTO2', '@4000', 'uptime']
     with tempfile.TemporaryDirectory() as d:
         raw, mon = os.path.join(d, 'serie.txt'), os.path.join(d, 'mon')
         q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x',
@@ -71,6 +72,9 @@ def main():
         ('mientras escucha no pide nada que emita (%s)' % (f.preguntas or 'nada'), not f.preguntas),
         ('sin preguntar, el que calla su nombre sale sin el', any('66:27:AA:00:00:08' in l and '(sin nombre)' in l for l in L)),
         ('preguntando (solo si se pide), lo dice', any('66:27:AA:00:00:08' in l and 'iPhone de Prueba' in l for l in L2)),
+        ('preguntada, la pulsera dice quien es', all(x in bloque(s, 'bluetooth pregunta D1:27:AA:00:00:01 aleatoria') for x in ('nombre: Pulsera Ana', 'fabricante: Fabricante de Prueba', 'modelo: Modelo X1')) and reloj.sesiones == 1 and not reloj.con and not reloj.vinculado and sorted(reloj.leidos) == [0x2A00, 0x2A24, 0x2A29]),
+        ('uno que no esta no contesta, y se dice', 'no contesta' in bloque(s, 'bluetooth pregunta 01:02:03:04:05:06')),
+        ('y despues se sigue escuchando', len([l for l in bloque(s, 'bluetooth observa 4').splitlines() if l.startswith('  ')]) == 8),
         ('el Observatorio se abre y saca las dos fotos', len(hechas) == 2),
         ('el sistema sigue vivo', '[CMD] uptime' in s and 'PANIC' not in s and 'WATCHDOG' not in s and 'DANADA' not in s),
     ]

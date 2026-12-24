@@ -625,6 +625,15 @@ int obs_mov_mide(struct obs_mov *m, uint64_t t, int rssi)
 }
 
 /* ---------------------------------------------------------------- las escenas */
+static void esc_pon(const struct obs *o, const struct obs_emisor *e, struct obs_esc_e *x)
+{
+    pon0(x, sizeof *x);
+    x->tipo = e->tipo; for (int b = 0; b < 6; b++) x->id[b] = e->id[b];
+    x->rssi = (int8_t)acota(div_suelo(e->rssi_q8 + 128, 256), -127, 20); x->dist_mm = e->dist_mm;
+    x->med_q4 = (int16_t)acota(e->rssi_q8 / 16, -2032, 320); x->var_q4 = 9 * 16; x->veces = 1;   /* de entrada, 3 dB de vaiven */
+    if (e->pos_ok) { x->situado = 1; x->x_mm = e->pos_x - o->puntos[o->punto].x_mm; x->y_mm = e->pos_y - o->puntos[o->punto].y_mm; x->err_mm = e->pos_err_mm; }
+    copia_nombre(x->nombre, e->nombre);
+}
 void obs_escena_toma(const struct obs *o, const char *nombre, int64_t utc, struct obs_escena *s)
 {
     pon0(s, sizeof *s);
@@ -639,10 +648,39 @@ void obs_escena_toma(const struct obs *o, const char *nombre, int64_t utc, struc
         if (e->dir == OBS_D_ROTATORIA && e->tipo != OBS_T_WIFI) { s->rotatorios++; continue; }
         if (s->n >= OBS_ESC_MAX) continue;
         struct obs_esc_e *x = &s->e[s->n++];
-        x->tipo = e->tipo; for (int b = 0; b < 6; b++) x->id[b] = e->id[b];
-        x->rssi = (int8_t)acota(div_suelo(e->rssi_q8 + 128, 256), -127, 20); x->dist_mm = e->dist_mm;
-        copia_nombre(x->nombre, e->nombre);
+        esc_pon(o, e, x);
     }
+    s->visitas = 1;
+}
+void obs_escena_aprende(const struct obs *o, struct obs_escena *s)
+{
+    uint32_t ns = s->n > OBS_ESC_MAX ? OBS_ESC_MAX : s->n;
+    if (s->visitas < 60000) s->visitas++;
+    for (uint32_t i = 0; i < o->n; i++) {
+        const struct obs_emisor *e = &o->e[i]; uint32_t j = 0;
+        if (e->estado != OBS_E_PRESENTE || (e->dir == OBS_D_ROTATORIA && e->tipo != OBS_T_WIFI)) continue;
+        while (j < ns && !(s->e[j].tipo == e->tipo && id_igual(s->e[j].id, e->id))) j++;
+        if (j == ns) { if (s->n < OBS_ESC_MAX) { esc_pon(o, e, &s->e[s->n++]); ns = s->n; } continue; }   /* uno nuevo: de momento, ocasional */
+        struct obs_esc_e *x = &s->e[j];
+        int32_t d = acota(e->rssi_q8 / 16, -2032, 320) - x->med_q4, k = x->veces < 8 ? x->veces + 1 : 8;   /* al principio aprende deprisa */
+        x->med_q4 = (int16_t)(x->med_q4 + d / k);
+        x->var_q4 = (uint16_t)acota((int32_t)x->var_q4 + (acota(d * d / 16, 0, 6400) - (int32_t)x->var_q4) / k, 16, 6400);
+        if (x->veces < 60000) x->veces++;
+        x->rssi = (int8_t)acota(div_suelo(x->med_q4 + 8, 16), -127, 20); x->dist_mm = e->dist_mm;
+        if (e->nombre[0]) copia_nombre(x->nombre, e->nombre);
+    }
+}
+uint32_t obs_escena_plano(struct obs *o, const struct obs_escena *s)
+{
+    uint32_t n = 0, ns = s->n > OBS_ESC_MAX ? OBS_ESC_MAX : s->n;
+    for (uint32_t j = 0; j < ns; j++) {
+        const struct obs_esc_e *x = &s->e[j]; if (!x->situado) continue;
+        for (uint32_t i = 0; i < o->n; i++) {
+            struct obs_emisor *e = &o->e[i]; if (e->estado == OBS_E_LIBRE || e->tipo != x->tipo || !id_igual(e->id, x->id)) continue;
+            e->pos_x = o->puntos[o->punto].x_mm + x->x_mm; e->pos_y = o->puntos[o->punto].y_mm + x->y_mm; e->pos_err_mm = x->err_mm; e->pos_ok = 1; n++; break;
+        }
+    }
+    return n;
 }
 uint32_t obs_escena_compara(const struct obs *o, const struct obs_escena *s, struct obs_cambio *c, uint32_t max, int *parecido)
 {
@@ -650,14 +688,16 @@ uint32_t obs_escena_compara(const struct obs *o, const struct obs_escena *s, str
     for (int pasada = 0; pasada < 2; pasada++) {                        /* primero lo que falta y lo nuevo; luego lo que se movio */
         for (uint32_t j = 0; j < ns; j++) {
             const struct obs_esc_e *x = &s->e[j]; int i = -1;
+            if ((uint32_t)x->veces * 2 < s->visitas) continue;          /* SOMA_1067_OBS_LUGARES: ocasional: ni cuenta ni se echa en falta */
+            int32_t um = (int32_t)(3 * raiz((uint64_t)x->var_q4 * 16) / 16); if (um < 6) um = 6;   /* lo que se sale de su vaiven normal: 3 sigmas, y al menos 6 dB */
             for (uint32_t k = 0; k < o->n && i < 0; k++) if (o->e[k].estado == OBS_E_PRESENTE && o->e[k].tipo == x->tipo && id_igual(o->e[k].id, x->id)) i = (int)k;
-            int32_t dif = i >= 0 ? div_suelo(o->e[i].rssi_q8 + 128, 256) - x->rssi : 0;
+            int32_t dif = i >= 0 ? (int32_t)div_suelo(o->e[i].rssi_q8 - (int32_t)x->med_q4 * 16 + 128, 256) : 0;
             int debil = x->rssi < -82;                                  /* los muy debiles van y vienen solos: cuentan poco */
             if (!pasada) {
                 uint32_t w = debil ? 1 : 4; peso += w * 100;
-                if (i >= 0) { int32_t a = dif < 0 ? -dif : dif; vale += w * (uint32_t)(a <= 4 ? 100 : a >= 24 ? 20 : 100 - (a - 4) * 4); }
+                if (i >= 0) { int32_t a = dif < 0 ? -dif : dif; a = a * 9 / (um > 9 ? um : 9); vale += w * (uint32_t)(a <= 4 ? 100 : a >= 24 ? 20 : 100 - (a - 4) * 4); }
                 else if (n < max) { c[n].clase = OBS_C_FALTA; c[n].emisor = -1; c[n].escena = (int16_t)j; c[n].dif_db = 0; n++; }
-            } else if (i >= 0 && (dif >= 8 || dif <= -8) && n < max) { c[n].clase = dif > 0 ? OBS_C_CERCA : OBS_C_LEJOS; c[n].emisor = (int16_t)i; c[n].escena = (int16_t)j; c[n].dif_db = (int16_t)dif; n++; }
+            } else if (i >= 0 && (dif >= um || dif <= -um) && n < max) { c[n].clase = dif > 0 ? OBS_C_CERCA : OBS_C_LEJOS; c[n].emisor = (int16_t)i; c[n].escena = (int16_t)j; c[n].dif_db = (int16_t)dif; n++; }
         }
         if (pasada) break;
         for (uint32_t k = 0; k < o->n; k++) {
@@ -679,12 +719,16 @@ uint32_t obs_escena_guarda(const struct obs_escena *s, char *o, uint32_t cap)
     int ok = pon_c(o, cap, &p, 'S') && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, (uint64_t)s->utc_seg) && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, s->rotatorios) && pon_c(o, cap, &p, ' ');
     for (uint32_t k = 0; ok && k + 1 < OBS_ETIQUETA && s->nombre[k]; k++) ok = pon_c(o, cap, &p, s->nombre[k]);
     ok = ok && pon_c(o, cap, &p, '\n');
+    ok = ok && pon_c(o, cap, &p, 'V') && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, s->visitas) && pon_c(o, cap, &p, '\n');
     for (uint32_t i = 0; ok && i < s->n && i < OBS_ESC_MAX; i++) {
         const struct obs_esc_e *x = &s->e[i];
         ok = letra_tipo(x->tipo) && pon_c(o, cap, &p, 'X') && pon_c(o, cap, &p, ' ') && pon_c(o, cap, &p, letra_tipo(x->tipo)) && pon_c(o, cap, &p, ' ') && pon_id(o, cap, &p, x->id)
           && pon_c(o, cap, &p, ' ') && pon_i(o, cap, &p, x->rssi) && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, x->dist_mm) && pon_c(o, cap, &p, ' ');
         for (uint32_t k = 0; ok && k + 1 < OBS_NOMBRE && x->nombre[k]; k++) ok = pon_c(o, cap, &p, x->nombre[k]);
         ok = ok && pon_c(o, cap, &p, '\n');
+        ok = ok && pon_c(o, cap, &p, 'P') && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, x->situado != 0) && pon_c(o, cap, &p, ' ') && pon_i(o, cap, &p, x->x_mm) && pon_c(o, cap, &p, ' ') && pon_i(o, cap, &p, x->y_mm)
+          && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, x->err_mm) && pon_c(o, cap, &p, ' ') && pon_i(o, cap, &p, x->med_q4) && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, x->var_q4)
+          && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, x->veces) && pon_c(o, cap, &p, '\n');
     }
     if (!ok) { o[0] = 0; return 0; }
     o[p] = 0;
@@ -707,12 +751,20 @@ int obs_escena_lee(const char *t, uint32_t n, struct obs_escena *s)
             if (!lee_c(&l, 'S') || !lee_c(&l, ' ') || !lee_u(&l, (uint64_t)1 << 40, &u) || !lee_c(&l, ' ')) return 0;
             s->utc_seg = (int64_t)u;
             if (!lee_u(&l, 100000, &u) || !lee_c(&l, ' ')) return 0;
-            s->rotatorios = (uint32_t)u; resto_linea(&l, s->nombre, sizeof s->nombre); cab = 1;
+            s->rotatorios = (uint32_t)u; resto_linea(&l, s->nombre, sizeof s->nombre); cab = 1; s->visitas = 1;
+        } else if (l.n && l.s[0] == 'V') { if (lee_c(&l, 'V') && lee_c(&l, ' ') && lee_u(&l, 60000, &u) && u) s->visitas = (uint32_t)u; }
+        else if (l.n && l.s[0] == 'P') {                              /* lo normal y el sitio del emisor de la linea anterior */
+            struct obs_esc_e y; int32_t a, b, m; uint64_t si, er, va, ve;
+            if (s->n && lee_c(&l, 'P') && lee_c(&l, ' ') && lee_u(&l, 1, &si) && lee_c(&l, ' ') && lee_i(&l, -100000, 100000, &a) && lee_c(&l, ' ') && lee_i(&l, -100000, 100000, &b) && lee_c(&l, ' ')
+                && lee_u(&l, OBS_DIST_MAX, &er) && lee_c(&l, ' ') && lee_i(&l, -2032, 320, &m) && lee_c(&l, ' ') && lee_u(&l, 6400, &va) && lee_c(&l, ' ') && lee_u(&l, 60000, &ve) && ve) {
+                y = s->e[s->n - 1]; y.situado = (uint8_t)si; y.x_mm = a; y.y_mm = b; y.err_mm = (uint32_t)er; y.med_q4 = (int16_t)m; y.var_q4 = (uint16_t)(va < 16 ? 16 : va); y.veces = (uint16_t)ve; s->e[s->n - 1] = y;
+            }
         } else if (s->n < OBS_ESC_MAX) {
             struct obs_esc_e *x = &s->e[s->n];
             if (lee_c(&l, 'X') && lee_c(&l, ' ') && l.p < l.n && (x->tipo = tipo_letra(l.s[l.p++])) && lee_c(&l, ' ') && lee_id(&l, x->id) && lee_c(&l, ' ')
                 && lee_i(&l, -127, 20, &v) && lee_c(&l, ' ') && lee_u(&l, OBS_DIST_MAX, &u)) {
                 x->rssi = (int8_t)v; x->dist_mm = (uint32_t)u; (void)lee_c(&l, ' '); resto_linea(&l, x->nombre, sizeof x->nombre); s->n++;
+                x->med_q4 = (int16_t)(v * 16); x->var_q4 = 9 * 16; x->veces = 1;   /* una escena de antes: sin mas datos */
             } else pon0(x, sizeof *x);
         }
         p = fin + 1;

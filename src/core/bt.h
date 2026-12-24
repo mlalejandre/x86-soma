@@ -11,6 +11,10 @@ struct obs_bt_ev { uint64_t t_ms; uint8_t addr[6], aleatoria, marcas; int8_t rss
 struct obs_bt_estado { int presente, encendido, escucha; uint32_t anuncios, perdidas; };   /* escucha: 0 no, 1 si, 2 preguntando nombres */
 void     bt_obs_pon(int on);  /* 0 no; 1 solo escuchar; 2 (SOMA_1066_OBS_NOMBRES) pidiendo ademas el nombre a cada aparato, que si emite */                         /* lo que se quiere; lo cumple bt_obs_mantiene (tambien si el Bluetooth se apaga y vuelve) */
 void     bt_obs_mantiene(void);                       /* llamarla de vez en cuando (puede esperar al proceso: nunca desde el escritorio) */
+/* SOMA_1067_OBS_PREGUNTA: conecta un momento con ese aparato LE y le pregunta quien es (hasta 20 s; nunca desde el escritorio).
+ * 0 bien; <0 no se pudo (por que, en r->porque). Emite y conecta: es cosa de quien lo pide, con sus aparatos */
+struct obs_bt_resp { char nombre[40], fab[32], modelo[32]; const char *porque; };
+int      bt_obs_pregunta(const uint8_t addr[6], int aleatoria, struct obs_bt_resp *r);
 int      bt_obs_lee(struct obs_bt_ev *e);             /* 1 = habia uno. Un solo lector */
 void     bt_obs_estado(struct obs_bt_estado *o);
 int      bt_enciende(char *err, uint32_t cap);        /* 0 = listo */

@@ -44,11 +44,16 @@ void kmutex_lock(struct kmutex *m) { (void)m; if (g_cerrojo++) { printf("FALLO: 
 void kmutex_unlock(struct kmutex *m) { (void)m; g_cerrojo--; }
 #include <setjmp.h>
 static thread_func_t g_f_hilo; static jmp_buf g_sal; static int g_vueltas;
-struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)a; g_f_hilo = f; return (struct tcb *)1; }
+static jmp_buf g_sal_q; static int g_en_q;                 /* el hilo de una pregunta corre entero en el acto */
+struct tcb *thread_create(const char *n, thread_func_t f, void *a)
+{
+    if (!strcmp(n, "obs-pregunta")) { g_en_q = 1; if (!setjmp(g_sal_q)) f(a); g_en_q = 0; return (struct tcb *)1; }
+    g_f_hilo = f; return (struct tcb *)1;
+}
 static int g_en_hilo;
 static void corre(int vueltas);
-void thread_sleep(uint32_t ms) { if (!g_en_hilo) { corre(1); return; } g_ms += ms; if (--g_vueltas <= 0) longjmp(g_sal, 1); }
-void thread_exit(void) { longjmp(g_sal, 2); }
+void thread_sleep(uint32_t ms) { if (g_en_q) { g_ms += ms; return; } if (!g_en_hilo) { corre(1); return; } g_ms += ms; if (--g_vueltas <= 0) longjmp(g_sal, 1); }
+void thread_exit(void) { if (g_en_q) longjmp(g_sal_q, 1); longjmp(g_sal, 2); }
 /* las radios de mentira */
 #include "obs_radio.h"
 #include "bt.h"
@@ -61,6 +66,9 @@ void bt_obs_pon(int on) { g_bt_on = on; }
 void bt_obs_mantiene(void) { }
 int bt_obs_lee(struct obs_bt_ev *e) { if (bq_i >= bq_n) return 0; *e = BQ[bq_i++]; return 1; }
 void bt_obs_estado(struct obs_bt_estado *o) { *o = BE; o->escucha = BE.encendido && g_bt_on; }
+static int g_preguntas; static uint8_t g_preg_addr[6];
+int bt_obs_pregunta(const uint8_t a[6], int al, struct obs_bt_resp *r) { (void)al; memset(r, 0, sizeof *r); memcpy(g_preg_addr, a, 6); g_preguntas++; r->porque = "";
+    if (a[0] == 0x99) { r->porque = "no contesta o no admite conexiones"; return -3; } snprintf(r->nombre, sizeof r->nombre, "Reloj de Ana"); snprintf(r->fab, sizeof r->fab, "Garmin"); snprintf(r->modelo, sizeof r->modelo, "Venu 3"); return 0; }
 void bt_ui(struct bt_ui_estado *u) { memset(u, 0, sizeof *u); }
 int bt_ui_pide(int op, uint32_t a) { (void)a; g_bt_pide = op; return 0; }
 
@@ -138,6 +146,13 @@ int main(int argc, char **argv)
       CHECK(pulsa(Z_EMISOR, il) && pulsa(Z_NOMBRE, 0)); teclea("Luc\303\255a"); obs_gui_key('\n'); foto("1b_por_nombre");
       for (int s = 0; s < 10; s++) { oye_bt(0x7E, 1, "iPhone de Luc\303\255a", -66, 0x4C); oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); corre(10); }
       CHECK(quien_es("Luc\303\255a") == il && fila(il)->conocido && fila(il)->n_medidas == 50); CHECK(obs_srv_etiqueta(il, "") == 0); g_sel = -1; }
+    /* SOMA_1067_OBS_PREGUNTA: uno que no dice su nombre pero deja conectarse: se le pregunta y contesta; otro no contesta */
+    for (int s = 0; s < 5; s++) { oye_bt(0xD5, 1, "", -62, 0xFFFF); BQ[bq_n - 1].marcas = 4; oye_bt(0x99, 0, "", -64, 0xFFFF); BQ[bq_n - 1].marcas = 4; oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); corre(10); }
+    { int ia = -1, ib = -1; pinta(); for (int k = 0; k < g_nf; k++) { if (g_f[k].id[0] == 0xD5) ia = g_f[k].i; if (g_f[k].id[0] == 0x99) ib = g_f[k].i; }
+      CHECK(ia >= 0 && ib >= 0 && fila(ia)->conectable && !fila(ia)->preguntado && !fila(quien_es("Cosa de Marcos"))->conectable);
+      CHECK(pulsa(Z_EMISOR, ia) && pulsa(Z_PREGUNTA, 0) && g_preguntas == 1 && g_preg_addr[0] == 0xD5); obs_gui_tick(); pinta();
+      CHECK(fila(ia)->preguntado == 2 && !strcmp(fila(ia)->titulo, "Reloj de Ana") && !strcmp(fila(ia)->r_modelo, "Venu 3") && !strcmp(fila(ia)->r_fab, "Garmin") && fila(ia)->clase == OC_RELOJ && strstr(g_msg, "Ha contestado")); foto("1c_pregunta");
+      CHECK(pulsa(Z_EMISOR, ib) && pulsa(Z_PREGUNTA, 0) && g_preguntas == 2); obs_gui_tick(); pinta(); CHECK(fila(ib)->preguntado == 3 && strstr(g_msg, "no contesta")); g_sel = -1; }
     /* ponerle nombre, desde la ventana */
     CHECK(pulsa(Z_EMISOR, im) && g_sel == im && pulsa(Z_NOMBRE, 0) && g_edit == 1); tf_set(&g_tf, ""); teclea("M\303\263vil de Marcos"); foto("1_nombre"); obs_gui_key('\n');
     CHECK(!g_edit && !strcmp(fila(im) ? (pinta(), fila(im)->titulo) : "", "M\303\263vil de Marcos") && fila(im)->conocido && fila(im)->clase == OC_MOVIL);
@@ -179,6 +194,17 @@ int main(int argc, char **argv)
         if (f) { long d = f->x_mm - 2680, e2 = f->y_mm + 120; CHECK(d * d + e2 * e2 < 1500L * 1500L); }   /* esta a 2 m del punto 0, casi al frente: desde el ultimo punto, a la derecha */
         CHECK(fila(quien_es("Impresora")) && !fila(quien_es("Impresora"))->situado);                      /* a 8 m no se puede saber con puntos tan juntos, y no se inventa */
         g_sel = ii; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8c_situados"); g_sel = -1; }
+      /* SOMA_1067_OBS_LUGARES: se guarda el lugar con su plano; aprende con las visitas; el plano se quita y se vuelve a poner */
+      { int k = obs_srv_escena_guarda("Sal\303\263n"); struct obs_ficha_esc e[OBS_NESC]; static struct obs_pt pt[24]; CHECK(k >= 0); obs_srv_escenas(e);
+        CHECK(e[k].situados >= 4 && e[k].visitas == 1 && obs_srv_escena_puntos(k, pt, 24) == (int)e[k].situados);
+        corre(1300); pinta(); obs_srv_escenas(e); CHECK(e[k].visitas >= 2 && g_s.lugar == k && g_s.lugar_pct >= 80 && g_s.n_situados >= 4);
+        CHECK(pulsa(Z_LUGAR, 0) && g_vista == V_ESCENAS && g_esc == k); foto("8d_lugar");
+        obs_srv_recorrido(1, 0, 0); obs_srv_recorrido(0, 0, 0); pinta(); CHECK(!g_s.n_situados && g_s.plano_de < 0);
+        corre(20); pinta(); CHECK(g_s.plano_de == k && g_s.n_situados >= 4);                                  /* de vuelta en el lugar, su plano se pone solo */
+        obs_srv_recorrido(1, 0, 0); obs_srv_recorrido(0, 0, 0); CHECK(pulsa(Z_ESC_PLANO, k) || g_s.plano_de == k); pinta(); CHECK(g_s.plano_de == k);
+        obs_srv_escena_borra(k); corre(15); pinta(); CHECK(!g_s.n_situados && g_s.plano_de < 0 && g_s.lugar < 0); vista(V_RADAR); }
+      /* SOMA_1067_OBS_PREGUNTA, en la demostracion */
+      { int ih = quien_es("WH-1000XM4"); CHECK(ih >= 0 && pulsa(Z_EMISOR, ih) && pulsa(Z_PREGUNTA, 0)); obs_gui_tick(); pinta(); CHECK(fila(ih)->preguntado == 2 && !strcmp(fila(ih)->r_fab, "Sony")); g_sel = -1; }
       vista(V_LISTA); foto("9_lista"); vista(V_CANALES); g_sel = -1; foto("10_canales"); vista(V_DIARIO); foto("11_diario_demo"); vista(V_ESCENAS); foto("12_escenas_vacio"); vista(V_OPC); foto("13_opciones");
       CHECK(obs_srv_escena_guarda("De mentira") >= 0); CHECK(!busca("/etc/secreto/observatorio/escena_2.txt"));
       CHECK(!strcmp(d0, busca("/etc/secreto/observatorio/nombres.txt")->d) && busca("/etc/secreto/observatorio/diario.txt")->n == n0); free(d0);

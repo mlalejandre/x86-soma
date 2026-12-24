@@ -269,7 +269,7 @@ int main(void)
       obs_mov_inicia(&v); for (int k = 0; k < 100; k++) obs_mov_mide(&v, (uint64_t)k * 4000, -50); OK(v.aprendidas == 0, "con huecos no aprende nada"); }
 
     /* 19. las escenas */
-    { static struct obs_escena s, s2; static char txt[OBS_ESC_MAX * 100]; struct obs_cambio c[32]; int par = 0;
+    { static struct obs_escena s, s2; static char txt[OBS_ESC_MAX * 160]; struct obs_cambio c[32]; int par = 0;
       obs_inicia(&o, 0);
       for (int k = 0; k < 3; k++) for (int i = 0; i < 6; i++) { struct obs_medida m = med((uint64_t)k * 1000, i < 3 ? OBS_T_WIFI : OBS_T_BT_LE, (uint8_t)(16 * i), -50 - 5 * i, 2437, i == 1 ? "" : "Emisor con nombre"); if (i == 5) m.dir = OBS_D_ROTATORIA; obs_mide(&o, &m); }
       obs_escena_toma(&o, "Sal\303\263n por la ma\303\261ana", 1801643400, &s);
@@ -324,6 +324,26 @@ int main(void)
       obs_inicia(&o, 0); for (int p = 0; p < 4; p++) { if (p) obs_punto_pon(&o, p * 2000, 0, 0, ""); for (int k = 0; k < 10; k++) { struct obs_medida m = med((uint64_t)(p * 10 + k) * 400, OBS_T_BT_LE, 1, (int)lround(-59 - 30 * log10(hypot(4 - p * 2, 3))), 0, ""); obs_mide(&o, &m); } }
       OK(!obs_puntos_valen(&o) && obs_situa(&o) == 0 && !o.e[0].pos_ok && o.e[0].pos_n == 4, "en linea no vale");
       obs_puntos_borra(&o); OK(o.n_puntos == 1 && !o.punto && !o.rec_n[0][0], "borrar el recorrido"); }
+
+    /* 22. SOMA_1067_OBS_LUGARES: un lugar aprende lo normal de cada emisor, guarda su plano y distingue lo raro de lo de siempre */
+    { static struct obs_escena s, s2; static char txt[OBS_ESC_MAX * 160]; struct obs_cambio c[32]; int par = 0; uint32_t z = 9;
+      /* la tele varia mucho de por si (9 dB de vaiven); el router, casi nada; el altavoz del vecino solo esta 1 de cada 4 veces */
+      #define VISITA(tele, router, altavoz, t0) do { obs_inicia(&o, t0); for (int k = 0; k < 40; k++) { struct obs_medida m = med((uint64_t)(t0) + (uint64_t)k * 1000, OBS_T_WIFI, 1, router, 2437, "Router"); obs_mide(&o, &m); \
+            m = med((uint64_t)(t0) + (uint64_t)k * 1000, OBS_T_BT_LE, 2, tele, 0, "Tele"); obs_mide(&o, &m); if (altavoz) { m = med((uint64_t)(t0) + (uint64_t)k * 1000, OBS_T_BT_LE, 3, -70, 0, "Altavoz"); obs_mide(&o, &m); } } } while (0)
+      VISITA(-60, -50, 0, 0); obs_punto_pon(&o, 1000, 0, 0, "p"); o.e[0].pos_ok = 1; o.e[0].pos_x = 3000; o.e[0].pos_y = 4000; o.e[0].pos_err_mm = 900;
+      obs_escena_toma(&o, "Sal\303\263n", 1801639800, &s);
+      OK(s.n == 2 && s.visitas == 1 && s.e[0].situado && s.e[0].x_mm == 2000 && s.e[0].y_mm == 4000 && s.e[0].err_mm == 900 && !s.e[1].situado && s.e[0].med_q4 == -800, "el lugar guarda el sitio respecto a donde se estaba");
+      for (int v = 0; v < 24; v++) { z = z * 1664525u + 1013904223u; VISITA(-60 + (int)((z >> 9) % 19) - 9, -50 + (int)((z >> 15) % 3) - 1, v % 4 == 0, (uint64_t)(v + 1) * 100000); obs_escena_aprende(&o, &s); }
+      OK(s.visitas == 25 && s.n == 3 && s.e[1].var_q4 > 12 * 16 && s.e[0].var_q4 < 3 * 16 && s.e[2].veces == 6, "aprende el vaiven de cada uno: tele %u, router %u; altavoz %u veces", s.e[1].var_q4 / 16, s.e[0].var_q4 / 16, s.e[2].veces);
+      VISITA(-69, -50, 0, 9000000); OK(obs_escena_compara(&o, &s, c, 32, &par) == 0 && par > 85, "la tele 9 dB mas floja es lo normal en ella, y que falte el altavoz, tambien (%d %%)", par);
+      VISITA(-60, -59, 0, 9100000); OK(obs_escena_compara(&o, &s, c, 32, &par) == 1 && c[0].clase == OBS_C_LEJOS && o.e[c[0].emisor].id[5] == 1, "el router 9 dB mas flojo no es normal");
+      VISITA(-85, -50, 1, 9200000); OK(obs_escena_compara(&o, &s, c, 32, &par) == 1 && c[0].clase == OBS_C_LEJOS && o.e[c[0].emisor].id[5] == 2, "y la tele 25 dB mas floja, tampoco");
+      OK(obs_escena_plano(&o, &s) == 1 && o.e[0].pos_ok && o.e[0].pos_x == 2000 && o.e[0].pos_y == 4000 && o.e[0].pos_err_mm == 900 && !o.e[1].pos_ok, "el plano vuelve a su sitio");
+      uint32_t n = obs_escena_guarda(&s, txt, sizeof txt); OK(n && strstr(txt, "\nV 25\n") && strstr(txt, "\nP 1 2000 4000 900 "), "texto:\n%s", txt);
+      OK(obs_escena_lee(txt, n, &s2) && !memcmp(&s, &s2, sizeof s), "ida y vuelta con lo aprendido");
+      static const char vieja[] = "S 1801639800 0 De antes\nX W 10:22:33:44:55:01 -50 1000 Router\nP 9 x\nX L 10:22:33:44:55:02 -60 2000 Tele\n";
+      OK(obs_escena_lee(vieja, (uint32_t)sizeof vieja - 1, &s2) && s2.n == 2 && s2.visitas == 1 && s2.e[0].med_q4 == -800 && s2.e[0].veces == 1 && !s2.e[0].situado, "una escena de antes, o con una linea P mala, se lee igual");
+      for (int k = 0; k < 60000; k++) { uint32_t len = k % 3 ? n : azar() % n; char *q = malloc(len ? len : 1); memcpy(q, txt, len); for (int y = 0; y < 3 && len; y++) q[azar() % len] = (char)azar(); obs_escena_lee(q, len, &s2); if (s2.n > OBS_ESC_MAX) fallos++; free(q); } }
 
     printf("test_obs_nucleo: %d comprobaciones, %d fallos\n", hechas, fallos);
     return fallos ? 1 : 0;

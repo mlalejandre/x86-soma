@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1067_OBS_PREGUNTA -->
+### Observatorio: preguntar a un emisor, y los lugares (1067)
+- **Preguntar**: a un aparato Bluetooth concreto, y solo cuando la persona lo pide, se le puede preguntar lo que publica en abierto (su nombre, su fabricante, su batería). Es lo único en que el Observatorio no es solo oyente, y lo avisa.
+- **Lugares**: se guarda cómo es un sitio (el salón, la oficina) con sus emisores de siempre; al volver lo reconoce y dice qué falta, qué sobra y qué se ha movido.
+- Detalle: `docs/PARCHE_1067_OBS_PREGUNTA.md`.
+
 <!-- SOMA_1066_OBS_NOMBRES -->
 ### Observatorio: reconocer por el nombre, y el recorrido (1066)
 - Lo que un aparato dice de sí mismo se aprovecha: «iPhone de Marcos» se propone como nombre, y un emisor con dirección rotatoria se reconoce cuando vuelve con otra dirección y el mismo nombre.

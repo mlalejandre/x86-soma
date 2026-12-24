@@ -39,7 +39,8 @@ extern int hz_mov_on;
 enum { V_RADAR = 0, V_LISTA, V_CANALES, V_DIARIO, V_ESCENAS, V_OPC, V_N };
 enum { Z_VISTA = 1, Z_ON, Z_EMISOR, Z_FILTRO, Z_ZOOM, Z_NOMBRE, Z_NOMBRE_OK, Z_NOMBRE_NO, Z_CAMPO, Z_CALIBRA, Z_CAL_MM, Z_CERRAR, Z_BT, Z_GIRO, Z_GIRO_SIG, Z_GIRO_NO, Z_DI_CON, Z_DI_BORRA, Z_DI_BORRA_SI,
        Z_ESC, Z_ESC_NUEVA, Z_ESC_BORRA, Z_OPCION, Z_ENTORNO, Z_FONDO_MAPA,
-       Z_REC, Z_REC_MOV, Z_REC_MIDE, Z_REC_FIN, Z_REC_NO };   /* SOMA_1066_OBS_RECORRIDO */
+       Z_REC, Z_REC_MOV, Z_REC_MIDE, Z_REC_FIN, Z_REC_NO,
+       Z_PREGUNTA, Z_LUGAR, Z_ESC_PLANO };                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
 struct zona { int16_t x, y, w, h; uint8_t a; int16_t id; };
 #define NZ 360
 static struct zona g_z[NZ]; static int g_nz;
@@ -48,6 +49,7 @@ static uint32_t g_gver = 1, g_visto; static uint64_t g_t_anim;
 static char g_buf[OBS_ETIQUETA]; static struct tfield g_tf;     /* g_edit: 1 nombre de un emisor, 2 nombre de una escena */
 static char g_msg[120]; static uint32_t g_msg_col; static uint64_t g_msg_t;
 static struct obs_radar g_r;
+static uint32_t g_q_visto;                                      /* SOMA_1067_OBS_PREGUNTA: la ultima respuesta ya avisada */
 static int32_t g_plan_x, g_plan_y;                              /* SOMA_1066_OBS_RECORRIDO: donde dice la persona que esta ahora (mm) */
 #define NF OBS_MAX_EMISORES
 static struct obs_fila *g_f; static int g_nf;                    /* lo ultimo pedido al servicio */
@@ -132,7 +134,7 @@ static void icono(int c, int cx, int cy, int s, uint32_t rgb)
     default: P(-38, -45, 38, 45); P(38, 45, 0, 85); P(0, 85, 0, -85); P(0, -85, 38, -45); P(38, -45, -38, 45); break;   /* Bluetooth */
     }
 }
-enum { I_RADAR = 0, I_LISTA, I_CANALES, I_DIARIO, I_ESCENAS, I_OPC, I_PAUSA, I_VAMOS, I_GIRO, I_LAPIZ, I_REGLA, I_OJO, I_BASURA, I_MAS, I_X, I_ENTRA, I_SALE, I_CERCA, I_LEJOS, I_BIEN, I_IZQ, I_DER, I_RUTA };
+enum { I_RADAR = 0, I_LISTA, I_CANALES, I_DIARIO, I_ESCENAS, I_OPC, I_PAUSA, I_VAMOS, I_GIRO, I_LAPIZ, I_REGLA, I_OJO, I_BASURA, I_MAS, I_X, I_ENTRA, I_SALE, I_CERCA, I_LEJOS, I_BIEN, I_IZQ, I_DER, I_RUTA, I_PREG };
 static void simbolo(int c, int cx, int cy, int s, uint32_t rgb)
 {
     uint32_t k = FF(rgb); int g = s * 16 * 2 / 9; if (g < 22) g = 22;
@@ -158,6 +160,7 @@ static void simbolo(int c, int cx, int cy, int s, uint32_t rgb)
     case I_BIEN: P(-70, 5, -20, 55); P(-20, 55, 75, -50); break;
     case I_IZQ: P(80, 0, -60, 0); P(-60, 0, -12, -48); P(-60, 0, -12, 48); break;
     case I_DER: P(-80, 0, 60, 0); P(60, 0, 12, -48); P(60, 0, 12, 48); break;
+    case I_PREG: A(0, -30, 42, -90, 130); P(27, 2, 0, 25); P(0, 25, 0, 40); D(0, 72, 11); break;
     case I_RUTA: D(-62, 55, 20); D(0, -10, 20); D(62, -62, 20); P(-62, 55, 0, -10); P(0, -10, 62, -62); break;
     default: A(0, 0, 60, 0, 360); break;
     }
@@ -449,7 +452,7 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
         if (f->situado) { t[0] = 0; s_cat(t, "Situado en el recorrido \302\267 \302\261 ", sizeof t); s_dist(t, f->err_mm, sizeof t); }
         tx(ix, yy, 18, t, 11, f->situado ? C_CON : C_DIM, 0); yy += 28;
     }
-    int bajo = y + h - 18, hbot = 38, ay = bajo - hbot, extra = g_edit == 1 || g_cal ? 84 : 0, gh = h > 620 ? 118 : 96;
+    int bajo = y + h - 18, hbot = 38, ay = bajo - hbot, preg = f->conectable && f->presente && !g_edit && !g_cal, extra = g_edit == 1 || g_cal ? 84 : preg ? 44 : 0, gh = h > 620 ? 118 : 96;
     grafica(ix, yy, iw, gh, f); yy += gh + 10;
     int tope = ay - extra - 8, rot = f->dir == OBS_D_ROTATORIA && f->tipo != OBS_T_WIFI;
     if (rot) {
@@ -466,6 +469,8 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
     if (CAB(1) && f->seg >= 0) yy = dato(ix, yy, iw, "Seguridad", wpa_sec_name(f->seg));
     if (CAB(1) && f->nredes > 1) { t[0] = 0; s_num(t, f->nredes, sizeof t); s_cat(t, " redes en el mismo aparato", sizeof t); yy = dato(ix, yy, iw, "Redes", t); }
     if (CAB(1) && f->conocido && f->nombre[0]) yy = dato(ix, yy, iw, "Se anuncia como", f->nombre);
+    if (CAB(1) && f->preguntado == 2 && f->r_modelo[0]) yy = dato(ix, yy, iw, "Dice ser", f->r_modelo);
+    if (CAB(1) && f->preguntado == 2 && f->r_fab[0]) yy = dato(ix, yy, iw, "De", f->r_fab);
     if (CAB(1) && f->dir == OBS_D_NOMBRE) yy = dato(ix, yy, iw, "Se le reconoce", "por su nombre");
     else if (CAB(1)) { static const char H[] = "0123456789ABCDEF"; for (int k = 0; k < 6; k++) { t[3 * k] = H[f->id[k] >> 4]; t[3 * k + 1] = H[f->id[k] & 15]; t[3 * k + 2] = k < 5 ? ':' : 0; } yy = dato(ix, yy, iw, "Identificador", t); }
     if (CAB(1)) { t[0] = 0; s_hace(t, now - f->primera_ms, sizeof t); yy = dato(ix, yy, iw, "Visto desde", t); }
@@ -479,6 +484,7 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
         for (int k = 0; k < 4; k++) { t[0] = 0; s_dist(t, MM[k], sizeof t); boton(ix + k * (cw + 8), ey + 42, cw, 36, -1, t, 0, Z_CAL_MM, MM[k]); }
         boton(ix, ay, iw, hbot, -1, "Cancelar", 0, Z_CALIBRA, 0);
     } else {
+        if (preg) boton(ix, ay - 44, iw, 36, I_PREG, f->preguntado == 1 ? "Pregunt\303\241ndole\342\200\246" : f->preguntado == 2 ? "Preguntarle otra vez" : "Preguntarle qui\303\251n es", f->preguntado == 1 ? -1 : 0, Z_PREGUNTA, 0);
         boton(ix, ay, (iw - 8) * 56 / 100, hbot, I_LAPIZ, f->conocido ? "Cambiar nombre" : "Poner nombre", 1, Z_NOMBRE, 0);
         boton(ix + (iw - 8) * 56 / 100 + 8, ay, iw - 8 - (iw - 8) * 56 / 100, hbot, I_REGLA, "Calibrar", f->presente ? 0 : -1, Z_CALIBRA, 1);
     }
@@ -490,8 +496,9 @@ static void pinta_resumen(int x, int y, int w, int h)
     tx(ix, yy, 22, g_s.on ? "A tu alrededor" : "En pausa", 15, C_TXT, 1);
     if (g_s.lugar >= 0) {                                        /* se parece a una escena guardada: probablemente se esta alli */
         static struct obs_ficha_esc e[OBS_NESC]; static uint32_t ver; if (ver != obs_srv_ver()) { ver = obs_srv_ver(); obs_srv_escenas(e); }
-        char t[80], u[40]; corta(e[g_s.lugar].nombre[0] ? e[g_s.lugar].nombre : "una escena", u, sizeof u, 11, 1, 120); s_cpy(t, "Como en ", sizeof t); s_cat(t, u, sizeof t);
-        int q = tw(t, 11, 1) + 20; caja(ix + iw - q, yy, q, 22, 11, AL(0x2A, C_CON)); txc(ix + iw - q, q, yy, 22, t, 11, C_CON, 1);
+        char t[80], u[40]; corta(e[g_s.lugar].nombre[0] ? e[g_s.lugar].nombre : "un lugar", u, sizeof u, 11, 1, 96); s_cpy(t, "En ", sizeof t); s_cat(t, u, sizeof t);
+        if (g_s.lugar_cambios) { s_cat(t, " \302\267 ", sizeof t); s_num(t, g_s.lugar_cambios, sizeof t); s_cat(t, g_s.lugar_cambios == 1 ? " cambio" : " cambios", sizeof t); }
+        uint32_t col = g_s.lugar_cambios ? C_AMBAR : C_CON; int q = tw(t, 11, 1) + 20; caja(ix + iw - q, yy, q, 22, 11, AL(encima(Z_LUGAR, 0) ? 0x50 : 0x2A, col)); txc(ix + iw - q, q, yy, 22, t, 11, col, 1); zona(ix + iw - q, yy - 4, q, 30, Z_LUGAR, 0);
     }
     yy += 32;
     tarjeta_n(ix, yy, cw, (int)g_s.n_wifi, "Wi-Fi", C_WIFI); tarjeta_n(ix + cw + 8, yy, cw, (int)g_s.n_bt, "Bluetooth", C_BT); tarjeta_n(ix + 2 * cw + 16, yy, cw, (int)g_s.n_conocidos, "Con nombre", C_CON); yy += 80;
@@ -512,7 +519,7 @@ static void pinta_resumen(int x, int y, int w, int h)
         tx(ix + 14, yy + 60, 20, q, 11, g_s.mov_activo ? C_AMBAR : C_DIM, g_s.mov_activo); yy += 104;
     }
     if (yy + 138 <= tope) {
-        caja(ix, yy, iw, 138, 12, FF(C_CARD2)); tx(ix + 14, yy + 8, 20, g_s.n_situados ? "Posiciones medidas" : g_s.hay_rumbos ? "Direcciones medidas" : "\302\277D\303\263nde est\303\241 cada cosa?", 12, C_TXT, 1);
+        caja(ix, yy, iw, 138, 12, FF(C_CARD2)); tx(ix + 14, yy + 8, 20, g_s.plano_de >= 0 ? "Plano del lugar puesto" : g_s.n_situados ? "Posiciones medidas" : g_s.hay_rumbos ? "Direcciones medidas" : "\302\277D\303\263nde est\303\241 cada cosa?", 12, C_TXT, 1);
         parrafo(ix + 14, yy + 30, iw - 28, g_s.hay_rumbos ? "El frente es hacia donde mirabas al empezar. Si cambias de sitio, m\303\255delo otra vez." : "Ahora solo se sabe la distancia. Gira sobre ti para saber la direcci\303\263n, o mide desde varios sitios para situarlo todo.", 11, C_DIM, 16);
         boton(ix + 14, yy + 92, (iw - 36) / 2, 34, I_GIRO, "Girar", g_s.on ? (g_s.hay_rumbos ? 0 : 1) : -1, Z_GIRO, 0);
         boton(ix + 22 + (iw - 36) / 2, yy + 92, (iw - 36) / 2, 34, I_RUTA, "Recorrer", g_s.on ? (g_s.n_situados ? 0 : 1) : -1, Z_REC, 0); yy += 150;
@@ -632,26 +639,46 @@ static void pinta_escenas(int x, int y, int w, int h)
     if (g_esc >= 0 && (g_esc >= OBS_NESC || !e[g_esc].hay)) g_esc = -1;
     int yy = y + 16;
     if (g_edit == 2) {
-        tx(x + 18, yy, 20, "\302\277C\303\263mo se llama este momento?", 12, C_TXT, 1); tf_render(&g_tf, x + 18, yy + 26, lw - 36, 40, 1, "Por ejemplo: Sal\303\263n, todo en orden", C_TXT); zona(x + 18, yy + 26, lw - 36, 40, Z_CAMPO, 0);
+        tx(x + 18, yy, 20, "\302\277C\303\263mo se llama este lugar?", 12, C_TXT, 1); tf_render(&g_tf, x + 18, yy + 26, lw - 36, 40, 1, "Por ejemplo: Sal\303\263n", C_TXT); zona(x + 18, yy + 26, lw - 36, 40, Z_CAMPO, 0);
         boton(x + 18, yy + 76, (lw - 44) / 2, 36, -1, "Cancelar", 0, Z_NOMBRE_NO, 0); boton(x + 26 + (lw - 44) / 2, yy + 76, (lw - 44) / 2, 36, I_BIEN, "Guardar", 1, Z_NOMBRE_OK, 0); yy += 128;
-    } else { boton(x + 18, yy, lw - 36, 40, I_ESCENAS, n >= OBS_NESC ? "No caben m\303\241s: borra alguna" : "Guardar este momento", g_s.on && n < OBS_NESC ? 1 : -1, Z_ESC_NUEVA, 0); yy += 56; }
+    } else { boton(x + 18, yy, lw - 36, 40, I_ESCENAS, n >= OBS_NESC ? "No caben m\303\241s: borra alguno" : "Guardar este lugar", g_s.on && n < OBS_NESC ? 1 : -1, Z_ESC_NUEVA, 0); yy += 56; }
     for (int k = 0; k < OBS_NESC; k++) {
         if (!e[k].hay || yy + 60 > y + h - 8) continue;
         int sel = k == g_esc; if (sel || encima(Z_ESC, k)) caja(x + 10, yy, lw - 20, 60, 12, FF(sel ? 0x001C2A47 : 0x00142038));
         txr(x + 24, yy + 9, 22, e[k].nombre[0] ? e[k].nombre : "Sin nombre", 13, C_TXT, 1, lw - 110); struct cuando c = cuando(e[k].utc_seg);
-        t[0] = 0; s_dia(t, &c, sizeof t); s_cat(t, " a las ", sizeof t); s_hora(t, &c, sizeof t); s_cat(t, " \302\267 ", sizeof t); s_num(t, e[k].n, sizeof t); s_cat(t, " emisores", sizeof t); txr(x + 24, yy + 32, 18, t, 11, C_DIM, 0, lw - 110);
+        t[0] = 0; s_dia(t, &c, sizeof t); s_cat(t, " a las ", sizeof t); s_hora(t, &c, sizeof t); s_cat(t, " \302\267 ", sizeof t); s_num(t, e[k].n, sizeof t); s_cat(t, e[k].situados ? " emisores \302\267 con plano" : " emisores", sizeof t); txr(x + 24, yy + 32, 18, t, 11, C_DIM, 0, lw - 110);
         if (e[k].parecido >= 0) { int p = e[k].parecido; uint32_t col = p >= 80 ? C_CON : p >= 50 ? C_AMBAR : C_ROJO; arco((x + lw - 44) * 16, (yy + 30) * 16, 19 * 16, 0, 360, 56, FF(0x001F2C48)); if (p) arco((x + lw - 44) * 16, (yy + 30) * 16, 19 * 16, 0, 360 * p / 100, 56, FF(col)); t[0] = 0; s_num(t, p, sizeof t); txc(x + lw - 64, 40, yy + 20, 20, t, 12, C_TXT, 1); }
         zona(x + 10, yy, lw - 20, 60, Z_ESC, k); yy += 66;
     }
-    if (g_esc < 0) { vacio(dx, y, dw, h, I_ESCENAS, n ? "Elige una escena para compararla" : "Guarda c\303\263mo est\303\241 todo ahora", n ? "Ver\303\241s qu\303\251 ha cambiado desde entonces." : "Despu\303\251s podr\303\241s ver qu\303\251 falta, qu\303\251 es nuevo y qu\303\251 se ha movido."); return; }
+    if (g_esc < 0) { vacio(dx, y, dw, h, I_ESCENAS, n ? "Elige un lugar para compararlo" : "Guarda este lugar para que lo conozca", n ? "Ver\303\241s qu\303\251 se sale de lo normal all\303\255." : "Aprender\303\241 qu\303\251 es lo normal aqu\303\255 y avisar\303\241 de lo que falte, sobre o se mueva."); return; }
     txr(dx + 22, y + 16, 26, e[g_esc].nombre[0] ? e[g_esc].nombre : "Sin nombre", 17, C_TXT, 1, dw - 160); boton(dx + dw - 118, y + 13, 100, 32, I_BASURA, "Borrar", 0, Z_ESC_BORRA, g_esc);
     if (e[g_esc].parecido < 0) { vacio(dx, y, dw, h, I_RADAR, g_s.on ? "Escuchando un poco antes de comparar\342\200\246" : "En pausa", g_s.on ? "Unos segundos m\303\241s." : "Pulsa Escuchar para comparar."); return; }
-    static struct obs_dif d[40]; int nd = obs_srv_escena_dif(g_esc, d, 40); t[0] = 0; s_cat(t, "Se parece un ", sizeof t); s_num(t, e[g_esc].parecido, sizeof t); s_cat(t, " % a como est\303\241 ahora", sizeof t); tx(dx + 22, y + 44, 20, t, 12, C_DIM, 0);
-    if (!nd) { vacio(dx, y, dw, h, I_BIEN, "Todo sigue en su sitio", "No falta nadie y no hay nada nuevo."); return; }
+    static struct obs_dif d[40]; int nd = obs_srv_escena_dif(g_esc, d, 40); t[0] = 0; s_cat(t, "Ahora se parece un ", sizeof t); s_num(t, e[g_esc].parecido, sizeof t); s_cat(t, " % \302\267 aprendido en ", sizeof t); s_num(t, e[g_esc].visitas, sizeof t); s_cat(t, e[g_esc].visitas == 1 ? " visita" : " visitas", sizeof t); tx(dx + 22, y + 44, 20, t, 12, C_DIM, 0);
+    int pl = 0;                                                  /* el plano guardado: donde suele estar cada cosa */
+    if (e[g_esc].situados && dw > 620 && h > 330) {
+        static struct obs_pt pt[24]; int np = obs_srv_escena_puntos(g_esc, pt, 24), g = h - 200 < 330 ? h - 200 : 330, gx, gy = y + 80; int32_t lim = 3000; if (g > dw / 2) g = dw / 2; gx = dx + dw - g - 20; pl = g + 26;
+        static struct rec R[52]; int nr = 0; R[nr++] = (struct rec){ gx + g / 2 - 10, gy + g / 2 - 10, 20, 20 };
+        for (int k = 0; k < np; k++) { int32_t a = pt[k].x_mm < 0 ? -pt[k].x_mm : pt[k].x_mm, b = pt[k].y_mm < 0 ? -pt[k].y_mm : pt[k].y_mm; if (a + 1000 > lim) lim = a + 1000; if (b + 1000 > lim) lim = b + 1000; }
+        caja(gx, gy, g, g, 14, FF(0x000B1424));
+        for (int32_t m = 1000; m <= lim; m += lim > 12000 ? 5000 : lim > 6000 ? 2000 : 1000) arco((gx + g / 2) * 16, (gy + g / 2) * 16, (int)((int64_t)m * (g / 2 - 14) / lim) * 16, 0, 360, 16, FF(0x001B2A45));
+        for (int k = 0; k < np; k++) { int px = gx + g / 2 + (int)((int64_t)pt[k].x_mm * (g / 2 - 14) / lim), py = gy + g / 2 - (int)((int64_t)pt[k].y_mm * (g / 2 - 14) / lim); uint32_t col = pt[k].tipo == OBS_T_WIFI ? C_WIFI : C_BT;
+            disco(px, py, 11, AL(0x40, col)); icono(pt[k].oc, px, py, 6, col); R[nr++] = (struct rec){ px - 11, py - 11, 22, 22 }; }
+        for (int k = 0; k < np; k++) {                         /* los nombres que quepan sin pisarse */
+            int px = gx + g / 2 + (int)((int64_t)pt[k].x_mm * (g / 2 - 14) / lim), py = gy + g / 2 - (int)((int64_t)pt[k].y_mm * (g / 2 - 14) / lim); char u[24]; int a = corta(pt[k].quien, u, sizeof u, 10, 0, 96);
+            int sx[3] = { px - a / 2, px + 14, px - 14 - a }, sy[3] = { py + 12, py - 7, py - 7 };
+            for (int q = 0; q < 3; q++) if (sx[q] >= gx + 4 && sx[q] + a <= gx + g - 4 && sy[q] + 14 <= gy + g - 2 && libre(R, nr, sx[q], sy[q], a, 14)) { tx(sx[q], sy[q], 14, u, 10, C_DIM, 0); R[nr++] = (struct rec){ sx[q], sy[q], a, 14 }; break; }
+        }
+        disco(gx + g / 2, gy + g / 2, 8, FF(0x000B1424)); icono(OC_PC, gx + g / 2, gy + g / 2, 5, C_CON);
+        tx(gx + 8, gy + 4, 18, "Su plano", 10, C_FAINT, 0);
+        boton(gx, gy + g + 10, g, 34, I_RUTA, g_s.plano_de == g_esc ? "Plano puesto en el radar" : "Poner este plano en el radar", g_s.on && g_s.plano_de != g_esc ? 0 : -1, Z_ESC_PLANO, g_esc);
+        parrafo(gx, gy + g + 52, g, "Vale con el port\303\241til donde estaba y mirando al mismo lado.", 10, C_FAINT, 15);
+    }
+    dw -= pl;
+    if (!nd) { vacio(dx, y, dw, h, I_BIEN, "Todo como de costumbre", "No falta nada de lo habitual ni hay nada nuevo."); return; }
     yy = y + 80;
     for (int k = 0; k < nd && yy + 44 <= y + h - 10; k++, yy += 46) {
-        static const char *const Q[] = { "", "Es nuevo", "Ya no est\303\241", "M\303\241s cerca", "M\303\241s lejos" }; int c = d[k].clase; uint32_t col = c == OBS_C_NUEVO ? C_WIFI : c == OBS_C_FALTA ? C_ROJO : c == OBS_C_CERCA ? C_CON : C_AMBAR;
-        disco(dx + 40, yy + 22, 15, AL(0x30, col)); icono(d[k].oc, dx + 40, yy + 22, 8, col); txr(dx + 68, yy, 44, d[k].quien, 13, C_TXT, 0, dw - 230);
+        static const char *const Q[] = { "", "Es nuevo", "Falta", "M\303\241s cerca de lo normal", "M\303\241s lejos de lo normal" }; int c = d[k].clase; uint32_t col = c == OBS_C_NUEVO ? C_WIFI : c == OBS_C_FALTA ? C_ROJO : c == OBS_C_CERCA ? C_CON : C_AMBAR;
+        disco(dx + 40, yy + 22, 15, AL(0x30, col)); icono(d[k].oc, dx + 40, yy + 22, 8, col); txr(dx + 68, yy, 44, d[k].quien, 13, C_TXT, 0, dw - 290);
         int q = tw(Q[c], 11, 1) + 24; caja(dx + dw - 22 - q, yy + 10, q, 24, 12, AL(0x26, col)); txc(dx + dw - 22 - q, q, yy + 10, 24, Q[c], 11, col, 1);
     }
 }
@@ -673,7 +700,7 @@ static void pinta_opc(int x, int y, int w, int h)
 /* ---------------------------------------------------------------- la ventana */
 static void pinta_cabecera(int x, int y, int w)
 {
-    static const char *const N[V_N] = { "Radar", "Emisores", "Canales", "Diario", "Escenas", "Opciones" }; int corto = w < 1000;
+    static const char *const N[V_N] = { "Radar", "Emisores", "Canales", "Diario", "Lugares", "Opciones" }; int corto = w < 1000;
     disco(x + 34, y + 30, 17, AL(0x30, C_WIFI)); simbolo(I_RADAR, x + 34, y + 30, 10, C_WIFI); int tx0 = x + 60;
     if (w >= 1120) { tx(tx0, y + 18, 24, "Observatorio", 17, C_TXT, 1); tx0 += tw("Observatorio", 17, 1) + 22; } else tx0 += 4;
     int px = tx0 + 4;
@@ -725,6 +752,9 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 int obs_gui_tick(void)
 {
     static uint64_t t; uint64_t now = timer_get_uptime_ms(); uint32_t v = g_gver * 31u + obs_srv_ver();
+    if (obs_srv_preguntas() != g_q_visto) {                      /* SOMA_1067_OBS_PREGUNTA: ha contestado (o no) */
+        struct obs_resumen r; obs_srv_resumen(&r);
+        { g_q_visto = r.q_fin; if (r.q_ok) mensaje("Ha contestado: mira su ficha", C_CON); else { char t[110]; s_cpy(t, "No ha contestado: ", sizeof t); s_cat(t, r.q_porque, sizeof t); mensaje(t, C_AMBAR); } return 1; } }
     if (g_vista == V_RADAR && obs_srv_on()) { if (now - t >= (hz_mov_on ? 40u : 500u)) { t = now; return 1; } return 0; }   /* el barrido */
     if (g_msg[0] && now - g_msg_t >= 4500) { g_msg[0] = 0; return 1; }
     if (v != g_visto && now - t >= 200) { g_visto = v; t = now; return 1; }
@@ -736,7 +766,7 @@ static void vista(int v) { g_vista = v; g_edit = g_cal = g_dborra = 0; g_dscroll
 static void guarda_nombre(void)
 {
     if (g_edit == 1) { int q = g_buf[0] != 0; if (obs_srv_etiqueta(g_sel, g_buf) == 0) mensaje(q ? "Nombre guardado: lo reconocer\303\251 la pr\303\263xima vez" : "Nombre quitado", C_CON); else mensaje("No se pudo guardar el nombre", C_ROJO); }
-    else if (g_edit == 2) { int k = obs_srv_escena_guarda(g_buf); if (k >= 0) { g_esc = k; mensaje("Escena guardada", C_CON); } else mensaje("No caben m\303\241s escenas: borra alguna", C_ROJO); }
+    else if (g_edit == 2) { int k = obs_srv_escena_guarda(g_buf); if (k >= 0) { g_esc = k; mensaje("Lugar guardado: ir\303\251 aprendiendo qu\303\251 es lo normal aqu\303\255", C_CON); } else mensaje("No caben m\303\241s lugares: borra alguno", C_ROJO); }
     g_edit = 0;
 }
 static void giro_sigue(void)
@@ -776,6 +806,9 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_REC_MIDE: obs_srv_recorrido(2, g_plan_x, g_plan_y); break;
     case Z_REC_FIN: { obs_srv_recorrido(3, 0, 0); obs_srv_resumen(&g_s); char t[60]; t[0] = 0; if (g_s.n_situados) { s_cat(t, "Situados: ", sizeof t); s_num(t, g_s.n_situados, sizeof t); } else s_cat(t, "No se ha podido situar ninguno: prueba con puntos m\303\241s separados", sizeof t); mensaje(t, g_s.n_situados ? C_CON : C_AMBAR); break; }
     case Z_REC_NO: obs_srv_recorrido(0, 0, 0); break;
+    case Z_PREGUNTA: if (obs_srv_pregunta(g_sel) == 0) mensaje("Conectando un momento con \303\251l para preguntarle\342\200\246", C_BT); else mensaje("Ahora no se le puede preguntar", C_AMBAR); break;
+    case Z_LUGAR: vista(V_ESCENAS); g_esc = g_s.lugar; break;
+    case Z_ESC_PLANO: { int k = obs_srv_escena_usa(id); if (k) mensaje("Plano puesto: mira el radar", C_CON); else mensaje("Ninguno de los de ese plano est\303\241 ahora", C_AMBAR); break; }
     case Z_DI_CON: g_dcon = id; g_dscroll = 0; break;
     case Z_DI_BORRA: g_dborra = 1; break;
     case Z_ESC: g_esc = id == g_esc ? -1 : id; break;
