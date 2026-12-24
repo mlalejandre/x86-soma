@@ -60,6 +60,8 @@ void thread_exit(void) { if (g_en_q) longjmp(g_sal_q, 1); longjmp(g_sal, 2); }
 static struct obs_wifi_ev WQ[600]; static int wq_n, wq_i; static struct obs_bt_ev BQ[600]; static int bq_n, bq_i;
 static struct obs_wifi_estado WE; static struct obs_bt_estado BE; static int g_wifi_on, g_wifi_red, g_bt_on, g_bt_pide;
 void iwl_obs_pon(int on, int r) { g_wifi_on = on; g_wifi_red = r; }
+static int g_wifi_nc; static uint8_t g_wifi_c[8];
+void iwl_obs_canales(const uint8_t *c, int n) { g_wifi_nc = n; for (int i = 0; i < n && i < 8; i++) g_wifi_c[i] = c[i]; }   /* SOMA_1074_OBS_FOCO */
 int iwl_obs_lee(struct obs_wifi_ev *e) { if (wq_i >= wq_n) return 0; *e = WQ[wq_i++]; return 1; }
 void iwl_obs_estado(struct obs_wifi_estado *o) { *o = WE; o->con_red = g_wifi_red; if (!o->porque) o->porque = ""; }
 void bt_obs_pon(int on) { g_bt_on = on; }
@@ -386,6 +388,26 @@ int main(int argc, char **argv)
             CHECK(pulsa(Z_CASA, 10) && pulsa(Z_MEDIR, 1) && g_md == 2); cam_pinta(); pinta(); cam_pinta(); pinta(); CHECK(pulsa(Z_MEDIR, 2)); g_cam_r += 20; cam_pinta(); pinta(); CHECK(pulsa(Z_MEDIR, 3)); for (int q = 0; q < 3; q++) { for (int z = 0; z < 15; z++) { g_cam_r += 2; cam_pinta(); pinta(); } CHECK(pulsa(Z_MEDIR, 2)); }
             CHECK(pulsa(Z_MEDIR, 4)); CHECK(g_md == 2 && !g_mv[0]->n_marcas);                                           /* cerrar sin haber dado la vuelta: no cuadra, y se empieza otra vez */
             obs_gui_key(27); CHECK(!g_md && !g_cam_on);
+        }
+        {   /* SOMA_1074_OBS_FOCO: centrarse en un emisor, en una habitacion, en un piso y en una zona */
+            #define PASA(seg) do { uint64_t t_ = g_ms + (uint64_t)(seg) * 1000; while (g_ms < t_) corre(1); pinta(); } while (0)
+            struct obs_resumen q; int ver0 = 0, ver1 = 0, iu = quien_es("[LG] webOS TV"), ir3 = quien_es("Router del sal\303\263n"); g_3d = 1; g_piso = 9; g_ca_sel = -1; g_sel = -1; pinta(); for (int k = 0; k < g_nf; k++) ver0 += se_ve(&g_f[k]);
+            CHECK(!g_s.foco); g_sel = ir3; pinta(); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 1 && q.foco_a == ir3 && q.foco_canales == 1 && q.foco_n == 1 && fila(ir3)->en_foco && !fila(iu)->en_foco);
+            PASA(12); obs_srv_resumen(&q); printf("   foco en un router: %d,%d medidas por segundo (sin foco, una cada 2,5 s)\n", q.foco_hz10 / 10, q.foco_hz10 % 10); CHECK(q.foco_hz10 >= 25 && q.foco_hz10 <= 45);
+            for (int k = 0; k < g_nf; k++) ver1 += se_ve(&g_f[k]); CHECK(ver1 == ver0); g_sel = -1; pinta(); foto("53_foco_en_un_emisor");            /* con un emisor enfocado lo demas sigue a la vista */
+            { int c0 = g_canal[ir3]; obs_srv_foco(0, 0, 0, 0, 0); g_demo = 0; obs_srv_foco(1, ir3, 0, 0, 0); CHECK(g_wifi_nc == 1 && g_wifi_c[0] == c0 && c0); obs_srv_foco(0, 0, 0, 0, 0); CHECK(g_wifi_nc == 0); g_demo = 1; obs_srv_foco(1, ir3, 0, 0, 0); pinta(); }   /* fuera de la demostracion, se le dice a la Wi-Fi */
+            CHECK(pulsa(Z_FOCO, 0)); obs_srv_resumen(&q); CHECK(!q.foco && !q.foco_canales); PASA(12); obs_srv_resumen(&q); CHECK(!q.foco_hz10);
+            /* una habitacion: el plano se centra en ella y solo se ve lo de dentro; la rejilla del movimiento, mas fina */
+            { static struct obs_act_mapa m0, m1; int32_t cx, cy; int dentro = 0; g_3d = 2; pinta(); CHECK(pulsa(Z_CASA, 6)); PASA(3); CHECK(obs_srv_act_mapa(&m0));
+              g_ca_sel = 0; pinta(); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 2 && q.foco_a == 0 && g_ca_sel == -1 && !g_ca_sigue); obs_hab_centro(&g_h[0], &cx, &cy); CHECK(g_ca_ox == cx && g_ca_oy == cy && g_ca_z >= 3);
+              for (int k = 0; k < g_nf; k++) if (se_ve0(&g_f[k])) { CHECK(se_ve(&g_f[k]) == (g_f[k].situado && g_f[k].hab == 0 && (g_f[k].alto_ok != 2 || !g_f[k].piso))); dentro += se_ve(&g_f[k]); }
+              CHECK(dentro >= 2 && dentro == q.foco_n); PASA(3); CHECK(obs_srv_act_mapa(&m1)); printf("   foco en el salon: %d emisores; celdas del movimiento de %d cm (sin foco, de %d)\n", dentro, m1.celda_mm / 10, m0.celda_mm / 10); CHECK(m1.celda_mm < m0.celda_mm && m1.celda_mm <= 200);
+              foto("54_foco_en_una_habitacion"); CHECK(pulsa(Z_FOCO, 0)); CHECK(pulsa(Z_CASA, 6)); CHECK(pulsa(Z_CASA, 4)); g_ca_z = 3; }
+            /* un piso; y una zona: lo que se ve */
+            g_3d = 1; g_piso = 1; pinta(); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 3 && q.foco_a == 1 && q.foco_n == 1 && fila(iu)->en_foco && !fila(ir3)->en_foco); CHECK(pulsa(Z_FOCO, 0)); g_piso = 9; pinta();
+            g_zoom = 2; pinta(); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 4 && q.foco_r == 10000 && q.foco_x == q.aqui_x); { int v = 0; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k])) { v++; CHECK(g_f[k].situado && g_f[k].dist_mm <= 10500); } CHECK(v >= 3 && v < ver0); } foto("55_foco_en_una_zona");
+            g_3d = 2; pinta(); CHECK(pulsa(Z_FOCO, 0)); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 4 && q.foco_x == g_ca_ox && q.foco_r > 2000); CHECK(pulsa(Z_FOCO, 0)); g_zoom = 0;
+            obs_srv_foco(1, 9999, 0, 0, 0); obs_srv_foco(2, 99, 0, 0, 0); obs_srv_foco(4, 0, 0, 0, 10); obs_srv_foco(7, 0, 0, 0, 0); obs_srv_resumen(&q); CHECK(!q.foco);
         }
         /* en la esfera, las paredes; y se pueden ocultar */
         g_piso = 9; CHECK(pulsa(Z_VISTA3D, 1) && g_3d == 1); foto("38_esfera_con_habitaciones"); CHECK(pulsa(Z_VISTA3D, 4)); foto("39_esfera_con_habitaciones_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));

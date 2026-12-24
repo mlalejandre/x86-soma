@@ -13,11 +13,15 @@ struct obs_wifi_estado {
     int presente, lista, activo, barriendo;    /* hay tarjeta; firmware en marcha; escuchando para el Observatorio; barrido en curso */
     int asociada, con_red;                     /* conectada a una red; se barre tambien estando conectada */
     uint32_t barridos, fallos, balizas, perdidas, dura_ms;
+    uint32_t foco, barridos_foco;              /* SOMA_1074_OBS_FOCO: en cuantos canales se centra (0: en ninguno) y cuantos barridos cortos lleva */
     uint8_t bssid[6];                          /* el router al que esta conectado (a cero si no) */
     const char *porque;                        /* si algo no va, por que ("" = todo bien) */
 };
 /* on: empezar o dejar de escuchar. con_red: barrer todos los canales aunque se este conectado (la conexion se nota mas lenta) */
 void iwl_obs_pon(int on, int con_red);
+/* SOMA_1074_OBS_FOCO: centrar la escucha en unos canales (hasta 8; n = 0: todos por igual). Tres de cada cuatro barridos miran solo esos,
+ * que asi se oyen varias veces por segundo; el cuarto sigue siendo entero, para no perder de vista lo demas */
+void iwl_obs_canales(const uint8_t *c, int n);
 int  iwl_obs_lee(struct obs_wifi_ev *e);       /* la siguiente baliza (1) o nada (0). Un solo lector */
 void iwl_obs_estado(struct obs_wifi_estado *o);
 #endif

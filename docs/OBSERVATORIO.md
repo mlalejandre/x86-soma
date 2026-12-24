@@ -185,6 +185,28 @@ Se guarda con cada lugar (`/etc/secreto/observatorio/casa_N.txt`; el último nú
 guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`. Solo entra en
 x86_64: en aarch64 la imagen del núcleo ya no tiene sitio (ver «Qué falta»).
 
+## Foco: centrarse en algo
+
+En el radar (plano, esfera o casa), arriba a la izquierda, una ficha dice lo que se enfocaría al tocarla, de lo más concreto a lo
+más amplio: el emisor elegido, la habitación elegida, el piso elegido o, si no hay nada elegido, lo que se está viendo (en la
+esfera y el plano, «hasta 10 m»; en la casa, el trozo de plano a la vista). Con algo enfocado la ficha lo nombra, dice cuántas
+medidas por segundo llegan de ello y se quita con la ×.
+
+Lo que cambia de verdad (`foco_paso` y `en_foco`, en `obs_srv.c`; `iwl_obs_canales`, en `iwl_obs.inc`):
+
+- **La Wi-Fi escucha casi siempre solo los canales de lo enfocado** (hasta 8). Tres de cada cuatro barridos son cortos, solo esos
+  canales, y se repiten enseguida (a los 100 ms; al segundo si hay red puesta); el cuarto sigue siendo entero, así que lo demás no
+  se pierde: se actualiza algo más despacio. Un router de fuera de tu red pasa de oírse una vez cada varios segundos a varias por
+  segundo: la distancia se asienta antes y el movimiento en su línea se nota antes (cada ventana de 3 s junta medidas de sobra).
+- **La rejilla del movimiento cubre solo la habitación o la zona enfocada**, con celdas de hasta 10 cm en vez de 20 o más.
+- **La vista**: con una habitación, un piso o una zona, solo se enseña lo de dentro (de una habitación o una zona, lo situado); el
+  plano se centra en la habitación al mayor tamaño en que quepa. Con un emisor enfocado lo demás sigue a la vista y el alcance del
+  radar se ajusta a él.
+
+Lo que no cambia: el Bluetooth ya escucha de continuo y no se acelera; una medida suelta no es más exacta, hay más. Si lo enfocado
+ocupa más de ocho canales Wi-Fi, la escucha no se restringe. En la demostración, un router enfocado pasa de una medida cada 2,5 s a
+3,3 por segundo. La cadencia real en el T480s está por medir (`wifi observa` dice cuántos barridos cortos lleva).
+
 ## Medir una habitación con la cámara (opcional)
 
 En la vista Casa, «Medirla con la cámara». Es el método de un topógrafo: desde dos sitios se mide el rumbo a cada esquina y la
@@ -326,6 +348,7 @@ posición y las alturas.
 13. En el radar, Casa: dibujar la habitación en la que estás midiendo dos paredes con un metro, y mirar si el equipo y el router salen dentro de la que toca.
 14. Con el recorrido hecho, dejar el portátil quieto, «Movimiento: vigilar», esperar a que aprenda sin pasar cerca, y después caminar entre el portátil y el router: mirar si lo nota, hacia dónde pinta la franja y, en «Ver las cuentas», cuánto tiembla cada señal en reposo y contigo en medio. Apuntar también si avisa sin que se mueva nadie.
 15. En Casa, «Medirla con la cámara» en una habitación de medidas conocidas: apuntar si la barra se mantiene verde, qué campo de visión dice (la cámara del T480s ronda los 70°), si la reconoce como rectángulo y cuánto se aparta cada pared de su medida real antes y después de ajustar el tamaño. Probar girando el portátil sobre la mesa y llevándolo en las manos.
+16. Sin estar conectado, elegir el router de un vecino y «Enfocar»: apuntar las medidas por segundo que dice la ficha antes y después, y si la conexión y el resto de emisores siguen bien. Repetir conectado a tu red.
 
 ## Qué falta
 

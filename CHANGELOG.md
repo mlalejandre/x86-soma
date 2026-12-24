@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1074_OBS_FOCO -->
+### Observatorio: el foco (1074)
+- Se puede **enfocar** un emisor, una habitación, un piso o la zona que se está viendo: la Wi-Fi escucha casi siempre solo los canales de lo enfocado y lo oye varias veces por segundo en vez de una cada varios segundos.
+- Lo demás no se pierde: uno de cada cuatro barridos sigue siendo entero.
+- Con una habitación o una zona enfocada, el mapa del movimiento cubre solo eso, más fino.
+- Detalle: `docs/PARCHE_1074_OBS_FOCO.md`.
+
 <!-- SOMA_1073_OBS_MEDIR -->
 ### Observatorio: medir una habitación con la cámara (1073)
 - En la vista Casa, **Medirla con la cámara**: desde dos sitios se da una vuelta marcando cada esquina, y la habitación sale del cruce de las visuales, como hace un topógrafo.

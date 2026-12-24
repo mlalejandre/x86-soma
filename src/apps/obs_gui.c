@@ -42,7 +42,7 @@ enum { Z_VISTA = 1, Z_ON, Z_EMISOR, Z_FILTRO, Z_ZOOM, Z_NOMBRE, Z_NOMBRE_OK, Z_N
        Z_REC, Z_REC_MOV, Z_REC_MIDE, Z_REC_FIN, Z_REC_NO,
        Z_PREGUNTA, Z_LUGAR, Z_ESC_PLANO,
        Z_CALC, Z_ANCLA, Z_SITIO, Z_SITIO_BORRA, Z_GEO, Z_GUIA_SIG, Z_GUIA_NO,
-       Z_VISTA3D, Z_PISO, Z_PISOS, Z_CASA, Z_HABV, Z_MEDIR };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
+       Z_VISTA3D, Z_PISO, Z_PISOS, Z_CASA, Z_HABV, Z_MEDIR, Z_FOCO };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
 struct zona { int16_t x, y, w, h; uint8_t a; int16_t id; };
 #define NZ 360
 static struct zona *g_z; static int g_nz;                         /* en g_t (SOMA_1068_OBS_METADATOS: las tablas grandes, del monton y no de la imagen) */
@@ -264,7 +264,7 @@ static int se_ve0(const struct obs_fila *f)
     if (f->dir == OBS_D_ROTATORIA && !f->conocido) return (g_filtro & 2) && (g_filtro & 4);
     return (g_filtro & 2) != 0;
 }
-static int se_ve(const struct obs_fila *f) { return se_ve0(f) && en_piso(f); }
+static int se_ve(const struct obs_fila *f) { return se_ve0(f) && en_piso(f) && (g_s.foco < 2 || f->en_foco); }   /* SOMA_1074_OBS_FOCO: con una habitacion, un piso o una zona enfocados, solo lo de dentro */
 static const struct obs_fila *fila(int i) { for (int k = 0; k < g_nf; k++) if (g_f[k].i == i) return &g_f[k]; return 0; }
 static int cabeza(int k)                                         /* de las redes de un mismo router se ensena una: la primera (la mas cercana) */
 {
@@ -310,6 +310,7 @@ static void nombres_radar(int x, int y, int w, int h, struct rec *R, int nr)
 static struct obs_hab g_h[OBS_HAB_MAX]; static int g_nh, g_hab_ver = 1;   /* SOMA_1071_OBS_PLANO: las habitaciones del lugar de ahora, y si se dibujan en la esfera */
 static int g_ca_sel = -1, g_ca_nueva;                             /* en la vista Casa: la elegida; si se esta dibujando una nueva */
 #define CA_LIBRE (g_ca_sel < 0 && !g_ca_nueva)
+static int g_foco_pinta; static void pinta_foco(int x, int y);    /* SOMA_1074_OBS_FOCO */
 #else
 #define CA_LIBRE 1
 #endif
@@ -324,6 +325,9 @@ static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
     boton(zx, zy, 30, 30, I_MAS, "", 0, Z_ZOOM, 1); { int en = encima(Z_ZOOM, -1); caja(zx, zy + 36, 30, 30, 11, FF(en ? 0x00243352 : 0x001A2741)); borde(zx, zy + 36, 30, 30, 11, FF(0x002B3C5E)); L(zx + 10, zy + 51, zx + 20, zy + 51, 26, FF(0x00FFFFFF)); zona(zx, zy + 36, 30, 30, Z_ZOOM, -1); }
     if (g_3d != 2) { t[0] = 0; s_cat(t, "Hasta ", sizeof t); s_dist(t, g_alc, sizeof t); txd(x + w - 4, zy - 22, 18, t, 10, C_FAINT, 0); }
     if (g_3d != 2 || (w >= 760 && CA_LIBRE)) {   const char *q = g_3d == 2 ? "Arrastra para mover el plano" : g_3d ? "Arrastra para girar \302\267 el palo es la altura" : g_s.hay_rumbos ? "? Direcci\303\263n sin medir" : "La distancia es medida; la direcci\303\263n, no"; int a = tw(q, 10, 0) + 20; caja(x + 4, y + h - 26, a, 22, 11, AL(0xC0, 0x00131D31)); txc(x + 4, a, y + h - 26, 22, q, 10, C_DIM, 0); }
+#ifdef OBS_CASA
+    if (g_foco_pinta) pinta_foco(x + 4, y + (g_3d == 2 ? 96 : 68));           /* SOMA_1074_OBS_FOCO */
+#endif
     if (!g_nf && g_s.on) { caja(cx - 130, cy + 60, 260, 30, 15, AL(0xE0, C_CARD2)); txc(cx - 130, 260, cy + 60, 30, "Escuchando\342\200\246 los primeros llegan enseguida", 11, C_DIM, 0); }
     /* SOMA_1070_OBS_ESFERA: en plano o en el espacio; y, en el espacio, desde donde se mira */
 #ifdef OBS_CASA
@@ -431,7 +435,7 @@ static void pinta_esfera(int x, int y, int w, int h)
 {
     int Rr = (w < h ? w : h) / 2 - 30; if (Rr < 60) Rr = 60;
     int cx = x + w / 2, cy = y + h / 2; g_ecx = cx; g_ecy = cy; g_eyaw = g_yaw2 / 2; g_epit = g_pitch2 / 2;
-    uint32_t lejos = 5000; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k]) && g_f[k].dist_mm > lejos && (g_f[k].rssi > -88 || g_f[k].conocido)) lejos = g_f[k].dist_mm;
+    uint32_t lejos = g_s.foco == 1 ? 1500 : 5000; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k]) && (g_s.foco != 1 || g_f[k].en_foco) && g_f[k].dist_mm > lejos && (g_f[k].rssi > -88 || g_f[k].conocido)) lejos = g_f[k].dist_mm;
     g_alc = g_zoom ? ZOOM[g_zoom] : obs_radar_ajusta(lejos);
     const int R0 = 24;
     /* la esfera y sus lineas */
@@ -507,7 +511,7 @@ static void pinta_radar(int x, int y, int w, int h)
 {
     uint64_t now = timer_get_uptime_ms(); int lado = (w < h ? w : h) - 8;
     if (obs_radar_tam(&g_r, lado)) { txc(x, w, y + h / 2, 24, "No hay memoria para dibujar el radar.", 13, C_ROJO, 0); return; }
-    uint32_t lejos = 5000; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k]) && g_f[k].dist_mm > lejos && (g_f[k].rssi > -88 || g_f[k].conocido)) lejos = g_f[k].dist_mm;
+    uint32_t lejos = g_s.foco == 1 ? 1500 : 5000; for (int k = 0; k < g_nf; k++) if (se_ve(&g_f[k]) && (g_s.foco != 1 || g_f[k].en_foco) && g_f[k].dist_mm > lejos && (g_f[k].rssi > -88 || g_f[k].conocido)) lejos = g_f[k].dist_mm;
     obs_radar_alcance(&g_r, g_zoom ? ZOOM[g_zoom] : obs_radar_ajusta(lejos));
     lado = g_r.lado; int rx = x + (w - lado) / 2, ry = y + (h - lado) / 2, cx = rx + lado / 2, cy = ry + lado / 2;
     const struct obs_fila *s = fila(g_sel); struct obs_banda b; memset(&b, 0, sizeof b);
@@ -1202,6 +1206,7 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 #ifdef OBS_CASA
     g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
     if (g_md && (g_vista != V_RADAR || g_3d != 2)) medir_fin();
+    g_foco_pinta = g_vista == V_RADAR && !g_md && !g_s.giro && !g_s.rec && !g_calc;
     if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_md) pinta_medir(cx, cy, cw, ch); else if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
 #endif
     if (g_vista == V_RADAR) { if (g_3d) pinta_esfera(cx, cy, cw, ch); else pinta_radar(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); }
@@ -1268,6 +1273,7 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 #ifdef OBS_CASA
     case Z_CASA: casa_pulsa(id); break;
     case Z_MEDIR: if (id != 99) medir_pulsa(id); break;
+    case Z_FOCO: foco_pulsa(id); break;
     case Z_HABV: break;
 #endif
     case Z_ZOOM: {

@@ -333,6 +333,37 @@ static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a
 
 /* ---------------------------------------------------------------- las fuentes */
 #ifdef OBS_CASA
+/* SOMA_1074_OBS_FOCO: en que se centra la escucha y las cuentas. Lo que de verdad cambia: la Wi-Fi mira casi siempre solo los canales de lo
+ * enfocado (se oye varias veces por segundo en vez de una cada varios segundos) y la rejilla del movimiento cubre solo esa zona, mas fina */
+static int g_foco, g_foco_a, g_foco_n, g_foco_nc, g_foco_hz10; static int32_t g_foco_x, g_foco_y, g_foco_r; static uint32_t g_foco_cta[6]; static uint8_t g_foco_c[8];
+static int piso_emisor(const struct obs_emisor *e) { int64_t a = e->pos_z < 0 ? -(int64_t)e->pos_z : e->pos_z; int k = (int)((a + g_p_alto / 2) / g_p_alto); return e->pos_z_ok == 2 ? (e->pos_z < 0 ? -k : k) : 0; }
+static int en_foco(uint32_t i)
+{
+    const struct obs_emisor *e = &O->e[i]; if (!g_foco || e->estado == OBS_E_LIBRE) return 0;
+    if (g_foco == 1) return (int)i == g_foco_a;
+    if (g_foco == 3) return piso_emisor(e) == g_foco_a;
+    if (!e->pos_ok) return 0;                                           /* una habitacion o una zona: solo lo que esta situado */
+    if (g_foco == 2) { const struct obs_plano *p = &PL[g_plano_de >= 0 ? g_plano_de : g_lugar >= 0 ? g_lugar : LP_SESION]; return (uint32_t)g_foco_a < p->n && p->h[g_foco_a].piso == piso_emisor(e) && obs_hab_dentro(&p->h[g_foco_a], e->pos_x, e->pos_y); }
+    int64_t dx = (int64_t)e->pos_x - g_foco_x, dy = (int64_t)e->pos_y - g_foco_y; return dx * dx + dy * dy <= (int64_t)g_foco_r * g_foco_r;
+}
+static void foco_paso(void)                     /* cada segundo: que canales Wi-Fi son los de lo enfocado, y cuantas medidas por segundo llegan */
+{
+    uint8_t c[8]; int nc = 0, n = 0, muchos = 0; uint32_t cta = 0;
+    if (g_foco == 1 && ((uint32_t)g_foco_a >= O->n || O->e[g_foco_a].estado == OBS_E_LIBRE)) g_foco = 0;
+    for (uint32_t i = 0; g_foco && i < O->n; i++) {
+        if (!en_foco(i)) continue;
+        n++; cta += O->e[i].n_medidas;
+        if (O->e[i].tipo != OBS_T_WIFI || !g_canal[i]) continue;
+        int ya = 0; for (int k = 0; k < nc; k++) ya |= c[k] == g_canal[i];
+        if (!ya) { if (nc < 8) c[nc++] = g_canal[i]; else muchos = 1; }
+    }
+    if (muchos) nc = 0;                                                 /* mas de ocho canales: ya no es centrarse en nada */
+    g_foco_n = n; g_foco_hz10 = g_foco && g_foco_cta[5] && cta >= g_foco_cta[5] ? (int)((cta - g_foco_cta[5]) * 10 / 6) : 0;
+    for (int k = 5; k > 0; k--) g_foco_cta[k] = g_foco_cta[k - 1];
+    g_foco_cta[0] = cta;
+    int cambia = nc != g_foco_nc; for (int k = 0; k < nc && !cambia; k++) cambia = c[k] != g_foco_c[k];
+    if (cambia) { g_foco_nc = nc; for (int k = 0; k < nc; k++) g_foco_c[k] = c[k]; if (!g_demo) iwl_obs_canales(c, nc); }
+}
 /* SOMA_1072_OBS_MOVIMIENTO: las senales fijas con las que se vigila: los routers y lo que sirve de ancla (lo que se mueve por si mismo no vale) */
 static int ancla_defecto(const struct obs_emisor *e, uint32_t i);
 static int act_fijo(uint32_t i) { const struct obs_emisor *e = &O->e[i]; return e->estado != OBS_E_LIBRE && e->dir != OBS_D_ROTATORIA && (e->tipo == OBS_T_WIFI || e->ancla || ancla_defecto(e, i)); }
@@ -429,7 +460,7 @@ static const struct dm { uint8_t tipo, dir, id0, id5, canal, seg; uint16_t apar,
 /* a que altura esta cada uno respecto a la del equipo (mm): los de los vecinos, una planta mas arriba o mas abajo */
 static int32_t demo_z(int k) { return k == 2 || k == 17 ? 3000 : k == 3 || k == 18 ? -2800 : k == 5 ? 3000 : 0; }
 #define NDM ((int)(sizeof DM / sizeof DM[0]))
-static uint64_t g_dm_t[NDM], g_dm_mov;
+static uint64_t g_dm_t[NDM], g_dm_mov; static int16_t g_dm_i[NDM];   /* SOMA_1074_OBS_FOCO: que emisor es cada uno de los inventados */
 static void demo_id(int k, uint8_t id[6]) { const struct dm *d = &DM[k]; id[0] = d->id0; id[1] = 0x27; id[2] = 0x4A; id[3] = d->tipo == OBS_T_WIFI ? d->id0 : d->id5; id[4] = 0x33; id[5] = d->id5; }
 static void demo_diario(void)                    /* algo que ver en el diario desde el principio: la manana de una casa inventada */
 {
@@ -477,7 +508,11 @@ static void fuente_demo(uint64_t now)
     uint64_t s = (now - g_desde) / 1000;
     for (int k = 0; k < NDM; k++) {
         const struct dm *d = &DM[k];
+#ifdef OBS_CASA
+        if (now - g_dm_t[k] < (d->tipo == OBS_T_WIFI ? (g_foco_nc && g_dm_i[k] >= 0 && en_foco((uint32_t)g_dm_i[k]) ? 300u : 2500u) : 700u)) continue;   /* SOMA_1074_OBS_FOCO: lo enfocado, varias veces por segundo */
+#else
         if (now - g_dm_t[k] < (d->tipo == OBS_T_WIFI ? 2500u : 700u)) continue;
+#endif
         g_dm_t[k] = now;
         int db = d->db + azar(5) - 2;
         if (k == 6) db += (int)(12 * obs_seno((int)(s * 4 % 360)) / 1000);            /* Ana va y viene */
@@ -511,6 +546,7 @@ static void fuente_demo(uint64_t now)
         if (d->tipo == OBS_T_WIFI && k < 2) m.tx = 23;                  /* el router de casa dice su potencia */
         por_nombre(&m);
         int i = entra(&m, d->tipo == OBS_T_BT_LE && d->nombre[0] ? 4 : 0, d->canal);   /* los que dicen su nombre, ademas, dejan que se les pregunte */
+        g_dm_i[k] = (int16_t)i;
         if (i >= 0) demo_meta(k, i, now);
         if (d->eti && !obs_ag_busca(AG_DEMO, d->tipo, m.id)) (void)obs_ag_pon(AG_DEMO, d->tipo, m.id, d->eti);
     }
@@ -609,7 +645,10 @@ static void act_paso(uint64_t now)
         if (mejor < 0 || l->llr_q8 > AC->e[mejor].llr_q8) mejor = k;
     }
     x0 -= 1500; y0 -= 1500; x1 += 1500; y1 += 1500;
-    int32_t lado = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0, celda = (lado / OBS_ACT_G + 49) / 50 * 50; if (celda < 200) celda = 200;
+    int fino = 0;                                                       /* SOMA_1074_OBS_FOCO: con una habitacion o una zona enfocada, la rejilla cubre solo eso (celdas de 10 cm si cabe) */
+    if (g_foco == 2 && (uint32_t)g_foco_a < PL[pl_cual()].n) { const struct obs_hab *h = &PL[pl_cual()].h[g_foco_a]; x0 = x1 = h->x[0]; y0 = y1 = h->y[0]; for (int k = 1; k < h->n; k++) { x0 = h->x[k] < x0 ? h->x[k] : x0; x1 = h->x[k] > x1 ? h->x[k] : x1; y0 = h->y[k] < y0 ? h->y[k] : y0; y1 = h->y[k] > y1 ? h->y[k] : y1; } x0 -= 300; y0 -= 300; x1 += 300; y1 += 300; fino = 1; }
+    else if (g_foco == 4) { x0 = g_foco_x - g_foco_r; x1 = g_foco_x + g_foco_r; y0 = g_foco_y - g_foco_r; y1 = g_foco_y + g_foco_r; fino = 1; }
+    int32_t lado = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0, celda = (lado / OBS_ACT_G + 49) / 50 * 50; if (celda < (fino ? 100 : 200)) celda = fino ? 100 : 200;
     obs_act_mapa(AC, now, g_act_x, g_act_y, (x0 + x1) / 2 - celda * OBS_ACT_G / 2, (y0 + y1) / 2 - celda * OBS_ACT_G / 2, celda, AM);
     if (AM->p_mil >= 800) {
         g_act_calma = 0;
@@ -794,7 +833,7 @@ static void hilo(void *a)
         if (now - g_paso_t >= 1000) {
             g_paso_t = now; obs_tic(O, now); lugares(now); posiciona(now);
 #ifdef OBS_CASA
-            act_paso(now);
+            foco_paso(); act_paso(now);
 #endif
             g_ver++;
         }
@@ -856,6 +895,10 @@ static void llena(uint32_t i, struct obs_fila *f)
 {
     const struct obs_emisor *e = &O->e[i]; int con = 0;
     cero(f, sizeof *f); f->hab = -1;
+#ifdef OBS_CASA
+    f->en_foco = (uint8_t)en_foco(i);
+#endif
+
     f->i = (int)i; f->tipo = e->tipo; f->dir = e->dir; f->presente = e->estado == OBS_E_PRESENTE;
     titulo(e, i, f->titulo, sizeof f->titulo, &con); f->conocido = (uint8_t)con; f->clase = (uint8_t)clase_emisor(e, i, con ? f->titulo : 0);
     f->calibrado = e->calibrado; f->marcas = g_marcas[i]; f->canal = g_canal[i]; f->mhz = e->mhz; f->fab = e->fab; f->grupo = e->grupo;
@@ -978,6 +1021,7 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->aqui_x = g_yo == 2 ? g_yo_x : O->puntos[O->punto].x_mm; r->aqui_y = g_yo == 2 ? g_yo_y : O->puntos[O->punto].y_mm; r->yo_hab = -1;   /* SOMA_1071_OBS_PLANO */
 #ifdef OBS_CASA
     r->yo_hab = obs_plano_donde(&PL[pl_cual()], 0, r->aqui_x, r->aqui_y); r->n_hab = (int)PL[pl_cual()].n;
+    r->foco = g_foco; r->foco_a = g_foco_a; r->foco_n = g_foco_n; r->foco_canales = g_foco_nc; r->foco_hz10 = g_foco_hz10; r->foco_x = g_foco_x; r->foco_y = g_foco_y; r->foco_r = g_foco_r;   /* SOMA_1074_OBS_FOCO */
     if (g_act) {                                                        /* SOMA_1072_OBS_MOVIMIENTO */
         r->act_listos = obs_act_listos(AC, &r->act_enlaces); for (int k = 0; k < OBS_ACT_ENLACES; k++) r->act_situados += AC->e[k].usado && AC->e[k].situado;
         r->act = r->act_listos >= 2 && r->act_listos * 2 >= r->act_enlaces ? 2 : 1; r->act_activo = g_act_activo; r->act_p_mil = AM->p_mil; r->act_junto = AM->junto; r->act_sin_sitio = AM->sin_sitio; r->act_x = g_act_x; r->act_y = g_act_y;
@@ -1398,7 +1442,17 @@ int obs_srv_act_enlaces(struct obs_act_fila *o, int max)
     }
     ulk(); return n;
 }
+/* SOMA_1074_OBS_FOCO */
+void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r)
+{
+    if (carga()) return;
+    lk();
+    if (tipo < 0 || tipo > 4 || (tipo == 1 && ((uint32_t)a >= O->n || O->e[a].estado == OBS_E_LIBRE)) || (tipo == 2 && (uint32_t)a >= PL[pl_cual()].n) || (tipo == 3 && (a < -3 || a > 3)) || (tipo == 4 && r < 300)) tipo = 0;
+    g_foco = tipo; g_foco_a = a; g_foco_x = x; g_foco_y = y; g_foco_r = r > 60000 ? 60000 : r; cero(g_foco_cta, sizeof g_foco_cta); g_foco_hz10 = 0; foco_paso(); g_ver++;
+    ulk();
+}
 #else
+void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r) { (void)tipo; (void)a; (void)x; (void)y; (void)r; }
 void obs_srv_actividad(int on) { (void)on; }
 int obs_srv_act_mapa(struct obs_act_mapa *o) { (void)o; return 0; }
 int obs_srv_act_enlaces(struct obs_act_fila *o, int max) { (void)o; (void)max; return 0; }

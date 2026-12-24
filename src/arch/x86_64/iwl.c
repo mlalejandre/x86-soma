@@ -713,9 +713,12 @@ static int rt_up(void)
 /* busqueda pasiva en todos los canales (SCAN_REQ_UMAC v7, como iwl_mvm_scan_umac con adaptive dwell). SOMA_1063_OBS_WIFI: se arma y se
  * manda aparte de esperarla; asociado = con la red puesta: como mucho 120 ms fuera del canal del router y 120 ms de vuelta en
  * el entre canal y canal (IWL_SCAN_TYPE_MILD de Linux) */
+static uint8_t obs_foco[8], obs_foco_n, obs_foco_ya;                    /* SOMA_1074_OBS_FOCO: los canales en que se centra el Observatorio, y si este barrido es de esos */
 static int scan_manda(int asociado)
 {
+    const uint8_t *lista = scan_chans;
     uint32_t nsc = fw.n_scan_channels ? fw.n_scan_channels : 40, nch = sizeof scan_chans;
+    if (obs_foco_ya && obs_foco_n) { lista = obs_foco; nch = obs_foco_n; }  /* SOMA_1074_OBS_FOCO: un barrido corto, solo esos canales */
     if (nch > nsc) nch = nsc;
     uint32_t size = 48 + 8 * nsc + 1220;
     static uint8_t cmd[48 + 8 * 64 + 1220];
@@ -732,7 +735,7 @@ static int scan_manda(int asociado)
     if (asociado) { *(uint32_t *)(cmd + 24) = *(uint32_t *)(cmd + 28) = 120; *(uint32_t *)(cmd + 32) = *(uint32_t *)(cmd + 36) = 120; }   /* max_out_time y suspend_time (LMAC 0 y 1) */
     *(uint32_t *)(cmd + 40) = 6;                                         /* scan_priority EXT_6 */
     cmd[44] = 0; cmd[45] = (uint8_t)nch;                                 /* canales: sin EBS, numero */
-    for (uint32_t i = 0; i < nch; i++) { uint8_t *c = cmd + 48 + 8 * i; c[4] = scan_chans[i]; c[5] = 1; }
+    for (uint32_t i = 0; i < nch; i++) { uint8_t *c = cmd + 48 + 8 * i; c[4] = lista[i]; c[5] = 1; }
     uint8_t *tail = cmd + 48 + 8 * nsc;
     tail[0] = 0; tail[1] = 0; tail[2] = 1;                               /* plan 0: intervalo 0, 1 iteracion */
     scan_done = 0; scan_status = 0xFF;

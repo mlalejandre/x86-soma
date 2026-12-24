@@ -143,6 +143,19 @@ static void t_observatorio(void)
     obs_paso(10000); CK(!obs_sc, "sin tarjeta no hay barrido");
     /* con el firmware en marcha: el fin del barrido, el que no acaba y el que para la tarjeta */
     st.up = 1; obs_sc = 1; obs_sc_red = 0; obs_t0 = 9000; scan_done = 1; obs_paso(13000); CK(!obs_sc && obs_barridos == 1 && obs_dura == 4000 && obs_sig == 13500, "barrido acabado: el siguiente, enseguida");
+    {   /* SOMA_1074_OBS_FOCO: centrarse en unos canales: tres barridos cortos (solo esos, y el siguiente enseguida) y uno entero */
+        static const uint8_t C[5] = { 6, 44, 6, 200, 11 }; struct obs_wifi_estado q; iwl_obs_canales(C, 5); iwl_obs_estado(&q);
+        CK(obs_foco_n == 3 && obs_foco[0] == 6 && obs_foco[1] == 44 && obs_foco[2] == 11 && q.foco == 3, "canales repetidos o que no existen no cuentan (%d)", obs_foco_n);
+        int cortos = 0, enteros = 0; uint64_t t = 20000; uint32_t b0 = obs_barridos;
+        for (int v = 0; v < 8; v++) {                                /* ocho barridos seguidos: se mira cual toca y se da por acabado */
+            int corto = obs_toca_corto(); if (corto) cortos++; else enteros++;
+            obs_sc = 1; obs_sc_red = 0; obs_sc_foco = (uint8_t)corto; obs_t0 = t; scan_done = 1; t += 300; obs_paso(t);
+            CK(!obs_sc && obs_sig == t + (corto ? 100u : 500u), "tras un barrido %s, el siguiente a su tiempo", corto ? "corto" : "entero");
+        }
+        iwl_obs_estado(&q); CK(cortos == 6 && enteros == 2 && q.barridos_foco == 6 && obs_barridos == b0 + 8, "tres de cada cuatro son cortos (%d y %d)", cortos, enteros);
+        obs_sc = 1; obs_sc_red = 1; obs_sc_foco = 1; scan_done = 1; obs_paso(t + 50); CK(obs_sig == t + 50 + 1000, "con la red puesta, el corto se repite al segundo");
+        iwl_obs_canales(0, 0); iwl_obs_estado(&q); CK(!q.foco && !obs_toca_corto(), "sin foco, todos enteros"); obs_barridos = 1; obs_sc_foco = 0;
+    }
     int est = cn.state; cn.state = W_UP; obs_paso(20000); CK(!obs_sc, "conectada y sin permiso para barrer: no se barre");
     obs_red = 1; obs_sc = 1; obs_sc_red = 1; obs_firmware_parado(); CK(!obs_sc && !obs_red && obs_porque[0], "si la tarjeta se para barriendo con la red puesta, no se repite");
     iwl_obs_pon(1, 1); CK(obs_red && !obs_porque[0], "se puede volver a permitir");

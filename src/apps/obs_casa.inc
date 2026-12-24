@@ -426,3 +426,51 @@ static void pinta_medir(int x, int y, int w, int h)
         boton(cxr, by + ah - 136, cw2, 38, I_BIEN, "Poner en el plano", 1, Z_MEDIR, 6); boton(cxr, by + ah - 92, cw2, 34, -1, "Repetir la medida", 0, Z_MEDIR, 7); boton(cxr, by + ah - 52, cw2, 34, -1, "Cancelar", 0, Z_MEDIR, 0);
     }
 }
+
+/* ---------------------------------------------------------------- SOMA_1074_OBS_FOCO: centrar la vista y la escucha en un emisor, una
+ * habitacion, un piso o una zona (lo que se esta viendo). Una ficha arriba a la izquierda: lo que se enfocaria al tocarla, o lo
+ * enfocado, con cuantas medidas por segundo llegan de ello, y quitarlo. */
+static void foco_que(char *t, int max, int tipo, int a, int32_t r)
+{
+    if (tipo == 1) { const struct obs_fila *f = fila(a); s_cat(t, f ? f->titulo : "un emisor", max); }
+    else if (tipo == 2) s_cat(t, a >= 0 && a < g_nh && g_h[a].nombre[0] ? g_h[a].nombre : "una habitaci\303\263n", max);
+    else if (tipo == 3) { char n[28]; piso_nombre(n, a, 0, sizeof n); s_cat(t, n, max); }
+    else { s_cat(t, g_3d == 2 ? "lo que se ve (" : "hasta ", max); s_dist(t, (uint32_t)r, max); if (g_3d == 2) s_cat(t, " alrededor)", max); }
+}
+/* lo que se enfocaria ahora: lo elegido, de lo mas concreto a lo mas amplio */
+static int foco_candidato(int *a, int32_t *x, int32_t *y, int32_t *r)
+{
+    *a = 0; *x = g_s.aqui_x; *y = g_s.aqui_y; *r = (int32_t)g_alc;
+    if (g_sel >= 0 && fila(g_sel)) { *a = g_sel; return 1; }
+    if (g_3d == 2 && g_ca_sel >= 0) { *a = g_ca_sel; return 2; }
+    if (g_piso != 9 && g_s.pisos_ver) { *a = g_piso; return 3; }
+    if (g_3d == 2) { int m = g_ca_vw < g_ca_vh ? g_ca_vw : g_ca_vh; *x = g_ca_ox; *y = g_ca_oy; *r = (int32_t)((int64_t)m * 500 / ca_ppm()); }
+    return 4;
+}
+static void pinta_foco(int x, int y)
+{
+    char t[120]; int a, tipo; int32_t fx, fy, fr; t[0] = 0;
+    if (g_s.foco) {
+        s_cat(t, "Foco: ", sizeof t); foco_que(t, sizeof t, g_s.foco, g_s.foco_a, g_s.foco_r); s_cat(t, " \302\267 ", sizeof t);
+        if (g_s.foco != 1) { s_num(t, g_s.foco_n, sizeof t); s_cat(t, g_s.foco_n == 1 ? " emisor \302\267 " : " emisores \302\267 ", sizeof t); }
+        s_num(t, g_s.foco_hz10 / 10, sizeof t); s_cat(t, ",", sizeof t); s_num(t, g_s.foco_hz10 % 10, sizeof t); s_cat(t, " medidas/s", sizeof t);
+        if (g_s.foco_canales) { s_cat(t, g_s.foco_canales == 1 ? " \302\267 Wi-Fi en 1 canal" : " \302\267 Wi-Fi en ", sizeof t); if (g_s.foco_canales > 1) { s_num(t, g_s.foco_canales, sizeof t); s_cat(t, " canales", sizeof t); } }
+        s_cat(t, "  \303\227", sizeof t);
+        int w = tw(t, 11, 1) + 24; caja(x, y, w, 26, 13, AL(0x38, C_AMBAR)); borde(x, y, w, 26, 13, AL(0xC0, C_AMBAR)); txc(x, w, y, 26, t, 11, C_TXT, 1); zona(x, y, w, 26, Z_FOCO, 0);
+        return;
+    }
+    tipo = foco_candidato(&a, &fx, &fy, &fr); s_cat(t, "Enfocar: ", sizeof t); foco_que(t, sizeof t, tipo, a, fr);
+    ficha_chip(x, y, t, 0, C_AMBAR, Z_FOCO, 1);
+}
+static void foco_pulsa(int id)
+{
+    if (!id) { obs_srv_foco(0, 0, 0, 0, 0); mensaje("Foco quitado: todo por igual", C_CON); return; }
+    int a; int32_t x, y, r; int tipo = foco_candidato(&a, &x, &y, &r); obs_srv_foco(tipo, a, x, y, r);
+    if (tipo == 2 && a < g_nh) {                                    /* una habitacion: se centra el plano en ella, al mayor tamano en que quepa */
+        int32_t cx, cy, x0 = g_h[a].x[0], x1 = x0, y0 = g_h[a].y[0], y1 = y0; obs_hab_centro(&g_h[a], &cx, &cy);
+        for (int k = 1; k < g_h[a].n; k++) { x0 = g_h[a].x[k] < x0 ? g_h[a].x[k] : x0; x1 = g_h[a].x[k] > x1 ? g_h[a].x[k] : x1; y0 = g_h[a].y[k] < y0 ? g_h[a].y[k] : y0; y1 = g_h[a].y[k] > y1 ? g_h[a].y[k] : y1; }
+        g_ca_sigue = 0; g_ca_ox = cx; g_ca_oy = cy; g_ca_z = 0; for (int z = 6; z > 0; z--) if ((int64_t)(x1 - x0) * CA_PPM[z] / 1000 < g_ca_vw - 160 && (int64_t)(y1 - y0) * CA_PPM[z] / 1000 < g_ca_vh - 200) { g_ca_z = z; break; }
+        g_ca_sel = -1;
+    }
+    mensaje(tipo == 1 ? "Enfocado: la Wi-Fi mira casi siempre su canal" : "Enfocado: lo de fuera se sigue oyendo, m\303\241s despacio", C_CON);
+}

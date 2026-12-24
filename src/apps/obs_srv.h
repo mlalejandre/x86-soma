@@ -38,6 +38,7 @@ struct obs_fila {                               /* un emisor, listo para ensenar
     uint8_t  ancla, puede_ancla; int8_t ancla_planta; int32_t p0_q8, rssi_q8, var_q8;
     /* SOMA_1070_OBS_ESFERA: su altura respecto a la del equipo (mm) y lo que se sabe de ella: 0 nada (se le supone a la misma), 1 cuanta pero
      * no si arriba o abajo (alto_mm > 0), 2 se sabe. elev: grados sobre el horizonte (-90..90) */
+    uint8_t  en_foco;                           /* SOMA_1074_OBS_FOCO: cae dentro de lo que se enfoca */
     int8_t   hab;                               /* SOMA_1071_OBS_PLANO: en que habitacion del plano cae (-1: en ninguna, o no esta situado) */
     int32_t  alto_mm; uint8_t alto_ok; int16_t elev; int8_t piso;   /* piso: en cual cae (0 el del equipo), segun lo que mide cada uno */
 };
@@ -65,6 +66,9 @@ struct obs_resumen {
     /* SOMA_1072_OBS_MOVIMIENTO: act: 0 no se vigila, 1 aprendiendo el reposo, 2 vigilando; cuantas senales fijas hay y cuantas han aprendido;
      * si ahora mismo se da por cierto que algo se mueve, con que probabilidad (0..1000) y si es junto al equipo */
     int act, act_enlaces, act_listos, act_situados, act_activo, act_p_mil, act_junto, act_sin_sitio; int32_t act_x, act_y;
+    /* SOMA_1074_OBS_FOCO: en que se centra (0 nada, 1 un emisor, 2 una habitacion, 3 un piso, 4 una zona redonda del plano), cual, cuantos emisores
+     * caen dentro, en cuantos canales Wi-Fi se centra la escucha, y cuantas medidas por segundo (x10) llegan de lo enfocado */
+    int foco, foco_a, foco_n, foco_canales, foco_hz10; int32_t foco_x, foco_y, foco_r;
     int32_t aqui_x, aqui_y; int yo_hab, n_hab;   /* SOMA_1071_OBS_PLANO: donde esta el equipo en los ejes del plano (situado, o el punto de medida), en que habitacion y cuantas hay */   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
     int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
     /* situar en el mapa (opcional): geo 0 nada, 1 preguntando, 2 hecho, 3 no pudo ser */
@@ -121,6 +125,8 @@ int  obs_srv_hab_quita(int k);
 /* SOMA_1072_OBS_MOVIMIENTO: vigilar por donde se mueve algo, con el equipo quieto. El mapa (0 si no se vigila) y, para ver las cuentas, cada
  * senal fija: de quien es, donde esta, cuanto tiembla en reposo y ahora (dB2 en 1/256), con cuantas medidas y la evidencia (nats en 1/256) */
 struct obs_act_fila { int emisor, situado; int32_t x, y, base_q8, ahora_q8, llr_q8; int gl, nivel, listo; };
+/* SOMA_1074_OBS_FOCO: centrar la escucha y las cuentas. tipo: 0 nada, 1 el emisor a, 2 la habitacion a, 3 el piso a, 4 la zona de centro (x, y) y radio r */
+void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r);
 void obs_srv_actividad(int on);
 int  obs_srv_act_mapa(struct obs_act_mapa *o);
 int  obs_srv_act_enlaces(struct obs_act_fila *o, int max);

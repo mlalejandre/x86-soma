@@ -8,6 +8,7 @@
 static struct obs_wifi_ev obs_r[OBS_RN];
 static volatile uint32_t obs_cab, obs_cola;                              /* escribe la cabeza quien tiene io_lock; la cola, el lector */
 static volatile int obs_on, obs_red;
+static uint8_t obs_sc_foco; static uint32_t obs_barridos_foco;          /* SOMA_1074_OBS_FOCO: ese barrido es de los cortos; cuantos van */
 static int obs_sc, obs_malos; static uint8_t obs_sc_red;                 /* barrido en curso; fallos seguidos; ese barrido va con la red puesta */
 static uint64_t obs_t0, obs_sig; static uint32_t obs_barridos, obs_fallos, obs_balizas, obs_perdidas, obs_dura;
 static const char *obs_porque = "";
@@ -57,11 +58,15 @@ static void obs_firmware_parado(void)
     obs_sc = 0; obs_fallos++; obs_sig = timer_get_uptime_ms() + 15000;
     if (obs_sc_red) { obs_red = 0; obs_porque = "Se par\303\263 al barrer: solo oye tu router"; }
 }
+static int obs_toca_corto(void) { return obs_foco_n && (obs_barridos & 3) != 3; }   /* SOMA_1074_OBS_FOCO: tres cortos y uno entero */
 /* en cada vuelta del gestor */
 static void obs_paso(uint64_t now)
 {
     if (obs_sc) {
-        if (scan_done) { obs_sc = 0; obs_malos = 0; obs_barridos++; obs_dura = (uint32_t)(now - obs_t0); obs_sig = now + (obs_sc_red ? 4000 : 500); }
+        if (scan_done) {
+            obs_sc = 0; obs_malos = 0; obs_barridos++; obs_dura = (uint32_t)(now - obs_t0); obs_sig = now + (obs_sc_red ? 4000 : 500);
+            if (obs_sc_foco) { obs_barridos_foco++; obs_sig = now + (obs_sc_red ? 1000 : 100); }   /* SOMA_1074_OBS_FOCO: el corto molesta poco: se repite enseguida */
+        }
         else if (!obs_on) { lock(); obs_corta(); unlock(); }
         else if (now - obs_t0 > 25000) {
             lock(); obs_corta(); unlock();
@@ -74,7 +79,9 @@ static void obs_paso(uint64_t now)
     int red = cn.state == W_UP;
     if (red && !obs_red) return;                                         /* conectada: bastan las balizas de su router */
     lock();
+    obs_foco_ya = (uint8_t)obs_toca_corto();
     int r = !red && fresh_fw() ? -10 : scan_manda(red);
+    obs_sc_foco = obs_foco_ya; obs_foco_ya = 0;                           /* las busquedas de siempre (para conectarse) siguen siendo enteras */
     unlock();
     if (r) {
         obs_fallos++; obs_malos++; obs_sig = now + 10000;
@@ -84,6 +91,13 @@ static void obs_paso(uint64_t now)
     obs_sc = 1; obs_sc_red = (uint8_t)red; obs_t0 = now;
 }
 
+void iwl_obs_canales(const uint8_t *c, int n)
+{
+    uint8_t l[8]; int k = 0;
+    for (int i = 0; c && i < n && k < 8; i++) for (uint32_t j = 0; j < sizeof scan_chans; j++) if (scan_chans[j] == c[i]) { int ya = 0; for (int q = 0; q < k; q++) ya |= l[q] == c[i]; if (!ya) l[k++] = c[i]; break; }
+    for (int i = 0; i < k; i++) obs_foco[i] = l[i];
+    obs_foco_n = (uint8_t)k;
+}
 void iwl_obs_pon(int on, int con_red)
 {
     if (on && !obs_on) { obs_cola = obs_cab; obs_malos = 0; obs_sig = 0; }
@@ -95,6 +109,7 @@ void iwl_obs_estado(struct obs_wifi_estado *o)
     mzero(o, sizeof *o);
     o->presente = st.dev_id != 0; o->lista = st.up; o->activo = obs_on; o->barriendo = obs_sc;
     o->asociada = cn.state == W_UP; o->con_red = obs_red;
+    o->foco = obs_foco_n; o->barridos_foco = obs_barridos_foco;
     o->barridos = obs_barridos; o->fallos = obs_fallos; o->balizas = obs_balizas; o->perdidas = obs_perdidas; o->dura_ms = obs_dura;
     if (o->asociada) mcpy(o->bssid, cn.bssid, 6);
     o->porque = obs_porque;
@@ -143,6 +158,7 @@ static void obs_orden(const char *seg)
         if (m->fab[0]) { kprint("; "); kprint(m->fab); } if (m->modelo[0]) { kprint(" "); kprint(m->modelo); } if (m->aparato[0]) { kprint(" \""); kprint(m->aparato); kprint("\""); }
         kprint("\n");
     }
+    if (obs_foco_n || obs_barridos_foco) { kprint("wifi: foco en "); kprint_dec(obs_foco_n); kprint(" canales; barridos cortos hasta ahora: "); kprint_dec(obs_barridos_foco); kprint("\n"); }   /* SOMA_1074_OBS_FOCO */
     kprint("wifi: "); kprint_dec((uint32_t)nv); kprint(" emisores, "); kprint_dec(obs_balizas - b0); kprint(" balizas, "); kprint_dec(obs_barridos - n0); kprint(" barridos (el ultimo, ");
     kprint_dec(obs_dura); kprint(" ms), "); kprint_dec(obs_fallos - f0); kprint(" fallos"); if (obs_porque[0]) { kprint("; "); kprint(obs_porque); } kprint("\n");
 }
