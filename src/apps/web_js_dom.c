@@ -244,10 +244,19 @@ static jv lista_viva(struct jrt *rt, struct wnode *n, int kind, jstr *q, const c
     if (w) js_def(rt, w, Kc(rt, donde), v, 0);
     return v;
 }
+/* SOMA_1094_ENCARGOS: los controles que se llaman key, si son mas de uno, como RadioNodeList (web_js_formas.js) */
+static jv control_varios(struct jrt *rt, struct wnode **b, int c, jstr *key, int *found)
+{
+    int k = 0; for (int i = 0; i < c; i++) { const char *nm = wd_attr(b[i], "name"), *id = wd_attr(b[i], "id"), *t = b[i]->tag == WT_INPUT ? wd_attr(b[i], "type") : 0; if (t && wu_strieq(t, "image")) continue; if ((nm && wu_streq(nm, key->d)) || (id && wu_streq(id, key->d))) b[k++] = b[i]; }
+    if (k < 2) return jundef();
+    jv l = nodelist(rt, b, k), R = js_get_c(rt, jobjv(rt->global), "RadioNodeList"); if (R.t == JT_OBJ) { jv pr = js_get(rt, R, rt->s_prototype); if (pr.t == JT_OBJ) l.u.o->proto = pr.u.o; }
+    *found = 1; return l;
+}
 static jv lista_nombre(struct jrt *rt, jobj *a, jstr *key, int *found)     /* coleccion.id, coleccion.name */
 {
     if (key->d[0] == '\377' || !key->len || a->proto != DOM(rt)->p_coleccion) return jundef();
     lista_fresca(rt, a);
+    if (a->u.host.kind == HK_L_CONTROLES && a->u.host.p) { struct wnode *b[512]; int c = 0; controles_de((struct wnode *)a->u.host.p, b, &c, 512); jv v = control_varios(rt, b, c, key, found); if (*found) return v; }
     for (int k = 0; k < 2; k++) for (uint32_t i = 0; i < a->alen; i++) { struct wnode *n = node_or_null(a->el[i]); const char *nm = is_elem(n) ? wd_attr(n, k ? "name" : "id") : 0; if (nm && wu_streq(nm, key->d)) { *found = 1; return a->el[i]; } }
     return jundef();
 }
@@ -409,6 +418,7 @@ static jv dyn_named(struct jrt *rt, jobj *o, jstr *key, int *found)
     if (!d || !key->len || key->d[0] == '\377') return jundef();
     int doc = d->type == WN_DOC;
     if (!doc && !(d->type == WN_ELEM && d->tag == WT_FORM)) return jundef();
+    if (!doc) { struct wnode *b[512]; int c = 0; controles_de(d, b, &c, 512); jv v = control_varios(rt, b, c, key, found); if (*found) return v; }
     for (struct wnode *n = d->first; n; ) {
         if (n->type == WN_ELEM) {
             const char *nm = wd_attr(n, "name");
@@ -1251,7 +1261,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             while (q) { struct wnode *r = q; while (r && !wd_is_shadow_root(r)) r = r->parent; if (!r || r == n) break; q = r->parent; }      /* SOMA_1008: desde fuera, un arbol sombra es su anfitrion */
             return W(rt, q ? q : DOC(rt)->html ? DOC(rt)->html : DOC(rt)->body); }
         return W(rt, DOC(rt)->body);
-    case M_NAMEDITEM: { jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); jstr *s = js_tostr(rt, ARG(0)); for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
+    case M_NAMEDITEM: { jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); jstr *s = js_tostr(rt, ARG(0)); if (a->cls == JC_ARGS && a->u.host.kind == HK_L_CONTROLES && a->u.host.p) { struct wnode *b[512]; int c = 0, f = 0; controles_de((struct wnode *)a->u.host.p, b, &c, 512); jv v = control_varios(rt, b, c, s, &f); if (f) return v; } for (uint32_t i = 0; i < a->alen; i++) { struct wnode *e = node_or_null(a->el[i]); if (e) { const char *id = wd_attr(e, "id"), *nm = wd_attr(e, "name"); if ((id && wu_streq(id, s->d)) || (nm && wu_streq(nm, s->d))) return a->el[i]; } } return jnull(); }
     case M_ITEM: { if (thisv.t != JT_OBJ) return jnull(); jobj *a = thisv.u.o; LISTA_AL_DIA(rt, a); int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); return (i >= 0 && (uint32_t)i < a->alen) ? a->el[i] : jnull(); }
     default: break;
     }

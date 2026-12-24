@@ -1,0 +1,2 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>Ficha</title><h1 id=h></h1><p>Precio: <b id=p></b>. Envío 2,99 €. Vendido por <span id=t></span></p><button>Comprar ya</button>
+<script>const u=new URLSearchParams(location.search),k=+u.get('id');h.textContent=u.get('nombre');document.title=u.get('nombre')+' | Ficha';p.textContent=(20+(k*17)%45)+','+'9'+k%10+' €';t.textContent=['PixelStore','GameOn','ClaveYa','Retro10'][k%4]</script>

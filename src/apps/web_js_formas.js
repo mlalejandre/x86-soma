@@ -10,6 +10,11 @@
   var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true }); };
   var CAMPOS = ['HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLButtonElement'].map(P).filter(Boolean), OTROS = ['HTMLFieldSetElement', 'HTMLOutputElement', 'HTMLObjectElement'].map(P).filter(Boolean);
   var EP = g.Element.prototype, HP = P('HTMLElement'), NL = P('NodeList');
+  // SOMA_1094_ENCARGOS: form.nombre y form.elements.nombre con varios controles que se llaman igual: su lista, con value = el del radio elegido
+  var RL = function RadioNodeList() { throw new TypeError('Illegal constructor'); }, RP = Object.getPrototypeOf(doc.querySelectorAll('head'));
+  RL.prototype = Object.create(RP); Object.defineProperty(RL.prototype, 'constructor', { value: RL, writable: true, configurable: true }); Object.defineProperty(RL.prototype, Symbol.toStringTag, { value: 'RadioNodeList', configurable: true }); hide(g, 'RadioNodeList', RL);
+  acc(RL.prototype, 'value', function () { for (var i = 0; i < this.length; i++) if (this[i].type == 'radio' && this[i].checked) return this[i].value; return ''; },
+    function (v) { v = String(v); for (var i = 0; i < this.length; i++) if (this[i].type == 'radio' && this[i].value == v) { this[i].checked = true; return; } });
 
   // ------------------------------------------------------------ validez
   var K = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];

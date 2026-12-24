@@ -1,0 +1,8 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>Casa Pepa</title><style>body{font:15px Arial;margin:20px}.m{position:fixed;inset:0;background:#0008;z-index:9;display:flex}.m>div{background:#fff;margin:auto;padding:20px;width:420px}.menu .sub{display:none;position:absolute;background:#eee;padding:8px}.menu:hover .sub{display:block}.dd{border:1px solid;width:200px;padding:6px;cursor:pointer}.op{padding:6px;cursor:pointer}</style>
+<div class=menu style="width:120px"><span>Nuestra carta</span><div class=sub><a href="mesa.html?carta=1">Menú degustación</a></div></div>
+<h1>Casa Pepa</h1><details><summary>Alergias y dietas</summary><p>TEXTO-ALERGIAS: hay menú sin gluten.</p></details>
+<div style="height:900px">Fotos</div><h2>Reserva</h2>
+<div class=dd id=dd tabindex=0>Hora</div><div id=ops></div>
+<iframe src="mesa_marco.html" style="width:500px;height:300px" title="Reservas"></iframe><div style="height:600px"></div><p>Teléfono: 951 00 00 00</p>
+<script>setTimeout(()=>{const m=document.createElement('div');m.className='m';m.innerHTML='<div role=dialog aria-modal=true><h2>¡Suscríbete!</h2><input type=email placeholder="Tu correo"><button>Suscribirme</button><button aria-label="Cerrar"><svg width=12 height=12></svg></button></div>';m.querySelector('[aria-label]').onclick=()=>m.remove();document.body.append(m)},300);
+dd.onclick=()=>{ops.innerHTML=['13:30','14:00','21:00','21:30'].map(h=>`<div class=op>${h}</div>`).join('');ops.querySelectorAll('.op').forEach(o=>o.onclick=()=>{dd.textContent=o.textContent;ops.innerHTML=''})}</script>

@@ -1,0 +1,9 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>Compra</title><style>body{font:15px Arial;margin:20px}.e{color:#c00}.paso{display:none}.paso.si{display:block}</style>
+<ol><li>Cesta<li>Envío<li>Pago</ol>
+<div class="paso si" id=p1><p>Elden Ring: 32,96 €. Envío: 2,99 €. Total: 35,95 €</p><button type=button id=b1>Continuar con el envío</button></div>
+<form class=paso id=p2 novalidate><label for=cp>Código postal</label><input id=cp name=cp inputmode=numeric required> <label for=prov>Provincia</label><select id=prov name=prov required></select><fieldset><legend>Entrega</legend><label><input type=radio name=en value=casa>En casa</label><label><input type=radio name=en value=punto>Punto de recogida</label></fieldset><p class=e id=err role=alert></p><button id=b2>Continuar al pago</button></form>
+<form class=paso id=p3><label>Número de tarjeta <input name=cardNumber autocomplete=cc-number></label> <label>Caducidad <input name=exp autocomplete=cc-exp></label> <button>Pagar 35,95 €</button></form>
+<script>'Elige,A Coruña,Álava,Albacete,Alicante,Almería,Asturias,Ávila,Badajoz,Baleares,Barcelona,Burgos,Cáceres,Cádiz,Cantabria,Castellón,Ciudad Real,Córdoba,Cuenca,Girona,Granada,Guadalajara,Gipuzkoa,Huelva,Huesca,Jaén,La Rioja,Las Palmas,León,Lleida,Lugo,Madrid,Málaga,Murcia,Navarra,Zaragoza'.split(',').forEach(function(x,i){var o=document.createElement('option');o.textContent=x;o.value=i?x:'';prov.append(o)});
+function va(n){[p1,p2,p3].forEach(function(p,i){p.classList.toggle('si',i==n)});history.pushState({},'','#paso'+(n+1))}
+b1.onclick=function(){va(1)};p2.onsubmit=function(e){e.preventDefault();var m=[];if(!/^\d{5}$/.test(cp.value))m.push('El código postal tiene que tener 5 cifras');if(!prov.value)m.push('Elige la provincia');if(!p2.en.value)m.push('Di cómo quieres recibirlo');err.textContent=m.join('. ');if(!m.length)va(2)};
+p3.onsubmit=function(e){e.preventDefault();document.title='PAGADO'}</script>

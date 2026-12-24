@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1094_ENCARGOS -->
+### Formularios con opciones: la web sabe si has elegido una (1094)
+
+- Una web que preguntaba qué opción estaba marcada en un formulario recibía siempre la primera, aunque no hubieses elegido ninguna.
+- Seis encargos completos (vuelo, ofertas, hotel, mesa, menús y compra) forman ya parte de las pruebas.
+
 <!-- SOMA_1093_VISTOS -->
 ### El navegador autónomo no te da precios inventados (1093)
 

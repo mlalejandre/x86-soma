@@ -1,0 +1,8 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>Moda Sol</title><style>body{font:15px Arial;margin:0}nav{display:flex;gap:20px;padding:12px;background:#eee}nav li{list-style:none;position:relative}nav ul{display:none;position:absolute;top:18px;left:0;background:#fff;border:1px solid;padding:8px;margin:0;width:200px;z-index:3}nav li:hover>ul{display:block}.js .sub{display:none}.tabla{width:1900px;display:flex}.c{width:300px;border:1px solid #ccc;padding:8px;flex:none}.scroll{overflow-x:auto;width:700px;margin:12px}</style>
+<nav><li><span>Mujer</span><ul><li><a href="menus.html?v=vestidos">Vestidos</a></li><li><a href="menus.html?v=zapatos">Zapatos</a></li></ul></li><li class=js id=h><a href="menus.html?v=hombre">Hombre</a><ul class=sub id=hs style="display:none"><li><a href="menus.html?v=camisas">Camisas</a></li></ul></li></nav>
+<div class=scroll><div class=tabla id=t></div></div>
+<div id=react><div class=btn><b>Filtrar por talla</b></div></div><p id=r></p>
+<div style="width:2000px;height:60px;position:relative"><button style="position:absolute;left:1700px" onclick="r.textContent='PULSADO LEJOS'">Muy a la derecha</button></div>
+<script>for(let i=1;i<=6;i++){const c=document.createElement('div');c.className='c';c.innerHTML='Abrigo '+i+' <button>Ver '+i+'</button>';c.querySelector('button').onclick=()=>r.textContent='ABRIGO '+i;t.append(c)}
+h.addEventListener('mouseenter',()=>{hs.style.display='block'});h.addEventListener('mouseleave',()=>{hs.style.display='none'});
+document.querySelector('.btn').addEventListener('click',()=>{r.textContent='FILTRO ABIERTO'});r.textContent=location.search</script>
