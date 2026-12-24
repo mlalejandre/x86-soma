@@ -276,6 +276,7 @@ static void do_cuadro(struct jrt *rt, void *u) { js_dom_cuadro(rt, *(int *)u); j
 struct edita { int que, key, mods, r; struct wnode *n; const char *txt; char **out; };   /* SOMA_969_EDITAR */
 static void do_edita(struct jrt *rt, void *u) { struct edita *e = (struct edita *)u; e->r = js_dom_edita(rt, e->que, e->n, e->key, e->txt, e->mods, e->out); if (!rt->cur_co) js_run_micro(rt); }
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out) { struct edita e = { que, key, mods, 0, n, txt, out }; if (js && js->rt.doc) (void)pcall(js, do_edita, &e); return e.r; }
+int wjs_oye(struct wjs *js, const struct wnode *n, const char *tipo) { return js && js->rt.doc && !js->rt.in_task && js_dom_oye(&js->rt, n, tipo); }
 int wjs_escucha(struct wjs *js, const char *tipo) { return js && js->rt.doc && !js->rt.in_task && js_dom_escucha(&js->rt, tipo); }
 void wjs_conmuta(struct wjs *js, struct wnode *d) { (void)wjs_edita(js, 6, d, 0, 0, 0, 0); }   /* SOMA_972 */
 void wjs_envia(struct wjs *js, struct wnode *boton) { if (js) js->rt.envia = boton; }

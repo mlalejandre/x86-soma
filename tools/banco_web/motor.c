@@ -517,6 +517,8 @@ static void ag_elige(void *u, int x, int y, int i, const char *s)
 }
 static void ag_nueva(void *u, const char *url) { (void)u; if (g_npest >= NA_PEST_MAX) return; struct wpage *n = wp_new(); if (!n) return; wp_set_viewport(n, g_pest_w, g_pest_h); g_pest[g_npest++] = n; P = n; wp_navigate(P, url, WPN_NORMAL); }
 static void ag_nueva_de(void *u, int x, int y) { struct wnode *lk = 0; char d[4096]; (void)wl_hit(P->lay, x + P->sx, y + P->sy, &lk, 0); const char *h = lk ? wd_attr(lk, "href") : 0; if (!h || wn_url_resolve(P->url, h, d, sizeof d) || !na_url_vale(d)) { g_mal = 1; return; } ag_nueva(u, d); }
+static void ag_pasa(void *u, int x, int y) { (void)u; wp_mouse_move(P, x + P->sx, y + P->sy); corre(60); }
+static void ag_lado(void *u, int x, int y, int dx) { (void)u; if (x < 0) wp_scroll_by(P, dx, 0); else (void)wp_rueda(P, x + P->sx, y + P->sy, dx, 0, 0); corre(60); }
 static void ag_rueda_en(void *u, int x, int y, int dy) { (void)u; (void)wp_rueda(P, x + P->sx, y + P->sy, 0, dy, 0); corre(60); }
 
 
@@ -526,7 +528,7 @@ static int ag_campo(void *u) { (void)u; static struct na_vista v; static char t[
 static int agente(const char *encargo, int w, int h)
 {
     static struct na_vista V, V2; static char el[48 * 1024], tx[8 * 1024], pet[64 * 1024], resp[8 * 1024], hist[6000], lin[1400], err[200], mot[300], des[700], aviso[400];
-    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pestana, ag_campo };
+    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pasa, ag_lado, ag_pestana, ag_campo };
     const char *md = getenv("BANCO_AGENTE_MODO"), *fo = getenv("BANCO_AGENTE_FOTOS"); int modo = md && !strcmp(md, "asistido") ? NA_ASISTIDO : NA_AUTONOMO, max = 40, fallos = 0;
     hist[0] = 0; aviso[0] = 0; g_pest[0] = P; g_npest = 1; g_pest_w = w; g_pest_h = h; static char pest[2400], apu[1600]; char hoy[40]; uint32_t hu = 0; int toca = 0; { const char *f = getenv("BANCO_HOY"); int a = 0, m = 0, d = 0; time_t t = time(0); struct tm *q = localtime(&t); a = q->tm_year + 1900; m = q->tm_mon + 1; d = q->tm_mday; if (f) sscanf(f, "%d-%d-%d", &a, &m, &d); na_hoy(hoy, sizeof hoy, a, m, d); }
     for (int paso = 1; paso <= max; paso++) {

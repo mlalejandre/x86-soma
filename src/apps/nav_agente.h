@@ -22,12 +22,14 @@ enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DA
 struct na_elem { char tipo; uint16_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
     char donde[96]; };                                             /* SOMA_1090_NAVEGA: de que ficha, fila o mes es (web_elems.inc) */
 struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
+    int32_t ancho, ax, ay, apos, amax;                             /* SOMA_1091_MENUS: el ancho del documento; la caja que se desplaza a lo ancho */
     int32_t lx, ly, lpos, lmax;                                    /* SOMA_1090_NAVEGA: la caja con desplazamiento propio: un punto suyo, por donde va y su tope (0 = no hay) */
     char marcos[3000];                                             /* SOMA_1090_NAVEGA: lo que se lee dentro de los marcos */
     struct na_elem e[NA_ELEM_MAX]; };
 #define NA_PEST_MAX 12                                            /* con mas pestanas abiertas, el modelo no abre otra */
 
-enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA };   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
+enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA, NA_PASA, NA_DERECHA, NA_IZQUIERDA };   /* SOMA_1091_MENUS: pasar el raton por encima; lo que queda a los lados */
+#define NA_ULTIMA NA_IZQUIERDA   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
 enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
 struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
 
@@ -76,6 +78,8 @@ struct na_manos {
     void (*nueva)(void *ud, const char *url);                        /* SOMA_1027_PESTANAS: en una pestana nueva, y se pasa a ella */
     void (*nueva_de)(void *ud, int x, int y);                        /* SOMA_1090_NAVEGA: el enlace que hay ahi, en una pestana nueva */
     void (*rueda_en)(void *ud, int x, int y, int dy);                /* SOMA_1090_NAVEGA: la rueda con el puntero ahi */
+    void (*pasa)(void *ud, int x, int y);                            /* SOMA_1091_MENUS: el puntero ahi, sin pulsar */
+    void (*lado)(void *ud, int x, int y, int dx);                    /* SOMA_1091_MENUS: la caja que hay ahi, a los lados; x < 0: la pagina */
     void (*pestana)(void *ud, int n);                                /* pasar a la pestana n (desde 1) */
     int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
 };

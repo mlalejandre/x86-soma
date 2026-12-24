@@ -79,6 +79,7 @@ void wjs_ocio(struct wjs *js);                                            /* SOM
 void wjs_protege(struct wjs *js);                                         /* SOMA_980: los nodos que tienen los scripts */
 void wjs_envia(struct wjs *js, struct wnode *boton);                     /* SOMA_972: el submitter del proximo submit */
 void wjs_conmuta(struct wjs *js, struct wnode *d);   /* SOMA_972: abre o cierra un <details>, con su suceso toggle */
+int  wjs_oye(struct wjs *js, const struct wnode *n, const char *tipo);   /* SOMA_1091_MENUS: ese nodo escucha ese evento */
 int  wjs_escucha(struct wjs *js, const char *tipo);
 void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int mvx, int mvy, int dx, int dy);   /* SOMA_970: para el proximo evento de raton */
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969: ver js_dom_edita */

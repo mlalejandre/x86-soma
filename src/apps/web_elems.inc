@@ -6,8 +6,9 @@
  * candidato se le pregunta a wl_hit en su centro, como al raton.
  *
  * Formato (texto, una linea por cosa, campos separados por tabulador; sin tabuladores ni saltos dentro de un campo):
- *   P <sx> <sy> <vw> <vh> <alto del documento> <lx> <ly> <lpos> <lmax>
+ *   P <sx> <sy> <vw> <vh> <alto del documento> <lx> <ly> <lpos> <lmax> <ancho del documento> <ax> <ay> <apos> <amax>
  *   <tipo> <marcas> <x> <y> <w> <h> <nombre> <valor> <destino> <opciones> <donde>
+ * SOMA_1091_MENUS: a*: lo mismo de una caja que se desplaza a lo ancho. "#menu" en opciones: al pasar el raton por encima se abre algo.
  * SOMA_1090_NAVEGA: l*: la caja grande con desplazamiento propio (una lista de resultados, un dialogo): un punto suyo, por donde va y hasta
  * donde llega; ceros si no hay. donde: de que ficha, fila o mes es una cosa que se llama igual que otra ("Ver oferta" -> el producto).
  *   x <texto>: lo que se lee dentro de un marco (<iframe>): un widget de reservas, un mapa. El texto de la pagina no lo trae.
@@ -18,7 +19,7 @@
 #define EL_MAX 200
 #define EL_NOMBRE 96
 struct el_form { const struct wnode *f; int fl; };
-struct el_ctx { struct wb *o; uint32_t max; int n; struct el_form fo[15]; int nfo; const struct wnode *eti[96]; int neti; int ntm; };   /* eti: los <label for> de la pagina que se esta mirando */
+struct el_ctx { struct wb *o; uint32_t max; int n; struct el_form fo[15]; int nfo; const struct wnode *eti[96]; int neti; int ntm; struct wpage *p; int nab; };   /* eti: los <label for> de la pagina que se esta mirando */
 
 static int el_tiene(const char *s, const char *const *lista) { if (!s || !*s) return 0; for (; *lista; lista++) if (wu_findi(s, *lista)) return 1; return 0; }
 /* SOMA_1090_NAVEGA: "card" es tambien una ficha de la pagina ("origin-card-input", "giftcard-search"): solo es la tarjeta de pagar si va sola o con
@@ -119,6 +120,33 @@ static int el_tipo(const struct wnode *n)
     if (wd_attr(n, "onclick")) return 'o';
     return 0;
 }
+/* SOMA_1091_MENUS: dentro de n hay un menu escondido (con enlaces o botones) */
+static int el_menu_dentro(const struct wnode *n)
+{
+    int g = 0;
+    for (struct wnode *q = n->first; q && g < 160; q = wd_walk_next(q, n), g++) {
+        if (q->type != WN_ELEM || !q->st || (q->st->display != D_NONE && !q->st->visibility)) continue;
+        if (q->tag == WT_SCRIPT || q->tag == WT_STYLE) continue;
+        int h = 0; for (struct wnode *r = q; r && h < 60; r = wd_walk_next(r, q), h++) if (r->type == WN_ELEM && el_tipo(r)) return 1;
+    }
+    return 0;
+}
+/* al pasar el raton por n se abre algo: lo dice su CSS (:hover) o su JavaScript */
+static int el_abre(struct el_ctx *c, struct wnode *n)
+{
+    if (n->type != WN_ELEM || n->tag == WT_BODY || n->tag == WT_HTML || c->nab > 60 || !el_menu_dentro(n)) return 0;
+    static const char *const E[] = { "mouseenter", "mouseover", "pointerenter", "pointerover", 0 };
+    c->nab++; for (int i = 0; E[i] && c->p->js; i++) if (wjs_oye(c->p->js, n, E[i])) return 1;
+    return c->p->css && wc_hover_affects(c->p->css, 0, n);
+}
+/* algo que solo escucha el clic desde JavaScript, sin decirlo con el cursor ni con un papel. Si envuelve a varias cosas que se pulsan, es que las cuenta */
+static int el_oye_clic(struct el_ctx *c, struct wnode *n)
+{
+    if (n->type != WN_ELEM || n->tag == WT_BODY || n->tag == WT_HTML || n->tag == WT_LABEL || n->tag == WT_FORM || !c->p->js || !n->js || !wjs_oye(c->p->js, n, "click")) return 0;
+    for (const struct wnode *p = n->parent; p; p = p->parent) if (p->type == WN_ELEM && el_tipo(p)) return 0;
+    int g = 0, k = 0, t = 0; for (struct wnode *q = n->first; q && g < 400; q = wd_walk_next(q, n), g++) { if (q->type == WN_TEXT) { for (uint32_t i = 0; q->name && i < q->tlen && !t; i++) t = !wu_isspace(q->name[i]); } else if (el_tipo(q) && ++k > 2) return 0; }
+    return t && g < 400;
+}
 /* algo que solo tiene "cursor: pointer": cuenta el de mas afuera, y solo si no esta dentro de otra cosa que ya se pulsa */
 static int el_solo_puntero(const struct wnode *n)
 {
@@ -154,6 +182,7 @@ static void el_texto(struct wb *o, uint32_t l0, const struct wnode *n, uint32_t 
     for (struct wnode *q = n->first ? n->first : (n->shadow ? n->shadow->first : 0); q && g < 600 && o->len - l0 < max; q = wd_walk_next(q, n), g++) {
         if (q->type != WN_TEXT || !q->name) continue;
         const struct wnode *e = q->parent; if (e && e->type == WN_ELEM && (e->tag == WT_SCRIPT || e->tag == WT_STYLE || (e->st && (e->st->display == D_NONE || e->st->visibility)))) continue;
+        { int no = 0; for (const struct wnode *a = e; a && a != n && !no; a = a->parent) no = a->type == WN_ELEM && a->st && a->st->display == D_NONE; if (no) continue; }   /* SOMA_1091_MENUS: tampoco lo de un submenu cerrado */
         if (o->len > l0 && o->p[o->len - 1] != ' ') wb_addc(o, ' ');
         el_pon(o, l0, q->name, q->tlen, max);
     }
@@ -290,11 +319,15 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
 {
     if (!p || !p->doc || !p->doc->root || !p->lay || p->lay_busy || p->dead) return;
     int g = 0; p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy;
-    el_etiquetas(c, p);
+    el_etiquetas(c, p); c->p = p;
     for (struct wnode *n = p->doc->root; n && g < 60000 && c->n < EL_MAX && c->o->len < c->max; n = wd_walk_next(n, 0), g++) {
         if (n->type != WN_ELEM || !n->st || n->st->display == D_NONE) continue;
         int marco = n->tag == WT_IFRAME && prof < 2;
         int tipo = marco ? 0 : el_tipo(n); if (!tipo && !marco && el_solo_puntero(n)) tipo = 'o';
+        int menu = 0, oye = 0;                                               /* SOMA_1091_MENUS */
+        if (tipo == 'a' || tipo == 'b' || tipo == 'o') { menu = el_abre(c, n); if (!menu && n->parent && n->parent->type == WN_ELEM && !el_tipo(n->parent) && n->parent->tag != WT_NAV) { const struct wnode *z = n->prev; while (z && z->type != WN_ELEM) z = z->prev; if (!z) menu = el_abre(c, n->parent); } }
+        if (!tipo && !marco && el_abre(c, n)) { int g2 = 0, hay = 0; for (struct wnode *q = n->first; q && g2 < 40 && !hay; q = q->next, g2++) hay = q->type == WN_ELEM && q->st && q->st->display != D_NONE && !q->st->visibility && el_tipo(q); if (!hay) { tipo = 'o'; menu = 1; } }
+        if (!tipo && !marco && el_oye_clic(c, n)) { tipo = 'o'; oye = 1; }
         if (!tipo && !marco) continue;
         if (n->st->visibility || wl_inerte(p->doc, n)) continue;
         struct wlcaja k; const struct wnode *zona = n; int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -311,6 +344,7 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
             if (x1 - x0 >= 2 && y1 - y0 >= 2) break;
         }
         if (!zona || x1 - x0 < 2 || y1 - y0 < 2) continue;
+        if (oye && (x1 - x0) / 8 * ((y1 - y0) / 8) > p->vw / 8 * (p->vh / 8) / 3) continue;   /* media pagina que escucha no es un boton */
         if (marco) {
             struct wpage *h = marco_de(n); if (!h || !h->lay || h->lay_busy) continue;
             int fx = k.x + ox + k.bl + k.pl, fy = k.y + oy + k.bt + k.pt, fw = k.w - k.bl - k.br - k.pl - k.pr, fh = k.h - k.bt - k.bb - k.pt - k.pb;
@@ -320,7 +354,7 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
                 if (t.len) { c->ntm++; wb_add(c->o, "x\t"); { uint32_t p0 = c->o->len; el_pon(c->o, p0, t.p, t.len, 1200); } wb_addc(c->o, '\n'); }
                 wb_free(&t);
             }
-            if (a1 - a0 > 2 && b1 - b0 > 2) { el_pagina(c, h, fx, fy, a0, b0, a1, b1, prof + 1, gal || el_en_galletas(n) || el_marco_galletas(n)); el_etiquetas(c, p); }
+            if (a1 - a0 > 2 && b1 - b0 > 2) { el_pagina(c, h, fx, fy, a0, b0, a1, b1, prof + 1, gal || el_en_galletas(n) || el_marco_galletas(n)); el_etiquetas(c, p); c->p = p; }
             continue;
         }
         /* lo recibiria el clic? en el centro de lo que se ve y, si no, cerca de su esquina (un enlace de dos renglones) */
@@ -351,21 +385,21 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         el_nombre(c, o, n, tipo); wb_addc(o, '\t');
         l0 = o->len; if (val) el_pon(o, l0, val, wu_strlen(val), 80); el_recorta(o, l0); wb_addc(o, '\t');
         l0 = o->len; if (tipo == 'a') { const char *h = wd_attr(n, "href"); if (h) el_pon(o, l0, h, wu_strlen(h), 200); } el_recorta(o, l0); wb_addc(o, '\t');
-        if (n->tag == WT_SELECT) el_opciones(o, n); else el_formato(o, n);
+        if (n->tag == WT_SELECT) el_opciones(o, n); else if (menu) wb_add(o, "#menu"); else el_formato(o, n);
         wb_addc(o, '\t'); if (tipo != 'c') el_donde(o, n);                     /* SOMA_1090_NAVEGA */
         wb_addc(o, '\n'); c->n++;
     }
 }
 /* SOMA_1090_NAVEGA: la caja con desplazamiento propio que mas sitio ocupa de lo que se ve: ahi estan los resultados de media web de viajes */
-static int el_caja_rueda(struct wpage *p, int o[4])
+static int el_caja_rueda(struct wpage *p, int eje, int o[4])
 {
     int g = 0, mejor = 0; o[0] = o[1] = o[2] = o[3] = 0;
     for (struct wnode *n = p->doc->root; n && g < 60000; n = wd_walk_next(n, 0), g++) {
         if (n->type != WN_ELEM || !n->box || !n->st || n->st->visibility) continue;
-        int pos = 0, m = wl_rueda_de(p->lay, n, &pos); if (m < 8) continue;
+        int pos = 0, m = wl_rueda_de(p->lay, n, eje, &pos); if (m < 8) continue;
         struct wlcaja k; if (!wl_caja(p->lay, n, p->sx, p->sy, &k)) continue;
         int x0 = k.x < 0 ? 0 : k.x, y0 = k.y < 0 ? 0 : k.y, x1 = k.x + k.w > p->vw ? p->vw : k.x + k.w, y1 = k.y + k.h > p->vh ? p->vh : k.y + k.h;
-        if (x1 - x0 < 80 || y1 - y0 < 80) continue;
+        if (x1 - x0 < 80 || y1 - y0 < (eje ? 16 : 80)) continue;
         int a = (x1 - x0) / 8 * ((y1 - y0) / 8); if (a <= mejor) continue;
         int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; struct wnode *h = wl_hit(p->lay, cx + p->sx, cy + p->sy, 0, 0); int si = 0;
         for (const struct wnode *q = h; q && !si; q = wc_padre(q)) si = q == n;
@@ -384,7 +418,8 @@ int wp_elementos(struct wpage *p, char *out, uint32_t max)
     p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy;               /* lo fijo se busca donde esta ahora, no donde se pinto la ultima vez */
     struct wb b = { 0, 0, 0, 0 }; struct el_ctx c; memset(&c, 0, sizeof c); c.o = &b; c.max = max - 400;
     wb_addc(&b, 'P'); wb_addc(&b, '\t'); wb_addint(&b, p->sx); wb_addc(&b, '\t'); wb_addint(&b, p->sy); wb_addc(&b, '\t'); wb_addint(&b, p->vw); wb_addc(&b, '\t'); wb_addint(&b, p->vh); wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_h);
-    { int q[4]; (void)el_caja_rueda(p, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); } }   /* SOMA_1090_NAVEGA */
+    { int q[4]; (void)el_caja_rueda(p, 0, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); }
+      wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_w); (void)el_caja_rueda(p, 1, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); } }   /* SOMA_1090_NAVEGA */
     wb_addc(&b, '\n');
     el_pagina(&c, p, 0, 0, 0, 0, p->vw, p->vh, 0, 0);
     uint32_t n = b.len; if (n > max - 1) { n = max - 1; while (n && b.p[n - 1] != '\n') n--; }   /* nunca media linea */

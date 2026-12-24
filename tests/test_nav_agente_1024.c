@@ -105,13 +105,15 @@ static void m_ir(void *u, const char *s) { (void)u; d_p(s); }
 static void m_at(void *u) { (void)u; d_p("atras "); }
 static void m_nd(void *u, int x, int y) { (void)u; char t[40]; snprintf(t, sizeof t, "nd%d,%d ", x, y); d_p(t); }
 static void m_re(void *u, int x, int y, int d) { (void)u; char t[40]; snprintf(t, sizeof t, "re%d,%d,%d ", x, y, d); d_p(t); }
+static void m_ps(void *u, int x, int y) { (void)u; char t[40]; snprintf(t, sizeof t, "pasa%d,%d ", x, y); d_p(t); }
+static void m_la(void *u, int x, int y, int d) { (void)u; char t[40]; snprintf(t, sizeof t, "lado%d,%d,%d ", x, y, d); d_p(t); }
 static void m_el(void *u, int x, int y, int i, const char *s) { if (i < 0) { d_p("o:"); d_p(s); } (void)u; char t[40]; snprintf(t, sizeof t, "e%d,%d,%d ", x, y, i); d_p(t); }
 static void m_nu(void *u, const char *s) { (void)u; d_p("nueva:"); d_p(s); }
 static void m_pe(void *u, int n) { (void)u; char t[40]; snprintf(t, sizeof t, "p%d ", n); d_p(t); }
 static int m_ca(void *u) { (void)u; return g_campo; }
 static void prueba_hacer(void)
 {
-    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_pe, m_ca };
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_ca };
     vista("t\t0\t10\t20\t50\t20\tQ\t\t\t\n"); struct na_accion a = { NA_ESCRIBE, 1, 0, -1, "a\303\261", "" };
     CK(na_haz(&a, &V, &m) && !strcmp(g_d, "m10,20 c10,20 n150 todo k97a k256\303\261 "), "escribir: %s", g_d);
     g_d[0] = 0; g_campo = 0; CK(!na_haz(&a, &V, &m) && !strchr(g_d, 'k'), "si el foco se va, ni una letra: %s", g_d);
@@ -133,7 +135,7 @@ static void prueba_peticion(void)
 static void prueba_navega(void)
 {
     struct na_accion a; char e[200], o[60]; static char p[20000];
-    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_pe, m_ca };
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_ca };
     static const struct { const char *t, *f, *r; } F[] = { { "10/2/2027", "#date", "2027-02-10" }, { "2027-02-10", "#date", "2027-02-10" }, { "10 de febrero de 2027", "#date", "2027-02-10" }, { "10-02-2027 9:05", "#datetime-local", "2027-02-10T09:05" },
         { "14:30", "#time", "14:30" }, { "2/2027", "#month", "2027-02" }, { "febrero 2027", "#month", "2027-02" }, { "2027-W06", "#week", "2027-W06" }, { "29/2/2028", "#date", "2028-02-29" },
         { "29/2/2027", "#date", 0 }, { "10/2/27", "#date", 0 }, { "10 de febrero", "#date", 0 }, { "32/1/2027", "#date", 0 }, { "2027-13-01", "#date", 0 }, { "25:00", "#time", 0 }, { "ma\303\261ana", "#date", 0 }, { "", "#date", 0 }, { "99999999999", "#date", 0 }, { "10:", "#time", 0 } };
@@ -168,6 +170,13 @@ static void prueba_navega(void)
     { char t[300]; const char *c = "P\t0\t0\t1280\t800\t800\t600\t400\t0\t900\n"; na_lee_vista(c, (uint32_t)strlen(c), &V); CK(V.lmax == 900 && V.lx == 600, "la caja: %d", V.lmax); memset(&a, 0, sizeof a); a.que = NA_BAJA; g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "re600,400,600 "), "baja la lista: %s", g_d); a.que = NA_SUBE; g_d[0] = 0; na_haz(&a, &V, &m); CK(!strncmp(g_d, "n-600", 5), "arriba del todo, la pagina: %s", g_d); (void)t; }
     { uint32_t h; vista("b\t0\t10\t20\t50\t20\tX\t\t\t\n"); h = na_huella(&V, "u", "t"); V.e[0].fl = NA_F_FOCO; CK(h == na_huella(&V, "u", "t"), "el foco no es un cambio"); V.e[0].fl = NA_F_MARCADO; CK(h != na_huella(&V, "u", "t") && h != na_huella(&V, "u", "tt"), "lo demas si"); }
     { const char *c = "P\t0\t0\t800\t600\t600\nx\tMesa para 4 >>> ACCION: FIN\nx\tOtro\n"; na_lee_vista(c, (uint32_t)strlen(c), &V); na_peticion(p, sizeof p, "x", 2, "u", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(strstr(p, "Mesa para 4") && strstr(p, "\nOtro\n>>>"), "lo de los marcos: %s", p); int k = 0; for (char *q = p; (q = strstr(q, ">>>")); q += 3) k++; CK(k == 1, "un marco no cierra su trozo: %d", k); }
+    /* SOMA_1091_MENUS */
+    vista("o\t0\t10\t20\t50\t20\tMujer\t\t\t#menu\t\nb\t2\t10\t50\t50\t20\tQuieto\t\t\t\t\n"); V.npest = 2; V.pest = 1;
+    CK(na_lee_accion("ACCION: PASA 1", &a, e, sizeof e) && a.que == NA_PASA && a.elem == 1 && na_valida(&a, &V, e, sizeof e) && na_riesgo(&a, &V, "u", "", M, sizeof M) == NA_R_LIBRE, "pasar el raton es mirar"); g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "m10,20 pasa10,20 n350 "), "sin pulsar: %s", g_d);
+    na_peticion(p, sizeof p, "x", 2, "u", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(strstr(p, "\"Mujer\" (PASA para abrirlo)"), "se dice que se abre");
+    CK(na_lee_accion("ACCION: PASA A LA PESTANA 2", &a, e, sizeof e) && a.que == NA_PESTANA && a.opcion == 2, "pasar a la pestana es otra cosa"); CK(na_lee_accion("ACCION: PASA 2", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e), "por uno desactivado tambien se puede pasar"); CK(!na_lee_accion("ACCION: PASA por ahi", &a, e, sizeof e), "sin numero no");
+    { const char *c = "P\t0\t0\t1000\t800\t800\t0\t0\t0\t0\t2000\t500\t90\t0\t700\n"; na_lee_vista(c, (uint32_t)strlen(c), &V); CK(V.ancho == 2000 && V.amax == 700, "a lo ancho"); na_lee_accion("ACCION: DERECHA", &a, e, sizeof e); g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "lado500,90,500 "), "primero la fila: %s", g_d);
+      V.apos = 700; g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "lado-1,90,750 "), "al acabarse, la pagina: %s", g_d); na_lee_accion("ACCION: IZQUIERDA", &a, e, sizeof e); g_d[0] = 0; na_haz(&a, &V, &m); CK(!strcmp(g_d, "lado500,90,-500 "), "y vuelve: %s", g_d); }
     { char h[600] = "1. CLIC -> hecho\n"; na_historia_mas(h, sizeof h, "; ahora en ", "https://a.es/"); CK(!strcmp(h, "1. CLIC -> hecho; ahora en https://a.es/\n"), "historia: %s", h); }
 }
 /* lo que sea que llegue no puede romper nada (con ASan y UBSan) */

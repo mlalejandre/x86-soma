@@ -1916,6 +1916,14 @@ static void key_code_name(const char *k, char *out, uint32_t max)
     wu_copy(out, k, max);   /* Enter, Tab, Escape, ArrowUp... coinciden con key */
 }
 int js_dom_escucha(struct jrt *rt, const char *tipo) { jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos")); return tp.t == JT_OBJ && js_pos(tp.u.o, Kc(rt, tipo)) >= 0; }   /* SOMA_970 */
+/* SOMA_1091_MENUS: este nodo, el mismo, escucha ese evento (addEventListener u onclick = f). Solo mira lo guardado: no corre nada de la pagina */
+int js_dom_oye(struct jrt *rt, const struct wnode *n, const char *tipo)
+{
+    const jobj *o = n ? (const jobj *)n->js : 0; struct jprop p, q; if (!o) return 0;
+    if (js_ve(o, Kc(rt, "__l"), &p) && p.val.t == JT_OBJ && js_ve(p.val.u.o, Kc(rt, tipo), &q) && q.val.t == JT_OBJ && q.val.u.o->alen > 0) return 1;
+    char k[40]; k[0] = 1; k[1] = 'o'; k[2] = 'n'; wu_copy(k + 3, tipo, sizeof k - 3);
+    return js_ve(o, Kc(rt, k), &p) && p.val.t == JT_OBJ;
+}
 int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods)
 {
     const char *cls = event_class(type);

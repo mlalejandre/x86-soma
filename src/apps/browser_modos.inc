@@ -8,7 +8,7 @@
  * sube s_ag_toca y el agente se para hasta que le digan que siga. El raton del sistema no lo mueve nadie mas que ella. */
 void clip_aviso_urgente(const char *msg, uint32_t ms);
 enum { AG_NO = 0, AG_PIENSA, AG_HACE, AG_PERMISO, AG_PAUSA, AG_PREGUNTA, AG_PERSONA };
-enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN };
+enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN, AGO_PASA, AGO_LADO };
 #define AG_PASOS 60
 #define AG_LISTA (48 * 1024)
 #define AG_TEXTO (12 * 1024)
@@ -89,13 +89,17 @@ static int ag_mira(struct wpage *p, struct na_vista *v, char *lista)   /* 1 = el
     n = wp_elementos(p, lista, AG_LISTA);
     na_lee_vista(lista, (uint32_t)n, v); return v->vw > 0;
 }
-static void ag_pulsa(struct wpage *p, int x, int y)                /* como un clic de la persona, sin mirar sus teclas */
+static void ag_pasa(struct wpage *p, int x, int y)                 /* el raton encima, sin pulsar */
 {
 #if defined(__x86_64__)
     if (s_r3) { int32_t m[3] = { x, y, 0 }; (void)web_r3_send(W3C_MOVE, m, 3, 0, 0); }
     else
 #endif
     (void)wp_raton(p, 0, x, y, 0, 0, 0);
+}
+static void ag_pulsa(struct wpage *p, int x, int y)                /* como un clic de la persona, sin mirar sus teclas */
+{
+    ag_pasa(p, x, y);
     (void)bx_raton(p, 1, x, y, 0, 0, 1); sel_cmd(p, WSEL_START, x, y); (void)bx_raton(p, 2, x, y, 0, 0, 1);
 }
 /* la cosa aprobada, donde este ahora: tiene que seguir siendo la misma y no tener mas riesgo. 1 = esta en *q */
@@ -165,6 +169,13 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
         static char u[WH_URL]; if (!enlace_en(p, e->x + g->w.sx, e->y + g->w.sy, u, sizeof u) || !na_url_vale(u)) return 0;
         s_pu_clic = web_now_ms(); return s_ntabs >= MAX_TABS ? -2 : ag_nueva(u);
     }
+    case AGO_PASA: { const struct na_elem *e = 0; int r = ag_sigue_ahi(p, g, &e); if (r != 1) return r; ag_pasa(p, e->x + g->w.sx, e->y + g->w.sy); return 1; }   /* SOMA_1091_MENUS */
+    case AGO_LADO:
+        s152_tgt = -1; if (x < 0) { wp_scroll_by(p, n, 0); r3_sync(p); return 1; }
+#if defined(__x86_64__)
+        if (s_r3) { int32_t m[5] = { x + g->v.sx, y + g->v.sy, 0, n, 0 }; return web_r3_send(W3C_INNER_SCROLL, m, 5, 0, 0) != 0; }
+#endif
+        (void)wp_rueda(p, x + g->v.sx, y + g->v.sy, n, 0, 0); return 1;
     case AGO_RUEDA_EN: s152_tgt = -1; (void)wl_inner_scroll(p->lay, x + g->v.sx, y + g->v.sy, n); r3_sync(p); return 1;   /* SOMA_1090_NAVEGA */
     case AGO_PESTANA: if (n < 1 || n > s_ntabs) return 0; if (n - 1 != s_cur) { s_job_busy = 1; tab_save(); tab_load(n - 1); s_job_busy = 0; s_pu_x = -1; } return 1;
     case AGO_CAMPO: return ag_mira(p, &g->w, g->lista) && na_foco_bien(&g->w);
@@ -224,12 +235,14 @@ static void am_ir(void *u, const char *s) { struct ag *g = (struct ag *)u; if (a
 static void am_atras(void *u) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_ATRAS, 0, 0, 0, 0)) g->fallo = 1; }
 static void am_elige(void *u, int x, int y, int i, const char *s) { struct ag *g = (struct ag *)u; if (!ag_sigue(g)) return; int r = ag_op(g, AGO_ELIGE, x, y, i, s); if (r != 1) g->fallo = r == -3 ? 6 : r < 0 ? 2 : 1; }
 static void am_nueva_de(void *u, int x, int y) { struct ag *g = (struct ag *)u; if (!ag_sigue(g)) return; int r = ag_op(g, AGO_NUEVA_DE, x, y, 0, 0); if (r != 1) g->fallo = r == -2 ? 5 : r < 0 ? 2 : 1; }   /* SOMA_1090_NAVEGA */
+static void am_pasa(void *u, int x, int y) { struct ag *g = (struct ag *)u; if (!ag_sigue(g)) return; int r = ag_op(g, AGO_PASA, x, y, 0, 0); if (r != 1) g->fallo = r < 0 ? 2 : 1; }   /* SOMA_1091_MENUS */
+static void am_lado(void *u, int x, int y, int dx) { struct ag *g = (struct ag *)u; if (ag_sigue(g)) (void)ag_op(g, AGO_LADO, x, y, dx, 0); }
 static void am_rueda_en(void *u, int x, int y, int dy) { struct ag *g = (struct ag *)u; if (ag_sigue(g)) (void)ag_op(g, AGO_RUEDA_EN, x, y, dy, 0); }
 static void am_nueva(void *u, const char *s) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_NUEVA, 0, 0, 0, s)) g->fallo = 5; }
 static void am_pestana(void *u, int n) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_PESTANA, 0, 0, n, 0)) g->fallo = 1; }
 static void am_espera(void *u, int ms) { (void)u; thread_sleep((uint32_t)ms); }
 static int am_campo(void *u) { struct ag *g = (struct ag *)u; return ag_sigue(g) && ag_op(g, AGO_CAMPO, 0, 0, 0, 0); }
-static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pestana, am_campo };
+static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pasa, am_lado, am_pestana, am_campo };
 
 static void ag_h(struct ag *g, int paso, const char *a, const char *b, const char *c)   /* un renglon de la historia que lee el modelo */
 {

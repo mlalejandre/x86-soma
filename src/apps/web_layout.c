@@ -2957,10 +2957,10 @@ int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje)
     }
     return 0;
 }
-int wl_rueda_de(struct wlay *L, const struct wnode *n, int *pos)      /* SOMA_1090_NAVEGA: cuanto se puede desplazar por dentro (0 = nada) y por donde va */
+int wl_rueda_de(struct wlay *L, const struct wnode *n, int eje, int *pos)      /* SOMA_1090_NAVEGA: cuanto se puede desplazar por dentro (0 = nada) y por donde va */
 {
-    const struct wbox *b = n ? n->box : 0; (void)L; if (!b || !b->st || b->kind == BK_REPL || b->st->overflow_y != 2) return 0;
-    int m = box_scroll_max(b); *pos = m > 0 ? box_scroll(b) : 0; return m > 0 ? m : 0;
+    const struct wbox *b = n ? n->box : 0; (void)L; if (!b || !b->st || b->kind == BK_REPL || (eje ? b->st->overflow_x : b->st->overflow_y) != 2) return 0;   /* SOMA_1091_MENUS: eje 1, a lo ancho */
+    int m = eje ? box_scrollx_max(b) : box_scroll_max(b); *pos = m > 0 ? (eje ? box_scrollx(b) : box_scroll(b)) : 0; return m > 0 ? m : 0;
 }
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy) { return wl_inner_scroll2(L, px, py, dy, 0); }
 uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial + (L->d ? L->d->sel_gen : 0) : 0; }   /* SOMA_818_SELECCION: y la seleccion */   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */

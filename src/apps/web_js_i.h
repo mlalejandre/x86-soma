@@ -415,6 +415,7 @@ int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, in
 void  js_dom_fire_load(struct jrt *rt, int que);
 void  js_gc_ocio(struct jrt *rt);
 int   js_dom_hoja(struct jrt *rt, struct wnode *n, struct wb *o);
+int   js_dom_oye(struct jrt *rt, const struct wnode *n, const char *tipo);   /* SOMA_1091_MENUS */
 int   js_dom_escucha(struct jrt *rt, const char *tipo);   /* SOMA_970: alguien ha pedido ese evento alguna vez */
 void  js_dom_rangos_fuera(struct jrt *rt);
 int   js_dom_edita(struct jrt *rt, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969_EDITAR */

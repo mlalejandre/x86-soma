@@ -239,6 +239,13 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
+if not arg or arg[0] in "1091":                             # SOMA_1091_MENUS: menus que se abren al pasar el raton, filas que se deslizan y lo que solo escucha el clic
+    r = motor("navega_1091.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {l[6]: l for l in F if len(l) == 11}
+    di(E["Mujer"][9] == E["Hombre"][9] == "#menu" and E["Hombre"][0] == "a" and "Zapatos" not in E and "Normal" in E and E["Normal"][9] == "", "los menus, por CSS y por JavaScript", r)
+    di("Filtrar" in E and "Mucho texto" not in " ".join(E) and "Se fue" not in E, "lo que solo escucha el clic; ni media pagina ni quien ya no escucha", r)
+    di(F[0][10:12] != ["0", "0"] and int(F[0][14]) > 300 and "Seis" not in E, "la fila que se desliza", r)
+    r = subprocess.run([str(MOTOR), B + "navega_1091.html", "-q", "-t", "300", "-G", "x"], input="".join("ACCION: %s\n.\n" % x for x in ("PASA 1", "CLIC 2", "DERECHA", "DERECHA", "FIN ya")), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout; t = r.split("=== TURNO ")
+    di('enlace "Zapatos"' in t[2] and "SITIO zapatos" in t[3] and 'boton "Seis"' in t[5], "abrir el menu, pulsar dentro y ver el final de la fila", r[-2500:])
 if not arg or arg[0] in "1090":                             # SOMA_1090_NAVEGA: lo que ve el modelo de una web de viajes y de una tienda
     r = motor("navega_1090.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {}; [E.setdefault(l[6], []).append(l) for l in F if len(l) == 11]
     di("Origen" in E and not int(E["Origen"][0][1]) & 8 and int(E["cardNumber"][0][1]) & 8, "origin-card-input no es una tarjeta de pago; cardNumber si", r)

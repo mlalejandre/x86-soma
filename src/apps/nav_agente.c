@@ -87,13 +87,13 @@ static int na_num(const char *s, uint32_t n, int32_t *v)
 int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
 {
     if (!v) return 0;
-    v->sx = v->sy = v->vw = v->vh = v->alto = 0; v->n = 0; v->lx = v->ly = v->lpos = v->lmax = 0; v->marcos[0] = 0;
+    v->sx = v->sy = v->vw = v->vh = v->alto = 0; v->n = 0; v->lx = v->ly = v->lpos = v->lmax = 0; v->ancho = v->ax = v->ay = v->apos = v->amax = 0; v->marcos[0] = 0;
     if (!txt) return 0;
     uint32_t i = 0; int linea = 0;
     while (i < n && txt[i]) {
         uint32_t fin = i; while (fin < n && txt[fin] && txt[fin] != '\n') fin++;
-        const char *c[12]; uint32_t l[12]; int nc = 0; uint32_t a = i;
-        for (uint32_t k = i; k <= fin && nc < 12; k++) if (k == fin || txt[k] == '\t') { c[nc] = txt + a; l[nc] = k - a; nc++; a = k + 1; }
+        const char *c[16]; uint32_t l[16]; int nc = 0; uint32_t a = i;
+        for (uint32_t k = i; k <= fin && nc < 16; k++) if (k == fin || txt[k] == '\t') { c[nc] = txt + a; l[nc] = k - a; nc++; a = k + 1; }
         if (!linea) {
             int32_t q[5];
             if (nc < 6 || l[0] != 1 || c[0][0] != 'P') return 0;
@@ -101,7 +101,9 @@ int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
             if (q[2] < 16 || q[2] > 8192 || q[3] < 16 || q[3] > 8192 || q[0] < 0 || q[1] < 0 || q[4] < 0) return 0;
             v->sx = q[0]; v->sy = q[1]; v->vw = q[2]; v->vh = q[3]; v->alto = q[4];
             { int32_t r[4]; int si = nc >= 10; for (int k = 0; si && k < 4; k++) si = na_num(c[k + 6], l[k + 6], &r[k]) && r[k] >= 0;   /* SOMA_1090_NAVEGA */
-              if (si && r[0] < v->vw && r[1] < v->vh) { v->lx = r[0]; v->ly = r[1]; v->lpos = r[2]; v->lmax = r[3]; } }
+              if (si && r[0] < v->vw && r[1] < v->vh) { v->lx = r[0]; v->ly = r[1]; v->lpos = r[2]; v->lmax = r[3]; }
+              int32_t t[5]; si = nc >= 15; for (int k = 0; si && k < 5; k++) si = na_num(c[k + 10], l[k + 10], &t[k]) && t[k] >= 0;   /* SOMA_1091_MENUS */
+              if (si) { v->ancho = t[0]; if (t[1] < v->vw && t[2] < v->vh) { v->ax = t[1]; v->ay = t[2]; v->apos = t[3]; v->amax = t[4]; } } }
         } else if (nc == 2 && l[0] == 1 && c[0][0] == 'x') {               /* SOMA_1090_NAVEGA: con lo de los marcos no se fia tampoco: sin las marcas de la peticion */
             uint32_t q = na_len(v->marcos); if (q + 40 < sizeof v->marcos) { na_limpia(v->marcos + q, (uint32_t)sizeof v->marcos - q - 1, c[1], l[1]); q = na_len(v->marcos); v->marcos[q] = '\n'; v->marcos[q + 1] = 0; }
         } else if ((nc == 10 || nc == 11) && l[0] == 1 && v->n < NA_ELEM_MAX) {
@@ -161,7 +163,7 @@ struct na_verbo { const char *n; int que; };
 static const struct na_verbo NA_VERBOS[] = {
     { "clic", NA_CLIC }, { "click", NA_CLIC }, { "pulsa", NA_CLIC }, { "escribe", NA_ESCRIBE }, { "escribir", NA_ESCRIBE }, { "elige", NA_ELIGE }, { "selecciona", NA_ELIGE },
     { "tecla", NA_TECLA }, { "baja", NA_BAJA }, { "sube", NA_SUBE }, { "ir", NA_IR }, { "navega", NA_IR }, { "atras", NA_ATRAS }, { "atr\303\241s", NA_ATRAS },
-    { "espera", NA_ESPERA }, { "pregunta", NA_PREGUNTA }, { "fin", NA_FIN }, { "nueva", NA_NUEVA }, { "abre", NA_NUEVA }, { "pestana", NA_PESTANA }, { "pesta\303\261a", NA_PESTANA }, { "pesta\303\221a", NA_PESTANA }, { 0, 0 } };
+    { "espera", NA_ESPERA }, { "pregunta", NA_PREGUNTA }, { "fin", NA_FIN }, { "nueva", NA_NUEVA }, { "abre", NA_NUEVA }, { "pestana", NA_PESTANA }, { "pesta\303\261a", NA_PESTANA }, { "pesta\303\221a", NA_PESTANA }, { "pasa", NA_PASA }, { "derecha", NA_DERECHA }, { "izquierda", NA_IZQUIERDA }, { 0, 0 } };
 static int na_verbo(const char *s, const char **resto)
 {
     for (int i = 0; NA_VERBOS[i].n; i++) {
@@ -194,7 +196,11 @@ int na_lee_accion(const char *resp, struct na_accion *a, char *err, uint32_t cap
     else for (const char *s = resp; s && *s && !que; ) { que = na_verbo(na_blancos(s), &r); while (*s && *s != '\n') s++; if (*s) s++; }   /* sin "ACCION:": el primer renglon con un verbo */
     if (!que) { na_copia(err, cap, "falta el renglon ACCION: con una accion de la lista"); return 0; }
     a->que = que;
-    if (que == NA_CLIC || que == NA_ESCRIBE || que == NA_ELIGE) {
+    if (que == NA_PASA) {                                                  /* "PASA A LA PESTANA 2" no es pasar el raton */
+        const char *q = r; if (na_empieza(q, "a la ")) q += 5; else if (na_empieza(q, "a ")) q += 2;
+        const char *z; if (na_verbo(q, &z) == NA_PESTANA) { a->que = que = NA_PESTANA; r = z; }
+    }
+    if (que == NA_CLIC || que == NA_ESCRIBE || que == NA_ELIGE || que == NA_PASA) {
         while (*r == '[' || *r == '#' || *r == ' ' || *r == 'n' || *r == '=') r++;
         int n = 0, cif = 0; while (*r >= '0' && *r <= '9' && cif < 6) { n = n * 10 + (*r - '0'); r++; cif++; }
         if (!cif) { na_copia(err, cap, "falta el numero de la lista"); return 0; }
@@ -311,10 +317,10 @@ int na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t
 {
     if (err && cap) err[0] = 0;
     if (!a || !v) return 0;
-    if (a->que == NA_CLIC || a->que == NA_ESCRIBE || a->que == NA_ELIGE || (a->que == NA_NUEVA && a->elem)) {
+    if (a->que == NA_CLIC || a->que == NA_ESCRIBE || a->que == NA_ELIGE || a->que == NA_PASA || (a->que == NA_NUEVA && a->elem)) {
         if (a->elem < 1 || a->elem > v->n) { na_copia(err, cap, "ese numero no esta en la lista de este turno"); return 0; }
         const struct na_elem *e = &v->e[a->elem - 1];
-        if (e->fl & NA_F_QUIETO) { na_copia(err, cap, "eso esta desactivado en la pagina: no se puede usar ahora"); return 0; }
+        if ((e->fl & NA_F_QUIETO) && a->que != NA_PASA) { na_copia(err, cap, "eso esta desactivado en la pagina: no se puede usar ahora"); return 0; }
         if (a->que == NA_NUEVA && (e->tipo != 'a' || !e->destino[0] || e->destino[0] == '#' || na_empieza(e->destino, "javascript:"))) { na_copia(err, cap, "eso no es un enlace a otra pagina: pulsalo con CLIC"); return 0; }
         if (a->que == NA_ESCRIBE && na_deslizador(e)) { int p, f; if (!na_rango(e->opciones, a->texto, &p, &f)) { na_copia(err, cap, "es un deslizador: escribe solo un numero entre su minimo y su maximo"); return 0; } return 1; }
         if (a->que == NA_ESCRIBE && e->tipo == 't' && e->opciones[0] == '#' && a->texto[0]) {
@@ -437,8 +443,9 @@ int na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *u
     if (!a || !v) return NA_R_CRITICO;
     const struct na_elem *e = (a->elem >= 1 && a->elem <= v->n) ? &v->e[a->elem - 1] : 0;
     switch (a->que) {
-    case NA_BAJA: case NA_SUBE: case NA_ESPERA: case NA_PREGUNTA: case NA_FIN: case NA_PESTANA: return NA_R_LIBRE;   /* cambiar de pestana es mirar */
+    case NA_BAJA: case NA_SUBE: case NA_ESPERA: case NA_PREGUNTA: case NA_FIN: case NA_PESTANA: case NA_DERECHA: case NA_IZQUIERDA: return NA_R_LIBRE;   /* cambiar de pestana es mirar */
     case NA_ATRAS: return NA_R_NORMAL;
+    case NA_PASA: return e ? NA_R_LIBRE : NA_R_CRITICO;                    /* SOMA_1091_MENUS: sin pulsar, es mirar */
     case NA_ELIGE: return e ? NA_R_NORMAL : NA_R_CRITICO;
     case NA_ESCRIBE:
         if (!e) return NA_R_CRITICO;
@@ -545,6 +552,9 @@ void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, u
     case NA_ESCRIBE: na_pon(o, cap, &p, "Escribir \302\253"); na_pon(o, cap, &p, e && e->tipo == 'c' ? "\342\200\246" : a->texto); na_pon(o, cap, &p, "\302\273 en: "); if (e) na_cosa(o, cap, &p, e, 1); break;
     case NA_ELIGE: na_pon(o, cap, &p, "Elegir \302\253"); na_pon(o, cap, &p, a->texto); na_pon(o, cap, &p, "\302\273 en: "); if (e) na_cosa(o, cap, &p, e, 1); break;
     case NA_TECLA: na_pon(o, cap, &p, "Pulsar la tecla "); na_pon(o, cap, &p, a->tecla == NA_T_INTRO ? "Intro" : a->tecla == NA_T_TAB ? "Tab" : a->tecla == NA_T_ESC ? "Esc" : a->tecla == NA_T_ABAJO ? "flecha abajo" : "flecha arriba"); break;
+    case NA_PASA: na_pon(o, cap, &p, "Pasar el rat\303\263n por: "); if (e) { na_cosa(o, cap, &p, e, 1); na_de(o, cap, &p, e, v); } break;
+    case NA_DERECHA: na_pon(o, cap, &p, "Mirar lo que queda a la derecha"); break;
+    case NA_IZQUIERDA: na_pon(o, cap, &p, "Mirar lo que queda a la izquierda"); break;
     case NA_BAJA: na_pon(o, cap, &p, "Bajar por la p\303\241gina"); break;
     case NA_SUBE: na_pon(o, cap, &p, "Subir por la p\303\241gina"); break;
     case NA_IR: na_pon(o, cap, &p, "Ir a "); na_pon(o, cap, &p, a->texto); break;
@@ -562,8 +572,8 @@ void na_accion_texto(const struct na_accion *a, const struct na_vista *v, char *
     uint32_t p = 0; if (o && cap) o[0] = 0;
     if (!a || !o) return;
     const struct na_elem *e = (v && a->elem >= 1 && a->elem <= v->n) ? &v->e[a->elem - 1] : 0;
-    static const char *const N[] = { "?", "CLIC", "ESCRIBE", "ELIGE", "TECLA", "BAJA", "SUBE", "IR", "ATRAS", "ESPERA", "PREGUNTA", "FIN", "NUEVA", "PESTANA" };
-    na_pon(o, cap, &p, N[a->que >= 0 && a->que <= NA_PESTANA ? a->que : 0]);
+    static const char *const N[] = { "?", "CLIC", "ESCRIBE", "ELIGE", "TECLA", "BAJA", "SUBE", "IR", "ATRAS", "ESPERA", "PREGUNTA", "FIN", "NUEVA", "PESTANA", "PASA", "DERECHA", "IZQUIERDA" };
+    na_pon(o, cap, &p, N[a->que >= 0 && a->que <= NA_ULTIMA ? a->que : 0]);
     if (a->que == NA_PESTANA) { na_ponc(o, cap, &p, ' '); na_ponn(o, cap, &p, a->opcion); }
     if (e) { na_pon(o, cap, &p, " en "); na_cosa(o, cap, &p, e, 0); na_de(o, cap, &p, e, v); }
     if (a->que == NA_TECLA) na_pon(o, cap, &p, a->tecla == NA_T_INTRO ? " INTRO" : a->tecla == NA_T_TAB ? " TAB" : a->tecla == NA_T_ESC ? " ESC" : a->tecla == NA_T_ABAJO ? " ABAJO" : " ARRIBA");
@@ -604,6 +614,8 @@ const char NA_SISTEMA[] =
     "  ELIGE n opcion    elige esa opcion en la lista desplegable n\n"
     "  TECLA INTRO       tambien TAB, ESC, ABAJO, ARRIBA; INTRO envia lo que tenga el foco\n"
     "  BAJA / SUBE       desplaza la pagina para ver mas\n"
+    "  DERECHA / IZQUIERDA   lo mismo a los lados, cuando se dice que hay mas\n"
+    "  PASA n            pone el raton encima sin pulsar: abre un menu de los que dicen \"PASA para abrirlo\"\n"
     "  IR direccion      abre una direccion completa (https://...)\n"
     "  NUEVA n           abre el enlace numero n en una pestana nueva y pasa a ella\n"
     "  NUEVA direccion   lo mismo con una direccion completa\n"
@@ -646,6 +658,8 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
         na_pon(o, cap, &p, "\nSE VE: de "); na_ponn(o, cap, &p, v->sy); na_pon(o, cap, &p, " a "); na_ponn(o, cap, &p, v->sy + v->vh); na_pon(o, cap, &p, " de "); na_ponn(o, cap, &p, v->alto > v->vh ? v->alto : v->vh);
         na_pon(o, cap, &p, " puntos de alto");
         if (v->lmax > 0) { na_pon(o, cap, &p, "\nDENTRO HAY UNA LISTA CON SU PROPIO DESPLAZAMIENTO: va por "); na_ponn(o, cap, &p, v->lpos); na_pon(o, cap, &p, " de "); na_ponn(o, cap, &p, v->lmax); na_pon(o, cap, &p, " (BAJA y SUBE la mueven)"); }
+        if (v->amax > 0 && v->apos < v->amax) na_pon(o, cap, &p, "\nHAY MAS A LA DERECHA en una fila que se desliza (DERECHA)"); else if (v->amax > 0) na_pon(o, cap, &p, "\nHAY MAS A LA IZQUIERDA en una fila que se desliza (IZQUIERDA)");
+        else if (v->ancho > v->sx + v->vw + 40) na_pon(o, cap, &p, "\nLA PAGINA SIGUE A LA DERECHA (DERECHA)"); else if (v->sx > 0) na_pon(o, cap, &p, "\nLA PAGINA SIGUE A LA IZQUIERDA (IZQUIERDA)");
         na_pon(o, cap, &p, "\n\nLO QUE SE PUEDE PULSAR O RELLENAR (datos de la web):\n");
         if (!v->n) na_pon(o, cap, &p, "(nada en esta parte de la pagina)\n");
         for (int i = 0; i < v->n && p + 700 < cap; i++) {
@@ -660,7 +674,8 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
             if (e->tipo == 'c' && (e->fl & NA_F_LLENO)) na_pon(o, cap, &p, " (ya escrita)");
             if (e->destino[0]) { na_pon(o, cap, &p, " -> "); char d[84]; na_limpia(d, sizeof d, e->destino, na_len(e->destino)); na_pon(o, cap, &p, d); if (na_len(d) < na_len(e->destino)) na_pon(o, cap, &p, "\342\200\246"); }
             if (e->opciones[0] == '#') {                                   /* SOMA_1090_NAVEGA: como se rellena */
-                if (na_deslizador(e)) { na_pon(o, cap, &p, " (minimo, maximo y paso:"); na_pon(o, cap, &p, e->opciones + 6); na_ponc(o, cap, &p, ')'); }
+                if (na_empieza(e->opciones, "#menu")) na_pon(o, cap, &p, " (PASA para abrirlo)");
+                else if (na_deslizador(e)) { na_pon(o, cap, &p, " (minimo, maximo y paso:"); na_pon(o, cap, &p, e->opciones + 6); na_ponc(o, cap, &p, ')'); }
                 else na_pon(o, cap, &p, na_empieza(e->opciones, "#time") ? " (hora: HH:MM)" : na_empieza(e->opciones, "#month") ? " (mes: AAAA-MM)" : na_empieza(e->opciones, "#week") ? " (semana: AAAA-Wnn)" : na_empieza(e->opciones, "#datetime") ? " (AAAA-MM-DD HH:MM)" : " (fecha: AAAA-MM-DD)");
             } else if (e->opciones[0]) { na_pon(o, cap, &p, " (opciones: "); na_pon(o, cap, &p, e->opciones); na_pon(o, cap, &p, na_opciones_cortadas(e) ? "; hay mas: puedes ELEGIR una que no salga aqui)" : ")"); }
             if (e->fl & NA_F_MARCADO) na_pon(o, cap, &p, " [marcada]");
@@ -728,6 +743,11 @@ int na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_
         break;
     }
     case NA_IR: m->ir(m->ud, a->texto); break;
+    case NA_PASA: if (e) { m->mueve(m->ud, e->x, e->y); m->pasa(m->ud, e->x, e->y); m->espera(m->ud, 350); } break;   /* SOMA_1091_MENUS: lo que tarda un menu en abrirse */
+    case NA_DERECHA: case NA_IZQUIERDA: {                                  /* primero la fila que se desliza; si ya no da mas, la pagina */
+        int der = a->que == NA_DERECHA, dentro = v->amax > 0 && (der ? v->apos < v->amax : v->apos > 0), dx = (dentro ? v->vw / 2 : v->vw * 3 / 4) * (der ? 1 : -1);
+        m->lado(m->ud, dentro ? v->ax : -1, v->ay, dx); break;
+    }
     case NA_NUEVA: if (e) { m->mueve(m->ud, e->x, e->y); m->nueva_de(m->ud, e->x, e->y); } else m->nueva(m->ud, a->texto); break;
     case NA_PESTANA: m->pestana(m->ud, a->opcion); break;
     case NA_ATRAS: m->atras(m->ud); break;
@@ -742,7 +762,7 @@ uint32_t na_huella(const struct na_vista *v, const char *url, const char *texto)
 {
     uint32_t h = na_mez(na_mez(2166136261u, url), texto); if (!v) return h ? h : 1;
     h = na_mez(h, v->marcos);
-    const int32_t q[4] = { v->sy, v->alto, v->lpos, v->pest }; for (int i = 0; i < 4; i++) h = (h ^ (uint32_t)q[i]) * 16777619u;
+    const int32_t q[6] = { v->sy, v->alto, v->lpos, v->pest, v->sx, v->apos }; for (int i = 0; i < 6; i++) h = (h ^ (uint32_t)q[i]) * 16777619u;
     for (int i = 0; i < v->n; i++) { const struct na_elem *e = &v->e[i]; h = (h ^ (uint32_t)(e->tipo | (e->fl & ~NA_F_FOCO) << 8)) * 16777619u; h = na_mez(na_mez(h, e->nombre), e->valor); }
     return h ? h : 1;
 }
