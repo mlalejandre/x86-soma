@@ -32,7 +32,7 @@ enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, N
         /* SOMA_1091_MENUS: pasar el raton por encima; lo que queda a los lados */
 #define NA_ULTIMA NA_IZQUIERDA   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
 enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
-struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
+struct na_accion { int que; int elem; int tecla; int opcion; char texto[2400]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
 
 /* cuanto riesgo tiene una accion */
 enum { NA_R_LIBRE = 0,      /* mirar: desplazar, esperar, preguntar, acabar */

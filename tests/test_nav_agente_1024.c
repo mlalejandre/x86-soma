@@ -192,6 +192,9 @@ static void prueba_navega(void)
           { "Cuesta 19,90 \342\202\254", 1 }, { "20,90 \342\202\254 y 33 euros y 1.000 \342\202\254", 2 }, { "99999999999999 \342\202\254", 0 } };
       for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) { char o2[200]; int k = na_sin_ver(&w, R[i].t, o2, sizeof o2); CK(k == R[i].n, "%s: %d (%s)", R[i].t, k, o2); }
       { char o2[200]; na_sin_ver(&w, "vale 33 euros", o2, sizeof o2); CK(!strcmp(o2, "33 euros"), "cual: %s", o2); } for (int i = 1; i < 900; i++) { char b[20]; snprintf(b, sizeof b, "%d EUR", i * 7); na_ve(&w, b); } CK(w.n == NA_VISTOS && w.lleno && !na_sin_ver(&w, "5 EUR", 0, 0), "con demasiados, no se acusa"); }
+    /* SOMA_1095_RESPUESTA */
+    CK(na_lee_accion("ACCION: FIN Tres ofertas:\n- Uno: 20,90\n\n\n- Dos: 21,98\r\n<<<x>>>\n", &a, e, sizeof e) && !strcmp(a.texto, "Tres ofertas:\n- Uno: 20,90\n\n- Dos: 21,98\n<<x>>"), "con sus renglones: %s", a.texto);
+    { char *l = malloc(9000); strcpy(l, "ACCION: FIN "); for (int i = 12; i < 8990; i += 2) memcpy(l + i, i % 200 == 0 ? "\nx" : "\303\261", 2); l[8990] = 0; CK(na_lee_accion(l, &a, e, sizeof e), "larga"); uint32_t n = (uint32_t)strlen(a.texto); CK(n > 2300 && n < sizeof a.texto && ((unsigned char)a.texto[n - 1] == 0xB1 || a.texto[n - 1] == 'x' || a.texto[n - 1] == '\n'), "larga, sin partir una letra: %u %02x", n, (unsigned char)a.texto[n - 1]); free(l); }
     { char h[600] = "1. CLIC -> hecho\n"; na_historia_mas(h, sizeof h, "; ahora en ", "https://a.es/"); CK(!strcmp(h, "1. CLIC -> hecho; ahora en https://a.es/\n"), "historia: %s", h); }
 }
 /* lo que sea que llegue no puede romper nada (con ASan y UBSan) */

@@ -107,7 +107,7 @@ static void ag_pulsa(struct wpage *p, int x, int y)                /* como un cl
 static int ag_sigue_ahi(struct wpage *p, struct ag *g, const struct na_elem **q)
 {
     if (g->a.elem < 1 || g->a.elem > g->v.n || !ag_mira(p, &g->w, g->lista)) return 0;
-    struct na_accion b = g->a; b.elem = na_busca(&g->w, &g->v.e[g->a.elem - 1]); if (!b.elem) return 0;
+    static struct na_accion b; b = g->a; b.elem = na_busca(&g->w, &g->v.e[g->a.elem - 1]); if (!b.elem) return 0;
     static char m[300]; if (na_riesgo(&b, &g->w, p->url, g->encargo, m, sizeof m) > g->riesgo) return -1;
     const struct na_elem *e = &g->w.e[b.elem - 1]; if (e->x != s_pu_x || e->y != s_pu_y) pu_va(e->x, e->y);
     *q = e; return 1;
@@ -205,8 +205,18 @@ static void ag_estado(int e, const char *txt, const char *mot)
 {
     hist_toma(); wu_copy(s_ag_txt, txt ? txt : "", sizeof s_ag_txt); wu_copy(s_ag_mot, mot ? mot : "", sizeof s_ag_mot); s_ag_resp = 0; s_ag_on = e; s_ia_gen++; hist_suelta();
 }
-static char s_ag_fin[1400];                                        /* SOMA_1027_PESTANAS: lo ultimo que dijo: lo que vuelve a quien encargo desde fuera */
+static char s_ag_fin[2800];                                        /* SOMA_1027_PESTANAS: lo ultimo que dijo: lo que vuelve a quien encargo desde fuera */
 static void ag_anota(struct ag *g, const char *t) { hist_toma(); wu_copy(s_ag_fin, t, sizeof s_ag_fin); static char l[sizeof s_ia[0].r]; wu_copy(l, s_ia[g->i].r, sizeof l); na_historia_pon(l, sizeof l, t); cv_pon(&s_ia[g->i].tr, s_ia[g->i].r, sizeof s_ia[0].r, l); s_ia_gen++; hist_suelta(); }
+/* SOMA_1095_RESPUESTA: la respuesta del final: detras de lo hecho, con sus renglones y sin las marcas de Markdown; si no cabe todo, se va lo hecho */
+static void ag_final(struct ag *g, const char *t)
+{
+    static char f[sizeof s_ag_fin], l[sizeof s_ia[0].r]; (void)cv_limpia(f, sizeof f, t); uint32_t n = wu_strlen(f); hist_toma();
+    wu_copy(s_ag_fin, f, sizeof s_ag_fin); wu_copy(l, s_ia[g->i].r, sizeof l); uint32_t m = wu_strlen(l), q = 0;
+    while (m - q && m - q + n + 3 > sizeof l) { while (q < m && l[q] != '\n') q++; if (q < m) q++; }
+    if (q) { memmove(l, l + q, m - q + 1); m -= q; }
+    if (m) { if (l[m - 1] != '\n') l[m++] = '\n'; l[m++] = '\n'; }
+    wu_copy(l + m, f, (uint32_t)sizeof l - m); cv_pon(&s_ia[g->i].tr, s_ia[g->i].r, sizeof s_ia[0].r, l); s_ia_gen++; hist_suelta();
+}
 /* espera a la persona: 1 si/seguir, 2 no, 0 parar */
 static int ag_espera(int e, const char *txt, const char *mot)
 {
@@ -316,9 +326,9 @@ static int ag_navega(struct ag *g)
         if (g->a.que == NA_FIN) {                                          /* SOMA_1093_VISTOS: un precio que no ha salido en ninguna pagina: una vez se le devuelve; si insiste, se le dice a la persona */
             int k = na_sin_ver(&g->vis, g->a.texto, g->nov, sizeof g->nov);
             if (k && !g->avisado) { g->avisado = 1; ag_h(g, paso, "Tu respuesta no valia: estos precios no han salido en ninguna pagina que hayas visto: ", g->nov, ". Compruebalos o quitalos"); g->url0[0] = 0; continue; }
-            if (k) { static char f[900]; uint32_t n = wu_copy(f, g->a.texto, sizeof f - 280); wu_copy(f + n, "\n\nOjo: SOMA no ha visto en ninguna p\303\241gina: ", 60); n = wu_strlen(f); wu_copy(f + n, g->nov, (uint32_t)sizeof f - n); ag_anota(g, f); return 1; }
+            if (k) { static char f[2800]; uint32_t n = wu_copy(f, g->a.texto, sizeof f - 300); wu_copy(f + n, "\n\nOjo: SOMA no ha visto en ninguna p\303\241gina: ", 60); n = wu_strlen(f); wu_copy(f + n, g->nov, (uint32_t)sizeof f - n); ag_final(g, f); return 1; }
         }
-        if (g->a.que == NA_FIN) { ag_anota(g, g->a.texto[0] ? g->a.texto : "Hecho."); return 1; }
+        if (g->a.que == NA_FIN) { ag_final(g, g->a.texto[0] ? g->a.texto : "Hecho."); return 1; }
         if (g->a.que == NA_PREGUNTA) {
             ag_anota(g, g->a.texto); s_ia_foco = 1; int r = ag_espera(AG_PREGUNTA, g->a.texto, 0); if (!r) return 0;
             g->toca = s_ag_toca; static char d[600]; hist_toma(); wu_copy(d, s_ag_dice, sizeof d); hist_suelta();
