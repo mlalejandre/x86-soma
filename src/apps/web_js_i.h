@@ -22,7 +22,7 @@ enum { JP_ENUM = 1, JP_ACC = 2, JP_RO = 4, JP_NOCONF = 8 };
  * han llenado igual (como en los demas motores). tabla: los nombres de una rama, compartidos por sus formas (cada una usa los n primeros).
  * propia: de un solo objeto (se borraron o cambiaron propiedades, o tiene muchas). Un accesor guarda en su valor un struct jacc. */
 struct jtabla { jstr **k; uint8_t *fl; uint32_t *ix; uint32_t usado, cap, icap; };
-struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; struct jforma *sig; struct jforma **mas; uint32_t nmas, cmas; };      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas */
+struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; struct jforma *sig, *de; struct jforma **mas; uint32_t nmas, cmas; };      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas; de: de cual sale (SOMA_1038) */
 struct jacc { jv get, set; };
 #define ES_SIM(s) ((s)->d[0] == '\377' && (s)->len > 2 && (s)->d[1] == '\376')   /* los simbolos son textos con esta marca */
 struct jprop { jstr *key; jv val; jv set; uint8_t flags; };               /* copia de una propiedad, para mirarla */
@@ -70,16 +70,18 @@ enum {
     N_NUM = 1, N_STR, N_TPL, N_REGEX, N_IDENT, N_THIS, N_NULL, N_TRUE, N_FALSE, N_UNDEF, N_ARRAY, N_OBJECT, N_PROP, N_FUNC, N_CLASS,
     N_UNARY, N_UPDATE, N_BINARY, N_LOGICAL, N_ASSIGN, N_COND, N_CALL, N_NEW, N_MEMBER, N_SEQ, N_SPREAD, N_AWAIT, N_SUPER, N_ARGS, N_HOLE, N_TAGGED, N_NEWTARGET,
     N_VAR, N_EXPR, N_BLOCK, N_IF, N_FOR, N_FORIN, N_FOROF, N_WHILE, N_DO, N_RETURN, N_BREAK, N_CONTINUE, N_THROW, N_TRY, N_SWITCH, N_CASE,
-    N_LABEL, N_EMPTY, N_FUNCDECL, N_CLASSDECL, N_PROGRAM, N_DECL, N_YIELD, N_WITH
+    N_LABEL, N_EMPTY, N_FUNCDECL, N_CLASSDECL, N_PROGRAM, N_DECL, N_YIELD, N_WITH, N_CUANTOS
 };
 enum { NF_ARROW = 1, NF_ASYNC = 2, NF_EXPRBODY = 4, NF_METHOD = 8, NF_GETTER = 16, NF_SETTER = 32, NF_STATIC = 64, NF_CTOR = 128, NF_DERIVED = 256,
-       NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_LEX = 16384, NF_GEN = 32768 };
-struct jvar { jstr *name; jv v; uint8_t kind; };       /* 0 var, 1 let, 2 const */
+       NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_CADENA = 16384, NF_GEN = 32768 };
+/* SOMA_1038: NF_CADENA (N_MEMBER y N_CALL): mas adentro de la cadena hay un "?.". ES_CADENA: si e se corta, se corta tambien lo que cuelga de el; (a?.b).c no */
+#define ES_CADENA(e) (((e)->t == N_MEMBER || (e)->t == N_CALL) && ((e)->fl & (NF_OPT | NF_CADENA)) && !((e)->fl & NF_PAREN))
+struct jvar { jstr *name; jv v; uint8_t kind, solo; };       /* kind: 0 var, 1 let, 2 const. solo: SOMA_1038: v es una cadena que solo tiene esta variable (jstr.solo): al leerla deja de serlo */
 /* SOMA_974_AMBITOS: lo que declara un bloque o el cuerpo de una funcion con let, const, class o function, ya puesto como tiene que estar al entrar
  * (sin valor todavia: leerlo antes de su linea es un error). Asi cada variable esta siempre en el mismo sitio y no hay que buscarla */
 struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
 struct jprv { struct jprv *up; int n, tope; jstr **nom, **real; };   /* SOMA_1010: los de una clase: como se escriben y como se guardan (#x de dos clases son dos cosas distintas) */
-struct jfi { struct jlx *lx; uint8_t dinamico, casa;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
+struct jfi { struct jlx *lx; uint8_t dinamico, casa, facil;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
     struct jprv *prv;                                      /* SOMA_1010: los nombres #privados que valen en su cuerpo, si aun no se ha analizado */
     const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
@@ -148,7 +150,7 @@ struct jrt {
     jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;
     jstr *s_length, *s_prototype, *s_constructor, *s_proto, *s_name, *s_message, *s_empty, *s_undefined, *s_null, *s_true, *s_false, *s_object, *s_function,
-         *s_number, *s_string, *s_boolean, *s_nan, *s_stack, *s_then, *s_value, *s_done, *s_next, *s_index, *s_input, *s_get, *s_set;
+         *s_number, *s_string, *s_boolean, *s_nan, *s_stack, *s_then, *s_value, *s_done, *s_next, *s_index, *s_input, *s_get, *s_set, *s_iter, *s_arguments, *s_callee;
     jstr *s_chars[128];
     struct jtimer *timers, *timers_tail; int next_timer; uint64_t now;
     struct jmicro *mhead, *mtail;
@@ -266,6 +268,7 @@ jstr    *js_big_tostr(struct jrt *rt, jv v, int radix);
 f64      js_big_tonum(jv v);
 uint64_t js_big_low64(jv v);
 jv       js_proxy_get(struct jrt *rt, jobj *p, jstr *key, jv receiver);
+jobj    *js_proxy_sin_set(struct jrt *rt, jobj *p);
 int      js_proxy_set(struct jrt *rt, jobj *p, jstr *key, jv val, jv receiver);
 int      js_proxy_has(struct jrt *rt, jobj *p, jstr *key);
 int      js_proxy_delete(struct jrt *rt, jobj *p, jstr *key);

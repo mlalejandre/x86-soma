@@ -20,7 +20,7 @@ uint32_t web_stack_left(void) { return 1024u * 1024u; }
 int g_jsco_off;
 static void jlog(void *ud, int level, const char *msg) { (void)ud; (void)level; (void)msg; }
 static void dirty(void *ud, int v) { (void)ud; (void)v; }
-#define HUELLA 0x60277786fff58f7cULL   /* SOMA_974: los bloques sin funciones van marcados (NB_PILA). SOMA_968: 010 vale 8, funciones dentro de bloques, length hasta el primer valor por defecto (858: una barra en posicion de operando es una regex) */
+#define HUELLA 0x669c9bd64408967cULL   /* SOMA_1038: dos marcas nuevas en N_MEMBER y N_CALL (o["x"] es o.x, y hay un ?. mas adentro); sin ellas sigue dando 60277786fff58f7c. SOMA_974: los bloques sin funciones van marcados (NB_PILA). SOMA_968: 010 vale 8, funciones dentro de bloques, length hasta el primer valor por defecto (858: una barra en posicion de operando es una regex) */
 static const char *base; static size_t blen; static uint64_t H;
 static void hb(const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for (size_t i = 0; i < n; i++) { H ^= b[i]; H *= 1099511628211ull; } }
 static void hu(uint64_t v) { hb(&v, 8); }

@@ -279,7 +279,8 @@ BROTLI_SRCS = $(wildcard third_party/brotli/common/*.c) $(wildcard third_party/b
 BROTLI_INC = -Ithird_party/brotli/soma -Ithird_party/brotli/include
 $(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
-	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 $(WEBSVC_INC) ::: $(WEBSVC_SRCS)
+	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c,$(WEBSVC_SRCS))
+	+@$(LOTE) $(BUILD)/user/websvc jshw - base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 $(WEBSVC_INC) ::: src/apps/web_js_run.c   # SOMA_1038: las cuentas del interprete, en el sitio
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc f64hw hw_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: src/apps/web_f64.c   # SOMA_845_F64_HW: los numeros de JS por SSE2
 	+@$(LOTE) $(BUILD)/user/websvc aeshw aes_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 $(EXTRA_CFLAGS) -w ::: src/user/web_aes.c   # SOMA_1002_CIFRADO: AES-NI

@@ -1851,10 +1851,10 @@ static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, co
 #ifdef WEB_HOST_TEST
 void (*web_comprueba_lay)(struct wpage *p);                               /* SOMA_1034: y la maquetacion que se queda con la que saldria */
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
 #else
 static void (*web_comprueba_lay)(struct wpage *p);
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, p->vw, p->vh); }
 #endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
@@ -2817,9 +2817,10 @@ static const char *const BLOCKED[] = {
  * Ejemplo:  sensic.net   mrf.io   hb.20m.es   !googletagmanager.com */
 #define UBL_MAX 160
 static char s_ubl_buf[8192]; static const char *s_ubl[UBL_MAX]; static int s_ubl_n;
+static uint64_t s_bl_h[256]; static uint8_t s_bl_v[256];                 /* SOMA_1038: mientras carga una pagina se pregunta por las mismas direcciones en cada vuelta */
 static void user_blocklist_load(void)
 {
-    s_ubl_n = 0; s_ubl_buf[0] = 0;
+    s_ubl_n = 0; s_ubl_buf[0] = 0; memset(s_bl_h, 0, sizeof s_bl_h);
     char *d = 0; uint32_t n = 0;
     if (wp_fs_read("/etc/bloqueo_web.txt", &d, &n) != 0 || !d) return;
     if (n >= sizeof s_ubl_buf) n = sizeof s_ubl_buf - 1;
@@ -2828,10 +2829,12 @@ static void user_blocklist_load(void)
 }
 static int url_blocked(const char *u)
 {
+    uint64_t h = 1469598103934665603ull; for (const char *q = u; *q; q++) { h ^= (uint8_t)*q; h *= 1099511628211ull; }
+    if (!h) h = 1;
+    uint32_t k = (uint32_t)(h ^ h >> 32) & 255u; if (s_bl_h[k] == h) return s_bl_v[k];
     int v = soma152_blocklist_verdict(u, s_ubl, s_ubl_n);
-    if (v >= 0) return v;
-    for (int i = 0; BLOCKED[i]; i++) if (wu_find(u, BLOCKED[i])) return 1;
-    return 0;
+    if (v < 0) { v = 0; for (int i = 0; BLOCKED[i] && !v; i++) if (wu_find(u, BLOCKED[i])) v = 1; }
+    s_bl_h[k] = h; s_bl_v[k] = (uint8_t)v; return v;
 }
 static int under_template(const struct wnode *n) { for (n = n->parent; n; n = n->parent) if (n->type == WN_ELEM && n->tag == WT_TEMPLATE) return 1; return 0; }
 /* SOMA_347_NAVEGADOR_DEFER: los <script defer src> y los modulos (sin async) se ejecutan tras analizar el documento,

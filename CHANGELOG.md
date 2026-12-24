@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1038_DEPRISA -->
+### Las webs cargan con entre un 10 y un 55 % menos de trabajo (1038)
+- El intérprete de JavaScript hace entre un 24 y un 30 % menos de instrucciones con React, Vue, jQuery, lodash y acorn: llamadas cortas, recuerdo de dónde está cada propiedad también en objetos con muchas claves, en listas y en funciones, literales `{ a, b }` que nacen ya con su forma y cuentas hechas en el sitio.
+- Tocar algo en una web rehace muchos menos estilos: poner una clase en `<body>`, meter un `<script>` al principio, marcar una casilla desde un guion o que llegue un tipo de letra ya no recalculan la página entera. En la portada de rtve.es, de 93.500 elementos rehechos a 11.500.
+- **Fallo arreglado:** `Object.keys(x?.y || {}).forEach(f)` no hacía nada si `x` era nulo: un `?.` cortado dentro de los argumentos cortaba también lo de fuera. Es una forma de escribir muy corriente.
+- **Fallo arreglado:** `select.querySelector(':checked')` da la opción elegida después de elegir otra.
+- `(a?.b).c` lanza un error si `a` es nulo, `Object.create(proxy).x = v` pasa por el proxy y un texto con el tipo de letra del sistema dentro de uno con letra propia conserva la negrita.
+- Detalle: `docs/PARCHE_1038_DEPRISA.md`.
+
 <!-- SOMA_1037_COMPLETA -->
 ### Pantalla completa en el navegador (1037)
 - El botón de pantalla completa de los reproductores web funciona: `requestFullscreen`, sus avisos, `:fullscreen` y `::backdrop`, también dentro de un marco que lo permita.

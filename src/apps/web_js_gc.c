@@ -479,7 +479,7 @@ static int gc_should(struct jrt *rt, struct jgc *g, uint32_t want)
 {
     if (g->running || g->disabled || !rt->in_task || !rt->gc_main_hi) return 0;
     uint64_t pr = g->threshold, mn = rt->heap_cap / 16; if (mn > (96u << 20)) mn = 96u << 20;   /* SOMA_974: con memoria de sobra, menos recogidas (cada una recorre todo lo vivo); SOMA_1004: eran 32 */
-    if (g->live_last * 5 < rt->heap_cap) pr += pr / 2;
+    if (g->live_last * 5 < rt->heap_cap) pr += g->live_last * 8 < rt->heap_cap ? pr + pr / 2 : pr / 2;   /* SOMA_1038: con ocho veces lo vivo por delante, se espera a dos veces y media */
     if (!g->stress && pr < mn) pr = mn;
     if (g->alloc_since >= pr) return 1;
     uint64_t tot = g->committed + g->large_bytes + rt->ar.total + want;      /* cerca del tope: recoge antes de pedir mas al nucleo */

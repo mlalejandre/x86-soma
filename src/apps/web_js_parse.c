@@ -684,6 +684,13 @@ static struct jn *parse_primary(struct ps *p)
     }
     perr(p, "token inesperado"); return 0;
 }
+/* SOMA_1038: o["nombre"] es o.nombre (con sus recuerdos de donde esta). No lo son los indices ("0") ni "#x", que con punto es un campo privado */
+static void m_corto(struct ps *p, struct jn *m)
+{
+    struct jn *k = m->b; if (k->t != N_STR || !k->str || !k->str->len || k->str->len > 64) return;
+    char c = k->str->d[0]; if ((c >= '0' && c <= '9') || c == '-' || c == '#') return;
+    k->str = js_intern(p->rt, k->str); m->fl |= NF_SHORT;
+}
 static struct jn *parse_new(struct ps *p)
 {
     next(p);   /* new */
@@ -692,7 +699,7 @@ static struct jn *parse_new(struct ps *p)
     if (isid(p, "new")) callee = parse_new(p); else callee = parse_primary(p);
     for (;;) {
         if (isp(p, ".")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = callee; struct jn *k = mk(p, N_STR); k->str = p->tok.str; if (p->tok.type != TK_ID) perr(p, "propiedad invalida"); next(p); m->b = k; m->fl = NF_SHORT; callee = m; }
-        else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = callee; m->b = parse_expr(p); expectp(p, "]"); callee = m; }
+        else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = callee; m->b = parse_expr(p); expectp(p, "]"); m_corto(p, m); callee = m; }
         else break;
     }
     n->a = callee; if (isp(p, "(")) n->b = parse_args(p);
@@ -706,16 +713,17 @@ static struct jn *parse_postfix_chain(struct ps *p)
         else if (isp(p, "?.")) {
             next(p); struct jn *m;
             if (isp(p, "(")) { m = mk(p, N_CALL); m->a = e; m->b = parse_args(p); m->fl = NF_OPT; }
-            else if (isp(p, "[")) { next(p); m = mk(p, N_MEMBER); m->a = e; m->b = parse_expr(p); expectp(p, "]"); m->fl = NF_OPT; }
+            else if (isp(p, "[")) { next(p); m = mk(p, N_MEMBER); m->a = e; m->b = parse_expr(p); expectp(p, "]"); m->fl = NF_OPT; m_corto(p, m); }
             else { m = mk(p, N_MEMBER); m->a = e; if (p->tok.type != TK_ID) perr(p, "propiedad invalida"); struct jn *k = mk(p, N_STR); k->str = p->tok.str; next(p); m->b = k; m->fl = NF_SHORT | NF_OPT; }
             e = m;
         }
-        else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = e; int sn = p->no_in; p->no_in = 0; m->b = parse_expr(p); p->no_in = sn; expectp(p, "]"); e = m; }
+        else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = e; int sn = p->no_in; p->no_in = 0; m->b = parse_expr(p); p->no_in = sn; expectp(p, "]"); m_corto(p, m); e = m; }
         else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e;
             if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) { p->nfunc++; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args = 1; f->fi->dinamico = 1; } }   /* SOMA_188: eval directo: ambitos en el monton */
             c->b = parse_args(p); e = c; }
         else if (p->tok.type == TK_TPL) { struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str, 1); next(p); e = c; }
         else break;
+        if (e->t != N_TAGGED && ES_CADENA(e->a)) e->fl |= NF_CADENA;     /* SOMA_1038 */
     }
     return e;
 }

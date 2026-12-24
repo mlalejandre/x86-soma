@@ -457,6 +457,7 @@ struct wcss {
     void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
+    int cnt_todos;         /* SOMA_1038: en esta pasada corta se rehacen, en orden, todos los que cuentan o ensenan un contador: la cuenta sale entera */
     int cnt_fijo;          /* SOMA_1034: nadie ha entrado ni salido: los contadores valen lo mismo, y no hay que recorrer la pagina para saberlo */
     int movido;            /* y se ha transformado algo */
     uint8_t corta, usa_cols;         /* SOMA_1036; hay algo en columnas */
@@ -487,6 +488,7 @@ struct wcss {
     struct wsel **stab; const char **stab_key; /* SOMA_152: cache de selectores de querySelector/matches */
     struct wcfont fonts[WC_MAXFONT]; int nfont;   /* SOMA_348_FUENTES_WEB: @font-face */
     char fams[WC_MAXFAM][48]; int nfam;
+    struct { uint32_t h; int nfam; uint8_t tipo, web; } ffd[400];      /* SOMA_1038: de cada una de ffams: serif, mono... y cual es de las de la pagina */
     const char *ffams[400]; int nffam; const char *fvars[64]; int nfvar;                                    /* SOMA_995 */
     struct { uint32_t k0, k1; uint8_t fam, cara, neg; } fcache[64]; };
 static void peso_pon(struct wstyle *st, int w) { st->peso = (int16_t)w; st->bold = w > 500; }   /* SOMA_347: con solo regular y negrita, CSS elige la negrita para pesos > 500 */
@@ -751,9 +753,17 @@ static int web_family(struct wcss *c, const char *v, uint32_t vl)
 }
 static void set_family(struct wstyle *st, const char *v, uint32_t vl) { int k = family_kind(v, vl); st->mono = (uint8_t)(k == 1); st->serif = (uint8_t)(k == 2); }
 static int strncmp_(const char *a, const char *v, uint32_t n) { return wu_strlen(a) != n || memcmp(a, v, n); }
-static void set_family_c(struct wcss *c, struct wstyle *st, const char *v, uint32_t vl) { set_family(st, v, vl); st->wfam = (uint8_t)web_family(c, v, vl); while (vl && wu_isspace(v[vl - 1])) vl--; while (vl && wu_isspace(*v)) { v++; vl--; } st->fmono = is_kw(v, vl, "monospace");
-    st->ffam = 0; for (int i = 0; i < c->nffam; i++) if (!strncmp_(c->ffams[i], v, vl)) { st->ffam = (int16_t)(i + 1); return; }
-    if (c->nffam < 400 && vl < 600) { const char *t = wa_strndup(&c->d->ar, v, vl); if (t) { c->ffams[c->nffam++] = t; st->ffam = (int16_t)c->nffam; } }
+/* SOMA_1038: la misma lista de tipos se pone en miles de elementos: que es y si es de la pagina se averigua una vez (y otra si llega un @font-face nuevo) */
+static void set_family_c(struct wcss *c, struct wstyle *st, const char *v, uint32_t vl)
+{
+    while (vl && wu_isspace(v[vl - 1])) vl--;
+    while (vl && wu_isspace(*v)) { v++; vl--; }
+    st->fmono = is_kw(v, vl, "monospace"); st->ffam = 0;
+    const uint32_t h = wu_hash(v, vl); int k = 0; while (k < c->nffam && !(c->ffd[k].h == h && !strncmp_(c->ffams[k], v, vl))) k++;
+    if (k == c->nffam && (k >= 400 || vl >= 600 || !(c->ffams[k] = wa_strndup(&c->d->ar, v, vl)))) { set_family(st, v, vl); st->wfam = (uint8_t)web_family(c, v, vl); return; }
+    if (k == c->nffam) { c->nffam++; c->ffd[k].h = h; c->ffd[k].tipo = (uint8_t)family_kind(v, vl); c->ffd[k].nfam = -1; }
+    if (c->ffd[k].nfam != c->nfam) { c->ffd[k].web = (uint8_t)web_family(c, v, vl); c->ffd[k].nfam = c->nfam; }
+    st->mono = c->ffd[k].tipo == 1; st->serif = c->ffd[k].tipo == 2; st->wfam = c->ffd[k].web; st->ffam = (int16_t)(k + 1);
 }
 /* SOMA_988: el tamano es fijo (px, pt, vw...)? Con em, %, rem o una palabra, `font-family: monospace` a secas lo encoge a 13/16, como en los demas navegadores */
 static void fs_tipo(struct wstyle *st, const struct wstyle *par, const char *t, uint32_t n)
@@ -1556,6 +1566,7 @@ enum { ESP_HOST = 1, ESP_SLOT = 2, ESP_PART = 4 };                      /* SOMA_
 struct wlist { struct wlist *next; uint8_t count, mode; struct wsel **hsel; uint8_t *hm; };   /* mode: 1 :is, 2 :not, 3 :has (hm: 3..6 = descendiente, hijo, +, ~), 7 :host-context. SOMA_986: hsel, selectores enteros */
 struct wsel { struct wsimple *parts; uint8_t n; uint32_t spec; uint8_t pe; uint8_t ah_ok, nah; uint32_t ah[6]; };   /* SOMA_351: claves que deben estar en los antepasados */
 
+int (*wc_opcion)(const struct wnode *sel, const struct wnode *o);          /* SOMA_1038: es la elegida? Lo pone web_page.c */
 #include "web_valida.inc"   /* SOMA_972 */
 static int is_ident_ch(int c) { return wu_isalnum(c) || c == '-' || c == '_' || (unsigned char)c >= 0x80 || c == '\\'; }
 
@@ -1752,9 +1763,10 @@ static struct wsel *compile_selector(struct wcss *c, const char *s, uint32_t n)
 static struct wnode *prev_elem(struct wnode *n) { struct wnode *p = n->prev; while (p && p->type != WN_ELEM) p = p->prev; return p; }
 static struct wnode *next_elem(struct wnode *n) { struct wnode *p = n->next; while (p && p->type != WN_ELEM) p = p->next; return p; }
 
-static int attr_match(const struct wattrsel *a, const struct wnode *n)
+static int attr_da(const struct wattrsel *a, const char *v);
+static int attr_match(const struct wattrsel *a, const struct wnode *n) { return attr_da(a, wd_attr(n, a->n)); }
+static int attr_da(const struct wattrsel *a, const char *v)              /* v: lo que vale (0 = no lo tiene) */
 {
-    const char *v = wd_attr(n, a->n);
     if (!v) return 0;
     if (!a->op) return 1;
     uint32_t vl = wu_strlen(v), al = wu_strlen(a->v);
@@ -1862,7 +1874,10 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
         if ((pf & PF_LINK) && !((n->tag == WT_A || n->tag == WT_AREA) && wd_attr(n, "href"))) return 0;
         if ((pf & PF_HOVER) && !(n->flags & WNF_HOVER)) return 0;
         if ((pf & PF_FOCUS) && !(n->flags & WNF_FOCUS)) return 0;
-        if ((pf & PF_CHECKED) && !((n->flags & WNF_CHECKED) || (n->tag == WT_OPTION && !(n->flags & WNF_EDITED) && wd_attr(n, "selected")))) return 0;
+        if (pf & PF_CHECKED) {
+            if (n->tag != WT_OPTION) { if (!(n->flags & WNF_CHECKED)) return 0; }
+            else { const struct wnode *q = n->parent; while (q && q->tag != WT_SELECT) q = q->parent; if (!(q && wc_opcion ? wc_opcion(q, n) : wd_attr(n, "selected") != 0)) return 0; }      /* SOMA_1038: la que se ve elegida: select.querySelector(":checked") daba null tras elegir otra */
+        }
         if ((pf & PF_DISABLED) && !wf_deshabilitado(n)) return 0;
         if ((pf & PF_ENABLED) && (wf_deshabilitado(n) || !(n->tag == WT_INPUT || n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA || n->tag == WT_OPTION || n->tag == WT_OPTGROUP || n->tag == WT_FIELDSET))) return 0;
         if (pf & PF_NTH) {
@@ -2262,7 +2277,7 @@ static void rasgos_fija(struct wcss *c, struct wstyle *st)
 }
 static void font_resolve(struct wcss *c, struct wstyle *st)
 {
-    st->wface = 0; rasgos_fija(c, st);
+    st->wface = 0; st->bold = st->peso > 500; rasgos_fija(c, st);          /* SOMA_1038: la negrita, desde el peso: si no, se heredaba la de la cara del padre */
     if (!st->wfam || !c->nfont) return;
     uint32_t k0 = (uint32_t)st->peso << 16 | (uint16_t)st->font_px, k1 = (uint32_t)(uint16_t)st->fancho << 16 | (uint32_t)st->fvar << 8 | (uint32_t)(st->italic ? 2 : 0) | st->fopt, h = ((k0 ^ k1 * 31u ^ st->wfam) * 2654435761u) >> 26;
     if (c->fcache[h].fam == st->wfam && c->fcache[h].k0 == k0 && c->fcache[h].k1 == k1) { st->wface = c->fcache[h].cara; if (st->wface) st->bold = c->fcache[h].neg; return; }
@@ -2607,7 +2622,7 @@ static void build_index(struct wcss *c)
 
 static const struct wvar *find_var_slow(const struct wvar *v, const char *name, uint32_t nl)
 {
-    for (; v; v = v->next) if (wu_strneq(v->name, name, nl) && v->name[nl] == 0) return v;
+    const uint32_t h = wu_hash(name, nl); for (; v; v = v->next) if (v->nh == h && wu_strneq(v->name, name, nl) && v->name[nl] == 0) return v;
     return 0;
 }
 /* SOMA_152_WEB_FLUIDO: cache de var(). Las listas de variables son persistentes (cada elemento antepone las suyas a la
@@ -2618,16 +2633,26 @@ static const struct wvar *find_var_slow(const struct wvar *v, const char *name, 
 struct vc152 { const struct wvar *head, *res; uint64_t h; uint32_t nl; };
 static struct vc152 s_vc152[VC152];
 static void vcache_clear152(void) { memset(s_vc152, 0, sizeof s_vc152); }
-static const struct wvar *find_var(const struct wvar *v, const char *name, uint32_t nl)
+/* SOMA_1038: un elemento con variables suyas las pone delante de las de su padre, y con eso cada uno tenia una lista distinta y volvia a recorrer entera la de la
+ * raiz (en github.com, unas 1.500). Donde empieza la del padre (tope) se pregunta otra vez a la cache, que ya lo sabe por sus otros hijos */
+static const struct wvar *find_var_en(const struct wvar *v, const char *name, uint32_t nl, uint64_t h, uint32_t nh, int prof)
 {
-    if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); return q && q->hay ? &q->v : 0; }
-    uint64_t h = 1469598103934665603ull;
-    for (uint32_t i = 0; i < nl; i++) { h ^= (uint8_t)name[i]; h *= 1099511628211ull; }
+    if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); return q && q->hay ? &q->v : 0; }      /* SOMA_966: @property */
     struct vc152 *e = &s_vc152[(h ^ ((uint64_t)(uintptr_t)v >> 4) ^ ((uint64_t)(uintptr_t)v >> 15)) & (VC152 - 1)];
     if (e->head == v && e->h == h && e->nl == nl && (!e->res || (wu_strneq(e->res->name, name, nl) && e->res->name[nl] == 0))) return e->res;
-    const struct wvar *r = find_var_slow(v, name, nl); if (!r) { struct wpreg *q = preg_de(s_preg, name, nl); if (q && q->hay) r = &q->v; }   /* SOMA_966: @property */
+    const struct wvar *r = 0, *q = v;
+    for (;;) {
+        if (q->nh == nh && wu_strneq(q->name, name, nl) && q->name[nl] == 0) { r = q; break; }
+        q = q->next; if (!q || (q->tope && prof < 24)) { r = find_var_en(q, name, nl, h, nh, prof + 1); break; }
+    }
     e->head = v; e->res = r; e->h = h; e->nl = nl;
     return r;
+}
+static const struct wvar *find_var(const struct wvar *v, const char *name, uint32_t nl)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i = 0; i < nl; i++) { h ^= (uint8_t)name[i]; h *= 1099511628211ull; }
+    return find_var_en(v, name, nl, h, wu_hash(name, nl), 0);
 }
 
 static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, uint32_t n, char *out, uint32_t max, int depth)
@@ -2688,7 +2713,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->wb_css = par->wb_css; st->ow_css = par->ow_css; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
-    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
+    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; if (st->vars) st->vars->tope = 1; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
     for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */
@@ -2728,6 +2753,7 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
         nv->name = wa_strndup(&c->d->ar, d->name, d->nlen);
         nv->val = wa_strndup(&c->d->ar, v + s, vl - s);
         if (!nv->name || !nv->val) return;
+        nv->nh = wu_hash(d->name, d->nlen);
         nv->next = st->vars; st->vars = nv;
         nv->hsig = 0; if (slot) { nv->hsig = *slot; *slot = nv; }
         return;
@@ -3276,11 +3302,14 @@ void wc_compute(struct wcss *c, int vw, int vh)
     if (puede && !inc && !c->inc_quita && c->nrules >= c->inc_nr && inc_otros(c) == c->inc_ot) inc = mas = inc_solo_mas(c);      /* solo hay reglas de mas */
     if (!inc) g_inc_porque[!c->inc_si ? 0 : !c->inc_listo ? 1 : c->inc_todo ? c->inc_todo : c->inc_reglas != rg ? 4 : 5]++;
     c->inc_si = 0; int root_px = c->root_px;
-    uint32_t rg0 = c->inc_reglas; if (mas) { for (int i = c->inc_nr; i < c->nrules; i++) inc_sel(c->inc, c->rules[i]->sel, 0, 0); c->inc_reglas = rg; }
+    uint32_t rg0 = c->inc_reglas; if (mas) { for (int i = c->inc_nr; i < c->nrules; i++) { inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); } c->inc_reglas = rg; }
     else if (!c->inc || rg != c->inc_reglas) { inc_prepara(c); c->inc_reglas = rg; }
     if (!inc) c->inc_nmq = c->nmq;
 otra:
-    c->corta = (uint8_t)inc; c->nivel = inc ? NIV_NADA : NIV_MUEVE; c->seudo = c->movido = 0; c->cnt_fijo = inc && !c->d->muta;
+    c->corta = (uint8_t)inc; c->nivel = inc ? NIV_NADA : NIV_MUEVE; c->seudo = c->movido = 0; c->cnt_fijo = inc && !c->d->muta; c->cnt_todos = 0; const int li0 = c->usa_li;
+    if (inc && !c->cnt_fijo && (c->usa_cnt || c->usa_li)) {              /* SOMA_1038: antes, con una sola lista numerada con contadores, meter cualquier cosa rehacia los estilos de toda la pagina */
+        c->cnt_todos = 1; for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && (n->st->cnt || (c->usa_li && (n->st->display == D_LIST_ITEM || n->tag == WT_OL || n->tag == WT_UL)))) im(n, 0);
+    }
     c->root_px = inc ? root_px : 0;   /* SOMA_346: se fija al calcular <html> */
     vcache_clear152(); cbloom_new_gen152(); s_preg = c->preg;
     if (!c->indice || fr != c->inc_firma || rg0 != rg) { build_index(c); c->indice = 1; }   /* SOMA_994: con las mismas reglas, el mismo indice */
@@ -3305,7 +3334,7 @@ otra:
             if (habia) for (int k = 0; k < 2; k++) if (antes.pse[k] && antes.pse[k]->st) { seu[k] = *antes.pse[k]->st; hs[k] = 1; }
             int sub = n->f2 & F2_E_SUB; n->f2 &= (uint16_t)~(F2_E_YO | F2_E_SUB);
             c->cnt_ve = 0; c->seudo = 0; compute_node(c, n, par, tmpd); g_inc_n++; n->st->cnt = c->cnt_ve; if (n->st->col_n > 1 || n->st->col_w > 0) c->usa_cols = 1;
-            if (inc && !(c->cnt_fijo && habia && antes.cnt == c->cnt_ve && antes.display == n->st->display) && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM && !(habia && antes.display == D_LIST_ITEM && !c->d->muta)))) {      /* SOMA_1034: un <li> que ya contaba y sigue en su sitio no cambia la cuenta de nadie */ inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
+            if (inc && !(c->cnt_todos && li0 == c->usa_li) && !(c->cnt_fijo && habia && antes.cnt == c->cnt_ve && antes.display == n->st->display) && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM && !(habia && antes.display == D_LIST_ITEM && !c->d->muta)))) {      /* SOMA_1034: un <li> que ya contaba y sigue en su sitio no cambia la cuenta de nadie */ inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
             if (c->abl) abl_push351(c, n);
             if (inc) {                                                    /* SOMA_1034; SOMA_1036: de todos, y los que mueven quedan marcados */
                 int v = habia ? rp_nivel(c, n, &antes, n->st) : NIV_MUEVE;

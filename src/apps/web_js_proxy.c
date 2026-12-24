@@ -47,6 +47,7 @@ jv js_proxy_get(struct jrt *rt, jobj *p, jstr *key, jv receiver)
     jv a[3] = { p->el[0], keyv(rt, key), receiver };
     return js_call(rt, t, jobjv(h), a, 3);
 }
+jobj *js_proxy_sin_set(struct jrt *rt, jobj *p) { return trap(rt, phandler(rt, p, "set"), "set").t == JT_UNDEF ? ptarget(rt, p) : 0; }      /* SOMA_1038: sin trampa set: lo de dentro */
 int js_proxy_set(struct jrt *rt, jobj *p, jstr *key, jv val, jv receiver)
 {
     jobj *h = phandler(rt, p, "set"); jv t = trap(rt, h, "set");

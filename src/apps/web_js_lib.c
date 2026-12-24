@@ -485,7 +485,7 @@ static jv reflect_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         /* SOMA_188: OrdinarySet con receptor distinto (core-js lo comprueba con Object.prototype: antes se contaminaba) */
         jstr *k = js_intern(rt, js_tostr(rt, ARG(1))); jv recv = args[3];
         for (jobj *q = t.u.o; q; q = q->proto) {
-            if (q->cls == JC_PROXY) return jbool(js_proxy_set(rt, q, k, ARG(2), recv));
+            while (q->cls == JC_PROXY) { jobj *tg = js_proxy_sin_set(rt, q); if (!tg) return jbool(js_proxy_set(rt, q, k, ARG(2), recv)); q = tg; }
             struct jprop pv, *pp = js_ve(q, k, &pv);
             if (pp) {
                 if (pp->flags & JP_ACC) { if (pp->set.t != JT_OBJ) return jbool(0); jv v = ARG(2); js_call(rt, pp->set, recv, &v, 1); return jbool(1); }
@@ -637,7 +637,7 @@ void js_lib_init(struct jrt *rt)
     rt->s_true = js_intern_c(rt, "true"); rt->s_false = js_intern_c(rt, "false"); rt->s_object = js_intern_c(rt, "object"); rt->s_function = js_intern_c(rt, "function");
     rt->s_number = js_intern_c(rt, "number"); rt->s_string = js_intern_c(rt, "string"); rt->s_boolean = js_intern_c(rt, "boolean"); rt->s_nan = js_intern_c(rt, "NaN");
     rt->s_stack = js_intern_c(rt, "stack"); rt->s_then = js_intern_c(rt, "then"); rt->s_value = js_intern_c(rt, "value"); rt->s_done = js_intern_c(rt, "done"); rt->s_next = js_intern_c(rt, "next");
-    rt->s_index = js_intern_c(rt, "index"); rt->s_input = js_intern_c(rt, "input"); rt->s_get = js_intern_c(rt, "get"); rt->s_set = js_intern_c(rt, "set");
+    rt->s_index = js_intern_c(rt, "index"); rt->s_input = js_intern_c(rt, "input"); rt->s_get = js_intern_c(rt, "get"); rt->s_set = js_intern_c(rt, "set"); rt->s_iter = js_intern_c(rt, "\377\376iterator"); rt->s_arguments = js_intern_c(rt, "arguments"); rt->s_callee = js_intern_c(rt, "callee");
     rt->p_object = js_obj_new(rt, 0); rt->p_function = js_obj_new(rt, rt->p_object); rt->p_function->cls = JC_NATIVE; rt->p_function->u.nat.f = 0;
     rt->p_function->cls = JC_OBJECT;
     rt->p_array = js_obj_new(rt, rt->p_object); rt->p_array->cls = JC_ARRAY;

@@ -44,3 +44,4 @@ static void parte_haz(struct wcss *c, struct wnode *n, struct wstyle *st, int k,
 }
 const struct wstyle *wc_parte(const struct wcss *c, const struct wstyle *st, int k) { int i = c && st ? st->par[k] : 0; return i && i <= c->npar ? &c->par[i - 1]->st : 0; }
 const char *wc_parte_txt(const struct wcss *c, const struct wstyle *st, int k) { int i = c && st ? st->par[k] : 0; return i && i <= c->npar ? c->par[i - 1]->txt : 0; }
+static void partes_fuentes(struct wcss *c) { for (int i = 0; i < c->npar; i++) font_resolve(c, &c->par[i]->st); }      /* SOMA_1038 */

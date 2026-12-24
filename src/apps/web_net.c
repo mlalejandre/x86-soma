@@ -41,7 +41,7 @@ static int soma151_is_cancelled(const volatile int *flag)
 /* ------------------------------ URL ------------------------------ */
 int wn_url_parse(const char *url, struct wn_url *u)
 {
-    memset(u, 0, sizeof *u);
+    memset(u, 0, __builtin_offsetof(struct wn_url, path)); u->path[0] = u->frag[0] = 0; u->has_host = 0;   /* SOMA_1038: no los 8 KB de la ruta */
     const char *p = url; while (wu_isspace(*p)) p++;
     const char *c = p; while (wu_isalnum(*c) || *c == '+' || *c == '-' || *c == '.') c++;
     if (*c == ':' && c > p) {

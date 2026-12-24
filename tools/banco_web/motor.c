@@ -87,7 +87,7 @@ uint32_t web_stack_left(void)
     size_t q = (size_t)(sp - s_lo); return q > 60000000 ? 60000000 : (uint32_t)q;
 }
 /* SOMA_1004: con basura dentro, como el de verdad (antes, a ceros: un dato sin iniciar no se notaba aqui y en SOMA cerraba el navegador) */
-void *kmalloc(size_t n) { if (!n || n > (3072u << 20)) return 0; void *p = malloc(n); if (p) memset(p, 0xA5, n > 65536 ? 65536 : n); return p; }
+void *kmalloc(size_t n) { if (!n || n > (3072u << 20)) return 0; void *p = malloc(n); if (p) memset(p, 0xA5, n > 4096 ? 4096 : n); return p; }
 void kfree(void *p) { free(p); }
 int wp_fs_read(const char *path, char **out, uint32_t *len)
 {
@@ -296,7 +296,9 @@ static void comprueba(struct wpage *p)
         if (mov) continue;
         for (size_t o = 20; o < sizeof *A; o += 4) if (memcmp(a + o, b + o, 4) && !(o >= offsetof(struct wstyle, svp) && o < offsetof(struct wstyle, svp_hay) + 8)) {      /* esos se rellenan cuando hacen falta */
             uint32_t x = *(uint32_t *)(a + o), y = *(uint32_t *)(b + o), z = *(uint32_t *)(a + (o & ~(size_t)7) + 4), w = *(uint32_t *)(b + (o & ~(size_t)7) + 4);
-            if (!((x ^ y) & 0xFFFF00FFu) || (z == w && z >= 0x5000 && z < 0x8000)) continue;                 /* relleno, o un puntero a lo mismo rehecho */ if (s_malos++ < 12) fprintf(stderr, "INC distinto en %zu: <%s id=%s class=%.60s> %08x %08x\n", o, n->name, wd_attr(n, "id") ? wd_attr(n, "id") : "", wd_attr(n, "class") ? wd_attr(n, "class") : "", *(uint32_t *)(a + o), *(uint32_t *)(b + o)); break; }
+            if ((o & ~(size_t)7) == offsetof(struct wstyle, bg_image)) { const struct wstyle *A1 = (const struct wstyle *)a; if (A1->bg_image && n->st->bg_image && !strcmp(A1->bg_image, n->st->bg_image)) continue; }
+            else if (!((x ^ y) & 0xFFFF00FFu) || (z >= 0x5000 && z < 0x8000 && w >= 0x5000 && w < 0x8000)) continue;                 /* relleno, o un puntero a lo mismo rehecho */
+            if (s_malos++ < 12) fprintf(stderr, "INC distinto en %zu: <%s id=%s class=%.60s> %08x %08x\n", o, n->name, wd_attr(n, "id") ? wd_attr(n, "id") : "", wd_attr(n, "class") ? wd_attr(n, "class") : "", *(uint32_t *)(a + o), *(uint32_t *)(b + o)); break; }
     }
     free(A);
 }

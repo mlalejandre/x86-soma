@@ -25,7 +25,7 @@ enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMA
 enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY, JC_INI, JC_FIN };   /* SOMA_1019: JC_INI y JC_FIN: start y end, que no dependen de *-reverse */
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
 
-struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; };
+struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; uint32_t nh; uint8_t tope; };      /* SOMA_1038: nh: wu_hash del nombre; tope: aqui empieza lo que heredan los hijos de alguien */
 
 #define GRID_MAX_TRACKS 12   /* SOMA_181 (antes 8) */
 #define GRID_MAX_ROWS 10
@@ -262,7 +262,7 @@ int64_t wc_seno(int64_t g); int64_t wc_atan2(int64_t y, int64_t x);   /* 1/1000 
 /* SOMA_972 (web_valida.inc): ValidityState */
 enum { WFV_FALTA = 1, WFV_TIPO = 2, WFV_PATRON = 4, WFV_LARGO = 8, WFV_CORTO = 16, WFV_POCO = 32, WFV_MUCHO = 64, WFV_PASO = 128, WFV_ENTRADA = 256, WFV_PROPIO = 512 };
 int wc_cambia_estado(struct wcss *c, int que, struct wnode *v, struct wnode *n); int wc_mira_valor(struct wcss *c);
-int wf_validez(const struct wnode *n); void wf_mensaje(const struct wdoc *d, const struct wnode *n, int v, struct wb *b); int wf_candidato(const struct wnode *n); int wf_deshabilitado(const struct wnode *n); int wf_numero(const struct wnode *n, const char *v, int64_t *r);
+int wf_validez(const struct wnode *n); void wf_mensaje(const struct wdoc *d, const struct wnode *n, int v, struct wb *b); int wf_candidato(const struct wnode *n); int wf_deshabilitado(const struct wnode *n); extern int (*wc_opcion)(const struct wnode *sel, const struct wnode *o); int wf_numero(const struct wnode *n, const char *v, int64_t *r);
 int wc_numero(const char **p, int32_t *mil);                         /* un numero en milesimas; 0 = no hay */
 int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);

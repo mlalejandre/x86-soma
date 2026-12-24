@@ -204,6 +204,10 @@ if not arg or arg[0] in "1036":                             # SOMA_1036_RECOLOCA
     for s in (3, 41, 123, 777):
         r = subprocess.run([str(MOTOR), B + "1036_recoloca.html?s=%d&n=160" % s, "-q", "-f", "hecho", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, BANCO_REPINTA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"REPINTA (\d+) veces sin recolocar y (\d+) solo un trozo, (\d+) mal", r); di("BIEN" in r and v and int(v[2]) > 60 and v[3] == "0", "recolocar solo un trozo, semilla %d" % s, r[-900:])
+if not arg or arg[0] in "1038":                             # SOMA_1038_DEPRISA: reglas de hermanos, clases y posiciones, y cambios del arbol, al azar: la pasada corta de estilos da lo mismo que la entera
+    for s in (2, 13, 47, 91):
+        r = subprocess.run([str(MOTOR), B + "1038_hermanos.html?s=%d&n=40" % s, "-q", "-f", "hecho", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, BANCO_INC="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+        v = re.search(r"cortas (\d+), elementos \d+, distintos (\d+);", r.stderr); di("BIEN" in r.stdout and v and int(v[1]) > 20 and v[2] == "0", "estilos de lo que cambia, semilla %d" % s, (r.stdout + r.stderr)[-900:])
 if not arg or arg[0] in "1037":                             # SOMA_1037_COMPLETA: requestFullscreen con un clic, tambien dentro de un marco
     r = motor("1037/completa.html", "-q", "-t", "400", "-c", "60 50", "-f", "window.UNO", "-c", "20 135", "-f", "window.DOS", "-e", "fin()")
     di("MAL" not in r and r.count("bien ") == 17 and "aviso v v\nbien ocupa" in r and "aviso f nada" in r, "pantalla completa", r)

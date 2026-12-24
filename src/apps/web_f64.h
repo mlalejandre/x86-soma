@@ -15,6 +15,12 @@ typedef uint64_t f64;
 f64 f64_from_i64(int64_t v);
 f64 f64_from_u64(uint64_t v);
 static inline f64 f64_from_i32(int32_t v) { return f64_from_i64(v); }
+/* SOMA_1038: donde hay SSE2 (el proceso del navegador), para quien hace las cuentas en el sitio sin llamar a nada. hw_n: el NaN, siempre el mismo */
+#if defined(SOMA_F64_HW) && defined(__SSE2__)
+#define F64_EN_SITIO 1
+static inline double hw_de(f64 a) { double d; __builtin_memcpy(&d, &a, 8); return d; }
+static inline f64 hw_n(double d) { f64 a; if (__builtin_expect(d != d, 0)) return F64_NAN; __builtin_memcpy(&a, &d, 8); return a; }
+#endif
 int32_t f64_to_i32(f64 a);       /* ToInt32 de JS (modulo 2^32) */
 uint32_t f64_to_u32(f64 a);
 int64_t f64_to_i64(f64 a);       /* trunca y satura; NaN -> 0 */

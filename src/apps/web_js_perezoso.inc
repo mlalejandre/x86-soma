@@ -29,7 +29,7 @@ static const char *pz_cierre(struct ps *p, int *lineas, int *args)
         if ((++v & 0xFFFF) == 0) wu_tick();
         if (idstart(ch) || ch == '\\') {
             int antes = punto; const char *s = c++; while (c < e && (idpart((uint8_t)*c) || *c == '\\')) c++;
-            uint32_t l = (uint32_t)(c - s); int kw = !punto && is_kw(s, l); ctl = 0; op = 1; blq = 1;
+            uint32_t l = (uint32_t)(c - s); int kw = !punto && l > 1 && l < 11 && is_kw(s, l); ctl = 0; op = 1; blq = 1;
             if (kw) {
                 op = (l == 4 && (s[0] == 't' || s[0] == 'n') && (wu_strneq(s, "this", 4) || wu_strneq(s, "true", 4) || wu_strneq(s, "null", 4))) || (l == 5 && (wu_strneq(s, "false", 5) || wu_strneq(s, "super", 5)));
                 ctl = (l == 2 && s[0] == 'i' && s[1] == 'f') || (l == 3 && wu_strneq(s, "for", 3)) || (l == 5 && wu_strneq(s, "while", 5)) || (l == 4 && wu_strneq(s, "with", 4));

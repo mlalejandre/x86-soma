@@ -53,6 +53,9 @@ static void touch(struct jrt *rt) { if (HOST(rt) && HOST(rt)->dirty) HOST(rt)->d
 static void touch_dom(struct jrt *rt) { if (HOST(rt) && HOST(rt)->dirty) HOST(rt)->dirty(HOST(rt)->ud, 2); }   /* SOMA_994: un cambio del arbol: web_html.c ya ha dicho cual */
 static void touch_on(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch_dom(rt); }
 static void touch_es(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch(rt); }   /* de otra cosa: valor, estado, seleccion */
+/* SOMA_1038: va a cambiar (o acaba de cambiar) el estado de un campo: se rehacen los estilos de quien dependa de el (:checked, :invalid...) y no los de toda la pagina.
+ * Marcar una casilla desde el script costaba en rtve.es 80 ms cada vez */
+static void estado_de(struct jrt *rt, struct wnode *n) { if (wd_cambio && n && (n->flags & WNF_INDOC)) wd_cambio(DOC(rt), n, 7, 0, 0, 0); }
 /* SOMA_980_MEMORIA: que envoltorios siguen haciendo falta. Un nodo cuelga de su arbol: si el script tiene cualquiera de sus nodos, los tiene todos (puede
  * llegar a ellos), con lo que les haya puesto. El arbol del documento, siempre. Los demas se sueltan: el nodo se queda sin envoltorio y wd_recicla lo libera. */
 static void env_mete(struct jrt *rt, jobj *o)
@@ -580,13 +583,18 @@ static const char *ctl_value(struct jrt *rt, struct wnode *n, jv *tmp)
     if (!v && is_checkable(n)) return "on";
     return v ? v : "";
 }
+static void elegidas_de(struct jrt *rt, struct wnode *sel, struct wnode **o, int c)      /* SOMA_1038: el <select> y sus opciones elegidas: antes y despues de cambiarlas */
+{
+    if (!(sel->flags & WNF_INDOC)) return;
+    estado_de(rt, sel); if (wd_attr(sel, "multiple")) { for (int i = 0; i < c; i++) if (op_elegida(sel, o[i])) estado_de(rt, o[i]); } else { int i = sel_index(sel); if (i >= 0 && i < c) estado_de(rt, o[i]); }
+}
 static void set_ctl_value(struct jrt *rt, struct wnode *n, jstr *s)
 {
     if (n->tag == WT_SELECT) {
-        struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); n->sel = -1;
+        struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); n->sel = -1;
         for (int i = 0; i < c; i++) op_elige(o[i], 0);
         for (int i = 0; i < c; i++) { jv v = opt_value(rt, o[i]); if (v.u.s->len == s->len && !memcmp(v.u.s->d, s->d, s->len)) { n->sel = i; op_elige(o[i], 1); break; } }
-        n->flags |= WNF_EDITED; touch(rt); return;
+        n->flags |= WNF_EDITED; elegidas_de(rt, n, o, c); touch_on(rt, n); return;
     }
     if (n->tag == WT_OPTION) { wd_set_attr(DOC(rt), n, "value", dupn(rt, s->d, s->len)); return; }
     if (n->value && wu_strlen(n->value) == s->len && !memcmp(n->value, s->d, s->len)) { n->flags |= WNF_EDITED; return; }   /* lo mismo que habia: el cursor no se mueve */
@@ -617,11 +625,12 @@ static void campo_sel_pon(struct jrt *rt, struct wnode *n, const char *v, int a,
     if (a > b) a = b;
     int x = de16(v, a), y = de16(v, b); n->sel = atras ? x : y; n->sel_anc = x == y ? 0 : (atras ? y : x) + 1; n->flags |= WNF_EDITED;
     if (!n->value && n->tag != WT_SELECT) wd_valor(DOC(rt), n, v, wu_strlen(v));
-    touch_es(rt, n);
+    estado_de(rt, n); touch_on(rt, n);
 }
 static void set_checked(struct jrt *rt, struct wnode *n, int on)
 {
-    if (on) n->flags |= WNF_CHECKED; else n->flags &= (uint16_t)~WNF_CHECKED;
+    if ((n->flags & WNF_EDITED) && ((n->flags & WNF_CHECKED) != 0) == (on != 0)) return;                  /* SOMA_1038: ya estaba asi */
+    estado_de(rt, n); if (on) n->flags |= WNF_CHECKED; else n->flags &= (uint16_t)~WNF_CHECKED;
     n->flags |= WNF_EDITED;
     const char *t = wd_attr(n, "type");
     if (on && t && wu_strieq(t, "radio")) {
@@ -629,10 +638,10 @@ static void set_checked(struct jrt *rt, struct wnode *n, int on)
         if (nm && *nm) {
             struct wnode *root = form_of(n); if (!root) root = DOC(rt)->root;
             struct wnode *ctl[512]; int c = 0; collect_controls(root, ctl, &c, 512);
-            for (int i = 0; i < c; i++) if (ctl[i] != n && ctl[i]->tag == WT_INPUT) { const char *t2 = wd_attr(ctl[i], "type"), *n2 = wd_attr(ctl[i], "name"); if (t2 && wu_strieq(t2, "radio") && n2 && wu_streq(n2, nm)) ctl[i]->flags &= (uint16_t)~WNF_CHECKED; }
+            for (int i = 0; i < c; i++) if (ctl[i] != n && ctl[i]->tag == WT_INPUT) { const char *t2 = wd_attr(ctl[i], "type"), *n2 = wd_attr(ctl[i], "name"); if (t2 && wu_strieq(t2, "radio") && n2 && wu_streq(n2, nm) && (ctl[i]->flags & WNF_CHECKED)) { estado_de(rt, ctl[i]); ctl[i]->flags &= (uint16_t)~WNF_CHECKED; } }
         }
     }
-    touch(rt);
+    touch_on(rt, n);
 }
 static void reset_form(struct jrt *rt, struct wnode *f)
 {
@@ -905,7 +914,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     struct wnode *n = tonode(rt, thisv); int set = argc > 0; jv a0 = ARG(0); struct dom *dm = DOM(rt);
     if (magic >= ATTR_BASE) return attr_prop(rt, n, &ATTRS[magic - ATTR_BASE], argc, args);
-    if (magic >= P_LINK0 && magic < P_LINK0 + 8) { if (set) { wd_set_attr(DOC(rt), n, "href", dupn(rt, js_tostr(rt, a0)->d, js_tostr(rt, a0)->len)); touch(rt); return jundef(); } return link_part(rt, n, magic - P_LINK0); }
+    if (magic >= P_LINK0 && magic < P_LINK0 + 8) { if (set) { wd_set_attr(DOC(rt), n, "href", dupn(rt, js_tostr(rt, a0)->d, js_tostr(rt, a0)->len)); touch_on(rt, n); return jundef(); } return link_part(rt, n, magic - P_LINK0); }
     switch (magic) {
     case P_NODETYPE: return jint(n == DOC(rt)->root ? 9 : is_frag(n) ? 11 : n->type);
     case P_NODENAME: if (n->type == WN_ELEM && !is_frag(n) && ((n->flags & WNF_XML) || svg_ns(n))) return S(rt, wd_nombre(n));
@@ -1028,16 +1037,16 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_DEFVALUE: { const char *v = wd_attr(n, "value"); if (n->tag == WT_TEXTAREA) return text_of(rt, n); return S(rt, v ? v : ""); }
     case P_CHECKED: if (set) { set_checked(rt, n, js_truthy(a0)); return jundef(); } if (n->flags & WNF_CHECKED) return jbool(1); return jbool(!(n->flags & WNF_EDITED) && wd_attr(n, "checked") != 0 && 0);
     case P_DEFCHECKED: return jbool(wd_attr(n, "checked") != 0);
-    case P_INDETERMINATE: if (set) { n->f2 = (uint16_t)(js_truthy(a0) ? n->f2 | F2_MEDIAS : n->f2 & ~F2_MEDIAS); touch_es(rt, n); return jundef(); } return jbool((n->f2 & F2_MEDIAS) != 0);
+    case P_INDETERMINATE: if (set) { if (js_truthy(a0) != ((n->f2 & F2_MEDIAS) != 0)) { estado_de(rt, n); n->f2 ^= F2_MEDIAS; touch_on(rt, n); } return jundef(); } return jbool((n->f2 & F2_MEDIAS) != 0);
     case P_SELECTED: {
         if (n->tag != WT_OPTION) return jbool(0);
         struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent;
         struct wnode *o[1024]; int c = 0, idx = -1; if (sel) { opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) idx = i; }
-        if (sel && wd_attr(sel, "multiple")) { if (set) { op_elige(n, js_truthy(a0)); touch(rt); return jundef(); } return jbool(op_elegida(sel, n)); }
-        if (set) { if (sel && idx >= 0 && js_truthy(a0)) { sel->sel = idx; sel->flags |= WNF_EDITED; } else if (!sel) { if (js_truthy(a0)) wd_set_attr(DOC(rt), n, "selected", ""); else wd_del_attr(n, "selected"); } touch(rt); return jundef(); }
+        if (sel && wd_attr(sel, "multiple")) { if (set) { elegidas_de(rt, sel, o, c); op_elige(n, js_truthy(a0)); elegidas_de(rt, sel, o, c); touch_on(rt, sel); return jundef(); } return jbool(op_elegida(sel, n)); }
+        if (set) { if (sel && idx >= 0 && js_truthy(a0)) { elegidas_de(rt, sel, o, c); sel->sel = idx; sel->flags |= WNF_EDITED; elegidas_de(rt, sel, o, c); } else if (!sel) { if (js_truthy(a0)) wd_set_attr(DOC(rt), n, "selected", ""); else wd_del_attr(n, "selected"); } touch_on(rt, sel ? sel : n); return jundef(); }
         return jbool(sel ? sel_index(sel) == idx : wd_attr(n, "selected") != 0);
     }
-    case P_SELINDEX: if (set) { n->sel = (int32_t)f64_to_i64(js_tonum(rt, a0)); if (wd_attr(n, "multiple")) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); for (int i = 0; i < c; i++) op_elige(o[i], i == n->sel); } n->flags |= WNF_EDITED; touch(rt); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
+    case P_SELINDEX: if (set) { int32_t nu = (int32_t)f64_to_i64(js_tonum(rt, a0)); struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); n->sel = nu; if (wd_attr(n, "multiple")) for (int i = 0; i < c; i++) op_elige(o[i], i == n->sel); n->flags |= WNF_EDITED; elegidas_de(rt, n, o, c); touch_on(rt, n); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
     case P_INDEX: { struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent; if (!sel) return jint(0); struct wnode *o[1024]; int c = 0; opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) return jint(i); return jint(0); }
     case P_OPTIONS: return lista_viva(rt, n, HK_L_OPCIONES, 0, "\377\376lo"); case P_SELECTEDOPTIONS: return lista_viva(rt, n, HK_L_ELEGIDAS, 0, "\377\376le");
     case P_FORM: return W(rt, form_of(n));
@@ -1179,7 +1188,7 @@ static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name,
     if (wu_streq(name, "checked") && !(n->flags & WNF_EDITED)) { if (on) n->flags |= WNF_CHECKED; else n->flags &= (uint16_t)~WNF_CHECKED; }
     else if (wu_streq(name, "disabled")) { if (on) n->flags |= WNF_DISABLED; else n->flags &= (uint16_t)~WNF_DISABLED; }
     else if (wu_streq(name, "value") && !(n->flags & WNF_EDITED)) wd_valor(DOC(rt), n, 0, 0);
-    if (wu_streq(name, "checked") || wu_streq(name, "disabled") || wu_streq(name, "value")) touch_es(rt, n); else touch_on(rt, n);
+    touch_on(rt, n);                                                      /* SOMA_1038: wd_set_attr ya ha dicho cual y a quien le importa */
     if (n->tag == WT_DETAILS && wu_streq(name, "open")) { jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376alterna")); if (js_is_callable(f)) { jv v[2] = { W(rt, n), jbool(on) }; js_call(rt, f, jundef(), v, 2); } }   /* SOMA_972: suceso toggle y grupos con name */
 }
 static void clear_js(struct wnode *n) { n->js = 0; for (struct wnode *c = n->first; c; c = c->next) clear_js(c); }

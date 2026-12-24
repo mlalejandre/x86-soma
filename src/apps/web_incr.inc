@@ -15,11 +15,18 @@ static uint32_t inc_otros(const struct wcss *c);
 static struct wambr *amb_en(const struct wcss *c, const struct wnode *raiz);
 struct wies { const struct wsimple *s; uint8_t donde; };                 /* una parte con :hover, :focus, :checked... y a quien llega */
 #define IE_N 1200
+#define IS_N 96
+/* SOMA_1038: lo que depende de los hermanos. r: a quien le puede cambiar; q: el hermano de antes que hace falta (0: es por la posicion). cual: 1 solo el siguiente, 2 todos los
+ * siguientes, 4 solo el anterior, 8 todos los anteriores. abajo: r no es lo elegido, sino uno de los de arriba */
+struct whrm { const struct wsimple *q, *r; uint8_t cual, abajo; };
+#define IG_N 700
 struct wincr {
     struct wies es[IE_N]; int nes; uint8_t es_todo;
     struct whas hs[IH_N]; int nhs; struct wihp pen[IP_N]; int npen; uint16_t tab[IP_N * 2]; uint32_t obra;
     uint32_t desc[IB_W], herm[IB_W], has[IB_W];                          /* nombres de los que depende lo de dentro, los hermanos siguientes y un :has() */
     uint8_t hay_herm, prim, ult, ultn, vacio, hay_has, has_raro;
+    struct wisuj { uint32_t h; int nr, n; const struct wsimple *q[IS_N]; } suj[8]; int isuj;
+    struct whrm hrm[IG_N]; int nhrm; uint8_t hrm_todo;      /* SOMA_1038: un nombre y a que elementos llega desde un antepasado (n < 0: a cualquiera) */
 };
 static void ib_pon(uint32_t *b, char k, const char *s) { if (!s) return; uint32_t h = (wu_hash(s, wu_strlen(s)) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) * 2654435761u; h >>= 20; b[h >> 5] |= 1u << (h & 31); }
 static int ib_hay(const uint32_t *b, char k, const char *s, uint32_t n) { uint32_t h = (wu_hash(s, n) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) * 2654435761u; h >>= 20; return b[h >> 5] >> (h & 31) & 1; }
@@ -77,12 +84,50 @@ static void inc_sel(struct wincr *I, const struct wsel *s, int donde, int prof)
         if (k && donde == 2 && d == 1) inc_parte(I, &s->parts[k], 2, prof);     /* :is(.a .b) + x: .a tambien llega a los hermanos */
     }
 }
+static void hrm_pon(struct wincr *I, const struct wsimple *q, const struct wsimple *r, int cual, int abajo)
+{
+    for (int i = I->nhrm - 1, k = 0; i >= 0 && k < 6; i--, k++) if (I->hrm[i].q == q && I->hrm[i].r == r) { I->hrm[i].cual |= (uint8_t)cual; return; }
+    if (I->nhrm >= IG_N) { I->hrm_todo = 1; return; }
+    I->hrm[I->nhrm].q = q; I->hrm[I->nhrm].r = r; I->hrm[I->nhrm].cual = (uint8_t)cual; I->hrm[I->nhrm++].abajo = (uint8_t)abajo;
+}
+static int hrm_posicion(const struct wsimple *q)                         /* de que posicion depende */
+{
+    uint32_t p = q->pseudo; int d = 0;
+    if (p & (PF_FIRST | PF_ONLY)) d |= 1;
+    if (p & (PF_LAST | PF_ONLY)) d |= 4;
+    if (p & (PF_FIRST_T | PF_LAST_T | PF_ONLY_T | PF_NTH) || q->nth_kind || q->nth_de) d |= 2 | 8;
+    return d;
+}
+static int hrm_dentro(const struct wsimple *q, int prof)                 /* :is(a + b), :not(:first-child)... */
+{
+    int d = 0; if (prof > 5) return 15;
+    for (const struct wlist *l = q->lists; l; l = l->next) if (l->mode < 3 || l->mode == 7) for (int i = 0; i < l->count; i++) for (int j = 0; l->hsel[i] && j < l->hsel[i]->n; j++) {
+        const struct wsimple *s = &l->hsel[i]->parts[j]; if (j ? hrm_posicion(s) || hrm_dentro(s, prof + 1) : 0) d |= 15;
+        if (j && (l->hsel[i]->parts[j - 1].comb == '+' || l->hsel[i]->parts[j - 1].comb == '~')) d |= 15;
+        if (!j) d |= hrm_posicion(s) | hrm_dentro(s, prof + 1);
+    }
+    if (q->arg) for (int j = 0; j < q->arg->n; j++) if (j || hrm_posicion(&q->arg->parts[j]) || hrm_dentro(&q->arg->parts[j], prof + 1)) d |= 15;
+    return d;
+}
+static void hrm_apunta(struct wincr *I, const struct wsel *s)
+{
+    for (int k = 0; k < s->n; k++) {
+        const struct wsimple *p = &s->parts[k]; int de_h = k && (s->parts[k - 1].comb == '+' || s->parts[k - 1].comb == '~'), pos = hrm_posicion(p) | hrm_dentro(p, 0);
+        if (p->esp && (pos || de_h)) { I->hrm_todo = 1; return; }
+        if (pos) hrm_pon(I, 0, p, pos, k > 0);
+        if (pos && de_h) hrm_pon(I, 0, &s->parts[k - 1], 15, k > 1);     /* a:first-child + b: tambien le puede cambiar a b */
+        if (!de_h) continue;
+        const int otro = k > 1 && (s->parts[k - 2].comb == '+' || s->parts[k - 2].comb == '~');
+        hrm_pon(I, p, &s->parts[k - 1], s->parts[k - 1].comb == '+' ? 1 : 2, k > 1);
+        if (otro) for (int j = k - 2; j >= 0; j--) { hrm_pon(I, p, &s->parts[j], 2, j > 0); if (!j || !(s->parts[j - 1].comb == '+' || s->parts[j - 1].comb == '~')) break; }      /* a + b + c: a tambien cuenta para c */
+    }
+}
 static void inc_prepara(struct wcss *c)
 {
     if (!c->inc) c->inc = (struct wincr *)kmalloc(sizeof *c->inc);
     if (!c->inc) return;
     memset(c->inc, 0, sizeof *c->inc);
-    for (int i = 0; i < c->nrules; i++) if (c->rules[i]->sel) inc_sel(c->inc, c->rules[i]->sel, 0, 0);
+    for (int i = 0; i < c->nrules; i++) if (c->rules[i]->sel) { inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); }
 }
 static void im(struct wnode *n, int sub) { if (n && n->type == WN_ELEM) n->f2 |= sub ? F2_E_SUB : F2_E_YO; }
 static void im_sigue(struct wnode *n) { for (struct wnode *q = n->next; q; q = q->next) im(q, 1); }
@@ -104,6 +149,31 @@ static void has_apunta(struct wcss *c, struct wincr *I, int h, struct wnode *n)
     if (I->npen >= IP_N) { c->inc_todo = 14; return; }
     I->pen[I->npen].n = n; I->pen[I->npen].h = (uint16_t)h; I->pen[I->npen].antes = (uint8_t)has_da(&I->hs[h], n); I->tab[x] = (uint16_t)++I->npen;
 }
+/* SOMA_1038: n acaba de entrar o va a salir. Antes se rehacian enteros todos sus hermanos: un <script> metido al principio de <body> era la pagina entera */
+static int parte_nombra(const struct wsimple *q, char k, const char *s, uint32_t l, int dentro, int prof);
+static void hrm_marca(struct wnode *n, const struct whrm **E, int ne, int atras)
+{
+    int cerca = 1, gasto = 0;
+    for (struct wnode *f = atras ? n->prev : n->next; f; f = atras ? f->prev : f->next) {
+        if (f->type != WN_ELEM) continue;
+        if (!(f->f2 & F2_E_SUB)) { if ((gasto += ne) > 6000) im(f, 1); else for (int i = 0; i < ne; i++) if ((E[i]->cual & (atras ? (cerca ? 12 : 8) : (cerca ? 3 : 2))) && has_puede(E[i]->r, f)) { im(f, E[i]->abajo); if (E[i]->abajo) break; } }
+        cerca = 0;
+    }
+}
+static void hermanos(struct wcss *c, struct wnode *n)
+{
+    const struct wincr *I = c->inc; if (I->hrm_todo) { im_sigue(n); for (struct wnode *q = n->prev; q; q = q->prev) im(q, 1); return; }
+    const struct whrm *E[IG_N]; int ne = 0; cbloom_new_gen152();
+    struct wnode *a = n->prev; while (a && a->type != WN_ELEM) a = a->prev;
+    for (int i = 0; i < I->nhrm; i++) { const struct whrm *h = &I->hrm[i]; if (!h->q || has_puede(h->q, n) || (a && has_puede(h->q, a))) E[ne++] = h; }
+    if (ne) { hrm_marca(n, E, ne, 0); hrm_marca(n, E, ne, 1); }
+}
+static void hermanos_nombre(struct wcss *c, struct wnode *n, char k, const char *s, uint32_t l)      /* n gana o pierde un nombre: a quien, de los que van detras */
+{
+    const struct wincr *I = c->inc; if (I->hrm_todo) { im_sigue(n); return; }
+    const struct whrm *E[IG_N]; int ne = 0; for (int i = 0; i < I->nhrm; i++) { const struct whrm *h = &I->hrm[i]; if (h->q ? parte_nombra(h->q, k, s, l, 1, 0) != 0 : h->cual == 15) E[ne++] = h; }
+    cbloom_new_gen152(); if (ne) hrm_marca(n, E, ne, 0);
+}
 /* un cambio en lo que hay en n (o en n) que tiene que ver con los nombres b: que :has() puede cambiar? Se apunta lo que daban */
 static void has_mira(struct wcss *c, struct wnode *n, const uint32_t *b, int raro)
 {
@@ -124,11 +194,51 @@ static void has_acaba(struct wcss *c)
     }
     I->npen = 0; I->obra = 0; memset(I->tab, 0, sizeof I->tab);
 }
+/* SOMA_1038: al poner una clase en <body> (o en cualquiera con mucho dentro) se rehacian los estilos de todo lo que cuelga de el. Ahora solo los de quien puede ser lo elegido
+ * por alguna regla que nombra esa clase mas arriba: ".oscuro .boton a" solo mira los <a>. -1: no se sabe acotar */
+static const char *s_at0, *s_at1;                                         /* con '[', lo que valia el atributo y lo que vale */
+static int parte_nombra(const struct wsimple *q, char k, const char *s, uint32_t l, int dentro, int prof)
+{
+    if (prof > 6) return -1;
+    if (dentro) {
+        if (k == '#' && q->id && wu_strneq(q->id, s, l) && !q->id[l]) return 1;
+        if (k == '.') for (int i = 0; i < q->ncls; i++) if (wu_strneq(q->cls[i], s, l) && !q->cls[i][l]) return 1;
+        if (k == '[') for (int i = 0; i < q->nattr; i++) if (wu_strneq(q->at[i].n, s, l) && !q->at[i].n[l] && attr_da(&q->at[i], s_at0) != attr_da(&q->at[i], s_at1)) return 1;      /* [class*="x"] que daba lo mismo antes: nada */
+    }
+    for (const struct wlist *x = q->lists; x; x = x->next) for (int i = 0; i < x->count; i++) for (int j = 0; x->hsel[i] && j < x->hsel[i]->n; j++) { int v = parte_nombra(&x->hsel[i]->parts[j], k, s, l, 1, prof + 1); if (v) return x->mode == 7 ? -1 : v; }
+    const struct wsel *o[2] = { q->arg, q->nth_de }; for (int i = 0; i < 2; i++) for (int j = 0; o[i] && j < o[i]->n; j++) if (parte_nombra(&o[i]->parts[j], k, s, l, 1, prof + 1)) return -1;
+    return 0;
+}
+static const struct wisuj *sujetos(struct wcss *c, char k, const char *s, uint32_t l)
+{
+    struct wincr *I = c->inc; uint32_t h = (wu_hash(s, l) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) | 1u;
+    if (k == '[') h = 0;                                                  /* depende de los valores: no se guarda */
+    else for (int i = 0; i < 8; i++) if (I->suj[i].h == h && I->suj[i].nr == c->nrules) return &I->suj[i];
+    struct wisuj *J = &I->suj[I->isuj++ & 7]; J->h = h; J->nr = c->nrules; J->n = 0;
+    for (int i = 0; i < c->nrules; i++) {
+        const struct wsel *x = c->rules[i]->sel; if (!x) continue;
+        int v = 0; for (int j = 0; j < x->n && !v; j++) v = parte_nombra(&x->parts[j], k, s, l, j > 0, 0);
+        if (!v) continue;
+        const struct wsimple *q = sel_clave(x, 0); int raro = v < 0 || J->n >= IS_N || !(q->id || q->ncls || q->tag || q->name); for (int j = 0; j < x->n; j++) if (x->parts[j].esp) raro = 1;
+        if (raro) { J->n = -1; return J; }
+        J->q[J->n++] = q;
+    }
+    return J;
+}
+static void im_dentro(struct wcss *c, struct wnode *n, char k, const char *s, uint32_t l)
+{
+    int cuantos = 0; if (!n->shadow) for (struct wnode *q = n->first; q && cuantos < 150; q = wd_walk_next(q, n)) cuantos++;
+    if (cuantos < 150) { im(n, 1); return; }                             /* poco: no merece la pena mirar las reglas */
+    const struct wisuj *J = sujetos(c, k, s, l); if (J->n < 0) { im(n, 1); return; }
+    im(n, 0); if (!J->n) return;
+    cbloom_new_gen152();
+    for (struct wnode *q = n->first; q; q = wd_walk_next(q, n)) if (q->type == WN_ELEM && !(q->f2 & (F2_E_YO | F2_E_SUB))) for (int i = 0; i < J->n; i++) if (has_puede(J->q[i], q)) { im(q, 0); break; }
+}
 static void im_nombre(struct wcss *c, struct wnode *n, char k, const char *s, uint32_t l)
 {
     const struct wincr *I = c->inc; if (!l) return;
-    if (ib_hay(I->desc, k, s, l)) im(n, 1);
-    if (I->hay_herm && ib_hay(I->herm, k, s, l)) im_sigue(n);
+    if (ib_hay(I->desc, k, s, l)) im_dentro(c, n, k, s, l);
+    if (I->hay_herm && ib_hay(I->herm, k, s, l)) hermanos_nombre(c, n, k, s, l);
     if (I->nhs) { uint32_t b[4] = { 0, 0, 0, 0 }, h = h7(k, s, l); b[h >> 5] |= 1u << (h & 31); has_mira(c, n, b, 0); }
 }
 static int palabra_en(const char *v, const char *s, uint32_t l)
@@ -171,8 +281,15 @@ void wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que)
     uint32_t pf = que == 0 ? PF_HOVER : que == 2 ? PF_FOCUS : 0, es = que == 2 ? PS_FOCO_D | PS_FOCO_V : que == 1 ? PS_ACTIVE : 0;
     for (int k = 0; k < 2; k++) for (struct wnode *a = k ? n : v, *o = k ? v : n; a; a = a->parent) { struct wnode *q = o; while (q && q != a) q = q->parent; if (q && a != v && a != n) break; wc_estado(c, a, pf, es); }
 }
-/* ha llegado una fuente: solo a quien usa alguna de las de la pagina */
-void wc_inc_fuentes(struct wcss *c) { if (c) memset(c->fcache, 0, sizeof c->fcache); if (c && c->inc_listo) for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && (n->st->wfam || n->st->pse[0] || n->st->pse[1])) im(n, 0); }
+/* ha llegado una fuente. SOMA_1038: lo unico que cambia en los estilos es con que cara se escribe: se busca otra vez y ya esta (antes se rehacian enteros los de casi toda la pagina, por cada fuente) */
+static void partes_fuentes(struct wcss *c);
+void wc_inc_fuentes(struct wcss *c)
+{
+    if (!c) return;
+    memset(c->fcache, 0, sizeof c->fcache); if (!c->inc_listo) return;
+    for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) { font_resolve(c, n->st); for (int k = 0; k < 2; k++) if (n->st->pse[k] && n->st->pse[k]->st) font_resolve(c, n->st->pse[k]->st); }
+    partes_fuentes(c);
+}
 /* ---- hojas nuevas: si lo de antes sigue igual y solo hay reglas de mas, basta con los elementos a los que tocan */
 static int inc_solo_mas(struct wcss *c)
 {
@@ -237,7 +354,7 @@ void wc_cambio(struct wcss *c, struct wnode *n, int que, const char *nom, const 
         if (wu_streq(nom, "slot") || wu_streq(nom, "part") || wu_streq(nom, "exportparts")) im(n, 1);
         if (n->tag == 0 && wu_streq(nom, "name")) im_metidos(n);
         im(n, n->shadow != 0 || ((n->tag == WT_TABLE || n->tag == WT_BODY) && !wu_streq(nom, "style") && !wu_streq(nom, "class")) || wu_streq(nom, "dir") || wu_streq(nom, "lang") || wu_streq(nom, "inert"));
-        im_nombre(c, n, '[', nom, wu_strlen(nom));
+        s_at0 = v0; s_at1 = v1; im_nombre(c, n, '[', nom, wu_strlen(nom));
         if (wu_streq(nom, "class")) { im_clases(c, n, v0, v1); im_clases(c, n, v1, v0); }
         else if (wu_streq(nom, "id")) { if (v0) im_nombre(c, n, '#', v0, wu_strlen(v0)); if (v1) im_nombre(c, n, '#', v1, wu_strlen(v1)); }
         else if (attr_de_estado(nom)) { if (n->tag == WT_FIELDSET || n->tag == WT_SELECT || n->tag == WT_OPTGROUP || n->tag == WT_DETAILS) im(n, 1); wc_estado(c, n, PF_ESTADO, ~0u); if (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT || n->tag == WT_OPTION || n->tag == WT_BUTTON) for (struct wnode *q = p; q && q->type == WN_ELEM; q = q->parent) if (q->tag == WT_FORM || q->tag == WT_SELECT || q->tag == WT_FIELDSET) wc_estado(c, q, 0, ~0u); }
@@ -249,10 +366,9 @@ void wc_cambio(struct wcss *c, struct wnode *n, int que, const char *nom, const 
     if (I->has_raro) { c->inc_todo = 11; return; }
     if (I->nhs && que == 3) { uint32_t b[4] = { 0, 0, 0, 0 }; int q = 0; has_filtro(n, b, &q); has_mira(c, n, b, 1); }
     if (n->type != WN_ELEM) return;
-    { int q = 0; if (raiz_sombra(n) && dentro_hay(c, n, 2, &q)) im_metidos(n); q = 0; if (que == 3 && c->usa_cnt && dentro_hay(c, n, 1, &q)) { c->inc_todo = 12; return; } }
+    { int q = 0; if (raiz_sombra(n) && dentro_hay(c, n, 2, &q)) im_metidos(n); }
     if (que == 2) im(n, 1);
-    if (I->prim || I->hay_herm) im_sigue(n);
-    if (I->ult || I->ultn) for (struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM) { im(q, 1); if (!I->ultn) break; }
+    if (I->prim || I->hay_herm || I->ult || I->ultn) hermanos(c, n);
 }
 void wc_inc_no(struct wcss *c) { if (c) c->inc_todo = 13; }                /* la siguiente, entera */
 void wc_inc_marca(struct wnode *n, int sub) { im(n, sub); }

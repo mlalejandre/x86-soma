@@ -12,7 +12,8 @@
 struct mtx { const char *s, *e, *p; int prev_t; char prev_c; const char *prev_a, *prev_b; int err; };
 struct mtok { int t; const char *a, *b; int nl; };   /* t: 'i' identificador, 's' cadena, 'n' numero, 'p' signo, 't' plantilla, 'r' regex, 0 fin */
 
-static int m_idc(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$' || c >= 0x80 || c == '\\'; }
+static const uint8_t M_ID[256] = { ['a' ... 'z'] = 1, ['A' ... 'Z'] = 1, ['0' ... '9'] = 1, ['_'] = 1, ['$'] = 1, ['\\'] = 1, [0x80 ... 0xFF] = 1 };      /* SOMA_1038: por tabla: se pasa por cada letra de cada modulo */
+static inline int m_idc(int c) { return M_ID[(uint8_t)c]; }
 static int m_iskw_re(const char *a, const char *b)   /* palabras tras las que '/' empieza una regex */
 {
     static const char *const K[] = { "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "instanceof", "yield", "await", 0 };

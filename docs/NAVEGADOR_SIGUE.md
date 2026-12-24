@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 23 de diciembre de 2026, tras los parches 959 a 1019. Para continuar, pega el mensaje de
+Estado a 24 de diciembre de 2026, tras los parches 959 a 1038. Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -16,15 +16,15 @@ Lo que quiero ahora: sigue con el navegador por docs/NAVEGADOR_SIGUE.md, por don
 - **Comparadas con Chrome y sin diferencias grandes:** El Mundo, Marca, Expansión, RTVE, MSN, Correos, Renfe, AEMET, Booking,
   Pinterest, Wikipedia, IKEA, y las pantallas de entrada de Instagram, Facebook, Threads, X, LinkedIn, Spotify y Netflix.
 - **YouTube:** la portada carga y arranca en unos 0,75 s en el banco.
+- **Vídeo:** mandos propios, varias calidades (MediaSource), y pantalla completa (1032 y 1037).
 - **Por dentro:** HTTP/2, TLS 1.3 con cifrado por hardware y TLS 1.2 para quien no tenga más, módulos, WebAssembly, workers,
   WebSocket, canvas 2D, tipos de letra de la web, descargas, animaciones.
 
 ## Qué falta, por orden de provecho
 
-1. **Recolocar solo lo que cambia.** Hoy cualquier cambio recoloca la página entera: en una de Wikipedia de casi 100.000 puntos de
-   alto son unos 60 ms. Es lo que más se nota al usar webs largas. Entrada: `relayout_x` en `web_page.c`, `lay_blocks` en
-   `web_layout.c`. La parte de los estilos ya es incremental (`web_incr.inc`).
-2. **Listas grandes de React**: repintarlas cuesta 4 o 5 veces más que en Chrome. Medir con `tools/banco_web/perfil.py`.
+1. **Pintar solo lo que cambia.** Recolocar ya va por trozos (1036) y los estilos también (994 y 1038), pero un cambio repinta las tiras
+   enteras que toca. Entrada: `wl_retocada` en `web_repinta.inc` y las tiras del compositor (1033).
+2. **JavaScript**: es lo que manda en las webs pesadas, aunque el 1038 lo bajó entre un 24 y un 30 %. Medir con `tools/banco_web/perfil.py`.
 3. **Medidas con fracciones.** La colocación trabaja en puntos enteros y Chrome en fracciones: textos y columnas bailan un punto.
 4. **TikTok**: la barra lateral se queda a medias (`a.init is not a function`).
 5. **Zalando** responde que el navegador no es compatible: lo decide su servidor por el nombre. Falta decidir si se cambia el nombre.

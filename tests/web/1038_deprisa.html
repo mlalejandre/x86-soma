@@ -1,0 +1,67 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>1038</title>
+<!-- SOMA_1038_DEPRISA: los atajos del interprete (recuerdos de donde esta cada propiedad, objetos con la misma forma, llamadas cortas) no cambian lo que da el programa,
+     y marcar un campo desde el script solo rehace los estilos de quien depende de el (el banco compara cada pasada corta con la entera) --><!-- espera 400 -->
+<style>
+:root{--a:1px;--b:var(--a)}.v1{--a:2px}.v2{--c:3px}.v3{--a:4px;--c:5px}.vv{width:calc(var(--a)*10);height:calc(var(--c,7px)*2)}
+input:checked+b{color:rgb(1,2,3)}input:checked~i{font-size:20px}.caja:has(input:checked){border:3px solid red}option:checked{color:rgb(9,9,9)}select:has(option[value="3"]:checked)+u{letter-spacing:4px}
+input:indeterminate+b{color:rgb(4,5,6)}input:invalid{outline:2px solid red}form:has(:invalid){padding:9px}input:disabled+b{text-transform:uppercase}fieldset:disabled b{font-weight:400}input:placeholder-shown+b{width:33px}
+a[href*="otra"]{color:rgb(7,7,7)}
+</style></head><body>
+<div class=v1><div class=v2><p class=vv id=p1></p><div class=v3><p class=vv id=p2></p></div></div></div><p class=vv id=p3></p>
+<form id=f><div class=caja><input type=checkbox id=c1><b>b</b><i>i</i></div><div class=caja><input type=radio name=r id=r1><b>b</b><input type=radio name=r id=r2><b>b</b><i>i</i></div>
+<select id=s1><option value=1>1<option value=2>2<option value=3>3</select><u>u</u><select id=s2 multiple><option value=1>1<option value=2>2<option value=3>3</select><u>u</u>
+<fieldset id=fs><input id=t1 required placeholder=x><b>b</b><input id=t2 type=email><b>b</b></fieldset></form><a id=a1 href=/una>a</a>
+<script>
+var P = [], N = 0; function di(ok, q, d) { N++; if (!ok) P.push(q + (d === undefined ? '' : ' (' + d + ')')) } function es(a, b, q) { di(Object.is(a, b), q, String(a) + ' y no ' + String(b)) }
+var $ = i => document.getElementById(i), cs = (e, p) => getComputedStyle(e)[p];
+/* ---- un "?." cortado dentro de los argumentos no corta la cadena de fuera */
+var x = null, c = []; Object.keys(x?.y || { a: 1, b: 2 }).forEach(k => c.push(k)); es(c.join(), 'a,b', '?. en argumentos');
+es(String(x?.y).length, 9, 'nativa con ?.'); es([x?.y].concat(1).length, 2, 'lista con ?.'); es(({ f(a) { return { w: 5 } } }).f(x?.q).w, 5, 'metodo con ?.'); es(x?.a.b.c, undefined, 'cadena cortada'); es(x?.a(1).b[2], undefined, 'cadena cortada con llamada');
+es(x?.f?.(1)[2], undefined, 'doble'); es((() => { try { return (x?.a).b } catch (e) { return e.name } })(), 'TypeError', 'con parentesis no se corta'); es(Array.from(x?.l ?? [1, 2]).map(v => v * 2).join(), '2,4', 'Array.from(?.).map');
+var oo = { g: { h(a) { return this === oo.g && a } } }; es(oo?.g.h(x?.z ?? 4), 4, 'this con ?.'); es(oo.g?.h(3), 3, 'this con ?. 2'); es(delete oo?.g.nada, true, 'delete con ?.');
+/* ---- a["nombre"] */
+var o = { a: 1 }; o["a"]++; o["b"] = o["a"] + 1; es(JSON.stringify(o), '{"a":2,"b":3}', 'corchetes'); var li = [5, 6]; es(li["length"], 2, 'length'); es(li["0"], 5, 'indice en texto'); li["1"] = 9; es(li[1], 9, 'indice en texto al poner'); li["length"] = 1; es(li.length, 1, 'length al poner');
+class K { #x = 7; m(q) { return q["#x"] } n() { return this.#x } } var k = new K; k["#x"] = 1; es(k.m(k), 1, '"#x" no es el privado'); es(k.n(), 7, 'el privado, igual'); es("abc"["length"], 3, 'texto'); es({ "": 4 }[""], 4, 'sin nombre'); es({ "-1": 4 }["-1"], 4, 'numero en texto');
+/* ---- el sitio de una propiedad, recordado: con formas distintas, borrando, con get y set, en el prototipo, de solo lectura */
+function lee(q) { return q.p } function pon(q, v) { q.p = v; return q.p }
+var A = { p: 1 }, B = { z: 0, p: 2 }, C = Object.create({ p: 3 }), D = {}, E = { get p() { return 5 } }, G = Object.freeze({ p: 6 }), H = { p: 7 }; for (var i = 0; i < 300; i++) H['k' + i] = i; function F() { } F.p = 8; class Q { get p() { return 9 } } class R extends Q { } class S { } S.prototype.p = 10; class T extends S { }
+var V = [A, B, C, D, E, G, H, F, new Q, new R, new S, new T, [], 'abc', 5], W = '1,2,3,,5,6,7,8,9,9,10,10,,,'; for (i = 0; i < 4; i++) es(V.map(lee).join(), W, 'leer ' + i); Array.prototype.p = 'l'; es(lee([]), 'l', 'en Array.prototype'); [].p; delete Array.prototype.p; es(lee([]), undefined, 'quitada de Array.prototype');
+for (i = 0; i < 3; i++) es([A, B, C, D, E, G, H, F, new Q, new T].map((q, j) => pon(q, j + i)).join(), [i, 1 + i, 2 + i, 3 + i, 5, 6, 6 + i, 7 + i, 9, 9 + i].join(), 'poner ' + i);
+delete H.k0; delete H.p; es(lee(H), undefined, 'borrada'); H.p = 1; es(lee(H), 1, 'puesta otra vez'); Object.defineProperty(H, 'p', { get() { return 'g' }, configurable: true }); es(lee(H), 'g', 'ahora con get'); Object.defineProperty(H, 'p', { value: 3, writable: false }); pon(H, 4); es(lee(H), 3, 'solo lectura');
+var f1 = () => 1, f2 = function dos() { }; es([f1, f2].map(q => q.name).join(), 'f1,dos', 'name'); es(f2.prototype.constructor, f2, 'prototype'); es([f1, f2].map(q => q.call === Function.prototype.call).join(), 'true,true', 'call'); es(f1.prototype, undefined, 'flecha sin prototype');
+/* ---- this.x = v: la misma forma, salvo que en medio aparezca un set o deje de poderse */
+function Pu(a, b) { this.a = a; this.b = b; this.c = a + b } for (var s = 0, i = 0; i < 50; i++) { var q = new Pu(i, 2 * i); s += q.a + q.b + q.c } es(s, 7350, 'constructor'); es(Object.keys(q).join(), 'a,b,c', 'orden');
+var visto = 0; Object.defineProperty(Pu.prototype, 'b', { set(v) { visto = v }, get() { return -1 }, configurable: true }); q = new Pu(1, 5); es(visto + '|' + Object.keys(q).join() + '|' + q.b, '5|a,c|-1', 'un set nuevo en el prototipo'); delete Pu.prototype.b; q = new Pu(1, 5); es(q.b, 5, 'y sin el');
+function pn(z) { z.n = 1; return z } pn({}); pn({}); es(Object.keys(pn(Object.preventExtensions({}))).length, 0, 'sin ampliar'); es(Object.keys(pn(Object.freeze({}))).length, 0, 'congelado'); var pr = new Proxy({}, { set(t, k, v) { t[k] = v * 2; return true } }); es(pn(pr).n, 2, 'proxy'); es(pn(Object.create(pr)).n, 2, 'proxy en el prototipo');
+/* ---- { a, b } de siempre la misma forma */
+function lit(a, b) { return { a, b, m() { return super.toString === Object.prototype.toString && this.a }, 'c d': [a], f: () => b } } var l1 = lit(1, 2), l2 = lit(3, 4); es(l1.a + l1.b * 10 + l2.a * 100 + l2.b * 1000, 4321, 'literal'); es(l2.m(), 3, 'metodo de literal'); es(l1.f() + l2.f(), 6, 'flecha de literal'); l1.z = 1; es(Object.keys(lit(1, 2)).join(), 'a,b,m,c d,f', 'no se mezclan');
+function dup(v) { return { a: 1, a: v } } es(dup(2).a + dup(3).a, 5, 'repetida'); function cal(n) { return { [n]: 1, __proto__: { h: 2 } } } es(cal('q').q + cal('r').h, 3, 'calculada y __proto__'); function des(q) { return { ...q, w: 1 } } es(Object.keys(des({ x: 1 })).join() + Object.keys(des({ y: 1 })).join(), 'x,wy,w', 'con ...');
+function gs(v) { return { get t() { return v }, u: 1 } } es(gs(1).t + gs(2).t, 3, 'con get'); es((() => { try { (n => ({ a: n, b: n.x.y }))({}) } catch (e) { return e.name } })(), 'TypeError', 'fallo a medias');
+/* ---- llamadas: parametros, arguments, this, por defecto, resto, el propio nombre, var que tapa, cierres, profundidad */
+function l0(a, b) { var z; return [a, b, z, this === window].join() } es(l0(1), '1,,,true', 'faltan'); es(l0(1, 2, 3), '1,2,,true', 'sobran'); (function () { 'use strict'; function e(a) { return this === undefined && a } es(e(4), 4, 'this estricto') })();
+function l3(a) { a = 9; return arguments[0] + arguments.length } es(l3(1, 2), 11, 'arguments'); function l4(a, b = a + 1, ...r) { return a + b + r.length } es(l4(1) + l4(1, 1, 1, 1), 7, 'por defecto y resto'); var fac = function f(n) { return n ? n * f(n - 1) : 1 }; es(fac(6), 720, 'su nombre');
+function l5(a) { var a, b = a; function c() { return b } a = 2; return c() + a } es(l5(1), 3, 'var y funcion'); var cie = []; for (let i = 0; i < 3; i++) cie.push(() => i++); es(cie.map(q => q() + q()).join(), '1,3,5', 'cierres'); function l6() { return l7(...arguments) } function l7() { return [].slice.call(arguments).join('') } es(l6(1, 2, 3), '123', 'pasar arguments');
+var hon = 0; (function r() { hon++; try { r() } catch (e) { es(e.name, 'RangeError', 'demasiado hondo') } })(); di(hon > 2000, 'honda', hon); es((() => { try { null.x() } catch (e) { return e.name } })(), 'TypeError', 'llamar a null'); es((() => { try { ({}).nada() } catch (e) { return /nada/.test(e.message) } })(), true, 'aviso con el nombre');
+function* gen(a) { var b = yield a; yield { a, b } } var ge = gen(1); ge.next(); es(JSON.stringify(ge.next(2).value), '{"a":1,"b":2}', 'generador'); class Pa { constructor(a) { this.a = a } v() { return this.a } } class Hi extends Pa { constructor() { super(...arguments); this.b = 1 } v() { return super.v() + this.b } } es(new Hi(4).v(), 5, 'clases');
+var li2 = f1.bind(null), li3 = function (a, b) { return this.u + a + b }.bind({ u: 1 }, 2); es(li2() + li3(3), 7, 'ligadas');
+/* ---- cuentas y comparaciones */
+es(-0 + 0, 0, '-0+0'); es(0 * -1, -0, '0*-1'); es(-4 % 2, -0, '-4%2'); es(5 / 0, Infinity, '/0'); es(0 / 0, NaN, '0/0'); es(1e10 | 0, 1410065408, '|0'); es(-1 >>> 0, 4294967295, '>>>0'); es(1 << 31, -2147483648, '<<31'); es(1 << 32, 1, '<<32'); es(NaN | 0, 0, 'NaN|0'); es(Infinity ^ 1, 1, 'Infinity^1'); es(2 ** 53 + 1, 9007199254740992, '2**53+1'); es(0.1 + 0.2, 0.30000000000000004, 'decimales'); es(9e18 | 0, (9e18 % 4294967296) | 0, 'grande|0');
+var n1 = '5'; n1++; es(n1, 6, '++ de texto'); n1 = -0; es(n1++, -0, '-0++'); es(null == undefined, true, 'null==undefined'); es(null == 0, false, 'null==0'); es(undefined != null, false, 'undefined!=null'); es([] == '', true, '[]==""'); es(NaN != NaN, true, 'NaN'); es('1' == 1, true, '"1"==1'); es(1n == 1, true, '1n==1'); es(1n === 1, false, '1n===1'); es([1, null, undefined, 'a', true, {}, [], f1, Symbol(), 1n, class { }].map(v => typeof v).join(), 'number,object,undefined,string,boolean,object,object,function,symbol,bigint,function', 'typeof');
+/* ---- cadenas que crecen en su sitio y alguien se guarda por el camino */
+var t = '', g = []; for (i = 0; i < 200; i++) { t += 'x' + i; if (i % 50 == 0) g.push(t) } es(g.map(z => z.length).join(), '2,143,294,494', 'cadena guardada a medias'); (function () { var a = 'q'.repeat(80); a += '1'; var b = a; a += '2'; es(b.length + ',' + a.length, '81,82', 'copia de una que crece') })();
+/* ---- variables de CSS por ramas */
+es(cs($('p1'), 'width') + cs($('p1'), 'height'), '20px6px', 'variables 1'); es(cs($('p2'), 'width') + cs($('p2'), 'height'), '40px10px', 'variables 2'); es(cs($('p3'), 'width') + cs($('p3'), 'height'), '10px14px', 'variables 3');
+/* ---- campos: el estado cambia y con el los estilos de quien depende */
+var c1 = $('c1'), r1 = $('r1'), r2 = $('r2'), s1 = $('s1'), s2 = $('s2'), t1 = $('t1'), t2 = $('t2');
+function mira(q) {
+  es(cs(c1.nextElementSibling, 'color'), c1.indeterminate ? 'rgb(4, 5, 6)' : c1.checked ? 'rgb(1, 2, 3)' : 'rgb(0, 0, 0)', q + ' casilla'); es(cs(c1.parentNode, 'borderTopWidth'), c1.checked ? '3px' : '0px', q + ' :has casilla');
+  es(cs(r1.nextElementSibling, 'color') + cs(r2.nextElementSibling, 'color'), (r1.checked ? 'rgb(1, 2, 3)' : 'rgb(0, 0, 0)') + (r2.checked ? 'rgb(1, 2, 3)' : 'rgb(0, 0, 0)'), q + ' redondos'); es(cs(s1.nextElementSibling, 'letterSpacing'), s1.value == '3' ? '4px' : 'normal', q + ' lista');
+  es(cs($('f'), 'paddingTop'), $('f').querySelector(':invalid') ? '9px' : '0px', q + ' formulario'); es(cs(t1.nextElementSibling, 'textTransform'), t1.disabled || $('fs').disabled ? 'uppercase' : 'none', q + ' apagado'); es(cs($('a1'), 'color'), /otra/.test($('a1').href) ? 'rgb(7, 7, 7)' : cs($('a1'), 'color'), q + ' enlace')
+}
+var ops = [() => c1.checked = !c1.checked, () => c1.checked = c1.checked, () => r1.checked = true, () => r2.checked = true, () => r1.checked = false, () => c1.click(), () => r2.click(), () => c1.indeterminate = !c1.indeterminate, () => s1.selectedIndex = al(3), () => s1.value = '' + (1 + al(3)), () => s1.options[al(3)].selected = true,
+  () => s2.options[al(3)].selected = al(2) == 1, () => s2.value = '3', () => t1.value = al(2) ? 'algo' : '', () => t2.value = al(2) ? 'mal' : 'a@b.es', () => t1.disabled = !t1.disabled, () => t1.setAttribute('disabled', ''), () => t1.removeAttribute('disabled'), () => $('fs').disabled = !$('fs').disabled, () => c1.setAttribute('checked', ''), () => c1.removeAttribute('checked'), () => t1.select(), () => $('s1').querySelector(':checked').value === s1.value || P.push('opcion elegida'),
+  () => $('a1').href = al(2) ? '/otra' : '/una', () => { var z = document.createElement('a'); z.href = '/suelta?' + al(9); return z.search }, () => $('f').reset(), () => s2.selectedIndex = al(3)];
+var se = 5; function al(n) { se = (se * 1103515245 + 12345) % 2147483648; return Math.floor(se / 7) % n }
+mira('al empezar'); for (i = 0; i < 140; i++) { var op = ops[al(ops.length)]; op(); mira(i + ': ' + op) }
+function fin() { return P.length ? 'MAL ' + P.length + ' de ' + N + '\n' + P.slice(0, 30).join('\n') : 'BIEN ' + N }
+</script></body></html>
