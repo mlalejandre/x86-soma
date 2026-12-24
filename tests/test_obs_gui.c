@@ -420,6 +420,27 @@ int main(int argc, char **argv)
             g_3d = 2; pinta(); CHECK(pulsa(Z_FOCO, 0)); CHECK(pulsa(Z_FOCO, 1)); obs_srv_resumen(&q); CHECK(q.foco == 4 && q.foco_x == g_ca_ox && q.foco_r > 2000); CHECK(pulsa(Z_FOCO, 0)); g_zoom = 0;
             obs_srv_foco(1, 9999, 0, 0, 0); obs_srv_foco(2, 99, 0, 0, 0); obs_srv_foco(4, 0, 0, 0, 10); obs_srv_foco(7, 0, 0, 0, 0); obs_srv_resumen(&q); CHECK(!q.foco);
         }
+        {   /* SOMA_1076_OBS_GRABADORA: grabar lo que se oye (sin nombres ni direcciones), leerlo de vuelta, y la comprobacion del equipo con su informe */
+            struct obs_resumen q; int ir = quien_es("Router del sal\303\263n"); g_3d = 1; g_piso = 9; pinta();
+            CHECK(obs_srv_graba(1) == 0); obs_srv_resumen(&q); CHECK(q.graba == 1 && !q.graba_fin); PASA(6); obs_srv_resumen(&q); CHECK(q.graba_seg >= 5 && q.graba_kb >= 2);
+            obs_srv_nota("nota de prueba"); obs_srv_foco(1, ir, 0, 0, 0); obs_srv_foco(0, 0, 0, 0, 0); { int16_t p[OBS_VG_NC]; for (int i = 0; i < OBS_VG_NC; i++) p[i] = (int16_t)(i * 8 - 600); obs_srv_graba_camara(1, 77, p, OBS_VG_NC, -1); obs_srv_graba_camara(1, 0, 0, 0, OBS_VG_REF); }
+            g_vista = V_OPC; pinta(); foto("56_opciones_grabando"); g_vista = V_RADAR;
+            CHECK(obs_srv_graba(0) == 0); obs_srv_resumen(&q); CHECK(!q.graba && q.graba_fin == 1);
+            { struct arch *f = busca(OBS_F_GRABA); CHECK(f && f->d && f->n > 2000);
+              if (f && f->d) { char *d = malloc(f->n + 1); memcpy(d, f->d, f->n); d[f->n] = 0; int med = 0, mal = 0, wifi = 0, bt = 0; struct obs_graba_m m;
+                CHECK(!strncmp(d, "# SOMA Observatorio: grabacion (DEMOSTRACION", 44) && strstr(d, "\nT ") && strstr(d, "\nE ") && strstr(d, "\nY ") && strstr(d, "\nF ") && strstr(d, "\n# nota de prueba\n") && strstr(d, "\nC ") && strstr(d, "\nK ") && strstr(d, "\n# fin\n"));
+                CHECK(!strstr(d, "Marcos") && !strstr(d, "MiCasa") && !strstr(d, "27:4A") && !strstr(d, "27:4a") && !strstr(d, "Vecinos"));        /* ni nombres ni direcciones */
+                for (char *l = d; *l; ) { char *e = strchr(l, '\n'); if (!e) break; if (*l == 'M') { if (obs_graba_lee_medida(l, (uint32_t)(e - l), &m)) { med++; if (m.tipo == 'W') wifi++; else bt++; } else mal++; } l = e + 1; }
+                printf("   grabacion: %u bytes, %d medidas leidas de vuelta (%d Wi-Fi, %d Bluetooth), %d que no se entienden\n", f->n, med, wifi, bt, mal); CHECK(med >= 60 && !mal && wifi >= 8 && bt >= 40); free(d); } }
+            /* la comprobacion: un minuto sola; prueba el foco en el router que mejor se oye y lo quita; deja el informe y la grabacion */
+            obs_srv_comprueba(); obs_srv_resumen(&q); CHECK(q.chk == 1 && q.graba == 1 && !q.chk_fin); pinta(); PASA(36); obs_srv_resumen(&q); CHECK(q.chk == 1 && q.chk_seg >= 35 && q.foco == 1 && q.foco_canales == 1);
+            g_vista = V_OPC; pinta(); foto("57_opciones_comprobando"); g_vista = V_RADAR; PASA(27); obs_srv_resumen(&q); CHECK(!q.chk && q.chk_fin == 1 && !q.foco && !q.graba && q.graba_fin == 1);
+            { struct arch *f = busca(OBS_F_INFORME); static char t[9000]; uint32_t n = obs_srv_informe(t, sizeof t); CHECK(f && f->d && n > 600 && f->n == n && !memcmp(f->d, t, n));
+              CHECK(strstr(t, "comprobacion del equipo") && strstr(t, "ATENCION: hecha con la demostracion") && strstr(t, "medidas por segundo, sin foco") && strstr(t, "con foco (20 s), 3,") && strstr(t, "prioridad de fondo") && strstr(t, "Posicion") && strstr(t, "nota de prueba") && strstr(t, "  guardada\n"));
+              CHECK(!strstr(t, "Marcos") && !strstr(t, "MiCasa") && !strstr(t, "27:4A"));
+              { char *a = strstr(t, "  en el emisor"); if (a) { char *e = strchr(a, '\n'); printf("   informe:%.*s\n", (int)(e ? e - a : 0), a); } } }
+            obs_srv_comprueba(); obs_srv_resumen(&q); CHECK(q.chk == 1); PASA(62); obs_srv_resumen(&q); CHECK(!q.chk && q.chk_fin == 1);                                  /* y otra vez */
+        }
         {   /* SOMA_1075_OBS_HILOS: el servicio corre de fondo, cede la CPU en las cuentas largas, y si algo cambia en mitad de una, la tira */
             struct obs_resumen q; g_3d = 2; pinta(); CHECK(g_prio_puesta == PRIO_FONDO); CHECK(O2 && PO2 && AN2 && AC2 && AM2);
             int c0 = g_cesiones_vistas; PASA(3); CHECK(g_cesiones_vistas - c0 >= 3 * 48);                                    /* la rejilla de la posicion, al menos una vez por fila */

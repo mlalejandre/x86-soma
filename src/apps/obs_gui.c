@@ -1139,6 +1139,16 @@ static void pinta_opc(int x, int y, int w, int h)
         y2 = opcion(c2, y2, cw / 2, "Situar el equipo con los routers", "Con los routers ya situados, dice d\303\263nde est\303\241s y va situando lo dem\303\241s al moverte. Solo escucha.", g_s.situarme, 6);
         y2 = opcion(c2, y2, cw / 2, "Tener en cuenta las plantas", "Mira tambi\303\251n si est\303\241s en la planta de arriba o en la de abajo.", g_s.plantas, 7);
         y2 = opcion_pisos(c2, y2, cw / 2);
+#ifdef OBS_CASA
+        {   /* SOMA_1076_OBS_GRABADORA: grabar lo que se oye, y la comprobacion del equipo */
+            char d[200], b[64]; d[0] = 0; b[0] = 0;
+            if (g_s.graba) { s_cat(d, "Grabando: ", sizeof d); s_num(d, g_s.graba_seg, sizeof d); s_cat(d, " s, ", sizeof d); s_num(d, g_s.graba_kb, sizeof d); s_cat(d, " KB. Al parar se guarda en " OBS_F_GRABA, sizeof d); }
+            else s_cat(d, "Apunta cada medida para repetirla despu\303\251s. Sin nombres ni direcciones: cada emisor es un n\303\272mero. Queda en " OBS_F_GRABA, sizeof d);
+            y2 = opcion(c2, y2, cw / 2, "Grabar lo que se oye", d, g_s.graba, 9);
+            if (g_s.chk) { s_cat(b, "Comprobando\342\200\246 ", sizeof b); s_num(b, g_s.chk_seg, sizeof b); s_cat(b, " s de 60", sizeof b); } else s_cat(b, "Comprobar este equipo (1 minuto)", sizeof b);
+            boton(c2 + 22, y2 + 8, cw / 2 - 44, 34, -1, b, g_s.chk || !g_s.on ? -1 : 0, Z_OPCION, 10); y2 += 50;
+        }
+#endif
         y2 = opcion(c2, y2, cw / 2, "Poder situar en el mapa", "Solo cuando lo pidas, pregunta a un servicio de internet d\303\263nde est\303\241n las redes que se oyen. Se le env\303\255an sus identificadores.", g_s.mapa, 8);
         parrafo(c2 + 22, y2 + 12, cw / 2 - 44, "La posici\303\263n sale de lo fuerte que se oye cada router. Con paredes de por medio el margen es de metros, y el programa lo dice. En la vista del radar, el bot\303\263n C\303\241lculos ense\303\261a los n\303\272meros.", 11, C_FAINT, 16);
         cw /= 2;
@@ -1206,6 +1216,9 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 #ifdef OBS_CASA
     g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
     if (g_md && (g_vista != V_RADAR || g_3d != 2)) medir_fin();
+    { static int vf, vg;                                            /* SOMA_1076_OBS_GRABADORA: avisar cuando acaba la comprobacion o se guarda la grabacion */
+      if (g_s.chk_fin != vf) { vf = g_s.chk_fin; if (vf) mensaje(vf == 1 ? "Informe guardado en " OBS_F_INFORME : vf == 2 ? "Informe guardado en /observatorio_informe.txt" : "No se pudo guardar el informe: en la consola, red observatorio informe", vf > 0 ? C_CON : C_AMBAR); }
+      else if (g_s.graba_fin != vg) { vg = g_s.graba_fin; if (vg && !g_s.chk) mensaje(vg == 1 ? "Grabaci\303\263n guardada en " OBS_F_GRABA : vg == 2 ? "Grabaci\303\263n guardada en /observatorio_grabacion.txt" : "No se pudo guardar la grabaci\303\263n", vg > 0 ? C_CON : C_AMBAR); } }
     g_foco_pinta = g_vista == V_RADAR && !g_md && !g_s.giro && !g_s.rec && !g_calc;
     if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_md) pinta_medir(cx, cy, cw, ch); else if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
 #endif
@@ -1306,7 +1319,12 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_ESC: g_esc = id == g_esc ? -1 : id; break;
     case Z_ESC_NUEVA: g_edit = 2; tf_set(&g_tf, ""); break;
     case Z_ESC_BORRA: obs_srv_escena_borra(id); g_esc = -1; break;
-    case Z_OPCION: if (id == 6) obs_srv_situarme(!g_s.situarme); else if (id == 7) obs_srv_plantas(!g_s.plantas); else if (id == 8) obs_srv_mapa(!g_s.mapa); else if (id == 1) obs_srv_con_red(!g_s.con_red); else if (id == 2) obs_srv_fondo(!g_s.fondo); else if (id == 3) obs_srv_avisar(!g_s.avisar); else if (id == 5) obs_srv_nombres(!g_s.nombres); else { g_sel = -1; g_esc = -1; obs_srv_demo(!g_s.demo); if (!g_s.demo) vista(V_RADAR); } break;
+    case Z_OPCION:
+#ifdef OBS_CASA
+        if (id == 9) { if (obs_srv_graba(!g_s.graba)) mensaje("No hay memoria para grabar", C_ROJO); else if (!g_s.graba) mensaje("Grabando lo que se oye", C_CON); break; }
+        if (id == 10) { obs_srv_comprueba(); mensaje("Comprobando: deja el equipo quieto un minuto", C_CON); break; }
+#endif
+        if (id == 6) obs_srv_situarme(!g_s.situarme); else if (id == 7) obs_srv_plantas(!g_s.plantas); else if (id == 8) obs_srv_mapa(!g_s.mapa); else if (id == 1) obs_srv_con_red(!g_s.con_red); else if (id == 2) obs_srv_fondo(!g_s.fondo); else if (id == 3) obs_srv_avisar(!g_s.avisar); else if (id == 5) obs_srv_nombres(!g_s.nombres); else { g_sel = -1; g_esc = -1; obs_srv_demo(!g_s.demo); if (!g_s.demo) vista(V_RADAR); } break;
     case Z_ENTORNO: obs_srv_entorno(id); break;
     case Z_PISO: if (id == 20) g_piso_sin = !g_piso_sin; else g_piso = g_piso == id - 4 ? 9 : id - 4; break;
     case Z_PISOS: obs_srv_pisos(g_s.pisos_arriba + (id == 1) - (id == 0), g_s.pisos_abajo + (id == 3) - (id == 2), g_s.alto_planta_mm + (id == 5 ? 100 : id == 4 ? -100 : 0), g_s.pisos_ver); if (g_piso != 9) g_piso = 9; break;

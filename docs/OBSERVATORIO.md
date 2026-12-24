@@ -345,12 +345,33 @@ en el equipo de pruebas de aquí; en el T480s está por medir, y esa orden es la
 Lo que no cambia este trabajo: los barridos de la Wi-Fi los hace el hilo de su controlador, como antes; con el foco puesto son más
 seguidos y cortos. En aarch64 la orden `carga` no entra (la imagen del núcleo queda justo en su límite, sin margen).
 
+## Para la prueba en un equipo de verdad: grabar y comprobar
+
+En Opciones (y en la consola) hay dos ayudas para que una sesión de pruebas sirva para mucho.
+
+- **Grabar lo que se oye.** Con el interruptor puesto, cada medida se apunta en memoria (hasta 1,5 MB, unos 10 minutos) y al quitarlo
+  se guarda en `/usuario/observatorio_grabacion.txt` (si no hay unidad del usuario, en `/observatorio_grabacion.txt`). Lleva cada
+  medida con su hora e intensidad, los puntos del recorrido (dónde dijo la persona que estaba), los cambios de foco, dónde cree el programa que está el equipo y qué dice del movimiento cada
+  segundo, cómo estaba cada emisor al empezar y al acabar, y, al medir una habitación, el perfil de cada imagen de la cámara y cada
+  marca. **No lleva nombres ni direcciones**: cada emisor es su número de orden en la sesión. Las notas (`obs_srv_nota`) quedan
+  también. El formato está en `src/apps/obs_graba.h`, y `tests/test_obs_graba.c` comprueba que al reproducir una grabación por el
+  cálculo sale lo mismo que al grabarla: eso es lo que permite ajustar los modelos con datos de verdad sin repetir la prueba.
+- **Comprobar este equipo (1 minuto).** Sola: 30 s tal cual, 20 s con el foco en el router que mejor se oye (que no sea el
+  propio) y 10 s sin él, grabando todo. Al acabar deja `/usuario/observatorio_informe.txt`: la Wi-Fi (barridos, cuántos cortos,
+  fallos, balizas perdidas, lo que duró el último), cuántos emisores, las medidas por segundo con y sin foco, lo que gasta el
+  servicio, la posición y el movimiento en números, y las notas (la última medida con la cámara, si la hubo). Sin nombres. En la
+  consola: `red observatorio comprueba` y, al minuto, `red observatorio informe`.
+
+Lo que conviene traer de una sesión en el T480s: el informe, y una grabación hecha mientras se hace el recorrido guiado, se vigila
+el movimiento caminando entre el equipo y el router, y se mide una habitación con la cámara.
+
 ## Pruebas
 
 - `tests/test_obs_nucleo.c`: el cálculo, con emisores simulados y con ruido, y archivos estropeados.
 - `tests/test_obs_hab.c`: el plano de habitaciones: áreas y estar dentro contra otro método, guardar y leer, archivos rotos.
 - `tests/test_obs_act.c`: el movimiento con el equipo quieto: avisos en falso, aciertos y tamaño de la zona con 3, 6 y 10 emisores.
 - `tests/test_obs_mira.c`: medir con la cámara: las cuentas de ángulos, la triangulación y salas dibujadas de principio a fin.
+- `tests/test_obs_graba.c`: la grabación: cada línea ida y vuelta, llena, estropeada, y reproducida da lo mismo.
 - `tests/test_obs_gui.c`: el servicio y cada vista, con radios de mentira. Con una carpeta, guarda capturas.
 - `tests/test_iwl_rx_447.c`: las balizas hasta el anillo y el gestor de barridos.
 - `tests/prueba_observatorio.py`: entero en QEMU, con un adaptador Bluetooth simulado.
@@ -377,6 +398,7 @@ posición y las alturas.
 15. En Casa, «Medirla con la cámara» en una habitación de medidas conocidas: apuntar si la barra se mantiene verde, qué campo de visión dice (la cámara del T480s ronda los 70°), si la reconoce como rectángulo y cuánto se aparta cada pared de su medida real antes y después de ajustar el tamaño. Probar girando el portátil sobre la mesa y llevándolo en las manos.
 16. Sin estar conectado, elegir el router de un vecino y «Enfocar»: apuntar las medidas por segundo que dice la ficha antes y después, y si la conexión y el resto de emisores siguen bien. Repetir conectado a tu red.
 17. Con el Observatorio abierto, el recorrido hecho y «Movimiento: vigilar» puesto, reproducir música y mover ventanas: no debe haber cortes ni tirones. En la consola, `red observatorio carga`: apuntar el procesador por segundo, las cesiones y el rato más largo con el cerrojo.
+18. Lo primero de todo, antes de los pasos de arriba: Opciones, «Comprobar este equipo», y guardar el informe. Y dejar «Grabar lo que se oye» puesto durante los pasos 10 a 15.
 
 ## Qué falta
 

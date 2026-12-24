@@ -946,6 +946,7 @@ Con el equipo quieto, el Observatorio pinta por dónde se mueve algo según lo q
 El Observatorio mide una habitación con la cámara y unos pasos, por cruce de visuales desde dos sitios (1073); ver `docs/PARCHE_1073_OBS_MEDIR.md`.  <!-- SOMA_1073_OBS_MEDIR -->
 El Observatorio puede centrar la escucha y los cálculos en un emisor, una habitación, un piso o una zona (1074); ver `docs/PARCHE_1074_OBS_FOCO.md`.  <!-- SOMA_1074_OBS_FOCO -->
 El servicio del Observatorio corre de fondo, hace sus cuentas largas sin el cerrojo y escribe en disco fuera de él (1075); ver `docs/PARCHE_1075_OBS_HILOS.md`.  <!-- SOMA_1075_OBS_HILOS -->
+El Observatorio graba lo que oye, sin nombres ni direcciones, y comprueba el equipo dejando un informe (1076); ver `docs/PARCHE_1076_OBS_GRABADORA.md`.  <!-- SOMA_1076_OBS_GRABADORA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

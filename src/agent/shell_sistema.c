@@ -1099,6 +1099,16 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
                 obs_srv_posicion_texto(t, 3600); kprint(t[0] ? t : "red observatorio posicion: el Observatorio no esta abierto\n"); kfree(t); return 1;
             }
 #ifdef __x86_64__
+            if (shell_starts_with(a, "comprueba")) {                 /* SOMA_1076_OBS_GRABADORA: la comprobacion del equipo, desde la consola */
+                extern void obs_srv_comprueba(void); extern int obs_srv_on(void);
+                if (!obs_srv_on()) { kprint("red observatorio comprueba: abre antes el Observatorio y dejalo escuchando\n"); return 1; }
+                obs_srv_comprueba(); kprint("red observatorio comprueba: en marcha; en un minuto, red observatorio informe\n"); return 1;
+            }
+            if (shell_starts_with(a, "informe")) {                   /* SOMA_1076_OBS_GRABADORA: el ultimo informe de la comprobacion del equipo */
+                extern uint32_t obs_srv_informe(char *o, uint32_t cap); char *t = (char *)kmalloc(9000);
+                if (!t) return 1;
+                kprint(obs_srv_informe(t, 9000) ? t : "red observatorio informe: aun no se ha hecho la comprobacion (Opciones, Comprobar este equipo)\n"); kfree(t); return 1;
+            }
             if (shell_starts_with(a, "carga")) {                     /* SOMA_1075_OBS_HILOS: lo que gasta el servicio */
                 extern void obs_srv_carga_texto(char *o, uint32_t cap); char *t = (char *)kmalloc(700);
                 if (!t) return 1;

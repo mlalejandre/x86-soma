@@ -430,11 +430,29 @@ static void foco_paso(void)                     /* cada segundo: que canales Wi-
 /* SOMA_1072_OBS_MOVIMIENTO: las senales fijas con las que se vigila: los routers y lo que sirve de ancla (lo que se mueve por si mismo no vale) */
 static int ancla_defecto(const struct obs_emisor *e, uint32_t i);
 static int act_fijo(uint32_t i) { const struct obs_emisor *e = &O->e[i]; return e->estado != OBS_E_LIBRE && e->dir != OBS_D_ROTATORIA && (e->tipo == OBS_T_WIFI || e->ancla || ancla_defecto(e, i)); }
+/* SOMA_1076_OBS_GRABADORA: lo que se oye, apuntado en memoria (hasta GRABA_CAP) y al parar, al archivo. Y la comprobacion del equipo */
+#define GRABA_CAP (1536u * 1024u)
+static struct obs_graba GR; static volatile int g_graba, g_graba_fin, g_chk, g_chk_fin, g_chk_toca; static uint64_t g_graba_t0, g_chk_t0; static uint32_t g_cnt_w, g_cnt_b;
+static char g_notas[1200]; static char *g_inf; static uint32_t g_inf_n;
+static void graba_emisores(void)
+{
+    for (uint32_t i = 0; i < O->n; i++) { const struct obs_emisor *e = &O->e[i]; if (e->estado == OBS_E_LIBRE) continue;
+        int64_t v[9] = { i, e->dir, obs_ag_busca(g_demo ? AG_DEMO : AG, e->tipo, e->id) != 0, e->pos_ok, e->pos_x, e->pos_y, e->pos_z, e->pos_z_ok, e->ancla }; obs_graba_linea(&GR, 'E', v, 9); }
+}
+static void graba_medida(int i, const struct obs_medida *m, uint8_t canal)
+{
+    struct obs_graba_m q; q.t = m->t_ms; q.i = (uint32_t)i; q.tipo = m->tipo == OBS_T_WIFI ? 'W' : m->tipo == OBS_T_BT_LE ? 'L' : 'C'; q.dir = m->dir; q.r1 = m->rssi; q.r2 = m->rssi2; q.canal = canal; q.tx = m->tx; q.fijo = act_fijo((uint32_t)i);
+    obs_graba_medida(&GR, &q);
+}
+static void graba_punto(int32_t x, int32_t y, int32_t z) { if (g_graba) { int64_t v[5] = { (int64_t)timer_get_uptime_ms(), O->n_puntos, x, y, z }; obs_graba_linea(&GR, 'P', v, 5); } }   /* donde dice la persona que esta */
+#else
+static void graba_punto(int32_t x, int32_t y, int32_t z) { (void)x; (void)y; (void)z; }
 #endif
 static int entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
 {
     int i = obs_mide(O, m);
 #ifdef OBS_CASA
+    if (i >= 0) { if (m->tipo == OBS_T_WIFI) g_cnt_w++; else g_cnt_b++; if (g_graba) graba_medida(i, m, canal); }
     if (i >= 0 && g_act && AC && act_fijo((uint32_t)i)) obs_act_mide(AC, (uint16_t)i, m->t_ms, m->rssi2 != OBS_SIN_DATO && m->rssi2 > m->rssi ? m->rssi2 : m->rssi);
 #endif
     if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; g_auto[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); cero(&g_meta[i], sizeof g_meta[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
@@ -932,9 +950,34 @@ static void paso_resitua(void)
     ulk();
 }
 #ifdef OBS_CASA
+static void graba_paso(uint64_t now)            /* SOMA_1076_OBS_GRABADORA: cada segundo, donde cree el programa que esta el equipo y lo que dice del movimiento */
+{
+    if (!g_graba) return;
+    { int64_t v[5] = { (int64_t)now, g_yo, g_yo_x, g_yo_y, g_yo == 2 ? PO->r68 : 0 }; obs_graba_linea(&GR, 'Y', v, 5); }
+    if (g_act) { int64_t v[5] = { (int64_t)now, AM->p_mil, AM->mx, AM->my, AM->celda_mm }; obs_graba_linea(&GR, 'A', v, 5); }
+    if (GR.llena) g_chk_toca |= 2;                                      /* no cabe mas: se cierra y se guarda */
+}
+/* la comprobacion del equipo: 30 s tal cual, 20 s con el foco en el router que mejor se oye (que no sea el propio) y 10 s otra vez sin el */
+static struct { uint32_t w0, b0, w30, b30, f_i, f_n0, f_n30, f_n50, bar0, barf0, barf50, fallos0, perd0; int f_ok, foco_antes, f_canal, f_rssi; } CK;
+static void chk_paso(uint64_t now)
+{
+    if (!g_chk) return;
+    uint32_t s = (uint32_t)((now - g_chk_t0) / 1000); struct obs_wifi_estado es; cero(&es, sizeof es);
+#ifdef __x86_64__
+    if (!g_demo) iwl_obs_estado(&es);
+#endif
+    if (s >= 30 && !CK.w30) {
+        CK.w30 = g_cnt_w - CK.w0 + 1; CK.b30 = g_cnt_b - CK.b0;
+        if (CK.f_ok == 1 && O->e[CK.f_i].estado != OBS_E_LIBRE) { CK.f_n30 = O->e[CK.f_i].n_medidas; CK.foco_antes = g_foco; CK.barf0 = CK.barf50 = es.barridos_foco;
+            if (!g_foco) { g_foco = 1; g_foco_a = (int)CK.f_i; cero(g_foco_cta, sizeof g_foco_cta); foco_paso(); } }
+        else CK.f_ok = 0;
+    }
+    if (s >= 50 && CK.f_ok == 1) { CK.f_ok = 2; CK.f_n50 = O->e[CK.f_i].estado != OBS_E_LIBRE ? O->e[CK.f_i].n_medidas : CK.f_n30; CK.barf50 = es.barridos_foco; if (!CK.foco_antes && g_foco == 1 && g_foco_a == (int)CK.f_i) { g_foco = 0; foco_paso(); } }
+    if (s >= OBS_CHK_SEG) g_chk_toca |= 1;
+}
 static void paso_actividad(uint64_t now)
 {
-    lkr(); foco_paso();
+    lkr(); foco_paso(); graba_paso(now); chk_paso(now);
     if (!act_antes(now)) { ulk(); return; }
     uint32_t gen = g_ajeno;
     if (AC2 && AM2) {
@@ -945,6 +988,58 @@ static void paso_actividad(uint64_t now)
     } else obs_act_mapa(AC, now, g_act_x, g_act_y, g_act_x0, g_act_y0, g_act_celda, AM);
     act_despues(now);
     ulk();
+}
+#endif
+#ifdef OBS_CASA
+/* guardar algo para llevarselo: en la unidad del usuario; si no la hay, en la raiz (sin "/usuario"). 1, 2 o -1 */
+static int guarda_fuera(const char *ruta, const char *b, uint32_t n)
+{
+    if (vfs_write(ruta, b, n) == (int)n) return 1;
+    return vfs_write(ruta + 8, b, n) == (int)n ? 2 : -1;               /* "/usuario" son 8 letras */
+}
+/* cerrar la grabacion y guardarla. Sin el cerrojo cogido (escribe en disco) */
+static void graba_cierra(void)
+{
+    char *b = 0; uint32_t n = 0;
+    lk(); if (g_graba) { graba_emisores(); obs_graba_nota(&GR, GR.llena ? "fin: no cabia mas" : "fin"); b = GR.b; n = GR.n; g_graba = 0; GR.b = 0; g_ver++; } ulk();
+    if (!b) return;
+    g_graba_fin = guarda_fuera(OBS_F_GRABA, b, n); kfree(b); g_ver++;
+}
+static uint32_t cat_num(char *o, uint32_t n, uint32_t cap, uint64_t v); static uint32_t cat_txt(char *o, uint32_t n, uint32_t cap, const char *t);
+static uint32_t cat_d1(char *o, uint32_t n, uint32_t cap, uint64_t x10) { n = cat_num(o, n, cap, x10 / 10); n = cat_txt(o, n, cap, ","); return cat_num(o, n, cap, x10 % 10); }
+/* el informe de la comprobacion: lo que se midio en ese minuto y como esta todo. Sin el cerrojo: usa lo mismo que la ventana */
+static void chk_informe(void)
+{
+    uint32_t cap = 9000, n = 0; char *o = (char *)kmalloc(cap); struct obs_resumen r; struct obs_wifi_estado es; cero(&es, sizeof es);
+    if (!o) { g_chk = 0; g_chk_fin = -1; return; }
+#ifdef __x86_64__
+    if (!g_demo) iwl_obs_estado(&es);
+#endif
+    obs_srv_resumen(&r); o[0] = 0;
+    n = cat_txt(o, n, cap, "SOMA Observatorio: comprobacion del equipo\n"); if (g_demo) n = cat_txt(o, n, cap, "ATENCION: hecha con la demostracion, no con radios de verdad\n");
+    n = cat_txt(o, n, cap, "hora (segundos UTC): "); n = cat_num(o, n, cap, (uint64_t)hora_utc_seg()); n = cat_txt(o, n, cap, "\n\nWi-Fi\n  tarjeta: "); n = cat_txt(o, n, cap, es.presente ? "si" : "no"); n = cat_txt(o, n, cap, "; firmware en marcha: "); n = cat_txt(o, n, cap, es.lista ? "si" : "no");
+    n = cat_txt(o, n, cap, "; conectada a una red: "); n = cat_txt(o, n, cap, es.asociada ? "si" : "no"); n = cat_txt(o, n, cap, "; barre estando conectada: "); n = cat_txt(o, n, cap, es.con_red ? "si" : "no");
+    n = cat_txt(o, n, cap, "\n  barridos en el minuto: "); n = cat_num(o, n, cap, es.barridos - CK.bar0); n = cat_txt(o, n, cap, " (cortos, de foco: "); n = cat_num(o, n, cap, CK.barf50 - CK.barf0); n = cat_txt(o, n, cap, "); fallos: "); n = cat_num(o, n, cap, es.fallos - CK.fallos0);
+    n = cat_txt(o, n, cap, "; balizas perdidas por ir llena la cola: "); n = cat_num(o, n, cap, es.perdidas - CK.perd0); n = cat_txt(o, n, cap, "; el ultimo barrido duro "); n = cat_num(o, n, cap, es.dura_ms); n = cat_txt(o, n, cap, " ms\n");
+    if (es.porque && es.porque[0]) { n = cat_txt(o, n, cap, "  aviso de la tarjeta: "); n = cat_txt(o, n, cap, es.porque); n = cat_txt(o, n, cap, "\n"); }
+    n = cat_txt(o, n, cap, "\nEmisores\n  Wi-Fi: "); n = cat_num(o, n, cap, (uint64_t)r.n_wifi); n = cat_txt(o, n, cap, "; Bluetooth: "); n = cat_num(o, n, cap, (uint64_t)r.n_bt); n = cat_txt(o, n, cap, " (anonimos: "); n = cat_num(o, n, cap, (uint64_t)r.n_anon); n = cat_txt(o, n, cap, "); situados: "); n = cat_num(o, n, cap, (uint64_t)r.n_situados);
+    n = cat_txt(o, n, cap, "\n  medidas por segundo, sin foco (30 s): Wi-Fi "); n = cat_d1(o, n, cap, (uint64_t)(CK.w30 ? CK.w30 - 1 : 0) * 10 / 30); n = cat_txt(o, n, cap, "; Bluetooth "); n = cat_d1(o, n, cap, (uint64_t)CK.b30 * 10 / 30); n = cat_txt(o, n, cap, "\n");
+    n = cat_txt(o, n, cap, "\nFoco\n");
+    if (CK.f_ok == 2) { n = cat_txt(o, n, cap, "  en el emisor numero "); n = cat_num(o, n, cap, CK.f_i); n = cat_txt(o, n, cap, " (Wi-Fi, canal "); n = cat_num(o, n, cap, (uint64_t)CK.f_canal); n = cat_txt(o, n, cap, ", -"); n = cat_num(o, n, cap, (uint64_t)(-CK.f_rssi)); n = cat_txt(o, n, cap, " dB): sin foco, ");
+        n = cat_d1(o, n, cap, (uint64_t)(CK.f_n30 - CK.f_n0) * 10 / 30); n = cat_txt(o, n, cap, " medidas por segundo; con foco (20 s), "); n = cat_d1(o, n, cap, (uint64_t)(CK.f_n50 - CK.f_n30) * 10 / 20); n = cat_txt(o, n, cap, CK.foco_antes ? "\n  (ya habia un foco puesto: no se cambio)\n" : "\n"); }
+    else n = cat_txt(o, n, cap, "  no se probo: no se oye ningun router que no sea el propio\n");
+    n = cat_txt(o, n, cap, "\nServicio\n"); obs_srv_carga_texto(o + n, cap - n); while (o[n]) n++;
+    n = cat_txt(o, n, cap, "\nPosicion\n");                                /* en numeros, sin nombres: los calculos enteros, con red observatorio posicion */
+    if (r.yo) { n = cat_txt(o, n, cap, "  anclas: "); n = cat_num(o, n, cap, (uint64_t)r.yo_anclas); n = cat_txt(o, n, cap, "; oidas ahora: "); n = cat_num(o, n, cap, (uint64_t)r.yo_oidas); n = cat_txt(o, n, cap, "; apartadas: "); n = cat_num(o, n, cap, (uint64_t)r.yo_apartadas); n = cat_txt(o, n, cap, "; puntos de medida: "); n = cat_num(o, n, cap, (uint64_t)r.yo_puntos);
+        if (r.yo == 2) { n = cat_txt(o, n, cap, "\n  situado, con el 68 % a menos de "); n = cat_num(o, n, cap, r.yo_r68); n = cat_txt(o, n, cap, " mm y el 95 % a menos de "); n = cat_num(o, n, cap, r.yo_r95); n = cat_txt(o, n, cap, " mm\n"); } else n = cat_txt(o, n, cap, "\n  no se oyen bastantes anclas para situarse\n"); }
+    else n = cat_txt(o, n, cap, "  sin anclas: aun no se ha hecho el recorrido\n");
+    n = cat_txt(o, n, cap, "\nMovimiento\n  "); if (r.act) { n = cat_txt(o, n, cap, "senales fijas: "); n = cat_num(o, n, cap, (uint64_t)r.act_enlaces); n = cat_txt(o, n, cap, "; con el reposo aprendido: "); n = cat_num(o, n, cap, (uint64_t)r.act_listos); n = cat_txt(o, n, cap, "; situadas: "); n = cat_num(o, n, cap, (uint64_t)r.act_situados); n = cat_txt(o, n, cap, "; probabilidad ahora: "); n = cat_num(o, n, cap, (uint64_t)r.act_p_mil); n = cat_txt(o, n, cap, " por mil\n"); } else n = cat_txt(o, n, cap, "no se vigila\n");
+    n = cat_txt(o, n, cap, "\nNotas\n"); lkr(); n = cat_txt(o, n, cap, g_notas[0] ? g_notas : "  ninguna\n"); ulk();
+    n = cat_txt(o, n, cap, "\nGrabacion\n  lineas: "); n = cat_num(o, n, cap, GR.lineas); n = cat_txt(o, n, cap, "; en " OBS_F_GRABA "\n");
+    graba_cierra();
+    n = cat_txt(o, n, cap, g_graba_fin == 1 ? "  guardada\n" : g_graba_fin == 2 ? "  guardada en la raiz (no hay unidad del usuario)\n" : "  no se pudo guardar\n");
+    int bien = guarda_fuera(OBS_F_INFORME, o, n);
+    lk(); if (g_inf) kfree(g_inf); g_inf = o; g_inf_n = n; g_chk = 0; g_chk_fin = bien; g_ver++; ulk();
 }
 #endif
 static void hilo(void *a)
@@ -971,6 +1066,9 @@ static void hilo(void *a)
             paso_actividad(now);
 #endif
             lkr(); g_ver++; ulk();
+#ifdef OBS_CASA
+            if (g_chk_toca) { int q = g_chk_toca; g_chk_toca = 0; if (q & 1) chk_informe(); else graba_cierra(); }   /* SOMA_1076_OBS_GRABADORA: sin el cerrojo */
+#endif
         }
         g_carga_us += (uint32_t)(us_ahora() - u0);
         if (now - g_carga_t >= 1000) { g_carga_t = now; g_carga_seg_us = g_carga_us; g_carga_us = 0; g_cesiones_seg = g_cesiones; g_cesiones = 0; }
@@ -1152,6 +1250,10 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
+#ifdef OBS_CASA
+    r->graba = g_graba; r->graba_seg = g_graba ? (int)((timer_get_uptime_ms() - g_graba_t0) / 1000) : 0; r->graba_kb = g_graba ? (int)(GR.n / 1024) : 0; r->graba_fin = g_graba_fin;   /* SOMA_1076_OBS_GRABADORA */
+    r->chk = g_chk; r->chk_seg = g_chk ? (int)((timer_get_uptime_ms() - g_chk_t0) / 1000) : 0; r->chk_fin = g_chk_fin;
+#endif
     r->carga_us = g_carga_seg_us; r->cerrojo_max_us = g_lk_max_us; r->cesiones = g_cesiones_seg; r->descartes = g_descartes;   /* SOMA_1075_OBS_HILOS */
     r->aqui_x = g_yo == 2 ? g_yo_x : O->puntos[O->punto].x_mm; r->aqui_y = g_yo == 2 ? g_yo_y : O->puntos[O->punto].y_mm; r->yo_hab = -1;   /* SOMA_1071_OBS_PLANO */
 #ifdef OBS_CASA
@@ -1201,7 +1303,7 @@ void obs_srv_recorrido(int que, int32_t x, int32_t y)
     if (!g_cargado || !g_on) return;
     lk();
     if (que == 1) { obs_giro_cancela(O); obs_puntos_borra(O); g_plano_de = -1; yo_olvida(); g_dm_x = g_dm_y = g_dm_z = 0; g_rec = 1; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
-    else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { g_dm_x = x; g_dm_y = y; g_dm_z = 0; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
+    else if (que == 2 && g_rec) { if (obs_punto_pon(O, x, y, 0, "") >= 0) { graba_punto(x, y, 0); g_dm_x = x; g_dm_y = y; g_dm_z = 0; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } }
     else if (que == 3 && g_rec) { g_rec = 0; g_dm_z = 0; (void)obs_situa(O); g_plano_de = -1; yo_olvida(); if (g_lugar >= 0) anclas_anota(g_lugar); }
     else if (!que) g_rec = 0;
     g_ver++; ulk();
@@ -1392,7 +1494,7 @@ void obs_srv_demo_mueve(int32_t x, int32_t y) { if (!g_cargado || !g_demo) retur
 void obs_srv_recorrido_alto(int32_t x, int32_t y, int32_t z)
 {
     if (!g_cargado || !g_on || !g_rec) return;
-    lk(); if (obs_punto_pon(O, x, y, z, "") >= 0) { g_dm_x = x; g_dm_y = y; g_dm_z = z; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } g_ver++; ulk();
+    lk(); if (obs_punto_pon(O, x, y, z, "") >= 0) { graba_punto(x, y, z); g_dm_x = x; g_dm_y = y; g_dm_z = z; g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); } g_ver++; ulk();
 }
 int obs_srv_ancla(int i, int que)
 {
@@ -1585,6 +1687,7 @@ void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r)
     if (carga()) return;
     lk();
     if (tipo < 0 || tipo > 4 || (tipo == 1 && ((uint32_t)a >= O->n || O->e[a].estado == OBS_E_LIBRE)) || (tipo == 2 && (uint32_t)a >= PL[pl_cual()].n) || (tipo == 3 && (a < -3 || a > 3)) || (tipo == 4 && r < 300)) tipo = 0;
+    if (g_graba) { int64_t v[3] = { (int64_t)timer_get_uptime_ms(), tipo, a }; obs_graba_linea(&GR, 'F', v, 3); }
     g_foco = tipo; g_foco_a = a; g_foco_x = x; g_foco_y = y; g_foco_r = r > 60000 ? 60000 : r; cero(g_foco_cta, sizeof g_foco_cta); g_foco_hz10 = 0; foco_paso(); g_ver++;
     ulk();
 }
@@ -1597,6 +1700,9 @@ int obs_srv_act_enlaces(struct obs_act_fila *o, int max) { (void)o; (void)max; r
 
 /* ---------------------------------------------------------------- SOMA_1075_OBS_HILOS: lo que gasta el servicio, en texto (red observatorio carga) */
 #ifdef __x86_64__                               /* en aarch64 no entra: la imagen del nucleo va justa de sitio */
+#ifndef OBS_CASA
+static uint32_t cat_num(char *o, uint32_t n, uint32_t cap, uint64_t v); static uint32_t cat_txt(char *o, uint32_t n, uint32_t cap, const char *t);
+#endif
 static uint32_t cat_num(char *o, uint32_t n, uint32_t cap, uint64_t v) { char b[24]; int k = 0; do { b[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 22); while (k && n + 1 < cap) o[n++] = b[--k]; o[n] = 0; return n; }
 static uint32_t cat_txt(char *o, uint32_t n, uint32_t cap, const char *t) { while (*t && n + 1 < cap) o[n++] = *t++; o[n] = 0; return n; }
 void obs_srv_carga_texto(char *o, uint32_t cap)
@@ -1613,4 +1719,61 @@ void obs_srv_carga_texto(char *o, uint32_t cap)
 }
 #else
 void obs_srv_carga_texto(char *o, uint32_t cap) { if (o && cap) o[0] = 0; }
+#endif
+
+/* ---------------------------------------------------------------- SOMA_1076_OBS_GRABADORA: grabar lo que se oye, y comprobar el equipo */
+#ifdef OBS_CASA
+int obs_srv_graba(int on)
+{
+    if (carga()) return -1;
+    if (!on) { graba_cierra(); return 0; }
+    lk();
+    if (!g_graba) {
+        char *b = (char *)kmalloc(GRABA_CAP); if (!b) { ulk(); return -1; }
+        obs_graba_inicia(&GR, b, GRABA_CAP); g_graba_t0 = timer_get_uptime_ms(); g_graba_fin = 0;
+        obs_graba_nota(&GR, g_demo ? "SOMA Observatorio: grabacion (DEMOSTRACION, no son radios de verdad)" : "SOMA Observatorio: grabacion");
+        { int64_t v[2] = { (int64_t)g_graba_t0, (int64_t)hora_utc_seg() }; obs_graba_linea(&GR, 'T', v, 2); }   /* el reloj del equipo y la hora */
+        graba_emisores(); g_graba = 1; g_ver++;
+    }
+    ulk(); return 0;
+}
+void obs_srv_nota(const char *t)
+{
+    if (!g_cargado || !t) return;
+    lk(); if (g_graba) obs_graba_nota(&GR, t);
+    { uint32_t n = slen(g_notas), i = 0; if (n + 4 < sizeof g_notas) { g_notas[n++] = ' '; g_notas[n++] = ' '; while (t[i] && n + 2 < sizeof g_notas) g_notas[n++] = t[i++]; g_notas[n++] = '\n'; g_notas[n] = 0; } }
+    ulk();
+}
+void obs_srv_graba_camara(int vuelta, int calidad, const int16_t *perfil, int n, int marca)
+{
+    if (!g_cargado || !g_graba) return;
+    lkr(); if (marca >= 0) { int64_t v[3] = { (int64_t)timer_get_uptime_ms(), vuelta, marca }; obs_graba_linea(&GR, 'K', v, 3); } else if (perfil) obs_graba_perfil(&GR, timer_get_uptime_ms(), vuelta, calidad, perfil, n); ulk();
+}
+void obs_srv_comprueba(void)
+{
+    if (carga() || g_chk || !g_on) return;
+    (void)obs_srv_graba(1);
+    struct obs_wifi_estado es; cero(&es, sizeof es);
+#ifdef __x86_64__
+    if (!g_demo) iwl_obs_estado(&es);
+#endif
+    lk(); cero(&CK, sizeof CK); CK.w0 = g_cnt_w; CK.b0 = g_cnt_b; CK.bar0 = es.barridos; CK.fallos0 = es.fallos; CK.perd0 = es.perdidas; g_chk_t0 = timer_get_uptime_ms(); g_chk_fin = 0; g_chk = 1;
+    { int mejor = -1;                                                   /* el router que mejor se oye y que no es el propio: en ese se probara el foco */
+      for (uint32_t i = 0; i < O->n; i++) { const struct obs_emisor *e = &O->e[i]; int mio = es.asociada; for (int k = 0; k < 6; k++) if (es.bssid[k] != e->id[k]) mio = 0;
+          if (e->estado != OBS_E_LIBRE && e->tipo == OBS_T_WIFI && !mio && g_canal[i] && (mejor < 0 || e->rssi_q8 > O->e[mejor].rssi_q8)) mejor = (int)i; }
+      if (mejor >= 0) { CK.f_ok = 1; CK.f_i = (uint32_t)mejor; CK.f_n0 = O->e[mejor].n_medidas; CK.f_canal = g_canal[mejor]; CK.f_rssi = O->e[mejor].rssi_q8 / 256; } }
+    obs_graba_nota(&GR, "comprobacion del equipo: 30 s tal cual, 20 s con foco, 10 s sin el"); g_ver++; ulk();
+}
+uint32_t obs_srv_informe(char *o, uint32_t cap)
+{
+    uint32_t n = 0; if (!o || !cap) return 0; o[0] = 0; if (!g_cargado) return 0;
+    lkr(); for (; g_inf && n < g_inf_n && n + 1 < cap; n++) o[n] = g_inf[n]; o[n] = 0; ulk();
+    return n;
+}
+#else
+int obs_srv_graba(int on) { (void)on; return -1; }
+void obs_srv_nota(const char *t) { (void)t; }
+void obs_srv_graba_camara(int vuelta, int calidad, const int16_t *perfil, int n, int marca) { (void)vuelta; (void)calidad; (void)perfil; (void)n; (void)marca; }
+void obs_srv_comprueba(void) { }
+uint32_t obs_srv_informe(char *o, uint32_t cap) { if (o && cap) o[0] = 0; return 0; }
 #endif

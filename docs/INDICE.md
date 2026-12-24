@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-870 documentos.
+871 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1076 | [observatorio: grabar lo que se oye y comprobar el equipo](PARCHE_1076_OBS_GRABADORA.md) |
 | 1075 | [observatorio: que no estorbe al resto del sistema](PARCHE_1075_OBS_HILOS.md) |
 | 1074 | [observatorio: el foco](PARCHE_1074_OBS_FOCO.md) |
 | 1073 | [observatorio: medir una habitación con la cámara](PARCHE_1073_OBS_MEDIR.md) |

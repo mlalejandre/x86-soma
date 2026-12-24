@@ -9,6 +9,7 @@
 #include "obs_pos.h"
 #include "obs_hab.h"
 #include "obs_act.h"
+#include "obs_graba.h"
 
 enum { OC_NADA = 0, OC_ROUTER, OC_MOVIL, OC_PC, OC_RELOJ, OC_CASCOS, OC_ALTAVOZ, OC_TECLADO, OC_RATON, OC_TV, OC_BALIZA, OC_LLAVES, OC_CASA, OC_IMPRESORA, OC_COCHE, OC_N };
 enum { OBS_TEND_QUIETO = 0, OBS_TEND_CERCA, OBS_TEND_LEJOS };
@@ -69,6 +70,10 @@ struct obs_resumen {
     /* SOMA_1074_OBS_FOCO: en que se centra (0 nada, 1 un emisor, 2 una habitacion, 3 un piso, 4 una zona redonda del plano), cual, cuantos emisores
      * caen dentro, en cuantos canales Wi-Fi se centra la escucha, y cuantas medidas por segundo (x10) llegan de lo enfocado */
     int foco, foco_a, foco_n, foco_canales, foco_hz10; int32_t foco_x, foco_y, foco_r;
+    /* SOMA_1076_OBS_GRABADORA: si se esta grabando, cuanto lleva (segundos y KB), y como acabo la ultima (1 guardada, 2 guardada en la raiz porque
+     * no hay unidad del usuario, -1 no se pudo); la comprobacion
+     * del equipo: si esta en marcha, por que segundo va (de OBS_CHK_SEG) y como acabo la ultima */
+    int graba, graba_seg, graba_kb, graba_fin, chk, chk_seg, chk_fin;
     uint32_t carga_us, cerrojo_max_us, cesiones, descartes;   /* SOMA_1075_OBS_HILOS: procesador gastado en el ultimo segundo, el rato mas largo con el cerrojo, cesiones de CPU por segundo y cuentas tiradas */
     int32_t aqui_x, aqui_y; int yo_hab, n_hab;   /* SOMA_1071_OBS_PLANO: donde esta el equipo en los ejes del plano (situado, o el punto de medida), en que habitacion y cuantas hay */   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
     int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
@@ -131,6 +136,16 @@ void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r);
 void obs_srv_actividad(int on);
 int  obs_srv_act_mapa(struct obs_act_mapa *o);
 int  obs_srv_act_enlaces(struct obs_act_fila *o, int max);
+/* SOMA_1076_OBS_GRABADORA: grabar lo que se oye (sin nombres ni direcciones: cada emisor es un numero) en OBS_F_GRABA; apuntar en la grabacion
+ * y en el informe una nota, y lo de la camara al medir; y la comprobacion del equipo: un minuto de medidas, sola, que acaba en OBS_F_INFORME */
+#define OBS_F_GRABA   "/usuario/observatorio_grabacion.txt"
+#define OBS_F_INFORME "/usuario/observatorio_informe.txt"
+#define OBS_CHK_SEG   60
+int  obs_srv_graba(int on);
+void obs_srv_nota(const char *t);
+void obs_srv_graba_camara(int vuelta, int calidad, const int16_t *perfil, int n, int marca);   /* marca < 0: una imagen; si no, la marca de ese tipo */
+void obs_srv_comprueba(void);
+uint32_t obs_srv_informe(char *o, uint32_t cap);    /* el ultimo informe, en texto */
 void obs_srv_carga_texto(char *o, uint32_t cap);   /* SOMA_1075_OBS_HILOS: lo que gasta el servicio: procesador por segundo, cesiones, el cerrojo, las escrituras */
 void obs_srv_pisos(int arriba, int abajo, int alto_mm, int ver);   /* SOMA_1070_OBS_ESFERA: cuantos pisos hay encima y debajo, cuanto mide cada uno y si se dibujan */
 void obs_srv_plantas(int on);                   /* considerar tambien la planta de arriba y la de abajo */

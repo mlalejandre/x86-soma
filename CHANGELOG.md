@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1076_OBS_GRABADORA -->
+### Observatorio: grabar lo que se oye y comprobar el equipo (1076)
+- **Grabar lo que se oye**: cada medida queda apuntada en un archivo que se puede volver a pasar por los cálculos en otra máquina. Sin nombres ni direcciones: cada emisor es un número.
+- **Comprobar este equipo**: un minuto, solo; deja un informe con cómo va la Wi-Fi, cuánto se oye por segundo con y sin foco, y lo que gasta el servicio.
+- Los dos quedan en la unidad del usuario, para llevárselos.
+- Detalle: `docs/PARCHE_1076_OBS_GRABADORA.md`.
+
 <!-- SOMA_1075_OBS_HILOS -->
 ### Observatorio: que no estorbe al resto del sistema (1075)
 - El servicio del Observatorio corre **de fondo**: nunca por delante del escritorio ni del sonido.

@@ -334,7 +334,13 @@ static void medir_empieza(void)
 static void medir_calcula(void)
 {
     int r = obs_mira_mide(g_mv[0], g_mv[1], g_md_pasos * 700, g_md_manos ? 350 : -150, 1500, &g_md_sol, &g_md_campo);
-    if (!r) { g_md = 5; camera_stop(); return; }
+    if (!r) {
+        char t[190]; const struct obs_mira_sol *o = &g_md_sol; t[0] = 0; s_cat(t, "medida con camara: campo ", sizeof t); s_num(t, g_md_campo, sizeof t); s_cat(t, g_md_manos ? " grados, en las manos, pasos " : " grados, sobre la mesa, pasos ", sizeof t); s_num(t, g_md_pasos, sizeof t);
+        s_cat(t, o->es_rect ? ", rectangulo, se apartan mm " : ", no rectangulo, margen mm ", sizeof t); s_num(t, o->es_rect ? o->rect_rms_mm : o->err_medio_mm, sizeof t); s_cat(t, ", esquinas (mm):", sizeof t);
+        for (int i = 0; i < o->n; i++) { s_cat(t, " ", sizeof t); s_num(t, o->x[i], sizeof t); s_cat(t, ",", sizeof t); s_num(t, o->y[i], sizeof t); }
+        obs_srv_nota(t);                                               /* SOMA_1076_OBS_GRABADORA: al informe y a la grabacion */
+        g_md = 5; camera_stop(); return;
+    }
     mensaje(r == -3 ? "En las dos vueltas hay que marcar las mismas esquinas, y la referencia" : r == -4 ? "Las dos vueltas no concuerdan entre s\303\255: hay que repetir" : r == -5 ? "Una esquina queda en l\303\255nea con tu camino: elige otra referencia" : "La vuelta no cuadra: rep\303\255tela m\303\241s despacio", C_AMBAR);
     obs_vg_inicia(g_mv[0]); obs_vg_inicia(g_mv[1]); g_md = 2;
 }
@@ -345,14 +351,15 @@ static void medir_pulsa(int id)
     else if (id == 1 && g_md == 1) medir_empieza();
     else if (id == 10 || id == 11) g_md_manos = id == 11;
     else if (id >= 12 && id <= 14) g_md_pasos = id - 10;
-    else if (id == 2 && v) { if (obs_vg_marca(v, OBS_VG_ESQUINA)) mensaje(v->roto ? "Se perdi\303\263 el hilo: empieza la vuelta otra vez" : "Ahora no veo bien: espera a que la barra est\303\251 verde", C_AMBAR); }
-    else if (id == 3 && v) { if (!v->n_marcas || md_cuenta(v, OBS_VG_REF) || obs_vg_marca(v, OBS_VG_REF)) mensaje("La referencia se marca una vez, despu\303\251s de la primera esquina", C_AMBAR); }
+    else if (id == 2 && v) { if (!obs_vg_marca(v, OBS_VG_ESQUINA)) obs_srv_graba_camara(g_md == 4, 0, 0, 0, OBS_VG_ESQUINA); else mensaje(v->roto ? "Se perdi\303\263 el hilo: empieza la vuelta otra vez" : "Ahora no veo bien: espera a que la barra est\303\251 verde", C_AMBAR); }
+    else if (id == 3 && v) { if (v->n_marcas && !md_cuenta(v, OBS_VG_REF) && !obs_vg_marca(v, OBS_VG_REF)) obs_srv_graba_camara(g_md == 4, 0, 0, 0, OBS_VG_REF); else mensaje("La referencia se marca una vez, despu\303\251s de la primera esquina", C_AMBAR); }
     else if (id == 8 && v) obs_vg_inicia(v);                        /* empezar esta vuelta otra vez */
     else if (id == 4 && v) {
         int32_t mg[OBS_VG_MARCAS]; int ne = md_cuenta(v, OBS_VG_ESQUINA);
         if (ne < 3 || !md_cuenta(v, OBS_VG_REF)) { mensaje("Faltan marcas: tres esquinas o m\303\241s, y la referencia", C_AMBAR); return; }
         if (g_md == 4 && ne != g_md_ne) { mensaje("Marca las mismas esquinas que en la primera vuelta, en el mismo orden", C_AMBAR); obs_vg_inicia(v); return; }
         if (obs_vg_marca(v, OBS_VG_CIERRE) || obs_vg_rumbos(v, mg, 0, 0)) { mensaje("La vuelta no cuadra: rep\303\255tela m\303\241s despacio y sin saltos", C_AMBAR); obs_vg_inicia(v); return; }
+        obs_srv_graba_camara(g_md == 4, 0, 0, 0, OBS_VG_CIERRE);
         if (g_md == 2) { g_md = 3; g_md_ne = ne; } else medir_calcula();
     }
     else if (id == 5 && g_md == 3) { g_md = 4; g_md_seq = 0; }
@@ -381,7 +388,7 @@ static void pinta_medir(int x, int y, int w, int h)
         boton(bx + aw - 300, by + ah - 52, 130, 36, -1, "Cancelar", 0, Z_MEDIR, 0); boton(bx + aw - 160, by + ah - 52, 140, 36, I_BIEN, "Empezar", 1, Z_MEDIR, 1);
     } else if (g_md == 2 || g_md == 4) {
         struct obs_vg *v = md_v(); uint32_t pw = 0, ph = 0, sq = 0; const uint32_t *pv = camera_preview(&pw, &ph, &sq); int vw = aw - 300, vh = ah - 120, px = bx + 20, py = ty;
-        if (pv && pw && ph && sq != g_md_seq) { g_md_seq = sq; obs_vg_cuadro(v, pv, pw, ph); }
+        if (pv && pw && ph && sq != g_md_seq) { g_md_seq = sq; obs_vg_cuadro(v, pv, pw, ph); if (g_s.graba) obs_srv_graba_camara(g_md == 4, v->calidad, v->ahora, OBS_VG_NC, -1); }   /* SOMA_1076_OBS_GRABADORA */
         caja(px, py, vw, vh, 10, FF(0x00070A10));
         if (pv && pw && ph) { int dw = vw - 4, dh = (int)((uint64_t)dw * ph / pw); if (dh > vh - 4) { dh = vh - 4; dw = (int)((uint64_t)dh * pw / ph); } fb_blit_scale(px + (vw - dw) / 2, py + (vh - dh) / 2, dw, dh, pv, (int32_t)pw, (int32_t)ph, (int32_t)pw); }
         else txc(px, vw, py, vh, "Encendiendo la c\303\241mara\342\200\246", 12, C_DIM, 0);
