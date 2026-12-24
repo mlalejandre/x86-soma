@@ -374,6 +374,10 @@ SRCFS_DATA_SECTORS = SRCFS_LIMIT_LBA - (SRCFS_LBA + SRCFS_INDEX_SECTORS)
 # Tablas de datos (no son codigo): si las fuentes no caben, se omiten primero, las mas grandes antes.
 SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h",   # PARCHE 138: imagenes de prueba (datos)
                       "apps/juegoteca_datos.h")   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
+# SOMA_1062_OBS_NUCLEO: las fuentes del Observatorio ceden antes que el resto en este respaldo (el modulo de arranque las lleva
+# siempre, 836). Van en apps/, delante de core/ en el orden del respaldo: sin esto empujaban el corte hasta dejar fuera core/mem.c,
+# que tests/test_srcfs_pack.py exige. Asi el respaldo queda como estaba antes del Observatorio.
+SRCFS_LOW_PRIORITY += ("apps/obs_", "core/obs_")
 # SOMA_836_FUENTES_RESPALDO: desde el 836 las fuentes llegan siempre en el modulo de arranque (x86_64: GRUB; aarch64: en una direccion
 # fija, ver srcfs_temprano). Esta region del disco es solo un respaldo "lo que quepa": ya no hace falta que el codigo quepa entero, y
 # se quitan de esta lista el Deconstructor (779) y el navegador (833), que estaban aqui solo para que cupiera lo demas.

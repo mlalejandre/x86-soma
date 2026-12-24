@@ -3,10 +3,26 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-841 documentos.
+857 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1062 | [observatorio: el núcleo de cálculo](PARCHE_1062_OBS_NUCLEO.md) |
+| 1061 | [comparar dos versiones de un documento, y revisar lo que propone la IA palabra por palabra](PARCHE_1061_COMPARA.md) |
+| 1060 | [control de cambios en el Procesador de textos, compatible con Word y LibreOffice](PARCHE_1060_CAMBIOS.md) |
+| 1040 | [entra en las webs que preguntan por un certificado de cliente, como alsa.es](PARCHE_1040_CERTCLIENTE.md) |
+| 1039 | [los reproductores de las webs de vídeo arrancan, y hay subtítulos](PARCHE_1039_REPRODUCTORES.md) |
+| 1038 | [las webs cargan con entre un 10 y un 55 % menos de trabajo](PARCHE_1038_DEPRISA.md) |
+| 1037 | [pantalla completa en el navegador](PARCHE_1037_COMPLETA.md) |
+| 1036 | [un cambio en una web larga ya no recoloca la página entera](PARCHE_1036_RECOLOCA.md) |
+| 1035 | [hablar con SOMA en el navegador: la respuesta se ve mientras la escribe](PARCHE_1035_CONVERSA.md) |
+| 1034 | [pasar el ratón o cambiar un color ya no recoloca la página entera](PARCHE_1034_REPINTA.md) |
+| 1033 | [desplazarse por una web solo pinta la tira que falta, y la ventana ya no dibuja a medias](PARCHE_1033_COMPOSITOR.md) |
+| 1032 | [el navegador reproduce los vídeos de las webs dentro de la página, también los que usan MediaSource](PARCHE_1032_VIDEO.md) |
+| 1031 | [el navegador usa varios núcleos para decodificar fotos y recoger memoria, y pregunta menos al árbol de la página](PARCHE_1031_NUCLEOS.md) |
+| 1030 | [las webs piden lo que necesitan en cuanto se lee su HTML, y la red no se para mientras trabaja la página](PARCHE_1030_PRECARGA.md) |
+| 1029 | [se puede jugar mientras el navegador trabaja detrás](PARCHE_1029_JUEGO_FLUIDO.md) |
+| 1028 | [el JavaScript de las webs gasta un 15 % menos de procesador al cargar](PARCHE_1028_AMBITOS.md) |
 | 1027 | [sOMA abre pestañas para enseñarte varias opciones, y pedírselo desde el sistema es lo mismo que pedírselo en el navegador](PARCHE_1027_PESTANAS.md) |
 | 1026 | [sOMA tiene su botón en la barra del navegador, y lo que le escribes se edita como cualquier texto](PARCHE_1026_PANEL.md) |
 | 1025 | [el navegador con tres modos: manual, asistido y autónomo, y un segundo puntero para SOMA](PARCHE_1025_MODOS.md) |

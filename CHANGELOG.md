@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1062_OBS_NUCLEO -->
+### Observatorio: el núcleo de cálculo (1062)
+- Empieza el **Observatorio**: un programa que escucha lo que emiten por Wi-Fi y Bluetooth los aparatos de alrededor, sin conectarse a ninguno, y dice qué hay, a qué distancia y cómo cambia.
+- Este parche trae solo las cuentas (`src/apps/obs_nucleo.[ch]`): la tabla de emisores, la intensidad suavizada, la distancia con su margen, el giro para saber hacia dónde está cada uno, los puntos de medida para situarlos, y el detector de movimiento por lo que tiembla la señal del router propio.
+- No tiene todavía de dónde oír ni ventana: lo siguen los parches 1063 a 1076.
+- Detalle: `docs/PARCHE_1062_OBS_NUCLEO.md`.
+
 <!-- SOMA_1040_CERTCLIENTE -->
 ### Entra en las webs que preguntan por un certificado de cliente, como alsa.es (1040)
 - Algunos servidores preguntan al conectar si se tiene un certificado instalado (el del DNI, el de una empresa). Casi siempre es opcional. SOMA cortaba ahí la conexión, con «no se pudo establecer la conexion segura (TLS)». Ahora contesta que no tiene ninguno y sigue, como los demás navegadores.
