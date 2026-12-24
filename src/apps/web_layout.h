@@ -26,7 +26,7 @@ struct wbox {
     int32_t x, y, w, h; uint8_t wq;      /* SOMA_1008: lo que le falta a w, en 1/64 (un ancho en %) */
     int32_t ml, mr, mt, mb, pl, pr, pt, pb, bl, br, bt, bb;
     int32_t baseline, imin, imax, rdx, rdy, mt_eff, mb_eff;
-    uint8_t iok, top_abs, bot_abs, pad0;
+    uint8_t iok, top_abs, bot_abs, pad0, rec, rec0;      /* rec: SOMA_1039: -webkit-line-clamp: la ultima linea que se ve de esta caja, con sus puntos suspensivos */
     struct wii *items; int32_t nitems;
     struct wfrag *frags; int32_t nfrags;
     struct wdeco *decos; int32_t ndecos;
@@ -140,7 +140,7 @@ int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura);   /
 int wl_texto_tramo(struct wlay *L, struct wb *out, uint32_t max, int y0, int y1);   /* SOMA_1024: lo mismo, de un tramo (coordenadas del documento) */
 void wl_retocada(struct wlay *L, int movido);      /* tras retocar: el fondo de la pagina y, si algo se ha transformado, hasta donde llega */
 void wl_retoca(struct wnode *n, const struct wstyle *a, const struct wstyle *b);      /* SOMA_1034_REPINTA: n ha cambiado de estilo pero no de sitio */
-int wl_medio_hueco(const struct wnode *n);                                     /* SOMA_1032_VIDEO: 1 = ese <video> se esta viendo: su sitio se pinta de hueco */
+const char *wl_medio_sub(const struct wnode *n, int *arriba); int wl_medio_hueco(const struct wnode *n);                                     /* SOMA_1032_VIDEO: 1 = ese <video> se esta viendo: su sitio se pinta de hueco */
 int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h);   /* SOMA_991 */
 const char *wl_smil(const struct wnode *n, int i, const char **nom); struct wnode *wl_svg_raiz(struct wnode *n);   /* SOMA_987 (web_smil.inc, web_svgdom.inc) */
 #endif

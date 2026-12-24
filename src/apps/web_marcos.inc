@@ -96,7 +96,7 @@ static struct wpage *marco_haz(struct wpage *p, struct wnode *n)
     int libres = 0; for (int i = 0; i < PAG_N; i++) libres += !s_pags[i]; if (libres < 4) return 0;
     if (!n->box && (n->flags & WNF_INDOC) && !p->lay_busy) ensure_layout(p);
     if (!(c = wp_new())) return 0;
-    c->marco_de = p->id; c->marco_n = n; c->oculta = p->oculta; const char *nm = wd_attr(n, "name"), *sb = wd_attr(n, "sandbox"); if (nm) wu_copy(c->nombre, nm, sizeof c->nombre);
+    c->marco_de = p->id; c->marco_n = n; c->oculta = p->oculta; const char *nm = wd_attr(n, "name"), *sb = wd_attr(n, "sandbox"); if (nm) pag_nombra(c, nm, wu_strlen(nm));
     c->sin_js = sb && !wu_findi(sb, "allow-scripts"); if (n->box) { c->vw = wmax_i(16, n->box->w - n->box->bl - n->box->br - n->box->pl - n->box->pr); c->vh = wmax_i(16, n->box->cont_h); } else { c->vw = 300; c->vh = 150; }
     marco_ve_a(p, c, src ? src : "", sd); return c;
 }

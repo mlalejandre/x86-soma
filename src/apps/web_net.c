@@ -112,7 +112,7 @@ static int resolve_impl(const char *base, const char *ref, char *out, uint32_t m
     wu_copyn(r, ref, rl, sizeof S->r);
     if (!wn_url_parse(r, &ru)) {   /* referencia absoluta */
         if (!scheme_is_hier(ru.scheme)) { wu_copy(out, r, max); return 0; }
-        if (ru.has_host) { remove_dots(ru.path, S->tail, S->res); char org[200]; wn_url_origin(r, org, sizeof org); wu_copy(o, org, sizeof S->o); uint32_t n = wu_strlen(o); wu_copy(o + n, ru.path, sizeof S->o - n); n = wu_strlen(o); if (ru.frag[0]) { o[n++] = '#'; wu_copy(o + n, ru.frag, sizeof S->o - n); } wu_copy(out, o, max); return 0; }
+        if (ru.has_host) { remove_dots(ru.path, S->tail, S->res); char org[200]; wn_url_origin(r, org, sizeof org); wu_copy(o, org, sizeof S->o); uint32_t n = wu_strlen(o); wu_copy(o + n, ru.path, sizeof S->o - n); n = wu_strlen(o); const char *al = wu_strchr(r, '#'); if (al && al[1]) wu_copy(o + n, al, sizeof S->o - n); wu_copy(out, o, max); return 0; }      /* SOMA_1039: lo de detras de # entero (iba por un sitio de 127 letras: el marco de los anuncios de Google lleva ahi su configuracion) */
     }
     if (wn_url_parse(base, &bu)) { wu_copy(out, r, max); return -1; }
     char org[200]; if (bu.has_host) wn_url_origin(base, org, sizeof org); else { wu_copy(org, bu.scheme, sizeof org); uint32_t n = wu_strlen(org); org[n++] = ':'; org[n] = 0; }

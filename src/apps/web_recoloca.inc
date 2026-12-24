@@ -52,6 +52,7 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
     int bfc = (b->flags & BF_BFC) != 0, vale = !b->pad0 && b->kind != BK_REPL && !L->sinmemo && !(b->kind == BK_BLOCK && b->st && !(b->flags & BF_ANON) && (b->st->col_n > 1 || b->st->col_w > 0)) && (bfc || fl_libre(cx->fl, cx->oy)), n0 = cx->fl->n;
     if (L->inc && vale && b->memo.ok && memo_igual(b)) {
         const struct wmemo *m = &b->memo; if (b->desp) shift_content(b, -b->desp);
+        if (!b->st || (b->flags & BF_ANON) || !b->st->rec_l) b->rec = 0;       /* SOMA_1039: lo vuelve a poner quien recorta */
         b->h = m->h; b->cont_h = m->ch; b->sch = m->sch; b->baseline = m->base; b->ley = m->ley; if (!bfc) b->mb_eff = m->mbe;
         if (m->bfcp) { b->flags |= BF_BFC; b->bfcp = 1; }
         desplaza(b); L->nmemo++; return;

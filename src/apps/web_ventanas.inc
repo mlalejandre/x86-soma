@@ -42,15 +42,16 @@ static int pag_reparte(struct wpage *p)                                  /* lo q
     return r;
 }
 /* una pagina abre otra. Solo con un gesto del usuario: lo demas son anuncios */
+static void pag_nombra(struct wpage *p, const char *s, uint32_t n) { char *q = n && n < (4u << 20) ? (char *)kmalloc(n + 1) : 0; if (q) { memcpy(q, s, n); q[n] = 0; } if (p->nombre) kfree(p->nombre); p->nombre = q; }
 static struct wpage *pag_abre(struct wpage *p, const char *url, const char *nombre, int suelta)
 {
-    if (nombre && *nombre && nombre[0] != '_') for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (q && q != p && wu_streq(q->nombre, nombre) && (q->abridor == p->id || p->abridor == q->id) && !(q->quiere & WPQ_CERRAR)) { if (url[0]) queue_nav(q, url, 0); q->quiere |= WPQ_FOCO; wp_pag_gen++; return q; } }
+    if (nombre && *nombre && nombre[0] != '_') for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (q && q != p && q->nombre && wu_streq(q->nombre, nombre) && (q->abridor == p->id || p->abridor == q->id) && !(q->quiere & WPQ_CERRAR)) { if (url[0]) queue_nav(q, url, 0); q->quiere |= WPQ_FOCO; wp_pag_gen++; return q; } }
     if (wp_url_is_local(url) && !wp_doc_is_local(p)) { wlog(1, "bloqueado: la pagina intento abrir un archivo local"); return 0; }
     if (!p->t_gesto || now_ms() - p->t_gesto > 5000) { set_status(p, WPS_ERR, "Ventana emergente bloqueada"); wlog(1, "ventana emergente bloqueada: no la pidio el usuario"); return 0; }
     int n = 0; for (int i = 0; i < PAG_N; i++) n += s_pags[i] && !s_pags[i]->marco_de;
     if (n >= 22) return 0;
     struct wpage *q = wp_new(); if (!q) return 0;
-    wp_set_viewport(q, p->vw, p->vh); q->abridor = suelta ? 0 : p->id; q->oculta = 1; q->quiere = WPQ_NUEVA | WPQ_FOCO; pag_origen(p, q->abre_origen, sizeof q->abre_origen); if (nombre && nombre[0] != '_') wu_copy(q->nombre, nombre, sizeof q->nombre);
+    wp_set_viewport(q, p->vw, p->vh); q->abridor = suelta ? 0 : p->id; q->oculta = 1; q->quiere = WPQ_NUEVA | WPQ_FOCO; pag_origen(p, q->abre_origen, sizeof q->abre_origen); if (nombre && nombre[0] != '_') pag_nombra(q, nombre, wu_strlen(nombre));
     wu_copy(q->nav_url, url[0] ? url : "about:blank", sizeof q->nav_url); q->nav_mode = 0; q->nav_pending = 1; wu_copy(q->url, q->nav_url, sizeof q->url);
     wp_pag_gen++; return q;
 }
@@ -74,7 +75,7 @@ static int host_ventana(void *ud, int op, uint32_t id, const char *a, uint32_t a
     case 10: return (int)p->marco_de;                                     /* SOMA_991: la de fuera, la primera, y la que hay en un <iframe> (a: su nodo) */
     case 11: return p->marco_de ? (int)marco_raiz(p)->id : 0;
     case 12: { struct wpage *c = a ? marco_haz(p, (struct wnode *)(uintptr_t)a) : 0; return c ? (int)c->id : 0; }
-    case 9: if (a) wu_copy(p->nombre, a, sizeof p->nombre); *out = sdup(p->nombre); return 1;
+    case 9: if (a) pag_nombra(p, a, wu_strlen(a)); *out = sdup(p->nombre ? p->nombre : ""); return 1;
     }
     return 0;
 }
@@ -90,6 +91,9 @@ struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva)
     p->quiere &= WPQ_CERRAR; if (p->vw != vw || p->vh != vh) wp_set_viewport(p, vw, vh);
     pag_visible(p, 1); return p;
 }
+#ifdef WEB_HOST_TEST
+int wp_marcos(struct wpage **o, int max) { int n = 0; for (int i = 0; i < PAG_N && n < max; i++) if (s_pags[i] && s_pags[i]->marco_de) o[n++] = s_pags[i]; return n; }      /* SOMA_1039: el banco: motor -F */
+#endif
 int wp_pags(struct wpage **o, int max) { int n = 0; for (int i = 0; i < PAG_N && n < max; i++) if (s_pags[i] && !s_pags[i]->marco_de) o[n++] = s_pags[i]; return n; }
 /* las que no se ven: cada una cuando le toca (con red en marcha, pronto; si no, una vez por segundo). Devuelve en cuantos ms volver */
 int wp_pags_late(struct wpage *vista, uint64_t ahora)

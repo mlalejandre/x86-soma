@@ -1,7 +1,7 @@
 /* SOMA_959_BANCO: el motor web de SOMA (el mismo codigo de websvc: red, HTML, CSS, JavaScript, maquetacion y pintado) como programa
  * de Linux. Abre una direccion http:// o un archivo, deja correr la pagina, y saca una captura, lo que dijo la consola y el resultado de
  * un JavaScript. Sirve para ver en un segundo lo que en SOMA costaria compilar la ISO y arrancar.
- *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-c "x y"]... [-k texto] [-D (diagnostico)] [-E (lo que se puede pulsar)] [-G encargo] [-q] */
+ *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-F js en cada marco] [-c "x y"]... [-k texto] [-D (diagnostico)] [-E (lo que se puede pulsar)] [-G encargo] [-q] */
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -302,7 +302,7 @@ static void comprueba(struct wpage *p)
     }
     free(A);
 }
-static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-s selector] [-k texto] [-D] [-q]\n"); exit(2); }
+static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-F js en cada marco] [-c 'x y'] [-s selector] [-k texto] [-D] [-q]\n"); exit(2); }
 static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)
 {
@@ -591,6 +591,7 @@ static int real(int argc, char **argv)
         else if (k == 'E') { static char el[48 * 1024]; (void)wp_elementos(P, el, sizeof el); fputs(el, stdout); }   /* SOMA_1023_ELEMENTOS: lo que se puede pulsar de lo que se ve */
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }
+        else if (k == 'F') { extern int wp_marcos(struct wpage **o, int max); struct wpage *q[24]; int n = wp_marcos(q, 24); for (int j = 0; j < n; j++) { char u[160]; u[0] = 0; wp_eval_js(q[j], "location.href.slice(0,150)", u, sizeof u); r[0] = 0; wp_eval_js(q[j], v, r, sizeof r); printf("MARCO %d %s\n%s\n", j, u, r); } }   /* SOMA_1039: lo mismo que -e, dentro de cada marco */
         else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); pulsa(x, y); corre(200); }
         else if (k == 's') { char q[600]; snprintf(q, sizeof q, "(function(){var r=document.querySelector('%s').getBoundingClientRect();return Math.round(r.x+4+scrollX)+' '+Math.round(r.y+r.height/2+scrollY)})()", v); r[0] = 0; wp_eval_js(P, q, r, sizeof r); int x = 0, y = 0; if (sscanf(r, "%d %d", &x, &y) == 2) pulsa(x, y); corre(100); }
         else if (k == 'm') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); corre(50); }

@@ -1,0 +1,19 @@
+WEBVTT - prueba
+
+NOTE un comentario
+de dos lineas
+
+uno
+00:00.500 --> 00:02.000
+Hola, <b>mundo</b> &amp; adi&#243;s
+
+00:00:02.000 --> 00:00:03.500 line:10% align:start
+<v Ana>Segunda <i>frase</i>
+en dos lineas
+
+malo --> 00:00:04.000
+no sale
+
+3
+00:03.500 --> 01:00:05.250
+Tercera y larga: una frase que no cabe en una sola linea del video y que por eso tiene que partirse en dos o en tres trozos sin cortar palabras

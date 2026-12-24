@@ -1033,6 +1033,7 @@ En el navegador, la respuesta de SOMA se ve mientras la escribe, se puede parar 
 Las webs largas responden antes: al cambiar algo solo se recoloca ese trozo (1036); ver `docs/PARCHE_1036_RECOLOCA.md`.  <!-- SOMA_1036_RECOLOCA -->
 En el navegador, los vídeos y cualquier página se ven a pantalla completa (1037); ver `docs/PARCHE_1037_COMPLETA.md`.  <!-- SOMA_1037_COMPLETA -->
 Las webs cargan con menos trabajo (rtve.es, la mitad) y va bien una forma corriente de escribir JavaScript que se quedaba a medias (1038); ver `docs/PARCHE_1038_DEPRISA.md`.  <!-- SOMA_1038_DEPRISA -->
+Los reproductores de Dailymotion y Vimeo arrancan, y los vídeos de las webs llevan subtítulos (1039); ver `docs/PARCHE_1039_REPRODUCTORES.md`.  <!-- SOMA_1039_REPRODUCTORES -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -41,6 +41,7 @@ struct wjs_host {
     /* SOMA_346_NAVEGADOR_RENDER: imagenes. img_src: el JS cambio src/srcset de una <img> (este o no en el documento: new Image()).
      * img_info: estado de su imagen (0 sin src o desconocida, 1 cargando, 2 cargada, 3 error) y tamano natural. */
     void (*img_src)(void *ud, struct wnode *img);
+    void (*img_mira)(void *ud, struct wnode *img);      /* SOMA_1039: la pagina espera su load o pregunta por ella: se carga aunque no se vea */
     int  (*img_info)(void *ud, struct wnode *img, int *w, int *h);
     /* SOMA_960_FETCH: peticiones sin esperar. op 0: pide (url, metodo, cuerpo, cabeceras "n: v\r\n", tipo) y devuelve su numero (>0) o -1;
      * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono); 9: cancela todo lo de q->para (un worker que se cierra). Lo que llega entra por wjs_red_ev. */

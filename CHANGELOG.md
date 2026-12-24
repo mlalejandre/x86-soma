@@ -7,6 +7,17 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1039_REPRODUCTORES -->
+### Los reproductores de las webs de vídeo arrancan, y hay subtítulos (1039)
+- Dailymotion: la portada salía vacía y la página de un vídeo, con el reproductor a tamaño 0x0 y sin arrancar. Ahora se ve entera y el vídeo empieza solo. Vimeo: sus vídeos sin protección se reproducen y las descripciones ya no salen en diez columnas. Los que llevan DRM siguen sin poder verse.
+- Subtítulos: `<track>`, archivos WebVTT, `textTracks`, `addTextTrack` y `VTTCue`. La pista elegida se pinta encima de la imagen, también a pantalla completa.
+- Se reproducen los vídeos que ya están en la página (`data:` y `blob:`, los de un archivo elegido o bajado entero) y los MP4 en trozos (fMP4) que una web da como si fuesen un archivo.
+- Las imágenes ocultas (`display: none`) se cargan si la página espera su `load`: antes ese aviso no llegaba nunca, y las galerías que esperan a todas sus fotos se quedaban en blanco.
+- Tablas de CSS sin todas sus piezas, `-webkit-box` y `-webkit-line-clamp` como en Chrome: el texto suelto dentro de un `display: table` desaparecía.
+- **Fallo arreglado:** un `MediaSource` con `onsourceopen = f` llamaba a `f` dos veces.
+- **Fallo arreglado:** un `onload` escrito en el HTML que usa las propiedades del elemento por su nombre (`onload="media='all'"`) no las veía, y la web se quedaba sin su hoja de estilos.
+- Detalle: `docs/PARCHE_1039_REPRODUCTORES.md`.
+
 <!-- SOMA_1038_DEPRISA -->
 ### Las webs cargan con entre un 10 y un 55 % menos de trabajo (1038)
 - El intérprete de JavaScript hace entre un 24 y un 30 % menos de instrucciones con React, Vue, jQuery, lodash y acorn: llamadas cortas, recuerdo de dónde está cada propiedad también en objetos con muchas claves, en listas y en funciones, literales `{ a, b }` que nacen ya con su forma y cuentas hechas en el sitio.

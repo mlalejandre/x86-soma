@@ -989,7 +989,7 @@ static void img_scan(struct wpage *p)
     uint32_t key = p->gen * 2654435761u ^ (uint32_t)p->sy * 40503u ^ (uint32_t)p->vh * 97u ^ (uint32_t)p->nimg;
     if (key == p->img_scan_key && key) return;
     p->img_scan_key = key;
-    for (int i = 0; i < p->nimg; i++) { p->imgs[i].dist = (p->imgs[i].painted || p->imgs[i].js_want) ? 0 : WP_FAR; p->imgs[i].dw = p->imgs[i].dh = 0; }   /* SOMA_346: js_want */
+    for (int i = 0; i < p->nimg; i++) { p->imgs[i].dist = (p->imgs[i].painted || p->imgs[i].js_want == 1) ? 0 : p->imgs[i].js_want ? p->vh / 2 : WP_FAR; p->imgs[i].dw = p->imgs[i].dh = 0; }   /* SOMA_346: js_want */
     char u[WN_URL_MAX];
     for (struct wnode *n = p->doc->root; n; ) {
         if (n->type == WN_ELEM && (n->tag == WT_IMG || n->tag == WT_SVG || n->tag == WT_INPUT || n->tag == WT_VIDEO) && n->box) {
@@ -2235,6 +2235,8 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         if (k >= 0 && n->box->npst[k]) { uint32_t o = 0; for (int i = 0; i < n->box->npst[k] && o + 24 < max; i++) { int v = n->box->pst[k][i], f = v & 63; if (i) out[o++] = ' '; o += (uint32_t)wu_itoa(v >> 6, out + o); if (f) { f = f * 1000000 / 64; char t[8]; for (int z = 5; z >= 0; z--) { t[z] = (char)('0' + f % 10); f /= 10; } int z = 6; while (z && t[z - 1] == '0') z--; out[o++] = '.'; memcpy(out + o, t, (uint32_t)z); o += (uint32_t)z; } out[o++] = 'p'; out[o++] = 'x'; } out[o] = 0; return 0; }
     }
     if (wu_streq(prop, "word-break")) { static const char *const W[] = { "normal", "break-all", "keep-all", "break-word" }; wu_copy(out, W[s->wb_css & 3], max); return 0; }   /* SOMA_1008 */
+    if (wu_streq(prop, "-webkit-line-clamp")) { if (s->line_clamp) out[wu_itoa(s->line_clamp, out)] = 0; else wu_copy(out, "none", max); return 0; }      /* SOMA_1039 */
+    if (wu_streq(prop, "-webkit-box-orient")) { wu_copy(out, s->box_v ? "vertical" : "horizontal", max); return 0; }
     if (wu_streq(prop, "overflow-wrap") || wu_streq(prop, "word-wrap")) { wu_copy(out, s->ow_css == 1 ? "break-word" : s->ow_css ? "anywhere" : "normal", max); return 0; }
     if ((wu_streq(prop, "min-width") && !s->min_w_hay) || (wu_streq(prop, "min-height") && !s->min_h_hay)) { const struct wstyle *ps = n->parent && n->parent->type == WN_ELEM ? n->parent->st : 0; if (ps && (ps->display == D_FLEX || ps->display == D_GRID || ps->display == D_INLINE_FLEX || ps->display == D_INLINE_GRID)) { wu_copy(out, "auto", max); return 0; } }
     if (prop[0] == 'm' && wu_streq(prop + 3, "-width")) { const struct wlen *l = prop[1] == 'i' ? &s->min_w : &s->max_w; if (l->kind == LK_FIT || l->kind == LK_MINC) { wu_copy(out, l->kind == LK_MINC ? "min-content" : l->px ? "max-content" : "fit-content", max); return 0; } }
@@ -2347,7 +2349,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
         int pd = q && q->type == WN_ELEM && q->st ? q->st->display : 0;       /* SOMA_1008: dentro de un flex o una rejilla, flotante o absoluto, es un bloque */
         if (s->floating || s->position == P_ABSOLUTE || s->position == P_FIXED || pd == D_FLEX || pd == D_INLINE_FLEX || pd == D_GRID || pd == D_INLINE_GRID)
             d = d == D_INLINE || d == D_INLINE_BLOCK || (d >= D_TABLE_ROW && d <= D_TABLE_CAPTION) ? D_BLOCK : d == D_INLINE_FLEX ? D_FLEX : d == D_INLINE_GRID ? D_GRID : d == D_INLINE_TABLE ? D_TABLE : d;
-        wu_copy(out, d < 16 ? DISP[d] : "block", max);
+        wu_copy(out, s->bfc == 2 ? d == D_INLINE_FLEX ? "-webkit-inline-box" : "-webkit-box" : s->bfc && d == D_BLOCK ? "flow-root" : d < 16 ? DISP[d] : "block", max);
     }
     else if (wu_streq(prop, "visibility")) wu_copy(out, s->visibility ? "hidden" : "visible", max);
     else if (wu_streq(prop, "position")) wu_copy(out, s->position < 5 ? POS[s->position] : "static", max);
@@ -2672,10 +2674,20 @@ static struct wp_img *img_of_node(struct wpage *p, struct wnode *n, int add)
 }
 static void host_img_src(void *ud, struct wnode *n)
 {
-    struct wpage *p = (struct wpage *)ud;
+    struct wpage *p = (struct wpage *)ud; if (n->flags & WNF_INDOC) p->img_ev_done = -1;      /* SOMA_1039: la misma direccion otra vez: otro load */
     for (int i = 0; i < p->njsimg; i++) if (p->jsimg[i] == n) return;
     if (p->njsimg == (int)(sizeof p->jsimg / sizeof p->jsimg[0])) { memmove(p->jsimg, p->jsimg + 1, sizeof p->jsimg - sizeof p->jsimg[0]); p->njsimg--; }   /* llena: sale la mas antigua */
     p->jsimg[p->njsimg++] = n;
+}
+/* SOMA_1039: las <img> ocultas (display: none hasta que llegan, precargas, pases de fotos) y las de lejos se cargan si alguien las espera; antes su load
+ * no llegaba nunca: el reproductor de Dailymotion se quedaba debajo de su portada, y las galerias que esperan a todas sus fotos, invisibles */
+static void host_img_mira(void *ud, struct wnode *n) { struct wpage *p = (struct wpage *)ud; if (!(n->f2 & F2_MIRADA)) { n->f2 |= F2_MIRADA; p->img_ev_done = -1; } }
+static struct wp_img *img_mirada(struct wpage *p, struct wnode *n)
+{
+    if (!(n->f2 & F2_MIRADA) && !wd_attr(n, "onload") && !wd_attr(n, "onerror")) return 0;
+    const char *l = wd_attr(n, "loading"); if (l && wu_strieq(l, "lazy")) return 0;
+    struct wp_img *e = img_of_node(p, n, 1); if (e && e->state == 1 && !e->js_want) { e->js_want = 2; p->img_scan_key = 0; }
+    return e;
 }
 static int host_img_info(void *ud, struct wnode *n, int *w, int *h)
 {
@@ -2683,6 +2695,7 @@ static int host_img_info(void *ud, struct wnode *n, int *w, int *h)
     const char *src = wl_img_src(n); if (!src || !*src) src = wd_attr(n, "src");
     if (!src || !*src) return 0;
     struct wp_img *e = img_of_node(p, n, 0);
+    if (n->tag == WT_IMG && (!e || e->state == 1)) host_img_mira(ud, n);
     if (!e) return 1;                                            /* aun no se ha pedido: cargando */
     if (e->state == 2) { *w = e->w; *h = e->h; if (n->idens > 0 && n->tag == WT_IMG) { *w = (int)(((int64_t)*w * 1000 + n->idens / 2) / n->idens); *h = (int)(((int64_t)*h * 1000 + n->idens / 2) / n->idens); } return 2; }
     return e->state == 3 ? 3 : 1;
@@ -2708,8 +2721,9 @@ static int img_events(struct wpage *p, uint64_t now)
         p->img_ev_done = done; p->img_ev_gen = p->gen; p->img_ev_t = now;
         for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) {
             if (n->type != WN_ELEM || n->tag != WT_IMG || (n->flags & WNF_IMGEV)) continue;
-            struct wp_img *e = img_of_node(p, n, 0);
-            if (e && (e->state == 2 || e->state == 3)) { n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, e->state == 2 ? "load" : "error", 0, 0, 0, 0, 0); fired = 1; }
+            struct wp_img *e = img_of_node(p, n, 0); if (!e || e->state == 1) e = img_mirada(p, n);
+            if (e && (e->state == 2 || e->state == 3)) { n->flags |= WNF_IMGEV; if (e->js_want == 2) e->js_want = 0;
+                wjs_dispatch(p->js, n, e->state == 2 ? "load" : "error", 0, 0, 0, 0, 0); fired = 1; }
         }
     }
     /* SOMA_858_CHATGPT: el load de las hojas de estilo <link rel=stylesheet>, cuando ya se pidieron (sel 7). No se disparaba nunca: los
@@ -2735,7 +2749,7 @@ static void host_init(struct wpage *p)
     h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate; h->clic = host_clic;
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
-    h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
+    h->img_src = host_img_src; h->img_info = host_img_info; h->img_mira = host_img_mira;   /* SOMA_346 */
     h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
@@ -3379,6 +3393,7 @@ void wp_free(struct wpage *p)
     marcos_fuera(p); if (p->trae) { p->trae->huerfano = 1; if (p->trae->hecho) mtrae_suelta(p->trae); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = p->trae; break; } p->trae = 0; }   /* SOMA_991 */
     pag_baja(p); red_olvida(p); medio_olvida(p);                  /* SOMA_984 */
     if (p->copia) kfree(p->copia);
+    if (p->nombre) kfree(p->nombre);
     if (p->baja_d) kfree(p->baja_d);
     p->copia = 0;
     script_io_reset152();                                    /* SOMA_152D */

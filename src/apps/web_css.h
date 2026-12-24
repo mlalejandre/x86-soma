@@ -129,6 +129,7 @@ struct wstyle {
     /* SOMA_181: maquetacion moderna */
     struct wlen tr_x, tr_y;       /* transform/translate: desplazamiento (px + %) del propio elemento */
     uint16_t ar_w, ar_h;          /* aspect-ratio (0 = auto) */
+    uint8_t box_v, rec_l;         /* SOMA_1039: -webkit-box-orient: vertical; cuantas lineas ensena de verdad (0 todas) */
     uint8_t obj_fit, line_clamp;  /* object-fit: 0 fill, 1 contain, 2 cover, 3 none, 4 scale-down; -webkit-line-clamp */
     int8_t obj_pos_x, obj_pos_y;  /* object-position en % (50 = centro) */
     int16_t bg_off_x, bg_off_y;   /* background-position: desplazamiento en px sumado al porcentaje */

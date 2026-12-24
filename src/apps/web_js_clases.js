@@ -100,6 +100,10 @@
     'TextDecoder encoding fatal ignoreBOM',
     'TransformStream readable writable',
     'TreeWalker root whatToShow filter currentNode',
+    // SOMA_1039: lo que miran quienes envuelven las propiedades de la casa una por una
+    'Event type target currentTarget isTrusted defaultPrevented timeStamp', 'MessageEvent data origin source ports lastEventId', 'CustomEvent detail', 'PromiseRejectionEvent promise reason', 'ErrorEvent message error filename lineno colno',
+    'HTMLCollection length', 'NodeList length', 'FileList length', 'CSSRuleList length', 'StyleSheetList length', 'NamedNodeMap length', 'StyleSheet href ownerNode media disabled type title parentStyleSheet', 'Attr ownerElement localName namespaceURI prefix specified',
+    'MutationRecord type target addedNodes removedNodes previousSibling nextSibling attributeName attributeNamespace oldValue', 'PerformanceEntry name entryType startTime duration', 'ImageData data width height', 'TextMetrics width', 'MediaError code message',
     'VisualViewport offsetLeft offsetTop pageLeft pageTop width height scale onresize onscroll'
   ];
   var FUERA = 'innerText style dataset offsetWidth offsetHeight offsetTop offsetLeft offsetParent tabIndex hidden contentEditable isContentEditable value checked ' +
@@ -127,16 +131,28 @@
     for (var i = 1; i < w.length; i++) { var k = w[i]; if (tiene.call(P, k)) continue; var d = busca(Object.getPrototypeOf(P), k) || busca(HP, k) || (HIJA[w[0]] && busca(g[HIJA[w[0]]].prototype, k)); if (d) { d.configurable = true; d.enumerable = true; Object.defineProperty(P, k, d); } }
   });
   FUERA.split(' ').forEach(function (k) { if (k) delete EP[k]; }); FUERA2.split(' ').forEach(function (k) { if (k) delete HP[k]; });
-  O.forEach(function (l) {
+  var ya = false, blanda = g.__blanda; delete g.__blanda; O.forEach(function (l) {
     var w = l.split(' '), C = g[w[0]], P = C && C.prototype; if (!P) return;
     w.slice(1).forEach(function (k) {
       var f = k.slice(-2) == '()'; if (f) k = k.slice(0, -2);
       if (tiene.call(P, k)) return; var d = busca(Object.getPrototypeOf(P), k); if (d) return;
       var mal = function () { throw new TypeError('Illegal invocation'); };
       if (f) { Object.defineProperty(P, k, { configurable: true, enumerable: true, writable: true, value: function () { var x = this && this !== P && desc(this, k); return x && typeof x.value == 'function' ? x.value.apply(this, arguments) : mal(); } }); return; }
-      Object.defineProperty(P, k, { configurable: true, enumerable: true, get: function () { if (this === P || !(this instanceof C)) mal(); return undefined; }, set: function (v) { Object.defineProperty(this, k, { value: v, writable: true, configurable: true, enumerable: true }); } });
+      Object.defineProperty(P, k, { configurable: true, enumerable: true, get: function () { if (this === P || !(this instanceof C)) mal(); if (ya) return undefined; ya = true; try { return this[k]; } finally { ya = false; } }, set: blanda(function (v) { Object.defineProperty(this, k, { value: v, writable: true, configurable: true, enumerable: true }); }) });
     });
   });
+  // y estas, que se preguntan con in ('key' in KeyboardEvent.prototype) y se escriben a menudo: sin funciones, para que hacer un suceso cueste lo mismo
+  ['UIEvent view detail which', 'MouseEvent screenX screenY clientX clientY ctrlKey shiftKey altKey metaKey button buttons relatedTarget pageX pageY x y offsetX offsetY movementX movementY', 'WheelEvent deltaX deltaY deltaZ deltaMode',
+    'PointerEvent pointerId width height pressure tiltX tiltY tangentialPressure twist pointerType isPrimary', 'KeyboardEvent key code location ctrlKey shiftKey altKey metaKey repeat isComposing charCode keyCode', 'TouchEvent touches targetTouches changedTouches altKey metaKey ctrlKey shiftKey',
+    'InputEvent data isComposing inputType', 'CompositionEvent data', 'FocusEvent relatedTarget', 'DragEvent dataTransfer', 'ClipboardEvent clipboardData', 'SubmitEvent submitter', 'HashChangeEvent oldURL newURL', 'PopStateEvent state', 'StorageEvent key oldValue newValue url storageArea',
+    'ProgressEvent lengthComputable loaded total', 'AnimationEvent animationName elapsedTime pseudoElement', 'TransitionEvent propertyName elapsedTime pseudoElement', 'PageTransitionEvent persisted', 'ToggleEvent oldState newState', 'BeforeUnloadEvent returnValue'].forEach(function (l) {
+    var w = l.split(' '), P = g[w[0]] && g[w[0]].prototype; if (P) w.slice(1).forEach(function (k) { if (!(k in P)) Object.defineProperty(P, k, { value: undefined, writable: true, configurable: true, enumerable: true }); }); });
+  // las que solo se podian leer: React escribe defaultValue y defaultChecked; y element.classList = 'a b'
+  var pone = function (n, k, f) { var P = g[n] && g[n].prototype, d = P && desc(P, k); if (d && d.get && !d.set) Object.defineProperty(P, k, { get: d.get, set: f, configurable: true, enumerable: true }); };
+  pone('HTMLInputElement', 'defaultValue', function (v) { this.setAttribute('value', v); }); pone('HTMLInputElement', 'defaultChecked', function (v) { if (v) this.setAttribute('checked', ''); else this.removeAttribute('checked'); });
+  pone('HTMLTextAreaElement', 'defaultValue', function (v) { this.textContent = v; }); pone('Element', 'classList', function (v) { this.className = v; });
+  pone('HTMLSelectElement', 'length', function (v) { v = v >>> 0; while (this.options.length > v) this.remove(this.options.length - 1); while (this.options.length < v && v < 100000) this.appendChild(g.document.createElement('option')); });
+  { var DP = g.Document.prototype, im = desc(DP, 'implementation'); if (im && 'value' in im) Object.defineProperty(DP, 'implementation', { get: function () { return im.value; }, configurable: true, enumerable: true }); }
   if (g.SVGStyleElement) Object.defineProperty(g.SVGStyleElement.prototype, 'sheet', Object.getOwnPropertyDescriptor(g.HTMLStyleElement.prototype, 'sheet'));      // SOMA_1003
   // SOMA_1008: las funciones que se quedaron sin nombre toman el de su propiedad (hay webs que miran String(funcion))
   [g, g.navigator, g.document, g.history].concat('Node Element HTMLElement Document DocumentFragment EventTarget Navigator History CharacterData Range'.split(' ').map(function (n) { return g[n] && g[n].prototype; })).forEach(function (o) {

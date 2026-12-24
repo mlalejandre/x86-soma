@@ -22,6 +22,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_medios.h"   /* SOMA_1032: generado desde web_js_medios.js */
+#include "web_js_subtitulos.h"   /* SOMA_1039 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_js_url.h"
 #include "web_js_clases.h"
@@ -728,7 +729,7 @@ static jv link_part(struct jrt *rt, struct wnode *n, int which)
         if (which == 4) return Sn(rt, u.path, q ? (uint32_t)(q - u.path) : wu_strlen(u.path));
         return S(rt, q && q[1] ? q : "");
     }
-    case 6: if (!u.frag[0]) return S(rt, ""); tmp[0] = '#'; wu_copy(tmp + 1, u.frag, sizeof tmp - 1); return S(rt, tmp);
+    case 6: { const char *z = h.t == JT_STR ? wu_strchr(h.u.s->d, '#') : 0; return S(rt, z && z[1] ? z : ""); }      /* SOMA_1039: entero: se cortaba a 127 letras */
     }
     return S(rt, "");
 }
@@ -1457,7 +1458,7 @@ static jv g_medio(struct jrt *rt, jv t, jv *args, int argc, int magic)
     (void)t; (void)magic; const struct wjs_host *h = HOST(rt); int op = f64_to_i32(js_tonum(rt, ARG(0))); struct wnode *n = ARG(1).t == JT_OBJ ? tonode(rt, ARG(1)) : 0; int64_t v[6];
     for (int i = 0; i < 5; i++) { f64 x = js_tonum(rt, ARG(2 + i)); v[i] = f64_is_finite(x) ? f64_to_i64(x) : 0; }
     { f64 x = js_tonum(rt, ARG(8)); v[5] = f64_is_finite(x) ? f64_to_i64(x) : 0; }
-    const uint8_t *d = 0; uint32_t dn = 0; const char *s = 0; if (op == 12) { if (ARG(7).t == JT_OBJ && !js_bin_bytes(ARG(7), &d, &dn)) return jint(-1); if (ARG(7).t == JT_OBJ && !d) d = (const uint8_t *)""; } else if (ARG(7).t == JT_STR) s = js_tostr(rt, ARG(7))->d;
+    const uint8_t *d = 0; uint32_t dn = 0; const char *s = 0; if (op == 12 || op == 22) { if (ARG(7).t == JT_OBJ && !js_bin_bytes(ARG(7), &d, &dn)) return jint(-1); if (ARG(7).t == JT_OBJ && !d) d = (const uint8_t *)""; } else if (ARG(7).t == JT_STR) s = js_tostr(rt, ARG(7))->d;
     static int64_t o[128]; int r = h->medio(h->ud, op, n, v, s, d, dn, o, 128); if (op != 14 && op != 18) return jint(r);
     if (r <= 0) return jnull();
     jobj *a = js_arr_new(rt, (uint32_t)r); for (int i = 0; i < r; i++) js_arr_push(rt, a, jnum(f64_from_i64(o[i])));
@@ -1501,6 +1502,8 @@ static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (k >= 0 && k < 2 && HOST(rt)->computed) { (void)HOST(rt)->computed(HOST(rt)->ud, n, "display", v, sizeof v); if (n->st && n->st->pse[k] && n->st->pse[k]->st && n->st->pse[k]->st->display) n = n->st->pse[k]; }
     return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1);
 }
+static jv g_blanda(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)rt; (void)t; (void)magic; jv f = ARG(0); if (js_is_callable(f)) f.u.o->flag |= 128; return f; }      /* un set que solo guarda el valor en el objeto */
+static jv g_imgmira(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)t; (void)magic; struct wnode *n = tonode(rt, ARG(0)); if (n && n->tag == WT_IMG && HOST(rt) && HOST(rt)->img_mira) HOST(rt)->img_mira(HOST(rt)->ud, n); return jundef(); }
 static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = tonode(rt, ARG(0)); jstr *ty = js_tostr(rt, ARG(1)); char an[80], key[96];
@@ -1508,9 +1511,13 @@ static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
     const char *code = wd_attr(n, an); if (!code) return jnull();
     wu_copy(key, "\377\376", sizeof key); wu_copy(key + 2, an, sizeof key - 2);
     jv c = js_get(rt, jobjv(n->js), Kc(rt, key)); if (c.t == JT_OBJ) return c;
-    struct wb b = {0}; wb_add(&b, "(function(event){"); wb_add(&b, code); wb_add(&b, "\n})");
+    /* SOMA_1039: dentro del atributo, media es this.media, y value, form o cookie los del elemento, su formulario y el documento: <link media="none" onload="if(media!='all')media='all'"> dejaba la
+     * pagina sin su hoja (Dailymotion) */
+    struct wnode *fo = n->tag == WT_INPUT || n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA ? form_of(n) : 0;
+    struct wb b = {0}; wb_add(&b, "(function(e,f,d){with(d)"); if (fo) wb_add(&b, "with(f)"); wb_add(&b, "with(e)return function(event){"); wb_add(&b, code); wb_add(&b, "\n}})");
     int ok = 0; jv f = js_eval_string(rt, b.p, b.len, &ok); wb_free(&b);
     if (!ok || !js_is_callable(f)) return jnull();
+    { jv a[3] = { jobjv(n->js), fo ? W(rt, fo) : jundef(), W(rt, DOC(rt)->root) }; f = js_call(rt, f, jundef(), a, 3); if (!js_is_callable(f)) return jnull(); }
     js_def(rt, n->js, Kc(rt, key), f, 0); return f;
 }
 static jv g_parsefrag(struct jrt *rt, jv t, jv *args, int argc, int magic)
@@ -1821,7 +1828,7 @@ void js_dom_init(struct jrt *rt)
     wcv_js_register(rt);   /* SOMA_526_CANVAS */
     wc_css_vale_h = wc_css_vale; reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
     reg_g(rt, "__alert", g_alert, 1); js_def(rt, rt->global, js_intern_c(rt, "__confirm"), jobjv(js_native(rt, "__confirm", g_alert, 1, 1)), 0); js_def(rt, rt->global, js_intern_c(rt, "__prompt"), jobjv(js_native(rt, "__prompt", g_alert, 2, 2)), 0); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
-    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
+    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__imgMira", g_imgmira, 1); reg_g(rt, "__blanda", g_blanda, 1); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
@@ -1859,7 +1866,7 @@ void js_dom_init(struct jrt *rt)
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
     reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
     if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)wu_strlen(WEB_LIENZO), &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
-    if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
+    if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); if (ok) r = js_eval_string(rt, WEB_SUBTITULOS, (uint32_t)wu_strlen(WEB_SUBTITULOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
     if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;

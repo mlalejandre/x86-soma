@@ -665,7 +665,9 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
     for (jobj *q = o->proto; q; q = q->proto) {
         while (q->cls == JC_PROXY) { jobj *t = js_proxy_sin_set(rt, q); if (!t) { js_proxy_set(rt, q, key, val, obj); return; } q = t; }      /* SOMA_1038: Object.create(proxy).x = v pasa por su set; si no tiene, se queda en el objeto */
         int k = js_pos(q, key);
-        if (k >= 0) { int fl = js_fl(q, k); if (fl & JP_ACC) { jv s = js_acc(q, k)->set; if (s.t == JT_OBJ) js_call(rt, s, obj, &val, 1); return; } if (fl & JP_RO) return; break; }
+        if (k >= 0) { int fl = js_fl(q, k); if (fl & JP_ACC) { jv s = js_acc(q, k)->set; if (s.t == JT_OBJ && (s.u.o->flag & 128)) break;      /* SOMA_1039: __blanda: se queda en el objeto, sin llamar a nadie */
+            if (s.t == JT_OBJ) js_call(rt, s, obj, &val, 1);
+            return; } if (fl & JP_RO) return; break; }
     }
     if (!o->extensible || o->frozen) return;
     i = add_prop(rt, o, key, JP_ENUM); o->pv[i] = val;
@@ -686,7 +688,7 @@ int js_has(struct jrt *rt, jobj *o, jstr *key)
 {
     if (!key->interned) key = js_intern(rt, key);
     if (dyn_is(rt, o, key) && rt->dyn->has(rt, o, key)) return 1;
-    if (o->cls == JC_ARGS && (o->flag & 4) && rt->dyn) { int found = 0; (void)rt->dyn->named(rt, o, key, &found); if (found) return 1; }
+    if (((o->cls == JC_ARGS && (o->flag & 4)) || (o->cls == JC_HOST && (o->flag & 2) && rt->dyn && rt->dyn->named)) && rt->dyn) { int found = 0; (void)rt->dyn->named(rt, o, key, &found); if (found) return 1; }      /* SOMA_1039: 'campo' in formulario */
     for (jobj *q = o; q; q = q->proto) {
         if (q->cls == JC_PROXY) return js_proxy_has(rt, q, key);   /* SOMA_188 */
         if ((q->cls == JC_ARRAY || q->cls == JC_ARGS)) { LISTA_AL_DIA(rt, q); if (key == rt->s_length) return 1; int64_t ix; if (key->d[0] >= '0' && key->d[0] <= '9' && js_to_index(rt, jstrv(key), &ix)) return (uint32_t)ix < q->alen && !IS_HOLE(q->el[ix]); }

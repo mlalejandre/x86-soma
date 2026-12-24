@@ -43,12 +43,22 @@
   if (IF) {
     var cw = Object.getOwnPropertyDescriptor(IF, 'contentWindow'), blanco = function (el) { return !el.getAttribute('srcdoc') && /^\s*(about:blank.*|javascript:.*)?\s*$/i.test(el.getAttribute('src') || ''); };
     // el documento de un marco vacio: lo que un script escribe en el pasa a ser su srcdoc
+    // SOMA_1039: un <script src> metido desde fuera corre en su copia, con otras variables: quien lo ha puesto no veria nunca lo que deja en contentWindow, y esperaba para siempre.
+    // Se le dice que no ha cargado, como hace un bloqueador de anuncios: los reproductores siguen sin los anuncios
+    var mudos = function (d) { [].forEach.call(d.querySelectorAll('script[src]'), function (s) { if (s.__mudo) return; hide(s, '__mudo', true); setTimeout(function () { s.dispatchEvent(new g.Event('error')); }, 0); }); };
     var doc = function (el) {
       if (el.__md) return el.__md; var d = D.implementation.createHTMLDocument(''), b = null, pon = function (h) { el.setAttribute('srcdoc', h); }, w = cw && cw.get ? cw.get.call(el) : null;
       hide(d, 'open', function () { b = ''; return d; }); hide(d, 'write', function () { if (b === null) { b = ''; setTimeout(function () { if (b !== null) d.close(); }, 0); } b += [].join.call(arguments, ''); }); hide(d, 'writeln', function () { d.write([].join.call(arguments, '') + '\n'); });
-      hide(d, 'close', function () { if (b === null) return; var h = b; b = null; pon(h); }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } });
-      var esp = false; new MO(function () { if (esp) return; esp = true; setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
-      hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); } catch (e) { } } return d;
+      // SOMA_1039: sin guiones dentro, lo escrito esta ya en su documento al volver de close(), y el onload de su <body> se llama desde aqui, donde estan las funciones que le ha puesto la pagina
+      hide(d, 'close', function () {
+        if (b === null) return; var h = b; b = null; if (!w || /<script/i.test(h)) { pon(h); return; }
+        var t = new g.DOMParser().parseFromString(h, 'text/html'), B = t.body, on = B && B.getAttribute('onload'); if (on) B.removeAttribute('onload');
+        [t.head, B].forEach(function (x, i) { var y = i ? d.body : d.head; if (!x || !y) return; y.innerHTML = x.innerHTML; for (var k = 0; k < x.attributes.length; k++) y.setAttribute(x.attributes[k].name, x.attributes[k].value); });
+        pon('<!DOCTYPE html>' + d.documentElement.outerHTML);
+        if (on) try { g.Function('window', 'self', 'document', 'event', 'with (window) {' + on + '\n}').call(w, w, w, d, new g.Event('load')); } catch (e) { g.reportError ? g.reportError(e) : g.console.error(e); }
+      }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } });
+      var esp = false; new MO(function () { mudos(d); if (esp) return; esp = true; setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+      hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); Object.defineProperty(w, 'name', { value: el.getAttribute('name') || '', configurable: true, writable: true, enumerable: true }); } catch (e) { } } return d;
     };
     Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (this.__md) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });
     Object.defineProperty(IF, 'contentDocument', { configurable: true, enumerable: true, get: function () { return this.isConnected !== false && (this.__md || blanco(this)) ? doc(this) : null; } });

@@ -389,7 +389,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(BOTTOM_RIGHT_RADIUS,"border-bottom-right-radius") X(PLACE_ITEMS,"place-items") X(INSET_BLOCK_START,"inset-block-start") X(MARGIN_INLINE,"margin-inline") \
  X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") X(BACKGROUND_POSITION_Y,"background-position-y") X(BACKGROUND_ATTACHMENT,"background-attachment") X(BACKGROUND_ORIGIN,"background-origin") X(BACKGROUND_CLIP,"background-clip") X(OUTLINE,"outline") X(CONTAINER,"container") X(CONTAINER_TYPE,"container-type") X(CONTAINER_NAME,"container-name") X(OUTLINE_WIDTH,"outline-width") X(OUTLINE_STYLE,"outline-style") X(OUTLINE_COLOR,"outline-color") X(OUTLINE_OFFSET,"outline-offset") X(TEXT_FILL,"text-fill-color") \
  X(BOX_SHADOW,"box-shadow") \
- X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
+ X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") X(BOX_ORIENT,"box-orient") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
  X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(BORDER_IMAGE,"border-image") X(BORDER_IMAGE_SOURCE,"border-image-source") X(BORDER_IMAGE_SLICE,"border-image-slice") X(BORDER_IMAGE_WIDTH,"border-image-width") X(BORDER_IMAGE_OUTSET,"border-image-outset") X(BORDER_IMAGE_REPEAT,"border-image-repeat") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
@@ -1086,7 +1086,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     switch (prop) {
     case PR_DISPLAY: {
         static const struct { const char *k; uint8_t d; } dk[] = { {"none", D_NONE}, {"block", D_BLOCK}, {"inline", D_INLINE}, {"inline-block", D_INLINE_BLOCK}, {"list-item", D_LIST_ITEM},
-            {"flex", D_FLEX}, {"inline-flex", D_INLINE_FLEX}, {"-webkit-box", D_FLEX}, {"-webkit-inline-box", D_INLINE_FLEX}, {"grid", D_GRID}, {"inline-grid", D_INLINE_GRID}, {"table", D_TABLE}, {"inline-table", D_INLINE_TABLE},
+            {"flex", D_FLEX}, {"inline-flex", D_INLINE_FLEX}, {"-webkit-box", D_FLEX + 128}, {"-webkit-inline-box", D_INLINE_FLEX + 128}, {"grid", D_GRID}, {"inline-grid", D_INLINE_GRID}, {"table", D_TABLE}, {"inline-table", D_INLINE_TABLE},
             {"table-row", D_TABLE_ROW}, {"table-cell", D_TABLE_CELL}, {"table-row-group", D_TABLE_GROUP}, {"table-header-group", D_TABLE_GROUP}, {"table-footer-group", D_TABLE_GROUP},
             {"table-caption", D_TABLE_CAPTION}, {"table-column", D_NONE}, {"table-column-group", D_NONE}, {"contents", D_CONTENTS}, {"flow-root", D_BLOCK + 64}, {"ruby", D_INLINE} };
         for (unsigned i = 0; i < sizeof(dk) / sizeof(dk[0]); i++) if (is_kw(v, vl, dk[i].k)) { st->display = dk[i].d & 63; st->bfc = dk[i].d >> 6; return; }
@@ -1449,6 +1449,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_COLUMN_RULE_COLOR: { uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) st->crule_c = c; return; }
     case PR_COLUMN_FILL: st->col_fill = is_kw(v, vl, "auto") ? 1 : 0; return;
     case PR_BREAK_INSIDE: st->brk_avoid = (is_kw(v, vl, "avoid") || is_kw(v, vl, "avoid-column") || is_kw(v, vl, "avoid-page")) ? 1 : 0; return;
+    case PR_BOX_ORIENT: st->box_v = is_kw(v, vl, "vertical") || is_kw(v, vl, "block-axis"); return;
     case PR_LINE_CLAMP: { int n = is_kw(v, vl, "none") ? 0 : wu_atoi(v); st->line_clamp = (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n); return; }
     case PR_BORDER_COLLAPSE: st->border_collapse = is_kw(v, vl, "collapse"); return;
     case PR_BORDER_SPACING: if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) { st->spacing_h = (int16_t)l.px; st->spacing_v = (int16_t)l.px;
@@ -3251,6 +3252,10 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
             compute_pseudo(c, n, st, pm[pk], npm[pk], pk);
         else if (st->pse[pk] && st->pse[pk]->st) st->pse[pk]->st->display = D_NONE;
     }
+    /* SOMA_1039: display: -webkit-box: en vertical y con -webkit-line-clamp es un bloque que ensena sus primeras lineas; en vertical sin ella, una columna; el
+     * recorte no vale fuera de ahi. Antes era siempre una fila: la descripcion de Vimeo salia en diez columnas */
+    st->rec_l = 0;
+    if (st->bfc == 2) { st->flex_wrap = 0; st->flex_dir = st->box_v ? 2 : 0; if (st->box_v && st->line_clamp) { st->rec_l = st->line_clamp; st->display = st->display == D_FLEX ? D_BLOCK : D_INLINE_BLOCK; st->bfc = 1; } }
     st->dis0 = st->display;
     /* SOMA_988: si un eje recorta, el otro no puede quedarse en visible: pasa a auto (salvo con clip) */
     if (n->tag != WT_HTML && n->tag != WT_BODY) { if (st->overflow_x && !st->overflow_y && !(st->ov_clip & 1)) st->overflow_y = 2; else if (st->overflow_y && !st->overflow_x && !(st->ov_clip & 2)) st->overflow_x = 2; }

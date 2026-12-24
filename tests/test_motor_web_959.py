@@ -58,6 +58,9 @@ class H(http.server.SimpleHTTPRequestHandler):
     def _todo(self):                                        # SOMA_960_FETCH: un servidor con lo que piden las aplicaciones web
         u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query)); o = self.headers.get("Origin") or ""
         n = int(self.headers.get("Content-Length") or 0); b = self.rfile.read(n) if n else b""
+        if u.path == "/1032/v.mp4" and "trozos" in q and self.headers.get("Range"):      # SOMA_1039: un MP4 en trozos dado como archivo
+            d = (R / "tests/web/1032/v.mp4").read_bytes(); a, z = (int(x or 1 << 30) for x in re.match(r"bytes=(\d+)-(\d*)", self.headers["Range"]).groups())
+            return self._r(206, d[a:z + 1], Content_Type="video/mp4", Content_Range="bytes %d-%d/%d" % (a, min(z, len(d) - 1), len(d))) if a < len(d) else self._r(416)
         VISTAS.append((self.command, self.path))
         co = {"Access-Control-Allow-Origin": o} if q.get("cors") and o else {}
         if q.get("cors") == "cred": co["Access-Control-Allow-Credentials"] = "true"

@@ -2,12 +2,12 @@
 // Quien decodifica y suena es el reproductor de SOMA, en otro proceso; esto lleva la cuenta de como esta cada elemento y le pide las cosas a __medio
 // (web_medios.inc). Suena un elemento a la vez en todo el sistema: al poner otro, el de antes se pausa.
 // __medio(op, el, a, b, c, d, e, datos): 1 suena una direccion, 2 un flujo, 3 pausa, 4 volumen, 5 saltar, 6 soltar, 7 cuanto dura un archivo, 8 es el que
-// suena (y lo que dura, en ms), 9 ha tocado algo la persona (2: ahora mismo), 10 a 19 MediaSource, 20 quieto pero a la vista, 21 lo que mide. Los tiempos de MediaSource, en microsegundos.
+// suena (y lo que dura, en ms), 9 ha tocado algo la persona (2: ahora mismo), 10 a 19 MediaSource, 22 un archivo entero, 23 el subtitulo que se ve, 24 un trozo de un archivo a un SourceBuffer, 20 quieto pero a la vista, 21 lo que mide. Los tiempos de MediaSource, en microsegundos.
 (function (g) {
   'use strict';
-  var M = g.__medio, doc = g.document, HM = g.HTMLMediaElement; delete g.__medio; if (!M || !HM || !g.HTMLVideoElement) return;
+  var M = g.__medio, doc = g.document, HM = g.HTMLMediaElement; delete g.__medio; if (!M || !HM || !g.HTMLVideoElement) return; g.__medioSub = M;      // para web_js_subtitulos.js, que va detras
   var MP = HM.prototype, VP = g.HTMLVideoElement.prototype, AP = g.HTMLAudioElement && g.HTMLAudioElement.prototype, ET = g.EventTarget, now = function () { return g.performance.now(); };
-  var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true }); };
+  var FE = g.fetch, hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true }); };
   var ve = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: true }); };
   var acc = function (o, k, f, s) { Object.defineProperty(o, k, { get: f, set: s, configurable: true, enumerable: true }); };
   var err = function (m, n) { return new g.DOMException(m, n); };
@@ -88,12 +88,13 @@
   }
 
   // lo que cuenta el motor. que: 1 por donde va el reproductor (est, pos ms, dur ms, banderas, ancho<<32|alto, error), 2 se lo han quitado,
-  // 3 lo que mide un archivo (cual, mal, dur us, ancho, alto), 4 los mandos de la ventana (1 seguir o parar; 2 saltar a ms), 5 el flujo ha vuelto a empezar, 6 elemento nuevo
+  // 3 lo que mide un archivo (cual, mal, dur us, ancho, alto), 4 los mandos de la ventana (1 seguir o parar; 2 saltar a ms), 5 el flujo ha vuelto a empezar, 6 elemento nuevo, 7 un trozo (cual; 0 bien, 1 mal, 3 el ultimo; octetos)
   hide(g, '__medioEv', function (el, q, a, b, c, d, w, h, txt) {
     if (q == 20) { llena(el, a); return; }
     if (!(el instanceof HM)) return; var s = de(el);
     if (q == 6) { if (!s.ns && !s.cur && (el.getAttribute('src') || el.querySelector('source')) && el.getAttribute('preload') !== 'none') el.load(); return; }
-    if (q == 3) { if (a != s.son) return; if (b) { falla(s, 4, 'DEMUXER_ERROR_COULD_NOT_OPEN'); return; } s.ns = 1; if (c >= 0) { s.dur = c / 1e6; avisa(s, 'durationchange'); } s.w = d; s.h = w; mide(s); pon(s, 1); pon(s, 4); return; }
+    if (q == 7) { if (a == s.son && s.mas) s.mas(b, c); return; }
+    if (q == 3) { if (a != s.son) return; if (b == 2) { trozos(s, s.cur); return; } if (b) { falla(s, 4, 'DEMUXER_ERROR_COULD_NOT_OPEN'); return; } s.ns = 1; if (c >= 0) { s.dur = c / 1e6; avisa(s, 'durationchange'); } s.w = d; s.h = w; mide(s); pon(s, 1); pon(s, 4); return; }
     if (q == 2) { if (VIVO == s) VIVO = null; s.gen = 0; para(s); if (!s.pa) { s.pa = true; avisa(s, 'timeupdate'); avisa(s, 'pause'); rechaza(s, 'The play() request was interrupted by a call to pause().', 'AbortError'); } return; }
     if (q == 5) { s.gen = a; return; }
     if (q == 4 && a == 3) { if (s.mio || (!s.tocado && s.pa)) { s.mio = true; a = 1; } else return; }      // un clic en uno sin mandos: si la pagina no lo lleva, SOMA si
@@ -118,14 +119,30 @@
     s.id++; suelta(s); rechaza(s, 'The play() request was interrupted by a new load request.', 'AbortError'); var ms = s.ms; s.ms = null; if (ms) ms._cierra();
     if (s.ns == 2 || s.ns == 1) avisa(s, s.ns == 2 ? 'abort' : 'emptied'); s.ns = 0; s.rs = 0; s.er = null; s.dado = false; s.fin = false; s.sk = false; s.sal = -1; s.dur = NaN; s.t = 0; s.w = s.h = 0; s.visto = false; mide(s); s.cur = ''; s.son = 0; s.auto = true;
   }
+  // SOMA_1039: lo que ya esta en la pagina (data:, blob: de un File o de algo bajado entero) se reproduce como un MediaSource que hace la casa
+  function local(s, u) {
+    var id = s.id, mal = function () { if (s.id == id) falla(s, 4, 'MEDIA_ELEMENT_ERROR: Format error'); };
+    FE.call(g, u).then(function (r) { return r.arrayBuffer(); }).then(function (d) {
+      if (s.id != id) return; var ms = new MediaSource(); ms._id = M(10, null); s.ms = ms; ms._el = s; ms._st = 'open'; var i = M(11, null, ms._id), b = haz(SourceBuffer, ms, i, ''); ms._s._l.push(b); ms._a._l.push(b);
+      if (i < 0 || M(22, null, ms._id, i, 0, 0, 0, d) < 0) { mal(); return; } ms._datos(); if (s.rs < 1) { mal(); return; } var du = ms._d; ms._fin(); if (du < Infinity && du > ms._d + .1) ms._dur(du); }).catch(mal);
+  }
+  // un MP4 en trozos (moof) dado como archivo, como los de Reddit: se va bajando a pedazos y se reproduce como un MediaSource, con 40 s por delante
+  function trozos(s, u) {
+    var id = s.id, ms = new MediaSource(), pos = 0, i, b, mal = function () { falla(s, 4, 'MEDIA_ELEMENT_ERROR: Format error'); }; ms._id = M(10, null); s.ms = ms; ms._el = s; ms._st = 'open'; i = M(11, null, ms._id); if (i < 0) { mal(); return; }
+    b = haz(SourceBuffer, ms, i, ''); ms._s._l.push(b); ms._a._l.push(b); s.auto = true;
+    var pide = function () { s.son = M(24, s.el, ms._id, i, pos, 1 << 20, 0, u); if (!s.son) acabo(); }, acabo = function () { if (!pos) { mal(); return; } var d = ms._d; ms._fin(); if (d < Infinity && d > ms._d + .1) ms._dur(d); };
+    var sigue = function () { if (s.id != id || ms._st != 'open') return; var t = ahora(s), e = hasta(ms._ratos(), t); if (e < 0 || e - t < 40) pide(); else g.setTimeout(sigue, 1000); };
+    s.mas = function (e, n) { if (s.id != id) return; if (e == 1) { acabo(); return; } pos += n; b._c = null; ms._c = null; ms._datos(); if (e == 3) acabo(); else { ms._mira(); sigue(); } };
+    pide();
+  }
   function prueba(s, u, de_source) {
     s.cur = u; s.ns = 2; avisa(s, 'loadstart'); var b = DIR.get(u.split('#')[0]);
     if (b) { if (b._el) { falla(s, 4, 'MediaSource already attached'); return; } s.ms = b; b._abre(s); return; }
-    if (/^blob:/.test(u)) { falla(s, 4, 'MEDIA_ELEMENT_ERROR: Format error'); return; }
+    if (/^(blob|data):/i.test(u)) { local(s, u); return; }
     var r = M(7, s.el, 0, 0, 0, 0, 0, u); if (!r) { if (de_source) return false; falla(s, 4, 'MEDIA_ELEMENT_ERROR: Format error'); return; } s.son = r; return true;
   }
   function elige(s) {
-    var el = s.el, u; abandona(s); s.pa = s.pa !== false;
+    var el = s.el, u; abandona(s); if (M.sub) M.sub(el); s.pa = s.pa !== false;
     if (s.obj && s.obj._abre) { s.ns = 2; avisa(s, 'loadstart'); if (s.obj._el) { falla(s, 4, 'MediaSource already attached'); return; } s.ms = s.obj; s.obj._abre(s); return; }
     if (el.hasAttribute('src')) { u = el.getAttribute('src'); if (!u.trim()) { s.ns = 3; falla(s, 4, 'MEDIA_ELEMENT_ERROR: Empty src attribute'); return; } prueba(s, g.__abs ? g.__abs(u) : new g.URL(u, doc.baseURI).href); return; }
     var L = [].filter.call(el.children, function (c) { return c.tagName == 'SOURCE'; }); if (!L.length) { s.ns = 0; return; }
@@ -179,7 +196,7 @@
   var IB = g.Node.prototype.appendChild; ['appendChild', 'insertBefore'].forEach(function (k) { var f = g.Node.prototype[k]; ve(MP, k, function () { var r = f.apply(this, arguments), n = arguments[0]; if (n && n.tagName == 'SOURCE') { var s = de(this); if (!s.ns || s.ns == 3 && !this.hasAttribute('src')) { var t = this; luego(function () { if (!s.ns || s.ns == 3) { s.ns = 0; elige(s); } }); } } return r; }); });
 
   // ------------------------------------------------------------ MediaSource
-  var ev = function (C, l) { l.forEach(function (k) { acc(C.prototype, 'on' + k, function () { return this['_on' + k] || null; }, function (f) { var a = this['_on' + k]; if (a) this.removeEventListener(k, a); hide(this, '_on' + k, typeof f == 'function' ? f : null); if (typeof f == 'function') this.addEventListener(k, f); }); }); };
+  var ev = function (C, l) { l.forEach(function (k) { acc(C.prototype, 'on' + k, function () { return this['_on' + k] || null; }, function (f) { hide(this, '_on' + k, typeof f == 'function' ? f : null); }); }); };
   var lanza = function (o, t) { o.dispatchEvent(new g.Event(t)); };
   class SourceBufferList extends ET { constructor() { super(); if (!hecho) throw new TypeError('Illegal constructor'); hide(this, '_l', []); } get length() { return this._l.length; } [Symbol.iterator]() { return this._l[Symbol.iterator](); }
     _pon() { for (var i = 0; i < Math.max(this._l.length, this._n || 0); i++) { if (i < this._l.length) Object.defineProperty(this, i, { value: this._l[i], configurable: true, enumerable: true }); else delete this[i]; } hide(this, '_n', this._l.length); } }
@@ -210,16 +227,16 @@
   }
   var pistas = Object.create(ET.prototype); hide(pistas, 'length', 0); hide(pistas, 'getTrackById', function () { return null; });
   class MediaSource extends ET {
-    constructor() { super(); hide(this, '_id', M(10, null)); hide(this, '_st', 'closed'); hide(this, '_d', NaN); hide(this, '_el', null); hide(this, '_s', haz(SourceBufferList)); hide(this, '_a', haz(SourceBufferList)); hide(this, '_c', null); hide(this, '_vivo', null); hide(this, '_ini', false); }
+    constructor() { super(); hide(this, '_id', 0); hide(this, '_st', 'closed'); hide(this, '_d', NaN); hide(this, '_el', null); hide(this, '_s', haz(SourceBufferList)); hide(this, '_a', haz(SourceBufferList)); hide(this, '_c', null); hide(this, '_vivo', null); hide(this, '_ini', false); }
     static isTypeSupported(t) { if (!arguments.length) throw new TypeError("Failed to execute 'isTypeSupported' on 'MediaSource': 1 argument required, but only 0 present."); return sabe(t, true) != ''; }
     static get canConstructInDedicatedWorker() { return false; }
     get readyState() { return this._st; } get sourceBuffers() { return this._s; } get activeSourceBuffers() { return this._a; }
     get duration() { return this._st == 'closed' ? NaN : this._d; }
     set duration(v) { v = +v; if (v < 0 || v !== v) throw new TypeError("Failed to set the 'duration' property on 'MediaSource': The value provided (" + v + ') is less than the minimum bound (0).'); if (this._st != 'open') throw err("Failed to set the 'duration' property on 'MediaSource': The MediaSource's readyState is not 'open'.", 'InvalidStateError'); if (this._s._l.some(function (b) { return b._u; })) throw err("Failed to set the 'duration' property on 'MediaSource': The 'updating' attribute is true on one or more of this MediaSource's SourceBuffers.", 'InvalidStateError'); this._dur(v); }
     _dur(v) { if (v === this._d) return; this._d = v; var s = this._el; if (s) { s.dur = v; avisa(s, 'durationchange'); } }
-    _abre(s) { this._el = s; this._ini = false; var t = this, id = s.id; g.setTimeout(function () { if (t._el != s || s.id != id) return; t._st = 'open'; lanza(t, 'sourceopen'); }, 0); }
+    _abre(s) { if (!this._id) this._id = M(10, null); this._el = s; this._ini = false; var t = this, id = s.id; g.setTimeout(function () { if (t._el != s || s.id != id) return; t._st = 'open'; lanza(t, 'sourceopen'); }, 0); }
     _reabre() { this._st = 'open'; M(16, null, this._id, 0); lanza(this, 'sourceopen'); }
-    _cierra() { this._el = null; this._st = 'closed'; this._d = NaN; this._c = null; var t = this; this._s._l.forEach(function (b) { M(19, null, t._id, b._i); b._i = -1; b._v++; b._u = false; }); this._s._l.length = 0; this._a._l.length = 0; this._s._pon(); this._a._pon(); lanza(this, 'sourceclose'); }
+    _cierra() { this._el = null; this._st = 'closed'; this._d = NaN; this._c = null; var t = this; this._s._l.forEach(function (b) { M(19, null, t._id, b._i); b._i = -1; b._v++; b._u = false; }); this._s._l.length = 0; this._a._l.length = 0; this._s._pon(); this._a._pon(); if (this._id) M(17, null, this._id); this._id = 0; lanza(this, 'sourceclose'); }
     addSourceBuffer(t) {
       if (String(t) === '') throw new TypeError("Failed to execute 'addSourceBuffer' on 'MediaSource': The type provided is empty."); if (!sabe(t, true)) throw err("Failed to execute 'addSourceBuffer' on 'MediaSource': The type provided ('" + t + "') is unsupported.", 'NotSupportedError');
       if (this._st != 'open') throw err("Failed to execute 'addSourceBuffer' on 'MediaSource': The MediaSource's readyState is not 'open'.", 'InvalidStateError');

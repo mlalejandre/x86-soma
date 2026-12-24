@@ -401,16 +401,24 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case G_ISFINITE: return jbool(f64_is_finite(js_tonum(rt, ARG(0))));
     case G_ENCURI: case G_ENCCOMP: {
         jstr *s = js_tostr(rt, ARG(0)); struct wb b = {0};
+        for (uint32_t i = 0; i + 2 < s->len; i++) if ((uint8_t)s->d[i] == 0xED && (uint8_t)s->d[i + 1] >= 0xA0) js_throw_err(rt, E_URI, "URI malformed");      /* media pareja suelta */
         for (uint32_t i = 0; i < s->len; i++) { unsigned char c = (unsigned char)s->d[i]; if (c < 128 && uri_keep(c, magic == G_ENCCOMP, 0)) wb_addc(&b, (char)c); else { wb_addc(&b, '%'); wb_addc(&b, HEXC[c >> 4]); wb_addc(&b, HEXC[c & 15]); } }
-        return jstrv(js_str_new(rt, b.p ? b.p : "", b.len));
+        jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);       /* SOMA_1039: se perdia la memoria de cada llamada */
     }
     case G_DECURI: case G_DECCOMP: {
-        jstr *s = js_tostr(rt, ARG(0)); struct wb b = {0};
-        for (uint32_t i = 0; i < s->len; i++) {
-            if (s->d[i] == '%') { if (i + 2 >= s->len + 0 && i + 2 > s->len - 1 + 0) { if (i + 2 > s->len - 1) js_throw_err(rt, E_URI, "URI malformada"); } if (!wu_ishex(s->d[i + 1]) || !wu_ishex(s->d[i + 2])) js_throw_err(rt, E_URI, "URI malformada"); int c = wu_hexval(s->d[i + 1]) * 16 + wu_hexval(s->d[i + 2]); if (magic == G_DECURI && c < 128 && wu_strchr(";/?:@&=+$,#", c)) { wb_addn(&b, s->d + i, 3); } else wb_addc(&b, (char)c); i += 2; }
-            else wb_addc(&b, s->d[i]);
+        jstr *s = js_tostr(rt, ARG(0)); struct wb b = {0}; uint32_t i = 0;
+        while (i < s->len) {                                                 /* SOMA_1039: lo que no es UTF-8 tambien falla: hay quien lo usa para saber si un texto va en otro juego de letras */
+            if (s->d[i] != '%') { uint32_t k = i; while (i < s->len && s->d[i] != '%') i++; wb_addn(&b, s->d + k, i - k); continue; }
+            uint8_t o[4]; int n = 0, van = 1; uint32_t ini = i;
+            for (int k = 0; k < van; k++) {
+                int c = i + 2 < s->len && s->d[i] == '%' && wu_ishex(s->d[i + 1]) && wu_ishex(s->d[i + 2]) ? wu_hexval(s->d[i + 1]) * 16 + wu_hexval(s->d[i + 2]) : -1;
+                if (!k && c >= 0x80) van = c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+                if (c < 0 || !van || (k && (c & 0xC0) != 0x80) || (k == 1 && ((o[0] == 0xE0 && c < 0xA0) || (o[0] == 0xED && c >= 0xA0) || (o[0] == 0xF0 && c < 0x90) || (o[0] == 0xF4 && c >= 0x90)))) { wb_free(&b); js_throw_err(rt, E_URI, "URI malformed"); }
+                o[n++] = (uint8_t)c; i += 3;
+            }
+            if (magic == G_DECURI && n == 1 && o[0] && wu_strchr(";/?:@&=+$,#", o[0])) wb_addn(&b, s->d + ini, 3); else wb_addn(&b, (const char *)o, (uint32_t)n);
         }
-        return jstrv(js_str_new(rt, b.p ? b.p : "", b.len));
+        jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);
     }
     case G_ESCAPE: {                     /* SOMA_185: escape/unescape de verdad (antes devolvian la cadena tal cual) */
         jstr *s = js_tostr(rt, ARG(0)); struct wb b = {0}; uint32_t n16 = js_u16len(s);

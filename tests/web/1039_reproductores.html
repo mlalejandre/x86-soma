@@ -1,0 +1,93 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>1039</title>
+<!-- SOMA_1039_REPRODUCTORES: lo que piden los reproductores de las webs de video: tablas sin todas sus piezas, imagenes ocultas que alguien espera, videos que ya estan
+     en la pagina (data:, blob:), pistas de texto y WebVTT, marcos escritos por la pagina, y propiedades donde las busca quien las envuelve. Medidas comprobadas en Chrome --><!-- espera 2500 -->
+<style>
+#A,#B,#C{position:absolute;left:0;width:800px;font:16px/20px Arial}#A{top:0}#B{top:500px}#C{top:1100px}
+#A .t{display:table;position:relative;width:100%}#A .t::after{content:""}#A .p{position:absolute;inset:0;background:red}#A .w{width:400px;margin-bottom:9px}
+#B{margin:0;font:16px/20px monospace}#B .t{display:table}#B .w{width:400px;margin-bottom:5px}#B .r{display:table-row}#B .c{display:table-cell}#B .pd{padding:10px;border:1px solid}
+#C{margin:0;font:16px/20px monospace;width:300px}#C p{margin:0 0 5px;overflow:hidden}#C .a{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}#C .b{display:-webkit-box;-webkit-box-orient:vertical}#C .c{display:-webkit-box}#C .d{display:-webkit-box;-webkit-line-clamp:3}#C .e{display:flow-root;-webkit-line-clamp:3;-webkit-box-orient:vertical}#C .f{display:-webkit-inline-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#C .g{display:-webkit-box;line-clamp:3;-webkit-line-clamp:3;box-orient:vertical;-webkit-box-orient:block-axis}
+
+#A,#B,#C{font-family:monospace}
+</style></head><body style="margin:0"><div id=A><div class=w><div class=t style="padding-top:50%"><div class=p id=xa></div></div></div>
+<div class=w><div style="display:table;position:relative;width:100%;height:50px"><div class=p id=xb></div></div></div>
+<div class=w><div class=t><div class=p id=xc></div>texto</div></div>
+<div class=w><div style="display:table;position:relative;width:100%"><div style="display:table-row"><div class=p id=xd></div><div style="display:table-cell">x</div></div></div></div>
+<div class=w><div style="display:table;width:100%"><div style="display:table-cell;position:relative;height:40px"><div class=p id=xe></div>x</div></div></div>
+<div class=w><div style="display:table;position:relative"><div style="position:absolute;right:0;top:3px;width:20px;height:5px" id=xf></div>hola</div></div></div>
+<div id=B><div class=w><div class=t id=ya1>texto suelto</div></div>
+<div class=w><div class=t id=ya2>uno <b id=ya3>dos</b> tres</div></div>
+<div class=w><div class=t id=yb1><div class=pd id=yb2>bloque</div></div></div>
+<div class=w><div class=t id=yc1><div id=yc2>uno</div><div id=yc3>dos</div></div></div>
+<div class=w><div class=t id=yd1><div class=c id=yd2>celda</div>texto<div class=c id=yd3>otra</div></div></div>
+<div class=w><div class=t id=ye1><div class=r><div class=pd id=ye2>x</div><div class=c id=ye3>y</div></div></div></div>
+<div class=w><div class=t id=yf1 style="width:100%"><img id=yf2 width=30 height=20 src=x><span id=yf3>junto</span></div></div>
+<div class=w><div class=t id=yg1 style="margin:0 auto">centrado</div></div>
+<div class=w><style>#yh1::before{content:"antes "}#yh1::after{content:" fin"}</style><div class=t id=yh1>medio</div></div>
+<div class=w><div class=t id=yi1 style="height:60px"><p id=yi2 style="margin:0">alto</p></div></div>
+<div class=w><div class=r id=yj1>fila sin tabla</div></div>
+<div class=w><div class=c id=yk1 style="height:50px;vertical-align:middle"><span id=yk2>celda sola</span></div></div>
+<div class=w><table id=yl1><tr><td style="position:relative;padding:0" id=yl2>x<i id=yl3 style="position:absolute;inset:0"></i></td><td style="height:44px;padding:0" id=yl4>z</td></tr></table></div></div>
+<div id=C><p class=a id=za>uno<br>dos dos dos dos dos dos dos dos dos dos<br>tres<br>cuatro<br><br>cinco</p><p class=b id=zb>uno<br>dos<br>tres<br>cuatro</p><p class=c id=zc>uno<br>dos<br>tres</p><p class=d id=zd>uno<br>dos<br>tres<br>cuatro</p><p class=e id=ze>uno<br>dos<br>tres<br>cuatro</p><p class=f id=zf>uno<br>dos<br>tres<br>cuatro</p><p class=g id=zg>uno<br>dos<br>tres<br>cuatro</p>
+<p class=a id=zh><span id=zh1>uno<br>dos<br>tres<br>cuatro</span></p><p class=a id=zi><span id=zi1 style="display:block">uno<br>dos</span><span id=zi2 style="display:block">tres<br>cuatro</span></p></div>
+<div style="display:none"><img id=i1></div><img id=i2 style="display:none"><img id=i3 style="display:none" src="1039/p.png?tres" onload="window.I3=1"><img id=i4 loading=lazy style="display:none" src="1039/p.png?cuatro" onload="window.I4=1">
+<link id=lk rel=stylesheet media=none href="data:text/css,%23css1039{width:77px}" onload="if(media!='all')media='all';window.LK=id"><div id=css1039></div>
+<form id=ff><input id=in1 name=campo value=v onclick="window.Z=[value,campo.value,typeof querySelector,event.type].join()"></form>
+<video id=v1 muted src="1039/../1032/p.mp4"><track id=tk default src="1039/s.vtt" srclang=es label="Español"></video>
+<script>
+var P = [], N = 0, $ = function (i) { return document.getElementById(i); };
+function IG(n, a, b) { N++; if (JSON.stringify(a) !== JSON.stringify(b)) P.push(n + ': ' + JSON.stringify(a) + ' en vez de ' + JSON.stringify(b)); }
+function T(n, f, b) { var a; try { a = f(); } catch (e) { a = e.name + ': ' + e.message; } IG(n, a, b); }
+function caja(e) { var r = e.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round); }
+var M = { xa: [0, 0, 400, 200], xb: [0, 209, 400, 50], xc: [0, 268, 400, 20], xd: [0, 297, 400, 20], xe: [0, 326, 400, 40], xf: [19, 378, 20, 5], ya1: [0, 500, 116, 20], ya2: [0, 525, 116, 20], ya3: [39, 525, 29, 19], yb1: [0, 550, 80, 42], yb2: [0, 550, 80, 42], yc1: [0, 597, 29, 40], yc2: [0, 597, 29, 20], yc3: [0, 617, 29, 20], yd1: [0, 642, 135, 20], yd2: [0, 642, 48, 20], yd3: [96, 642, 39, 20], ye1: [0, 667, 41, 42], ye2: [0, 667, 32, 42], ye3: [32, 667, 10, 42], yf1: [0, 714, 400, 25], yf2: [0, 714, 30, 20], yf3: [30, 719, 48, 19], yg1: [161, 744, 77, 20], yh1: [0, 769, 145, 20], yi1: [0, 794, 39, 60], yi2: [0, 794, 39, 20], yj1: [0, 859, 135, 20], yk1: [0, 884, 96, 50], yk2: [0, 899, 96, 19], yl1: [0, 939, 25, 48], yl2: [2, 941, 10, 44], yl3: [2, 941, 10, 44], yl4: [14, 941, 10, 44], za: [0, 1100, 300, 60], zb: [0, 1165, 300, 80], zc: [0, 1250, 300, 60], zd: [0, 1315, 300, 80], ze: [0, 1400, 300, 80], zf: [0, 1485, 58, 40], zg: [0, 1535, 300, 60], zh: [0, 1600, 300, 60], zh1: [0, 1600, 58, 79], zi: [0, 1665, 300, 60], zi1: [0, 1665, 300, 40], zi2: [0, 1705, 300, 20] };
+function medidas() { return [].map.call(document.querySelectorAll('#A [id],#B [id],#C [id]'), function (e) { return [e.id].concat(caja(e)); }); }
+function cerca(d) { medidas().forEach(function (m) { N++; var q = M[m[0]]; if (!q || q.some(function (v, i) { return Math.abs(v - m[i + 1]) > 1; })) P.push(d + ' ' + m + ' en vez de ' + q); }); }
+cerca('medidas');
+T('line-clamp', function () { return ['za', 'zb', 'zd', 'zf'].map(function (i) { var s = getComputedStyle($(i)); return [s.display, s.webkitLineClamp, s.webkitBoxOrient].join(' '); }); }, ['flow-root 3 vertical', '-webkit-box none vertical', '-webkit-box 3 horizontal', 'inline-block 2 vertical']);
+$('zi2').style.fontSize = '17px'; $('zi2').style.fontSize = ''; $('xc').parentNode.append('!'); $('yd2').textContent = 'celda'; $('yb2').textContent = 'bloque'; $('xc').parentNode.lastChild.remove(); cerca('tras tocarlas');
+T('elementFromPoint', function () { window.scrollTo(0, 0); return document.elementFromPoint(30, 30).id; }, 'xa');
+
+// ---- lo de la casa, donde lo busca quien lo envuelve
+var D = function (n, k) { return Object.getOwnPropertyDescriptor(window[n].prototype, k) || {}; };
+T('Event.type', function () { return D('Event', 'type').get.call(new MouseEvent('click')); }, 'click'); T('MessageEvent.data', function () { return D('MessageEvent', 'data').get.call(new MessageEvent('m', { data: 7 })); }, 7);
+T('NodeList.length', function () { return D('NodeList', 'length').get.call(document.querySelectorAll('form')); }, 1); T('HTMLCollection.length', function () { return D('HTMLCollection', 'length').get.call($('ff').children); }, 1);
+T('Blob.size', function () { return D('Blob', 'size').get.call(new Blob(['abc'])); }, 3); T('en el prototipo', function () { return Event.prototype.type; }, 'TypeError: Illegal invocation');
+T('in', function () { return ['key' in KeyboardEvent.prototype, 'pageX' in MouseEvent.prototype, 'deltaY' in WheelEvent.prototype, 'data' in HTMLObjectElement.prototype, !!D('Document', 'domain').set, !!D('Document', 'implementation').get]; }, [true, true, true, true, true, true]);
+T('suceso', function () { var e = new KeyboardEvent('keydown', { key: 'a', bubbles: true }), r = []; document.addEventListener('keydown', function (x) { r = [x.key, x.type, x.target === $('in1'), x.isTrusted, x.currentTarget === document]; }, { once: true }); $('in1').dispatchEvent(e); return r.concat(e.currentTarget); }, ['a', 'keydown', true, false, true, null]);
+T('classList =', function () { $('css1039').classList = 'a b'; var r = $('css1039').className; $('css1039').className = ''; return r; }, 'a b');
+T('domain', function () { document.domain = document.domain; try { document.domain = 'otra.es'; } catch (e) { return e.name; } }, 'SecurityError');
+T('object.data', function () { var o = document.createElement('object'); o.data = 'x.swf'; return o.getAttribute('data') + new URL(o.data).pathname.slice(-6); }, 'x.swf/x.swf');
+T('campo in form', function () { return ['campo' in $('ff'), 'in1' in $('ff'), 'nada' in $('ff')]; }, [true, true, false]);
+T('on*', function () { $('in1').click(); return window.Z; }, 'v,v,function,click');
+T('name largo', function () { var i = document.createElement('iframe'); i.name = new Array(400).join('nombre'); document.body.append(i); var r = i.contentWindow.name.length; i.remove(); var a = window.name; window.name = new Array(5000).join('x'); r += '/' + window.name.length; window.name = a; return r; }, '2394/4999');
+T('hash largo', function () { return new URL('http://a.es/p?q=1#' + new Array(601).join('h')).hash.length; }, 601);
+T('decodeURI', function () { return ['%C3%B1%20%F0%9F%98%80', '%E1', '%C0%80', '%ED%A0%80', '%', '%zz', '%F0%9F'].map(function (x) { try { return decodeURIComponent(x); } catch (e) { return e.name; } }).concat(decodeURI('%2F%3f%C3%A1%41'), (function () { try { return encodeURIComponent('\ud800'); } catch (e) { return e.name; } })()); }, ['ñ 😀', 'URIError', 'URIError', 'URIError', 'URIError', 'URIError', 'URIError', '%2F%3fáA', 'URIError']);
+
+// ---- marcos que escribe la pagina
+var MW = document.createElement('iframe'); document.body.append(MW); var WL = [];
+MW.contentWindow.document.open().write('<body onload="window.alCargar(document)" style="margin:0"><p id=x>hola</p></body>'); MW.contentWindow.alCargar = function (d) { WL.push([d === MW.contentWindow.document, d.body.textContent]); }; MW.contentWindow.document.close();
+T('marco escrito', function () { return MW.contentWindow.document.getElementById('x').textContent; }, 'hola');
+
+// ---- lo que llega despues
+var IM = []; ['i1', 'i2'].forEach(function (k) { var e = $(k); e.src = '1039/p.png?' + k; e.onload = function () { IM.push(k + e.naturalWidth + e.complete); e.onload = function () { IM.push(k + ' otra vez'); }; setTimeout(function () { e.src = '1039/p.png?' + k; }, 0); }; });
+var VD = {}, espera = function (v, k) { return new Promise(function (a, b) { v.addEventListener(k, function () { a(v); }); v.addEventListener('error', function () { b(v.error); }); }); };
+var va = document.createElement('video'); va.muted = true; va.src = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAwZtZGF03gIATGF2YzU3Ljg5LjEwMABCIAjBGDgAAAKgBgX//5zcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTQ4IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAxNyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTQgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTI1IHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAM2WIhAAr//72c3wKa22wlS4Fdvdmo+XQkuX7EGD64nYPR/2Pt2VZmG6AAAFGAoOIGAtXgSEQBGCMHCEQBGCMHAAABQJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAARgABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAACKXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAKAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAABAAAAAJAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAACgAAAAAAAEAAAAAAaFtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADIAAAACAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFMbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABDHN0YmwAAACoc3RzZAAAAAAAAAABAAAAmGF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAABAACQAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAyYXZjQwFkAAz/4QAZZ2QADKzZQQE7ARAAAAMAEAAAAwMg8UKZYAEABmjr48siwAAAABBwYXNwAAAAAQAAAAEAAAAYc3R0cwAAAAAAAAABAAAAAQAAAgAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAAC2wAAAAEAAAAUc3RjbwAAAAAAAAABAAAARwAAAgN0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAACAAAAAAAAAEYAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAAuAAAEAAABAAAAAAF7bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAACsRAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAABJm1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA6nN0YmwAAABqc3RzZAAAAAAAAAABAAAAWm1wNGEAAAAAAAAAAQAAAAAAAAAAAAIAEAAAAACsRAAAAAAANmVzZHMAAAAAA4CAgCUAAgAEgICAF0AVAAAAAAH0AAAAD7MFgICABRIQVuUABoCAgAECAAAAGHN0dHMAAAAAAAAAAQAAAAMAAAQAAAAAKHN0c2MAAAAAAAAAAgAAAAEAAAABAAAAAQAAAAIAAAACAAAAAQAAACBzdHN6AAAAAAAAAAAAAAADAAAAFwAAAAYAAAAGAAAAGHN0Y28AAAAAAAAAAgAAADAAAAMiAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY1Ny43MS4xMDA='; espera(va, 'canplaythrough').then(function () { VD.data = [va.videoWidth, va.videoHeight, va.duration > .03 && va.duration < .1, va.readyState, va.buffered.length]; }, function (e) { VD.data = e.message; });
+var vb = document.createElement('video'); fetch('1032/p.mp4').then(function (r) { return r.blob(); }).then(function (b) { VD.u = URL.createObjectURL(b); vb.src = VD.u; return espera(vb, 'canplaythrough'); }).then(function () { VD.blob = [vb.videoWidth, vb.videoHeight, vb.readyState, vb.buffered.end(0) == vb.duration, vb.currentSrc == VD.u]; vb.currentTime = vb.duration / 2; return espera(vb, 'seeked'); }).then(function () { VD.salto = Math.abs(vb.currentTime - vb.duration / 2) < .01; }, function (e) { VD.blob = e.message || String(e); });
+var vc = document.createElement('video'); vc.src = URL.createObjectURL(new Blob(['no es un video'])); espera(vc, 'canplay').then(function () { VD.mal = 'canplay'; }, function (e) { VD.mal = e.code; });
+var vt = document.createElement('video'), RA = location.port == 8113; vt.muted = true; if (!RA) { vt.src = '1032/v.mp4?trozos=1'; espera(vt, 'canplaythrough').then(function () { setTimeout(function () { VD.trozos = [vt.videoWidth, vt.videoHeight, vt.buffered.length, Math.abs(vt.buffered.end(0) - vt.duration) < .1, vt.duration > 1]; }, 300); }, function (e) { VD.trozos = e.message; }); }
+var NA = 0, ma = new MediaSource(), vm = document.createElement('video'); ma.onsourceopen = function () { NA++; }; vm.src = URL.createObjectURL(ma);
+var KL = 0, tk = $('tk'), v1 = $('v1'); tk.addEventListener('load', function () { KL++; });
+
+// ---- pistas de texto
+T('TextTrackList', function () { return [v1.textTracks instanceof TextTrackList, v1.textTracks.length, v1.textTracks[0] === tk.track, tk.track.mode, tk.kind, tk.track.language, tk.track.label, String(tk.track)]; }, [true, 1, true, 'showing', 'subtitles', 'es', 'Español', '[object TextTrack]']);
+T('addTextTrack', function () { var v = document.createElement('video'), t = v.addTextTrack('captions', 'a', 'en'), c = new VTTCue(1, 2, 'uno'), d = new VTTCue(0, 5, 'dos'); t.addCue(c); t.addCue(d); var r = [t.mode, t.cues.length, t.cues[0] === d, c.track === t, t.activeCues.length, v.textTracks.length]; t.removeCue(d); t.mode = 'disabled'; return r.concat(t.cues, c.line, c.align, c.size); }, ['hidden', 2, true, true, 0, 1, null, 'auto', 'center', 100]);
+T('VTTCue', function () { var c = new VTTCue(0, 1, '<v Ana>a &amp; <b.x>b</b> <00:01.000>c'), d = document.createElement('div'); d.append(c.getCueAsHTML()); return [d.firstChild.title, d.firstChild.childNodes[1].outerHTML, d.textContent, d.firstChild.childNodes.length]; }, ['Ana', '<b class="x">b</b>', 'a & b c', 5]);
+T('VTTCue mal', function () { try { new VTTCue(1, 2); } catch (e) { return e.name; } }, 'TypeError'); T('TextTrack a mano', function () { try { new TextTrack(); } catch (e) { return e.name; } }, 'TypeError');
+
+function fin() {
+  cerca('al final'); IG('ocultas', IM.sort(), ['i1240true', 'i1 otra vez', 'i2240true', 'i2 otra vez'].sort()); IG('oculta en el HTML', [window.I3, window.I4], [1, undefined]);
+  IG('onload de link', [window.LK, $('lk').media, $('css1039').offsetWidth], ['lk', 'all', 77]); IG('onload del body escrito', WL, [[true, 'hola']]);
+  IG('video en data:', VD.data, [256, 144, true, 4, 1]); IG('video en blob:', VD.blob, [160, 90, 4, true, true]); IG('salto', VD.salto, true); IG('lo que no es un video', VD.mal, 4); if (!RA) IG('MP4 en trozos', VD.trozos, [160, 90, 1, true, true]); IG('onsourceopen una vez', NA, 1);
+  IG('WebVTT', [KL, tk.readyState, [].map.call(tk.track.cues, function (c) { return [c.id, c.startTime, c.endTime, c.text, c.line, c.align, c.snapToLines]; })], [1, 2, [['uno', .5, 2, 'Hola, <b>mundo</b> &amp; adi&#243;s', 'auto', 'center', true], ['', 2, 3.5, '<v Ana>Segunda <i>frase</i>\nen dos lineas', 10, 'start', false], ['3', 3.5, 3605.25, 'Tercera y larga: una frase que no cabe en una sola linea del video y que por eso tiene que partirse en dos o en tres trozos sin cortar palabras', 'auto', 'center', true]]]);
+  return P.length ? 'MAL ' + P.length + ' de ' + N + '\n' + P.slice(0, 40).join('\n') : 'BIEN ' + N;
+}
+</script></body></html>

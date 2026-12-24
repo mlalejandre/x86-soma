@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 24 de diciembre de 2026, tras los parches 959 a 1038. Para continuar, pega el mensaje de
+Estado a 24 de diciembre de 2026, tras los parches 959 a 1039. Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -16,7 +16,7 @@ Lo que quiero ahora: sigue con el navegador por docs/NAVEGADOR_SIGUE.md, por don
 - **Comparadas con Chrome y sin diferencias grandes:** El Mundo, Marca, Expansión, RTVE, MSN, Correos, Renfe, AEMET, Booking,
   Pinterest, Wikipedia, IKEA, y las pantallas de entrada de Instagram, Facebook, Threads, X, LinkedIn, Spotify y Netflix.
 - **YouTube:** la portada carga y arranca en unos 0,75 s en el banco.
-- **Vídeo:** mandos propios, varias calidades (MediaSource), y pantalla completa (1032 y 1037).
+- **Vídeo:** mandos propios, varias calidades (MediaSource), pantalla completa y subtítulos (1032, 1037 y 1039).
 - **Por dentro:** HTTP/2, TLS 1.3 con cifrado por hardware y TLS 1.2 para quien no tenga más, módulos, WebAssembly, workers,
   WebSocket, canvas 2D, tipos de letra de la web, descargas, animaciones.
 

@@ -52,6 +52,7 @@ enum wtag {
 #define F2_DESTINO   128    /* :target */
 #define F2_DIN       4096   /* SOMA_993: <script> hecho por el script y sin tocarle async: se ejecuta en cuanto llega */
 #define F2_MEDIO     4096   /* SOMA_1032: <video>, <audio>: ya se le ha dicho que esta en el documento */
+#define F2_MIRADA    4096   /* SOMA_1039: <img>: la pagina espera su load o pregunta si esta: se carga aunque este oculta o lejos */
 #define F2_E_YO      8192   /* SOMA_994: su estilo hay que rehacerlo (web_incr.inc) */
 #define F2_E_SUB     16384  /* y el de todo lo de dentro */
 #define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */

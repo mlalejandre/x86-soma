@@ -34,7 +34,8 @@ struct wp_medio_st { uint32_t gen, salto; int tipo, pausa, vol, salto_ms, gesto,
 struct wpage {
     struct wdlg dlg;
     /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */
-    uint32_t id, abridor, msj_n, tit_h; int oculta, quiere, red_viva; char nombre[64], abre_origen[164]; struct wpmsj *msj; uint64_t t_visto, late_en;
+    uint32_t id, abridor, msj_n, tit_h; int oculta, quiere, red_viva; char *nombre, abre_origen[164];      /* SOMA_1039: nombre: window.name, sin limite: los reproductores y los anuncios lo usan para pasar su configuracion a un marco (con 63 letras se quedaba a medias) */
+    struct wpmsj *msj; uint64_t t_visto, late_en;
     struct wdoc *doc; struct wcss *css; struct wlay *lay; struct wjs *js;
     char url[WN_URL_MAX]; char title[160];
     char status[112]; int status_kind; int phase; int progress;

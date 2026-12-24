@@ -6,10 +6,10 @@
  * por donde va. Hay un reproductor para todo el sistema: suena un elemento cada vez y, si se pone otro en marcha, el de antes se pausa. */
 #include "web_mse.inc"
 #define MED_DELANTE 12000000           /* us de flujo que se mandan por delante de lo que suena */
-static struct { struct wpage *p; struct wnode *n; uint32_t uid, gen, salto; int tipo, pausa, vol, gesto, salto_ms, est, fl, vis, dur_ms; int64_t pos, ini; uint64_t t_est; char *url; struct mse_sal S; uint32_t env; int finmandado; } s_ma;   /* pos: us, la ultima sabida; env: lo mandado de S.o */
+static struct { struct wpage *p; struct wnode *n; uint32_t uid, gen, salto; int tipo, pausa, vol, gesto, salto_ms, est, fl, vis, dur_ms; int64_t pos, ini; uint64_t t_est; char *url; struct mse_sal S; uint32_t env; int finmandado; char sub[400]; int sub_arr; } s_ma;   /* pos: us, la ultima sabida; env: lo mandado de S.o */
 int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* al reproductor: cuantos octetos caben; n = 0: se acabo */
 
-static void medio_para(void) { if (!s_ma.tipo) return; s_ma.tipo = 0; s_ma.gen++; s_ma.n = 0; s_ma.p = 0; if (s_ma.url) { kfree(s_ma.url); s_ma.url = 0; } wb_free(&s_ma.S.o); s_ma.S.id = 0; }
+static void medio_para(void) { if (!s_ma.tipo) return; s_ma.tipo = 0; s_ma.gen++; s_ma.n = 0; s_ma.p = 0; s_ma.sub[0] = 0; if (s_ma.url) { kfree(s_ma.url); s_ma.url = 0; } wb_free(&s_ma.S.o); s_ma.S.id = 0; }
 static int medio_es(const struct wpage *p, const struct wnode *n) { return s_ma.tipo && s_ma.p == p && s_ma.n == n && n->uid == s_ma.uid; }
 /* pone en marcha el elemento n. 0 = no puede ser (otro esta sonando y nadie ha tocado nada) */
 static uint32_t medio_pon(struct wpage *p, struct wnode *n, int tipo, const char *url, int mse, int64_t ms, int pausa, int vol, int gesto)
@@ -47,7 +47,7 @@ static int medio_bombea(struct wpage *p)
 static void medio_olvida(struct wpage *p) { if (s_ma.p == p) medio_para(); for (int i = 0; i < 16; i++) if (s_mse[i] && s_mse[i]->p == p) mse_libera(i); }
 
 /* ---- lo que mide un archivo suelto antes de sonar: el principio (y el indice, si va al final) */
-struct sonda { struct wpage *p; uint64_t t0; struct wnode *n; uint32_t uid; int id, hecho, mal; int64_t dur; uint32_t w, h; char *url, *ref; };
+struct sonda { struct wpage *p; uint64_t t0; struct wnode *n; uint32_t uid; int id, hecho, mal; int64_t dur; uint32_t w, h; char *url, *ref; int ms, b; uint64_t de; uint32_t len; };      /* ms: SOMA_1039: no mide: trae el trozo que empieza en `de` y lo mete en el SourceBuffer b */
 #define SONDAS 40
 static struct sonda *s_son[SONDAS]; static int s_son_id;
 static int sonda_pide(struct sonda *s, uint64_t de, uint32_t n, struct wn_resp *rs)
@@ -63,6 +63,7 @@ static int sonda_moov(struct sonda *s, const uint8_t *d, uint32_t n)      /* n p
         uint64_t z = mp4_be32(d + p); uint32_t h = 8; if (z == 1 && n - p >= 16) { z = mp4_be64(d + p + 8); h = 16; } if (z < h) break;
         uint32_t cn = z > n - p ? n - p - h : (uint32_t)z - h; const uint8_t *c = d + p + h, *t = d + p + 4;
         if (mp4_is(t, "mvhd") && cn >= 32) { uint32_t e = c[0] ? mp4_be32(c + 20) : mp4_be32(c + 12); uint64_t u = c[0] ? mp4_be64(c + 24) : mp4_be32(c + 16); if (e && u < ((uint64_t)1 << 60)) s->dur = us_de(u, e); hay = 1; }
+        else if (mp4_is(t, "mvex")) s->mal = 2;                           /* SOMA_1039: va en trozos: el reproductor no lo sabe leer de un archivo; se le da como flujo */
         else if (mp4_is(t, "trak") && !s->w && cn > 92 && mp4_is(c + 4, "tkhd")) { uint32_t o = 8 + (c[8] ? 88 : 76); if (o + 8 <= cn) { uint32_t w = mp4_be32(c + o) >> 16, h2 = mp4_be32(c + o + 4) >> 16; if (w && h2 && w < 20000 && h2 < 20000) { s->w = w; s->h = h2; } } }
         if (z > n - p) break;
         p += (uint32_t)z;
@@ -71,7 +72,13 @@ static int sonda_moov(struct sonda *s, const uint8_t *d, uint32_t n)      /* n p
 }
 static void sonda_job(void *a)
 {
-    struct sonda *s = (struct sonda *)a; struct wn_resp r; int ok = sonda_pide(s, 0, 65536, &r) == 0;
+    struct sonda *s = (struct sonda *)a; struct wn_resp r; int ok = sonda_pide(s, s->de, s->ms ? s->len : 65536, &r) == 0;
+    if (s->ms) {
+        struct mse *M = mse_de(s->ms); struct mse_vent V = { 0, 0, (int64_t)1 << 60 }; uint32_t pedido = s->len; s->len = ok ? (uint32_t)r.len : 0;
+        if (!ok || r.status != 206 || !M || !M->b[s->b] || (r.len && msb_mete(M->b[s->b], (const uint8_t *)r.body, (uint32_t)r.len, &V) < 0)) s->mal = 1;
+        else if (s->len < pedido) s->mal = 3;                             /* era el ultimo */
+        wn_free(&r); s->hecho = 1; return;
+    }
     if (ok && r.len > 12 && mp4_is((const uint8_t *)r.body + 4, "ftyp")) {
         uint64_t off = 0, sz = 0; int f = mp4_find_moov((const uint8_t *)r.body, r.len, 0, (uint64_t)1 << 50, &off, &sz);
         if (f == 1 && off + 8 < r.len && (off + sz <= r.len || r.len - off > 8192)) (void)sonda_moov(s, (const uint8_t *)r.body + off + 8, r.len - (uint32_t)off - 8 < (uint32_t)sz - 8 ? r.len - (uint32_t)off - 8 : (uint32_t)sz - 8);
@@ -83,10 +90,10 @@ static void sonda_job(void *a)
     } else if (!ok) s->mal = 1;
     wn_free(&r); s->hecho = 1;
 }
-static int medio_sonda(struct wpage *p, struct wnode *n, const char *url)
+static int medio_sonda(struct wpage *p, struct wnode *n, const char *url, int ms, int b, uint64_t de, uint32_t len)
 {
     int i = 0; while (i < SONDAS && s_son[i]) i++; struct sonda *s = i < SONDAS ? (struct sonda *)kmalloc(sizeof *s) : 0; if (!s) return 0;
-    memset(s, 0, sizeof *s); s->p = p; s->t0 = p->load_t0; s->n = n; s->uid = n->uid; s->id = ++s_son_id; s->dur = -1; s->url = sdup(url); s->ref = sdup(p->url); s_son[i] = s; int r = s->id;
+    memset(s, 0, sizeof *s); s->p = p; s->t0 = p->load_t0; s->n = n; s->uid = n->uid; s->id = ++s_son_id; s->dur = -1; s->ms = ms; s->b = b; s->de = de; s->len = len; s->url = sdup(url); s->ref = sdup(p->url); s_son[i] = s; int r = s->id;
 #if defined(SOMA_DL)
     if (!s->url || !s->ref || wdl_start(sonda_job, s) != 0) { kfree(s->url); kfree(s->ref); kfree(s); s_son[i] = 0; r = 0; }
 #else
@@ -110,7 +117,7 @@ static int medio_sondas(struct wpage *p)                                 /* las 
         struct sonda *s = s_son[i]; if (!s) continue;
         int mia = s->p == p && s->t0 == p->load_t0; if (!s->hecho) { if (mia) hay = 4; continue; }
         if (s->p != p && pag_viva(s->p)) continue;
-        s_son[i] = 0; if (mia && p->js && s->n->uid == s->uid) wjs_medio_ev(p->js, s->n, 3, s->id, s->mal, s->dur, s->w, s->h, 0);
+        s_son[i] = 0; if (mia && p->js && s->n->uid == s->uid) wjs_medio_ev(p->js, s->n, s->ms ? 7 : 3, s->id, s->mal, s->ms ? (int64_t)s->len : s->dur, s->w, s->h, 0);
         kfree(s->url); kfree(s->ref); kfree(s); if (p->dead) return 1;
         hay = 1;
     }
@@ -122,7 +129,7 @@ static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const
 {
     struct wpage *p = (struct wpage *)ud; struct mse *M; struct mse_buf *B;
     if (op == 30) return llena_pide(p, n, (int)a[0]);                      /* SOMA_1037 */
-    if ((op < 9 || op > 19) && (!n || n->type != WN_ELEM || (n->tag != WT_VIDEO && n->tag != WT_AUDIO))) return 0;
+    if ((op < 9 || op > 19) && op != 22 && (!n || n->type != WN_ELEM || (n->tag != WT_VIDEO && n->tag != WT_AUDIO))) return 0;
     switch (op) {
     case 1: { char u[WN_URL_MAX]; abs_url(p, txt, u, sizeof u); return url_blocked(u) ? 0 : (int)medio_pon(p, n, 1, u, 0, a[0], a[1] != 0, (int)a[2], a[3] != 0); }
     case 2: return (int)medio_pon(p, n, 2, 0, (int)a[0], a[1], a[2] != 0, (int)a[3], a[4] != 0);
@@ -130,12 +137,14 @@ static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const
     case 4: if (!medio_es(p, n)) return 0; s_ma.vol = (int)a[0]; return 1;
     case 5: if (!medio_es(p, n) || s_ma.tipo != 1) return 0; s_ma.salto++; s_ma.salto_ms = (int)a[0]; s_ma.pos = a[0] * 1000; return (int)s_ma.salto;
     case 6: if (!medio_es(p, n)) return 0; medio_para(); p->gen++; return 1;
-    case 7: { char u[WN_URL_MAX]; abs_url(p, txt, u, sizeof u); if (url_blocked(u) || (!wu_startsi(u, "http://") && !wu_startsi(u, "https://"))) return 0; return medio_sonda(p, n, u); }
+    case 7: { char u[WN_URL_MAX]; abs_url(p, txt, u, sizeof u); if (url_blocked(u) || (!wu_startsi(u, "http://") && !wu_startsi(u, "https://"))) return 0; return medio_sonda(p, n, u, 0, 0, 0, 0); }
+    case 24: { char u[WN_URL_MAX]; struct mse *q = mse_de((int)a[0]); abs_url(p, txt, u, sizeof u); if (!q || q->p != p || a[1] < 0 || a[1] >= MSE_BUF || a[2] < 0 || a[3] < 1 || a[3] > (4 << 20) || url_blocked(u)) return 0; return medio_sonda(p, n, u, q->id, (int)a[1], (uint64_t)a[2], (uint32_t)a[3]); }      /* SOMA_1039 */
     case 8: if (!medio_es(p, n)) return 0; s_ma.dur_ms = a[0] > 0 && a[0] < 0x7FFFFFFF ? (int)a[0] : 0; return 1;      /* lo que dura, para los mandos de la ventana */
     case 21: {                                                           /* lo que mide, y si ya se ha visto algo de el: cambia su sitio en la pagina */
         int32_t v = a[0] > 0 && a[1] > 0 && a[0] < 32768 && a[1] < 65536 ? (int32_t)(a[0] << 16 | a[1]) : 0; uint16_t f = (uint16_t)(a[2] ? n->f2 | F2_V_YA : n->f2 & ~F2_V_YA); if (n->tag != WT_VIDEO || (n->idens == v && n->f2 == f)) return 0;
         n->idens = v; n->f2 = f; n->flags |= WNF_DIRTY; wd_gen++; p->recoloca = 1; wl_marca(n, 0); if (!p->need_style) p->need_style = 2; return 1; }
     case 20: if (!medio_es(p, n)) return 0; s_ma.pausa = 1; return 1;      /* ha acabado o va a otro sitio: quieto, con la ultima imagen a la vista */
+    case 23: { if (!medio_es(p, n)) return 0; wu_copy(s_ma.sub, txt ? txt : "", sizeof s_ma.sub); s_ma.sub_arr = a[0] != 0; struct wpage *q = p; q->gen++; while (q->marco_de && (q = pag_de(q->marco_de))) q->gen++; return 1; }      /* SOMA_1039: subtitulos */
     case 9: return p->t_gesto && now_ms() - p->t_gesto < 5000 ? 2 : p->user_acted != 0;
     case 10: return mse_nuevo(p);
     }
@@ -146,6 +155,7 @@ static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const
     if (a[1] < 0 || a[1] >= MSE_BUF || !(B = M->b[a[1]])) return -1;
     switch (op) {
     case 12: { if (!msb_sitio(B, s_ma.tipo == 2 && s_ma.S.id == M->id ? s_ma.pos : a[5])) return -2; if (!d) return 1; struct mse_vent V = { a[2], a[3], a[4] }; return msb_mete(B, d, dn, &V); }
+    case 22: return d ? msb_entero(B, d, dn) : -1;                        /* SOMA_1039 */
     case 13: mp_borra(&B->v, a[2], a[3]); mp_borra(&B->a, a[2], a[3]); return 1;
     case 14: {                                                           /* si lleva imagen y sonido, lo que haya de los dos */
         int64_t x[128], y[128]; int k = 0; if (B->v.hay && !B->a.hay) return mp_ratos(&B->v, o, max); if (!B->v.hay) return mp_ratos(&B->a, o, max);
@@ -175,6 +185,7 @@ int wp_medio(struct wpage *v, struct wp_medio_st *o)
     o->x = x + dx; o->y = y + dy; o->w = w; o->h = h; return 1;
 }
 int wl_medio_hueco(const struct wnode *n) { return s_ma.tipo && s_ma.n == n && n->uid == s_ma.uid && s_ma.vis; }
+const char *wl_medio_sub(const struct wnode *n, int *arriba) { if (!wl_medio_hueco(n) || !s_ma.sub[0]) return 0; *arriba = s_ma.sub_arr; return s_ma.sub; }      /* SOMA_1039 */
 /* por donde va el reproductor. est: VPS_* (1 cargando, 2 en marcha, 3 acabado, 4 error); fl: 1 en pausa, 2 esperando datos, 4 con sonido */
 void wp_medio_estado(uint32_t gen, int est, int pos_ms, int dur_ms, int fl, int w, int h, const char *err)
 {

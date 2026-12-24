@@ -217,14 +217,150 @@ static int img_info(struct wlay *L, const char *url, struct wimginfo *o)
 struct wcont { const struct wnode *hueco;
     struct wbld *B; struct wbox *b; struct wnode *host;
     struct iarr run; int need_blocks, flexlike, lcount, lstart, is_list;
-    int tmp_depth;
+    int tmp_depth; struct wtab *tab;               /* tab: la tabla anonima que hay abierta (SOMA_1039) */
 };
 static void build_content(struct wbld *B, struct wbox *b, struct wnode *n, int flexlike);
 static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *parent, int forced_block);
+static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link); static void flush_run(struct wcont *C);
 
+static void clear_boxes(struct wnode *n); static struct wbox *reusa(struct wbld *B, struct wnode *n, struct wbox *parent); static void registra(struct wbld *B, struct wbox *b, struct wnode *n, const struct wstyle *s, struct wbox *savecb, int suelto);   /* web_recoloca.inc */
+static void limpia_caja(struct wlay *L, struct wnode *n) { if (L->inc && (n->box || n->lm)) { if (n->lm || n->first || n->shadow) clear_boxes(n); n->box = 0; n->lm = 0; } }      /* se queda sin caja */
+static void suelta_caja(struct wlay *L, struct wnode *n) { if (L->inc && n->box && n->box->pas != L->pasada) n->box = 0; }       /* la que tenia era de la pasada anterior */
+static struct wnode *pse_of(const struct wnode *n, int k)
+{
+    if (!n || n->type != WN_ELEM || !n->st) return 0;
+    struct wnode *p = n->st->pse[k];
+    return p && p->st && p->st->display != D_NONE ? p : 0;
+}
+/* Lo que toma una caja anonima: lo que se hereda (letra, color, alineacion) y nada del tamano, el sitio ni el reparto de quien la lleva */
+static const struct wstyle *est_anon(struct wlay *L, const struct wstyle *de)
+{
+    struct wstyle *ns = (struct wstyle *)wa_alloc(&L->ar, sizeof *ns); if (!ns) return de;
+    *ns = *de;
+    ns->width.kind = ns->height.kind = LK_AUTO; ns->min_w.kind = ns->min_h.kind = LK_VAL; ns->min_w.px = ns->min_h.px = 0; ns->min_w.pct = ns->min_h.pct = 0;
+    ns->max_w.kind = ns->max_h.kind = LK_NONE; ns->flex_grow = 0; ns->flex_shrink = 100; ns->flex_basis.kind = LK_AUTO; ns->order = 0;
+    ns->align_self = AI_AUTO; ns->justify_self = 0; ns->ar_w = ns->ar_h = 0; ns->garea = 0; ns->gx = 0;
+    for (int k = 0; k < 2; k++) { ns->gs[k] = ns->ge[k] = ns->gsp[k] = 0; }
+    ns->tr_x.kind = ns->tr_y.kind = LK_AUTO; ns->tf = 0; memset(ns->tfi, 0, sizeof ns->tfi); ns->tf_hay = ns->tf_cx = 0; ns->z_index = 0;
+    ns->tabla_fija = 0; ns->vertical_align = VA_BASELINE; ns->position = P_STATIC;
+    return ns;
+}
+/* SOMA_1039: tablas sin todas sus piezas (CSS 2.1, 17.2.1). Lo suelto que va seguido dentro de una tabla o de una fila (texto, imagenes, bloques)
+ * va a UNA celda anonima; las celdas sin fila, a una fila anonima, y lo que es de tabla y no tiene tabla, a una tabla anonima. Lo colocado con
+ * position no hace celda. Antes: el texto suelto de un display:table desaparecia y cada hijo hacia su columna. */
+struct wtab { struct wbld *B; struct wbox *tb, *fila, *cb0, *cbf0; struct wnode *host; struct wcont C; int abierta, dentro; };
+static int solo_blancos(const struct wnode *c)
+{
+    if (c->type != WN_TEXT) return 0;
+    for (uint32_t i = 0; i < c->tlen; i++) if (!wu_isspace(c->name[i])) return 0;
+    return 1;
+}
+static void tabla_cierra(struct wtab *T)
+{
+    if (!T->abierta) return;
+    T->abierta = 0; flush_run(&T->C); if (T->C.run.p) kfree(T->C.run.p);
+    memset(&T->C, 0, sizeof T->C); T->B->todo--;
+}
+static struct wbox *tabla_fila(struct wtab *T)
+{
+    if (!T->fila) { struct wbox *r = mkbox(T->B, 0, est_anon(T->B->L, T->tb->st), BK_TROW); if (!r) return 0; r->flags |= BF_ANON; addchild(T->tb, r); T->fila = r; }
+    return T->fila;
+}
+static struct wbox *tabla_celda(struct wtab *T, struct wnode *k, const struct wstyle *st)
+{
+    struct wbox *f = tabla_fila(T); if (!f) return 0;
+    struct wbox *c = mkbox(T->B, k, st, BK_BLOCK); if (!c) return 0;
+    c->tab_sub = TS_CELL; c->flags |= BF_BFC; c->colspan = c->rowspan = 1; addchild(f, c); return c;
+}
+static int de_tabla(int d) { return d == D_TABLE_ROW || d == D_TABLE_CELL || d == D_TABLE_GROUP || d == D_TABLE_CAPTION; }
+/* una celda, una fila o un titulo con position (o girados) mandan sobre los absolutos de dentro, como cualquier caja */
+static void tabla_cb(struct wbld *B, struct wbox *b, const struct wstyle *s)
+{
+    if (s->position == P_RELATIVE || s->position == P_STICKY) { B->cb = b; b->flags |= BF_REL; }
+    if (atrapa(s)) B->cb = B->cbf = b;
+}
+static void tabla_hijos(struct wtab *T, struct wnode *n);
+static void tabla_pon(struct wtab *T, struct wnode *k)
+{
+    struct wbld *B = T->B; struct wlay *L = B->L;
+    if (k->type == WN_TEXT) { if (!T->abierta && solo_blancos(k)) return; }
+    else if (k->type != WN_ELEM || !k->st) return;
+    else {
+        int d = edisp(k);
+        if (d == D_NONE) { limpia_caja(L, k); return; }
+        if (k->tag == WT_INPUT) { const char *t = wd_attr(k, "type"); if (t && wu_strieq(t, "hidden")) { limpia_caja(L, k); return; } }
+        int nue = L->inc && (k->lm & LM_SUB), yo = L->inc && (k->lm & LM_YO);
+        if (is_abs(k->st)) {
+            if (T->abierta) { emit_node(&T->C, k, 0); return; }
+            struct wbox *x = build_elem(B, k, T->tb, 1); if (!x) return;
+            x->flags |= k->st->position == P_FIXED && !x->abs_cb ? (BF_ABS | BF_FIXED) : BF_ABS; addchild(T->tb, x); return;
+        }
+        if (d == D_CONTENTS || (d == D_TABLE_GROUP && !T->dentro)) {
+            if (nue) clear_boxes(k);
+            suelta_caja(L, k); B->todo += nue + yo;
+            if (d == D_TABLE_GROUP) { tabla_cierra(T); T->fila = 0; }
+            tabla_hijos(T, k);
+            if (d == D_TABLE_GROUP) { tabla_cierra(T); T->fila = 0; }
+            k->lm = 0; B->todo -= nue + yo; return;
+        }
+        if (d == D_TABLE_CAPTION && !T->dentro) {
+            tabla_cierra(T); T->fila = 0; if (nue) clear_boxes(k);
+            suelta_caja(L, k); B->todo += nue;
+            struct wbox *cap = mkbox(B, k, k->st, BK_BLOCK);
+            if (cap) { cap->tab_sub = TS_CAPTION; cap->flags |= BF_BFC; addchild(T->tb, cap); tabla_cb(B, cap, k->st); build_content(B, cap, k, 0); B->cb = T->cb0; B->cbf = T->cbf0; }
+            k->lm = 0; B->todo -= nue; return;
+        }
+        if (d == D_TABLE_ROW && !T->dentro) {
+            tabla_cierra(T); if (nue) clear_boxes(k);
+            suelta_caja(L, k); struct wbox *r = mkbox(B, k, k->st, BK_TROW); if (!r) return;
+            B->todo += nue + yo; addchild(T->tb, r); T->fila = r; T->dentro = 1;
+            struct wbox *cb = T->cb0, *cbf = T->cbf0; tabla_cb(B, r, k->st); T->cb0 = B->cb; T->cbf0 = B->cbf;
+            struct wnode *h = T->host; T->host = k; tabla_hijos(T, k); tabla_cierra(T); T->host = h;
+            T->fila = 0; T->dentro = 0; B->cb = T->cb0 = cb; B->cbf = T->cbf0 = cbf;
+            k->lm = 0; B->todo -= nue + yo; return;
+        }
+        if (d == D_TABLE_CELL) {
+            tabla_cierra(T);
+            struct wbox *f = tabla_fila(T); if (!f) return;
+            struct wbox *c = L->inc && !(T->tb->node && (T->tb->node->lm & LM_YO)) ? reusa(B, k, f) : 0; if (c) { addchild(f, c); return; }
+            if (nue) clear_boxes(k);
+            suelta_caja(L, k); c = tabla_celda(T, k, k->st); if (!c) return;
+            B->todo += nue; const char *cs = wd_attr(k, "colspan"), *rs = wd_attr(k, "rowspan");
+            if (cs) c->colspan = wclamp(wu_atoi(cs), 1, 64);
+            if (rs) c->rowspan = wclamp(wu_atoi(rs), 1, 64);
+            tabla_cb(B, c, k->st); build_content(B, c, k, 0); B->cb = T->cb0; B->cbf = T->cbf0;
+            c->fin = L->ultima; k->lm = 0; B->todo -= nue; return;
+        }
+    }
+    if (!T->abierta) {                                              /* lo demas, a la celda anonima que haya abierta */
+        struct wbox *c = tabla_celda(T, 0, est_anon(L, T->tb->st)); if (!c) return;
+        c->flags |= BF_ANON; T->C.B = B; T->C.b = c; T->C.host = T->host; T->C.need_blocks = 1; T->C.lcount = 1; T->abierta = 1; B->todo++;
+    }
+    emit_node(&T->C, k, 0);
+}
+static void tabla_hijos(struct wtab *T, struct wnode *n)
+{
+    struct wbld *B = T->B; if (B->depth > MAXD || web_stack_left() < 6000) return;
+    B->depth++;
+    struct wnode *pb = pse_of(n, 0), *pa = pse_of(n, 1), *h = slot_host(n);
+    if (pb) tabla_pon(T, pb);
+    if (n->shadow && !wl181_off()) { for (struct wnode *c = n->shadow->first; c; c = c->next) tabla_pon(T, c); }
+    else if (h) {
+        const char *nm = wd_attr(n, "name"); int hay = 0; for (struct wnode *c = h->first; c; c = c->next) if (slot_takes(c, nm)) { tabla_pon(T, c); hay = 1; }
+        if (!hay) for (struct wnode *c = n->first; c; c = c->next) tabla_pon(T, c);
+    } else for (struct wnode *c = n->first; c; c = c->next) tabla_pon(T, c);
+    if (pa) tabla_pon(T, pa);
+    B->depth--;
+}
+static struct wtab *tabla_abre(struct wbld *B, struct wbox *tb, struct wnode *host)
+{
+    struct wtab *T = (struct wtab *)wa_zalloc(&B->L->ar, sizeof *T); if (!T) return 0;
+    T->B = B; T->tb = tb; T->host = host; T->cb0 = B->cb; T->cbf0 = B->cbf; return T;
+}
+static void suelta_tabla(struct wcont *C) { struct wtab *T = C->tab; if (T) { C->tab = 0; tabla_cierra(T); C->B->todo--; } }      /* se acabo la tabla anonima */
 static void flush_run(struct wcont *C)
 {
-    struct wbld *B = C->B; struct wlay *L = B->L;
+    struct wbld *B = C->B; struct wlay *L = B->L; suelta_tabla(C);
     if (!C->run.n) return;
     struct wii *src = C->run.p; int cnt = C->run.n;
     if (C->need_blocks) {
@@ -243,18 +379,7 @@ static void flush_run(struct wcont *C)
          * contenedor y tomaba su height, flex, order, align-self, min/max y colocacion en rejilla. Con height:30px el texto quedaba
          * arriba aunque el contenedor pidiera align-items:center (boton "Anadenos en Google"). CSS: el anonimo tiene los valores
          * iniciales de esas propiedades; hereda solo las heredables (texto, color, alineacion). */
-        if (C->flexlike && a->st && !wl181_off()) {
-            struct wstyle *ns = (struct wstyle *)wa_alloc(&L->ar, sizeof *ns);
-            if (ns) {
-                *ns = *a->st;
-                ns->width.kind = ns->height.kind = LK_AUTO; ns->min_w.kind = ns->min_h.kind = LK_VAL; ns->min_w.px = ns->min_h.px = 0; ns->min_w.pct = ns->min_h.pct = 0;
-                ns->max_w.kind = ns->max_h.kind = LK_NONE; ns->flex_grow = 0; ns->flex_shrink = 100; ns->flex_basis.kind = LK_AUTO; ns->order = 0;
-                ns->align_self = AI_AUTO; ns->justify_self = 0; ns->ar_w = ns->ar_h = 0; ns->garea = 0; ns->gx = 0;
-                for (int k = 0; k < 2; k++) { ns->gs[k] = ns->ge[k] = ns->gsp[k] = 0; }
-                ns->tr_x.kind = ns->tr_y.kind = LK_AUTO; ns->tf = 0; memset(ns->tfi, 0, sizeof ns->tfi); ns->tf_hay = ns->tf_cx = 0; ns->z_index = 0;
-                a->st = ns;
-            }
-        }
+        if (C->flexlike && a->st && !wl181_off()) a->st = est_anon(L, a->st);
         a->items = (struct wii *)wa_alloc(&L->ar, cnt * sizeof(*a->items)); if (!a->items) { C->run.n = 0; return; }
         memcpy(a->items, src, cnt * sizeof(*a->items)); a->nitems = cnt;
         addchild(C->b, a);
@@ -268,9 +393,6 @@ static void flush_run(struct wcont *C)
 }
 
 static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link);
-static void clear_boxes(struct wnode *n); static struct wbox *reusa(struct wbld *B, struct wnode *n, struct wbox *parent); static void registra(struct wbld *B, struct wbox *b, struct wnode *n, const struct wstyle *s, struct wbox *savecb, int suelto);   /* web_recoloca.inc */
-static void limpia_caja(struct wlay *L, struct wnode *n) { if (L->inc && (n->box || n->lm)) { if (n->lm || n->first || n->shadow) clear_boxes(n); n->box = 0; n->lm = 0; } }      /* se queda sin caja */
-static void suelta_caja(struct wlay *L, struct wnode *n) { if (L->inc && n->box && n->box->pas != L->pasada) n->box = 0; }       /* la que tenia era de la pasada anterior */
 
 /* SOMA_188: <slot> dentro de un arbol sombra: su anfitrion (o NULL) y que hijos del anfitrion le tocan */
 static struct wnode *slot_host(const struct wnode *n)
@@ -297,12 +419,6 @@ static int slot_takes(const struct wnode *c, const char *slotname)
     return s && wu_streq(s, slotname);
 }
 /* SOMA_188: ::before / ::after activos de un elemento */
-static struct wnode *pse_of(const struct wnode *n, int k)
-{
-    if (!n || n->type != WN_ELEM || !n->st) return 0;
-    struct wnode *p = n->st->pse[k];
-    return p && p->st && p->st->display != D_NONE ? p : 0;
-}
 /* SOMA_972: la marca de una lista por dentro (list-style-position: inside, y el triangulo de <summary>) es texto de la primera linea */
 static void roman_str(int n, char *o, int upper);
 static uint32_t marca_num(const struct wstyle *s, int n, char *t)
@@ -348,6 +464,7 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
     if (c->type == WN_TEXT) {
         const struct wnode *p = C->hueco ? C->hueco : c->parent; const struct wstyle *ps = p && p->st ? p->st : C->b->st;   /* SOMA_986: el texto metido en un <slot> es del slot */
         if (!ps || !c->tlen) return;
+        if (C->tab) { if (solo_blancos(c)) return; suelta_tabla(C); }
         uint32_t nl; const char *t = norm_text(L, c->name, c->tlen, ps, &nl);
         if (!nl) return;
         it.type = II_TEXT; it.st = ps; it.node = c; it.link = link; it.txt = t; it.len = nl; ia_push(&C->run, &it); return;
@@ -359,6 +476,14 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
     int nue = L->inc && (c->lm & LM_SUB);      /* SOMA_1036: de nuevas lo de dentro */
     if (d == D_CONTENTS) { if (nue) { clear_boxes(c); B->todo++; } suelta_caja(L, c); emit_children(C, c, c->tag == WT_A && wd_attr(c, "href") ? c : link); c->lm = 0; B->todo -= nue; return; }
     const struct wstyle *s = c->st;
+    if (de_tabla(d) && !C->flexlike && !is_float(s) && !is_abs(s) && !is_replaced(c) && !wl181_off()) {
+        if (!C->tab) {
+            flush_run(C); struct wbox *t = mkbox(B, 0, est_anon(L, C->b->st), BK_TABLE); if (!t) return;
+            t->flags |= BF_ANON | BF_BFC; addchild(C->b, t); C->tab = tabla_abre(B, t, C->host); if (!C->tab) return; B->todo++;
+        }
+        tabla_pon(C->tab, c); return;
+    }
+    suelta_tabla(C);
     if (c->tag == WT_BR) { it.type = II_BR; it.st = s; it.node = c; ia_push(&C->run, &it); return; }
     if (c->tag == WT_WBR) return;
     struct wnode *nlink = (c->tag == WT_A && wd_attr(c, "href")) ? c : link;
@@ -415,78 +540,7 @@ static void build_content(struct wbld *B, struct wbox *b, struct wnode *n, int f
 
 static void build_table(struct wbld *B, struct wbox *tb, struct wnode *n)
 {
-    struct wbox *row = 0;
-    if (B->depth > MAXD) return;
-    B->depth++;
-    for (int pass = 0; pass < 1; pass++) {
-        struct wnode *gstack[2] = { n, 0 };
-        (void)gstack;
-        /* recorre hijos; los grupos se aplanan un nivel */
-        struct wnode *c = n->first; struct wnode *g = 0;
-        while (c) {
-            struct wnode *cur = c;
-            if (cur->type == WN_ELEM && cur->st && edisp(cur) == D_TABLE_GROUP && !g) { g = cur; c = cur->first; if (!c) { c = g->next; g = 0; } continue; }
-            struct wnode *nxt = c->next; if (!nxt && g) { nxt = g->next; g = 0; }
-            if (cur->type == WN_ELEM && cur->st) {
-                int d = edisp(cur);
-                if (d == D_NONE) { limpia_caja(B->L, cur); c = nxt; continue; }
-                int nue = B->L->inc && (cur->lm & LM_SUB); if (nue) clear_boxes(cur);
-                suelta_caja(B->L, cur);
-                if (d == D_TABLE_CAPTION) {
-                    struct wbox *cap = mkbox(B, cur, cur->st, BK_BLOCK); B->todo += nue;
-                    if (cap) { cap->tab_sub = TS_CAPTION; cap->flags |= BF_BFC; cap->parent = tb; build_content(B, cap, cur, 0); addchild(tb, cap); }
-                    cur->lm = 0; B->todo -= nue;
-                    c = nxt; continue;
-                }
-                if (d == D_TABLE_ROW) {
-                    row = mkbox(B, cur, cur->st, BK_TROW); if (!row) { c = nxt; continue; }
-                    B->todo += nue; int otra = B->L->inc && (cur->lm & LM_YO); B->todo += otra;
-                    addchild(tb, row);
-                    for (struct wnode *k = cur->first; k; k = k->next) {
-                        if (k->type != WN_ELEM || !k->st) continue;
-                        int kd = edisp(k); if (kd == D_NONE) { limpia_caja(B->L, k); continue; }
-                        struct wbox *cell = B->L->inc && kd == D_TABLE_CELL && !(tb->node && (tb->node->lm & LM_YO)) ? reusa(B, k, row) : 0; if (cell) { addchild(row, cell); continue; }
-                        int kn = B->L->inc && (k->lm & LM_SUB); if (kn) clear_boxes(k);
-                        suelta_caja(B->L, k); if (kd != D_TABLE_CELL) k->lm = 0;
-                        cell = mkbox(B, k, k->st, BK_BLOCK); if (!cell) continue;
-                        int kt = kn || kd != D_TABLE_CELL; B->todo += kt; cell->parent = row;
-                        cell->tab_sub = TS_CELL; cell->flags |= BF_BFC;
-                        const char *cs = wd_attr(k, "colspan"), *rs = wd_attr(k, "rowspan");
-                        cell->colspan = cs ? wclamp(wu_atoi(cs), 1, 64) : 1; cell->rowspan = rs ? wclamp(wu_atoi(rs), 1, 64) : 1;
-                        if (kd == D_TABLE_CELL) build_content(B, cell, k, 0);
-                        else { /* hijo suelto dentro de una fila: celda anonima */
-                            struct wcont C; memset(&C, 0, sizeof C); C.B = B; C.b = cell; C.host = k; C.need_blocks = 1; C.lcount = 1;
-                            emit_node(&C, k, 0); flush_run(&C); if (C.run.p) kfree(C.run.p);
-                        }
-                        addchild(row, cell); if (kd == D_TABLE_CELL) cell->fin = B->L->ultima;
-                        k->lm = 0; B->todo -= kt;
-                    }
-                    cur->lm = 0; B->todo -= nue + otra;
-                    c = nxt; continue;
-                }
-            }
-            /* celda suelta u otro contenido: fila anonima */
-            if (cur->type == WN_ELEM && cur->st && (edisp(cur) == D_TABLE_CELL || 1)) {
-                if (!row || !(row->flags & BF_ANON)) { row = mkbox(B, 0, tb->st, BK_TROW); if (row) { row->flags |= BF_ANON; addchild(tb, row); } }
-                if (row) {
-                    if (B->L->inc) { suelta_caja(B->L, cur); if (edisp(cur) != D_TABLE_CELL) cur->lm = 0; B->todo++; }
-                    struct wbox *cell = mkbox(B, cur, cur->st, BK_BLOCK);
-                    if (cell) {
-                        cell->tab_sub = TS_CELL; cell->flags |= BF_BFC; cell->parent = row; cell->colspan = 1; cell->rowspan = 1;
-                        if (edisp(cur) == D_TABLE_CELL) {
-                            const char *cs = wd_attr(cur, "colspan"); if (cs) cell->colspan = wclamp(wu_atoi(cs), 1, 64);
-                            build_content(B, cell, cur, 0);
-                        } else { struct wcont C; memset(&C, 0, sizeof C); C.B = B; C.b = cell; C.host = cur; C.need_blocks = 1; C.lcount = 1; emit_node(&C, cur, 0); flush_run(&C); if (C.run.p) kfree(C.run.p); }
-                        addchild(row, cell);
-                    }
-                    if (B->L->inc) B->todo--;
-                    cur->lm = 0;
-                }
-            }
-            c = nxt;
-        }
-    }
-    B->depth--;
+    struct wtab *T = tabla_abre(B, tb, n); if (T) { tabla_hijos(T, n); tabla_cierra(T); }
 }
 
 static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *parent, int forced_block)
@@ -1344,11 +1398,11 @@ static void il_atom(struct wil *S, const struct wii *it)
     size_block_w(L, x, S->cw, cbh, 1); x->cbh = cbh;
     if (x->kind == BK_REPL) {
         x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb;
-        if (x->ctl == CTL_TEXT || x->ctl == CTL_PASSWORD || x->ctl == CTL_BTN_INPUT || x->ctl == CTL_SELECT || x->ctl == CTL_FILE || x->ctl == CTL_TEXTAREA) {
+        if (x->ctl == CTL_TEXT || x->ctl == CTL_PASSWORD || x->ctl == CTL_BTN_INPUT || x->ctl == CTL_SELECT || x->ctl == CTL_FILE) {
             int a, d; txt_metrics(x->st, &a, &d); x->baseline = x->bt + x->pt + a + (x->cont_h - (a + d)) / 2;
-        } else x->baseline = x->h;
+        } else x->baseline = x->ctl == CTL_CHECK || x->ctl == CTL_RADIO || x->ctl == CTL_RANGE ? x->h : x->h + x->mb;
         desplaza(x);                                               /* SOMA_1036: transform: translate en una foto o un dibujo que va en la linea */
-    } else lay_bfc(L, x);
+    } else { lay_bfc(L, x); if (x->kind == BK_BLOCK && x->st->dis0 == D_INLINE_BLOCK && x->st->overflow_y && !x->st->ov_clip && x->node && x->node->tag != WT_BUTTON) x->baseline = -1; }      /* SOMA_1039: si recorta lo suyo, se apoya en su borde de abajo */
     int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S), pega = il_pega(S, S->ix, 1); if (outer + pega > S->right0 - S->left0) pega = 0;
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;
@@ -1359,7 +1413,7 @@ static void il_atom(struct wil *S, const struct wii *it)
     }
     int sp = S->lhas ? S->pend_sp : 0;
     x->x = S->lx + sp + x->ml; { int q = S->lxq + x->wq, a = S->lxq >= 32, z = q / 64 + (q % 64 >= 32); x->x += a; if (x->wq) x->w += z - a; S->lx += q / 64; S->lxq = q % 64; } S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0; S->pegado = 2;
-    int bl = x->baseline >= 0 ? x->baseline : x->h;
+    int bl = x->baseline >= 0 ? x->baseline : x->h + x->mb;              /* SOMA_1039: sin linea base, el borde de abajo con su margen */
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
     if (x->st->vertical_align) { s_va_px = x->st->va_px; va = x->st->vertical_align; vs = S->sp ? S->stk[S->sp - 1].st : S->b->st; }
     int asc = bl + x->mt, dsc = x->h - bl + x->mb, sh = va_is_tb(va) ? 0 : va_shift(va, vs, asc, dsc);
@@ -1768,6 +1822,7 @@ static int grid_line_named(const struct wstyle *s, const char *name, int axis, i
 static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a);
 #include "web_flex.inc"   /* SOMA_967_MAQUETA */
 /* ----------------------------- tablas ----------------------------- */
+static int first_baseline(const struct wbox *b, int depth);
 static int lay_table(struct wlay *L, struct wbox *b, int cw)
 {
     struct wtcol cols[MAXCOLS]; int ncols = table_cols(L, b, cw, cols), sp = tbl_spacing(b);
@@ -1805,21 +1860,25 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
         size_block_w(L, c, cw, -1, 0); lay_bfc(L, c); c->x = left + c->ml; c->y = y + c->mt; y += c->h + c->mt + c->mb;
     }
     int nr = 0; for (struct wbox *r = b->first; r; r = r->next) if (r->kind == BK_TROW) nr++;
-    int *rh = (int *)kmalloc(sizeof(int) * (size_t)(nr + 1) * 2); if (!rh) return 0;
-    int *rowy = rh + nr + 1; struct wbox **rows = (struct wbox **)kmalloc(sizeof(*rows) * (size_t)(nr + 1)); if (!rows) { kfree(rh); return 0; }
+    int *rh = (int *)kmalloc(sizeof(int) * (size_t)(nr + 1) * 3); if (!rh) return 0;
+    int *rowy = rh + nr + 1, *rowb = rowy + nr + 1; struct wbox **rows = (struct wbox **)kmalloc(sizeof(*rows) * (size_t)(nr + 1)); if (!rows) { kfree(rh); return 0; }
     int ri = 0; for (struct wbox *r = b->first; r; r = r->next) if (r->kind == BK_TROW) rows[ri++] = r;
     int colx[MAXCOLS + 1]; colx[0] = sp; for (int i = 0; i < ncols; i++) colx[i + 1] = colx[i] + widths[i] + sp;
     int totw = colx[ncols];
     for (int r = 0; r < nr; r++) {
-        int h = 0;
+        int h = 0, lb = 0;
         for (struct wbox *c = rows[r]->first; c; c = c->next) {
             if (c->col >= ncols) continue;
             int span = wmin(c->colspan, ncols - c->col); c->w = colx[c->col + span] - sp - colx[c->col];
             c->def_h = -1; c->cbh = -1; lay_bfc(L, c);
             int mh = (c->st->height.kind == LK_VAL && !c->st->height.pct) ? c->st->height.px + (c->st->box_sizing ? 0 : c->pt + c->pb + c->bt + c->bb) : 0;
+            c->est_h = c->h; c->est_w = c->st->vertical_align == VA_TOP || c->st->vertical_align == VA_MIDDLE || c->st->vertical_align == VA_BOTTOM ? -1 : first_baseline(c, 0);      /* SOMA_1039: su alto de verdad y su linea base: las celdas "baseline" (las de siempre en display: table-cell) se ponen por ella, no en medio */
             if (c->h < mh) { c->cont_h = c->h; c->h = mh; }
             if (c->rowspan == 1 && c->h > h) h = c->h;
+            if (c->est_w > lb) lb = c->est_w;
         }
+        for (struct wbox *c = rows[r]->first; c; c = c->next) if (c->col < ncols && c->rowspan == 1 && c->est_w >= 0 && lb - c->est_w + c->est_h > h) h = lb - c->est_w + c->est_h;
+        rowb[r] = lb;
         const struct wlen *rl = rows[r]->flags & BF_ANON || !rows[r]->st ? 0 : &rows[r]->st->height;                 /* SOMA_993: la altura de la fila */
         if (rl && rl->kind == LK_VAL && (!rl->pct || b->def_h > 0)) h = wmax(h, lenv(rl, wmax(0, b->def_h), 0));
         rh[r] = h;
@@ -1842,12 +1901,15 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
         for (struct wbox *c = row->first; c; c = c->next) {
             if (c->col >= ncols) continue;
             int span = wmin(c->rowspan, nr - r), full = sp * (span - 1); for (int k = 0; k < span; k++) full += rh[r + k];
-            int nat = c->h, extra = full - nat; int va = c->st->vertical_align;
+            int nat = c->est_h, extra = full - nat; int va = c->st->vertical_align;
             c->x = colx[c->col]; c->y = 0;
-            if (extra > 0 && va != VA_TOP) shift_content(c, va == VA_BOTTOM ? extra : extra / 2);
-            c->h = full > nat ? full : nat;
+            if (extra > 0) shift_content(c, va == VA_BOTTOM ? extra : va == VA_MIDDLE ? extra / 2 : c->est_w >= 0 ? wmin(extra, rowb[r] - c->est_w) : 0);
+            c->h = wmax(full, c->h);
+            for (struct wbox *a = c->abs_chain; a; a = a->abs_next) lay_abs(L, c, a);         /* SOMA_1039: con su alto de verdad, el de la fila */
         }
+        for (struct wbox *a = row->abs_chain; a; a = a->abs_next) lay_abs(L, row, a);
     }
+    for (struct wbox *c = b->first; c; c = c->next) if (c->flags & BF_ABS) { c->sx = left; c->sy = y; }
     kfree(rows); kfree(rh);
     return ycur - top;
 }
@@ -1884,6 +1946,26 @@ static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_
 /* el alto que tendra por dentro un <button>: el suyo o, desde SOMA_1013, el minimo; -1 = el de lo que lleva */
 static int alto_boton(const struct wbox *b) { int mn, mx; if (b->def_h >= 0) return b->def_h; lim_v(b, b->cbh, &mn, &mx); return mn > 0 ? mn : -1; }
 #include "web_recoloca.inc"   /* SOMA_1036_RECOLOCA */
+/* SOMA_1039: las primeras *q lineas de b y de los bloques de dentro. 1 si hay mas: *y1 es donde acaba la ultima que se ve (desde el borde del que recorta) y
+ * la caja que la lleva se queda con cuantas ensena (rec). u: la ultima con lineas; oy: donde empieza b */
+static int recorta_lineas(struct wbox *b, int *q, struct wbox **u, int oy, int *y1, int depth)
+{
+    b->rec = 0; if (depth > 60) return 0;
+    if (b->nfrags) {
+        const struct wstyle *s = b->st; for (struct wbox *p = b; !s && p; p = p->parent) s = p->st;
+        int lh = s ? wmax(1, wc_line_px(s)) : 1, n = wmax(1, (b->cont_h + lh / 2) / lh);
+        if (*q <= 0) { if (*u) (*u)->rec = (*u)->rec0; return 1; }
+        b->rec0 = (uint8_t)wmin(n, 255);
+        if (n > *q) { b->rec = (uint8_t)*q; *y1 = oy + b->bt + b->pt + lh * *q; b->h = b->bt + b->pt + lh * *q + b->pb + b->bb; *q = 0; return 1; }
+        *q -= n; *u = b; *y1 = oy + b->h - b->bb - b->pb; return 0;
+    }
+    for (struct wbox *c = b->first; c; c = c->next) {
+        if (c->flags & (BF_ABS | BF_FLOAT)) continue;
+        if (c->kind != BK_BLOCK || (c->flags & BF_BFC)) { if (*q > 0 || c->h <= 0) continue; if (*u) (*u)->rec = (*u)->rec0; return 1; }
+        if (recorta_lineas(c, q, u, oy + c->y, y1, depth + 1)) { if (depth) b->h = wmin(b->h, *y1 - oy + b->pb + b->bb); return 1; }
+    }
+    return 0;
+}
 static void lay_content_x(struct wlay *L, struct wbox *b, struct wctx *cx)
 {
     wu_tick();
@@ -1942,8 +2024,8 @@ static void lay_content_x(struct wlay *L, struct wbox *b, struct wctx *cx)
         if (b->st && !(b->flags & BF_ANON) && b->st->max_h.kind == LK_VAL && !b->st->max_h.pct) { int mh = b->st->max_h.px; if (b->st->box_sizing) mh -= ex_v; if (ch > mh) ch = mh; }
         b->cont_h = ch;
     }
-    if (b->kind != BK_REPL && b->st && !(b->flags & BF_ANON) && b->st->line_clamp && b->st->overflow_y && !wl181_off()) {   /* SOMA_181: -webkit-line-clamp */
-        int mh = wc_line_px(b->st) * b->st->line_clamp; if (ch > mh) { ch = mh; b->cont_h = ch; }
+    if (b->kind != BK_REPL && b->st && !(b->flags & BF_ANON) && b->st->rec_l && !wl181_off()) {   /* SOMA_181: -webkit-line-clamp */
+        int q = b->st->rec_l, y1 = 0; struct wbox *u = 0; if (recorta_lineas(b, &q, &u, 0, &y1, 0) && y1 - top < ch) { ch = y1 - top; b->cont_h = ch; if (b->st->overflow_y) b->baseline = -1; }
     }
     b->h = ch + top + b->pb + b->bb;
     desplaza(b);
@@ -2389,6 +2471,21 @@ static uint32_t parse_hex_attr(const char *v)
 static void line_h(struct wpt *P, int x0, int x1, int y, uint32_t c) { fillr(P, x0, y, x1 - x0, 1, c); }
 
 #include "web_campo.inc"   /* SOMA_972_CONTROLES */
+__attribute__((weak)) const char *wl_medio_sub(const struct wnode *n, int *arriba) { (void)n; (void)arriba; return 0; }
+/* SOMA_1039: los subtitulos, sobre la imagen: blanco en una caja oscura por linea, partido a lo ancho */
+static void pinta_sub(struct wpt *P, const char *s, int x, int y, int w, int h, int arriba, int mandos)
+{
+    int px = wclamp(h * 5 / 100, 13, 44), lh = px * 13 / 10, tope = w * 9 / 10 - px; struct { uint32_t a, n; int w; } l[8]; int k = 0; uint32_t i = 0, n = wu_strlen(s);
+    if (tope < px * 4) return;
+    wf_ls = 0;
+    while (i < n && k < 8) {
+        uint32_t a = i, corte = 0, j = i; while (j < n && s[j] != '\n') { uint32_t q = j; while (q < n && s[q] != ' ' && s[q] != '\n') q++; if (corte && ceil64(wf_width64(s + a, q - a, px, 0)) > tope) break; corte = q; j = q; if (q < n && s[q] == ' ') j = q + 1; }
+        l[k].a = a; l[k].n = corte - a; l[k].w = corte > a ? ceil64(wf_width64(s + a, corte - a, px, 0)) : 0; if (l[k].n) k++;
+        i = corte ? corte : a; if (i < n && (s[i] == ' ' || s[i] == '\n')) i++; else if (i == a) i++;
+    }
+    int y0 = arriba ? y + h / 20 : y + h - h / 20 - (mandos ? 44 : 0) - k * lh;
+    for (int q = 0; q < k; q++) { int bx = x + (w - l[q].w) / 2, by = y0 + q * lh; fillr(P, bx - px / 3, by, l[q].w + px * 2 / 3, lh, 0xC0080808u); wf_draw(bx, by + lh * 3 / 4, s + l[q].a, l[q].n, px, 0xFFFFFF, 0, 255); }
+}
 __attribute__((weak)) int wl_medio_hueco(const struct wnode *n) { (void)n; return 0; }   /* SOMA_1032_VIDEO (web_medios.inc) */
 __attribute__((weak)) int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h) { (void)n; (void)x; (void)y; (void)w; (void)h; return 0; }   /* web_marcos.inc */
 static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
@@ -2506,7 +2603,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         clip_apply(P); break; }
     default:
         if (n->tag == WT_IFRAME) { (void)wl_marco_pinta(n, cx_, cy_, cw, ch); clip_apply(P); break; }   /* SOMA_991 */
-        if (n->tag == WT_VIDEO && wl_medio_hueco(n)) { fillr(P, cx_, cy_, cw, ch, 0xFF000000u); struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); if (Q.cx1 > Q.cx0 && Q.cy1 > Q.cy0) fb_fill_rect((uint32_t)Q.cx0, (uint32_t)Q.cy0, (uint32_t)(Q.cx1 - Q.cx0), (uint32_t)(Q.cy1 - Q.cy0), 0x5A000001u); clip_apply(P); break; }   /* SOMA_1032_VIDEO: W3_HUECO */
+        if (n->tag == WT_VIDEO && wl_medio_hueco(n)) { fillr(P, cx_, cy_, cw, ch, 0xFF000000u); struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); if (Q.cx1 > Q.cx0 && Q.cy1 > Q.cy0) fb_fill_rect((uint32_t)Q.cx0, (uint32_t)Q.cy0, (uint32_t)(Q.cx1 - Q.cx0), (uint32_t)(Q.cy1 - Q.cy0), 0x5A000001u); int ar; const char *sb = wl_medio_sub(n, &ar); if (sb) pinta_sub(P, sb, cx_, cy_, cw, ch, ar, wd_attr(n, "controls") != 0); clip_apply(P); break; }   /* SOMA_1032_VIDEO: W3_HUECO */
         if (n->tag == WT_VIDEO || n->tag == WT_AUDIO) {
             int mandos = n->tag == WT_AUDIO || wd_attr(n, "controls");      /* SOMA_992: sin controles es de adorno: no se ve nada (o su portada) hasta que hay imagen */
             if (mandos) fillr(P, cx_, cy_, cw, ch, mul_alpha(0xFF111111u, alpha));
@@ -2560,10 +2657,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
     for (struct wbox *q = b; !bs && q; q = q->parent) if (q->st && !(q->flags & BF_ANON)) bs = q->st;
     int ell = bs && bs->text_overflow && bs->overflow_x && !wl181_off(), limit = b->w - b->br - b->pr;
     int clamp_y = INT32_MIN, done_y = INT32_MIN;
-    if (bs && bs->line_clamp && bs->overflow_y && !wl181_off()) {
-        int nl = 0, ly = INT32_MIN; for (int i = 0; i < b->nfrags; i++) if (b->frags[i].y != ly) { ly = b->frags[i].y; if (++nl == bs->line_clamp) clamp_y = ly; }
-        if (nl <= bs->line_clamp) clamp_y = INT32_MIN;
-    }
+    if (b->rec && bs) { int fy = b->bt + b->pt + b->desp + wmax(1, wc_line_px(bs)) * b->rec; for (int i = 0; i < b->nfrags && b->frags[i].y < fy; i++) clamp_y = b->frags[i].y; }      /* SOMA_1039 */
     const int alfa0 = alpha;
     for (int i = 0; i < b->nfrags; i++) {
         const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y; const uint32_t tc = tcol(s);

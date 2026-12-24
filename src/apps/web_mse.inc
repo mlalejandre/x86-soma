@@ -83,10 +83,11 @@ static int trak_lee(struct mse_buf *B, const uint8_t *d, uint32_t n)      /* 0 =
 }
 static int moov_lee(struct mse_buf *B, const uint8_t *d, uint32_t n)
 {
-    uint32_t p = 0, cn; const uint8_t *ty, *c; int r, hay = 0; uint32_t esc = 0; uint64_t dur = 0;
+    uint32_t p = 0, cn; const uint8_t *ty, *c; int r, hay = 0, vis = 0; uint32_t esc = 0; uint64_t dur = 0;
     while ((r = cj_sig(d, n, &p, &ty, &c, &cn)) > 0) {
         if (mp4_is(ty, "mvhd") && cn >= 32) { esc = c[0] ? mp4_be32(c + 20) : mp4_be32(c + 12); dur = c[0] ? mp4_be64(c + 24) : mp4_be32(c + 16); if (!c[0] && dur == 0xFFFFFFFFu) dur = 0; }
-        else if (mp4_is(ty, "trak")) hay += trak_lee(B, c, cn);
+        else if (mp4_is(ty, "trak")) { uint32_t q; const uint8_t *m = cj_busca(c, cn, "mdia", &q), *w = m ? cj_busca(m, q, "hdlr", &q) : 0; if (w && q >= 12 && ((mp4_is(w + 8, "vide") && (vis & 1)) || (mp4_is(w + 8, "soun") && (vis & 2)))) continue;      /* SOMA_1039: de cada clase, la primera que se sepa leer (varios idiomas) */
+            if (trak_lee(B, c, cn)) { hay++; vis |= mp4_is(w + 8, "vide") ? 1 : 2; } }
     }
     const uint8_t *x = cj_busca(d, n, "mvex", &cn);
     if (x) {
@@ -174,6 +175,48 @@ static int msb_mete(struct mse_buf *B, const uint8_t *d, uint32_t n, const struc
     }
     if (p) { memmove(B->pend.p, B->pend.p + p, tn - p); B->pend.len = tn - p; if (!B->pend.len) wb_free(&B->pend); }
     return r;
+}
+/* SOMA_1039: un archivo entero que esta en memoria (<video src="data:...">, blob: de un File o de lo que ha bajado la pagina): con sus tablas de
+ * muestras si no va en trozos. 1 bien; -1 no vale; -2 sin memoria */
+static int ent_pista(struct mse_pista *P, const struct mp4_track *t, struct mse_bl *bl, uint32_t n, int video)
+{
+    uint32_t k = t->nsamples; if (!P->hay || !t->present || !k || k > 400000) return 0;
+    struct mp4_sample *s = (struct mp4_sample *)kmalloc((size_t)k * sizeof *s); struct mse_mu *N = (struct mse_mu *)kmalloc((size_t)k * sizeof *N); int r = -2; uint32_t m = 0;
+    if (s && N) {
+        k = mp4_build(t, s, k); const uint8_t *z = (const uint8_t *)(bl + 1); uint32_t e = 0, ne = t->stts.n >= 4 ? mp4_be32(t->stts.p) : 0, le = 0, de = 0; uint64_t dts = 0; int64_t adel = 0;
+        if ((uint64_t)ne * 8 > t->stts.n - 4) ne = (t->stts.n - 4) / 8;
+        for (uint32_t i = 0; i < k; i++) {
+            while (!le && e < ne) { le = mp4_be32(t->stts.p + 4 + (size_t)e * 8); de = mp4_be32(t->stts.p + 8 + (size_t)e * 8); e++; }
+            if (s[i].size && s[i].off <= n && s[i].size <= n - s[i].off && s[i].pts_us < ((uint64_t)1 << 50)) {
+                struct mse_mu x; memset(&x, 0, sizeof x); x.dts = us_de(dts, t->timescale); x.pts = (int64_t)s[i].pts_us; x.dur = (uint32_t)us_de(de, t->timescale); x.n = s[i].size; x.d = z + s[i].off; x.b = bl; x.clave = !video || s[i].key; x.ini = (uint8_t)P->ini;
+                if (x.dts - x.pts > adel) adel = x.dts - x.pts;
+                N[m++] = x; bl->refs++;
+            }
+            dts += de; if (le) le--;
+        }
+        for (uint32_t i = 0; i < m; i++) N[i].dts -= adel;                  /* el primer fotograma sale en 0: los dts, por delante */
+        r = m ? mp_mete(P, N, m) : 0; if (r < 0) for (uint32_t i = 0; i < m; i++) mb_suelta(bl);
+    }
+    if (s) kfree(s);
+    if (N) kfree(N);
+    return r;
+}
+static int msb_entero(struct mse_buf *B, const uint8_t *d, uint32_t n)
+{
+    uint32_t p = 0, cn, mo = 0, mn = 0; const uint8_t *ty, *c; int r = 0, trozos = 0;
+    if (n < 16 || n > (64u << 20)) return -1;
+    while (cj_sig(d, n, &p, &ty, &c, &cn) > 0) { if (mp4_is(ty, "moov") && !mn) { mo = (uint32_t)(ty - 4 - d); mn = p - mo; } else if (mp4_is(ty, "moof")) trozos = 1; }
+    if (!mn) return -1;
+    if (trozos) { struct mse_vent V = { 0, 0, (int64_t)1 << 60 }; return msb_mete(B, d, n, &V) < 0 ? -1 : 1; }
+    struct mp4_info *I = (struct mp4_info *)kmalloc(sizeof *I); struct mse_bl *bl = (struct mse_bl *)kmalloc(sizeof *bl + (size_t)n + 1); if (!I || !bl) { if (I) kfree(I); if (bl) kfree(bl); return -2; }
+    memcpy(bl + 1, d, n); bl->refs = 1;
+    if (moov_lee(B, d + mo + 8, mn - 8) > 0 && mp4_parse_moov(d + mo, mn, I)) {
+        int a = ent_pista(&B->v, &I->v, bl, n, 1), b = ent_pista(&B->a, &I->a, bl, n, 0); r = a == -2 || b == -2 ? -2 : a > 0 || b > 0 ? 1 : -1;
+        if (a <= 0) B->v.hay = 0;
+        if (b <= 0) B->a.hay = 0;
+        if (!B->dur_us && I->duration_ms < 0x7FFFFFFF) B->dur_us = (int64_t)I->duration_ms * 1000;
+    } else r = -1;
+    mb_suelta(bl); kfree(I); return r;
 }
 /* deja sitio: fuera lo de antes de `pos` (menos unos segundos). 0 = no cabe mas */
 static int msb_sitio(struct mse_buf *B, int64_t pos)
