@@ -42,7 +42,7 @@ enum { Z_VISTA = 1, Z_ON, Z_EMISOR, Z_FILTRO, Z_ZOOM, Z_NOMBRE, Z_NOMBRE_OK, Z_N
        Z_REC, Z_REC_MOV, Z_REC_MIDE, Z_REC_FIN, Z_REC_NO,
        Z_PREGUNTA, Z_LUGAR, Z_ESC_PLANO,
        Z_CALC, Z_ANCLA, Z_SITIO, Z_SITIO_BORRA, Z_GEO, Z_GUIA_SIG, Z_GUIA_NO,
-       Z_VISTA3D, Z_PISO, Z_PISOS, Z_CASA, Z_HABV };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
+       Z_VISTA3D, Z_PISO, Z_PISOS, Z_CASA, Z_HABV, Z_MEDIR };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
 struct zona { int16_t x, y, w, h; uint8_t a; int16_t id; };
 #define NZ 360
 static struct zona *g_z; static int g_nz;                         /* en g_t (SOMA_1068_OBS_METADATOS: las tablas grandes, del monton y no de la imagen) */
@@ -423,6 +423,8 @@ static void aviso_piso(int xd, int y)
     int w = tw(t, 11, 1) + 24; caja(xd - w, y, w, 26, 13, AL(0x38, C_PMIO)); borde(xd - w, y, w, 26, 13, AL(0xB0, C_PMIO)); txc(xd - w, w, y, 26, t, 11, C_TXT, 1); zona(xd - w, y, w, 26, Z_PISO, g_piso + 4);
 }
 #ifdef OBS_CASA
+#include "camera.h"
+#include "obs_mira.h"
 #include "obs_casa.inc"
 #endif
 static void pinta_esfera(int x, int y, int w, int h)
@@ -1173,7 +1175,11 @@ void obs_gui_init(void)
     if (!g_t && (g_t = (struct tablas *)kmalloc(sizeof *g_t))) { memset(g_t, 0, sizeof *g_t); g_z = g_t->z; g_pos = g_t->pos; }
     obs_srv_abre(); g_gver++;
 }
-void obs_gui_close(void) { obs_srv_cierra(); obs_radar_libera(&g_r); if (g_f) { kfree(g_f); g_f = 0; g_nf = 0; } g_sel = -1; g_edit = g_cal = 0; g_vista = V_RADAR; }
+void obs_gui_close(void) {
+#ifdef OBS_CASA
+    medir_fin();
+#endif
+    obs_srv_cierra(); obs_radar_libera(&g_r); if (g_f) { kfree(g_f); g_f = 0; g_nf = 0; } g_sel = -1; g_edit = g_cal = 0; g_vista = V_RADAR; }
 void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focused)
 {
     (void)focused; int x = (int)ux, y = (int)uy, w = (int)uw, h = (int)uh, tema = fb_tema_puesto();
@@ -1195,7 +1201,8 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
     fb_set_clip(cx, cy, cw, ch);
 #ifdef OBS_CASA
     g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
-    if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
+    if (g_md && (g_vista != V_RADAR || g_3d != 2)) medir_fin();
+    if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_md) pinta_medir(cx, cy, cw, ch); else if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
 #endif
     if (g_vista == V_RADAR) { if (g_3d) pinta_esfera(cx, cy, cw, ch); else pinta_radar(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); }
     else if (g_vista == V_LISTA) pinta_lista(cx, cy, cw, ch);
@@ -1210,6 +1217,9 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 int obs_gui_tick(void)
 {
     static uint64_t t; uint64_t now = timer_get_uptime_ms(); uint32_t v = g_gver * 31u + obs_srv_ver();
+#ifdef OBS_CASA
+    if (g_md == 2 || g_md == 4) { if (now - t >= 50) { t = now; return 1; } return 0; }   /* SOMA_1073_OBS_MEDIR: con la camara, cada imagen cuenta */
+#endif
     if (obs_srv_preguntas() != g_q_visto) {                      /* SOMA_1067_OBS_PREGUNTA: ha contestado (o no) */
         struct obs_resumen r; obs_srv_resumen(&r);
         { g_q_visto = r.q_fin; if (r.q_ok) mensaje("Ha contestado: mira su ficha", C_CON); else { char t[110]; s_cpy(t, "No ha contestado: ", sizeof t); s_cat(t, r.q_porque, sizeof t); mensaje(t, C_AMBAR); } return 1; } }
@@ -1257,6 +1267,7 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_FILTRO: g_filtro ^= id; break;
 #ifdef OBS_CASA
     case Z_CASA: casa_pulsa(id); break;
+    case Z_MEDIR: if (id != 99) medir_pulsa(id); break;
     case Z_HABV: break;
 #endif
     case Z_ZOOM: {
@@ -1318,7 +1329,7 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     int a = 0, id = 0; for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && mx < g_z[i].x + g_z[i].w && my >= g_z[i].y && my < g_z[i].y + g_z[i].h) { a = g_z[i].a; id = g_z[i].id; break; }
     if (a != g_hov || id != g_hov_id) { g_hov = a; g_hov_id = id; r = 1; }
 #ifdef OBS_CASA
-    if (g_vista == V_RADAR && g_3d == 2 && !g_s.giro && !g_s.rec && !g_calc) { g_arr = 0; if (g_edit != 4) r |= casa_raton(mx, my, a, id, held); } else
+    if (g_vista == V_RADAR && g_3d == 2 && !g_s.giro && !g_s.rec && !g_calc) { g_arr = 0; if (g_edit != 4 && !g_md) r |= casa_raton(mx, my, a, id, held); } else
 #endif
     if (g_vista == V_RADAR && g_3d == 1 && !g_s.giro && !g_s.rec && !g_calc) {       /* SOMA_1070_OBS_ESFERA: arrastrar gira la esfera (medio grado por pixel) */
         if (!held) g_arr = 0;
@@ -1341,6 +1352,9 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 int obs_gui_key(char c)
 {
     g_gver++;
+#ifdef OBS_CASA
+    if (g_md) { if (c == 27) medir_fin(); else if (c == ' ' && (g_md == 2 || g_md == 4)) medir_pulsa(2); return 1; }   /* SOMA_1073_OBS_MEDIR */
+#endif
     if (g_edit) {
         int md = keyboard_last_mods(), r = tf_key(&g_tf, c, (md & 1) || keyboard_ctrl_held(), (md & 2) || keyboard_shift_held());
         if (c == 27 || r == TF_ESC) g_edit = 0; else if (r == TF_ENTER) guarda_nombre();

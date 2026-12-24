@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1073_OBS_MEDIR -->
+### Observatorio: medir una habitación con la cámara (1073)
+- En la vista Casa, **Medirla con la cámara**: desde dos sitios se da una vuelta marcando cada esquina, y la habitación sale del cruce de las visuales, como hace un topógrafo.
+- La cámara solo mide cuánto se gira, comparando una imagen con la siguiente; no guarda ni envía ninguna imagen.
+- La forma sale bien; el tamaño depende de los pasos y se ajusta con una medida de verdad. Una pared lisa y vacía no se puede seguir, y lo dice.
+- Detalle: `docs/PARCHE_1073_OBS_MEDIR.md`.
+
 <!-- SOMA_1072_OBS_MOVIMIENTO -->
 ### Observatorio: por dónde se mueve algo (1072)
 - Con el equipo quieto, el Observatorio puede **vigilar el movimiento**: un cuerpo que se mueve cerca de la línea entre un emisor fijo y el equipo hace temblar esa señal, y con varias señales situadas se pinta en el plano la franja por donde es más probable.

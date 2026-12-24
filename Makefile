@@ -749,7 +749,7 @@ $(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o
 else
 # SOMA_1071_OBS_PLANO: el plano de habitaciones (la vista Casa) solo entra en x86_64: en aarch64 ya no cabe en la imagen del nucleo
 $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -DOBS_CASA
-$(BUILD)/obs_gui.o: src/apps/obs_casa.inc src/apps/obs_hab.h src/apps/obs_act.h
+$(BUILD)/obs_gui.o: src/apps/obs_casa.inc src/apps/obs_hab.h src/apps/obs_act.h src/apps/obs_mira.h
 endif
 
 $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
@@ -1187,6 +1187,7 @@ test:
 	@echo "[prueba] test_obs_pos"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_pos.c src/apps/obs_pos.c src/apps/obs_nucleo.c -lm -o build/tests/test_obs_pos && ./build/tests/test_obs_pos   # SOMA_1069_OBS_POSICION: donde esta el equipo: casas simuladas y si el margen dicho se cumple
 	@echo "[prueba] test_obs_hab"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_hab.c -lm -o build/tests/test_obs_hab && ./build/tests/test_obs_hab   # SOMA_1071_OBS_PLANO: el plano de habitaciones: areas, dentro y fuera, guardar y leer
 	@echo "[prueba] test_obs_act"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_act.c -lm -o build/tests/test_obs_act && ./build/tests/test_obs_act   # SOMA_1072_OBS_MOVIMIENTO: por donde se mueve algo con el equipo quieto: casas simuladas, avisos en falso y aciertos
+	@echo "[prueba] test_obs_mira"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_mira.c -lm -o build/tests/test_obs_mira && ./build/tests/test_obs_mira   # SOMA_1073_OBS_MEDIR: medir una habitacion con la camara y unos pasos: salas dibujadas, la camara como brujula y a cuanto quedan las esquinas
 	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -DOBS_CASA -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_pos.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
 	@echo "[prueba] test_red_437"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/net tests/test_red_437.c src/net/red_proto.c -o build/tests/test_red_437 && ./build/tests/test_red_437   # SOMA_437_RED
 	@echo "[prueba] test_red_450"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Wno-unused-parameter -Isrc/net tests/test_red_450.c src/apps/red.c src/net/red_proto.c -o build/tests/test_red_450 && ./build/tests/test_red_450   # SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red, solo lo justo

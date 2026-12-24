@@ -2,6 +2,7 @@
  * emisores situados encima. Las habitaciones se dibujan arrastrando de una esquina a la opuesta, se les pone nombre, y se ajustan
  * arrastrando una esquina, una pared o la habitacion entera. Va metido en obs_gui.c, que es quien tiene con que pintar. */
 
+static int g_md;                                                  /* SOMA_1073_OBS_MEDIR: el paso del asistente de medir con la camara (0: no se esta midiendo) */
 static const int CA_PPM[] = { 14, 20, 28, 40, 56, 80, 112 };       /* pixeles por metro */
 static int g_ca_z = 3, g_ca_sigue = 1, g_ca_cx, g_ca_cy; static int32_t g_ca_ox, g_ca_oy;   /* escala, si el centro sigue al equipo, y el centro (px y mm) */
 static int g_ca_borra;                                             /* si se pidio borrar la elegida */
@@ -209,15 +210,17 @@ static void pinta_casa(int x, int y, int w, int h)
         const char *q = "Arrastra de una esquina de la habitaci\303\263n a la opuesta"; int a = tw(q, 12, 0) + 130, bx = cx - a / 2; caja(bx, by, a, 38, 19, FF(C_CARD2)); borde(bx, by, a, 38, 19, AL(0xB0, C_PMIO));
         tx(bx + 18, by, 38, q, 12, C_TXT, 0); boton(bx + a - 100, by + 3, 94, 32, -1, "Cancelar", 0, Z_CASA, 0);
     } else if (g_ca_sel >= 0) {
-        int a = w < 640 ? w - 40 : 600, bx = cx - a / 2, bw = (a - 50) / 4, ver = g_s.pisos_ver; caja(bx, by - 6, a, 46, 16, FF(C_CARD2)); borde(bx, by - 6, a, 46, 16, FF(0x002B3C5E));
+        int a = w < 720 ? w - 40 : 680, bx = cx - a / 2, bw = (a - 50 - 84) / 4, ver = g_s.pisos_ver; caja(bx, by - 6, a, 46, 16, FF(C_CARD2)); borde(bx, by - 6, a, 46, 16, FF(0x002B3C5E));
+        boton(bx + 10, by, 34, 34, I_GIRO, "", 0, Z_CASA, 8); boton(bx + 48, by, 34, 34, I_GIRO, "", 0, Z_CASA, 9); tx(bx + 22, by + 20, 12, "\342\210\222", 9, 0x00FFFFFF, 1); tx(bx + 60, by + 20, 12, "+", 9, 0x00FFFFFF, 1); bx += 84;   /* girarla 5 grados a un lado o a otro */
         boton(bx + 10, by, bw, 34, -1, "Nombre", 0, Z_CASA, 1);
         boton(bx + 20 + bw, by, bw, 34, -1, "Repetir arriba", ver && piso + 1 <= g_s.pisos_arriba && g_nh < OBS_HAB_MAX ? 0 : -1, Z_CASA, 3);      /* los pisos de un edificio suelen ser iguales */
         boton(bx + 30 + 2 * bw, by, bw, 34, -1, "Repetir abajo", ver && piso - 1 >= -g_s.pisos_abajo && g_nh < OBS_HAB_MAX ? 0 : -1, Z_CASA, 5);
         boton(bx + 40 + 3 * bw, by, bw, 34, -1, g_ca_borra ? "\302\277Seguro?" : "Borrar", g_ca_borra ? 2 : 0, Z_CASA, 2);
     } else {
         int n = 0; for (int k = 0; k < g_nh; k++) n += g_h[k].piso == piso;
-        int a = 190, bx = cx - (g_ca_sigue ? a / 2 : a + 4); boton(bx, by, a, 36, I_MAS, n ? "Otra habitaci\303\263n" : "Dibujar una habitaci\303\263n", g_nh < OBS_HAB_MAX ? 1 : -1, Z_CASA, 0);
-        if (!g_ca_sigue) boton(bx + a + 8, by, a, 36, -1, "Volver a mi sitio", 0, Z_CASA, 4);
+        int a = 190, nb = g_ca_sigue ? 2 : 3, bx = cx - (nb * a + (nb - 1) * 8) / 2; boton(bx, by, a, 36, I_MAS, n ? "Otra habitaci\303\263n" : "Dibujar una habitaci\303\263n", g_nh < OBS_HAB_MAX ? 1 : -1, Z_CASA, 0);
+        boton(bx + a + 8, by, a, 36, -1, "Medirla con la c\303\241mara", g_nh < OBS_HAB_MAX ? 0 : -1, Z_CASA, 10);          /* SOMA_1073_OBS_MEDIR */
+        if (!g_ca_sigue) boton(bx + 2 * a + 16, by, a, 36, -1, "Volver a mi sitio", 0, Z_CASA, 4);
         if (!n && !g_ca_arr) { char t[96], pn[28]; piso_nombre(pn, piso, 0, sizeof pn); t[0] = 0; s_cat(t, "A\303\272n no hay plano de este piso (", sizeof t); s_cat(t, pn, sizeof t); s_cat(t, ")", sizeof t); int e = tw(t, 11, 0) + 28; caja(cx - e / 2, y + 44, e, 26, 13, AL(0xD0, 0x00131D31)); txc(cx - e / 2, e, y + 44, 26, t, 11, C_DIM, 0); }
     }
 }
@@ -297,6 +300,12 @@ static void casa_pulsa(int id)                                     /* los botone
     else if (id == 4) g_ca_sigue = 1;
     else if (id == 6) { obs_srv_actividad(!g_s.act); if (g_s.act) g_act_calc = 0; else mensaje("Deja el port\303\241til quieto: primero aprendo c\303\263mo es el reposo", C_AMBAR); }
     else if (id == 7) g_act_calc = !g_act_calc;
+    else if ((id == 8 || id == 9) && g_ca_sel >= 0) {                /* girar la elegida 5 grados alrededor de su centro (a los 10 mm, para que no se deforme al repetir) */
+        struct obs_hab h = g_h[g_ca_sel]; int32_t cx, cy; obs_hab_centro(&h, &cx, &cy); int64_t sn = obs_mira_sen(id == 9 ? 5000 : -5000), cs = obs_mira_cos(5000);
+        for (int i = 0; i < h.n; i++) { int64_t dx = h.x[i] - cx, dy = h.y[i] - cy, nx = (dx * cs + dy * sn) / 65536, ny = (dy * cs - dx * sn) / 65536; h.x[i] = cx + (int32_t)((nx >= 0 ? nx + 5 : nx - 5) / 10 * 10); h.y[i] = cy + (int32_t)((ny >= 0 ? ny + 5 : ny - 5) / 10 * 10); }
+        if (obs_srv_hab_pon(g_ca_sel, &h) >= 0) ca_trae();
+    }
+    else if (id == 10) { g_md = 1; g_ca_sel = -1; g_ca_nueva = 0; }
 }
 static void casa_fondo(int id, int mx, int my)                                   /* se toco el plano: dentro de una habitacion la elige; fuera, suelta la elegida */
 {
@@ -306,4 +315,114 @@ static void casa_fondo(int id, int mx, int my)                                  
         for (int k = 0; k < g_nh; k++) if (g_h[k].piso == piso && obs_hab_dentro(&g_h[k], X, Y)) { int64_t ar = obs_hab_area_mm2(&g_h[k]); if (m < 0 || ar < am) { m = k; am = ar; } }
         g_ca_sel = m >= 0 ? m : id - 2; g_sel = -1; }
     else g_ca_sel = -1;
+}
+
+/* ---------------------------------------------------------------- SOMA_1073_OBS_MEDIR: medir una habitacion con la camara y unos pasos.
+ * El calculo esta en obs_mira.h; aqui, el asistente: 1 explicacion, 2 primera vuelta, 3 caminar, 4 segunda vuelta, 5 resultado. */
+static struct obs_vg *g_mv[2]; static struct obs_mira_sol g_md_sol;
+static int g_md, g_md_pasos = 3, g_md_manos, g_md_campo, g_md_esc = 100, g_md_ne; static uint32_t g_md_seq; static int32_t g_md_x0, g_md_y0;
+static void medir_fin(void) { if (g_md) camera_stop(); g_md = 0; }
+static struct obs_vg *md_v(void) { return g_mv[g_md == 4]; }
+static int md_cuenta(const struct obs_vg *v, int tipo) { int n = 0; for (int k = 0; k < v->n_marcas; k++) n += v->marca[k].tipo == tipo; return n; }
+static void medir_empieza(void)
+{
+    for (int k = 0; k < 2; k++) { if (!g_mv[k]) g_mv[k] = (struct obs_vg *)kmalloc(sizeof *g_mv[k]); if (!g_mv[k]) { mensaje("No hay memoria para medir", C_ROJO); return; } obs_vg_inicia(g_mv[k]); }
+    struct camera_mode m[8]; int n = camera_modes(m, 8), e = -1; for (int k = 0; k < n; k++) if (m[k].w >= 320 && (e < 0 || m[k].w < m[e].w)) e = k;
+    if (camera_start(e >= 0 ? m[e].w : 640, e >= 0 ? m[e].h : 480, 15) != 0) { struct camera_info in; camera_info(&in); mensaje(in.msg[0] ? in.msg : "No se pudo encender la c\303\241mara", C_ROJO); return; }
+    g_md = 2; g_md_seq = 0; g_md_esc = 100; g_md_x0 = g_s.aqui_x; g_md_y0 = g_s.aqui_y; g_ca_sel = -1; g_ca_nueva = 0;
+}
+static void medir_calcula(void)
+{
+    int r = obs_mira_mide(g_mv[0], g_mv[1], g_md_pasos * 700, g_md_manos ? 350 : -150, 1500, &g_md_sol, &g_md_campo);
+    if (!r) { g_md = 5; camera_stop(); return; }
+    mensaje(r == -3 ? "En las dos vueltas hay que marcar las mismas esquinas, y la referencia" : r == -4 ? "Las dos vueltas no concuerdan entre s\303\255: hay que repetir" : r == -5 ? "Una esquina queda en l\303\255nea con tu camino: elige otra referencia" : "La vuelta no cuadra: rep\303\255tela m\303\241s despacio", C_AMBAR);
+    obs_vg_inicia(g_mv[0]); obs_vg_inicia(g_mv[1]); g_md = 2;
+}
+static void medir_pulsa(int id)
+{
+    struct obs_vg *v = g_md == 2 || g_md == 4 ? md_v() : 0;
+    if (id == 0) medir_fin();
+    else if (id == 1 && g_md == 1) medir_empieza();
+    else if (id == 10 || id == 11) g_md_manos = id == 11;
+    else if (id >= 12 && id <= 14) g_md_pasos = id - 10;
+    else if (id == 2 && v) { if (obs_vg_marca(v, OBS_VG_ESQUINA)) mensaje(v->roto ? "Se perdi\303\263 el hilo: empieza la vuelta otra vez" : "Ahora no veo bien: espera a que la barra est\303\251 verde", C_AMBAR); }
+    else if (id == 3 && v) { if (!v->n_marcas || md_cuenta(v, OBS_VG_REF) || obs_vg_marca(v, OBS_VG_REF)) mensaje("La referencia se marca una vez, despu\303\251s de la primera esquina", C_AMBAR); }
+    else if (id == 8 && v) obs_vg_inicia(v);                        /* empezar esta vuelta otra vez */
+    else if (id == 4 && v) {
+        int32_t mg[OBS_VG_MARCAS]; int ne = md_cuenta(v, OBS_VG_ESQUINA);
+        if (ne < 3 || !md_cuenta(v, OBS_VG_REF)) { mensaje("Faltan marcas: tres esquinas o m\303\241s, y la referencia", C_AMBAR); return; }
+        if (g_md == 4 && ne != g_md_ne) { mensaje("Marca las mismas esquinas que en la primera vuelta, en el mismo orden", C_AMBAR); obs_vg_inicia(v); return; }
+        if (obs_vg_marca(v, OBS_VG_CIERRE) || obs_vg_rumbos(v, mg, 0, 0)) { mensaje("La vuelta no cuadra: rep\303\255tela m\303\241s despacio y sin saltos", C_AMBAR); obs_vg_inicia(v); return; }
+        if (g_md == 2) { g_md = 3; g_md_ne = ne; } else medir_calcula();
+    }
+    else if (id == 5 && g_md == 3) { g_md = 4; g_md_seq = 0; }
+    else if (id == 15 || id == 16) { g_md_esc += id == 16 ? 2 : -2; if (g_md_esc < 60) g_md_esc = 60; if (g_md_esc > 150) g_md_esc = 150; }
+    else if (id == 7 && g_md == 5) { g_md = 1; }
+    else if (id == 6 && g_md == 5) {                                 /* al plano: el primer sitio, donde estaba el equipo; hacia la referencia, el frente */
+        struct obs_hab h; cero_hab(&h); const struct obs_mira_sol *o = &g_md_sol; h.n = (uint8_t)o->n; h.piso = (int8_t)ca_piso(); h.medida = 1;
+        h.err_mm = (uint16_t)((o->es_rect ? o->rect_rms_mm : o->err_medio_mm) > 60000 ? 60000 : (o->es_rect ? o->rect_rms_mm : o->err_medio_mm));
+        for (int i = 0; i < o->n; i++) { h.x[i] = g_md_x0 + (int32_t)(((int64_t)(o->es_rect ? o->rx[i] : o->x[i]) * g_md_esc / 100 + 5) / 10 * 10); h.y[i] = g_md_y0 + (int32_t)(((int64_t)(o->es_rect ? o->ry[i] : o->y[i]) * g_md_esc / 100 + 5) / 10 * 10); }
+        int k = obs_srv_hab_pon(-1, &h); ca_trae(); g_md = 0;
+        if (k >= 0) { g_ca_sel = k; g_edit = 4; g_cal = 0; tf_set(&g_tf, ""); mensaje("En el plano: g\303\255rala o mu\303\251vela si hace falta", C_CON); } else mensaje("No ha salido una habitaci\303\263n que valga: repite la medida", C_AMBAR);
+    }
+}
+static void pinta_medir(int x, int y, int w, int h)
+{
+    int aw = w - 40 > 780 ? 780 : w - 40, ah = h - 40 > 470 ? 470 : h - 40, bx = x + (w - aw) / 2, by = y + (h - ah) / 2, ty = by + 16; char t[160];
+    caja(bx, by, aw, ah, 18, FF(C_CARD)); borde(bx, by, aw, ah, 18, FF(0x002B3C5E)); zona(bx, by, aw, ah, Z_MEDIR, 99);
+    tx(bx + 20, ty, 24, g_md == 5 ? "La habitaci\303\263n, medida" : "Medir esta habitaci\303\263n con la c\303\241mara", 15, C_TXT, 1); ty += 34;
+    if (g_md == 1) {
+        ty += parrafo(bx + 20, ty, aw - 40, "1. Ponte donde veas todas las esquinas. Apunta la raya del centro a una esquina y m\303\241rcala. Gira despacio, siempre hacia el mismo lado, y marca cada esquina al pasar.", 12, C_DIM, 19) + 6;
+        ty += parrafo(bx + 20, ty, aw - 40, "2. En esa vuelta marca tambi\303\251n una referencia: algo enfrente hacia lo que vas a caminar (un cuadro, la ventana), que no sea una esquina ni est\303\251 junto a una. Termina en la primera esquina.", 12, C_DIM, 19) + 6;
+        ty += parrafo(bx + 20, ty, aw - 40, "3. Camina unos pasos hacia la referencia y repite la vuelta: las mismas esquinas, en el mismo orden. Cada esquina sale de cruzar las dos visuales.", 12, C_DIM, 19) + 6;
+        ty += parrafo(bx + 20, ty, aw - 40, "Hace falta que en las paredes haya algo que ver (muebles, cuadros, puertas). Con una pared lisa y vac\303\255a la c\303\241mara no puede seguir el giro, y lo dir\303\241.", 11, C_AMBAR, 17) + 12;
+        tx(bx + 20, ty + 4, 20, "\302\277C\303\263mo giras?", 11, C_FAINT, 0); { int a = bx + 120; a += ficha_chip(a, ty, "El port\303\241til sobre la mesa", !g_md_manos, C_CON, Z_MEDIR, 10) + 6; ficha_chip(a, ty, "En las manos, girando t\303\272", g_md_manos, C_CON, Z_MEDIR, 11); } ty += 34;
+        tx(bx + 20, ty + 4, 20, "Pasos largos", 11, C_FAINT, 0); { int a = bx + 120; for (int k = 2; k <= 4; k++) { t[0] = 0; s_num(t, k, sizeof t); s_cat(t, k == 2 ? " (1,4 m)" : k == 3 ? " (2,1 m)" : " (2,8 m)", sizeof t); a += ficha_chip(a, ty, t, g_md_pasos == k, C_CON, Z_MEDIR, 10 + k) + 6; } }
+        boton(bx + aw - 300, by + ah - 52, 130, 36, -1, "Cancelar", 0, Z_MEDIR, 0); boton(bx + aw - 160, by + ah - 52, 140, 36, I_BIEN, "Empezar", 1, Z_MEDIR, 1);
+    } else if (g_md == 2 || g_md == 4) {
+        struct obs_vg *v = md_v(); uint32_t pw = 0, ph = 0, sq = 0; const uint32_t *pv = camera_preview(&pw, &ph, &sq); int vw = aw - 300, vh = ah - 120, px = bx + 20, py = ty;
+        if (pv && pw && ph && sq != g_md_seq) { g_md_seq = sq; obs_vg_cuadro(v, pv, pw, ph); }
+        caja(px, py, vw, vh, 10, FF(0x00070A10));
+        if (pv && pw && ph) { int dw = vw - 4, dh = (int)((uint64_t)dw * ph / pw); if (dh > vh - 4) { dh = vh - 4; dw = (int)((uint64_t)dh * pw / ph); } fb_blit_scale(px + (vw - dw) / 2, py + (vh - dh) / 2, dw, dh, pv, (int32_t)pw, (int32_t)ph, (int32_t)pw); }
+        else txc(px, vw, py, vh, "Encendiendo la c\303\241mara\342\200\246", 12, C_DIM, 0);
+        fb_fill_rect((uint32_t)(px + vw / 2), (uint32_t)(py + 6), 1, (uint32_t)(vh - 12), 0x0034D399); fb_fill_rect((uint32_t)(px + vw / 2 - 12), (uint32_t)(py + vh / 2), 25, 1, 0x0034D399);
+        {   int q = v->roto ? 0 : v->calidad, a = (vw - 4) * q / 100; uint32_t col = v->roto || q < 20 ? C_ROJO : q < 50 ? C_AMBAR : C_CON; caja(px, py + vh + 8, vw, 8, 4, FF(0x00131D31)); if (a > 6) caja(px + 2, py + vh + 10, a, 4, 2, FF(col));
+            tx(px, py + vh + 20, 18, v->roto ? "Se perdi\303\263 el hilo: hay que empezar esta vuelta otra vez" : q < 20 ? "No veo detalle ah\303\255: vuelve un poco atr\303\241s y gira m\303\241s despacio" : q < 50 ? "Justo: m\303\241s despacio" : "Sigo bien el giro", 11, col, 0); }
+        int cxr = bx + aw - 264, cw2 = 244, ne = md_cuenta(v, OBS_VG_ESQUINA), ref = md_cuenta(v, OBS_VG_REF), yy = ty;
+        tx(cxr, yy, 20, g_md == 2 ? "Primera vuelta" : "Segunda vuelta, desde el otro sitio", 12, C_TXT, 1); yy += 24;
+        t[0] = 0; if (!ne) s_cat(t, g_md == 2 ? "Apunta la raya a una esquina y m\303\241rcala." : "Apunta a la misma primera esquina y m\303\241rcala.", sizeof t);
+        else { s_cat(t, "Esquinas marcadas: ", sizeof t); s_num(t, ne, sizeof t); if (g_md == 4) { s_cat(t, " de ", sizeof t); s_num(t, g_md_ne, sizeof t); } s_cat(t, ref ? ". Referencia marcada." : ". Falta la referencia.", sizeof t); s_cat(t, " Sigue girando hacia el mismo lado; al volver a la primera, cierra la vuelta.", sizeof t); }
+        yy += parrafo(cxr, yy, cw2, t, 11, C_DIM, 17) + 10;
+        boton(cxr, yy, cw2, 38, I_BIEN, "Marcar esquina (espacio)", v->roto ? -1 : 1, Z_MEDIR, 2); yy += 46;
+        boton(cxr, yy, cw2, 34, -1, "Marcar la referencia", ne && !ref && !v->roto ? 0 : -1, Z_MEDIR, 3); yy += 42;
+        boton(cxr, yy, cw2, 34, -1, "Cerrar la vuelta", ne >= 3 && ref && !v->roto ? 0 : -1, Z_MEDIR, 4); yy += 42;
+        boton(cxr, yy, cw2, 34, -1, "Empezar esta vuelta otra vez", v->n_marcas ? 0 : -1, Z_MEDIR, 8);
+        boton(cxr, by + ah - 52, cw2, 34, -1, "Cancelar", 0, Z_MEDIR, 0);
+    } else if (g_md == 3) {
+        t[0] = 0; s_cat(t, "Primera vuelta hecha. Ahora camina ", sizeof t); s_num(t, g_md_pasos, sizeof t); s_cat(t, " pasos largos (unos 70 cm cada uno) hacia la referencia que marcaste, en l\303\255nea recta. All\303\255 dar\303\241s la segunda vuelta: empieza por la misma esquina y marca las mismas, en el mismo orden, y la misma referencia.", sizeof t);
+        ty += parrafo(bx + 20, ty, aw - 40, t, 12, C_DIM, 19) + 10;
+        parrafo(bx + 20, ty, aw - 40, "El tama\303\261o de la habitaci\303\263n sale de esos pasos: si son m\303\241s largos o m\303\241s cortos, sale m\303\241s peque\303\261a o m\303\241s grande en la misma proporci\303\263n. Al final se puede ajustar con una medida de verdad.", 11, C_FAINT, 17);
+        boton(bx + aw - 300, by + ah - 52, 130, 36, -1, "Cancelar", 0, Z_MEDIR, 0); boton(bx + aw - 160, by + ah - 52, 140, 36, I_BIEN, "Ya estoy", 1, Z_MEDIR, 5);
+    } else if (g_md == 5) {
+        const struct obs_mira_sol *o = &g_md_sol; int vw = aw - 320, vh = ah - 110, px = bx + 20, py = ty, flojas = 0; int32_t X[OBS_MIRA_ESQ], Y[OBS_MIRA_ESQ], x0 = 0, x1 = 0, y0 = 0, y1 = g_md_pasos * 700;
+        for (int i = 0; i < o->n; i++) { X[i] = (int32_t)((int64_t)(o->es_rect ? o->rx[i] : o->x[i]) * g_md_esc / 100); Y[i] = (int32_t)((int64_t)(o->es_rect ? o->ry[i] : o->y[i]) * g_md_esc / 100); x0 = X[i] < x0 ? X[i] : x0; x1 = X[i] > x1 ? X[i] : x1; y0 = Y[i] < y0 ? Y[i] : y0; y1 = Y[i] > y1 ? Y[i] : y1; flojas += o->floja[i] || o->err_mm[i] > 600; }
+        caja(px, py, vw, vh, 10, FF(0x00090F1C));
+        int64_t e1 = (int64_t)(vw - 90) * 1000 / (x1 - x0 + 1), e2 = (int64_t)(vh - 60) * 1000 / (y1 - y0 + 1), e = e1 < e2 ? e1 : e2; int ox = px + vw / 2 - (int)((int64_t)(x0 + x1) / 2 * e / 1000), oy = py + vh / 2 + (int)((int64_t)(y0 + y1) / 2 * e / 1000);
+        #define MX(v_) (ox + (int)((int64_t)(v_) * e / 1000))
+        #define MY(v_) (oy - (int)((int64_t)(v_) * e / 1000))
+        for (int i = 0; i < o->n; i++) { int j = (i + 1) % o->n; L(MX(X[i]), MY(Y[i]), MX(X[j]), MY(Y[j]), 30, FF(C_PMIO)); int64_t dx = X[j] - X[i], dy = Y[j] - Y[i]; ca_lado(t, obs_hab_raiz((uint64_t)(dx * dx + dy * dy)), sizeof t); int a = tw(t, 10, 0) + 10, mx = (MX(X[i]) + MX(X[j])) / 2, my = (MY(Y[i]) + MY(Y[j])) / 2; caja(mx - a / 2, my - 9, a, 18, 9, AL(0xE0, 0x000B1424)); txc(mx - a / 2, a, my - 9, 18, t, 10, 0x00C9D4E6, 0); }
+        for (int i = 0; i < o->n; i++) disco(MX(X[i]), MY(Y[i]), 4, FF(o->floja[i] || o->err_mm[i] > 600 ? C_AMBAR : 0x00FFFFFF));
+        L(MX(0), MY(0), MX(0), MY(g_md_pasos * 700 * g_md_esc / 100), 14, AL(0x90, C_CON)); disco(MX(0), MY(0), 5, FF(C_CON)); disco(MX(0), MY(g_md_pasos * 700 * g_md_esc / 100), 4, AL(0xC0, C_CON));
+        #undef MX
+        #undef MY
+        int cxr = bx + aw - 284, cw2 = 264, yy = ty;
+        t[0] = 0; s_cat(t, o->es_rect ? "Cuadra con un rect\303\241ngulo: las esquinas se apartan de \303\251l " : "No es un rect\303\241ngulo: se deja como sali\303\263. Margen medio de una esquina: ", sizeof t); { uint32_t mm = o->es_rect ? o->rect_rms_mm : o->err_medio_mm; if (mm < 950) { s_num(t, (mm + 5) / 10, sizeof t); s_cat(t, " cm", sizeof t); } else s_dist(t, mm, sizeof t); } s_cat(t, ".", sizeof t);
+        yy += parrafo(cxr, yy, cw2, t, 11, C_DIM, 17) + 6;
+        if (flojas) { t[0] = 0; s_num(t, flojas, sizeof t); s_cat(t, flojas == 1 ? " esquina (en \303\241mbar) queda mal situada: sus dos visuales casi no se cruzan." : " esquinas (en \303\241mbar) quedan mal situadas: sus dos visuales casi no se cruzan.", sizeof t); yy += parrafo(cxr, yy, cw2, t, 11, C_AMBAR, 17) + 6; }
+        t[0] = 0; s_cat(t, "La c\303\241mara ve ", sizeof t); s_num(t, g_md_campo, sizeof t); s_cat(t, "\302\260 de ancho (sale de cerrar las vueltas). El tama\303\261o depende de tus pasos: si sabes lo que mide una pared, aj\303\272stalo.", sizeof t);
+        yy += parrafo(cxr, yy, cw2, t, 11, C_FAINT, 17) + 8;
+        { int en = encima(Z_MEDIR, 15); caja(cxr, yy, 34, 30, 10, FF(en ? 0x00243352 : 0x001A2741)); L(cxr + 11, yy + 15, cxr + 23, yy + 15, 24, FF(0x00FFFFFF)); zona(cxr, yy, 34, 30, Z_MEDIR, 15); boton(cxr + cw2 - 34, yy, 34, 30, I_MAS, "", 0, Z_MEDIR, 16);
+          t[0] = 0; s_cat(t, "Tama\303\261o: ", sizeof t); s_num(t, g_md_esc, sizeof t); s_cat(t, " %", sizeof t); txc(cxr + 34, cw2 - 68, yy, 30, t, 12, C_TXT, 1); }
+        boton(cxr, by + ah - 136, cw2, 38, I_BIEN, "Poner en el plano", 1, Z_MEDIR, 6); boton(cxr, by + ah - 92, cw2, 34, -1, "Repetir la medida", 0, Z_MEDIR, 7); boton(cxr, by + ah - 52, cw2, 34, -1, "Cancelar", 0, Z_MEDIR, 0);
+    }
 }

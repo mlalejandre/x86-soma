@@ -185,6 +185,57 @@ Se guarda con cada lugar (`/etc/secreto/observatorio/casa_N.txt`; el último nú
 guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`. Solo entra en
 x86_64: en aarch64 la imagen del núcleo ya no tiene sitio (ver «Qué falta»).
 
+## Medir una habitación con la cámara (opcional)
+
+En la vista Casa, «Medirla con la cámara». Es el método de un topógrafo: desde dos sitios se mide el rumbo a cada esquina y la
+esquina está donde se cruzan las dos visuales. La cámara solo se enciende mientras dura; no guarda ni envía ninguna imagen.
+
+1. **Primera vuelta.** Se apunta la raya del centro a una esquina y se marca; se gira despacio, siempre hacia el mismo lado,
+   marcando cada esquina, y una referencia hacia la que se va a caminar (algo enfrente que no sea una esquina). Se cierra en la
+   primera esquina.
+2. **Caminar** 2, 3 o 4 pasos largos (70 cm cada uno) hacia la referencia.
+3. **Segunda vuelta**, con las mismas esquinas en el mismo orden y la misma referencia.
+4. **Resultado**: el dibujo con lo que mide cada pared, si cuadra con un rectángulo y cuánto se apartan las esquinas de él, qué
+   esquinas quedan mal situadas (en ámbar) y un ajuste de tamaño. «Poner en el plano» la deja donde estaba el equipo, mirando al
+   frente; después se mueve y se gira (5° cada vez) como cualquier otra.
+
+Cómo se calcula (`src/apps/obs_mira.h`):
+
+- **La cámara hace de brújula.** De cada imagen sale un perfil (cuánto cambia la luz de una columna a la siguiente, en la franja
+  central). Lo que ahora está en el centro estaba s columnas a un lado en la imagen de referencia: se ha girado atan(s/f). No se
+  reconoce nada de la imagen ni se buscan las esquinas: las marca la persona.
+- **La vuelta se cierra**: la suma de todos los giros son 360°. De ahí sale la focal f (no hace falta saber qué cámara es) y se
+  anula el error de escala del seguimiento. Si f no puede ser la de ninguna cámara, o las de las dos vueltas difieren más de un 7 %,
+  la medida no vale y se repite.
+- **Cada esquina**, con rumbos a y c desde los dos sitios y b lo caminado: a t = b·sen(c)/sen(c−a) del primero. Su margen sale de
+  mover cada rumbo 1,5°. Con cuatro esquinas se ajusta el rectángulo que mejor cuadra: lo que se apartan de él es una comprobación
+  aparte.
+- **La cámara no está sobre el eje de giro** (en un portátil sobre la mesa queda unos 15 cm por detrás; en las manos, unos 35 por
+  delante): lo cercano se ve pasar más deprisa o más despacio que lo lejano. Con la habitación ya calculada se deshace y se repite.
+
+Lo que da (`tests/test_obs_mira.c`, salas dibujadas con dibujo en las paredes y trozos lisos, cámara con ruido y exposición que
+cambia):
+
+| | |
+|---|---|
+| La brújula, cámara sobre el eje | 0,2° de error en el peor rumbo de la vuelta |
+| La brújula, cámara a 12 cm del eje, sin corregir | 1,6° |
+| Esquinas, todo ideal y el eje sabido | a 6 cm (sin corregir el eje, a 27 cm) |
+| Esquinas, pulso de 0,8°, pasos con un 8 % de error, eje sabido con 4 cm de error | las bien situadas, a 22–27 cm más el error de los pasos; entre un 25 y un 30 % salen avisadas como mal situadas |
+| Reconocidas como rectángulo | 44 de 57; cuadradas, a 24 cm |
+
+Lo que hay que saber:
+
+- **El tamaño es lo menos fiable.** Es proporcional a los pasos, y además muy sensible a dónde está el eje de giro: en una prueba,
+  suponer el eje a 15 cm de donde estaba encogió la habitación un 12 % sin deformarla. La forma (ángulos y proporciones) sale bien.
+  Por eso el resultado trae el ajuste de tamaño: con una pared medida de verdad queda resuelto.
+- **Las esquinas lejanas o casi en línea con el camino** salen mal (las dos visuales casi no se cruzan): se avisan, y si no se pueden
+  situar se pide otra referencia.
+- **Una pared lisa y vacía** no da nada que seguir: la barra se pone roja y hay que volver atrás; si se pierde más de un momento, la
+  vuelta se empieza otra vez. Con trozos lisos y girando deprisa, en la simulación hay vueltas dadas por buenas con 20° de error en
+  un rumbo: la comprobación de las dos focales y el dibujo final son la red, no una garantía.
+- No se ha probado con una cámara de verdad.
+
 ## Por dónde se mueve algo (opcional, con el equipo quieto)
 
 En la vista Casa, «Movimiento: vigilar». Sirve con el portátil quieto en un sitio y sin nadie tecleando: un cuerpo que se mueve
@@ -250,6 +301,7 @@ para la exploración, que sigue sola al acabar.
 - `tests/test_obs_nucleo.c`: el cálculo, con emisores simulados y con ruido, y archivos estropeados.
 - `tests/test_obs_hab.c`: el plano de habitaciones: áreas y estar dentro contra otro método, guardar y leer, archivos rotos.
 - `tests/test_obs_act.c`: el movimiento con el equipo quieto: avisos en falso, aciertos y tamaño de la zona con 3, 6 y 10 emisores.
+- `tests/test_obs_mira.c`: medir con la cámara: las cuentas de ángulos, la triangulación y salas dibujadas de principio a fin.
 - `tests/test_obs_gui.c`: el servicio y cada vista, con radios de mentira. Con una carpeta, guarda capturas.
 - `tests/test_iwl_rx_447.c`: las balizas hasta el anillo y el gestor de barridos.
 - `tests/prueba_observatorio.py`: entero en QEMU, con un adaptador Bluetooth simulado.
@@ -273,10 +325,11 @@ posición y las alturas.
 12. En Opciones, poner los pisos que hay encima y debajo del tuyo y comprobar que la esfera los dibuja y que «Pisos» los oculta.
 13. En el radar, Casa: dibujar la habitación en la que estás midiendo dos paredes con un metro, y mirar si el equipo y el router salen dentro de la que toca.
 14. Con el recorrido hecho, dejar el portátil quieto, «Movimiento: vigilar», esperar a que aprenda sin pasar cerca, y después caminar entre el portátil y el router: mirar si lo nota, hacia dónde pinta la franja y, en «Ver las cuentas», cuánto tiembla cada señal en reposo y contigo en medio. Apuntar también si avisa sin que se mueva nadie.
+15. En Casa, «Medirla con la cámara» en una habitación de medidas conocidas: apuntar si la barra se mantiene verde, qué campo de visión dice (la cámara del T480s ronda los 70°), si la reconoce como rectángulo y cuánto se aparta cada pared de su medida real antes y después de ajustar el tamaño. Probar girando el portátil sobre la mesa y llevándolo en las manos.
 
 ## Qué falta
 
-- Medir una habitación con la cámara.
+- Medir con la cámara desde un tercer sitio (daría comprobación de cada esquina) y estimar el eje de giro en vez de suponerlo.
 - En aarch64 la imagen del núcleo está a 4 KB de su límite (`linker_aarch64.ld`): la vista Casa no entra hasta que se suba.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.

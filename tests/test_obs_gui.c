@@ -85,6 +85,8 @@ void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 30, 1 << 30); }
 void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
 { fb_fill_rect_alpha(x + r, y, w - 2 * r, 1, argb); fb_fill_rect_alpha(x + r, y + h - 1, w - 2 * r, 1, argb); fb_fill_rect_alpha(x, y + r, 1, h - 2 * r, argb); fb_fill_rect_alpha(x + w - 1, y + r, 1, h - 2 * r, argb); }
 void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t c) { fb_fill_rrect_aa(x, y, w, h, r, 0xFF000000u | c); }
+void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)   /* SOMA_1073_OBS_MEDIR: la imagen de la camara, al tamano que toque */
+{ for (int32_t y = 0; y < dh; y++) for (int32_t x = 0; x < dw; x++) fb_fill_rect_alpha(dx + x, dy + y, 1, 1, 0xFF000000u | src[(y * sh / dh) * stride + x * sw / dw]); }
 void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t g, uint32_t argb)   /* una capsula suavizada, en 1/16 de pixel */
 {
     double r = g / 32.0, ax = x0 / 16.0, ay = y0 / 16.0, bx = x1 / 16.0, by = y1 / 16.0, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
@@ -96,6 +98,32 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t g, uint3
     }
 }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
+/* SOMA_1073_OBS_MEDIR: una camara de mentira: una sala de 5 x 4 m con dibujo en las paredes, que gira sobre (g_cam_x, g_cam_y) mirando con el
+ * rumbo g_cam_r (grados, hacia la derecha desde +y). 70 grados de campo, 320 x 24 */
+#include "camera.h"
+static double g_cam_x = 2.2, g_cam_y = 1.2, g_cam_r; static int g_cam_on, g_cam_seq; static uint32_t g_cam_px[320 * 24];
+static double cam_tono(int pared, double u) { uint32_t h = (uint32_t)(pared * 7919 + (int)(u * 9)) * 2654435761u; double a = 70 + (h >> 24) * 0.25; h = (uint32_t)(pared * 104729 + (int)(u * 2.5)) * 2246822519u; return a + (h >> 25); }   /* muebles de 40 cm y detalles de 11 */
+static void cam_pinta(void)
+{
+    static const double X[4] = { 0, 5, 5, 0 }, Y[4] = { 0, 0, 4, 4 }; double f = 160 / tan(35 * M_PI / 180);
+    double ox = g_cam_x - 0.15 * sin(g_cam_r * M_PI / 180), oy = g_cam_y - 0.15 * cos(g_cam_r * M_PI / 180);   /* la camara, 15 cm por detras del eje sobre el que gira el portatil (sobre la mesa) */
+    for (int px = 0; px < 320; px++) {
+        double luz = 0;
+        for (int sub = 0; sub < 8; sub++) {
+            double ang = g_cam_r * M_PI / 180 + atan((px + (sub + 0.5) / 8 - 160) / f), dx = sin(ang), dy = cos(ang), tm = 1e9, um = 0; int wm = 0;
+            for (int k = 0; k < 4; k++) { int j = (k + 1) & 3; double ex = X[j] - X[k], ey = Y[j] - Y[k], den = dx * ey - dy * ex; if (fabs(den) < 1e-12) continue;
+                double t = ((X[k] - ox) * ey - (Y[k] - oy) * ex) / den, u = ((X[k] - ox) * dy - (Y[k] - oy) * dx) / den; if (t > 1e-6 && u >= 0 && u <= 1 && t < tm) { tm = t; um = u * hypot(ex, ey); wm = k; } }
+            luz += cam_tono(wm, um) / 8;
+        }
+        uint32_t v = (uint32_t)luz; for (int y = 0; y < 24; y++) g_cam_px[y * 320 + px] = v << 16 | v << 8 | v;
+    }
+    g_cam_seq++;
+}
+int  camera_modes(struct camera_mode *m, int max) { if (max > 0) { m[0].w = 320; m[0].h = 24; m[0].mjpeg = 1; } return 1; }
+int  camera_start(uint32_t w, uint32_t h, uint32_t fps) { (void)w; (void)h; (void)fps; g_cam_on = 1; cam_pinta(); return 0; }
+void camera_stop(void) { g_cam_on = 0; }
+void camera_info(struct camera_info *o) { memset(o, 0, sizeof *o); o->running = g_cam_on; }
+const uint32_t *camera_preview(uint32_t *w, uint32_t *h, uint32_t *seq) { if (!g_cam_on) return 0; *w = 320; *h = 24; *seq = (uint32_t)g_cam_seq; return g_cam_px; }
 #include "../src/apps/obs_srv.c"
 #include "../src/apps/obs_gui.c"
 
@@ -332,6 +360,32 @@ int main(int argc, char **argv)
             { static struct obs_linea dl[64]; int tot = 0, n = obs_srv_diario(dl, 0, 64, 0, &tot), mv = 0; for (int k = 0; k < n; k++) mv += dl[k].a.ev == OBS_EV_MOVIMIENTO; CHECK(mv >= 1); }
             g_vista = V_DIARIO; pinta(); foto("46_diario_movimiento"); g_vista = V_RADAR;
             CHECK(pulsa(Z_CASA, 6)); obs_srv_resumen(&r); CHECK(!r.act && !obs_srv_act_mapa(&m1)); pinta();
+        }
+        {   /* SOMA_1073_OBS_MEDIR: el asistente entero con la camara de mentira: dos vueltas a una sala de 5 x 4, dos pasos (1,4 m) hacia la pared de enfrente */
+            #define GIRA_A(px_, py_) do { double meta_ = atan2((px_) - g_cam_x, (py_) - g_cam_y) * 180 / M_PI; while (meta_ < g_cam_r - 1e-9) meta_ += 360; while (g_cam_r < meta_) { g_cam_r += 2; if (g_cam_r > meta_) g_cam_r = meta_; cam_pinta(); pinta(); } cam_pinta(); pinta(); } while (0)
+            static const double EX[4] = { 0, 5, 5, 0 }, EY[4] = { 0, 0, 4, 4 }; int nh0 = g_nh;
+            g_ca_sel = -1; g_piso = 9; pinta(); CHECK(pulsa(Z_CASA, 10) && g_md == 1); foto("47_medir_explicacion"); CHECK(pulsa(Z_MEDIR, 12) && g_md_pasos == 2); CHECK(pulsa(Z_MEDIR, 10) && !g_md_manos);
+            g_cam_x = 2.2; g_cam_y = 1.2; g_cam_r = atan2(EX[3] - g_cam_x, EY[3] - g_cam_y) * 180 / M_PI; CHECK(pulsa(Z_MEDIR, 1) && g_md == 2 && g_cam_on); cam_pinta(); pinta(); cam_pinta(); pinta();
+            CHECK(!pulsa(Z_MEDIR, 4)); CHECK(pulsa(Z_MEDIR, 2) && md_cuenta(g_mv[0], OBS_VG_ESQUINA) == 1); foto("48_medir_primera_esquina");
+            GIRA_A(2.2, 4.0); CHECK(pulsa(Z_MEDIR, 3) && md_cuenta(g_mv[0], OBS_VG_REF) == 1);                      /* la referencia: enfrente, en la pared del fondo */
+            GIRA_A(EX[2], EY[2]); obs_gui_key(' '); pinta(); GIRA_A(EX[1], EY[1]); obs_gui_key(' '); pinta(); foto("49_medir_girando"); GIRA_A(EX[0], EY[0]); CHECK(pulsa(Z_MEDIR, 2)); CHECK(md_cuenta(g_mv[0], OBS_VG_ESQUINA) == 4);
+            GIRA_A(EX[3], EY[3]); CHECK(pulsa(Z_MEDIR, 4)); CHECK(g_md == 3 && g_md_ne == 4); foto("50_medir_caminar");
+            g_cam_y += 1.4; g_cam_r = atan2(EX[3] - g_cam_x, EY[3] - g_cam_y) * 180 / M_PI; CHECK(pulsa(Z_MEDIR, 5) && g_md == 4); cam_pinta(); pinta(); cam_pinta(); pinta(); CHECK(pulsa(Z_MEDIR, 2));
+            GIRA_A(2.2, 4.0); CHECK(pulsa(Z_MEDIR, 3)); GIRA_A(EX[2], EY[2]); CHECK(pulsa(Z_MEDIR, 2)); GIRA_A(EX[1], EY[1]); CHECK(pulsa(Z_MEDIR, 2)); GIRA_A(EX[0], EY[0]); CHECK(pulsa(Z_MEDIR, 2)); GIRA_A(EX[3], EY[3]);
+            CHECK(pulsa(Z_MEDIR, 4));
+            CHECK(g_md == 5 && !g_cam_on); foto("51_medir_resultado");
+            printf("   medir: campo de la camara %d grados (de verdad 70); rectangulo %d, se apartan %u mm; lados", g_md_campo, g_md_sol.es_rect, g_md_sol.rect_rms_mm);
+            for (int i = 0; i < 4; i++) { int j = (i + 1) & 3; printf(" %.2f", hypot(g_md_sol.rx[j] - g_md_sol.rx[i], g_md_sol.ry[j] - g_md_sol.ry[i]) / 1000.0); } printf(" m (de verdad 5 y 4)\n");
+            CHECK(g_md_campo >= 66 && g_md_campo <= 74 && g_md_sol.es_rect && g_md_sol.rect_rms_mm < 200);
+            { double l0 = hypot(g_md_sol.rx[1] - g_md_sol.rx[0], g_md_sol.ry[1] - g_md_sol.ry[0]) / 1000.0, l1 = hypot(g_md_sol.rx[2] - g_md_sol.rx[1], g_md_sol.ry[2] - g_md_sol.ry[1]) / 1000.0; CHECK(fabs(l0 - 5) < 0.35 && fabs(l1 - 4) < 0.35); }
+            CHECK(pulsa(Z_MEDIR, 16) && g_md_esc == 102 && pulsa(Z_MEDIR, 15) && g_md_esc == 100);
+            CHECK(pulsa(Z_MEDIR, 6) && !g_md && g_nh == nh0 + 1 && g_ca_sel == nh0 && g_edit == 4 && g_h[nh0].medida == 1 && g_h[nh0].n == 4); for (const char *q = "Medida\n"; *q; q++) obs_gui_key(*q); pinta(); CHECK(!strcmp(g_h[nh0].nombre, "Medida")); foto("52_medida_en_el_plano");
+            { int32_t x0 = g_h[nh0].x[0]; CHECK(pulsa(Z_CASA, 9)); CHECK(g_h[nh0].x[0] != x0 && obs_hab_valida(&g_h[nh0])); CHECK(pulsa(Z_CASA, 8)); CHECK(abs(g_h[nh0].x[0] - x0) <= 20); }
+            CHECK(pulsa(Z_CASA, 2) && pulsa(Z_CASA, 2) && g_nh == nh0);
+            /* una vuelta a medias no vale; y cancelar apaga la camara */
+            CHECK(pulsa(Z_CASA, 10) && pulsa(Z_MEDIR, 1) && g_md == 2); cam_pinta(); pinta(); cam_pinta(); pinta(); CHECK(pulsa(Z_MEDIR, 2)); g_cam_r += 20; cam_pinta(); pinta(); CHECK(pulsa(Z_MEDIR, 3)); for (int q = 0; q < 3; q++) { for (int z = 0; z < 15; z++) { g_cam_r += 2; cam_pinta(); pinta(); } CHECK(pulsa(Z_MEDIR, 2)); }
+            CHECK(pulsa(Z_MEDIR, 4)); CHECK(g_md == 2 && !g_mv[0]->n_marcas);                                           /* cerrar sin haber dado la vuelta: no cuadra, y se empieza otra vez */
+            obs_gui_key(27); CHECK(!g_md && !g_cam_on);
         }
         /* en la esfera, las paredes; y se pueden ocultar */
         g_piso = 9; CHECK(pulsa(Z_VISTA3D, 1) && g_3d == 1); foto("38_esfera_con_habitaciones"); CHECK(pulsa(Z_VISTA3D, 4)); foto("39_esfera_con_habitaciones_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));
