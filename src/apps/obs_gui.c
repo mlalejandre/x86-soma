@@ -42,7 +42,7 @@ enum { Z_VISTA = 1, Z_ON, Z_EMISOR, Z_FILTRO, Z_ZOOM, Z_NOMBRE, Z_NOMBRE_OK, Z_N
        Z_REC, Z_REC_MOV, Z_REC_MIDE, Z_REC_FIN, Z_REC_NO,
        Z_PREGUNTA, Z_LUGAR, Z_ESC_PLANO,
        Z_CALC, Z_ANCLA, Z_SITIO, Z_SITIO_BORRA, Z_GEO, Z_GUIA_SIG, Z_GUIA_NO,
-       Z_VISTA3D, Z_PISO, Z_PISOS };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
+       Z_VISTA3D, Z_PISO, Z_PISOS, Z_CASA, Z_HABV };                                             /* SOMA_1070_OBS_ESFERA */   /* SOMA_1069_OBS_POSICION */                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
 struct zona { int16_t x, y, w, h; uint8_t a; int16_t id; };
 #define NZ 360
 static struct zona *g_z; static int g_nz;                         /* en g_t (SOMA_1068_OBS_METADATOS: las tablas grandes, del monton y no de la imagen) */
@@ -248,13 +248,23 @@ static void mensaje(const char *s, uint32_t col) { s_cpy(g_msg, s, sizeof g_msg)
 /* ---------------------------------------------------------------- el radar */
 static const uint32_t ZOOM[] = { 0, 5000, 10000, 20000, 50000, 100000, 200000 };
 #define NZOOM ((int)(sizeof ZOOM / sizeof ZOOM[0]))
-static int se_ve(const struct obs_fila *f)
+/* SOMA_1071_OBS_PLANO: elegir un piso descarta lo de los demas en todas las vistas (antes solo lo dejaba en penumbra). Del que no se sabe la
+ * altura no se puede decir en que piso esta: se cuenta en el del equipo, que es donde se dibuja, salvo que se pida solo lo medido */
+static int g_piso = 9, g_piso_sin = 1;                            /* el piso que se quiere mirar (9: todos); y si valen los de altura sin medir */
+static int en_piso(const struct obs_fila *f)
+{
+    if (g_piso == 9 || !g_s.pisos_ver) return 1;
+    if (!f->alto_ok) return g_piso == 0 && g_piso_sin;
+    return f->piso == g_piso || (f->alto_ok == 1 && f->piso == -g_piso);
+}
+static int se_ve0(const struct obs_fila *f)
 {
     if (!f->presente) return 0;
     if (f->tipo == OBS_T_WIFI) return (g_filtro & 1) != 0;
     if (f->dir == OBS_D_ROTATORIA && !f->conocido) return (g_filtro & 2) && (g_filtro & 4);
     return (g_filtro & 2) != 0;
 }
+static int se_ve(const struct obs_fila *f) { return se_ve0(f) && en_piso(f); }
 static const struct obs_fila *fila(int i) { for (int k = 0; k < g_nf; k++) if (g_f[k].i == i) return &g_f[k]; return 0; }
 static int cabeza(int k)                                         /* de las redes de un mismo router se ensena una: la primera (la mas cercana) */
 {
@@ -296,6 +306,13 @@ static void nombres_radar(int x, int y, int w, int h, struct rec *R, int nr)
         if (foco) txc(sx[q], lw, sy[q] + 16, 16, m, 10, color_de(f), 0);
     }
 }
+#ifdef OBS_CASA
+static struct obs_hab g_h[OBS_HAB_MAX]; static int g_nh, g_hab_ver = 1;   /* SOMA_1071_OBS_PLANO: las habitaciones del lugar de ahora, y si se dibujan en la esfera */
+static int g_ca_sel = -1, g_ca_nueva;                             /* en la vista Casa: la elegida; si se esta dibujando una nueva */
+#define CA_LIBRE (g_ca_sel < 0 && !g_ca_nueva)
+#else
+#define CA_LIBRE 1
+#endif
 static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
 {
     /* lo que se ve: los filtros, arriba a la izquierda; el alcance, abajo a la derecha */
@@ -305,13 +322,19 @@ static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
     t[0] = 0; s_cat(t, "An\303\263nimos ", sizeof t); s_num(t, g_s.n_anon, sizeof t); ficha_chip(fx, fy + 32, t, (g_filtro & 4) != 0, C_FAINT, Z_FILTRO, 4);
     int zx = x + w - 34, zy = y + h - 70;
     boton(zx, zy, 30, 30, I_MAS, "", 0, Z_ZOOM, 1); { int en = encima(Z_ZOOM, -1); caja(zx, zy + 36, 30, 30, 11, FF(en ? 0x00243352 : 0x001A2741)); borde(zx, zy + 36, 30, 30, 11, FF(0x002B3C5E)); L(zx + 10, zy + 51, zx + 20, zy + 51, 26, FF(0x00FFFFFF)); zona(zx, zy + 36, 30, 30, Z_ZOOM, -1); }
-    t[0] = 0; s_cat(t, "Hasta ", sizeof t); s_dist(t, g_alc, sizeof t); txd(x + w - 4, zy - 22, 18, t, 10, C_FAINT, 0);
-    {   const char *q = g_3d ? "Arrastra para girar \302\267 el palo es la altura" : g_s.hay_rumbos ? "? Direcci\303\263n sin medir" : "La distancia es medida; la direcci\303\263n, no"; int a = tw(q, 10, 0) + 20; caja(x + 4, y + h - 26, a, 22, 11, AL(0xC0, 0x00131D31)); txc(x + 4, a, y + h - 26, 22, q, 10, C_DIM, 0); }
+    if (g_3d != 2) { t[0] = 0; s_cat(t, "Hasta ", sizeof t); s_dist(t, g_alc, sizeof t); txd(x + w - 4, zy - 22, 18, t, 10, C_FAINT, 0); }
+    if (g_3d != 2 || (w >= 760 && CA_LIBRE)) {   const char *q = g_3d == 2 ? "Arrastra para mover el plano" : g_3d ? "Arrastra para girar \302\267 el palo es la altura" : g_s.hay_rumbos ? "? Direcci\303\263n sin medir" : "La distancia es medida; la direcci\303\263n, no"; int a = tw(q, 10, 0) + 20; caja(x + 4, y + h - 26, a, 22, 11, AL(0xC0, 0x00131D31)); txc(x + 4, a, y + h - 26, 22, q, 10, C_DIM, 0); }
     if (!g_nf && g_s.on) { caja(cx - 130, cy + 60, 260, 30, 15, AL(0xE0, C_CARD2)); txc(cx - 130, 260, cy + 60, 30, "Escuchando\342\200\246 los primeros llegan enseguida", 11, C_DIM, 0); }
     /* SOMA_1070_OBS_ESFERA: en plano o en el espacio; y, en el espacio, desde donde se mira */
+#ifdef OBS_CASA
+    { int x0 = x + w - 4 - 214, a = ficha_chip(x0, y + 4, "Esfera", g_3d == 1, C_CON, Z_VISTA3D, 1); a += 6 + ficha_chip(x0 + a + 6, y + 4, "Plano", !g_3d, C_CON, Z_VISTA3D, 0); ficha_chip(x0 + a + 6, y + 4, "Casa", g_3d == 2, C_CON, Z_VISTA3D, 6);   /* SOMA_1071_OBS_PLANO */
+      if (g_3d) ficha_chip(x0, y + 36, g_s.pisos_ver ? "Pisos: a la vista" : "Pisos: ocultos", g_s.pisos_ver, C_PARRIBA, Z_VISTA3D, 5);
+      if (g_3d == 1 && g_nh) ficha_chip(x0, y + 68, g_hab_ver ? "Habitaciones: a la vista" : "Habitaciones: ocultas", g_hab_ver, C_PMIO, Z_VISTA3D, 7); }
+#else
     { int a = ficha_chip(x + w - 4 - 150, y + 4, "Esfera", g_3d, C_CON, Z_VISTA3D, 1); ficha_chip(x + w - 4 - 150 + a + 6, y + 4, "Plano", !g_3d, C_CON, Z_VISTA3D, 0);
       if (g_3d) ficha_chip(x + w - 4 - 150, y + 36, g_s.pisos_ver ? "Pisos: a la vista" : "Pisos: ocultos", g_s.pisos_ver, C_PARRIBA, Z_VISTA3D, 5); }
-    if (g_3d && w >= 560) { int fx2 = cx - 150; fx2 += ficha_chip(fx2, y + h - 28, "Inclinada", g_pitch2 > 10 && g_pitch2 < 170, C_WIFI, Z_VISTA3D, 2) + 6; fx2 += ficha_chip(fx2, y + h - 28, "Desde arriba", g_pitch2 >= 170, C_WIFI, Z_VISTA3D, 3) + 6; ficha_chip(fx2, y + h - 28, "De lado", g_pitch2 <= 10, C_WIFI, Z_VISTA3D, 4); }
+#endif
+    if (g_3d == 1 && w >= 560) { int fx2 = cx - 150; fx2 += ficha_chip(fx2, y + h - 28, "Inclinada", g_pitch2 > 10 && g_pitch2 < 170, C_WIFI, Z_VISTA3D, 2) + 6; fx2 += ficha_chip(fx2, y + h - 28, "Desde arriba", g_pitch2 >= 170, C_WIFI, Z_VISTA3D, 3) + 6; ficha_chip(fx2, y + h - 28, "De lado", g_pitch2 <= 10, C_WIFI, Z_VISTA3D, 4); }
 }
 /* ---------------------------------------------------------------- SOMA_1070_OBS_ESFERA: el radar, en el espacio
  * El equipo en el centro de una esfera. Cada emisor, en su direccion (rumbo y elevacion) y tan lejos del centro como diga su distancia,
@@ -319,7 +342,6 @@ static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
  * ese disco: lo que mide el palo es su altura. De quien no se sabe la altura va sobre el disco. Se gira arrastrando.
  * Ejes: X a la derecha, Y al frente, Z arriba. La camara gira alrededor de Z (g_yaw2) y se inclina (g_pitch2: 0 de lado, 90 grados desde arriba). */
 static int g_ecx, g_ecy, g_eyaw, g_epit;
-static int g_piso = 9;                                            /* el piso que se quiere mirar (9: todos) */
 static void piso_nombre(char *t, int k, int corto, int max)
 {
     t[0] = 0;
@@ -327,13 +349,6 @@ static void piso_nombre(char *t, int k, int corto, int max)
     if (!k) s_cat(t, "Tu planta", max);
     else if (k == 1 || k == -1) s_cat(t, k > 0 ? "La de arriba" : "La de abajo", max);
     else { s_num(t, (uint32_t)(k < 0 ? -k : k), max); s_cat(t, k > 0 ? " m\303\241s arriba" : " m\303\241s abajo", max); }
-}
-/* esta en el piso que se mira? Del que no se sabe la altura se supone que esta en el del equipo, que es donde se le dibuja */
-static int en_piso(const struct obs_fila *f)
-{
-    if (g_piso == 9 || !g_s.pisos_ver) return 1;
-    if (!f->alto_ok) return g_piso == 0;
-    return f->piso == g_piso || (f->alto_ok == 1 && f->piso == -g_piso);
 }
 struct p3 { int x, y, f; };                                       /* en pantalla (1/16 de pixel) y hacia quien mira (pixeles; > 0 delante) */
 static struct p3 proy(int X, int Y, int Z)                        /* en 1/16 de pixel */
@@ -380,21 +395,36 @@ static void pinta_piso(int k, int R0, int Rr, const uint32_t *mm, int na)
     }
     { struct p3 c = p_piso(H, 0, 0, R0, Rr); disco(c.x / 16, c.y / 16, 3, AL(a1, col)); }
 }
-/* la lista de pisos, a la izquierda: de arriba abajo, como los botones de un ascensor. Tocar uno deja los demas en penumbra */
+/* la lista de pisos, a la izquierda: de arriba abajo, como los botones de un ascensor. Tocar uno descarta lo de los demas */
 static void pinta_pisos(int x, int cy, int hueco)
 {
     int n = g_s.pisos_arriba + g_s.pisos_abajo + 1, corto = hueco < 136, aw = corto ? 46 : 128, y0 = cy - (n * 30 - 4) / 2;
     tx(x + 2, y0 - 20, 16, corto ? "Pisos" : "Pisos \302\267 toca uno", 10, C_FAINT, 0);
     for (int k = g_s.pisos_arriba, f = 0; k >= -g_s.pisos_abajo; k--, f++) {
         int yy = y0 + f * 30, on = g_piso == k, en = encima(Z_PISO, k + 4), cuantos = 0; uint32_t col = k > 0 ? C_PARRIBA : k < 0 ? C_PABAJO : C_PMIO;
-        for (int j = 0; j < g_nf; j++) if (se_ve(&g_f[j]) && cabeza(j) && g_f[j].alto_ok && (g_f[j].piso == k || (g_f[j].alto_ok == 1 && g_f[j].piso == -k))) cuantos++;
+        for (int j = 0; j < g_nf; j++) if (se_ve0(&g_f[j]) && g_f[j].alto_ok && (g_f[j].piso == k || (g_f[j].alto_ok == 1 && g_f[j].piso == -k))) cuantos++;
         caja(x, yy, aw, 26, 13, on ? AL(0x38, col) : FF(en ? 0x001D2A45 : 0x00131D31)); borde(x, yy, aw, 26, 13, on ? AL(0xB0, col) : FF(0x00263654));
         fb_fill_rect((uint32_t)(x + 9), (uint32_t)(yy + 12), 10, 2, col);
         char t[28], u[8]; piso_nombre(t, k, corto, sizeof t); tx(x + 24, yy + 4, 18, t, 10, on ? C_TXT : C_DIM, on);
         if (cuantos && !corto) { u[0] = 0; s_num(u, (uint32_t)cuantos, sizeof u); txd(x + aw - 10, yy + 4, 18, u, 10, col, 1); }
         zona(x, yy, aw, 26, Z_PISO, k + 4);
     }
+    if (g_piso == 0 && !corto) {                                    /* en el propio piso: contar o no los que no tienen altura medida */
+        int yy = y0 + n * 30 + 4, sin = 0; char t[40]; for (int j = 0; j < g_nf; j++) if (se_ve0(&g_f[j]) && !g_f[j].alto_ok) sin++;
+        t[0] = 0; s_num(t, sin, sizeof t); s_cat(t, " sin altura medida", sizeof t); tx(x + 2, yy, 16, t, 10, C_FAINT, 0);
+        ficha_chip(x, yy + 20, g_piso_sin ? "Se cuentan aqu\303\255" : "No se cuentan", g_piso_sin, C_PMIO, Z_PISO, 20);
+    } else if (g_piso != 9 && !corto) tx(x + 2, y0 + n * 30 + 4, 16, "Lo dem\303\241s no se ense\303\261a", 10, C_FAINT, 0);
 }
+/* en las vistas sin lista de pisos: que se vea que hay uno elegido, y poder quitarlo */
+static void aviso_piso(int xd, int y)
+{
+    if (g_piso == 9 || !g_s.pisos_ver) return;
+    char t[48], n[28]; piso_nombre(n, g_piso, 0, sizeof n); t[0] = 0; s_cat(t, "Solo: ", sizeof t); s_cat(t, n, sizeof t); s_cat(t, "  \303\227", sizeof t);
+    int w = tw(t, 11, 1) + 24; caja(xd - w, y, w, 26, 13, AL(0x38, C_PMIO)); borde(xd - w, y, w, 26, 13, AL(0xB0, C_PMIO)); txc(xd - w, w, y, 26, t, 11, C_TXT, 1); zona(xd - w, y, w, 26, Z_PISO, g_piso + 4);
+}
+#ifdef OBS_CASA
+#include "obs_casa.inc"
+#endif
 static void pinta_esfera(int x, int y, int w, int h)
 {
     int Rr = (w < h ? w : h) / 2 - 30; if (Rr < 60) Rr = 60;
@@ -412,6 +442,9 @@ static void pinta_esfera(int x, int y, int w, int h)
     /* la planta en que se esta: los anillos de distancia */
     uint32_t mm[10]; int na = obs_radar_anillos(g_alc, mm, 10), rant = 0;
     if (pisos) for (int k = -g_s.pisos_abajo; k <= g_s.pisos_arriba; k++) if (k) pinta_piso(k, R0, Rr, mm, na);
+#ifdef OBS_CASA
+    if (g_hab_ver && g_nh) esfera_habs(R0, Rr, pisos);                /* SOMA_1071_OBS_PLANO: las paredes de cada habitacion */
+#endif
     for (int i = 0; i < na; i++) {
         int r = obs_radar_escala(mm[i], g_alc, R0, Rr); if (i && r - rant < 22) continue; rant = r;
         aro_h(r, 0, mm[i] >= g_alc ? 26 : 16, FF(mm[i] >= g_alc ? 0x003B5486 : 0x00243858), AL(0x70, 0x00243858));
@@ -435,7 +468,7 @@ static void pinta_esfera(int x, int y, int w, int h)
     }
     for (int vuelta = 0; vuelta < 2; vuelta++) for (int n = 0; n < no; n++) {     /* el elegido y el senalado, encima */
         int k = O2[n]; const struct obs_fila *f = &g_f[k]; int sel = f->i == g_sel, hov = encima(Z_EMISOR, f->i); if ((sel || hov) != vuelta) continue;
-        uint32_t col = color_de(f); int px = X[k], py = Y[k], gordo = f->conocido || f->tipo == OBS_T_WIFI || f->clase, lejos2 = (F[k] < -Rr / 5 || !en_piso(f)) && !sel && !hov;
+        uint32_t col = color_de(f); int px = X[k], py = Y[k], gordo = f->conocido || f->tipo == OBS_T_WIFI || f->clase, lejos2 = F[k] < -Rr / 5 && !sel && !hov;
         int az = angulo_de(f), el = f->alto_ok ? f->elev : 0, r = obs_radar_escala(f->dist_mm, g_alc, R0, Rr) * 16, rh = (int)((int64_t)r * obs_seno(el + 90) / 1000);
         if (f->alto_ok && (el > 3 || el < -3)) {                              /* el palo hasta la planta en que se esta, y su pie */
             struct p3 pie = proy((int)((int64_t)rh * obs_seno(az) / 1000), (int)((int64_t)rh * obs_seno(az + 90) / 1000), 0);
@@ -524,6 +557,7 @@ static void pinta_radar(int x, int y, int w, int h)
     if (g_s.mov_activo) for (int k = 0; k < 3; k++) { int q = (int)((now / 6 + (uint64_t)k * 100) % 300); arco(cx * 16, cy * 16, (18 + q / 6) * 16, 0, 360, 20, AL((300 - q) * 160 / 300, C_AMBAR)); }
     disco(cx, cy, 17, FF(0x000B1424)); arco(cx * 16, cy * 16, 17 * 16, 0, 360, 26, FF(g_s.on ? C_CON : C_FAINT)); icono(OC_PC, cx, cy, 9, 0x00FFFFFF);
     g_alc = g_r.max_mm; mandos_radar(x, y, w, h, cx, cy);
+    if (g_s.pisos_ver && (g_s.pisos_arriba || g_s.pisos_abajo)) pinta_pisos(x + 4, cy, cx - lado / 2 - x - 8);   /* SOMA_1071_OBS_PLANO: elegir piso, tambien en el plano */
 }
 
 /* ---------------------------------------------------------------- el giro guiado, encima del radar */
@@ -798,6 +832,9 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
         else { s_dist(t, (uint32_t)za, sizeof t); s_cat(t, f->alto_ok == 1 ? ", arriba o abajo" : f->alto_mm > 0 ? " por encima" : " por debajo", sizeof t); if (f->alto_ok == 2 && f->piso) { s_cat(t, " \302\267 ", sizeof t); if (f->piso == 1 || f->piso == -1) s_cat(t, f->piso > 0 ? "planta de arriba" : "planta de abajo", sizeof t); else { s_num(t, (uint32_t)(f->piso < 0 ? -f->piso : f->piso), sizeof t); s_cat(t, f->piso > 0 ? " plantas m\303\241s arriba" : " plantas m\303\241s abajo", sizeof t); } } }
         yy = dato(ix, yy, iw, "Altura", t);
     }
+#ifdef OBS_CASA
+    if (CAB(1) && f->hab >= 0 && f->hab < g_nh) yy = dato(ix, yy, iw, "Habitaci\303\263n", g_h[f->hab].nombre[0] ? g_h[f->hab].nombre : "Sin nombre");   /* SOMA_1071_OBS_PLANO */
+#endif
     if (CAB(1) && f->tipo == OBS_T_WIFI) { t[0] = 0; s_num(t, f->canal, sizeof t); s_cat(t, f->mhz >= 4000 ? " (5 GHz)" : " (2,4 GHz)", sizeof t); if (f->hay_w && f->w.ancho > 20) { s_cat(t, " \302\267 ", sizeof t); s_num(t, f->w.ancho, sizeof t); s_cat(t, " MHz", sizeof t); } yy = dato(ix, yy, iw, "Canal", t); }
     if (CAB(1) && f->seg >= 0) yy = dato(ix, yy, iw, "Seguridad", wpa_sec_name(f->seg));
     if (f->hay_w) {
@@ -873,6 +910,9 @@ static void pinta_resumen(int x, int y, int w, int h)
         char t[110]; uint32_t col = g_s.yo == 2 ? C_CON : C_AMBAR; caja(ix, yy, iw, 64, 12, g_s.yo == 2 ? AL(0x1C, C_CON) : FF(C_CARD2));
         if (g_s.yo == 2) {
             if (g_s.sitio[0]) { s_cpy(t, "Est\303\241s en: ", sizeof t); s_cat(t, g_s.sitio, sizeof t); } else s_cpy(t, "Tu equipo est\303\241 situado", sizeof t);
+#ifdef OBS_CASA
+            if (!g_s.sitio[0] && g_s.yo_hab >= 0 && g_s.yo_hab < g_nh && g_h[g_s.yo_hab].nombre[0]) { s_cpy(t, "Est\303\241s en: ", sizeof t); s_cat(t, g_h[g_s.yo_hab].nombre, sizeof t); }   /* SOMA_1071_OBS_PLANO: por el plano */
+#endif
             txr(ix + 14, yy + 7, 22, t, 12, C_TXT, 1, iw - 28);
             s_cpy(t, "\302\261 ", sizeof t); s_dist(t, g_s.yo_r68, sizeof t); s_cat(t, " \302\267 ", sizeof t); s_num(t, g_s.yo_oidas, sizeof t); s_cat(t, " anclas", sizeof t);
             if (g_s.yo_planta) s_cat(t, g_s.yo_planta == 1 ? " \302\267 planta de arriba" : g_s.yo_planta == -1 ? " \302\267 planta de abajo" : " \302\267 en otra planta", sizeof t);
@@ -923,7 +963,7 @@ static void pinta_lista(int x, int y, int w, int h)
 {
     int16_t *ix = g_t->O; int n = 0; for (int k = 0; k < g_nf; k++) if (cabeza(k)) ix[n++] = (int16_t)k;
     caja(x, y, w, h, 16, FF(C_CARD)); int cab = (h - 52) / FH;
-    if (!n) { vacio(x, y, w, h, I_RADAR, g_s.on ? "Escuchando\342\200\246" : "En pausa", "Aqu\303\255 saldr\303\241 cada emisor que se oiga."); return; }
+    if (!n) { vacio(x, y, w, h, I_RADAR, g_s.on ? "Escuchando\342\200\246" : "En pausa", g_piso != 9 && g_s.pisos_ver ? "En el piso elegido no se oye nada." : "Aqu\303\255 saldr\303\241 cada emisor que se oiga."); aviso_piso(x + w - 12, y + h - 38); return; }
     if (g_lscroll > n - cab) g_lscroll = n - cab;
     if (g_lscroll < 0) g_lscroll = 0;
     int c1 = x + w - 300, c2 = x + w - 190, c3 = x + w - 26;
@@ -946,6 +986,7 @@ static void pinta_lista(int x, int y, int w, int h)
         zona(x + 10, yy, w - 26, FH - 4, Z_EMISOR, f->i);
     }
     barra_scroll(x + w - 11, y + 40, h - 56, g_lscroll, cab, n);
+    aviso_piso(x + w - 22, y + h - 38);
 }
 static void pinta_canales(int x, int y, int w, int h)
 {
@@ -1152,6 +1193,10 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
         fb_set_clip(px, cy, pw, ch); if (f) pinta_ficha(px, cy, pw, ch, f); else pinta_resumen(px, cy, pw, ch); fb_reset_clip(); cw -= pw + 14;
     }
     fb_set_clip(cx, cy, cw, ch);
+#ifdef OBS_CASA
+    g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
+    if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
+#endif
     if (g_vista == V_RADAR) { if (g_3d) pinta_esfera(cx, cy, cw, ch); else pinta_radar(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); }
     else if (g_vista == V_LISTA) pinta_lista(cx, cy, cw, ch);
     else if (g_vista == V_CANALES) pinta_canales(cx, cy, cw, ch);
@@ -1180,6 +1225,9 @@ static void guarda_nombre(void)
 {
     if (g_edit == 1) { int q = g_buf[0] != 0; if (obs_srv_etiqueta(g_sel, g_buf) == 0) mensaje(q ? "Nombre guardado: lo reconocer\303\251 la pr\303\263xima vez" : "Nombre quitado", C_CON); else mensaje("No se pudo guardar el nombre", C_ROJO); }
     else if (g_edit == 2) { int k = obs_srv_escena_guarda(g_buf); if (k >= 0) { g_esc = k; mensaje("Lugar guardado: ir\303\251 aprendiendo qu\303\251 es lo normal aqu\303\255", C_CON); } else mensaje("No caben m\303\241s lugares: borra alguno", C_ROJO); }
+#ifdef OBS_CASA
+    else if (g_edit == 4) { if (g_ca_sel >= 0 && g_ca_sel < g_nh) { struct obs_hab h = g_h[g_ca_sel]; s_cpy(h.nombre, g_buf, sizeof h.nombre); obs_srv_hab_pon(g_ca_sel, &h); ca_trae(); } }
+#endif
     else if (g_edit == 3) { if (obs_srv_sitio_marca(g_buf) == 0) mensaje("Sitio guardado: lo reconocer\303\251 por c\303\263mo se oye todo desde aqu\303\255", C_CON); else mensaje(g_buf[0] ? "No se pudo: hace falta o\303\255r al menos dos emisores fijos" : "Sin nombre no se guarda", C_ROJO); }
     g_edit = 0;
 }
@@ -1200,10 +1248,22 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_VISTA: vista(id); break;
     case Z_ON: obs_srv_pon(!g_s.on); break;
     case Z_EMISOR: g_calc = 0; if (g_sel != id) { g_sel = id; g_edit = g_cal = 0; } else if (g_vista == V_CANALES) g_sel = -1; break;
-    case Z_FONDO_MAPA: if (!id) { g_sel = -1; g_edit = g_cal = 0; } break;
+    case Z_FONDO_MAPA:
+#ifdef OBS_CASA
+        if (id && g_3d == 2) { casa_fondo(id, mx, my); break; }
+#endif
+        if (!id) { g_sel = -1; g_edit = g_cal = 0; } break;
     case Z_CERRAR: g_sel = -1; g_edit = g_cal = 0; break;
     case Z_FILTRO: g_filtro ^= id; break;
-    case Z_ZOOM: { int k = g_zoom; if (!k) { for (k = 1; k < NZOOM - 1 && ZOOM[k] < g_alc; k++) { } } k -= id; g_zoom = k < 1 ? 1 : k >= NZOOM ? 0 : k; break; }
+#ifdef OBS_CASA
+    case Z_CASA: casa_pulsa(id); break;
+    case Z_HABV: break;
+#endif
+    case Z_ZOOM: {
+#ifdef OBS_CASA
+        if (g_3d == 2) { g_ca_z += id; if (g_ca_z < 0) g_ca_z = 0; if (g_ca_z > 6) g_ca_z = 6; break; }
+#endif
+        int k = g_zoom; if (!k) { for (k = 1; k < NZOOM - 1 && ZOOM[k] < g_alc; k++) { } } k -= id; g_zoom = k < 1 ? 1 : k >= NZOOM ? 0 : k; break; }
     case Z_NOMBRE: { const struct obs_fila *f = fila(g_sel); if (f) { g_edit = 1; g_cal = 0; tf_set(&g_tf, f->conocido ? f->titulo : ""); } break; }
     case Z_NOMBRE_OK: guarda_nombre(); break;
     case Z_NOMBRE_NO: g_edit = 0; break;
@@ -1231,9 +1291,14 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_ESC_BORRA: obs_srv_escena_borra(id); g_esc = -1; break;
     case Z_OPCION: if (id == 6) obs_srv_situarme(!g_s.situarme); else if (id == 7) obs_srv_plantas(!g_s.plantas); else if (id == 8) obs_srv_mapa(!g_s.mapa); else if (id == 1) obs_srv_con_red(!g_s.con_red); else if (id == 2) obs_srv_fondo(!g_s.fondo); else if (id == 3) obs_srv_avisar(!g_s.avisar); else if (id == 5) obs_srv_nombres(!g_s.nombres); else { g_sel = -1; g_esc = -1; obs_srv_demo(!g_s.demo); if (!g_s.demo) vista(V_RADAR); } break;
     case Z_ENTORNO: obs_srv_entorno(id); break;
-    case Z_PISO: g_piso = g_piso == id - 4 ? 9 : id - 4; break;
+    case Z_PISO: if (id == 20) g_piso_sin = !g_piso_sin; else g_piso = g_piso == id - 4 ? 9 : id - 4; break;
     case Z_PISOS: obs_srv_pisos(g_s.pisos_arriba + (id == 1) - (id == 0), g_s.pisos_abajo + (id == 3) - (id == 2), g_s.alto_planta_mm + (id == 5 ? 100 : id == 4 ? -100 : 0), g_s.pisos_ver); if (g_piso != 9) g_piso = 9; break;
-    case Z_VISTA3D: if (id == 5) { obs_srv_pisos(g_s.pisos_arriba, g_s.pisos_abajo, g_s.alto_planta_mm, !g_s.pisos_ver); g_piso = 9; } else if (id <= 1) g_3d = id; else { g_3d = 1; g_yaw2 = id == 2 ? 50 : 0; g_pitch2 = id == 2 ? 48 : id == 3 ? 180 : 0; } break;   /* SOMA_1070_OBS_ESFERA */
+    case Z_VISTA3D:
+#ifdef OBS_CASA
+        if (id == 6) { g_3d = 2; break; }
+        if (id == 7) { g_hab_ver = !g_hab_ver; break; }
+#endif
+        if (id == 5) { obs_srv_pisos(g_s.pisos_arriba, g_s.pisos_abajo, g_s.alto_planta_mm, !g_s.pisos_ver); g_piso = 9; } else if (id <= 1) g_3d = id; else { g_3d = 1; g_yaw2 = id == 2 ? 50 : 0; g_pitch2 = id == 2 ? 48 : id == 3 ? 180 : 0; } break;   /* SOMA_1070_OBS_ESFERA */
     /* SOMA_1069_OBS_POSICION */
     case Z_CALC: if (id == 2) g_calc_e = !g_calc_e; else { g_calc = id; g_geo_conf = 0; if (g_edit == 3) g_edit = 0; if (id) { g_vista = V_RADAR; g_sel = -1; } } break;
     case Z_ANCLA: if (obs_srv_ancla(g_sel, id) == 0) mensaje(id == 2 ? "Planta cambiada" : id ? "Ahora sirve de ancla" : "Ya no se usa de ancla", C_CON); break;
@@ -1252,7 +1317,10 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     if (held && g_edit) r |= tf_drag(&g_tf, mx, my, held);
     int a = 0, id = 0; for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && mx < g_z[i].x + g_z[i].w && my >= g_z[i].y && my < g_z[i].y + g_z[i].h) { a = g_z[i].a; id = g_z[i].id; break; }
     if (a != g_hov || id != g_hov_id) { g_hov = a; g_hov_id = id; r = 1; }
-    if (g_vista == V_RADAR && g_3d && !g_s.giro && !g_s.rec && !g_calc) {       /* SOMA_1070_OBS_ESFERA: arrastrar gira la esfera (medio grado por pixel) */
+#ifdef OBS_CASA
+    if (g_vista == V_RADAR && g_3d == 2 && !g_s.giro && !g_s.rec && !g_calc) { g_arr = 0; if (g_edit != 4) r |= casa_raton(mx, my, a, id, held); } else
+#endif
+    if (g_vista == V_RADAR && g_3d == 1 && !g_s.giro && !g_s.rec && !g_calc) {       /* SOMA_1070_OBS_ESFERA: arrastrar gira la esfera (medio grado por pixel) */
         if (!held) g_arr = 0;
         else if (!g_arr) { if (a == Z_FONDO_MAPA || a == Z_EMISOR) { g_arr = 1; g_arr_x = mx; g_arr_y = my; g_arr_mov = 0; } }
         else if (mx != g_arr_x || my != g_arr_y) {

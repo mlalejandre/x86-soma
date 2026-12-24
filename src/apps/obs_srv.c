@@ -49,6 +49,10 @@ static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static u
 #define MAPA_DEF  "https://api.beacondb.net/v1/geolocate"
 #define LP_SESION OBS_NESC                      /* lo de ahora, mientras no sea de ningun lugar guardado */
 static struct obs_pos *PO; static struct obs_lugar_pos *LP;
+#ifdef OBS_CASA
+static struct obs_plano *PL;                    /* SOMA_1071_OBS_PLANO: las habitaciones de cada lugar (y las de ahora, en LP_SESION) */
+#define F_CASA    DIR_OBS "casa_"               /* casa_1.txt ...: el plano de habitaciones de cada lugar; el ultimo, el de fuera de todos */
+#endif
 static struct { struct obs_ancla an[OBS_POS_ANCLAS], ant[OBS_POS_ANCLAS]; uint16_t ai[OBS_POS_ANCLAS]; int32_t xa[OBS_MAX_EMISORES], ya[OBS_MAX_EMISORES]; uint8_t oa[OBS_MAX_EMISORES]; } *TS;   /* para trabajar: del monton, que en aarch64 la imagen no puede crecer */
 static struct obs_ancla *g_an; static uint16_t g_an_i[OBS_POS_ANCLAS]; static uint32_t g_nan;   /* g_an: en TS (del monton) */
 static volatile int g_situarme = 1, g_plantas = 1, g_mapa;
@@ -211,8 +215,36 @@ static void lp_carga(void)                      /* SOMA_1069_OBS_POSICION: las a
     cero(LP, sizeof *LP * (OBS_NESC + 1));
     for (int k = 0; k < OBS_NESC; k++) { char r[64]; uint32_t n = 0; ruta_pos(k, r); char *t = vfs_read_alloc(r, &n); if (t) { obs_lugar_pos_lee(&LP[k], t, n); kfree(t); } }
 }
+#ifdef OBS_CASA
+static void ruta_casa(int k, char *r) { scpy(r, F_CASA "1.txt", 64); r[sizeof(F_CASA) - 1] = (char)('1' + k); }
+static void pl_carga(void)
+{
+    cero(PL, sizeof *PL * (OBS_NESC + 1));
+    for (int k = 0; k <= OBS_NESC; k++) { char r[64]; uint32_t n = 0; ruta_casa(k, r); char *t = vfs_read_alloc(r, &n); if (t) { obs_plano_lee(&PL[k], t, n); kfree(t); } }
+}
+static void pl_guarda(int k)
+{
+    if (g_demo || k < 0 || k > OBS_NESC) return;
+    char r[64]; ruta_casa(k, r); uint32_t cap = 8192; char *b = (char *)kmalloc(cap); if (!b) return;
+    uint32_t n = obs_plano_guarda(&PL[k], b, cap);
+    if (n) (void)vfs_write(r, b, n); else (void)vfs_delete(r);
+    kfree(b);
+}
+#endif
 static void ruta_esc(int k, char *r) { scpy(r, F_ESCENA "1.txt", 64); r[sizeof(F_ESCENA) - 1] = (char)('1' + k); }
 static void entorno_aplica(void) { static const int32_t N[3] = { 2 * 256, 3 * 256, 3 * 256 + 205 }; O->conf.n_q8 = N[g_ent]; }
+#ifdef OBS_CASA
+/* SOMA_1071_OBS_PLANO: el plano de ahora (el del lugar en que se esta, o el de fuera de todos) */
+static int pl_cual(void) { return g_plano_de >= 0 ? g_plano_de : g_lugar >= 0 ? g_lugar : LP_SESION; }
+static void demo_casa(void)                     /* la casa de la demostracion: un piso de cuatro piezas y, encima, el salon del vecino */
+{
+    static const struct { const char *n; int8_t piso; int16_t x0, y0, x1, y1; } C[] = {
+        { "Sal\303\263n", 0, -30, -25, 25, 30 }, { "Cocina", 0, 25, -25, 60, 10 }, { "Pasillo", 0, 25, 10, 60, 30 }, { "Dormitorio", 0, -30, 30, 25, 70 }, { "Despacho", 0, 25, 30, 60, 70 },
+        { "Sal\303\263n del vecino", 1, -30, -25, 25, 30 }, { "Trastero", -1, -30, -25, 10, 10 } };
+    struct obs_plano *p = &PL[LP_SESION];
+    for (uint32_t k = 0; k < sizeof C / sizeof C[0]; k++) { struct obs_hab h; cero(&h, sizeof h); scpy(h.nombre, C[k].n, sizeof h.nombre); h.piso = C[k].piso; obs_hab_rect(&h, C[k].x0 * 100, C[k].y0 * 100, C[k].x1 * 100, C[k].y1 * 100); obs_plano_pon(p, -1, &h); }
+}
+#endif
 static int carga(void)
 {
     if (g_cargado) return 0;
@@ -227,6 +259,10 @@ static int carga(void)
     if (!PO) PO = (struct obs_pos *)kmalloc(sizeof *PO);
     if (!LP) LP = (struct obs_lugar_pos *)kmalloc(sizeof *LP * (OBS_NESC + 1));
     if (!TS && (TS = kmalloc(sizeof *TS))) { cero(TS, sizeof *TS); g_an = TS->an; }
+#ifdef OBS_CASA
+    if (!PL) PL = (struct obs_plano *)kmalloc(sizeof *PL * (OBS_NESC + 1));
+    if (!PL) return -1;
+#endif
     if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp || !g_meta || !PO || !LP || !TS) return -1;
     cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES);
     cero(AG, sizeof *AG); cero(AG_DEMO, sizeof *AG_DEMO); cero(ES, sizeof *ES * OBS_NESC);
@@ -239,6 +275,9 @@ static int carga(void)
     }
     for (int k = 0; k < OBS_NESC; k++) { char r[64]; ruta_esc(k, r); if ((t = vfs_read_alloc(r, &n))) { if (!obs_escena_lee(t, n, &ES[k])) ES[k].utc_seg = 0; kfree(t); } }
     lp_carga();
+#ifdef OBS_CASA
+    pl_carga();
+#endif
     char c[128]; int m = vfs_read(F_CONF, c, sizeof c - 1);
     if (m >= 32) { g_fondo = c[6] == '1'; g_red = c[12] == '1'; g_avisar = c[21] == '1'; if (c[31] >= '0' && c[31] <= '2') g_ent = c[31] - '0'; }
     if (m >= 42) g_nombres = c[41] == '1';
@@ -259,7 +298,14 @@ static int aparta(int demo)
         if (!d || !e) { if (d) kfree(d); if (e) kfree(e); return -1; }
         cero(e, sizeof *e * OBS_NESC);
         ES_REAL = ES; DI_REAL = DI; g_dn_real = g_dn; ES = e; DI = d; g_dn = 0; cero(LP, sizeof *LP * (OBS_NESC + 1));
-    } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; lp_carga(); }
+#ifdef OBS_CASA
+        cero(PL, sizeof *PL * (OBS_NESC + 1)); demo_casa();
+#endif
+    } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; lp_carga();
+#ifdef OBS_CASA
+        pl_carga();
+#endif
+    }
     return 0;
 }
 static void agenda_guarda(void)                 /* con el cerrojo cogido */
@@ -743,7 +789,7 @@ int obs_srv_on(void) { return g_on; }
 static void llena(uint32_t i, struct obs_fila *f)
 {
     const struct obs_emisor *e = &O->e[i]; int con = 0;
-    cero(f, sizeof *f);
+    cero(f, sizeof *f); f->hab = -1;
     f->i = (int)i; f->tipo = e->tipo; f->dir = e->dir; f->presente = e->estado == OBS_E_PRESENTE;
     titulo(e, i, f->titulo, sizeof f->titulo, &con); f->conocido = (uint8_t)con; f->clase = (uint8_t)clase_emisor(e, i, con ? f->titulo : 0);
     f->calibrado = e->calibrado; f->marcas = g_marcas[i]; f->canal = g_canal[i]; f->mhz = e->mhz; f->fab = e->fab; f->grupo = e->grupo;
@@ -764,6 +810,9 @@ static void llena(uint32_t i, struct obs_fila *f)
         if (!f->presente || (viva <= 2 * d + 1000 && d <= 2 * viva + 1000)) {   /* si ahora se le oye muy distinto es que se ha movido: vale lo de ahora */
             f->situado = 1; f->x_mm = (int32_t)dx; f->y_mm = (int32_t)dy; f->err_mm = e->pos_err_mm; f->dist_mm = d;
             f->alto_mm = (int32_t)dz; f->alto_ok = zok; f->elev = (int16_t)(zok ? 90 - obs_rumbo((int32_t)rh, (int32_t)dz) : 0);
+#ifdef OBS_CASA
+            f->hab = (int8_t)obs_plano_donde(&PL[pl_cual()], zok == 2 ? (int)((dz + (dz < 0 ? -g_p_alto / 2 : g_p_alto / 2)) / g_p_alto) : 0, e->pos_x, e->pos_y);   /* SOMA_1071_OBS_PLANO */
+#endif
             { int64_t a = dz < 0 ? -dz : dz; int k = (int)((a + g_p_alto / 2) / g_p_alto); if (k > 3) k = 3; f->piso = (int8_t)(zok ? (dz < 0 ? -k : k) : 0); }   /* en que piso cae, con lo que mide cada uno */
             f->rumbo = obs_rumbo((int32_t)dx, (int32_t)dy); f->rumbo_conf = 100;
             f->lo_mm = d > e->pos_err_mm + OBS_DIST_MIN ? d - e->pos_err_mm : OBS_DIST_MIN; f->hi_mm = d + e->pos_err_mm;
@@ -860,6 +909,10 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
+    r->aqui_x = g_yo == 2 ? g_yo_x : O->puntos[O->punto].x_mm; r->aqui_y = g_yo == 2 ? g_yo_y : O->puntos[O->punto].y_mm; r->yo_hab = -1;   /* SOMA_1071_OBS_PLANO */
+#ifdef OBS_CASA
+    r->yo_hab = obs_plano_donde(&PL[pl_cual()], 0, r->aqui_x, r->aqui_y); r->n_hab = (int)PL[pl_cual()].n;
+#endif
     r->yo = g_yo; r->yo_x = g_yo_x; r->yo_y = g_yo_y; r->yo_anclas = (int)g_nan; r->yo_quieto = g_quieto; r->yo_puntos = O->n_puntos;   /* SOMA_1069_OBS_POSICION */
     for (uint32_t k = 0; k < g_nan; k++) { if (g_an[k].oida && !g_an[k].movida) r->yo_oidas++; if (g_an[k].movida) r->yo_apartadas++; }
     if (g_yo == 2) { r->yo_r68 = PO->r68; r->yo_r95 = PO->r95; r->yo_planta = PO->planta == 0 ? 0 : PO->p_planta[0] > 2 * PO->p_planta[2] ? -1 : PO->p_planta[2] > 2 * PO->p_planta[0] ? 1 : 2; }
@@ -985,6 +1038,9 @@ int obs_srv_escena_guarda(const char *nombre)
     if (k == OBS_NESC) { ulk(); return -1; }
     obs_escena_toma(O, nombre, hora_utc_seg(), &ES[k]);
     esc_guarda(k);
+#ifdef OBS_CASA
+    PL[k] = PL[LP_SESION]; pl_guarda(k);                                 /* SOMA_1071_OBS_PLANO: y las habitaciones que se hubieran dibujado */
+#endif
     LP[k] = LP[LP_SESION]; cero(&LP[k].s, sizeof LP[k].s); anclas_anota(k);   /* SOMA_1069_OBS_POSICION: sus anclas, con lo que se haya dicho de ellas */
     g_ver++; ulk();
     return k;
@@ -992,7 +1048,11 @@ int obs_srv_escena_guarda(const char *nombre)
 void obs_srv_escena_borra(int k)
 {
     if (!g_cargado || k < 0 || k >= OBS_NESC) return;
-    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) (void)vfs_delete(r); cero(&LP[k], sizeof LP[k]); ruta_pos(k, r); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
+    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) (void)vfs_delete(r); cero(&LP[k], sizeof LP[k]); ruta_pos(k, r); if (!g_demo) (void)vfs_delete(r);
+#ifdef OBS_CASA
+    cero(&PL[k], sizeof PL[k]); pl_guarda(k);
+#endif
+    g_ver++; ulk();
 }
 int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
 {
@@ -1216,3 +1276,29 @@ void obs_srv_posicion_texto(char *o, uint32_t cap)
     scat(o, "\n", cap);
     kfree(c);
 }
+
+/* ---------------------------------------------------------------- SOMA_1071_OBS_PLANO: las habitaciones del lugar de ahora */
+#ifdef OBS_CASA
+int obs_srv_habs(struct obs_hab *o, int max)
+{
+    if (!g_cargado || !o) return 0;
+    lk(); const struct obs_plano *p = &PL[pl_cual()]; int n = (int)p->n < max ? (int)p->n : max; for (int k = 0; k < n; k++) o[k] = p->h[k]; ulk();
+    return n;
+}
+int obs_srv_hab_pon(int k, const struct obs_hab *h)
+{
+    if (carga() || !h) return -1;
+    lk(); int c = pl_cual(), r = obs_plano_pon(&PL[c], k, h); if (r >= 0) { pl_guarda(c); g_ver++; } ulk();
+    return r;
+}
+int obs_srv_hab_quita(int k)
+{
+    if (!g_cargado) return -1;
+    lk(); int c = pl_cual(), r = obs_plano_quita(&PL[c], k); if (!r) { pl_guarda(c); g_ver++; } ulk();
+    return r;
+}
+#else
+int obs_srv_habs(struct obs_hab *o, int max) { (void)o; (void)max; return 0; }
+int obs_srv_hab_pon(int k, const struct obs_hab *h) { (void)k; (void)h; return -1; }
+int obs_srv_hab_quita(int k) { (void)k; return -1; }
+#endif

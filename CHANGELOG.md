@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1071_OBS_PLANO -->
+### Observatorio: el plano de la casa (1071)
+- Una vista nueva, **Casa**: el plano de cada piso a escala. Se dibuja cada habitación, se le pone nombre y se ajusta moviendo paredes o esquinas.
+- Con el plano, la ficha de un emisor situado dice en qué habitación cae, y la tarjeta de posición, en cuál está el equipo.
+- Elegir un piso en la lista de pisos descarta lo de los demás en todas las vistas.
+- Detalle: `docs/PARCHE_1071_OBS_PLANO.md`.
+
 <!-- SOMA_1070_OBS_ESFERA -->
 ### Observatorio: el radar en el espacio (1070)
 - El radar puede verse como una **esfera** que se gira: lo que está en el piso de arriba o en el de abajo sale encima o debajo.

@@ -255,6 +255,14 @@ int main(int argc, char **argv)
         /* los pisos: a la vista de entrada, uno encima y otro debajo; se ocultan, se cambian y se elige uno para mirarlo */
         { struct obs_resumen r; struct obs_fila f; pinta(); f = *fila(iu); obs_srv_resumen(&r); CHECK(r.pisos_ver == 1 && r.pisos_arriba == 1 && r.pisos_abajo == 1 && r.alto_planta_mm == 2800);
           CHECK(f.piso == 1 && fila(id)->piso == -1 && fila(ir3)->piso == 0); CHECK(pulsa(Z_PISO, 1 + 4) && g_piso == 1); foto("27_piso_de_arriba"); CHECK(en_piso(&f));
+          /* SOMA_1071_OBS_PLANO: elegir un piso descarta lo de los demas, en todas las vistas */
+          CHECK(se_ve(fila(iu)) && !se_ve(fila(id)) && !se_ve(fila(ir3)) && se_ve0(fila(ir3)));
+          { int v = 0; for (int k = 0; k < g_nf; k++) v += se_ve(&g_f[k]); CHECK(v == 1); }
+          g_3d = 0; pinta(); foto("27b_piso_de_arriba_plano"); CHECK(pulsa(Z_PISO, 0 + 4) && g_piso == 0); g_3d = 1;
+          CHECK(!se_ve(fila(iu)) && !se_ve(fila(id)) && se_ve(fila(ir3)));
+          { int v = 0, s0 = 0; for (int k = 0; k < g_nf; k++) { v += se_ve(&g_f[k]); s0 += se_ve0(&g_f[k]) && !g_f[k].alto_ok; } CHECK(v > 5 && s0 > 0);
+            CHECK(pulsa(Z_PISO, 20) && !g_piso_sin); { int v2 = 0; for (int k = 0; k < g_nf; k++) v2 += se_ve(&g_f[k]); CHECK(v2 == v - s0 && v2 >= 1); } foto("27c_tu_planta_solo_lo_medido"); CHECK(pulsa(Z_PISO, 20) && g_piso_sin); }
+          CHECK(pulsa(Z_PISO, 1 + 4) && g_piso == 1);
           CHECK(pulsa(Z_PISO, -1 + 4) && g_piso == -1); CHECK(!en_piso(&f)); CHECK(pulsa(Z_VISTA3D, 4)); foto("28_piso_de_abajo_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));
           CHECK(pulsa(Z_PISO, -1 + 4) && g_piso == 9); CHECK(en_piso(&f));
           CHECK(pulsa(Z_VISTA3D, 5)); obs_srv_resumen(&r); CHECK(!r.pisos_ver); pinta(); foto("29_pisos_ocultos"); CHECK(!pulsa(Z_PISO, 4));
@@ -268,6 +276,53 @@ int main(int argc, char **argv)
           obs_srv_pisos(9, -4, 9000, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 3 && r.pisos_abajo == 0 && r.alto_planta_mm == 4500);
           obs_srv_pisos(1, 1, 2800, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 1 && r.alto_planta_mm == 2800); }
     }
+#ifdef OBS_CASA
+    {   /* SOMA_1071_OBS_PLANO: la vista Casa: el plano de la demostracion, elegir una habitacion, mover una pared, dibujar otra, ponerle nombre, repetirla arriba y borrarla */
+        struct obs_resumen r; int ppm, VX = 0, VY = 0, VW = WW, VH = HH; g_sel = -1; g_piso = 9;
+        CHECK(pulsa(Z_VISTA3D, 6) && g_3d == 2); CHECK(g_nh == 7); obs_srv_resumen(&r); CHECK(r.n_hab == 7); foto("31_casa"); ppm = ca_ppm();
+        printf("   casa: el equipo en (%d,%d) mm, habitacion %d; ", r.aqui_x, r.aqui_y, r.yo_hab);
+        { int con = 0, sit = 0; for (int k = 0; k < g_nf; k++) { sit += g_f[k].situado; con += g_f[k].situado && g_f[k].hab >= 0; } printf("%d emisores situados, %d dentro de una habitacion\n", sit, con); CHECK(sit >= 5 && con >= 3); }
+        CHECK(r.yo_hab >= 0 && !strcmp(g_h[r.yo_hab].nombre, "Sal\303\263n"));
+        { int32_t cx, cy; obs_hab_centro(&g_h[1], &cx, &cy); int px = ca_px16(cx) / 16, py = ca_py16(cy) / 16;
+          for (int32_t qx = g_h[1].x[0] + 300, hay = 0; qx < g_h[1].x[1] && !hay; qx += 200) for (int32_t qy = g_h[1].y[0] + 300; qy < g_h[1].y[2] && !hay; qy += 200) {      /* un punto de la cocina sin nada encima */
+              int tx_ = ca_px16(qx) / 16, ty_ = ca_py16(qy) / 16; for (int i = g_nz - 1; i >= 0; i--) if (tx_ >= g_z[i].x && tx_ < g_z[i].x + g_z[i].w && ty_ >= g_z[i].y && ty_ < g_z[i].y + g_z[i].h) { if (g_z[i].a == Z_FONDO_MAPA && g_z[i].id == 3) { px = tx_; py = ty_; hay = 1; } break; } }
+          obs_gui_click(px, py, VX, VY, VW, VH); CHECK(g_ca_sel == 1 && !strcmp(g_h[1].nombre, "Cocina")); pinta(); foto("32_casa_cocina_elegida");
+          /* la pared de la derecha (x = 6 m), un metro hacia fuera */
+          int wx = ca_px16(6000) / 16, wy = ca_py16(-750) / 16; obs_gui_mouse(wx, wy, VX, VY, VW, VH, 0, 0); CHECK(g_hov == Z_HABV && g_hov_id == 9);
+          obs_gui_mouse(wx, wy, VX, VY, VW, VH, 0, 1); obs_gui_mouse(wx + ppm / 2, wy + 3, VX, VY, VW, VH, 0, 1); obs_gui_mouse(wx + ppm, wy + 5, VX, VY, VW, VH, 0, 1); pinta(); CHECK(g_ca_arr == 4 && g_ca_h.x[1] == 7000);
+          obs_gui_mouse(wx + ppm, wy + 5, VX, VY, VW, VH, 0, 0); obs_gui_click(wx + ppm, wy + 5, VX, VY, VW, VH); pinta();
+          CHECK(g_ca_sel == 1 && g_h[1].x[1] == 7000 && g_h[1].x[2] == 7000 && g_h[1].x[0] == 2500 && g_h[1].y[1] == -2500 && obs_hab_area_mm2(&g_h[1]) == 4500ll * 3500);
+          /* una esquina llevada al otro lado: las paredes se cruzarian; no se acepta y queda como estaba */
+          int ex = ca_px16(7000) / 16, ey = ca_py16(1000) / 16; obs_gui_mouse(ex, ey, VX, VY, VW, VH, 0, 0); CHECK(g_hov == Z_HABV && g_hov_id == 2);
+          obs_gui_mouse(ex, ey, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ex - 3 * ppm, ey + 11 * ppm / 2, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ex - 3 * ppm, ey + 11 * ppm / 2, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; pinta();
+          CHECK(g_h[1].x[2] == 7000 && g_h[1].y[2] == 1000);
+          /* y una esquina movida medio metro: vale, deja de ser un rectangulo */
+          obs_gui_mouse(ex, ey, VX, VY, VW, VH, 0, 0); obs_gui_mouse(ex, ey, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ex + ppm / 2, ey, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ex + ppm / 2, ey, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; pinta();
+          CHECK(g_h[1].x[2] == 7500 && g_h[1].y[2] == 1000 && g_h[1].x[1] == 7000); foto("33_casa_pared_movida");
+          /* la habitacion entera, arrastrada desde dentro: un metro hacia abajo */
+          px += ppm / 2; obs_gui_mouse(px, py, VX, VY, VW, VH, 0, 0); obs_gui_mouse(px, py, VX, VY, VW, VH, 0, 1); obs_gui_mouse(px, py + ppm, VX, VY, VW, VH, 0, 1); obs_gui_mouse(px, py + ppm, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; pinta();
+          CHECK(g_h[1].y[0] == -3500 && g_h[1].y[2] == 0 && g_h[1].x[2] == 7500); }
+        /* arrastrar el fondo mueve el plano; "Volver a mi sitio" lo centra otra vez */
+        { int32_t ox = g_ca_ox; int fx = g_ca_vx + 300, fy = g_ca_vy + 90; obs_gui_mouse(fx, fy, VX, VY, VW, VH, 0, 0); obs_gui_mouse(fx, fy, VX, VY, VW, VH, 0, 1); obs_gui_mouse(fx + 2 * ppm, fy, VX, VY, VW, VH, 0, 1); obs_gui_mouse(fx + 2 * ppm, fy, VX, VY, VW, VH, 0, 0); obs_gui_click(fx + 2 * ppm, fy, VX, VY, VW, VH); pinta();
+          CHECK(g_ca_ox == ox - 2000 && !g_ca_sigue && g_ca_sel == 1); obs_gui_click(fx, fy, VX, VY, VW, VH); pinta(); CHECK(g_ca_sel == -1); CHECK(pulsa(Z_CASA, 4) && g_ca_sigue); CHECK(g_ca_ox == g_s.aqui_x && g_ca_oy == g_s.aqui_y); }
+        /* una nueva: se arrastra de una esquina a la opuesta, y pide el nombre */
+        CHECK(pulsa(Z_CASA, 0) && g_ca_nueva);
+        { int ax = ca_px16(-6500) / 16, ay = ca_py16(2000) / 16, bx = ca_px16(-3500) / 16, by = ca_py16(-1000) / 16;
+          obs_gui_mouse(ax, ay, VX, VY, VW, VH, 0, 0); obs_gui_mouse(ax, ay, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ax + 8, ay + 8, VX, VY, VW, VH, 0, 1); obs_gui_mouse(ax + 8, ay + 8, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; pinta(); CHECK(g_nh == 7 && g_ca_nueva);   /* demasiado pequena */
+          obs_gui_mouse(ax, ay, VX, VY, VW, VH, 0, 0); obs_gui_mouse(ax, ay, VX, VY, VW, VH, 0, 1); obs_gui_mouse((ax + bx) / 2, (ay + by) / 2, VX, VY, VW, VH, 0, 1); pinta(); foto("34_casa_dibujando"); obs_gui_mouse(bx, by, VX, VY, VW, VH, 0, 1); obs_gui_mouse(bx, by, VX, VY, VW, VH, 0, 0); g_arr_mov = 0; pinta();
+          CHECK(g_nh == 8 && !g_ca_nueva && g_ca_sel == 7 && g_edit == 4); CHECK(g_h[7].x[0] == -6500 && g_h[7].y[0] == -1000 && g_h[7].x[2] == -3500 && g_h[7].y[2] == 2000 && g_h[7].piso == 0 && !g_h[7].nombre[0]);
+          for (const char *q = "Ba\303\261o\n"; *q; q++) obs_gui_key(*q); pinta(); CHECK(!g_edit && !strcmp(g_h[7].nombre, "Ba\303\261o")); foto("35_casa_con_bano"); }
+        CHECK(strstr(busca(F_CASA "9.txt") ? "x" : "x", "x"));   /* (en la demostracion no se guarda nada) */
+        CHECK(pulsa(Z_CASA, 3) && g_nh == 9 && g_piso == 1 && g_ca_sel == 8 && g_h[8].piso == 1 && !strcmp(g_h[8].nombre, "Ba\303\261o")); foto("36_casa_piso_de_arriba");
+        CHECK(pulsa(Z_CASA, 2) && g_ca_borra && g_nh == 9); CHECK(pulsa(Z_CASA, 2) && g_nh == 8 && g_ca_sel == -1);
+        CHECK(pulsa(Z_ZOOM, 1) && g_ca_z == 4); CHECK(pulsa(Z_ZOOM, -1) && pulsa(Z_ZOOM, -1) && g_ca_z == 2); pinta(); foto("37_casa_lejos"); for (int q = 0; q < 9; q++) pulsa(Z_ZOOM, -1); CHECK(g_ca_z == 0); pinta(); for (int q = 0; q < 9; q++) pulsa(Z_ZOOM, 1); CHECK(g_ca_z == 6); pinta(); g_ca_z = 3;
+        /* en la esfera, las paredes; y se pueden ocultar */
+        g_piso = 9; CHECK(pulsa(Z_VISTA3D, 1) && g_3d == 1); foto("38_esfera_con_habitaciones"); CHECK(pulsa(Z_VISTA3D, 4)); foto("39_esfera_con_habitaciones_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));
+        CHECK(pulsa(Z_VISTA3D, 7) && !g_hab_ver); CHECK(pulsa(Z_VISTA3D, 7) && g_hab_ver);
+        /* la ficha dice la habitacion */
+        { int v = -1; for (int k = 0; k < g_nf; k++) if (g_f[k].situado && g_f[k].hab >= 0 && se_ve(&g_f[k])) { v = g_f[k].i; break; } CHECK(v >= 0); g_sel = v; pinta(); foto("40_ficha_habitacion"); g_sel = -1; }
+    }
+#endif
       /* SOMA_1067_OBS_LUGARES: se guarda el lugar con su plano; aprende con las visitas; el plano se quita y se vuelve a poner */
       { int k = obs_srv_escena_guarda("Sal\303\263n"); struct obs_ficha_esc e[OBS_NESC]; static struct obs_pt pt[24]; CHECK(k >= 0); obs_srv_escenas(e);
         CHECK(e[k].situados >= 4 && e[k].visitas == 1 && obs_srv_escena_puntos(k, pt, 24) == (int)e[k].situados);

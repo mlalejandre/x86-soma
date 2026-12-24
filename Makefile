@@ -746,6 +746,10 @@ $(BUILD)/%.o: src/apps/%.c $(KDEPS) | $(BUILD)
 # el nucleo no usa y son 10 KB solo en estos cinco ficheros
 ifeq ($(ARCH),aarch64)
 $(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -Os -fno-asynchronous-unwind-tables -fno-unwind-tables
+else
+# SOMA_1071_OBS_PLANO: el plano de habitaciones (la vista Casa) solo entra en x86_64: en aarch64 ya no cabe en la imagen del nucleo
+$(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -DOBS_CASA
+$(BUILD)/obs_gui.o: src/apps/obs_casa.inc src/apps/obs_hab.h
 endif
 
 $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
@@ -1181,7 +1185,8 @@ test:
 	@echo "[prueba] test_obs_nucleo"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_nucleo.c src/apps/obs_nucleo.c -lm -o build/tests/test_obs_nucleo && ./build/tests/test_obs_nucleo   # SOMA_1062_OBS_NUCLEO: el nucleo de calculo del Observatorio
 	@echo "[prueba] test_obs_meta"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_meta.c -o build/tests/test_obs_meta && ./build/tests/test_obs_meta   # SOMA_1068_OBS_METADATOS: lo que un emisor dice de si mismo
 	@echo "[prueba] test_obs_pos"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_pos.c src/apps/obs_pos.c src/apps/obs_nucleo.c -lm -o build/tests/test_obs_pos && ./build/tests/test_obs_pos   # SOMA_1069_OBS_POSICION: donde esta el equipo: casas simuladas y si el margen dicho se cumple
-	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_pos.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
+	@echo "[prueba] test_obs_hab"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_hab.c -lm -o build/tests/test_obs_hab && ./build/tests/test_obs_hab   # SOMA_1071_OBS_PLANO: el plano de habitaciones: areas, dentro y fuera, guardar y leer
+	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -DOBS_CASA -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_pos.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
 	@echo "[prueba] test_red_437"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/net tests/test_red_437.c src/net/red_proto.c -o build/tests/test_red_437 && ./build/tests/test_red_437   # SOMA_437_RED
 	@echo "[prueba] test_red_450"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Wno-unused-parameter -Isrc/net tests/test_red_450.c src/apps/red.c src/net/red_proto.c -o build/tests/test_red_450 && ./build/tests/test_red_450   # SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red, solo lo justo
 	@echo "[prueba] test_lzma_453"; python3 tests/lzma_vectores_453.py build/tests/lzma_453.bin && $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_lzma_453.c src/apps/lzma_dec.c -o build/tests/test_lzma_453 && ./build/tests/test_lzma_453 build/tests/lzma_453.bin   # SOMA_453_SRCFS_LZMA: el descompresor LZMA frente al de xz, y con datos rotos

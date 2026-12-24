@@ -7,6 +7,7 @@
 #include "obs_nucleo.h"
 #include "obs_meta.h"
 #include "obs_pos.h"
+#include "obs_hab.h"
 
 enum { OC_NADA = 0, OC_ROUTER, OC_MOVIL, OC_PC, OC_RELOJ, OC_CASCOS, OC_ALTAVOZ, OC_TECLADO, OC_RATON, OC_TV, OC_BALIZA, OC_LLAVES, OC_CASA, OC_IMPRESORA, OC_COCHE, OC_N };
 enum { OBS_TEND_QUIETO = 0, OBS_TEND_CERCA, OBS_TEND_LEJOS };
@@ -36,6 +37,7 @@ struct obs_fila {                               /* un emisor, listo para ensenar
     uint8_t  ancla, puede_ancla; int8_t ancla_planta; int32_t p0_q8, rssi_q8, var_q8;
     /* SOMA_1070_OBS_ESFERA: su altura respecto a la del equipo (mm) y lo que se sabe de ella: 0 nada (se le supone a la misma), 1 cuanta pero
      * no si arriba o abajo (alto_mm > 0), 2 se sabe. elev: grados sobre el horizonte (-90..90) */
+    int8_t   hab;                               /* SOMA_1071_OBS_PLANO: en que habitacion del plano cae (-1: en ninguna, o no esta situado) */
     int32_t  alto_mm; uint8_t alto_ok; int16_t elev; int8_t piso;   /* piso: en cual cae (0 el del equipo), segun lo que mide cada uno */
 };
 struct obs_resumen {
@@ -58,7 +60,8 @@ struct obs_resumen {
      * con el 68 % de la probabilidad a menos de yo_r68; la planta (0 la del plano; 2 = otra, sin saber cual); en que sitio con nombre */
     int yo, yo_planta, yo_anclas, yo_oidas, yo_apartadas, yo_puntos, yo_quieto; int32_t yo_x, yo_y; uint32_t yo_r68, yo_r95;
     char sitio[OBS_SITIO_N]; int sitio_mil, n_sitios, situarme, plantas;
-    int pisos_arriba, pisos_abajo, alto_planta_mm, pisos_ver;   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
+    int pisos_arriba, pisos_abajo, alto_planta_mm, pisos_ver;
+    int32_t aqui_x, aqui_y; int yo_hab, n_hab;   /* SOMA_1071_OBS_PLANO: donde esta el equipo en los ejes del plano (situado, o el punto de medida), en que habitacion y cuantas hay */   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
     int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
     /* situar en el mapa (opcional): geo 0 nada, 1 preguntando, 2 hecho, 3 no pudo ser */
     int mapa, geo; int32_t geo_lat, geo_lon; uint32_t geo_m; int geo_n; const char *geo_porque;
@@ -107,6 +110,10 @@ int  obs_srv_pregunta(int i);
 uint32_t obs_srv_preguntas(void);               /* sube cada vez que acaba una */
 /* SOMA_1069_OBS_POSICION */
 void obs_srv_situarme(int on);                  /* situar el equipo con las anclas (solo escucha) */
+/* SOMA_1071_OBS_PLANO: las habitaciones del lugar en que se esta (o las de fuera de todos). pon: k < 0 anade; devuelve su numero o -1 */
+int  obs_srv_habs(struct obs_hab *o, int max);
+int  obs_srv_hab_pon(int k, const struct obs_hab *h);
+int  obs_srv_hab_quita(int k);
 void obs_srv_pisos(int arriba, int abajo, int alto_mm, int ver);   /* SOMA_1070_OBS_ESFERA: cuantos pisos hay encima y debajo, cuanto mide cada uno y si se dibujan */
 void obs_srv_plantas(int on);                   /* considerar tambien la planta de arriba y la de abajo */
 int  obs_srv_ancla(int i, int que);             /* 0 no usarlo de ancla, 1 usarlo, 2 cambiar su planta (esta, arriba, abajo). 0 = hecho */

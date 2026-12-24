@@ -157,12 +157,33 @@ equipo en el centro. Se gira arrastrando; «Inclinada», «Desde arriba» y «De
   ninguno del mismo piso puesto en otro. Del resto no se dice altura.
 - **Los pisos del edificio (opcional).** En Opciones se dice cuántos pisos hay encima y debajo y cuánto hay de suelo a suelo (2,8 m
   si no se toca). La esfera los dibuja, y se ocultan o se enseñan con «Pisos» en el radar. A la izquierda queda la lista de pisos,
-  como los botones de un ascensor, con cuántos emisores hay en cada uno: tocar uno deja los demás en penumbra. Con la escala del
+  como los botones de un ascensor, con cuántos emisores hay en cada uno: tocar uno descarta lo de los demás pisos en todas las
+  vistas (radar, lista, canales), y tocarlo otra vez lo deja como estaba. De lo que no tiene altura medida no se sabe el piso: se
+  cuenta en el del equipo, y con «No se cuentan» se queda solo lo medido. Con la escala del
   radar, que aprieta lo lejano, un suelo plano se ve como un cuenco: cada punto está donde se dibujaría un emisor que estuviera ahí.
   Lo dicho también se usa: en un bajo no hay nadie debajo y en un ático nadie encima, así que si de un emisor se sabe que está a
-  otra altura pero no hacia dónde, eso lo decide. No se dibujan las habitaciones de cada piso, solo su altura.
+  otra altura pero no hacia dónde, eso lo decide.
 - **Decir el piso de un ancla.** En la ficha de un router o aparato fijo se puede decir que está arriba o abajo; eso manda sobre lo
   medido y se guarda con el lugar, igual que las alturas que salieron del recorrido.
+
+## El plano de la casa (opcional)
+
+El radar tiene una tercera vista, **Casa**: el plano de un piso a escala real (sin apretar lo lejano), con una cuadrícula de 1 m, el
+equipo con su margen y los emisores situados. El piso se elige en la lista de pisos.
+
+- **Dibujar.** «Dibujar una habitación» y arrastrar de una esquina a la opuesta; al soltar pide el nombre. Todo se ajusta a 10 cm.
+- **Ajustar.** Al tocar una habitación salen lo que mide cada pared y su superficie. Se arrastra una pared (se mueve a lo ancho, sin
+  torcerse), una esquina (deja de ser un rectángulo: sirve para piezas irregulares, hasta 8 esquinas) o la habitación entera. Si
+  las paredes se cruzarían o queda menor de medio metro cuadrado, no se acepta y queda como estaba.
+- **Repetir arriba o abajo.** Los pisos de un edificio suelen ser iguales: copia la habitación al piso de al lado.
+- **Para qué sirve.** La ficha de un emisor situado dice en qué habitación cae, y la tarjeta de posición, en cuál está el equipo. En
+  la esfera se dibujan las paredes de cada piso («Habitaciones» las oculta).
+- **Qué no es.** El plano no entra en ningún cálculo: es un dibujo sobre los mismos ejes que la posición. Que un emisor salga en la
+  cocina es tan cierto como su posición, que tiene su margen (se ve al tocarlo).
+
+Se guarda con cada lugar (`/etc/secreto/observatorio/casa_N.txt`; el último número es el de cuando no se está en ningún lugar
+guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`. Solo entra en
+x86_64: en aarch64 la imagen del núcleo ya no tiene sitio (ver «Qué falta»).
 
 ## Qué se puede medir y qué no
 
@@ -199,6 +220,7 @@ para la exploración, que sigue sola al acabar.
 ## Pruebas
 
 - `tests/test_obs_nucleo.c`: el cálculo, con emisores simulados y con ruido, y archivos estropeados.
+- `tests/test_obs_hab.c`: el plano de habitaciones: áreas y estar dentro contra otro método, guardar y leer, archivos rotos.
 - `tests/test_obs_gui.c`: el servicio y cada vista, con radios de mentira. Con una carpeta, guarda capturas.
 - `tests/test_iwl_rx_447.c`: las balizas hasta el anillo y el gestor de barridos.
 - `tests/prueba_observatorio.py`: entero en QEMU, con un adaptador Bluetooth simulado.
@@ -220,9 +242,11 @@ posición y las alturas.
 10. Recorrer (guiado) en una habitación con el router a la vista y, al acabar, mirar Cálculos: cuántas anclas hay, el margen y si el sitio que dice es donde estás. Moverse unos metros, esperar medio minuto y volver a mirar. `red observatorio posicion` da lo mismo en texto.
 11. En el recorrido guiado, hacer también los pasos del suelo y de levantar el portátil. Después, en la Esfera, mirar si lo que sabes que está en el piso de arriba o en el de abajo (la tele o el router de un vecino) sale con su palo hacia donde toca, y qué altura dice su ficha.
 12. En Opciones, poner los pisos que hay encima y debajo del tuyo y comprobar que la esfera los dibuja y que «Pisos» los oculta.
+13. En el radar, Casa: dibujar la habitación en la que estás midiendo dos paredes con un metro, y mirar si el equipo y el router salen dentro de la que toca.
 
 ## Qué falta
 
-- Guardar el plano con las escenas, y dibujar las habitaciones de cada piso.
+- Medir una habitación con la cámara, y dibujar por dónde hay movimiento con el equipo quieto.
+- En aarch64 la imagen del núcleo está a 4 KB de su límite (`linker_aarch64.ld`): la vista Casa no entra hasta que se suba.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.
