@@ -90,6 +90,7 @@
   // lo que cuenta el motor. que: 1 por donde va el reproductor (est, pos ms, dur ms, banderas, ancho<<32|alto, error), 2 se lo han quitado,
   // 3 lo que mide un archivo (cual, mal, dur us, ancho, alto), 4 los mandos de la ventana (1 seguir o parar; 2 saltar a ms), 5 el flujo ha vuelto a empezar, 6 elemento nuevo
   hide(g, '__medioEv', function (el, q, a, b, c, d, w, h, txt) {
+    if (q == 20) { llena(el, a); return; }
     if (!(el instanceof HM)) return; var s = de(el);
     if (q == 6) { if (!s.ns && !s.cur && (el.getAttribute('src') || el.querySelector('source')) && el.getAttribute('preload') !== 'none') el.load(); return; }
     if (q == 3) { if (a != s.son) return; if (b) { falla(s, 4, 'DEMUXER_ERROR_COULD_NOT_OPEN'); return; } s.ns = 1; if (c >= 0) { s.dur = c / 1e6; avisa(s, 'durationchange'); } s.w = d; s.h = w; mide(s); pon(s, 1); pon(s, 4); return; }
@@ -246,6 +247,25 @@
   ev(SourceBufferList, ['addsourcebuffer', 'removesourcebuffer']); ev(SourceBuffer, ['updatestart', 'update', 'updateend', 'error', 'abort']); ev(MediaSource, ['sourceopen', 'sourceended', 'sourceclose']);
   if (g.URL) { var CO = g.URL.createObjectURL, RO = g.URL.revokeObjectURL, nd = 0; hide(g.URL, 'createObjectURL', function createObjectURL(o) { if (o instanceof MediaSource) { var u = 'blob:' + (g.location.origin == 'null' ? 'null' : g.location.origin) + '/' + (g.crypto && g.crypto.randomUUID ? g.crypto.randomUUID() : 'medio-' + (++nd)); DIR.set(u, o); return u; } return CO.apply(this, arguments); });
     hide(g.URL, 'revokeObjectURL', function revokeObjectURL(u) { if (DIR.has(String(u))) { DIR.delete(String(u)); return; } return RO.apply(this, arguments); }); }
+
+  // ------------------------------------------------------------ SOMA_1037_COMPLETA: pantalla completa (web_completa.inc). El motor avisa (20) cuando la ventana ya tiene su tamano
+  var EP = g.Element.prototype, LL = null, PL = [], T = function (m) { return new TypeError(m); };
+  var donde = function (raiz) { var e = LL; while (e) { var r = e.getRootNode(); if (r === raiz) return e; if (!r || !r.host) return null; e = r.host; } return null; };
+  var aviso = function (e, n) { [n, 'webkit' + n].forEach(function (k) { e.dispatchEvent(new g.Event(k, { bubbles: true, composed: true })); }); };
+  var llena = function (e, si) { var l = PL; PL = []; LL = si ? e : null; aviso(e.isConnected ? e : doc, 'fullscreenchange'); l.forEach(function (p) { p[0](); }); };
+  var espera = function () { return new Promise(function (a, b) { PL.push([a, b]); }); };
+  var pideLlena = function (e) {
+    var q = "Failed to execute 'requestFullscreen' on 'Element': ", no = function (m) { g.setTimeout(function () { aviso(e.isConnected ? e : doc, 'fullscreenerror'); }, 0); return Promise.reject(T(q + m)); };
+    if (!e.isConnected) return no('The element is not connected to the document.'); if (e === LL) return Promise.resolve();
+    var r = M(30, e, 1); if (r == -1) return no('API can only be initiated by a user gesture.'); if (r != 1) return no('Disallowed by permissions policy'); LL = e; return espera(); };
+  var quitaLlena = function () { if (!LL) return Promise.reject(T("Failed to execute 'exitFullscreen' on 'Document': Document not active")); LL = null; M(30, null, 0); return espera(); };
+  ve(EP, 'requestFullscreen', function requestFullscreen(o) { return pideLlena(this); }); ['webkitRequestFullscreen', 'webkitRequestFullScreen'].forEach(function (k) { ve(EP, k, function () { mudo(pideLlena(this)); }); });
+  var DP = g.Document.prototype, SP = g.ShadowRoot && g.ShadowRoot.prototype; delete doc.fullscreenElement; delete doc.exitFullscreen; delete doc.fullscreenEnabled;
+  [DP, SP].forEach(function (o) { if (o) ['fullscreenElement', 'webkitFullscreenElement', 'webkitCurrentFullScreenElement'].forEach(function (k) { acc(o, k, function () { return donde(this); }, function () {}); }); });
+  ['fullscreenEnabled', 'webkitFullscreenEnabled'].forEach(function (k) { acc(DP, k, function () { return M(30, null, 2) == 1; }, function () {}); }); ['webkitIsFullScreen', 'fullscreen'].forEach(function (k) { acc(DP, k, function () { return !!LL; }, function () {}); });
+  ve(DP, 'exitFullscreen', function exitFullscreen() { return quitaLlena(); }); ['webkitExitFullscreen', 'webkitCancelFullScreen'].forEach(function (k) { ve(DP, k, function () { mudo(quitaLlena()); }); });
+  ['webkitEnterFullscreen', 'webkitEnterFullScreen'].forEach(function (k) { ve(VP, k, function () { mudo(pideLlena(this)); }); }); ['webkitExitFullscreen', 'webkitExitFullScreen'].forEach(function (k) { ve(VP, k, function () { mudo(quitaLlena()); }); });
+  acc(VP, 'webkitSupportsFullscreen', function () { return true; }); acc(VP, 'webkitDisplayingFullscreen', function () { return LL === this; });
 
   // ------------------------------------------------------------ navigator: que se puede y que no
   var nav = g.navigator, fmt = function (c, mse) { var v = c && c.video, a = c && c.audio, ok = true; if (v) ok = ok && sabe(v.contentType, mse) != '' && !(v.width > 1920) && !(v.height > 1088) && !(v.framerate > 61); if (a) ok = ok && sabe(a.contentType, mse) != ''; return ok; };

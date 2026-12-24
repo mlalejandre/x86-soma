@@ -169,6 +169,7 @@ struct wstyle {
 
 /* SOMA_978: isolation, mix-blend-mode, will-change, contain, filter, backdrop-filter, perspective, clip-path y mask. Los de ATRAPA contienen a los fijos y absolutos de dentro */
 enum { AISLA_ISOL = 1, AISLA_MEZCLA = 2, AISLA_VA = 4, AISLA_VAT = 8, AISLA_CONT = 16, AISLA_FILTRO = 32, AISLA_FFONDO = 64, AISLA_PERSP = 128, AISLA_RECORTE = 256, AISLA_MASC = 512, AISLA_ATRAPA = AISLA_VAT | AISLA_CONT | AISLA_FILTRO | AISLA_FFONDO | AISLA_PERSP };
+#define PS_LLENA_ESTADO 1048576u      /* SOMA_1037: :fullscreen, para wc_estado (PS_LLENA de web_valida.inc) */
 int wc_nivel(const struct wcss *c); int wc_corta(const struct wcss *c); extern void (*wc_mueve)(struct wnode *n); int wc_movido(const struct wcss *c); extern void (*wc_retoca)(struct wnode *n, const struct wstyle *antes, const struct wstyle *ahora);      /* SOMA_1034_REPINTA: 0 nada, 1 solo se ve, 2 mueve */
 struct wnode *wc_padre(const struct wnode *n);   /* SOMA_1022_RANURAS */
 extern uint32_t wc_est_gen;   /* cambia cada vez que se calcula o se anima un estilo */

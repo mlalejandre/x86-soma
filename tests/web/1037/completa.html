@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>1037</title>
+<!-- SOMA_1037_COMPLETA: requestFullscreen con un clic: el elemento ocupa la ventana, los avisos, :fullscreen, salir, dentro de un marco y cuando se va del documento -->
+<style>body{margin:0;height:3000px}#c{transform:translate(5px,5px);overflow:hidden;width:300px;height:120px;border:1px solid}#v{width:200px;height:90px;margin:9px;background:#246;max-width:210px;position:relative}#v:fullscreen{color:rgb(1,2,3)}#v:fullscreen i{color:rgb(4,5,6)}#v i{position:absolute;right:0;bottom:0}iframe{border:0;display:block;width:300px;height:100px}</style></head>
+<body><div id=c><div id=v><i>x</i></div></div><iframe id=f allowfullscreen srcdoc="<body style='margin:0'><div id=d style='width:50px;height:20px;background:red'>dentro</div><script>var o=[];document.addEventListener('fullscreenchange',function(){parent.postMessage('aviso '+!!document.fullscreenElement+':'+d.offsetWidth,'*')});d.onclick=function(){d.requestFullscreen().then(function(){parent.postMessage('dentro '+d.offsetWidth+'x'+d.offsetHeight,'*')})}</script>"></iframe><b id=z style="display:block;height:30px">z</b>
+<script>
+var L = [], W = innerWidth, H = innerHeight, antes = v.getBoundingClientRect().toJSON ? JSON.stringify(v.getBoundingClientRect()) : '';
+function di(n, ok, m) { L.push((ok ? 'bien ' : 'MAL ') + n + (ok ? '' : ': ' + m)) }
+document.addEventListener('fullscreenchange', function (e) { L.push('aviso ' + (e.target.id || e.target.nodeName) + ' ' + (document.fullscreenElement ? document.fullscreenElement.id : 'nada')) });
+document.addEventListener('fullscreenerror', function (e) { L.push('error ' + e.target.id) });
+di('se puede', document.fullscreenEnabled && document.webkitFullscreenEnabled, document.fullscreenEnabled); di('nada al empezar', document.fullscreenElement === null, document.fullscreenElement);
+v.requestFullscreen().then(function () { di('sin gesto', 0, 'lo ha dejado') }, function (e) { di('sin gesto', e instanceof TypeError && /user gesture/.test(e.message), e) });
+document.exitFullscreen().then(function () { di('salir sin estar', 0, 'nada') }, function (e) { di('salir sin estar', e instanceof TypeError, e) });
+function caja(e) { var r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join() }
+v.onclick = function () {
+  v.requestFullscreen().then(function () {
+    di('ocupa la ventana', caja(v) == [0, 0, W, H].join(), caja(v)); di(':fullscreen', v.matches(':fullscreen') && getComputedStyle(v).color == 'rgb(1, 2, 3)', getComputedStyle(v).color); di(':fullscreen y lo de dentro', getComputedStyle(v.firstChild).color == 'rgb(4, 5, 6)', getComputedStyle(v.firstChild).color);
+    var i = v.firstChild.getBoundingClientRect(); di('lo de dentro, en su esquina', i.right == W && i.bottom == H, i.right + ',' + i.bottom); di('encima de todo', document.elementFromPoint(W - 100, H - 100) == v, document.elementFromPoint(W - 100, H - 100)); di('webkit', document.webkitFullscreenElement == v && document.webkitIsFullScreen, '');
+    return document.exitFullscreen() }).then(function () { di('como estaba', JSON.stringify(v.getBoundingClientRect()) == antes && !v.matches(':fullscreen'), JSON.stringify(v.getBoundingClientRect())); di('ya nada', document.fullscreenElement === null, ''); paso1() });
+};
+function paso1() { v.requestFullscreen().then(function () { v.remove(); setTimeout(function () { di('se va con el puesto', document.fullscreenElement === null, document.fullscreenElement); window.UNO = 1 }, 1000) }) }
+var AV = []; onmessage = function (e) { var t = e.data.split(' '); if (t[0] == 'aviso') AV.push(t[1]); else paso(t[1]) };
+function paso(t) { di('un marco', t == W + 'x' + H, t); di('el marco, en la pagina', document.fullscreenElement == f && caja(f) == [0, 0, W, H].join(), caja(f)); document.exitFullscreen().then(function () { setTimeout(function () { di('el marco sale', f.offsetWidth == 300 && document.fullscreenElement === null, f.offsetWidth); di('sus avisos', AV.join() == 'true:' + W + ',false:50', AV.join()); window.DOS = 1 }, 1200) }) }
+function fin() { return L.join('\n') }
+</script></body></html>

@@ -268,6 +268,7 @@ static void fill_state(void)
     scopy(S->url, P->url, sizeof S->url); scopy(S->title, P->title, sizeof S->title); scopy(S->status, wp_status(P), sizeof S->status);
     scopy(S->alert_msg, P->alert_msg, sizeof S->alert_msg);
     if (S->media_seq != P->media_seq) { scopy(S->media_url, P->media_url, sizeof S->media_url); S->media_x = P->media_x; S->media_y = P->media_y; S->media_w = P->media_w; S->media_h = P->media_h; S->media_seq = P->media_seq; }   /* SOMA_350; SOMA_832: y donde esta */
+    S->completa = wp_completa(P);                                          /* SOMA_1037 */
     { struct wp_medio_st m; (void)wp_medio(P, &m); struct w3_medio *d = &S->medio;   /* SOMA_1032_VIDEO */
       d->gen = m.gen; d->salto = m.salto; d->tipo = m.tipo; d->pausa = m.pausa; d->vol = m.vol; d->salto_ms = m.salto_ms; d->gesto = m.gesto; d->mandos = m.mandos; d->ajuste = m.ajuste; d->dur_ms = m.dur_ms; d->x = m.x; d->y = m.y; d->w = m.w; d->h = m.h; scopy(S->medio_url, m.url ? m.url : "", sizeof S->medio_url); }
     S->cursor = WPK_NONE; S->hover_href[0] = 0;
@@ -590,7 +591,7 @@ static void run_cmd(void)
         int32_t r[2] = { 0, 0 }; (void)wp_busca(P, q, a[0], &r[0], &r[1]); reply(1, r, sizeof r); break; }
     case W3C_PESTANA: pestana(a[0], (uint32_t)a[1]); break;                          /* SOMA_984 */
     case W3C_PRIVADO: { pestana(4, 0);                                               /* lo de un modo no sigue vivo en el otro */  int32_t m = wp_privado(P, a[0]); s_sv_ck = wn_cookie_gen(); s_sv_st = wp_store_gen(); reply(1, &m, 4); break; }   /* SOMA_831_PRIVADO: lo de antes no se vuelve a entregar */
-    case W3C_MEDIO: if (a[7]) wp_medio_orden((uint32_t)a[0], a[7], a[2]); else wp_medio_estado((uint32_t)a[0], a[1], a[2], a[3], a[4], a[5], a[6], d); break;   /* SOMA_1032_VIDEO */
+    case W3C_MEDIO: if (a[7] == 9) wp_completa_fuera(P); else if (a[7]) wp_medio_orden((uint32_t)a[0], a[7], a[2]); else wp_medio_estado((uint32_t)a[0], a[1], a[2], a[3], a[4], a[5], a[6], d); break;   /* SOMA_1032_VIDEO */
     case W3C_ELEMS: { static char t[48 * 1024]; int n = wp_elementos(P, t, sizeof t); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_1023_ELEMENTOS */
     case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = a[2] > a[1] ? wp_texto_tramo(P, t, sizeof t, a[1], a[2]) : wp_texto(P, t, sizeof t, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
     case W3C_CONSOLA: { static char t[24 * 1024]; uint32_t h = 0; uint32_t n = wp_consola((uint32_t)a[0], t + 4, sizeof t - 4, &h); memcpy(t, &h, 4); reply(1, t, n + 4); break; }   /* SOMA_827 */

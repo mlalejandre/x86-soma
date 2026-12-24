@@ -121,6 +121,7 @@ static int medio_sondas(struct wpage *p)                                 /* las 
 static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const char *txt, const uint8_t *d, uint32_t dn, int64_t *o, int max)
 {
     struct wpage *p = (struct wpage *)ud; struct mse *M; struct mse_buf *B;
+    if (op == 30) return llena_pide(p, n, (int)a[0]);                      /* SOMA_1037 */
     if ((op < 9 || op > 19) && (!n || n->type != WN_ELEM || (n->tag != WT_VIDEO && n->tag != WT_AUDIO))) return 0;
     switch (op) {
     case 1: { char u[WN_URL_MAX]; abs_url(p, txt, u, sizeof u); return url_blocked(u) ? 0 : (int)medio_pon(p, n, 1, u, 0, a[0], a[1] != 0, (int)a[2], a[3] != 0); }
@@ -185,4 +186,5 @@ void wp_medio_estado(uint32_t gen, int est, int pos_ms, int dur_ms, int fl, int 
     wjs_medio_ev(p->js, n, 1, est, pos_ms, dur_ms, fl, ((int64_t)w << 32) | (uint32_t)h, err);
 }
 /* los mandos que pinta la ventana. que: 1 seguir o parar, 2 saltar a ms */
-void wp_medio_orden(uint32_t gen, int que, int ms) { if (gen == s_ma.gen && s_ma.tipo && s_ma.p->js) { s_ma.p->user_acted = 1; s_ma.p->t_gesto = now_ms(); wjs_medio_ev(s_ma.p->js, s_ma.n, 4, que, ms, 0, 0, 0, 0); } }
+void wp_medio_orden(uint32_t gen, int que, int ms) { if (que == 10) { if (gen == s_ma.gen && s_ma.tipo) { struct wpage *p = s_ma.p; if (p->doc->llena) wp_completa_fuera(p); else llena_pon(p, s_ma.n); } return; }      /* SOMA_1037: el boton de los mandos */
+    if (gen == s_ma.gen && s_ma.tipo && s_ma.p->js) { s_ma.p->user_acted = 1; s_ma.p->t_gesto = now_ms(); wjs_medio_ev(s_ma.p->js, s_ma.n, 4, que, ms, 0, 0, 0, 0); } }

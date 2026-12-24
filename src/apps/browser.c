@@ -1838,8 +1838,10 @@ static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww);
 static void ia_anima(void); static void ia_rueda(int n); static void ia_boton(const struct geo *g, int ny); static struct tfield *ia_campo(void); static void ia_raton(int mx, int my, int held);   /* SOMA_1026_PANEL */
 static int sug_fila(const struct geo *g, int mx, int my);
 
+static int s_full, s_f11;                                         /* SOMA_1037: la pagina ocupa la pantalla; lo ha pedido F11 */
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
 {
+    if (s_full) { memset(g, 0, sizeof *g); g->tab_y = g->nav_y = -4000; g->stat_y = 1 << 20; g->vx = wx; g->vy = wy; g->vw = ww + SB_W; g->vh = wh; g->ub_x = -4000; g->ub_w = 60; return; }      /* las barras, fuera de la pantalla */
     g->tab_y = wy + TB_H; g->nav_y = g->tab_y + TAB_H; g->vx = wx; g->vy = g->nav_y + NAV_H + 2;
     g->mb_y = 0; if (s_marc.n > 0) { g->mb_y = g->nav_y + NAV_H; g->vy += MB_H; }   /* SOMA_821_MARCADORES: con marcadores, su barra */
     g->vw = ww; g->stat_y = wy + wh - STAT_H; g->vh = g->stat_y - g->vy; if (g->vh < 32) g->vh = 32;
@@ -2472,12 +2474,12 @@ static void vid_pinta(struct wpage *p, const struct geo *g)
             fb_fill_rect((uint32_t)bx, (uint32_t)(cy - 2), (uint32_t)pw, 4, 0x00FF3B30);
             fb_fill_rounded_rect(bx + pw - 6, cy - 6, 12, 12, 6, 0x00FFFFFF);
         }
-        if (s_md_on) { fb_reset_clip(); return; }                       /* SOMA_1032: pantalla completa y cerrar son cosa de la pagina */
-        int gx = x + w - 52;                                            /* ver en grande: cuatro esquinas */
+        int gx = x + w - (s_md_on ? 28 : 52);                                            /* ver en grande: cuatro esquinas */
         fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy - 7), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy - 7), 2, 5, 0x00FFFFFF);
         fb_fill_rect((uint32_t)(gx + 2), (uint32_t)(cy - 7), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx + 5), (uint32_t)(cy - 7), 2, 5, 0x00FFFFFF);
         fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy + 5), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx - 7), (uint32_t)(cy + 2), 2, 5, 0x00FFFFFF);
         fb_fill_rect((uint32_t)(gx + 2), (uint32_t)(cy + 5), 5, 2, 0x00FFFFFF); fb_fill_rect((uint32_t)(gx + 5), (uint32_t)(cy + 2), 2, 5, 0x00FFFFFF);
+        if (s_md_on) { fb_reset_clip(); return; }                       /* SOMA_1032: cerrar es cosa de la pagina */
         int qx = x + w - 22;                                            /* cerrar */
         fb_line_aa((qx - 6) * 16, (cy - 6) * 16, (qx + 6) * 16, (cy + 6) * 16, 28, 0xFFFFFFFFu); fb_line_aa((qx - 6) * 16, (cy + 6) * 16, (qx + 6) * 16, (cy - 6) * 16, 28, 0xFFFFFFFFu);
     }
@@ -2493,6 +2495,7 @@ static int vid_clic(struct wpage *p, const struct geo *g, int mx, int my)
         struct vps_info vi; vid_info(&vi);
         char t[32]; vid_hora(t, vi.pos_ms); uint32_t l = wu_strlen(t); wu_copy(t + l, " / ", sizeof t - l); l = wu_strlen(t); vid_hora(t + l, vi.dur_ms);
         int tw = w >= 300 ? tx_w(t, (int)wu_strlen(t), 12, 0) : 0, bx = x + 48 + tw + 10, bw = (x + w - 72) - bx;
+        if (s_md_on && mx >= x + w - 46) { (void)md_cuenta(s_md.gen, VPS_PLAYING, 0, 10, 0); return 1; }      /* SOMA_1037: a pantalla completa, o de vuelta */
         if (!s_md_on && mx >= x + w - 34) { vid_para(); return 1; }
         if (!s_md_on && mx >= x + w - 66) { vid_grande(); return 1; }
         if (bw > 30 && mx >= bx - 6 && mx <= bx + bw + 6) { int r = mx - bx; if (r < 0) r = 0; if (r > bw) r = bw; vid_salta((uint32_t)(r * 1000 / bw)); return 1; }
@@ -2524,6 +2527,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     s152_drawn_key = browser152_key(ww, wh);
 
     fb_reset_clip();
+    int busy = 0; if (s_full) goto pagina;                                  /* SOMA_1037 */
     const uint32_t c_bg = s_priv ? 0x001B1530u : C_BG, c_panel = s_priv ? 0x00292044u : C_PANEL;   /* SOMA_831_PRIVADO: morado oscuro */
     fb_fill_rect(win_x, win_y, win_w, (uint32_t)(g.vy - wy), c_bg);
 
@@ -2562,7 +2566,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     /* navegacion */
     fb_fill_rect(win_x, (uint32_t)g.nav_y, win_w, NAV_H, c_panel);
     int nb = wx + 10, ny = g.nav_y + (NAV_H - NAVB) / 2;
-    int busy = s_job_busy || p->phase != WP_IDLE;
+    busy = s_job_busy || p->phase != WP_IDLE;
     int canb = wp_can_back(p), canf = wp_can_fwd(p);
     nav_button(0, nb, ny, canb); ico_back(nb + NAVB / 2, ny + NAVB / 2, canb ? 0xFFE2E8F0u : 0xFF475569u, 0);
     nav_button(1, nb + NAVSTEP, ny, canf); ico_back(nb + NAVSTEP + NAVB / 2, ny + NAVB / 2, canf ? 0xFFE2E8F0u : 0xFF475569u, 1);
@@ -2606,6 +2610,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     if (busy) { int pw = (g.vw * (p->progress < 5 ? 5 : p->progress > 100 ? 100 : p->progress)) / 100; fb_fill_rect((uint32_t)g.vx, (uint32_t)(g.vy - 2), (uint32_t)pw, 2, C_CYA); }
 
     /* contenido */
+pagina:
     if (wv_activo()) { wv_pinta(g.vx, g.vy, g.vw, g.vh); s_snap_ok = 0; goto tras_pagina; }   /* SOMA_289_VISOR: el visor ocupa la pagina */
     fb_set_clip(g.vx, g.vy, g.vw - SB_W, g.vh);
 #if SOMA_WEB_PERF_LOG
@@ -2673,7 +2678,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         }
     }
 #endif
-    draw_scrollbar(&g);
+    if (!s_full) draw_scrollbar(&g);
 tras_pagina:
 
     if (s_find_open) {
@@ -2704,6 +2709,7 @@ tras_pagina:
         button(ax + aw - 92, ay + 62, 80, 28, "Aceptar", C_GRN, 1);
     }
 
+    if (s_full) { pu_pinta(&g); cm_render(wx, wy, ww, wh); return; }        /* SOMA_1037 */
     /* linea de estado: enlace bajo el puntero, progreso de la carga o errores de red (los avisos de script no se muestran) */
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, STAT_H, C_BG);
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, 1, 0x00141926);
@@ -3242,6 +3248,30 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
 
 /* ------------------------------------------------------------ API publica (compatible con la anterior) */
 void browser_init(void) { ensure_init(); }
+/* SOMA_1037_COMPLETA: la mira el escritorio en cada vuelta: 1 = la pagina quiere la pantalla entera */
+static int completa_pagina(void)
+{
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_alive() ? web_r3_state() : 0; return st && st->completa; }
+#endif
+    return s_pg && wp_completa(s_pg);
+}
+int browser_completa_quiere(int delante)
+{
+    static int antes; int f11 = teclado_pulsada(0x57), dio = f11 && !antes; antes = f11;
+    if (!s_inited || !s_pg || !delante) { s_f11 = 0; return 0; }
+    if (dio) { if (s_f11 || completa_pagina()) browser_completa_sal(); else s_f11 = 1; }
+    return (s_f11 || completa_pagina()) && !ag_pide() && !savedlg_active() && !s_pk_open;      /* si SOMA pregunta algo o hay que elegir un archivo, la ventana */
+}
+void browser_completa_pon(int si) { s_full = si; s_snap_ok = 0; s_url_focus = s_find_open = 0; s_ia_foco = 0; s_cm_open = 0; s_last_render = web_now_ms(); }
+void browser_completa_sal(void)
+{
+    s_f11 = 0; if (!completa_pagina()) return;
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[8] = { 0, 0, 0, 0, 0, 0, 0, 9 }; (void)web_r3_send(W3C_MEDIO, a, 8, 0, 0); return; }
+#endif
+    wp_completa_fuera(s_pg);
+}
 void browser_close(void) { ag_parar(); if (s_inited && s_pg) q_push(J_SHUT, 0, 0, 0, 0); }   /* SOMA_527_MEMORIA: gui_minimizar.c al cerrar la ventana */
 void browser_load_url(const char *url)
 {

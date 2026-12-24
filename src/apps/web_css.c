@@ -3182,8 +3182,15 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     if (n->tag == WT_OL || n->tag == WT_UL) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) *lv = 0; }
     if (st->display == D_LIST_ITEM) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) (*lv)++; }
     wc_est_gen++; if (wd_attr(n, "inert")) st->inerte = 1;
-    if (n->f2 & (F2_POP | F2_MODAL)) {                                   /* SOMA_978: abierto encima de todo: ya no es inerte; y su ::backdrop */
-        st->inerte = 0; st->bd_col = n->f2 & F2_MODAL ? 0x1A000000u : 0;
+    if ((n->f3 & F3_LLENA) && n->tag != WT_HTML) {                        /* SOMA_1037: lo que la norma pone a :fullscreen, y gana a la pagina */
+        static const struct wlen CERO = { 0, 0, LK_VAL, 0, 0 }, TODO = { 0, 10000, LK_VAL, 0, 0 }; st->position = P_FIXED; st->floating = 0; if (st->display == D_INLINE || st->display == D_CONTENTS || st->display == D_NONE) st->display = D_BLOCK;
+        st->left = st->right = st->top = st->bottom = CERO; for (int i = 0; i < 4; i++) st->margin[i] = CERO;
+        st->width = st->height = TODO; st->min_w = st->min_h = CERO; st->max_w.kind = st->max_h.kind = LK_NONE; st->box_sizing = 1; st->ar_w = st->ar_h = 0; st->w_hay = st->h_hay = 1;
+        st->tf = 0; memset(st->tfi, 0, sizeof st->tfi); st->tf_hay = st->tf_cx = 0; st->tr_x.kind = st->tr_y.kind = LK_AUTO; if (n->tag == WT_VIDEO || n->tag == WT_IMG) st->obj_fit = 1; if (n->tag == WT_VIDEO) st->bg_color = 0xFF000000u;
+        if (n->tag == WT_IFRAME) for (int i = 0; i < 4; i++) { st->border_style[i] = 0; st->padding[i] = CERO; }
+    }
+    if (n->f2 & (F2_POP | F2_MODAL) || (n->f3 & F3_LLENA)) {                                   /* SOMA_978: abierto encima de todo: ya no es inerte; y su ::backdrop */
+        st->inerte = 0; st->bd_col = n->f3 & F3_LLENA ? 0xFF000000u : n->f2 & F2_MODAL ? 0x1A000000u : 0;
         if (nbd) {
             if (!c->phst) c->phst = (struct wstyle *)wa_alloc(&c->d->ar, sizeof *c->phst);
             struct wstyle *ph = c->phst;

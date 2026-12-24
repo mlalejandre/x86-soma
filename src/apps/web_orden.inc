@@ -3,7 +3,7 @@
  * padre sino cuando le toca en su contexto: los z-index negativos, lo que va en el flujo, los de cero en el orden del documento y los positivos.
  * Las cajas de una capa se sacan de la lista de su contexto; al recorrer el flujo se saltan (b->ci). El clic mira lo mismo al reves.
  * Encima de todo, en el orden en que se abrieron, los popover y los <dialog> modales (d->sup). */
-static int en_sup(const struct wdoc *d, const struct wnode *n) { if (n && (n->f2 & (F2_POP | F2_MODAL))) for (int i = 0; i < d->nsup; i++) if (d->sup[i] == n) return i + 1; return 0; }
+static int en_sup(const struct wdoc *d, const struct wnode *n) { if (n && ((n->f2 & (F2_POP | F2_MODAL)) || (n->f3 & F3_LLENA))) for (int i = 0; i < d->nsup; i++) if (d->sup[i] == n) return i + 1; return 0; }
 static int es_contexto(const struct wbox *b)
 {
     const struct wstyle *s = b->st; if (s->position == P_FIXED || s->position == P_STICKY || s->opacity < 255 || s->capa || s->tf_hay || s->aisla) return 1;

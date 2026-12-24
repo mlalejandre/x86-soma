@@ -96,7 +96,7 @@ int wd_por_reciclar(const struct wdoc *d) { if (YA) return d->tira[0].n || d->ti
 void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud)
 {
     if (++d->vuelta == 0) d->vuelta = 1;
-    wd_protege(d, d->focus); wd_protege(d, d->sel_an); wd_protege(d, d->sel_bn); wd_protege(d, d->sel_sn); wd_protege(d, d->sel_en); wd_protege(d, d->rsel.n[0]); wd_protege(d, d->rsel.n[1]);
+    wd_protege(d, d->focus); wd_protege(d, d->llena); wd_protege(d, d->sel_an); wd_protege(d, d->sel_bn); wd_protege(d, d->sel_sn); wd_protege(d, d->sel_en); wd_protege(d, d->rsel.n[0]); wd_protege(d, d->rsel.n[1]);
     for (int i = 0; i < d->nsup; i++) wd_protege(d, d->sup[i]);
     for (int i = 0; i < d->nrodo; i++) wd_protege(d, d->rodo[i]);
     for (const struct waviso *a = d->avisos; a; a = a->next) wd_protege(d, a->n);

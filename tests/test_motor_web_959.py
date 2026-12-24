@@ -204,6 +204,9 @@ if not arg or arg[0] in "1036":                             # SOMA_1036_RECOLOCA
     for s in (3, 41, 123, 777):
         r = subprocess.run([str(MOTOR), B + "1036_recoloca.html?s=%d&n=160" % s, "-q", "-f", "hecho", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, BANCO_REPINTA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"REPINTA (\d+) veces sin recolocar y (\d+) solo un trozo, (\d+) mal", r); di("BIEN" in r and v and int(v[2]) > 60 and v[3] == "0", "recolocar solo un trozo, semilla %d" % s, r[-900:])
+if not arg or arg[0] in "1037":                             # SOMA_1037_COMPLETA: requestFullscreen con un clic, tambien dentro de un marco
+    r = motor("1037/completa.html", "-q", "-t", "400", "-c", "60 50", "-f", "window.UNO", "-c", "20 135", "-f", "window.DOS", "-e", "fin()")
+    di("MAL" not in r and r.count("bien ") == 17 and "aviso v v\nbien ocupa" in r and "aviso f nada" in r, "pantalla completa", r)
 if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)

@@ -586,6 +586,7 @@ int pres_cambiada(void); const char *pres_ruta(void); int pres_guarda(const char
 #include "gui_ayuda.c"           /* SOMA_294_AYUDA: la ayuda rapida (SOMA_490_HZ_SIN_CONSEJOS: sin consejos al iniciar) */
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
+#include "gui_web_completa.c"    /* SOMA_1037_COMPLETA: el navegador a pantalla completa */
 #include "gui_md_completa.c"     /* SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa */
 #include "gui_reposo.c"          /* SOMA_584_REPOSO: reposo con la pantalla apagada */
 #include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
@@ -1466,6 +1467,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         } }
         if (!gui_bloqueo_activo && md_app_completa_pedida()) {   /* SOMA_931_CONSOLAS_COMPLETA */
             her_md_completa(cur_w, cur_h);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
+        if (!gui_bloqueo_activo && browser_completa_quiere(current_app == APP_WEB_BROWSER && her_num_windows > 0)) {   /* SOMA_1037_COMPLETA */
+            her_web_completa(cur_w, cur_h);
             HER_SYNC_WIN(); her_refresh_all();
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();

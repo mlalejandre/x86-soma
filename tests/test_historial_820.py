@@ -46,7 +46,7 @@ ck("if (s_url_comp) { url_sin_comp(); sug_recalcula(0); return; }" in c, "borrar
 ck("url_key0(k, u, un); sug_recalcula(1);" in c, "escribir sugiere y completa")
 ck("s_url_comp = 0; url_key0" in c, "moverse acepta lo completado")
 ck("MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);" in br, "la lista y lo completado entran en la huella del dibujo")
-ck("sug_render(&gs);" in br and br.find("sug_render(&gs);") < br.find("cm_render(wx, wy, ww, wh);"), "la lista se pinta encima de la pagina")
+ck("sug_render(&gs);" in br and br.find("sug_render(&gs);") < br.rfind("cm_render(wx, wy, ww, wh);"), "la lista se pinta encima de la pagina")
 ck("int f = sug_fila(&g, mx, my);" in br, "clic y resalte con el raton")
 ck("s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra();" in br, "un clic fuera de la barra la cierra")
 ck("(k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()" in br, "Ctrl+H")

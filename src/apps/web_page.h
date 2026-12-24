@@ -65,6 +65,7 @@ struct wpage {
     int defer_ph347;                              /* SOMA_347_NAVEGADOR_DEFER: 1 = ya se analizo el documento: tocan los scripts diferidos */
     struct wnode *jsimg[64]; int njsimg;          /* SOMA_346_NAVEGADOR_RENDER: <img> cuyo src cambio el JS (se les dispara load/error) */
     int img_ev_done; uint32_t img_ev_gen; uint64_t img_ev_t;   /* SOMA_346: cuando se repasaron por ultima vez las <img> del documento */
+    struct wnode *llena_de; uint64_t llena_t; int llena_avisa, llena_vw, llena_vh;      /* SOMA_1037: pantalla completa (web_completa.inc) */
     uint32_t med_gen;                             /* SOMA_1032: cuando se buscaron <video> y <audio> nuevos */
     uint32_t link_ev_gen; int link_ev_pend; uint64_t link_ev_t;  /* SOMA_858: y los <link rel=stylesheet> (su load) */
     struct wnode *dynq[64]; int dynq_h, dynq_n;   /* SOMA_152C: <script src> insertados por JS, pendientes (async) */
@@ -154,6 +155,7 @@ struct wpage *wp_bajo(struct wpage *p, int *x, int *y); struct wpage *wp_foco(st
 int  wp_medio(struct wpage *vista, struct wp_medio_st *o);                     /* 1 = hay algo sonando */
 void wp_medio_estado(uint32_t gen, int est, int pos_ms, int dur_ms, int fl, int w, int h, const char *err);
 void wp_medio_orden(uint32_t gen, int que, int ms);
+int  wp_completa(struct wpage *p); void wp_completa_fuera(struct wpage *p);      /* SOMA_1037: hay algo a pantalla completa; quitarlo (Esc) */
 
 extern int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* lo pone quien tiene el reproductor (websvc.c, el banco) */
 #endif

@@ -120,11 +120,11 @@ static int pide_texto(const struct wnode *n)                            /* campo
     for (int i = 0; NO[i]; i++) if (es_tipo(n, NO[i])) return 0;
     return 1;
 }
-enum { PS_ACTIVE = 1, PS_TARGET = 2, PS_INVALID = 4, PS_VALID = 8, PS_VACIO = 16, PS_LEE = 32, PS_ESCRIBE = 64, PS_FUERA = 128, PS_DENTRO = 256, PS_MEDIAS = 512, PS_PIDE = 1024, PS_OPCIONAL = 2048, PS_FOCO_D = 4096, PS_FOCO_V = 8192, PS_UINV = 16384, PS_UVAL = 32768, PS_DEFECTO = 65536, PS_POP = 131072, PS_MODAL = 262144, PS_ABIERTO = 524288 };
+enum { PS_ACTIVE = 1, PS_TARGET = 2, PS_INVALID = 4, PS_VALID = 8, PS_VACIO = 16, PS_LEE = 32, PS_ESCRIBE = 64, PS_FUERA = 128, PS_DENTRO = 256, PS_MEDIAS = 512, PS_PIDE = 1024, PS_OPCIONAL = 2048, PS_FOCO_D = 4096, PS_FOCO_V = 8192, PS_UINV = 16384, PS_UVAL = 32768, PS_DEFECTO = 65536, PS_POP = 131072, PS_MODAL = 262144, PS_ABIERTO = 524288, PS_LLENA = 1048576 };
 static int pseudo_estado(const char *nm)
 {
     static const struct { const char *n; int b; } T[] = { { "active", PS_ACTIVE }, { "target", PS_TARGET }, { "invalid", PS_INVALID }, { "valid", PS_VALID }, { "placeholder-shown", PS_VACIO }, { "read-only", PS_LEE }, { "read-write", PS_ESCRIBE }, { "out-of-range", PS_FUERA },
-        { "in-range", PS_DENTRO }, { "indeterminate", PS_MEDIAS }, { "required", PS_PIDE }, { "optional", PS_OPCIONAL }, { "focus-within", PS_FOCO_D }, { "focus-visible", PS_FOCO_V }, { "user-invalid", PS_UINV }, { "user-valid", PS_UVAL }, { "default", PS_DEFECTO }, { "popover-open", PS_POP }, { "modal", PS_MODAL }, { "open", PS_ABIERTO }, { 0, 0 } };
+        { "in-range", PS_DENTRO }, { "indeterminate", PS_MEDIAS }, { "required", PS_PIDE }, { "optional", PS_OPCIONAL }, { "focus-within", PS_FOCO_D }, { "focus-visible", PS_FOCO_V }, { "user-invalid", PS_UINV }, { "user-valid", PS_UVAL }, { "default", PS_DEFECTO }, { "popover-open", PS_POP }, { "modal", PS_MODAL }, { "fullscreen", PS_LLENA }, { "-webkit-full-screen", PS_LLENA }, { "open", PS_ABIERTO }, { 0, 0 } };
     for (int i = 0; T[i].n; i++) if (wu_streq(T[i].n, nm)) return T[i].b;
     return 0;
 }
@@ -148,6 +148,7 @@ static int ps_cumple(uint32_t e, struct wnode *n)
     if ((e & PS_DEFECTO) && !(wd_attr(n, "checked") || (n->tag == WT_OPTION && wd_attr(n, "selected")) || es_tipo(n, "submit"))) return 0;
     if ((e & PS_POP) && !(n->f2 & F2_POP)) return 0;
     if ((e & PS_MODAL) && !(n->f2 & F2_MODAL)) return 0;
+    if ((e & PS_LLENA) && !(n->f3 & F3_LLENA)) return 0;
     if ((e & PS_ABIERTO) && !((n->tag == WT_DETAILS || n->tag == WT_DIALOG) && wd_attr(n, "open"))) return 0;
     if (e & (PS_INVALID | PS_VALID | PS_UINV | PS_UVAL | PS_FUERA | PS_DENTRO)) {
         int v = 0, cand = wf_candidato(n);

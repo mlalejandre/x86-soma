@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1037_COMPLETA -->
+### Pantalla completa en el navegador (1037)
+- El botón de pantalla completa de los reproductores web funciona: `requestFullscreen`, sus avisos, `:fullscreen` y `::backdrop`, también dentro de un marco que lo permita.
+- Los mandos de SOMA en un vídeo tienen botón de pantalla completa.
+- F11 pone la página entera, sin pestañas ni barras. Esc o F11 vuelven.
+- El puntero se esconde a los 3 segundos de estar quieto.
+- Detalle: `docs/PARCHE_1037_COMPLETA.md`.
+
 <!-- SOMA_1036_RECOLOCA -->
 ### Un cambio en una web larga ya no recoloca la página entera (1036)
 - Al abrir un menú, desplegar un apartado o escribir en una lista solo se rehace el camino hasta lo que ha cambiado; el resto de las cajas se aprovecha (`web_recoloca.inc`). En marca.com, de 13–16 ms a 2,5; en rtve.es, de 22–27 a 6–8.

@@ -3357,6 +3357,7 @@ static void flush_nav(struct wpage *p)
 enum { RAT_MUEVE = 0, RAT_PULSA, RAT_SUELTA, RAT_RUEDA, RAT_FUERA, RAT_MENU };
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics); static void set_focus(struct wpage *p, struct wnode *n); static int wp_tick0(struct wpage *p, uint64_t now);
 #include "web_marcos.inc"   /* SOMA_991_MARCOS */
+#include "web_completa.inc"   /* SOMA_1037_COMPLETA */
 #include "web_medios.inc"   /* SOMA_1032_VIDEO */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
@@ -4000,7 +4001,7 @@ static int cuadro(struct wpage *p, uint64_t now)
 /* SOMA_980_MEMORIA: los nodos que la pagina tiene apuntados */
 static void mem_protege(void *ud)
 {
-    struct wpage *p = (struct wpage *)ud; struct wnode *const N[] = { p->focus, p->hover, p->destino, p->activo, p->rango, p->dd_sel, p->script_wait, p->fdrag, p->rat_en, p->rat_bajo, p->rat_cap, p->bar_n, p->pide_archivo, p->lay ? p->lay->hover : 0, p->lay ? p->lay->focus : 0, p->lay ? p->lay->fecha_n : 0 };
+    struct wpage *p = (struct wpage *)ud; struct wnode *const N[] = { p->focus, p->llena_de, p->hover, p->destino, p->activo, p->rango, p->dd_sel, p->script_wait, p->fdrag, p->rat_en, p->rat_bajo, p->rat_cap, p->bar_n, p->pide_archivo, p->lay ? p->lay->hover : 0, p->lay ? p->lay->focus : 0, p->lay ? p->lay->fecha_n : 0 };
     for (unsigned i = 0; i < sizeof N / sizeof *N; i++) wd_protege(p->doc, N[i]);
     for (int i = 0; i < 64; i++) { if (i < p->njsimg) wd_protege(p->doc, p->jsimg[i]); if (i < p->dynq_n) wd_protege(p->doc, p->dynq[(p->dynq_h + i) & 63]); }   /* SOMA_1004: los que ya se han sacado de la cola pueden estar liberados */
     for (int i = 0; i < p->nanev; i++) wd_protege(p->doc, p->anev[i].n);   /* SOMA_1004: avisos de animacion por dar (weather.com) */
@@ -4051,6 +4052,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     }
     if (p->msj && pag_reparte(p)) { next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_984 */
     { int e = red_pump(p, scripting); p->red_viva = e >= 0; if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
+    if (!p->in_script && !scripting) { int e = llena_paso(p); if (p->dead) return 1; if (e >= 0 && e < next) next = e; }      /* SOMA_1037 */
     if (p->js && p->doc && !p->in_script && !scripting) { medio_nuevos(p); if (p->dead) return 1; int e = medio_sondas(p); if (e >= 0 && e < next) next = e; if (p->dead) return 1; }   /* SOMA_1032_VIDEO */
     if (p->js && p->doc && !p->in_script) { int e = medio_bombea(p); if (e >= 0 && e < next) next = e; }
     if (!scripting && p->js && !p->in_script && p->doc) {

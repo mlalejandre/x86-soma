@@ -36,6 +36,7 @@ enum wtag {
 #define WNF_IMGEV    0x400  /* SOMA_346: ya se le disparo load/error a esta <img> con su src actual */  /* SOMA_188: ::before/::after sintetico (fuera de la lista de hijos; invisible para el DOM de JS) */
 
 /* SOMA_972: mas estado de un elemento (f2) */
+#define F3_LLENA 1
 #define LM_YO 1
 #define LM_SUB 2
 #define LM_PASO 4
@@ -64,6 +65,7 @@ static inline uint32_t wd_atbit(const char *n) { uint32_t a = (uint8_t)n[0], b =
 struct wnode {
     uint8_t  type, tag;
     uint16_t flags, f2;
+    uint8_t  f3;                   /* SOMA_1037: F3_LLENA: ocupa la pantalla entera (requestFullscreen) */
     uint8_t  lm;                   /* SOMA_1036: LM_*: que hay que rehacer de su maquetacion (web_recoloca.inc) */
     struct wnode *parent, *first, *last, *next, *prev;
     const char *name;              /* elemento: nombre en minusculas; texto/comentario: datos */
@@ -129,6 +131,7 @@ struct wdoc {
     int sel_on, sel_gran; uint32_t sel_gen;
     struct wrango rsel; uint8_t rsel_hay, rsel_atras, rsel_lista;   /* SOMA_969: la seleccion para el script; atras: el foco es el principio */
     struct waviso { struct waviso *next; struct wnode *n; char *txt; } *avisos;   /* SOMA_972: lo de setCustomValidity */
+    struct wnode *llena;                   /* SOMA_1037: el elemento a pantalla completa, o 0 */
     struct wnode *sup[16]; int nsup;       /* SOMA_978: popover y <dialog> modales abiertos, en el orden en que se abrieron */
     struct wnode *rodo[16]; int nrodo;   /* SOMA_962_VISTA: cajas que se han desplazado y a las que hay que avisar con "scroll" */
 };
