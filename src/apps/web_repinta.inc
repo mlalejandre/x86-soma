@@ -27,6 +27,7 @@ static int rp_gx(const struct wgx *a, const struct wgx *b)
 static int rp_nivel(struct wcss *c, struct wnode *n, const struct wstyle *a, struct wstyle *b)
 {
     if (!memcmp(a, b, sizeof *a)) return NIV_NADA;
+    if (a->display == D_NONE && b->display == D_NONE) return NIV_NADA;      /* SOMA_1036: ni estaba ni esta */
     static struct wstyle x; x = *b;
 #define I(f) x.f = a->f
 #define IV(f) memcpy(x.f, a->f, sizeof x.f)
@@ -52,5 +53,8 @@ static int rp_nivel(struct wcss *c, struct wnode *n, const struct wstyle *a, str
     }
 #undef I
 #undef IV
-    return memcmp(a, &x, sizeof x) ? NIV_MUEVE : NIV_PINTA;
+    if (memcmp(a, &x, sizeof x)) return NIV_MUEVE;
+    /* SOMA_1036: en columnas, por donde se puede partir una caja depende de si tiene fondo, sombra, transformacion... */
+    if (c->usa_cols && b->display != D_INLINE) for (const struct wnode *p = n->parent; p; p = p->parent) if (p->st && (p->st->col_n > 1 || p->st->col_w > 0)) return NIV_MUEVE;
+    return NIV_PINTA;
 }

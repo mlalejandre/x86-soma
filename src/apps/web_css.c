@@ -459,6 +459,7 @@ struct wcss {
     struct wmq *mq; int nmq, capmq, ini;
     int cnt_fijo;          /* SOMA_1034: nadie ha entrado ni salido: los contadores valen lo mismo, y no hay que recorrer la pagina para saberlo */
     int movido;            /* y se ha transformado algo */
+    uint8_t corta, usa_cols;         /* SOMA_1036; hay algo en columnas */
     int nivel, seudo;      /* SOMA_1034_REPINTA: lo que ha dado de si la ultima pasada (NIV_*); un ::before o ::after ha cambiado de texto */
     struct wincr *inc; struct wsec { const struct wnode *raiz; uint16_t id; uint8_t tarde; } *sec0, *sec1; int nsec0, nsec1, inc_nr, inc_nmq, npreg; uint32_t inc_ot; uint8_t inc_quita, inc_listo, inc_todo, inc_si, usa_cnt, indice, cnt_ve, usa_li; uint32_t inc_firma, inc_reglas, amb_firma;   /* SOMA_994 */
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
@@ -3252,6 +3253,8 @@ struct wnode *wc_padre(const struct wnode *n)
     return n->parent;
 }
 int wc_nivel(const struct wcss *c) { return c->nivel; }
+int wc_corta(const struct wcss *c) { return c->corta; }      /* SOMA_1036: 1 = la ultima pasada solo ha rehecho lo marcado: wc_mueve ha dicho todo lo que mueve */
+void (*wc_mueve)(struct wnode *n);
 int wc_movido(const struct wcss *c) { return c->movido; }      /* SOMA_1034 */
 void wc_vista(struct wcss *c, int vw, int vh) { if (c) { c->vw = vw; c->vh = vh; } }
 int g_inc_no; uint32_t g_inc_n, g_inc_pasadas[2], g_inc_porque[16];                         /* SOMA_994: para comprobar y medir */
@@ -3270,7 +3273,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
     else if (!c->inc || rg != c->inc_reglas) { inc_prepara(c); c->inc_reglas = rg; }
     if (!inc) c->inc_nmq = c->nmq;
 otra:
-    c->nivel = inc ? NIV_NADA : NIV_MUEVE; c->seudo = c->movido = 0; c->cnt_fijo = inc && !c->d->muta;
+    c->corta = (uint8_t)inc; c->nivel = inc ? NIV_NADA : NIV_MUEVE; c->seudo = c->movido = 0; c->cnt_fijo = inc && !c->d->muta;
     c->root_px = inc ? root_px : 0;   /* SOMA_346: se fija al calcular <html> */
     vcache_clear152(); cbloom_new_gen152(); s_preg = c->preg;
     if (!c->indice || fr != c->inc_firma || rg0 != rg) { build_index(c); c->indice = 1; }   /* SOMA_994: con las mismas reglas, el mismo indice */
@@ -3292,16 +3295,17 @@ otra:
             const struct wstyle *par = (pn && pn->st) ? pn->st : root;
             if (c->abl) abl_enter351(c, n);
             static struct wstyle antes, seu[2]; int habia = inc && n->st != 0, hs[2] = { 0, 0 }; if (habia) antes = *n->st;
-            if (habia && c->nivel < NIV_MUEVE) for (int k = 0; k < 2; k++) if (antes.pse[k] && antes.pse[k]->st) { seu[k] = *antes.pse[k]->st; hs[k] = 1; }
+            if (habia) for (int k = 0; k < 2; k++) if (antes.pse[k] && antes.pse[k]->st) { seu[k] = *antes.pse[k]->st; hs[k] = 1; }
             int sub = n->f2 & F2_E_SUB; n->f2 &= (uint16_t)~(F2_E_YO | F2_E_SUB);
-            c->cnt_ve = 0; compute_node(c, n, par, tmpd); g_inc_n++; n->st->cnt = c->cnt_ve;
+            c->cnt_ve = 0; c->seudo = 0; compute_node(c, n, par, tmpd); g_inc_n++; n->st->cnt = c->cnt_ve; if (n->st->col_n > 1 || n->st->col_w > 0) c->usa_cols = 1;
             if (inc && !(c->cnt_fijo && habia && antes.cnt == c->cnt_ve && antes.display == n->st->display) && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM && !(habia && antes.display == D_LIST_ITEM && !c->d->muta)))) {      /* SOMA_1034: un <li> que ya contaba y sigue en su sitio no cambia la cuenta de nadie */ inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
             if (c->abl) abl_push351(c, n);
-            if (inc && c->nivel < NIV_MUEVE) {                            /* SOMA_1034 */
+            if (inc) {                                                    /* SOMA_1034; SOMA_1036: de todos, y los que mueven quedan marcados */
                 int v = habia ? rp_nivel(c, n, &antes, n->st) : NIV_MUEVE;
                 for (int k = 0; k < 2 && v < NIV_MUEVE; k++) { struct wnode *q = n->st->pse[k]; if (!q || !q->st) continue; int u = hs[k] ? rp_nivel(c, q, &seu[k], q->st) : q->st->display == D_NONE ? NIV_NADA : NIV_MUEVE; if (u > v) v = u; if (u == NIV_PINTA && wc_retoca) wc_retoca(q, &seu[k], q->st); }
                 if (c->seudo) v = NIV_MUEVE;
                 if (v == NIV_PINTA && wc_retoca && memcmp(&antes, n->st, sizeof antes)) wc_retoca(n, &antes, n->st);
+                if (v == NIV_MUEVE && wc_mueve) wc_mueve(n);
                 if (v > c->nivel) c->nivel = v;
             }
             if (inc) {

@@ -87,18 +87,18 @@ static void repl_alto(struct wlay *L, struct wbox *c, int cw, int cbh)  /* un el
 /* alto (borde a borde) de c con c->w ya puesto y sin alto impuesto */
 static int mide(struct wlay *L, struct wbox *c, int cw, int cbh)
 {
-    if (c->kind == BK_REPL) { repl_alto(L, c, cw, cbh); return c->h; }
+    if (c->kind == BK_REPL) { repl_alto(L, c, cw, cbh); desplaza(c); return c->h; }
     int fijo = alto_css(c, cbh), mn, mx; lim_v(c, cbh, &mn, &mx); if (fijo < 0) fijo = alto_prop(c, c->w - relh(c));
     if (c->mw == c->w && c->mcb == cbh) { c->h = c->mh; c->baseline = c->mbase; return c->h; }
     c->cbh = cbh; c->def_h = fijo >= 0 ? wclamp(fijo, mn, mx) : -1; lay_bfc(L, c);
-    c->mw = c->lw = c->w; c->mcb = cbh; c->mh = c->h; c->mbase = c->baseline; c->ldh = c->def_h; return c->h;
+    c->mw = c->lw = c->w; c->mcb = cbh; c->mh = c->h; c->mbase = c->lbase = c->baseline; c->ldh = c->def_h; return c->h;
 }
 static void coloca2(struct wlay *L, struct wbox *c, int h, int cbh)
 {
     int d = wmax(0, h - relv(c)); if (c->kind == BK_REPL) { c->cont_h = d; c->h = h; return; }
-    if (c->lw == c->w && (c->ldh == d || (c->ldh < 0 && c->h == h && !depende_alto(c, 0)))) { c->h = h; c->cont_h = d; return; }
-    if (c->lw == c->w && !depende_alto(c, 0) && c->mw == c->w) { c->h = h; c->cont_h = d; c->ldh = d; for (struct wbox *a = c->abs_chain; a; a = a->abs_next) lay_abs(L, c, a); return; }   /* solo crece o mengua */
-    c->cbh = cbh; c->def_h = d; lay_bfc(L, c); c->lw = c->w; c->ldh = d; c->h = h; c->cont_h = d;
+    if (c->lw == c->w && (c->ldh == d || (c->ldh < 0 && c->h == h && !depende_alto(c, 0)))) { c->h = h; c->cont_h = d; c->baseline = c->lbase; return; }      /* SOMA_1036: lbase: la de como esta colocado; la de mide() puede ser de otro alto */
+    if (c->lw == c->w && !depende_alto(c, 0) && c->mw == c->w) { c->h = h; c->cont_h = d; c->ldh = d; if (c->abs_chain) c->memo.ok = 0; for (struct wbox *a = c->abs_chain; a; a = a->abs_next) lay_abs(L, c, a); return; }   /* solo crece o mengua */
+    c->cbh = cbh; c->def_h = d; lay_bfc(L, c); c->lw = c->w; c->ldh = d; c->h = h; c->cont_h = d; c->lbase = c->baseline;
 }
 static void coloca(struct wlay *L, struct wbox *c, int h, int cbh) { coloca2(L, c, h, cbh); desplaza(c); }   /* el alto definitivo (borde a borde) */
 static void reparte(int jc, int libre, int n, int *off, int *extra)    /* justify-content / align-content */
@@ -177,7 +177,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             int i1 = i0; int64_t suma = 0; while (i1 < n) { int m = it[i1].hyp + it[i1].ex + (i1 > i0 ? hueco : 0); if (s->flex_wrap && nl < 127 && i1 > i0 && suma + m > cw) break; suma += m; i1++; }
             flex_reparte(it + i0, i1 - i0, cw - hueco * (i1 - i0 - 1)); int asc = 0, desc = 0, alto = 0;
             for (int i = i0; i < i1; i++) {
-                struct wbox *c = it[i].b; c->w = it[i].main + relh(c); if (c->tab_sub != TS_CELL) { c->flags |= BF_BFC; }
+                struct wbox *c = it[i].b; c->w = it[i].main + relh(c); if (c->tab_sub != TS_CELL) { pon_bfc(c); }
                 int h = mide(L, c, cw, cbh); it[i].cross = h + c->mt + c->mb;
                 if (alinea(s, c) == AI_BASELINE && !(c->mauto & 12)) { int bl = c->mt + (c->baseline >= 0 ? c->baseline : h); if (bl > asc) asc = bl; if (it[i].cross - bl > desc) desc = it[i].cross - bl; } else if (it[i].cross > alto) alto = it[i].cross;
             }
@@ -215,7 +215,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, cw, 0) - (cs->box_sizing ? relh(c) : 0));
             else if (cs && cs->width.kind == LK_MINC) w = c->imin; else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
             else if (al == AI_STRETCH && !(c->mauto & 3) && !(cs && cs->width.kind == LK_FIT)) w = hueco_w; else w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hueco_w), c->imax);
-            c->w = wclamp(w, mn, mx) + relh(c); c->flags |= BF_BFC;
+            c->w = wclamp(w, mn, mx) + relh(c); pon_bfc(c);
             int nat = -1, esp = altof, q = cs && cs->box_sizing ? relv(c) : 0; if (esp < 0 && c->kind != BK_REPL) esp = alto_prop(c, c->w - relh(c));
             int bas = cs && cs->flex_basis.kind == LK_VAL && !(cbh < 0 && (cs->flex_basis.pct || !cs->flex_basis.px)) ? wmax(0, lenv(&cs->flex_basis, wmax(0, cbh), 0) - q) : -1;
             lim_v(c, cbh, &it[i].mn, &it[i].mx); int automin = !recorta(c) && !(cs && cs->min_h.kind == LK_VAL && (cs->min_h.px || cs->min_h.pct || cs->min_h_hay));
@@ -411,7 +411,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, an, 0) - (cs->box_sizing ? relh(c) : 0)); else if (cs && cs->width.kind == LK_MINC) w = c->imin;
         else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
         else if (js || (c->mauto & 3) || (cs && cs->width.kind == LK_FIT)) w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hw), c->imax); else w = hw;
-        c->w = wclamp(w, mn, mx) + relh(c); c->flags |= BF_BFC; int fuera = an - c->w - c->ml - c->mr;
+        c->w = wclamp(w, mn, mx) + relh(c); pon_bfc(c); int fuera = an - c->w - c->ml - c->mr;
         if ((c->mauto & 3) && fuera > 0) { if ((c->mauto & 3) == 3) c->ml += fuera / 2; else if (c->mauto & 1) c->ml += fuera; fuera = 0; }
         c->x = left + x0 + c->ml + (c->mauto & 3 ? 0 : js == 2 ? fuera : js == 3 ? fuera / 2 : 0);
         int h = mide(L, c, an, -1); R.it[q].a[0] = R.it[q].a[1] = R.it[q].z[0] = Q6(h + c->mt + c->mb); if ((recorta(c) || cruza_fr(R.fil, R.it[q].r0, R.it[q].rs, R.nf) || (cs && cs->min_h.kind == LK_VAL && cs->min_h_hay)) && c->kind != BK_REPL) { int m0, m1; lim_v(c, -1, &m0, &m1); R.it[q].a[0] = altof >= 0 ? R.it[q].a[1] : Q6(m0 + relv(c) + c->mt + c->mb); }

@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1036_RECOLOCA -->
+### Un cambio en una web larga ya no recoloca la página entera (1036)
+- Al abrir un menú, desplegar un apartado o escribir en una lista solo se rehace el camino hasta lo que ha cambiado; el resto de las cajas se aprovecha (`web_recoloca.inc`). En marca.com, de 13–16 ms a 2,5; en rtve.es, de 22–27 a 6–8.
+- Las animaciones de ancho, alto o márgenes también recolocan solo su trozo.
+- Una foto o un dibujo en mitad de una línea hace caso a `transform: translate`.
+- Lo de dentro de un elemento con `display: contents` y posición absoluta se ve (salía a 0x0), y también un bloque metido en más de nueve elementos de línea.
+- Un bloque con `align-content` junto a un flotante sale siempre del mismo ancho.
+- El banco: `BANCO_REPINTA=1` compara cada recolocado parcial con el entero, `BANCO_RECOLOCA=0` lo apaga.
+- Detalle: `docs/PARCHE_1036_RECOLOCA.md`.
+
 <!-- SOMA_1035_CONVERSA -->
 ### Hablar con SOMA en el navegador: la respuesta se ve mientras la escribe (1035)
 - El panel «Preguntar a SOMA» enseña la respuesta mientras el modelo la escribe, con los segundos que lleva pensando. Se puede parar con el botón o con Esc, y lo escrito se queda.

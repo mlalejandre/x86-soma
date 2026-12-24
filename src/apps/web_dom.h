@@ -36,6 +36,9 @@ enum wtag {
 #define WNF_IMGEV    0x400  /* SOMA_346: ya se le disparo load/error a esta <img> con su src actual */  /* SOMA_188: ::before/::after sintetico (fuera de la lista de hijos; invisible para el DOM de JS) */
 
 /* SOMA_972: mas estado de un elemento (f2) */
+#define LM_YO 1
+#define LM_SUB 2
+#define LM_PASO 4
 #define F2_ACTIVO    1      /* :active */
 #define F2_HOJA      32768  /* SOMA_1003: <style> con las reglas puestas por un script (insertRule): valen esas y no su texto */
 #define F2_FALLA     2      /* SOMA_1005: <link>: su hoja no ha llegado */
@@ -61,6 +64,7 @@ static inline uint32_t wd_atbit(const char *n) { uint32_t a = (uint8_t)n[0], b =
 struct wnode {
     uint8_t  type, tag;
     uint16_t flags, f2;
+    uint8_t  lm;                   /* SOMA_1036: LM_*: que hay que rehacer de su maquetacion (web_recoloca.inc) */
     struct wnode *parent, *first, *last, *next, *prev;
     const char *name;              /* elemento: nombre en minusculas; texto/comentario: datos */
     uint32_t tlen;                 /* longitud del texto */

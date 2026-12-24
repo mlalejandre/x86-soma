@@ -17,7 +17,9 @@ struct wii { uint8_t type; const struct wstyle *st; struct wnode *node; struct w
 struct wfrag { int32_t x, y, w; int16_t asc, dsc, rx, ry; uint8_t va; int16_t sh; const char *txt; uint16_t len; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
 struct wdeco { int32_t x0, y0, x1, y1; const struct wstyle *st; struct wnode *node; struct wnode *link; uint8_t first, last; };
 
+struct wmemo { int32_t w, dh, cbh, p[4], b[4], h, ch, sch, base, mbe, ley; uint8_t bfc, bfcp, ta, ok; };      /* SOMA_1036: con que medidas se coloco lo de dentro y que salio */
 struct wbox {
+    struct wbox *fin; struct wmemo memo; int32_t desp; uint32_t huella, pas; uint8_t esc, bfcp;      /* SOMA_1036 (web_recoloca.inc): la ultima caja de dentro en sigb; lo que se ha bajado su contenido despues; una foto: con que se midio; lleva dentro algo colocado respecto a otra de fuera */
     struct wnode *node; const struct wstyle *st;
     struct wbox *parent, *first, *last, *next;
     uint8_t kind, ctl, flags, tab_sub;
@@ -37,7 +39,7 @@ struct wbox {
     int32_t ley;                         /* SOMA_989: <fieldset>: lo que baja su borde por el <legend> */
     int32_t scw;                         /* SOMA_988: hasta donde llega lo de dentro, a lo ancho (sin el borde) */
     int32_t zi, def_h, cbh;
-    int32_t mw, mcb, mh, mbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
+    int32_t mw, mcb, mh, mbase, lbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */
     struct wbox *abs_chain;              /* lista de absolutos de este bloque contenedor */
     struct wbox *sigb; int32_t ci, lo, ln;   /* SOMA_978 (web_orden.inc): todas las cajas, en el orden del documento; es una capa (1 + cual); las capas de su contexto en L->ord */
@@ -56,6 +58,7 @@ struct wlay {
     int painting;                 /* SOMA_188: dentro de wl_paint */
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
     uint8_t hecha;      /* SOMA_1034: maquetada entera */
+    uint8_t inc; uint32_t ar_base, nreu, nmemo, pasada; int sinmemo;      /* SOMA_1036: recolocando; lo que ocupaba recien hecha; cajas aprovechadas al construir y al colocar */
     int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4];      /* mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
    
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
@@ -77,6 +80,7 @@ struct wlay {
 
 struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud);
 void wl_free(struct wlay *L);
+int  wl_recoloca(struct wlay *L); void wl_marca(struct wnode *n, int todo);      /* SOMA_1036 */
 void wl_layout(struct wlay *L, int vw, int vh);
 /* pinta la pagina en el rectangulo de pantalla (sx,sy,sw,sh) con desplazamiento vertical scroll_y */
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y);

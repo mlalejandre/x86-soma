@@ -169,7 +169,7 @@ static int an_hereda(struct wpage *p, struct wnode *n, const struct wstyle *a, c
     return toco;
 }
 /* SOMA_1034: lo animado se escribe en el estilo que ya usa la maquetacion: al recalcularlo sale igual, y hay que recolocar aunque no se vea diferencia */
-static void pide_col(struct wpage *p, struct wnode *n, int sub) { p->recoloca = 1; pide_est(p, n, sub); }
+static void pide_col(struct wpage *p, struct wnode *n, int sub) { p->recoloca = 1; wl_marca(n, 0); pide_est(p, n, sub); }
 /* un cuadro. En ms, cuando volver; -1 si no se mueve nada */
 static int an_paso(struct wpage *p, uint64_t ahora)
 {
@@ -200,7 +200,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         uint64_t d = (wc_difiere(&V, st) | (g & wc_ag_clase(6))) & ~wc_ag_clase(5);   /* los textos se escriben en el mismo sitio: no se comparan */
         if (d & wc_ag_clase(4)) { if (n->tag == WT_SVG) svg = 1; m->toco |= (uint8_t)an_hereda(p, n, &V, st, d, 0, &svg); }
         if (m->toco && (fin & wc_ag_clase(1))) { m->toco = 0; pide_est(p, m->n, 1); }
-        if (d & wc_ag_clase(3)) pide_col(p, m->n, 0); else if (d & wc_ag_clase(0)) p->an_maq = 1;
+        if (d & wc_ag_clase(3)) pide_col(p, m->n, 0); else if (d & wc_ag_clase(0)) { p->an_maq = 1; wl_marca(m->n, 0); }
         else if (d) {
             if (d & wc_ag_clase(2)) wl_mueve(p->lay, n, &V, st);
             int x, y, w, h; if (!p->an_pinta && (!wl_node_rect(p->lay, n, &x, &y, &w, &h) || !w || !h || (d & wc_ag_clase(2)) || (y < p->sy + p->vh + 80 && y + h > p->sy - 80))) p->an_pinta = 1;

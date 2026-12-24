@@ -440,20 +440,30 @@ static void tiras(void)
     printf("TIRAS %d filas distintas de %d\n", malos, n); free(a); free(b);
 }
 /* SOMA_1034_REPINTA: BANCO_REPINTA=1: cada vez que un cambio de estilos se queda con la maquetacion que habia, se hace la entera y se compara: las cajas y lo pintado */
-extern void (*web_comprueba_lay)(struct wpage *p); void wp_recoloca_prueba(struct wpage *p); static int g_rp_n, g_rp_mal;
-static uint32_t *rp_pinta(struct wpage *p, int y) { uint32_t *b = malloc((size_t)p->vw * (size_t)p->vh * 4u); fb_target_begin(b, (uint32_t)p->vw, (uint32_t)p->vh); fb_fill_rect(0, 0, (uint32_t)p->vw, (uint32_t)p->vh, 0xFFFFFF); wl_paint(p->lay, 0, 0, p->vw, p->vh, p->sx, y); fb_target_end(); return b; }
+extern void (*web_comprueba_lay)(struct wpage *p); struct wlay *wp_otra_prueba(struct wpage *p); void wl_reclama(struct wlay *L); static int g_rp_n, g_rp_mal, g_rp_f;
+static uint32_t *rp_pinta(struct wpage *p, struct wlay *L, int y) { struct wlay *o = p->lay; p->lay = L; uint32_t *b = malloc((size_t)p->vw * (size_t)p->vh * 4u); fb_target_begin(b, (uint32_t)p->vw, (uint32_t)p->vh); fb_fill_rect(0, 0, (uint32_t)p->vw, (uint32_t)p->vh, 0xFFFFFF); wl_paint(L, 0, 0, p->vw, p->vh, p->sx, y); fb_target_end(); p->lay = o; return b; }
+static const char *rp_cl(const struct wnode *q) { const char *c = q && q->type == WN_ELEM ? wd_attr(q, "class") : 0; return c ? c : ""; }
+/* SOMA_1036: la que hay (con trozos de antes) frente a otra hecha entera al lado; la que hay se queda, para que los fallos se acumulen */
 static void rp_comprueba(struct wpage *p)
 {
     static int dentro; if (dentro || !p->lay) return;
-    dentro = 1; g_rp_n++; int n = 0, m = 0, dh = p->lay->doc_h, dw = p->lay->doc_w; struct rpc { int x, y, w, h, dx, dy; const struct wstyle *s; struct wnode *q; } *c = malloc(400000 * sizeof *c);
-    for (struct wbox *b = p->lay->todas; b && n < 400000; b = b->sigb) c[n++] = (struct rpc){ b->x, b->y, b->w, b->h, b->rdx, b->rdy, b->st, b->node };
-    int ys[3] = { p->sy, p->sy + p->vh, p->sy + 3 * p->vh }; uint32_t *A[3]; for (int i = 0; i < 3; i++) A[i] = rp_pinta(p, ys[i]);
-    wp_recoloca_prueba(p); int mal = 0;
-    for (struct wbox *b = p->lay->todas; b && m < 400000; b = b->sigb, m++) { if (m >= n) break; const struct rpc *o = &c[m]; if ((o->x != b->x || o->y != b->y || o->w != b->w || o->h != b->h || o->dx != b->rdx || o->dy != b->rdy) && mal++ < 2) printf("REPINTA caja %d <%s> %d,%d %dx%d (%d,%d) y tendria que ser %d,%d %dx%d (%d,%d)\n", m, o->q && o->q->name ? o->q->name : "?", o->x, o->y, o->w, o->h, o->dx, o->dy, b->x, b->y, b->w, b->h, b->rdx, b->rdy); }
-    if (m != n) { mal++; printf("REPINTA %d cajas y tendrian que ser %d\n", n, m); }
-    if (dh != p->lay->doc_h || dw != p->lay->doc_w) { mal++; printf("REPINTA el documento mide %dx%d y tendria que ser %dx%d\n", dw, dh, p->lay->doc_w, p->lay->doc_h); }
-    for (int i = 0; i < 3; i++) { uint32_t *B = rp_pinta(p, ys[i]); size_t k = 0, N = (size_t)p->vw * (size_t)p->vh; while (k < N && ((A[i][k] ^ B[k]) & 0xFFFFFF) == 0) k++; if (k < N) { struct wnode *q = wl_hit(p->lay, (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), 0, 0); const char *cl = q ? wd_attr(q, "class") : 0; mal++; printf("REPINTA el punto %d,%d es %06x y tendria que ser %06x, en <%s class=%.60s>\n", (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), A[i][k] & 0xFFFFFF, B[k] & 0xFFFFFF, q && q->name ? q->name : "?", cl ? cl : ""); } free(A[i]); free(B); }
-    g_rp_mal += mal != 0; free(c); dentro = 0;
+    dentro = 1; g_rp_n++; int mal = 0, m = 0; struct wlay *A = p->lay; int ys[3] = { p->sy, p->sy + p->vh, p->sy + 3 * p->vh }; uint32_t *F[3] = { 0, 0, 0 }; int fotos = !(g_rp_f++ % 7) || getenv("BANCO_REPINTA")[0] == '2';
+    for (int i = 0; i < 3 && fotos; i++) F[i] = rp_pinta(p, A, ys[i]);
+    struct wlay *N = wp_otra_prueba(p); if (!N) { dentro = 0; return; }
+    struct wbox *a = A->todas, *b = N->todas;
+    for (; a && b; a = a->sigb, b = b->sigb, m++) {
+        if (a->node != b->node || a->kind != b->kind || (a->flags ^ b->flags) & (BF_ANON | BF_FLOAT | BF_ABS | BF_FIXED)) { mal++; printf("RECOLOCA caja %d: es de <%s class=%.50s> y tendria que ser de <%s class=%.50s>\n", m, a->node && a->node->name ? a->node->name : "?", rp_cl(a->node), b->node && b->node->name ? b->node->name : "?", rp_cl(b->node)); break; }
+        int dif = a->x != b->x || a->y != b->y || a->w != b->w || a->h != b->h || a->rdx != b->rdx || a->rdy != b->rdy || a->nfrags != b->nfrags || a->ndecos != b->ndecos || a->sch != b->sch || a->scw != b->scw || a->baseline != b->baseline || a->ml != b->ml || a->mr != b->mr || a->list_n != b->list_n;
+        for (int i = 0; i < a->nfrags && !dif; i++) dif = a->frags[i].x != b->frags[i].x || a->frags[i].y != b->frags[i].y || a->frags[i].w != b->frags[i].w || a->frags[i].len != b->frags[i].len;
+        if (dif && mal++ < 3) printf("RECOLOCA caja %d <%s class=%.50s> tipo %d%s: %d,%d %dx%d (%d,%d) b%d s%d,%d m%d,%d f%d l%d; tendria que ser %d,%d %dx%d (%d,%d) b%d s%d,%d m%d,%d f%d l%d\n", m, a->node && a->node->name ? a->node->name : "?", rp_cl(a->node), a->kind, a->pas == A->pasada ? " nueva" : "", a->x, a->y, a->w, a->h, a->rdx, a->rdy, a->baseline, a->sch, a->scw, a->ml, a->mr, a->nfrags, a->list_n, b->x, b->y, b->w, b->h, b->rdx, b->rdy, b->baseline, b->sch, b->scw, b->ml, b->mr, b->nfrags, b->list_n);
+        if (dif && getenv("BANCO_REPINTA")[0] > '1' && mal < 40) { if (mal > 3) printf("RECOLOCA  caja %d <%s %.30s> %d,%d %dx%d; %d,%d %dx%d\n", m, a->node && a->node->name ? a->node->name : "?", rp_cl(a->node), a->x, a->y, a->w, a->h, b->x, b->y, b->w, b->h); if (mal < 5) for (struct wbox *q = a, *r = b; q && r; q = q->parent, r = r->parent) printf("RECOLOCA    en <%s class=%.30s> tipo %d fl%d%s %d,%d %dx%d st %d,%d mk%d esc%d cb=%s; %d,%d %dx%d st %d,%d fl%d\n", q->node && q->node->name ? q->node->name : "?", rp_cl(q->node), q->kind, q->flags, q->pas == A->pasada ? " nueva" : "", q->x, q->y, q->w, q->h, q->sx, q->sy, q->memo.ok, q->esc, q->abs_cb && q->abs_cb->node ? rp_cl(q->abs_cb->node) : "-", r->x, r->y, r->w, r->h, r->sx, r->sy, r->flags); }
+
+if (dif && mal < 4 && a->nfrags && b->nfrags) printf("RECOLOCA    texto \"%.*s\" (%d px) y \"%.*s\" (%d px)\n", (int)a->frags[0].len, a->frags[0].txt, a->frags[0].w, (int)b->frags[0].len, b->frags[0].txt, b->frags[0].w);
+    }
+    if (!mal && (a || b)) { mal++; printf("RECOLOCA %s cajas de las que tendria que haber (%d)\n", a ? "mas" : "menos", m); }
+    if (A->doc_w != N->doc_w || A->doc_h != N->doc_h) { mal++; printf("RECOLOCA el documento mide %dx%d y tendria que ser %dx%d\n", A->doc_w, A->doc_h, N->doc_w, N->doc_h); }
+    for (int i = 0; i < 3 && fotos; i++) { uint32_t *B = rp_pinta(p, N, ys[i]); size_t k = 0, T = (size_t)p->vw * (size_t)p->vh; while (k < T && ((F[i][k] ^ B[k]) & 0xFFFFFF) == 0) k++; if (k < T) { struct wnode *q = wl_hit(N, (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), 0, 0); mal++; printf("RECOLOCA el punto %d,%d es %06x y tendria que ser %06x, en <%s class=%.60s>\n", (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), F[i][k] & 0xFFFFFF, B[k] & 0xFFFFFF, q && q->name ? q->name : "?", rp_cl(q)); } free(F[i]); free(B); }
+    wl_free(N); wl_reclama(A); g_rp_mal += mal != 0; dentro = 0;
 }
 static void pinta_nada(void) { if (!P || !g_fb) return; fb_target_begin(g_fb, (uint32_t)g_fbw, (uint32_t)g_fbh); fb_set_clip(0, 0, g_fbw, g_fbh); wp_paint(P, 0, 0, g_fbw, g_fbh); fb_target_end(); }
 static void captura(const char *f, int w, int h)
@@ -589,7 +599,7 @@ static int real(int argc, char **argv)
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
     if (getenv("BANCO_FLUIDEZ")) fluidez();
-    if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar, %d mal\n", g_rp_n, g_rp_mal);
+    if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj; recogiendo %u ms, repartidas %u (distintas de en serie: %u), ayudantes llamados %u veces\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0), g_gc_ms, g_gc_repartidas, g_gc_distintas, s_wh_veces); }
@@ -627,6 +637,7 @@ int main(int argc, char **argv)
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
     wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
+    { extern int web_recoloca_no; const char *e = getenv("BANCO_RECOLOCA"); web_recoloca_no = e && *e == '0'; }      /* SOMA_1036: 0 = siempre entera, como antes */
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);

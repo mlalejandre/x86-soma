@@ -258,9 +258,10 @@ static void svg_fuera_haz(struct wbld *B, struct wbox *b, struct wnode *n, int p
     for (struct wnode *c = n->first; c; c = c->next) {
         if (c->type != WN_ELEM || !c->st || c->st->display == D_NONE || !c->st->en_svg) continue;
         if (!es_fuera(c)) { svg_fuera_haz(B, b, c, prof + 1); continue; }
+        if (B->L->inc) clear_boxes(c);                                   /* SOMA_1036: esto, siempre de nuevas */
         struct wbox *f = mkbox(B, c, c->st, BK_BLOCK); if (!f) return;
         f->flags |= BF_BFC | BF_ABS; f->parent = b; f->abs_cb = b; f->abs_next = b->abs_chain; b->abs_chain = f;
-        struct wbox *cb = B->cb, *cf = B->cbf; B->cb = B->cbf = f; build_content(B, f, c, 0); B->cb = cb; B->cbf = cf;
+        struct wbox *cb = B->cb, *cf = B->cbf; B->cb = B->cbf = f; B->todo++; build_content(B, f, c, 0); B->todo--; B->cb = cb; B->cbf = cf;
     }
 }
 static void svg_fuera_pon(struct wlay *L)                               /* al final: ya se sabe lo que mide cada <svg> */
