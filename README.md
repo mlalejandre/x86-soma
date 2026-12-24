@@ -958,6 +958,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Las webs saben de verdad qué opción de un formulario está marcada; los encargos típicos se prueban enteros. <!-- SOMA_1094_ENCARGOS -->
 - El navegador autónomo da su respuesta entera, con renglones y viñetas. <!-- SOMA_1095_RESPUESTA -->
 - El navegador autónomo maneja los deslizadores, contadores y desplegables hechos a mano por cada web. <!-- SOMA_1096_CONTROLES -->
+- El navegador autónomo reconoce tarjetas, cuentas y claves por su rótulo y por su número, y no las escribe. <!-- SOMA_1097_SEGURO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -47,12 +47,20 @@ static int el_campo_riesgo(const struct wnode *n)
     return r;
 }
 static const struct wnode *el_form_de(const struct wnode *n) { for (n = n->parent; n; n = n->parent) if (n->type == WN_ELEM && n->tag == WT_FORM) return n; return 0; }
+/* SOMA_1097_SEGURO: lo que pone en el rotulo, aunque por dentro se llame de otra forma. Aqui para que cuente en todo el formulario, tambien lo que no se ve */
+static void el_nombre(const struct el_ctx *c, struct wb *o, const struct wnode *n, int tipo);
+static int el_rotulo_riesgo(const struct el_ctx *c, const struct wnode *n)
+{
+    static const char *const PAGO[] = { "tarjeta", "card number", "credit card", "debit card", "cvv", "cvc", "caducidad", "expiry", "expiration", "iban", "cuenta bancaria", 0 }, *const NO[] = { "busc", "search", 0 };
+    const char *t; if (n->type != WN_ELEM || n->tag != WT_INPUT || ((t = wd_attr(n, "type")) && !wu_strieq(t, "text") && !wu_strieq(t, "tel") && !wu_strieq(t, "number"))) return 0;
+    struct wb b = { 0, 0, 0, 0 }; el_nombre(c, &b, n, 't'); int r = b.p && el_tiene(b.p, PAGO) && !el_tiene(b.p, NO) ? EL_F_PAGO : 0; wb_free(&b); return r;
+}
 static int el_form_riesgo(struct el_ctx *c, const struct wnode *n)
 {
-    const struct wnode *f = el_form_de(n); if (!f) return el_campo_riesgo(n);
+    const struct wnode *f = el_form_de(n); if (!f) return el_campo_riesgo(n) | el_rotulo_riesgo(c, n);
     for (int i = 0; i < c->nfo; i++) if (c->fo[i].f == f) return c->fo[i].fl;
     int fl = 0, g = 0;
-    for (struct wnode *q = f->first; q && g < 4000; q = wd_walk_next(q, f), g++) fl |= el_campo_riesgo(q);
+    for (struct wnode *q = f->first; q && g < 4000; q = wd_walk_next(q, f), g++) fl |= el_campo_riesgo(q) | el_rotulo_riesgo(c, q);
     if (c->nfo < 15) { c->fo[c->nfo].f = f; c->fo[c->nfo].fl = fl; c->nfo++; }
     return fl;
 }

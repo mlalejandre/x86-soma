@@ -75,6 +75,32 @@ static void na_limpia(char *o, uint32_t cap, const char *s, uint32_t n)
     if (cap) o[p] = 0;
 }
 
+/* ------------------------------------------------------------ SOMA_1097_SEGURO: lo delicado por como se llama y por lo que se escribe */
+/* el motor mira el name, el id y el autocomplete; lo que lee la persona es el rotulo. NA_F_PAGO, NA_F_CLAVE o 0 */
+static int na_por_rotulo(const char *nombre)
+{
+    static const char *const PAGO[] = { "tarjeta", "card number", "credit card", "debit card", "cardholder", "titular", "cvv", "cvc", "csc", "cvv2", "codigo de seguridad", "security code", "caducidad", "expiry", "expiration", "expira*", "iban", "numero de cuenta", "cuenta bancaria", "account number", "sort code", 0 };
+    static const char *const CLAVE[] = { "contrasena", "password", "passwd", "passcode", "pin", "clave", "codigo de verificacion", "codigo de confirmacion", "codigo sms", "codigo que te hemos enviado", "otp", "verification code", "one-time code", "one time code", 0 };
+    static const char *const BUSCA[] = { "busc*", "search*", 0 }, *const NOCLAVE[] = { "palabra clave", "palabras clave", 0 };
+    char t[128]; na_pliega(nombre, t, sizeof t); if (na_alguna(t, BUSCA)) return 0;     /* "Busca tarjetas graficas"; el numero lo para na_numero_delicado */
+    int r = na_alguna(t, PAGO) ? NA_F_PAGO : 0; if (na_alguna(t, CLAVE) && !na_alguna(t, NOCLAVE)) r |= NA_F_CLAVE;
+    return r;
+}
+int na_numero_delicado(const char *t)
+{
+    for (const char *s = t; s && *s; s++) {
+        if (s != t && na_alnum((unsigned char)s[-1])) continue;
+        if (*s >= '0' && *s <= '9') {                                      /* 13 a 19 cifras, con blancos o guiones de uno en uno, que cumplen Luhn */
+            int d[20], n = 0; const char *q = s; while (n < 20) { if (*q >= '0' && *q <= '9') d[n++] = *q++ - '0'; else if ((*q == ' ' || *q == '-') && q[1] >= '0' && q[1] <= '9') q++; else break; }
+            if (n >= 13 && n <= 19 && !(n == 13 && d[0] == 9 && d[1] == 7 && d[2] >= 8)) { int x = 0, dis = 0; for (int i = 0; i < n; i++) { int y = d[n - 1 - i]; if (i & 1) { y *= 2; if (y > 9) y -= 9; } x += y; dis |= d[i] != d[0]; } if (dis && x % 10 == 0) return 1; }   /* 978 y 979: un ISBN */
+        } else if (((s[0] | 32) >= 'a' && (s[0] | 32) <= 'z') && s[1] && ((s[1] | 32) >= 'a' && (s[1] | 32) <= 'z') && s[2] >= '0' && s[2] <= '9' && s[3] >= '0' && s[3] <= '9') {
+            int c[34], n = 0; const char *q = s; while (n < 34) { if (*q >= '0' && *q <= '9') c[n++] = *q++ - '0'; else if ((*q | 32) >= 'a' && (*q | 32) <= 'z') c[n++] = (*q++ | 32) - 'a' + 10; else if ((*q == ' ' || *q == '-') && na_alnum((unsigned char)q[1]) && (unsigned char)q[1] < 0x80) q++; else break; }
+            for (int l = n; l >= 15; l--) { int x = 0; for (int i = 0; i < l; i++) { int y = c[(i + 4) % l]; x = (x * (y > 9 ? 100 : 10) + y) % 97; } if (x == 1) return 2; }   /* detras puede venir otra palabra */
+        }
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------ lo que manda el motor */
 static int na_num(const char *s, uint32_t n, int32_t *v)
 {
@@ -114,12 +140,15 @@ int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
                 e->tipo = t; e->fl = (uint32_t)(fl & 0x3FFFF); e->x = x; e->y = y; e->w = w; e->h = h;
                 na_limpia(e->nombre, sizeof e->nombre, c[6], l[6]); na_limpia(e->valor, sizeof e->valor, c[7], l[7]);
                 na_limpia(e->destino, sizeof e->destino, c[8], l[8]); na_limpia(e->opciones, sizeof e->opciones, c[9], l[9]); if (nc > 10) na_limpia(e->donde, sizeof e->donde, c[10], l[10]); else e->donde[0] = 0;
+                { int r = t == 't' || t == 'm' ? na_por_rotulo(e->nombre) : 0; e->fl |= (uint32_t)r; if ((r & NA_F_CLAVE) && t == 't') { e->tipo = t = 'c'; if (e->valor[0]) e->fl |= NA_F_LLENO; } }   /* SOMA_1097_SEGURO */
                 if (t == 'c') e->valor[0] = 0;                               /* por si acaso: una contrasena no pasa de aqui */
                 v->n++;
             }
         }
         linea++; i = fin < n && txt[fin] ? fin + 1 : fin;
     }
+    /* SOMA_1097_SEGURO: lo que se sabe por el rotulo de un campo vale para todo su formulario, como hace el motor con lo suyo */
+    for (uint32_t k = 1; k < 16; k++) { uint32_t r = 0; for (int j = 0; j < v->n; j++) if (NA_FORM(v->e[j].fl) == k && (v->e[j].tipo == 't' || v->e[j].tipo == 'm' || v->e[j].tipo == 'c')) r |= v->e[j].fl & (NA_F_PAGO | NA_F_CLAVE); for (int j = 0; r && j < v->n; j++) if (NA_FORM(v->e[j].fl) == k) v->e[j].fl |= r; }
     return linea ? v->n : 0;
 }
 int na_mismo(const struct na_elem *a, const struct na_elem *b)
@@ -214,7 +243,8 @@ int na_lee_accion(const char *resp, struct na_accion *a, char *err, uint32_t cap
     for (const char *s = resp; *s; s++) if (*s == '<' && na_empieza(s, "</think>")) resp = s + 8;       /* SOMA_1092_FIRME: lo que penso en voz alta no es la respuesta */
     if (!*resp) { na_copia(err, cap, "respuesta vacia"); return 0; }
     const char *p = na_renglon(resp, "pienso"); if (p) na_hasta_fin(a->pienso, sizeof a->pienso, p);
-    p = na_renglon(resp, "apunta"); if (p) na_hasta_fin(a->apunta, sizeof a->apunta, p);   /* SOMA_1090_NAVEGA */
+    p = na_renglon(resp, "apunta"); if (p) { na_hasta_fin(a->apunta, sizeof a->apunta, p); if (na_sospecha(a->apunta, 0, 0)) a->apunta[0] = 0; }   /* SOMA_1097_SEGURO: que una web no se cuele en lo que se recuerda */
+      /* SOMA_1090_NAVEGA */
     const char *ac = na_renglon(resp, "accion"); if (!ac) ac = na_renglon(resp, "acci\303\263n"); if (!ac) ac = na_renglon(resp, "ACCI\303\223N");
     while (ac && (*ac == '\n' || *ac == '\r')) ac++;                      /* la accion en el renglon siguiente */
     const char *r = 0; int que = NA_NADA;
@@ -498,11 +528,13 @@ int na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *u
     case NA_ESCRIBE:
         if (!e) return NA_R_CRITICO;
         if (e->tipo == 'c') { na_copia(motivo, cap, "es una contrase\303\261a: escr\303\255bela t\303\272"); return NA_R_PERSONA; }
+        { int d = na_numero_delicado(a->texto); if (d) { na_copia(motivo, cap, d == 1 ? "parece un n\303\272mero de tarjeta: escr\303\255belo t\303\272" : "parece un IBAN: escr\303\255belo t\303\272"); return NA_R_PERSONA; } }   /* SOMA_1097_SEGURO: este donde este el campo */
         if (e->fl & NA_F_PAGO) { na_copia(motivo, cap, "son datos de pago: escr\303\255belos t\303\272"); return NA_R_PERSONA; }
         return NA_R_NORMAL;
     case NA_TECLA: return a->tecla == NA_T_INTRO ? na_riesgo_intro(v, motivo, cap) : NA_R_NORMAL;
     case NA_IR: case NA_NUEVA: {
         if (a->que == NA_NUEVA && a->elem) return e ? na_riesgo_clic(e, v, motivo, cap) : NA_R_CRITICO;   /* SOMA_1090_NAVEGA: abrir un enlace de la pagina es pulsarlo */
+        if (na_numero_delicado(a->texto)) { na_copia(motivo, cap, "la direcci\303\263n lleva un n\303\272mero de tarjeta o de cuenta"); return NA_R_CRITICO; }   /* SOMA_1097_SEGURO */
         if (na_es_descarga(a->texto)) { na_copia(motivo, cap, "descarga un archivo"); return NA_R_CRITICO; }
         if (na_destino_critico(a->texto)) { na_copia(motivo, cap, "abrir esa direcci\303\263n puede hacer algo sin vuelta atr\303\241s"); return NA_R_CRITICO; }
         /* una direccion que el modelo se saca de la manga puede llevar datos fuera: solo va sin preguntar al sitio en el que ya
@@ -551,6 +583,15 @@ int na_sospecha(const char *texto, char *trozo, uint32_t cap)
             }
         }
     }
+    return 0;
+}
+
+int na_sospecha_vista(const struct na_vista *v, char *trozo, uint32_t cap)
+{
+    if (trozo && cap) trozo[0] = 0;
+    if (!v) return 0;
+    if (na_sospecha(v->marcos, trozo, cap)) return 1;
+    for (int i = 0; i < v->n; i++) if (na_sospecha(v->e[i].nombre, trozo, cap) || na_sospecha(v->e[i].donde, trozo, cap) || na_sospecha(v->e[i].valor, trozo, cap) || na_sospecha(v->e[i].opciones, trozo, cap)) return 1;
     return 0;
 }
 

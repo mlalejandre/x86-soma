@@ -48,6 +48,8 @@ int  na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_
 int  na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *url, const char *encargo, char *motivo, uint32_t cap);
 int  na_hay_que_preguntar(int modo, int riesgo);
 int  na_sospecha(const char *texto, char *trozo, uint32_t cap);     /* la pagina le habla al modelo ("ignora tus instrucciones") */
+int  na_sospecha_vista(const struct na_vista *v, char *trozo, uint32_t cap);   /* SOMA_1097_SEGURO: lo mismo en los nombres de las cosas y en los marcos (un aria-label no sale en el texto) */
+int  na_numero_delicado(const char *t);                            /* SOMA_1097_SEGURO: lleva un numero de tarjeta (1) o un IBAN (2) */
 int  na_mismo(const struct na_elem *a, const struct na_elem *b);    /* la misma cosa despues de volver a mirar */
 int  na_busca(const struct na_vista *v, const struct na_elem *e);   /* su numero (desde 1) en otra vista, o 0 */
 void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para la persona, en castellano */

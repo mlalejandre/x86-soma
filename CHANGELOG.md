@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1097_SEGURO -->
+### El navegador autónomo protege mejor tarjetas y claves (1097)
+
+- Corrige un descuido del 1090: un campo rotulado «Número de tarjeta» con un nombre interno raro no se reconocía como pago.
+- SOMA no escribe números de tarjeta ni IBAN en ningún campo, y no hace caso a botones que le dan órdenes.
+
 <!-- SOMA_1096_CONTROLES -->
 ### El navegador autónomo mueve deslizadores y contadores propios de cada web (1096)
 

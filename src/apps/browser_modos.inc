@@ -311,7 +311,7 @@ static int ag_navega(struct ag *g)
             continue;
         }
         ciegas = 0; g->aviso[0] = 0; if (!g->vis.n) na_ve(&g->vis, g->encargo); na_ve_vista(&g->vis, &g->v, g->texto);   /* SOMA_1093_VISTOS */
-        int sosp = na_sospecha(g->texto, g->mot, sizeof g->mot) || na_sospecha(g->v.marcos, g->mot, sizeof g->mot);
+        int sosp = na_sospecha(g->texto, g->mot, sizeof g->mot) || na_sospecha_vista(&g->v, g->mot, sizeof g->mot);
         /* SOMA_1090_NAVEGA: lo que paso con la ultima accion: donde ha llevado, o que no ha cambiado nada */
         if (g->url0[0] && !wu_streq(g->url0, g->url)) na_historia_mas(g->hist, sizeof g->hist, "; ahora en ", g->url);
         { uint32_t h = na_huella(&g->v, g->url, g->texto); if (g->url0[0] && h == g->huella && g->a.que != NA_ESPERA) wu_copy(g->aviso, "tu ultima accion no ha cambiado nada de lo que se ve: no la repitas, prueba otra cosa.", sizeof g->aviso); g->huella = h; g->url0[0] = 0; }
