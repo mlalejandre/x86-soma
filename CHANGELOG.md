@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1077_OBS_CIERRE -->
+### Observatorio: entero también en ARM (1077)
+- El Observatorio se compila igual en x86_64 y en aarch64. Hasta el 1076, en ARM iba sin plano de la casa, movimiento, medida con cámara, foco ni grabadora, porque la imagen del núcleo no tenía sitio.
+- En ARM sigue sin radio para escuchar: allí corre la demostración.
+- En x86_64 no cambia nada.
+- Detalle: `docs/PARCHE_1077_OBS_CIERRE.md`.
+
 <!-- SOMA_1076_OBS_GRABADORA -->
 ### Observatorio: grabar lo que se oye y comprobar el equipo (1076)
 - **Grabar lo que se oye**: cada medida queda apuntada en un archivo que se puede volver a pasar por los cálculos en otra máquina. Sin nombres ni direcciones: cada emisor es un número.

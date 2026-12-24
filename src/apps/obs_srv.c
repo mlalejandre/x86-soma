@@ -51,12 +51,10 @@ static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static u
 #define LP_SESION OBS_NESC                      /* lo de ahora, mientras no sea de ningun lugar guardado */
 static struct obs_pos *PO; static struct obs_lugar_pos *LP;
 static struct obs *O2; static struct obs_pos *PO2; static struct obs_ancla *AN2;   /* SOMA_1075_OBS_HILOS: las copias sobre las que se hacen las cuentas largas */
-#ifdef OBS_CASA
 static struct obs_plano *PL;                    /* SOMA_1071_OBS_PLANO: las habitaciones de cada lugar (y las de ahora, en LP_SESION) */
 /* SOMA_1072_OBS_MOVIMIENTO: lo que tiembla cada senal fija, el mapa, si se vigila, y desde donde */
 static struct obs_act *AC, *AC2; static struct obs_act_mapa *AM, *AM2; static int g_act, g_act_activo, g_act_seg, g_act_calma; static int32_t g_act_x, g_act_y; static uint64_t g_act_apunte;
 #define F_CASA    DIR_OBS "casa_"               /* casa_1.txt ...: el plano de habitaciones de cada lugar; el ultimo, el de fuera de todos */
-#endif
 static struct { struct obs_ancla an[OBS_POS_ANCLAS], ant[OBS_POS_ANCLAS]; uint16_t ai[OBS_POS_ANCLAS]; int32_t xa[OBS_MAX_EMISORES], ya[OBS_MAX_EMISORES]; uint8_t oa[OBS_MAX_EMISORES]; } *TS;   /* para trabajar: del monton, que en aarch64 la imagen no puede crecer */
 static struct obs_ancla *g_an; static uint16_t g_an_i[OBS_POS_ANCLAS]; static uint32_t g_nan;   /* g_an: en TS (del monton) */
 static volatile int g_situarme = 1, g_plantas = 1, g_mapa;
@@ -102,11 +100,7 @@ static void lk(void) { lkr(); if (g_lk_de != g_hilo_tcb) g_ajeno++; }           
 static void ulk(void) { uint64_t d = us_ahora() - g_lk_t0; if (d > g_lk_max_us && d < 60000000u) g_lk_max_us = (uint32_t)d; g_lk_de = 0; kmutex_unlock(&g_lk); vacia_cola(); }
 static void cede(void) { g_cesiones++; thread_preempt_point(); }
 /* escribir (o borrar, con n = 0 y datos = 0) mas tarde, fuera del cerrojo. Si no cabe en la cola, se hace ya, como antes */
-#ifdef __x86_64__
 #define COLA_N 12
-#else
-#define COLA_N 4                                /* en aarch64 la imagen del nucleo va justa de sitio */
-#endif
 static struct { char ruta[64]; char *d; uint32_t n; uint8_t borra; } g_cola[COLA_N]; static volatile int g_cola_n, g_cola_en; static struct kmutex g_ck; static int g_ck_ok;
 static void escribe_luego(const char *ruta, const void *d, uint32_t n, int borra)
 {
@@ -274,7 +268,6 @@ static void lp_carga(void)                      /* SOMA_1069_OBS_POSICION: las a
     cero(LP, sizeof *LP * (OBS_NESC + 1));
     for (int k = 0; k < OBS_NESC; k++) { char r[64]; uint32_t n = 0; ruta_pos(k, r); char *t = vfs_read_alloc(r, &n); if (t) { obs_lugar_pos_lee(&LP[k], t, n); kfree(t); } }
 }
-#ifdef OBS_CASA
 static void ruta_casa(int k, char *r) { scpy(r, F_CASA "1.txt", 64); r[sizeof(F_CASA) - 1] = (char)('1' + k); }
 static void pl_carga(void)
 {
@@ -289,10 +282,8 @@ static void pl_guarda(int k)
     if (n) escribe_luego(r, b, n, 0); else escribe_luego(r, 0, 0, 1);
     kfree(b);
 }
-#endif
 static void ruta_esc(int k, char *r) { scpy(r, F_ESCENA "1.txt", 64); r[sizeof(F_ESCENA) - 1] = (char)('1' + k); }
 static void entorno_aplica(void) { static const int32_t N[3] = { 2 * 256, 3 * 256, 3 * 256 + 205 }; O->conf.n_q8 = N[g_ent]; }
-#ifdef OBS_CASA
 /* SOMA_1071_OBS_PLANO: el plano de ahora (el del lugar en que se esta, o el de fuera de todos) */
 static int pl_cual(void) { return g_plano_de >= 0 ? g_plano_de : g_lugar >= 0 ? g_lugar : LP_SESION; }
 static void demo_casa(void)                     /* la casa de la demostracion: un piso de cuatro piezas y, encima, el salon del vecino */
@@ -303,7 +294,6 @@ static void demo_casa(void)                     /* la casa de la demostracion: u
     struct obs_plano *p = &PL[LP_SESION];
     for (uint32_t k = 0; k < sizeof C / sizeof C[0]; k++) { struct obs_hab h; cero(&h, sizeof h); scpy(h.nombre, C[k].n, sizeof h.nombre); h.piso = C[k].piso; obs_hab_rect(&h, C[k].x0 * 100, C[k].y0 * 100, C[k].x1 * 100, C[k].y1 * 100); obs_plano_pon(p, -1, &h); }
 }
-#endif
 static int carga(void)
 {
     if (g_cargado) return 0;
@@ -318,7 +308,6 @@ static int carga(void)
     if (!PO) PO = (struct obs_pos *)kmalloc(sizeof *PO);
     if (!LP) LP = (struct obs_lugar_pos *)kmalloc(sizeof *LP * (OBS_NESC + 1));
     if (!TS && (TS = kmalloc(sizeof *TS))) { cero(TS, sizeof *TS); g_an = TS->an; }
-#ifdef OBS_CASA
     if (!PL) PL = (struct obs_plano *)kmalloc(sizeof *PL * (OBS_NESC + 1));
     if (!PL) return -1;
     if (!AC) AC = (struct obs_act *)kmalloc(sizeof *AC);
@@ -327,7 +316,6 @@ static int carga(void)
     obs_act_inicia(AC); cero(AM, sizeof *AM);
     if (!AC2) AC2 = (struct obs_act *)kmalloc(sizeof *AC2);
     if (!AM2) AM2 = (struct obs_act_mapa *)kmalloc(sizeof *AM2);
-#endif
     if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp || !g_meta || !PO || !LP || !TS) return -1;
     if (!O2) O2 = (struct obs *)kmalloc(sizeof *O2);                    /* SOMA_1075_OBS_HILOS: si no hay sitio para las copias, las cuentas se hacen con el cerrojo, como antes */
     if (!PO2) PO2 = (struct obs_pos *)kmalloc(sizeof *PO2);
@@ -344,9 +332,7 @@ static int carga(void)
     }
     for (int k = 0; k < OBS_NESC; k++) { char r[64]; ruta_esc(k, r); if ((t = vfs_read_alloc(r, &n))) { if (!obs_escena_lee(t, n, &ES[k])) ES[k].utc_seg = 0; kfree(t); } }
     lp_carga();
-#ifdef OBS_CASA
     pl_carga();
-#endif
     char c[128]; int m = vfs_read(F_CONF, c, sizeof c - 1);
     if (m >= 32) { g_fondo = c[6] == '1'; g_red = c[12] == '1'; g_avisar = c[21] == '1'; if (c[31] >= '0' && c[31] <= '2') g_ent = c[31] - '0'; }
     if (m >= 42) g_nombres = c[41] == '1';
@@ -367,13 +353,9 @@ static int aparta(int demo)
         if (!d || !e) { if (d) kfree(d); if (e) kfree(e); return -1; }
         cero(e, sizeof *e * OBS_NESC);
         ES_REAL = ES; DI_REAL = DI; g_dn_real = g_dn; ES = e; DI = d; g_dn = 0; cero(LP, sizeof *LP * (OBS_NESC + 1));
-#ifdef OBS_CASA
         cero(PL, sizeof *PL * (OBS_NESC + 1)); demo_casa();
-#endif
     } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; lp_carga();
-#ifdef OBS_CASA
         pl_carga();
-#endif
     }
     return 0;
 }
@@ -395,7 +377,6 @@ static void diario_guarda(void) { if (g_dsucio && !g_demo) { g_dsucio = 0; escri
 static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a.utc_seg = hora_utc_seg(); a.ev = ev; apunta(&a); diario_guarda(); }
 
 /* ---------------------------------------------------------------- las fuentes */
-#ifdef OBS_CASA
 /* SOMA_1074_OBS_FOCO: en que se centra la escucha y las cuentas. Lo que de verdad cambia: la Wi-Fi mira casi siempre solo los canales de lo
  * enfocado (se oye varias veces por segundo en vez de una cada varios segundos) y la rejilla del movimiento cubre solo esa zona, mas fina */
 static int g_foco, g_foco_a, g_foco_n, g_foco_nc, g_foco_hz10; static int32_t g_foco_x, g_foco_y, g_foco_r; static uint32_t g_foco_cta[6]; static uint8_t g_foco_c[8];
@@ -425,7 +406,11 @@ static void foco_paso(void)                     /* cada segundo: que canales Wi-
     for (int k = 5; k > 0; k--) g_foco_cta[k] = g_foco_cta[k - 1];
     g_foco_cta[0] = cta;
     int cambia = nc != g_foco_nc; for (int k = 0; k < nc && !cambia; k++) cambia = c[k] != g_foco_c[k];
-    if (cambia) { g_foco_nc = nc; for (int k = 0; k < nc; k++) g_foco_c[k] = c[k]; if (!g_demo) iwl_obs_canales(c, nc); }
+    if (cambia) { g_foco_nc = nc; for (int k = 0; k < nc; k++) g_foco_c[k] = c[k];
+#ifdef __x86_64__
+        if (!g_demo) iwl_obs_canales(c, nc);                            /* SOMA_1077_OBS_CIERRE: la Wi-Fi Intel solo esta en x86_64 */
+#endif
+    }
 }
 /* SOMA_1072_OBS_MOVIMIENTO: las senales fijas con las que se vigila: los routers y lo que sirve de ancla (lo que se mueve por si mismo no vale) */
 static int ancla_defecto(const struct obs_emisor *e, uint32_t i);
@@ -445,16 +430,11 @@ static void graba_medida(int i, const struct obs_medida *m, uint8_t canal)
     obs_graba_medida(&GR, &q);
 }
 static void graba_punto(int32_t x, int32_t y, int32_t z) { if (g_graba) { int64_t v[5] = { (int64_t)timer_get_uptime_ms(), O->n_puntos, x, y, z }; obs_graba_linea(&GR, 'P', v, 5); } }   /* donde dice la persona que esta */
-#else
-static void graba_punto(int32_t x, int32_t y, int32_t z) { (void)x; (void)y; (void)z; }
-#endif
 static int entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
 {
     int i = obs_mide(O, m);
-#ifdef OBS_CASA
     if (i >= 0) { if (m->tipo == OBS_T_WIFI) g_cnt_w++; else g_cnt_b++; if (g_graba) graba_medida(i, m, canal); }
     if (i >= 0 && g_act && AC && act_fijo((uint32_t)i)) obs_act_mide(AC, (uint16_t)i, m->t_ms, m->rssi2 != OBS_SIN_DATO && m->rssi2 > m->rssi ? m->rssi2 : m->rssi);
-#endif
     if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; g_auto[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); cero(&g_meta[i], sizeof g_meta[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
     return i;
 }
@@ -589,17 +569,12 @@ static void fuente_demo(uint64_t now)
     uint64_t s = (now - g_desde) / 1000;
     for (int k = 0; k < NDM; k++) {
         const struct dm *d = &DM[k];
-#ifdef OBS_CASA
         if (now - g_dm_t[k] < (d->tipo == OBS_T_WIFI ? (g_foco_nc && g_dm_i[k] >= 0 && en_foco((uint32_t)g_dm_i[k]) ? 300u : 2500u) : 700u)) continue;   /* SOMA_1074_OBS_FOCO: lo enfocado, varias veces por segundo */
-#else
-        if (now - g_dm_t[k] < (d->tipo == OBS_T_WIFI ? 2500u : 700u)) continue;
-#endif
         g_dm_t[k] = now;
         int db = d->db + azar(5) - 2;
         if (k == 6) db += (int)(12 * obs_seno((int)(s * 4 % 360)) / 1000);            /* Ana va y viene */
         if (k == 9 && s % 260 > 90 && s % 260 < 190) continue;                        /* Marcos sale y vuelve */
         if (O->giro.activo) { int a = 45 * O->giro.sector - d->rumbo; db += 5 * obs_seno(a + 90) / 1000; }
-#ifdef OBS_CASA
         if (g_act && d->dir != OBS_D_ROTATORIA) {                       /* SOMA_1072_OBS_MOVIMIENTO: alguien inventado: 80 s nadie, 80 hacia un lado y 80 hacia otro (un router se oye cada 2,5 s: hace falta tiempo) */
             uint64_t f = s % 240; int rb = f < 80 ? -1 : f < 160 ? 95 : 215; int64_t R = f < 160 ? 2500 : 2000;
             if (rb >= 0) {
@@ -608,7 +583,6 @@ static void fuente_demo(uint64_t now)
                 if (ex < 300) db += azar(11) - 5;
             }
         }
-#endif
         if (g_dm_x || g_dm_y || g_dm_z) {                                /* SOMA_1066_OBS_RECORRIDO: desde otro punto se oye mas o menos fuerte, segun lo que se acerca */
             uint32_t d0 = obs_distancia_mm(d->db * 256, (d->tipo == OBS_T_WIFI ? -38 : -59) * 256, O->conf.n_q8);
             int64_t ez = demo_z(k), h0 = (int64_t)d0 * d0 > ez * ez + 90000 ? (int64_t)raiz_u((uint64_t)((int64_t)d0 * d0 - ez * ez)) : 300;   /* SOMA_1070_OBS_ESFERA: d0 es la distancia en el espacio; en planta queda mas cerca */
@@ -705,7 +679,6 @@ static int planta_de(const struct obs_emisor *e, const struct obs_ancla_g *c)
     if (c && c->planta) return c->planta;
     return e->pos_z_ok == 2 ? (e->pos_z > g_p_alto / 2 ? 1 : e->pos_z < -g_p_alto / 2 ? -1 : 0) : 0;
 }
-#ifdef OBS_CASA
 /* SOMA_1072_OBS_MOVIMIENTO: cada segundo: donde esta cada senal fija, la rejilla que las cubre, el mapa, y si se da por cierto que algo se mueve */
 static int32_t g_act_x0, g_act_y0, g_act_celda; static int g_act_mejor;
 static int act_antes(uint64_t now)              /* SOMA_1075_OBS_HILOS: lo de antes del mapa (devuelve 1 si hay que calcularlo) */
@@ -749,7 +722,6 @@ static void act_despues(uint64_t now)           /* con el mapa ya en AM: si se d
         }
     } else { g_act_seg = 0; if (g_act_activo && AM->p_mil < 300 && ++g_act_calma >= 8) g_act_activo = 0; }
 }
-#endif
 static int g_resitua; static uint32_t g_resitua_ep;               /* SOMA_1075_OBS_HILOS: toca situar el resto de emisores; y el margen de los puntos */
 static void yo_olvida(void) { g_yo = 0; g_tr_n = 0; g_quieto = 0; g_pt_nuevo = 0; g_nan = 0; cero(g_auto, sizeof g_auto); cero(g_pt_err, sizeof g_pt_err); if (PO) { struct obs_pos_conf c; obs_pos_conf_defecto(&c); obs_pos_inicia(PO, &c); } if (O) O->sin_punto = 0; }
 /* las anclas de ahora (lo que cada una traia de antes, su prueba de encaje, se conserva) */
@@ -949,7 +921,6 @@ static void paso_resitua(void)
     resitua_despues();
     ulk();
 }
-#ifdef OBS_CASA
 static void graba_paso(uint64_t now)            /* SOMA_1076_OBS_GRABADORA: cada segundo, donde cree el programa que esta el equipo y lo que dice del movimiento */
 {
     if (!g_graba) return;
@@ -989,8 +960,6 @@ static void paso_actividad(uint64_t now)
     act_despues(now);
     ulk();
 }
-#endif
-#ifdef OBS_CASA
 /* guardar algo para llevarselo: en la unidad del usuario; si no la hay, en la raiz (sin "/usuario"). 1, 2 o -1 */
 static int guarda_fuera(const char *ruta, const char *b, uint32_t n)
 {
@@ -1041,7 +1010,6 @@ static void chk_informe(void)
     int bien = guarda_fuera(OBS_F_INFORME, o, n);
     lk(); if (g_inf) kfree(g_inf); g_inf = o; g_inf_n = n; g_chk = 0; g_chk_fin = bien; g_ver++; ulk();
 }
-#endif
 static void hilo(void *a)
 {
     (void)a; g_hilo_tcb = thread_current();
@@ -1062,13 +1030,9 @@ static void hilo(void *a)
         ulk();
         if (toca) {                                                     /* SOMA_1075_OBS_HILOS: las cuentas largas de cada segundo, cada una sobre su copia y sin el cerrojo */
             paso_posicion(now); paso_resitua();
-#ifdef OBS_CASA
             paso_actividad(now);
-#endif
             lkr(); g_ver++; ulk();
-#ifdef OBS_CASA
             if (g_chk_toca) { int q = g_chk_toca; g_chk_toca = 0; if (q & 1) chk_informe(); else graba_cierra(); }   /* SOMA_1076_OBS_GRABADORA: sin el cerrojo */
-#endif
         }
         g_carga_us += (uint32_t)(us_ahora() - u0);
         if (now - g_carga_t >= 1000) { g_carga_t = now; g_carga_seg_us = g_carga_us; g_carga_us = 0; g_cesiones_seg = g_cesiones; g_cesiones = 0; }
@@ -1127,9 +1091,7 @@ static void llena(uint32_t i, struct obs_fila *f)
 {
     const struct obs_emisor *e = &O->e[i]; int con = 0;
     cero(f, sizeof *f); f->hab = -1;
-#ifdef OBS_CASA
     f->en_foco = (uint8_t)en_foco(i);
-#endif
 
     f->i = (int)i; f->tipo = e->tipo; f->dir = e->dir; f->presente = e->estado == OBS_E_PRESENTE;
     titulo(e, i, f->titulo, sizeof f->titulo, &con); f->conocido = (uint8_t)con; f->clase = (uint8_t)clase_emisor(e, i, con ? f->titulo : 0);
@@ -1151,9 +1113,7 @@ static void llena(uint32_t i, struct obs_fila *f)
         if (!f->presente || (viva <= 2 * d + 1000 && d <= 2 * viva + 1000)) {   /* si ahora se le oye muy distinto es que se ha movido: vale lo de ahora */
             f->situado = 1; f->x_mm = (int32_t)dx; f->y_mm = (int32_t)dy; f->err_mm = e->pos_err_mm; f->dist_mm = d;
             f->alto_mm = (int32_t)dz; f->alto_ok = zok; f->elev = (int16_t)(zok ? 90 - obs_rumbo((int32_t)rh, (int32_t)dz) : 0);
-#ifdef OBS_CASA
             f->hab = (int8_t)obs_plano_donde(&PL[pl_cual()], zok == 2 ? (int)((dz + (dz < 0 ? -g_p_alto / 2 : g_p_alto / 2)) / g_p_alto) : 0, e->pos_x, e->pos_y);   /* SOMA_1071_OBS_PLANO */
-#endif
             { int64_t a = dz < 0 ? -dz : dz; int k = (int)((a + g_p_alto / 2) / g_p_alto); if (k > 3) k = 3; f->piso = (int8_t)(zok ? (dz < 0 ? -k : k) : 0); }   /* en que piso cae, con lo que mide cada uno */
             f->rumbo = obs_rumbo((int32_t)dx, (int32_t)dy); f->rumbo_conf = 100;
             f->lo_mm = d > e->pos_err_mm + OBS_DIST_MIN ? d - e->pos_err_mm : OBS_DIST_MIN; f->hi_mm = d + e->pos_err_mm;
@@ -1250,20 +1210,16 @@ void obs_srv_resumen(struct obs_resumen *r)
     r->rec = g_rec; r->rec_n = O->n_puntos; r->nombres = g_nombres;
     r->lugar = g_lugar; r->lugar_pct = g_lugar_pct; r->lugar_cambios = g_lugar_cambios; r->plano_de = g_plano_de;
     r->q_fin = g_q_fin; r->q_ok = g_q_ok; r->q_porque = g_q_porque;
-#ifdef OBS_CASA
     r->graba = g_graba; r->graba_seg = g_graba ? (int)((timer_get_uptime_ms() - g_graba_t0) / 1000) : 0; r->graba_kb = g_graba ? (int)(GR.n / 1024) : 0; r->graba_fin = g_graba_fin;   /* SOMA_1076_OBS_GRABADORA */
     r->chk = g_chk; r->chk_seg = g_chk ? (int)((timer_get_uptime_ms() - g_chk_t0) / 1000) : 0; r->chk_fin = g_chk_fin;
-#endif
     r->carga_us = g_carga_seg_us; r->cerrojo_max_us = g_lk_max_us; r->cesiones = g_cesiones_seg; r->descartes = g_descartes;   /* SOMA_1075_OBS_HILOS */
     r->aqui_x = g_yo == 2 ? g_yo_x : O->puntos[O->punto].x_mm; r->aqui_y = g_yo == 2 ? g_yo_y : O->puntos[O->punto].y_mm; r->yo_hab = -1;   /* SOMA_1071_OBS_PLANO */
-#ifdef OBS_CASA
     r->yo_hab = obs_plano_donde(&PL[pl_cual()], 0, r->aqui_x, r->aqui_y); r->n_hab = (int)PL[pl_cual()].n;
     r->foco = g_foco; r->foco_a = g_foco_a; r->foco_n = g_foco_n; r->foco_canales = g_foco_nc; r->foco_hz10 = g_foco_hz10; r->foco_x = g_foco_x; r->foco_y = g_foco_y; r->foco_r = g_foco_r;   /* SOMA_1074_OBS_FOCO */
     if (g_act) {                                                        /* SOMA_1072_OBS_MOVIMIENTO */
         r->act_listos = obs_act_listos(AC, &r->act_enlaces); for (int k = 0; k < OBS_ACT_ENLACES; k++) r->act_situados += AC->e[k].usado && AC->e[k].situado;
         r->act = r->act_listos >= 2 && r->act_listos * 2 >= r->act_enlaces ? 2 : 1; r->act_activo = g_act_activo; r->act_p_mil = AM->p_mil; r->act_junto = AM->junto; r->act_sin_sitio = AM->sin_sitio; r->act_x = g_act_x; r->act_y = g_act_y;
     }
-#endif
     r->yo = g_yo; r->yo_x = g_yo_x; r->yo_y = g_yo_y; r->yo_anclas = (int)g_nan; r->yo_quieto = g_quieto; r->yo_puntos = O->n_puntos;   /* SOMA_1069_OBS_POSICION */
     for (uint32_t k = 0; k < g_nan; k++) { if (g_an[k].oida && !g_an[k].movida) r->yo_oidas++; if (g_an[k].movida) r->yo_apartadas++; }
     if (g_yo == 2) { r->yo_r68 = PO->r68; r->yo_r95 = PO->r95; r->yo_planta = PO->planta == 0 ? 0 : PO->p_planta[0] > 2 * PO->p_planta[2] ? -1 : PO->p_planta[2] > 2 * PO->p_planta[0] ? 1 : 2; }
@@ -1389,9 +1345,7 @@ int obs_srv_escena_guarda(const char *nombre)
     if (k == OBS_NESC) { ulk(); return -1; }
     obs_escena_toma(O, nombre, hora_utc_seg(), &ES[k]);
     esc_guarda(k);
-#ifdef OBS_CASA
     PL[k] = PL[LP_SESION]; pl_guarda(k);                                 /* SOMA_1071_OBS_PLANO: y las habitaciones que se hubieran dibujado */
-#endif
     LP[k] = LP[LP_SESION]; cero(&LP[k].s, sizeof LP[k].s); anclas_anota(k);   /* SOMA_1069_OBS_POSICION: sus anclas, con lo que se haya dicho de ellas */
     g_ver++; ulk();
     return k;
@@ -1400,9 +1354,7 @@ void obs_srv_escena_borra(int k)
 {
     if (!g_cargado || k < 0 || k >= OBS_NESC) return;
     char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); g_esc_sucio[k] = 0; if (g_plano_de == k) plano_quita(); if (!g_demo) escribe_luego(r, 0, 0, 1); cero(&LP[k], sizeof LP[k]); ruta_pos(k, r); if (!g_demo) escribe_luego(r, 0, 0, 1);
-#ifdef OBS_CASA
     cero(&PL[k], sizeof PL[k]); pl_guarda(k);
-#endif
     g_ver++; ulk();
 }
 int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
@@ -1631,7 +1583,6 @@ void obs_srv_posicion_texto(char *o, uint32_t cap)
 }
 
 /* ---------------------------------------------------------------- SOMA_1071_OBS_PLANO: las habitaciones del lugar de ahora */
-#ifdef OBS_CASA
 int obs_srv_habs(struct obs_hab *o, int max)
 {
     if (!g_cargado || !o) return 0;
@@ -1650,14 +1601,8 @@ int obs_srv_hab_quita(int k)
     lk(); int c = pl_cual(), r = obs_plano_quita(&PL[c], k); if (!r) { pl_guarda(c); g_ver++; } ulk();
     return r;
 }
-#else
-int obs_srv_habs(struct obs_hab *o, int max) { (void)o; (void)max; return 0; }
-int obs_srv_hab_pon(int k, const struct obs_hab *h) { (void)k; (void)h; return -1; }
-int obs_srv_hab_quita(int k) { (void)k; return -1; }
-#endif
 
 /* ---------------------------------------------------------------- SOMA_1072_OBS_MOVIMIENTO: por donde se mueve algo, con el equipo quieto */
-#ifdef OBS_CASA
 void obs_srv_actividad(int on)
 {
     if (carga()) return;
@@ -1691,18 +1636,8 @@ void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r)
     g_foco = tipo; g_foco_a = a; g_foco_x = x; g_foco_y = y; g_foco_r = r > 60000 ? 60000 : r; cero(g_foco_cta, sizeof g_foco_cta); g_foco_hz10 = 0; foco_paso(); g_ver++;
     ulk();
 }
-#else
-void obs_srv_foco(int tipo, int a, int32_t x, int32_t y, int32_t r) { (void)tipo; (void)a; (void)x; (void)y; (void)r; }
-void obs_srv_actividad(int on) { (void)on; }
-int obs_srv_act_mapa(struct obs_act_mapa *o) { (void)o; return 0; }
-int obs_srv_act_enlaces(struct obs_act_fila *o, int max) { (void)o; (void)max; return 0; }
-#endif
 
 /* ---------------------------------------------------------------- SOMA_1075_OBS_HILOS: lo que gasta el servicio, en texto (red observatorio carga) */
-#ifdef __x86_64__                               /* en aarch64 no entra: la imagen del nucleo va justa de sitio */
-#ifndef OBS_CASA
-static uint32_t cat_num(char *o, uint32_t n, uint32_t cap, uint64_t v); static uint32_t cat_txt(char *o, uint32_t n, uint32_t cap, const char *t);
-#endif
 static uint32_t cat_num(char *o, uint32_t n, uint32_t cap, uint64_t v) { char b[24]; int k = 0; do { b[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 22); while (k && n + 1 < cap) o[n++] = b[--k]; o[n] = 0; return n; }
 static uint32_t cat_txt(char *o, uint32_t n, uint32_t cap, const char *t) { while (*t && n + 1 < cap) o[n++] = *t++; o[n] = 0; return n; }
 void obs_srv_carga_texto(char *o, uint32_t cap)
@@ -1717,12 +1652,8 @@ void obs_srv_carga_texto(char *o, uint32_t cap)
     n = cat_txt(o, n, cap, O2 && PO2 && AN2 ? "  las cuentas largas se hacen sobre una copia, sin el cerrojo\n" : "  sin memoria para las copias: las cuentas largas se hacen con el cerrojo\n");
     (void)n;
 }
-#else
-void obs_srv_carga_texto(char *o, uint32_t cap) { if (o && cap) o[0] = 0; }
-#endif
 
 /* ---------------------------------------------------------------- SOMA_1076_OBS_GRABADORA: grabar lo que se oye, y comprobar el equipo */
-#ifdef OBS_CASA
 int obs_srv_graba(int on)
 {
     if (carga()) return -1;
@@ -1770,10 +1701,3 @@ uint32_t obs_srv_informe(char *o, uint32_t cap)
     lkr(); for (; g_inf && n < g_inf_n && n + 1 < cap; n++) o[n] = g_inf[n]; o[n] = 0; ulk();
     return n;
 }
-#else
-int obs_srv_graba(int on) { (void)on; return -1; }
-void obs_srv_nota(const char *t) { (void)t; }
-void obs_srv_graba_camara(int vuelta, int calidad, const int16_t *perfil, int n, int marca) { (void)vuelta; (void)calidad; (void)perfil; (void)n; (void)marca; }
-void obs_srv_comprueba(void) { }
-uint32_t obs_srv_informe(char *o, uint32_t cap) { if (o && cap) o[0] = 0; return 0; }
-#endif

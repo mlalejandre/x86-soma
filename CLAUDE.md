@@ -262,6 +262,17 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `DC_REV_CRUDO`. Quien saque texto del documento mira `dc_borrado` o trabaja sobre `dc_final`. «SOMA-DOC A» es el formato 10.  <!-- SOMA_1060_CAMBIOS -->
 - **1061** `dc_compara` (`doc_compara.inc`) lleva un trozo de un documento a decir lo que otro tocando solo lo que cambia; con
   `rastreo` puesto, como cambios marcados. Para que la IA corrija un texto, mejor esto que sustituirlo entero.  <!-- SOMA_1061_COMPARA -->
+- **1062-1077** El **Observatorio** (`docs/OBSERVATORIO.md`): escucha Wi-Fi y Bluetooth **sin conectarse a nada** y eso no se toca:
+  nada de asociarse, sondear, descifrar ni identificar a quien usa direcciones rotatorias. La única pregunta es la de un emisor
+  Bluetooth concreto, pedida con su botón. Las cuentas van en ficheros sin nada del sistema, con enteros, probados en el anfitrión con
+  simulaciones en coma flotante (`obs_nucleo`, `obs_pos`, `obs_meta.h`, `obs_hab.h`, `obs_act.h`, `obs_mira.h`, `obs_graba.h`); el
+  servicio es `obs_srv.c` y la ventana `obs_gui.c` con `obs_casa.inc` dentro. Reglas del servicio (1075): con `g_lk` cogido, ni disco
+  (`escribe_luego`) ni cuentas largas (sobre una copia, cediendo con `obs_cede`, y se tiran si `g_ajeno` cambió); quien solo lee usa
+  `lkr`, quien cambia algo, `lk`. Lo que sale del equipo para compartir (grabación, informe) no lleva nombres ni direcciones.
+  Sus fuentes ceden antes en el respaldo SRCFS del disco (`apps/obs_` y `core/obs_` en `SRCFS_LOW_PRIORITY`, 1062): ese respaldo se
+  llena por orden alfabético y `core/mem.c`, que `tests/test_srcfs_pack.py` exige, queda a unas 40 fuentes del corte; todo lo que
+  crezca en `agent/`, `apps/` o `arch/` lo acerca.
+  Nada de la radio ni de la cámara se ha probado en hardware: los números de los documentos son de simulación.  <!-- SOMA_1077_OBS_CIERRE -->
 - **454-459** Procesador de textos: corrector, vínculos, índice, el Maquetador dentro, convertir editable/maquetado, notas al pie.
 - **467** esta puesta al día para GitHub (README, este archivo, el índice de documentos, los temas de los exportadores).
 - **468-482** SOMA Horizonte: barra, Inicio, botones – □ ×, Deshacer, Todo lo abierto, Alt+Tab, columnas y pilas, el estado de

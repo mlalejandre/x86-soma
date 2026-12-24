@@ -306,14 +306,10 @@ static void nombres_radar(int x, int y, int w, int h, struct rec *R, int nr)
         if (foco) txc(sx[q], lw, sy[q] + 16, 16, m, 10, color_de(f), 0);
     }
 }
-#ifdef OBS_CASA
 static struct obs_hab g_h[OBS_HAB_MAX]; static int g_nh, g_hab_ver = 1;   /* SOMA_1071_OBS_PLANO: las habitaciones del lugar de ahora, y si se dibujan en la esfera */
 static int g_ca_sel = -1, g_ca_nueva;                             /* en la vista Casa: la elegida; si se esta dibujando una nueva */
 #define CA_LIBRE (g_ca_sel < 0 && !g_ca_nueva)
 static int g_foco_pinta; static void pinta_foco(int x, int y);    /* SOMA_1074_OBS_FOCO */
-#else
-#define CA_LIBRE 1
-#endif
 static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
 {
     /* lo que se ve: los filtros, arriba a la izquierda; el alcance, abajo a la derecha */
@@ -325,19 +321,12 @@ static void mandos_radar(int x, int y, int w, int h, int cx, int cy)
     boton(zx, zy, 30, 30, I_MAS, "", 0, Z_ZOOM, 1); { int en = encima(Z_ZOOM, -1); caja(zx, zy + 36, 30, 30, 11, FF(en ? 0x00243352 : 0x001A2741)); borde(zx, zy + 36, 30, 30, 11, FF(0x002B3C5E)); L(zx + 10, zy + 51, zx + 20, zy + 51, 26, FF(0x00FFFFFF)); zona(zx, zy + 36, 30, 30, Z_ZOOM, -1); }
     if (g_3d != 2) { t[0] = 0; s_cat(t, "Hasta ", sizeof t); s_dist(t, g_alc, sizeof t); txd(x + w - 4, zy - 22, 18, t, 10, C_FAINT, 0); }
     if (g_3d != 2 || (w >= 760 && CA_LIBRE)) {   const char *q = g_3d == 2 ? "Arrastra para mover el plano" : g_3d ? "Arrastra para girar \302\267 el palo es la altura" : g_s.hay_rumbos ? "? Direcci\303\263n sin medir" : "La distancia es medida; la direcci\303\263n, no"; int a = tw(q, 10, 0) + 20; caja(x + 4, y + h - 26, a, 22, 11, AL(0xC0, 0x00131D31)); txc(x + 4, a, y + h - 26, 22, q, 10, C_DIM, 0); }
-#ifdef OBS_CASA
     if (g_foco_pinta) pinta_foco(x + 4, y + (g_3d == 2 ? 96 : 68));           /* SOMA_1074_OBS_FOCO */
-#endif
     if (!g_nf && g_s.on) { caja(cx - 130, cy + 60, 260, 30, 15, AL(0xE0, C_CARD2)); txc(cx - 130, 260, cy + 60, 30, "Escuchando\342\200\246 los primeros llegan enseguida", 11, C_DIM, 0); }
     /* SOMA_1070_OBS_ESFERA: en plano o en el espacio; y, en el espacio, desde donde se mira */
-#ifdef OBS_CASA
     { int x0 = x + w - 4 - 214, a = ficha_chip(x0, y + 4, "Esfera", g_3d == 1, C_CON, Z_VISTA3D, 1); a += 6 + ficha_chip(x0 + a + 6, y + 4, "Plano", !g_3d, C_CON, Z_VISTA3D, 0); ficha_chip(x0 + a + 6, y + 4, "Casa", g_3d == 2, C_CON, Z_VISTA3D, 6);   /* SOMA_1071_OBS_PLANO */
       if (g_3d) ficha_chip(x0, y + 36, g_s.pisos_ver ? "Pisos: a la vista" : "Pisos: ocultos", g_s.pisos_ver, C_PARRIBA, Z_VISTA3D, 5);
       if (g_3d == 1 && g_nh) ficha_chip(x0, y + 68, g_hab_ver ? "Habitaciones: a la vista" : "Habitaciones: ocultas", g_hab_ver, C_PMIO, Z_VISTA3D, 7); }
-#else
-    { int a = ficha_chip(x + w - 4 - 150, y + 4, "Esfera", g_3d, C_CON, Z_VISTA3D, 1); ficha_chip(x + w - 4 - 150 + a + 6, y + 4, "Plano", !g_3d, C_CON, Z_VISTA3D, 0);
-      if (g_3d) ficha_chip(x + w - 4 - 150, y + 36, g_s.pisos_ver ? "Pisos: a la vista" : "Pisos: ocultos", g_s.pisos_ver, C_PARRIBA, Z_VISTA3D, 5); }
-#endif
     if (g_3d == 1 && w >= 560) { int fx2 = cx - 150; fx2 += ficha_chip(fx2, y + h - 28, "Inclinada", g_pitch2 > 10 && g_pitch2 < 170, C_WIFI, Z_VISTA3D, 2) + 6; fx2 += ficha_chip(fx2, y + h - 28, "Desde arriba", g_pitch2 >= 170, C_WIFI, Z_VISTA3D, 3) + 6; ficha_chip(fx2, y + h - 28, "De lado", g_pitch2 <= 10, C_WIFI, Z_VISTA3D, 4); }
 }
 /* ---------------------------------------------------------------- SOMA_1070_OBS_ESFERA: el radar, en el espacio
@@ -426,11 +415,9 @@ static void aviso_piso(int xd, int y)
     char t[48], n[28]; piso_nombre(n, g_piso, 0, sizeof n); t[0] = 0; s_cat(t, "Solo: ", sizeof t); s_cat(t, n, sizeof t); s_cat(t, "  \303\227", sizeof t);
     int w = tw(t, 11, 1) + 24; caja(xd - w, y, w, 26, 13, AL(0x38, C_PMIO)); borde(xd - w, y, w, 26, 13, AL(0xB0, C_PMIO)); txc(xd - w, w, y, 26, t, 11, C_TXT, 1); zona(xd - w, y, w, 26, Z_PISO, g_piso + 4);
 }
-#ifdef OBS_CASA
 #include "camera.h"
 #include "obs_mira.h"
 #include "obs_casa.inc"
-#endif
 static void pinta_esfera(int x, int y, int w, int h)
 {
     int Rr = (w < h ? w : h) / 2 - 30; if (Rr < 60) Rr = 60;
@@ -448,9 +435,7 @@ static void pinta_esfera(int x, int y, int w, int h)
     /* la planta en que se esta: los anillos de distancia */
     uint32_t mm[10]; int na = obs_radar_anillos(g_alc, mm, 10), rant = 0;
     if (pisos) for (int k = -g_s.pisos_abajo; k <= g_s.pisos_arriba; k++) if (k) pinta_piso(k, R0, Rr, mm, na);
-#ifdef OBS_CASA
     if (g_hab_ver && g_nh) esfera_habs(R0, Rr, pisos);                /* SOMA_1071_OBS_PLANO: las paredes de cada habitacion */
-#endif
     for (int i = 0; i < na; i++) {
         int r = obs_radar_escala(mm[i], g_alc, R0, Rr); if (i && r - rant < 22) continue; rant = r;
         aro_h(r, 0, mm[i] >= g_alc ? 26 : 16, FF(mm[i] >= g_alc ? 0x003B5486 : 0x00243858), AL(0x70, 0x00243858));
@@ -838,9 +823,7 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
         else { s_dist(t, (uint32_t)za, sizeof t); s_cat(t, f->alto_ok == 1 ? ", arriba o abajo" : f->alto_mm > 0 ? " por encima" : " por debajo", sizeof t); if (f->alto_ok == 2 && f->piso) { s_cat(t, " \302\267 ", sizeof t); if (f->piso == 1 || f->piso == -1) s_cat(t, f->piso > 0 ? "planta de arriba" : "planta de abajo", sizeof t); else { s_num(t, (uint32_t)(f->piso < 0 ? -f->piso : f->piso), sizeof t); s_cat(t, f->piso > 0 ? " plantas m\303\241s arriba" : " plantas m\303\241s abajo", sizeof t); } } }
         yy = dato(ix, yy, iw, "Altura", t);
     }
-#ifdef OBS_CASA
     if (CAB(1) && f->hab >= 0 && f->hab < g_nh) yy = dato(ix, yy, iw, "Habitaci\303\263n", g_h[f->hab].nombre[0] ? g_h[f->hab].nombre : "Sin nombre");   /* SOMA_1071_OBS_PLANO */
-#endif
     if (CAB(1) && f->tipo == OBS_T_WIFI) { t[0] = 0; s_num(t, f->canal, sizeof t); s_cat(t, f->mhz >= 4000 ? " (5 GHz)" : " (2,4 GHz)", sizeof t); if (f->hay_w && f->w.ancho > 20) { s_cat(t, " \302\267 ", sizeof t); s_num(t, f->w.ancho, sizeof t); s_cat(t, " MHz", sizeof t); } yy = dato(ix, yy, iw, "Canal", t); }
     if (CAB(1) && f->seg >= 0) yy = dato(ix, yy, iw, "Seguridad", wpa_sec_name(f->seg));
     if (f->hay_w) {
@@ -916,9 +899,7 @@ static void pinta_resumen(int x, int y, int w, int h)
         char t[110]; uint32_t col = g_s.yo == 2 ? C_CON : C_AMBAR; caja(ix, yy, iw, 64, 12, g_s.yo == 2 ? AL(0x1C, C_CON) : FF(C_CARD2));
         if (g_s.yo == 2) {
             if (g_s.sitio[0]) { s_cpy(t, "Est\303\241s en: ", sizeof t); s_cat(t, g_s.sitio, sizeof t); } else s_cpy(t, "Tu equipo est\303\241 situado", sizeof t);
-#ifdef OBS_CASA
             if (!g_s.sitio[0] && g_s.yo_hab >= 0 && g_s.yo_hab < g_nh && g_h[g_s.yo_hab].nombre[0]) { s_cpy(t, "Est\303\241s en: ", sizeof t); s_cat(t, g_h[g_s.yo_hab].nombre, sizeof t); }   /* SOMA_1071_OBS_PLANO: por el plano */
-#endif
             txr(ix + 14, yy + 7, 22, t, 12, C_TXT, 1, iw - 28);
             s_cpy(t, "\302\261 ", sizeof t); s_dist(t, g_s.yo_r68, sizeof t); s_cat(t, " \302\267 ", sizeof t); s_num(t, g_s.yo_oidas, sizeof t); s_cat(t, " anclas", sizeof t);
             if (g_s.yo_planta) s_cat(t, g_s.yo_planta == 1 ? " \302\267 planta de arriba" : g_s.yo_planta == -1 ? " \302\267 planta de abajo" : " \302\267 en otra planta", sizeof t);
@@ -1139,7 +1120,6 @@ static void pinta_opc(int x, int y, int w, int h)
         y2 = opcion(c2, y2, cw / 2, "Situar el equipo con los routers", "Con los routers ya situados, dice d\303\263nde est\303\241s y va situando lo dem\303\241s al moverte. Solo escucha.", g_s.situarme, 6);
         y2 = opcion(c2, y2, cw / 2, "Tener en cuenta las plantas", "Mira tambi\303\251n si est\303\241s en la planta de arriba o en la de abajo.", g_s.plantas, 7);
         y2 = opcion_pisos(c2, y2, cw / 2);
-#ifdef OBS_CASA
         {   /* SOMA_1076_OBS_GRABADORA: grabar lo que se oye, y la comprobacion del equipo */
             char d[200], b[64]; d[0] = 0; b[0] = 0;
             if (g_s.graba) { s_cat(d, "Grabando: ", sizeof d); s_num(d, g_s.graba_seg, sizeof d); s_cat(d, " s, ", sizeof d); s_num(d, g_s.graba_kb, sizeof d); s_cat(d, " KB. Al parar se guarda en " OBS_F_GRABA, sizeof d); }
@@ -1148,7 +1128,6 @@ static void pinta_opc(int x, int y, int w, int h)
             if (g_s.chk) { s_cat(b, "Comprobando\342\200\246 ", sizeof b); s_num(b, g_s.chk_seg, sizeof b); s_cat(b, " s de 60", sizeof b); } else s_cat(b, "Comprobar este equipo (1 minuto)", sizeof b);
             boton(c2 + 22, y2 + 8, cw / 2 - 44, 34, -1, b, g_s.chk || !g_s.on ? -1 : 0, Z_OPCION, 10); y2 += 50;
         }
-#endif
         y2 = opcion(c2, y2, cw / 2, "Poder situar en el mapa", "Solo cuando lo pidas, pregunta a un servicio de internet d\303\263nde est\303\241n las redes que se oyen. Se le env\303\255an sus identificadores.", g_s.mapa, 8);
         parrafo(c2 + 22, y2 + 12, cw / 2 - 44, "La posici\303\263n sale de lo fuerte que se oye cada router. Con paredes de por medio el margen es de metros, y el programa lo dice. En la vista del radar, el bot\303\263n C\303\241lculos ense\303\261a los n\303\272meros.", 11, C_FAINT, 16);
         cw /= 2;
@@ -1190,9 +1169,7 @@ void obs_gui_init(void)
     obs_srv_abre(); g_gver++;
 }
 void obs_gui_close(void) {
-#ifdef OBS_CASA
     medir_fin();
-#endif
     obs_srv_cierra(); obs_radar_libera(&g_r); if (g_f) { kfree(g_f); g_f = 0; g_nf = 0; } g_sel = -1; g_edit = g_cal = 0; g_vista = V_RADAR; }
 void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focused)
 {
@@ -1213,7 +1190,6 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
         fb_set_clip(px, cy, pw, ch); if (f) pinta_ficha(px, cy, pw, ch, f); else pinta_resumen(px, cy, pw, ch); fb_reset_clip(); cw -= pw + 14;
     }
     fb_set_clip(cx, cy, cw, ch);
-#ifdef OBS_CASA
     g_nh = obs_srv_habs(g_h, OBS_HAB_MAX);
     if (g_md && (g_vista != V_RADAR || g_3d != 2)) medir_fin();
     { static int vf, vg;                                            /* SOMA_1076_OBS_GRABADORA: avisar cuando acaba la comprobacion o se guarda la grabacion */
@@ -1221,7 +1197,6 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
       else if (g_s.graba_fin != vg) { vg = g_s.graba_fin; if (vg && !g_s.chk) mensaje(vg == 1 ? "Grabaci\303\263n guardada en " OBS_F_GRABA : vg == 2 ? "Grabaci\303\263n guardada en /observatorio_grabacion.txt" : "No se pudo guardar la grabaci\303\263n", vg > 0 ? C_CON : C_AMBAR); } }
     g_foco_pinta = g_vista == V_RADAR && !g_md && !g_s.giro && !g_s.rec && !g_calc;
     if (g_vista == V_RADAR && g_3d == 2) { pinta_casa(cx, cy, cw, ch); if (g_md) pinta_medir(cx, cy, cw, ch); else if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); } else
-#endif
     if (g_vista == V_RADAR) { if (g_3d) pinta_esfera(cx, cy, cw, ch); else pinta_radar(cx, cy, cw, ch); if (g_s.giro) pinta_giro(cx, cy, cw, ch); else if (g_s.rec) pinta_recorrido(cx, cy, cw, ch); else if (g_calc) pinta_calculos(cx, cy, cw, ch); }
     else if (g_vista == V_LISTA) pinta_lista(cx, cy, cw, ch);
     else if (g_vista == V_CANALES) pinta_canales(cx, cy, cw, ch);
@@ -1235,9 +1210,7 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 int obs_gui_tick(void)
 {
     static uint64_t t; uint64_t now = timer_get_uptime_ms(); uint32_t v = g_gver * 31u + obs_srv_ver();
-#ifdef OBS_CASA
     if (g_md == 2 || g_md == 4) { if (now - t >= 50) { t = now; return 1; } return 0; }   /* SOMA_1073_OBS_MEDIR: con la camara, cada imagen cuenta */
-#endif
     if (obs_srv_preguntas() != g_q_visto) {                      /* SOMA_1067_OBS_PREGUNTA: ha contestado (o no) */
         struct obs_resumen r; obs_srv_resumen(&r);
         { g_q_visto = r.q_fin; if (r.q_ok) mensaje("Ha contestado: mira su ficha", C_CON); else { char t[110]; s_cpy(t, "No ha contestado: ", sizeof t); s_cat(t, r.q_porque, sizeof t); mensaje(t, C_AMBAR); } return 1; } }
@@ -1253,9 +1226,7 @@ static void guarda_nombre(void)
 {
     if (g_edit == 1) { int q = g_buf[0] != 0; if (obs_srv_etiqueta(g_sel, g_buf) == 0) mensaje(q ? "Nombre guardado: lo reconocer\303\251 la pr\303\263xima vez" : "Nombre quitado", C_CON); else mensaje("No se pudo guardar el nombre", C_ROJO); }
     else if (g_edit == 2) { int k = obs_srv_escena_guarda(g_buf); if (k >= 0) { g_esc = k; mensaje("Lugar guardado: ir\303\251 aprendiendo qu\303\251 es lo normal aqu\303\255", C_CON); } else mensaje("No caben m\303\241s lugares: borra alguno", C_ROJO); }
-#ifdef OBS_CASA
     else if (g_edit == 4) { if (g_ca_sel >= 0 && g_ca_sel < g_nh) { struct obs_hab h = g_h[g_ca_sel]; s_cpy(h.nombre, g_buf, sizeof h.nombre); obs_srv_hab_pon(g_ca_sel, &h); ca_trae(); } }
-#endif
     else if (g_edit == 3) { if (obs_srv_sitio_marca(g_buf) == 0) mensaje("Sitio guardado: lo reconocer\303\251 por c\303\263mo se oye todo desde aqu\303\255", C_CON); else mensaje(g_buf[0] ? "No se pudo: hace falta o\303\255r al menos dos emisores fijos" : "Sin nombre no se guarda", C_ROJO); }
     g_edit = 0;
 }
@@ -1277,22 +1248,16 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_ON: obs_srv_pon(!g_s.on); break;
     case Z_EMISOR: g_calc = 0; if (g_sel != id) { g_sel = id; g_edit = g_cal = 0; } else if (g_vista == V_CANALES) g_sel = -1; break;
     case Z_FONDO_MAPA:
-#ifdef OBS_CASA
         if (id && g_3d == 2) { casa_fondo(id, mx, my); break; }
-#endif
         if (!id) { g_sel = -1; g_edit = g_cal = 0; } break;
     case Z_CERRAR: g_sel = -1; g_edit = g_cal = 0; break;
     case Z_FILTRO: g_filtro ^= id; break;
-#ifdef OBS_CASA
     case Z_CASA: casa_pulsa(id); break;
     case Z_MEDIR: if (id != 99) medir_pulsa(id); break;
     case Z_FOCO: foco_pulsa(id); break;
     case Z_HABV: break;
-#endif
     case Z_ZOOM: {
-#ifdef OBS_CASA
         if (g_3d == 2) { g_ca_z += id; if (g_ca_z < 0) g_ca_z = 0; if (g_ca_z > 6) g_ca_z = 6; break; }
-#endif
         int k = g_zoom; if (!k) { for (k = 1; k < NZOOM - 1 && ZOOM[k] < g_alc; k++) { } } k -= id; g_zoom = k < 1 ? 1 : k >= NZOOM ? 0 : k; break; }
     case Z_NOMBRE: { const struct obs_fila *f = fila(g_sel); if (f) { g_edit = 1; g_cal = 0; tf_set(&g_tf, f->conocido ? f->titulo : ""); } break; }
     case Z_NOMBRE_OK: guarda_nombre(); break;
@@ -1320,19 +1285,15 @@ int obs_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     case Z_ESC_NUEVA: g_edit = 2; tf_set(&g_tf, ""); break;
     case Z_ESC_BORRA: obs_srv_escena_borra(id); g_esc = -1; break;
     case Z_OPCION:
-#ifdef OBS_CASA
         if (id == 9) { if (obs_srv_graba(!g_s.graba)) mensaje("No hay memoria para grabar", C_ROJO); else if (!g_s.graba) mensaje("Grabando lo que se oye", C_CON); break; }
         if (id == 10) { obs_srv_comprueba(); mensaje("Comprobando: deja el equipo quieto un minuto", C_CON); break; }
-#endif
         if (id == 6) obs_srv_situarme(!g_s.situarme); else if (id == 7) obs_srv_plantas(!g_s.plantas); else if (id == 8) obs_srv_mapa(!g_s.mapa); else if (id == 1) obs_srv_con_red(!g_s.con_red); else if (id == 2) obs_srv_fondo(!g_s.fondo); else if (id == 3) obs_srv_avisar(!g_s.avisar); else if (id == 5) obs_srv_nombres(!g_s.nombres); else { g_sel = -1; g_esc = -1; obs_srv_demo(!g_s.demo); if (!g_s.demo) vista(V_RADAR); } break;
     case Z_ENTORNO: obs_srv_entorno(id); break;
     case Z_PISO: if (id == 20) g_piso_sin = !g_piso_sin; else g_piso = g_piso == id - 4 ? 9 : id - 4; break;
     case Z_PISOS: obs_srv_pisos(g_s.pisos_arriba + (id == 1) - (id == 0), g_s.pisos_abajo + (id == 3) - (id == 2), g_s.alto_planta_mm + (id == 5 ? 100 : id == 4 ? -100 : 0), g_s.pisos_ver); if (g_piso != 9) g_piso = 9; break;
     case Z_VISTA3D:
-#ifdef OBS_CASA
         if (id == 6) { g_3d = 2; break; }
         if (id == 7) { g_hab_ver = !g_hab_ver; break; }
-#endif
         if (id == 5) { obs_srv_pisos(g_s.pisos_arriba, g_s.pisos_abajo, g_s.alto_planta_mm, !g_s.pisos_ver); g_piso = 9; } else if (id <= 1) g_3d = id; else { g_3d = 1; g_yaw2 = id == 2 ? 50 : 0; g_pitch2 = id == 2 ? 48 : id == 3 ? 180 : 0; } break;   /* SOMA_1070_OBS_ESFERA */
     /* SOMA_1069_OBS_POSICION */
     case Z_CALC: if (id == 2) g_calc_e = !g_calc_e; else { g_calc = id; g_geo_conf = 0; if (g_edit == 3) g_edit = 0; if (id) { g_vista = V_RADAR; g_sel = -1; } } break;
@@ -1352,9 +1313,7 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     if (held && g_edit) r |= tf_drag(&g_tf, mx, my, held);
     int a = 0, id = 0; for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && mx < g_z[i].x + g_z[i].w && my >= g_z[i].y && my < g_z[i].y + g_z[i].h) { a = g_z[i].a; id = g_z[i].id; break; }
     if (a != g_hov || id != g_hov_id) { g_hov = a; g_hov_id = id; r = 1; }
-#ifdef OBS_CASA
     if (g_vista == V_RADAR && g_3d == 2 && !g_s.giro && !g_s.rec && !g_calc) { g_arr = 0; if (g_edit != 4 && !g_md) r |= casa_raton(mx, my, a, id, held); } else
-#endif
     if (g_vista == V_RADAR && g_3d == 1 && !g_s.giro && !g_s.rec && !g_calc) {       /* SOMA_1070_OBS_ESFERA: arrastrar gira la esfera (medio grado por pixel) */
         if (!held) g_arr = 0;
         else if (!g_arr) { if (a == Z_FONDO_MAPA || a == Z_EMISOR) { g_arr = 1; g_arr_x = mx; g_arr_y = my; g_arr_mov = 0; } }
@@ -1376,9 +1335,7 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 int obs_gui_key(char c)
 {
     g_gver++;
-#ifdef OBS_CASA
     if (g_md) { if (c == 27) medir_fin(); else if (c == ' ' && (g_md == 2 || g_md == 4)) medir_pulsa(2); return 1; }   /* SOMA_1073_OBS_MEDIR */
-#endif
     if (g_edit) {
         int md = keyboard_last_mods(), r = tf_key(&g_tf, c, (md & 1) || keyboard_ctrl_held(), (md & 2) || keyboard_shift_held());
         if (c == 27 || r == TF_ESC) g_edit = 0; else if (r == TF_ENTER) guarda_nombre();

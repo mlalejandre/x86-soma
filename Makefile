@@ -741,16 +741,9 @@ $(BUILD)/%.o: src/ui/%.c $(KDEPS) | $(BUILD)
 $(BUILD)/%.o: src/apps/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# SOMA_1069_OBS_POSICION: en aarch64 la imagen del nucleo esta al limite (linker_aarch64.ld) y alli el Observatorio aun no tiene radio:
-# se compila buscando tamano y no velocidad, para no acercarse mas. SOMA_1070_OBS_ESFERA: y sin tablas de desenrollado (.eh_frame), que
-# el nucleo no usa y son 10 KB solo en estos cinco ficheros
-ifeq ($(ARCH),aarch64)
-$(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -Os -fno-asynchronous-unwind-tables -fno-unwind-tables
-else
-# SOMA_1071_OBS_PLANO: el plano de habitaciones (la vista Casa) solo entra en x86_64: en aarch64 ya no cabe en la imagen del nucleo
-$(BUILD)/obs_srv.o $(BUILD)/obs_gui.o: CFLAGS += -DOBS_CASA
+# SOMA_1077_OBS_CIERRE: el Observatorio se compila igual en las dos arquitecturas (hasta el 1076, en aarch64 iba recortado porque la
+# imagen del nucleo no tenia sitio). La ventana lleva dentro estos fragmentos:
 $(BUILD)/obs_gui.o: src/apps/obs_casa.inc src/apps/obs_hab.h src/apps/obs_act.h src/apps/obs_mira.h src/apps/obs_graba.h
-endif
 
 $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -1189,7 +1182,7 @@ test:
 	@echo "[prueba] test_obs_act"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_act.c -lm -o build/tests/test_obs_act && ./build/tests/test_obs_act   # SOMA_1072_OBS_MOVIMIENTO: por donde se mueve algo con el equipo quieto: casas simuladas, avisos en falso y aciertos
 	@echo "[prueba] test_obs_mira"; $(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_obs_mira.c -lm -o build/tests/test_obs_mira && ./build/tests/test_obs_mira   # SOMA_1073_OBS_MEDIR: medir una habitacion con la camara y unos pasos: salas dibujadas, la camara como brujula y a cuanto quedan las esquinas
 	@echo "[prueba] test_obs_graba"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_graba.c -lm -o build/tests/test_obs_graba && ./build/tests/test_obs_graba   # SOMA_1076_OBS_GRABADORA: la grabacion de lo que se oye: cada linea ida y vuelta, y reproducirla da lo mismo
-	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -DOBS_CASA -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_pos.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
+	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_pos.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
 	@echo "[prueba] test_red_437"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/net tests/test_red_437.c src/net/red_proto.c -o build/tests/test_red_437 && ./build/tests/test_red_437   # SOMA_437_RED
 	@echo "[prueba] test_red_450"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Wno-unused-parameter -Isrc/net tests/test_red_450.c src/apps/red.c src/net/red_proto.c -o build/tests/test_red_450 && ./build/tests/test_red_450   # SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red, solo lo justo
 	@echo "[prueba] test_lzma_453"; python3 tests/lzma_vectores_453.py build/tests/lzma_453.bin && $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_lzma_453.c src/apps/lzma_dec.c -o build/tests/test_lzma_453 && ./build/tests/test_lzma_453 build/tests/lzma_453.bin   # SOMA_453_SRCFS_LZMA: el descompresor LZMA frente al de xz, y con datos rotos

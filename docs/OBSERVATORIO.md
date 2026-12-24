@@ -1,5 +1,12 @@
 # El Observatorio: el mapa de las señales que rodean al equipo
 
+<!-- SOMA_1062_OBS_NUCLEO -->
+
+Los parches, por orden: 1062 núcleo de cálculo, 1063 Wi-Fi, 1064 Bluetooth, 1065 la aplicación, 1066 nombres y recorrido, 1067
+preguntar y lugares, 1068 metadatos, 1069 posición del equipo, 1070 esfera y alturas, 1071 plano de la casa, 1072 movimiento,
+1073 medir con la cámara, 1074 foco, 1075 hilos, 1076 grabadora y comprobación, 1077 cierre. Cada uno tiene su
+`docs/PARCHE_NNNN_OBS_*.md`; este documento lo explica todo junto.
+
 <!-- SOMA_1062_OBS_NUCLEO SOMA_1063_OBS_WIFI SOMA_1064_OBS_BLUETOOTH SOMA_1065_OBS_APP SOMA_1066_OBS_NOMBRES SOMA_1066_OBS_RECORRIDO SOMA_1067_OBS_PREGUNTA SOMA_1067_OBS_LUGARES -->
 
 Una aplicación que escucha el Wi-Fi y el Bluetooth de alrededor y enseña qué aparatos hay, a qué distancia están, quién llega y
@@ -182,8 +189,7 @@ equipo con su margen y los emisores situados. El piso se elige en la lista de pi
   cocina es tan cierto como su posición, que tiene su margen (se ve al tocarlo).
 
 Se guarda con cada lugar (`/etc/secreto/observatorio/casa_N.txt`; el último número es el de cuando no se está en ningún lugar
-guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`. Solo entra en
-x86_64: en aarch64 la imagen del núcleo ya no tiene sitio (ver «Qué falta»).
+guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`.
 
 ## Foco: centrarse en algo
 
@@ -284,7 +290,7 @@ cerca de la línea entre un emisor fijo y el equipo hace que esa señal tiemble 
   no dónde. No distingue una persona de una mascota o de una puerta, ni cuenta cuántos.
 - **Si el equipo cambia de sitio** (más de 3 m, o durante un giro o un recorrido) se olvida el reposo y se aprende otra vez.
 
-Sin comprobar en un equipo de verdad: los números de arriba son de simulación. Solo entra en x86_64, como el plano.
+Sin comprobar en un equipo de verdad: los números de arriba son de simulación.
 
 ## Qué se puede medir y qué no
 
@@ -343,7 +349,7 @@ cada segundo y el rato más largo con el cerrojo fue de 2,5 ms. Con anclas, la c
 en el equipo de pruebas de aquí; en el T480s está por medir, y esa orden es la manera.
 
 Lo que no cambia este trabajo: los barridos de la Wi-Fi los hace el hilo de su controlador, como antes; con el foco puesto son más
-seguidos y cortos. En aarch64 la orden `carga` no entra (la imagen del núcleo queda justo en su límite, sin margen).
+seguidos y cortos.
 
 ## Para la prueba en un equipo de verdad: grabar y comprobar
 
@@ -403,6 +409,6 @@ posición y las alturas.
 ## Qué falta
 
 - Medir con la cámara desde un tercer sitio (daría comprobación de cada esquina) y estimar el eje de giro en vez de suponerlo.
-- En aarch64 la imagen del núcleo está a 4 KB de su límite (`linker_aarch64.ld`): la vista Casa no entra hasta que se suba.
+- En aarch64 el Observatorio está entero desde el 1077, pero sin radio: allí solo corre la demostración.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.

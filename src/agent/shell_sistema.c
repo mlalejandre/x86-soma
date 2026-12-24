@@ -1098,7 +1098,6 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
                 if (!t) return 1;
                 obs_srv_posicion_texto(t, 3600); kprint(t[0] ? t : "red observatorio posicion: el Observatorio no esta abierto\n"); kfree(t); return 1;
             }
-#ifdef __x86_64__
             if (shell_starts_with(a, "comprueba")) {                 /* SOMA_1076_OBS_GRABADORA: la comprobacion del equipo, desde la consola */
                 extern void obs_srv_comprueba(void); extern int obs_srv_on(void);
                 if (!obs_srv_on()) { kprint("red observatorio comprueba: abre antes el Observatorio y dejalo escuchando\n"); return 1; }
@@ -1114,7 +1113,6 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
                 if (!t) return 1;
                 obs_srv_carga_texto(t, 700); kprint(t[0] ? t : "red observatorio carga: el Observatorio no esta abierto\n"); kfree(t); return 1;
             }
-#endif
             if (!gui_is_running()) { kprint("red observatorio: hace falta el escritorio (vsoma)\n"); return 1; }
             gui_open_observatorio();
             if (shell_starts_with(a, "demo")) obs_srv_demo(1);

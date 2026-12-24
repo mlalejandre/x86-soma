@@ -317,7 +317,6 @@ int main(int argc, char **argv)
           obs_srv_pisos(9, -4, 9000, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 3 && r.pisos_abajo == 0 && r.alto_planta_mm == 4500);
           obs_srv_pisos(1, 1, 2800, 1); obs_srv_resumen(&r); CHECK(r.pisos_arriba == 1 && r.alto_planta_mm == 2800); }
     }
-#ifdef OBS_CASA
     {   /* SOMA_1071_OBS_PLANO: la vista Casa: el plano de la demostracion, elegir una habitacion, mover una pared, dibujar otra, ponerle nombre, repetirla arriba y borrarla */
         struct obs_resumen r; int ppm, VX = 0, VY = 0, VW = WW, VH = HH; g_sel = -1; g_piso = 9;
         CHECK(pulsa(Z_VISTA3D, 6) && g_3d == 2); CHECK(g_nh == 7); obs_srv_resumen(&r); CHECK(r.n_hab == 7); foto("31_casa"); ppm = ca_ppm();
@@ -466,7 +465,6 @@ int main(int argc, char **argv)
         /* la ficha dice la habitacion */
         { int v = -1; for (int k = 0; k < g_nf; k++) if (g_f[k].situado && g_f[k].hab >= 0 && se_ve(&g_f[k])) { v = g_f[k].i; break; } CHECK(v >= 0); g_sel = v; pinta(); foto("40_ficha_habitacion"); g_sel = -1; }
     }
-#endif
       /* SOMA_1067_OBS_LUGARES: se guarda el lugar con su plano; aprende con las visitas; el plano se quita y se vuelve a poner */
       { int k = obs_srv_escena_guarda("Sal\303\263n"); struct obs_ficha_esc e[OBS_NESC]; static struct obs_pt pt[24]; CHECK(k >= 0); obs_srv_escenas(e);
         CHECK(e[k].situados >= 4 && e[k].visitas == 1 && obs_srv_escena_puntos(k, pt, 24) == (int)e[k].situados);
