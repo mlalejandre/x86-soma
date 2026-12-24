@@ -457,6 +457,9 @@ struct wcss {
     void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
+    int cnt_fijo;          /* SOMA_1034: nadie ha entrado ni salido: los contadores valen lo mismo, y no hay que recorrer la pagina para saberlo */
+    int movido;            /* y se ha transformado algo */
+    int nivel, seudo;      /* SOMA_1034_REPINTA: lo que ha dado de si la ultima pasada (NIV_*); un ::before o ::after ha cambiado de texto */
     struct wincr *inc; struct wsec { const struct wnode *raiz; uint16_t id; uint8_t tarde; } *sec0, *sec1; int nsec0, nsec1, inc_nr, inc_nmq, npreg; uint32_t inc_ot; uint8_t inc_quita, inc_listo, inc_todo, inc_si, usa_cnt, indice, cnt_ve, usa_li; uint32_t inc_firma, inc_reglas, amb_firma;   /* SOMA_994 */
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
     void *fns[128], *fks[128], *sns[128], *pks[64]; struct wpistas *pi_mz[64]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i; void *igs[128]; struct wfilt *fi_mz[64]; struct wclipf *cl_mz[64];   /* SOMA_965 */
@@ -3021,13 +3024,17 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); bi_fija(&a, pst); pi_fija(&a, pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
+    uint8_t cv = c->cnt_ve; c->cnt_ve = 0; int32_t hf = c->pc_len >= 0 ? (int32_t)wu_hash(c->pc, (uint32_t)c->pc_len) : 0;
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
     g_pua_keep348 = 0;
+    int cuenta = c->cnt_ve & 1; c->cnt_ve |= cv;
     if (tl < 0) pst->display = D_NONE;
     pst->oculto = st->oculto || pst->display == D_NONE; if (c->anima && (ps->mov || pst->tr[1] || pst->an[0])) c->anima(c->anima_ud, ps, pst, st, 0);   /* SOMA_964 */
     if (tl < 0) return;
-    struct wnode *t = ps->first;
+    struct wnode *t = ps->first; int misma = ps->idens == hf; ps->idens = hf;
+    if (cuenta && c->cnt_fijo && misma && t) return;                     /* SOMA_1034: lo que cuenta ya esta puesto */
     if (t && t->tlen == (uint32_t)tl && wu_strneq(t->name, txt, (uint32_t)tl)) return;
+    if (t || tl) c->seudo = 1;
     if (!tl) { ps->first = ps->last = 0; return; }
     if (!t) { t = (struct wnode *)wa_zalloc(&c->d->ar, sizeof *t); if (!t) return; t->type = WN_TEXT; t->flags = WNF_PSEUDO | WNF_INDOC; t->parent = ps; ps->first = ps->last = t; }
     t->name = wa_strndup(&c->d->ar, txt, (uint32_t)tl); t->tlen = t->name ? (uint32_t)tl : 0;
@@ -3093,6 +3100,7 @@ static void abl_push351(struct wcss *c, struct wnode *n)
 
 #include "web_incr.inc"   /* SOMA_994_ALMOMENTO */
 #include "web_partes.inc"   /* SOMA_990_PARTES */
+#include "web_repinta.inc"
 static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *par, struct wdecl *tmpd)
 {
     wu_tick();
@@ -3243,6 +3251,8 @@ struct wnode *wc_padre(const struct wnode *n)
     if (n->parent->type == WN_ELEM && n->parent->shadow && n != n->parent->shadow) { const struct wnode *z = slot_for(n->parent, n); if (z) return (struct wnode *)(uintptr_t)z; }
     return n->parent;
 }
+int wc_nivel(const struct wcss *c) { return c->nivel; }
+int wc_movido(const struct wcss *c) { return c->movido; }      /* SOMA_1034 */
 void wc_vista(struct wcss *c, int vw, int vh) { if (c) { c->vw = vw; c->vh = vh; } }
 int g_inc_no; uint32_t g_inc_n, g_inc_pasadas[2], g_inc_porque[16];                         /* SOMA_994: para comprobar y medir */
 void wc_inc_pide(struct wcss *c) { if (c) c->inc_si = 1; }
@@ -3260,6 +3270,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
     else if (!c->inc || rg != c->inc_reglas) { inc_prepara(c); c->inc_reglas = rg; }
     if (!inc) c->inc_nmq = c->nmq;
 otra:
+    c->nivel = inc ? NIV_NADA : NIV_MUEVE; c->seudo = c->movido = 0; c->cnt_fijo = inc && !c->d->muta;
     c->root_px = inc ? root_px : 0;   /* SOMA_346: se fija al calcular <html> */
     vcache_clear152(); cbloom_new_gen152(); s_preg = c->preg;
     if (!c->indice || fr != c->inc_firma || rg0 != rg) { build_index(c); c->indice = 1; }   /* SOMA_994: con las mismas reglas, el mismo indice */
@@ -3280,11 +3291,19 @@ otra:
             else if (pn && pn->shadow) { const struct wnode *sl = slot_for(pn, n); if (sl && sl->st) pn = sl; }   /* un hijo asignado a un <slot> hereda del slot */
             const struct wstyle *par = (pn && pn->st) ? pn->st : root;
             if (c->abl) abl_enter351(c, n);
-            static struct wstyle antes; int habia = inc && n->st != 0; if (habia) antes = *n->st;
+            static struct wstyle antes, seu[2]; int habia = inc && n->st != 0, hs[2] = { 0, 0 }; if (habia) antes = *n->st;
+            if (habia && c->nivel < NIV_MUEVE) for (int k = 0; k < 2; k++) if (antes.pse[k] && antes.pse[k]->st) { seu[k] = *antes.pse[k]->st; hs[k] = 1; }
             int sub = n->f2 & F2_E_SUB; n->f2 &= (uint16_t)~(F2_E_YO | F2_E_SUB);
             c->cnt_ve = 0; compute_node(c, n, par, tmpd); g_inc_n++; n->st->cnt = c->cnt_ve;
-            if (inc && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM))) { inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
+            if (inc && !(c->cnt_fijo && habia && antes.cnt == c->cnt_ve && antes.display == n->st->display) && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM && !(habia && antes.display == D_LIST_ITEM && !c->d->muta)))) {      /* SOMA_1034: un <li> que ya contaba y sigue en su sitio no cambia la cuenta de nadie */ inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
             if (c->abl) abl_push351(c, n);
+            if (inc && c->nivel < NIV_MUEVE) {                            /* SOMA_1034 */
+                int v = habia ? rp_nivel(c, n, &antes, n->st) : NIV_MUEVE;
+                for (int k = 0; k < 2 && v < NIV_MUEVE; k++) { struct wnode *q = n->st->pse[k]; if (!q || !q->st) continue; int u = hs[k] ? rp_nivel(c, q, &seu[k], q->st) : q->st->display == D_NONE ? NIV_NADA : NIV_MUEVE; if (u > v) v = u; if (u == NIV_PINTA && wc_retoca) wc_retoca(q, &seu[k], q->st); }
+                if (c->seudo) v = NIV_MUEVE;
+                if (v == NIV_PINTA && wc_retoca && memcmp(&antes, n->st, sizeof antes)) wc_retoca(n, &antes, n->st);
+                if (v > c->nivel) c->nivel = v;
+            }
             if (inc) {
                 if (sub) im_hijos(n, 1); else if (!habia || !hereda_igual(&antes, n->st)) im_hijos(n, 0); else if (memcmp(&antes, n->st, sizeof antes)) for (struct wnode *h = n->first; h; h = h->next) if (h->type == WN_ELEM && h->st && h->st->her_raro) im(h, 0);
                 if (n->tag == WT_HTML && n->st && (n->st->font_px > 0 ? n->st->font_px : (int)WZ(16)) != root_px) { inc = 0; goto rehaz; }      /* cambia lo que vale un rem: todo */

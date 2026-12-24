@@ -404,7 +404,7 @@ static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (a
 
 static volatile int g_pfn;
 /* SOMA_1033: BANCO_FLUIDEZ=1: lo que cuesta en ms de procesador (media / peor), lo que se hace al moverse por la pagina ya cargada: pintar el fotograma entero
- * (dos pantallas), una tira de 160 puntos, recolocar, y mover el raton por encima. =2: muchas mas tiras, para mirarlas con BANCO_PERFIL */
+ * (dos pantallas), una tira de 160 puntos, recolocar, y mover el raton por encima. =2: muchas mas tiras, y =3: mas raton, para mirarlo con BANCO_PERFIL */
 static double cpu_ms(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
 static void fluidez(void)
 {
@@ -417,10 +417,11 @@ static void fluidez(void)
         if (!P->lay) return;
         fb_target_begin(b, (uint32_t)w, (uint32_t)h * 2u); MIDE(0, wl_paint(P->lay, 0, 0, w, h * 2, 0, y)); fb_target_end();
         for (int k = 0, K = getenv("BANCO_FLUIDEZ")[0] == '2' ? 80 : 4; k < K; k++) { fb_target_begin(b, (uint32_t)w, 160); MIDE(1, wl_paint(P->lay, 0, 0, w, 160, 0, y + k % 4 * 200)); fb_target_end(); }
-        for (int k = 0; getenv("BANCO_FLUIDEZ")[0] != '2' && k < 12; k++) { int mx = w * (k + 1) / 14, my = h * (k + 2) / 16; MIDE(3, (wp_mouse_move(P, mx, my), wp_tick(P, web_now_ms()))); }
+        if (getenv("BANCO_FLUIDEZ")[0] == '3' && !y) g_pfn = 0;
+        for (int k = 0; getenv("BANCO_FLUIDEZ")[0] != '2' && k < (getenv("BANCO_FLUIDEZ")[0] == '3' ? 60 : 12); k++) { int mx = w * (k % 12 + 1) / 14, my = h * (k % 12 + 2) / 16; MIDE(3, (wp_mouse_move(P, mx, my), wp_tick(P, web_now_ms()))); }
     }
     for (int k = 0; k < 6; k++) { P->need_style = 2; MIDE(2, wp_tick(P, web_now_ms())); }
-    printf("FLUIDEZ dos pantallas %.1f / %.1f  tira %.2f / %.2f  recolocar %.1f / %.1f  raton %.2f / %.2f  (%d de alto)\n", s[0] / n[0], m[0], s[1] / n[1], m[1], s[2] / n[2], m[2], s[3] / n[3], m[3], H); free(b);
+    printf("FLUIDEZ dos pantallas %.1f / %.1f  tira %.2f / %.2f  recolocar %.1f / %.1f  raton %.2f / %.2f  (%d de alto, %u veces basto con pintar)\n", s[0] / n[0], m[0], s[1] / n[1], m[1], s[2] / n[2], m[2], s[3] / n[3], m[3], H, P->repintadas); free(b);
 #undef MIDE
 }
 /* SOMA_1033: BANCO_TIRAS=1: la pagina pintada de una vez y pintada a tiras tiene que ser la misma, punto por punto */
@@ -437,6 +438,22 @@ static void tiras(void)
         for (int r = 0, d = 0; r < h; r++) { int k = 0; while (k < w && ((a[(size_t)r * w + k] ^ b[(size_t)r * w + k]) & 0xFFFFFF) == 0) k++; if (k < w) { malos++; if (d++ < (getenv("BANCO_TIRAS")[0] - 48) * 2) printf("TIRAS fila %d, columna %d: %06x y %06x\n", y + r, k, a[(size_t)r * w + k] & 0xFFFFFF, b[(size_t)r * w + k] & 0xFFFFFF); } n++; }
     }
     printf("TIRAS %d filas distintas de %d\n", malos, n); free(a); free(b);
+}
+/* SOMA_1034_REPINTA: BANCO_REPINTA=1: cada vez que un cambio de estilos se queda con la maquetacion que habia, se hace la entera y se compara: las cajas y lo pintado */
+extern void (*web_comprueba_lay)(struct wpage *p); void wp_recoloca_prueba(struct wpage *p); static int g_rp_n, g_rp_mal;
+static uint32_t *rp_pinta(struct wpage *p, int y) { uint32_t *b = malloc((size_t)p->vw * (size_t)p->vh * 4u); fb_target_begin(b, (uint32_t)p->vw, (uint32_t)p->vh); fb_fill_rect(0, 0, (uint32_t)p->vw, (uint32_t)p->vh, 0xFFFFFF); wl_paint(p->lay, 0, 0, p->vw, p->vh, p->sx, y); fb_target_end(); return b; }
+static void rp_comprueba(struct wpage *p)
+{
+    static int dentro; if (dentro || !p->lay) return;
+    dentro = 1; g_rp_n++; int n = 0, m = 0, dh = p->lay->doc_h, dw = p->lay->doc_w; struct rpc { int x, y, w, h, dx, dy; const struct wstyle *s; struct wnode *q; } *c = malloc(400000 * sizeof *c);
+    for (struct wbox *b = p->lay->todas; b && n < 400000; b = b->sigb) c[n++] = (struct rpc){ b->x, b->y, b->w, b->h, b->rdx, b->rdy, b->st, b->node };
+    int ys[3] = { p->sy, p->sy + p->vh, p->sy + 3 * p->vh }; uint32_t *A[3]; for (int i = 0; i < 3; i++) A[i] = rp_pinta(p, ys[i]);
+    wp_recoloca_prueba(p); int mal = 0;
+    for (struct wbox *b = p->lay->todas; b && m < 400000; b = b->sigb, m++) { if (m >= n) break; const struct rpc *o = &c[m]; if ((o->x != b->x || o->y != b->y || o->w != b->w || o->h != b->h || o->dx != b->rdx || o->dy != b->rdy) && mal++ < 2) printf("REPINTA caja %d <%s> %d,%d %dx%d (%d,%d) y tendria que ser %d,%d %dx%d (%d,%d)\n", m, o->q && o->q->name ? o->q->name : "?", o->x, o->y, o->w, o->h, o->dx, o->dy, b->x, b->y, b->w, b->h, b->rdx, b->rdy); }
+    if (m != n) { mal++; printf("REPINTA %d cajas y tendrian que ser %d\n", n, m); }
+    if (dh != p->lay->doc_h || dw != p->lay->doc_w) { mal++; printf("REPINTA el documento mide %dx%d y tendria que ser %dx%d\n", dw, dh, p->lay->doc_w, p->lay->doc_h); }
+    for (int i = 0; i < 3; i++) { uint32_t *B = rp_pinta(p, ys[i]); size_t k = 0, N = (size_t)p->vw * (size_t)p->vh; while (k < N && ((A[i][k] ^ B[k]) & 0xFFFFFF) == 0) k++; if (k < N) { struct wnode *q = wl_hit(p->lay, (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), 0, 0); const char *cl = q ? wd_attr(q, "class") : 0; mal++; printf("REPINTA el punto %d,%d es %06x y tendria que ser %06x, en <%s class=%.60s>\n", (int)(k % (size_t)p->vw), ys[i] + (int)(k / (size_t)p->vw), A[i][k] & 0xFFFFFF, B[k] & 0xFFFFFF, q && q->name ? q->name : "?", cl ? cl : ""); } free(A[i]); free(B); }
+    g_rp_mal += mal != 0; free(c); dentro = 0;
 }
 static void pinta_nada(void) { if (!P || !g_fb) return; fb_target_begin(g_fb, (uint32_t)g_fbw, (uint32_t)g_fbh); fb_set_clip(0, 0, g_fbw, g_fbh); wp_paint(P, 0, 0, g_fbw, g_fbh); fb_target_end(); }
 static void captura(const char *f, int w, int h)
@@ -572,6 +589,7 @@ static int real(int argc, char **argv)
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
     if (getenv("BANCO_FLUIDEZ")) fluidez();
+    if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar, %d mal\n", g_rp_n, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj; recogiendo %u ms, repartidas %u (distintas de en serie: %u), ayudantes llamados %u veces\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0), g_gc_ms, g_gc_repartidas, g_gc_distintas, s_wh_veces); }
@@ -608,7 +626,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
-    wp_medio_manda = sm_manda;
+    wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);

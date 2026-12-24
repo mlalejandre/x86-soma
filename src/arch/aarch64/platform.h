@@ -35,13 +35,14 @@
 /* SOMA_374_PRUEBAS_RAPIDAS: la imagen del nucleo (codigo + datos + bss + pila de arranque) ya pasa de 23 MiB y desde 0x40080000
  * se metia en el heap, que empezaba en 0x41000000: el primer archivo del VFS caia encima de las variables del framebuffer y
  * abrir cualquier ventana sin pantalla acababa en panico. Mapa nuevo de QEMU virt (RAM desde 1 GiB):
- *   0x40080000 nucleo (hasta 0x44000000: lo comprueba el enlazador) | 0x44000000 heap (64 MiB) |
- *   0x48000000 pilas de hilos (512 ranuras de 64 KiB = 32 MiB) | 0x4A000000 reserva de marcos hasta el final de la RAM
- * SOMA_640_GITHUB: con Montaje y Presentaciones la imagen pasa de 31,5 MiB (el tope era 0x42000000): todo sube 32 MiB. */
+ *   0x40080000 nucleo (hasta 0x45000000: lo comprueba el enlazador) | 0x45000000 heap (64 MiB) |
+ *   0x49000000 pilas de hilos (512 ranuras de 64 KiB = 32 MiB) | 0x4B000000 reserva de marcos hasta el final de la RAM
+ * SOMA_640_GITHUB: con Montaje y Presentaciones la imagen pasa de 31,5 MiB (el tope era 0x42000000): todo sube 32 MiB.
+ * SOMA_1034_REPINTA: con gcc 15 (el de GitHub) la imagen llegaba a los 63,5 MiB: todo sube 16 MiB mas. */
 #define SOMA_SRCFS_MOD_ADDR  0x4F000000UL      /* SOMA_836_FUENTES_ARM: -device loader,file=fuentes.srcfs,addr=0x4F000000 (los ultimos 16 MiB de
                                                * 256 MiB, la RAM mas pequena con que se arranca); se copia al monton antes de los marcos */
 #define SOMA_SRCFS_MOD_MAX   0x01000000UL
-#define SOMA_PMM_BASE        0x4A000000UL
+#define SOMA_PMM_BASE        0x4B000000UL
 #define THREAD_MAX_SLOTS     512
 #define SOMA_HAVE_VIRTIO     1
 #define SOMA_SD_BASE         0                 /* QEMU virt no tiene SDHCI */
@@ -55,10 +56,10 @@
 #define SOMA_PCIE2_MEM_CPU   0
 #define SOMA_PCIE_MEM_SIZE   0
 #define SOMA_PCIE_DMA_PCI    0
-#define SOMA_THREAD_STACK_BASE 0x48000000ULL
+#define SOMA_THREAD_STACK_BASE 0x49000000ULL
 #define SOMA_DMA_POOL_BASE   0
 #define SOMA_DMA_POOL_SIZE   0
-#define SOMA_HEAP_START      0x44000000ULL
+#define SOMA_HEAP_START      0x45000000ULL
 #define SOMA_GICD_BASE       0x08000000ULL
 #define SOMA_GICC_BASE       0x08010000ULL
 #define SOMA_MMU_NORMAL_GIB_FIRST 1            /* RAM de QEMU virt: 1..1 GiB (hasta 2 GiB) */

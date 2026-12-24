@@ -196,6 +196,10 @@ if not arg or arg[0] in "1033":                             # SOMA_1033_COMPOSIT
     for f in ("967_maqueta", "975_retoques", "976_emoji", "963_transforma", "1019_portadas", "1010_letras", "1023_elementos"):
         r = subprocess.run([str(MOTOR), B + f + ".html", "-q", "-t", "500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_TIRAS="2", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         di("TIRAS 0 filas distintas" in r, "a tiras: " + f, r[-400:])
+if not arg or arg[0] in "1034":                             # SOMA_1034_REPINTA: cada vez que un cambio de estilos se queda con la maquetacion que habia, la que saldria es la misma: cajas y puntos
+    for s in (7, 101, 2024, 31337):
+        r = subprocess.run([str(MOTOR), B + "1034_repinta.html?s=%d" % s, "-q", "-t", "1500" if not os.environ.get("SAN") else "9000", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_REPINTA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
+        v = re.search(r"REPINTA (\d+) veces sin recolocar, (\d+) mal", r); di("BIEN" in r and v and int(v[1]) > 30 and v[2] == "0", "repintar sin recolocar, semilla %d" % s, r[-500:])
 if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)

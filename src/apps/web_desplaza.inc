@@ -17,10 +17,10 @@ static void sale_de(struct wlay *L, const struct wbox *c, int ox, int oy, int pr
     if (s && !anon) { if (s->overflow_x) *mx = ax; if (s->overflow_y) *my = ay; }
 }
 /* tras maquetar: scw y sch de las cajas que recortan */
-static void mide_desplaza(struct wlay *L)
+static void mide_desplaza(struct wlay *L, int otra)                      /* otra: ya se habia medido (SOMA_1034) */
 {
     for (struct wbox *b = L->todas; b; b = b->sigb) {
-        const struct wstyle *s = b->st; b->scw = 0;
+        const struct wstyle *s = b->st; b->scw = 0; if (otra) b->sch = b->sch0; else b->sch0 = b->sch;
         if (!s || (b->flags & BF_ANON) || b->kind == BK_REPL || (!s->overflow_x && !s->overflow_y) || !b->node || b == L->root) continue;
         int x0 = b->bl + b->pl, y0 = b->bt + b->pt, mx = x0, my = y0;
         /* lo de dentro, con el relleno del final detras; lo que se sale de los hijos y lo absoluto, sin el */

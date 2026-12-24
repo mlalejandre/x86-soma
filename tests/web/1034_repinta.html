@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><title>1034</title>
+<!-- SOMA_1034_REPINTA: clases que solo se ven y clases que mueven, puestas y quitadas al azar por toda la pagina. Con BANCO_REPINTA=1 el banco compara cada vez que no se ha recolocado con lo que
+     saldria recolocando; aqui se mira que lo que mueve se note y que lo que solo se ve no mueva nada -->
+<style>
+body{margin:0;font:14px sans-serif;counter-reset:k}.c{display:flex;gap:8px;padding:6px;border:1px solid #888;position:relative}.c>div{flex:1}.r{display:grid;grid-template-columns:1fr 2fr;grid-template-areas:"a b"}.r>i{grid-area:b}
+li{counter-increment:k}li::before{content:counter(k) ". "}li::marker{color:red}a::after{content:"";display:inline-block;width:0;height:2px}
+.p0{color:#c00}.p1{background:linear-gradient(#fff,#8cf)}.p2{box-shadow:0 2px 9px #0008}.p3{opacity:.4}.p4{transform:translate(9px,5px)}.p5{transform:rotate(9deg) scale(1.1)}.p6{outline:2px solid #0a0}.p7{border-color:#f0f}.p8{border-radius:9px}
+.p9{text-decoration:underline}.pa{visibility:hidden}.pb{filter:blur(2px)}.pc{z-index:3}.pd{cursor:pointer}.pe{fill:#080;color:#080}.pf{background:url(a.png)}
+.m0{padding-left:20px}.m1{font-weight:bold}.m2{display:none}.m3{position:absolute}.m4{font-size:20px}.m5{width:120px}.m6::before{content:"mas "}.m7{line-height:30px}.m8{float:left}
+.x:hover>a::after,.x.h>a::after{width:30px}
+</style><div id=z></div><script>
+var s = +(location.search.match(/s=(\d+)/) || [0, 7])[1]; function al(n) { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor(s / 7) % n }
+var h = ''; for (var i = 0; i < 40; i++) h += '<div class=c><div class=x>suelto <a href=#>enlace ' + i + '</a><svg width=16 height=16><path d="M0 0h16v16z"/></svg></div><div class=r><b>uno</b><i>dos</i></div><ul><li>a<li>b</ul>texto suelto</div>';
+z.innerHTML = h; var T = [].slice.call(z.querySelectorAll('*')), P = '0123456789abcdef', fallos = [], n = 0, hecho = 0;
+function mide() { var r = []; for (var i = 0; i < T.length; i += 13) r.push(T[i].offsetTop + ',' + T[i].offsetLeft + ',' + T[i].offsetWidth + ',' + T[i].offsetHeight); return r.join(' ') }
+var antes = mide();
+for (var v = 0; v < 260; v++) {
+  var mueve = al(4) == 0, e = T[al(T.length)], k = mueve ? 'm' + al(9) : 'p' + P[al(16)]; e.classList.toggle(k); if (al(9) == 0) T[al(T.length)].parentNode.classList.toggle('h');
+  var ya = mide(); if (!mueve && ya != antes && v < 0) fallos.push(k); antes = ya; n++;
+}
+setTimeout(function () {
+T.forEach(function (e) { e.className = '' }); var a = T[0]; a.className = 'c'; var w0 = z.scrollHeight; a.className = 'c p0 p2 p5'; if (z.scrollHeight != w0) fallos.push('p mueve'); a.className = 'c m4 m7'; if (z.scrollHeight <= w0) fallos.push('m no mueve');
+document.styleSheets[0].insertRule('#z .c{padding:20px}', 0); if (z.scrollHeight <= w0 + 20) fallos.push('regla'); var ea = z.querySelector('a'), wa = ea.offsetWidth; ea.firstChild.nodeValue = 'un enlace bastante mas largo'; if (ea.offsetWidth <= wa) fallos.push('texto'); T[1].style.height = '300px'; if (T[1].offsetHeight != 300) fallos.push('style'); T[1].style.color = 'red'; if (getComputedStyle(T[1]).color != 'rgb(255, 0, 0)') fallos.push('color');
+var li = z.querySelector('li'); li.parentNode.insertBefore(document.createElement('li'), li); li.className = 'p0'; if (T[1].offsetHeight != 300) fallos.push('li'); hecho = 1;
+}, 60);
+function fin() { return !hecho ? 'MAL a medias' : fallos.length ? 'MAL ' + fallos.join() : 'BIEN' }
+</script>

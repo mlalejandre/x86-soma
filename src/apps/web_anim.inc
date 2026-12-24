@@ -138,6 +138,7 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
     if (!m->t && !tr) mov_quita(p, m, 0);
 }
 /* antes y despues de wc_compute */
+static void pide_col(struct wpage *p, struct wnode *n, int sub);
 static void pide_est(struct wpage *p, struct wnode *n, int sub) { wc_inc_marca(n, sub); if (!p->need_style) p->need_style = 2; }   /* SOMA_994: basta con el (y con lo que hereden de el) */
 static int an_quieto(void *ud, struct wnode *n) { struct wmov *m = n->mov; if (m->t) return 0; m->vuelta = ((struct wpage *)ud)->an_vuelta; return 1; }
 static void an_antes(struct wpage *p) { wc_mov_quieto = an_quieto; p->an_vuelta++; p->an_ahora = (int64_t)now_ms(); wc_anima(p->css, an_nodo, p); }
@@ -167,6 +168,8 @@ static int an_hereda(struct wpage *p, struct wnode *n, const struct wstyle *a, c
     }
     return toco;
 }
+/* SOMA_1034: lo animado se escribe en el estilo que ya usa la maquetacion: al recalcularlo sale igual, y hay que recolocar aunque no se vea diferencia */
+static void pide_col(struct wpage *p, struct wnode *n, int sub) { p->recoloca = 1; pide_est(p, n, sub); }
 /* un cuadro. En ms, cuando volver; -1 si no se mueve nada */
 static int an_paso(struct wpage *p, uint64_t ahora)
 {
@@ -192,12 +195,12 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         V = *st; for (struct wtramo *t = m->t; t; t = t->sig) g |= t->g;
         wc_mezcla(p->css, st, &m->base, &m->base, 0, g & ~wc_ag_clase(5));
         const struct wnode *pn = n->parent; if (wd_is_shadow_root(pn)) pn = pn->parent;
-        for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 1 && t->acabado) { fin |= t->g; tr_quita(p, m, t, 0); } else if (tr_pone(p, m, t, now, st, pn && pn->st ? pn->st : &m->base, 0) & wc_ag_clase(5)) { if (!t->acabado) { if (now - p->last_layout_ms >= 90) pide_est(p, m->n, 0); } else pide_est(p, m->n, 0); } else if (t->acabado) fin |= t->g; }
+        for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 1 && t->acabado) { fin |= t->g; tr_quita(p, m, t, 0); } else if (tr_pone(p, m, t, now, st, pn && pn->st ? pn->st : &m->base, 0) & wc_ag_clase(5)) { if (!t->acabado) { if (now - p->last_layout_ms >= 90) pide_col(p, m->n, 0); } else pide_col(p, m->n, 0); } else if (t->acabado) fin |= t->g; }
         if (st->capa) { int q = 0; for (struct wtramo *t = m->t; t && !q; t = t->sig) q = (t->g & wc_ag_clase(2)) && tr_viva(t, now); if (!q) { st->capa = 0; p->an_pinta = 1; p->lay->ord_ok = 0; } }
         uint64_t d = (wc_difiere(&V, st) | (g & wc_ag_clase(6))) & ~wc_ag_clase(5);   /* los textos se escriben en el mismo sitio: no se comparan */
         if (d & wc_ag_clase(4)) { if (n->tag == WT_SVG) svg = 1; m->toco |= (uint8_t)an_hereda(p, n, &V, st, d, 0, &svg); }
         if (m->toco && (fin & wc_ag_clase(1))) { m->toco = 0; pide_est(p, m->n, 1); }
-        if (d & wc_ag_clase(3)) pide_est(p, m->n, 0); else if (d & wc_ag_clase(0)) p->an_maq = 1;
+        if (d & wc_ag_clase(3)) pide_col(p, m->n, 0); else if (d & wc_ag_clase(0)) p->an_maq = 1;
         else if (d) {
             if (d & wc_ag_clase(2)) wl_mueve(p->lay, n, &V, st);
             int x, y, w, h; if (!p->an_pinta && (!wl_node_rect(p->lay, n, &x, &y, &w, &h) || !w || !h || (d & wc_ag_clase(2)) || (y < p->sy + p->vh + 80 && y + h > p->sy - 80))) p->an_pinta = 1;
@@ -206,7 +209,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
     { int z = smil_paso(p, now, &luego); if (z > vivas) vivas = z; }
     p->an_vivas = vivas != 0;
     (void)svg;
-    if (p->need_style) { }                                            /* la maquetacion entera, en wp_tick */
+    if (p->need_style) { if (p->an_maq) p->recoloca = 1; }             /* la maquetacion entera, en wp_tick */
     else if (p->an_maq) { uint64_t t0 = now_ms(); relayout_cajas(p); p->an_maq_ms = (uint32_t)(now_ms() - t0); }
     else if (p->an_pinta) { p->anim_tick++; }
     p->an_maq = p->an_pinta = 0;
@@ -230,7 +233,7 @@ static int host_anima(void *ud, struct wnode *n, int op, int id, const char *txt
 {
     struct wpage *p = (struct wpage *)ud; if (!n || !p->css || !p->doc || an_off()) return 0;
     struct wmov *m = n->mov; struct wtramo *t = 0; if (m && id) for (t = m->t; t && t->id != (uint32_t)id; t = t->sig) { }
-    if (op == 1) { if (t) { uint64_t g = t->g; tr_quita(p, m, t, 0); if (n->st) wc_mezcla(p->css, n->st, &m->base, &m->base, 0, g & ~wc_ag_clase(5)); pide_est(p, n, 0); } return 0; }
+    if (op == 1) { if (t) { uint64_t g = t->g; tr_quita(p, m, t, 0); if (n->st) wc_mezcla(p->css, n->st, &m->base, &m->base, 0, g & ~wc_ag_clase(5)); pide_col(p, n, 0); } return 0; }
     if (op == 2) { if (!t) return 0; int64_t fin = t->delay + (t->veces < 0 ? 0 : (int64_t)t->ms * t->veces / 65536); if (v[0]) { t->nuevo = 0; t->quieto = 0; t->t0 = (int64_t)now_ms() - fin; } else tr_quita(p, m, t, 1); p->an_vivas = 1; p->an_t = 0; if (!v[0]) pide_est(p, n, 0); return 1; }
     if (!m) { if (!(m = mov_de(p, n))) return 0; if (n->st) { wc_svp_atributos(p->css, n, n->st); wc_est_copia(&m->base, &m->bsv, n->st); m->visto = !n->st->oculto && (n->flags & WNF_INDOC); } m->vuelta = p->an_vuelta; }
     int nueva = !t; if (!t) { if (!txt || !(t = tr_nuevo(m, 3))) return 0; }
@@ -242,7 +245,7 @@ static int host_anima(void *ud, struct wnode *n, int op, int id, const char *txt
     int64_t now = (int64_t)now_ms(); t->vel = v[1] * 65536 / 1000; if (!t->vel) t->vel = 1; t->quieto = v[2] != 0; t->local = v[0]; t->t0 = now - v[0] * 65536 / t->vel; t->local0 = v[0]; if (nueva) t->nuevo = 1; t->ms = (int32_t)(v[3] < 1 ? 1 : v[3]); t->delay = (int32_t)v[4]; t->veces = v[3] < 1 && v[5] >= 0 ? 0 : v[5]; t->dir = (uint8_t)v[6]; t->fill = (uint8_t)v[7];
     if (!t->cv) { t->cv = "linear"; t->cn = 6; }
     t->acabado = 0; p->an_vivas = p->an_nueva = 1; p->an_t = 0; if (n->st && (n->flags & WNF_INDOC) && (t->g & wc_ag_clase(2)) && !n->st->capa) { n->st->capa = 1; if (p->lay) p->lay->ord_ok = 0; }
-    if (t->g & (wc_ag_clase(1) | wc_ag_clase(5))) pide_est(p, n, 0);
+    if (t->g & (wc_ag_clase(1) | wc_ag_clase(5))) pide_col(p, n, 0);
     return (int)t->id;
 }
 /* lo que se esta moviendo en n: transiciones y @keyframes. "id clase local ms retardo veces nombre\n" por cada una */

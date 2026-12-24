@@ -133,7 +133,7 @@ static int host_medio(void *ud, int op, struct wnode *n, const int64_t *a, const
     case 8: if (!medio_es(p, n)) return 0; s_ma.dur_ms = a[0] > 0 && a[0] < 0x7FFFFFFF ? (int)a[0] : 0; return 1;      /* lo que dura, para los mandos de la ventana */
     case 21: {                                                           /* lo que mide, y si ya se ha visto algo de el: cambia su sitio en la pagina */
         int32_t v = a[0] > 0 && a[1] > 0 && a[0] < 32768 && a[1] < 65536 ? (int32_t)(a[0] << 16 | a[1]) : 0; uint16_t f = (uint16_t)(a[2] ? n->f2 | F2_V_YA : n->f2 & ~F2_V_YA); if (n->tag != WT_VIDEO || (n->idens == v && n->f2 == f)) return 0;
-        n->idens = v; n->f2 = f; n->flags |= WNF_DIRTY; wd_gen++; if (!p->need_style) p->need_style = 2; return 1; }
+        n->idens = v; n->f2 = f; n->flags |= WNF_DIRTY; wd_gen++; p->recoloca = 1; if (!p->need_style) p->need_style = 2; return 1; }
     case 20: if (!medio_es(p, n)) return 0; s_ma.pausa = 1; return 1;      /* ha acabado o va a otro sitio: quieto, con la ultima imagen a la vista */
     case 9: return p->t_gesto && now_ms() - p->t_gesto < 5000 ? 2 : p->user_acted != 0;
     case 10: return mse_nuevo(p);

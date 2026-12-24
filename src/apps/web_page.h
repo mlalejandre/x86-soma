@@ -39,6 +39,7 @@ struct wpage {
     char url[WN_URL_MAX]; char title[160];
     char status[112]; int status_kind; int phase; int progress;
     int vw, vh, sx, sy;
+    uint8_t recoloca; uint32_t repintadas;      /* SOMA_1034: ha llegado algo (una fuente, lo que mide un video) que obliga a recolocar; las veces que ha bastado con pintar */
     uint32_t forced_ms; int need_style, forced, hover_rules, styles_pending;
     uint64_t last_layout_ms, load_t0, caret_t, last_img_layout;
     struct wp_hist hist[WP_HIST]; int hn, hpos;

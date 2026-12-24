@@ -855,6 +855,7 @@ static void set_text(struct jrt *rt, struct wnode *n, jstr *s)
 {
     if (n->type == WN_TEXT || n->type == WN_COMMENT) {
         if (n->tlen == s->len && n->name && !memcmp(n->name, s->d, s->len)) return;   /* SOMA_352: el mismo texto (un reloj que no ha cambiado) */
+        if (n->type == WN_TEXT && wd_cambio && (n->flags & WNF_INDOC)) wd_cambio(DOC(rt), n, 4, 0, 0, 0);      /* SOMA_1034: nodeValue y data tambien mueven */
         const char *q = wd_cad(DOC(rt), s->d, s->len); if (!q) js_throw_err(rt, E_RANGE, "memoria agotada");
         if (!(n->parent && n->parent->type == WN_ELEM && (n->parent->tag == WT_STYLE || n->parent->tag == WT_SCRIPT || n->parent->tag == WT_TITLE))) wd_cad_tira(DOC(rt), n->name);
         n->name = q; n->tlen = s->len;

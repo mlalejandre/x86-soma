@@ -1997,7 +1997,23 @@ static void extent(struct wlay *L, struct wbox *b, int ox, int oy, int depth)
     }
     for (struct wbox *a = b->abs_chain; a; a = a->abs_next) if (!(a->flags & BF_FIXED)) extent(L, a, x, y, depth + 1);
 }
-static void mide_desplaza(struct wlay *L);
+static void mide_desplaza(struct wlay *L, int otra);
+/* lo que se sabe cuando todo esta en su sitio: hasta donde llega la pagina y su fondo. otra: 1 = otra vez, 2 = solo el fondo */
+static void remata(struct wlay *L, struct wbox *root, int otra)
+{
+    struct wnode *h = L->d->html; if (otra < 2) {
+    if (otra) { L->doc_w = L->vw; L->doc_h = 0; }
+    mide_desplaza(L, otra);                                           /* SOMA_988 */
+    extent(L, root, 0, 0, 0);
+    if (root->y + root->h + root->mb > L->doc_h) L->doc_h = root->y + root->h + root->mb;
+    }
+    L->canvas_bg = 0; L->canvas_nodes[0] = L->canvas_nodes[1] = 0;
+    /* fondo del lienzo: el del html o, si no tiene, el del body */
+    struct wnode *body = L->d->body;
+#define TIENE_FONDO(s) ((s)->bg_color || (s)->fon || (s)->bg_image)   /* SOMA_965 */
+    if (TIENE_FONDO(h->st)) { L->canvas_bg = h->st->bg_color; L->canvas_nodes[0] = h; }
+    else if (body && body->st && TIENE_FONDO(body->st)) { L->canvas_bg = body->st->bg_color; L->canvas_nodes[0] = body; }
+}
 void wl_layout(struct wlay *L, int vw, int vh)
 {
     if (!L || !L->d) return;
@@ -2018,14 +2034,12 @@ void wl_layout(struct wlay *L, int vw, int vh)
     root->mt_eff = root->mt; root->top_abs = 0;
     lay_bfc(L, root);
     svg_fuera_pon(L);                                                 /* SOMA_979 */
-    mide_desplaza(L);                                                 /* SOMA_988 */
-    extent(L, root, 0, 0, 0);
-    if (root->y + root->h + root->mb > L->doc_h) L->doc_h = root->y + root->h + root->mb;
-    /* fondo del lienzo: el del html o, si no tiene, el del body */
-    struct wnode *body = L->d->body;
-#define TIENE_FONDO(s) ((s)->bg_color || (s)->fon || (s)->bg_image)   /* SOMA_965 */
-    if (TIENE_FONDO(h->st)) { L->canvas_bg = h->st->bg_color; L->canvas_nodes[0] = h; }
-    else if (body && body->st && TIENE_FONDO(body->st)) { L->canvas_bg = body->st->bg_color; L->canvas_nodes[0] = body; }
+    remata(L, root, 0);
+}
+void wl_retocada(struct wlay *L, int movido)
+{
+    if (!L->root) return;
+    remata(L, L->root, movido ? 1 : 2);
 }
 
 /* ============================== pintado ============================== */
@@ -2857,6 +2871,14 @@ void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const str
 {
     struct wbox *q = n->box; (void)L; if (!q || (q->flags & BF_ANON) || q->st != b || wl181_off()) return;
     q->rdx += lenv(&b->tr_x, q->w, 0) - lenv(&a->tr_x, q->w, 0); q->rdy += lenv(&b->tr_y, q->h, 0) - lenv(&a->tr_y, q->h, 0);
+}
+/* SOMA_1034_REPINTA: las cajas miran el estilo del elemento, que ya es el nuevo; lo que hay que poner al dia es lo que se sumo al colocarlo (translate) y la copia que
+ * lleva el texto suelto dentro de un flex o una rejilla */
+void wl_retoca(struct wnode *n, const struct wstyle *a, const struct wstyle *b)
+{
+    struct wbox *q = n->box; if (!q || (q->flags & BF_ANON) || q->st != b || q->node != n) return;
+    wl_mueve(0, n, a, b); q->zi = b->z_index;
+    for (struct wbox *c = q->first; c; c = c->next) if ((c->flags & BF_ANON) && c->st && c->st != b) { struct wstyle *s = (struct wstyle *)(uintptr_t)c->st; s->color = b->color; s->tfill = b->tfill; s->tfill_hay = b->tfill_hay; s->visibility = b->visibility; s->text_decor = b->text_decor; s->tsom = b->tsom; s->no_ptr = b->no_ptr; s->no_sel = b->no_sel; s->opacity = b->opacity; }
 }
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h)
 {

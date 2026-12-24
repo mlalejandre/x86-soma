@@ -33,7 +33,7 @@ struct wbox {
     int32_t list_n, colspan, rowspan, col, row; int32_t *pst[2]; int32_t npst[2];   /* SOMA_1008: las columnas y filas de una rejilla, en 1/64: getComputedStyle */
     int32_t *tcols; int32_t ncols;       /* tablas: anchos de columna */
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
-    int32_t sch;                         /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
+    int32_t sch, sch0;                   /* sch0: SOMA_1034: sin lo que se sale */ /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
     int32_t ley;                         /* SOMA_989: <fieldset>: lo que baja su borde por el <legend> */
     int32_t scw;                         /* SOMA_988: hasta donde llega lo de dentro, a lo ancho (sin el borde) */
     int32_t zi, def_h, cbh;
@@ -55,6 +55,7 @@ struct wlay {
     int marco;                    /* SOMA_991: es el interior de un <iframe> */
     int painting;                 /* SOMA_188: dentro de wl_paint */
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
+    uint8_t hecha;      /* SOMA_1034: maquetada entera */
     int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4];      /* mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
    
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
@@ -133,6 +134,8 @@ int  wl_sel_al_dom(struct wlay *L);
 int wl_busca(struct wlay *L, const char *q, int dir, int vista_y, int *total, int *actual, int *mx, int *my);
 int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura);   /* lectura: SOMA_829, sin menus ni laterales */       /* SOMA_828_IA: todo el texto visible, en orden de lectura */   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
 int wl_texto_tramo(struct wlay *L, struct wb *out, uint32_t max, int y0, int y1);   /* SOMA_1024: lo mismo, de un tramo (coordenadas del documento) */
+void wl_retocada(struct wlay *L, int movido);      /* tras retocar: el fondo de la pagina y, si algo se ha transformado, hasta donde llega */
+void wl_retoca(struct wnode *n, const struct wstyle *a, const struct wstyle *b);      /* SOMA_1034_REPINTA: n ha cambiado de estilo pero no de sitio */
 int wl_medio_hueco(const struct wnode *n);                                     /* SOMA_1032_VIDEO: 1 = ese <video> se esta viendo: su sitio se pinta de hueco */
 int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h);   /* SOMA_991 */
 const char *wl_smil(const struct wnode *n, int i, const char **nom); struct wnode *wl_svg_raiz(struct wnode *n);   /* SOMA_987 (web_smil.inc, web_svgdom.inc) */

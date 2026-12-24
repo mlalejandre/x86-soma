@@ -103,6 +103,7 @@ struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
 struct wtira { const void **p; uint32_t n, cap; };
 struct wdoc {
     void *css_de;                          /* SOMA_994: a quien se avisa de los cambios (struct wcss) */
+    uint8_t muta;                          /* SOMA_1034_REPINTA: desde la ultima maquetacion ha cambiado algo mas que clases y estilos */
     uint8_t hay_medio;             /* SOMA_1032_VIDEO: algun <video> o <audio> */
     uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */

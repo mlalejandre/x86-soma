@@ -1185,7 +1185,7 @@ static void font_done(struct wpage *p, struct dlimg *j)
         if (!wu_streq(u, j->url)) continue;
         fuente_puesta(f, n, i, face);
     }
-    wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2;       /* se vuelve a maquetar con la fuente (font-display: swap) */
+    wc_inc_fuentes(p->css); p->recoloca = 1; if (!p->need_style) p->need_style = 2;       /* se vuelve a maquetar con la fuente (font-display: swap) */
 }
 static int dl_free_slots(void);
 static int dl_font_inflight(const struct wpage *p) { int k = 0; for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && dl_jobs[i].kind == DLK_FONT && dl_jobs[i].p == p) k++; return k; }
@@ -1215,7 +1215,7 @@ static void fonts_scan(struct wpage *p)
         if (wdl_start(dl_font_job, j) != 0) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = 0; break; }
         f[i].state = 1; pedidas++;
     }
-    if (changed) { wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
+    if (changed) { wc_inc_fuentes(p->css); p->recoloca = 1; if (!p->need_style) p->need_style = 2; }
 }
 static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && (!dl_jobs[i].done || dl_jobs[i].hilo) && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
@@ -1843,11 +1843,15 @@ static void relayout_cajas(struct wpage *p) { relayout_x(p, 0, 1); }      /* SOM
 static void ensure_layout(struct wpage *p);
 #include "web_anim.inc"   /* SOMA_964_ANIMACIONES */
 #include "web_smil.inc"   /* SOMA_987_TRAZOS */
-static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
+/* SOMA_1034_REPINTA: los atributos que solo cuentan por las reglas que los miran. Cualquier otro (width, src, colspan, d de un dibujo...) puede mover la pagina */
+static int atributo_de_estilo(const char *a) { return wu_streq(a, "class") || wu_streq(a, "style") || wu_streq(a, "id") || wu_streq(a, "title") || wu_streq(a, "role") || wu_streq(a, "tabindex") || wu_starts(a, "data-") || wu_starts(a, "aria-") || a[0] == '#'; }
+static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (que != 5 && que != 8 && (que != 1 || !atributo_de_estilo(nom))) d->muta = 1; if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
 #ifdef WEB_HOST_TEST
+void (*web_comprueba_lay)(struct wpage *p);                               /* SOMA_1034: y la maquetacion que se queda con la que saldria */
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
 static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
 #else
+static void (*web_comprueba_lay)(struct wpage *p);
 static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); }
 #endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
@@ -1862,7 +1866,16 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #if SOMA_WEB_PERF_LOG
     uint64_t ta = now_ms();
 #endif
+    int corta = !cajas && p->need_style == 2 && !p->recoloca && !p->doc->muta && !p->img_relayout_due && p->lay && p->lay->d == p->doc && p->lay->vw == p->vw && p->lay->vh == p->vh && p->lay->hecha;      /* SOMA_1034: puede que baste con pintar */
+    wc_retoca = corta ? wl_retoca : 0;
     if (!cajas) { if (p->need_style != 1) wc_inc_pide(p->css); calcula(p); an_despues(p); }
+    wc_retoca = 0;
+    if (corta && !p->doc->muta && wc_nivel(p->css) < 2) {
+        int algo = wc_nivel(p->css) > 0; p->lay_busy = 0; if (algo) { p->gen++; p->lay->ord_ok = 0; wl_retocada(p->lay, wc_movido(p->css)); }
+        p->need_style = 0; p->repintadas++; if (web_comprueba_lay) web_comprueba_lay(p);
+        update_title(p); return;
+    }
+    p->recoloca = 0; p->doc->muta = 0;
 #if SOMA_WEB_PERF_LOG
     uint64_t tb = now_ms();
 #endif
@@ -1870,7 +1883,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     if (!nl) { p->lay_busy = 0; return; }
     { size_t m = kheap_max_bytes() / 8; nl->ar.limit = !web_big_mem() ? (14u << 20) : m < (48u << 20) ? (48u << 20) : m > (384u << 20) ? (384u << 20) : (uint32_t)m; }   /* SOMA_1004 */ if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
     nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
-    wl_layout(nl, p->vw, p->vh);
+    wl_layout(nl, p->vw, p->vh); nl->hecha = 1;
 #if SOMA_WEB_PERF_LOG
     { uint64_t tc = now_ms(); kprint("[web152] maquetacion: estilos="); kprint_dec((uint32_t)(tb - ta)); kprint("ms cajas="); kprint_dec((uint32_t)(tc - tb)); kprint("ms\n"); }
 #endif
@@ -1891,6 +1904,9 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 /* SOMA_976: un script que mide despues de cambiar algo obliga a maquetar otra vez. El limite era de 40 veces por tarea y a partir de ahi todo media
  * cero o lo de antes (menus y listas que miden sus filas una a una); ahora es de tiempo: 3 segundos */
 static int puede_forzar(const struct wpage *p) { return p->forced < 40 || p->forced_ms < 3000; }
+#ifdef WEB_HOST_TEST
+void wp_recoloca_prueba(struct wpage *p) { relayout_cajas(p); }           /* SOMA_1034: para que el banco la compare */
+#endif
 static void ensure_layout(struct wpage *p)
 {
     if (!p->forced) p->forced_ms = 0;
@@ -2579,9 +2595,9 @@ static int host_fuente(void *ud, int op, int i, const char *txt, const struct wc
     if (op == 1) {
         f[i].want = 1;
 #if defined(SOMA_DL)
-        if (!f[i].state && wu_strnieq(f[i].url, "data:", 5)) { fuente_puesta(f, n, i, fuente_datos(f[i].url, (f[i].w1 >= 600) | f[i].italic << 1)); wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
+        if (!f[i].state && wu_strnieq(f[i].url, "data:", 5)) { fuente_puesta(f, n, i, fuente_datos(f[i].url, (f[i].w1 >= 600) | f[i].italic << 1)); p->recoloca = 1; wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
 #endif
-    } else if (f[i].oculta != (txt != 0)) { f[i].oculta = txt != 0; wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
+    } else if (f[i].oculta != (txt != 0)) { f[i].oculta = txt != 0; p->recoloca = 1; wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
     return r;
 }
 /* SOMA_1001_TIEMPOS: ver g_tiempo y web_js_tiempos.js */

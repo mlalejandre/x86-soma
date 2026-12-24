@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1034_REPINTA -->
+### Pasar el ratón o cambiar un color ya no recoloca la página entera (1034)
+- Cuando un cambio de estilos solo se ve (colores, sombras, opacidad, transformaciones, subrayados), la página se pinta sin volver a colocarla. Antes, pasar el ratón por un enlace la recolocaba entera.
+- En rtve.es, el peor tirón al mover el ratón baja de 210 ms a unos 30; en elmundo.es, de unos 50 a unos 25.
+- Los contadores de CSS (notas de Wikipedia, listas numeradas) ya no obligan a recalcular todos los estilos si nadie ha entrado ni salido de la página.
+- El banco compara cada atajo con lo que habría salido por el camino largo (`BANCO_REPINTA`).
+- Detalle: `docs/PARCHE_1034_REPINTA.md`.
+
 <!-- SOMA_1033_COMPOSITOR -->
 ### Desplazarse por una web solo pinta la tira que falta, y la ventana ya no dibuja a medias (1033)
 - Lo pintado es un anillo de filas de hasta tres pantallas (`web_anillo.h`). Al bajar se pinta y se copia solo lo nuevo; antes se repintaban dos pantallas enteras cada tres cuartos de pantalla y se notaba el tirón.
