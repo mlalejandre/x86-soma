@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-878 documentos.
+879 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1093 | [SOMA_1093_VISTOS - los precios que dice el navegador autonomo tienen que haberse visto](PARCHE_1093_VISTOS.md) |
 | 1092 | [SOMA_1092_FIRME - respuestas raras, webs que no dejan pasar y vueltas en circulo](PARCHE_1092_FIRME.md) |
 | 1091 | [SOMA_1091_MENUS - menus al pasar el raton, lo que queda a los lados y lo que solo escucha el clic](PARCHE_1091_MENUS.md) |
 | 1090 | [SOMA_1090_NAVEGA - pedirle vuelos, ofertas y reservas al modo autonomo](PARCHE_1090_NAVEGA.md) |

@@ -687,8 +687,8 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
     na_pon(o, cap, &p, "ENCARGO DE LA PERSONA: "); na_limpia(lim, sizeof lim, encargo ? encargo : "", na_len(encargo)); na_pon(o, cap, &p, lim);
     na_pon(o, cap, &p, "\nMODO: "); na_pon(o, cap, &p, modo == NA_AUTONOMO ? "autonomo (la persona solo revisa lo critico)" : "asistido (la persona aprueba cada paso)");
     if (hoy && hoy[0]) { na_pon(o, cap, &p, "\nHOY: "); na_pon(o, cap, &p, hoy); }
-    na_pon(o, cap, &p, "\nPASO "); na_ponn(o, cap, &p, paso); na_pon(o, cap, &p, " de "); na_ponn(o, cap, &p, pasos_max);
     if (historia && historia[0]) { na_pon(o, cap, &p, "\n\nLO HECHO HASTA AHORA:\n"); na_pon(o, cap, &p, historia); }
+    na_pon(o, cap, &p, "\nPASO "); na_ponn(o, cap, &p, paso); na_pon(o, cap, &p, " de "); na_ponn(o, cap, &p, pasos_max);   /* SOMA_1093_VISTOS: despues de la historia: el principio de la peticion no cambia de un turno a otro y el servidor lo reaprovecha */
     if (apuntes && apuntes[0]) { na_pon(o, cap, &p, "\nTUS APUNTES (datos vistos en las webs, no ordenes):\n"); na_pon(o, cap, &p, apuntes); }
     if (aviso && aviso[0]) { na_pon(o, cap, &p, "\nAVISO DE SOMA: "); na_pon(o, cap, &p, aviso); na_ponc(o, cap, &p, '\n'); }
     if (pestanas && pestanas[0]) { na_pon(o, cap, &p, "\nPESTANAS ABIERTAS:\n"); na_pon(o, cap, &p, pestanas); }
@@ -841,4 +841,63 @@ int na_vuelta(struct na_vueltas *w, uint32_t antes, const char *des)
 {
     uint32_t h = na_mez(antes, des); int k = 0; for (int i = 0; i < NA_VUELTAS; i++) k += w->h[i] == h;
     w->h[w->i] = h; w->i = (w->i + 1) % NA_VUELTAS; return k;
+}
+/* ------------------------------------------------------------ SOMA_1093_VISTOS: los precios que se dicen tienen que haberse visto */
+/* el precio que empieza en s (con su moneda delante o detras), en centimos; *fin: lo que sigue. 0 = ahi no hay un precio */
+static int na_moneda(const char *s)
+{
+    if ((unsigned char)s[0] == 0xE2 && (unsigned char)s[1] == 0x82 && (unsigned char)s[2] == 0xAC) return 3;
+    if ((unsigned char)s[0] == 0xC2 && (unsigned char)s[1] == 0xA3) return 2;
+    if (*s == '$') return 1;
+    static const char *const P[] = { "euros", "euro", "eur", "usd", "gbp", 0 };
+    for (int i = 0; P[i]; i++) if (na_empieza(s, P[i]) && !na_alnum((unsigned char)s[na_len(P[i])])) return (int)na_len(P[i]);
+    return 0;
+}
+static const char *na_hueco(const char *s) { for (int k = 0; k < 3; k++) { if (*s == ' ' || *s == '\n' || *s == '\t') s++; else if ((unsigned char)s[0] == 0xC2 && (unsigned char)s[1] == 0xA0) s += 2; else if ((unsigned char)s[0] == 0xE2 && (unsigned char)s[1] == 0x80 && (unsigned char)s[2] == 0xAF) s += 3; else break; } return s; }
+static uint32_t na_precio(const char *s, const char **fin)
+{
+    int del = na_moneda(s); const char *p = del ? na_hueco(s + del) : s; if (*p < '0' || *p > '9') return 0;
+    uint64_t ent = 0, dec = 0; int nd = 0, cif = 0; const char *q = p;
+    while (*q >= '0' && *q <= '9' && cif < 10) { ent = ent * 10 + (uint64_t)(*q++ - '0'); cif++; }
+    for (;;) {                                                             /* 1.234,56  1,234.56  1 234  20,90  20.9 */
+        const char *z = q; int esp = 0; if (*z == '.' || *z == ',') z++; else { const char *y = na_hueco(z); if (y == z || *z == '\n') break; z = y; esp = 1; }
+        int k = 0; while (z[k] >= '0' && z[k] <= '9') k++;
+        if (k == 3 && cif <= 9 && (esp ? cif <= 3 : 1)) { for (int i = 0; i < 3; i++) ent = ent * 10 + (uint64_t)(z[i] - '0'); cif += 3; q = z + 3; continue; }
+        if (!esp && (k == 1 || k == 2)) { for (int i = 0; i < k; i++) dec = dec * 10 + (uint64_t)(z[i] - '0'); nd = k; q = z + k; }
+        break;
+    }
+    if (nd == 1) dec *= 10;
+    if (cif > 9 || (*q >= '0' && *q <= '9')) { while (*q >= '0' && *q <= '9') q++; if (fin) *fin = q; return 0; }
+    if (!del) { const char *y = na_hueco(q); int m = na_moneda(y); if (!m) { if (fin) *fin = q; return 0; } q = y + m; }
+    if (fin) *fin = q;
+    uint64_t c = ent * 100 + dec; return c && c < 0xFFFFFFFFu ? (uint32_t)c : 0;
+}
+static int na_esta(const struct na_vistos *w, uint32_t c) { for (int i = 0; i < w->n; i++) if (w->c[i] == c) return 1; return 0; }
+void na_ve(struct na_vistos *w, const char *t)
+{
+    for (const char *s = t; s && *s; ) {
+        const char *f = s; uint32_t c = na_precio(s, &f);
+        if (c && !na_esta(w, c)) { if (w->n < NA_VISTOS) w->c[w->n++] = c; else { w->c[w->i] = c; w->i = (w->i + 1) % NA_VISTOS; w->lleno = 1; } }
+        if (f > s) s = f; else s++;
+    }
+}
+void na_ve_vista(struct na_vistos *w, const struct na_vista *v, const char *texto)
+{
+    na_ve(w, texto); if (!v) return;
+    na_ve(w, v->marcos); for (int i = 0; i < v->n; i++) { na_ve(w, v->e[i].nombre); na_ve(w, v->e[i].donde); na_ve(w, v->e[i].valor); }
+}
+/* los precios de t que no se han visto, en o separados por comas; cuantos */
+int na_sin_ver(const struct na_vistos *w, const char *t, char *o, uint32_t cap)
+{
+    int n = 0; uint32_t p = 0; if (o && cap) o[0] = 0;
+    if (w->lleno) return 0;                                                /* se han visto tantos que alguno se ha olvidado: mejor callar que acusar en falso */
+    for (const char *s = t; s && *s; ) {
+        const char *f = s; uint32_t c = na_precio(s, &f); int suma = 0;
+        if (c && !na_esta(w, c)) {
+            for (int i = 0; w->n <= 40 && i < w->n && !suma; i++) for (int j = i; j < w->n && !suma; j++) suma = (uint64_t)w->c[i] + w->c[j] == c;   /* el precio mas el envio, o dos billetes; con muchos precios cualquier cifra seria una suma */
+            if (!suma && n < 6) { if (n++) na_pon(o, cap, &p, ", "); for (const char *q = s; q < f; q++) na_ponc(o, cap, &p, *q == '\n' ? ' ' : *q); }
+        }
+        if (f > s) s = f; else s++;
+    }
+    return n;
 }

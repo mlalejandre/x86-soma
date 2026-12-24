@@ -18,7 +18,7 @@ struct ag {
     char lista[AG_LISTA], texto[AG_TEXTO], pet[AG_PET], resp[6000], hist[6000], lin[1400], des[700], mot[300], aviso[400], err[200];
     char pest[2400];                                               /* SOMA_1027_PESTANAS: la lista de pestanas, para el modelo */
     char encargo[600], url[WH_URL], url0[WH_URL], tit[160];
-    struct na_vueltas vu; int muro;                                /* SOMA_1092_FIRME */
+    struct na_vueltas vu; struct na_vistos vis; int avisado; char nov[200];                              /* SOMA_1092_FIRME */
     char apu[1600], hoy[40]; uint32_t huella;                      /* SOMA_1090_NAVEGA: lo que va apuntando; la fecha; lo que se veia antes de la ultima accion */
     struct na_accion a; int modo, i, riesgo, fallo; uint32_t toca;
 };
@@ -293,7 +293,8 @@ static int ag_navega(struct ag *g)
             ciegas = 0; if (ag_pausa(g, "No puedo leer esta p\303\241gina: puede estar mostrando un aviso o ser un documento. Ati\303\251ndelo t\303\272 y pulsa Seguir.") != 1) return 0;
             continue;
         }
-        ciegas = 0; g->aviso[0] = 0; int sosp = na_sospecha(g->texto, g->mot, sizeof g->mot) || na_sospecha(g->v.marcos, g->mot, sizeof g->mot);
+        ciegas = 0; g->aviso[0] = 0; if (!g->vis.n) na_ve(&g->vis, g->encargo); na_ve_vista(&g->vis, &g->v, g->texto);   /* SOMA_1093_VISTOS */
+        int sosp = na_sospecha(g->texto, g->mot, sizeof g->mot) || na_sospecha(g->v.marcos, g->mot, sizeof g->mot);
         /* SOMA_1090_NAVEGA: lo que paso con la ultima accion: donde ha llevado, o que no ha cambiado nada */
         if (g->url0[0] && !wu_streq(g->url0, g->url)) na_historia_mas(g->hist, sizeof g->hist, "; ahora en ", g->url);
         { uint32_t h = na_huella(&g->v, g->url, g->texto); if (g->url0[0] && h == g->huella && g->a.que != NA_ESPERA) wu_copy(g->aviso, "tu ultima accion no ha cambiado nada de lo que se ve: no la repitas, prueba otra cosa.", sizeof g->aviso); g->huella = h; g->url0[0] = 0; }
@@ -312,6 +313,11 @@ static int ag_navega(struct ag *g)
         }
         malas = 0; if (g->a.apunta[0]) na_historia_pon(g->apu, sizeof g->apu, g->a.apunta);   /* SOMA_1090_NAVEGA */
         na_accion_texto(&g->a, &g->v, g->des, sizeof g->des);
+        if (g->a.que == NA_FIN) {                                          /* SOMA_1093_VISTOS: un precio que no ha salido en ninguna pagina: una vez se le devuelve; si insiste, se le dice a la persona */
+            int k = na_sin_ver(&g->vis, g->a.texto, g->nov, sizeof g->nov);
+            if (k && !g->avisado) { g->avisado = 1; ag_h(g, paso, "Tu respuesta no valia: estos precios no han salido en ninguna pagina que hayas visto: ", g->nov, ". Compruebalos o quitalos"); g->url0[0] = 0; continue; }
+            if (k) { static char f[900]; uint32_t n = wu_copy(f, g->a.texto, sizeof f - 280); wu_copy(f + n, "\n\nOjo: SOMA no ha visto en ninguna p\303\241gina: ", 60); n = wu_strlen(f); wu_copy(f + n, g->nov, (uint32_t)sizeof f - n); ag_anota(g, f); return 1; }
+        }
         if (g->a.que == NA_FIN) { ag_anota(g, g->a.texto[0] ? g->a.texto : "Hecho."); return 1; }
         if (g->a.que == NA_PREGUNTA) {
             ag_anota(g, g->a.texto); s_ia_foco = 1; int r = ag_espera(AG_PREGUNTA, g->a.texto, 0); if (!r) return 0;

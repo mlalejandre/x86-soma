@@ -186,19 +186,25 @@ static void prueba_navega(void)
     V.marcos[0] = 0; CK(na_muro(&V, "Just a moment...", "x") == 1 && na_muro(&V, "Tienda", "Access Denied\nYou don't have permission") == 2 && na_muro(&V, "Tienda", "Verifica que eres humano") == 1 && !na_muro(&V, "Tienda", "Ofertas de juegos") && !na_muro(&V, "", ""), "una web que no deja pasar");
     { char *l = calloc(1, 4000); memset(l, 'a', 3000); memcpy(l, "Que hacer si te dice access denied ", 35); CK(!na_muro(&V, "Foro", l), "un articulo que habla de ello no es un muro"); free(l); } strcpy(V.marcos, "comprobacion de que eres una persona\n"); CK(na_muro(&V, "Tienda", "mucho") == 1, "el marco de la comprobacion"); V.marcos[0] = 0;
     { struct na_vueltas w; memset(&w, 0, sizeof w); CK(na_vuelta(&w, 7, "CLIC a") == 0 && na_vuelta(&w, 7, "CLIC b") == 0 && na_vuelta(&w, 7, "CLIC a") == 1 && na_vuelta(&w, 8, "CLIC a") == 0 && na_vuelta(&w, 7, "CLIC a") == 2, "contar vueltas"); for (int i = 0; i < 100; i++) (void)na_vuelta(&w, (uint32_t)i + 50, "x"); CK(na_vuelta(&w, 7, "CLIC a") == 0, "lo viejo se olvida"); }
+    /* SOMA_1093_VISTOS */
+    { static struct na_vistos w; memset(&w, 0, sizeof w); na_ve(&w, "Zelda 20,90 \342\202\254 (antes 69,99 \342\202\254)\nVuelo 1.234,50 EUR\nHotel $80 y 1 299\302\240\342\202\254. Quedan 3. Env\303\255o 2,99 \342\202\254, gratis desde 45\342\202\254. Salida 10:05");
+      static const struct { const char *t; int n; } R[] = { { "Cuesta 20,90 \342\202\254", 0 }, { "20.90 euros", 0 }, { "\342\202\25420,9", 0 }, { "1234,50 \342\202\254 o 1,234.50 EUR", 0 }, { "80 dolares, $80", 0 }, { "1299 euros", 0 }, { "con envio, 23,89 \342\202\254", 0 }, { "dos: 41,80 \342\202\254", 0 }, { "sale a las 10:05, quedan 3", 0 }, { "", 0 },
+          { "Cuesta 19,90 \342\202\254", 1 }, { "20,90 \342\202\254 y 33 euros y 1.000 \342\202\254", 2 }, { "99999999999999 \342\202\254", 0 } };
+      for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) { char o2[200]; int k = na_sin_ver(&w, R[i].t, o2, sizeof o2); CK(k == R[i].n, "%s: %d (%s)", R[i].t, k, o2); }
+      { char o2[200]; na_sin_ver(&w, "vale 33 euros", o2, sizeof o2); CK(!strcmp(o2, "33 euros"), "cual: %s", o2); } for (int i = 1; i < 900; i++) { char b[20]; snprintf(b, sizeof b, "%d EUR", i * 7); na_ve(&w, b); } CK(w.n == NA_VISTOS && w.lleno && !na_sin_ver(&w, "5 EUR", 0, 0), "con demasiados, no se acusa"); }
     { char h[600] = "1. CLIC -> hecho\n"; na_historia_mas(h, sizeof h, "; ahora en ", "https://a.es/"); CK(!strcmp(h, "1. CLIC -> hecho; ahora en https://a.es/\n"), "historia: %s", h); }
 }
 /* lo que sea que llegue no puede romper nada (con ASan y UBSan) */
 static void prueba_azar(void)
 {
-    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://", "o\t0\t5\t5\t5\t5\tn\tv\td\t#range 0 9 1\tz\n", "t\t0\t5\t5\t5\t5\tn\t\t\t#date\t\n", "12/3/2027", "NUEVA 1", "ESCRIBE 2 " };
+    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://", "o\t0\t5\t5\t5\t5\tn\tv\td\t#range 0 9 1\tz\n", "t\t0\t5\t5\t5\t5\tn\t\t\t#date\t\n", "12/3/2027", "NUEVA 1", "ESCRIBE 2 ", "\342\202\254", "1.234,5", "$", "BUSCA \303\261", "\"x\" en 1", "</think>", "x\tcaptcha\n" };
     unsigned r = 12345; struct na_accion a; char e[60], o[90];
     for (int k = 0; k < 40000; k++) {
         char b[700]; uint32_t n = 0; int m = (int)((r = r * 1103515245u + 12345u) >> 16) % 14;
         if (k & 1) { memcpy(b, T[0], strlen(T[0])); n = (uint32_t)strlen(T[0]); }
         while (m-- > 0) { const char *s = T[((r = r * 1103515245u + 12345u) >> 16) % (sizeof T / sizeof T[0])]; uint32_t l = (uint32_t)strlen(s); if (n + l < sizeof b) { memcpy(b + n, s, l); n += l; } }
         char *x = malloc(n + 1); memcpy(x, b, n); x[n] = 0;
-        na_lee_vista(x, n, &V); int s = na_lee_accion(x, &a, e, sizeof e); if (s) { (void)na_valida(&a, &V, e, sizeof e); (void)na_riesgo(&a, &V, x, x, o, sizeof o); na_describe(&a, &V, o, sizeof o); na_accion_texto(&a, &V, o, sizeof o); } (void)na_sospecha(x, o, sizeof o); na_sitio(x, o, sizeof o); free(x);
+        na_lee_vista(x, n, &V); int s = na_lee_accion(x, &a, e, sizeof e); if (s) { (void)na_valida(&a, &V, e, sizeof e); (void)na_riesgo(&a, &V, x, x, o, sizeof o); na_describe(&a, &V, o, sizeof o); na_accion_texto(&a, &V, o, sizeof o); } { static struct na_vistos vw; memset(&vw, 0, sizeof vw); na_ve_vista(&vw, &V, x); (void)na_sin_ver(&vw, x, o, sizeof o); (void)na_muro(&V, x, x); } (void)na_sospecha(x, o, sizeof o); na_sitio(x, o, sizeof o); free(x);
     }
     bien++;
 }

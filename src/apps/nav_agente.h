@@ -60,6 +60,11 @@ int  na_muro(const struct na_vista *v, const char *titulo, const char *texto);  
 #define NA_VUELTAS 32
 struct na_vueltas { uint32_t h[NA_VUELTAS]; int i; };                /* las ultimas acciones, con lo que se veia */
 int  na_vuelta(struct na_vueltas *w, uint32_t antes, const char *des);   /* cuantas veces se ha hecho ya lo mismo viendo lo mismo */
+#define NA_VISTOS 600
+struct na_vistos { uint32_t c[NA_VISTOS]; int n, i, lleno; };          /* SOMA_1093_VISTOS: los precios que han salido en las paginas, en centimos */
+void na_ve(struct na_vistos *w, const char *t);
+void na_ve_vista(struct na_vistos *w, const struct na_vista *v, const char *texto);
+int  na_sin_ver(const struct na_vistos *w, const char *t, char *o, uint32_t cap);   /* los precios de t que no estan ni son la suma de dos vistos */
 int  na_mismo_texto(const char *a, const char *b);                  /* sin mayusculas, tildes ni blancos de los lados */
 void na_historia_mas(char *h, uint32_t cap, const char *a, const char *b);   /* al final del ultimo renglon */
 void na_hoy(char *o, uint32_t cap, int a, int m, int d);
