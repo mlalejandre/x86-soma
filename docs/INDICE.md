@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-866 documentos.
+867 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1072 | [observatorio: por dónde se mueve algo](PARCHE_1072_OBS_MOVIMIENTO.md) |
 | 1071 | [observatorio: el plano de la casa](PARCHE_1071_OBS_PLANO.md) |
 | 1070 | [observatorio: el radar en el espacio](PARCHE_1070_OBS_ESFERA.md) |
 | 1069 | [observatorio: dónde está el equipo](PARCHE_1069_OBS_POSICION.md) |

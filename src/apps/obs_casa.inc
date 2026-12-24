@@ -56,6 +56,70 @@ static void ca_lado(char *t, uint32_t mm, int max)                 /* "4,20 m" *
 {
     uint32_t c = (mm + 5) / 10; t[0] = 0; s_num(t, c / 100, max); s_cat(t, ",", max); if (c % 100 < 10) s_cat(t, "0", max); s_num(t, c % 100, max); s_cat(t, " m", max);
 }
+/* SOMA_1072_OBS_MOVIMIENTO: por donde se mueve algo (con el equipo quieto): el mapa de evidencia, las lineas a cada senal fija y las cuentas */
+static struct obs_act_mapa g_am; static int g_am_ok, g_nal, g_act_calc; static struct obs_act_fila g_al[OBS_ACT_ENLACES];
+static void ca_actividad(void)
+{
+    if (!g_am_ok || g_s.act < 2) return;
+    if (g_am.sin_sitio) goto lineas;
+    int lado = (int)((int64_t)g_am.celda_mm * ca_ppm() / 1000) + 1, flojo = g_am.p_mil < 300;
+    for (int cy = 0; cy < OBS_ACT_G; cy++) for (int cx = 0; cx < OBS_ACT_G; cx++) {
+        int s = g_am.S[cy * OBS_ACT_G + cx]; if (s < 96) continue;                                /* menos de 1,5 nats: nada que ensenar */
+        int px = ca_px16(g_am.x0 + cx * g_am.celda_mm) / 16, py = ca_py16(g_am.y0 + (cy + 1) * g_am.celda_mm) / 16, x1 = px + lado, y1 = py + lado;
+        if (px < g_ca_vx) px = g_ca_vx;
+        if (py < g_ca_vy) py = g_ca_vy;
+        if (x1 > g_ca_vx + g_ca_vw) x1 = g_ca_vx + g_ca_vw;
+        if (y1 > g_ca_vy + g_ca_vh) y1 = g_ca_vy + g_ca_vh;
+        if (x1 <= px || y1 <= py) continue;
+        int a = 0x18 + (s - 96) * 0x70 / 512, zona68 = s >= g_am.nivel68_q6 && g_am.p_mil >= 500; if (a > 0x88) a = 0x88; if (flojo) a /= 3;
+        fb_fill_rrect_aa(px, py, x1 - px, y1 - py, 0, AL(a, zona68 ? 0x00F97316 : C_AMBAR));
+    }
+lineas:
+    for (int k = 0; k < g_nal; k++) if (g_al[k].situado && g_al[k].listo)                       /* la linea de cada senal: gris si esta tranquila, ambar si tiembla */
+        ca_lin(ca_px16(g_s.act_x), ca_py16(g_s.act_y), ca_px16(g_al[k].x), ca_py16(g_al[k].y), g_al[k].nivel >= 25 ? 22 : 12, g_al[k].nivel >= 25 ? AL(0x60 + g_al[k].nivel, C_AMBAR) : AL(0x38, 0x0091A0BA));
+}
+static void ca_sigma(char *t, int32_t v_q8, int max)               /* la raiz de una varianza en dB2 (1/256): "1,4 dB" */
+{
+    uint32_t d = obs_hab_raiz((uint64_t)(v_q8 < 0 ? 0 : v_q8) * 100 / 256); s_num(t, d / 10, max); s_cat(t, ",", max); s_num(t, d % 10, max);
+}
+static void ca_act_mandos(int x, int y, int w, int h)
+{
+    int x0 = x + w - 4 - 214, cx = x + w / 2; (void)h;
+    ficha_chip(x0, y + 68, g_s.act ? "Movimiento: vigilando" : "Movimiento: sin vigilar", g_s.act != 0, C_AMBAR, Z_CASA, 6);
+    if (!g_s.act) return;
+    ficha_chip(x0, y + 100, g_act_calc ? "Cuentas: a la vista" : "Ver las cuentas", g_act_calc, C_AMBAR, Z_CASA, 7);
+    char t[160]; uint32_t col = C_DIM; t[0] = 0;
+    if (!g_s.act_enlaces) s_cat(t, "Vigilando: a\303\272n no se oye ninguna se\303\261al fija", sizeof t);
+    else if (g_s.act == 1) { s_cat(t, "Aprendiendo el reposo: no muevas el port\303\241til ni pases cerca \302\267 ", sizeof t); s_num(t, g_s.act_listos, sizeof t); s_cat(t, " de ", sizeof t); s_num(t, g_s.act_enlaces, sizeof t); col = C_AMBAR; }
+    else if (g_s.act_activo) {
+        s_cat(t, "Movimiento", sizeof t); col = 0x00FDBA74;
+        if (g_s.act_junto) s_cat(t, " junto al equipo (o se ha movido el equipo)", sizeof t);
+        else if (g_s.act_sin_sitio || !g_s.act_situados) s_cat(t, ", pero no s\303\251 d\303\263nde: lo que tiembla no est\303\241 situado", sizeof t);
+        else for (int k = 0; k < g_nh; k++) if (!g_h[k].piso && g_h[k].nombre[0] && obs_hab_dentro(&g_h[k], g_am.mx, g_am.my)) { s_cat(t, " \302\267 ", sizeof t); s_cat(t, g_h[k].nombre, sizeof t); break; }
+        s_cat(t, " \302\267 ", sizeof t); s_num(t, g_s.act_p_mil / 10, sizeof t); s_cat(t, " %", sizeof t);
+    } else { s_cat(t, "Sin movimiento \302\267 ", sizeof t); s_num(t, g_s.act_listos, sizeof t); s_cat(t, g_s.act_situados ? " se\303\261ales fijas vigilando" : " se\303\261ales fijas, ninguna situada: haz el recorrido para saber por d\303\263nde", sizeof t); }
+    { int a = tw(t, 11, 1) + 30; if (a > w - 460) a = w - 460; if (a > 80) { caja(cx - a / 2, y + 6, a, 26, 13, AL(0xE0, 0x00131D31)); if (g_s.act_activo) borde(cx - a / 2, y + 6, a, 26, 13, AL(0xB0, 0x00F97316)); txr(cx - a / 2 + 15, y + 6, 26, t, 11, col, 1, a - 30); } }
+    if (!g_act_calc) return;
+    {   /* las cuentas: cada senal fija, lo que tiembla en reposo y ahora, y la evidencia; y el resultado */
+        int n = g_nal > 8 ? 8 : g_nal, aw = 330, ah = 96 + n * 20, bx = x + w - 4 - aw, by = y + 132, o[OBS_ACT_ENLACES];
+        for (int k = 0; k < g_nal; k++) o[k] = k;
+        for (int a = 1; a < g_nal; a++) { int v = o[a], b = a; while (b && g_al[o[b - 1]].llr_q8 < g_al[v].llr_q8) { o[b] = o[b - 1]; b--; } o[b] = v; }
+        caja(bx, by, aw, ah, 14, AL(0xF0, C_CARD2)); borde(bx, by, aw, ah, 14, FF(0x002B3C5E));
+        tx(bx + 12, by + 8, 18, "Se\303\261al fija", 10, C_FAINT, 0); txd(bx + aw - 150, by + 8, 18, "reposo", 10, C_FAINT, 0); txd(bx + aw - 86, by + 8, 18, "ahora", 10, C_FAINT, 0); txd(bx + aw - 12, by + 8, 18, "evidencia", 10, C_FAINT, 0);
+        for (int k = 0; k < n; k++) {
+            const struct obs_act_fila *f = &g_al[o[k]]; const struct obs_fila *e = fila(f->emisor); int yy = by + 28 + k * 20; char q[24];
+            txr(bx + 12, yy, 18, e ? e->titulo : "?", 10, f->situado ? C_TXT : C_DIM, 0, aw - 220);
+            if (!f->listo) { txd(bx + aw - 12, yy, 18, "aprendiendo", 10, C_FAINT, 0); continue; }
+            q[0] = 0; ca_sigma(q, f->base_q8, sizeof q); txd(bx + aw - 150, yy, 18, q, 10, C_DIM, 0); q[0] = 0; ca_sigma(q, f->ahora_q8, sizeof q); s_cat(q, " dB", sizeof q); txd(bx + aw - 86, yy, 18, q, 10, C_DIM, 0);
+            q[0] = 0; { int32_t v = f->llr_q8 < 0 ? -f->llr_q8 : f->llr_q8; s_cat(q, f->llr_q8 < 0 ? "\342\210\222" : "+", sizeof q); s_num(q, v / 256, sizeof q); s_cat(q, ",", sizeof q); s_num(q, v % 256 * 10 / 256, sizeof q); }
+            txd(bx + aw - 12, yy, 18, q, 10, f->llr_q8 >= 512 ? 0x00FDBA74 : f->llr_q8 > 0 ? C_AMBAR : C_FAINT, f->llr_q8 >= 512);
+        }
+        { char q[120]; int yy = by + 32 + n * 20; fb_fill_rect((uint32_t)(bx + 12), (uint32_t)yy, (uint32_t)(aw - 24), 1, C_LINE);
+          q[0] = 0; s_cat(q, "Probabilidad de movimiento: ", sizeof q); s_num(q, g_am.p_mil / 10, sizeof q); s_cat(q, " %", sizeof q); tx(bx + 12, yy + 6, 18, q, 11, C_TXT, 1);
+          q[0] = 0; if (g_am.p_mil >= 500 && g_s.act_situados) { s_cat(q, "Zona con el 68 %: ", sizeof q); ca_m2(q, (int64_t)g_am.area68_dm2 * 10000, sizeof q); } else s_cat(q, "El reposo y lo de ahora, en dB de temblor", sizeof q); tx(bx + 12, yy + 24, 16, q, 10, C_DIM, 0);
+          tx(bx + 12, yy + 40, 16, "Evidencia en nats: +2 es 7 contra 1; se suma por celda", 10, C_FAINT, 0); }
+    }
+}
 static void ca_hab(const struct obs_hab *h, int k, int sel)
 {
     uint32_t col = ca_color(h->piso); int en = !sel && !g_ca_arr && g_hov == Z_FONDO_MAPA && g_hov_id == 2 + k;
@@ -111,6 +175,8 @@ static void pinta_casa(int x, int y, int w, int h)
         for (int32_t m = m0; m <= m1; m++) { int px = ca_px16(m * 1000) / 16, g5 = m % 5 == 0; if (px > x + 8 && px < x + w - 8 && (g5 || ppm >= 28)) fb_fill_rect((uint32_t)px, (uint32_t)(y + 8), 1, (uint32_t)(h - 16), g5 ? 0x00182338 : 0x00101829); }
         for (int32_t m = n0; m <= n1; m++) { int py = ca_py16(m * 1000) / 16, g5 = m % 5 == 0; if (py > y + 8 && py < y + h - 8 && (g5 || ppm >= 28)) fb_fill_rect((uint32_t)(x + 8), (uint32_t)py, (uint32_t)(w - 16), 1, g5 ? 0x00182338 : 0x00101829); }
     }
+    g_am_ok = g_s.act ? obs_srv_act_mapa(&g_am) : 0; g_nal = g_s.act ? obs_srv_act_enlaces(g_al, OBS_ACT_ENLACES) : 0;
+    if (piso == 0) ca_actividad();
     for (int k = 0; k < g_nh; k++) if (g_h[k].piso == piso && k != g_ca_sel) { ca_hab(&g_h[k], k, 0); }
     for (int k = 0; k < g_nh; k++) if (g_h[k].piso == piso && k != g_ca_sel && !g_ca_arr && !g_ca_nueva) {      /* tocar dentro de una la elige */
         int x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30); for (int i = 0; i < g_h[k].n; i++) { int px = ca_px16(g_h[k].x[i]) / 16, py = ca_py16(g_h[k].y[i]) / 16; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
@@ -127,7 +193,7 @@ static void pinta_casa(int x, int y, int w, int h)
     ca_emisores(piso);
     if (g_ca_sel >= 0 && g_h[g_ca_sel].piso == piso) ca_hab(g_ca_arr >= 3 ? &g_ca_h : &g_h[g_ca_sel], g_ca_sel, 1);
     if (g_ca_arr == 2 && g_ca_mov > 6) ca_hab(&g_ca_h, -1, 1);
-    mandos_radar(x, y, w, h, cx, cy);
+    mandos_radar(x, y, w, h, cx, cy); ca_act_mandos(x, y, w, h);
     if (g_s.pisos_ver && (g_s.pisos_arriba || g_s.pisos_abajo)) pinta_pisos(x + 4, cy, 140);
     {   /* la escala: un tramo de 1 m (o de 5) */
         int m = ppm >= 28 ? 1 : 5, a = m * ppm, bx = x + w - 48 - a, by = y + h - 20; fb_fill_rect((uint32_t)bx, (uint32_t)by, (uint32_t)a, 2, C_DIM); fb_fill_rect((uint32_t)bx, (uint32_t)(by - 4), 1, 6, C_DIM); fb_fill_rect((uint32_t)(bx + a - 1), (uint32_t)(by - 4), 1, 6, C_DIM);
@@ -229,6 +295,8 @@ static void casa_pulsa(int id)                                     /* los botone
         if (k >= 0) { ca_trae(); g_piso = h.piso; g_ca_sel = k; mensaje(id == 3 ? "Repetida en el piso de arriba" : "Repetida en el piso de abajo", C_CON); } else mensaje("No caben m\303\241s habitaciones", C_AMBAR);
     }
     else if (id == 4) g_ca_sigue = 1;
+    else if (id == 6) { obs_srv_actividad(!g_s.act); if (g_s.act) g_act_calc = 0; else mensaje("Deja el port\303\241til quieto: primero aprendo c\303\263mo es el reposo", C_AMBAR); }
+    else if (id == 7) g_act_calc = !g_act_calc;
 }
 static void casa_fondo(int id, int mx, int my)                                   /* se toco el plano: dentro de una habitacion la elige; fuera, suelta la elegida */
 {

@@ -1046,10 +1046,10 @@ static void pinta_diario(int x, int y, int w, int h)
         t[0] = 0; s_hora(t, &c, sizeof t); txd(x + 160, yy, DH, t, 13, C_DIM, 0);
         int cx = x + 188; if (k + 1 < n && k + 1 < cab) fb_fill_rect((uint32_t)cx, (uint32_t)(yy + 23), 2, DH, 0x00223150);
         if (!l[k].a.tipo) { disco(cx + 1, yy + 23, 5, FF(C_FAINT)); tx(cx + 26, yy, DH, l[k].a.ev == OBS_EV_EMPIEZA ? "El Observatorio empieza a escuchar" : "El Observatorio deja de escuchar", 12, C_FAINT, 0); continue; }
-        uint8_t ev = l[k].a.ev; uint32_t col = ev == OBS_EV_DESAPARECE || ev == OBS_EV_REINICIO ? C_AMBAR : C_CON; disco(cx + 1, yy + 23, 14, FF(C_CARD)); disco(cx + 1, yy + 23, 13, AL(0x34, col)); simbolo(ev == OBS_EV_REINICIO ? I_GIRO : ev == OBS_EV_DESAPARECE ? I_SALE : I_ENTRA, cx + 1, yy + 23, 6, col);
+        uint8_t ev = l[k].a.ev; uint32_t col = ev == OBS_EV_DESAPARECE || ev == OBS_EV_REINICIO || ev == OBS_EV_MOVIMIENTO ? C_AMBAR : C_CON; disco(cx + 1, yy + 23, 14, FF(C_CARD)); disco(cx + 1, yy + 23, 13, AL(0x34, col)); simbolo(ev == OBS_EV_REINICIO ? I_GIRO : ev == OBS_EV_DESAPARECE ? I_SALE : I_ENTRA, cx + 1, yy + 23, 6, col);
         uint32_t tc = l[k].a.tipo == OBS_T_WIFI ? C_WIFI : C_BT; icono(l[k].clase, cx + 38, yy + 23, 8, tc);
         char u[64]; int a = corta(l[k].quien, u, sizeof u, 13, l[k].conocido, w - 460); tx(cx + 58, yy, DH, u, 13, C_TXT, l[k].conocido);
-        t[0] = 0; s_cat(t, ev == OBS_EV_REINICIO ? "se reinici\303\263 (su reloj volvi\303\263 a empezar)" : ev == OBS_EV_DESAPARECE ? "sali\303\263 de la zona" : ev == OBS_EV_VUELVE ? "volvi\303\263" : "apareci\303\263", sizeof t);
+        t[0] = 0; s_cat(t, ev == OBS_EV_MOVIMIENTO ? "algo se movi\303\263 entre \303\251l y el equipo" : ev == OBS_EV_REINICIO ? "se reinici\303\263 (su reloj volvi\303\263 a empezar)" : ev == OBS_EV_DESAPARECE ? "sali\303\263 de la zona" : ev == OBS_EV_VUELVE ? "volvi\303\263" : "apareci\303\263", sizeof t);
         if (ev == OBS_EV_VUELVE && l[k].fuera_seg >= 0) { s_cat(t, ", tras ", sizeof t); s_dura(t, l[k].fuera_seg, sizeof t); s_cat(t, " fuera", sizeof t); }
         tx(cx + 66 + a, yy, DH, t, 13, C_DIM, 0);
     }

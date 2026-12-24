@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1072_OBS_MOVIMIENTO -->
+### Observatorio: por dónde se mueve algo (1072)
+- Con el equipo quieto, el Observatorio puede **vigilar el movimiento**: un cuerpo que se mueve cerca de la línea entre un emisor fijo y el equipo hace temblar esa señal, y con varias señales situadas se pinta en el plano la franja por donde es más probable.
+- Dice la probabilidad, la habitación si hay plano, y enseña las cuentas de cada señal. Lo apunta en el diario.
+- No distingue una persona de una mascota o una puerta, ni a qué distancia a lo largo de una línea.
+- Detalle: `docs/PARCHE_1072_OBS_MOVIMIENTO.md`.
+
 <!-- SOMA_1071_OBS_PLANO -->
 ### Observatorio: el plano de la casa (1071)
 - Una vista nueva, **Casa**: el plano de cada piso a escala. Se dibuja cada habitación, se le pone nombre y se ajusta moviendo paredes o esquinas.

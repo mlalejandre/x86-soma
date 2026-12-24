@@ -316,6 +316,23 @@ int main(int argc, char **argv)
         CHECK(pulsa(Z_CASA, 3) && g_nh == 9 && g_piso == 1 && g_ca_sel == 8 && g_h[8].piso == 1 && !strcmp(g_h[8].nombre, "Ba\303\261o")); foto("36_casa_piso_de_arriba");
         CHECK(pulsa(Z_CASA, 2) && g_ca_borra && g_nh == 9); CHECK(pulsa(Z_CASA, 2) && g_nh == 8 && g_ca_sel == -1);
         CHECK(pulsa(Z_ZOOM, 1) && g_ca_z == 4); CHECK(pulsa(Z_ZOOM, -1) && pulsa(Z_ZOOM, -1) && g_ca_z == 2); pinta(); foto("37_casa_lejos"); for (int q = 0; q < 9; q++) pulsa(Z_ZOOM, -1); CHECK(g_ca_z == 0); pinta(); for (int q = 0; q < 9; q++) pulsa(Z_ZOOM, 1); CHECK(g_ca_z == 6); pinta(); g_ca_z = 3;
+        {   /* SOMA_1072_OBS_MOVIMIENTO: con el equipo quieto, por donde se mueve alguien (en la demostracion: 80 s nadie, 80 hacia un lado y 80 hacia otro) */
+            #define FASE ((int)((g_ms - g_desde) / 1000 % 240))
+            #define HASTA(f) do { int tope = 20000; while (FASE != (f) && tope--) corre(1); } while (0)
+            static struct obs_act_mapa m1, m2; struct obs_act_fila al[OBS_ACT_ENLACES]; int na;
+            g_piso = 9; g_ca_sel = -1; CHECK(!obs_srv_act_mapa(&m1)); HASTA(1); CHECK(pulsa(Z_CASA, 6)); obs_srv_resumen(&r); CHECK(r.act == 1 && !r.act_activo); pinta(); foto("41_movimiento_aprendiendo");
+            HASTA(76); obs_srv_resumen(&r); na = obs_srv_act_enlaces(al, OBS_ACT_ENLACES); CHECK(obs_srv_act_mapa(&m1));
+            printf("   movimiento: %d senales fijas, %d listas, %d situadas; en reposo P = %d por mil\n", r.act_enlaces, r.act_listos, r.act_situados, m1.p_mil);
+            CHECK(r.act == 2 && r.act_enlaces >= 5 && r.act_listos == r.act_enlaces && r.act_situados >= 4 && na == r.act_enlaces); CHECK(!r.act_activo && m1.p_mil < 300); pinta(); foto("42_movimiento_nada");
+            HASTA(140); obs_srv_resumen(&r); CHECK(obs_srv_act_mapa(&m1)); printf("   alguien hacia la derecha: P = %d por mil, lo mas probable en (%d,%d) mm, zona del 68 %%: %u dm2, %d de %d senales alteradas\n", m1.p_mil, m1.mx - r.act_x, m1.my - r.act_y, m1.area68_dm2, m1.alterados, m1.enlaces);
+            CHECK(r.act_activo && m1.p_mil >= 800 && !m1.sin_sitio && m1.mx - r.act_x > 500); pinta(); foto("43_movimiento_a_la_derecha"); CHECK(pulsa(Z_CASA, 7) && g_act_calc); foto("44_movimiento_cuentas"); CHECK(pulsa(Z_CASA, 7) && !g_act_calc);
+            HASTA(225); obs_srv_resumen(&r); CHECK(obs_srv_act_mapa(&m2)); printf("   alguien hacia atras a la izquierda: P = %d por mil, lo mas probable en (%d,%d) mm\n", m2.p_mil, m2.mx - r.act_x, m2.my - r.act_y);
+            CHECK(r.act_activo && m2.p_mil >= 800 && r.act_sin_sitio && m2.sin_sitio && !r.act_junto);   /* lo que tiembla hacia ese lado no esta situado: se dice que hay movimiento, no donde */ pinta(); foto("45_movimiento_detras");
+            HASTA(70); obs_srv_resumen(&r); CHECK(obs_srv_act_mapa(&m1)); CHECK(!r.act_activo && m1.p_mil < 300);
+            { static struct obs_linea dl[64]; int tot = 0, n = obs_srv_diario(dl, 0, 64, 0, &tot), mv = 0; for (int k = 0; k < n; k++) mv += dl[k].a.ev == OBS_EV_MOVIMIENTO; CHECK(mv >= 1); }
+            g_vista = V_DIARIO; pinta(); foto("46_diario_movimiento"); g_vista = V_RADAR;
+            CHECK(pulsa(Z_CASA, 6)); obs_srv_resumen(&r); CHECK(!r.act && !obs_srv_act_mapa(&m1)); pinta();
+        }
         /* en la esfera, las paredes; y se pueden ocultar */
         g_piso = 9; CHECK(pulsa(Z_VISTA3D, 1) && g_3d == 1); foto("38_esfera_con_habitaciones"); CHECK(pulsa(Z_VISTA3D, 4)); foto("39_esfera_con_habitaciones_de_lado"); CHECK(pulsa(Z_VISTA3D, 2));
         CHECK(pulsa(Z_VISTA3D, 7) && !g_hab_ver); CHECK(pulsa(Z_VISTA3D, 7) && g_hab_ver);

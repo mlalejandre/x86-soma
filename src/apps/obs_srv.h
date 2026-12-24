@@ -8,6 +8,7 @@
 #include "obs_meta.h"
 #include "obs_pos.h"
 #include "obs_hab.h"
+#include "obs_act.h"
 
 enum { OC_NADA = 0, OC_ROUTER, OC_MOVIL, OC_PC, OC_RELOJ, OC_CASCOS, OC_ALTAVOZ, OC_TECLADO, OC_RATON, OC_TV, OC_BALIZA, OC_LLAVES, OC_CASA, OC_IMPRESORA, OC_COCHE, OC_N };
 enum { OBS_TEND_QUIETO = 0, OBS_TEND_CERCA, OBS_TEND_LEJOS };
@@ -61,6 +62,9 @@ struct obs_resumen {
     int yo, yo_planta, yo_anclas, yo_oidas, yo_apartadas, yo_puntos, yo_quieto; int32_t yo_x, yo_y; uint32_t yo_r68, yo_r95;
     char sitio[OBS_SITIO_N]; int sitio_mil, n_sitios, situarme, plantas;
     int pisos_arriba, pisos_abajo, alto_planta_mm, pisos_ver;
+    /* SOMA_1072_OBS_MOVIMIENTO: act: 0 no se vigila, 1 aprendiendo el reposo, 2 vigilando; cuantas senales fijas hay y cuantas han aprendido;
+     * si ahora mismo se da por cierto que algo se mueve, con que probabilidad (0..1000) y si es junto al equipo */
+    int act, act_enlaces, act_listos, act_situados, act_activo, act_p_mil, act_junto, act_sin_sitio; int32_t act_x, act_y;
     int32_t aqui_x, aqui_y; int yo_hab, n_hab;   /* SOMA_1071_OBS_PLANO: donde esta el equipo en los ejes del plano (situado, o el punto de medida), en que habitacion y cuantas hay */   /* SOMA_1070_OBS_ESFERA: la disposicion de los pisos */
     int32_t n_q8, sombra_q8;                    /* con que se calculan las distancias */
     /* situar en el mapa (opcional): geo 0 nada, 1 preguntando, 2 hecho, 3 no pudo ser */
@@ -114,6 +118,12 @@ void obs_srv_situarme(int on);                  /* situar el equipo con las ancl
 int  obs_srv_habs(struct obs_hab *o, int max);
 int  obs_srv_hab_pon(int k, const struct obs_hab *h);
 int  obs_srv_hab_quita(int k);
+/* SOMA_1072_OBS_MOVIMIENTO: vigilar por donde se mueve algo, con el equipo quieto. El mapa (0 si no se vigila) y, para ver las cuentas, cada
+ * senal fija: de quien es, donde esta, cuanto tiembla en reposo y ahora (dB2 en 1/256), con cuantas medidas y la evidencia (nats en 1/256) */
+struct obs_act_fila { int emisor, situado; int32_t x, y, base_q8, ahora_q8, llr_q8; int gl, nivel, listo; };
+void obs_srv_actividad(int on);
+int  obs_srv_act_mapa(struct obs_act_mapa *o);
+int  obs_srv_act_enlaces(struct obs_act_fila *o, int max);
 void obs_srv_pisos(int arriba, int abajo, int alto_mm, int ver);   /* SOMA_1070_OBS_ESFERA: cuantos pisos hay encima y debajo, cuanto mide cada uno y si se dibujan */
 void obs_srv_plantas(int on);                   /* considerar tambien la planta de arriba y la de abajo */
 int  obs_srv_ancla(int i, int que);             /* 0 no usarlo de ancla, 1 usarlo, 2 cambiar su planta (esta, arriba, abajo). 0 = hecho */

@@ -33,7 +33,8 @@ enum { OBS_D_PUBLICA = 0, OBS_D_ALEATORIA_FIJA = 1, OBS_D_ROTATORIA = 2,
 enum { OBS_E_LIBRE = 0, OBS_E_CANDIDATO, OBS_E_PRESENTE, OBS_E_PERDIDO };
 enum { OBS_EV_APARECE = 1, OBS_EV_DESAPARECE, OBS_EV_VUELVE, OBS_EV_SE_ACERCA, OBS_EV_SE_ALEJA,
        OBS_EV_EMPIEZA, OBS_EV_PARA,           /* solo en el diario: el Observatorio se puso a escuchar o dejo de hacerlo */
-       OBS_EV_REINICIO };                     /* SOMA_1068_OBS_METADATOS, solo en el diario: un router se reinicio (su reloj volvio a empezar) */
+       OBS_EV_REINICIO,                       /* SOMA_1068_OBS_METADATOS, solo en el diario: un router se reinicio (su reloj volvio a empezar) */
+       OBS_EV_MOVIMIENTO };                   /* SOMA_1072_OBS_MOVIMIENTO, solo en el diario: algo se movio entre ese emisor fijo y el equipo (valor: probabilidad, 0..1) */
 
 /* una medida, tal como la da una fuente */
 struct obs_medida {

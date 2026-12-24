@@ -185,6 +185,34 @@ Se guarda con cada lugar (`/etc/secreto/observatorio/casa_N.txt`; el último nú
 guardado, y pasa al lugar al guardarlo). El modelo está en `src/apps/obs_hab.h` y la vista en `src/apps/obs_casa.inc`. Solo entra en
 x86_64: en aarch64 la imagen del núcleo ya no tiene sitio (ver «Qué falta»).
 
+## Por dónde se mueve algo (opcional, con el equipo quieto)
+
+En la vista Casa, «Movimiento: vigilar». Sirve con el portátil quieto en un sitio y sin nadie tecleando: un cuerpo que se mueve
+cerca de la línea entre un emisor fijo y el equipo hace que esa señal tiemble más que en reposo. No hay cámara ni se conecta a nada.
+
+- **Qué señales valen.** Los routers y lo que sirve de ancla (televisor, impresora, altavoz…). Lo que se mueve por sí mismo, no.
+- **Primero aprende el reposo** de cada señal: cinco ventanas de 3 s o más con al menos cuatro medidas (un router que no es el
+  propio se oye cada pocos segundos: tarda cerca de un minuto). Si en ese rato pasa alguien, el reposo queda alto y se nota menos;
+  se va corrigiendo solo, despacio.
+- **El cálculo** (`src/apps/obs_act.h`). De cada señal, la varianza de ahora (las tres últimas ventanas) frente a la de reposo: la
+  razón de verosimilitudes entre «tiembla el doble o más» y «como en reposo», en nats, acotada entre −4 y +8. Para cada celda del
+  plano se suma la evidencia de las señales cuya elipse (emisor y equipo de focos) pasa por ella; las tranquilas restan, y así
+  descartan sitios. De ahí salen la probabilidad de que algo se mueva (de entrada, 1 contra 9) y la zona que reúne el 68 %.
+- **Lo que se ve.** Las líneas a cada señal fija (gris tranquila, ámbar si tiembla), la franja por donde es más probable (naranja
+  la zona del 68 %), y arriba, «Movimiento · Cocina · 93 %» si la celda más probable cae en una habitación del plano. «Ver las
+  cuentas» enseña, de cada señal, cuánto tiembla en reposo y ahora y su evidencia. En el diario queda hacia qué emisor fue.
+- **Con varios emisores situados mejora:** se distinguen direcciones, y los tranquilos recortan la franja. En la prueba (casas
+  simuladas, otra ley de perturbación que la que supone el programa), la zona media baja de 4,9 m² con 3 emisores a 3,6 con 6 y
+  3,0 con 10; el sitio de verdad cae en lo pintado en más de 8 de cada 10 casos, con unos 5° de error de dirección y 1 a 1,3 m de
+  error de sitio. En reposo avisó en falso 7 segundos de 24 000.
+- **Lo que no puede.** Todas las líneas salen del equipo: a lo largo de una línea no se sabe a qué distancia, salvo que haya otro
+  emisor en esa dirección más cerca o más lejos. Lo que se mueve lejos de todas las líneas no se nota. Si tiemblan casi todas, es
+  junto al equipo, o es que el equipo se ha movido: no se distingue. Una señal fija sin situar que tiembla dice que algo se mueve,
+  no dónde. No distingue una persona de una mascota o de una puerta, ni cuenta cuántos.
+- **Si el equipo cambia de sitio** (más de 3 m, o durante un giro o un recorrido) se olvida el reposo y se aprende otra vez.
+
+Sin comprobar en un equipo de verdad: los números de arriba son de simulación. Solo entra en x86_64, como el plano.
+
 ## Qué se puede medir y qué no
 
 | | |
@@ -221,6 +249,7 @@ para la exploración, que sigue sola al acabar.
 
 - `tests/test_obs_nucleo.c`: el cálculo, con emisores simulados y con ruido, y archivos estropeados.
 - `tests/test_obs_hab.c`: el plano de habitaciones: áreas y estar dentro contra otro método, guardar y leer, archivos rotos.
+- `tests/test_obs_act.c`: el movimiento con el equipo quieto: avisos en falso, aciertos y tamaño de la zona con 3, 6 y 10 emisores.
 - `tests/test_obs_gui.c`: el servicio y cada vista, con radios de mentira. Con una carpeta, guarda capturas.
 - `tests/test_iwl_rx_447.c`: las balizas hasta el anillo y el gestor de barridos.
 - `tests/prueba_observatorio.py`: entero en QEMU, con un adaptador Bluetooth simulado.
@@ -243,10 +272,11 @@ posición y las alturas.
 11. En el recorrido guiado, hacer también los pasos del suelo y de levantar el portátil. Después, en la Esfera, mirar si lo que sabes que está en el piso de arriba o en el de abajo (la tele o el router de un vecino) sale con su palo hacia donde toca, y qué altura dice su ficha.
 12. En Opciones, poner los pisos que hay encima y debajo del tuyo y comprobar que la esfera los dibuja y que «Pisos» los oculta.
 13. En el radar, Casa: dibujar la habitación en la que estás midiendo dos paredes con un metro, y mirar si el equipo y el router salen dentro de la que toca.
+14. Con el recorrido hecho, dejar el portátil quieto, «Movimiento: vigilar», esperar a que aprenda sin pasar cerca, y después caminar entre el portátil y el router: mirar si lo nota, hacia dónde pinta la franja y, en «Ver las cuentas», cuánto tiembla cada señal en reposo y contigo en medio. Apuntar también si avisa sin que se mueva nadie.
 
 ## Qué falta
 
-- Medir una habitación con la cámara, y dibujar por dónde hay movimiento con el equipo quieto.
+- Medir una habitación con la cámara.
 - En aarch64 la imagen del núcleo está a 4 KB de su límite (`linker_aarch64.ld`): la vista Casa no entra hasta que se suba.
 - La Raspberry Pi 5: su Wi-Fi todavía no alimenta el Observatorio.
 - Micrófono (eco de un tono) y cámara, como sensores de apoyo.

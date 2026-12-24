@@ -942,6 +942,7 @@ El Observatorio lee lo que routers y aparatos Bluetooth publican de sí mismos: 
 El Observatorio calcula dónde está el equipo usando los routers ya situados como balizas, con su margen y los cálculos a la vista (1069); ver `docs/PARCHE_1069_OBS_POSICION.md`.  <!-- SOMA_1069_OBS_POSICION -->
 El radar del Observatorio se ve como una esfera, con la altura de cada emisor y los pisos del edificio (1070); ver `docs/PARCHE_1070_OBS_ESFERA.md`.  <!-- SOMA_1070_OBS_ESFERA -->
 El Observatorio tiene el plano de habitaciones de cada piso y dice en cuál cae cada emisor (1071); ver `docs/PARCHE_1071_OBS_PLANO.md`.  <!-- SOMA_1071_OBS_PLANO -->
+Con el equipo quieto, el Observatorio pinta por dónde se mueve algo según lo que tiembla cada señal fija (1072); ver `docs/PARCHE_1072_OBS_MOVIMIENTO.md`.  <!-- SOMA_1072_OBS_MOVIMIENTO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
