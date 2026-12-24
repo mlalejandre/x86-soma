@@ -195,9 +195,17 @@ static char s_con_in[512]; static int s_con_len;
 /* SOMA_828_IA: "Preguntar a SOMA" sobre la pagina: un panel a la derecha (Ctrl+Mayus+A) */
 #define IA_W 380
 #define IA_N 10
-struct ia_ent { char q[600]; char r[4000]; int estado; };            /* estado: 0 pensando, 1 contestada, 2 error */
+#include "web_conversa.h"        /* SOMA_1035_CONVERSA */
+struct ia_ent { char q[600]; char r[8000]; int estado; uint32_t pag; struct cv_tab tq, tr; };            /* estado: 0 pensando, 1 contestada, 2 error; pag: de que pagina se hablaba (0: un encargo) */
 static struct ia_ent s_ia[IA_N]; static int s_ia_n; static volatile int s_ia_ocupado;
 static int s_ia_open, s_ia_foco; static uint32_t s_ia_gen;
+/* SOMA_1035_CONVERSA: la respuesta se ve mientras el modelo la escribe, se puede parar, y el panel se desplaza con la rueda */
+#include "llm_vivo.h"
+#include "llm_proto.h"
+#define IA_VIVO_R 8000
+static struct llm_vivo s_ia_v; static char s_ia_vt[IA_VIVO_R], s_ia_vp[2000]; static volatile int s_ia_viva = -1, s_ia_para; static uint32_t s_ia_ver; static uint64_t s_ia_ms, s_ia_ini_ms;
+static int s_ia_des, s_ia_desq, s_ia_alto, s_ia_tope; static uint64_t s_ia_des_ms;   /* desplazado desde el final (px): ahora y a donde va; alto de lo dicho; lo mas que se puede */
+static int s_ia_cop[IA_N][2];                                      /* donde esta el boton de copiar de cada respuesta */
 static char s_ia_in[600]; static struct tfield s_ia_tf; static int s_ia_bx[2][2];   /* SOMA_1026_PANEL: un campo de verdad (cursor, seleccion, portapapeles); bx: donde estan el microfono y enviar */
 int gui_dictado_estado(void); int gui_dictado_alterna(void);
 int (*browser_ia_modelo)(const char *sistema, const char *peticion, char *resp, uint32_t cap);   /* las pruebas ponen uno falso */
@@ -1176,30 +1184,53 @@ static const char IA_SISTEMA[] =
     "Eres SOMA, el asistente del sistema operativo SOMA. La persona esta leyendo una pagina web en el navegador y te pregunta sobre "
     "ella. Contesta en espanol, claro y breve (como mucho unos 12 renglones), basandote en el texto de la pagina que se te da. Si la "
     "respuesta no esta en la pagina, dilo y, si sabes algo util, anadelo dejando claro que no sale de la pagina. Sin formato markdown.";
+/* SOMA_1035_CONVERSA: una conversacion y no preguntas sueltas: van las cuatro ultimas sobre esta misma pagina, con lo que se contesto. El texto de la
+ * pagina va siempre delante y no cambia de una a otra: quien guarda el principio de la peticion (el motor local, los servidores) no lo lee otra vez */
+#define IA_TURNOS 4
+static uint32_t ia_pag(const char *u) { uint32_t h = 2166136261u; for (; *u && *u != '#'; u++) { h ^= (uint8_t)*u; h *= 16777619u; } return h ? h : 1; }
+static void ia_escribe(int i, const char *t)                       /* con hist_toma cogido */
+{
+    static char l[IA_VIVO_R]; (void)cv_limpia(l, sizeof l, t); cv_pon(&s_ia[i].tr, s_ia[i].r, sizeof s_ia[0].r, l);
+}
 static void ia_hilo(void *arg)
 {
     struct ia_pet *p = (struct ia_pet *)arg;
-    uint32_t cap = sizeof p->texto + 1024; char *pet = (char *)kmalloc(cap); char *r = (char *)kmalloc(4000);
-    int ok = 0;
-    if (pet && r) {
-        uint32_t n = 0; const char *partes[] = { "Pagina: ", p->tit, "\nDireccion: ", p->url, "\n\nTexto de la pagina:\n", p->texto, "\n\nPregunta: ", p->q };
+    uint32_t cap = sizeof p->texto + 1800; char *pet = (char *)kmalloc(cap); char *r = (char *)kmalloc(IA_VIVO_R); struct ia_ent *an = (struct ia_ent *)kmalloc(sizeof *an * IA_TURNOS);
+    int ok = 0, nt = 0;
+    s_ia_v.txt = s_ia_vt; s_ia_v.cap = sizeof s_ia_vt; s_ia_v.pen = s_ia_vp; s_ia_v.pcap = sizeof s_ia_vp; s_ia_v.n = s_ia_v.pn = 0; s_ia_vt[0] = 0;
+    if (pet && r && an) {
+        hist_toma();
+        for (int k = p->i - 1; k >= 0 && nt < IA_TURNOS && s_ia[k].pag == s_ia[p->i].pag && s_ia[k].estado == 1 && s_ia[k].r[0]; k--) nt++;
+        for (int k = 0; k < nt; k++) an[k] = s_ia[p->i - nt + k];
+        hist_suelta();
+        uint32_t n = 0; const char *partes[] = { "Pagina: ", p->tit, "\nDireccion: ", p->url, "\n\nTexto de la pagina:\n", p->texto, "\n\nPregunta: ", nt ? an[0].q : p->q };
         for (unsigned k = 0; k < sizeof partes / sizeof partes[0]; k++) for (const char *q = partes[k]; *q && n + 1 < cap; q++) pet[n++] = *q;
         pet[n] = 0; r[0] = 0;
-        if (browser_ia_modelo) ok = browser_ia_modelo(IA_SISTEMA, pet, r, 4000);
-        else { llm_trace_tag("navegador"); ok = llm_chat_texto(IA_SISTEMA, pet, 900, r, 4000, 300000u) == 1;
-               if (!ok) wu_copy(r, llm_last_error[0] ? llm_last_error : "SOMA no ha contestado (mira Ajustes > Inteligencia artificial).", 4000); }
+        struct llm_msg m[IA_TURNOS * 2 + 1]; int nm = 0; m[nm].rol = LLM_ROL_USER; m[nm++].text = pet;
+        for (int k = 0; k < nt; k++) { m[nm].rol = LLM_ROL_ASSISTANT; m[nm++].text = an[k].r; m[nm].rol = LLM_ROL_USER; m[nm++].text = k + 1 < nt ? an[k + 1].q : p->q; }
+        if (browser_ia_modelo) ok = browser_ia_modelo(IA_SISTEMA, nt ? m[nm - 1].text : pet, r, IA_VIVO_R);
+        else {
+            llm_trace_tag("navegador"); llm_vivo_pon(&s_ia_v); s_ia_viva = p->i;
+            ok = llm_chat_hist(IA_SISTEMA, m, nm, 0, 0, 0, r, IA_VIVO_R, 300000u, &s_ia_para) == 1;
+            if (!ok && !s_ia_para && wu_find(llm_last_error, "solo ha razonado")) ok = llm_chat_texto(IA_SISTEMA, pet, 900, r, IA_VIVO_R, 300000u) == 1;
+            llm_vivo_pon(0); s_ia_viva = -1;
+            if (!ok && s_ia_para) { wu_copy(r, s_ia_v.n ? s_ia_vt : "", IA_VIVO_R - 32); wu_copy(r + wu_strlen(r), s_ia_v.n ? "\n(parado)" : "Parado.", 32); ok = 1; }
+            else if (!ok) wu_copy(r, llm_last_error[0] ? llm_last_error : "SOMA no ha contestado (mira Ajustes > Inteligencia artificial).", IA_VIVO_R);
+        }
     }
     hist_toma();
-    if (p->i >= 0 && p->i < IA_N) { wu_copy(s_ia[p->i].r, r ? r : "Sin memoria", sizeof s_ia[0].r); s_ia[p->i].estado = ok ? 1 : 2; }
+    if (p->i >= 0 && p->i < IA_N) { if (r) ia_escribe(p->i, r); else wu_copy(s_ia[p->i].r, "Sin memoria", sizeof s_ia[0].r); s_ia[p->i].estado = ok ? 1 : 2; }
     s_ia_gen++; hist_suelta();
     if (pet) kfree(pet);
     if (r) kfree(r);
+    if (an) kfree(an);
     kfree(p); s_ia_ocupado = 0;
 }
 static void ia_lanza(struct wpage *p, int i, const char *q)       /* hilo trabajador */
 {
     struct ia_pet *a = (struct ia_pet *)kmalloc(sizeof *a); if (!a) { s_ia_ocupado = 0; return; }
     a->i = i; wu_copy(a->q, q, sizeof a->q); wu_copy(a->tit, p->title, sizeof a->tit); wu_copy(a->url, p->url, sizeof a->url); a->texto[0] = 0;
+    s_ia[i].pag = ia_pag(p->url);
 #if defined(__x86_64__)
     if (s_r3) { int32_t m[1] = { 0 }; int n = web_r3_call(W3C_TEXTO, m, 1, 0, 0, a->texto, sizeof a->texto - 1, 4000); a->texto[n > 0 ? n : 0] = 0; }
     else
@@ -1804,7 +1835,7 @@ static int ia_tecla(int k, const char *u, int un);
 static void ia_render(const struct geo *g, int wx, int ww);
 static uint32_t pu_firma(void); static void pu_pinta(const struct geo *g);   /* SOMA_1025_MODOS */
 static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww);
-static void ia_boton(const struct geo *g, int ny); static struct tfield *ia_campo(void); static void ia_raton(int mx, int my, int held);   /* SOMA_1026_PANEL */
+static void ia_anima(void); static void ia_rueda(int n); static void ia_boton(const struct geo *g, int ny); static struct tfield *ia_campo(void); static void ia_raton(int mx, int my, int held);   /* SOMA_1026_PANEL */
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -2324,6 +2355,7 @@ static uint64_t browser152_key(int ww, int wh)
 #endif
     MIX(pu_firma());                                                 /* SOMA_1025_MODOS */
     if (s_ia_open) { MIX(gui_dictado_estado()); if (gui_dictado_estado() == 1) MIX(web_now_ms() / 400); } if (ag_pide()) MIX(web_now_ms() / 500);   /* SOMA_1026_PANEL */
+    ia_anima(); if (s_ia_open && s_ia_ocupado) MIX(web_now_ms() / 1000);   /* SOMA_1035: los segundos que lleva */
     MIX(s_ia_open); MIX(s_ia_foco); MIX(s_ia_gen); MIX(s_ia_ocupado); if (s_ia_open && s_ia_foco) MIX(web_now_ms() / 500);   /* SOMA_828_IA */
     if (s_dl_abierto && s_dl_auto_ms) MIX((web_now_ms() - s_dl_auto_ms) / 4000);
     {
@@ -3183,6 +3215,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         }
     }
     if (s_sb_drag) { if (held) { sb_to(&g, my); s152_input_ms = web_now_ms(); } else s_sb_drag = 0; }
+    if (wheel && s_ia_open && in_r(mx, my, g.vx + g.vw, g.vy, (int)(win_x + win_w) - g.vx - g.vw, g.vh)) { ia_rueda(wheel); s_last_render = web_now_ms(); return; }   /* SOMA_1035: el panel tiene su propia rueda */
     if (wheel && inview && keyboard_ctrl_held()) { browser_zoom(wheel > 0 ? 1 : -1); s_last_render = web_now_ms(); return; }   /* SOMA_532_ZOOM: Ctrl + rueda */
     if (wheel && inview && p->lay && !p->lay_busy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, -wheel * SOMA_WEB_WHEEL_PX)) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; }   /* SOMA_181: cajas con overflow:auto */
     else if (wheel && in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) && !s_sb_drag) { smooth_wheel152(p, -wheel * SOMA_WEB_WHEEL_PX); s_last_render = web_now_ms(); s152_input_ms = s_last_render; }
@@ -4186,13 +4219,17 @@ static void ia_alterna(void)
     s_ia_open = !s_ia_open; s_ia_foco = s_ia_open; s_ia_gen++;
     s_url_focus = 0; s_url_all = 0; sug_cierra(); if (s_ia_open) s_con_foco = 0;
 }
+static int ia_nueva(const char *q, int estado)                     /* un hueco para lo que se pregunta o se encarga; con hist_toma cogido */
+{
+    if (s_ia_n == IA_N) { for (int k = 1; k < IA_N; k++) s_ia[k - 1] = s_ia[k]; s_ia_n--; }
+    int i = s_ia_n++; memset(&s_ia[i], 0, sizeof s_ia[i]); wu_copy(s_ia[i].q, q, sizeof s_ia[i].q); s_ia[i].estado = estado; s_ia_desq = 0; s_ia_gen++; return i;
+}
 static int ia_pregunta(const char *q)                              /* 1 = lanzada */
 {
     if (!q || !q[0] || s_ia_ocupado) return 0;
     s_ia_ocupado = 1;
     hist_toma();
-    if (s_ia_n == IA_N) { for (int k = 1; k < IA_N; k++) s_ia[k - 1] = s_ia[k]; s_ia_n--; }
-    int i = s_ia_n++; wu_copy(s_ia[i].q, q, sizeof s_ia[i].q); s_ia[i].r[0] = 0; s_ia[i].estado = 0; s_ia_gen++;
+    int i = ia_nueva(q, 0); s_ia_para = 0; s_ia_ini_ms = web_now_ms();
     hist_suelta();
     q_push(J_IA, i, 0, 0, q);
     return 1;
@@ -4212,10 +4249,26 @@ static void ia_envia(void)
     static char q[sizeof s_ia_in]; memcpy(q, s_ia_in, n); q[n] = 0; for (uint32_t i = 0; i < n; i++) if (q[i] == '\n') q[i] = ' ';
     if (s_ag_modo ? ag_escrito(q) : ia_pregunta(q)) tf_set(t, "");
 }
+static int ia_parable(void); static void ia_corta(void);
+static void ia_rueda(int n) { s_ia_desq += n * 54; if (s_ia_desq > s_ia_tope) s_ia_desq = s_ia_tope; if (s_ia_desq < 0) s_ia_desq = 0; s_ia_gen++; }
+/* en cada mirada del escritorio: lo nuevo que ha escrito el modelo (como mucho 25 veces por segundo) y el desplazamiento del panel */
+static void ia_anima(void)
+{
+    uint64_t t = web_now_ms(); int i = s_ia_viva;
+    if (i >= 0 && s_ia_v.ver != s_ia_ver && t - s_ia_ms >= 40) {
+        s_ia_ver = s_ia_v.ver; s_ia_ms = t; hist_toma(); if (s_ia_viva == i && i < s_ia_n && s_ia[i].estado == 0 && s_ia_v.n) { ia_escribe(i, s_ia_vt); s_ia_gen++; } hist_suelta();
+    }
+    if (s_ia_des != s_ia_desq) {                                   /* un cuarto de lo que falta cada 16 ms */
+        int d = (int)(t - s_ia_des_ms); if (d > 100) d = 16;
+        for (; d >= 8; d -= 16) { int f = s_ia_desq - s_ia_des, m = f / 4; if (!m) m = f > 0 ? (f > 2 ? 2 : f) : f < -2 ? -2 : f; s_ia_des += m; }
+        if (t - s_ia_des_ms >= 8) { s_ia_des_ms = t; s_ia_gen++; }
+    } else s_ia_des_ms = t;
+}
+static int ia_mide13(const char *s, int n) { return tx_w(s, n, 13, 0); }
 static int ia_tecla(int k, const char *u, int un)
 {
     struct tfield *t = ia_campo(); int sh = keyboard_shift_held();
-    if (k == 27) { if (gui_dictado_estado() == 1) return 0; s_ia_foco = 0; s_ia_gen++; return 1; }
+    if (k == 27) { if (gui_dictado_estado() == 1) return 0; if (ia_parable()) ia_corta(); else s_ia_foco = 0; s_ia_gen++; return 1; }
     if ((k == 10 || k == 13) && !sh) { ia_envia(); s_ia_gen++; return 1; }
     if (k == 0x100) { if (un > 0) tf_insert(t, u, (uint32_t)un); s_ia_gen++; return 1; }
     if (tf_key(t, (char)(k == 13 ? 10 : k), keyboard_ctrl_held(), sh) == TF_NONE) return 0;
@@ -4271,6 +4324,9 @@ static int ia_renglones(const char *t, int w, int px, const char **ini, int *len
     return n;
 }
 #include "browser_modos.inc"   /* SOMA_1025_MODOS */
+/* SOMA_1035_CONVERSA: parar lo que este haciendo: la respuesta (se queda lo escrito) o el encargo */
+static int ia_parable(void) { return s_ag_on ? s_ag_on != AG_PREGUNTA && !s_ag_para : s_ia_ocupado && !s_ia_para && s_ia_n && s_ia[s_ia_n - 1].estado == 0; }
+static void ia_corta(void) { if (s_ag_on) ag_parar(); else { s_ia_para = 1; s_ia_gen++; } }
 static void ia_render(const struct geo *g, int wx, int ww)
 {
     if (!s_ia_open) return;
@@ -4283,23 +4339,38 @@ static void ia_render(const struct geo *g, int wx, int ww)
     int cx = x + 14;
     if (s_ag_modo == NA_MANUAL) for (int k = 0; k < 3; k++) { int bw = tx_w(IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, 0) + 20; fb_fill_rounded_rect(cx, y + 78, bw, 26, 13, s_ia_ocupado ? 0x00161D2B : 0x00222B3D); tx(cx + 10, y + 83, IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, s_ia_ocupado ? C_DIM : C_TXT, 0); cx += bw + 6; }
     int top = y + (s_ag_modo == NA_MANUAL ? 114 : 82), ch = ia_campo_alto(w), iy = y + h - 12 - ch, lh = 18, tw = w - 36;
-    static const char *ini[600]; static int len[600]; static uint8_t tipo[600]; int n = 0;
     hist_toma();
     int th = ag_tarjeta_alto(w), ty = iy - 8 - th; if (th) { iy = ty; }   /* la tarjeta, entre lo dicho y la linea de escribir */
-    if (!s_ia_n) { int m = ia_renglones(AG_AYUDA[s_ag_modo], tw, 13, ini, len, 40); for (int k = 0; k < m; k++) tipo[k] = 3; n = m; }
-    for (int i = 0; i < s_ia_n && n < 560; i++) {
-        int m = ia_renglones(s_ia[i].q, tw - 20, 13, ini + n, len + n, 560 - n); for (int k = 0; k < m; k++) tipo[n + k] = 0; n += m;
-        const char *r = s_ia[i].estado == 0 ? "Pensando\342\200\246" : s_ia[i].r;
-        m = ia_renglones(r, tw, 13, ini + n, len + n, 590 - n); for (int k = 0; k < m; k++) tipo[n + k] = s_ia[i].estado == 2 ? 2 : s_ia[i].estado == 0 ? 3 : 1; n += m;
-        if (n < 598) { ini[n] = ""; len[n] = 0; tipo[n] = 1; n++; }
+    int vis = iy - 8 - top;
+    if (vis > 0) fb_set_clip(x + 1, top, w - 1, vis);
+    if (!s_ia_n && vis > 0) { const char *ini[40]; int len[40], m = ia_renglones(AG_AYUDA[s_ag_modo], tw, 13, ini, len, 40); for (int k = 0; k < m; k++) tx(x + 16, top + k * lh + 1, ini[k], len[k], 13, C_DIM, 0); }
+    /* SOMA_1035_CONVERSA: los renglones de cada respuesta se guardan (web_conversa.h): pintar cuesta lo que se ve y no lo que se ha hablado */
+    int alto = 0; for (int i = 0; i < s_ia_n; i++) { struct ia_ent *e = &s_ia[i]; int nr = e->r[0] ? cv_renglones(&e->tr, e->r, tw, ia_mide13) : 1; alto += (cv_renglones(&e->tq, e->q, tw - 34, ia_mide13) + nr) * lh + 14; }
+    if (s_ia_desq > 0 && alto > s_ia_alto && s_ia_alto) { s_ia_des += alto - s_ia_alto; s_ia_desq += alto - s_ia_alto; }   /* leyendo algo de arriba: lo nuevo no lo mueve */
+    s_ia_alto = alto; s_ia_tope = alto > vis ? alto - vis : 0;
+    if (s_ia_des > s_ia_tope) s_ia_des = s_ia_tope;
+    if (s_ia_desq > s_ia_tope) s_ia_desq = s_ia_tope;
+    int yy = top - s_ia_tope + s_ia_des, fin = top + vis;
+    for (int i = 0; i < s_ia_n && vis > 0; i++) {
+        struct ia_ent *e = &s_ia[i]; s_ia_cop[i][0] = 0;
+        if (e->estado && e->r[0] && yy + lh > top && yy < fin) {      /* copiar */
+            int cx0 = x + w - 34, cy0 = yy + 3; s_ia_cop[i][0] = cx0; s_ia_cop[i][1] = cy0;
+            fb_stroke_rrect_aa(cx0 + 4, cy0, 8, 9, 2, 0xFF64748Bu); fb_fill_rrect_aa(cx0, cy0 + 3, 9, 10, 2, 0xFF0E1420u); fb_stroke_rrect_aa(cx0, cy0 + 3, 9, 10, 2, 0xFF94A3B8u);
+        }
+        for (int k = 0; k < e->tq.n; k++, yy += lh) if (yy + lh > top && yy < fin) { fb_fill_rect((uint32_t)(x + 14), (uint32_t)(yy < top ? top : yy), 3, (uint32_t)((yy + lh > fin ? fin : yy + lh) - (yy < top ? top : yy)), 0x000B6BCB); tx(x + 26, yy + 1, e->q + e->tq.ini[k], e->tq.len[k], 13, 0x0093C5FD, 0); }
+        yy += 4;
+        if (!e->r[0]) {
+            if (yy + lh > top && yy < fin && (!e->estado)) { char b[64]; uint32_t s = (uint32_t)((web_now_ms() - s_ia_ini_ms) / 1000u); wu_copy(b, s_ia_para ? "Parando\342\200\246" : s_ia_viva == i && s_ia_v.pn ? "Razonando\342\200\246" : "Pensando\342\200\246", sizeof b);
+                if (s > 1) { int l = (int)wu_strlen(b); b[l++] = ' '; l += wu_itoa((int)s, b + l); wu_copy(b + l, " s", 4); } tx(x + 16, yy + 1, b, (int)wu_strlen(b), 13, C_DIM, 0); }
+            yy += lh;
+        }
+        else for (int k = 0; k < e->tr.n; k++, yy += lh) if (yy + lh > top && yy < fin) {
+            tx(x + 16, yy + 1, e->r + e->tr.ini[k], e->tr.len[k], 13, e->estado == 2 ? 0x00F87171 : C_TXT, 0);
+            if (!e->estado && k == e->tr.n - 1) fb_fill_rrect_aa(x + 19 + tx_w(e->r + e->tr.ini[k], e->tr.len[k], 13, 0), yy + 5, 8, 8, 4, 0xFF38BDF8u);   /* por donde va escribiendo */
+        }
+        yy += 10;
     }
-    int filas = (iy - 8 - top) / lh, d = n > filas ? n - filas : 0;
-    fb_set_clip(x + 1, top, w - 1, iy - 8 - top);
-    for (int k = d; k < n; k++) {
-        int yy = top + (k - d) * lh;
-        if (tipo[k] == 0) { fb_fill_rect((uint32_t)(x + 14), (uint32_t)yy, 3, (uint32_t)lh, 0x000B6BCB); tx(x + 26, yy + 1, ini[k], len[k], 13, 0x0093C5FD, 0); }
-        else tx(x + 16, yy + 1, ini[k], len[k], 13, tipo[k] == 2 ? 0x00F87171 : tipo[k] == 3 ? C_DIM : C_TXT, 0);
-    }
+    if (s_ia_tope > 0) { int bh = vis * vis / alto; if (bh < 24) bh = 24; fb_fill_rrect_aa(x + w - 7, top + (vis - bh) * (s_ia_tope - s_ia_des) / s_ia_tope, 4, bh, 2, 0xFF334155u); }
     fb_reset_clip(); if (th) { ag_tarjeta(x, ty, w, th); iy = y + h - 12 - ch; }
     hist_suelta();
     fb_fill_rounded_rect(x + 12, iy, w - 24, ch, ch > 34 ? 14 : 16, s_ia_foco ? 0x00182238 : 0x00121A28);
@@ -4307,11 +4378,12 @@ static void ia_render(const struct geo *g, int wx, int ww)
     { const char *ph = s_ag_on == AG_PREGUNTA ? "Escribe tu respuesta\342\200\246" : s_ag_on ? "SOMA est\303\241 navegando\342\200\246" : s_ag_modo ? "\302\277Qu\303\251 quieres hacer?" : "Escribe una pregunta\342\200\246";
       tf_render(ia_campo(), x + 14, iy + 1, w - 24 - 76, ch - 2, s_ia_foco, ph, C_TXT); }
     {   /* el microfono (un clic dicta, otro acaba) y enviar */
-        int by = iy + ch - 30, mx0 = x + w - 12 - 68, ex0 = x + w - 12 - 34, d = gui_dictado_estado(), hay = s_ia_in[0] != 0, puede = hay && (!s_ag_on || s_ag_on == AG_PREGUNTA) && (s_ag_modo || !s_ia_ocupado);
+        int by = iy + ch - 30, mx0 = x + w - 12 - 68, ex0 = x + w - 12 - 34, d = gui_dictado_estado(), hay = s_ia_in[0] != 0, puede = hay && (!s_ag_on || s_ag_on == AG_PREGUNTA) && (s_ag_modo || !s_ia_ocupado), para = ia_parable();
         s_ia_bx[0][0] = mx0; s_ia_bx[0][1] = by; s_ia_bx[1][0] = ex0; s_ia_bx[1][1] = by;
         if (d == 1) fb_fill_rrect_aa(mx0, by, 28, 28, 14, ((web_now_ms() / 400) & 1) ? 0xFFDC2626u : 0xFF991B1Bu);
         ico_micro(mx0 + 14, by + 13, d == 1 ? 0xFFFFFFFFu : d == 2 ? 0xFFFBBF24u : d < 0 ? 0xFF475569u : 0xFFB6C2D4u);
-        fb_fill_rrect_aa(ex0, by, 28, 28, 14, puede ? 0xFF0B6BCBu : 0xFF1B2538u); ico_sube(ex0 + 14, by + 14, puede ? 0xFFFFFFFFu : 0xFF64748Bu);
+        fb_fill_rrect_aa(ex0, by, 28, 28, 14, puede || para ? 0xFF0B6BCBu : 0xFF1B2538u);
+        if (para) fb_fill_rrect_aa(ex0 + 9, by + 9, 10, 10, 2, 0xFFFFFFFFu); else ico_sube(ex0 + 14, by + 14, puede ? 0xFFFFFFFFu : 0xFF64748Bu);   /* SOMA_1035: mientras escribe, parar */
     }
     fb_reset_clip();
 }
@@ -4326,7 +4398,9 @@ static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww)
     { struct tfield *t = ia_campo();                                       /* SOMA_1026_PANEL: el campo, el microfono y enviar */
       if (tf_hit(t, mx, my)) { tf_press(t, mx, my, keyboard_shift_held()); return 1; }
       if (in_r(mx, my, s_ia_bx[0][0], s_ia_bx[0][1], 28, 28)) { (void)gui_dictado_alterna(); return 1; }
-      if (in_r(mx, my, s_ia_bx[1][0], s_ia_bx[1][1], 28, 28)) { ia_envia(); return 1; } }
+      if (in_r(mx, my, s_ia_bx[1][0], s_ia_bx[1][1], 28, 28)) { if (ia_parable()) ia_corta(); else ia_envia(); return 1; } }
+    for (int i = 0; i < s_ia_n; i++) if (s_ia_cop[i][0] && in_r(mx, my, s_ia_cop[i][0] - 6, s_ia_cop[i][1] - 4, 26, 22)) {   /* SOMA_1035: copiar la respuesta */
+        hist_toma(); int l = (int)wu_strlen(s_ia[i].r), r = l ? clip_set_text(s_ia[i].r, (uint32_t)l) : -1; hist_suelta(); if (r >= 0) clip_toast("Respuesta copiada"); return 1; }
     { hist_toma(); int th = ag_tarjeta_alto(w), r = th && ag_tarjeta_clic(x, ia_campo_y(g, w) - 8 - th, w, th, mx, my); hist_suelta(); if (r) return 1; }
     if (s_ag_modo != NA_MANUAL) return 1;
     int cx = x + 14;

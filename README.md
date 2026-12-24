@@ -1029,6 +1029,7 @@ el navegador reparte entre núcleos la decodificación de fotos y la recogida de
 Vídeos en las webs con MediaSource, dentro de la página; la red de los workers no para la página (1032); ver `docs/PARCHE_1032_VIDEO.md`.  <!-- SOMA_1032_VIDEO -->
 Desplazamiento de las webs a tiras, sin repintar lo que ya estaba (1033); ver `docs/PARCHE_1033_COMPOSITOR.md`.  <!-- SOMA_1033_COMPOSITOR -->
 Los cambios que solo se ven no recolocan la página (1034); ver `docs/PARCHE_1034_REPINTA.md`.  <!-- SOMA_1034_REPINTA -->
+En el navegador, la respuesta de SOMA se ve mientras la escribe, se puede parar y se le puede seguir preguntando (1035); ver `docs/PARCHE_1035_CONVERSA.md`.  <!-- SOMA_1035_CONVERSA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -168,7 +168,7 @@ static void ag_estado(int e, const char *txt, const char *mot)
     hist_toma(); wu_copy(s_ag_txt, txt ? txt : "", sizeof s_ag_txt); wu_copy(s_ag_mot, mot ? mot : "", sizeof s_ag_mot); s_ag_resp = 0; s_ag_on = e; s_ia_gen++; hist_suelta();
 }
 static char s_ag_fin[1400];                                        /* SOMA_1027_PESTANAS: lo ultimo que dijo: lo que vuelve a quien encargo desde fuera */
-static void ag_anota(struct ag *g, const char *t) { hist_toma(); wu_copy(s_ag_fin, t, sizeof s_ag_fin); na_historia_pon(s_ia[g->i].r, sizeof s_ia[0].r, t); s_ia_gen++; hist_suelta(); }
+static void ag_anota(struct ag *g, const char *t) { hist_toma(); wu_copy(s_ag_fin, t, sizeof s_ag_fin); static char l[sizeof s_ia[0].r]; wu_copy(l, s_ia[g->i].r, sizeof l); na_historia_pon(l, sizeof l, t); cv_pon(&s_ia[g->i].tr, s_ia[g->i].r, sizeof s_ia[0].r, l); s_ia_gen++; hist_suelta(); }
 /* espera a la persona: 1 si/seguir, 2 no, 0 parar */
 static int ag_espera(int e, const char *txt, const char *mot)
 {
@@ -181,8 +181,8 @@ static int ag_espera(int e, const char *txt, const char *mot)
 static int ag_pausa(struct ag *g, const char *t) { int r = ag_espera(AG_PAUSA, t, 0); g->toca = s_ag_toca; return r; }
 static void ag_quieta(struct ag *g)                                /* la pagina ha acabado de cargar (o lleva 25 s sin acabar) */
 {
-    int bien = 0; thread_sleep(300);
-    for (int k = 0; k < 125 && !s_ag_para && bien < 2; k++) { bien = ag_op(g, AGO_ESTADO, 0, 0, 0, 0) ? bien + 1 : 0; if (bien < 2) thread_sleep(200); }
+    int bien = 0; uint64_t t0 = web_now_ms(); thread_sleep(150);       /* SOMA_1035: mirar mas a menudo; quieta es un cuarto de segundo seguido */
+    while (!s_ag_para && bien < 5 && web_now_ms() - t0 < 25000u) { bien = ag_op(g, AGO_ESTADO, 0, 0, 0, 0) ? bien + 1 : 0; if (bien < 5) thread_sleep(60); }
 }
 static int ag_sigue(struct ag *g) { if (s_ag_para) g->fallo = 3; else if (s_ag_toca != g->toca) g->fallo = 4; return !g->fallo; }
 static void am_mueve(void *u, int x, int y)                        /* el puntero va hasta alli a la vista de todos; la pagina se entera al llegar (AGO_CLIC) */
@@ -209,11 +209,33 @@ static void ag_h(struct ag *g, int paso, const char *a, const char *b, const cha
     for (unsigned k = 0; k < 5; k++) for (const char *q = t[k] ? t[k] : ""; *q && p + 1 < sizeof g->lin; q++) g->lin[p++] = *q;
     g->lin[p] = 0; na_historia_pon(g->hist, sizeof g->hist, g->lin);
 }
+/* SOMA_1035_CONVERSA: mientras el modelo escribe, este hilo ensena en la tarjeta lo que va pensando, corta la espera si la persona para o toca la
+ * pagina (lo que conteste ya no vale) y, en cuanto el renglon de la accion esta entero, deja de esperar a que el modelo acabe */
+static struct llm_vivo s_ag_v; static char s_ag_vt[6000], s_ag_vp[1200]; static volatile int s_ag_corta, s_ag_espera, s_ag_ojo;
+static void ag_ojo_hilo(void *arg)
+{
+    struct ag *g = (struct ag *)arg; uint32_t ver = 0; static char p[300];
+    while (s_ag_ojo == 1) {
+        thread_sleep(40); if (!s_ag_espera) continue;
+        if (s_ag_para || s_ag_toca != g->toca) { s_ag_corta = 1; continue; }
+        if (s_ag_v.ver == ver) continue;
+        ver = s_ag_v.ver; int hecha = cv_accion(s_ag_v.n ? s_ag_vt : "", p, sizeof p); if (hecha) s_ag_corta = 2;
+        hist_toma(); if (s_ag_on == AG_PIENSA && (p[0] || s_ag_v.pn)) { const char *t = p[0] ? p : "Razonando el siguiente paso\342\200\246"; if (!wu_streq(t, s_ag_txt)) { wu_copy(s_ag_txt, t, sizeof s_ag_txt); s_ia_gen++; } } hist_suelta();
+    }
+    s_ag_ojo = 0;
+}
 static int ag_modelo(struct ag *g)
 {
     g->resp[0] = 0;
     if (browser_ia_modelo) return browser_ia_modelo(NA_SISTEMA, g->pet, g->resp, sizeof g->resp);
-    llm_trace_tag("navegador"); return llm_chat_texto(NA_SISTEMA, g->pet, 900, g->resp, sizeof g->resp, 300000u) == 1;
+    struct llm_msg m = { LLM_ROL_USER, g->pet };
+    s_ag_v.txt = s_ag_vt; s_ag_v.cap = sizeof s_ag_vt; s_ag_v.pen = s_ag_vp; s_ag_v.pcap = sizeof s_ag_vp; s_ag_v.n = s_ag_v.pn = 0; s_ag_vt[0] = 0; s_ag_corta = 0;
+    llm_trace_tag("navegador"); llm_vivo_pon(&s_ag_v); s_ag_espera = 1; s_ia_ini_ms = web_now_ms();
+    int ok = llm_chat_hist(NA_SISTEMA, &m, 1, 0, 0, 0, g->resp, sizeof g->resp, 300000u, &s_ag_corta) == 1;
+    if (!ok && !s_ag_corta && wu_find(llm_last_error, "solo ha razonado")) ok = llm_chat_texto(NA_SISTEMA, g->pet, 900, g->resp, sizeof g->resp, 300000u) == 1;
+    s_ag_espera = 0; llm_vivo_pon(0);
+    if (!ok && s_ag_corta == 2) { wu_copy(g->resp, s_ag_vt, sizeof g->resp); ok = 1; }
+    return ok || s_ag_corta == 1;
 }
 /* de aqui sale con el encargo hecho, parado o sin poder seguir; 1 = hecho */
 static int ag_navega(struct ag *g)
@@ -272,7 +294,8 @@ static int ag_navega(struct ag *g)
 }
 static void ag_hilo(void *arg)
 {
-    struct ag *g = (struct ag *)arg; int r = ag_navega(g), i = g->i;
+    struct ag *g = (struct ag *)arg; s_ag_ojo = 1; if (!thread_create("navegador_ojo", ag_ojo_hilo, g)) s_ag_ojo = 0;
+    int r = ag_navega(g), i = g->i; if (s_ag_ojo) { s_ag_ojo = 2; while (s_ag_ojo) thread_sleep(10); }
     if (!r) ag_anota(g, "Parado.");
     hist_toma(); s_ia[i].estado = r < 0 ? 2 : 1; s_ag_on = AG_NO; s_ag_txt[0] = s_ag_mot[0] = 0; s_ag_paso = 0; s_ia_ocupado = 0; s_ia_gen++; hist_suelta();
     kfree(g); if (r) clip_toast_ms(r > 0 ? "SOMA ha terminado en el navegador" : "SOMA no ha podido seguir en el navegador", 4000);
@@ -284,8 +307,7 @@ static int ag_empieza(const char *encargo)                         /* 1 = en mar
     memset(g, 0, sizeof *g); wu_copy(g->encargo, encargo, sizeof g->encargo); g->modo = s_ag_modo;
     s_pu_x = -1; start_worker(); s_ia_ocupado = 1; s_ag_para = 0; s_ag_dice[0] = 0;
     hist_toma();
-    if (s_ia_n == IA_N) { for (int k = 1; k < IA_N; k++) s_ia[k - 1] = s_ia[k]; s_ia_n--; }
-    g->i = s_ia_n++; wu_copy(s_ia[g->i].q, encargo, sizeof s_ia[0].q); s_ia[g->i].r[0] = 0; s_ia[g->i].estado = 1; s_ag_on = AG_PIENSA; s_ia_gen++;
+    g->i = ia_nueva(encargo, 1); s_ag_on = AG_PIENSA;
     hist_suelta();
     if (thread_create("navegador_agente", ag_hilo, g)) return 1;
     kfree(g); hist_toma(); s_ag_on = AG_NO; s_ia_ocupado = 0; wu_copy(s_ia[s_ia_n - 1].r, "No se pudo empezar (sin hilos libres)", sizeof s_ia[0].r); s_ia[s_ia_n - 1].estado = 2; s_ia_gen++; hist_suelta(); return 0;
@@ -363,7 +385,9 @@ static void ag_tarjeta(int x, int y, int w, int h)                 /* con hist_t
     fb_fill_rounded_rect(x + 12, y, w - 24, h, 12, pide ? 0x001C2740 : 0x00121A28); if (pide) fb_fill_rounded_rect(x + 12, y + 10, 3, h - 20, 1, s_ag_mot[0] ? C_AMB : 0x000B6BCB);
     const char *t = s_ag_para ? "Parando\342\200\246" : s_ag_on == AG_PERMISO ? "\302\277Me das permiso?" : s_ag_on == AG_PREGUNTA ? "Te pregunto" : s_ag_on == AG_PERSONA ? "Te toca a ti" : s_ag_on == AG_PAUSA ? "En pausa" : "SOMA navega";
     tx(x + 26, y + 9, t, (int)wu_strlen(t), 13, pide ? C_TXT : C_CYA, 1);
-    { char p[16]; int l = 0; p[l++] = 'p'; p[l++] = 'a'; p[l++] = 's'; p[l++] = 'o'; p[l++] = ' '; l += wu_itoa(s_ag_paso, p + l); int tw = tx_w(p, l, 12, 0); if (s_ag_paso) tx(x + w - 26 - tw, y + 10, p, l, 12, C_DIM, 0); }
+    { char p[40]; int l = 0; p[l++] = 'p'; p[l++] = 'a'; p[l++] = 's'; p[l++] = 'o'; p[l++] = ' '; l += wu_itoa(s_ag_paso, p + l);
+      if (s_ag_espera) { int s = (int)((web_now_ms() - s_ia_ini_ms) / 1000u); if (s > 1) { wu_copy(p + l, " \302\267 ", 6); l += 4; l += wu_itoa(s, p + l); wu_copy(p + l, " s", 4); l += 2; } }   /* SOMA_1035 */
+      int tw = tx_w(p, l, 12, 0); if (s_ag_paso) tx(x + w - 26 - tw, y + 10, p, l, 12, C_DIM, 0); }
     int yy = y + 30, n = ia_renglones(s_ag_txt, w - 56, 13, ini, len, 5);
     for (int k = 0; k < n; k++, yy += 18) tx(x + 26, yy, ini[k], len[k], 13, C_TXT, 0);
     if (!n) yy += 18;

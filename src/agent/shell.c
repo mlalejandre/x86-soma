@@ -1286,7 +1286,7 @@ static const struct command_entry cmd_table[] = {
     { "disco",        cmd_disco,        CMD_F_SAFE,   "Donde se guardan los archivos: particion SOMADATA del pendrive, virtio o solo RAM (disco sync)" },
 #endif
     { "dmesg",        cmd_dmesg,        CMD_F_SAFE,   "Registro del nucleo desde el arranque: dmesg [N lineas | texto a buscar]" },
-    { "navegador",    cmd_navegador,    CMD_F_SAFE,   "Navegador web: navegador [url] (boton derecho sobre una imagen: Guardar imagen como...)" },
+    { "navegador",    cmd_navegador,    CMD_F_SAFE,   "Navegador web: navegador [url] | navegador haz <encargo> (SOMA navega sola: busca, compara, rellena; lo critico lo aprueba la persona) | navegador haz para" },
     { "ajustes",      cmd_ajustes,      CMD_F_SAFE,   "Ajustes de la interfaz: transparencia de las ventanas y fuente" },
     { "latex",        cmd_latex,        CMD_F_SAFE,   "Maquetacion LaTeX/HTML en el Procesador de textos: latex [archivo.tex|.html] (formulas, secciones, tablas; vista Documento/Fuente)" },
     { "paint",        cmd_paint,        CMD_F_SAFE,   "Editor de dibujo: lienzo hasta 640x480, zoom, deshacer y guardado PNG" },

@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1035_CONVERSA -->
+### Hablar con SOMA en el navegador: la respuesta se ve mientras la escribe (1035)
+- El panel «Preguntar a SOMA» enseña la respuesta mientras el modelo la escribe, con los segundos que lleva pensando. Se puede parar con el botón o con Esc, y lo escrito se queda.
+- Es una conversación: cada pregunta lleva las cuatro anteriores sobre la misma página, con el texto de la página siempre delante para que el servidor no lo lea otra vez.
+- La rueda sobre el panel mueve el panel, con animación y barra; si se está leyendo algo de arriba, lo nuevo no lo mueve. Cada respuesta tiene un botón para copiarla.
+- En los modos asistido y autónomo la tarjeta enseña lo que SOMA va pensando, «Parar» corta la espera del modelo en el momento y se actúa en cuanto la acción está entera, sin esperar a que el modelo acabe de escribir.
+- La orden `navegador` cuenta al modelo de SOMA que existe `navegador haz <encargo>`.
+- Pintar el panel cuesta lo que se ve y no todo lo que se ha hablado (`web_conversa.h`).
+- Detalle: `docs/PARCHE_1035_CONVERSA.md`.
+
 <!-- SOMA_1034_REPINTA -->
 ### Pasar el ratón o cambiar un color ya no recoloca la página entera (1034)
 - Cuando un cambio de estilos solo se ve (colores, sombras, opacidad, transformaciones, subrayados), la página se pinta sin volver a colocarla. Antes, pasar el ratón por un enlace la recolocaba entera.
