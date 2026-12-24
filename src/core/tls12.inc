@@ -133,7 +133,13 @@ static int conecta12(struct tls13 *t, const uint8_t *s, uint32_t mlen, const str
         verificado = 1;
     }
     /* ---- ServerHelloDone, y nada mas pegado detras */
-    if ((e = cab12(&S, 14, &n)) != 0) return e;
+    int pide = 0; e = cab12(&S, 14, &n);
+    if (e == TLS_E_CERTREQ) {                                                    /* SOMA_1040: CertificateRequest: pregunta si tenemos certificado. Lo que admite no importa: se contesta que no */
+        if (n > (1u << 17)) return TLS_E_SIZE;
+        if ((e = lee12(&S, 0, n)) != 0) return e;
+        pide = 1; e = cab12(&S, 14, &n); if (e == TLS_E_CERTREQ) return TLS_E_PROTO;
+    }
+    if (e) return e;
     if (n || S.off != S.len) return TLS_E_PROTO;
     rec_done(t);
     /* ---- secreto comun, ClientKeyExchange y claves */
@@ -146,6 +152,7 @@ static int conecta12(struct tls13 *t, const uint8_t *s, uint32_t mlen, const str
         mcp(ck + 5, pub, 32);
     }
     for (int i = 0; i < 32; i++) priv[i] = 0;
+    static const uint8_t nada[7] = { 11, 0, 0, 3, 0, 0, 0 }; if (pide) sha256_update(&S.th, nada, 7);       /* Certificate vacio (RFC 5246 7.4.6), antes de la clave */
     ck[0] = 16; ck[1] = 0; ck[2] = 0; ck[3] = (uint8_t)(pl + 1); ck[4] = (uint8_t)pl; cl = 5 + pl; sha256_update(&S.th, ck, cl);
     { struct sha256_ctx c = S.th; sha256_final(&c, hh); }
     if (ems) prf12(z, 32, "extended master secret", hh, 32, ms, 48);             /* RFC 7627 */
@@ -154,14 +161,14 @@ static int conecta12(struct tls13 *t, const uint8_t *s, uint32_t mlen, const str
     mcp(t->ck, kb, 16); mcp(t->sk, kb + 16, 16); mcp(t->civ, kb + 32, 4); mcp(t->siv, kb + 36, 4); t->cseq = t->sseq = 0;
     for (int i = 0; i < 64; i++) z[i] = 0;
     {
-        uint8_t *o = t->out; static const uint8_t ccs[6] = { 20, 3, 3, 0, 1, 1 };
-        o[0] = 22; o[1] = 3; o[2] = 3; o[3] = 0; o[4] = (uint8_t)cl; mcp(o + 5, ck, cl); mcp(o + 5 + cl, ccs, 6);
-        if (t->io.send(t->io.ctx, o, 5 + cl + 6)) return TLS_E_IO;
+        uint8_t *o = t->out; uint32_t q = pide ? 7 : 0; static const uint8_t ccs[6] = { 20, 3, 3, 0, 1, 1 };
+        o[0] = 22; o[1] = 3; o[2] = 3; o[3] = 0; o[4] = (uint8_t)(q + cl); mcp(o + 5, nada, q); mcp(o + 5 + q, ck, cl); mcp(o + 5 + q + cl, ccs, 6);
+        if (t->io.send(t->io.ctx, o, 5 + q + cl + 6)) return TLS_E_IO;
         uint8_t f[16] = { 20, 0, 0, 12 }; prf12(ms, 48, "client finished", hh, 32, f + 4, 12); sha256_update(&S.th, f, 16);
         if (send12(t, 22, f, 16)) return TLS_E_IO;
     }
     /* ---- ChangeCipherSpec y Finished del servidor */
-    if ((e = reg12(&S, 20)) != 0) return e;
+    if ((e = reg12(&S, 20)) != 0) return pide && e == TLS_E_ALERT ? TLS_E_CERTREQ : e;
     if (S.len != 1 || t->rec[5] != 1) return TLS_E_PROTO;
     rec_done(t);
     if ((e = reg12(&S, 22)) != 0) return e;

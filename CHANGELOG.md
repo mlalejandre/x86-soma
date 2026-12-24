@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1040_CERTCLIENTE -->
+### Entra en las webs que preguntan por un certificado de cliente, como alsa.es (1040)
+- Algunos servidores preguntan al conectar si se tiene un certificado instalado (el del DNI, el de una empresa). Casi siempre es opcional. SOMA cortaba ahí la conexión, con «no se pudo establecer la conexion segura (TLS)». Ahora contesta que no tiene ninguno y sigue, como los demás navegadores.
+- Vale para TLS 1.2 y 1.3, y también para lo que el resto del sistema descarga por https.
+- Si el servidor lo exige de verdad, en TLS 1.2 el mensaje dice eso: «el servidor exige un certificado de cliente».
+- Detalle: `docs/PARCHE_1040_CERTCLIENTE.md`.
+
 <!-- SOMA_1039_REPRODUCTORES -->
 ### Los reproductores de las webs de vídeo arrancan, y hay subtítulos (1039)
 - Dailymotion: la portada salía vacía y la página de un vídeo, con el reproductor a tamaño 0x0 y sin arrancar. Ahora se ve entera y el vídeo empieza solo. Vimeo: sus vídeos sin protección se reproducen y las descripciones ya no salen en diez columnas. Los que llevan DRM siguen sin poder verse.

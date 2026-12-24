@@ -21,9 +21,11 @@ def ssl(*a): subprocess.run(["openssl", *a], cwd=D, check=True, stdout=subproces
 
 subprocess.run(cc.split() + ["-std=gnu11", "-O1", "-g", "-w", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", f"-I{R}/src/core", f"-I{R}/src", str(R / "tests/tls_live_176.c")]
                + [f"{R}/src/core/{f}.c" for f in ("tls13", "tlscrypto", "crypto", "x509", "tls_roots")] + ["-o", str(D / "cli")], check=True)
+(D / "muchas.pem").touch()
 (D / "ext").write_text("subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\n")
 ssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "30", "-subj", "/CN=Prueba", "-addext", "basicConstraints=critical,CA:TRUE")
 ssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca2.key", "-out", "ca2.pem", "-days", "30", "-subj", "/CN=Otra", "-addext", "basicConstraints=critical,CA:TRUE")
+for i in range(40): ssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "x.key", "-out", "x.pem", "-days", "30", "-subj", "/O=%s/CN=Autoridad %d" % ("o" * 60, i)); (D / "muchas.pem").write_text((D / "muchas.pem").read_text() + (D / "x.pem").read_text())      # nombres para varios registros
 CLAVES = {"rsa": ["-newkey", "rsa:2048"], "p256": ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256"]}
 for k, a in CLAVES.items():
     ssl("req", "-new", *a, "-nodes", "-keyout", k + ".key", "-out", k + ".csr", "-subj", "/CN=localhost")
@@ -66,7 +68,13 @@ with Srv("-tls1_2") as s:
     di("FALLO" in cli(s.p, sni="otro.es") , "certificado de otro sitio"); di("FALLO" in cli(s.p, ca="ca2.pem"), "autoridad desconocida")
 for n, a in [("intercambio RSA", ["-cipher", "AES128-GCM-SHA256"]), ("CBC", ["-cipher", "ECDHE-RSA-AES128-SHA256"]), ("DHE", ["-cipher", "DHE-RSA-AES128-GCM-SHA256"])]:
     with Srv("-tls1_2", *a) as s: di("FALLO" in cli(s.p), n)
-with Srv("-tls1_2", "-Verify", "1") as s: di("FALLO" in cli(s.p), "pide certificado de cliente")
+with Srv("-tls1_2", "-Verify", "1") as s: o = cli(s.p); di("FALLO" in o and "exige un certificado" in o, "exige certificado de cliente", o)
+# ---- SOMA_1040: el servidor pregunta por un certificado de cliente y sigue si no lo hay (alsa.es)
+for v in ("-tls1_2", "-tls1_3"):
+    for a in ([], ["-CAfile", "ca2.pem"], ["-CAfile", "muchas.pem"], ["-cert_chain", "ca.pem"]):
+        with Srv(v, "-verify", "1", *a) as s: o = cli(s.p); di("TLS 1.%s verificado=1" % v[-1] in o and "OK: " in o, f"pregunta por el certificado {v} {a}", o)
+    with Srv(v, "-verify", "1", "-alpn", "h2", cert="p256") as s: o = cli(s.p, "2"); di("TLS 1.%s h2" % v[-1] in o, f"pregunta, ECDSA y HTTP/2 {v}", o)
+with Srv("-tls1_3", "-Verify", "1") as s: o = cli(s.p); di("OK: " not in o, "1.3: exige certificado", o)
 
 
 # ---- un intermediario que cambia los registros del servidor (o el saludo del cliente)
@@ -123,7 +131,8 @@ CASOS = {"version 1.1 en el ServerHello": toca(0, 5, 1), "cifrado que no se ofre
          "un byte del punto": toca(2, 20), "un byte de la firma": toca(2, -9), "esquema SHA-1": lambda m: (m[2].__setitem__(slice(4 + 36, 4 + 38), b"\x02\x01"), m)[1], "sin ServerKeyExchange": lambda m: [m[0], m[1], m[3]], "sin Certificate": lambda m: [m[0], m[2], m[3]],
          "orden cambiado": otro_orden, "Certificate dos veces": lambda m: [m[0], m[1], m[1], m[2], m[3]], "sin ServerHelloDone": lambda m: m[:3] + [bytearray(b"\x14\0\0\x0c" + bytes(12))], "algo pegado detras del final": lambda m: m + [bytearray(b"\0\0\0\0")],
          "marca de bajada a 1.2": marca(b"\1"), "marca de bajada a 1.1": marca(b"\0"), "tique que no se pidio": lambda m: m[:3] + [bytearray(b"\x04\0\0\x06" + bytes(6)), m[3]],
-         "registro vacio": lambda m: [[22, b"\x03\x03", b""], [22, b"\x03\x03", b"".join(m)]], "certificado vacio": lambda m: [m[0], bytearray(b"\x0b\0\0\3\0\0\0"), m[2], m[3]], "certificado mas largo de lo que dice": toca(1, 6, 1), "punto a cero": lambda m: (m[2].__setitem__(slice(8, 40), bytes(32)), m)[1]}
+         "registro vacio": lambda m: [[22, b"\x03\x03", b""], [22, b"\x03\x03", b"".join(m)]], "una pregunta por el certificado que no es del servidor": lambda m: m[:3] + [bytearray(b"\x0d\0\0\x08\1\1\0\2\4\1\0\0"), m[3]], "esa pregunta antes de tiempo": lambda m: m[:2] + [bytearray(b"\x0d\0\0\x08\1\1\0\2\4\1\0\0")] + m[2:],
+         "certificado vacio": lambda m: [m[0], bytearray(b"\x0b\0\0\3\0\0\0"), m[2], m[3]], "certificado mas largo de lo que dice": toca(1, 6, 1), "punto a cero": lambda m: (m[2].__setitem__(slice(8, 40), bytes(32)), m)[1]}
 with Srv("-tls1_2", "-groups", "X25519") as s:
     di("OK: " in cli(en_medio(s.p)), "el intermediario que no toca nada deja pasar"); di("OK: " in cli(en_medio(s.p, junta(lambda m: m))), "todo el vuelo en un registro")
     for k in (1, 7, 100): di("OK: " in cli(en_medio(s.p, junta(trozos(k)))), f"el vuelo en trozos de {k} bytes")

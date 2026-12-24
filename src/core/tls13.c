@@ -16,7 +16,7 @@ const char *tls13_err_name(int e)
     case TLS_E_VERSION: return "el servidor no admite una version segura de TLS"; case TLS_E_HELLO: return "ServerHello no valido";
     case TLS_E_DECRYPT: return "registro TLS corrupto (etiqueta GCM)"; case TLS_E_FINISHED: return "el Finished del servidor no cuadra";
     case TLS_E_PROTO: return "mensaje TLS inesperado"; case TLS_E_TIMEOUT: return "tiempo agotado en TLS";
-    case TLS_E_CERTREQ: return "el servidor pide certificado de cliente"; case TLS_E_SIZE: return "registro TLS demasiado grande";
+    case TLS_E_CERTREQ: return "el servidor exige un certificado de cliente"; case TLS_E_SIZE: return "registro TLS demasiado grande";
     default: return e >= TLS_E_CERT ? x509_err_name(e - TLS_E_CERT) : "error TLS";
     }
 }
@@ -237,7 +237,6 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
         hs_feed(&hp, t->plain, pl);
         rec_done(t);
     }
-    if (hp.certreq) { t->err = TLS_E_CERTREQ; return -1; }
     /* ---- Finished del servidor */
     {
         uint8_t fk[32], vd[32], bf[32]; struct sha256_ctx c = hp.before_fin; sha256_final(&c, bf);
@@ -281,9 +280,13 @@ static int conecta(struct tls13 *t, const struct tls_io *io, const char *sni, ui
         uint8_t ccs[6] = { 20, 3, 3, 0, 1, 1 };
         if (t->io.send(t->io.ctx, ccs, 6)) { t->err = TLS_E_IO; return -1; }
         traffic_keys(c_hs, t->ck, t->civ); t->cseq = 0;
-        uint8_t fk[32], vd[32], fin[36];
+        uint8_t fk[32], vd[32], fin[36], hf[32]; mcp(hf, th_sf, 32);
+        if (hp.certreq) {                                                            /* SOMA_1040: pregunta si tenemos certificado (alsa.es): se le contesta que no, con una lista vacia (RFC 8446 4.4.2). Si es opcional, sigue; si lo exige, corta el */
+            static const uint8_t nada[8] = { 11, 0, 0, 4, 0, 0, 0, 0 }; if (send_record(t, 22, nada, 8)) { t->err = TLS_E_IO; return -1; }
+            struct sha256_ctx c = hp.th; sha256_update(&c, nada, 8); sha256_final(&c, hf);
+        }
         hkdf_expand_label(c_hs, "finished", 0, 0, fk, 32);
-        hmac_sha256(fk, 32, th_sf, 32, vd);
+        hmac_sha256(fk, 32, hf, 32, vd);
         fin[0] = 20; fin[1] = 0; fin[2] = 0; fin[3] = 32; mcp(fin + 4, vd, 32);
         if (send_record(t, 22, fin, 36)) { t->err = TLS_E_IO; return -1; }
     }
