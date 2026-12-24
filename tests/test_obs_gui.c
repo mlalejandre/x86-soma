@@ -1,0 +1,177 @@
+/* SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio en el anfitrion: las radios de mentira (balizas y anuncios como los que dan
+ * iwl.c y bt.c), los nombres, el diario y las escenas que se guardan y se vuelven a leer, el giro, la demostracion y cada vista
+ * pintada y pulsada.
+ *   ./build/tests/test_obs_gui [CARPETA]   (con carpeta: capturas PNG) */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "png_enc.h"
+#include "soma_test.h"
+void *kmalloc(size_t n) { return malloc(n ? n : 1); }
+void kfree(void *p) { free(p); }
+static uint64_t g_ms = 100000;
+uint64_t timer_get_uptime_ms(void) { return g_ms; }
+int keyboard_ctrl_held(void) { return 0; }
+int keyboard_shift_held(void) { return 0; }
+int keyboard_last_mods(void) { return 0; }
+int hz_mov_on = 1;
+int g_wf182_on = 1;
+static char g_aviso[200]; static int g_avisos;
+void clip_toast_ms(const char *m, uint32_t ms) { (void)ms; snprintf(g_aviso, sizeof g_aviso, "%s", m); g_avisos++; }
+const char *clip_text(uint32_t *n) { *n = 0; return ""; }
+int clip_set_text(const char *s, uint32_t n) { (void)s; (void)n; return 0; }
+void clip_toast(const char *m) { (void)m; }
+int64_t hora_utc_seg(void) { return 1801639800 + (int64_t)(g_ms / 1000); }
+int hora_desfase_en(int64_t m) { (void)m; return 60; }
+/* los archivos, en memoria */
+struct arch { char ruta[100]; char *d; uint32_t n; };
+static struct arch A[32]; static int nA;
+static struct arch *busca(const char *r) { for (int i = 0; i < nA; i++) if (!strcmp(A[i].ruta, r)) return &A[i]; return 0; }
+int vfs_write(const char *r, const char *d, uint32_t n)
+{
+    struct arch *a = busca(r); if (!a) { if (nA >= 32) return -1; a = &A[nA++]; snprintf(a->ruta, sizeof a->ruta, "%s", r); a->d = 0; }
+    free(a->d); a->d = malloc(n + 1); memcpy(a->d, d, n); a->d[n] = 0; a->n = n; return (int)n;
+}
+char *vfs_read_alloc(const char *r, uint32_t *n) { struct arch *a = busca(r); if (!a || !a->d) return 0; char *c = malloc(a->n + 1); memcpy(c, a->d, a->n + 1); *n = a->n; return c; }
+int vfs_read(const char *r, char *b, uint32_t m) { struct arch *a = busca(r); if (!a || !a->d) return -1; uint32_t n = a->n < m ? a->n : m; memcpy(b, a->d, n); return (int)n; }
+int vfs_delete(const char *r) { struct arch *a = busca(r); if (!a) return -1; free(a->d); a->d = 0; a->n = 0; return 0; }
+#include "mutex.h"
+#include "thread.h"
+void kmutex_init(struct kmutex *m, const char *n) { (void)m; (void)n; }
+static int g_cerrojo;
+void kmutex_lock(struct kmutex *m) { (void)m; if (g_cerrojo++) { printf("FALLO: el cerrojo ya estaba cogido\n"); abort(); } }
+void kmutex_unlock(struct kmutex *m) { (void)m; g_cerrojo--; }
+#include <setjmp.h>
+static thread_func_t g_f_hilo; static jmp_buf g_sal; static int g_vueltas;
+struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)a; g_f_hilo = f; return (struct tcb *)1; }
+static int g_en_hilo;
+static void corre(int vueltas);
+void thread_sleep(uint32_t ms) { if (!g_en_hilo) { corre(1); return; } g_ms += ms; if (--g_vueltas <= 0) longjmp(g_sal, 1); }
+void thread_exit(void) { longjmp(g_sal, 2); }
+/* las radios de mentira */
+#include "obs_radio.h"
+#include "bt.h"
+static struct obs_wifi_ev WQ[600]; static int wq_n, wq_i; static struct obs_bt_ev BQ[600]; static int bq_n, bq_i;
+static struct obs_wifi_estado WE; static struct obs_bt_estado BE; static int g_wifi_on, g_wifi_red, g_bt_on, g_bt_pide;
+void iwl_obs_pon(int on, int r) { g_wifi_on = on; g_wifi_red = r; }
+int iwl_obs_lee(struct obs_wifi_ev *e) { if (wq_i >= wq_n) return 0; *e = WQ[wq_i++]; return 1; }
+void iwl_obs_estado(struct obs_wifi_estado *o) { *o = WE; o->con_red = g_wifi_red; if (!o->porque) o->porque = ""; }
+void bt_obs_pon(int on) { g_bt_on = on; }
+void bt_obs_mantiene(void) { }
+int bt_obs_lee(struct obs_bt_ev *e) { if (bq_i >= bq_n) return 0; *e = BQ[bq_i++]; return 1; }
+void bt_obs_estado(struct obs_bt_estado *o) { *o = BE; o->escucha = BE.encendido && g_bt_on; }
+void bt_ui(struct bt_ui_estado *u) { memset(u, 0, sizeof *u); }
+int bt_ui_pide(int op, uint32_t a) { (void)a; g_bt_pide = op; return 0; }
+
+void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
+void fb_fill_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb);
+void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color);
+void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 30, 1 << 30); }
+void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
+{ fb_fill_rect_alpha(x + r, y, w - 2 * r, 1, argb); fb_fill_rect_alpha(x + r, y + h - 1, w - 2 * r, 1, argb); fb_fill_rect_alpha(x, y + r, 1, h - 2 * r, argb); fb_fill_rect_alpha(x + w - 1, y + r, 1, h - 2 * r, argb); }
+void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t c) { fb_fill_rrect_aa(x, y, w, h, r, 0xFF000000u | c); }
+void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t g, uint32_t argb)   /* una capsula suavizada, en 1/16 de pixel */
+{
+    double r = g / 32.0, ax = x0 / 16.0, ay = y0 / 16.0, bx = x1 / 16.0, by = y1 / 16.0, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    int i0 = (int)floor(fmin(ax, bx) - r - 1), i1 = (int)ceil(fmax(ax, bx) + r + 1), j0 = (int)floor(fmin(ay, by) - r - 1), j1 = (int)ceil(fmax(ay, by) + r + 1);
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
+        double px = i + 0.5 - ax, py = j + 0.5 - ay, t = l2 > 0 ? (px * dx + py * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        double c = r + 0.5 - hypot(px - t * dx, py - t * dy); if (c <= 0) continue;
+        fb_fill_rect_alpha(i, j, 1, 1, (uint32_t)((argb >> 24) * (c > 1 ? 1 : c)) << 24 | (argb & 0xFFFFFF));
+    }
+}
+void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
+#include "../src/apps/obs_srv.c"
+#include "../src/apps/obs_gui.c"
+
+/* el hilo del servicio, dando vueltas de 100 ms */
+static void corre(int v)
+{
+    if (!g_f_hilo) { g_ms += 100u * (unsigned)v; return; }
+    g_vueltas = v; g_en_hilo = 1; int r = setjmp(g_sal);
+    if (!r) g_f_hilo(0);
+    g_en_hilo = 0; if (r == 2) g_f_hilo = 0;
+}
+static void oye_wifi(uint8_t id0, uint8_t ult, const char *n, int canal, int a, int b)
+{ if (wq_i == wq_n) wq_i = wq_n = 0; struct obs_wifi_ev *e = &WQ[wq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->bssid[0] = id0; e->bssid[1] = 0x27; e->bssid[4] = id0; e->bssid[5] = ult; e->canal = (uint8_t)canal; e->seg = SEC_WPA2_PSK; e->a = (int8_t)a; e->b = (int8_t)b; snprintf(e->ssid, sizeof e->ssid, "%s", n); }
+static void oye_bt(uint8_t id0, int alea, const char *n, int db, uint16_t fab)
+{ if (bq_i == bq_n) bq_i = bq_n = 0; struct obs_bt_ev *e = &BQ[bq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->addr[0] = id0; e->addr[5] = 9; e->aleatoria = (uint8_t)alea; e->rssi = (int8_t)db; e->tx = 127; e->fab = fab; snprintf(e->nombre, sizeof e->nombre, "%s", n); }
+
+extern uint32_t *g_fb; extern int g_fbw, g_fbh;
+static int WW = 1280, HH = 760;
+static const char *g_cap; static int g_shots;
+static void pinta(void) { memset(g_fb, 0, (size_t)g_fbw * g_fbh * 4); obs_gui_render(0, 0, (uint32_t)WW, (uint32_t)HH, 1); }
+static void foto(const char *nombre)
+{
+    pinta(); if (!g_cap) return;
+    size_t cap = (size_t)g_fbw * g_fbh * 4 + 4096; uint8_t *out = malloc(cap); void *wk = malloc(png_work_size(g_fbw, g_fbh));
+    size_t k = png_encode_rgb(g_fb, g_fbw, g_fbh, out, cap, wk);
+    char r[300]; snprintf(r, sizeof r, "%s/%s.png", g_cap, nombre); FILE *f = fopen(r, "wb"); if (f) { fwrite(out, 1, k, f); fclose(f); g_shots++; }
+    free(out); free(wk);
+}
+static int pulsa(int a, int id) { pinta(); for (int i = g_nz - 1; i >= 0; i--) if (g_z[i].a == a && g_z[i].id == id) { obs_gui_click(g_z[i].x + g_z[i].w / 2, g_z[i].y + g_z[i].h / 2, 0, 0, (uint32_t)WW, (uint32_t)HH); pinta(); return 1; } return 0; }
+static void teclea(const char *s) { while (*s) obs_gui_key(*s++); }
+static int quien_es(const char *t) { obs_srv_resumen(&g_s); g_nf = obs_srv_lista(g_f, NF); for (int k = 0; k < g_nf; k++) if (!strcmp(g_f[k].titulo, t)) return g_f[k].i; return -1; }
+
+int main(int argc, char **argv)
+{
+    g_cap = argc > 1 ? argv[1] : 0; g_fbw = WW; g_fbh = HH; g_fb = calloc((size_t)g_fbw * g_fbh, 4); fb_reset_clip();
+    CHECK(obs_clase_de("M\303\263vil de Marcos") == OC_MOVIL && obs_clase_de("Llaves del coche") == OC_LLAVES && obs_clase_de("El reloj de Ana") == OC_RELOJ && obs_clase_de("Soundbar") == OC_ALTAVOZ && obs_clase_de("Televisi\303\263n") == OC_TV && obs_clase_de("Marcos") == OC_NADA && obs_clase_de("") == OC_NADA && obs_clase_de("iPhone") == OC_MOVIL);
+    { struct cuando c = cuando(1801639800 + 600); CHECK(c.a == 2027 && c.m == 2 && c.d == 3 && c.hh == 8 && c.mm == 40); }   /* 3/2/2027 a las 8:40 en Madrid */
+    WE.presente = WE.lista = 1; BE.presente = 1; BE.encendido = 0;
+    obs_gui_init(); CHECK(g_wifi_on && g_wifi_red && g_bt_on && g_on);
+    foto("0_vacio");
+    CHECK(pulsa(Z_BT, 0) && g_bt_pide == BT_UI_ENCIENDE); BE.encendido = 1;
+    /* un rato de escucha: el router, el vecino, unos cascos y un anonimo */
+    for (int s = 0; s < 30; s++) {
+        if (s % 5 == 0) { oye_wifi(0x10, 0xA0, "CASA", 6, -48, -55); oye_wifi(0x10, 0xA1, "CASA-5G", 44, -128, -57); oye_wifi(0x50, 1, "Vecino", 11, -75, -73); }
+        oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); oye_bt(0x41, 1, "", -80, 0x4C); corre(10);
+    }
+    pinta(); CHECK(g_s.n_wifi == 3 && g_s.n_bt == 2 && g_s.n_anon == 1 && !g_s.n_conocidos && g_s.mejor24 == 1);
+    int im = quien_es("Cosa de Marcos"), ir = quien_es("CASA"); CHECK(im >= 0 && ir >= 0 && quien_es("Apple") >= 0);
+    CHECK(fila(ir)->nredes == 2 && fila(ir)->rssi == -48 && fila(ir)->clase == OC_ROUTER && !strcmp(wpa_sec_name(fila(ir)->seg), wpa_sec_name(SEC_WPA2_PSK)));
+    /* ponerle nombre, desde la ventana */
+    CHECK(pulsa(Z_EMISOR, im) && g_sel == im && pulsa(Z_NOMBRE, 0) && g_edit == 1); tf_set(&g_tf, ""); teclea("M\303\263vil de Marcos"); foto("1_nombre"); obs_gui_key('\n');
+    CHECK(!g_edit && !strcmp(fila(im) ? (pinta(), fila(im)->titulo) : "", "M\303\263vil de Marcos") && fila(im)->conocido && fila(im)->clase == OC_MOVIL);
+    CHECK(busca("/etc/secreto/observatorio/nombres.txt") && strstr(busca("/etc/secreto/observatorio/nombres.txt")->d, "M\303\263vil de Marcos"));
+    { uint32_t antes = fila(im)->dist_mm; CHECK(pulsa(Z_CALIBRA, 1) && pulsa(Z_CAL_MM, 5000)); CHECK(fila(im)->calibrado && fila(im)->dist_mm > 4900 && fila(im)->dist_mm < 5100 && antes != fila(im)->dist_mm); }
+    /* una escena; luego Marcos se va, y vuelve; aparece otro router */
+    CHECK(pulsa(Z_VISTA, V_ESCENAS) && pulsa(Z_ESC_NUEVA, 0) && g_edit == 2); teclea("Todo en orden"); CHECK(pulsa(Z_NOMBRE_OK, 0) && !g_edit && g_esc == 0 && busca("/etc/secreto/observatorio/escena_1.txt"));
+    obs_srv_avisar(1); g_avisos = 0;
+    for (int s = 0; s < 2500; s++) { if (s % 10 == 0) { oye_wifi(0x10, 0xA0, "CASA", 6, -48, -55); oye_wifi(0x10, 0xA1, "CASA-5G", 44, -128, -57); if (s > 100) oye_wifi(0x90, 1, "Nuevo", 1, -60, -61); } if (s > 2400) oye_bt(0xC1, 1, "Cosa de Marcos", -60, 0xFFFF); corre(10); }
+    CHECK(g_avisos == 2 && !strcmp(g_aviso, "M\303\263vil de Marcos ha vuelto"));
+    { struct obs_linea l[40]; int tot, n = obs_srv_diario(l, 0, 40, 1, &tot); CHECK(n == tot && n >= 4 && l[0].a.ev == OBS_EV_VUELVE && l[0].fuera_seg > 2390 && l[0].fuera_seg < 2410 && !strcmp(l[0].quien, "M\303\263vil de Marcos") && l[1].a.ev == OBS_EV_DESAPARECE);
+      int m = obs_srv_diario(l, 0, 40, 0, &tot), anon = 0; for (int k = 0; k < m; k++) if (l[k].a.tipo && l[k].a.id[0] == 0x41) anon++; CHECK(m > n && !anon); }   /* los anonimos no se apuntan */
+    foto("2_escena"); { struct obs_dif d[20]; int n = obs_srv_escena_dif(0, d, 20), nuevo = 0, falta = 0; for (int k = 0; k < n; k++) { if (d[k].clase == OBS_C_NUEVO && !strcmp(d[k].quien, "Nuevo")) nuevo++; if (d[k].clase == OBS_C_FALTA && !strcmp(d[k].quien, "Vecino")) falta++; } CHECK(nuevo == 1 && falta == 1); }
+    CHECK(pulsa(Z_VISTA, V_DIARIO)); foto("3_diario");
+    /* el movimiento: las balizas del router propio, diez por segundo */
+    WE.asociada = 1; WE.bssid[0] = 0x10; WE.bssid[1] = 0x27; WE.bssid[4] = 0x10; WE.bssid[5] = 0xA0;
+    for (int k = 0; k < 400; k++) { oye_wifi(0x10, 0xA0, "CASA", 6, -48 - (k & 1), -55); corre(1); } pinta(); CHECK(g_s.mov_listo && !g_s.mov_activo);
+    for (int k = 0; k < 60; k++) { oye_wifi(0x10, 0xA0, "CASA", 6, -48 - (k % 12 < 6 ? 0 : 9), -60); corre(1); } pinta(); CHECK(g_s.mov_activo);
+    /* cerrar para de escuchar y todo queda guardado; al volver a abrir (como tras reiniciar) se reconoce a Marcos */
+    obs_gui_close(); while (g_f_hilo) corre(1); CHECK(!g_wifi_on && !g_bt_on && !g_on); CHECK(strstr(busca("/etc/secreto/observatorio/diario.txt")->d, " P - "));
+    g_cargado = 0; free(O); free(AG); free(AG_DEMO); free(ES); free(DI); O = 0; AG = AG_DEMO = 0; ES = 0; DI = 0; wq_n = wq_i = bq_n = bq_i = 0;
+    obs_gui_init(); for (int s = 0; s < 5; s++) { oye_bt(0xC1, 1, "", -60, 0xFFFF); corre(10); }
+    CHECK(quien_es("M\303\263vil de Marcos") >= 0 && g_avisar); { struct obs_ficha_esc e[OBS_NESC]; CHECK(obs_srv_escenas(e) == 1 && !strcmp(e[0].nombre, "Todo en orden")); }
+    /* la demostracion no toca nada de lo guardado */
+    { char *d0 = strdup(busca("/etc/secreto/observatorio/nombres.txt")->d); uint32_t n0;
+      vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && g_s.demo && !g_wifi_on && !g_bt_on); n0 = busca("/etc/secreto/observatorio/diario.txt")->n;
+      corre(600); pinta(); CHECK(g_s.n_wifi == 6 && g_s.n_bt == 8 && g_s.n_conocidos >= 5); g_sel = -1; for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("4_radar");
+      int il = quien_es("Pulsera de Ana"); CHECK(il >= 0 && pulsa(Z_EMISOR, il)); foto("5_ficha");
+      for (int k = 0; k < g_nf; k++) if (g_f[k].dir == OBS_D_ROTATORIA) { g_sel = g_f[k].i; break; } foto("6_anonimo"); obs_gui_key(27); CHECK(g_sel == -1);
+      CHECK(pulsa(Z_GIRO, 0) && g_s.giro); corre(20); foto("7_giro");
+      for (int k = 0; k < 8; k++) { corre(70); pinta(); CHECK(g_s.giro_listo && pulsa(Z_GIRO_SIG, 0)); }
+      CHECK(!g_s.giro && g_s.hay_rumbos); { int ii = quien_es("Impresora"), d = fila(ii)->rumbo - 285; if (d < 0) d = -d; CHECK(fila(ii)->rumbo >= 0 && d < 30); g_sel = ii; } for (int k = 0; k < 40; k++) { corre(1); pinta(); } foto("8_direcciones");
+      vista(V_LISTA); foto("9_lista"); vista(V_CANALES); g_sel = -1; foto("10_canales"); vista(V_DIARIO); foto("11_diario_demo"); vista(V_ESCENAS); foto("12_escenas_vacio"); vista(V_OPC); foto("13_opciones");
+      CHECK(obs_srv_escena_guarda("De mentira") >= 0); CHECK(!busca("/etc/secreto/observatorio/escena_2.txt"));
+      CHECK(!strcmp(d0, busca("/etc/secreto/observatorio/nombres.txt")->d) && busca("/etc/secreto/observatorio/diario.txt")->n == n0); free(d0);
+      WW = 900; HH = 620; vista(V_RADAR); foto("14_pequena"); WW = 1280; HH = 760;
+      vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && !g_s.demo && g_wifi_on); { struct obs_ficha_esc e[OBS_NESC]; CHECK(obs_srv_escenas(e) == 1); } }
+    /* pulsar y teclear en cualquier sitio, en todas las vistas y tamanos: nada se rompe (ASan) */
+    { uint32_t z = 5; for (int k = 0; k < 3000; k++) { z = z * 1664525u + 1013904223u; if (k % 40 == 0) { WW = 640 + (int)(z >> 8) % 640; HH = 420 + (int)(z >> 5) % 340; } if (k % 7 == 0) vista((int)(z >> 9) % V_N); if (k % 3 == 0) pinta();
+        int mx = (int)(z >> 7) % WW, my = (int)(z >> 11) % HH; if (k % 5 == 0) obs_gui_key("\t\033 n1234\n"[(z >> 13) % 9]); else obs_gui_click(mx, my, 0, 0, (uint32_t)WW, (uint32_t)HH); obs_gui_mouse(my, mx, 0, 0, (uint32_t)WW, (uint32_t)HH, (int)(z >> 20) % 3 - 1, 0); if (obs_gui_tick()) corre(1); } }
+    obs_gui_close(); while (g_f_hilo) corre(1);
+    printf("   %d capturas\n", g_shots); free(g_fb);
+    TEST_MAIN_END("test_obs_gui");
+}

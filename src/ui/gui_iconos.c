@@ -5,7 +5,7 @@
  * SOMA_491_LIMPIEZA: fuera lo del escritorio clasico (iconos en orbita y su rejilla, arrastrarlos, los botones de apagar, el cuadro
  * de estado arrastrable y la orbita de las ventanas apartadas). El orden de her_dock_items no cambia: su etiqueta es la clave que
  * usa el catalogo de Horizonte (horizonte_catalogo.h). */
-#define HER_DOCK_ITEM_COUNT 40     /* cada aplicacion nueva va al final (SOMA_813_MODELADO_3D fue la ultima) */
+#define HER_DOCK_ITEM_COUNT 41     /* cada aplicacion nueva va al final (SOMA_1065_OBS_APP fue la ultima) */
 
 struct her_dock_item {
     int icon;
@@ -55,6 +55,7 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_PRESENTA, 0x00FB923C,  "PRESENTA", APP_PRESENTA },       /* SOMA_633_PRES_VENTANA: Presentaciones (al final) */
     { ICON_DESCARGAS, 0x0038BDF8, "DESCARGAS", APP_DESCARGAS },    /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas (al final) */
     { ICON_MODELADO, 0x00FFA033,  "MODELADO", APP_MODELADO },      /* SOMA_813_MODELADO_3D: Modelado 3D (al final) */
+    { ICON_OBSERVATORIO, 0x0038BDF8, "OBSERVA", APP_OBSERVATORIO },   /* SOMA_1065_OBS_APP: el Observatorio */
 };
 
 /* SOMA_491_LIMPIEZA: el tamano con que nace una ventana sigue la medida de siempre (antes, el radio de la orbita de los iconos);
@@ -270,6 +271,10 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_M(ic_seg(X, Y, 12, 21, 12, 43, 20)); IC_M(ic_seg(X, Y, 52, 21, 52, 43, 20)); IC_M(ic_seg(X, Y, 32, 32, 32, 54, 20));
         IC_M(ic_seg(X, Y, 12, 43, 32, 54, 20)); IC_M(ic_seg(X, Y, 52, 43, 32, 54, 20));
         IC_A(ic_circ(X, Y, 32, 32, 5));
+        break;
+    case ICON_OBSERVATORIO:                              /* SOMA_1065_OBS_APP: un radar: dos anillos, el barrido y dos emisores */
+        IC_M(ic_circ(X, Y, 32, 32, 22)); IC_M(ic_circ(X, Y, 32, 32, 11));
+        IC_A(ic_seg(X, Y, 32, 32, 47, 17, 20)); IC_A(ic_circ(X, Y, 22, 40, 3)); IC_A(ic_circ(X, Y, 44, 38, 3));
         break;
     case ICON_DESCARGAS:                                 /* SOMA_733_GESTOR_DESCARGAS: una flecha que baja a una bandeja */
         IC_A(ic_seg(X, Y, 32, 8, 32, 38, 22)); IC_A(ic_seg(X, Y, 20, 28, 32, 40, 22)); IC_A(ic_seg(X, Y, 44, 28, 32, 40, 22));

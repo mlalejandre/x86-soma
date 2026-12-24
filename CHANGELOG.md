@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1065_OBS_APP -->
+### Observatorio: la aplicación (1065)
+- El **Observatorio** ya es una aplicación del escritorio: un radar con lo que se oye alrededor, la lista de emisores, la ocupación de los canales Wi-Fi, un diario de quién entra y sale, y las escenas (guardar cómo está un sitio y ver qué ha cambiado).
+- A cada emisor se le puede poner nombre («Móvil de Marcos»); el diario lo usa: «Móvil de Marcos salió a las 8:40 y volvió a las 9:20».
+- Solo escucha. Hay una demostración con datos inventados para verlo sin radios. Se abre desde el menú o con `red observatorio`.
+- Detalle: `docs/PARCHE_1065_OBS_APP.md`.
+
 <!-- SOMA_1064_OBS_BLUETOOTH -->
 ### Observatorio: escuchar el Bluetooth sin emparejarse (1064)
 - El servicio de Bluetooth (`btsvc`, en ring 3) puede **explorar en pasivo**: entrega cada anuncio de baja energía que oye (dirección, tipo de dirección, intensidad, nombre si lo dice), sin preguntar a nadie ni emparejarse.

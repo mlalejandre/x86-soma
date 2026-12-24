@@ -1,0 +1,601 @@
+/* SOMA_1065_OBS_APP: el servicio del Observatorio. Ver obs_srv.h. */
+#include "obs_srv.h"
+#include "obs_radio.h"
+#include "red_proto.h"
+#include "wpa.h"
+#include "fs.h"
+#include "mem.h"
+#include "mutex.h"
+#include "thread.h"
+#include "idt.h"
+#include "hora.h"
+#include "clipboard.h"
+#ifdef __x86_64__
+#include "bt.h"
+#endif
+
+#define DIR_OBS  "/etc/secreto/observatorio/"
+#define F_AGENDA DIR_OBS "nombres.txt"
+#define F_DIARIO DIR_OBS "diario.txt"
+#define F_ESCENA DIR_OBS "escena_"              /* escena_1.txt ... */
+#define F_CONF   "/etc/observatorio.conf"
+#define DIARIO_CAP (128u * 1024u)
+#define DIARIO_DEJA (96u * 1024u)               /* al llenarse se tira lo mas viejo hasta aqui */
+#define GIRO_MS 6000u                           /* lo minimo quieto en cada orientacion */
+
+static struct kmutex g_lk; static int g_lk_ok;
+static struct obs *O;                           /* el nucleo (grande: del monton) */
+static struct obs_agenda *AG, *AG_DEMO;
+static struct obs_escena *ES;
+static struct obs_escena *ES_REAL; static char *DI_REAL; static uint32_t g_dn_real;   /* durante la demostracion, lo de verdad se aparta */
+static char *DI; static uint32_t g_dn; static int g_dsucio; static uint64_t g_dt;
+static uint8_t g_marcas[OBS_MAX_EMISORES], g_canal[OBS_MAX_EMISORES];
+static struct obs_mov g_mov;
+static volatile int g_on, g_demo, g_fondo, g_red = 1, g_avisar, g_hilo, g_ent = 1;
+static uint32_t g_ver = 1; static uint64_t g_desde, g_paso_t;
+#ifdef __x86_64__
+static uint64_t g_bt_t;
+#endif
+static uint32_t g_giro_b0; static uint64_t g_giro_t;
+static int g_cargado;
+
+static void lk(void) { kmutex_lock(&g_lk); }
+static void ulk(void) { kmutex_unlock(&g_lk); }
+static void cero(void *p, uint32_t n) { memset(p, 0, n); }
+static void scpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; if (!cap) return; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
+static uint32_t slen(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
+
+/* ---------------------------------------------------------------- que es cada cosa */
+const char *obs_clase_nombre(int c)
+{
+    static const char *const N[OC_N] = { "Sin identificar", "Router o red Wi-Fi", "M\303\263vil", "Ordenador", "Reloj o pulsera", "Auriculares", "Altavoz", "Teclado", "Rat\303\263n", "Televisi\303\263n",
+        "Baliza", "Localizador de objetos", "Dom\303\263tica o sensor", "Impresora", "Coche" };
+    return c >= 0 && c < OC_N ? N[c] : N[0];
+}
+/* minusculas sin acentos, con un espacio delante y otro detras, para buscar palabras */
+static void normal(const char *s, char *o, uint32_t cap)
+{
+    uint32_t n = 0; o[n++] = ' ';
+    for (const uint8_t *p = (const uint8_t *)s; p && *p && n + 2 < cap; p++) {
+        char c = ' ';
+        if (*p == 0xC3 && p[1]) { uint8_t d = (uint8_t)(p[1] | 0x20); p++; c = d == 0xA1 ? 'a' : d == 0xA9 ? 'e' : d == 0xAD ? 'i' : d == 0xB3 ? 'o' : d == 0xBA || d == 0xBC ? 'u' : d == 0xB1 ? 'n' : ' '; }
+        else if (*p >= 'A' && *p <= 'Z') c = (char)(*p + 32);
+        else if ((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9')) c = (char)*p;
+        o[n++] = c;
+    }
+    o[n++] = ' '; o[n] = 0;
+}
+int obs_clase_de(const char *t)
+{
+    /* un espacio delante: empieza palabra; detras: acaba palabra */
+    static const struct { const char *w; uint8_t c; } P[] = {
+        { " auricular", OC_CASCOS }, { " cascos", OC_CASCOS }, { "buds", OC_CASCOS }, { "airpods", OC_CASCOS }, { "headphone", OC_CASCOS }, { "headset", OC_CASCOS }, { "earphone", OC_CASCOS }, { " wh 1000", OC_CASCOS },
+        { " reloj", OC_RELOJ }, { "watch", OC_RELOJ }, { " pulsera", OC_RELOJ }, { " band ", OC_RELOJ }, { "fitbit", OC_RELOJ }, { "amazfit", OC_RELOJ }, { "garmin", OC_RELOJ },
+        { " llave", OC_LLAVES }, { "airtag", OC_LLAVES }, { "smarttag", OC_LLAVES }, { " tile ", OC_LLAVES }, { " mochila", OC_LLAVES }, { " cartera", OC_LLAVES }, { " maleta", OC_LLAVES },
+        { " movil", OC_MOVIL }, { "iphone", OC_MOVIL }, { "phone", OC_MOVIL }, { " telefono", OC_MOVIL }, { " galaxy ", OC_MOVIL }, { "redmi", OC_MOVIL }, { " pixel ", OC_MOVIL }, { "ipad", OC_MOVIL }, { " tablet", OC_MOVIL },
+        { " tele ", OC_TV }, { " television", OC_TV }, { " tv", OC_TV }, { "bravia", OC_TV }, { "chromecast", OC_TV }, { "roku", OC_TV },
+        { " altavoz", OC_ALTAVOZ }, { "speaker", OC_ALTAVOZ }, { "soundbar", OC_ALTAVOZ }, { " barra de sonido", OC_ALTAVOZ }, { " echo ", OC_ALTAVOZ }, { " sonos", OC_ALTAVOZ }, { " jbl", OC_ALTAVOZ },
+        { " teclado", OC_TECLADO }, { "keyboard", OC_TECLADO }, { " raton", OC_RATON }, { "mouse", OC_RATON }, { " mx ", OC_RATON },
+        { " impresora", OC_IMPRESORA }, { "printer", OC_IMPRESORA }, { " direct ", OC_IMPRESORA }, { "officejet", OC_IMPRESORA }, { "laserjet", OC_IMPRESORA }, { " epson", OC_IMPRESORA },
+        { " coche", OC_COCHE }, { " car ", OC_COCHE }, { " carplay", OC_COCHE }, { " baliza", OC_BALIZA }, { "beacon", OC_BALIZA },
+        { " portatil", OC_PC }, { " ordenador", OC_PC }, { "laptop", OC_PC }, { "macbook", OC_PC }, { "thinkpad", OC_PC }, { "imac", OC_PC }, { " pc ", OC_PC }, { "desktop", OC_PC },
+        { " bombilla", OC_CASA }, { " sensor", OC_CASA }, { " termostato", OC_CASA }, { " enchufe", OC_CASA }, { " lampara", OC_CASA }, { " luz ", OC_CASA }, { " hue ", OC_CASA }, { " thermo", OC_CASA }, { " govee", OC_CASA },
+        { " router", OC_ROUTER }, { " repetidor", OC_ROUTER }, { " wifi", OC_ROUTER },
+    };
+    char b[80]; normal(t, b, sizeof b);
+    for (uint32_t k = 0; k < sizeof P / sizeof P[0]; k++)
+        for (uint32_t i = 0; b[i]; i++) { uint32_t j = 0; while (P[k].w[j] && b[i + j] == P[k].w[j]) j++; if (!P[k].w[j]) return P[k].c; }
+    return OC_NADA;
+}
+const char *obs_empresa(uint16_t f)
+{
+    switch (f) {
+    case 0x004C: return "Apple"; case 0x0075: return "Samsung"; case 0x0006: return "Microsoft"; case 0x00E0: return "Google"; case 0x038F: return "Xiaomi"; case 0x027D: return "Huawei";
+    case 0x012D: return "Sony"; case 0x009E: return "Bose"; case 0x0087: return "Garmin"; case 0x00C4: return "LG"; case 0x0059: return "Nordic Semiconductor"; case 0x02E5: return "Espressif";
+    case 0x0171: return "Amazon"; case 0x0157: return "Amazfit"; case 0x01DA: return "Logitech"; case 0x0002: return "Intel"; case 0x0499: return "Ruuvi"; case 0x0057: return "Harman";
+    case 0x0103: return "Bang & Olufsen"; default: return "";
+    }
+}
+static int clase_apar(uint16_t a)               /* la apariencia que anuncia un LE (categoria = a >> 6) */
+{
+    switch (a >> 6) {
+    case 1: return OC_MOVIL; case 2: return OC_PC; case 3: return OC_RELOJ; case 5: return OC_TV; case 8: case 9: return OC_LLAVES; case 12: case 13: case 14: return OC_CASA;
+    case 15: return (a & 63) == 1 ? OC_TECLADO : (a & 63) == 2 ? OC_RATON : OC_NADA;
+    case 21: case 22: case 23: return OC_CASA; case 33: return OC_ALTAVOZ; case 37: return OC_CASCOS; default: return OC_NADA;
+    }
+}
+static struct obs_agenda *agenda(void) { return g_demo ? AG_DEMO : AG; }
+static int clase_emisor(const struct obs_emisor *e, uint32_t i, const char *eti)
+{
+    int c = eti ? obs_clase_de(eti) : OC_NADA;
+    if (c) return c;
+    if (e->tipo == OBS_T_WIFI) { c = obs_clase_de(e->nombre); return c == OC_IMPRESORA || c == OC_TV || c == OC_MOVIL || c == OC_COCHE || c == OC_ALTAVOZ ? c : OC_ROUTER; }
+    if ((c = clase_apar(e->extra)) || (c = obs_clase_de(e->nombre))) return c;
+#ifdef __x86_64__
+    if (g_marcas[i] & BT_OB_LOCALIZA) return OC_LLAVES;
+    if (g_marcas[i] & BT_OB_BALIZA) return OC_BALIZA;
+#endif
+    (void)i;
+    return OC_NADA;
+}
+static const char *marca_de(const struct obs_emisor *e)
+{
+    const char *m = "";
+    if (e->tipo == OBS_T_WIFI) { int p = 0; uint8_t id[6]; for (int k = 0; k < 6; k++) id[k] = e->id[k]; id[0] &= 0xFD; m = red_fabricante(id, &p); }   /* las redes extra de un router llevan la suya con un bit cambiado */
+    else { m = obs_empresa(e->fab); if (!m[0] && e->dir == OBS_D_PUBLICA) { int p = 0; m = red_fabricante(e->id, &p); } }
+    return m ? m : "";
+}
+static void titulo(const struct obs_emisor *e, uint32_t i, char *o, uint32_t cap, int *conocido)
+{
+    const char *t = obs_ag_busca(agenda(), e->tipo, e->id);
+    if (conocido) *conocido = t != 0;
+    if (t) { scpy(o, t, cap); return; }
+    if (e->nombre[0]) { scpy(o, e->nombre, cap); return; }
+    if (e->tipo == OBS_T_WIFI) { scpy(o, "Red oculta", cap); return; }
+    const char *m = marca_de(e); int c = clase_emisor(e, i, 0);
+    if (c) { scpy(o, obs_clase_nombre(c), cap); if (m[0]) { uint32_t n = slen(o); scpy(o + n, " ", cap - n); scpy(o + n + 1, m, cap - n - 1); } return; }
+    scpy(o, m[0] ? m : e->dir == OBS_D_ROTATORIA ? "An\303\263nimo" : "Sin nombre", cap);
+}
+
+/* ---------------------------------------------------------------- lo guardado */
+static void conf_guarda(void)
+{
+    char b[96]; scpy(b, "fondo=0 red=0 avisar=0 entorno=0\n", sizeof b);
+    b[6] = (char)('0' + (g_fondo != 0)); b[12] = (char)('0' + (g_red != 0)); b[21] = (char)('0' + (g_avisar != 0)); b[31] = (char)('0' + g_ent);
+    (void)vfs_write(F_CONF, b, slen(b));
+}
+static void ruta_esc(int k, char *r) { scpy(r, F_ESCENA "1.txt", 64); r[sizeof(F_ESCENA) - 1] = (char)('1' + k); }
+static void entorno_aplica(void) { static const int32_t N[3] = { 2 * 256, 3 * 256, 3 * 256 + 205 }; O->conf.n_q8 = N[g_ent]; }
+static int carga(void)
+{
+    if (g_cargado) return 0;
+    if (!g_lk_ok) { kmutex_init(&g_lk, "observatorio"); g_lk_ok = 1; }
+    if (!O) O = (struct obs *)kmalloc(sizeof *O);
+    if (!AG) AG = (struct obs_agenda *)kmalloc(sizeof *AG);
+    if (!AG_DEMO) AG_DEMO = (struct obs_agenda *)kmalloc(sizeof *AG_DEMO);
+    if (!ES) ES = (struct obs_escena *)kmalloc(sizeof *ES * OBS_NESC);
+    if (!DI) DI = (char *)kmalloc(DIARIO_CAP);
+    if (!O || !AG || !AG_DEMO || !ES || !DI) return -1;
+    cero(AG, sizeof *AG); cero(AG_DEMO, sizeof *AG_DEMO); cero(ES, sizeof *ES * OBS_NESC);
+    obs_inicia(O, timer_get_uptime_ms()); obs_mov_inicia(&g_mov);
+    uint32_t n = 0; char *t = vfs_read_alloc(F_AGENDA, &n);
+    if (t) { obs_ag_lee(AG, t, n); kfree(t); }
+    if ((t = vfs_read_alloc(F_DIARIO, &n))) {
+        uint32_t d = 0; if (n > DIARIO_DEJA) { d = n - DIARIO_DEJA; while (d < n && t[d] != '\n') d++; if (d < n) d++; }
+        g_dn = n - d; memcpy(DI, t + d, g_dn); kfree(t);
+    }
+    for (int k = 0; k < OBS_NESC; k++) { char r[64]; ruta_esc(k, r); if ((t = vfs_read_alloc(r, &n))) { if (!obs_escena_lee(t, n, &ES[k])) ES[k].utc_seg = 0; kfree(t); } }
+    char c[96]; int m = vfs_read(F_CONF, c, sizeof c - 1);
+    if (m >= 32) { g_fondo = c[6] == '1'; g_red = c[12] == '1'; g_avisar = c[21] == '1'; if (c[31] >= '0' && c[31] <= '2') g_ent = c[31] - '0'; }
+    entorno_aplica();
+    g_cargado = 1;
+    return 0;
+}
+/* la demostracion tiene su diario y sus escenas: los de verdad se apartan y vuelven al salir. 0 = hecho */
+static void apunta(const struct obs_apunte *a);
+static int aparta(int demo)
+{
+    if (demo) {
+        char *d = (char *)kmalloc(DIARIO_CAP); struct obs_escena *e = (struct obs_escena *)kmalloc(sizeof *e * OBS_NESC);
+        if (!d || !e) { if (d) kfree(d); if (e) kfree(e); return -1; }
+        cero(e, sizeof *e * OBS_NESC);
+        ES_REAL = ES; DI_REAL = DI; g_dn_real = g_dn; ES = e; DI = d; g_dn = 0;
+    } else if (DI_REAL) { kfree(DI); kfree(ES); DI = DI_REAL; ES = ES_REAL; g_dn = g_dn_real; DI_REAL = 0; ES_REAL = 0; }
+    return 0;
+}
+static void agenda_guarda(void)                 /* con el cerrojo cogido */
+{
+    if (g_demo) return;
+    uint32_t cap = AG->n * 90 + 64; char *b = (char *)kmalloc(cap); if (!b) return;
+    uint32_t n = obs_ag_guarda(AG, b, cap);
+    if (n || !AG->n) (void)vfs_write(F_AGENDA, b, n);
+    kfree(b);
+}
+static void apunta(const struct obs_apunte *a)
+{
+    if (g_dn + 80 > DIARIO_CAP) { uint32_t d = g_dn - DIARIO_DEJA; while (d < g_dn && DI[d] != '\n') d++; if (d < g_dn) d++; for (uint32_t i = d; i < g_dn; i++) DI[i - d] = DI[i]; g_dn -= d; }
+    uint32_t k = obs_diario_pon(a, DI + g_dn, DIARIO_CAP - g_dn);
+    if (k) { g_dn += k; g_dsucio = 1; }
+}
+static void diario_guarda(void) { if (g_dsucio && !g_demo) { g_dsucio = 0; (void)vfs_write(F_DIARIO, DI, g_dn); } }
+static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a.utc_seg = hora_utc_seg(); a.ev = ev; apunta(&a); diario_guarda(); }
+
+/* ---------------------------------------------------------------- las fuentes */
+static void entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
+{
+    int i = obs_mide(O, m);
+    if (i >= 0) { if (O->e[i].n_medidas == 1) g_marcas[i] = 0; g_marcas[i] |= marcas; g_canal[i] = canal; }
+}
+#ifdef __x86_64__
+static void fuente_wifi(void)
+{
+    struct obs_wifi_ev w; struct obs_wifi_estado es; iwl_obs_estado(&es);
+    while (iwl_obs_lee(&w)) {
+        struct obs_medida m; cero(&m, sizeof m);
+        m.t_ms = w.t_ms; m.tipo = OBS_T_WIFI; m.dir = (uint8_t)obs_dir_wifi(w.bssid);
+        for (int k = 0; k < 6; k++) m.id[k] = w.bssid[k];
+        m.rssi = w.a; m.rssi2 = w.b; if (m.rssi == OBS_SIN_DATO) { m.rssi = m.rssi2; m.rssi2 = OBS_SIN_DATO; }
+        m.tx = OBS_TX_NO; m.fab = OBS_FAB_NO; m.mhz = obs_canal_a_mhz(w.canal); m.extra = (uint16_t)(w.seg + 1);
+        scpy(m.nombre, w.ssid, sizeof m.nombre);
+        entra(&m, 0, w.canal);
+        int mio = es.asociada; for (int k = 0; k < 6; k++) if (es.bssid[k] != w.bssid[k]) mio = 0;
+        if (mio) obs_mov_mide(&g_mov, w.t_ms, w.a > w.b ? w.a : w.b);
+    }
+}
+static void fuente_bt(void)
+{
+    struct obs_bt_ev b;
+    while (bt_obs_lee(&b)) {
+        struct obs_medida m; cero(&m, sizeof m);
+        m.t_ms = b.t_ms; m.tipo = OBS_T_BT_LE; m.dir = (uint8_t)obs_dir_bt_le(b.addr, b.aleatoria);
+        for (int k = 0; k < 6; k++) m.id[k] = b.addr[k];
+        m.rssi = b.rssi; m.rssi2 = OBS_SIN_DATO; m.tx = b.tx; m.fab = b.fab; m.extra = b.apar;
+        scpy(m.nombre, b.nombre, sizeof m.nombre);
+        entra(&m, b.marcas, 0);
+    }
+}
+#endif
+/* la demostracion: una casa inventada. Todo pasa por el mismo nucleo que lo de verdad */
+static uint32_t g_az = 77;
+static int azar(int n) { g_az = g_az * 1664525u + 1013904223u; return (int)((g_az >> 10) % (uint32_t)n); }
+static const struct dm { uint8_t tipo, dir, id0, id5, canal, seg; uint16_t apar, fab; int16_t db, rumbo; const char *nombre, *eti; } DM[] = {
+    { OBS_T_WIFI, 0, 0x10, 0xA0, 6, SEC_WPA2_WPA3, 0, 0xFFFF, -47, 20, "MiCasa", "Router del sal\303\263n" }, { OBS_T_WIFI, 0, 0x10, 0xA1, 44, SEC_WPA2_WPA3, 0, 0xFFFF, -55, 20, "MiCasa 5G", 0 },
+    { OBS_T_WIFI, 0, 0x5C, 0x31, 11, SEC_WPA2_PSK, 0, 0xFFFF, -71, 110, "Vecinos_3B", 0 }, { OBS_T_WIFI, 0, 0x64, 0x72, 1, SEC_WPA2_PSK, 0, 0xFFFF, -78, 200, "Fibra_9F20", 0 },
+    { OBS_T_WIFI, 0, 0x90, 0x18, 1, SEC_WPA2_PSK, 0, 0xFFFF, -66, 285, "DIRECT-Impresora", "Impresora" }, { OBS_T_WIFI, 0, 0x38, 0x55, 100, SEC_WPA3_SAE, 0, 0xFFFF, -81, 330, "", 0 },
+    { OBS_T_BT_LE, 1, 0xD1, 0x02, 0, 0, 0xC1, 0x0157, -52, 75, "Amazfit Band", "Pulsera de Ana" }, { OBS_T_BT_LE, 0, 0xC4, 0x04, 0, 0, 0x941, 0x012D, -61, 250, "WH-1000XM4", 0 },
+    { OBS_T_BT_LE, 0, 0x7C, 0x06, 0, 0, 0x140, 0x0075, -68, 305, "TV Samsung", "Tele" }, { OBS_T_BT_LE, 1, 0xE2, 0x07, 0, 0, 0x240, 0xFFFF, -58, 160, "Llavero", "Llaves de Marcos" },
+    { OBS_T_BT_LE, 1, 0xC9, 0x09, 0, 0, 0x300, 0xFFFF, -74, 135, "Sensor cocina", 0 }, { OBS_T_BT_LE, 2, 0x41, 0x11, 0, 0, 0, 0x004C, -70, 40, "", 0 }, { OBS_T_BT_LE, 2, 0x5A, 0x12, 0, 0, 0, 0x004C, -83, 220, "", 0 },
+    { OBS_T_BT_LE, 2, 0x6B, 0x13, 0, 0, 0, 0x0006, -79, 180, "", 0 },
+};
+#define NDM ((int)(sizeof DM / sizeof DM[0]))
+static uint64_t g_dm_t[NDM], g_dm_mov;
+static void demo_id(int k, uint8_t id[6]) { const struct dm *d = &DM[k]; id[0] = d->id0; id[1] = 0x27; id[2] = 0x4A; id[3] = d->tipo == OBS_T_WIFI ? d->id0 : d->id5; id[4] = 0x33; id[5] = d->id5; }
+static void demo_diario(void)                    /* algo que ver en el diario desde el principio: la manana de una casa inventada */
+{
+    static const struct { int16_t hace_min; uint8_t ev; int8_t k; } L[] = { { 600, OBS_EV_EMPIEZA, -1 }, { 599, OBS_EV_APARECE, 0 }, { 599, OBS_EV_APARECE, 8 }, { 598, OBS_EV_APARECE, 9 }, { 597, OBS_EV_APARECE, 6 },
+        { 500, OBS_EV_DESAPARECE, 9 }, { 460, OBS_EV_VUELVE, 9 }, { 380, OBS_EV_DESAPARECE, 6 }, { 340, OBS_EV_APARECE, 7 }, { 125, OBS_EV_VUELVE, 6 }, { 60, OBS_EV_DESAPARECE, 7 }, { 12, OBS_EV_PARA, -1 } };
+    for (uint32_t i = 0; i < sizeof L / sizeof L[0]; i++) {
+        struct obs_apunte a; cero(&a, sizeof a); a.utc_seg = hora_utc_seg() - L[i].hace_min * 60 - (int64_t)i; a.ev = L[i].ev;
+        if (L[i].k >= 0) { const struct dm *d = &DM[L[i].k]; a.tipo = d->tipo; demo_id(L[i].k, a.id); if (d->eti) (void)obs_ag_pon(AG_DEMO, d->tipo, a.id, d->eti); }
+        apunta(&a);
+    }
+}
+static void fuente_demo(uint64_t now)
+{
+    uint64_t s = (now - g_desde) / 1000;
+    for (int k = 0; k < NDM; k++) {
+        const struct dm *d = &DM[k];
+        if (now - g_dm_t[k] < (d->tipo == OBS_T_WIFI ? 2500u : 700u)) continue;
+        g_dm_t[k] = now;
+        int db = d->db + azar(5) - 2;
+        if (k == 6) db += (int)(12 * obs_seno((int)(s * 4 % 360)) / 1000);            /* Ana va y viene */
+        if (k == 9 && s % 260 > 90 && s % 260 < 190) continue;                        /* Marcos sale y vuelve */
+        if (O->giro.activo) { int a = 45 * O->giro.sector - d->rumbo; db += 5 * obs_seno(a + 90) / 1000; }
+        struct obs_medida m; cero(&m, sizeof m);
+        m.t_ms = now; m.tipo = d->tipo; m.dir = d->dir; demo_id(k, m.id);
+        m.rssi = (int8_t)db; m.rssi2 = OBS_SIN_DATO; m.tx = OBS_TX_NO; m.fab = d->fab; m.mhz = obs_canal_a_mhz(d->canal); m.extra = d->tipo == OBS_T_WIFI ? (uint16_t)(d->seg + 1) : d->apar;
+        scpy(m.nombre, d->nombre, sizeof m.nombre);
+        entra(&m, 0, d->canal);
+        if (d->eti && !obs_ag_busca(AG_DEMO, d->tipo, m.id)) (void)obs_ag_pon(AG_DEMO, d->tipo, m.id, d->eti);
+    }
+    for (; g_dm_mov < now; g_dm_mov += 100) {
+        uint64_t q = (g_dm_mov - g_desde) / 100 % 900;
+        obs_mov_mide(&g_mov, g_dm_mov, -47 + azar(3) - 1 + (q > 500 && q < 640 ? (int)(6 * obs_seno((int)(q * 26 % 360)) / 1000) : 0));
+    }
+}
+
+/* ---------------------------------------------------------------- el hilo */
+static void avisos_del_nucleo(void)
+{
+    struct obs_evento ev; int64_t utc = hora_utc_seg(); uint64_t now = timer_get_uptime_ms();
+    while (obs_evento_saca(O, &ev)) {
+        struct obs_apunte a;
+        if (ev.tipo == OBS_EV_SE_ACERCA || ev.tipo == OBS_EV_SE_ALEJA) continue;          /* se ve en el radar; en el diario seria ruido */
+        if (!obs_apunte_de(O, &ev, utc - (int64_t)(now > ev.t_ms ? (now - ev.t_ms) / 1000 : 0), &a)) continue;
+        const struct obs_emisor *e = &O->e[ev.emisor]; int con = 0; char t[OBS_ETIQUETA]; titulo(e, ev.emisor, t, sizeof t, &con);
+        if (e->dir == OBS_D_ROTATORIA && e->tipo != OBS_T_WIFI && !con) continue;          /* un anonimo que cambia de direccion no dice nada */
+        apunta(&a);
+        if (con && g_avisar && !g_demo && now - g_desde > 60000) {
+            char m[OBS_ETIQUETA + 40]; scpy(m, t, sizeof m); uint32_t n = slen(m);
+            scpy(m + n, ev.tipo == OBS_EV_DESAPARECE ? " ha salido de la zona" : ev.tipo == OBS_EV_VUELVE ? " ha vuelto" : " est\303\241 en la zona", sizeof m - n);
+            clip_toast_ms(m, 5000);
+        }
+    }
+}
+static int giro_pct(uint64_t now, int *listo)                            /* cuanto falta en esta orientacion: tiempo y, con Wi-Fi, un barrido entero */
+{
+    uint32_t q = (uint32_t)((now - g_giro_t) * 100 / GIRO_MS); if (q > 100) q = 100;
+#ifdef __x86_64__
+    if (!g_demo) {
+        struct obs_wifi_estado es; iwl_obs_estado(&es);
+        if (es.lista && (!es.asociada || es.con_red) && now - g_giro_t < 30000) {            /* el barrido que ya iba empezado no vale: hacen falta dos fines */
+            uint32_t h = es.barridos - g_giro_b0, d = es.dura_ms ? es.dura_ms : 5000, p = h >= 2 ? 100 : (uint32_t)((now - g_giro_t) * 95 / (2 * d + 2000)); if (p > 95 && h < 2) p = 95;
+            if (p < q) q = p;
+        }
+    }
+#endif
+    *listo = q >= 100;
+    return (int)q;
+}
+static uint32_t barridos(void)
+{
+#ifdef __x86_64__
+    if (!g_demo) { struct obs_wifi_estado es; iwl_obs_estado(&es); return es.barridos; }
+#endif
+    return 0;
+}
+static void hilo(void *a)
+{
+    (void)a;
+    while (g_on) {
+        uint64_t now = timer_get_uptime_ms();
+#ifdef __x86_64__
+        if (!g_demo && now - g_bt_t > 2000) { g_bt_t = now; bt_obs_mantiene(); }     /* puede esperar al proceso del Bluetooth: sin el cerrojo */
+#endif
+        lk();
+        if (g_demo) fuente_demo(now);
+#ifdef __x86_64__
+        else { fuente_wifi(); fuente_bt(); }
+#endif
+        if (now - g_paso_t >= 1000) { g_paso_t = now; obs_tic(O, now); g_ver++; }
+        avisos_del_nucleo();
+        if (g_dsucio && now - g_dt > 20000) { g_dt = now; diario_guarda(); }
+        ulk();
+        thread_sleep(100);
+    }
+#ifdef __x86_64__
+    bt_obs_mantiene();                                                   /* que el adaptador deje de explorar */
+#endif
+    g_hilo = 0;
+    thread_exit();
+}
+static void radios(int on)
+{
+#ifdef __x86_64__
+    iwl_obs_pon(on && !g_demo, g_red); bt_obs_pon(on && !g_demo);
+#endif
+    (void)on;
+}
+static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
+
+void obs_srv_pon(int on)
+{
+    if (carga()) return;
+    if (on == g_on) return;
+    if (on) {
+        while (g_hilo) thread_sleep(5);
+        lk(); reinicia(); g_on = 1; if (g_demo) demo_diario(); apunta_solo(OBS_EV_EMPIEZA); ulk();
+        g_hilo = 1; if (!thread_create("observatorio", hilo, 0)) { g_hilo = 0; g_on = 0; return; }
+        radios(1);
+    } else {
+        radios(0);
+        lk(); obs_giro_cancela(O); avisos_del_nucleo(); apunta_solo(OBS_EV_PARA); g_on = 0; g_ver++; ulk();
+    }
+}
+void obs_srv_abre(void) { obs_srv_pon(1); }
+void obs_srv_cierra(void) { if (!g_cargado) return; if (g_demo) obs_srv_demo(0); if (!g_fondo) obs_srv_pon(0); }
+void obs_srv_demo(int on)
+{
+    if (carga() || on == g_demo) return;
+    int iba = g_on; if (iba) obs_srv_pon(0);
+    while (g_hilo) thread_sleep(5);
+    lk(); int r = aparta(on); if (!r) { g_demo = on; cero(AG_DEMO, sizeof *AG_DEMO); reinicia(); } ulk();
+    if (iba || on) obs_srv_pon(1);
+}
+void obs_srv_fondo(int on) { if (carga()) return; g_fondo = on; g_ver++; conf_guarda(); }
+void obs_srv_con_red(int on) { if (carga()) return; g_red = on; g_ver++; conf_guarda(); if (g_on) radios(1); }
+void obs_srv_avisar(int on) { if (carga()) return; g_avisar = on; g_ver++; conf_guarda(); }
+void obs_srv_entorno(int k) { if (carga() || k < 0 || k > 2) return; lk(); g_ent = k; entorno_aplica(); g_ver++; ulk(); conf_guarda(); }
+uint32_t obs_srv_ver(void) { return g_ver; }
+int obs_srv_on(void) { return g_on; }
+
+/* ---------------------------------------------------------------- lo que ve la ventana */
+static void llena(uint32_t i, struct obs_fila *f)
+{
+    const struct obs_emisor *e = &O->e[i]; int con = 0;
+    cero(f, sizeof *f);
+    f->i = (int)i; f->tipo = e->tipo; f->dir = e->dir; f->presente = e->estado == OBS_E_PRESENTE;
+    titulo(e, i, f->titulo, sizeof f->titulo, &con); f->conocido = (uint8_t)con; f->clase = (uint8_t)clase_emisor(e, i, con ? f->titulo : 0);
+    f->calibrado = e->calibrado; f->marcas = g_marcas[i]; f->canal = g_canal[i]; f->mhz = e->mhz; f->fab = e->fab; f->grupo = e->grupo;
+    f->rssi = (int)((e->rssi_q8 - 128) / 256); f->seg = e->tipo == OBS_T_WIFI && e->extra ? e->extra - 1 : -1;
+    f->rumbo = e->rumbo; f->rumbo_conf = e->rumbo_conf;
+    f->dist_mm = obs_distancia_mm(e->rssi_q8, e->p0_q8, O->conf.n_q8); f->lo_mm = e->dist_lo_mm; f->hi_mm = e->dist_hi_mm;   /* con el entorno elegido ahora */
+    if (f->lo_mm > f->dist_mm) f->lo_mm = f->dist_mm;
+    if (f->hi_mm < f->dist_mm) f->hi_mm = f->dist_mm;
+    f->n_medidas = e->n_medidas; f->primera_ms = e->primera_ms; f->ultima_ms = e->ultima_ms;
+    /* la tendencia: el nivel de ahora frente al de hace unos 20 s, en la grafica */
+    f->tend = OBS_TEND_QUIETO;
+    if (e->h_n > 5) { int32_t d = e->rssi_q8 - e->hist[(e->h_pos + OBS_HIST - 5) % OBS_HIST].filt_q8; if (d > 4 * 256) f->tend = OBS_TEND_CERCA; else if (d < -4 * 256) f->tend = OBS_TEND_LEJOS; }
+    for (int k = 0; k < 6; k++) f->id[k] = e->id[k];
+    scpy(f->nombre, e->nombre, sizeof f->nombre);
+    f->marca = marca_de(e);
+    if (e->tipo == OBS_T_WIFI) for (uint32_t k = 0; k < O->n; k++) if (O->e[k].estado == OBS_E_PRESENTE && O->e[k].tipo == OBS_T_WIFI && O->e[k].grupo == e->grupo && f->nredes < 99) f->nredes++;
+}
+int obs_srv_lista(struct obs_fila *o, int max)
+{
+    if (!g_cargado) return 0;
+    int n = 0; lk();
+    for (uint32_t i = 0; i < O->n && n < max; i++) {
+        const struct obs_emisor *e = &O->e[i];
+        if (e->estado != OBS_E_PRESENTE && !(e->estado == OBS_E_PERDIDO && obs_ag_busca(agenda(), e->tipo, e->id))) continue;
+        llena(i, &o[n++]);
+    }
+    ulk();
+    for (int i = 1; i < n; i++) {                                        /* presentes primero; luego por distancia (ordenado por insercion: casi siempre ya lo esta) */
+        struct obs_fila t = o[i]; int j = i - 1; uint32_t kt = t.presente ? t.dist_mm : 0xFFFFFFFFu;
+        while (j >= 0 && (o[j].presente ? o[j].dist_mm : 0xFFFFFFFFu) > kt) { o[j + 1] = o[j]; j--; }
+        o[j + 1] = t;
+    }
+    return n;
+}
+int obs_srv_grafica(int i, struct obs_muestra *o, int max, uint32_t *ahora)
+{
+    if (!g_cargado || i < 0) return 0;
+    int n = 0; lk();
+    if ((uint32_t)i < O->n && O->e[i].estado != OBS_E_LIBRE) {
+        const struct obs_emisor *e = &O->e[i]; n = e->h_n < max ? e->h_n : max;
+        for (int k = 0; k < n; k++) o[k] = e->hist[(e->h_pos + OBS_HIST - (n - 1 - k)) % OBS_HIST];
+    }
+    if (ahora) *ahora = (uint32_t)((O->ahora_ms - O->t0_ms) / 100);
+    ulk();
+    return n;
+}
+void obs_srv_resumen(struct obs_resumen *r)
+{
+    cero(r, sizeof *r);
+    r->on = g_on; r->demo = g_demo; r->fondo = g_fondo; r->con_red = g_red; r->avisar = g_avisar; r->ver = g_ver; r->entorno = g_ent; r->wifi_porque = "";
+    if (!g_cargado) return;
+#ifdef __x86_64__
+    struct obs_wifi_estado w; iwl_obs_estado(&w);
+    r->wifi_hay = w.presente; r->wifi_va = w.lista && g_on; r->wifi_barre = w.barriendo; r->asociada = w.asociada; r->wifi_porque = w.porque; r->barridos = w.barridos; r->balizas = w.balizas;
+    if (!w.con_red && g_on && !g_demo && g_red && w.porque[0]) r->con_red = 0;
+    struct obs_bt_estado b; bt_obs_estado(&b);
+    r->bt_hay = b.presente; r->bt_encendido = b.encendido; r->bt_va = b.escucha; r->anuncios = b.anuncios;
+#else
+    r->wifi_porque = "A\303\272n no en esta placa";
+#endif
+    if (g_demo) { r->wifi_hay = r->wifi_va = r->bt_hay = r->bt_encendido = r->bt_va = r->asociada = 1; r->wifi_porque = ""; }
+    lk();
+    int peso[14]; cero(peso, sizeof peso);
+    for (uint32_t i = 0; i < O->n; i++) {
+        const struct obs_emisor *e = &O->e[i]; if (e->estado != OBS_E_PRESENTE) continue;
+        if (e->rumbo >= 0) r->hay_rumbos = 1;
+        int con = obs_ag_busca(agenda(), e->tipo, e->id) != 0; if (con) r->n_conocidos++;
+        if (e->tipo == OBS_T_WIFI) {
+            r->n_wifi++;
+            int c = g_canal[i]; if (c >= 1 && c <= 13) { int f = (int)(e->rssi_q8 / 256) + 95; if (f < 2) f = 2; if (f > 60) f = 60; for (int k = c - 3; k <= c + 3; k++) if (k >= 1 && k <= 13) peso[k] += f * (4 - (k > c ? k - c : c - k)) / 4; }
+        } else { r->n_bt++; if (e->dir == OBS_D_ROTATORIA && !con) r->n_anon++; }
+    }
+    for (int k = 1; k <= 13; k++) r->ocup24[k] = peso[k] > 150 ? 100 : peso[k] * 100 / 150;
+    r->mejor24 = 1; if (peso[6] < peso[r->mejor24]) r->mejor24 = 6;
+    if (peso[11] < peso[r->mejor24]) r->mejor24 = 11;
+    r->mov_listo = g_mov.aprendidas >= OBS_MOV_APRENDE; r->mov_aprende = g_mov.aprendidas * 100 / OBS_MOV_APRENDE; r->mov_nivel = g_mov.nivel; r->mov_activo = g_mov.activo;
+    if (g_mov.t_ult + 5000 < timer_get_uptime_ms()) { r->mov_listo = 0; r->mov_nivel = r->mov_activo = 0; }
+    r->giro = O->giro.activo; r->giro_sector = O->giro.sector;
+    if (r->giro) { r->giro_pct = giro_pct(timer_get_uptime_ms(), &r->giro_listo); r->giro_oidos = obs_giro_medidas(O, O->giro.sector); }
+    ulk();
+}
+int obs_srv_etiqueta(int i, const char *t)
+{
+    if (!g_cargado || i < 0) return -1;
+    int r = -1; lk();
+    if ((uint32_t)i < O->n && O->e[i].estado != OBS_E_LIBRE) { r = obs_ag_pon(agenda(), O->e[i].tipo, O->e[i].id, t); if (!r) { agenda_guarda(); g_ver++; } }
+    ulk();
+    return r;
+}
+int obs_srv_calibra(int i, uint32_t mm) { if (!g_cargado || i < 0) return -1; lk(); int r = obs_calibra(O, (uint32_t)i, mm); g_ver++; ulk(); return r; }
+void obs_srv_giro(int que)
+{
+    if (!g_cargado || !g_on) return;
+    lk();
+    if (que == 1) { obs_giro_empieza(O); g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
+    else if (que == 2 && O->giro.activo) {
+        if (O->giro.sector + 1 >= OBS_GIRO_S) (void)obs_giro_fin(O);
+        else { obs_giro_sector(O, O->giro.sector + 1u); g_giro_t = timer_get_uptime_ms(); g_giro_b0 = barridos(); }
+    } else if (!que) obs_giro_cancela(O);
+    g_ver++; ulk();
+}
+
+/* ---------------------------------------------------------------- el diario */
+static void quien(uint8_t tipo, const uint8_t id[6], char *o, uint32_t cap, uint8_t *clase, uint8_t *con)
+{
+    const char *t = obs_ag_busca(agenda(), tipo, id);
+    *con = t != 0; *clase = OC_NADA; o[0] = 0;
+    for (uint32_t i = 0; i < O->n; i++) {
+        const struct obs_emisor *e = &O->e[i]; int ig = e->estado != OBS_E_LIBRE && e->tipo == tipo; for (int k = 0; k < 6; k++) if (e->id[k] != id[k]) ig = 0;
+        if (ig) { int c; titulo(e, i, o, cap, &c); *clase = (uint8_t)clase_emisor(e, i, t); return; }
+    }
+    if (t) { scpy(o, t, cap); *clase = (uint8_t)obs_clase_de(t); if (!*clase && tipo == OBS_T_WIFI) *clase = OC_ROUTER; return; }
+    for (int k = 0; k < OBS_NESC; k++) for (uint32_t j = 0; j < ES[k].n; j++) {              /* quiza estaba en una escena, con su nombre */
+        const struct obs_esc_e *x = &ES[k].e[j]; int ig = x->tipo == tipo && x->nombre[0]; for (int b = 0; b < 6; b++) if (x->id[b] != id[b]) ig = 0;
+        if (ig) { scpy(o, x->nombre, cap); *clase = (uint8_t)(tipo == OBS_T_WIFI ? OC_ROUTER : obs_clase_de(o)); return; }
+    }
+    static const char H[] = "0123456789ABCDEF"; char m[18]; for (int k = 0; k < 6; k++) { m[3 * k] = H[id[k] >> 4]; m[3 * k + 1] = H[id[k] & 15]; m[3 * k + 2] = k < 5 ? ':' : 0; }
+    scpy(o, m, cap); if (tipo == OBS_T_WIFI) *clase = OC_ROUTER;
+}
+int obs_srv_diario(struct obs_linea *o, int desde, int max, int solo, int *total)
+{
+    int n = 0, vistos = 0;
+    if (total) *total = 0;
+    if (!g_cargado) return 0;
+    lk();
+    uint32_t fin = g_dn;
+    while (fin > 0 && (total || n < max)) {
+        uint32_t e = fin; if (DI[e - 1] == '\n') e--;
+        uint32_t ini = e; while (ini > 0 && DI[ini - 1] != '\n') ini--;
+        struct obs_apunte a; int ok = obs_diario_lee(DI + ini, e - ini, &a);
+        if (ok && solo && a.tipo && !obs_ag_busca(agenda(), a.tipo, a.id)) ok = 0;
+        if (ok) {
+            if (vistos >= desde && n < max) {
+                struct obs_linea *l = &o[n++]; cero(l, sizeof *l); l->a = a; l->fuera_seg = -1;
+                if (a.tipo) quien(a.tipo, a.id, l->quien, sizeof l->quien, &l->clase, &l->conocido);
+                if (a.ev == OBS_EV_VUELVE) {                              /* cuando se fue: el "desaparece" anterior del mismo */
+                    uint32_t q = ini; int tope = 4000;
+                    while (q > 0 && tope--) {
+                        uint32_t z = q - 1, y = z; while (y > 0 && DI[y - 1] != '\n') y--;
+                        struct obs_apunte b; int ig = obs_diario_lee(DI + y, z - y, &b); q = y;
+                        if (!ig) continue;
+                        if (b.ev == OBS_EV_PARA || b.ev == OBS_EV_EMPIEZA) break;
+                        ig = b.tipo == a.tipo; for (int k = 0; k < 6; k++) if (b.id[k] != a.id[k]) ig = 0;
+                        if (ig && b.ev == OBS_EV_DESAPARECE) { l->fuera_seg = a.utc_seg - b.utc_seg; break; }
+                    }
+                }
+            }
+            vistos++;
+        }
+        fin = ini;
+    }
+    ulk();
+    if (total) *total = vistos;
+    return n;
+}
+void obs_srv_diario_borra(void) { if (carga()) return; lk(); g_dn = 0; g_dsucio = 1; diario_guarda(); if (g_on && !g_demo) apunta_solo(OBS_EV_EMPIEZA); g_ver++; ulk(); }
+
+/* ---------------------------------------------------------------- las escenas */
+int obs_srv_escenas(struct obs_ficha_esc o[OBS_NESC])
+{
+    int n = 0; cero(o, sizeof *o * OBS_NESC);
+    if (!g_cargado) return 0;
+    lk();
+    for (int k = 0; k < OBS_NESC; k++) {
+        if (!ES[k].utc_seg) continue;
+        struct obs_cambio c[1]; int p = 0; if (g_on) (void)obs_escena_compara(O, &ES[k], c, 1, &p);
+        o[k].hay = 1; o[k].utc_seg = ES[k].utc_seg; o[k].n = ES[k].n; o[k].rotatorios = ES[k].rotatorios; scpy(o[k].nombre, ES[k].nombre, sizeof o[k].nombre);
+        o[k].parecido = g_on && O->ahora_ms - O->t0_ms > 15000 ? p : -1; n++;                /* recien puesto a escuchar aun falta gente */
+    }
+    ulk();
+    return n;
+}
+int obs_srv_escena_guarda(const char *nombre)
+{
+    if (!g_cargado || !g_on) return -1;
+    int k = 0; lk();
+    while (k < OBS_NESC && ES[k].utc_seg) k++;
+    if (k == OBS_NESC) { ulk(); return -1; }
+    obs_escena_toma(O, nombre, hora_utc_seg(), &ES[k]);
+    if (!g_demo) {
+        uint32_t cap = ES[k].n * 90 + 128; char *b = (char *)kmalloc(cap), r[64]; ruta_esc(k, r);
+        if (b) { uint32_t n = obs_escena_guarda(&ES[k], b, cap); if (n) (void)vfs_write(r, b, n); kfree(b); }
+    }
+    g_ver++; ulk();
+    return k;
+}
+void obs_srv_escena_borra(int k)
+{
+    if (!g_cargado || k < 0 || k >= OBS_NESC) return;
+    char r[64]; ruta_esc(k, r); lk(); cero(&ES[k], sizeof ES[k]); if (!g_demo) (void)vfs_delete(r); g_ver++; ulk();
+}
+int obs_srv_escena_dif(int k, struct obs_dif *o, int max)
+{
+    static struct obs_cambio c[64];
+    if (!g_cargado || k < 0 || k >= OBS_NESC || !g_on) return 0;
+    lk();
+    int p; uint32_t n = obs_escena_compara(O, &ES[k], c, 64, &p); if ((int)n > max) n = (uint32_t)max;
+    for (uint32_t i = 0; i < n; i++) {
+        cero(&o[i], sizeof o[i]); o[i].clase = c[i].clase; o[i].dif_db = c[i].dif_db; uint8_t con;
+        if (c[i].emisor >= 0) quien(O->e[c[i].emisor].tipo, O->e[c[i].emisor].id, o[i].quien, sizeof o[i].quien, &o[i].oc, &con);
+        else { const struct obs_esc_e *x = &ES[k].e[c[i].escena]; quien(x->tipo, x->id, o[i].quien, sizeof o[i].quien, &o[i].oc, &con); if (!con && x->nombre[0]) scpy(o[i].quien, x->nombre, sizeof o[i].quien); }
+    }
+    ulk();
+    return (int)n;
+}

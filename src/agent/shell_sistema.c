@@ -1089,6 +1089,15 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
     {   /* SOMA_437_RED: los equipos de la red local (red escanea | red equipos | red mapa | red nombre <n> <nombre>) */
         extern int red_cmd(const char *a, char *o, uint32_t cap);
         const char *a = args; while (a && *a == ' ') a++;
+        if (a && shell_starts_with(a, "observatorio")) {   /* SOMA_1065_OBS_APP: abre el Observatorio ("red observatorio demo": con la casa inventada) */
+            extern void gui_open_observatorio(void); extern void obs_srv_demo(int on); extern int gui_is_running(void);
+            if (out_buf) out_buf[0] = 0;
+            if (!gui_is_running()) { kprint("red observatorio: hace falta el escritorio (vsoma)\n"); return 1; }
+            gui_open_observatorio();
+            a += 12; while (*a == ' ') a++;
+            if (shell_starts_with(a, "demo")) obs_srv_demo(1);
+            return 1;
+        }
         if (a && (shell_starts_with(a, "escanea") || shell_starts_with(a, "equipos") || shell_starts_with(a, "lista") ||
                   shell_starts_with(a, "mapa") || shell_starts_with(a, "nombre"))) {
             if (a[0] == 'm') return red_cmd("", out_buf, max_out);

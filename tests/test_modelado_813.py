@@ -52,7 +52,7 @@ ck("case APP_MODELADO:       return m3d_gui_ocupada();" in lee("src/ui/gui_borde
 hz = lee("src/ui/gui_horizonte.c")
 ck("m3d_ia_estado() == 1" in hz and "Modelado 3D" in hz, "la barra dice que la IA disena")
 ico = lee("src/ui/gui_iconos.c")
-ck("#define HER_DOCK_ITEM_COUNT 40" in ico and '"MODELADO", APP_MODELADO' in ico and "case ICON_MODELADO:" in ico, "icono (vectorial) y lanzador")
+ck("#define HER_DOCK_ITEM_COUNT 41" in ico and '"MODELADO", APP_MODELADO' in ico and "case ICON_MODELADO:" in ico, "icono (vectorial) y lanzador")
 ck("ICON_MODELADO = 39" in lee("src/icons/icons.h"), "su numero de icono")
 cat = lee("src/ui/horizonte_catalogo.h")
 ck('{ "MODELADO", "Modelado 3D",' in cat and "blender" in cat, "en Inicio (Crear), se encuentra por 3d y blender")

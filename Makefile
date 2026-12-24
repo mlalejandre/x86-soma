@@ -182,6 +182,7 @@ OBJS_CORE = \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
 	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o $(BUILD)/escritorio.o \
+	$(BUILD)/obs_nucleo.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o \
 	$(BUILD)/notepad.o \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
@@ -1171,6 +1172,7 @@ test:
 	@echo "[prueba] test_apagado_434"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_apagado_434.c src/core/acpi_s5.c src/core/hid_proto.c -o build/tests/test_apagado_434 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_apagado_434   # SOMA_434: apagado S5 y rueda USB
 	@echo "[prueba] test_ipp_600"; $(HOST_CC) $(TEST_CFLAGS) -O1 -D_GNU_SOURCE -Isrc/net -Isrc/apps tests/test_ipp_600.c src/net/ipp.c src/apps/pwg.c -o build/tests/test_ipp_600 && ./build/tests/test_ipp_600   # SOMA_600_IMPRESION
 	@echo "[prueba] test_obs_nucleo"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_obs_nucleo.c src/apps/obs_nucleo.c -lm -o build/tests/test_obs_nucleo && ./build/tests/test_obs_nucleo   # SOMA_1062_OBS_NUCLEO: el nucleo de calculo del Observatorio
+	@echo "[prueba] test_obs_gui"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_obs_gui.c src/apps/obs_nucleo.c src/apps/obs_radar.c src/net/red_proto.c src/core/wpa.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_obs_gui; then ASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/test_obs_gui; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_obs_gui: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1065_OBS_APP: el servicio y la ventana del Observatorio, con radios de mentira
 	@echo "[prueba] test_red_437"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/net tests/test_red_437.c src/net/red_proto.c -o build/tests/test_red_437 && ./build/tests/test_red_437   # SOMA_437_RED
 	@echo "[prueba] test_red_450"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Wno-unused-parameter -Isrc/net tests/test_red_450.c src/apps/red.c src/net/red_proto.c -o build/tests/test_red_450 && ./build/tests/test_red_450   # SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red, solo lo justo
 	@echo "[prueba] test_lzma_453"; python3 tests/lzma_vectores_453.py build/tests/lzma_453.bin && $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_lzma_453.c src/apps/lzma_dec.c -o build/tests/test_lzma_453 && ./build/tests/test_lzma_453 build/tests/lzma_453.bin   # SOMA_453_SRCFS_LZMA: el descompresor LZMA frente al de xz, y con datos rotos

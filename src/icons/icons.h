@@ -57,6 +57,7 @@ enum soma_icon_id {
     ICON_PRESENTA = 37,    /* SOMA_633_PRES_VENTANA: una pantalla con barras (vectorial) */
     ICON_DESCARGAS = 38,   /* SOMA_733_GESTOR_DESCARGAS: una flecha a una bandeja (vectorial) */
     ICON_MODELADO = 39,    /* SOMA_813_MODELADO_3D: un cubo en perspectiva (vectorial) */
+    ICON_OBSERVATORIO = 40,   /* SOMA_1065_OBS_APP: un radar (vectorial) */
     ICON_COUNT = 33
 };
 

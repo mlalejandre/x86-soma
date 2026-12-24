@@ -75,6 +75,7 @@
 #include "calc_app.h"                              /* SOMA_373_MATEMATICO */
 #include "gestor_app.h"                            /* SOMA_733_GESTOR_DESCARGAS */
 #include "m3d_gui.h"                               /* SOMA_813_MODELADO_3D */
+#include "obs_gui.h"   /* SOMA_1065_OBS_APP: el Observatorio */
 #include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
 #include "doc.h"
@@ -154,6 +155,7 @@ enum app_mode {
     , APP_PRESENTA   /* SOMA_633_PRES_VENTANA: Presentaciones (como PowerPoint) */
     , APP_DESCARGAS  /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas */
     , APP_MODELADO   /* SOMA_813_MODELADO_3D: modelado 3D (como Blender, sencillo) con IA */
+    , APP_OBSERVATORIO   /* SOMA_1065_OBS_APP: el Observatorio */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -168,6 +170,7 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_PRESENTA) return 1;    /* SOMA_633_PRES_VENTANA: Esc deja de escribir, cierra el dialogo o quita lo elegido */
     if (a == APP_DESCARGAS) return 1;   /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
     if (a == APP_MODELADO) return 1;    /* SOMA_813_MODELADO_3D: Esc deja de escribir o quita la pieza elegida; si no, cierra */
+    if (a == APP_OBSERVATORIO) return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -450,6 +453,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_CALCULADORA:    return 520u;   /* SOMA_373_MATEMATICO */
     case APP_DESCARGAS:      return 640u;   /* SOMA_733_GESTOR_DESCARGAS */
     case APP_MODELADO:       return 1000u;  /* SOMA_813_MODELADO_3D: las piezas, la vista y el panel */
+    case APP_OBSERVATORIO:   return 900u;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_RED:            return 980u;   /* SOMA_437_RED: mapa + ficha */
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
@@ -884,6 +888,7 @@ static int soma_clip_apply(int op)
     case APP_MEGADRIVE:    if (md_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_372_MEGADRIVE: la ruta de la ROM */
     case APP_DESCARGAS:    if (gestor_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_733_GESTOR_DESCARGAS: pegar una direccion */
     case APP_MODELADO:     if (m3d_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_813_MODELADO_3D: pegar en la barra, copiar la pieza */
+    case APP_OBSERVATORIO: if (obs_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_RED:          if (red_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;    /* SOMA_437_RED */
@@ -1202,6 +1207,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_pinta_app(APP_MODELADO); fb_present();
         }
         VRM("el tic de Modelado 3D");
+        if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing && obs_gui_tick()) {   /* SOMA_1065_OBS_APP: el Observatorio */
+            HER_SYNC_WIN(); her_pinta_app(APP_OBSERVATORIO); fb_present();
+        }
+        VRM("el tic del Observatorio");
         if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
             HER_SYNC_WIN(); her_pinta_app(APP_CALCULADORA); fb_present();
         }
@@ -1845,6 +1854,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
                     if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); fb_present(); }   /* SOMA_802 */
                 }
+                if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing) {   /* SOMA_1065_OBS_APP: el Observatorio */
+                    if (obs_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_OBSERVATORIO); fb_present(); }
+                }
                 if (current_app == APP_MODELADO && !her_dragging && !her_resizing) {   /* SOMA_813_MODELADO_3D: girar, desplazar, mover piezas, rueda */
                     if (m3d_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MODELADO); fb_present(); }
                 }
@@ -2108,6 +2120,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_DESCARGAS) {              /* SOMA_733_GESTOR_DESCARGAS */
                         (void)gestor_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         her_pinta_app(APP_DESCARGAS);
+                    } else
+                    if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
+                        (void)obs_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        her_pinta_app(APP_OBSERVATORIO);
                     } else
                     if (current_app == APP_MODELADO) {               /* SOMA_813_MODELADO_3D */
                         (void)m3d_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -2434,6 +2450,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_DESCARGAS) {                  /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
                 if (!gestor_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 her_pinta_app(APP_DESCARGAS); fb_present(); continue;
+            }
+            if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
+                if (!obs_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
+                her_pinta_app(APP_OBSERVATORIO); fb_present(); continue;
             }
             if (current_app == APP_MODELADO) {                   /* SOMA_813_MODELADO_3D: Esc deja de escribir o quita lo elegido; si no, cierra */
                 if (!m3d_gui_key(c) && c == 27) { her_aparta_activa(); continue; }

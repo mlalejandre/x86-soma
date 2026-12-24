@@ -935,6 +935,7 @@ El Procesador de textos compara dos versiones de un documento y enseña lo que p
 Empieza el Observatorio, que escucha lo que se emite alrededor por Wi-Fi y Bluetooth sin conectarse a nada: este parche trae su núcleo de cálculo (1062); ver `docs/PARCHE_1062_OBS_NUCLEO.md` y `docs/OBSERVATORIO.md`.  <!-- SOMA_1062_OBS_NUCLEO -->
 La Wi-Fi Intel barre en pasivo para el Observatorio, sin conectarse a ninguna red (1063); ver `docs/PARCHE_1063_OBS_WIFI.md`.  <!-- SOMA_1063_OBS_WIFI -->
 El Bluetooth explora en pasivo para el Observatorio, sin emparejarse con nada (1064); ver `docs/PARCHE_1064_OBS_BLUETOOTH.md`.  <!-- SOMA_1064_OBS_BLUETOOTH -->
+El Observatorio es ya una aplicación: radar, emisores, canales, diario y escenas, con nombres que pone la persona (1065); ver `docs/PARCHE_1065_OBS_APP.md`.  <!-- SOMA_1065_OBS_APP -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

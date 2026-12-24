@@ -158,6 +158,7 @@ const char *gui_app_title(int app)
     case APP_PRESENTA: return "Presentaciones";   /* SOMA_633_PRES_VENTANA */
     case APP_DESCARGAS: return "Descargas";       /* SOMA_733_GESTOR_DESCARGAS */
     case APP_MODELADO: return "Modelado 3D";      /* SOMA_813_MODELADO_3D */
+    case APP_OBSERVATORIO: return "Observatorio";   /* SOMA_1065_OBS_APP: el Observatorio */
     default: return "Aplicaci\303\263n";
     }
 }
@@ -273,6 +274,15 @@ static void gui_open_modelado__impl(void)   /* SOMA_813_MODELADO_3D */
     g_pending_app = APP_DESKTOP;
 }
 void gui_open_modelado(const char *ruta) { int tok = gui_enter(); m3d_gui_init(); gui_open_modelado__impl(); if (ruta && ruta[0]) m3d_gui_abre(ruta); gui_leave(tok); }
+static void gui_open_observatorio__impl(void)   /* SOMA_1065_OBS_APP: el Observatorio */
+{
+    if (gui_win_open(APP_OBSERVATORIO)) return;
+    ensure_window_geom();
+    g_pending_app = APP_OBSERVATORIO;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_observatorio(void) { int tok = gui_enter(); obs_gui_init(); gui_open_observatorio__impl(); gui_leave(tok); }
 static void gui_open_calculadora__impl(void)   /* SOMA_373_MATEMATICO */
 {
     if (gui_win_open(APP_CALCULADORA)) return;
