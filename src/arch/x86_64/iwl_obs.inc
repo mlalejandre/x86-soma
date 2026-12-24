@@ -12,7 +12,7 @@ static int obs_sc, obs_malos; static uint8_t obs_sc_red;                 /* barr
 static uint64_t obs_t0, obs_sig; static uint32_t obs_barridos, obs_fallos, obs_balizas, obs_perdidas, obs_dura;
 static const char *obs_porque = "";
 
-static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b, int tx)
+static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, uint8_t seg, int a, int b, int tx, const uint8_t *f, uint32_t n)
 {
     if (!obs_on || (a <= -128 && b <= -128)) return;
     obs_balizas++;
@@ -22,6 +22,10 @@ static void obs_baliza(const uint8_t *bssid, const char *ssid, uint8_t canal, ui
     e->a = (int8_t)a; e->b = (int8_t)b; e->tx = (int8_t)tx;
     int i = 0; for (; i < 32 && ssid[i]; i++) e->ssid[i] = ssid[i];
     e->ssid[i] = 0;
+    /* SOMA_1068_OBS_METADATOS: lo demas que dice de si misma (f: la trama entera; los elementos empiezan en el byte 36) */
+    obs_wmeta_lee(f + 36, n - 36, &e->m);
+    e->m.intervalo = (uint16_t)(f[32] | f[33] << 8); e->m.gp2 = last_phy_gp2;
+    for (int k = 7; k >= 0; k--) e->m.tsf = e->m.tsf << 8 | f[24 + k];
     __asm__ volatile ("" ::: "memory");
     obs_cab++;
 }
@@ -108,7 +112,7 @@ static void obs_orden(const char *seg)
     if (!st.dev_id) { kprint("wifi: no hay tarjeta\n"); return; }
     kprint("wifi: escuchando "); kprint_dec(s); kprint(" s (solo escucha: no se envia nada)\n");
     uint32_t b0 = obs_balizas, n0 = obs_barridos, f0 = obs_fallos;
-    static struct { uint8_t id[6]; char ssid[33]; uint8_t canal; int8_t a, b; uint32_t n; } v[48]; int nv = 0;
+    static struct { uint8_t id[6]; char ssid[33]; uint8_t canal; int8_t a, b; uint32_t n; struct obs_wmeta m; } v[48]; int nv = 0;
     iwl_obs_pon(1, 1);
     uint64_t fin = timer_get_uptime_ms() + s * 1000u;
     while (timer_get_uptime_ms() < fin) {
@@ -117,7 +121,7 @@ static void obs_orden(const char *seg)
             int k = 0; while (k < nv) { int ig = 1; for (int i = 0; i < 6; i++) if (v[k].id[i] != e.bssid[i]) ig = 0; if (ig) break; k++; }
             if (k == nv) { if (nv >= 48) continue; nv++; mcpy(v[k].id, e.bssid, 6); v[k].n = 0; v[k].ssid[0] = 0; }
             if (e.ssid[0]) mcpy((uint8_t *)v[k].ssid, (const uint8_t *)e.ssid, 33);
-            v[k].canal = e.canal; v[k].a = e.a; v[k].b = e.b; v[k].n++;
+            v[k].canal = e.canal; v[k].a = e.a; v[k].b = e.b; v[k].n++; v[k].m = e.m;
         }
         thread_sleep(100);
     }
@@ -128,6 +132,16 @@ static void obs_orden(const char *seg)
         if (v[k].a == -128) kprint("--"); else { kprint("-"); kprint_dec((uint32_t)-v[k].a); }
         kprint(" / "); if (v[k].b == -128) kprint("--"); else { kprint("-"); kprint_dec((uint32_t)-v[k].b); }
         kprint(" dBm  balizas "); kprint_dec(v[k].n); kprint("  "); kprint(v[k].ssid[0] ? v[k].ssid : "(nombre oculto)"); kprint("\n");
+        const struct obs_wmeta *m = &v[k].m;                            /* SOMA_1068_OBS_METADATOS: lo que dice de si misma */
+        kprint("      "); if (m->gen) { kprint("Wi-Fi "); kprint_dec(m->gen); } else kprint("Wi-Fi antiguo");
+        kprint(", "); kprint_dec(m->ancho); kprint(" MHz"); if (m->flujos) { kprint(", "); kprint_dec(m->flujos); kprint(" flujos"); }
+        if (m->clientes != 0xFFFF) { kprint("; "); kprint_dec(m->clientes); kprint(" clientes"); }
+        if (m->hay_carga) { kprint("; canal ocupado "); kprint_dec(m->ocup * 100u / 255u); kprint(" %"); }
+        { uint64_t s2 = m->tsf / 1000000u; kprint("; encendido "); kprint_dec((uint32_t)(s2 / 86400)); kprint(" d "); kprint_dec((uint32_t)(s2 % 86400 / 3600)); kprint(" h "); kprint_dec((uint32_t)(s2 % 3600 / 60)); kprint(" min"); }
+        if (m->pais[0]) { kprint("; "); kprint(m->pais); }
+        if (m->hay_chip && obs_chip_nombre(m->chip)[0]) { kprint("; radio "); kprint(obs_chip_nombre(m->chip)); }
+        if (m->fab[0]) { kprint("; "); kprint(m->fab); } if (m->modelo[0]) { kprint(" "); kprint(m->modelo); } if (m->aparato[0]) { kprint(" \""); kprint(m->aparato); kprint("\""); }
+        kprint("\n");
     }
     kprint("wifi: "); kprint_dec((uint32_t)nv); kprint(" emisores, "); kprint_dec(obs_balizas - b0); kprint(" balizas, "); kprint_dec(obs_barridos - n0); kprint(" barridos (el ultimo, ");
     kprint_dec(obs_dura); kprint(" ms), "); kprint_dec(obs_fallos - f0); kprint(" fallos"); if (obs_porque[0]) { kprint("; "); kprint(obs_porque); } kprint("\n");

@@ -45,6 +45,34 @@ Un lugar («Salón») es la escena de antes, que ahora aprende:
 
 Se aprende una vez por minuto mientras el parecido pasa del 80 %, así que un cambio que dura acaba siendo lo normal.
 
+## Lo que cada emisor dice de sí mismo
+
+Además del nombre y la intensidad, las balizas Wi-Fi y los anuncios Bluetooth llevan en abierto más datos. El Observatorio los lee
+sin preguntar nada (`src/core/obs_meta.h`, lógica pura con su prueba `tests/test_obs_meta.c`):
+
+| Dato | De dónde sale | Dónde se ve |
+|---|---|---|
+| Clientes conectados y ocupación del canal | elemento BSS Load de la baliza (no todos los routers lo emiten) | ficha, lista, resumen y barra bajo cada canal |
+| Generación de Wi-Fi, anchura, flujos y país | elementos HT, VHT, HE, EHT y Country | ficha |
+| Modelo, fabricante y nombre del aparato | WPS y elementos de Cisco y Aruba (en las balizas suele venir poco) | ficha |
+| Fabricante de la radio | primer elemento de fabricante | ficha, si no hay otro |
+| Tiempo encendido y reinicios | el reloj que lleva cada baliza; si vuelve a empezar, se apunta en el diario | ficha y diario |
+| Huella del reloj | cuánto se adelanta o atrasa respecto al de nuestra tarjeta, en partes por millón | ficha |
+| Dos emisores con la misma dirección | dos relojes distintos que se alternan | aviso en la ficha |
+| Medidas de sensores | BTHome v2 sin cifrar, Ruuvi (formatos 3 y 5), telemetría Eddystone, batería | ficha y lista |
+| Qué es un aparato sin nombre | servicios anunciados; tipo de mensaje de Apple; tipo de equipo de Microsoft | título, icono y ficha |
+| Modelo de unos auriculares | Fast Pair, solo mientras se emparejan (número de 24 bits, sin tabla de nombres) | ficha |
+| Identidad de una baliza | iBeacon (grupo y número) y Eddystone (enlace) | ficha |
+| Solo LE o también clásico | banderas del anuncio | ficha |
+| Cada cuánto se anuncia | el hueco más corto entre dos anuncios en 20 s | ficha |
+
+Lo que llega y **no** se lee, a propósito: el estado de uso que emiten los móviles (bloqueado, en uso, conduciendo), que sería
+vigilar a personas, y el identificador permanente de WPS, que deshace el anonimato de las direcciones aleatorias. Tampoco se ven los
+sondeos de los móviles: harían falta el modo monitor y revelan las redes que cada uno recuerda.
+
+Límites: el tiempo encendido es el del reloj de la radio, que en casi todos los routers arranca con el aparato; la huella del reloj
+necesita medio minuto de balizas seguidas y no se ha medido aún con una tarjeta de verdad; el nivel de ruido de la tarjeta no se lee.
+
 ## Qué se puede medir y qué no
 
 | | |
@@ -94,6 +122,8 @@ para la exploración, que sigue sola al acabar.
 5. Hacer el giro guiado con el router en un sitio conocido.
 6. Hacer un recorrido de 5 puntos separados 2 o 3 m y comparar la posición del router con la de verdad.
 7. `bluetooth observa 20` y `bluetooth observa 20 nombres`: cuántos dicen su nombre de cada manera.
+8. `wifi observa 20`: bajo cada red, lo que dice de sí misma (Wi-Fi, clientes, tiempo encendido, modelo). Comparar los clientes y el tiempo encendido de tu router con lo que diga su página de administración.
+9. `bluetooth observa 30`: bajo cada aparato, qué es, sus medidas si es un sensor y cada cuánto se anuncia.
 
 ## Qué falta
 

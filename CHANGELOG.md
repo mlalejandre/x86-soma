@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1068_OBS_METADATOS -->
+### Observatorio: lo que cada emisor dice de sí mismo (1068)
+- De cada baliza Wi-Fi se lee además cuántos clientes dice tener el router y lo ocupado que ve su canal, qué generación de Wi-Fi habla, su país, su modelo si lo anuncia, y cuánto lleva encendido (así se nota cuando se reinicia).
+- De cada anuncio Bluetooth: los servicios que ofrece, la clase de aparato, y lo que miden los sensores que lo publican en abierto (temperatura, humedad, batería).
+- No se lee nada cifrado ni el uso que alguien hace de su teléfono.
+- Detalle: `docs/PARCHE_1068_OBS_METADATOS.md`.
+
 <!-- SOMA_1067_OBS_PREGUNTA -->
 ### Observatorio: preguntar a un emisor, y los lugares (1067)
 - **Preguntar**: a un aparato Bluetooth concreto, y solo cuando la persona lo pide, se le puede preguntar lo que publica en abierto (su nombre, su fabricante, su batería). Es lo único en que el Observatorio no es solo oyente, y lo avisa.

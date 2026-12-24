@@ -36,6 +36,8 @@ static uint8_t g_marcas[OBS_MAX_EMISORES], g_canal[OBS_MAX_EMISORES];
 static uint8_t g_dir[OBS_MAX_EMISORES][6], g_alea[OBS_MAX_EMISORES];
 #endif
 static struct resp { uint8_t est; char fab[24], modelo[24]; } *g_resp;
+/* SOMA_1068_OBS_METADATOS: lo que cada emisor dice de si mismo, y el reloj de cada router */
+static struct meta { uint8_t hay_w, hay_b; struct obs_wmeta w; struct obs_wreloj r; struct obs_bmeta b; } *g_meta;
 static volatile int g_q_activo; static int g_q_i, g_q_ok; static uint8_t g_q_tipo, g_q_id[6]; static uint32_t g_q_fin; static const char *g_q_porque = "";
 /* SOMA_1067_OBS_LUGARES */
 static int g_lugar = -1, g_lugar_pct, g_lugar_cambios, g_plano_de = -1; static uint8_t g_esc_sucio[OBS_NESC]; static uint64_t g_aprende_t, g_esc_t, g_fuera_t;
@@ -126,6 +128,24 @@ static int clase_emisor(const struct obs_emisor *e, uint32_t i, const char *eti)
     if (c) return c;
     if (e->tipo == OBS_T_WIFI) { c = obs_clase_de(e->nombre); return c == OC_IMPRESORA || c == OC_TV || c == OC_MOVIL || c == OC_COCHE || c == OC_ALTAVOZ ? c : OC_ROUTER; }
     if ((c = clase_apar(e->extra)) || (c = obs_clase_de(e->nombre))) return c;
+    if (g_meta && g_meta[i].hay_b) {                                    /* SOMA_1068_OBS_METADATOS: por lo que emite su fabricante, por sus servicios o porque publica medidas */
+        const struct obs_bmeta *b = &g_meta[i].b;
+        static const uint8_t K[OBS_K_N] = { OC_NADA, OC_CASCOS, OC_TV, OC_RELOJ, OC_NADA, OC_PC, OC_MOVIL, OC_TV, OC_CASA, OC_LLAVES };
+        if (b->cat && K[b->cat]) return K[b->cat];
+        if (b->s_hay) return OC_CASA;
+        for (uint32_t k = 0; k < b->n_serv; k++) switch (b->serv[k]) {
+            case 0x180D: case 0x1814: case 0x1816: case 0x1818: case 0xFEE0: case 0xFEE1: return OC_RELOJ;
+            case 0xFEED: case 0xFEEC: case 0xFD84: case 0xFD5A: return OC_LLAVES;
+            case 0x181A: case 0xFCD2: case 0xFE95: case 0xFD3D: case 0x1809: case 0x1810: case 0x181D: case 0x181B: case 0x1808: case 0x1822: return OC_CASA;
+            case 0xFE07: case 0xFE03: return OC_ALTAVOZ;
+            case 0x184E: case 0x184F: case 0x1850: case 0x1853: case 0x1854: case 0xFEBE: return OC_CASCOS;
+            case 0xFD6F: return OC_MOVIL;
+            case 0xFEAA: return OC_BALIZA;
+            default: break;
+        }
+        if (b->fastpair) return OC_CASCOS;
+        if (b->baliza) return OC_BALIZA;
+    }
 #ifdef __x86_64__
     if (g_marcas[i] & BT_OB_LOCALIZA) return OC_LLAVES;
     if (g_marcas[i] & BT_OB_BALIZA) return OC_BALIZA;
@@ -148,6 +168,11 @@ static void titulo(const struct obs_emisor *e, uint32_t i, char *o, uint32_t cap
     if (e->nombre[0]) { scpy(o, e->nombre, cap); return; }
     if (e->tipo == OBS_T_WIFI) { scpy(o, "Red oculta", cap); return; }
     const char *m = marca_de(e); int c = clase_emisor(e, i, 0);
+    if (g_meta && g_meta[i].hay_b && g_meta[i].b.cat) {                 /* SOMA_1068_OBS_METADATOS: no dice su nombre, pero si que clase de aparato es */
+        int k = g_meta[i].b.cat; scpy(o, obs_cat_nombre(k), cap);
+        if (m[0] && k != OBS_K_APPLE) { uint32_t n = slen(o); scpy(o + n, " ", cap - n); scpy(o + n + 1, m, cap - n - 1); }
+        return;
+    }
     if (c) { scpy(o, obs_clase_nombre(c), cap); if (m[0]) { uint32_t n = slen(o); scpy(o + n, " ", cap - n); scpy(o + n + 1, m, cap - n - 1); } return; }
     scpy(o, m[0] ? m : e->dir == OBS_D_ROTATORIA ? "An\303\263nimo" : "Sin nombre", cap);
 }
@@ -171,8 +196,9 @@ static int carga(void)
     if (!ES) ES = (struct obs_escena *)kmalloc(sizeof *ES * OBS_NESC);
     if (!DI) DI = (char *)kmalloc(DIARIO_CAP);
     if (!g_resp) g_resp = (struct resp *)kmalloc(sizeof *g_resp * OBS_MAX_EMISORES);
-    if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp) return -1;
-    cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES);
+    if (!g_meta) g_meta = (struct meta *)kmalloc(sizeof *g_meta * OBS_MAX_EMISORES);
+    if (!O || !AG || !AG_DEMO || !ES || !DI || !g_resp || !g_meta) return -1;
+    cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES);
     cero(AG, sizeof *AG); cero(AG_DEMO, sizeof *AG_DEMO); cero(ES, sizeof *ES * OBS_NESC);
     obs_inicia(O, timer_get_uptime_ms()); obs_mov_inicia(&g_mov);
     uint32_t n = 0; char *t = vfs_read_alloc(F_AGENDA, &n);
@@ -222,11 +248,27 @@ static void apunta_solo(uint8_t ev) { struct obs_apunte a; cero(&a, sizeof a); a
 static int entra(struct obs_medida *m, uint8_t marcas, uint8_t canal)
 {
     int i = obs_mide(O, m);
-    if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
+    if (i >= 0) { if (O->e[i].n_medidas == 1) { g_marcas[i] = 0; cero(&g_resp[i], sizeof g_resp[i]); cero(&g_meta[i], sizeof g_meta[i]); } g_marcas[i] |= marcas; g_canal[i] = canal; }
     return i;
 }
 /* SOMA_1066_OBS_NOMBRES: un Bluetooth que cambia de direccion pero dice su nombre ("iPhone de Marcos") es siempre el mismo emisor: su
  * identidad sale del nombre. Dos aparatos con el mismo nombre se veran como uno. A los que no dicen nada no se les sigue. */
+/* SOMA_1068_OBS_METADATOS: lo que la baliza de un router dice de si mismo. Lo que una baliza calla y otra dijo, se conserva. Si su reloj
+ * vuelve a empezar, es que se ha reiniciado: al diario */
+static void meta_wifi(int i, const struct obs_wmeta *w, uint64_t t_ms)
+{
+    struct meta *g = &g_meta[i]; struct obs_wmeta v = g->w;
+    g->w = *w; g->hay_w = 1;
+    if (!w->fab[0]) scpy(g->w.fab, v.fab, sizeof g->w.fab);
+    if (!w->modelo[0]) scpy(g->w.modelo, v.modelo, sizeof g->w.modelo);
+    if (!w->aparato[0]) scpy(g->w.aparato, v.aparato, sizeof g->w.aparato);
+    if (!w->pais[0]) { g->w.pais[0] = v.pais[0]; g->w.pais[1] = v.pais[1]; }
+    if (obs_wreloj_mide(&g->r, w->tsf, w->gp2, t_ms)) {
+        struct obs_apunte a; cero(&a, sizeof a); a.utc_seg = hora_utc_seg(); a.ev = OBS_EV_REINICIO; a.tipo = O->e[i].tipo;
+        for (int k = 0; k < 6; k++) a.id[k] = O->e[i].id[k];
+        apunta(&a);
+    }
+}
 static void por_nombre(struct obs_medida *m)
 {
     if (m->dir != OBS_D_ROTATORIA || slen(m->nombre) < 3) return;
@@ -243,7 +285,8 @@ static void fuente_wifi(void)
         m.rssi = w.a; m.rssi2 = w.b; if (m.rssi == OBS_SIN_DATO) { m.rssi = m.rssi2; m.rssi2 = OBS_SIN_DATO; }
         m.tx = w.tx; m.fab = OBS_FAB_NO; m.mhz = obs_canal_a_mhz(w.canal); m.extra = (uint16_t)(w.seg + 1);
         scpy(m.nombre, w.ssid, sizeof m.nombre);
-        entra(&m, 0, w.canal);
+        int i = entra(&m, 0, w.canal);
+        if (i >= 0) meta_wifi(i, &w.m, w.t_ms);                          /* SOMA_1068_OBS_METADATOS */
         int mio = es.asociada; for (int k = 0; k < 6; k++) if (es.bssid[k] != w.bssid[k]) mio = 0;
         if (mio) obs_mov_mide(&g_mov, w.t_ms, w.a > w.b ? w.a : w.b);
     }
@@ -252,6 +295,14 @@ static void fuente_bt(void)
 {
     struct obs_bt_ev b;
     while (bt_obs_lee(&b)) {
+        if (b.con_meta) {                                                /* SOMA_1068_OBS_METADATOS: no es una medida: lo que ese aparato dice de si mismo */
+            for (uint32_t i = 0; i < O->n; i++) {
+                if (O->e[i].tipo != OBS_T_BT_LE || O->e[i].estado == OBS_E_LIBRE || g_alea[i] != b.aleatoria) continue;
+                int ig = 1; for (int k = 0; k < 6; k++) if (g_dir[i][k] != b.addr[k]) ig = 0;
+                if (ig) { g_meta[i].b = b.m; g_meta[i].hay_b = 1; break; }
+            }
+            continue;
+        }
         struct obs_medida m; cero(&m, sizeof m);
         m.t_ms = b.t_ms; m.tipo = OBS_T_BT_LE; m.dir = (uint8_t)obs_dir_bt_le(b.addr, b.aleatoria);
         for (int k = 0; k < 6; k++) m.id[k] = b.addr[k];
@@ -289,6 +340,36 @@ static void demo_diario(void)                    /* algo que ver en el diario de
         apunta(&a);
     }
 }
+/* SOMA_1068_OBS_METADATOS: lo que dirian de si mismos los emisores de la casa inventada */
+static void demo_meta(int k, int i, uint64_t now)
+{
+    static const struct { uint16_t cli; uint8_t ocup, gen, flujos; uint16_t ancho; uint32_t dias; int16_t ppm10; const char *modelo; } W[6] = {
+        { 7, 87, 6, 2, 20, 12, 34, "RF-600" }, { 3, 31, 6, 2, 80, 12, 34, "RF-600" }, { 2, 140, 4, 2, 20, 203, -118, 0 }, { 11, 156, 5, 3, 40, 41, 76, 0 }, { 0xFFFF, 0, 4, 1, 20, 0, -12, 0 }, { 0xFFFF, 0, 6, 4, 160, 5, 203, 0 } };
+    struct meta *g = &g_meta[i];
+    if (DM[k].tipo == OBS_T_WIFI) {
+        struct obs_wmeta w; cero(&w, sizeof w); uint64_t us = (now - g_desde) * 1000u;
+        w.clientes = W[k].cli; w.hay_carga = W[k].cli != 0xFFFF; w.ocup = W[k].ocup; w.gen = W[k].gen; w.flujos = W[k].flujos; w.ancho = W[k].ancho; w.intervalo = 100;
+        if (k != 4) { w.pais[0] = 'E'; w.pais[1] = 'S'; }
+        if (W[k].modelo) { scpy(w.modelo, W[k].modelo, sizeof w.modelo); scpy(w.fab, "Fibra Hogar", sizeof w.fab); }
+        w.tsf = (uint64_t)W[k].dias * 86400000000u + 7260000000u + us + (uint64_t)((int64_t)us * W[k].ppm10 / 10000000); w.gp2 = (uint32_t)(now * 1000u);
+        meta_wifi(i, &w, now);
+        return;
+    }
+    struct obs_bmeta *b = &g->b; if (!g->hay_b) obs_bmeta_inicia(b);
+    g->hay_b = 1; b->banderas = 0x06;
+    switch (k) {
+    case 6: obs_bmeta_serv(b, 0x180D); b->bat = 62; b->s_hay = OBS_S_BAT; b->s_de = OBS_SF_BATERIA; b->ritmo_ms = 1022; break;
+    case 7: b->banderas = 0x1A; b->fastpair = 0x0A51C2; obs_bmeta_serv(b, 0xFE2C); b->ritmo_ms = 180; break;
+    case 8: b->banderas = 0x1A; b->ritmo_ms = 100; break;
+    case 9: obs_bmeta_serv(b, 0xFD84); b->ritmo_ms = 2000; break;
+    case 10: obs_bmeta_serv(b, 0xFCD2); b->s_hay = OBS_S_TEMP | OBS_S_HUM | OBS_S_BAT; b->s_de = OBS_SF_BTHOME; b->bat = 85; b->hum_c = 4800;
+             b->temp_c = (int16_t)(2140 + 60 * obs_seno((int)((now - g_desde) / 500 % 360)) / 1000); b->ritmo_ms = 5000; break;
+    case 11: case 14: b->cat = OBS_K_APPLE; b->ritmo_ms = 290; break;
+    case 12: b->cat = OBS_K_CASCOS; b->ritmo_ms = 180; break;
+    case 13: b->cat = OBS_K_PC; b->ritmo_ms = 100; break;
+    default: break;
+    }
+}
 static void fuente_demo(uint64_t now)
 {
     uint64_t s = (now - g_desde) / 1000;
@@ -315,7 +396,8 @@ static void fuente_demo(uint64_t now)
         scpy(m.nombre, d->nombre, sizeof m.nombre);
         if (d->tipo == OBS_T_WIFI && k < 2) m.tx = 23;                  /* el router de casa dice su potencia */
         por_nombre(&m);
-        entra(&m, d->tipo == OBS_T_BT_LE && d->nombre[0] ? 4 : 0, d->canal);   /* los que dicen su nombre, ademas, dejan que se les pregunte */
+        int i = entra(&m, d->tipo == OBS_T_BT_LE && d->nombre[0] ? 4 : 0, d->canal);   /* los que dicen su nombre, ademas, dejan que se les pregunte */
+        if (i >= 0) demo_meta(k, i, now);
         if (d->eti && !obs_ag_busca(AG_DEMO, d->tipo, m.id)) (void)obs_ag_pon(AG_DEMO, d->tipo, m.id, d->eti);
     }
     for (; g_dm_mov < now; g_dm_mov += 100) {
@@ -422,7 +504,7 @@ static void radios(int on)
 #endif
     (void)on;
 }
-static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
+static void reinicia(void) { obs_inicia(O, timer_get_uptime_ms()); entorno_aplica(); obs_mov_inicia(&g_mov); cero(g_marcas, sizeof g_marcas); cero(g_resp, sizeof *g_resp * OBS_MAX_EMISORES); cero(g_meta, sizeof *g_meta * OBS_MAX_EMISORES); g_rec = 0; g_lugar = -1; g_plano_de = -1; g_aprende_t = g_esc_t = g_desde = timer_get_uptime_ms(); g_dm_mov = g_desde; cero(g_dm_t, sizeof g_dm_t); g_ver++; }
 
 void obs_srv_pon(int on)
 {
@@ -490,6 +572,13 @@ static void llena(uint32_t i, struct obs_fila *f)
     scpy(f->nombre, e->nombre, sizeof f->nombre);
     f->marca = marca_de(e);
     f->conectable = e->tipo == OBS_T_BT_LE && (g_marcas[i] & 4) != 0; f->preguntado = g_resp[i].est; scpy(f->r_fab, g_resp[i].fab, sizeof f->r_fab); scpy(f->r_modelo, g_resp[i].modelo, sizeof f->r_modelo);
+    const struct meta *g = &g_meta[i];                                   /* SOMA_1068_OBS_METADATOS */
+    if (g->hay_w) {
+        f->hay_w = 1; f->w = g->w; f->reinicios = g->r.reinicios; f->doble = g->r.doble; f->deriva_ok = g->r.deriva_ok; f->deriva_dppm = g->r.deriva_dppm;
+        f->encendido_s = g->w.tsf / 1000000u + (f->presente && O->ahora_ms > e->ultima_ms ? (O->ahora_ms - e->ultima_ms) / 1000u : 0);
+        if (!f->marca[0] && g->w.hay_chip) f->marca = obs_chip_nombre(g->w.chip);
+    }
+    if (g->hay_b) { f->hay_b = 1; f->b = g->b; }
     if (e->tipo == OBS_T_WIFI) for (uint32_t k = 0; k < O->n; k++) if (O->e[k].estado == OBS_E_PRESENTE && O->e[k].tipo == OBS_T_WIFI && O->e[k].grupo == e->grupo && f->nredes < 99) f->nredes++;
 }
 int obs_srv_lista(struct obs_fila *o, int max)
@@ -538,6 +627,7 @@ void obs_srv_resumen(struct obs_resumen *r)
     if (g_demo) { r->wifi_hay = r->wifi_va = r->bt_hay = r->bt_encendido = r->bt_va = r->asociada = 1; r->wifi_porque = ""; }
     lk();
     int peso[14]; cero(peso, sizeof peso);
+    for (int k = 0; k < 14; k++) r->dicho24[k] = -1;
     for (uint32_t i = 0; i < O->n; i++) {
         const struct obs_emisor *e = &O->e[i]; if (e->estado != OBS_E_PRESENTE) continue;
         if (e->rumbo >= 0 || e->pos_ok) r->hay_rumbos = 1;
@@ -545,8 +635,10 @@ void obs_srv_resumen(struct obs_resumen *r)
         int con = obs_ag_busca(agenda(), e->tipo, e->id) != 0; if (con) r->n_conocidos++;
         if (e->tipo == OBS_T_WIFI) {
             r->n_wifi++;
+            if (g_meta[i].hay_w && g_meta[i].w.clientes != 0xFFFF) { r->clientes += g_meta[i].w.clientes; r->routers_carga++; }
+            if (g_meta[i].hay_w && g_meta[i].w.hay_carga && g_canal[i] >= 1 && g_canal[i] <= 13) { int q = g_meta[i].w.ocup * 100 / 255; if (q > r->dicho24[g_canal[i]]) r->dicho24[g_canal[i]] = q; }
             int c = g_canal[i]; if (c >= 1 && c <= 13) { int f = (int)(e->rssi_q8 / 256) + 95; if (f < 2) f = 2; if (f > 60) f = 60; for (int k = c - 3; k <= c + 3; k++) if (k >= 1 && k <= 13) peso[k] += f * (4 - (k > c ? k - c : c - k)) / 4; }
-        } else { r->n_bt++; if (e->dir == OBS_D_ROTATORIA && !con) r->n_anon++; }
+        } else { r->n_bt++; if (e->dir == OBS_D_ROTATORIA && !con) r->n_anon++; if (g_meta[i].hay_b && (g_meta[i].b.s_hay & ~(OBS_S_BAT | OBS_S_MV))) r->sensores++; }
     }
     for (int k = 1; k <= 13; k++) r->ocup24[k] = peso[k] > 150 ? 100 : peso[k] * 100 / 150;
     r->mejor24 = 1; if (peso[6] < peso[r->mejor24]) r->mejor24 = 6;

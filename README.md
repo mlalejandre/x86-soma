@@ -938,6 +938,7 @@ El Bluetooth explora en pasivo para el Observatorio, sin emparejarse con nada (1
 El Observatorio es ya una aplicación: radar, emisores, canales, diario y escenas, con nombres que pone la persona (1065); ver `docs/PARCHE_1065_OBS_APP.md`.  <!-- SOMA_1065_OBS_APP -->
 El Observatorio reconoce a los emisores por el nombre que anuncian y los sitúa con un recorrido por la casa (1066); ver `docs/PARCHE_1066_OBS_NOMBRES.md`.  <!-- SOMA_1066_OBS_NOMBRES -->
 El Observatorio puede preguntar a un emisor lo que publica en abierto, y recuerda los lugares y sus emisores de siempre (1067); ver `docs/PARCHE_1067_OBS_PREGUNTA.md`.  <!-- SOMA_1067_OBS_PREGUNTA -->
+El Observatorio lee lo que routers y aparatos Bluetooth publican de sí mismos: clientes, carga del canal, sensores, reinicios (1068); ver `docs/PARCHE_1068_OBS_METADATOS.md`.  <!-- SOMA_1068_OBS_METADATOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

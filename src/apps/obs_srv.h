@@ -5,6 +5,7 @@
  *
  * Todo se queda en el equipo, en /etc/secreto/observatorio/ (los agentes de SOMA no lo leen y no se exporta). */
 #include "obs_nucleo.h"
+#include "obs_meta.h"
 
 enum { OC_NADA = 0, OC_ROUTER, OC_MOVIL, OC_PC, OC_RELOJ, OC_CASCOS, OC_ALTAVOZ, OC_TECLADO, OC_RATON, OC_TV, OC_BALIZA, OC_LLAVES, OC_CASA, OC_IMPRESORA, OC_COCHE, OC_N };
 enum { OBS_TEND_QUIETO = 0, OBS_TEND_CERCA, OBS_TEND_LEJOS };
@@ -25,6 +26,10 @@ struct obs_fila {                               /* un emisor, listo para ensenar
     /* SOMA_1067_OBS_PREGUNTA: lo que contesto al preguntarle (preguntado: 0 no, 1 en ello, 2 contesto, 3 no pudo ser) */
     uint8_t  preguntado, conectable; char r_fab[24], r_modelo[24];
     const char *marca;                          /* fabricante, o "" */
+    /* SOMA_1068_OBS_METADATOS: lo demas que dice de si mismo (obs_meta.h). Wi-Fi: w, cuanto lleva encendido su reloj, cuantas veces se ha
+     * reiniciado a la vista, la huella de su reloj (decimas de parte por millon) y si dos emisores comparten su direccion. Bluetooth: b */
+    uint8_t  hay_w, hay_b, deriva_ok, doble; uint16_t reinicios; int32_t deriva_dppm; uint64_t encendido_s;
+    struct obs_wmeta w; struct obs_bmeta b;
 };
 struct obs_resumen {
     int on, demo, fondo, con_red, avisar;
@@ -42,6 +47,7 @@ struct obs_resumen {
     int lugar_cambios, plano_de;                /* SOMA_1067_OBS_LUGARES: lo que se sale de lo normal alli; de que lugar es el plano puesto (-1 = de ninguno) */
     uint32_t q_fin; int q_ok; const char *q_porque;   /* SOMA_1067_OBS_PREGUNTA: sube al acabar una pregunta; como fue */
     int lugar, lugar_pct;                       /* la escena guardada a la que mas se parece esto ahora (-1 = ninguna lo bastante) */
+    uint32_t clientes, routers_carga, sensores; int dicho24[14];   /* SOMA_1068_OBS_METADATOS: clientes que dicen tener los routers (y cuantos lo dicen), sensores a la vista, y la ocupacion que dicen ver en cada canal (0..100; -1 = nadie lo dice) */
     int mejor24, ocup24[14];                    /* canal de 2,4 GHz mas libre (1, 6 u 11); ocupacion por canal (0..100) */
 };
 

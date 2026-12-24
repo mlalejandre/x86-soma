@@ -231,6 +231,9 @@ int main(void)
       for (uint32_t c = 0; c <= n; c++) OK(!obs_diario_pon(&d, l, c), "no cabe en %u", c);
       memset(&d, 0, sizeof d); d.utc_seg = 77; d.ev = OBS_EV_PARA; n = obs_diario_pon(&d, l, sizeof l);
       OK(n && !strcmp(l, "E 77 P - 00:00:00:00:00:00 0\n") && obs_diario_lee(l, n, &r) && r.ev == OBS_EV_PARA && !r.tipo, "la escucha para: %s", l);
+      { struct obs_apunte w; memset(&w, 0, sizeof w); w.utc_seg = 78; w.ev = OBS_EV_REINICIO; w.tipo = OBS_T_WIFI; w.id[5] = 7; char q[64]; uint32_t k = obs_diario_pon(&w, q, sizeof q);   /* SOMA_1068_OBS_METADATOS */
+        OK(k && !strcmp(q, "E 78 R W 00:00:00:00:00:07 0\n") && obs_diario_lee(q, k, &r) && r.ev == OBS_EV_REINICIO && r.tipo == OBS_T_WIFI && r.id[5] == 7, "un router que se reinicia: %s", q);
+        w.ev = OBS_EV_REINICIO + 1; OK(!obs_diario_pon(&w, q, sizeof q) && !obs_diario_lee("E 78 R - 00:00:00:00:00:00 0", 28, &r), "y nada mas alla"); }
       OK(!obs_diario_lee("E 1 I L 10:22:33:44:55:01 0", 27, &r) && !obs_diario_lee("E 1 A - 10:22:33:44:55:01 0", 27, &r), "con emisor cuando toca"); d.ev = OBS_EV_VUELVE; d.tipo = OBS_T_BT_LE;
       static const char *malas[] = { "", "E", "E 1 A L 10:22:33:44:55:01", "E 1 Q L 10:22:33:44:55:01 0", "E 1 A L 10:22:33:44:55:01 0 sobra", "E 1 A Z 10:22:33:44:55:01 0", "E -1 A L 10:22:33:44:55:01 0", "E 1 A L 10:22:33:44:55:01 999999999" };
       for (unsigned c = 0; c < sizeof malas / sizeof *malas; c++) OK(!obs_diario_lee(malas[c], (uint32_t)strlen(malas[c]), &r), "apunte malo aceptado: %s", malas[c]);

@@ -6,8 +6,10 @@
 #define SOMA_BT_H
 #include <stdint.h>
 #include "bt_abi.h"
+#include "obs_meta.h"
 /* SOMA_1064_OBS_BLUETOOTH: escuchar los anuncios de alrededor para el Observatorio (pasivo: no se envia ni se pregunta nada) */
-struct obs_bt_ev { uint64_t t_ms; uint8_t addr[6], aleatoria, marcas; int8_t rssi, tx; uint16_t apar, fab; char nombre[33]; };   /* addr: el byte mas significativo primero; marcas: BT_OB_* */
+struct obs_bt_ev { uint64_t t_ms; uint8_t addr[6], aleatoria, marcas; int8_t rssi, tx; uint16_t apar, fab; char nombre[33];
+    uint8_t con_meta; struct obs_bmeta m; };   /* addr: el byte mas significativo primero; marcas: BT_OB_*; con_meta (SOMA_1068_OBS_METADATOS): no es una medida, sino lo que ese aparato dice de si mismo (m) */
 struct obs_bt_estado { int presente, encendido, escucha; uint32_t anuncios, perdidas; };   /* escucha: 0 no, 1 si, 2 preguntando nombres */
 void     bt_obs_pon(int on);  /* 0 no; 1 solo escuchar; 2 (SOMA_1066_OBS_NOMBRES) pidiendo ademas el nombre a cada aparato, que si emite */                         /* lo que se quiere; lo cumple bt_obs_mantiene (tambien si el Bluetooth se apaga y vuelve) */
 void     bt_obs_mantiene(void);                       /* llamarla de vez en cuando (puede esperar al proceso: nunca desde el escritorio) */

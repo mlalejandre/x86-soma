@@ -10,6 +10,7 @@
  * Capacidades: dormir y esperar un aviso del nucleo. Ni archivos, ni red, ni pantalla. */
 #include "sbxrt.h"
 #include "../core/bt_abi.h"
+#include "../core/obs_meta.h"                                       /* SOMA_1068_OBS_METADATOS */
 #include "../arch/x86_64/usermode.h"
 #include "../core/bt_le.h"
 #include "../core/hid_proto.h"
@@ -115,7 +116,8 @@ static void lee_ad(struct bt_disp *d, const uint8_t *p, uint32_t n)
  * por segundo: se juntan sus anuncios y se manda la media cada medio segundo. Los clasicos no salen: para verlos habria que
  * preguntar (Inquiry), y aqui no se pregunta nada. */
 #define OB_TAB 256
-static struct ob_ent { uint8_t usado; struct bt_obs_ev e; int32_t suma; uint64_t t; } g_ob[OB_TAB];
+static struct ob_ent { uint8_t usado; struct bt_obs_ev e; int32_t suma; uint64_t t;
+    struct obs_bmeta m; uint32_t m_dicho; uint64_t m_t, t_ant, hueco_t; uint32_t hueco; } g_ob[OB_TAB];   /* SOMA_1068_OBS_METADATOS: lo que dice de si mismo, lo ya mandado, y el hueco mas corto entre dos anuncios */
 static int g_ob_quiere, g_ob_on; static uint64_t g_ob_t;      /* g_ob_quiere: 0 no, 1 solo escuchar, 2 preguntando ademas el nombre (SOMA_1066_OBS_NOMBRES) */
 static void ob_manda(struct ob_ent *o)
 {
@@ -124,6 +126,27 @@ static void ob_manda(struct ob_ent *o)
     o->e.rssi = (int8_t)(o->suma / o->e.n);
     memcpy((uint8_t *)(uintptr_t)(BT_SH_VA + BT_OB_OFF) + (h % BT_OB_N) * 64u, &o->e, 64);
     BAR(); C->ob_cab = h + 1;
+}
+/* SOMA_1068_OBS_METADATOS: manda lo que el aparato dice de si mismo, si ha cambiado (como mucho cada 2 s) */
+static void ob_meta(struct ob_ent *o, uint64_t t)
+{
+    const struct obs_bmeta *m = &o->m;
+    if (m->banderas == 0xFF && !m->cat && !m->s_hay && !m->n_serv && !m->fastpair && !m->baliza && !m->ritmo_ms) return;
+    uint32_t h = 2166136261u; for (uint32_t k = 0; k < sizeof *m; k++) h = (h ^ ((const uint8_t *)m)[k]) * 16777619u;
+    if (!h) h = 1;
+    if (h == o->m_dicho || (o->m_dicho && t - o->m_t < 2000)) return;
+    uint32_t c = C->ob_cab, q = C->ob_cola;
+    if (c - q >= BT_OB_N) return;                                  /* lleno: se manda a la proxima */
+    struct bt_obs_meta r; memset(&r, 0, sizeof r);
+    memcpy(r.addr, o->e.addr, 6); r.aleatoria = o->e.aleatoria; r.banderas = m->banderas; r.cat = m->cat; r.marcas = BT_OB_META;
+    r.s_hay = m->s_hay; r.s_de = m->s_de; r.temp_c = m->temp_c; r.hum_c = m->hum_c; r.pres_dpa = m->pres_dpa; r.mv = m->mv; r.luz = m->luz;
+    r.bat = m->bat; r.estados = m->estados; r.n_serv = m->n_serv; r.baliza = m->baliza; r.ritmo_ms = m->ritmo_ms; r.fastpair = m->fastpair;
+    for (int k = 0; k < 4; k++) r.serv[k] = m->serv[k];
+    if (m->baliza == OBS_B_IBEACON) { memcpy(r.u.ib.uuid, m->ib_uuid, 16); r.u.ib.mayor = m->ib_mayor; r.u.ib.menor = m->ib_menor; }
+    else if (m->baliza == OBS_B_URL) { for (uint32_t k = 0; k < sizeof r.u.url && m->url[k]; k++) r.u.url[k] = m->url[k]; }
+    memcpy((uint8_t *)(uintptr_t)(BT_SH_VA + BT_OB_OFF) + (c % BT_OB_N) * 64u, &r, 64);
+    BAR(); C->ob_cab = c + 1;
+    o->m_dicho = h; o->m_t = t;
 }
 static void ob_anuncio(const uint8_t *addr, int aleatoria, int tipo, const uint8_t *d, uint32_t n, int8_t rssi)
 {
@@ -141,6 +164,11 @@ static void ob_anuncio(const uint8_t *addr, int aleatoria, int tipo, const uint8
         o = viejo; memset(o, 0, sizeof *o); o->usado = 1; memcpy(o->e.addr, addr, 6);
         o->e.aleatoria = (uint8_t)aleatoria; o->e.tx = 127; o->e.fab = 0xFFFF;
     }
+    else if (tipo != 4 && o->t_ant && t - o->t_ant >= 18) { uint32_t g = (uint32_t)(t - o->t_ant); if (!o->hueco || g < o->hueco) o->hueco = g; }   /* 4 = respuesta de sondeo: llega pegada al anuncio */
+    if (!o->hueco_t) { obs_bmeta_inicia(&o->m); o->hueco_t = t ? t : 1; }
+    if (tipo != 4) o->t_ant = t ? t : 1;
+    if (t - o->hueco_t >= 20000) { if (o->hueco && o->hueco < 20000) o->m.ritmo_ms = (uint16_t)o->hueco; o->hueco = 0; o->hueco_t = t; }   /* el hueco mas corto de 20 s: cada cuanto se anuncia */
+    { int tx0 = 127; obs_bmeta_lee(d, n, &o->m, &tx0); if (tx0 != 127 && tx0 + 18 >= -40 && tx0 + 18 <= 20) o->e.tx = (int8_t)(tx0 + 18); }   /* Eddystone dice su intensidad a 0 m: a 1 m son 41 dB menos */
     if (tipo == 0) o->e.marcas |= BT_OB_CONECTABLE;                /* ADV_IND */
     for (uint32_t i = 0; i < n; ) {                                 /* [longitud][tipo][datos]... */
         uint32_t l = d[i]; if (!l || i + 1 + l > n) break;
@@ -158,7 +186,7 @@ static void ob_anuncio(const uint8_t *addr, int aleatoria, int tipo, const uint8
         i += 1 + l;
     }
     o->suma += rssi; o->e.n++;
-    if (t - o->t >= 500 || o->e.n == 0xFFFF) { ob_manda(o); o->t = t; o->suma = 0; o->e.n = 0; }
+    if (t - o->t >= 500 || o->e.n == 0xFFFF) { ob_manda(o); o->t = t; o->suma = 0; o->e.n = 0; ob_meta(o, t); }
 }
 
 /* ---------------------------------------------------------------- eventos */

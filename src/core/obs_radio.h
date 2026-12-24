@@ -4,9 +4,11 @@
  * Bluetooth, exploracion pasiva (no contesta ni pregunta). De cada baliza o anuncio se guarda quien la emite, con que intensidad
  * llega y lo que dice de si misma en abierto; nunca el contenido de lo que nadie transmite. */
 #include <stdint.h>
+#include "obs_meta.h"
 
 /* una baliza oida */
-struct obs_wifi_ev { uint64_t t_ms; uint8_t bssid[6]; uint8_t canal, seg; int8_t a, b, tx; char ssid[33]; };   /* seg: SEC_* de wpa.h; a, b: dBm de cada antena (-128 = no la oyo); tx: dBm con que dice emitir (SOMA_1066_OBS_NOMBRES: su elemento TPC Report; 127 = no lo dice) */
+struct obs_wifi_ev { uint64_t t_ms; uint8_t bssid[6]; uint8_t canal, seg; int8_t a, b, tx; char ssid[33];
+    struct obs_wmeta m; };   /* seg: SEC_* de wpa.h; a, b: dBm de cada antena (-128 = no la oyo); tx: dBm con que dice emitir (SOMA_1066_OBS_NOMBRES: su elemento TPC Report; 127 = no lo dice); m (SOMA_1068_OBS_METADATOS): lo demas que la baliza dice de si misma */
 struct obs_wifi_estado {
     int presente, lista, activo, barriendo;    /* hay tarjeta; firmware en marcha; escuchando para el Observatorio; barrido en curso */
     int asociada, con_red;                     /* conectada a una red; se barre tambien estando conectada */

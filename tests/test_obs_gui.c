@@ -102,10 +102,13 @@ static void corre(int v)
     g_en_hilo = 0; if (r == 2) g_f_hilo = 0;
 }
 static void oye_wifi(uint8_t id0, uint8_t ult, const char *n, int canal, int a, int b)
-{ if (wq_i == wq_n) wq_i = wq_n = 0; struct obs_wifi_ev *e = &WQ[wq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->bssid[0] = id0; e->bssid[1] = 0x27; e->bssid[4] = id0; e->bssid[5] = ult; e->canal = (uint8_t)canal; e->seg = SEC_WPA2_PSK; e->a = (int8_t)a; e->b = (int8_t)b; e->tx = 127; snprintf(e->ssid, sizeof e->ssid, "%s", n); }
+{ if (wq_i == wq_n) wq_i = wq_n = 0; struct obs_wifi_ev *e = &WQ[wq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->bssid[0] = id0; e->bssid[1] = 0x27; e->bssid[4] = id0; e->bssid[5] = ult; e->canal = (uint8_t)canal; e->seg = SEC_WPA2_PSK; e->a = (int8_t)a; e->b = (int8_t)b; e->tx = 127; e->m.clientes = 0xFFFF; e->m.ancho = 20; snprintf(e->ssid, sizeof e->ssid, "%s", n); }
 static void oye_bt(uint8_t id0, int alea, const char *n, int db, uint16_t fab)
 { if (bq_i == bq_n) bq_i = bq_n = 0; struct obs_bt_ev *e = &BQ[bq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->addr[0] = id0; e->addr[5] = 9; e->aleatoria = (uint8_t)alea; e->rssi = (int8_t)db; e->tx = 127; e->fab = fab; snprintf(e->nombre, sizeof e->nombre, "%s", n); }
 
+/* SOMA_1068_OBS_METADATOS: lo que un Bluetooth dice de si mismo llega aparte de sus medidas */
+static struct obs_bmeta *oye_meta(uint8_t id0, int alea)
+{ if (bq_i == bq_n) bq_i = bq_n = 0; struct obs_bt_ev *e = &BQ[bq_n++]; memset(e, 0, sizeof *e); e->t_ms = g_ms; e->addr[0] = id0; e->addr[5] = 9; e->aleatoria = (uint8_t)alea; e->con_meta = 1; obs_bmeta_inicia(&e->m); return &e->m; }
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 static int WW = 1280, HH = 760;
 static const char *g_cap; static int g_shots;
@@ -205,11 +208,38 @@ int main(int argc, char **argv)
         obs_srv_escena_borra(k); corre(15); pinta(); CHECK(!g_s.n_situados && g_s.plano_de < 0 && g_s.lugar < 0); vista(V_RADAR); }
       /* SOMA_1067_OBS_PREGUNTA, en la demostracion */
       { int ih = quien_es("WH-1000XM4"); CHECK(ih >= 0 && pulsa(Z_EMISOR, ih) && pulsa(Z_PREGUNTA, 0)); obs_gui_tick(); pinta(); CHECK(fila(ih)->preguntado == 2 && !strcmp(fila(ih)->r_fab, "Sony")); g_sel = -1; }
+      /* SOMA_1068_OBS_METADATOS, en la demostracion: el router dice sus clientes y su reloj; el sensor, su medida; los anonimos, que son */
+      { int ir2 = quien_es("Router del sal\303\263n"), is = quien_es("Sensor cocina"); CHECK(ir2 >= 0 && is >= 0);
+        CHECK(fila(ir2)->hay_w && fila(ir2)->w.clientes == 7 && fila(ir2)->w.gen == 6 && fila(ir2)->encendido_s > 12 * 86400 && fila(ir2)->deriva_ok && fila(ir2)->deriva_dppm >= 32 && fila(ir2)->deriva_dppm <= 36 && !fila(ir2)->reinicios && !fila(ir2)->doble);
+        CHECK(fila(is)->hay_b && (fila(is)->b.s_hay & OBS_S_TEMP) && fila(is)->b.temp_c > 2000 && fila(is)->b.temp_c < 2300 && fila(is)->clase == OC_CASA);
+        CHECK(quien_es("iPhone, iPad o Mac") >= 0 && quien_es("Auriculares Apple") >= 0 && quien_es("Ordenador Microsoft") >= 0 && g_s.clientes == 23 && g_s.routers_carga == 4 && g_s.sensores == 1 && g_s.dicho24[6] == 34);
+        g_sel = ir2; foto("9b_ficha_router"); g_sel = is; foto("9c_ficha_sensor"); g_sel = -1; }
       vista(V_LISTA); foto("9_lista"); vista(V_CANALES); g_sel = -1; foto("10_canales"); vista(V_DIARIO); foto("11_diario_demo"); vista(V_ESCENAS); foto("12_escenas_vacio"); vista(V_OPC); foto("13_opciones");
       CHECK(obs_srv_escena_guarda("De mentira") >= 0); CHECK(!busca("/etc/secreto/observatorio/escena_2.txt"));
       CHECK(!strcmp(d0, busca("/etc/secreto/observatorio/nombres.txt")->d) && busca("/etc/secreto/observatorio/diario.txt")->n == n0); free(d0);
       WW = 900; HH = 620; vista(V_RADAR); foto("14_pequena"); WW = 1280; HH = 760;
       vista(V_OPC); CHECK(pulsa(Z_OPCION, 4) && !g_s.demo && g_wifi_on && g_bt_on == 1); CHECK(pulsa(Z_OPCION, 5) && g_s.nombres && g_bt_on == 2 && pulsa(Z_OPCION, 5) && g_bt_on == 1); { struct obs_ficha_esc e[OBS_NESC]; CHECK(obs_srv_escenas(e) == 1); } }
+    /* SOMA_1068_OBS_METADATOS, con las radios: un router que dice lo suyo y luego se reinicia; un sensor y unos auriculares que no dicen su nombre */
+    { uint64_t tsf = 5ull * 86400 * 1000000; int n0 = 0, n1 = 0; struct obs_linea l[8];
+      for (int k = 0; k < 8; k++) n0 += obs_srv_diario(l, k, 1, 0, 0) && l[0].a.ev == OBS_EV_REINICIO;
+      for (int q = 0; q < 60; q++) {
+          oye_wifi(0x70, 3, "Oficina", 1, -52, -54); struct obs_wmeta *m = &WQ[wq_n - 1].m; m->clientes = 9; m->hay_carga = 1; m->ocup = 128; m->gen = 6; m->ancho = 80; m->flujos = 2; m->pais[0] = 'E'; m->pais[1] = 'S';
+          if (q == 0) snprintf(m->modelo, sizeof m->modelo, "AX-3000");                                  /* lo dice una vez: se conserva */
+          m->tsf = q < 50 ? tsf + (uint64_t)q * 1000000 - (uint64_t)q * 20 : (uint64_t)(q - 49) * 1000000; m->gp2 = (uint32_t)(g_ms * 1000);
+          oye_bt(0xB7, 0, "", -58, 0xFFFF); oye_bt(0xB8, 1, "", -61, 0x4C);
+          if (q == 2) { struct obs_bmeta *b = oye_meta(0xB7, 0); b->s_hay = OBS_S_TEMP | OBS_S_HUM | OBS_S_BAT; b->s_de = OBS_SF_BTHOME; b->temp_c = 1950; b->hum_c = 6100; b->bat = 40; obs_bmeta_serv(b, 0xFCD2); b->ritmo_ms = 3000;
+                        oye_meta(0xB8, 1)->cat = OBS_K_CASCOS; oye_meta(0xEE, 0)->cat = OBS_K_TV; }             /* el ultimo, de uno que no se ha oido: no es de nadie */
+          corre(10);
+          if (q == 45) { int io = quien_es("Oficina"); CHECK(io >= 0 && fila(io)->hay_w && fila(io)->w.clientes == 9 && !strcmp(fila(io)->w.modelo, "AX-3000") && fila(io)->encendido_s >= 5 * 86400 && !fila(io)->reinicios);
+                         CHECK(fila(io)->deriva_ok && fila(io)->deriva_dppm >= -205 && fila(io)->deriva_dppm <= -195); vista(V_RADAR); g_sel = io; foto("15_router"); }
+      }
+      { int io = quien_es("Oficina"), is = quien_es("Dom\303\263tica o sensor"), ia = quien_es("Auriculares Apple"); CHECK(io >= 0 && is >= 0 && ia >= 0 && quien_es("Televisi\303\263n o altavoz") < 0);
+        CHECK(fila(io)->reinicios == 1 && fila(io)->encendido_s < 60 && !fila(io)->doble && !strcmp(fila(io)->w.modelo, "AX-3000"));
+        CHECK(fila(is)->clase == OC_CASA && fila(is)->b.temp_c == 1950 && fila(is)->b.ritmo_ms == 3000 && fila(ia)->clase == OC_CASCOS);
+        for (int k = 0; k < 8; k++) n1 += obs_srv_diario(l, k, 1, 0, 0) && l[0].a.ev == OBS_EV_REINICIO;
+        CHECK(n1 == n0 + 1 && strstr(busca("/etc/secreto/observatorio/diario.txt") ? DI : "", " R W 70:27:00:00:70:03 ") != 0);
+        pinta(); CHECK(g_s.sensores == 1 && g_s.clientes == 9 && g_s.routers_carga == 1 && g_s.dicho24[1] == 50);
+        g_sel = is; foto("16_sensor"); g_sel = -1; vista(V_LISTA); foto("17_lista_metadatos"); vista(V_DIARIO); foto("18_diario_reinicio"); vista(V_CANALES); foto("19_canales_ocupacion"); vista(V_RADAR); } }
     /* pulsar y teclear en cualquier sitio, en todas las vistas y tamanos: nada se rompe (ASan) */
     { uint32_t z = 5; for (int k = 0; k < 3000; k++) { z = z * 1664525u + 1013904223u; if (k % 40 == 0) { WW = 640 + (int)(z >> 8) % 640; HH = 420 + (int)(z >> 5) % 340; } if (k % 7 == 0) vista((int)(z >> 9) % V_N); if (k % 3 == 0) pinta();
         int mx = (int)(z >> 7) % WW, my = (int)(z >> 11) % HH; if (k % 5 == 0) obs_gui_key("\t\033 n1234\n"[(z >> 13) % 9]); else obs_gui_click(mx, my, 0, 0, (uint32_t)WW, (uint32_t)HH); obs_gui_mouse(my, mx, 0, 0, (uint32_t)WW, (uint32_t)HH, (int)(z >> 20) % 3 - 1, 0); if (obs_gui_tick()) corre(1); } }

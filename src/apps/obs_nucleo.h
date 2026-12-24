@@ -32,7 +32,8 @@ enum { OBS_D_PUBLICA = 0, OBS_D_ALEATORIA_FIJA = 1, OBS_D_ROTATORIA = 2,
        OBS_D_NOMBRE = 3 };                     /* SOMA_1066_OBS_NOMBRES: cambia de direccion pero dice su nombre: se le reconoce por el (obs_id_de_nombre) */
 enum { OBS_E_LIBRE = 0, OBS_E_CANDIDATO, OBS_E_PRESENTE, OBS_E_PERDIDO };
 enum { OBS_EV_APARECE = 1, OBS_EV_DESAPARECE, OBS_EV_VUELVE, OBS_EV_SE_ACERCA, OBS_EV_SE_ALEJA,
-       OBS_EV_EMPIEZA, OBS_EV_PARA };         /* solo en el diario: el Observatorio se puso a escuchar o dejo de hacerlo */
+       OBS_EV_EMPIEZA, OBS_EV_PARA,           /* solo en el diario: el Observatorio se puso a escuchar o dejo de hacerlo */
+       OBS_EV_REINICIO };                     /* SOMA_1068_OBS_METADATOS, solo en el diario: un router se reinicio (su reloj volvio a empezar) */
 
 /* una medida, tal como la da una fuente */
 struct obs_medida {
@@ -192,7 +193,7 @@ uint32_t obs_ag_lee(struct obs_agenda *a, const char *s, uint32_t n);         /*
 
 /* el diario: lo que pasa, con su fecha, para poder contestar despues "salio a las 8:40 y volvio a las 9:20". Una linea por aviso:
  *   E <segundos UTC desde 1970> <A|D|V|+|-> <W|C|L> <aa:bb:cc:dd:ee:ff> <valor q8>
- * (A aparece, D desaparece, V vuelve, + se acerca, - se aleja; y sin emisor, "E <segundos> I|P - 00:00:00:00:00:00 0": empieza o para
+ * (A aparece, D desaparece, V vuelve, + se acerca, - se aleja, R se reinicio; y sin emisor, "E <segundos> I|P - 00:00:00:00:00:00 0": empieza o para
  * la escucha, para no tomar por ausencia lo que nadie miraba). La etiqueta no va en la linea: se busca en la agenda al leer. */
 struct obs_apunte { int64_t utc_seg; uint8_t ev, tipo, id[6]; int32_t valor_q8; };
 uint32_t obs_diario_pon(const struct obs_apunte *d, char *o, uint32_t cap);

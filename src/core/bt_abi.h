@@ -66,6 +66,17 @@ struct bt_obs_ev {
     char     nombre[40]; uint8_t pad[8];
 };
 _Static_assert(sizeof(struct bt_obs_ev) == 64, "bt_obs_ev: 64 bytes");
+/* SOMA_1068_OBS_METADATOS: en el mismo anillo, y con el mismo tamano, van tambien registros con lo demas que el aparato dice de si mismo
+ * (ver obs_meta.h): llevan BT_OB_META en marcas y solo se mandan cuando cambia algo */
+#define BT_OB_META       0x80
+struct bt_obs_meta {
+    uint8_t  addr[6], aleatoria, banderas, cat, marcas;
+    uint8_t  s_hay, s_de; int16_t temp_c; uint16_t hum_c, pres_dpa, mv, luz;
+    uint8_t  bat, estados, n_serv, baliza;
+    uint16_t ritmo_ms; uint32_t fastpair; uint16_t serv[4];
+    union { struct { uint8_t uuid[16]; uint16_t mayor, menor; } ib; char url[24]; } u;
+};
+_Static_assert(sizeof(struct bt_obs_meta) == 64 && __builtin_offsetof(struct bt_obs_meta, marcas) == __builtin_offsetof(struct bt_obs_ev, marcas), "bt_obs_meta: como bt_obs_ev");
 
 enum { BT_E_ARRANCANDO = 0, BT_E_FIRMWARE, BT_E_INICIANDO, BT_E_LISTO, BT_E_BUSCANDO, BT_E_ERROR = -1, BT_E_FIN = -2 };
 enum { BT_C_NADA = 0, BT_C_BUSCA, BT_C_PARA, BT_C_FIN, BT_C_EMPAREJA, BT_C_OLVIDA, BT_C_CONECTA, BT_C_OBSERVA, BT_C_PREGUNTA };   /* PREGUNTA (SOMA_1067_OBS_PREGUNTA): a ob_q_addr */   /* EMPAREJA: arg = indice en disp; OLVIDA y CONECTA (SOMA_608): indice en vinc */

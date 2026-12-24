@@ -43,7 +43,7 @@ enum { Z_VISTA = 1, Z_ON, Z_EMISOR, Z_FILTRO, Z_ZOOM, Z_NOMBRE, Z_NOMBRE_OK, Z_N
        Z_PREGUNTA, Z_LUGAR, Z_ESC_PLANO };                      /* SOMA_1067_OBS_PREGUNTA, SOMA_1067_OBS_LUGARES */   /* SOMA_1066_OBS_RECORRIDO */
 struct zona { int16_t x, y, w, h; uint8_t a; int16_t id; };
 #define NZ 360
-static struct zona g_z[NZ]; static int g_nz;
+static struct zona *g_z; static int g_nz;                         /* en g_t (SOMA_1068_OBS_METADATOS: las tablas grandes, del monton y no de la imagen) */
 static int g_ini, g_vista, g_sel = -1, g_hov, g_hov_id, g_edit, g_cal, g_zoom, g_filtro = 7, g_lscroll, g_dscroll, g_dcon, g_dborra, g_esc = -1, g_total_d;
 static uint32_t g_gver = 1, g_visto; static uint64_t g_t_anim;
 static char g_buf[OBS_ETIQUETA]; static struct tfield g_tf;     /* g_edit: 1 nombre de un emisor, 2 nombre de una escena */
@@ -54,7 +54,7 @@ static int32_t g_plan_x, g_plan_y;                              /* SOMA_1066_OBS
 #define NF OBS_MAX_EMISORES
 static struct obs_fila *g_f; static int g_nf;                    /* lo ultimo pedido al servicio */
 static struct obs_resumen g_s;
-static struct { int32_t r16, a16; uint8_t ok; } g_pos[NF];       /* donde se ve cada emisor (se acerca poco a poco a su sitio) */
+static struct pos { int32_t r16, a16; uint8_t ok; } *g_pos;       /* donde se ve cada emisor (se acerca poco a poco a su sitio) */
 
 /* ---------------------------------------------------------------- texto y formas */
 static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
@@ -106,7 +106,7 @@ static void arco(int cx, int cy, int r, int a0, int a1, int g16, uint32_t c)
     int pa = r > 40 * 16 ? 6 : r > 12 * 16 ? 12 : 24, px = cx + r * obs_seno(a0) / 1000, py = cy - r * obs_seno(a0 + 90) / 1000;
     for (int a = a0; a < a1;) { a += pa; if (a > a1) a = a1; int x = cx + r * obs_seno(a) / 1000, y = cy - r * obs_seno(a + 90) / 1000; lin(px, py, x, y, g16, c); px = x; py = y; }
 }
-static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < NZ && w > 0 && h > 0) { struct zona *z = &g_z[g_nz++]; z->x = (int16_t)x; z->y = (int16_t)y; z->w = (int16_t)w; z->h = (int16_t)h; z->a = (uint8_t)a; z->id = (int16_t)id; } }
+static void zona(int x, int y, int w, int h, int a, int id) { if (g_z && g_nz < NZ && w > 0 && h > 0) { struct zona *z = &g_z[g_nz++]; z->x = (int16_t)x; z->y = (int16_t)y; z->w = (int16_t)w; z->h = (int16_t)h; z->a = (uint8_t)a; z->id = (int16_t)id; } }
 static int encima(int a, int id) { return g_hov == a && g_hov_id == id; }
 
 /* ---------------------------------------------------------------- iconos: s = medio lado, trazo proporcional */
@@ -264,6 +264,7 @@ static int angulo_de(const struct obs_fila *f)                   /* grados: el m
     return (int)((uint32_t)f->i * 2215u / 16u + 25u) % 360;             /* el angulo de oro: siempre el mismo y bien separados */
 }
 struct rec { int x, y, w, h; };
+static struct tablas { struct zona z[NZ]; struct pos pos[NF]; struct rec R[NF * 2 + 8]; struct obs_linea l[32]; struct obs_dif d[40]; } *g_t;   /* SOMA_1068_OBS_METADATOS: se piden al abrir la ventana */
 static int libre(const struct rec *r, int n, int x, int y, int w, int h) { for (int i = 0; i < n; i++) if (x < r[i].x + r[i].w && r[i].x < x + w && y < r[i].y + r[i].h && r[i].y < y + h) return 0; return 1; }
 static void pinta_radar(int x, int y, int w, int h)
 {
@@ -283,7 +284,7 @@ static void pinta_radar(int x, int y, int w, int h)
     for (int i = 0; i < na; i++) { int r = obs_radar_px(&g_r, mm[i]); if (i && r - obs_radar_px(&g_r, mm[i - 1]) < 22) continue; char t[16]; t[0] = 0; s_dist(t, mm[i], sizeof t); int q = tw(t, 10, 0); caja(cx - q / 2 - 5, cy - r - 8, q + 10, 16, 8, AL(0xD0, 0x000A1426)); txc(cx - 30, 60, cy - r - 8, 16, t, 10, C_FAINT, 0); }
     if (g_s.hay_rumbos) { caja(cx - 24, ry + 12, 48, 18, 9, FF(0x001B2C4B)); txc(cx - 24, 48, ry + 12, 18, "frente", 10, C_DIM, 0); }
     /* cada uno se desliza hacia su sitio */
-    static struct rec R[NF * 2 + 8]; int nr = 0; R[nr++] = (struct rec){ cx - 20, cy - 20, 40, 40 };
+    struct rec *R = g_t->R; int nr = 0; R[nr++] = (struct rec){ cx - 20, cy - 20, 40, 40 };
     static int16_t X[NF], Y[NF]; static uint8_t V[NF];
     int dt = (int)(now - g_t_anim); g_t_anim = now; if (dt > 400) dt = 400;
     for (int k = 0; k < g_nf; k++) {
@@ -465,8 +466,35 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
         s_dist(t, (uint32_t)(f->y_mm < 0 ? -f->y_mm : f->y_mm), sizeof t); s_cat(t, f->y_mm < 0 ? " detr\303\241s" : " delante", sizeof t); yy = dato(ix, yy, iw, "Posici\303\263n", t);
     }
     if (CAB(1)) { if (f->rumbo >= 0) { static const char *const RB[8] = { "delante", "delante a la derecha", "a la derecha", "detr\303\241s a la derecha", "detr\303\241s", "detr\303\241s a la izquierda", "a la izquierda", "delante a la izquierda" }; yy = dato(ix, yy, iw, "Direcci\303\263n", RB[((f->rumbo + 22) / 45) & 7]); } else yy = dato(ix, yy, iw, "Direcci\303\263n", "sin medir"); }
-    if (CAB(1) && f->tipo == OBS_T_WIFI) { t[0] = 0; s_num(t, f->canal, sizeof t); s_cat(t, f->mhz >= 4000 ? " (5 GHz)" : " (2,4 GHz)", sizeof t); yy = dato(ix, yy, iw, "Canal", t); }
+    /* SOMA_1068_OBS_METADATOS: lo que dice de si mismo */
+    if (f->hay_w && f->doble && yy + 46 < tope) { caja(ix, yy, iw, 42, 12, AL(0x1E, C_AMBAR)); parrafo(ix + 12, yy + 5, iw - 24, "Dos emisores distintos usan esta direcci\303\263n: un repetidor mal puesto o alguien que la imita.", 11, 0x00FCD98A, 16); yy += 50; }
+    if (f->hay_b && (f->b.s_hay & ~(OBS_S_BAT | OBS_S_MV)) && yy + 58 < tope) {       /* un sensor: su medida, en grande */
+        char u[80]; obs_bmeta_sensores(&f->b, u, sizeof u); caja(ix, yy, iw, 52, 12, FF(C_CARD2));
+        tx(ix + 14, yy + 5, 18, "Publica sus medidas", 10, C_FAINT, 0); if (obs_sensor_de(f->b.s_de)[0]) txd(ix + iw - 14, yy + 5, 18, obs_sensor_de(f->b.s_de), 10, C_FAINT, 0);
+        txr(ix + 14, yy + 23, 24, u, 14, C_CON, 1, iw - 28); yy += 60;
+    }
+    if (CAB(1) && f->tipo == OBS_T_WIFI) { t[0] = 0; s_num(t, f->canal, sizeof t); s_cat(t, f->mhz >= 4000 ? " (5 GHz)" : " (2,4 GHz)", sizeof t); if (f->hay_w && f->w.ancho > 20) { s_cat(t, " \302\267 ", sizeof t); s_num(t, f->w.ancho, sizeof t); s_cat(t, " MHz", sizeof t); } yy = dato(ix, yy, iw, "Canal", t); }
     if (CAB(1) && f->seg >= 0) yy = dato(ix, yy, iw, "Seguridad", wpa_sec_name(f->seg));
+    if (f->hay_w) {
+        const struct obs_wmeta *m = &f->w;
+        if (CAB(1)) { t[0] = 0; if (m->gen) { s_cat(t, "Wi-Fi ", sizeof t); s_num(t, m->gen, sizeof t); } else s_cat(t, "Anterior a Wi-Fi 4", sizeof t); if (m->flujos) { s_cat(t, " \302\267 ", sizeof t); s_num(t, m->flujos, sizeof t); s_cat(t, m->flujos == 1 ? " flujo" : " flujos", sizeof t); } if (m->pais[0]) { s_cat(t, " \302\267 ", sizeof t); s_cat(t, m->pais, sizeof t); } yy = dato(ix, yy, iw, "Tipo", t); }
+        if (CAB(1) && m->clientes != 0xFFFF) { t[0] = 0; s_num(t, m->clientes, sizeof t); s_cat(t, m->clientes == 1 ? " conectado" : " conectados", sizeof t); yy = dato(ix, yy, iw, "Clientes", t); }
+        if (CAB(1) && m->hay_carga) { int q = m->ocup * 100 / 255, y1 = yy; t[0] = 0; s_num(t, q, sizeof t); s_cat(t, " % del tiempo", sizeof t); yy = dato(ix, yy, iw, "Canal ocupado", t); int bx = ix + iw - tw(t, 11, 0) - 62; caja(bx, y1 + 8, 50, 6, 3, FF(0x00223150)); if (q) caja(bx, y1 + 8, 50 * q / 100 < 6 ? 6 : 50 * q / 100, 6, 3, FF(q >= 60 ? C_AMBAR : C_CON)); }
+        if (CAB(1) && f->encendido_s >= 60) { t[0] = 0; s_cat(t, "hace ", sizeof t); s_dura(t, (int64_t)f->encendido_s, sizeof t); if (f->reinicios) { s_cat(t, " \302\267 reiniciado ", sizeof t); if (f->reinicios > 1) { s_num(t, f->reinicios, sizeof t); s_cat(t, " veces", sizeof t); } else s_cat(t, "hace poco", sizeof t); } yy = dato(ix, yy, iw, "Encendido", t); }
+        if (CAB(1) && (m->modelo[0] || m->fab[0])) { s_cpy(t, m->fab, sizeof t); if (m->fab[0] && m->modelo[0]) s_cat(t, " ", sizeof t); s_cat(t, m->modelo, sizeof t); yy = dato(ix, yy, iw, "Modelo", t); }
+        if (CAB(1) && m->aparato[0]) yy = dato(ix, yy, iw, "Se llama", m->aparato);
+    }
+    if (f->hay_b) {
+        const struct obs_bmeta *m = &f->b;
+        if (CAB(1) && m->cat) yy = dato(ix, yy, iw, "Es", obs_cat_nombre(m->cat));
+        if (CAB(1) && m->s_hay && !(m->s_hay & ~(OBS_S_BAT | OBS_S_MV))) { char u[40]; obs_bmeta_sensores(m, u, sizeof u); yy = dato(ix, yy, iw, "Su pila", u + 5); }   /* u = "pila 62 %" */
+        if (CAB(1) && m->n_serv) { obs_bmeta_servicios(m, t, sizeof t); if (t[0]) yy = dato(ix, yy, iw, "Anuncia", t); }
+        if (CAB(1) && m->fastpair) { static const char H[] = "0123456789ABCDEF"; for (int k = 0; k < 6; k++) t[k] = H[(m->fastpair >> (20 - 4 * k)) & 15]; t[6] = 0; yy = dato(ix, yy, iw, "Modelo (Fast Pair)", t); }
+        if (CAB(1) && m->baliza == OBS_B_URL) yy = dato(ix, yy, iw, "Baliza con enlace", m->url);
+        if (CAB(1) && m->baliza == OBS_B_IBEACON) { s_cpy(t, "grupo ", sizeof t); s_num(t, m->ib_mayor, sizeof t); s_cat(t, ", n\303\272mero ", sizeof t); s_num(t, m->ib_menor, sizeof t); yy = dato(ix, yy, iw, "iBeacon", t); }
+        if (CAB(1) && m->banderas != 0xFF) yy = dato(ix, yy, iw, "Radio", m->banderas & 4 ? "solo Bluetooth LE" : "LE y cl\303\241sico");
+        if (CAB(1) && m->ritmo_ms) { s_cpy(t, "cada ", sizeof t); if (m->ritmo_ms >= 1000) { char u[16]; u[0] = 0; obs_meta_num(u, sizeof u, (m->ritmo_ms + 50) / 100, 1); s_cat(t, u, sizeof t); s_cat(t, " s", sizeof t); } else { s_num(t, m->ritmo_ms, sizeof t); s_cat(t, " ms", sizeof t); } yy = dato(ix, yy, iw, "Se anuncia", t); }
+    }
     if (CAB(1) && f->nredes > 1) { t[0] = 0; s_num(t, f->nredes, sizeof t); s_cat(t, " redes en el mismo aparato", sizeof t); yy = dato(ix, yy, iw, "Redes", t); }
     if (CAB(1) && f->conocido && f->nombre[0]) yy = dato(ix, yy, iw, "Se anuncia como", f->nombre);
     if (CAB(1) && f->preguntado == 2 && f->r_modelo[0]) yy = dato(ix, yy, iw, "Dice ser", f->r_modelo);
@@ -474,6 +502,7 @@ static void pinta_ficha(int x, int y, int w, int h, const struct obs_fila *f)
     if (CAB(1) && f->dir == OBS_D_NOMBRE) yy = dato(ix, yy, iw, "Se le reconoce", "por su nombre");
     else if (CAB(1)) { static const char H[] = "0123456789ABCDEF"; for (int k = 0; k < 6; k++) { t[3 * k] = H[f->id[k] >> 4]; t[3 * k + 1] = H[f->id[k] & 15]; t[3 * k + 2] = k < 5 ? ':' : 0; } yy = dato(ix, yy, iw, "Identificador", t); }
     if (CAB(1)) { t[0] = 0; s_hace(t, now - f->primera_ms, sizeof t); yy = dato(ix, yy, iw, "Visto desde", t); }
+    if (CAB(1) && f->hay_w && f->deriva_ok) { char u[16]; u[0] = 0; obs_meta_num(u, sizeof u, f->deriva_dppm < 0 ? -f->deriva_dppm : f->deriva_dppm, 1); s_cpy(t, f->deriva_dppm < 0 ? "\342\210\222" : "+", sizeof t); s_cat(t, u, sizeof t); s_cat(t, " ppm", sizeof t); yy = dato(ix, yy, iw, "Huella de su reloj", t); }
     #undef CAB
     if (g_edit == 1) {
         int ey = ay - 84; tx(ix, ey, 18, "\302\277C\303\263mo se llama?", 12, C_TXT, 1);
@@ -510,6 +539,12 @@ static void pinta_resumen(int x, int y, int w, int h)
     tx(ix + 32, yy + 65, 18, g_s.demo ? "Demostraci\303\263n" : !g_s.bt_hay ? "No hay adaptador" : !g_s.bt_encendido ? (g_s.bt_ocupado ? "Encendiendo\342\200\246" : "Apagado") : bt ? (g_s.nombres ? "Escuchando y preguntando nombres" : "Escuchando, sin preguntar a nadie") : g_s.on ? "Preparando\342\200\246" : "En pausa", 11, C_DIM, 0);
     if (g_s.bt_hay && !g_s.bt_encendido && !g_s.bt_ocupado && !g_s.demo) boton(ix + iw - 96, yy + 52, 84, 28, -1, "Encender", 1, Z_BT, 0);
     yy += 104;
+    if ((g_s.routers_carga || g_s.sensores) && yy + 40 <= tope) {      /* SOMA_1068_OBS_METADATOS: lo que dicen de si mismos */
+        char t[96]; t[0] = 0;
+        if (g_s.routers_carga) { s_num(t, g_s.clientes, sizeof t); s_cat(t, g_s.clientes == 1 ? " cliente en " : " clientes en ", sizeof t); s_num(t, g_s.routers_carga, sizeof t); s_cat(t, g_s.routers_carga == 1 ? " router" : " routers", sizeof t); }
+        if (g_s.sensores) { if (t[0]) s_cat(t, " \302\267 ", sizeof t); s_num(t, g_s.sensores, sizeof t); s_cat(t, g_s.sensores == 1 ? " sensor" : " sensores", sizeof t); }
+        caja(ix, yy, iw, 30, 12, FF(C_CARD2)); txr(ix + 14, yy, 30, t, 11, C_DIM, 0, iw - 28); yy += 42;
+    }
     /* el movimiento */
     if (yy + 92 <= tope) {
         caja(ix, yy, iw, 92, 12, g_s.mov_activo ? AL(0x2A, C_AMBAR) : FF(C_CARD2)); tx(ix + 14, yy + 8, 20, "Movimiento cerca", 12, C_TXT, 1); txd(ix + iw - 14, yy + 8, 20, "experimental", 10, C_FAINT, 0);
@@ -532,8 +567,8 @@ static void pinta_resumen(int x, int y, int w, int h)
             if (!l[k].a.tipo) continue;
             if (!hay++) { tx(ix, yy, 20, "Lo \303\272ltimo", 12, C_TXT, 1); yy += 24; }
             struct cuando c = cuando(l[k].a.utc_seg); char t[90]; t[0] = 0; s_hora(t, &c, sizeof t); txd(ix + 38, yy, 24, t, 11, C_FAINT, 0);
-            int sale = l[k].a.ev == OBS_EV_DESAPARECE; simbolo(sale ? I_SALE : I_ENTRA, ix + 54, yy + 12, 5, sale ? C_AMBAR : C_CON);
-            s_cpy(t, l[k].quien, sizeof t); s_cat(t, sale ? " sali\303\263" : l[k].a.ev == OBS_EV_VUELVE ? " volvi\303\263" : " apareci\303\263", sizeof t); txr(ix + 68, yy, 24, t, 11, C_DIM, 0, iw - 68); yy += 26;
+            int sale = l[k].a.ev == OBS_EV_DESAPARECE, rei = l[k].a.ev == OBS_EV_REINICIO; simbolo(rei ? I_GIRO : sale ? I_SALE : I_ENTRA, ix + 54, yy + 12, 5, sale || rei ? C_AMBAR : C_CON);
+            s_cpy(t, l[k].quien, sizeof t); s_cat(t, rei ? " se reinici\303\263" : sale ? " sali\303\263" : l[k].a.ev == OBS_EV_VUELVE ? " volvi\303\263" : " apareci\303\263", sizeof t); txr(ix + 68, yy, 24, t, 11, C_DIM, 0, iw - 68); yy += 26;
         }
     }
 }
@@ -558,6 +593,8 @@ static void pinta_lista(int x, int y, int w, int h)
         disco(x + 38, yy + 23, 17, AL(f->presente ? 0x30 : 0x14, col)); icono(icono_de(f), x + 38, yy + 23, 9, f->presente ? col : C_FAINT);
         txr(x + 68, yy + 5, 20, f->titulo, 13, f->presente ? C_TXT : C_DIM, f->conocido, c1 - x - 84);
         s_cpy(t, obs_clase_nombre(f->clase), sizeof t); if (f->marca[0]) { s_cat(t, " \302\267 ", sizeof t); s_cat(t, f->marca, sizeof t); } if (f->nredes > 1) { s_cat(t, " \302\267 ", sizeof t); s_num(t, f->nredes, sizeof t); s_cat(t, " redes", sizeof t); }
+        if (f->hay_w && f->w.clientes != 0xFFFF) { s_cat(t, " \302\267 ", sizeof t); s_num(t, f->w.clientes, sizeof t); s_cat(t, f->w.clientes == 1 ? " cliente" : " clientes", sizeof t); }   /* SOMA_1068_OBS_METADATOS */
+        if (f->hay_b && f->b.s_hay) { char u[80]; if (obs_bmeta_sensores(&f->b, u, sizeof u)) { s_cat(t, " \302\267 ", sizeof t); s_cat(t, u, sizeof t); } }
         txr(x + 68, yy + 24, 18, t, 11, C_FAINT, 0, c1 - x - 84);
         if (f->presente) {
             barras(c1, yy + 15, f->rssi, col); t[0] = 0; s_num(t, f->rssi, sizeof t); tx(c1 + 28, yy + 12, 22, t, 12, C_DIM, 0);
@@ -578,6 +615,9 @@ static void pinta_canales(int x, int y, int w, int h)
     for (int v = -90; v <= -30; v += 20) { int yy = base - (v + 95) * gh / 70; fb_fill_rect((uint32_t)gx, (uint32_t)yy, (uint32_t)gw, 1, 0x00182338); t[0] = 0; s_num(t, v, sizeof t); txd(gx - 8, yy - 8, 16, t, 10, C_FAINT, 0); }
     static struct rec R[40]; int nr = 0;
     for (int c = 1; c <= 13; c++) { t[0] = 0; s_num(t, c, sizeof t); txc(gx + (c + 1) * paso - 15, 30, base + 6, 18, t, 11, c == g_s.mejor24 && g_s.n_wifi ? C_CON : C_DIM, c == g_s.mejor24 && g_s.n_wifi); }
+    { int hay = 0;                                                 /* SOMA_1068_OBS_METADATOS: lo ocupado que dicen ver el canal los routers que estan en el */
+      for (int c = 1; c <= 13; c++) if (g_s.dicho24[c] >= 0) { int q = g_s.dicho24[c], cx = gx + (c + 1) * paso; hay = 1; caja(cx - 13, base + 26, 26, 4, 2, FF(0x00223150)); if (q) caja(cx - 13, base + 26, 26 * q / 100 < 4 ? 4 : 26 * q / 100, 4, 2, FF(q >= 60 ? C_AMBAR : C_CON)); }
+      if (hay) txd(x + w - 18, y + 44, 14, "Barra bajo el canal: lo ocupado que dice verlo su router", 9, C_FAINT, 0); }
     for (int k = g_nf - 1; k >= 0; k--) {                        /* cada red ocupa cuatro canales: una loma tan alta como su senal */
         const struct obs_fila *f = &g_f[k]; if (f->tipo != OBS_T_WIFI || !f->presente || f->canal < 1 || f->canal > 13) continue;
         uint32_t col = PAL[f->i & 7]; int alto = (f->rssi + 95) * gh / 70; if (alto < 6) alto = 6; if (alto > gh) alto = gh;
@@ -610,7 +650,7 @@ static void pinta_canales(int x, int y, int w, int h)
 #define DH 46
 static void pinta_diario(int x, int y, int w, int h)
 {
-    static struct obs_linea l[32]; caja(x, y, w, h, 16, FF(C_CARD));
+    struct obs_linea *l = g_t->l; caja(x, y, w, h, 16, FF(C_CARD));
     int fx = x + 18; fx += ficha_chip(fx, y + 14, "Con nombre", g_dcon, C_CON, Z_DI_CON, 1) + 6; ficha_chip(fx, y + 14, "Todos", !g_dcon, C_WIFI, Z_DI_CON, 0);
     if (!g_s.demo) { if (g_dborra) boton(x + w - 200, y + 11, 182, 32, I_BASURA, "S\303\255, borrarlo todo", 2, Z_DI_BORRA_SI, 0); else boton(x + w - 118, y + 11, 100, 32, I_BASURA, "Borrar", 0, Z_DI_BORRA, 0); }
     int cab = (h - 72) / DH; if (cab > 31) cab = 31;
@@ -623,10 +663,10 @@ static void pinta_diario(int x, int y, int w, int h)
         t[0] = 0; s_hora(t, &c, sizeof t); txd(x + 160, yy, DH, t, 13, C_DIM, 0);
         int cx = x + 188; if (k + 1 < n && k + 1 < cab) fb_fill_rect((uint32_t)cx, (uint32_t)(yy + 23), 2, DH, 0x00223150);
         if (!l[k].a.tipo) { disco(cx + 1, yy + 23, 5, FF(C_FAINT)); tx(cx + 26, yy, DH, l[k].a.ev == OBS_EV_EMPIEZA ? "El Observatorio empieza a escuchar" : "El Observatorio deja de escuchar", 12, C_FAINT, 0); continue; }
-        uint8_t ev = l[k].a.ev; uint32_t col = ev == OBS_EV_DESAPARECE ? C_AMBAR : C_CON; disco(cx + 1, yy + 23, 14, FF(C_CARD)); disco(cx + 1, yy + 23, 13, AL(0x34, col)); simbolo(ev == OBS_EV_DESAPARECE ? I_SALE : I_ENTRA, cx + 1, yy + 23, 6, col);
+        uint8_t ev = l[k].a.ev; uint32_t col = ev == OBS_EV_DESAPARECE || ev == OBS_EV_REINICIO ? C_AMBAR : C_CON; disco(cx + 1, yy + 23, 14, FF(C_CARD)); disco(cx + 1, yy + 23, 13, AL(0x34, col)); simbolo(ev == OBS_EV_REINICIO ? I_GIRO : ev == OBS_EV_DESAPARECE ? I_SALE : I_ENTRA, cx + 1, yy + 23, 6, col);
         uint32_t tc = l[k].a.tipo == OBS_T_WIFI ? C_WIFI : C_BT; icono(l[k].clase, cx + 38, yy + 23, 8, tc);
         char u[64]; int a = corta(l[k].quien, u, sizeof u, 13, l[k].conocido, w - 460); tx(cx + 58, yy, DH, u, 13, C_TXT, l[k].conocido);
-        t[0] = 0; s_cat(t, ev == OBS_EV_DESAPARECE ? "sali\303\263 de la zona" : ev == OBS_EV_VUELVE ? "volvi\303\263" : "apareci\303\263", sizeof t);
+        t[0] = 0; s_cat(t, ev == OBS_EV_REINICIO ? "se reinici\303\263 (su reloj volvi\303\263 a empezar)" : ev == OBS_EV_DESAPARECE ? "sali\303\263 de la zona" : ev == OBS_EV_VUELVE ? "volvi\303\263" : "apareci\303\263", sizeof t);
         if (ev == OBS_EV_VUELVE && l[k].fuera_seg >= 0) { s_cat(t, ", tras ", sizeof t); s_dura(t, l[k].fuera_seg, sizeof t); s_cat(t, " fuera", sizeof t); }
         tx(cx + 66 + a, yy, DH, t, 13, C_DIM, 0);
     }
@@ -653,7 +693,7 @@ static void pinta_escenas(int x, int y, int w, int h)
     if (g_esc < 0) { vacio(dx, y, dw, h, I_ESCENAS, n ? "Elige un lugar para compararlo" : "Guarda este lugar para que lo conozca", n ? "Ver\303\241s qu\303\251 se sale de lo normal all\303\255." : "Aprender\303\241 qu\303\251 es lo normal aqu\303\255 y avisar\303\241 de lo que falte, sobre o se mueva."); return; }
     txr(dx + 22, y + 16, 26, e[g_esc].nombre[0] ? e[g_esc].nombre : "Sin nombre", 17, C_TXT, 1, dw - 160); boton(dx + dw - 118, y + 13, 100, 32, I_BASURA, "Borrar", 0, Z_ESC_BORRA, g_esc);
     if (e[g_esc].parecido < 0) { vacio(dx, y, dw, h, I_RADAR, g_s.on ? "Escuchando un poco antes de comparar\342\200\246" : "En pausa", g_s.on ? "Unos segundos m\303\241s." : "Pulsa Escuchar para comparar."); return; }
-    static struct obs_dif d[40]; int nd = obs_srv_escena_dif(g_esc, d, 40); t[0] = 0; s_cat(t, "Ahora se parece un ", sizeof t); s_num(t, e[g_esc].parecido, sizeof t); s_cat(t, " % \302\267 aprendido en ", sizeof t); s_num(t, e[g_esc].visitas, sizeof t); s_cat(t, e[g_esc].visitas == 1 ? " visita" : " visitas", sizeof t); tx(dx + 22, y + 44, 20, t, 12, C_DIM, 0);
+    struct obs_dif *d = g_t->d; int nd = obs_srv_escena_dif(g_esc, d, 40); t[0] = 0; s_cat(t, "Ahora se parece un ", sizeof t); s_num(t, e[g_esc].parecido, sizeof t); s_cat(t, " % \302\267 aprendido en ", sizeof t); s_num(t, e[g_esc].visitas, sizeof t); s_cat(t, e[g_esc].visitas == 1 ? " visita" : " visitas", sizeof t); tx(dx + 22, y + 44, 20, t, 12, C_DIM, 0);
     int pl = 0;                                                  /* el plano guardado: donde suele estar cada cosa */
     if (e[g_esc].situados && dw > 620 && h > 330) {
         static struct obs_pt pt[24]; int np = obs_srv_escena_puntos(g_esc, pt, 24), g = h - 200 < 330 ? h - 200 : 330, gx, gy = y + 80; int32_t lim = 3000; if (g > dw / 2) g = dw / 2; gx = dx + dw - g - 20; pl = g + 26;
@@ -718,6 +758,7 @@ void obs_gui_init(void)
 {
     if (!g_ini) { g_ini = 1; tf_init(&g_tf, g_buf, sizeof g_buf, 0); g_tf.prop = 1; }
     if (!g_f) g_f = (struct obs_fila *)kmalloc(sizeof *g_f * NF);
+    if (!g_t && (g_t = (struct tablas *)kmalloc(sizeof *g_t))) { memset(g_t, 0, sizeof *g_t); g_z = g_t->z; g_pos = g_t->pos; }
     obs_srv_abre(); g_gver++;
 }
 void obs_gui_close(void) { obs_srv_cierra(); obs_radar_libera(&g_r); if (g_f) { kfree(g_f); g_f = 0; g_nf = 0; } g_sel = -1; g_edit = g_cal = 0; g_vista = V_RADAR; }
@@ -725,6 +766,7 @@ void obs_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
 {
     (void)focused; int x = (int)ux, y = (int)uy, w = (int)uw, h = (int)uh, tema = fb_tema_puesto();
     if (!g_f) obs_gui_init();
+    if (!g_f || !g_t) return;
     fb_tema_pon(0);                                              /* un radar es oscuro tambien con el tema claro */
     fb_fill_rect(ux, uy, uw, uh, C_WIN); g_nz = 0;
     obs_srv_resumen(&g_s); g_nf = g_f ? obs_srv_lista(g_f, NF) : 0;

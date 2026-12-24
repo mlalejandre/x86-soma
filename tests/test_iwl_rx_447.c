@@ -122,6 +122,16 @@ static void t_observatorio(void)
     CK(iwl_obs_lee(&e) && e.t_ms == 9000 && e.a == -50 && e.b == -63 && e.canal == 6 && e.bssid[5] == 0x21 && !strcmp(e.ssid, "vecina") && e.seg == SEC_OPEN && e.tx == 127, "la baliza llega con sus dos antenas");
     { uint8_t g[300]; memcpy(g, f, n); g[n] = 35; g[n + 1] = 2; g[n + 2] = 17; g[n + 3] = 0; fisica(-50, -63, 6); entra(g, n + 4, 3); CK(iwl_obs_lee(&e) && e.tx == 17, "y con la potencia que dice el router (TPC Report)");
       g[n + 2] = 100; fisica(-50, -63, 6); entra(g, n + 4, 3); CK(iwl_obs_lee(&e) && e.tx == 127, "una potencia imposible no se cree"); }
+    CK(e.m.clientes == 0xFFFF && !e.m.hay_carga && e.m.intervalo == 100 && e.m.tsf == 0 && e.m.gen == 0, "lo que una baliza no dice de si misma no se inventa");
+    { uint8_t g[300]; memcpy(g, f, n); uint32_t k = n;                  /* SOMA_1068_OBS_METADATOS: clientes, ocupacion, pais, Wi-Fi 4 y su reloj */
+      g[k++] = 11; g[k++] = 5; g[k++] = 9; g[k++] = 0; g[k++] = 128; g[k++] = 0; g[k++] = 0;
+      g[k++] = 7; g[k++] = 3; g[k++] = 'E'; g[k++] = 'S'; g[k++] = ' ';
+      g[k++] = 45; g[k++] = 26; memset(g + k, 0, 26); g[k + 3] = 0xFF; k += 26;
+      uint64_t tsf = 86400ull * 1000000 * 3 + 5; memcpy(g + 24, &tsf, 8);
+      uint8_t p[64]; memset(p, 0, sizeof p); p[22] = 6; uint32_t w = 50u | 63u << 8, gp = 123456789; memcpy(p + 28, &w, 4); memcpy(p + 4, &gp, 4); rx_phy(p, sizeof p);
+      entra(g, k, 3);
+      CK(iwl_obs_lee(&e) && e.m.clientes == 9 && e.m.hay_carga && e.m.ocup == 128 && !strcmp(e.m.pais, "ES") && e.m.gen == 4 && e.m.flujos == 1, "la baliza dice sus clientes, lo ocupado del canal, el pais y que Wi-Fi es");
+      CK(e.m.tsf == tsf && e.m.gp2 == gp, "y la hora de su reloj, con la de nuestra tarjeta al recibirla"); }
     CK(!iwl_obs_lee(&e), "una sola vez");
     entra(f, n, 3); CK(!iwl_obs_lee(&e), "sin medida de intensidad no vale");
     fisica(-70, 0, 6); entra(f, n, 3); CK(iwl_obs_lee(&e) && e.a == -70 && e.b == -128, "una antena que no la oye");

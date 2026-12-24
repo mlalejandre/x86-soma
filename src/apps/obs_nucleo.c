@@ -507,12 +507,12 @@ uint32_t obs_ag_lee(struct obs_agenda *a, const char *s, uint32_t n)
     return hechas;
 }
 
-static const char EV_LETRA[] = { 0, 'A', 'D', 'V', '+', '-', 'I', 'P' };
+static const char EV_LETRA[] = { 0, 'A', 'D', 'V', '+', '-', 'I', 'P', 'R' };
 static int ev_solo(uint8_t ev) { return ev == OBS_EV_EMPIEZA || ev == OBS_EV_PARA; }   /* sin emisor */
 uint32_t obs_diario_pon(const struct obs_apunte *d, char *o, uint32_t cap)
 {
     uint32_t p = 0;
-    if (!cap || d->ev < OBS_EV_APARECE || d->ev > OBS_EV_PARA || (!ev_solo(d->ev) && !letra_tipo(d->tipo)) || d->utc_seg < 0) return 0;
+    if (!cap || d->ev < OBS_EV_APARECE || d->ev > OBS_EV_REINICIO || (!ev_solo(d->ev) && !letra_tipo(d->tipo)) || d->utc_seg < 0) return 0;
     int ok = pon_c(o, cap, &p, 'E') && pon_c(o, cap, &p, ' ') && pon_u(o, cap, &p, (uint64_t)d->utc_seg) && pon_c(o, cap, &p, ' ') && pon_c(o, cap, &p, EV_LETRA[d->ev])
           && pon_c(o, cap, &p, ' ') && pon_c(o, cap, &p, ev_solo(d->ev) ? '-' : letra_tipo(d->tipo)) && pon_c(o, cap, &p, ' ') && pon_id(o, cap, &p, d->id) && pon_c(o, cap, &p, ' ')
           && pon_i(o, cap, &p, d->valor_q8) && pon_c(o, cap, &p, '\n');
@@ -527,7 +527,7 @@ int obs_diario_lee(const char *s, uint32_t n, struct obs_apunte *d)
     if (!lee_c(&l, 'E') || !lee_c(&l, ' ') || !lee_u(&l, (uint64_t)1 << 40, &u) || !lee_c(&l, ' ') || l.p >= l.n) return 0;
     d->utc_seg = (int64_t)u;
     char c = l.s[l.p++];
-    for (uint8_t k = OBS_EV_APARECE; k <= OBS_EV_PARA; k++) if (EV_LETRA[k] == c) d->ev = k;
+    for (uint8_t k = OBS_EV_APARECE; k <= OBS_EV_REINICIO; k++) if (EV_LETRA[k] == c) d->ev = k;
     if (!d->ev || !lee_c(&l, ' ') || l.p >= l.n) return 0;
     c = l.s[l.p++]; d->tipo = tipo_letra(c);
     if ((ev_solo(d->ev) ? c != '-' : !d->tipo) || !lee_c(&l, ' ') || !lee_id(&l, d->id) || !lee_c(&l, ' ')) return 0;

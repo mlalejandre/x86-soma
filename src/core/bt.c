@@ -450,8 +450,29 @@ static int ob_toma(struct bt_ctl *C)
         struct bt_obs_ev e; uint32_t off = BT_OB_OFF + (t % BT_OB_N) * 64u;
         const uint8_t *src = (const uint8_t *)(uintptr_t)g_sh.frames[off >> 12] + (off & 0xFFF);
         for (uint32_t k = 0; k < sizeof e; k++) ((uint8_t *)&e)[k] = src[k];
-        if (e.rssi > 20 || e.rssi < -120) continue;
         struct obs_bt_ev *d = &g_ob_r[g_ob_cab % OB_RN];
+        if (e.marcas & BT_OB_META) {                                     /* SOMA_1068_OBS_METADATOS: viene de un proceso: todo se comprueba */
+            struct bt_obs_meta r; for (uint32_t k = 0; k < sizeof r; k++) ((uint8_t *)&r)[k] = ((const uint8_t *)&e)[k];
+            for (uint32_t k = 0; k < sizeof *d; k++) ((uint8_t *)d)[k] = 0;
+            d->t_ms = timer_get_uptime_ms(); d->con_meta = 1; d->aleatoria = r.aleatoria != 0;
+            for (int k = 0; k < 6; k++) d->addr[k] = r.addr[5 - k];
+            struct obs_bmeta *m = &d->m; obs_bmeta_inicia(m);
+            m->banderas = r.banderas; m->cat = r.cat < OBS_K_N ? r.cat : 0; m->s_hay = r.s_hay; m->s_de = r.s_de <= OBS_SF_BATERIA ? r.s_de : 0;
+            m->temp_c = r.temp_c; m->hum_c = r.hum_c; m->pres_dpa = r.pres_dpa; m->mv = r.mv; m->luz = r.luz; m->bat = r.bat; m->estados = r.estados & (OBS_S_PUERTA | OBS_S_MOV);
+            if (m->temp_c < -9000 || m->temp_c > 20000) m->s_hay &= (uint8_t)~OBS_S_TEMP;
+            if (m->hum_c > 10000) m->s_hay &= (uint8_t)~OBS_S_HUM;
+            if (m->bat > 100) m->s_hay &= (uint8_t)~OBS_S_BAT;
+            if (m->mv < 500 || m->mv > 30000) m->s_hay &= (uint8_t)~OBS_S_MV;
+            if (m->pres_dpa < 3000 || m->pres_dpa > 12000) m->s_hay &= (uint8_t)~OBS_S_PRES;
+            m->n_serv = r.n_serv <= OBS_META_SERV ? r.n_serv : OBS_META_SERV; for (int k = 0; k < OBS_META_SERV; k++) m->serv[k] = r.serv[k];
+            m->fastpair = r.fastpair & 0xFFFFFFu; m->ritmo_ms = r.ritmo_ms; m->baliza = r.baliza <= OBS_B_UID ? r.baliza : 0;
+            if (m->baliza == OBS_B_IBEACON) { for (int k = 0; k < 16; k++) m->ib_uuid[k] = r.u.ib.uuid[k]; m->ib_mayor = r.u.ib.mayor; m->ib_menor = r.u.ib.menor; }
+            else if (m->baliza == OBS_B_URL) { uint32_t k = 0; for (; k < sizeof r.u.url && k + 1 < sizeof m->url && r.u.url[k] > 0x20 && r.u.url[k] < 0x7F; k++) m->url[k] = r.u.url[k]; m->url[k] = 0; if (!k) m->baliza = 0; }
+            BBAR(); g_ob_cab++;
+            continue;
+        }
+        if (e.rssi > 20 || e.rssi < -120) continue;
+        d->con_meta = 0;
         d->t_ms = timer_get_uptime_ms();
         for (int k = 0; k < 6; k++) d->addr[k] = e.addr[5 - k];
         d->aleatoria = e.aleatoria != 0; d->marcas = e.marcas & 7; d->rssi = e.rssi; d->tx = e.tx; d->apar = e.apar; d->fab = e.fab;
@@ -805,13 +826,14 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
         int nombres = empieza(a, "nombres");                          /* SOMA_1066_OBS_NOMBRES: "bluetooth observa 10 nombres" */
         if (!bt_encendido()) { put(o, cap, &p, "bluetooth: apagado (bluetooth enciende)\n"); return 1; }
         if (g_ob_quiere) { put(o, cap, &p, "bluetooth: el Observatorio ya esta escuchando\n"); return 1; }
-        static struct { struct obs_bt_ev e; uint32_t n; } v[40]; uint32_t nv = 0;
+        static struct { struct obs_bt_ev e; uint32_t n; uint8_t hay_m; struct obs_bmeta m; } v[40]; uint32_t nv = 0;
         bt_obs_pon(nombres ? 2 : 1); bt_obs_mantiene();
         uint64_t t0 = timer_get_uptime_ms(); struct obs_bt_ev e;
         while (timer_get_uptime_ms() - t0 < seg * 1000u) {
             while (bt_obs_lee(&e)) {
                 uint32_t k = 0; for (; k < nv; k++) { int ig = 1; for (int i = 0; i < 6; i++) if (v[k].e.addr[i] != e.addr[i]) ig = 0; if (ig) break; }
-                if (k == nv) { if (nv >= 40) continue; nv++; v[k].n = 0; }
+                if (k == nv) { if (nv >= 40 || e.con_meta) continue; nv++; v[k].n = 0; v[k].hay_m = 0; }
+                if (e.con_meta) { v[k].m = e.m; v[k].hay_m = 1; continue; }   /* SOMA_1068_OBS_METADATOS */
                 v[k].e = e; v[k].n++;
             }
             thread_sleep(50); bt_obs_mantiene();
@@ -822,6 +844,20 @@ int bt_cmd(const char *a, char *o, uint32_t cap)
             put(o, cap, &p, "  "); for (int i = 0; i < 6; i++) { hex2(o, cap, &p, v[k].e.addr[i]); if (i < 5) put(o, cap, &p, ":"); }
             put(o, cap, &p, v[k].e.aleatoria ? " aleatoria " : " fija      "); putn(o, cap, &p, v[k].e.rssi); put(o, cap, &p, " dBm  medidas "); putn(o, cap, &p, v[k].n);
             put(o, cap, &p, "  "); put(o, cap, &p, v[k].e.nombre[0] ? v[k].e.nombre : "(sin nombre)"); if (v[k].e.marcas & BT_OB_BALIZA) put(o, cap, &p, " [baliza]"); put(o, cap, &p, "\n");
+            if (v[k].hay_m) {                                           /* SOMA_1068_OBS_METADATOS: lo que dice de si mismo */
+                const struct obs_bmeta *m = &v[k].m; char t[120]; int algo = 0;
+                put(o, cap, &p, "      ");
+                if (m->cat) { put(o, cap, &p, obs_cat_nombre(m->cat)); algo = 1; }
+                if (obs_bmeta_sensores(m, t, sizeof t)) { put(o, cap, &p, algo ? "; " : ""); put(o, cap, &p, t); algo = 1; }
+                obs_bmeta_servicios(m, t, sizeof t); if (t[0]) { put(o, cap, &p, algo ? "; " : ""); put(o, cap, &p, t); algo = 1; }
+                for (uint32_t j = 0; j < m->n_serv; j++) if (!obs_serv_nombre(m->serv[j])[0]) { put(o, cap, &p, algo ? "; servicio " : "servicio "); hex2(o, cap, &p, (uint8_t)(m->serv[j] >> 8)); hex2(o, cap, &p, (uint8_t)m->serv[j]); algo = 1; }
+                if (m->fastpair) { put(o, cap, &p, algo ? "; modelo Fast Pair " : "modelo Fast Pair "); hex2(o, cap, &p, (uint8_t)(m->fastpair >> 16)); hex2(o, cap, &p, (uint8_t)(m->fastpair >> 8)); hex2(o, cap, &p, (uint8_t)m->fastpair); algo = 1; }
+                if (m->baliza == OBS_B_URL) { put(o, cap, &p, algo ? "; " : ""); put(o, cap, &p, m->url); algo = 1; }
+                if (m->baliza == OBS_B_IBEACON) { put(o, cap, &p, algo ? "; iBeacon " : "iBeacon "); putn(o, cap, &p, m->ib_mayor); put(o, cap, &p, "/"); putn(o, cap, &p, m->ib_menor); algo = 1; }
+                if (m->banderas != 0xFF) { put(o, cap, &p, algo ? "; " : ""); put(o, cap, &p, m->banderas & 4 ? "solo LE" : "LE y clasico"); algo = 1; }
+                if (m->ritmo_ms) { put(o, cap, &p, algo ? "; cada " : "cada "); putn(o, cap, &p, m->ritmo_ms); put(o, cap, &p, " ms"); }
+                put(o, cap, &p, "\n");
+            }
         }
         return 1;
     } else if (empieza(a, "audio")) {                                 /* SOMA_608_BLUETOOTH_AUDIO */
