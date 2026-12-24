@@ -239,6 +239,10 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
+if not arg or arg[0] in "1092":                             # SOMA_1092_FIRME: la comprobacion de que hay una persona no se toca; no dar vueltas
+    r = subprocess.run([str(MOTOR), B + "navega_1092.html", "-q", "-t", "300", "-G", "x"], input="".join("ACCION: %s\n.\n" % x for x in ("CLIC 1", "CLIC 1", "CLIC 1", "CLIC 1", "CLIC 1")), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout; t = r.split("=== TURNO ")
+    di("comprobacion de que eres una persona" in t[1] and "No lo intentes tu" in t[1] and "No soy un robot" not in t[1] and "SELLO" not in t[1].replace("SELLO-FUERA", ""), "el marco de la comprobacion: se dice y no se ofrece lo de dentro", t[1][:1500])
+    di(r.count("=== HECHO") == 2 and r.count("=== VUELTAS") == 2 and "doy vueltas" in r, "a la tercera no se hace y a la quinta se pregunta", r[-800:])
 if not arg or arg[0] in "1091":                             # SOMA_1091_MENUS: menus que se abren al pasar el raton, filas que se deslizan y lo que solo escucha el clic
     r = motor("navega_1091.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {l[6]: l for l in F if len(l) == 11}
     di(E["Mujer"][9] == E["Hombre"][9] == "#menu" and E["Hombre"][0] == "a" and "Zapatos" not in E and "Normal" in E and E["Normal"][9] == "", "los menus, por CSS y por JavaScript", r)

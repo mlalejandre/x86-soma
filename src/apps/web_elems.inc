@@ -313,6 +313,12 @@ static void el_opciones(struct wb *o, const struct wnode *sel)
         for (uint32_t i = l0; i < o->len; i++) if (o->p[i] == '|') o->p[i] = '/';
     }
 }
+/* SOMA_1092_FIRME: el marco de una comprobacion de que hay una persona. Lo de dentro no se ofrece: eso no lo contesta SOMA. El de reCAPTCHA que solo es un sello no cuenta */
+static int el_marco_persona(const struct wnode *n)
+{
+    static const char *const P[] = { "recaptcha", "hcaptcha", "challenges.cloudflare", "captcha-delivery", "arkoselabs", "funcaptcha", "geetest", 0 }; const char *s = wd_attr(n, "src");
+    return el_tiene(s, P) && !wu_findi(s, "size=invisible");
+}
 static int el_marco_galletas(const struct wnode *n) { const char *t = wd_attr(n, "title"), *s = wd_attr(n, "src"); static const char *const G[] = { "cookie", "consent", "privacy-mgmt", "sp_message", 0 }; return el_tiene(t, G) || el_tiene(s, G); }   /* el aviso va en un marco de otro sitio */
 static void el_etiquetas(struct el_ctx *c, struct wpage *p) { int g = 0; c->neti = 0; for (struct wnode *n = p->doc->root; n && g < 60000 && c->neti < 96; n = wd_walk_next(n, 0), g++) if (n->type == WN_ELEM && n->tag == WT_LABEL && wd_attr(n, "for")) c->eti[c->neti++] = n; }
 static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x, int c0y, int c1x, int c1y, int prof, int gal)
@@ -346,9 +352,10 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         if (!zona || x1 - x0 < 2 || y1 - y0 < 2) continue;
         if (oye && (x1 - x0) / 8 * ((y1 - y0) / 8) > p->vw / 8 * (p->vh / 8) / 3) continue;   /* media pagina que escucha no es un boton */
         if (marco) {
-            struct wpage *h = marco_de(n); if (!h || !h->lay || h->lay_busy) continue;
+            struct wpage *h = marco_de(n); if (!el_marco_persona(n) && (!h || !h->lay || h->lay_busy)) continue;
             int fx = k.x + ox + k.bl + k.pl, fy = k.y + oy + k.bt + k.pt, fw = k.w - k.bl - k.br - k.pl - k.pr, fh = k.h - k.bt - k.bb - k.pt - k.pb;
             int a0 = fx > c0x ? fx : c0x, b0 = fy > c0y ? fy : c0y, a1 = fx + fw < c1x ? fx + fw : c1x, b1 = fy + fh < c1y ? fy + fh : c1y;
+            if (el_marco_persona(n)) { if (a1 - a0 > 40 && b1 - b0 > 20 && c->ntm < 4) { c->ntm++; wb_add(c->o, "x\tcomprobacion de que eres una persona\n"); } continue; }
             if (a1 - a0 > 40 && b1 - b0 > 20 && c->ntm < 4) {              /* SOMA_1090_NAVEGA: lo que contesta un widget se lee en su marco */
                 struct wb t = { 0, 0, 0, 0 }; (void)wl_texto_tramo(h->lay, &t, 1200, h->sy, h->sy + fh * 2);
                 if (t.len) { c->ntm++; wb_add(c->o, "x\t"); { uint32_t p0 = c->o->len; el_pon(c->o, p0, t.p, t.len, 1200); } wb_addc(c->o, '\n'); }

@@ -28,7 +28,8 @@ struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOM
     struct na_elem e[NA_ELEM_MAX]; };
 #define NA_PEST_MAX 12                                            /* con mas pestanas abiertas, el modelo no abre otra */
 
-enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA, NA_PASA, NA_DERECHA, NA_IZQUIERDA };   /* SOMA_1091_MENUS: pasar el raton por encima; lo que queda a los lados */
+enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA, NA_PASA, NA_DERECHA, NA_IZQUIERDA, NA_BUSCA };   /* BUSCA (SOMA_1092): al leerla se convierte en IR al buscador */
+        /* SOMA_1091_MENUS: pasar el raton por encima; lo que queda a los lados */
 #define NA_ULTIMA NA_IZQUIERDA   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
 enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
 struct na_accion { int que; int elem; int tecla; int opcion; char texto[512]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
@@ -55,6 +56,10 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
                      const char *texto, const char *historia, int paso, int pasos_max, const char *aviso, const char *pestanas, const char *apuntes, const char *hoy);   /* SOMA_1090_NAVEGA: lo que ha ido apuntando; la fecha de hoy */
 uint32_t na_huella(const struct na_vista *v, const char *url, const char *texto);   /* SOMA_1090_NAVEGA: cambia si cambia algo de lo que se ve */
 int  na_fecha(const char *t, const char *formato, char *o, uint32_t cap);   /* "10/2/2027", "10 de febrero de 2027" o "2027-02-10" -> lo que pide #date, #time... */
+int  na_muro(const struct na_vista *v, const char *titulo, const char *texto);   /* SOMA_1092_FIRME: 1 = pide demostrar que hay una persona, 2 = no deja pasar */
+#define NA_VUELTAS 32
+struct na_vueltas { uint32_t h[NA_VUELTAS]; int i; };                /* las ultimas acciones, con lo que se veia */
+int  na_vuelta(struct na_vueltas *w, uint32_t antes, const char *des);   /* cuantas veces se ha hecho ya lo mismo viendo lo mismo */
 int  na_mismo_texto(const char *a, const char *b);                  /* sin mayusculas, tildes ni blancos de los lados */
 void na_historia_mas(char *h, uint32_t cap, const char *a, const char *b);   /* al final del ultimo renglon */
 void na_hoy(char *o, uint32_t cap, int a, int m, int d);
