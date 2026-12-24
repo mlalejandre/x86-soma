@@ -87,8 +87,10 @@ static int el_rol(const struct wnode *n)
     if (wu_strieq(r, "link")) return 'a';
     if (wu_strieq(r, "checkbox") || wu_strieq(r, "switch") || wu_strieq(r, "menuitemcheckbox")) return 'k';
     if (wu_strieq(r, "radio") || wu_strieq(r, "menuitemradio")) return 'r';
+    if (wu_strieq(r, "slider") || wu_strieq(r, "spinbutton")) return 'o';   /* SOMA_1096_CONTROLES */
     if (wu_strieq(r, "gridcell")) return 'g';                                /* SOMA_1090_NAVEGA: un dia del calendario (el_tipo mira si se pulsa) */
-    if (wu_strieq(r, "textbox") || wu_strieq(r, "searchbox") || wu_strieq(r, "combobox")) return 't';
+    if (wu_strieq(r, "textbox") || wu_strieq(r, "searchbox")) return 't';
+    if (wu_strieq(r, "combobox") || wu_strieq(r, "listbox")) return wu_strieq(r, "combobox") ? 'b' : 0;   /* SOMA_1096_CONTROLES: ahi no se escribe (el <input role=combobox> es un campo por su etiqueta): se pulsa y sale la lista */
     return 0;
 }
 /* que es este nodo para quien maneja la pagina; 0 = nada que se pulse por si mismo */
@@ -294,7 +296,12 @@ static void el_donde(struct wb *o, const struct wnode *n)
 /* como se rellena un campo que no es de texto corriente */
 static void el_formato(struct wb *o, const struct wnode *n)
 {
-    if (n->tag != WT_INPUT) return;
+    if (n->tag != WT_INPUT) {                                              /* SOMA_1096_CONTROLES: un deslizador o un contador hecho a mano: se mueve con las flechas y dice por donde va */
+        const char *r = wd_attr(n, "role"), *q; if (!r || !(wu_strieq(r, "slider") || wu_strieq(r, "spinbutton")) || !(q = wd_attr(n, "aria-valuenow")) || !*q) return;
+        static const char *const K[] = { "aria-valuemin", "aria-valuemax" }; wb_add(o, "#aria");
+        for (int i = 0; i < 2; i++) { q = wd_attr(n, K[i]); wb_addc(o, ' '); uint32_t p0 = o->len; if (q && *q && wu_strlen(q) < 12) el_pon(o, p0, q, wu_strlen(q), 11); else wb_add(o, i ? "999999" : "0"); }
+        return;
+    }
     int f = wl_tipo_fecha(n); const char *t = wd_attr(n, "type"), *v;
     if (f) { wb_addc(o, '#'); wb_add(o, f == 1 ? "date" : f == 2 ? "time" : f == 3 ? "datetime-local" : f == 4 ? "month" : "week"); return; }
     if (!t || !wu_strieq(t, "range")) return;
@@ -385,12 +392,14 @@ static void el_pagina(struct el_ctx *c, struct wpage *p, int ox, int oy, int c0x
         if ((tipo == 'b' || tipo == 'e' || tipo == 'a' || tipo == 'o') && (gal || el_en_galletas(n))) fl |= EL_F_GALLETAS;
         const char *val = (tipo == 't' || tipo == 'm' || tipo == 's' || tipo == 'c') && (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) ? wl_ctl_text(n) : 0;
         if (tipo == 'o' && n->tag == WT_INPUT) val = n->value ? n->value : wd_attr(n, "value");   /* SOMA_1090_NAVEGA: un deslizador */
+        if (tipo == 'o' && n->tag != WT_INPUT) val = wd_attr(n, "aria-valuenow");   /* SOMA_1096_CONTROLES */
+        { const char *ex = wd_attr(n, "aria-expanded"); if (ex && wu_strieq(ex, "true")) fl |= EL_F_ABIERTO; else if (ex && wu_strieq(ex, "false")) fl |= EL_F_CERRADO; }
         if (tipo == 'c') { if (val && *val) fl |= EL_F_LLENO; val = 0; }                 /* una contrasena no sale de aqui */
         struct wb *o = c->o; uint32_t l0;
         wb_addc(o, (char)tipo); wb_addc(o, '\t'); wb_addint(o, fl); wb_addc(o, '\t'); wb_addint(o, px[cual]); wb_addc(o, '\t'); wb_addint(o, py[cual]); wb_addc(o, '\t');
         wb_addint(o, x1 - x0); wb_addc(o, '\t'); wb_addint(o, y1 - y0); wb_addc(o, '\t');
         el_nombre(c, o, n, tipo); wb_addc(o, '\t');
-        l0 = o->len; if (val) el_pon(o, l0, val, wu_strlen(val), 80); el_recorta(o, l0); wb_addc(o, '\t');
+        l0 = o->len; if (val) el_pon(o, l0, val, wu_strlen(val), 80); else if (tipo == 'm' && n->tag != WT_TEXTAREA) el_texto(o, l0, n, 80); el_recorta(o, l0); wb_addc(o, '\t');
         l0 = o->len; if (tipo == 'a') { const char *h = wd_attr(n, "href"); if (h) el_pon(o, l0, h, wu_strlen(h), 200); } el_recorta(o, l0); wb_addc(o, '\t');
         if (n->tag == WT_SELECT) el_opciones(o, n); else if (menu) wb_add(o, "#menu"); else el_formato(o, n);
         wb_addc(o, '\t'); if (tipo != 'c') el_donde(o, n);                     /* SOMA_1090_NAVEGA */

@@ -8,7 +8,7 @@
  * sube s_ag_toca y el agente se para hasta que le digan que siga. El raton del sistema no lo mueve nadie mas que ella. */
 void clip_aviso_urgente(const char *msg, uint32_t ms);
 enum { AG_NO = 0, AG_PIENSA, AG_HACE, AG_PERMISO, AG_PAUSA, AG_PREGUNTA, AG_PERSONA };
-enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN, AGO_PASA, AGO_LADO };
+enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN, AGO_PASA, AGO_LADO, AGO_LEE };
 #define AG_PASOS 60
 #define AG_LISTA (48 * 1024)
 #define AG_TEXTO (12 * 1024)
@@ -179,6 +179,7 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
         (void)wp_rueda(p, x + g->v.sx, y + g->v.sy, n, 0, 0); return 1;
     case AGO_RUEDA_EN: s152_tgt = -1; (void)wl_inner_scroll(p->lay, x + g->v.sx, y + g->v.sy, n); r3_sync(p); return 1;   /* SOMA_1090_NAVEGA */
     case AGO_PESTANA: if (n < 1 || n > s_ntabs) return 0; if (n - 1 != s_cur) { s_job_busy = 1; tab_save(); tab_load(n - 1); s_job_busy = 0; s_pu_x = -1; } return 1;
+    case AGO_LEE: return ag_mira(p, &g->w, g->lista);
     case AGO_CAMPO: return ag_mira(p, &g->w, g->lista) && na_foco_bien(&g->w);
     default: (void)y; return 0;
     }
@@ -253,7 +254,13 @@ static void am_nueva(void *u, const char *s) { struct ag *g = (struct ag *)u; if
 static void am_pestana(void *u, int n) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_PESTANA, 0, 0, n, 0)) g->fallo = 1; }
 static void am_espera(void *u, int ms) { (void)u; thread_sleep((uint32_t)ms); }
 static int am_campo(void *u) { struct ag *g = (struct ag *)u; return ag_sigue(g) && ag_op(g, AGO_CAMPO, 0, 0, 0, 0); }
-static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pasa, am_lado, am_pestana, am_campo };
+static int am_lee(void *u, char *o, uint32_t cap)                  /* SOMA_1096_CONTROLES */
+{
+    struct ag *g = (struct ag *)u; o[0] = 0; if (!ag_sigue(g) || !ag_op(g, AGO_LEE, 0, 0, 0, 0)) return 0;
+    for (int i = 0; i < g->w.n; i++) if (g->w.e[i].fl & NA_F_FOCO) { wu_copy(o, g->w.e[i].valor, cap); return o[0] != 0; }
+    return 0;
+}
+static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pasa, am_lado, am_pestana, am_lee, am_campo };
 
 static void ag_h(struct ag *g, int paso, const char *a, const char *b, const char *c)   /* un renglon de la historia que lee el modelo */
 {
@@ -357,7 +364,7 @@ static int ag_navega(struct ag *g)
         int bien = na_haz(&g->a, &g->v, &m);
         if (g->fallo == 3) return 0;
         if (g->fallo == 4) { ag_h(g, paso, g->des, " -> a medias: la persona ha tocado la pagina", 0); continue; }
-        ag_h(g, paso, g->des, g->fallo == 6 ? " -> no se pudo: esa opcion no esta en la lista" : g->fallo == 5 ? " -> no se pudo: hay demasiadas pestanas abiertas" : g->fallo == 1 ? " -> no se pudo: ya no estaba en la pagina" : g->fallo == 2 ? " -> no se hizo: la pagina cambio mientras tanto; mira otra vez" : !bien ? " -> no se pudo escribir: el foco no quedo en ese campo" : " -> hecho", 0);
+        ag_h(g, paso, g->des, g->fallo == 6 ? " -> no se pudo: esa opcion no esta en la lista" : g->fallo == 5 ? " -> no se pudo: hay demasiadas pestanas abiertas" : g->fallo == 1 ? " -> no se pudo: ya no estaba en la pagina" : g->fallo == 2 ? " -> no se hizo: la pagina cambio mientras tanto; mira otra vez" : !bien ? " -> no se pudo poner: el foco o el valor no quedaron donde debian" : " -> hecho", 0);
         if (bien && !g->fallo && g->a.que != NA_ESPERA) { static char l[720]; wu_copy(l, "\302\267 ", sizeof l); wu_copy(l + 3, dice, sizeof l - 3); ag_anota(g, l); }
     }
     ag_anota(g, "He dado 60 pasos y lo dejo aqu\303\255 para no seguir a ciegas. Dime c\303\263mo continuar."); return -1;

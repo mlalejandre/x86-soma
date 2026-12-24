@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1096_CONTROLES -->
+### El navegador autónomo mueve deslizadores y contadores propios de cada web (1096)
+
+- Mueve los deslizadores de precio y los contadores que cada web hace a su manera, y sabe si un menú está abierto.
+
 <!-- SOMA_1095_RESPUESTA -->
 ### La respuesta del navegador autónomo se lee bien (1095)
 

@@ -525,10 +525,16 @@ static void ag_rueda_en(void *u, int x, int y, int dy) { (void)u; (void)wp_rueda
 static void ag_pestana(void *u, int n) { (void)u; if (n >= 1 && n <= g_npest) P = g_pest[n - 1]; }
 static void ag_espera(void *u, int ms) { (void)u; corre((uint64_t)ms); }
 static int ag_campo(void *u) { (void)u; static struct na_vista v; static char t[48 * 1024]; (void)wp_elementos(P, t, sizeof t); na_lee_vista(t, (uint32_t)strlen(t), &v); return na_foco_bien(&v); }
+static int ag_lee_valor(void *u, char *o, uint32_t cap)
+{
+    (void)u; static struct na_vista v; static char t[48 * 1024]; o[0] = 0; (void)wp_elementos(P, t, sizeof t); na_lee_vista(t, (uint32_t)strlen(t), &v);
+    for (int i = 0; i < v.n; i++) if (v.e[i].fl & NA_F_FOCO) { snprintf(o, cap, "%s", v.e[i].valor); return o[0] != 0; }
+    return 0;
+}
 static int agente(const char *encargo, int w, int h)
 {
     static struct na_vista V, V2; static char el[48 * 1024], tx[8 * 1024], pet[64 * 1024], resp[8 * 1024], hist[6000], lin[1400], err[200], mot[300], des[700], aviso[400];
-    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pasa, ag_lado, ag_pestana, ag_campo };
+    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pasa, ag_lado, ag_pestana, ag_lee_valor, ag_campo };
     const char *md = getenv("BANCO_AGENTE_MODO"), *fo = getenv("BANCO_AGENTE_FOTOS"); int modo = md && !strcmp(md, "asistido") ? NA_ASISTIDO : NA_AUTONOMO, max = 40, fallos = 0;
     hist[0] = 0; aviso[0] = 0; g_pest[0] = P; g_npest = 1; g_pest_w = w; g_pest_h = h; static char pest[2400], apu[1600]; char hoy[40]; uint32_t hu = 0; int toca = 0; { const char *f = getenv("BANCO_HOY"); int a = 0, m = 0, d = 0; time_t t = time(0); struct tm *q = localtime(&t); a = q->tm_year + 1900; m = q->tm_mon + 1; d = q->tm_mday; if (f) sscanf(f, "%d-%d-%d", &a, &m, &d); na_hoy(hoy, sizeof hoy, a, m, d); }
     for (int paso = 1; paso <= max; paso++) {

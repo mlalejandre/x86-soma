@@ -110,10 +110,13 @@ static void m_la(void *u, int x, int y, int d) { (void)u; char t[40]; snprintf(t
 static void m_el(void *u, int x, int y, int i, const char *s) { if (i < 0) { d_p("o:"); d_p(s); } (void)u; char t[40]; snprintf(t, sizeof t, "e%d,%d,%d ", x, y, i); d_p(t); }
 static void m_nu(void *u, const char *s) { (void)u; d_p("nueva:"); d_p(s); }
 static void m_pe(void *u, int n) { (void)u; char t[40]; snprintf(t, sizeof t, "p%d ", n); d_p(t); }
+static int g_val, g_paso = 10, g_inv, g_vert;                               /* SOMA_1096_CONTROLES: un deslizador de mentira */
+static int m_lee(void *u, char *o, uint32_t cap) { (void)u; snprintf(o, cap, "%d", g_val); return g_paso != 0; }
+static void m_flecha(void *u, int k, const char *s, int m) { (void)u; (void)s; (void)m; int d = g_vert ? (k == 16) - (k == 14) : (k == 6) - (k == 2); if (g_inv) d = -d; g_val += d * g_paso; if (g_val < 0) g_val = 0; if (g_val > 500) g_val = 500; }
 static int m_ca(void *u) { (void)u; return g_campo; }
 static void prueba_hacer(void)
 {
-    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_ca };
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_lee, m_ca };
     vista("t\t0\t10\t20\t50\t20\tQ\t\t\t\n"); struct na_accion a = { NA_ESCRIBE, 1, 0, -1, "a\303\261", "" };
     CK(na_haz(&a, &V, &m) && !strcmp(g_d, "m10,20 c10,20 n150 todo k97a k256\303\261 "), "escribir: %s", g_d);
     g_d[0] = 0; g_campo = 0; CK(!na_haz(&a, &V, &m) && !strchr(g_d, 'k'), "si el foco se va, ni una letra: %s", g_d);
@@ -135,7 +138,7 @@ static void prueba_peticion(void)
 static void prueba_navega(void)
 {
     struct na_accion a; char e[200], o[60]; static char p[20000];
-    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_ca };
+    const struct na_manos m = { 0, m_xy, m_clic, m_tec, m_todo, m_n, m_ir, m_at, m_el, m_n, m_nu, m_nd, m_re, m_ps, m_la, m_pe, m_lee, m_ca };
     static const struct { const char *t, *f, *r; } F[] = { { "10/2/2027", "#date", "2027-02-10" }, { "2027-02-10", "#date", "2027-02-10" }, { "10 de febrero de 2027", "#date", "2027-02-10" }, { "10-02-2027 9:05", "#datetime-local", "2027-02-10T09:05" },
         { "14:30", "#time", "14:30" }, { "2/2027", "#month", "2027-02" }, { "febrero 2027", "#month", "2027-02" }, { "2027-W06", "#week", "2027-W06" }, { "29/2/2028", "#date", "2028-02-29" },
         { "29/2/2027", "#date", 0 }, { "10/2/27", "#date", 0 }, { "10 de febrero", "#date", 0 }, { "32/1/2027", "#date", 0 }, { "2027-13-01", "#date", 0 }, { "25:00", "#time", 0 }, { "ma\303\261ana", "#date", 0 }, { "", "#date", 0 }, { "99999999999", "#date", 0 }, { "10:", "#time", 0 } };
@@ -192,6 +195,12 @@ static void prueba_navega(void)
           { "Cuesta 19,90 \342\202\254", 1 }, { "20,90 \342\202\254 y 33 euros y 1.000 \342\202\254", 2 }, { "99999999999999 \342\202\254", 0 } };
       for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) { char o2[200]; int k = na_sin_ver(&w, R[i].t, o2, sizeof o2); CK(k == R[i].n, "%s: %d (%s)", R[i].t, k, o2); }
       { char o2[200]; na_sin_ver(&w, "vale 33 euros", o2, sizeof o2); CK(!strcmp(o2, "33 euros"), "cual: %s", o2); } for (int i = 1; i < 900; i++) { char b[20]; snprintf(b, sizeof b, "%d EUR", i * 7); na_ve(&w, b); } CK(w.n == NA_VISTOS && w.lleno && !na_sin_ver(&w, "5 EUR", 0, 0), "con demasiados, no se acusa"); }
+    /* SOMA_1096_CONTROLES */
+    g_campo = 1; vista("o\t0\t10\t20\t50\t20\tPrecio\t500\t\t#aria 0 500\t\nb\t131072\t10\t50\t50\t20\tMenu\t\t\t\t\nb\t65536\t10\t80\t50\t20\tIdioma\t\t\t\t\n");
+    na_peticion(p, sizeof p, "x", 2, "u", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(strstr(p, "deslizador \"Precio\" = \"500\" (minimo y maximo: 0 500)") && strstr(p, "\"Menu\" [cerrado") && strstr(p, "\"Idioma\" [abierto]"), "se dice: %s", strstr(p, "[1]"));
+    { struct na_manos q = m; q.tecla = m_flecha; static const struct { int v0, paso, inv, vert, pide, queda, bien; } R[] = { { 500, 10, 0, 0, 200, 200, 1 }, { 0, 10, 0, 0, 200, 200, 1 }, { 500, 10, 1, 0, 200, 200, 1 }, { 1, 1, 0, 1, 4, 4, 1 }, { 0, 25, 0, 0, 110, 100, 1 }, { 200, 10, 0, 0, 200, 200, 1 }, { 0, 500, 0, 0, 500, 500, 1 }, { 500, 7, 1, 1, 0, 0, 1 } };
+      for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) { char c[60]; g_val = R[i].v0; g_paso = R[i].paso; g_inv = R[i].inv; g_vert = R[i].vert; snprintf(c, sizeof c, "ACCION: ESCRIBE 1 %d", R[i].pide); int l = na_lee_accion(c, &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e), r = na_haz(&a, &V, &q); CK(l && r == R[i].bien && g_val >= R[i].queda - R[i].paso / 2 && g_val <= R[i].queda + R[i].paso / 2, "deslizador %u: %d, queda %d", i, r, g_val); }
+      g_paso = 0; CK(!na_haz(&a, &V, &q), "si no dice por donde va, no se da por hecho"); g_paso = 10; }
     /* SOMA_1095_RESPUESTA */
     CK(na_lee_accion("ACCION: FIN Tres ofertas:\n- Uno: 20,90\n\n\n- Dos: 21,98\r\n<<<x>>>\n", &a, e, sizeof e) && !strcmp(a.texto, "Tres ofertas:\n- Uno: 20,90\n\n- Dos: 21,98\n<<x>>"), "con sus renglones: %s", a.texto);
     { char *l = malloc(9000); strcpy(l, "ACCION: FIN "); for (int i = 12; i < 8990; i += 2) memcpy(l + i, i % 200 == 0 ? "\nx" : "\303\261", 2); l[8990] = 0; CK(na_lee_accion(l, &a, e, sizeof e), "larga"); uint32_t n = (uint32_t)strlen(a.texto); CK(n > 2300 && n < sizeof a.texto && ((unsigned char)a.texto[n - 1] == 0xB1 || a.texto[n - 1] == 'x' || a.texto[n - 1] == '\n'), "larga, sin partir una letra: %u %02x", n, (unsigned char)a.texto[n - 1]); free(l); }

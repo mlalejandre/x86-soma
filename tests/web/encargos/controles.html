@@ -1,0 +1,20 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>Controles</title><style>body{font:15px Arial;margin:0}header{position:sticky;top:0;background:#223;color:#fff;padding:12px;z-index:5}main{padding:12px}.pista{position:relative;width:300px;height:6px;background:#ccc;margin:20px}.pomo{position:absolute;top:-7px;width:20px;height:20px;border-radius:10px;background:#07c}.v{height:240px;overflow-y:auto;border:1px solid;width:420px;position:relative}.f{position:absolute;height:40px;width:100%}</style>
+<header>Portal <button id=m aria-expanded=false aria-haspopup=true>Menú</button></header><main><div id=mm hidden><a href="#ayuda">Ayuda</a></div>
+<div class=pista><div class=pomo id=po tabindex=0 role=slider aria-label="Precio máximo" aria-valuemin=0 aria-valuemax=500 aria-valuenow=500 aria-valuetext="500 €"></div></div>
+<div>Noches <span role=spinbutton tabindex=0 id=sp aria-label=Noches aria-valuemin=1 aria-valuemax=30 aria-valuenow=1 style="border:1px solid;padding:4px 20px">1</span></div>
+<p><span id=le>Idioma</span> <div id=co role=combobox tabindex=0 aria-labelledby="le cv" aria-expanded=false style="border:1px solid;width:200px;padding:6px"><span id=cv>Español</span></div><div id=li role=listbox></div></p>
+<mi-boton></mi-boton> <mi-campo></mi-campo>
+<div id=ed contenteditable=true role=textbox aria-label="Escribe tu reseña" style="border:1px solid;min-height:40px;width:400px;margin:8px 0"></div>
+<div class=v id=v><div id=vh style="height:8000px;position:relative"></div></div>
+<button id=di>Abrir condiciones</button><dialog id=dg><h2>Condiciones</h2><div style="height:120px;overflow-y:auto"><div style="height:600px">Texto largo</div></div><button id=dc>Entendido</button></dialog>
+<details name=x><summary>Envíos</summary>Tardan 3 días</details><p id=r></p><div id=mas></div><button id=vm>Cargar más</button></main>
+<script>
+function s(v){v=Math.max(0,Math.min(500,v));po.setAttribute('aria-valuenow',v);po.setAttribute('aria-valuetext',v+' €');po.style.left=v/500*280+'px';r.textContent='Hasta '+v+' €'}po.style.left='280px';
+po.addEventListener('keydown',function(e){var v=+po.getAttribute('aria-valuenow'),d={ArrowLeft:-10,ArrowDown:-10,ArrowRight:10,ArrowUp:10}[e.key];if(e.key=='Home')s(0);else if(e.key=='End')s(500);else if(d)s(v+d);else return;e.preventDefault()});
+sp.addEventListener('keydown',function(e){var v=+sp.textContent;if(e.key=='ArrowUp')v++;if(e.key=='ArrowDown')v--;sp.textContent=Math.max(1,v);sp.setAttribute('aria-valuenow',sp.textContent)});
+co.onclick=function(){co.setAttribute('aria-expanded','true');li.innerHTML=['Español','Inglés','Francés'].map(function(x){return '<div role=option tabindex=-1>'+x+'</div>'}).join('');[].forEach.call(li.children,function(o){o.onclick=function(){cv.textContent=o.textContent;li.innerHTML='';co.setAttribute('aria-expanded','false')}})};
+customElements.define('mi-boton',class extends HTMLElement{connectedCallback(){var a=this.attachShadow({mode:'closed'});a.innerHTML='<style>button{padding:6px}</style><button>Comparar</button>';a.querySelector('button').onclick=function(){r.textContent='COMPARADO'}}});
+customElements.define('mi-campo',class extends HTMLElement{connectedCallback(){var a=this.attachShadow({mode:'open'});a.innerHTML='<label>Cupón <input></label><button>Aplicar</button>';a.querySelector('button').onclick=function(){r.textContent='CUPON '+a.querySelector('input').value}}});
+function pv(){var a=Math.floor(v.scrollTop/40);vh.innerHTML='';for(var i=a;i<a+8&&i<200;i++){var d=document.createElement('div');d.className='f';d.style.top=i*40+'px';d.innerHTML='Hotel '+i+' <button>Elegir</button>';(function(i){d.querySelector('button').onclick=function(){r.textContent='HOTEL '+i}})(i);vh.append(d)}}pv();v.addEventListener('scroll',pv);
+m.onclick=function(){mm.hidden=!mm.hidden;m.setAttribute('aria-expanded',!mm.hidden)};di.onclick=function(){dg.showModal()};dc.onclick=function(){dg.close()};
+vm.onclick=function(){setTimeout(function(){for(var i=0;i<20;i++){var p=document.createElement('p');p.textContent='Resultado '+mas.children.length;mas.append(p)}},400)}</script>

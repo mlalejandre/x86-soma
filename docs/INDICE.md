@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-881 documentos.
+882 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1096 | [SOMA_1096_CONTROLES - deslizadores, contadores y desplegables hechos a mano](PARCHE_1096_CONTROLES.md) |
 | 1095 | [SOMA_1095_RESPUESTA - la respuesta del navegador autonomo, entera y con sus renglones](PARCHE_1095_RESPUESTA.md) |
 | 1094 | [SOMA_1094_ENCARGOS - encargos enteros como prueba, y form.nombre con varios radios](PARCHE_1094_ENCARGOS.md) |
 | 1093 | [SOMA_1093_VISTOS - los precios que dice el navegador autonomo tienen que haberse visto](PARCHE_1093_VISTOS.md) |

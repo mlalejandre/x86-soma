@@ -111,7 +111,7 @@ int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
             for (const char *q = "abetckrsmfo"; *q; q++) if (*q == t) vale = 1;
             if (vale && na_num(c[1], l[1], &fl) && na_num(c[2], l[2], &x) && na_num(c[3], l[3], &y) && na_num(c[4], l[4], &w) && na_num(c[5], l[5], &h)
                 && fl >= 0 && x >= 0 && y >= 0 && x < v->vw && y < v->vh && w > 0 && h > 0 && w <= 8192 && h <= 8192) {   /* el punto tiene que caer en lo que se ve */
-                e->tipo = t; e->fl = (uint16_t)(fl & 0xFFFF); e->x = x; e->y = y; e->w = w; e->h = h;
+                e->tipo = t; e->fl = (uint32_t)(fl & 0x3FFFF); e->x = x; e->y = y; e->w = w; e->h = h;
                 na_limpia(e->nombre, sizeof e->nombre, c[6], l[6]); na_limpia(e->valor, sizeof e->valor, c[7], l[7]);
                 na_limpia(e->destino, sizeof e->destino, c[8], l[8]); na_limpia(e->opciones, sizeof e->opciones, c[9], l[9]); if (nc > 10) na_limpia(e->donde, sizeof e->donde, c[10], l[10]); else e->donde[0] = 0;
                 if (t == 'c') e->valor[0] = 0;                               /* por si acaso: una contrasena no pasa de aqui */
@@ -358,7 +358,8 @@ static int na_rango(const char *f, const char *texto, int *pag, int *fle)
     r = (r - n * g + q[2] / 2) / q[2]; if (r > NA_RANGO_TECLAS) return 0;
     *pag = (int)n; *fle = (int)r; return 1;
 }
-static int na_deslizador(const struct na_elem *e) { return e->tipo == 'o' && na_empieza(e->opciones, "#range"); }
+static int na_a_mano(const struct na_elem *e) { return e->tipo == 'o' && na_empieza(e->opciones, "#aria"); }   /* SOMA_1096_CONTROLES */
+static int na_deslizador(const struct na_elem *e) { return e->tipo == 'o' && (na_empieza(e->opciones, "#range") || na_a_mano(e)); }
 static int na_opciones_cortadas(const struct na_elem *e) { uint32_t n = na_len(e->opciones); return n >= sizeof e->opciones - 6 || (n >= 3 && (unsigned char)e->opciones[n - 3] == 0xE2 && (unsigned char)e->opciones[n - 2] == 0x80 && (unsigned char)e->opciones[n - 1] == 0xA6); }
 int na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t cap)
 {
@@ -369,7 +370,7 @@ int na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t
         const struct na_elem *e = &v->e[a->elem - 1];
         if ((e->fl & NA_F_QUIETO) && a->que != NA_PASA) { na_copia(err, cap, "eso esta desactivado en la pagina: no se puede usar ahora"); return 0; }
         if (a->que == NA_NUEVA && (e->tipo != 'a' || !e->destino[0] || e->destino[0] == '#' || na_empieza(e->destino, "javascript:"))) { na_copia(err, cap, "eso no es un enlace a otra pagina: pulsalo con CLIC"); return 0; }
-        if (a->que == NA_ESCRIBE && na_deslizador(e)) { int p, f; if (!na_rango(e->opciones, a->texto, &p, &f)) { na_copia(err, cap, "es un deslizador: escribe solo un numero entre su minimo y su maximo"); return 0; } return 1; }
+        if (a->que == NA_ESCRIBE && na_deslizador(e)) { int p, f; int64_t q; if (na_a_mano(e) ? !na_mil(a->texto, &q) : !na_rango(e->opciones, a->texto, &p, &f)) { na_copia(err, cap, "es un deslizador: escribe solo un numero entre su minimo y su maximo"); return 0; } return 1; }
         if (a->que == NA_ESCRIBE && e->tipo == 't' && e->opciones[0] == '#' && a->texto[0]) {
             char iso[40]; if (!na_fecha(a->texto, e->opciones, iso, sizeof iso)) { na_copia(err, cap, na_empieza(e->opciones, "#time") ? "ese campo es una hora: escribela como HH:MM" : na_empieza(e->opciones, "#month") ? "ese campo es un mes: escribelo como AAAA-MM" : na_empieza(e->opciones, "#week") ? "ese campo es una semana: escribela como AAAA-Wnn" : na_empieza(e->opciones, "#datetime") ? "ese campo es fecha y hora: escribelo como AAAA-MM-DD HH:MM" : "ese campo es una fecha: escribela como AAAA-MM-DD, con el ano"); return 0; }
             na_copia(a->texto, sizeof a->texto, iso);
@@ -724,11 +725,13 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
             if (e->destino[0]) { na_pon(o, cap, &p, " -> "); char d[84]; na_limpia(d, sizeof d, e->destino, na_len(e->destino)); na_pon(o, cap, &p, d); if (na_len(d) < na_len(e->destino)) na_pon(o, cap, &p, "\342\200\246"); }
             if (e->opciones[0] == '#') {                                   /* SOMA_1090_NAVEGA: como se rellena */
                 if (na_empieza(e->opciones, "#menu")) na_pon(o, cap, &p, " (PASA para abrirlo)");
-                else if (na_deslizador(e)) { na_pon(o, cap, &p, " (minimo, maximo y paso:"); na_pon(o, cap, &p, e->opciones + 6); na_ponc(o, cap, &p, ')'); }
+                else if (na_deslizador(e)) { na_pon(o, cap, &p, na_a_mano(e) ? " (minimo y maximo:" : " (minimo, maximo y paso:"); na_pon(o, cap, &p, e->opciones + (na_a_mano(e) ? 5 : 6)); na_ponc(o, cap, &p, ')'); }
                 else na_pon(o, cap, &p, na_empieza(e->opciones, "#time") ? " (hora: HH:MM)" : na_empieza(e->opciones, "#month") ? " (mes: AAAA-MM)" : na_empieza(e->opciones, "#week") ? " (semana: AAAA-Wnn)" : na_empieza(e->opciones, "#datetime") ? " (AAAA-MM-DD HH:MM)" : " (fecha: AAAA-MM-DD)");
             } else if (e->opciones[0]) { na_pon(o, cap, &p, " (opciones: "); na_pon(o, cap, &p, e->opciones); na_pon(o, cap, &p, na_opciones_cortadas(e) ? "; hay mas: puedes ELEGIR una que no salga aqui)" : ")"); }
             if (e->fl & NA_F_MARCADO) na_pon(o, cap, &p, " [marcada]");
             if (e->fl & NA_F_QUIETO) na_pon(o, cap, &p, " [desactivado]");
+            if (e->fl & NA_F_ABIERTO) na_pon(o, cap, &p, " [abierto]");
+            if (e->fl & NA_F_CERRADO) na_pon(o, cap, &p, " [cerrado: CLIC lo abre]");
             if (e->fl & NA_F_FOCO) na_pon(o, cap, &p, " [tiene el foco]");
             if (e->fl & NA_F_PIDE) na_pon(o, cap, &p, " [obligatorio]");
             na_ponc(o, cap, &p, '\n');
@@ -759,6 +762,30 @@ int na_foco_bien(const struct na_vista *v)
     for (int i = 0; v && i < v->n; i++) if (v->e[i].fl & NA_F_FOCO) { const struct na_elem *e = &v->e[i]; return (e->tipo == 't' || e->tipo == 'm' || na_deslizador(e)) && !(e->fl & NA_F_PAGO); }
     return 0;
 }
+/* SOMA_1096_CONTROLES: un deslizador hecho a mano: no se sabe su paso ni que tecla sube. Se da una, se mira y se cuentan las demas. 1 = ha quedado donde se pide
+ * o en el escalon mas cercano */
+static int na_mueve(const struct na_manos *m, const char *texto)
+{
+    static const int T[2][2] = { { 6, 2 }, { 16, 14 } };                    /* derecha e izquierda; arriba y abajo */
+    char t[40]; int64_t q, v0, v1; if (!na_mil(texto, &q) || !m->lee(m->ud, t, sizeof t) || !na_mil(t, &v0)) return 0;
+    if (v0 == q) return 1;
+    for (int k = 0; k < 2; k++) {
+        int sube = T[k][0], baja = T[k][1]; v1 = v0;
+        for (int i = 0; i < 2 && v1 == v0; i++) { m->tecla(m->ud, (q > v0) ^ i ? sube : baja, "", 0); m->espera(m->ud, 60); if (!m->lee(m->ud, t, sizeof t) || !na_mil(t, &v1)) return 0; if (v1 != v0 && ((v1 > v0) != (((q > v0) ^ i) != 0))) { int z = sube; sube = baja; baja = z; } }
+        if (v1 == v0) continue;
+        for (int vez = 0; vez < 4 && v1 != q; vez++) {
+            int64_t paso = v1 > v0 ? v1 - v0 : v0 - v1, falta = q > v1 ? q - v1 : v1 - q; if (vez == 0 && !paso) break;
+            static int64_t p1; if (!vez) p1 = paso;
+            int64_t n = (falta + p1 / 2) / p1; if (!n) break;
+            if (n > NA_RANGO_TECLAS) n = NA_RANGO_TECLAS;
+            v0 = v1; for (int64_t i = 0; i < n; i++) m->tecla(m->ud, q > v0 ? sube : baja, "", 0);
+            m->espera(m->ud, 60); if (!m->lee(m->ud, t, sizeof t) || !na_mil(t, &v1)) return 0;
+            if (v1 == v0) break;
+        }
+        { int64_t d = q > v1 ? q - v1 : v1 - q, s = v1 > v0 ? v1 - v0 : v0 - v1; return d == 0 || d <= s; }
+    }
+    return 0;
+}
 int na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_manos *m)
 {
     if (!a || !v || !m) return 0;
@@ -769,6 +796,7 @@ int na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_
         if (!e) break;
         m->mueve(m->ud, e->x, e->y); m->clic(m->ud, e->x, e->y); m->espera(m->ud, 150);
         if (!m->campo_bien(m->ud)) return 0;                               /* la pagina ha movido el foco: a una contrasena no se le escribe nunca */
+        if (na_a_mano(e)) return na_mueve(m, a->texto);                    /* SOMA_1096_CONTROLES */
         if (na_deslizador(e)) {                                            /* SOMA_1090_NAVEGA: al minimo y desde ahi, con el teclado, como una persona */
             int pg = 0, fl = 0; if (!na_rango(e->opciones, a->texto, &pg, &fl)) return 0;
             m->tecla(m->ud, 1, "", 0); while (pg-- > 0) m->tecla(m->ud, 28, "", 0);

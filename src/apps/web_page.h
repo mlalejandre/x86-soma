@@ -137,7 +137,7 @@ int  wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf);
 int  wp_texto(struct wpage *p, char *out, uint32_t max, int lectura);   /* SOMA_828_IA: el texto visible; lectura (829): solo el articulo */
 int  wp_texto_tramo(struct wpage *p, char *out, uint32_t max, int y0, int y1);   /* SOMA_1024_AGENTE: el texto entre dos alturas del documento */
 /* SOMA_1023_ELEMENTOS: lo que se puede pulsar o rellenar de lo que se ve (web_elems.inc dice el formato). Marcas de cada cosa: */
-enum { EL_F_MARCADO = 1, EL_F_QUIETO = 2, EL_F_CLAVE = 4, EL_F_PAGO = 8, EL_F_DATOS = 16, EL_F_BAJA = 32, EL_F_FOCO = 64, EL_F_MARCO = 128, EL_F_NUEVA = 256, EL_F_LLENO = 512, EL_F_PIDE = 1024, EL_F_GALLETAS = 2048 };   /* GALLETAS: esta en un aviso de cookies */
+enum { EL_F_MARCADO = 1, EL_F_QUIETO = 2, EL_F_CLAVE = 4, EL_F_PAGO = 8, EL_F_DATOS = 16, EL_F_BAJA = 32, EL_F_FOCO = 64, EL_F_MARCO = 128, EL_F_NUEVA = 256, EL_F_LLENO = 512, EL_F_PIDE = 1024, EL_F_GALLETAS = 2048, EL_F_ABIERTO = 1 << 16, EL_F_CERRADO = 1 << 17 };   /* GALLETAS: esta en un aviso de cookies */
 #define EL_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es (1..15; 0 = de ninguno o hay demasiados) */
 int  wp_elementos(struct wpage *p, char *out, uint32_t max);
 int  wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual);   /* SOMA_830_BUSCAR */

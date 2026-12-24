@@ -15,11 +15,11 @@
 enum { NA_MANUAL = 0, NA_ASISTIDO, NA_AUTONOMO };
 
 /* las marcas de cada cosa de la pagina: las mismas EL_F_* de web_page.h (el nucleo no se fia de bits que no conoce) */
-enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DATOS = 16, NA_F_BAJA = 32, NA_F_FOCO = 64, NA_F_MARCO = 128, NA_F_NUEVA = 256, NA_F_LLENO = 512, NA_F_PIDE = 1024, NA_F_GALLETAS = 2048 };
+enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DATOS = 16, NA_F_BAJA = 32, NA_F_FOCO = 64, NA_F_MARCO = 128, NA_F_NUEVA = 256, NA_F_LLENO = 512, NA_F_PIDE = 1024, NA_F_GALLETAS = 2048, NA_F_ABIERTO = 1 << 16, NA_F_CERRADO = 1 << 17 };   /* SOMA_1096_CONTROLES: lo que despliega algo (aria-expanded) */
 #define NA_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es; 0 = no se sabe */
 
 #define NA_ELEM_MAX 160
-struct na_elem { char tipo; uint16_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
+struct na_elem { char tipo; uint32_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
     char donde[96]; };                                             /* SOMA_1090_NAVEGA: de que ficha, fila o mes es (web_elems.inc) */
 struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
     int32_t ancho, ax, ay, apos, amax;                             /* SOMA_1091_MENUS: el ancho del documento; la caja que se desplaza a lo ancho */
@@ -91,6 +91,7 @@ struct na_manos {
     void (*pasa)(void *ud, int x, int y);                            /* SOMA_1091_MENUS: el puntero ahi, sin pulsar */
     void (*lado)(void *ud, int x, int y, int dx);                    /* SOMA_1091_MENUS: la caja que hay ahi, a los lados; x < 0: la pagina */
     void (*pestana)(void *ud, int n);                                /* pasar a la pestana n (desde 1) */
+    int  (*lee)(void *ud, char *o, uint32_t cap);                    /* SOMA_1096_CONTROLES: el valor de lo que tiene el foco; 0 = no se sabe */
     int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
 };
 int  na_foco_bien(const struct na_vista *v);                        /* lo que mira campo_bien, con la lista recien pedida */
