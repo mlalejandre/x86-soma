@@ -972,6 +972,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: memoria nueva a tramos grandes, WiFi que no tira tramas y repeticiones mas rapidas ([1108](docs/PARCHE_1108_RAFAGAS.md)). <!-- SOMA_1108_RAFAGAS -->
 - Estado del navegador y pasos siguientes; la prueba de arranque ya no corta antes de tiempo; propiedades de Unicode en las expresiones regulares ([1109](docs/PARCHE_1109_ESTADO.md)). <!-- SOMA_1109_ESTADO -->
 - WiFi: lo urgente sale antes que los acuses de lo que se baja, mas preguntas de nombres a la vez y un informe que cuenta lo que se recibe ([1110](docs/PARCHE_1110_COLA_WIFI.md)). <!-- SOMA_1110_COLA_WIFI -->
+- Lo que piden las paginas con JavaScript usa la cache, y ya no reciben respuestas vacias al volver a una web ([1111](docs/PARCHE_1111_FETCH_CACHE.md)). <!-- SOMA_1111_FETCH_CACHE -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

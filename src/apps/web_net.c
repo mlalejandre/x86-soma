@@ -700,7 +700,7 @@ void wn_cache_lee(const char *hdrs, uint32_t len, int status, struct wn_fresca *
         else if (ll >= 5 && wu_strnieq(l, "vary:", 5)) for (q = l + 5; (n = cab_token(&q, e, &w)) > 0; ) {
 #define ES(s) (n == (int)sizeof s - 1 && wu_strnieq(w, s, sizeof s - 1))
             if (ES("*") || ES("cookie") || ES("authorization") || ES("referer") || ES("range")) no_store = 1;
-            else if (ES("origin") || ES("accept") || (n > 4 && wu_strnieq(w, "sec-", 4))) f->varia = 1;
+            else if (!ES("accept-encoding") && !ES("user-agent") && !(n > 12 && wu_strnieq(w, "x-forwarded-", 12)) && !(n > 15 && wu_strnieq(w, "access-control-", 15))) f->varia = 1;      /* SOMA_1111: todas las demas las puede poner una pagina con fetch */
 #undef ES
         }
         l = e; while (l < he && (*l == '\r' || *l == '\n')) l++;

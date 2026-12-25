@@ -54,7 +54,7 @@ int main(void)
     CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nLast-Modified: Tue, 15 Dec 2015 10:00:00 GMT\r\nCache-Control: no-cache\r\nETag: \"a,b\"\r\n").secs == 0 && !f.no && !strcmp(f.etag, "\"a,b\""), "no-cache: se guarda para preguntar");
     CK(LEE("Pragma: no-cache\r\nDate: Fri, 25 Dec 2026 10:00:00 GMT\r\nExpires: Fri, 25 Dec 2027 10:00:00 GMT\r\n").secs == 0, "Pragma sin Cache-Control");
     CK(LEE("Cache-Control: max-age=60, stale-while-revalidate=30\r\nETag: W/\"x\"\r\n").mientras == 30 && f.secs == 60 && !strcmp(f.etag, "W/\"x\""), "stale-while-revalidate y ETag debil");
-    CK(LEE("Cache-Control: max-age=60\r\nVary: Origin, Accept-Encoding\r\n").varia == 1 && LEE("Cache-Control: max-age=60\r\nVary: x-lo-que-sea\r\n").varia == 0 && f.secs == 60, "de que depende");
+    CK(LEE("Cache-Control: max-age=60\r\nVary: Origin, Accept-Encoding\r\n").varia == 1 && LEE("Cache-Control: max-age=60\r\nVary: x-lo-que-sea\r\n").varia == 1 && LEE("Cache-Control: max-age=60\r\nVary: User-Agent, X-Forwarded-Proto\r\n").varia == 0 && f.secs == 60, "de que depende");
     CK(LEE("Cache-Control: no-store\r\nETag: \"x\"\r\n").no && !f.etag[0] && LEE("Cache-Control: max-age=60\r\nVary: *\r\n").no, "no-store y Vary: *: nada");
     CK(LEE("Cache-Control: private=\"set-cookie, x\", max-age=60\r\n").secs == 60, "comas entre comillas");
 
@@ -106,6 +106,14 @@ int main(void)
         CK(whc_busca("https://c.es/y", 1, 1, 0, &r, &w) == 1 && !strcmp(r.body, "para a"), "cada uno la suya (a)"); free(r.body);
         CK(whc_busca("https://c.es/y", 1, 2, 0, &r, &w) == 1 && !strcmp(r.body, "para b"), "cada uno la suya (b)"); free(r.body);
         CK(whc_busca("https://c.es/y", 1, 3, 0, &r, &w) == 0, "y otro, ninguna");
+        {   /* SOMA_1111: las cabeceras se guardan y se devuelven, y lo que hay aunque haya caducado */
+            struct wn_resp c = resp("con cabeceras", 0); char cb[] = "HTTP/1.1 200 OK\r\nx-uno: 1\r\n\r\n"; c.cab = cb; c.cab_n = sizeof cb - 1; struct wn_fresca q; memset(&q, 0, sizeof q); q.secs = 5; strcpy(q.etag, "\"c\""); uint32_t b0 = whc_bytes();
+            whc_pon("https://c.es/c", 1, 0, &c, &q); CK(whc_busca("https://c.es/c", 1, 0, 0, &r, &w) == 1 && r.cab_n == sizeof cb - 1 && !strcmp(r.cab, cb) && r.cab != cb, "las cabeceras"); free(r.body); free(r.cab);
+            CK(whc_como_sea("https://c.es/c", 1, 0, 0, 0, &w) == 1 && !strcmp(w.etag, "\"c\""), "con que preguntar aunque este fresca"); reloj += 9000;
+            CK(whc_como_sea("https://c.es/c", 1, 0, 0, &r, 0) == 1 && !strcmp(r.body, "con cabeceras"), "caducada, si se pide como sea"); free(r.body); free(r.cab);
+            CK(!whc_como_sea("https://c.es/c", 1, 0, 3, &r, 0) && !whc_como_sea("https://c.es/otra", 1, 0, 0, &r, 0) && !whc_como_sea(0, 1, 0, 0, &r, 0), "no esta o no cabe");
+            static char gr[20000]; memset(gr, 'a', sizeof gr); c.cab = gr; c.cab_n = sizeof gr; whc_pon("https://c.es/c", 1, 0, &c, &q); CK(whc_busca("https://c.es/c", 1, 0, 0, &r, &w) == 1 && !r.cab, "unas cabeceras enormes no se guardan"); free(r.body); CK(whc_bytes() > b0, "cuentan"); free(c.body);
+        }
         v.no = 1; whc_pon("https://c.es/n", 0, 0, &x, &v); CK(whc_busca("https://c.es/n", 0, 0, 0, &r, &w) == 0, "no-store no entra");
         free(x.body); free(y.body); free(z.body); whc_clear();
     }

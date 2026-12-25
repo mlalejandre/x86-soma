@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1111_FETCH_CACHE -->
+### Lo que piden las paginas con JavaScript usa la cache (1111)
+
+- **Corregido, desde el 1105**: la segunda vez que una pagina pedia unos datos con ETag recibia una respuesta 304 vacia en vez de los datos. Pasaba al volver a una web o recargarla.
+- `fetch` y `XMLHttpRequest` usan la cache tambien a otros servidores, con cabeceras y con credenciales, y la pagina ve las cabeceras de la respuesta guardada.
+- La opcion `cache` de `fetch` (`no-store`, `reload`, `no-cache`, `force-cache`, `only-if-cached`) hace lo que dice.
+
 <!-- SOMA_1110_COLA_WIFI -->
 ### La WiFi manda antes lo que corre prisa (1110)
 

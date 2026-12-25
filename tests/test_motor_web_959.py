@@ -101,12 +101,18 @@ class H(http.server.SimpleHTTPRequestHandler):
             i = int(q["i"]); w, h = 500 + 40 * i, 400; r = random.Random(i); f = b"".join(b"\0" + bytes([y * i // 2 & 255, y & 255, 90]) * (w // 2) + r.randbytes((w - w // 2) * 3) for y in range(h)); c = lambda n, d: len(d).to_bytes(4, "big") + n + d + zlib.crc32(n + d).to_bytes(4, "big")
             return self._r(200, b"\x89PNG\r\n\x1a\n" + c(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"\x08\x02\0\0\0") + c(b"IDAT", zlib.compress(f, 1)) + c(b"IEND", b""), Content_Type="image/png")
         if u.path == "/fotos1031": return self._r(200, b"<!doctype html><body style='margin:0'>" + b"".join(b"<img src='/png1031?i=%d' style='width:310px;float:left'>" % i for i in range(1, 9)), Content_Type="text/html")
+        if u.path == "/guarda":                                 # SOMA_1111_FETCH_CACHE: respuestas que se pueden guardar; el cuerpo dice cuantas veces se ha servido entero
+            k = q["k"]; n = V_1111.setdefault(k, [0, 0]); et = '"%s"' % k; cab = {"Content_Type": "application/json", "X_Uno": "uno", **({"Cache_Control": q["cc"]} if "cc" in q else {}), **({"ETag": et} if "et" in q else {}), **({"Vary": q["v"]} if "v" in q else {}), **co}
+            if q.get("cors") == "*": cab["Access-Control-Allow-Origin"] = "*"
+            if "et" in q and self.headers.get("If-None-Match") == et: n[1] += 1; return self._r(304, b"", **{c: v for c, v in cab.items() if c != "Content_Type"})
+            n[0] += 1; return self._r(200, json.dumps({"n": n[0], "ac": self.headers.get("Accept"), "o": o, "relleno": "x" * int(q.get("l", 0))}).encode(), **cab)
+        if u.path == "/guardaveces": return self._r(200, json.dumps(V_1111).encode(), Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/adjunto": return self._r(200, b"a;b\n1;2\n", Content_Type="text/csv", Content_Disposition=q["d"])   # SOMA_1012
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _todo
-VISTAS = []; CORTADAS = []; V_1030 = []
+VISTAS = []; CORTADAS = []; V_1030 = []; V_1111 = {}
 # lo que hay que pedir antes de que llegue la segunda mitad, y lo que no se debe pedir nunca
 PAG_1030 = [b"""<!doctype html><html><head><title>uno</title><!-- <script src="/p1030/comentario.js"></script> --><meta charset=utf-8>
 <base href="/p1030/"><link rel="stylesheet" href="a.css"><link rel='alternate stylesheet' href='alterna.css'><LINK REL=preload AS=script HREF=pre.js>
@@ -274,6 +280,11 @@ if not arg or arg[0] in "1107":                             # SOMA_1107_GRUPOS: 
     di(not peor, "mix-blend-mode mezcla con lo de su contexto de apilamiento y no con lo de detras: %d puntos" % len(MEZ_1107), str(peor[:4]))
     di(cerca(px(70, 275), (0, 255, 0)), "un SVG con medidas y sin viewBox se estira como una foto", str(px(70, 275)))
     di("<<20,20,20,20>>" in r, "un icono de una fuente de 300 unidades mide lo mismo despues de medir otra letra", r)
+if not arg or arg[0] in "1111":                             # SOMA_1111_FETCH_CACHE: lo que pide el JavaScript pasa por la cache: lo mismo que da Chrome, y pidiendo al servidor las mismas veces
+    r = motor("cache_1111.html", "-q", "-t", "15000", "-f", "document.title!='...'", "-e", "'<<'+document.title+'>>'"); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
+    for x in ("a 200:1:unoe 200:1:unoe", "b 200:1:uno 200:1:uno", "c 200:1:- 200:1:-", "d 200:1:- 200:1:-", "e 200:1:- 200:2:- 200:2:-", "f 200:1:uno 200:2:uno", "g 200:1:uno 200:2:uno 200:2:uno", "h 200:1:unoe 200:1:unoe 200:1:unoe", "i 200:1:unoe 200:1:unoe",
+              "j TypeError 200:1:uno 200:1:uno", "k 200:1:uno 200:1:uno", "l 200:1:uno 200:1:uno", "m 200:1:uno 200:1:uno", "n TypeError", "o 200:1:unoe 200:2:unoe", "p 200:1:unoe 304:mal0:unoe", "q 200:1:uno 200:1:uno", "r 200:1:- 200:1:-", "s 200:1:- 200:1:-",
+              "veces a1+1 b1+0 c1+0 d1+0 e2+0 f2+0 g2+0 h1+1 i1+0 j1+0 k1+0 l1+0 m1+0 n2+0 o2+0 p1+1 q1+0 r1+1 s1+0"): di(x in r, "fetch y la cache: " + x, str(r))
 if not arg or arg[0] in "1109":                             # SOMA_1109_ESTADO: lo que hacia fallar los anuncios de El Mundo y Marca y los textos de Idealo (lo mismo que da Chrome)
     r = motor("traza_1109.html", "-q", "-w", "640", "-h", "320", "-t", "600", "-e", "'<<'+document.title+'>>'")
     di("<<3b,4b,1|-345055213,-1802119622,-1412230272,629530633,-1271527542,-1787098718,1939192773,-330755887,-694410368,-1733344343,-1496513885,715953477,-3797440,-375508678,526426627|SyntaxError|a\u00f1o>>" in r, "la traza llega hasta el guion que llama, y \\p{...} es lo que dice Unicode", r)

@@ -175,6 +175,7 @@
       super(); i = i || {}; var o = x instanceof Request ? x : null, r = o ? Object.assign({}, o._r) : { method: 'GET', mode: 'cors', credentials: 'same-origin', cache: 'default', redirect: 'follow', referrer: 'about:client', referrerPolicy: '', integrity: '', keepalive: false, signal: null, destination: '', duplex: 'half', f: null };
       if (!o) { var u; try { u = new g.URL(String(x), (g.document && g.document.baseURI) || g.location.href); } catch (e) { throw new TypeError("Failed to construct 'Request': Failed to parse URL from " + x); } if (u.username || u.password) throw new TypeError('Request cannot be constructed from a URL that includes credentials: ' + x); r.url = u.href; }
       ['mode', 'credentials', 'cache', 'redirect', 'integrity', 'keepalive', 'referrerPolicy'].forEach(function (k) { if (i[k] !== undefined) r[k] = k == 'keepalive' ? !!i[k] : String(i[k]); });
+      if (r.cache == 'only-if-cached' && r.mode != 'same-origin') throw new TypeError("Failed to construct 'Request': 'only-if-cached' can be set only with 'same-origin' mode");
       if (i.referrer !== undefined) r.referrer = String(i.referrer);
       if (i.method !== undefined) { var m = String(i.method); if (!NOMV.test(m)) throw new TypeError("Failed to construct 'Request': '" + m + "' is not a valid HTTP method."); if (/^(delete|get|head|options|post|put)$/i.test(m)) m = m.toUpperCase(); if (/^(connect|trace|track)$/i.test(m)) throw new TypeError("Failed to construct 'Request': '" + m + "' HTTP method is unsupported."); r.method = m; }
       if (i.signal !== undefined && i.signal !== null && !(i.signal instanceof AbortSignal)) throw new TypeError("Failed to construct 'Request': member signal is not of type AbortSignal.");
@@ -200,11 +201,12 @@
     for (var i = 1; i < ls.length; i++) { var p = ls[i].indexOf(':'); if (p < 1) continue; var k = ls[i].slice(0, p).trim().toLowerCase(); if (k == 'set-cookie' || k == 'set-cookie2' || (!propia && !todas && !ex[k] && !VISIBLE.test(k))) continue; try { h.append(k, ls[i].slice(p + 1)); } catch (e) {} }
     return h;
   }
-  // pide(url, metodo, u8|null, Headers, modo, cred, redir, oyente) -> numero, o -1
-  function pide(url, m, u, h, modo, cred, redir, oye) {
+  // pide(url, metodo, u8|null, Headers, modo, cred, redir, oyente, cache) -> numero, o -1
+  var CACHES = ['default', 'no-store', 'reload', 'no-cache', 'force-cache', 'only-if-cached'];      // SOMA_1111_FETCH_CACHE
+  function pide(url, m, u, h, modo, cred, redir, oye, cache) {
     var cab = '', tipo = '', simple = m == 'GET' || m == 'HEAD' || m == 'POST';
     for (var e of h.entries()) { if (e[0] == 'content-type') { tipo = e[1]; if (!/^(text\/plain|application\/x-www-form-urlencoded|multipart\/form-data)/i.test(tipo)) simple = false; continue; } if (!SEGURA.test(e[0])) simple = false; cab += e[0] + ': ' + e[1] + '\r\n'; }
-    var id = net(url, m, u && u.length ? rawstr(u) : '', cab, tipo, modo == 'no-cors' ? 1 : modo == 'same-origin' ? 2 : 0, cred == 'omit' ? 0 : cred == 'include' ? 2 : 1, redir == 'error' ? 1 : redir == 'manual' ? 2 : 0, simple ? 1 : 0);
+    var id = net(url, m, u && u.length ? rawstr(u) : '', cab, tipo, modo == 'no-cors' ? 1 : modo == 'same-origin' ? 2 : 0, cred == 'omit' ? 0 : cred == 'include' ? 2 : 1, redir == 'error' ? 1 : redir == 'manual' ? 2 : 0, simple ? 1 : 0, Math.max(0, CACHES.indexOf(cache)));
     if (id > 0) vivas.set(id, oye); return id;
   }
   var texto = function (t) { var m = /^HTTP\/\S+ \d+ ?([^\r\n]*)/.exec(t); return m ? m[1] : ''; };
@@ -226,7 +228,7 @@
           else if (c == 3) { if (!resp) no(new TypeError('Failed to fetch')); f.acaba(); }
           else { var e = new TypeError(resp ? 'network error' : 'Failed to fetch'); no(e); f.falla(e); }
         };
-        id = pide(q.url, q.method, u, q.headers, q.mode, q.credentials, q.redirect, oye);
+        id = pide(q.url, q.method, u, q.headers, q.mode, q.credentials, q.redirect, oye, q.cache);
         if (id < 0) { no(new TypeError('Failed to fetch')); return; }
         sg._f.push(function () { if (!vivas.has(id)) return; net2(1, id); vivas.delete(id); no(sg.reason); f.falla(sg.reason); });
       }, no);

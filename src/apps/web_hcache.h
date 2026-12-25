@@ -13,6 +13,7 @@ void whc_put(const char *url, int bin, const struct wn_resp *rs);               
 int  whc_busca(const char *url, int bin, uint32_t quien, uint32_t max_body, struct wn_resp *rs, struct wn_fresca *v);
 void whc_pon(const char *url, int bin, uint32_t quien, const struct wn_resp *rs, const struct wn_fresca *v);
 int  whc_renueva(const char *url, int bin, uint32_t quien, uint32_t max_body, const struct wn_fresca *v, struct wn_resp *rs);
+int  whc_como_sea(const char *url, int bin, uint32_t quien, uint32_t max_body, struct wn_resp *rs, struct wn_fresca *v);      /* SOMA_1111: la que haya, fresca o no */
 void whc_set_budget(uint32_t bytes);                                             /* tope de bytes (0 = el de siempre segun la memoria) */
 void whc_clear(void);
 uint32_t whc_bytes(void);                                                        /* bytes ocupados ahora */

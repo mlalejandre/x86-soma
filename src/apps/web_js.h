@@ -9,7 +9,7 @@ struct wjs;
 /* Servicios que aporta el navegador al motor */
 /* modo: 0 cors, 1 no-cors, 2 same-origin. cred: 0 omit, 1 same-origin, 2 include. redir: 0 follow, 1 error, 2 manual. simple: sin consulta previa */
 struct wlcaja;
-struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; struct wjs *para; };      /* para: SOMA_1032: el worker que lo pide (0 = la pagina) */
+struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; struct wjs *para; int cache; };      /* para: SOMA_1032: el worker que lo pide (0 = la pagina) */
 struct wcfont;
 struct wjs_host {
     void *ud;

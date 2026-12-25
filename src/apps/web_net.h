@@ -51,6 +51,7 @@ struct wn_req {
     void (*ojea)(void *ud, const char *t, uint32_t n, const char *url); void *ojea_ud;
     struct wn_fresca *fres;                               /* SOMA_1105_CACHE: si no es 0, aqui queda cuanto vale la respuesta y con que preguntar por ella */
     const char *si_etag, *si_modif;                       /* SOMA_1105: "dame esto solo si ha cambiado": 304 y sin cuerpo si no */
+    int cache; const char *quien_mas;                     /* SOMA_1111_FETCH_CACHE: 1 no-store, 2 reload, 3 no-cache, 4 force-cache, 5 only-if-cached; quien_mas: otra cosa de la que depende la respuesta */
     int sin_fechas;                                       /* SOMA_587_HORA_RED: no comprobar las fechas de los certificados (para poner la hora) */
 };
 /* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):

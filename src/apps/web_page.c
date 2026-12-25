@@ -365,29 +365,50 @@ static int prec_coge(const struct wn_req *rq, struct wn_resp *rs, int *rc); stat
 /* SOMA_1105_CACHE: lo guardado que ya no vale se pregunta con su ETag o su fecha: si no ha cambiado, el servidor contesta sin cuerpo (304). Si ademas ha dicho que se puede
  * usar mientras tanto (stale-while-revalidate), se usa ya y se pregunta por detras */
 int wdl_start(void (*fn)(void *), void *arg);
-struct hc_luego { struct wn_req rq; char *url, *ref, *org, *acc, *dest; };
+struct hc_luego { struct wn_req rq; char *url, *ref, *org, *acc, *dest, *cab, *doc, *mas; };
 static int hc_pide(const struct wn_req *rq, struct wn_resp *rs, int espera);
 static void hc_luego_job(void *a)
 {
     struct hc_luego *l = (struct hc_luego *)a; struct wn_resp *rs = (struct wn_resp *)kmalloc(sizeof *rs); if (rs) { (void)hc_pide(&l->rq, rs, 0); wn_free(rs); kfree(rs); }
-    kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l);
+    kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l->cab); kfree(l->doc); kfree(l->mas); kfree(l);
 }
 static void hc_por_detras(const struct wn_req *rq)
 {
     struct hc_luego *l = (struct hc_luego *)kmalloc(sizeof *l); if (!l) return;
-    memset(l, 0, sizeof *l); struct wn_req *q = &l->rq; *q = *rq; q->aborta = 0; q->vivo = 0; q->ojea = 0; q->fres = 0; q->sec_modo = 0; q->origen_doc = 0; q->method = 0;
+    memset(l, 0, sizeof *l); struct wn_req *q = &l->rq; *q = *rq; q->aborta = 0; q->vivo = 0; q->ojea = 0; q->fres = 0; q->method = 0;
+    q->cab_pagina = l->cab = rq->cab_pagina ? sdup(rq->cab_pagina) : 0; q->origen_doc = l->doc = rq->origen_doc ? sdup(rq->origen_doc) : 0; q->quien_mas = l->mas = rq->quien_mas ? sdup(rq->quien_mas) : 0;      /* SOMA_1111: sec_modo es siempre un texto fijo */
     q->url = l->url = sdup(rq->url); q->referer = l->ref = rq->referer ? sdup(rq->referer) : 0; q->origin = l->org = rq->origin ? sdup(rq->origin) : 0; q->accept = l->acc = rq->accept ? sdup(rq->accept) : 0; q->sec_dest = l->dest = rq->sec_dest ? sdup(rq->sec_dest) : 0;
-    if (!l->url || wdl_start(hc_luego_job, l) != 0) { kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l); }
+    if (!l->url || wdl_start(hc_luego_job, l) != 0) { kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l->cab); kfree(l->doc); kfree(l->mas); kfree(l); }
+}
+/* SOMA_1111_FETCH_CACHE: quien escucha una respuesta segun llega (fetch) no tiene que enterarse del 304 con el que se ha comprobado lo guardado: con el 1105 la pagina recibia ese
+ * 304 vacio en vez de su contenido, la segunda vez que pedia algo con ETag */
+struct hc_oye { const struct wn_vivo *v; int calla; };
+static void hc_oye_cab(void *ud, int st, const char *h, uint32_t n, const char *url) { struct hc_oye *o = (struct hc_oye *)ud; if (st == 304) o->calla = 1; else o->v->cab(o->v->ud, st, h, n, url); }
+static void hc_oye_datos(void *ud, const char *d, uint32_t n) { struct hc_oye *o = (struct hc_oye *)ud; if (!o->calla) o->v->datos(o->v->ud, d, n); }
+static uint32_t hc_h(const char *s, uint32_t por) { return s ? wu_hash(s, wu_strlen(s)) * por : 0; }
+/* lo guardado lo pudo pedir otro (un <script>, otra pagina): sin permiso para leerlo, se pide a la red, y que lo diga el servidor */
+static int hc_puede(const struct wn_req *rq, const struct wn_resp *rs)
+{
+    if (!rq->sec_modo || !wu_streq(rq->sec_modo, "cors") || !rq->origen_doc || !rq->origen_doc[0]) return 1;
+    char o[160]; wn_url_origin(rs->final_url[0] ? rs->final_url : rq->url, o, sizeof o);
+    return web_mismo_origen(rq->origen_doc, o) || web_cors_permite(rq->origen_doc, rs->acao, rs->acac, !rq->no_cookies && !rq->galletas_propias);
 }
 static int hc_pide(const struct wn_req *rq, struct wn_resp *rs, int espera)
 {
-    uint32_t quien = wu_hash(rq->accept ? rq->accept : "", rq->accept ? wu_strlen(rq->accept) : 0) * 31u + wu_hash(rq->origin ? rq->origin : "", rq->origin ? wu_strlen(rq->origin) : 0) * 7u + wu_hash(rq->sec_dest ? rq->sec_dest : "", rq->sec_dest ? wu_strlen(rq->sec_dest) : 0);
-    struct wn_fresca v, f; memset(&v, 0, sizeof v); memset(&f, 0, sizeof f); int k = whc_busca(rq->url, rq->want_binary, quien, rq->max_body, rs, &v);
+    uint32_t quien = hc_h(rq->accept, 31u) + hc_h(rq->origin ? rq->origin : rq->sec_modo ? rq->origen_doc : 0, 7u) + hc_h(rq->sec_dest, 1u) + hc_h(rq->cab_pagina, 13u) + hc_h(rq->quien_mas, 17u);
+    struct wn_fresca v, f; memset(&v, 0, sizeof v); memset(&f, 0, sizeof f); int k;
+    if (rq->cache == 2) k = 0;
+    else if (rq->cache == 3) k = whc_como_sea(rq->url, rq->want_binary, quien, rq->max_body, 0, &v) && (v.etag[0] || v.modif[0]) ? 3 : 0;
+    else if (rq->cache >= 4) { k = whc_como_sea(rq->url, rq->want_binary, quien, rq->max_body, rs, 0); if (!k && rq->cache == 5) { memset(rs, 0, sizeof *rs); wu_copy(rs->err, "no esta guardada", sizeof rs->err); return -1; } }
+    else k = whc_busca(rq->url, rq->want_binary, quien, rq->max_body, rs, &v);
+    if ((k == 1 || k == 2) && !hc_puede(rq, rs)) { wn_free(rs); k = 0; }
     if (k == 1 || (k == 2 && espera)) { if (k == 2) hc_por_detras(rq); if (espera) return 0; wn_free(rs); return 0; }
     if (k == 2) wn_free(rs);
     struct wn_req q = *rq; q.fres = &f; if (k) { q.si_etag = v.etag; q.si_modif = v.modif; }
+    struct hc_oye oye = { rq->vivo, 0 }; struct wn_vivo w = { &oye, hc_oye_cab, hc_oye_datos }; if (k && rq->vivo) q.vivo = &w;
     int rc = wb_network_fetch(&q, rs);
-    if (rc == 0 && k && rs->status == 304) { wn_free(rs); if (whc_renueva(rq->url, rq->want_binary, quien, rq->max_body, &f, rs)) return 0; q.si_etag = q.si_modif = 0; memset(&f, 0, sizeof f); rc = wb_network_fetch(&q, rs); }      /* la han echado entretanto: entera */
+    if (rc == 0 && k && rs->status == 304) { wn_free(rs); if (whc_renueva(rq->url, rq->want_binary, quien, rq->max_body, &f, rs)) return 0; q.si_etag = q.si_modif = 0; q.vivo = rq->vivo; memset(&f, 0, sizeof f); rc = wb_network_fetch(&q, rs); }      /* la han echado entretanto: entera */
+    if (rq->quien_mas) f.varia = 1;                                      /* SOMA_1111 */
     if (rc == 0 && !rs->corte) { if (f.visto && !rs->redirects) whc_pon(rq->url, rq->want_binary, quien, rs, &f); else whc_put(rq->url, rq->want_binary, rs); }   /* SOMA_842: lo cortado no se guarda */
     return rc;
 }
@@ -398,7 +419,7 @@ static int hc_red(const struct wn_req *rq, struct wn_resp *rs)
 #if defined(SOMA_WEBSVC)
     /* SOMA_353_CACHE_HTTP: CSS, scripts, fuentes, imagenes y fetch/XHR GET que el servidor declara frescos (web_hcache.c) */
     int get = (!rq->method || !*rq->method || wu_streq(rq->method, "GET")) && !rq->body_len && !rq->extra_headers && !rq->via_gateway && !rq->no_redirect;
-    if (!get || rq->cab_pagina || rq->cancel) return wb_network_fetch(rq, rs);
+    if (!get || rq->cancel || rq->stream || rq->cache == 1) return wb_network_fetch(rq, rs);
     return hc_pide(rq, rs, 1);
 #else
     return wb_network_fetch(rq, rs);

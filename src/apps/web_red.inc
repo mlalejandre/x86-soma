@@ -8,7 +8,7 @@
 #define RED_VIVAS 24 /* SOMA_1000: era 5 */                /* a la vez: el proceso tiene 8 conexiones y las comparte con imagenes, hojas y scripts */
 #define RED_MAX_JUNTO (4u << 20)
 struct redj {
-    int id; uint8_t estado, cab_lista, cab_dada, propia, cred, modo, redir, simple, espera; volatile int aborta;   /* estado: 1 en cola, 2 en marcha, 3 acabada */
+    int id; uint8_t estado, cab_lista, cab_dada, propia, cred, modo, redir, simple, espera, cache; volatile int aborta;   /* estado: 1 en cola, 2 en marcha, 3 acabada */
     struct wpage *p; struct wjs *js; char *url, *metodo, *cab, *tipo, *cuerpo, *ref;      /* js: SOMA_1032: el worker que la pidio (0 = la pagina) */
     uint32_t cuerpo_n; char origen[160];
     int status; char *hdrs; uint32_t hdrs_n; char *final; struct wb datos; int rc; char err[96];
@@ -117,10 +117,19 @@ static void red_trabajo(void *arg)
     rq.cab_pagina = j->cab && j->cab[0] ? j->cab : 0; rq.vivo = &v;
     /* un texto que se va escribiendo (Claude, ChatGPT): sin comprimir, para poder leerlo segun llega, y el plazo cuenta desde lo ultimo recibido */
     { const char *a = j->cab ? wu_findi(j->cab, "text/event-stream") : 0; if (a || (j->cab && wu_findi(j->cab, "x-ndjson"))) { rq.stream = 1; rq.timeout_ms = 300000; rq.max_body = 64u << 20; } }
-    int plano = !cruza && !rq.cab_pagina && wu_streq(j->metodo, "GET") && j->redir == 0 && j->cred == 1;
-    j->rc = plano ? hc_fetch(&rq, &rs) : wb_network_fetch(&rq, &rs);
+    /* SOMA_1111_FETCH_CACHE: todo GET pasa por la cache, tambien a otro origen y con cabeceras, menos si la pagina pregunta ella (If-None-Match...) o pide un trozo. Lo que lleva
+     * una clave (Authorization) o las galletas de otro sitio solo le vale a quien lo pidio igual */
+    static const char *const SUYAS[] = { "if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range", "range", "cache-control", "pragma" };
+    int plano = wu_streq(j->metodo, "GET") && j->redir == 0; for (int i = 0; i < 8 && plano; i++) { char v[8]; if (rq.cab_pagina && red_cab(rq.cab_pagina, wu_strlen(rq.cab_pagina), SUYAS[i], v, sizeof v)) plano = 0; }
+    { char v[8]; if (rq.cab_pagina && red_cab(rq.cab_pagina, wu_strlen(rq.cab_pagina), "authorization", v, sizeof v)) rq.quien_mas = "clave"; else if (cruza && j->cred == 2) rq.quien_mas = "galletas"; }
+    rq.cache = j->cache; rq.quiere_cab = plano;
+#if defined(SOMA_WEBSVC)
+    j->rc = !plano ? wb_network_fetch(&rq, &rs) : cruza || rq.cab_pagina || j->cache ? hc_red(&rq, &rs) : hc_fetch(&rq, &rs);
+#else
+    j->rc = wb_network_fetch(&rq, &rs);
+#endif
     if (plano && j->rc == 0 && !j->cab_lista && !j->aborta) {                    /* salio de la cache: nadie aviso */
-        struct wb h = {0}; if (!rs.cab) { wb_add(&h, "HTTP/1.1 200 OK\r\ncontent-type: "); wb_add(&h, rs.ctype); if (rs.charset[0]) { wb_add(&h, ";charset="); wb_add(&h, rs.charset); } wb_add(&h, "\r\n\r\n"); }
+        struct wb h = {0}; if (!rs.cab) { wb_add(&h, "HTTP/1.1 200 OK\r\ncontent-type: "); wb_add(&h, rs.ctype); if (rs.charset[0]) { wb_add(&h, ";charset="); wb_add(&h, rs.charset); } if (rs.acao[0]) { wb_add(&h, "\r\naccess-control-allow-origin: "); wb_add(&h, rs.acao); if (rs.acac) wb_add(&h, "\r\naccess-control-allow-credentials: true"); } wb_add(&h, "\r\n\r\n"); }
         redj_cab(j, rs.status, rs.cab ? rs.cab : h.p ? h.p : "", rs.cab ? rs.cab_n : h.len, rs.final_url[0] ? rs.final_url : j->url); if (rs.len) redj_datos(j, rs.body, rs.len); wb_free(&h);
     }
     if (j->rc == 0 && rs.corte) { j->rc = -1; wu_copy(j->err, "la respuesta llego incompleta", sizeof j->err); }
@@ -254,7 +263,7 @@ static int host_red(void *ud, int op, int id, const struct wjs_red *q)
         for (i = 0; i < RED_N && s_red[i]; i++) { }
         if (i == RED_N) return -1;
         struct redj *j = (struct redj *)kmalloc(sizeof *j); if (!j) return -1;
-        memset(j, 0, sizeof *j); j->p = p; j->js = q->para; j->id = ++s_red_id; j->estado = 1; j->modo = (uint8_t)q->modo; j->cred = (uint8_t)q->cred; j->redir = (uint8_t)q->redir; j->simple = (uint8_t)q->simple;
+        memset(j, 0, sizeof *j); j->p = p; j->js = q->para; j->id = ++s_red_id; j->estado = 1; j->modo = (uint8_t)q->modo; j->cred = (uint8_t)q->cred; j->redir = (uint8_t)q->redir; j->simple = (uint8_t)q->simple; j->cache = (uint8_t)q->cache;
         j->url = sdup(q->url); j->metodo = sdup(q->metodo); j->cab = sdup(q->cab ? q->cab : ""); j->tipo = sdup(q->tipo ? q->tipo : "");
         for (char *c = j->url; *c; c++) if (*c == '#') { *c = 0; break; }
         if (wu_startsi(p->url, "http://") || wu_startsi(p->url, "https://")) wn_url_origin(p->url, j->origen, sizeof j->origen);

@@ -1438,7 +1438,7 @@ static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
     uint32_t e = (uint32_t)d + 3000; if (e >= n) e = n; else while (e > (uint32_t)d + 1 && ((uint8_t)b[e] & 0xC0) == 0x80) e--;
     return Sn(rt, b + d, e - (uint32_t)d);
 }
-/* SOMA_960_FETCH: __net(url, metodo, cuerpo, cabeceras, tipo, modo, cred, redir, simple) -> numero de la peticion (-1: por el camino de
+/* SOMA_960_FETCH: __net(url, metodo, cuerpo, cabeceras, tipo, modo, cred, redir, simple, cache) -> numero de la peticion (-1: por el camino de
  * siempre); __net2(op, id): 1 cancelar, 2 esperar. Lo que llega entra por la funcion que el prelude deja en "\377\376net". */
 static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1446,7 +1446,7 @@ static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (magic == 2) { jstr *a = js_tostr(rt, ARG(2)), *b = js_tostr(rt, ARG(3)), *c = js_tostr(rt, ARG(4)); struct wjs_red q; memset(&q, 0, sizeof q); q.url = a->d; q.cab = b->d; q.cuerpo = c->d; q.cuerpo_n = c->len; q.simple = js_truthy(ARG(5)); q.para = rt->wk_yo ? rt->js : 0; return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), &q)); }   /* SOMA_982: __net3(op, id, url, protocolos, datos, binario) */
     if (magic) return jint(h->red(h->ud, f64_to_i32(js_tonum(rt, ARG(0))), f64_to_i32(js_tonum(rt, ARG(1))), 0));
     jstr *u = js_tostr(rt, ARG(0)), *m = js_tostr(rt, ARG(1)), *b = js_tostr(rt, ARG(2)), *c = js_tostr(rt, ARG(3)), *ty = js_tostr(rt, ARG(4));
-    struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))), rt->wk_yo ? rt->js : 0 };
+    struct wjs_red q = { u->d, m->d, b->d, c->d, ty->d, b->len, f64_to_i32(js_tonum(rt, ARG(5))), f64_to_i32(js_tonum(rt, ARG(6))), f64_to_i32(js_tonum(rt, ARG(7))), f64_to_i32(js_tonum(rt, ARG(8))), rt->wk_yo ? rt->js : 0, argc > 9 ? f64_to_i32(js_tonum(rt, ARG(9))) : 0 };      /* SOMA_1111: cache */
     return jint(h->red(h->ud, 0, 0, &q));
 }
 int js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b)

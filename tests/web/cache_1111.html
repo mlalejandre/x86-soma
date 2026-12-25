@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>...</title><!-- SOMA_1111_FETCH_CACHE: lo que pide el JavaScript y la cache: cada caso, dos o tres veces; al final, cuantas veces se ha servido entero y cuantas con un 304 -->
+<body><script>
+var P = 'http://127.0.0.1:' + new URLSearchParams(location.search).get('otro'), U = new URLSearchParams(location.search).get('u') || Date.now(), R = [];
+function va(k, q, o, otro) {
+  return fetch((otro ? P : '') + '/guarda?k=' + k + U + '&' + q, o).then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t); } catch (e) { j.n = 'mal' + t.length; } return r.status + ':' + j.n + ':' + (r.headers.get('x-uno') || '-') + (r.headers.get('etag') ? 'e' : ''); }); }, function (e) { return e.name; });
+}
+function xhr(k, q) { return new Promise(function (si) { var x = new XMLHttpRequest; x.open('GET', '/guarda?k=' + k + U + '&' + q); x.setRequestHeader('X-Requested-With', 'XMLHttpRequest'); x.onload = function () { si(x.status + ':' + JSON.parse(x.responseText).n + ':' + x.getResponseHeader('x-uno')); }; x.send(); }); }
+function hoja(k, q) { return new Promise(function (si) { var s = document.createElement('script'); s.onload = s.onerror = si; s.src = P + '/guarda?k=' + k + U + '&' + q; document.body.append(s); }); }
+async function dos(k, q, o, otro, o2, o3) { var a = [await va(k, q, o, otro), await va(k, q, o2 === undefined ? o : o2, otro)]; if (o3 !== undefined) a.push(await va(k, q, o3, otro)); R.push(k + ' ' + a.join(' ')); }
+(async function () {
+  await dos('a', 'cc=no-cache&et=1');                                             // preguntar siempre: la segunda, un 304 que la pagina no ve
+  await dos('b', 'cc=max-age%3D60');
+  await dos('c', 'cc=max-age%3D60&cors=*', {}, 1);
+  await dos('d', 'cc=max-age%3D60&cors=1&v=Origin', {}, 1);
+  await dos('e', 'cc=max-age%3D60&cors=*&v=Accept', { headers: { accept: 'application/json' } }, 1, { headers: { accept: 'text/plain' } }, { headers: { accept: 'text/plain' } });
+  await dos('f', 'cc=max-age%3D60', { cache: 'no-store' });
+  await dos('g', 'cc=max-age%3D60', {}, 0, { cache: 'reload' }, {});
+  await dos('h', 'cc=max-age%3D60&et=1', {}, 0, { cache: 'no-cache' }, {});
+  await dos('i', 'cc=no-cache&et=1', {}, 0, { cache: 'force-cache' });
+  await dos('j', 'cc=max-age%3D60', { cache: 'only-if-cached', mode: 'same-origin' }, 0, {}, { cache: 'only-if-cached', mode: 'same-origin' });
+  await dos('k', 'cc=max-age%3D60', { credentials: 'include' });
+  await dos('l', 'cc=max-age%3D60&l=400000');
+  R.push('m ' + await xhr('m', 'cc=max-age%3D60') + ' ' + await xhr('m', 'cc=max-age%3D60'));
+  await hoja('n', 'cc=max-age%3D60'); R.push('n ' + await va('n', 'cc=max-age%3D60', {}, 1));      // guardada por un <script>, sin permiso para leerla
+  await dos('o', 'cc=no-store&et=1');
+  await dos('p', 'cc=no-cache&et=1', {}, 0, { headers: { 'if-none-match': '"p' + U + '"' } });       // la pagina pregunta ella: ve el 304
+  await dos('q', 'cc=max-age%3D60', { headers: { 'x-a': '1' } }, 0, { headers: { 'x-a': '2' } });
+  await dos('r', 'cc=no-cache&et=1&cors=*', {}, 1);
+  await dos('s', 'cc=max-age%3D60&cors=cred', { credentials: 'include' }, 1);
+  for (var o of ['', P]) { var v = await (await fetch(o + '/guardaveces')).json().catch(function () { return {}; }); if (!o) R.push('veces ' + Object.keys(v).filter(function (k) { return k.endsWith(U); }).map(function (k) { return k.slice(0, -String(U).length) + v[k].join('+'); }).join(' ')); }
+  document.title = R.join(' | ');
+})().catch(function (e) { document.title = 'ERROR ' + e + ' | ' + R.join(' | '); });
+</script>
