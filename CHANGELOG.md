@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1104_CIFRADO_RAPIDO -->
+### Conexiones cifradas mas rapidas y un medidor de la carga (1104)
+
+- Abrir una conexion cifrada gasta entre 5 y 10 veces menos procesador, con las mismas comprobaciones.
+- El navegador se conecta por adelantado con los servidores que la pagina va a necesitar.
+- `navegador diagnostico <web>` dice en que se va el tiempo de carga: red, cifrado, motor y las descargas mas lentas.
+
 <!-- SOMA_1103_MAC_ENLAZA -->
 ### El comprobador de Mac exige lo mismo que el Mac (1103)
 

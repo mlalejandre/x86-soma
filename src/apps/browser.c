@@ -1126,6 +1126,18 @@ static void diag_toma(struct wpage *p)                             /* hilo traba
     static char b[24 * 1024]; uint32_t n = 0; char q[40], num[16];
     n += wu_copy(s_dg_t + n, "== ", sizeof s_dg_t - n); n += wu_copy(s_dg_t + n, p->url, 1000); n += wu_copy(s_dg_t + n, "\nT\303\255tulo: ", 40);
     n += wu_copy(s_dg_t + n, p->title, 200); n += wu_copy(s_dg_t + n, "\nEstado: ", 40); n += wu_copy(s_dg_t + n, p->status, 200); n += wu_copy(s_dg_t + n, "\n", 4);
+    /* SOMA_1104_TIEMPOS: cuanto ha tardado y en que: lo que dice la pagina de si misma, lo que cuenta la red y las cinco descargas mas lentas */
+    static const char TJ[] = "(function(){try{var t=performance.timing,s=t.navigationStart,p=performance.getEntriesByName('first-contentful-paint')[0],r=function(x){return x>s?Math.round(x-s)+' ms':'no'},"
+        "e=performance.getEntriesByType('resource').slice().sort(function(a,b){return b.duration-a.duration}).slice(0,5);"
+        "return 'Tiempos: la p\303\241gina llega en '+r(t.responseEnd)+', se empieza a ver en '+(p?Math.round(p.startTime)+' ms':'no')+', documento listo en '+r(t.domContentLoadedEventEnd)+', carga completa en '+r(t.loadEventEnd)+'\\n'+__diag(-1)"
+        "+'Lo m\303\241s lento:\\n'+e.map(function(x){return '  '+Math.round(x.duration)+' ms (espera '+Math.round(x.responseStart-x.startTime)+', empieza en '+Math.round(x.startTime)+') '+x.name.slice(0,110)}).join('\\n')+'\\n'}catch(e){return 'Tiempos: '+e+'\\n'}})()";
+    s_dg_t[n] = 0;
+#if defined(__x86_64__)
+    if (s_r3) { int r = web_r3_call(W3C_EVAL_RES, 0, 0, TJ, sizeof TJ, s_dg_t + n, 4095, 4000); s_dg_t[n + (r > 0 ? (uint32_t)r : 0)] = 0; }
+    else
+#endif
+    wp_eval_js(p, TJ, s_dg_t + n, 4096);
+    n += wu_strlen(s_dg_t + n);
     uint32_t ini = n;
     for (uint32_t d = 0; n + 4100 < sizeof s_dg_t; ) {
         uint32_t k = wu_copy(q, "__diag(", sizeof q); wu_itoa(d, num); k += wu_copy(q + k, num, sizeof q - k); wu_copy(q + k, ")", sizeof q - k);

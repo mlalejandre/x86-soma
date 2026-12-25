@@ -81,6 +81,73 @@ void hkdf_expand_label(const uint8_t secret[32], const char *label, const uint8_
     for (size_t i = 0; i < olen; i++) out[i] = t[i];
 }
 
+/* ---------------------------------------------------------------- X25519 */
+#if defined(__SIZEOF_INT128__)
+/* SOMA_1104_CIFRADO_RAPIDO: RFC 7748 con cinco palabras de 51 bits. El de antes (TweetNaCl, dieciseis de 16 bits, abajo) da lo mismo tardando treinta veces mas, y
+ * cada conexion cifrada lo hace dos veces. Sin saltos ni indices que dependan de la clave, como aquel. */
+typedef uint64_t f51[5]; typedef unsigned __int128 u128_t;
+#define M51 0x7FFFFFFFFFFFFull
+static uint64_t le64(const uint8_t *p) { uint64_t v = 0; for (int i = 7; i >= 0; i--) v = v << 8 | p[i]; return v; }
+static inline void f_suma(f51 o, const f51 a, const f51 b) { for (int i = 0; i < 5; i++) o[i] = a[i] + b[i]; }
+static inline void f_resta(f51 o, const f51 a, const f51 b)             /* a - b + 4p: siempre positivo con entradas de hasta 53 bits */
+{
+    o[0] = a[0] + 0x1FFFFFFFFFFFB4ull - b[0]; for (int i = 1; i < 5; i++) o[i] = a[i] + 0x1FFFFFFFFFFFFCull - b[i];
+}
+static inline void f_lleva(f51 o, u128_t r0, u128_t r1, u128_t r2, u128_t r3, u128_t r4)
+{
+    uint64_t c; c = (uint64_t)(r0 >> 51); o[0] = (uint64_t)r0 & M51; r1 += c; c = (uint64_t)(r1 >> 51); o[1] = (uint64_t)r1 & M51; r2 += c; c = (uint64_t)(r2 >> 51); o[2] = (uint64_t)r2 & M51;
+    r3 += c; c = (uint64_t)(r3 >> 51); o[3] = (uint64_t)r3 & M51; r4 += c; u128_t z = (u128_t)(uint64_t)(r4 >> 51) * 19 + o[0]; o[4] = (uint64_t)r4 & M51; o[0] = (uint64_t)z & M51; o[1] += (uint64_t)(z >> 51);
+}
+static void f_mul(f51 o, const f51 a, const f51 b)
+{
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3], b4 = b[4], c1 = b1 * 19, c2 = b2 * 19, c3 = b3 * 19, c4 = b4 * 19;
+#define X(p, q) ((u128_t)(p) * (q))
+    f_lleva(o, X(a0, b0) + X(a1, c4) + X(a2, c3) + X(a3, c2) + X(a4, c1), X(a0, b1) + X(a1, b0) + X(a2, c4) + X(a3, c3) + X(a4, c2), X(a0, b2) + X(a1, b1) + X(a2, b0) + X(a3, c4) + X(a4, c3),
+            X(a0, b3) + X(a1, b2) + X(a2, b1) + X(a3, b0) + X(a4, c4), X(a0, b4) + X(a1, b3) + X(a2, b2) + X(a3, b1) + X(a4, b0));
+}
+static void f_cuad(f51 o, const f51 a, int n)                           /* n veces el cuadrado */
+{
+    f51 x; for (int i = 0; i < 5; i++) x[i] = a[i];
+    while (n--) {
+        uint64_t a0 = x[0], a1 = x[1], a2 = x[2], a3 = x[3], a4 = x[4], d0 = a0 * 2, d1 = a1 * 2, d2 = a2 * 2, e3 = a3 * 19, e4 = a4 * 19;
+        f_lleva(x, X(a0, a0) + X(d1, e4) + X(d2, e3), X(d0, a1) + X(d2, e4) + X(a3, e3), X(d0, a2) + X(a1, a1) + X(a3 * 2, e4), X(d0, a3) + X(d1, a2) + X(a4, e4), X(d0, a4) + X(d1, a3) + X(a2, a2));
+    }
+#undef X
+    for (int i = 0; i < 5; i++) o[i] = x[i];
+}
+static void f_inversa(f51 o, const f51 z)                               /* z^(p - 2) */
+{
+    f51 z2, z9, z11, a, b, c, t;
+    f_cuad(z2, z, 1); f_cuad(t, z2, 2); f_mul(z9, t, z); f_mul(z11, z9, z2); f_cuad(t, z11, 1); f_mul(a, t, z9);       /* a = z^(2^5 - 1) */
+    f_cuad(t, a, 5); f_mul(b, t, a); f_cuad(t, b, 10); f_mul(c, t, b); f_cuad(t, c, 20); f_mul(t, t, c);                /* 2^40 - 1 */
+    f_cuad(t, t, 10); f_mul(b, t, b); f_cuad(t, b, 50); f_mul(c, t, b); f_cuad(t, c, 100); f_mul(t, t, c);              /* 2^200 - 1 */
+    f_cuad(t, t, 50); f_mul(t, t, b); f_cuad(t, t, 5); f_mul(o, t, z11);
+}
+static inline void f_cambia(f51 a, f51 b, uint64_t s) { uint64_t m = 0 - s; for (int i = 0; i < 5; i++) { uint64_t x = m & (a[i] ^ b[i]); a[i] ^= x; b[i] ^= x; } }
+void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32])
+{
+    uint8_t k[32]; for (int i = 0; i < 32; i++) k[i] = scalar[i];
+    k[0] &= 248; k[31] = (uint8_t)((k[31] & 127) | 64);
+    uint64_t p0 = le64(point), p1 = le64(point + 8), p2 = le64(point + 16), p3 = le64(point + 24);
+    f51 x1 = { p0 & M51, (p0 >> 51 | p1 << 13) & M51, (p1 >> 38 | p2 << 26) & M51, (p2 >> 25 | p3 << 39) & M51, (p3 >> 12) & M51 };
+    f51 x2 = { 1 }, z2 = { 0 }, x3, z3 = { 1 }, A, B, AA, BB, E, C, D, DA, CB, t; for (int i = 0; i < 5; i++) x3[i] = x1[i];
+    uint64_t s = 0;
+    for (int i = 254; i >= 0; i--) {
+        uint64_t b = k[i >> 3] >> (i & 7) & 1; s ^= b; f_cambia(x2, x3, s); f_cambia(z2, z3, s); s = b;
+        f_suma(A, x2, z2); f_resta(B, x2, z2); f_cuad(AA, A, 1); f_cuad(BB, B, 1); f_resta(E, AA, BB); f_suma(C, x3, z3); f_resta(D, x3, z3); f_mul(DA, D, A); f_mul(CB, C, B);
+        f_suma(t, DA, CB); f_cuad(x3, t, 1); f_resta(t, DA, CB); f_cuad(t, t, 1); f_mul(z3, t, x1); f_mul(x2, AA, BB);
+        { u128_t r[5]; for (int j = 0; j < 5; j++) r[j] = (u128_t)E[j] * 121665; f_lleva(t, r[0], r[1], r[2], r[3], r[4]); } f_suma(t, t, AA); f_mul(z2, E, t);
+    }
+    f_cambia(x2, x3, s); f_cambia(z2, z3, s); f_inversa(t, z2); f_mul(t, t, x2);
+    /* a octetos, reducido del todo */
+    for (int v = 0; v < 2; v++) { uint64_t c = 0; for (int i = 0; i < 5; i++) { t[i] += c; c = t[i] >> 51; t[i] &= M51; } t[0] += c * 19; }
+    uint64_t q = (t[0] + 19) >> 51; for (int i = 1; i < 5; i++) q = (t[i] + q) >> 51;
+    t[0] += 19 * q; { uint64_t c = 0; for (int i = 0; i < 5; i++) { t[i] += c; c = t[i] >> 51; t[i] &= M51; } }
+    uint64_t w[4] = { t[0] | t[1] << 51, t[1] >> 13 | t[2] << 38, t[2] >> 26 | t[3] << 25, t[3] >> 39 | t[4] << 12 };
+    for (int i = 0; i < 32; i++) out[i] = (uint8_t)(w[i >> 3] >> (8 * (i & 7)));
+    volatile uint8_t *lim = k; for (int i = 0; i < 32; i++) lim[i] = 0;
+}
+#else
 /* ---------------------------------------------------------------- X25519 (TweetNaCl) */
 typedef int64_t gf[16];
 static const gf gf121665 = { 0xDB41, 1 };
@@ -141,6 +208,7 @@ void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32])
     fM(x + 16, x + 16, x + 32);
     pack25519(out, x + 16);
 }
+#endif
 void x25519_base(uint8_t pub[32], const uint8_t priv[32]) { uint8_t base[32] = { 9 }; x25519(pub, priv, base); }
 
 /* ---------------------------------------------------------------- AES-128-GCM */

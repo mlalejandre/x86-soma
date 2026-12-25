@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-889 documentos.
+890 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1104 | [SOMA_1104_CIFRADO_RAPIDO - conexiones cifradas mas baratas y antes, y un medidor de la carga](PARCHE_1104_CIFRADO_RAPIDO.md) |
 | 1103 | [SOMA_1103_MAC_ENLAZA - la prueba del DNS enlaza en el Mac y el comprobador ve lo que veia el Mac](PARCHE_1103_MAC_ENLAZA.md) |
 | 1102 | [SOMA_1102_RED_MAC - las pruebas del 1101 enlazan en el Mac](PARCHE_1102_RED_MAC.md) |
 | 1101 | [SOMA_1101_RED_SIN_ESPERAS - el navegador ya no se para a esperar a la red](PARCHE_1101_RED_SIN_ESPERAS.md) |

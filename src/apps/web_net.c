@@ -171,6 +171,20 @@ static uint64_t raw_gw_t;         /* SOMA_PARCHE_028_UI: cuando se vio que no es
 static int gw_caps;
 int wn_gateway_caps(void) { soma151_http_lock(); int n = raw_gw_state == 1 ? gw_caps : 0; soma151_http_unlock(); return n; }
 
+struct wn_medida wn_medida;                                             /* SOMA_1104_TIEMPOS */
+#define WN_MIDE(q, t) do { uint32_t d_ = (uint32_t)(web_now_ms() - (t)); wn_medida.q.n++; wn_medida.q.suma += d_; if (d_ > wn_medida.q.max) wn_medida.q.max = d_; } while (0)
+uint32_t wn_medida_texto(char *o, uint32_t cap)
+{
+    struct wb b = {0}; char d[16]; const struct wn_medida *m = &wn_medida;
+#define N(v) (wu_itoa((int)(v), d), wb_add(&b, d))
+#define G(t, q) do { wb_add(&b, t); N(m->q.n); if (m->q.n) { wb_add(&b, " (media "); N(m->q.suma / m->q.n); wb_add(&b, " ms, m\303\241ximo "); N(m->q.max); wb_add(&b, ")"); } } while (0)
+    wb_add(&b, "Red: "); N(m->pet); wb_add(&b, " peticiones, "); N(m->octetos >> 10); wb_add(&b, " KB, "); N(m->reusadas); wb_add(&b, " por conexiones ya abiertas\n");
+    G("  nombres (DNS): ", dns); G("; conexiones: ", tcp); G("; saludos cifrados: ", tls);
+    uint32_t t = m->t0 ? (uint32_t)(web_now_ms() - m->t0) : 0; wb_add(&b, "\nMotor: trabajando "); N(t > m->ocio ? t - m->ocio : 0); wb_add(&b, " ms de "); N(t); wb_add(&b, "\n");
+#undef N
+#undef G
+    uint32_t n = b.p && !b.err ? wu_copy(o, b.p, cap) : 0; wb_free(&b); return n;
+}
 struct dnse { char host[96]; uint8_t ip[4]; uint64_t t; };
 #define DNSC_N 128                /* SOMA_1101: eran 16; una portada usa veinte servidores, y cada uno olvidado se volvia a preguntar */
 static struct dnse dnsc[DNSC_N]; static uint32_t dnsc_n;
@@ -181,6 +195,7 @@ static int resolve_host(const char *host, uint8_t *ip)
     uint64_t now = web_now_ms();
     for (int i = 0; i < DNSC_N; i++) if (dnsc[i].host[0] && wu_streq(dnsc[i].host, host) && now - dnsc[i].t < 300000) { memcpy(ip, dnsc[i].ip, 4); return 1; }
     if (!dns_resolve(host, ip, 4000)) { if (!dns_resolve(host, ip, 4000)) return 0; }
+    WN_MIDE(dns, now);
     struct dnse *e = &dnsc[dnsc_n % DNSC_N]; for (int i = 0; i < DNSC_N; i++) if (wu_streq(dnsc[i].host, host)) { e = &dnsc[i]; break; }
     if (e == &dnsc[dnsc_n % DNSC_N]) dnsc_n++;
     if (wu_strlen(host) >= sizeof e->host) return 1;
@@ -393,7 +408,7 @@ again:;
         }
     } else
 #endif
-    h = tcp_connect(ip, port, timeout_ms > 8000 ? 8000 : timeout_ms);
+    { uint64_t t_c = web_now_ms(); h = tcp_connect(ip, port, timeout_ms > 8000 ? 8000 : timeout_ms); if (h >= 0) WN_MIDE(tcp, t_c); }
 #if KA_ON
     if (h < 0 && (ka_drop_oldest() || h2_suelta_vieja())) { tried_fresh = 1; goto again; }   /* SOMA_345: sin hueco; se cierra una guardada y otra vez */
 #endif
@@ -408,6 +423,7 @@ again:;
         if (!tls) { tcp_close(h); net_client_unlock(); return -3; }
         struct tls_io io = { &tctx, tio_send, tio_recv, tio_now, tio_yield };
         uint64_t left = deadline > web_now_ms() ? deadline - web_now_ms() : 1000; if (left > 20000) left = 20000;
+        uint64_t t_s = web_now_ms();
 #if !defined(SOMA_NETSVC) && !defined(WEB_HOST_TEST)
         tls_trust_setup();                                               /* SOMA_194: autoridades de confianza, reloj y politica */
 #endif
@@ -420,6 +436,7 @@ again:;
             if (tls->alert) { tls_last_err[k++] = ' '; tls_last_err[k++] = '('; k += wu_itoa(tls->alert, tls_last_err + k); tls_last_err[k++] = ')'; tls_last_err[k] = 0; }
             kfree(tls); tcp_close(h); net_client_unlock(); return -14;
         }
+        WN_MIDE(tls, t_s);
 #if KA_ON
         if (!cancel && con_h2) {                                         /* SOMA_1000: el servidor habla HTTP/2: la conexion pasa a ser de todas */
             h2_apunta(tls_sni, tls->h2 ? 1 : 2, 0);
@@ -428,6 +445,10 @@ again:;
 #endif
     }
 conectada:;
+    if (!reqlen) {                                                        /* SOMA_1104: solo habia que abrirla (wn_preconecta): se guarda para quien la pida */
+        if (KA_ON && ka_put(ip, port, tls_sni, h, tls)) { net_client_unlock(); return 0; }
+        if (tls) { tls13_close(tls); kfree(tls); } tcp_close(h); net_client_unlock(); return -1;
+    }
     int rc = 0, fin_ok = 0, conn_close = 0;
 #define XSEND(d, n) (tls ? tls13_send(tls, (d), (n)) : tcp_send(h, (d), (n)))
     if (XSEND(req, reqlen) < 0) {
@@ -538,6 +559,27 @@ static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint
     return -5;
 #else
     return http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, 0);
+#endif
+}
+/* SOMA_1104_CIFRADO_RAPIDO: la conexion con el servidor de url abierta antes de que haga falta (<link rel=preconnect>, y los servidores de las imagenes que se ven venir en
+ * el HTML): cuando se pide algo, ya estan hechos el DNS, el TCP y el saludo cifrado. solo_dns: nada mas que el nombre. Desde una corrutina de web_dl */
+void wn_preconecta(const char *url, int solo_dns)
+{
+#if KA_ON
+    struct wn_url u; uint8_t ip[4]; if (wn_url_parse(url, &u) || !u.has_host || !wu_streq(u.scheme, "https") || !https_direct() || web_host_privado(u.host) || wu_strlen(u.host) >= 96) return;
+    if (!resolve_host(u.host, ip) || solo_dns || web_ip_privada(ip)) return;
+    int i = h2_sabe(u.host); if (h2_busca(ip, (uint16_t)u.port, u.host) || (i >= 0 && s_h2_sabe[i].conectando && web_now_ms() - s_h2_sabe[i].conectando < 9000)) return;
+    for (int k = 0; k < KA_N; k++) if (ka_same(&ka[k], ip, (uint16_t)u.port, u.host)) return;
+    int n = 0; for (int k = 0; k < H2_CON; k++) n += s_h2[k].uso; for (int k = 0; k < KA_N; k++) n += ka[k].used; if (n > 18) return;      /* que no le quiten el sitio a lo que hace falta ya */
+#if !defined(WEB_HOST_TEST)
+    tls_trust_setup();
+#endif
+    struct wb o = {0}; int hl = -1; struct wn_curso C; memset(&C, 0, sizeof C);
+    h2_apunta(u.host, 0, 1); (void)http_exchange1(ip, (uint16_t)u.port, "", 0, 0, 0, &o, 0, 8000, &hl, 0, u.host, &C, 1);
+    i = h2_sabe(u.host); if (i >= 0) s_h2_sabe[i].conectando = 0;
+    wb_free(&o);
+#else
+    (void)url; (void)solo_dns;
 #endif
 }
 static int hexv(int c) { return wu_ishex(c) ? wu_hexval(c) : -1; }
@@ -925,6 +967,8 @@ int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
 {
 #if KA_ON
     uint64_t t_ap = web_now_ms(); const void *due = wn_dueno;
+    if (rq->top_level) { memset(&wn_medida, 0, sizeof wn_medida); wn_medida.t0 = t_ap; }
+    wn_medida.pet++; uint32_t con_antes = wn_medida.tcp.n;
 #endif
     soma151_http_lock();
 #ifdef WN_FETCH_OWN_STACK
@@ -941,6 +985,7 @@ int wn_fetch(const struct wn_req *rq, struct wn_resp *rs)
     int rc = wn_fetch_impl(rq, rs);
 #endif
 #if KA_ON
+    wn_medida.octetos += rs->len; if (wn_medida.tcp.n == con_antes) wn_medida.reusadas++;
     wn_apunta(rq, rs, due, t_ap);
 #endif
     soma151_http_unlock();

@@ -63,8 +63,11 @@ static int prec_coge(const struct wn_req *rq, struct wn_resp *rs, int *rc)
     return vale;                                                         /* si salio mal, se intenta como siempre */
 }
 
+/* SOMA_1104: las conexiones por adelantado: <link rel=preconnect>, <link rel=dns-prefetch> y los servidores de las imagenes. Cada servidor, una vez, y como mucho 12 por documento */
+struct pconx { int dns; char url[1]; };
+static void pconx_job(void *a) { struct pconx *q = (struct pconx *)a; wn_preconecta(q->url, q->dns); kfree(q); }
 /* ---- leer el HTML por encima ---- */
-struct pmira { const void *p; uint32_t pos; const char *cruda; char base[WN_URL_MAX]; int con_base; };   /* cruda: dentro de que elemento se quedo (su texto no son etiquetas) */
+struct pmira { const void *p; uint32_t pos; const char *cruda; char base[WN_URL_MAX]; int con_base; uint32_t conx[12]; int nconx; };   /* cruda: dentro de que elemento se quedo (su texto no son etiquetas) */
 static int pm_atr(const char *s, const char *e, const char *n, char *o, uint32_t max)       /* el atributo n de una etiqueta (s: tras el nombre). -1 = no esta */
 {
     uint32_t nl = wu_strlen(n); if (max) o[0] = 0;
@@ -87,6 +90,17 @@ static int pm_atr(const char *s, const char *e, const char *n, char *o, uint32_t
     return -1;
 }
 static int pm_nombre(const char *s, const char *e, const char *n) { uint32_t l = wu_strlen(n); return (uint32_t)(e - s) > l && wu_strnieq(s, n, l) && (wu_isspace(s[l]) || s[l] == '>' || s[l] == '/'); }
+static void pm_conecta(struct pmira *m, const char *href, int dns)
+{
+    char *u = (char *)kmalloc(WN_URL_MAX), a[160], b[160]; if (!u) return;
+    if (m->nconx < 12 && wn_url_resolve(m->base, href, u, WN_URL_MAX) == 0 && wu_startsi(u, "https://") && !url_blocked(u)) {
+        wn_url_origin(u, a, sizeof a); wn_url_origin(m->base, b, sizeof b); uint32_t h = wu_hash(a, wu_strlen(a)); int ya = web_mismo_origen(a, b);
+        for (int i = 0; i < m->nconx; i++) ya |= m->conx[i] == h;
+        struct pconx *q = ya ? 0 : (struct pconx *)kmalloc(sizeof *q + wu_strlen(a) + 2);
+        if (q) { q->dns = dns; wu_copy(q->url, a, wu_strlen(a) + 1); m->conx[m->nconx++] = h; if (wdl_start(pconx_job, q) != 0) kfree(q); }
+    }
+    kfree(u);
+}
 static void pm_etiqueta(struct pmira *m, const char *s, const char *e, int script)
 {
     char v[200]; char *r = (char *)kmalloc(WN_URL_MAX * 2); if (!r) return;
@@ -100,6 +114,7 @@ static void pm_etiqueta(struct pmira *m, const char *s, const char *e, int scrip
         if (que >= 0 && mod) { wn_url_resolve(m->base, r, u, WN_URL_MAX); char a[160], b[160]; wn_url_origin(u, a, sizeof a); wn_url_origin(m->base, b, sizeof b); if (!web_mismo_origen(a, b)) que = -1; }   /* los de fuera van con CORS */
     } else if (pm_atr(s, e, "href", r, WN_URL_MAX) > 0 && pm_atr(s, e, "rel", v, sizeof v) > 0) {
         if (rel_has(v, "stylesheet")) { if (!rel_has(v, "alternate") && pm_atr(s, e, "disabled", v, 0) < 0) que = PD_HOJA; }
+        else if (rel_has(v, "preconnect") || rel_has(v, "dns-prefetch")) pm_conecta(m, r, !rel_has(v, "preconnect"));
         else if (rel_has(v, "preload")) {
             if (pm_atr(s, e, "as", v, sizeof v) > 0) { que = wu_strieq(v, "style") ? PD_HOJA : wu_strieq(v, "script") ? PD_SCRIPT : wu_strieq(v, "font") ? PD_FUENTE : -1; tarde = que == PD_SCRIPT; }
             if (pm_atr(s, e, "media", v, sizeof v) > 0 && !wu_strieq(v, "all") && !wu_strieq(v, "screen")) que = -1;
@@ -130,6 +145,7 @@ static void prec_mira(struct pmira *m, const char *t, uint32_t n)
         i = (uint32_t)(f + 1 - t);
         if (pm_nombre(s, e, "link")) pm_etiqueta(m, s + 4, f, 0);
         else if (pm_nombre(s, e, "base") && !m->con_base) { char *r = (char *)kmalloc(WN_URL_MAX * 2); if (r) { if (pm_atr(s + 4, f, "href", r, WN_URL_MAX) > 0 && wn_url_resolve(m->base, r, r + WN_URL_MAX, WN_URL_MAX) == 0) { wu_copy(m->base, r + WN_URL_MAX, sizeof m->base); m->con_base = 1; } kfree(r); } }
+        else if (pm_nombre(s, e, "img")) { char *r = m->nconx < 12 ? (char *)kmalloc(WN_URL_MAX) : 0; if (r) { if (pm_atr(s + 3, f, "src", r, WN_URL_MAX) > 0) pm_conecta(m, r, 0); kfree(r); } }
         else for (int k = 0; crudas[k]; k++) if (pm_nombre(s, e, crudas[k])) { if (!k) pm_etiqueta(m, s + 6, f, 1); m->cruda = crudas[k]; }
     }
     prec_lanza();

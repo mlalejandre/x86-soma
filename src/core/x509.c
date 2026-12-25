@@ -119,7 +119,7 @@ static void h_all(int alg, const void *p, size_t n, uint8_t *out) { struct hctx 
 
 /* ================================================================ enteros grandes (Montgomery, palabras de 32 bits) */
 #define BN_L 129                       /* 4096 bits + 1 palabra */
-struct mont { uint32_t n[BN_L], r2[BN_L], one[BN_L]; uint32_t n0; int len; uint32_t bits; };
+struct mont { uint32_t n[BN_L], r2[BN_L], one[BN_L]; uint32_t n0; int len; uint32_t bits; uint64_t n64[BN_L / 2 + 1], n0_64; };   /* SOMA_1104: n64: lo mismo en palabras de 64 bits */
 
 static int bn_cmp(const uint32_t *a, const uint32_t *b, int len) { for (int i = len - 1; i >= 0; i--) if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1; return 0; }
 static uint32_t bn_sub(uint32_t *o, const uint32_t *a, const uint32_t *b, int len)
@@ -139,8 +139,38 @@ static int bn_from_be(uint32_t *o, int len, const uint8_t *p, uint32_t plen)
 static void bn_to_be(const uint32_t *a, int len, uint8_t *o, uint32_t olen)
 { for (uint32_t i = 0; i < olen; i++) { uint32_t w = i / 4; o[olen - 1 - i] = w < (uint32_t)len ? (uint8_t)(a[w] >> (8 * (i % 4))) : 0; } }
 
+/* SOMA_1104_CIFRADO_RAPIDO: la misma cuenta con palabras de 64 bits (una cuarta parte de multiplicaciones). R sigue siendo 2^(32 len), asi que da lo mismo octeto a
+ * octeto. Vale con len par: las dos curvas y las claves RSA de 2048, 3072 y 4096. Con L constante, el compilador desenrolla los bucles de las curvas. */
+#if defined(__SIZEOF_INT128__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define BN_64 1
+typedef unsigned __int128 u128_t;
+static inline __attribute__((always_inline)) void mont_mul64(const struct mont *m, const uint32_t *a32, const uint32_t *b32, uint32_t *o32, const int L)
+{
+    uint64_t a[BN_L / 2], b[BN_L / 2], t[BN_L / 2 + 2], d[BN_L / 2]; const uint64_t *n = m->n64;
+    for (int i = 0; i < L; i++) { a[i] = (uint64_t)a32[2 * i + 1] << 32 | a32[2 * i]; b[i] = (uint64_t)b32[2 * i + 1] << 32 | b32[2 * i]; t[i] = 0; }
+    t[L] = t[L + 1] = 0;
+    for (int i = 0; i < L; i++) {
+        uint64_t c = 0; u128_t v; const uint64_t bi = b[i];
+        for (int j = 0; j < L; j++) { v = (u128_t)a[j] * bi + t[j] + c; t[j] = (uint64_t)v; c = (uint64_t)(v >> 64); }
+        v = (u128_t)t[L] + c; t[L] = (uint64_t)v; t[L + 1] = (uint64_t)(v >> 64);
+        const uint64_t q = t[0] * m->n0_64;
+        v = (u128_t)q * n[0] + t[0]; c = (uint64_t)(v >> 64);
+        for (int j = 1; j < L; j++) { v = (u128_t)q * n[j] + t[j] + c; t[j - 1] = (uint64_t)v; c = (uint64_t)(v >> 64); }
+        v = (u128_t)t[L] + c; t[L - 1] = (uint64_t)v; t[L] = t[L + 1] + (uint64_t)(v >> 64);
+    }
+    uint64_t br = 0;                                                    /* t - n; se queda si no era negativo, sin saltos */
+    for (int i = 0; i < L; i++) { u128_t v = (u128_t)t[i] - n[i] - br; d[i] = (uint64_t)v; br = (uint64_t)(v >> 64) & 1; }
+    const uint64_t k = 0 - (uint64_t)(t[L] >= br);
+    for (int i = 0; i < L; i++) { uint64_t x = (d[i] & k) | (t[i] & ~k); o32[2 * i] = (uint32_t)x; o32[2 * i + 1] = (uint32_t)(x >> 32); }
+}
+#endif
 static void mont_mul(const struct mont *m, const uint32_t *a, const uint32_t *b, uint32_t *o)
 {
+#ifdef BN_64
+    if (m->len == 8) { mont_mul64(m, a, b, o, 4); return; }
+    if (m->len == 12) { mont_mul64(m, a, b, o, 6); return; }
+    if (!(m->len & 1)) { mont_mul64(m, a, b, o, m->len / 2); return; }
+#endif
     uint32_t t[BN_L + 2]; int len = m->len;
     for (int i = 0; i < BN_L + 2; i++) t[i] = 0;                        /* SOMA_197: entero (el compilador no puede probar que len + 2 basta) */
     for (int i = 0; i < len; i++) {
@@ -166,17 +196,23 @@ static int mont_init(struct mont *m, const uint8_t *be, uint32_t belen)
     m->bits = belen * 8; for (uint8_t top = be[0]; !(top & 0x80); top <<= 1) m->bits--;
     uint32_t inv = 1; for (int i = 0; i < 6; i++) inv *= 2u - m->n[0] * inv;
     m->n0 = 0u - inv;
+    if (!(m->len & 1)) {                                                 /* SOMA_1104 */
+        for (int i = 0; i < m->len / 2; i++) m->n64[i] = (uint64_t)m->n[2 * i + 1] << 32 | m->n[2 * i];
+        uint64_t v = inv; v *= 2u - m->n64[0] * v; m->n0_64 = 0u - v;
+    }
+    /* R mod n, R = 2^(32 len): se parte de 2^(bits - 1), que es menor que n, y se dobla lo que falta */
     uint32_t x[BN_L]; for (int i = 0; i < m->len; i++) x[i] = 0;
-    x[0] = 1;
-    for (int k = 0; k < 64 * m->len; k++) {                      /* x = 2^(64*len) mod n = R^2 mod n */
+    x[(m->bits - 1) / 32] = 1u << ((m->bits - 1) % 32);
+    uint32_t rb = 32u * (uint32_t)m->len, d = rb - (m->bits - 1), dobla = rb, cuad = 0;
+    while (!(dobla & 1)) { dobla >>= 1; cuad++; }                       /* SOMA_1104: R^2 = R * 2^(32 len): unas pocas veces el doble y luego cuadrados (2^(R+s) * 2^(R+s) / 2^R = 2^(R+2s)). Antes, 64 len dobles: 1 ms con 4096 bits */
+    for (uint32_t k = 0; k < d + dobla; k++) {
+        if (k == d) for (int i = 0; i < m->len; i++) m->one[i] = x[i];
         uint32_t carry = 0;
         for (int i = 0; i < m->len; i++) { uint32_t nc = x[i] >> 31; x[i] = (x[i] << 1) | carry; carry = nc; }
         if (carry || bn_cmp(x, m->n, m->len) >= 0) bn_sub(x, x, m->n, m->len);
     }
+    for (uint32_t k = 0; k < cuad; k++) mont_mul(m, x, x, x);
     for (int i = 0; i < m->len; i++) m->r2[i] = x[i];
-    uint32_t one[BN_L]; for (int i = 0; i < m->len; i++) one[i] = 0;
-    one[0] = 1;
-    mont_mul(m, one, m->r2, m->one);
     return 1;
 }
 /* o = base^exp mod n (base y o en forma normal, base < n; exp en big-endian) */
@@ -593,10 +629,24 @@ static int x509_host_ok(const struct x509 *c, const char *host)
 }
 
 /* firma del certificado `c` con la clave `k` */
+static int x509_sig_mira(const struct x509 *c, const struct x509_key *k);
+/* SOMA_1104_CIFRADO_RAPIDO: las firmas buenas ya comprobadas se recuerdan por la huella de todo lo que entra en la cuenta (certificado, algoritmo, firma y clave): los
+ * servidores de una misma web comparten autoridad intermedia. Solo ahorra la cuenta: nombre, fechas y cadena se miran siempre. */
 static int x509_sig_ok(const struct x509 *c, const struct x509_key *k)
 {
-    uint8_t h[64];
+    static uint8_t ya[64][32]; static uint32_t n;
     if (c->sig_kind == SIG_NONE || k->type == X509_K_NONE) return 0;
+    uint8_t h[32]; struct sha256_ctx s; uint32_t l[6] = { (uint32_t)c->sig_kind, (uint32_t)c->sig_hash, der_len(&c->tbs), der_len(&c->sig), (uint32_t)k->type, k->alen };
+    sha256_init(&s); sha256_update(&s, l, sizeof l); sha256_update(&s, c->tbs.p, l[2]); sha256_update(&s, c->sig.p, l[3]); sha256_update(&s, k->a, k->alen);
+    if (k->type == X509_K_RSA) sha256_update(&s, k->b, k->blen);
+    sha256_final(&s, h);
+    for (uint32_t i = 0; i < n && i < 64; i++) if (!mcmp(ya[i], h, 32)) return 1;
+    if (!x509_sig_mira(c, k)) return 0;
+    mcpy(ya[n % 64], h, 32); n = n >= 127 ? 64 + (n + 1) % 64 : n + 1; return 1;
+}
+static int x509_sig_mira(const struct x509 *c, const struct x509_key *k)
+{
+    uint8_t h[64];
     h_all(c->sig_hash, c->tbs.p, der_len(&c->tbs), h);
     if (c->sig_kind == SIG_RSA) return k->type == X509_K_RSA && rsa_pkcs1_verify(k, c->sig_hash, h, c->sig.p, der_len(&c->sig));
     if (k->type != X509_K_P256 && k->type != X509_K_P384) return 0;

@@ -113,6 +113,11 @@ const char *wn_tls_last_error(void);
 int wn_https_directo(void);   /* SOMA_316_RED_AISLADA: 1 si la red es real (https con TLS propio; en QEMU va por la pasarela) */
 /* SOMA_343_DESCARGAS: conexiones keep-alive guardadas (web_net.c) */
 void wn_keepalive_prune(void);
+/* SOMA_1104_TIEMPOS: en que se va la carga de la pagina que se ve (navegador diagnostico): se pone a cero con cada pagina nueva. ocio: lo que el proceso ha estado sin nada que hacer */
+struct wn_medida { uint64_t t0; uint32_t ocio, pet, reusadas, octetos; struct { uint32_t n, suma, max; } dns, tcp, tls; };
+extern struct wn_medida wn_medida;
+uint32_t wn_medida_texto(char *o, uint32_t cap);
+void wn_preconecta(const char *url, int solo_dns);     /* SOMA_1104: abre ya la conexion con el servidor de url (o solo pregunta su nombre) */
 /* SOMA_1001_TIEMPOS: lo que se ha pedido, para performance.getEntries(). wn_dueno: para quien (la pagina a la que se da el turno); cada descarga recuerda el suyo */
 struct wn_apunte { const void *dueno; char *url; uint64_t t0, tc, t1; uint32_t n; int estado; uint8_t h2; char tipo[24]; };
 extern const void *wn_dueno;

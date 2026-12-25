@@ -1426,11 +1426,13 @@ static jv g_fetch(struct jrt *rt, jv t, jv *args, int argc, int magic)
     js_set_c(rt, o, "body", Sn(rt, out ? out : "", olen)); if (out) kfree(out);
     return jobjv(o);
 }
+__attribute__((weak)) uint32_t wn_medida_texto(char *o, uint32_t cap) { (void)o; (void)cap; return 0; }      /* la buena, en web_net.c: hay pruebas sin el */
 /* SOMA_959_DIAGNOSTICO: __diag(desde): un trozo (3000 bytes) del informe de la pagina; "" = no hay mas */
 static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     static char b[40000]; static uint32_t n;
     int32_t d = argc > 0 && args[0].t == JT_NUM ? f64_to_i32(args[0].u.n) : 0;
+    if (d < 0) { char m[600]; uint32_t k = wn_medida_texto(m, sizeof m); return Sn(rt, m, k); }      /* SOMA_1104_TIEMPOS */
     if (d <= 0) { d = 0; n = web_diag_lee ? web_diag_lee(b, sizeof b) : 0; }
     if ((uint32_t)d >= n) return Sn(rt, "", 0);
     uint32_t e = (uint32_t)d + 3000; if (e >= n) e = n; else while (e > (uint32_t)d + 1 && ((uint8_t)b[e] & 0xC0) == 0x80) e--;

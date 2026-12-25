@@ -161,7 +161,7 @@ void web_yield(void)
 }
 /* SOMA_343_DESCARGAS: dentro de una descarga, esperar a la red es ceder el turno; fuera (una hoja de estilo, un script, la pagina),
  * mientras se espera tambien avanzan las descargas de imagenes */
-void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); web_yield(); ws3(SYS_SLEEP, 1, 0, 0); }
+void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); web_yield(); uint64_t t = timer_get_uptime_ms(); ws3(SYS_SLEEP, 1, 0, 0); wn_medida.ocio += (uint32_t)(timer_get_uptime_ms() - t); }
 static char *s_pstk_lo, *s_pstk_hi;                  /* SOMA_523_NAVEGADOR: pila del pintado rapido (ver desplaza_ya) */
 uint32_t web_stack_left(void)
 {
@@ -683,7 +683,7 @@ static void ws_main(void)
         if (s_falta_margen && next > 8) next = now_falta();      /* SOMA_1033: el margen que falta, en este rato */
         if (next < 1) next = 1;
         if (next > 250) next = 250;
-        long r = ws3(SYS_WEB_WAIT, next, 0, 0);
+        uint64_t t_w = timer_get_uptime_ms(); long r = ws3(SYS_WEB_WAIT, next, 0, 0); wn_medida.ocio += (uint32_t)(timer_get_uptime_ms() - t_w);     /* SOMA_1104_TIEMPOS */
         if (r == 1) { run_cmd(); publish(1); }
         else if (r == 2 && P) P->stop = 1;
     }

@@ -1219,6 +1219,7 @@ test:
 	@echo "[prueba] test_salvo_953"; $(HOST_CC) $(TEST_CFLAGS) tests/test_salvo_953.c -o build/tests/test_salvo_953 && ./build/tests/test_salvo_953   # SOMA_953_A_SALVO: el trabajo sin guardar, sin pisar nada
 	@echo "[prueba] test_llave_954"; HOST_CC="$(HOST_CC)" python3 tests/test_llave_954.py
 	python3 tests/test_soma_viva_955.py   # SOMA_955_SOMA_VIVA: usar SOMA desde fuera (raton, teclas, fotos)
+	HOST_CC="$(HOST_CC)" VECES=10 python3 tests/test_cifrado_1104.py   # SOMA_1104_CIFRADO_RAPIDO: X25519, RSA y curvas contra OpenSSL
 	HOST_CC="$(HOST_CC)" python3 tests/test_tls12_1018.py   # SOMA_1018_TLS12: TLS 1.2 contra openssl s_server y un intermediario que toca el saludo
 	python3 tests/test_motor_web_959.py   # SOMA_959_BANCO: el motor web entero abre las paginas de tests/web, que se comprueban solas
 	python3 tests/test_comprueba_cambios_946.py   # SOMA_946_COMPRUEBA_CAMBIOS: make comprueba elige las pruebas que un cambio puede romper
