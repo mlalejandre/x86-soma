@@ -968,7 +968,15 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     while (vl && wu_isspace(v[vl - 1])) vl--;
     if (!vl && prop != PR_CUSTOM) return;
     if (st->en_svg) { int k = svp_de(prop); if (k >= 0) svp_pon(a, st, k, v, vl); }
-    if (prop == PR_CONTENT) { struct wcss *cc = a->c; uint32_t n = vl < sizeof cc->pc - 1 ? vl : (uint32_t)sizeof cc->pc - 1; memcpy(cc->pc, v, n); cc->pc[n] = 0; cc->pc_len = (int)n; return; }   /* SOMA_188 */
+    if (prop == PR_CONTENT) {                                            /* SOMA_1100_PAGINA: content: url(...), solo o con su texto detras de una barra */
+        st->cont_u = 0; if (vl > 4 && wu_strnieq(v, "url(", 4)) {
+            const char *p = v + 4, *e = v + vl; while (p < e && wu_isspace(*p)) p++;
+            char q = 0; if (p < e && (*p == '"' || *p == '\'')) q = *p++;
+            const char *s = p; while (p < e && (q ? *p != q : *p != ')' && !wu_isspace(*p))) { if (*p == '\\' && p + 1 < e) p++; p++; }
+            const char *r = p; if (q && r < e) r++; while (r < e && (wu_isspace(*r) || *r == ')')) r++;
+            if (p > s && (r >= e || *r == '/')) st->cont_u = css_unescape188(&a->c->d->ar, s, (uint32_t)(p - s));
+        }
+        struct wcss *cc = a->c; uint32_t n = vl < sizeof cc->pc - 1 ? vl : (uint32_t)sizeof cc->pc - 1; memcpy(cc->pc, v, n); cc->pc[n] = 0; cc->pc_len = (int)n; return; }   /* SOMA_188 */
     if (prop == PR_COUNTER_RESET || prop == PR_COUNTER_INCREMENT || prop == PR_COUNTER_SET) {
         struct wcss *cc = a->c; cc->usa_cnt = 1; char *dst = prop == PR_COUNTER_RESET ? cc->creset : prop == PR_COUNTER_SET ? cc->cset : cc->cinc;
         uint32_t n = vl < 159 ? vl : 159; memcpy(dst, v, n); dst[n] = 0; return;
@@ -3071,6 +3079,11 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     char txt[512]; int tl = c->pc_len >= 0 ? eval_content(c, n, c->pc, c->pc_len, txt, (int)sizeof txt - 1) : -1;
     g_pua_keep348 = 0;
     int cuenta = c->cnt_ve & 1; c->cnt_ve |= cv;
+    if (pst->cont_u && tl <= 0 && pst->display != D_NONE) {              /* SOMA_1100_PAGINA: el ::before es la imagen */
+        ps->tag = WT_IMG; ps->isrc = pst->cont_u; ps->idens = 0; ps->first = ps->last = 0; if (!pst->obj_fit) { pst->obj_fit = 3; pst->obj_pos_x = pst->obj_pos_y = 0; }
+        pst->oculto = st->oculto; if (c->anima && (ps->mov || pst->tr[1] || pst->an[0])) c->anima(c->anima_ud, ps, pst, st, 0); return;
+    }
+    if (ps->tag == WT_IMG) { ps->tag = WT_SPAN; ps->isrc = 0; }
     if (tl < 0) pst->display = D_NONE;
     pst->oculto = st->oculto || pst->display == D_NONE; if (c->anima && (ps->mov || pst->tr[1] || pst->an[0])) c->anima(c->anima_ud, ps, pst, st, 0);   /* SOMA_964 */
     if (tl < 0) return;

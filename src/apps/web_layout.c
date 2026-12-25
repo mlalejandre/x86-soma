@@ -135,6 +135,7 @@ struct cmp_lin; static const struct cmp_lin *campo_lineas(const struct wnode *n,
 static int campo_alto(const struct wbox *b); static int lista_alto(const struct wbox *b); static void lista_mide(struct wnode *n, const struct wstyle *s, int *w, int *h); static int fecha_ancho(int tipo, const struct wstyle *s);
 static int is_replaced(const struct wnode *n)
 {
+    if (n->st && n->st->cont_u && n->type == WN_ELEM) return 1;       /* SOMA_1100_PAGINA: content: url(...) */
     switch (n->tag) {
     case WT_IMG: case WT_SELECT: case WT_TEXTAREA: case WT_IFRAME: case WT_EMBED: case WT_VIDEO: case WT_AUDIO: case WT_CANVAS: case WT_SVG: case WT_OBJECT: case WT_PROGRESS: case WT_METER: return 1;
     case WT_INPUT: { const char *t = wd_attr(n, "type"); return !(t && wu_strieq(t, "hidden")); }
@@ -569,7 +570,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
                 else if (wl_tipo_fecha(n)) b->ctl = CTL_FECHA;
             }
             break; }
-        default: b->ctl = CTL_PLACEHOLDER; break;
+        default: b->ctl = s->cont_u ? CTL_IMG : CTL_PLACEHOLDER; break;
         }
     } else if (d == D_TABLE || d == D_INLINE_TABLE) {
         b = mkbox(B, n, s, BK_TABLE); if (!b) return 0; b->flags |= BF_BFC;
@@ -608,6 +609,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
 const char *wl_img_src(const struct wnode *n)
 {
     if (n->tag == WT_SVG) return wd_attr(n, "data-soma-svg");
+    if (n->st && n->st->cont_u) return n->st->cont_u;                    /* SOMA_1100_PAGINA */
     const char *s = n->isrc ? n->isrc : wd_attr(n, "src");
     if (n->tag == WT_INPUT) return s;
     const char *ds = wd_attr(n, "data-src"); if (!ds) ds = wd_attr(n, "data-original"); if (!ds) ds = wd_attr(n, "data-lazy-src");

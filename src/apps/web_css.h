@@ -100,7 +100,7 @@ struct wstyle {
     uint8_t sin_barra, barra_fina, snap_t, snap_al, ov_clip, ov_scr, suave; uint32_t barra_c; struct wlen snap_pt, snap_pl, snap_mt, snap_ml;   /* SOMA_988: scrollbar-width y -color (heredado); scroll-snap-type (1 x, 2 y, 4 mandatory) y -align (2 bits por eje); scroll-padding y scroll-margin; overflow: clip */
     uint8_t no_sel;               /* SOMA_970: user-select:none (heredado) */
     uint8_t no_ptr;               /* SOMA_188: pointer-events:none (heredado): el elemento no recibe clics; sus hijos con auto si */
-    struct wnode *pse[2];
+    struct wnode *pse[2]; const char *cont_u;   /* SOMA_1100_PAGINA: content: url(...): la imagen que hace de contenido */
     uint32_t svg_fill, svg_stroke;   /* SOMA_188: fill/stroke de CSS (heredados) para SVG en linea: 0 = no fijado, 1 = none, 2 = currentColor, si no 0xFF000000|rgb */
     int16_t svg_sw;                  /* stroke-width x100 (0 = no fijado) */
     const struct wtf *tf, *tfi[3];   /* SOMA_963: transform; y translate, rotate y scale sueltas */

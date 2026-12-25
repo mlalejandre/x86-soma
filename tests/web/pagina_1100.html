@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>pagina 1100</title><!-- SOMA_1100_PAGINA: formas cortas en getComputedStyle, <label for> en un arbol sombra y content: url(...) --><style>
+#a{display:flex;flex:2 3 40%;gap:5px 9px;position:relative;width:400px;height:200px}#b{flex:auto;row-gap:4px}#c{position:absolute;top:25%;left:10%;bottom:10%;right:auto;width:50px;height:20px}
+#d{position:relative;top:10%;left:5px;height:10px}#e{flex:none;gap:normal}#f{grid-gap:3px;inset:1px 2px 3px 4px;margin:1px 2px;padding:3px;border-radius:4px 5px;overflow:hidden auto}
+#g{content:url(r_1098.png)}#h::before{content:url(r_1098.png)}
+</style><div id=a><div id=b>b</div><div id=c></div><div id=d></div><div id=e></div></div><div id=f>f</div><p><span id=g>texto</span></p><div id=h>h</div><script>
+var P=['flex','gap','grid-gap','top','bottom','inset','inset-inline','margin-block','border-radius','outline','transform-origin','background'];
+var R=[];['a','b','c','d','e','f','g'].forEach(function(i){var e=document.getElementById(i),c=getComputedStyle(e);P.forEach(function(p){R.push(i+' '+p+': '+c.getPropertyValue(p))})});
+class X extends HTMLElement{};var N=[];document.addEventListener('click',function(e){N.push(e.target.localName+e.composedPath()[0].localName)});
+var h=document.createElement('div');document.body.appendChild(h);var s=h.attachShadow({mode:'open'});s.innerHTML='<label id=l for=k>x</label><input type=checkbox id=k><label id=m><input type=radio id=n>y</label>';s.getElementById('l').click();s.getElementById('m').click();R.push('sombra '+s.getElementById('k').checked+s.getElementById('n').checked+N.join());
+var l=document.createElement('label');l.htmlFor='zz';l.textContent='z';var z=document.createElement('input');z.type='checkbox';z.id='zz';document.body.append(l,z);l.click();R.push('fuera '+z.checked);
+</script>

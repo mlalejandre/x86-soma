@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1100_PAGINA -->
+### Lo que quedaba pendiente en las páginas web (1100)
+
+- **Iconos y logotipos** puestos con `content: url(...)`: se ven.
+- **`<label>` dentro de un árbol sombra** y `getComputedStyle` de las formas cortas (`flex`, `gap`, `inset`, `background`…), como en Chrome.
+
 <!-- SOMA_1099_REALES -->
 ### El navegador autónomo, en webs de verdad (1099)
 

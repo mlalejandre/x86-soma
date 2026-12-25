@@ -991,8 +991,10 @@ static void img_scan(struct wpage *p)
     p->img_scan_key = key;
     for (int i = 0; i < p->nimg; i++) { p->imgs[i].dist = (p->imgs[i].painted || p->imgs[i].js_want == 1) ? 0 : p->imgs[i].js_want ? p->vh / 2 : WP_FAR; p->imgs[i].dw = p->imgs[i].dh = 0; }   /* SOMA_346: js_want */
     char u[WN_URL_MAX];
-    for (struct wnode *n = p->doc->root; n; ) {
-        if (n->type == WN_ELEM && (n->tag == WT_IMG || n->tag == WT_SVG || n->tag == WT_INPUT || n->tag == WT_VIDEO) && n->box) {
+    for (struct wnode *m = p->doc->root, *n = m; m; ) {
+        for (int z = 0; z < 3; z++) {                                    /* SOMA_1100_PAGINA: tambien su ::before y su ::after, y lo que lleva content: url(...) */
+        n = !z ? m : m->type == WN_ELEM && m->st ? m->st->pse[z - 1] : 0; if (!n) continue;
+        if (n->type == WN_ELEM && (n->tag == WT_IMG || n->tag == WT_SVG || n->tag == WT_INPUT || n->tag == WT_VIDEO || (n->st && n->st->cont_u)) && n->box) {
             const char *src = n->tag == WT_VIDEO ? wd_attr(n, "poster") : wl_img_src(n);      /* SOMA_1032: y las portadas de los videos */
             if (src && *src) {
                 abs_url(p, src, u, sizeof u);
@@ -1006,7 +1008,8 @@ static void img_scan(struct wpage *p)
                 }
             }
         }
-        n = wd_walk_next(n, 0);
+        }
+        m = wd_walk_next(m, 0);
     }
     /* SOMA_341_NAVEGADOR_MEMORIA: una foto con el ancho puesto por CSS y el alto automatico tiene una caja provisional hasta que llega
      * (size_dep), y entonces se guarda entera para no pixelarla: 990x556 son 2,2 MB aunque se vea a 240 px. Ya maquetada, se sabe su
@@ -2189,12 +2192,17 @@ static int borde1019(struct wpage *p, struct wnode *n, const struct wstyle *s, i
     if (!n->box || !(n->flags & WNF_INDOC) || s->position == P_STATIC || s->position == P_STICKY) return 0;
     const struct wlen *L[4] = { &s->top, &s->right, &s->bottom, &s->left }; const struct wlen *l = L[i], *o = L[(i + 2) & 3];
     if (l->kind == LK_VAL && !l->pct) return 0;
-    if (s->position == P_RELATIVE) { if (l->kind == LK_VAL || (o->kind == LK_VAL && o->pct)) return 0; *v = o->kind == LK_VAL ? -o->px : 0; return 1; }
-    if (l->kind == LK_VAL) return 0;
+    if (s->position == P_RELATIVE) {
+        if (l->kind != LK_VAL && o->kind != LK_VAL) { *v = 0; return 1; }
+        const struct wlen *q = l->kind == LK_VAL ? l : o; int r = q->px;
+        if (q->pct) { const struct wnode *c = n->parent; if (!c || !c->box || !c->st || c->st->display == D_INLINE) return 0; const struct wbox *b = c->box; r += (int)((int64_t)((i & 1) ? b->w - b->bl - b->br - b->pl - b->pr : b->h - b->bt - b->bb - b->pt - b->pb) * q->pct / 10000); }
+        *v = q == l ? r : -r; return 1;
+    }
     int x, y, w, h, cx = 0, cy = 0, cw = p->vw, ch = p->vh; if (!wl_node_rect(p->lay, n, &x, &y, &w, &h)) return 0;
     if (s->position == P_FIXED) return 0;
     struct wnode *c = n->parent; while (c && !(c->type == WN_ELEM && c->st && c->st->position != P_STATIC)) c = c->parent;
     if (c) { if (!c->box || c->st->display == D_INLINE || !wl_node_rect(p->lay, c, &cx, &cy, &cw, &ch)) return 0; cx += c->box->bl; cy += c->box->bt; cw -= c->box->bl + c->box->br; ch -= c->box->bt + c->box->bb; }
+    if (l->kind == LK_VAL) { *v = l->px + (int)((int64_t)((i & 1) ? cw : ch) * l->pct / 10000); return 1; }      /* SOMA_1100_PAGINA */
     *v = i == 0 ? y - n->box->mt - cy : i == 3 ? x - n->box->ml - cx : i == 1 ? cx + cw - x - w - n->box->mr : cy + ch - y - h - n->box->mb; return 1;
 }
 static int side188(const char *q) { return wu_startsi(q, "top") ? 0 : wu_startsi(q, "right") ? 1 : wu_startsi(q, "bottom") ? 2 : wu_startsi(q, "left") ? 3 : -1; }
@@ -2204,9 +2212,34 @@ static int lista188(const char *l, char *out, uint32_t max)
     uint32_t k = 0; int d = 0; char q = 0; for (; *l && k + 3 < max; l++) { if (q) { if (*l == q) q = 0; } else if (*l == '"' || *l == '\'') q = *l; else if (*l == '(') d++; else if (*l == ')') d--; if (wu_isspace(*l) && !q && k && (out[k - 1] == ' ' || out[k - 1] == '(')) continue; out[k++] = *l; if (*l == ',' && !q) out[k++] = ' '; }
     out[k] = 0; return 0;
 }
+static int host_computed(void *ud, struct wnode *n, const char *prop, char *out, uint32_t max);
+/* SOMA_1100_PAGINA: las formas cortas, hechas con lo que contestan las largas. -2 = no es una de estas */
+static int cortas1100(struct wpage *p, struct wnode *n, const struct wstyle *s, const char *prop, char *out, uint32_t max)
+{
+    if (wu_streq(prop, "flex")) { char a[24], b[24], c[40]; host_computed(p, n, "flex-grow", a, sizeof a); host_computed(p, n, "flex-shrink", b, sizeof b); host_computed(p, n, "flex-basis", c, sizeof c); uint32_t k = wu_copy(out, a, max); k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, b, max - k); k += wu_copy(out + k, " ", max - k); wu_copy(out + k, c, max - k); return 0; }
+    if (wu_streq(prop, "gap") || wu_streq(prop, "grid-gap")) { char a[40], b[40]; host_computed(p, n, "row-gap", a, sizeof a); host_computed(p, n, "column-gap", b, sizeof b); uint32_t k = wu_copy(out, a, max); if (!wu_streq(a, b)) { k += wu_copy(out + k, " ", max - k); wu_copy(out + k, b, max - k); } return 0; }
+    int in = wu_streq(prop, "inset"), ii = wu_streq(prop, "inset-inline"), ib = wu_streq(prop, "inset-block");
+    if (in || ii || ib) {
+        static const char *const L[] = { "top", "right", "bottom", "left" }; char v[4][40]; for (int i = 0; i < 4; i++) host_computed(p, n, L[i], v[i], sizeof v[0]);
+        int o[4] = { 0, 1, 2, 3 }, c; if (in) c = !wu_streq(v[3], v[1]) ? 4 : !wu_streq(v[2], v[0]) ? 3 : !wu_streq(v[1], v[0]) ? 2 : 1; else { o[0] = ii ? 3 : 0; o[1] = ii ? 1 : 2; c = wu_streq(v[o[0]], v[o[1]]) ? 1 : 2; }
+        uint32_t k = 0; out[0] = 0; for (int i = 0; i < c; i++) { if (i) k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, v[o[i]], max - k); } return 0; }
+    if (wu_streq(prop, "margin-block") || wu_streq(prop, "margin-inline") || wu_streq(prop, "padding-block") || wu_streq(prop, "padding-inline")) {
+        int mg = prop[0] == 'm', bl = wu_find(prop, "block") != 0, x = lado1019(n, s, mg ? 0 : 1, bl ? 0 : 3), y = lado1019(n, s, mg ? 0 : 1, bl ? 2 : 1);
+        fmt_px(x, out, max); if (x != y) { uint32_t k = wu_strlen(out); k += wu_copy(out + k, " ", max - k); fmt_px(y, out + k, max - k); } return 0; }
+    if (wu_streq(prop, "outline")) { char c[48]; host_computed(p, n, "outline-width", out, max); uint32_t k = wu_strlen(out); host_computed(p, n, "outline-style", c, sizeof c); k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, c, max - k); host_computed(p, n, "outline-color", c, sizeof c); k += wu_copy(out + k, " ", max - k); wu_copy(out + k, c, max - k); return 0; }
+    if (wu_streq(prop, "transform-origin")) {
+        const struct wbox *b = n->box && (n->flags & WNF_INDOC) && !(s->display == D_INLINE && n->box->kind == 0) ? n->box : 0; if (!b) { wu_copy(out, "50% 50%", max); return 0; }
+        for (int i = 0, k = 0; i < 2; i++) { const struct wlen *l = i ? &s->to_y : &s->to_x; int64_t t = i ? b->h : b->w, m = l->kind == LK_VAL ? (int64_t)l->px * 1000 + t * l->pct / 10 : t * 500; if (i) out[k++] = ' ';
+            if (m < 0) { out[k++] = '-'; m = -m; } k += wu_itoa((int)(m / 1000), out + k); m %= 1000; if (m) { char f[5] = { '.', (char)('0' + m / 100), (char)('0' + m / 10 % 10), (char)('0' + m % 10), 0 }; int z = 3; while (z > 1 && f[z] == '0') f[z--] = 0; k += (int)wu_copy(out + k, f, max - (uint32_t)k); } k += (int)wu_copy(out + k, "px", max - (uint32_t)k); }
+        return 0; }
+    if (wu_streq(prop, "background")) {
+        static const char *const L[] = { "background-color", "background-image", "background-repeat", "background-attachment", "background-position", "/", "background-size", "background-origin", "background-clip" }; if (s->fo[0] && wu_strchr(s->fo[0], ',') && s->fon) return -2;
+        char *t = (char *)kmalloc(max); if (!t) return -2; uint32_t k = 0; out[0] = 0; for (int i = 0; i < 9; i++) { if (i) k += wu_copy(out + k, " ", max - k); if (L[i][0] == '/') { k += wu_copy(out + k, "/", max - k); continue; } t[0] = 0; host_computed(p, n, L[i], t, max); k += wu_copy(out + k, t, max - k); } kfree(t); return 0; }
+    if (wu_streq(prop, "content") && s->cont_u) { char *u = (char *)kmalloc(WN_URL_MAX); if (!u) return -2; abs_url(p, s->cont_u, u, WN_URL_MAX); uint32_t k = wu_copy(out, "url(\"", max); k += wu_copy(out + k, u, max - k); wu_copy(out + k, "\")", max - k); kfree(u); return 0; }
+    return -2;
+}
 static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyle *s, const char *prop, char *out, uint32_t max)
 {
-    (void)p;
     static const char *JC[] = { "flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly", "start", "end" };
     static const char *AI[] = { "normal", "flex-start", "flex-end", "center", "baseline", "auto" };
     static const char *WS[] = { "normal", "nowrap", "pre", "pre-wrap", "pre-line" };
@@ -2258,7 +2291,7 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "flex-grow") || wu_streq(prop, "flex-shrink")) { int v = prop[5] == 'g' ? s->flex_grow : s->flex_shrink; struct wb b = {0}; wb_addint(&b, v / 100); if (v % 100) { wb_addc(&b, '.'); int f = v % 100; if (f < 10) wb_addc(&b, '0'); if (f % 10 == 0) f /= 10; wb_addint(&b, f); } wu_copy(out, b.p ? b.p : "0", max); wb_free(&b); return 0; }
     if (wu_streq(prop, "flex-basis")) { fmt_len188(&s->flex_basis, s->flex_basis.pct && !s->flex_basis.px ? -1 : pw, "auto", out, max); return 0; }
     if (wu_streq(prop, "order")) { char t[16]; int k = wu_itoa(s->order, t); t[k] = 0; wu_copy(out, t, max); return 0; }
-    if (wu_streq(prop, "gap") || wu_streq(prop, "row-gap") || wu_streq(prop, "column-gap")) { const struct wlen *l = prop[0] == 'r' ? &s->gap_r : &s->gap_c; if (l->kind == LK_VAL && !l->px && !l->pct) wu_copy(out, "normal", max); else fmt_len188(l, pw, "normal", out, max); return 0; }
+    if (wu_streq(prop, "row-gap") || wu_streq(prop, "column-gap")) { const struct wlen *l = prop[0] == 'r' ? &s->gap_r : &s->gap_c; if (l->kind == LK_VAL && !l->px && !l->pct && !(s->gap_hay & (prop[0] == 'r' ? 1 : 2))) wu_copy(out, "normal", max); else fmt_len188(l, pw, "normal", out, max); return 0; }
     if (wu_streq(prop, "white-space")) { wu_copy(out, s->white_space < 5 ? WS[s->white_space] : "normal", max); return 0; }
     if (wu_streq(prop, "text-transform")) { wu_copy(out, s->text_transform < 4 ? TT[s->text_transform] : "none", max); return 0; }
     if (wu_streq(prop, "letter-spacing")) { if (!s->letter_sp) { wu_copy(out, "normal", max); return 0; }
@@ -2285,12 +2318,14 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         static const char *const RA[] = { "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" };
         for (int i = 0; i < 4; i++) if (wu_streq(prop, RA[i])) { fmt_len188(&s->rad[0][i], -1, "0px", out, max); return 0; } }
     if (wu_streq(prop, "border-radius")) {
-        int ig = 1; for (int i = 1; i < 4; i++) if (s->rad[0][i].px != s->rad[0][0].px || s->rad[0][i].pct != s->rad[0][0].pct) ig = 0;
-        uint32_t k = 0; for (int i = 0; i < (ig ? 1 : 4); i++) { char t[24]; fmt_len188(&s->rad[0][i], -1, "0px", t, sizeof t); if (k && k + 1 < max) out[k++] = ' '; k += wu_copy(out + k, t, max - k); } return 0; }
+#define IG_(a, b) (s->rad[0][a].px == s->rad[0][b].px && s->rad[0][a].pct == s->rad[0][b].pct)
+        int nr = !IG_(3, 1) ? 4 : !IG_(2, 0) ? 3 : !IG_(1, 0) ? 2 : 1;
+#undef IG_
+        uint32_t k = 0; for (int i = 0; i < nr; i++) { char t[24]; fmt_len188(&s->rad[0][i], -1, "0px", t, sizeof t); if (k && k + 1 < max) out[k++] = ' '; k += wu_copy(out + k, t, max - k); } return 0; }
     if (wu_streq(prop, "outline-style")) { wu_copy(out, s->ol_s ? BS[s->ol_s & 3] : "none", max); return 0; }
     if (wu_streq(prop, "outline-color")) { fmt_color(!s->ol_s || s->ol_c == 1 ? s->color : s->ol_c, out, max); return 0; }   /* SOMA_972 */
     if (wu_streq(prop, "text-indent")) { fmt_len188(&s->text_indent, -1, "0px", out, max); return 0; }
-    if (wu_streq(prop, "outline-width")) { fmt_px(s->ol_s ? s->ol_w : 0, out, max); return 0; }
+    if (wu_streq(prop, "outline-width")) { fmt_px(s->ol_s || s->ol_w ? s->ol_w : 3, out, max); return 0; }
     if (wu_startsi(prop, "border-") && (wu_find(prop, "-style") || wu_find(prop, "-color"))) {
         int i = side188(prop + 7); if (i < 0) i = 0;
         if (wu_find(prop, "-style")) wu_copy(out, s->border_style[i] < 6 ? BS[s->border_style[i]] : "solid", max);
@@ -2340,6 +2375,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
 {
     struct wpage *p = (struct wpage *)ud; ensure_layout(p);
     const struct wstyle *s = n ? n->st : 0; if (!s) return -1;
+    { int r = cortas1100(p, n, s, prop, out, max); if (r != -2) return r; }
     static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table", "inline-grid" };
     static const char *POS[] = { "static", "relative", "absolute", "fixed", "sticky" };
     static const char *TA[] = { "start", "left", "right", "center", "justify", "end", "-webkit-left", "-webkit-center", "-webkit-right" };
@@ -3697,7 +3733,7 @@ static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
         case WT_SELECT: if (!ctl_disabled(a)) { set_focus(p, a); if (!wl_es_lista(a)) p->dd_sel = a; } return;
         case WT_LABEL: {
             const char *f = wd_attr(a, "for"); struct wnode *t = 0;
-            if (f && *f) t = wd_by_id(p->doc->root, f);
+            if (f && *f) { struct wnode *r = a; while (r->parent && !wd_is_shadow_root(r)) r = r->parent; t = wd_by_id(r, f); }      /* SOMA_1100_PAGINA: el de su mismo arbol */
             else for (struct wnode *c = a->first; c && !t; ) { if (c->type == WN_ELEM && (c->tag == WT_INPUT || c->tag == WT_SELECT || c->tag == WT_TEXTAREA || c->tag == WT_BUTTON)) t = c; else if (c->first) { c = c->first; continue; } while (c && c != a && !c->next) c = c->parent; if (!c || c == a) break; c = c->next; }
             if (t && t != n && !ctl_disabled(t)) { if (is_text_ctl(t) || t->tag == WT_SELECT) set_focus(p, t); clic_en(p, t); }   /* SOMA_972: con su suceso click, como en los navegadores */
             return; }
