@@ -285,6 +285,17 @@ if not arg or arg[0] in "1111":                             # SOMA_1111_FETCH_CA
     for x in ("a 200:1:unoe 200:1:unoe", "b 200:1:uno 200:1:uno", "c 200:1:- 200:1:-", "d 200:1:- 200:1:-", "e 200:1:- 200:2:- 200:2:-", "f 200:1:uno 200:2:uno", "g 200:1:uno 200:2:uno 200:2:uno", "h 200:1:unoe 200:1:unoe 200:1:unoe", "i 200:1:unoe 200:1:unoe",
               "j TypeError 200:1:uno 200:1:uno", "k 200:1:uno 200:1:uno", "l 200:1:uno 200:1:uno", "m 200:1:uno 200:1:uno", "n TypeError", "o 200:1:unoe 200:2:unoe", "p 200:1:unoe 304:mal0:unoe", "q 200:1:uno 200:1:uno", "r 200:1:- 200:1:-", "s 200:1:- 200:1:-",
               "veces a1+1 b1+0 c1+0 d1+0 e2+0 f2+0 g2+0 h1+1 i1+0 j1+0 k1+0 l1+0 m1+0 n2+0 o2+0 p1+1 q1+0 r1+1 s1+0"): di(x in r, "fetch y la cache: " + x, str(r))
+if not arg or arg[0] in "1112":                             # SOMA_1112_SUBRAYADO: color, estilo, grosor y separacion de las rayas del texto, donde las pone Chrome
+    t = tempfile.mktemp(suffix=".ppm"); r = motor("subrayado_1112.html", "-q", "-w", "420", "-h", "540", "-t", "200", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-420 * 540 * 3:]; os.unlink(t)
+    di(all(x in r for x in ("a:underline;solid;rgb(255, 0, 0);4px;6px;rgb(0, 0, 0);underline 4px rgb(255, 0, 0) |", "b:underline;solid;rgba(0, 0, 0, 0);auto;auto;", ";underline 3px double rgb(0, 0, 255) |", "d:line-through;solid;rgb(0, 170, 0);6px;auto;", "g:underline overline;",
+       "h:underline;wavy;rgb(255, 0, 0);auto;auto;rgb(0, 0, 0);underline wavy rgb(255, 0, 0) |", "i:underline;dotted;rgba(1, 2, 3, 0.5);4px;auto;rgb(0, 255, 0);", "| true,true,true,true,false>>")), "lo que dice getComputedStyle y CSS.supports", r)
+    def filas(n):
+        o = []; x = 32
+        for y in range(n * 60, n * 60 + 60):
+            c = b[(y * 420 + x) * 3:(y * 420 + x) * 3 + 3].hex()
+            if c != "ffffff": o = o[:-1] + [(o[-1][0], y - n * 60, c)] if o and o[-1][2] == c and o[-1][1] == y - n * 60 - 1 else o + [(y - n * 60, y - n * 60, c)]
+        return o
+    v = [filas(n) for n in range(7)]; di(v == [[(50, 53, "ff0000")], [], [(48, 50, "0000ff"), (52, 54, "0000ff")], [(29, 34, "00aa00")], [(49, 53, "ff00ff")], [(46, 49, "cc6600")], [(4, 7, "000000"), (46, 49, "000000")]], "las rayas, punto a punto", str(v))
 if not arg or arg[0] in "1109":                             # SOMA_1109_ESTADO: lo que hacia fallar los anuncios de El Mundo y Marca y los textos de Idealo (lo mismo que da Chrome)
     r = motor("traza_1109.html", "-q", "-w", "640", "-h", "320", "-t", "600", "-e", "'<<'+document.title+'>>'")
     di("<<3b,4b,1|-345055213,-1802119622,-1412230272,629530633,-1271527542,-1787098718,1939192773,-330755887,-694410368,-1733344343,-1496513885,715953477,-3797440,-375508678,526426627|SyntaxError|a\u00f1o>>" in r, "la traza llega hasta el guion que llama, y \\p{...} es lo que dice Unicode", r)

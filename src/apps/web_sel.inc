@@ -219,5 +219,7 @@ int wl_sel_al_dom(struct wlay *L)
 static void cursor_pinta(struct wpt *P, const struct wbox *b, int x, int y)
 {
     struct wlay *L = P->L; if (L->cur_b != b || !L->caret_on || !L->focus || !L->d->rsel_hay) return;
-    uint32_t c = L->cur_st && L->cur_st->color ? L->cur_st->color : 0xFF000000u; fillr(P, x + L->cur_x, y + L->cur_y, 1, L->cur_h, c | 0xFF000000u);
+    uint32_t c = L->cur_st && L->cur_st->color ? L->cur_st->color : 0xFF000000u;
+    if (L->cur_st && L->cur_st->caret_hay) { if (!(L->cur_st->caret_c >> 24)) return; c = L->cur_st->caret_c; }      /* SOMA_1112 */
+    fillr(P, x + L->cur_x, y + L->cur_y, 1, L->cur_h, c | 0xFF000000u);
 }

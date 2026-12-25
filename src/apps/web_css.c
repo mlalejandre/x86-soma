@@ -380,7 +380,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(ALIGN_SELF,"align-self") X(ALIGN_CONTENT,"align-content") X(ORDER,"order") X(GAP,"gap") X(GRID_GAP,"grid-gap") X(ROW_GAP,"row-gap") X(COLUMN_GAP,"column-gap") \
  X(GRID_TEMPLATE_COLUMNS,"grid-template-columns") X(GRID_COLUMN,"grid-column") X(COLOR,"color") X(FONT_SIZE,"font-size") X(FONT_WEIGHT,"font-weight") \
  X(FONT_STYLE,"font-style") X(FONT_VARIATION_SETTINGS,"font-variation-settings") X(FONT_STRETCH,"font-stretch") X(FONT_FEATURE_SETTINGS,"font-feature-settings") X(FONT_KERNING,"font-kerning") X(FONT_VARIANT,"font-variant") X(FONT_VARIANT_NUMERIC,"font-variant-numeric") X(FONT_VARIANT_LIGATURES,"font-variant-ligatures") X(FONT_VARIANT_CAPS,"font-variant-caps") X(FONT_OPTICAL_SIZING,"font-optical-sizing") X(FONT_FAMILY,"font-family") X(FONT,"font") X(LINE_HEIGHT,"line-height") X(TEXT_ALIGN,"text-align") X(TEXT_DECORATION,"text-decoration") \
- X(TEXT_DECORATION_LINE,"text-decoration-line") X(TEXT_TRANSFORM,"text-transform") X(TEXT_INDENT,"text-indent") X(LETTER_SPACING,"letter-spacing") \
+ X(TEXT_DECORATION_LINE,"text-decoration-line") X(TEXT_DECORATION_COLOR,"text-decoration-color") X(TEXT_DECORATION_STYLE,"text-decoration-style") X(TEXT_DECORATION_THICKNESS,"text-decoration-thickness") X(TEXT_UNDERLINE_OFFSET,"text-underline-offset") X(CARET_COLOR,"caret-color") X(TEXT_TRANSFORM,"text-transform") X(TEXT_INDENT,"text-indent") X(LETTER_SPACING,"letter-spacing") \
  X(WHITE_SPACE,"white-space") X(TEXT_WRAP,"text-wrap") X(TEXT_WRAP_STYLE,"text-wrap-style") X(TEXT_WRAP_MODE,"text-wrap-mode") X(VERTICAL_ALIGN,"vertical-align") X(TEXT_OVERFLOW,"text-overflow") X(WORD_BREAK,"word-break") X(OVERFLOW_WRAP,"overflow-wrap") \
  X(WORD_WRAP,"word-wrap") X(LIST_STYLE,"list-style") X(LIST_STYLE_TYPE,"list-style-type") X(LIST_STYLE_POSITION,"list-style-position") \
  X(BACKGROUND,"background") X(BACKGROUND_COLOR,"background-color") X(BACKGROUND_IMAGE,"background-image") X(BACKGROUND_REPEAT,"background-repeat") \
@@ -845,6 +845,17 @@ static void apply_lh(struct actx *a, struct wstyle *st, const char *t, uint32_t 
     st->lh_mode = 2; st->lh_val = (int16_t)(l.px + (int)((int64_t)st->font_px * l.pct / 10000));
 }
 
+/* SOMA_1112_SUBRAYADO: un trozo de text-decoration: estilo, grosor o color */
+static void deco_copia(struct wstyle *st, const struct wstyle *par) { st->dec_st = par->dec_st; st->dec_hay = par->dec_hay; st->dec_g = par->dec_g; st->dec_off = par->dec_off; st->dec_c = par->dec_c; }
+static void deco_trozo(struct actx *a, struct wstyle *st, const char *t, uint32_t n)
+{
+    static const char *const E[5] = { "solid", "double", "dotted", "dashed", "wavy" }; struct wlen l; int ok;
+    for (int i = 0; i < 5; i++) if (is_kw(t, n, E[i])) { st->dec_st = (uint8_t)i; return; }
+    if (is_kw(t, n, "auto") || is_kw(t, n, "from-font")) { st->dec_hay &= ~2; return; }
+    if (is_kw(t, n, "currentcolor")) { st->dec_hay &= ~1; return; }
+    uint32_t c = tok_color(t, n, st->color, &ok); if (ok) { st->dec_c = c; st->dec_hay |= 1; return; }
+    if (parse_len(t, n, &a->lc, &l, 0) && l.kind == LK_VAL) { int g = l.px + (int)((int64_t)a->lc.font_px * l.pct / 10000); st->dec_g = (int16_t)(g > 200 ? 200 : g < 1 ? 1 : g); st->dec_hay |= 2; }
+}
 static void apply_font_shorthand(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
 {
     const char *p = v, *e = v + vl, *ts; uint32_t tl; int got_size = 0;
@@ -993,7 +1004,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || (prop >= PR_FONT_FEATURE_SETTINGS && prop <= PR_FONT_VARIANT_CAPS) || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
             prop == PR_LETTER_SPACING || prop == PR_WHITE_SPACE || prop == PR_TEXT_WRAP || prop == PR_TEXT_WRAP_STYLE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
             prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE ||
-            prop == PR_FILL || prop == PR_STROKE || prop == PR_STROKE_WIDTH || se_hereda(prop));
+            prop == PR_FILL || prop == PR_STROKE || prop == PR_STROKE_WIDTH || prop == PR_CARET_COLOR || prop == PR_TEXT_UNDERLINE_OFFSET || se_hereda(prop));
         if (inherit || unset_inh) {
             switch (prop) {
             case PR_BOX_SIZING: st->box_sizing = par->box_sizing; return;
@@ -1021,7 +1032,13 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_FILL: st->svg_fill = par->svg_fill; return;
             case PR_STROKE: st->svg_stroke = par->svg_stroke; return;
             case PR_STROKE_WIDTH: st->svg_sw = par->svg_sw; return;
-            case PR_TEXT_DECORATION: case PR_TEXT_DECORATION_LINE: st->text_decor = par->text_decor; return;
+            case PR_TEXT_DECORATION: st->text_decor = par->text_decor; deco_copia(st, par); return;
+            case PR_TEXT_DECORATION_LINE: st->text_decor = par->text_decor; return;
+            case PR_TEXT_DECORATION_COLOR: st->dec_c = par->dec_c; st->dec_hay = (uint8_t)((st->dec_hay & ~1) | (par->dec_hay & 1)); return;
+            case PR_TEXT_DECORATION_STYLE: st->dec_st = par->dec_st; return;
+            case PR_TEXT_DECORATION_THICKNESS: st->dec_g = par->dec_g; st->dec_hay = (uint8_t)((st->dec_hay & ~2) | (par->dec_hay & 2)); return;
+            case PR_TEXT_UNDERLINE_OFFSET: st->dec_off = par->dec_off; st->dec_hay = (uint8_t)((st->dec_hay & ~4) | (par->dec_hay & 4)); return;
+            case PR_CARET_COLOR: st->caret_c = par->caret_c; st->caret_hay = par->caret_hay; return;
             case PR_VERTICAL_ALIGN: st->va_px = par->va_px; st->vertical_align = par->vertical_align; return;
             case PR_BORDER_RADIUS: st->radius = par->radius; memcpy(st->rad, par->rad, sizeof st->rad); return;
             case PR_OPACITY: st->opacity = par->opacity; return;
@@ -1077,7 +1094,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_BACKGROUND_IMAGE) { st->bg_image = 0; st->has_grad = 0; st->fo[FO_IMG] = 0; return; }
         if (prop == PR_OUTLINE || prop == PR_OUTLINE_STYLE) { st->ol_s = 0; return; }
         if (prop == PR_TEXT_FILL) { st->tfill_hay = 0; return; }
-        if (prop == PR_TEXT_DECORATION || prop == PR_TEXT_DECORATION_LINE) { st->text_decor = 0; return; }
+        if (prop == PR_TEXT_DECORATION || prop == PR_TEXT_DECORATION_LINE) { st->text_decor = 0; if (prop == PR_TEXT_DECORATION) { st->dec_st = 0; st->dec_hay &= 4; } return; }
+        if (prop == PR_TEXT_DECORATION_COLOR) { st->dec_hay &= ~1; return; }
+        if (prop == PR_TEXT_DECORATION_STYLE) { st->dec_st = 0; return; }
+        if (prop == PR_TEXT_DECORATION_THICKNESS) { st->dec_hay &= ~2; return; }
+        if (prop == PR_TEXT_UNDERLINE_OFFSET) { st->dec_hay &= ~4; return; }
+        if (prop == PR_CARET_COLOR) { st->caret_hay = 0; return; }
         if (prop == PR_FLOAT) { st->floating = FL_NONE; return; }
         if (prop == PR_OVERFLOW) { st->overflow_x = st->overflow_y = 0; return; }
         if (prop == PR_Z_INDEX) { st->z_index = 0; st->z_hay = 0; return; }
@@ -1350,9 +1372,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_LINE_HEIGHT: apply_lh(a, st, v, vl); return;
     case PR_TEXT_ALIGN: ta_pon(st, k_en(TA_K, v, vl)); return;                 /* SOMA_993 */
     case PR_TEXT_DECORATION: case PR_TEXT_DECORATION_LINE: {
-        uint8_t d = 0; const char *p = v, *e = v + vl;
-        while ((p = next_tok(p, e, &ts, &tl))) { if (is_kw(ts, tl, "underline")) d |= 1; else if (is_kw(ts, tl, "line-through")) d |= 2; else if (is_kw(ts, tl, "overline")) d |= 4; }
+        uint8_t d = 0; const char *p = v, *e = v + vl; if (prop == PR_TEXT_DECORATION) { st->dec_st = 0; st->dec_hay &= 4; }
+        while ((p = next_tok(p, e, &ts, &tl))) { if (is_kw(ts, tl, "underline")) d |= 1; else if (is_kw(ts, tl, "line-through")) d |= 2; else if (is_kw(ts, tl, "overline")) d |= 4; else if (prop == PR_TEXT_DECORATION && !is_kw(ts, tl, "none")) deco_trozo(a, st, ts, tl); }
         st->text_decor = d; return; }
+    case PR_TEXT_DECORATION_COLOR: case PR_TEXT_DECORATION_STYLE: case PR_TEXT_DECORATION_THICKNESS: deco_trozo(a, st, v, vl); return;      /* SOMA_1112_SUBRAYADO */
+    case PR_TEXT_UNDERLINE_OFFSET: if (is_kw(v, vl, "auto")) st->dec_hay &= ~4; else if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) { int x = l.px + (int)((int64_t)a->lc.font_px * l.pct / 10000); st->dec_off = (int16_t)(x > 200 ? 200 : x < -200 ? -200 : x); st->dec_hay |= 4; } return;
+    case PR_CARET_COLOR: { if (is_kw(v, vl, "auto") || is_kw(v, vl, "currentcolor")) { st->caret_hay = 0; return; } uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) { st->caret_c = c; st->caret_hay = 1; } return; }
     case PR_TEXT_TRANSFORM: st->text_transform = is_kw(v, vl, "uppercase") ? 1 : is_kw(v, vl, "lowercase") ? 2 : is_kw(v, vl, "capitalize") ? 3 : 0; return;
     case PR_TEXT_INDENT: if (parse_len(v, vl, &a->lc, &l, 0)) st->text_indent = l; return;
     case PR_LETTER_SPACING: { char b[300]; struct lin q; memset(&q, 0, sizeof q); if (vl >= sizeof b) return;   /* SOMA_992: en 1/1024 px: -0.01em se nota */
@@ -2725,7 +2750,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->par[PT_SELEC] = par->par[PT_SELEC]; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
     st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->frasg = par->frasg; st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; st->fr_kern = par->fr_kern; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
-    st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
+    st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; deco_copia(st, par); st->caret_c = par->caret_c; st->caret_hay = par->caret_hay; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->wb_css = par->wb_css; st->ow_css = par->ow_css; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; if (st->vars) st->vars->tope = 1; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;

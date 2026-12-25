@@ -2484,7 +2484,15 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "z-index")) { if (s->z_index) { char t[16]; int k = wu_itoa(s->z_index, t); t[k] = 0; wu_copy(out, t, max); } else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "cursor")) wu_copy(out, s->pointer ? "pointer" : "auto", max);
     else if (wu_streq(prop, "box-sizing")) wu_copy(out, s->box_sizing ? "border-box" : "content-box", max);
-    else if (wu_streq(prop, "text-decoration") || wu_streq(prop, "text-decoration-line")) wu_copy(out, s->text_decor & 1 ? "underline" : s->text_decor & 2 ? "line-through" : s->text_decor & 4 ? "overline" : "none", max);
+    else if (wu_starts(prop, "text-decoration") || wu_streq(prop, "text-underline-offset") || wu_streq(prop, "caret-color")) {      /* SOMA_1112_SUBRAYADO */
+        static const char *const E[5] = { "solid", "double", "dotted", "dashed", "wavy" }; const char *q = prop + 15; uint32_t k = 0; int todo = !*q; out[0] = 0;
+        if (prop[0] == 'c') { fmt_color(s->caret_hay ? s->caret_c : s->color, out, max); return 0; }
+        if (prop[5] == 'u') { if (s->dec_hay & 4) fmt_px(s->dec_off, out, max); else wu_copy(out, "auto", max); return 0; }
+        if (todo || wu_streq(q, "-line")) { static const char *const L[3] = { "underline", "overline", "line-through" }; static const uint8_t B[3] = { 1, 4, 2 }; for (int i = 0; i < 3; i++) if (s->text_decor & B[i]) { if (k) k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, L[i], max - k); } if (!k) k = wu_copy(out, "none", max); }
+        if ((todo && (s->dec_hay & 2)) || wu_streq(q, "-thickness")) { if (todo) k += wu_copy(out + k, " ", max - k); if (s->dec_hay & 2) fmt_px(s->dec_g, out + k, max - k); else wu_copy(out + k, "auto", max - k); k = wu_strlen(out); }
+        if ((todo && s->dec_st) || wu_streq(q, "-style")) { if (todo) k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, E[s->dec_st], max - k); }
+        if ((todo && (s->dec_hay & 1)) || wu_streq(q, "-color")) { if (todo) k += wu_copy(out + k, " ", max - k); fmt_color(s->dec_hay & 1 ? s->dec_c : s->color, out + k, max - k); }
+        if (!out[0]) return -1; }
     else if (wu_streq(prop, "line-height")) { if (s->lh_mode == 0) wu_copy(out, "normal", max); else fmt_px(wc_line_px(s), out, max); }
     else if (wu_startsi(prop, "margin-")) { int i = wu_streq(prop + 7, "top") ? 0 : wu_streq(prop + 7, "right") ? 1 : wu_streq(prop + 7, "bottom") ? 2 : 3; fmt_px(lado1019(n, s, 0, i), out, max); }
     else if (wu_startsi(prop, "padding-")) { int i = wu_streq(prop + 8, "top") ? 0 : wu_streq(prop + 8, "right") ? 1 : wu_streq(prop + 8, "bottom") ? 2 : 3; fmt_px(lado1019(n, s, 1, i), out, max); }

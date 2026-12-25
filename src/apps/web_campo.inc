@@ -257,7 +257,7 @@ static void pinta_area(struct wpt *P, struct wbox *b, int cx, int cy, int cw, in
         if (sb > sa && sa <= z && sb >= a && (f2 > i2 || salto)) { int xa = textw(s, t + a, (uint32_t)(i2 - a)), xb = f2 > i2 ? textw(s, t + a, (uint32_t)(f2 - a)) : xa; if (salto && t[z] == '\n') xb += wmax(4, s->font_px / 3); fillr(&Q, cx + xa, y, xb - xa, lh, SEL_FONDO_CAMPO); }
         if (z > a) wf_draw(cx, y + asc, t + a, (uint32_t)(z - a), s->font_px, tc & 0xFFFFFF, fl, tal);
     }
-    if (P->L->focus == n && P->L->caret_on) { int c = ph ? 0 : wclamp(n->sel, 0, (int)l->len), k = campo_linea_de(l, c); fillr(&Q, cx + textw(s, t + l->ini[k], (uint32_t)(c - l->ini[k])), cy + k * lh - v + 1, 1, lh - 2, col); }
+    if (P->L->focus == n && P->L->caret_on) { int c = ph ? 0 : wclamp(n->sel, 0, (int)l->len), k = campo_linea_de(l, c); fillr(&Q, cx + textw(s, t + l->ini[k], (uint32_t)(c - l->ini[k])), cy + k * lh - v + 1, 1, lh - 2, b->st->caret_hay ? b->st->caret_c : col); }
     barra_desp(&Q, cx + cw + b->pr, cy, ch, l->c * lh, v, tal);
     clip_apply(P);
     if (!s->sin_ap && b->w > 24 && b->h > 24 && s->resize != 1) for (int i = 0; i < 3; i++) for (int j = 0; j <= i * 2 + 2; j++) if (i != 1 || 1) { int q = 3 + i * 3; if (j < q) fillr(P, cx + cw + b->pr - 2 - j, cy + ch + b->pb - 2 - (q - j), 1, 1, 0xFF9A9A9Au); }

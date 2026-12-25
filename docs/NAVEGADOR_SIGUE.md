@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1109. <!-- SOMA_1109_ESTADO --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1112. <!-- SOMA_1112_SUBRAYADO --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -22,38 +22,55 @@ encargos complejos con el modo autónomo en webs que no se hayan probado, y corr
 | 1104 | cifrado de las conexiones más barato y abiertas por adelantado | de unos 13 ms de cálculo por conexión a 1-2 |
 | 1105 | caché como la de los demás navegadores | segunda visita: de 55 peticiones a 12 |
 | 1108 | el motor ya no espera al escritorio por cada trozo de memoria; la WiFi no tira tramas; repeticiones más rápidas | El Mundo en QEMU con 4 núcleos: de 8016 esperas a 329 |
+| 1110 | la WiFi manda antes lo urgente y junta los acuses; 64 preguntas de nombres a la vez; segundo servidor de nombres | en un simulador de radio: de 0,9 a 0,7 s sin vecinos; de 6,8 a 2,0 s con seis |
+| 1111 | `fetch` usa la caché, y ya no recibe un 304 vacío al volver a una web (fallo del 1105) | igual que Chrome en 19 casos, también en lo que se pide al servidor |
 
-**Sin comprobar en el T480s:** el 1108. La cola de la WiFi solo se puede probar allí, porque QEMU no emula esa tarjeta.
+**Lo que dijo el informe con el 1108 y el 1109 puestos** (25-12, 14:30): el motor ya no espera al núcleo 0 (páginas: 10 a 180 ms por web) y trabaja menos que antes, pero las webs tardaron más. La red iba
+a unos 3-5 Mbit/s entre todas las conexiones, los nombres tardaban medio segundo y la WiFi tiró 16 tramas en Marca. El mismo motor, con buena red, pinta YouTube en 2 s. El 1110 es la respuesta a eso.
 
-**Lo primero que hay que pedir al autor**, con el 1108 y el 1109 puestos (en SOMA; el informe queda en Descargas):
+**Sin comprobar en el T480s:** el 1110. QEMU no emula esa tarjeta, así que lo de la WiFi está medido en un simulador (`tests/test_aire_1110.c`), no en el equipo.
+
+**Lo primero que hay que pedir al autor**, con el 1110 puesto. Dos informes, para saber si la cola nueva es la que manda. El primero, recién abierto el navegador:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es
 ```
 
-Sus medidas con el 1104, para comparar:
+Al acabar, **cerrar la ventana del navegador** (así el segundo no aprovecha lo ya bajado) y:
 
-| Web | Se empieza a ver | Carga completa | Motor trabajando |
-|---|---|---|---|
-| marca.com | 0,50 s | 4,7 s | 2,8 s |
-| elmundo.es | 0,34 s | 2,7 s | 1,3 s |
-| youtube.com | 2,4 s | 1,7 s | 4,6 s |
-| idealo.es | 0,41 s | 3,3 s | 6,1 s |
+```
+cp /usuario/Descargas/diagnostico_web.txt /usuario/Descargas/diagnostico_cola_nueva.txt
+wifi cola off
+navegador diagnostico marca.com elmundo.es youtube.com idealo.es
+```
 
-Cómo leer los dos renglones nuevos del informe (1108):
+`wifi cola on`, o reiniciar, vuelve a la cola nueva.
 
-- `Pérdidas: saludos, datos, nombres; WiFi: tiradas, con espera`. Con `tiradas` a 0 la causa conocida está arreglada; si `saludos` o `nombres` siguen altos, la pérdida está en otro sitio
-  (mirar la recepción en `iwl.c`).
-- `Espera al núcleo 0: páginas N (ms); llamadas (número x veces, ms); a X MHz`. Si las páginas siguen costando mucho, subir `PF_TRAMO` (`usermode.c`). Si cuestan las llamadas, juntar las de
-  red (23 mirar, 25 recibir, 28 avisar). Si los MHz son bajos, subir la preferencia de rendimiento del núcleo del navegador mientras carga (`cpupower.c`).
+Sus medidas, para comparar (se empieza a ver / carga completa / motor trabajando):
+
+| Web | Con el 1104 | Con el 1109 |
+|---|---|---|
+| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s |
+| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s |
+| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s |
+| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s |
+
+Cómo leer los renglones de red del informe:
+
+- `Servidor de nombres: media, la peor`. Es lo que tarda él. Si es alto y `WiFi` va bien, el problema es el router o el operador. Si es bajo pero `nombres (DNS)` es alto, es el motor, que tarda en mirarlo.
+- `WiFi ...`: si `recibe a` es bajo o la señal pasa de -70 dBm, es la radio. `huecos de 100 ms` son tramas que no llegaron: cada una para esa conexión. `de golpe hasta N` cerca de 248: la tarjeta se
+  quedó sin sitio porque el núcleo 0 tardó en mirar (`tras ... ms sin mirar`); entonces hay que atender la tarjeta más a menudo mientras se carga. `la que más esperó`: lo que se atasca al enviar.
+- `al recibir: desordenados`: muchos, con la WiFi bien, es pérdida en la línea.
+- `Espera al núcleo 0: páginas N (ms); llamadas (número x veces, ms); a X MHz`. Si las páginas cuestan mucho, subir `PF_TRAMO` (`usermode.c`). Si cuestan las llamadas, juntar las de red (23 mirar,
+  25 recibir, 28 avisar). La 3 es dormir y la 27 esperar trabajo: no son coste.
 
 **Después, por orden:**
 
-1. Lo que diga ese informe. El motor en sí va parecido a Chrome en el banco con las mismas webs grabadas; la diferencia estaba en lo que esperaba.
-2. `pixelcounter.marca.com` y `pixelcounter.elmundo.es` no dejan establecer la conexión segura. Desde el 1109 el informe dice por qué.
-3. Lo que pide el JavaScript con `fetch` no usa la caché (1105): va siempre a la red.
-4. Propiedades CSS que las webs usan y SOMA no conoce: `direction`, `word-spacing`, `text-decoration-color` y `-style`, `caret-color`, `tab-size`, `transform-style`, `writing-mode`, `hyphens`,
-   `scrollbar-gutter`.
+1. Lo que digan esos informes. El motor en sí va parecido a Chrome en el banco con las mismas webs grabadas; la diferencia estaba en lo que esperaba.
+2. Si la WiFi sigue siendo el freno: enviar en paquetes (A-MPDU), que es lo que hacen los demás sistemas. Es un cambio grande en `iwl.c`.
+3. Propiedades CSS que quedan: `direction`, `word-spacing`, `tab-size` (hoy un tabulador son cuatro espacios, sin alinear), `transform-style`, `writing-mode`, `hyphens`, `scrollbar-gutter`. Las del
+   subrayado y `caret-color` están en el 1112.
+4. `pixelcounter.marca.com` y `pixelcounter.elmundo.es`: **no hay nada que arreglar**. Esos servidores firman el saludo con SHA-1 y OpenSSL también lo rechaza.
 5. Encargos con el modo autónomo. **Terminados:** Steam (precio, opiniones y requisitos de un juego) y OpenStreetMap (ruta Toledo-Cuenca). **A medias:** Museo del Prado (buscar «Las Hilanderas»:
    sala, año y medidas; horario y precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la
    página, en vez de bajar muchas veces.

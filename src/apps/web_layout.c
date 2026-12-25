@@ -2255,6 +2255,26 @@ static void fillr(struct wpt *P, int x, int y, int w, int h, uint32_t argb)
     if (a >= 255) fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)(x1 - x), (uint32_t)(y1 - y), argb & 0xFFFFFF);
     else fb_fill_rect_alpha(x, y, x1 - x, y1 - y, argb);
 }
+/* SOMA_1112_SUBRAYADO: las rayas del texto, con su color, su grosor, su estilo y su separacion, donde las pone Chrome (medido con letra de 10 a 64). y: arriba de la raya */
+static void raya(struct wpt *P, const struct wstyle *s, int x, int y, int w, int g, uint32_t c)
+{
+    if (!(c >> 24)) return;
+    int i0 = x < P->cx0 ? P->cx0 - x : 0;
+    if (s->dec_st == 1) { fillr(P, x, y, w, g, c); fillr(P, x, y + g + 1, w, g, c); }
+    else if (s->dec_st == 2 || s->dec_st == 3) { int t = s->dec_st == 2 ? g : g >= 3 ? 2 * g : 3 * g, h = s->dec_st == 2 || g >= 3 ? g : 2 * g; for (int i = i0 / (t + h) * (t + h); i < w && x + i < P->cx1; i += t + h) fillr(P, x + i, y, wmin(t, w - i), g, c); }
+    else if (s->dec_st == 4) {                                           /* una onda de 4g + 3 de largo; los bordes, a medias */
+        static const int8_t Y[16] = { 0, 24, 45, 59, 64, 59, 45, 24, 0, -24, -45, -59, -64, -59, -45, -24 }; int lar = 4 * g + 3, am = (3 * g * 2 + 3) * 9;      /* am: 0,29 (3g + 1,5) en 1/64 */
+        for (int i = i0; i < w && x + i < P->cx1; i++) { int f = i % lar * 256 / lar, k = f >> 4, v = Y[k] + (Y[(k + 1) & 15] - Y[k]) * (f & 15) / 16, q = am + v * am / 64, r = q & 63;
+            fillr(P, x + i, y + (q >> 6), 1, 1, mul_alpha(c, (64 - r) * 255 / 64)); fillr(P, x + i, y + (q >> 6) + 1, 1, g - 1, c); fillr(P, x + i, y + (q >> 6) + g, 1, 1, mul_alpha(c, r * 255 / 64)); } }
+    else fillr(P, x, y, w, g, c);
+}
+static void rayas(struct wpt *P, const struct wstyle *s, int x, int by, int w, int asc, uint32_t tc, int alpha)
+{
+    int suyo = s->dec_hay & 2, g = suyo ? s->dec_g : wmax(1, s->font_px / 10), t20 = suyo ? g * 20 : wmax(20, s->font_px * 2); uint32_t c = mul_alpha(s->dec_hay & 1 ? s->dec_c : tc, alpha);
+    if (s->text_decor & 1) raya(P, s, x, by + (s->dec_hay & 4 ? s->dec_off : (t20 + 39) / 40), w, g, c);
+    if (s->text_decor & 2) raya(P, s, x, by - (40 * asc + 3 * t20 + 59) / 120, w, g, c);
+    if (s->text_decor & 4) raya(P, s, x, by - asc - g, w, g, c);
+}
 static int isqrt_i(int v) { if (v <= 0) return 0; int r = 0; while ((r + 1) * (r + 1) <= v) r++; return r; }
 static int corner_inset(int r, int row)   /* row 0..r-1 desde el borde superior (centros de pixel) */
 {
@@ -2642,7 +2662,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
                 fillr(&Q, cx_ + xa - off, ty - asc, xb - xa, asc + dsc, SEL_FONDO_CAMPO);
             }
             wf_draw(cx_ - off, ty, t, tl, px, tc & 0xFFFFFF, fl, tal);
-            if (is_focus && L->caret_on) fillr(&Q, cx_ + carx - off, cy_ + 1, 1, ch - 2, col);
+            if (is_focus && L->caret_on) fillr(&Q, cx_ + carx - off, cy_ + 1, 1, ch - 2, s->caret_hay ? mul_alpha(s->caret_c, alpha) : col);      /* SOMA_1112 */
         }
         if (pw) kfree(pw);
         clip_apply(P);
@@ -2753,7 +2773,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
             if (n2) wf_draw(x + f->x, by, f->txt, n2, s->font_px, tc & 0xFFFFFF, fl2, a8);
             int tw2 = n2 ? textw(s, f->txt, n2) : 0;
             wf_draw(x + f->x + tw2, by, E3, 3, s->font_px, tc & 0xFFFFFF, fl2, a8);
-            if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, tw2 + ew, wmax(1, s->font_px / 14), mul_alpha(tc, alpha));
+            if (s->text_decor) rayas(P, s, x + f->x, by, tw2 + ew, asc_de(s), tc, alpha);
             done_y = f->y; wf_ls = 0; continue;
         }
         wf_ls = s->letter_sp;                                        /* SOMA_992: se media, pero no se pintaba */
@@ -2772,12 +2792,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         wf_draw(x + f->x, by, f->txt, f->len, s->font_px, tc & 0xFFFFFF, fontfl(s), (int)(((tc >> 24) * (uint32_t)alpha) / 255));
         if (s_sel_c) { struct wpt Q = *P; clip_isect(&Q, s_sel_x0, by - f->asc, s_sel_x1 - s_sel_x0, f->asc + f->dsc); if (Q.cx0 < Q.cx1 && Q.cy0 < Q.cy1) wf_draw(x + f->x, by, f->txt, f->len, s->font_px, s_sel_c & 0xFFFFFF, fontfl(s), (int)(s_sel_c >> 24)); clip_apply(P); }
         wf_ls = 0;
-        if (s->text_decor) {
-            int th = wmax(1, s->font_px / 14); uint32_t c = mul_alpha(tc, alpha);
-            if (s->text_decor & 1) fillr(P, x + f->x, by + s->font_px / 10 + 1, f->w, th, c);
-            if (s->text_decor & 2) fillr(P, x + f->x, by - s->font_px * 3 / 10, f->w, th, c);
-            if (s->text_decor & 4) fillr(P, x + f->x, by - asc_de(s), f->w, th, c);
-        }
+        if (s->text_decor) rayas(P, s, x + f->x, by, f->w, asc_de(s), tc, alpha);
     }
 }
 

@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1112_SUBRAYADO -->
+### Los subrayados, como en los demas navegadores (1112)
+
+- `text-decoration-color`, `-style` (doble, puntos, rayas y onda), `-thickness`, `text-underline-offset` y `caret-color`: antes no se conocian. Los enlaces que esconden su raya con un color transparente la ensenaban.
+- El subrayado, el tachado y la raya de encima van a la misma altura y con el mismo grosor que en Chrome (medido con letra de 10 a 64).
+
 <!-- SOMA_1111_FETCH_CACHE -->
 ### Lo que piden las paginas con JavaScript usa la cache (1111)
 

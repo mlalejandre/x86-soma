@@ -31,7 +31,7 @@ static int rp_nivel(struct wcss *c, struct wnode *n, const struct wstyle *a, str
     static struct wstyle x; x = *b;
 #define I(f) x.f = a->f
 #define IV(f) memcpy(x.f, a->f, sizeof x.f)
-    I(color); I(bg_color); IV(border_color); I(text_decor); I(grad_dir); I(has_grad); I(grad_a); I(grad_b); I(bg_image); I(bg_repeat); I(bg_size_mode); I(bg_pos_x); I(bg_pos_y); I(bg_off_x); I(bg_off_y); I(bg_w); I(bg_h);
+    I(color); I(bg_color); IV(border_color); I(text_decor); I(dec_st); I(dec_hay); I(dec_g); I(dec_off); I(dec_c); I(caret_c); I(caret_hay); I(grad_dir); I(has_grad); I(grad_a); I(grad_b); I(bg_image); I(bg_repeat); I(bg_size_mode); I(bg_pos_x); I(bg_pos_y); I(bg_off_x); I(bg_off_y); I(bg_w); I(bg_h);
     I(shadow_color); I(shadow_x); I(shadow_y); I(shadow_blur); I(shadow_spread); I(ish_color); I(ish_x); I(ish_y); I(ish_blur); I(ish_spread); IV(xsh_c); IV(xsh_x); IV(xsh_y); IV(xsh_b); IV(xsh_s);
     IV(fo); I(fon); I(som); I(tsom); IV(bi); I(bim); IV(ef); IV(mk); I(fil); I(bdf); I(rec); I(mas); I(mezcla); I(mk_op); IV(rad); I(radius); I(ol_w); I(ol_off); I(ol_s); I(ol_c); I(tfill); I(tfill_hay);
     I(pointer); I(no_sel); I(no_ptr); I(acento); I(barra_c); I(obj_fit); I(obj_pos_x); I(obj_pos_y); I(crule_c); I(bd_col); I(visibility); I(svg_fill); I(svg_stroke); I(svg_sw); IV(tr); IV(an); I(vars); I(vars_h); I(her_raro); I(cnt); I(svp_hay);

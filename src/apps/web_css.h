@@ -82,6 +82,7 @@ struct wstyle {
     uint16_t par[PT_N];           /* SOMA_990: el estilo de cada parte del control (wc_parte), 0 = no tiene */
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align, ta_kw, her_raro, cnt;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
+    uint8_t dec_st, dec_hay, caret_hay; int16_t dec_g, dec_off; uint32_t dec_c, caret_c;   /* SOMA_1112_SUBRAYADO: como es la raya: 0 solid, 1 double, 2 dotted, 3 dashed, 4 wavy; dec_hay: 1 color propio, 2 grosor, 4 separacion (text-underline-offset); caret-color. Van con text_decor a los hijos */
     uint8_t text_transform;       /* 0 none, 1 upper, 2 lower, 3 capitalize */
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;
     uint8_t flex_dir;             /* 0 row, 1 row-rev, 2 col, 3 col-rev */
