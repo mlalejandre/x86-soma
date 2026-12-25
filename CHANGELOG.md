@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1106_MAC_VERSION -->
+### La prueba del comprobador de Mac (1106)
+
+- La prueba del comprobador de Mac fallaba desde el 1103 por su numero de version.
+
 <!-- SOMA_1105_CACHE -->
 ### Guardar lo ya bajado como los demas navegadores (1105)
 

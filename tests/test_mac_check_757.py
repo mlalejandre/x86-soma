@@ -2,7 +2,7 @@
 """SOMA_757_CI_MAC_ENLAZA: tools/mac_check.py y tools/ci_mac/zigmac.py. Como saca las ordenes del compilador de una receta del
 Makefile (if/then/else, guardas por maquina, redirecciones), que opciones no valen en el Mac y, si hay zig, tres casos de verdad:
 un simbolo debil sin definir (no enlaza en macOS), el mismo con su definicion y un sprintf con -Werror."""
-import os, sys, tempfile
+import os, re, sys, tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -102,7 +102,7 @@ if shutil.which("cc"):
 ck(m.sospechoso(277, 361) and m.sospechoso(20, 30) and not m.sospechoso(19, 20) and not m.sospechoso(30, 361),
    "si falla casi todo a la vez es la comprobacion, no las pruebas")
 mc = (RAIZ / "tools/mac_check.py").read_text()
-ck('VERSION = "3"' in mc, "lo guardado por el 757 no vale")
+ck(int(re.search(r'^VERSION = "(\d+)"', mc, re.M).group(1)) >= 3, "lo guardado por el 757 no vale")      # SOMA_1106_MAC_VERSION: sube cada vez que cambia lo que se comprueba
 ck(not any("soma_ci_mac" in (RAIZ / f).read_text() for f in ("tools/mac_check.py", "tools/ci_mac/zigmac.py", "tools/ci_mac/maccc.py")),
    "nada escribe en una carpeta fija que en otro equipo no existe (asi se escapo el fallo del 757: aqui existia)")
 
