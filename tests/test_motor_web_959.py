@@ -127,6 +127,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             if q.get("cors") == "*": cab["Access-Control-Allow-Origin"] = "*"
             if "et" in q and self.headers.get("If-None-Match") == et: n[1] += 1; return self._r(304, b"", **{c: v for c, v in cab.items() if c != "Content_Type"})
             n[0] += 1; return self._r(200, json.dumps({"n": n[0], "ac": self.headers.get("Accept"), "o": o, "relleno": "x" * int(q.get("l", 0))}).encode(), **cab)
+        if u.path == "/eco1119": return self._r(200, ("<!doctype html><title>eco</title><p id=q>%s %s %s</p>" % (self.command, self.path, b.decode())).encode(), Content_Type="text/html")      # SOMA_1119
         if u.path == "/foto1117":                                # SOMA_1117_FOTOS: un PNG de puntos al azar (no se comprime) con lo de abajo en verde; ms: lo que tarda; corta: cuantas veces se corta a medias
             w, h, ms, corta = (int(q.get(x, 0)) for x in ("w", "h", "ms", "corta")); k = (w, h)
             if k not in FOTOS:
@@ -335,6 +336,16 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
+if toca("1119"):                             # SOMA_1119_ESTILOS: 700 variables en un style, clip-path que se quita, campos que encogen, letras que no ocupan, Intl... lo mismo que Chrome
+    t = tempfile.mktemp(suffix=".ppm"); r = motor("estilos_1119.html", "-q", "-w", "400", "-h", "360", "-t", "900", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-400 * 360 * 3:]; os.unlink(t); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
+    for x in ("variables 700 699px 650", "mezcla 703 1px 2px 1px 3px 43845", "sin 0", "fila true,true,24,true", "auto 0", "oculto inlinetrue,blockfalse", "letras true", "numeros 92.57139999999997 92.5714 0.10000000000000000000 92.5714 1.01 0.04 1,000 0.00", "bufer 7"): di(x in r, x, str(r))
+    rojo = [(x, y) for y in range(300, 320) for x in range(100, 200) if b[(y * 400 + x) * 3:(y * 400 + x) * 3 + 3] == b"\xff\0\0"]; di(len(rojo) == 100 and rojo[0] == (190, 305), "background-size: auto 10px guarda la proporcion", str(rojo[:3]))
+    di(all(b[(y * 400) * 3:(y * 400 + 60) * 3] == b"\xff" * 180 for y in range(300, 340)), "text-indent esconde el rotulo de un boton")
+    r = motor("destinos_1119.html", "-q", "-t", "15000", "-f", "document.title!='...'", "-e", "'<<'+document.title+'>>'"); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
+    for x in ("blanco about:blank", "uno /eco1119?abre GET /eco1119?abre eco", "misma true", "dos /eco1119?enlace GET /eco1119?enlace eco", "tres /eco1119?k=v+1 GET /eco1119?k=v+1 eco", "cuatro /eco1119 POST /eco1119 k=v+2 eco"): di(x in r, "a su <iframe>, por el nombre: " + x, str(r))
+    t = tempfile.mktemp(suffix=".ppm"); subprocess.run([str(MOTOR), B + "iconos_1119.html", "-q", "-w", "120", "-h", "40", "-t", "1200", "-o", t], capture_output=True, timeout=120, env=dict(os.environ, BANCO_VENTANA="1")); b = Path(t).read_bytes()[-120 * 40 * 3:]; os.unlink(t); c = [b[(10 * 120 + x) * 3:(10 * 120 + x) * 3 + 3].hex() for x in (10, 50, 90)]
+    di(c == ["ff0000", "0000ff", "ffffff"] and [a for m, a in VISTAS if "iconos_1119.svg" in a] == ["/iconos_1119.svg?v=1"], "los dibujos de otro archivo, pedido una vez", str(c))
+    r = motor("antigua_1119.html", "-q", "-w", "640", "-h", "198", "-t", "900", "-e", "'<<'+document.title+'>>'"); di("<<BackCompat BODY 198 true 364x182 182x91 364x182 400x200 400x200 240x120 182>>" in r, "una pagina sin doctype: los altos en % y compatMode", r)
 if toca("1112"):                             # SOMA_1112_SUBRAYADO: color, estilo, grosor y separacion de las rayas del texto, donde las pone Chrome
     t = tempfile.mktemp(suffix=".ppm"); r = motor("subrayado_1112.html", "-q", "-w", "420", "-h", "540", "-t", "200", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-420 * 540 * 3:]; os.unlink(t)
     di(all(x in r for x in ("a:underline;solid;rgb(255, 0, 0);4px;6px;rgb(0, 0, 0);underline 4px rgb(255, 0, 0) |", "b:underline;solid;rgba(0, 0, 0, 0);auto;auto;", ";underline 3px double rgb(0, 0, 255) |", "d:line-through;solid;rgb(0, 170, 0);6px;auto;", "g:underline overline;",

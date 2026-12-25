@@ -13,6 +13,7 @@
 #include "../arch/x86_64/usermode.h"
 #include "memfn.h"
 #include "../apps/web_page.h"
+#include "../apps/web_font.h"
 #include "../apps/web_img.h"
 #include "../drivers/fb.h"
 #include "../core/tls13.h"
@@ -569,7 +570,7 @@ static void run_cmd(void)
             h_end = W3_HEAP_VA + ((uint64_t)a[4] << 20);             /* SOMA_341_NAVEGADOR_MEMORIA: solo crece (lo ya repartido sigue dentro) */
         net_ip[0] = (uint8_t)(a[3] >> 24); net_ip[1] = (uint8_t)(a[3] >> 16); net_ip[2] = (uint8_t)(a[3] >> 8); net_ip[3] = (uint8_t)a[3];
         wp_medio_manda = medio_manda;                                     /* SOMA_1032 */
-        if (!P) { P = wp_new(); if (P) restore_state(); }
+        if (!P) { wf_para_webs(); P = wp_new(); if (P) restore_state(); }
         if (!P) ws_exit(-79);
         wp_set_viewport(P, a[0], a[1]);
     } else if (P && (C->op == W3C_NAVIGATE || C->op == W3C_HISTORY) && a[7] == W3_NET_MARCA) {   /* SOMA_849_RED_ACTUAL */

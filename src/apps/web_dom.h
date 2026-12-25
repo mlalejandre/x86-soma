@@ -115,6 +115,7 @@ struct wdoc {
     uint8_t hay_medio;             /* SOMA_1032_VIDEO: algun <video> o <audio> */
     uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
     uint8_t sombras;               /* SOMA_1098_ENCAJE: ha venido algun <template shadowrootmode> */
+    uint8_t dt, raro;              /* SOMA_1119: el primer <!doctype>: 0 no hay, 1 normal, 2 de los antiguos; raro: se maqueta como las webs de antes ("quirks") */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */
     struct wa_arena ar;
     /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */

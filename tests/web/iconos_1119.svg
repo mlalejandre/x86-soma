@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><linearGradient id="g"><stop offset="0" stop-color="#00f"/><stop offset="1" stop-color="#00f"/></linearGradient></defs>
+<symbol id="uno" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></symbol><g id="dos"><rect width="20" height="20" fill="url(#g)"/></g></svg>

@@ -33,6 +33,14 @@ int  wf_width(const char *s, uint32_t n, int px, int fl);       /* ancho en px (
 uint32_t wf_grupo(const char *s, uint32_t n);                            /* SOMA_976_EMOJI: bytes de lo que se ve como un solo signo (un emoji con sus adornos) */
 int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes);  /* su ancho (1/64 px) y sus bytes */
 int  wf_cp_adv64(uint32_t cp, int px, int fl);
+/* SOMA_1119: s empieza por una letra que ni se ve ni ocupa (ancho cero, guion opcional, marcas de sentido): tampoco lleva letter-spacing. Cuantos octetos son, o 0 */
+static inline uint32_t wf_nulo(const char *s)
+{
+    const unsigned char *u = (const unsigned char *)s; if (u[0] == 0xC2) return u[1] == 0xAD ? 2 : 0;
+    if (u[0] == 0xE2) return (u[1] == 0x80 && ((u[2] >= 0x8B && u[2] <= 0x8F) || (u[2] >= 0xAA && u[2] <= 0xAE))) || (u[1] == 0x81 && u[2] == 0xA0) ? 3 : 0;
+    return u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF ? 3 : 0;
+}
+void wf_para_webs(void);
 extern int wf_ls;                         /* SOMA_992: letter-spacing de lo que se pinta, en 1/1024 px (0 = nada) */
 void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, uint32_t rgb, int fl, int alpha);
 int  wf_ascent(int px);

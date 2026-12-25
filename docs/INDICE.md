@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-904 documentos.
+905 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1119 | [SOMA_1119_ESTILOS - lo que fallaba en cincuenta webs](PARCHE_1119_ESTILOS.md) |
 | 1118 | [SOMA_1118_SALTOS - adelantar y retrasar los videos de las webs, al momento](PARCHE_1118_SALTOS.md) |
 | 1117 | [SOMA_1117_FOTOS - las fotos grandes, enteras y nitidas](PARCHE_1117_FOTOS.md) |
 | 1116 | [SOMA_1116_ESPERAS - las pruebas, en menos tiempo y sin quitar ninguna](PARCHE_1116_ESPERAS.md) |

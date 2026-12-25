@@ -1008,7 +1008,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_OFFSETW: case P_OFFSETH: case P_OFFSETT: case P_OFFSETL: case P_CLIENTW: case P_CLIENTH: case P_SCROLLW: case P_SCROLLH: {
         struct wlcaja c;                                                  /* SOMA_962_VISTA: medidas de verdad (antes las tres anchuras eran la misma) */
         if (HOST(rt) && HOST(rt)->caja) {
-            int hay = HOST(rt)->caja(HOST(rt)->ud, n, &c), html = n == DOC(rt)->html;
+            int hay = HOST(rt)->caja(HOST(rt)->ud, n, &c), html = n == (DOC(rt)->raro && DOC(rt)->body ? DOC(rt)->body : DOC(rt)->html);
             if (html && magic != P_OFFSETW && magic != P_OFFSETH && magic != P_OFFSETT && magic != P_OFFSETL) {
                 int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy);
                 return jint(magic == P_CLIENTW ? vw : magic == P_CLIENTH ? vh : magic == P_SCROLLW ? (hay && c.w > vw ? c.w : vw) : doc_alto(rt, vh));
@@ -1144,7 +1144,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_DOCELEM: return W(rt, d->html);
     case P_HEAD: return W(rt, d->head);
     case P_BODY: if (set) { struct wnode *b = node_or_null(a0); if (b && d->html) { if (d->body && d->body != b) { d->body->parent ? (void)wd_remove(d->body) : (void)0; } wd_append(d->html, b); d->body = b; touch(rt); } return jundef(); } return W(rt, d->body);
-    case P_SCROLLINGEL: return W(rt, d->html);
+    case P_SCROLLINGEL: return W(rt, d->raro && d->body ? d->body : d->html);
     case P_TITLE: {
         struct wnode *t = 0; struct wnode *buf[32]; int c = 0; collect_tag(d->root, "title", 0, buf, &c, 32);
         for (int i = 0; i < c && !t; i++) { int sv = 0; for (struct wnode *a = buf[i]->parent; a; a = a->parent) if (a->tag == WT_SVG) { sv = 1; break; } if (!sv) t = buf[i]; }   /* SOMA_188 */
@@ -1167,7 +1167,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_READYSTATE: { jv v = js_get(rt, jobjv(n->js), Kc(rt, "\377\376rs")); return IS_UNDEF(v) ? S(rt, "loading") : v; }
     case P_CHARSET: return S(rt, "UTF-8");
     case P_CONTENTTYPE: return S(rt, "text/html");
-    case P_COMPAT: return S(rt, "CSS1Compat");
+    case P_COMPAT: return S(rt, d->raro ? "BackCompat" : "CSS1Compat");
     case P_DEFVIEW: return jobjv(rt->global);
     case P_ACTIVEEL: return d->focus ? W(rt, d->focus) : W(rt, d->body);
     case P_FORMS: return doc_collect(rt, 0);
@@ -1388,7 +1388,7 @@ static jv g_win(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     const struct wjs_host *h = HOST(rt); (void)t; (void)magic; int op = f64_to_i32(js_tonum(rt, ARG(0))); jstr *a = argc > 2 && args[2].t != JT_UNDEF ? js_tostr(rt, args[2]) : 0, *b = argc > 3 ? js_tostr(rt, args[3]) : 0; char *o = 0;
     if (op == 12) { struct wnode *n = node_or_null(ARG(1)); return jint(n ? h->ventana(h->ud, 12, 0, (const char *)n, 0, "", &o) : 0); }   /* SOMA_991 */
-    int r = h->ventana(h->ud, op, (uint32_t)f64_to_i32(js_tonum(rt, ARG(1))), a ? a->d : op == 9 ? 0 : "", a ? a->len : 0, b ? b->d : "", &o); if (op != 6 && op != 9) return jint(r);
+    int r = h->ventana(h->ud, op, (uint32_t)f64_to_i32(js_tonum(rt, ARG(1))), a ? a->d : op == 9 ? 0 : "", a ? a->len : 0, b ? b->d : "", &o); if (op != 6 && op != 9 && op != 13 && op != 14) return jint(r);
     jv v = o ? S(rt, o) : jnull(); if (o) kfree(o);
     return v;
 }

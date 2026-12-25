@@ -1146,7 +1146,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             static const char *const CP[] = { "inset(50%)", "inset(100%)", "circle(0", "inset(50% 50%", 0 };
             for (int k = 0; CP[k]; k++) { uint32_t cl = (uint32_t)wu_strlen(CP[k]); if (vl >= cl && !memcmp(v, CP[k], cl)) hide = 1; }
         }
-        if (hide) st->visibility = 1;
+        { uint8_t b = prop == PR_CLIP ? 1 : 2; st->tapado = (uint8_t)(hide ? st->tapado | b : st->tapado & ~b); }      /* SOMA_1119: "clip-path: none" despues lo vuelve a ensenar (archive.org) */
         return; }
     case PR_OVERFLOW: case PR_OVERFLOW_X: case PR_OVERFLOW_Y: {
         const char *p = next_tok(v, v + vl, &ts, &tl); if (!p) return;
@@ -2775,7 +2775,7 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
     if (d->prop == PR_CUSTOM) {
         if (s_preg && !st->vni) { const struct wpreg *q = preg_de(s_preg, d->name, d->nlen); if (q && !q->hereda) st->vni = 1; }
         uint32_t s = 0; while (s < vl && wu_isspace(v[s])) s++;
-        if (vl - s <= 8 && a->par && k_en("inherit unset revert", v + s, vl - s) >= 0) {       /* SOMA_1098_ENCAJE: --x: inherit es lo del padre, no la palabra */
+        if (vl - s <= 8 && a && a->par && k_en("inherit unset revert", v + s, vl - s) >= 0) {       /* SOMA_1098_ENCAJE: --x: inherit es lo del padre, no la palabra. SOMA_1119: sin a (vars_hijos): ya esta resuelto; civitatis.com cerraba el navegador */
             const struct wvar *q = find_var(a->par->vars, d->name, d->nlen); v = q ? q->val : "initial"; vl = wu_strlen(v); s = 0;
         }
         /* SOMA_152_WEB_FLUIDO: antes cada recalculo de estilos creaba de nuevo TODAS las variables (--bs-*) de cada
@@ -3226,7 +3226,12 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     /* orden: origen, especificidad, aparicion (insercion; listas casi ordenadas) */
     reglas_ordena(c, m, nm, 0);
     int ninl = 0; const char *sty = wd_attr(n, "style");
-    if (sty && *sty) { uint32_t sl = wu_strlen(sty); ninl = parse_decls(c, sty, sty + sl, tmpd, 96); }
+    struct wdecl *muchas = 0;                                      /* SOMA_1119: duckduckgo.com pone mas de 400 variables en el style de <html>: de 96 en adelante se perdian */
+    if (sty && *sty) {
+        uint32_t sl = wu_strlen(sty); int k = 1; if (sl > 300) for (uint32_t i = 0; i < sl; i++) k += sty[i] == ';';
+        if (k > 96) muchas = (struct wdecl *)kmalloc((size_t)k * sizeof *muchas);
+        ninl = muchas ? parse_decls(c, sty, sty + sl, muchas, k) : parse_decls(c, sty, sty + sl, tmpd, 96);
+    }
     struct actx a; a.par = par; a.c = c; a.lc.root_px = (n->tag == WT_HTML || !c->root_px) ? (int)WZ(16) : c->root_px; a.lc.vw = c->vw;   /* SOMA_346: rem = letra de <html> */ a.lc.vh = c->vh; a.lc.font_px = par->font_px;
     c->creset[0] = c->cinc[0] = c->cset[0] = 0;
     if (c->usa_cq && st->cqn && st->cqn->cq_ok) { a.lc.cqw = st->cqn->cqw; a.lc.cqh = st->cqn->cqh; } else { a.lc.cqw = c->vw; a.lc.cqh = c->vh; }
@@ -3244,14 +3249,16 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         static struct wrule R; static struct wdecl PD[24]; static char tx[1200]; uint32_t tn = ph_texto(n, tx, sizeof tx);
         if (tn) { int k = parse_decls(c, tx, tx + tn, PD, 24); if (k > 0) { memset(&R, 0, sizeof R); R.decls = PD; R.nd = k; R.origin = 1; int en = 0; while (en < nm && m[en]->origin == 0) en++; for (int i = nm; i > en; i--) m[i] = m[i - 1]; m[en] = &R; nm++; } }
     }
-    cascade_pass(c, st, &a, m, nm, tmpd, ninl, 0);
+    cascade_pass(c, st, &a, m, nm, muchas ? muchas : tmpd, ninl, 0);
     if (c->ncapas) reglas_ordena(c, m, nm, 1);                    /* con !important, las capas mandan al reves */
-    cascade_pass(c, st, &a, m, nm, tmpd, ninl, 1);
+    cascade_pass(c, st, &a, m, nm, muchas ? muchas : tmpd, ninl, 1);
+    if (muchas) kfree(muchas);
     vars_hijos(c, st, par);
     if (st->display == D_TABLE && st->ta_kw >= 6) ta_pon(st, 0);  /* SOMA_993: una tabla no hereda el centrado de <center>: ella se centra, su texto no */
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(&a, n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
+    if ((st->tapado & 2) || ((st->tapado & 1) && (st->position == P_ABSOLUTE || st->position == P_FIXED))) st->visibility = 1;
     tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); bi_fija(&a, st); pi_fija(&a, st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */

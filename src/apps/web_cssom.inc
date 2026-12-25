@@ -291,9 +291,12 @@ int wc_css_vale(const char *prop, uint32_t pn, const char *v, uint32_t n)  /* pa
 }
 
 /* ------------------------------------------------ el bloque */
-#define CO_DEC 160
-struct codec { char p[48]; char *v; uint8_t imp, var; };                 /* v: de kmalloc */
-struct cobl { int n; struct codec d[CO_DEC]; };
+/* SOMA_1119_ESTILOS: sin tope de declaraciones ni nombres recortados: eran 160 de 47 letras, y duckduckgo.com pone mas de 400 variables en el style de <html>:
+ * las que no cabian se perdian, y con ellas todos los margenes. h: para no comparar textos uno a uno */
+#define CO_DEC 8192
+struct codec { char *p, *v; uint32_t h; uint8_t imp, var; };             /* p, v: de kmalloc */
+struct cobl { int n, cap; struct codec *d; };
+static uint32_t co_h(const char *p) { return wu_hash(p, wu_strlen(p)); }
 static const char *const CO_LADOS[][5] = { { "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" }, { "padding", "padding-top", "padding-right", "padding-bottom", "padding-left" }, { "inset", "top", "right", "bottom", "left" },
     { "border-width", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width" }, { "border-style", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" }, { "border-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" },
     { "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" }, { "scroll-margin", "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left" }, { "scroll-padding", "scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left" },
@@ -303,14 +306,29 @@ static int co_lados(const char *p) { for (int i = 0; i < N_LADOS; i++) if (wu_st
 /* lo que pisa un atajo al escribirlo: los que empiezan asi, menos los de la segunda lista */
 static const struct { const char *a, *de, *no; } CO_PISA[] = { { "border", "border-", "border-radius border-top-left-radius border-top-right-radius border-bottom-left-radius border-bottom-right-radius border-collapse border-spacing" }, { "background", "background-", "background-blend-mode" }, { "font", "font-", "font-palette font-synthesis font-smooth" }, { "flex", "flex-", "flex-direction flex-wrap flex-flow" }, { "transition", "transition-", "" }, { "animation", "animation-", "animation-composition" },
     { "outline", "outline-", "outline-offset" }, { "list-style", "list-style-", "" }, { "text-decoration", "text-decoration-", "text-decoration-skip-ink text-decoration-skip" }, { "column-rule", "column-rule-", "" }, { "mask", "mask-", "mask-type" }, { "border-image", "border-image-", "" }, { "border-top", "border-top-", "border-top-left-radius border-top-right-radius" }, { "border-right", "border-right-", "" }, { "border-bottom", "border-bottom-", "border-bottom-left-radius border-bottom-right-radius" }, { "border-left", "border-left-", "" }, { "grid-area", "grid-row", "grid-row-gap" }, { "grid-row", "grid-row-", "grid-row-gap" }, { "grid-column", "grid-column-", "grid-column-gap" } };
-static void co_borra(struct cobl *b, int i) { kfree(b->d[i].v); for (int j = i + 1; j < b->n; j++) b->d[j - 1] = b->d[j]; b->n--; }
-static void co_vacia(struct cobl *b) { while (b->n) kfree(b->d[--b->n].v); kfree(b); }
-static int co_sitio(const struct cobl *b, const char *p) { for (int i = 0; i < b->n; i++) if (wu_streq(b->d[i].p, p)) return i; return -1; }
+static void co_borra(struct cobl *b, int i) { kfree(b->d[i].p); kfree(b->d[i].v); for (int j = i + 1; j < b->n; j++) b->d[j - 1] = b->d[j]; b->n--; }
+static void co_libera(struct cobl *b) { while (b->n) { b->n--; kfree(b->d[b->n].p); kfree(b->d[b->n].v); } if (b->d) kfree(b->d); kfree(b); }
+/* el ultimo que se ha usado se queda leido: poner 400 propiedades de una en una eran 400 lecturas del bloque entero */
+static struct cobl *co_ult; static const char *co_ult_s; static char *co_ult_t;
+static void co_vacia(struct cobl *b) { if (b != co_ult) co_libera(b); }
+static void co_olvida(void) { if (co_ult) co_libera(co_ult); if (co_ult_t) kfree(co_ult_t); co_ult = 0; co_ult_s = 0; co_ult_t = 0; }
+static void co_recuerda(struct cobl *b, const char *s)
+{
+    uint32_t n = wu_strlen(s); char *t = (char *)kmalloc(n + 1); if (!t) { if (b == co_ult) co_ult_s = 0; return; }      /* b sigue siendo de quien lo tiene */
+    if (b == co_ult) co_ult = 0;
+    co_olvida();
+    memcpy(t, s, n + 1); co_ult = b; co_ult_s = s; co_ult_t = t;
+}
+static int co_sitio(const struct cobl *b, const char *p) { uint32_t h = co_h(p); for (int i = 0; i < b->n; i++) if (b->d[i].h == h && wu_streq(b->d[i].p, p)) return i; return -1; }
 static int co_guarda(struct cobl *b, const char *p, const char *v, uint32_t n, int imp, int var)
 {
     int i = co_sitio(b, p); char *q = (char *)kmalloc(n + 1); if (!q) return -1;
     memcpy(q, v, n); q[n] = 0;
-    if (i >= 0) kfree(b->d[i].v); else { if (b->n >= CO_DEC || wu_strlen(p) >= sizeof b->d[0].p) { kfree(q); return -1; } i = b->n++; wu_copy(b->d[i].p, p, sizeof b->d[i].p); }
+    if (i >= 0) kfree(b->d[i].v); else {
+        if (b->n >= b->cap) { int c = b->cap ? b->cap * 2 : 16; struct codec *d = c <= CO_DEC ? (struct codec *)kmalloc((size_t)c * sizeof *d) : 0; if (!d) { kfree(q); return -1; } if (b->n) memcpy(d, b->d, (size_t)b->n * sizeof *d); if (b->d) kfree(b->d); b->d = d; b->cap = c; }
+        uint32_t l = wu_strlen(p); char *z = (char *)kmalloc(l + 1); if (!z) { kfree(q); return -1; }
+        memcpy(z, p, l + 1); i = b->n++; b->d[i].p = z; b->d[i].h = co_h(p);
+    }
     b->d[i].v = q; b->d[i].imp = (uint8_t)imp; b->d[i].var = (uint8_t)var; return i;
 }
 static void co_quita(struct cobl *b, const char *p)                      /* fuera p y, si es un atajo, lo suyo */
@@ -346,20 +364,20 @@ static int co_pon(struct cobl *b, const char *p, const char *v, uint32_t n, int 
 static struct cobl *co_lee(const char *s, int fiable)                    /* fiable: lo escribio co_escribe y no hay que mirarlo otra vez */
 {
     struct cobl *b = (struct cobl *)kmalloc(sizeof *b); if (!b) return 0;
-    b->n = 0; const char *p = s ? s : "";
+    memset(b, 0, sizeof *b); const char *p = s ? s : "";
     while (*p) {
         while (*p == ';' || wu_isspace(*p)) p++;
         if (p[0] == '/' && p[1] == '*') { p += 2; while (*p && !(p[0] == '*' && p[1] == '/')) p++; if (*p) p += 2; continue; }
         const char *a = p, *dp = 0; int d = 0; char q = 0;
         for (; *p && (q || d || *p != ';'); p++) { if (*p == '\\' && p[1]) { p++; continue; } if (q) { if (*p == q) q = 0; continue; } if (*p == '"' || *p == '\'') q = *p; else if (*p == '(' || *p == '{' || *p == '[') d++; else if ((*p == ')' || *p == '}' || *p == ']') && d) d--; else if (*p == ':' && !dp) dp = p; }
         if (!dp) continue;
-        char nm[120], z[120]; uint32_t nl = (uint32_t)(dp - a); while (nl && wu_isspace(a[nl - 1])) nl--;
+        char nm[200], z[200]; uint32_t nl = (uint32_t)(dp - a); while (nl && wu_isspace(a[nl - 1])) nl--;
         if (!nl || nl >= sizeof nm) continue;
         memcpy(nm, a, nl); nm[nl] = 0; if (!css_key_ok(nm)) continue;
         const char *pr = co_nombre(nm, z, sizeof z); if (!(pr[0] == '-' && pr[1] == '-') && css_nombre(pr) < 0) continue;
         const char *v = dp + 1, *e = p; while (e > v && wu_isspace(e[-1])) e--;
         int imp = 0; { const char *r = e; if (r - v >= 9 && wu_strnieq(r - 9, "important", 9)) { r -= 9; while (r > v && wu_isspace(r[-1])) r--; if (r > v && r[-1] == '!') { imp = 1; e = r - 1; } } }
-        if (!imp) { char zz[48]; const char *t = pr; int i = -1; if (wu_strlen(t) < sizeof zz) i = co_sitio(b, t); if (i >= 0 && b->d[i].imp) continue; }      /* lo importante no lo pisa lo que no lo es */
+        if (!imp) { int i = co_sitio(b, pr); if (i >= 0 && b->d[i].imp) continue; }      /* lo importante no lo pisa lo que no lo es */
         (void)co_pon(b, pr, v, (uint32_t)(e - v), imp, fiable);
     }
     return b;
@@ -377,16 +395,17 @@ static int co_reune(const struct cobl *b, int l, struct wb *o, int *imp)
 }
 static void co_escribe(const struct cobl *b, struct wb *o)
 {
-    uint32_t hecho[(CO_DEC + 31) / 32] = {0};
+    uint32_t hecho0[16] = {0}, *hecho = hecho0; if (b->n > 512) { uint32_t z = ((uint32_t)b->n + 31) / 32 * 4; if (!(hecho = (uint32_t *)kmalloc(z))) { o->err = 1; return; } memset(hecho, 0, z); }
     for (int i = 0; i < b->n; i++) {
         if (hecho[i >> 5] >> (i & 31) & 1) continue;
         const char *p = b->d[i].p; struct wb v = {0}; int imp = b->d[i].imp, l = -1;
-        for (int k = 0; k < N_LADOS && l < 0; k++) for (int j = 1; j < 5 && CO_LADOS[k][j]; j++) if (wu_streq(CO_LADOS[k][j], p)) { l = k; break; }
+        for (int k = p[0] == '-' ? N_LADOS : 0; k < N_LADOS && l < 0; k++) for (int j = 1; j < 5 && CO_LADOS[k][j]; j++) if (wu_streq(CO_LADOS[k][j], p)) { l = k; break; }
         if (l >= 0 && co_reune(b, l, &v, &imp)) { p = CO_LADOS[l][0]; for (int j = 1; j < 5 && CO_LADOS[l][j]; j++) { int s = co_sitio(b, CO_LADOS[l][j]); hecho[s >> 5] |= 1u << (s & 31); } }
         if (o->len) wb_addc(o, ' ');
         wb_add(o, p); wb_add(o, ": "); wb_add(o, v.len ? v.p : b->d[i].v); if (imp) wb_add(o, " !important");
         wb_addc(o, ';'); wb_free(&v);
     }
+    if (hecho != hecho0) kfree(hecho);
 }
 /* SOMA_1010: los atajos que se dicen por elementos separados por comas (transition, animation, background) o por palabras sueltas */
 static const char *const CO_CURVA = "ease ease-in ease-out ease-in-out linear step-start step-end", *const CO_REPITE = "repeat repeat-x repeat-y no-repeat space round";
@@ -460,10 +479,16 @@ static int co_da(const struct cobl *b, const char *p, struct wb *o, int *imp)   
 }
 /* ------------------------------------------------ de un elemento. Lo que escribe co_escribe se reconoce por su direccion y no se mira otra vez */
 static const char *co_sabido[512];
-static struct cobl *co_de(const struct wnode *n) { const char *s = wd_attr(n, "style"); return co_lee(s, s && co_sabido[((uintptr_t)s >> 4) & 511] == s); }
-static void co_a(struct wdoc *d, struct wnode *n, const struct cobl *b)
+static struct cobl *co_de(const struct wnode *n)
 {
-    struct wb o = {0}; co_escribe(b, &o); if (!o.err) { wd_set_attr(d, n, "style", o.p ? o.p : ""); const char *s = wd_attr(n, "style"); if (s) co_sabido[((uintptr_t)s >> 4) & 511] = s; }
+    const char *s = wd_attr(n, "style"); if (s && co_ult && s == co_ult_s && wu_streq(s, co_ult_t)) return co_ult;
+    struct cobl *b = co_lee(s, s && co_sabido[((uintptr_t)s >> 4) & 511] == s); if (b && s && b->n >= 24) co_recuerda(b, s);
+    return b;
+}
+static void co_a(struct wdoc *d, struct wnode *n, struct cobl *b)
+{
+    struct wb o = {0}; co_escribe(b, &o); if (!o.err) { wd_set_attr(d, n, "style", o.p ? o.p : ""); const char *s = wd_attr(n, "style"); if (s) { co_sabido[((uintptr_t)s >> 4) & 511] = s; if (b == co_ult) co_recuerda(b, s); } else if (b == co_ult) co_ult_s = 0; }
+    else if (b == co_ult) co_ult_s = 0;                                  /* no ha cabido: lo leido ya no es lo que hay */
     wb_free(&o);
 }
 static void co_el_pon(struct wdoc *d, struct wnode *n, const char *prop, const char *v, uint32_t vn, int imp)

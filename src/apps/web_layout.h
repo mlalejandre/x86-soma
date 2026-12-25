@@ -39,7 +39,7 @@ struct wbox {
     int32_t sch, sch0;                   /* sch0: SOMA_1034: sin lo que se sale */ /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
     int32_t ley;                         /* SOMA_989: <fieldset>: lo que baja su borde por el <legend> */
     int32_t scw;                         /* SOMA_988: hasta donde llega lo de dentro, a lo ancho (sin el borde) */
-    int32_t zi, def_h, cbh;
+    int32_t zi, def_h, cbh, qh;                                            /* qh: SOMA_1119: en una pagina antigua, el alto con el que cuentan los % de sus hijos si ella no tiene (-1: ninguno) */
     int32_t mw, mcb, mh, mbase, lbase, lw, ldh, est_w, est_h, relx, rely; uint8_t est_x, est_y;   /* SOMA_967 (web_flex.inc): lo ya medido y colocado; sitio y alineacion de un absoluto sin inset */
     uint8_t fsal;                        /* SOMA_1098_ENCAJE: 2 = un flotante que se sale por abajo de su bloque: lo pinta (y lo mira el clic) la caja con el bit 1 */
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */

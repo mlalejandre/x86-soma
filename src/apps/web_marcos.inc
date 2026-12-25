@@ -85,11 +85,11 @@ static void marco_ve_a(struct wpage *p, struct wpage *c, const char *src, const 
     if (!marco_trae(c, u, 1)) nav_core(c, u, WPN_REPLACE, 0, 0, 0);
 }
 /* el marco de n, creandolo si hace falta (contentWindow lo puede pedir antes de la maquetacion) */
-static struct wpage *marco_haz(struct wpage *p, struct wnode *n)
+static struct wpage *marco_haz2(struct wpage *p, struct wnode *n, int vacio)      /* vacio: SOMA_1119: sin cargar nada: quien lo pide le dice a donde ir */
 {
     struct wpage *c = marco_de(n); if (c) return c;
     const char *src = wd_attr(n, "src"), *sd = wd_attr(n, "srcdoc"); if (src) while (wu_isspace(*src)) src++;
-    if (!sd && (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:"))) return 0;
+    if (!vacio && !sd && (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:"))) return 0;
     int hondo = 0, hay = 0; for (struct wpage *q = p; q && q->marco_de; q = pag_de(q->marco_de)) hondo++;
     struct wpage *z = marco_raiz(p); for (int i = 0; i < PAG_N; i++) hay += s_pags[i] && s_pags[i]->marco_de && marco_raiz(s_pags[i]) == z;
     if (hondo >= MARCO_HONDO || hay >= MARCO_N) return 0;
@@ -98,7 +98,19 @@ static struct wpage *marco_haz(struct wpage *p, struct wnode *n)
     if (!(c = wp_new())) return 0;
     c->marco_de = p->id; c->marco_n = n; c->oculta = p->oculta; const char *nm = wd_attr(n, "name"), *sb = wd_attr(n, "sandbox"); if (nm) pag_nombra(c, nm, wu_strlen(nm));
     c->sin_js = sb && !wu_findi(sb, "allow-scripts"); if (n->box) { c->vw = wmax_i(16, n->box->w - n->box->bl - n->box->br - n->box->pl - n->box->pr); c->vh = wmax_i(16, n->box->cont_h); } else { c->vw = 300; c->vh = 150; }
-    marco_ve_a(p, c, src ? src : "", sd); return c;
+    if (vacio) c->marco_h = marco_huella(sd ? "" : src ? src : "", sd); else marco_ve_a(p, c, src ? src : "", sd);
+    return c;
+}
+static struct wpage *marco_haz(struct wpage *p, struct wnode *n) { return marco_haz2(p, n, 0); }
+/* SOMA_1119: el <iframe name=...> de esta pagina, o de otra del mismo arbol: a donde va un target="nombre" y un open(url, "nombre") */
+static struct wpage *marco_llamado(struct wpage *p, const char *nombre)
+{
+    struct wpage *z = marco_raiz(p); if (!nombre || !*nombre || nombre[0] == '_') return 0;
+    for (int v = 0; v < 2; v++) for (int i = 0; i < PAG_N; i++) {
+        struct wpage *q = s_pags[i]; if (!q || (q == p) != !v || q->dead || !q->doc || !q->doc->hay_marco || marco_raiz(q) != z) continue;
+        for (struct wnode *n = q->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->tag == WT_IFRAME && (n->flags & WNF_INDOC)) { const char *nm = wd_attr(n, "name"); if (nm && wu_streq(nm, nombre)) { struct wpage *c = marco_haz2(q, n, 1); if (c && c->id == p->id) return 0; if (c) { c->marco_load = 0; return c; } } }
+    }
+    return 0;
 }
 #define VIV_MARCO(c) (0x80000000u | (uint32_t)((uintptr_t)(c) >> 4))
 static uint64_t marco_vista(const struct wpage *c) { uint64_t k = c->gen; k = k * 31 + (uintptr_t)c->lay; k = k * 31 + (uint64_t)c->img_ok; k = k * 31 + c->anim_tick; k = k * 31 + (uint64_t)c->caret_on; k = k * 31 + (uint64_t)c->sy; k = k * 31 + (c->lay ? wl_inner_gen(c->lay) : 0); return k * 31 + (c->focus ? (uintptr_t)c->focus->value + (uint64_t)c->focus->sel : 0); }
@@ -133,7 +145,7 @@ static int marcos_gira(struct wpage *p, uint64_t ahora, int r)
         int n = c->late_en > ahora ? (int)(c->late_en - ahora) : wp_tick(c, ahora); if (s_pags[i] != c) continue;
         if (c->late_en <= ahora) c->late_en = ahora + (uint64_t)(p->oculta ? 1000 : n < 1 ? 1 : n);
         if (n < r) r = n;
-        if (!c->marco_load && c->doc && !c->script_phase && c->phase != WP_FETCH && c->phase != WP_RES && c->phase != WP_SCRIPT) { c->marco_load = 1; if (p->js) { (void)wjs_dispatch(p->js, c->marco_n, "load", 0, 0, 0, 0, 0); if (p->dead || !p->doc || p->nav_pending) return 1; if (s_pags[i] != c) continue; } }
+        if (!c->marco_load && c->doc && !c->nav_pending && !c->script_phase && c->phase != WP_FETCH && c->phase != WP_RES && c->phase != WP_SCRIPT) { c->marco_load = 1; if (p->js) { (void)wjs_dispatch(p->js, c->marco_n, "load", 0, 0, 0, 0, 0); if (p->dead || !p->doc || p->nav_pending) return 1; if (s_pags[i] != c) continue; } }
         uint64_t v = marco_vista(c); if (v != c->marco_v) { c->marco_v = v; p->anim_tick++; vivo_cambia(p, VIV_MARCO(c)); r = r > 4 ? 4 : r; }
         if (c->media_seq != c->marco_media) { int x, y, w, h; c->marco_media = c->media_seq; if (wl_node_rect(p->lay, c->marco_n, &x, &y, &w, &h)) { wu_copy(p->media_url, c->media_url, sizeof p->media_url); p->media_x = c->media_x + x; p->media_y = c->media_y + y; p->media_w = c->media_w; p->media_h = c->media_h; p->media_seq++; } }
         if (c->scroll_req) { p->scroll_req += c->scroll_req; c->scroll_req = 0; }

@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>...</title><!-- SOMA_1119_ESTILOS: lo que hacia que duckduckgo.com, civitatis.com, archive.org, bing.com, boe.es, pexels.com y xe.com salieran mal. Lo mismo que da Chrome -->
+<style>
+body{margin:0;font:16px Arial}.f{display:flex;width:300px}.p{padding:0 30px 0 10px;border:1px solid #000}
+.oc{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);clip:rect(0,0,0,0)}.ve{position:static;width:auto;height:auto;clip-path:none}
+@property --sin{syntax:"*";inherits:false}.her{--sin:inherit;--con:unset}
+#lupa{width:40px;height:40px;text-indent:-99em;border:0;padding:1px 6px;background:none;font:18px Arial;position:absolute;left:0;top:300px}
+#ic{position:absolute;left:100px;top:300px;width:100px;height:20px;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' fill='red'/></svg>") no-repeat 100% 50%;background-size:auto 10px}
+</style>
+<div class="f her"><input id=a class=p style="width:100%"><button id=b>Buscar</button></div>
+<div class=f style="width:100px"><img id=c style="width:48px"><div style="flex:0 0 90px">x</div></div>
+<div class=f style="width:100px"><input id=d style="width:80px;max-width:100%"><div style="width:50px">x</div></div>
+<div class=f><div style="width:100%"><b style="display:inline-block;margin:0 auto;width:50px" id=m>x</b></div></div>
+<span id=e class="oc ve">Visible</span><span id=g class=oc>Oculto</span><br>
+<span id=h style="letter-spacing:-1.5px">Fotos patrocinadas</span><br><span id=i style="letter-spacing:-1.5px">F&zwnj;&zwnj;o&zwnj;t&zwnj;&zwnj;o&zwnj;s &zwnj;p&zwnj;a&zwnj;t&zwnj;&zwnj;rocin&shy;adas</span>
+<input type=submit id=lupa value="Buscar"><div id=ic></div>
+<script>
+var O=[],q=i=>document.getElementById(i),w=i=>q(i).getBoundingClientRect().width,d=document.documentElement;
+var z=document.createElement('canvas');z.width=z.height=24;q('c').src=z.toDataURL();
+for(var i=0;i<700;i++)d.style.setProperty('--una-variable-con-un-nombre-bastante-largo-numero-'+i,i+'px');
+O.push('variables '+d.style.length+' '+getComputedStyle(d).getPropertyValue('--una-variable-con-un-nombre-bastante-largo-numero-699')+' '+d.style[650].slice(-3));
+d.style.setProperty('margin','1px 2px');d.style.setProperty('margin-left','3px');d.style.removeProperty('--una-variable-con-un-nombre-bastante-largo-numero-5');O.push('mezcla '+d.style.length+' '+d.style.margin+' '+d.style.cssText.length);d.removeAttribute('style');O.push('sin '+d.style.length);
+onload=()=>{O.push('fila '+[w('a')+w('b')==300,w('a')>200,w('c'),w('d')>79]);O.push('auto '+q('m').getBoundingClientRect().left);O.push('oculto '+['e','g'].map(i=>getComputedStyle(q(i)).display+(w(i)>20)));O.push('letras '+(w('h')==w('i')));
+var n=92.571399999999970214,F=(o,x)=>new Intl.NumberFormat('en',o).format(x);O.push('numeros '+[F({maximumFractionDigits:20},n),F({maximumFractionDigits:18},92.5714),F({minimumFractionDigits:20},.1),F({maximumSignificantDigits:21},92.5714),F({maximumFractionDigits:2},1.005),F({maximumFractionDigits:2,roundingMode:'halfEven'},.045),F({maximumSignificantDigits:2},999.5),F({minimumSignificantDigits:3},0)].join(' '));
+var u=new Uint8Array(20<<20);u[u.length-1]=7;O.push('bufer '+u.slice(-1)[0]);
+document.title=O.join(' | ')}
+</script>

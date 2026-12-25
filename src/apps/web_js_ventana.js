@@ -39,7 +39,19 @@
     ['parent', 'top'].forEach(function (k, i) { Object.defineProperty(g, k, { configurable: k == 'parent', enumerable: true, get: function () { return i ? to : pa; }, set: function () { } }); });
     Object.defineProperty(g, 'frameElement', { configurable: true, get: function () { return null; } });
   }
-  var deMarco = function (el) { var i = W(12, el); if (!i) return null; var v = ventana(i); if (v.parent === v) { v.parent = g; v.top = idp ? to : g; } return v; };
+  // SOMA_1119: contentDocument de un marco del mismo sitio. Lo de dentro es otra pagina con su propio JavaScript, asi que lo que se da es una copia de su documento, al dia cada vez
+  // que se pide (direccion, contenido y medidas: ajustar la altura del <iframe> a lo suyo). Lo que se escriba en la copia no llega al marco
+  var copias = new Map(), copia = function (i) {
+    var s = W(13, i), v = ventana(i); if (!s) return null; s = s.split(' ').map(Number); var c = copias.get(i); if (c && c.g == s[0]) { c.s = s; return c.d; }
+    var h = W(14, i), d = new g.DOMParser().parseFromString(h || '', 'text/html'), u = v.location.href, m = { g: s[0], s: s, d: d }, pon = function (o, k, f) { Object.defineProperty(o, k, { configurable: true, get: f }); };
+    ['URL', 'documentURI', 'baseURI'].forEach(function (k) { pon(d, k, function () { return u; }); }); Object.defineProperty(d, 'location', { configurable: true, get: function () { return v.location; }, set: function (x) { v.location = x; } });
+    pon(d, 'defaultView', function () { return v; }); pon(d, 'readyState', function () { return ['loading', 'interactive', 'complete'][m.s[1]]; }); pon(d, 'referrer', function () { return g.location.href; }); pon(d, 'hidden', function () { return D.hidden; }); pon(d, 'visibilityState', function () { return D.visibilityState; });
+    [d.documentElement, d.body].forEach(function (e, k) { if (!e) return; ['scrollHeight', 'offsetHeight', 'scrollWidth', 'offsetWidth', 'clientWidth', 'clientHeight'].forEach(function (n) { pon(e, n, function () { var q = m.s; return n == 'clientHeight' ? (k ? q[3] : q[5]) : /Height/.test(n) ? (n == 'scrollHeight' ? Math.max(q[3], k ? 0 : q[5]) : q[3]) : n == 'scrollWidth' ? Math.max(q[2], q[4]) : q[4]; }); }); });
+    copias.set(i, m); return d;
+  };
+  // un marco vacio en el que un script escribe tiene su documento aqui (__md), hasta que se le manda a otra direccion por su nombre
+  var aqui = function (el) { if (!el.__md) return false; var i = W(12, el), u = i ? W(6, i) : 'about:srcdoc'; return u === 'about:srcdoc' || u === ''; };
+  var deMarco = function (el) { var i = W(12, el); if (!i) return null; var v = ventana(i); if (v.parent === v) { v.parent = g; v.top = idp ? to : g; Object.defineProperty(v, 'document', { configurable: true, get: function () { return copia(i) || undefined; } }); Object.defineProperty(v, 'frameElement', { configurable: true, value: el }); try { v.name = el.getAttribute('name') || ''; } catch (e) { } } return v; };
   if (IF) {
     var cw = Object.getOwnPropertyDescriptor(IF, 'contentWindow'), blanco = function (el) { return !el.getAttribute('srcdoc') && /^\s*(about:blank.*|javascript:.*)?\s*$/i.test(el.getAttribute('src') || ''); };
     // el documento de un marco vacio: lo que un script escribe en el pasa a ser su srcdoc
@@ -56,12 +68,12 @@
         [t.head, B].forEach(function (x, i) { var y = i ? d.body : d.head; if (!x || !y) return; y.innerHTML = x.innerHTML; for (var k = 0; k < x.attributes.length; k++) y.setAttribute(x.attributes[k].name, x.attributes[k].value); });
         pon('<!DOCTYPE html>' + d.documentElement.outerHTML);
         if (on) try { g.Function('window', 'self', 'document', 'event', 'with (window) {' + on + '\n}').call(w, w, w, d, new g.Event('load')); } catch (e) { g.reportError ? g.reportError(e) : g.console.error(e); }
-      }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } });
+      }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } }); var bl = { href: 'about:blank', protocol: 'about:', pathname: 'blank', origin: 'null', host: '', hostname: '', port: '', search: '', hash: '', assign: nada, replace: nada, reload: nada, toString: function () { return 'about:blank'; } }; Object.defineProperty(d, 'location', { configurable: true, get: function () { return bl; } }); ['URL', 'documentURI'].forEach(function (k) { Object.defineProperty(d, k, { configurable: true, get: function () { return 'about:blank'; } }); });
       var esp = false; new MO(function () { mudos(d); if (esp) return; esp = true; setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
       hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); Object.defineProperty(w, 'name', { value: el.getAttribute('name') || '', configurable: true, writable: true, enumerable: true }); } catch (e) { } } return d;
     };
-    Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (this.__md) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });
-    Object.defineProperty(IF, 'contentDocument', { configurable: true, enumerable: true, get: function () { return this.isConnected !== false && (this.__md || blanco(this)) ? doc(this) : null; } });
+    Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (aqui(this)) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });
+    Object.defineProperty(IF, 'contentDocument', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (aqui(this)) return doc(this); var i = W(12, this); if (i) return copia(i); return blanco(this) ? doc(this) : null; } });
     hide(IF, 'getSVGDocument', function () { return null; });
     var todos = function () { return D.getElementsByTagName('iframe'); };
     Object.defineProperty(g, 'length', { configurable: true, get: function () { return todos().length; }, set: function (v) { Object.defineProperty(g, 'length', { value: v, writable: true, configurable: true }); } });

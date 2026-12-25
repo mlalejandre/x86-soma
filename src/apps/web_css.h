@@ -161,6 +161,7 @@ struct wstyle {
     const struct wpistas *gt[4]; const char *gts[4];   /* SOMA_967: grid-template-columns, -rows, grid-auto-columns, -rows: convertidas y como se escribieron */
     uint8_t w_hay, h_hay, dis0, tabla_fija;   /* width y height puestos por la hoja (tambien auto); display antes de volverlo de bloque; table-layout: fixed */
     uint8_t jc_hay, ac_hay, min_w_hay, min_h_hay, bfc, gap_hay;   /* justify-content y align-content puestos (no normal); min-width y min-height puestos (no auto); display: flow-root */
+    uint8_t tapado;               /* SOMA_1119: escondido con clip (1, solo si va suelto) o con clip-path (2): la ultima declaracion manda */
     uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el

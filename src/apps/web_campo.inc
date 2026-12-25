@@ -50,7 +50,7 @@ int wl_campo_en(struct wlay *L, struct wnode *n, int px, int py)
         i = l->ini[k]; fin = campo_fin(l, t, k); if (fin > i && k + 1 < l->c && l->ini[k + 1] == fin && t[fin - 1] == ' ') fin--;       /* el blanco del corte no se ve */
     } else rel += n->scy;                                              /* en una linea, scy es lo desplazado hacia la izquierda */
     int acc = 0; rel *= 64;
-    while (i < fin) { uint32_t adv; int a; if (clave) { (void)wu_utf8_next(t + i, &adv); a = wf_cp_adv64(0x2022, s->font_px, fl); } else a = wf_sig(t + i, (uint32_t)(fin - i), s->font_px, fl | WF_WEB, &adv); a += (s->letter_sp >> 4); if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
+    while (i < fin) { uint32_t adv; int a; if (clave) { (void)wu_utf8_next(t + i, &adv); a = wf_cp_adv64(0x2022, s->font_px, fl); } else a = wf_sig(t + i, (uint32_t)(fin - i), s->font_px, fl | WF_WEB, &adv); a += clave || !wf_nulo(t + i) ? s->letter_sp >> 4 : 0; if (acc + a / 2 > rel) break; acc += a; i += adv ? (int)adv : 1; }
     return i;
 }
 /* subir (-1) o bajar (1) una linea de las que se ven, sin perder la columna; *col: la de partida (px) o -1 */

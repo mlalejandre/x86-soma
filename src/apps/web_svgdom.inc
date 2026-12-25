@@ -114,22 +114,26 @@ static int gs_gira(const void *dom, const int64_t c[4], int64_t m[6])
 }
 static void svg_ganchos_pon(void) { svg_g.ancho = gs_ancho; svg_g.masc = gs_masc; svg_g.medidas = gs_medidas; svg_g.prop = gs_prop; svg_g.letra = gs_letra; svg_g.gira = gs_gira; svg_g.imagen = gs_imagen; }
 /* ---------------- el arbol ---------------- */
+/* SOMA_1119: <use href="iconos.svg#campana">: el nodo, si su archivo ya esta (web_dibujos.inc) */
+__attribute__((weak)) const struct wnode *wl_svg_fuera(void *ud, const char *href) { (void)ud; (void)href; return 0; }
+static int es_use_fuera(const struct wnode *n, const struct wattr *a) { return a->val && a->val[0] != '#' && n->name && wu_streq(n->name, "use") && (wu_streq(a->name, "href") || wu_streq(a->name, "xlink:href")) && wu_strchr(a->val, '#'); }
 static int svg_mete(struct svg *S, int pa, const struct wnode *n, int prof)
 {
     int id = svgd_nodo(S, pa, n->name ? n->name : "", n); if (id < 0 || prof > 60) return id;
     const char *sn = 0, *sv; int hs = wl_smil(n, 0, &sn) != 0; for (int i = 0; hs && (sv = wl_smil(n, i, &sn)) != 0; i++) if (smil_de(n, sn) == sv) svgd_atr(S, sn, sv);
-    for (const struct wattr *a = n->attrs; a; a = a->next) if (!hs || !smil_de(n, a->name)) svgd_atr(S, a->name, a->val);
+    for (const struct wattr *a = n->attrs; a; a = a->next) if (!hs || !smil_de(n, a->name)) svgd_atr(S, a->name, es_use_fuera(n, a) ? wu_strchr(a->val, '#') : a->val);
     if (es_fuera(n)) return id;
     const char *nm = n->name; int txt = nm && (wu_streq(nm, "text") || wu_streq(nm, "tspan") || wu_strieq(nm, "textpath") || wu_streq(nm, "a"));
     for (const struct wnode *c = n->first; c; c = c->next) { if (c->type == WN_ELEM) (void)svg_mete(S, id, c, prof + 1); else if (txt && c->type == WN_TEXT) svgd_texto(S, id, c->name, c->tlen, c); }
     return id;
 }
-static void svg_ref(struct wlay *L, struct svg *S, int *defs, const char *v)
+static void svg_ref(struct wlay *L, struct svg *S, int *defs, const char *v, const struct wnode *de)
 {
     const char *p = v ? wu_find(v, "#") : 0; if (!p || !(p == v || wu_find(v, "url("))) return;
     p++; uint32_t k = 0; while (p[k] && p[k] != ')' && p[k] != '"' && p[k] != '\'') k++;
     char id[128]; if (!k || k >= sizeof id || svgd_busca(S, p, k) >= 0) return;
-    memcpy(id, p, k); id[k] = 0; struct wnode *t = wd_by_id(L->d->root, id); if (!t || !(t->st && t->st->en_svg)) return;
+    memcpy(id, p, k); id[k] = 0; const struct wnode *z = de; while (z && z->parent) z = z->parent;      /* SOMA_1119: lo de un archivo de iconos se busca en el */
+    struct wnode *t = wd_by_id(z && z->type == WN_DOC && !de->st ? (struct wnode *)(uintptr_t)z : L->d->root, id); if (!t || (de->st && !(t->st && t->st->en_svg))) return;
     if (*defs < 0) *defs = svgd_nodo(S, 0, "defs", 0);
     (void)svg_mete(S, *defs, t, 0);
 }
@@ -141,8 +145,9 @@ static struct svg *svg_arbol(struct wlay *L, struct wnode *n)
     /* <use>, degradados y recortes que estan en otro <svg> de la pagina (hojas de iconos) */
     int defs = -1; for (int i = 0; i < svgd_cuantos(S) && i < 100000; i++) {
         const struct wnode *c = (const struct wnode *)svgd_dom(S, i); if (!c || c->type != WN_ELEM) continue;
-        for (const struct wattr *a = c->attrs; a; a = a->next) if (a->val && (a->val[0] == '#' || (a->val[0] == 'u' && a->val[1] == 'r')) && !wu_streq(a->name, "id") && !wu_streq(a->name, "fill" + 4)) svg_ref(L, S, &defs, a->val);
-        if (c->st && c->st->svp_hay) for (int k = 0; k < SVP_N; k++) if (c->st->svp_hay >> k & 1) svg_ref(L, S, &defs, c->st->svp->v[k]);
+        for (const struct wattr *a = c->attrs; a; a = a->next) if (a->val && (a->val[0] == '#' || (a->val[0] == 'u' && a->val[1] == 'r')) && !wu_streq(a->name, "id") && !wu_streq(a->name, "fill" + 4)) svg_ref(L, S, &defs, a->val, c);
+            else if (es_use_fuera(c, a)) { const struct wnode *t = wl_svg_fuera(L->img_ud, a->val); const char *h = wu_strchr(a->val, '#') + 1; if (t && svgd_busca(S, h, wu_strlen(h)) < 0) { if (defs < 0) defs = svgd_nodo(S, 0, "defs", 0); (void)svg_mete(S, defs, t, 0); } }
+        if (c->st && c->st->svp_hay) for (int k = 0; k < SVP_N; k++) if (c->st->svp_hay >> k & 1) svg_ref(L, S, &defs, c->st->svp->v[k], c);
     }
     return S;
 }

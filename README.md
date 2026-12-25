@@ -980,6 +980,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Pruebas: la del navegador, de 10 minutos a menos de 3 ([1116](docs/PARCHE_1116_ESPERAS.md)). <!-- SOMA_1116_ESPERAS -->
 - Navegador: las fotos grandes o lentas se ven enteras y nitidas ([1117](docs/PARCHE_1117_FOTOS.md)). <!-- SOMA_1117_FOTOS -->
 - Navegador: adelantar y retrasar un video, al momento y sin colgarse ([1118](docs/PARCHE_1118_SALTOS.md)). <!-- SOMA_1118_SALTOS -->
+- ine.es entera, iconos de otro archivo, letra con el grosor de Chrome ([1119](docs/PARCHE_1119_ESTILOS.md)). <!-- SOMA_1119_ESTILOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

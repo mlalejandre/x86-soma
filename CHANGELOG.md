@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1119_ESTILOS -->
+### Cincuenta webs al lado de Chrome: ine.es, 20minutos.es, civitatis.com y la letra de las paginas (1119)
+
+Primera tanda de webs mirando SOMA y Chrome a la vez. ine.es ya sale entera (formularios que van a un marco, documentos de marcos del mismo sitio, paginas antiguas sin doctype), 20minutos.es enseña sus iconos (dibujos en otro archivo SVG), civitatis.com ya no cierra el navegador, y las fotos grandes de filmaffinity.com no agotan la memoria. La letra de las paginas tiene el grosor de Chrome y las de Google Fonts pesan de cinco a diez veces menos. Mas: margenes `auto` en la linea, minimo de los campos en filas flexibles, `background-size` con un lado, `clip-path: none`, `text-indent` en botones y redondeo de `Intl`.
+
 <!-- SOMA_1118_SALTOS -->
 ### Adelantar y retrasar los videos de las webs, al momento (1118)
 

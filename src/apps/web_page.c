@@ -647,6 +647,20 @@ static uint32_t img_evict(struct wpage *p, uint32_t need, const struct wp_img *k
     }
     return freed;
 }
+/* SOMA_1119: antes de dejar una foto sin poner, las guardadas a lo grande pasan a lo que se guardaba siempre (0,8 megapixeles) o a lo que se ve de ellas, si es mas. En
+ * filmaffinity.com, con carteles de 1000x1500 que aun no se ven, las del final se quedaban en blanco */
+static void img_aprieta(struct wpage *p, uint32_t need, const struct wp_img *keep)
+{
+    for (int i = 0; i < p->nimg && (p->img_bytes >= WP_IMG_BUDGET || WP_IMG_BUDGET - p->img_bytes < need); i++) {
+        struct wp_img *x = &p->imgs[i]; if (x == keep || x->state != 2 || !x->px || x->is_svg || x->frames > 1) continue;
+        uint64_t ve = x->dw > 0 && x->dh > 0 ? (uint64_t)x->dw * (uint64_t)x->dh : 0, tope = ve > WP_IMG_STORE_PIX ? ve : WP_IMG_STORE_PIX; int f = 1;
+        while (f < 16 && (uint64_t)((x->pw + f - 1) / f) * (uint64_t)((x->ph + f - 1) / f) > tope) f++;
+        if (f > 1 && ve > WP_IMG_STORE_PIX && (x->pw / f < x->dw || x->ph / f < x->dh)) f--;
+        int nw = 0, nh = 0; uint32_t *nx = f > 1 ? img_shrink(x->px, x->pw, x->ph, f, &nw, &nh) : 0; if (!nx) continue;
+        uint32_t by = ((uint32_t)x->pw * (uint32_t)x->ph - (uint32_t)nw * (uint32_t)nh) * 4u; kfree(x->px); x->px = nx; x->pw = nw; x->ph = nh; p->img_bytes = p->img_bytes > by ? p->img_bytes - by : 0;
+        { static uint32_t s1119 = 0x60000000u; if (++s1119 >= 0x70000000u) s1119 = 0x60000000u; x->serial = s1119; }
+    }
+}
 /* SOMA_180: soma.webimg=off (y el modo seguro) dejan los formatos como antes del parche: sin WebP, SVG, ICO ni animaciones */
 /* SOMA_181: soma.weblayout=off (y el modo seguro): maquetacion y hoja base como antes del parche 181 */
 static int lay181_off(void)
@@ -756,6 +770,7 @@ classic:
         for (;;) { uint64_t pix = (uint64_t)((im.w + f - 1) / f) * (uint64_t)((im.h + f - 1) / f); if (pix <= cabe || f >= 16) break; f++; }
         uint32_t need = (uint32_t)((im.w + f - 1) / f) * (uint32_t)((im.h + f - 1) / f) * 4;
         uint32_t left = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0;
+        if (need > left) { img_aprieta(p, need, e); left = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0; }      /* SOMA_1119 */
         if (need > left) { img_evict(p, need - left, e); left = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0; }
         while (need > left && f < 16) { f++; need = (uint32_t)((im.w + f - 1) / f) * (uint32_t)((im.h + f - 1) / f) * 4; }   /* ultimo recurso: mas pequena */
         int pw = im.w, ph = im.h; uint32_t *px = im.px;
@@ -2188,6 +2203,17 @@ int wp_autollena(struct wpage *p, const char *usuario, const char *clave)
     p->need_style = 1;
     return 1;
 }
+static struct wpage *pag_abre(struct wpage *p, const char *url, const char *nombre, int suelta); static struct wpage *marco_raiz(struct wpage *p); static struct wpage *pag_de(uint32_t id);
+/* SOMA_1119: donde se ve la respuesta de un formulario: target (o formtarget, o el del <base>). Antes se miraba solo en los enlaces */
+static struct wpage *form_destino(struct wpage *p, struct wnode *form, struct wnode *submitter, const char *url)
+{
+    const char *tg = submitter ? wd_attr(submitter, "formtarget") : 0; if (!tg) tg = wd_attr(form, "target");
+    if (!tg && p->doc && p->doc->head) for (struct wnode *n = p->doc->head->first; n && !tg; n = n->next) if (n->type == WN_ELEM && n->tag == WT_BASE) tg = wd_attr(n, "target");
+    if (!tg || !*tg || wu_strieq(tg, "_self")) return p;
+    if (wu_strieq(tg, "_top") || wu_strieq(tg, "_parent")) { struct wpage *q = !p->marco_de ? p : tg[1] == 't' || tg[1] == 'T' ? marco_raiz(p) : pag_de(p->marco_de); return q ? q : p; }
+    if (!wu_startsi(url, "http://") && !wu_startsi(url, "https://") && !wu_startsi(url, "file:")) return p;
+    return pag_abre(p, url, tg, wu_strieq(tg, "_blank"));
+}
 static void form_submit(struct wpage *p, struct wnode *form, struct wnode *submitter)
 {
     if (form) claves_captura(p, form);                              /* SOMA_824_CLAVES */
@@ -2200,6 +2226,7 @@ static void form_submit(struct wpage *p, struct wnode *form, struct wnode *submi
     int post = meth && wu_strieq(meth, "post"); int multipart = post && enc && wu_findi(enc, "multipart");
     const char *boundary = "----SomaFormBoundary7MA4YWxkTrZu0gW";
     struct wb q = {0}; form_data(form, submitter, &q, multipart, boundary);
+    p = form_destino(p, form, submitter, url); if (!p) { wb_free(&q); return; }
     if (post) {
         if (p->nav_post) kfree(p->nav_post);
         p->nav_post = (char *)kmalloc(q.len + 1); if (!p->nav_post) { wb_free(&q); return; }
@@ -2914,6 +2941,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
     { size_t m = kheap_max_bytes() / 4; p->doc->ar.limit = !web_big_mem() ? (16u << 20) : m < (64u << 20) ? (64u << 20) : m > (768u << 20) ? (768u << 20) : (uint32_t)m; }   /* SOMA_188; SOMA_1004: eran 64 MiB fijos, y una web con mucho CSS los llenaba */
     wu_copy(p->doc->base, url, sizeof p->doc->base);
     wd_parse(p->doc, html, len);
+    p->doc->raro = p->doc->dt != 1 && (wu_startsi(url, "http") || wu_startsi(url, "file:"));      /* SOMA_1119: un srcdoc y las paginas de SOMA, siempre normales */
     wu_copy(p->doc->base, p->marco_de && wu_startsi(url, "about:") ? p->marco_base : url, sizeof p->doc->base);   /* SOMA_991: srcdoc: las direcciones son respecto a la de fuera */
     for (struct wnode *n = p->doc->head ? p->doc->head->first : 0; n; n = n->next) {          /* <base href> */
         if (n->type == WN_ELEM && n->tag == WT_BASE && wd_attr(n, "href")) { char b[WN_URL_MAX]; if (wn_url_resolve(url, wd_attr(n, "href"), b, sizeof b) == 0) wu_copy(p->doc->base, b, sizeof p->doc->base); break; }
@@ -3495,6 +3523,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 #include "web_marcos.inc"   /* SOMA_991_MARCOS */
 #include "web_completa.inc"   /* SOMA_1037_COMPLETA */
 #include "web_medios.inc"   /* SOMA_1032_VIDEO */
+#include "web_dibujos.inc"   /* SOMA_1119 */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
 {
@@ -4191,6 +4220,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     { int e = red_pump(p, scripting); p->red_viva = e >= 0; if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
     if (!p->in_script && !scripting) { int e = llena_paso(p); if (p->dead) return 1; if (e >= 0 && e < next) next = e; }      /* SOMA_1037 */
     if (p->js && p->doc && !p->in_script && !scripting) { medio_nuevos(p); if (p->dead) return 1; int e = medio_sondas(p); if (e >= 0 && e < next) next = e; if (p->dead) return 1; }   /* SOMA_1032_VIDEO */
+    if (p->doc) { int e = dib_gira(p); if (e >= 0 && e < next) next = e; }      /* SOMA_1119 */
     if (p->js && p->doc && !p->in_script) { int e = medio_bombea(p); if (e >= 0 && e < next) next = e; }
     if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);

@@ -43,8 +43,10 @@ static int pag_reparte(struct wpage *p)                                  /* lo q
 }
 /* una pagina abre otra. Solo con un gesto del usuario: lo demas son anuncios */
 static void pag_nombra(struct wpage *p, const char *s, uint32_t n) { char *q = n && n < (4u << 20) ? (char *)kmalloc(n + 1) : 0; if (q) { memcpy(q, s, n); q[n] = 0; } if (p->nombre) kfree(p->nombre); p->nombre = q; }
+static struct wpage *marco_llamado(struct wpage *p, const char *nombre);
 static struct wpage *pag_abre(struct wpage *p, const char *url, const char *nombre, int suelta)
 {
+    { struct wpage *c = marco_llamado(p, nombre); if (c) { if (url[0]) queue_nav(c, url, 0); return c; } }      /* SOMA_1119 */
     if (nombre && *nombre && nombre[0] != '_') for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; if (q && q != p && q->nombre && wu_streq(q->nombre, nombre) && (q->abridor == p->id || p->abridor == q->id) && !(q->quiere & WPQ_CERRAR)) { if (url[0]) queue_nav(q, url, 0); q->quiere |= WPQ_FOCO; wp_pag_gen++; return q; } }
     if (wp_url_is_local(url) && !wp_doc_is_local(p)) { wlog(1, "bloqueado: la pagina intento abrir un archivo local"); return 0; }
     if (!p->t_gesto || now_ms() - p->t_gesto > 5000) { set_status(p, WPS_ERR, "Ventana emergente bloqueada"); wlog(1, "ventana emergente bloqueada: no la pidio el usuario"); return 0; }
@@ -75,6 +77,13 @@ static int host_ventana(void *ud, int op, uint32_t id, const char *a, uint32_t a
     case 10: return (int)p->marco_de;                                     /* SOMA_991: la de fuera, la primera, y la que hay en un <iframe> (a: su nodo) */
     case 11: return p->marco_de ? (int)marco_raiz(p)->id : 0;
     case 12: { struct wpage *c = a ? marco_haz(p, (struct wnode *)(uintptr_t)a) : 0; return c ? (int)c->id : 0; }
+    case 13: case 14: {                                                  /* SOMA_1119: el documento de un marco del mismo sitio: 13, como esta (cambios, estado, medidas); 14, su HTML */
+        if (!q || q == p || !q->doc || !q->doc->root) return 0;
+        pag_origen(p, o, sizeof o); pag_origen(q, m, sizeof m); if (!wu_streq(o, m)) return 0;
+        if (op == 14) { struct wb w = {0}; for (const struct wnode *n = q->doc->root->first; n; n = n->next) wd_outer_html(n, &w, 0); if (w.err || !w.p) { wb_free(&w); return 0; } *out = w.p; return 1; }
+        char t[160]; int k = 0; const int64_t v[6] = { q->gen, q->script_phase || q->phase == WP_FETCH ? 0 : q->phase == WP_IDLE ? 2 : 1, q->lay ? q->lay->doc_w : 0, q->lay ? q->lay->doc_h : 0, q->vw, q->vh };
+        for (int i = 0; i < 6; i++) { if (i) t[k++] = ' '; k += wu_itoa(v[i], t + k); }
+        t[k] = 0; *out = sdup(t); return 1; }
     case 9: if (a) pag_nombra(p, a, wu_strlen(a)); *out = sdup(p->nombre ? p->nombre : ""); return 1;
     }
     return 0;

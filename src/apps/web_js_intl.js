@@ -70,11 +70,19 @@
   var opc = function (s) { return s._r || (hide(s, '_r', nfo(s._o)), s._r); };
   // cifras de |n| en texto llano "1234.50"
   var cifras = function (n, r) {
-    if (r.maximumSignificantDigits) { if (n === 0) return r.minimumSignificantDigits > 1 ? (0).toFixed(r.minimumSignificantDigits - 1) : '0'; var e = Math.floor(Math.log10(n)), t = Number(n.toPrecision(r.maximumSignificantDigits)); if (t >= Math.pow(10, e + 1)) e++; var d = r.maximumSignificantDigits - 1 - e, s = d > 0 ? t.toFixed(Math.min(d, 100)) : t < 1e21 ? t.toFixed(0) : BigInt(t).toString(); if (d > 0) { var mi = Math.max(0, r.minimumSignificantDigits - 1 - e); while (s.length - s.indexOf('.') - 1 > mi && s[s.length - 1] == '0') s = s.slice(0, -1); if (s[s.length - 1] == '.') s = s.slice(0, -1); } return s; }
-    var mx = r.maximumFractionDigits, mn = r.minimumFractionDigits, x; if (n >= 1e21) x = BigInt(n).toString() + (mx ? '.' + '0'.repeat(mx) : '');
-    else { var m = r.roundingMode, p = Math.pow(10, mx), q = +(n + 'e' + mx); if (!(q == q)) q = n * p; x = m == 'halfExpand' ? Math.floor(q + 0.5) : m == 'floor' || m == 'trunc' ? Math.floor(q) : m == 'ceil' || m == 'expand' ? Math.ceil(q) : m == 'halfEven' ? (Math.floor(q) + (q % 1 > 0.5 || q % 1 == 0.5 && Math.floor(q) % 2 ? 1 : 0)) : m == 'halfTrunc' || m == 'halfFloor' ? Math.ceil(q - 0.5) : Math.floor(q + 0.5); if (q < 9e15 && mx <= 20) { x = String(x); if (mx) { while (x.length <= mx) x = '0' + x; x = x.slice(0, -mx) + '.' + x.slice(-mx); } } else x = n.toFixed(Math.min(mx, 100)); }
-    if (mx > mn) { while (x.length - x.indexOf('.') - 1 > mn && x[x.length - 1] == '0') x = x.slice(0, -1); if (x[x.length - 1] == '.') x = x.slice(0, -1); }
-    if (r.trailingZeroDisplay == 'stripIfInteger') x = x.replace(/\.0+$/, ''); return x; };
+    // SOMA_1119: como en ICU, desde los digitos mas cortos que dan n ("92.5714") y no desde su valor binario exacto (92.571399999999997)
+    var m = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(n)), d = m[1] + (m[2] || ''), pos = m[1].length + (+m[3] || 0), z = 0; while (z < d.length - 1 && d[z] == '0') z++;
+    d = d.slice(z); pos -= z; if (n == 0) { d = ''; pos = 0; }
+    var xs = r.maximumSignificantDigits, mx = r.maximumFractionDigits, mn = r.minimumFractionDigits, c = xs || pos + mx;
+    if (c < d.length) {
+      if (c < 0) { d = '0'.repeat(-c) + d; pos -= c; c = 0; }
+      var mo = r.roundingMode, k = d.slice(c), h = k[0] > '5' ? 1 : k[0] < '5' ? -1 : /[1-9]/.test(k.slice(1)) ? 1 : 0, nz = /[1-9]/.test(k), u = mo == 'floor' || mo == 'trunc' ? 0 : mo == 'ceil' || mo == 'expand' ? nz : mo == 'halfEven' ? h > 0 || h == 0 && c > 0 && +d[c - 1] % 2 == 1 : mo == 'halfTrunc' || mo == 'halfFloor' ? h > 0 : h >= 0;
+      d = d.slice(0, c); if (u) { var q = c - 1; while (q >= 0 && d[q] == '9') q--; if (q < 0) { d = '1' + '0'.repeat(c); pos++; } else d = d.slice(0, q) + (+d[q] + 1) + '0'.repeat(c - 1 - q); }
+    }
+    var ent = pos > 0 ? (d.length >= pos ? d.slice(0, pos) : d + '0'.repeat(pos - d.length)) : '0', fr = pos > 0 ? d.slice(pos) : '0'.repeat(d ? -pos : 0) + d;
+    var mi = xs ? Math.max(0, r.minimumSignificantDigits - (n == 0 ? 1 : pos)) : mn; fr = fr.replace(/0+$/, ''); if (fr.length < mi) fr += '0'.repeat(mi - fr.length);
+    if (r.trailingZeroDisplay == 'stripIfInteger' && /^0*$/.test(fr)) fr = '';
+    return fr ? ent + '.' + fr : ent; };
   var SEP = { es: ['.', ','], de: ['.', ','], it: ['.', ','], pt: ['.', ','], ca: ['.', ','], gl: ['.', ','], eu: ['.', ','], nl: ['.', ','], fr: ['\u202f', ','], en: [',', '.'], pl: [NB, ','], sv: [NB, ','], ru: [NB, ','], nb: [NB, ','], da: ['.', ','], cs: [NB, ','], ro: ['.', ','], tr: ['.', ','], fi: [NB, ','] };
   var sep = function (l) { var L = lg(l); return /^de-(CH|LI)$/i.test(l) ? ['\u2019', '.'] : /^es-(MX|US|PR|DO|GT|HN|NI|PA|PE|SV|419)$/i.test(l) ? [',', '.'] : /^pt-PT$/i.test(l) ? [NB, ','] : SEP[L] || SEP.en; };
   var decimales = function (s, l, r, min) { // -> partes

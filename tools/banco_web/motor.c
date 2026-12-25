@@ -20,6 +20,7 @@
 #include <openssl/ssl.h>
 #endif
 #include "web_page.h"
+#include "web_font.h"
 #include "tls13.h"
 #ifdef __SANITIZE_ADDRESS__
 /* SOMA_964: las descargas y los scripts corren en pilas propias (web_dl.c) y ASan, al saltar una excepcion de JavaScript, no sabe limpiarlas: daba
@@ -663,6 +664,7 @@ static int real(int argc, char **argv)
     char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
     wjs_zona_pon(1, 0);        /* Europe/Madrid */
+    wf_para_webs();
     wp_dlg_gira = dlg_gira; for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "-A")) s_resp = argv[i + 1];
     fb_offscreen_enable(); P = wp_new(); if (!P) return 3;
     wp_set_viewport(P, w, h);

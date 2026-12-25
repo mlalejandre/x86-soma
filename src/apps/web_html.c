@@ -678,6 +678,18 @@ static void sale_de_dibujo(struct ps *s, const char *nombre, const struct wnode 
     if (!si) return;
     pop_to(s, k); sale_de_dibujo(s, nombre, el);                       /* un <svg> dentro de otro */
 }
+/* SOMA_1119: 1 = un <!doctype> de ahora; 2 = de los que piden el modo antiguo (la lista de la norma, la que se ve de verdad) */
+static int doctype_de(const char *p, const char *e)
+{
+    static const char *const VIEJOS[] = { "-//w3c//dtd html 3", "-//w3c//dtd html 4.0 transitional//", "-//w3c//dtd html 4.0 frameset//", "-//ietf//dtd html", "-//netscape", "-//microsoft//dtd internet explorer", "-//w3o//dtd", 0 };
+    static const char *const SIN[] = { "-//w3c//dtd html 4.01 transitional//", "-//w3c//dtd html 4.01 frameset//", 0 };      /* solo si no dice donde esta su definicion */
+    while (p < e && wu_isspace(*p)) p++;
+    if (e - p < 4 || !wu_strnieq(p, "html", 4) || (e - p > 4 && !wu_isspace(p[4]))) return 2;
+    char t[200]; uint32_t k = 0; int com = 0; for (const char *q = p; q < e && k + 1 < sizeof t; q++) { com += *q == '"' || *q == '\''; t[k++] = (char)wu_lower(*q); } t[k] = 0;
+    for (int i = 0; VIEJOS[i]; i++) if (wu_find(t, VIEJOS[i])) return 2;
+    for (int i = 0; SIN[i]; i++) if (com < 4 && wu_find(t, SIN[i])) return 2;
+    return 1;
+}
 static void parse_core(struct ps *s, const char *html, uint32_t len)
 {
     const char *p = html, *end = html + len;
@@ -717,6 +729,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
                 struct wnode *cm = wd_new_text(s->d, cs, (uint32_t)(q - cs));
                 if (cm) { cm->type = WN_COMMENT; wd_append(cur(s), cm); }
             }
+            if (!s->d->dt && !s->d->html && p[1] == '!' && end - p >= 9 && wu_strnieq(p + 2, "doctype", 7)) s->d->dt = (uint8_t)doctype_de(p + 9, q);
             p = q < end ? q + 1 : end; continue;
         }
         int closing = (p + 1 < end && p[1] == '/');

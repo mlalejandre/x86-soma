@@ -45,6 +45,9 @@ static void wf_face_load(int face, const uint8_t *d, uint32_t n)
     wf_cur = face; vf_face = (uint32_t)face;
 }
 
+/* SOMA_1119: el refuerzo de contraste del escritorio (70) oscurecia el texto de las webs un 20 % mas que Chrome, y todo parecia medio negrita. Lo llama el proceso del
+ * navegador al arrancar: el escritorio se queda como estaba */
+void wf_para_webs(void) { vf_contrast = 10; vr_set_contrast(10); vf_cache_flush(); }
 int wf_init(void)
 {
     if (wf_state == 0) { wf_face_load(0, WEB_TTF_PTR, WEB_TTF_LEN); wf_state = wf_faces[0].ok ? 1 : -1; }
@@ -284,13 +287,13 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
     if (web_letras && cp >= 0x231A && (em_pega(cp) || (em_color(cp) && wf_res(0)))) return em_pega(cp) ? 0 : em_letra(cp) ? em_avance(px) / 2 : em_avance(px);   /* SOMA_976 (suelto; en un texto, wf_sig) */
     /* SOMA_345_NAVEGADOR_REAL: zona de uso privado de Unicode. Ahi ponen sus dibujos las fuentes de iconos (Font Awesome, Material
      * Icons...), que SOMA no carga: salia un "?" en cada pestana, boton y enlace externo (PyPI). Sin la fuente, no ocupa ni se dibuja. */
+    if (cp == 0xAD || (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x202A && cp <= 0x202E) || cp == 0x2060 || cp == 0xFEFF) return 0;
     uint32_t wg = 0; if (!wf_web_glifo(fl, cp, &wg)) wg = 0;  /* SOMA_348_FUENTES_WEB: con fuente web, sus glifos (iconos incluidos) */
     /* negrita simulada en una cara web: se engorda el trazo pero no el avance, como Chrome (Skia); con fuentes variables el ancho
      * de verdad de un 599/700 es solo un 1-2 % mayor que el del 400 (Source Serif: 1058 frente a 1046 px en un titular) */
     if (wg) return (int)(((uint64_t)vf_adv((uint32_t)wg) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
     if ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000) return 0;
     if ((fl & WF_MONO) && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO)) return fl & WF_WEB ? (px * 1233 * 64 + 1024) / 2048 : ((px * 1233 + 1024) / 2048) * 64;   /* SOMA_989: en las webs, sin redondear */
-    if (cp == 0xAD || (cp >= 0x200B && cp <= 0x200F) || cp == 0xFEFF) return 0;
     if (cp == 0xA0) cp = ' ';
     if (!wf_init() && !(fl & (WF_ORB | WF_TEC | WF_XMASK))) return px * 32;
     int face; uint32_t g = wf_pick(cp, fl, &face);
@@ -382,17 +385,17 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
         }
         { const struct wf_run *r = wf_forma(s + i, n - i, fl);              /* SOMA_996: la palabra entera, con su forma */
           if (r) {
-              int neg = (fl & WF_BOLD) && !wf_real_bold(r->face), cur = (fl & WF_ITALIC) && !(r->face >= WF_WEB0 && wf_web_ital[r->face]) ? 4 : 0; int64_t w = 0;
+              int neg = (fl & WF_BOLD) && !wf_real_bold(r->face), cur = (fl & WF_ITALIC) && !(r->face >= WF_WEB0 && wf_web_ital[r->face]) ? 4 : 0; int64_t w = 0; uint32_t bo = 0;
               for (int k = 0; k < r->ng; k++) {
                   const struct fo_g *q = &r->q[k]; wf_use(r->face); if (ls && q->b) pen = pen0 + w + (ls >> 4);
                   int a = fo_av(q, px), dx = 0, dy = 0; if (q->dx || q->dy) { struct fo_g t = *q; t.ax = q->dx; dx = fo_av(&t, px); t.ax = q->dy; dy = fo_av(&t, px); }
                   int64_t z = (pen + dx + 8) >> 4; int32_t gx = (int32_t)(z >> 2); struct vf_ce *ce = vf_get_fase(q->g, px, (int)(z & 3) | cur);
                   draw_glyph(gx, baseline_y - (dy >> 6), ce, rgb, alpha, fl & ~WF_ITALIC, px); if (neg) draw_glyph(gx + (px >= 20 ? 2 : 1), baseline_y - (dy >> 6), ce, rgb, alpha, fl & ~WF_ITALIC, px);
-                  pen += a; w += a; if (q->b) ls += wf_ls;
+                  pen += a; w += a; if (q->b) { if (wf_ls && !wf_nulo(s + i + bo)) ls += wf_ls; bo += q->b; }
               }
               pen0 += w; i += r->nb; continue;
           } }
-        uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
+        int nulo = wf_ls && wf_nulo(s + i); uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
         int a64 = wf_cp_adv64(cp, px, fl);
         int32_t gx = (int32_t)((pen + 32) >> 6);
         int fase = 0;                                        /* SOMA_520_LETRA: la letra donde cae, al cuarto de pixel */
@@ -418,6 +421,6 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
                 }
             }
         }
-        pen += a64; pen0 += a64; ls += wf_ls;
+        pen += a64; pen0 += a64; if (!nulo) ls += wf_ls;
     }
 }

@@ -229,7 +229,7 @@ static const struct wf_run *wf_forma(const char *s, uint32_t n, int fl)
     if (!nq) return 0;
     wf_use(r->face); struct fo_plan *p = plan_de(&vf, ras_de(fl)); fo_q = r->q; fo_nq = nq; fo_pasos = 0;
     if (p->ns) { fo_d = p->sd; fo_n = p->sn; for (int k = 0; k < p->ns; k++) for (int j = 0; j < fo_nq;) { int a = sus_una(p->s[k], j, p->sv[k], 0); j += a > 0 ? a : 1; } }
-    for (int k = 0; k < fo_nq; k++) r->q[k].ax = (int16_t)(r->q[k].g < vf.nglyphs ? vf_adv(r->q[k].g) : 0);
+    { uint32_t bo = 0; for (int k = 0; k < fo_nq; k++) { r->q[k].ax = (int16_t)(r->q[k].g < vf.nglyphs && !(r->q[k].b && wf_nulo(s + bo)) ? vf_adv(r->q[k].g) : 0); bo += r->q[k].b; } }
     fo_gd = 0; if (r->face >= WF_WEB0 && wf_base[r->face] != r->face) { fo_ne = wf_ejs[wf_base[r->face]].n; fo_ej = wf_ejs[r->face].c; if (!fo_tabla(&vf, 0x47444546u, &fo_gd, &fo_gn)) fo_gd = 0; }
     if (p->np) { fo_d = p->pd; fo_n = p->pn; for (int k = 0; k < p->np; k++) for (int j = 0; j + 1 < fo_nq; j++) (void)par(p->p[k], j); }
     else if (p->kd) { fo_d = p->kd; fo_n = p->kn; for (int j = 0; j + 1 < fo_nq; j++) r->q[j].ax = (int16_t)(r->q[j].ax + par_kern(r->q[j].g, r->q[j + 1].g)); }

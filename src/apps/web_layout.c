@@ -35,7 +35,7 @@ static int lh_normal(const struct wstyle *s) { int a, d, g; wf_medidas(s->font_p
 static int textw(const struct wstyle *s, const char *t, uint32_t n)
 {
     int w = wf_width64(t, n, s->font_px, fontfl(s));
-    if (s->letter_sp && n) { int cnt = 0; uint32_t i = 0, adv; while (i < n) { wu_utf8_next(t + i, &adv); i += adv; cnt++; } w += (int)(((int64_t)cnt * s->letter_sp) >> 4); }
+    if (s->letter_sp && n) { int cnt = 0; uint32_t i = 0, adv; while (i < n) { cnt += !wf_nulo(t + i); wu_utf8_next(t + i, &adv); i += adv; } w += (int)(((int64_t)cnt * s->letter_sp) >> 4); }
     return ceil64(w);
 }
 static int spacew(const struct wstyle *s) { return (wf_cp_adv64(' ', s->font_px, fontfl(s)) + (s->letter_sp >> 4) + 32) >> 6; }
@@ -108,7 +108,7 @@ static struct wbox *mkbox(struct wbld *B, struct wnode *n, const struct wstyle *
 {
     wu_tick();
     struct wbox *b = (struct wbox *)wa_zalloc(&B->L->ar, sizeof(*b)); if (!b) return 0;
-    b->pas = B->L->pasada; b->node = n; b->st = st; b->kind = kind; b->zi = st ? st->z_index : 0; b->def_h = -1; b->mw = b->lw = -1; B->nboxes++;
+    b->pas = B->L->pasada; b->node = n; b->st = st; b->kind = kind; b->zi = st ? st->z_index : 0; b->def_h = b->qh = -1; b->mw = b->lw = -1; B->nboxes++;
     if (B->L->ultima) B->L->ultima->sigb = b; else B->L->todas = b;
     B->L->ultima = b;
     if (n && n->type == WN_ELEM && !n->box) n->box = b;
@@ -1115,14 +1115,14 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
         if (b->kind == BK_TABLE && !(s->tabla_fija && s->width.kind == LK_VAL)) { intrinsic(L, b); if (content < b->imin) content = b->imin; }      /* SOMA_1013: una tabla nunca es mas estrecha que lo que lleva, diga lo que diga width */
     }
     b->w = content + ex;
-    if (unconstrained != 2 && b->tab_sub != TS_CELL) {
+    if (fit != 2 && unconstrained != 2 && b->tab_sub != TS_CELL) {      /* fit 2: SOMA_1119: en la linea o flotando, los margenes auto son cero (el icono de aemet.es) */
         int free_ = cbw - b->w - b->ml - b->mr;
         if (free_ > 0) {
             if ((b->mauto & 3) == 3) { b->ml = free_ / 2; b->mr = free_ - b->ml; }
             else if (b->mauto & 1) b->ml = free_; else if (b->mauto & 2) b->mr = free_;
             else if (b->parent && b->parent->st && b->parent->st->ta_kw >= 7 && !(b->flags & (BF_ABS | BF_FLOAT | BF_ANON))) { b->ml += b->parent->st->ta_kw == 7 ? free_ / 2 : free_; b->mr = cbw - b->w - b->ml; }   /* SOMA_993: <center> y align= centran tambien las cajas */
         }
-    } else if (unconstrained == 2 && cbw - b->w - b->ml - b->mr > 0 && (b->mauto & 3) && s->max_w.kind == LK_VAL) {
+    } else if (fit != 2 && unconstrained == 2 && cbw - b->w - b->ml - b->mr > 0 && (b->mauto & 3) && s->max_w.kind == LK_VAL) {
         int free_ = cbw - b->w - b->ml - b->mr;
         if ((b->mauto & 3) == 3) { b->ml = free_ / 2; b->mr = free_ - b->ml; } else if (b->mauto & 1) b->ml = free_; else b->mr = free_;
     }
@@ -1136,6 +1136,9 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
         int64_t hh = s->box_sizing ? (int64_t)b->w * s->ar_h / s->ar_w - (b->pt + b->pb + b->bt + b->bb) : (int64_t)(b->w - ex) * s->ar_h / s->ar_w;
         b->def_h = (int)wmax(0, (int)(hh > 100000 ? 100000 : hh));
     }
+    b->qh = -1;
+    if (L->d->raro && b->def_h < 0 && cbh >= 0 && b->kind != BK_REPL && b->tab_sub != TS_CELL && (b->flags & BF_ANON || (s->height.kind != LK_VAL && s->position != P_ABSOLUTE && s->position != P_FIXED)))      /* SOMA_1119: un % de alto dentro de cajas sin alto cuenta desde la primera que lo tenga, hasta la ventana */
+        b->qh = b->node && !(b->flags & BF_ANON) && (b->node->tag == WT_BODY || b->node->tag == WT_HTML) ? wmax(0, cbh - b->mt - b->mb - b->pt - b->pb - b->bt - b->bb) : cbh;
     rel_pon(b, cbw, cbh);
     first_margin(b, wmax(0, b->w - ex), 0);
 }
@@ -1357,7 +1360,7 @@ static void il_break_word(struct wil *S, const struct wii *it, uint32_t s, uint3
 {
     const struct wstyle *st = it->st; uint32_t p = s, e = s + n, seg0 = s; int acc = 0, fl = fontfl(st);
     while (p < e) {
-        uint32_t adv; int cwid = ((wf_sig(it->txt + p, it->len - p, st->font_px, fl | WF_WEB, &adv) + (st->letter_sp >> 4) + 32) >> 6);   /* SOMA_976 */
+        uint32_t adv; int cwid = ((wf_sig(it->txt + p, it->len - p, st->font_px, fl | WF_WEB, &adv) + (wf_nulo(it->txt + p) ? 0 : st->letter_sp >> 4) + 32) >> 6);   /* SOMA_976 */
         if (acc > 0 && S->lx + acc + cwid > S->lright) {
             il_emit_frag(S, it, seg0, p, acc, S->lx); S->lx += acc; S->lhas = 1; il_finish_line(S, 0, st); seg0 = p; acc = 0;
         }
@@ -1425,11 +1428,12 @@ static void il_text(struct wil *S, const struct wii *it)
     il_flush_seg(S);
 }
 
+static int alto_hijos(const struct wbox *b) { return b->def_h >= 0 ? b->def_h : b->qh; }
 static void il_atom(struct wil *S, const struct wii *it)
 {
     struct wbox *x = it->box; struct wlay *L = S->L; if (!x) return;
-    const int cbh = S->b->flags & BF_ANON ? S->b->cbh : S->b->def_h;      /* SOMA_967: height: 100% de una foto */
-    size_block_w(L, x, S->cw, cbh, 1); x->cbh = cbh;
+    const int cbh = S->b->flags & BF_ANON ? S->b->cbh : alto_hijos(S->b);      /* SOMA_967: height: 100% de una foto */
+    size_block_w(L, x, S->cw, cbh, 2); x->cbh = cbh;
     if (x->kind == BK_REPL) {
         x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb;
         if (x->ctl == CTL_TEXT || x->ctl == CTL_PASSWORD || x->ctl == CTL_BTN_INPUT || x->ctl == CTL_SELECT || x->ctl == CTL_FILE) {
@@ -1458,8 +1462,8 @@ static void il_atom(struct wil *S, const struct wii *it)
 static void il_float(struct wil *S, const struct wii *it)
 {
     struct wbox *x = it->box; if (!x) return;
-    const int cbh = S->b->flags & BF_ANON ? S->b->cbh : S->b->def_h;      /* SOMA_1098_ENCAJE: height: 100% tambien en un flotante entre texto */
-    size_block_w(S->L, x, S->cw, cbh, 1); x->cbh = cbh;
+    const int cbh = S->b->flags & BF_ANON ? S->b->cbh : alto_hijos(S->b);      /* SOMA_1098_ENCAJE: height: 100% tambien en un flotante entre texto */
+    size_block_w(S->L, x, S->cw, cbh, 2); x->cbh = cbh;
     if (x->kind == BK_REPL) { x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb; desplaza(x); } else lay_bfc(S->L, x);
     int ancho = x->ml + x->w + x->mr;
     if (S->lhas && !S->npf && ancho > 0 && S->lx + ancho <= S->lright && !(x->st && x->st->clear)) {   /* SOMA_989: si cabe, va en esta misma linea; lo ya puesto le hace sitio */
@@ -1581,12 +1585,12 @@ static struct wbox *leyenda(const struct wbox *b)
 static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
 {
     int left = b->pl + b->bl, top = b->pt + b->bt, y = top, pend = 0, first = 1;
-    int cbh = b->def_h;
+    int cbh = alto_hijos(b);
     for (struct wbox *c = b->first; c; c = c->next) {
         if (web_stack_left() < 3000) break;
         if (c->flags & BF_ABS) { c->sx = left; c->sy = y + (pend > 0 ? pend : 0); continue; }
         if (c->flags & BF_FLOAT) {
-            size_block_w(L, c, cw, cbh, 1); lay_bfc(L, c);
+            size_block_w(L, c, cw, cbh, 2); lay_bfc(L, c);
             place_float(cx, L, c, y + (pend > 0 ? pend : 0), left, left + cw); continue;
         }
         if (c->kind == BK_TROW) continue;
@@ -2495,11 +2499,11 @@ static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int 
     /* SOMA_347_NAVEGADOR_ICONOS: un SVG con viewBox y sin width/height no tiene tamano propio: con background-size auto se
      * encaja como contain (CSS Images 3, "default sizing"). Antes se pintaba a 512x512 en una caja de 13 px: solo se veia
      * una esquina transparente (iconos de reloj y autor de 20minutos). */
-    if (ii.ratio_only && mode == 0 && pw > 0 && ph > 0) mode = 2;
+    if (ii.ratio_only && (mode == 0 || (mode == 3 && s->bg_w.kind != LK_VAL && s->bg_h.kind != LK_VAL)) && pw > 0 && ph > 0) mode = 2;
     switch (mode) {
     case 1: { int64_t sx = (int64_t)pw * 1000 / ii.w, sy = (int64_t)ph * 1000 / ii.h, sc = sx > sy ? sx : sy; dw = (int)(ii.w * sc / 1000); dh = (int)(ii.h * sc / 1000); break; }
     case 2: { int64_t sx = (int64_t)pw * 1000 / ii.w, sy = (int64_t)ph * 1000 / ii.h, sc = sx < sy ? sx : sy; dw = (int)(ii.w * sc / 1000); dh = (int)(ii.h * sc / 1000); break; }
-    case 3: { if (s->bg_w.kind == LK_VAL) dw = lenv(&s->bg_w, pw, ii.w); if (s->bg_h.kind == LK_VAL) dh = lenv(&s->bg_h, ph, ii.h); else if (s->bg_w.kind == LK_VAL) dh = (int)((int64_t)ii.h * dw / ii.w); break; }
+    case 3: { if (s->bg_w.kind == LK_VAL) dw = lenv(&s->bg_w, pw, ii.w); if (s->bg_h.kind == LK_VAL) { dh = lenv(&s->bg_h, ph, ii.h); if (s->bg_w.kind != LK_VAL) dw = (int)(((int64_t)ii.w * dh + ii.h / 2) / ii.h); } else if (s->bg_w.kind == LK_VAL) dh = (int)((int64_t)ii.h * dw / ii.w); break; }      /* SOMA_1119: "auto 13px" (boe.es): el ancho, en proporcion */
     default: break;
     }
     if (dw <= 0 || dh <= 0) return;
@@ -2659,7 +2663,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
             pinta_area(P, b, cx_, cy_, cw, ch, t, tl, fs_on ? fs_a : 0, fs_on ? fs_b : 0, showph, tc, fl, tal, col);
         } else {
             int cur = n->sel < 0 ? 0 : (n->sel > (int)tl ? (int)tl : n->sel); if (showph) cur = 0;
-            int carx = textw(s, t, cur), off = showph ? 0 : n->scy; if (is_focus && !showph && (carx - off > cw || carx < off)) off = wmax(0, carx - cw + 3);
+            int carx = textw(s, t, cur), sg = lenv(&s->text_indent, cw, 0), off = (showph ? 0 : n->scy) - sg; if (is_focus && !showph && (carx - off > cw || (carx < off && sg >= 0))) off = wmax(0, carx - cw + 3);      /* sg: SOMA_1119 */
             int ty = cy_ + (ch - (asc + dsc)) / 2 + asc;
             if (fs_on) {                                         /* SOMA_819_CAMPOS */
                 int xa = textw(s, t, (uint32_t)fs_a), xb = textw(s, t, (uint32_t)fs_b);
@@ -2676,8 +2680,10 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     case CTL_FECHA: pinta_fecha(P, b, cx_, cy_, cw, ch, wl_tipo_fecha(n), col, alpha); break;
     case CTL_BARRA: pinta_barra(P, b, x, y, alpha); break;
     case CTL_BTN_INPUT: {
-        const char *t = wl_ctl_text(n); int tl = wu_strlen(t), tw_ = textw(s, t, tl);
-        wf_draw(cx_ + (cw - tw_) / 2, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha); break; }
+        const char *t = wl_ctl_text(n); int tl = wu_strlen(t), tw_ = textw(s, t, tl), sg = lenv(&s->text_indent, cw, 0), qx = (cw - tw_ - sg) / 2 + sg;
+        /* SOMA_1119: text-indent (la lupa de bing.com esconde asi su "Buscar") y, como en Chrome, lo que no cabe en el boton se recorta */
+        struct wpt Q = *P; clip_isect(&Q, x + b->bl, y + b->bt, b->w - b->bl - b->br, b->h - b->bt - b->bb);
+        wf_draw(cx_ + qx, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha); clip_apply(P); break; }
     case CTL_SELECT: {
         const char *t = wl_ctl_text(n); int tl = wu_strlen(t);
         int sx0 = wl181_off() ? 0 : wmax(0, 4 - b->pl);   /* SOMA_188: margen interno del menu (Chrome) con padding 0 */

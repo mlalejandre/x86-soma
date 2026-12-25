@@ -23,6 +23,12 @@ static int estira_flex(const struct wbox *c, int alto)
     if (n->tag == WT_CANVAS) return 1;                                   /* sus atributos son lo que mide por dentro, no lo que ocupa */
     return alto ? s->h_hay || !wd_attr(n, "height") : s->w_hay || !wd_attr(n, "width");
 }
+/* SOMA_1119: lo que mediria un campo o una foto sin su width: hasta ahi puede encoger en una fila (4.5: el menor de los dos). Con "width: 100%" y relleno, el campo no
+ * cedia nada y tapaba al boton de al lado (archive.org) */
+static int ancho_propio(struct wlay *L, struct wbox *c, int cw, int cbh)
+{
+    static struct wstyle t; const struct wstyle *st = c->st; int w = 0, h = 0; t = *st; t.width.kind = LK_AUTO; t.w_hay = 0; c->st = &t; repl_size(L, c, cw, cbh, &w, &h); c->st = st; return w;
+}
 /* SOMA_1019: justify-content ya visto desde el eje de la caja: con *-reverse, start y end quedan al reves que flex-start y flex-end */
 static int reparto_de(const struct wstyle *s, int rejilla)
 {
@@ -169,7 +175,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             else if (esp < 0 && cs && cs->ar_w && cbh >= 0 && !s->flex_wrap && alinea(s, c) == AI_STRETCH && !(c->mauto & 12)) esp = ancho_prop(c, wmax(0, cbh - c->mt - c->mb - relv(c)));
             it[i].base = cs && cs->flex_basis.kind == LK_VAL ? wmax(0, lenv(&cs->flex_basis, cw, 0) - q) : cs && (cs->flex_basis.kind == LK_FIT || cs->flex_basis.kind == LK_MINC) ? (cs->flex_basis.kind == LK_FIT ? c->imax : c->imin) : esp >= 0 ? esp : c->imax;
             lim_h(c, cw, &it[i].mn, &it[i].mx);
-            if (!recorta(c) && !(cs && cs->min_w.kind == LK_VAL && (cs->min_w.px || cs->min_w.pct || cs->min_w_hay))) { int m = c->kind == BK_REPL && !(cs->max_w.kind == LK_VAL && cs->max_w.pct) ? (esp >= 0 ? esp : c->imin) : c->imin; if (esp >= 0 && esp < m) m = esp; if (m > it[i].mx) m = it[i].mx; if (m > it[i].mn) it[i].mn = m; }
+            if (!recorta(c) && !(cs && cs->min_w.kind == LK_VAL && (cs->min_w.px || cs->min_w.pct || cs->min_w_hay))) { int m = c->kind != BK_REPL || esp < 0 ? c->imin : cs->width.kind != LK_VAL ? esp : estirable(c) && cs->width.pct ? 0 : wmin(esp, ancho_propio(L, c, cw, cbh)); if (esp >= 0 && esp < m) m = esp; if (m > it[i].mx) m = it[i].mx; if (m > it[i].mn) it[i].mn = m; }
             it[i].hyp = wclamp(it[i].base, it[i].mn, it[i].mx); it[i].ex = ex + c->ml + c->mr;
         }
         int lin[128][3], nl = 0, i0 = 0;                                   /* desde, cuantos, alto */
