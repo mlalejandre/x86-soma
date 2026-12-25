@@ -15,7 +15,7 @@ SOMA_939_CI_RAPIDA: es tambien lo que pasa GitHub (make ci-rapido, con STRICT=1)
 registro y, en GitHub Actions, una anotacion «::error» con la prueba y su primera linea de error: el resumen de la ejecucion (que
 se ve sin iniciar sesion) dice que fallo. Si la propia herramienta no puede ir (no lee la receta, una excepcion), sale con 3 y la
 CI repite en serie con make ci."""
-import argparse, os, re, shutil, subprocess, sys, tempfile, threading, time
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REF = re.compile(r'build/tests/([A-Za-z0-9_.\-]+)')
@@ -81,15 +81,39 @@ def nombre_de(g):
     return g[0].split()[0] if g[0].split() else '?'
 
 
-def corre(g, entorno, log):
-    """las ordenes del grupo en orden; para en la primera que falla"""
+# SOMA_1116_ESPERAS: lo que tardo cada grupo la ultima vez en esta maquina, [segundos, segundos de procesador]: se empieza por los largos, y los que casi solo esperan van
+# por su propia fila, sin ocupar el sitio de uno que calcula. Sin datos (maquina nueva) valen estos, medidos en dos nucleos el 25/12/2026.
+def TIEMPOS(): return os.path.join(RAIZ, 'build', 'tests', 'rapidas_tiempos.json')
+SABIDO = {'tests/test_motor_web_959.py': [160, 75], 'test_deco_887': [195, 195], 'test_ext4_409': [179, 150], 'test_exfat_indice_893': [166, 166], 'test_mdapp_372': [120, 118],
+          'test_ntfs_408': [91, 91], 'fuzz_js_541': [74, 74], 'test_video_hilos_864': [63, 63], 'test_noticias_433': [58, 58], 'tests/test_srcfs_pack.py': [57, 57]}
+
+
+def tiempos():
+    t = dict(SABIDO)
+    try:
+        with open(TIEMPOS()) as f: t.update({k: v for k, v in json.load(f).items() if len(v) == 2})
+    except (OSError, ValueError, AttributeError, TypeError): pass
+    return t
+
+
+def espera(t): return t[0] > 10 and t[1] < 0.6 * t[0]
+
+
+def clave(g):
+    n = nombre_de(g); return ' '.join(g[0].split()[:4]) if n == 'make' else n       # de los `make objetivo` hay varios
+
+
+def corre(g, entorno, log, gasto=None):
+    """las ordenes del grupo en orden; para en la primera que falla. gasto[0]: los segundos de procesador (los suyos y los de lo que lanza)"""
     t0 = time.time()
     with open(log, 'w') as f:
         for l in g:
             f.write('$ ' + l + '\n'); f.flush()
-            r = subprocess.run(['bash', '-c', 'mkdir -p build/tests; ' + l], cwd=RAIZ, env=entorno, stdout=f, stderr=subprocess.STDOUT)
-            if r.returncode:
-                f.write('\n== FALLA (codigo %d)\n' % r.returncode)
+            p = subprocess.Popen(['bash', '-c', 'mkdir -p build/tests; ' + l], cwd=RAIZ, env=entorno, stdout=f, stderr=subprocess.STDOUT)
+            _, est, ru = os.wait4(p.pid, 0); p.returncode = os.waitstatus_to_exitcode(est)
+            if gasto is not None: gasto[0] += ru.ru_utime + ru.ru_stime
+            if p.returncode:
+                f.write('\n== FALLA (codigo %d)\n' % p.returncode)
                 return False, time.time() - t0
     return True, time.time() - t0
 
@@ -134,29 +158,38 @@ def main():
     shutil.rmtree(logs, ignore_errors=True)
     os.makedirs(logs, exist_ok=True)
     pendientes = list(enumerate(grupos))
-    # los mas largos primero (por numero de ordenes), para repartir mejor
-    pendientes.sort(key=lambda x: -len(x[1]))
+    # los mas largos primero (por lo que tardaron; si no se sabe, por numero de ordenes), para repartir mejor
+    sabe = tiempos(); nuevos = {}
+    pendientes.sort(key=lambda x: (-sabe.get(clave(x[1]), [0, 0])[1], -len(x[1])))
+    aparte = [x for x in pendientes if espera(sabe.get(clave(x[1]), [0, 0]))] if o.j > 1 else []
+    pendientes = [x for x in pendientes if x not in aparte]
     res = {}
     cerrojo = threading.Lock()
     t0 = time.time()
-    def trabajador():
+    def trabajador(cola):
         while True:
             with cerrojo:
-                if not pendientes:
+                if not cola:
                     return
-                i, g = pendientes.pop(0)
-            ok, dur = corre(g, entorno, os.path.join(logs, '%03d_%s.log' % (i, re.sub(r'[^A-Za-z0-9_]', '_', nombre_de(g)))))
+                i, g = cola.pop(0)
+            gasto = [0.0]
+            ok, dur = corre(g, entorno, os.path.join(logs, '%03d_%s.log' % (i, re.sub(r'[^A-Za-z0-9_]', '_', nombre_de(g)))), gasto)
             with cerrojo:
+                if ok: nuevos[clave(g)] = [round(dur, 1), round(gasto[0], 1)]
                 res[i] = (ok, dur)
                 hechos = len(res)
                 if not ok or hechos % 20 == 0:
                     print('[%3d/%d] %s %s (%.0f s)' % (hechos, len(grupos), 'FALLA' if not ok else 'ok   ', nombre_de(g), dur), flush=True)
-    hilos = [threading.Thread(target=trabajador) for _ in range(max(1, o.j))]
+    hilos = [threading.Thread(target=trabajador, args=(pendientes,)) for _ in range(max(1, o.j))] + ([threading.Thread(target=trabajador, args=(aparte,))] if aparte else [])
     for h in hilos:
         h.start()
     for h in hilos:
         h.join()
     t_par = time.time() - t0
+    try:
+        with open(TIEMPOS() + '.tmp', 'w') as f: json.dump({**tiempos(), **nuevos}, f)
+        os.replace(TIEMPOS() + '.tmp', TIEMPOS())
+    except OSError: pass
     malos = [i for i in res if not res[i][0]]
     reales = []; reales_log = []
     for i in sorted(malos):

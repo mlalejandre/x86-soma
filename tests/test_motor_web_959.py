@@ -2,14 +2,35 @@
 """SOMA_959_BANCO: el motor web de verdad (red, HTML, CSS, JavaScript, maquetacion y pintado) abre las paginas de tests/web, que se comprueban
 solas. Compila tools/banco_web/motor.c con src/apps/web_page.c, web_css.c, web_layout.c, web_html.c, web_net.c, web_js_run.c, web_js_dom.c,
 web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo en Linux x86_64.
-  python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa"""
+  python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa
+SOMA_1116_ESPERAS: casi todo el tiempo es esperar a que las paginas hagan lo suyo, asi que sin filtro cada pagina y cada bloque va en su proceso (con su propio servidor) y
+varios a la vez: SOMA_WEB_J (4 por nucleo). Lo que falla se repite solo antes de darlo por malo. SOMA_WEB_J=1: de uno en uno, como antes."""
 import gzip, zlib, random, tempfile, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
     print("test_motor_web_959: solo en Linux x86_64: SE OMITE"); sys.exit(0)
 arg = [a for a in sys.argv[1:] if not a.startswith("--")]
-subprocess.run(["sh", str(R / "tools/banco_web/motor.sh")], check=True)
+SOLO = next((a[7:] for a in sys.argv[1:] if a.startswith("--solo=")), "")                     # SOMA_1116_ESPERAS
+def toca(n, *mas): return SOLO == n if SOLO else not arg or any(arg[0] in x for x in (n,) + mas)
+if not SOLO: subprocess.run(["sh", str(R / "tools/banco_web/motor.sh")], check=True)
+def reparte(j):
+    from concurrent.futures import ThreadPoolExecutor
+    yo = Path(__file__).read_text(encoding="utf-8"); largas = ["1094", "1032", "1113", "1036", "1038"]; u = largas + [x for x in re.findall(r'^if toca\("(\d+)"', yo, re.M) if x not in largas + ["1027"]] + sorted(f.name for f in (R / "tests/web").glob("[0-9]*.html")); t0 = time.time(); dur = {}
+    def uno(n):
+        t = time.time(); r = subprocess.run([sys.executable, __file__, "--solo=" + n], capture_output=True, text=True, errors="replace"); dur[n] = max(dur.get(n, 0), time.time() - t)
+        v = re.search(r"test_motor_web_959: (\d+) bien, (\d+) mal", r.stdout); return n, r, (int(v[1]), int(v[2])) if v and int(v[1]) + int(v[2]) else (0, 1)      # una parte que no comprueba nada es que se ha perdido
+    with ThreadPoolExecutor(j) as e: L = list(e.map(uno, u))
+    b = m = 0
+    for n, r, (x, y) in L:
+        if y or r.returncode:
+            print("se repite sola: " + n, flush=True); _, r, (x, y) = uno(n)
+            if y or r.returncode: print(r.stdout[-6000:] + r.stderr[-1500:]); y = max(y, 1)
+        b += x; m += y
+    print("las mas largas: " + ", ".join("%s %.0f s" % (n, dur[n]) for n in sorted(dur, key=dur.get)[:-6:-1]) + "; en total %.0f s, %d a la vez" % (time.time() - t0, j))
+    print("test_motor_web_959: %d bien, %d mal" % (b, m)); sys.exit(1 if m else 0)
+J_ = int(os.environ.get("SOMA_WEB_J") or 4 * (os.cpu_count() or 1))
+if not SOLO and not arg and J_ > 1 and not [a for a in sys.argv[1:] if a.startswith("--")]: reparte(J_)
 MOTOR = R / ("build/banco_san/motor" if os.environ.get("SAN") else "build/banco/motor")        # SAN=1: con los comprobadores de memoria
 class H(http.server.SimpleHTTPRequestHandler):
     veces = {}
@@ -137,7 +158,7 @@ def motor(pag, *a):
     if "distintos 0;" not in r.stderr: INC_ += "\n".join(l for l in r.stderr.split("\n") if l.startswith("INC"))[:600]
     return r.stdout + ("" if r.returncode == 0 else "\nSALIDA %d %s" % (r.returncode, r.stderr[-300:]))
 for f in sorted((R / "tests/web").glob("[0-9]*.html")):
-    if arg and arg[0] not in f.name: continue
+    if SOLO and SOLO != f.name or arg and arg[0] not in f.name: continue
     t = f.read_text(encoding="utf-8"); ms = (re.search(r"<!--\s*espera (\d+)", t) or [0, "300"])[1]
     dg = (re.search(r"<!--\s*dialogos: ([^>]*?)\s*-->", t) or [0, ""])[1]          # SOMA_983: lo que contesta el usuario: s|n|t:texto
     if "--chrome" in sys.argv:
@@ -149,13 +170,13 @@ for f in sorted((R / "tests/web").glob("[0-9]*.html")):
     if INC_: di(False, f.name + " (estilos)", INC_); INC_ = ""
     px = re.search(r"<!--\s*pixeles ([^>]*)-->", t)          # SOMA_965: colores que da Chrome en unos puntos (x,y,rrggbb): SOMA, casi iguales
     if px and "--chrome" not in sys.argv:
-        ppm = R / "build/banco/pixeles.ppm"; ppm.parent.mkdir(parents=True, exist_ok=True); motor(f.name, "-q", "-t", ms, "-o", str(ppm)); d = ppm.read_bytes(); w, h = map(int, d[:40].split()[1:3]); b = d[-w * h * 3:]; m = []
+        ppm = R / ("build/banco/pixeles_%d.ppm" % os.getpid()); ppm.parent.mkdir(parents=True, exist_ok=True); motor(f.name, "-q", "-t", ms, "-o", str(ppm)); d = ppm.read_bytes(); w, h = map(int, d[:40].split()[1:3]); b = d[-w * h * 3:]; m = []; ppm.unlink()
         for x, y, c in re.findall(r"(\d+),(\d+),([0-9a-f]{6})", px[1]):
             i = (int(y) * w + int(x)) * 3; q = b[i:i + 3]
             if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
         di(not m, f.name + " (pixeles)", "\n  ".join(m))
-di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
-if not arg or arg[0] in "1030":                             # SOMA_1030_PRECARGA: lo que pide una pagina sale segun llega su HTML
+if not SOLO or SOLO == "959": di(subprocess.run([sys.executable, str(R / "tools/js_a_h.py"), "--mira"]).returncode == 0, "los .h de web_js_*.js estan al dia")
+if toca("1030"):                             # SOMA_1030_PRECARGA: lo que pide una pagina sale segun llega su HTML
     for z in ("", "z=gzip", "cl=1", "z=gzip&cl=1"):
         r = subprocess.run([str(MOTOR), B + "p1030.html?" + z, "-q", "-t", "700", "-e", "[EN_LINEA,L.slice().sort().join(),getComputedStyle(document.querySelector('.a')).color,getComputedStyle(document.querySelector('.z')).color,performance.getEntriesByType('resource').length].join('|')"], capture_output=True, text=True, errors="replace", timeout=60, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
         k = V_1030.index("--") if "--" in V_1030 else 0; antes, luego = V_1030[:k], V_1030[k + 1:]; n = " (%s)" % (z or "a trozos")
@@ -164,7 +185,7 @@ if not arg or arg[0] in "1030":                             # SOMA_1030_PRECARGA
         di("uno,dos,tres|asincrono,dos,modulo,tras,tres,uno|rgb(1, 2, 3)|rgb(1, 2, 3)|10" in r.stdout.replace("asincrono,uno", "uno").replace("uno,asincrono,dos,tres|", "uno,dos,tres|").replace("uno,dos,asincrono,tres|", "uno,dos,tres|"), "cada script en su orden, los estilos puestos y todo en performance" + n, r.stdout[-300:])
     VISTAS.clear(); r = motor("1030_red_viva.html", "-q", "-t", "900", "-e", "document.title"); v = [p for _, p in VISTAS if "1030" in p]
     di("hecho" in r and "/eco?fin1030" in v and v.index("/eco?fin1030") < v.index("/eco?tras1030"), "la red avanza mientras un script trabaja", str(v) + r[-200:])
-if not arg or arg[0] in "1031":                             # SOMA_1031_NUCLEOS: fotos y recogida de memoria entre varios nucleos
+if toca("1031"):                             # SOMA_1031_NUCLEOS: fotos y recogida de memoria entre varios nucleos
     def con(n, *a, **k): r = subprocess.run([str(MOTOR), *a], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_HILOS=str(n), BANCO_MIDE="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0", **k)); return r.stdout, r.stderr
     fotos = {}
     for n in (0, 3):
@@ -174,7 +195,7 @@ if not arg or arg[0] in "1031":                             # SOMA_1031_NUCLEOS:
     for n, k in ((3, {}), (3, {"HL_GC_STRESS": "3000"}), (1, {"HL_GC_STRESS": "9000"}), (0, {"HL_GC_STRESS": "9000"})):
         o, e = con(n, B + "1031_recogida.html", "-q", "-e", "fin()", HL_GC_MIN="0", HL_GC_COMPRUEBA="1", **k); v = re.search(r"repartidas (\d+) \(distintas de en serie: (\d+)\)", e)
         di("BIEN" in o and v and v[2] == "0" and ((int(v[1]) > 0) == (n > 0)), "recogida con %d ayudantes %s: %s" % (n, k or "", v and v[0]), o[-300:] + e[-300:])
-if not arg or arg[0] in "1032":                             # SOMA_1032_VIDEO: los videos de las paginas; el reproductor lo hace el banco (sm_paso), que lee el flujo con el mismo mkv.h
+if toca("1032"):                             # SOMA_1032_VIDEO: los videos de las paginas; el reproductor lo hace el banco (sm_paso), que lee el flujo con el mismo mkv.h
     ESP = """tipos maybe/false probably/true /false /false
 archivo loadstart durationchange resize loadedmetadata loadeddata canplay canplaythrough 6.0 160x90 rs4 ns1 p.mp4
 cajas v320x180 w160x90 x400x225 k480x270 h240x135 j106x60
@@ -201,30 +222,30 @@ sin fin RangeError"""
     r = subprocess.run([str(MOTOR), B + "1032/video.html", "-q", "-t", "60000", "-f", "window.LISTO", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_MEDIO_DUR="6000", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
     o = r.stdout.strip().splitlines()
     for k, l in enumerate(ESP.splitlines()): di(l in o, "video: " + l, "\n".join(o)[-1500:] + r.stderr[-300:] if k == 0 else next((x for x in o if x.split(" ")[0] == l.split(" ")[0]), "falta"))
-if not arg or arg[0] in "1033":                             # SOMA_1033_COMPOSITOR: pintada a tiras o de una vez, la pagina es la misma
+if toca("1033"):                             # SOMA_1033_COMPOSITOR: pintada a tiras o de una vez, la pagina es la misma
     for f in ("967_maqueta", "975_retoques", "976_emoji", "963_transforma", "1019_portadas", "1010_letras", "1023_elementos"):
         r = subprocess.run([str(MOTOR), B + f + ".html", "-q", "-t", "500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_TIRAS="2", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         di("TIRAS 0 filas distintas" in r, "a tiras: " + f, r[-400:])
-if not arg or arg[0] in "1034":                             # SOMA_1034_REPINTA: cada vez que un cambio de estilos se queda con la maquetacion que habia, la que saldria es la misma: cajas y puntos
+if toca("1034"):                             # SOMA_1034_REPINTA: cada vez que un cambio de estilos se queda con la maquetacion que habia, la que saldria es la misma: cajas y puntos
     for s in (7, 101, 2024, 31337):
         r = subprocess.run([str(MOTOR), B + "1034_repinta.html?s=%d" % s, "-q", "-t", "1500" if not os.environ.get("SAN") else "9000", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_REPINTA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"REPINTA (\d+) veces sin recolocar y (\d+) solo un trozo, (\d+) mal", r); di("BIEN" in r and v and int(v[1]) > 30 and int(v[2]) > 30 and v[3] == "0", "repintar sin recolocar, semilla %d" % s, r[-500:])
-if not arg or arg[0] in "1036":                             # SOMA_1036_RECOLOCA: recolocar solo lo que cambia da lo mismo que recolocarlo todo, tambien metiendo, quitando y moviendo elementos
+if toca("1036"):                             # SOMA_1036_RECOLOCA: recolocar solo lo que cambia da lo mismo que recolocarlo todo, tambien metiendo, quitando y moviendo elementos
     for s in (3, 41, 123, 777):
         r = subprocess.run([str(MOTOR), B + "1036_recoloca.html?s=%d&n=160" % s, "-q", "-f", "hecho", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, BANCO_REPINTA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"REPINTA (\d+) veces sin recolocar y (\d+) solo un trozo, (\d+) mal", r); di("BIEN" in r and v and int(v[2]) > 60 and v[3] == "0", "recolocar solo un trozo, semilla %d" % s, r[-900:])
-if not arg or arg[0] in "1038":                             # SOMA_1038_DEPRISA: reglas de hermanos, clases y posiciones, y cambios del arbol, al azar: la pasada corta de estilos da lo mismo que la entera
+if toca("1038"):                             # SOMA_1038_DEPRISA: reglas de hermanos, clases y posiciones, y cambios del arbol, al azar: la pasada corta de estilos da lo mismo que la entera
     for s in (2, 13, 47, 91):
         r = subprocess.run([str(MOTOR), B + "1038_hermanos.html?s=%d&n=40" % s, "-q", "-f", "hecho", "-e", "fin()"], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, BANCO_INC="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
         v = re.search(r"cortas (\d+), elementos \d+, distintos (\d+);", r.stderr); di("BIEN" in r.stdout and v and int(v[1]) > 20 and v[2] == "0", "estilos de lo que cambia, semilla %d" % s, (r.stdout + r.stderr)[-900:])
-if not arg or arg[0] in "1037":                             # SOMA_1037_COMPLETA: requestFullscreen con un clic, tambien dentro de un marco
+if toca("1037"):                             # SOMA_1037_COMPLETA: requestFullscreen con un clic, tambien dentro de un marco
     r = motor("1037/completa.html", "-q", "-t", "400", "-c", "60 50", "-f", "window.UNO", "-c", "20 135", "-f", "window.DOS", "-e", "fin()")
     di("MAL" not in r and r.count("bien ") == 17 and "aviso v v\nbien ocupa" in r and "aviso f nada" in r, "pantalla completa", r)
-if not arg or arg[0] in "1012":                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
+if toca("1012"):                             # SOMA_1012_BAJAR: lo que la pagina manda a Descargas
     r = motor("bajar_1012.html", "-q", "-t", "300", *sum([["-e", "baja(%d)" % i, "-t", "250"] for i in range(7)], []), "-e", "document.title+location.pathname"); g = [l for l in r.splitlines() if l.startswith("BAJA ")]
     di(g == ["BAJA informe.csv|8||a;b;c", "BAJA dibujo.png|%s||PNG" % (g[1].split("|")[1] if len(g) > 1 else "?"), "BAJA texto.txt|4||hola", "BAJA bajar_1012.txt|5|bajar_1012.txt|dato", "BAJA cuentas de mayo.csv|8|adjunto|a;b", "BAJA a\u00f1o.csv|8|adjunto|a;b"], "descargas (1012)", r)
     di("1012/bajar_1012.html" in r and "OTRA" not in r, "la pagina sigue donde estaba", r)
-if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTOS: lo que se puede pulsar, dicho por el motor
+if toca("1023"):                             # SOMA_1023_ELEMENTOS: lo que se puede pulsar, dicho por el motor
     r = motor("1023_elementos.html", "-q", "-t", "300", "-E"); L = [l.split("\t") for l in r.splitlines() if "\t" in l]; E = {l[6]: l for l in L[1:] if len(l) >= 10}
     di(L and L[0][:5] == ["P", "0", "0", "1280", "800"], "la cabecera con la vista", r)
     di([l[0] for l in L[1:] if l[0] != "x"] == list("aabbobtcetetkrsmekbbbamb"), "los tipos, en el orden de la pagina", r)
@@ -245,7 +266,7 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
-if not arg or arg[0] in "1098":                             # SOMA_1098_ENCAJE: lo que se veia mal en webs de verdad (los mismos numeros que da Chrome)
+if toca("1098"):                             # SOMA_1098_ENCAJE: lo que se veia mal en webs de verdad (los mismos numeros que da Chrome)
     CLIC = "scrollTo(0,e1.getBoundingClientRect().y-50);todo()"
     r = motor("encaje_1098.html", "-q", "-t", "200", "-e", CLIC)
     di("a1:100,0,236,30 a2:50,40,240,30 a3:0,48,336,48 a4:0,40,336,26 a5:168,0,100,30 | c4:0,0,168,20 | c1:92 c2:55 c3:55 c5:168 c6:168 | d1:0,161,200,166 d2:0,0,2,56 d3:5,2,7,20 d4:118,0,100,20 | d5:0 | e1 | open200<i>ranura</i> | 2 | false | CHAMART\u00cdN | s\u00e1b\u20ac" in r, "flotantes, flex, celdas, sombra declarada y letras de un octeto", r)
@@ -268,35 +289,35 @@ if not arg or arg[0] in "1098":                             # SOMA_1098_ENCAJE: 
     r = motor("zona_1098.html", "-q", "-t", "800", "-e", "Object.keys(C).sort().map(function(k){return k+C[k]}).join()"); di("atr1,div1,doc2,fr1,img1,scr1,xhr1" in r, "un onload redefinido por la pagina (Zone.js) avisa una vez, no dos", r)
     t = tempfile.mktemp(suffix=".ppm"); motor("esquina_1098.html", "-q", "-w", "400", "-h", "200", "-t", "100", "-o", t); b = Path(t).read_bytes()[-400 * 200 * 3:]; os.unlink(t)
     di(min(b[(20 * 400 + 390) * 3:(21 * 400) * 3]) > 240, "una esquina redonda que se sale por la derecha no es negra", str(list(b[(20 * 400 + 390) * 3:(21 * 400) * 3])))
-if not arg or arg[0] in "1100":                             # SOMA_1100_PAGINA: lo que quedaba en web_page.c (los mismos valores que da Chrome)
+if toca("1100"):                             # SOMA_1100_PAGINA: lo que quedaba en web_page.c (los mismos valores que da Chrome)
     r = motor("pagina_1100.html", "-q", "-w", "800", "-h", "600", "-t", "500", "-e", "var g=document.getElementById('g').getBoundingClientRect(),h=document.getElementById('h').getBoundingClientRect();'<<'+R.concat(['G '+g.width+','+g.height+' H '+h.height]).join('|')+'>>'")
     di(all(x in r for x in ("a flex: 2 3 40%|a gap: 5px 9px|", "|c top: 50px|c bottom: 20px|c inset: 50px 310px 20px 40px|c inset-inline: 40px 310px|", "|d inset: 20px -5px -20px 5px|", "|e flex: 0 0 auto|", "|f inset: 1px 2px 3px 4px|f inset-inline: 4px 2px|f margin-block: 1px|f border-radius: 4px 5px|f outline: 3px none rgb(0, 0, 0)|f transform-origin: 390px 12px|f background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box|")), "getComputedStyle de las formas cortas", r)
     di("|sombra truetruedivlabel,divinput,divlabel,divinput|fuera true|G 200,80 H 84>>" in r, "<label for> con click() en un arbol sombra y content: url(...)", r)
 MEZ_1107 = [('a0', (24, 24), (255, 136, 0)), ('mezcla0', (54, 44), (0, 73, 0)), ('b0', (94, 74), (0, 136, 0)), ('fondo0', (134, 84), (255, 255, 0)), ('a1', (182, 24), (255, 136, 0)), ('mezcla1', (212, 44), (0, 73, 0)), ('b1', (252, 74), (0, 136, 255)), ('fondo1', (292, 84), (255, 255, 0)), ('a2', (340, 24), (255, 255, 0)), ('mezcla2', (370, 44), (0, 136, 255)), ('b2', (410, 74), (0, 136, 255)), ('fondo2', (450, 84), (255, 255, 0)), ('a3', (498, 24), (255, 195, 0)), ('mezcla3', (528, 44), (255, 126, 128)), ('b3', (568, 74), (126, 195, 128)), ('fondo3', (608, 84), (255, 255, 0)), ('a4', (24, 122), (255, 136, 0)), ('mezcla4', (54, 142), (255, 199, 255)), ('b4', (94, 172), (0, 136, 255)), ('fondo4', (134, 182), (255, 255, 0)), ('a5', (182, 122), (255, 255, 255)), ('mezcla5', (212, 142), (255, 119, 0)), ('b5', (252, 172), (255, 119, 0)), ('fondo5', (292, 182), (255, 255, 255)), ('a6', (340, 122), (255, 136, 0)), ('mezcla6', (370, 142), (255, 255, 0)), ('b6', (410, 172), (0, 136, 255)), ('fondo6', (450, 182), (255, 255, 0)), ('a7', (498, 122), (255, 136, 0)), ('mezcla7', (528, 142), (255, 126, 255)), ('b7', (568, 172), (0, 136, 255)), ('fondo7', (608, 182), (255, 255, 0))]      # de Chrome
-if not arg or arg[0] in "1107":                             # SOMA_1107_GRUPOS: el mapa de openstreetmap.org salia blanco, su logotipo recortado y sus iconos descolocados (los mismos colores que da Chrome)
+if toca("1107"):                             # SOMA_1107_GRUPOS: el mapa de openstreetmap.org salia blanco, su logotipo recortado y sus iconos descolocados (los mismos colores que da Chrome)
     t = tempfile.mktemp(suffix=".ppm"); r = motor("grupos_1107.html", "-q", "-w", "640", "-h", "320", "-t", "600", "-o", t, "-e", "(function(){var c=document.createElement('canvas').getContext('2d'),f=function(){c.font='14px Arial';c.measureText('hola');c.font='20px ic1107';return c.measureText('\\uf658').width},o=[f(),f(),b.offsetWidth];b.style.color='red';o.push(b.offsetWidth);return '<<'+o+'>>'})()")
     b = Path(t).read_bytes()[-640 * 320 * 3:]; os.unlink(t); px = lambda x, y: tuple(b[(y * 640 + x) * 3:(y * 640 + x) * 3 + 3])
     cerca = lambda a, c: all(abs(p - q) < 4 for p, q in zip(a, c)); peor = [(k, p, px(*p), c) for k, p, c in MEZ_1107 if not cerca(px(*p), c)]
     di(not peor, "mix-blend-mode mezcla con lo de su contexto de apilamiento y no con lo de detras: %d puntos" % len(MEZ_1107), str(peor[:4]))
     di(cerca(px(70, 275), (0, 255, 0)), "un SVG con medidas y sin viewBox se estira como una foto", str(px(70, 275)))
     di("<<20,20,20,20>>" in r, "un icono de una fuente de 300 unidades mide lo mismo despues de medir otra letra", r)
-if not arg or arg[0] in "1111":                             # SOMA_1111_FETCH_CACHE: lo que pide el JavaScript pasa por la cache: lo mismo que da Chrome, y pidiendo al servidor las mismas veces
+if toca("1111"):                             # SOMA_1111_FETCH_CACHE: lo que pide el JavaScript pasa por la cache: lo mismo que da Chrome, y pidiendo al servidor las mismas veces
     r = motor("cache_1111.html", "-q", "-t", "15000", "-f", "document.title!='...'", "-e", "'<<'+document.title+'>>'"); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
     for x in ("a 200:1:unoe 200:1:unoe", "b 200:1:uno 200:1:uno", "c 200:1:- 200:1:-", "d 200:1:- 200:1:-", "e 200:1:- 200:2:- 200:2:-", "f 200:1:uno 200:2:uno", "g 200:1:uno 200:2:uno 200:2:uno", "h 200:1:unoe 200:1:unoe 200:1:unoe", "i 200:1:unoe 200:1:unoe",
               "j TypeError 200:1:uno 200:1:uno", "k 200:1:uno 200:1:uno", "l 200:1:uno 200:1:uno", "m 200:1:uno 200:1:uno", "n TypeError", "o 200:1:unoe 200:2:unoe", "p 200:1:unoe 304:mal0:unoe", "q 200:1:uno 200:1:uno", "r 200:1:- 200:1:-", "s 200:1:- 200:1:-",
               "veces a1+1 b1+0 c1+0 d1+0 e2+0 f2+0 g2+0 h1+1 i1+0 j1+0 k1+0 l1+0 m1+0 n2+0 o2+0 p1+1 q1+0 r1+1 s1+0"): di(x in r, "fetch y la cache: " + x, str(r))
-if not arg or arg[0] in "1113":                             # SOMA_1113_TROZOS: lo que se mueve solo se repinta en su sitio: tras cada trozo, la ventana es igual que pintada entera
+if toca("1113"):                             # SOMA_1113_TROZOS: lo que se mueve solo se repinta en su sitio: tras cada trozo, la ventana es igual que pintada entera
     for q in ["nada", "pega", "fija", "velo", "cristal", "solo", "lejos"] + ["%s-%d" % (a, i) for a in ("nada", "pega", "velo") for i in range(19)]:
         r = subprocess.run([str(MOTOR), B + "trozos_1113.html#" + q, "-q", "-w", "1000", "-h", "600", "-t", "700"] + (["-y", "90", "-t", "500"] if "-" not in q else []), capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"ventana: entera (\d+) veces.*solo un trozo (\d+),.*miradas (\d+), mal (\d+)", r); a, i = (q.split("-") + ["-1"])[:2]
         di(v and v[4] == "0" and (int(v[2]) == 0 if q in ("fija", "cristal", "solo", "lejos") else int(v[3]) > 0 or int(i) in range(3, 10)) and (q != "lejos" or int(v[1]) < 9) and (int(i) not in (0, 1, 2, 4, 10, 11, 12, 13, 14, 15, 16, 17, 18) or int(v[1]) < 6), "a trozos: " + q, r[-500:])
-if not arg or arg[0] in "1114":                             # SOMA_1114_SOMBRAS: con las esquinas guardadas, la sombra es la misma que calculandola (la segunda pasada, ya con ellas)
+if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquinas guardadas, la sombra es la misma que calculandola (la segunda pasada, ya con ellas)
     for s in (7, 90, 4021):
         f = []
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
-if not arg or arg[0] in "1112":                             # SOMA_1112_SUBRAYADO: color, estilo, grosor y separacion de las rayas del texto, donde las pone Chrome
+if toca("1112"):                             # SOMA_1112_SUBRAYADO: color, estilo, grosor y separacion de las rayas del texto, donde las pone Chrome
     t = tempfile.mktemp(suffix=".ppm"); r = motor("subrayado_1112.html", "-q", "-w", "420", "-h", "540", "-t", "200", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-420 * 540 * 3:]; os.unlink(t)
     di(all(x in r for x in ("a:underline;solid;rgb(255, 0, 0);4px;6px;rgb(0, 0, 0);underline 4px rgb(255, 0, 0) |", "b:underline;solid;rgba(0, 0, 0, 0);auto;auto;", ";underline 3px double rgb(0, 0, 255) |", "d:line-through;solid;rgb(0, 170, 0);6px;auto;", "g:underline overline;",
        "h:underline;wavy;rgb(255, 0, 0);auto;auto;rgb(0, 0, 0);underline wavy rgb(255, 0, 0) |", "i:underline;dotted;rgba(1, 2, 3, 0.5);4px;auto;rgb(0, 255, 0);", "| true,true,true,true,false>>")), "lo que dice getComputedStyle y CSS.supports", r)
@@ -307,10 +328,10 @@ if not arg or arg[0] in "1112":                             # SOMA_1112_SUBRAYAD
             if c != "ffffff": o = o[:-1] + [(o[-1][0], y - n * 60, c)] if o and o[-1][2] == c and o[-1][1] == y - n * 60 - 1 else o + [(y - n * 60, y - n * 60, c)]
         return o
     v = [filas(n) for n in range(7)]; di(v == [[(50, 53, "ff0000")], [], [(48, 50, "0000ff"), (52, 54, "0000ff")], [(29, 34, "00aa00")], [(49, 53, "ff00ff")], [(46, 49, "cc6600")], [(4, 7, "000000"), (46, 49, "000000")]], "las rayas, punto a punto", str(v))
-if not arg or arg[0] in "1109":                             # SOMA_1109_ESTADO: lo que hacia fallar los anuncios de El Mundo y Marca y los textos de Idealo (lo mismo que da Chrome)
+if toca("1109"):                             # SOMA_1109_ESTADO: lo que hacia fallar los anuncios de El Mundo y Marca y los textos de Idealo (lo mismo que da Chrome)
     r = motor("traza_1109.html", "-q", "-w", "640", "-h", "320", "-t", "600", "-e", "'<<'+document.title+'>>'")
     di("<<3b,4b,1|-345055213,-1802119622,-1412230272,629530633,-1271527542,-1787098718,1939192773,-330755887,-694410368,-1733344343,-1496513885,715953477,-3797440,-375508678,526426627|SyntaxError|a\u00f1o>>" in r, "la traza llega hasta el guion que llama, y \\p{...} es lo que dice Unicode", r)
-if not arg or arg[0] in "1099":                             # SOMA_1099_REALES: lo que ve el modelo en webs de verdad: AEMET, Renfe, Google Vuelos, Booking
+if toca("1099"):                             # SOMA_1099_REALES: lo que ve el modelo en webs de verdad: AEMET, Renfe, Google Vuelos, Booking
     r = motor("reales_1099.html", "-q", "-w", "700", "-h", "600", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; N = [(l[0], l[6]) for l in F if len(l) == 11]
     di(N == [("b", "Aceptar cookies"), ("b", "2/1/2027, 64 d\u00f3lares"), ("b", "3/1/2027, 91 d\u00f3lares"), ("a", "Aviso legal"), ("b", "Buscar billetes"), ("r", "Solo ida"), ("b", "Filtrar"), ("b", "close")], "el boton que flota, los dias con su nombre entero, ranuras, lo apagado y sin puntitos", str(N))
     r = motor("fichas_1099.html", "-q", "-w", "700", "-h", "600", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; N = [(l[0], l[6]) for l in F if len(l) == 11]
@@ -318,7 +339,7 @@ if not arg or arg[0] in "1099":                             # SOMA_1099_REALES: 
     def ve(h): return subprocess.run([str(MOTOR), B + "reales_1099.html" + h, "-q", "-w", "700", "-h", "600", "-t", "300", "-G", "x"], input="ACCION: FIN ya\n.\n", capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="autonomo")).stdout
     r = ve(""); di("Cielo despejado 15" in r and "arrow_back" not in r and "40,40 \u20ac" in r and "FUERA" not in r and "uno ROTULO\ndos" in r and "tapa la pagina" not in r, "el alt de los dibujos, sin letras de iconos, el precio en un renglon y cada rotulo en su fila", r)
     r = ve("#tapa"); di(r.index("AVISO GRANDE") < r.index("(Lo de arriba tapa la pagina") < r.index("Cielo despejado") and "Buscar billetes\" [desactivado]" not in r and "Entendido" in r, "lo que tapa la pagina, lo primero", r)
-if not arg or arg[0] in "1094":                             # SOMA_1094_ENCARGOS: encargos enteros, con un guion en lugar del modelo (tools/banco_web/encargo.py)
+if toca("1094"):                             # SOMA_1094_ENCARGOS: encargos enteros, con un guion en lugar del modelo (tools/banco_web/encargo.py)
     sys.path.insert(0, str(R / "tools/banco_web")); import encargo
     def enc(web, que, g): return encargo.corre(B + "encargos/" + web, que, g.split("\n"), MOTOR)
     def raro(p): return [x for x in p if not x.startswith(("HECHO", "FIN"))]
@@ -348,18 +369,18 @@ if not arg or arg[0] in "1094":                             # SOMA_1094_ENCARGOS
     r = motor("encargos/trampas.html", "-q", "-t", "300", "-y", "5000", "-E"); L = [l.split("\t") for l in r.splitlines() if "Continuar abajo" in l]; di(L and int(L[0][1]) & 8 and "tarjeta" not in r, "el boton del formulario con una tarjeta que no se ve", r)
     r = motor("encargos/compra.html", "-q", "-t", "300", "-e", "var l=p2.en;[String(l),l.length,l.value==='',l instanceof NodeList,String(p2.elements.cp),String(p2.elements.namedItem('en')),(l[1].checked=true,p2.en.value),(p2.en.value='casa',l[0].checked)].join('|')")
     di("[object RadioNodeList]|2|true|true|[object HTMLInputElement]|[object RadioNodeList]|punto|true" in r, "form.nombre con varios radios: RadioNodeList", r)
-if not arg or arg[0] in "1092":                             # SOMA_1092_FIRME: la comprobacion de que hay una persona no se toca; no dar vueltas
+if toca("1092"):                             # SOMA_1092_FIRME: la comprobacion de que hay una persona no se toca; no dar vueltas
     r = subprocess.run([str(MOTOR), B + "navega_1092.html", "-q", "-t", "300", "-G", "x"], input="".join("ACCION: %s\n.\n" % x for x in ("CLIC 1", "CLIC 1", "CLIC 1", "CLIC 1", "CLIC 1")), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout; t = r.split("=== TURNO ")
     di("comprobacion de que eres una persona" in t[1] and "No lo intentes tu" in t[1] and "No soy un robot" not in t[1] and "SELLO" not in t[1].replace("SELLO-FUERA", ""), "el marco de la comprobacion: se dice y no se ofrece lo de dentro", t[1][:1500])
     di(r.count("=== HECHO") == 2 and r.count("=== VUELTAS") == 2 and "doy vueltas" in r, "a la tercera no se hace y a la quinta se pregunta", r[-800:])
-if not arg or arg[0] in "1091":                             # SOMA_1091_MENUS: menus que se abren al pasar el raton, filas que se deslizan y lo que solo escucha el clic
+if toca("1091"):                             # SOMA_1091_MENUS: menus que se abren al pasar el raton, filas que se deslizan y lo que solo escucha el clic
     r = motor("navega_1091.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {l[6]: l for l in F if len(l) == 11}
     di(E["Mujer"][9] == E["Hombre"][9] == "#menu" and E["Hombre"][0] == "a" and "Zapatos" not in E and "Normal" in E and E["Normal"][9] == "", "los menus, por CSS y por JavaScript", r)
     di("Filtrar" in E and "Mucho texto" not in " ".join(E) and "Se fue" not in E, "lo que solo escucha el clic; ni media pagina ni quien ya no escucha", r)
     di(F[0][10:12] != ["0", "0"] and int(F[0][14]) > 300 and "Seis" not in E, "la fila que se desliza", r)
     r = subprocess.run([str(MOTOR), B + "navega_1091.html", "-q", "-t", "300", "-G", "x"], input="".join("ACCION: %s\n.\n" % x for x in ("PASA 1", "CLIC 2", "DERECHA", "DERECHA", "FIN ya")), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout; t = r.split("=== TURNO ")
     di('enlace "Zapatos"' in t[2] and "SITIO zapatos" in t[3] and 'boton "Seis"' in t[5], "abrir el menu, pulsar dentro y ver el final de la fila", r[-2500:])
-if not arg or arg[0] in "1090":                             # SOMA_1090_NAVEGA: lo que ve el modelo de una web de viajes y de una tienda
+if toca("1090"):                             # SOMA_1090_NAVEGA: lo que ve el modelo de una web de viajes y de una tienda
     r = motor("navega_1090.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {}; [E.setdefault(l[6], []).append(l) for l in F if len(l) == 11]
     di("Origen" in E and not int(E["Origen"][0][1]) & 8 and int(E["(cardNumber)"][0][1]) & 8, "origin-card-input no es una tarjeta de pago; cardNumber si", r)
     di(E["Entrada"][0][9] == "#date" and E["Tope"][0][9] == "#range 0 300 1" and E["Tope"][0][7] == "90" and "(lupa)" in E, "como se rellena una fecha y un deslizador; un dibujo se llama como su id", r)
@@ -368,7 +389,7 @@ if not arg or arg[0] in "1090":                             # SOMA_1090_NAVEGA: 
     di(int(F[0][9]) > 500 and "Mesa para 4" in r, "la caja con su propio desplazamiento y lo que se lee en un marco", r)
     r = subprocess.run([str(MOTOR), B + "navega_1090.html", "-q", "-t", "300", "-G", "x"], input="ACCION: FIN ya\n.\n", capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0")).stdout
     di("(antes 69,99 \u20ac) 20,90 \u20ac" in r, "el precio de ahora en un renglon y el tachado, dicho", r)
-if not arg or arg[0] in "1024" or arg[0] in "1027":                             # SOMA_1024_AGENTE: el modelo maneja la pagina (aqui contesta un guion)
+if toca("1024", "1027"):                             # SOMA_1024_AGENTE: el modelo maneja la pagina (aqui contesta un guion)
     def guion(modo, *resp): return subprocess.run([str(MOTOR), B + "agente_1024.html", "-q", "-t", "300", "-G", "compra una hogaza"], input="".join(x + "\n.\n" for x in resp), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_MODO=modo, BANCO_AGENTE_ES="", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
     ev = lambda r: [l[4:-4] for l in r.splitlines() if l.startswith("===") and "TURNO" not in l]
     r = guion("autonomo", "ACCION: CLIC 1", "ACCION: ELIGE 1 hogaza", "ACCION: ESCRIBE 2 cortada a\u00f1o", "ACCION: TECLA INTRO", "ACCION: CLIC 2", "n", "ACCION: ESCRIBE 3 x", "ACCION: CLIC 1", "n", "ACCION: FIN sin pagar"); v = ev(r)
@@ -379,12 +400,12 @@ if not arg or arg[0] in "1024" or arg[0] in "1027":                             
     r = guion("asistido", "ACCION: CLIC 1", "n", "ACCION: CLIC 1", "s", "ACCION: BAJA", "ACCION: BAJA", "ACCION: FIN ya"); v = ev(r)
     di([x.split()[0] for x in v] == ["PERMISO", "RECHAZADO", "PERMISO", "HECHO:", "HECHO:", "HECHO:", "FIN:"], "asistido: cada clic se pregunta y desplazar no", str(v))
     di("TEXTO-DE-ARRIBA" in r.split("=== FIN TURNO 1")[0] and "TEXTO-DE-ABAJO" not in r.split("=== FIN TURNO 1")[0] and "TEXTO-DE-ABAJO" in r.split("=== TURNO 5")[1] and "TEXTO-DE-ARRIBA" not in r.split("=== TURNO 5")[1], "el texto es el de lo que se ve y lo de justo debajo")
-if not arg or arg[0] in "1027":                             # SOMA_1027_PESTANAS: el modelo abre pestanas para ensenar varias opciones
+if toca("1027") or SOLO == "1024":                             # SOMA_1027_PESTANAS: el modelo abre pestanas para ensenar varias opciones
     r = guion("autonomo", "ACCION: NUEVA " + B + "agente_1024_cesta.html", "ACCION: NUEVA https://sitio-que-nadie-nombro.example/x", "n", "ACCION: PESTANA 1", "ACCION: PESTANA 7", "ACCION: FIN en la 1 la tienda y en la 2 la cesta"); v = ev(r); t = r.split("=== TURNO ")
     di([x.split(":")[0] for x in v] == ["HECHO", "PERMISO (critico)", "RECHAZADO", "HECHO", "NO VALE", "FIN"], "abre una pestana, pregunta por un sitio no nombrado, vuelve a la primera", str(v))
     di("PESTANAS ABIERTAS" not in t[1] and "[2] Cesta - " + B + "agente_1024_cesta.html  <- la que ves" in t[2] and "[1] Panes Paco - " in t[2], "la lista de pestanas, con la que se ve", t[2][:600])
     di("PAGINA: Cesta" in t[2] and "PAGINA: Panes Paco" in t[4] and "  <- la que ves" in t[4].split("[2]")[0], "al cambiar de pestana se ve la otra pagina", t[4][:500])
-if not arg or arg[0] in "959":
+if toca("959"):
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)
     di("CosaQueNoHay" in d and "OtraQueNoHay" in d, "apis que faltan", d); di("404 " + B + "no_existe_959.js" in d, "descargas", d); di("noExiste959 no esta definido" in d, "errores", d)

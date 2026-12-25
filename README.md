@@ -977,6 +977,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: un GIF o un marco que cambia repinta su sitio y no la ventana entera ([1113](docs/PARCHE_1113_TROZOS.md)). <!-- SOMA_1113_TROZOS -->
 - Navegador: sombras y rellenos medio transparentes a la mitad de coste, con los mismos puntos ([1114](docs/PARCHE_1114_SOMBRAS.md)). <!-- SOMA_1114_SOMBRAS -->
 - WiFi: entre 2,4 y 5 GHz se elige lo mas rapido, no lo que mas se oye ([1115](docs/PARCHE_1115_BANDA.md)). <!-- SOMA_1115_BANDA -->
+- Pruebas: la del navegador, de 10 minutos a menos de 3 ([1116](docs/PARCHE_1116_ESPERAS.md)). <!-- SOMA_1116_ESPERAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

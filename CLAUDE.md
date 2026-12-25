@@ -174,7 +174,7 @@ Cada parche es **un commit** sobre `origin/main` (más los de la misma tanda), y
 
 | Si el parche toca... | Comprobar |
 |---|---|
-| código de SOMA | `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1`, `make test-rapido` (pruebas del anfitrión, con caché), `python3 tools/github_check.py` (`TODO BIEN`), y `make ci-nucleo` (unos 10 min) si toca el núcleo o algo que se ve en QEMU |
+| código de SOMA | `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1`, `python3 tools/pruebas_rapidas.py --cambios origin/main` (lo que el cambio puede romper), `python3 tools/github_check.py` (`TODO BIEN`), una vez por tanda y siempre antes de publicar `make test-rapido` (todas; se puede entregar antes de que acabe, diciéndolo) <!-- SOMA_1116_ESPERAS -->, y `make ci-nucleo` (unos 10 min) si toca el núcleo o algo que se ve en QEMU |
 | pruebas (`tests/`), el `Makefile` o guiones | su prueba propia, `audit.py --strict` y `python3 tools/mac_check.py` (`TODO BIEN`; segundos si ya se pasó) |
 | solo documentación | `audit.py --strict` (segundos) |
 | una publicación grande | además `python3 tools/github_check.py --completo --clang` (2-3 horas): avisar al autor antes |
@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1115, 25-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1116, 25-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1069,6 +1069,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   ventana. Quien pinte algo fuera de su caja con una imagen dentro tiene que dejar `s_viv.ok` a 0. Tras tocar el pintado, `BANCO_VENTANA=3`.  <!-- SOMA_1113_TROZOS -->
   **1114** `sombra` guarda esquinas: si cambia la cuenta de `reb_punto`, lo que dependa de algo nuevo tiene que entrar en la clave (`somg_de`).  <!-- SOMA_1114_SOMBRAS -->
   **1115** el orden de los puntos de acceso lo decide solo `bss_vale` (`iwl.c`); los canales con radar, siempre los últimos mientras SOMA no atienda al aviso de cambio de canal.  <!-- SOMA_1115_BANDA -->
+  **1116** en `tests/test_motor_web_959.py`, un bloque nuevo empieza por `if toca("NNNN"):`, no usa nada de otro bloque y no comparte archivos con nombre fijo: van a la vez.  <!-- SOMA_1116_ESPERAS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

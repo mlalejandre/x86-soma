@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1116_ESPERAS -->
+### Las pruebas, en menos tiempo (1116)
+
+- La prueba del navegador abre las paginas a la vez: de 10 minutos a menos de 3, con las mismas comprobaciones. La bateria completa va una vez por tanda, antes de publicar; en cada parche, las pruebas que el cambio puede romper.
+
 <!-- SOMA_1115_BANDA -->
 ### La WiFi se conecta al punto mas rapido (1115)
 

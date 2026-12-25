@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1115. <!-- SOMA_1115_BANDA --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1116. <!-- SOMA_1116_ESPERAS --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -89,7 +89,7 @@ espera lo que se le pide, repite una vez y dice en qué etapa y en qué segundo 
 `apic_system_start` (`apic.c`), que espera 30 ms con el TSC sin calibrar.
 
 **Lo que ha fallado al trabajar así, para no repetirlo:** el 1101 no enlazaba en el Mac, el 1102 dejó otra prueba sin enlazar y el 1103 rompió una prueba que solo salió en la batería completa. Los
-tres se habrían visto pasando `python3 tools/github_check.py` entero y `python3 tools/pruebas_rapidas.py` antes de entregar, como manda `CLAUDE.md`. Mejor menos parches y comprobados que
+tres se habrían visto pasando `python3 tools/github_check.py` entero y `python3 tools/pruebas_rapidas.py`. Desde el 1116 la batería completa va una vez por tanda, siempre antes de publicar. Mejor menos parches y comprobados que
 muchos seguidos.
 
 `NAVEGADOR.md` cuenta los primeros parches y está anticuado en lo que admite; lo vigente es este archivo y el `CHANGELOG.md`.
