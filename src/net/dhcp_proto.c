@@ -52,7 +52,7 @@ int dhcp_parse(const uint8_t *b, size_t len, uint32_t xid, const uint8_t mac[6],
         if (c == 53 && n >= 1) type = v[0];
         else if (c == 1 && n >= 4) for (int i = 0; i < 4; i++) l->mask[i] = v[i];
         else if (c == 3 && n >= 4) for (int i = 0; i < 4; i++) l->router[i] = v[i];
-        else if (c == 6 && n >= 4) for (int i = 0; i < 4; i++) l->dns[i] = v[i];
+        else if (c == 6 && n >= 4) for (int i = 0; i < 4; i++) { l->dns[i] = v[i]; if (n >= 8) l->dns2[i] = v[4 + i]; }      /* SOMA_1110: y el segundo */
         else if (c == 54 && n >= 4) for (int i = 0; i < 4; i++) l->server[i] = v[i];
         else if (c == 51 && n >= 4) l->lease_s = (uint32_t)v[0] << 24 | (uint32_t)v[1] << 16 | (uint32_t)v[2] << 8 | v[3];
         p += 2u + n;

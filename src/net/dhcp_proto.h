@@ -10,7 +10,7 @@
 #define DHCP_ACK      5
 #define DHCP_NAK      6
 #define DHCP_MAX      576
-struct dhcp_lease { uint8_t ip[4], mask[4], router[4], dns[4], server[4]; uint32_t lease_s; };
+struct dhcp_lease { uint8_t ip[4], mask[4], router[4], dns[4], dns2[4], server[4]; uint32_t lease_s; };
 /* req_ip/server pueden ser NULL (DISCOVER). Devuelve los bytes del mensaje (300). */
 size_t dhcp_build(uint8_t *o, int type, uint32_t xid, const uint8_t mac[6], const uint8_t *req_ip, const uint8_t *server, const char *hostname);
 /* Devuelve el tipo de mensaje (2, 5, 6) si es una respuesta para (xid, mac); 0 si no es para nosotros; <0 mal formado. */

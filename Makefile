@@ -119,6 +119,7 @@ OBJS_ARCH += $(BUILD)/barrido.o     # SOMA_885_SIN_DESGARRO: la linea que barre 
 OBJS_ARCH += $(BUILD)/e1000e.o $(BUILD)/netmgr.o   # SOMA_170_T480S: Ethernet Intel (I219) y gestor de red (DHCP automatico)
 OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel 8265 (firmware como modulo de GRUB)
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
+OBJS_ARCH += $(BUILD)/wifi_cola.o    # SOMA_1110_COLA_WIFI: el orden en que salen las tramas por la WiFi
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
 OBJS_ARCH += $(BUILD)/kpti.o        # SOMA_940_KPTI: la vista de usuario de las tablas de paginas (contra Meltdown)
 OBJS_ARCH += $(BUILD)/actualiza.o    # SOMA_586_ACTUALIZA_SEGURA: la version nueva a prueba y la vuelta a la anterior
@@ -1023,6 +1024,7 @@ test:
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_rx.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_rx
 	$(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_tcp_446.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_446      # SOMA_446_RED_RAPIDA
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_red_1101.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c src/net/dns.c -o build/tests/test_red_1101      # SOMA_1101_RED_SIN_ESPERAS
+	$(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_aire_1110.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c src/net/dns.c src/drivers/wifi_cola.c -o build/tests/test_aire_1110      # SOMA_1110_COLA_WIFI
 	$(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_wifi_ht_447.c src/drivers/wifi_ht.c -o build/tests/test_wifi_ht_447      # SOMA_447_WIFI_HT
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DARP_CHAL_MS=30 $(TEST_INC) tests/test_arp_191.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_arp_191
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_rng_192.c src/core/rng.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_rng_192
@@ -1455,8 +1457,9 @@ test:
 	./build/tests/test_tcp_rx
 	./build/tests/test_tcp_446
 	./build/tests/test_red_1101
+	./build/tests/test_aire_1110
 	./build/tests/test_wifi_ht_447
-	@if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=undefined $(TEST_INC) tests/test_iwl_rx_447.c src/drivers/wifi_ht.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c -o build/tests/test_iwl_rx_447 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_iwl_rx_447; else echo "== test_iwl_rx_447: solo en x86_64 (incluye el driver con su ensamblador): SE OMITE"; fi   # SOMA_447_WIFI_HT
+	@if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=undefined $(TEST_INC) tests/test_iwl_rx_447.c src/drivers/wifi_ht.c src/drivers/wifi_cola.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c -o build/tests/test_iwl_rx_447 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_iwl_rx_447; else echo "== test_iwl_rx_447: solo en x86_64 (incluye el driver con su ensamblador): SE OMITE"; fi   # SOMA_447_WIFI_HT
 	./build/tests/test_arp_191
 	./build/tests/test_rng_192
 	./build/tests/test_agent_net_193

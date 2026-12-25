@@ -285,11 +285,35 @@ static void t_velocidad(void)
     cn.lk.ht = 0; CK(tx_mbps() == 54 && !(rate_flags(0) & WIFI_RATE_HT), "sin HT: 54 como mucho");
 }
 
+/* SOMA_1110_COLA_WIFI: enviar con el controlador de verdad: 16 en la tarjeta, lo demas en la cola; las respuestas (tambien si se pierde alguna) hacen sitio */
+static uint8_t bar[0x2000]; static uint8_t tfds[256 * 128], bcs[31 * 640 + 4096], sttsm[64];
+static void resp(uint32_t idx, uint8_t reint) { uint8_t p[8 + 40]; memset(p, 0, sizeof p); p[0] = 44; p[4] = 0x1C; p[6] = (uint8_t)idx; p[7] = QD; p[8 + 3] = reint; p[8 + 36] = 1; pkt_dispatch(p, sizeof p); }
+static uint32_t manda_tcp(uint32_t ack, uint8_t host, int datos)
+{
+    uint8_t f[400]; memset(f, 0, sizeof f); f[12] = 8; f[14] = 0x45; uint32_t l = 40u + (uint32_t)datos; f[16] = (uint8_t)(l >> 8); f[17] = (uint8_t)l; f[23] = 6; f[33] = host; f[42] = (uint8_t)(ack >> 24); f[43] = (uint8_t)(ack >> 16); f[44] = (uint8_t)(ack >> 8); f[45] = (uint8_t)ack; f[46] = 0x50; f[47] = 0x10;
+    return (uint32_t)wl_send(f, (uint16_t)(14 + l));
+}
+static void t_envio(void)
+{
+    mm = bar; tfd[QD] = (uintptr_t)tfds; bc_tbl = (uintptr_t)bcs; rb_stts = (volatile uint16_t *)sttsm; rx_read = 0; cn.state = W_UP; cn.sw_tx = 0; cn.inflight = 0; dq_wp = 0; g_ms = 50000; tx_resp_ms = g_ms;
+    for (uint32_t i = 0; i < 40; i++) CK(!manda_tcp(1, 1, 100), "envia %u", i);
+    CK(cn.inflight == 16 && dq_wp == 16 && wifi_cola_lleva(&wcola) == 24, "16 en la tarjeta y 24 esperando (%u, %u)", cn.inflight, wifi_cola_lleva(&wcola));
+    for (uint32_t i = 0; i < 100; i++) manda_tcp(1000 + i, 2, 0);
+    CK(wifi_cola_lleva(&wcola) == 25 && wcola.juntados == 99, "cien acuses: queda el ultimo");
+    resp(0, 3); CK(cn.inflight == 15 && tx_reint == 3, "una respuesta"); cola_bombea(); CK(cn.inflight == 16 && dq_wp == 17, "y sale la siguiente");
+    resp(5, 0); CK(cn.inflight == 11, "se han perdido cuatro respuestas: la cuenta se pone bien (%u)", cn.inflight);
+    cola_bombea(); CK(cn.inflight == 16 && dq_wp == 22, "y siguen saliendo");
+    g_ms += 150; cola_bombea(); CK(dq_wp == 22, "150 ms sin respuesta: se espera"); g_ms += 100; cola_bombea(); CK(dq_wp == 23 && cn.inflight == 17, "250 ms: una mas para volver a contar (%u)", dq_wp);
+    resp(22, 0); CK(!cn.inflight, "y con la suya, todo al dia"); cola_bombea(); while (cn.inflight) { resp((dq_wp - cn.inflight) & 0xFF, 0); cola_bombea(); }
+    CK(!wifi_cola_lleva(&wcola) && dq_wp == 41, "sale todo: 40 y un acuse (%u)", dq_wp);
+    char t[700]; uint32_t n = iwl_medida_texto(t, sizeof t); CK(n > 200 && n < 600 && strstr(t, "acuses ahorrados 99") && strstr(t, "reintentos 3"), "el informe (%u): %s", n, t); char c[20]; iwl_medida_texto(c, sizeof c); CK(strlen(c) == 19, "no se sale");
+    iwl_medida_texto(t, sizeof t); CK(!strstr(t, "cola off"), "con la cola nueva no dice nada"); cola_on = 0; iwl_medida_texto(t, sizeof t); CK(strstr(t, "wifi cola off") != 0, "y apagada, si"); for (uint32_t i = 0; i < 40; i++) manda_tcp(1, 1, 100); CK(cn.inflight == 40, "wifi cola off: como antes"); cola_on = 1; cn.inflight = 0;
+}
 int main(void)
 {
     memcpy(st.mac, ME, 6); memcpy(cn.bssid, AP, 6);
     cn.configured = 1; cn.state = W_UP; cn.keys = 1; cn.open = 0; cn.lk.ht = 1; cn.band5 = 1;
-    t_baliza(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad();
+    t_baliza(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad(); t_envio();
     printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO" : "OK", checks, fails);
     return fails != 0;
 }

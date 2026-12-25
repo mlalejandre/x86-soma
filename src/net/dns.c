@@ -17,6 +17,7 @@
 
 
 uint8_t net_dns[4] = { 10, 0, 2, 3 };
+uint8_t net_dns2[4];                        /* SOMA_1110_COLA_WIFI: el segundo que da el router (DHCP); a cero, no hay. Se le pregunta cuando el primero no contesta a la primera */
 
 /* PARCHE 031: el ID de consulta era secuencial (0x1000, 0x1001, ...) y el puerto local fijo: cualquiera que pudiera enviar
  * paquetes al sistema podia falsificar una respuesta DNS y redirigir al navegador. Ahora ID y puerto local son impredecibles
@@ -26,6 +27,7 @@ uint8_t net_dns[4] = { 10, 0, 2, 3 };
 static uint32_t dns_rand(void) { return rng_u32(); }
 
 
+static const uint8_t *dns_otro(const uint8_t *srv) { return !vpn_dns() && !memcmp(srv, net_dns, 4) && (net_dns2[0] | net_dns2[1] | net_dns2[2] | net_dns2[3]) ? net_dns2 : srv; }      /* con la VPN, solo el del tunel */
 static void wr16(uint8_t *p, uint16_t v)
 {
     p[0] = (uint8_t)(v >> 8);
@@ -120,7 +122,7 @@ static int dns_resolve_unlocked(const char *name, uint8_t *ip_out, uint32_t time
             return 0;
         }
 
-        const uint8_t *srv = vpn_dns() ? vpn_dns() : net_dns;
+        const uint8_t *srv = vpn_dns() ? vpn_dns() : attempt & 1 ? dns_otro(net_dns) : net_dns;      /* SOMA_1110 */
         if (udp_sendto(srv, DNS_PORT, lport, query,
                        (uint16_t)qlen) != 0)
         {
@@ -146,6 +148,7 @@ static int dns_resolve_unlocked(const char *name, uint8_t *ip_out, uint32_t time
             if (r == DNS_R_AJENA) {
                 continue;       /* respuesta ajena: seguir esperando */
             }
+            if (r != DNS_R_OK && !vpn_dns() && srv != net_dns) break;         /* SOMA_1110: el de reserva no decide que no existe */
             if (r == DNS_R_ERROR) {
                 kprint("DNS: server error, rcode=");
                 kprint_dec(rcode);
@@ -186,15 +189,17 @@ int dns_resolve(const char *name, uint8_t *ip_out, uint32_t timeout_ms)
 /* SOMA_1101_RED_SIN_ESPERAS: preguntar sin esperar. La primera llamada manda la pregunta y las siguientes miran si ha llegado: 1 resuelto, 0 todavia no,
  * -1 no existe o no contesta. Con dns_resolve, el navegador entero (descargas incluidas) se paraba en cada servidor nuevo hasta que contestaba el DNS, y una
  * portada usa veinte. Lo ya resuelto vale 60 s; lo fallido, 5. Cada pregunta, con su puerto y su identificador al azar (PARCHE 031). */
-#define DNSQ_N 32
+#define DNSQ_N 64                                                       /* SOMA_1110: eran 32 */
 static struct dnsq { char n[254]; uint8_t est, veces, ip[4], srv[4]; uint16_t id, puerto; uint32_t t0, t; } dnsq[DNSQ_N];   /* est: 0 libre, 1 preguntando, 2 resuelto, 3 fallido */
 uint64_t timer_get_uptime_ms(void);
 static uint32_t dns_rep; uint32_t dns_repetidas(void) { return dns_rep; }       /* SOMA_1108 */
+static uint32_t dns_tn, dns_ts, dns_tm;                                  /* SOMA_1110: respuestas, lo que tardaron desde la primera pregunta (suma y la peor, ms); hasta que llegan, no hasta que alguien las mira */
+void dns_tardanza(uint32_t *n, uint32_t *media, uint32_t *peor) { *n = dns_tn; *media = dns_tn ? dns_ts / dns_tn : 0; *peor = dns_tm; dns_tn = dns_ts = dns_tm = 0; }
 static void dnsq_manda(struct dnsq *q)
 {
     if (q->veces) dns_rep++;
     uint8_t b[300]; if (!q->veces) q->id = (uint16_t)(dns_rand() >> 8); q->veces++;      /* al repetir, el mismo: asi vale cualquiera de las respuestas */ q->t = (uint32_t)timer_get_uptime_ms();
-    int k = dns_build_query(q->n, q->id, b, sizeof b); if (k > 0) (void)udp_sendto(q->srv, DNS_PORT, q->puerto, b, (uint16_t)k);
+    int k = dns_build_query(q->n, q->id, b, sizeof b); if (k > 0) (void)udp_sendto(q->veces & 1 ? q->srv : dns_otro(q->srv), DNS_PORT, q->puerto, b, (uint16_t)k);      /* SOMA_1110: una vez a cada uno */
 }
 static void dnsq_acaba(struct dnsq *q, int est) { if (q->puerto) udp_unbind(q->puerto); q->puerto = 0; q->est = (uint8_t)est; q->t = (uint32_t)timer_get_uptime_ms(); }
 int dns_ya(const char *name, uint8_t *ip_out)
@@ -222,9 +227,11 @@ int dns_ya(const char *name, uint8_t *ip_out)
     if (q->est == 3) return -1;
     uint8_t r[512], de[4]; uint16_t dp; int n;
     for (int i = 0; i < 4 && (n = udp_recvfrom(q->puerto, r, sizeof r, de, &dp, 0)) > 0; i++) {
-        if (dp != DNS_PORT || memcmp(de, q->srv, 4)) continue;
+        if (dp != DNS_PORT || (memcmp(de, q->srv, 4) && (q->veces < 2 || memcmp(de, dns_otro(q->srv), 4)))) continue;      /* solo de quien se ha preguntado */
         uint16_t rc = 0; int k = dns_respuesta_a(r, n, q->id, q->ip, &rc);
         if (k == DNS_R_AJENA) continue;
+        if (k != DNS_R_OK && memcmp(de, q->srv, 4)) continue;                  /* que el de reserva no lo conozca no vale: puede ser un nombre de casa */
+        { uint32_t t = udp_llego_ms - q->t0; dns_tn++; dns_ts += t; if (t > dns_tm) dns_tm = t; }
         dnsq_acaba(q, k == DNS_R_OK ? 2 : 3); if (k != DNS_R_OK) return -1;
         memcpy(ip_out, q->ip, 4); return 1;
     }

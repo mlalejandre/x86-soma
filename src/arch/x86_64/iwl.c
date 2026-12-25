@@ -94,6 +94,7 @@ static struct iwl_info st;
 static struct iwl_fw_info fw;
 static uint32_t *rbd; static volatile uint16_t *rb_stts; static uint8_t *rbuf[NRB];
 static uint8_t *rb_slot[RXQ];   /* SOMA_446_RED_RAPIDA: el bufer puesto en cada hueco (NRB ya no divide a RXQ) */
+/* SOMA_1110_COLA_WIFI */ static uint32_t rx_oct, rx_oct_s, rx_oct_mejor, rx_golpe, rx_golpe_ms; static uint64_t rx_oct_t, rx_mira_ms;      /* octetos bajados, los de este segundo y el mejor; cuantos paquetes habia de golpe y cuanto hacia que no se miraba */
 static uint32_t rx_read, rx_write;
 static uint8_t *bounce; static uintptr_t kw;
 static volatile int busy;
@@ -304,7 +305,7 @@ static void data_rx(const uint8_t *f, uint32_t n, uint32_t stat);   /* SOMA_447 
 static void ba_action(const uint8_t *b, uint32_t bl);
 static volatile int chub_pending; static volatile uint16_t chub_mcc; static volatile uint8_t chub_src;   /* pais que el firmware deduce de las balizas */
 static uint16_t known_mcc; static uint8_t known_src;
-static void tx_done(const uint8_t *p, uint32_t plen);
+static void tx_done(const uint8_t *p, uint32_t plen, uint32_t idx);
 static void wl(const char *s);
 static void wlv(const char *s, uint32_t v);
 
@@ -382,7 +383,7 @@ static void pkt_dispatch(const uint8_t *pkt, uint32_t len)
         resp_len = n; resp_got = 1;
         return;
     }
-    if (cmd == 0x1C && !(seq & 0x8000) && ((seq >> 8) & 0x1F) == 5) { tx_done(pkt + 8, len - 8); return; }   /* SOMA_175C: TX en la cola de datos */
+    if (cmd == 0x1C && !(seq & 0x8000) && ((seq >> 8) & 0x1F) == 5) { tx_done(pkt + 8, len - 8, seq & 0xFFu); return; }   /* SOMA_175C: TX en la cola de datos */
     if (cmd == 0x2A && len >= 8 + 24) { if (*(const uint32_t *)(pkt + 8 + 16) & 1u) cn.te_started = 1; return; }   /* TIME_EVENT_NOTIFICATION */
     if (cmd == 0xA2 && len >= 8 + 12) { cn.missed = *(const uint32_t *)(pkt + 8 + 4); if (cn.state == W_UP && cn.missed >= 40) { cn.lost = 1; cn.why = "se perdieron las balizas del AP"; } return; }
     if (cmd == 0xC9 && len >= 8 + 4) { chub_mcc = (uint16_t)(pkt[8] | pkt[9] << 8); chub_src = pkt[10]; chub_pending = 1; return; }   /* MCC_CHUB_UPDATE */
@@ -402,6 +403,7 @@ static int rx_handle(void)
 {
     uint32_t closed = (uint32_t)(rb_stts[0] & 0xFFFu) & (RXQ - 1);
     int alive = 0;
+    { uint64_t t = timer_get_uptime_ms(); uint32_t g = (closed - rx_read) & (RXQ - 1); if (g > rx_golpe) { rx_golpe = g; rx_golpe_ms = (uint32_t)(t - rx_mira_ms); } rx_mira_ms = t; }      /* SOMA_1110: cerca de 248, la tarjeta se queda sin sitio y tira */
     while (rx_read != closed) {
         uint8_t *b = rb_slot[rx_read % RXQ];
         if (!b) { rx_read = (rx_read + 1) % RXQ; continue; }
@@ -915,6 +917,7 @@ static void rxq_push(const uint8_t *dst, const uint8_t *src, const uint8_t *type
     rxq_len[rxq_head % rxq_cap] = (uint16_t)(12 + n);
     __asm__ volatile ("" ::: "memory");
     rxq_head++; cn.rx_pushed++;
+    { uint64_t t = timer_get_uptime_ms() / 1000u; if (t != rx_oct_t) { rx_oct_t = t; rx_oct_s = 0; } rx_oct += n; rx_oct_s += n; if (rx_oct_s > rx_oct_mejor) rx_oct_mejor = rx_oct_s; }      /* SOMA_1110 */
 }
 
 /* ---------------------------------------------------------------- SOMA_175C5: registro de tramas (wifi tramas) */
@@ -977,7 +980,9 @@ static void seen_learn(const uint8_t *ip, int ap)                       /* direc
 /* SOMA_1108_RAFAGAS: 128 tramas en vuelo (eran 32, y desde 28 se tiraban). Al abrir una web salen decenas de golpe (saludos TCP, preguntas DNS, peticiones) y cada una tirada
  * costaba lo que tarda en repetirse: 0,7 s un nombre y 1 s una conexion */
 static uintptr_t dq_mem; static uint32_t dq_wp, dq_n;
-static uint32_t dq_tiradas, dq_esperas; void iwl_cola(uint32_t *tiradas, uint32_t *esperas) { *tiradas = dq_tiradas; *esperas = dq_esperas; }
+/* SOMA_1110_COLA_WIFI: en la tarjeta, 16 tramas; las demas esperan en wifi_cola, que adelanta lo que corre prisa y junta los acuses. "wifi cola off": como antes */
+static struct wifi_cola wcola; static int cola_on = 1; static void cola_bombea(void);
+static uint32_t dq_tiradas, dq_esperas; void iwl_cola(uint32_t *tiradas, uint32_t *esperas) { *tiradas = dq_tiradas + wcola.tiradas; *esperas = dq_esperas; }
 static int dq_llena(void) { return dq_n && cn.inflight >= dq_n - 4; }
 static const uint8_t ofdm_plcp[6] = { 13, 5, 9, 11, 1, 3 };          /* 6, 12, 24, 36, 48, 54 Mbit/s */
 static const uint8_t ofdm_mbps[6] = { 6, 12, 24, 36, 48, 54 };
@@ -1043,10 +1048,15 @@ static int tx_frame_k(const uint8_t *f, uint32_t flen, int mgmt, int ccm)
     cn.inflight++; cn.tx_sent++; cn.last_tx_ms = timer_get_uptime_ms();
     return 0;
 }
-static void tx_done(const uint8_t *p, uint32_t plen)                  /* respuesta TX (iwl_mvm_tx_resp_v3) */
+static uint32_t tx_reint; static uint64_t tx_resp_ms;                    /* SOMA_1110: veces que la tarjeta tuvo que repetir, y cuando contesto por ultima vez */
+static void tx_done(const uint8_t *p, uint32_t plen, uint32_t idx)    /* respuesta TX (iwl_mvm_tx_resp_v3) de la trama idx de la cola */
 {
-    if (cn.inflight) cn.inflight--;
+    /* SOMA_1110_COLA_WIFI: salen en orden: contestada idx, en la tarjeta quedan las de despues. Si se pierde una respuesta, la siguiente pone la cuenta bien */
+    uint32_t quedan = (dq_wp - idx - 1u) & 0xFFu;
+    if (quedan < cn.inflight) cn.inflight = quedan; else if (cn.inflight) cn.inflight--;
+    tx_resp_ms = timer_get_uptime_ms();
     if (plen < 40) return;
+    tx_reint += p[3];
     uint32_t s = (uint32_t)(p[36] | p[37] << 8) & 0xFF;
     cn.last_tx_status = s;
     for (int i = 0; i < 10; i++) cn.txr[i] = *(const uint32_t *)(p + 4 * i);   /* SOMA_175C5: ultima respuesta cruda (wifi tramas) */
@@ -1411,6 +1421,7 @@ static void ht_print(void)                                               /* para
 /* asociacion completa con la red de cn (rellenada por quien llama); se ejecuta con el cerrojo tomado */
 static int do_connect(void)
 {
+    if (wcola.mem) wifi_cola_pon(&wcola, wcola.mem);                     /* SOMA_1110: lo que esperaba era para la conexion de antes */
     cn.state = W_JOIN; cn.why = ""; cn.keys = 0; cn.lost = 0; cn.inflight = 0; cn.have_bcn = 0; cn.aid = 0; cn.ipfija = 0;
     cn.tx_sent = cn.tx_ok = cn.tx_fail = cn.rx_data = cn.rx_mic_fail = cn.rx_eapol = cn.rx_drop = cn.eapol_err = 0; cn.deauth_reason = 0;
     cn.rx_prot = cn.rx_uc_ok = cn.rx_mc_ok = cn.rx_mic_uc = cn.rx_mic_mc = cn.rx_kid_drop = cn.rx_plain_keys = cn.rx_arp = cn.rx_ip = cn.rx_other = 0;
@@ -1738,7 +1749,7 @@ static void mgr_thread(void *a)
         thread_sleep(cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : obs_sc ? 20 : 100);   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
         if (st.up && !__sync_lock_test_and_set(&io_lock, 1)) {
             rx_handle();
-            if (cn.state == W_UP) rob_tick_all();                       /* SOMA_447 */
+            if (cn.state == W_UP) { rob_tick_all(); cola_bombea(); }    /* SOMA_447; SOMA_1110 */
             if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) {
                 st.up = 0; st.ok = 0; st.stage = "en marcha"; st.why = "el firmware se detuvo con un error"; read_err_table();
                 obs_firmware_parado();                                   /* SOMA_1063_OBS_WIFI */
@@ -1803,6 +1814,16 @@ static void mgr_thread(void *a)
 }
 
 /* ---------------------------------------------------------------- interfaz de red wlan0 */
+static void cola_bombea(void)                                            /* SOMA_1110_COLA_WIFI: con el cerrojo; a la tarjeta, lo que quepa */
+{
+    if (!wcola.mem || cn.state != W_UP) return;
+    for (;;) {
+        uint64_t now = timer_get_uptime_ms(); int calla = now - tx_resp_ms > 200 && now - cn.last_tx_ms > 200;      /* no contesta hace rato (respuestas perdidas): una mas, y la suya pone la cuenta al dia */
+        if (cn.inflight >= WIFI_COLA_VUELO && (!calla || dq_llena())) return;
+        uint32_t n; const uint8_t *e = wifi_cola_saca(&wcola, &n, now); if (!e) return;
+        (void)tx_data(e, (uint16_t)(e[12] << 8 | e[13]), e + 14, n - 14);
+    }
+}
 static int wl_init(void) { return st.dev_id != 0; }
 static int wl_link(void) { return cn.state == W_UP; }
 static const uint8_t *wl_mac(void) { return st.mac; }
@@ -1811,6 +1832,16 @@ static int wl_send(const void *frame, uint16_t len)
     if (cn.state != W_UP || len < 14) return -1;
     const uint8_t *e = (const uint8_t *)frame;
     lock();
+    if (cola_on && !wcola.mem) { uintptr_t m = pmm_alloc_contig(WIFI_COLA_N * WIFI_COLA_HUECO / 4096u); if (m) wifi_cola_pon(&wcola, (uint8_t *)m); else cola_on = 0; }
+    if (cola_on) {                                                       /* SOMA_1110_COLA_WIFI */
+        for (int v = 0; wifi_cola_llena(&wcola) && v < 20; v++) {
+            if (!v) dq_esperas++;
+            rx_handle(); cola_bombea(); if (!wifi_cola_llena(&wcola)) break;
+            unlock(); thread_sleep(1); lock(); if (cn.state != W_UP) { unlock(); return -1; }
+        }
+        int ok = wifi_cola_mete(&wcola, e, len, timer_get_uptime_ms()); cola_bombea(); unlock();
+        return ok ? 0 : -1;
+    }
     for (int v = 0; dq_llena() && v < 20; v++) {                         /* SOMA_1108: sin sitio: se recogen las respuestas de la tarjeta y se espera un poco, en vez de tirar la trama */
         if (!v) dq_esperas++;
         rx_handle(); if (!dq_llena()) break;
@@ -1822,7 +1853,7 @@ static int wl_send(const void *frame, uint16_t len)
 }
 static int wl_poll(void *out, uint16_t max, uint16_t *len_out)
 {
-    if (rxq_tail == rxq_head && cn.state == W_UP && !__sync_lock_test_and_set(&io_lock, 1)) { rx_handle(); rob_tick_all(); unlock(); }
+    if (rxq_tail == rxq_head && cn.state == W_UP && !__sync_lock_test_and_set(&io_lock, 1)) { rx_handle(); rob_tick_all(); cola_bombea(); unlock(); }
     if (rxq_tail == rxq_head) return 0;
     uint32_t i = rxq_tail % rxq_cap; uint16_t n = rxq_len[i];
     if (n > max) n = max;
@@ -1897,6 +1928,30 @@ int iwl_ip_is_static(void) { return cn.ipfija && cn.state == W_UP; }   /* SOMA_1
 const struct iwl_bss *iwl_bss_list(int *n) { if (n) *n = nbss; return bss; }
 
 /* SOMA_175C: palabra n-esima de la orden (admite "nombres con espacios" entre comillas) */
+/* SOMA_1110_COLA_WIFI: como ha ido la radio desde la ultima vez que se pregunto; lo escribe "navegador diagnostico". Nada si no hay WiFi conectada */
+static uint32_t mt(char *o, uint32_t n, uint32_t cap, const char *a, uint32_t v)
+{
+    while (*a && n + 1 < cap) o[n++] = *a++;
+    char d[12]; int k = 0; do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v);
+    while (k && n + 1 < cap) o[n++] = d[--k];
+    o[n] = 0; return n;
+}
+uint32_t iwl_medida_texto(char *o, uint32_t cap)
+{
+    static uint32_t a[9]; uint32_t v[9] = { rx_oct, cn.rx_data, 0, 0, cn.rx_qfull, cn.tx_ok, cn.tx_fail, tx_reint, wcola.juntados }, n = 0;
+    if (cap) o[0] = 0;
+    if (cn.state != W_UP || cap < 2) return 0;
+    for (int t = 0; t < 8; t++) { v[2] += rob[t].timeouts; v[3] += rob[t].old + rob[t].dup; }
+    for (int i = 0; i < 9; i++) { uint32_t x = v[i]; v[i] = x >= a[i] ? x - a[i] : x; a[i] = x; }      /* al volver a conectar, las cuentas empiezan de cero */
+    n = mt(o, n, cap, cn.lk.vht ? "WiFi 802.11ac a " : cn.lk.ht ? "WiFi 802.11n a " : "WiFi 802.11a/g a ", 20u << cn.lk.width); n = mt(o, n, cap, cn.band5 ? " MHz (5 GHz), se\303\261al -" : " MHz (2,4 GHz), se\303\261al -", (uint32_t)(cn.rssi < 0 ? -cn.rssi : 0));
+    n = mt(o, n, cap, " dBm; recibe a ", wifi_rate_kbps(cn.rx_rate) / 1000u); n = mt(o, n, cap, " y env\303\255a a ", tx_mbps());
+    n = mt(o, n, cap, " Mbit/s. Bajados ", v[0] >> 10); n = mt(o, n, cap, " KB, el mejor segundo ", rx_oct_mejor >> 10);
+    n = mt(o, n, cap, " KB. Recibidas ", v[1]); n = mt(o, n, cap, " (huecos de 100 ms ", v[2]); n = mt(o, n, cap, ", repetidas ", v[3]); n = mt(o, n, cap, ", sin sitio ", v[4]); n = mt(o, n, cap, "; de golpe hasta ", rx_golpe); n = mt(o, n, cap, ", tras ", rx_golpe_ms);
+    n = mt(o, n, cap, " ms sin mirar). Enviadas ", v[5]); n = mt(o, n, cap, " (falladas ", v[6]); n = mt(o, n, cap, ", reintentos ", v[7]); n = mt(o, n, cap, ", acuses ahorrados ", v[8]); n = mt(o, n, cap, ", la que m\303\241s esper\303\263 ", wcola.espera_max);
+    { const char *f = cola_on ? " ms)\n" : " ms). Con la cola de antes (wifi cola off)\n"; while (*f && n + 1 < cap) o[n++] = *f++; o[n] = 0; }
+    rx_oct_mejor = rx_oct_s = rx_golpe = rx_golpe_ms = wcola.espera_max = 0;
+    return n;
+}
 static int arg_word(const char *a, int idx, char *out, int max)
 {
     int k = 0;
@@ -2041,6 +2096,12 @@ void iwl_command(const char *args)
         if (weq(w0, "qos")) { if (weq(w1, "on")) cn.qos_tx = 1; else if (weq(w1, "off")) cn.qos_tx = 0; kprint("wifi: QoS en lo que se envia: "); kprint(cn.qos_tx ? "si (on)\\n" : "no (off)\\n"); }
         else if (weq(w0, "tid")) { if (weq(w1, "0")) cn.tid0 = 1; else if (weq(w1, "8")) cn.tid0 = 0; kprint("wifi: TID de los datos sin QoS: "); kprint(cn.tid0 ? "0\\n" : "8 (como Linux)\\n"); }
         else { if (weq(w1, "sw")) cn.seq_sw = 1; else if (weq(w1, "fw")) cn.seq_sw = 0; kprint("wifi: numero de secuencia lo pone: "); kprint(cn.seq_sw ? "el driver (sw)\\n" : "el firmware (fw)\\n"); }
+        return;
+    }
+    if (weq(w0, "cola")) {                                               /* SOMA_1110_COLA_WIFI */
+        arg_word(args, 1, w1, sizeof w1);
+        if (weq(w1, "on")) cola_on = 1; else if (weq(w1, "off")) cola_on = 0;
+        kprint("wifi: cola de envio "); kprint(cola_on ? "ordenada (wifi cola off para probar como antes, hasta apagar)" : "como antes (wifi cola on)"); kprint("\n  "); { char t[700]; iwl_medida_texto(t, sizeof t); kprint(t); }
         return;
     }
     if (weq(w0, "prueba") || weq(w0, "ipfija")) { iwl_probe(weq(w0, "ipfija")); return; }   /* SOMA_175C5 */

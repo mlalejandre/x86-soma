@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1110_COLA_WIFI -->
+### La WiFi manda antes lo que corre prisa (1110)
+
+- WiFi: los nombres, los saludos y las peticiones ya no esperan detras de los acuses de lo que se esta bajando, y los acuses atrasados se juntan. En el simulador, una portada baja entre un 25 % y
+  tres veces antes, segun lo ocupado que este el canal. En la tarjeta esta sin comprobar. `wifi cola off` vuelve a lo de antes.
+- Nombres: 64 preguntas a la vez (se atascaba en 16) y, si el servidor no contesta a la primera, se pregunta al segundo del router.
+- `navegador diagnostico` espera a que la pagina se pinte y dice como va la radio, lo que se pierde al recibir y lo que tarda el servidor de nombres.
+- `pixelcounter.marca.com` no es un fallo de SOMA: ese servidor firma con SHA-1.
+
 <!-- SOMA_1109_ESTADO -->
 ### La prueba de arranque, los errores de JavaScript del informe y el estado del proyecto (1109)
 

@@ -1117,7 +1117,7 @@ static void con_pon(int lv, const char *t)                       /* con la llave
  * faltaron. El informe queda en Descargas para mandarlo tal cual. */
 #define DIAG_ARCHIVO "/usuario/Descargas/diagnostico_web.txt"
 static char s_dg_t[48 * 1024]; static volatile int s_dg_n; static char s_dg_webs[600]; static volatile int s_dg_vivo;
-static uint32_t s_dg_desde;
+static uint32_t s_dg_desde; static volatile int s_dg_mira;       /* SOMA_1110: 1 = solo decir si la pagina ha acabado de cargar */
 /* lo que dijo la consola desde `desde` (y por donde va): los avisos del propio navegador (descargas, imagenes) no pasan por __diag */
 static int diag_consola(uint32_t desde, char *b, uint32_t cap, uint32_t *hasta)
 {
@@ -1129,13 +1129,22 @@ static int diag_consola(uint32_t desde, char *b, uint32_t cap, uint32_t *hasta)
 static void diag_toma(struct wpage *p)                             /* hilo trabajador */
 {
     static char b[24 * 1024]; uint32_t n = 0; char q[40], num[16];
+    if (s_dg_mira) {                                               /* SOMA_1110_COLA_WIFI: YouTube decia "Listo" con su programa (2 MB) aun bajando y el informe salia sin haberse pintado nada */
+        static const char LJ[] = "performance.timing.loadEventEnd>0&&performance.getEntriesByName('first-contentful-paint').length>0?'si':'no'"; b[0] = 0;
+#if defined(__x86_64__)
+        if (s_r3) { int r = web_r3_call(W3C_EVAL_RES, 0, 0, LJ, sizeof LJ, b, 15, 4000); b[r > 0 ? r : 0] = 0; }
+        else
+#endif
+        wp_eval_js(p, LJ, b, 16);
+        s_dg_mira = 0; s_dg_n = wu_find(b, "no") ? -2 : -3; return;
+    }
     n += wu_copy(s_dg_t + n, "== ", sizeof s_dg_t - n); n += wu_copy(s_dg_t + n, p->url, 1000); n += wu_copy(s_dg_t + n, "\nT\303\255tulo: ", 40);
     n += wu_copy(s_dg_t + n, p->title, 200); n += wu_copy(s_dg_t + n, "\nEstado: ", 40); n += wu_copy(s_dg_t + n, p->status, 200); n += wu_copy(s_dg_t + n, "\n", 4);
     /* SOMA_1104_TIEMPOS: cuanto ha tardado y en que: lo que dice la pagina de si misma, lo que cuenta la red y las cinco descargas mas lentas */
     static const char TJ[] = "(function(){try{var t=performance.timing,s=t.navigationStart,p=performance.getEntriesByName('first-contentful-paint')[0],r=function(x){return x>s?Math.round(x-s)+' ms':'no'},"
         "e=performance.getEntriesByType('resource').slice().sort(function(a,b){return b.duration-a.duration}).slice(0,5);"
         "return 'Tiempos: la p\303\241gina llega en '+r(t.responseEnd)+', se empieza a ver en '+(p?Math.round(p.startTime)+' ms':'no')+', documento listo en '+r(t.domContentLoadedEventEnd)+', carga completa en '+r(t.loadEventEnd)+'\\n'+__diag(-1)"
-        "+'Lo m\303\241s lento:\\n'+e.map(function(x){return '  '+Math.round(x.duration)+' ms (espera '+Math.round(x.responseStart-x.startTime)+', empieza en '+Math.round(x.startTime)+') '+x.name.slice(0,110)}).join('\\n')+'\\n'}catch(e){return 'Tiempos: '+e+'\\n'}})()";
+        "+'Lo m\303\241s lento:\\n'+e.map(function(x){return '  '+Math.round(x.duration)+' ms (espera '+(x.responseStart?Math.round(x.responseStart-x.startTime):'?')+', empieza en '+Math.round(x.startTime)+') '+x.name.slice(0,110)}).join('\\n')+'\\n'}catch(e){return 'Tiempos: '+e+'\\n'}})()";
     s_dg_t[n] = 0;
 #if defined(__x86_64__)
     if (s_r3) { int r = web_r3_call(W3C_EVAL_RES, 0, 0, TJ, sizeof TJ, s_dg_t + n, 4095, 4000); s_dg_t[n + (r > 0 ? (uint32_t)r : 0)] = 0; }
@@ -1148,7 +1157,14 @@ static void diag_toma(struct wpage *p)                             /* hilo traba
         static uint32_t a[5]; uint32_t v[5]; static const char *const Q[5] = { "Perdidas: saludos ", ", datos ", ", nombres ", "; WiFi: tiradas ", ", con espera " };
         tcp_perdidas(&v[0], &v[1]); v[2] = dns_repetidas(); iwl_cola(&v[3], &v[4]);
         for (int i = 0; i < 5; i++) { n += wu_copy(s_dg_t + n, Q[i], 40); wu_itoa(v[i] - a[i], num); n += wu_copy(s_dg_t + n, num, 16); a[i] = v[i]; }
-        s_dg_t[n++] = '\n'; n += smp_np_texto(s_dg_t + n, 600);
+        {   /* SOMA_1110_COLA_WIFI: la otra mitad, lo que se recibe: si falta algo por el camino, si el servidor de nombres tarda y como va la radio */
+            static uint32_t oa, da; uint32_t o, d, x, m, pe; tcp_get_stats2(&o, &d, &x, &x, &x, &x);
+            const char *const T[4] = { "; al recibir: desordenados ", ", repetidos ", "\nServidor de nombres: ", " respuestas, media " }; uint32_t w[4]; w[0] = o - oa; w[1] = d - da; oa = o; da = d; dns_tardanza(&w[2], &m, &pe); w[3] = m;
+            for (int i = 0; i < 4; i++) { n += wu_copy(s_dg_t + n, T[i], 60); wu_itoa((int)w[i], num); n += wu_copy(s_dg_t + n, num, 16); }
+            n += wu_copy(s_dg_t + n, " ms, la peor ", 20); wu_itoa((int)pe, num); n += wu_copy(s_dg_t + n, num, 16); n += wu_copy(s_dg_t + n, " ms\n", 8);
+            n += iwl_medida_texto(s_dg_t + n, 800);
+        }
+        n += smp_np_texto(s_dg_t + n, 600);
     }
 #endif
     uint32_t ini = n;
@@ -4887,7 +4903,13 @@ static void diag_hilo(void *arg)
         kprint("navegador diagnostico: "); kprint(u); kprint("\n");
         if (van == 1) gui_open_browser(u); else browser_load_url(u);
         uint32_t t = 0, quieto = 0; thread_sleep(1500);
-        while (t < 45000 && quieto < 6000) { thread_sleep(250); t += 250; if (!browser_is_loading() && s_qh == s_qt && !s_job_busy) quieto += 250; else quieto = 0; }   /* 6 s sin cargar nada: lo que llega tarde tambien cuenta */
+        while (t < 45000 && quieto < 6000) { thread_sleep(250); t += 250; if (!browser_is_loading() && s_qh == s_qt && !s_job_busy) quieto += 250; else quieto = 0;   /* 6 s sin cargar nada: lo que llega tarde tambien cuenta */
+            if (quieto >= 6000 && t < 45000) {                     /* SOMA_1110: y con la pagina cargada y pintada */
+                s_dg_n = -1; s_dg_mira = 1; q_push(J_DIAG, 0, 0, 0, 0); for (int i = 0; i < 100 && s_dg_n == -1; i++) thread_sleep(50);
+                if (s_dg_n == -2) quieto = 3000;
+            }
+        }
+        s_dg_mira = 0;
         s_dg_n = -1; q_push(J_DIAG, 0, 0, 0, 0);
         for (int i = 0; i < 200 && s_dg_n < 0; i++) thread_sleep(50);
         if (s_dg_n > 0) wb_addn(&o, s_dg_t, (uint32_t)s_dg_n); else { wb_add(&o, "== "); wb_add(&o, u); wb_add(&o, "\nNo respondi\303\263.\n"); }

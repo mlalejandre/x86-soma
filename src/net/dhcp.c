@@ -56,7 +56,7 @@ int dhcp_run(int verbose)
     }
     memcpy(net_ip, ack.ip, 4); memcpy(net_netmask, ack.mask, 4);
     if (ack.router[0]) memcpy(net_gateway, ack.router, 4);
-    if (ack.dns[0]) memcpy(net_dns, ack.dns, 4);
+    if (ack.dns[0]) { extern uint8_t net_dns2[4]; memcpy(net_dns, ack.dns, 4); memcpy(net_dns2, ack.dns2, 4); }      /* SOMA_1110: y el de reserva */
     kprint("dhcp: IP "); kprint_ip(net_ip); kprint(" mascara "); kprint_ip(net_netmask); kprint(" puerta "); kprint_ip(net_gateway);
     kprint(" DNS "); kprint_ip(net_dns); kprint(" ("); kprint_dec(ack.lease_s / 60); kprint(" min)\n");
     return 0;

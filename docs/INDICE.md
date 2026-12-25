@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-895 documentos.
+896 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1110 | [SOMA_1110_COLA_WIFI - la WiFi manda antes lo que corre prisa, y el informe cuenta tambien lo que se recibe](PARCHE_1110_COLA_WIFI.md) |
 | 1109 | [SOMA_1109_ESTADO - la prueba de arranque, los errores de JavaScript del informe y el punto en que queda el proyecto](PARCHE_1109_ESTADO.md) |
 | 1108 | [SOMA_1108_RAFAGAS - lo que frenaba la carga en el T480s: esperas al nucleo 0 y paquetes tirados](PARCHE_1108_RAFAGAS.md) |
 | 1107 | [SOMA_1107_GRUPOS - mapas que salian en blanco, logotipos recortados e iconos que se montaban](PARCHE_1107_GRUPOS.md) |

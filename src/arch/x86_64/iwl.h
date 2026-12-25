@@ -3,6 +3,7 @@
 /* SOMA_175A_T480S: WiFi Intel 8265. Ver iwl.c. */
 #include <stdint.h>
 #include "wifi_ht.h"   /* SOMA_447_WIFI_HT */
+#include "wifi_cola.h"   /* SOMA_1110_COLA_WIFI */
 struct iwl_info {
     int ok, alive, rfkill, fail_section;
     const char *stage, *why;
@@ -43,4 +44,5 @@ const struct iwl_bss *iwl_bss_list(int *n);
 void iwl_start(void);                       /* arranque en segundo plano (hilo "wifi") */
 void iwl_command(const char *args);         /* orden wifi */
 void iwl_cola(uint32_t *tiradas, uint32_t *esperas);   /* SOMA_1108: tramas que no cupieron en la cola de envio, y las que esperaron sitio */
+uint32_t iwl_medida_texto(char *o, uint32_t cap);      /* SOMA_1110: un renglon con como ha ido la radio desde la ultima vez; 0 sin conexion */
 #endif

@@ -65,10 +65,11 @@ int virtio_net_send(const void *f, uint16_t n)
     if (PIERDE && rnd() % 1000 < PIERDE) return 1;
     struct tr *x = &B[bt++ % 4096]; x->t = g_us + ON; x->n = n; memcpy(x->b, f, n); return 1;
 }
+static uint8_t g_de[4];                                                  /* a quien se pregunto el nombre */
 static void manda(uint8_t proto, uint8_t *l4, int n)
 {
     uint8_t f[1600]; memcpy(f, K_MAC, 6); memcpy(f + 6, PMAC, 6); w16(f + 12, 0x0800); uint8_t *ip = f + 14; memset(ip, 0, 20); ip[0] = 0x45; w16(ip + 2, (uint16_t)(20 + n)); ip[8] = 64; ip[9] = proto;
-    const uint8_t *de = proto == 17 ? net_dns : PEER;
+    const uint8_t *de = proto == 17 ? g_de : PEER;
     memcpy(ip + 12, de, 4); memcpy(ip + 16, net_ip, 4); w16(ip + 10, cks(ip, 20, 0));
     int co = proto == 6 ? 16 : 6; w16(l4 + co, 0); uint32_t s = proto + (uint32_t)n; for (int i = 0; i < 4; i += 2) s += (uint32_t)r16(ip + 12 + i) + r16(ip + 16 + i);
     w16(l4 + co, cks(l4, n, s)); memcpy(ip + 20, l4, (size_t)n); a_soma(f, 34 + n);
@@ -76,12 +77,13 @@ static void manda(uint8_t proto, uint8_t *l4, int n)
 /* el servidor TCP: recibe en orden, contesta ACK (retrasado 40 ms si se pide), se puede quedar sin ventana */
 static struct { uint16_t cli; uint32_t rcv, nxt; uint8_t *d; uint32_t n; uint32_t wnd; int fin, cierra, syn, rst; uint32_t segs; } P;
 static void tcp_a(uint8_t fl, const void *d, int n) { uint8_t t[1500]; memset(t, 0, 20); w16(t, 443); w16(t + 2, P.cli); w32(t + 4, P.nxt); w32(t + 8, P.rcv); t[12] = 0x50; t[13] = fl; w16(t + 14, (uint16_t)P.wnd); int h = 20; if (fl & 2) { t[12] = 0x60; t[20] = 2; t[21] = 4; w16(t + 22, 1460); h = 24; } if (n) memcpy(t + h, d, (size_t)n); manda(6, t, h + n); P.nxt += (uint32_t)n + (fl & 2 ? 1u : 0u) + (fl & 1); }
-static int g_dns_calla, g_dns_no, g_dns_n;
+static int g_dns_calla, g_dns_no, g_dns_n, g_dns1_mudo, g_dns2_n;
 static void servidor(const uint8_t *f, int n)
 {
     const uint8_t *ip = f + 14, *l = ip + 20;
     if (ip[9] == 17) {
-        g_dns_n++; if (g_dns_calla) { g_dns_calla--; return; }
+        g_dns_n++; memcpy(g_de, ip + 16, 4); if (g_de[3] == 4) g_dns2_n++; else if (g_dns1_mudo) return;
+        if (g_dns_calla) { g_dns_calla--; return; }
         const uint8_t *q = l + 8; int qn = r16(l + 4) - 8; uint8_t u[600]; w16(u, 53); w16(u + 2, r16(l)); memcpy(u + 8, q, (size_t)qn); u[10] = 0x81; u[11] = g_dns_no ? 0x83 : 0x80; int k = 8 + qn;
         if (!g_dns_no) { w16(u + 8 + 6, 1); static const uint8_t r[] = { 0xC0, 12, 0, 1, 0, 1, 0, 0, 1, 0, 0, 4, 93, 184, 216, 34 }; memcpy(u + k, r, 16); k += 16; }
         w16(u + 4, (uint16_t)k); manda(17, u, k); return;
@@ -136,5 +138,13 @@ int main(void)
     g_dns_calla = 99; t0 = g_us; while (!(k = dns_ya("mudo.es", ip)) && g_us - t0 < 9000000) anda(1); CK(k == -1 && g_us - t0 < 5200000, "mudo: %d en %u", k, (unsigned)((g_us - t0) / 1000)); g_dns_calla = 0;
     CK(dns_ya("1.2.3.4", ip) == 1 && ip[3] == 4, "una IP"); CK(dns_ya("..", ip) == -1, "nombre malo");
     for (int i = 0; i < 100; i++) { char nm[32]; snprintf(nm, sizeof nm, "h%d.es", i); int z = 0; t0 = g_us; while (!(z = dns_ya(nm, ip)) && g_us - t0 < 3000000) anda(1); CK(z == 1, "muchos nombres: %d", i); }
+    /* 10. SOMA_1110: cuarenta nombres a la vez, y a todos se les pregunta ya: con 16 huecos, de la 17 en adelante esperaban a que contestaran las otras */
+    anda(9000); n = g_dns_n; for (int i = 0; i < 40; i++) { char nm[32]; snprintf(nm, sizeof nm, "v%d.es", i); CK(dns_ya(nm, ip) == 0, "?"); } anda(20); CK(g_dns_n - n == 40, "salen %d de 40", g_dns_n - n);
+    anda(20); for (int i = 0; i < 40; i++) { char nm[32]; snprintf(nm, sizeof nm, "v%d.es", i); CK(dns_ya(nm, ip) == 1, "no esta el %d", i); }
+    { uint32_t a, m, pe; dns_tardanza(&a, &m, &pe); dns_ya("mide.es", ip); anda(200); CK(dns_ya("mide.es", ip) == 1, "mide"); dns_tardanza(&a, &m, &pe); CK(a == 1 && m >= 30 && m <= 32 && pe == m, "lo que tarda es hasta que llega, no hasta que se mira: %u %u %u", a, m, pe); }
+    /* 11. el servidor de reserva: solo si el primero calla; y si dice que no existe, no se le hace caso */
+    { extern uint8_t net_dns2[4]; memcpy(net_dns2, (uint8_t[]){ 10, 0, 2, 4 }, 4); n = g_dns2_n; dns_ya("uno.es", ip); anda(40); CK(dns_ya("uno.es", ip) == 1 && g_dns2_n == n, "pregunta al segundo sin hacer falta");
+      g_dns1_mudo = 1; t0 = g_us; while (!(k = dns_ya("dos.es", ip)) && g_us - t0 < 9000000) anda(1); CK(k == 1 && g_us - t0 < 320000 && g_dns2_n == n + 1, "reserva: %d en %u ms", k, (unsigned)((g_us - t0) / 1000));
+      g_dns_no = 1; dns_ya("casa.lan", ip); anda(300); k = dns_ya("casa.lan", ip); anda(100); CK(k == 0 && dns_ya("casa.lan", ip) == 0, "el de reserva no decide que no existe"); g_dns_no = 0; g_dns1_mudo = 0; memset(net_dns2, 0, 4); }
     printf("test_red_1101: %d comprobaciones, %d fallos\n", checks, fails); return fails != 0;
 }

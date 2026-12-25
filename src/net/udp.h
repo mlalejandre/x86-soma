@@ -30,6 +30,8 @@ int udp_recvfrom(
     uint32_t timeout_ms
 );
 
+extern uint32_t udp_llego_ms;            /* SOMA_1110: cuando llego (ms) lo ultimo que dio udp_recvfrom */
+
 /* Llamada desde ip.c con el datagrama UDP (cabecera incluida). */
 void udp_input(
     const uint8_t *src_ip,

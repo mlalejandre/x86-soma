@@ -12,7 +12,7 @@
 #define UDP_HLEN          8
 #define UDP_MAX_PAYLOAD   1472
 
-#define UDP_MAX_SOCKETS   16     /* SOMA_1101: eran 4; el DNS sin esperas usa uno por pregunta */
+#define UDP_MAX_SOCKETS   72     /* SOMA_1110_COLA_WIFI: eran 16 y el DNS sin esperas usa uno por pregunta (DNSQ_N): una portada pregunta 35 nombres y de la 17 en adelante no salian hasta que contestaban las otras; tampoco quedaba sitio para renovar la IP */
 #define UDP_RX_BUFFER     1024
 
 /* Aproximacion bajo QEMU/TCG: ~1 tick de TSC por ns. */
@@ -27,10 +27,13 @@ struct udp_socket {
     uint8_t           src_ip[4];
     uint16_t          src_port;
     uint16_t          len;
+    uint32_t          t;                                  /* SOMA_1110: cuando llego (ms) */
     uint8_t           data[UDP_RX_BUFFER];
 };
 
 static struct udp_socket sockets[UDP_MAX_SOCKETS];
+uint64_t timer_get_uptime_ms(void);
+uint32_t udp_llego_ms;                   /* SOMA_1110: cuando llego lo ultimo que dio udp_recvfrom */
 
 
 static uint16_t rd16(const uint8_t *p)
@@ -214,7 +217,7 @@ void udp_input(
     memcpy(s->src_ip, src_ip, 4);
 
     s->src_port = rd16(udp);
-    s->len = n;
+    s->len = n; s->t = (uint32_t)timer_get_uptime_ms();
     s->pending = 1;
 }
 
@@ -253,7 +256,7 @@ int udp_recvfrom(
                 *src_port = s->src_port;
             }
 
-            s->pending = 0;
+            udp_llego_ms = s->t; s->pending = 0;
 
             return n > 0 ? n : 1;
         }
