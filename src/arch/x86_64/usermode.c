@@ -372,6 +372,7 @@ static int64_t sys_open(uint64_t pptr, uint64_t plen)
 static int own_sock(uint64_t h) { return h < 64 && usermode_cur && tcp_owner((int)h) == usermode_cur->tid && usermode_cur->tid != 0; }
 static int64_t sys_dns(uint64_t uname, uint64_t len, uint64_t uip)
 {
+    int ya = (len & USER_DNS_YA) != 0; len &= ~(uint64_t)USER_DNS_YA;   /* SOMA_1101_RED_SIN_ESPERAS */
     if (len == 0 || len > 253) return E_INVAL;
     if (!user_range(uname, len, 0) || !user_range(uip, 4, 1)) return E_FAULT;
     char name[256]; copy_from_user(name, uname, len); name[len] = 0;
@@ -380,6 +381,13 @@ static int64_t sys_dns(uint64_t uname, uint64_t len, uint64_t uip)
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return E_INVAL;
     }
     uint8_t ip[4];
+    if (ya) {
+        arch_interrupts_enable();
+        net_drena(); int r = dns_ya(name, ip);
+        arch_interrupts_disable();
+        if (r > 0) { copy_to_user(uip, ip, 4); return 0; }
+        return r ? SOMA_ENOENT : SOMA_EAGAIN;
+    }
     arch_interrupts_enable();
     net_client_lock();
     int ok = dns_resolve(name, ip, 4000);
@@ -395,17 +403,18 @@ static int64_t sys_tcp_open(uint64_t ip_be, uint64_t port)
     if (tcp_count_owned(usermode_cur->tid) >= usermode_cur->max_sockets) return SOMA_EBUSY;   /* SOMA_345: 4, u 8 el navegador */
     uint8_t ip[4] = { (uint8_t)(ip_be >> 24), (uint8_t)(ip_be >> 16), (uint8_t)(ip_be >> 8), (uint8_t)ip_be };
     arch_interrupts_enable();
-    net_client_lock();
-    int h = tcp_connect_start(ip, (uint16_t)port);
-    net_client_unlock();
+    int h = tcp_connect_start(ip, (uint16_t)port);                      /* SOMA_1101: sin net_client_lock: otro programa puede tenerlo segundos (una peticion entera), y esto solo manda un SYN */
     arch_interrupts_disable();
     return h < 0 ? SOMA_EIO : h;
 }
 static int64_t sys_tcp_poll(uint64_t h)
 {
+    if (h == USER_TCP_TODAS) {                                          /* SOMA_1101: una llamada en vez de una por conexion */
+        arch_interrupts_enable(); net_drena(); uint64_t r = usermode_cur->tid ? tcp_listos(usermode_cur->tid) : 0; arch_interrupts_disable(); return (int64_t)r;
+    }
     if (!own_sock(h)) return E_BADF;
     arch_interrupts_enable();
-    int r = tcp_connect_poll((int)h);
+    net_drena(); int r = tcp_connect_mira((int)h);
     arch_interrupts_disable();
     return r < 0 ? SOMA_EIO : r;
 }
@@ -419,10 +428,10 @@ static int64_t sys_tcp_send(uint64_t h, uint64_t ubuf, uint64_t len)
         uint64_t n = len - done < sizeof(usermode_cur->io) ? len - done : sizeof(usermode_cur->io);
         copy_from_user(usermode_cur->io, ubuf + done, n);
         arch_interrupts_enable();
-        int r = tcp_send((int)h, usermode_cur->io, (uint32_t)n);
+        int r = tcp_send_ya((int)h, usermode_cur->io, (uint32_t)n);     /* SOMA_1101: antes, tcp_send: no volvia hasta que el otro lo confirmaba */
         arch_interrupts_disable();
         if (r < 0) return done ? (int64_t)done : SOMA_EIO;
-        done += n;
+        done += (uint32_t)r; if ((uint32_t)r < n) break;
     }
     return (int64_t)done;
 }
@@ -433,7 +442,8 @@ static int64_t sys_tcp_recv(uint64_t h, uint64_t ubuf, uint64_t max)
     if (max > sizeof(usermode_cur->io)) max = sizeof(usermode_cur->io);
     if (!user_range(ubuf, max, 1)) return E_FAULT;
     arch_interrupts_enable();
-    int r = tcp_recv((int)h, usermode_cur->io, (uint16_t)max, 2);
+    int r = tcp_recv((int)h, usermode_cur->io, (uint16_t)max, 0);       /* SOMA_1101: antes esperaba 2 ms si no habia nada, y con diez conexiones eran 20 por vuelta */
+    if (r == 0) { net_drena(); r = tcp_recv((int)h, usermode_cur->io, (uint16_t)max, 0); }
     arch_interrupts_disable();
     if (r > 0) { copy_to_user(ubuf, usermode_cur->io, (uint64_t)r); return r; }
     if (r == 0) return 0;
@@ -443,7 +453,7 @@ static int64_t sys_tcp_close(uint64_t h)
 {
     if (!own_sock(h)) return E_BADF;
     arch_interrupts_enable();
-    tcp_close((int)h);
+    tcp_close_ya((int)h);                                               /* SOMA_1101: el cierre se acaba solo; antes, hasta 3 s parado */
     arch_interrupts_disable();
     return 0;
 }

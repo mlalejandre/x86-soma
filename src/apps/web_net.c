@@ -172,15 +172,19 @@ static int gw_caps;
 int wn_gateway_caps(void) { soma151_http_lock(); int n = raw_gw_state == 1 ? gw_caps : 0; soma151_http_unlock(); return n; }
 
 struct dnse { char host[96]; uint8_t ip[4]; uint64_t t; };
-static struct dnse dnsc[16]; static uint32_t dnsc_n;
+#define DNSC_N 128                /* SOMA_1101: eran 16; una portada usa veinte servidores, y cada uno olvidado se volvia a preguntar */
+static struct dnse dnsc[DNSC_N]; static uint32_t dnsc_n;
 static int resolve_host(const char *host, uint8_t *ip)
 {
     int dots = 0, isip = 1; for (const char *s = host; *s; s++) { if (*s == '.') dots++; else if (!wu_isdigit(*s)) isip = 0; }
     if (isip && dots == 3) { const char *s = host; for (int i = 0; i < 4; i++) { int v = 0; while (wu_isdigit(*s)) v = v * 10 + (*s++ - '0'); ip[i] = (uint8_t)v; if (*s == '.') s++; } return 1; }
     uint64_t now = web_now_ms();
-    for (int i = 0; i < 16; i++) if (dnsc[i].host[0] && wu_streq(dnsc[i].host, host) && now - dnsc[i].t < 300000) { memcpy(ip, dnsc[i].ip, 4); return 1; }
+    for (int i = 0; i < DNSC_N; i++) if (dnsc[i].host[0] && wu_streq(dnsc[i].host, host) && now - dnsc[i].t < 300000) { memcpy(ip, dnsc[i].ip, 4); return 1; }
     if (!dns_resolve(host, ip, 4000)) { if (!dns_resolve(host, ip, 4000)) return 0; }
-    struct dnse *e = &dnsc[dnsc_n++ % 16]; wu_copy(e->host, host, sizeof e->host); memcpy(e->ip, ip, 4); e->t = now; return 1;
+    struct dnse *e = &dnsc[dnsc_n % DNSC_N]; for (int i = 0; i < DNSC_N; i++) if (wu_streq(dnsc[i].host, host)) { e = &dnsc[i]; break; }
+    if (e == &dnsc[dnsc_n % DNSC_N]) dnsc_n++;
+    if (wu_strlen(host) >= sizeof e->host) return 1;
+    wu_copy(e->host, host, sizeof e->host); memcpy(e->ip, ip, 4); e->t = web_now_ms(); return 1;
 }
 
 static int find_hdr_end(const char *p, uint32_t n)
@@ -231,7 +235,7 @@ static void tio_yield(void) { web_yield(); }
  * con respuesta completa (Content-Length o trozos), sin "Connection: close", se guarda hasta KA_IDLE_MS y la siguiente peticion GET
  * al mismo servidor (IP, puerto y nombre TLS) la reutiliza. Si al reutilizarla el servidor ya la habia cerrado, se repite con una
  * nueva (solo GET: un POST nunca se repite). Pocas: el nucleo tiene 16 conexiones TCP para todo el sistema. */
-#define KA_N 4
+#define KA_N 12                       /* SOMA_1101: eran 4 */
 #define KA_IDLE_MS 15000
 struct kaconn { int used; uint8_t ip[4]; uint16_t port; char sni[96]; int h; struct tls13 *tls; struct tioctx ctx; uint64_t t; uint32_t gen; };
 /* Solo en el proceso del navegador (que cierra las caducadas en su bucle). En el nucleo y en netsvc, como antes: una conexion por peticion. */
@@ -394,7 +398,7 @@ again:;
     if (h < 0 && (ka_drop_oldest() || h2_suelta_vieja())) { tried_fresh = 1; goto again; }   /* SOMA_345: sin hueco; se cierra una guardada y otra vez */
 #endif
 #if defined(SOMA_WEBSVC)
-    /* SOMA_960_FETCH: el proceso tiene 8 conexiones; con varias descargas vivas, no abrir a la primera suele ser que no queda hueco: se espera */
+    /* SOMA_960_FETCH: el proceso tiene 8 conexiones (SOMA_1101: 32); con varias descargas vivas, no abrir a la primera suele ser que no queda hueco: se espera */
     if (h < 0 && wdl_live() > 3 && web_now_ms() + 4000 < deadline) { uint64_t fin = web_now_ms() + 4000; while (h < 0 && web_now_ms() < fin && !(C->aborta && *C->aborta)) { uint64_t t = web_now_ms() + 40; while (web_now_ms() < t) unet_idle(); h = tcp_connect(ip, port, 8000); } }
 #endif
     if (h < 0) { net_client_unlock(); return -1; }
@@ -503,11 +507,11 @@ conectada:;
     if (rc == 0 && hl < 0) rc = -6;
     return rc;
 }
-/* SOMA_1000_HTTP2: por la conexion HTTP/2 que ya haya con ese servidor; si no, una nueva. Las de HTTP/1.1 esperan su turno aqui: el proceso tiene 8 conexiones */
+/* SOMA_1000_HTTP2: por la conexion HTTP/2 que ya haya con ese servidor; si no, una nueva. Las de HTTP/1.1 esperan su turno aqui */
 static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen, struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out, const volatile int *cancel, const char *tls_sni, struct wn_curso *C)
 {
 #if KA_ON
-    static int h1_vivas; int con_h2 = tls_sni && !cancel; uint64_t fin = web_now_ms() + timeout_ms;
+    static int h1_vivas; static uint32_t h1_de[32]; int con_h2 = tls_sni && !cancel; uint64_t fin = web_now_ms() + timeout_ms;
     if (cancel) return http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, 0);
 #if !defined(WEB_HOST_TEST)
     if (tls_sni) tls_trust_setup();
@@ -518,11 +522,15 @@ static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint
             if (c) { int r = h2_pide(c, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, C); if (r != -100) return r; out->len = 0; v++; continue; }
             int i = h2_sabe(tls_sni); if (i >= 0 && s_h2_sabe[i].si != 2 && s_h2_sabe[i].conectando && web_now_ms() - s_h2_sabe[i].conectando < 9000 && web_now_ms() < fin && !(C->aborta && *C->aborta)) { unet_idle(); continue; }   /* otra esta abriendo la conexion: se espera a ver cual es */
         }
-        int n2 = 0; for (int i = 0; i < H2_CON; i++) n2 += s_h2[i].uso;
-        int cabe = 7 - n2 < 3 ? 3 : 7 - n2 > 5 ? 5 : 7 - n2;
-        if (h1_vivas >= cabe && wdl_inside() && !(C->aborta && *C->aborta)) { fin = web_now_ms() + timeout_ms; unet_idle(); continue; }
+        /* SOMA_1101_RED_SIN_ESPERAS: con 32 conexiones, a la vez hasta 24 menos las de HTTP/2 (y no menos de 10) y seis por servidor, como los demas navegadores. Antes, entre 3 y 5 en total */
+        int n2 = 0, mias = 0; for (int i = 0; i < H2_CON; i++) n2 += s_h2[i].uso;
+        uint32_t cual = 2166136261u ^ port; if (tls_sni) for (const char *q = tls_sni; *q; q++) cual = (cual ^ (uint8_t)*q) * 16777619u; else for (int i = 0; i < 4; i++) cual = (cual ^ ip[i]) * 16777619u;
+        for (int i = 0; i < 32; i++) mias += h1_de[i] == cual;
+        int cabe = 24 - n2 < 10 ? 10 : 24 - n2;
+        if ((h1_vivas >= cabe || mias >= 6) && wdl_inside() && !(C->aborta && *C->aborta)) { fin = web_now_ms() + timeout_ms; unet_idle(); continue; }
         if (con_h2) h2_apunta(tls_sni, 0, 1);
-        h1_vivas++; int r = http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, con_h2); h1_vivas--;
+        int mio = 0; while (mio < 31 && h1_de[mio]) mio++;
+        h1_vivas++; h1_de[mio] = cual ? cual : 1; int r = http_exchange1(ip, port, req, reqlen, body, blen, out, max_total, timeout_ms, hdr_len_out, cancel, tls_sni, C, con_h2); h1_vivas--; h1_de[mio] = 0;
         if (r != -101 && r != -102) { if (con_h2) { int i = h2_sabe(tls_sni); if (i >= 0 && s_h2_sabe[i].si != 1) s_h2_sabe[i].conectando = 0; } return r; }
         if (r == -102) con_h2 = 0;
         v++;

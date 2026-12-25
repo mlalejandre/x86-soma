@@ -4,7 +4,7 @@
  * No hay hilos: cada peticion es una corrutina. La que encuentra la conexion libre lee de la red y reparte lo que llega a todas; las demas ceden el turno
  * hasta que lo suyo esta. La respuesta se deja como si fuera de HTTP/1.1 (linea de estado, cabeceras y cuerpo), y lo demas del navegador no se entera. */
 #include "web_hpack.h"
-#define H2_CON 4                       /* conexiones a la vez */
+#define H2_CON 16 /* SOMA_1101: eran 4 */                      /* conexiones a la vez */
 #define H2_PET 64                      /* peticiones en marcha por conexion */
 #define H2_VENTANA (6 << 20)           /* lo que se deja llegar sin acuse, por peticion */
 #define H2_TROZO 16384

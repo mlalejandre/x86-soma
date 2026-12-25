@@ -1022,6 +1022,7 @@ test:
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_send.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_send
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_rx.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_rx
 	$(HOST_CC) $(TEST_CFLAGS) -O2 tests/test_tcp_446.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_446      # SOMA_446_RED_RAPIDA
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_red_1101.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c src/net/dns.c -o build/tests/test_red_1101      # SOMA_1101_RED_SIN_ESPERAS
 	$(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_wifi_ht_447.c src/drivers/wifi_ht.c -o build/tests/test_wifi_ht_447      # SOMA_447_WIFI_HT
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DARP_CHAL_MS=30 $(TEST_INC) tests/test_arp_191.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_arp_191
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_rng_192.c src/core/rng.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_rng_192
@@ -1452,6 +1453,7 @@ test:
 	./build/tests/test_tcp_send
 	./build/tests/test_tcp_rx
 	./build/tests/test_tcp_446
+	./build/tests/test_red_1101
 	./build/tests/test_wifi_ht_447
 	@if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=undefined $(TEST_INC) tests/test_iwl_rx_447.c src/drivers/wifi_ht.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c -o build/tests/test_iwl_rx_447 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_iwl_rx_447; else echo "== test_iwl_rx_447: solo en x86_64 (incluye el driver con su ensamblador): SE OMITE"; fi   # SOMA_447_WIFI_HT
 	./build/tests/test_arp_191

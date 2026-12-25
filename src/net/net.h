@@ -18,6 +18,7 @@ int net_poll(void);
 
 /* Paso de espera: recibe una trama y cede la CPU (salvo dentro de un handler RX). */
 void net_wait_step(void);
+void net_drena(void);          /* SOMA_1101_RED_SIN_ESPERAS: atiende lo que haya llegado y vuelve, sin dormir */
 
 /* Cerrojo global de red (recursivo): serializa http/dns/icmp/llm entre hilos. */
 void net_lock(void);

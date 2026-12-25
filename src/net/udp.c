@@ -12,7 +12,7 @@
 #define UDP_HLEN          8
 #define UDP_MAX_PAYLOAD   1472
 
-#define UDP_MAX_SOCKETS   4
+#define UDP_MAX_SOCKETS   16     /* SOMA_1101: eran 4; el DNS sin esperas usa uno por pregunta */
 #define UDP_RX_BUFFER     1024
 
 /* Aproximacion bajo QEMU/TCG: ~1 tick de TSC por ns. */

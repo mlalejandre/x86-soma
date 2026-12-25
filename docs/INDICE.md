@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-886 documentos.
+887 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1101 | [SOMA_1101_RED_SIN_ESPERAS - el navegador ya no se para a esperar a la red](PARCHE_1101_RED_SIN_ESPERAS.md) |
 | 1100 | [SOMA_1100_PAGINA - lo que quedaba pendiente en web_page.c](PARCHE_1100_PAGINA.md) |
 | 1099 | [SOMA_1099_REALES - el navegador autonomo, en webs de verdad](PARCHE_1099_REALES.md) |
 | 1098 | [SOMA_1098_ENCAJE - lo que se veia mal en webs de verdad](PARCHE_1098_ENCAJE.md) |

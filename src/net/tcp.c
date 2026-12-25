@@ -39,7 +39,7 @@ uint64_t timer_get_uptime_ms(void);
 #define TCP_RX_BUFFER    65536u /* el de reserva (potencia de 2: el anillo se recorre con una mascara) */
 #define TCP_WSCALE       5      /* nuestra escala: hasta 2 MiB anunciables */
 #define TCP_OOO_MAX      4
-#define TCP_MAX_CONN     24     /* PARCHE 133: antes 4 (un solo cliente lento ocupaba la cuarta parte); SOMA_343_DESCARGAS: 8 -> 16 (el
+#define TCP_MAX_CONN     48     /* SOMA_1101_RED_SIN_ESPERAS: 24 -> 48 (el navegador puede tener 32: USER_MAX_SOCKETS_WEB); los anillos se piden al usar cada ranura. Como mucho 62 (tcp_listos) */ /* PARCHE 133: antes 4 (un solo cliente lento ocupaba la cuarta parte); SOMA_343_DESCARGAS: 8 -> 16 (el
                                  * navegador descarga 4 recursos a la vez y guarda hasta 4 conexiones abiertas; el resto del sistema sigue
                                  * teniendo sitio para el correo, el LLM, netsvc y el panel web); SOMA_345_NAVEGADOR_REAL: 16 -> 24, el
                                  * navegador puede tener 8 a la vez (USER_MAX_SOCKETS_WEB) */
@@ -100,11 +100,25 @@ struct tcp_conn {
     uint32_t          rx_cap;        /* SOMA_446: tamano del anillo (potencia de 2) */
     uint32_t          last_adv;      /* SOMA_446: la ventana anunciada en el ultimo ACK (bytes) */
     uint8_t          *rxb;           /* SOMA_446: el anillo (el grande de la ranura o rx) */
+    /* SOMA_1101_RED_SIN_ESPERAS: envio sin esperar (tcp_send_ya). Lo que se manda se copia aqui y se queda hasta que el otro lo confirma; lo mueven los ACK
+     * que llegan (tcp_input) y el reloj (tx_reloj), no quien envia. El primer octeto, el de snd_una */
+    uint8_t          *txb;
+    uint32_t          tx_ini, tx_n, tx_env;   /* donde empieza, cuanto hay y cuanto de eso ya ha salido */
+    uint32_t          tx_t, rto_ms, srtt8, rttvar4, rtt_seq, rtt_t, t_huerf;
+    uint8_t           tx_async, tx_rein, rtt_on, tx_ocup, tx_otra, cierra, huerf;   /* cierra: FIN cuando salga todo; huerf: el dueno ya la ha soltado y se acaba de cerrar sola */
     uint8_t           rx[TCP_RX_BUFFER];
 } __attribute__((aligned(8)));
 
 static struct tcp_conn conns[TCP_MAX_CONN] __attribute__((aligned(8)));
 static uint8_t *rx_big[TCP_MAX_CONN];             /* SOMA_446: el anillo de 1 MiB de cada ranura (se queda: nadie lo esta leyendo al liberarla) */
+static uint8_t *tx_big[TCP_MAX_CONN];             /* SOMA_1101: el de envio de cada ranura */
+#define TCP_TX_CAP       (128u * 1024u)
+#define TCP_CW_INI       10u    /* SOMA_1101: segmentos de salida (RFC 6928); con tcp_send siguen siendo 2 */
+#define TCP_HUERF_MS     5000u
+static void tx_confirma(struct tcp_conn *c, uint32_t vieja);
+static void tx_repetidos(struct tcp_conn *c);
+static void tx_empuja(struct tcp_conn *c);
+static void tx_reloj(void);
 static uint32_t stat_ooo, stat_dup, stat_fastrx;  /* SOMA_446: segmentos fuera de orden, repetidos y reenvios rapidos */
 static uint32_t stat_conns, stat_ws, stat_sack;    /* SOMA_446: conexiones abiertas, y cuantas con escala de ventana y con SACK */
 /* el anillo de una conexion recien puesta a cero */
@@ -233,6 +247,7 @@ static void conn_emit(struct tcp_conn *c, uint8_t flags, uint32_t seq, int syn, 
 /* SOMA_446: los ACK retrasados, al acabar cada tanda de tramas (net_poll sin nada mas) */
 void tcp_flush_acks(void)
 {
+    tx_reloj();                                                         /* SOMA_1101 */
     for (int i = 0; i < TCP_MAX_CONN; ++i) {
         struct tcp_conn *c = &conns[i];
         if (c->used && c->ack_pend && c->state != TCP_CLOSED && c->state != TCP_SYN_SENT && c->state != TCP_LISTEN) conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
@@ -414,8 +429,19 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
         if (ack == c->snd_una && plen == 0 && !(flags & (TCP_SYN | TCP_FIN)) && c->snd_nxt != c->snd_una && nw == c->snd_wnd) { if (c->dupacks < 1000) c->dupacks++; }
         else if (seq_lt(c->snd_una, ack)) c->dupacks = 0;
     }
+    uint32_t una_vieja = c->snd_una, wnd_vieja = c->snd_wnd;           /* SOMA_1101 */
     if (seq_lt(c->snd_una, ack) && !seq_lt(c->snd_nxt, ack)) c->snd_una = ack;
     if (!seq_lt(ack, c->snd_una) && !seq_lt(c->snd_nxt, ack)) c->snd_wnd = (uint32_t)rd16(tcp + 14) << c->snd_ws;     /* PARCHE 134: la ventana del par solo se acepta de un ACK valido (SOMA_446: escalada) */
+
+    if (c->tx_async) {                                                  /* SOMA_1101: lo confirmado se quita y sale lo siguiente */
+        if (c->snd_una != una_vieja) tx_confirma(c, una_vieja);
+        else if (c->dupacks >= 3 && !c->in_rec) tx_repetidos(c);
+        if (!wnd_vieja && c->snd_wnd && c->tx_env <= 1) { c->tx_env = 0; c->tx_rein = 0; }      /* la ventana estaba cerrada: el octeto de sondeo no cuenta */
+        tx_empuja(c);
+    }
+    if (c->huerf && plen > 0) {                                         /* SOMA_1101: nadie va a leer esto: se corta, como hacen todos los sistemas */
+        conn_emit(c, TCP_RST | TCP_ACK, c->snd_nxt, 0, 0, 0); c->state = TCP_CLOSED; return;
+    }
 
     if (c->fin_sent && c->snd_una == c->snd_nxt) {
         if (c->state == TCP_FIN_WAIT_1) c->state = TCP_FIN_WAIT_2;
@@ -463,11 +489,16 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
 /* PARCHE 142: conexion NO bloqueante (la usan los procesos de ring 3 por syscall: el navegador aislado no se congela mientras conecta).
  * tcp_connect_start envia el SYN y devuelve el descriptor; tcp_connect_poll reenvia el SYN cada TCP_SYN_RETRY_MS (3 intentos) y devuelve
  * 1 establecida, 0 pendiente, -1 fallida (y la libera). */
-#define TCP_SYN_RETRY_MS 2000u
+#define TCP_SYN_RETRY_MS 1000u     /* SOMA_1101: 1, 2 y 3 s (eran 2, 2 y 2): un SYN perdido por la WiFi costaba 2 s */
 int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port)
 {
     int h = -1;
     for (int i = 0; i < TCP_MAX_CONN; ++i) if (!conns[i].used) { h = i; break; }
+    if (h < 0) {                                                       /* SOMA_1101: las que se estan cerrando solas dejan sitio */
+        uint32_t edad = 0;
+        for (int i = 0; i < TCP_MAX_CONN; ++i) if (conns[i].huerf && now_ms32() - conns[i].t_huerf >= edad) { edad = now_ms32() - conns[i].t_huerf; h = i; }
+        if (h >= 0) tcp_abort(h);
+    }
     if (h < 0) return -1;
     struct tcp_conn *c = &conns[h];
     memset(c, 0, sizeof(*c));
@@ -487,12 +518,17 @@ int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port)
 int tcp_connect_poll(int h)
 {
     if (h < 0 || h >= TCP_MAX_CONN || !conns[h].used) return -1;
-    struct tcp_conn *c = &conns[h];
     net_wait_step();
+    return tcp_connect_mira(h);
+}
+int tcp_connect_mira(int h)                                            /* SOMA_1101: lo mismo, sin esperar ni sondear la tarjeta */
+{
+    if (h < 0 || h >= TCP_MAX_CONN || !conns[h].used) return -1;
+    struct tcp_conn *c = &conns[h];
     if (c->state == TCP_ESTABLISHED) return 1;
     if (c->reset || c->state == TCP_CLOSED) { c->used = 0; c->owner_tid = 0; return -1; }
     if (c->state != TCP_SYN_SENT) return -1;
-    if (now_ms32() - c->syn_t >= TCP_SYN_RETRY_MS) {
+    if (now_ms32() - c->syn_t >= TCP_SYN_RETRY_MS * c->syn_n) {
         if (c->syn_n >= 3) { c->state = TCP_CLOSED; c->used = 0; c->owner_tid = 0; return -1; }
         conn_emit(c, TCP_SYN, c->snd_una, 1, 0, 0);
         c->syn_t = now_ms32(); c->syn_n++;
@@ -555,6 +591,11 @@ int tcp_send(int h, const void *data, uint32_t len)
     struct tcp_conn *c = get_conn(h);
     if (!c || (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT)) return -1;
     if (len == 0) return 0;
+    if (c->tx_async) {                                                  /* SOMA_1101: esta conexion ya envia sin esperar: no se mezclan las dos formas */
+        uint32_t k = 0;
+        while (k < len) { int n = tcp_send_ya(h, (const uint8_t *)data + k, len - k); if (n < 0) return -1; k += (uint32_t)n; if (k < len) net_wait_step(); }
+        return (int)len;
+    }
 
     const uint8_t *p = (const uint8_t *)data;
     const uint32_t base = c->snd_nxt;            /* numero de secuencia del primer byte */
@@ -613,6 +654,123 @@ int tcp_send(int h, const void *data, uint32_t len)
     }
 }
 
+/* ---- SOMA_1101_RED_SIN_ESPERAS: envio y cierre sin esperar ----
+ * tcp_send no vuelve hasta que el otro confirma lo enviado: una ida y vuelta entera por cada peticion, con el navegador parado. tcp_close espera a que el
+ * otro cierre tambien. Con una web de 100 peticiones a 30 ms, eso eran 3 segundos de mirar a la pared. Lo usan los procesos (usermode.c). */
+static void tx_empuja(struct tcp_conn *c)
+{
+    if (c->tx_ocup) { c->tx_otra = 1; return; }                         /* ip_send puede esperar a ARP y atender la red entretanto: no se entra dos veces */
+    c->tx_ocup = 1;
+    do {
+        c->tx_otra = 0;
+        while (c->used && c->txb && c->tx_env < c->tx_n && c->state >= TCP_ESTABLISHED && c->state != TCP_FIN_WAIT_2) {
+            uint32_t lim = tcp_flight_limit(c); if (c->tx_env >= lim) break;
+            uint32_t k = c->tx_n - c->tx_env, pos = (c->tx_ini + c->tx_env) & (TCP_TX_CAP - 1u), seq = c->snd_una + c->tx_env;
+            if (k > c->mss) k = c->mss;
+            if (k > lim - c->tx_env) { if (c->tx_env && lim - c->tx_env < c->mss) break; k = lim - c->tx_env; }      /* sin trocitos: ya saldra cuando confirme algo */
+            if (k > TCP_TX_CAP - pos) k = TCP_TX_CAP - pos;
+            if (!c->tx_env) c->tx_t = now_ms32();
+            c->tx_env += k; if (seq_lt(c->snd_nxt, seq + k)) { c->snd_nxt = seq + k; if (!c->rtt_on) { c->rtt_on = 1; c->rtt_seq = seq + k; c->rtt_t = now_ms32(); } }     /* solo se cronometra lo que sale por primera vez (Karn) */
+            conn_emit(c, TCP_PSH | TCP_ACK, seq, 0, c->txb + pos, (uint16_t)k);
+        }
+        if (c->used && c->cierra && !c->fin_sent && c->tx_env == c->tx_n && (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT)) {
+            uint32_t s = c->snd_nxt; c->snd_nxt = s + 1; c->fin_sent = 1; c->tx_t = now_ms32();
+            c->state = c->state == TCP_ESTABLISHED ? TCP_FIN_WAIT_1 : TCP_LAST_ACK;
+            conn_emit(c, TCP_FIN | TCP_ACK, s, 0, 0, 0);
+        }
+    } while (c->used && c->tx_otra);
+    c->tx_ocup = 0;
+}
+static uint32_t tx_rto(const struct tcp_conn *c) { uint32_t r = c->rto_ms ? c->rto_ms : TCP_RTO_MS; r <<= c->tx_rein > 6 ? 6 : c->tx_rein; return r > 16000u ? 16000u : r; }
+static void tx_primero(struct tcp_conn *c)                              /* otra vez el primer segmento sin confirmar */
+{
+    uint32_t k = c->tx_env < c->mss ? c->tx_env : c->mss; if (!k || !c->txb) return;
+    if (k > TCP_TX_CAP - c->tx_ini) k = TCP_TX_CAP - c->tx_ini;
+    c->rtt_on = 0; stat_fastrx++; conn_emit(c, TCP_PSH | TCP_ACK, c->snd_una, 0, c->txb + c->tx_ini, (uint16_t)k);
+}
+static void tx_confirma(struct tcp_conn *c, uint32_t vieja)
+{
+    uint32_t d = c->snd_una - vieja, n = d < c->tx_n ? d : c->tx_n;
+    c->tx_ini = (c->tx_ini + n) & (TCP_TX_CAP - 1u); c->tx_n -= n; c->tx_env = c->tx_env > n ? c->tx_env - n : 0;
+    c->tx_t = now_ms32(); c->tx_rein = 0; if (c->huerf) c->t_huerf = c->tx_t;
+    if (c->rtt_on && seq_le(c->rtt_seq, c->snd_una)) {                  /* RFC 6298 */
+        uint32_t m = now_ms32() - c->rtt_t; c->rtt_on = 0; if (!m) m = 1;
+        if (!c->srtt8) { c->srtt8 = m * 8u; c->rttvar4 = m * 2u; }
+        else { uint32_t s = c->srtt8 / 8u, e = m > s ? m - s : s - m; c->rttvar4 = c->rttvar4 - c->rttvar4 / 4u + e; c->srtt8 = c->srtt8 - s + m; }
+        uint32_t r = c->srtt8 / 8u + (c->rttvar4 < 40u ? 40u : c->rttvar4); c->rto_ms = r < 200u ? 200u : r > 8000u ? 8000u : r;
+    }
+    if (c->in_rec) {
+        if (seq_le(c->recover, c->snd_una)) { c->in_rec = 0; c->cwnd = c->ssthresh; } else tx_primero(c);      /* NewReno: el siguiente hueco */
+    } else if (d < 0x10000000u) {
+        if (c->cwnd < c->ssthresh) c->cwnd += d; else c->cwnd += (uint32_t)((uint64_t)c->mss * c->mss / (c->cwnd ? c->cwnd : 1)) + 1u;
+        if (c->cwnd > TCP_SEND_CAP) c->cwnd = TCP_SEND_CAP;
+    }
+}
+static void tx_repetidos(struct tcp_conn *c)                            /* tres ACK iguales: se ha perdido el primero */
+{
+    if (!c->tx_env) return;
+    c->ssthresh = c->tx_env / 2u > 2u * c->mss ? c->tx_env / 2u : 2u * c->mss; c->cwnd = c->ssthresh + 3u * c->mss;
+    c->in_rec = 1; c->recover = c->snd_nxt; c->dupacks = 0; tx_primero(c);
+}
+static uint8_t tx_vivas;                                                /* hay algo esperando confirmacion o cerrandose */
+int tcp_pendiente(void) { return tx_vivas; }
+static void tx_reloj(void)                                              /* al acabar cada tanda de tramas; como mucho cada 10 ms */
+{
+    static uint32_t ult; static uint8_t dentro; uint32_t now = now_ms32(); if (dentro || now - ult < 10u) return;
+    ult = now; dentro = 1; int hay = 0;
+    for (int i = 0; i < TCP_MAX_CONN; ++i) {
+        struct tcp_conn *c = &conns[i]; if (!c->used || !c->tx_async) continue;
+        if (c->huerf && (c->state == TCP_CLOSED || now - (c->tx_n ? c->tx_t : c->t_huerf) >= (c->tx_n ? 4u : 1u) * TCP_HUERF_MS)) { tcp_abort(i); continue; }      /* con algo aun por confirmar, mientras avance */
+        if (c->state == TCP_CLOSED) continue;
+        int fin = c->fin_sent && c->snd_una != c->snd_nxt; hay |= c->huerf || fin || c->tx_n;
+        if (!(c->tx_env || fin || c->tx_n) || now - c->tx_t < tx_rto(c)) continue;
+        if (++c->tx_rein > TCP_MAX_RETRIES + 1) { conn_emit(c, TCP_RST | TCP_ACK, c->snd_nxt, 0, 0, 0); c->reset = 1; c->state = TCP_CLOSED; continue; }
+        c->tx_t = now; c->rtt_on = 0; c->in_rec = 0;
+        if (c->tx_n && !c->snd_wnd) {                                   /* ventana cerrada: un octeto de sondeo */
+            if (!c->tx_env) { c->tx_env = 1; if (seq_lt(c->snd_nxt, c->snd_una + 1)) c->snd_nxt = c->snd_una + 1; }
+            conn_emit(c, TCP_PSH | TCP_ACK, c->snd_una, 0, c->txb + c->tx_ini, 1); c->tx_rein = c->tx_rein > 4 ? 4 : c->tx_rein; continue;
+        }
+        if (c->tx_env) { c->ssthresh = c->tx_env / 2u > 2u * c->mss ? c->tx_env / 2u : 2u * c->mss; c->cwnd = c->mss; c->tx_env = 0; }
+        tx_empuja(c); c->tx_t = now;
+        if (c->used && c->fin_sent && c->tx_env == c->tx_n && c->snd_una != c->snd_nxt) conn_emit(c, TCP_FIN | TCP_ACK, c->snd_nxt - 1u, 0, 0, 0);
+    }
+    tx_vivas = (uint8_t)hay; dentro = 0;
+}
+/* copia lo que quepa y vuelve: octetos aceptados (0 = lleno, mas tarde) o -1 */
+int tcp_send_ya(int h, const void *data, uint32_t len)
+{
+    struct tcp_conn *c = get_conn(h);
+    if (!c || c->cierra || c->reset || (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT)) return -1;
+    if (!c->tx_async) {
+        if (!tx_big[h]) tx_big[h] = (uint8_t *)kmalloc(TCP_TX_CAP);
+        if (!tx_big[h]) return tcp_send(h, data, len);                  /* sin memoria: como siempre */
+        c->txb = tx_big[h]; c->tx_ini = c->tx_n = c->tx_env = 0; c->tx_async = 1; if (!c->cwnd) c->cwnd = TCP_CW_INI * c->mss;
+    }
+    uint32_t n = TCP_TX_CAP - c->tx_n, pos = (c->tx_ini + c->tx_n) & (TCP_TX_CAP - 1u); if (n > len) n = len;
+    uint32_t a = TCP_TX_CAP - pos; if (a > n) a = n;
+    memcpy(c->txb + pos, data, a); if (n > a) memcpy(c->txb, (const uint8_t *)data + a, n - a);
+    c->tx_n += n; if (n) { tx_vivas = 1; tx_empuja(c); }
+    return (int)n;
+}
+/* suelta la conexion ya: lo que quede por enviar, el FIN y el cierre del otro se acaban solos (tx_reloj la libera) */
+int tcp_close_ya(int h)
+{
+    struct tcp_conn *c = get_conn(h);
+    if (!c) return -1;
+    if ((c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT) || c->rx_count) return tcp_abort(h);
+    if (!c->tx_async) { c->tx_async = 1; c->tx_n = c->tx_env = 0; }
+    c->cierra = 1; c->huerf = 1; c->t_huerf = now_ms32(); c->owner_tid = 0; tx_vivas = 1;
+    tx_empuja(c);
+    return 0;
+}
+/* las conexiones de tid con algo que leer (datos, el cierre o el corte), un bit por ranura */
+uint64_t tcp_listos(uint32_t tid)
+{
+    uint64_t r = 0;
+    for (int i = 0; i < TCP_MAX_CONN; ++i) { const struct tcp_conn *c = &conns[i]; if (c->used && c->owner_tid == tid && (c->rx_count || c->reset || c->peer_fin || c->state == TCP_CLOSED)) r |= 1ull << i; }
+    return r;
+}
+
 int tcp_recv(int h, void *buf, uint16_t max, uint32_t timeout_ms)
 {
     struct tcp_conn *c = get_conn(h);
@@ -650,6 +808,7 @@ int tcp_close(int h)
 {
     struct tcp_conn *c = get_conn(h);
     if (!c) return -1;
+    if (c->tx_async) return tcp_close_ya(h);                            /* SOMA_1101 */
     if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
         uint32_t fin_seq = c->snd_nxt;
         conn_emit(c, TCP_FIN | TCP_ACK, fin_seq, 0, 0, 0);

@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1101_RED_SIN_ESPERAS -->
+### La red no para al navegador (1101)
+
+- El navegador ya no se para en cada operacion de red. Enviar una peticion esperaba una ida y vuelta completa, cerrar una conexion hasta 3 s, y cada nombre de servidor paraba todas las descargas. Una pagina de 60 imagenes a 60 ms pasa de 9,7 s a menos de 2 s.
+- 32 conexiones a la vez para el navegador (eran 8), 16 de HTTP/2 (eran 4) y seis por servidor.
+- Los paquetes perdidos se repiten segun lo lejos que este el servidor, no al segundo.
+- `tools/banco_web/lazo.c` y `red_lejana.py`: para medir SOMA y el motor con distancia, perdidas y HTTPS de verdad.
+
 <!-- SOMA_1100_PAGINA -->
 ### Lo que quedaba pendiente en las páginas web (1100)
 

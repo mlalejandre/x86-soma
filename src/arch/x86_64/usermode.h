@@ -65,11 +65,15 @@
  * navegador aislado) pueden usarlas; los programas normales no (USER_SYS_DEFAULT). Cada proceso solo toca SUS conexiones (tcp_owner) y
  * como mucho USER_MAX_SOCKETS a la vez; al morir se cierran todas. Ninguna bloquea mas de unos ms salvo el DNS (hasta 4 s).
  *   net_dns(nombre, len, ip_out[4])  -> 0 | -2 no resuelve | -22 nombre no valido
+ *     SOMA_1101: con len | USER_DNS_YA no espera: -11 = preguntado, volver a llamar
  *   tcp_open(ip_be32, puerto)        -> descriptor | -16 demasiadas | -5 sin conexiones libres  (envia el SYN y vuelve)
  *   tcp_poll(d)                      -> 1 establecida | 0 pendiente | -5 fallida
- *   tcp_send(d, buf, len)            -> bytes enviados (len <= 64 KiB) | <0
+ *     SOMA_1101: con d = USER_TCP_TODAS: un bit por conexion propia con algo que leer
+ *   tcp_send(d, buf, len)            -> bytes aceptados (len <= 64 KiB; SOMA_1101: no espera a que se confirmen; 0 = el bufer esta lleno) | <0
  *   tcp_recv(d, buf, max)            -> bytes | 0 nada aun | -1 el otro extremo cerro | -5 error   (max <= 16 KiB)
  *   tcp_close(d)                     -> 0 */
+#define USER_DNS_YA      0x10000   /* SOMA_1101_RED_SIN_ESPERAS */
+#define USER_TCP_TODAS   0xFFFF
 #define SYS_NET_DNS      21
 #define SYS_TCP_OPEN     22
 #define SYS_TCP_POLL     23
@@ -92,7 +96,7 @@
  * Solo los procesos lanzados con con_aviso (las consolas): asi esperan la orden siguiente sin despertar cada milisegundo. */
 #define SYS_SOMA_ESPERA  34
 #define USER_MAX_SOCKETS  4
-#define USER_MAX_SOCKETS_WEB 8   /* SOMA_345_NAVEGADOR_REAL: el navegador (4 descargas + la principal + las guardadas abiertas); ver web_r3.c */
+#define USER_MAX_SOCKETS_WEB 32  /* SOMA_1101: eran 8, y una portada usa veinte servidores: se cerraban y se volvian a abrir sin parar */ /* SOMA_345_NAVEGADOR_REAL: el navegador (4 descargas + la principal + las guardadas abiertas); ver web_r3.c */
 #define USER_MAX_FDS 8
 #define USER_ARGS_MAX 128
 

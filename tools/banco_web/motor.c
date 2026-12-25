@@ -121,6 +121,7 @@ int dns_resolve(const char *h, uint8_t *ip, uint32_t ms)
 {
     char ph[128]; int pp;
     if (!es_de_casa(h) && intermediario(ph, &pp)) {
+        { static int q = -1; if (q < 0) { const char *e = getenv("BANCO_DNS"); q = e ? atoi(e) : 0; } if (q > 0) usleep((useconds_t)q * 1000); }      /* SOMA_1101: como el de verdad: mientras contesta, el proceso entero espera */
         int i = 0; while (i < s_nfuera && strcmp(s_fuera[i], h)) i++;
         if (i == s_nfuera) { if (i >= 256 || strlen(h) > 255) return 0; strcpy(s_fuera[s_nfuera++], h); }
         ip[0] = 198; ip[1] = 18; ip[2] = 0; ip[3] = (uint8_t)i; return 1;
@@ -129,8 +130,10 @@ int dns_resolve(const char *h, uint8_t *ip, uint32_t ms)
     if (getaddrinfo(h, 0, &hi, &r) || !r) return 0;
     memcpy(ip, &((struct sockaddr_in *)r->ai_addr)->sin_addr, 4); freeaddrinfo(r); return 1;
 }
+static int s_zoc;                                                      /* SOMA_1101: BANCO_ZOC=n: cuantas conexiones deja tener a la vez el nucleo */
 int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
 {
+    { static int q = -1; if (q < 0) { const char *e = getenv("BANCO_ZOC"); q = e ? atoi(e) : 0; } if (q > 0 && s_zoc >= q) return -1; }
     int s = socket(AF_INET, SOCK_STREAM, 0), u = 1; struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(port) };
     int fuera = ip[0] == 198 && ip[1] == 18; char ph[128]; int pp = 0;
     memcpy(&a.sin_addr, ip, 4); setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &u, sizeof u);
@@ -148,18 +151,22 @@ int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t ms)
         }
         r[k] = 0; if (strncmp(r, "HTTP/1.", 7) || !strstr(r, " 200")) { close(s); return -1; }
     }
-    return s;
+    s_zoc++; return s;
 }
 /* SOMA_1008: BANCO_CORTA=n: n de cada mil lecturas de la red fallan, como si se cortara la conexion a medias */
 static int corta(void) { static int p = -1; if (p < 0) { const char *e = getenv("BANCO_CORTA"); p = e ? atoi(e) : 0; if (p) srand((unsigned)time(0) ^ (unsigned)getpid()); } return p && rand() % 1000 < p; }
-int tcp_send(int h, const void *d, uint32_t n) { const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
+/* SOMA_1101: BANCO_NUCLEO=ms: como era la red del nucleo de SOMA antes del parche: mandar algo paraba el proceso hasta que el otro lo confirmaba (una ida y vuelta), cerrar, hasta
+ * que el otro cerraba, y mirar una conexion sin nada nuevo costaba 2 ms */
+static uint32_t nucleo(void) { static int q = -1; if (q < 0) { const char *e = getenv("BANCO_NUCLEO"); q = e ? atoi(e) : 0; } return (uint32_t)q * 1000u; }
+static void nucleo_mira(int h) { struct pollfd f = { h, POLLIN, 0 }; if (nucleo()) (void)poll(&f, 1, 2); }
+int tcp_send(int h, const void *d, uint32_t n) { if (nucleo()) usleep(nucleo()); const char *p = d; uint32_t k = n; while (k) { ssize_t r = send(h, p, k, MSG_NOSIGNAL); if (r <= 0) return -1; p += r; k -= (uint32_t)r; } return (int)n; }
 int tcp_recv(int h, void *b, uint16_t max, uint32_t ms)
 {
     struct pollfd f = { h, POLLIN, 0 }; uint64_t t0 = mono(); if (corta()) return -1;
-    while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
+    while (nucleo_mira(h), poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
     ssize_t r = recv(h, b, max, 0); return r > 0 ? (int)r : r == 0 ? -2 : -1;
 }
-int tcp_close(int h) { return close(h); }
+int tcp_close(int h) { s_zoc--; if (nucleo()) usleep(nucleo()); return close(h); }
 int tls13_verify = 1;
 #ifdef BANCO_TLS
 /* SOMA_992_REAL: el cifrado lo pone OpenSSL (el de SOMA se prueba en SOMA); los certificados se comprueban siempre, con SSL_CERT_FILE si lo hay */
@@ -169,7 +176,7 @@ static int tls_espera(SSL *s, int r, uint64_t t0, uint32_t ms)
 {
     int e = SSL_get_error(s, r); struct pollfd f = { SSL_get_fd(s), e == SSL_ERROR_WANT_WRITE ? POLLOUT : POLLIN, 0 };
     if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE) return e == SSL_ERROR_ZERO_RETURN ? -2 : -1;
-    while (poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
+    while (nucleo_mira(f.fd), poll(&f, 1, 0) <= 0) { if (mono() - t0 >= ms) return 0; unet_idle(); }
     return 1;
 }
 static int s_alpn;
@@ -189,7 +196,7 @@ int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uin
 int tls13_connect_web(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms, int h2) { return h2 ? tls13_connect_h2(t, io, sni, ms) : tls13_connect(t, io, sni, ms); }   /* SOMA_1018 */
 int tls13_send(struct tls13 *t, const void *d, uint32_t n)
 {
-    uint64_t t0 = mono(); uint32_t k = 0; int r;
+    uint64_t t0 = mono(); uint32_t k = 0; int r; if (nucleo()) usleep(nucleo());
     while (k < n) { r = SSL_write(ssl_de(t), (const char *)d + k, (int)(n - k)); if (r > 0) k += (uint32_t)r; else if (tls_espera(ssl_de(t), r, t0, 20000) != 1) return -1; }
     return 0;
 }
@@ -199,7 +206,7 @@ int tls13_recv(struct tls13 *t, void *b, uint32_t max, uint32_t ms)
     while ((r = SSL_read(ssl_de(t), b, (int)max)) <= 0) if ((e = tls_espera(ssl_de(t), r, t0, ms)) != 1) return e;
     return r;
 }
-void tls13_close(struct tls13 *t) { SSL_shutdown(ssl_de(t)); SSL_free(ssl_de(t)); }
+void tls13_close(struct tls13 *t) { if (nucleo()) usleep(nucleo()); SSL_shutdown(ssl_de(t)); SSL_free(ssl_de(t)); }
 const char *tls13_err_name(int e) { (void)e; return "no se pudo cifrar la conexion"; }
 #else
 int tls13_connect(struct tls13 *t, const struct tls_io *io, const char *sni, uint32_t ms) { (void)t; (void)io; (void)sni; (void)ms; return -1; }

@@ -962,6 +962,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **Webs de verdad**: maquetación igual que Chrome en Google Vuelos, AEMET y Renfe, y shadow DOM declarativo ([1098](docs/PARCHE_1098_ENCAJE.md)). <!-- SOMA_1098_ENCAJE -->
 - **Navegador autónomo en webs reales**: Renfe, AEMET y Booking de principio a fin ([1099](docs/PARCHE_1099_REALES.md)). <!-- SOMA_1099_REALES -->
 - **Iconos con `content: url()`** y `getComputedStyle` de las formas cortas ([1100](docs/PARCHE_1100_PAGINA.md)). <!-- SOMA_1100_PAGINA -->
+- Navegador: las webs cargan varias veces mas rapido, sin esperas en cada operacion de red ([1101](docs/PARCHE_1101_RED_SIN_ESPERAS.md)). <!-- SOMA_1101_RED_SIN_ESPERAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

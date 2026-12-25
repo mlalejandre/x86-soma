@@ -350,12 +350,25 @@ void net_wait_step(void)
     }
 }
 
+/* SOMA_1101_RED_SIN_ESPERAS: vacia lo que haya en la tarjeta y vuelve, sin dormir. Los procesos lo piden al mirar si hay algo nuevo: como mucho 4 veces por ms */
+void net_drena(void)
+{
+    static uint64_t ult; uint64_t a = arch_cycle_counter(); if (a - ult < (NET_TSC_PER_MS > 0 ? NET_TSC_PER_MS : 62500ULL) / 4u || net_rx_depth) return;
+    ult = a;
+    extern int net_trylock(void); if (!net_trylock()) return;            /* la tiene otro hilo, que ya esta en ello */
+    int got = 0; while (got < 64 && net_poll()) got++;
+    if (got == 64) tcp_flush_acks();
+    net_unlock(); tcp_reap_tick();
+}
+
 static int net_lock_ready;
 void net_lock(void)
 {
     if (!net_lock_ready) { kmutex_init(&net_big_lock, "net_lock"); net_lock_ready = 1; }
     kmutex_lock(&net_big_lock);
 }
+#pragma weak kmutex_trylock                       /* hay pruebas de anfitrion sin el */
+int net_trylock(void) { if (!net_lock_ready) { kmutex_init(&net_big_lock, "net_lock"); net_lock_ready = 1; } if (!kmutex_trylock) { net_lock(); return 1; } return kmutex_trylock(&net_big_lock); }   /* SOMA_1101 */
 void net_unlock(void) { kmutex_unlock(&net_big_lock); }
 
 /* SOMA_PARCHE_013_NETLOCK: dos niveles.

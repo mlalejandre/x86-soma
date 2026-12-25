@@ -14,6 +14,11 @@ int tcp_abort(int h);                                              /* SOMA_250_Y
 /* PARCHE 142: conexion no bloqueante y propiedad (syscalls de red de los procesos de ring 3) */
 int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port);   /* descriptor o -1 */
 int tcp_connect_poll(int h);                                       /* 1 establecida, 0 pendiente, -1 fallida (liberada) */
+int tcp_connect_mira(int h);                                       /* SOMA_1101_RED_SIN_ESPERAS: lo mismo, sin esperar */
+int tcp_send_ya(int h, const void *data, uint32_t len);            /* SOMA_1101: copia lo que quepa y vuelve: octetos aceptados, 0 lleno, -1 */
+int tcp_close_ya(int h);                                           /* SOMA_1101: la suelta; el cierre se acaba solo */
+uint64_t tcp_listos(uint32_t tid);                                 /* SOMA_1101: un bit por conexion de tid con algo que leer */
+int tcp_pendiente(void);                                           /* SOMA_1101: hay envios sin confirmar o cierres a medias (netd mira mas a menudo) */
 uint32_t tcp_owner(int h);                                         /* tid dueno (0 = no existe) */
 int tcp_count_owned(uint32_t tid);
 int tcp_listen(uint16_t port);
