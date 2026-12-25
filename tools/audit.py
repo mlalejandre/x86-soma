@@ -86,8 +86,23 @@ def mac_check(root: Path):
             if rel not in SETJMP_PERMITIDOS:
                 for m in sj_re.finditer(sin):
                     out.append((rel, i, "__builtin_" + m.group(1) + ": clang no lo tiene en AArch64; usa salto.h"))
+    out += mac_debiles(root)                            # SOMA_1102_RED_MAC
     out += mac_secciones_elf(root)                      # SOMA_756_CI_MAC_GESTOR
     out += mac_fugas(root)                              # SOMA_861_CI_GITHUB
+    return out
+
+
+# SOMA_1102_RED_MAC: una referencia debil a algo que puede no estar ("extern int f(void) __attribute__((weak));" y "if (f)") enlaza en Linux y en macOS no: alli un
+# nombre sin definir es un error aunque sea debil. Se pone una definicion debil con lo que haya que hacer cuando falta el bueno.
+DEBILES_DE_ANTES = {"src/core/ssp.c": 1, "src/net/ip.c": 3, "src/net/tcp.c": 3}
+def mac_debiles(root):
+    out = []
+    for d in ("src/net", "src/core"):
+        for p in sorted((root / d).glob("*.c")):
+            rel = p.relative_to(root).as_posix(); lineas = strip_comments(p.read_text(encoding="utf-8", errors="replace")).splitlines()
+            hay = [i for i, l in enumerate(lineas, 1) if re.search(r"^\s*#pragma weak \w+\s*$|__attribute__\(\(weak\)\)\s*;", l)]
+            if len(hay) > DEBILES_DE_ANTES.get(rel, 0):
+                out.append((rel, hay[-1], "referencia debil sin definir: en macOS no enlaza; usa una definicion debil"))
     return out
 
 

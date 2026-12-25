@@ -313,6 +313,7 @@ static void netd_avisa_tx(void) { netd_tx = 1; despertador_avisa(&netd_desp); }
 #ifdef __x86_64__
 int apic_system_active(void);
 #endif
+__attribute__((weak)) int tcp_pendiente(void) { return 0; }      /* SOMA_1102_RED_MAC: el bueno es el de tcp.c; este, para las pruebas del anfitrion sin la pila de red */
 static void netd_thread_func(void *arg)
 {
     (void)arg;
@@ -339,7 +340,7 @@ static void netd_thread_func(void *arg)
         if (apic_system_active()) (void)netif_irq_prepara(65);
 #endif
         if (netif_irq_activa() && ms > 1) ms = 1000;
-        { extern int tcp_pendiente(void) __attribute__((weak)); if (tcp_pendiente && tcp_pendiente() && ms > 10) ms = 10; }   /* SOMA_1101: con algo enviado sin confirmar, el reloj de los reenvios tiene que andar */
+        if (tcp_pendiente() && ms > 10) ms = 10;   /* SOMA_1101: con algo enviado sin confirmar, el reloj de los reenvios tiene que andar */
         if (ms == 1) thread_sleep(1); else despertador_espera(&netd_desp, ms);
     }
 }

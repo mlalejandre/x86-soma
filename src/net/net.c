@@ -367,8 +367,9 @@ void net_lock(void)
     if (!net_lock_ready) { kmutex_init(&net_big_lock, "net_lock"); net_lock_ready = 1; }
     kmutex_lock(&net_big_lock);
 }
-#pragma weak kmutex_trylock                       /* hay pruebas de anfitrion sin el */
-int net_trylock(void) { if (!net_lock_ready) { kmutex_init(&net_big_lock, "net_lock"); net_lock_ready = 1; } if (!kmutex_trylock) { net_lock(); return 1; } return kmutex_trylock(&net_big_lock); }   /* SOMA_1101 */
+/* SOMA_1102_RED_MAC: el bueno es el de mutex.c; este, para las pruebas del anfitrion que no lo llevan. Definicion debil y no referencia debil: el enlazador de macOS no deja nombres sin definir */
+__attribute__((weak)) int kmutex_trylock(struct kmutex *m) { kmutex_lock(m); return 1; }
+int net_trylock(void) { if (!net_lock_ready) { kmutex_init(&net_big_lock, "net_lock"); net_lock_ready = 1; } return kmutex_trylock(&net_big_lock); }   /* SOMA_1101 */
 void net_unlock(void) { kmutex_unlock(&net_big_lock); }
 
 /* SOMA_PARCHE_013_NETLOCK: dos niveles.
