@@ -121,7 +121,7 @@ _Static_assert(W3_HEAP_VA + W3_HEAP_MAX <= W3_SURF_VA, "el monton del navegador 
 #define W3_DD_MAX 96
 /* SOMA_1032_VIDEO: como tiene que estar el reproductor (struct wp_medio_st). gen cambia con cada cosa que se pone en marcha; tipo: 0 parado, 1 url, 2 lo que
  * llega por W3P_MEDIO. En la pagina, su sitio se pinta de W3_HUECO: ahi, y solo ahi, va la imagen, y lo que la pagina ponga encima se ve encima */
-struct w3_medio { uint32_t gen, salto; int32_t tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; };
+struct w3_medio { uint32_t gen, salto; int32_t tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; uint32_t elem; };      /* elem: SOMA_1118_SALTOS: cambia con el <video>, no con cada salto */
 #define W3_HUECO 0x5A000001u
 struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t magic;

@@ -29,7 +29,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
  * pasa de 2 MiB y llegaba cortado, con un SyntaxError "cadena sin cerrar" al final. */
 #define WP_MAX_SCRIPT (web_big_mem() ? (16u << 20) : (6u << 20))
 #define WP_MAX_CSS (web_big_mem() ? (12u << 20) : (4u << 20))   /* SOMA_992: era 1 MB; la hoja de YouTube son 3,8 */
-#define WP_MAX_FETCH  (web_big_mem() ? (24u << 20) : (6u << 20))
+#define WP_MAX_FETCH  (web_big_mem() ? (96u << 20) : (6u << 20))   /* SOMA_1118: eran 24: una pagina que baja un video o un archivo grande fallaba */
 #define WP_IMG_BUDGET (web_img_budget())   /* SOMA_188: 192 MiB con memoria grande (portales de noticias pasaban de 20) */
 #define WP_IMG_STORE_PIX (1024u * 768u)     /* SOMA_PARCHE_028_UI: una imagen se guarda con hasta ~0,8 Mpx (la pagina rara vez la muestra mayor) */
 #define WP_IMG_MAX_PIXELS (2200u * 1600u)

@@ -147,6 +147,8 @@ def videos():
     for n, son in (('vivo', 1), ('vivomudo', 0)):               # SOMA_1032_VIDEO: un flujo como el que hace el navegador con lo que le da la pagina (MediaSource)
         recetas[n] = ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8"] + (["-f", "lavfi", "-i", "sine=frequency=440:duration=8:sample_rate=44100", "-c:a", "aac", "-ac", "2"] if son else []) + [
                       "-c:v", "libx264", "-profile:v", "main", "-g", "50", "-pix_fmt", "yuv420p", "-live", "1", "-f", "matroska"]
+    # SOMA_1118_SALTOS: el flujo que hace el navegador tras saltar: no empieza en cero sino en la clave de antes del salto
+    recetas["vivo20"] = recetas["vivo"][:-2] + ["-output_ts_offset", "20"] + recetas["vivo"][-2:]
     # SOMA_897_VIDEO_ENTERO: una grabacion de 24 s a 4 Mb/s (12 MB, mas que el anillo de 8 MiB) con el sonido mal intercalado
     recetas["grab897"] = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=24", "-f", "lavfi", "-i", "sine=frequency=330:duration=24:sample_rate=48000",
                           "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-b:v", "4000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "96k"]
@@ -320,6 +322,10 @@ def main():
             print("  FALLO %s/%s:\n    %s" % (nombre, guion, "\n    ".join(txt[-6:])))
         elif guion == "normal":
             sumas[nombre] = txt[-1]
+    r = run([exe, vs["vivo"], "flujos", vs["vivo20"], vs["vivomudo"]], timeout=120)      # SOMA_1118_SALTOS
+    if r.returncode != 0:
+        fallos += 1
+        print("  FALLO flujos (saltos en un video de MediaSource):\n    " + r.stdout.decode("utf-8", "replace").strip().replace("\n", "\n    ")[-900:])
     fallos += rebobina_948(exe, vs)
     fallos += audio_253(exe, vs)
     fallos += fotogramas_622(exe, vs)

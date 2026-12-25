@@ -112,7 +112,7 @@ static void red_trabajo(void *arg)
     struct wn_vivo v = { j, redj_cab, redj_datos };
     struct wn_req rq; struct wn_resp rs; memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
     rq.url = j->url; rq.method = j->metodo; rq.body = j->cuerpo; rq.body_len = j->cuerpo_n; rq.ctype = j->tipo; rq.referer = j->ref; rq.accept = "*/*";
-    rq.timeout_ms = 120000; rq.stream = 0; rq.max_body = WP_MAX_FETCH; rq.want_binary = 1; rq.no_redirect = j->redir != 0;
+    rq.timeout_ms = 120000; rq.sigue = 1; rq.stream = 0; rq.max_body = WP_MAX_FETCH; rq.want_binary = 1; rq.no_redirect = j->redir != 0;
     rq.origen_doc = j->origen; rq.no_cookies = j->cred == 0; rq.galletas_propias = j->cred == 1; rq.aborta = &j->aborta; rq.sec_modo = j->modo == 0 ? "cors" : j->modo == 1 ? "no-cors" : "same-origin";
     rq.cab_pagina = j->cab && j->cab[0] ? j->cab : 0; rq.vivo = &v;
     /* un texto que se va escribiendo (Claude, ChatGPT): sin comprimir, para poder leerlo segun llega, y el plazo cuenta desde lo ultimo recibido */

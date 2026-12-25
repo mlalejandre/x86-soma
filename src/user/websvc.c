@@ -270,7 +270,7 @@ static void fill_state(void)
     if (S->media_seq != P->media_seq) { scopy(S->media_url, P->media_url, sizeof S->media_url); S->media_x = P->media_x; S->media_y = P->media_y; S->media_w = P->media_w; S->media_h = P->media_h; S->media_seq = P->media_seq; }   /* SOMA_350; SOMA_832: y donde esta */
     S->completa = wp_completa(P);                                          /* SOMA_1037 */
     { struct wp_medio_st m; (void)wp_medio(P, &m); struct w3_medio *d = &S->medio;   /* SOMA_1032_VIDEO */
-      d->gen = m.gen; d->salto = m.salto; d->tipo = m.tipo; d->pausa = m.pausa; d->vol = m.vol; d->salto_ms = m.salto_ms; d->gesto = m.gesto; d->mandos = m.mandos; d->ajuste = m.ajuste; d->dur_ms = m.dur_ms; d->x = m.x; d->y = m.y; d->w = m.w; d->h = m.h; scopy(S->medio_url, m.url ? m.url : "", sizeof S->medio_url); }
+      d->gen = m.gen; d->salto = m.salto; d->tipo = m.tipo; d->pausa = m.pausa; d->vol = m.vol; d->salto_ms = m.salto_ms; d->gesto = m.gesto; d->mandos = m.mandos; d->ajuste = m.ajuste; d->dur_ms = m.dur_ms; d->x = m.x; d->y = m.y; d->w = m.w; d->h = m.h; d->elem = m.elem; scopy(S->medio_url, m.url ? m.url : "", sizeof S->medio_url); }
     S->cursor = WPK_NONE; S->hover_href[0] = 0;
     if (P->lay && !P->lay_busy && s_mx >= 0) {
         S->cursor = wp_hit_cursor(P, s_mx, s_my);

@@ -45,8 +45,20 @@ static int16_t *mix; static uint32_t mix_cap;
 static const int16_t *pcm_left; static uint32_t pcm_left_n;   /* PCM decodificado que aun no ha cabido en la cola del nucleo */
 
 /* SOMA_582_MEDIA_HEVC: el decodificador de video que toque (H.264 con libavc o H.265 con libhevc) */
+static uint32_t nal_n;                /* SOMA_1118: H.264: octetos del largo de cada unidad */
 static int hevc_;                     /* 0 H.264, 1 H.265, 2 VP9 (SOMA_583) */
-static int dec_open(const uint8_t *h, uint32_t hn, uint32_t nal, uint32_t w, uint32_t hh) { return hevc_ == 2 ? v9_open(w, hh) : hevc_ ? hd_open(h, hn, nal, w, hh) : vd_open(h, hn, nal, w, hh); }
+static int dec_open(const uint8_t *h, uint32_t hn, uint32_t nal, uint32_t w, uint32_t hh) { nal_n = nal; return hevc_ == 2 ? v9_open(w, hh) : hevc_ ? hd_open(h, hn, nal, w, hh) : vd_open(h, hn, nal, w, hh); }
+/* SOMA_1118_SALTOS: si el flujo nuevo lleva el mismo video (misma cabecera y tamano), el decodificador que hay sirve */
+static uint8_t dc_hdr[4096]; static uint32_t dc_hn, dc_nal, dc_w, dc_h; static int dc_cual = -1;
+static void dec_cierra(void) { if (dc_cual == 2) v9_close(); else if (dc_cual == 1) hd_close(); else if (dc_cual == 0) vd_close(); dc_cual = -1; }
+static void dec_reset(void);
+static int dec_pon(const uint8_t *h, uint32_t hn, uint32_t nal, uint32_t w, uint32_t hh)
+{
+    if (dc_cual == hevc_ && dc_hn == hn && dc_nal == nal && dc_w == w && dc_h == hh && (!hn || !memcmp(dc_hdr, h, hn))) { dec_reset(); return 1; }
+    dec_cierra(); if (!dec_open(h, hn, nal, w, hh)) return 0;
+    if (hn <= sizeof dc_hdr) { if (hn) memcpy(dc_hdr, h, hn); dc_hn = hn; dc_nal = nal; dc_w = w; dc_h = hh; dc_cual = hevc_; }
+    return 1;
+}
 static void dec_reset(void) { if (hevc_ == 2) v9_reset(); else if (hevc_) hd_reset(); else vd_reset(); }
 static int dec_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t ds, int *got, uint32_t *ots, uint32_t *ow, uint32_t *oh)
 { return hevc_ == 2 ? v9_decode(s, n, ts, dst, ds, got, ots, ow, oh) : hevc_ ? hd_decode(s, n, ts, dst, ds, got, ots, ow, oh) : vd_decode(s, n, ts, dst, ds, got, ots, ow, oh); }
@@ -60,12 +72,15 @@ static void fail(const char *m)
     C->err[i] = 0; C->state = VP_ST_ERROR;
 }
 
+/* SOMA_1118_SALTOS: han pedido otro flujo: lo que se este leyendo o esperando ya no vale */
+static int otro_flujo(void) { return C->cmd_seq != C->cmd_ack && C->cmd == VP_CMD_FLUJO; }
+
 /* Pide al nucleo que siga la descarga desde "off" y espera a que lo haga. 0 = hay que salir. */
 static int refeed(uint64_t off)
 {
     C->in_keep = off; C->want_off = off; C->want_seq = C->want_seq + 1;
     uint32_t s = C->want_seq;
-    while (C->feed_seq != s) { if (C->quit) return 0; E->sleep_ms(4); }
+    while (C->feed_seq != s) { if (C->quit || otro_flujo()) return 0; E->sleep_ms(4); }
     return 1;
 }
 /* Los bytes [off, off+len) del archivo en dst. 1 = copiados; 0 = aun no han llegado; -1 = no llegaran (error o fuera del archivo). */
@@ -91,8 +106,8 @@ static int in_wait(uint64_t off, uint32_t len, uint8_t *dst)   /* como in_read p
     for (;;) {
         int r = in_read(off, len, dst);
         if (r) return r;
-        if (C->quit) return -1;
-        E->sleep_ms(5);
+        if (C->quit || otro_flujo()) return -1;
+        E->sleep_ms(2);
     }
 }
 /* SOMA_581_MEDIA_AUDIO: para los decodificadores de solo sonido (vp_aud.c): leer del archivo esperando, y el control y el entorno */
@@ -144,7 +159,7 @@ static int load_mkv(void)
         static uint8_t hdr[4096]; uint32_t nal = 0, hn = 0;
         if (hevc_ == 1) hn = mk.v.priv ? mp4_hvcc(mk.v.priv, mk.v.privn, hdr, sizeof hdr, &nal) : 0;
         else if (hevc_ == 0) hn = mk.v.priv ? mp4_avcc(mk.v.priv, mk.v.privn, hdr, sizeof hdr, &nal) : 0;
-        if ((hevc_ != 2 && !hn) || !dec_open(hdr, hn, nal, mk.v.w, mk.v.h)) { fail(hevc_ == 2 ? "No se puede abrir el video (VP9 de 8 bits)" : "No se puede abrir el video del MKV"); return 0; }
+        if ((hevc_ != 2 && !hn) || !dec_pon(hdr, hn, nal, mk.v.w, mk.v.h)) { fail(hevc_ == 2 ? "No se puede abrir el video (VP9 de 8 bits)" : "No se puede abrir el video del MKV"); return 0; }
     }
     if (mk.a.present && C->mode != VP_MODE_FRAMES) {                 /* SOMA_622: el modo fotogramas no usa el sonido */
         info.a.present = 1; acodec_ = mk.a.codec == MKV_A_OPUS;
@@ -154,7 +169,11 @@ static int load_mkv(void)
     }
     if (!info.v.present && !info.a.present) { fail("El MKV no tiene pistas que SOMA sepa leer"); return 0; }
     if (!mk_mas(MKV_DELANTE_US)) return 0;
-    while (vivo_ && !C->feed_error && !C->quit && ((info.v.present && !nv) || (info.a.present && !na))) { E->sleep_ms(4); if (!mk_mas(MKV_DELANTE_US)) return 0; }      /* que haya algo de cada pista */
+    while (vivo_ && !C->feed_error && !C->quit && !otro_flujo() && ((info.v.present && !nv) || (info.a.present && !na))) {      /* que haya algo de cada pista */
+        /* SOMA_1118_SALTOS: desde donde empiece el flujo. Con uno que empieza en el segundo 20 (un salto), leer "hasta el 2" era leer un bloque, y se esperaba para siempre el de la otra pista */
+        if (!mk_mas(mk.last_us + MKV_DELANTE_US)) return 0;
+        if ((info.v.present && !nv) || (info.a.present && !na)) E->sleep_ms(2);
+    }
     C->has_video = info.v.present; C->has_audio = info.a.present; C->dur_ms = (uint32_t)info.duration_ms;
     if (C->mode == VP_MODE_PLAY && info.v.present) { C->w = info.v.width; C->h = info.v.height; }
     return 1;
@@ -163,7 +182,7 @@ static int load_mkv(void)
 /* ------------------------------------------------------------------ apertura: indice (moov) y decodificadores */
 static int load(void)
 {
-    while (!C->file_size) { if (C->quit || C->feed_error) { fail("No llega el video"); return 0; } E->sleep_ms(5); }
+    while (!C->file_size) { if (C->quit || C->feed_error || otro_flujo()) { fail("No llega el video"); return 0; } E->sleep_ms(2); }
     uint64_t fs = C->file_size, at = 0, moff = 0, msize = 0;
     static uint8_t head[4096];
     if (fs >= 4 && in_wait(0, 4, head) > 0 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) return load_mkv();   /* SOMA_583 */
@@ -282,7 +301,7 @@ static void seek_to(uint64_t t_us)
     if (mkv_) {                                                  /* SOMA_583: las tablas vuelven a empezar en el Cluster de antes */
         nv = na = 0; mk.pos = mkv_seek_pos(&mk, t_us); mk.fin = 0; mk.last_us = 0; mk.cl_tc = 0;
         (void)mk_mas(t_us + MKV_DELANTE_US);
-        while (vivo_ && !C->feed_error && !C->quit && (mk.last_us < t_us || (na && as[na - 1].pts_us < t_us) || (nv && vs[nv - 1].pts_us < t_us)) && C->in_end - C->in_keep < VP_IN_CAP - 65536u) { E->sleep_ms(4); if (!mk_mas(t_us + MKV_DELANTE_US)) break; }      /* SOMA_1032: un flujo: que haya llegado hasta alli */
+        while (vivo_ && !C->feed_error && !C->quit && !otro_flujo() && (mk.last_us < t_us || (na && as[na - 1].pts_us < t_us) || (nv && vs[nv - 1].pts_us < t_us)) && C->in_end - C->in_keep < VP_IN_CAP - 65536u) { E->sleep_ms(2); if (!mk_mas(t_us + MKV_DELANTE_US)) break; }      /* SOMA_1032: un flujo: que haya llegado hasta alli */
         if (acodec_) od_reset();
     }
     /* el video arranca en la clave anterior a t (se decodifica sin mostrar hasta llegar a t); el audio y el reloj, en t */
@@ -367,6 +386,21 @@ static void publish(void)
     ult_pub_ms = E->now_ms(); mira_ = 0;
     if (espera_) { espera_ = 0; wall0_ms = ult_pub_ms; wall_paused_ms = 0; if (pend_pts > base_us) base_us = pend_pts; }
 }
+/* SOMA_1118_SALTOS: camino del punto del salto se decodifica desde la clave de antes (hasta cinco segundos en YouTube). Los fotogramas H.264 de los que
+ * ninguno depende (nal_ref_idc 0) no hacen falta: ni se decodifican. Suelen ser la mitad */
+static int sobra_h264(const uint8_t *s, uint32_t n)
+{
+    uint32_t p = 0, hay = 0;
+    if (hevc_ || nal_n < 1 || nal_n > 4) return 0;
+    while (p + nal_n < n) {
+        uint32_t z = 0; for (uint32_t i = 0; i < nal_n; ++i) z = z << 8 | s[p + i];
+        p += nal_n; if (!z || z > n - p) return 0;
+        uint32_t t = s[p] & 31u; if (t == 7 || t == 8) return 0;
+        if (t >= 1 && t <= 5) { if (s[p] >> 5 & 3u) return 0; hay = 1; }
+        p += z;
+    }
+    return (int)hay;
+}
 static int video_step(uint64_t now)                             /* 1 = ha hecho algo; -1 = faltan bytes */
 {
     if (pend) {
@@ -383,6 +417,7 @@ static int video_step(uint64_t now)                             /* 1 = ha hecho 
         if (r == 0) return -1;
         if (r < 0) { video_eof = 1; return 0; }
     }
+    if (!flush && vs[vi].pts_us < target_us && sobra_h264(b, vs[vi].size)) { vi++; return 1; }
     /* se convierte a color solo si se va a ver: ni antes del punto del salto ni con mucho retraso */
     uint64_t pts_guess = flush ? now : vs[vi].pts_us;
     int show = pts_guess >= target_us && (pts_guess + LATE_US >= now || vi + 1 >= nv);
@@ -627,6 +662,7 @@ static int vp_frames(void)
             int r = in_wait(vs[vi].off, vs[vi].size, b);
             if (r < 0) { video_eof = 1; continue; }
         }
+        if (!flush && vs[vi].pts_us < target_us && sobra_h264(b, vs[vi].size)) { vi++; continue; }      /* SOMA_1118 */
         /* con fotogramas B el orden de salida no es el de entrada: se convierte desde un poco antes del punto pedido */
         int conv = flush || vs[vi].pts_us + 1000000u >= target_us;
         uint32_t *dst = conv ? (red ? entero : fbuf[bk]) : 0;
@@ -650,6 +686,19 @@ static int vp_frames(void)
     }
     return 0;
 }
+/* SOMA_1118_SALTOS: fuera el flujo de antes y a esperar a que el nucleo ponga el nuevo. Se quedan el proceso, el decodificador y la ultima imagen.
+ * Devuelve desde donde se quiere ver (us); 0 = hay que salir */
+static int suelta_flujo(uint64_t *t_us)
+{
+    if (audio_open_) { E->audio_close(); audio_open_ = 0; }
+    pcm_left_n = 0; pend = 0; nv = na = vi = ai = 0; aq_ini = aq_fin = 0; audio_eof = video_eof = 1; mira_ = espera_ = 0; drained_ms = 0;
+    free(mk.v.priv); free(mk.a.priv); free(mk.cues); memset(&mk, 0, sizeof mk); memset(&info, 0, sizeof info); mkv_ = vivo_ = 0;
+    C->err[0] = 0; C->buffering = 0; C->in_keep = 0; C->state = VP_ST_LOADING;
+    uint32_t s = C->cmd_seq; *t_us = (uint64_t)C->cmd_arg * 1000u; C->flujo_visto = s;
+    while (C->flujo_ok != s) { if (C->quit) return 0; E->sleep_ms(1); }
+    C->cmd_ack = s;
+    return 1;
+}
 static void suelta_anillo(void)
 {
     uint64_t lo = ~0ULL;
@@ -669,18 +718,23 @@ int vp_run(struct vp_env *env, void *shared)
     if (C->mode == VP_MODE_CODIFICA) return vp_codifica();      /* SOMA_631_MONTAJE_RING3 */
     C->state = VP_ST_LOADING;
     {   /* SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis van por su propio camino (vp_aud.c) */
-        while (!C->file_size) { if (C->quit || C->feed_error) { fail("No llega el archivo"); while (!C->quit) E->sleep_ms(20); return 1; } E->sleep_ms(5); }
+        while (!C->file_size && !otro_flujo()) { if (C->quit || C->feed_error) { fail("No llega el archivo"); while (!C->quit) E->sleep_ms(20); return 1; } E->sleep_ms(5); }
         uint8_t head[64]; uint32_t hn = C->file_size < sizeof head ? (uint32_t)C->file_size : (uint32_t)sizeof head;
-        if (in_wait(0, hn, head) > 0) { int t = vp_aud_tipo(head, hn); if (t) return vp_aud_run(t); }
+        if (!otro_flujo() && in_wait(0, hn, head) > 0) { int t = vp_aud_tipo(head, hn); if (t) return vp_aud_run(t); }
     }
-    if (!load()) { while (!C->quit) E->sleep_ms(20); return 1; }
-    {   /* SOMA_1032_VIDEO: donde se pide desde el principio; un flujo empieza en su primer sonido (la imagen, en la clave de antes) */
+    uint64_t otro_us = 0; int otro = 0;                          /* SOMA_1118_SALTOS */
+nuevo:
+    if (!load()) { while (!C->quit && !otro_flujo()) E->sleep_ms(5); if (C->quit || !suelta_flujo(&otro_us)) return 1; otro = 1; goto nuevo; }
+    if (otro) seek_to(otro_us);
+    else if (!otro_flujo()) {   /* SOMA_1032_VIDEO: donde se pide desde el principio; un flujo empieza en su primer sonido (la imagen, en la clave de antes) */
         uint32_t s = C->cmd_seq; seek_to(s != C->cmd_ack && C->cmd == VP_CMD_SEEK ? (uint64_t)C->cmd_arg * 1000u : vivo_ && na ? as[0].pts_us : 0); C->cmd_ack = s;
     }
     uint64_t pause_t0 = 0, antes_ms = 0; int was_paused = 0;
     while (!C->quit) {
+        if (otro_flujo()) { if (!suelta_flujo(&otro_us)) break; otro = 1; goto nuevo; }      /* SOMA_1118_SALTOS */
         if (C->cmd_seq != C->cmd_ack) {
             uint32_t s = C->cmd_seq;
+            if (C->cmd == VP_CMD_FLUJO) continue;               /* ha llegado justo ahora: lo mira la vuelta siguiente */
             if (C->cmd == VP_CMD_SEEK) seek_to((uint64_t)C->cmd_arg * 1000u);
             C->cmd_ack = s;
             was_paused = 0;

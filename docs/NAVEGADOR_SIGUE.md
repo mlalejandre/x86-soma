@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1117. <!-- SOMA_1117_FOTOS --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1118. <!-- SOMA_1118_SALTOS --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -13,6 +13,10 @@ Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto esta
 
 **Lo que pidió el autor, en este orden:** que las webs carguen más rápido, porque aún nota mucha diferencia con Chrome y Safari; después,
 encargos complejos con el modo autónomo en webs que no se hayan probado, y corregir lo que falle por el camino. Los parches, conforme estén.
+
+**Lo que añadió el 25-12 a las 21:17:** las fotos muy grandes (hecho, 1117), más agilidad al adelantar y retrasar vídeos (hecho, 1118) y una tanda de encargos con el modo autónomo: la televisión más barata,
+organizar un viaje, descargar fotos, PDF, música y vídeos, y otras cosas de cada día, corrigiendo lo que falle. Dio permiso para modificar cualquier archivo del proyecto, también los de `protected.txt`: el
+parche que toque uno de esos lo dice.
 
 **Lo último que se ha hecho para cargar más rápido:**
 
@@ -27,6 +31,8 @@ encargos complejos con el modo autónomo en webs que no se hayan probado, y corr
 | 1113 | un GIF o un marco que cambia repinta su sitio, no la ventana entera | idealo.es en el banco: pintar, de unos 4 s a 1,2 en los primeros 7,6 s, y casi nada después |
 | 1114 | sombras y rellenos translúcidos más baratos | dos pantallas de idealo.es: de unos 53 ms a 27 |
 | 1115 | la WiFi se conecta al punto más rápido de la red, no al que más se oye | sin medir en el equipo; la diferencia entre 2,4 GHz a 20 MHz y 5 GHz a 80 es de varias veces |
+| 1117 | las fotos grandes o lentas, enteras y nítidas | ocho fotos de hasta 48 megapíxeles y 43 MB, en QEMU: las ocho enteras |
+| 1118 | adelantar y retrasar un vídeo sin arrancar otro reproductor, y sin quedarse colgado | en QEMU, cada salto, de unos 700 ms a menos de 250 |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de

@@ -34,6 +34,7 @@ struct vpi {
     struct vps_source src;
     volatile int state; char err[128];
     volatile uint64_t total;
+    struct vps_source nueva; uint32_t nueva_ms; volatile int hay_nueva, cambia;      /* SOMA_1118_SALTOS: el flujo que sigue; cambia: aun no lo tiene el reproductor */
     uint32_t mode; volatile int vol; int ini_pausa;           /* SOMA_1032_VIDEO: vol: 0 a 100; ini_pausa: empieza parado */
     /* reproducir */
     uint32_t *frame, frame_px; uint32_t fw, fh, fseq; volatile int paused;
@@ -152,6 +153,17 @@ static void vplay_thread(void *arg)
                 if (c->state != VP_ST_ENDED) { scopy(I->err, sizeof I->err, "El reproductor de video se ha detenido (video no valido o sin memoria)"); I->state = VPS_ERROR; }
                 break;
             }
+            if (I->hay_nueva) {                                /* SOMA_1118_SALTOS: otro flujo, con el mismo proceso (vp_abi.h) */
+                if (src.close) src.close(src.ctx);
+                src = I->nueva; uint32_t ms = I->nueva_ms; I->hay_nueva = 0;
+                c->cmd = VP_CMD_FLUJO; c->cmd_arg = ms; uint32_t s = c->cmd_seq + 1; c->cmd_seq = s;
+                int v = 0; for (; v < 3000 && c->flujo_visto != s && I->gen == my && usermode_proc_alive(pid); ++v) thread_sleep(1);
+                if (I->gen != my) break;
+                if (c->flujo_visto != s) { if (usermode_proc_alive(pid)) { scopy(I->err, sizeof I->err, "El reproductor de video no responde"); I->state = VPS_ERROR; break; } continue; }
+                fseq = c->want_seq; c->feed_seq = fseq; c->in_base = 0; c->in_end = 0; c->feed_error = 0; c->file_size = 0; I->total = 0; feed_dead = 0; reintentos = 0;
+                c->flujo_ok = s; if (!I->hay_nueva) I->cambia = 0;
+                continue;
+            }
             if (I->mode == VP_MODE_CODIFICA) {                 /* SOMA_631: nada que echar; el que exporta lee y escribe la region */
                 if (c->state == VP_ST_ERROR && I->state != VPS_ERROR) {
                     char e[96]; for (uint32_t i = 0; i < sizeof e; ++i) e[i] = c->err[i];
@@ -188,11 +200,12 @@ static void vplay_thread(void *arg)
             uint64_t end = c->in_end, keep = c->in_keep, total = I->total;
             if (keep > end) keep = end;                        /* el proceso no es de fiar: nunca se escribe fuera del anillo */
             uint64_t room = keep + VP_IN_CAP > end ? keep + VP_IN_CAP - end : 0;
-            if (feed_dead || (total && end >= total) || room < 4096) { thread_sleep(room < 4096 ? 15 : 30); continue; }
+            if (feed_dead || (total && end >= total) || room < 4096) { for (int q = room < 4096 ? 3 : 6; q > 0 && !I->hay_nueva && c->want_seq == fseq; --q) thread_sleep(5); continue; }
             uint32_t want = room > FEED_CHUNK ? FEED_CHUNK : (uint32_t)room;
             uint64_t tot = total;
             int64_t n = src.fetch(src.ctx, end, buf, want, &tot, ferr, sizeof ferr);
             if (I->gen != my) break;
+            if (I->hay_nueva) continue;                        /* SOMA_1118_SALTOS: lo que ha llegado es de lo de antes */
             if (tot && !I->total) { I->total = tot; c->file_size = tot; }
             if (c->want_seq != fseq) continue;                 /* ha saltado mientras llegaba: este trozo ya no vale */
             /* SOMA_948_VIDEO_REBOBINA: ha vuelto atras (sin salir de lo que hay) mientras llegaba: escribirlo taparia lo que va a leer */
@@ -230,6 +243,7 @@ static void vplay_thread(void *arg)
     region_free(&heap); region_free(&sh);
     if (buf) kfree(buf);
     if (src.close) src.close(src.ctx);
+    if (I->hay_nueva) { I->hay_nueva = 0; if (I->nueva.close) I->nueva.close(I->nueva.ctx); }      /* SOMA_1118_SALTOS: no ha dado tiempo a empezarlo */
     I->alive--;
 }
 
@@ -237,7 +251,7 @@ static void stop_i(struct vpi *I)
 {
     struct vp_ctrl *c = I->ctrl;
     if (c) c->quit = 1;
-    I->ctrl = 0; I->gen++; I->state = VPS_IDLE; I->fseq = 0;
+    I->ctrl = 0; I->gen++; I->state = VPS_IDLE; I->fseq = 0; I->cambia = 0;
 }
 static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, char *err, uint32_t emax)
 {
@@ -258,6 +272,18 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
 
 int vps_start(const struct vps_source *src, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; PL->vol = 100; PL->start_ms = 0; PL->ini_pausa = 0; return start_i(PL, 0, src, err, emax); }
 int vps_start_en(const struct vps_source *src, uint32_t ms, int pausa, int vol, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; PL->vol = vol < 0 ? 0 : vol > 100 ? 100 : vol; PL->start_ms = ms; PL->ini_pausa = pausa != 0; return start_i(PL, 0, src, err, emax); }      /* SOMA_1032_VIDEO */
+/* SOMA_1118_SALTOS: el flujo de una pagina empieza en otro sitio, o con otra calidad. Lanzar un proceso para cada salto costaba decenas de milisegundos en el
+ * equipo (se descomprime, se reparte su memoria y se abren los decodificadores): sigue el que hay. 0 = no se puede (no hay, o ha fallado): vps_start_en.
+ * `src` empieza a contar cuando el hilo suelta la de antes */
+int vps_flujo(const struct vps_source *src, uint32_t ms, int pausa, int vol)
+{
+    struct vp_ctrl *c = PL->ctrl;
+    if (!c || PL->alive != 1 || PL->mode != VP_MODE_PLAY || PL->state == VPS_IDLE || PL->state == VPS_ERROR || (c->state == VP_ST_ERROR && !PL->cambia)) return 0;
+    if (PL->hay_nueva && PL->nueva.close) PL->nueva.close(PL->nueva.ctx);
+    PL->cambia = 1; PL->nueva = *src; PL->nueva_ms = ms;
+    PL->paused = pausa != 0; c->paused = (uint32_t)PL->paused; PL->vol = vol < 0 ? 0 : vol > 100 ? 100 : vol; c->vol = (uint32_t)PL->vol;
+    PL->hay_nueva = 1; return 1;
+}
 void vps_stop(void) { stop_i(PL); }
 int  vps_active(void) { return PL->state != VPS_IDLE; }
 uint32_t vps_gen(void) { return PL->gen; }                              /* SOMA_832_VIDEO_EN_PAGINA */
@@ -272,6 +298,7 @@ void vps_get_info(struct vps_info *o)
     o->state = PL->state; o->paused = PL->paused; o->total_bytes = PL->total;
     scopy(o->err, sizeof o->err, PL->err);
     if (!c || PL->state == VPS_IDLE || PL->state == VPS_ERROR) return;
+    if (PL->cambia) { o->state = VPS_LOADING; return; }           /* SOMA_1118_SALTOS: lo que diga es del flujo de antes */
     uint32_t st = c->state;
     if (st == VP_ST_ERROR) {
         char e[96]; for (uint32_t i = 0; i < sizeof e; ++i) e[i] = c->err[i];

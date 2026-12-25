@@ -1422,7 +1422,7 @@ static jv g_fetch(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (rc != 0) { if (out) kfree(out); return jnull(); }
     jobj *o = js_obj_new(rt, rt->p_object);
     js_set_c(rt, o, "status", jint(status)); js_set_c(rt, o, "ctype", S(rt, ctype)); js_set_c(rt, o, "url", jstrv(u));
-    if (olen > (16u << 20)) olen = 16u << 20;
+    if (olen > (64u << 20)) olen = 64u << 20;
     js_set_c(rt, o, "body", Sn(rt, out ? out : "", olen)); if (out) kfree(out);
     return jobjv(o);
 }

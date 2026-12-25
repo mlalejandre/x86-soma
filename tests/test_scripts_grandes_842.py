@@ -26,7 +26,7 @@ def lee(r):
 wp = lee("src/apps/web_page.c")
 wn = lee("src/apps/web_net.c")
 ck("#define WP_MAX_SCRIPT (web_big_mem() ? (16u << 20) : (6u << 20))" in wp, "tope de un script: 16 MiB (6 en equipos pequenos)")
-ck("#define WP_MAX_FETCH  (web_big_mem() ? (24u << 20) : (6u << 20))" in wp, "tope de fetch/XHR: 24 MiB (6 en equipos pequenos)")
+ck("#define WP_MAX_FETCH  (web_big_mem() ? (96u << 20) : (6u << 20))" in wp, "tope de fetch/XHR: 96 MiB (6 en equipos pequenos)")
 ck(len(re.findall(r"load_sub\(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs\)", wp)) == 2, "los <script src> (de la pagina y dinamicos) con el tope nuevo")
 ck("rq.max_body = WP_MAX_SCRIPT; rq.cancel = &s152d_io.cancel;" in wp, "la descarga en segundo plano de scripts tambien")
 ck("rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */" in wp, "y la de los scripts dinamicos adelantados")

@@ -30,7 +30,7 @@ struct wpmsj;
 struct wdlg { int on, que, si, foco, len, cur, todo; char *msg, txt[2048]; };   /* SOMA_983_DIALOGOS (web_dialogo.inc) */
 struct mtrae; struct wn_resp;
 /* SOMA_1032_VIDEO: como tiene que estar el reproductor de SOMA (web_medios.inc). tipo: 0 parado, 1 una direccion, 2 un flujo; w = 0: no se ve */
-struct wp_medio_st { uint32_t gen, salto; int tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; const char *url; };
+struct wp_medio_st { uint32_t gen, salto; int tipo, pausa, vol, salto_ms, gesto, mandos, ajuste, dur_ms, x, y, w, h; uint32_t elem; const char *url; };      /* elem: SOMA_1118: cambia con el elemento, no con cada salto */
 struct wpage {
     struct wdlg dlg;
     /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */

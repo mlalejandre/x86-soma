@@ -41,7 +41,7 @@ int js_bin_on(void)
 #endif
 }
 
-#define MAXBUF (16u << 20)                 /* tope de un ArrayBuffer; ademas cuenta contra el limite de memoria del script */
+#define MAXBUF (256u << 20)                /* tope de un ArrayBuffer; ademas cuenta contra el limite de memoria del script, que es el que manda (SOMA_1118: eran 16 MB) */
 static const uint8_t TA_SZ[TA_N + 1] = { 1, 1, 1, 2, 2, 4, 4, 4, 8, 1 };
 static const char *const TA_NAME[TA_N] = { "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array" };
 

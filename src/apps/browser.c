@@ -1370,6 +1370,14 @@ static void md_foto(int guarda)
     static uint32_t cab; if (fw * fh > cab) { uint32_t *n = (uint32_t *)kmalloc((uint64_t)fw * fh * 4u); if (!n) return; uint32_t *v = s_md_foto; s_md_foto = n; cab = fw * fh; thread_sleep(40); kfree(v); }      /* la ventana puede estar pintando la vieja */
     memcpy(s_md_foto, px, (uint64_t)fw * fh * 4u); s_md_fw = (int)fw; s_md_fh = (int)fh; s_md_foto_usa = 1;
 }
+/* SOMA_1118_SALTOS: otro flujo del mismo <video>: con el reproductor que ya esta en marcha. 1 = hecho. La ultima imagen se queda hasta que salga la nueva */
+static int md_sigue(const struct w3_medio *m)
+{
+    struct vps_source src;
+    if (m->tipo != 2 || s_md.tipo != 2 || m->elem != s_md.elem || !s_md_on || !s_vid_on || vps_gen() != s_vid_gen) return 0;
+    if (web_r3_tubo(m->gen, &src) != 0) return 0;
+    return vps_flujo(&src, (uint32_t)m->salto_ms, m->pausa, m->vol);
+}
 static void md_arranca(void)
 {
     struct vps_source src; char err[128]; err[0] = 0; int ajeno = vps_active() && !(s_vid_on && vps_gen() == s_vid_gen); struct vps_info vi; vps_get_info(&vi);
@@ -1385,11 +1393,12 @@ static void md_hilo(void *u)
     for (;;) {
         const struct w3_state *st = s_r3 && web_r3_alive() ? web_r3_state() : 0; struct w3_medio m; if (st) m = st->medio; else memset(&m, 0, sizeof m);
         if (m.gen != s_md.gen || m.tipo != s_md.tipo) {
-            md_foto(m.tipo && s_md_on && m.x == s_md.x && m.y == s_md.y && m.w == s_md.w && m.h == s_md.h && m.w > 1);
+            int sigue = md_sigue(&m); if (sigue) { s_md_foto_usa = 0; }
+            else md_foto(m.tipo && s_md_on && m.x == s_md.x && m.y == s_md.y && m.w == s_md.w && m.h == s_md.h && m.w > 1);
             if (s_md_on && !m.tipo) vid_para();
             s_md = m; if (m.tipo == 1) wu_copy(s_md_url, st->medio_url, sizeof s_md_url); else s_md_url[0] = 0;
             est_ult = fl_ult = -1; t_ult = 0; salto_mandado = m.salto;
-            if (m.tipo) md_arranca();
+            if (m.tipo && !sigue) md_arranca();
         }
         if (s_md_on && s_md.tipo) {
             if (vps_gen() != s_vid_gen) { s_vid_on = 0; s_md_on = 0; (void)web_r3_tubo(0, 0); (void)md_cuenta(s_md.gen, VPS_IDLE, 0, 0, 0); }      /* otra aplicacion ha puesto un video */
@@ -1402,7 +1411,7 @@ static void md_hilo(void *u)
                 if (((vi.state != est_ult || fl != fl_ult || (int)vi.w != w_ult) && n < 12) || (t - t_ult >= 250 && n < 3 && vi.state == VPS_PLAYING)) { if (md_cuenta(m.gen, vi.state, &vi, 0, 0)) { est_ult = vi.state; fl_ult = fl; w_ult = (int)vi.w; t_ult = t; } }
             }
         }
-        thread_sleep(s_md.tipo ? 40 : 120);
+        thread_sleep(!s_md.tipo ? 120 : est_ult != VPS_PLAYING ? 8 : m.pausa ? 30 : 15);      /* SOMA_1118_SALTOS: eran 40: se notaba en cada salto */
     }
 }
 static void md_mira(void) { static int hay; if (!hay && s_r3 && web_r3_state() && web_r3_state()->medio.tipo) hay = thread_create("navmedios", md_hilo, 0) != 0; }      /* el hilo, la primera vez que una pagina pone algo */

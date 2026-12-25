@@ -40,7 +40,10 @@ enum { VP_MODE_PLAY = 0, VP_MODE_AUDIO = 1, VP_MODE_FRAMES = 2, VP_MODE_CODIFICA
  * max_w pixeles de ancho, conservando la proporcion. Al acabar el video: VP_ST_ENDED. */
 
 enum { VP_ST_START = 0, VP_ST_LOADING, VP_ST_PLAYING, VP_ST_ENDED, VP_ST_ERROR };
-enum { VP_CMD_NONE = 0, VP_CMD_SEEK = 1 };
+enum { VP_CMD_NONE = 0, VP_CMD_SEEK = 1, VP_CMD_FLUJO = 2 };
+/* SOMA_1118_SALTOS: VP_CMD_FLUJO: otro flujo de la misma pagina (un salto, otra calidad) sin arrancar otro proceso. El reproductor suelta lo que tuviera,
+ * vacia el sonido y pone flujo_visto = cmd_seq; el nucleo cambia la fuente, deja el anillo vacio y pone flujo_ok = cmd_seq; desde ahi se lee como el
+ * primero, y empieza en cmd_arg ms. La ultima imagen sigue publicada hasta que sale la primera del nuevo. */
 
 struct vp_ctrl {
     uint32_t magic, version;
@@ -88,6 +91,9 @@ struct vp_ctrl {
     volatile uint32_t simd;
     /* ---- SOMA_1032_VIDEO (al final): nucleo -> reproductor: volumen, 0 a 100 */
     volatile uint32_t vol;
+    /* ---- SOMA_1118_SALTOS (al final): el cambio de flujo */
+    volatile uint32_t flujo_visto;            /* reproductor -> nucleo */
+    volatile uint32_t flujo_ok;               /* nucleo -> reproductor */
 };
 #define VP_VIVO (1ull << 40)               /* SOMA_1032: file_size de un flujo que se va haciendo (los videos de las webs): Matroska sin final conocido; se acaba con feed_error */
 #define VPC_MAGIC   0x52435056u              /* "VPCR" */
@@ -166,6 +172,7 @@ int  vps_start(const struct vps_source *src, char *err, uint32_t emax);    /* 1 
 void vps_stop(void);                                                       /* no bloquea mas de medio segundo */
 int  vps_active(void);
 void vps_pause(int on);
+int  vps_flujo(const struct vps_source *src, uint32_t ms, int pausa, int vol);     /* SOMA_1118_SALTOS: otro flujo con el reproductor que ya esta en marcha; 0 = no se puede: vps_start_en */
 int  vps_start_en(const struct vps_source *src, uint32_t ms, int pausa, int vol, char *err, uint32_t emax);      /* SOMA_1032_VIDEO: desde ese ms, parado o no, y con ese volumen */
 void vps_volumen(int v);                                                    /* SOMA_1032_VIDEO: 0 a 100; cada vps_start empieza en 100 */
 void vps_seek(uint32_t ms);

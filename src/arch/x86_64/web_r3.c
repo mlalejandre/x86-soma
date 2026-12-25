@@ -449,7 +449,7 @@ static void clampi(int32_t *v, int lo, int hi) { if (*v < lo) *v = lo; if (*v > 
 /* SOMA_1032_VIDEO: el tubo por el que pasa el video de una pagina hasta el reproductor (vplay). Lo llena el proceso del navegador (W3P_MEDIO) y lo vacia el hilo
  * del reproductor (tubo_lee, una struct vps_source). El nucleo no mira lo que lleva: lo desmonta vplay, que tambien esta aislado */
 #define TUBO_CAP (4u << 20)
-static uint8_t *t_buf; static volatile uint64_t t_w, t_r; static volatile uint32_t t_gen; static volatile int t_fin, t_leen;
+static uint8_t *t_buf; static volatile uint64_t t_w, t_r; static volatile uint32_t t_gen; static volatile int t_fin;
 static int64_t tubo_mete(uint32_t gen, uint64_t a, uint64_t n)
 {
     if (!t_buf || !gen || gen != t_gen) return 0;
@@ -471,13 +471,12 @@ static int64_t tubo_lee(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, uin
         thread_sleep(5);
     }
 }
-static void tubo_suelta(void *ctx) { (void)ctx; if (t_leen > 0) t_leen--; }
 int web_r3_tubo(uint32_t gen, struct vps_source *s)                       /* empieza un flujo; gen = 0: se acaba el que hubiera */
 {
     t_gen = 0; if (!gen) return 0;
-    for (int i = 0; i < 100 && t_leen > 0; i++) thread_sleep(5);
+    /* SOMA_1118_SALTOS: quien lea el de antes ve otro numero y se va sin tocar nada (tubo_lee no cede entre mirarlo y leer): no hay que esperarle */
     if (!t_buf && !(t_buf = (uint8_t *)kmalloc(TUBO_CAP))) return -1;
-    t_w = t_r = 0; t_fin = 0; t_leen = 1; __asm__ volatile ("" ::: "memory"); t_gen = gen; s->fetch = tubo_lee; s->close = tubo_suelta; s->ctx = (void *)(uintptr_t)gen; return 0;
+    t_w = t_r = 0; t_fin = 0; __asm__ volatile ("" ::: "memory"); t_gen = gen; s->fetch = tubo_lee; s->close = 0; s->ctx = (void *)(uintptr_t)gen; return 0;
 }
 /* La imagen de un video en su hueco: (x, y, w, h) la vista en la pantalla; sx, sy, por donde va; (vx, vy, vw, vh) el sitio del <video> en el documento; ajuste:
  * como object-fit (0 llenar, 1 entera, 2 cubrir). Se pinta donde el fotograma de la pagina tiene W3_HUECO, y en ningun otro sitio */

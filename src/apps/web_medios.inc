@@ -6,7 +6,7 @@
  * por donde va. Hay un reproductor para todo el sistema: suena un elemento cada vez y, si se pone otro en marcha, el de antes se pausa. */
 #include "web_mse.inc"
 #define MED_DELANTE 12000000           /* us de flujo que se mandan por delante de lo que suena */
-static struct { struct wpage *p; struct wnode *n; uint32_t uid, gen, salto; int tipo, pausa, vol, gesto, salto_ms, est, fl, vis, dur_ms; int64_t pos, ini; uint64_t t_est; char *url; struct mse_sal S; uint32_t env; int finmandado; char sub[400]; int sub_arr; } s_ma;   /* pos: us, la ultima sabida; env: lo mandado de S.o */
+static struct { struct wpage *p; struct wnode *n; uint32_t uid, gen, salto; int tipo, pausa, vol, gesto, salto_ms, est, fl, vis, dur_ms; int64_t pos, ini; uint64_t t_est; char *url; struct mse_sal S; uint32_t elem, env; int finmandado; char sub[400]; int sub_arr; } s_ma;   /* pos: us, la ultima sabida; env: lo mandado de S.o */
 int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* al reproductor: cuantos octetos caben; n = 0: se acabo */
 
 static void medio_para(void) { if (!s_ma.tipo) return; s_ma.tipo = 0; s_ma.gen++; s_ma.n = 0; s_ma.p = 0; s_ma.sub[0] = 0; if (s_ma.url) { kfree(s_ma.url); s_ma.url = 0; } wb_free(&s_ma.S.o); s_ma.S.id = 0; }
@@ -21,6 +21,7 @@ static uint32_t medio_pon(struct wpage *p, struct wnode *n, int tipo, const char
     struct mse *M = tipo == 2 ? mse_de(mse) : 0; if (tipo == 2 && !M) return 0;
     if (tipo == 1 && (!url || (!wu_startsi(url, "http://") && !wu_startsi(url, "https://")))) return 0;
     uint32_t g = s_ma.gen + 1; if (!g) g = 1;
+    if (s_ma.n != n || s_ma.uid != n->uid) s_ma.elem++;                   /* SOMA_1118 */
     if (s_ma.n != n) s_ma.vis = 0;                                       /* el mismo desde otro sitio: el hueco sigue */
     medio_para(); s_ma.gen = g; s_ma.p = p; s_ma.n = n; s_ma.uid = n->uid; s_ma.tipo = tipo; s_ma.pausa = pausa; s_ma.vol = vol; s_ma.gesto = gesto; s_ma.est = 1; s_ma.fl = 0; s_ma.pos = s_ma.ini = ms * 1000; s_ma.salto = 0; s_ma.salto_ms = (int)ms; s_ma.env = 0; s_ma.finmandado = 0; s_ma.t_est = now_ms();
     if (tipo == 1) { s_ma.url = sdup(url); if (ms > 0) s_ma.salto = 1; }
@@ -33,7 +34,7 @@ static int medio_bombea(struct wpage *p)
     if (s_ma.tipo != 2 || s_ma.p != p) return -1;
     struct mse *M = mse_de(s_ma.S.id); struct mse_sal *S = &s_ma.S; if (!M || !wp_medio_manda) { medio_para(); return -1; }
     for (int v = 0; v < 64; v++) {
-        if (S->o.len > s_ma.env) { int k = wp_medio_manda(s_ma.gen, S->o.p + s_ma.env, S->o.len - s_ma.env); if (k <= 0) return 40; s_ma.env += (uint32_t)k; if (s_ma.env < S->o.len) return 20; }
+        if (S->o.len > s_ma.env) { int k = wp_medio_manda(s_ma.gen, S->o.p + s_ma.env, S->o.len - s_ma.env); if (k <= 0) return s_ma.env || s_ma.est != 1 ? 40 : 6;      /* SOMA_1118: recien pedido, el reproductor lo tiene enseguida */ s_ma.env += (uint32_t)k; if (s_ma.env < S->o.len) return 20; }
         wb_free(&S->o); s_ma.env = 0;
         if (S->fin) { if (!s_ma.finmandado) { s_ma.finmandado = 1; (void)wp_medio_manda(s_ma.gen, 0, 0); } return 200; }
         if (S->corta) {                                                  /* otra calidad: cuando se haya visto lo de antes, un flujo nuevo desde ahi */
@@ -173,7 +174,7 @@ int wp_medio(struct wpage *v, struct wp_medio_st *o)
 {
     memset(o, 0, sizeof *o); o->gen = s_ma.gen; if (!s_ma.tipo) return 0;
     struct wnode *n = s_ma.n; if (n->uid != s_ma.uid || !pag_viva(s_ma.p)) { medio_para(); o->gen = s_ma.gen; return 0; }
-    o->tipo = s_ma.tipo; o->pausa = s_ma.pausa; o->vol = s_ma.vol; o->salto = s_ma.salto; o->salto_ms = s_ma.salto_ms; o->dur_ms = s_ma.dur_ms; o->gesto = s_ma.gesto; o->mandos = wd_attr(n, "controls") != 0; o->url = s_ma.url;
+    o->elem = s_ma.elem; o->tipo = s_ma.tipo; o->pausa = s_ma.pausa; o->vol = s_ma.vol; o->salto = s_ma.salto; o->salto_ms = s_ma.salto_ms; o->dur_ms = s_ma.dur_ms; o->gesto = s_ma.gesto; o->mandos = wd_attr(n, "controls") != 0; o->url = s_ma.url;
     o->ajuste = !n->st ? 1 : n->st->obj_fit == 2 ? 2 : n->st->obj_fit == 0 ? 0 : 1;
     int x, y, w, h, dx = 0, dy = 0; struct wpage *c = s_ma.p; if (n->tag != WT_VIDEO || !c->lay || c->lay_busy) return 1;
     if (!wl_node_rect(c->lay, n, &x, &y, &w, &h) || w < 16 || h < 16) return 1;

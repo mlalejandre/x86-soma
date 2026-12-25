@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1118_SALTOS -->
+### Adelantar y retrasar los videos de las webs, al momento (1118)
+
+- Un salto en un video de una web ya no se queda colgado, y no arranca otro reproductor: sigue el mismo proceso con el flujo nuevo. En QEMU, de unos 700 ms a menos de 250.
+- Arrastrando la barra solo se hace el ultimo salto; la imagen de antes se queda hasta que sale la nueva.
+- `fetch` baja archivos de hasta 96 MB y un `ArrayBuffer` llega a 256 MB.
+
 <!-- SOMA_1117_FOTOS -->
 ### Las fotos grandes, enteras y nitidas (1117)
 

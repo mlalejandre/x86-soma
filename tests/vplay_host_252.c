@@ -7,6 +7,7 @@
  * guiones:  normal   reproduce entero: todos los fotogramas, en orden y a su hora respecto al audio; termina en ENDED
  *           lento    red mas lenta que el video: hay esperas ("buffering") pero no se pierde ni se desordena nada
  *           saltos   salta adelante, atras y casi al final; pausa y reanuda; cada salto continua desde donde debe
+ *           flujos   SOMA_1118_SALTOS: otros flujos con el reproductor en marcha (argumentos: los otros dos archivos)
  *           corte    la descarga falla a la mitad: el reproductor acaba (no se cuelga)
  *           audio    SOMA_253: modo "solo audio": entrega PCM 16 kHz mono por el anillo de salida (opcional: archivo .pcm donde guardarlo)
  *           audio5   igual pero parando a los 5 s de audio
@@ -92,9 +93,28 @@ static void fr_tick(void)
         C->quit = 1;
     }
 }
+/* SOMA_1118_SALTOS: guion "flujos": el nucleo cambia de flujo con el reproductor en marcha (vplay_sys.c, vps_flujo). fl_f: los archivos; el segundo empieza en el segundo 20 */
+static struct { uint8_t *d; uint64_t n; } fl_f[4]; static int fl_n, fl_cola[4], fl_nc, fl_en; static uint32_t fl_ms[4]; static uint64_t fl_t0; static uint32_t fl_seq0;
+static void fl_pide(int f, uint32_t ms) { fl_cola[fl_nc] = f; fl_ms[fl_nc++] = ms; }
+static void fl_tick(void)
+{
+    static int foto; static uint32_t antes;
+    if (fl_en) {
+        if (C->flujo_visto != C->cmd_seq) return;
+        CHECK(!a_open, "al cambiar de flujo el sonido de antes sigue abierto");
+        file = fl_f[fl_en - 1].d; fsize = fl_f[fl_en - 1].n; feed_seq_local = C->want_seq; C->feed_seq = feed_seq_local; C->in_base = C->in_end = 0; C->feed_error = 0; C->file_size = VP_VIVO; C->flujo_ok = C->cmd_seq; fl_en = 0;
+        return;
+    }
+    if (fl_nc) { fl_en = fl_cola[0] + 1; C->cmd = VP_CMD_FLUJO; C->cmd_arg = fl_ms[0]; C->cmd_seq++; antes = fl_ms[0]; fl_nc--; for (int i = 0; i < fl_nc; ++i) { fl_cola[i] = fl_cola[i + 1]; fl_ms[i] = fl_ms[i + 1]; } fl_t0 = now; fl_seq0 = C->frame_seq; foto = 0; return; }
+    if (C->state != VP_ST_PLAYING) return;
+    if (step && !foto && C->frame_seq != fl_seq0) { foto = 1; CHECK(now - fl_t0 < 120, "del cambio %d a la primera imagen pasan %llu ms", step, (unsigned long long)(now - fl_t0)); CHECK(C->pos_ms >= antes - 60 && C->pos_ms < antes + 200, "tras el cambio %d esta en %u y se pidio %u", step, C->pos_ms, antes); }
+    if (step == 0 && C->pos_ms > 5000) { step = 1; fl_pide(1, 21030); }                      /* otro sitio: el flujo empieza en el segundo 20 */
+    else if (step == 1 && foto && C->pos_ms > 22000 && C->pos_ms < 23000) { step = 2; fl_pide(2, 1500); fl_pide(1, 25000); fl_pide(0, 2500); }      /* arrastrar: solo vale el ultimo */
+    else if (step == 2 && foto && C->pos_ms > 3300 && C->pos_ms < 4000) { step = 3; fl_pide(2, 6000); }      /* uno sin sonido, hasta el final */
+}
 static void kernel_tick(uint32_t ms)
 {
-    now += ms;
+    now += ms; if (!strcmp(guion, "flujos")) fl_tick();
     if (a_open) {                                                  /* suena lo que haya en la cola */
         uint64_t b = (uint64_t)a_rate * 4u * ms / 1000u; if (b > a_fifo) b = a_fifo;
         a_fifo -= b; a_played_bytes += b;
@@ -127,7 +147,7 @@ static void kernel_tick(uint32_t ms)
         CHECK(C->w >= 16 && C->w <= VP_MAX_W && C->h >= 16 && C->h <= VP_MAX_H, "fotograma de %ux%u", C->w, C->h);
     }
     /* --- guion */
-    if (!strcmp(guion, "vivo") && C->in_end >= fsize) C->feed_error = 1;      /* SOMA_1032_VIDEO: un flujo: no se sabe lo que ocupa y se acaba cuando se acaba */
+    if ((!strcmp(guion, "vivo") || (!strcmp(guion, "flujos") && !fl_en)) && C->in_end >= fsize) C->feed_error = 1;      /* SOMA_1032_VIDEO: un flujo: no se sabe lo que ocupa y se acaba cuando se acaba */
     if (!strcmp(guion, "vivo") && step == 0 && now > 3000) {                   /* empieza en pausa y en 4,3 s: tiene que ensenar esa imagen, solo esa, y no andar */
         CHECK(shown == 1 && C->state == VP_ST_PLAYING, "en pausa ha ensenado %d fotogramas (estado %u)", shown, C->state);
         CHECK(C->pos_ms >= 4280 && C->pos_ms <= 4360, "empieza en %u y no en 4300", C->pos_ms); C->paused = 0; step = 1;
@@ -152,7 +172,7 @@ static void kernel_tick(uint32_t ms)
 
 static uint64_t e_now(void) { return now; }
 static void e_sleep(uint32_t ms) { if (C->state == VP_ST_ENDED && step != 0 && step != 5 && strcmp(guion, "saltos") == 0) { } kernel_tick(ms ? ms : 1); if (now > 4000000u) { printf("  FALLO: la prueba no termina (estado %u, pos %u)\n", C->state, C->pos_ms); exit(1); }
-    if (C->mode != VP_MODE_FRAMES && (C->state == VP_ST_ENDED || C->state == VP_ST_ERROR) && (strcmp(guion, "saltos") || step >= 5 || C->state == VP_ST_ERROR)) C->quit = 1; }   /* SOMA_622: el modo fotogramas sale por su guion */
+    if (C->mode != VP_MODE_FRAMES && (C->state == VP_ST_ENDED || C->state == VP_ST_ERROR) && (strcmp(guion, "saltos") || step >= 5 || C->state == VP_ST_ERROR) && (strcmp(guion, "flujos") || (step == 3 && !fl_en && !fl_nc) || now > 60000)) C->quit = 1; }   /* SOMA_622: el modo fotogramas sale por su guion */
 static int e_aopen(uint32_t rate) { if (rate != 44100 && rate != 48000 && rate != 32000 && rate != 24000 && rate != 22050) return -22; a_open = 1; a_rate = rate; a_fifo = 0; a_played_bytes = 0; a_opens++; return 0; }
 static int64_t e_awrite(const void *p, uint32_t n) { (void)p; if (!a_open) return -9; n &= ~3u; uint64_t room = FIFO_CAP - a_fifo; if (n > room) n = (uint32_t)room; a_fifo += n; a_total_written += n; return n; }
 static int e_astatus(uint64_t *fr, uint64_t *us) { if (!a_open) return -9; *fr = FIFO_CAP - a_fifo; *us = a_played_bytes * 1000000u / ((uint64_t)a_rate * 4u); return 0; }
@@ -168,7 +188,13 @@ int main(int argc, char **argv)
     { const char *e = getenv("SOMA_VP_SIMD"); if (e) vp_simd_forzado = atoi(e); e = getenv("SOMA_VP_NUCLEOS"); if (e) vp_nucleos_video = atoi(e); con_huella = getenv("SOMA_VP_HUELLA") != 0; }   /* SOMA_863 */
     { const char *m = vp_vpx_mascara(); if (m) setenv("VPX_SIMD_CAPS_MASK", m, 1); }   /* SOMA_866_VP9_SIMD: la misma cota que en ring 3 */
     guion = argv[2]; int audio_mode = !strncmp(guion, "audio", 5);
-    if (argc > 3 && strcmp(guion, "fotogramas")) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
+    if (argc > 3 && !strcmp(guion, "flujos")) for (int i = 3; i < argc && fl_n < 3; ++i) {
+        if (i == 3) { fl_f[0].d = file; fl_f[0].n = fsize; fl_n = 1; }
+        FILE *g = fopen(argv[i], "rb"); if (!g) { printf("no se puede abrir %s\n", argv[i]); return 2; }
+        fseek(g, 0, SEEK_END); uint64_t n = (uint64_t)ftell(g); fseek(g, 0, SEEK_SET); uint8_t *d = (uint8_t *)malloc(n); if (fread(d, 1, n, g) != n) return 2;
+        fclose(g); fl_f[fl_n].d = d; fl_f[fl_n++].n = n;
+    }
+    else if (argc > 3 && strcmp(guion, "fotogramas")) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
     if (!strcmp(guion, "corte")) cut_at = fsize / 2;
     sh = (uint8_t *)calloc(1, VP_SH_BYTES); C = (struct vp_ctrl *)sh;
     pcm_out = (uint8_t *)malloc(64u << 20);
@@ -181,11 +207,12 @@ int main(int argc, char **argv)
     }
     C->magic = VP_MAGIC; C->version = VP_VERSION; C->file_size = fsize;
     if (!strcmp(guion, "vivo")) { C->file_size = VP_VIVO; C->paused = 1; C->cmd = VP_CMD_SEEK; C->cmd_arg = 4300; C->cmd_seq = 1; }      /* SOMA_1032_VIDEO */
+    if (!strcmp(guion, "flujos")) { C->file_size = VP_VIVO; C->cmd = VP_CMD_SEEK; C->cmd_arg = 4300; C->cmd_seq = 1; }      /* SOMA_1118 */
     struct vp_env env = { e_now, e_sleep, e_aopen, e_awrite, e_astatus, e_aclose };
     int r = vp_run(&env, sh);
     /* cuantos fotogramas y cuanto audio tiene el archivo, segun su indice */
     uint64_t mo = 0, ms = 0, at = 0; struct mp4_info in; memset(&in, 0, sizeof in);
-    for (int k = 0; k < 16 && strcmp(guion, "vivo"); ++k) { int q = mp4_find_moov(file + at, fsize - at, at, fsize, &mo, &ms); if (q == 1) { mp4_parse_moov(file + mo, ms, &in); break; } if (q < 0) break; at = mo; }
+    for (int k = 0; k < 16 && strcmp(guion, "vivo") && strcmp(guion, "flujos"); ++k) { int q = mp4_find_moov(file + at, fsize - at, at, fsize, &mo, &ms); if (q == 1) { mp4_parse_moov(file + mo, ms, &in); break; } if (q < 0) break; at = mo; }
     printf("[%s] estado %u, pos %u de %u ms, fotogramas %d de %u (tarde %u), errores %u, esperas %d, audio %llu bytes, t=%llu ms%s%s\n", guion, C->state, C->pos_ms, C->dur_ms, shown, in.v.nsamples,
            C->frames_late, C->errors, buffering_seen, (unsigned long long)a_total_written, (unsigned long long)now, C->err[0] ? " | " : "", C->err);
     CHECK(r == 0 || !strcmp(guion, "corte"), "vp_run devuelve %d", r);
@@ -226,6 +253,9 @@ int main(int argc, char **argv)
         CHECK(step == 1 && C->state == VP_ST_ENDED, "el flujo no termina (paso %d, estado %u)", step, C->state);
         CHECK(C->errors == 0 && C->frames_shown + C->frames_late >= 91 && C->frames_shown + C->frames_late <= 94 && C->frames_late < 4, "fotogramas %u + tarde %u, errores %u", C->frames_shown, C->frames_late, C->errors);
         CHECK(C->pos_ms >= 7700 && C->pos_ms <= 8200 && now > 3000 + 3400, "acaba en %u ms, a los %llu", C->pos_ms, (unsigned long long)now);
+    } else if (!strcmp(guion, "flujos")) {                         /* SOMA_1118_SALTOS */
+        CHECK(step == 3 && C->state == VP_ST_ENDED, "los cambios de flujo no acaban (paso %d, estado %u, pos %u)", step, C->state, C->pos_ms);
+        CHECK(C->errors == 0 && C->pos_ms >= 7700 && C->pos_ms <= 8200, "errores %u, acaba en %u", C->errors, C->pos_ms);
     } else if (!strcmp(guion, "corte")) {
         CHECK(C->state == VP_ST_ENDED || C->state == VP_ST_ERROR, "con la descarga cortada el estado es %u", C->state);
         CHECK(mo > cut_at || shown > 10, "con el indice al principio, antes del corte se vieron %d fotogramas", shown);
