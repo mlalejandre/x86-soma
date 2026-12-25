@@ -21,7 +21,9 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 
 #define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15"
-#define WP_MAX_HTML (3u << 20)
+#define WP_MAX_HTML (web_big_mem() ? (16u << 20) : (3u << 20))   /* SOMA_1117: eran 3 MB: de lo que pasara, la pagina se quedaba a medias */
+#define WP_MAX_ADJ (3u << 20)
+#define WP_MAX_FOTO (web_big_mem() ? (96u << 20) : (16u << 20))   /* SOMA_1117_FOTOS: eran 8 MB y 10 segundos en total: de una foto grande se veia solo la franja que habia llegado */
 #define WP_MAX_RES (2u << 20)
 /* SOMA_842_SCRIPTS_GRANDES: un script (y lo que pide fetch/XHR) puede ser mucho mayor que una hoja de estilo: el modulo base de YouTube
  * pasa de 2 MiB y llegaba cortado, con un SyntaxError "cadena sin cerrar" al final. */
@@ -35,6 +37,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #define WP_LOAD_BUDGET_MS 40000u
 #define WP_MAX_SVG 256                   /* SOMA_180: antes 96 y 48 KiB */
 #define WP_SVG_MAX_BYTES (256u * 1024u)
+int wi_grande(void) { return web_big_mem(); }                         /* SOMA_1117 */
 struct wp_svg { uint32_t hash; char *markup; uint32_t len; uint32_t color; };
 
 __attribute__((weak)) int wp_fs_read(const char *path, char **out, uint32_t *len) { (void)path; *out = 0; *len = 0; return -1; }
@@ -458,7 +461,7 @@ static int load_res_c(struct wpage *p, const char *url, const char *method, cons
     if (wu_startsi(url, "file:") || url[0] == '/') return load_file_url(url, rs);
     if (!wu_startsi(url, "http://") && !wu_startsi(url, "https://")) { wu_copy(rs->err, "protocolo no soportado", sizeof rs->err); return -11; }
     struct wn_req rq; memset(&rq, 0, sizeof rq);
-    rq.url = url; rq.method = method; rq.body = body; rq.body_len = blen; rq.ctype = ctype; rq.referer = p->url; rq.timeout_ms = tmo; rq.max_body = maxb; rq.want_binary = binary;
+    rq.url = url; rq.method = method; rq.body = body; rq.body_len = blen; rq.ctype = ctype; rq.referer = p->url; rq.timeout_ms = tmo; rq.sigue = 1; rq.max_body = maxb; rq.want_binary = binary;
     if (binary) rq.accept = img_accept347();
     char org[160]; org[0] = 0;                                                     /* SOMA_390_NAVEGADOR_ORIGEN */
     rq.top_level = (cached & WPF_NAV) != 0;
@@ -690,6 +693,7 @@ static void img_medida(const struct wp_img *e, int *pw, int *ph)
     /* PARCHE 086: los JPEG se reducen ya al decodificar hasta el tamano al que se muestran (o 1024x768 si aun no se sabe); si falta
      * memoria se liberan imagenes lejanas y se reintenta mas pequena, en vez de dar la imagen por danada */
     int mw = e->dw > 0 ? e->dw : 1024, mh = e->dh > 0 ? e->dh : 768;
+    if ((e->size_dep || e->dw <= 0 || e->dh <= 0) && e->sin_fijo) { mw = mh = 4096; }      /* SOMA_1117: se va a ver a su tamano: si se encoge aqui, sale borrosa */
     /* SOMA_342_NAVEGADOR_AGIL: con el ancho fijado por CSS y el alto automatico (las portadas: img{width:240px}) la caja es provisional
      * y se decodificaba a tamano completo: 990x556 para verla a 240. El ancho fijo es de verdad: el JPEG sale ya reducido en el
      * dominio DCT (1/2, 1/4, 1/8: mucho menos trabajo), nunca por debajo de lo que se ve. Lo mismo con solo el alto fijo. */
@@ -747,7 +751,9 @@ classic:
          * natural (e->w, e->h), asi que la pagina se ve igual. */
         int f = 1;
         if (e->dw > 0 && e->dh > 0 && !e->size_dep) { /* SOMA_180: una caja provisional (solo borde, sin tamano natural aun) no vale para reducir */ int fw = im.w / e->dw, fh = im.h / e->dh; f = fw < fh ? fw : fh; if (f < 1) f = 1; }
-        for (;;) { uint64_t pix = (uint64_t)((im.w + f - 1) / f) * (uint64_t)((im.h + f - 1) / f); if (pix <= WP_IMG_STORE_PIX || f >= 16) break; f++; }
+        /* SOMA_1117: el tope por imagen era siempre de 0,8 megapixeles, y una foto a lo ancho de la ventana salia borrosa. Ahora, una octava parte de lo que quede (hasta 16) */
+        uint32_t libre = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0, cabe = libre / 32u; if (cabe > 16u << 20) cabe = 16u << 20; if (cabe < WP_IMG_STORE_PIX) cabe = WP_IMG_STORE_PIX;
+        for (;;) { uint64_t pix = (uint64_t)((im.w + f - 1) / f) * (uint64_t)((im.h + f - 1) / f); if (pix <= cabe || f >= 16) break; f++; }
         uint32_t need = (uint32_t)((im.w + f - 1) / f) * (uint32_t)((im.h + f - 1) / f) * 4;
         uint32_t left = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0;
         if (need > left) { img_evict(p, need - left, e); left = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0; }
@@ -1173,12 +1179,27 @@ struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint
     int hilo, dr, mw, mh; struct wimg im; };   /* SOMA_1031_NUCLEOS: hilo: que ayudante la decodifica (+1); im y dr, lo que ha sacado */
 enum { DLK_IMG = 0, DLK_SCRIPT = 1, DLK_FONT = 2 };              /* SOMA_344_SCRIPTS: tambien scripts; SOMA_348: y fuentes web */
 static struct dlimg dl_jobs[WDL_RES];
+/* SOMA_1117_FOTOS: se corto a medias (la red, o el servidor): se pide desde donde iba, hasta tres veces. Si el servidor no sabe seguir y la manda entera, vale esa */
+static void foto_sigue(const struct wn_req *rq, struct wn_resp *rs, int rc)
+{
+    for (int v = 0; v < 3 && rc == 0 && rs->body && rs->status == 200 && (rs->corte == WN_CORTE_RED || rs->corte == WN_CORTE_TIEMPO) && rs->len >= 4096 && rs->len < rq->max_body; v++) {
+        struct wn_req q = *rq; struct wn_resp r; char cab[64] = "range: bytes="; int k = 13; k += wu_itoa((int)rs->len, cab + k); wu_copy(cab + k, "-\r\n", sizeof cab - (uint32_t)k);
+        memset(&r, 0, sizeof r); q.cab_pagina = cab; q.quiere_cab = 1; q.max_body = rq->max_body - rs->len;
+        if (wb_network_fetch(&q, &r) != 0 || !r.body || !r.len) { wn_free(&r); return; }
+        const char *cr = r.cab ? wu_findi(r.cab, "\ncontent-range:") : 0; if (cr) { cr += 15; while (*cr == ' ') cr++; if (wu_startsi(cr, "bytes ")) cr += 6; }
+        if (r.status == 206 && cr && (uint32_t)wu_atoi(cr) == rs->len) {
+            struct wb b = {0}; if (!wb_reserve(&b, rs->len + r.len + 1)) { wb_free(&b); wn_free(&r); return; }
+            wb_addn(&b, rs->body, rs->len); wb_addn(&b, r.body, r.len); kfree(rs->body); rs->body = b.p; rs->len = b.len; rs->corte = r.corte; wn_free(&r);
+        } else if (r.status == 200 && r.len > rs->len) { wn_free(rs); *rs = r; } else { wn_free(&r); return; }
+    }
+}
 static void dl_img_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 10000; rq.max_body = 8u << 20; rq.want_binary = 1; rq.accept = img_accept347(); rq.sec_dest = "image";
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 15000; rq.sigue = 1; rq.max_body = WP_MAX_FOTO; rq.want_binary = 1; rq.accept = img_accept347(); rq.sec_dest = "image";
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
+    foto_sigue(&rq, &j->rs, j->rc);
     if (j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300 && !j->rs.via_gateway && wu_startsi(j->url, "http://") &&
         img_needs_gateway((const uint8_t *)j->rs.body, j->rs.len)) {                    /* como la carga en sincrono: WebP/AVIF por la pasarela */
         struct wn_resp r2; struct wn_req g = rq; g.via_gateway = 1;
@@ -1193,7 +1214,7 @@ static void dl_font_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 15000; rq.max_body = WFF_MAX_IN; rq.want_binary = 1;
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 15000; rq.sigue = 1; rq.max_body = WFF_MAX_IN; rq.want_binary = 1;
     rq.accept = "font/woff2,font/woff,font/ttf,application/font-woff;q=0.9,*/*;q=0.5"; rq.sec_dest = "font";
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
@@ -1356,7 +1377,7 @@ static void dl_script_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.sec_dest = "script"; rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.sigue = 1; rq.sec_dest = "script"; rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -1580,7 +1601,7 @@ static void css_job_fn(void *arg)
 {
     struct cssjob *j = (struct cssjob *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_CSS; rq.sec_dest = "style"; rq.accept = "text/css,*/*;q=0.1";   /* como fetch_sheet */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.sigue = 1; rq.max_body = WP_MAX_CSS; rq.sec_dest = "style"; rq.accept = "text/css,*/*;q=0.1";   /* como fetch_sheet */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -3367,7 +3388,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
         }
     }
     if (rc == 0 && rs.adjunto && rs.body && rs.status >= 200 && rs.status < 300) {        /* SOMA_1012: es para guardar: la pagina se queda como estaba */
-        char *d = rs.corte || rs.len >= WP_MAX_HTML ? 0 : rs.body; if (d) rs.body = 0;
+        char *d = rs.corte || rs.len >= WP_MAX_ADJ ? 0 : rs.body; if (d) rs.body = 0;
         baja_pon(p, d, d ? rs.len : 0, final_url, rs.adj_nom, rs.ctype); wn_free(&rs); p->progress = 100; p->phase = WP_IDLE; return 0;
     }
     struct wb page = {0}; const char *html = 0; uint32_t hlen = 0; int seed_img = 0; int err = 0;
@@ -3392,8 +3413,9 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
             wb_add(&page, "</title></head><body style=\"margin:8px\"><pre style=\"white-space:pre-wrap;font-family:monospace;font-size:13px\">"); html_escape(&page, rs.body, rs.len > (1u << 20) ? (1u << 20) : rs.len); wb_add(&page, "</pre></body></html>");
             html = page.p; hlen = page.len;
         } else if (kind == K_IMAGE) {
+            if (rs.corte) seed_img = -1;                                  /* SOMA_1117: a medias no sirve: se pide como cualquier otra foto */
             wb_add(&page, "<!DOCTYPE html><html><head><title>"); html_escape(&page, final_url, wu_strlen(final_url)); wb_add(&page, "</title></head><body style=\"margin:0;background:#1c1c1c;text-align:center\"><img src=\""); html_escape(&page, final_url, wu_strlen(final_url)); wb_add(&page, "\" style=\"max-width:100%\"></body></html>");
-            html = page.p; hlen = page.len; seed_img = 1;
+            html = page.p; hlen = page.len; seed_img++;
         } else {
             page_error(&page, kind == K_SVG ? "Imagen SVG" : "Contenido no soportado", kind == K_SVG ? "Este navegador todavia no dibuja graficos SVG." : "El tipo de contenido no se puede mostrar en el navegador.", final_url, rs.ctype);
             html = page.p; hlen = page.len;
@@ -3406,7 +3428,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     uint64_t dbg_t1 = now_ms();
 #endif
     if (build_document(p, html, hlen, final_url) != 0) { wn_free(&rs); wb_free(&page); set_status(p, WPS_ERR, "Sin memoria"); p->phase = WP_IDLE; return -1; }
-    if (seed_img) img_seed(p, final_url, rs.body, rs.len);
+    if (seed_img > 0) img_seed(p, final_url, rs.body, rs.len);
     int http_status = rs.status;
     wn_free(&rs); wb_free(&page);
     wu_copy(p->url, final_url, sizeof p->url);

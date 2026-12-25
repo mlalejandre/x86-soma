@@ -12,6 +12,8 @@ extern int wi_oom_[1 + WH_N];             /* SOMA_1031_NUCLEOS: en el navegador,
 #else
 extern int wi_oom;   /* PARCHE 086: 1 si la ultima decodificacion se quedo sin memoria */
 #endif
+int wi_grande(void);                             /* SOMA_1117: hay memoria de sobra (el navegador); los programas que solo decodifican, no */
+#define WI_MAX_FUENTE (256u * 1024u * 1024u)   /* SOMA_1117_FOTOS: lo que puede medir el original si al decodificarlo se reduce (JPEG y PNG) */
 #define WI_MAX_PIXELS (24u * 1024u * 1024u)    /* SOMA_999: con 6 no se veian ni las fotos de 12 megapixeles; si no hay memoria, falla la reserva */
 int  wi_decode(const uint8_t *d, uint32_t n, struct wimg *o);   /* 0 = OK */
 void wi_free(struct wimg *o);

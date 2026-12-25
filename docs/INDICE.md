@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-902 documentos.
+903 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1117 | [SOMA_1117_FOTOS - las fotos grandes, enteras y nitidas](PARCHE_1117_FOTOS.md) |
 | 1116 | [SOMA_1116_ESPERAS - las pruebas, en menos tiempo y sin quitar ninguna](PARCHE_1116_ESPERAS.md) |
 | 1115 | [SOMA_1115_BANDA - conectarse al punto de acceso mas rapido, no al que mas se oye](PARCHE_1115_BANDA.md) |
 | 1114 | [SOMA_1114_SOMBRAS - sombras y velos mas baratos, con los mismos puntos](PARCHE_1114_SOMBRAS.md) |

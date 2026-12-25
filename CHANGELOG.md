@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1117_FOTOS -->
+### Las fotos grandes, enteras y nitidas (1117)
+
+- **Corregido**: de las fotos grandes o lentas se veia solo una franja. Tenian 10 segundos y 8 MB; ahora no se cortan mientras sigan llegando, y si la red falla a medias siguen desde donde iban.
+- Fotos de hasta 256 megapixeles, y las que ocupan el ancho de la ventana ya no salen borrosas.
+
 <!-- SOMA_1116_ESPERAS -->
 ### Las pruebas, en menos tiempo (1116)
 

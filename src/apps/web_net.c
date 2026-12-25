@@ -324,7 +324,7 @@ void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_C
  * wn_inactividad (streaming), el plazo cuenta desde lo ultimo que llego: mientras el modelo escribe, no se acaba. */
 /* SOMA_960_FETCH: con varias descargas a la vez (corrutinas) una variable global mezclaba el corte y el plazo de unas y otras: van en
  * wn_curso, que tambien lleva la lectura por trozos de una respuesta que se entrega segun llega. */
-struct wn_curso { int corte, inactividad; const struct wn_vivo *vivo; const volatile int *aborta; const char *url; int no_redir;
+struct wn_curso { int corte, inactividad; uint64_t tope; const struct wn_vivo *vivo; const volatile int *aborta; const char *url; int no_redir;
                   int empezado, entregado, trozos; uint32_t pos; int64_t resto; uint64_t t_cab; int h2;
                   void (*ojea)(void *ud, const char *t, uint32_t n, const char *url); void *ojea_ud; uint32_t oj_sig; };   /* SOMA_1030: oj_sig: con cuanto cuerpo toca volver a mirar */
 /* entrega lo nuevo del cuerpo (out[hl..]) a quien escucha, quitando el troceado */
@@ -470,7 +470,7 @@ conectada:;
         if (tls) { if (n == TLS_IO_EOF) n = TCP_EOF; else if (n == TLS_IO_ERR) n = TCP_ERR; }
         if (n > 0) {
             if (out->len + (uint32_t)n > max_total) { rc = 0; C->corte = WN_CORTE_TAMANO; break; }
-            if (C->inactividad) deadline = web_now_ms() + timeout_ms;    /* SOMA_598: llega algo: el plazo vuelve a empezar */
+            if (C->inactividad) { deadline = web_now_ms() + timeout_ms; if (C->tope && deadline > C->tope) deadline = C->tope; }    /* SOMA_598: llega algo: el plazo vuelve a empezar */
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 0);          /* SOMA_364_CHAT_VIVO */
             wb_addn(out, tmp, (uint32_t)n); if (out->err) { rc = -3; break; }
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 1);
@@ -831,7 +831,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     if (req.err) { wb_free(&req); return -3; }
     struct wb raw = {0}; int hl = -1;
     uint32_t tmo = rq->timeout_ms ? rq->timeout_ms : 15000, maxb = rq->max_body ? rq->max_body : (8u << 20);
-    struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect; C.ojea = rq->ojea; C.ojea_ud = rq->ojea_ud;   /* SOMA_598, SOMA_960, SOMA_1030 */
+    struct wn_curso C; memset(&C, 0, sizeof C); C.inactividad = rq->stream || rq->vivo || rq->sigue; if (rq->sigue) C.tope = web_now_ms() + WN_SIGUE_MAX; C.vivo = rq->vivo; C.aborta = rq->aborta; C.url = url; C.no_redir = rq->no_redirect; C.ojea = rq->ojea; C.ojea_ud = rq->ojea_ud;   /* SOMA_598, SOMA_960, SOMA_1030 */
     int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0, &C);
     H->corte = C.corte; H->entregado = C.entregado; H->t_cab = C.t_cab; H->h2 = C.h2;
     wb_free(&req);

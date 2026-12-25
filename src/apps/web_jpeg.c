@@ -1,17 +1,18 @@
 /* SOMA_PARCHE_NAVEGADOR: decodificador JPEG progresivo / base (enteros). Sobremuestreo por replicacion. */
 #include "web_jpeg.h"
 #include "web_util.h"
+__attribute__((weak)) int wi_grande(void) { return 0; }              /* SOMA_1117: quien solo decodifica no tiene el navegador detras */
 /* PARCHE 086: las reservas que fallan se anotan (el navegador distingue "sin memoria" de "imagen danada") */
 static void *wj_alloc(size_t n) { void *p = kmalloc(n); if (!p) wi_oom = 1; return p; }
 #define kmalloc(n) wj_alloc(n)
 
 struct jh { uint8_t bits[17]; uint8_t vals[256]; int16_t look[512]; int32_t maxcode[18]; int32_t valptr[17]; int32_t mincode[17]; int ok; };
-struct jc { int id, h, v, tq, bw, bh, w, hh; int16_t *coef; int dcpred; int td, ta; };
+struct jc { int id, h, v, tq, bw, bh, w, hh; int16_t *coef; uint8_t *pl; int pw; int dcpred; int td, ta; };
 struct jd {
     const uint8_t *d; uint32_t n, pos;
     int W, H, ncomp, prog, hmax, vmax, mcux, mcuy, ri, adobe;
     struct jc c[4]; uint16_t q[4][64]; struct jh dc[4], ac[4];
-    uint32_t bitbuf; int bitcnt, eof; int eobrun; int marker_hit;
+    int S; uint32_t bitbuf; int bitcnt, eof; int eobrun; int marker_hit;
 };
 static const uint8_t zz[64] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 };
 
@@ -106,6 +107,31 @@ static void decode_block(struct jd *J, struct jc *c, int16_t *blk, int Ss, int S
     }
 }
 
+static void idct(const int16_t *in, const uint16_t *q, uint8_t *out, int stride);
+static void idct_red(const int16_t *in, const uint16_t *q, uint8_t *out, int stride, int N);
+static inline int32_t DQ(int16_t c, uint16_t q);
+extern int wj_red_off;
+static inline int clamp255(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+static void bloque_sale(const int16_t *cf, const uint16_t *q, uint8_t *dst, int pw, int S)      /* de los coeficientes a los puntos, reducido S veces */
+{
+    int bs = 8 / S; uint8_t tmp[64];
+    if (S == 1) { idct(cf, q, dst, pw); return; }
+    if (S == 8) { dst[0] = (uint8_t)clamp255(((DQ(cf[0], q[0]) + 4) >> 3) + 128); return; }
+    if (!wj_red_off) { idct_red(cf, q, dst, pw, bs); return; }           /* SOMA_342_NAVEGADOR_AGIL */
+    idct(cf, q, tmp, 8);
+    for (int yy = 0; yy < bs; yy++) for (int xx = 0; xx < bs; xx++) {
+        int sum = 0; for (int a = 0; a < S; a++) for (int b = 0; b < S; b++) sum += tmp[(yy * S + a) * 8 + xx * S + b];
+        dst[(size_t)yy * pw + xx] = (uint8_t)((sum + S * S / 2) / (S * S));
+    }
+}
+/* SOMA_1117_FOTOS: en un JPEG normal (no progresivo) cada bloque llega entero: pasa a puntos en el momento y no se guarda. Antes se guardaban los de toda la foto: 144 MB
+ * en una de 48 megapixeles, y no entraba */
+static void bloque(struct jd *J, struct jc *c, int bx, int by, int Ss, int Se, int Ah, int Al)
+{
+    if (J->prog) { decode_block(J, c, c->coef + ((size_t)by * c->bw + bx) * 64, Ss, Se, Ah, Al); return; }
+    int16_t cf[64]; memset(cf, 0, sizeof cf); decode_block(J, c, cf, Ss, Se, Ah, Al);
+    int bs = 8 / J->S; bloque_sale(cf, J->q[c->tq], c->pl + (size_t)by * bs * c->pw + bx * bs, c->pw, J->S);
+}
 static int scan(struct jd *J, int *cs, int ncs, int Ss, int Se, int Ah, int Al)
 {
     J->bitbuf = 0; J->bitcnt = 0; J->marker_hit = 0; J->eobrun = 0;
@@ -124,14 +150,14 @@ static int scan(struct jd *J, int *cs, int ncs, int Ss, int Se, int Ah, int Al)
         }
         if (ncs == 1) {
             struct jc *c = &J->c[cs[0]]; int bx = m % mx, by = m / mx;
-            decode_block(J, c, c->coef + ((size_t)by * c->bw + bx) * 64, Ss, Se, Ah, Al);
+            bloque(J, c, bx, by, Ss, Se, Ah, Al);
         } else {
             int mxx = m % mx, myy = m / mx;
             for (int k = 0; k < ncs; k++) {
                 struct jc *c = &J->c[cs[k]];
                 for (int v = 0; v < c->v; v++) for (int h = 0; h < c->h; h++) {
                     int bx = mxx * c->h + h, by = myy * c->v + v;
-                    decode_block(J, c, c->coef + ((size_t)by * c->bw + bx) * 64, Ss, Se, Ah, Al);
+                    bloque(J, c, bx, by, Ss, Se, Ah, Al);
                 }
             }
         }
@@ -205,12 +231,11 @@ static void idct_red(const int16_t *in, const uint16_t *q, uint8_t *out, int str
 /* PARCHE 086: salida con reduccion en el dominio DCT (scale 1, 2, 4 u 8: la imagen sale ya pequena y gasta 1/scale^2 de memoria),
  * croma con interpolacion bilineal (antes se repetia el pixel: bordes de color en escalera) y JPEG de 4 componentes (CMYK / YCCK de Adobe). */
 int wj_decode_progressive(const uint8_t *d, uint32_t n, struct wimg *o) { return wj_decode(d, n, o, 1); }
-static inline int clamp255(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
 int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
 {
     if (scale != 2 && scale != 4 && scale != 8) scale = 1;
     struct jd *J = (struct jd *)kmalloc(sizeof(*J)); if (!J) return -1;
-    memset(J, 0, sizeof *J); J->d = d; J->n = n; J->pos = 2; J->adobe = -1;
+    memset(J, 0, sizeof *J); J->d = d; J->n = n; J->pos = 2; J->adobe = -1; J->S = scale;
     int rc = -1, got_sof = 0; uint8_t *planes[4] = { 0, 0, 0, 0 };
     while (J->pos + 4 <= n) {
         if (d[J->pos] != 0xFF) { J->pos++; continue; }
@@ -234,7 +259,7 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
         else if (m == 0xC0 || m == 0xC1 || m == 0xC2) {
             if (pl < 6 || p[0] != 8) goto out;
             J->prog = (m == 0xC2); J->H = (p[1] << 8) | p[2]; J->W = (p[3] << 8) | p[4]; J->ncomp = p[5];
-            if (J->W <= 0 || J->H <= 0 || (uint64_t)J->W * J->H > WI_MAX_PIXELS || (J->ncomp != 1 && J->ncomp != 3 && J->ncomp != 4) || pl < 6u + J->ncomp * 3u) goto out;
+            if (J->W <= 0 || J->H <= 0 || (uint64_t)J->W * J->H > WI_MAX_FUENTE || (uint64_t)((J->W + scale - 1) / scale) * ((J->H + scale - 1) / scale) > WI_MAX_PIXELS || got_sof || (J->ncomp != 1 && J->ncomp != 3 && J->ncomp != 4) || pl < 6u + J->ncomp * 3u) goto out;
             for (int i = 0; i < J->ncomp; i++) { struct jc *c = &J->c[i]; c->id = p[6 + i * 3]; c->h = p[7 + i * 3] >> 4; c->v = p[7 + i * 3] & 15; c->tq = p[8 + i * 3] & 3; if (c->h < 1 || c->h > 4 || c->v < 1 || c->v > 4) goto out; if (c->h > J->hmax) J->hmax = c->h; if (c->v > J->vmax) J->vmax = c->v; }
             J->mcux = (J->W + 8 * J->hmax - 1) / (8 * J->hmax); J->mcuy = (J->H + 8 * J->vmax - 1) / (8 * J->vmax);
             uint64_t tot = 0;
@@ -242,8 +267,9 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                 struct jc *c = &J->c[i]; c->bw = J->mcux * c->h; c->bh = J->mcuy * c->v; c->w = (J->W * c->h + J->hmax - 1) / J->hmax; c->hh = (J->H * c->v + J->vmax - 1) / J->vmax;
                 tot += (uint64_t)c->bw * c->bh * 64;
             }
-            if (tot > (80u << 20)) goto out;
-            for (int i = 0; i < J->ncomp; i++) { struct jc *c = &J->c[i]; c->coef = (int16_t *)kmalloc((size_t)c->bw * c->bh * 64 * 2); if (!c->coef) goto out; memset(c->coef, 0, (size_t)c->bw * c->bh * 64 * 2); }
+            for (int i = 0; i < J->ncomp && !J->prog; i++) { struct jc *c = &J->c[i]; int bs = 8 / scale; c->pw = c->bw * bs; size_t t = (size_t)c->pw * ((size_t)c->bh * bs); c->pl = (uint8_t *)kmalloc(t); if (!c->pl) goto out; memset(c->pl, 128, t); planes[i] = c->pl; }
+            if (J->prog && tot > (wi_grande() ? 400u << 20 : 80u << 20)) goto out;
+            for (int i = 0; i < J->ncomp && J->prog; i++) { struct jc *c = &J->c[i]; c->coef = (int16_t *)kmalloc((size_t)c->bw * c->bh * 64 * 2); if (!c->coef) goto out; memset(c->coef, 0, (size_t)c->bw * c->bh * 64 * 2); }
             got_sof = 1;
         } else if (m == 0xC3 || (m >= 0xC5 && m <= 0xCF && m != 0xC8 && m != 0xCC && m != 0xC4)) goto out;
         else if (m == 0xDA) {
@@ -269,21 +295,14 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
             cw_[i] = (c->w + S - 1) / S; ch_[i] = (c->hh + S - 1) / S; if (cw_[i] < 1) cw_[i] = 1; if (ch_[i] < 1) ch_[i] = 1;
             if (cw_[i] > pw) cw_[i] = pw;
             if (ch_[i] > ph) ch_[i] = ph;
+            if (!J->prog) continue;                                      /* ya esta */
             planes[i] = (uint8_t *)kmalloc((size_t)pw * ph); if (!planes[i]) goto out2;
-            uint8_t tmp[64];
             for (int by = 0; by < c->bh; by++) {
                 if ((by & 7) == 0) wu_tick();
                 for (int bx = 0; bx < c->bw; bx++) {
                     const int16_t *cf = c->coef + ((size_t)by * c->bw + bx) * 64;
                     uint8_t *dst = planes[i] + (size_t)by * bs * pw + bx * bs;
-                    if (S == 1) { idct(cf, J->q[c->tq], dst, pw); continue; }
-                    if (S == 8) { dst[0] = (uint8_t)clamp255(((DQ(cf[0], J->q[c->tq][0]) + 4) >> 3) + 128); continue; }
-                    if (!wj_red_off) { idct_red(cf, J->q[c->tq], dst, pw, bs); continue; }   /* SOMA_342_NAVEGADOR_AGIL */
-                    idct(cf, J->q[c->tq], tmp, 8);
-                    for (int yy = 0; yy < bs; yy++) for (int xx = 0; xx < bs; xx++) {
-                        int sum = 0; for (int a = 0; a < S; a++) for (int b = 0; b < S; b++) sum += tmp[(yy * S + a) * 8 + xx * S + b];
-                        dst[(size_t)yy * pw + xx] = (uint8_t)((sum + S * S / 2) / (S * S));
-                    }
+                    bloque_sale(cf, J->q[c->tq], dst, pw, S);
                 }
             }
             kfree(c->coef); c->coef = 0;

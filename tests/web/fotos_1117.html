@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>...</title>
+<!-- SOMA_1117_FOTOS: fotos grandes, lentas y cortadas a medias. La ultima franja de cada una es verde: si no esta, no ha llegado entera. (La abre un bloque de test_motor_web_959.py) -->
+<style>img{width:200px;height:100px}</style>
+<script>
+var L=[['lenta','w=3200&h=1000&ms=11500'],['corta','w=700&h=400&corta=1'],['cortas','w=700&h=400&corta=2'],['sinrango','w=700&h=400&corta=1&no=1'],['reducida','w=4400&h=2000']],n=0,r=[];
+function mira(i,k){var c=document.createElement('canvas');c.width=20;c.height=20;var x=c.getContext('2d');x.drawImage(i,0,0,20,20);var a=x.getImageData(10,19,1,1).data,b=x.getImageData(10,3,1,1).data;
+ r[k]=L[k][0]+' '+i.naturalWidth+'x'+i.naturalHeight+' '+(a[1]>200&&a[0]<60&&a[2]<60?'entera':'A MEDIAS '+a.join())+(b[0]>90&&b[0]<165?'':' MAL '+b.join());if(++n==L.length)document.title=r.join(' | ')}
+L.forEach(function(e,k){var i=new Image();i.onload=function(){mira(i,k)};i.onerror=function(){r[k]=e[0]+' ERROR';if(++n==L.length)document.title=r.join(' | ')};i.src='/foto1117?'+e[1];document.documentElement.appendChild(i)});
+</script>

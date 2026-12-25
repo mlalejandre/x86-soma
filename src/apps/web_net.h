@@ -30,6 +30,7 @@ struct wn_req {
     const char *body; uint32_t body_len; const char *ctype;
     const char *referer; const char *accept;
     uint32_t timeout_ms; uint32_t max_body; int no_redirect; int want_binary;
+    int sigue;                  /* SOMA_1117_FOTOS: mientras lleguen datos no se corta: timeout_ms cuenta desde lo ultimo recibido (y nunca mas de WN_SIGUE_MAX en total) */
     const volatile int *cancel; /* SOMA_151_ASYNC_IMAGES: NULL si no es cancelable */
     int via_gateway;                                      /* SOMA_PARCHE_028_UI: pedir tambien http:// a traves de la pasarela (conversion de imagenes) */
     /* SOMA_195 (cliente del LLM): cabeceras propias ("Nombre: valor\r\n...", p. ej. la clave de una API) y https SIEMPRE con el TLS propio
@@ -70,6 +71,7 @@ struct wn_resp {
     int adjunto; char adj_nom[160];   /* SOMA_1012: Content-Disposition: attachment, y con que nombre */
     int corte;                  /* SOMA_598_LLM_SIN_CORTES: WN_CORTE_* si la respuesta llego incompleta (0 = entera) */
 };
+#define WN_SIGUE_MAX 600000u
 enum { WN_CORTE_TIEMPO = 1, WN_CORTE_TAMANO = 2, WN_CORTE_RED = 3 };
 int64_t wn_http_fecha(const char *v, uint32_t n);                            /* SOMA_587: "Sun, 06 Nov 1994 08:49:37 GMT" -> segundos UTC */
 

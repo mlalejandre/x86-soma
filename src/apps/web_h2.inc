@@ -11,7 +11,7 @@
 struct hp_ent { char *n; uint32_t nl, vl; };                             /* nombre y valor seguidos, cada uno con su 0 */
 struct hp_tab { struct hp_ent e[256]; uint32_t ini, num, oct, max; };    /* cola circular; la primera es la mas nueva */
 struct h2pet { uint32_t id; struct wb *out; struct wn_curso *C; uint32_t tope; int hl, fin, err, repite, sin_cuerpo, visto; int64_t env; uint32_t deuda; uint64_t t; };   /* env: lo que nos dejan enviar; deuda: recibido sin acusar */
-struct h2con { int uso, muerta, adios, leyendo, escribe; uint8_t ip[4]; uint16_t port; char sni[96]; int h; struct tls13 *tls; struct tioctx ctx; uint64_t t; uint32_t gen;
+struct h2con { int uso, muerta, adios, leyendo, escribe; uint8_t ip[4]; uint16_t port; char sni[96]; int h; struct tls13 *tls; struct tioctx ctx; uint64_t t, t_llega; uint32_t gen;
     uint32_t sig, max_pet; int64_t env, env_ini; uint32_t max_trozo, deuda; struct h2pet *p[H2_PET]; int np;
     struct hp_tab ent, sal; struct wb buf, cab; uint32_t cab_id; uint8_t cab_fin, avisa; };        /* avisa: el servidor ha cambiado el tope de la tabla y hay que decirle cual se usa */
 static struct h2con s_h2[H2_CON];
@@ -169,7 +169,7 @@ static void h2_lee(struct h2con *c, uint32_t ms)
     if (c->leyendo || c->muerta) return;
     c->leyendo = 1; char *t = (char *)kmalloc(16384); int n = t ? tls13_recv(c->tls, t, 16384, ms) : TLS_IO_ERR;
     if (n > 0) {
-        wb_addn(&c->buf, t, (uint32_t)n); if (c->buf.err) c->muerta = 1;
+        c->t_llega = web_now_ms(); wb_addn(&c->buf, t, (uint32_t)n); if (c->buf.err) c->muerta = 1;
         uint32_t i = 0; const uint8_t *b = (const uint8_t *)c->buf.p;
         while (!c->muerta && c->buf.len - i >= 9) {
             uint32_t l = (uint32_t)b[i] << 16 | (uint32_t)b[i + 1] << 8 | b[i + 2]; if (l > H2_TROZO) { c->muerta = 1; break; }
@@ -266,6 +266,7 @@ static int h2_pide(struct h2con *c, const char *req, uint32_t rn, const char *bo
         if (c->muerta) { rc = -5; break; }
         if (C->aborta && *C->aborta) { rc = -13; break; }
         if (C->inactividad && P.visto && P.t + tmo > fin) fin = P.t + tmo;
+        if (C->tope) { if (c->t_llega + tmo > fin) fin = c->t_llega + tmo; if (fin > C->tope) fin = C->tope; }      /* SOMA_1117: la conexion trae otras cosas: su turno llegara */
         if (web_now_ms() > fin) { C->corte = WN_CORTE_TIEMPO; rc = out->len ? 0 : -4; if (!rc) h2_trama4(c, 3, P.id, 8); break; }
         if (en < bn && P.env > 0 && c->env > 0 && !c->escribe) {          /* el cuerpo, segun dejen */
             int64_t n = bn - en; if (n > P.env) n = P.env; if (n > c->env) n = c->env; if (n > c->max_trozo) n = c->max_trozo; if (n > 16384 - 9) n = 16384 - 9;

@@ -86,23 +86,25 @@ static uint32_t png_px(const struct pngi *I, const uint8_t *row, int x)
     }
 }
 
-static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o)
+/* SOMA_1117_FOTOS: red: sale reducida tantas veces (media de cuadros), sin tener nunca la entera en puntos. Entrelazada, no */
+static int png_decode_r(const uint8_t *d, uint32_t n, struct wimg *o, int red)
 {
-    struct pngi I; memset(&I, 0, sizeof I); struct wb idat = {0};
+    uint32_t *suma = 0; struct pngi I; memset(&I, 0, sizeof I); struct wb idat = {0};
     uint32_t pos = 8; int got_hdr = 0, rc = -1;
     while (pos + 12 <= n) {
         uint32_t len = be32(d + pos); const uint8_t *t = d + pos + 4, *c = d + pos + 8;
         if (len > n || pos + 12 + len > n) break;
         if (!memcmp(t, "IHDR", 4) && len >= 13) {
             I.w = (int)be32(c); I.h = (int)be32(c + 4); I.depth = c[8]; I.ctype = c[9]; I.interlace = c[12]; got_hdr = 1;
-            if (I.w <= 0 || I.h <= 0 || (uint64_t)I.w * (uint64_t)I.h > WI_MAX_PIXELS) goto out;
+            if (I.w <= 0 || I.h <= 0 || (uint64_t)I.w * (uint64_t)I.h > (red > 1 ? WI_MAX_FUENTE : WI_MAX_PIXELS)) goto out;
+            if (I.interlace) { red = 1; if ((uint64_t)I.w * (uint64_t)I.h > WI_MAX_PIXELS) goto out; }
         } else if (!memcmp(t, "PLTE", 4)) { I.npal = (int)(len / 3); if (I.npal > 256) I.npal = 256; for (int i = 0; i < I.npal; i++) I.pal[i] = 0xFF000000u | (c[i * 3] << 16) | (c[i * 3 + 1] << 8) | c[i * 3 + 2]; }
         else if (!memcmp(t, "tRNS", 4)) {
             I.has_trns = 1;
             if (I.ctype == 3) { for (uint32_t i = 0; i < len && i < 256; i++) I.trns_a[i] = c[i]; for (uint32_t i = len; i < 256; i++) I.trns_a[i] = 255; }
             else if (I.ctype == 0 && len >= 2) I.trns_g = (uint16_t)((c[0] << 8) | c[1]);
             else if (I.ctype == 2 && len >= 6) { I.trns_r = (uint16_t)((c[0] << 8) | c[1]); I.trns_gg = (uint16_t)((c[2] << 8) | c[3]); I.trns_b = (uint16_t)((c[4] << 8) | c[5]); }
-        } else if (!memcmp(t, "IDAT", 4)) { if (idat.len + len > (48u << 20)) goto out; wb_addn(&idat, (const char *)c, len); if (idat.err) goto out; }
+        } else if (!memcmp(t, "IDAT", 4)) { if (idat.len + len > (128u << 20)) goto out; wb_addn(&idat, (const char *)c, len); if (idat.err) goto out; }
         else if (!memcmp(t, "IEND", 4)) break;
         pos += 12 + len;
     }
@@ -110,11 +112,15 @@ static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o)
     int chans = I.ctype == 0 ? 1 : I.ctype == 2 ? 3 : I.ctype == 3 ? 1 : I.ctype == 4 ? 2 : 4;
     if (I.ctype != 0 && I.ctype != 2 && I.ctype != 3 && I.ctype != 4 && I.ctype != 6) goto out;
     if (I.depth != 1 && I.depth != 2 && I.depth != 4 && I.depth != 8 && I.depth != 16) goto out;
+    if ((I.depth < 8 && I.ctype != 0 && I.ctype != 3) || (I.depth == 16 && I.ctype == 3)) goto out;      /* SOMA_1117: no existen, y se leia fuera de la fila */
     int bits = chans * I.depth, bpp = (bits + 7) / 8;
     struct wb raw = {0};
-    if (wz_inflate((const uint8_t *)idat.p, idat.len, 1, &raw, 160u << 20) < 0 && raw.len == 0) { wb_free(&raw); goto out; }
-    o->px = (uint32_t *)kmalloc((size_t)I.w * I.h * 4); if (!o->px) { wb_free(&raw); goto out; }
-    memset(o->px, 0, (size_t)I.w * I.h * 4); o->w = I.w; o->h = I.h;
+    if (wz_inflate((const uint8_t *)idat.p, idat.len, 1, &raw, wi_grande() ? 800u << 20 : 160u << 20) < 0 && raw.len == 0) { if (raw.err) wi_oom = 1; wb_free(&raw); goto out; }
+    if (raw.err) { wi_oom = 1; wb_free(&raw); goto out; }              /* a medias por falta de memoria: que se intente mas pequena, no que salga una franja */
+    wb_free(&idat); memset(&idat, 0, sizeof idat);
+    int ow = (I.w + red - 1) / red, oh = (I.h + red - 1) / red; if (red > 1) { suma = (uint32_t *)wi_alloc((size_t)ow * 5 * 4); if (!suma) { wb_free(&raw); goto out; } }
+    o->px = (uint32_t *)wi_alloc((size_t)ow * oh * 4); if (!o->px) { wb_free(&raw); goto out; }
+    memset(o->px, 0, (size_t)ow * oh * 4); o->w = ow; o->h = oh; if (red > 1) { o->nw = I.w; o->nh = I.h; }
     uint8_t *data = (uint8_t *)raw.p; size_t off = 0;
     static const int sx[7] = { 0, 4, 0, 2, 0, 1, 0 }, sy[7] = { 0, 0, 4, 0, 2, 0, 1 }, dx[7] = { 8, 8, 4, 4, 2, 2, 1 }, dy[7] = { 8, 8, 8, 4, 4, 2, 2 };
     int passes = I.interlace ? 7 : 1; rc = 0;
@@ -127,6 +133,12 @@ static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o)
         for (int y = 0; y < ph; y++) {
             if ((y & 15) == 0) wu_tick();
             const uint8_t *row = data + off + (size_t)y * (stride + 1) + 1;
+            if (red > 1) {
+                if (y % red == 0) memset(suma, 0, (size_t)ow * 5 * 4);
+                for (int x = 0; x < pw; x++) { uint32_t v = png_px(&I, row, x), al = v >> 24, *q = suma + (size_t)(x / red) * 5; q[0] += al; q[1] += ((v >> 16) & 255) * al; q[2] += ((v >> 8) & 255) * al; q[3] += (v & 255) * al; q[4]++; }
+                if (y % red == red - 1 || y == ph - 1) for (int x = 0; x < ow; x++) { const uint32_t *q = suma + (size_t)x * 5; uint32_t al = q[0]; o->px[(size_t)(y / red) * ow + x] = al ? ((al + q[4] / 2) / q[4]) << 24 | ((q[1] + al / 2) / al) << 16 | ((q[2] + al / 2) / al) << 8 | (q[3] + al / 2) / al : 0; }
+                continue;
+            }
             int Y = I.interlace ? sy[p] + y * dy[p] : y;
             for (int x = 0; x < pw; x++) { int X = I.interlace ? sx[p] + x * dx[p] : x; o->px[(size_t)Y * I.w + X] = png_px(&I, row, x); }
         }
@@ -135,9 +147,10 @@ static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o)
     wb_free(&raw);
     if (rc < 0) { wi_free(o); }
 out:
-    wb_free(&idat);
+    wb_free(&idat); if (suma) kfree(suma);
     return rc;
 }
+static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o) { return png_decode_r(d, n, o, 1); }
 
 /* ------------------------------ GIF ------------------------------ */
 /* SOMA_180: fotogramas de una animacion ya compuestos. f = factor de reduccion (promedio de bloques) */
@@ -386,7 +399,7 @@ static int jpeg_to_img(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
     if (scale > 1) return wj_decode(d, n, o, scale);              /* PARCHE 086: reducida al decodificar */
     /* PARCHE 086: CMYK/YCCK y las fotos normales (hasta 2,5 Mpx) van por el decodificador propio: croma con interpolacion
      * (el del sistema repite pixeles: bordes en escalera). Las enormes, por el del sistema, que gasta menos memoria. */
-    if (jpeg_dims(d, n, &jw, &jh, &nc) && (nc == 4 || (uint64_t)jw * jh <= 2500000u)) {
+    if (jpeg_dims(d, n, &jw, &jh, &nc) && (nc == 4 || (uint64_t)jw * jh <= (wi_grande() ? WI_MAX_PIXELS : 2500000u))) {      /* SOMA_1117: ya no guarda los coeficientes */
         if (wj_decode(d, n, o, 1) == 0) return 0;
         if (wi_oom || nc == 4) return -1;
     }
@@ -407,8 +420,14 @@ int wi_decode_local(const uint8_t *d, uint32_t n, struct wimg *o) { return wi_de
 int wi_decode_fit_local(const uint8_t *d, uint32_t n, struct wimg *o, int maxw, int maxh)
 {
     int scale = 1, w, h;
+    if (n >= 26 && !memcmp(d, "\x89PNG\r\n\x1a\n", 8) && maxw > 0 && maxh > 0) {      /* SOMA_1117: un PNG enorme, reducido segun sale; los demas, enteros, como siempre */
+        w = (int)be32(d + 16); h = (int)be32(d + 20); int f = 1;
+        if (w > 0 && h > 0 && (uint64_t)w * (uint64_t)h > 8u << 20) while (f < 16 && (((w / (f + 1)) >= maxw && (h / (f + 1)) >= maxh) || (uint64_t)(w / f) * (uint64_t)(h / f) > 16u << 20)) f++;
+        if (f > 1) { wi_oom = 0; o->w = o->h = 0; o->px = 0; o->nw = o->nh = 0; o->frames = 0; o->delay = 0; int r = png_decode_r(d, n, o, f); return r != 0 && wi_oom ? -2 : r; }
+    }
     if (n >= 4 && d[0] == 0xFF && d[1] == 0xD8 && maxw > 0 && maxh > 0 && jpeg_dims(d, n, &w, &h, 0))
         while (scale < 8 && (w + scale * 2 - 1) / (scale * 2) >= maxw && (h + scale * 2 - 1) / (scale * 2) >= maxh) scale *= 2;
+    if (n >= 4 && d[0] == 0xFF && d[1] == 0xD8 && jpeg_dims(d, n, &w, &h, 0)) while (scale < 8 && (uint64_t)(w / scale) * (uint64_t)(h / scale) > 16u << 20) scale *= 2;      /* SOMA_1117 */
     wi_oom = 0;
     int r = wi_decode_s(d, n, o, scale);
     if (r != 0 && wi_oom) return -2;

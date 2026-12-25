@@ -20,7 +20,7 @@ static struct wpage *marco_raiz(struct wpage *p) { for (int g = 0; p->marco_de &
 #if defined(SOMA_DL)
 static void mtrae_fn(void *a)
 {
-    struct mtrae *t = (struct mtrae *)a; struct wn_req rq; memset(&rq, 0, sizeof rq); rq.url = t->url; rq.referer = t->ref; rq.timeout_ms = 20000; rq.max_body = WP_MAX_HTML; rq.quiere_cab = 1; rq.sec_dest = "iframe";
+    struct mtrae *t = (struct mtrae *)a; struct wn_req rq; memset(&rq, 0, sizeof rq); rq.url = t->url; rq.referer = t->ref; rq.timeout_ms = 20000; rq.sigue = 1; rq.max_body = WP_MAX_HTML; rq.quiere_cab = 1; rq.sec_dest = "iframe";
     t->rc = wb_network_fetch(&rq, &t->rs); t->hecho = 1;
 }
 #endif

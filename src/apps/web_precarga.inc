@@ -20,9 +20,9 @@ static void prec_job(void *arg)
 {
     struct prec *q = (struct prec *)arg; struct wn_req rq; memset(&rq, 0, sizeof rq);
     rq.url = q->url; rq.referer = q->ref;                               /* iguales que las de css_job_fn, dl_script_job y dl_font_job */
-    if (q->que == PD_HOJA) { rq.timeout_ms = 12000; rq.max_body = WP_MAX_CSS; rq.sec_dest = "style"; rq.accept = "text/css,*/*;q=0.1"; }
-    else if (q->que == PD_SCRIPT) { rq.timeout_ms = 12000; rq.max_body = WP_MAX_SCRIPT; rq.sec_dest = "script"; }
-    else { rq.timeout_ms = 15000; rq.max_body = WFF_MAX_IN; rq.want_binary = 1; rq.accept = "font/woff2,font/woff,font/ttf,application/font-woff;q=0.9,*/*;q=0.5"; rq.sec_dest = "font"; }
+    if (q->que == PD_HOJA) { rq.timeout_ms = 12000; rq.sigue = 1; rq.max_body = WP_MAX_CSS; rq.sec_dest = "style"; rq.accept = "text/css,*/*;q=0.1"; }
+    else if (q->que == PD_SCRIPT) { rq.timeout_ms = 12000; rq.sigue = 1; rq.max_body = WP_MAX_SCRIPT; rq.sec_dest = "script"; }
+    else { rq.timeout_ms = 15000; rq.sigue = 1; rq.max_body = WFF_MAX_IN; rq.want_binary = 1; rq.accept = "font/woff2,font/woff,font/ttf,application/font-woff;q=0.9,*/*;q=0.5"; rq.sec_dest = "font"; }
     q->rc = hc_red(&rq, &q->rs); q->t = now_ms(); q->hecha = 1;
     prec_lanza();
 }

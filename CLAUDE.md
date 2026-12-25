@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1116, 25-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1117, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1070,6 +1070,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1114** `sombra` guarda esquinas: si cambia la cuenta de `reb_punto`, lo que dependa de algo nuevo tiene que entrar en la clave (`somg_de`).  <!-- SOMA_1114_SOMBRAS -->
   **1115** el orden de los puntos de acceso lo decide solo `bss_vale` (`iwl.c`); los canales con radar, siempre los últimos mientras SOMA no atienda al aviso de cambio de canal.  <!-- SOMA_1115_BANDA -->
   **1116** en `tests/test_motor_web_959.py`, un bloque nuevo empieza por `if toca("NNNN"):`, no usa nada de otro bloque y no comparte archivos con nombre fijo: van a la vez.  <!-- SOMA_1116_ESPERAS -->
+  **1117** lo que pida la página por la red lleva `rq.sigue = 1` (el plazo cuenta desde lo último recibido). Una respuesta con `rs.corte` está a medias: ni a la caché ni a decodificar sin intentar seguirla.  <!-- SOMA_1117_FOTOS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

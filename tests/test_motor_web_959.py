@@ -127,13 +127,27 @@ class H(http.server.SimpleHTTPRequestHandler):
             if q.get("cors") == "*": cab["Access-Control-Allow-Origin"] = "*"
             if "et" in q and self.headers.get("If-None-Match") == et: n[1] += 1; return self._r(304, b"", **{c: v for c, v in cab.items() if c != "Content_Type"})
             n[0] += 1; return self._r(200, json.dumps({"n": n[0], "ac": self.headers.get("Accept"), "o": o, "relleno": "x" * int(q.get("l", 0))}).encode(), **cab)
+        if u.path == "/foto1117":                                # SOMA_1117_FOTOS: un PNG de puntos al azar (no se comprime) con lo de abajo en verde; ms: lo que tarda; corta: cuantas veces se corta a medias
+            w, h, ms, corta = (int(q.get(x, 0)) for x in ("w", "h", "ms", "corta")); k = (w, h)
+            if k not in FOTOS:
+                al = random.Random(1117).randbytes(w * 3 + 4096); f = b"".join(b"\0" + (b"\0\xff\0" * w if y > h * 0.85 else al[y % 4096:y % 4096 + w * 3]) for y in range(h)); z = zlib.compressobj(0); z = z.compress(f) + z.flush()
+                t = lambda n, c: len(c).to_bytes(4, "big") + n + c + zlib.crc32(n + c).to_bytes(4, "big"); FOTOS[k] = b"\x89PNG\r\n\x1a\n" + t(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"\x08\x02\0\0\0") + t(b"IDAT", z) + t(b"IEND", b"")
+            d = FOTOS[k]; ra = self.headers.get("Range"); de = int(ra[6:].split("-")[0]) if ra and "no" not in q else 0; PIDE.append((u.query, de)); n = len([1 for x in PIDE if x[0] == u.query])
+            self.send_response(206 if de else 200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(d) - de))
+            if de: self.send_header("Content-Range", "bytes %d-%d/%d" % (de, len(d) - 1, len(d)))
+            self.end_headers(); c = d[de:]; c = c[:len(c) * 2 // 5] if n <= corta else c
+            for i in range(0, len(c), 262144):
+                self.wfile.write(c[i:i + 262144])
+                if ms: time.sleep(ms / 1000 * 262144 / len(c))
+            if n <= corta: self.close_connection = True
+            return
         if u.path == "/guardaveces": return self._r(200, json.dumps(V_1111).encode(), Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/adjunto": return self._r(200, b"a;b\n1;2\n", Content_Type="text/csv", Content_Disposition=q["d"])   # SOMA_1012
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _todo
-VISTAS = []; CORTADAS = []; V_1030 = []; V_1111 = {}
+VISTAS = []; CORTADAS = []; V_1030 = []; V_1111 = {}; FOTOS = {}; PIDE = []
 # lo que hay que pedir antes de que llegue la segunda mitad, y lo que no se debe pedir nunca
 PAG_1030 = [b"""<!doctype html><html><head><title>uno</title><!-- <script src="/p1030/comentario.js"></script> --><meta charset=utf-8>
 <base href="/p1030/"><link rel="stylesheet" href="a.css"><link rel='alternate stylesheet' href='alterna.css'><LINK REL=preload AS=script HREF=pre.js>
@@ -311,6 +325,10 @@ if toca("1113"):                             # SOMA_1113_TROZOS: lo que se mueve
         r = subprocess.run([str(MOTOR), B + "trozos_1113.html#" + q, "-q", "-w", "1000", "-h", "600", "-t", "700"] + (["-y", "90", "-t", "500"] if "-" not in q else []), capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"ventana: entera (\d+) veces.*solo un trozo (\d+),.*miradas (\d+), mal (\d+)", r); a, i = (q.split("-") + ["-1"])[:2]
         di(v and v[4] == "0" and (int(v[2]) == 0 if q in ("fija", "cristal", "solo", "lejos") else int(v[3]) > 0 or int(i) in range(3, 10)) and (q != "lejos" or int(v[1]) < 9) and (int(i) not in (0, 1, 2, 4, 10, 11, 12, 13, 14, 15, 16, 17, 18) or int(v[1]) < 6), "a trozos: " + q, r[-500:])
+if toca("1117"):                             # SOMA_1117_FOTOS: las fotos grandes, enteras aunque tarden, y seguidas desde donde se cortaron
+    r = motor("fotos_1117.html", "-q", "-t", "40000", "-f", "document.title!='...'", "-e", "'<<'+document.title+'>>'"); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
+    for x in ("lenta 3200x1000 entera", "corta 700x400 entera", "cortas 700x400 entera", "sinrango 700x400 entera", "reducida 4400x2000 entera"): di(x in r, "foto " + x, str(r))
+    di([d > 0 for a, d in PIDE if a.endswith("corta=2")] == [False, True, True] and [d for a, d in PIDE if a.endswith("no=1")] == [0, 0], "se pide desde donde iba", str(PIDE))
 if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquinas guardadas, la sombra es la misma que calculandola (la segunda pasada, ya con ellas)
     for s in (7, 90, 4021):
         f = []
