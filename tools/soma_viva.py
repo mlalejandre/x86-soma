@@ -26,7 +26,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 D = Path(os.environ.get("SOMA_VIVA", "/tmp/soma_viva"))
 ES = {" ": "spc", ".": "dot", ",": "comma", "-": "slash", "\n": "ret", "/": "shift-7", ":": "shift-dot", ";": "shift-comma", "_": "shift-slash",
       "=": "shift-0", "(": "shift-8", ")": "shift-9", '"': "shift-2", "!": "shift-1", "?": "shift-minus", "'": "minus", "+": "bracket_right",
-      "*": "shift-bracket_right", "%": "shift-5", "&": "shift-6", "@": "alt_r-2", "#": "alt_r-3", "\t": "tab", "\u00f1": "semicolon", "\u00d1": "shift-semicolon", "\u00bf": "shift-equal", "\u00a1": "equal", "|": "alt_r-1", "$": "shift-4", "<": "less", ">": "shift-less"}
+      "*": "shift-bracket_right", "%": "shift-5", "&": "shift-6", "@": "alt_r-2", "#": "alt_r-3", "\t": "tab", "\u00f1": "semicolon", "\u00d1": "shift-semicolon", "\u00bf": "shift-equal", "\u00a1": "equal", "|": "alt_r-1", "$": "shift-4", "<": "less", ">": "shift-less",
+      "[": "alt_r-bracket_left", "]": "alt_r-bracket_right", "{": "alt_r-apostrophe", "}": "alt_r-backslash", "\\": "alt_r-grave_accent"}      # SOMA_1099: para escribir codigo (con "teclado es")
 TILDE = dict(zip("\u00e1\u00e9\u00ed\u00f3\u00fa\u00c1\u00c9\u00cd\u00d3\u00da", "aeiouAEIOU"))      # con la tecla de la tilde delante
 APPS = """textos hoja presentaciones notas paint archivos imagenes musica montaje calculadora agenda contactos noticias correo navegador terminal
 discos red ssh consolas monitor ajustes memoria agentes partituras modelado compresor descargas captura grabadora camara programador pdf wikipedia

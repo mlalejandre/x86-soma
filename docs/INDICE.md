@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-884 documentos.
+885 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1099 | [SOMA_1099_REALES - el navegador autonomo, en webs de verdad](PARCHE_1099_REALES.md) |
 | 1098 | [SOMA_1098_ENCAJE - lo que se veia mal en webs de verdad](PARCHE_1098_ENCAJE.md) |
 | 1097 | [SOMA_1097_SEGURO - repaso de seguridad del navegador autonomo](PARCHE_1097_SEGURO.md) |
 | 1096 | [SOMA_1096_CONTROLES - deslizadores, contadores y desplegables hechos a mano](PARCHE_1096_CONTROLES.md) |

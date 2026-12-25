@@ -58,6 +58,8 @@ uint32_t na_peticion(char *o, uint32_t cap, const char *encargo, int modo, const
                      const char *texto, const char *historia, int paso, int pasos_max, const char *aviso, const char *pestanas, const char *apuntes, const char *hoy);   /* SOMA_1090_NAVEGA: lo que ha ido apuntando; la fecha de hoy */
 uint32_t na_huella(const struct na_vista *v, const char *url, const char *texto);   /* SOMA_1090_NAVEGA: cambia si cambia algo de lo que se ve */
 int  na_fecha(const char *t, const char *formato, char *o, uint32_t cap);   /* "10/2/2027", "10 de febrero de 2027" o "2027-02-10" -> lo que pide #date, #time... */
+int  na_quedo(const struct na_vista *v, const char *texto, const char *pagina);     /* SOMA_1099_REALES: 1 = lo escrito se ve en algun campo o en la pagina */
+int  na_cargando(const char *texto);                      /* SOMA_1099_REALES: 1 = dice que aun esta buscando o cargando */
 int  na_muro(const struct na_vista *v, const char *titulo, const char *texto);   /* SOMA_1092_FIRME: 1 = pide demostrar que hay una persona, 2 = no deja pasar */
 #define NA_VUELTAS 32
 struct na_vueltas { uint32_t h[NA_VUELTAS]; int i; };                /* las ultimas acciones, con lo que se veia */

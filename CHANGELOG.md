@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1099_REALES -->
+### El navegador autónomo, en webs de verdad (1099)
+
+- **Encargos completos en webs reales**: trenes con precios en renfe.com, el tiempo en aemet.es, hoteles en booking.com, y búsquedas en casadellibro.com, idealo.es, filmaffinity.com, youtube.com e instant-gaming.com.
+- **Lo que ve el modelo**: días con su fecha y su precio, enlaces con ranuras, dibujos con su `alt`, lo que tapa la página primero y mucho menos ruido.
+- **Media web se le escapaba**: con la lista de letras de Bootstrap, los textos cortos pasaban por iconos.
+- **Lo que hace**: comprueba lo que ha escrito, espera a que la página acabe, sabe si aún está buscando, y la petición al modelo es siempre UTF-8 válido.
+
 <!-- SOMA_1098_ENCAJE -->
 ### Lo que se veía mal en webs de verdad (1098)
 

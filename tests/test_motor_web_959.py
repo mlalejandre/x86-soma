@@ -223,16 +223,16 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     di(L and L[0][:5] == ["P", "0", "0", "1280", "800"], "la cabecera con la vista", r)
     di([l[0] for l in L[1:] if l[0] != "x"] == list("aabbobtcetetkrsmekbbbamb"), "los tipos, en el orden de la pagina", r)
     for no in ("sin destino", "Tapado", "no se ve", "tampoco", "Muy abajo", "No se ve"): di(no not in E, "no sale lo que no recibiria un clic: " + no, r)
-    di("secreto-1023" not in r and int(E["pw"][1]) & 512, "la contrasena no sale; solo que hay algo escrito", r)
+    di("secreto-1023" not in r and int(E["(pw)"][1]) & 512, "la contrasena no sale; solo que hay algo escrito", r)
     m = {k: int(E[k][1]) for k in E}
     di(m["Usuario"] & 4 and m["Entrar"] & 4 and not m["Buscar"] & 28, "el formulario con contrasena queda marcado, el buscador no", str(m))
-    di(m["numero"] & 8 and m["Pagar ahora"] & 8 and m["Acepto"] & 1, "el de pago y la casilla marcada", str(m))
+    di(m["(numero)"] & 8 and m["Pagar ahora"] & 8 and m["Acepto"] & 1, "el de pago y la casilla marcada", str(m))
     di(m["Bajar el manual"] & 32 and m["Quieto"] & 2 and m["Dentro del marco"] & 128, "descarga, desactivado y dentro de un marco", str(m))
     di("Quiero el bolet\u00edn" in E, "una casilla se llama como su <label for>", r)
     di(m["Aceptar y seguir"] & 2048 and not m["Aceptar el contrato"] & 2048 and not m["Pulsar"] & 2048, "el boton de un aviso de cookies, y solo ese", str(m))
     di(m["Usuario"] >> 12 == m["Entrar"] >> 12 == 1 and m["Buscar productos"] >> 12 == m["Buscar"] >> 12 == 2 and m["Pagar ahora"] >> 12 == 3 and m["Pulsar"] >> 12 == 0, "de que formulario es cada cosa", str(m))
     di("En su ranura" in E, "un boton dentro de un componente se llama como lo que le ponen", r)
-    di(E["pais"][7] == "Francia" and E["pais"][9] == "Espa\u00f1a|Francia|Italia" and E["Usuario"][7] == "ana" and E["Primer enlace"][8] == "/uno", "valores, opciones y destinos", r)
+    di(E["(pais)"][7] == "Francia" and E["(pais)"][9] == "Espa\u00f1a|Francia|Italia" and E["Usuario"][7] == "ana" and E["Primer enlace"][8] == "/uno", "valores, opciones y destinos", r)
     pide = ["Primer enlace", "Pulsar", "Tarjeta con algo dentro", "Con rol", "Buscar", "Acepto", "Dibujada", "Pagar ahora", "Ayuda", "Dentro del marco"]
     v = motor("1023_elementos.html", "-q", "-t", "300", *sum([["-c", "%s %s" % (E[k][2], E[k][3])] for k in pide], []), "-e", "VISTOS.join()+'|'+document.getElementById('fa').checked").strip().splitlines()[-1]
     di(v == "e1,b1,p1d,rol,busb,ac,lfa,fa,paga,ayuda,dentro|true", "un clic en el punto de cada cosa lo recibe ella", v)
@@ -247,8 +247,29 @@ if not arg or arg[0] in "1098":                             # SOMA_1098_ENCAJE: 
     di("0,0,,b1" in r, "un absoluto dentro de un enlace en linea se mide con el enlace", r)
     x = motor("encaje_1098.html", "-q", "-t", "200", "-e", "(function(){var b=h.shadowRoot.getElementById('l2').getBoundingClientRect();return 'PTO '+Math.round(b.x+b.width/2)+' '+Math.round(b.y+b.height/2+scrollY)})()"); x = re.search(r"PTO (\d+ \d+)", x)
     r = motor("encaje_1098.html", "-q", "-t", "200", "-c", x.group(1) if x else "0 0", "-e", "'R2 '+h.shadowRoot.getElementById('r2').checked"); di("R2 true" in r, "pulsar un <label for> dentro de un arbol sombra", r + str(x))
+    J = "'abcdefghijklmnopqrstuvwxyz'.split('').map(function(x){var e=document.getElementById(x),p=e.parentNode.getBoundingClientRect();e=e.getBoundingClientRect();return x+':'+[e.x-p.x,e.y-p.y,e.width,e.height].map(Math.round).join()}).filter(function(x){return !/^[ux]/.test(x)}).join(' ')"
+    r = motor("pistas_1098.html", "-q", "-w", "1280", "-h", "800", "-t", "100", "-e", J)
+    di("a:0,0,358,44 b:0,6,64,10 c:105,6,205,32 d:318,6,40,10 e:3,44,355,32 f:4,0,90,10 g:102,0,205,32 h:315,0,20,10 i:0,0,120,162 j:6,46,108,30 k:6,116,108,20 l:6,46,108,70 m:6,116,108,40 n:6,48,108,7 o:6,118,108,7 p:0,23,89,12 q:70,6,70,9 r:0,0,193,20 s:207,0,193,20 t:7,0,9,100 v:7,0,9,18 w:16,2,9,18 y:0,0,300,9 z:0,0,886,9" in r, "subgrid, cajas anonimas con max-width en %, columnas, vertical-align y tablas con %", r)
+    r = motor("altos_1098.html", "-q", "-w", "1280", "-h", "800", "-t", "100", "-e", "'cdefgijklmnopq'.split('').map(function(x){var e=document.getElementById(x),p=e.parentNode.getBoundingClientRect();e=e.getBoundingClientRect();return x+':'+[e.y-p.y,e.height].map(Math.round).join()}).join(' ')+' r:'+r.offsetHeight")
+    di("c:24,452 d:24,452 e:0,252 f:0,250 g:0,460 i:0,202 j:0,252 k:0,552 l:0,150 m:0,150 n:10,150 o:10,150 p:0,120 q:120,30 r:18" in r, "topes de alto en % y un titulo con balance que cabe en un renglon", r)
+    r = motor("varios_1098.html", "-q", "-w", "1280", "-h", "800", "-t", "400", "-e", "'abcdefghijklmnopqr'.split('').map(function(x){var e=document.getElementById(x),p=e.parentNode.getBoundingClientRect();e=e.getBoundingClientRect();return x+':'+(x>'e'&&x<'i'?[e.width]:x=='k'?[e.y-p.y]:[e.x-p.x,e.width,e.height]).map(Math.round).join()}).join(' ')")
+    di("a:0,150,60 b:0,75,30 c:0,150,60 d:0,100,40 e:0,20,20 f:150 g:116 h:230 i:0,30,20 j:0,23,36 k:9 l:0,400,24 m:0,195,24 n:0,20,30 o:0,100,25 p:0,30,5 q:0,9,5 r:7,1266,5" in r, "imagenes con tope en %, iconos de 1em, columnas, float en un flex, unset, inherit y valores que no valen", r)
+    r = motor("encaje_1098.html", "-q", "-t", "50", "-e", (R / "tests/web/intl_1098.js").read_text(encoding="utf-8"))
+    di('i12g.i345d,f50l~c\u20ac|12,00 euros|\u20ac1,234.50|12,3~%|12~mil|12 km|5,00-8,00~\u20ac|12.345.678.901.234.567.890|viernes, 12 de febrero de 2027, 9:05|12 feb|12 February 2027|12\u201314 feb|5|12/2/2027, 9:05:03|9:05 AM|910a\xe1Bn\xf1z|Malaga Nono|1|Portugal|a, b e i' in r, "Intl: partes, moneda, rangos, fechas largas, orden con acentos y normalize", r)
+    r = motor("plantillas_1098.html", "-q", "-t", "100", "-e", "document.title"); di("todo bien 11" in r, "lo de dentro de un <template> sale en innerHTML y se copia con el", r)
+    r = motor("dibujo_abierto_1098.html", "-q", "-t", "50", "-e", "document.title"); di("abody bbody cforeignObject ddesc etitle fsvg gsvg hsvg ia jbody kbody mbody nmi omath pbody" in r, "un <svg> o un <math> sin cerrar se cierra con el primer <div>", r)
+    r = motor("dibujo_abierto_1098.html", "-q", "-t", "50", "-e", "(function(){var r=[];['MutationObserver','IntersectionObserver','ResizeObserver','Headers'].forEach(function(n){var k=0;for(var p in new window[n](function(){}))k+=p=='observe'||p=='append';r.push(k)});return 'VE'+r.join('')})()"); di("VE1111" in r, "los metodos de las interfaces se ven con for in: asi las copia Zone.js", r)
+    r = motor("zona_1098.html", "-q", "-t", "800", "-e", "Object.keys(C).sort().map(function(k){return k+C[k]}).join()"); di("atr1,div1,doc2,fr1,img1,scr1,xhr1" in r, "un onload redefinido por la pagina (Zone.js) avisa una vez, no dos", r)
     t = tempfile.mktemp(suffix=".ppm"); motor("esquina_1098.html", "-q", "-w", "400", "-h", "200", "-t", "100", "-o", t); b = Path(t).read_bytes()[-400 * 200 * 3:]; os.unlink(t)
     di(min(b[(20 * 400 + 390) * 3:(21 * 400) * 3]) > 240, "una esquina redonda que se sale por la derecha no es negra", str(list(b[(20 * 400 + 390) * 3:(21 * 400) * 3])))
+if not arg or arg[0] in "1099":                             # SOMA_1099_REALES: lo que ve el modelo en webs de verdad: AEMET, Renfe, Google Vuelos, Booking
+    r = motor("reales_1099.html", "-q", "-w", "700", "-h", "600", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; N = [(l[0], l[6]) for l in F if len(l) == 11]
+    di(N == [("b", "Aceptar cookies"), ("b", "2/1/2027, 64 d\u00f3lares"), ("b", "3/1/2027, 91 d\u00f3lares"), ("a", "Aviso legal"), ("b", "Buscar billetes"), ("r", "Solo ida"), ("b", "Filtrar"), ("b", "close")], "el boton que flota, los dias con su nombre entero, ranuras, lo apagado y sin puntitos", str(N))
+    r = motor("fichas_1099.html", "-q", "-w", "700", "-h", "600", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; N = [(l[0], l[6]) for l in F if len(l) == 11]
+    di(N == [("o", "Consola negra desde 439 euros"), ("b", "Guardar en favoritos"), ("b", "Ver oferta"), ("k", "Nintendo 325"), ("b", "Rechazar"), ("b", "Aceptar"), ("a", "Tortilla de patatas"), ("b", "Enviar todo"), ("t", "Buscar juegos"), ("a", "Final Fantasia -19%"), ("a", "Resultado uno")] and "\t0\t0\t0\t0\t700\t" in r, "la ficha se llama como lo que es, no como su boton; una casilla escondida no es un menu; un campo debajo de su lupa; lo que una caja recorta no ensancha la pagina", r)
+    def ve(h): return subprocess.run([str(MOTOR), B + "reales_1099.html" + h, "-q", "-w", "700", "-h", "600", "-t", "300", "-G", "x"], input="ACCION: FIN ya\n.\n", capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="autonomo")).stdout
+    r = ve(""); di("Cielo despejado 15" in r and "arrow_back" not in r and "40,40 \u20ac" in r and "FUERA" not in r and "uno ROTULO\ndos" in r and "tapa la pagina" not in r, "el alt de los dibujos, sin letras de iconos, el precio en un renglon y cada rotulo en su fila", r)
+    r = ve("#tapa"); di(r.index("AVISO GRANDE") < r.index("(Lo de arriba tapa la pagina") < r.index("Cielo despejado") and "Buscar billetes\" [desactivado]" not in r and "Entendido" in r, "lo que tapa la pagina, lo primero", r)
 if not arg or arg[0] in "1094":                             # SOMA_1094_ENCARGOS: encargos enteros, con un guion en lugar del modelo (tools/banco_web/encargo.py)
     sys.path.insert(0, str(R / "tools/banco_web")); import encargo
     def enc(web, que, g): return encargo.corre(B + "encargos/" + web, que, g.split("\n"), MOTOR)
@@ -292,7 +313,7 @@ if not arg or arg[0] in "1091":                             # SOMA_1091_MENUS: m
     di('enlace "Zapatos"' in t[2] and "SITIO zapatos" in t[3] and 'boton "Seis"' in t[5], "abrir el menu, pulsar dentro y ver el final de la fila", r[-2500:])
 if not arg or arg[0] in "1090":                             # SOMA_1090_NAVEGA: lo que ve el modelo de una web de viajes y de una tienda
     r = motor("navega_1090.html", "-q", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; E = {}; [E.setdefault(l[6], []).append(l) for l in F if len(l) == 11]
-    di("Origen" in E and not int(E["Origen"][0][1]) & 8 and int(E["cardNumber"][0][1]) & 8, "origin-card-input no es una tarjeta de pago; cardNumber si", r)
+    di("Origen" in E and not int(E["Origen"][0][1]) & 8 and int(E["(cardNumber)"][0][1]) & 8, "origin-card-input no es una tarjeta de pago; cardNumber si", r)
     di(E["Entrada"][0][9] == "#date" and E["Tope"][0][9] == "#range 0 300 1" and E["Tope"][0][7] == "90" and "(lupa)" in E, "como se rellena una fecha y un deslizador; un dibujo se llama como su id", r)
     di([l[10] for l in E["10"]] == ["enero 2027", "febrero 2027"] and int(E["10"][1][1]) & 1, "los dias del calendario, con su mes y el elegido marcado", r)
     di([l[10] for l in E["Comprar"]] == ["Elden Ring 20,90 \u20ac", "Zelda 37,91 \u20ac"], "de que producto es cada boton, sin el precio tachado", r)
