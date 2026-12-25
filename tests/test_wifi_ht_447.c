@@ -55,6 +55,12 @@ static void t_negocia(void)
     CK(wifi_ht_negotiate(&ap, 36, 1, 2, 1, &l) == 1, "se asocia con HT");
     CK(l.vht && l.width == WHT_W80 && l.center == 42 && l.ctrl_pos == 1, "canal 36 en 80 MHz con centro 42: primario 2 por debajo (%u %u %u)", l.width, l.center, l.ctrl_pos);
     CK(l.nss == 2 && (l.sta_flags & (3u << 28)) == (1u << 28), "MIMO de 2 flujos");
+    {   /* SOMA_1115_BANDA: lo esperable crece con la senal, y nunca pasa de lo que se negocia */
+        uint32_t v = 0; int crece = 1; for (int s = -100; s <= -20; s++) { uint32_t q = wifi_ap_mbps(&ap, 36, s, 2, 1); if (q < v) crece = 0; v = q; }
+        CK(crece && v == 780 && !wifi_ap_mbps(&ap, 36, -95, 2, 1), "80 MHz y 2 flujos: hasta 780 Mbit/s (%u)", v);
+        CK(wifi_ap_mbps(&ap, 36, -40, 1, 1) == 390 && wifi_ap_mbps(&ap, 36, -40, 2, 0) == 27 && wifi_ap_mbps(&ap, 6, -40, 2, 1) == 65, "un flujo %u, sin HT %u, en 2,4 GHz %u", wifi_ap_mbps(&ap, 36, -40, 1, 1), wifi_ap_mbps(&ap, 36, -40, 2, 0), wifi_ap_mbps(&ap, 6, -40, 2, 1));
+        CK(wifi_ap_mbps(&ap, 36, -70, 2, 1) > wifi_ap_mbps(&ap, 6, -50, 2, 1) && wifi_ap_mbps(&ap, 36, -76, 2, 1) < wifi_ap_mbps(&ap, 6, -60, 2, 1), "a -70 gana 5 GHz; a -76, 2,4");
+    }
     CK(((l.sta_flags >> 26) & 3) == 2 && ((l.sta_flags >> 19) & 7) == 7 && ((l.sta_flags >> 23) & 7) == 5, "ADD_STA: 80 MHz, A-MPDU 2^(13+7), densidad 5 (%08X)", l.sta_flags);
     CK(l.qos_flags == 3 && l.prot_flags == 0, "MAC: EDCA y TGN, sin proteccion");
     CK(l.ac_aifsn[0] == 7 && l.ac_aifsn[1] == 3 && l.ac_cwmin[1] == 15 && l.ac_cwmax[1] == 1023, "EDCA: BK y BE del AP en su sitio");

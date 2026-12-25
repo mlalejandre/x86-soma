@@ -43,6 +43,9 @@ struct wifi_ht_link {
 };
 /* allow = 0 (o el AP sin HT): asociacion 11a/g como siempre. rx_chains: antenas de recepcion (1-2). Devuelve link->ht. */
 int wifi_ht_negotiate(const struct wifi_ap_ht *ap, uint8_t chan, int band5, int rx_chains, int allow, struct wifi_ht_link *l);
+/* SOMA_1115_BANDA: lo que se puede esperar de ese AP con esa senal, en Mbit/s en el aire: el ancho y los flujos que se negociarian y la modulacion que aguanta la senal
+ * (sensibilidad minima de IEEE 802.11-2020, tabla 21-25). En 2,4 GHz, la mitad: son tres canales para todo el vecindario. 0 = no llega. */
+uint32_t wifi_ap_mbps(const struct wifi_ap_ht *ap, uint8_t chan, int rssi, int rx_chains, int allow);
 /* HT capabilities, VHT capabilities y WMM para la peticion de asociacion (como mucho WIFI_HT_IES_MAX bytes) */
 #define WIFI_HT_IES_MAX 64
 uint32_t wifi_ht_assoc_ies(const struct wifi_ht_link *l, int band5, int rx_chains, uint8_t *out);

@@ -1162,7 +1162,7 @@ static void diag_toma(struct wpage *p)                             /* hilo traba
             const char *const T[4] = { "; al recibir: desordenados ", ", repetidos ", "\nServidor de nombres: ", " respuestas, media " }; uint32_t w[4]; w[0] = o - oa; w[1] = d - da; oa = o; da = d; dns_tardanza(&w[2], &m, &pe); w[3] = m;
             for (int i = 0; i < 4; i++) { n += wu_copy(s_dg_t + n, T[i], 60); wu_itoa((int)w[i], num); n += wu_copy(s_dg_t + n, num, 16); }
             n += wu_copy(s_dg_t + n, " ms, la peor ", 20); wu_itoa((int)pe, num); n += wu_copy(s_dg_t + n, num, 16); n += wu_copy(s_dg_t + n, " ms\n", 8);
-            n += iwl_medida_texto(s_dg_t + n, 800);
+            n += iwl_medida_texto(s_dg_t + n, 1300);
         }
         n += smp_np_texto(s_dg_t + n, 600);
     }

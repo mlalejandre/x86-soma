@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1115_BANDA -->
+### La WiFi se conecta al punto mas rapido (1115)
+
+- Si la red tiene 2,4 y 5 GHz con el mismo nombre, SOMA se conecta al que promete mas velocidad, no al que mas se oye. Si falla, prueba el otro y no insiste durante diez minutos.
+- `wifi banda auto|2|5|senal` para elegirlo a mano, y `navegador diagnostico` dice los demas puntos de la red.
+
 <!-- SOMA_1114_SOMBRAS -->
 ### Sombras y velos mas baratos (1114)
 

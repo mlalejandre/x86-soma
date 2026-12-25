@@ -1635,6 +1635,37 @@ static const struct iwl_bss *pick_bss(const char *ssid)
     for (int i = 0; i < nbss; i++) if (sseq(bss[i].ssid, ssid) && (!best || bss[i].rssi > best->rssi)) best = &bss[i];
     return best;
 }
+/* SOMA_1115_BANDA: a que punto de acceso conectarse cuando la red tiene varios (2,4 y 5 GHz, repetidores): al que promete mas velocidad. Antes, al de mas senal: casi siempre
+ * el de 2,4 GHz, que se oye mejor y va varias veces mas lento. "wifi banda auto|2|5|senal" (/etc/wifi_banda.conf); senal: como antes.
+ * Uno que falla, o que se pierde antes de un minuto, va detras de los demas durante diez. Los canales con radar (52-144), como siempre, los ultimos: el router puede tener que irse. */
+enum { BANDA_AUTO, BANDA_2, BANDA_5, BANDA_SENAL };
+static int banda, banda_leida;
+static struct { uint8_t b[6]; uint64_t hasta; } castigo[8]; static int castigo_i;
+static void banda_lee(void)
+{
+    if (banda_leida) return;
+    banda_leida = 1; char b[8]; int n = vfs_read("/etc/wifi_banda.conf", b, sizeof b - 1); if (n > 0) banda = b[0] == '2' ? BANDA_2 : b[0] == '5' ? BANDA_5 : b[0] == 's' ? BANDA_SENAL : BANDA_AUTO;
+}
+static void castiga(const uint8_t *b, uint64_t now)
+{
+    int k = castigo_i; for (int i = 0; i < 8; i++) if (maceq(castigo[i].b, b)) k = i;
+    if (k == castigo_i) castigo_i = (castigo_i + 1) & 7;
+    mcpy(castigo[k].b, b, 6); castigo[k].hasta = now + 600000;
+}
+static uint32_t bss_mbps(const struct iwl_bss *e)
+{
+    int rx = 0; for (int i = 0; i < 4; i++) rx += ((fw.phy_sku >> 20) >> i) & 1;
+    return e->rssi <= -128 ? 0 : wifi_ap_mbps(&e->ht, e->chan, e->rssi, rx ? rx : 1, ht_on);
+}
+static int64_t bss_vale(const struct iwl_bss *e, uint64_t now)
+{
+    int64_t v = banda == BANDA_SENAL ? 0 : bss_mbps(e); int cinco = e->chan > 14, dfs = e->chan >= 52 && e->chan <= 144, mal = 0;
+    if ((banda == BANDA_2 && !cinco) || (banda == BANDA_5 && cinco && e->rssi >= -80)) v += 10000;
+    for (int i = 0; i < 8; i++) if (castigo[i].hasta > now && maceq(castigo[i].b, e->bssid)) mal = 1;
+    if (!mal) v += 100000;
+    if (!dfs) v += 1000000;
+    return v * 256 + e->rssi + 128;
+}
 static int sec_ok(int s) { return s == SEC_OPEN || s == SEC_WPA2_PSK || s == SEC_WPA2_WPA3; }
 
 /* con el cerrojo tomado: prepara cn a partir de la red elegida y se conecta */
@@ -1669,6 +1700,22 @@ static int scan_locked(void)
     return r;
 }
 
+/* los que valen para esa red, del mejor al peor (SOMA_1115_BANDA) */
+static int candidatos(const char *ssid, int espera, const struct iwl_bss **c, int max)
+{
+    int n = 0; uint64_t now = timer_get_uptime_ms(); banda_lee(); ht_load();
+    for (int i = 0; i < nbss; i++) {
+        const struct iwl_bss *e = &bss[i];
+        if (!sseq(e->ssid, ssid) || !sec_ok(e->sec) || (e->sec != SEC_OPEN && e->group != 4)) continue;
+        if (!wifi_ap_valido(e->sec == SEC_OPEN, espera)) continue;                       /* SOMA_388_WIFI_REBAJA */
+        int k = n; while (k > 0 && bss_vale(c[k - 1], now) < bss_vale(e, now)) k--;
+        if (k >= max) continue;
+        if (n < max) n++;
+        for (int j = n - 1; j > k; j--) c[j] = c[j - 1];
+        c[k] = e;
+    }
+    return n;
+}
 static void mgr_connect(const char *ssid, const char *pass, int save)
 {
     connecting = 1; cn.why = ""; cn.state = W_JOIN;
@@ -1678,19 +1725,10 @@ static void mgr_connect(const char *ssid, const char *pass, int save)
     obs_corta();                                                         /* SOMA_1063_OBS_WIFI */
     const struct iwl_bss *b = pick_bss(ssid);
     if (!b) { wl("la red no esta en la lista: buscando"); scanning = 1; scan_locked(); scanning = 0; b = pick_bss(ssid); }
-    /* candidatos con ese nombre (varios AP o 2,4 y 5 GHz): primero los que no son canales DFS (52-144), por senal */
     int si = saved_find(ssid);
     int espera = wifi_espera_clave(pass, si >= 0, si >= 0 && saved[si].open);   /* SOMA_388_WIFI_REBAJA: con clave, nunca un AP abierto */
-    const struct iwl_bss *cand[4]; int nc = 0;
-    for (int pass = 0; pass < 2; pass++)
-        for (int i = 0; i < nbss && nc < 4; i++) {
-            const struct iwl_bss *e = &bss[i];
-            int dfs = e->chan >= 52 && e->chan <= 144;
-            if (!sseq(e->ssid, ssid) || !sec_ok(e->sec) || (e->sec != SEC_OPEN && e->group != 4) || dfs != pass) continue;
-            if (!wifi_ap_valido(e->sec == SEC_OPEN, espera)) continue;                   /* SOMA_388_WIFI_REBAJA */
-            int k = nc++; while (k > 0 && ((cand[k - 1]->chan >= 52 && cand[k - 1]->chan <= 144) == dfs) && cand[k - 1]->rssi < e->rssi) { cand[k] = cand[k - 1]; k--; }
-            cand[k] = e;
-        }
+    const struct iwl_bss *cand[4]; int nc = candidatos(ssid, espera, cand, 4);
+    if (nc) b = cand[0];                                                           /* SOMA_1115: el que mas se oye puede no valer (solo WPA3) y otro si */
     if (!b) { cn.state = W_FAIL; cn.why = "no se encuentra esa red (fuera de alcance o nombre distinto)"; unlock(); connecting = 0; return; }
     if (!wifi_ap_valido(b->sec == SEC_OPEN, espera)) {                             /* SOMA_388_WIFI_REBAJA: el mejor era abierto */
         if (nc > 0) b = cand[0];                                                   /* hay otro del mismo nombre con cifrado */
@@ -1710,7 +1748,9 @@ static void mgr_connect(const char *ssid, const char *pass, int save)
     int r = -1;
     for (int i = 0; i < nc; i++) {
         if (i) wlv("se prueba otro punto de acceso de la misma red (canal)", cand[i]->chan);
+        wlv("  velocidad esperable (Mbit/s)", bss_mbps(cand[i]));
         r = connect_to(cand[i], pmk);
+        if (r && nc > 1 && cn.eapol_err != (uint32_t)-WPA_E_MIC && cn.deauth_reason != 15) castiga(cand[i]->bssid, timer_get_uptime_ms());      /* SOMA_1115 */
         if (r == 0 || cn.eapol_err == (uint32_t)-WPA_E_MIC || cn.deauth_reason == 15 || r == -2) break;
     }
     if (r == 0 && save) saved_put(ssid, pmk, b->sec == SEC_OPEN);
@@ -1769,6 +1809,7 @@ static void mgr_thread(void *a)
         if (cn.lost) {
             cn.lost = 0; cn.keys = 0; cn.state = W_IDLE;
             wl("conexion perdida: se reintentara");
+            if (now - cn.up_ms < 60000) castiga(cn.bssid, now);              /* SOMA_1115_BANDA: recien conectada: si hay otro punto de la misma red, antes ese */
             lock(); if (mm) stop_device(); st.up = 0; cn.configured = 0; bringup(); unlock();
             next_auto = now + 3000;
         }
@@ -1801,8 +1842,8 @@ static void mgr_thread(void *a)
             next_auto = now + 30000;
             scanning = 1; lock(); int r = scan_locked(); unlock(); scanning = 0;
             if (r == 0) {
-                const struct iwl_bss *best = 0; int bi = -1;
-                for (int i = 0; i < nbss; i++) { int k = saved_find(bss[i].ssid); if (k >= 0 && bss[i].ssid[0] && sec_ok(bss[i].sec) && wifi_ap_valido(bss[i].sec == SEC_OPEN, !saved[k].open) && (!best || bss[i].rssi > best->rssi)) { best = &bss[i]; bi = k; } }   /* SOMA_388 */
+                const struct iwl_bss *best = 0; int bi = -1; banda_lee(); ht_load();
+                for (int i = 0; i < nbss; i++) { int k = saved_find(bss[i].ssid); if (k >= 0 && bss[i].ssid[0] && sec_ok(bss[i].sec) && wifi_ap_valido(bss[i].sec == SEC_OPEN, !saved[k].open) && (!best || bss_vale(&bss[i], now) > bss_vale(best, now))) { best = &bss[i]; bi = k; } }   /* SOMA_388; SOMA_1115 */
                 if (best) { wl("conexion automatica a una red guardada"); char s[33]; for (int i = 0; i < 33; i++) s[i] = saved[bi].ssid[i]; mgr_connect(s, 0, 0); if (cn.state != W_UP) next_auto = timer_get_uptime_ms() + 30000; }
             }
         }
@@ -1936,6 +1977,23 @@ static uint32_t mt(char *o, uint32_t n, uint32_t cap, const char *a, uint32_t v)
     while (k && n + 1 < cap) o[n++] = d[--k];
     o[n] = 0; return n;
 }
+/* SOMA_1115_BANDA: los demas puntos de la misma red (o del mismo router con otro nombre: su direccion se parece), por si hay uno mejor al que no se ha ido */
+static uint32_t otros_puntos(char *o, uint32_t n, uint32_t cap)
+{
+    int k = 0; uint64_t now = timer_get_uptime_ms();
+    for (int i = 0; i < nbss && k < 4; i++) {
+        const struct iwl_bss *e = &bss[i]; int mismo = 0, igual = sseq(e->ssid, cn.ssid); if (maceq(e->bssid, cn.bssid) || !e->ssid[0] || n + 150 > cap) continue;
+        for (int j = 1; j < 5; j++) mismo += e->bssid[j] == cn.bssid[j];
+        if (!igual && !(mismo == 4 && e->chan > 14 && cn.chan <= 14)) continue;
+        int mal = 0; for (int j = 0; j < 8; j++) if (castigo[j].hasta > now && maceq(castigo[j].b, e->bssid)) mal = 1;
+        n = mt(o, n, cap, k++ ? "; canal " : "Otros puntos de tu red: canal ", e->chan); n = mt(o, n, cap, e->chan > 14 ? " (5 GHz) a -" : " (2,4 GHz) a -", (uint32_t)(e->rssi < 0 ? -e->rssi : 0)); n = mt(o, n, cap, " dBm, esperables ", bss_mbps(e));
+        const char *t[4] = { " Mbit/s", igual ? "" : ", con otro nombre: ", igual ? "" : e->ssid, mal ? ", fall\303\263 hace poco" : e->chan >= 52 && e->chan <= 144 ? ", canal con radar" : "" };
+        for (int j = 0; j < 4; j++) for (const char *f = t[j]; *f && n + 1 < cap; ) o[n++] = *f++;
+        o[n] = 0;
+    }
+    if (k && n + 1 < cap) { o[n++] = '\n'; o[n] = 0; }
+    return n;
+}
 uint32_t iwl_medida_texto(char *o, uint32_t cap)
 {
     static uint32_t a[9]; uint32_t v[9] = { rx_oct, cn.rx_data, 0, 0, cn.rx_qfull, cn.tx_ok, cn.tx_fail, tx_reint, wcola.juntados }, n = 0;
@@ -1944,13 +2002,14 @@ uint32_t iwl_medida_texto(char *o, uint32_t cap)
     for (int t = 0; t < 8; t++) { v[2] += rob[t].timeouts; v[3] += rob[t].old + rob[t].dup; }
     for (int i = 0; i < 9; i++) { uint32_t x = v[i]; v[i] = x >= a[i] ? x - a[i] : x; a[i] = x; }      /* al volver a conectar, las cuentas empiezan de cero */
     n = mt(o, n, cap, cn.lk.vht ? "WiFi 802.11ac a " : cn.lk.ht ? "WiFi 802.11n a " : "WiFi 802.11a/g a ", 20u << cn.lk.width); n = mt(o, n, cap, cn.band5 ? " MHz (5 GHz), se\303\261al -" : " MHz (2,4 GHz), se\303\261al -", (uint32_t)(cn.rssi < 0 ? -cn.rssi : 0));
-    n = mt(o, n, cap, " dBm; recibe a ", wifi_rate_kbps(cn.rx_rate) / 1000u); n = mt(o, n, cap, " y env\303\255a a ", tx_mbps());
+    n = mt(o, n, cap, " dBm, canal ", cn.chan);
+    n = mt(o, n, cap, "; recibe a ", wifi_rate_kbps(cn.rx_rate) / 1000u); n = mt(o, n, cap, " y env\303\255a a ", tx_mbps());
     n = mt(o, n, cap, " Mbit/s. Bajados ", v[0] >> 10); n = mt(o, n, cap, " KB, el mejor segundo ", rx_oct_mejor >> 10);
     n = mt(o, n, cap, " KB. Recibidas ", v[1]); n = mt(o, n, cap, " (huecos de 100 ms ", v[2]); n = mt(o, n, cap, ", repetidas ", v[3]); n = mt(o, n, cap, ", sin sitio ", v[4]); n = mt(o, n, cap, "; de golpe hasta ", rx_golpe); n = mt(o, n, cap, ", tras ", rx_golpe_ms);
     n = mt(o, n, cap, " ms sin mirar). Enviadas ", v[5]); n = mt(o, n, cap, " (falladas ", v[6]); n = mt(o, n, cap, ", reintentos ", v[7]); n = mt(o, n, cap, ", acuses ahorrados ", v[8]); n = mt(o, n, cap, ", la que m\303\241s esper\303\263 ", wcola.espera_max);
     { const char *f = cola_on ? " ms)\n" : " ms). Con la cola de antes (wifi cola off)\n"; while (*f && n + 1 < cap) o[n++] = *f++; o[n] = 0; }
     rx_oct_mejor = rx_oct_s = rx_golpe = rx_golpe_ms = wcola.espera_max = 0;
-    return n;
+    return otros_puntos(o, n, cap);
 }
 static int arg_word(const char *a, int idx, char *out, int max)
 {
@@ -2105,6 +2164,16 @@ void iwl_command(const char *args)
         return;
     }
     if (weq(w0, "prueba") || weq(w0, "ipfija")) { iwl_probe(weq(w0, "ipfija")); return; }   /* SOMA_175C5 */
+    if (weq(w0, "banda")) {                                              /* SOMA_1115_BANDA */
+        static const char *const N[4] = { "auto", "2", "5", "senal" }; arg_word(args, 1, w1, sizeof w1); banda_lee(); int pide = 0;
+        for (int i = 0; i < 4; i++) if (weq(w1, N[i])) { banda = i; pide = 1; }
+        if (pide) { char t[8]; uint32_t l = 0; for (const char *f = N[banda]; *f; ) t[l++] = *f++; t[l++] = '\n'; for (int i = 0; i < 8; i++) castigo[i].hasta = 0;
+            if (vfs_write("/etc/wifi_banda.conf", t, l) < 0) kprint("wifi: no se pudo guardar en /etc/wifi_banda.conf (vale hasta apagar)\n"); }
+        kprint("wifi: entre los puntos de una misma red se elige "); kprint(banda == BANDA_AUTO ? "el que promete mas velocidad" : banda == BANDA_2 ? "el de 2,4 GHz" : banda == BANDA_5 ? "el de 5 GHz" : "el de mas senal"); kprint(" (wifi banda auto|2|5|senal)\n");
+        if (pide && cn.state == W_UP && saved_find(cn.ssid) >= 0) { char s[33]; for (int i = 0; i < 33; i++) s[i] = cn.ssid[i]; kprint("  se vuelve a conectar\n"); for (int i = 0; i < 65; i++) req_pass[i] = 0; (void)iwl_wifi_request_connect(s, 0, 0); }
+        else { char t[600]; t[0] = 0; if (cn.state == W_UP) (void)otros_puntos(t, 0, sizeof t); if (t[0]) { kprint("  "); kprint(t); } }
+        return;
+    }
     if (weq(w0, "ht")) {                                                 /* SOMA_447_WIFI_HT: 802.11n/ac si o no (se guarda) */
         arg_word(args, 1, w1, sizeof w1); ht_load();
         if (weq(w1, "on") || weq(w1, "off")) {
@@ -2271,5 +2340,5 @@ void iwl_command(const char *args)
     kprint("\n  CSR_INT 0x"); kprint_hex32(st.csr_int); kprint(" FH_INT 0x"); kprint_hex32(st.fh_int); kprint(" GP_CNTRL 0x"); kprint_hex32(st.gp_cntrl);
     kprint("\n  LOAD_STATUS 0x"); kprint_hex32(st.load_status); kprint(" DRV_GP1 0x"); kprint_hex32(st.drv_gp1); kprint(" RX cerrados "); kprint_dec(st.rb_closed);
     kprint(" paquetes "); kprint_dec(st.rx_packets); kprint(" ultimo 0x"); kprint_hex32(st.last_cmd); kprint(" accesos fallidos "); kprint_dec(st.err_access);
-    kprint("\nuso: wifi | wifi buscar | wifi conectar <red> [clave] | wifi desconectar | wifi guardadas | wifi olvidar <red>\n     wifi activar | wifi desactivar | wifi registro | wifi arrancar [sinreset] | wifi ht on|off (802.11n/ac)   (o Ajustes > Redes)\n     diagnostico: wifi prueba | wifi tramas [limpiar] | wifi ipfija | wifi cifrado sw|hw | wifi tid 0|8 | wifi seq fw|sw | wifi qos on|off\n");
+    kprint("\nuso: wifi | wifi buscar | wifi conectar <red> [clave] | wifi desconectar | wifi guardadas | wifi olvidar <red>\n     wifi activar | wifi desactivar | wifi registro | wifi arrancar [sinreset] | wifi banda auto|2|5|senal | wifi ht on|off (802.11n/ac)   (o Ajustes > Redes)\n     diagnostico: wifi prueba | wifi tramas [limpiar] | wifi ipfija | wifi cifrado sw|hw | wifi tid 0|8 | wifi seq fw|sw | wifi qos on|off\n");
 }

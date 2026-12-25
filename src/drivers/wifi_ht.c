@@ -96,6 +96,18 @@ int wifi_ht_negotiate(const struct wifi_ap_ht *ap, uint8_t chan, int band5, int 
     l->qos_flags = 1u | 2u;                                              /* UPDATE_EDCA y TGN */
     return 1;
 }
+uint32_t wifi_ap_mbps(const struct wifi_ap_ht *ap, uint8_t chan, int rssi, int rx_chains, int allow)      /* SOMA_1115_BANDA */
+{
+    static const int8_t sens[10] = { -82, -79, -77, -74, -70, -66, -65, -64, -59, -57 };      /* a 20 MHz y un flujo; el doble de ancho, o dos flujos, piden 3 dB mas */
+    static const uint16_t r[3][10] = { { 65, 130, 195, 260, 390, 520, 585, 650, 780, 780 }, { 135, 270, 405, 540, 810, 1080, 1215, 1350, 1620, 1800 }, { 293, 585, 878, 1170, 1755, 2340, 2633, 2925, 3510, 3900 } };
+    static const int8_t sg[8] = { -82, -81, -79, -77, -74, -70, -66, -65 }; static const uint16_t rg[8] = { 60, 90, 120, 180, 240, 360, 480, 540 };      /* 11a/g */
+    struct wifi_ht_link l; int band5 = chan > 14; uint32_t mejor = 0;
+    if (wifi_ht_negotiate(ap, chan, band5, rx_chains, allow, &l)) {
+        for (int w = 0; w <= l.width && w < 3; w++) for (int n = 1; n <= l.nss; n++) for (int m = 0; m < (l.vht ? 10 : 8); m++)
+            if (rssi >= sens[m] + 3 * w + 3 * (n - 1) && (uint32_t)r[w][m] * (uint32_t)n > mejor) mejor = (uint32_t)r[w][m] * (uint32_t)n;
+    } else for (int m = 0; m < 8; m++) if (rssi >= sg[m]) mejor = rg[m] / 2u;                 /* sin juntar tramas, la mitad se va en esperas */
+    return (band5 ? mejor : mejor / 2u) / 10u;
+}
 uint32_t wifi_ht_assoc_ies(const struct wifi_ht_link *l, int band5, int rx_chains, uint8_t *o)
 {
     uint32_t n = 0;

@@ -98,6 +98,38 @@ static void t_baliza(void)
     CK(l.vht && l.width == WHT_W80 && l.nss == 2, "y con eso SOMA se asociaria en 802.11ac a 80 MHz con 2 flujos");
 }
 
+/* SOMA_1115_BANDA: entre los puntos de una misma red, el que promete mas; el que falla, detras; y lo de antes si se pide */
+static void punto(int i, const char *ssid, int chan, int rssi, int sec)
+{
+    struct wifi_ap_ht h = bss[63].ht; struct iwl_bss *b = &bss[i]; memset(b, 0, sizeof *b); snprintf(b->ssid, 33, "%s", ssid); b->bssid[0] = (uint8_t)(0x10 + i); b->bssid[5] = (uint8_t)i;
+    b->chan = (uint8_t)chan; b->rssi = (int8_t)rssi; b->sec = (uint8_t)sec; b->group = 4; b->ht = h; if (chan <= 14) { b->ht.vht = 0; b->ht.vht_width = 0; } else b->ht.vht_seg0 = (uint8_t)(chan + 6);
+}
+static const char *orden(const char *ssid, int espera, int max)
+{
+    static char o[40]; const struct iwl_bss *c[8]; int n = candidatos(ssid, espera, c, max); o[0] = 0;
+    for (int i = 0; i < n; i++) snprintf(o + strlen(o), sizeof o - strlen(o), "%d ", c[i]->chan);
+    return o;
+}
+static void t_banda(void)
+{
+    struct iwl_bss antes = bss[0]; int na = nbss; bss[63].ht = antes.ht; fw.phy_sku = 3u << 20; ht_loaded = 1; banda_leida = 1;
+    punto(0, "casa", 6, -55, SEC_WPA2_PSK); punto(1, "casa", 36, -66, SEC_WPA2_PSK); punto(2, "otra", 44, -40, SEC_WPA2_PSK); punto(3, "casa", 100, -50, SEC_WPA2_PSK); punto(4, "casa", 1, -45, SEC_WPA3_SAE); nbss = 5;
+#define ORD(x, que) CK(!strcmp(orden("casa", 1, 4), x), que ": %s", orden("casa", 1, 4))
+    ORD("36 6 100 ", "5 GHz antes que 2,4 aunque se oiga menos; el de radar el ultimo; ni otra red ni solo WPA3");
+    CK(!strcmp(orden("casa", 1, 2), "36 6 "), "si no caben todos, los mejores");
+    bss[1].rssi = -79; ORD("6 36 100 ", "con el de 5 GHz lejos, el de 2,4");
+    bss[1].rssi = -66; banda = BANDA_SENAL; ORD("6 36 100 ", "wifi banda senal: como antes"); banda = BANDA_2; ORD("6 36 100 ", "wifi banda 2");
+    banda = BANDA_5; bss[1].rssi = -78; ORD("36 6 100 ", "wifi banda 5"); banda = BANDA_AUTO; bss[1].rssi = -66;
+    castiga(bss[1].bssid, g_ms); ORD("6 36 100 ", "uno que ha fallado va detras, pero sigue ahi"); castiga(bss[0].bssid, g_ms); ORD("36 6 100 ", "si han fallado los dos, otra vez el mejor");
+    g_ms += 600001; ORD("36 6 100 ", "a los diez minutos se olvida");
+    for (int i = 0; i < 20; i++) { uint8_t b[6] = { 9, 9, 9, 9, 9, (uint8_t)i }; castiga(b, g_ms); } ORD("36 6 100 ", "muchos castigos no se salen de la lista");
+    bss[3].sec = SEC_OPEN; ORD("36 6 ", "con clave guardada, nunca uno abierto"); punto(5, "casa", 11, -128, SEC_WPA2_PSK); nbss = 6; ORD("36 6 11 ", "sin medida de senal, detras");
+    memcpy(cn.ssid, "casa", 5); uint8_t yo[6]; memcpy(yo, cn.bssid, 6); memcpy(cn.bssid, bss[0].bssid, 6); cn.chan = 6; char t[600]; t[0] = 0; punto(2, "casa_5G", 44, -60, SEC_WPA2_PSK); memcpy(bss[2].bssid, bss[0].bssid, 5);
+    uint32_t n = otros_puntos(t, 0, sizeof t); CK(n == strlen(t) && strstr(t, "canal 36 (5 GHz) a -66 dBm, esperables 175 Mbit/s;") && strstr(t, "canal 44") && strstr(t, "con otro nombre: casa_5G"), "el informe dice los otros puntos: %s", t);
+    for (uint32_t c = 1; c < 400; c += 7) { char q[420]; memset(q, 'x', sizeof q); q[0] = 0; n = otros_puntos(q, 0, c); CK(n < c && q[n] == 0 && q[c] == 'x', "no se sale de %u", c); }
+    memcpy(cn.bssid, yo, 6); bss[0] = antes; nbss = na; fw.phy_sku = 0;
+}
+
 /* SOMA_1063_OBS_WIFI: cada baliza, con la intensidad de cada antena, al anillo del Observatorio (y solo si esta escuchando) */
 static void fisica(int a, int b, int canal)
 {
@@ -315,7 +347,7 @@ int main(void)
 {
     memcpy(st.mac, ME, 6); memcpy(cn.bssid, AP, 6);
     cn.configured = 1; cn.state = W_UP; cn.keys = 1; cn.open = 0; cn.lk.ht = 1; cn.band5 = 1;
-    t_baliza(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad(); t_envio();
+    t_baliza(); t_banda(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad(); t_envio();
     printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO" : "OK", checks, fails);
     return fails != 0;
 }

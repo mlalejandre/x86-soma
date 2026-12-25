@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1114. <!-- SOMA_1114_SOMBRAS --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1115. <!-- SOMA_1115_BANDA --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -26,29 +26,34 @@ encargos complejos con el modo autónomo en webs que no se hayan probado, y corr
 | 1111 | `fetch` usa la caché, y ya no recibe un 304 vacío al volver a una web (fallo del 1105) | igual que Chrome en 19 casos, también en lo que se pide al servidor |
 | 1113 | un GIF o un marco que cambia repinta su sitio, no la ventana entera | idealo.es en el banco: pintar, de unos 4 s a 1,2 en los primeros 7,6 s, y casi nada después |
 | 1114 | sombras y rellenos translúcidos más baratos | dos pantallas de idealo.es: de unos 53 ms a 27 |
+| 1115 | la WiFi se conecta al punto más rápido de la red, no al que más se oye | sin medir en el equipo; la diferencia entre 2,4 GHz a 20 MHz y 5 GHz a 80 es de varias veces |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
 antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 
-**Sin comprobar en el T480s:** el 1113 y el 1114.
+**Lo que dijo el informe con el 1114 puesto** (25-12, 20:25): el 1113 y el 1114 van: en Idealo, pintar cuesta 0,75 s y el motor baja de 6,5 a 5,6 s. Pero la red iba peor que a las 18:00 (el mejor
+segundo, de 0,9 a 1,8 MB en vez de 1,3 a 3,4) y YouTube tardó 5,7 s en verse, 3,6 de ellos bajando su programa. Está en 2,4 GHz a 20 MHz, recibiendo a 26-39 Mbit/s: ese es el techo.
 
-**Lo primero que hay que pedir al autor**, con el 1114 puesto y recién abierto el navegador:
+**Sin comprobar en el T480s:** el 1115.
+
+**Lo primero que hay que pedir al autor**, con el 1115 puesto, recién arrancado:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es
 ```
 
-Lo que hay que mirar: `Motor: trabajando` en Idealo (era 6,4-6,5 s) y el renglón nuevo, `pintando la ventana N veces (ms) y solo un trozo N (ms)`.
+Lo que hay que mirar: el renglón `WiFi`. Si dice `5 GHz`, comparar con las medidas de abajo. Si sigue en 2,4, el renglón `Otros puntos de tu red` dice por qué: no hay (el router no tiene 5 GHz), llega
+con poca señal, va por un canal con radar (se arregla en el router: canal 36 a 48) o tiene otro nombre (conectarse a ese). `wifi banda senal` vuelve a lo de antes.
 
 Sus medidas, para comparar (se empieza a ver / carga completa / motor trabajando):
 
-| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` |
-|---|---|---|---|---|
-| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s |
-| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s |
-| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s |
-| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s |
+| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` | Con el 1114 (red regular) |
+|---|---|---|---|---|---|
+| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s | 0,75 s / 3,6 s / 2,3 s |
+| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s | 0,45 s / 3,0 s / 1,4 s |
+| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s | 5,7 s / 4,8 s / 4,2 s |
+| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s | 0,95 s / 4,3 s / 5,6 s |
 
 **Para medir en la máquina de la sesión lo que hace la ventana**, no basta `velocidad.py` (no pinta ni descifra): `ENTEROS=1 sh tools/banco_web/motor.sh` y
 `BANCO_VENTANA=1 build/banco_ent/motor https://... -w 1900 -h 940 -t 7600 -q`. Con `SOMA_MOTOR=.../build/banco_ent/motor`, `perfil.py` usa los nombres de ese ejecutable (con los de otro salen cambiados).
@@ -64,7 +69,7 @@ Cómo leer los renglones de red del informe:
 
 **Después, por orden:**
 
-1. Lo que diga ese informe. En YouTube lo que manda es ejecutar JavaScript y calcular estilos, y está repartido entre muchas funciones pequeñas: no hay un culpable único.
+1. Lo que diga ese informe. Si va por 5 GHz y aún se nota la red: enviar juntando tramas (A-MPDU, en `iwl.c`; un cambio grande). En YouTube lo que manda es ejecutar JavaScript y calcular estilos, y está repartido entre muchas funciones pequeñas: no hay un culpable único.
 2. Seguir con los trozos: animaciones de CSS (`an_pinta`, en `web_anim.inc`), `canvas`, el cursor de texto y los cambios de `gen` que solo tocan un elemento.
 3. Propiedades CSS que quedan: `direction`, `word-spacing`, `tab-size` (hoy un tabulador son cuatro espacios, sin alinear), `transform-style`, `writing-mode`, `hyphens`, `scrollbar-gutter`. Las del
    subrayado y `caret-color` están en el 1112.
