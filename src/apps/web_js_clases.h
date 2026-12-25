@@ -157,5 +157,10 @@ static const char WEB_CLASES[] =
 "  [g, g.navigator, g.document, g.history].concat('Node Element HTMLElement Document DocumentFragment EventTarget Navigator History CharacterData Range'.split(' ').map(function (n) { return g[n] && g[n].prototype; })).forEach(function (o) {\n"
 "    if (o) Object.getOwnPropertyNames(o).forEach(function (k) { var d = Object.getOwnPropertyDescriptor(o, k), f = d && d.value; if (typeof f == 'function' && !f.name && k[0] != '_') Object.defineProperty(f, 'name', { value: k, configurable: true }); });\n"
 "  });\n"
+"\n"
+"\n"
+"  'MutationObserver IntersectionObserver ResizeObserver PerformanceObserver FileReader XMLHttpRequest WebSocket EventSource AbortController AbortSignal Notification URL URLSearchParams Headers FormData Request Response Blob TextEncoder TextDecoder DOMParser XMLSerializer BroadcastChannel MessagePort DOMRectReadOnly DOMRect Range MediaQueryList ReadableStream WritableStream TransformStream Storage'.split(' ').forEach(function (n) {\n"
+"    var P = g[n] && g[n].prototype; if (P) Object.getOwnPropertyNames(P).forEach(function (k) { if (k == 'constructor' || k[0] == '_') return; var d = desc(P, k); if (d && !d.enumerable && d.configurable) { d.enumerable = true; Object.defineProperty(P, k, d); } });\n"
+"  });\n"
 "  [['Image', 'HTMLImageElement'], ['Option', 'HTMLOptionElement'], ['Audio', 'HTMLAudioElement']].forEach(function (p) { if (g[p[0]] && g[p[1]] && !g[p[0]].prototype) Object.defineProperty(g[p[0]], 'prototype', { value: g[p[1]].prototype }); });\n"
 "})(this);\n";

@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>plantillas 1098</title>
+<div id="a"><section><h2>x</h2><template v-if="uno"><p>1</p></template><template v-else><ul><template v-for="k"><li>2</li></template></ul></template></section></div>
+<template id="t"><div class="f"><template class="d"><b>hondo</b></template></div></template>
+<div id="s"></div>
+<script>
+// SOMA_1098_ENCAJE: lo de dentro de un <template> vive en su content, pero se lee y se copia con el
+var R = [], ok = function (n, v) { R.push((v ? 'bien ' : 'MAL ') + n); };
+var h = '<section><h2>x</h2><template v-if="uno"><p>1</p></template><template v-else=""><ul><template v-for="k"><li>2</li></template></ul></template></section>';
+ok('innerHTML', a.innerHTML == h);
+ok('outerHTML', a.outerHTML == '<div id="a">' + h + '</div>');
+ok('innerHTML de la plantilla', t.innerHTML == '<div class="f"><template class="d"><b>hondo</b></template></div>');
+ok('sin hijos', t.childNodes.length == 0 && t.content.childNodes.length == 1);
+var c = a.cloneNode(true); ok('copia', c.innerHTML == h);
+ok('la copia tambien los guarda', c.querySelectorAll('p,li').length == 0 && c.querySelector('template').content.querySelector('p').textContent == '1');
+ok('copia corta', t.cloneNode(false).innerHTML == '');
+var f = document.importNode(t.content, true), d = f.querySelector('.d');
+ok('plantilla dentro de plantilla', !!d && d.content.firstChild.textContent == 'hondo' && !f.querySelector('b'));
+s.appendChild(f); ok('ya en la pagina', s.querySelector('template').content.childNodes.length == 1);
+s.innerHTML = '<template><i>z</i></template>'; ok('puesta con innerHTML', s.innerHTML == '<template><i>z</i></template>' && s.firstChild.content.firstChild.localName == 'i' && s.innerHTML == '<template><i>z</i></template>');
+t.innerHTML = '<u>n</u>'; ok('cambiada', t.innerHTML == '<u>n</u>' && t.content.firstChild.localName == 'u' && t.content.childNodes.length == 1);
+document.title = R.filter(function (x) { return x[0] == 'M'; }).join(', ') || 'todo bien ' + R.length;
+document.write('<pre id=r>' + R.join('\n') + '</pre>');
+</script>

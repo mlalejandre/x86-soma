@@ -219,14 +219,16 @@ void wjs_free(struct wjs *js)
     if (rt->big_stack) kfree(rt->big_stack);
     kfree(js);
 }
+char *js_dom_script_utf8(struct jrt *rt, const char *s, uint32_t n, uint32_t *k);
 int wjs_eval(struct wjs *js, const char *src, uint32_t len, const char *name)
 {
+    char *u8 = js_dom_script_utf8(&js->rt, src, len, &len); if (u8) src = u8;
     struct evargs e; e.src = src; e.len = len; e.name = name; e.out = 0; e.max = 0;
     /* SOMA_856_YOUTUBE_ARRANCA: un script de varios MiB tarda en ejecutarse su codigo de arranque mas que uno normal: 12 s y 6 s mas por MiB
      * (el modulo de YouTube, 9,5 MiB, son unos 3 s en un portatil y mas de 12 en QEMU). Los bucles sin fin se siguen cortando */
     struct jrt *rt = &js->rt; uint32_t antes = rt->task_ms;
     if (!antes && len > (1u << 20)) rt->task_ms = 12000u + (len >> 20) * 6000u;
-    int r = pcall(js, do_eval, &e);
+    int r = pcall(js, do_eval, &e); if (u8) kfree(u8);
     rt->task_ms = antes;
     return r;
 }

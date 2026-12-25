@@ -3,7 +3,7 @@
 solas. Compila tools/banco_web/motor.c con src/apps/web_page.c, web_css.c, web_layout.c, web_html.c, web_net.c, web_js_run.c, web_js_dom.c,
 web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo en Linux x86_64.
   python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa"""
-import gzip, zlib, random, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
+import gzip, zlib, random, tempfile, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
@@ -239,6 +239,16 @@ if not arg or arg[0] in "1023":                             # SOMA_1023_ELEMENTO
     r2 = motor("1023_elementos.html", "-q", "-t", "300", "-y", "2000", "-E")
     di("Muy abajo" in r2 and "Primer enlace" not in r2 and "Ayuda" in r2 and r2.startswith("P\t0\t1618"), "con la pagina corrida sale lo de abajo y lo fijo", r2)
     s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("W3C_ELEMS" in s and "wp_elementos" in s, "la lista llega al nucleo por W3C_ELEMS")
+if not arg or arg[0] in "1098":                             # SOMA_1098_ENCAJE: lo que se veia mal en webs de verdad (los mismos numeros que da Chrome)
+    CLIC = "scrollTo(0,e1.getBoundingClientRect().y-50);todo()"
+    r = motor("encaje_1098.html", "-q", "-t", "200", "-e", CLIC)
+    di("a1:100,0,236,30 a2:50,40,240,30 a3:0,48,336,48 a4:0,40,336,26 a5:168,0,100,30 | c4:0,0,168,20 | c1:92 c2:55 c3:55 c5:168 c6:168 | d1:0,161,200,166 d2:0,0,2,56 d3:5,2,7,20 d4:118,0,100,20 | d5:0 | e1 | open200<i>ranura</i> | 2 | false | CHAMART\u00cdN | s\u00e1b\u20ac" in r, "flotantes, flex, celdas, sombra declarada y letras de un octeto", r)
+    r = motor("encaje_1098.html", "-q", "-t", "200", "-e", "var p=b2.getBoundingClientRect(),q=b3.getBoundingClientRect(),y=b1.getBoundingClientRect().y;[p.right-q.right,p.y-q.y,document.elementFromPoint(300,y+5).id,document.elementFromPoint(b1.getBoundingClientRect().x-5,y+5).id].join()")
+    di("0,0,,b1" in r, "un absoluto dentro de un enlace en linea se mide con el enlace", r)
+    x = motor("encaje_1098.html", "-q", "-t", "200", "-e", "(function(){var b=h.shadowRoot.getElementById('l2').getBoundingClientRect();return 'PTO '+Math.round(b.x+b.width/2)+' '+Math.round(b.y+b.height/2+scrollY)})()"); x = re.search(r"PTO (\d+ \d+)", x)
+    r = motor("encaje_1098.html", "-q", "-t", "200", "-c", x.group(1) if x else "0 0", "-e", "'R2 '+h.shadowRoot.getElementById('r2').checked"); di("R2 true" in r, "pulsar un <label for> dentro de un arbol sombra", r + str(x))
+    t = tempfile.mktemp(suffix=".ppm"); motor("esquina_1098.html", "-q", "-w", "400", "-h", "200", "-t", "100", "-o", t); b = Path(t).read_bytes()[-400 * 200 * 3:]; os.unlink(t)
+    di(min(b[(20 * 400 + 390) * 3:(21 * 400) * 3]) > 240, "una esquina redonda que se sale por la derecha no es negra", str(list(b[(20 * 400 + 390) * 3:(21 * 400) * 3])))
 if not arg or arg[0] in "1094":                             # SOMA_1094_ENCARGOS: encargos enteros, con un guion en lugar del modelo (tools/banco_web/encargo.py)
     sys.path.insert(0, str(R / "tools/banco_web")); import encargo
     def enc(web, que, g): return encargo.corre(B + "encargos/" + web, que, g.split("\n"), MOTOR)

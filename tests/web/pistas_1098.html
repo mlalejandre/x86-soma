@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><title>pistas 1098</title>
+<!-- SOMA_1098_ENCAJE: subgrid, cajas anonimas, columnas, renglones con cosas altas y tablas con % (idealo.es, casadellibro.com). Los numeros, de Chrome -->
+<style>body{margin:0;font:14px/20px Arial}td{padding:0}table{border-spacing:0}.g{display:grid;width:358px}.s{display:grid;grid-template-columns:subgrid}.k{display:grid;grid-template-rows:subgrid;grid-row:span 3;padding:5px;border:1px solid;gap:0}
+i{display:block;font-style:normal}b{display:inline-block}.d{display:block;height:9px}</style>
+<!-- a..h: columnas prestadas, tambien con relleno y margen -->
+<div class=g style="grid-template-columns:auto 1fr auto;gap:0 8px"><div id=a class=s style="grid-column:span 3;padding:6px 0"><i id=b style="width:64px;height:10px"></i><i id=c style="height:32px"></i><i id=d style="width:40px;height:10px"></i></div>
+<div id=e class=s style="grid-column:span 3;padding:0 4px;margin-left:3px"><i id=f style="width:90px;height:10px"></i><i id=g style="height:32px"></i><i id=h style="width:20px;height:10px"></i></div></div>
+<!-- i..m: filas prestadas: tres fichas con lo suyo a la misma altura -->
+<div class=g style="width:360px;grid-template-columns:repeat(3,1fr);gap:10px 0"><div class=k id=i><i style="height:40px"></i><i id=j style="height:30px"></i><i id=k style="height:20px"></i></div><div class=k><i style="height:20px"></i><i id=l style="height:70px"></i><i id=m style="height:40px"></i></div><div class=k style="gap:4px"><i style="height:9px"></i><i id=n style="height:7px"></i><i id=o style="height:7px"></i></div></div>
+<!-- p, q: en una caja con max-width en %, lo suelto entre bloques ocupa todo su ancho -->
+<div style="display:flex;width:886px"><div style="flex:0 0 20%;max-width:20%"><div>x</div> <b id=p style="width:50%;height:12px"></b> </div><div style="max-width:20%;width:300px"><div>x</div><b><b style="width:70px"></b><wbr><b id=q style="width:70px;height:9px"></b></b></div></div>
+<!-- r, s: el hueco entre columnas de texto, si no se dice, es de 1em -->
+<div style="columns:2;width:400px"><i id=r>uno</i><i id=s>dos</i></div>
+<!-- t..w: lo alto alineado abajo hace crecer el renglon hacia arriba; text-top y text-bottom van con la letra; una caja que recorta se apoya en su borde -->
+<div>x<b id=t style="width:9px;height:100px;vertical-align:bottom"></b><span id=u>y</span></div>
+<div>x<b id=v style="width:9px;height:18px;vertical-align:text-bottom"></b><b id=w style="width:9px;height:18px;vertical-align:text-top"></b></div>
+<div id=x style="line-height:19px"><b><i style="overflow:hidden;height:36px">x</i></b></div>
+<!-- y, z: tablas con columnas en % que piden mas que lo que llevan, y la fija del 100 % en un flex -->
+<div style="float:left"><table id=y><tr><td style="width:10%"><i class=d style="width:30px"></i><td><i class=d style="width:60px"></i></table></div><div style="clear:both;display:flex;width:886px"><div><table id=z style="width:100%;table-layout:fixed"><tr><td style="width:33%"><i class=d></i><td><i class=d></i></table></div></div>

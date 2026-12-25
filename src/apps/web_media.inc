@@ -11,13 +11,16 @@ static int mq_pal(struct mqx *m, const char *w)                        /* la pal
     if (m->p + l < m->e && (wu_isalnum(m->p[l]) || m->p[l] == '-')) return 0;
     m->p += l; return 1;
 }
+/* SOMA_1098_ENCAJE: en @media, em y ch son los de 16 px; en @container, los del contenedor ("inline-size < 15ch": los botones de casadellibro.com salian "Aniad...") */
+static int s_mq_fpx = 16;
+static int mq_largo(const char *t) { struct lctx cx = { s_mq_fpx, 16, 1024, 768, 0, 0 }; struct wlen l; return !parse_len(t, wu_strlen(t), &cx, &l, 1) || l.kind != LK_VAL ? 0 : l.px; }
 /* un valor en milesimas. *cl: 'l' longitud (px), 'n' numero o "a / b", 'r' resolucion, 'k' no es un valor */
 static int64_t mq_valor(const char *a, const char *b, char *cl)
 {
     char t[64]; while (a < b && wu_isspace(*a)) a++; while (b > a && wu_isspace(b[-1])) b--;
     uint32_t n = (uint32_t)(b - a); if (!n || n >= sizeof t) { *cl = 'k'; return 0; }
     memcpy(t, a, n); t[n] = 0;
-    if (wu_startsi(t, "calc(")) { *cl = 'l'; return (int64_t)wc_parse_length_px(t, 0) * 1000; }
+    if (wu_startsi(t, "calc(")) { *cl = 'l'; return (int64_t)mq_largo(t) * 1000; }
     if (!(wu_isdigit(t[0]) || t[0] == '.' || t[0] == '-' || t[0] == '+')) { *cl = 'k'; return 0; }
     const char *q = t; int32_t v = 0; if (!parse_num(&q, &v)) { *cl = 'k'; return 0; }
     while (wu_isspace(*q)) q++;
@@ -27,7 +30,7 @@ static int64_t mq_valor(const char *a, const char *b, char *cl)
     if (wu_strieq(q, "dpi")) { *cl = 'r'; return v / 96; }
     if (wu_strieq(q, "dpcm")) { *cl = 'r'; return (int64_t)v * 254 / 9600; }
     *cl = 'l'; if (wu_strieq(q, "px")) return (int64_t)v * g_wc_zoom / 100;
-    return (int64_t)wc_parse_length_px(t, 0) * 1000;
+    return (int64_t)mq_largo(t) * 1000;
 }
 #define F(s) (n == sizeof s - 1 && wu_strnieq(f, s, n))
 static int64_t mq_mide(const char *f, uint32_t n, int vw, int vh)      /* el rasgo en esta pantalla; -1 = no es numerico */

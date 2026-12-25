@@ -27,6 +27,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_url.h"
 #include "web_js_clases.h"
 #include "web_js_mas.h"
+#include "web_js_intl.h"
 #include "web_js_ventana.h"
 #include "web_diag.h"
 
@@ -118,6 +119,14 @@ static struct wnode *tonode(struct jrt *rt, jv v)
     struct wnode *n = node_or_null(v);
     if (!n) js_throw_err(rt, E_TYPE, "El valor no es un nodo del DOM");
     return n;
+}
+/* SOMA_1098_ENCAJE: wd_plantilla: el content de un <template>, si ya lo tiene. Una pagina puede meter una plantilla dentro de si misma: hay un tope de veces y
+ * otro de pila (la de JavaScript, que es la que corre aqui) */
+static struct jrt *s_pl_rt; static int s_pl_n;
+static struct wnode *plantilla_de(const struct wnode *n)
+{
+    if (!s_pl_rt || !n->js || (char *)__builtin_frame_address(0) < s_pl_rt->stack_lo || ++s_pl_n > 20000) return 0;
+    struct wnode *f = node_or_null(js_get(s_pl_rt, jobjv((jobj *)n->js), js_intern_c(s_pl_rt, "_tc"))); return f && !f->parent && f->type != WN_TEXT ? f : 0;
 }
 /* SOMA_859_WEBS: interfaz por etiqueta para las que el prologo crea (HTMLTrackElement...) y para los hijos de <svg> (SVGAElement,
  * SVGPathElement...): svelte.dev comprueba «e instanceof SVGAElement». Se busca el constructor global en cada envoltorio, sin cache:
@@ -970,7 +979,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jundef(); } return class_get(rt, n);
     case P_INNERHTML:
         if (set) { set_inner_html(rt, n, js_tostr(rt, a0)); return jundef(); }
-        { struct wb b = {0}; wd_outer_html(n, &b, 1); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_outer_html(n, &b, 1); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case P_OUTERHTML:
         if (set) {
             struct wnode *p = n->parent; if (!p) return jundef(); jstr *s = js_tostr(rt, a0);
@@ -980,7 +989,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             while (tmp->first) { struct wnode *k = tmp->first; wd_remove(k); wd_insert_before(p, k, n); }
             wd_remove(n); touch_dom(rt); return jundef();
         }
-        { struct wb b = {0}; wd_outer_html(n, &b, 0); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_outer_html(n, &b, 0); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case P_CLASSLIST: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376cl")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_classlist, HK_CLASSLIST, n, 1); js_def(rt, w, Kc(rt, "\377\376cl"), c, 0); return c; }
     case P_STYLE: {
         jobj *w = n->js;
@@ -1203,6 +1212,15 @@ static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name,
     if (n->tag == WT_DETAILS && wu_streq(name, "open")) { jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376alterna")); if (js_is_callable(f)) { jv v[2] = { W(rt, n), jbool(on) }; js_call(rt, f, jundef(), v, 2); } }   /* SOMA_972: suceso toggle y grupos con name */
 }
 static void clear_js(struct wnode *n) { n->js = 0; for (struct wnode *c = n->first; c; c = c->next) clear_js(c); }
+/* las plantillas de una copia: lo suyo, a su content, como en las de la pagina; de la ultima a la primera, que una puede estar dentro de otra */
+static void vacia_plantillas(struct jrt *rt, struct wnode *c)
+{
+    for (int g = 0; g < 4000; g++) {
+        struct wnode *u = 0; for (struct wnode *q = c; q; q = wd_walk_next(q, c)) if (q->type == WN_ELEM && q->tag == WT_TEMPLATE && q->first) u = q;
+        if (!u) return;
+        (void)js_get(rt, W(rt, u), Kc(rt, "content")); if (u->first) return;
+    }
+}
 static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
 static jv estilo_i(struct jrt *rt, jobj *o, jstr *k) { jv ix = jstrv(k); return node_method(rt, jobjv(o), &ix, 1, M_STYLE_ITEM); }
 #define NOMBRE_ATR(d, l, o, m) do { if (n->flags & WNF_XML) wu_copy((o), (d), (m)); else lower_copy((d), (l), (o), (m)); } while (0)   /* SOMA_971 */
@@ -1215,7 +1233,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_INSBEFORE: insert_node(rt, n, tonode(rt, ARG(0)), IS_NULLISH(ARG(1)) ? 0 : tonode(rt, ARG(1))); return ARG(0);
     case M_REMOVECHILD: { struct wnode *c = tonode(rt, ARG(0)); if (c->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); wd_remove(c); touch_dom(rt); return ARG(0); }
     case M_REPLACECHILD: { struct wnode *nc = tonode(rt, ARG(0)), *old = tonode(rt, ARG(1)); if (old->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); if (nc == old) return ARG(1); insert_node(rt, n, nc, old); if (old->parent == n) wd_remove(old); touch_dom(rt); return ARG(1); }
-    case M_CLONE: case M_IMPORT: { struct wnode *src = magic == M_CLONE ? n : tonode(rt, ARG(0)); struct wnode *c = wd_clone(DOC(rt), src, magic == M_CLONE ? js_truthy(ARG(0)) : js_truthy(ARG(1))); if (!c) return jnull(); clear_js(c); return W(rt, c); }
+    case M_CLONE: case M_IMPORT: { struct wnode *src = magic == M_CLONE ? n : tonode(rt, ARG(0)); s_pl_rt = rt; s_pl_n = 0; struct wnode *c = wd_clone(DOC(rt), src, magic == M_CLONE ? js_truthy(ARG(0)) : js_truthy(ARG(1))); s_pl_rt = 0; if (!c) return jnull(); clear_js(c); vacia_plantillas(rt, c); return W(rt, c); }
     case M_CONTAINS: { struct wnode *o = node_or_null(ARG(0)); return jbool(o && (o == n || wd_is_ancestor(n, o))); }
     case M_HASCHILD: return jbool(n->first != 0);
     case M_GETROOT: { struct wnode *r = n; while (r->parent) r = r->parent; return W(rt, r); }
@@ -1550,12 +1568,23 @@ static jv g_attachshadow(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *h = tonode(rt, ARG(0)); jstr *mode = js_tostr(rt, ARG(1));
     if (h->type != WN_ELEM) js_throw_err(rt, E_TYPE, "attachShadow sobre un nodo que no es elemento");
+    const char *dc = h->shadow ? wd_attr(h->shadow, "#decl") : 0; const char *dm = h->shadow ? wd_attr(h->shadow, "mode") : 0;
+    if (dc && *dc && dm && wu_streq(dm, mode->d)) {      /* SOMA_1098_ENCAJE: el que venia en el HTML: se vacia y vale */
+        while (h->shadow->first) wd_remove(h->shadow->first);
+        wd_set_attr(DOC(rt), h->shadow, "#decl", ""); touch_on(rt, h); return W(rt, h->shadow);
+    }
     if (h->shadow) js_throw_err(rt, E_TYPE, "NotSupportedError: el elemento ya tiene una raiz sombra");
     struct wnode *sr = wd_new_elem(DOC(rt), "#shadow-root", 12); if (!sr) js_throw_err(rt, E_RANGE, "memoria agotada");
     sr->parent = h; h->shadow = sr; if (h->flags & WNF_INDOC) sr->flags |= WNF_INDOC;
     wd_set_attr(DOC(rt), sr, "mode", dupn(rt, mode->d, mode->len));
     if (wd_cambio && (h->flags & WNF_INDOC)) wd_cambio(DOC(rt), h, 6, 0, 0, 0);
     touch_on(rt, h); return W(rt, sr);
+}
+static jv g_sombrasdecl(struct jrt *rt, jv t, jv *args, int argc, int magic)       /* SOMA_1098_ENCAJE: elemento, raiz, modo, foco, elemento... */
+{
+    (void)t; (void)args; (void)argc; (void)magic; jobj *a = js_arr_new(rt, 0); struct wdoc *d = DOC(rt); if (!d->sombras) return jobjv(a);
+    for (struct wnode *n = d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->shadow && wd_attr(n->shadow, "#decl")) { js_arr_push(rt, a, W(rt, n)); js_arr_push(rt, a, W(rt, n->shadow)); js_arr_push(rt, a, jbool(!wu_streq(wd_attr(n->shadow, "mode"), "closed"))); js_arr_push(rt, a, jbool(wd_attr(n->shadow, "#foco") != 0)); }
+    return jobjv(a);
 }
 /* SOMA_188: CSS de adoptedStyleSheets: se guarda en la raiz (sombra o documento) y scan_styles lo aplica (sin <style> visible en el DOM) */
 static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
@@ -1760,7 +1789,7 @@ static void todo_poda(struct jrt *rt) { dom_poda(rt); rangos_poda(rt); }
 void js_dom_init(struct jrt *rt)
 {
     web_diag_quieto++;                                               /* SOMA_959: lo que mira el propio motor al arrancar no cuenta */
-    struct dom *d = (struct dom *)js_alloc(rt, (uint32_t)sizeof *d); rt->dom = d; rt->dyn = &DYN; rt->al_marcar = dom_marca; rt->al_podar = todo_poda;   /* SOMA_980 */
+    struct dom *d = (struct dom *)js_alloc(rt, (uint32_t)sizeof *d); rt->dom = d; rt->dyn = &DYN; rt->al_marcar = dom_marca; rt->al_podar = todo_poda; wd_plantilla = plantilla_de;   /* SOMA_980 */
     wu_copy(d->url, HOST(rt)->url ? HOST(rt)->url : "about:blank", sizeof d->url);
     /* jerarquia de prototipos */
     mkclass(rt, "EventTarget", 0);
@@ -1838,7 +1867,7 @@ void js_dom_init(struct jrt *rt)
     wcv_js_register(rt);   /* SOMA_526_CANVAS */
     wc_css_vale_h = wc_css_vale; reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
     reg_g(rt, "__alert", g_alert, 1); js_def(rt, rt->global, js_intern_c(rt, "__confirm"), jobjv(js_native(rt, "__confirm", g_alert, 1, 1)), 0); js_def(rt, rt->global, js_intern_c(rt, "__prompt"), jobjv(js_native(rt, "__prompt", g_alert, 2, 2)), 0); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
-    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__imgMira", g_imgmira, 1); reg_g(rt, "__blanda", g_blanda, 1); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
+    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__sombrasDecl", g_sombrasdecl, 0); reg_g(rt, "__imgMira", g_imgmira, 1); reg_g(rt, "__blanda", g_blanda, 1); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
@@ -1875,6 +1904,7 @@ void js_dom_init(struct jrt *rt)
     if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)wu_strlen(WEB_SVG), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
     reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
+    if (ok) r = js_eval_string(rt, WEB_INTL, (uint32_t)wu_strlen(WEB_INTL), &ok);          /* SOMA_1098_ENCAJE: src/apps/web_js_intl.js */
     if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)wu_strlen(WEB_LIENZO), &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
     if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); if (ok) r = js_eval_string(rt, WEB_SUBTITULOS, (uint32_t)wu_strlen(WEB_SUBTITULOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
     if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
@@ -2008,4 +2038,20 @@ void js_dom_set_ready(struct jrt *rt, const char *st)
     jv a = S(rt, st); g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, jobjv(DOC(rt)->root->js), "readystatechange", 0);
 }
 void js_dom_set_script(struct jrt *rt, struct wnode *n) { if (rt->dom) DOM(rt)->cur_script = n; }
+/* SOMA_1098_ENCAJE: <script charset="ISO-8859-1"> en una pagina UTF-8 (las estaciones de renfe.com). Da el texto en UTF-8 (se suelta con kfree), o 0 si no hace falta */
+char *js_dom_script_utf8(struct jrt *rt, const char *s, uint32_t n, uint32_t *k)
+{
+    const struct wnode *sc = rt->dom ? DOM(rt)->cur_script : 0; const char *c = sc ? wd_attr(sc, "charset") : 0;
+    if (!c || !(wu_startsi(c, "iso-8859") || wu_startsi(c, "latin") || wu_startsi(c, "windows-125") || wu_startsi(c, "cp125")) || n > (64u << 20)) return 0;
+    uint32_t i = 0; while (i < n) {                                        /* ya es UTF-8 valido: nada que hacer */
+        uint8_t b = (uint8_t)s[i++]; if (b < 0x80) continue; int m = b >= 0xC2 && b < 0xE0 ? 1 : b >= 0xE0 && b < 0xF0 ? 2 : b >= 0xF0 && b < 0xF5 ? 3 : 0;
+        if (!m || i + (uint32_t)m > n) break;
+        int mal = 0; while (m--) mal |= ((uint8_t)s[i++] & 0xC0) != 0x80;
+        if (mal) { i = 0; break; }
+        if (i >= n) return 0;
+    }
+    if (i >= n && n && (uint8_t)s[n - 1] < 0x80) return 0;
+    char *o = (char *)kmalloc(n * 2 + 2); if (!o) return 0;
+    *k = wd_latin1_to_utf8((const uint8_t *)s, n, o, n * 2 + 1); o[*k] = 0; return o;
+}
 void js_dom_set_url(struct jrt *rt, const char *url) { if (rt->dom) wu_copy(DOM(rt)->url, url, sizeof DOM(rt)->url); }

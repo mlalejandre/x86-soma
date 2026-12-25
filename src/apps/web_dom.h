@@ -113,6 +113,7 @@ struct wdoc {
     uint8_t muta;                          /* SOMA_1034_REPINTA: desde la ultima maquetacion ha cambiado algo mas que clases y estilos */
     uint8_t hay_medio;             /* SOMA_1032_VIDEO: algun <video> o <audio> */
     uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
+    uint8_t sombras;               /* SOMA_1098_ENCAJE: ha venido algun <template shadowrootmode> */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */
     struct wa_arena ar;
     /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */
@@ -199,6 +200,7 @@ int  wd_has_class(const struct wnode *n, const char *cls);
 void wd_text_content(const struct wnode *n, struct wb *out);
 void wd_set_text(struct wdoc *d, struct wnode *n, const char *s);
 void wd_outer_html(const struct wnode *n, struct wb *out, int inner_only);
+extern struct wnode *(*wd_plantilla)(const struct wnode *n);       /* SOMA_1098_ENCAJE: el fragmento con lo de dentro de un <template> (su content), o 0 */
 struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep);
 int  wd_is_ancestor(const struct wnode *a, const struct wnode *n);
 

@@ -30,8 +30,9 @@ static int pi_lista(struct actx *a, const char *p, const char *e, struct wpistas
     while (p < e) {
         while (p < e && wu_isspace(*p)) p++;
         if (p >= e) break;
-        if (*p == '[') { const char *q = p + 1; while (q < e && *q != ']') q++; pi_nombres(N, p + 1, q, g->n); p = q < e ? q + 1 : e; continue; }
+        if (*p == '[') { const char *q = p + 1; while (q < e && *q != ']') q++; pi_nombres(N, p + 1, q, g->sub ? g->sub++ - 1 : g->n); p = q < e ? q + 1 : e; continue; }
         const char *t = p; int d = 0; while (p < e && !(!d && (wu_isspace(*p) || *p == '['))) { if (*p == '(') d++; else if (*p == ')') d--; p++; } uint32_t n = (uint32_t)(p - t);
+        if (is_kw(t, n, "subgrid") && !g->n && !prof) { g->sub = 1; continue; }
         if (n > 7 && wu_strnieq(t, "repeat(", 7)) {
             const char *u, *v, *q = parte_coma(t + 7, t + n - 1, &u, &v); if (!q || prof) return 0;
             int af = is_kw(u, (uint32_t)(v - u), "auto-fill"), at = is_kw(u, (uint32_t)(v - u), "auto-fit"), k = af || at ? 1 : wu_atoi(u); if (k < 1) return 0;
@@ -51,11 +52,11 @@ static const struct wpistas *pi_de(struct actx *a, const struct wstyle *st, cons
     struct wcss *c = a->c; struct pik { const char *t; int32_t fp, vw, vh, rp; } key; memset(&key, 0, sizeof key); key.t = txt; key.fp = st->font_px; key.vw = a->lc.vw; key.vh = a->lc.vh; key.rp = a->lc.root_px;
     struct pikn { struct pikn *sig; struct pik k; const struct wpistas *g; } **k = (struct pikn **)&c->pks[wu_hash((const char *)&key, sizeof key) & 63];
     for (struct pikn *q = *k; q; q = q->sig) if (!memcmp(&q->k, &key, sizeof key)) return q->g;
-    static struct wpistas G; static struct pinom N; memset(&G, 0, sizeof G); N.n = 0; int s = a->lc.font_px; a->lc.font_px = st->font_px; int ok = pi_lista(a, txt, txt + wu_strlen(txt), &G, &N, 0) && G.n; a->lc.font_px = s;
+    static struct wpistas G; static struct pinom N; memset(&G, 0, sizeof G); N.n = 0; int s = a->lc.font_px; a->lc.font_px = st->font_px; int ok = pi_lista(a, txt, txt + wu_strlen(txt), &G, &N, 0) && (G.n || G.sub); a->lc.font_px = s;
     struct wpistas *g = 0; if (ok) { uint32_t z = (uint32_t)(sizeof G - sizeof G.p + sizeof G.p[0] * (uint32_t)G.n); g = (struct wpistas *)wa_alloc(&c->d->ar, z); if (g) { memcpy(g, &G, z); g->nom = N.n ? css_guarda(c, N.b, N.n) : 0; } }
     struct pikn *q = (struct pikn *)wa_alloc(&c->d->ar, sizeof *q); if (q) { q->k = key; q->g = g; q->sig = *k; *k = q; } return g;
 }
-static void pi_fija(struct actx *a, struct wstyle *st) { for (int i = 0; i < 4; i++) st->gt[i] = st->gts[i] && (st->display == D_GRID || st->display == D_INLINE_GRID) ? pi_de(a, st, st->gts[i]) : 0; }
+static void pi_fija(struct actx *a, struct wstyle *st) { for (int i = 0; i < 4; i++) st->gt[i] = st->gts[i] && (st->display == D_GRID || st->display == D_INLINE_GRID) ? pi_de(a, st, st->gts[i]) : 0; for (int i = 2; i < 4; i++) if (st->gt[i] && !st->gt[i]->n) st->gt[i] = 0; }
 /* grid-template y grid: "filas / columnas", con o sin areas entre comillas; grid tambien "auto-flow / ..." */
 static void pi_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t vl, int todo)
 {

@@ -4141,7 +4141,7 @@ int browser_pdf_prueba(char *o, uint32_t cap)
 /* ------------------------------------------------------------ SOMA_827_CONSOLA: dibujo y teclado */
 static void con_alterna(void)
 {
-    s_con_open = !s_con_open; s_con_foco = s_con_open; s_con_gen++;
+    s_con_open = !s_con_open; s_con_foco = s_con_open; s_con_gen++; if (s_con_open && s_ia_foco) { s_ia_foco = 0; s_ia_gen++; }      /* SOMA_1098_ENCAJE: el teclado lo tenia el panel de SOMA */
     if (s_con_open && !s_con_n) con_pon(0, "Consola de la p\303\241gina. Escribe JavaScript y pulsa Intro (Ctrl+May\303\272s+J la cierra).");
     s_url_focus = 0; s_url_all = 0; sug_cierra();
 }
@@ -4192,7 +4192,7 @@ static int con_clic(const struct geo *g, int mx, int my)
 {
     if (!s_con_open) return 0;
     int y0 = g->vy + g->vh;
-    if (my >= y0 && my < y0 + CON_H) { s_con_foco = 1; s_url_focus = 0; s_url_all = 0; s_con_gen++; return 1; }
+    if (my >= y0 && my < y0 + CON_H) { s_con_foco = 1; s_ia_foco = 0; s_url_focus = 0; s_url_all = 0; s_con_gen++; return 1; }
     if (s_con_foco) { s_con_foco = 0; s_con_gen++; }
     return 0;
 }

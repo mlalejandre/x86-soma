@@ -440,9 +440,17 @@ const char *wd_nombre_atr(const struct wnode *n, const char *a)
     if (wu_streq(a, "refy")) return "refY";
     return con_mayusculas(a, T);
 }
+/* SOMA_1098_ENCAJE: lo de dentro de un <template> no son sus hijos, pero se lee y se copia con el. Se perdia: Vue saca de ahi sus <template v-if> (instant-gaming.com
+ * encontraba 12 juegos y no ensenaba ninguno) y en Alpine las plantillas dentro de otras se copiaban vacias */
+struct wnode *(*wd_plantilla)(const struct wnode *n);
+static const struct wnode *de_plantilla(const struct wnode *n)
+{
+    const struct wnode *f = wd_plantilla && n->type == WN_ELEM && n->tag == WT_TEMPLATE && !n->first && !(n->flags & WNF_XML) ? wd_plantilla(n) : 0; return f && f != n && f->first ? f : 0;
+}
 void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
 {
     if (!n) return;
+    if (inner_only) { const struct wnode *f = de_plantilla(n); if (f) n = f; }
     struct wnode *root = (struct wnode *)n;
     struct wnode *c = inner_only ? root->first : root;
     while (c) {
@@ -453,6 +461,7 @@ void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
             wb_addc(o, '<'); wb_add(o, wd_nombre(c));
             for (struct wattr *a = c->attrs; a; a = a->next) { wb_addc(o, ' '); wb_add(o, wd_nombre_atr(c, a->name)); wb_add(o, "=\""); esc_text(o, a->val, wu_strlen(a->val), 1); wb_addc(o, '"'); }
             if ((c->flags & WNF_XML) && !c->first) { wb_add(o, "/>"); solo = 1; } else wb_addc(o, '>');
+            { const struct wnode *f = de_plantilla(c); if (f) wd_outer_html(f, o, 1); }
         }
         /* siguiente en preorden emitiendo cierres */
         if (c->type == WN_ELEM && c->first) { c = c->first; continue; }
@@ -478,7 +487,7 @@ struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep)
     for (const struct wattr *a = n->attrs; a; a = a->next) wd_set_attr(d, c, a->name, a->val);
     c->value = n->value ? wd_cad(d, n->value, wu_strlen(n->value)) : 0; c->flags |= (n->flags & WNF_CHECKED);
     c->f2 |= (uint16_t)(n->f2 & F2_SVG);
-    if (deep) for (const struct wnode *k = n->first; k; k = k->next) { struct wnode *kc = wd_clone(d, k, 1); if (kc) wd_append(c, kc); }
+    if (deep) for (const struct wnode *f = de_plantilla(n), *k = f ? f->first : n->first; k; k = k->next) { struct wnode *kc = wd_clone(d, k, 1); if (kc) wd_append(c, kc); }
     return c;
 }
 
@@ -653,6 +662,22 @@ static void add_attr_raw(struct ps *s, struct wnode *n, const char *nm, uint32_t
     wb_free(&dec);
 }
 
+/* SOMA_1098_ENCAJE: un <svg> (o un <math>) sin cerrar se cierra solo en cuanto llega algo de HTML: <div>, <p>, <span>... como dice la norma. En gog.com la
+ * hoja de iconos no se cierra y la pagina entera quedaba dentro de un <svg> de 0 x 0 */
+static void sale_de_dibujo(struct ps *s, const char *nombre, const struct wnode *el)
+{
+    static const char *const H[] = { "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr",
+        "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var", 0 };
+    int k = -1;
+    for (int i = s->sp - 1; i > 0 && k < 0; i--) {
+        const struct wnode *q = s->stk[i]; if (q->tag == WT_SVG || (q->name && wu_streq(q->name, "math"))) k = i;
+        else if (q->tag == WT_TITLE || (q->name && (wu_streq(q->name, "foreignobject") || wu_streq(q->name, "desc") || wu_streq(q->name, "mi") || wu_streq(q->name, "mo") || wu_streq(q->name, "mn") || wu_streq(q->name, "ms") || wu_streq(q->name, "mtext") || wu_streq(q->name, "annotation-xml")))) return;
+    }
+    if (k < 0) return;
+    int si = wu_streq(nombre, "font") && (wd_attr(el, "color") || wd_attr(el, "face") || wd_attr(el, "size")); for (int i = 0; H[i] && !si; i++) si = wu_streq(H[i], nombre);
+    if (!si) return;
+    pop_to(s, k); sale_de_dibujo(s, nombre, el);                       /* un <svg> dentro de otro */
+}
 static void parse_core(struct ps *s, const char *html, uint32_t len)
 {
     const char *p = html, *end = html + len;
@@ -757,6 +782,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             } else if (al) add_attr_raw(s, el, as, al, 0, 0, 0);
         }
         p = q < end ? q + 1 : end;
+        sale_de_dibujo(s, lname, el);
         /* SOMA_PARCHE_028_UI: dentro de <svg> (contenido foraneo) el cierre "/>" si cuenta: sin esto <path/><path/> quedaban anidados */
         int foreign_leaf = 0;
         if (self_close && tag != WT_SVG) { for (int i = s->sp - 1; i > 0; i--) if (s->stk[i]->tag == WT_SVG) { foreign_leaf = 1; break; } }
@@ -809,6 +835,23 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
     flush_text(s);
 }
 
+/* SOMA_1098_ENCAJE: shadow DOM declarativo: <template shadowrootmode="open"> dentro de un elemento es su arbol sombra, sin JavaScript. Solo al leer una pagina, no en innerHTML
+ * ni en DOMParser. #decl: attachShadow de ese elemento lo vacia y lo aprovecha en vez de quejarse */
+static int s_sin_sombra;
+static void sombras_declaradas(struct wdoc *d)
+{
+    for (struct wnode *n = d->root, *sig; n; n = sig) {
+        const char *m; struct wnode *h = n->parent;
+        if (n->type == WN_ELEM && n->tag == WT_TEMPLATE && h && h->type == WN_ELEM && !h->shadow && (m = wd_attr(n, "shadowrootmode")) && (wu_strieq(m, "open") || wu_strieq(m, "closed"))) {
+            struct wnode *sr = wd_new_elem(d, "#shadow-root", 12); if (!sr) return;
+            sr->parent = h; h->shadow = sr; if (h->flags & WNF_INDOC) sr->flags |= WNF_INDOC;
+            wd_set_attr(d, sr, "mode", wu_strieq(m, "closed") ? "closed" : "open"); wd_set_attr(d, sr, "#decl", "1"); if (wd_attr(n, "shadowrootdelegatesfocus")) wd_set_attr(d, sr, "#foco", "1");
+            while (n->first) { struct wnode *c = n->first; wd_remove(c); wd_append(sr, c); }
+            wd_remove(n); d->sombras = 1; sig = wd_walk_next(h, 0); continue;
+        }
+        sig = wd_walk_next(n, 0);
+    }
+}
 void wd_parse(struct wdoc *d, const char *html, uint32_t len)
 {
     struct ps *s = (struct ps *)kmalloc(sizeof(struct ps)); if (!s) return;
@@ -818,7 +861,7 @@ void wd_parse(struct wdoc *d, const char *html, uint32_t len)
     if (!d->html) ensure_html(s);
     if (!d->head) ensure_head(s);
     if (!d->body) ensure_body(s);
-    wb_free(&s->txt); kfree(s);
+    wb_free(&s->txt); kfree(s); if (!s_sin_sombra) sombras_declaradas(d);
 }
 
 void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len)
@@ -893,7 +936,7 @@ struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
     if (xml) return !t || xml_lee(d, r, t, len) ? r : 0;
     struct wdoc *o = (struct wdoc *)kmalloc(sizeof *o), *m; if (!o) return 0;
     *o = *d; d->root = r; d->html = d->head = d->body = 0;             /* el analizador escribe en el documento: luego se deja como estaba, menos la memoria */
-    wd_parse(d, t ? t : "", len);
+    s_sin_sombra++; wd_parse(d, t ? t : "", len); s_sin_sombra--;
     m = (struct wdoc *)kmalloc(sizeof *m); if (!m) { d->root = o->root; d->html = o->html; d->head = o->head; d->body = o->body; kfree(o); return r; }
     *m = *d; *d = *o; d->ar = m->ar; d->nodes = m->nodes; d->next_uid = m->next_uid; memcpy(&d->cad, &m->cad, __builtin_offsetof(struct wdoc, sigd) - __builtin_offsetof(struct wdoc, cad)); kfree(o); kfree(m);
     return r;

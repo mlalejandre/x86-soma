@@ -131,7 +131,7 @@ static int rec_mete2(struct wrec *R, const struct wbox *b, int x, int y, int bor
     esq_pon(&R->e, b->st, b->w, b->h); R->x = x; R->y = y; if (!borde) { esq_mete(&R->e, b->bt, b->br, b->bb, b->bl); R->x = x + b->bl; R->y = y + b->bt; } R->px = 0; if (!R->e.hay || R->e.w <= 0 || R->e.h <= 0) return 0;
     size_t t = 0; for (int i = 0; i < 4; i++) { R->n[i] = (int)t; t += (size_t)((R->e.rx[i] + 255) >> 8) * (size_t)((R->e.ry[i] + 255) >> 8); }
     if (!t || t > 3000000 || !(R->px = (uint32_t *)kmalloc(t * 4u))) return 0;
-    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h) continue; int X = i == 1 || i == 2 ? R->x + R->e.w - w : R->x, Y = i >= 2 ? R->y + R->e.h - h : R->y; memset(R->px + R->n[i], 0, (size_t)w * (size_t)h * 4u); for (int j = 0; j < h; j++) { int a = X < 0 ? -X : 0; if (Y + j >= 0 && w - a > 0) (void)fb_read_rect(X + a, Y + j, w - a, 1, R->px + R->n[i] + (size_t)j * w + a); } }
+    for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h) continue; int X = i == 1 || i == 2 ? R->x + R->e.w - w : R->x, Y = i >= 2 ? R->y + R->e.h - h : R->y; memset(R->px + R->n[i], 0, (size_t)w * (size_t)h * 4u); for (int j = 0; j < h; j++) { int a = X < 0 ? -X : 0, d = X + w > (int)fb_get_width() ? X + w - (int)fb_get_width() : 0; if (Y + j >= 0 && w - a - d > 0) (void)fb_read_rect(X + a, Y + j, w - a - d, 1, R->px + R->n[i] + (size_t)j * w + a); }   /* SOMA_1098_ENCAJE: d: lo que se sale por la derecha; la fila entera no se leia y la esquina salia negra */ }
     return 1;
 }
 static void rec_saca(struct wrec *R)

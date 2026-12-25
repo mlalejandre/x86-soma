@@ -7,6 +7,17 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1098_ENCAJE -->
+### Lo que se veía mal en webs de verdad (1098)
+
+- **Webs que no funcionaban**: las de Vue con `<template v-if>` (instant-gaming.com), las que dejan un `<svg>` sin cerrar (gog.com) y varias de Angular.
+- **`Intl` de verdad**: precios, fechas y orden alfabético como en Chrome.
+- **`subgrid`**, topes de alto en %, `initial`, `unset` e `inherit`, columnas y tablas en %.
+- **Maquetación comparada caja por caja con Chrome** en webs reales: absolutos dentro de enlaces en línea, bloques junto a flotantes, flotantes que se salen, `flex: 31%`, `flex-shrink` grandes, `height: 100%` que encoge, campos en %, celdas relativas y `justify-self`.
+- **Shadow DOM declarativo** (`<template shadowrootmode>`) y `<label for>` dentro de él.
+- **Letras**: `<script charset>` y `TextDecoder` con ISO-8859-15 y otras once de un octeto.
+- La consola de la página recibe el teclado con el panel de SOMA abierto.
+
 <!-- SOMA_1097_SEGURO -->
 ### El navegador autónomo protege mejor tarjetas y claves (1097)
 

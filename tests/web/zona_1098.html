@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>zona 1098</title><!-- SOMA_1098_ENCAJE: los on... redefinidos como hace Zone.js (Angular): una llamada por suceso, no dos -->
+<body><div id=d>x</div><script>
+function patch(o,k){var d=Object.getOwnPropertyDescriptor(o,k);if(!d&&Object.getOwnPropertyDescriptor(o,k))d={enumerable:true,configurable:true};if(!d||!d.configurable){console.log('sin',k);return}delete d.writable;delete d.value;var g0=d.get,s0=d.set,S='__s_'+k;
+d.set=function(f){if(typeof this[S]=='function')this.removeEventListener(k.slice(2),W);s0&&s0.call(this,null);this[S]=f;if(typeof f=='function')this.addEventListener(k.slice(2),W,false)};d.get=function(){if(this[S])return this[S];if(g0){var v=g0.call(this);if(v){d.set.call(this,v);return v}}return null};function W(e){return this[S]&&this[S].call(this,e)}Object.defineProperty(o,k,d)}
+patch(XMLHttpRequest.prototype,'onload');patch(HTMLElement.prototype,'onclick');patch(HTMLElement.prototype,'onload');patch(FileReader.prototype,'onload');patch(window,'onresize');patch(Document.prototype,'onclick');patch(HTMLElement.prototype,'onerror');
+var C={};function n(k){return function(){C[k]=(C[k]||0)+1}}
+d.onclick=n('div');document.onclick=n('doc');d.click();
+var i=new Image;i.onload=n('img');i.src='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+var x=new XMLHttpRequest;x.open('GET','data:text/plain,hola');x.onload=n('xhr');x.send();var f=new FileReader;f.onload=n('fr');f.readAsText(new Blob(['a']));
+var s=document.createElement('script');s.onload=n('scr');s.src='data:text/javascript,1';document.body.appendChild(s);
+var y=document.createElement('p');y.setAttribute('onclick','C.atr=(C.atr||0)+1');document.body.appendChild(y);y.click();
+
+setTimeout(function(){document.title=JSON.stringify(C)},500)</script>

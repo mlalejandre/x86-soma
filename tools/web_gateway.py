@@ -208,7 +208,8 @@ def _fit(im):
 
 def adapt_for_client(ctype, body, accept):
     """SOMA_347: el SVG se guarda tal cual; solo se pasa a PNG si el cliente no anuncia image/svg+xml (SOMA anterior al 180)."""
-    if (ctype or "").lower().startswith("image/svg") and "image/svg+xml" not in (accept or "").lower():
+    # SOMA_1098_ENCAJE: un fetch() ("*/*") lo quiere tal cual: a los iconos de youtube.com les llegaba un PNG y salian sus octetos como letras
+    if (ctype or "").lower().startswith("image/svg") and "image/" in (accept or "").lower() and "image/svg+xml" not in (accept or "").lower():
         png = svg_to_png(body)
         if png:
             with _lock:

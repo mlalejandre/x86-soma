@@ -48,6 +48,32 @@ static void orden_haz(struct wlay *L)
         o[j] = T[i].b;
     }
     L->nord = n;
+    /* SOMA_1098_ENCAJE: los flotantes van encima de los fondos de todos los bloques (CSS 2.1, apendice E, 5), no solo de los de su padre. Los que se salen de su bloque los
+     * lleva el contexto de formato: el boton "Aceptar cookies" de aemet.es quedaba debajo del bloque siguiente y no se podia pulsar */
+    for (struct wbox *b = L->todas; b; b = b->sigb) b->fsal = 0;
+    for (struct wbox *b = L->todas; b; b = b->sigb) {
+        struct wbox *c = b->parent, *r; if (!(b->flags & BF_FLOAT) || (b->flags & BF_ABS) || b->ci || !c || c->kind != BK_BLOCK || (c->flags & BF_BFC) || c->ci || b->y + b->rdy + b->h <= c->h) continue;
+        for (r = c->parent; r && r->kind == BK_BLOCK && !(r->flags & BF_BFC) && !r->ci; ) r = r->parent;
+        if (r && r->kind == BK_BLOCK && !r->items) { b->fsal |= 2; r->fsal |= 1; }
+    }
+}
+/* los flotantes que lleva r, en orden: cuantos; x, y: donde empieza lo que los contiene, respecto a r. *o se suelta con kfree */
+struct wsale { struct wbox *b; int x, y; };
+static int flot_sal(struct wbox *r, struct wsale **o)
+{
+    struct wsale st[64]; int sp = 0, k = 0; struct wsale *a = *o = (struct wsale *)kmalloc(256 * sizeof *a); if (!a) return 0;
+    st[sp].b = r; st[sp].x = st[sp].y = 0; sp++;
+    while (sp > 0 && k < 256) {
+        sp--; struct wbox *q = st[sp].b; int ox = st[sp].x, oy = st[sp].y, sp0 = sp;
+        for (int i = 0; i < q->nitems && k < 256; i++) if (q->items[i].type == II_FLOAT && q->items[i].box && (q->items[i].box->fsal & 2)) { a[k].b = q->items[i].box; a[k].x = ox; a[k++].y = oy; }
+        for (struct wbox *c = q->first; c; c = c->next) {
+            if ((c->flags & BF_ABS) || c->ci) continue;
+            if (c->flags & BF_FLOAT) { if ((c->fsal & 2) && k < 256) { a[k].b = c; a[k].x = ox; a[k++].y = oy; } }
+            else if (c->kind == BK_BLOCK && !(c->flags & BF_BFC) && (c->first || c->items) && sp < 64) { st[sp].b = c; st[sp].x = ox + c->x + c->rdx; st[sp].y = oy + c->y + c->rdy; sp++; }
+        }
+        for (int i = sp0, z = sp - 1; i < z; i++, z--) { struct wsale t = st[i]; st[i] = st[z]; st[z] = t; }      /* el primero, el siguiente que se mira */
+    }
+    return k;
 }
 static struct wbox *contenedor(struct wlay *L, const struct wbox *b) { return b->flags & BF_ABS ? (b->abs_cb ? b->abs_cb : L->root) : b->parent; }
 /* Donde empieza lo que contiene a la capa a. px, py: el principio de la pagina; vx, vy: el de la ventana (para fijos y pegajosos). corte: se

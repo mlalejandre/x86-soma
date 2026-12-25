@@ -487,13 +487,12 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
     if (c->tag == WT_BR) { it.type = II_BR; it.st = s; it.node = c; ia_push(&C->run, &it); return; }
     if (c->tag == WT_WBR) return;
     struct wnode *nlink = (c->tag == WT_A && wd_attr(c, "href")) ? c : link;
-    int fl = is_float(s), ab = is_abs(s);
+    int fl = is_float(s) && !C->flexlike, ab = is_abs(s);      /* SOMA_1098_ENCAJE: float no cuenta en un hijo de un flex: con un espacio delante se quedaba en una linea aparte y no crecia */
     int blockish = blocklevel(d) || C->flexlike;
     if (!fl && !ab && d == D_INLINE && !is_replaced(c) && has_block_desc(c, 0)) blockish = 1;
     if (ab || fl) {
         struct wbox *x = build_elem(B, c, C->b, 1); if (!x) return;
         x->flags |= ab ? (s->position == P_FIXED && !x->abs_cb ? (BF_ABS | BF_FIXED) : BF_ABS) : BF_FLOAT;
-        if (C->flexlike && fl) x->flags &= ~BF_FLOAT;
         if (C->flexlike && ab) flush_run(C);                                     /* SOMA_1019: hijo directo aunque haya un espacio antes: si no, su sitio era el de ese espacio */
         if (C->need_blocks && !C->run.n) { addchild(C->b, x); }
         else { it.type = ab ? II_ABS : II_FLOAT; it.box = x; it.st = s; it.node = c; ia_push(&C->run, &it); }
@@ -792,7 +791,8 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         if (w > mw) { if (aspect && s->height.kind != LK_VAL && !alto_at && w > 0) h = (int)((int64_t)h * mw / w); w = mw; }
     }
     if (w < minw) { if (aspect && w > 0 && s->height.kind != LK_VAL && !alto_at) h = (int)((int64_t)h * minw / w); w = minw; }
-    if (s->max_h.kind == LK_VAL && !s->max_h.pct) { int mh = s->max_h.px; if (h > mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }
+    if (s->max_h.kind == LK_VAL && !(s->max_h.pct && cbh < 0)) { int mh = wmax(0, lenv(&s->max_h, cbh < 0 ? 0 : cbh, 0)); if (h > mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }      /* SOMA_1098_ENCAJE: tambien en %: img { max-height: 100% }, la de todos los catalogos */
+    if (s->min_h.kind == LK_VAL && !(s->min_h.pct && cbh < 0) && !(intr && s->min_h.pct)) { int mh = lenv(&s->min_h, cbh < 0 ? 0 : cbh, 0); if (h < mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }
     *pw = wmax(0, w); *ph = wmax(0, h);
 }
 
@@ -966,8 +966,16 @@ static int table_cols(struct wlay *L, struct wbox *t, int cw, struct wtcol *cols
 }
 
 /* ----------------------------- tamanos intrinsecos ----------------------------- */
+static int64_t wmin64(int64_t a, int64_t b) { return a < b ? a : b; }
 /* SOMA_1008: min-content, fit-content (en lo que haya) y max-content */
 static int ancho_pal(const struct wlen *l, const struct wbox *c, int hay) { return l->kind == LK_MINC ? c->imin : l->px ? c->imax : wmin(wmax(c->imin, hay), c->imax); }
+/* SOMA_1098_ENCAJE: lo mismo un campo, una lista o un deslizador con el ancho en %: al ancho minimo de lo que lo lleva no aporta nada (los dos campos de origen y destino de
+ * Google Vuelos pedian 584 puntos y a las fechas les quedaban 57) */
+static int ctl_encoge(const struct wbox *c)
+{
+    const struct wnode *n = c->node; const struct wstyle *s = c->st;
+    return n && s && !(c->flags & BF_ANON) && c->kind == BK_REPL && (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) && s->width.kind == LK_VAL && s->width.pct && !wl181_off();
+}
 static void outer_mm(const struct wbox *c, int *omin, int *omax)
 {
     const struct wstyle *s = c->st; int ex = hextra(c) + hmargin(c);
@@ -987,6 +995,7 @@ static void outer_mm(const struct wbox *c, int *omin, int *omax)
      * minimo aunque tenga width fijo. img{width:220px;max-width:100%} en una celda de tabla (PyPI) se quedaba sus 220 px y la columna
      * de texto se estrechaba. */
     if (s && c->kind == BK_REPL && repl_encoge(c) && !wl181_off() && ((s->max_w.kind == LK_VAL && s->max_w.pct) || (s->width.kind == LK_VAL && s->width.pct))) *omin = ex;
+    if (ctl_encoge(c)) { int mw = s->min_w.kind == LK_VAL && !s->min_w.pct ? s->min_w.px - (s->box_sizing ? hextra(c) : 0) : 0; *omin = ex + wmax(0, mw); }
 }
 
 static void rej_intr(struct wlay *L, struct wbox *b, int *mn, int *mx);
@@ -997,26 +1006,42 @@ static int alto_sabido(const struct wbox *p, int prof)
     if (!p || !p->st || prof > 8 || p->st->height.kind != LK_VAL) return -1;
     return alto_css(p, p->st->height.pct ? alto_sabido(p->parent, prof + 1) : -1);
 }
+/* SOMA_1098_ENCAJE: lo que pide un texto en columnas: con column-count, tantas veces lo de dentro y los huecos (los menus de elmundo.es salian a la mitad) */
+static void col_pide(const struct wbox *b, int *mn, int *mx)
+{
+    const struct wstyle *s = b->st; if (!s || (b->flags & BF_ANON) || b->kind != BK_BLOCK || (s->col_n < 2 && s->col_w <= 0) || wl181_off()) return;
+    int n = wclamp(s->col_n, 1, 32), g = (n - 1) * wmax(0, s->gap_hay & 2 ? lenv(&s->gap_c, 0, 0) : s->font_px);
+    if (s->col_w > 0) { *mn = wmin(*mn, s->col_w); *mx = wmax(*mx, s->col_w); } else *mn = *mn * n + g;
+    *mx = *mx * n + g;
+}
 static void intrinsic(struct wlay *L, struct wbox *b)
 {
     if (b->iok) return;
     b->iok = 1;
     if (web_stack_left() < 5000) return;
     const struct wstyle *s = b->st; int mx = 0, mn = 0;
+    if (s && s->cont_t && !(b->flags & BF_ANON) && b->kind != BK_REPL && b->kind != BK_TABLE) { b->imin = b->imax = 0; return; }      /* SOMA_1098_ENCAJE: container-type: inline-size: lo de dentro no cuenta para su ancho */
     switch (b->kind) {
     case BK_REPL: { int w, h, cbh = -1; if (s && ((s->height.kind == LK_VAL && s->height.pct) || (s->max_h.kind == LK_VAL && s->max_h.pct) || (s->min_h.kind == LK_VAL && s->min_h.pct))) cbh = alto_sabido(b->parent, 0);   /* SOMA_1013: un icono con height: 100% mide segun su caja (booking.com) */
         repl_size(L, b, -1, cbh, &w, &h); b->imin = b->imax = w;
         /* SOMA_PARCHE_028_UI: una imagen con ancho o tope en porcentaje (width:100%, max-width:100%) se encoge con su contenedor */
         if (repl_encoge(b) && s && ((s->width.kind == LK_VAL && s->width.pct) || (s->max_w.kind == LK_VAL && s->max_w.pct))) b->imin = 0;
+        if (ctl_encoge(b)) b->imin = 0;
         return; }
     case BK_TABLE: {
         struct wtcol cols[MAXCOLS]; int n = table_cols(L, b, 0, cols); int sp = tbl_spacing(b);
         for (int i = 0; i < n; i++) { mx += cols[i].mx; mn += cols[i].mn; }
         mx += sp * (n + 1); mn += sp * (n + 1);
         for (struct wbox *c = b->first; c; c = c->next) if (c->tab_sub == TS_CAPTION) { intrinsic(L, c); if (c->imin > mn) mn = c->imin; if (c->imax > mx) mx = c->imax; }
+        /* SOMA_1098_ENCAJE: una columna del 10 % que pide 30 puntos pide una tabla de 300; una fija del 100 % pide todo lo que haya. Dentro de un flex, un grid o una celda, Chrome no lo cuenta */
+        { const struct wbox *q = b->parent; while (q && q->kind != BK_FLEX && q->kind != BK_GRID && q->tab_sub != TS_CELL) q = q->parent;
+          int ps = 0, r = 0, m = 0; for (int i = 0; !q && i < n; i++) if (cols[i].pct > 0 && ps < 10000) { int pc = wmin(cols[i].pct, 10000 - ps); ps += pc; m = wmax(m, (int)wmin64((int64_t)cols[i].mx * 10000 / pc, 16000)); } else r += wmax(cols[i].mx, cols[i].fixed);
+          if (ps && r) m = wmax(m, ps < 10000 ? (int)wmin64((int64_t)r * 10000 / (10000 - ps), 16000) : 16000);
+          if (m) mx = wmax(mx, m + sp * (n + 1)); }
+        if (s && s->tabla_fija && s->width.kind == LK_VAL && s->width.pct) mx = wmax(mx, 16000);
         b->imin = mn; b->imax = wmax(mx, mn); return; }
     case BK_BLOCK: {
-        if (b->items) { intr_items(L, b); return; }
+        if (b->items) { intr_items(L, b); col_pide(b, &b->imin, &b->imax); return; }
         int flsum = 0;   /* SOMA_346: flotantes seguidos van en la misma fila (max-content) */
         for (struct wbox *c = b->first; c; c = c->next) {
             if (c->flags & BF_ABS) continue;
@@ -1038,6 +1063,7 @@ static void intrinsic(struct wlay *L, struct wbox *b)
     case BK_GRID: rej_intr(L, b, &mn, &mx); break;
     default: break;
     }
+    col_pide(b, &mn, &mx);
     b->imin = mn; b->imax = wmax(mx, mn);
 }
 
@@ -1055,30 +1081,33 @@ static void first_margin(struct wbox *b, int cw, int depth)
 }
 
 static int ancho_prop(const struct wbox *c, int h); static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx); static void rel_pon(struct wbox *b, int cbw, int cbh); static void desplaza(struct wbox *b);   /* web_flex.inc */
+/* SOMA_1098_ENCAJE: un elemento en linea que lleva bloques dentro hace de caja, pero sigue sin tener ancho ni alto: <li style="display:inline;width:max-content"><a style="display:block"> */
+static int en_linea_con_bloques(const struct wbox *b) { return b->kind == BK_BLOCK && b->st && b->st->display == D_INLINE && !(b->flags & (BF_ANON | BF_ABS | BF_FLOAT)) && b->node && !(b->node->flags & WNF_PSEUDO); }
 static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int fit)
 {
-    const struct wstyle *s = b->st;
+    const struct wstyle *s = b->st; const int elb = en_linea_con_bloques(b);
     edges(b, cbw); b->wq = 0;
     int ex = b->pl + b->pr + b->bl + b->br, content;
     int unconstrained = 0;
     if (b->kind == BK_REPL) {
         int w, h; repl_size(L, b, cbw, cbh, &w, &h); content = w; b->cont_h = h; unconstrained = 0;
     } else {
-        if (s->min_w.kind >= LK_FIT || s->max_w.kind >= LK_FIT) intrinsic(L, b);
-        int minw = s->min_w.kind == LK_VAL ? lenv(&s->min_w, cbw, 0) : 0, maxw = s->max_w.kind == LK_VAL ? lenv(&s->max_w, cbw, BIG) : BIG;
+        const int topes = !(b->flags & BF_ANON) && !elb;      /* SOMA_1098_ENCAJE: una caja anonima lleva la hoja de la de fuera: con max-width: 20 %, el texto suelto entre dos <div> se quedaba en el 20 % del 20 % */
+        if (topes && (s->min_w.kind >= LK_FIT || s->max_w.kind >= LK_FIT)) intrinsic(L, b);
+        int minw = topes && s->min_w.kind == LK_VAL ? lenv(&s->min_w, cbw, 0) : 0, maxw = topes && s->max_w.kind == LK_VAL ? lenv(&s->max_w, cbw, BIG) : BIG;
         if (s->box_sizing) { minw = wmax(0, minw - ex); if (maxw != BIG) maxw = wmax(0, maxw - ex); }
         int ap = -1; if (s->ar_w && s->ar_h && !(b->flags & BF_ANON) && s->width.kind != LK_VAL && alto_css(b, cbh) >= 0) ap = ancho_prop(b, alto_css(b, cbh));   /* SOMA_967: ancho a partir del alto */
         if (ap >= 0) { content = ap; unconstrained = 1; }
-        else if (s->width.kind == LK_VAL && !(b->flags & BF_ANON)) {
+        else if (s->width.kind == LK_VAL && topes) {
             content = lenv(&s->width, cbw, 0); int c64 = s->width.pct ? lenv64(&s->width, cbw) : 0, q = c64 & 63; if (s->box_sizing) content = wmax(0, content - ex);
             if (c64 > 0 && q && content > minw && content < maxw) { if (fit) b->wq = (uint8_t)q; else if (q >= 32) content++; }
         }
-        else if (fit || b->kind == BK_TABLE || (b->node && b->node->tag == WT_BUTTON && !(b->flags & BF_ANON)) || ((s->width.kind == LK_FIT || s->width.kind == LK_MINC) && !(b->flags & BF_ANON))) {
+        else if (fit || b->kind == BK_TABLE || (b->node && b->node->tag == WT_BUTTON && !(b->flags & BF_ANON)) || ((s->width.kind == LK_FIT || s->width.kind == LK_MINC) && topes)) {
             intrinsic(L, b); int avail = wmax(0, cbw - b->ml - b->mr - ex);
-            content = s->width.kind >= LK_FIT && !(b->flags & BF_ANON) ? ancho_pal(&s->width, b, avail) : wmin(wmax(b->imin, avail), b->imax); unconstrained = 1;
+            content = s->width.kind >= LK_FIT && topes ? ancho_pal(&s->width, b, avail) : wmin(wmax(b->imin, avail), b->imax); unconstrained = 1;
         } else { content = wmax(0, cbw - b->ml - b->mr - ex); unconstrained = 2; }
-        if (s->max_w.kind >= LK_FIT) maxw = ancho_pal(&s->max_w, b, cbw - b->ml - b->mr - ex);
-        if (s->min_w.kind >= LK_FIT) minw = ancho_pal(&s->min_w, b, cbw - b->ml - b->mr - ex);
+        if (topes && s->max_w.kind >= LK_FIT) maxw = ancho_pal(&s->max_w, b, cbw - b->ml - b->mr - ex);
+        if (topes && s->min_w.kind >= LK_FIT) minw = ancho_pal(&s->min_w, b, cbw - b->ml - b->mr - ex);
         if (content > maxw) content = maxw;
         if (content < minw) content = minw;
         if (b->kind == BK_TABLE && !(s->tabla_fija && s->width.kind == LK_VAL)) { intrinsic(L, b); if (content < b->imin) content = b->imin; }      /* SOMA_1013: una tabla nunca es mas estrecha que lo que lleva, diga lo que diga width */
@@ -1096,7 +1125,7 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
         if ((b->mauto & 3) == 3) { b->ml = free_ / 2; b->mr = free_ - b->ml; } else if (b->mauto & 1) b->ml = free_; else b->mr = free_;
     }
     b->def_h = -1; b->cbh = cbh;
-    if (b->kind != BK_REPL && s->height.kind == LK_VAL && !(s->height.pct && cbh < 0) && !(b->flags & BF_ANON)) {
+    if (b->kind != BK_REPL && s->height.kind == LK_VAL && !(s->height.pct && cbh < 0) && !(b->flags & BF_ANON) && !elb) {
         int hv = lenv(&s->height, cbh < 0 ? 0 : cbh, 0); if (s->box_sizing) hv -= b->pt + b->pb + b->bt + b->bb;
         b->def_h = wmax(0, hv);
     }
@@ -1154,7 +1183,7 @@ struct wldeco { int rx, ry, sh; int x0, x1, depth; const struct wstyle *st; stru
 struct wil {
     struct wlay *L; struct wbox *b; struct wctx *cx;
     int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, lxq, sp_ya;   /* sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
-    int asc, dsc, tbh, last_base, indent;
+    int asc, dsc, tbh, tbb, last_base, indent;
     struct wfrag *fr; int nfr, capfr, fs;
     int ending;                                  /* SOMA_248_DOC: cerrando el bloque (ultima linea: no se justifica) */
     struct wlat *la; int nla, capla;
@@ -1187,6 +1216,8 @@ static int va_shift(int va, const struct wstyle *vs, int asc, int dsc)
     case VA_SUPER: return vs->font_px / 3 + 1;
     case VA_LARGO: return s_va_px;                                       /* SOMA_990: vertical-align: -3px */
     case VA_MIDDLE: { int xh = vs->font_px * 5 / 9; return xh / 2 - (asc - dsc) / 2; }
+    case VA_TEXT_BOTTOM: return dsc - dsc_de(vs);                        /* SOMA_1098_ENCAJE: con la letra del de fuera, no con el renglon: los iconos bajaban 4 px */
+    case VA_TEXT_TOP: return asc_de(vs) - asc;
     default: return 0;
     }
 }
@@ -1195,10 +1226,10 @@ static void eff_va(struct wil *S, int *va, const struct wstyle **vs)
     for (int i = S->sp - 1; i >= 0; i--) if (S->stk[i].st->vertical_align) { s_va_px = S->stk[i].st->va_px; *va = S->stk[i].st->vertical_align; *vs = i ? S->stk[i - 1].st : S->b->st; return; }
     *va = 0; *vs = S->b->st;
 }
-static int va_is_tb(int va) { return va == VA_TOP || va == VA_BOTTOM || va == VA_TEXT_TOP || va == VA_TEXT_BOTTOM; }
+static int va_is_tb(int va) { return va == VA_TOP || va == VA_BOTTOM; }
 static void il_account(struct wil *S, int asc, int dsc, int va, int sh)
 {
-    if (va_is_tb(va)) { if (asc + dsc > S->tbh) S->tbh = asc + dsc; }
+    if (va_is_tb(va)) { int *t = va == VA_TOP ? &S->tbh : &S->tbb; if (asc + dsc > *t) *t = asc + dsc; }
     else { if (asc + sh > S->asc) S->asc = asc + sh; if (dsc - sh > S->dsc) S->dsc = dsc - sh; }
 }
 static void il_start_line(struct wil *S)
@@ -1209,7 +1240,7 @@ static void il_start_line(struct wil *S)
     if (r != BIG) S->lright = wmin(S->lright, r - S->cx->ox);
     if (S->lright < S->lleft) S->lright = S->lleft;
     if (S->first_line) S->lleft += S->indent;
-    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = S->lxq = 0; S->asc = S->dsc = S->tbh = 0;
+    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = S->lxq = 0; S->asc = S->dsc = S->tbh = S->tbb = 0;
     S->fs = S->nfr; S->nla = 0; S->nld = 0;
     for (int i = 0; i < S->sp; i++) { S->stk[i].x0 = S->lx; }
 }
@@ -1239,17 +1270,18 @@ static void il_finish_line(struct wil *S, int forced, const struct wstyle *st_fo
     if (sd > S->dsc) S->dsc = sd;
     int lh = S->asc + S->dsc;
     if (S->tbh > lh) { S->dsc += S->tbh - lh; lh = S->tbh; }
+    if (S->tbb > lh) { S->asc += S->tbb - lh; lh = S->tbb; }      /* SOMA_1098_ENCAJE: lo alineado abajo hace crecer el renglon hacia arriba */
     int base = S->ly + S->asc;
     for (int i = S->fs; i < S->nfr; i++) {
         struct wfrag *f = &S->fr[i];
-        if (f->va == VA_TOP || f->va == VA_TEXT_TOP) f->y = S->ly + f->asc;
-        else if (f->va == VA_BOTTOM || f->va == VA_TEXT_BOTTOM) f->y = S->ly + lh - f->dsc;
+        if (f->va == VA_TOP) f->y = S->ly + f->asc;
+        else if (f->va == VA_BOTTOM) f->y = S->ly + lh - f->dsc;
         else f->y = base - f->sh;
     }
     for (int i = 0; i < S->nla; i++) {
         struct wlat *a = &S->la[i]; struct wbox *x = a->bx; int yb;
-        if (a->va == VA_TOP || a->va == VA_TEXT_TOP) yb = S->ly + a->asc;
-        else if (a->va == VA_BOTTOM || a->va == VA_TEXT_BOTTOM) yb = S->ly + lh - a->dsc;
+        if (a->va == VA_TOP) yb = S->ly + a->asc;
+        else if (a->va == VA_BOTTOM) yb = S->ly + lh - a->dsc;
         else yb = base - a->sh;
         x->y = yb - a->asc + x->mt;
     }
@@ -1424,7 +1456,8 @@ static void il_atom(struct wil *S, const struct wii *it)
 static void il_float(struct wil *S, const struct wii *it)
 {
     struct wbox *x = it->box; if (!x) return;
-    size_block_w(S->L, x, S->cw, -1, 1);
+    const int cbh = S->b->flags & BF_ANON ? S->b->cbh : S->b->def_h;      /* SOMA_1098_ENCAJE: height: 100% tambien en un flotante entre texto */
+    size_block_w(S->L, x, S->cw, cbh, 1); x->cbh = cbh;
     if (x->kind == BK_REPL) { x->h = x->cont_h + x->pt + x->pb + x->bt + x->bb; desplaza(x); } else lay_bfc(S->L, x);
     int ancho = x->ml + x->w + x->mr;
     if (S->lhas && !S->npf && ancho > 0 && S->lx + ancho <= S->lright && !(x->st && x->st->clear)) {   /* SOMA_989: si cabe, va en esta misma linea; lo ya puesto le hace sitio */
@@ -1452,8 +1485,9 @@ static int has_visual(const struct wstyle *s)
  * pueden partir se miden una vez y luego se tantea. Devuelve lo que sobra del ancho; 0 si hay algo que no es texto corrido */
 #define RE_N 400
 static int re_lineas(const int *w, const int *sp, int n, int an) { int l = 1, x = 0; for (int i = 0; i < n; i++) { if (x && x + sp[i] + w[i] > an) { l++; x = w[i]; } else x += (x ? sp[i] : 0) + w[i]; } return l; }
-static int reparto(const struct wbox *b, int cw)
+static int reparto(struct wlay *L, struct wbox *b, int cw)
 {
+    intrinsic(L, b); if (b->imax <= cw) return 0;      /* SOMA_1098_ENCAJE: cabe en una linea: la suma de las palabras, cada una redondeada, decia que no (los titulos de ikea.com) */
     static int w[RE_N], sp[RE_N]; int n = 0, hueco = 0, corte = 1, tot = 0, mayor = 0;
     for (int i = 0; i < b->nitems; i++) {
         const struct wii *q = &b->items[i]; if (q->type == II_ABS) continue;
@@ -1478,7 +1512,7 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
     struct wil *S = (struct wil *)kmalloc(sizeof(*S)); if (!S) return 0;
     memset(S, 0, sizeof *S); S->L = L; S->b = b; S->cx = cx; S->cw = cw;
     S->left0 = b->pl + b->bl; S->right0 = S->left0 + cw; S->ly = b->pt + b->bt; S->first_line = 1;
-    S->indent = lenv(&b->st->text_indent, cw, 0); if (b->st->reparto == 1 && !S->indent) S->recorte = reparto(b, cw);
+    S->indent = lenv(&b->st->text_indent, cw, 0); if (b->st->reparto == 1 && !S->indent) S->recorte = reparto(L, b, cw);
     il_start_line(S);
     for (int i = 0; i < b->nitems; i++) {
         const struct wii *it = &b->items[i];
@@ -1559,18 +1593,33 @@ static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
         int cy = y + collapse(pend, mt);
         if (c->st && c->st->clear) { int cl = fl_clear_y(cx->fl, c->st->clear); if (cl != -BIG && cl - cx->oy > cy) cy = cl - cx->oy; }
         c->x = left + c->ml;
+        if (c->st && !(c->flags & BF_ANON) && !(c->mauto & 3)) {                /* SOMA_1098_ENCAJE: justify-self tambien coloca un bloque (CSS Align 3; Chrome lo hace): el buscador de renfe.com, centrado */
+            int js = c->st->justify_self ? c->st->justify_self : b->st && !(b->flags & BF_ANON) ? b->st->justify_items : 0, f;
+            if (js) { if (c->st->width.kind == LK_AUTO && c->kind != BK_TABLE && c->kind != BK_REPL) size_block_w(L, c, cw, cbh, 1); f = cw - c->w - c->ml - c->mr; if (f > 0) c->x = left + c->ml + (js == 3 ? f / 2 : js == 2 ? f : 0); }
+        }
         if ((c->flags & BF_BFC) && cx->fl->n) {
-            int l, r; fl_band(cx->fl, cx->oy + cy, 1, &l, &r);
-            int lcl = l == -BIG ? left : wmax(left, l - cx->ox), rcl = r == BIG ? left + cw : wmin(left + cw, r - cx->ox);
-            if (lcl > left || rcl < left + cw) {
-                if (c->st->width.kind != LK_VAL || c->w + c->ml + c->mr > rcl - lcl) size_block_w(L, c, rcl - lcl, cbh, c->st->width.kind == LK_VAL ? 1 : 0);
-                c->x = lcl + c->ml;
+            /* SOMA_1098_ENCAJE: como dicen CSS 2 (9.5) y Chrome: su margen se mete debajo del flotante, su ancho es el que dice (el % es del bloque, no del hueco) y, si
+             * no cabe al lado, baja hasta donde quepa. Antes se estrechaba: la primera semana del calendario de Google Vuelos salia encima de la segunda */
+            int fijo = c->st->width.kind == LK_VAL && !(c->flags & BF_ANON), movido = 0;
+            for (int it = 0; it < 200; it++) {
+                int l, r; fl_band(cx->fl, cx->oy + cy, 1, &l, &r);
+                int lcl = l == -BIG ? left : wmax(left, l - cx->ox), rcl = r == BIG ? left + cw : wmin(left + cw, r - cx->ox);
+                if (lcl <= left && rcl >= left + cw) { if (movido) size_block_w(L, c, cw, cbh, c == leyenda(b)); c->x = left + c->ml; break; }
+                if (fijo && (c->mauto & 3)) { if (c->w <= rcl - lcl) { int f = rcl - lcl - c->w; c->x = lcl + ((c->mauto & 3) == 3 ? f / 2 : (c->mauto & 1) ? wmax(0, f - c->mr) : wmin(c->ml, f)); break; } }
+                else if (fijo) { int x0 = wmax(left + c->ml, lcl); if (x0 + c->w <= rcl) { c->x = x0; break; } }
+                else {
+                    int x0 = wmax(left + c->ml, lcl), x1 = wmin(left + cw - c->mr, rcl), ml = c->ml, mr = c->mr;
+                    size_block_w(L, c, wmax(0, x1 - x0) + ml + mr, cbh, 0); movido = 1;
+                    if (x1 > x0 && c->w <= x1 - x0) { c->x = c->mauto & 3 ? x0 + c->ml : x0; break; }
+                }
+                int nb = fl_next_bottom(cx->fl, cx->oy + cy); if (nb == BIG) break;
+                cy = nb - cx->oy;
             }
         }
         c->y = cy;
         lay_child(L, c, cx);
         y = cy + c->h; pend = c->mb_eff; first = 0;
-        b->baseline = c->baseline >= 0 ? c->y + c->baseline : -1;
+        if (c->baseline >= 0) b->baseline = c->y + (c->kind == BK_BLOCK && !(c->flags & BF_ANON) && c->st && c->st->overflow_y && !c->st->ov_clip ? c->h : c->baseline);      /* SOMA_1098_ENCAJE: lo que recorta se apoya en su borde de abajo; lo que no tiene letra no quita la linea base de lo de antes */
     }
     int can_pass = !(b->flags & BF_BFC) && !b->pb && !b->bb && b->def_h < 0 && b->parent && !(b->tab_sub);
     if (can_pass && b->st && b->st->height.kind != LK_VAL) { b->mb_eff = collapse(b->mb, pend); }
@@ -1687,7 +1736,7 @@ static void mc_norm(struct wbox *c)
 static int lay_multicol(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
 {
     const struct wstyle *s = b->st;
-    int gap = s->gap_c.kind == LK_VAL ? lenv(&s->gap_c, cw, 0) : s->font_px; if (gap < 0) gap = 0;
+    int gap = s->gap_hay & 2 ? lenv(&s->gap_c, cw, 0) : s->font_px; if (gap < 0) gap = 0;      /* SOMA_1098_ENCAJE: sin decir nada, 1em */
     int n = s->col_n;
     if (s->col_w > 0) { int nw = (cw + gap) / (s->col_w + gap); if (nw < 1) nw = 1; n = n > 0 && n < nw ? n : nw; }
     if (n < 1) n = 1;
@@ -1897,14 +1946,14 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
     }
     for (int r = 0; r < nr; r++) { rowy[r] = ycur; ycur += rh[r] + sp; }
     for (int r = 0; r < nr; r++) {
-        struct wbox *row = rows[r]; row->x = left; row->y = rowy[r]; row->w = totw; row->h = rh[r]; row->kind = BK_TROW;
+        struct wbox *row = rows[r]; row->x = left; row->y = rowy[r]; row->w = totw; row->h = rh[r]; row->kind = BK_TROW; if (!(row->flags & BF_ANON) && row->st && row->st->position == P_RELATIVE) { row->flags |= BF_REL; rel_pon(row, totw, -1); desplaza(row); }
         for (struct wbox *c = row->first; c; c = c->next) {
             if (c->col >= ncols) continue;
             int span = wmin(c->rowspan, nr - r), full = sp * (span - 1); for (int k = 0; k < span; k++) full += rh[r + k];
             int nat = c->est_h, extra = full - nat; int va = c->st->vertical_align;
             c->x = colx[c->col]; c->y = 0;
             if (extra > 0) shift_content(c, va == VA_BOTTOM ? extra : va == VA_MIDDLE ? extra / 2 : c->est_w >= 0 ? wmin(extra, rowb[r] - c->est_w) : 0);
-            c->h = wmax(full, c->h);
+            c->h = wmax(full, c->h); if ((c->flags | row->flags) & BF_REL) { rel_pon(c, totw, -1); desplaza(c); }      /* SOMA_1098_ENCAJE: position: relative en una celda */
             for (struct wbox *a = c->abs_chain; a; a = a->abs_next) lay_abs(L, c, a);         /* SOMA_1039: con su alto de verdad, el de la fila */
         }
         for (struct wbox *a = row->abs_chain; a; a = a->abs_next) lay_abs(L, row, a);
@@ -1915,11 +1964,31 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
 }
 
 /* ----------------------------- posicionamiento absoluto ----------------------------- */
+/* SOMA_1098_ENCAJE: un absoluto dentro de un elemento en linea posicionado (<a style="position:relative">...::before) se mide respecto a lo que ocupan los renglones de
+ * ese elemento, que no tiene caja propia. Antes se media respecto a la caja de mas afuera: el ::before invisible de un enlace del pie tapaba Google Vuelos entero */
+static int node_within(const struct wnode *a, const struct wnode *n, const struct wnode *stop);
+static int cb_en_linea(const struct wbox *cb, const struct wbox *a, int *x, int *y, int *w, int *h)
+{
+    const struct wnode *fin = cb ? cb->node : 0, *e = a->node ? a->node->parent : 0;
+    for (; e && e != fin; e = e->parent) if (e->type == WN_ELEM && !e->box && e->st && e->st->display == D_INLINE && (e->st->position == P_RELATIVE || e->st->position == P_STICKY)) break;
+    if (!e || e == fin) return 0;
+    int x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN, ox = 0, oy = 0, suyas = 0;
+    for (const struct wbox *p = a->parent; p; p = p->parent) {              /* de su bloque hacia fuera, con el origen de p respecto a cb */
+        ox = oy = 0; for (const struct wbox *q = p; q && q != cb; q = q->parent) { ox += q->x; oy += q->y; }
+        for (int i = 0; i < p->ndecos; i++) if (p->decos[i].node == e) { suyas = 1; x0 = wmin(x0, ox + p->decos[i].x0); y0 = wmin(y0, oy + p->decos[i].y0); x1 = wmax(x1, ox + p->decos[i].x1); y1 = wmax(y1, oy + p->decos[i].y1); }
+        for (int i = 0; i < p->nfrags && !suyas; i++) { const struct wfrag *f = &p->frags[i]; if (!f->node || !node_within(f->node, e, p->node)) continue; x0 = wmin(x0, ox + f->x); y0 = wmin(y0, oy + f->y - asc_de(f->st)); x1 = wmax(x1, ox + f->x + f->w); y1 = wmax(y1, oy + f->y + dsc_de(f->st)); }
+        for (int i = 0; i < p->nitems && !suyas; i++) { const struct wbox *k = p->items[i].type == II_ATOM ? p->items[i].box : 0; if (!k || !k->node || !node_within(k->node, e, p->node)) continue; x0 = wmin(x0, ox + k->x); y0 = wmin(y0, oy + k->y); x1 = wmax(x1, ox + k->x + k->w); y1 = wmax(y1, oy + k->y + k->h); }
+        if (x1 >= x0 || p == cb) break;
+    }
+    if (x1 < x0) return 0;
+    *x = x0; *y = y0; *w = x1 - x0; *h = y1 - y0; return 1;
+}
 static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_967: rehecho segun CSS Position */
 {
     const struct wstyle *s = a->st; int fixed = (a->flags & BF_FIXED) != 0, c0x, c0y, cwid, chei;
     if (fixed || cb == L->root || !cb) { c0x = 0; c0y = 0; cwid = L->vw; chei = L->vh; }
     else { c0x = cb->bl; c0y = cb->bt; cwid = cb->w - cb->bl - cb->br; chei = cb->h - cb->bt - cb->bb; }
+    if (!fixed) (void)cb_en_linea(cb ? cb : L->root, a, &c0x, &c0y, &cwid, &chei);
     int hl = s->left.kind == LK_VAL, hr = s->right.kind == LK_VAL, ht = s->top.kind == LK_VAL, hb = s->bottom.kind == LK_VAL;
     int lv = hl ? lenv(&s->left, cwid, 0) : 0, rv = hr ? lenv(&s->right, cwid, 0) : 0, tv = ht ? lenv(&s->top, chei, 0) : 0, bv = hb ? lenv(&s->bottom, chei, 0) : 0;
     int ax = a->sx, ay = a->sy; for (struct wbox *p = a->parent; p && p != cb; p = p->parent) { ax += p->x; ay += p->y; }
@@ -1966,12 +2035,17 @@ static int recorta_lineas(struct wbox *b, int *q, struct wbox **u, int oy, int *
     }
     return 0;
 }
+static int tiene_alto_pct(const struct wbox *b) { for (const struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ANON) ? c->st && c->st->height.kind == LK_VAL && c->st->height.pct : tiene_alto_pct(c)) return 1; for (int i = 0; i < b->nitems; i++) { const struct wbox *c = b->items[i].box; if (c && c->st && b->items[i].type == II_ATOM && c->st->height.kind == LK_VAL && c->st->height.pct) return 1; } return 0; }
 static void lay_content_x(struct wlay *L, struct wbox *b, struct wctx *cx)
 {
     wu_tick();
     if (b->node && b->node->tag == WT_BUTTON && b->kind == BK_BLOCK && !b->pad0 && !(b->flags & BF_ANON) && !wl181_off() && alto_boton(b) >= 0) {
         /* SOMA_181: el contenido de un <button> con alto fijo se centra en vertical (como en los navegadores) */
         b->pad0 = 1; int sdh = b->def_h, spt = b->pt, spb = b->pb, hay = alto_boton(b);
+        if (sdh >= 0 && !(b->abs_chain) && tiene_alto_pct(b)) {               /* SOMA_1098_ENCAJE: <button style="height:36px"><span style="height:100%">: el % es del alto del boton; lo que sobre, repartido */
+            lay_bfc(L, b); int sobra = hay - b->sch; if (sobra > 1) { shift_content(b, sobra / 2); b->desp = 0; }
+            b->pad0 = 0; return;
+        }
         b->def_h = -1; lay_bfc(L, b);
         int ch0 = sdh < 0 ? b->sch : b->cont_h, h0 = b->h, c0 = b->cont_h; b->def_h = sdh;
         if (ch0 < hay) { int off = (hay - ch0) / 2; b->pt = spt + off; b->pb = spb + (hay - ch0 - off); b->def_h = sdh < 0 ? -1 : ch0; }
@@ -2021,7 +2095,7 @@ static void lay_content_x(struct wlay *L, struct wbox *b, struct wctx *cx)
             const struct wstyle *s = b->st;
             if (s->min_h.kind == LK_VAL) { int mh = lenv(&s->min_h, b->cbh < 0 ? 0 : b->cbh, 0); if (s->box_sizing) mh -= ex_v; if (ch < mh) ch = mh; }
         }
-        if (b->st && !(b->flags & BF_ANON) && b->st->max_h.kind == LK_VAL && !b->st->max_h.pct) { int mh = b->st->max_h.px; if (b->st->box_sizing) mh -= ex_v; if (ch > mh) ch = mh; }
+        if (b->st && !(b->flags & BF_ANON) && b->st->max_h.kind == LK_VAL && !(b->st->max_h.pct && b->cbh < 0)) { int mn, mx; lim_v(b, b->cbh, &mn, &mx); if (ch > mx) ch = mx; }      /* SOMA_1098_ENCAJE: tambien en %: el aviso de cookies de ikea.com (max-height: calc(100% - 48px)) se salia por arriba */
         b->cont_h = ch;
     }
     if (b->kind != BK_REPL && b->st && !(b->flags & BF_ANON) && b->st->rec_l && !wl181_off()) {   /* SOMA_181: -webkit-line-clamp */
@@ -2098,11 +2172,9 @@ static void extent(struct wlay *L, struct wbox *b, int ox, int oy, int depth)
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     if (x + b->w > L->doc_w) L->doc_w = x + b->w;
     if (y + b->h > L->doc_h) L->doc_h = y + b->h;
-    if (b->st && !(b->flags & BF_ANON) && (b->st->overflow_x || b->st->overflow_y) && depth > 0) { }
-    else {
-        for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS)) extent(L, c, x, y, depth + 1);
-        for (int i = 0; i < b->nitems; i++) { struct wbox *c = b->items[i].box; if (c && (b->items[i].type == II_ATOM || b->items[i].type == II_FLOAT)) extent(L, c, x, y, depth + 1); }
-    }
+    if (b->st && !(b->flags & BF_ANON) && (b->st->overflow_x || b->st->overflow_y) && depth > 0) return;   /* SOMA_1098_ENCAJE: tampoco lo colocado respecto a ella: la recorta igual (instant-gaming.com decia medir 1293 de ancho) */
+    for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS)) extent(L, c, x, y, depth + 1);
+    for (int i = 0; i < b->nitems; i++) { struct wbox *c = b->items[i].box; if (c && (b->items[i].type == II_ATOM || b->items[i].type == II_FLOAT)) extent(L, c, x, y, depth + 1); }
     for (struct wbox *a = b->abs_chain; a; a = a->abs_next) if (!(a->flags & BF_FIXED)) extent(L, a, x, y, depth + 1);
 }
 static void mide_desplaza(struct wlay *L, int otra);
@@ -2850,9 +2922,10 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     if (b->kind == BK_REPL) { if (vis && !s_solo_texto) paint_ctl(P, b, x, y, a2); }
     else {
         for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT)) && !c->ci) paint_box(P, c, x, y, a2, depth + 1);
-        for (struct wbox *c = b->first; c; c = c->next) if ((c->flags & BF_FLOAT) && !(c->flags & BF_ABS) && !c->ci) paint_box(P, c, x, y, a2, depth + 1);
+        for (struct wbox *c = b->first; c; c = c->next) if ((c->flags & BF_FLOAT) && !(c->flags & BF_ABS) && !c->ci && !(c->fsal & 2)) paint_box(P, c, x, y, a2, depth + 1);
+        if (b->fsal & 1) { struct wsale *f; int n = flot_sal(b, &f); for (int i = 0; i < n; i++) paint_box(P, f[i].b, x + f[i].x, y + f[i].y, a2, depth + 1); if (f) kfree(f); }
         if (b->items) {
-            for (int i = 0; i < b->nitems; i++) if (b->items[i].type == II_FLOAT && b->items[i].box && !b->items[i].box->ci) paint_box(P, b->items[i].box, x, y, a2, depth + 1);
+            for (int i = 0; i < b->nitems; i++) if (b->items[i].type == II_FLOAT && b->items[i].box && !b->items[i].box->ci && !(b->items[i].box->fsal & 2)) paint_box(P, b->items[i].box, x, y, a2, depth + 1);
             if (vis || b->nfrags) paint_text_lines(P, b, x, y, a2);
             for (int i = 0; i < b->nitems; i++) if (b->items[i].type == II_ATOM && b->items[i].box && !b->items[i].box->ci) paint_box(P, b->items[i].box, x, y, a2, depth + 1);
         }
@@ -2897,7 +2970,7 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
 static int ptr_ok(const struct wnode *n)
 {
     const struct wnode *e = n && n->type == WN_TEXT ? n->parent : n;
-    return !(e && e->type == WN_ELEM && e->st && (e->st->no_ptr || e->st->inerte));
+    return !(e && e->type == WN_ELEM && e->st && (e->st->no_ptr || e->st->inerte || e->st->visibility));   /* SOMA_1098_ENCAJE: el texto de un menu escondido con visibility tapaba lo que hubiera debajo */
 }
 static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int ox, int oy, struct wbox **bo, int depth)
 {
@@ -2920,7 +2993,7 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     if (s && !anon && b != L->root && box_scroll_max(b)) { L->hit_vt = y + box_scroll(b) + b->bt; L->hit_vb = L->hit_vt + b->h - b->bt - b->bb; }
     if (b->kind == BK_REPL) { if (inside && ptr_ok(b->node) && !(s && s->visibility)) { if (bo) *bo = b; if (b->node->tag == WT_SVG && s->en_svg) { int sw, sh; svg_caja(b, &sw, &sh); return svg_toca(L, b->node, sw, sh, px - x - b->bl - b->pl, py - y - b->bt - b->pt); } return b->node; } return 0; }
     if (b->items) {
-        for (int i = b->nitems - 1; i >= 0; i--) { struct wii *it = &b->items[i]; if ((it->type == II_ATOM || it->type == II_FLOAT) && it->box && !it->box->ci && (r = hit_box(L, it->box, px, py, x, y, bo, depth + 1))) return r; }
+        for (int i = b->nitems - 1; i >= 0; i--) { struct wii *it = &b->items[i]; if ((it->type == II_ATOM || it->type == II_FLOAT) && it->box && !it->box->ci && !(it->box->fsal & 2) && (r = hit_box(L, it->box, px, py, x, y, bo, depth + 1))) return r; }
         for (int i = b->nfrags - 1; i >= 0; i--) {
             const struct wfrag *f = &b->frags[i];
             if (px >= x + f->x && px < x + f->x + f->w && py >= y + f->y - f->asc && py < y + f->y + f->dsc && ptr_ok(f->node)) { if (bo) *bo = b; return f->node && f->node->type == WN_TEXT ? wc_padre(f->node) : f->node; }   /* SOMA_1022_RANURAS: el texto de una ranura es de la ranura */
@@ -2930,7 +3003,8 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
         struct wbox *loc[48], **kids = loc; int nk = 0; for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && !c->ci) nk++;
         if (nk > 48 && !(kids = (struct wbox **)kmalloc((size_t)nk * sizeof(void *)))) return 0;
         nk = 0; for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && !c->ci) kids[nk++] = c;
-        r = 0; for (int i = nk - 1; i >= 0 && !r; i--) if (kids[i]->flags & BF_FLOAT) r = hit_box(L, kids[i], px, py, x, y, bo, depth + 1);
+        r = 0; if (b->fsal & 1) { struct wsale *f; int n = flot_sal(b, &f); while (n-- > 0 && !r) r = hit_box(L, f[n].b, px, py, x + f[n].x, y + f[n].y, bo, depth + 1); if (f) kfree(f); }
+        for (int i = nk - 1; i >= 0 && !r; i--) if (kids[i]->flags & BF_FLOAT && !(kids[i]->fsal & 2)) r = hit_box(L, kids[i], px, py, x, y, bo, depth + 1);
         for (int i = nk - 1; i >= 0 && !r; i--) if (!(kids[i]->flags & BF_FLOAT)) r = hit_box(L, kids[i], px, py, x, y, bo, depth + 1);
         if (kids != loc) kfree(kids);
         if (r) return r;
@@ -3037,10 +3111,12 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
         /* SOMA_188: elemento en linea (o texto) sin caja propia: union de sus fragmentos, adornos y cajas atomicas dentro
          * del bloque que lo contiene (antes se devolvia el bloque entero: getBoundingClientRect de un <span> = ancho de linea) */
         struct { struct wbox *b; int ox, oy; } st[256]; int sp = 0; int x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
-        int suyas = 0; st[sp].b = b; st[sp].ox = ax - b->x - b->rdx; st[sp].oy = ay - b->y - b->rdy; sp++;
+        int suyas = 0, bx0 = INT32_MAX, by0 = INT32_MAX, bx1 = INT32_MIN, by1 = INT32_MIN; st[sp].b = b; st[sp].ox = ax - b->x - b->rdx; st[sp].oy = ay - b->y - b->rdy; sp++;
         while (sp > 0) {
             sp--; struct wbox *q = st[sp].b; int qx = st[sp].ox + q->x + q->rdx, qy = st[sp].oy + q->y + q->rdy;
-            if (!suyas && q != b && q->node && !(q->flags & BF_ANON) && q->node != e && node_within(q->node, n, e)) {
+            if (q != b && q->node && !(q->flags & BF_ANON) && q->node != e && node_within(q->node, n, e)) {
+                if (q->parent && q->kind != BK_REPL && !(q->flags & (BF_FLOAT | BF_INLINE)) && q->st) { bx0 = wmin(bx0, qx); by0 = wmin(by0, qy); bx1 = wmax(bx1, qx + q->w); by1 = wmax(by1, qy + q->h); }      /* SOMA_1098_ENCAJE: un bloque dentro de un elemento en linea cuenta en la caja de este (<li style="display:inline"><a style="display:block">) */
+                if (suyas) continue;
                 x0 = wmin(x0, qx); y0 = wmin(y0, qy); x1 = wmax(x1, qx + q->w); y1 = wmax(y1, qy + q->h); continue;
             }
             for (int i = 0; i < q->ndecos; i++) { const struct wdeco *d = &q->decos[i]; if (d->node != n) continue;
@@ -3051,6 +3127,7 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
             for (int i = 0; i < q->nitems && sp < 254; i++) if (q->items[i].type == II_ATOM && q->items[i].box) { st[sp].b = q->items[i].box; st[sp].ox = qx; st[sp].oy = qy; sp++; }
             for (struct wbox *c = q->first; c && sp < 254; c = c->next) if (!(c->flags & BF_ABS)) { st[sp].b = c; st[sp].ox = qx; st[sp].oy = qy; sp++; }
         }
+        if (suyas && bx1 > bx0) { x0 = wmin(x0, bx0); y0 = wmin(y0, by0); x1 = wmax(x1, bx1); y1 = wmax(y1, by1); }
         if (x1 > x0) { rx = x0; ry = y0; rw = x1 - x0; rh = y1 - y0; }
         else if (suyas) { rx = x0; ry = y0; rw = 0; rh = y1 - y0; } else { rw = 0; rh = 0; }
     }
@@ -3069,6 +3146,23 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
 struct sw_frag { struct wbox *b; const struct wfrag *f; const struct wii *it; int x, y; uint32_t fo; };
 typedef int (*sw_fn)(void *ud, const struct sw_frag *q);   /* 1 = parar */
 static int s_sw_br;   /* SOMA_969: tambien los <br> (it = 0) */
+/* SOMA_1098_ENCAJE: para quien lee la pagina en texto (el modelo): lo absoluto, donde esta escrito y no al final (los rotulos de las filas de aemet.es salian todos juntos debajo de
+ * la tabla), y los dibujos pequenos con su alt ("Despejado") */
+static int s_sw_dom; static sw_fn s_sw_alt; static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int *fijo, int prof);
+static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_fn fn, void *ud);
+static int sw_abs(struct wlay *L, struct wbox *a, int depth, sw_fn fn, void *ud)
+{
+    int x, y, fijo = 0; caja_pos(L, a, L->scroll_y, &x, &y, &fijo, 0); if (fijo) { x += L->scroll_x; y += L->scroll_y; }
+    return sw_box(L, a, x - a->x - a->rdx, y - a->y - a->rdy, depth + 1, fn, ud);
+}
+static int sw_dibujo(struct wbox *b, int x, int y, void *ud)
+{
+    static struct wfrag f; const char *v = b->node && b->ctl == CTL_IMG ? wd_attr(b->node, "alt") : 0; if (!v || !*v || ((b->w || b->h) && (b->w < 8 || b->h < 8)) || b->w > 130 || b->h > 130 || !b->st || b->st->visibility) return 0;
+    uint32_t n = wu_strlen(v); if (n < 3 || n > 60) return 0;
+    int g = 0; for (const struct wnode *p = b->node->parent; p && g < 4; p = p->parent, g++) if (p->type == WN_ELEM && (p->tag == WT_A || p->tag == WT_BUTTON)) return 0;      /* esos ya salen con su nombre */
+    memset(&f, 0, sizeof f); f.node = b->node; f.st = b->st; f.txt = v; f.len = n; f.w = b->w; f.asc = b->h; struct sw_frag q = { b, &f, 0, x, y + b->h, 0 };
+    return s_sw_alt(ud, &q);
+}
 static int sw_text_ok(const struct wfrag *f)
 {
     if (!f->node || f->node->type != WN_TEXT || !f->len || !f->st || f->st->visibility || f->st->fs_zero) return 0;
@@ -3085,7 +3179,7 @@ static int sw_items(struct wlay *L, struct wbox *b, int x, int y, int depth, sw_
         for (int k2 = k; k2 < b->nitems; k2++) {                  /* el elemento en linea del fragmento (van en orden) */
             const struct wii *c = &b->items[k2];
             if (c->type == II_TEXT && c->node == f->node && f->txt >= c->txt && f->txt + f->len <= c->txt + c->len) {
-                for (; k < k2; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; }
+                for (; k < k2; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; if (s_sw_dom && a->type == II_ABS && a->box && sw_abs(L, a->box, depth, fn, ud)) return 1; }
                 it = c; break;
             }
         }
@@ -3093,7 +3187,7 @@ static int sw_items(struct wlay *L, struct wbox *b, int x, int y, int depth, sw_
         struct sw_frag q = { b, f, it, x + f->x, y + f->y, (uint32_t)(f->txt - it->txt) };
         if (fn(ud, &q)) return 1;
     }
-    for (; k < b->nitems; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; }
+    for (; k < b->nitems; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; if (s_sw_dom && a->type == II_ABS && a->box && sw_abs(L, a->box, depth, fn, ud)) return 1; }
     return 0;
 }
 static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_fn fn, void *ud)
@@ -3104,9 +3198,11 @@ static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->scroll_y, L->scroll_y + (L->vista_h ? L->vista_h : L->vh));
     y -= box_scroll(b); x -= box_scrollx(b);
+    if (s_sw_dom && b->kind == BK_REPL && b->ctl == CTL_IMG) return sw_dibujo(b, x, y, ud);
     if (b->kind == BK_REPL || b->ctl) return 0;                 /* imagenes y controles de formulario: lo suyo lo llevan ellos */
     if (b->items && sw_items(L, b, x, y, depth, fn, ud)) return 1;
-    for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && sw_box(L, c, x, y, depth + 1, fn, ud)) return 1;
+    for (struct wbox *c = b->first; c; c = c->next) if (c->flags & BF_ABS ? s_sw_dom && sw_abs(L, c, depth, fn, ud) : sw_box(L, c, x, y, depth + 1, fn, ud)) return 1;
+    if (s_sw_dom) return 0;
     {   /* absolutos de este bloque (la cadena esta al reves) */
         struct wbox *loc[32], **arr = loc; int n = 0, r = 0; for (struct wbox *a = b->abs_chain; a; a = a->abs_next) n++;
         if (n > 32 && !(arr = (struct wbox **)kmalloc((size_t)n * sizeof(void *)))) return 0;
@@ -3306,6 +3402,7 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (x1 > x0) { const struct wstyle *k = wc_parte(P->L->css, f->st, PT_SELEC); fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, k && k->bg_color >> 24 ? k->bg_color : SEL_FONDO); s_sel_x0 = x + x0; s_sel_x1 = x + x1; s_sel_c = k && k->color != 1 ? k->color : 0; }   /* SOMA_990: ::selection */
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
+static const struct wnode *s_txt_cap[4]; static int s_txt_ncap, s_txt_modo; static struct wcss *s_txt_css;      /* SOMA_1098_ENCAJE: modo 1: solo lo de esas capas; 2: todo menos eso */
 struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx, ltop; int todo; struct wnode *dentro; int lectura; int y0, y1; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
 /* SOMA_829_LECTURA: lo que no es el articulo: menus, cabeceras, pies, laterales, formularios y botones */
 static int sw_fuera_lectura(const struct wnode *n, const struct wnode *dentro)
@@ -3320,11 +3417,15 @@ static int sw_fuera_lectura(const struct wnode *n, const struct wnode *dentro)
     return !en;
 }
 static void sw_trim(struct wb *o) { while (o->len && o->p[o->len - 1] == ' ') o->p[--o->len] = 0; }
+static int n_moneda(const char *s, uint32_t n) { return (n >= 3 && (uint8_t)s[0] == 0xE2 && (uint8_t)s[1] == 0x82 && (uint8_t)s[2] == 0xAC) || (n >= 1 && s[0] == '%'); }
 static int sw_txt_fn(void *ud, const struct sw_frag *q)
 {
     struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo = 0, hi = f->len;
     if (!t->todo && !sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
     if (t->y1 > t->y0 && (q->y + f->dsc < t->y0 || q->y - f->asc > t->y1)) return 0;   /* SOMA_1024_AGENTE: solo un tramo de la pagina */
+    if (t->y1 > t->y0 && f->w > 0 && q->x + f->w <= 0) return 0;           /* SOMA_1098_ENCAJE: lo aparcado fuera, a la izquierda (left: -9999px) */
+    if (t->y1 > t->y0 && s_txt_css && f->len < 60 && wc_letra_dibujo(s_txt_css, f->st)) return 0;
+    if (s_txt_modo) { int en = 0, g = 0; for (const struct wnode *a = f->node; a && !en && g < 400; a = wc_padre(a), g++) for (int i = 0; i < s_txt_ncap; i++) en |= a == s_txt_cap[i]; if (en != (s_txt_modo == 1)) return 0; }
     if (t->lectura && sw_fuera_lectura(f->node, t->dentro)) return 0;   /* SOMA_829_LECTURA */
     if (t->o->len >= t->max) return 1;
     int tr = t->y1 > t->y0, tach = tr && (f->st->text_decor & 2);
@@ -3333,7 +3434,8 @@ static int sw_txt_fn(void *ud, const struct sw_frag *q)
         if (tr && q->y != t->ly && q->x >= t->lx1 - 1 && q->x <= t->lx1 + 3 * t->lpx && q->y - f->asc < t->lbot - t->lpx / 3 && q->y + f->dsc > t->ltop + t->lpx / 3) {
             char u = t->o->len ? t->o->p[t->o->len - 1] : 0, s = f->txt[lo];
             if (u >= '0' && u <= '9' && s >= '0' && s <= '9') wb_addc(t->o, ','); else if (q->x > t->lx1 + 1 && u != ' ' && s != ' ') wb_addc(t->o, ' ');
-        } else if (q->y != t->ly) {
+        } else if (q->y != t->ly && tr && t->o->len && wu_isdigit(t->o->p[t->o->len - 1]) && n_moneda(f->txt + lo, hi - lo)) wb_addc(t->o, ' ');      /* SOMA_1098_ENCAJE: "40,40" y debajo "EUR" */
+        else if (q->y != t->ly) {
             sw_trim(t->o);
             int gap = (q->y - f->asc) - t->lbot;
             wb_add(t->o, q->b != t->lb && gap > t->lpx / 3 ? "\n\n" : "\n");
@@ -3365,7 +3467,27 @@ int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)
 
 /* SOMA_828_IA: todo el texto que se ve de la pagina, en el orden de lectura (lo mismo que Ctrl+A y copiar, sin tocar la seleccion) */
 static int s_txt_y0, s_txt_y1;
-int wl_texto_tramo(struct wlay *L, struct wb *out, uint32_t max, int y0, int y1) { s_txt_y0 = y0; s_txt_y1 = y1; int n = wl_texto_vis(L, out, max, 0); s_txt_y0 = s_txt_y1 = 0; return n; }   /* SOMA_1024_AGENTE */
+/* SOMA_1098_ENCAJE: lo que tapa la pagina ahora mismo: una ventana fija (o un dialogo) que recibe casi todos los puntos de la pantalla. Da cuantas capas hay en c */
+static int tapan(struct wlay *L, const struct wnode *c[4])
+{
+    int n = 0, k = 0, h = L->vista_h ? L->vista_h : L->vh;
+    for (int i = 0; i < 25; i++) {
+        const struct wnode *q = wl_hit(L, L->scroll_x + L->vw * (1 + 2 * (i % 5)) / 10, L->scroll_y + h * (1 + 2 * (i / 5)) / 10, 0, 0), *f = 0;
+        for (int g = 0; q && g < 400; q = wc_padre(q), g++) if (q->type == WN_ELEM && q->st && q->st->position == P_FIXED) f = q;
+        if (!f) continue;
+        k++; int j = 0; while (j < n && c[j] != f) j++;
+        if (j == n && n < 4) c[n++] = f;
+    }
+    return k >= 22 ? n : 0;
+}
+int wl_texto_tramo(struct wlay *L, struct wb *out, uint32_t max, int y0, int y1)
+{
+    uint32_t l0 = out ? out->len : 0; if (!L || !L->root || !out) return 0;
+    s_txt_css = L->css; s_txt_y0 = y0; s_txt_y1 = y1; s_sw_dom = 1; s_sw_alt = sw_txt_fn; s_txt_modo = 0; s_txt_ncap = tapan(L, s_txt_cap); int n = 0;
+    if (s_txt_ncap) { s_txt_modo = 1; n = wl_texto_vis(L, out, max, 0); s_txt_modo = 2; if (n > 0 && out->len - l0 + 200 < max) wb_add(out, "\n\n(Lo de arriba tapa la pagina. Debajo, sin poder pulsarlo, pone:)\n"); else if (n > 0) s_txt_modo = 0; }
+    if (!s_txt_ncap || s_txt_modo) n = wl_texto_vis(L, out, max - (out->len - l0), 0);
+    s_txt_y0 = s_txt_y1 = 0; s_sw_dom = 0; s_txt_modo = s_txt_ncap = 0; return (int)(out->len - l0);
+}   /* SOMA_1024_AGENTE */
 int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura)
 {
     if (!L || !L->root || !out) return 0;

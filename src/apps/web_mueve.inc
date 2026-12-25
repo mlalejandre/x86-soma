@@ -157,8 +157,8 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_FONT) { MZI(font_px, 1, 2000); o->fs_zero = (med ? A : B)->fs_zero; }
     SI(AG_LH) { if (A->lh_mode == B->lh_mode) MZI(lh_val, 0, 32000); else { o->lh_mode = (med ? A : B)->lh_mode; o->lh_val = (med ? A : B)->lh_val; } }
     SI(AG_LS) MZI(letter_sp, -1024000, 1024000);
-    SI(AG_GROW) MZI(flex_grow, 0, 32000);
-    SI(AG_SHRINK) MZI(flex_shrink, 0, 32000);
+    SI(AG_GROW) MZI(flex_grow, 0, 100000000);
+    SI(AG_SHRINK) MZI(flex_shrink, 0, 100000000);
     SI(AG_BASIS) mz_len(&o->flex_basis, &A->flex_basis, &B->flex_basis, k, 1);
     SI(AG_GAP) { mz_len(&o->gap_r, &A->gap_r, &B->gap_r, k, 1); mz_len(&o->gap_c, &A->gap_c, &B->gap_c, k, 1); }
     SI(AG_ZI) MZI(z_index, -32000, 32000);

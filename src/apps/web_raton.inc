@@ -29,6 +29,20 @@ static void rat_cambia(struct wpage *p, struct wnode *v, struct wnode *n, int mo
     }
 }
 static int rat_vivo(const struct wnode *n) { return n && (n->flags & WNF_INDOC); }
+/* SOMA_1098_ENCAJE: <label for="x"> dentro de un arbol sombra: su "x" es la de ese mismo arbol, no la del documento (los "Solo ida" de renfe.com). 1 = hecho */
+static int etiqueta_sombra(struct wpage *p, struct wnode *n)
+{
+    for (; n; n = wc_padre(n)) if (n->type == WN_ELEM) {
+        if (n->tag == WT_A || n->tag == WT_BUTTON || n->tag == WT_INPUT || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) return 0;
+        if (n->tag != WT_LABEL) continue;
+        const char *f = wd_attr(n, "for"); struct wnode *r = n; while (r->parent && !wd_is_shadow_root(r)) r = r->parent;
+        if (!f || !*f || !wd_is_shadow_root(r)) return 0;
+        struct wnode *t = wd_by_id(r, f); if (!t || ctl_disabled(t)) return 1;
+        if (is_text_ctl(t) || t->tag == WT_SELECT) set_focus(p, t);
+        clic_en(p, t); return 1;
+    }
+    return 0;
+}
 static void rat_sobre(struct wpage *p, struct wnode *n)                /* :hover */
 {
     struct wnode *old = p->hover; if (n == old) return;
@@ -106,7 +120,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
             struct clic_era e = {0}; if (boton == 0) clic_antes(p, b, &e);   /* SOMA_972 */
             int pr = rat_ev(p, b, boton ? "auxclick" : "click", boton, mods, n_clics, 0);
             if (boton == 0 && !p->dead) clic_despues(p, &e, pr);
-            if (!pr && boton == 0 && !p->dead) activate_node(p, b, px, py);
+            if (!pr && boton == 0 && !p->dead && !etiqueta_sombra(p, b)) activate_node(p, b, px, py);
             if (boton == 0 && n_clics == 2 && rat_vivo(b)) rat_ev(p, b, "dblclick", 0, mods, 2, 0);
         }
         flush_nav(p); return 0;

@@ -75,7 +75,7 @@ static int depende_alto(const struct wbox *c, int prof)                /* si lo 
     if (c->node && c->node->tag == WT_BUTTON) return 1;
     if (c->kind == BK_FLEX || c->kind == BK_GRID) return 1;
     for (const struct wbox *k = c->first; k; k = k->next) { const struct wstyle *s = estilo(k); if (s && !(k->flags & BF_ABS) && ((s->height.kind == LK_VAL && s->height.pct) || (s->min_h.kind == LK_VAL && s->min_h.pct) || (s->max_h.kind == LK_VAL && s->max_h.pct))) return 1; }
-    if (c->items) for (int i = 0; i < c->nitems; i++) { const struct wbox *k = c->items[i].box; const struct wstyle *s = k ? estilo(k) : 0; if (s && c->items[i].type == II_ATOM && s->height.kind == LK_VAL && s->height.pct) return 1; }
+    if (c->items) for (int i = 0; i < c->nitems; i++) { const struct wbox *k = c->items[i].box; const struct wstyle *s = k ? estilo(k) : 0; if (s && (c->items[i].type == II_ATOM || c->items[i].type == II_FLOAT) && s->height.kind == LK_VAL && s->height.pct) return 1; }
     return 0;
 }
 static void repl_alto(struct wlay *L, struct wbox *c, int cw, int cbh)  /* un elemento reemplazado con su ancho (c->w) ya decidido */
@@ -200,7 +200,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
                 int px = (int)((x + 128) >> 8); c->x = left + (inv ? cw - px - c->w - c->mr : px + c->ml); x += (int64_t)(c->ml + c->w + c->mr + hueco) * 256 + extra;
                 int al = alinea(s, c), h = c->h, fuera = alto - h - c->mt - c->mb; const struct wstyle *cs = estilo(c);
                 if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; coloca(L, c, h, cbh); continue; }
-                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || (cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)))) && estira_flex(c, 1) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || cs->height.kind == LK_VAL)) && estira_flex(c, 1) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
                 c->y = yl + c->mt + (al == AI_END ? alto - h - c->mt - c->mb : al == AI_CENTER ? (alto - h - c->mt - c->mb) / 2 : al == AI_BASELINE ? asc - c->mt - (c->baseline >= 0 ? c->baseline : c->h) : 0);
                 coloca(L, c, h, cbh);
             }
@@ -225,7 +225,15 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             it[i].base = bas; it[i].hyp = wclamp(bas, it[i].mn, it[i].mx); it[i].ex = relv(c) + c->mt + c->mb;
         }
         int natural = hueco * (n - 1), na = 0, off, extra; for (int i = 0; i < n; i++) { natural += it[i].hyp + it[i].ex; na += (it[i].autos & 1) + (it[i].autos >> 1); }
-        int ch = cbh >= 0 ? cbh : wclamp(natural, minh, maxh); flex_reparte(it, n, ch - hueco * (n - 1));
+        int ch = cbh >= 0 ? cbh : wclamp(natural, minh, maxh);
+        /* SOMA_1098_ENCAJE: si hay que encoger, lo minimo de un item con height es lo que ocupa su contenido, no ese height (4.5: "height: 100%" al lado de una foto: las tarjetas de renfe.com) */
+        if (natural > ch) for (int i = 0; i < n; i++) {
+            struct wbox *c = it[i].b; const struct wstyle *cs = estilo(c); int esp = alto_css(c, cbh), mn, mx;
+            if (!cs || c->kind == BK_REPL || esp <= 0 || !it[i].shrink || recorta(c) || it[i].mn < esp || (cs->min_h.kind == LK_VAL && (cs->min_h.px || cs->min_h.pct || cs->min_h_hay))) continue;
+            lim_v(c, cbh, &mn, &mx); c->cbh = cbh; c->def_h = -1; lay_bfc(L, c); c->lw = c->w; c->ldh = -1; c->lbase = c->baseline;
+            it[i].mn = wclamp(wmin(esp, wmax(0, c->h - relv(c))), mn, mx);
+        }
+        flex_reparte(it, n, ch - hueco * (n - 1));
         int usado = hueco * (n - 1); for (int i = 0; i < n; i++) usado += it[i].main + it[i].ex;
         int libre = ch - usado, ra = libre > 0 && na ? libre * 256 / na : 0, acm = 0; reparte(libre > 0 && na ? JC_START : reparto_de(s, 0), libre, n, &off, &extra); int64_t y = (int64_t)off * 256;
         for (int i = 0; i < n; i++) {
@@ -315,11 +323,24 @@ static int linea_de(const struct wstyle *s, int eje, const char *nom, int fin, c
 /* 6.6: el minimo automatico de lo que cruza varias pistas es cero si alguna es fr (SOMA_1009) */
 static int cruza_fr(const struct wpis *t, int c0, int cs, int nt) { if (cs < 2) return 0; for (int i = c0; i < c0 + cs && i < nt; i++) if (t[i].mx.kind == LK_FR) return 1; return 0; }
 static uint64_t mas_c(int c0, int cs) { return (cs >= 64 ? ~0ull : (1ull << cs) - 1) << c0; }
-struct wrej { struct wpis *col, *fil; int nc, nf; struct writ *it; int n; };
+struct wrej { struct wpis *col, *fil; int nc, nf; struct writ *it; int n, nv; };      /* nv: tras los n de verdad, los de dentro de cada subgrid: cuentan para las columnas de esta */
+/* SOMA_1098_ENCAJE: grid-template-columns/rows: subgrid (idealo.es, las fichas de muchas tiendas): c usa en ese eje las pistas de la rejilla de fuera */
+static int es_sub(const struct wbox *c, int e) { return c->kind == BK_GRID && !(c->flags & (BF_ANON | BF_ABS)) && c->st->gt[e] && c->st->gt[e]->sub && c->parent && c->parent->kind == BK_GRID; }
+static int hueco_de(const struct wbox *b, int e, int cabe) { int v = lenv(e ? &b->st->gap_r : &b->st->gap_c, wmax(0, cabe), 0); return !(b->st->gap_hay & (e ? 1 : 2)) && b->subn[e] ? b->subg[e] : v; }
+/* a c, sus pistas: t son las de fuera que ocupa */
+static void sub_pon(struct wlay *L, struct wbox *c, int e, const struct wpis *t, int n, int hueco)
+{
+    if (c->subc[e] < n) { c->subt[e] = (int32_t *)wa_alloc(&L->ar, sizeof(int32_t) * (uint32_t)n); c->subc[e] = c->subt[e] ? n : 0; if (c->subt[e]) memset(c->subt[e], 0xFF, sizeof(int32_t) * (size_t)n); }
+    if (!c->subt[e]) return;
+    c->subn[e] = n; c->subg[e] = hueco; int d = Q6(hueco - hueco_de(c, e, -1)) / 2;
+    for (int i = 0; i < n; i++) { int v = t[i].base + (i ? d : 0) + (i < n - 1 ? d : 0); if (!i) v -= Q6(e ? c->mt + c->bt + c->pt : c->ml + c->bl + c->pl); if (i == n - 1) v -= Q6(e ? c->mb + c->bb + c->pb : c->mr + c->br + c->pr); if (v < 0) v = 0; if (c->subt[e][i] != v) { c->subt[e][i] = v; c->mw = c->lw = -1; } }
+}
+static void sub_coge(const struct wbox *b, int e, struct wpis *t, int n) { for (int i = 0; i < n; i++) { memset(&t[i], 0, sizeof t[i]); t[i].base = t[i].lim = i < b->subn[e] ? b->subt[e][i] : 0; } }
+static void rej_suelta(struct wrej *R) { kfree(R->it); kfree(R->col); kfree(R->fil); }
 /* coloca los elementos (8.5) y monta las pistas. cw < 0: para saber cuanto pide */
 static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej *R)
 {
-    const struct wstyle *s = b->st; int gc = lenv(&s->gap_c, wmax(0, cw), 0), gr = lenv(&s->gap_r, wmax(0, ch), 0), n = 0, kc, kf; memset(R, 0, sizeof *R);
+    const struct wstyle *s = b->st; int gc = hueco_de(b, 0, cw), gr = hueco_de(b, 1, ch), n = 0, kc, kf; const int sc = es_sub(b, 0) ? b->subn[0] : 0, sf = es_sub(b, 1) ? b->subn[1] : 0; memset(R, 0, sizeof *R);
     for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && c->kind != BK_TROW) n++;
     R->it = (struct writ *)kmalloc(sizeof(struct writ) * (size_t)(n + 1)); R->col = (struct wpis *)kmalloc(sizeof(struct wpis) * RJ_COL); R->fil = (struct wpis *)kmalloc(sizeof(struct wpis) * RJ_FIL); uint64_t *oc = (uint64_t *)kmalloc(8u * RJ_FIL);
     if (!R->it || !R->col || !R->fil || !oc) { if (R->it) kfree(R->it); if (R->col) kfree(R->col); if (R->fil) kfree(R->fil); if (oc) kfree(oc); return 0; }
@@ -328,6 +349,8 @@ static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej
     for (int i = 1; i < n; i++) { struct writ t = it[i]; int j = i - 1; while (j >= 0 && it[j].b->st->order > t.b->st->order) { it[j + 1] = it[j]; j--; } it[j + 1] = t; }
     struct garea ar[24]; int na = 0, af = 0, ac = 0; if (s->gx && s->gx->areas) na = grid_areas_parse(s->gx->areas, ar, 24, &af, &ac);
     int nc = pis_plantilla(s->gt[0], R->col, RJ_COL, cw, gc, &kc), nf = pis_plantilla(s->gt[1], R->fil, RJ_FIL, ch, gr, &kf), ec, ef, porcol = s->grid_flow & 1, denso = s->grid_flow & 2;
+    if (sc) for (nc = 0; nc < sc && nc < RJ_COL; nc++) pis_auto(&R->col[nc]);
+    if (sf) for (nf = 0; nf < sf && nf < RJ_FIL; nf++) pis_auto(&R->fil[nf]);
     for (; nc < ac && nc < RJ_COL; nc++) { if (s->gt[2]) pis_de(&R->col[nc], &s->gt[2]->p[(nc) % s->gt[2]->n]); else pis_auto(&R->col[nc]); }
     for (; nf < af && nf < RJ_FIL; nf++) { if (s->gt[3]) pis_de(&R->fil[nf], &s->gt[3]->p[(nf) % s->gt[3]->n]); else pis_auto(&R->fil[nf]); }
     ec = nc; ef = nf;
@@ -346,6 +369,8 @@ static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej
             else if (a > 0) { p[e] = a - 1; t[e] = sp ? sp : 1; } else if (z > 0) { t[e] = sp ? sp : 1; p[e] = wmax(0, z - 1 - t[e]); } else if (sp) t[e] = sp;
         }
         t[0] = wclamp(t[0], 1, RJ_COL); t[1] = wclamp(t[1], 1, 200); if (p[0] >= 0) { p[0] = wmin(p[0], RJ_COL - 1); if (p[0] + t[0] > RJ_COL) t[0] = RJ_COL - p[0]; } if (p[1] >= 0) p[1] = wmin(p[1], RJ_FIL - 201);
+        if (sc) { t[0] = wmin(t[0], sc); if (p[0] >= 0) p[0] = wmin(p[0], sc - t[0]); }
+        if (sf) { t[1] = wmin(t[1], sf); if (p[1] >= 0) p[1] = wmin(p[1], sf - t[1]); }
         it[i].c0 = p[0]; it[i].cs = t[0]; it[i].r0 = p[1]; it[i].rs = t[1];
         if (p[0] >= 0) nc = wmax(nc, p[0] + t[0]); else if (!porcol) nc = wmax(nc, t[0]);
         if (p[1] >= 0) nf = wmax(nf, p[1] + t[1]); else if (porcol) nf = wmax(nf, t[1]);
@@ -375,22 +400,35 @@ static int rej_monta(struct wlay *L, struct wbox *b, int cw, int ch, struct wrej
         it[i].c0 = cc; it[i].r0 = cr; MARCA(i); nc = wmax(nc, cc + it[i].cs); nf = wmax(nf, cr + it[i].rs); if (!porcol) cc += it[i].cs; else cr += it[i].rs;
     }
     kfree(oc); nc = wmin(nc, RJ_COL); nf = wmin(nf, RJ_FIL);
+    if (sc) { nc = wmin(sc, RJ_COL); for (int i = 0; i < n; i++) it[i].c0 = wmin(it[i].c0, nc - it[i].cs); }         /* un subgrid no tiene pistas de mas */
+    if (sf) { nf = wmin(sf, RJ_FIL); for (int i = 0; i < n; i++) it[i].r0 = wmin(it[i].r0, nf - it[i].rs); }
     for (int i = ec; i < nc; i++) { if (s->gt[2] && s->gt[2]->n) pis_de(&R->col[i], &s->gt[2]->p[(i - ec) % s->gt[2]->n]); else pis_auto(&R->col[i]); }
     for (int i = ef; i < nf; i++) { if (s->gt[3] && s->gt[3]->n) pis_de(&R->fil[i], &s->gt[3]->p[(i - ef) % s->gt[3]->n]); else pis_auto(&R->fil[i]); }
     if (s->gt[0] && s->gt[0]->rep_fit) {                                     /* auto-fit: las repetidas que se quedan vacias desaparecen */
         for (int i = s->gt[0]->rep_at; i < s->gt[0]->rep_at + kc * s->gt[0]->rep_n && i < nc; i++) { int u = 0; for (int q = 0; q < n; q++) if (it[q].c0 <= i && i < it[q].c0 + it[q].cs) u = 1; if (!u) { memset(&R->col[i], 0, sizeof R->col[i]); R->col[i].mn.kind = R->col[i].mx.kind = LK_VAL; R->col[i].inf = 2; } }
     }
     R->nc = nc; R->nf = nf; R->n = n;
+    for (int i = 0; i < n; i++) for (int e = 0; e < 2; e++) if (es_sub(it[i].b, e)) { it[i].b->subn[e] = e ? it[i].rs : it[i].cs; it[i].b->subg[e] = e ? gr : gc; }
     for (int i = 0; i < n; i++) { struct wbox *c = it[i].b; intrinsic(L, c); int a, z; outer_mm(c, &a, &z); const struct wstyle *cs = estilo(c); it[i].z[0] = Q6(z); it[i].a[1] = Q6(a); int m = a; if (recorta(c) || cruza_fr(R->col, it[i].c0, it[i].cs, nc) || (cs && cs->min_w.kind == LK_VAL && cs->min_w_hay)) m = wmin(a, hextra(c) + hmargin(c) + (cs && cs->min_w.kind == LK_VAL && !cs->min_w.pct ? wmax(0, cs->min_w.px - (cs->box_sizing ? hextra(c) : 0)) : 0)); if (cs && cs->width.kind == LK_VAL && !cs->width.pct) m = a; it[i].a[0] = Q6(m); }
+    for (int i = 0; i < n; i++) {                                            /* lo de dentro de un subgrid pide sitio en las columnas de fuera */
+        struct wbox *c = it[i].b; struct wrej S; if (es_sub(c, 0)) edges(c, wmax(0, cw));
+        if (!es_sub(c, 0) || web_stack_left() < 6000 || !rej_monta(L, c, -1, -1, &S)) continue;
+        int k = S.n + S.nv; struct writ *m = (struct writ *)kmalloc(sizeof(struct writ) * (size_t)(n + R->nv + k + 1));
+        if (m) {
+            memcpy(m, R->it, sizeof(struct writ) * (size_t)(n + R->nv)); int g = gc - hueco_de(c, 0, -1);
+            for (int q = 0; q < k; q++) { struct writ *w = &m[n + R->nv + q]; *w = S.it[q]; int x = (w->c0 ? -g / 2 : c->ml + c->bl + c->pl) + (w->c0 + w->cs < S.nc ? -g / 2 : c->mr + c->br + c->pr); for (int v = 0; v < 2; v++) { w->a[v] = wmax(0, w->a[v] + Q6(x)); w->z[v] = wmax(0, w->z[v] + Q6(x)); } w->c0 += it[i].c0; }
+            m[i].a[0] = m[i].a[1] = m[i].z[0] = Q6(hextra(c) + hmargin(c)); kfree(R->it); R->it = it = m; R->nv += k;
+        }
+        rej_suelta(&S);
+    }
     return 1;
 }
 static void pst_guarda(struct wlay *L, struct wbox *b, int k, const struct wpis *t, int n) { if (n > 200) n = 200; if (b->npst[k] < n) b->pst[k] = (int32_t *)wa_alloc(&L->ar, sizeof(int32_t) * (uint32_t)n); b->npst[k] = b->pst[k] ? n : 0; for (int i = 0; i < b->npst[k]; i++) b->pst[k][i] = (int32_t)t[i].base; }
-static void rej_suelta(struct wrej *R) { kfree(R->it); kfree(R->col); kfree(R->fil); }
 static void rej_vacias(const struct wrej *R, int vac[RJ_COL], int *nv) { *nv = 0; for (int i = 0; i < R->nc; i++) { vac[i] = R->col[i].inf == 2 && R->col[i].mx.kind == LK_VAL; *nv += vac[i]; } }
 static void rej_intr(struct wlay *L, struct wbox *b, int *mn, int *mx)      /* lo que pide a lo ancho */
 {
     struct wrej R; *mn = *mx = 0; if (!rej_monta(L, b, -1, -1, &R)) return;
-    int g = lenv(&b->st->gap_c, 0, 0), vac[RJ_COL], nv; rej_vacias(&R, vac, &nv); for (int v = 0; v < 2; v++) { pistas(R.col, R.nc, R.it, R.n, 0, -1, g, 0, v == 0); int64_t t = Q6(g * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int r = (int)((t + 63) >> 6); if (v) *mx = r; else *mn = r; }
+    int g = hueco_de(b, 0, -1), vac[RJ_COL], nv; rej_vacias(&R, vac, &nv); for (int v = 0; v < 2; v++) { pistas(R.col, R.nc, R.it, R.n + R.nv, 0, -1, g, 0, v == 0); int64_t t = Q6(g * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int r = (int)((t + 63) >> 6); if (v) *mx = r; else *mn = r; }
     rej_suelta(&R);
 }
 static int lay_grid(struct wlay *L, struct wbox *b, int cw)
@@ -398,15 +436,19 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     const struct wstyle *s = b->st; struct wrej R; int left = b->pl + b->bl, top = b->pt + b->bt, cbh = b->def_h, minh, maxh; lim_v(b, b->cbh, &minh, &maxh);
     int alto0 = cbh >= 0 ? cbh : minh > 0 ? minh : -1;
     if (!rej_monta(L, b, cw, alto0 >= 0 ? alto0 : maxh != BIG ? maxh : -1, &R)) return 0;
-    int gc = lenv(&s->gap_c, cw, 0), gr = lenv(&s->gap_r, cbh < 0 ? 0 : cbh, 0), vac[RJ_COL], nv; rej_vacias(&R, vac, &nv);
+    const int sc = es_sub(b, 0) && b->subt[0] && b->subn[0], sf = es_sub(b, 1) && b->subt[1] && b->subn[1];
+    int gc = hueco_de(b, 0, cw), gr = hueco_de(b, 1, cbh), vac[RJ_COL], nv; rej_vacias(&R, vac, &nv);
     if (!R.n) { int t = 0; if (s->gt[1]) { pistas(R.fil, R.nf, R.it, 0, 1, cbh, gr, 0, 0); for (int i = 0; i < R.nf; i++) t += R.fil[i].base; t = (t + 32) / 64 + gr * (R.nf - 1); } rej_suelta(&R); flex_abs(b, cw, wmax(wmax(cbh, minh), t)); return wmax(t, minh); }
-    pistas(R.col, R.nc, R.it, R.n, 0, cw + gc * nv, gc, !s->jc_hay, 0);
+    if (sc) sub_coge(b, 0, R.col, R.nc); else pistas(R.col, R.nc, R.it, R.n + R.nv, 0, cw + gc * nv, gc, !s->jc_hay, 0);
+    struct writ *itf = R.it; int nif = R.n;                                  /* los de las filas: los de dentro de un subgrid cuentan en la suya */
     int64_t X[RJ_COL + 1], x = 0; { int64_t t = Q6(gc * (R.nc - nv - 1)); for (int i = 0; i < R.nc; i++) t += R.col[i].base; int off, extra; reparte(s->jc_hay ? reparto_de(s, 1) : JC_START, cw - (int)((t + 32) >> 6), R.nc - nv, &off, &extra); x = Q6(off); for (int i = 0; i < R.nc; i++) { X[i] = x; x += R.col[i].base + (vac[i] ? 0 : Q6(gc) + extra / 4); } X[R.nc] = x; }
     pst_guarda(L, b, 0, R.col, R.nc);
 #define FIN_C(i) (X[(i)] + R.col[(i)].base)
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int x0 = (int)((X[R.it[q].c0] + 32) >> 6), x1 = (int)((FIN_C(R.it[q].c0 + R.it[q].cs - 1) + 32) >> 6), an = x1 - x0, js = cs && cs->justify_self ? cs->justify_self : s->justify_items, rw, rh;
-        edges(c, an); rel_pon(c, an, -1); int mn, mx, w, hw = wmax(0, an - c->ml - c->mr - relh(c)), altof = alto_css(c, -1); lim_h(c, an, &mn, &mx);
+        edges(c, an); rel_pon(c, an, -1); if (es_sub(c, 0)) { js = 0; sub_pon(L, c, 0, &R.col[R.it[q].c0], R.it[q].cs, gc); }
+        if (es_sub(c, 1)) { c->subc[1] = 0; c->subt[1] = 0; c->mw = c->lw = -1; }
+        int mn, mx, w, hw = wmax(0, an - c->ml - c->mr - relh(c)), altof = alto_css(c, -1); lim_h(c, an, &mn, &mx);
         if (c->kind == BK_REPL) { repl_size(L, c, an, -1, &rw, &rh); w = estirable(c) && !js && !(c->mauto & 3) && cs->width.kind != LK_VAL && cs->width.kind != LK_FIT ? hw : rw; }
         else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, an, 0) - (cs->box_sizing ? relh(c) : 0)); else if (cs && cs->width.kind == LK_MINC) w = c->imin;
         else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
@@ -416,16 +458,25 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         c->x = left + x0 + c->ml + (c->mauto & 3 ? 0 : js == 2 ? fuera : js == 3 ? fuera / 2 : 0);
         int h = mide(L, c, an, -1); R.it[q].a[0] = R.it[q].a[1] = R.it[q].z[0] = Q6(h + c->mt + c->mb); if ((recorta(c) || cruza_fr(R.fil, R.it[q].r0, R.it[q].rs, R.nf) || (cs && cs->min_h.kind == LK_VAL && cs->min_h_hay)) && c->kind != BK_REPL) { int m0, m1; lim_v(c, -1, &m0, &m1); R.it[q].a[0] = altof >= 0 ? R.it[q].a[1] : Q6(m0 + relv(c) + c->mt + c->mb); }
     }
-    int estira = !s->ac_hay, ch = cbh; pistas(R.fil, R.nf, R.it, R.n, 1, cbh, gr, estira, 0); int64_t t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base;
-    int nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); if (cbh < 0) { ch = wclamp(nat, minh, maxh); if (ch != nat) { pistas(R.fil, R.nf, R.it, R.n, 1, ch, gr, estira, 0); t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base; nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); } }
-    int off, extra; reparte(s->ac_hay ? s->align_content : JC_START, ch - nat, R.nf, &off, &extra); int64_t *Y = (int64_t *)kmalloc(8u * (size_t)(R.nf + 1)); if (!Y) { rej_suelta(&R); return 0; }
+    for (int q = 0, k = 0; q < R.n; q++) if (es_sub(R.it[q].b, 1)) {
+        struct wbox *c = R.it[q].b; if (itf == R.it) { int m = R.n; for (int i = 0; i < R.n; i++) if (es_sub(R.it[i].b, 1)) m += R.it[i].rs; itf = (struct writ *)kmalloc(sizeof(struct writ) * (size_t)(m + 1)); if (!itf) { itf = R.it; break; } memcpy(itf, R.it, sizeof(struct writ) * (size_t)R.n); k = R.n; }
+        int d = (gr - hueco_de(c, 1, -1)) / 2; itf[q].a[0] = itf[q].a[1] = itf[q].z[0] = Q6(relv(c) + c->mt + c->mb);
+        for (int i = 0; i < R.it[q].rs && i < c->npst[1]; i++) { struct writ *w = &itf[k++]; *w = R.it[q]; w->r0 += i; w->rs = 1; int v = c->pst[1][i] - Q6(i ? d : -c->mt - c->bt - c->pt) - Q6(i < R.it[q].rs - 1 ? d : -c->mb - c->bb - c->pb); w->a[0] = w->a[1] = w->z[0] = wmax(0, v); }
+        nif = k;
+    }
+#define FILAS(a) do { if (sf) sub_coge(b, 1, R.fil, R.nf); else pistas(R.fil, R.nf, itf, nif, 1, a, gr, estira, 0); } while (0)
+    int estira = !s->ac_hay, ch = cbh; FILAS(cbh); int64_t t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base;
+    int nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); if (cbh < 0) { ch = wclamp(nat, minh, maxh); if (ch != nat) { FILAS(ch); t = 0; for (int i = 0; i < R.nf; i++) t += R.fil[i].base; nat = (int)((t + 32) >> 6) + gr * (R.nf - 1); } }
+    int off, extra; reparte(s->ac_hay ? s->align_content : JC_START, ch - nat, R.nf, &off, &extra); int64_t *Y = (int64_t *)kmalloc(8u * (size_t)(R.nf + 1)); if (itf != R.it) kfree(itf);
+    if (!Y) { rej_suelta(&R); return 0; }
     int64_t y = Q6(off); for (int i = 0; i < R.nf; i++) { Y[i] = y; y += R.fil[i].base + Q6(gr) + extra / 4; }
     b->baseline = -1;
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int ul = R.it[q].r0 + R.it[q].rs - 1, y0 = (int)((Y[R.it[q].r0] + 32) >> 6), y1 = (int)((Y[ul] + R.fil[ul].base + 32) >> 6), al = alinea(s, c), hh = y1 - y0, h = c->h;
         if (cs && cs->height.kind == LK_VAL && cs->height.pct) h = alto_css(c, hh) + relv(c);
-        else if (al == AI_STRETCH && !(c->mauto & 12) && estirable(c) && !(cs && (cs->height.kind == LK_VAL || cs->height.kind == LK_FIT)) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+        else if ((al == AI_STRETCH || es_sub(c, 1)) && !(c->mauto & 12) && estirable(c) && !(cs && (cs->height.kind == LK_VAL || cs->height.kind == LK_FIT)) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
         else { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(h - relv(c), mn, mx) + relv(c); }
+        if (es_sub(c, 1)) { al = AI_STRETCH; sub_pon(L, c, 1, &R.fil[R.it[q].r0], R.it[q].rs, gr); c->lw = -1; }
         coloca(L, c, h, hh); int fuera = hh - h - c->mt - c->mb; if ((c->mauto & 12) && fuera > 0) { if ((c->mauto & 12) == 12) c->mt += fuera / 2; else if (c->mauto & 4) c->mt += fuera; fuera = 0; }
         c->y = top + y0 + c->mt + (c->mauto & 12 ? 0 : al == AI_END ? fuera : al == AI_CENTER ? fuera / 2 : 0);
         if (b->baseline < 0 && R.it[q].r0 == 0 && c->baseline >= 0) b->baseline = c->y + c->baseline;

@@ -71,7 +71,7 @@ static int cq_vale(struct wcss *c, const struct wmq *q, const struct wnode *cont
     for (; cont && nn; cont = cont->st ? cont->st->cqn : 0) { const char *l = cont->st->cont_n; int ok = 0; while (l && *l) { while (*l == ' ') l++; const char *a = l; while (*l && *l != ' ') l++; if ((uint32_t)(l - a) == nn && !memcmp(a, nom, nn)) ok = 1; } if (ok) break; }
     if (!cont || !cont->cq_ok) return 0;
     if (p >= e) return 1;
-    struct mqx m = { p, e, cont->cqw, cont->cqh }; int neg = mq_pal(&m, "not"), r = mq_cond(&m, 0); (void)c; return neg ? r == 0 : r == 1;
+    struct mqx m = { p, e, cont->cqw, cont->cqh }; s_mq_fpx = cont->st && cont->st->font_px > 0 ? cont->st->font_px : 16; int neg = mq_pal(&m, "not"), r = mq_cond(&m, 0); s_mq_fpx = 16; (void)c; return neg ? r == 0 : r == 1;
 }
 static int mq_vale(struct wcss *c, int i, const struct wnode *cont) { for (; i; i = c->mq[i].padre) { if (!c->mq[i].ok) return 0; if (c->mq[i].cq && !cq_vale(c, &c->mq[i], cont)) return 0; } return 1; }
 /* tras maquetar: apunta el tamano de cada contenedor; 1 = alguno ha cambiado (hay que volver a calcular) */

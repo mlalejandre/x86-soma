@@ -63,7 +63,8 @@ struct wclipf { uint8_t tipo, regla, ext, caja; uint16_t n; struct wlen p[CL_MAX
 /* SOMA_967_MAQUETA: pistas de una rejilla: minimo y maximo de cada una; nombres de linea ("indice:nombre;"); repeat(auto-fill / auto-fit) */
 #define WP_N 48
 struct wpista { struct wlen mn, mx; };
-struct wpistas { int16_t n, rep_at, rep_n, rep_fit; const char *nom; struct wpista p[WP_N]; };
+struct wpistas { int16_t n, rep_at, rep_n, rep_fit, sub;      /* sub: SOMA_1098_ENCAJE: subgrid: las pistas son las de la rejilla de fuera (1 + las lineas con nombre que lleva) */
+     const char *nom; struct wpista p[WP_N]; };
 /* SOMA_979_SVG: propiedades de los dibujos. Ni se heredan ni se interpretan aqui: eso lo hace web_svg2.inc */
 #define SVPLIST(X) X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(LINECAP,"stroke-linecap") X(LINEJOIN,"stroke-linejoin") \
  X(MITER,"stroke-miterlimit") X(DASH,"stroke-dasharray") X(DASHOFF,"stroke-dashoffset") X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(CLIP_PATH,"clip-path") X(MASK,"mask") X(FILTER,"filter") X(ANCHOR,"text-anchor") \
@@ -112,7 +113,7 @@ struct wstyle {
     struct wsvgp *svp; uint64_t svp_hay; uint8_t en_svg;      /* SOMA_979: dentro de un <svg>: lo que dice el CSS de sus propiedades, como texto (SVP_) */
     uint8_t z_hay, inerte; uint16_t aisla; uint32_t bd_col;   /* SOMA_978: z-index que no es auto; inert (heredado); lo que hace contexto de apilamiento (AISLA_); color de ::backdrop */
     int32_t z_index, letter_sp; int16_t radius, order, spacing_h, spacing_v;
-    int16_t flex_grow, flex_shrink;   /* x100 */
+    int32_t flex_grow, flex_shrink;   /* x100; SOMA_1098_ENCAJE: eran de 16 bits y "flex: 0 1000 34px" (o flex-grow: 9999) se daba la vuelta */
     int16_t grid_cols, col_span, bg_pos_x, bg_pos_y;
     uint32_t color, bg_color, border_color[4], grad_a, grad_b;
     struct wlen width, height, min_w, max_w, min_h, max_h;
@@ -158,7 +159,7 @@ struct wstyle {
     struct wvar *vars_h; const char *cont_n; const struct wnode *cqn; uint8_t cont_t, vni;   /* SOMA_966: las variables que heredan los hijos; container-name, el contenedor mas cercano y container-type (1 ancho, 2 los dos) */
     const struct wpistas *gt[4]; const char *gts[4];   /* SOMA_967: grid-template-columns, -rows, grid-auto-columns, -rows: convertidas y como se escribieron */
     uint8_t w_hay, h_hay, dis0, tabla_fija;   /* width y height puestos por la hoja (tambien auto); display antes de volverlo de bloque; table-layout: fixed */
-    uint8_t jc_hay, ac_hay, min_w_hay, min_h_hay, bfc;   /* justify-content y align-content puestos (no normal); min-width y min-height puestos (no auto); display: flow-root */
+    uint8_t jc_hay, ac_hay, min_w_hay, min_h_hay, bfc, gap_hay;   /* justify-content y align-content puestos (no normal); min-width y min-height puestos (no auto); display: flow-root */
     uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
@@ -206,6 +207,7 @@ int wc_fuente_vale(struct wcss *c, int i, const char **fam);
 int wc_cara(struct wcss *c, const char *fam, int peso, int cursiva, int px);      /* + 0x100 = hay que engordarla; para lo que no tiene estilo (canvas) */
 const char *wc_ftexto(const struct wcss *c, int i);
 const char *wc_ffam(const struct wcss *c, const struct wstyle *st);              /* font-family, 0 = la de siempre */
+int wc_letra_dibujo(const struct wcss *c, const struct wstyle *st);   /* SOMA_1098_ENCAJE: 1 = una letra de iconos (Material Icons...): "arrow_back" es una flecha, no se lee */
 const char *wc_fvar(const struct wcss *c, const struct wstyle *st);              /* font-variation-settings, 0 = normal */
 extern int (*wc_instancia)(const struct wcss *c, const struct wcfont *f, const struct wstyle *st);   /* lo pone web_page.c: la cara con su grosor */
 struct wcfont *wc_fonts(struct wcss *c, int *n);

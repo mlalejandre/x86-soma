@@ -14,7 +14,7 @@ static int rp_txt(const char *a, const char *b) { return a == b || (a && b && wu
 static int rp_pistas(const struct wpistas *a, const struct wpistas *b)
 {
     if (a == b) return 1;
-    if (!a || !b || a->n != b->n || a->rep_at != b->rep_at || a->rep_n != b->rep_n || a->rep_fit != b->rep_fit || !rp_txt(a->nom, b->nom)) return 0;
+    if (!a || !b || a->n != b->n || a->rep_at != b->rep_at || a->rep_n != b->rep_n || a->rep_fit != b->rep_fit || a->sub != b->sub || !rp_txt(a->nom, b->nom)) return 0;
     return !memcmp(a->p, b->p, (size_t)(a->n > 0 ? a->n : 0) * sizeof a->p[0]);
 }
 static int rp_gx(const struct wgx *a, const struct wgx *b)

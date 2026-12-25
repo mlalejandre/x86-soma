@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>1098</title><script src="latin_1098.js" charset="ISO-8859-1"></script>
+<style>body{margin:0;font:14px/20px Arial}.q{width:336px;position:relative}.f{float:left;width:100px;height:40px}.r{float:right;width:100px;height:60px}.b{overflow:hidden;height:30px}.x{display:flex}.k{height:100%}
+.i{position:relative}.i:before{content:" ";position:absolute;left:-10px;top:-8px;width:100%;height:100%;padding:8px 10px}</style>
+<!-- A: un bloque con su contexto al lado de un flotante -->
+<div class=q style="height:100px"><div class=f></div><div id=a1 class=b style="margin-left:50px">x</div></div>
+<div class=q style="height:100px"><div class=f></div><div id=a2 class=b style="margin-left:50px;width:240px">x</div></div>
+<div class=q style="height:100px"><div class=r style="width:85.714%;height:48px"></div><div id=a3 class=x style="width:100%"><b style="height:48px">7</b></div></div>
+<div class=q style="height:100px"><div class=f></div><table id=a4 style="width:100%"><td>x</table></div>
+<div class=q style="height:100px"><div class=f></div><div id=a5 class=b style="width:100px;margin:0 auto">x</div></div>
+<!-- B: absoluto dentro de un enlace en linea -->
+<div class=q style="height:40px">Hola <a href=#x id=b1 class=i>enlace</a> y <span style="position:relative;padding:5px" id=b2>caja<i id=b3 style="position:absolute;top:0;right:0;width:10px;height:10px"></i></span></div>
+<!-- C: numeros grandes en flex, "flex: 31%", campos con ancho en % -->
+<div class="q x" style="width:202px;height:56px"><input id=c1 style="border:0;padding:0;flex:1 1 92px;min-width:0"><div id=c2 style="flex:0 1000 80px;overflow:hidden"></div><div id=c3 style="flex:0 1000 80px;overflow:hidden"></div></div>
+<div class="q x"><div id=c4 style="flex:31%">x</div><div style="flex:31%">y</div></div>
+<div class="q x"><div id=c5 class=x style="flex:1 1 200px"><input style="width:100%;box-sizing:border-box"><input style="width:100%;box-sizing:border-box"></div><div id=c6 style="flex:1 1 200px">x</div></div>
+<!-- D: encoger algo con height: 100%; flotante con height: 100% entre texto; celda relativa; justify-self -->
+<div class=q style="height:327px;width:200px"><div class="x k" style="flex-direction:column;gap:16px"><div style="flex:none;height:145px"></div><div id=d1 class=k>uno</div></div></div>
+<div class=q style="height:56px"><div class=k><i id=d2 style="float:left;height:100%;width:2px"></i>x</div></div>
+<div class=q><div id=d3 style="display:table-cell;position:relative;top:2px;left:5px">x</div></div>
+<div class=q><div id=d4 style="justify-self:center;width:100px">x</div><div id=d5 style="justify-self:end">hola</div></div>
+<!-- E: un flotante que se sale por abajo de su bloque queda encima del fondo del siguiente -->
+<div class=q style="margin-top:10px"><div>
+<button id=e1 style="float:right;width:100px;height:40px;border:0;background:#f00">A</button></div><div id=e2 style="height:60px;background:#0f0">b</div></div>
+<!-- F: arbol sombra declarado, y su <label> -->
+<div id=h><template shadowrootmode="open"><style>:host{display:block;width:200px}</style><input type=radio name=a id=r1 checked><label id=l1 for=r1>uno</label><input type=radio name=a id=r2><label id=l2 for=r2>dos</label><slot></slot></template><i>ranura</i></div><div id=h2><template id=t>normal<b>1</b></template></div>
+<script>
+function c(){return [].map.call(arguments,function(x){var e=document.getElementById(x),p=e.closest('.q').getBoundingClientRect();e=e.getBoundingClientRect();return x+':'+[e.x-p.x,e.y-p.y,e.width,e.height].map(Math.round).join()}).join(' ')}
+function todo(){var b=e1.getBoundingClientRect(),h=document.getElementById('h'),s=h.shadowRoot,n=document.elementFromPoint(300,b.y+30),m=document.createElement('div');m.innerHTML='<p><template shadowrootmode=open>a</template></p>';
+return [c('a1','a2','a3','a4','a5'),c('c4'),['c1','c2','c3','c5','c6'].map(function(x){return x+':'+Math.round(document.getElementById(x).getBoundingClientRect().width)}).join(' '),c('d1','d2','d3','d4'),
+'d5:'+(336-Math.round(d5.getBoundingClientRect().right)),n&&n.id,s instanceof ShadowRoot&&s.mode+h.offsetWidth+h.innerHTML,t.content.childNodes.length,!!m.firstChild.shadowRoot,EST,new TextDecoder('iso-8859-15').decode(new Uint8Array([0x73,0xe1,0x62,0xa4]))].join(' | ')}
+</script>
