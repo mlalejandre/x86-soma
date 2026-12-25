@@ -42,4 +42,5 @@ int iwl_scan(void);                          /* busqueda pasiva (bloquea unos se
 const struct iwl_bss *iwl_bss_list(int *n);
 void iwl_start(void);                       /* arranque en segundo plano (hilo "wifi") */
 void iwl_command(const char *args);         /* orden wifi */
+void iwl_cola(uint32_t *tiradas, uint32_t *esperas);   /* SOMA_1108: tramas que no cupieron en la cola de envio, y las que esperaron sitio */
 #endif

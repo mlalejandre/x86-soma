@@ -189,8 +189,10 @@ int dns_resolve(const char *name, uint8_t *ip_out, uint32_t timeout_ms)
 #define DNSQ_N 32
 static struct dnsq { char n[254]; uint8_t est, veces, ip[4], srv[4]; uint16_t id, puerto; uint32_t t0, t; } dnsq[DNSQ_N];   /* est: 0 libre, 1 preguntando, 2 resuelto, 3 fallido */
 uint64_t timer_get_uptime_ms(void);
+static uint32_t dns_rep; uint32_t dns_repetidas(void) { return dns_rep; }       /* SOMA_1108 */
 static void dnsq_manda(struct dnsq *q)
 {
+    if (q->veces) dns_rep++;
     uint8_t b[300]; if (!q->veces) q->id = (uint16_t)(dns_rand() >> 8); q->veces++;      /* al repetir, el mismo: asi vale cualquiera de las respuestas */ q->t = (uint32_t)timer_get_uptime_ms();
     int k = dns_build_query(q->n, q->id, b, sizeof b); if (k > 0) (void)udp_sendto(q->srv, DNS_PORT, q->puerto, b, (uint16_t)k);
 }
@@ -227,6 +229,6 @@ int dns_ya(const char *name, uint8_t *ip_out)
         memcpy(ip_out, q->ip, 4); return 1;
     }
     if (now - q->t0 >= 5000u) { dnsq_acaba(q, 3); return -1; }
-    if (now - q->t >= 700u * q->veces && q->veces < 4) dnsq_manda(q);     /* a los 0,7 y 2,1 s */
+    { static const uint16_t E[5] = { 250, 500, 1000, 1500, 1500 }; if (q->veces < 5 && now - q->t >= E[q->veces - 1]) dnsq_manda(q); }      /* SOMA_1108: a los 0,25, 0,75, 1,75 y 3,25 s */
     return 0;
 }

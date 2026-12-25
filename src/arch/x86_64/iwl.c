@@ -974,7 +974,11 @@ static void seen_learn(const uint8_t *ip, int ap)                       /* direc
 }
 
 /* ---------------------------------------------------------------- transmision por la cola 5 */
-static uintptr_t dq_mem; static uint32_t dq_wp;
+/* SOMA_1108_RAFAGAS: 128 tramas en vuelo (eran 32, y desde 28 se tiraban). Al abrir una web salen decenas de golpe (saludos TCP, preguntas DNS, peticiones) y cada una tirada
+ * costaba lo que tarda en repetirse: 0,7 s un nombre y 1 s una conexion */
+static uintptr_t dq_mem; static uint32_t dq_wp, dq_n;
+static uint32_t dq_tiradas, dq_esperas; void iwl_cola(uint32_t *tiradas, uint32_t *esperas) { *tiradas = dq_tiradas; *esperas = dq_esperas; }
+static int dq_llena(void) { return dq_n && cn.inflight >= dq_n - 4; }
 static const uint8_t ofdm_plcp[6] = { 13, 5, 9, 11, 1, 3 };          /* 6, 12, 24, 36, 48, 54 Mbit/s */
 static const uint8_t ofdm_mbps[6] = { 6, 12, 24, 36, 48, 54 };
 static const uint8_t ht_mbps[8] = { 6, 13, 19, 26, 39, 52, 58, 65 };  /* SOMA_447: HT MCS 0-7 a 20 MHz */
@@ -994,13 +998,13 @@ static int tx_frame_k(const uint8_t *f, uint32_t flen, int mgmt, int ccm);
 static int tx_frame(const uint8_t *f, uint32_t flen, int mgmt) { return tx_frame_k(f, flen, mgmt, 0); }
 static int tx_frame_k(const uint8_t *f, uint32_t flen, int mgmt, int ccm)
 {
-    if (!dq_mem) { dq_mem = pmm_alloc_contig(32); if (!dq_mem) return -9; }
-    if (cn.inflight >= 28) {                                            /* sin rx_handle aqui: se puede estar dentro de el (EAPOL) */
+    if (!dq_mem) { dq_n = 128; dq_mem = pmm_alloc_contig(dq_n); if (!dq_mem) { dq_n = 32; dq_mem = pmm_alloc_contig(dq_n); } if (!dq_mem) return -9; }
+    if (dq_llena()) {                                            /* sin rx_handle aqui: se puede estar dentro de el (EAPOL) */
         if (timer_get_uptime_ms() - cn.last_tx_ms > 2000) { wlv("aviso: respuestas TX perdidas, se reinicia la cuenta", cn.inflight); cn.inflight = 0; }
-        else { cn.rx_drop++; return -3; }
+        else { cn.rx_drop++; dq_tiradas++; return -3; }
     }
     if (4 + 56 + flen > 4000) return -8;
-    uint32_t idx = dq_wp & 0xFF, slot = idx & 31;
+    uint32_t idx = dq_wp & 0xFF, slot = idx & (dq_n - 1);
     uint8_t *c = (uint8_t *)(dq_mem + slot * 4096u);
     mzero(c, 4 + 56);
     uint16_t seq = (uint16_t)((QD << 8) | idx);
@@ -1807,6 +1811,11 @@ static int wl_send(const void *frame, uint16_t len)
     if (cn.state != W_UP || len < 14) return -1;
     const uint8_t *e = (const uint8_t *)frame;
     lock();
+    for (int v = 0; dq_llena() && v < 20; v++) {                         /* SOMA_1108: sin sitio: se recogen las respuestas de la tarjeta y se espera un poco, en vez de tirar la trama */
+        if (!v) dq_esperas++;
+        rx_handle(); if (!dq_llena()) break;
+        unlock(); thread_sleep(1); lock(); if (cn.state != W_UP) { unlock(); return -1; }
+    }
     int r = tx_data(e, (uint16_t)(e[12] << 8 | e[13]), e + 14, (uint32_t)len - 14);
     unlock();
     return r ? -1 : 0;

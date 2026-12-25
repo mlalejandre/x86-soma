@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1108_RAFAGAS -->
+### El motor web ya no espera al escritorio y la WiFi no tira tramas (1108)
+
+- El motor web esperaba al nucleo 0 por cada 16 paginas de memoria nueva: ahora pide tramos de 512 KiB o 1 MiB. En una portada grande, de 8016 esperas a 329.
+- WiFi: caben 124 tramas a la vez en la tarjeta (eran 28) y, si se llena, se espera sitio en vez de tirarlas.
+- Un saludo TCP perdido se repite a los 0,3 s (era 1 s) y un nombre a los 0,25 s (eran 0,7 s).
+- `navegador diagnostico` dice lo que se ha perdido, lo que ha esperado el motor al nucleo 0 y la velocidad del procesador.
+
 <!-- SOMA_1107_GRUPOS -->
 ### Mapas en blanco, logotipos recortados e iconos montados (1107)
 

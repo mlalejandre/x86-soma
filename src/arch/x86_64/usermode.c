@@ -88,6 +88,7 @@ struct uproc {
     volatile int aviso;                     /* SOMA_577: el nucleo le ha avisado y aun no lo ha visto */
     int      np_quiere, np_nucleo;          /* SOMA_871_NUCLEO_PROPIO: lo pidio; el nucleo secundario donde corre (0 = en este) */
     volatile int np_aviso;                  /* SOMA_871: el secundario ha pedido algo (llamada o pagina) */
+    uint64_t pf_sigue;                      /* SOMA_1108: donde acabo el ultimo tramo de paginas servido */
 };
 
 static struct uproc procs[USER_MAX_PROCS];
@@ -1104,6 +1105,7 @@ int usermode_demand_fault(uint64_t cr2, uint64_t error_code)
  * entrar en cada llamada al sistema del proceso, en la espera de op 2 y en el tic del reloj que lo interrumpe en ring 3: en los
  * tres casos CR3 es el del proceso y el nucleo no tiene nada a medias (como en usermode_demand_fault). Sin memoria, se deniega: el
  * hilo termina con el fallo y el proceso lo ve en op 2/3 (antes moria igual). */
+#define PF_TRAMO (512u << 10)
 static void servir_hilos(struct uproc *up)
 {
     if (!up || (!up->may_thr && !up->np_nucleo) || !smp_user_pf_hay()) return;   /* SOMA_871: y el hilo de un nucleo propio */
@@ -1111,11 +1113,17 @@ static void servir_hilos(struct uproc *up)
     while (vueltas++ < 64 && (c = smp_user_pf_pedido(up->tid, &a, &e)) > 0) {
         int r = demand_map(up, a);
         if (r < 0) kprint("[USER] un hilo de calculo pidio memoria y no queda (reserva del sistema)\n");
-        /* SOMA_871_NUCLEO_PROPIO: y las 15 paginas siguientes de la misma region, si les faltan (los montones crecen hacia adelante:
-         * cada pagina pedida desde otro nucleo cuesta una ida y vuelta; asi una racha de memoria nueva pide 16 veces menos). ANTES
+        /* SOMA_871_NUCLEO_PROPIO: mas paginas de la misma region, si les faltan (cada pagina pedida desde otro nucleo cuesta una ida y
+         * vuelta). ANTES
          * de contestar: en la reserva alta el marco se pone a cero despues de ponerlo en las tablas, y el hilo que espera no debe
          * poder verlo a medias. */
-        if (r == 1) for (int k = 1; k < 16; k++) if (demand_map(up, (a & ~4095ull) + (uint64_t)k * 4096u) != 1) break;
+        /* SOMA_1108_RAFAGAS: y el tramo entero de 512 KiB donde cae (con el siguiente, si viene de llenar el anterior): el monton del navegador no siempre crece hacia
+         * delante (pilas, bloques que se estrenan por la segunda pagina), y de 16 en 16 una portada hacia 8000 esperas a que el escritorio soltara el nucleo 0 */
+        if (r == 1) {
+            uint64_t ini = a & ~(uint64_t)(PF_TRAMO - 1), fin = ini + (ini == up->pf_sigue ? 2 * PF_TRAMO : PF_TRAMO);
+            for (uint64_t va = ini; va < fin; va += 4096) if (demand_map(up, va) < 0) break;
+            up->pf_sigue = fin;
+        }
         smp_user_pf_responde(c, r > 0);
     }
 }
@@ -1293,7 +1301,7 @@ static struct uproc *slot_begin(void)
             up->start_ms = up->end_ms = 0; up->user_rsp = 0; up->saved_rsp = 0;
             for (int k = 0; k < USER_MAX_FDS; ++k) up->fds[k].used = 0;
             up->args[0] = 0; up->name[0] = 0; up->audio = 0; up->fb = 0;
-            up->sysmask = USER_SYS_DEFAULT; up->reserve_frames = 0; up->nregions = 0;   /* PARCHE 138 */
+            up->sysmask = USER_SYS_DEFAULT; up->reserve_frames = 0; up->nregions = 0; up->pf_sigue = 0;   /* PARCHE 138 */
             up->rd_out = 0; up->rd_cap = up->rd_len = 0; up->rd_in = 0;                 /* SOMA_239 */
             up->may_thr = 0;                                                            /* SOMA_244 */
             up->fs_base = 0;                                                            /* SOMA_329 */

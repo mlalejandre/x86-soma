@@ -23,6 +23,7 @@ uint32_t tcp_owner(int h);                                         /* tid dueno 
 int tcp_count_owned(uint32_t tid);
 int tcp_listen(uint16_t port);
 /* SOMA_611_CORTAFUEGOS: las conexiones (para verlas): estado (el de tcp_policy.h), puertos, IP del otro y si vino de fuera */
+void tcp_perdidas(uint32_t *syn, uint32_t *datos);      /* SOMA_1108: repetidos desde el arranque */
 struct tcp_info_c { uint8_t estado, entrante; uint16_t puerto_local, puerto_remoto; uint8_t ip[4]; uint32_t dueno; };
 int tcp_lista(struct tcp_info_c *o, int max);
 int tcp_accept(int listen_h, uint32_t timeout_ms);

@@ -126,12 +126,12 @@ int main(void)
     tcp_a(0x18, "x", 1); anda(40); tcp_close_ya(h); anda(40); CK(P.rst == 1, "sin RST"); h = abre(); P.cierra = 0; u = en_uso(); tcp_close_ya(h); anda(1000); CK(en_uso() == u, "aun se espera"); anda(5000); CK(en_uso() == u - 1, "no se suelta");
     /* 7. si el otro desaparece, no se queda para siempre */
     h = abre(); PIERDE = 1000; tcp_send_ya(h, q, 300); uint64_t f = g_us + 120000000ull; while (g_us < f && !(tcp_listos(7) >> h & 1)) anda(10); CK(tcp_recv(h, r, 8, 0) == TCP_ERR, "no se entera"); PIERDE = 0; tcp_close_ya(h);
-    /* 8. un SYN perdido cuesta 1 s, no 2 */
-    g_pierde_syn = 1; t0 = g_us; h = abre(); CK(h >= 0 && g_us - t0 < 1200000, "SYN perdido: %u ms", (unsigned)((g_us - t0) / 1000)); tcp_close_ya(h); anda(500);
+    /* 8. un SYN perdido cuesta 0,3 s */
+    g_pierde_syn = 1; t0 = g_us; h = abre(); CK(h >= 0 && g_us - t0 < 400000, "SYN perdido: %u ms", (unsigned)((g_us - t0) / 1000)); tcp_close_ya(h); anda(500);
     /* 9. DNS: pregunta sin esperar, recuerda, repite si se pierde y sabe decir que no */
     uint8_t ip[4]; t0 = g_us; CK(dns_ya("www.ejemplo.es", ip) == 0 && g_us - t0 < 3000, "dns espera"); CK(dns_ya("otro.ejemplo.es", ip) == 0, "dos a la vez"); anda(40);
     CK(dns_ya("www.ejemplo.es", ip) == 1 && ip[0] == 93 && ip[3] == 34, "dns no llega"); CK(dns_ya("otro.ejemplo.es", ip) == 1, "el segundo no llega"); int n = g_dns_n; CK(dns_ya("www.ejemplo.es", ip) == 1 && g_dns_n == n, "dns no recuerda");
-    g_dns_calla = 1; CK(dns_ya("tarda.es", ip) == 0, "?"); t0 = g_us; int k; while (!(k = dns_ya("tarda.es", ip)) && g_us - t0 < 9000000) anda(1); CK(k == 1 && g_us - t0 < 900000, "repetida: %d en %u ms", k, (unsigned)((g_us - t0) / 1000));
+    g_dns_calla = 1; CK(dns_ya("tarda.es", ip) == 0, "?"); t0 = g_us; int k; while (!(k = dns_ya("tarda.es", ip)) && g_us - t0 < 9000000) anda(1); CK(k == 1 && g_us - t0 < 400000, "repetida: %d en %u ms", k, (unsigned)((g_us - t0) / 1000));
     g_dns_no = 1; dns_ya("noexiste.es", ip); anda(40); CK(dns_ya("noexiste.es", ip) == -1, "deberia decir que no"); g_dns_no = 0;
     g_dns_calla = 99; t0 = g_us; while (!(k = dns_ya("mudo.es", ip)) && g_us - t0 < 9000000) anda(1); CK(k == -1 && g_us - t0 < 5200000, "mudo: %d en %u", k, (unsigned)((g_us - t0) / 1000)); g_dns_calla = 0;
     CK(dns_ya("1.2.3.4", ip) == 1 && ip[3] == 4, "una IP"); CK(dns_ya("..", ip) == -1, "nombre malo");

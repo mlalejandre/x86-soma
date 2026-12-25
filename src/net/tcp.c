@@ -120,6 +120,8 @@ static void tx_repetidos(struct tcp_conn *c);
 static void tx_empuja(struct tcp_conn *c);
 static void tx_reloj(void);
 static uint32_t stat_ooo, stat_dup, stat_fastrx;  /* SOMA_446: segmentos fuera de orden, repetidos y reenvios rapidos */
+static uint32_t stat_syn_rep, stat_dat_rep;           /* SOMA_1108: saludos y datos que hubo que repetir (se perdieron o tardaron) */
+void tcp_perdidas(uint32_t *syn, uint32_t *datos) { *syn = stat_syn_rep; *datos = stat_dat_rep; }
 static uint32_t stat_conns, stat_ws, stat_sack;    /* SOMA_446: conexiones abiertas, y cuantas con escala de ventana y con SACK */
 /* el anillo de una conexion recien puesta a cero */
 static void conn_bufs(struct tcp_conn *c)
@@ -411,6 +413,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
             if (c->mss > vpn_mss(src_ip)) c->mss = vpn_mss(src_ip);          /* SOMA_371_VPN */
             { int ws, sp; parse_opts(tcp, hlen, &ws, &sp); if (ws >= 0) { c->snd_ws = (uint8_t)ws; c->rcv_ws = TCP_WSCALE; stat_ws++; } else { c->snd_ws = c->rcv_ws = 0; } c->sack_ok = (uint8_t)sp; stat_conns++; if (sp) stat_sack++; }   /* SOMA_446 */
             c->rcv_nxt = seq + 1; c->snd_una = ack; c->snd_wnd = rd16(tcp + 14); c->state = TCP_ESTABLISHED;
+            if (c->syn_n == 1) { uint32_t m = now_ms32() - c->syn_t; if (!m) m = 1; c->srtt8 = m * 8u; c->rttvar4 = m * 2u; m *= 3u; c->rto_ms = m < 200u ? 200u : m > 1000u ? 1000u : m; }      /* SOMA_1108: el saludo ya dice lo lejos que esta: lo primero que se pierda no espera 1 s */
             conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
         }
         return;
@@ -489,7 +492,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
 /* PARCHE 142: conexion NO bloqueante (la usan los procesos de ring 3 por syscall: el navegador aislado no se congela mientras conecta).
  * tcp_connect_start envia el SYN y devuelve el descriptor; tcp_connect_poll reenvia el SYN cada TCP_SYN_RETRY_MS (3 intentos) y devuelve
  * 1 establecida, 0 pendiente, -1 fallida (y la libera). */
-#define TCP_SYN_RETRY_MS 1000u     /* SOMA_1101: 1, 2 y 3 s (eran 2, 2 y 2): un SYN perdido por la WiFi costaba 2 s */
+static const uint16_t SYN_MS[4] = { 300, 1000, 2000, 3000 };           /* SOMA_1108: a los 0,3, 1,3 y 3,3 s (Chrome abre otra conexion de reserva a los 0,25). SOMA_1101: 1, 2 y 3; antes, cada 2 s */
 int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port)
 {
     int h = -1;
@@ -528,9 +531,9 @@ int tcp_connect_mira(int h)                                            /* SOMA_1
     if (c->state == TCP_ESTABLISHED) return 1;
     if (c->reset || c->state == TCP_CLOSED) { c->used = 0; c->owner_tid = 0; return -1; }
     if (c->state != TCP_SYN_SENT) return -1;
-    if (now_ms32() - c->syn_t >= TCP_SYN_RETRY_MS * c->syn_n) {
-        if (c->syn_n >= 3) { c->state = TCP_CLOSED; c->used = 0; c->owner_tid = 0; return -1; }
-        conn_emit(c, TCP_SYN, c->snd_una, 1, 0, 0);
+    if (now_ms32() - c->syn_t >= SYN_MS[(c->syn_n - 1) & 3]) {
+        if (c->syn_n >= 4) { c->state = TCP_CLOSED; c->used = 0; c->owner_tid = 0; return -1; }
+        conn_emit(c, TCP_SYN, c->snd_una, 1, 0, 0); stat_syn_rep++;
         c->syn_t = now_ms32(); c->syn_n++;
     }
     return 0;
@@ -710,7 +713,7 @@ static void tx_repetidos(struct tcp_conn *c)                            /* tres 
 {
     if (!c->tx_env) return;
     c->ssthresh = c->tx_env / 2u > 2u * c->mss ? c->tx_env / 2u : 2u * c->mss; c->cwnd = c->ssthresh + 3u * c->mss;
-    c->in_rec = 1; c->recover = c->snd_nxt; c->dupacks = 0; tx_primero(c);
+    c->in_rec = 1; c->recover = c->snd_nxt; c->dupacks = 0; stat_dat_rep++; tx_primero(c);
 }
 static uint8_t tx_vivas;                                                /* hay algo esperando confirmacion o cerrandose */
 int tcp_pendiente(void) { return tx_vivas; }
@@ -725,7 +728,7 @@ static void tx_reloj(void)                                              /* al ac
         int fin = c->fin_sent && c->snd_una != c->snd_nxt; hay |= c->huerf || fin || c->tx_n;
         if (!(c->tx_env || fin || c->tx_n) || now - c->tx_t < tx_rto(c)) continue;
         if (++c->tx_rein > TCP_MAX_RETRIES + 1) { conn_emit(c, TCP_RST | TCP_ACK, c->snd_nxt, 0, 0, 0); c->reset = 1; c->state = TCP_CLOSED; continue; }
-        c->tx_t = now; c->rtt_on = 0; c->in_rec = 0;
+        c->tx_t = now; c->rtt_on = 0; c->in_rec = 0; stat_dat_rep++;
         if (c->tx_n && !c->snd_wnd) {                                   /* ventana cerrada: un octeto de sondeo */
             if (!c->tx_env) { c->tx_env = 1; if (seq_lt(c->snd_nxt, c->snd_una + 1)) c->snd_nxt = c->snd_una + 1; }
             conn_emit(c, TCP_PSH | TCP_ACK, c->snd_una, 0, c->txb + c->tx_ini, 1); c->tx_rein = c->tx_rein > 4 ? 4 : c->tx_rein; continue;

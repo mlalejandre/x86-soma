@@ -8,6 +8,7 @@ extern uint8_t net_dns[4];
 
 /* Resuelve un registro A. 1 = OK, 0 = fallo/timeout. */
 int dns_resolve(const char *name, uint8_t *ip_out, uint32_t timeout_ms);
+uint32_t dns_repetidas(void);                    /* SOMA_1108: preguntas que hubo que repetir, desde el arranque */
 int dns_ya(const char *name, uint8_t *ip_out);   /* SOMA_1101_RED_SIN_ESPERAS: sin esperar: 1 resuelto, 0 todavia no (se vuelve a llamar), -1 no hay */
 
 #endif

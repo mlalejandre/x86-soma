@@ -616,8 +616,35 @@ uint32_t smp_tlb_vaciados(void) { return g_tlb_vaciados; }
 
 static volatile int g_pf_pend;                           /* pedidos sin servir (para que mirar sea casi gratis) */
 static volatile uint32_t g_pf_servidos;                  /* contador para `cpus` */
+/* SOMA_1108_RAFAGAS: lo que esperan al nucleo 0 los programas con nucleo propio (el navegador): por paginas nuevas y por cada llamada, y a que velocidad va
+ * ese nucleo. Lo escribe `navegador diagnostico`; se pone a cero al leerlo. Aproximado (lo suma cada nucleo a lo suyo, sin cerrojo) */
+static struct { uint32_t n, max; uint64_t t; } g_np_t[41];      /* 0..39: por numero de llamada; 40: paginas */
+static uint64_t g_np_ap, g_np_mp, g_np_ap0, g_np_mp0; static int g_np_frec = -1;
+static void np_apunta(int q, uint64_t t0) { uint64_t d = rdtsc_() - t0; g_np_t[q].n++; g_np_t[q].t += d; d = d / us_ticks(1000); if (d > g_np_t[q].max) g_np_t[q].max = (uint32_t)d; }
+static void np_frec(void)
+{
+    if (g_np_frec < 0) g_np_frec = cpupower_info()->aperf;
+    if (g_np_frec) { g_np_ap = rdmsr_(0xE8); g_np_mp = rdmsr_(0xE7); }
+}
+static uint32_t np_num(char *o, uint32_t n, uint32_t cap, const char *a, uint64_t v) { while (*a && n + 1 < cap) o[n++] = *a++; char t[21]; int k = 0; do t[k++] = (char)('0' + v % 10); while (v /= 10); while (k && n + 1 < cap) o[n++] = t[--k]; o[n] = 0; return n; }
+uint32_t smp_np_texto(char *o, uint32_t cap)
+{
+    uint32_t n = 0; uint64_t ms = us_ticks(1000);
+    if (cap) o[0] = 0;
+    n = np_num(o, n, cap, "Espera al n\303\272cleo 0: p\303\241ginas ", g_np_t[40].n); n = np_num(o, n, cap, " (", g_np_t[40].t / ms); n = np_num(o, n, cap, " ms, la peor ", g_np_t[40].max); n = np_num(o, n, cap, " ms); llamadas (n\303\272mero x veces, ms; la 27 es esperar trabajo)", 0) - 1;
+    for (int v = 0; v < 6; v++) {
+        int m = -1; for (int i = 0; i < 40; i++) if (g_np_t[i].n && (m < 0 || g_np_t[i].t > g_np_t[m].t)) m = i;
+        if (m < 0) break;
+        n = np_num(o, n, cap, v ? ", " : " ", (uint64_t)m); n = np_num(o, n, cap, "x", g_np_t[m].n); n = np_num(o, n, cap, " ", g_np_t[m].t / ms); g_np_t[m].n = 0;
+    }
+    if (g_np_frec > 0 && g_np_mp > g_np_mp0) n = np_num(o, n, cap, "; a ", tsc_freq_mhz * (g_np_ap - g_np_ap0) / (g_np_mp - g_np_mp0)), n = np_num(o, n, cap, " MHz de ", tsc_freq_mhz);
+    if (n + 2 < cap) { o[n++] = '\n'; o[n] = 0; }
+    g_np_ap0 = g_np_ap; g_np_mp0 = g_np_mp; memset(g_np_t, 0, sizeof g_np_t);
+    return n;
+}
 int smp_user_pf(uint64_t cr2, uint64_t err)
 {
+    uint64_t t0 = rdtsc_();
     if (g_user_cores == 0 || (err & 1)) return 0;
     struct ujob *j = this_ujob();
     if (!j) return 0;
@@ -635,7 +662,7 @@ int smp_user_pf(uint64_t cr2, uint64_t err)
         tlb_atiende((int)(j - g_ujob));                      /* SOMA_878_TLB_PROCESO: aqui IF=0: el IPI no entraria */
         __asm__ volatile ("pause");
     }
-    j->pf_estado = 0;
+    j->pf_estado = 0; np_apunta(40, t0);
     if (e != 2) return 0;
     __asm__ volatile ("invlpg (%0)" : : "r"(cr2) : "memory");
     return 1;
@@ -826,6 +853,7 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
         }
         *rip += 2; return 1;
     }
+    uint64_t t0 = rdtsc_(); np_frec();                           /* SOMA_1108 */
     j->sc_nr = nr; j->sc_a[0] = rdi; j->sc_a[1] = rsi; j->sc_a[2] = rdx;
     g_np_reenviadas++;                                           /* SOMA_883_NP_LOCAL */
     __atomic_store_n(&j->sc_estado, 1, __ATOMIC_RELEASE);
@@ -836,7 +864,7 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
         if (__atomic_load_n(&j->parar, __ATOMIC_ACQUIRE)) smp_user_resume(j, -4000);
         cpu_idle_ap(&j->sc_estado, 1);                          /* MWAIT sobre sc_estado (o HLT: el 0 manda un IPI al contestar) */
     }
-    *rax = (uint64_t)j->sc_res; *rip += 2;
+    *rax = (uint64_t)j->sc_res; *rip += 2; np_apunta(nr < 40 ? (int)nr : 39, t0);
     __atomic_store_n(&j->sc_estado, 0, __ATOMIC_RELEASE);
     /* SOMA_873_IA_NUCLEO: la base de FS (la IA y la voz la fijan para su almacenamiento por hilo): el nucleo 0 la valida y la anota
      * en el proceso; el registro que cuenta es el de este nucleo, que es donde corre el proceso */

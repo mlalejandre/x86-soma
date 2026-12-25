@@ -4,6 +4,11 @@
 #include "web_fault.h"
 #include "mutex.h"
 #include "tcp.h"
+#include "dns.h"
+#if defined(__x86_64__)
+#include "iwl.h"
+#include "smp.h"
+#endif
 #include "savedlg.h"
 #include "acct.h"                                 /* PARCHE 085 */
 #include "../ui/clipboard.h"
@@ -1138,6 +1143,14 @@ static void diag_toma(struct wpage *p)                             /* hilo traba
 #endif
     wp_eval_js(p, TJ, s_dg_t + n, 4096);
     n += wu_strlen(s_dg_t + n);
+#if defined(__x86_64__)
+    {   /* SOMA_1108_RAFAGAS: lo que se perdio por el camino y lo que el motor espero al nucleo 0 desde la web anterior */
+        static uint32_t a[5]; uint32_t v[5]; static const char *const Q[5] = { "Perdidas: saludos ", ", datos ", ", nombres ", "; WiFi: tiradas ", ", con espera " };
+        tcp_perdidas(&v[0], &v[1]); v[2] = dns_repetidas(); iwl_cola(&v[3], &v[4]);
+        for (int i = 0; i < 5; i++) { n += wu_copy(s_dg_t + n, Q[i], 40); wu_itoa(v[i] - a[i], num); n += wu_copy(s_dg_t + n, num, 16); a[i] = v[i]; }
+        s_dg_t[n++] = '\n'; n += smp_np_texto(s_dg_t + n, 600);
+    }
+#endif
     uint32_t ini = n;
     for (uint32_t d = 0; n + 4100 < sizeof s_dg_t; ) {
         uint32_t k = wu_copy(q, "__diag(", sizeof q); wu_itoa(d, num); k += wu_copy(q + k, num, sizeof q - k); wu_copy(q + k, ")", sizeof q - k);
