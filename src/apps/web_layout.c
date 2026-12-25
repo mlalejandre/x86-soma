@@ -2842,6 +2842,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     int anon = (b->flags & BF_ANON) != 0;
     if (s && !anon && s->display == D_NONE) return;
+    if (b == s_sin_ais) s_sin_ais = 0;
+    else if (s && !anon && b->node && (b->node->f3 & F3_MEZ) && b != L->root && b != s_sin_tf && b != s_sin_ef && !s_solo_texto && es_contexto(b)) { paint_ais(P, b, ox, oy, alpha, depth); return; }      /* SOMA_1107 */
     if (s && s->position == P_STICKY) {
         int raw, room;
         if (L->capa && !anon && P->st == P->vy && sticky_lim(L, b, y, P->vy + L->capa_dv, &raw, &room) && room > 0) {
@@ -2887,7 +2889,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
             if (!skipbg && !propio) {
                 const int gb[4] = { b->bt, b->br, b->bb, b->bl };           /* SOMA_965_PINTURA */
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 0, a2);
-                pinta_fondo(P, b, x, by, b->w, bh, a2);
+                pinta_fondo(P, b, x, by, b->w, bh, a2); if (s_nais && a2 >= 255 && s->bg_color >> 24 == 255) ais_tapa(P, x, by, b->w, bh);
                 if (s->fon && s->fon->c[s->fon->n - 1].clip == 3) fondo_texto(P, b, x, y, b->w, b->h, a2, b, ox, oy, 0);
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 1, a2);
             }

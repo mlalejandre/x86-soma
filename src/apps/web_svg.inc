@@ -677,6 +677,7 @@ static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int 
     fx nw = -1, nh = -1; const char *a;
     if ((a = sv_attr(S, root, "width")) != 0 && !sv_strchr(a, '%')) { int ok; nw = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nw <= 0) nw = -1; }
     if ((a = sv_attr(S, root, "height")) != 0 && !sv_strchr(a, '%')) { int ok; nh = sv_len(a, (int)sv_strlen(a), 0, &ok); if (!ok || nh <= 0) nh = -1; }
+    int con_medida = nw > 0 && nh > 0;                                    /* SOMA_1107 */
     if (nw < 0 && nh < 0) { if (hasvb) { nw = bw; nh = bh; } else { nw = FXI(300); nh = FXI(150); } }
     else if (nw < 0) nw = hasvb ? fxmul(nh, fxdiv(bw, bh)) : nh;
     else if (nh < 0) nh = hasvb ? fxmul(nw, fxdiv(bh, bw)) : nw;
@@ -694,7 +695,7 @@ static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int 
     S->px = (uint32_t *)kmalloc((size_t)W * H * 4); S->part = (int32_t *)kmalloc((size_t)(W + 2) * 4); S->diff = (int32_t *)kmalloc((size_t)(W + 2) * 4);
     if (!S->px || !S->part || !S->diff) goto out;
     memset(S->px, 0, (size_t)W * H * 4); memset(S->part, 0, (size_t)(W + 2) * 4); memset(S->diff, 0, (size_t)(W + 2) * 4);
-    if (!hasvb && dw > 0 && dh > 0) { bw = FXI(W); bh = FXI(H); }      /* sin viewBox las unidades son pixeles: no se escala al cambiar la caja */
+    if (!hasvb && !con_medida && dw > 0 && dh > 0) { bw = FXI(W); bh = FXI(H); }      /* sin viewBox ni medidas las unidades son pixeles: no se escala al cambiar la caja. SOMA_1107: con ancho y alto suyos se estira como cualquier foto (el logotipo de openstreetmap.org salia recortado) */
     fx sx = fxdiv(FXI(W), bw), sy = fxdiv(FXI(H), bh); struct smat m;
     const char *par = sv_attr(S, root, "preserveAspectRatio");
     if (par && sv_strstr(par, "none")) { m.a = sx; m.b = 0; m.c = 0; m.d = sy; m.e = -fxmul(bx, sx); m.f = -fxmul(by, sy); }

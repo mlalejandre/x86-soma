@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1107_GRUPOS -->
+### Mapas en blanco, logotipos recortados e iconos montados (1107)
+
+- Mapas de Leaflet (OpenStreetMap y muchas otras webs): ya no salen en blanco. `mix-blend-mode` se mezcla solo con lo que hay en su contexto de apilado.
+- Imagenes SVG con ancho y alto pero sin `viewBox`: se escalan en vez de recortarse.
+- Iconos hechos con letras: su ancho se media mal la segunda vez y descolocaba las cabeceras.
+
 <!-- SOMA_1106_MAC_VERSION -->
 ### La prueba del comprobador de Mac (1106)
 

@@ -37,6 +37,7 @@ enum wtag {
 
 /* SOMA_972: mas estado de un elemento (f2) */
 #define F3_LLENA 1
+#define F3_MEZ 2                    /* SOMA_1107: tiene dentro algo con mix-blend-mode */
 #define LM_YO 1
 #define LM_SUB 2
 #define LM_PASO 4

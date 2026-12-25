@@ -32,6 +32,34 @@ static void caja_zona(struct wlay *L, struct wbox *b, int x, int y, struct wzona
     struct wmat m; if (prof && s && !anon && s->tf_cx && wc_tf_matriz(s, b->w, b->h, 1, &m)) yo = zona_mat(&yo, &m, x, y, 0);
     zona_mete(z, yo.x0, yo.y0, yo.x1, yo.y1);
 }
+/* SOMA_1107_GRUPOS: mix-blend-mode mezcla con lo que hay pintado DENTRO de su contexto de apilamiento, no con lo de detras (CSS Compositing, 2.1). Aqui se recuerda como estaba
+ * el lienzo al empezar cada contexto: donde sigue igual, el elemento cae sobre nada y se pinta tal cual. Leaflet pone plus-lighter a los trozos del mapa: mezclados con el
+ * blanco de la pagina salian blancos (openstreetmap.org y todos los mapas hechos con el). Los fondos opacos pintados dentro se apuntan, por si son del mismo color. */
+struct wais { const uint32_t *px; int x0, y0, w, h, no; uint32_t col; struct wzona t[24]; int nt; };
+static struct wais s_ais[16]; static int s_nais; static uint32_t *s_aisb[16]; static size_t s_aisn[16]; static struct wbox *s_sin_ais;
+static struct wais *ais_mete(const uint32_t *px, int x0, int y0, int w, int h, uint32_t col) { if (s_nais >= 16) return 0; struct wais *a = &s_ais[s_nais++]; a->px = px; a->x0 = x0; a->y0 = y0; a->w = w; a->h = h; a->col = col & 0xFFFFFF; a->nt = 0; a->no = 0; return a; }
+static void ais_tapa(const struct wpt *P, int x, int y, int w, int h)
+{
+    struct wais *a = &s_ais[s_nais - 1]; struct wzona z = { x, y, x + w, y + h }; zona_corta(&z, P->cx0, P->cy0, P->cx1, P->cy1); if (z.x0 >= z.x1 || z.y0 >= z.y1) return;
+    if (a->nt < 24) a->t[a->nt++] = z; else a->no = 1;                    /* demasiados: se mezcla como antes */
+}
+static int ais_nada(int x, int y, uint32_t d)                            /* en ese punto el contexto no ha pintado nada */
+{
+    if (!s_nais) return 0;
+    const struct wais *a = &s_ais[s_nais - 1]; if (a->no) return 0;
+    if (a->px) { if (x < a->x0 || y < a->y0 || x >= a->x0 + a->w || y >= a->y0 + a->h || ((a->px[(size_t)(y - a->y0) * a->w + (x - a->x0)] ^ d) & 0xFFFFFF)) return 0; } else if ((a->col ^ d) & 0xFFFFFF) return 0;
+    for (int i = 0; i < a->nt; i++) if (x >= a->t[i].x0 && x < a->t[i].x1 && y >= a->t[i].y0 && y < a->t[i].y1) return 0;
+    return 1;
+}
+static void paint_ais(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth)
+{
+    int x0 = P->cx0 > 0 ? P->cx0 : 0, y0 = P->cy0 > 0 ? P->cy0 : 0, w = P->cx1 - x0, h = P->cy1 - y0, k = s_nais; struct wais *a = 0;
+    if (w > 0 && h > 0 && k < 16 && (int64_t)w * h <= 9000000) {
+        size_t n = (size_t)w * (size_t)h; if (s_aisn[k] < n) { if (s_aisb[k]) kfree(s_aisb[k]); s_aisb[k] = (uint32_t *)kmalloc((n + n / 4) * 4u); s_aisn[k] = s_aisb[k] ? n + n / 4 : 0; }
+        if (s_aisb[k] && fb_read_rect(x0, y0, w, h, s_aisb[k])) a = ais_mete(s_aisb[k], x0, y0, w, h, 0);
+    }
+    s_sin_ais = b; paint_box(P, b, ox, oy, alpha, depth); if (a) s_nais = k;
+}
 static uint32_t *s_capa[14][2]; static size_t s_capa_n[14][2]; static int s_capa_prof;   /* los bufer se quedan para el cuadro siguiente */
 static uint32_t *capa_buf(int k, size_t n)
 {
@@ -47,8 +75,8 @@ static int capa_pinta(struct wpt *P, struct wbox *b, int ox, int oy, int depth, 
     if (!fb_capa_mete(buf, (uint32_t)w, (uint32_t)h)) return 0;
     for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) buf[i] = fondo;
     struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.tx0 = Q.ty0 = 0; Q.tx1 = w; Q.ty1 = h; Q.st -= z->y0; Q.sb -= z->y0; Q.vx -= z->x0; Q.vy -= z->y0; Q.bg = fondo & 0xFFFFFF;
-    struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; clip_apply(&Q);
-    paint_box(&Q, b, ox - z->x0, oy - z->y0, 255, depth); s_capa_prof--; s_sin_tf = a; fb_capa_saca(); return 1;
+    struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; clip_apply(&Q); int na = s_nais; (void)ais_mete(0, 0, 0, 0, 0, fondo);
+    paint_box(&Q, b, ox - z->x0, oy - z->y0, 255, depth); s_nais = na; s_capa_prof--; s_sin_tf = a; fb_capa_saca(); return 1;
 }
 static void paint_tf(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y, int alpha, int depth)
 {
@@ -92,6 +120,6 @@ static int paint_grupo(struct wpt *P, struct wbox *b, int ox, int oy, int x, int
     int w = l.x1 - l.x0, h = l.y1 - l.y0; if (w <= 0 || h <= 0) return 1;
     if ((int64_t)w * h > 9000000) return 0;
     uint32_t *A = capa_buf(0, (size_t)w * (size_t)h); if (!A || !fb_read_rect(l.x0, l.y0, w, h, A)) return 0;
-    struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; paint_box(P, b, ox, oy, 255, depth); s_capa_prof--; s_sin_tf = a;
+    struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; int na = s_nais; (void)ais_mete(A, l.x0, l.y0, w, h, 0); paint_box(P, b, ox, oy, 255, depth); s_nais = na; s_capa_prof--; s_sin_tf = a;
     clip_apply(P); fb_funde(l.x0, l.y0, w, h, A, (uint32_t)alpha); return 1;
 }

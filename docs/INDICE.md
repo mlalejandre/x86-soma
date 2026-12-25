@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-892 documentos.
+893 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1107 | [SOMA_1107_GRUPOS - mapas que salian en blanco, logotipos recortados e iconos que se montaban](PARCHE_1107_GRUPOS.md) |
 | 1106 | [SOMA_1106_MAC_VERSION - la prueba del comprobador de Mac admite versiones nuevas](PARCHE_1106_MAC_VERSION.md) |
 | 1105 | [SOMA_1105_CACHE - guardar lo que ya se ha bajado, como los demas navegadores](PARCHE_1105_CACHE.md) |
 | 1104 | [SOMA_1104_CIFRADO_RAPIDO - conexiones cifradas mas baratas y antes, y un medidor de la carga](PARCHE_1104_CIFRADO_RAPIDO.md) |

@@ -17,6 +17,7 @@ static void orden_haz(struct wlay *L)
     if (L->ord_ok && L->ord_est == wc_est_gen) return;
     int n = 0, m; L->ord_ok = 1; L->ord_est = wc_est_gen; L->nord = 0;
     for (struct wbox *b = L->todas; b; b = b->sigb) {
+        if (b->st && b->st->mezcla && b->node) for (struct wnode *q = b->node->parent; q && !(q->f3 & F3_MEZ); q = q->parent) q->f3 |= F3_MEZ;      /* SOMA_1107: quien tiene dentro algo con mix-blend-mode (paint_ais) */
         b->ci = b->ln = 0; if (b == L->root) { b->ci = ++n; continue; }
         if (!b->st || (b->flags & BF_ANON) || !b->node || b->node->box != b) continue;
         if ((b->flags & (BF_ABS | BF_FIXED)) || b->st->position != P_STATIC || es_contexto(b) || en_sup(L->d, b->node)) b->ci = ++n;

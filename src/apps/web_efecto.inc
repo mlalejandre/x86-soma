@@ -208,7 +208,7 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
         uint32_t *f = N + (size_t)(py - z.y0) * w + (o.x0 - z.x0);
         if (np) { cl_fila(pt, np, par, py - y, o.x0 - x, k, C); for (int i = 0; i < k; i++) if (C[i] < 255) f[i] = pre_por(f[i], C[i]); }
         if (M) { const uint8_t *q = M + (size_t)(py - z.y0) * w + (o.x0 - z.x0); for (int i = 0; i < k; i++) if (q[i] < 255) f[i] = pre_por(f[i], q[i]); }
-        if (s->mezcla) { if (fb_read_rect(o.x0, py, k, 1, B)) for (int i = 0; i < k; i++) f[i] = mezcla_px(s->mezcla, B[i], f[i]); }
+        if (s->mezcla) { if (fb_read_rect(o.x0, py, k, 1, B)) for (int i = 0; i < k; i++) if (!ais_nada(o.x0 + i, py, B[i])) f[i] = mezcla_px(s->mezcla, B[i], f[i]); }
         fb_mezcla_pre(o.x0, py, f, k, (uint32_t)a2);
     }
     if (M) kfree(M);

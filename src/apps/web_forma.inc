@@ -219,7 +219,7 @@ static const struct wf_run *wf_forma(const char *s, uint32_t n, int fl)
     uint32_t e = 0; int c = 0; uint64_t h = (1469598103934665603ull ^ (uint32_t)(fl & ~(WF_RAW | WF_ITALIC)) ^ (uint64_t)wf_trozos << 32 ^ (uint64_t)(g_wf182_on != 0) << 63) * 1099511628211ull; h ^= h >> 31;
     while (e < n && (uint8_t)s[e] > ' ' && (c < FO_N || ((uint8_t)s[e] & 0xC0) == 0x80)) { if (((uint8_t)s[e] & 0xC0) != 0x80) c++; h = (h ^ (uint8_t)s[e++]) * 1099511628211ull; }
     h ^= h >> 29; h = h * 0x9E3779B97F4A7C15ull | 1; struct wf_run *r = &fo_c[h >> 55 & (FO_CACHE - 1)];
-    if (r->h == h) return r->ng ? r : 0;
+    if (r->h == h) { if (!r->ng) return 0; wf_use(r->face); return r; }      /* SOMA_1107: quien mide usa la escala (vf.upem) de la cara puesta: sin ponerla, un icono de una fuente de 300 unidades media 3 px en vez de 20 si lo ultimo habia sido texto (openstreetmap.org) */
     r->h = h; r->ng = 0; r->nb = 0; r->face = 0; uint32_t i = 0; int nq = 0;
     while (i < e && nq < FO_N) {
         uint32_t adv, g = 0, cp; if (em_quiza(s + i, e - i)) { uint32_t cc[16]; int k, u; (void)em_grupo(s + i, e - i, cc, &k); if (em_dibujo(cc, k, &u)) break; }
