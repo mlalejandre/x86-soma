@@ -34,7 +34,7 @@ ck("load_sub(p, url, method, body, blen, rct, 1, WP_MAX_FETCH, 15000, &rs)" in w
 ck("4u << 20, 15000, &rs" not in wp, "no queda el tope viejo de 4 MiB en fetch/XHR")
 ck(wp.count("&& !script_cortado(&rs, u)") == 2, "un script cortado no se ejecuta (dice por que en la consola)")
 ck("if (rs.corte) { wlog(1," in wp, "un fetch cortado es un error de red, no datos a medias")
-ck("if (get && rc == 0 && !rs->corte) whc_put(" in wp, "lo cortado no se guarda en la cache")
+ck("if (rc == 0 && !rs->corte) { if (f.visto && !rs->redirects) whc_pon(" in wp, "lo cortado no se guarda en la cache")
 ck(wn.count("if (un.len > maxb) H->corte = WN_CORTE_TAMANO;") == 2, "descomprimir (brotli y gzip) hasta el tope marca la respuesta como cortada")
 print("test_scripts_grandes_842: %d bien, %d fallos" % (ok, fallos))
 sys.exit(1 if fallos else 0)

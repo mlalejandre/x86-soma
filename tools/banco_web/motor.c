@@ -622,6 +622,7 @@ static int real(int argc, char **argv)
         if (k != 'D' && k != 'M' && k != 'E') i++;
         if (k == 't') { ms = (uint64_t)atoll(v); corre(ms); corrido = 1; continue; }
         if (k == 'w' || k == 'h' || k == 'A') continue;
+        if (k == 'v') { char u2[4096]; snprintf(u2, sizeof u2, "%s", *v == '.' ? u : v); wp_navigate(P, u2, WPN_NORMAL); consola(); continue; }      /* SOMA_1105_CACHE: -v otra_direccion (o -v .): otra visita, con lo guardado de la anterior */
         if (k == 'f') { corrido = 1; for (uint64_t t = 0; t < 30000; t += 50) { corre(t ? 20 : 50); for (;;) { r[0] = 0; wp_eval_js(P, "window.SACA_?SACA_():''", r, sizeof r); if (!r[0]) break; orden(r); corre(20); wp_eval_js(P, "HECHO_()", r, sizeof r); corre(5); } r[0] = 0; wp_eval_js(P, v, r, sizeof r); if (!strcmp(r, "true")) break; } corre(30); continue; }
         if (!corrido) { corre(ms); corrido = 1; }
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }

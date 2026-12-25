@@ -361,16 +361,45 @@ static const char *img_accept347(void)
 #define SOMA_PRECARGA 1                                             /* SOMA_1030_PRECARGA (web_precarga.inc) */
 static int prec_coge(const struct wn_req *rq, struct wn_resp *rs, int *rc); static void prec_ojea(void *ud, const char *t, uint32_t n, const char *url);
 #endif
+#if defined(SOMA_WEBSVC)
+/* SOMA_1105_CACHE: lo guardado que ya no vale se pregunta con su ETag o su fecha: si no ha cambiado, el servidor contesta sin cuerpo (304). Si ademas ha dicho que se puede
+ * usar mientras tanto (stale-while-revalidate), se usa ya y se pregunta por detras */
+int wdl_start(void (*fn)(void *), void *arg);
+struct hc_luego { struct wn_req rq; char *url, *ref, *org, *acc, *dest; };
+static int hc_pide(const struct wn_req *rq, struct wn_resp *rs, int espera);
+static void hc_luego_job(void *a)
+{
+    struct hc_luego *l = (struct hc_luego *)a; struct wn_resp *rs = (struct wn_resp *)kmalloc(sizeof *rs); if (rs) { (void)hc_pide(&l->rq, rs, 0); wn_free(rs); kfree(rs); }
+    kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l);
+}
+static void hc_por_detras(const struct wn_req *rq)
+{
+    struct hc_luego *l = (struct hc_luego *)kmalloc(sizeof *l); if (!l) return;
+    memset(l, 0, sizeof *l); struct wn_req *q = &l->rq; *q = *rq; q->aborta = 0; q->vivo = 0; q->ojea = 0; q->fres = 0; q->sec_modo = 0; q->origen_doc = 0; q->method = 0;
+    q->url = l->url = sdup(rq->url); q->referer = l->ref = rq->referer ? sdup(rq->referer) : 0; q->origin = l->org = rq->origin ? sdup(rq->origin) : 0; q->accept = l->acc = rq->accept ? sdup(rq->accept) : 0; q->sec_dest = l->dest = rq->sec_dest ? sdup(rq->sec_dest) : 0;
+    if (!l->url || wdl_start(hc_luego_job, l) != 0) { kfree(l->url); kfree(l->ref); kfree(l->org); kfree(l->acc); kfree(l->dest); kfree(l); }
+}
+static int hc_pide(const struct wn_req *rq, struct wn_resp *rs, int espera)
+{
+    uint32_t quien = wu_hash(rq->accept ? rq->accept : "", rq->accept ? wu_strlen(rq->accept) : 0) * 31u + wu_hash(rq->origin ? rq->origin : "", rq->origin ? wu_strlen(rq->origin) : 0) * 7u + wu_hash(rq->sec_dest ? rq->sec_dest : "", rq->sec_dest ? wu_strlen(rq->sec_dest) : 0);
+    struct wn_fresca v, f; memset(&v, 0, sizeof v); memset(&f, 0, sizeof f); int k = whc_busca(rq->url, rq->want_binary, quien, rq->max_body, rs, &v);
+    if (k == 1 || (k == 2 && espera)) { if (k == 2) hc_por_detras(rq); if (espera) return 0; wn_free(rs); return 0; }
+    if (k == 2) wn_free(rs);
+    struct wn_req q = *rq; q.fres = &f; if (k) { q.si_etag = v.etag; q.si_modif = v.modif; }
+    int rc = wb_network_fetch(&q, rs);
+    if (rc == 0 && k && rs->status == 304) { wn_free(rs); if (whc_renueva(rq->url, rq->want_binary, quien, rq->max_body, &f, rs)) return 0; q.si_etag = q.si_modif = 0; memset(&f, 0, sizeof f); rc = wb_network_fetch(&q, rs); }      /* la han echado entretanto: entera */
+    if (rc == 0 && !rs->corte) { if (f.visto && !rs->redirects) whc_pon(rq->url, rq->want_binary, quien, rs, &f); else whc_put(rq->url, rq->want_binary, rs); }   /* SOMA_842: lo cortado no se guarda */
+    return rc;
+}
+#endif
 /* la red, pasando por la cache de subrecursos (en el proceso del navegador) */
 static int hc_red(const struct wn_req *rq, struct wn_resp *rs)
 {
 #if defined(SOMA_WEBSVC)
     /* SOMA_353_CACHE_HTTP: CSS, scripts, fuentes, imagenes y fetch/XHR GET que el servidor declara frescos (web_hcache.c) */
     int get = (!rq->method || !*rq->method || wu_streq(rq->method, "GET")) && !rq->body_len && !rq->extra_headers && !rq->via_gateway && !rq->no_redirect;
-    if (get && whc_get(rq->url, rq->want_binary, rq->max_body, rs)) return 0;
-    int rc = wb_network_fetch(rq, rs);
-    if (get && rc == 0 && !rs->corte) whc_put(rq->url, rq->want_binary, rs);   /* SOMA_842: lo cortado no se guarda */
-    return rc;
+    if (!get || rq->cab_pagina || rq->cancel) return wb_network_fetch(rq, rs);
+    return hc_pide(rq, rs, 1);
 #else
     return wb_network_fetch(rq, rs);
 #endif

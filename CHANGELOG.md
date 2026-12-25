@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1105_CACHE -->
+### Guardar lo ya bajado como los demas navegadores (1105)
+
+- El navegador guarda casi todo lo que los servidores dejan guardar (antes, poco mas de la mitad) y pregunta si ha cambiado en vez de volver a bajarlo. La segunda visita a una web pide una fraccion de las cosas.
+- La memoria para lo guardado pasa de 48 a 256 MB en equipos con memoria de sobra.
+
 <!-- SOMA_1104_CIFRADO_RAPIDO -->
 ### Conexiones cifradas mas rapidas y un medidor de la carga (1104)
 

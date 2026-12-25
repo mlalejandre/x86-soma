@@ -28,13 +28,13 @@ int main(void)
     CK(secs("HTTP/1.1 200 OK\r\nCache-Control: max-age=7200, public\r\nAge: 1422\r\n\r\n", 200) == 7200 - 1422, "loader.js: 2 h menos Age");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: public, max-age=0, s-maxage=15, stale-while-revalidate=5\r\nvary: Accept-Encoding\r\n\r\n", 200) == 0, "max-age=0 (la portada): no");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: public, s-maxage=600\r\n\r\n", 200) == 0, "solo s-maxage (cache compartida): no");
-    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nset-cookie: a=b; Path=/\r\n\r\n", 200) == 0, "con Set-Cookie: no");
-    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nX-Soma-Set-Cookie: a=b\r\n\r\n", 200) == 0, "con cookie de la pasarela: no");
+    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nset-cookie: a=b; Path=/\r\n\r\n", 200) == 600, "con Set-Cookie: si (SOMA_1105: la galleta ya se ha apuntado)");
+    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nX-Soma-Set-Cookie: a=b\r\n\r\n", 200) == 600, "con cookie de la pasarela: si");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600, no-store\r\n\r\n", 200) == 0, "no-store: no");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: no-cache, max-age=600\r\n\r\n", 200) == 0, "no-cache (habria que revalidar): no");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: no-cache=\"set-cookie\", max-age=600\r\n\r\n", 200) == 0, "no-cache con campos: no");
-    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nvary: Accept-Encoding, User-Agent\r\n\r\n", 200) == 0, "Vary: User-Agent: no");
-    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nvary: accept\r\n\r\n", 200) == 0, "Vary: Accept (imagenes negociadas): no");
+    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nvary: Accept-Encoding, User-Agent\r\n\r\n", 200) == 600, "Vary: User-Agent: si (siempre es el mismo)");
+    CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nvary: cookie\r\n\r\n", 200) == 0, "Vary: Cookie: no");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nVary: Accept-Encoding\r\n\r\n", 200) == 600, "Vary: Accept-Encoding: si");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=600\r\nage: 700\r\n\r\n", 200) == 0, "ya caducada en la CDN: no");
     CK(secs("HTTP/1.1 404 Not Found\r\ncache-control: max-age=600\r\n\r\n", 404) == 0, "404: no");
@@ -42,6 +42,21 @@ int main(void)
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: no-store\r\nX-Soma-Status: 200\r\n\r\n", 200) == 0, "respuesta de la pasarela (no-store): no");
     CK(secs("HTTP/1.1 200 OK\r\nCACHE-CONTROL: MAX-AGE=60\r\n\r\n", 200) == 60, "mayusculas");
     CK(secs("HTTP/1.1 200 OK\r\ncache-control: max-age=99999999999999\r\n\r\n", 200) > 0, "max-age enorme: sin desbordar");
+
+    /* SOMA_1105_CACHE: Expires, la decima parte de la edad, con que preguntar despues y de que depende */
+    struct wn_fresca f; const char *c;
+#define LEE(t) (c = "HTTP/1.1 200 OK\r\n" t "\r\n", wn_cache_lee(c, (uint32_t)strlen(c), 200, &f), f)
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nExpires: Fri, 25 Dec 2026 11:00:00 GMT\r\nAge: 600\r\n").secs == 3000, "Expires menos Date menos Age");
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nExpires: 0\r\nLast-Modified: Fri, 25 Dec 2020 10:00:00 GMT\r\n").secs == 0 && f.modif[0], "Expires: 0 es caducada, aunque haya fecha");
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nExpires: Fri, 25 Dec 2027 10:00:00 GMT\r\nCache-Control: max-age=60\r\n").secs == 60, "max-age manda sobre Expires");
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nLast-Modified: Tue, 15 Dec 2026 10:00:00 GMT\r\n").secs == 86400, "sin nada: la decima parte de diez dias");
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nLast-Modified: Tue, 15 Dec 2015 10:00:00 GMT\r\n").secs == 7 * 86400, "y como mucho una semana");
+    CK(LEE("Date: Fri, 25 Dec 2026 10:00:00 GMT\r\nLast-Modified: Tue, 15 Dec 2015 10:00:00 GMT\r\nCache-Control: no-cache\r\nETag: \"a,b\"\r\n").secs == 0 && !f.no && !strcmp(f.etag, "\"a,b\""), "no-cache: se guarda para preguntar");
+    CK(LEE("Pragma: no-cache\r\nDate: Fri, 25 Dec 2026 10:00:00 GMT\r\nExpires: Fri, 25 Dec 2027 10:00:00 GMT\r\n").secs == 0, "Pragma sin Cache-Control");
+    CK(LEE("Cache-Control: max-age=60, stale-while-revalidate=30\r\nETag: W/\"x\"\r\n").mientras == 30 && f.secs == 60 && !strcmp(f.etag, "W/\"x\""), "stale-while-revalidate y ETag debil");
+    CK(LEE("Cache-Control: max-age=60\r\nVary: Origin, Accept-Encoding\r\n").varia == 1 && LEE("Cache-Control: max-age=60\r\nVary: x-lo-que-sea\r\n").varia == 0 && f.secs == 60, "de que depende");
+    CK(LEE("Cache-Control: no-store\r\nETag: \"x\"\r\n").no && !f.etag[0] && LEE("Cache-Control: max-age=60\r\nVary: *\r\n").no, "no-store y Vary: *: nada");
+    CK(LEE("Cache-Control: private=\"set-cookie, x\", max-age=60\r\n").secs == 60, "comas entre comillas");
 
     /* --- la cache --- */
     whc_set_budget(64u << 10);
@@ -78,6 +93,22 @@ int main(void)
     whc_put("https://cdn.example/v.js", 0, &v1); whc_put("https://cdn.example/v.js", 0, &v2);
     CK(whc_get("https://cdn.example/v.js", 0, 0, &r) == 1 && !strcmp(r.body, "dos"), "la ultima respuesta sustituye a la anterior"); free(r.body);
     whc_clear(); CK(whc_count() == 0 && whc_bytes() == 0, "vaciar");
+    {   /* SOMA_1105: preguntar por lo caducado, usarlo mientras tanto, y lo que depende de quien pide */
+        struct wn_fresca v, w; memset(&v, 0, sizeof v); v.secs = 60; v.mientras = 30; v.visto = 1; strcpy(v.etag, "\"e1\""); struct wn_resp x = resp("cuerpo", 0); strcpy(x.acao, "https://a.es"); x.acac = 1;
+        whc_pon("https://c.es/x.js", 0, 5, &x, &v);
+        CK(whc_busca("https://c.es/x.js", 0, 9, 0, &r, &w) == 1 && !strcmp(r.acao, "https://a.es") && r.acac, "vale para cualquiera, con sus permisos"); free(r.body);
+        reloj += 61000; CK(whc_busca("https://c.es/x.js", 0, 9, 0, &r, &w) == 2 && !strcmp(w.etag, "\"e1\"") && !strcmp(r.body, "cuerpo"), "caducada pero se puede usar"); free(r.body);
+        CK(whc_get("https://c.es/x.js", 0, 0, &r) == 0, "whc_get no da lo caducado");
+        reloj += 31000; CK(whc_busca("https://c.es/x.js", 0, 9, 0, &r, &w) == 3 && whc_count() == 1, "hay que preguntar");
+        memset(&w, 0, sizeof w); w.secs = 100; w.visto = 1; CK(whc_renueva("https://c.es/x.js", 0, 9, 0, &w, &r) == 1 && !strcmp(r.body, "cuerpo"), "304: vale la misma"); free(r.body);
+        reloj += 99000; CK(whc_busca("https://c.es/x.js", 0, 9, 0, &r, &w) == 1, "y otra vez fresca"); free(r.body);
+        v.varia = 1; struct wn_resp y = resp("para a", 0), z = resp("para b", 0); whc_pon("https://c.es/y", 1, 1, &y, &v); whc_pon("https://c.es/y", 1, 2, &z, &v);
+        CK(whc_busca("https://c.es/y", 1, 1, 0, &r, &w) == 1 && !strcmp(r.body, "para a"), "cada uno la suya (a)"); free(r.body);
+        CK(whc_busca("https://c.es/y", 1, 2, 0, &r, &w) == 1 && !strcmp(r.body, "para b"), "cada uno la suya (b)"); free(r.body);
+        CK(whc_busca("https://c.es/y", 1, 3, 0, &r, &w) == 0, "y otro, ninguna");
+        v.no = 1; whc_pon("https://c.es/n", 0, 0, &x, &v); CK(whc_busca("https://c.es/n", 0, 0, 0, &r, &w) == 0, "no-store no entra");
+        free(x.body); free(y.body); free(z.body); whc_clear();
+    }
     free(a.body); free(nc.body); free(e404.body); free(huge.body); free(v1.body); free(v2.body);
     printf("test_web_cache_353: %d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;

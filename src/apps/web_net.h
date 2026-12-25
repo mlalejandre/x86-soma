@@ -23,6 +23,8 @@ struct wn_ws {                                              /* SOMA_982_WEBSOCKE
     int codigo, limpio; char razon[128];
 };
 int wn_ws_corre(struct wn_ws *w);
+struct wn_fresca { int32_t secs, mientras; int visto, no, varia; char etag[128], modif[40]; };   /* SOMA_1105: segundos que vale; cuantos mas se puede usar mientras se pregunta; no: no se guarda; varia: depende de quien pide */
+void wn_cache_lee(const char *hdrs, uint32_t len, int status, struct wn_fresca *f);
 struct wn_req {
     const char *url; const char *method;                  /* method NULL = GET */
     const char *body; uint32_t body_len; const char *ctype;
@@ -47,6 +49,8 @@ struct wn_req {
     /* SOMA_1030_PRECARGA: ojea recibe el texto de una pagina (200, text/html) segun llega, ya descomprimido y siempre desde el principio; al final no se
      * avisa: el cuerpo entero es la respuesta */
     void (*ojea)(void *ud, const char *t, uint32_t n, const char *url); void *ojea_ud;
+    struct wn_fresca *fres;                               /* SOMA_1105_CACHE: si no es 0, aqui queda cuanto vale la respuesta y con que preguntar por ella */
+    const char *si_etag, *si_modif;                       /* SOMA_1105: "dame esto solo si ha cambiado": 304 y sin cuerpo si no */
     int sin_fechas;                                       /* SOMA_587_HORA_RED: no comprobar las fechas de los certificados (para poner la hora) */
 };
 /* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):

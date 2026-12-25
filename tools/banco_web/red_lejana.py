@@ -31,11 +31,13 @@ def sni(s,name,c):
     if name: s.context=ctx(name)
 base.sni_callback=sni
 GZ={}; ST={'con':0,'pet':0,'no':0}
-def responde(m,u,b):
+CACHE=os.environ.get('CACHE')                                            # CACHE=segundos: lo que no es HTML ni JSON se puede guardar ese tiempo y trae ETag
+def responde(m,u,b,si=None):
     if u.startswith('https://medida.banco/'): open(os.environ['MARCA'],'a').write(u[26:]+'\n'); return 204,[],b''
     ST['pet']+=1; k=H(m,u,b); f=D/k
     if not f.exists(): f=D/(k+'v')
     if not f.exists(): ST['no']+=1; return 404,[('content-type','text/plain'),('access-control-allow-origin','*')],b''
+    if si and si.strip('"')==k: ST['304']=ST.get('304',0)+1; return 304,[x for x in GZ.get(k,(0,[]))[1] if x[0]!='content-encoding'],b''
     if k in GZ: return GZ[k]
     a=f.read_bytes(); s=lambda o,n: a[o:o+n].split(b'\0')[0].decode('latin-1'); n=struct.unpack_from('I',a,SZ)[0]; body=a[SZ+4:SZ+4+n]; ct=s(O['ctype'],96) or 'text/plain'; cs=s(O['charset'],24)
     h=[('content-type',ct+('; charset='+cs if cs else ''))]; ac=s(O['acao'],200)
@@ -44,6 +46,7 @@ def responde(m,u,b):
     if os.environ.get('MARCA') and ct.startswith('text/html') and not ST.get('doc'):     # MARCA=archivo: la primera pagina apunta ahi sus tiempos
         ST['doc']=1; body+=b"<script>addEventListener('load',function(){setTimeout(function(){var t=performance.timing,s=t.navigationStart,p=performance.getEntriesByType('paint').filter(function(x){return x.name=='first-contentful-paint'})[0];new Image().src='https://medida.banco/fin?FCP='+(p?p.startTime|0:-1)+'&DCL='+(t.domContentLoadedEventEnd-s)+'&load='+(t.loadEventEnd-s)},0)})</script>"
     if not ct.startswith(('image/','font/','video/')) and len(body)>500: body=gzip.compress(body,6); h.append(('content-encoding','gzip'))
+    if CACHE and not ct.startswith(('text/html','application/json')): h+=[('cache-control','max-age='+CACHE),('etag','"'+k+'"')]
     GZ[k]=(struct.unpack_from('i',a,O['status'])[0],h,body); return GZ[k]
 async def h2srv(r,w):
     c=h2.connection.H2Connection(h2.config.H2Configuration(client_side=False,header_encoding='utf-8')); c.initiate_connection(); w.write(c.data_to_send()); P={}; Q={}
@@ -65,7 +68,7 @@ async def h2srv(r,w):
                 elif isinstance(e,h2.events.DataReceived): P[e.stream_id][1]+=e.data; c.acknowledge_received_data(e.flow_controlled_length,e.stream_id)
                 elif isinstance(e,h2.events.StreamReset): Q.pop(e.stream_id,None)
                 elif isinstance(e,h2.events.StreamEnded):
-                    hd,b=P.pop(e.stream_id); st,h,bd=responde(hd[':method'],'https://'+hd[':authority']+hd[':path'],b)
+                    hd,b=P.pop(e.stream_id); st,h,bd=responde(hd[':method'],'https://'+hd[':authority']+hd[':path'],b,hd.get('if-none-match'))
                     c.send_headers(e.stream_id,[(':status',str(st)),('content-length',str(len(bd)))]+h); Q[e.stream_id]=memoryview(bd)
             empuja(); w.write(c.data_to_send()); await w.drain()
     except Exception as ex: pass
@@ -75,13 +78,14 @@ async def h1srv(r,w,host):
         while True:
             l=(await r.readline()).decode('latin-1').split()
             if len(l)<3: break
-            n=0; ho=host
+            n=0; ho=host; si=None
             while True:
                 q=(await r.readline()).decode('latin-1').strip()
                 if not q: break
                 if q.lower().startswith('content-length:'): n=int(q[15:])
+                if q.lower().startswith('if-none-match:'): si=q[14:].strip()
                 if q.lower().startswith('host:'): ho=q[5:].strip()
-            b=await r.readexactly(n) if n else b''; st,h,bd=responde(l[0],'https://'+ho+l[1],b)
+            b=await r.readexactly(n) if n else b''; st,h,bd=responde(l[0],'https://'+ho+l[1],b,si)
             w.write(('HTTP/1.1 %d OK\r\ncontent-length: %d\r\n'%(st,len(bd))+''.join('%s: %s\r\n'%x for x in h)+'\r\n').encode()+bd); await w.drain()
     except Exception: pass
     w.close()

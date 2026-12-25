@@ -663,39 +663,56 @@ int64_t wn_http_fecha(const char *v, uint32_t n)
     return dias * 86400 + hh * 3600 + mm * 60 + ss;
 }
 struct hop { int entregado; char *cab; uint32_t cab_n; int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; uint64_t t_cab; int h2; int adjunto; char adj_nom[160]; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
-int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
+/* SOMA_1105_CACHE: cuanto vale una respuesta y como preguntar por ella despues (RFC 9111), como los demas navegadores: Cache-Control y, si no dice nada, Expires o una decima
+ * parte de su edad (Last-Modified). Lo caducado o con no-cache que trae ETag o Last-Modified se guarda para preguntar si ha cambiado. Que ponga una galleta no impide
+ * guardarla: la galleta ya se ha apuntado. Vary solo cuenta para las cabeceras que SOMA no manda siempre igual (varia: hay que mirar tambien quien la pidio) */
+static int cab_token(const char **q, const char *e, const char **w)      /* el siguiente trozo entre comas, sin espacios: su longitud (0 = no hay mas) */
 {
-    int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
+    while (*q < e && (**q == ' ' || **q == ',' || **q == '\t')) (*q)++;
+    *w = *q; int com = 0; while (*q < e && (com || **q != ',')) { if (**q == '"') com = !com; (*q)++; }
+    const char *z = *q; while (z > *w && (z[-1] == ' ' || z[-1] == '\t')) z--;
+    return (int)(z - *w);
+}
+static int32_t cab_num(const char *s, const char *e) { int64_t v = 0; if (s < e && *s == '"') s++; for (; s < e && *s >= '0' && *s <= '9'; s++) v = v > 2000000000 ? v : v * 10 + (*s - '0'); return v > 2000000000 ? 2000000000 : (int32_t)v; }
+void wn_cache_lee(const char *hdrs, uint32_t len, int status, struct wn_fresca *f)
+{
+    memset(f, 0, sizeof *f); f->visto = 1;
+    int32_t max_age = -1, age = 0; int no_store = 0, no_cache = 0, hay_cc = 0, hay_exp = 0; int64_t fecha = 0, expira = 0, modif = 0;
     const char *he = hdrs + len;
     for (const char *l = hdrs; l < he; ) {
         const char *e = l; while (e < he && *e != '\r' && *e != '\n') e++;
-        uint32_t ll = (uint32_t)(e - l);
-        if (ll >= 11 && (wu_strnieq(l, "set-cookie:", 11) || (ll >= 18 && wu_strnieq(l, "x-soma-set-cookie:", 18)))) cookie = 1;
-        else if (ll >= 14 && wu_strnieq(l, "cache-control:", 14)) {   /* sin revalidar, no-cache es como no-store */
-            for (const char *q = l + 14; q < e; ) {
-                while (q < e && (*q == ' ' || *q == ',' || *q == '\t')) q++;
-                const char *w = q; while (w < e && *w != ',') w++;
-                const char *z = w; while (z > q && (z[-1] == ' ' || z[-1] == '\t')) z--;
-                uint32_t n = (uint32_t)(z - q);
-                if ((n == 8 && wu_strnieq(q, "no-store", 8)) || (n >= 8 && wu_strnieq(q, "no-cache", 8))) no_store = 1;
-                else if (n > 8 && wu_strnieq(q, "max-age=", 8)) { int32_t v = 0; for (const char *d = q + 8; d < z && *d >= '0' && *d <= '9'; d++) v = v > 100000000 ? v : v * 10 + (*d - '0'); max_age = v; }
-                q = w;
+        uint32_t ll = (uint32_t)(e - l); const char *q, *w; int n;
+        if (ll >= 14 && wu_strnieq(l, "cache-control:", 14)) {
+            for (q = l + 14; (n = cab_token(&q, e, &w)) > 0; ) {
+                hay_cc = 1;
+                if (n == 8 && wu_strnieq(w, "no-store", 8)) no_store = 1;
+                else if (n >= 8 && wu_strnieq(w, "no-cache", 8)) no_cache = 1;
+                else if (n > 8 && wu_strnieq(w, "max-age=", 8)) max_age = cab_num(w + 8, w + n);
+                else if (n > 23 && wu_strnieq(w, "stale-while-revalidate=", 23)) f->mientras = cab_num(w + 23, w + n);
             }
         }
-        else if (ll >= 4 && wu_strnieq(l, "age:", 4)) { int32_t v = 0; const char *d = l + 4; while (d < e && *d == ' ') d++; for (; d < e && *d >= '0' && *d <= '9'; d++) v = v > 100000000 ? v : v * 10 + (*d - '0'); age = v; }
-        else if (ll >= 5 && wu_strnieq(l, "vary:", 5)) {   /* solo Accept-Encoding no cambia el cuerpo que recibe SOMA (lo descomprime) */
-            for (const char *v = l + 5; v < e; ) {
-                while (v < e && (*v == ' ' || *v == ',' || *v == '\t')) v++;
-                const char *w = v; while (w < e && *w != ',' && *w != ' ' && *w != '\t') w++;
-                if (w > v && !((uint32_t)(w - v) == 15 && wu_strnieq(v, "accept-encoding", 15))) vary = 1;
-                v = w;
-            }
+        else if (ll >= 7 && wu_strnieq(l, "pragma:", 7)) { for (q = l + 7; (n = cab_token(&q, e, &w)) > 0; ) if (n == 8 && wu_strnieq(w, "no-cache", 8)) no_cache |= 2; }
+        else if (ll >= 4 && wu_strnieq(l, "age:", 4)) { q = l + 4; while (q < e && *q == ' ') q++; age = cab_num(q, e); }
+        else if (ll >= 8 && wu_strnieq(l, "expires:", 8)) { hay_exp = 1; expira = wn_http_fecha(l + 8, ll - 8); }
+        else if (ll >= 5 && wu_strnieq(l, "date:", 5)) fecha = wn_http_fecha(l + 5, ll - 5);
+        else if (ll >= 14 && wu_strnieq(l, "last-modified:", 14)) { q = l + 14; if ((n = (int)(e - q)) > 0) { while (n && *q == ' ') { q++; n--; } modif = wn_http_fecha(q, (uint32_t)n); if (modif && n < (int)sizeof f->modif) { memcpy(f->modif, q, (uint32_t)n); f->modif[n] = 0; } } }
+        else if (ll >= 5 && wu_strnieq(l, "etag:", 5)) { q = l + 5; n = (int)(e - q); while (n && *q == ' ') { q++; n--; } while (n && (q[n - 1] == ' ' || q[n - 1] == '\t')) n--; if (n > 1 && n < (int)sizeof f->etag) { memcpy(f->etag, q, (uint32_t)n); f->etag[n] = 0; } }
+        else if (ll >= 5 && wu_strnieq(l, "vary:", 5)) for (q = l + 5; (n = cab_token(&q, e, &w)) > 0; ) {
+#define ES(s) (n == (int)sizeof s - 1 && wu_strnieq(w, s, sizeof s - 1))
+            if (ES("*") || ES("cookie") || ES("authorization") || ES("referer") || ES("range")) no_store = 1;
+            else if (ES("origin") || ES("accept") || (n > 4 && wu_strnieq(w, "sec-", 4))) f->varia = 1;
+#undef ES
         }
         l = e; while (l < he && (*l == '\r' || *l == '\n')) l++;
     }
-    if (status != 200 || no_store || cookie || vary || max_age <= age) return 0;
-    return max_age - age;
+    if (hay_cc) no_cache &= 1;                                           /* Pragma solo cuenta sin Cache-Control */
+    if ((status != 200 && status != 304) || no_store) { memset(f, 0, sizeof *f); f->visto = 1; f->no = 1; return; }
+    if (max_age >= 0) f->secs = max_age > age ? max_age - age : 0;
+    else if (hay_exp) f->secs = expira && fecha && expira > fecha + age ? (int32_t)(expira - fecha - age > 2000000000 ? 2000000000 : expira - fecha - age) : 0;
+    else if (modif && fecha > modif && !no_cache) { int64_t s = (fecha - modif) / 10; if (s > 7 * 86400) s = 7 * 86400; f->secs = s > age ? (int32_t)s - age : 0; }
+    if (no_cache) f->secs = f->mientras = 0;
 }
+int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status) { struct wn_fresca f; wn_cache_lee(hdrs, len, status, &f); return status == 200 ? f.secs : 0; }
 /* Escapa espacios, controles y bytes no ASCII de una URL (un formulario o un enlace pueden traer "q=el pais" sin codificar) */
 static void url_sanitize(const char *s, char *out, uint32_t max)
 {
@@ -797,6 +814,8 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
         if (nav) append_hdr(&req, "Upgrade-Insecure-Requests", "1");
     }
     if (rq->cab_pagina && !gateway) wb_add(&req, rq->cab_pagina);
+    if (rq->si_etag && *rq->si_etag && !gateway) append_hdr(&req, "If-None-Match", rq->si_etag);           /* SOMA_1105: ha cambiado? */
+    if (rq->si_modif && *rq->si_modif && !gateway) append_hdr(&req, "If-Modified-Since", rq->si_modif);
     if (gateway && !legacy) {
         append_hdr(&req, "X-Soma-Method", method);
         if (cookie[0]) append_hdr(&req, "X-Soma-Cookie", cookie);
@@ -848,6 +867,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
         }
         l = e + 2;
     }
+    if (rq->fres) wn_cache_lee(p, (uint32_t)hl, H->status, rq->fres);      /* SOMA_1105 */
     H->cache_s = wn_cache_secs(p, (uint32_t)hl, H->status);   /* SOMA_353_CACHE_HTTP */
     const char *bp = p + hl; uint32_t bl = raw.len - (uint32_t)hl;
     struct wb body = {0};
