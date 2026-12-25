@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1112. <!-- SOMA_1112_SUBRAYADO --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1113. <!-- SOMA_1113_TROZOS --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -24,36 +24,33 @@ encargos complejos con el modo autónomo en webs que no se hayan probado, y corr
 | 1108 | el motor ya no espera al escritorio por cada trozo de memoria; la WiFi no tira tramas; repeticiones más rápidas | El Mundo en QEMU con 4 núcleos: de 8016 esperas a 329 |
 | 1110 | la WiFi manda antes lo urgente y junta los acuses; 64 preguntas de nombres a la vez; segundo servidor de nombres | en un simulador de radio: de 0,9 a 0,7 s sin vecinos; de 6,8 a 2,0 s con seis |
 | 1111 | `fetch` usa la caché, y ya no recibe un 304 vacío al volver a una web (fallo del 1105) | igual que Chrome en 19 casos, también en lo que se pide al servidor |
+| 1113 | un GIF o un marco que cambia repinta su sitio, no la ventana entera | idealo.es en el banco: pintar, de unos 4 s a 1,2 en los primeros 7,6 s, y casi nada después |
 
-**Lo que dijo el informe con el 1108 y el 1109 puestos** (25-12, 14:30): el motor ya no espera al núcleo 0 (páginas: 10 a 180 ms por web) y trabaja menos que antes, pero las webs tardaron más. La red iba
-a unos 3-5 Mbit/s entre todas las conexiones, los nombres tardaban medio segundo y la WiFi tiró 16 tramas en Marca. El mismo motor, con buena red, pinta YouTube en 2 s. El 1110 es la respuesta a eso.
+**Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
+informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
+antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 
-**Sin comprobar en el T480s:** el 1110. QEMU no emula esa tarjeta, así que lo de la WiFi está medido en un simulador (`tests/test_aire_1110.c`), no en el equipo.
+**Sin comprobar en el T480s:** el 1113.
 
-**Lo primero que hay que pedir al autor**, con el 1110 puesto. Dos informes, para saber si la cola nueva es la que manda. El primero, recién abierto el navegador:
+**Lo primero que hay que pedir al autor**, con el 1113 puesto y recién abierto el navegador:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es
 ```
 
-Al acabar, **cerrar la ventana del navegador** (así el segundo no aprovecha lo ya bajado) y:
-
-```
-cp /usuario/Descargas/diagnostico_web.txt /usuario/Descargas/diagnostico_cola_nueva.txt
-wifi cola off
-navegador diagnostico marca.com elmundo.es youtube.com idealo.es
-```
-
-`wifi cola on`, o reiniciar, vuelve a la cola nueva.
+Lo que hay que mirar: `Motor: trabajando` en Idealo (era 6,4-6,5 s) y el renglón nuevo, `pintando la ventana N veces (ms) y solo un trozo N (ms)`.
 
 Sus medidas, para comparar (se empieza a ver / carga completa / motor trabajando):
 
-| Web | Con el 1104 | Con el 1109 |
-|---|---|---|
-| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s |
-| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s |
-| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s |
-| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s |
+| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` |
+|---|---|---|---|---|
+| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s |
+| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s |
+| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s |
+| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s |
+
+**Para medir en la máquina de la sesión lo que hace la ventana**, no basta `velocidad.py` (no pinta ni descifra): `ENTEROS=1 sh tools/banco_web/motor.sh` y
+`BANCO_VENTANA=1 build/banco_ent/motor https://... -w 1900 -h 940 -t 7600 -q`. Con `SOMA_MOTOR=.../build/banco_ent/motor`, `perfil.py` usa los nombres de ese ejecutable (con los de otro salen cambiados).
 
 Cómo leer los renglones de red del informe:
 
@@ -66,8 +63,8 @@ Cómo leer los renglones de red del informe:
 
 **Después, por orden:**
 
-1. Lo que digan esos informes. El motor en sí va parecido a Chrome en el banco con las mismas webs grabadas; la diferencia estaba en lo que esperaba.
-2. Si la WiFi sigue siendo el freno: enviar en paquetes (A-MPDU), que es lo que hacen los demás sistemas. Es un cambio grande en `iwl.c`.
+1. Lo que diga ese informe. En YouTube lo que manda es ejecutar JavaScript y calcular estilos, y está repartido entre muchas funciones pequeñas: no hay un culpable único.
+2. Seguir con los trozos: animaciones de CSS (`an_pinta`, en `web_anim.inc`), `canvas`, el cursor de texto y los cambios de `gen` que solo tocan un elemento.
 3. Propiedades CSS que quedan: `direction`, `word-spacing`, `tab-size` (hoy un tabulador son cuatro espacios, sin alinear), `transform-style`, `writing-mode`, `hyphens`, `scrollbar-gutter`. Las del
    subrayado y `caret-color` están en el 1112.
 4. `pixelcounter.marca.com` y `pixelcounter.elmundo.es`: **no hay nada que arreglar**. Esos servidores firman el saludo con SHA-1 y OpenSSL también lo rechaza.
@@ -102,8 +99,8 @@ muchos seguidos.
 
 ## Qué falta, por orden de provecho
 
-1. **Pintar solo lo que cambia.** Recolocar ya va por trozos (1036) y los estilos también (994 y 1038), pero un cambio repinta las tiras
-   enteras que toca. Entrada: `wl_retocada` en `web_repinta.inc` y las tiras del compositor (1033).
+1. **Pintar solo lo que cambia.** Recolocar ya va por trozos (1036), los estilos también (994 y 1038) y los GIF y los marcos desde el 1113, pero cualquier otro cambio
+   repinta la vista entera. Entrada: `wl_retocada` en `web_repinta.inc` y `wp_trozos` en `web_vivos.inc`.
 2. **JavaScript**: es lo que manda en las webs pesadas, aunque el 1038 lo bajó entre un 24 y un 30 %. Medir con `tools/banco_web/perfil.py`.
 3. **Medidas con fracciones.** La colocación trabaja en puntos enteros y Chrome en fracciones: textos y columnas bailan un punto.
 4. **TikTok**: la barra lateral se queda a medias (`a.init is not a function`).

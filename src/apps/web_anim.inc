@@ -211,7 +211,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
     (void)svg;
     if (p->need_style) { if (p->an_maq) p->recoloca = 1; }             /* la maquetacion entera, en wp_tick */
     else if (p->an_maq) { uint64_t t0 = now_ms(); relayout_cajas(p); p->an_maq_ms = (uint32_t)(now_ms() - t0); }
-    else if (p->an_pinta) { p->anim_tick++; }
+    else if (p->an_pinta) { p->anim_tick++; p->anim_todo++; }
     p->an_maq = p->an_pinta = 0;
     return vivas == 2 ? 16 : vivas == 1 ? (int)(luego < 1 ? 1 : luego) : -1;
 }

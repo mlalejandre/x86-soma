@@ -1059,12 +1059,14 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1112, 25-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1113, 25-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
   **1111** quien use la caché con `rq->vivo` no puede dejar que el 304 llegue a la página (`hc_oye`), y lo guardado se vuelve a comprobar con el CORS de quien pide (`hc_puede`).  <!-- SOMA_1111_FETCH_CACHE -->
   **1112** las rayas del texto las pinta `rayas` (`web_layout.c`); `dec_*` viaja a los hijos con `text_decor`.  <!-- SOMA_1112_SUBRAYADO -->
+  **1113** lo que cambia de aspecto sin tocar la página (`gen`) se apunta al pintar con `vivo_apunta` y se marca con `vivo_cambia` (`web_vivos.inc`); si no se sabe dónde cae, `anim_todo++` repinta la
+  ventana. Quien pinte algo fuera de su caja con una imagen dentro tiene que dejar `s_viv.ok` a 0. Tras tocar el pintado, `BANCO_VENTANA=3`.  <!-- SOMA_1113_TROZOS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

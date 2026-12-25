@@ -180,7 +180,8 @@ uint32_t wn_medida_texto(char *o, uint32_t cap)
 #define G(t, q) do { wb_add(&b, t); N(m->q.n); if (m->q.n) { wb_add(&b, " (media "); N(m->q.suma / m->q.n); wb_add(&b, " ms, m\303\241ximo "); N(m->q.max); wb_add(&b, ")"); } } while (0)
     wb_add(&b, "Red: "); N(m->pet); wb_add(&b, " peticiones, "); N(m->octetos >> 10); wb_add(&b, " KB, "); N(m->reusadas); wb_add(&b, " por conexiones ya abiertas\n");
     G("  nombres (DNS): ", dns); G("; conexiones: ", tcp); G("; saludos cifrados: ", tls);
-    uint32_t t = m->t0 ? (uint32_t)(web_now_ms() - m->t0) : 0; wb_add(&b, "\nMotor: trabajando "); N(t > m->ocio ? t - m->ocio : 0); wb_add(&b, " ms de "); N(t); wb_add(&b, "\n");
+    uint32_t t = m->t0 ? (uint32_t)(web_now_ms() - m->t0) : 0; wb_add(&b, "\nMotor: trabajando "); N(t > m->ocio ? t - m->ocio : 0); wb_add(&b, " ms de "); N(t);
+    wb_add(&b, "; pintando la ventana "); N(m->pin_n); wb_add(&b, " veces ("); N(m->pin_ms); wb_add(&b, " ms) y solo un trozo "); N(m->tro_n); wb_add(&b, " ("); N(m->tro_ms); wb_add(&b, " ms)\n");   /* SOMA_1113 */
 #undef N
 #undef G
     uint32_t n = b.p && !b.err ? wu_copy(o, b.p, cap) : 0; wb_free(&b); return n;

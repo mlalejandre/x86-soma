@@ -2462,6 +2462,10 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
 static void cursor_pinta(struct wpt *P, const struct wbox *b, int x, int y);   /* SOMA_969: web_sel.inc */
 static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf; static int s_capa_prof;   /* web_capas.inc */
+/* SOMA_1113_TROZOS: la caja que pide imagenes ahora mismo. Solo la pone quien pinta algo que no se sale de ella */
+static struct { int ok, r[4]; } s_viv;
+static void viv_pon(const struct wpt *P, int x, int y, int w, int h) { s_viv.ok = 1; s_viv.r[0] = wmax(x, P->cx0); s_viv.r[1] = wmax(y, P->cy0); s_viv.r[2] = wmin(x + w, P->cx1); s_viv.r[3] = wmin(y + h, P->cy1); }
+int wl_vivo(int r[4]) { if (!s_viv.ok || s_capa_prof) return 0; memcpy(r, s_viv.r, sizeof s_viv.r); return 1; }
 #include "web_fondo.inc"   /* SOMA_965_PINTURA */
 #include "web_bpinta.inc"   /* SOMA_998_REMATES */
 static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct wbox *b, int alpha)   /* SOMA_965: ver anillo() */
@@ -2904,10 +2908,11 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
             if (!skipbg && !propio) {
                 const int gb[4] = { b->bt, b->br, b->bb, b->bl };           /* SOMA_965_PINTURA */
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 0, a2);
-                pinta_fondo(P, b, x, by, b->w, bh, a2); if (s_nais && a2 >= 255 && s->bg_color >> 24 == 255) ais_tapa(P, x, by, b->w, bh);
+                viv_pon(P, x, by, b->w, bh); pinta_fondo(P, b, x, by, b->w, bh, a2); if (s_nais && a2 >= 255 && s->bg_color >> 24 == 255) ais_tapa(P, x, by, b->w, bh);
                 if (s->fon && s->fon->c[s->fon->n - 1].clip == 3) fondo_texto(P, b, x, y, b->w, b->h, a2, b, ox, oy, 0);
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 1, a2);
             }
+            s_viv.ok = 0;                                                /* el marco con imagen y la vineta pueden salirse */
             if (s->bg_color && (s->bg_color >> 24) == 255) P->bg = s->bg_color & 0xFFFFFF;
             if (b->ley) {
                 const struct wbox *le = leyenda(b); int lx = le ? x + le->x : x, lw = le ? le->w : 0, y1 = by + b->bt; const int Z[3][4] = { { x - 1, by - 1, lx - x + 1, y1 - by + 1 }, { lx + lw, by - 1, x + b->w + 1 - lx - lw, y1 - by + 1 }, { x - 1, y1, b->w + 2, bh + 2 } };
@@ -2938,7 +2943,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     if (s && !anon && b != L->root && box_scroll_max(b)) { P->st = y + b->bt; P->sb = y + b->h - b->bb; }
     if (s && !anon && b != L->root && box_scrollx_max(b)) { P->sl = x + b->bl; P->sr = x + b->w - b->br; }
     int bsc = box_scroll(b); int y0 = y, x0 = x; y -= bsc; x -= box_scrollx(b);   /* SOMA_181: el contenido sube al desplazar */
-    if (b->kind == BK_REPL) { if (vis && !s_solo_texto) paint_ctl(P, b, x, y, a2); }
+    if (b->kind == BK_REPL) { if (vis && !s_solo_texto) { viv_pon(P, x, y, b->w, b->h); paint_ctl(P, b, x, y, a2); s_viv.ok = 0; } }
     else {
         for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT)) && !c->ci) paint_box(P, c, x, y, a2, depth + 1);
         for (struct wbox *c = b->first; c; c = c->next) if ((c->flags & BF_FLOAT) && !(c->flags & BF_ABS) && !c->ci && !(c->fsal & 2)) paint_box(P, c, x, y, a2, depth + 1);
@@ -2966,7 +2971,7 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
     int32_t ocx0, ocy0, ocx1, ocy1; fb_get_clip(&ocx0, &ocy0, &ocx1, &ocy1);
     int cx0 = wmax(P.cx0, ocx0), cy0 = wmax(P.cy0, ocy0), cx1 = wmin(P.cx1, ocx1), cy1 = wmin(P.cy1, ocy1);
     P.cx0 = cx0; P.cy0 = cy0; P.cx1 = cx1; P.cy1 = cy1; P.tx0 = cx0; P.ty0 = cy0; P.tx1 = cx1; P.ty1 = cy1; P.st = sy; L->vista_h = sh; P.sb = sy + (L->capa ? L->capa_vh : sh); if (P.cx1 <= P.cx0 || P.cy1 <= P.cy0) return;
-    orden_haz(L); clip_apply(&P);
+    orden_haz(L); clip_apply(&P); s_viv.ok = 0;
     uint32_t cbg = L->canvas_bg ? L->canvas_bg : 0xFFFFFFFFu;
     if (!L->marco || L->canvas_bg) fillr(&P, sx, sy, sw, sh, 0xFF000000u | cbg);   /* SOMA_991: un marco sin fondo deja ver lo de detras */
     P.bg = cbg & 0xFFFFFF;

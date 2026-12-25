@@ -42,7 +42,8 @@ static struct w3_state *g_st;                       /* copia validada del estado
 static uint8_t *g_reply; static uint32_t g_reply_len; static int g_reply_status; static uint32_t g_reply_seq;
 /* SOMA_1033_COMPOSITOR: lo pintado, en un anillo de filas (web_anillo.h). Hay dos: una tira nueva va al que se esta viendo, a filas que no se ven; si todo es nuevo
  * va al otro y se cambia de golpe. Antes se escribia encima del que la ventana estaba dibujando: medio fotograma de cada, y con el desplazamiento del otro */
-struct lienzo { volatile uint32_t ver; uint32_t *px; uint32_t cap_px; int w, n, sx, lo, base, cap; uint32_t fl; int ovh, nfix, symin, symax; int32_t fix[W3_NFIX][4]; };
+struct lienzo { volatile uint32_t ver; uint32_t *px; uint32_t cap_px; int w, n, sx, lo, base, cap; uint32_t fl; int ovh, nfix, symin, symax; int32_t fix[W3_NFIX][4]; int igual, f0, f1; };
+/* igual, f0, f1: SOMA_1113_TROZOS: del que no se ve: 1 = es como el que se ve salvo las filas [f0, f1) del documento, que cambiaron despues; 0 = no se sabe */
 static struct lienzo g_L[2]; static volatile int g_act, g_lee = -1; static volatile uint32_t g_fseq;
 /* lo que hay, en una copia que no cambia mientras se dibuja (ver: impar mientras se escribe la cabecera) */
 static const struct lienzo *lienzo_lee(void)
@@ -527,11 +528,25 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         if (((uint32_t)meta[4] & W3F_CAPAS) && capas[0] > 0 && capas[0] <= vh_ok && capas[1] > 0 && capas[1] <= W3_NFIX && (uint64_t)fw * ((uint64_t)cap + (uint64_t)capas[0]) * 4u <= W3_SURF_MAX) ovh = capas[0];
         struct lienzo *L = &g_L[g_act]; uint32_t need = (uint32_t)fw * ((uint32_t)cap + (uint32_t)ovh);
         if (!L->px || !L->n || L->w != fw || L->cap != cap || L->base != base || L->sx != meta[2] || L->ovh != ovh || L->cap_px < need) nuevo = 1;
+        /* SOMA_1113_TROZOS: un trozo de lo que ya se ve (un GIF): va al otro lienzo, con las filas en que ese se quedo atras (o entero, si no se sabe), y se cambia de golpe.
+         * Escribirlo en su sitio dejaba la ventana sin esas filas mientras tanto */
+        int dentro = !nuevo && y0 < y1 && lo == L->lo && n == L->n && y0 >= lo && y1 <= lo + n, otra = 1 - g_act;
+        if (dentro) {
+            struct lienzo *O = &g_L[otra]; int a0 = y0, a1 = y1;
+            if (!O->igual || O->cap_px < need) nuevo = 1;
+            else {
+                uint64_t t0 = timer_get_uptime_ms(); while (g_lee == otra && timer_get_uptime_ms() - t0 < 100) __asm__ volatile ("pause");
+                if (O->f0 < y0) y0 = O->f0;
+                if (O->f1 > y1) y1 = O->f1;
+            }
+            L->igual = 1; L->f0 = a0; L->f1 = a1; L = O;
+        } else if (nuevo) L->igual = 0;
         if (nuevo) {
-            int k = 1 - g_act; L = &g_L[k]; uint64_t t0 = timer_get_uptime_ms(); while (g_lee == k && timer_get_uptime_ms() - t0 < 100) __asm__ volatile ("pause");      /* la ventana aun dibuja con el */
+            int k = otra; L = &g_L[k]; uint64_t t0 = timer_get_uptime_ms(); while (g_lee == k && timer_get_uptime_ms() - t0 < 100) __asm__ volatile ("pause");      /* la ventana aun dibuja con el */
             if (need > L->cap_px) { uint32_t *nb = (uint32_t *)kmalloc((size_t)need * 4u); if (!nb) return -1; if (L->px) kfree(L->px); L->px = nb; L->cap_px = need; }
             y0 = lo; y1 = lo + n;
-        } else {
+        } else if (!dentro) {
+            g_L[otra].igual = 0;                                               /* una tira mas: el otro ya no tiene las mismas filas */
             if (y0 < lo) y0 = lo;
             if (y1 > lo + n) y1 = lo + n;
             int l = L->lo > lo ? L->lo : lo, h = L->lo + L->n < lo + n ? L->lo + L->n : lo + n;      /* antes de escribir: lo que se va a pisar deja de contar */
@@ -547,7 +562,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
                    for (int i = 0; i < capas[1]; i++) { clampi(&L->fix[i][0], -0x4000, 0x4000); clampi(&L->fix[i][1], -0x4000, 0x4000); clampi(&L->fix[i][2], 0, 0x4000); clampi(&L->fix[i][3], 0, 0x4000); } }
         L->w = fw; L->sx = meta[2]; L->base = base; L->cap = cap; L->fl = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); L->ovh = ovh; L->nfix = ovh ? capas[1] : 0; L->symin = capas[2]; L->symax = capas[3]; L->lo = lo; L->n = n;
         __sync_synchronize(); L->ver++; __sync_synchronize();
-        if (nuevo) g_act = 1 - g_act;
+        if (nuevo || dentro) g_act = otra;
         g_fseq++;
         g_paint_ms = (uint32_t)meta[5] > 60000u ? 60000u : (uint32_t)meta[5]; g_paint_sum += g_paint_ms; g_paint_n++;
         return 0;

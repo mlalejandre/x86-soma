@@ -1176,7 +1176,7 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
     }
     if (type != 0x08 || (fc1 & 3) != 2 || (fc0 & 0x40)) return;        /* datos desde el AP (FromDS); sin las tramas nulas */
     if (n <= ((fc0 & 0x80) ? 26u : 24u)) return;
-    cn.rx_rate = last_phy_rate;                                         /* SOMA_447: a que velocidad nos llegan los datos */
+    if (!(f[4] & 1)) cn.rx_rate = last_phy_rate;                        /* SOMA_447: a que velocidad nos llegan los datos. SOMA_1113: los nuestros; lo que va a todos sale siempre a la mas lenta, y el informe decia "recibe a 1" */
     if ((fc0 & 0x80) && !(f[4] & 1)) {                                  /* SOMA_447: QoS individual con Block Ack: en orden */
         uint8_t tid = f[24] & 15u;
         if (tid < 8 && rob[tid].on) { wifi_rob_rx(&rob[tid], (uint16_t)((f[22] | f[23] << 8) >> 4), f, n, stat, timer_get_uptime_ms(), data_rx); return; }

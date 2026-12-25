@@ -7,6 +7,12 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1113_TROZOS -->
+### Lo que se mueve solo se repinta en su sitio (1113)
+
+- **Corregido**: un GIF o un marco que cambiaba, aunque no se viera, repintaba la ventana entera del navegador. En idealo.es era la mitad del trabajo, y no paraba mientras la pagina estuviera abierta.
+- `navegador diagnostico` cuenta lo que se pinta, y dice la velocidad de recepcion de la WiFi de verdad (decia siempre 1 Mbit/s).
+
 <!-- SOMA_1112_SUBRAYADO -->
 ### Los subrayados, como en los demas navegadores (1112)
 

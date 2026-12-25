@@ -74,6 +74,7 @@ struct wpage {
     struct wnode *script_wait;                    /* SOMA_152D: script del HTML cuya descarga esta en el hilo de E/S */
     int img_ok, img_fail, img_logged; char img_why[72];
     uint32_t svg_color;                    /* SOMA_180: color actual mientras se dibuja un <svg> en linea */
+    struct wp_vivo { uint32_t id; int x0, y0, x1, y1; uint8_t sucio, raro, capa; } viv[48]; int nviv; uint8_t viv_on, viv_mas, viv_toma; uint32_t anim_todo;   /* SOMA_1113_TROZOS (web_vivos.inc): donde se ha pintado lo que se mueve solo */
     uint32_t anim_tick;                    /* SOMA_180: cambia cuando alguna imagen animada visible pasa de fotograma (entra en la clave de repintado) */
     int img_dirty;
     uint32_t img_scan_key; int img_waiting, latina;       /* SOMA_PARCHE_028_UI: carga diferida de imagenes fuera de la pantalla */                                /* SOMA_PARCHE_028_UI: han llegado imagenes desde la ultima maquetacion */
@@ -159,4 +160,7 @@ void wp_medio_orden(uint32_t gen, int que, int ms);
 int  wp_completa(struct wpage *p); void wp_completa_fuera(struct wpage *p);      /* SOMA_1037: hay algo a pantalla completa; quitarlo (Esc) */
 
 extern int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* lo pone quien tiene el reproductor (websvc.c, el banco) */
+/* SOMA_1113_TROZOS (web_vivos.inc) */
+void wp_vivos(struct wpage *p, int que); void wp_vivos_capas(struct wpage *p, int valen);
+int wp_trozos(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int base, int cap, int exacta, int capas, int *r0, int *r1);
 #endif

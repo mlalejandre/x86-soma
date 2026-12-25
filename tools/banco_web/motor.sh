@@ -6,6 +6,7 @@ set -e
 cd "$(dirname "$0")/../.."
 D=build/banco; F="-O2 -g -fno-stack-protector"; L=; P="-DBANCO_PILA_KB=2048"
 [ -n "$SAN" ] && { D=build/banco_san; P="-DBANCO_PILA_KB=65536 -DWDL_STACK=1048576u"; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
+[ -n "$ENTEROS" ] && { D=build/banco_ent; F="$F -DBANCO_ENT"; }    # ENTEROS=1 (SOMA_1113): lo que en el equipo va sin SSE, sin SSE (pintar, imagenes)
 mkdir -p $D
 L="$L -Wl,--wrap=wn_fetch"   # BANCO_CAMBIA=carpeta: lo que se llame igual que un archivo de ella sale de ella
 CC=${HOST_CC:-gcc}
@@ -21,6 +22,7 @@ printf ' %s' "$D/$(echo $f | tr / _ | sed 's/\.c$/.o/')"; done; echo
   echo '$D/motor: $O'; printf '\t$(CC) $(FL) $^ %s -lpthread -lm -o $@\n' "$L"
   for f in src/apps/*.c src/core/crypto.c src/user/web_dl.c src/user/web_letras.c src/core/jpeg.c src/ui/soma_fonts.c src/ui/gui_font.c src/drivers/fb.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
     X=; case $f in third_party*) X="-Ithird_party/brotli/include";; esac
+    [ -n "$ENTEROS" ] && case $f in *web_js_*|*web_f64*|*motor.c) ;; *) X="$X -mgeneral-regs-only";; esac
     echo "\$D/$(echo $f | tr / _ | sed 's/\.c$/.o/'): $f"; printf '\t$(CC) $(FL) %s -c $< -o $@\n' "$X"; done
   echo '-include $(O:.o=.d)'
 } > $D/mk

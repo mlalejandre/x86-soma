@@ -277,6 +277,8 @@ static void t_velocidad(void)
     rx_phy(p, 60);
     uint8_t f[200]; uint32_t n = qos(f, 0, 100, 900, 9, 0, 0, 0); entra(f, n, HW_OK);
     CK(cn.rx_rate == r && wifi_rate_kbps(cn.rx_rate) / 1000 == 866, "la velocidad de lo recibido: %u Mbit/s", wifi_rate_kbps(cn.rx_rate) / 1000);
+    { uint32_t b = 10u | (1u << 9); uint8_t q[64]; memset(q, 0, sizeof q); memcpy(q + 56, &b, 4); rx_phy(q, 60); f[4] |= 1; entra(f, n, HW_OK); f[4] &= 0xFE;
+      CK(cn.rx_rate == r, "SOMA_1113: un aviso a todos (siempre a 1 Mbit/s) no cambia la velocidad que se ensena"); rx_phy(p, 60); }
     rx_phy(p, 40); CK(last_phy_rate == r, "un RX_PHY corto no se lee fuera");
     cn.lk.ht = 1; cn.lk.vht = 1; cn.lk.width = WHT_W80; cn.lk.nss = 2; ht_print();
     cn.rate_lvl = 7; CK(tx_mbps() == 65 && rate_flags(0) == (7u | WIFI_RATE_HT | WIFI_RATE_ANT_A), "envio de datos en HT MCS 7");

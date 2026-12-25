@@ -3,7 +3,7 @@
   BANCO_PERFIL=/tmp/p ./build/banco/motor https://... -t 9000 -q ; python3 tools/banco_web/perfil.py /tmp/p [funcion]"""
 import bisect, collections, subprocess, sys
 from pathlib import Path
-R = Path(__file__).resolve().parent.parent.parent; M = str(R / "build/banco/motor")
+R = Path(__file__).resolve().parent.parent.parent; M = __import__("os").environ.get("SOMA_MOTOR", str(R / "build/banco/motor"))
 a = [int(x, 16) for x in open(sys.argv[1])]; S = []
 for l in subprocess.run(["nm", "-n", M], capture_output=True, text=True).stdout.split("\n"):
     p = l.split()

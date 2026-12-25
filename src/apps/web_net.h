@@ -119,7 +119,7 @@ int wn_https_directo(void);   /* SOMA_316_RED_AISLADA: 1 si la red es real (http
 /* SOMA_343_DESCARGAS: conexiones keep-alive guardadas (web_net.c) */
 void wn_keepalive_prune(void);
 /* SOMA_1104_TIEMPOS: en que se va la carga de la pagina que se ve (navegador diagnostico): se pone a cero con cada pagina nueva. ocio: lo que el proceso ha estado sin nada que hacer */
-struct wn_medida { uint64_t t0; uint32_t ocio, pet, reusadas, octetos; struct { uint32_t n, suma, max; } dns, tcp, tls; };
+struct wn_medida { uint64_t t0; uint32_t ocio, pet, reusadas, octetos, pin_n, pin_ms, tro_n, tro_ms;      /* pin, tro: SOMA_1113: veces y ms pintando, la ventana entera y solo un trozo */ struct { uint32_t n, suma, max; } dns, tcp, tls; };
 extern struct wn_medida wn_medida;
 uint32_t wn_medida_texto(char *o, uint32_t cap);
 void wn_preconecta(const char *url, int solo_dns);     /* SOMA_1104: abre ya la conexion con el servidor de url (o solo pregunta su nombre) */

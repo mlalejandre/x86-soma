@@ -177,6 +177,7 @@ static int hay_efecto(const struct wstyle *s) { return s->fil || s->bdf || s->re
 static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y, int alpha, int a2, int depth)
 {
     const struct wstyle *s = b->st; static uint8_t C[PF_MAX]; struct wpunt pt[PT_MAX]; int np = s->rec ? cl_puntos(s->rec, b, pt) : 0, par = s->rec && s->rec->tipo == CL_POLIGONO && s->rec->regla; if (s->rec && !np) return;
+    if (s->bdf) P->L->con_bdf = 1;                                         /* SOMA_1113 */
     if (s->bdf && b->w > 0 && b->h > 0) {                                  /* lo de detras, solo donde esta la caja */
         struct wzona r = { x, y, x + b->w, y + b->h }; zona_corta(&r, P->cx0, P->cy0, P->cx1, P->cy1); int m = fil_margen(s->bdf); struct wzona g = { r.x0 - m, r.y0 - m, r.x1 + m, r.y1 + m }; zona_corta(&g, P->tx0, P->ty0, P->tx1, P->ty1);
         int w = g.x1 - g.x0, h = g.y1 - g.y0; uint32_t *A = r.x0 < r.x1 && r.y0 < r.y1 && w > 0 && h > 0 && w <= PF_MAX && h <= PF_MAX ? capa_buf(0, (size_t)w * (size_t)h) : 0;

@@ -537,6 +537,8 @@ static int svg_ratio_only(const char *d, uint32_t n)
     }
     return vb && !w && !h;
 }
+#include "../core/web_anillo.h"
+#include "web_vivos.inc"   /* SOMA_1113_TROZOS */
 static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *u)
 {
     if (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:")) { o->state = 3; return 0; }
@@ -553,6 +555,7 @@ static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *
     if (o->need_size && e->state != 2 && e->state != 3) e->size_dep = 1;   /* SOMA_152B: la maquetacion uso un hueco provisional */
     o->ratio_only = 0;
     if (e->state == 2) { o->w = e->w; o->h = e->h; o->px = e->px; o->has_alpha = e->has_alpha; o->pw = e->pw; o->ph = e->ph; o->serial = e->serial; o->ratio_only = e->ratio_only;
+        if (e->frames > 1 && o->painting) vivo_apunta(p, (uint32_t)(e - p->imgs) + 1);
         if (e->frames > 1 && e->cur > 0 && e->cur < e->frames) { o->px = e->px + (size_t)e->cur * (size_t)e->pw * (size_t)e->ph; o->serial = e->serial + (uint32_t)e->cur; }   /* SOMA_180 */
         return 1; }
     return 0;
@@ -4236,11 +4239,12 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         if (any || !p->img_scan_key) img_scan(p);                   /* SOMA_981: o un fondo SVG que hay que dibujar mas grande */
         for (int i = 0; i < p->nimg; i++) {
             struct wp_img *e = &p->imgs[i]; if (e->state != 2 || e->frames < 2 || !e->delay || !e->total_ms) continue;
+            if (p->viv_on && !vivo_cerca(p, (uint32_t)i + 1)) continue;      /* SOMA_1113: se sabe donde se ha pintado, y no es a la vista */
             if (p->lay && e->dist > 200 && e->dist < WP_FAR) continue;   /* fuera de la vista: no gasta repintados (WP_FAR = fondo CSS: posicion desconocida) */
             uint32_t t = (uint32_t)(now % e->total_ms), acc = 0; int f = 0;
             for (; f < e->frames - 1; f++) { acc += e->delay[f]; if (t < acc) break; }
             if (f >= e->frames - 1) acc = e->total_ms;
-            if (f != e->cur) { e->cur = f; changed = 1; }
+            if (f != e->cur) { e->cur = f; changed = 1; vivo_cambia(p, (uint32_t)i + 1); }
             int wait = (int)(acc - t); if (wait < 8) wait = 8;
             if (wait < next) next = wait;
         }

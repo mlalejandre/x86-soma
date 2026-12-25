@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-898 documentos.
+899 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1113 | [SOMA_1113_TROZOS - lo que se mueve solo se repinta en su sitio, y no la ventana entera](PARCHE_1113_TROZOS.md) |
 | 1112 | [SOMA_1112_SUBRAYADO - los subrayados, como en los demas navegadores](PARCHE_1112_SUBRAYADO.md) |
 | 1111 | [SOMA_1111_FETCH_CACHE - lo que piden las paginas con JavaScript usa la cache](PARCHE_1111_FETCH_CACHE.md) |
 | 1110 | [SOMA_1110_COLA_WIFI - la WiFi manda antes lo que corre prisa, y el informe cuenta tambien lo que se recibe](PARCHE_1110_COLA_WIFI.md) |

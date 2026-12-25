@@ -61,7 +61,7 @@ struct wlay {
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
     uint8_t hecha;      /* SOMA_1034: maquetada entera */
     uint8_t inc; uint32_t ar_base, nreu, nmemo, pasada; int sinmemo;      /* SOMA_1036: recolocando; lo que ocupaba recien hecha; cajas aprovechadas al construir y al colocar */
-    int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4];      /* mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
+    int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4]; uint8_t con_bdf;      /* con_bdf: SOMA_1113: se ha pintado un backdrop-filter; mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
    
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
@@ -105,6 +105,7 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy); int wl_inner_scroll
 int wl_rueda_de(struct wlay *L, const struct wnode *n, int eje, int *pos);        /* SOMA_1090_NAVEGA */
 struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma); int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, int py); int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);   /* SOMA_988 (web_desplaza.inc) */
 uint32_t wl_inner_gen(const struct wlay *L);
+int wl_vivo(int r[4]);                       /* SOMA_1113_TROZOS: mientras se pinta: la caja de la que se esta pidiendo la imagen, recortada (x0, y0, x1, y1). 0 = no se sabe donde cae */
 int wl_scan_flags(struct wlay *L);   /* SOMA_203 */
 int wl_node_scroll_max(struct wlay *L, struct wnode *n);
 const char *wl_ctl_text(struct wnode *n);

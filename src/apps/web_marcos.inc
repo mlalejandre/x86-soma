@@ -100,6 +100,7 @@ static struct wpage *marco_haz(struct wpage *p, struct wnode *n)
     c->sin_js = sb && !wu_findi(sb, "allow-scripts"); if (n->box) { c->vw = wmax_i(16, n->box->w - n->box->bl - n->box->br - n->box->pl - n->box->pr); c->vh = wmax_i(16, n->box->cont_h); } else { c->vw = 300; c->vh = 150; }
     marco_ve_a(p, c, src ? src : "", sd); return c;
 }
+#define VIV_MARCO(c) (0x80000000u | (uint32_t)((uintptr_t)(c) >> 4))
 static uint64_t marco_vista(const struct wpage *c) { uint64_t k = c->gen; k = k * 31 + (uintptr_t)c->lay; k = k * 31 + (uint64_t)c->img_ok; k = k * 31 + c->anim_tick; k = k * 31 + (uint64_t)c->caret_on; k = k * 31 + (uint64_t)c->sy; k = k * 31 + (c->lay ? wl_inner_gen(c->lay) : 0); return k * 31 + (c->focus ? (uintptr_t)c->focus->value + (uint64_t)c->focus->sel : 0); }
 /* cuales hay, su tamano y su direccion */
 static void marcos_mira(struct wpage *p)
@@ -133,7 +134,7 @@ static int marcos_gira(struct wpage *p, uint64_t ahora, int r)
         if (c->late_en <= ahora) c->late_en = ahora + (uint64_t)(p->oculta ? 1000 : n < 1 ? 1 : n);
         if (n < r) r = n;
         if (!c->marco_load && c->doc && !c->script_phase && c->phase != WP_FETCH && c->phase != WP_RES && c->phase != WP_SCRIPT) { c->marco_load = 1; if (p->js) { (void)wjs_dispatch(p->js, c->marco_n, "load", 0, 0, 0, 0, 0); if (p->dead || !p->doc || p->nav_pending) return 1; if (s_pags[i] != c) continue; } }
-        uint64_t v = marco_vista(c); if (v != c->marco_v) { c->marco_v = v; p->anim_tick++; r = r > 4 ? 4 : r; }
+        uint64_t v = marco_vista(c); if (v != c->marco_v) { c->marco_v = v; p->anim_tick++; vivo_cambia(p, VIV_MARCO(c)); r = r > 4 ? 4 : r; }
         if (c->media_seq != c->marco_media) { int x, y, w, h; c->marco_media = c->media_seq; if (wl_node_rect(p->lay, c->marco_n, &x, &y, &w, &h)) { wu_copy(p->media_url, c->media_url, sizeof p->media_url); p->media_x = c->media_x + x; p->media_y = c->media_y + y; p->media_w = c->media_w; p->media_h = c->media_h; p->media_seq++; } }
         if (c->scroll_req) { p->scroll_req += c->scroll_req; c->scroll_req = 0; }
     }
@@ -143,7 +144,9 @@ int wp_tick(struct wpage *p, uint64_t now) { int r = wp_tick0(p, now); return pa
 /* pintar: lo llama web_layout.c. 1 = pintado */
 int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h)
 {
-    struct wpage *c = marco_de(n); if (!c || !c->lay || w <= 0 || h <= 0) return 0;
+    struct wpage *c = marco_de(n); if (!c) return 0;
+    if (s_viv_p && s_viv_p->id == c->marco_de) vivo_apunta(s_viv_p, VIV_MARCO(c));      /* SOMA_1113: tambien si aun esta en blanco: ahi saldra */
+    if (!c->lay || w <= 0 || h <= 0) return 0;
     c->lay->marco = 1; wl_paint(c->lay, x, y, w, h, c->sx, c->sy);
     int t = c->lay->doc_h; if (t > h + 1 && h > 30) { int b = h * h / t; if (b < 18) b = 18; fb_fill_rrect_aa(x + w - 7, y + 1 + (int)((int64_t)(h - b - 2) * c->sy / (t - h)), 5, b, 2, 0x66808080u); }   /* su barra */
     return 1;
