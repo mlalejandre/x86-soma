@@ -6,6 +6,7 @@ Uso:  python3 tools/boot_smoke.py [--arch x86_64|aarch64] [--timeout 30] [--root
 Arranca la imagen ya compilada (build/soma.iso o build/aarch64/soma.elf) con un
 disco virtual temporal, lee la consola serie y comprueba que el kernel llega a
 "[SOMA ready]" sin ningun "KERNEL PANIC". No toca hdd.img.
+Si no llega a tiempo y no hay panico, lo intenta otra vez y dice en que etapa se quedo la primera (SOMA_1109).
 Codigos de salida: 0 = OK, 1 = fallo de arranque, 2 = no se puede probar
 (falta QEMU o la imagen).
 """
@@ -50,6 +51,30 @@ def qemu_cmd(arch: str, root: Path, disk: Path, serial: Path):
     return qemu, image, cmd
 
 
+def arranca(cmd, serial: Path, limite: float):
+    """Arranca una vez: (texto de la consola, segundos, [(etapa, segundo en que empezo)])."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    text, t0, etapas = "", time.time(), []
+    try:
+        while time.time() - t0 < limite:
+            time.sleep(0.5)
+            fin = proc.poll() is not None
+            if serial.exists():
+                text = ANSI.sub("", serial.read_text(encoding="utf-8", errors="replace"))
+            for e in re.findall(r"\[ARRANQUE (\d+)/\d+\]", text)[len(etapas):]:
+                etapas.append((e, time.time() - t0))
+            if fin or any(m in text for m in FORBIDDEN) or all(m in text for m in REQUIRED):
+                break
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    return text, time.time() - t0, etapas
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--arch", default="x86_64", choices=["x86_64", "aarch64"])
@@ -72,38 +97,26 @@ def main() -> int:
             print(f"SKIP: falta la imagen {image}; compila primero con 'make ARCH={a.arch}'")
             return 2
 
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        text, t0 = "", time.time()
-        try:
-            while time.time() - t0 < a.timeout:
-                time.sleep(0.5)
-                if serial.exists():
-                    text = ANSI.sub("", serial.read_text(encoding="utf-8", errors="replace"))
-                if any(m in text for m in FORBIDDEN):
-                    break
-                if all(m in text for m in REQUIRED):
-                    break
-                if proc.poll() is not None:
-                    if serial.exists():
-                        text = ANSI.sub("", serial.read_text(encoding="utf-8", errors="replace"))
-                    break
-        finally:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+        # SOMA_1109_ESTADO: el plazo era siempre de 30 s aunque se pidieran 90 (BOOT_MAX_S): en un equipo ocupado se cortaba un arranque que iba bien
+        limite = max(a.timeout, a.max_seconds)
+        text, elapsed, etapas = arranca(cmd, serial, limite)
+        if not any(m in text for m in FORBIDDEN) and not all(m in text for m in REQUIRED):
+            donde = f"en la etapa {etapas[-1][0]}, que empezo a los {etapas[-1][1]:.0f} s" if etapas else "antes de la primera etapa"
+            print(f"BOOT {a.arch}: AVISO - el primer intento no llego en {elapsed:.0f} s (se quedo {donde}); se repite", flush=True)
+            with open(disk, "wb") as f:
+                f.truncate(16 * 1024 * 1024)
+            serial.unlink(missing_ok=True)
+            text, elapsed, etapas = arranca(cmd, serial, limite)
 
         bad = [m for m in FORBIDDEN if m in text]
         missing = [m for m in REQUIRED if m not in text]
-        elapsed = time.time() - t0
         if bad or missing:
             print(f"BOOT {a.arch}: FALLO ({elapsed:.1f}s)")
             if bad:
                 print("  aparece:", ", ".join(bad))
             if missing:
                 print("  no aparece:", ", ".join(missing))
+            print("  etapas (segundo en que empezo cada una):", " ".join(f"{e}:{s:.0f}" for e, s in etapas) or "ninguna")
             print("  --- ultimas lineas de la consola ---")
             for line in text.strip().splitlines()[-15:]:
                 print("  |", line)

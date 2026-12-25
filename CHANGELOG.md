@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1109_ESTADO -->
+### La prueba de arranque, los errores de JavaScript del informe y el estado del proyecto (1109)
+
+- `docs/NAVEGADOR_SIGUE.md`: el punto exacto en que queda el navegador, lo que falta por comprobar en el T480s y los pasos siguientes.
+- `tools/boot_smoke.py`: espera el tiempo que se le pide (cortaba a los 30 s aunque `publicar.py` pidiera 90), repite una vez y dice en que etapa se quedo.
+- `Error().stack` incluye el renglon del propio guion: el gestor de anuncios de El Mundo y Marca ya arranca.
+- `\p{...}` en las expresiones regulares con los datos de Unicode: los textos traducidos de Idealo y de otras webs se leen bien.
+- Cuando una conexion segura no se establece, el navegador dice por que.
+
 <!-- SOMA_1108_RAFAGAS -->
 ### El motor web ya no espera al escritorio y la WiFi no tira tramas (1108)
 

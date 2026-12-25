@@ -101,7 +101,7 @@ static void rep_fn(struct jrt *rt, void *u)
         jv st = js_get_c(rt, e, "stack");   /* SOMA_347: y donde (las 2 primeras llamadas de la pila) */
         if (st.t == JT_STR) { const char *p = st.u.s->d; int lines = 0, named = 0; uint32_t k0 = k; while (*p && *p != '\n') p++;
             while (*p && k + 1 < sizeof tmp) { if (*p == '\n' && ++lines > 2) break; if (p[0] == ' ' && p[1] == '(') named = 1; tmp[k++] = *p == '\n' ? ' ' : *p; p++; }
-            if (!named) k = k0;   /* solo si dice en que funcion: un unico "at script:1" no aporta nada a (l:N) */
+            if (!named && lines < 2) k = k0;   /* un unico "at script:1" no aporta nada a (l:N); SOMA_1109: con dos o mas, aunque sean funciones sin nombre, si */
             tmp[k] = 0; }
     } else if (IS_UNDEF(e) && rt->errbuf[0]) wu_copy(tmp, rt->errbuf, sizeof tmp);
     else { jstr *s = e.t == JT_OBJ ? js_inspect(rt, e, 1) : js_tostr(rt, e); wu_copy(tmp, s->d, sizeof tmp); }
@@ -131,8 +131,10 @@ struct pcall { struct jrt *rt; void (*fn)(struct jrt *, void *); void *ud; int r
 static void pcall_body(void *p)
 {
     struct pcall *c = (struct pcall *)p; jv exc;
+    const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g;
     if (!c->nested) { c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
     if (try_call(c->rt, c->fn, c->ud, &exc) != 0) { report(c->rt, exc); c->rc = -1; }
+    c->rt->guion = g; c->rt->guion_prof = gp;
 }
 static int pcall(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud)
 {
@@ -168,7 +170,9 @@ static void do_eval(struct jrt *rt, void *u)
     struct jn *prog = js_parse(rt, e->src, e->len, &line, msg, sizeof msg);
     if (!prog) js_throw_err(rt, E_SYNTAX, "%s (%s, linea %d)", msg, e->name ? e->name : "script", line);
     wu_copy(rt->srcname188, e->name ? e->name : "script", sizeof rt->srcname188); rt->cur_src = rt->srcname188;   /* SOMA_188 */
+    rt->guion = e->src; rt->guion_prof = rt->depth;          /* SOMA_1109 */
     jv v = js_run_program(rt, prog);
+    rt->guion = 0;
     js_run_micro(rt);
     if (e->out) { jstr *s = v.t == JT_STR ? v.u.s : js_inspect(rt, v, 2); wu_copy(e->out, s->d, e->max); }
 }

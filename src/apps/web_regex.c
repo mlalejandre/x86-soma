@@ -72,43 +72,25 @@ static void class_esc(struct rp *p, struct rnode *n, char c)
     default: break;
     }
 }
-/* propiedades Unicode (aproximadas) para \p{..} */
-#define RS(...) (const struct rng[]){ __VA_ARGS__ }
-struct prop { const char *name; const struct rng *r; int n; };
-static const struct rng P_L[] = { {'A','Z'},{'a','z'},{0xAA,0xAA},{0xB5,0xB5},{0xBA,0xBA},{0xC0,0xD6},{0xD8,0xF6},{0xF8,0x2C1},{0x370,0x373},{0x376,0x377},{0x37B,0x37D},{0x386,0x386},{0x388,0x481},
-    {0x48A,0x52F},{0x531,0x556},{0x561,0x587},{0x5D0,0x5EA},{0x620,0x64A},{0x671,0x6D3},{0x904,0x939},{0xE01,0xE30},{0x10A0,0x10FF},{0x1E00,0x1FFF},{0x3041,0x3096},{0x30A1,0x30FA},
-    {0x3400,0x4DBF},{0x4E00,0x9FFF},{0xAC00,0xD7A3},{0xF900,0xFAFF},{0xFF21,0xFF3A},{0xFF41,0xFF5A},{0x20000,0x2FA1F} };
-static const struct rng P_LU[] = { {'A','Z'},{0xC0,0xD6},{0xD8,0xDE},{0x391,0x3A9},{0x400,0x42F} };
-static const struct rng P_LL[] = { {'a','z'},{0xDF,0xF6},{0xF8,0xFF},{0x3B1,0x3C9},{0x430,0x45F} };
-static const struct rng P_ND[] = { {'0','9'},{0x660,0x669},{0x6F0,0x6F9},{0x966,0x96F},{0xFF10,0xFF19} };
-static const struct rng P_N[] = { {'0','9'},{0xB2,0xB3},{0xB9,0xB9},{0xBC,0xBE},{0x660,0x669},{0x6F0,0x6F9},{0x966,0x96F},{0x2150,0x218F},{0xFF10,0xFF19} };
-static const struct rng P_P[] = { {0x21,0x23},{0x25,0x2A},{0x2C,0x2F},{0x3A,0x3B},{0x3F,0x40},{0x5B,0x5D},{0x5F,0x5F},{0x7B,0x7B},{0x7D,0x7D},{0xA1,0xA1},{0xA7,0xA7},{0xAB,0xAB},{0xB6,0xB7},
-    {0xBB,0xBB},{0xBF,0xBF},{0x2010,0x2027},{0x2030,0x205E},{0x3001,0x3003},{0x3008,0x3011} };
-static const struct rng P_S[] = { {0x24,0x24},{0x2B,0x2B},{0x3C,0x3E},{0x5E,0x5E},{0x60,0x60},{0x7C,0x7C},{0x7E,0x7E},{0xA2,0xA6},{0xA8,0xA9},{0xAC,0xAC},{0xAE,0xB1},{0xB4,0xB4},{0xB8,0xB8},
-    {0xD7,0xD7},{0xF7,0xF7},{0x20A0,0x20CF},{0x2190,0x23FF},{0x2600,0x27BF},{0x1F300,0x1FAFF} };
-static const struct rng P_Z[] = { {0x20,0x20},{0xA0,0xA0},{0x1680,0x1680},{0x2000,0x200A},{0x2028,0x2029},{0x202F,0x202F},{0x205F,0x205F},{0x3000,0x3000} };
-static const struct rng P_EMOJI[] = { {0xA9,0xA9},{0xAE,0xAE},{0x203C,0x203C},{0x2049,0x2049},{0x2122,0x2122},{0x2139,0x2139},{0x2194,0x21AA},{0x231A,0x23FF},{0x24C2,0x24C2},{0x25AA,0x25FE},
-    {0x2600,0x27BF},{0x2934,0x2935},{0x2B05,0x2B55},{0x3030,0x3030},{0x303D,0x303D},{0x3297,0x3299},{0x1F000,0x1FAFF} };
-#define PN(a) a, (int)(sizeof(a) / sizeof(a[0]))
-static const struct prop PROPS[] = {
-    { "L", PN(P_L) }, { "Letter", PN(P_L) }, { "Alphabetic", PN(P_L) }, { "Alpha", PN(P_L) }, { "Lu", PN(P_LU) }, { "Uppercase_Letter", PN(P_LU) }, { "Uppercase", PN(P_LU) },
-    { "Ll", PN(P_LL) }, { "Lowercase_Letter", PN(P_LL) }, { "Lowercase", PN(P_LL) }, { "Nd", PN(P_ND) }, { "Decimal_Number", PN(P_ND) }, { "N", PN(P_N) }, { "Number", PN(P_N) },
-    { "P", PN(P_P) }, { "Punctuation", PN(P_P) }, { "S", PN(P_S) }, { "Symbol", PN(P_S) }, { "Z", PN(P_Z) }, { "Zs", PN(P_Z) }, { "Separator", PN(P_Z) }, { "White_Space", PN(P_Z) },
-    { "Emoji", PN(P_EMOJI) }, { "Extended_Pictographic", PN(P_EMOJI) }, { "Emoji_Presentation", PN(P_EMOJI) },
-};
+/* SOMA_1109_ESTADO: \p{..} con los datos de Unicode (antes, tablas aproximadas: con [\p{Pattern_Syntax}] los textos traducidos de miles de webs no se podian leer) */
+#include "web_regex_props.h"
 static void add_prop(struct rp *p, struct rnode *n, const char *nm, uint32_t nl, int neg)
 {
-    const struct prop *pr = &PROPS[0];                          /* desconocida -> letras */
-    char key[40]; uint32_t kl = nl;
-    for (uint32_t i = 0; i < nl && i < sizeof key - 1; i++) key[i] = nm[i];
-    if (nl >= sizeof key) kl = sizeof key - 1;
-    key[kl] = 0;
-    const char *eq = wu_strchr(key, '=');
-    if (!eq || !(key[0] == 'S' || key[0] == 's')) { const char *k2 = eq ? eq + 1 : key; for (uint32_t i = 0; i < sizeof PROPS / sizeof PROPS[0]; i++) if (wu_streq(PROPS[i].name, k2)) { pr = &PROPS[i]; break; } }
-    if (!neg) { for (int i = 0; i < pr->n; i++) add_rng(p, n, pr->r[i].lo, pr->r[i].hi); return; }
-    uint32_t next = 0;
-    for (int i = 0; i < pr->n; i++) { if (pr->r[i].lo > next) add_rng(p, n, next, pr->r[i].lo - 1); next = pr->r[i].hi + 1; }
-    add_rng(p, n, next, 0x10FFFF);
+    char key[64]; uint32_t k = 0, e = 0; while (e < nl && nm[e] != '=') e++;
+    if (e < nl) {                                                       /* \p{Script=Latin}, \p{sc=Latn}, \p{scx=Latn}, \p{gc=L} */
+        int gc = (e == 2 && nm[0] == 'g') || (e == 16 && nm[0] == 'G'); if (!gc) key[k++] = '='; nm += e + 1; nl -= e + 1;
+    }
+    for (uint32_t i = 0; i < nl && k < sizeof key - 1; i++) key[k++] = nm[i];
+    key[k] = 0; int q = -1;
+    for (uint32_t i = 0; i < sizeof UPN / sizeof UPN[0]; i++) if (wu_streq(UPN[i].nombre, key)) { q = (int)i; break; }
+    if (q < 0) { fail(p, "propiedad unicode desconocida"); return; }
+    const uint8_t *d = UPR + UPN[q].i; uint32_t u = 0, sig = 0;
+    for (int i = 0; i < UPN[q].n; i++) {
+        uint32_t v[2]; for (int j = 0; j < 2; j++) { uint32_t s = 0; v[j] = 0; do v[j] |= (uint32_t)(*d & 127) << s, s += 7; while (*d++ & 128); }
+        uint32_t lo = u + v[0], hi = lo + v[1]; u = hi + 1;
+        if (!neg) add_rng(p, n, lo, hi); else { if (lo > sig) add_rng(p, n, sig, lo - 1); sig = hi + 1; }
+    }
+    if (neg && sig <= 0x10FFFF) add_rng(p, n, sig, 0x10FFFF);
 }
 static uint32_t read_cp(struct rp *p)
 {
@@ -166,6 +148,9 @@ static void cl_ordena(struct rnode *n)
     for (int i = 0; i < n->nrs; i++) { if (w && n->rs[i].lo <= n->rs[w - 1].hi + 1) { if (n->rs[i].hi > n->rs[w - 1].hi) n->rs[w - 1].hi = n->rs[i].hi; } else n->rs[w++] = n->rs[i]; }
     n->nrs = w;
 }
+/* SOMA_1109: una clase con muchos tramos se mira por mitades; `a` dice que esta ordenada */
+#define CL_ORDEN 77
+static struct rnode *cl_lista(struct rnode *n) { if (n->t == R_CLASS && n->nrs > 8 && n->a != CL_ORDEN) { cl_ordena(n); n->a = CL_ORDEN; } return n; }
 static struct rnode *cl_contrario(struct rp *p, struct rnode *n)
 {
     struct rnode *r = nn(p, R_CLASS); cl_ordena(n); uint32_t d = 0;
@@ -274,7 +259,7 @@ static struct rnode *parse_atom(struct rp *p)
     if (c == '^') { p->cur++; return nn(p, R_BOL); }
     if (c == '$') { p->cur++; return nn(p, R_EOL); }
     if (c == '.') { p->cur++; return nn(p, R_ANY); }
-    if (c == '[') { p->cur++; return parse_class(p); }
+    if (c == '[') { p->cur++; return cl_lista(parse_class(p)); }
     if (c == '*' || c == '+' || c == '?') { fail(p, "nada que repetir"); p->cur++; return nn(p, R_EMPTY); }
     if (c == '{') { int32_t a, b; const char *af; if (quant_at(p, &a, &b, &af)) { fail(p, "nada que repetir"); return nn(p, R_EMPTY); } p->cur++; struct rnode *n = nn(p, R_CHAR); n->a = '{'; return n; }
     if (c == '(') {
@@ -295,7 +280,7 @@ static struct rnode *parse_atom(struct rp *p)
         if (++p->depth > 100) { fail(p, "expresion demasiado anidada"); return g; }
         parse_disj(p, g); p->depth--;
         if (p->cur >= p->e || *p->cur != ')') { fail(p, "falta ')'"); return g; }
-        p->cur++; return try_merge(p, g);
+        p->cur++; return cl_lista(try_merge(p, g));
     }
     if (c == '\\') {
         p->cur++;
@@ -312,8 +297,8 @@ static struct rnode *parse_atom(struct rp *p)
             struct rnode *n = nn(p, R_NBACK); n->name = wa_strndup(p->ar, nm, (uint32_t)(p->cur - nm)); if (p->cur < p->e) p->cur++; return n;
         }
         struct rnode *cn = nn(p, R_CLASS); char cls = 0; uint32_t cp = read_escape(p, 0, &cls, cn);
-        if (cls == 'p') return cn;
-        if (cls) { class_esc(p, cn, cls); return cn; }
+        if (cls == 'p') return cl_lista(cn);
+        if (cls) { class_esc(p, cn, cls); return cl_lista(cn); }
         struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)cp; return n;
     }
     uint32_t cp = read_cp(p); struct rnode *n = nn(p, R_CHAR);
@@ -461,7 +446,12 @@ static uint32_t rd(const struct mc *c, uint32_t i, uint32_t *adv)
     uint32_t ch = wu_utf8_next(c->s + i, adv); if (!*adv) *adv = 1;
     return ch;
 }
-static int in_rs(const struct rnode *n, uint32_t ch) { for (int i = 0; i < n->nrs; i++) if (ch >= n->rs[i].lo && ch <= n->rs[i].hi) return 1; return 0; }
+static int in_rs(const struct rnode *n, uint32_t ch)
+{
+    if (n->a == CL_ORDEN) { int a = 0, b = n->nrs; while (a < b) { int m = (a + b) / 2; if (n->rs[m].hi < ch) a = m + 1; else b = m; } return a < n->nrs && ch >= n->rs[a].lo; }
+    for (int i = 0; i < n->nrs; i++) if (ch >= n->rs[i].lo && ch <= n->rs[i].hi) return 1;
+    return 0;
+}
 static uint32_t step1(const struct mc *c, const struct rnode *n, uint32_t i)
 {
     if (i >= c->len) return NONE;

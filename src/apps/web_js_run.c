@@ -175,11 +175,15 @@ const char *js_quien_llama(struct jrt *rt)
     for (int d = (rt->depth < JS_TRAZA ? rt->depth : JS_TRAZA) - 1; d >= 0; d--) if (rt->fsrc[d]) return fuente_de(rt, rt->fsrc[d], rt->cur_src);
     return rt->cur_src;
 }
+static void traza_guion(struct jrt *rt, const char *g, const char *def, int line, struct wb *b) { wb_add(b, "\n    at "); wb_add(b, fuente_de(rt, g, def)); if (line > 0) { wb_addc(b, ':'); wb_addint(b, line); } }
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)
 {
     wb_add(b, head);
     const char *src0 = rt->cur_src ? rt->cur_src : "<anonymous>", *src = src0; int line = rt->cur_line, shown = 0;
+    const char *g = rt->guion; int gp = rt->guion_prof;                    /* SOMA_1109_ESTADO: el renglon del propio guion (lo que no esta en ninguna funcion) tambien cuenta: los
+                                                                            * gestores de anuncios miran en la traza de que archivo viene la llamada */
     for (int d = rt->depth - 1; d >= 0 && shown < 10; d--, shown++) {
+        if (g && d + 1 == gp && shown) { traza_guion(rt, g, src0, line, b); shown++; g = 0; }
         if (d >= JS_TRAZA) { line = 0; continue; }
         if (!rt->fsrc[d]) { line = rt->fline[d]; shown--; continue; }      /* SOMA_1008: funciones del propio navegador: como si fueran nativas */
         src = fuente_de(rt, rt->fsrc[d], src0);
@@ -188,6 +192,7 @@ void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)
         wb_add(b, src); if (line > 0) { wb_addc(b, ':'); wb_addint(b, line); } if (nm && nm->len) wb_addc(b, ')');
         line = rt->fline[d];
     }
+    if (g && gp == 0 && shown && shown < 10) traza_guion(rt, g, src0, line, b);
     if (!shown || rt->depth == 0) { wb_add(b, "\n    at "); wb_add(b, src); if (line > 0) { wb_addc(b, ':'); wb_addint(b, line); } }
 }
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg)

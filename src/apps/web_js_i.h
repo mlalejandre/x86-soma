@@ -158,6 +158,7 @@ struct jrt {
     uint32_t rng[4];
     int in_event; jobj *cur_event; int async_depth;
     jv last_exc; int exc_pending;
+    const char *guion; int guion_prof;           /* SOMA_1109: el texto del <script> que se esta ejecutando y cuantas funciones habia debajo al empezar */
     int cur_line; const char *cur_src;
     jstr *fstk[JS_TRAZA]; int fline[JS_TRAZA];
     /* SOMA_858_CHATGPT: el texto de cada funcion activa y un registro de que texto es de que script: la traza dice el archivo de

@@ -274,6 +274,9 @@ if not arg or arg[0] in "1107":                             # SOMA_1107_GRUPOS: 
     di(not peor, "mix-blend-mode mezcla con lo de su contexto de apilamiento y no con lo de detras: %d puntos" % len(MEZ_1107), str(peor[:4]))
     di(cerca(px(70, 275), (0, 255, 0)), "un SVG con medidas y sin viewBox se estira como una foto", str(px(70, 275)))
     di("<<20,20,20,20>>" in r, "un icono de una fuente de 300 unidades mide lo mismo despues de medir otra letra", r)
+if not arg or arg[0] in "1109":                             # SOMA_1109_ESTADO: lo que hacia fallar los anuncios de El Mundo y Marca y los textos de Idealo (lo mismo que da Chrome)
+    r = motor("traza_1109.html", "-q", "-w", "640", "-h", "320", "-t", "600", "-e", "'<<'+document.title+'>>'")
+    di("<<3b,4b,1|-345055213,-1802119622,-1412230272,629530633,-1271527542,-1787098718,1939192773,-330755887,-694410368,-1733344343,-1496513885,715953477,-3797440,-375508678,526426627|SyntaxError|a\u00f1o>>" in r, "la traza llega hasta el guion que llama, y \\p{...} es lo que dice Unicode", r)
 if not arg or arg[0] in "1099":                             # SOMA_1099_REALES: lo que ve el modelo en webs de verdad: AEMET, Renfe, Google Vuelos, Booking
     r = motor("reales_1099.html", "-q", "-w", "700", "-h", "600", "-t", "300", "-E"); F = [l.split("\t") for l in r.splitlines()]; N = [(l[0], l[6]) for l in F if len(l) == 11]
     di(N == [("b", "Aceptar cookies"), ("b", "2/1/2027, 64 d\u00f3lares"), ("b", "3/1/2027, 91 d\u00f3lares"), ("a", "Aviso legal"), ("b", "Buscar billetes"), ("r", "Solo ida"), ("b", "Filtrar"), ("b", "close")], "el boton que flota, los dias con su nombre entero, ranuras, lo apagado y sin puntitos", str(N))

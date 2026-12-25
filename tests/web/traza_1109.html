@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>1109</title>
+<script src=traza_1109.js></script><script src=traza_1109_b.js></script>
+<script>
+var L = traza.slice(0, 2).map(function (s) { return s.split('\n').length - 1 + (s.indexOf('traza_1109_b.js') > 0 ? 'b' : ''); }), R = [];
+['L', 'Lu', 'Nd', 'P', 'Sc', 'ID_Start', 'White_Space', 'Pattern_Syntax', 'Emoji', 'Math', 'Script=Latin', 'sc=Grek', 'Script=Han', 'Uppercase', 'gc=Mn'].forEach(function (p) {
+  var r = new RegExp('^\\p{' + p + '}$', 'u'), q = new RegExp('^[^\\p{' + p + '}\\p{Nd}]$', 'u'), h = 0;
+  for (var c = 0; c < 0x2400; c++) { if (c >= 0x870 && c < 0x1e00 || c == 0x295 || c == 0x20c1) continue; var s = String.fromCharCode(c); h = (h * 31 + (r.test(s) ? 1 : 2) + (q.test(s) ? 4 : 0)) | 0; }
+  R.push(h); });
+var no = 0; try { new RegExp('\\p{NoHay}', 'u'); } catch (e) { no = e.name; }
+var id = new RegExp('([^\\p{White_Space}\\p{Pattern_Syntax}]*)', 'yu'); id.lastIndex = 1; id = id.exec('{año, plural}')[1];
+setTimeout(function () { L.push(traza[2].split('\n').length - 1); document.title = [L.join(), R.join(), no, id].join('|'); console.log('<<' + document.title + '>>'); }, 50);
+</script>

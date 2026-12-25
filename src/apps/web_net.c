@@ -912,7 +912,9 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
         int rc = do_hop(rq, cur, method, use_body, &H, &via);
         if (rc < 0) {
             const char *m = rc == -13 ? "cancelada" : rc == -1 ? "no se pudo conectar" : rc == -12 ? "no se pudo resolver el nombre" : rc == -4 ? "tiempo agotado" : rc == -14 ? "no se pudo establecer la conexion segura (TLS)" : rc == -11 ? "protocolo no soportado" : rc == -15 ? "bloqueado: una pagina de Internet no puede pedir nada a la red local" : "error de red";   /* SOMA_390 */
-            wu_copy(rs->err, m, sizeof rs->err); wu_copy(rs->final_url, cur, sizeof rs->final_url); return rc;
+            uint32_t ke = wu_copy(rs->err, rc == -14 && tls_last_err[0] ? "sin conexion segura (TLS): " : m, sizeof rs->err);
+            if (rc == -14 && tls_last_err[0]) wu_copy(rs->err + ke, tls_last_err, sizeof rs->err - ke);      /* SOMA_1109: y por que */
+            wu_copy(rs->final_url, cur, sizeof rs->final_url); return rc;
         }
         rs->via_gateway = via;
         if (H.status >= 300 && H.status < 400 && H.location[0] && !rq->no_redirect) {

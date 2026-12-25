@@ -2,12 +2,75 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 24 de diciembre de 2026, tras los parches 959 a 1040. Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1109. <!-- SOMA_1109_ESTADO --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
-Lo que quiero ahora: sigue con el navegador por docs/NAVEGADOR_SIGUE.md, por donde el coste-beneficio sea mejor.
+Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto estamos» de docs/NAVEGADOR_SIGUE.md.
 ```
+
+## En qué punto estamos (25 de diciembre de 2026)
+
+**Lo que pidió el autor, en este orden:** que las webs carguen más rápido, porque aún nota mucha diferencia con Chrome y Safari; después,
+encargos complejos con el modo autónomo en webs que no se hayan probado, y corregir lo que falle por el camino. Los parches, conforme estén.
+
+**Lo último que se ha hecho para cargar más rápido:**
+
+| Parche | Qué | Medido |
+|---|---|---|
+| 1101 | enviar, cerrar y preguntar nombres sin parar el navegador; 32 conexiones | en QEMU a 60 ms, una página con 60 imágenes: de 9,7 a 1,3-1,9 s |
+| 1104 | cifrado de las conexiones más barato y abiertas por adelantado | de unos 13 ms de cálculo por conexión a 1-2 |
+| 1105 | caché como la de los demás navegadores | segunda visita: de 55 peticiones a 12 |
+| 1108 | el motor ya no espera al escritorio por cada trozo de memoria; la WiFi no tira tramas; repeticiones más rápidas | El Mundo en QEMU con 4 núcleos: de 8016 esperas a 329 |
+
+**Sin comprobar en el T480s:** el 1108. La cola de la WiFi solo se puede probar allí, porque QEMU no emula esa tarjeta.
+
+**Lo primero que hay que pedir al autor**, con el 1108 y el 1109 puestos (en SOMA; el informe queda en Descargas):
+
+```
+navegador diagnostico marca.com elmundo.es youtube.com idealo.es
+```
+
+Sus medidas con el 1104, para comparar:
+
+| Web | Se empieza a ver | Carga completa | Motor trabajando |
+|---|---|---|---|
+| marca.com | 0,50 s | 4,7 s | 2,8 s |
+| elmundo.es | 0,34 s | 2,7 s | 1,3 s |
+| youtube.com | 2,4 s | 1,7 s | 4,6 s |
+| idealo.es | 0,41 s | 3,3 s | 6,1 s |
+
+Cómo leer los dos renglones nuevos del informe (1108):
+
+- `Pérdidas: saludos, datos, nombres; WiFi: tiradas, con espera`. Con `tiradas` a 0 la causa conocida está arreglada; si `saludos` o `nombres` siguen altos, la pérdida está en otro sitio
+  (mirar la recepción en `iwl.c`).
+- `Espera al núcleo 0: páginas N (ms); llamadas (número x veces, ms); a X MHz`. Si las páginas siguen costando mucho, subir `PF_TRAMO` (`usermode.c`). Si cuestan las llamadas, juntar las de
+  red (23 mirar, 25 recibir, 28 avisar). Si los MHz son bajos, subir la preferencia de rendimiento del núcleo del navegador mientras carga (`cpupower.c`).
+
+**Después, por orden:**
+
+1. Lo que diga ese informe. El motor en sí va parecido a Chrome en el banco con las mismas webs grabadas; la diferencia estaba en lo que esperaba.
+2. `pixelcounter.marca.com` y `pixelcounter.elmundo.es` no dejan establecer la conexión segura. Desde el 1109 el informe dice por qué.
+3. Lo que pide el JavaScript con `fetch` no usa la caché (1105): va siempre a la red.
+4. Propiedades CSS que las webs usan y SOMA no conoce: `direction`, `word-spacing`, `text-decoration-color` y `-style`, `caret-color`, `tab-size`, `transform-style`, `writing-mode`, `hyphens`,
+   `scrollbar-gutter`.
+5. Encargos con el modo autónomo. **Terminados:** Steam (precio, opiniones y requisitos de un juego) y OpenStreetMap (ruta Toledo-Cuenca). **A medias:** Museo del Prado (buscar «Las Hilanderas»:
+   sala, año y medidas; horario y precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la
+   página, en vez de bajar muchas veces.
+
+**Webs que piden demostrar que se es una persona o bloquean lo automático** (no se prueban ni se rodean): Fnac, Leroy Merlin, Zara, Decathlon, Tripadvisor, PcComponentes, Media Markt,
+Skyscanner, El País, Milanuncios, InfoJobs, Amazon, IMDb, GitHub, Booking, eBay, BlaBlaCar, Google y Wikipedia (demasiadas peticiones). El Tiempo pide pagar o aceptar.
+
+**Error de JavaScript que no es de SOMA:** El Mundo usa `navigator.userAgentData`, que Safari y Firefox tampoco tienen (`leyendo 'mobile'`).
+
+**Un fallo sin explicar:** al publicar el 1107 y el 1108, el arranque en QEMU del Mac del autor se quedó una vez en la etapa 4 de 13 (APIC). No se ha podido repetir: 57 arranques bien con gcc 12
+y 13, 19 de ellos con la máquina ocupada, y esos parches no tocan esa etapa. La prueba cortaba a los 30 s aunque se le pidieran 90, y pudo ser solo eso, pero no está demostrado. Desde el 1109
+espera lo que se le pide, repite una vez y dice en qué etapa y en qué segundo se quedó. **Si vuelve a salir «AVISO - el primer intento» en la etapa 4, es un cuelgue de verdad**: empezar por
+`apic_system_start` (`apic.c`), que espera 30 ms con el TSC sin calibrar.
+
+**Lo que ha fallado al trabajar así, para no repetirlo:** el 1101 no enlazaba en el Mac, el 1102 dejó otra prueba sin enlazar y el 1103 rompió una prueba que solo salió en la batería completa. Los
+tres se habrían visto pasando `python3 tools/github_check.py` entero y `python3 tools/pruebas_rapidas.py` antes de entregar, como manda `CLAUDE.md`. Mejor menos parches y comprobados que
+muchos seguidos.
 
 `NAVEGADOR.md` cuenta los primeros parches y está anticuado en lo que admite; lo vigente es este archivo y el `CHANGELOG.md`.
 
@@ -84,3 +147,5 @@ que no compilaba (1015) y la pila de un hilo del núcleo (1016). Desde el 1020, 
 Dados el 22 y el 23 de diciembre de 2026 para el navegador: `web_net.c`, `web_page.c`, `websvc.c`, `web_r3.c`, `web_r3.h`,
 `web_r3_abi.h`; `tls13.c` y `tls13.h` para HTTP/2 y TLS 1.2; `tlscrypto.c` para el cifrado por hardware. Los demás archivos protegidos
 siguen necesitando preguntar antes.
+
+El 25 de diciembre dio permiso para cualquier archivo, pero solo para aquella sesión: en una nueva hay que volver a preguntar.

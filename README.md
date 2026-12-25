@@ -970,6 +970,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Pruebas: la del comprobador de macOS admite sus versiones nuevas ([1106](docs/PARCHE_1106_MAC_VERSION.md)). <!-- SOMA_1106_MAC_VERSION -->
 - Navegador: los mapas de Leaflet se ven, los SVG sin `viewBox` se escalan y los iconos de letra miden lo suyo ([1107](docs/PARCHE_1107_GRUPOS.md)). <!-- SOMA_1107_GRUPOS -->
 - Navegador: memoria nueva a tramos grandes, WiFi que no tira tramas y repeticiones mas rapidas ([1108](docs/PARCHE_1108_RAFAGAS.md)). <!-- SOMA_1108_RAFAGAS -->
+- Estado del navegador y pasos siguientes; la prueba de arranque ya no corta antes de tiempo; propiedades de Unicode en las expresiones regulares ([1109](docs/PARCHE_1109_ESTADO.md)). <!-- SOMA_1109_ESTADO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
