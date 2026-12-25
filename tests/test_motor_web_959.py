@@ -290,6 +290,12 @@ if not arg or arg[0] in "1113":                             # SOMA_1113_TROZOS: 
         r = subprocess.run([str(MOTOR), B + "trozos_1113.html#" + q, "-q", "-w", "1000", "-h", "600", "-t", "700"] + (["-y", "90", "-t", "500"] if "-" not in q else []), capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
         v = re.search(r"ventana: entera (\d+) veces.*solo un trozo (\d+),.*miradas (\d+), mal (\d+)", r); a, i = (q.split("-") + ["-1"])[:2]
         di(v and v[4] == "0" and (int(v[2]) == 0 if q in ("fija", "cristal", "solo", "lejos") else int(v[3]) > 0 or int(i) in range(3, 10)) and (q != "lejos" or int(v[1]) < 9) and (int(i) not in (0, 1, 2, 4, 10, 11, 12, 13, 14, 15, 16, 17, 18) or int(v[1]) < 6), "a trozos: " + q, r[-500:])
+if not arg or arg[0] in "1114":                             # SOMA_1114_SOMBRAS: con las esquinas guardadas, la sombra es la misma que calculandola (la segunda pasada, ya con ellas)
+    for s in (7, 90, 4021):
+        f = []
+        for e in ("0", "1"):
+            t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
+        di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
 if not arg or arg[0] in "1112":                             # SOMA_1112_SUBRAYADO: color, estilo, grosor y separacion de las rayas del texto, donde las pone Chrome
     t = tempfile.mktemp(suffix=".ppm"); r = motor("subrayado_1112.html", "-q", "-w", "420", "-h", "540", "-t", "200", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-420 * 540 * 3:]; os.unlink(t)
     di(all(x in r for x in ("a:underline;solid;rgb(255, 0, 0);4px;6px;rgb(0, 0, 0);underline 4px rgb(255, 0, 0) |", "b:underline;solid;rgba(0, 0, 0, 0);auto;auto;", ";underline 3px double rgb(0, 0, 255) |", "d:line-through;solid;rgb(0, 170, 0);6px;auto;", "g:underline overline;",

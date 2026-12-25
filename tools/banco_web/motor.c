@@ -736,6 +736,7 @@ int main(int argc, char **argv)
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
     wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
     { extern int web_recoloca_no; const char *e = getenv("BANCO_RECOLOCA"); web_recoloca_no = e && *e == '0'; }      /* SOMA_1036: 0 = siempre entera, como antes */
+    { extern int web_somg_no; const char *e = getenv("BANCO_SOMBRA"); web_somg_no = e && *e == '0'; }      /* SOMA_1114: 0 = las sombras, sin guardar esquinas */
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);

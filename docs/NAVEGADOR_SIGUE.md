@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1113. <!-- SOMA_1113_TROZOS --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1114. <!-- SOMA_1114_SOMBRAS --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -25,14 +25,15 @@ encargos complejos con el modo autónomo en webs que no se hayan probado, y corr
 | 1110 | la WiFi manda antes lo urgente y junta los acuses; 64 preguntas de nombres a la vez; segundo servidor de nombres | en un simulador de radio: de 0,9 a 0,7 s sin vecinos; de 6,8 a 2,0 s con seis |
 | 1111 | `fetch` usa la caché, y ya no recibe un 304 vacío al volver a una web (fallo del 1105) | igual que Chrome en 19 casos, también en lo que se pide al servidor |
 | 1113 | un GIF o un marco que cambia repinta su sitio, no la ventana entera | idealo.es en el banco: pintar, de unos 4 s a 1,2 en los primeros 7,6 s, y casi nada después |
+| 1114 | sombras y rellenos translúcidos más baratos | dos pantallas de idealo.es: de unos 53 ms a 27 |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
 antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 
-**Sin comprobar en el T480s:** el 1113.
+**Sin comprobar en el T480s:** el 1113 y el 1114.
 
-**Lo primero que hay que pedir al autor**, con el 1113 puesto y recién abierto el navegador:
+**Lo primero que hay que pedir al autor**, con el 1114 puesto y recién abierto el navegador:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es

@@ -312,6 +312,36 @@ static void fi_prep(void)
     s_fi[1024] = 65535;
 }
 static uint32_t fi(int64_t d, int32_t sg) { int64_t z = d * 128 / sg + 512; return z <= 0 ? 0 : z >= 1024 ? 65535 : s_fi[z]; }   /* d y sg en Q8 */
+/* SOMA_1114_SOMBRAS: las esquinas difuminadas (16 rebanadas por punto) son lo caro de una sombra, y las tarjetas de una web suelen ser todas iguales: se guardan las ultimas
+ * siluetas, fila a fila segun hacen falta. Columnas: la izquierda y la derecha donde hay curva (o todas, si se juntan); filas: igual. Lo guardado es lo mismo que se calcularia */
+struct wsomg { struct wesq S; int blur, al, li, ld, w, fa, fb, h; uint32_t uso; uint8_t *v, *hay; };      /* li, fa: donde acaba lo primero; ld, fb: donde empieza lo segundo */
+#define SOMG_N 24
+int web_somg_no;                                                          /* banco: 1 = sin guardar nada */
+static struct wsomg s_somg[SOMG_N]; static uint32_t s_somg_uso;      /* entre todas, 3 MB como mucho; una sola, 512 KB (un aviso con 68 puntos de difuminado son 180) */
+static struct wsomg *somg_de(const struct wesq *S, int blur, int al, int riz, int rde, int rar, int rab)
+{
+    int k = 0; for (int i = 0; i < SOMG_N; i++) { struct wsomg *g = &s_somg[i]; if (g->v && g->blur == blur && !memcmp(&g->S, S, sizeof *S)) { g->uso = ++s_somg_uso; return g; } if (s_somg[i].uso < s_somg[k].uso) k = i; }
+    int li = riz + al, ld = S->w - rde - al, fa = rar + al, fb = S->h - rab - al; if (ld <= li) { li = S->w + al; ld = li; } if (fb <= fa) { fa = S->h + al; fb = fa; }
+    int64_t w = (int64_t)li + al + (S->w + al - ld), h = (int64_t)fa + al + (S->h + al - fb); if (w <= 0 || h <= 0 || w * h > 524288) return 0;
+    for (;;) { int64_t t = w * h, v = -1; for (int i = 0; i < SOMG_N; i++) if (s_somg[i].v) { t += (int64_t)s_somg[i].w * s_somg[i].h; if (v < 0 || s_somg[i].uso < s_somg[v].uso) v = i; } if (v < 0 || t <= 3 << 20) break; kfree(s_somg[v].v); memset(&s_somg[v], 0, sizeof s_somg[v]); k = (int)v; }
+    struct wsomg *g = &s_somg[k]; if (g->v) kfree(g->v);
+    memset(g, 0, sizeof *g); g->v = (uint8_t *)kmalloc((size_t)(w * h + h)); if (!g->v) return 0;
+    g->hay = g->v + w * h; memset(g->hay, 0, (size_t)h); g->S = *S; g->blur = blur; g->al = al; g->li = li; g->ld = ld; g->w = (int)w; g->fa = fa; g->fb = fb; g->h = (int)h; g->uso = ++s_somg_uso; return g;
+}
+static int somg_col(const struct wsomg *g, int k) { return k < -g->al || k >= g->S.w + g->al ? -1 : k < g->li ? k + g->al : k >= g->ld ? k - g->ld + g->li + g->al : -1; }
+static int somg_fila(const struct wsomg *g, int j) { return j < -g->al || j >= g->S.h + g->al ? -1 : j < g->fa ? j + g->al : j >= g->fb ? j - g->fb + g->fa + g->al : -1; }
+struct wreb { int m; uint32_t W16[16]; int32_t li[16], ld[16]; };
+static uint8_t reb_punto(const struct wreb *r, int kx, int sg)
+{
+    uint64_t t = 0; int64_t k = (int64_t)kx * 256 + 128; for (int q = 0; q < r->m; q++) if (r->ld[q] > r->li[q]) t += (uint64_t)r->W16[q] * (fi(k - r->li[q], sg) - fi(k - r->ld[q], sg));
+    uint32_t v = (uint32_t)(t >> 24); return (uint8_t)(v > 255 ? 255 : v);
+}
+static void reb_haz(struct wreb *R, const struct wesq *S, int64_t d, int al, int sg)      /* 16 rebanadas de la silueta, cada una con su peso */
+{
+    const int W = S->w, H = S->h; int64_t a = d - (int64_t)al * 256, b = d + (int64_t)al * 256; if (a < 0) a = 0; if (b > (int64_t)H * 256) b = (int64_t)H * 256;
+    R->m = 0; if (b > a) for (int m = 0; m < 16; R->m = ++m) { int64_t u = a + (b - a) * m / 16, v = a + (b - a) * (m + 1) / 16, yy = (u + v) / 2; R->W16[m] = fi(d - u, sg) - fi(d - v, sg);
+        R->li[m] = 0; R->ld[m] = W * 256; for (int q = 0; q < 4; q++) { int64_t ry = S->ry[q], rx = S->rx[q]; if (!rx) continue; int64_t dy = q < 2 ? ry - yy : yy - ((int64_t)H * 256 - ry); if (dy <= 0) continue; if (dy > ry) dy = ry; int64_t k = dy * 32768 / ry; int32_t in = (int32_t)(rx - rx * (int64_t)raiz32((uint32_t)((1ll << 30) - k * k)) / 32768); if (q == 0 || q == 3) { if (in > R->li[m]) R->li[m] = in; } else if (W * 256 - in < R->ld[m]) R->ld[m] = W * 256 - in; } }
+}
 /* S: la silueta (en sx, sy); se pinta en la zona z sin tapar lo que cubre `no` (sombra de fuera) o solo dentro de `no` y al reves (inset) */
 static void sombra(struct wpt *P, const struct wesq *S, int sx, int sy, int blur, uint32_t c, const struct wesq *no, int nx, int ny, int dentro)
 {
@@ -322,27 +352,31 @@ static void sombra(struct wpt *P, const struct wesq *S, int sx, int sy, int blur
     int n = x1 - x0, W = S->w, H = S->h, vacia = W <= 0 || H <= 0; clip_apply(P);
     int riz = (wmax(S->rx[0], S->rx[3]) + 255) >> 8, rde = (wmax(S->rx[1], S->rx[2]) + 255) >> 8, rar = (wmax(S->ry[0], S->ry[1]) + 255) >> 8, rab = (wmax(S->ry[2], S->ry[3]) + 255) >> 8;
     static uint16_t X[PF_MAX]; if (blur && !vacia) for (int i = 0; i < n; i++) { int64_t d = (int64_t)(x0 + i - sx) * 256 + 128; X[i] = (uint16_t)(fi(d, sg) - fi(d - (int64_t)W * 256, sg)); }
+    struct wsomg *g = !web_somg_no && blur && !vacia && S->hay ? somg_de(S, blur, al, riz, rde, rar, rab) : 0;
+    /* lo que tapa del todo la propia caja (de una curva a la otra) no lleva sombra: ni se calcula ni se mezcla */
+    int ta = 0, tb = 0; if (!dentro) { ta = wmax(0, wmin(n, nx + ((wmax(no->rx[0], no->rx[3]) + 255) >> 8) - x0)); tb = wmax(ta, wmin(n, nx + no->w - ((wmax(no->rx[1], no->rx[2]) + 255) >> 8) - x0)); }
     for (int py = y0; py < y1; py++) {
-        int j = py - sy, hay = 0;
+        int j = py - sy, tapa = !dentro && py >= ny && py < ny + no->h, h0 = tapa ? ta : n, h1 = tapa ? tb : n;
         if (vacia) memset(s_cob2, 0, (size_t)n); else if (!blur) esq_fila(S, j, x0 - sx, x1 - sx, s_cob2);
         else {
-            int64_t d = (int64_t)j * 256 + 128; uint32_t Y = fi(d, sg) - fi(d - (int64_t)H * 256, sg);
-            int curva = S->hay && (j < rar + al || j >= H - rab - al); uint32_t W16[16]; int64_t yy[16]; int32_t li[16], ld[16]; int m = 0;
-            if (curva) {                                                     /* 16 rebanadas de la silueta, cada una con su peso */
-                int64_t a = d - (int64_t)al * 256, b = d + (int64_t)al * 256; if (a < 0) a = 0; if (b > (int64_t)H * 256) b = (int64_t)H * 256;
-                if (b > a) for (; m < 16; m++) { int64_t u = a + (b - a) * m / 16, v = a + (b - a) * (m + 1) / 16; yy[m] = (u + v) / 2; W16[m] = fi(d - u, sg) - fi(d - v, sg);
-                    li[m] = 0; ld[m] = W * 256; for (int q = 0; q < 4; q++) { int64_t ry = S->ry[q], rx = S->rx[q]; if (!rx) continue; int64_t dy = q < 2 ? ry - yy[m] : yy[m] - ((int64_t)H * 256 - ry); if (dy <= 0) continue; if (dy > ry) dy = ry; int64_t k = dy * 32768 / ry; int32_t in = (int32_t)(rx - rx * (int64_t)raiz32((uint32_t)((1ll << 30) - k * k)) / 32768); if (q == 0 || q == 3) { if (in > li[m]) li[m] = in; } else if (W * 256 - in < ld[m]) ld[m] = W * 256 - in; } }
-            }
+            int64_t d = (int64_t)j * 256 + 128; uint32_t Y = (fi(d, sg) - fi(d - (int64_t)H * 256, sg)) >> 8;
+            int curva = S->hay && (j < rar + al || j >= H - rab - al), f = curva && g ? somg_fila(g, j) : -1; static struct wreb R; const uint8_t *G = 0; int hecha = 0;
+            if (f >= 0) { uint8_t *F = g->v + (size_t)f * (size_t)g->w; G = F; if (!g->hay[f]) { g->hay[f] = 1; reb_haz(&R, S, d, al, sg); hecha = 1; for (int k = -al; k < W + al; k++) { if (k == g->li && g->ld > k) k = g->ld; F[somg_col(g, k)] = reb_punto(&R, k, sg); } } }
             int c0 = curva ? wmax(0, wmin(n, sx + riz + al - x0)) : 0, c1 = curva ? wmax(c0, wmin(n, sx + W - rde - al - x0)) : n;
             for (int i = 0; i < n; i++) {
-                uint32_t v; if (i >= c0 && i < c1) v = (uint32_t)X[i] * (Y >> 8) >> 16;
-                else { uint64_t t = 0; int64_t k = (int64_t)(x0 + i - sx) * 256 + 128; for (int q = 0; q < m; q++) if (ld[q] > li[q]) t += (uint64_t)W16[q] * (fi(k - li[q], sg) - fi(k - ld[q], sg)); v = (uint32_t)(t >> 24); }
-                s_cob2[i] = (uint8_t)(v > 255 ? 255 : v);
+                if (i == h0) { i = h1; if (i >= n) break; }
+                if (i >= c0 && i < c1) { uint32_t v = (uint32_t)X[i] * Y >> 16; s_cob2[i] = (uint8_t)(v > 255 ? 255 : v); continue; }
+                int c = G ? somg_col(g, x0 + i - sx) : -1; if (c >= 0) { s_cob2[i] = G[c]; continue; }
+                if (!hecha) { reb_haz(&R, S, d, al, sg); hecha = 1; }
+                s_cob2[i] = reb_punto(&R, x0 + i - sx, sg);
             }
         }
-        if (dentro) { esq_fila(no, py - ny, x0 - nx, x1 - nx, s_cob); for (int i = 0; i < n; i++) { uint32_t v = (uint32_t)(255 - s_cob2[i]) * s_cob[i] / 255; s_pf[i] = v ? pre_por(p, v) : 0; hay |= v != 0; } }
-        else { esq_fila(no, py - ny, x0 - nx, x1 - nx, s_cob); for (int i = 0; i < n; i++) { uint32_t v = s_cob2[i]; if (s_cob[i]) v = v * (255u - s_cob[i]) / 255; s_pf[i] = v ? pre_por(p, v) : 0; hay |= v != 0; } }
-        if (hay) fb_mezcla_pre(x0, py, s_pf, n, 255);
+        esq_fila(no, py - ny, x0 - nx, x1 - nx, s_cob);
+        if (dentro) { int hay = 0; for (int i = 0; i < n; i++) { uint32_t v = (uint32_t)(255 - s_cob2[i]) * s_cob[i] / 255; s_pf[i] = v ? pre_por(p, v) : 0; hay |= v != 0; } if (hay) fb_mezcla_pre(x0, py, s_pf, n, 255); }
+        else for (int t = 0; t < 2; t++) {
+            int a = t ? h1 : 0, b = t ? n : h0, hay = 0; for (int i = a; i < b; i++) { uint32_t v = s_cob2[i]; if (s_cob[i]) v = v * (255u - s_cob[i]) / 255; s_pf[i] = v ? pre_por(p, v) : 0; hay |= v != 0; }
+            if (hay) fb_mezcla_pre(x0 + a, py, s_pf + a, b - a, 255);
+        }
     }
 }
 static void pinta_sombras(struct wpt *P, const struct wstyle *s, int x, int y, int w, int h, const int g[4], int dentro, int alpha)

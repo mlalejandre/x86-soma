@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-899 documentos.
+900 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1114 | [SOMA_1114_SOMBRAS - sombras y velos mas baratos, con los mismos puntos](PARCHE_1114_SOMBRAS.md) |
 | 1113 | [SOMA_1113_TROZOS - lo que se mueve solo se repinta en su sitio, y no la ventana entera](PARCHE_1113_TROZOS.md) |
 | 1112 | [SOMA_1112_SUBRAYADO - los subrayados, como en los demas navegadores](PARCHE_1112_SUBRAYADO.md) |
 | 1111 | [SOMA_1111_FETCH_CACHE - lo que piden las paginas con JavaScript usa la cache](PARCHE_1111_FETCH_CACHE.md) |

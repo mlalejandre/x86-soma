@@ -2009,22 +2009,11 @@ uint32_t fb_blend_color(uint32_t bg, uint32_t fg)
     if (a == 0) return bg;
     if (a == 255) return fg | 0xFF000000;
 
-    uint32_t bg_r = (bg >> 16) & 0xFF;
-    uint32_t bg_g = (bg >> 8)  & 0xFF;
-    uint32_t bg_b = bg & 0xFF;
-
-    uint32_t fg_r = (fg >> 16) & 0xFF;
-    uint32_t fg_g = (fg >> 8)  & 0xFF;
-    uint32_t fg_b = fg & 0xFF;
-
+    /* (v + 1 + (v >> 8)) >> 8, la division exacta por 255. SOMA_1114: rojo y azul en la misma cuenta (no se tocan: cada uno cabe en 16 bits) */
     uint32_t inv_a = 255 - a;
-
-    /* Fórmula entera exacta de división por 255 */
-    uint32_t r = ((fg_r * a + bg_r * inv_a + 1) + ((fg_r * a + bg_r * inv_a + 1) >> 8)) >> 8;
-    uint32_t g = ((fg_g * a + bg_g * inv_a + 1) + ((fg_g * a + bg_g * inv_a + 1) >> 8)) >> 8;
-    uint32_t b = ((fg_b * a + bg_b * inv_a + 1) + ((fg_b * a + bg_b * inv_a + 1) >> 8)) >> 8;
-
-    return (r << 16) | (g << 8) | b | 0xFF000000;
+    uint32_t rb = (fg & 0xFF00FFu) * a + (bg & 0xFF00FFu) * inv_a + 0x10001u, g = ((fg >> 8) & 0xFFu) * a + ((bg >> 8) & 0xFFu) * inv_a + 1u;
+    rb = ((rb + ((rb >> 8) & 0xFF00FFu)) >> 8) & 0xFF00FFu; g = (g + (g >> 8)) & 0xFF00u;
+    return 0xFF000000u | rb | g;
 }
 
 static void alpha_rows(void *c, int32_t y0, int32_t y1)
@@ -2032,7 +2021,8 @@ static void alpha_rows(void *c, int32_t y0, int32_t y1)
     struct fr_ctx *f = (struct fr_ctx *)c;
     for (int32_t y = y0; y < y1; ++y) {
         uint32_t *row = f->t + (uint32_t)y * fb_cur_w + (uint32_t)f->cx;
-        for (int32_t i = 0; i < f->cw; ++i) row[i] = fb_blend_color(row[i], f->color);
+        uint32_t v = ~row[0], r = 0;                                          /* SOMA_1114: bajo un velo casi todo es liso: si el punto es como el anterior, sale lo mismo */
+        for (int32_t i = 0; i < f->cw; ++i) { if (row[i] != v) { v = row[i]; r = fb_blend_color(v, f->color); } row[i] = r; }
     }
 }
 void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color)

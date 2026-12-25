@@ -1,0 +1,5 @@
+<!doctype html><style>body{margin:0;background:linear-gradient(45deg,#fff,#9cf)}div{position:absolute}</style><script>
+/* SOMA_1114_SOMBRAS: cajas al azar, un tercio repetidas; ?s=semilla */
+var s=+new URLSearchParams(location.search).get('s')||7;function r(n){s=(s*1103515245+12345)&0x7fffffff;return s%n}
+for(var i=0;i<260;i++){var d=document.createElement('div'),b=r(30),x=r(1200),y=r(1600);d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+(r(4)?r(160):r(9))+'px;height:'+(r(4)?r(120):r(9))+'px;border-radius:'+r(40)+'px '+r(30)+'px '+r(60)+'px/'+r(30)+'px;background:rgba('+r(255)+','+r(255)+','+r(255)+','+r(100)/99+');box-shadow:'+(r(3)?'':'inset ')+(r(20)-10)+'px '+(r(20)-10)+'px '+b+'px '+(r(16)-6)+'px rgba(0,0,'+r(255)+',.'+(1+r(8))+')';document.body.appendChild(d);if(i%3==0){var e=d.cloneNode();e.style.left=r(1200)+'px';e.style.top=r(1600)+'px';document.body.appendChild(e)}}
+</script>

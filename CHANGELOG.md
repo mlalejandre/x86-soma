@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1114_SOMBRAS -->
+### Sombras y velos mas baratos (1114)
+
+- Navegador: pintar una pagina con sombras y rellenos medio transparentes cuesta alrededor de la mitad (idealo.es), con los mismos puntos.
+
 <!-- SOMA_1113_TROZOS -->
 ### Lo que se mueve solo se repinta en su sitio (1113)
 
