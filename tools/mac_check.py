@@ -22,7 +22,7 @@ import zigmac
 MARCA = "SOMA__CC__MARCA"
 MARCAXX = "SOMA__CXX__MARCA"
 CORTES = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&"}
-VERSION = "3"                                  # SOMA_758_MAC_NATIVO: lo guardado con el 757 en un Mac no vale (todo "falla")
+VERSION = "4"                                  # SOMA_758_MAC_NATIVO: lo guardado con el 757 en un Mac no vale (todo "falla")
 
 
 def lineas_de_make(texto):

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1103_MAC_ENLAZA -->
+### El comprobador de Mac exige lo mismo que el Mac (1103)
+
+- La prueba del DNS enlaza en el Mac, y `tools/mac_check.py` exige lo mismo que el enlazador de Apple: antes no veia los nombres que faltaban en funciones sin usar.
+
 <!-- SOMA_1102_RED_MAC -->
 ### Las pruebas de la red enlazan en el Mac (1102)
 

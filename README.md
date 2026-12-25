@@ -964,6 +964,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **Iconos con `content: url()`** y `getComputedStyle` de las formas cortas ([1100](docs/PARCHE_1100_PAGINA.md)). <!-- SOMA_1100_PAGINA -->
 - Navegador: las webs cargan varias veces mas rapido, sin esperas en cada operacion de red ([1101](docs/PARCHE_1101_RED_SIN_ESPERAS.md)). <!-- SOMA_1101_RED_SIN_ESPERAS -->
 - Pruebas: la red sin esperas del 1101 se comprueba tambien en macOS ([1102](docs/PARCHE_1102_RED_MAC.md)). <!-- SOMA_1102_RED_MAC -->
+- Pruebas: el comprobador de macOS ve los nombres sin definir como el enlazador de Apple ([1103](docs/PARCHE_1103_MAC_ENLAZA.md)). <!-- SOMA_1103_MAC_ENLAZA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

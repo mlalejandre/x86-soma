@@ -40,6 +40,8 @@ def orden_zig(args, salida, deps=None, cxx=False):
         base.append(a)
     z = [sys.executable, "-m", "ziglang", "c++" if cxx else "cc", "-target", "aarch64-macos", "-o", salida, "-UNDEBUG",
          "-fno-sanitize=undefined", "-Wno-unused-command-line-argument"]
+    if "-c" not in args:
+        z.append("-Wl,--no-gc-sections")                  # SOMA_1103_MAC_ENLAZA: zig tira lo que nadie usa y no miraba los nombres que le faltaban; el ld del Mac los exige todos
     if asan:
         z.append("-D_FORTIFY_SOURCE=0")                   # como Apple clang con ASan (por eso sprintf da "deprecated")
     if deps:

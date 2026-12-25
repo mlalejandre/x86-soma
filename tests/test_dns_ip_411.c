@@ -15,6 +15,7 @@ static uint16_t g_id, g_puerto;
 
 void kprint(const char *s) { (void)s; }
 void kprint_dec(uint32_t v) { (void)v; }
+uint64_t timer_get_uptime_ms(void) { static uint64_t t; return t += 1; }      /* SOMA_1103_MAC_ENLAZA: dns_ya */
 uint32_t rng_u32(void) { static uint32_t x = 12345; x = x * 1103515245u + 12345u; return x; }
 void net_client_lock(void) { }
 void net_client_unlock(void) { }
