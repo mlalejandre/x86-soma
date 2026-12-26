@@ -22,7 +22,8 @@ enum { JP_ENUM = 1, JP_ACC = 2, JP_RO = 4, JP_NOCONF = 8 };
  * han llenado igual (como en los demas motores). tabla: los nombres de una rama, compartidos por sus formas (cada una usa los n primeros).
  * propia: de un solo objeto (se borraron o cambiaron propiedades, o tiene muchas). Un accesor guarda en su valor un struct jacc. */
 struct jtabla { jstr **k; uint8_t *fl; uint32_t *ix; uint32_t usado, cap, icap; };
-struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; struct jforma *sig, *de; struct jforma **mas; uint32_t nmas, cmas; };      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas; de: de cual sale (SOMA_1038) */
+struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; uintptr_t sig; struct jforma *de; struct jforma **mas; uint32_t nmas, cmas; };      /* SOMA_1125: sig (con los bits del reves) y mas (de las que no se miran) no sujetan a nadie: js_formas_poda */
+#define FO_SIG(f) ((struct jforma *)~(f)->sig)      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas; de: de cual sale (SOMA_1038) */
 struct jacc { jv get, set; };
 #define ES_SIM(s) ((s)->d[0] == '\377' && (s)->len > 2 && (s)->d[1] == '\376')   /* los simbolos son textos con esta marca */
 struct jprop { jstr *key; jv val; jv set; uint8_t flags; };               /* copia de una propiedad, para mirarla */
@@ -172,6 +173,7 @@ struct jrt {
     int cur_col;
 #endif
     jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
+    struct jforma **formas; uint32_t cformas;   /* SOMA_1125: todas las compartidas */
     struct jforma *fo0; uint32_t nformas;   /* SOMA_1004: la forma vacia; cuantas hay */
     jobj *g_console; struct jv *tmp_roots; jobj *cur_native; jobj *unhandled; int timer_depth;
     void *dom;                    /* estado del DOM (web_js_dom.c) */
@@ -255,7 +257,7 @@ void     js_gc_free_all(struct jrt *rt);
 void     js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi);
 uint32_t js_heap_total(struct jrt *rt);
 uint32_t js_heap_uso(struct jrt *rt);
-void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
+void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
 uint32_t js_gc_live(struct jrt *rt);
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);

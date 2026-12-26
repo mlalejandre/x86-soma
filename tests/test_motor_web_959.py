@@ -340,14 +340,24 @@ def como_chrome(n):                                                      # cada 
     for f in sorted((R / "tests/web" / n).glob("*.html")):
         r = motor(n + "/" + f.name, "-t", (re.search(r"<!-- espera (\d+)", f.read_text(encoding="utf-8")) or [0, "900"])[1], "-q", *[x for i in range(0, 112, 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
         falta = [l for l in f.with_suffix(".txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "lo mismo que Chrome: " + f.stem, str(falta[:4])[:700])
+def puntos(n, pag, pun, *a):                                             # el color de unos puntos de tests/web/<n>/<pag>.htm, como en Chrome
+    f = R / ("build/banco/%s_%s_%d.ppm" % (n, pag, os.getpid())); motor("%s/%s.htm" % (n, pag), "-q", "-t", "1200", "-o", str(f), *a); d = f.read_bytes(); f.unlink(); w = int(d[3:].split()[0]); b = d.index(b"255\n") + 4; m = []
+    for x, y, c in re.findall(r"(\d+),(\d+),([0-9a-f]{6})", pun):
+        i = b + (int(y) * w + int(x)) * 3; q = d[i:i + 3]
+        if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
+    di(not m, n + " puntos: " + pag, "; ".join(m))
+if toca("1125"):                                                        # SOMA_1125_FORMAS: las formas de objeto que ya no usa nadie se van, y los mapas de Google sin trozos en blanco
+    como_chrome("1125")
+    for n in ("3000", "30000"):
+        os.environ["HL_GC_STRESS"] = n; r = motor("1125/formas.html", "-t", "1500", "-q", "-e", "o.join(String.fromCharCode(10))").split("\n"); os.environ.pop("HL_GC_STRESS")
+        falta = [l for l in (R / "tests/web/1125/formas.txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "formas, recogiendo cada " + n, str(falta[:4])[:700])
+    r = subprocess.run([str(MOTOR), B + "1125/formas.html", "-q", "-t", "900", "-e", "1"], capture_output=True, text=True, env=dict(os.environ, BANCO_MIDE="1", HL_GC_STRESS="3000", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stderr
+    di(int((re.search(r"formas (\d+)", r) or [0, "999999"])[1]) < 60000, "de 480.000 formas, quedan las que se usan", r[-300:])
+    for pag in ("mapa", "mapa2"): puntos("1125", pag, "110,30,ff0000 300,100,008000 500,100,0000ff 110,300,ffa500 300,300,800080 500,300,008080 110,550,a52a2a 300,550,ffc0cb 500,550,000080 560,300,ffffff 300,610,ffffff", "-w", "700", "-h", "640")
 if toca("1124"):                                                        # SOMA_1124_PUBLICAS: webs de la administracion y encargos de todos los dias
     como_chrome("1124")
-    for pag, pun in (("svt", "10,10,88ff88 30,10,88ff88 50,10,88ff88 70,10,88ff88 90,10,c47f44 110,10,88ff88 130,10,c47f44 150,10,88ff88 170,10,c47f44"), ("ac", "60,50,eeeeee 80,50,eeeeee 90,3,ff0000 90,97,ff0000 210,50,ff0000 225,50,eeeeee 150,104,ffffff")):
-        f = R / ("build/banco/1124_%s.ppm" % pag); motor("1124/%s.htm" % pag, "-q", "-t", "900", "-o", str(f)); d = f.read_bytes(); w = int(d[3:].split()[0]); b = d.index(b"255\n") + 4; m = []
-        for x, y, c in re.findall(r"(\d+),(\d+),([0-9a-f]{6})", pun):
-            i = b + (int(y) * w + int(x)) * 3; q = d[i:i + 3]
-            if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
-        di(not m, "1124 pixeles: " + pag, "; ".join(m))
+    puntos("1124", "svt", "10,10,88ff88 30,10,88ff88 50,10,88ff88 70,10,88ff88 90,10,c47f44 110,10,88ff88 130,10,c47f44 150,10,88ff88 170,10,c47f44")
+    puntos("1124", "ac", "60,50,eeeeee 80,50,eeeeee 90,3,ff0000 90,97,ff0000 210,50,ff0000 225,50,eeeeee 150,104,ffffff")
 if toca("1123"):                                                        # SOMA_1123_MEMORIA: lo analizado de las funciones que no se usan se suelta; stretch y fit-content(100%)
     como_chrome("1123")
     for n in ("400", "3000"):                                           # soltandolo todo en cada recogida, tambien lo que esta a medias

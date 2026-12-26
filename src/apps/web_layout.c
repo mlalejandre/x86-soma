@@ -1434,6 +1434,12 @@ static void il_text(struct wil *S, const struct wii *it)
         else if (ch == ' ') { while (pos < it->len && it->txt[pos] == ' ' && (pre || pos == s0)) pos++; kind = 1; }
         else {
             int su; pos = pieza(it->txt, it->len, pos, breakall, &su);
+            if (breakall) {                                              /* SOMA_1125: con break-all, entera si cabe; si no, letra a letra, pero midiendo desde que empieza el renglon: sumar letras redondeadas daba un punto de mas, y "Hoteles.com" salia "Hoteles.c..." */
+                uint32_t p2 = pieza(it->txt, it->len, s0, 0, &su); int w = textw(st, it->txt + s0, p2 - s0), sp = S->lhas ? S->pend_sp : 0;
+                if (p2 >= pos && (il_nowrap(S) || S->lx + sp + w <= S->lright - S->recorte)) { pos = p2; il_word(S, it, s0, pos - s0, w); S->pegado = 0; continue; }
+                w = S->seg_open && S->seg_it == it && S->seg_e <= s0 ? textw(st, it->txt + S->seg_s, pos - S->seg_s) - S->seg_w - sp : textw(st, it->txt + s0, pos - s0);
+                il_word(S, it, s0, pos - s0, wmax(0, w)); S->pegado = 0; continue;
+            }
         }
         uint32_t n = pos - s0;
         if (kind == 2) { if (keepnl) { il_flush_seg(S); il_finish_line(S, 1, st); } else if (S->lhas && !S->sp_ya) S->pend_sp = sp_carry(&S->spfr, st); S->pegado = 0; continue; }
@@ -2486,7 +2492,7 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
 }
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
 static void cursor_pinta(struct wpt *P, const struct wbox *b, int x, int y);   /* SOMA_969: web_sel.inc */
-static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf; static int s_capa_prof;   /* web_capas.inc */
+static uint32_t *capa_buf(int k, size_t n); static struct wbox *s_sin_tf, *s_tf_raiz; static int s_capa_prof;   /* web_capas.inc */
 /* SOMA_1113_TROZOS: la caja que pide imagenes ahora mismo. Solo la pone quien pinta algo que no se sale de ella */
 static struct { int ok, r[4]; } s_viv;
 static void viv_pon(const struct wpt *P, int x, int y, int w, int h) { s_viv.ok = 1; s_viv.r[0] = wmax(x, P->cx0); s_viv.r[1] = wmax(y, P->cy0); s_viv.r[2] = wmin(x + w, P->cx1); s_viv.r[3] = wmin(y + h, P->cy1); }

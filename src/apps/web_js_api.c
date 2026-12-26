@@ -300,6 +300,7 @@ static void do_ready(struct jrt *rt, void *u) { js_dom_set_ready(rt, (const char
 void wjs_set_ready(struct wjs *js, const char *st) { pcall(js, do_ready, (void *)st); }   /* SOMA_347_NAVEGADOR_DEFER */
 int wjs_heap_used(struct wjs *js) { uint32_t t = js_heap_total(&js->rt); return t > 0x7FFFFFFFu ? 0x7FFFFFFF : (int)t; }
 int wjs_halted(struct wjs *js) { return js->rt.halted; }
+uint32_t wjs_formas(struct wjs *js) { return js->rt.nformas; }
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) { if (collections) *collections = js_gc_count(&js->rt); if (live_bytes) *live_bytes = js_gc_live(&js->rt); }   /* SOMA 189 */
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }
 void wjs_set_script(struct wjs *js, struct wnode *n) { if (js->rt.doc) js_dom_set_script(&js->rt, n); }

@@ -292,20 +292,50 @@ static struct jtabla *tabla_copia(struct jrt *rt, const struct jtabla *a, uint32
 /* la forma de quien tiene la forma f y gana key; 0 = que se quede una para el solo */
 static struct jforma *forma_sig(struct jrt *rt, struct jforma *f, jstr *key, int fl)
 {
-    if (f->sk == key && f->sf == fl) return f->sig;
+    if (f->sk == key && f->sf == fl) return FO_SIG(f);
     uint32_t h = js_str_hash(key) + (uint32_t)fl * 7u;
     if (f->mas) for (uint32_t i = h & (f->cmas - 1); f->mas[i]; i = (i + 1) & (f->cmas - 1)) { struct jforma *q = f->mas[i]; if (q->t->k[q->n - 1] == key && q->t->fl[q->n - 1] == fl) return q; }
-    if (f->n >= 256 || f->nmas >= 1024 || rt->nformas > 60000) return 0;
-    struct jforma *nf = (struct jforma *)js_alloc(rt, sizeof *nf); rt->nformas++;
-    nf->t = f->t->usado == f->n ? f->t : tabla_copia(rt, f->t, f->n); tabla_mete(rt, nf->t, key, fl); nf->n = f->n + 1; nf->de = f;
-    if (!f->sk) { f->sk = key; f->sf = (uint8_t)fl; f->sig = nf; return nf; }
+    if (f->n >= 256 || f->nmas >= (f->n ? 1024u : 16384u) || rt->nformas > 400000) return 0;
+    if (rt->nformas == rt->cformas) {
+        uint32_t nc = rt->cformas ? rt->cformas * 2 : 1024; struct jforma **q = (struct jforma **)kmalloc(nc * sizeof *q); if (!q) return 0;
+        if (rt->nformas) memcpy(q, rt->formas, rt->nformas * sizeof *q);
+        if (rt->formas) kfree(rt->formas);
+        rt->formas = q; rt->cformas = nc;
+    }
+    struct jforma *nf = (struct jforma *)js_alloc(rt, sizeof *nf);
+    nf->t = f->t->usado == f->n ? f->t : tabla_copia(rt, f->t, f->n); tabla_mete(rt, nf->t, key, fl); nf->n = f->n + 1; nf->de = f; rt->formas[rt->nformas++] = nf;
+    if (!f->sk) { f->sk = key; f->sf = (uint8_t)fl; f->sig = ~(uintptr_t)nf; return nf; }
     if ((f->nmas + 1) * 2 > f->cmas) {
-        uint32_t nc = f->cmas ? f->cmas * 2 : 8; struct jforma **m = (struct jforma **)js_alloc(rt, nc * (uint32_t)sizeof *m);
+        uint32_t nc = f->cmas ? f->cmas * 2 : 8; struct jforma **m = (struct jforma **)js_alloc_atomic(rt, nc * (uint32_t)sizeof *m); memset(m, 0, nc * sizeof *m);
         for (uint32_t i = 0; i < f->cmas; i++) if (f->mas[i]) { struct jforma *q = f->mas[i]; uint32_t j = (js_str_hash(q->t->k[q->n - 1]) + (uint32_t)q->t->fl[q->n - 1] * 7u) & (nc - 1); while (m[j]) j = (j + 1) & (nc - 1); m[j] = q; }
         f->mas = m; f->cmas = nc;
     }
     uint32_t i = h & (f->cmas - 1); while (f->mas[i]) i = (i + 1) & (f->cmas - 1);
     f->mas[i] = nf; f->nmas++; return nf;
+}
+/* SOMA_1125: al recoger, las formas que ya no tiene nadie se van. Antes se quedaban todas para siempre, y con 60.000 (las hacen los objetos que se usan de
+ * diccionario) cada objeto nuevo se llevaba una para el solo: en trivago.es, 677.000 de 1.030.000, el doble de memoria y sin atajos para leer sus propiedades */
+void js_formas_poda(struct jrt *rt)
+{
+    uint32_t k = 0; if (!rt->nformas) return;
+    struct jforma *f0 = rt->fo0;
+    for (uint32_t i = 0; i <= rt->nformas; i++) {
+        struct jforma *f = i < rt->nformas ? rt->formas[i] : f0; if (!f || !js_gc_marcado(rt, f)) continue;
+        if (f->sk && !js_gc_marcado(rt, FO_SIG(f))) { f->sk = 0; f->sf = 0; f->sig = 0; }
+        if (f->nmas) {
+            uint32_t v = 0, m = f->cmas - 1; for (uint32_t j = 0; j < f->cmas; j++) if (f->mas[j] && js_gc_marcado(rt, f->mas[j])) v++;
+            if (v != f->nmas) {                                          /* se vuelve a hacer en su sitio: primero juntas, luego cada una donde le toca */
+                uint32_t n = 0; for (uint32_t j = 0; j < f->cmas; j++) { struct jforma *q = f->mas[j]; f->mas[j] = 0; if (q && js_gc_marcado(rt, q)) f->mas[n++] = q; }
+                struct jforma **t = n ? (struct jforma **)kmalloc(n * sizeof *t) : 0; f->nmas = 0;
+                if (t) memcpy(t, f->mas, n * sizeof *t);
+                memset(f->mas, 0, f->cmas * sizeof *f->mas);
+                for (uint32_t j = 0; t && j < n; j++) { uint32_t h = (js_str_hash(t[j]->t->k[t[j]->n - 1]) + (uint32_t)t[j]->t->fl[t[j]->n - 1] * 7u) & m; while (f->mas[h]) h = (h + 1) & m; f->mas[h] = t[j]; f->nmas++; }
+                if (t) kfree(t);
+            }
+        }
+    }
+    for (uint32_t i = 0; i < rt->nformas; i++) if (js_gc_marcado(rt, rt->formas[i])) rt->formas[k++] = rt->formas[i];
+    rt->nformas = k;
 }
 static void forma_propia(struct jrt *rt, jobj *o)                        /* desde ahora su forma es solo suya y se puede cambiar */
 {

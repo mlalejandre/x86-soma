@@ -1,0 +1,5 @@
+11 0 cortados 0
+11 1 cortados 0
+11 2 cortados 0
+11 3 cortados 0
+11 4 cortados 0

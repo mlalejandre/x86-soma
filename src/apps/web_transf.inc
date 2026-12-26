@@ -169,6 +169,7 @@ static void tf_fija(struct wstyle *st)
     for (int k = 0; k < 4; k++) for (int i = 0; L[k] && i < L[k]->n; i++) { const struct wtfop *o = &L[k]->op[i]; hay = 1;
         if (o->op == TF_MUEVE && !o->x.ex && !o->y.ex) { x.px += o->x.px; x.pct += o->x.pct; y.px += o->y.px; y.pct += o->y.pct; }
         else if (o->op == TF_ESCALA && o->v[0] == Q1 && o->v[1] == Q1) { } else if ((o->op == TF_GIRA || o->op == TF_GIRAX || o->op == TF_GIRAY) && o->v[0] % 360000 == 0) { } else if (o->op == TF_SESGA && !o->v[0] && !o->v[1]) { }
+        else if (o->op == TF_MATRIZ && o->v[0] == Q1 && o->v[3] == Q1 && !o->v[1] && !o->v[2]) { x.px += (o->v[4] + Q1 / 2) >> 16; y.px += (o->v[5] + Q1 / 2) >> 16; }      /* SOMA_1125: matrix(1, 0, 0, 1, x, y) */
         else cx = 1; }
     st->tf_cx = (uint8_t)cx; st->tf_hay = (uint8_t)hay;
     if (hay && !cx) { st->tr_x = x; st->tr_y = y; } else st->tr_x.kind = st->tr_y.kind = LK_AUTO;

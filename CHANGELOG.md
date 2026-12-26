@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1125_FORMAS -->
+### Las webs grandes, más ágiles, y los mapas de Google enteros (1125)
+
+Buscando el hotel más barato en trivago.es la página tardaba medio minuto en dejarse usar y el mapa salía con trozos en blanco. Las dos cosas eran del motor y valen para cualquier web grande:
+
+- **Webs grandes, más ágiles y con menos memoria.** SOMA comparte la «forma» de los objetos de JavaScript (qué propiedades tienen y en qué orden) para leerlos deprisa. Las formas no se soltaban nunca, y al llegar a 60.000 cada objeto nuevo se llevaba una para él solo: el doble de memoria, sin atajos y con las recogidas mucho más lentas. Ahora, al recoger, las que ya no usa nadie se van. La misma página de trivago.es, grabada y repetida: de 54 segundos de procesador a 22, y de 18 segundos recogiendo memoria a 4. Se nota más cuanto más rato lleva abierta una web.
+- **Los mapas de Google, enteros.** Lo que va dentro de algo movido con `transform: matrix(…)` se recortaba en otro sitio, y faltaban las losas de un lado. De paso, un `matrix(1, 0, 0, 1, x, y)` ya no pasa por el camino caro: el mapa se mueve más suave.
+- Un nombre que cabe ya no sale con puntos suspensivos («Hoteles.c…») cuando la página usa `word-break: break-all`.
+
 <!-- SOMA_1124_PUBLICAS -->
 ### Webs de la administración y encargos de todos los días (1124)
 

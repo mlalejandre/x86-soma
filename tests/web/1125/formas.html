@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><script>
+/* objetos usados de diccionario, por miles, y despues clases, literales y constructores de siempre: lo que dicen no cambia aunque las formas se vayan y vuelvan */
+var o=[],vivos=[],tira=0;
+function dic(s,n){var d={};for(var i=0;i<n;i++)d['k'+s+'_'+i*7]=i;return d}
+class P{constructor(a,b){this.a=a;this.b=b;if(a&1)this.impar=true}get suma(){return this.a+this.b}}
+function Q(x){this.x=x;this.y=x*2}
+function vuelta(v){var i,s=0,d;for(i=0;i<400;i++){d=dic(v*400+i,20);s+=Object.keys(d).length;if(i%50==0)vivos.push(d);tira+=d['k'+(v*400+i)+'_7']}
+ var ps=[];for(i=0;i<50;i++)ps.push(new P(i,v));var qs=[];for(i=0;i<50;i++){var q=new Q(i);if(i%3==0)q.z=1;if(i%5==0)delete q.x;q['w'+i%4]=i;qs.push(q)}
+ var ls=[];for(i=0;i<50;i++)ls.push({uno:i,dos:v,tres:{cuatro:i}});
+ return [s,ps.reduce(function(a,p){return a+p.suma+(p.impar?1:0)},0),qs.map(function(q){return Object.keys(q).length}).join('').length,qs.reduce(function(a,q){return a+(q.x||0)+q.y+(q.z||0)+(q.w1||0)},0),JSON.stringify(ls[7]),Object.keys(qs[15]).join()].join(' ')}
+for(var v=0;v<40;v++){var r=vuelta(v);if(v%13==0)o.push(r)}
+o.push(vivos.length,vivos.every(function(d,i){var k=Object.keys(d);return k.length==20&&d[k[19]]==19&&k[0]==='k'+(i*50)+'_0'}),tira);
+var m={};for(v=0;v<3000;v++)m['c'+v]=v;for(v=0;v<3000;v+=2)delete m['c'+v];o.push(Object.keys(m).length+' '+m.c1+' '+m.c2999+' '+m.c2+' '+('c2998' in m));
+var f=Object.freeze({a:1,b:2}),g=Object.assign({},f,{c:3}),h={...g,a:9};o.push(JSON.stringify([f,g,h]),Object.getOwnPropertyDescriptor(f,'a').writable+' '+Object.getOwnPropertyDescriptor(g,'a').writable);
+setTimeout(function(){for(var v=40;v<60;v++)vuelta(v);var z=new P(3,4);o.push(z.suma+' '+Object.keys(z)+' '+vuelta(1))},50);
+</script>

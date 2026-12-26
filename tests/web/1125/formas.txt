@@ -1,0 +1,11 @@
+8000 1250 50 3792 {"uno":7,"dos":0,"tres":{"cuatro":7}} y,z,w3
+8000 1900 50 3792 {"uno":7,"dos":13,"tres":{"cuatro":7}} y,z,w3
+8000 2550 50 3792 {"uno":7,"dos":26,"tres":{"cuatro":7}} y,z,w3
+8000 3200 50 3792 {"uno":7,"dos":39,"tres":{"cuatro":7}} y,z,w3
+320
+true
+16000
+1500 1 2999 undefined false
+[{"a":1,"b":2},{"a":1,"b":2,"c":3},{"a":9,"b":2,"c":3}]
+false true
+7 a,b,impar 8000 1300 50 3792 {"uno":7,"dos":1,"tres":{"cuatro":7}} y,z,w3

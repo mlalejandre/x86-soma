@@ -102,6 +102,7 @@ void wjs_set_ready(struct wjs *js, const char *st);    /* SOMA_347: readyState (
 void wjs_fire_load(struct wjs *js, int que);           /* que: 1 DOMContentLoaded, 2 load, 3 los dos */
 int  wjs_heap_used(struct wjs *js);
 int  wjs_halted(struct wjs *js);
+uint32_t wjs_formas(struct wjs *js);                                      /* SOMA_1125: cuantas formas de objeto se comparten */
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes);   /* SOMA 189: recolecciones hechas y bytes vivos */
 void wjs_set_url(struct wjs *js, const char *url);                 /* location tras un cambio de URL sin recarga (hash, pushState) */
 void wjs_set_script(struct wjs *js, struct wnode *n);   /* document.currentScript durante la ejecucion de un <script src> */

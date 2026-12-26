@@ -472,7 +472,7 @@ void js_gc_collect(struct jrt *rt)
     }
     (void)js_co_gc_vivas(rt, 1);
     if (rt->al_podar) rt->al_podar(rt);
-    js_codigo_poda(rt);
+    js_codigo_poda(rt); js_formas_poda(rt);
     mapa_quita(g); sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;
@@ -581,6 +581,8 @@ void js_gc_free_all(struct jrt *rt)
 {
     if (rt->desp) kfree(rt->desp);
     rt->desp = 0; rt->ndesp = rt->cdesp = 0;
+    if (rt->formas) kfree(rt->formas);
+    rt->formas = 0; rt->nformas = rt->cformas = 0; rt->fo0 = 0;
     struct jgc *g = (struct jgc *)rt->gc; if (!g) return;
     sort_large(g); if (rt->al_podar) rt->al_podar(rt);           /* nadie marcado: fuera todos los de este monton */
     for (uint32_t i = 0; i < g->nchunks; i++) { GC_UNPOISON(g->chunks[i], GC_CHUNK); kfree(g->chunks[i]); }

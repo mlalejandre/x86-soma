@@ -68,15 +68,16 @@ static uint32_t *capa_buf(int k, size_t n)
     if (*t < n) { if (*b) kfree(*b); *b = (uint32_t *)kmalloc((n + n / 4) * 4u); *t = *b ? n + n / 4 : 0; }
     return *b;
 }
-static struct wbox *s_sin_tf;                                          /* la que se esta pintando ya dentro de su capa */
+static struct wbox *s_sin_tf, *s_tf_raiz;                                          /* la que se esta pintando ya dentro de su capa */
 static int capa_pinta(struct wpt *P, struct wbox *b, int ox, int oy, int depth, uint32_t *buf, const struct wzona *z, uint32_t fondo)
 {
     int w = z->x1 - z->x0, h = z->y1 - z->y0;
     if (!fb_capa_mete(buf, (uint32_t)w, (uint32_t)h)) return 0;
     for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) buf[i] = fondo;
     struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.tx0 = Q.ty0 = 0; Q.tx1 = w; Q.ty1 = h; Q.st -= z->y0; Q.sb -= z->y0; Q.vx -= z->x0; Q.vy -= z->y0; Q.bg = fondo & 0xFFFFFF;
-    struct wbox *a = s_sin_tf; s_sin_tf = b; s_capa_prof++; clip_apply(&Q); int na = s_nais; (void)ais_mete(0, 0, 0, 0, 0, fondo);
-    paint_box(&Q, b, ox - z->x0, oy - z->y0, 255, depth); s_nais = na; s_capa_prof--; s_sin_tf = a; fb_capa_saca(); return 1;
+    struct wbox *a = s_sin_tf, *t = s_tf_raiz; s_sin_tf = s_tf_raiz = b; s_capa_prof++;      /* s_tf_raiz: SOMA_1125: la caja que se esta volcando */
+    clip_apply(&Q); int na = s_nais; (void)ais_mete(0, 0, 0, 0, 0, fondo);
+    paint_box(&Q, b, ox - z->x0, oy - z->y0, 255, depth); s_nais = na; s_capa_prof--; s_sin_tf = a; s_tf_raiz = t; fb_capa_saca(); return 1;
 }
 static void paint_tf(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y, int alpha, int depth)
 {
