@@ -1190,7 +1190,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 /* ------------------------------------------------------------ metodos de nodo */
 enum {
     M_APPEND = 1, M_INSBEFORE, M_REMOVECHILD, M_REPLACECHILD, M_CLONE, M_CONTAINS, M_HASCHILD, M_GETROOT, M_ISSAME,
-    M_GETATTR, M_SETATTR, M_REMOVEATTR, M_HASATTR, M_HASATTRS, M_ATTRNAMES, M_QS, M_QSA, M_MATCHES, M_CLOSEST,
+    M_GETATTR, M_SETATTR, M_REMOVEATTR, M_HASATTR, M_ATTRNS, M_ATTRNS1, M_ATTRNS2, M_ATTRNS3, M_HASATTRS, M_ATTRNAMES, M_QS, M_QSA, M_MATCHES, M_CLOSEST,
     M_BYTAG, M_BYCLASS, M_BYNAME, M_RESET, M_SUBMIT, M_SELECT, M_RECT, M_BYID, M_CREATEELEM, M_CREATETEXT, M_CREATECOMMENT,
     M_CREATEFRAG, M_IMPORT, M_HASFOCUS, M_WRITE, M_NOP, M_FALSE, M_ELEMFROMPOINT, M_TOSTRING_ELEM, M_NAMEDITEM, M_ITEM,
     M_STYLE_GET, M_STYLE_SET, M_STYLE_REMOVE, M_CL_ADD, M_CL_REMOVE, M_CL_TOGGLE, M_CL_CONTAINS, M_CL_REPLACE, M_CL_ITEM, M_CL_STR, M_CL_FOREACH, M_CL_ITER,
@@ -1238,6 +1238,13 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_HASCHILD: return jbool(n->first != 0);
     case M_GETROOT: { struct wnode *r = n; while (r->parent) r = r->parent; return W(rt, r); }
     case M_ISSAME: return jbool(node_or_null(ARG(0)) == n);
+    case M_ATTRNS: case M_ATTRNS1: case M_ATTRNS2: case M_ATTRNS3: {       /* SOMA_1120: (espacio, nombre...): antes se tomaba el espacio por el nombre: setAttributeNS(null, "d", ...) ponia un atributo "null" */
+        jv a[2] = { ARG(1), ARG(2) }; if (magic == M_ATTRNS1) return node_method(rt, thisv, a, 2, M_SETATTR);
+        jstr *ns = ARG(0).t == JT_NULL || ARG(0).t == JT_UNDEF ? 0 : js_tostr(rt, ARG(0)), *k = js_tostr(rt, ARG(1)); const char *q = 0; if (ns && !ns->len) ns = 0;
+        NOMBRE_ATR(k->d, k->len, low, sizeof low);
+        for (struct wattr *t = n->attrs; t && !q; t = t->next) { const char *d = wu_strchr(t->name, ':'); int sin = !d || !(wu_starts(t->name, "xlink:") || wu_starts(t->name, "xml:") || wu_starts(t->name, "xmlns:")); if (ns ? d && wu_streq(d + 1, low) : sin && wu_streq(t->name, low)) q = t->name; }
+        if (!q) return magic == M_ATTRNS3 ? jbool(0) : magic == M_ATTRNS ? jnull() : jundef();
+        a[0] = S(rt, q); return node_method(rt, thisv, a, 1, magic == M_ATTRNS ? M_GETATTR : magic == M_ATTRNS2 ? M_REMOVEATTR : M_HASATTR); }
     case M_GETATTR: { jstr *k = js_tostr(rt, ARG(0)); NOMBRE_ATR(k->d, k->len, low, sizeof low); const char *v = wd_attr(n, low); return v ? S(rt, v) : jnull(); }
     case M_SETATTR: { jstr *k = js_tostr(rt, ARG(0)), *v = js_tostr(rt, ARG(1)); NOMBRE_ATR(k->d, k->len, low, sizeof low);
         const char *old = wd_attr(n, low); int same = old && wu_strlen(old) == v->len && !memcmp(old, v->d, v->len);   /* SOMA_352 */
@@ -1692,9 +1699,9 @@ static jv win_prop(struct jrt *rt, jv t, jv *args, int argc, int magic)
     switch (magic) { case 0: case 2: return jint(w); case 1: case 3: return jint(h); case 4: case 6: return jint(sx); case 5: case 7: return jint(sy); default: return jint(1); }
 }
 static jv illegal_ctor(struct jrt *rt, jv t, jv *args, int argc, int magic) { js_throw_err(rt, E_TYPE, "Illegal constructor"); }
-static jv make_ctor_fn(struct jrt *rt, jv t, jv *args, int argc, int magic)
+static jv make_ctor_fn0(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
-    rt->new_target = 0;
+    (void)t; rt->new_target = 0;
     switch (magic) {
     case 0: { jv a[1] = { S(rt, "img") }; jv el = node_method(rt, W(rt, DOC(rt)->root), a, 1, M_CREATEELEM); struct wnode *n = node_or_null(el);
         if (argc > 0) wd_set_attr(DOC(rt), n, "width", dupn(rt, js_tostr(rt, args[0])->d, js_tostr(rt, args[0])->len));
@@ -1708,10 +1715,16 @@ static jv make_ctor_fn(struct jrt *rt, jv t, jv *args, int argc, int magic)
     case 2: { jv a[1] = { S(rt, "audio") }; jv el = node_method(rt, W(rt, DOC(rt)->root), a, 1, M_CREATEELEM);
         if (argc > 0) wd_set_attr(DOC(rt), node_or_null(el), "src", dupn(rt, js_tostr(rt, args[0])->d, js_tostr(rt, args[0])->len));
         return el; }
-    case 3: return node_method(rt, W(rt, DOC(rt)->root), args, argc, M_CREATETEXT);
-    case 4: return node_method(rt, W(rt, DOC(rt)->root), args, argc, M_CREATECOMMENT);
+    case 3: case 4: { jv v = ARG(0); if (v.t == JT_UNDEF) v = S(rt, ""); return node_method(rt, W(rt, DOC(rt)->root), &v, 1, magic == 3 ? M_CREATETEXT : M_CREATECOMMENT); }      /* new Text() esta vacio, no dice "undefined" */
     default: return node_method(rt, W(rt, DOC(rt)->root), args, argc, M_CREATEFRAG);
     }
+}
+/* SOMA_1120: class Plantilla extends DocumentFragment: lo creado es de la clase que lo pide (el reproductor de Mux y media-chrome: pexels.com) */
+static jv make_ctor_fn(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    jobj *nt = rt->new_target, *yo = rt->cur_native; jv r = make_ctor_fn0(rt, t, args, argc, magic);
+    if (nt && nt != yo && r.t == JT_OBJ) { jv p = js_get(rt, jobjv(nt), rt->s_prototype); if (p.t == JT_OBJ) r.u.o->proto = p.u.o; }
+    return r;
 }
 
 /* ------------------------------------------------------------ registro */
@@ -1749,7 +1762,7 @@ static const struct mdef NODE_M[] = {
 };
 static const struct mdef ELEM_M[] = {
     { "getAttribute", M_GETATTR, 1 }, { "setAttribute", M_SETATTR, 2 }, { "removeAttribute", M_REMOVEATTR, 1 }, { "hasAttribute", M_HASATTR, 1 }, { "hasAttributes", M_HASATTRS, 0 }, { "getAttributeNames", M_ATTRNAMES, 0 },
-    { "getAttributeNS", M_GETATTR, 2 }, { "setAttributeNS", M_SETATTR, 3 }, { "removeAttributeNS", M_REMOVEATTR, 2 },
+    { "getAttributeNS", M_ATTRNS, 2 }, { "setAttributeNS", M_ATTRNS + 1, 3 }, { "removeAttributeNS", M_ATTRNS + 2, 2 }, { "hasAttributeNS", M_ATTRNS + 3, 2 },
     { "querySelector", M_QS, 1 }, { "querySelectorAll", M_QSA, 1 }, { "matches", M_MATCHES, 1 }, { "webkitMatchesSelector", M_MATCHES, 1 }, { "msMatchesSelector", M_MATCHES, 1 }, { "closest", M_CLOSEST, 1 },
     { "getElementsByTagName", M_BYTAG, 1 }, { "getElementsByClassName", M_BYCLASS, 1 }, { "getElementsByTagNameNS", M_BYTAG, 2 }, { "reset", M_RESET, 0 }, { "submit", M_SUBMIT, 0 }, { "select", M_SELECT, 0 },
     { "getBoundingClientRect", M_RECT, 0 }, { 0, 0, 0 }

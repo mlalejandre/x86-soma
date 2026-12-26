@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1120_ATRIBUTOS -->
+### `setAttributeNS` y los atributos como nodos: graficas en SVG y reproductores de video que salian vacios (1120)
+
+`setAttributeNS` tomaba el espacio de nombres por el nombre del atributo: graficas y mapas en SVG que se dibujan asi salian vacios, y tambien el reproductor de video de pexels.com y los hechos con media-chrome. Los atributos de un elemento son nodos de verdad: cambiar su `value` cambia el elemento. Se puede heredar de `DocumentFragment`, `Text` y `Comment`.
+
 <!-- SOMA_1119_ESTILOS -->
 ### Cincuenta webs al lado de Chrome: ine.es, 20minutos.es, civitatis.com y la letra de las paginas (1119)
 

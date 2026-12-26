@@ -336,6 +336,28 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
+if toca("1120"):                                                        # SOMA_1120: atributos con espacio de nombres y como nodos; clases que heredan de un fragmento o un texto. Lo esperado, de Chrome
+    esp = ['null <div a="1"></div>',
+           'undef <div a="1" b="1"></div>',
+           'vacio <div a="1" b="1" c="1"></div>',
+           'x <div a="1" b="1" c="1" xlink:href="1"></div>1',
+           'has true true false',
+           'get 1 1 null',
+           'rem <div c="1" xlink:href="1"></div>',
+           'attr c,c,,,1,true,2,true',
+           'attr2 xlink:href,href,xlink,http://www.w3.org/1999/xlink',
+           'setval <div c="{{q}}" xlink:href="1"></div>',
+           'clon a,b,c<div a="1!" b="2!" c="3!"></div>',
+           'viva a,c<div b="2!"></div>',
+           'clase <div b="2!" k="uno"></div><div b="2!"></div><div b="2!" k=""></div>',
+           'mismo true true true 2 2! 2 b,k 0,1',
+           'nodo null<div b="2!" k="" data-z="10"></div><div b="2!" k=""></div>10null',
+           'quita <p></p>',
+           'svg M1 11',
+           'frag xholatrue11',
+           'texto [ab][]cnull']
+    r = motor("atributos_1120.html", "-t", "200", "-q", "-e", "fin()")
+    for e in esp: di(e in r, "atributos: " + e.split(" ")[0], e)
 if toca("1119"):                             # SOMA_1119_ESTILOS: 700 variables en un style, clip-path que se quita, campos que encogen, letras que no ocupan, Intl... lo mismo que Chrome
     t = tempfile.mktemp(suffix=".ppm"); r = motor("estilos_1119.html", "-q", "-w", "400", "-h", "360", "-t", "900", "-o", t, "-e", "'<<'+document.title+'>>'"); b = Path(t).read_bytes()[-400 * 360 * 3:]; os.unlink(t); r = (re.search("<<(.*)>>", r) or [0, r])[1].split(" | ")
     for x in ("variables 700 699px 650", "mezcla 703 1px 2px 1px 3px 43845", "sin 0", "fila true,true,24,true", "auto 0", "oculto inlinetrue,blockfalse", "letras true", "numeros 92.57139999999997 92.5714 0.10000000000000000000 92.5714 1.01 0.04 1,000 0.00", "bufer 7"): di(x in r, x, str(r))

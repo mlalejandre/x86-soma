@@ -1,0 +1,29 @@
+<!doctype html><!-- SOMA_1120: atributos con espacio de nombres, como nodos, y clases que heredan de un fragmento o de un texto --><script>
+var o=[],d=document.createElement('div');
+function f(n,g){try{o.push(n+' '+g())}catch(e){o.push(n+' !'+e.name)}}
+f('null',()=>{d.setAttributeNS(null,'a','1');return d.outerHTML});
+f('undef',()=>{d.setAttributeNS(undefined,'b','1');return d.outerHTML});
+f('vacio',()=>{d.setAttributeNS('','c','1');return d.outerHTML});
+f('x',()=>{d.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href','1');return d.outerHTML+d.getAttributeNS('http://www.w3.org/1999/xlink','href')});
+f('has',()=>d.hasAttributeNS(null,'a')+' '+d.hasAttributeNS(undefined,'b')+' '+d.hasAttributeNS(null,'z'));
+f('get',()=>d.getAttributeNS(null,'a')+' '+d.getAttributeNS(undefined,'b')+' '+d.getAttributeNS(null,'z'));
+f('rem',()=>{d.removeAttributeNS(null,'a');d.removeAttributeNS(undefined,'b');return d.outerHTML});
+f('attr',()=>{var a=d.attributes[0];return [a.name,a.localName,a.prefix,a.namespaceURI,a.value,a.specified,a.nodeType,a.ownerElement===d].join()});
+f('attr2',()=>{var a=d.attributes[1];return [a.name,a.localName,a.prefix,a.namespaceURI].join()});
+f('setval',()=>{d.attributes[0].value='{{q}}';return d.outerHTML});
+var t=document.createElement('template');t.innerHTML='<div a="1" b="2" c="3"></div>';var q=t.content.cloneNode(true).firstChild;
+f('clon',()=>{var k=[];for(var a of q.attributes){k.push(a.name);a.value=a.value+'!'}return k+q.outerHTML});
+f('viva',()=>{var k=[];for(var a of q.attributes){k.push(a.name);q.removeAttribute(a.name)}return k+q.outerHTML});
+class V{get value(){return ''}set value(e){}toString(){return this.value}}var F=new WeakMap;
+class W extends V{constructor(e){super();this.e=e}get value(){return this.v}set value(e){this.v=e;F.get(this)&&1!==F.get(this).length?0:null==e?this.e.removeAttributeNS(void 0,'k'):this.e.setAttributeNS(void 0,'k',e)}get bo(){return 1}set bo(e){this.value=e?'':null}}
+f('clase',()=>{var w=new W(q);w.value='uno';var r=q.outerHTML;w.bo=false;r+=q.outerHTML;w.bo=true;return r+q.outerHTML});
+f('mismo',()=>{var a=q.attributes[0];return (a===q.attributes[0])+' '+(a===q.getAttributeNode('b'))+' '+(a instanceof Attr)+' '+q.attributes.length+' '+q.attributes.b.value+' '+[...q.attributes].length+' '+Array.from(q.attributes,x=>x.name)+' '+Object.keys(q.attributes)});
+f('nodo',()=>{var a=document.createAttribute('Data-Z');a.value='9';var r=q.setAttributeNode(a);a.value='10';var s=q.outerHTML;q.removeAttributeNode(a);return r+s+q.outerHTML+a.value+a.ownerElement});
+f('quita',()=>{var e=document.createElement('i');e.innerHTML='<p a=1 b=2 c=3>';e=e.firstChild;while(e.attributes.length)e.removeAttributeNode(e.attributes[0]);return e.outerHTML});
+f('svg',()=>{var S='http://www.w3.org/2000/svg',s=document.createElementNS(S,'path');s.setAttributeNS(null,'d','M0 0');s.setAttributeNS(null,'d','M1 1');return s.getAttribute('d')+s.attributes.length});
+class A extends DocumentFragment{constructor(t){super();this.k=t;this.append('hola')}update(){return this.k+this.textContent}}
+f('frag',()=>{var a=new A('x');return a.update()+(a instanceof A)+a.nodeType});
+class T extends Text{hi(){return '['+this.data+']'}}class C extends Comment{hi(){return this.data}}
+f('texto',()=>new T('ab').hi()+new T().hi()+new Text(undefined).data+new C('c').hi()+new Text(null).data);
+document.title='LISTO';window.fin=()=>o.join('\n')
+</script>
