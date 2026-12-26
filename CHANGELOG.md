@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1211_PC_JUEGOS -->
+### SOMA PC: tus juegos de DOS (1211)
+
+- **SOMA PC** tiene una lista con los juegos de `C:\JUEGOS`. «Jugar» enciende la máquina y arranca el juego, y cada uno recuerda su máquina, su velocidad y su programa.
+
 <!-- SOMA_1210_PC_COMPLETA -->
 ### SOMA PC a pantalla completa (1210)
 

@@ -1059,7 +1059,12 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1136, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **SOMA PC, un ordenador con MS-DOS dentro de SOMA (lo que está en marcha; parche 1211, 26-12).** El plan, por dónde va, cómo está hecho y cómo se prueba están en
+  [`docs/SOMA_PC.md`](docs/SOMA_PC.md). Empezar por ahí. La numeración salta del 1136 al 1201: no falta nada.  <!-- SOMA_1211_PC_JUEGOS -->
+  Reglas: una falta del procesador deja la instrucción sin hacer (leer y comprobar todo antes de escribir en un registro); un segmento se cambia solo con `pon_seg` o `carga_real`; antes de cambiar algo que
+  suene, `pcs_hasta`; con la máquina solo habla el hilo `somapc` (la ventana lo apunta en `g_quiere`); si cambia `struct pc_ctl` o `pc_req`, sube `PC_VERSION`. Tras tocar el procesador, `tools/pc_prueba_cpu.py`; la
+  pantalla, `tools/pc_prueba_vga.py`. MS-DOS y los juegos los pone el autor: ni se descargan ni van al repositorio, y tampoco código de otros emuladores (GPL).  <!-- SOMA_1211_PC_JUEGOS -->
+- **El navegador (parche 1136, 26-12; tanda cerrada).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->

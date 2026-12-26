@@ -33,11 +33,9 @@ Pruebas de aceptación del autor: **Monkey Island** (fase 2), **Doom II** (fase 
 
 ## Números de parche
 
-La serie de SOMA PC empieza en el **1201** para no cruzarse con la del navegador (1131 en adelante), que va en otra conversación. Los
-parches de SOMA PC solo añaden archivos propios (`src/apps/pc_*`, `src/user/pcsvc.c`, `src/core/pc_abi.h`, `tests/*pc_*`, `docs/`) y no tocan nada de
-`web_*`. Los únicos archivos comunes son `Makefile`, `CHANGELOG.md`, `README.md`, `docs/INDICE.md`, `tools/exporta_para_claude.py`,
-`ejecutar.py` y las líneas que dan de alta la ventana en `src/ui`. Cuando el autor avise de que lo del navegador está publicado, se
-rehacen sobre ese `origin/main` y se entregan para aplicar.
+La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1212, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+`src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
 
@@ -56,7 +54,8 @@ AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en
 - [x] 1206 CGA, EGA, VGA y Mode X, comparados con la VGA de QEMU, y el ratón (INT 33h) sin capturarlo.
 - [x] 1207 altavoz, AdLib, DMA y Sound Blaster 2.0 (`A220 I5 D1 T3`).
 - [x] 1210 pantalla completa.
-- [ ] juegos de DOS en la Juegoteca (la velocidad regulable, en el 1209).
+- [x] 1211 lista de juegos de `C:\JUEGOS`, cada uno con su máquina y su velocidad.
+- [ ] los mismos juegos en la Juegoteca, con ficha y carátula.
 - [ ] Monkey Island, jugado por el autor.
 
 **Fase 3, SOMA PC-386: Doom y Doom II.** GDT, LDT, IDT, tareas, modo protegido, V86, paginación, extensores (DOS/4GW, DPMI de cada
@@ -76,11 +75,15 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - `src/apps/pc_cpu.[ch]`, `pc_cpu_op.inc`: el procesador. `pc_cpu_op.inc` se incluye dos veces, con operandos de 16 y de 32 bits.
   Las faltas vuelven con `SALTO_VE` a `pcc_corre` y la instrucción se queda sin hacer: **nada se escribe en un registro antes de
   haber leído y comprobado toda la memoria**; lo que lee y escribe en el mismo sitio usa `leem`. Las banderas van aplazadas
-  (`rz`, `rs`, `rp`, `aux`). Toda la memoria pasa por la TLB: la paginación solo tendrá que cambiar `fisica`.
+  (`rz`, `rs`, `rp`, `aux`). Toda la memoria pasa por la TLB: la paginación entra en `fisica` (`traduce`).
+- `src/apps/pc_cpu_prot.inc`: el modo protegido. Cada segmento lleva en `nr` y `nw` cuánto se puede leer y escribir sin mirar más: quien cambie un segmento lo hace con `pon_seg` o `carga_real`.
 - `src/apps/pc_maq.[ch]`: la máquina. `pcm_corre(us)` corre hasta el próximo suceso (IRQ 0, tecla, alarma). Con la CPU en HLT, el
   tiempo salta: una máquina en reposo no gasta.
 - `src/apps/pc_bios.c`: la BIOS. En la ROM solo hay entradas de pocos bytes con `0F 3F n`, que la CPU entrega a `pcb_servicio`. Un
   servicio que espera (una tecla, un sector) devuelve 1 o 2 y la CPU repite la misma instrucción.
+- `src/apps/pc_vga.c` (la pantalla sale de los registros, no del número del modo), `pc_raton.c` (INT 33h dentro de la BIOS), `pc_son.[ch]` (altavoz, Sound Blaster y DMA) y `pc_opl.[ch]` (AdLib): todo lo que
+  suena se calcula hasta el momento justo antes de cambiar nada (`pcs_hasta`).
+- `src/apps/pc_juegos.[ch]`: la lista de `C:\JUEGOS`. `src/ui/gui_pc_completa.c`: la pantalla completa.
 - `src/apps/pc_motor.[ch]`: las órdenes de la ventana sobre la máquina. Lo usan `pcsvc` (x86_64) y la ventana directamente (AArch64 y las pruebas).
 - `src/apps/pc_app.[ch]`: la ventana. Con la máquina solo habla el hilo `somapc`; lo demás lo apunta en `g_quiere`.
 - `src/apps/pc_fat.[ch]` y `src/apps/pc_unidad.[ch]`: el disco C: visto desde SOMA. Las operaciones de `pc_unidad.c` llegan con el cerrojo de las unidades cogido:
@@ -94,8 +97,9 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 ```
 make test                                  # test_pc_cpu_1201 y test_pc_maq_1202, entre las demás
 python3 tools/pc_prueba_cpu.py             # el procesador contra 1,76 millones de casos de un 386 real (baja 1,2 GB la primera vez)
-python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas (PC_DOS=disquete.img: con ese DOS)
-PC_DOS=disquete.img python3 tests/prueba_somapc_disco_1204.py CARPETA   # el disco C: de punta a punta, con un pendrive de SOMA
+python3 tools/pc_prueba_vga.py             # la pantalla contra la VGA de QEMU, punto por punto (nasm, qemu-system-i386, Pillow)
+PC_DOS=disquete.img python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas; igual las demás prueba_somapc_*:
+                                           # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210 y juegos_1211
 PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DOS
 ```
 
@@ -105,12 +109,10 @@ github.com/pbatard/rufus y el sector de arranque de `tests/asm/pc_arranque_1202.
 
 ## Si la conversación se corta
 
-Pega esto en una nueva, con los `.patch` de SOMA PC adjuntos:
+Pega esto en una nueva:
 
 ```
 Trabajamos en SOMA: https://github.com/mlalejandre/x86-soma (rama main).
-Lee CLAUDE.md del repositorio y sigue su apartado «Empezar una sesión de cero». Después aplica con git am, en orden de número, los
-parches de SOMA PC que adjunto (1201 en adelante) y lee docs/SOMA_PC.md: es el plan acordado y dice por dónde vamos.
-Sigue por lo primero que quede sin marcar en «Fases». No hagas git push: publico yo. Los parches de SOMA PC se retienen hasta que yo
-avise de que los del navegador están publicados; entonces se rehacen sobre origin/main.
+Lee CLAUDE.md del repositorio y sigue su apartado «Empezar una sesión de cero». Después lee docs/SOMA_PC.md: es el plan acordado de SOMA PC
+y dice por dónde vamos. Sigue por lo primero que quede sin marcar en «Fases». No hagas git push: publico yo.
 ```

@@ -2,6 +2,7 @@
  * las unidades cogido: aqui se lee y se escribe la imagen con unid_dentro_*, que no lo cogen. */
 #include "pc_unidad.h"
 #include "pc_fat.h"
+#include "pc_juegos.h"
 #include "../core/unidades.h"
 #include "../core/hora.h"
 #include "mem.h"
@@ -90,6 +91,9 @@ static void reconcilia(void *a)
 }
 void pcu_mira(void) { unid_con_cerrojo(reconcilia, 0); }
 
+struct pide_j { struct pcj *o; int max, n; };
+static void juegos(void *a) { struct pide_j *p = (struct pide_j *)a; fresca(); p->n = g_on ? pcj_escanea(&V, p->o, p->max) : -1; }
+int pcu_juegos(struct pcj *o, int max) { struct pide_j p = { o, max, -1 }; unid_con_cerrojo(juegos, &p); return p.n; }
 int pcu_crea(const char *img, uint32_t cil, int (*avance)(int pc))
 {
     if (cil < 20 || cil > 1024) return EXFAT_E_ARG;

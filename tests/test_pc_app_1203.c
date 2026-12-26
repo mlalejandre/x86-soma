@@ -8,6 +8,7 @@
 #include "thread.h"
 #include "pc_app.h"
 #include "pc_prog_1202.h"
+#include "pc_juegos.h"
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
 static uint64_t g_ms = 1000; uint64_t timer_get_uptime_ms(void) { return g_ms; }
@@ -24,15 +25,19 @@ void gui_despierta(void) { }
 struct tcb *thread_create(const char *n, thread_func_t f, void *a) { if (!strcmp(n, "somapc-disco")) f(a); return (struct tcb *)1; }
 void thread_sleep(uint32_t ms) { g_ms += ms; (void)pc_app_paso(ms * 1000u); }
 static uint32_t g_creado; static uint8_t g_img[1474560]; static char g_conf[2048]; static int g_leidos;
-int vfs_size(const char *r) { return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && !strcmp(r, "/usuario/SOMA PC/Disco C.img") ? (int)(g_creado * 1008 * 512) : -1; }
+/* SOMA_1211_PC_JUEGOS: un C: con DOS y tres juegos */
+static int g_c; static char g_auto[1024] = "PROMPT $P$G\r\n", g_config[256], g_bat[256], g_jconf[256];
+static char *de_c(const char *r) { return !g_c ? 0 : !strcmp(r, "/usb/SOMA_PC/AUTOEXEC.BAT") ? g_auto : !strcmp(r, "/usb/SOMA_PC/CONFIG.SYS") ? g_config : !strcmp(r, "/usb/SOMA_PC/SOMA/JUEGO.BAT") ? g_bat : !strcmp(r, "/etc/somapc_juegos.conf") ? g_jconf : 0; }
+int pcu_juegos(struct pcj *o, int max) { static const char *const N[] = { "DOOM2", "MONKEY", "Prince of Persia" }; if (!g_c || max < 3) return -1; memset(o, 0, 3 * sizeof *o); for (int i = 0; i < 3; i++) { strcpy(o[i].nombre, N[i]); strcpy(o[i].corto, i == 2 ? "PRINCE~1" : N[i]); strcpy(o[i].prog[0], i == 2 ? "PRINCE.EXE" : i ? "MONKEY.EXE" : "DOOM2.EXE"); o[i].n = 1; } strcpy(o[0].prog[1], "SETUP.EXE"); o[0].n = 2; return 3; }
+int vfs_size(const char *r) { if (g_c && !strcmp(r, "/usb/SOMA_PC/COMMAND.COM")) return 54645; { char *q = de_c(r); if (q) return q == g_bat && !*q ? -1 : (int)strlen(q); } return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && !strcmp(r, "/usuario/SOMA PC/Disco C.img") ? (int)(g_creado * 1008 * 512) : -1; }
 int vfs_read_at(const char *r, uint64_t o, void *b, uint32_t n) { if (vfs_size(r) < 0 || o + n > sizeof g_img) return -1; memcpy(b, g_img + o, n); g_leidos++; return (int)n; }
-char *vfs_read_alloc(const char *r, uint32_t *n) { if (strcmp(r, "/etc/somapc.conf") || !g_conf[0]) return 0; char *c = strdup(g_conf); *n = (uint32_t)strlen(c); return c; }
-int vfs_write(const char *r, const char *d, uint32_t n) { if (strcmp(r, "/etc/somapc.conf") || n >= sizeof g_conf) return -1; memcpy(g_conf, d, n); g_conf[n] = 0; return (int)n; }
+char *vfs_read_alloc(const char *r, uint32_t *n) { { char *q = de_c(r); if (q && *q) { *n = (uint32_t)strlen(q); return strdup(q); } } if (strcmp(r, "/etc/somapc.conf") || !g_conf[0]) return 0; char *c = strdup(g_conf); *n = (uint32_t)strlen(c); return c; }
+int vfs_write(const char *r, const char *d, uint32_t n) { { char *q = de_c(r); if (q) { memcpy(q, d, n); q[n] = 0; return (int)n; } } if (strcmp(r, "/etc/somapc.conf") || n >= sizeof g_conf) return -1; memcpy(g_conf, d, n); g_conf[n] = 0; return (int)n; }
 /* SOMA_1204_PC_DISCO: el disco C: como carpeta de SOMA (el de verdad, en test_pc_unidad_1204.c) */
 static char g_pcu[300]; static int g_pcu_enc; static uint32_t g_creado;
 void pcu_quiere(const char *r, int enc) { snprintf(g_pcu, sizeof g_pcu, "%s", r ? r : ""); g_pcu_enc = enc; }
 void pcu_mira(void) { }
-int pcu_montada(void) { return 0; }
+int pcu_montada(void) { return g_c; }
 struct pcr_op; void pcs_atiende(struct pcr_op *o, uint8_t *d) { (void)o; (void)d; }
 int pcu_crea(const char *r, uint32_t cil, int (*av)(int)) { snprintf(g_pcu, sizeof g_pcu, "%s", r); g_creado = cil; return av(50) || av(100) ? -1 : 0; }
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
@@ -99,6 +104,15 @@ int main(int argc, char **av)
     memset(g_fb, 0, (size_t)W * H * 4); pc_app_pinta_completa(W, H); (void)pc_app_mouse(W / 2, H / 2, 0, 0, W, H, 0, 0); corre(100); pc_app_pinta_completa(W, H);
     { int n = 0; for (int y = H / 2 - 2; y < H / 2 + 50; y++) for (int x = W / 2 - 2; x < W / 2 + 50; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
     orden("apaga"); OK(!pc_app_tapa(W / 2, 380));
+    /* SOMA_1211_PC_JUEGOS: la lista; se cambia el programa y la velocidad del primero y se juega: su maquina, su .BAT y las lineas de AUTOEXEC */
+    g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco C.img"); foto(0, ""); pc_app_click(150, 25, 0, 0, W, H); foto(dir, "9_juegos");
+    OK(strstr(orden("juegos"), "MONKEY  (MONKEY.EXE, 386, 4 MB, 386 a 33 MHz)")); foto(0, "");
+    OK(strstr(orden("juega NOESTA"), "No est")); OK(strstr(orden("juega DOOM2"), "Jugando a DOOM2")); OK(pc_app_encendida() && strstr(orden("estado"), "Juego: DOOM2") && strstr(T, "386, 4 MB"));
+    OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "BLASTER=A220") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));
+    orden("velocidad 7"); OK(!strcmp(g_jconf, "DOOM2 DOOM2.EXE 1 6\n")); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
+    orden("enciende"); OK(!strcmp(g_bat, "@REM\r\n")); OK(!strstr(orden("estado"), "Juego:") && strstr(T, "8086")); orden("apaga");
+    { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 486 a 66 MHz)")); }
+    g_c = 0;
     if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;
