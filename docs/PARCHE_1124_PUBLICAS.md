@@ -43,4 +43,4 @@ Bloque 1124 de `tests/test_motor_web_959.py`: quince páginas comparadas con lo 
 
 - Los bordes `double`, `groove`, `ridge`, `inset` y `outset` se dibujan lisos.
 - Dentro de un marco vacío que rellena la página no se puede medir (`getBoundingClientRect` da cero); su ancho y su alto, sí.
-- No se ha tocado ningún archivo protegido.
+- **Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_page.c`. <!-- SOMA_1130 -->

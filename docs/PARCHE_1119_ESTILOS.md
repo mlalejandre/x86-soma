@@ -29,3 +29,5 @@ Bloque 1119 de `tests/test_motor_web_959.py`: `estilos_1119.html`, `destinos_111
 ## Lo que no hace
 
 Lo que una pagina escriba en el documento de un marco no llega al marco: es una copia para leer. Los dibujos de otro archivo, solo del mismo sitio (Chrome igual) y hasta 24 archivos a la vez.
+
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_net.c`, `src/apps/web_page.c`, `src/user/websvc.c`. <!-- SOMA_1130 -->

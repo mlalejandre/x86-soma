@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1130_PROTEGIDOS -->
+### Qué parches tocan archivos protegidos (1130)
+
+- **Documentos.** Siete parches de la noche del 25 al 26 (1117, 1118, 1119, 1121, 1122, 1124 y 1126) tocan archivos de `protected.txt`, con permiso del autor, y sus documentos no lo decían o decían lo contrario. Ya lo dicen.
+
 <!-- SOMA_1129_MARCOS -->
 ### Un marco avisa cada vez que carga (1129)
 

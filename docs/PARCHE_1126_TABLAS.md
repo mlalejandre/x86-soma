@@ -44,7 +44,7 @@ degradados y los colores sí salían, y por eso no se había visto. `getComputed
 Bloque 1126 de `tests/test_motor_web_959.py`: ocho páginas con lo que da Chrome y una de bordes y fondos, por el color de 40 puntos (el cuadro entero sale igual, sin un punto distinto).
 `tests/test_srcfs_pack.py`: 42 de 42.
 
-No se ha tocado ningún archivo protegido.
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_net.c`, `src/apps/web_page.c`. <!-- SOMA_1130 -->
 
 ## Lo que se ha visto y queda
 

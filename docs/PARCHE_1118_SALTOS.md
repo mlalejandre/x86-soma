@@ -37,3 +37,5 @@ En el equipo los tiempos son otros (no emula), y si lo que se pide no esta desca
 
 Con VP9 y H.265 se siguen decodificando todos los fotogramas hasta el punto pedido. Un archivo suelto (MP4 sin MediaSource) y la aplicacion YouTube abren otra conexion en cada salto lejano, como antes.
 YouTube de verdad no se ha probado aqui: hay que verlo en el equipo.
+
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_page.c`, `src/arch/x86_64/web_r3.c`, `src/core/web_r3_abi.h`, `src/user/websvc.c`. <!-- SOMA_1130 -->

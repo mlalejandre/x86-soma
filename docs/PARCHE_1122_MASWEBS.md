@@ -32,3 +32,5 @@ puede volver a definir; `iframe.contentWindow.Array` y las demás son las de ver
 
 `tab-size`, `object-position` en puntos y `font-weight` con decimales no se leen; asignar a `window` en modo estricto no lanza; el alto de línea sigue siendo entero; un `<iframe>` que aún carga no tiene documento y `load` de la
 página no lo espera.
+
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_page.c`. <!-- SOMA_1130 -->

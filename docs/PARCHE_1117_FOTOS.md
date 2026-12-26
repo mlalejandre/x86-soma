@@ -26,3 +26,5 @@ las cinco. 6300 archivos JPEG y PNG estropeados al azar, a tamanos al azar, bajo
 ## Lo que no hace
 
 AVIF y HEIC siguen sin verse. Un WebP o un GIF, hasta 24 megapixeles.
+
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_net.c`, `src/apps/web_page.c`. <!-- SOMA_1130 -->

@@ -28,3 +28,5 @@ CSV hecho por la pagina, un comprimido con su permiso y la lectura de un PDF de 
 
 Un video que la pagina pone a trozos (YouTube) no es un archivo: lo dice y no lo guarda. En las webs que piden cuenta para bajar (freemusicarchive.org) hace falta la persona. Las fotos que son fondo de una caja (CSS) no salen
 en la lista.
+
+**Toca archivos de `protected.txt`**, con el permiso del autor del 25-12: `src/apps/web_page.c`, `src/core/web_r3_abi.h`, `src/user/websvc.c`. <!-- SOMA_1130 -->
