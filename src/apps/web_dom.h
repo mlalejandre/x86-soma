@@ -205,6 +205,7 @@ int  wd_has_class(const struct wnode *n, const char *cls);
 void wd_text_content(const struct wnode *n, struct wb *out);
 void wd_set_text(struct wdoc *d, struct wnode *n, const char *s);
 void wd_outer_html(const struct wnode *n, struct wb *out, int inner_only);
+const char *wd_sin_cr(const char *h, uint32_t *n);      /* SOMA_1126: \r\n y \r como \n */
 void wd_html_hasta(const struct wnode *n, struct wb *out, int inner_only, const struct wnode *hasta);      /* SOMA_1124: sin lo que va detras de hasta */
 struct wnode *wd_por_llegar(const struct wdoc *d, const struct wnode *e);      /* SOMA_1124: el primer hijo de e que el analizador aun no habria leido, 0 = ninguno */
 extern struct wnode *(*wd_plantilla)(const struct wnode *n);       /* SOMA_1098_ENCAJE: el fragmento con lo de dentro de un <template> (su content), o 0 */

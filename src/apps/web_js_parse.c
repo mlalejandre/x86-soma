@@ -74,16 +74,19 @@ static int is_kw(const char *s, uint32_t n)
     for (int j = 0; j < lx_kn[c]; j++) { int i = lx_ki[c][j]; if (lx_kwl[i] == n && wu_strneq(KW[i], s, n)) return 1; }
     return 0;
 }
+/* SOMA_1126: tambien acaban un renglon los separadores U+2028 y U+2029 (E2 80 A8 y A9); los retornos de carro sueltos ya vienen cambiados (js_parse) */
+#define FIN_LIN(c, e) (*(c) == '\n' || ((uint8_t)*(c) == 0xE2 && (c) + 2 < (e) && (uint8_t)(c)[1] == 0x80 && ((uint8_t)(c)[2] | 1) == 0xA9))
 static void skip_ws(struct ps *p)
 {
     for (;;) {
         char c = p->cur < p->e ? *p->cur : 0;
         if (c == '\n') { p->tok.nl = 1; p->line++; p->cur++; }
         else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v') p->cur++;
+        else if ((uint8_t)c == 0xE2 && FIN_LIN(p->cur, p->e)) { p->tok.nl = 1; p->line++; p->cur += 3; }
         else if ((uint8_t)c == 0xC2 && p->cur + 1 < p->e && (uint8_t)p->cur[1] == 0xA0) p->cur += 2;
         else if ((uint8_t)c == 0xEF && p->cur + 2 < p->e && (uint8_t)p->cur[1] == 0xBB && (uint8_t)p->cur[2] == 0xBF) p->cur += 3;   /* SOMA_973: la marca del principio de un archivo cuenta como un blanco */
-        else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
-        else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') { p->tok.nl = 1; p->line++; } p->cur++; } p->cur += 2; }
+        else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '/') { while (p->cur < p->e && !FIN_LIN(p->cur, p->e)) p->cur++; }
+        else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (FIN_LIN(p->cur, p->e)) { p->tok.nl = 1; p->line++; } p->cur++; } p->cur += 2; }
         else if (c == '<' && p->cur + 3 < p->e && !memcmp(p->cur, "<!--", 4)) { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
         else if (c == '#' && p->cur == p->s && p->cur + 1 < p->e && p->cur[1] == '!') { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
         else break;
@@ -137,7 +140,7 @@ static void tpl_codigo(struct ps *p, int nivel)   /* p->cur tras "${": avanza ha
         char c0 = *p->cur;
         /* SOMA_523_NAVEGADOR: dentro de ${...} hay codigo: comentarios y expresiones regulares (Vue: ${e.replace(/"/g,"&quot;")}),
          * cuyas comillas no abren cadenas */
-        if (c0 == '/' && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; continue; }
+        if (c0 == '/' && p->cur[1] == '/') { while (p->cur < p->e && !FIN_LIN(p->cur, p->e)) p->cur++; continue; }
         if (c0 == '/' && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') p->line++; p->cur++; } p->cur += 2; continue; }
         if (c0 == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
                           prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
@@ -368,7 +371,7 @@ static const char *tpl_fin_expr(const char *s, const char *e)
         if (c == '}') { if (!--depth) return s; prev = c; s++; continue; }
         if (c == '"' || c == '\'') { s++; while (s < e && *s != c) { if (*s == '\\') s++; s++; } s++; prev = '"'; continue; }
         if (c == '`') { s++; while (s < e && *s != '`') { if (*s == '\\') { s += 2; continue; } if (*s == '$' && s + 1 < e && s[1] == '{') { const char *f = tpl_fin_expr(s + 2, e); s = f < e ? f + 1 : e; continue; } s++; } s++; prev = '"'; continue; }
-        if (c == '/' && s + 1 < e && s[1] == '/') { while (s < e && *s != '\n') s++; continue; }
+        if (c == '/' && s + 1 < e && s[1] == '/') { while (s < e && !FIN_LIN(s, e)) s++; continue; }
         if (c == '/' && s + 1 < e && s[1] == '*') { s += 2; while (s + 1 < e && !(s[0] == '*' && s[1] == '/')) s++; s += 2; continue; }
         if (c == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
                          prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
@@ -1010,8 +1013,19 @@ static struct jn *analiza_todo(struct jrt *rt, const char *src, uint32_t len, in
     return prog;
 }
 /* SOMA_973: con pereza si el script es grande; si no se entiende, otra vez sin ella (y con el error de siempre) */
+/* SOMA_1126: \r\n y \r cuentan como \n en todo el programa (tambien dentro de las plantillas: lo dice el estandar). Un guion con los renglones acabados en \r
+ * (nationalgeographic.com.es) se perdia entero en su primer comentario de // */
+static const char *sin_retornos(struct jrt *rt, const char *s, uint32_t *n)
+{
+    int hace = 0, comilla = 0; for (uint32_t i = 0; i < *n && !hace; i++) { if (s[i] == '`') comilla = 1; else if (s[i] == '\r') hace = comilla || i + 1 >= *n || s[i + 1] != '\n'; }
+    if (!hace) return s;
+    char *d = (char *)js_alloc_atomic(rt, *n + 1); uint32_t k = 0; for (uint32_t i = 0; i < *n; i++) { if (s[i] != '\r') d[k++] = s[i]; else if (i + 1 >= *n || s[i + 1] != '\n') d[k++] = '\n'; }
+    d[k] = 0; const char *q = js_fuente_nombre(rt, s); if (q) { char u[1024]; wu_copy(u, q, sizeof u); js_fuente_apunta(rt, d, k, u); }
+    *n = k; return d;
+}
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
 {
+    src = sin_retornos(rt, src, &len);
     if (!js_fuente_nombre(rt, src) && wu_find(src, "import")) { const char *q = js_quien_llama(rt); if (q) { char u[256]; wu_copy(u, q, sizeof u); js_fuente_apunta(rt, src, len, u); } }   /* SOMA_1008: import() dentro de new Function(): desde el script que la hizo (Stencil: correos.es) */
     int n = 0; struct jn *r = analiza_todo(rt, src, len, err_line, errmsg, errmax, len >= PZ_MIN_SCRIPT, &n);
     return r || !n ? r : analiza_todo(rt, src, len, err_line, errmsg, errmax, 0, &n);

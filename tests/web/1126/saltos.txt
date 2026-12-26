@@ -1,0 +1,40 @@
+DIV8,8,50,30
+DIV58,8,50,30
+DIV8,38,50,30
+DIV58,38,50,30
+DIV8,68,50,30
+DIV8,98,50,30
+DIV8,128,50,30
+DIV58,146,50,30
+DIV8,176,50,30
+DIV58,194,50,30
+P8,240,1264,18
+HR8,274,1264,2
+HR8,284,1264,1
+HR8,293,1264,2
+HR8,303,1264,8
+HR8,319,1264,2
+HR8,329,1264,4
+HR8,341,1264,2
+HR8,351,1264,5
+HR323,364,634,2
+HR8,374,102,2
+HR1170,384,102,2
+HR8,394,1264,6
+HR8,408,1264,1
+HR8,417,1264,2
+HR635,435,2,2
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgba(0, 0, 0, 0)
+inset 1px 1px 0px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgba(0, 0, 0, 0)
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgba(0, 0, 0, 0)
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 6px 8px 0px rgba(0, 0, 0, 0)
+solid 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgb(128, 128, 128)
+solid 1px rgb(128, 128, 128) rgb(128, 128, 128) 2px 8px 0px rgb(128, 128, 128)
+solid 1px rgb(255, 0, 0) rgb(128, 128, 128) 0px 8px 0px rgb(255, 0, 0)
+solid 1px rgb(255, 0, 0) rgb(128, 128, 128) 3px 8px 0px rgb(255, 0, 0)
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 315px rgba(0, 0, 0, 0)
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 1162px 8px 0px rgba(0, 0, 0, 0)
+inset 1px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px 8px 1162px rgba(0, 0, 0, 0)
+inset 3px rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgba(0, 0, 0, 0)
+none 0px rgb(128, 128, 128) rgb(128, 128, 128) 1px 8px 0px rgb(0, 0, 0)
+solid inset inset 1px rgb(0, 0, 0) rgb(128, 128, 128) rgb(128, 128, 128) rgb(128, 128, 128) 0px 8px 0px rgba(0, 0, 0, 0)

@@ -7,6 +7,19 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1126_TABLAS -->
+### Tablas, fondos de página e iconos, como en Chrome (1126)
+
+Tanda de webs de otro estilo (wikis, documentación, webs antiguas y de la administración), al lado de Chrome:
+
+- **Tablas.** Se ven las rayas de las filas, los grupos y las columnas cuando los bordes van juntos (`border-collapse`): antes solo las de las celdas. Los títulos van fuera del borde y debajo si la web lo pide: el pie de las fotos de cualquier wiki salía encima. `<col>` y `<colgroup>`, `frame` y `rules`, fondos de fila con degradado.
+- **La imagen de fondo de la página** no se pedía nunca (`body { background: url(…) }` y `<body background>`).
+- **Iconos.** Los dibujos SVG sin medidas ya no salen enormes dentro de un botón o de un menú, no falta la mitad de los de Font Awesome 6, y se ven los logos puestos con `<object>` (aemps.gob.es).
+- Bordes dobles, hundidos, en relieve y en surco, con los tonos de Chrome; `<hr>` igual que la suya.
+- `<br clear="all">` baja por debajo de lo flotante.
+- Los guiones con los renglones acabados en retorno de carro ya funcionan (nationalgeographic.com.es).
+- El respaldo de las fuentes en el disco vuelve a llevar `core/mem.c`: se había quedado fuera por lo que ha crecido el navegador.
+
 <!-- SOMA_1125_FORMAS -->
 ### Las webs grandes, más ágiles, y los mapas de Google enteros (1125)
 

@@ -24,9 +24,9 @@ static void m_skip(struct mtx *m, int *nl)
 {
     for (;;) {
         while (m->p < m->e && (*m->p == ' ' || *m->p == '\t' || *m->p == '\n' || *m->p == '\r' || (unsigned char)*m->p == 0xC2 || (unsigned char)*m->p == 0xA0)) { if (*m->p == '\n') *nl = 1; m->p++; }
-        if (m->p + 1 < m->e && m->p[0] == '/' && m->p[1] == '/') { while (m->p < m->e && *m->p != '\n') m->p++; continue; }
+        if (m->p + 1 < m->e && m->p[0] == '/' && m->p[1] == '/') { while (m->p < m->e && *m->p != '\n' && *m->p != '\r') m->p++; continue; }
         if (m->p + 1 < m->e && m->p[0] == '/' && m->p[1] == '*') { m->p += 2; while (m->p + 1 < m->e && !(m->p[0] == '*' && m->p[1] == '/')) { if (*m->p == '\n') *nl = 1; m->p++; } m->p = m->p + 2 <= m->e ? m->p + 2 : m->e; continue; }
-        if (m->p + 3 < m->e && m->p[0] == '<' && m->p[1] == '!' && m->p[2] == '-' && m->p[3] == '-') { while (m->p < m->e && *m->p != '\n') m->p++; continue; }
+        if (m->p + 3 < m->e && m->p[0] == '<' && m->p[1] == '!' && m->p[2] == '-' && m->p[3] == '-') { while (m->p < m->e && *m->p != '\n' && *m->p != '\r') m->p++; continue; }
         break;
     }
 }

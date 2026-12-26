@@ -987,6 +987,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - el JavaScript recoge antes de rendirse y suelta el codigo que no se usa; `stretch` y `fit-content(100%)` ([1123](docs/PARCHE_1123_MEMORIA.md)). <!-- SOMA_1123_MEMORIA -->
 - webs públicas y encargos corrientes: correos.es, aena.es, ine.es, mapa.gob.es y miteco.gob.es como en Chrome; expresiones regulares sin límite de pila ([1124](docs/PARCHE_1124_PUBLICAS.md)). <!-- SOMA_1124_PUBLICAS -->
 - las webs grandes gastan menos memoria y contestan antes (las formas de objeto que ya no se usan se sueltan); los mapas de Google, sin trozos en blanco ([1125](docs/PARCHE_1125_FORMAS.md)). <!-- SOMA_1125_FORMAS -->
+- Navegador: tablas con sus rayas, títulos y columnas; la imagen de fondo de la página; iconos SVG y de Font Awesome en su tamaño ([1126](docs/PARCHE_1126_TABLAS.md)). <!-- SOMA_1126_TABLAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

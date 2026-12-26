@@ -29,7 +29,7 @@ static const char web_ua_css[] =
     "a[href]{color:#0000EE;text-decoration:underline;cursor:pointer}\n"
     "mark{background:#ff0;color:#000}\n"
     "abbr[title]{text-decoration:underline}\n"
-    "hr{margin:.5em 0;border-top:1px solid #9a9a9a;border-bottom:1px solid #eeeeee;height:0;overflow:hidden}\n"
+    "hr{margin:.5em auto;border:1px inset;color:gray;overflow:hidden}\n"
     "ul,ol,menu,dir{margin:1em 0;padding-left:40px}\n"
     "ul,menu,dir{list-style-type:disc}\n"
     "ol{list-style-type:decimal}\n"
@@ -86,7 +86,7 @@ static const char web_ua_css[] =
 static const char web_ua_css_legacy[] =
     "h1{font-size:32px;margin:21px 0}h2{font-size:24px;margin:20px 0}h3{font-size:19px;margin:19px 0}h4{font-size:16px;margin:21px 0}h5{font-size:13px;margin:22px 0}h6{font-size:11px;margin:25px 0}\n"
     "button,select,input[type=button],input[type=submit],input[type=reset],input[type=checkbox],input[type=radio],input[type=color],input[type=search],input[type=range],input[type=file],input[type=image]{box-sizing:content-box}\n"
-    "p,dl{margin:16px 0}blockquote,figure{margin:16px 40px}hr{margin:8px 0}ul,ol,menu,dir{margin:16px 0}ul ul,ul ol,ol ul,ol ol{margin:0}\n"
+    "p,dl{margin:16px 0}blockquote,figure{margin:16px 40px}hr{margin:8px auto}ul,ol,menu,dir{margin:16px 0}ul ul,ul ol,ol ul,ol ol{margin:0}\n"
     "input,textarea,select{border:1px solid #767676;padding:2px 4px;border-radius:2px;background:#fff}button,input[type=submit],input[type=button],input[type=reset]{border:1px solid #767676;border-radius:3px;padding:2px 8px}\n"
 ;
 #endif

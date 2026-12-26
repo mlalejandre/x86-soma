@@ -386,7 +386,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(WHITE_SPACE,"white-space") X(TEXT_WRAP,"text-wrap") X(TEXT_WRAP_STYLE,"text-wrap-style") X(TEXT_WRAP_MODE,"text-wrap-mode") X(VERTICAL_ALIGN,"vertical-align") X(TEXT_OVERFLOW,"text-overflow") X(WORD_BREAK,"word-break") X(OVERFLOW_WRAP,"overflow-wrap") \
  X(WORD_WRAP,"word-wrap") X(LIST_STYLE,"list-style") X(LIST_STYLE_TYPE,"list-style-type") X(LIST_STYLE_POSITION,"list-style-position") \
  X(BACKGROUND,"background") X(BACKGROUND_COLOR,"background-color") X(BACKGROUND_IMAGE,"background-image") X(BACKGROUND_REPEAT,"background-repeat") \
- X(BACKGROUND_SIZE,"background-size") X(BACKGROUND_POSITION,"background-position") X(BORDER_COLLAPSE,"border-collapse") X(BORDER_SPACING,"border-spacing") \
+ X(BACKGROUND_SIZE,"background-size") X(BACKGROUND_POSITION,"background-position") X(BORDER_COLLAPSE,"border-collapse") X(CAPTION_SIDE,"caption-side") X(EMPTY_CELLS,"empty-cells") X(BORDER_SPACING,"border-spacing") \
  X(CURSOR,"cursor") X(TOP_LEFT_RADIUS,"border-top-left-radius") X(TOP_RIGHT_RADIUS,"border-top-right-radius") X(BOTTOM_LEFT_RADIUS,"border-bottom-left-radius") \
  X(BOTTOM_RIGHT_RADIUS,"border-bottom-right-radius") X(PLACE_ITEMS,"place-items") X(INSET_BLOCK_START,"inset-block-start") X(MARGIN_INLINE,"margin-inline") \
  X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") X(BACKGROUND_POSITION_Y,"background-position-y") X(BACKGROUND_ATTACHMENT,"background-attachment") X(BACKGROUND_ORIGIN,"background-origin") X(BACKGROUND_CLIP,"background-clip") X(OUTLINE,"outline") X(CONTAINER,"container") X(CONTAINER_TYPE,"container-type") X(CONTAINER_NAME,"container-name") X(OUTLINE_WIDTH,"outline-width") X(OUTLINE_STYLE,"outline-style") X(OUTLINE_COLOR,"outline-color") X(OUTLINE_OFFSET,"outline-offset") X(TEXT_FILL,"text-fill-color") \
@@ -539,14 +539,16 @@ static int apply_box4(struct actx *a, struct wlen *arr, const char *v, uint32_t 
 
 static int border_style_of(const char *t, uint32_t n)
 {
-    if (is_kw(t, n, "none") || is_kw(t, n, "hidden")) return 0;
+    if (is_kw(t, n, "none")) return 0;
     if (is_kw(t, n, "dashed")) return 2;
     if (is_kw(t, n, "dotted")) return 3;
     if (is_kw(t, n, "-soma-field")) return 4;    /* SOMA_188: borde de control (UA): 2px de caja, se pinta como el tema */
     if (is_kw(t, n, "-soma-button")) return 5;
-    if (is_kw(t, n, "solid") || is_kw(t, n, "double") || is_kw(t, n, "groove") || is_kw(t, n, "ridge") || is_kw(t, n, "inset") || is_kw(t, n, "outset")) return 1;
+    if (is_kw(t, n, "solid")) return 1;
+    static const char *const M[] = { "double", "groove", "ridge", "inset", "outset", "hidden" }; for (int i = 0; i < 6; i++) if (is_kw(t, n, M[i])) return BE_DOBLE + i;      /* SOMA_1126 */
     return -1;
 }
+static int borde_llano(int bs) { return bs == BE_OCULTO ? 0 : bs > 3 ? 1 : bs; }      /* outline y column-rule: esos estilos, como solid */
 
 static void apply_border_one(struct actx *a, struct wstyle *st, int mask, const char *v, uint32_t vl)
 {
@@ -562,7 +564,7 @@ static void apply_border_one(struct actx *a, struct wstyle *st, int mask, const 
     if (!seen_style) sty = 0;
     if (w < 0) w = 0;
     if (w > 200) w = 200;
-    for (int i = 0; i < 4; i++) if (mask & (1 << i)) { st->bw_e[i] = (int16_t)w; st->border_w[i] = (int16_t)(sty ? w : 0); st->border_style[i] = (uint8_t)sty; st->border_color[i] = col; }
+    for (int i = 0; i < 4; i++) if (mask & (1 << i)) { st->bw_e[i] = (int16_t)w; st->border_w[i] = (int16_t)(sty && sty != BE_OCULTO ? w : 0); st->border_style[i] = (uint8_t)sty; st->border_color[i] = col; }
 }
 
 /* SOMA_188: escapes CSS en url()/cadenas: "\00003c" -> '<' (hasta 6 cifras hex + un espacio opcional), "\X" -> 'X'.
@@ -1076,7 +1078,7 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         int unset_inh = is_kw(v, vl, "unset") && (prop == PR_COLOR || prop == PR_FONT_SIZE || prop == PR_FONT_WEIGHT || prop == PR_FONT_FAMILY ||
             prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || (prop >= PR_FONT_FEATURE_SETTINGS && prop <= PR_FONT_VARIANT_CAPS) || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
             prop == PR_LETTER_SPACING || prop == PR_WHITE_SPACE || prop == PR_TEXT_WRAP || prop == PR_TEXT_WRAP_STYLE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
-            prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE ||
+            prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE || prop == PR_CAPTION_SIDE || prop == PR_EMPTY_CELLS ||
             prop == PR_FILL || prop == PR_STROKE || prop == PR_STROKE_WIDTH || prop == PR_CARET_COLOR || prop == PR_TEXT_UNDERLINE_OFFSET || se_hereda(prop));
         if (inherit || unset_inh) {
             switch (prop) {
@@ -1102,6 +1104,8 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
             case PR_CURSOR: st->pointer = par->pointer; return;
             case PR_TEXT_INDENT: st->text_indent = par->text_indent; return;
             case PR_BORDER_COLLAPSE: st->border_collapse = par->border_collapse; return;
+            case PR_CAPTION_SIDE: st->titulo_abajo = par->titulo_abajo; return;
+            case PR_EMPTY_CELLS: st->sin_vacias = par->sin_vacias; return;
             case PR_FILL: st->svg_fill = par->svg_fill; return;
             case PR_STROKE: st->svg_stroke = par->svg_stroke; return;
             case PR_STROKE_WIDTH: st->svg_sw = par->svg_sw; return;
@@ -1293,8 +1297,8 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         while (n < 4 && (p = next_tok(p, e, &ts, &tl))) { int px = (int)WZ(3); if (is_kw(ts, tl, "thin")) px = (int)WZ(1); else if (is_kw(ts, tl, "medium")) px = (int)WZ(3); else if (is_kw(ts, tl, "thick")) px = (int)WZ(5); else if (parse_len(ts, tl, &a->lc, &b4[0], 0) && b4[0].kind == LK_VAL) px = b4[0].px; w[n++] = px; }
         if (!n) return;
         int bw[4] = { w[0], n > 1 ? w[1] : w[0], n > 2 ? w[2] : w[0], n > 3 ? w[3] : (n > 1 ? w[1] : w[0]) };
-        if (prop == PR_BORDER_WIDTH) { for (int i = 0; i < 4; i++) { st->bw_e[i] = (int16_t)bw[i]; if (st->border_style[i]) st->border_w[i] = (int16_t)bw[i]; } }   /* SOMA_989: el ancho dicho se guarda aunque el estilo llegue despues */
-        else { int i = prop - PR_BORDER_TOP_WIDTH; st->bw_e[i] = (int16_t)bw[0]; if (st->border_style[i]) st->border_w[i] = (int16_t)bw[0]; }
+        if (prop == PR_BORDER_WIDTH) { for (int i = 0; i < 4; i++) { st->bw_e[i] = (int16_t)bw[i]; if (st->border_style[i] && st->border_style[i] != BE_OCULTO) st->border_w[i] = (int16_t)bw[i]; } }   /* SOMA_989: el ancho dicho se guarda aunque el estilo llegue despues */
+        else { int i = prop - PR_BORDER_TOP_WIDTH; st->bw_e[i] = (int16_t)bw[0]; if (st->border_style[i] && st->border_style[i] != BE_OCULTO) st->border_w[i] = (int16_t)bw[0]; }
         return; }
     case PR_BORDER_STYLE: case PR_BORDER_TOP_STYLE: case PR_BORDER_RIGHT_STYLE: case PR_BORDER_BOTTOM_STYLE: case PR_BORDER_LEFT_STYLE: {
         int s[4]; int n = 0; const char *p = v, *e = v + vl;
@@ -1304,7 +1308,7 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         for (int i = 0; i < 4; i++) {
             if (prop != PR_BORDER_STYLE && i != prop - PR_BORDER_TOP_STYLE) continue;
             int sv = prop == PR_BORDER_STYLE ? bs[i] : bs[0];
-            st->border_style[i] = (uint8_t)sv; st->border_w[i] = sv ? st->bw_e[i] : 0;
+            st->border_style[i] = (uint8_t)sv; st->border_w[i] = sv && sv != BE_OCULTO ? st->bw_e[i] : 0;
         }
         return; }
     case PR_BORDER_COLOR: case PR_BORDER_TOP_COLOR: case PR_BORDER_RIGHT_COLOR: case PR_BORDER_BOTTOM_COLOR: case PR_BORDER_LEFT_COLOR: {
@@ -1546,7 +1550,7 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         const char *p = v, *e = v + vl; int w = (int)WZ(3), sty = 0;
         uint32_t col = 0;
         while ((p = next_tok(p, e, &ts, &tl))) {
-            int bs = border_style_of(ts, tl);
+            int bs = borde_llano(border_style_of(ts, tl));
             if (bs >= 0) { sty = bs; continue; }
             if (is_kw(ts, tl, "thin")) { w = (int)WZ(1); continue; } if (is_kw(ts, tl, "medium")) { w = (int)WZ(3); continue; } if (is_kw(ts, tl, "thick")) { w = (int)WZ(5); continue; }
             uint32_t c = tok_color(ts, tl, st->color, &ok);
@@ -1559,13 +1563,15 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         if (is_kw(v, vl, "thin")) st->crule_w = (uint8_t)WZ(1); else if (is_kw(v, vl, "medium")) st->crule_w = (uint8_t)WZ(3); else if (is_kw(v, vl, "thick")) st->crule_w = (uint8_t)WZ(5);
         else if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) st->crule_w = (uint8_t)(l.px < 0 ? 0 : l.px > 100 ? 100 : l.px);
         return;
-    case PR_COLUMN_RULE_STYLE: { int bs = border_style_of(v, vl); st->crule_s = (uint8_t)(bs < 0 ? 0 : bs); return; }
+    case PR_COLUMN_RULE_STYLE: { int bs = borde_llano(border_style_of(v, vl)); st->crule_s = (uint8_t)(bs < 0 ? 0 : bs); return; }
     case PR_COLUMN_RULE_COLOR: { uint32_t c = tok_color(v, vl, st->color, &ok); if (ok) st->crule_c = c; return; }
     case PR_COLUMN_FILL: st->col_fill = is_kw(v, vl, "auto") ? 1 : 0; return;
     case PR_BREAK_INSIDE: st->brk_avoid = (is_kw(v, vl, "avoid") || is_kw(v, vl, "avoid-column") || is_kw(v, vl, "avoid-page")) ? 1 : 0; return;
     case PR_BOX_ORIENT: st->box_v = is_kw(v, vl, "vertical") || is_kw(v, vl, "block-axis"); return;
     case PR_LINE_CLAMP: { int n = is_kw(v, vl, "none") ? 0 : wu_atoi(v); st->line_clamp = (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n); return; }
     case PR_BORDER_COLLAPSE: st->border_collapse = is_kw(v, vl, "collapse"); return;
+    case PR_EMPTY_CELLS: st->sin_vacias = (uint8_t)is_kw(v, vl, "hide"); return;
+    case PR_CAPTION_SIDE: if (is_kw(v, vl, "bottom") || is_kw(v, vl, "block-end")) st->titulo_abajo = 1; else if (is_kw(v, vl, "top") || is_kw(v, vl, "block-start") || is_kw(v, vl, "initial")) st->titulo_abajo = 0; return;   /* SOMA_1126 */
     case PR_BORDER_SPACING: if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) { st->spacing_h = (int16_t)l.px; st->spacing_v = (int16_t)l.px;
             const char *p = next_tok(v, v + vl, &ts, &tl); if (p && next_tok(p, v + vl, &ts, &tl) && parse_len(ts, tl, &a->lc, &l, 0)) st->spacing_v = (int16_t)l.px; } return;
     case PR_CURSOR: st->pointer = is_kw(v, vl, "pointer"); return;
@@ -1632,7 +1638,7 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         const char *p = v, *e = v + vl; if (prop == PR_OUTLINE) { st->ol_w = (int16_t)WZ(3); st->ol_s = 0; st->ol_c = 1; }
         while ((p = next_tok(p, e, &ts, &tl))) {
             int bs = border_style_of(ts, tl); if (is_kw(ts, tl, "auto")) { st->ol_s = 1; if (prop == PR_OUTLINE) st->ol_c = 0xFF1A73E8u; continue; }
-            if (bs >= 0) { st->ol_s = (uint8_t)bs; continue; }
+            if (bs >= 0) { st->ol_s = (uint8_t)borde_llano(bs); continue; }
             if (is_kw(ts, tl, "thin")) { st->ol_w = 1; continue; }
             if (is_kw(ts, tl, "medium")) { st->ol_w = 3; continue; }
             if (is_kw(ts, tl, "thick")) { st->ol_w = 5; continue; }
@@ -2857,7 +2863,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->frasg = par->frasg; st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; st->fr_kern = par->fr_kern; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
     st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; deco_copia(st, par); st->caret_c = par->caret_c; st->caret_hay = par->caret_hay; st->text_transform = par->text_transform; st->white_space = par->white_space; st->reparto = par->reparto;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
-    st->word_break = par->word_break; st->wb_css = par->wb_css; st->ow_css = par->ow_css; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
+    st->word_break = par->word_break; st->wb_css = par->wb_css; st->ow_css = par->ow_css; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse; st->titulo_abajo = par->titulo_abajo; st->sin_vacias = par->sin_vacias;
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; if (st->vars) st->vars->tope = 1; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
@@ -2997,6 +3003,19 @@ static void ph_n(struct ph *h, int v) { char t[16]; int k = wu_itoa(v, t); t[k] 
 static void ph_col(struct ph *h, const char *prop, const char *v) { uint32_t c = v ? attr_color(v) : 0; if (!c) return; char t[10]; for (int i = 0; i < 6; i++) t[i] = "0123456789abcdef"[c >> (20 - 4 * i) & 15]; t[6] = ';'; t[7] = 0; ph_s(h, prop); ph_s(h, ":#"); ph_s(h, t); }
 static int ph_len(struct ph *h, const char *prop, const char *v) { struct wlen l; if (!v || !attr_len(v, &l)) return 0; ph_s(h, prop); ph_s(h, ":"); ph_n(h, l.pct ? l.pct / 100 : l.px); ph_s(h, l.pct ? "%;" : "px;"); return 1; }
 static void ph_uno(struct ph *h, const char *prop, const char *v, const char *lista) { if (v && *v) { uint32_t n = 0; while (v[n]) n++; if (k_en(lista, v, n) >= 0) { ph_s(h, prop); ph_s(h, ":"); for (uint32_t i = 0; i < n && i < 20; i++) { char t[2] = { (char)wu_lower(v[i]), 0 }; ph_s(h, t); } ph_s(h, ";"); } } }
+/* SOMA_1126: frame y rules de <table> (los exporta Org, LibreOffice, Doxygen...). t: para quien: la tabla, una celda o un grupo de filas o de columnas. bordercolor no se hereda a la celda */
+static void borde_marco(struct ph *h, struct wnode *tb, int t)
+{
+    const char *f = wd_attr(tb, "frame"), *r = wd_attr(tb, "rules"); int q = r ? wu_strieq(r, "none") ? 1 : wu_strieq(r, "groups") ? 2 : wu_strieq(r, "rows") ? 3 : wu_strieq(r, "cols") ? 4 : wu_strieq(r, "all") ? 5 : 0 : 0;
+    if (t == WT_TABLE) {
+        static const struct { const char *k; uint8_t l; } M[] = { { "void", 0 }, { "above", 1 }, { "below", 4 }, { "hsides", 5 }, { "vsides", 10 }, { "lhs", 8 }, { "rhs", 2 }, { "box", 15 }, { "border", 15 } };
+        static const char *const L[4] = { "top", "right", "bottom", "left" }; int i = 0; while (f && i < 9 && !wu_strieq(f, M[i].k)) i++;
+        if (f && i < 9) { if (!wd_attr(tb, "border")) ph_s(h, "border-width:1px;"); for (int k = 0; k < 4; k++) { ph_s(h, "border-"); ph_s(h, L[k]); ph_s(h, M[i].l >> k & 1 ? "-style:solid;" : "-style:hidden;"); } }
+        else if (q && !wd_attr(tb, "border")) ph_s(h, "border-style:hidden;");
+        if (q) ph_s(h, "border-collapse:collapse;");
+    } else if (t == WT_TD || t == WT_TH) ph_s(h, q == 1 || q == 2 ? "border:0 none;" : q == 3 ? "border:0 none;border-top:1px solid;border-bottom:1px solid;" : q == 4 ? "border:0 none;border-left:1px solid;border-right:1px solid;" : q == 5 ? "border:1px solid;" : "");
+    else if (q == 2) ph_s(h, t == WT_COLGROUP ? "border-left:1px solid;border-right:1px solid;" : "border-top:1px solid;border-bottom:1px solid;");
+}
 static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
 {
     struct ph h = { b, 0, max }; const char *v; int t = n->tag; b[0] = 0;
@@ -3009,6 +3028,7 @@ static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
             if (t == WT_TABLE) ph_s(&h, a == 1 ? "margin-left:auto;margin-right:auto;" : a == 2 ? "float:right;" : a == 3 ? "float:left;" : "");
             else if (t == WT_IMG || t == WT_IFRAME || t == WT_EMBED || t == WT_OBJECT) ph_s(&h, a == 2 ? "float:right;" : a == 3 ? "float:left;" : a == 1 ? "vertical-align:middle;" : wu_strieq(v, "top") ? "vertical-align:top;" : "");
             else if (t == WT_HR) ph_s(&h, a == 2 ? "margin-left:auto;margin-right:0;" : a == 3 ? "margin-left:0;margin-right:auto;" : "");
+            else if (t == WT_CAPTION && (wu_strieq(v, "bottom") || wu_strieq(v, "top"))) ph_s(&h, wu_strieq(v, "bottom") ? "caption-side:bottom;" : "caption-side:top;");
             else if (t == WT_P || (t >= WT_H1 && t <= WT_H6) || t == WT_CAPTION || t == WT_LEGEND) ph_s(&h, a == 1 ? "text-align:center;" : a == 2 ? "text-align:right;" : a == 3 ? "text-align:left;" : a == 4 ? "text-align:justify;" : "");
             else if (fila || t == WT_DIV || t == WT_CENTER) ph_s(&h, a == 1 ? "text-align:-webkit-center;" : a == 2 ? "text-align:-webkit-right;" : a == 3 ? "text-align:-webkit-left;" : a == 4 ? "text-align:justify;" : "");
         }
@@ -3018,9 +3038,11 @@ static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
             if (ph_len(&h, "margin-left", wd_attr(n, "hspace"))) (void)ph_len(&h, "margin-right", wd_attr(n, "hspace"));
             if (ph_len(&h, "margin-top", wd_attr(n, "vspace"))) (void)ph_len(&h, "margin-bottom", wd_attr(n, "vspace")); }
         if (t == WT_TABLE) {
-            if ((v = wd_attr(n, "border"))) { int k = *v ? wu_atoi(v) : 1; if (!k && *v != '0') k = 1; ph_s(&h, "border:"); ph_n(&h, k); ph_s(&h, "px outset gray;"); }
+            if ((v = wd_attr(n, "border"))) { int k = *v ? wu_atoi(v) : 1; if (!k && *v != '0') k = 1; ph_s(&h, "border:"); ph_n(&h, k); ph_s(&h, wd_attr(n, "bordercolor") ? "px solid;" : "px outset;"); }
+            borde_marco(&h, n, t);                                       /* SOMA_1126 */
             (void)ph_len(&h, "border-spacing", wd_attr(n, "cellspacing")); ph_col(&h, "border-color", wd_attr(n, "bordercolor"));
         }
+        if ((v = wd_attr(n, "background")) && *v && (fila || t == WT_TABLE || t == WT_BODY) && wu_strlen(v) < 400 && !wu_strchr(v, '"') && !wu_strchr(v, '\\')) { ph_s(&h, "background-image:url(\""); ph_s(&h, v); ph_s(&h, "\");"); }      /* SOMA_1126 */
         if (t == WT_BODY) {
             ph_col(&h, "color", wd_attr(n, "text"));
             static const char *const M[][2] = { { "leftmargin", "margin-left" }, { "rightmargin", "margin-right" }, { "topmargin", "margin-top" }, { "bottommargin", "margin-bottom" }, { "marginwidth", "margin-left" }, { "marginwidth", "margin-right" }, { "marginheight", "margin-top" }, { "marginheight", "margin-bottom" } };
@@ -3031,7 +3053,11 @@ static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
             if ((v = wd_attr(n, "size"))) { static const char *const FS[] = { "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large" }; int k = wu_atoi(v); if (*v == '+' || *v == '-') k += 3; k = k < 1 ? 1 : k > 7 ? 7 : k; ph_s(&h, "font-size:"); ph_s(&h, FS[k - 1]); ph_s(&h, ";"); }
             if ((v = wd_attr(n, "face")) && !wu_strchr(v, ';') && !wu_strchr(v, '}')) { ph_s(&h, "font-family:"); ph_s(&h, v); ph_s(&h, ";"); }
         }
-        if (t == WT_HR) { ph_col(&h, "border-color", wd_attr(n, "color")); if (wd_attr(n, "color")) ph_col(&h, "background-color", wd_attr(n, "color")); if ((v = wd_attr(n, "size")) && wu_atoi(v) > 1) { ph_s(&h, "height:"); ph_n(&h, wu_atoi(v) - 2); ph_s(&h, "px;"); } }
+        if (t == WT_HR) {                                                /* SOMA_1126: como Chrome: con color o noshade, lisa; size cuenta los dos bordes */
+            if (wd_attr(n, "color")) { ph_s(&h, "border-style:solid;"); ph_col(&h, "border-color", wd_attr(n, "color")); ph_col(&h, "background-color", wd_attr(n, "color")); }
+            else if (wd_attr(n, "noshade")) ph_s(&h, "border-style:solid;border-color:gray;background-color:gray;");
+            if ((v = wd_attr(n, "size"))) { int k = wu_atoi(v); if (k <= 1) ph_s(&h, "border-bottom-width:0;"); else { ph_s(&h, "height:"); ph_n(&h, k - 2); ph_s(&h, "px;"); } }
+        }
         if (t == WT_BR && (v = wd_attr(n, "clear"))) ph_s(&h, wu_strieq(v, "all") || wu_strieq(v, "both") ? "clear:both;" : wu_strieq(v, "left") ? "clear:left;" : wu_strieq(v, "right") ? "clear:right;" : "");
         if ((t == WT_UL || t == WT_OL || t == WT_LI) && (v = wd_attr(n, "type"))) ph_s(&h, wu_streq(v, "1") ? "list-style-type:decimal;" : wu_streq(v, "a") ? "list-style-type:lower-alpha;" : wu_streq(v, "A") ? "list-style-type:upper-alpha;" : wu_streq(v, "i") ? "list-style-type:lower-roman;" :
             wu_streq(v, "I") ? "list-style-type:upper-roman;" : wu_strieq(v, "disc") ? "list-style-type:disc;" : wu_strieq(v, "circle") ? "list-style-type:circle;" : wu_strieq(v, "square") ? "list-style-type:square;" : "");
@@ -3039,10 +3065,12 @@ static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
     if (celda) {
         struct wnode *tb = n->parent; int g = 0; while (tb && tb->tag != WT_TABLE && g++ < 4) tb = tb->parent;
         if (tb && tb->tag == WT_TABLE && tb->attrs) {
-            if ((v = wd_attr(tb, "border")) && !(*v == '0' && !wu_atoi(v))) ph_s(&h, "border:1px inset gray;");
+            if ((v = wd_attr(tb, "border")) && !(*v == '0' && !wu_atoi(v))) ph_s(&h, wd_attr(tb, "bordercolor") ? "border:1px solid;" : "border:1px inset;");
+            borde_marco(&h, tb, t);                                      /* SOMA_1126 */
             (void)ph_len(&h, "padding", wd_attr(tb, "cellpadding"));
         }
     }
+    if (t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT || t == WT_COLGROUP) { struct wnode *tb = n->parent; if (tb && tb->tag == WT_TABLE && tb->attrs && wd_attr(tb, "rules")) borde_marco(&h, tb, t); }
     if (t == WT_A && wd_attr(n, "href")) { struct wnode *bd = n->parent; for (int g = 0; bd && bd->tag != WT_BODY && g < 64; g++) bd = bd->parent; if (bd && bd->tag == WT_BODY && bd->attrs) ph_col(&h, "color", wd_attr(bd, "link")); }
     return h.n;
 }
@@ -3195,7 +3223,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     struct actx a; a.par = st; a.c = c; a.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); a.lc.vw = c->vw; a.lc.vh = c->vh; a.lc.font_px = st->font_px; a.lc.cqw = c->vw; a.lc.cqh = c->vh;
     cascade_pass(c, pst, &a, m, nm, 0, 0, 0);
     cascade_pass(c, pst, &a, m, nm, 0, 0, 1); pst->vars_h = pst->vars;
-    for (int i = 0; i < 4; i++) if (pst->border_color[i] == 1) pst->border_color[i] = pst->color;
+    for (int i = 0; i < 4; i++) if (pst->border_color[i] == 1 && (pst->border_style[i] < BE_SURCO || pst->border_style[i] > BE_SALIDO)) pst->border_color[i] = pst->color;
     if ((pst->floating || pst->position == P_ABSOLUTE || pst->position == P_FIXED) && pst->display != D_NONE) {
         if (pst->display == D_INLINE || pst->display == D_INLINE_BLOCK) pst->display = D_BLOCK;
         else if (pst->display == D_INLINE_FLEX) pst->display = D_FLEX; else if (pst->display == D_INLINE_GRID) pst->display = D_GRID;
@@ -3360,7 +3388,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     if (muchas) kfree(muchas);
     vars_hijos(c, st, par);
     if (st->display == D_TABLE && st->ta_kw >= 6) ta_pon(st, 0);  /* SOMA_993: una tabla no hereda el centrado de <center>: ella se centra, su texto no */
-    for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
+    for (int i = 0; i < 4; i++) if (st->border_color[i] == 1 && (st->border_style[i] < BE_SURCO || st->border_style[i] > BE_SALIDO)) st->border_color[i] = st->color;
     apply_presentational(&a, n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
     if ((st->tapado & 2) || ((st->tapado & 1) && (st->position == P_ABSOLUTE || st->position == P_FIXED))) st->visibility = 1;

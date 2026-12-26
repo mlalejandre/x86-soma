@@ -1046,7 +1046,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_SHADOWROOT: { struct wnode *sr = n->shadow; const char *md = sr ? wd_attr(sr, "mode") : 0; return sr && !(md && wu_streq(md, "closed")) ? W(rt, sr) : jnull(); }   /* SOMA_188 */
     case P_VALUE: {
         if (n->tag == WT_LI || n->tag == WT_PROGRESS || n->tag == WT_METER) { const char *v = wd_attr(n, "value"); return jint(v ? wu_atoi(v) : 0); }
-        if (set) { if (n->tag == WT_INPUT) { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "file")) return jundef(); } set_ctl_value(rt, n, js_tostr(rt, a0)); return jundef(); }
+        if (set) { if (n->tag == WT_INPUT) { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "file")) return jundef(); } jstr *v = js_tostr(rt, a0); if (n->tag == WT_TEXTAREA) { uint32_t l = v->len; const char *x = wd_sin_cr(v->d, &l); if (x != v->d) { v = js_str_new(rt, x, l); kfree((void *)x); } } set_ctl_value(rt, n, v); return jundef(); }
         jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); return S(rt, v);
     }
     case P_DEFVALUE: { const char *v = wd_attr(n, "value"); if (n->tag == WT_TEXTAREA) return text_of(rt, n); return S(rt, v ? v : ""); }

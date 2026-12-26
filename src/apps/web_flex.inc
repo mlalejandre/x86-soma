@@ -77,6 +77,7 @@ static int alto_prop(const struct wbox *c, int w)                      /* aspect
 static int ancho_prop(const struct wbox *c, int h) { const struct wstyle *s = estilo(c); if (!s || !s->ar_w || !s->ar_h) return -1; int64_t w = s->box_sizing ? (int64_t)(h + relv(c)) * s->ar_w / s->ar_h - relh(c) : (int64_t)h * s->ar_w / s->ar_h; return w < 0 ? 0 : w > 100000 ? 100000 : (int)w; }
 static int depende_alto(const struct wbox *c, int prof)                /* si lo de dentro cambia al saber el alto */
 {
+    if (c->kind == BK_TABLE) return 1;                                  /* SOMA_1126: sus filas se reparten lo que se estira */
     if (c->kind == BK_REPL || prof > 12) return 0;
     if (c->node && c->node->tag == WT_BUTTON) return 1;
     if (c->kind == BK_FLEX || c->kind == BK_GRID) return 1;

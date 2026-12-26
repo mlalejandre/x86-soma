@@ -7,7 +7,8 @@
 #endif
 #include "tcp.h"
 #include "tls13.h"      /* SOMA_176A: HTTPS directo (TLS 1.3 propio) */
-#if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
+#if defined(SOMA_WEBSVC) && (!defined(WEB_HOST_TEST) || defined(BANCO_BROTLI))   /* SOMA_1126: el banco tambien, que hay servidores que mandan Brotli se pida o no */
+#define WN_BROTLI 1
 #include "web_wfont.h"   /* SOMA_348: wbr_decode */
 #endif
 #include "dns.h"
@@ -364,7 +365,7 @@ static void curso_ojea(struct wn_curso *C, const char *p, uint32_t len, int hl)
     if (ce && ce < he && n) {
         const char *v = ce + 18; while (*v == ' ') v++;
         if (wu_startsi(v, "gzip") || wu_startsi(v, "deflate")) { (void)wz_inflate((const uint8_t *)b, n, wu_startsi(v, "gzip") ? 2 : 3, &u, 4u << 20); b = u.p; n = u.len; }
-#if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
+#ifdef WN_BROTLI
         else if (wu_startsi(v, "br")) { (void)wbr_decode((const uint8_t *)b, n, &u, 4u << 20); b = u.p; n = u.len; }
 #endif
         else if (!wu_startsi(v, "identity")) n = 0;
@@ -798,7 +799,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
                                                                              : "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15");
     if (!cab_tiene(rq->cab_pagina, "accept:")) append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
     if (!cab_tiene(rq->cab_pagina, "accept-language:")) append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
-#if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
+#ifdef WN_BROTLI
     append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : (gateway ? "gzip, deflate" : "gzip, deflate, br"));   /* SOMA_348: Brotli sin pasarela */
 #else
     append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : "gzip, deflate");
@@ -878,7 +879,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     if (chunked) { if (dechunk(bp, bl, &body) < 0 && !body.len) { wb_addn(&body, bp, bl); } } else wb_addn(&body, bp, bl);
     if (rq->quiere_cab || (rq->vivo && !H->entregado)) { H->cab = (char *)kmalloc((uint32_t)hl + 1); if (H->cab) { memcpy(H->cab, p, (uint32_t)hl); H->cab[hl] = 0; H->cab_n = (uint32_t)hl; } }   /* SOMA_960 */
     wb_free(&raw);
-#if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
+#ifdef WN_BROTLI
     if (enc_br && body.len) {                                              /* SOMA_348_FUENTES_WEB: Brotli */
         struct wb un = {0}; int br = wbr_decode((const uint8_t *)body.p, body.len, &un, maxb + 65536);
         if (br < 0 && !un.len) { wb_free(&un); wb_free(&body); return -8; }

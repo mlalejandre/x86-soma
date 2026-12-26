@@ -378,6 +378,11 @@ SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h
 # siempre, 836). Van en apps/, delante de core/ en el orden del respaldo: sin esto empujaban el corte hasta dejar fuera core/mem.c,
 # que tests/test_srcfs_pack.py exige. Asi el respaldo queda como estaba antes del Observatorio.
 SRCFS_LOW_PRIORITY += ("apps/obs_", "core/obs_")
+# SOMA_1126_TABLAS: tambien ceden lo que se genera con una herramienta: el JavaScript del navegador pasado a .h (tools/js_a_h.py; el
+# original es el .js de al lado) y las tablas de letras de las expresiones regulares. Con lo que ha crecido el navegador (1117 a
+# 1125), core/mem.c se habia quedado fuera del respaldo.
+SRCFS_LOW_PRIORITY += tuple("apps/web_js_%s.h" % n for n in ("anima", "apis", "base", "clases", "cripto", "edita", "formas", "intl",
+    "letras", "lienzo", "mas", "medios", "raton", "red", "subtitulos", "svg", "tiempos", "url", "ventana", "vista")) + ("apps/web_regex_props.h",)
 # SOMA_836_FUENTES_RESPALDO: desde el 836 las fuentes llegan siempre en el modulo de arranque (x86_64: GRUB; aarch64: en una direccion
 # fija, ver srcfs_temprano). Esta region del disco es solo un respaldo "lo que quepa": ya no hace falta que el codigo quepa entero, y
 # se quitan de esta lista el Deconstructor (779) y el navegador (833), que estaban aqui solo para que cupiera lo demas.

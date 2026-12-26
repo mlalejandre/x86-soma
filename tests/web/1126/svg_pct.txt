@@ -1,0 +1,10 @@
+svgdisplay:inline-block| 300,150 en 300,154
+svgdisplay:inline-block|width:100% 300,150 en 300,154
+svgdisplay:inline-flex|width:100% 300,150 en 300,150
+svgmargin:0|width:100% 300,150 en 300,154
+svgdisplay:inline-block|width:100%;height:auto;max-width:100% 300,150 en 300,154
+svgdisplay:inline-block| 300,150 en 300,154
+svgdisplay:inline-block|height:100% 0,0 en 0,18
+svgdisplay:inline-block|width:auto 40,20 en 40,24
+svgfloat:left|width:50% 20,10 en 40,18
+svgdisplay:grid;grid-template-columns:auto auto|width:100% 546,273 en 800,273

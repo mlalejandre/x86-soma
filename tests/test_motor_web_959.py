@@ -346,6 +346,9 @@ def puntos(n, pag, pun, *a):                                             # el co
         i = b + (int(y) * w + int(x)) * 3; q = d[i:i + 3]
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
+if toca("1126"):                                                        # SOMA_1126_TABLAS: bordes juntos, titulos, columnas y fondos de las tablas; br que limpia, hr, iconos SVG sin medidas, object, renglones acabados en retorno de carro
+    como_chrome("1126")
+    puntos("1126", "bordes", "30,31,ff0000 30,53,0000ff 111,30,800080 157,20,808080 156,50,008000 130,37,808080 227,20,ffa500 269,20,eeeeee 230,50,ff0000 290,50,0000ff 222,12,eeeeee 350,20,ffff00 382,30,00ff00 470,31,ffffff 510,31,000080 11,85,545454 53,90,545454 12,81,545454 85,103,545454 150,101,000000 150,80,000000 195,90,000000 111,115,ffffff 221,100,ff0000 224,100,ffffff 228,100,ff0000 302,82,783c00 306,86,ff7f00 382,82,ff7f00 386,86,783c00 462,95,783c00 510,95,ff7f00 543,95,d4d4d4 592,95,2c2c2c 30,152,ff0000 30,185,00ffff 150,150,9a9a9a 150,161,eeeeee 510,210,0080ff 530,210,ffffff", "-w", "640", "-h", "300")
 if toca("1125"):                                                        # SOMA_1125_FORMAS: las formas de objeto que ya no usa nadie se van, y los mapas de Google sin trozos en blanco
     como_chrome("1125")
     for n in ("3000", "30000"):

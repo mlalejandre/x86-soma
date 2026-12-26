@@ -1,0 +1,6 @@
+<!doctype html><style>div.f{float:left;width:50px;height:30px;background:red}hr.b{border-width:3px}</style>
+<div id=a><div class=f></div><div class=f></div><br style="clear:both"><div class=f></div><div class=f></div><br clear=all><div class=f></div>tx</div>
+<div style="clear:both"><div class=f></div>uno<br style="clear:left"><div class=f></div>dos<br clear=right><div class=f></div>tres</div>
+<div style="clear:both"><div class=f></div><br><div class=f></div><br style="clear:both"></div><p>fin</p>
+<hr><hr size=1><hr size=2><hr size=8><hr noshade><hr noshade size=4><hr color=red><hr color=red size=5><hr width=50%><hr width=100 align=left><hr width=100 align=right><hr class=b><hr style="border:0;height:1px;background:#000"><hr style="border-top:1px solid #000"><div style="display:flex"><hr>a</div>
+<script>var o=[];document.querySelectorAll('.f,p,hr').forEach(function(e){var r=e.getBoundingClientRect();o.push(e.tagName+[r.left,r.top,r.width,r.height].map(Math.round))});document.querySelectorAll('hr').forEach(e=>{var s=getComputedStyle(e);o.push([s.borderStyle,s.borderWidth,s.borderColor,s.color,s.height,s.margin,s.backgroundColor].join(' '))})</script>

@@ -78,6 +78,7 @@ SVPLIST(X)
 struct wsvgp { const char *v[SVP_N]; };
 struct wmzb { char *p; uint32_t cap; };                                 /* SOMA_987 (web_trazo.inc) */
 enum { PT_BOTON = 0, PT_CARRIL, PT_ARCHIVO, PT_MARCA, PT_SELEC, PT_BARRA, PT_BARRA_B, PT_PROG, PT_PROG_V, PT_N };   /* SOMA_990 (web_partes.inc) */
+enum { BE_DOBLE = 6, BE_SURCO, BE_CRESTA, BE_HUNDIDO, BE_SALIDO, BE_OCULTO };      /* SOMA_1126: double, groove, ridge, inset, outset y hidden (como none, pero en una tabla de bordes juntos quita tambien los de al lado) */
 struct wstyle {
     uint16_t par[PT_N];           /* SOMA_990: el estilo de cada parte del control (wc_parte), 0 = no tiene */
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align, ta_kw, her_raro, cnt;
@@ -90,7 +91,8 @@ struct wstyle {
     uint8_t flex_wrap, justify, align_items, align_self, align_content;
     int16_t va_px;                /* SOMA_990: vertical-align en px (VA_LARGO): lo que sube */
     int16_t bw_e[4];              /* SOMA_989: border-width tal como se pidio (3 si no); border_w es 0 sin estilo */
-    uint8_t border_style[4];      /* 0 none, 1 solid, 2 dashed, 3 dotted */
+    uint8_t border_style[4];      /* 0 none, 1 solid, 2 dashed, 3 dotted, 4 y 5 los de los controles y, desde SOMA_1126, los BE_ */
+    uint8_t titulo_abajo, sin_vacias;    /* SOMA_1126: caption-side: bottom y empty-cells: hide (se heredan) */
     uint8_t border_collapse, text_overflow, word_break, wb_css, ow_css,   /* SOMA_1008: word-break y overflow-wrap por separado; word_break: lo que sale de los dos */
         bg_repeat, bg_size_mode, opacity;
     uint8_t grad_dir, has_grad, pointer, clearfix;

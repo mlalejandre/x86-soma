@@ -35,6 +35,7 @@ struct wbox {
     int32_t list_n, colspan, rowspan, col, row; int32_t *pst[2]; int32_t npst[2];   /* SOMA_1008: las columnas y filas de una rejilla, en 1/64: getComputedStyle */
     int32_t *subt[2]; int32_t subn[2], subg[2], subc[2];   /* SOMA_1098_ENCAJE: subgrid: lo que miden sus columnas y filas (1/64), cuantas coge, el hueco de la de fuera y cuantas caben en subt */
     int32_t *tcols; int32_t ncols;       /* tablas: anchos de columna */
+    struct wtj *tj;                      /* SOMA_1126 (web_tabla.inc): los bordes juntos y las <col> de una tabla */
     int32_t cont_h;                      /* altura del contenido (sin relleno) */
     int32_t sch, sch0;                   /* sch0: SOMA_1034: sin lo que se sale */ /* SOMA_181: altura natural del contenido (para desplazar overflow:auto) */
     int32_t ley;                         /* SOMA_989: <fieldset>: lo que baja su borde por el <legend> */

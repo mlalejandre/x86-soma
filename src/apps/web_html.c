@@ -613,6 +613,7 @@ static void implied_end_for_start(struct ps *s, int t)
 {
     int i;
     if (closes_p(t)) { i = in_stack(s, WT_P, scope_stops, 8); if (i > 0) pop_to(s, i); }
+    if (t == WT_CAPTION || t == WT_COL || t == WT_COLGROUP || t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT || t == WT_TR || t == WT_TD || t == WT_TH) { i = in_stack(s, WT_CAPTION, cell_stops, 3); if (i > 0) pop_to(s, i); }      /* SOMA_1126: <caption>titulo<tr>: la fila cierra el titulo */
     switch (t) {
     case WT_LI: i = in_stack(s, WT_LI, list_stops, 7); if (i > 0) pop_to(s, i); break;
     case WT_DT: case WT_DD:
@@ -701,6 +702,16 @@ static int doctype_de(const char *p, const char *e)
     for (int i = 0; SIN[i]; i++) if (wu_find(t, SIN[i])) return com < 4 ? 2 : 3;
     if (wu_find(t, "-//w3c//dtd xhtml 1.0 transitional//") || wu_find(t, "-//w3c//dtd xhtml 1.0 frameset//")) return 3;      /* SOMA_1124: "casi normal" */
     return 1;
+}
+/* SOMA_1126: el analizador lee \r\n y \r como \n (norma de HTML y de XML). Devuelve el mismo texto si no lleva ninguno; si no, una copia que hay que soltar con kfree */
+const char *wd_sin_cr(const char *h, uint32_t *n)
+{
+    uint32_t i = 0; while (i < *n && h[i] != '\r') i++;
+    if (i == *n) return h;
+    char *d = (char *)kmalloc(*n + 1); if (!d) return h;
+    memcpy(d, h, i); uint32_t k = i;
+    for (; i < *n; i++) { if (h[i] != '\r') d[k++] = h[i]; else if (i + 1 >= *n || h[i + 1] != '\n') d[k++] = '\n'; }
+    d[k] = 0; *n = k; return d;
 }
 static void parse_core(struct ps *s, const char *html, uint32_t len)
 {
@@ -830,6 +841,8 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
         }
         if (tag == WT_FORM && in_stack(s, WT_FORM, cell_stops, 3) > 0) continue;
         implied_end_for_start(s, tag);
+        if (cur(s)->tag == WT_COLGROUP && s->sp > 1 && tag != WT_COL && tag != WT_TEMPLATE) s->sp--;      /* SOMA_1126: <col> suelta abre su <colgroup>, y cualquier otra etiqueta lo cierra */
+        if (tag == WT_COL && cur(s)->tag == WT_TABLE) { struct wnode *g = wd_new_elem(s->d, "colgroup", 8); if (g) push(s, g); }
         if (tag == WT_TD || tag == WT_TH) { if (cur(s)->tag == WT_TABLE || cur(s)->tag == WT_TBODY) { struct wnode *tr = wd_new_elem(s->d, "tr", 2); if (tr) push(s, tr); } }
         if (tag == WT_TR && cur(s)->tag == WT_TABLE) { struct wnode *tb = wd_new_elem(s->d, "tbody", 5); if (tb) push(s, tb); }
         if (s->sp >= MAX_DEPTH && !(el->flags & WNF_VOID)) s->sp--;
@@ -882,7 +895,8 @@ void wd_parse(struct wdoc *d, const char *html, uint32_t len)
     struct ps *s = (struct ps *)kmalloc(sizeof(struct ps)); if (!s) return;
     memset(s, 0, sizeof(*s));
     s->d = d; s->stk[0] = d->root; s->sp = 1; s->keep_comments = !web_feat_off("htmlparse");
-    parse_core(s, html, len);
+    const char *suyo = html; html = wd_sin_cr(html, &len);
+    parse_core(s, html, len); if (html != suyo) kfree((void *)html);
     if (!d->html) ensure_html(s);
     if (!d->head) ensure_head(s);
     if (!d->body) ensure_body(s);
@@ -894,11 +908,12 @@ void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint
     struct ps *s = (struct ps *)kmalloc(sizeof(struct ps)); if (!s) return;
     memset(s, 0, sizeof(*s));
     s->d = d; s->stk[0] = ctx; s->sp = 1; s->frag = 1; s->body_started = 1; s->keep_comments = !web_feat_off("htmlparse");
+    const char *suyo = html; html = wd_sin_cr(html, &len);
     /* SOMA_1004: dentro de estos todo es texto (textarea.innerHTML = '&lt;b&gt;' es la forma corriente de quitar entidades) */
     if (ctx->tag == WT_TEXTAREA || ctx->tag == WT_TITLE) { wd_decode_entities(html, len, &s->txt); flush_text(s); }
     else if (ctx->tag == WT_STYLE || ctx->tag == WT_SCRIPT) { wb_addn(&s->txt, html, len); flush_text(s); }
     else parse_core(s, html, len);
-    wb_free(&s->txt); kfree(s);
+    wb_free(&s->txt); kfree(s); if (html != suyo) kfree((void *)html);
 }
 
 /* SOMA_971_DOCUMENTOS: DOMParser y createHTMLDocument dan un documento de verdad (otro nodo WN_DOC, fuera de la pagina: sin WNF_INDOC) */
@@ -958,7 +973,7 @@ struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
 {
     struct wnode *r = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode)); if (!r) return 0;
     r->type = WN_DOC; r->name = "#document"; r->uid = ++d->next_uid; if (xml) r->flags |= WNF_XML;
-    if (xml) return !t || xml_lee(d, r, t, len) ? r : 0;
+    if (xml) { if (!t) return r; const char *x = wd_sin_cr(t, &len); int bien = xml_lee(d, r, x, len); if (x != t) kfree((void *)x); return bien ? r : 0; }
     struct wdoc *o = (struct wdoc *)kmalloc(sizeof *o), *m; if (!o) return 0;
     *o = *d; d->root = r; d->html = d->head = d->body = 0;             /* el analizador escribe en el documento: luego se deja como estaba, menos la memoria */
     s_sin_sombra++; wd_parse(d, t ? t : "", len); s_sin_sombra--;

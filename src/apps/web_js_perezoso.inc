@@ -47,7 +47,7 @@ static const char *pz_cierre(struct ps *p, int *lineas, int *args)
         }
         if (ch == '`') { const char *g = p->cur; int l0 = p->line; p->cur = c + 1; tpl_salta(p, 0); c = p->cur + 1; lin += p->line - l0; p->line = l0; p->cur = g; op = 1; ctl = punto = 0; blq = 0; continue; }
         if (ch == '/') {
-            if (c + 1 < e && c[1] == '/') { while (c < e && *c != '\n') c++; continue; }
+            if (c + 1 < e && c[1] == '/') { while (c < e && !FIN_LIN(c, e)) c++; continue; }
             if (c + 1 < e && c[1] == '*') { c += 2; while (c + 1 < e && !(c[0] == '*' && c[1] == '/')) { if (*c == '\n') lin++; c++; } c += 2; continue; }
             if (!op) {
                 int cl = 0; c++; while (c < e && (*c != '/' || cl)) { if (*c == '\n') return 0; if (*c == '\\') c++; else if (*c == '[') cl = 1; else if (*c == ']') cl = 0; c++; }

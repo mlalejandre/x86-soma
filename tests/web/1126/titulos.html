@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;font:16px/20px monospace}table,figure,.t{border:2px solid #000;padding:3px;border-spacing:4px;margin:0 0 10px}td{padding:0;width:60px;height:20px}
+figure{display:table}figcaption{display:table-caption;caption-side:bottom;height:20px}figure img{width:200px;height:50px;display:block}</style>
+<figure><a href=#><img></a><figcaption>hola</figcaption></figure>
+<figure><figcaption>hola</figcaption><a href=#><img></a></figure>
+<table><caption>uno dos tres cuatro cinco seis<tr><td>y</table>
+<table style="caption-side:bottom"><caption>uno dos tres cuatro cinco seis<tr><td>y</table>
+<table><caption align=bottom>al pie<tr><td>y</table>
+<table style="height:100px;width:200px"><caption style="margin:5px 7px;padding:3px">con alto<tr><td>y</table>
+<table><caption>primero</caption><caption style="caption-side:bottom">segundo</caption><tr><td>y</table>
+<table><caption>unapalabramuylar<tr><td>y</table>
+<div style="display:flex;height:150px"><table><caption>estirada<tr><td>y</table><table style="caption-side:bottom"><caption>estirada<tr><td>y</table></div>
+<div>&nbsp; <table style="display:inline-table"><caption>dia<tr><td>y</table> <b id=b>b</b></div>
+<div class=t style="display:table;caption-side:bottom"><p style="display:table-caption;margin:0">otro</p><div style="display:table-row"><div style="display:table-cell">z</div></div></div>
+<script>
+var o = []; document.querySelectorAll('table,caption,figure,figcaption,td,img,.t,.t *,#b').forEach(function (e) { var r = e.getBoundingClientRect(); o.push(e.tagName + ' ' + [r.left, r.top, r.width, r.height].map(Math.round)); });
+o.push(getComputedStyle(document.querySelectorAll('caption')[1]).captionSide, CSS.supports('caption-side', 'bottom'), CSS.supports('caption-side', 'left'));
+</script>
