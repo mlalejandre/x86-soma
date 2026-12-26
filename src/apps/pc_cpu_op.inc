@@ -69,7 +69,7 @@ static NOINL void N(cadena)(struct pcc *c, int op, int t)
             if (op == 0) { ls = c->s[s].base + si; uint32_t q = (0x1000u - (ls & 0xFFF)) / (uint32_t)t; if (q < n) n = q; }
             if (k < n) n = k;
             uint32_t b = n * (uint32_t)t;
-            if (n < 2 || !cabe(c, PC_ES, di, (int)b) || (op == 0 && !cabe(c, (int)s, si, (int)b))) break;
+            if (n < 2 || !cabe(c->s[PC_ES].nw, di, (int)b) || (op == 0 && !cabe(c->s[s].nr, si, (int)b))) break;
             uint8_t *pd = dir_e(c, ld); if (!pd) break;
             if (op == 0) {
                 uint8_t *ps = dir_l(c, ls); if (!ps) break;
@@ -111,7 +111,7 @@ static NOINL void N(enter)(struct pcc *c, uint32_t n, uint32_t nv)
 {
     uint32_t sp = c->r[PC_SP].d, bp = c->r[PC_BP].d, f;
     nv &= 31;
-    sp = (sp - TAM) & SPM; esc(c, PC_SS, sp, bp, TAM); f = sp;
+    sp = (sp - TAM) & SPM; esc(c, PC_SS, sp, bp, TAM); f = sp | (c->r[PC_SP].d & ~SPM);        /* con pila de 16 bits, la mitad de arriba de ESP pasa a EBP */
     if (nv) {
         for (uint32_t i = 1; i < nv; i++) {
             bp = (bp - TAM) & SPM;
@@ -125,7 +125,10 @@ static NOINL void N(enter)(struct pcc *c, uint32_t n, uint32_t nv)
 }
 
 /* POP de un segmento: aunque avance 4, solo lee 2 */
-static void N(saca_seg)(struct pcc *c, int s) { uint32_t v = pila(c, 0, 2); carga_seg(c, s, v); sp_pon(c, c->r[PC_SP].d + TAM); }
+static void N(saca_seg)(struct pcc *c, int s) { uint32_t v = pila(c, 0, 2), g = SPM, sp = c->r[PC_SP].d + TAM; carga_seg(c, s, v); if (g == NADA) c->r[PC_SP].d = sp; else c->r[PC_SP].w = (uint16_t)sp; }
+
+/* PUSH de un segmento: con 32 bits baja 4, pero solo escribe 2 */
+static void N(mete_seg)(struct pcc *c, int s) { uint32_t sp = (c->r[PC_SP].d - TAM) & SPM; esc(c, PC_SS, sp, c->s[s].sel, 2); sp_pon(c, sp); }
 
 static NOINL void N(op0f)(struct pcc *c)
 {
@@ -138,8 +141,21 @@ static NOINL void N(op0f)(struct pcc *c)
     }
     SOLO(PCN_286);
     switch (op) {
+    case 0x00: {                                                           /* SOMA_1208_PC_PROTEGIDO: SLDT, STR, LLDT, LTR, VERR, VERW */
+        if (!PM(c)) ilegal(c);
+        EA; if (G > 5) ilegal(c);
+        if (G < 2) { uint32_t v = G ? c->tr.sel : c->ldt.sel; if (REG) RW(m) = (UW)v; else esc(c, c->eas, a, v, 2); break; }
+        op_0f00(c, G, REG ? R16(m) : lee(c, c->eas, a, 2)); break; }
+    case 0x02: case 0x03: {                                                /* LAR, LSL */
+        if (!PM(c)) ilegal(c);
+        EA; uint32_t s = REG ? R16(m) : lee(c, c->eas, a, 2), t = 0, v = 0; struct desc d; int si = alcanza(c, s, &d);
+        if (si) { t = D_TIPO(d); if (!(t & 0x10)) si = (op == 2 ? 0x1A3Eu : 0x0A0Eu) >> t & 1; }      /* cuales de sistema se pueden mirar */
+        if (si) v = op == 3 ? d_lim(c, d) : d.b & 0xF0FF00u;
+        if (si) RW(G) = (UW)v;
+        { uint32_t f = pcc_flags(c); pcc_flags_pon(c, si ? f | PF_Z : f & ~(uint32_t)PF_Z); } break; }
     case 0x01: {
         EA;
+        if (G != 0 && G != 1 && G != 4) solo0(c);
         switch (G) {
         case 0: case 1: if (REG) ilegal(c);
             esc(c, c->eas, a, G ? c->idt.lim : c->gdt.lim, 2);
@@ -149,25 +165,25 @@ static NOINL void N(op0f)(struct pcc *c)
             if (G == 2) { c->gdt.lim = (uint16_t)l; c->gdt.base = b; } else { c->idt.lim = (uint16_t)l; c->idt.base = b; }
             break; }
         case 4: if (REG) RW(m) = (UW)c->cr0; else esc(c, c->eas, a, c->cr0, 2); break;
-        case 6: { uint32_t v = REG ? R16(m) : lee(c, c->eas, a, 2); c->cr0 = (c->cr0 & ~0xEu) | (v & 0xF); break; }
+        case 6: { uint32_t v = REG ? R16(m) : lee(c, c->eas, a, 2); pon_cr0(c, (c->cr0 & ~0xEu) | (v & 0xF)); break; }
         case 7: SOLO(PCN_486); if (REG) ilegal(c); pcc_tlb_vacia(c); break;
         default: ilegal(c);
         }
         break; }
-    case 0x06: c->cr0 &= ~8u; break;                                       /* CLTS */
-    case 0x08: case 0x09: SOLO(PCN_486); break;                            /* INVD, WBINVD */
-    case 0x20: { SOLO(PCN_386); uint32_t m = f8(c), v = 0;
+    case 0x06: solo0(c); c->cr0 &= ~8u; break;                                       /* CLTS */
+    case 0x08: case 0x09: SOLO(PCN_486); solo0(c); break;                            /* INVD, WBINVD */
+    case 0x20: { SOLO(PCN_386); solo0(c); uint32_t m = f8(c), v = 0;
         switch (G) { case 0: v = c->cr0; break; case 2: v = c->cr2; break; case 3: v = c->cr3; break; case 4: if (c->nivel >= PCN_486) { v = c->cr4; break; } ilegal(c); break; default: ilegal(c); }
         R32(m) = v; break; }
-    case 0x21: { SOLO(PCN_386); uint32_t m = f8(c); R32(m) = c->dr[G]; break; }
-    case 0x22: { SOLO(PCN_386); uint32_t m = f8(c), v = R32(m);
-        switch (G) { case 0: c->cr0 = v; break; case 2: c->cr2 = v; break; case 3: c->cr3 = v; break; case 4: if (c->nivel >= PCN_486) { c->cr4 = v; break; } ilegal(c); break; default: ilegal(c); }
-        pcc_tlb_vacia(c); break; }
-    case 0x23: { SOLO(PCN_386); uint32_t m = f8(c); c->dr[G] = R32(m); break; }
+    case 0x21: { SOLO(PCN_386); solo0(c); uint32_t m = f8(c); R32(m) = c->dr[G]; break; }
+    case 0x22: { SOLO(PCN_386); solo0(c); uint32_t m = f8(c), v = R32(m);
+        switch (G) { case 0: pon_cr0(c, v); break; case 2: c->cr2 = v; break; case 3: c->cr3 = v; pcc_tlb_vacia(c); break; case 4: if (c->nivel >= PCN_486) { c->cr4 = v; pcc_tlb_vacia(c); break; } ilegal(c); break; default: ilegal(c); }
+        break; }
+    case 0x23: { SOLO(PCN_386); solo0(c); uint32_t m = f8(c); c->dr[G] = R32(m); break; }
     case 0x80 ... 0x8F: { SOLO(PCN_386); uint32_t d = TAM == 2 ? s_ext16(f16(c)) : f32(c); if (cond(c, op)) salta(c, MIP(EIP(c) + d)); break; }
     case 0x90 ... 0x9F: { SOLO(PCN_386); EA; E8((uint32_t)cond(c, op)); break; }
-    case 0xA0: SOLO(PCN_386); push(c, c->s[PC_FS].sel, TAM); break;
-    case 0xA8: SOLO(PCN_386); push(c, c->s[PC_GS].sel, TAM); break;
+    case 0xA0: SOLO(PCN_386); N(mete_seg)(c, PC_FS); break;
+    case 0xA8: SOLO(PCN_386); N(mete_seg)(c, PC_GS); break;
     case 0xA1: SOLO(PCN_386); N(saca_seg)(c, PC_FS); break;
     case 0xA9: SOLO(PCN_386); N(saca_seg)(c, PC_GS); break;
     case 0xA3: case 0xAB: case 0xB3: case 0xBB: case 0xBA: {               /* BT, BTS, BTR, BTC */
@@ -224,10 +240,10 @@ static void N(op)(struct pcc *c, uint32_t op)
     case (b) + 5: { uint32_t r = FW; r = alu(c, k, RW(PC_AX), r, TAM); if ((k) != 7) RW(PC_AX) = (UW)r; break; }
     ALU(0x00, 0) ALU(0x08, 1) ALU(0x10, 2) ALU(0x18, 3) ALU(0x20, 4) ALU(0x28, 5) ALU(0x30, 6) ALU(0x38, 7)
 #undef ALU
-    case 0x06: push(c, c->s[PC_ES].sel, TAM); break;
-    case 0x0E: push(c, c->s[PC_CS].sel, TAM); break;
-    case 0x16: push(c, c->s[PC_SS].sel, TAM); break;
-    case 0x1E: push(c, c->s[PC_DS].sel, TAM); break;
+    case 0x06: N(mete_seg)(c, PC_ES); break;
+    case 0x0E: N(mete_seg)(c, PC_CS); break;
+    case 0x16: N(mete_seg)(c, PC_SS); break;
+    case 0x1E: N(mete_seg)(c, PC_DS); break;
     case 0x07: N(saca_seg)(c, PC_ES); break;
     case 0x17: N(saca_seg)(c, PC_SS); c->sombra = 1; break;
     case 0x1F: N(saca_seg)(c, PC_DS); break;
@@ -297,8 +313,8 @@ static void N(op)(struct pcc *c, uint32_t op)
     case 0x99: RW(PC_DX) = (UW)((SW)RW(PC_AX) < 0 ? NADA : 0); break;
     case 0x9A: { uint32_t e = FW, s = f16(c); llama_lejos(c, s, e, TAM); break; }
     case 0x9B: break;                                                      /* WAIT */
-    case 0x9C: push(c, pcc_flags(c) & 0xFCFFFFu, TAM); break;
-    case 0x9D: { uint32_t f = pop(c, TAM); flags_de_pila(c, f, TAM, 0); break; }
+    case 0x9C: mira_v86(c); push(c, pcc_flags(c) & 0xFCFFFFu, TAM); break;
+    case 0x9D: { mira_v86(c); uint32_t f = pop(c, TAM); flags_de_pila(c, f, TAM, 0, c->cpl); break; }
     case 0x9E: { uint32_t f = AH; c->rz = !(f & PF_Z); c->rs = f << 24 & 0x80000000u; c->rp = f & PF_P ? 0 : 1; c->aux = aux_de(f & 1, OF(c), (f >> 4) & 1); break; }
     case 0x9F: AH = (uint8_t)pcc_flags(c); break;
     case 0xA0: { uint32_t a = c->a32 ? f32(c) : f16(c); AL = (uint8_t)lee(c, (int)segm(c, PC_DS), a, 1); break; }
@@ -331,14 +347,13 @@ static void N(op)(struct pcc *c, uint32_t op)
     case 0xC8: if (c->nivel < PCN_186) goto retc2f; { uint32_t n = f16(c), nv = f8(c); N(enter)(c, n, nv); break; }
     case 0xC9: if (c->nivel < PCN_186) goto retc3f; { uint32_t bp = c->r[PC_BP].d & SPM, v = lee(c, PC_SS, bp, TAM); sp_pon(c, bp + TAM); RW(PC_BP) = (UW)v; break; }
     retc2f:
-    case 0xCA: { uint32_t n = f16(c), e = pila(c, 0, TAM), s = pila(c, TAM, TAM); salta_lejos(c, s, e); sp_pon(c, c->r[PC_SP].d + 2 * TAM + n); break; }
+    case 0xCA: { uint32_t n = f16(c); ret_lejos(c, n, TAM); break; }
     retc3f:
-    case 0xCB: { uint32_t e = pila(c, 0, TAM), s = pila(c, TAM, TAM); salta_lejos(c, s, e); sp_pon(c, c->r[PC_SP].d + 2 * TAM); break; }
+    case 0xCB: ret_lejos(c, 0, TAM); break;
     case 0xCC: int_soft(c, 3); break;
-    case 0xCD: int_soft(c, f8(c)); break;
+    case 0xCD: { uint32_t n = f8(c); mira_v86(c); int_soft(c, n); break; }
     case 0xCE: if (OF(c)) int_soft(c, 4); break;
-    case 0xCF: { uint32_t e = pila(c, 0, TAM), s = pila(c, TAM, TAM), f = pila(c, 2 * TAM, TAM); salta_lejos(c, s, e);
-        sp_pon(c, c->r[PC_SP].d + 3 * TAM); flags_de_pila(c, f, TAM, 1); break; }
+    case 0xCF: iret(c, TAM); break;
     case 0xD4: { uint32_t b = f8(c); if (!b) falta(c, PCX_DE, 0); uint32_t v = AL; AH = (uint8_t)(v / b); AL = (uint8_t)(v % b); logica(c, AL, 1); break; }
     case 0xD5: { uint32_t b = f8(c); uint32_t v = suma(c, AL, (AH * b) & 0xFF, 0, 1); AX = (uint8_t)v; break; }
     case 0xD6: if (c->nivel >= PCN_286) { if (c->nivel < PCN_386) ilegal(c); } AL = CF(c) ? 0xFF : 0; break;   /* SALC */
@@ -364,7 +379,7 @@ static void N(op)(struct pcc *c, uint32_t op)
     case 0xEA: { uint32_t e = FW, s = f16(c); salta_lejos(c, s, e); break; }
     case 0xEB: { uint32_t d = s8(c); salta(c, MIP(EIP(c) + d)); break; }
     case 0xF1: if (c->nivel >= PCN_386) int_soft(c, 1); break;
-    case 0xF4: c->parado = 1; break;
+    case 0xF4: solo0(c); c->parado = 1; break;
     case 0xF5: pon_cf(c, !CF(c)); break;
     case 0xF6: { EA;
         switch (G) {
@@ -388,8 +403,8 @@ static void N(op)(struct pcc *c, uint32_t op)
         } break; }
     case 0xF8: pon_cf(c, 0); break;
     case 0xF9: pon_cf(c, 1); break;
-    case 0xFA: c->fl &= ~(uint32_t)PF_I; break;
-    case 0xFB: if (!(c->fl & PF_I)) c->sombra = 1; c->fl |= PF_I; break;
+    case 0xFA: mira_iopl(c); c->fl &= ~(uint32_t)PF_I; break;
+    case 0xFB: mira_iopl(c); if (!(c->fl & PF_I)) c->sombra = 1; c->fl |= PF_I; break;
     case 0xFC: c->fl &= ~(uint32_t)PF_D; break;
     case 0xFD: c->fl |= PF_D; break;
     case 0xFE: { EA; uint32_t k = G; if (k > 1) ilegal(c); uint32_t v = M8(), r = k ? decr(c, v, 1) : incr(c, v, 1); E8(r); break; }
@@ -404,7 +419,11 @@ static void N(op)(struct pcc *c, uint32_t op)
         case 6: { uint32_t v = LW(); if (m == 0xF4 && c->nivel < PCN_286) v -= 2; push(c, v, TAM); break; }
         default: ilegal(c);
         } break; }
-    case 0x63: if (c->nivel < PCN_186) goto salto70; ilegal(c);           /* ARPL: solo en modo protegido */
+    case 0x63: if (c->nivel < PCN_186) goto salto70;
+        if (!PM(c)) ilegal(c);
+        { EA; uint32_t v = REG ? R16(m) : lee(c, c->eas, a, 2), g = R16(G), si = (v & 3) < (g & 3), f = pcc_flags(c);                    /* ARPL */
+        if (si) { v = (v & ~3u) | (g & 3); if (REG) R16(m) = (uint16_t)v; else esc(c, c->eas, a, v, 2); }
+        pcc_flags_pon(c, si ? f | PF_Z : f & ~(uint32_t)PF_Z); break; }
     nohay: if (c->nivel < PCN_186) goto salto70; ilegal(c);
     default: ilegal(c);
     }

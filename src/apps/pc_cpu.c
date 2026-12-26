@@ -10,24 +10,50 @@
 /* ---------------------------------------------------------------- las faltas: vuelven a pcc_corre con la instruccion sin hacer */
 static NOINL __attribute__((noreturn)) void falta(struct pcc *c, uint32_t vec, uint32_t err)
 {
-    c->ex_vec = vec; c->ex_err = err;
+    c->ex_vec = vec; c->ex_err = err | (vec >= PCX_TS && vec <= PCX_GP ? c->ext : 0u); c->ext = 0; c->t = c->tlb[c->cpl == 3];
     SALTO_VE(c->salto);
 }
 
 /* ---------------------------------------------------------------- memoria lineal */
 void pcc_tlb_vacia(struct pcc *c)
 {
-    for (uint32_t i = 0; i < PCC_TLB; i++) c->tlb[i].r = c->tlb[i].w = NADA;
+    for (uint32_t u = 0; u < 2; u++) for (uint32_t i = 0; i < PCC_TLB; i++) c->tlb[u][i].r = c->tlb[u][i].w = NADA;
     uint32_t e = pcc_eip(c);
     c->fp = c->fe = c->fw = 0; c->fbias = (uintptr_t)0 - e;
 }
-/* direccion fisica (sin paginacion, la lineal; la paginacion entrara aqui) */
-static uint32_t fisica(struct pcc *c, uint32_t lin) { return lin & c->a20; }
+/* SOMA_1208_PC_PROTEGIDO: la paginacion del 386. Las tablas se leen y se marcan (usada, escrita) en la memoria de la maquina */
+static uint32_t fis32(struct pcc *c, uint32_t f)
+{
+    f &= c->a20; const uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 0); uint32_t v = 0;
+    if (p) { __builtin_memcpy(&v, p + (f & 0xFFC), 4); return v; }
+    for (uint32_t i = 0; i < 4; i++) v |= (uint32_t)c->lee(c->ctx, f + i) << (8 * i);
+    return v;
+}
+static void fis8_e(struct pcc *c, uint32_t f, uint8_t v) { f &= c->a20; uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 1); if (p) p[f & 0xFFF] = v; else c->esc(c->ctx, f, v); }
+static NOINL uint32_t traduce(struct pcc *c, uint32_t lin, int escribe)
+{
+    uint32_t us = c->t == c->tlb[1], ef = us << 2 | (escribe ? 2u : 0), pd = (c->cr3 & ~0xFFFu) + (lin >> 22) * 4, e = fis32(c, pd), t;
+    if (!(e & 1)) goto no;
+    if ((e & 0x80) && c->nivel >= PCN_586 && (c->cr4 & 16)) {      /* pagina de 4 MB */
+        ef |= 1; if (us ? !(e & 4) || (escribe && !(e & 2)) : escribe && !(e & 2) && (c->cr0 & 0x10000)) goto no;
+        if (!(e & 0x20) || (escribe && !(e & 0x40))) fis8_e(c, pd, (uint8_t)(e | 0x20 | (escribe ? 0x40 : 0)));
+        return (e & 0xFFC00000u) | (lin & 0x3FFFFF);
+    }
+    t = fis32(c, (e & ~0xFFFu) + (lin >> 12 & 0x3FF) * 4);
+    if (!(t & 1)) goto no;
+    ef |= 1;
+    if (us ? !(e & t & 4) || (escribe && !(e & t & 2)) : escribe && !(e & t & 2) && c->nivel >= PCN_486 && (c->cr0 & 0x10000)) goto no;
+    if (!(e & 0x20)) fis8_e(c, pd, (uint8_t)(e | 0x20));
+    if (!(t & 0x20) || (escribe && !(t & 0x40))) fis8_e(c, (e & ~0xFFFu) + (lin >> 12 & 0x3FF) * 4, (uint8_t)(t | 0x20 | (escribe ? 0x40 : 0)));
+    return (t & ~0xFFFu) | (lin & 0xFFF);
+no: c->cr2 = lin; falta(c, PCX_PF, ef);
+}
+static inline uint32_t fisica(struct pcc *c, uint32_t lin, int escribe) { return (c->cr0 & 0x80000000u ? traduce(c, lin, escribe) : lin) & c->a20; }
 /* la pagina del anfitrion para esa direccion; 0 si hay que ir byte a byte. Rellena la TLB */
 static NOINL uint8_t *tlb_busca(struct pcc *c, uint32_t lin, int escribe)
 {
-    uint32_t f = fisica(c, lin), pag = lin >> 12;
-    struct pcc_tlb *t = &c->tlb[pag & (PCC_TLB - 1)];
+    uint32_t f = fisica(c, lin, escribe), pag = lin >> 12;
+    struct pcc_tlb *t = &c->t[pag & (PCC_TLB - 1)];
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, escribe);
     if (!p) return 0;
     uintptr_t d = (uintptr_t)p - (lin & ~0xFFFu);
@@ -38,25 +64,25 @@ static NOINL uint8_t *tlb_busca(struct pcc *c, uint32_t lin, int escribe)
 }
 INL uint8_t *dir_l(struct pcc *c, uint32_t lin)
 {
-    struct pcc_tlb *t = &c->tlb[(lin >> 12) & (PCC_TLB - 1)];
+    struct pcc_tlb *t = &c->t[(lin >> 12) & (PCC_TLB - 1)];
     if (__builtin_expect(t->r == lin >> 12, 1)) return (uint8_t *)(t->d + lin);
     return tlb_busca(c, lin, 0);
 }
 INL uint8_t *dir_e(struct pcc *c, uint32_t lin)
 {
-    struct pcc_tlb *t = &c->tlb[(lin >> 12) & (PCC_TLB - 1)];
+    struct pcc_tlb *t = &c->t[(lin >> 12) & (PCC_TLB - 1)];
     if (__builtin_expect(t->w == lin >> 12, 1)) return (uint8_t *)(t->d + lin);
     return tlb_busca(c, lin, 1);
 }
 uint8_t pcc_l8(struct pcc *c, uint32_t lin)
 {
     uint8_t *p = dir_l(c, lin);
-    return p ? *p : c->lee(c->ctx, fisica(c, lin));
+    return p ? *p : c->lee(c->ctx, fisica(c, lin, 0));
 }
 void pcc_e8(struct pcc *c, uint32_t lin, uint8_t v)
 {
     uint8_t *p = dir_e(c, lin);
-    if (p) *p = v; else c->esc(c->ctx, fisica(c, lin), v);
+    if (p) *p = v; else c->esc(c->ctx, fisica(c, lin, 1), v);
 }
 static NOINL uint32_t ln_lento(struct pcc *c, uint32_t lin, int n)
 {
@@ -97,8 +123,10 @@ uint16_t pcc_l16(struct pcc *c, uint32_t lin) { return (uint16_t)ln(c, lin, 2); 
 void pcc_e16(struct pcc *c, uint32_t lin, uint16_t v) { en(c, lin, v, 2); }
 
 /* ---------------------------------------------------------------- memoria por segmento y desplazamiento */
+static int permite(const struct pcc *c, const struct pcc_seg *s, uint32_t off, int n, int escribe);
 static NOINL uint32_t fuera_l(struct pcc *c, int s, uint32_t off, int n)
 {
+    if (c->nivel >= PCN_286 && permite(c, &c->s[s], off, n, 0)) return ln(c, c->s[s].base + off, n);
     if (c->nivel >= PCN_286) falta(c, s == PC_SS ? PCX_SS : PCX_GP, 0);
     uint32_t v = 0;                                                       /* 8086 y 186: da la vuelta al segmento */
     for (int i = 0; i < n; i++) v |= (uint32_t)pcc_l8(c, c->s[s].base + ((off + (uint32_t)i) & 0xFFFF)) << (8 * i);
@@ -106,28 +134,28 @@ static NOINL uint32_t fuera_l(struct pcc *c, int s, uint32_t off, int n)
 }
 static NOINL void fuera_e(struct pcc *c, int s, uint32_t off, uint32_t v, int n)
 {
+    if (c->nivel >= PCN_286 && permite(c, &c->s[s], off, n, 1)) { en(c, c->s[s].base + off, v, n); return; }
     if (c->nivel >= PCN_286) falta(c, s == PC_SS ? PCX_SS : PCX_GP, 0);
     for (int i = 0; i < n; i++) pcc_e8(c, c->s[s].base + ((off + (uint32_t)i) & 0xFFFF), (uint8_t)(v >> (8 * i)));
 }
-INL int cabe(const struct pcc *c, int s, uint32_t off, int n)
-{
-    uint32_t l = c->s[s].lim;
-    return __builtin_expect(off <= l && l - off >= (uint32_t)n - 1u, 1);
-}
+INL int cabe(uint64_t tope, uint32_t off, int n) { return __builtin_expect((uint64_t)off + (uint32_t)n <= tope, 1); }
 static inline uint32_t lee(struct pcc *c, int s, uint32_t off, int n)
 {
-    if (!cabe(c, s, off, n)) return fuera_l(c, s, off, n);
+    if (!cabe(c->s[s].nr, off, n)) return fuera_l(c, s, off, n);
     return ln(c, c->s[s].base + off, n);
 }
 static inline void esc(struct pcc *c, int s, uint32_t off, uint32_t v, int n)
 {
-    if (!cabe(c, s, off, n)) { fuera_e(c, s, off, v, n); return; }
+    if (!cabe(c->s[s].nw, off, n)) { fuera_e(c, s, off, v, n); return; }
     en(c, c->s[s].base + off, v, n);
 }
 /* leer algo que se va a escribir en el mismo sitio: si no se puede escribir, falta ahora, con las banderas aun sin tocar */
 static inline uint32_t leem(struct pcc *c, int s, uint32_t off, int n)
 {
-    if (!cabe(c, s, off, n)) return fuera_l(c, s, off, n);
+    if (!cabe(c->s[s].nw < c->s[s].nr ? c->s[s].nw : c->s[s].nr, off, n)) {
+        if (c->nivel >= PCN_286 && !permite(c, &c->s[s], off, n, 1)) falta(c, s == PC_SS ? PCX_SS : PCX_GP, 0);
+        return fuera_l(c, s, off, n);
+    }
     uint32_t lin = c->s[s].base + off;
     (void)dir_e(c, lin);
     return ln(c, lin, n);
@@ -145,7 +173,7 @@ static NOINL void mas_codigo(struct pcc *c)
     uint32_t lin = c->s[PC_CS].base + e, n = 0x1000u - (lin & 0xFFF);
     if (n - 1 > lim - e) n = lim - e + 1;
     uint8_t *p = dir_l(c, lin);
-    if (!p) { c->cbuf[0] = c->lee(c->ctx, fisica(c, lin)); p = c->cbuf; n = 1; }
+    if (!p) { c->cbuf[0] = c->lee(c->ctx, fisica(c, lin, 0)); p = c->cbuf; n = 1; }
     c->fp = c->fw = (uintptr_t)p; c->fe = c->fp + n; c->fbias = c->fp - e;
     if (p != c->cbuf) {                                                   /* la ventana entera, para los saltos hacia atras */
         uint32_t a = lin & 0xFFF; if (a > e) a = e;
@@ -201,13 +229,6 @@ void pcc_flags_pon(struct pcc *c, uint32_t f)
     c->fl = f & m;
     c->rz = !(f & PF_Z); c->rs = (f & PF_S) ? 0x80000000u : 0; c->rp = (f & PF_P) ? 0 : 1;
     c->aux = aux_de(f & 1, (f >> 11) & 1, (f >> 4) & 1);
-}
-/* POPF e IRET en modo real: con 16 bits, la mitad de arriba se queda; RF y VM no se pueden poner asi */
-static void flags_de_pila(struct pcc *c, uint32_t f, int n, int iret)
-{
-    uint32_t v = c->fl & (PF_VM | PF_RF | PF_AC);
-    if (n == 4) v = (c->fl & PF_VM) | (iret ? f & PF_RF : 0) | (f & PF_AC);
-    pcc_flags_pon(c, (f & 0xFFFF & ~0x8000u) | v);
 }
 INL void szp(struct pcc *c, uint32_t r, int n)
 {
@@ -333,52 +354,24 @@ static inline uint32_t pop(struct pcc *c, int n) { uint32_t sp = c->r[PC_SP].d &
 /* lo que hay k bytes mas arriba, sin sacarlo */
 static inline uint32_t pila(struct pcc *c, uint32_t k, int n) { return lee(c, PC_SS, (c->r[PC_SP].d + k) & SPM, n); }
 
-/* ---------------------------------------------------------------- segmentos y saltos lejanos (modo real) */
-static void carga_seg(struct pcc *c, int s, uint32_t sel)
-{
-    c->s[s].sel = (uint16_t)sel; c->s[s].base = (sel & 0xFFFF) << 4;      /* el limite se queda como este (el «modo irreal») */
-}
-static void salta_lejos(struct pcc *c, uint32_t cs, uint32_t e)
-{
-    if (c->nivel >= PCN_286 && e > c->s[PC_CS].lim) falta(c, PCX_GP, 0);
-    carga_seg(c, PC_CS, cs); sin_codigo(c, e);
-}
-static void llama_lejos(struct pcc *c, uint32_t cs, uint32_t e, int n)
-{
-    if (c->nivel >= PCN_286 && e > c->s[PC_CS].lim) falta(c, PCX_GP, 0);
-    uint32_t sp = c->r[PC_SP].d;
-    uint32_t a = (sp - (uint32_t)n) & SPM, b = (sp - 2u * (uint32_t)n) & SPM;
-    esc(c, PC_SS, a, c->s[PC_CS].sel, n == 4 && c->nivel < PCN_486 ? 2 : n);
-    esc(c, PC_SS, b, EIP(c), n); sp_pon(c, b);
-    carga_seg(c, PC_CS, cs); sin_codigo(c, e);
-}
-void pcc_salta_a(struct pcc *c, uint16_t cs, uint32_t eip) { carga_seg(c, PC_CS, cs); sin_codigo(c, eip); }
+#include "pc_cpu_prot.inc"
+void pcc_salta_a(struct pcc *c, uint16_t cs, uint32_t eip) { carga_real(c, PC_CS, cs); sin_codigo(c, eip); }
 
-/* ---------------------------------------------------------------- interrupciones y excepciones (modo real) */
-static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve)
-{
-    if (n * 4 + 3 > c->idt.lim) falta(c, PCX_DF, 0);
-    uint32_t v = ln(c, c->idt.base + n * 4, 4), sp = c->r[PC_SP].d;
-    esc(c, PC_SS, (sp - 2) & SPM, pcc_flags(c) & 0xFFFF, 2);
-    esc(c, PC_SS, (sp - 4) & SPM, c->s[PC_CS].sel, 2);
-    esc(c, PC_SS, (sp - 6) & SPM, vuelve, 2);
-    sp_pon(c, (sp - 6) & SPM);
-    c->fl &= ~(uint32_t)(PF_I | PF_T | PF_RF | PF_AC);
-    carga_seg(c, PC_CS, v >> 16); sin_codigo(c, v & 0xFFFF);
-}
-static void int_soft(struct pcc *c, uint32_t n) { interrumpe(c, n, EIP(c)); }
-/* c->excep: 1, la falta; 2, otra al entregarla (falta doble); a la tercera la CPU se apaga (pcc_corre) */
+/* c->excep: 1, la falta; 2, otra al entregarla. Dos que se estorban son una falta doble; si no, va la segunda. A la tercera la CPU se apaga (pcc_corre) */
+static int pesada(uint32_t v) { return v == PCX_DE || (v >= PCX_TS && v <= PCX_GP); }
 static NOINL void entrega_falta(struct pcc *c)
 {
-    uint32_t v = c->excep > 1 ? PCX_DF : c->ex_vec;
+    uint32_t v = c->ex_vec, e = c->ex_err;
+    if (c->excep > 1 && (v == PCX_DF || !(c->cr0 & 1) || (pesada(c->ex_ant) && pesada(v)) || (c->ex_ant == PCX_PF && (pesada(v) || v == PCX_PF)))) { v = PCX_DF; e = 0; }
+    c->ex_ant = (uint8_t)v;
     /* los 8086 y 186 vuelven de la division a la instruccion siguiente; desde el 286, a la que falto */
-    interrumpe(c, v, v == PCX_DE && c->nivel < PCN_286 ? EIP(c) : c->eip0);
+    interrumpe(c, v, v == PCX_DE && c->nivel < PCN_286 ? EIP(c) : c->eip0, v == PCX_DF || (v >= PCX_TS && v <= PCX_PF) ? I_FALTA_ERR : I_FALTA, e);
     c->excep = 0;
 }
 
 /* ---------------------------------------------------------------- lo que no depende del tamano del operando */
-static uint32_t puerto_l(struct pcc *c, uint32_t p, int n) { return c->ent(c->ctx, (uint16_t)p, n); }
-static void puerto_e(struct pcc *c, uint32_t p, uint32_t v, int n) { c->sal(c->ctx, (uint16_t)p, v, n); }
+static uint32_t puerto_l(struct pcc *c, uint32_t p, int n) { if (RARO(c->cr0 & 1)) mira_puerto(c, p & 0xFFFF, n); return c->ent(c->ctx, (uint16_t)p, n); }
+static void puerto_e(struct pcc *c, uint32_t p, uint32_t v, int n) { if (RARO(c->cr0 & 1)) mira_puerto(c, p & 0xFFFF, n); c->sal(c->ctx, (uint16_t)p, v, n); }
 static void op_daa(struct pcc *c, int das)
 {
     uint32_t a = AL, cf = CF(c), af = AF(c), r = a, k = 0;
@@ -470,7 +463,8 @@ static void op_32(struct pcc *c, uint32_t op);
 void pcc_reinicia(struct pcc *c, int nivel)
 {
     for (int i = 0; i < 8; i++) c->r[i].d = 0;
-    for (int i = 0; i < 6; i++) { c->s[i].sel = 0; c->s[i].base = 0; c->s[i].lim = 0xFFFF; c->s[i].attr = 0x93; }
+    for (int i = 0; i < 6; i++) { c->s[i].sel = 0; c->s[i].base = 0; c->s[i].lim = 0xFFFF; c->s[i].attr = 0x93; c->s[i].nr = c->s[i].nw = 0x10000; }
+    __builtin_memset(&c->ldt, 0, sizeof c->ldt); __builtin_memset(&c->tr, 0, sizeof c->tr); c->cpl = c->ext = c->ex_ant = 0; c->t = c->tlb[0];
     c->nivel = (uint8_t)nivel; c->fl = 0; c->rz = 1; c->rs = 0; c->rp = 1; c->aux = 0;
     c->parado = c->sombra = c->muerto = c->excep = c->intr = c->pide_salir = 0; c->sov = -1; c->rep = 0;
     c->cr0 = nivel >= PCN_486 ? 0x60000010u : nivel >= PCN_386 ? 0x10u : 0; c->cr2 = c->cr3 = c->cr4 = 0;
@@ -488,7 +482,7 @@ static NOINL void tramo(struct pcc *c)
     while (c->quedan > 0) {
         if (RARO(c->intr) && (c->fl & PF_I) && !c->sombra) {
             int v = c->acepta(c->ctx);
-            if (v >= 0) { c->parado = 0; c->eip0 = EIP(c); interrumpe(c, (uint32_t)v, c->eip0); }
+            if (v >= 0) { c->parado = 0; c->eip0 = EIP(c); interrumpe(c, (uint32_t)v, c->eip0, I_FUERA, 0); }
         }
         if (RARO(c->parado | c->muerto | c->pide_salir)) return;
         uint32_t tf = c->fl & PF_T;
@@ -497,7 +491,7 @@ static NOINL void tramo(struct pcc *c)
         c->quedan--;
         if (c->s[PC_CS].attr & 0x4000) { c->o32 = c->a32 = 1; op_32(c, f8(c)); }
         else { c->o32 = c->a32 = 0; op_16(c, f8(c)); }
-        if (RARO(tf) && !c->sombra) { c->dr[6] |= 0x4000; interrumpe(c, PCX_DB, EIP(c)); }
+        if (RARO(tf) && !c->sombra) { c->dr[6] |= 0x4000; interrumpe(c, PCX_DB, EIP(c), I_FALTA, 0); }
     }
 }
 int NOINL pcc_corre(struct pcc *c, int n)

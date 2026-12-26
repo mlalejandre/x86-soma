@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1208_PC_PROTEGIDO -->
+### SOMA PC: el modo protegido (1208)
+
+- El procesador de **SOMA PC** tiene ya el modo protegido del 386 (segmentos, páginas, anillos, tareas y modo virtual 8086), la base para los juegos de 32 bits. Aún no se usa desde la ventana.
+
 <!-- SOMA_1207_PC_SONIDO -->
 ### SOMA PC: sonido (1207)
 

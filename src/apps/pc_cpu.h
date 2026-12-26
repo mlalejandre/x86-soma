@@ -20,7 +20,8 @@ enum { PCX_DE = 0, PCX_DB = 1, PCX_BP = 3, PCX_OF = 4, PCX_BR = 5, PCX_UD = 6, P
        PCX_SS = 12, PCX_GP = 13, PCX_PF = 14 };
 
 union pcc_reg { uint32_t d; uint16_t w; uint8_t b[4]; };              /* los dos anfitriones son little-endian */
-struct pcc_seg { uint16_t sel, attr; uint32_t base, lim; };
+struct pcc_seg { uint16_t sel, attr; uint32_t base, lim; uint64_t nr, nw; };   /* attr: P DPL S tipo, y arriba G D; nr, nw: bytes que se pueden leer y escribir
+                                                                       * desde el principio sin mirar mas (SOMA_1208_PC_PROTEGIDO) */
 #define PCC_TLB 512u
 struct pcc_tlb { uint32_t r, w; uintptr_t d; };                       /* r, w: pagina lineal que se puede leer o escribir (~0, ninguna);
                                                                        * d: lo que hay que sumar a la direccion lineal */
@@ -45,12 +46,14 @@ struct pcc {
     uint8_t pide_salir;                /* la maquina quiere el mando ya */
     uint32_t cr0, cr2, cr3, cr4, dr[8];
     struct { uint32_t base; uint16_t lim; } gdt, idt;
+    struct pcc_seg ldt, tr;            /* SOMA_1208_PC_PROTEGIDO */
+    uint8_t cpl, ext, ex_ant;          /* anillo (3 en modo virtual 8086); la falta es de algo de fuera; la falta anterior */
     int32_t quedan;                    /* instrucciones que faltan de este tramo */
     uint64_t hechas;                   /* instrucciones desde el arranque (es el reloj de la maquina) */
     uint32_t a20;                      /* mascara de direcciones fisicas */
     uint32_t ex_vec, ex_err;
     uint8_t cbuf[4];                   /* codigo que no esta en memoria directa: de un byte en un byte */
-    struct pcc_tlb tlb[PCC_TLB];
+    struct pcc_tlb tlb[2][PCC_TLB], *t;  /* la del sistema y la del anillo 3; t, la de ahora */
     soma_salto_t salto;
     void *ctx;
     /* la pagina fisica de 4 KB que contiene fis, para leer (0) o escribir (1); 0 si hay que ir byte a byte (video, vacio, ROM) */
