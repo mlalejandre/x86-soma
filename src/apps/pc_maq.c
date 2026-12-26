@@ -75,6 +75,7 @@ static int pic_acepta(void *x)
     int i = pic_da(&m->pic[0]), v = -1;
     if (i == 2) { int j = pic_da(&m->pic[1]); if (j >= 0) v = m->pic[1].base + j; }
     else if (i >= 0) v = m->pic[0].base + i;
+    if (i == 1) m->k_irq++;
     pic_mira(m);
     return v;
 }
@@ -188,11 +189,14 @@ void pcm_suelta_todo(struct pc_maq *m)
 static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; }
 static uint8_t kb_l(struct pc_maq *m)
 {
-    if (m->k_lleno) { m->k_lleno = 0; m->k_t = pcm_ahora(m) + PC_HZ / 1000; m->pic[0].irr &= (uint8_t)~2; pic_mira(m); }
+    if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + PC_HZ / 1000; m->pic[0].irr &= (uint8_t)~2; pic_mira(m); }
     return m->k_dato;
 }
+/* SOMA_1216_PC_TECLADO: el teclado contesta enseguida (una decima de milisegundo) y se mira en cuanto toca, no al acabar el tramo: quien pregunta que
+ * teclado hay espera poco, y si no le contestan se queda con otra cosa */
 static void kb_e(struct pc_maq *m, uint8_t v)
 {
+    m->k_orden = 0; m->k_t = pcm_ahora(m) + PC_HZ / 10000; m->c.pide_salir = 1;
     if (m->k_espera) {                                /* el dato de una orden del 8042 */
         uint8_t o = m->k_espera; m->k_espera = 0;
         if (o == 0x60) m->k_cfg = v; else if (o == 0xD1) { a20(m, v & 2); if (!(v & 1)) m->c.muerto = 1; }
@@ -211,11 +215,13 @@ static void kb_e(struct pc_maq *m, uint8_t v)
 }
 static void kbc_e(struct pc_maq *m, uint8_t v)
 {
+    m->k_orden = 1; m->c.pide_salir = 1;
     switch (v) {
     case 0x20: kbc_da(m, m->k_cfg); break;
     case 0x60: case 0xD1: case 0xD2: case 0xD3: case 0xD4: m->k_espera = v; break;
     case 0xAA: kbc_da(m, 0x55); break;
     case 0xAB: case 0xA9: kbc_da(m, 0); break;
+    case 0xC0: kbc_da(m, 0xBF); break;                /* las patas de entrada: el teclado, sin llave */
     case 0xAD: m->k_cfg |= 0x10; break;
     case 0xAE: m->k_cfg &= (uint8_t)~0x10; break;
     case 0xD0: kbc_da(m, (uint8_t)(0xDD | (m->c.a20 & 0x100000 ? 2 : 0))); break;
@@ -277,7 +283,7 @@ static uint8_t in8(struct pc_maq *m, uint32_t p)
     case 0x60: return kb_l(m);
     case 0x61: { uint64_t t = pcm_ahora(m); return (uint8_t)((m->p61 & 0x0F) | ((t / 18) & 1) << 4 | (pit_sale(m, &m->pit[2]) ? 0x20 : 0)); }
     case 0x62: if (at) break; return (uint8_t)((m->p61 & 8) ? 2 : 0xC);               /* los interruptores del XT: 80 columnas, un disquete */
-    case 0x64: if (!at) break; return (uint8_t)((m->k_lleno ? 1 : 0) | 0x14);
+    case 0x64: if (!at) break; return (uint8_t)((m->k_lleno ? 1 : 0) | (m->k_orden ? 8 : 0) | 0x14);
     case 0x71: if (!at) break; return cmos_l(m);
     case 0x92: if (!at) break; return m->p92;
     default: break;
@@ -347,7 +353,7 @@ void pcm_reinicia(struct pc_maq *m)
     PZ(m->pic, 0, sizeof m->pic); PZ(m->pit, 0, sizeof m->pit);
     m->pic[0].imr = m->pic[1].imr = 0xFF;
     m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos); m->rtc_n = m->rtc_s = m->rtc_t = 0;
-    m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = 0; m->k_cfg = 1; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
+    m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = m->k_orden = 0; m->k_irq = 0; m->k_cfg = 0x45; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     PZ(&m->sv, 0, sizeof m->sv);
     m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
@@ -469,4 +475,23 @@ int pcm_texto(struct pc_maq *m, char *o, int cap)
     }
     if (cap > 0) o[n] = 0;
     return n;
+}
+
+/* SOMA_1216_PC_TECLADO: por donde va la maquina, para `abrir somapc informe` */
+static int sale_t(char *o, int cap, int n, const char *s) { while (*s && n < cap - 1) o[n++] = *s++; o[n] = 0; return n; }
+static int sale_x(char *o, int cap, int n, const char *s, uint32_t v, int cifras) { char b[10]; n = sale_t(o, cap, n, s); for (int i = 0; i < cifras; i++) b[i] = "0123456789ABCDEF"[v >> (4 * (cifras - 1 - i)) & 15]; b[cifras] = 0; return sale_t(o, cap, n, b); }
+int pcm_informe(struct pc_maq *m, char *o, int cap)
+{
+    struct pcc *c = &m->c; int n = 0; static const char *const R[8] = { "AX ", " CX ", " DX ", " BX ", " SP ", " BP ", " SI ", " DI " }; uint32_t ip = pcc_eip(c), d = c->s[PC_CS].base + ip;
+    n = sale_x(o, cap, n, "CS:IP ", c->s[PC_CS].sel, 4); n = sale_x(o, cap, n, ":", ip, ip > 0xFFFF ? 8 : 4); n = sale_x(o, cap, n, "  FL ", pcc_flags(c), 8); n = sale_x(o, cap, n, "  CR0 ", c->cr0, 8); n = sale_t(o, cap, n, c->parado ? "  parada\n" : "  en marcha\n");
+    for (int i = 0; i < 8; i++) n = sale_x(o, cap, n, R[i], c->r[i].d, 8);
+    n = sale_x(o, cap, n, "\nDS ", c->s[PC_DS].sel, 4); n = sale_x(o, cap, n, " ES ", c->s[PC_ES].sel, 4); n = sale_x(o, cap, n, " SS ", c->s[PC_SS].sel, 4); n = sale_t(o, cap, n, "\nCodigo:");
+    if (!(c->cr0 & 0x80000000u)) for (uint32_t i = 0; i < 32; i++) { uint32_t f = d - 8 + i; n = sale_x(o, cap, n, i == 8 ? " >" : " ", f < m->ram_n && f < 0xA0000 ? m->ram[f] : f >= 0xF0000 && f < 0x100000 ? m->rom[f - 0xF0000] : 0, 2); }
+    n = sale_t(o, cap, n, "\nPila:"); if (!(c->cr0 & 1)) for (uint32_t i = 0; i < 16; i++) { uint32_t f = c->s[PC_SS].base + (uint16_t)(c->r[PC_SP].w + i * 2); n = sale_x(o, cap, n, " ", f + 1 < 0xA0000 ? m->ram[f] | (uint32_t)m->ram[f + 1] << 8 : 0, 4); }
+    for (int i = 0; i < 2; i++) { n = sale_x(o, cap, n, i ? "  PIC 2 " : "\nPIC 1 (pide, tapa, atiende) ", m->pic[i].irr, 2); n = sale_x(o, cap, n, " ", m->pic[i].imr, 2); n = sale_x(o, cap, n, " ", m->pic[i].isr, 2); }
+    n = sale_x(o, cap, n, "\nTeclado: ordenes ", m->k_cfg, 2); n = sale_x(o, cap, n, " lleno ", m->k_lleno, 1); n = sale_x(o, cap, n, " dato ", m->k_dato, 2); n = sale_x(o, cap, n, " cola ", m->kq_n, 2); n = sale_x(o, cap, n, " espera ", m->k_espera, 2); n = sale_x(o, cap, n, " IRQ 1 ", m->k_irq, 4);
+    n = sale_t(o, cap, n, "\n0040: "); static const uint8_t B[] = { 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x1D, 0x80, 0x82, 0x96, 0x97 }; for (uint32_t i = 0; i < sizeof B; i++) { n = sale_x(o, cap, n, " ", B[i], 2); n = sale_x(o, cap, n, "=", m->ram[0x400 + B[i]], 2); }
+    static const uint8_t V[] = { 0x08, 0x09, 0x10, 0x13, 0x15, 0x16, 0x1C, 0x21, 0x2F, 0x33 }; n = sale_t(o, cap, n, "\nVectores:"); for (uint32_t i = 0; i < sizeof V; i++) { const uint8_t *p = m->ram + V[i] * 4; n = sale_x(o, cap, n, " ", V[i], 2); n = sale_x(o, cap, n, "=", p[2] | (uint32_t)p[3] << 8, 4); n = sale_x(o, cap, n, ":", p[0] | (uint32_t)p[1] << 8, 4); }
+    n = sale_x(o, cap, n, "\nPuerto sin nadie: ", m->puerto_raro, 4); n = sale_x(o, cap, n, "  disco ", m->esperando, 1); n = sale_x(o, cap, n, " modo ", m->modo, 2); n = sale_x(o, cap, n, " tic ", m->ram[0x46C] | (uint32_t)m->ram[0x46D] << 8, 4);
+    return sale_t(o, cap, n, "\n");
 }

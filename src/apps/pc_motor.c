@@ -105,7 +105,7 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         break; }
     case PC_C_REINICIA: o->pedido = 0; c->d_listo = 0; pcm_reinicia(m); break;
     case PC_C_VELOCIDAD: if (c->a[0] >= 50 && c->a[0] <= 1000000) { m->ipms = c->a[0]; m->t_resto = 0; } break;
-    case PC_C_TEXTO: c->r[0] = pcm_texto(m, (char *)o->buf, 4096); break;
+    case PC_C_TEXTO: c->r[0] = c->a[0] == 1 ? pcm_informe(m, (char *)o->buf, 4096) : pcm_texto(m, (char *)o->buf, 4096); break;
     default: break;
     }
 }

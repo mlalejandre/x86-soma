@@ -1013,6 +1013,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: 486 con 16 MB y Pentium con 32 MB ([1213](docs/PARCHE_1213_PC_PENTIUM.md)). <!-- SOMA_1213_PC_PENTIUM -->
 - SOMA PC: SVGA con VESA 2.0, hasta 1280x1024 ([1214](docs/PARCHE_1214_PC_SVGA.md)). <!-- SOMA_1214_PC_SVGA -->
 - SOMA PC: Sound Blaster Pro y 16, con OPL3 ([1215](docs/PARCHE_1215_PC_SB16.md)). <!-- SOMA_1215_PC_SB16 -->
+- SOMA PC: el teclado responde a tiempo, y un informe para buscar fallos ([1216](docs/PARCHE_1216_PC_TECLADO.md)). <!-- SOMA_1216_PC_TECLADO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -63,7 +63,7 @@ struct pc_maq {
     uint64_t rtc_n, rtc_s, rtc_t;             /* SOMA_1213_PC_PENTIUM: el reloj CMOS: golpes y segundos ya contados en el registro C, y cuando toca mirar (0: nada) */
     /* 8042 y teclado */
     uint8_t kq[PC_KBQ]; uint32_t kq_i, kq_n;  /* lo que manda el teclado y aun no se ha leido */
-    uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t;
+    uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t; uint32_t k_irq;      /* k_orden: lo ultimo fue una orden al 64h; k_irq: IRQ 1 atendidas (para el informe) */
     uint8_t puls[16];                         /* que teclas hay apretadas (por codigo, juego 1), para soltarlas de golpe */
     /* pantalla */
     uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;
@@ -97,6 +97,7 @@ void pcm_disco(struct pc_maq *m, int unidad, uint32_t total, int solo_lee);   /*
 void pcm_geometria(struct pc_disco *d, const uint8_t *mbr);
 /* la pantalla en XRGB; el tamano en w y h. fase: 0-31, para el parpadeo */
 void pcm_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
+int  pcm_informe(struct pc_maq *m, char *o, int cap);                  /* SOMA_1216_PC_TECLADO: por donde va la maquina, para buscar fallos */
 int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que pone, en CP437, 25 lineas (pruebas, copiar) */
 uint64_t pcm_ahora(const struct pc_maq *m);
 void pcm_pitido(struct pc_maq *m, uint32_t ms);  /* SOMA_1207_PC_SONIDO: el de la BIOS */

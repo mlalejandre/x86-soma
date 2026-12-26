@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1216_PC_TECLADO -->
+### SOMA PC: el teclado con MS-DOS 6.22 (1216) (1216)
+
+- El teclado de **SOMA PC** contesta a tiempo a los programas que le preguntan, como el instalador de MS-DOS. `abrir somapc informe` dice por dónde va la máquina.
+
 <!-- SOMA_1215_PC_SB16 -->
 ### SOMA PC: Sound Blaster Pro y 16 (1215) (1215)
 

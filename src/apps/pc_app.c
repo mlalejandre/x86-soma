@@ -316,10 +316,10 @@ static int pon_disco(int u)
     return orden(PC_C_DISCO);
 }
 /* la pantalla en texto, para la orden «texto»: de la pagina 437 a UTF-8 solo las letras del castellano; lo demas, un punto */
-static char g_txt[4200]; static volatile int g_txt_ok;
+static char g_txt[4200]; static volatile int g_txt_ok, g_txt_que;      /* g_txt_que: 1, el informe (SOMA_1216_PC_TECLADO) */
 static int texto(void)
 {
-    if (orden(PC_C_TEXTO)) return -1;
+    g_c->a[0] = (uint32_t)g_txt_que; if (orden(PC_C_TEXTO)) return -1;
     int32_t n = g_c->r[0]; uint32_t j = 0; if (n < 0 || n > 4096) n = 0;
     pasa(PC_BUF_OFF, g_sec, 4096, 0);
     static const uint8_t L[][2] = { { 0xA0, 0xA1 }, { 0x82, 0xA9 }, { 0xA1, 0xAD }, { 0xA2, 0xB3 }, { 0xA3, 0xBA }, { 0xA4, 0xB1 }, { 0xA5, 0x91 }, { 0x81, 0xBC } };
@@ -845,10 +845,11 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (mb < 10 || mb > 504) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 504 MB", ""); return 1; }
         (void)crea((mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT > 1024 ? 1024 : (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT); linea(o, max, g_msg, ""); return 1;
     }
-    if (empieza(a, "texto")) {                   /* lo que pone la pantalla (el hilo lo deja en g_txt) */
+    if (empieza(a, "texto") || empieza(a, "informe")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), o por donde va la maquina */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
-        g_txt_ok = 0; quiere(Q_TEXTO);
+        g_txt_que = a[0] == 'i'; g_txt_ok = 0; quiere(Q_TEXTO);
         for (int i = 0; i < 100 && !g_txt_ok && g_on; i++) thread_sleep(10);
+        if (g_txt_que) { linea(o, max, "Ventana: ", gui_pc_delante() ? "delante" : "detr\303\241s (las teclas no le llegan)"); cat(o, "Teclas apretadas:", max); for (int k = 1; k < 256; k++) if (teclado_pulsada((uint8_t)k)) { cat(o, " ", max); num(o, (uint32_t)k, max); } cat(o, "\n", max); }
         cat(o, g_txt_ok ? g_txt : "", max); return 1;
     }
     if (empieza(a, "teclea ")) {                 /* ~ es Intro */
@@ -857,6 +858,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386 | velocidad 1-8 | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386|486|pentium | velocidad 1-10 | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | estado]", "");
     return 1;
 }

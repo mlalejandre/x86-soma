@@ -35,7 +35,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1216, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1217, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -47,7 +47,8 @@ parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 
 - [x] 1203 proceso aislado y ventana «SOMA PC».
 - [x] 1204 disco C: propio, ya con formato, y a la vista en Archivos y la Terminal (`/usb/SOMA_PC`): se escribe con la máquina apagada y se lee siempre.
 - [x] 1205 unidad de intercambio S: en vivo (`SOMA PC/Compartida` de Mi unidad).
-- [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes).
+- [x] 1216 el teclado contesta a tiempo y avisa por la INT 15h (lo pidió el instalador de MS-DOS 6.22).
+- [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes): arranca desde el 27-12.
 
 **Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
 AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en la Juegoteca, cada uno con su perfil.
@@ -117,6 +118,8 @@ PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DO
 Un disquete de FreeDOS para probar: `KERNEL.SYS` de las versiones de github.com/FDOS/kernel, `COMMAND.COM` de `res/freedos` en
 github.com/pbatard/rufus y el sector de arranque de `tests/asm/pc_arranque_1202.asm`:
 `mformat -C -f 1440 -i fd.img -B arranque.bin ::` y `mcopy -i fd.img KERNEL.SYS COMMAND.COM ::` (KERNEL.SYS, el primero).
+
+Si algo se para dentro de la máquina, `abrir somapc informe` dice dónde y por qué espera.
 
 ## Si la conversación se corta
 
