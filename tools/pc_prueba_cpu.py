@@ -27,7 +27,7 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         prog, tmp, sal = os.path.join(t, "moo"), os.path.join(t, "a.moo"), os.path.join(t, "muestra.bin")
         subprocess.check_call([os.environ.get("CC", "cc"), "-std=gnu11", "-O2", "-fwrapv", "-w", os.path.join(RAIZ, "tests/pc_moo_1201.c"),
-                               os.path.join(RAIZ, "src/apps/pc_cpu.c"), "-o", prog])
+                               os.path.join(RAIZ, "src/apps/pc_cpu.c"), os.path.join(RAIZ, "src/apps/pc_fpu.c"), "-o", prog])
         bien = mal = 0
         for p in sorted(glob.glob(os.path.join(DIR, "v1_ex_real_mode", "*.MOO.gz"))):
             b = os.path.basename(p)[:-7]

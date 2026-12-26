@@ -22,7 +22,7 @@ def main():
     cap = next((a for a in sys.argv[1:] if not a.isdigit()), None); cuales = [int(a) for a in sys.argv[1:] if a.isdigit()] or range(len(NOMBRES)); mal = 0
     with tempfile.TemporaryDirectory() as d:
         b = os.path.join(d, 'v.bin'); subprocess.check_call(['nasm', '-f', 'bin', '-o', b, os.path.join(RAIZ, 'tests/asm/pc_vga_1206.asm')])
-        prog = os.path.join(d, 'v'); S = [os.path.join(RAIZ, 'src/apps', x) for x in ('pc_cpu.c', 'pc_maq.c', 'pc_bios.c', 'pc_vga.c', 'pc_raton.c', 'pc_son.c', 'pc_opl.c')]
+        prog = os.path.join(d, 'v'); S = [os.path.join(RAIZ, 'src/apps', x) for x in ('pc_cpu.c', 'pc_fpu.c', 'pc_maq.c', 'pc_bios.c', 'pc_vga.c', 'pc_raton.c', 'pc_son.c', 'pc_opl.c')]
         subprocess.check_call([os.environ.get('CC', 'cc'), '-O2', '-fwrapv', '-w', os.path.join(RAIZ, 'tests/pc_vga_1206.c')] + S + ['-o', prog])
         base = open(b, 'rb').read()
         for i in cuales:

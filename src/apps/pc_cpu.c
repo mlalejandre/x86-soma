@@ -429,6 +429,7 @@ static NOINL int lock_vale(struct pcc *c)
     return si;
 }
 
+#include "pc_cpu_fpu.inc"
 static void op_16(struct pcc *c, uint32_t op);
 static void op_32(struct pcc *c, uint32_t op);
 
@@ -464,7 +465,8 @@ void pcc_reinicia(struct pcc *c, int nivel)
 {
     for (int i = 0; i < 8; i++) c->r[i].d = 0;
     for (int i = 0; i < 6; i++) { c->s[i].sel = 0; c->s[i].base = 0; c->s[i].lim = 0xFFFF; c->s[i].attr = 0x93; c->s[i].nr = c->s[i].nw = 0x10000; }
-    __builtin_memset(&c->ldt, 0, sizeof c->ldt); __builtin_memset(&c->tr, 0, sizeof c->tr); c->cpl = c->ext = c->ex_ant = 0; c->t = c->tlb[0];
+    __builtin_memset(&c->ldt, 0, sizeof c->ldt); __builtin_memset(&c->tr, 0, sizeof c->tr); c->cpl = c->ext = c->ex_ant = 0;
+    __builtin_memset(&c->fpu, 0, sizeof c->fpu); c->fpu.cw = 0x37F; c->x87 = nivel >= PCN_386; c->ferr = 0; c->t = c->tlb[0];
     c->nivel = (uint8_t)nivel; c->fl = 0; c->rz = 1; c->rs = 0; c->rp = 1; c->aux = 0;
     c->parado = c->sombra = c->muerto = c->excep = c->intr = c->pide_salir = 0; c->sov = -1; c->rep = 0;
     c->cr0 = nivel >= PCN_486 ? 0x60000010u : nivel >= PCN_386 ? 0x10u : 0; c->cr2 = c->cr3 = c->cr4 = 0;

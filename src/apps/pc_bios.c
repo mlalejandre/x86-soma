@@ -32,6 +32,7 @@ enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3 };
 #define L14   0xC000u
 #define L8    0xD000u
 #define RAT   0xF840u         /* la IRQ del raton */
+#define X87   0xF870u         /* SOMA_1212_PC_X87: la IRQ 13, el error del coprocesador */
 #define DISQ  0xF900u         /* tabla de parametros de los disquetes (INT 1Eh) */
 #define CONF  0xF920u         /* INT 15h, AH=C0h */
 #define HD(u) (0xF940u + 16u * (uint32_t)(u))   /* INT 41h y 46h */
@@ -56,6 +57,7 @@ void pcb_rom(struct pc_maq *m)
      * servicio deja el acarreo, llama a la rutina del programa, que esta apuntada en 0040:00F0 */
     for (uint32_t i = 0; i < 256; i++) { pon(r, L16 + i * 16, PC_LETRA[i], 16); pon(r, L14 + i * 14, PC_LETRA[i] + 1, 14); pon(r, L8 + i * 8, PC_LETRA8[i], 8); if (i < 128) pon(r, 0xFA6E + i * 8, PC_LETRA8[i], 8); }
     { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x1E, 0x06, 0x0F, 0x3F, 0x74, 0x73, 0x05, 0xFB, 0xFF, 0x1E, 0xF0, 0x00, 0x07, 0x1F, 0x5D, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, RAT, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0x30, 0xC0, 0xE6, 0xF0, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCD, 0x02, 0xCF }; pon(r, X87, s, sizeof s); }   /* quita el aviso (F0h), fin de interrupcion e INT 2 */
     { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
     r[0xFFFE] = m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE;
     { static const char s[] = "SOMA PC BIOS (C) 2026 mlalejandre"; pon(r, 0xDF00, (const uint8_t *)s, sizeof s); }
@@ -524,6 +526,7 @@ static void vectores(struct pc_maq *m)
     for (uint32_t i = 0x0A; i <= 0x0F; i++) pcc_e16(c, i * 4, ENT + 0xF20);
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
     pcc_e16(c, 0x0C * 4, RAT); pcc_e16(c, 0x74 * 4, RAT);   /* el raton: IRQ 4 en el XT, 12 en el AT */
+    if (c->x87) pcc_e16(c, 0x75 * 4, X87);
     pcc_e16(c, 0x1E * 4, DISQ);
     for (int u = 0; u < 2; u++) {
         const struct pc_disco *d = &m->d[2 + u]; uint8_t *r = m->rom + HD(u);
@@ -541,20 +544,22 @@ static int post(struct pc_maq *m)
         for (uint32_t i = 0; i < 256; i++) p8(c, i, 0);
         vectores(m);
         uint32_t discos = (m->d[2].total != 0) + (uint32_t)(m->d[3].total != 0);
-        p16(c, 0x10, 0x0061); p16(c, 0x13, 640); p8(c, 0x75, discos);      /* dos disquetes, texto de 80 columnas, 640 KB */
+        p16(c, 0x10, c->x87 ? 0x0063 : 0x0061); p16(c, 0x13, 640); p8(c, 0x75, discos);      /* dos disquetes, texto de 80 columnas, 640 KB */
         p16(c, 0x1A, 0x1E); p16(c, 0x1C, 0x1E); p16(c, 0x80, 0x1E); p16(c, 0x82, 0x3E); p8(c, 0x96, at ? 0x10 : 0);
-        m->cmos[0x10] = 0x44; m->cmos[0x14] = 0x61; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
+        m->cmos[0x10] = 0x44; m->cmos[0x14] = c->x87 ? 0x63 : 0x61; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
         { uint32_t e = m->ram_n > 0x100000 ? (m->ram_n - 0x100000) / 1024 : 0; if (e > 0xFFFF) e = 0xFFFF; m->cmos[0x17] = m->cmos[0x30] = (uint8_t)e; m->cmos[0x18] = m->cmos[0x31] = (uint8_t)(e >> 8); }
         static const uint8_t P[][2] = { { 0x20, 0x11 }, { 0x21, 0x08 }, { 0x21, 0x04 }, { 0x21, 0x01 }, { 0xA0, 0x11 }, { 0xA1, 0x70 }, { 0xA1, 0x02 }, { 0xA1, 0x01 },
             { 0x21, 0xA8 }, { 0xA1, 0xAF }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0x43, 0x54 }, { 0x41, 18 }, { 0x43, 0xB6 } };
         for (uint32_t i = 0; i < sizeof P / sizeof P[0]; i++) c->sal(m, P[i][0], P[i][1], 1);
+        if (c->x87) c->sal(m, 0xA1, 0x8F, 1);          /* con coprocesador, su IRQ abierta */
         c->pide_salir = 0;
         { int y, mo, d, h, mi, s, ds; pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); uint32_t t = (uint32_t)(((uint64_t)(h * 3600 + mi * 60 + s) * PC_HZ) >> 16); p16(c, 0x6C, t); p16(c, 0x6E, t >> 16); }
         modo_pon(m, 3);
         if (caliente) { m->post = 0x40; return 0; }
         pcm_pitido(m, 90);                            /* SOMA_1207_PC_SONIDO: todo bien, como los de entonces */
         dice(m, "SOMA PC BIOS 1.0\n", 0x0F); dice(m, "(C) 2026 mlalejandre. Licencia MIT.\n\n", 7);
-        dice(m, m->perfil->nombre, 0x0F); dice(m, ", ", 7); dice(m, m->perfil->cpu, 7); dice(m, "\n\n", 7);
+        dice(m, m->perfil->nombre, 0x0F); dice(m, ", ", 7); dice(m, m->perfil->cpu, 7); if (c->x87 && m->perfil->nivel == PCN_386) dice(m, " y coprocesador", 7);
+        dice(m, "\n\n", 7);
         m->post = 1;
     }
     if (m->post < 11) {                               /* contar la memoria, como entonces: diez pasos de unos 40 ms */

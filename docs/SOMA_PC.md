@@ -12,14 +12,15 @@ propio disco duro. **Un solo núcleo, cuatro perfiles** (una tabla en `src/apps/
 | SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA | Sound Blaster 16 | fase 4 |
 | SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA | Sound Blaster 16 | fase 5 |
 
-Pruebas de aceptación del autor: **Monkey Island** (fase 2), **Doom II** (fase 3) y **PC Fútbol 5.0** (fase 4).
+**El objetivo no es un juego concreto** (aclarado por el autor el 26-12): poder con todo lo que corría en MS-DOS y en un 386, un 486 y un Pentium. Por eso cada pieza se compara entera con
+la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un programa. Muestras para saber que va bien: **Monkey Island** (fase 2), **Doom II** (fase 3) y **PC Fútbol 5.0** (fase 4).
 
 ## Decisiones (acordadas con el autor el 26-12-2026)
 
 - **Procesador nuevo** (`pc_cpu.c`), no el V30MZ adaptado: aquel es de 16 bits, solo de modo real y va byte a byte.
 - **Ventana propia «SOMA PC»**, como el ordenador de entonces: se enciende, se mete un disquete, se escribe en DOS.
 - **Proceso propio de ring 3** (`src/user/pcsvc.c`), no `emusvc`: no ve archivos, ni red, ni pantalla. Los sectores se los pide a la
-  ventana. En AArch64, dentro del núcleo como las demás consolas; por eso **todo con enteros** (también el x87 y el OPL, cuando lleguen).
+  ventana. En AArch64, dentro del núcleo como las demás consolas; por eso **todo con enteros** (también el x87 y el OPL).
 - **BIOS propia.** De DOSBox, DOSBox-X, 86Box, Bochs, Fake86 y FreeDOS se estudia el comportamiento; no se copia código: son GPL o
   LGPL y SOMA es MIT.
 - **El tiempo de la máquina son sus instrucciones** (`ipms`, instrucciones por milisegundo): a la misma entrada, siempre lo mismo.
@@ -34,7 +35,7 @@ Pruebas de aceptación del autor: **Monkey Island** (fase 2), **Doom II** (fase 
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1212, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1213, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -68,6 +69,13 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 
 **Fase 4, SOMA PC-486: PC Fútbol 5.0.** x87 con enteros, SVGA y VESA (640x480 y 800x600), CD-ROM (imágenes ISO y CUE), Sound Blaster 16.
 
+
+- [x] 1212 coprocesador x87, comparado con el de un Intel de verdad.
+- [ ] perfil 486 con 16 MB.
+- [ ] SVGA y VESA.
+- [ ] Sound Blaster Pro y 16.
+- [ ] CD-ROM.
+
 **Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.
 
 ## Cómo está hecho
@@ -77,6 +85,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
   haber leído y comprobado toda la memoria**; lo que lee y escribe en el mismo sitio usa `leem`. Las banderas van aplazadas
   (`rz`, `rs`, `rp`, `aux`). Toda la memoria pasa por la TLB: la paginación entra en `fisica` (`traduce`).
 - `src/apps/pc_cpu_prot.inc`: el modo protegido. Cada segmento lleva en `nr` y `nw` cuánto se puede leer y escribir sin mirar más: quien cambie un segmento lo hace con `pon_seg` o `carga_real`.
+- `src/apps/pc_fpu.[ch]` y `pc_cpu_fpu.inc`: el coprocesador: las cuentas y las instrucciones.
 - `src/apps/pc_maq.[ch]`: la máquina. `pcm_corre(us)` corre hasta el próximo suceso (IRQ 0, tecla, alarma). Con la CPU en HLT, el
   tiempo salta: una máquina en reposo no gasta.
 - `src/apps/pc_bios.c`: la BIOS. En la ROM solo hay entradas de pocos bytes con `0F 3F n`, que la CPU entrega a `pcb_servicio`. Un
@@ -97,6 +106,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 ```
 make test                                  # test_pc_cpu_1201 y test_pc_maq_1202, entre las demás
 python3 tools/pc_prueba_cpu.py             # el procesador contra 1,76 millones de casos de un 386 real (baja 1,2 GB la primera vez)
+gcc -O2 -fwrapv tools/pc_prueba_x87i.c src/apps/pc_cpu.c src/apps/pc_fpu.c -o /tmp/x87i && /tmp/x87i 100   # el coprocesador contra el de este equipo; las cuentas, pc_prueba_x87.c
 python3 tools/pc_prueba_vga.py             # la pantalla contra la VGA de QEMU, punto por punto (nasm, qemu-system-i386, Pillow)
 PC_DOS=disquete.img python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas; igual las demás prueba_somapc_*:
                                            # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210 y juegos_1211

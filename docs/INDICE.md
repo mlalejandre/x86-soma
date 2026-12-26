@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-933 documentos.
+934 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1212 | [el coprocesador matemático de SOMA PC](PARCHE_1212_PC_X87.md) |
 | 1211 | [SOMA PC, la lista de juegos de DOS](PARCHE_1211_PC_JUEGOS.md) |
 | 1210 | [SOMA PC a pantalla completa](PARCHE_1210_PC_COMPLETA.md) |
 | 1209 | [SOMA PC, un 386 con 4 MB, y la velocidad a gusto](PARCHE_1209_PC_386.md) |

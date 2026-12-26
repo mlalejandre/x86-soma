@@ -370,6 +370,7 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
         m->tramo = (int32_t)k;
         int n = pcc_corre(c, (int)k);
         m->tramo = 0;
+        if (c->ferr) { c->ferr = 0; pcm_irq(m, 13); }      /* SOMA_1212_PC_X87: el error del coprocesador, como en el AT */
         uint64_t r = 0; m->t += tics_de(m, (uint64_t)(uint32_t)n, &r); m->t_resto = r;
         if (m->esperando) { pcs_hasta(m, m->t); return 1; }
     }

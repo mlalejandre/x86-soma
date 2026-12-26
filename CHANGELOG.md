@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1212_PC_X87 -->
+### SOMA PC: el coprocesador matemático (1212) (1212)
+
+- El 386 de **SOMA PC** tiene coprocesador, comprobado contra el de un procesador de verdad. Lo piden los programas de cálculo y dibujo y muchos juegos en 3D.
+
 <!-- SOMA_1211_PC_JUEGOS -->
 ### SOMA PC: tus juegos de DOS (1211)
 

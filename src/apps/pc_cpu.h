@@ -9,6 +9,7 @@
 #define SOMA_PC_CPU_H
 #include <stdint.h>
 #include "../core/salto.h"
+#include "pc_fpu.h"
 
 enum { PCN_86 = 0, PCN_186, PCN_286, PCN_386, PCN_486, PCN_586 };
 enum { PC_AX, PC_CX, PC_DX, PC_BX, PC_SP, PC_BP, PC_SI, PC_DI };
@@ -17,11 +18,13 @@ enum { PF_C = 1, PF_P = 4, PF_A = 16, PF_Z = 64, PF_S = 128, PF_T = 0x100, PF_I 
        PF_IOPL = 0x3000, PF_NT = 0x4000, PF_RF = 0x10000, PF_VM = 0x20000, PF_AC = 0x40000 };
 /* excepciones */
 enum { PCX_DE = 0, PCX_DB = 1, PCX_BP = 3, PCX_OF = 4, PCX_BR = 5, PCX_UD = 6, PCX_NM = 7, PCX_DF = 8, PCX_TS = 10, PCX_NP = 11,
-       PCX_SS = 12, PCX_GP = 13, PCX_PF = 14 };
+       PCX_SS = 12, PCX_GP = 13, PCX_PF = 14, PCX_MF = 16 };
 
 union pcc_reg { uint32_t d; uint16_t w; uint8_t b[4]; };              /* los dos anfitriones son little-endian */
 struct pcc_seg { uint16_t sel, attr; uint32_t base, lim; uint64_t nr, nw; };   /* attr: P DPL S tipo, y arriba G D; nr, nw: bytes que se pueden leer y escribir
                                                                        * desde el principio sin mirar mas (SOMA_1208_PC_PROTEGIDO) */
+/* SOMA_1212_PC_X87: el coprocesador: los registros por su sitio fisico, top aparte y hay, un bit por cada uno ocupado */
+struct pcc_fpu { struct f80 r[8]; uint32_t ip, dp; uint16_t cw, sw, cs, ds, op; uint8_t top, hay; };
 #define PCC_TLB 512u
 struct pcc_tlb { uint32_t r, w; uintptr_t d; };                       /* r, w: pagina lineal que se puede leer o escribir (~0, ninguna);
                                                                        * d: lo que hay que sumar a la direccion lineal */
@@ -48,6 +51,7 @@ struct pcc {
     struct { uint32_t base; uint16_t lim; } gdt, idt;
     struct pcc_seg ldt, tr;            /* SOMA_1208_PC_PROTEGIDO */
     uint8_t cpl, ext, ex_ant;          /* anillo (3 en modo virtual 8086); la falta es de algo de fuera; la falta anterior */
+    struct pcc_fpu fpu; uint8_t x87, ferr;   /* x87: lo hay (desde el 386); ferr: error sin atender, para la IRQ 13 (lo quita la maquina) */
     int32_t quedan;                    /* instrucciones que faltan de este tramo */
     uint64_t hechas;                   /* instrucciones desde el arranque (es el reloj de la maquina) */
     uint32_t a20;                      /* mascara de direcciones fisicas */

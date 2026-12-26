@@ -312,7 +312,9 @@ static void N(op)(struct pcc *c, uint32_t op)
     case 0x98: if (TAM == 2) AX = (uint16_t)(int16_t)(int8_t)AL; else c->r[PC_AX].d = s_ext16(AX); break;
     case 0x99: RW(PC_DX) = (UW)((SW)RW(PC_AX) < 0 ? NADA : 0); break;
     case 0x9A: { uint32_t e = FW, s = f16(c); llama_lejos(c, s, e, TAM); break; }
-    case 0x9B: break;                                                      /* WAIT */
+    case 0x9B: if ((c->cr0 & 10) == 10) falta(c, PCX_NM, 0);                 /* WAIT */
+        if (c->x87 && (c->fpu.sw & FX_ES) && (c->cr0 & 0x20)) falta(c, PCX_MF, 0);
+        break;
     case 0x9C: mira_v86(c); push(c, pcc_flags(c) & 0xFCFFFFu, TAM); break;
     case 0x9D: { mira_v86(c); uint32_t f = pop(c, TAM); flags_de_pila(c, f, TAM, 0, c->cpl); break; }
     case 0x9E: { uint32_t f = AH; c->rz = !(f & PF_Z); c->rs = f << 24 & 0x80000000u; c->rp = f & PF_P ? 0 : 1; c->aux = aux_de(f & 1, OF(c), (f >> 4) & 1); break; }
@@ -358,7 +360,7 @@ static void N(op)(struct pcc *c, uint32_t op)
     case 0xD5: { uint32_t b = f8(c); uint32_t v = suma(c, AL, (AH * b) & 0xFF, 0, 1); AX = (uint8_t)v; break; }
     case 0xD6: if (c->nivel >= PCN_286) { if (c->nivel < PCN_386) ilegal(c); } AL = CF(c) ? 0xFF : 0; break;   /* SALC */
     case 0xD7: { uint32_t a = c->a32 ? c->r[PC_BX].d + AL : (uint32_t)(uint16_t)(c->r[PC_BX].w + AL); AL = (uint8_t)lee(c, (int)segm(c, PC_DS), a, 1); break; }
-    case 0xD8 ... 0xDF: { if (c->cr0 & 12) falta(c, PCX_NM, 0); EA; if (!REG && c->nivel < PCN_286) (void)lee(c, c->eas, a, 1); break; }   /* sin coprocesador: no hacen nada */
+    case 0xD8 ... 0xDF: if (c->x87) { fpu(c, op, TAM); break; } { if (c->cr0 & 12) falta(c, PCX_NM, 0); EA; if (!REG && c->nivel < PCN_286) (void)lee(c, c->eas, a, 1); break; }   /* sin coprocesador: no hacen nada */
     case 0xE0 ... 0xE2: { uint32_t d = s8(c), n = c->a32 ? c->r[PC_CX].d - 1 : (uint32_t)(uint16_t)(c->r[PC_CX].w - 1);
         if (n && (op == 0xE2 || ZF(c) == (op & 1))) salta(c, MIP(EIP(c) + d));
         if (c->a32) c->r[PC_CX].d = n; else c->r[PC_CX].w = (uint16_t)n;
