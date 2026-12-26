@@ -16,9 +16,9 @@
 
 #define PC_SH_VA    0x8020000000ULL
 #define PC_MAGIC    0x43504F53u            /* "SOPC" */
-#define PC_VERSION  4u                     /* SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
-#define PC_ABI_W    800u                   /* la pantalla mas grande (SVGA, fase 4) */
-#define PC_ABI_H    600u
+#define PC_VERSION  5u                     /* SOMA_1214_PC_SVGA: la pantalla, de hasta 1280x1024; SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
+#define PC_ABI_W    1280u                  /* la pantalla mas grande */
+#define PC_ABI_H    1024u
 #define PC_IMG_OFF  4096u
 #define PC_IMG_MAX  (PC_ABI_W * PC_ABI_H * 4u)
 #define PC_BUF_OFF  ((PC_IMG_OFF + PC_IMG_MAX + 4095u) & ~4095u)

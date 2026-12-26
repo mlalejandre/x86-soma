@@ -10,7 +10,8 @@ int main(int argc, char **av)
     if (argc < 3) return 2;
     FILE *f = fopen(av[1], "rb"); if (!f || fread(D, 1, sizeof D, f) < 512) return 2;
     fclose(f);
-    static struct pc_perfil q; q = PC_PERFILES[0]; q.ipms = 20000; uint8_t *ram = malloc(q.ram_kb * 1024u); M.sectores = sec; pcm_disco(&M, 0, 2880, 1); pcm_enciende(&M, &q, ram, q.ram_kb * 1024u);
+    static struct pc_perfil q; int pf = argc > 3 ? atoi(av[3]) : 0; q = PC_PERFILES[pf]; q.ipms = pf ? 200000 : 20000; uint32_t rn = (q.ram_kb + (pf ? q.video_kb : 0)) * 1024u; uint8_t *ram = malloc(rn);     /* el tercero, SOMA_1214_PC_SVGA: que maquina */
+    M.sectores = sec; pcm_disco(&M, 0, 2880, 1); pcm_enciende(&M, &q, ram, rn);
     for (int i = 0; i < 300; i++) (void)pcm_corre(&M, 10000);
     int w, h; pcm_imagen(&M, px, &w, &h, 0);
     f = fopen(av[2], "wb"); if (!f) return 2;

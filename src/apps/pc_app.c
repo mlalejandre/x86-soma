@@ -67,7 +67,7 @@ static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 
 #define N_PER 4               /* SOMA_1213_PC_PENTIUM: las cuatro */
 static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB", "486, 16 MB", "Pentium, 32 MB" };
 static const char *const PER_C[N_PER] = { "classic", "386", "486", "pentium" };
-static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, 4096u * 1024u, 16384u * 1024u, 32768u * 1024u };
+static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, (4096u + 1024u) * 1024u, (16384u + 2048u) * 1024u, (32768u + 4096u) * 1024u };      /* con la de video */
 static int g_vels[N_PER] = { 0, 4, 6, 8 }, g_per;
 static volatile uint32_t g_da = 100;     /* SOMA_1213_PC_PENTIUM: que parte de esa velocidad da este equipo, en tanto por ciento (ver mide) */
 /* SOMA_1211_PC_JUEGOS: la lista de juegos; mientras se juega a uno, la maquina y la velocidad son las suyas */

@@ -9,8 +9,8 @@
 #include "pc_son.h"
 
 #define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
-#define PC_IMG_W 800                          /* la imagen mas grande: SOMA_1206_PC_VGA */
-#define PC_IMG_H 600
+#define PC_IMG_W 1280                         /* la imagen mas grande: SOMA_1214_PC_SVGA */
+#define PC_IMG_H 1024
 #define PC_UNIDADES 4                         /* A:, B: (disquetes) y dos discos duros (80h, 81h) */
 #define PC_SEC_MAX 128u                       /* sectores de una vez */
 
@@ -19,7 +19,7 @@ enum { PCP_CLASSIC = 0, PCP_VGA, PCP_GOLD, PCP_TURBO, PCP_N };
 struct pc_perfil {
     const char *clave, *nombre, *cpu;
     int nivel;                                /* PCN_* */
-    uint32_t ram_kb, ipms;                    /* memoria; instrucciones por milisegundo */
+    uint32_t ram_kb, video_kb, ipms;                    /* memoria; instrucciones por milisegundo */
     int listo;                                /* 0: aun no esta (que fase lo trae, en docs/SOMA_PC.md) */
 };
 extern const struct pc_perfil PC_PERFILES[PCP_N];
@@ -48,7 +48,8 @@ struct pc_maq {
     uint8_t *ram; uint32_t ram_n;
     uint8_t rom[65536];                       /* F0000-FFFFF */
     uint8_t vram[32768];                      /* B8000-BFFFF: texto y CGA */
-    uint8_t vga[262144], pestillo[4];         /* SOMA_1206_PC_VGA: los cuatro planos, entrelazados (pc_vga.c) */
+    uint8_t *vga; uint32_t vga_n; uint8_t vga0[262144], pestillo[4];         /* SOMA_1206_PC_VGA: los cuatro planos, entrelazados (pc_vga.c); con SVGA, detras de la RAM */
+    struct pc_svga { uint32_t w, h, bpp, paso, ini, banco; uint16_t r[5], i, modo; uint8_t on, dac8, espera; } sv;   /* SOMA_1214_PC_SVGA: pc_svga.c */
     /* el tiempo */
     uint64_t t;                               /* tics de PC_HZ desde el arranque, al empezar el tramo */
     uint64_t t_resto;                         /* fraccion, en instrucciones * PC_HZ */
@@ -113,6 +114,16 @@ const uint8_t *pcv_letra(int alto, uint8_t ch);
 void pcv_carga(struct pc_maq *m, int alto, uint32_t juego);
 void pcv_carga_una(struct pc_maq *m, uint32_t juego, uint32_t ch, uint32_t y, uint8_t v);
 void pcv_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
+/* pc_svga.c */
+#define PC_LFB 0xE0000000u                    /* la memoria de video entera */
+int  pcg_hay(const struct pc_maq *m);
+uint32_t pcg_in(struct pc_maq *m, uint32_t p);
+void pcg_out(struct pc_maq *m, uint32_t p, uint32_t v);
+void pcg_imagen(struct pc_maq *m, uint32_t *px, const uint32_t *pal, const uint32_t *pal16);
+uint32_t pcg_tinta(const struct pc_maq *m, uint32_t i);
+void pcg_rom(struct pc_maq *m);
+int  pcg_vbe(struct pc_maq *m);
+void pcg_ventana(struct pc_maq *m);
 /* pc_raton.c */
 void pcr_reinicia(struct pc_maq *m);
 void pcr_int33(struct pc_maq *m);
@@ -122,6 +133,8 @@ void pcr_vigila(struct pc_maq *m);              /* pone INT 33h si DOS la ha dej
 void pcm_raton(struct pc_maq *m, int fx, int fy, int botones);   /* donde esta en la pantalla, de 0 a 65535 */
 /* pc_bios.c */
 void pcb_rom(struct pc_maq *m);               /* escribe la ROM */
+void pcb_modo(struct pc_maq *m, uint32_t modo);   /* INT 10h, AH = 0 */
+void pcb_letra(struct pc_maq *m, uint32_t alto);
 int  pcb_servicio(void *m, uint8_t n);
 uint8_t pcm_bcd(int v);
 void pcm_fecha(const struct pc_maq *m, int *y, int *mo, int *d, int *h, int *mi, int *s, int *ds);

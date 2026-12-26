@@ -3,10 +3,10 @@
 
 /* las velocidades son las de la epoca: unas 0,33 MIPS un 8086 a 4,77 MHz; el resto, cuando llegue su fase, se ajusta midiendo */
 const struct pc_perfil PC_PERFILES[PCP_N] = {
-    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 640, 330, 1 },
-    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 6000, 1 },
-    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 30000, 1 },
-    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 110000, 1 },
+    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 640, 256, 330, 1 },
+    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 1024, 6000, 1 },
+    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 2048, 30000, 1 },
+    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 4096, 110000, 1 },
 };
 
 #define PZ(p, v, n) do { uint8_t *z_ = (uint8_t *)(p); for (uint32_t i_ = 0; i_ < (uint32_t)(n); i_++) z_[i_] = (uint8_t)(v); } while (0)
@@ -314,12 +314,14 @@ static void bus(struct pc_maq *m, int n) { m->c.quedan -= (int)(m->ipms / 1000u)
 static uint32_t entra(void *x, uint16_t p, int n)
 {
     uint32_t v = 0; bus((struct pc_maq *)x, n);
+    if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) return pcg_in((struct pc_maq *)x, p);     /* SOMA_1214_PC_SVGA */
     for (int i = 0; i < n; i++) v |= (uint32_t)in8((struct pc_maq *)x, (uint16_t)(p + i)) << (8 * i);
     return v;
 }
 static void sale(void *x, uint16_t p, uint32_t v, int n)
 {
     bus((struct pc_maq *)x, n);
+    if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) { pcg_out((struct pc_maq *)x, p, v & 0xFFFF); return; }
     for (int i = 0; i < n; i++) out8((struct pc_maq *)x, (uint16_t)(p + i), (uint8_t)(v >> (8 * i)));
 }
 
@@ -332,6 +334,7 @@ static uint8_t *pagina(void *x, uint32_t f, int escribe)
         if (f >= 0xF0000u) return escribe ? 0 : m->rom + (f - 0xF0000u);
         return f < 0xC0000u ? pcv_pagina(m, f) : 0;
     }
+    if (f >= PC_LFB && f - PC_LFB < m->vga_n && pcg_hay(m)) return m->vga + (f - PC_LFB);
     return f <= m->ram_n && m->ram_n - f >= 4096u ? m->ram + f : 0;
 }
 static uint8_t mem_l(void *x, uint32_t f) { return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
@@ -346,6 +349,7 @@ void pcm_reinicia(struct pc_maq *m)
     m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos); m->rtc_n = m->rtc_s = m->rtc_t = 0;
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = 0; m->k_cfg = 1; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
+    PZ(&m->sv, 0, sizeof m->sv);
     m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
     struct pcc *c = &m->c;
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
@@ -359,6 +363,8 @@ void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uin
 {
     m->perfil = p; m->ram = ram; m->ram_n = p->ram_kb * 1024u < ram_n ? p->ram_kb * 1024u : ram_n;
     m->ipms = p->ipms; m->puerto_raro = 0;
+    m->vga = m->vga0; m->vga_n = sizeof m->vga0;      /* SOMA_1214_PC_SVGA: si dan sitio, la memoria de video va detras de la RAM */
+    if (p->video_kb > 256 && ram_n >= (p->ram_kb + p->video_kb) * 1024u) { m->vga = ram + m->ram_n; m->vga_n = p->video_kb * 1024u; PZ(m->vga, 0, m->vga_n); }
     PZ(ram, 0, m->ram_n);
     pcb_rom(m);
     pcm_reinicia(m);

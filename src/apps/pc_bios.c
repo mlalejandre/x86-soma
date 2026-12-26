@@ -61,6 +61,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0x50, 0x30, 0xC0, 0xE6, 0xF0, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCD, 0x02, 0xCF }; pon(r, X87, s, sizeof s); }   /* quita el aviso (F0h), fin de interrupcion e INT 2 */
     { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
     r[0xFFFE] = m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE;
+    pcg_rom(m);
     { static const char s[] = "SOMA PC BIOS (C) 2026 mlalejandre"; pon(r, 0xDF00, (const uint8_t *)s, sizeof s); }
 }
 
@@ -78,7 +79,7 @@ static void bandera(struct pcc *c, uint32_t b, int si)
 
 /* ---------------------------------------------------------------- INT 10h: la pantalla */
 static uint32_t col_n(struct pcc *c) { uint32_t n = b16(c, 0x4A); return n ? n : 80; }
-static uint32_t fil_n(struct pcc *c) { uint32_t n = b8(c, 0x84); return n && n < 60 ? n + 1u : 25; }
+static uint32_t fil_n(struct pcc *c) { uint32_t n = b8(c, 0x84); return n && n < 128 ? n + 1u : 25; }
 static int grafico(const struct pc_maq *m) { return m->modo > 3 && m->modo != 7; }
 static uint32_t celda(struct pcc *c, uint32_t pag, uint32_t f, uint32_t k) { return 0xB8000u + ((pag * b16(c, 0x4C) + (f * col_n(c) + k) * 2) & 0x7FFF); }
 static void cursor_pon(struct pc_maq *m, uint32_t pag, uint32_t f, uint32_t k)
@@ -90,6 +91,8 @@ static void cursor_pon(struct pc_maq *m, uint32_t pag, uint32_t f, uint32_t k)
 /* ---- SOMA_1206_PC_VGA: los modos graficos. La linea y de la columna de letra k: donde empieza y cuantos bytes ocupa una letra */
 static uint8_t *trozo(struct pc_maq *m, uint32_t pag, uint32_t y, uint32_t k, uint32_t *n)
 {
+    if (m->sv.on && m->sv.bpp > 4) { *n = m->sv.bpp == 15 ? 16 : m->sv.bpp; uint32_t o = m->sv.ini + y * m->sv.paso + k * *n; return m->vga + (o + *n <= m->vga_n ? o : 0); }     /* SOMA_1214_PC_SVGA */
+    if (m->sv.on) { *n = 4; return m->vga + (((y * m->sv.paso + k) * 4) & (m->vga_n - 1)); }
     if (m->modo <= 6) { *n = m->modo == 6 ? 1 : 2; return m->vram + (((y & 1) * 0x2000u + y / 2 * 80 + k * *n) & 0x3FFF); }
     if (m->modo == 0x13) { *n = 8; return m->vga + ((y * 320 + k * 8) & 0xFFFF); }
     *n = 4; return m->vga + (((pag * b16(&m->c, 0x4C) + y * col_n(&m->c) + k) * 4) & 0x3FFFF);
@@ -98,6 +101,7 @@ static uint32_t punto_l(struct pc_maq *m, uint32_t pag, uint32_t x, uint32_t y)
 {
     uint32_t n, b = 0; const uint8_t *p = trozo(m, pag, y, x / 8, &n); x &= 7;
     if (n == 8) return p[x];
+    if (n > 8) { p += x * n / 8; for (uint32_t i = 0; i < n / 8; i++) b |= (uint32_t)p[i] << (8 * i); return b; }
     if (n == 4) { for (int i = 0; i < 4; i++) b |= (uint32_t)(p[i] >> (7 - x) & 1) << i; return b; }
     return n == 2 ? p[x >> 2] >> (6 - (x & 3) * 2) & 3u : p[0] >> (7 - x) & 1u;
 }
@@ -106,6 +110,7 @@ static void punto_e(struct pc_maq *m, uint32_t pag, uint32_t x, uint32_t y, uint
     if (m->modo != 0x13 && (v & 0x80)) v = punto_l(m, pag, x, y) ^ (v & 0x7F);     /* bit 7: XOR */
     uint32_t n; uint8_t *p = trozo(m, pag, y, x / 8, &n); x &= 7;
     if (n == 8) p[x] = (uint8_t)v;
+    else if (n > 8) { v = pcg_tinta(m, v); p += x * n / 8; for (uint32_t i = 0; i < n / 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
     else if (n == 4) for (int i = 0; i < 4; i++) p[i] = (uint8_t)((p[i] & ~(0x80 >> x)) | (v >> i & 1 ? 0x80 >> x : 0));
     else if (n == 2) { uint32_t s = 6 - (x & 3) * 2; p += x >> 2; *p = (uint8_t)((*p & ~(3u << s)) | (v & 3) << s); }
     else *p = (uint8_t)((*p & ~(0x80 >> x)) | (v & 1 ? 0x80 >> x : 0));
@@ -131,7 +136,7 @@ static void desplaza(struct pc_maq *m, uint32_t pag, int n, uint8_t at, int f0, 
             for (int k = k0; k <= k1; k++) {
                 uint32_t b; uint8_t *d = trozo(m, pag, (uint32_t)y, (uint32_t)k, &b);
                 if (i < (h - n) * al) __builtin_memmove(d, trozo(m, pag, (uint32_t)o, (uint32_t)k, &b), b);
-                else for (uint32_t q = 0; q < b; q++) d[q] = b == 8 ? at : b == 4 ? (at >> q & 1 ? 0xFF : 0) : at;
+                else for (uint32_t q = 0; q < b; q++) d[q] = b >= 8 ? at : b == 4 ? (at >> q & 1 ? 0xFF : 0) : at;
             }
         }
         return;
@@ -186,6 +191,8 @@ static void letra_alto(struct pc_maq *m, uint32_t al)      /* 11h: letra de otro
     m->crtc[9] = (uint8_t)(0x40 | (al - 1)); m->crtc[10] = (uint8_t)(al - 3); m->crtc[11] = (uint8_t)(al - 2);
     p8(c, 0x84, 400 / al - 1); p16(c, 0x85, al); p16(c, 0x4C, col_n(c) * (400 / al) * 2 + 256);
 }
+void pcb_modo(struct pc_maq *m, uint32_t modo) { modo_pon(m, modo); }
+void pcb_letra(struct pc_maq *m, uint32_t alto) { letra_v(&m->c, alto); }
 static void int10(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
@@ -657,7 +664,9 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x74: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)pcr_irq(m)); return 0;
     case 0x09: { uint8_t s = (uint8_t)c->ent(m, 0x60, 1); if (m->perfil->nivel < PCN_286) { uint32_t v = m->p61; c->sal(m, 0x61, v | 0x80, 1); c->sal(m, 0x61, v & 0x7F, 1); }
         uint32_t f = pcc_flags(c) & ~1u; if (tecla(m, s)) f |= 1; pcc_flags_pon(c, f); return 0; }
-    case 0x10: int10(m); return 0;
+    case 0x10: if (AH == 0x4F) return pcg_vbe(m);      /* SOMA_1214_PC_SVGA */
+        int10(m); return 0;
+    case 0x84: pcg_ventana(m); return 0;
     case 0x11: AX = b16(c, 0x10); return 0;
     case 0x12: AX = b16(c, 0x13); return 0;
     case 0x13: return int13(m);

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1214_PC_SVGA -->
+### SOMA PC: SVGA (1214) (1214)
+
+- El 386, el 486 y el Pentium de **SOMA PC** tienen tarjeta SVGA con VESA 2.0: hasta 1280x1024 y 16 millones de colores, para los juegos y programas de DOS que la piden.
+
 <!-- SOMA_1213_PC_PENTIUM -->
 ### SOMA PC: un 486 y un Pentium (1213) (1213)
 

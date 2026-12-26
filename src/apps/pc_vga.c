@@ -18,6 +18,7 @@ static int ventana(const struct pc_maq *m) { return (m->gc[6] >> 2) & 3; }
 static int texto_b8(const struct pc_maq *m) { return ventana(m) == 3; }           /* texto y CGA: aparte, en vram[] */
 uint8_t *pcv_pagina(struct pc_maq *m, uint32_t f)
 {
+    if (m->sv.on && m->sv.bpp > 4) { uint32_t a = (m->sv.banco << 16) + (f - 0xA0000u); return f < 0xB0000u && a < m->vga_n ? m->vga + a : 0; }     /* SOMA_1214_PC_SVGA */
     if (texto_b8(m)) return f >= 0xB8000u ? m->vram + (f - 0xB8000u) : 0;
     if (f < 0xB0000u && (SEQ4 & 8) && ventana(m) < 2 && (m->seq[2] & 15) == 15) return m->vga + (f - 0xA0000u);   /* encadenado: memoria sin mas */
     return 0;
@@ -26,7 +27,7 @@ static int32_t dentro(const struct pc_maq *m, uint32_t f)      /* el desplazamie
 {
     int v = ventana(m);
     if (v == 0) return (int32_t)((f - 0xA0000u) & 0xFFFF);
-    if (v == 1) return f < 0xB0000u ? (int32_t)(f - 0xA0000u) : -1;
+    if (v == 1) return f < 0xB0000u ? (int32_t)((f - 0xA0000u) + (m->sv.on ? (m->sv.banco << 16) & (m->vga_n / 4 - 1) : 0)) : -1;
     if (v == 2) return f >= 0xB0000u && f < 0xB8000u ? (int32_t)(f - 0xB0000u) : -1;
     return -1;
 }
@@ -60,7 +61,7 @@ void pcv_esc(struct pc_maq *m, uint32_t f, uint8_t v)
 
 /* ---------------------------------------------------------------- los registros */
 /* 3DAh: el barrido, a 70 cuadros por segundo y 449 lineas (60 y 525 con 480 visibles) */
-static void barrido(const struct pc_maq *m, uint32_t *cu, uint32_t *nl, uint32_t *vis) { int alto = (m->misc & 0xC0) == 0xC0; *cu = alto ? 16683 : 14268; *nl = alto ? 525 : 449; *vis = alto ? 480 : (m->misc & 0xC0) == 0x80 ? 350 : 400; }
+static void barrido(const struct pc_maq *m, uint32_t *cu, uint32_t *nl, uint32_t *vis) { int alto = (m->misc & 0xC0) == 0xC0; if (m->sv.on) { *cu = 16667; *vis = m->sv.h; *nl = *vis + *vis / 20 + 13; return; } *cu = alto ? 16683 : 14268; *nl = alto ? 525 : 449; *vis = alto ? 480 : (m->misc & 0xC0) == 0x80 ? 350 : 400; }
 /* cuantos microsegundos faltan para el ultimo final de pantalla de los proximos us; us si no hay ninguno */
 uint32_t pcv_retrazo(const struct pc_maq *m, uint32_t us)
 {
@@ -119,7 +120,7 @@ void pcv_out(struct pc_maq *m, uint32_t p, uint8_t v)
     case 0x3C6: m->dac_m = v; break;
     case 0x3C7: m->dac_l = v; m->dac_c = 0; m->dac_lee = 1; break;
     case 0x3C8: m->dac_i = v; m->dac_c = 0; m->dac_lee = 0; break;
-    case 0x3C9: m->dac[(m->dac_i * 3u + m->dac_c) % 768u] = v & 63; if (++m->dac_c == 3) { m->dac_c = 0; m->dac_i++; } break;
+    case 0x3C9: m->dac[(m->dac_i * 3u + m->dac_c) % 768u] = m->sv.dac8 ? v : v & 63; if (++m->dac_c == 3) { m->dac_c = 0; m->dac_i++; } break;
     case 0x3CE: m->gc_i = v; break;
     case 0x3CF: { uint32_t i = m->gc_i & 15; uint8_t a = m->gc[i]; m->gc[i] = v; if (i == 6 && a != v) pcc_tlb_vacia(&m->c); break; }
     case 0x3D4: m->crtc_i = v; break;
@@ -166,6 +167,7 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
     const struct modo *q = 0;
     for (uint32_t i = 0; i < sizeof MODOS / sizeof MODOS[0]; i++) if (MODOS[i].modo == modo) q = &MODOS[i];
     if (!q) return 0;
+    m->sv.on = m->sv.dac8 = 0; m->sv.banco = 0;
     m->modo = (uint8_t)modo; m->col = q->col; m->alto = q->alto;
     PZ(m->crtc, 0, sizeof m->crtc); PZ(m->attr, 0, sizeof m->attr); PZ(m->gc, 0, sizeof m->gc);
     m->misc = q->misc; m->seq[0] = 3; m->seq[1] = q->s1; m->seq[2] = 15; m->seq[3] = 0; m->seq[4] = q->s4;
@@ -178,7 +180,7 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
     m->attr[16] = (uint8_t)(modo == 0x13 ? 0x41 : q->g6 & 1 ? 1 : 0x0C); m->attr[18] = 15; m->attr_i = 0x20; m->dac_m = 0xFF;
     m->cga_modo = (uint8_t)(modo == 4 || modo == 5 ? 0x0A : modo == 6 ? 0x1A : 0x29); m->cga_color = modo == 6 ? 0x3F : 0x30;
     paleta(m, modo);
-    if (limpia) { PZ(m->vga, 0, sizeof m->vga); if (q->g6 & 1) PZ(m->vram, 0, sizeof m->vram); else for (uint32_t i = 0; i < sizeof m->vram; i += 2) { m->vram[i] = ' '; m->vram[i + 1] = 7; } }
+    if (limpia) { PZ(m->vga, 0, 262144u); if (q->g6 & 1) PZ(m->vram, 0, sizeof m->vram); else for (uint32_t i = 0; i < sizeof m->vram; i += 2) { m->vram[i] = ' '; m->vram[i + 1] = 7; } }
     if (!(q->g6 & 1)) pcv_carga(m, q->alto, 0);
     pcc_tlb_vacia(&m->c);
     return 1;
@@ -200,7 +202,7 @@ const uint8_t *pcv_letra(int alto, uint8_t ch)
 }
 
 /* ---------------------------------------------------------------- la imagen */
-static uint32_t rgb(const struct pc_maq *m, uint32_t i) { const uint8_t *d = &m->dac[(i & m->dac_m) * 3]; return (uint32_t)(d[0] << 2 | d[0] >> 4) << 16 | (uint32_t)(d[1] << 2 | d[1] >> 4) << 8 | (uint32_t)(d[2] << 2 | d[2] >> 4); }
+static uint32_t rgb(const struct pc_maq *m, uint32_t i) { const uint8_t *d = &m->dac[(i & m->dac_m) * 3]; if (m->sv.dac8) return (uint32_t)d[0] << 16 | (uint32_t)d[1] << 8 | d[2]; return (uint32_t)(d[0] << 2 | d[0] >> 4) << 16 | (uint32_t)(d[1] << 2 | d[1] >> 4) << 8 | (uint32_t)(d[2] << 2 | d[2] >> 4); }
 static uint32_t color16(const struct pc_maq *m, uint32_t i)
 {
     uint32_t a = m->attr[i & m->attr[18] & 15] & 63;
@@ -246,6 +248,11 @@ static void flecha(struct pc_maq *m, uint32_t *px, int W, int H)
 }
 void pcv_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase)
 {
+    if (m->sv.on) {                                            /* SOMA_1214_PC_SVGA */
+        static uint32_t P[256]; uint32_t q[16]; for (uint32_t i = 0; i < 256; i++) P[i] = rgb(m, i);
+        for (uint32_t i = 0; i < 16; i++) q[i] = rgb(m, color16(m, i));
+        pcg_imagen(m, px, P, q); *pw = (int)m->sv.w; *ph = (int)m->sv.h; return;
+    }
     if (!(m->gc[6] & 1)) { texto(m, px, pw, ph, fase); return; }
     uint32_t rep = (m->crtc[9] & 31u) + 1, H = alto_v(m), hc = m->crtc[1] + 1u; if (hc > 100) hc = 80;
     if (m->crtc[9] & 0x80) rep *= 2;
