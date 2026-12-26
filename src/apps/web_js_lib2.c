@@ -1,5 +1,8 @@
 /* SOMA_PARCHE_NAVEGADOR: Array, String e iteradores. */
 #include "web_js_i.h"
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 jv js_regex_string_op(struct jrt *rt, int op, jstr *s, jv *args, int argc);
 jobj *js_own_keys(struct jrt *rt, jv v, int all); int js_re_pura(struct jrt *rt, jobj *re, int con_sim);
@@ -382,7 +385,18 @@ static const char *find_sub(const char *h, uint32_t hl, const char *n, uint32_t 
 {
     if (nl == 0) return from <= hl ? h + from : 0;
     if (nl > hl) return 0;
-    for (uint32_t i = from; i + nl <= hl; i++) if (h[i] == n[0] && !memcmp(h + i, n, nl)) return h + i;
+    uint32_t i = from;
+#ifdef __SSE2__
+    /* SOMA_1131_PASOS: de 16 en 16: donde coinciden el primer byte y el ultimo (y casi nunca lo hacen los dos) se mira el resto */
+    if (hl - nl >= 15 && i <= hl - nl - 15) {
+        const __m128i a = _mm_set1_epi8(n[0]), z = _mm_set1_epi8(n[nl - 1]);
+        for (; i <= hl - nl - 15; i += 16) {
+            uint32_t m = (uint32_t)_mm_movemask_epi8(_mm_and_si128(_mm_cmpeq_epi8(a, _mm_loadu_si128((const __m128i *)(const void *)(h + i))), _mm_cmpeq_epi8(z, _mm_loadu_si128((const __m128i *)(const void *)(h + i + nl - 1)))));
+            for (; m; m &= m - 1) { uint32_t k = i + (uint32_t)__builtin_ctz(m); if (nl <= 2 || !memcmp(h + k + 1, n + 1, nl - 2)) return h + k; }
+        }
+    }
+#endif
+    for (; i + nl <= hl; i++) if (h[i] == n[0] && !memcmp(h + i, n, nl)) return h + i;
     return 0;
 }
 /* SOMA_968: bytes del espacio que empieza en p (los de Unicode tambien: fijo, fino, de anchura cero al principio de un archivo...), 0 si no lo es */
@@ -490,6 +504,18 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             return js_regex_string_op(rt, magic, s, a2, 1);
         }
         jstr *needle = js_tostr(rt, pat); jv rep = ARG(1); struct wb b = {0}; uint32_t pos = 0; int done = 0;
+        if (needle->len) {                                             /* SOMA_1131: si no esta, la misma cadena; si es cambiar un trozo por otro sin "$", de una vez */
+            const char *p = find_sub(s->d, s->len, needle->d, needle->len, 0); int fun = js_is_callable(rep);
+            if (!p) { if (!fun) js_tostr(rt, rep); return jstrv(s); }
+            if (magic == S_REPLACE && !fun) {
+                jstr *r = js_tostr(rt, rep); uint32_t at = (uint32_t)(p - s->d), q = at + needle->len;
+                if ((uint64_t)s->len + r->len < 0x7FFFFFFFu && !find_sub(r->d, r->len, "$", 1, 0)) {
+                    if (!r->len && !at) return jstrv(js_str_cola(rt, s, q));
+                    if (!r->len && q == s->len) return jstrv(js_str_new(rt, s->d, at));
+                    jstr *o = js_str_hueco(rt, s->len - needle->len + r->len); memcpy(o->d, s->d, at); memcpy(o->d + at, r->d, r->len); memcpy(o->d + at + r->len, s->d + q, s->len - q); return jstrv(o);
+                }
+            }
+        }
         while (!done) {
             const char *p = find_sub(s->d, s->len, needle->d, needle->len, pos); if (!p) break;
             uint32_t at = (uint32_t)(p - s->d); wb_addn(&b, s->d + pos, at - pos);

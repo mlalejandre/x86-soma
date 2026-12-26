@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><script>
+var o=[],s=1;function rnd(n){s=(s*1103515245+12345)&0x7fffffff;return (s>>8)%n}
+function simple(h,n,d){for(var i=d;i+n.length<=h.length;i++){var k=0;while(k<n.length&&h[i+k]===n[k])k++;if(k===n.length)return i}return -1}
+for(var t=0;t<6;t++){var mal=0,hay=0;for(var v=0;v<250;v++){var h='',n='',i,l=rnd(90),A=t<3?'ab':'abcxyz\u00f1\u20ac';for(i=0;i<l;i++)h+=A[rnd(A.length)];l=rnd(t%3*8+3);for(i=0;i<l;i++)n+=A[rnd(A.length)];
+if(v%3==0&&h.length>20){i=rnd(h.length);n=h.slice(i,i+rnd(40))}var d=v%4==0?rnd(30):0;if(d>h.length)d=h.length;var x=h.indexOf(n,d),y=simple(h,n,d);if(x!==y)mal++;if(x>=0)hay++;
+if(h.split(n).join(n)!==h&&n)mal++;if(n&&h.replace(n,'<$1>'.slice(0,1+t%2))!==(simple(h,n,0)<0?h:h.slice(0,simple(h,n,0))+(t%2?'<$':'<')+h.slice(simple(h,n,0)+n.length)))mal++}o.push(t+': '+hay+' de 250, mal '+mal)}
+</script>

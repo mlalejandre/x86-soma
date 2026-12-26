@@ -112,7 +112,7 @@ struct scope {
     struct scope *parent; struct jvar *vars; uint32_t n, cap; uint8_t is_fn, arrow, heap, capt;   /* SOMA 189: 32 bits (el modulo principal de YouTube declara mas de 65535 nombres en una funcion) */
     uint32_t *hidx; uint32_t hcap;   /* SOMA 189: indice por nombre para ambitos grandes (la busqueda lineal era el 23 % del tiempo en Google) */
     jv this_v; jobj *callee; jv *argv; int argc; jobj *newtarget; jobj *home;
-    jobj *with_obj; uint8_t has_with;   /* SOMA_188: sentencia with (el bit se hereda: sin with en la cadena no cuesta nada) */
+    jobj *with_obj; uint8_t has_with, con_args;   /* con_args (SOMA_1131): 2 = usa arguments y todavia no se ha creado. SOMA_188: sentencia with (el bit se hereda: sin with en la cadena no cuesta nada) */
 };
 
 struct jtimer { struct jtimer *next; int id; uint64_t due; uint32_t interval; int repeat; jv fn; jv *args; int nargs; };
@@ -174,7 +174,7 @@ struct jrt {
 #endif
     jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
     struct jforma **formas; uint32_t cformas;   /* SOMA_1125: todas las compartidas */
-    struct jforma *fo0; uint32_t nformas;   /* SOMA_1004: la forma vacia; cuantas hay */
+    struct jforma *fo0, *fo_args[2]; jv args_iter; uint32_t nformas;   /* SOMA_1004: la forma vacia; cuantas hay */
     jobj *g_console; struct jv *tmp_roots; jobj *cur_native; jobj *unhandled; int timer_depth;
     void *dom;                    /* estado del DOM (web_js_dom.c) */
     void *recache; uint32_t recache_pos;   /* cache de regex compiladas */
@@ -312,7 +312,7 @@ jstr *js_str_cstr(struct jrt *rt, const char *s);
 jstr *js_intern(struct jrt *rt, jstr *s);
 jstr *js_intern_c(struct jrt *rt, const char *s);
 jstr *js_intern_n(struct jrt *rt, const char *s, uint32_t n);
-jstr *js_str_cola(struct jrt *rt, jstr *s, uint32_t o);
+jstr *js_str_cola(struct jrt *rt, jstr *s, uint32_t o); jstr *js_str_hueco(struct jrt *rt, uint32_t n);
 jstr *js_str_concat(struct jrt *rt, jstr *a, jstr *b);
 uint32_t js_str_hash(jstr *s);   /* SOMA_344_JS: huella de la cadena (se calcula la primera vez y se guarda) */
 int   js_str_eq(const jstr *a, const jstr *b);

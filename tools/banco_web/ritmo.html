@@ -1,0 +1,23 @@
+<!doctype html><!-- SOMA_1131: cuanto tarda cada cosa del JavaScript, en ms (menos es mejor); lo mismo sirve en Chrome: build/banco/motor tools/banco_web/ritmo.html -t 100 -q -e "R.join(String.fromCharCode(10))" --><script>
+var R=[];function M(n,f){f();var t=performance.now(),k=0;do{f();k++}while(performance.now()-t<300);R.push(n+' '+((performance.now()-t)/k).toFixed(2))}
+M('fib',function(){function fib(n){return n<2?n:fib(n-1)+fib(n-2)}return fib(20)});
+M('bucle',function(){var s=0;for(var i=0;i<100000;i++){s=(s+i*3)&65535}return s});
+M('letbucle',function(){let s=0;for(let i=0;i<100000;i++){s=(s+i*3)&65535}return s});
+M('prop',function(){var o={a:1,b:2,c:3},s=0;for(var i=0;i<50000;i++){s+=o.a+o.b+o.c;o.a=i}return s});
+M('metodo',function(){function P(x){this.x=x}P.prototype.g=function(){return this.x};var p=new P(3),s=0;for(var i=0;i<30000;i++)s+=p.g();return s});
+M('cierre',function(){var a=[];for(var i=0;i<10000;i++)a.push((function(k){return function(){return k}})(i));var s=0;for(i=0;i<a.length;i++)s+=a[i]();return s});
+M('objetos',function(){var a=[];for(var i=0;i<20000;i++)a.push({id:i,n:'x',v:i*2});return a.length});
+M('array',function(){var a=[];for(var i=0;i<30000;i++)a[i]=i;var s=0;for(i=0;i<a.length;i++)s+=a[i];return s});
+M('mapreduce',function(){var a=[];for(var i=0;i<10000;i++)a.push(i);return a.map(x=>x*2).filter(x=>x%3).reduce((p,c)=>p+c,0)});
+M('cadenas',function(){var s='';for(var i=0;i<20000;i++)s+='ab';return s.length});
+M('charcode',function(){var s='hola mundo'.repeat(2000),h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h});
+M('map',function(){var m=new Map();for(var i=0;i<10000;i++)m.set('k'+i,i);var s=0;for(var [k,v] of m)s+=v;return s});
+M('switch',function(){var s=0;for(var i=0;i<50000;i++)switch(i%5){case 0:s+=1;break;case 1:s+=2;break;case 2:s+=3;break;default:s+=4}return s});
+M('trycatch',function(){var s=0;for(var i=0;i<20000;i++){try{s+=i}catch(e){}}return s});
+M('spread',function(){var s=0;for(var i=0;i<5000;i++){var o={a:1,...{b:2,c:3}},[x,y]=[i,2];s+=o.b+x+y}return s});
+M('clase',function(){class A{constructor(x){this.x=x}get y(){return this.x}m(){return this.y+1}}class B extends A{constructor(x){super(x);this.z=1}m(){return super.m()+this.z}}var s=0;for(var i=0;i<5000;i++)s+=new B(i).m();return s});
+M('json',function(){var a=[];for(var i=0;i<1000;i++)a.push({id:i,n:'nombre '+i,l:[1,2,3]});return JSON.parse(JSON.stringify(a)).length});
+M('sort',function(){var a=[];for(var i=0;i<5000;i++)a.push((i*7919)%5003);a.sort((x,y)=>x-y);return a[0]});
+M('regex',function(){var s='foo-bar-baz '.repeat(500);return s.replace(/-(\w)/g,function(m,c){return c.toUpperCase()}).length});
+M('args',function(){function f(){var s=0;for(var i=0;i<arguments.length;i++)s+=arguments[i];return s}var s=0;for(var i=0;i<10000;i++)s+=f(1,2,3);return s});
+</script>

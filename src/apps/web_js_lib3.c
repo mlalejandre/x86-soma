@@ -551,6 +551,41 @@ static jv date_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     jstr *r = js_str_new(rt, b.p ? b.p : "", b.len); wb_free(&b); return jstrv(r);
 }
+/* SOMA_1131_PASOS: __llano(v): la copia de structuredClone cuando dentro solo hay listas, objetos corrientes, cadenas y numeros (casi siempre: IndexedDB, los mensajes);
+ * undefined = hay algo mas (o es undefined): que lo haga el JavaScript de web_js_prelude.h */
+struct llano { jobj **t; uint32_t cap, n, prof; int mal; };                  /* t: por pares, el objeto y su copia */
+static jv llano_v(struct jrt *rt, struct llano *z, jv v);
+static jobj **llano_sitio(struct jrt *rt, struct llano *z, jobj *o)
+{
+    if (z->n * 2 >= z->cap) {
+        uint32_t nc = z->cap ? z->cap * 4 : 64; jobj **a = (jobj **)js_alloc(rt, nc * 2 * (uint32_t)sizeof *a), **b = z->t; uint32_t c = z->cap; z->t = a; z->cap = nc;
+        for (uint32_t i = 0; i < c; i++) if (b[i * 2]) { uint32_t h = (uint32_t)(((uintptr_t)b[i * 2] >> 4) * 2654435761u) & (nc - 1); while (a[h * 2]) h = (h + 1) & (nc - 1); a[h * 2] = b[i * 2]; a[h * 2 + 1] = b[i * 2 + 1]; }
+    }
+    uint32_t h = (uint32_t)(((uintptr_t)o >> 4) * 2654435761u) & (z->cap - 1); while (z->t[h * 2] && z->t[h * 2] != o) h = (h + 1) & (z->cap - 1);
+    return &z->t[h * 2];
+}
+static jv llano_v(struct jrt *rt, struct llano *z, jv v)
+{
+    if (v.t == JT_STR && ES_SIM(v.u.s)) { z->mal = 1; return v; }
+    if (v.t != JT_OBJ) return v;
+    jobj *o = v.u.o, *q; if (z->prof > 500 || o == rt->global || !(o->cls == JC_ARRAY ? o->proto == rt->p_array && !o->np : o->cls == JC_OBJECT && (o->proto == rt->p_object || !o->proto) && !o->alen)) { z->mal = 1; return v; }
+    jobj **s = llano_sitio(rt, z, o); if (*s) return jobjv(s[1]);
+    s[0] = o; z->n++; z->prof++;
+    if (o->cls == JC_ARRAY) {
+        s[1] = q = js_arr_new(rt, o->alen);
+        for (uint32_t i = 0; i < o->alen && !z->mal; i++) { if (IS_HOLE(o->el[i])) { z->mal = 1; break; } js_arr_push(rt, q, llano_v(rt, z, o->el[i])); }
+    } else {
+        s[1] = q = js_obj_new(rt, rt->p_object); const uint32_t n = o->np; int igual = o->fo && !o->fo->propia;
+        for (uint32_t i = 0; i < n; i++) { if (js_fl(o, (int)i) & JP_ACC || (uint8_t)o->fo->t->k[i]->d[0] == 0xFF) { z->mal = 1; z->prof--; return v; } if (js_fl(o, (int)i) != JP_ENUM) igual = 0; }
+        if (igual && n) { jv *pv = (jv *)js_alloc(rt, n * (uint32_t)sizeof *pv); for (uint32_t i = 0; i < n && !z->mal; i++) pv[i] = llano_v(rt, z, o->pv[i]); q->pv = pv; q->cap = n; q->fo = o->fo; q->np = n; }
+        else for (uint32_t i = 0; i < n && !z->mal; i++) if (js_fl(o, (int)i) & JP_ENUM) js_def(rt, q, o->fo->t->k[i], llano_v(rt, z, o->pv[i]), JP_ENUM);
+    }
+    z->prof--; return jobjv(q);
+}
+static jv llano_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    (void)thisv; (void)magic; struct llano z = { 0, 0, 0, 0, 0 }; jv r = llano_v(rt, &z, ARG(0)); return z.mal ? jundef() : r;
+}
 static jv zona_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)   /* __tz() -> la zona; __tz(id, ms) -> minutos sobre UTC o null */
 {
     if (argc < 1) return jstrv(js_intern_c(rt, js_zona_id()));
@@ -602,7 +637,7 @@ void js_lib_numbers_init(struct jrt *rt)
         { "toISOString", DT_ISO }, { "toJSON", DT_JSON }, { "toString", DT_TOSTRING }, { "toDateString", DT_DATESTR }, { "toTimeString", DT_TIMESTR }, { "toLocaleString", DT_LOCALE }, { "toLocaleDateString", DT_LOCALEDATE }, { "toLocaleTimeString", DT_LOCALETIME },
         { "getTimezoneOffset", DT_TZO }, { "toUTCString", DT_UTCSTR }, { "toGMTString", DT_UTCSTR }, { 0, 0 } };
     for (int i = 0; DM[i].n; i++) js_method(rt, rt->p_date, DM[i].n, date_proto, 1, DM[i].m);
-    js_method(rt, rt->global, "__tz", zona_fn, 2, 0);
+    js_method(rt, rt->global, "__tz", zona_fn, 2, 0); js_method(rt, rt->global, "__llano", llano_fn, 1, 0);
     js_def(rt, rt->p_date, js_intern_c(rt, "\377\376toPrimitive"), jobjv(js_native(rt, "[Symbol.toPrimitive]", date_toprim, 1, 0)), 0);
     (void)intl_nf_ctor; (void)intl_format; (void)MONES; (void)DAYES;
 }

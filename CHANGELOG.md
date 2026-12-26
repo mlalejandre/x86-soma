@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1131_PASOS -->
+### Navegador: menos vueltas en el JavaScript de todos los días (1131)
+
+`arguments.length` y `arguments[i]` ya no crean la lista: las funciones que solo miran eso (casi todo lo que sale de un traductor) cuestan menos de la mitad. Las búsquedas en cadenas van de 16 en 16 letras, `replace` sin resultado no copia, `structuredClone` y compañía copian los datos corrientes sin JavaScript, y las condiciones y cuentas se hacen en el sitio. Entre un 5 y un 13 % menos de trabajo al cargar webs con mucho JavaScript. [Detalle](docs/PARCHE_1131_PASOS.md)
+
 <!-- SOMA_1130_PROTEGIDOS -->
 ### Qué parches tocan archivos protegidos (1130)
 

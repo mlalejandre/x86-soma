@@ -504,7 +504,7 @@ static struct jn *parse_binding(struct ps *p)
 }
 static struct jn *cambia(struct ps *p, struct jn *t)                    /* SOMA_971: destino de = o de ++ */
 {
-    if (t->t == N_ARGS) t->t = N_IDENT;
+    if (t->t == N_ARGS) { t->t = N_IDENT; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 2; if (!f->is_arrow) break; } }   /* arguments = x (SOMA_1131: 2: hay que crearlo al entrar) */
     if (t->t == N_IDENT && p->fc) for (int i = 0; i < p->fc->fi->nvp; i++) if (p->fc->fi->vn[i] == t->str) p->fc->fi->prm_set = 1;
     return t;
 }
@@ -675,7 +675,7 @@ static struct jn *parse_primary(struct ps *p)
             restore(p, &ls);
         }
         n = mk(p, t.str->d[0] == '#' ? N_STR : N_IDENT); n->str = t.str; next(p);
-        if (wu_streq(s, "arguments")) { for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 1; if (!f->is_arrow) break; } if (!p->strict && p->fc) n->t = N_ARGS; }   /* SOMA_971 */
+        if (wu_streq(s, "arguments")) { for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args |= 1; if (!f->is_arrow) break; } if (p->fc) n->t = N_ARGS; }   /* SOMA_971 */
         return n;
     }
     case TK_PUNCT:
