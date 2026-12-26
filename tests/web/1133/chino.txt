@@ -1,0 +1,41 @@
+0 H1 10 40
+1 P 56 52
+2 P 114 52
+3 P 172 52
+4 P 230 26
+5 PRE 262 24
+6 P 292 27
+7 DIV 325 19
+8 DIV 350 78
+9 P 434 21
+中文 18px Arial 36
+中文 bold 24px Arial 48
+中文 16px monospace 32
+中文 15px Georgia 30
+日本語 18px Arial 54
+日本語 bold 24px Arial 72
+日本語 16px monospace 48
+日本語 15px Georgia 45
+한국어 bold 24px Arial 66
+ＡＢＣ 18px Arial 54
+ＡＢＣ bold 24px Arial 72
+ＡＢＣ 16px monospace 48
+ＡＢＣ 15px Georgia 45
+漢字かな交じり文 18px Arial 144
+漢字かな交じり文 bold 24px Arial 192
+漢字かな交じり文 16px monospace 128
+漢字かな交じり文 15px Georgia 120
+a中b 18px Arial 38
+a中b bold 24px Arial 52
+臺灣 18px Arial 36
+臺灣 bold 24px Arial 48
+臺灣 16px monospace 32
+臺灣 15px Georgia 30
+龍龜 18px Arial 36
+龍龜 bold 24px Arial 48
+龍龜 16px monospace 32
+龍龜 15px Georgia 30
+　 18px Arial 18
+　 bold 24px Arial 24
+　 16px monospace 16
+　 15px Georgia 15

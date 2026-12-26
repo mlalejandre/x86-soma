@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-918 documentos.
+919 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1133 | [SOMA_1133_CHINO - chino, japonés y coreano](PARCHE_1133_CHINO.md) |
 | 1132 | [SOMA_1132_FIRMA - repintar solo lo que cambia](PARCHE_1132_FIRMA.md) |
 | 1131 | [SOMA_1131_PASOS - menos vueltas en el JavaScript de todos los días](PARCHE_1131_PASOS.md) |
 | 1130 | [SOMA_1130_PROTEGIDOS - qué parches de la noche tocan archivos protegidos](PARCHE_1130_PROTEGIDOS.md) |

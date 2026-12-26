@@ -261,7 +261,11 @@ static struct vf_ce vf_cache[VF_CACHE_N];
 #ifndef VF_ARENA
 #define VF_ARENA 196608
 #endif
+#ifdef VF_ARENA_MONTON                                                    /* SOMA_1133: quien lo define trae mm.h: se pide la primera vez */
+static uint8_t *vf_arena;
+#else
 static uint8_t  vf_arena[VF_ARENA];
+#endif
 static uint32_t vf_used = 0;
 
 VF_FN void vf_cache_flush(void)
@@ -276,8 +280,11 @@ VF_FN void vf_cache_flush(void)
 
 VF_FN uint8_t *vf_alloc(uint32_t n)
 {
-    if (n > sizeof(vf_arena)) return 0;
-    if (vf_used + n > sizeof(vf_arena)) vf_cache_flush();
+    if (n > VF_ARENA) return 0;
+#ifdef VF_ARENA_MONTON
+    if (!vf_arena && !(vf_arena = (uint8_t *)kmalloc(VF_ARENA))) return 0;
+#endif
+    if (vf_used + n > VF_ARENA) vf_cache_flush();
     uint8_t *p = vf_arena + vf_used;
     vf_used += n;
     return p;

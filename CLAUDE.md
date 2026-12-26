@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1132, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1133, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1085,6 +1085,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1130** Antes de escribir en un documento que un parche no toca archivos protegidos: `git show --name-only --format= HEAD | grep -xFf protected.txt`.  <!-- SOMA_1130_PROTEGIDOS -->
   **1131** JavaScript: `EVAL_HOJA`/`var_ya`/`num_ya`/`cond` resuelven en el sitio lo corriente; lo raro sigue en `eval`. `arguments` se crea tarde (`scope.con_args == 2`, `args_ve`): quien llame a una función con una lista que pueda cambiar tiene que pasar por `call_closure`, que la copia. `__llano(v)` copia datos corrientes y da `undefined` si hay algo más. `tools/banco_web/ritmo.html` mide cosas sueltas.  <!-- SOMA_1131_PASOS -->
   **1132** Repintar por cuadros (`wp_cambios`, `web_vivos.inc`): con `fb_firma` puesto, cada primitiva de `fb.c` se apunta en vez de pintar. **Lo nuevo que pinte en la página sin pasar por esas primitivas, o que lea lo ya pintado, tiene que llamar a `fb_firma_op`** con todo aquello de lo que dependa; si no, no se repintará al cambiar. Lo que se salga de su caja, contarlo en `mas` (`paint_box`). Tras tocar el pintado: `BANCO_VENTANA=3`, que tiene que dar «mal 0».  <!-- SOMA_1132_FIRMA -->
+  **1133** Chino, japonés y coreano: tercera letra de respaldo (`web_letras(2)`, `wf_resp`), `src/fonts/respaldo/chino.woff2`; se rehace con `tools/letras_1133.py`. Las caras de respaldo ya son las 253 a 255 y el número de cara cabe en 8 bits: no cabe otra sin bajar `WF_MAXWEB`. El proceso del navegador tiene un tope de 12 MiB (`USER_CODE_AREA`), contando la memoria fija: los búferes grandes, con `kmalloc`. `tools/programas_mod.py` lo comprueba al compilar.  <!-- SOMA_1133_CHINO -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

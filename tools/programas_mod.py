@@ -31,6 +31,20 @@ def lee(ruta):
     return open(ruta, "rb").read()
 
 
+def cabe(nombre, ruta):
+    """SOMA_1133_CHINO: el nucleo no lanza un programa que ocupe mas que USER_CODE_AREA (el navegador se paso al crecer y solo se veia al abrirlo, con la
+    pagina en blanco). Tiene que quedar ademas algo libre, que es donde se elige al azar el sitio en que se carga."""
+    elf, h = ruta[:-2] if ruta.endswith(".elf.z") else "", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/arch/x86_64/usermode.h")
+    if not elf or not os.path.exists(elf) or not os.path.exists(h):
+        return
+    tope = int(re.search(r"#define USER_CODE_AREA\s+(0x[0-9A-Fa-f]+)", open(h, encoding="utf-8").read()).group(1), 16)
+    d = open(elf, "rb").read(); off, tam, n = struct.unpack_from("<Q", d, 32)[0], *struct.unpack_from("<HH", d, 54)
+    s = [struct.unpack_from("<IIQQQQQQ", d, off + i * tam) for i in range(n)]; s = [x for x in s if x[0] == 1]
+    ocupa = max(x[3] + x[6] for x in s) - min(x[3] for x in s)
+    if ocupa > tope - (128 << 10):
+        sys.exit("programas_mod: %s ocupa %.2f MiB y el tope es %.1f (USER_CODE_AREA, menos 128 KiB): el nucleo no lo lanzaria. Lo grande y vacio, con kmalloc" % (nombre, ocupa / 1048576, tope / 1048576))
+
+
 def construye(entradas):
     n = len(entradas)
     cab = 16 + n * (NOMBRE + 8)
@@ -59,6 +73,7 @@ def main(argv):
     entradas = []
     for a in argv[3:]:
         nombre, ruta = a.split("=", 1)
+        cabe(nombre, ruta)
         entradas.append((nombre, lee(ruta)))
     mod = construye(entradas)
     h = ["/* SOMA_643_PROGRAMAS_MODULO: lo escribe tools/programas_mod.py junto a programas.mod; no editar. */",

@@ -994,6 +994,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Documentos: qué parches del navegador tocan archivos de `protected.txt` ([1130](docs/PARCHE_1130_PROTEGIDOS.md)). <!-- SOMA_1130_PROTEGIDOS -->
 - Navegador: entre un 5 y un 13 % menos de trabajo en webs con mucho JavaScript (`arguments`, búsquedas en cadenas, copias de datos) ([1131](docs/PARCHE_1131_PASOS.md)). <!-- SOMA_1131_PASOS -->
 - Navegador: un cambio en la página repinta solo los cuadros que cambian, de 3 a 9 veces menos trabajo ([1132](docs/PARCHE_1132_FIRMA.md)). <!-- SOMA_1132_FIRMA -->
+- Navegador: escribe chino, japonés y coreano ([1133](docs/PARCHE_1133_CHINO.md)). <!-- SOMA_1133_CHINO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

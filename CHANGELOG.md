@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1133_CHINO -->
+### Navegador: chino, japonés y coreano (1133)
+
+El navegador escribe chino, japonés y coreano (salían «????»): 14.384 caracteres de Noto Sans, 1,8 MB que solo se abren cuando una página los usa. Las líneas se parten y miden como en Chrome. [Detalle](docs/PARCHE_1133_CHINO.md)
+
 <!-- SOMA_1132_FIRMA -->
 ### Navegador: repintar solo lo que cambia (1132)
 

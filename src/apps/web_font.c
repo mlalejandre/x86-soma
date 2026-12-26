@@ -11,6 +11,9 @@
 #define VF_CACHE_N    2048
 #define VF_CACHE_BITS 11
 #define VF_ARENA      (1536u * 1024u)
+#ifdef SOMA_WEBSVC
+#define VF_ARENA_MONTON                              /* SOMA_1133: el proceso del navegador tiene un tope de 12 MiB de programa: esto, del monton */
+#endif
 #include "fonts/vfont.h"  /* copia propia (static) del rasterizador TrueType: no toca la fuente del escritorio */
 #include "web_fuentes_extra.h"   /* SOMA_517_FUENTES */
 
@@ -24,7 +27,7 @@ static int strcmp_fx(const char *a, const char *b) { while (*a && *a == *b) { a+
 #define WF_WEB0 (WF_X0 + 2 * FX_NFAM)                /* SOMA_517_FUENTES: las de @font-face van detras */
 #define WF_MAXWEB (253 - WF_WEB0)   /* SOMA_995: tambien una por cada grosor de las variables; el numero de cara cabe en 8 bits */
 //                               /* SOMA_348_FUENTES_WEB: caras de @font-face (WF_WEB0..) */
-#define WF_NRES 2                                    /* SOMA_976_EMOJI: caras de respaldo (web_emoji.inc) */
+#define WF_NRES 3                                    /* SOMA_976_EMOJI: caras de respaldo (web_emoji.inc) */
 #define WF_NFACE (WF_WEB0 + WF_MAXWEB + WF_NRES)
 static struct { struct vf_font f; uint16_t ascii[256]; int ok; } wf_faces[WF_NFACE];
 static int wf_cur = -1;
@@ -236,6 +239,14 @@ static uint32_t glyph_of(uint32_t cp)
     if (g == 0 && cp != '?') g = vf_ascii[(uint8_t)'?'];
     return g;
 }
+/* SOMA_976, SOMA_1133_CHINO: lo que no tienen las letras del navegador: simbolos, o chino, japones y coreano (14 000 caracteres, que se descomprimen la primera vez
+ * que una pagina los usa). Deja puesta la cara y da el glifo; 0 = ninguna lo tiene */
+static uint32_t wf_resp(uint32_t cp, int *face)
+{
+    int c = (cp >= 0x2E80 && cp < 0xFB00) || (cp >= 0xFE30 && cp < 0xFE50) || (cp >= 0xFF00 && cp < 0xFFF0) || (cp >= 0x1100 && cp < 0x1200);
+    for (int k = 0; k < 2; k++) { int i = c ? 2 - k : 1 + k; if (i == 2 && !c) break; if (!wf_res(i)) continue; wf_use(WF_R0 + i); uint32_t g = vf_lookup(cp); if (g) { *face = WF_R0 + i; return g; } }
+    return 0;
+}
 /* SOMA_182: elige la cara y el glifo de un codepoint. Con las caras Liberation, los glifos que no tienen (simbolos raros, escrituras
  * que Liberation no cubre) salen de DejaVu. Deja activa la cara elegida y devuelve el glifo (0 = ninguno). */
 static uint32_t wf_pick(uint32_t cp, int fl, int *face)
@@ -273,10 +284,16 @@ static uint32_t wf_pick(uint32_t cp, int fl, int *face)
     }
     if (!wf_init()) { *face = 0; return 0; }                   /* SOMA_225: sin DejaVu no hay respaldo */
     wf_use(0); *face = 0;
-    if (cp > 0x2FF && !vf_lookup(cp) && wf_res(1)) { wf_use(WF_R0 + 1); uint32_t g = vf_lookup(cp); if (g) { *face = WF_R0 + 1; return g; } wf_use(0); }   /* SOMA_976 */
+    if (cp > 0x2FF && !vf_lookup(cp)) { uint32_t g = wf_resp(cp, face); if (g) return g; *face = 0; wf_use(0); }   /* SOMA_976 */
     return glyph_of(cp);
 }
 
+int wf_chino(const char *s, uint32_t n, int fl)
+{
+    uint32_t i = 0; while (i < n && (uint8_t)s[i] < 0xE1) i++;           /* antes de U+1000 no hay nada de eso */
+    for (uint32_t a; i < n && s[i]; i += a) { uint32_t cp = wu_utf8_next(s + i, &a); int f; if (!a) a = 1; if (cp >= 0x1100 && cp < 0xFFF0 && wf_pick(cp, fl, &f) && f == WF_R0 + 2) return 1; }
+    return 0;
+}
 /* SOMA_620_EMOJI: los emoji en color (src/core/emoji.c; en el nucleo. Debiles: el proceso del navegador y las pruebas no los llevan) */
 __attribute__((weak)) int emoji_tiene(uint32_t cp);
 __attribute__((weak)) void emoji_dibuja(int32_t x, int32_t y, int t, uint32_t cp, uint32_t alfa);
@@ -295,13 +312,14 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
      * de verdad de un 599/700 es solo un 1-2 % mayor que el del 400 (Source Serif: 1058 frente a 1046 px en un titular) */
     if (wg) return (int)(((uint64_t)vf_adv((uint32_t)wg) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
     if ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000) return 0;
+    if (cp >= 0x1100 && (fl & WF_MONO)) { int f; uint32_t g = wf_resp(cp, &f); if (g && f == WF_R0 + 2) return (int)(((uint64_t)vf_adv(g) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem); }      /* SOMA_1133: con letra de maquina, lo suyo: dos huecos no, un cuadrado */
     if ((fl & WF_MONO) && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO)) return fl & WF_WEB ? (px * 1233 * 64 + 1024) / 2048 : ((px * 1233 + 1024) / 2048) * 64;   /* SOMA_989: en las webs, sin redondear */
     if (cp == 0xA0) cp = ' ';
     if (!wf_init() && !(fl & (WF_ORB | WF_TEC | WF_XMASK))) return px * 32;
     int face; uint32_t g = wf_pick(cp, fl, &face);
     if (!g) return px * 32;
     int w = (int)(((uint64_t)vf_adv(g) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
-    if ((fl & WF_BOLD) && !wf_real_bold(face)) w += (px >= 20) ? 64 : 32;
+    if ((fl & WF_BOLD) && !wf_real_bold(face) && face != WF_R0 + 2) w += (px >= 20) ? 64 : 32;
     return w;
 }
 
@@ -416,7 +434,7 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
         if (cp > 32 && cp != 0xA0 && a64) {
             uint32_t wgl = 0; int wfc = wf_web_glifo(fl, cp, &wgl), webg = wfc != 0;   /* SOMA_348 */
             int cur = 0; if ((fl & WF_ITALIC) && (fl & WF_WEB) && !(wfc && wf_web_ital[wfc])) { cur = 4; }   /* SOMA_976: la cursiva se inclina de verdad, no a bandas */
-            if (mono_ok && !webg && !(cp > 0x2FF && web_letras && !font_vec_tiene(cp) && wf_res(1) && (wf_use(WF_R0 + 1), vf_lookup(cp)))) {   /* SOMA_976: lo que no tiene la letra de maquina, del respaldo */
+            if (mono_ok && !webg && !(cp > 0x2FF && web_letras && !font_vec_tiene(cp) && wf_resp(cp, &(int){ 0 }))) {   /* SOMA_976: lo que no tiene la letra de maquina, del respaldo */
                 int cel = (px * 1233 + 1024) / 2048; font_vec_draw(gx, baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, cel, 0);
                 if ((fl & WF_BOLD) && (fl & WF_WEB)) font_vec_draw(gx + (px >= 20 ? 2 : 1), baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, cel, 0);   /* SOMA_989: negrita */
             } else if (wf_init() || (fl & (WF_ORB | WF_TEC | WF_XMASK))) {

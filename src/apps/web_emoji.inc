@@ -6,7 +6,7 @@
 #include "web_wfont.h"
 __attribute__((weak)) int web_letras(int i, const uint8_t **d, uint32_t *n);
 __attribute__((weak)) int wff_to_sfnt(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n);
-#define WF_R0 (WF_WEB0 + WF_MAXWEB)                                    /* caras de respaldo: 0 emoji, 1 simbolos */
+#define WF_R0 (WF_WEB0 + WF_MAXWEB)                                    /* caras de respaldo: 0 emoji, 1 simbolos, 2 chino, japones y coreano */
 static int8_t wf_r_state[WF_NRES];
 static struct { uint32_t c12, colr, cpal, nb, nl, base, capas, gs; } em;  /* sitios de cada tabla en la fuente de emoji */
 static uint32_t tabla(uint32_t tag) { uint32_t n = vf_u16(4); for (uint32_t i = 0; i < n; i++) if (vf_u32(12 + i * 16) == tag) return vf_u32(12 + i * 16 + 8); return 0; }

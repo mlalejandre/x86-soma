@@ -168,9 +168,15 @@ static void obn(struct ob *o, const uint8_t *d, uint32_t k) { ob_need(o, k); if 
 #define WFF_MAX_GLYPHS 65535
 #define WFF_MAX_PTS    32768
 #define WFF_LEE_PTS    65535           /* SOMA_1124: al deshacer glyf, los que admite TrueType: aena.es tiene un icono de 34.742 puntos y se quedaba sin ninguno */
-static int32_t s_px[WFF_LEE_PTS], s_py[WFF_LEE_PTS];
-static uint8_t s_on[WFF_LEE_PTS];
-static uint16_t s_end[WFF_LEE_PTS];
+/* SOMA_1133: la mesa de trabajo (1,5 MB) se pide la primera vez que llega una letra comprimida o con ejes: iba en la memoria fija del programa, que tiene un tope de 12 MiB.
+ * s_dx, s_dy, s_tx, s_ty son de web_wvar.inc */
+static int32_t *s_px, *s_py, *s_tx, *s_ty; static int64_t *s_dx, *s_dy; static uint16_t *s_end; static uint8_t *s_on;
+static int mesa(void)
+{
+    if (s_px) return 1;
+    const size_t L = WFF_LEE_PTS + 1, V = WFF_MAX_PTS + 8; uint8_t *m = (uint8_t *)kmalloc(V * 16 + (L * 2 + V * 2) * 4 + L * 2 + L); if (!m) return 0;
+    s_dx = (int64_t *)(void *)m; s_dy = s_dx + V; s_px = (int32_t *)(void *)(s_dy + V); s_py = s_px + L; s_tx = s_py + L; s_ty = s_tx + V; s_end = (uint16_t *)(void *)(s_ty + V); s_on = (uint8_t *)(s_end + L); return 1;
+}
 
 /* glyf transformada -> glyf + loca larga. xmin[] (numGlyphs) para hmtx. */
 static int glyf_rebuild(const uint8_t *d, uint32_t n, struct ob *glyf, struct ob *loca, int16_t **xmin_out, uint32_t *ng_out)
@@ -346,6 +352,7 @@ fin:
 int wff_to_sfnt(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *out_n)
 {
     *out = 0; *out_n = 0;
+    if (!mesa()) return WFF_E_MEM;
     if (!in || n < 12) return WFF_E_TRUNC;
     if (n > WFF_MAX_IN) return WFF_E_BIG;
     uint32_t sig = be32(in); int rc;

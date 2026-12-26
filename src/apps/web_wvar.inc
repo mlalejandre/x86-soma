@@ -2,8 +2,8 @@
  *   wff_instancia  de una fuente con ejes (fvar + gvar: grosor, tamano optico, inclinacion...) saca otra normal, con los puntos ya movidos al sitio que toca
  *   wff_cff        de una fuente OpenType con contornos CFF o CFF2 (curvas cubicas) saca una TrueType (cuadraticas), que es lo que dibuja vfont.h
  * Todo en enteros (16.16) y mirando que nada se salga: los datos vienen de Internet. */
-static int64_t s_dx[WFF_MAX_PTS + 8], s_dy[WFF_MAX_PTS + 8];             /* lo que se mueve cada punto, en 16.16 */
-static uint8_t s_toca[WFF_MAX_PTS + 8]; static int32_t s_tx[WFF_MAX_PTS + 8], s_ty[WFF_MAX_PTS + 8]; static uint16_t s_pn[WFF_MAX_PTS + 8], s_pc[WFF_MAX_PTS + 8];
+/* s_dx, s_dy: lo que se mueve cada punto, en 16.16 (mesa(), en web_wfont.c) */
+static uint8_t s_toca[WFF_MAX_PTS + 8]; static uint16_t s_pn[WFF_MAX_PTS + 8], s_pc[WFF_MAX_PTS + 8];
 #define EJ_MAX 16
 struct ejes { int n; uint32_t tag[EJ_MAX]; int32_t mn[EJ_MAX], df[EJ_MAX], mx[EJ_MAX]; };
 static int sf_abre(struct sf *s, const uint8_t *d, uint32_t n)
@@ -157,7 +157,8 @@ static int cabeceras(struct sf *s, uint32_t ng, uint8_t *hm)              /* loc
 /* val: el sitio de cada eje (16.16); los que no se digan, en el suyo */
 int wff_instancia(const uint8_t *in, uint32_t n, const uint32_t *tag, const int32_t *val, int nv, uint8_t **out, uint32_t *out_n)
 {
-    struct sf s; struct ejes e; int32_t c[EJ_MAX]; *out = 0; *out_n = 0; if (!sf_abre(&s, in, n) || !ejes_lee(&s, &e)) return WFF_E_TABLES;
+    struct sf s; struct ejes e; int32_t c[EJ_MAX]; *out = 0; *out_n = 0; if (!mesa()) return WFF_E_MEM;
+    if (!sf_abre(&s, in, n) || !ejes_lee(&s, &e)) return WFF_E_TABLES;
     struct tab *gv = sf_find(&s, TAG('g', 'v', 'a', 'r')), *gl = sf_find(&s, T_GLYF), *lo = sf_find(&s, T_LOCA), *mp = sf_find(&s, T_MAXP), *hm = sf_find(&s, T_HMTX), *hh = sf_find(&s, T_HHEA), *hd = sf_find(&s, T_HEAD);
     if (!gv || !gl || !lo || !mp || !hm || !hh || !hd || mp->len < 6 || hh->len < 36 || hd->len < 54) return WFF_E_TABLES;
     ejes_norma(&s, &e, tag, val, nv, c);

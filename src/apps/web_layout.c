@@ -1373,6 +1373,7 @@ static void il_emit_frag(struct wil *S, const struct wii *it, uint32_t s, uint32
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
     f->va = (uint8_t)va; f->sh = (int16_t)(va_is_tb(va) ? 0 : va_shift(va, vs, a, d));
     il_account(S, a, d, va, f->sh);
+    if (!it->st->lh_mode && wf_chino(f->txt, f->len, fontfl(it->st) | WF_WEB)) { int px = it->st->font_px; il_account(S, (px * 116 + 50) / 100, (px * 288 + 500) / 1000, va, f->sh); }      /* SOMA_1133: con line-height: normal, el renglon crece a lo que pide esa letra, como en Chrome */
 }
 static void il_flush_seg(struct wil *S)
 {
