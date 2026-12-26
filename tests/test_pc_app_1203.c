@@ -79,7 +79,7 @@ int main(int argc, char **av)
     foto(dir, "3_encendida");
     { int claros = 0; for (int i = 0; i < W * H; i++) claros += (g_fb[i] & 0xFF) > 0x90 && (g_fb[i] >> 16 & 0xFF) > 0x90; OK(claros > 1500); }
     { uint32_t v = pc_app_version(); int c = 0; for (int i = 0; i < 60; i++) { corre(16); if (pc_app_version() != v) { c++; v = pc_app_version(); } } OK(c >= 2 && c <= 8); }   /* en reposo solo late el cursor */
-    OK(strstr(orden("velocidad 3"), "Turbo")); OK(strstr(g_conf, "VEL 2"));
+    OK(strstr(orden("velocidad 6"), "486 a 33")); OK(strstr(g_conf, "VEL 5 4"));
     orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
     { int alto = 0, hay = 0; orden("reinicia"); for (int i = 0; i < 90; i++) { corre(16); uint32_t n; const int16_t *s = pc_app_son(&n); hay += n > 700 && n < 900; for (uint32_t k = 0; k < n; k++) if (s[k * 2] > alto) alto = s[k * 2]; } OK(hay > 80); OK(alto > 2000); }   /* SOMA_1207_PC_SONIDO: el pitido de encender llega a la ventana */
     orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
@@ -90,7 +90,7 @@ int main(int argc, char **av)
     orden("enciende"); OK(g_pcu_enc); corre(1000); OK(strstr(orden("texto"), "Disco duro 1: 99 MB")); orden("apaga"); OK(!g_pcu_enc);
     /* SOMA_1206_PC_VGA: el raton, con la escena 14 de tests/pc_vga_1206.dat (modo 13h; su flecha blanca va donde el puntero) */
     { FILE *f = fopen("tests/pc_vga_1206.dat", "rb"); memset(g_img, 0, sizeof g_img); OK(f && fread(g_img, 1, 4096, f) == 4096); if (f) fclose(f); g_img[3] = 14; }
-    orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); orden("velocidad 3"); orden("enciende"); corre(1500); foto(0, "");
+    orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); OK(strstr(orden("modelo 386"), "4 MB")); foto(dir, "8_modelo"); orden("enciende"); OK(strstr(orden("modelo classic"), "antes")); corre(1500); foto(0, "");
     { int cx = W / 2, cy = 380, n = 0; (void)pc_app_mouse(cx, cy, 0, 0, W, H, 0, 0); corre(100); OK(pc_app_tapa(cx, cy)); OK(!pc_app_tapa(5, 5)); foto(dir, "7_raton");
       for (int y = cy - 2; y < cy + 40; y++) for (int x = cx - 2; x < cx + 40; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
     orden("apaga"); OK(!pc_app_tapa(W / 2, 380));

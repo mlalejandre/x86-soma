@@ -16,7 +16,7 @@ def main():
     ordenes = ['@12000', 'abrir somapc', 'abrir somapc disco a /usb/PCDISCOS/prueba.img', 'abrir somapc enciende', 'sleep 5000', 'abrir somapc teclea aB', 'sleep 2000', 'abrir somapc texto', 'echo FOTO1', 'sleep 4000',
                'abrir somapc estado']
     if dos:
-        ordenes += ['abrir somapc velocidad 3', 'abrir somapc disco a /usb/PCDISCOS/dos.img', 'abrir somapc reinicia', 'sleep 15000', 'abrir somapc teclea ver~dir~', 'sleep 6000', 'abrir somapc texto', 'echo FOTO2', 'sleep 4000']
+        ordenes += ['abrir somapc velocidad 6', 'abrir somapc disco a /usb/PCDISCOS/dos.img', 'abrir somapc reinicia', 'sleep 15000', 'abrir somapc teclea ver~dir~', 'sleep 6000', 'abrir somapc texto', 'echo FOTO2', 'sleep 4000']
     ordenes += ['abrir somapc apaga', 'sleep 1000', 'abrir somapc estado', 'ps', 'uptime']
     with tempfile.TemporaryDirectory() as d:
         usb, raw, mon = os.path.join(d, 'usb.img'), os.path.join(d, 'serie.txt'), os.path.join(d, 'mon')

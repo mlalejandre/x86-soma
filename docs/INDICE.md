@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-930 documentos.
+931 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1209 | [SOMA PC, un 386 con 4 MB, y la velocidad a gusto](PARCHE_1209_PC_386.md) |
 | 1208 | [SOMA PC, el modo protegido del procesador](PARCHE_1208_PC_PROTEGIDO.md) |
 | 1207 | [SOMA PC, el sonido (altavoz, AdLib y Sound Blaster)](PARCHE_1207_PC_SONIDO.md) |
 | 1206 | [SOMA PC, los gráficos (CGA, EGA, VGA) y el ratón](PARCHE_1206_PC_VGA.md) |

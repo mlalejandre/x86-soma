@@ -1006,6 +1006,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: gráficos CGA, EGA y VGA, y el ratón de SOMA dentro de DOS ([1206](docs/PARCHE_1206_PC_VGA.md)). La letra de 8x8 es de font8x8 (dominio público). <!-- SOMA_1206_PC_VGA -->
 - SOMA PC: el sonido, con altavoz, AdLib y Sound Blaster ([1207](docs/PARCHE_1207_PC_SONIDO.md)). <!-- SOMA_1207_PC_SONIDO -->
 - SOMA PC: el modo protegido del 386, con paginación, tareas y modo virtual 8086 ([1208](docs/PARCHE_1208_PC_PROTEGIDO.md)). <!-- SOMA_1208_PC_PROTEGIDO -->
+- SOMA PC: se elige entre un 8086 y un 386 con 4 MB, y la velocidad, en marcha ([1209](docs/PARCHE_1209_PC_386.md)). <!-- SOMA_1209_PC_386 -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

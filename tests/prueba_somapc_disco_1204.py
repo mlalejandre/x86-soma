@@ -71,7 +71,7 @@ def main():
     C = '/usb/SOMA_PC'
     teclas = 'c:~cd cartas~dir~copy *.txt de_dos.txt~a:~copy command.com c:\\~'
     s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc estado', 'ls /usb', 'mkdir %s/CARTAS' % C, 'cp "/usuario/carta de Ana.txt" "%s/CARTAS/carta de Ana.txt"' % C,
-                         'ls %s/CARTAS' % C, 'abrir somapc velocidad 3', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea ' + teclas, 'sleep 12000',
+                         'ls %s/CARTAS' % C, 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea ' + teclas, 'sleep 12000',
                          'abrir somapc texto', 'echo FOTODOS', 'sleep 3000', 'ls %s' % C, 'cat %s/CARTAS/DE_DOS.TXT' % C, 'cp "/usuario/carta de Ana.txt" %s/NO.TXT' % C, 'abrir somapc apaga', 'sleep 2000',
                          'cp "/usuario/carta de Ana.txt" %s/SI.TXT' % C, 'ls %s' % C, 'archivos ' + C, 'sleep 4000', 'echo FOTOARCH', 'sleep 4000', 'sync', 'uptime'], 'uno', cap)
     ck('Disco C.img' in sale(s, 'abrir somapc estado'), 'el disco C: se crea en Mi unidad y queda puesto')

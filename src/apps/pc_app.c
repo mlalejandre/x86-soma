@@ -57,9 +57,17 @@ static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) 
 /* ---------------------------------------------------------------- lo que hay elegido */
 struct unidad_pc { char ruta[RUTA]; uint32_t sect; int solo; };
 static struct unidad_pc g_u[3];                  /* A:, B: y C: */
-static const uint32_t VEL[3] = { 330, 1100, 10000 };
-static const char *const VEL_T[3] = { "4,77 MHz", "16 MHz", "Turbo" };
-static int g_s_hecho; static int g_vel, g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
+/* SOMA_1209_PC_386: la velocidad, en instrucciones por milisegundo, con el ordenador al que se parece; y la maquina: Classic o 386 (los perfiles
+ * de pc_maq.c), cada una con la suya */
+#define N_VEL 8
+static const uint32_t VEL[N_VEL] = { 330, 750, 1300, 2700, 6000, 14000, 30000, 60000 };
+static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 12 MHz", "386 a 16 MHz", "386 a 33 MHz", "486 a 33 MHz", "486 a 66 MHz", "M\303\241xima" };
+#define N_PER 2
+static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB" };
+static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, 4096u * 1024u };
+static int g_vels[N_PER] = { 0, 4 }, g_per;
+#define g_vel g_vels[g_per]
+static int g_s_hecho; static int g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
@@ -81,7 +89,8 @@ static void conf_lee(void)
         char c = *f; *f = 0;
         if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
         else if (empieza(p, "S 1")) g_s_hecho = 1;
-        else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] <= '2') g_vel = p[4] - '0';
+        else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] < '0' + N_VEL && p[5] == ' ' && p[6] >= '0' && p[6] < '0' + N_VEL) { g_vels[0] = p[4] - '0'; g_vels[1] = p[6] - '0'; }
+        else if (empieza(p, "PC ") && p[3] >= '0' && p[3] < '0' + N_PER) g_per = p[3] - '0';
         if (!c) break;
         p = f + 1;
     }
@@ -92,7 +101,7 @@ static void conf_guarda(void)
     static char b[3 * RUTA + 64]; b[0] = 0;
     for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
     if (g_s_hecho) cat(b, "S 1\n", sizeof b);
-    cat(b, "VEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\n", sizeof b);
+    cat(b, "VEL ", sizeof b); num(b, (uint32_t)g_vels[0], sizeof b); cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[1], sizeof b); cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
 }
@@ -439,13 +448,13 @@ static int enciende(void)
     memset(q, 0, sizeof *q);
     for (int u = 0; u < 3; u++) { (void)disco_mira(u); q->d[u].total = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
     if (g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
-    q->perfil = 0; q->ipms = VEL[g_vel]; q->compartida = g_fb && prepara_s();
+    q->perfil = (uint32_t)g_per; q->ipms = VEL[g_vel]; q->compartida = g_fb && prepara_s();
     pcu_quiere(g_u[2].ruta, 1);                   /* desde aqui, C: es de DOS: SOMA solo lo lee */
 #ifndef WEB_HOST_TEST
     q->hora = hora_utc_seg() + (int64_t)hora_desfase() * 60;
 #endif
     g_quiere = 0;
-    int e = maq_enciende(q, 640u * 1024u);
+    int e = maq_enciende(q, PER_RAM[g_per]);
     kfree(q);
     if (e) { pcu_quiere(g_u[2].ruta, 0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
     g_on = 1; g_ver++;
@@ -457,6 +466,7 @@ static int enciende(void)
 #endif
     return 0;
 }
+static void pon_vel(int v) { if (v < 0 || v >= N_VEL) return; g_vel = v; conf_guarda(); g_ver++; if (g_on) quiere(Q_VEL); }
 static void apaga(void)
 {
     if (!g_on) return;
@@ -520,7 +530,7 @@ int  pc_app_encendida(void) { return g_on; }
 uint32_t pc_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_DISCO = 10, Z_SACA = 20 };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_DISCO = 10, Z_SACA = 20 };
 static struct { int x, y, w, h, a, id; } g_z[24]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 24) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -545,7 +555,16 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
     int bx = x + 12, by = y + 10;
     bx += boton(bx, by, g_on ? "Apagar" : "Encender", !g_on, Z_ON, 0) + 8;
     if (g_on) bx += boton(bx, by, "Reiniciar", 0, Z_RESET, 0) + 8;
-    { int t = 0; for (int i = 0; i < 3; i++) t += tw(VEL_T[i], 12, 1) + 26 + 6; int vx = x + w - 6 - t; if (vx > bx + 8) for (int i = 0; i < 3; i++) vx += boton(vx, by, VEL_T[i], g_vel == i ? 2 : 0, Z_VEL, i) + 6; }
+    {   /* SOMA_1209_PC_386: a la derecha, la velocidad, con - y +; a su izquierda, la maquina (se elige apagada) */
+        int bw = tw("+", 12, 1) + 26, lw = 0; for (int i = 0; i < N_VEL; i++) if (tw(VEL_T[i], 12, 1) > lw) lw = tw(VEL_T[i], 12, 1);
+        int vx = x + w - 12 - 2 * bw - lw - 16, mx = vx - 14;
+        for (int i = 0; i < N_PER; i++) mx -= tw(PER_T[i], 12, 1) + 26 + 6;
+        if (vx > bx + 8) {
+            (void)boton(vx, by, "-", 0, Z_VEL, -1); tx(vx + bw + 8 + (lw - tw(VEL_T[g_vel], 12, 1)) / 2, by, 30, VEL_T[g_vel], 12, C_TXT, 1); (void)boton(vx + bw + lw + 16, by, "+", 0, Z_VEL, 1);
+            if (g_on) { const char *s = PER_T[g_per]; int sw = tw(s, 12, 0); if (vx - 20 - sw > bx + 8) tx(vx - 20 - sw, by, 30, s, 12, C_DIM, 0); }
+            else if (mx > bx + 8) for (int i = 0; i < N_PER; i++) mx += boton(mx, by, PER_T[i], g_per == i ? 2 : 0, Z_PER, i) + 6;
+        }
+    }
     /* las unidades, abajo */
     int uy0 = y + h - 48, uw1 = (w - 24 - 16) / 3;
     static const char *const N[3] = { "A:", "B:", "C:" };
@@ -595,7 +614,8 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         switch (g_z[i].a) {
         case Z_ON: if (g_on) apaga(); else (void)enciende(); break;
         case Z_RESET: quiere(Q_REINICIA); break;
-        case Z_VEL: g_vel = id; conf_guarda(); if (g_on) quiere(Q_VEL); break;
+        case Z_VEL: pon_vel(g_vel + id); break;
+        case Z_PER: if (!g_on) { g_per = id; conf_guarda(); } break;
         case Z_SACA: elige(id, ""); break;
         case Z_CREA: g_dlg = 1; break;
         case Z_TAM: g_dlg = 0; (void)crea(TAM_CIL[id]); break;
@@ -645,13 +665,18 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     if (!*a || empieza(a, "estado")) {
         linea(o, max, "SOMA PC: ", g_on ? "encendido" : "apagado");
         for (int u = 0; u < 3; u++) { const char k[] = { ' ', ' ', (char)('A' + u), ':', ' ', 0 }; linea(o, max, k, g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o"); }
-        linea(o, max, "  Velocidad: ", VEL_T[g_vel]);
+        linea(o, max, "  M\303\241quina: ", PER_T[g_per]); linea(o, max, "  Velocidad: ", VEL_T[g_vel]);
         return 1;
     }
     if (empieza(a, "enciende")) { linea(o, max, enciende() ? g_msg : "SOMA PC: encendido", ""); return 1; }
     if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA PC: apagado", ""); return 1; }
     if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA PC: reiniciado" : "SOMA PC: est\303\241 apagado", ""); return 1; }
-    if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '3') { g_vel = a[10] - '1'; conf_guarda(); if (g_on) quiere(Q_VEL); g_ver++; linea(o, max, "Velocidad: ", VEL_T[g_vel]); return 1; }
+    if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '0' + N_VEL) { pon_vel(a[10] - '1'); linea(o, max, "Velocidad: ", VEL_T[g_vel]); return 1; }
+    if (empieza(a, "modelo ")) {                 /* SOMA_1209_PC_386 */
+        if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
+        if (empieza(a + 7, "classic")) g_per = 0; else if (empieza(a + 7, "386")) g_per = 1; else { linea(o, max, "Modelos: classic (8086, 640 KB) y 386 (4 MB)", ""); return 1; }
+        conf_guarda(); g_ver++; linea(o, max, "M\303\241quina: ", PER_T[g_per]); return 1;
+    }
     if (empieza(a, "disco ") && ((a[6] >= 'a' && a[6] <= 'c') || (a[6] >= 'A' && a[6] <= 'C')) && a[7] == ' ') {
         int u = (a[6] | 32) - 'a'; const char *r = a + 8; int fuera = empieza(r, "fuera") && !r[5];
         g_msg[0] = 0; elige(u, fuera ? "" : r);
@@ -674,6 +699,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | velocidad 1-3 | teclea TEXTO (~ es Intro) | texto | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386 | velocidad 1-8 | teclea TEXTO (~ es Intro) | texto | estado]", "");
     return 1;
 }

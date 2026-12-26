@@ -55,14 +55,15 @@ AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en
 
 - [x] 1206 CGA, EGA, VGA y Mode X, comparados con la VGA de QEMU, y el ratón (INT 33h) sin capturarlo.
 - [x] 1207 altavoz, AdLib, DMA y Sound Blaster 2.0 (`A220 I5 D1 T3`).
-- [ ] velocidad regulable y juegos de DOS en la Juegoteca.
+- [ ] juegos de DOS en la Juegoteca (la velocidad regulable, en el 1209).
 - [ ] Monkey Island, jugado por el autor.
 
 **Fase 3, SOMA PC-386: Doom y Doom II.** GDT, LDT, IDT, tareas, modo protegido, V86, paginación, extensores (DOS/4GW, DPMI de cada
 juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 
 - [x] 1208 procesador: modo protegido, paginación, tareas y V86; pasa test386 entero.
-- [ ] 1209 perfil VGA (386, 4 MB) en la ventana; memoria extendida con HIMEM y EMM386.
+- [x] 1209 perfil VGA (386, 4 MB) en la ventana y velocidad regulable.
+- [ ] HIMEM y EMM386 de MS-DOS 6.22, probados.
 - [ ] extensores (DOS/4GW) y Doom.
 
 **Fase 4, SOMA PC-486: PC Fútbol 5.0.** x87 con enteros, SVGA y VESA (640x480 y 800x600), CD-ROM (imágenes ISO y CUE), Sound Blaster 16.

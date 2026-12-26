@@ -21,7 +21,7 @@ def main():
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n)
         u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(dos, 'rb').read()); u.escribir('/carta de Ana.txt', CARTA)
     S = '"/usuario/SOMA PC/Compartida"'
-    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc velocidad 3', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000',
+    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000',
                          'abrir somapc teclea c:\\soma\\s~', 'sleep 3000', 'cp "/usuario/carta de Ana.txt" "/usuario/SOMA PC/Compartida/carta de Ana.txt"',
                          'abrir somapc teclea s:~dir~md nueva~copy *.txt nueva\\copia.txt~copy a:\\command.com~', 'sleep 9000', 'abrir somapc texto', 'echo FOTOS', 'sleep 3000', 'ls ' + S,
                          'cat "/usuario/SOMA PC/Compartida/NUEVA/COPIA.TXT"', 'abrir somapc teclea del command.com~dir~', 'sleep 4000', 'ls ' + S, 'abrir somapc apaga', 'sleep 2000', 'sync', 'uptime'], 's', cap)

@@ -30,7 +30,7 @@ def main():
         sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(di, 'rb').read())
     raw, mon = os.path.join(d, 's.txt'), os.path.join(d, 'm')
-    ordenes = ['@15000', 'abrir somapc', 'abrir somapc velocidad 3', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea dibuja~', 'sleep 3000', 'echo RATON', 'sleep 40000', 'abrir somapc texto', 'uptime']
+    ordenes = ['@15000', 'abrir somapc', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea dibuja~', 'sleep 3000', 'echo RATON', 'sleep 40000', 'abrir somapc texto', 'uptime']
     q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img,
                           '-device', 'usb-storage,bus=x.0,drive=u', '-smbios', 'type=1,serial=soma-auto', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes), '-serial', 'file:' + raw, '-display', 'none',
                           '-monitor', 'unix:%s,server,nowait' % mon, '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -4,7 +4,7 @@
 /* las velocidades son las de la epoca: unas 0,33 MIPS un 8086 a 4,77 MHz; el resto, cuando llegue su fase, se ajusta midiendo */
 const struct pc_perfil PC_PERFILES[PCP_N] = {
     { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 640, 330, 1 },
-    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 6000, 0 },
+    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 6000, 1 },
     { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 30000, 0 },
     { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 90000, 0 },
 };
@@ -340,7 +340,13 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
     struct pcc *c = &m->c;
     uint64_t fin = m->t + (uint64_t)us * PC_HZ / 1000000u;
     while (m->t < fin) {
-        if (c->muerto) pcm_reinicia(m);               /* apagada por una falta triple o por el 8042: se reinicia, como un PC */
+        if (c->muerto) {                              /* apagada por una falta triple o por el 8042: se reinicia, como un PC */
+            uint8_t v = m->cmos[0x0F]; int at = m->perfil->nivel >= PCN_286;
+            if (at && (v == 5 || v == 0x0A)) {        /* SOMA_1209_PC_386: asi vuelven del modo protegido los programas del 286: solo el procesador, y sigue donde diga 0040:0067 */
+                m->cmos[0x0F] = 0; if (v == 5) { pic_e(m, &m->pic[1], 0, 0x20); pic_e(m, &m->pic[0], 0, 0x20); }
+                uint32_t q = c->a20; pcc_reinicia(c, m->perfil->nivel); c->a20 = q; pcc_salta_a(c, pcc_l16(c, 0x469), pcc_l16(c, 0x467));
+            } else pcm_reinicia(m);
+        }
         if (m->irq0_t && m->t >= m->irq0_t) {
             uint32_t n = m->pit[0].carga ? m->pit[0].carga : 65536;
             pcm_irq(m, 0);
