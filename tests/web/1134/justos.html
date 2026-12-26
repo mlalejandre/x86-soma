@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><!-- SOMA_1134_DECIMALES: textos que caben por menos de un punto, y donde empieza cada letra al centro, a la derecha y justificado --><style>body{margin:0;font:15px/20px Arial}.f{display:flex;width:517px}.f>*{flex:1}.g{display:grid;width:517px;grid-template-columns:repeat(3,1fr)}</style><body><script>
+var o=[],H='',t=['Hoteles en Sevilla','cancelación gratis','4,5 (1.234) ver más','illi lili WAVA'];
+t.forEach((x,i)=>{H+='<span class=e style="font-size:'+(13+i)+'px">'+x+'</span><br>'});document.body.innerHTML=H;
+var W=[...document.querySelectorAll('.e')].map(e=>e.getBoundingClientRect().width);
+H='';t.forEach((x,i)=>{for(var d=-3;d<=3;d++)H+='<div class=c style="font-size:'+(13+i)+'px;width:'+(W[i]+d*.25)+'px">'+x+'</div>'});
+['left','center','right','justify'].forEach(a=>[301,302.5,333.33].forEach(w=>{H+='<div class=p style="text-align:'+a+';width:'+w+'px">información general de los <b>hoteles</b> con piscina, política de <i>cancelación</i> y precios por noche en <a href=#>Madrid</a></div>'}));
+H+='<div class=f><div class=c>desde 89 € la noche en casa mejor</div><div class=c>uno dos tres cuatro cinco seis siete</div><div class=c>general privacidad</div></div><div class=g><div class=c>desde 89 € la noche en casa mejor</div><div class=c>uno dos tres cuatro cinco seis siete</div><div class=c>general privacidad</div></div>';
+document.body.innerHTML=H;
+document.querySelectorAll('.c').forEach((e,i)=>o.push('c'+i+' '+Math.round(e.getBoundingClientRect().height/20)));
+document.querySelectorAll('.p').forEach((e,i)=>{[...e.childNodes].forEach((n,j)=>{var R=document.createRange();R.selectNodeContents(n);var s=[...R.getClientRects()].map(q=>Math.round(q.left)+','+Math.round((q.top-e.getBoundingClientRect().top)/20));o.push('p'+i+'.'+j+' '+s.join(' '))})})
+</script>

@@ -123,10 +123,10 @@ static void reparte(int jc, int libre, int n, int *off, int *extra)    /* justif
     }
 }
 /* ------------------------------------------------------------ flex */
-struct wfx { struct wbox *b; int base, hyp, mn, mx, ex, main, cross; int grow, shrink; uint8_t fijo, autos; };
+struct wfx { struct wbox *b; int base, hyp, mn, mx, ex, main, cross, q; int grow, shrink; uint8_t fijo, autos; };
 static void flex_reparte(struct wfx *it, int n, int cabe)              /* 9.7: tamanos flexibles; cabe: sitio sin los huecos */
 {
-    int64_t suma = 0; for (int i = 0; i < n; i++) { it[i].main = it[i].hyp; suma += it[i].hyp + it[i].ex; it[i].fijo = 0; }
+    int64_t suma = 0; for (int i = 0; i < n; i++) { it[i].main = it[i].hyp; it[i].q = 0; suma += it[i].hyp + it[i].ex; it[i].fijo = 0; }
     int crece = suma < cabe; if (suma == cabe) return;
     for (int i = 0; i < n; i++) if ((crece ? it[i].grow : it[i].shrink) == 0 || (crece ? it[i].base > it[i].hyp : it[i].base < it[i].hyp)) it[i].fijo = 1;
     int64_t libre0 = cabe; for (int i = 0; i < n; i++) libre0 -= (it[i].fijo ? it[i].main : it[i].base) + it[i].ex;
@@ -140,7 +140,7 @@ static void flex_reparte(struct wfx *it, int n, int cabe)              /* 9.7: t
             if (it[i].fijo) continue;
             int64_t p = crece ? (sf ? libre * it[i].grow : 0) : (sp ? libre * it[i].shrink * it[i].base : 0), d = crece ? sf : sp; if (d < 1) d = 1;
             ac += p; int64_t hasta = ac >= 0 ? (ac + d / 2) / d : -((-ac + d / 2) / d);          /* el redondeo no se acumula */
-            int t = it[i].base + (int)(hasta - ant); ant = hasta; int c = wclamp(t, it[i].mn, it[i].mx); it[i].main = c; viol += c - t; it[i].cross = c - t;
+            int t = it[i].base + (int)(hasta - ant); ant = hasta; int c = wclamp(t, it[i].mn, it[i].mx); it[i].main = c; { int64_t e = p * 64 / d + (int64_t)(it[i].base - c) * 64; it[i].q = c == t && e > -64 && e < 64 ? (int)e : 0; } viol += c - t; it[i].cross = c - t;
         }
         if (!viol) { int alguna = 0; for (int i = 0; i < n; i++) if (!it[i].fijo && it[i].cross) alguna = 1; if (!alguna) return; }
         for (int i = 0; i < n; i++) if (!it[i].fijo && (!viol || (viol > 0 ? it[i].cross > 0 : it[i].cross < 0))) it[i].fijo = 1;
@@ -187,7 +187,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             int i1 = i0; int64_t suma = 0; while (i1 < n) { int m = it[i1].hyp + it[i1].ex + (i1 > i0 ? hueco : 0); if (s->flex_wrap && nl < 127 && i1 > i0 && suma + m > cw) break; suma += m; i1++; }
             flex_reparte(it + i0, i1 - i0, cw - hueco * (i1 - i0 - 1)); int asc = 0, desc = 0, alto = 0;
             for (int i = i0; i < i1; i++) {
-                struct wbox *c = it[i].b; c->w = it[i].main + relh(c); if (c->tab_sub != TS_CELL) { pon_bfc(c); }
+                struct wbox *c = it[i].b; c->w = it[i].main + relh(c); cq_pon(c, c->kind == BK_REPL ? 0 : it[i].q); if (c->tab_sub != TS_CELL) { pon_bfc(c); }
                 int h = mide(L, c, cw, cbh); it[i].cross = h + c->mt + c->mb;
                 if (alinea(s, c) == AI_BASELINE && !(c->mauto & 12)) { int bl = c->mt + (c->baseline >= 0 ? c->baseline : h); if (bl > asc) asc = bl; if (it[i].cross - bl > desc) desc = it[i].cross - bl; } else if (it[i].cross > alto) alto = it[i].cross;
             }
@@ -467,7 +467,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
         else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, an, 0) - (cs->box_sizing ? relh(c) : 0)); else if (cs && cs->width.kind == LK_MINC) w = c->imin;
         else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
         else if (js || (c->mauto & 3) || (cs && cs->width.kind == LK_FIT)) w = cs && cs->width.kind == LK_FIT && cs->width.px ? c->imax : wmin(wmax(c->imin, hw), c->imax); else w = hw;
-        c->w = wclamp(w, mn, mx) + relh(c); pon_bfc(c); int fuera = an - c->w - c->ml - c->mr;
+        c->w = wclamp(w, mn, mx) + relh(c); { int64_t e = FIN_C(R.it[q].c0 + R.it[q].cs - 1) - X[R.it[q].c0] - Q6(an); cq_pon(c, w == hw && c->w == hw + relh(c) && c->kind != BK_REPL && e > -64 && e < 64 ? (int)e : 0); } pon_bfc(c); int fuera = an - c->w - c->ml - c->mr;
         if ((c->mauto & 3) && fuera > 0) { if ((c->mauto & 3) == 3) c->ml += fuera / 2; else if (c->mauto & 1) c->ml += fuera; fuera = 0; }
         c->x = left + x0 + c->ml + (c->mauto & 3 ? 0 : js == 2 ? fuera : js == 3 ? fuera / 2 : 0);
         int h = mide(L, c, an, -1); R.it[q].a[0] = R.it[q].a[1] = R.it[q].z[0] = Q6(h + c->mt + c->mb); if ((recorta(c) || cruza_fr(R.fil, R.it[q].r0, R.it[q].rs, R.nf) || (cs && cs->min_h.kind == LK_VAL && cs->min_h_hay)) && c->kind != BK_REPL) { int m0, m1; lim_v(c, -1, &m0, &m1); R.it[q].a[0] = altof >= 0 ? R.it[q].a[1] : Q6(m0 + relv(c) + c->mt + c->mb); }

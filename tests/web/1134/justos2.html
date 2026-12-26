@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><!-- SOMA_1134_DECIMALES: justificado con enlaces con fondo, cajas en la linea y relleno: donde empieza y acaba cada cosa; trozos de un solo texto --><style>body{margin:0;font:15px/20px Arial}p{margin:0;text-align:justify}a{background:#ddd;padding:0 3px}b{background:#fdd}i{display:inline-block;width:20px;height:10px;background:#06c}</style><body><script>
+var o=[],H='';[301,360,417,500].forEach(w=>H+='<p style="width:'+w+'px">información general de los <b>hoteles</b> con piscina, <i></i> política <a href=#>de cancelación</a> y <a>precios</a>, <i></i><i></i> por<b> noche </b>en <u>casi toda</u> España y <b>Portugal</b><a>al</a> mejor precio del año</p>');
+document.body.innerHTML=H;document.querySelectorAll('p *').forEach((e,i)=>o.push(i+' '+e.tagName+' '+[...e.getClientRects()].map(q=>Math.round(q.left)+'-'+Math.round(q.right)+','+Math.round(q.top/20)).join(' ')));
+document.querySelectorAll('p').forEach((p,i)=>{var R=document.createRange();R.selectNodeContents(p.firstChild);var q=R.getBoundingClientRect();o.push('r'+i+' '+R.getClientRects().length+' '+Math.round(q.width)+' '+Math.round(q.height/20))})
+</script>

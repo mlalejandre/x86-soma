@@ -14,7 +14,7 @@ enum { BF_FLOAT = 1, BF_ABS = 2, BF_FIXED = 4, BF_BFC = 8, BF_ANON = 16, BF_REL 
 enum { II_TEXT = 1, II_OPEN, II_CLOSE, II_BR, II_ATOM, II_FLOAT, II_ABS };
 struct wii { uint8_t type; const struct wstyle *st; struct wnode *node; struct wnode *link; const char *txt; uint32_t len; struct wbox *box; };
 
-struct wfrag { int32_t x, y, w; int16_t asc, dsc, rx, ry; uint8_t va; int16_t sh; const char *txt; uint16_t len; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
+struct wfrag { int32_t x, y, w; int16_t asc, dsc, rx, ry; uint8_t va, esp; int16_t sh; const char *txt; uint16_t len; uint8_t cola, delante; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_1134: esp: cuantos blancos hay delante que no van en txt; cola y delante: se ve el blanco que sigue o precede a txt en su propio texto. SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
 struct wdeco { int32_t x0, y0, x1, y1; const struct wstyle *st; struct wnode *node; struct wnode *link; uint8_t first, last; };
 
 struct wmemo { int32_t w, dh, cbh, p[4], b[4], h, ch, sch, base, mbe, ley; uint8_t bfc, bfcp, ta, ok; };      /* SOMA_1036: con que medidas se coloco lo de dentro y que salio */
@@ -23,7 +23,7 @@ struct wbox {
     struct wnode *node; const struct wstyle *st;
     struct wbox *parent, *first, *last, *next;
     uint8_t kind, ctl, flags, tab_sub;
-    int32_t x, y, w, h; uint8_t wq;      /* SOMA_1008: lo que le falta a w, en 1/64 (un ancho en %) */
+    int32_t x, y, w, h; int8_t cq;      /* SOMA_1134: lo que le falta (o le sobra) al ancho de lo de dentro, en 1/64: decide si una palabra cabe */ uint8_t wq;      /* SOMA_1008: lo que le falta a w, en 1/64 (un ancho en %) */
     int32_t ml, mr, mt, mb, pl, pr, pt, pb, bl, br, bt, bb;
     int32_t baseline, imin, imax, rdx, rdy, mt_eff, mb_eff;
     uint8_t iok, top_abs, bot_abs, pad0, rec, rec0;      /* rec: SOMA_1039: -webkit-line-clamp: la ultima linea que se ve de esta caja, con sus puntos suspensivos */

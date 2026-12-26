@@ -79,7 +79,7 @@
   var caja = function (x, y, w, h) { return g.DOMRect ? new g.DOMRect(x, y, w, h) : { x: x, y: y, width: w, height: h, left: x, top: y, right: x + w, bottom: y + h }; };
   var lista = function (l) { l.item = function (i) { return this[i] || null; }; Object.defineProperty(l, 'item', { enumerable: false }); return l; };
   function enteros(r) {                                                       // los nodos que caen enteros dentro (sin repetir los de dentro de ellos)
-    var a = r.startContainer, ao = r.startOffset, b = r.endContainer, bo = r.endOffset, n = esT(a) ? tras(a) : HI(a, ao) || tras(a.lastChild && ao ? a.lastChild : a), fin = esT(b) ? b : HI(b, bo) || tras(b), l = [];
+    var a = r.startContainer, ao = r.startOffset, b = r.endContainer, bo = r.endOffset, n = esT(a) ? tras(a) : HI(a, ao) || tras(a.lastChild && ao ? a.lastChild : a), fin = esT(b) ? b : HI(b, bo) || tras(b), l = []; if (a === b && esT(a)) return l;      // SOMA_1134: un trozo de un solo texto no tiene elementos dentro
     while (n && n !== fin) { if (n.contains(b) && n !== b || n === b) { n = n.firstChild || tras(n); continue; } l.push(n); n = tras(n); } return l;
   }
   function rects(r) {

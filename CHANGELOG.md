@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1134_DECIMALES -->
+### Renglones partidos por el mismo sitio que en Chrome (1134)
+
+- Los renglones se parten por el mismo sitio que en Chrome muchas más veces: las palabras y los anchos de las cajas se suman en 1/64 de punto, no en puntos enteros.
+- Texto justificado: cuentan los blancos de alrededor de negritas y enlaces, los fondos acompañan al texto y los renglones con un icono también se justifican.
+- `Range.getClientRects()` de un trozo de un solo texto ya no incluye lo que viene detrás en la página.
+
 <!-- SOMA_1133_CHINO -->
 ### Navegador: chino, japonés y coreano (1133)
 

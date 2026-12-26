@@ -77,8 +77,9 @@ static int grec_fn(void *ud, const struct sw_frag *q)
 {
     struct grec *R = (struct grec *)ud; const struct wfrag *f = q->f; struct gtx *g = glis_busca(R->l, f->node); if (!g || !q->it) return 0;
     glis_norma(g, q->it); uint32_t a = g->a > q->fo ? g->a - q->fo : 0, b = g->b > q->fo ? g->b - q->fo : 0; if (b > f->len) b = f->len;
-    if (a >= b || R->n >= R->max) return 0;
-    int x0 = frag_x(f, a), x1 = frag_x(f, b), *o = R->o + R->n * 4; o[0] = q->x + x0; o[1] = q->y - f->asc; o[2] = x1 - x0; o[3] = f->asc + f->dsc; R->n++;
+    const int izq = f->delante && q->fo && g->a < q->fo && g->b >= q->fo, der = f->cola && g->a <= q->fo + f->len && g->b > q->fo + f->len, es = izq || der ? (spacew64(f->st) + f->jsp + 32) >> 6 : 0;      /* SOMA_1134: el blanco de los extremos tambien cuenta */
+    if ((a >= b && !izq && !der) || R->n >= R->max) return 0;
+    int x0 = izq ? -es : a >= b ? f->w : frag_x(f, a), x1 = der ? f->w + es : a >= b ? 0 : frag_x(f, b), *o = R->o + R->n * 4; o[0] = q->x + x0; o[1] = q->y - f->asc; o[2] = x1 - x0; o[3] = f->asc + f->dsc; R->n++;
     return 0;
 }
 int wl_rects(struct wlay *L, struct wnode *sn, uint32_t so, struct wnode *en, uint32_t eo, int *out, int max)
