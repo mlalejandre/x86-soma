@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1202_PC_MAQUINA -->
+### SOMA PC: la máquina y su BIOS (1202)
+
+- **SOMA PC** ya arranca DOS en las pruebas: memoria, interrupciones, reloj, teclado, pantalla de texto, disquetes y discos duros, con una BIOS propia escrita de cero. FreeDOS funciona; la ventana llega en el siguiente parche.
+
 <!-- SOMA_1201_PC_CPU -->
 ### SOMA PC: el procesador (1201)
 

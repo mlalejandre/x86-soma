@@ -1,0 +1,92 @@
+/* SOMA_1202_PC_MAQUINA: el ordenador de SOMA PC (docs/SOMA_PC.md): memoria, controladores de interrupciones (8259), temporizador
+ * (8253), teclado (8042), reloj (CMOS), pantalla de texto, discos y una BIOS propia (pc_bios.c). Puro: la memoria la pone quien lo
+ * usa, los sectores se piden fuera (sectores) y el tiempo es el de la maquina, contado en instrucciones: a la misma entrada,
+ * siempre lo mismo. En x86_64 corre en un proceso de ring 3 (src/user/pcsvc.c); se prueba en tests/test_pc_maq_1202.c. */
+#ifndef SOMA_PC_MAQ_H
+#define SOMA_PC_MAQ_H
+#include <stdint.h>
+#include "pc_cpu.h"
+
+#define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
+#define PC_IMG_W 720
+#define PC_IMG_H 400
+#define PC_UNIDADES 4                         /* A:, B: (disquetes) y dos discos duros (80h, 81h) */
+#define PC_SEC_MAX 128u                       /* sectores de una vez */
+
+/* SOMA PC es una sola maquina con cuatro perfiles */
+enum { PCP_CLASSIC = 0, PCP_VGA, PCP_GOLD, PCP_TURBO, PCP_N };
+struct pc_perfil {
+    const char *clave, *nombre, *cpu;
+    int nivel;                                /* PCN_* */
+    uint32_t ram_kb, ipms;                    /* memoria; instrucciones por milisegundo */
+    int listo;                                /* 0: aun no esta (que fase lo trae, en docs/SOMA_PC.md) */
+};
+extern const struct pc_perfil PC_PERFILES[PCP_N];
+
+struct pc_disco {
+    uint32_t total;                           /* sectores de 512; 0 = no hay disco */
+    uint16_t cil, cab, sec;
+    uint8_t solo_lee, cambiado;               /* cambiado: el disquete es otro desde la ultima lectura */
+};
+struct pc_pic { uint8_t irr, imr, isr, base, icw, init, lee_isr, icw4, linea; };
+struct pc_pit { uint32_t carga; uint16_t pestillo; uint8_t modo, acceso, fase_l, fase_e, hay_p, bajo, puerta, en_marcha; uint64_t t0; };
+#define PC_KBQ 64u
+
+struct pc_maq {
+    struct pcc c;
+    const struct pc_perfil *perfil;
+    uint8_t *ram; uint32_t ram_n;
+    uint8_t rom[65536];                       /* F0000-FFFFF */
+    uint8_t vram[32768];                      /* B8000-BFFFF (texto); los modos graficos son de la fase 2 */
+    /* el tiempo */
+    uint64_t t;                               /* tics de PC_HZ desde el arranque, al empezar el tramo */
+    uint64_t t_resto;                         /* fraccion, en instrucciones * PC_HZ */
+    int32_t tramo;                            /* instrucciones del tramo en curso (0: ninguno) */
+    uint32_t ipms;
+    uint64_t alarma;                          /* despierta a la CPU de un HLT de la BIOS (0: no) */
+    int64_t hora0;                            /* la hora local al encender (segundos desde 1970) */
+    struct pc_pic pic[2];
+    struct pc_pit pit[3]; uint64_t irq0_t;    /* cuando toca la proxima IRQ 0 */
+    uint8_t p61, p92, cmos_i, cmos[128];
+    /* 8042 y teclado */
+    uint8_t kq[PC_KBQ]; uint32_t kq_i, kq_n;  /* lo que manda el teclado y aun no se ha leido */
+    uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t;
+    uint8_t puls[16];                         /* que teclas hay apretadas (por codigo, juego 1), para soltarlas de golpe */
+    /* pantalla */
+    uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac[768], modo;
+    /* discos */
+    struct pc_disco d[PC_UNIDADES]; uint8_t d_err;   /* AH de la ultima operacion */
+    uint8_t sec_buf[PC_SEC_MAX * 512u];
+    uint8_t arranque;                         /* 0: disquete y despues disco duro; 1: al reves */
+    uint8_t esperando;                        /* hay un sector pedido fuera */
+    uint8_t post;                             /* por donde va el arranque de la BIOS */
+    uint32_t vacias; uint64_t vacia_t;        /* INT 16h preguntando en balde: la maquina no hace nada */
+    uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */
+    /* lo de fuera */
+    void *ctx;
+    /* n sectores desde lba: 0 hecho; 1 aun no (se repetira la misma pregunta); -1 error */
+    int (*sectores)(void *ctx, int unidad, uint32_t lba, uint32_t n, uint8_t *buf, int escribe);
+};
+
+/* enciende: ram con al menos ram_kb del perfil. Pone a 0 todo menos los discos, ctx, sectores, arranque y hora0 */
+void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n);
+void pcm_reinicia(struct pc_maq *m);          /* el boton Reset */
+/* us microsegundos de la maquina. 0 bien; 1 espera un sector (llamar otra vez cuando este) */
+int  pcm_corre(struct pc_maq *m, uint32_t us);
+void pcm_tecla(struct pc_maq *m, uint8_t cod, int ext, int abajo);     /* codigo del juego 1; ext: lleva E0 delante */
+void pcm_suelta_todo(struct pc_maq *m);
+void pcm_disco(struct pc_maq *m, int unidad, uint32_t total, int solo_lee);   /* 0 sectores: lo saca */
+/* la geometria segun la tabla de particiones (sector 0 del disco duro), si dice otra */
+void pcm_geometria(struct pc_disco *d, const uint8_t *mbr);
+/* la pantalla en XRGB; el tamano en w y h. fase: 0-31, para el parpadeo */
+void pcm_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
+int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que pone, en CP437, 25 lineas (pruebas, copiar) */
+uint64_t pcm_ahora(const struct pc_maq *m);
+void pcm_irq(struct pc_maq *m, int n);
+/* pc_bios.c */
+void pcb_rom(struct pc_maq *m);               /* escribe la ROM */
+int  pcb_servicio(void *m, uint8_t n);
+void pcm_modo_texto(struct pc_maq *m, int modo);
+uint8_t pcm_bcd(int v);
+void pcm_fecha(const struct pc_maq *m, int *y, int *mo, int *d, int *h, int *mi, int *s, int *ds);
+#endif

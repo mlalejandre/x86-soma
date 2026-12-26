@@ -1,0 +1,540 @@
+/* SOMA_1202_PC_MAQUINA: la BIOS propia de SOMA PC. En la ROM (F000) solo hay entradas muy cortas; cada una ejecuta 0F 3F n, que la
+ * CPU entrega a pcb_servicio, aqui. Escrita de cero a partir de la interfaz documentada (IBM PC/AT Technical Reference y la lista de
+ * interrupciones de Ralf Brown); no lleva codigo de ninguna otra BIOS.
+ *
+ * Un servicio que tiene que esperar (una tecla, un sector) devuelve 1 o 2: la CPU se queda en la misma instruccion y la repite. */
+#include "pc_maq.h"
+
+#define AL c->r[PC_AX].b[0]
+#define AH c->r[PC_AX].b[1]
+#define AX c->r[PC_AX].w
+#define BL c->r[PC_BX].b[0]
+#define BH c->r[PC_BX].b[1]
+#define BX c->r[PC_BX].w
+#define CL c->r[PC_CX].b[0]
+#define CH c->r[PC_CX].b[1]
+#define CX c->r[PC_CX].w
+#define DL c->r[PC_DX].b[0]
+#define DH c->r[PC_DX].b[1]
+#define DX c->r[PC_DX].w
+#define SI c->r[PC_SI].w
+#define DI c->r[PC_DI].w
+#define BP c->r[PC_BP].w
+#define ES(o) (c->s[PC_ES].base + (uint16_t)(o))
+#define DS(o) (c->s[PC_DS].base + (uint16_t)(o))
+
+/* ---- la ROM: el servicio n entra por F000:(ENT + 16 n) */
+#define ENT 0xE000u
+enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3 };
+#define DISQ  0xFE00u         /* tabla de parametros de los disquetes (INT 1Eh) */
+#define CONF  0xFE20u         /* INT 15h, AH=C0h */
+#define HD(u) (0xFE40u + 16u * (uint32_t)(u))   /* INT 41h y 46h */
+static uint32_t pon(uint8_t *r, uint32_t o, const uint8_t *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) r[o + i] = s[i]; return o + n; }
+void pcb_rom(struct pc_maq *m)
+{
+    uint8_t *r = m->rom;
+    for (uint32_t i = 0; i < sizeof m->rom; i++) r[i] = 0xFF;
+    for (uint32_t n = 0; n < 0x80; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)n, 0xCF }; pon(r, ENT + 16 * n, s, sizeof s); }
+    /* IRQ 0: cuenta, INT 1Ch y fin de interrupcion */
+    { static const uint8_t s[] = { 0x0F, 0x3F, 0x08, 0xCD, 0x1C, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0x80, s, sizeof s); }
+    /* IRQ 1: la tecla; si el servicio deja el acarreo puesto, Ctrl+Inter: INT 1Bh */
+    { static const uint8_t s[] = { 0x0F, 0x3F, 0x09, 0x73, 0x02, 0xCD, 0x1B, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0x90, s, sizeof s); }
+    { static const uint8_t s[] = { 0xCF }; pon(r, ENT + 16 * S_IRET, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF20, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF30, s, sizeof s); }
+    { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
+    { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
+    { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
+    { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
+    r[0xFFFE] = m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE;
+    { static const char s[] = "SOMA PC BIOS (C) 2026 mlalejandre"; pon(r, 0xDF00, (const uint8_t *)s, sizeof s); }
+}
+
+/* ---- memoria de la BIOS (0040:0000) */
+static uint8_t b8(struct pcc *c, uint32_t o) { return pcc_l8(c, 0x400 + o); }
+static uint16_t b16(struct pcc *c, uint32_t o) { return pcc_l16(c, 0x400 + o); }
+static void p8(struct pcc *c, uint32_t o, uint32_t v) { pcc_e8(c, 0x400 + o, (uint8_t)v); }
+static void p16(struct pcc *c, uint32_t o, uint32_t v) { pcc_e16(c, 0x400 + o, (uint16_t)v); }
+/* las banderas con las que volvera el IRET */
+static void bandera(struct pcc *c, uint32_t b, int si)
+{
+    uint32_t a = c->s[PC_SS].base + (uint16_t)(c->r[PC_SP].w + 4); uint16_t f = pcc_l16(c, a);
+    pcc_e16(c, a, (uint16_t)(si ? f | b : f & ~b));
+}
+
+/* ---------------------------------------------------------------- INT 10h: la pantalla de texto */
+static uint32_t col_n(struct pcc *c) { uint32_t n = b16(c, 0x4A); return n ? n : 80; }
+static uint32_t celda(struct pcc *c, uint32_t pag, uint32_t f, uint32_t k) { return 0xB8000u + ((pag * b16(c, 0x4C) + (f * col_n(c) + k) * 2) & 0x7FFF); }
+static void cursor_pon(struct pc_maq *m, uint32_t pag, uint32_t f, uint32_t k)
+{
+    struct pcc *c = &m->c;
+    p8(c, 0x50 + pag * 2, k); p8(c, 0x51 + pag * 2, f);
+    if (pag == b8(c, 0x62)) { uint32_t p = pag * b16(c, 0x4C) / 2 + f * col_n(c) + k; m->crtc[14] = (uint8_t)(p >> 8); m->crtc[15] = (uint8_t)p; }
+}
+static void desplaza(struct pcc *c, uint32_t pag, int n, uint8_t at, int f0, int k0, int f1, int k1, int abajo)
+{
+    int col = (int)col_n(c);
+    if (k1 >= col) k1 = col - 1;
+    if (f1 > 24) f1 = 24;
+    if (f0 > f1 || k0 > k1) return;
+    int h = f1 - f0 + 1;
+    if (!n || n > h) n = h;
+    for (int i = 0; i < h; i++) {
+        int f = abajo ? f1 - i : f0 + i, o = abajo ? f - n : f + n;
+        for (int k = k0; k <= k1; k++) pcc_e16(c, celda(c, pag, (uint32_t)f, (uint32_t)k), i < h - n ? pcc_l16(c, celda(c, pag, (uint32_t)o, (uint32_t)k)) : (uint16_t)(at << 8 | ' '));
+    }
+}
+static void escribe_tty(struct pc_maq *m, uint32_t pag, uint8_t ch, int at)
+{
+    struct pcc *c = &m->c;
+    uint32_t k = b8(c, 0x50 + pag * 2), f = b8(c, 0x51 + pag * 2), col = col_n(c);
+    switch (ch) {
+    case 7: break;                                    /* el pitido, con el altavoz (fase 2) */
+    case 8: if (k) k--; break;
+    case 13: k = 0; break;
+    case 10: f++; break;
+    default: { uint32_t p = celda(c, pag, f, k); pcc_e8(c, p, ch); if (at >= 0) pcc_e8(c, p + 1, (uint8_t)at); if (++k >= col) { k = 0; f++; } break; }
+    }
+    if (f > 24) { f = 24; desplaza(c, pag, 1, pcc_l8(c, celda(c, pag, 24, k < col ? k : 0) + 1), 0, 0, 24, (int)col - 1, 0); }
+    cursor_pon(m, pag, f, k);
+}
+static void dice(struct pc_maq *m, const char *s, int at) { for (; *s; s++) { if (*s == '\n') escribe_tty(m, 0, 13, at); escribe_tty(m, 0, (uint8_t)*s, at); } }
+static void dice_n(struct pc_maq *m, uint32_t v, int at)
+{
+    char b[12]; int i = 11; b[i] = 0;
+    do b[--i] = (char)('0' + v % 10); while (v /= 10);
+    dice(m, b + i, at);
+}
+static void modo_pon(struct pc_maq *m, uint32_t modo)
+{
+    struct pcc *c = &m->c;
+    int limpia = !(modo & 0x80);
+    modo &= 0x7F;
+    if (modo > 3 && modo != 7) return;                /* los modos graficos, en la fase 2 */
+    if (modo == 7) modo = 3;
+    uint8_t *v = m->vram;
+    if (limpia) pcm_modo_texto(m, (int)modo);
+    else { m->modo = (uint8_t)modo; m->crtc[1] = modo < 2 ? 39 : 79; m->crtc[12] = m->crtc[13] = 0; }
+    (void)v;
+    p8(c, 0x49, modo); p16(c, 0x4A, modo < 2 ? 40 : 80); p16(c, 0x4C, modo < 2 ? 2048 : 4096); p16(c, 0x4E, 0);
+    for (uint32_t i = 0; i < 8; i++) p16(c, 0x50 + i * 2, 0);
+    p16(c, 0x60, 0x0D0E); p8(c, 0x62, 0); p16(c, 0x63, 0x3D4); p8(c, 0x65, 0x29); p8(c, 0x66, 0x30);
+    p8(c, 0x84, 24); p16(c, 0x85, 16); p8(c, 0x87, 0x60); p8(c, 0x88, 9); p8(c, 0x89, 0x51);
+}
+static void int10(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    uint32_t pag = BH & 7;
+    switch (AH) {
+    case 0x00: modo_pon(m, AL); break;
+    case 0x01: m->crtc[10] = CH & 0x3F; m->crtc[11] = CL & 0x1F; p16(c, 0x60, CX);
+        if ((CH & 31) < 8 && (CL & 31) < 8) {         /* pensado para letras de 8 lineas: aqui son de 16 */
+            uint32_t a = CH & 31, b = CL & 31;
+            m->crtc[10] = (uint8_t)((CH & 0x20) | (a >= 6 ? a + 7 : a * 2)); m->crtc[11] = (uint8_t)(b >= 6 ? b + 7 : b * 2 + 1);
+        }
+        break;
+    case 0x02: cursor_pon(m, pag, DH, DL); break;
+    case 0x03: DX = b16(c, 0x50 + pag * 2); CX = b16(c, 0x60); break;
+    case 0x04: AH = 0; break;                         /* lapiz optico: no hay */
+    case 0x05: { uint32_t p = AL & 7, o; p8(c, 0x62, p); o = p * b16(c, 0x4C); p16(c, 0x4E, o); m->crtc[12] = (uint8_t)(o >> 9); m->crtc[13] = (uint8_t)(o >> 1);
+        cursor_pon(m, p, b8(c, 0x51 + p * 2), b8(c, 0x50 + p * 2)); break; }
+    case 0x06: desplaza(c, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 0); break;
+    case 0x07: desplaza(c, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 1); break;
+    case 0x08: AX = pcc_l16(c, celda(c, pag, b8(c, 0x51 + pag * 2), b8(c, 0x50 + pag * 2))); break;
+    case 0x09: case 0x0A: {
+        uint32_t p = celda(c, pag, b8(c, 0x51 + pag * 2), b8(c, 0x50 + pag * 2));
+        for (uint32_t i = 0; i < CX && i < 0x4000; i++) { uint32_t a = 0xB8000u + ((p - 0xB8000u + i * 2) & 0x7FFF); pcc_e8(c, a, AL); if (AH == 9) pcc_e8(c, a + 1, BL); }
+        break; }
+    case 0x0E: escribe_tty(m, b8(c, 0x62), AL, -1); break;
+    case 0x0F: AH = (uint8_t)col_n(c); AL = b8(c, 0x49); BH = b8(c, 0x62); break;
+    case 0x10:                                        /* paleta */
+        if (AL == 0) { if (BL < 32) m->attr[BL] = BH; }
+        else if (AL == 1) m->attr[17] = BH;
+        else if (AL == 2) { for (uint32_t i = 0; i < 17; i++) m->attr[i == 16 ? 17 : i] = pcc_l8(c, ES(DX + i)); }
+        else if (AL == 3) m->attr[16] = (uint8_t)((m->attr[16] & ~8) | (BL & 1) << 3);
+        else if (AL == 7) { if (BL < 32) BH = m->attr[BL]; }
+        else if (AL == 0x10) { m->dac[(BX & 255) * 3] = DH & 63; m->dac[(BX & 255) * 3 + 1] = CH & 63; m->dac[(BX & 255) * 3 + 2] = CL & 63; }
+        else if (AL == 0x12) { for (uint32_t i = 0; i < CX * 3u && BX * 3u + i < 768; i++) m->dac[BX * 3u + i] = pcc_l8(c, ES(DX + i)) & 63; }
+        else if (AL == 0x15) { DH = m->dac[(BX & 255) * 3]; CH = m->dac[(BX & 255) * 3 + 1]; CL = m->dac[(BX & 255) * 3 + 2]; }
+        else if (AL == 0x17) { for (uint32_t i = 0; i < CX * 3u && BX * 3u + i < 768; i++) pcc_e8(c, ES(DX + i), m->dac[BX * 3u + i]); }
+        break;
+    case 0x11: if (AL == 0x30) { CX = 16; DL = 24; } break;               /* las letras son siempre de 16 */
+    case 0x12: if (BL == 0x10) { BH = 0; BL = 3; CX = 9; } else if (BL >= 0x30 && BL <= 0x36) AL = 0x12; break;
+    case 0x13: {                                      /* escribir una cadena */
+        uint32_t k0 = b8(c, 0x50 + pag * 2), f0 = b8(c, 0x51 + pag * 2), o = BP;
+        cursor_pon(m, pag, DH, DL);
+        for (uint32_t i = 0; i < CX; i++) { uint8_t ch = pcc_l8(c, ES(o++)); int at = BL; if (AL & 2) at = pcc_l8(c, ES(o++)); escribe_tty(m, pag, ch, at); }
+        if (!(AL & 1)) cursor_pon(m, pag, f0, k0);
+        break; }
+    case 0x1A: if (AL == 0) { AL = 0x1A; BX = 8; } else AL = 0x1A; break;  /* VGA en color */
+    default: break;
+    }
+}
+
+/* ---------------------------------------------------------------- INT 13h: discos */
+static int unidad(struct pc_maq *m, uint8_t dl)      /* indice, o -1 */
+{
+    int u = dl < 2 ? dl : dl == 0x80 ? 2 : dl == 0x81 ? 3 : -1;
+    if (dl == 0x81 && !m->d[2].total) return -1;
+    return u >= 0 && (u < 2 || m->d[u].total) ? u : -1;
+}
+static int fin13(struct pc_maq *m, int e)
+{
+    struct pcc *c = &m->c;
+    AH = (uint8_t)e; bandera(c, PF_C, e != 0); m->d_err = (uint8_t)e;
+    p8(c, DL & 0x80 ? 0x74 : 0x41, (uint32_t)e);
+    return 0;
+}
+/* lee o escribe n sectores entre el disco y dir (lineal). 0; 1 falta (pedido fuera); si no, el error de la BIOS en -e */
+static int pasa_sectores(struct pc_maq *m, int u, uint32_t lba, uint32_t n, uint32_t dir, int escribe)
+{
+    struct pcc *c = &m->c;
+    if (!m->sectores) return -0x80;
+    if (escribe && !m->esperando) for (uint32_t i = 0; i < n * 512u; i++) m->sec_buf[i] = pcc_l8(c, dir + i);
+    int r = m->sectores(m->ctx, u, lba, n, m->sec_buf, escribe);
+    if (r == 1) { m->esperando = 1; return 1; }
+    m->esperando = 0;
+    if (r) return escribe ? -0xCC : -0x20;
+    if (!escribe) for (uint32_t i = 0; i < n * 512u; i++) pcc_e8(c, dir + i, m->sec_buf[i]);
+    return 0;
+}
+static int int13(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    int u = unidad(m, DL);
+    struct pc_disco *d = u >= 0 ? &m->d[u] : 0;
+    uint8_t f = AH;
+    if (f == 0) return fin13(m, u < 0 && DL >= 0x80 ? 1 : 0);
+    if (f == 1) { uint8_t e = m->d_err; AH = e; bandera(c, PF_C, e != 0); return 0; }
+    if (!d) return fin13(m, 1);
+    switch (f) {
+    case 0x02: case 0x03: case 0x04: case 0x05: {
+        uint32_t n = f == 5 ? d->sec : AL, cil = CH | (uint32_t)(CL & 0xC0) << 2, s = CL & 63, h = DH;
+        if (u < 2) { cil = CH; s = CL; }
+        if (!d->total) { AL = 0; return fin13(m, 0x80); }                  /* sin disquete: no contesta */
+        if (d->cambiado) { d->cambiado = 0; AL = 0; return fin13(m, 6); }
+        if (f == 5) s = 1;
+        if (!n || n > PC_SEC_MAX) return fin13(m, 1);
+        if (!s || s > d->sec || h >= d->cab || cil >= d->cil) { AL = 0; return fin13(m, 4); }
+        uint32_t lba = (cil * d->cab + h) * d->sec + s - 1;
+        if (lba >= d->total || n > d->total - lba) { AL = 0; return fin13(m, 4); }
+        if (f == 4) return fin13(m, 0);
+        if (f != 2 && d->solo_lee) { AL = 0; return fin13(m, 3); }
+        if (f == 5) {                                 /* dar formato a una pista: la deja a F6 */
+            if (!m->esperando) for (uint32_t i = 0; i < n * 512u; i++) m->sec_buf[i] = 0xF6;
+            int r = m->sectores ? m->sectores(m->ctx, u, lba, n, m->sec_buf, 1) : -1;
+            if (r == 1) { m->esperando = 1; return 2; }
+            m->esperando = 0;
+            return fin13(m, r ? 0xCC : 0);
+        }
+        int r = pasa_sectores(m, u, lba, n, ES(BX), f == 3);
+        if (r == 1) return 2;
+        if (r) AL = 0;
+        return fin13(m, -r); }
+    case 0x08: {
+        uint32_t cc = d->cil; const struct pc_disco *q = d; struct pc_disco t = { 2880, 80, 2, 18, 0, 0 };
+        if (u < 2 && !d->total) { q = &t; cc = 80; }  /* la unidad, aunque este vacia, es de 1,44 */
+        cc = u < 2 ? cc - 1 : cc >= 2 ? cc - 2 : 0;
+        CH = (uint8_t)cc; CL = (uint8_t)(q->sec | (cc >> 2 & 0xC0)); DH = (uint8_t)(q->cab - 1);
+        if (u < 2) { DL = 2; BX = q->sec > 18 ? 6 : q->sec == 18 ? 4 : q->sec == 15 ? 2 : q->cil == 80 ? 3 : 1; c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; DI = DISQ; }
+        else DL = (uint8_t)(1 + (m->d[3].total != 0));
+        AL = 0; { uint8_t dl = DL; DL = (uint8_t)(u < 2 ? 0 : 0x80); fin13(m, 0); DL = dl; }
+        return 0; }
+    case 0x15: fin13(m, 0);
+        if (u < 2) AH = 2;                            /* disquete que avisa de que lo han cambiado */
+        else { uint32_t n = (uint32_t)d->cil * d->cab * d->sec; AH = 3; CX = (uint16_t)(n >> 16); DX = (uint16_t)n; }
+        return 0;
+    case 0x16: if (u >= 2) return fin13(m, 1);
+        if (!d->total) return fin13(m, 0x80);
+        if (d->cambiado) { d->cambiado = 0; return fin13(m, 6); }
+        return fin13(m, 0);
+    case 0x17: return fin13(m, 0);
+    case 0x18: { if (!d->total) return fin13(m, 0x80); c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; DI = DISQ;
+        return fin13(m, (CL & 63) == d->sec && CH == d->cil - 1 ? 0 : 0x0C); }
+    case 0x09: case 0x0C: case 0x0D: case 0x10: case 0x11: case 0x14: return fin13(m, u < 2 ? 1 : 0);
+    case 0x41: if (u < 2 || BX != 0x55AA) return fin13(m, 1); fin13(m, 0); AH = 1; BX = 0xAA55; CX = 1; return 0;
+    case 0x42: case 0x43: case 0x44: {
+        if (u < 2) return fin13(m, 1);
+        uint32_t n = pcc_l16(c, DS(SI + 2)), dir = ((uint32_t)pcc_l16(c, DS(SI + 6)) << 4) + pcc_l16(c, DS(SI + 4)), lba = pcc_l16(c, DS(SI + 8)) | (uint32_t)pcc_l16(c, DS(SI + 10)) << 16;
+        if (!n || n > PC_SEC_MAX || lba >= d->total || n > d->total - lba) return fin13(m, 1);
+        if (f == 0x44) return fin13(m, 0);
+        if (f == 0x43 && d->solo_lee) return fin13(m, 3);
+        int r = pasa_sectores(m, u, lba, n, dir, f == 0x43);
+        return r == 1 ? 2 : fin13(m, -r); }
+    case 0x48: {
+        if (u < 2 || pcc_l16(c, DS(SI)) < 26) return fin13(m, 1);
+        uint32_t v[6] = { d->cil, d->cab, d->sec, d->total, 0, 512 };
+        pcc_e16(c, DS(SI), 26); pcc_e16(c, DS(SI + 2), 2);
+        for (uint32_t i = 0; i < 5; i++) { pcc_e16(c, DS(SI + 4 + i * 4), (uint16_t)v[i]); pcc_e16(c, DS(SI + 6 + i * 4), (uint16_t)(v[i] >> 16)); }
+        pcc_e16(c, DS(SI + 24), 512);
+        return fin13(m, 0); }
+    default: return fin13(m, 1);
+    }
+}
+
+/* ---------------------------------------------------------------- INT 9 e INT 16h: el teclado (distribucion de EE. UU.; las demas, con KEYB) */
+static const uint8_t T_BAJA[0x54] = { 0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 8, 9, 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', 13, 0,
+    'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`', 0, '\\', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/', 0, '*', 0, ' ' };
+static const uint8_t T_ALTA[0x54] = { 0, 27, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', 8, 0, 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', 13, 0,
+    'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~', 0, '|', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '<', '>', '?', 0, '*', 0, ' ' };
+static const char T_NUM[] = "789-456+1230.";         /* 47h-53h con Bloq Num */
+/* Ctrl con las teclas del cursor y las de alrededor (47h-53h) */
+static const uint8_t T_CTRL[13] = { 0x77, 0x8D, 0x84, 0x8E, 0x73, 0x8F, 0x74, 0x90, 0x75, 0x91, 0x76, 0x92, 0x93 };
+static void cola_mete(struct pcc *c, uint16_t v)
+{
+    uint32_t t = b16(c, 0x1C), n = t + 2;
+    if (n >= b16(c, 0x82)) n = b16(c, 0x80);
+    if (n == b16(c, 0x1A)) return;                    /* llena */
+    p16(c, t, v); p16(c, 0x1C, n);
+}
+/* 1: Ctrl+Inter */
+static int tecla(struct pc_maq *m, uint8_t s)
+{
+    struct pcc *c = &m->c;
+    uint32_t f = b8(c, 0x17), g = b8(c, 0x18), e = b8(c, 0x96) & 2, x = b8(c, 0x96);
+    if (s == 0xE0) { p8(c, 0x96, x | 2); return 0; }
+    if (s == 0xE1) return 0;
+    p8(c, 0x96, x & ~2u);
+    int sube = s & 0x80; uint32_t k = s & 0x7F, bit = 0;
+    if (e && (k == 0x2A || k == 0x36)) return 0;      /* mayusculas falsas de las teclas grises */
+    if (k == 0x36) bit = 1; else if (k == 0x2A) bit = 2; else if (k == 0x1D) bit = 4; else if (k == 0x38) bit = 8;
+    if (bit) {
+        p8(c, 0x17, sube ? f & ~bit : f | bit);
+        if (!e && bit >= 4) p8(c, 0x18, sube ? g & ~(bit >> 2) : g | bit >> 2);
+        if (e && bit >= 4) p8(c, 0x96, (x & ~2u & (sube ? ~(bit) : 0xFFu)) | (sube ? 0 : bit));
+        if (sube && bit == 8 && b8(c, 0x19)) { cola_mete(c, b8(c, 0x19)); p8(c, 0x19, 0); }     /* Alt + codigo */
+        return 0;
+    }
+    uint32_t fijo = k == 0x3A ? 0x40 : k == 0x45 ? 0x20 : k == 0x46 ? 0x10 : 0;
+    if (fijo && !(f & 4)) {
+        if (sube) p8(c, 0x18, g & ~fijo); else if (!(g & fijo)) { p8(c, 0x18, g | fijo); p8(c, 0x17, f ^ fijo); }
+        return 0;
+    }
+    if (sube || k >= 0x59) return 0;
+    if (k == 0x46 && (f & 4)) { p8(c, 0x71, 0x80); p16(c, 0x1A, b16(c, 0x80)); p16(c, 0x1C, b16(c, 0x80)); cola_mete(c, 0); return 1; }
+    if ((f & 12) == 12 && k == 0x53) { p16(c, 0x72, 0x1234); c->muerto = 1; return 0; }          /* Ctrl+Alt+Supr */
+    uint32_t may = (f & 3) != 0, v;
+    if (k >= 0x3B && k <= 0x44) v = (f & 8 ? k + 0x2D : f & 4 ? k + 0x23 : may ? k + 0x19 : k) << 8;                  /* F1-F10 */
+    else if (k == 0x57 || k == 0x58) v = (k - 0x57 + (f & 8 ? 0x8B : f & 4 ? 0x89 : may ? 0x87 : 0x85)) << 8;           /* F11 y F12 */
+    else if (k >= 0x47 && k <= 0x53) {
+        uint32_t i = k - 0x47; int num = T_NUM[i] >= '0' && T_NUM[i] <= '9';
+        if (f & 8) { if (num && !e) { p8(c, 0x19, b8(c, 0x19) * 10u + (uint32_t)(T_NUM[i] - '0')); return 0; } v = e ? (k + 0x50) << 8 : k << 8; }
+        else if (k == 0x4A || k == 0x4E) v = k << 8 | (uint8_t)T_NUM[i];
+        else if (f & 4) v = (uint32_t)T_CTRL[i] << 8 | (e ? 0xE0 : 0);
+        else if (e) v = k << 8 | 0xE0;
+        else if (((f & 0x20) != 0) != (may != 0)) v = k << 8 | (uint8_t)T_NUM[i];
+        else v = k == 0x4C ? 0x4C00 : k << 8;
+    } else if (k == 0x56) v = k << 8 | (may ? '>' : '<');
+    else if (k < 0x3A) {
+        uint8_t a = T_BAJA[k], b = T_ALTA[k];
+        if (e && k == 0x35) { v = f & 8 ? 0xA400 : f & 4 ? 0x9500 : 0xE02F; cola_mete(c, (uint16_t)v); return 0; }
+        if (e && k == 0x1C) { v = f & 8 ? 0xA600 : f & 4 ? 0xE00A : 0xE00D; cola_mete(c, (uint16_t)v); return 0; }
+        if (f & 8) { v = k >= 2 && k <= 13 ? (k + 0x76) << 8 : k == 0x39 ? 0x3920 : k << 8; }
+        else if (f & 4) {
+            if (a >= 'a' && a <= 'z') v = k << 8 | (a & 31u);
+            else switch (k) { case 0x03: v = 0x0300; break; case 0x07: v = 0x071E; break; case 0x0C: v = 0x0C1F; break; case 0x0E: v = 0x0E7F; break; case 0x1A: v = 0x1A1B; break;
+                case 0x1B: v = 0x1B1D; break; case 0x1C: v = 0x1C0A; break; case 0x2B: v = 0x2B1C; break; case 0x39: v = 0x3920; break; case 0x01: v = 0x011B; break; case 0x0F: v = 0x9400; break;
+                case 0x37: v = 0x9600; break; default: return 0; }
+        } else {
+            uint32_t alta = may; if (a >= 'a' && a <= 'z' && (f & 0x40)) alta = !alta;
+            v = k << 8 | (alta ? b : a);
+        }
+    } else return 0;
+    cola_mete(c, (uint16_t)v);
+    return 0;
+}
+static uint16_t tecla_vieja(uint16_t v)              /* INT 16h, 00h y 01h: sin lo que anadio el teclado de 101 teclas */
+{
+    if ((v & 0xFF) == 0xE0 && v >> 8) return v & 0xFF00;
+    if (v >> 8 == 0xE0) return (uint16_t)((v & 0xFF) == '/' ? 0x352F : 0x1C00 | (v & 0xFF));
+    return v;
+}
+static int int16(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    uint32_t h = b16(c, 0x1A), t = b16(c, 0x1C);
+    switch (AH) {
+    case 0x00: case 0x10:
+        if (h == t) return 1;                         /* hasta que llegue una tecla, la CPU descansa */
+        { uint16_t v = b16(c, h); h += 2; if (h >= b16(c, 0x82)) h = b16(c, 0x80); p16(c, 0x1A, h); AX = AH ? v : tecla_vieja(v); }
+        m->vacias = 0;
+        return 0;
+    case 0x01: case 0x11:
+        bandera(c, PF_Z, h == t);
+        if (h != t) { uint16_t v = b16(c, h); AX = AH == 0x11 ? v : tecla_vieja(v); m->vacias = 0; return 0; }
+        /* quien pregunta sin parar por una tecla no hace nada mas: a la decima pregunta seguida, a descansar hasta la proxima
+         * interrupcion (la tecla o el reloj). El tiempo de la maquina corre igual; la CPU del anfitrion, no */
+        { uint64_t a = pcm_ahora(m); if (a - m->vacia_t < PC_HZ / 1000) { if (++m->vacias > 10) { m->vacias = 0; c->fl |= PF_I; c->parado = 1; } } else m->vacias = 0; m->vacia_t = a; }
+        return 0;
+    case 0x02: AL = b8(c, 0x17); return 0;
+    case 0x12: AL = b8(c, 0x17); AH = (uint8_t)((b8(c, 0x18) & 0x73) | (b8(c, 0x96) & 0x0C)); return 0;
+    case 0x05: cola_mete(c, CX); AL = 0; return 0;
+    case 0x03: return 0;
+    default: return 0;
+    }
+}
+
+/* ---------------------------------------------------------------- INT 15h y 1Ah */
+static int int15(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    int at = m->perfil->nivel >= PCN_286;
+    uint32_t ext = m->ram_n > 0x100000 ? (m->ram_n - 0x100000) / 1024 : 0;
+    switch (AH) {
+    case 0x88: if (!at) break; AX = (uint16_t)(ext > 0xFC00 ? 0xFC00 : ext); bandera(c, PF_C, 0); return 0;
+    case 0xC0: c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; BX = CONF; AH = 0; bandera(c, PF_C, 0); return 0;
+    case 0x4F: bandera(c, PF_C, 1); return 0;         /* la tecla, tal cual */
+    case 0x86: {                                      /* esperar CX:DX microsegundos */
+        if (!at) break;
+        uint64_t a = pcm_ahora(m);
+if (!(m->post & 0x80)) { m->post |= 0x80; m->alarma = a + ((uint64_t)CX << 16 | DX) * PC_HZ / 1000000u + 1; return 1; }
+        if (m->alarma) return 1;
+        m->post &= 0x7F; bandera(c, PF_C, 0); return 0; }
+    case 0x24: if (!at) break;
+        if (AL < 2) { m->c.sal(m, 0x92, AL ? 2 : 0, 1); AH = 0; } else if (AL == 2) { AL = (c->a20 & 0x100000) != 0; AH = 0; } else if (AL == 3) { BX = 3; AH = 0; } else break;
+        bandera(c, PF_C, 0); return 0;
+    case 0x87: {                                      /* mover memoria por encima de 1 MB */
+        if (!at) break;
+        uint32_t t = ES(SI), s = pcc_l16(c, t + 0x12) | (uint32_t)pcc_l8(c, t + 0x14) << 16 | (uint32_t)pcc_l8(c, t + 0x17) << 24;
+        uint32_t d = pcc_l16(c, t + 0x1A) | (uint32_t)pcc_l8(c, t + 0x1C) << 16 | (uint32_t)pcc_l8(c, t + 0x1F) << 24, v = c->a20;
+        c->a20 = 0xFFFFFFFF; pcc_tlb_vacia(c);
+        for (uint32_t i = 0; i < CX * 2u && i < 65536; i++) pcc_e8(c, d + i, pcc_l8(c, s + i));
+        c->a20 = v; pcc_tlb_vacia(c);
+        AH = 0; bandera(c, PF_C, 0); bandera(c, PF_Z, 1); return 0; }
+    case 0xE8: if (at && AL == 1) { uint32_t a = ext > 15 * 1024 ? 15 * 1024 : ext, b = ext > 15 * 1024 ? (ext - 15 * 1024) / 64 : 0; AX = CX = (uint16_t)a; BX = DX = (uint16_t)b; bandera(c, PF_C, 0); return 0; } break;
+    default: break;
+    }
+    AH = 0x86; bandera(c, PF_C, 1);
+    return 0;
+}
+static void int1a(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    int y, mo, d, h, mi, s, ds;
+    switch (AH) {
+    case 0: DX = b16(c, 0x6C); CX = b16(c, 0x6E); AL = b8(c, 0x70); p8(c, 0x70, 0); break;
+    case 1: p16(c, 0x6C, DX); p16(c, 0x6E, CX); p8(c, 0x70, 0); break;
+    case 2: pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); CH = pcm_bcd(h); CL = pcm_bcd(mi); DH = pcm_bcd(s); DL = 0; bandera(c, PF_C, 0); break;
+    case 4: pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); CH = pcm_bcd(y / 100); CL = pcm_bcd(y % 100); DH = pcm_bcd(mo); DL = pcm_bcd(d); bandera(c, PF_C, 0); break;
+    case 3: case 5: bandera(c, PF_C, 0); break;       /* la hora la lleva SOMA: DOS la cambia para el, no aqui */
+    default: bandera(c, PF_C, 1); break;
+    }
+}
+
+/* ---------------------------------------------------------------- el arranque */
+static void vectores(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    static const uint8_t CON[] = { 0x08, 0x09, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A };
+    for (uint32_t i = 0; i < 0x78; i++) { pcc_e16(c, i * 4, i < 0x60 || i >= 0x70 ? ENT + 16 * S_IRET : 0); pcc_e16(c, i * 4 + 2, i < 0x60 || i >= 0x70 ? 0xF000 : 0); }
+    for (uint32_t i = 0; i < sizeof CON; i++) pcc_e16(c, CON[i] * 4u, (uint16_t)(ENT + 16u * CON[i]));
+    for (uint32_t i = 0x0A; i <= 0x0F; i++) pcc_e16(c, i * 4, ENT + 0xF20);
+    for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
+    pcc_e16(c, 0x1E * 4, DISQ);
+    for (int u = 0; u < 2; u++) {
+        const struct pc_disco *d = &m->d[2 + u]; uint8_t *r = m->rom + HD(u);
+        for (int i = 0; i < 16; i++) r[i] = 0;
+        r[0] = (uint8_t)d->cil; r[1] = (uint8_t)(d->cil >> 8); r[2] = (uint8_t)d->cab; r[5] = r[6] = 0xFF; r[8] = d->cab > 8 ? 8 : 0; r[14] = (uint8_t)d->sec;
+        pcc_e16(c, (u ? 0x46u : 0x41u) * 4, (uint16_t)(d->total ? HD(u) : ENT + 16 * S_IRET));
+    }
+}
+static int post(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    int at = m->perfil->nivel >= PCN_286;
+    if (!(m->post & 0x7F)) {
+        int caliente = b16(c, 0x72) == 0x1234;
+        for (uint32_t i = 0; i < 256; i++) p8(c, i, 0);
+        vectores(m);
+        uint32_t discos = (m->d[2].total != 0) + (uint32_t)(m->d[3].total != 0);
+        p16(c, 0x10, 0x0061); p16(c, 0x13, 640); p8(c, 0x75, discos);      /* dos disquetes, texto de 80 columnas, 640 KB */
+        p16(c, 0x1A, 0x1E); p16(c, 0x1C, 0x1E); p16(c, 0x80, 0x1E); p16(c, 0x82, 0x3E); p8(c, 0x96, at ? 0x10 : 0);
+        m->cmos[0x10] = 0x44; m->cmos[0x14] = 0x61; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
+        { uint32_t e = m->ram_n > 0x100000 ? (m->ram_n - 0x100000) / 1024 : 0; if (e > 0xFFFF) e = 0xFFFF; m->cmos[0x17] = m->cmos[0x30] = (uint8_t)e; m->cmos[0x18] = m->cmos[0x31] = (uint8_t)(e >> 8); }
+        static const uint8_t P[][2] = { { 0x20, 0x11 }, { 0x21, 0x08 }, { 0x21, 0x04 }, { 0x21, 0x01 }, { 0xA0, 0x11 }, { 0xA1, 0x70 }, { 0xA1, 0x02 }, { 0xA1, 0x01 },
+            { 0x21, 0xB8 }, { 0xA1, 0xBF }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0x43, 0x54 }, { 0x41, 18 }, { 0x43, 0xB6 } };
+        for (uint32_t i = 0; i < sizeof P / sizeof P[0]; i++) c->sal(m, P[i][0], P[i][1], 1);
+        c->pide_salir = 0;
+        { int y, mo, d, h, mi, s, ds; pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); uint32_t t = (uint32_t)(((uint64_t)(h * 3600 + mi * 60 + s) * PC_HZ) >> 16); p16(c, 0x6C, t); p16(c, 0x6E, t >> 16); }
+        modo_pon(m, 3);
+        if (caliente) { m->post = 0x40; return 0; }
+        dice(m, "SOMA PC BIOS 1.0\n", 0x0F); dice(m, "(C) 2026 mlalejandre. Licencia MIT.\n\n", 7);
+        dice(m, m->perfil->nombre, 0x0F); dice(m, ", ", 7); dice(m, m->perfil->cpu, 7); dice(m, "\n\n", 7);
+        m->post = 1;
+    }
+    if (m->post < 11) {                               /* contar la memoria, como entonces: diez pasos de unos 40 ms */
+        uint32_t k = m->ram_n / 1024 * (uint32_t)(m->post) / 10;
+        cursor_pon(m, 0, 5, 0); dice(m, "Memoria: ", 7); dice_n(m, k, 0x0F); dice(m, " KB", 7);
+        m->post++; m->alarma = pcm_ahora(m) + PC_HZ / 25;
+        return 1;
+    }
+    dice(m, " correcta\n", 7);
+    for (int u = 0; u < 4; u++) {
+        const struct pc_disco *d = &m->d[u];
+        if (u >= 2 && !d->total) continue;
+        dice(m, u == 0 ? "Unidad A: " : u == 1 ? "Unidad B: " : u == 2 ? "Disco duro 1: " : "Disco duro 2: ", 7);
+        if (!d->total) dice(m, "vac\xA1" "a", 7);
+        else { dice_n(m, u < 2 ? d->total / 2 : d->total / 2048, 0x0F); dice(m, u < 2 ? " KB" : " MB", 0x0F); }
+        dice(m, "\n", 7);
+    }
+    dice(m, "\n", 7);
+    m->post = 0x40;
+    return 0;
+}
+/* INT 19h: el primer disco del que se pueda arrancar */
+static int arranca(struct pc_maq *m)
+{
+    struct pcc *c = &m->c;
+    static const uint8_t ORDEN[2][4] = { { 0, 2, 1, 3 }, { 2, 0, 1, 3 } };
+    uint32_t i = m->post & 0x3F;
+    if (i >= 4) {                                     /* no hay ninguno: a la tecla, otra vez */
+        if (b16(c, 0x1A) == b16(c, 0x1C)) return 1;
+        p16(c, 0x1A, b16(c, 0x1C)); dice(m, "\n", 7); i = 0; m->post = 0x40;
+    }
+    for (; i < 4; i++, m->post = (uint8_t)(0x40 | i)) {
+        int u = ORDEN[m->arranque & 1][i];
+        if (!m->d[u].total) continue;
+        int r = pasa_sectores(m, u, 0, 1, 0x7C00, 0);
+        if (r == 1) return 2;
+        if (r) continue;
+        const uint8_t *s = m->sec_buf;
+        if (s[510] != 0x55 || s[511] != 0xAA) { if (u >= 2 || (s[0] != 0xEB && s[0] != 0xE9)) continue; }   /* los disquetes de DOS 1.x no llevan la firma */
+        m->d[u].cambiado = 0;
+        c->r[PC_DX].d = (uint32_t)(u < 2 ? u : 0x80 + u - 2);
+        c->r[PC_AX].d = 0; c->r[PC_SP].d = 0x7C00;
+        for (int k = 0; k < 6; k++) if (k != PC_CS) { c->s[k].sel = 0; c->s[k].base = 0; }
+        c->fl |= PF_I;
+        pcc_salta_a(c, 0, 0x7C00);
+        m->post = 0x40;
+        return 0;
+    }
+    dice(m, "No hay ning\xA3n disco de arranque.\nInserta un disquete de sistema en A: y pulsa una tecla.\n", 0x0F);
+    c->fl |= PF_I;
+    return 1;
+}
+
+int pcb_servicio(void *x, uint8_t n)
+{
+    struct pc_maq *m = (struct pc_maq *)x; struct pcc *c = &m->c;
+    switch (n) {
+    case 0x08: {
+        uint32_t t = b16(c, 0x6C) | (uint32_t)b16(c, 0x6E) << 16;
+        if (++t >= 0x1800B0) { t = 0; p8(c, 0x70, 1); }
+        p16(c, 0x6C, t); p16(c, 0x6E, t >> 16);
+        return 0; }
+    case 0x09: { uint8_t s = (uint8_t)c->ent(m, 0x60, 1); if (m->perfil->nivel < PCN_286) { uint32_t v = m->p61; c->sal(m, 0x61, v | 0x80, 1); c->sal(m, 0x61, v & 0x7F, 1); }
+        uint32_t f = pcc_flags(c) & ~1u; if (tecla(m, s)) f |= 1; pcc_flags_pon(c, f); return 0; }
+    case 0x10: int10(m); return 0;
+    case 0x11: AX = b16(c, 0x10); return 0;
+    case 0x12: AX = b16(c, 0x13); return 0;
+    case 0x13: return int13(m);
+    case 0x14: AH = 0x80; return 0;                   /* sin puerto serie */
+    case 0x15: return int15(m);
+    case 0x16: return int16(m);
+    case 0x17: AH = 0x01; return 0;                   /* sin impresora: tiempo agotado */
+    case 0x18: case 0x19: return arranca(m);
+    case 0x1A: int1a(m); return 0;
+    case S_POST: return post(m);
+    default: return 0;
+    }
+}
