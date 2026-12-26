@@ -279,13 +279,19 @@ WEBSVC_INC = -Isrc/apps -Isrc/net -Isrc/arch/x86_64 -Isrc/drivers -Isrc/ui -Isrc
 # SOMA_348_FUENTES_WEB: decodificador Brotli de Google (licencia MIT, third_party/brotli/LICENSE) para WOFF2, solo en el navegador de ring 3
 BROTLI_SRCS = $(wildcard third_party/brotli/common/*.c) $(wildcard third_party/brotli/dec/*.c)
 BROTLI_INC = -Ithird_party/brotli/soma -Ithird_party/brotli/include
-$(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
+# SOMA_1136_WEBGL: WebGL dentro del navegador aislado (src/user/gl). Cuenta con SSE2, y con AVX2 si la CPU lo tiene (vm8.c, que se elige al
+# arrancar). -DSOMA_GL solo va en websvc: jsrun usa el mismo motor de JavaScript y no lleva dibujo.
+GL_SRCS = $(filter-out src/user/gl/vm8.c,$(wildcard src/user/gl/*.c))
+GL_CC = $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC)
+$(BUILD)/user/websvc.elf: $(GL_SRCS) src/user/gl/vm8.c $(wildcard src/user/gl/*.h) $(wildcard src/user/gl/*.inc) $(WEBSVC_SRCS) src/apps/web_f64.c src/user/web_aes.c $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
-	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c,$(WEBSVC_SRCS))
-	+@$(LOTE) $(BUILD)/user/websvc jshw - base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 $(WEBSVC_INC) ::: src/apps/web_js_run.c   # SOMA_1038: las cuentas del interprete, en el sitio
+	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: $(filter-out src/apps/web_js_run.c,$(WEBSVC_SRCS))
+	+@$(LOTE) $(BUILD)/user/websvc jshw - base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DSOMA_GL=1 $(WEBSVC_INC) ::: src/apps/web_js_run.c   # SOMA_1038: las cuentas del interprete, en el sitio
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc f64hw hw_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -DSOMA_F64_HW=1 $(EXTRA_CFLAGS) -w -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: src/apps/web_f64.c   # SOMA_845_F64_HW: los numeros de JS por SSE2
 	+@$(LOTE) $(BUILD)/user/websvc aeshw aes_ base $(CC) $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 $(EXTRA_CFLAGS) -w ::: src/user/web_aes.c   # SOMA_1002_CIFRADO: AES-NI
+	+@$(LOTE) $(BUILD)/user/websvc gl gl_ base $(GL_CC) ::: $(GL_SRCS)
+	+@$(LOTE) $(BUILD)/user/websvc gl8 gl_ base $(GL_CC) -mavx2 ::: src/user/gl/vm8.c
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/websvc/*.o -o $@
 OBJS_ARCH += $(BUILD)/web_r3.o
 # SOMA_311_CORREO_AISLADO: mimesvc, el lector de correo aislado (el mismo correo_core.c que el nucleo usa para IMAP y SMTP)

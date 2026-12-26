@@ -15,14 +15,14 @@ if echo "#include <openssl/ssl.h>" | $CC -E - >/dev/null 2>&1; then F="$F -DBANC
 INC="-Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Isrc/user -Ithird_party/brotli/include"
 {
   echo "D := $D"; echo "CC := $CC"
-  echo "FL := $F -std=gnu11 -w -MMD -MP -fno-strict-aliasing -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DWEB_HOST_TEST=1 -DBANCO_BROTLI -DSOMA_F64_HW=1 $P -DSOMA_WEB_ASYNC_IMAGES=0 $INC"
+  echo "FL := $F -std=gnu11 -w -MMD -MP -fno-strict-aliasing -DSOMA_WEBSVC=1 -DSOMA_HILOS=1 -DWEB_HOST_TEST=1 -DBANCO_BROTLI -DSOMA_F64_HW=1 $P -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_GL=1 $INC"
   printf 'O :='; for f in src/apps/web_page.c src/apps/nav_agente.c src/apps/web_html.c src/apps/web_css.c src/apps/web_layout.c src/apps/web_js_*.c src/apps/web_regex.c src/apps/web_font.c src/apps/web_net.c src/apps/web_inflate.c \
-    src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c src/core/crypto.c src/apps/bmp_dec.c src/ui/soma_fonts.c src/apps/web_wfont.c src/apps/web_hcache.c src/apps/web_f64.c src/user/web_dl.c src/user/web_letras.c src/drivers/fb.c src/ui/gui_font.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
+    src/apps/web_img.c src/apps/web_jpeg.c src/core/jpeg.c src/core/crypto.c src/apps/bmp_dec.c src/ui/soma_fonts.c src/apps/web_wfont.c src/apps/web_hcache.c src/apps/web_f64.c src/user/web_dl.c src/user/web_letras.c src/drivers/fb.c src/ui/gui_font.c src/user/gl/*.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
 printf ' %s' "$D/$(echo $f | tr / _ | sed 's/\.c$/.o/')"; done; echo
   echo '$D/motor: $O'; printf '\t$(CC) $(FL) $^ %s -lpthread -lm -o $@\n' "$L"
-  for f in src/apps/*.c src/core/crypto.c src/user/web_dl.c src/user/web_letras.c src/core/jpeg.c src/ui/soma_fonts.c src/ui/gui_font.c src/drivers/fb.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
-    X=; case $f in third_party*) X="-Ithird_party/brotli/include";; esac
-    [ -n "$ENTEROS" ] && case $f in *web_js_*|*web_f64*|*motor.c) ;; *) X="$X -mgeneral-regs-only";; esac
+  for f in src/apps/*.c src/core/crypto.c src/user/web_dl.c src/user/web_letras.c src/core/jpeg.c src/ui/soma_fonts.c src/ui/gui_font.c src/drivers/fb.c src/user/gl/*.c tools/banco_web/motor.c third_party/brotli/common/*.c third_party/brotli/dec/*.c; do
+    X=; case $f in third_party*) X="-Ithird_party/brotli/include";; */gl/vm8.c) X=-mavx2;; esac
+    [ -n "$ENTEROS" ] && case $f in *web_js_*|*web_f64*|*/gl/*|*motor.c) ;; *) X="$X -mgeneral-regs-only";; esac
     echo "\$D/$(echo $f | tr / _ | sed 's/\.c$/.o/'): $f"; printf '\t$(CC) $(FL) %s -c $< -o $@\n' "$X"; done
   echo '-include $(O:.o=.d)'
 } > $D/mk

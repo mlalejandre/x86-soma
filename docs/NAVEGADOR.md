@@ -86,7 +86,7 @@ Sin ella funcionan `http://`, `file://` y `data:`; para `https://` se muestra un
 
 ## Límites conocidos
 
-- Sin generadores, módulos ES, `Proxy`, Workers, WebSocket, WebAssembly, canvas/WebGL (solo stubs), SVG ni WebP.
+- Sin generadores, módulos ES, `Proxy`, Workers, WebSocket, WebAssembly, canvas, SVG ni WebP. <!-- anticuado: hoy hay todo eso y WebGL; ver NAVEGADOR_SIGUE.md -->
   (Si en el PC anfitrión hay Pillow —`pip install pillow`—, `tools/web_gateway.py` convierte WebP/AVIF a PNG/JPEG y reduce las
   fotos de más de 1600 px antes de entregarlas, así que en páginas https:// esas imágenes sí se ven.)
 

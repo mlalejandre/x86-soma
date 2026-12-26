@@ -1,0 +1,38 @@
+true
+true
+64x64
+false
+false
+string
+WebGL 1.0
+true
+true
+true
+fondo bien
+dentro bien
+fuera bien
+puntos 2016
+mezcla bien
+suma bien
+recorte bien
+fuera del recorte bien
+mascara bien
+si va por programa, no: null
+punto gordo bien
+alrededor bien
+indices bien
+error 1282 0
+error 1280
+arriba izquierda bien
+abajo derecha bien
+suave bien
+reducida bien
+estado true
+plantilla dentro bien
+plantilla fuera bien
+lo pintado aparte bien
+lo de delante bien
+al reves bien
+de espaldas bien
+roto false true
+error 0

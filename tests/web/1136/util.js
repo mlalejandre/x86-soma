@@ -1,0 +1,6 @@
+// 1136: lo comun de las paginas de WebGL. cerca(): el color sale con dos niveles de margen (cada navegador redondea a su manera)
+var o = [];
+function progr(g, v, f, antes) { var p = g.createProgram(); [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]].forEach(function (x) { var s = g.createShader(x[0]); g.shaderSource(s, x[1]); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) o.push('MAL ' + g.getShaderInfoLog(s)); g.attachShader(p, s); }); if (antes) antes(p); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) o.push('MAL ' + g.getProgramInfoLog(p)); g.useProgram(p); return p; }
+function datos(g, p, n, d, t) { var b = g.createBuffer(), l = g.getAttribLocation(p, n); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array(d), g.STATIC_DRAW); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, t, g.FLOAT, false, 0, 0); return l; }
+function punto(g, x, y) { var q = new Uint8Array(4); g.readPixels(x, y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, q); return q; }
+function cerca(n, a, b) { var ok = a.length >= b.length; for (var i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > 2) ok = false; o.push(n + (ok ? ' bien' : ' ' + Array.prototype.join.call(a, ',') + ' y no ' + b.join(','))); }

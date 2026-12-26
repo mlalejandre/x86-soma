@@ -61,7 +61,8 @@ static void test_check(void)
     ck("avisos: sin doctype, title, lang", chk("<html><body><p>x</p></body></html>", "/w/p") == 0 && has("aviso: falta <!DOCTYPE") && has("falta <title>") && has("sin lang"));
     ck("aviso: img sin alt", chk(OK_DOC "<img src=\"data:x\"></body></html>", "/w/p") == 0 && has("<img> sin alt"));
     ck("canvas 2D sin aviso (SOMA_526)", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('2d');</script></body></html>", "/w/p") == 0 && !has("getContext("));
-    ck("aviso: webgl", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('webgl');</script></body></html>", "/w/p") == 0 && has("WebGL"));
+    ck("aviso: webgpu", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('webgpu');</script></body></html>", "/w/p") == 0 && has("WebGPU"));
+    ck("webgl vale", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('webgl2');</script></body></html>", "/w/p") == 0 && !has("WebG"));      /* SOMA_1136_WEBGL */
     ck("mayusculas", chk(OK_DOC "<DIV><P>x</P></DIV></body></html>", "/w/p") == 0);
     ck("sin env", html_check("<div>x", 6, "a.html", "/", 0, out, sizeof out, 0) == 1);
     char tiny[40]; html_check(OK_DOC "<div>", (uint32_t)strlen(OK_DOC "<div>"), "t.html", "/", &ENV, tiny, sizeof tiny, 0); ck("salida corta no desborda", strlen(tiny) < sizeof tiny);

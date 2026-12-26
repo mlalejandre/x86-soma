@@ -779,7 +779,7 @@ classic:
         if (px && bytes <= left) {
             { static uint32_t serial152; if (++serial152 == 0) serial152 = 1; e->serial = serial152; }   /* SOMA_152: clave de la cache de imagenes escaladas */
             e->px = px; e->w = nat_w; e->h = nat_h; e->pw = pw; e->ph = ph; e->state = 2; e->aplazada = 0; p->img_bytes += bytes;
-            int al = 0; for (uint32_t i = 0; i < (uint32_t)pw * (uint32_t)ph; i += 7) if ((px[i] >> 24) != 0xFF) { al = 1; break; }
+            int al = 0; for (int y = 0; y < ph && !al; y++) { const uint32_t *f = px + (size_t)y * (size_t)pw; uint32_t m = ~0u; for (int x = 0; x < pw; x++) m &= f[x]; al = (m >> 24) != 0xFF; }      /* SOMA_1136: todos los puntos; se miraba uno de cada siete, y lo transparente que caia entre medias salia opaco */
             e->has_alpha = al; p->img_ok++;
             return;
         }
@@ -4230,7 +4230,8 @@ static int cuadro(struct wpage *p, uint64_t now)
     p->cd_t = now; p->cd_sx = p->sx; p->cd_sy = p->sy; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
     wjs_cuadro(p->js, que);
     if (!p->dead && !p->nav_pending && p->doc && p->need_style && p->layout_dur < 8) { uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0); }   /* lo que cambio el cuadro se ve en este cuadro */
-    return p->cd_pedido ? 16 : 1;
+    if (!p->cd_pedido) return 1;
+    const uint64_t d = now_ms() - now; return d < 15 ? (int)(16 - d) : 1;    /* SOMA_1136: 16 ms desde que empezo este, no desde que acaba: una animacion que tarda 13 en dibujarse iba a 34 por segundo */
 }
 /* SOMA_980_MEMORIA: los nodos que la pagina tiene apuntados */
 static void mem_protege(void *ud)

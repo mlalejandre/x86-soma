@@ -19,6 +19,12 @@
     var W = o && +o.resizeWidth || 0, H = o && +o.resizeHeight || 0; if (!W && !H) { W = sw; H = sh; } else if (!W) W = Math.ceil(sw * H / sh); else if (!H) H = Math.ceil(sh * W / sw);
     var c = lienzo(W, H), t = c.getContext('2d'); if (o && o.resizeQuality == 'pixelated') t.imageSmoothingEnabled = false;
     if (o && o.imageOrientation == 'flipY') { t.translate(0, H); t.scale(1, -1); }
+    hide(c, '__pm', o && o.premultiplyAlpha == 'none' ? 2 : 1);              // SOMA_1136: como lo quiere una textura de WebGL
+    if (s.data && !s.tagName && W == sw && H == sh) {                        // tal cual, sin pasar por el dibujo: lo transparente conserva su color
+      var r = new g.ImageData(W, H), e = new Uint32Array(r.data.buffer), v = new Uint32Array(s.data.buffer, s.data.byteOffset, s.width * s.height), al = o && o.imageOrientation == 'flipY';
+      for (var i = Math.max(0, -y), n = Math.min(sh, s.height - y), i0 = Math.max(0, x), i1 = Math.min(s.width, x + sw); i < n && i0 < i1; i++) e.set(v.subarray((y + i) * s.width + i0, (y + i) * s.width + i1), (al ? H - 1 - i : i) * W + i0 - x);
+      t.putImageData(r, 0, 0); return new ImageBitmap(LL, c);
+    }
     if (s.data && !s.tagName) { var q = lienzo(s.width, s.height); q.getContext('2d').putImageData(s, 0, 0); s = q; }
     t.scale(W / sw, H / sh); t.drawImage(s, -x, -y); t.resetTransform(); return new ImageBitmap(LL, c);
   }
@@ -30,7 +36,7 @@
         var i = new g.Image(), u = g.URL.createObjectURL(s), fin = function () { g.URL.revokeObjectURL(u); };
         i.onload = function () { fin(); try { ok(haz(i, i.naturalWidth, i.naturalHeight, a, o)); } catch (e) { ko(e); } }; i.onerror = function () { fin(); ko(mal('The source image could not be decoded.')); }; i.src = u; return;
       }
-      var w = 0, h = 0; if (s instanceof ImageBitmap) { w = s.width; h = s.height; s = s.__bitmap; if (!s) throw mal('The image source is detached.'); }
+      var w = 0, h = 0; if (s instanceof ImageBitmap) { w = s.width; h = s.height; s = s.__bitmap; if (!s) throw mal('The image source is detached.'); s = s.getContext('2d').getImageData(0, 0, w, h); }
       else if (s.tagName === 'IMG') { if (!s.complete || !s.naturalWidth) throw mal('The HTMLImageElement provided is in the \'broken\' state.'); w = s.naturalWidth; h = s.naturalHeight; }
       else if (s.tagName === 'CANVAS' || (s.data && s.width)) { w = s.width; h = s.height; } else if (!s.tagName) throw new TypeError(TIPO);
       if (!w || !h) throw mal('The image source is not usable.');

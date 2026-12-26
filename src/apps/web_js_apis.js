@@ -1,5 +1,5 @@
 // SOMA_971_COMPAT: lo que las paginas esperan encontrar en un navegador actual y faltaba. Todo sale de comparar, nombre a nombre, con Chrome.
-// No se anuncia nada que no funcione: WebGL, WebRTC, audio, etc. siguen sin existir, para que la pagina use su alternativa.
+// No se anuncia nada que no funcione: WebGPU, WebRTC, etc. siguen sin existir, para que la pagina use su alternativa.
 (function (g) {
   'use strict';
   var doc = g.document, P = function (n) { return g[n] && g[n].prototype; }, EP = P('Element'), HP = P('HTMLElement'), DP = P('Document'), TAG = Symbol.toStringTag;

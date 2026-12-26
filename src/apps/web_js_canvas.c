@@ -29,7 +29,10 @@ size_t cv_jpeg(const uint32_t *argb, int w, int h, int stride, int quality, uint
 
 #define CV_MAXDIM   8192
 #define CV_MAXPIX   (4096u * 4096u)
-#define CV_TOTAL    (64u << 20)        /* bytes de pixeles entre todos los canvas */
+/* bytes de pixeles entre todos los canvas. SOMA_1136: un tercio de la memoria del navegador (antes, 64 MB fijos: una escena en 3D saca cada textura de
+ * un ImageBitmap, y con dieciseis de 1024x1024 ya no cabian) */
+extern size_t kheap_max_bytes(void);
+static uint32_t cv_total(void) { const size_t m = kheap_max_bytes() / 3; return m < (64u << 20) ? 64u << 20 : m > (1024u << 20) ? 1024u << 20 : (uint32_t)m; }
 #define CV_MAXPTS   (1u << 20)
 #define CV_NSTOP    16
 #define CV_NDASH    16
@@ -52,9 +55,11 @@ struct cvs {
     int32_t *pp; uint8_t *pf; uint32_t np, cap;     /* trazado: puntos en 1/256 px del canvas; pf bit 0 = empieza subtrazado, bit 1 = cerrado */
     uint32_t sub0; f64 ux, uy, sx0, sy0; int has;   /* inicio del subtrazado, ultimo punto (espacio del usuario), inicio del subtrazado */
     int32_t *pp2; uint8_t *pf2; uint32_t np2, cap2, sub02; f64 ux2, uy2, sx02, sy02; uint32_t *capa; int suc[4], crudo;   /* SOMA_1011: el lienzo aparte y lo que tiene sucio; crudo: sin el (clearRect) */
+    void *gl; int glw, glh;             /* SOMA_1136: su contexto de WebGL (src/user/gl) */
     int has2, aparte;   /* trazado guardado mientras se usa un Path2D */
 };
 static struct cvs *g_cv; static uint32_t g_cv_bytes;
+void (*wcv_gl_libera)(void *g); void (*wcv_gl_pinta)(void *g, uint32_t *px, int w, int h, int pantalla);   /* SOMA_1136_WEBGL: los pone gljs.c */
 
 /* ------------------------------------------------------------ f64 */
 static f64 N(int64_t v) { return f64_from_i64(v); }
@@ -109,7 +114,7 @@ static void cv_reset(struct cvs *c)
 }
 static void cv_free(struct cvs *c)
 {
-    cv_reset(c);
+    cv_reset(c); if (c->gl && wcv_gl_libera) wcv_gl_libera(c->gl);
     if (c->px) { kfree(c->px); g_cv_bytes -= (uint32_t)c->w * (uint32_t)c->h * 4u; }
     if (c->capa) kfree(c->capa);
     if (c->stk) kfree(c->stk);
@@ -134,14 +139,14 @@ static int cv_size(struct cvs *c)
     cv_reset(c); c->w = w; c->h = h;
     if (w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > CV_MAXPIX) return 0;
     uint32_t b = (uint32_t)w * (uint32_t)h * 4u;
-    if (g_cv_bytes + b > CV_TOTAL) return 0;
+    if (g_cv_bytes + b > cv_total()) return 0;
     c->px = (uint32_t *)kmalloc(b); if (!c->px) return 0;
     memset(c->px, 0, b); g_cv_bytes += b; wd_canvas.serial++;
     return 1;
 }
 static int cv_img(const struct wnode *n, int *w, int *h, const uint32_t **px)   /* para la maquetacion: el canvas como imagen */
 {
-    for (struct cvs *c = g_cv; c; c = c->next) if (c->n == n && c->px) { *w = c->w; *h = c->h; *px = c->px; return 1; }
+    for (struct cvs *c = g_cv; c; c = c->next) if (c->n == n && c->px) { if (c->gl) wcv_gl_pinta(c->gl, c->px, c->w, c->h, 1); *w = c->w; *h = c->h; *px = c->px; return 1; }
     return 0;
 }
 static struct cvs *cv_get(struct jrt *rt, jv v)
@@ -156,7 +161,7 @@ static struct cvs *cv_get(struct jrt *rt, jv v)
         c->next = g_cv; g_cv = c;
         wd_canvas.img = cv_img; wd_canvas.doc_free = cv_doc_free;
     }
-    cv_size(c);
+    cv_size(c); if (c->gl && c->px) wcv_gl_pinta(c->gl, c->px, c->w, c->h, 0);
     return c;
 }
 
@@ -836,6 +841,7 @@ static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int
 
 static void do_image(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int salpha, f64 sx, f64 sy, f64 sw, f64 sh, f64 dx, f64 dy, f64 dw, f64 dh)
 {
+    if (!c->px) return;                                                     /* SOMA_1136: sin memoria para sus puntos, el navegador se caia aqui */
     for (struct cvfase F = aparta(c); sigue(c, &F);) pon_imagen(c, spx, sw0, sh0, salpha, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 /* ------------------------------------------------------------ JS */
@@ -1017,7 +1023,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         st->scol = col; st->sdx = dx; st->sdy = dy; int64_t g = f64_to_i64(f64_round(fmul(b, N(8)))); st->sig = g < 0 ? 0 : g > 16 * 400 ? 16 * 400 : (int)g; return color_str(rt, col); }
     case O_FILTRO: { jstr *s = js_tostr(rt, ARG(2)); st->fil = wd_canvas.filtro ? wd_canvas.filtro(c->d, s->d) : 0; return jundef(); }
     case O_FILLP: case O_STROKEP: {                          /* el canvas con el dibujo, como se repite y su transformacion */
-        struct cvs *o = cv_get(rt, ARG(2)); struct cvpaint *p = op == O_FILLP ? &st->fill : &st->stroke; pat_drop(p->pat); p->pat = 0; p->grad = 0; p->col = 0; if (!o || !o->px || g_cv_bytes + (uint32_t)o->w * (uint32_t)o->h * 4u > CV_TOTAL) return jundef();
+        struct cvs *o = cv_get(rt, ARG(2)); struct cvpaint *p = op == O_FILLP ? &st->fill : &st->stroke; pat_drop(p->pat); p->pat = 0; p->grad = 0; p->col = 0; if (!o || !o->px || g_cv_bytes + (uint32_t)o->w * (uint32_t)o->h * 4u > cv_total()) return jundef();
         struct cvpat *q = (struct cvpat *)kmalloc(sizeof *q); if (!q) return jundef();
         q->ref = 1; q->w = o->w; q->h = o->h; q->rep = f64_to_i32(js_tonum(rt, ARG(3))) & 3; q->px = (uint32_t *)kmalloc((size_t)q->w * (size_t)q->h * 4u); if (!q->px) { kfree(q); return jundef(); }
         memcpy(q->px, o->px, (size_t)q->w * (size_t)q->h * 4u); g_cv_bytes += (uint32_t)q->w * (uint32_t)q->h * 4u; for (int i = 0; i < 6; i++) p->pm[i] = num(rt, ARG(4 + i));
@@ -1143,6 +1149,25 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     }
     return jundef();
 }
+/* SOMA_1136_WEBGL: lo que gljs.c necesita de los canvas y de las imagenes de la pagina */
+struct cvgl { int w, h; uint32_t *px; void **gl; };
+#ifdef SOMA_GL                    /* solo en el proceso del navegador: el dibujo en 3D (src/user/gl) */
+int wcv_gl(struct jrt *rt, jv canvas, struct cvgl *o) { struct cvs *c = cv_get(rt, canvas); if (!c || c->gl) return 0; o->w = c->w; o->h = c->h; o->px = c->px; o->gl = &c->gl; return 1; }
+void wcv_gl_cambia(void) { wd_canvas.serial++; }
+int wcv_en_pagina(jv v) { return v.t == JT_OBJ && v.u.o->cls == JC_HOST && v.u.o->u.host.kind == 1 && v.u.o->u.host.p && (((struct wnode *)v.u.o->u.host.p)->flags & WNF_INDOC); }
+void wcv_gl_refresca(struct jrt *rt, jv canvas) { (void)cv_get(rt, canvas); }
+int wcv_medidas(struct jrt *rt, jv v, int *w, int *h) { (void)rt; if (v.t != JT_OBJ || v.u.o->cls != JC_HOST || v.u.o->u.host.kind != 1) return 0;
+    struct wnode *n = (struct wnode *)v.u.o->u.host.p;
+    if (!n || n->type != WN_ELEM || n->tag != WT_CANVAS) return 0; *w = attr_dim(n, "width", 300); *h = attr_dim(n, "height", 150); return 1; }
+const uint32_t *wcv_pixeles(struct jrt *rt, jv v, int *w, int *h, int *alfa)      /* un canvas, o una imagen guardada a su tamano */
+{
+    if (v.t != JT_OBJ || v.u.o->cls != JC_HOST || v.u.o->u.host.kind != 1) return 0;
+    struct wnode *n = (struct wnode *)v.u.o->u.host.p;
+    if (!n || n->type != WN_ELEM) return 0;
+    if (n->tag == WT_CANVAS) { struct cvs *c = cv_get(rt, v); if (!c || !c->px) return 0; *w = c->w; *h = c->h; *alfa = 1; return c->px; }
+    const uint32_t *px = 0; int nw = 0, nh = 0; if (n->tag != WT_IMG || !wd_canvas.page_img || !wd_canvas.page_img(rt->doc, n, &px, w, h, alfa, &nw, &nh) || nw != *w || nh != *h) return 0; return px;
+}
+#endif
 void wcv_js_register(struct jrt *rt)
 {
     js_def(rt, rt->global, js_intern_c(rt, "__cv"), jobjv(js_native(rt, "__cv", g_cv_op, 2, 0)), 0);

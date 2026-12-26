@@ -1940,7 +1940,9 @@ static int stmts_exec(struct jrt *rt, struct jn *s, struct scope *sc);
 jv js_call_body(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc) { rt->co_body = 1; return call_closure(rt, fo, thisv, args, argc, 0); }   /* SOMA_183 */
 static void hoist_funcs(struct jrt *rt, struct jn *s, struct scope *sc)
 {
-    for (; s; s = s->next) if (s->t == N_FUNCDECL && s->str) { jv f = make_closure(rt, s, sc, 0); if (sc->parent || sc->is_fn) { struct scope *t = sc; declare(rt, t, s->str, f, 0); } else js_put(rt, jobjv(rt->global), s->str, f); }
+    for (; s; s = s->next) if (s->t == N_FUNCDECL && s->str) { jv f = make_closure(rt, s, sc, 0); struct jvar *suya = 0; for (uint32_t i = 0; i < sc->n && !suya; i++) if (sc->vars[i].name == s->str) suya = &sc->vars[i];
+        if (suya) { suya->v = f; continue; }                              /* SOMA_1136: la de un bloque es del bloque; en el nivel de fuera iba a parar a window y dentro del bloque no se veia (modo estricto) */
+        if (sc->parent || sc->is_fn) { struct scope *t = sc; declare(rt, t, s->str, f, 0); } else js_put(rt, jobjv(rt->global), s->str, f); }
 }
 static int sloppy_this(void)   /* soma.jssloppy=off */
 {

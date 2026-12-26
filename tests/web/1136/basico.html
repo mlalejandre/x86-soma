@@ -1,0 +1,39 @@
+<!doctype html><canvas id=c width=64 height=64></canvas><script src=util.js></script><script>
+var g = c.getContext('webgl', { antialias: false });
+o.push(g instanceof WebGLRenderingContext, g === c.getContext('webgl'), c.getContext('2d'), g.drawingBufferWidth + 'x' + g.drawingBufferHeight, g.getContextAttributes().antialias, g.isContextLost());
+o.push(typeof g.getParameter(g.VERSION), g.getParameter(g.VERSION).slice(0, 9), g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096, g.getSupportedExtensions().indexOf('OES_texture_float') >= 0, !!g.getExtension('ANGLE_instanced_arrays'), g.getExtension('no_existe'));
+var V = 'attribute vec2 a; uniform vec2 d; varying vec2 t; void main(){ t = a * .5 + .5; gl_PointSize = 9.; gl_Position = vec4(a + d, 0., 1.); }';
+var p = progr(g, V, 'precision mediump float; uniform vec4 k; void main(){ gl_FragColor = k; }'), U = function (n) { return g.getUniformLocation(p, n); };
+datos(g, p, 'a', [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1], 2);
+g.clearColor(0, 0, 1, 1); g.clear(g.COLOR_BUFFER_BIT); cerca('fondo', punto(g, 5, 5), [0, 0, 255, 255]);
+g.uniform4f(U('k'), 1, .5, 0, 1); g.drawArrays(g.TRIANGLES, 0, 3); cerca('dentro', punto(g, 10, 10), [255, 128, 0, 255]); cerca('fuera', punto(g, 60, 60), [0, 0, 255, 255]);
+var n = 0, q = new Uint8Array(64 * 64 * 4); g.readPixels(0, 0, 64, 64, g.RGBA, g.UNSIGNED_BYTE, q); for (var i = 0; i < q.length; i += 4) if (q[i] == 255) n++; o.push('puntos ' + n);
+// mezcla, recorte y mascara
+g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA); g.uniform4f(U('k'), 0, 1, 0, .5); g.drawArrays(g.TRIANGLES, 0, 6); cerca('mezcla', punto(g, 60, 60), [0, 128, 128, 191]);
+g.blendFunc(g.ONE, g.ONE); g.uniform4f(U('k'), .2, .2, .2, 0); g.drawArrays(g.TRIANGLES, 0, 6); cerca('suma', punto(g, 60, 60), [51, 179, 179, 191]); g.disable(g.BLEND);
+g.enable(g.SCISSOR_TEST); g.scissor(0, 0, 8, 8); g.clearColor(1, 1, 1, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); cerca('recorte', punto(g, 7, 7), [255, 255, 255, 255]); cerca('fuera del recorte', punto(g, 60, 8), [51, 179, 179, 191]);
+g.colorMask(true, false, false, true); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.colorMask(true, true, true, true); cerca('mascara', punto(g, 60, 60), [0, 179, 179, 255]);
+o.push('si va por programa, no: ' + document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true }));
+// puntos y lineas
+g.clear(g.COLOR_BUFFER_BIT); g.uniform4f(U('k'), 1, 1, 0, 1); g.uniform2f(U('d'), 1, 1); g.drawArrays(g.POINTS, 0, 1); cerca('punto gordo', punto(g, 33, 33), [255, 255, 0, 255]); cerca('alrededor', punto(g, 40, 33), [0, 0, 0, 255]); g.uniform2f(U('d'), 0, 0);
+// indices
+var ib = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2]), g.STATIC_DRAW); g.clear(g.COLOR_BUFFER_BIT); g.drawElements(g.TRIANGLES, 3, g.UNSIGNED_SHORT, 0); cerca('indices', punto(g, 4, 4), [255, 255, 0, 255]);
+g.drawElements(g.TRIANGLES, 6, g.UNSIGNED_SHORT, 0); o.push('error ' + g.getError() + ' ' + g.getError()); g.drawArrays(99, 0, 3); o.push('error ' + g.getError());
+// textura: cuatro colores
+var tx = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tx); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 2, 2, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255])); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false);
+g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST);
+var T = progr(g, V, 'precision mediump float; varying vec2 t; uniform sampler2D s; void main(){ gl_FragColor = texture2D(s, t); }'); g.drawArrays(g.TRIANGLES, 0, 6); cerca('arriba izquierda', punto(g, 5, 60), [255, 0, 0, 255]); cerca('abajo derecha', punto(g, 60, 5), [255, 255, 255, 255]);
+g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); g.drawArrays(g.TRIANGLES, 0, 6); cerca('suave', punto(g, 32, 63), [124, 131, 0, 255]);
+g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_NEAREST); g.viewport(0, 0, 1, 1); g.drawArrays(g.TRIANGLES, 0, 6); cerca('reducida', punto(g, 0, 0), [128, 128, 128, 255]); g.viewport(0, 0, 64, 64);
+// a una textura y vuelta
+var t2 = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t2); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 16, 16, 0, g.RGBA, g.UNSIGNED_BYTE, null); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+var fb = g.createFramebuffer(), rb = g.createRenderbuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t2, 0); g.bindRenderbuffer(g.RENDERBUFFER, rb); g.renderbufferStorage(g.RENDERBUFFER, g.DEPTH_STENCIL, 16, 16); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_STENCIL_ATTACHMENT, g.RENDERBUFFER, rb); o.push('estado ' + (g.checkFramebufferStatus(g.FRAMEBUFFER) == g.FRAMEBUFFER_COMPLETE));
+g.viewport(0, 0, 16, 16); g.useProgram(p); g.clearColor(0, 0, 0, 1); g.clearStencil(0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT | g.STENCIL_BUFFER_BIT);
+g.enable(g.STENCIL_TEST); g.stencilFunc(g.ALWAYS, 1, 255); g.stencilOp(g.KEEP, g.KEEP, g.REPLACE); g.colorMask(false, false, false, false); g.drawArrays(g.TRIANGLES, 0, 3); g.colorMask(true, true, true, true); g.stencilFunc(g.EQUAL, 1, 255); g.stencilOp(g.KEEP, g.KEEP, g.KEEP); g.uniform4f(U('k'), 1, 0, 1, 1); g.drawArrays(g.TRIANGLES, 0, 6); g.disable(g.STENCIL_TEST); cerca('plantilla dentro', punto(g, 2, 2), [255, 0, 255, 255]); cerca('plantilla fuera', punto(g, 14, 14), [0, 0, 0, 255]);
+g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, 64, 64); g.useProgram(T); g.drawArrays(g.TRIANGLES, 0, 6); cerca('lo pintado aparte', punto(g, 8, 8), [255, 0, 255, 255]);
+// profundidad y caras
+var D = progr(g, 'attribute vec3 a; attribute vec3 k; varying vec3 v; void main(){ v = k; gl_Position = vec4(a, 1.); }', 'precision mediump float; varying vec3 v; void main(){ gl_FragColor = vec4(v, 1.); }');
+datos(g, D, 'a', [-1, -1, .2, 3, -1, .2, -1, 3, .2, -1, -1, .6, 3, -1, .6, -1, 3, .6], 3); datos(g, D, 'k', [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3); g.enable(g.DEPTH_TEST); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 6); cerca('lo de delante', punto(g, 30, 30), [255, 0, 0, 255]);
+g.depthFunc(g.GREATER); g.drawArrays(g.TRIANGLES, 3, 3); cerca('al reves', punto(g, 30, 30), [0, 255, 0, 255]); g.depthFunc(g.ALWAYS); g.enable(g.CULL_FACE); g.cullFace(g.BACK); g.frontFace(g.CW); g.drawArrays(g.TRIANGLES, 0, 3); cerca('de espaldas', punto(g, 30, 30), [0, 255, 0, 255]);
+var s = g.createShader(g.FRAGMENT_SHADER); g.shaderSource(s, 'void main(){ gl_FragColor = vec4(1.) }'); g.compileShader(s); o.push('roto ' + g.getShaderParameter(s, g.COMPILE_STATUS) + ' ' + (g.getShaderInfoLog(s).length > 5)); o.push('error ' + g.getError());
+</script>

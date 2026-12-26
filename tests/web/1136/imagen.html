@@ -1,0 +1,13 @@
+<!doctype html><canvas id=c width=8 height=8></canvas><script src=util.js></script><script>
+// un PNG de 4 x 4 con un solo punto medio transparente (salia opaco), y un ImageBitmap como textura: no hace caso a pixelStorei
+var i = new Image(), k = c.getContext('2d'), g = document.createElement('canvas').getContext('webgl2'), f = g.createFramebuffer(), t = g.createTexture();
+g.bindTexture(g.TEXTURE_2D, t); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0);
+var sube = function (x) { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, x); };
+i.onload = async function () {
+  k.drawImage(i, 0, 0); cerca('medio transparente', k.getImageData(2, 1, 1, 1).data, [0, 200, 0, 128]); sube(i); cerca('en la textura', punto(g, 2, 1), [0, 200, 0, 128]);
+  g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); sube(i); cerca('del reves', punto(g, 0, 0), [0, 0, 255, 255]); cerca('del reves, arriba', punto(g, 0, 3), [255, 0, 0, 255]);
+  g.pixelStorei(g.UNPACK_SKIP_ROWS, 1); g.pixelStorei(g.UNPACK_SKIP_PIXELS, 2); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 2, 2, 0, g.RGBA, g.UNSIGNED_BYTE, i); cerca('un trozo del reves', punto(g, 0, 1), [0, 200, 0, 128]); g.pixelStorei(g.UNPACK_SKIP_ROWS, 0); g.pixelStorei(g.UNPACK_SKIP_PIXELS, 0);
+  sube(await createImageBitmap(i, { premultiplyAlpha: 'none' })); cerca('ImageBitmap', punto(g, 2, 1), [0, 200, 0, 128]); sube(await createImageBitmap(i, { premultiplyAlpha: 'premultiply', imageOrientation: 'flipY' })); cerca('multiplicado y del reves', punto(g, 2, 2), [0, 100, 0, 128]);
+  var d = new ImageData(2, 1); d.data.set([9, 8, 7, 0, 40, 50, 60, 255]); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); sube(await createImageBitmap(d, { premultiplyAlpha: 'none' })); cerca('lo transparente conserva el color', punto(g, 0, 0), [9, 8, 7, 0]); o.push('error ' + g.getError());
+}; i.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAHElEQVR42mP4z8DwHxkzwBknGBpQBOASIBpZAAAdGx8riiJ2pgAAAABJRU5ErkJggg==';
+</script>

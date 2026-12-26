@@ -178,7 +178,7 @@ int html_check(const char *src, uint32_t len, const char *name, const char *dir,
                     uint32_t t0, t1; int has_type = get_attr(src, at_, nat, "type", &t0, &t1) == 2;
                     int js = !has_type || ieq(src + t0, t1 - t0, "text/javascript") || ieq(src + t0, t1 - t0, "application/javascript") || t1 == t0;
                     if (ce > cs) {
-                        for (uint32_t k = cs; k + 18 < ce; k++) if (src[k] == 'g' && ieq(src + k, 10, "getContext") && ieq(src + k + 12, 5, "webgl")) { msg(&c, cs + (k - cs), 0, "getContext('webgl'): el navegador de SOMA no tiene WebGL; usa el canvas 2D (getContext('2d'))", 0, 0, 0); break; }   /* SOMA_526_CANVAS */
+                        for (uint32_t k = cs; k + 18 < ce; k++) if (src[k] == 'g' && ieq(src + k, 10, "getContext") && ieq(src + k + 12, 6, "webgpu")) { msg(&c, cs + (k - cs), 0, "getContext('webgpu'): el navegador de SOMA no tiene WebGPU; usa WebGL (getContext('webgl2')) o el canvas 2D (getContext('2d'))", 0, 0, 0); break; }   /* SOMA_526_CANVAS; SOMA_1136_WEBGL */
                     }
                     if (js && ce > cs && env && env->js_check && nscripts < 8) {
                         nscripts++; rep->scripts++;

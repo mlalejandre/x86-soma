@@ -2,21 +2,23 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1135. <!-- SOMA_1135_RADAR --> Para continuar, pega el mensaje de
+Estado a 26 de diciembre de 2026, tras los parches 959 a 1136. <!-- SOMA_1136_WEBGL --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
 Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto estamos» de docs/NAVEGADOR_SIGUE.md.
 ```
 
-## En qué punto estamos (26 de diciembre de 2026, a mediodía)
+## En qué punto estamos (26 de diciembre de 2026, por la tarde)
 
-**Lo que pidió el autor, en este orden:** que las webs carguen más rápido, porque aún nota mucha diferencia con Chrome y Safari; después,
-encargos complejos con el modo autónomo en webs que no se hayan probado, y corregir lo que falle por el camino. Los parches, conforme estén.
+**La tanda del navegador está cerrada con el parche 1136**, a petición del autor. No hay nada a medias: todo lo empezado está entregado, y lo que queda está en «Por dónde seguir». Al volver:
 
-**Lo que añadió el 25-12 a las 21:17:** las fotos muy grandes (hecho, 1117), más agilidad al adelantar y retrasar vídeos (hecho, 1118) y una tanda de encargos con el modo autónomo: la televisión más barata,
-organizar un viaje, descargar fotos, PDF, música y vídeos, y otras cosas de cada día, corrigiendo lo que falle. Dio permiso para modificar cualquier archivo del proyecto, también los de `protected.txt`: el
-parche que toque uno de esos lo dice.
+1. Pedirle al autor un informe nuevo (la orden está más abajo) y comparar con la tabla de medidas.
+2. Preguntarle por las dos decisiones pendientes: con qué nombre se presenta SOMA y la letra por defecto.
+3. Preguntarle qué quiere primero de «Por dónde seguir»; si no lo dice, en ese orden.
+
+**Lo que pidió el autor en esta tanda:** que las webs carguen más rápido, encargos con el modo autónomo en webs sin probar, las fotos muy grandes (1117), más agilidad al saltar en los vídeos (1118) y WebGL (1136). Dio permiso para
+modificar cualquier archivo del proyecto, también los de `protected.txt`, **solo durante esa sesión**.
 
 **Lo último que se ha hecho para cargar más rápido:**
 
@@ -37,7 +39,8 @@ parche que toque uno de esos lo dice.
 | 1125 | las formas de objeto que no usa nadie se sueltan | trivago.es, grabada y repetida: de 54 y 50 s de procesador a 23 y 21 |
 | 1131 | funciones, condiciones y búsquedas en cadenas más baratas en JavaScript | ver su documento |
 | 1132 | un cambio en la página repinta solo los cuadros distintos | entre 3 y 9 veces menos trabajo por cambio |
-| 1135 | la WiFi usa el 5 GHz aunque vaya por un canal con radar | sin medir en el equipo: el router del autor promete 234 Mbit/s ahí y 65 en 2,4 GHz |
+| 1135 | la WiFi usa el 5 GHz aunque vaya por un canal con radar | en el T480s: de 65 Mbit/s en 2,4 GHz a recibir a 585-650 en el canal 116 |
+| 1136 | las animaciones de JavaScript van a 60 por segundo aunque dibujar cueste; y WebGL | una que tarda 13 ms en dibujarse: de 34 a 62 por segundo |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
@@ -48,6 +51,11 @@ segundo, de 0,9 a 1,8 MB en vez de 1,3 a 3,4) y YouTube tardó 5,7 s en verse, 3
 
 **Lo que dijo el informe con el 1130 puesto** (26-12, 12:15): todo del 1115 al 1130 va en el T480s. YouTube se ve en 2,9 s (antes 5,7) e Idealo carga en 2,9 (antes 4,3); Marca y El Mundo, igual. Sigue en
 2,4 GHz a 65 Mbit/s porque el 5 GHz del router está en el canal 116, con radar: de ahí sale el 1135. En Idealo el motor trabaja 6,2 s de 7,6: ese informe no llevaba el 1131 ni el 1132.
+
+**Lo que dijo el informe con el 1135 puesto** (26-12, 14:06): 1131 a 1135 van en el T480s. La WiFi está en 5 GHz (802.11ac, 80 MHz, canal 116) y recibe a 585-650 Mbit/s; envía a 65. Marca se ve en 0,34 s y El Mundo en 0,28 (antes
+0,57 y 0,56); Idealo carga en 2,3 s con el motor trabajando 5,1 (antes 6,2), y pintarla baja de 818 a 450 ms. **La red ya no es el límite: lo que manda es ejecutar JavaScript y calcular estilos.**
+
+**El mediodía del 26:** 1136, WebGL 1 y 2 sin tarjeta gráfica ([documento](PARCHE_1136_WEBGL.md)). Para repetir las pruebas oficiales, `tools/banco_web/webgl.py`.
 
 **La mañana del 26:** 1131 a 1135. JavaScript (el intérprete recorre el árbol y está cerca de su límite: el siguiente salto grande sería compilar a instrucciones, varios días), repintar solo lo distinto, chino, japonés
 y coreano, y los renglones partidos como en Chrome.
@@ -61,25 +69,22 @@ antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se p
   `x11` o BSD. RTVE cambia su menú por el del móvil y lo deja vacío. Con `(X11; SOMA; like Linux)` no pasaría. No se ha tocado porque es lo que ven todas las webs.
 - **La letra de una web que no pide ninguna:** SOMA usa una sin remates y Chrome, Times. Se ve en webs antiguas (lwn.net, berkshirehathaway.com).
 
-**Sin comprobar en el T480s:** del 1131 al 1135.
+**Sin comprobar en el T480s:** el 1136. Para verlo: `navegador get.webgl.org`, `navegador https://threejs.org/examples/webgl_geometry_cube.html` y `navegador https://maplibre.org/maplibre-gl-js/docs/examples/display-a-map/`.
 
-**Lo primero que hay que pedir al autor**, con el 1135 puesto, recién arrancado:
+**Lo primero que hay que pedir al autor al volver**, recién arrancado:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es
 ```
 
-Lo que hay que mirar: el renglón `WiFi`. Tiene que decir `5 GHz` y `canal 116` (o el que ponga el router). Si sigue en 2,4, el renglón `Otros puntos de tu red` dice por qué: ha fallado hace poco, llega
-con poca señal o tiene otro nombre (conectarse a ese). `wifi banda senal` vuelve a lo de antes.
-
 Sus medidas, para comparar (se empieza a ver / carga completa / motor trabajando):
 
-| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` | Con el 1114 (red regular) | Con el 1130 |
-|---|---|---|---|---|---|---|
-| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s | 0,75 s / 3,6 s / 2,3 s | 0,57 s / 3,6 s / 2,4 s |
-| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s | 0,45 s / 3,0 s / 1,4 s | 0,56 s / 3,1 s / 1,2 s |
-| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s | 5,7 s / 4,8 s / 4,2 s | 2,9 s / 2,2 s / 4,2 s |
-| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s | 0,95 s / 4,3 s / 5,6 s | 0,64 s / 2,9 s / 6,2 s |
+| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` | Con el 1114 (red regular) | Con el 1130 | Con el 1135 (5 GHz) |
+|---|---|---|---|---|---|---|---|
+| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s | 0,75 s / 3,6 s / 2,3 s | 0,57 s / 3,6 s / 2,4 s | 0,34 s / 2,9 s / 2,2 s |
+| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s | 0,45 s / 3,0 s / 1,4 s | 0,56 s / 3,1 s / 1,2 s | 0,28 s / 2,5 s / 1,2 s |
+| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s | 5,7 s / 4,8 s / 4,2 s | 2,9 s / 2,2 s / 4,2 s | 2,4 s / 1,5 s / 3,9 s |
+| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s | 0,95 s / 4,3 s / 5,6 s | 0,64 s / 2,9 s / 6,2 s | 0,39 s / 2,3 s / 5,1 s |
 
 **Para medir en la máquina de la sesión lo que hace la ventana**, no basta `velocidad.py` (no pinta ni descifra): `ENTEROS=1 sh tools/banco_web/motor.sh` y
 `BANCO_VENTANA=1 build/banco_ent/motor https://... -w 1900 -h 940 -t 7600 -q`. Con `SOMA_MOTOR=.../build/banco_ent/motor`, `perfil.py` usa los nombres de ese ejecutable (con los de otro salen cambiados).
@@ -93,19 +98,25 @@ Cómo leer los renglones de red del informe:
 - `Espera al núcleo 0: páginas N (ms); llamadas (número x veces, ms); a X MHz`. Si las páginas cuestan mucho, subir `PF_TRAMO` (`usermode.c`). Si cuestan las llamadas, juntar las de red (23 mirar,
   25 recibir, 28 avisar). La 3 es dormir y la 27 esperar trabajo: no son coste.
 
-**Después, por orden:**
+**Por dónde seguir, por orden de provecho:**
 
-1. Lo que diga ese informe. Si va por 5 GHz y aún se nota la red: enviar juntando tramas (A-MPDU, en `iwl.c`; un cambio grande). En YouTube lo que manda es ejecutar JavaScript y calcular estilos, y está repartido entre muchas funciones pequeñas: no hay un culpable único.
-2. Seguir con los trozos: animaciones de CSS (`an_pinta`, en `web_anim.inc`), `canvas`, el cursor de texto y los cambios de `gen` que solo tocan un elemento.
-3. Propiedades CSS que quedan: `direction`, `word-spacing`, `tab-size` (hoy un tabulador son cuatro espacios, sin alinear), `transform-style`, `writing-mode`, `hyphens`, `scrollbar-gutter`. Las del
-   subrayado y `caret-color` están en el 1112.
-4. `pixelcounter.marca.com` y `pixelcounter.elmundo.es`: **no hay nada que arreglar**. Esos servidores firman el saludo con SHA-1 y OpenSSL también lo rechaza.
-5. Encargos con el modo autónomo. **Terminados:** Steam (precio, opiniones y requisitos de un juego) y OpenStreetMap (ruta Toledo-Cuenca). **A medias:** Museo del Prado (buscar «Las Hilanderas»:
-   sala, año y medidas; horario y precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la
-   página, en vez de bajar muchas veces.
+1. **JavaScript más rápido.** Es lo que manda ahora en YouTube e Idealo, repartido entre muchas funciones pequeñas. El intérprete recorre el árbol y está cerca de su límite: el salto es compilar cada función a instrucciones
+   (varios días; entrada, `web_js_run.c`; medir con `tools/banco_web/perfil_js.py`).
+2. **Fotos de móvil giradas.** No se mira la marca de orientación (EXIF) de los JPEG y pueden salir tumbadas. Corto y se nota.
+3. **Lienzos con imágenes de otro sitio.** Se pueden leer (`getImageData`, `toDataURL`, texturas de WebGL) y Chrome lo impide con `SecurityError`. Es de seguridad.
+4. **Formatos:** AVIF (cada vez más webs lo mandan), después HEIC y JPEG XL. Descargas de más de 2 MB de servidores sin `Range`.
+5. **Tamaño de letra con decimales:** `.9rem` son 14 puntos y no 14,4. Es la causa de casi todos los renglones que aún se parten distinto que en Chrome.
+6. **WebGL en escenas grandes:** leer las texturas de ocho en ocho puntos (`nivel` y `texf`, en `src/user/gl/ras.c`). Y mirar por qué en `playground.babylonjs.com` no sale la escena.
+7. **Pintar por trozos lo que falta:** animaciones de CSS (`an_pinta`, en `web_anim.inc`), `canvas`, el cursor de texto y los cambios de `gen` que solo tocan un elemento.
+8. **CSS que queda:** `direction` (árabe y hebreo, que tampoco tienen letra; ni el tailandés), `word-spacing`, `tab-size` (hoy un tabulador son cuatro espacios, sin alinear), `transform-style`, `writing-mode`, `hyphens`, `scrollbar-gutter`.
+9. **Encargos con el modo autónomo.** **Terminados:** Steam (precio, opiniones y requisitos de un juego) y OpenStreetMap (ruta Toledo-Cuenca). **A medias:** Museo del Prado (buscar «Las Hilanderas»: sala, año y medidas; horario y
+   precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la página, en vez de bajar muchas veces.
+10. **WiFi al enviar:** va a 65 Mbit/s y sin juntar tramas (A-MPDU, en `iwl.c`; un cambio grande). Solo si se nota al subir archivos.
 
-**Visto y sin arreglar:** lo que da `getComputedStyle` de nodos de otro documento y medir dentro de marcos en blanco; el tamaño de letra entero (`.9rem` son 14 puntos, no 14,4: algún renglón se parte en otro sitio); `getClientRects` de un enlace partido en dos renglones; un punto mal repintado en `1036_recoloca.html?s=6`; detalles de CSSOM
-(`conditionText`, `CSSNestedDeclarations`, `CounterStyle`); los hilos incrustados de X; `text-box-trim`, `tab-size`; `load` no espera a los marcos; descargas de más de 2 MB de servidores sin `Range`; AVIF y HEIC;
+`pixelcounter.marca.com` y `pixelcounter.elmundo.es`: **no hay nada que arreglar**. Esos servidores firman el saludo con SHA-1 y OpenSSL también lo rechaza.
+
+**Visto y sin arreglar:** el título de una pestaña en chino sale con «?»; lo que da `getComputedStyle` de nodos de otro documento y medir dentro de marcos en blanco; el tamaño de letra entero (`.9rem` son 14 puntos, no 14,4: algún renglón se parte en otro sitio); `getClientRects` de un enlace partido en dos renglones; un punto mal repintado en `1036_recoloca.html?s=6`; detalles de CSSOM
+(`conditionText`, `CSSNestedDeclarations`, `CounterStyle`); los hilos incrustados de X; `text-box-trim`; `load` no espera a los marcos;
 los campos de un `<form>` suelto dentro de una tabla van con él porque siguen dentro (Chrome lo deja vacío y lo apunta aparte).
 
 **Webs que piden demostrar que se es una persona o bloquean lo automático** (no se prueban ni se rodean): Fnac, Leroy Merlin, Zara, Decathlon, Tripadvisor, PcComponentes, Media Markt,
@@ -132,19 +143,18 @@ muchos seguidos.
 - **YouTube:** la portada carga y arranca en unos 0,75 s en el banco.
 - **Vídeo:** mandos propios, varias calidades (MediaSource), pantalla completa y subtítulos (1032, 1037 y 1039).
 - **Por dentro:** HTTP/2, TLS 1.3 con cifrado por hardware y TLS 1.2 para quien no tenga más, módulos, WebAssembly, workers,
-  WebSocket, canvas 2D, tipos de letra de la web, descargas, animaciones.
+  WebSocket, canvas 2D, WebGL 1 y 2, tipos de letra de la web, descargas, animaciones.
 
 ## Qué falta, por orden de provecho
 
-1. **Pintar solo lo que cambia.** Recolocar ya va por trozos (1036), los estilos también (994 y 1038) y los GIF y los marcos desde el 1113, pero cualquier otro cambio
-   repinta la vista entera. Entrada: `wl_retocada` en `web_repinta.inc` y `wp_trozos` en `web_vivos.inc`.
-2. **JavaScript**: es lo que manda en las webs pesadas, aunque el 1038 lo bajó entre un 24 y un 30 %. Medir con `tools/banco_web/perfil.py`.
-3. **Medidas con fracciones.** La colocación trabaja en puntos enteros y Chrome en fracciones: textos y columnas bailan un punto.
+1. **Pintar solo lo que cambia.** Hecho para casi todo entre el 1036, el 1113 y el 1132; lo que falta está arriba.
+2. **JavaScript**: es lo que manda en las webs pesadas. Medir con `tools/banco_web/perfil.py`.
+3. **Medidas con fracciones.** Los anchos van en 1/64 de punto desde el 1134; el tamaño de letra y los altos, todavía en puntos enteros.
 4. **TikTok**: la barra lateral se queda a medias (`a.init is not a function`).
 5. **Zalando** responde que el navegador no es compatible: lo decide su servidor por el nombre. Falta decidir si se cambia el nombre.
 6. **Rejillas**: un elemento absoluto con `grid-column` se coloca respecto a toda la rejilla y no a su celda.
 7. **Datos de las webs** (`indexedDB`): se pierden al cerrar el navegador.
-8. **Formatos y piezas grandes**: AVIF, JPEG XL, WebGL y las páginas con juegos de caracteres antiguos no latinos.
+8. **Formatos y piezas grandes**: AVIF, JPEG XL, WebGPU y las páginas con juegos de caracteres antiguos no latinos.
 9. **TLS 1.2 con AES-256** y certificados P-384 en servidores que no aceptan otra cosa.
 
 **Fuera de alcance:** música y vídeo con protección de copia (DRM): necesita un componente cerrado con licencia.
@@ -199,4 +209,4 @@ Dados el 22 y el 23 de diciembre de 2026 para el navegador: `web_net.c`, `web_pa
 `web_r3_abi.h`; `tls13.c` y `tls13.h` para HTTP/2 y TLS 1.2; `tlscrypto.c` para el cifrado por hardware. Los demás archivos protegidos
 siguen necesitando preguntar antes.
 
-El 25 de diciembre dio permiso para cualquier archivo, pero solo para aquella sesión: en una nueva hay que volver a preguntar.
+El 25 de diciembre dio permiso para cualquier archivo, pero solo para la sesión que acabó con el 1136: en una nueva hay que volver a preguntar.

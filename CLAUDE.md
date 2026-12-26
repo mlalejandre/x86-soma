@@ -584,7 +584,7 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   rueda, por `wp_rueda`. `p->rat_no` a 1 significa que la página se ha quedado con el arrastre y no se selecciona texto. Un
   suceso que nadie escucha no llega a JavaScript (`js_dom_escucha`)  <!-- SOMA_970_RATON -->
 - **971** lo que un navegador actual ofrece y no es de otra parte va en `src/apps/web_js_apis.js`, y solo si funciona (no se
-  anuncia WebGL, WebRTC ni audio). Las listas del DOM (`children`, `getElementsBy...`) son `JC_ARGS` con `flag 4`: antes de
+  anuncia WebGPU ni WebRTC). Las listas del DOM (`children`, `getElementsBy...`) son `JC_ARGS` con `flag 4`: antes de
   mirar `el[]` hay que llamar a `LISTA_AL_DIA`. Todo cambio del árbol o de un atributo sube `wd_gen`  <!-- SOMA_971_COMPAT -->
 - **972** la validez de un campo se calcula en un solo sitio (`wf_validez`, `src/apps/web_valida.inc`): la usan el script, el
   CSS (`:invalid`) y el envío. Los estados nuevos de un nodo van en `f2` (`F2_*`), porque `flags` está llena. Quien cambie lo
@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1135, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1136, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1088,6 +1088,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1133** Chino, japonés y coreano: tercera letra de respaldo (`web_letras(2)`, `wf_resp`), `src/fonts/respaldo/chino.woff2`; se rehace con `tools/letras_1133.py`. Las caras de respaldo ya son las 253 a 255 y el número de cara cabe en 8 bits: no cabe otra sin bajar `WF_MAXWEB`. El proceso del navegador tiene un tope de 12 MiB (`USER_CODE_AREA`), contando la memoria fija: los búferes grandes, con `kmalloc`. `tools/programas_mod.py` lo comprueba al compilar.  <!-- SOMA_1133_CHINO -->
   **1134** El ancho exacto de una caja es `w` (entero) mas `cq` (1/64, lo que se aparta su contenido): quien calcule un ancho con decimales lo pone con `cq_pon`, que ademas tira lo ya colocado dentro. En el renglon todo va en 1/64 (`lxq`, `pend_sp`, `il_cabe`); no sumar anchos redondeados.  <!-- SOMA_1134_DECIMALES -->
   **1135** un canal con radar cuenta la mitad en `bss_vale`; el aviso de cambio de canal (elementos 37 y 60 de la baliza, en `conn_rx`) suelta la conexion y se busca de nuevo.  <!-- SOMA_1135_RADAR -->
+  **1136** WebGL está en `src/user/gl` (solo websvc, con `SOMA_GL`; sin funciones de C: `cad.h`) y su parte de JavaScript en `web_js_gl.js`, que se carga la primera vez que una página nombra WebGL. Lo que corre en `parte_vertices` y `parte_puntos` va en varios núcleos: ni memoria ni llamadas al sistema ahí, y el dibujo sale idéntico con uno y con cuatro (`tests/web/1136/reparto.html`). `vm.inc` se compila dos veces (SSE2 y AVX2). `websvc` ocupa 11,7 de 12 MB.  <!-- SOMA_1136_WEBGL -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

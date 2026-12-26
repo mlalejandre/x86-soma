@@ -1,0 +1,17 @@
+true
+WebGL 2.0
+bloque 84
+ejemplar 0 bien
+ejemplar 1 bien
+ejemplar 2 bien
+hueco bien
+cuentas bien
+texturas bien
+destino 0 bien
+destino 1 bien
+borde suave true
+255
+0
+vertices 0,1,0,2,3,-2,4,5,-4
+error 0
+true

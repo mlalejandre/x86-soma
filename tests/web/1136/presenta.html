@@ -1,0 +1,11 @@
+<!doctype html><canvas id=c width=40 height=40></canvas><canvas id=d width=40 height=40></canvas><canvas id=e width=20 height=20></canvas><script src=util.js></script><script>
+var g = c.getContext('webgl'), h = d.getContext('webgl', { preserveDrawingBuffer: true, alpha: false }), k = e.getContext('2d'), I = function () { return k.getImageData(5, 5, 1, 1).data; };
+[g, h].forEach(function (x) { x.clearColor(1, .5, 0, 1); x.clear(x.COLOR_BUFFER_BIT); }); k.drawImage(c, 0, 0, 20, 20); cerca('de un canvas a otro', I(), [255, 128, 0, 255]);
+o.push(c.toDataURL().slice(0, 22)); var m = new Image(); m.onload = function () { k.clearRect(0, 0, 20, 20); k.drawImage(m, 0, 0); cerca('guardado', I(), [255, 128, 0, 255]); requestAnimationFrame(function () { requestAnimationFrame(function () {
+  cerca('ya ensenado: vacio', punto(g, 5, 5), [0, 0, 0, 0]); cerca('se conserva', punto(h, 5, 5), [255, 128, 0, 255]); c.width = 60; g.clear(16384); o.push(g.drawingBufferWidth);
+  g.clearColor(.5, 0, 0, .5); g.clear(16384); k.clearRect(0, 0, 20, 20); k.drawImage(c, 0, 0); cerca('con transparencia', I(), [255, 0, 0, 128]);
+  // una textura sacada de un canvas de dos dimensiones
+  k.fillStyle = 'rgb(10,200,30)'; k.fillRect(0, 0, 20, 20); var t = h.createTexture(); h.bindTexture(h.TEXTURE_2D, t); h.texImage2D(h.TEXTURE_2D, 0, h.RGBA, h.RGBA, h.UNSIGNED_BYTE, e); h.texParameteri(h.TEXTURE_2D, h.TEXTURE_MIN_FILTER, h.LINEAR); h.texParameteri(h.TEXTURE_2D, h.TEXTURE_WRAP_S, h.CLAMP_TO_EDGE); h.texParameteri(h.TEXTURE_2D, h.TEXTURE_WRAP_T, h.CLAMP_TO_EDGE);
+  var p = progr(h, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }', 'precision mediump float; uniform sampler2D s; void main(){ gl_FragColor = texture2D(s, vec2(.5)); }'); datos(h, p, 'a', [-1, -1, 3, -1, -1, 3], 2); h.drawArrays(h.TRIANGLES, 0, 3); cerca('textura de un canvas', punto(h, 20, 20), [10, 200, 30, 255]); o.push('error ' + g.getError() + h.getError());
+}); }); }; m.src = c.toDataURL();
+</script>

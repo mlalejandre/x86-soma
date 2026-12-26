@@ -360,7 +360,7 @@ static const char REF_HTML[] =
     "- Funciona: HTML5 semantico, formularios, CSS (flexbox, grid, variables, transiciones, @media), JavaScript moderno (clases, async/await,\n"
     "  localStorage, setTimeout/setInterval, JSON, Math, Date), eventos (click, input, submit, keydown), DOM (getElementById, querySelector, createElement,\n"
     "  innerHTML, classList, style, addEventListener).\n"
-    "- <canvas> 2D funciona (getContext('2d'): trazados, texto, degradados, imagenes). NO funciona todavia: WebGL, audio/video, workers, fetch a la red.\n"
+    "- <canvas> 2D funciona (getContext('2d'): trazados, texto, degradados, imagenes) y WebGL 1 y 2 tambien (getContext('webgl2'): lo dibuja el procesador, asi que escenas sencillas y canvas pequenos). NO funciona todavia: WebGPU, audio/video, workers, fetch a la red.\n"
     "- Cada etiqueta cerrada, ids unicos, <img> con alt. Imagenes: SVG en linea o emojis; no hay archivos de imagen.\n";
 
 static const char EX_HTML[] =
@@ -1007,7 +1007,7 @@ static void verify_html_task(const char *src, struct verdict *v)
         ccat(v->issue, sizeof v->issue, "Carga recursos de internet ('"); ccat(v->issue, sizeof v->issue, ext[i]);
         ccat(v->issue, sizeof v->issue, "'): SOMA no tiene red en las paginas; pon todo el CSS y el JavaScript en linea, sin CDN ni fuentes externas. "); v->issues++; break;
     }
-    if (cfind(src, "getContext('webgl") || cfind(src, "getContext(\"webgl")) { ccat(v->issue, sizeof v->issue, "getContext('webgl'): el navegador de SOMA no tiene WebGL; dibuja con getContext('2d'). "); v->issues++; }   /* SOMA_526_CANVAS: el 2D ya funciona */
+    if (cfind(src, "getContext('webgpu") || cfind(src, "getContext(\"webgpu")) { ccat(v->issue, sizeof v->issue, "getContext('webgpu'): el navegador de SOMA no tiene WebGPU; dibuja con getContext('webgl2') o getContext('2d'). "); v->issues++; }   /* SOMA_526_CANVAS: el 2D ya funciona; SOMA_1136_WEBGL: y WebGL */
     if (!cfind(src, "<html") && !cfind(src, "<body") && !cfind(src, "<!DOCTYPE") && !cfind(src, "<!doctype")) { ccat(v->issue, sizeof v->issue, "No es una pagina HTML completa: empieza con <!DOCTYPE html><html lang=\"es\">. "); v->issues++; }
     if (cfind(src, "<link rel=\"stylesheet\"") || cfind(src, "<link rel=stylesheet")) { ccat(v->issue, sizeof v->issue, "Hay un <link> a una hoja de estilos: es UN solo archivo, pon el CSS dentro de <style>. "); v->issues++; }
     for (const char *p = src; (p = cfind(p, "<script")) != 0; p += 7) { const char *e = p; while (*e && *e != '>') e++; const char *sr = cfind(p, "src="); if (sr && sr < e) { ccat(v->issue, sizeof v->issue, "Hay un <script src=...>: es UN solo archivo, pon el JavaScript dentro de <script>. "); v->issues++; break; } }

@@ -7,6 +7,16 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1136_WEBGL -->
+### Gráficos en 3D en las webs: WebGL 1 y 2 (1136)
+
+- Las webs con gráficos en 3D funcionan: WebGL 1 y 2, dibujados por el procesador con todos los núcleos libres, sin tarjeta gráfica ni bibliotecas de fuera. Vistos: three.js, mapas de MapLibre y las pruebas de Khronos.
+- Las animaciones de JavaScript que tardan en dibujarse van más fluidas: una de 13 ms por cuadro pasa de 34 a 62 por segundo.
+- El navegador ya no se cierra cuando una página usa más de 64 MB en lienzos, y puede usar hasta un tercio de su memoria.
+- Las imágenes con pocos puntos transparentes ya no salen a veces opacas: se miraba solo uno de cada siete.
+- JavaScript estricto: una función declarada dentro de un bloque, fuera de cualquier función, se ve dentro de él.
+- Queda apuntado en `docs/NAVEGADOR_SIGUE.md` dónde se deja el navegador y por dónde seguir.
+
 <!-- SOMA_1135_RADAR -->
 ### La WiFi usa el 5 GHz aunque el router vaya por un canal con radar (1135)
 

@@ -1,0 +1,8 @@
+<!doctype html><script>"use strict"; var o = [];
+try { { function e1() { return 1; } o.push('e' + e1()); } } catch (e) { o.push('' + e); }
+try { { const q = 2; function e2() { return q; } o.push('e' + e2()); } } catch (e) { o.push('' + e); }
+try { if (1) { o.push('e' + e3()); function e3() { return 3; } } } catch (e) { o.push('' + e); }
+do { function e4() { return 4; } for (const k of [1]) o.push(e4()); } while (0);
+o.push(typeof e1, typeof window.e4); (function () { { function e5() { return 5; } o.push(e5()); } o.push(typeof e5); })();
+{ function e7() { return 1; } o.push(e7()); } { function e7() { return 2; } o.push(e7()); }
+</script><script>{ function e8() { return 8; } o.push(e8()); } o.push(typeof e8);</script>

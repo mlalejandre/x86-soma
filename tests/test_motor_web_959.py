@@ -347,6 +347,9 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1136"):                             # SOMA_1136_WEBGL: WebGL 1 y 2 al lado de Chrome (con dos niveles de margen en los colores), y el mismo dibujo, punto por punto, con uno y con cuatro nucleos
+    como_chrome("1136"); r = [subprocess.run([str(MOTOR), B + "1136/reparto.html", "-q", "-t", "500", "-e", "o.join(' ')"], capture_output=True, text=True, timeout=120, env=dict(os.environ, BANCO_HILOS=h, ASAN_OPTIONS="detect_leaks=0")).stdout.strip() for h in "03"]
+    di(r[0] == r[1] and r[0].endswith("true 0"), "1136 el mismo dibujo entre varios nucleos", str(r))
 if toca("1134"): como_chrome("1134")                                    # SOMA_1134_DECIMALES: 240 cajas al azar con el mismo numero de renglones que Chrome; lo justificado cuenta los blancos de entre trozos; un trozo de un solo texto mide solo ese texto
 if toca("1133"): como_chrome("1133")                                    # SOMA_1133_CHINO: chino, japones y coreano: anchos, renglones y alto como en Chrome
 if toca("1132"):                             # SOMA_1132_FIRMA: un cambio repinta solo los cuadros que cambian: la ventana tiene que quedar punto por punto como pintada entera

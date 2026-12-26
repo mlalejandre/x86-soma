@@ -1,0 +1,12 @@
+e1
+e2
+e3
+4
+undefined
+undefined
+5
+undefined
+1
+2
+8
+function

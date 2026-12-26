@@ -94,7 +94,7 @@ static int run_one_micro(struct jrt *rt)
 }
 void js_run_micro(struct jrt *rt)
 {
-    uint32_t guard = 0;
+    uint32_t guard = 0; rt->ntarea++;
     while (run_one_micro(rt)) { if (++guard > 5000000) { rt->halted = 1; break; } }
     report_unhandled(rt);
 }

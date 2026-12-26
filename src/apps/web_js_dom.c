@@ -18,6 +18,12 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_tiempos.h"
 #include "web_js_letras.h"
 #include "web_js_lienzo.h"
+#ifdef SOMA_GL
+#include "web_js_gl.h"
+#include "web_js_glya.h"
+void wgl_js_register(struct jrt *rt);      /* src/user/gl/gljs.c */
+static jv g_gl_carga(struct jrt *rt, jv t, jv *a, int n, int m) { (void)t; (void)a; (void)n; (void)m; int ok = 1, casa = rt->de_casa; wgl_js_register(rt); rt->de_casa = 1; jv r = js_eval_string(rt, WEB_GL, (uint32_t)wu_strlen(WEB_GL), &ok); rt->de_casa = (uint8_t)casa; if (!ok) js_throw(rt, r); return jundef(); }
+#endif
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
@@ -1525,6 +1531,7 @@ static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
 #include "web_js_sel.inc"   /* SOMA_969_EDITAR */
 void js_dom_cuadro(struct jrt *rt, int que)
 {
+    rt->ncuadro++;
     jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376cuadro")); if (!js_is_callable(f)) return;
     jv v[1] = { jint(que) }; (void)js_call(rt, f, jundef(), v, 1);
 }
@@ -1928,6 +1935,9 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
     if (ok) r = js_eval_string(rt, WEB_INTL, (uint32_t)wu_strlen(WEB_INTL), &ok);          /* SOMA_1098_ENCAJE: src/apps/web_js_intl.js */
     if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)wu_strlen(WEB_LIENZO), &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
+#ifdef SOMA_GL
+    reg_g(rt, "__glCarga", g_gl_carga, 0); if (ok) r = js_eval_string(rt, WEB_GLYA, (uint32_t)wu_strlen(WEB_GLYA), &ok);      /* SOMA_1136: src/apps/web_js_glya.js y web_js_gl.js */
+#endif
     if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); if (ok) r = js_eval_string(rt, WEB_SUBTITULOS, (uint32_t)wu_strlen(WEB_SUBTITULOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
     if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
