@@ -107,6 +107,9 @@ static void coloca2(struct wlay *L, struct wbox *c, int h, int cbh)
     c->cbh = cbh; c->def_h = d; lay_bfc(L, c); c->lw = c->w; c->ldh = d; c->h = h; c->cont_h = d; c->lbase = c->baseline;
 }
 static void coloca(struct wlay *L, struct wbox *c, int h, int cbh) { coloca2(L, c, h, cbh); desplaza(c); }   /* el alto definitivo (borde a borde) */
+/* SOMA_1122: lo que no se estira se queda con el alto que ha salido de su contenido, y ese no vale para los % de dentro (CSS Flexbox, 9.8): un "height: 100%" ahi es auto. El boton de
+ * los avisos de theguardian.com se quedaba en la mitad */
+static void asienta(struct wlay *L, struct wbox *c, int h, int cbh) { if (c->kind != BK_REPL && c->lw == c->w && c->ldh < 0 && c->h == h) { c->cont_h = wmax(0, h - relv(c)); c->baseline = c->lbase; desplaza(c); } else coloca(L, c, h, cbh); }
 static void reparte(int jc, int libre, int n, int *off, int *extra)    /* justify-content / align-content */
 {
     *off = *extra = 0; if (n < 1) return;
@@ -205,10 +208,10 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
                 struct wbox *c = it[i].b; if (ra) { if (it[i].autos & 1) { int v = (acm + ra + 128) / 256 - (acm + 128) / 256; c->ml += v; acm += ra; } if (it[i].autos & 2) { int v = (acm + ra + 128) / 256 - (acm + 128) / 256; c->mr += v; acm += ra; } }
                 int px = (int)((x + 128) >> 8); c->x = left + (inv ? cw - px - c->w - c->mr : px + c->ml); x += (int64_t)(c->ml + c->w + c->mr + hueco) * 256 + extra;
                 int al = alinea(s, c), h = c->h, fuera = alto - h - c->mt - c->mb; const struct wstyle *cs = estilo(c);
-                if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; coloca(L, c, h, cbh); continue; }
-                if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || cs->height.kind == LK_VAL)) && estira_flex(c, 1) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+                if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; asienta(L, c, h, cbh); continue; }
+                int est = 0; if (al == AI_STRETCH && !(cs && (cs->height.kind == LK_FIT || cs->height.kind == LK_VAL)) && estira_flex(c, 1) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); est = 1; h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
                 c->y = yl + c->mt + (al == AI_END ? alto - h - c->mt - c->mb : al == AI_CENTER ? (alto - h - c->mt - c->mb) / 2 : al == AI_BASELINE ? asc - c->mt - (c->baseline >= 0 ? c->baseline : c->h) : 0);
-                coloca(L, c, h, cbh);
+                if (est) coloca(L, c, h, cbh); else asienta(L, c, h, cbh);
             }
             y += alto + entre;
         }
@@ -225,8 +228,12 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
             int nat = -1, esp = altof, q = cs && cs->box_sizing ? relv(c) : 0; if (esp < 0 && c->kind != BK_REPL) esp = alto_prop(c, c->w - relh(c));
             int bas = cs && cs->flex_basis.kind == LK_VAL && !(cbh < 0 && (cs->flex_basis.pct || !cs->flex_basis.px)) ? wmax(0, lenv(&cs->flex_basis, wmax(0, cbh), 0) - q) : -1;
             lim_v(c, cbh, &it[i].mn, &it[i].mx); int automin = !recorta(c) && !(cs && cs->min_h.kind == LK_VAL && (cs->min_h.px || cs->min_h.pct || cs->min_h_hay));
+            if (bas < 0 && esp >= 0 && cs && cs->flex_basis.kind == LK_VAL && c->kind != BK_REPL) {      /* SOMA_1122: flex: 1 en una columna sin alto: la base es el contenido, no el height que diga */
+                c->cbh = cbh; c->def_h = -1; lay_bfc(L, c); c->lw = c->w; c->ldh = -1; c->lbase = c->baseline; bas = nat = c->h - relv(c); }
             if (bas < 0 && esp >= 0) bas = esp;
-            if (bas < 0 || (automin && !(esp >= 0 && esp == 0))) { nat = mide(L, c, cw, cbh) - relv(c); if (bas < 0) bas = nat; }
+            if (nat < 0 && (bas < 0 || (automin && !(esp >= 0 && esp == 0)))) { nat = mide(L, c, cw, cbh) - relv(c); if (bas < 0) bas = nat; }
+            if (automin && esp > bas && nat > bas && c->kind != BK_REPL && c->ldh >= 0) {      /* SOMA_1122: y lo minimo, tambien el contenido, sin contar su height */
+                c->cbh = cbh; c->def_h = -1; lay_bfc(L, c); c->lw = c->w; c->ldh = -1; c->lbase = c->baseline; nat = c->h - relv(c); }
             if (automin) { int m = nat >= 0 ? nat : 0; if (esp >= 0) m = wmin(esp, m); if (m > it[i].mx) m = it[i].mx; if (m > it[i].mn) it[i].mn = m; }
             it[i].base = bas; it[i].hyp = wclamp(bas, it[i].mn, it[i].mx); it[i].ex = relv(c) + c->mt + c->mb;
         }

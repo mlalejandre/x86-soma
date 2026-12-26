@@ -1,0 +1,4 @@
+<!doctype html><title>x</title><script>var o=[];var W=new Date(1798244966000),S=new Date(1781244966000);
+for(const l of ['en-US','en','en-GB','en-CA','es-US','es-MX','es-ES','fr-FR'])for(const z of ['America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu','America/Toronto','America/Halifax','America/Mexico_City','Europe/London','Atlantic/Canary','Europe/Lisbon']){
+var f=(d,n)=>new Intl.DateTimeFormat(l,{timeZone:z,timeZoneName:n}).formatToParts(d).find(x=>x.type=='timeZoneName').value;o.push(l+' '+z+' '+f(W,'short')+'|'+f(S,'short')+'|'+f(W,'long')+'|'+f(S,'long'))}
+</script>

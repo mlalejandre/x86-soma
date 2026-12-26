@@ -26,12 +26,12 @@ static const char *wf_valor(const struct wnode *n, char *tmp, uint32_t max)
 {
     if (n->tag == WT_TEXTAREA) { if (n->value) return n->value; for (const struct wnode *t = n->first; t; t = t->next) if (t->type == WN_TEXT) return t->name; return ""; }
     if (n->tag == WT_SELECT) {
-        int k = 0, i = 0, q = -1; const struct wnode *pr = 0, *r = 0; for (const struct wnode *o = n->first; o; ) {
-            if (o->type == WN_ELEM && o->tag == WT_OPTION) { if (!pr) pr = o; if ((n->flags & WNF_EDITED) ? k == n->sel : (q < 0 && wd_attr(o, "selected"))) { r = o; q = k; } k++; }
+        int k = 0, q = wl_select_index((struct wnode *)(uintptr_t)n); const struct wnode *r = 0; for (const struct wnode *o = n->first; o; ) {
+            if (o->type == WN_ELEM && o->tag == WT_OPTION) { if (k == q) r = o; k++; }
             if (o->type == WN_ELEM && o->tag == WT_OPTGROUP && o->first) { o = o->first; continue; }
             while (o && !o->next && o->parent != n) o = o->parent;
             o = o ? o->next : 0; }
-        (void)i; if (!r) r = pr; if (!r) return "";
+        if (!r) return "";
         const char *v = wd_attr(r, "value"); if (v) return v;
         const struct wnode *t = r->first; if (!t || t->type != WN_TEXT) return ""; wu_copy(tmp, t->name, max); return tmp;
     }

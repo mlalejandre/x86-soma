@@ -652,8 +652,8 @@ static const char *find_close(const char *p, const char *end, const char *name, 
 
 static void add_attr_raw(struct ps *s, struct wnode *n, const char *nm, uint32_t nl, const char *v, uint32_t vl, int has_v)
 {
-    char name[48]; uint32_t k = 0;
-    for (; k < nl && k < 47; k++) name[k] = (char)wu_lower(nm[k]);
+    char name[160]; uint32_t k = 0;
+    for (; k < nl && k < 159; k++) name[k] = (char)wu_lower(nm[k]);
     name[k] = 0;
     if (wd_attr(n, name)) return;
     struct wb dec = {0, 0, 0, 0};
@@ -743,7 +743,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
         uint32_t nl = (uint32_t)(q - ns);
         flush_text(s);
         int tag = wd_tag_of(ns, nl);
-        char lname[40]; uint32_t ll = nl < 39 ? nl : 39;
+        char lname[160]; uint32_t ll = nl < 159 ? nl : 159;       /* SOMA_1122: con 39 letras se cortaba <correos-cdk-section-automatic-responsive> */
         for (uint32_t i = 0; i < ll; i++) lname[i] = (char)wu_lower(ns[i]);
         lname[ll] = 0;
         if (tag == WT_NONE) tag = wd_tag_of(lname, ll);
@@ -979,4 +979,30 @@ struct wnode *wd_formulario(struct wnode *n)
     if (f && *f) { struct wnode *r = n; while (r->parent) r = r->parent; struct wnode *q = wd_by_id(r, f); return q && q->tag == WT_FORM ? q : 0; }
     for (; n; n = n->parent) if (n->type == WN_ELEM && n->tag == WT_FORM) return n;
     return 0;
+}
+
+/* ------------------------------------------------- la opcion elegida de un <select>. Aqui y no en web_layout.c: tambien la usa jsrun, que no maqueta */
+static void reune_op(struct wnode *n, struct wnode **out, int *cnt, int max)
+{
+    for (struct wnode *c = n->first; c; c = c->next) if (c->type == WN_ELEM) { if (c->tag == WT_OPTION) { if (*cnt < max) out[(*cnt)++] = c; } else if (c->tag == WT_OPTGROUP) reune_op(c, out, cnt, max); }
+}
+/* SOMA_1122: cual es la opcion elegida lo sabe la opcion (WNF_CHECKED), no un numero en la lista: al meter o quitar otras sigue siendo ella. Con la lista tocada, una
+ * opcion nueva que viene con selected se queda elegida; y quitar la elegida, o meter una cuando se habia puesto -1, vuelve a la primera que se pueda (HTML, "ask for a reset") */
+int wl_select_index(struct wnode *n)
+{
+    struct wnode *o[1024]; int c = 0, q = -1, nuevas = 0; reune_op(n, o, &c, 1024); const char *z = wd_attr(n, "size"); const int tocada = (n->flags & WNF_EDITED) != 0;
+    if (wd_attr(n, "multiple")) { for (int i = 0; i < c; i++) if ((o[i]->flags & WNF_EDITED) ? (o[i]->flags & WNF_CHECKED) != 0 : wd_attr(o[i], "selected") != 0) return i; return -1; }
+    for (int i = 0; i < c; i++) if (!(o[i]->flags & WNF_EDITED)) { nuevas = 1; if (wd_attr(o[i], "selected")) q = i; }
+    if (q >= 0) return q;
+    for (int i = 0; i < c; i++) if ((o[i]->flags & (WNF_EDITED | WNF_CHECKED)) == (WNF_EDITED | WNF_CHECKED)) q = i;
+    if (q >= 0) return q;
+    if ((tocada && n->sel < 0 && n->sel_anc == c && !nuevas) || (z && wu_atoi(z) > 1)) return -1;
+    for (int i = 0; i < c; i++) if (!wd_attr(o[i], "disabled") && !(o[i]->parent && o[i]->parent->tag == WT_OPTGROUP && wd_attr(o[i]->parent, "disabled"))) return i;
+    return -1;
+}
+void wl_select_pon(struct wnode *n, int i)                               /* elige la i-esima (fuera de la lista: ninguna). No vale para una multiple */
+{
+    struct wnode *o[1024]; int c = 0; reune_op(n, o, &c, 1024); if (i < 0 || i >= c) i = -1;
+    for (int k = 0; k < c; k++) o[k]->flags = (uint16_t)((o[k]->flags & ~WNF_CHECKED) | WNF_EDITED | (k == i ? WNF_CHECKED : 0));
+    n->sel = i; n->sel_anc = c; n->flags |= WNF_EDITED;
 }

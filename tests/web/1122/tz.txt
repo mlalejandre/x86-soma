@@ -1,0 +1,29 @@
+America/Chicago 6:29 PM CST
+America/Chicago s 12/25/2026, 6:29:26 PM
+America/Chicago e viernes, 25 de diciembre de 2026, 18:29
+Europe/Madrid 1:29 AM GMT+1
+Europe/Madrid s 12/26/2026, 1:29:26 AM
+Europe/Madrid e sábado, 26 de diciembre de 2026, 1:29
+Asia/Tokyo 9:29 AM GMT+9
+Asia/Tokyo s 12/26/2026, 9:29:26 AM
+Asia/Tokyo e sábado, 26 de diciembre de 2026, 9:29
+UTC 12:29 AM UTC
+UTC s 12/26/2026, 12:29:26 AM
+UTC e sábado, 26 de diciembre de 2026, 0:29
+America/New_York 7:29 PM EST
+America/New_York s 12/25/2026, 7:29:26 PM
+America/New_York e viernes, 25 de diciembre de 2026, 19:29
+Australia/Sydney 11:29 AM GMT+11
+Australia/Sydney s 12/26/2026, 11:29:26 AM
+Australia/Sydney e sábado, 26 de diciembre de 2026, 11:29
+Asia/Kolkata 5:59 AM GMT+5:30
+Asia/Kolkata s 12/26/2026, 5:59:26 AM
+Asia/Kolkata e sábado, 26 de diciembre de 2026, 5:59
+es-US 6:29 p.m. CST
+es-MX 6:29 p.m.
+iso 2026-12-27T00:29:26.000Z
+iso2 2026-12-27T00:29:26.000Z
+iso3 2026-12-27T00:29:26.000Z
+parts [{"type":"hour","value":"18"},{"type":"literal","value":" "},{"type":"timeZoneName","value":"GMT-06:00"}]
+ld -25200000
+es 18:29 GMT-6

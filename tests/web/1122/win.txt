@@ -1,0 +1,10 @@
+w= object
+d= object
+w.w= object
+var object
+var2 object
+del false
+self= 7
+def !TypeError
+top= object
+loc string

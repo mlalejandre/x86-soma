@@ -1,0 +1,17 @@
+<!doctype html><script>
+var o=[];function f(n,g){try{o.push(n+' '+g())}catch(e){o.push(n+' !'+e.name)}}
+f('a',()=>{var x={};Object.defineProperty(x,'k',{value:1});Object.defineProperty(x,'k',{value:2});return x.k});
+f('b',()=>{var x={};Object.defineProperty(x,'k',{value:1});Object.defineProperty(x,'k',{value:1});return x.k});
+f('c',()=>{var x={};Object.defineProperty(x,'k',{value:1,writable:true});Object.defineProperty(x,'k',{value:2});return x.k});
+f('d',()=>{Object.defineProperty(globalThis,'kk',{value:1});Object.defineProperty(globalThis,'kk',{value:2});return kk});
+f('e',()=>{Object.defineProperty(globalThis,'document',{value:2});return typeof document});
+f('f',()=>{Object.defineProperty(globalThis,'window',{get(){return 1}});return typeof window});
+f('g',()=>{'use strict';kk=3;return kk});
+f('h',()=>{'use strict';globalThis.kk=3;return kk});
+f('i',()=>{'use strict';document=3;return typeof document});
+f('j',()=>{'use strict';noexiste=3;return 1});
+f('k',()=>Reflect.defineProperty(globalThis,'document',{value:2}));
+f('l',()=>{delete globalThis.kk;return typeof kk});
+f('m',()=>{'use strict';delete globalThis.kk});
+window.o=o;document.title=o.join('\n')
+</script>

@@ -99,9 +99,24 @@ static void own_syms_into(jobj *o, jobj *out, struct jrt *rt, int enum_only)
 
 /* ------------------------------ Object ------------------------------ */
 enum { O_KEYS, O_VALUES, O_ENTRIES, O_ASSIGN, O_FREEZE, O_ISFROZEN, O_CREATE, O_GETPROTO, O_SETPROTO, O_DEFPROP, O_DEFPROPS, O_GETOWNNAMES, O_GETOWNDESC, O_FROMENTRIES, O_HASOWN, O_SEAL, O_ISEXT, O_PREVENT, O_IS, O_GETOWNDESCS, O_GETOWNSYMS, O_ISSEALED };
+static int mismo_valor(jv a, jv b) { if (a.t == JT_NUM && b.t == JT_NUM) return a.u.n == b.u.n || (f64_is_nan(a.u.n) && f64_is_nan(b.u.n)); return js_strict_eq(a, b); }
+/* SOMA_1122: lo que ya no se puede volver a definir: una propiedad con configurable: false (salvo dejarla como esta), o una nueva en un objeto cerrado */
+static int desc_choca(struct jrt *rt, jobj *o, jstr *key, jv d)
+{
+    if (o->cls == JC_ARRAY || o->cls == JC_PROXY || d.t != JT_OBJ) return 0;
+    key = js_intern(rt, key); struct jprop pv, *ex = js_ve(o, key, &pv); if (!ex) return !o->extensible || o->frozen;
+    if (!(ex->flags & JP_NOCONF) && !o->frozen) return 0;
+    jobj *q = d.u.o; jstr *kv = js_intern_c(rt, "value"), *kw = js_intern_c(rt, "writable"), *kg = js_intern_c(rt, "get"), *ks = js_intern_c(rt, "set"), *ke = js_intern_c(rt, "enumerable");
+    if (js_truthy(js_get_c(rt, d, "configurable")) || (js_has(rt, q, ke) && js_truthy(js_get(rt, d, ke)) != ((ex->flags & JP_ENUM) != 0))) return 1;
+    int da = js_has(rt, q, kv) || js_has(rt, q, kw), ac = js_has(rt, q, kg) || js_has(rt, q, ks);
+    if (ex->flags & JP_ACC) return da || (ac && ((js_has(rt, q, kg) && !mismo_valor(js_get(rt, d, kg), ex->val)) || (js_has(rt, q, ks) && !mismo_valor(js_get(rt, d, ks), ex->set))));
+    if (ac) return 1;
+    return ((ex->flags & JP_RO) || o->frozen) && (js_truthy(js_get(rt, d, kw)) || (js_has(rt, q, kv) && !mismo_valor(js_get(rt, d, kv), ex->val)));
+}
 static void from_desc(struct jrt *rt, jobj *o, jstr *key, jv d)
 {
     if (d.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El descriptor debe ser un objeto");
+    if (desc_choca(rt, o, key, d)) js_throw_err(rt, E_TYPE, "No se puede volver a definir la propiedad '%s'", js_user_sym(key) ? "(simbolo)" : key->d);
     int fl = 0; jv e = js_get_c(rt, d, "enumerable"), w = js_get_c(rt, d, "writable"), c = js_get_c(rt, d, "configurable");
     if (js_truthy(e)) fl |= JP_ENUM;
     if (!js_truthy(w)) fl |= JP_RO;
@@ -535,7 +550,7 @@ static jv reflect_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case R_SETPROTO: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.setPrototypeOf llamado sobre un valor que no es objeto"); obj_static(rt, thisv, args, argc, O_SETPROTO); return jbool(1);
     case R_ISEXT: return t.t == JT_OBJ ? obj_static(rt, thisv, args, argc, O_ISEXT) : jbool(0);
     case R_PREVENT: if (t.t == JT_OBJ) obj_static(rt, thisv, args, argc, O_PREVENT); return jbool(t.t == JT_OBJ);
-    case R_DEFINE: if (t.t == JT_OBJ) { js_fn_proto_ensure(rt, t); from_desc(rt, t.u.o, js_tostr(rt, ARG(1)), ARG(2)); return jbool(1); } return jbool(0);
+    case R_DEFINE: if (t.t == JT_OBJ) { js_fn_proto_ensure(rt, t); jstr *dk = js_tostr(rt, ARG(1)); if (desc_choca(rt, t.u.o, dk, ARG(2))) return jbool(0); from_desc(rt, t.u.o, dk, ARG(2)); return jbool(1); } return jbool(0);
     case R_DELETE: return jbool(t.t == JT_OBJ && js_delete(rt, t.u.o, js_tostr(rt, ARG(1))));
     }
     return jundef();

@@ -126,7 +126,7 @@ static const char *next_tok(const char *p, const char *end, const char **ts, uin
     int depth = 0;
     while (p < end) {
         if (*p == '(') depth++;
-        else if (*p == ')') { if (depth > 0) depth--; }
+        else if (*p == ')') { if (depth > 0 && !--depth) { p++; break; } }      /* SOMA_1122: tras un parentesis cerrado empieza otra cosa: minmax(0,1fr)max(340px,33%), url(x)no-repeat */
         else if (depth == 0 && (wu_isspace(*p) || *p == ',' || *p == '/')) { if (*p == '/' && p > *ts && p[-1] != ')' && 0) {} break; }
         else if ((*p == '"' || *p == '\'') && depth > 0) { char q = *p++; while (p < end && *p != q) p++; }
         p++;
@@ -158,10 +158,12 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
     if (wu_startsi(p, "min(") || wu_startsi(p, "max(") || wu_startsi(p, "clamp(")) {
         int isclamp = wu_lower(p[1]) == 'l', ismin = wu_lower(p[1]) == 'i'; p += isclamp ? 6 : 4;
         struct lin a[3]; int n = 0;
-        while (n < 3) { if (!calc_val(&p, end, cx, &a[n], depth + 1)) return 0; n++; while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ',') { p++; continue; } break; }
+        #define CMV(q) ((q).scalar ? (q).sc : (q).px + (q).pct / 125)      /* SOMA_1122: tambien entre numeros sueltos, y con mas de tres */
+        for (;;) { if (!calc_val(&p, end, cx, &a[n], depth + 1)) return 0; n++; if (n == 3 && !isclamp) { if (ismin ? CMV(a[1]) < CMV(a[0]) : CMV(a[1]) > CMV(a[0])) a[0] = a[1]; a[1] = a[2]; n = 2; } while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ',') { if (n >= 3) return 0; p++; continue; } break; }
         if (p < end && *p == ')') p++;
         /* sin contenedor conocido: se elige por el valor en px (aprox. 800 px para %) */
-        int64_t k[3]; for (int i = 0; i < n; i++) k[i] = a[i].px + a[i].pct / 125;
+        int64_t k[3]; for (int i = 0; i < n; i++) k[i] = CMV(a[i]);
+        #undef CMV
         int pick = 0;
         if (isclamp && n == 3) { pick = k[1] < k[0] ? 0 : (k[1] > k[2] ? 2 : 1); }
         else for (int i = 1; i < n; i++) if (ismin ? k[i] < k[pick] : k[i] > k[pick]) pick = i;
@@ -953,6 +955,8 @@ static void grid_place(const char *v, uint32_t vl, int16_t *gs, int16_t *ge, int
         if (span_next) { *gsp = (int16_t)(nv < 1 ? 1 : nv); span_next = 0; }
         else if (part == 0) *gs = (int16_t)nv; else *ge = (int16_t)nv;
     }
+    /* SOMA_1122: un nombre a secas vale para el principio y para el final (CSS Grid, 8.4): "grid-column: title" ocupa de title-start a title-end; la portada de theguardian.com salia en tiras */
+    if (!part && ns && ne && *ns && !*ne && !*gsp && !wu_isdigit(**ns) && !(**ns == '-' && wu_isdigit((*ns)[1]))) *ne = *ns;
 }
 
 /* SOMA_979: cual de las de un dibujo es, o -1 */
@@ -973,7 +977,49 @@ static void svp_pon(struct actx *a, struct wstyle *st, int k, const char *v, uin
     if (!st->svp) { st->svp = (struct wsvgp *)wa_zalloc(&a->c->d->ar, sizeof(struct wsvgp)); if (!st->svp) return; }
     st->svp->v[k] = css_guarda(a->c, v, vl); if (st->svp->v[k]) st->svp_hay |= 1ull << k;
 }
+/* SOMA_1122: calc(), min(), clamp()... que da un numero a secas, por su numero, en cualquier propiedad y dentro de cualquier funcion (rgb(calc(...)), scale(...)): la negrita de ikea.com es
+ * font-weight: clamp(400, var(--x), 700). 0 = nada que cambiar */
+static uint32_t calc_numeros(struct actx *a, int prop, const char *v, uint32_t vl, char *o, uint32_t cap)
+{
+    static const char FN[] = " calc min max clamp round mod rem abs sign sqrt pow hypot exp log sin cos tan atan2 "; uint32_t k = 0, i = 0; int hecho = 0; char q = 0;
+    while (i < vl) {
+        char c = v[i];
+        if (q) { if (c == q) q = 0; } else if (c == '"' || c == '\'') q = c;
+        else if (wu_isalpha(c) && (!i || !(wu_isalpha(v[i - 1]) || wu_isdigit(v[i - 1]) || v[i - 1] == '-' || v[i - 1] == '_'))) {
+            uint32_t j = i; while (j < vl && (wu_isalpha(v[j]) || wu_isdigit(v[j]) || v[j] == '-')) j++;
+            if (j < vl && v[j] == '(') {
+                char n[10]; uint32_t l = j - i; if (l == 3 && wu_strnieq(v + i, "url", 3)) return 0;
+                if (l <= 6) {
+                    n[0] = ' '; for (uint32_t x = 0; x < l; x++) n[1 + x] = v[i + x]; n[1 + l] = ' '; n[2 + l] = 0;
+                    if (wu_findi(FN, n)) {
+                        struct lin r; memset(&r, 0, sizeof r); const char *p = v + i;
+                        if (calc_val(&p, v + vl, &a->lc, &r, 0) && r.scalar && !r.ang && !r.cuad && p <= v + vl) {
+                            int64_t t = r.sc; if (prop == PR_Z_INDEX || prop == PR_ORDER) t = cf_suelo(t + 500, 1000) * 1000;
+                            t = t > 1000000000000LL ? 1000000000000LL : t < -1000000000000LL ? -1000000000000LL : t;
+                            char d[32]; uint32_t m = 0, g = 0; uint64_t e; if (t < 0) { d[m++] = '-'; t = -t; } e = (uint64_t)t / 1000; char y[24]; do { y[g++] = (char)('0' + e % 10); e /= 10; } while (e); while (g) d[m++] = y[--g];
+                            uint32_t f = (uint32_t)(t % 1000); if (f) { d[m++] = '.'; d[m++] = (char)('0' + f / 100); d[m++] = (char)('0' + f / 10 % 10); d[m++] = (char)('0' + f % 10); }
+                            if (k + m >= cap) return 0;
+                            memcpy(o + k, d, m); k += m; i = (uint32_t)(p - v); hecho = 1; continue;
+                        }
+                    }
+                }
+            }
+            if (k + (j - i) >= cap) return 0;
+            memcpy(o + k, v + i, j - i); k += j - i; i = j; continue;
+        }
+        if (k + 1 >= cap) return 0;
+        o[k++] = c; i++;
+    }
+    o[k] = 0; return hecho ? k : 0;
+}
+static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl);
+static __attribute__((noinline)) int apply_calc(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl) { char b[600]; uint32_t n = calc_numeros(a, prop, v, vl, b, sizeof b); if (n) apply_prop0(a, st, prop, b, n, 0, 0); return n != 0; }
 static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl)
+{
+    if (vl > 5 && vl < 500 && prop != PR_CUSTOM && prop != PR_CONTENT) for (uint32_t i = 3; i < vl; i++) if (v[i] == '(') { if (apply_calc(a, st, prop, v, vl)) return; break; }
+    apply_prop0(a, st, prop, v, vl, cname, cnl);
+}
+static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl)
 {
     while (vl && wu_isspace(v[0])) { v++; vl--; }
     while (vl && wu_isspace(v[vl - 1])) vl--;
@@ -2193,8 +2239,36 @@ static int ff_ext_ok(const char *u, uint32_t n)
     for (int i = 0; i < 4; i++) { uint32_t l = wu_strlen(ext[i]); if (e >= l && wu_strnieq(u + e - l, ext[i], l)) return 1; }
     return 0;
 }
+/* la primera de una lista de src que se sabe leer; *pq se queda detras de ella */
+static int ff_src(const char **pq, const char *qe, const char **url, uint32_t *urll)
+{
+    const char *q = *pq; int hay = 0;
+    while (q < qe && !hay) {
+        const char *it0 = q; int d2 = 0;
+        while (q < qe && (d2 || *q != ',')) { if (*q == '(') d2++; else if (*q == ')') { if (d2) d2--; } else if (*q == '"' || *q == '\'') { char qq = *q++; while (q < qe && *q != qq) q++; } if (q < qe) q++; }
+        const char *it1 = q; if (q < qe) q++;
+        while (it0 < it1 && wu_isspace(*it0)) it0++;
+        if (it1 - it0 < 5 || !wu_strnieq(it0, "url(", 4)) continue;
+        const char *u = it0 + 4; while (u < it1 && wu_isspace(*u)) u++;
+        char uq = (*u == '"' || *u == '\'') ? *u++ : 0; const char *us = u;
+        while (u < it1 && (uq ? *u != uq : *u != ')')) u++;
+        uint32_t ul = (uint32_t)(u - us);
+        const char *fm = 0; uint32_t fml = 0;
+        for (const char *f = u; f + 7 < it1; f++) if (wu_strnieq(f, "format(", 7)) { fm = f + 7; const char *fe = fm; while (fe < it1 && *fe != ')') fe++; fml = (uint32_t)(fe - fm); break; }
+        if (ul && (fm ? ff_fmt_ok(fm, fml) : ff_ext_ok(us, ul) || wu_strnieq(us, "data:", 5))) { *url = us; *urll = ul; hay = 1; }
+    }
+    *pq = q; return hay;
+}
+int wc_fuente_otra(struct wcss *c, struct wcfont *f)
+{
+    const char *u, *q = f->resto; uint32_t l; if (!q) return 0;
+    if (!ff_src(&q, q + wu_strlen(q), &u, &l)) { f->resto = 0; return 0; }
+    const char *n = wa_strndup(&c->d->ar, u, l); f->resto = *q ? q : 0; if (!n) return 0;
+    f->url = n; return 1;
+}
 static void parse_font_face(struct wcss *c, const char *s, const char *e)
 {
+    const char *resto = 0; uint32_t restol = 0;
     if (c->nfont >= WC_MAXFONT) return;
     char fam[48]; fam[0] = 0; const char *url = 0, *rg = 0; uint32_t urll = 0, rgl = 0; int w0 = 400, w1 = 400, it = 0, latin = 1, aw = 1;
     const char *p = s;
@@ -2213,20 +2287,7 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
             memcpy(fam, a, l); fam[l] = 0;
         } else if (is_kw(ns, nl, "src")) {
             const char *q = vs, *qe = vs + vl;
-            while (q < qe && !url) {
-                const char *it0 = q; int d2 = 0;
-                while (q < qe && (d2 || *q != ',')) { if (*q == '(') d2++; else if (*q == ')') { if (d2) d2--; } else if (*q == '"' || *q == '\'') { char qq = *q++; while (q < qe && *q != qq) q++; } q++; }
-                const char *it1 = q; if (q < qe) q++;
-                while (it0 < it1 && wu_isspace(*it0)) it0++;
-                if (it1 - it0 < 5 || !wu_strnieq(it0, "url(", 4)) continue;
-                const char *u = it0 + 4; while (u < it1 && wu_isspace(*u)) u++;
-                char uq = (*u == '"' || *u == '\'') ? *u++ : 0; const char *us = u;
-                while (u < it1 && (uq ? *u != uq : *u != ')')) u++;
-                uint32_t ul = (uint32_t)(u - us);
-                const char *fm = 0; uint32_t fml = 0;
-                for (const char *f = u; f + 7 < it1; f++) if (wu_strnieq(f, "format(", 7)) { fm = f + 7; const char *fe = fm; while (fe < it1 && *fe != ')') fe++; fml = (uint32_t)(fe - fm); break; }
-                if (ul && (fm ? ff_fmt_ok(fm, fml) : ff_ext_ok(us, ul) || wu_strnieq(us, "data:", 5))) { url = us; urll = ul; }
-            }
+            if (ff_src(&q, qe, &url, &urll)) { resto = q; restol = (uint32_t)(qe - q); }
         } else if (is_kw(ns, nl, "font-weight")) {
             aw = is_kw(vs, vl, "auto"); if (aw) continue;
             if (is_kw(vs, vl, "bold")) w0 = w1 = 700;
@@ -2245,6 +2306,7 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
     for (int i = 0; i < c->nfont; i++) { struct wcfont *q = &c->fonts[i]; if (q->fam == fi && q->w0 == w0 && q->w1 == w1 && q->italic == it && !q->rango == !rg && wu_strlen(q->url) == urll && !memcmp(q->url, url, urll) && (!rg || (wu_strlen(q->rango) == rgl && !memcmp(q->rango, rg, rgl))) && q->amb && !wc_amb_viva(c, q->amb)) { q->amb = c->amb_act; return; } }   /* la misma hoja, leida otra vez */
     struct wcfont *f = &c->fonts[c->nfont++]; memset(f, 0, sizeof *f);
     f->url = wa_strndup(&c->d->ar, url, urll); f->fam = (uint8_t)fi; f->w0 = (int16_t)w0; f->w1 = (int16_t)w1; f->italic = (uint8_t)it; f->latin = (uint8_t)latin; f->autow = (uint8_t)aw; f->amb = c->amb_act; f->rango = rg ? wa_strndup(&c->d->ar, rg, rgl) : 0; memset(c->fcache, 0, sizeof c->fcache);
+    f->resto = restol ? wa_strndup(&c->d->ar, resto, restol) : 0;
     if (!f->url) c->nfont--;
 }
 int wc_fuente_pon(struct wcss *c, const char *txt)
@@ -2323,7 +2385,7 @@ static void font_resolve(struct wcss *c, struct wstyle *st)
     if (c->fcache[h].fam == st->wfam && c->fcache[h].k0 == k0 && c->fcache[h].k1 == k1) { st->wface = c->fcache[h].cara; if (st->wface) st->bold = c->fcache[h].neg; return; }
     int best = -1, bs = 0x7FFFFFFF; const struct wambr *doc = c->ambs && c->amb_ord ? amb_en(c, c->d->root) : 0;
     for (int i = 0; i < c->nfont; i++) {
-        struct wcfont *f = &c->fonts[i]; if (f->fam + 1 != st->wfam || f->state == 3 || f->oculta) continue;
+        struct wcfont *f = &c->fonts[i]; if (f->fam + 1 != st->wfam || (f->state == 3 && !f->nada) || f->oculta) continue;
         if (f->amb && doc && !(doc->b[f->amb >> 5] >> (f->amb & 31) & 1)) continue;      /* SOMA_1008: las de hojas del documento; las de un arbol sombra no cuentan, como en los navegadores (renfe.com) */
         int sc = ((f->italic != (st->italic ? 1 : 0)) ? 10000 : 0) + peso_lejos(st->peso, f->w0, f->w1);
         if (!f->latin) sc += 100000;
@@ -2331,7 +2393,7 @@ static void font_resolve(struct wcss *c, struct wstyle *st)
     }
     if (best < 0) return;
     struct wcfont *f = &c->fonts[best]; f->want = 1;
-    if (f->state != 2) return;
+    if (f->state != 2) return;                                           /* SOMA_1122: si la que toca no existe (404), la letra de detras: no otra mas gorda de la misma familia (theguardian.com) */
     st->wface = wc_instancia ? (uint8_t)wc_instancia(c, f, st) : f->face;
     st->bold = st->peso >= 600 && f->w1 < 600;                            /* solo se engorda la que no llega a negrita */
     c->fcache[h].k0 = k0; c->fcache[h].k1 = k1; c->fcache[h].fam = st->wfam; c->fcache[h].cara = st->wface; c->fcache[h].neg = st->bold;
@@ -2695,6 +2757,8 @@ static const struct wvar *find_var(const struct wvar *v, const char *name, uint3
     return find_var_en(v, name, nl, h, wu_hash(name, nl), 0);
 }
 
+/* SOMA_1122: lo que vale una variable no se pega a lo de al lado: "var(--b)solid var(--c)" (asi lo dejan los que comprimen las hojas) es "1px solid red" y no "1pxsolid red" */
+static int va_pegado(char a, char b) { return (wu_isalnum(a) || a == '_' || a == '-' || a == '%' || a == '.' || a == ')' || (uint8_t)a > 127) && (wu_isalnum(b) || b == '_' || b == '-' || b == '.' || b == '#' || (uint8_t)b > 127); }
 static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, uint32_t n, char *out, uint32_t max, int depth)
 {
     uint32_t o = 0;
@@ -2708,10 +2772,14 @@ static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, 
             while (j < n && d && in[j] != ')') j++;
             const struct wvar *v = find_var(vars, in + ns, nl);
             if (depth > 20) return 0;   /* SOMA_188: antes 6 (los sistemas de diseno encadenan muchas variables) */
+            uint32_t o0 = o; if (o + 3 >= max) return 0;
+            if (o) out[o++] = 1;      /* sitio para la separacion, si hace falta */
             int r0 = v && !wu_strieq(v->val, "initial") ? expand_vars(c, vars, v->val, wu_strlen(v->val), out + o, max - o, depth + 1) : 0;   /* SOMA_979: --x: initial, o que no se puede resolver: vale lo de detras de la coma (tablas de Bootstrap) */
             if (r0) o += (uint32_t)r0 - 1;
             else if (fb) { int r = expand_vars(c, vars, fb, fl, out + o, max - o, depth + 1); if (!r) return 0; o += (uint32_t)r - 1; }
             else return 0;
+            if (o0) { if (o > o0 + 1 && va_pegado(out[o0 - 1], out[o0 + 1])) out[o0] = ' '; else { memmove(out + o0, out + o0 + 1, o - o0 - 1); o--; } }
+            if (o > o0 && o + 2 < max && j + 1 < n && !(n - j > 5 && wu_strnieq(in + j + 1, "var(", 4)) && va_pegado(out[o - 1], in[j + 1])) out[o++] = ' ';
             i = j + 1; continue;
         }
         if (o + 2 >= max) return 0;

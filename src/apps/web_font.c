@@ -107,6 +107,8 @@ int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold)
     if (!wf_faces[f].ok) { wf_cur = -1; return 0; }
     wf_cur = -1;                                   /* la cara activa la vuelve a elegir quien dibuje */
     wf_web_key[f] = key; wf_web_bold[f] = (uint8_t)(bold & 1); wf_web_ital[f] = (uint8_t)(bold >> 1 & 1); wf_base[f] = (uint8_t)f; wf_sig_c[f] = 0; wf_nweb++; wf_web_bytes += n;
+    for (uint32_t i = 0, k = n > 12 ? (uint32_t)sfnt[4] << 8 | sfnt[5] : 0; i < k && 28 + i * 16 <= n; i++) {      /* SOMA_1122: la que ya es negrita (OS/2, usWeightClass) no se engorda, diga lo que diga la hoja: el titulo de mercadona.es */
+        const uint8_t *t = sfnt + 12 + i * 16; uint32_t o = (uint32_t)t[8] << 24 | (uint32_t)t[9] << 16 | (uint32_t)t[10] << 8 | t[11]; if (!memcmp(t, "OS/2", 4) && o < n && n - o >= 6 && ((uint32_t)sfnt[o + 4] << 8 | sfnt[o + 5]) >= 600) wf_web_bold[f] = 1; }
     struct wf_ej *e = &wf_ejs[f]; e->n = wff_ejes(sfnt, n, e->tag, e->mn, e->df, e->mx, 16); memcpy(e->v, e->df, sizeof e->v);
     for (int i = 0; i < e->n; i++) if (e->tag[i] == 0x77676874u) wf_web_bold[f] = e->df[i] >= 600 << 16;
     return f;

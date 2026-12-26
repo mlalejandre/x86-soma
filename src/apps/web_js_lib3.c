@@ -329,38 +329,79 @@ static const char *MONF[] = { "January", "February", "March", "April", "May", "J
 static const char *MONES[] = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
 static const char *DAYES[] = { "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado" };
 static const char *DAYF[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+/* SOMA_1122: las fechas se leen como en Chrome (dateparser de V8). Primero la forma de ISO 8601 entera, y si no la es, la forma libre: numeros, meses, a. m. y zonas en cualquier
+ * orden, sin mas palabras despues del primer numero. "2026-12-26T18:29:26-0600" era enero, "26/12/2026" era 2028, y "6:29 PM EST" no miraba la zona */
+struct fch { const char *p; int64_t d[3]; int nd, mes; int64_t h[4]; int nh, pm; int zs, zh, zm; };      /* pm: -1 no dicho, 0 a. m., 12 p. m.; zs: 0 sin zona */
+static int f2(const char *p, int *v) { if (!wu_isdigit(p[0]) || !wu_isdigit(p[1]) || wu_isdigit(p[2])) return 0; *v = (p[0] - '0') * 10 + p[1] - '0'; return 1; }
+static int64_t f_num(const char **p, int *l) { int64_t v = 0; int n = 0; while (wu_isdigit(**p)) { if (v < 100000000) v = v * 10 + (**p - '0'); (*p)++; n++; } if (l) *l = n; return v; }
+static int f_ms(const char **p) { int v = 0, n = 0; while (wu_isdigit(**p)) { if (n < 3) { v = v * 10 + (**p - '0'); n++; } (*p)++; } while (n++ < 3) v *= 10; return v; }
+static int fecha_iso(const char *p, int64_t *out)      /* 1 si, 0 no lo es, -1 lo es y esta mal */
+{
+    int64_t y; int mo = 1, d = 1, h = 0, mi = 0, sec = 0, ms = 0, n = 0, con_h = 0, zona = 0, tz = 0;
+    if ((*p == '+' || *p == '-') && wu_isdigit(p[1])) { int neg = *p == '-'; p++; y = f_num(&p, &n); if (n != 6 || (neg && !y)) return 0; if (neg) y = -y; }      /* SOMA_998: +275760-09-13 */
+    else { y = f_num(&p, &n); if (n != 4) return 0; }
+    if (*p == '-') { if (!f2(p + 1, &mo) || mo < 1 || mo > 12) return 0; p += 3; if (*p == '-') { if (!f2(p + 1, &d) || d < 1 || d > 31) return 0; p += 3; } }
+    if (*p == 'T' || *p == 't') {
+        con_h = 1; p++; if (!f2(p, &h) || h > 24 || p[2] != ':') return -1;
+        p += 3; if (!f2(p, &mi) || mi > 59 || (h == 24 && mi)) return -1;
+        p += 2; if (*p == ':') { if (!f2(p + 1, &sec) || sec > 59 || (h == 24 && sec)) return -1; p += 3; if (*p == '.') { p++; if (!wu_isdigit(*p)) return -1; ms = f_ms(&p); if (h == 24 && ms) return -1; } }
+        if (*p == 'Z' || *p == 'z') { p++; zona = 1; }
+        else if (*p == '+' || *p == '-') { int neg = *p == '-', a, b; p++; const char *q = p; int64_t v = f_num(&q, &n); zona = 1;
+            if (n == 4) { a = (int)(v / 100); b = (int)(v % 100); p = q; } else { if (n != 2 || *q != ':' || !f2(q + 1, &b)) return -1; a = (int)v; p = q + 3; }
+            if (a > 23 || b > 59) return -1;
+            tz = (a * 60 + b) * (neg ? -1 : 1); }
+        if (*p) return -1;
+    } else if (*p) return 0;
+    int64_t t = ms_from_parts(y, mo - 1, d, h, mi, sec, ms); *out = zona || !con_h ? t - (int64_t)tz * 60000 : js_zona_a_utc(t); return 1;      /* SOMA_961: con hora y sin zona, hora local; solo la fecha, UTC */
+}
+static int f_espera(const struct fch *f, int64_t n) { return (f->nh == 1 && n < 60) || (f->nh == 2 && n < 60) || (f->nh == 3 && n < 1000); }
 static int parse_date(const char *s, int64_t *out)
 {
-    const char *p = s; while (wu_isspace(*p)) p++;
-    int64_t y = 0, mo = 1, d = 1, h = 0, mi = 0, sec = 0, ms = 0; int tz = 0; int neg = 0; int con_tz = 0;
-    int largo = (*p == '+' || *p == '-') && wu_isdigit(p[1]); for (int i = 1; largo && i < 7; i++) if (!wu_isdigit(p[i])) largo = 0;      /* SOMA_998: +275760-09-13 */
-    if (largo || (wu_isdigit(p[0]) && wu_isdigit(p[1]) && wu_isdigit(p[2]) && wu_isdigit(p[3]) && (p[4] == '-' || p[4] == 0 || p[4] == 'T' || p[4] == '/'))) {   /* ISO */
-        const char *p0; if (largo) { y = wu_atoi(p + 1); if (*p == '-') { if (!y) return 0; y = -y; } p += 7; } else { y = wu_atoi(p); p += 4; }
-        p0 = p;
-        if (*p == '-' || *p == '/') { p++; mo = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '-' || *p == '/') { p++; d = wu_atoi(p); while (wu_isdigit(*p)) p++; } }
-        if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
-        con_tz = *p0 != '/' && !((*p == 'T' || *p == ' ') && wu_isdigit(p[1])) && (*p0 != '-' || (wu_isdigit(p0[1]) && wu_isdigit(p0[2]) && (p0[3] != '-' || (wu_isdigit(p0[4]) && wu_isdigit(p0[5])))));   /* 2020-1-1, con una cifra, es hora local */
-        if (*p == 'T' || *p == ' ') { p++; h = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; mi = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; sec = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '.') { p++; int dg = 0; ms = 0; while (wu_isdigit(*p)) { if (dg < 3) { ms = ms * 10 + (*p - '0'); dg++; } p++; } while (dg++ < 3) ms *= 10; } } } }
-        if (*p == 'Z' || *p == 'z') { p++; con_tz = 1; } else if (*p == '+' || *p == '-') { con_tz = 1; neg = *p == '-'; p++; int th = wu_atoi(p); p += 2; if (*p == ':') p++; int tm = wu_atoi(p); tz = (th * 60 + tm) * (neg ? -1 : 1); }
-        *out = con_tz ? ms_from_parts(y, mo - 1, d, h, mi, sec, ms) - (int64_t)tz * 60000 : js_zona_a_utc(ms_from_parts(y, mo - 1, d, h, mi, sec, ms)); return 1;   /* SOMA_961: con hora y sin zona, hora local; solo la fecha, UTC */
-    }
-    /* "Mon, 02 Jan 2006 15:04:05 GMT" / "January 2, 2006 10:00:00" / "2 January 2006" / "12/31/2020" */
-    int have_m = 0, have_y = 0, have_d = 0; int num[6], nn = 0; (void)have_d;
+    int r = fecha_iso(s, out); if (r) return r > 0;
+    static const struct { char n[4]; int8_t z; } ZON[] = { { "ut", 0 }, { "utc", 0 }, { "z", 0 }, { "gmt", 0 }, { "cdt", -5 }, { "cst", -6 }, { "edt", -4 }, { "est", -5 }, { "mdt", -6 }, { "mst", -7 }, { "pdt", -7 }, { "pst", -8 } };
+    struct fch f; memset(&f, 0, sizeof f); f.pm = -1; f.zh = f.zm = -1; const char *p = s; int leido = 0;
     while (*p) {
-        if (wu_isalpha(*p)) { const char *w = p; while (wu_isalpha(*p)) p++; uint32_t l = (uint32_t)(p - w); for (int i = 0; i < 12; i++) if (l >= 3 && wu_strnieq(w, MON[i], 3)) { mo = i + 1; have_m = 1; } if ((l == 3 || l == 1) && (wu_strnieq(w, "gmt", 3) || wu_strnieq(w, "utc", 3) || wu_strnieq(w, "z", 1))) con_tz = 1; if (l == 2 && wu_strnieq(w, "pm", 2) && h < 12) h += 12; if (l == 2 && wu_strnieq(w, "am", 2) && h == 12) h = 0; }
-        else if (wu_isdigit(*p)) {
-            int v = wu_atoi(p); const char *st = p; while (wu_isdigit(*p)) p++;
-            if (*p == ':') { h = v; p++; mi = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == ':') { p++; sec = wu_atoi(p); while (wu_isdigit(*p)) p++; } }
-            else if (*p == '/' && nn == 0) { mo = v; have_m = 1; p++; d = wu_atoi(p); while (wu_isdigit(*p)) p++; if (*p == '/') { p++; y = wu_atoi(p); have_y = 1; while (wu_isdigit(*p)) p++; } }
-            else if (p - st >= 3) { y = v; have_y = 1; } else if (nn < 6) num[nn++] = v;
+        if (*p == '(') { int n = 0; do { if (*p == '(') n++; else if (*p == ')') n--; p++; } while (*p && n > 0); continue; }
+        if (wu_isdigit(*p)) {
+            int64_t n = f_num(&p, 0); leido = 1;
+            if (*p == ':') { p++; if (*p == ':') { if (f.nh) return 0; p++; f.h[0] = n; f.h[1] = 0; f.nh = 2; } else { if (f.nh >= 4) return 0; f.h[f.nh++] = n; if (*p == '.') p++; } }
+            else if (*p == '.' && f_espera(&f, n)) { p++; f.h[f.nh++] = n; if (!wu_isdigit(*p)) return 0; int ms = f_ms(&p); while (f.nh < 3) f.h[f.nh++] = 0; f.h[3] = ms; f.nh = 4; }
+            else if (f.zh >= 0 && f.zm < 0 && n < 60) { if (*p == '.') p++; f.zm = (int)n; }
+            else if (f_espera(&f, n)) { if (*p == '.') p++; f.h[f.nh++] = n; while (f.nh < 4) f.h[f.nh++] = 0; if (*p && !wu_isspace(*p) && *p != '+' && *p != '-' && !((*p == 'Z' || *p == 'z') && !wu_isalpha(p[1]))) return 0; }
+            else { if (*p == '.') p++; if (f.nd >= 3) return 0; f.d[f.nd++] = n; if (*p == '-') p++; }
+            continue;
         }
-        else if ((*p == '+' || *p == '-') && wu_isdigit(p[1]) && have_y) { con_tz = 1; neg = *p == '-'; p++; int v = wu_atoi(p); tz = ((v / 100) * 60 + v % 100) * (neg ? -1 : 1); while (wu_isdigit(*p)) p++; }
-        else p++;
+        if (wu_isalpha(*p)) {
+            const char *w = p; while (wu_isalpha(*p)) p++;
+            int l = (int)(p - w), k = -1, z = -1; for (int i = 0; l >= 3 && i < 12; i++) if (wu_strnieq(w, MON[i], 3)) k = i;
+            if (l <= 3) for (uint32_t i = 0; i < sizeof ZON / sizeof *ZON; i++) if ((int)wu_strlen(ZON[i].n) == l && wu_strnieq(w, ZON[i].n, (uint32_t)l)) z = (int)i;
+            if (k >= 0) { f.mes = k + 1; if (*p == '-') p++; }
+            else if (l == 2 && f.nh && (wu_strnieq(w, "am", 2) || wu_strnieq(w, "pm", 2))) f.pm = w[0] == 'p' || w[0] == 'P' ? 12 : 0;
+            else if (z >= 0 && leido) { f.zs = ZON[z].z < 0 ? -1 : 1; f.zh = ZON[z].z < 0 ? -ZON[z].z : ZON[z].z; f.zm = 0; }
+            else if (leido || wu_isdigit(*p)) return 0;
+            continue;
+        }
+        if ((*p == '+' || *p == '-') && ((f.zs && !f.zh && !f.zm) || f.nh)) {
+            f.zs = *p == '-' ? -1 : 1; p++; int l = 0; int64_t n = f_num(&p, &l); leido = 1;
+            if (*p == ':') { f.zh = (int)(n > 9999 ? 9999 : n); f.zm = -1; } else if (l == 1 || l == 2) { f.zh = (int)n; f.zm = 0; } else if (l == 3 || l == 4) { f.zh = (int)(n / 100); f.zm = (int)(n % 100); } else return 0;
+            continue;
+        }
+        if ((*p == '+' || *p == '-' || *p == ')') && leido) return 0;
+        p++;
     }
-    if (nn > 0) d = num[0];
-    if (!have_y && nn > 1) { y = num[1] < 100 ? 2000 + num[1] : num[1]; have_y = 1; }
-    if (!have_y || !have_m) return 0;
-    *out = con_tz ? ms_from_parts(y, mo - 1, d, h, mi, sec, 0) - (int64_t)tz * 60000 : js_zona_a_utc(ms_from_parts(y, mo - 1, d, h, mi, sec, 0)); return 1;
+    if (f.nd < 1) return 0;
+    while (f.nd < 3) f.d[f.nd++] = 1;
+    #define F_DIA(v) ((v) >= 1 && (v) <= 31)
+    int64_t y, mo, d;
+    if (!f.mes) { if (!F_DIA(f.d[0])) { y = f.d[0]; mo = f.d[1]; d = f.d[2]; } else { mo = f.d[0]; d = f.d[1]; y = f.d[2]; } }
+    else { mo = f.mes; if (!F_DIA(f.d[0])) { y = f.d[0]; d = f.d[1]; } else { d = f.d[0]; y = f.d[1]; } }
+    if (y < 50) y += 2000; else if (y < 100) y += 1900;
+    if (mo < 1 || mo > 12 || !F_DIA(d) || y > 1000000) return 0;
+    #undef F_DIA
+    if (f.pm >= 0) { if (f.h[0] > 12) return 0; f.h[0] = f.h[0] % 12 + f.pm; }
+    if ((f.h[0] > 23 || f.h[1] > 59 || f.h[2] > 59) && !(f.h[0] == 24 && !f.h[1] && !f.h[2] && !f.h[3])) return 0;
+    int64_t t = ms_from_parts(y, mo - 1, d, f.h[0], f.h[1], f.h[2], f.h[3]);
+    *out = f.zs ? t - (int64_t)f.zs * ((int64_t)(f.zh > 0 ? f.zh : 0) * 60 + (f.zm > 0 ? f.zm : 0)) * 60000 : js_zona_a_utc(t); return 1;
 }
 enum { D_NOW, D_PARSE, D_UTC };
 static f64 tv(jv t) { return t.u.o->u.date.t; }

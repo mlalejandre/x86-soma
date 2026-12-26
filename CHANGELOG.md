@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1122_MASWEBS -->
+### Segunda tanda de webs: CNN, The Guardian, IKEA, Mercadona, Correos, Metro de Madrid, weather.com (1122)
+
+Segunda tanda de webs, SOMA al lado de Chrome (unas cuarenta portadas). cnn.com y theguardian.com ya no salen en tiras: las hojas de estilo comprimidas no dejan espacio tras un parentesis y SOMA lo leia todo pegado, y `grid-column: nombre` solo ponia el principio. ikea.com con su negrita (`clamp()` y `calc()` valen en cualquier propiedad), mercadona.es sin letra engordada dos veces, correos.es con sus tarjetas, metromadrid.es sin errores, weather.com con su hora: las fechas se leen como en Chrome y estan las 597 zonas horarias. Los parrafos vacios de WordPress ya no doblan los huecos.
+
 <!-- SOMA_1121_GUARDA -->
 ### El navegador autonomo guarda fotos, PDF, musica y videos, y lee los PDF (1121)
 

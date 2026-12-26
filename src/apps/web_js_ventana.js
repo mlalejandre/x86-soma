@@ -51,7 +51,11 @@
   };
   // un marco vacio en el que un script escribe tiene su documento aqui (__md), hasta que se le manda a otra direccion por su nombre
   var aqui = function (el) { if (!el.__md) return false; var i = W(12, el), u = i ? W(6, i) : 'about:srcdoc'; return u === 'about:srcdoc' || u === ''; };
-  var deMarco = function (el) { var i = W(12, el); if (!i) return null; var v = ventana(i); if (v.parent === v) { v.parent = g; v.top = idp ? to : g; Object.defineProperty(v, 'document', { configurable: true, get: function () { return copia(i) || undefined; } }); Object.defineProperty(v, 'frameElement', { configurable: true, value: el }); try { v.name = el.getAttribute('name') || ''; } catch (e) { } } return v; };
+  // SOMA_1122: lo de la casa (Array, JSON, fetch, setTimeout...) tal como estaba antes de los scripts de la pagina: es lo que da la ventana de un marco del mismo
+  // sitio. Hay quien crea uno solo para eso (metromadrid.es, lectores de pantalla en linea, medidores)
+  var casa = Object.getOwnPropertyDescriptors(g); 'window self globalThis top parent frames document location name opener length closed frameElement event origin 0'.split(' ').forEach(function (k) { delete casa[k]; });
+  var cc = casa.crypto; if (cc && cc.get) cc.get = cc.get.bind(g); casa = Object.defineProperties({}, casa);
+  var deMarco = function (el) { var i = W(12, el); if (!i) return null; var v = ventana(i), P = W(6, i) === null ? Object.prototype : casa; if (Object.getPrototypeOf(v) !== P) Object.setPrototypeOf(v, P); if (v.parent === v) { v.parent = g; v.top = idp ? to : g; Object.defineProperty(v, 'document', { configurable: true, get: function () { return copia(i) || undefined; } }); Object.defineProperty(v, 'frameElement', { configurable: true, value: el }); try { v.name = el.getAttribute('name') || ''; } catch (e) { } } return v; };
   if (IF) {
     var cw = Object.getOwnPropertyDescriptor(IF, 'contentWindow'), blanco = function (el) { return !el.getAttribute('srcdoc') && /^\s*(about:blank.*|javascript:.*)?\s*$/i.test(el.getAttribute('src') || ''); };
     // el documento de un marco vacio: lo que un script escribe en el pasa a ser su srcdoc

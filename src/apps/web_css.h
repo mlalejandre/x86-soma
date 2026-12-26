@@ -201,9 +201,10 @@ int wc_subst_vars(const struct wvar *vars, const char *in, char *out, uint32_t m
  * want: la usa algun elemento (se pide). latin: su unicode-range cubre el latin basico (o no tiene). */
 #define WC_MAXFONT 400
 #define WC_MAXFAM  100
-struct wcfont { const char *url, *rango; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin, autow, oculta, suelta; uint16_t amb; };   /* SOMA_995: rango = unicode-range; autow = sin font-weight: el que traiga */
+struct wcfont { const char *url, *rango, *resto; uint8_t nada; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin, autow, oculta, suelta; uint16_t amb; };   /* SOMA_995: rango = unicode-range; autow = sin font-weight: el que traiga */
 extern int (*wc_rasgos)(const uint32_t *tag, const uint8_t *v, int n);   /* SOMA_996 */
 int wc_rango_tiene(const char *r, uint32_t cp);
+int wc_fuente_otra(struct wcss *c, struct wcfont *f);        /* SOMA_1122: la primera de su src no ha llegado: la siguiente. 0 = no hay mas */
 int wc_fuente_pon(struct wcss *c, const char *txt);          /* SOMA_1010: una puesta por un script, escondida; su numero o -1 */
 int wc_fuente_vale(struct wcss *c, int i, const char **fam);
 int wc_cara(struct wcss *c, const char *fam, int peso, int cursiva, int px);      /* + 0x100 = hay que engordarla; para lo que no tiene estilo (canvas) */

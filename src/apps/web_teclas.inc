@@ -76,7 +76,7 @@ static void lista_elige(struct wpage *p, struct wnode *s, int i, int modo)   /* 
 {
     int c = wl_select_count(s), mul = wd_attr(s, "multiple") != 0, cambio = 0; if (i < 0 || i >= c) return;
     struct wnode *o = wl_select_option(s, i); if (!o || ctl_disabled(o)) return;
-    if (!mul) { cambio = !wl_opt_elegida(s, o); s->sel = i; }
+    if (!mul) { cambio = !wl_opt_elegida(s, o); wl_select_pon(s, i); }
     else {
         int a = modo == 2 ? s->sel : i, b = i; if (a < 0) a = i;
         if (a > b) { int t = a; a = b; b = t; }
@@ -97,7 +97,7 @@ static void lista_pulsa(struct wpage *p, struct wnode *s, int py, int mods)
 }
 static int lista_tecla(struct wpage *p, struct wnode *s, int key, int mods)
 {
-    int c = wl_select_count(s), i = s->sel; if (!(s->flags & WNF_EDITED)) i = wl_select_index(s);
+    int c = wl_select_count(s), i = wd_attr(s, "multiple") && (s->flags & WNF_EDITED) ? s->sel : wl_select_index(s);
     if (key == 16) i--; else if (key == 14) i++; else if (key == 1) i = 0; else if (key == 5) i = c - 1; else if (key == ' ') { lista_elige(p, s, i, 1); return 1; } else return 0;
     if (i < 0) i = 0;
     if (i >= c) i = c - 1;

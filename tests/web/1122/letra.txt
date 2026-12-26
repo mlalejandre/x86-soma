@@ -1,0 +1,4 @@
+segunda true
+falta true
+negrita true
+negra true

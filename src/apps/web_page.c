@@ -1275,6 +1275,8 @@ static void font_done(struct wpage *p, struct dlimg *j)
         if (f[i].state != 1) continue;
         char u[WN_URL_MAX]; abs_url(p, f[i].url, u, sizeof u);
         if (!wu_streq(u, j->url)) continue;
+        if (!face && wc_fuente_otra(p->css, &f[i])) { f[i].state = 0; f[i].want = 1; continue; }      /* SOMA_1122: src: url(a.woff2), url(a.woff): si la primera falla, la siguiente */
+        if (!face && j->rs.status >= 400 && j->rs.status < 500) f[i].nada = 1;
         fuente_puesta(f, n, i, face);
     }
     wc_inc_fuentes(p->css); p->recoloca = p->entera = 1; if (!p->need_style) p->need_style = 2;       /* se vuelve a maquetar con la fuente (font-display: swap) */
@@ -2391,6 +2393,9 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "align-content")) { wu_copy(out, s->align_content ? (s->align_content < 6 ? JC[s->align_content] : "normal") : "normal", max); return 0; }
     if (wu_streq(prop, "flex-grow") || wu_streq(prop, "flex-shrink")) { int v = prop[5] == 'g' ? s->flex_grow : s->flex_shrink; struct wb b = {0}; wb_addint(&b, v / 100); if (v % 100) { wb_addc(&b, '.'); int f = v % 100; if (f < 10) wb_addc(&b, '0'); if (f % 10 == 0) f /= 10; wb_addint(&b, f); } wu_copy(out, b.p ? b.p : "0", max); wb_free(&b); return 0; }
     if (wu_streq(prop, "flex-basis")) { fmt_len188(&s->flex_basis, s->flex_basis.pct && !s->flex_basis.px ? -1 : pw, "auto", out, max); return 0; }
+    if (wu_streq(prop, "column-count")) { char t[8]; int k = wu_itoa(s->col_n, t); t[k] = 0; wu_copy(out, s->col_n ? t : "auto", max); return 0; }      /* SOMA_1122 */
+    if (wu_streq(prop, "aspect-ratio")) { char t[40]; int a = s->ar_w, b = s->ar_h, k; if (!a || !b) { wu_copy(out, "auto", max); return 0; } for (int q = 1000; q > 1; q /= 10) if (a % q == 0 && b % q == 0) { a /= q; b /= q; break; }
+        k = wu_itoa(a, t); wu_copy(t + k, " / ", sizeof t - (uint32_t)k); k += 3; k += wu_itoa(b, t + k); t[k] = 0; wu_copy(out, t, max); return 0; }
     if (wu_streq(prop, "order")) { char t[16]; int k = wu_itoa(s->order, t); t[k] = 0; wu_copy(out, t, max); return 0; }
     if (wu_streq(prop, "row-gap") || wu_streq(prop, "column-gap")) { const struct wlen *l = prop[0] == 'r' ? &s->gap_r : &s->gap_c; if (l->kind == LK_VAL && !l->px && !l->pct && !(s->gap_hay & (prop[0] == 'r' ? 1 : 2))) wu_copy(out, "normal", max); else fmt_len188(l, pw, "normal", out, max); return 0; }
     if (wu_streq(prop, "white-space")) { wu_copy(out, s->white_space < 5 ? WS[s->white_space] : "normal", max); return 0; }
@@ -2433,9 +2438,9 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         else fmt_color(s->border_color[i] == 1 ? s->color : s->border_color[i], out, max);
         return 0; }
     if (wu_streq(prop, "box-shadow")) {
-        if (!(s->shadow_color >> 24)) { wu_copy(out, "none", max); return 0; }
-        char col[48]; fmt_color(s->shadow_color, col, sizeof col); struct wb b = {0}; wb_add(&b, col);
-        int v[4] = { s->shadow_x, s->shadow_y, s->shadow_blur, s->shadow_spread }; for (int i = 0; i < 4; i++) { wb_addc(&b, ' '); wb_addint(&b, v[i]); wb_add(&b, "px"); }
+        struct wb b = {0}; for (uint32_t i = 0; s->som && i < s->som->n; i++) {      /* SOMA_1122: la lista entera, tambien las de dentro */
+            const struct wsombra *q = &s->som->s[i]; char col[48]; fmt_color(q->c, col, sizeof col); if (i) wb_add(&b, ", "); wb_add(&b, col);
+            const int v[4] = { q->x, q->y, q->b, q->e }; for (int k = 0; k < 4; k++) { wb_addc(&b, ' '); wb_addint(&b, v[k]); wb_add(&b, "px"); } if (q->dentro) wb_add(&b, " inset"); }
         wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }
     if (wu_streq(prop, "filter") || wu_streq(prop, "backdrop-filter") || wu_streq(prop, "-webkit-backdrop-filter")) { struct wb b = {0}; wc_fil_txt(prop[0] == 'f' ? s->fil : s->bdf, &b, fmt_color); wu_copy(out, b.p ? b.p : "none", max); wb_free(&b); return 0; }   /* SOMA_981 */
     if (wu_streq(prop, "clip-path")) { wu_copy(out, s->ef[2] ? s->ef[2] : "none", max); return 0; }
@@ -3154,6 +3159,11 @@ static void start_js(struct wpage *p)
     p->js = wjs_new(p->doc, &p->host);
     if (!p->js) { wlog(2, "no se pudo crear el motor JavaScript (memoria)"); return; }
     wjs_set_url(p->js, p->url);
+    /* SOMA_1122: window, document, location y top no se pueden cambiar ni borrar (LegacyUnforgeable): `var window = {...}` en un script suelto dejaba la pagina sin
+     * window.document ni window.addEventListener (metromadrid.es). window y document, como dato y no como funcion: se leen a todas horas. Aqui y no con lo demas: un worker no los tiene */
+    static const char CIERRA[] = "(function(g){['window','document','top','location'].forEach(function(k){var d=Object.getOwnPropertyDescriptor(g,k);if(!d||!d.configurable)return;d.configurable=false;d.enumerable=true;"
+        "if(d.get){if(k!='location')d.set=undefined}else if(k=='location')return;else d.writable=false;Object.defineProperty(g,k,d)})})(this)";
+    (void)wjs_eval(p->js, CIERRA, sizeof CIERRA - 1, "soma");
 }
 static void fire_load(struct wpage *p)
 {
@@ -3865,7 +3875,7 @@ void wp_select_choose(struct wpage *p, struct wnode *sel, int index)
 {
     p->dd_sel = 0; if (!sel || index < 0 || index >= wl_select_count(sel)) return;
     int changed = wl_select_index(sel) != index;
-    sel->sel = index; sel->flags |= WNF_EDITED;
+    wl_select_pon(sel, index);
     if (changed) { fire(p, sel, "input", 0, 0, 0, 0, 0); fire(p, sel, "change", 0, 0, 0, 0, 0); }
     flush_nav(p);
 }

@@ -31,7 +31,8 @@ static int pi_lista(struct actx *a, const char *p, const char *e, struct wpistas
         while (p < e && wu_isspace(*p)) p++;
         if (p >= e) break;
         if (*p == '[') { const char *q = p + 1; while (q < e && *q != ']') q++; pi_nombres(N, p + 1, q, g->sub ? g->sub++ - 1 : g->n); p = q < e ? q + 1 : e; continue; }
-        const char *t = p; int d = 0; while (p < e && !(!d && (wu_isspace(*p) || *p == '['))) { if (*p == '(') d++; else if (*p == ')') d--; p++; } uint32_t n = (uint32_t)(p - t);
+        const char *t = p; int d = 0; while (p < e && !(!d && (wu_isspace(*p) || *p == '['))) { if (*p == '(') d++; else if (*p == ')' && !--d) { p++; break; } p++; }      /* SOMA_1122: "minmax(0,1fr)max(340px,33%)", sin espacio */
+        uint32_t n = (uint32_t)(p - t);
         if (is_kw(t, n, "subgrid") && !g->n && !prof) { g->sub = 1; continue; }
         if (n > 7 && wu_strnieq(t, "repeat(", 7)) {
             const char *u, *v, *q = parte_coma(t + 7, t + n - 1, &u, &v); if (!q || prof) return 0;
@@ -70,7 +71,7 @@ static void pi_corta(struct actx *a, struct wstyle *st, const char *v, uint32_t 
         while (p < b && wu_isspace(*p)) p++;
         if (p >= b) break;
         if (*p == '"' || *p == '\'') { const char *t = p++; while (p < b && *p != *t) p++; if (p < b) p++; if (sin) wb_add(&fi, " auto"); wb_addn(&ar, t, (uint32_t)(p - t)); wb_addc(&ar, ' '); sin = 1; continue; }
-        const char *t = p; int dd = 0; while (p < b && !((wu_isspace(*p) || *p == '"' || *p == '\'') && !dd)) { if (*p == '(' || *p == '[') dd++; else if (*p == ')' || *p == ']') dd--; p++; }
+        const char *t = p; int dd = 0; while (p < b && !((wu_isspace(*p) || *p == '"' || *p == '\'') && !dd)) { if (*p == '(' || *p == '[') dd++; else if ((*p == ')' || *p == ']') && !--dd) { p++; break; } p++; }
         if (is_kw(t, (uint32_t)(p - t), "auto-flow")) { afl[0] = 1; continue; }
         if (is_kw(t, (uint32_t)(p - t), "dense")) { st->grid_flow |= 2; continue; }
         wb_addc(&fi, ' '); wb_addn(&fi, t, (uint32_t)(p - t)); if (*t != '[') sin = 0;

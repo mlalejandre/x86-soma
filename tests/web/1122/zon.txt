@@ -1,0 +1,74 @@
+en-US America/New_York EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en-US America/Chicago CST|CDT|Central Standard Time|Central Daylight Time
+en-US America/Denver MST|MDT|Mountain Standard Time|Mountain Daylight Time
+en-US America/Phoenix MST|MST|Mountain Standard Time|Mountain Standard Time
+en-US America/Los_Angeles PST|PDT|Pacific Standard Time|Pacific Daylight Time
+en-US America/Anchorage AKST|AKDT|Alaska Standard Time|Alaska Daylight Time
+en-US Pacific/Honolulu HST|HST|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Standard Time
+en-US America/Toronto EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en-US America/Halifax AST|ADT|Atlantic Standard Time|Atlantic Daylight Time
+en-US America/Mexico_City CST|CST|Central Standard Time|Central Standard Time
+en America/New_York EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en America/Chicago CST|CDT|Central Standard Time|Central Daylight Time
+en America/Denver MST|MDT|Mountain Standard Time|Mountain Daylight Time
+en America/Phoenix MST|MST|Mountain Standard Time|Mountain Standard Time
+en America/Los_Angeles PST|PDT|Pacific Standard Time|Pacific Daylight Time
+en America/Anchorage AKST|AKDT|Alaska Standard Time|Alaska Daylight Time
+en Pacific/Honolulu HST|HST|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Standard Time
+en America/Toronto EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en America/Halifax AST|ADT|Atlantic Standard Time|Atlantic Daylight Time
+en America/Mexico_City CST|CST|Central Standard Time|Central Standard Time
+en-GB America/New_York GMT-5|GMT-4|Eastern Standard Time|Eastern Daylight Time
+en-GB America/Chicago GMT-6|GMT-5|Central Standard Time|Central Daylight Time
+en-GB America/Denver GMT-7|GMT-6|Mountain Standard Time|Mountain Daylight Time
+en-GB America/Phoenix GMT-7|GMT-7|Mountain Standard Time|Mountain Standard Time
+en-GB America/Los_Angeles GMT-8|GMT-7|Pacific Standard Time|Pacific Daylight Time
+en-GB America/Anchorage GMT-9|GMT-8|Alaska Standard Time|Alaska Daylight Time
+en-GB Pacific/Honolulu GMT-10|GMT-10|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Standard Time
+en-GB America/Toronto GMT-5|GMT-4|Eastern Standard Time|Eastern Daylight Time
+en-GB America/Halifax GMT-4|GMT-3|Atlantic Standard Time|Atlantic Daylight Time
+en-GB America/Mexico_City GMT-6|GMT-6|Central Standard Time|Central Standard Time
+en-GB Atlantic/Canary WET|WEST|Western European Standard Time|Western European Summer Time
+en-GB Europe/Lisbon WET|WEST|Western European Standard Time|Western European Summer Time
+en-CA America/New_York EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en-CA America/Chicago CST|CDT|Central Standard Time|Central Daylight Time
+en-CA America/Denver MST|MDT|Mountain Standard Time|Mountain Daylight Time
+en-CA America/Phoenix MST|MST|Mountain Standard Time|Mountain Standard Time
+en-CA America/Los_Angeles PST|PDT|Pacific Standard Time|Pacific Daylight Time
+en-CA America/Anchorage AKST|AKDT|Alaska Standard Time|Alaska Daylight Time
+en-CA Pacific/Honolulu HST|HST|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Standard Time
+en-CA America/Toronto EST|EDT|Eastern Standard Time|Eastern Daylight Time
+en-CA America/Halifax AST|ADT|Atlantic Standard Time|Atlantic Daylight Time
+en-CA America/Mexico_City CST|CST|Central Standard Time|Central Standard Time
+es-US America/New_York EST|EDT|hora estándar oriental|hora de verano oriental
+es-US America/Chicago CST|CDT|hora estándar central|hora de verano central
+es-US America/Denver MST|MDT|hora estándar de las Montañas Rocosas|hora de verano de las Montañas Rocosas
+es-US America/Phoenix MST|MST|hora estándar de las Montañas Rocosas|hora estándar de las Montañas Rocosas
+es-US America/Los_Angeles PST|PDT|hora estándar del Pacífico|hora de verano del Pacífico
+es-US America/Anchorage AKST|AKDT|hora estándar de Alaska|hora de verano de Alaska
+es-US Pacific/Honolulu HST|HST|hora estándar de Hawái-Aleutianas|hora estándar de Hawái-Aleutianas
+es-US America/Toronto EST|EDT|hora estándar oriental|hora de verano oriental
+es-US America/Halifax AST|ADT|hora estándar del Atlántico|hora de verano del Atlántico
+es-US America/Mexico_City CST|CST|hora estándar central|hora estándar central
+es-MX America/New_York GMT-5|GMT-4|hora estándar oriental|hora de verano oriental
+es-MX America/Chicago GMT-6|GMT-5|hora estándar central|hora de verano central
+es-MX America/Denver GMT-7|GMT-6|hora estándar de la montaña|hora de verano de la montaña
+es-MX America/Phoenix GMT-7|GMT-7|hora estándar de la montaña|hora estándar de la montaña
+es-MX America/Los_Angeles GMT-8|GMT-7|hora estándar del Pacífico|hora de verano del Pacífico
+es-MX America/Anchorage GMT-9|GMT-8|hora estándar de Alaska|hora de verano de Alaska
+es-MX Pacific/Honolulu GMT-10|GMT-10|hora estándar de Hawái-Aleutianas|hora estándar de Hawái-Aleutianas
+es-MX America/Toronto GMT-5|GMT-4|hora estándar oriental|hora de verano oriental
+es-MX America/Halifax GMT-4|GMT-3|hora estándar del Atlántico|hora de verano del Atlántico
+es-MX America/Mexico_City GMT-6|GMT-6|hora estándar central|hora estándar central
+es-ES America/New_York GMT-5|GMT-4|hora estándar oriental|hora de verano oriental
+es-ES America/Chicago GMT-6|GMT-5|hora estándar central|hora de verano central
+es-ES America/Denver GMT-7|GMT-6|hora estándar de las Montañas Rocosas|hora de verano de las Montañas Rocosas
+es-ES America/Phoenix GMT-7|GMT-7|hora estándar de las Montañas Rocosas|hora estándar de las Montañas Rocosas
+es-ES America/Los_Angeles GMT-8|GMT-7|hora estándar del Pacífico|hora de verano del Pacífico
+es-ES America/Anchorage GMT-9|GMT-8|hora estándar de Alaska|hora de verano de Alaska
+es-ES Pacific/Honolulu GMT-10|GMT-10|hora estándar de Hawái-Aleutianas|hora estándar de Hawái-Aleutianas
+es-ES America/Toronto GMT-5|GMT-4|hora estándar oriental|hora de verano oriental
+es-ES America/Halifax GMT-4|GMT-3|hora estándar del Atlántico|hora de verano del Atlántico
+es-ES America/Mexico_City GMT-6|GMT-6|hora estándar central|hora estándar central
+es-ES Atlantic/Canary WET|WEST|hora estándar de Europa occidental|hora de verano de Europa occidental
+es-ES Europe/Lisbon WET|WEST|hora estándar de Europa occidental|hora de verano de Europa occidental

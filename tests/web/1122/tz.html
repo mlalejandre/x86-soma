@@ -1,0 +1,15 @@
+<!doctype html><title>x</title><script>var o=[];var d=new Date(1798244966000);
+function t(n,f){try{o.push(n+' '+f())}catch(e){o.push(n+' !'+e.name+e.message)}}
+for(const z of ['America/Chicago','Europe/Madrid','Asia/Tokyo','UTC','America/New_York','Australia/Sydney','Asia/Kolkata']){
+t(z,()=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:z,timeZoneName:'short'}).format(d));
+t(z+' s',()=>d.toLocaleString('en-US',{timeZone:z}));
+t(z+' e',()=>d.toLocaleString('es-ES',{timeZone:z,dateStyle:'full',timeStyle:'short'}));}
+t('es-US',()=>new Intl.DateTimeFormat('es-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago',timeZoneName:'short'}).format(d));
+t('es-MX',()=>new Intl.DateTimeFormat('es-MX',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'America/Chicago'}).format(d));
+t('iso',()=>new Date('2026-12-26T18:29:26-06:00').toISOString());
+t('iso2',()=>new Date('2026-12-26T18:29:26-0600').toISOString());
+t('iso3',()=>new Date('2026-12-26 18:29:26 GMT-0600').toISOString());
+t('parts',()=>JSON.stringify(new Intl.DateTimeFormat('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/Chicago',timeZoneName:'longOffset'}).formatToParts(d)));
+t('ld',()=>new Date(d.toLocaleString('en-US',{timeZone:'America/Chicago'})).getTime()-d);
+t('es',()=>new Intl.DateTimeFormat('es',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago',timeZoneName:'short'}).format(d));
+document.title=o.join('\n')</script>

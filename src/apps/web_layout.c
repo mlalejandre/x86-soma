@@ -171,6 +171,13 @@ static uint32_t case_cp(uint32_t cp, int mode)   /* mode 1 mayus, 2 minus */
     else { if (cp >= 'A' && cp <= 'Z') return cp + 32; if (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) return cp + 32; if (cp >= 0x410 && cp <= 0x42F) return cp + 32; if (cp >= 0x400 && cp <= 0x40F) return cp + 80; if (cp >= 0x391 && cp <= 0x3A9) return cp + 32; }
     return cp;
 }
+/* SOMA_1122: text-transform en lo que escribe un boton o un desplegable (metromadrid.es: <input value="Ir"> es IR) */
+static const char *ctl_mayus(const struct wstyle *st, const char *s, char *o, uint32_t cap)
+{
+    if (!st || !st->text_transform || !s) return s;
+    uint32_t k = 0; int cap_ya = 1; while (*s && k + 5 < cap) { uint32_t adv, cp = wu_utf8_next(s, &adv); if (!adv) adv = 1; uint32_t nc = st->text_transform == 2 ? case_cp(cp, 2) : st->text_transform == 1 || cap_ya ? case_cp(cp, 1) : cp; cap_ya = cp == ' '; k += (uint32_t)wu_utf8_put(nc, o + k); s += adv; }
+    o[k] = 0; return o;
+}
 static const char *norm_text(struct wlay *L, const char *s, uint32_t n, const struct wstyle *st, uint32_t *outlen)
 {
     int ws = st->white_space; int preserve = (ws == WS_PRE || ws == WS_PRE_WRAP);
@@ -626,13 +633,6 @@ static void opt_collect(struct wnode *n, struct wnode **out, int *cnt, int max)
 }
 int wl_select_count(struct wnode *n) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); return c; }
 struct wnode *wl_select_option(struct wnode *n, int i) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); return (i >= 0 && i < c) ? o[i] : 0; }
-int wl_select_index(struct wnode *n)
-{
-    struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024);
-    if (n->flags & WNF_EDITED) return n->sel < c ? n->sel : 0;
-    for (int i = 0; i < c; i++) if (wd_attr(o[i], "selected")) return i;
-    return 0;
-}
 static const char *opt_label(struct wnode *o)
 {
     const char *l = wd_attr(o, "label"); if (l && *l) return l;
@@ -753,7 +753,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_LISTA: lista_mide(n, s, &nw, &nh); break;
     case CTL_FECHA: nw = fecha_ancho(wl_tipo_fecha(n), s); nh = lh + 2; break;
     case CTL_BARRA: nw = n->tag == WT_PROGRESS ? px * 10 : px * 5; nh = px; break;
-    case CTL_BTN_INPUT: { const char *t = wl_ctl_text(n); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
+    case CTL_BTN_INPUT: { char tt[400]; const char *t = ctl_mayus(s, wl_ctl_text(n), tt, sizeof tt); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
     case CTL_RANGE: nw = 129; nh = 16; break;
     case CTL_COLOR: nw = 38; nh = 15; break;
     case CTL_FILE: { const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); nw = 260; nh = lh; if (k) { int a, d; txt_metrics(k, &a, &d); int q = a + d + lenv(&k->padding[0], 0, 0) + lenv(&k->padding[2], 0, 0) + k->border_w[0] + k->border_w[2] + lenv(&k->margin[0], 0, 0) + lenv(&k->margin[2], 0, 0); if (q > nh) nh = q; nw = textw(k, wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", wd_attr(n, "multiple") ? 15 : 14) + lenv(&k->padding[1], 0, 0) + lenv(&k->padding[3], 0, 0) + k->border_w[1] + k->border_w[3] + lenv(&k->margin[1], 0, 0) + lenv(&k->margin[3], 0, 0) + textw(s, "Ning\303\272n archivo seleccionado", 28) + 2; } break; }                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
@@ -1069,6 +1069,16 @@ static void intrinsic(struct wlay *L, struct wbox *b)
     b->imin = mn; b->imax = wmax(mx, mn);
 }
 
+/* SOMA_1122: los margenes de b se juntan a traves de el: no tiene alto, ni borde, ni relleno, ni nada que se vea en linea (CSS 2, 8.3.1). Un <p></p> entre dos parrafos
+ * separaba el doble, y WordPress los pone a menudo */
+static int atraviesa(const struct wbox *b, int d)
+{
+    if (b->kind != BK_BLOCK || (b->flags & BF_BFC) || b->tab_sub || b->pt || b->pb || b->bt || b->bb || d > 20) return 0;
+    if (!(b->flags & BF_ANON) && b->st) { const struct wstyle *s = b->st; if (s->clear || s->display == D_LIST_ITEM || (s->height.kind != LK_AUTO && !(s->height.kind == LK_VAL && !s->height.pct && !s->height.px)) || (s->min_h.kind == LK_VAL && (s->min_h.pct || s->min_h.px)) || s->ar_w) return 0; }
+    for (int i = 0; i < b->nitems; i++) { const struct wii *t = &b->items[i]; if (t->type == II_ABS || t->type == II_FLOAT) continue; if (t->type != II_TEXT || t->st->white_space) return 0; for (uint32_t k = 0; k < t->len; k++) if (!wu_isspace(t->txt[k])) return 0; }
+    for (const struct wbox *c = b->first; c; c = c->next) if (!(c->flags & (BF_ABS | BF_FLOAT)) && !atraviesa(c, d + 1)) return 0;
+    return 1;
+}
 static void first_margin(struct wbox *b, int cw, int depth)
 {
     b->top_abs = 0; b->mt_eff = b->mt;
@@ -1078,7 +1088,8 @@ static void first_margin(struct wbox *b, int cw, int depth)
         if (c->st && c->st->clear) return;
         int ml = c->ml, mr = c->mr; edges(c, cw); c->ml = ml; c->mr = mr;      /* SOMA_1036: si no se vuelve a colocar, se queda con los suyos (margin: auto) */
         first_margin(c, cw, depth + 1);
-        b->mt_eff = collapse(b->mt, c->mt_eff); b->top_abs = 1; return;
+        b->mt_eff = collapse(b->mt_eff, c->mt_eff); b->top_abs = 1; if (!atraviesa(c, 0)) return;
+        b->mt_eff = collapse(b->mt_eff, c->mb);
     }
 }
 
@@ -1196,6 +1207,7 @@ struct wil {
     struct wdeco *dc; int ndc, capdc;
     struct went stk[32]; int sp;
     struct wbox *pf[24]; int npf;
+    struct wbox *ia[16]; int iax[16], nia;       /* SOMA_1122: absolutos en linea de la linea en curso: se van con ella al centrarla. iax: donde acababa la linea al llegar a el */
     struct wbox *pa[8]; int npa;                  /* SOMA_967: absolutos de bloque: van debajo de la linea en curso */
     int seg_open; uint32_t seg_s, seg_e; int seg_w, seg_x; const struct wii *seg_it;
     int recorte;                                /* SOMA_1000: lo que se le quita al ancho para repartir las lineas (text-wrap: balance) */
@@ -1256,10 +1268,15 @@ static void il_place_pending(struct wil *S)
 }
 static int deco_depth_cmp(const struct wldeco *a, const struct wldeco *b) { return a->depth - b->depth; }
 
+static int abs_en_linea(const struct wbox *x) { return x->st && (x->st->dis0 == D_INLINE || x->st->dis0 == D_INLINE_BLOCK || x->st->dis0 == D_INLINE_FLEX || x->st->dis0 == D_INLINE_GRID); }
 static void il_finish_line(struct wil *S, int forced, const struct wstyle *st_forced)
 {
-    if (!S->lhas && !forced) return;
     struct wbox *b = S->b;
+    if (!S->lhas && !forced) {                                             /* SOMA_1122: sin nada mas en la linea, un absoluto va al centro (o al final) de ella: el video de apple.com */
+        const int hueco = wmax(0, S->lright - S->lstart_x), o = b->st->text_align == TA_CENTER ? hueco / 2 : b->st->text_align == TA_RIGHT ? hueco : 0;
+        for (int i = 0; i < S->nia; i++) S->ia[i]->sx += o;
+        S->nia = 0; return;
+    }
     /* tramos de elementos en linea aun abiertos */
     for (int i = 0; i < S->sp; i++) {
         struct went *e = &S->stk[i];
@@ -1308,6 +1325,8 @@ static void il_finish_line(struct wil *S, int forced, const struct wstyle *st_fo
         }
     }
     if (off < 0) off = 0;
+    for (int i = 0; i < S->nia; i++) { if (S->iax[i] == S->lx && S->lhas) S->ia[i]->sx = S->lx; S->ia[i]->sx += off; }      /* detras de el no habia nada: el blanco de antes no cuenta */
+    S->nia = 0;
     if (off) {
         for (int i = S->fs; i < S->nfr; i++) S->fr[i].x += off;
         for (int i = 0; i < S->nla; i++) S->la[i].bx->x += off;
@@ -1555,12 +1574,12 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
             il_finish_line(S, 1, it->st); break;
         case II_ATOM: il_atom(S, it); break;
         case II_FLOAT: il_float(S, it); break;
-        case II_ABS: if (it->box && it->box->st->dis0 != D_INLINE && it->box->st->dis0 != D_INLINE_BLOCK && it->box->st->dis0 != D_INLINE_FLEX && it->box->st->dis0 != D_INLINE_GRID) { it->box->sx = S->left0; it->box->sy = S->ly; if ((S->lhas || S->seg_open) && S->npa < 8) S->pa[S->npa++] = it->box; } else if (it->box) { it->box->sx = S->lx + (S->lhas ? S->pend_sp : 0); it->box->sy = S->ly; } break;
+        case II_ABS: if (it->box && !abs_en_linea(it->box)) { it->box->sx = S->left0; it->box->sy = S->ly; if ((S->lhas || S->seg_open) && S->npa < 8) S->pa[S->npa++] = it->box; } else if (it->box) { it->box->sx = S->lx + (S->lhas ? S->pend_sp : 0); it->box->sy = S->ly; if (S->nia < 16) { S->iax[S->nia] = S->lx; S->ia[S->nia++] = it->box; } } break;
         default: break;
         }
     }
     il_flush_seg(S);
-    S->ending = 1; if (S->lhas) il_finish_line(S, 0, b->st); S->ending = 0;
+    S->ending = 1; if (S->lhas || S->nia) il_finish_line(S, 0, b->st); S->ending = 0;
     il_place_pending(S);
     int ch = S->ly - (b->pt + b->bt);
     b->baseline = S->last_base ? S->last_base : -1;
@@ -1588,7 +1607,7 @@ static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
     int cbh = alto_hijos(b);
     for (struct wbox *c = b->first; c; c = c->next) {
         if (web_stack_left() < 3000) break;
-        if (c->flags & BF_ABS) { c->sx = left; c->sy = y + (pend > 0 ? pend : 0); continue; }
+        if (c->flags & BF_ABS) { c->sx = left + (abs_en_linea(c) ? b->st->text_align == TA_CENTER ? cw / 2 : b->st->text_align == TA_RIGHT ? cw : 0 : 0); c->sy = y + (pend > 0 ? pend : 0); continue; }      /* SOMA_1122: en linea y sin nada mas en su linea */
         if (c->flags & BF_FLOAT) {
             size_block_w(L, c, cw, cbh, 2); lay_bfc(L, c);
             place_float(cx, L, c, y + (pend > 0 ? pend : 0), left, left + cw); continue;
@@ -1624,7 +1643,7 @@ static int lay_blocks(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
         }
         c->y = cy;
         lay_child(L, c, cx);
-        y = cy + c->h; pend = c->mb_eff; first = 0;
+        if (!c->h && atraviesa(c, 0)) { if (!first || !b->top_abs) pend = collapse(pend, collapse(mt, c->mb_eff)); } else { y = cy + c->h; pend = c->mb_eff; first = 0; }
         if (c->baseline >= 0) b->baseline = c->y + (c->kind == BK_BLOCK && !(c->flags & BF_ANON) && c->st && c->st->overflow_y && !c->st->ov_clip ? c->h : c->baseline);      /* SOMA_1098_ENCAJE: lo que recorta se apoya en su borde de abajo; lo que no tiene letra no quita la linea base de lo de antes */
     }
     int can_pass = !(b->flags & BF_BFC) && !b->pb && !b->bb && b->def_h < 0 && b->parent && !(b->tab_sub);
@@ -2680,12 +2699,12 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     case CTL_FECHA: pinta_fecha(P, b, cx_, cy_, cw, ch, wl_tipo_fecha(n), col, alpha); break;
     case CTL_BARRA: pinta_barra(P, b, x, y, alpha); break;
     case CTL_BTN_INPUT: {
-        const char *t = wl_ctl_text(n); int tl = wu_strlen(t), tw_ = textw(s, t, tl), sg = lenv(&s->text_indent, cw, 0), qx = (cw - tw_ - sg) / 2 + sg;
+        char tt[400]; const char *t = ctl_mayus(s, wl_ctl_text(n), tt, sizeof tt); int tl = wu_strlen(t), tw_ = textw(s, t, tl), sg = lenv(&s->text_indent, cw, 0), qx = (cw - tw_ - sg) / 2 + sg;
         /* SOMA_1119: text-indent (la lupa de bing.com esconde asi su "Buscar") y, como en Chrome, lo que no cabe en el boton se recorta */
         struct wpt Q = *P; clip_isect(&Q, x + b->bl, y + b->bt, b->w - b->bl - b->br, b->h - b->bt - b->bb);
         wf_draw(cx_ + qx, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha); clip_apply(P); break; }
     case CTL_SELECT: {
-        const char *t = wl_ctl_text(n); int tl = wu_strlen(t);
+        char tt[400]; const char *t = ctl_mayus(s, wl_ctl_text(n), tt, sizeof tt); int tl = wu_strlen(t);
         int sx0 = wl181_off() ? 0 : wmax(0, 4 - b->pl);   /* SOMA_188: margen interno del menu (Chrome) con padding 0 */
         struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw - 14 + sx0 / 2, ch);
         wf_draw(cx_ + sx0, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha);

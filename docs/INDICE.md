@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-907 documentos.
+908 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1122 | [SOMA_1122_MASWEBS - segunda tanda de webs: The Guardian, CNN, Correos, Metro de Madrid, IKEA, Mercadona...](PARCHE_1122_MASWEBS.md) |
 | 1121 | [SOMA_1121_GUARDA - «busca cinco fotos de Disneyland y guárdalas»](PARCHE_1121_GUARDA.md) |
 | 1120 | [SOMA_1120_ATRIBUTOS - setAttributeNS ponia el nombre donde no era](PARCHE_1120_ATRIBUTOS.md) |
 | 1119 | [SOMA_1119_ESTILOS - lo que fallaba en cincuenta webs](PARCHE_1119_ESTILOS.md) |

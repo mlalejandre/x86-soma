@@ -1,0 +1,13 @@
+b 3px | solid | rgb(1, 2, 3)
+c 3px | solid | rgb(255, 0, 0)
+d 3px | 4px
+e 3px | 5px
+f no-repeat, repeat | rgb(1, 2, 3)
+g 3px | 4px
+h 6px
+i 5px
+j rgb(1, 2, 3) 0px 0px 5px 0px inset
+k matrix(2, 0, 0, 2, 1, 2)
+l 12px | 24px
+m 1280px | 5px
+p 0px

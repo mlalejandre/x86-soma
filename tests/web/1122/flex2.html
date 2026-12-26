@@ -1,0 +1,10 @@
+<!doctype html><title>x</title><body style="margin:0"><style>.b{height:44px;min-height:24px;box-sizing:border-box}.c{display:flex;flex-direction:column}.r{display:flex}p{margin:0;line-height:20px;height:100%}</style>
+<div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div>
+<div class=r style="align-items:flex-start"><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div>
+<div class=r><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div>
+<div class=c><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div>
+<div class=c><div class=r style="align-items:flex-start"><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div></div>
+<div style="position:relative;height:200px"><div class=c style="position:absolute;height:auto"><div class=r style="align-items:flex-start"><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div></div></div>
+<div class=r style="height:200px"><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div>
+<div class=r style="height:200px;align-items:flex-start"><div class=c><p>aa</p><p style="height:auto">bb</p><div class=b>x</div></div></div>
+<script>var o=[...document.querySelectorAll('.b')].map((e,i)=>i+' '+[...e.parentElement.children].map(x=>x.offsetHeight)+' '+e.parentElement.offsetHeight)</script>

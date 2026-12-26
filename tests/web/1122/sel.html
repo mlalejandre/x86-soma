@@ -1,0 +1,24 @@
+<!doctype html><script>
+var o=[],S=()=>document.createElement('select'),O=(t,s)=>{var e=document.createElement('option');e.textContent=t;if(s)e.setAttribute('selected','');return e};
+function f(n,g){try{o.push(n+' '+g())}catch(e){o.push(n+' !'+e.message)}}
+f('vacio',()=>{var s=S();return s.selectedIndex+' '+s.options.length+' '+typeof s.options[0]+' '+s.value+'|'});
+f('mas',()=>{var s=S();s.appendChild(O('a'));s.appendChild(O('b'));return s.selectedIndex+s.value+s.options[s.selectedIndex].text});
+f('menos1',()=>{var s=S();s.selectedIndex=-1;s.appendChild(O('a'));s.appendChild(O('b'));return s.selectedIndex+s.value});
+f('menos1b',()=>{var s=S();s.appendChild(O('a'));s.selectedIndex=-1;var r=s.selectedIndex;s.appendChild(O('b'));return r+' '+s.selectedIndex+s.value});
+f('html',()=>{var s=S();s.innerHTML='<option>a<option>b';s.selectedIndex=-1;s.innerHTML='<option value=1>c</option><option>d</option>';return s.selectedIndex+s.value});
+f('htmladj',()=>{var s=S();s.selectedIndex=-1;s.insertAdjacentHTML('beforeend','<option value=1>c</option>');s.insertAdjacentHTML('beforeend','<option value=2>d</option>');return s.selectedIndex+s.value});
+f('sel',()=>{var s=S();s.appendChild(O('a',1));s.appendChild(O('b',1));return s.selectedIndex});
+f('quitaattr',()=>{var s=S();s.innerHTML='<option>a<option selected>b';var r=s.selectedIndex;s.options[1].removeAttribute('selected');return r+' '+s.selectedIndex});
+f('foreach',()=>{var s=S();s.innerHTML='<option>a<option>b';s.selectedIndex=-1;[...s.options].forEach(x=>x.removeAttribute('selected'));return s.selectedIndex});
+f('quita',()=>{var s=S();s.innerHTML='<option>a<option>b<option>c';s.selectedIndex=2;s.options[2].remove();return s.selectedIndex+' '+s.value});
+f('quita0',()=>{var s=S();s.innerHTML='<option>a<option>b<option>c';s.selectedIndex=2;s.options[0].remove();return s.selectedIndex+' '+s.value});
+f('add',()=>{var s=S();s.add(O('x'));s.add(O('y'),0);return s.selectedIndex+s.value+[...s.options].map(x=>x.text)});
+f('lento',()=>{var s=S();s.selectedIndex=-1;var fr=document.createDocumentFragment();fr.append(O('a'),O('b'));s.append(fr);return s.selectedIndex+s.value});
+f('valor',()=>{var s=S();s.innerHTML='<option>a<option>b';s.value='zz';var r=s.selectedIndex;s.append(O('c'));return r+' '+s.selectedIndex});
+f('dis',()=>{var s=S();s.innerHTML='<option disabled>a<option>b';return s.selectedIndex+s.value});
+f('mult',()=>{var s=S();s.multiple=true;s.innerHTML='<option>a<option>b';return s.selectedIndex});
+f('tam',()=>{var s=S();s.size=3;s.innerHTML='<option>a<option>b';return s.selectedIndex});
+f('grupo',()=>{var s=S();s.selectedIndex=-1;var g=document.createElement('optgroup');g.append(O('q'));s.append(g);return s.selectedIndex+s.value});
+f('prop',()=>{var s=S();s.selectedIndex=-1;var a=O('a'),b=O('b');b.selected=true;s.append(a);s.append(b);return s.selectedIndex});
+document.title=o.join('\n');
+</script>

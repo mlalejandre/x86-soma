@@ -559,16 +559,7 @@ static void opt_collect(struct wnode *n, struct wnode **o, int *c, int max)
 }
 static int op_elegida(const struct wnode *sel, const struct wnode *o) { return wd_attr(sel, "multiple") ? ((o->flags & WNF_EDITED) ? (o->flags & WNF_CHECKED) != 0 : wd_attr(o, "selected") != 0) : -1; }   /* SOMA_972: en una multiple cada opcion lleva lo suyo */
 static void op_elige(struct wnode *o, int si) { o->flags = (uint16_t)((o->flags & ~WNF_CHECKED) | WNF_EDITED | (si ? WNF_CHECKED : 0)); }
-static int sel_index(struct wnode *n)
-{
-    struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024);
-    if (wd_attr(n, "multiple")) { for (int i = 0; i < c; i++) if (op_elegida(n, o[i])) return i; return -1; }
-    if (n->flags & WNF_EDITED) return n->sel < c ? n->sel : (c ? 0 : -1);
-    for (int i = c - 1; i >= 0; i--) if (wd_attr(o[i], "selected")) return i;
-    const char *z = wd_attr(n, "size"); if (z && wu_atoi(z) > 1) return -1;
-    for (int i = 0; i < c; i++) if (!wd_attr(o[i], "disabled")) return i;
-    return -1;
-}
+static int sel_index(struct wnode *n) { return wl_select_index(n); }
 static jv opt_text(struct jrt *rt, struct wnode *o) { struct wb b = {0}; wd_text_content(o, &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
 static jv opt_value(struct jrt *rt, struct wnode *o) { const char *v = wd_attr(o, "value"); return v ? S(rt, v) : opt_text(rt, o); }
 static struct wnode *form_of(struct wnode *n) { return n->tag == WT_FORM ? 0 : wd_formulario(n); }   /* SOMA_972: tambien form="id" */
@@ -611,10 +602,9 @@ static void elegidas_de(struct jrt *rt, struct wnode *sel, struct wnode **o, int
 static void set_ctl_value(struct jrt *rt, struct wnode *n, jstr *s)
 {
     if (n->tag == WT_SELECT) {
-        struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); n->sel = -1;
-        for (int i = 0; i < c; i++) op_elige(o[i], 0);
-        for (int i = 0; i < c; i++) { jv v = opt_value(rt, o[i]); if (v.u.s->len == s->len && !memcmp(v.u.s->d, s->d, s->len)) { n->sel = i; op_elige(o[i], 1); break; } }
-        n->flags |= WNF_EDITED; elegidas_de(rt, n, o, c); touch_on(rt, n); return;
+        struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); wl_select_pon(n, -1);
+        for (int i = 0; i < c; i++) { jv v = opt_value(rt, o[i]); if (v.u.s->len == s->len && !memcmp(v.u.s->d, s->d, s->len)) { wl_select_pon(n, i); break; } }
+        elegidas_de(rt, n, o, c); touch_on(rt, n); return;
     }
     if (n->tag == WT_OPTION) { wd_set_attr(DOC(rt), n, "value", dupn(rt, s->d, s->len)); return; }
     if (n->value && wu_strlen(n->value) == s->len && !memcmp(n->value, s->d, s->len)) { n->flags |= WNF_EDITED; return; }   /* lo mismo que habia: el cursor no se mueve */
@@ -938,11 +928,11 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     switch (magic) {
     case P_NODETYPE: return jint(n == DOC(rt)->root ? 9 : is_frag(n) ? 11 : n->type);
     case P_NODENAME: if (n->type == WN_ELEM && !is_frag(n) && ((n->flags & WNF_XML) || svg_ns(n))) return S(rt, wd_nombre(n));
-        if (n->type == WN_ELEM && !is_frag(n)) { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
+        if (n->type == WN_ELEM && !is_frag(n)) { char u[160]; uint32_t i = 0; for (; n->name[i] && i < 158; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
         return S(rt, n->type == WN_TEXT ? "#text" : n->type == WN_COMMENT ? "#comment" : n->type == WN_DOC ? "#document" : "#document-fragment");
     case P_NS: if (n->type != WN_ELEM || is_frag(n)) return jnull();
         if (n->flags & WNF_XML) { const char *dp = wu_strchr(n->name, ':'); char k[80]; wu_copy(k, "xmlns", sizeof k); if (dp) { k[5] = ':'; uint32_t l = (uint32_t)(dp - n->name); if (l > 60) l = 60; memcpy(k + 6, n->name, l); k[6 + l] = 0; } for (const struct wnode *a = n; a; a = a->parent) { const char *v = a->type == WN_ELEM ? wd_attr(a, k) : 0; if (v) return *v ? S(rt, v) : jnull(); } return jnull(); } return S(rt, svg_ns(n) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml");   /* SOMA_188 */
-    case P_TAGNAME: if (svg_ns(n) || (n->flags & WNF_XML)) return S(rt, wd_nombre(n)); { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
+    case P_TAGNAME: if (svg_ns(n) || (n->flags & WNF_XML)) return S(rt, wd_nombre(n)); { char u[160]; uint32_t i = 0; for (; n->name[i] && i < 158; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
     case P_LOCALNAME: { const char *dp = (n->flags & WNF_XML) ? wu_strchr(n->name, ':') : 0; return S(rt, dp ? dp + 1 : wd_nombre(n)); }
     case P_NODEVALUE: if (set) { if (n->type == WN_TEXT || n->type == WN_COMMENT) {
             const char *old = n->name; jstr *nv = IS_NULLISH(a0) ? rt->s_empty : js_tostr(rt, a0); wd_texto_cambia(n, 0, js_u16len_n(old ? old : "", n->tlen), js_u16len(nv)); set_text(rt, n, nv);
@@ -1063,10 +1053,10 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent;
         struct wnode *o[1024]; int c = 0, idx = -1; if (sel) { opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) idx = i; }
         if (sel && wd_attr(sel, "multiple")) { if (set) { elegidas_de(rt, sel, o, c); op_elige(n, js_truthy(a0)); elegidas_de(rt, sel, o, c); touch_on(rt, sel); return jundef(); } return jbool(op_elegida(sel, n)); }
-        if (set) { if (sel && idx >= 0 && js_truthy(a0)) { elegidas_de(rt, sel, o, c); sel->sel = idx; sel->flags |= WNF_EDITED; elegidas_de(rt, sel, o, c); } else if (!sel) { if (js_truthy(a0)) wd_set_attr(DOC(rt), n, "selected", ""); else wd_del_attr(n, "selected"); } touch_on(rt, sel ? sel : n); return jundef(); }
-        return jbool(sel ? sel_index(sel) == idx : wd_attr(n, "selected") != 0);
+        if (set) { if (sel && idx >= 0 && js_truthy(a0)) { elegidas_de(rt, sel, o, c); wl_select_pon(sel, idx); elegidas_de(rt, sel, o, c); } else if (sel && idx >= 0 && sel_index(sel) == idx) { elegidas_de(rt, sel, o, c); wl_select_pon(sel, -1); sel->sel_anc = -1; elegidas_de(rt, sel, o, c); } else if (!sel) op_elige(n, js_truthy(a0)); touch_on(rt, sel ? sel : n); return jundef(); }
+        return jbool(sel ? sel_index(sel) == idx : (n->flags & WNF_EDITED) ? (n->flags & WNF_CHECKED) != 0 : wd_attr(n, "selected") != 0);
     }
-    case P_SELINDEX: if (set) { int32_t nu = (int32_t)f64_to_i64(js_tonum(rt, a0)); struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); n->sel = nu; if (wd_attr(n, "multiple")) for (int i = 0; i < c; i++) op_elige(o[i], i == n->sel); n->flags |= WNF_EDITED; elegidas_de(rt, n, o, c); touch_on(rt, n); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
+    case P_SELINDEX: if (set) { int32_t nu = (int32_t)f64_to_i64(js_tonum(rt, a0)); struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); elegidas_de(rt, n, o, c); wl_select_pon(n, nu); elegidas_de(rt, n, o, c); touch_on(rt, n); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
     case P_INDEX: { struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent; if (!sel) return jint(0); struct wnode *o[1024]; int c = 0; opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) return jint(i); return jint(0); }
     case P_OPTIONS: return lista_viva(rt, n, HK_L_OPCIONES, 0, "\377\376lo"); case P_SELECTEDOPTIONS: return lista_viva(rt, n, HK_L_ELEGIDAS, 0, "\377\376le");
     case P_FORM: return W(rt, form_of(n));

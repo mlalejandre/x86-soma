@@ -1,0 +1,8 @@
+a !TypeError
+b 1
+c 2
+d !TypeError
+e !TypeError
+f !TypeError
+k false
+l number

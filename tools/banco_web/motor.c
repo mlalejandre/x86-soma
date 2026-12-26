@@ -639,6 +639,7 @@ static int agente(const char *encargo, int w, int h)
         int muro = aviso[0] && !sosp;
         { uint32_t h = na_huella(&V, P->url, tx); if (toca && h == hu && !sosp && !muro) snprintf(aviso, sizeof aviso, "tu ultima accion no ha cambiado nada de lo que se ve: no la repitas, prueba otra cosa."); hu = h; toca = 0; }   /* SOMA_1090_NAVEGA */
         na_peticion(pet, sizeof pet, encargo, modo, P->url, P->title, &V, tx, hist, paso, max, aviso, pest, apu, hoy); aviso[0] = 0;
+        if (getenv("BANCO_AG_CONSOLA")) { int q = s_q; s_q = 0; fflush(stdout); int g = dup(1); dup2(2, 1); consola(); { char r[600] = ""; wp_eval_js(P, getenv("BANCO_AG_CONSOLA"), r, sizeof r); printf("[turno %d] %s\n", paso, r); } fflush(stdout); dup2(g, 1); close(g); s_q = q; }      /* lo que dice la consola, por stderr, y lo que da ese JavaScript */
         printf("=== TURNO %d ===\n%s\n=== FIN TURNO %d ===\n", paso, pet, paso); fflush(stdout);
         if (!ag_lee(resp, sizeof resp)) { printf("=== SIN RESPUESTA ===\n"); return 1; }
         struct na_accion A;

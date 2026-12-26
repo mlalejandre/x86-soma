@@ -1,0 +1,15 @@
+<!doctype html><body style="margin:0;font:16px/20px Arial"><style>.w{position:relative;width:400px;height:50px;text-align:center;background:#eee}.a{position:absolute;width:100px;height:10px}</style>
+<div class=w><video class=a id=a></video></div>
+<div class=w><span class=a id=b>x</span></div>
+<div class=w><div class=a id=c>x</div></div>
+<div class=w>hola <span class=a id=d>x</span></div>
+<div class=w style="text-align:right"><img class=a id=e></div>
+<div class=w><picture><img class=a id=f></picture><video class=a id=g></video></div>
+<div class=w>hola <span class=a id=h>x</span> mundo</div>
+<div class=w style="text-align:right">hola <span class=a id=i>x</span> mundo</div>
+<div class=w><p style="margin:0">uno</p><span class=a id=j>x</span></div>
+<div class=w style="text-align:center;direction:rtl"><span class=a id=k>x</span></div>
+<div class=w><b style="display:inline-block;width:30px">z</b><i class=a id=l>x</i></div>
+<div class=w><div style="height:20px"><video class=a id=m></video></div></div>
+<div class=w>hola<br><span class=a id=n>x</span></div><div class=w style="text-align:left">hola <span class=a id=o>x</span></div><div class=w style="width:60px">hola mundo <span class=a id=p>x</span> adios</div>
+<script>var o=[];onload=()=>o='abcdefghijklmnop'.split('').map(i=>{var e=document.getElementById(i),r=e.getBoundingClientRect(),p=e.closest('.w').getBoundingClientRect();return i+(r.left-p.left).toFixed(0)+','+(r.top-p.top).toFixed(0)})</script>

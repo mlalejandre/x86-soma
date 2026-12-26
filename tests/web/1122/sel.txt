@@ -1,0 +1,18 @@
+vacio -1 0 undefined |
+mas 0aa
+menos1 0a
+menos1b -1 0a
+html 01
+htmladj 01
+sel 1
+quitaattr 1 0
+foreach -1
+quita 0 a
+quita0 1 c
+lento 0a
+valor -1 0
+dis 1b
+mult -1
+tam -1
+grupo 0q
+prop 1
