@@ -13,6 +13,7 @@ int  pc_app_tick(void);
 int  pc_app_clip_op(int op);
 uint32_t pc_app_version(void);
 int  pc_app_encendida(void);
+void pc_app_vigila(void);                        /* SOMA_1204_PC_DISCO: cada segundo (hilo «medios»): el disco C:, a la vista en /usb/SOMA_PC */
 /* las ordenes: «abrir somapc [enciende|apaga|reinicia|disco a|b|c RUTA|fuera|velocidad N|teclea TEXTO|texto|estado]» */
 int  pc_cmd(const char *args, char *out, uint32_t max);
 #ifdef WEB_HOST_TEST

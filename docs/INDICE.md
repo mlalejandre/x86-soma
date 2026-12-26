@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-925 documentos.
+926 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1204 | [el disco de SOMA PC, dentro y fuera de DOS](PARCHE_1204_PC_DISCO.md) |
 | 1203 | [la ventana SOMA PC](PARCHE_1203_PC_VENTANA.md) |
 | 1202 | [la máquina y la BIOS de SOMA PC](PARCHE_1202_PC_MAQUINA.md) |
 | 1201 | [el procesador de SOMA PC](PARCHE_1201_PC_CPU.md) |

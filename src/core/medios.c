@@ -37,7 +37,7 @@ static void cpy(char *d, uint32_t cap, const char *s) { uint32_t i = 0; while (s
 static int pref(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
 
 uint32_t medios_version(void) { return g_ver; }
-int medios_n(void) { return g_n; }
+int medios_n(void) { return g_n + (unid_activa(UNID_OTRO) ? 1 : 0); }   /* SOMA_1204_PC_DISCO: el disco de SOMA PC, el ultimo */
 
 /* ---------------------------------------------------------------- rutas */
 int medios_es_raiz(const char *r) { return r && (r[0] == '/' && r[1] == 'u' && r[2] == 's' && r[3] == 'b' && (r[4] == 0 || (r[4] == '/' && r[5] == 0))); }
@@ -67,11 +67,18 @@ int medios_lista_raiz(char *out, uint32_t max)
         if (p + 1 < max) out[p++] = '/';
     }
     ulk();
+    if (unid_activa(UNID_OTRO)) { if (k && p + 2 < max) { out[p++] = ','; out[p++] = ' '; } for (const char *a = UNID_OTRO_RUTA "/"; *a && p + 1 < max; ) out[p++] = *a++; }   /* SOMA_1204_PC_DISCO */
     out[p] = 0;
     return (int)p;
 }
 int medios_info(int i, struct medio_info *o)
 {
+    if (i == g_n && unid_activa(UNID_OTRO)) {                          /* SOMA_1204_PC_DISCO */
+        uint64_t li = 0, to = 0; if (unid_info(UNID_OTRO, &li, &to, 0, 0)) return -1;
+        cpy(o->ruta, sizeof o->ruta, UNID_OTRO_RUTA); cpy(o->etiqueta, sizeof o->etiqueta, "SOMA PC (C:)"); cpy(o->fs, sizeof o->fs, "FAT16"); cpy(o->dispositivo, sizeof o->dispositivo, "SOMA PC");
+        o->tipo = MEDIO_EXFAT; o->solo_lectura = 0; o->total = to; o->libre = li;
+        return 0;
+    }
     if (i < 0 || i >= g_n) return -1;
     lk();
     struct medio *m = &g_m[i];
@@ -325,6 +332,7 @@ static void hilo(void *a)
             lk(); desmonta_todo(); if (cuantos > 0) { monta_todo(); olvida_quitados(); } else g_nexp = 0; ulk();
             ++g_ver;
         }
+        { extern void pc_app_vigila(void); pc_app_vigila(); }              /* SOMA_1204_PC_DISCO: si aparece o desaparece la imagen del disco de SOMA PC */
         thread_sleep(1000);
     }
 }

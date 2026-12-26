@@ -14,6 +14,8 @@
 #include "thread.h"
 #include "clipboard.h"
 #include "selector.h"
+#include "pc_unidad.h"
+#include "pc_fat.h"
 #ifndef WEB_HOST_TEST
 #include "unidades.h"
 #include "hora.h"
@@ -55,7 +57,7 @@ static const char *const VEL_T[3] = { "4,77 MHz", "16 MHz", "Turbo" };
 static int g_vel, g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
-static struct selector g_sel; static int g_sel_u; static int32_t g_mx, g_my;
+static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
 /* lo que la ventana le pide al hilo */
 enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_TEXTO = 64 };   /* Q_DISCO << u */
 static volatile uint32_t g_quiere; static volatile int g_hilo;
@@ -202,7 +204,7 @@ static void teclas(uint8_t *k)
         if (++g_tec_f >= 5) { g_tec_f = 0; g_tec_i++; }
         return;
     }
-    if (!gui_pc_delante() || selector_activo(&g_sel)) return;
+    if (!gui_pc_delante() || selector_activo(&g_sel) || g_dlg) return;
     for (int c = 1; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
 }
 
@@ -274,6 +276,7 @@ int pc_app_paso(uint32_t us) { return g_on ? paso(us) : -1; }
 static void apagada(int cayo)
 {
     maq_apaga();
+    pcu_quiere(g_u[2].ruta, 0);                   /* SOMA_1204_PC_DISCO: con la maquina apagada, C: se puede escribir desde SOMA */
     g_on = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
@@ -301,6 +304,7 @@ static int enciende(void)
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA PC.", 1); return -1; }
     memset(q, 0, sizeof *q);
     for (int u = 0; u < 3; u++) { (void)disco_mira(u); q->d[u].total = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
+    pcu_quiere(g_u[2].ruta, 1);                   /* desde aqui, C: es de DOS: SOMA solo lo lee */
     if (g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
     q->perfil = 0; q->ipms = VEL[g_vel];
 #ifndef WEB_HOST_TEST
@@ -309,7 +313,7 @@ static int enciende(void)
     g_quiere = 0;
     int e = maq_enciende(q, 640u * 1024u);
     kfree(q);
-    if (e) { avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
+    if (e) { pcu_quiere(g_u[2].ruta, 0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
     g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
     g_hilo = 1;
@@ -334,17 +338,56 @@ static void elige(int u, const char *ruta)       /* «» la saca */
     cpy(g_u[u].ruta, ruta, RUTA);
     if (disco_mira(u)) { cpy(g_u[u].ruta, vieja, RUTA); (void)disco_mira(u); return; }
     conf_guarda(); g_ver++;
+    if (u == 2) pcu_quiere(g_u[2].ruta, g_on);
     if (g_on) quiere((uint32_t)Q_DISCO << u);
 }
 
+/* ---------------------------------------------------------------- SOMA_1204_PC_DISCO: un disco duro nuevo */
+#define CARPETA "/usuario/SOMA PC"
+static const uint32_t TAM_CIL[3] = { 203, 508, 1015 };                   /* 100, 250 y 500 MB */
+static const char *const TAM_T[3] = { "100 MB", "250 MB", "500 MB" };
+static volatile int g_crea; static uint32_t g_crea_cil; static char g_crea_r[RUTA];
+static int crea_avance(int pc)
+{
+    static int antes; if (pc / 5 == antes / 5 && pc != 100) return 0;
+    antes = pc;
+    char m[80]; m[0] = 0; cat(m, "Preparando el disco duro: ", sizeof m); num(m, (uint32_t)pc, sizeof m); cat(m, " %", sizeof m); avisa(m, 0);
+    return 0;
+}
+static void crea_hilo(void *a)
+{
+    (void)a;
+    int e = pcu_crea(g_crea_r, g_crea_cil, crea_avance);
+    if (e) avisa("No se pudo crear el disco duro: puede que no quepa en Mi unidad.", 1);
+    else { elige(2, g_crea_r); if (g_u[2].ruta[0]) avisa("Disco duro listo. Est\303\241 en Archivos como SOMA PC (C:).", 0); }
+    g_crea = 0; g_ver++;
+}
+static int crea(uint32_t cil)                     /* 0 en marcha; -1 no se puede (y dice por que) */
+{
+    if (g_crea) return -1;
+#ifndef WEB_HOST_TEST
+    if (!unid_activa(UNID_USUARIO)) { avisa("Para crear un disco duro hace falta Mi unidad (el pendrive de SOMA).", 1); return -1; }
+    { uint64_t l = 0, t = 0; (void)unid_info(UNID_USUARIO, &l, &t, 0, 0); if (l < (uint64_t)cil * PCF_CIL_SECT * 512u + (8u << 20)) { avisa("No queda sitio en Mi unidad para un disco duro de ese tama\303\261o.", 1); return -1; } }
+    (void)unid_mkdir(CARPETA, 0);
+#endif
+    for (uint32_t k = 1; k < 100; k++) {
+        g_crea_r[0] = 0; cat(g_crea_r, CARPETA "/Disco C", RUTA); if (k > 1) { cat(g_crea_r, " ", RUTA); num(g_crea_r, k, RUTA); } cat(g_crea_r, ".img", RUTA);
+        int solo; if (tam_de(g_crea_r, &solo) < 0) break;
+    }
+    g_crea_cil = cil; g_crea = 1; avisa("Preparando el disco duro...", 0);
+    if (!thread_create("somapc-disco", crea_hilo, 0)) { g_crea = 0; avisa("No hay memoria para crear el disco duro.", 1); return -1; }
+    return 0;
+}
+
 /* ---------------------------------------------------------------- la ventana */
-void pc_app_init(void) { if (g_ini) return; g_ini = 1; conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); }
+void pc_app_init(void) { if (g_ini) return; g_ini = 1; conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); pcu_quiere(g_u[2].ruta, 0); }
+void pc_app_vigila(void) { if (!g_ini) { if (vfs_size(CONF) > 0) pc_app_init(); } else pcu_mira(); }
 void pc_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  pc_app_encendida(void) { return g_on; }
 uint32_t pc_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_DISCO = 10, Z_SACA = 20 };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_DISCO = 10, Z_SACA = 20 };
 static struct { int x, y, w, h, a, id; } g_z[24]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 24) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -378,8 +421,9 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         fb_fill_rrect_aa(cx, uy0, uw1, 36, 10, FF(en(cx, uy0, uw1, 36) ? C_CAJA2 : C_CAJA));
         tx(cx + 12, uy0, 36, N[u], 13, hay ? C_VERDE : C_DIM, 1);
         zona(cx, uy0, uw1, 36, Z_DISCO, u);
-        txc(cx + 38, uy0, uw1 - 38 - (hay ? 60 : 10), 36, hay ? base(g_u[u].ruta) : u < 2 ? "sin disquete" : "sin disco duro", 12, hay ? C_TXT : C_DIM, 0);
+        txc(cx + 38, uy0, uw1 - 38 - (hay ? 60 : u == 2 ? 76 : 10), 36, hay ? base(g_u[u].ruta) : u < 2 ? "sin disquete" : "sin disco duro", 12, hay ? C_TXT : C_DIM, 0);
         if (hay) { int sx = cx + uw1 - 56; tx(sx, uy0, 36, "Sacar", 12, en(sx - 4, uy0, 58, 36) ? 0x00FFFFFFu : C_DIM, 0); zona(sx - 4, uy0, 58, 36, Z_SACA, u); }
+        else if (u == 2 && !g_crea) { int sx = cx + uw1 - 72; tx(sx, uy0, 36, "Crear uno", 12, en(sx - 4, uy0, 74, 36) ? 0x00FFFFFFu : 0x0038BDF8u, 0); zona(sx - 4, uy0, 74, 36, Z_CREA, 0); }
     }
     /* la pantalla: 4:3, como un monitor de entonces */
     int px = x + 12, py = by + 40, pw = w - 24, ph = uy0 - 10 - py;
@@ -393,6 +437,16 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
             tx(px + (pw - tw(t, 26, 1)) / 2, py + ph / 2 - 44, 36, t, 26, C_TXT, 1); txc(px + (pw - tw(s, 13, 0)) / 2 > px ? px + (pw - tw(s, 13, 0)) / 2 : px, py + ph / 2, pw, 28, s, 13, C_DIM, 0);
         }
         if (g_msg[0]) { int mw = tw(g_msg, 12, 0) + 28; if (mw > pw) mw = pw; int mx = px + (pw - mw) / 2; fb_fill_rrect_aa(mx, py + ph - 42, mw, 32, 9, FF(g_msg_malo ? 0x004A1620u : 0x00123524u)); txc(mx + 14, py + ph - 42, mw - 20, 32, g_msg, 12, g_msg_malo ? C_ROJO : C_VERDE, 0); }
+    }
+    if (g_dlg) {                                  /* SOMA_1204_PC_DISCO: de que tamano */
+        int cw = w - 40 < 460 ? w - 40 : 460, cx = x + (w - cw) / 2, cy = y + (h - 170) / 2;
+        g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 170, 0, 0);
+        fb_fill_rect_alpha(x, y, w, h, 0xA0000000u); fb_fill_rrect_aa(cx, cy, cw, 170, 14, FF(C_CAJA));
+        tx(cx + 20, cy + 14, 28, "Un disco duro nuevo para C:", 15, C_TXT, 1);
+        txc(cx + 20, cy + 46, cw - 40, 22, "Se guarda en Mi unidad, en la carpeta SOMA PC, ya con formato.", 12, C_DIM, 0);
+        txc(cx + 20, cy + 68, cw - 40, 22, "Lo ver\303\241s tambi\303\251n en Archivos, como SOMA PC (C:).", 12, C_DIM, 0);
+        int qx = cx + 20; for (int i = 0; i < 3; i++) qx += boton(qx, cy + 116, TAM_T[i], 1, Z_TAM, i) + 8;
+        (void)boton(cx + cw - 20 - tw("Cancelar", 12, 1) - 26, cy + 116, "Cancelar", 0, Z_DLG_NO, 0);
     }
     if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_mx, g_my);
 }
@@ -409,6 +463,9 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         case Z_RESET: quiere(Q_REINICIA); break;
         case Z_VEL: g_vel = id; conf_guarda(); if (g_on) quiere(Q_VEL); break;
         case Z_SACA: elige(id, ""); break;
+        case Z_CREA: g_dlg = 1; break;
+        case Z_TAM: g_dlg = 0; (void)crea(TAM_CIL[id]); break;
+        case Z_DLG_NO: g_dlg = 0; break;
         case Z_DISCO: {
             char c[RUTA]; cpy(c, g_u[id].ruta, sizeof c); { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
             g_sel_u = id; selector_abre(&g_sel, SEL_ABRIR, id < 2 ? "Elegir un disquete (.img)" : "Elegir un disco duro (.img)", c[0] ? c : "/usuario", 0, "img,ima,vfd,dsk,flp"); break; }
@@ -431,6 +488,7 @@ int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
 int pc_app_key(char c)
 {
     if (selector_activo(&g_sel)) { if (selector_tecla(&g_sel, c) == SEL_LISTO) sel_listo(); g_ver++; return 1; }
+    if (g_dlg) { if (c == 27) { g_dlg = 0; g_ver++; } return 1; }
     if (g_on) return 1;                          /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
     if (c == '\n' || c == '\r') { (void)enciende(); return 1; }
     return 0;
@@ -462,6 +520,11 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         g_msg[0] = 0; elige(u, fuera ? "" : r);
         linea(o, max, g_msg[0] ? g_msg : fuera ? "Disco fuera" : "Disco puesto: ", g_msg[0] || fuera ? "" : r); return 1;
     }
+    if (empieza(a, "crea ")) {                   /* SOMA_1204_PC_DISCO: un disco duro nuevo, en MB */
+        uint32_t mb = 0; for (const char *s = a + 5; *s >= '0' && *s <= '9' && mb < 10000; s++) mb = mb * 10 + (uint32_t)(*s - '0');
+        if (mb < 10 || mb > 504) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 504 MB", ""); return 1; }
+        (void)crea((mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT > 1024 ? 1024 : (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT); linea(o, max, g_msg, ""); return 1;
+    }
     if (empieza(a, "texto")) {                   /* lo que pone la pantalla (el hilo lo deja en g_txt) */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
         g_txt_ok = 0; quiere(Q_TEXTO);
@@ -474,6 +537,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | velocidad 1-3 | teclea TEXTO (~ es Intro) | texto | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | velocidad 1-3 | teclea TEXTO (~ es Intro) | texto | estado]", "");
     return 1;
 }

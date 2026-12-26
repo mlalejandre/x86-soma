@@ -15,8 +15,9 @@ const char *const UNID_CARPETAS_MODELOS[] = { "voz", "llm", "roms", 0 };   /* SO
 
 static struct exfat_vol g_vol[UNID_N];
 static char g_ext[UNID_N][48];                         /* SOMA_363_ACCESO: "usb/NOMBRE" de los medios externos */
-static int g_on[UNID_N];
-static uint32_t g_gen[UNID_N];
+static int g_on[UNID_N + 1];                           /* SOMA_1204_PC_DISCO: y UNID_OTRO */
+static uint32_t g_gen[UNID_N + 1];
+static const struct unid_otro_ops *g_otro;
 static void (*g_lock)(void), (*g_unlock)(void);
 static void lk(void) { if (g_lock) g_lock(); }
 static void ulk(void) { if (g_unlock) g_unlock(); }
@@ -75,22 +76,23 @@ void unid_bloques(int u, uint32_t *aciertos, uint32_t *leidos, uint32_t *bloques
     if (aciertos) *aciertos = 0;
     if (leidos) *leidos = 0;
     if (bloques) *bloques = 0;
-    if (!unid_activa(u)) return;
+    if (!unid_activa(u) || u == UNID_OTRO) return;
     lk(); exfat_bloques(&g_vol[u], aciertos, leidos, bloques); ulk();
 }
 void unid_indices(int u, uint32_t *hechos, uint32_t *respuestas)   /* SOMA_893_EXFAT_INDICE */
 {
     if (hechos) *hechos = 0;
     if (respuestas) *respuestas = 0;
-    if (!unid_activa(u)) return;
+    if (!unid_activa(u) || u == UNID_OTRO) return;
     lk(); exfat_indices(&g_vol[u], hechos, respuestas); ulk();
 }
-int unid_activa(int u) { return u >= 0 && u < UNID_N && g_on[u]; }
-const char *unid_nombre(int u) { return u == UNID_USUARIO ? "usuario" : u == UNID_MODELOS ? "modelos" : u >= UNID_EXT0 && u < UNID_N && g_ext[u][0] ? g_ext[u] : "?"; }
+int unid_activa(int u) { return u >= 0 && u <= UNID_N && g_on[u]; }
+const char *unid_nombre(int u) { return u == UNID_USUARIO ? "usuario" : u == UNID_MODELOS ? "modelos" : u == UNID_OTRO ? &UNID_OTRO_RUTA[1] : u >= UNID_EXT0 && u < UNID_N && g_ext[u][0] ? g_ext[u] : "?"; }
 int unid_info(int u, uint64_t *libre, uint64_t *total, char *etiqueta, uint32_t cap)
 {
     if (!unid_activa(u)) return EXFAT_E_NOENT;
     lk();
+    if (u == UNID_OTRO) { if (g_otro) g_otro->info(libre, total); if (etiqueta && cap) etiqueta[0] = 0; ulk(); return g_otro ? 0 : EXFAT_E_NOENT; }   /* SOMA_1204_PC_DISCO */
     if (libre) *libre = exfat_free_bytes(&g_vol[u]);
     if (total) *total = exfat_total_bytes(&g_vol[u]);
     if (etiqueta && cap) { uint32_t i = 0; for (; g_vol[u].label[i] && i + 1 < cap; i++) etiqueta[i] = g_vol[u].label[i]; etiqueta[i] = 0; }
@@ -109,7 +111,8 @@ int unid_ruta(const char *ruta, const char **resto)
     int u = -1; const char *q = 0;
     if (pref(r, "/usuario")) { u = UNID_USUARIO; q = r + 8; }
     else if (pref(r, "/modelos")) { u = UNID_MODELOS; q = r + 8; }
-    else if (pref(r, "/usb/"))                                         /* SOMA_363_ACCESO: los medios externos */
+    else if (g_otro && pref(r, UNID_OTRO_RUTA)) { u = UNID_OTRO; q = r + sizeof UNID_OTRO_RUTA - 1; if (*q && *q != '/') u = -1; }   /* SOMA_1204_PC_DISCO */
+    if (u < 0 && pref(r, "/usb/"))                                     /* SOMA_363_ACCESO: los medios externos */
         for (int k = UNID_EXT0; k < UNID_N && u < 0; ++k) {
             if (!g_on[k] || !g_ext[k][0]) continue;
             uint32_t n = 0; while (g_ext[k][n]) n++;
@@ -156,6 +159,7 @@ int unid_tam(const char *ruta, uint64_t *tam, int *es_carpeta)
 {
     const char *r; lk(); int u = prep(ruta, &r);
     if (u < 0) { ulk(); return u; }
+    if (u == UNID_OTRO) { int o = g_otro->tam(r, tam, es_carpeta); ulk(); return o; }
     struct exfat_dirent d; int e = exfat_stat(&g_vol[u], r, &d);
     if (!e) { if (tam) *tam = d.size; if (es_carpeta) *es_carpeta = d.is_dir; }
     ulk(); return e;
@@ -166,7 +170,7 @@ int unid_leer(const char *ruta, uint64_t off, void *buf, uint32_t n)
     if (u < 0) { ulk(); return u; }
     uint32_t hecho = 0; int e = 0;
     while (hecho < n) {                                   /* exfat_read lee hasta un cluster cada vez */
-        e = exfat_read(&g_vol[u], r, off + hecho, (uint8_t *)buf + hecho, n - hecho);
+        e = u == UNID_OTRO ? g_otro->leer(r, off + hecho, (uint8_t *)buf + hecho, n - hecho) : exfat_read(&g_vol[u], r, off + hecho, (uint8_t *)buf + hecho, n - hecho);
         if (e <= 0) break;
         hecho += (uint32_t)e;
     }
@@ -176,37 +180,37 @@ int unid_leer(const char *ruta, uint64_t off, void *buf, uint32_t n)
 int unid_escribir(const char *ruta, const void *datos, uint64_t n, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_write(&g_vol[u], r, datos, n);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->escribir(r, datos, n) : exfat_write(&g_vol[u], r, datos, n);
     ulk(); return e;
 }
 int unid_anadir(const char *ruta, const void *datos, uint32_t n, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_append(&g_vol[u], r, datos, n);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->pon(r, 0, datos, n, 1) : exfat_append(&g_vol[u], r, datos, n);
     ulk(); return e;
 }
 int unid_fecha(const char *ruta, uint32_t dos, uint8_t utc, int priv)   /* SOMA_419_MINERO */
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_fecha(&g_vol[u], r, dos, utc);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->fecha(r, dos) : exfat_fecha(&g_vol[u], r, dos, utc);
     ulk(); return e;
 }
 int unid_pwrite(const char *ruta, uint64_t off, const void *datos, uint32_t n, int priv)   /* SOMA_416_MINERO */
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_pwrite(&g_vol[u], r, off, datos, n);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->pon(r, off, datos, n, 0) : exfat_pwrite(&g_vol[u], r, off, datos, n);
     ulk(); return e;
 }
 int unid_borrar(const char *ruta, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_remove(&g_vol[u], r);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->borrar(r) : exfat_remove(&g_vol[u], r);
     ulk(); return e;
 }
 int unid_mkdir(const char *ruta, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible_en(u, priv, r, 1) ? EXFAT_E_RO : exfat_mkdir(&g_vol[u], r);
+    int e = u < 0 ? u : !escribible_en(u, priv, r, 1) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->mkdir(r) : exfat_mkdir(&g_vol[u], r);
     ulk(); return e;
 }
 int unid_renombrar(const char *de, const char *a, int priv)
@@ -214,7 +218,7 @@ int unid_renombrar(const char *de, const char *a, int priv)
     const char *r1, *r2; lk();
     int u = prep(de, &r1), u2 = prep(a, &r2), e;
     if (u < 0) e = u; else if (u2 < 0) e = u2; else if (u != u2) e = EXFAT_E_ARG;
-    else e = !escribible_en(u, priv, r1, 0) || !escribible_en(u, priv, r2, 0) ? EXFAT_E_RO : exfat_rename(&g_vol[u], r1, r2);
+    else e = !escribible_en(u, priv, r1, 0) || !escribible_en(u, priv, r2, 0) ? EXFAT_E_RO : u == UNID_OTRO ? g_otro->renombrar(r1, r2) : exfat_rename(&g_vol[u], r1, r2);
     ulk(); return e;
 }
 /* SOMA_268_ACCESO: borrar una carpeta con todo lo que contiene (el gestor de archivos). De a una entrada por vuelta y con poca pila:
@@ -252,19 +256,48 @@ int unid_borrar_rec(const char *ruta, int priv)
 int unid_listar(const char *ruta, struct exfat_dirent *out, int max, int *total)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : exfat_readdir(&g_vol[u], r, out, max, total);
+    int e = u < 0 ? u : u == UNID_OTRO ? g_otro->listar(r, out, max, total) : exfat_readdir(&g_vol[u], r, out, max, total);
     ulk(); return e;
 }
+/* SOMA_1204_PC_DISCO: el disco de SOMA PC (ver unidades.h) */
+void unid_con_cerrojo(void (*f)(void *), void *a) { lk(); f(a); ulk(); }
+void unid_otro_pon(const struct unid_otro_ops *o) { g_otro = o; g_on[UNID_OTRO] = o != 0; g_gen[UNID_OTRO]++; }
+int unid_dentro_tam(const char *ruta, uint64_t *t, int *carpeta)
+{
+    const char *r; int u = prep(ruta, &r); struct exfat_dirent d;
+    if (u < 0 || u == UNID_OTRO) return EXFAT_E_NOENT;
+    int e = exfat_stat(&g_vol[u], r, &d); if (!e) { if (t) *t = d.size; if (carpeta) *carpeta = d.is_dir; }
+    return e;
+}
+int unid_dentro_lee(const char *ruta, uint64_t off, void *b, uint32_t n)
+{
+    const char *r; int u = prep(ruta, &r), e = 0; uint32_t h = 0;
+    if (u < 0 || u == UNID_OTRO) return EXFAT_E_NOENT;
+    while (h < n) { e = exfat_read(&g_vol[u], r, off + h, (uint8_t *)b + h, n - h); if (e <= 0) break; h += (uint32_t)e; }
+    return e < 0 && !h ? e : (int)h;
+}
+int unid_dentro_escribe(const char *ruta, uint64_t off, const void *b, uint32_t n)
+{
+    const char *r; int u = prep(ruta, &r);
+    return u < 0 || u == UNID_OTRO ? EXFAT_E_NOENT : u == UNID_MODELOS ? EXFAT_E_RO : exfat_pwrite(&g_vol[u], r, off, b, n);
+}
+
 int unid_abrir(const char *ruta, struct unid_fd *fd)
 {
     const char *r; lk(); int u = prep(ruta, &r);
+    if (u == UNID_OTRO) {                                                /* SOMA_1204_PC_DISCO */
+        uint64_t t = 0; int dir = 0, o = g_otro->tam(r, &t, &dir);
+        if (!o && dir) o = EXFAT_E_ISDIR;
+        if (!o) { fd->u = u; fd->gen = g_gen[u]; fd->f.first = g_otro->primero(r); fd->f.serial = 0; fd->f.size = fd->f.valid = t; fd->f.nofat = 0; }
+        ulk(); return o;
+    }
     int e = u < 0 ? u : exfat_open(&g_vol[u], r, &fd->f);
     if (!e) { fd->u = u; fd->gen = g_gen[u]; }
     ulk(); return e;
 }
 int unid_pread(const struct unid_fd *fd, uint64_t off, void *buf, uint32_t n)
 {
-    if (!fd || fd->u < 0 || fd->u >= UNID_N) return EXFAT_E_ARG;
+    if (!fd || fd->u < 0 || fd->u > UNID_N) return EXFAT_E_ARG;
     lk();
     int e;
     if (!g_on[fd->u] || g_gen[fd->u] != fd->gen) e = EXFAT_E_NOENT;            /* la unidad se desmonto o cambio */
@@ -272,7 +305,7 @@ int unid_pread(const struct unid_fd *fd, uint64_t off, void *buf, uint32_t n)
         uint32_t hecho = 0; e = 0;
         while (hecho < n) {
             uint32_t k = n - hecho; if (k > 65536u) k = 65536u;           /* SOMA_515_FLUIDEZ: a trozos */
-            e = exfat_pread(&g_vol[fd->u], &fd->f, off + hecho, (uint8_t *)buf + hecho, k); if (e <= 0) break; hecho += (uint32_t)e;
+            e = fd->u == UNID_OTRO ? g_otro->pread(fd->f.first, fd->f.size, off + hecho, (uint8_t *)buf + hecho, k) : exfat_pread(&g_vol[fd->u], &fd->f, off + hecho, (uint8_t *)buf + hecho, k); if (e <= 0) break; hecho += (uint32_t)e;
             if (g_cede && hecho < n) { ulk(); g_cede(); lk(); if (!g_on[fd->u] || g_gen[fd->u] != fd->gen) { e = EXFAT_E_NOENT; break; } }
         }
         if (hecho) e = (int)hecho;

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1204_PC_DISCO -->
+### SOMA PC: su disco duro, también en Archivos (1204)
+
+- **El disco C: de SOMA PC** se crea con un clic (100, 250 o 500 MB), ya con formato, y sale en Archivos como «SOMA PC (C:)» y en la Terminal en `/usb/SOMA_PC`. Se le copian archivos y se sacan como en cualquier carpeta. Con la máquina encendida, desde SOMA solo se lee.
+
 <!-- SOMA_1203_PC_VENTANA -->
 ### SOMA PC: la ventana (1203)
 

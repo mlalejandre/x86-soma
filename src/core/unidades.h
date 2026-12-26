@@ -58,6 +58,30 @@ int  unid_mkdir(const char *ruta, int priv);
 int  unid_renombrar(const char *de, const char *a, int priv);
 int  unid_borrar_rec(const char *ruta, int priv);                         /* SOMA_268_ACCESO: archivo, o carpeta con todo lo que contiene (no la raiz de la unidad) */            /* las dos en la misma unidad */
 int  unid_listar(const char *ruta, struct exfat_dirent *out, int max, int *total);
+/* SOMA_1204_PC_DISCO: una unidad mas que no es exFAT ni un disco: el disco C: de SOMA PC (src/apps/pc_unidad.c), en UNID_OTRO_RUTA. Sus
+ * operaciones reciben la ruta de dentro ("/...") y se llaman con el cerrojo cogido; para leer la imagen que hay en otra unidad usan
+ * unid_dentro_*, que no lo cogen. Devuelven lo mismo que las de exFAT */
+struct unid_otro_ops {
+    int (*tam)(const char *r, uint64_t *t, int *carpeta);
+    int (*leer)(const char *r, uint64_t off, void *b, uint32_t n);
+    int (*escribir)(const char *r, const void *d, uint64_t n);
+    int (*pon)(const char *r, uint64_t off, const void *d, uint32_t n, int anade);
+    int (*fecha)(const char *r, uint32_t dos);
+    int (*borrar)(const char *r);
+    int (*mkdir)(const char *r);
+    int (*renombrar)(const char *a, const char *b);
+    int (*listar)(const char *r, struct exfat_dirent *o, int max, int *total);
+    int (*pread)(uint32_t primero, uint64_t tam, uint64_t off, void *b, uint32_t n);
+    uint32_t (*primero)(const char *r);
+    void (*info)(uint64_t *libre, uint64_t *total);
+};
+#define UNID_OTRO      UNID_N
+#define UNID_OTRO_RUTA "/usb/SOMA_PC"
+void unid_otro_pon(const struct unid_otro_ops *o);                      /* 0: la quita. Con el cerrojo cogido (unid_con_cerrojo) */
+void unid_con_cerrojo(void (*f)(void *), void *a);
+int  unid_dentro_tam(const char *ruta, uint64_t *t, int *carpeta);
+int  unid_dentro_lee(const char *ruta, uint64_t off, void *b, uint32_t n);
+int  unid_dentro_escribe(const char *ruta, uint64_t off, const void *b, uint32_t n);   /* sectores enteros, dentro del archivo */
 struct unid_fd { int u; uint32_t gen; struct exfat_file f; };
 int  unid_abrir(const char *ruta, struct unid_fd *fd);                  /* para leer mucho (SYS_OPEN de ring 3) */
 int  unid_pread(const struct unid_fd *fd, uint64_t off, void *buf, uint32_t n);

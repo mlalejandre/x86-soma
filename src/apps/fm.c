@@ -1397,7 +1397,7 @@ static void fm_side_medios(void) {
         int k = side_n;
         str_copy(side_lab[k], mi.etiqueta, sizeof(side_lab[k]));          /* (los de solo lectura lo dicen al intentar cambiar algo) */
         str_copy(side_pat[k], mi.ruta, sizeof(side_pat[k]));
-        side_rows[k].kind = 1; side_rows[k].label = side_lab[k]; side_rows[k].path = side_pat[k]; side_rows[k].cat = 0; side_rows[k].extra = 2; side_n++;   /* SOMA_768: con su boton de expulsar */
+        side_rows[k].kind = 1; side_rows[k].label = side_lab[k]; side_rows[k].path = side_pat[k]; side_rows[k].cat = 0; side_rows[k].extra = str_eq(mi.dispositivo, "SOMA PC") ? 0 : 2; side_n++;   /* SOMA_768: con su boton de expulsar (SOMA_1204_PC_DISCO: el disco de SOMA PC no lo lleva) */
     }
 }
 static int side_y(const struct fl *L, int i) {

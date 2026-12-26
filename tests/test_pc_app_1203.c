@@ -21,13 +21,18 @@ void clip_toast(const char *m) { (void)m; }
 static uint8_t g_tecla[256]; int teclado_pulsada(uint8_t c) { return g_tecla[c]; }
 static int g_delante = 1; int gui_pc_delante(void) { return g_delante && pc_app_encendida(); }
 void gui_despierta(void) { }
-struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)f; (void)a; return (struct tcb *)1; }
+struct tcb *thread_create(const char *n, thread_func_t f, void *a) { if (!strcmp(n, "somapc-disco")) f(a); return (struct tcb *)1; }
 void thread_sleep(uint32_t ms) { g_ms += ms; (void)pc_app_paso(ms * 1000u); }
-static uint8_t g_img[1474560]; static char g_conf[2048]; static int g_leidos;
-int vfs_size(const char *r) { return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : -1; }
+static uint32_t g_creado; static uint8_t g_img[1474560]; static char g_conf[2048]; static int g_leidos;
+int vfs_size(const char *r) { return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && !strcmp(r, "/usuario/SOMA PC/Disco C.img") ? (int)(g_creado * 1008 * 512) : -1; }
 int vfs_read_at(const char *r, uint64_t o, void *b, uint32_t n) { if (vfs_size(r) < 0 || o + n > sizeof g_img) return -1; memcpy(b, g_img + o, n); g_leidos++; return (int)n; }
 char *vfs_read_alloc(const char *r, uint32_t *n) { if (strcmp(r, "/etc/somapc.conf") || !g_conf[0]) return 0; char *c = strdup(g_conf); *n = (uint32_t)strlen(c); return c; }
 int vfs_write(const char *r, const char *d, uint32_t n) { if (strcmp(r, "/etc/somapc.conf") || n >= sizeof g_conf) return -1; memcpy(g_conf, d, n); g_conf[n] = 0; return (int)n; }
+/* SOMA_1204_PC_DISCO: el disco C: como carpeta de SOMA (el de verdad, en test_pc_unidad_1204.c) */
+static char g_pcu[300]; static int g_pcu_enc; static uint32_t g_creado;
+void pcu_quiere(const char *r, int enc) { snprintf(g_pcu, sizeof g_pcu, "%s", r ? r : ""); g_pcu_enc = enc; }
+void pcu_mira(void) { }
+int pcu_crea(const char *r, uint32_t cil, int (*av)(int)) { snprintf(g_pcu, sizeof g_pcu, "%s", r); g_creado = cil; return av(50) || av(100) ? -1 : 0; }
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
 /* la de verdad es bilineal; aqui, el punto mas cercano */
@@ -76,6 +81,10 @@ int main(int argc, char **av)
     orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
     orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
+    /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
+    pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
+    pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(0, ""); pc_app_click(W / 2 - 180, H / 2 + 45, 0, 0, W, H); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco C.img") && !g_pcu_enc); OK(strstr(g_conf, "C /usuario/SOMA PC/Disco C.img")); foto(dir, "6_creado");
+    orden("enciende"); OK(g_pcu_enc); corre(1000); OK(strstr(orden("texto"), "Disco duro 1: 99 MB")); orden("apaga"); OK(!g_pcu_enc);
     if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;

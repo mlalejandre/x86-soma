@@ -46,9 +46,8 @@ rehacen sobre ese `origin/main` y se entregan para aplicar.
 - [x] 1201 procesador: 8086, 186, 286 y 386 en modo real, con registros y prefijos de 32 bits, comprobado contra un 386 real.
 - [x] 1202 máquina: 8259, 8253, 8042, CMOS, texto de 80x25, BIOS propia, disquetes y discos duros por INT 13h.
 - [x] 1203 proceso aislado y ventana «SOMA PC».
-- [ ] 1204 disco C: propio: crearlo con su tabla de particiones y su FAT16 ya hechas.
-- [ ] 1205 C: visible desde Archivos y la Terminal con la máquina apagada.
-- [ ] 1206 unidad de intercambio S: en vivo.
+- [x] 1204 disco C: propio, ya con formato, y a la vista en Archivos y la Terminal (`/usb/SOMA_PC`): se escribe con la máquina apagada y se lee siempre.
+- [ ] 1205 unidad de intercambio S: en vivo.
 - [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes).
 
 **Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
@@ -73,6 +72,8 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
   servicio que espera (una tecla, un sector) devuelve 1 o 2 y la CPU repite la misma instrucción.
 - `src/apps/pc_motor.[ch]`: las órdenes de la ventana sobre la máquina. Lo usan `pcsvc` (x86_64) y la ventana directamente (AArch64 y las pruebas).
 - `src/apps/pc_app.[ch]`: la ventana. Con la máquina solo habla el hilo `somapc`; lo demás lo apunta en `g_quiere`.
+- `src/apps/pc_fat.[ch]` y `src/apps/pc_unidad.[ch]`: el disco C: visto desde SOMA. Las operaciones de `pc_unidad.c` llegan con el cerrojo de las unidades cogido:
+  para leer la imagen, solo `unid_dentro_*`.
 - `src/apps/pc_letra.h`: la letra de 8x16 en la página 437, de Spleen (BSD de dos cláusulas, `third_party/spleen/LICENSE`).
 
 ## Probar
@@ -81,6 +82,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 make test                                  # test_pc_cpu_1201 y test_pc_maq_1202, entre las demás
 python3 tools/pc_prueba_cpu.py             # el procesador contra 1,76 millones de casos de un 386 real (baja 1,2 GB la primera vez)
 python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas (PC_DOS=disquete.img: con ese DOS)
+PC_DOS=disquete.img python3 tests/prueba_somapc_disco_1204.py CARPETA   # el disco C: de punta a punta, con un pendrive de SOMA
 PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DOS
 ```
 
