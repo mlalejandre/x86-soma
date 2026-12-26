@@ -2,7 +2,7 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1127. <!-- SOMA_1127_CRUCES --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1128. <!-- SOMA_1128_ANTEPASADOS --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -43,8 +43,8 @@ antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 **Lo que dijo el informe con el 1114 puesto** (25-12, 20:25): el 1113 y el 1114 van: en Idealo, pintar cuesta 0,75 s y el motor baja de 6,5 a 5,6 s. Pero la red iba peor que a las 18:00 (el mejor
 segundo, de 0,9 a 1,8 MB en vez de 1,3 a 3,4) y YouTube tardó 5,7 s en verse, 3,6 de ellos bajando su programa. Está en 2,4 GHz a 20 MHz, recibiendo a 26-39 Mbit/s: ese es el techo.
 
-**La noche del 25 al 26:** webs de todo tipo al lado de Chrome y encargos con el modo autónomo, y lo que fallaba, arreglado del 1119 al 1127. Los dos últimos salen de webs de otro estilo (wikis, documentación, webs
-antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se pedía nunca), iconos en su tamaño y un analizador de HTML que da el mismo árbol que Chrome en 40 portadas y en miles de sopas de etiquetas.
+**La noche del 25 al 26:** webs de todo tipo al lado de Chrome y encargos con el modo autónomo, y lo que fallaba, arreglado del 1119 al 1128. Los últimos salen de webs de otro estilo (wikis, documentación, webs
+antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se pedía nunca), iconos en su tamaño y un analizador de HTML que da el mismo árbol que Chrome en 40 portadas y en miles de sopas de etiquetas. El 1128 arregla lo que más webs tocaba sin verse la causa: de un elemento con más de 18 clases (Tailwind) solo se miraban las primeras para lo que dependía de él.
 
 **Pendiente de que decida el autor:**
 
@@ -52,7 +52,7 @@ antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se p
   `x11` o BSD. RTVE cambia su menú por el del móvil y lo deja vacío. Con `(X11; SOMA; like Linux)` no pasaría. No se ha tocado porque es lo que ven todas las webs.
 - **La letra de una web que no pide ninguna:** SOMA usa una sin remates y Chrome, Times. Se ve en webs antiguas (lwn.net, berkshirehathaway.com).
 
-**Sin comprobar en el T480s:** del 1115 al 1127.
+**Sin comprobar en el T480s:** del 1115 al 1128.
 
 **Lo primero que hay que pedir al autor**, con el 1115 puesto, recién arrancado:
 

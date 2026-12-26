@@ -2944,10 +2944,10 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 if ((d->imp != 0) != (important != 0 || vi)) continue;
                 if (ti >= 0 && d->prop != PR_CUSTOM && (i < ti || (i == ti && k <= tk)) && !(rev && i < nm && m[i]->origin == 0)) continue;
                 int is_custom = d->prop == PR_CUSTOM;
-                int is_font = d->prop == PR_FONT_SIZE || d->prop == PR_FONT, fam = d->prop == PR_FONT_FAMILY;
+                int is_font = d->prop == PR_FONT_SIZE || d->prop == PR_FONT, fam = d->prop == PR_FONT_FAMILY, tinta = d->prop == PR_COLOR;      /* SOMA_1128: color, antes que lo demas: currentcolor es el definitivo, se escriba antes o despues */
                 if ((sweep == 0) != is_custom) { if (sweep == 0 || is_custom) continue; }
-                if (sweep == 1 && !is_font && !fam) continue;
-                if (sweep == 2 && (is_font || is_custom)) continue;
+                if (sweep == 1 && !is_font && !fam && !tinta) continue;
+                if (sweep == 2 && (is_font || is_custom || tinta)) continue;
                 if (sweep == 1 && d->prop == PR_FONT) { fi = i; fk = k; }
                 if (sweep == 2 && fi >= 0 && (i < fi || (i == fi && k < fk)) && (d->prop == PR_FONT_FAMILY || d->prop == PR_FONT_WEIGHT || d->prop == PR_FONT_STYLE || d->prop == PR_LINE_HEIGHT)) continue;
                 if (sweep == 0 && !is_custom) continue;
@@ -2957,6 +2957,10 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
             }
         }
         if (sweep == 0 && !important) { if (!vi) { vi = 1; sweep = -1; continue; } vi = 0; }
+        if (sweep == 1 && !important) for (int i = 0; i < nm + 1; i++) {   /* SOMA_1128: y el color con !important, que se pone al final, ya cuenta aqui */
+            const struct wdecl *dl = i < nm ? m[i]->decls : inl; int nd = i < nm ? m[i]->nd : ninl; if (i < nm && m[i]->origin == 0) continue;
+            for (int k = 0; k < nd; k++) if (dl[k].imp && dl[k].prop == PR_COLOR) apply_decl(c, st, a, &dl[k]);
+        }
         if (sweep == 1 && !important && st->fmono != a->par->fmono && !st->fs_abs && !st->fs_zero) { st->font_px = (int16_t)(st->fmono ? (st->font_px * 13 + 8) / 16 : (st->font_px * 16 + 6) / 13); a->lc.font_px = st->font_px; }   /* SOMA_988 */
     }
 }
@@ -3264,20 +3268,20 @@ static uint32_t akey_tag351(uint32_t t) { return (t + 1u) * 0x9E3779B1u; }
 static uint32_t akey_id351(uint32_t h) { return (h ^ 0x5bd1e995u) * 0x85EBCA6Bu; }
 static uint32_t akey_cls351(uint32_t h) { return (h ^ 0x27d4eb2fu) * 0xC2B2AE35u; }
 static int abl_has351(const uint16_t *b, uint32_t k) { return b[k & (ABL_N351 - 1)] && b[(k >> 12) & (ABL_N351 - 1)]; }
+static void abl_cuenta(uint16_t *b, uint32_t k, int add)
+{
+    uint32_t a = k & (ABL_N351 - 1), z = (k >> 12) & (ABL_N351 - 1);
+    if (add) { if (b[a] < 0xFFFFu) b[a]++; if (b[z] < 0xFFFFu) b[z]++; }
+    else { if (b[a] && b[a] < 0xFFFFu) b[a]--; if (b[z] && b[z] < 0xFFFFu) b[z]--; }      /* un contador saturado se queda (solo falsos positivos) */
+}
+/* SOMA_1128: todas sus clases. Solo se apuntaban 18, y en una web con Tailwind lo que dependia de la 19 en adelante de un antepasado no se aplicaba */
 static void abl_node351(uint16_t *b, const struct wnode *n, int add)
 {
-    uint32_t ks[20]; int nk = 0;
     if (n->type != WN_ELEM) return;
-    if (n->tag) ks[nk++] = akey_tag351(n->tag);
-    const char *id = wd_attr(n, "id");
-    if (id && *id) ks[nk++] = akey_id351(wu_hash(id, wu_strlen(id)));
-    const char *cl = wd_attr(n, "class");
-    if (cl) { const char *p = cl; while (*p && nk < 20) { while (wu_isspace(*p)) p++; const char *s = p; while (*p && !wu_isspace(*p)) p++; if (p > s) ks[nk++] = akey_cls351(wu_hash(s, (uint32_t)(p - s))); } }
-    for (int i = 0; i < nk; i++) {
-        uint32_t a = ks[i] & (ABL_N351 - 1), z = (ks[i] >> 12) & (ABL_N351 - 1);
-        if (add) { if (b[a] < 0xFFFFu) b[a]++; if (b[z] < 0xFFFFu) b[z]++; }
-        else { if (b[a] && b[a] < 0xFFFFu) b[a]--; if (b[z] && b[z] < 0xFFFFu) b[z]--; }   /* un contador saturado se queda (solo falsos positivos) */
-    }
+    if (n->tag) abl_cuenta(b, akey_tag351(n->tag), add);
+    const char *id = wd_attr(n, "id"), *p = wd_attr(n, "class");
+    if (id && *id) abl_cuenta(b, akey_id351(wu_hash(id, wu_strlen(id))), add);
+    while (p && *p) { while (wu_isspace(*p)) p++; const char *s = p; while (*p && !wu_isspace(*p)) p++; if (p > s) abl_cuenta(b, akey_cls351(wu_hash(s, (uint32_t)(p - s))), add); }
 }
 static int anc_may351(struct wcss *c, struct wsel *sel)
 {

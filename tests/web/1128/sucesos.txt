@@ -1,0 +1,45 @@
+Event [object Event] initEvent false [] false
+CustomEvent [object CustomEvent] initCustomEvent,initEvent true [] false
+MouseEvent [object MouseEvent] initEvent,initMouseEvent,initUIEvent false [] false
+UIEvent [object UIEvent] initEvent,initUIEvent false [] false
+KeyboardEvent [object KeyboardEvent] initEvent,initKeyboardEvent,initUIEvent false [] false
+HTMLEvents [object Event] initEvent false [] false
+MouseEvents [object MouseEvent] initEvent,initMouseEvent,initUIEvent false [] false
+UIEvents [object UIEvent] initEvent,initUIEvent false [] false
+Events [object Event] initEvent false [] false
+CompositionEvent [object CompositionEvent] initCompositionEvent,initEvent,initUIEvent false [] false
+FocusEvent [object FocusEvent] initEvent,initUIEvent false [] false
+DragEvent [object DragEvent] initEvent,initMouseEvent,initUIEvent false [] false
+HashChangeEvent [object HashChangeEvent] initEvent false [] false
+MessageEvent [object MessageEvent] initEvent,initMessageEvent false [] false
+StorageEvent [object StorageEvent] initEvent,initStorageEvent false [] false
+TouchEvent NotSupportedError
+WheelEvent NotSupportedError
+MutationEvent NotSupportedError
+PopStateEvent NotSupportedError
+AnimationEvent NotSupportedError
+x NotSupportedError
+customevent [object CustomEvent] initCustomEvent,initEvent true [] false
+BeforeUnloadEvent [object BeforeUnloadEvent] initEvent false [] false
+uno,true,true,1
+1
+dos,7,true
+click,2,4,5,true,true,1,1
+q,3,true
+keydown,,true,false,true
+message,d,o,i
+n CompositionEvent[object CompositionEvent]btrue
+n InputEvent[object InputEvent]btrue
+n PointerEvent[object PointerEvent]undefinedtrue
+n ToggleEvent[object ToggleEvent]undefinedfalse
+n CloseEvent[object CloseEvent]undefinedfalse
+n TrackEvent[object TrackEvent]undefinedfalse
+v CustomEvent [object CustomEvent] function,undefined,undefined,undefined,function
+v MouseEvents [object MouseEvent] undefined,function,function,undefined,function
+v UIEvent [object UIEvent] undefined,undefined,function,undefined,function
+v KeyboardEvent [object KeyboardEvent] undefined,undefined,function,undefined,function
+v MessageEvent [object MessageEvent] undefined,undefined,undefined,function,function
+v StorageEvent [object StorageEvent] undefined,undefined,undefined,undefined,function
+v Event [object Event] undefined,undefined,undefined,undefined,function
+v FocusEvent [object FocusEvent] undefined,undefined,function,undefined,function
+v x NotSupportedError

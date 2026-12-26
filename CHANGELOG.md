@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1128_ANTEPASADOS -->
+### Las webs con muchas clases, enteras (1128)
+
+- **Webs con muchas clases (Tailwind).** De un elemento con más de 18 clases solo se tenían en cuenta las primeras para lo que lleva dentro, y las reglas que dependían de las demás no se aplicaban. Es un estilo de hacer webs muy corriente: afectaba a muchas.
+- **Iconos y logotipos con el color del texto** (`currentcolor`), con su color aunque la web lo escriba después. El logotipo de la BBC salía azul.
+- **fifa.com** ya se ve: se quedaba en gris porque `document.createEvent` no daba sucesos de su clase.
+
 <!-- SOMA_1127_CRUCES -->
 ### El HTML mal escrito, entendido como lo entiende Chrome (1127)
 

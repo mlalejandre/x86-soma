@@ -346,6 +346,7 @@ def puntos(n, pag, pun, *a):                                             # el co
         i = b + (int(y) * w + int(x)) * 3; q = d[i:i + 3]
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
+if toca("1128"): como_chrome("1128")                                    # SOMA_1128_ANTEPASADOS: todas las clases de un antepasado, currentcolor escrito antes que color, document.createEvent
 if toca("1127"): como_chrome("1127")                                    # SOMA_1127_CRUCES: etiquetas cruzadas y sin cerrar, tablas mal hechas (500 sopas), <noscript> en DOMParser, a.search = y compania
 if toca("1126"):                                                        # SOMA_1126_TABLAS: bordes juntos, titulos, columnas y fondos de las tablas; br que limpia, hr, iconos SVG sin medidas, object, renglones acabados en retorno de carro
     como_chrome("1126")

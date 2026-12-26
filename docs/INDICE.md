@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-913 documentos.
+914 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1128 | [SOMA_1128_ANTEPASADOS - las webs con muchas clases, enteras](PARCHE_1128_ANTEPASADOS.md) |
 | 1127 | [SOMA_1127_CRUCES - el HTML mal escrito, entendido como lo entiende Chrome](PARCHE_1127_CRUCES.md) |
 | 1126 | [SOMA_1126_TABLAS - las tablas, los fondos de página y los iconos, como en Chrome](PARCHE_1126_TABLAS.md) |
 | 1125 | [SOMA_1125_FORMAS - las webs grandes, más ágiles, y los mapas de Google enteros](PARCHE_1125_FORMAS.md) |
