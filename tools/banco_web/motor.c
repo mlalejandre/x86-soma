@@ -365,9 +365,9 @@ static void baja_mira(void)                                               /* SOM
 }
 /* SOMA_1113_TROZOS: BANCO_VENTANA=1: pinta cuando pintaria la ventana (publish, en websvc.c), que aqui no se contaba: entera cuando cambia la pagina, y solo su sitio
  * cuando se mueve una imagen o un marco (wp_trozos). =2: lo cuenta todo. =3: ademas, tras cada trozo se pinta entera al lado y tienen que ser iguales, punto por punto */
-static struct { uint32_t n, dos, tro, mir, mal; double ms, tms, tick, max; } g_ven;
+static struct { uint32_t n, dos, tro, mir, mal, cam, nada; double ms, tms, tick, max, cms, cmax, fms; uint64_t pcam, ptot; } g_ven;
 static double cpu_h(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
-static uint32_t *ven_b, *ven_c; static int ven_lo, ven_n, ven_base, ven_capa;       /* capa: 0 la vista tal cual (o sin fijos), 1 = la de debajo (los fijos van en otra) */
+static uint32_t *ven_b, *ven_c, *ven_f; static int ven_lo, ven_n, ven_base, ven_capa;       /* capa: 0 la vista tal cual (o sin fijos), 1 = la de debajo (los fijos van en otra) */
 static int ven_exa;
 static void ven_pinta(uint32_t *d, int capa, int lo, int n)
 {
@@ -382,39 +382,59 @@ static void ven_gira(void)
     ven_base = ven_lo - ven_n / 3; size_t w = (size_t)P->vw; memcpy(ven_c, ven_b, w * (size_t)ven_n * 4u);
     for (int y = 0; y < ven_n; y++) memcpy(ven_b + (size_t)an_fila(ven_base, ven_n, ven_lo + y) * w, ven_c + (size_t)y * w, w * 4u);
 }
+/* =3: lo que ha quedado tiene que ser, punto por punto, lo que saldria pintandolo entero */
+static void ven_mira(int w, int h, const char *que)
+{
+    ven_pinta(ven_c, ven_capa, ven_lo, ven_n); g_ven.mir++; int m = 0;
+    for (int y = 0; y < ven_n; y++) for (int x = 0; x < w; x++) { uint32_t a = ven_b[(size_t)an_fila(ven_base, ven_n, y + ven_lo) * w + x], b = ven_c[(size_t)y * w + x]; if (((a ^ b) & 0xFFFFFF) && !m++ && g_ven.mal < 5) printf("%s MAL en %d,%d: %06x y %06x\n", que, x, y + ven_lo, a & 0xFFFFFF, b & 0xFFFFFF); }
+    if (m) { memcpy(ven_b, ven_c, (size_t)w * (size_t)ven_n * 4u); if (!ven_exa) ven_gira(); }
+    if (ven_capa) {
+        ven_pinta(ven_c, 2, P->sy, h); struct wlay *L = P->lay;      /* de la capa de los fijos solo se ensenan sus rectangulos */
+        for (int i = 0; i < L->nfij; i++) for (int y = L->fij[i][1] < 0 ? 0 : L->fij[i][1]; y < L->fij[i][1] + L->fij[i][3] && y < h; y++) for (int x = L->fij[i][0] < 0 ? 0 : L->fij[i][0]; x < L->fij[i][0] + L->fij[i][2] && x < w; x++)
+            { uint32_t a = ven_f[(size_t)y * w + x], b = ven_c[(size_t)y * w + x]; if (((a ^ b) & 0xFFFFFF) && !m++ && g_ven.mal < 5) printf("%s MAL en los fijos %d,%d: %06x y %06x\n", que, x, y, a & 0xFFFFFF, b & 0xFFFFFF); }
+        memcpy(ven_f, ven_c, (size_t)w * (size_t)h * 4u);
+    }
+    if (m) g_ven.mal++;
+    P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy;
+}
 static void ventana(void)
 {
+    static int fi_ok, fi_sy, fi_fl;
     static uint64_t clave, t_pin, t_no; static uint32_t tick; static int v = -1; if (v < 0) { const char *e = getenv("BANCO_VENTANA"); v = e ? atoi(e) : 0; } if (!v || !P->lay || P->lay_busy) return;
     uint64_t k = 1469598103934665603ull, t = web_now_ms(); int w = P->vw, h = P->vh, H = wp_doc_height(P), fl = wl_scan_flags(P->lay);
 #define MX(x) (k = (k ^ (uint64_t)(x)) * 1099511628211ull)
     MX(P->gen); MX((uintptr_t)P->lay); MX(P->vh); MX(P->sy); MX(P->caret_on); MX((uintptr_t)P->focus); MX(P->img_ok); MX(P->img_fail); MX(P->nimg); MX(P->anim_todo); MX(wl_inner_gen(P->lay));
 #undef MX
-    if (!ven_b) { ven_b = malloc((size_t)w * (size_t)(h + 128) * 4u); ven_c = malloc((size_t)w * (size_t)(h + 128) * 4u); }
+    if (!ven_b) { ven_b = malloc((size_t)w * (size_t)(h + 128) * 4u); ven_c = malloc((size_t)w * (size_t)(h + 128) * 4u); ven_f = malloc((size_t)w * (size_t)h * 4u); }
     if (k != clave) {
         if (P->phase == WP_IMAGES && t - t_pin < 250) return;
+        /* SOMA_1132_FIRMA: si la vista es la misma, solo lo que cambia (como cambios(), en websvc.c) */
+        if (fi_ok == 1 && fi_sy == P->sy && fi_fl == (fl & 1) && ven_lo + ven_n <= (H > P->sy + h ? H : P->sy + h)) {
+            double c = cpu_h(); int a, b, f, q = wp_cambios(P, ven_b, ven_f, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &a, &b, &f);
+            if (q >= 0 && ven_capa) { int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3]; if (!(!L->fij_mal && L->nfij > 0 && ar * 2 < (int64_t)w * h && L->fij_lo <= 0 && L->fij_hi >= 0)) q = -1; }
+            c = cpu_h() - c; if (q >= 0) { clave = k; t_pin = t; tick = P->anim_tick; g_ven.cam++; g_ven.nada += !q; g_ven.cms += c; if (c > g_ven.cmax) g_ven.cmax = c; if (v == 2) fprintf(stderr, "CAMBIA %6d gen %u %d trozos %d..%d%s, %.2f ms\n", (int)(mono() - s_t0), (unsigned)P->gen, q, a, b, f ? " fijos" : "", c); if (v == 3) ven_mira(w, h, "CAMBIO"); return; }
+            g_ven.ms += c;
+        }
+        fi_ok = 0;
         clave = k; t_pin = t; double c = cpu_h(); wp_vivos(P, 0);
         int lo = P->sy > 64 ? P->sy - 64 : 0, n = P->sy + h + 64 - lo; if (n > H - lo) n = H - lo; if (n < P->sy + h - lo) n = P->sy + h - lo;
         ven_capa = 0;
         if (H <= h || ((fl & 1) && t - t_no < 1000)) { lo = P->sy; n = h; ven_pinta(ven_b, 0, lo, n); }
         else if (!(fl & 1)) ven_pinta(ven_b, 0, lo, n);
         else {
-            ven_pinta(ven_b, 1, lo, n); ven_pinta(ven_c, 2, P->sy, h); int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3];
+            ven_pinta(ven_b, 1, lo, n); ven_pinta(ven_c, 2, P->sy, h); memcpy(ven_f, ven_c, (size_t)w * (size_t)h * 4u); int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3];
             ven_capa = !L->fij_mal && L->nfij > 0 && ar * 2 < (int64_t)w * h && L->fij_lo <= 0 && L->fij_hi >= 0; g_ven.dos++; wp_vivos_capas(P, ven_capa);
             if (!ven_capa) { memcpy(ven_b, ven_c, (size_t)w * (size_t)h * 4u); lo = P->sy; n = h; t_no = t; }
         }
         wp_vivos(P, -1); ven_lo = lo; ven_n = n; ven_exa = !ven_capa && ((fl & 1) || H <= h); ven_base = lo; if (!ven_exa) ven_gira(); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; tick = P->anim_tick;
         c = cpu_h() - c; g_ven.n++; g_ven.ms += c; if (c > g_ven.max) g_ven.max = c;
+        { double z = cpu_h(); fi_ok = wp_firma_fin(P, w, ven_lo, ven_n, ven_capa); fi_sy = P->sy; fi_fl = fl & 1; g_ven.fms += cpu_h() - z; }
         if (v == 2) fprintf(stderr, "PINTA %6d gen %u fase %d %.1f ms, %d vivos%s\n", (int)(mono() - s_t0), (unsigned)P->gen, P->phase, c, P->nviv, P->viv_mas ? " y mas" : "");
         return;
     }
     double c = cpu_h(); int r0, r1, r = wp_trozos(P, ven_b, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &r0, &r1); g_ven.tro += (uint32_t)r; g_ven.tms += cpu_h() - c;
     if (v == 2 && r) fprintf(stderr, "TROZO %6d %d, %.2f ms\n", (int)(mono() - s_t0), r, cpu_h() - c);
-    if (v == 3 && tick != P->anim_tick) {
-        tick = P->anim_tick; ven_pinta(ven_c, ven_capa, ven_lo, ven_n); g_ven.mir++; int y0 = P->sy - ven_lo, m = 0;
-        for (int y = y0; y < y0 + h && y < ven_n; y++) for (int x = 0; x < w; x++) if ((ven_b[(size_t)an_fila(ven_base, ven_n, y + ven_lo) * w + x] ^ ven_c[(size_t)y * w + x]) & 0xFFFFFF) { if (!m++ && g_ven.mal < 5) printf("TROZO MAL en %d,%d: %06x y %06x\n", x, y + ven_lo, ven_b[(size_t)an_fila(ven_base, ven_n, y + ven_lo) * w + x] & 0xFFFFFF, ven_c[(size_t)y * w + x] & 0xFFFFFF); }
-        if (m) { g_ven.mal++; memcpy(ven_b, ven_c, (size_t)w * (size_t)ven_n * 4u); if (!ven_exa) ven_gira(); }
-        P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy;
-    }
+    if (v == 3 && tick != P->anim_tick) { tick = P->anim_tick; ven_mira(w, h, "TROZO"); }
 }
 static void corre(uint64_t ms)
 {
@@ -729,7 +749,7 @@ static int real(int argc, char **argv)
     }
     if (!corrido) corre(ms);
     fprintf(stderr, "carga %llu ms, titulo \"%s\", alto %d\n", (unsigned long long)(t1 - t0), P->title, wp_doc_height(P));
-    if (getenv("BANCO_VENTANA")) printf("ventana: entera %u veces, %.0f ms (la peor %.1f; %u probando en dos capas); solo un trozo %u, %.0f ms; %.0f ms en la pagina; miradas %u, mal %u\n", g_ven.n, g_ven.ms, g_ven.max, g_ven.dos, g_ven.tro, g_ven.tms, g_ven.tick, g_ven.mir, g_ven.mal);
+    if (getenv("BANCO_VENTANA")) printf("ventana: entera %u veces, %.0f ms (la peor %.1f; %u probando en dos capas); solo un trozo %u, %.0f ms; %.0f ms en la pagina; miradas %u, mal %u; solo lo que cambia %u (%u sin nada que pintar), %.0f ms (la peor %.1f); apuntar %.0f ms\n", g_ven.n, g_ven.ms, g_ven.max, g_ven.dos, g_ven.tro, g_ven.tms, g_ven.tick, g_ven.mir, g_ven.mal, g_ven.cam, g_ven.nada, g_ven.cms, g_ven.cmax, g_ven.fms);
     if (getenv("BANCO_VENTANA")) for (int i = 0; i < P->nimg; i++) if (P->imgs[i].frames > 1) fprintf(stderr, "animada: %d cuadros, distancia %d, %.150s\n", P->imgs[i].frames, P->imgs[i].dist, P->imgs[i].url);
     if (getenv("BANCO_FLUIDEZ")) fluidez();
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
@@ -770,6 +790,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
+    { const char *e = getenv("BANCO_FIRMA"); wp_firma_no = e && *e == '0'; }      /* SOMA_1132: BANCO_FIRMA=0: todo cambio repinta la vista entera, como antes */
     wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
     { extern int web_recoloca_no; const char *e = getenv("BANCO_RECOLOCA"); web_recoloca_no = e && *e == '0'; }      /* SOMA_1036: 0 = siempre entera, como antes */
     { extern int web_somg_no; const char *e = getenv("BANCO_SOMBRA"); web_somg_no = e && *e == '0'; }      /* SOMA_1114: 0 = las sombras, sin guardar esquinas */

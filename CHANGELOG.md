@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1132_FIRMA -->
+### Navegador: repintar solo lo que cambia (1132)
+
+Un cambio en una página (el ratón sobre un enlace, un reloj, un carrusel, el cursor de un campo) ya no repinta la vista entera: se recorre la página sin pintarla, se compara por cuadros de 64 x 32 con la vez anterior y se pintan solo los distintos. Entre 3 y 9 veces menos trabajo por cambio. De paso, la viñeta de una lista, un borde con imagen o una cursiva ya no se quedan sin pintar al partir la página por ahí. [Detalle](docs/PARCHE_1132_FIRMA.md)
+
 <!-- SOMA_1131_PASOS -->
 ### Navegador: menos vueltas en el JavaScript de todos los días (1131)
 

@@ -164,5 +164,7 @@ int  wp_completa(struct wpage *p); void wp_completa_fuera(struct wpage *p);     
 extern int (*wp_medio_manda)(uint32_t gen, const void *d, uint32_t n);         /* lo pone quien tiene el reproductor (websvc.c, el banco) */
 /* SOMA_1113_TROZOS (web_vivos.inc) */
 void wp_vivos(struct wpage *p, int que); void wp_vivos_capas(struct wpage *p, int valen);
+int wp_firma_fin(struct wpage *p, int fw, int lo, int n, int capas); void wp_firma_olvida(void); extern int wp_firma_no;      /* SOMA_1132_FIRMA (web_vivos.inc) */
+int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, int n, int base, int cap, int exacta, int capas, int *r0, int *r1, int *fijos);
 int wp_trozos(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int base, int cap, int exacta, int capas, int *r0, int *r1);
 #endif

@@ -321,6 +321,7 @@ static int scan_flags(void)
 #define PINTA_MIN_MS 250
 static uint64_t s_paint_t;
 static int s_paint_due;
+static int s_fi_ok;                                                      /* SOMA_1132: 1: esta apuntado como ha quedado lo que hay pintado */
 static void anuncia(int nuevo, int y0, int y1, uint64_t t0, uint32_t fl)
 {
     S->frame_w = s_fw; S->frame_h = s_n; S->frame_sx = s_fsx; S->frame_sy = s_lo; S->frame_base = s_base; S->frame_cap = s_cap; S->frame_y0 = y0; S->frame_y1 = y1; S->frame_nuevo = nuevo;
@@ -354,8 +355,34 @@ static void tira(int y0, int y1)
         }
         y += m;
     }
-    P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; wp_vivos(P, -1); wn_medida.tro_n++; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - t0);
+    s_fi_ok = 0; P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; wp_vivos(P, -1); wn_medida.tro_n++; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - t0);
     an_pon(y0, y1, s_cap, &s_lo, &s_n); anuncia(0, y0, y1, t0, s_capas_on ? W3F_CAPAS : 0);
+}
+/* SOMA_1132_FIRMA: la pagina ha cambiado y la vista no: solo los cuadros distintos. 0 = hay que pintarla entera */
+static int capas_valen(int vw, int vh)                                   /* lo que se ha visto de los fijos permite pintarlos aparte */
+{
+    int64_t area = 0; for (int i = 0; i < P->lay->nfij; i++) area += (int64_t)P->lay->fij[i][2] * P->lay->fij[i][3];
+    return !P->lay->fij_mal && P->lay->nfij > 0 && area * 2 < (int64_t)vw * vh && P->lay->fij_lo <= 0 && P->lay->fij_hi >= 0;
+}
+static void capas_publica(void)
+{
+    S->nfix = P->lay->nfij; S->fix_symin = P->sy + P->lay->fij_lo; S->fix_symax = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi);
+    s_capas_min = S->fix_symin; s_capas_max = S->fix_symax; s_capas_on = 1;
+    for (int i = 0; i < P->lay->nfij; i++) for (int j = 0; j < 4; j++) S->fix[i][j] = P->lay->fij[i][j];
+    capas_estrecha();
+}
+static int cambios(uint64_t now, int vw, int vh, int doc_h, int fl)
+{
+    if (s_fi_ok != 1 || s_lo + s_n > (doc_h > P->sy + vh ? doc_h : P->sy + vh)) return 0;
+    int a = 0, b = 0, f = 0, k = wp_cambios(P, (uint32_t *)W3_SURF_VA, (uint32_t *)W3_SURF_VA + (size_t)s_fw * (size_t)s_cap, s_fw, s_lo, s_n, s_base, s_cap, !s_over, s_capas_on, &a, &b, &f);
+    if (k < 0) { s_fi_ok = 0; return 0; }
+    if (s_capas_on) {
+        if (!capas_valen(vw, vh)) { s_fi_ok = 0; return 0; }
+        int32_t antes[W3_NFIX][4]; int na = S->nfix; memcpy(antes, S->fix, sizeof antes); capas_publica(); if (na != S->nfix || memcmp(antes, S->fix, (size_t)na * sizeof antes[0])) f = 1;
+    }
+    uint32_t w = s_capas_on ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0;
+    if (f) anuncia(1, s_lo, s_lo + s_n, now, w); else if (k) anuncia(0, a, b, now, w);
+    wn_medida.tro_n += (uint32_t)k; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - now); return 1;
 }
 static void publish(int force)
 {
@@ -370,8 +397,8 @@ static void publish(int force)
         /* SOMA_525_CAPAS: con fijos o pegajosos se prueba a pintar en dos capas (ver W3F_CAPAS); si no se puede (un pegajoso visible
          * que aun se mueve con la pagina, demasiados fijos, uno que tapa media vista, la superficie no da para tanto), no se vuelve a
          * probar hasta que cambie la pagina o la vista se aleje */
-        int capas = 0;
-        if ((fl & 1) && base_over && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
+        int capas = 0, quieta = s_fi_ok == 1 && !s_over && (fl & 1) && vw == s_fw && P->sx == s_fsx && P->sy == s_lo && vh == s_n;      /* SOMA_1132: ya se sabe que en dos capas no va: con pintar lo que cambia basta */
+        if (!quieta && (fl & 1) && base_over && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
             !(s_capas_no_gen == P->gen && s_capas_no_lay == P->lay && P->sy >= s_capas_no_sy - vh && P->sy <= s_capas_no_sy + vh) &&
             !(s_fw == vw && s_capas_no_sy == P->sy && now - s_capas_no_t < 1000)) {      /* SOMA_1113: cargando, la pagina cambia muchas veces por segundo: probarlo en cada una era pintar dos veces */ over = 1; capas = 1; }
         int vista = vw != s_fw || P->sx != s_fsx || over != s_over || vh > s_cap || (over ? P->sy >= s_lo + s_n || P->sy + vh <= s_lo : P->sy != s_lo || s_n != vh);
@@ -380,8 +407,9 @@ static void publish(int force)
         int repaint = vista || (k != s_key);
         s_paint_due = 0;
         if (repaint && !vista && plan != 2 && P->phase == WP_IMAGES && now - s_paint_t < PINTA_MIN_MS) { repaint = 0; plan = 0; s_paint_due = 1; }
+        if (repaint && !vista && capas == s_capas_on && cambios(now, vw, vh, doc_h, fl)) { s_key = k; s_paint_t = now; repaint = 0; }
         if (repaint) {
-            int n = vh, lo = P->sy, cap = vh;
+            int n = vh, lo = P->sy, cap = vh; s_fi_ok = 0;
             if (over) {
                 cap = vh * 3; if (cap > doc_h) cap = doc_h; if (cap > W3_FRAME_MAX_H) cap = W3_FRAME_MAX_H;
                 int max = (int)(W3_SURF_MAX / 4u / (uint64_t)vw) - (capas ? vh : 0); if (cap > max) cap = max;
@@ -406,15 +434,9 @@ static void publish(int force)
                 wl_paint(P->lay, 0, 0, vw, vh, P->sx, P->sy);
                 fb_target_end();
                 P->lay->capa = 0; wp_vivos(P, -1);
-                int64_t area = 0; for (int i = 0; i < P->lay->nfij; i++) area += (int64_t)P->lay->fij[i][2] * P->lay->fij[i][3];
-                ok_capas = !P->lay->fij_mal && P->lay->nfij > 0 && area * 2 < (int64_t)vw * vh && P->lay->fij_lo <= 0 && P->lay->fij_hi >= 0;
-                if (ok_capas) {
-                    S->frame_ovh = vh; S->nfix = P->lay->nfij;
-                    S->fix_symin = P->sy + P->lay->fij_lo; S->fix_symax = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi);
-                    s_capas_min = S->fix_symin; s_capas_max = S->fix_symax; s_capas_on = 1;
-                    for (int i = 0; i < P->lay->nfij; i++) for (int j = 0; j < 4; j++) S->fix[i][j] = P->lay->fij[i][j];
-                    capas_estrecha();
-                } else {                                              /* lo pintado como vista exacta es el fotograma de siempre */
+                ok_capas = capas_valen(vw, vh);
+                if (ok_capas) { S->frame_ovh = vh; capas_publica(); }
+                else {                                              /* lo pintado como vista exacta es el fotograma de siempre */
                     memmove((void *)W3_SURF_VA, ov, (size_t)vw * (size_t)vh * 4u);
                     n = cap = vh; lo = P->sy; over = 0;
                     s_capas_no_gen = P->gen; s_capas_no_lay = P->lay; s_capas_no_sy = P->sy; s_capas_no_t = now;
@@ -433,6 +455,7 @@ static void publish(int force)
             s_fw = vw; s_fsx = P->sx; s_over = over; s_cap = cap; s_base = s_lo = lo; s_n = n;
             anuncia(1, lo, lo + n, now, ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0);
             if (over) s_falta_margen = 1;
+            { static uint64_t antes; if (now - antes < 1000 && !P->dlg.on && !P->dd_sel) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); antes = now; }      /* SOMA_1132: esta cambiando seguido */
         } else if (plan > 0) {
             /* el margen, solo si no hay prisa: una pagina que cambia sin parar tira lo pintado antes de que se vea */
             if (plan == 2 || now - s_paint_t > 120 || now - s_scroll_ms < 1000) tira(y0, y1);
@@ -441,6 +464,8 @@ static void publish(int force)
         if (!repaint && !vista && k == s_key && P->lay && !P->dlg.on && !P->dd_sel) {      /* SOMA_1113_TROZOS: un GIF, un marco: solo su sitio */
             int a = 0, b = 0, t = wp_trozos(P, (uint32_t *)W3_SURF_VA, s_fw, s_lo, s_n, s_base, s_cap, !s_over, s_capas_on, &a, &b);
             if (t) { anuncia(0, a, b, now, s_capas_on ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0); wn_medida.tro_n += (uint32_t)t; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - now); }
+            /* SOMA_1132: con lo pintado al dia, se apunta como ha quedado, para la proxima vez que algo cambie. Mientras se desplaza, no: ya se hara */
+            if (!s_fi_ok && plan <= 0) { if (now - s_scroll_ms > 120) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); else s_falta_margen = 1; }
         }
     }
     fill_state();
@@ -534,7 +559,7 @@ static void reply(int status, const void *d, uint32_t n);
 /* SOMA_984_PESTANAS: otra pagina pasa a ser la que se ve: lo guardado de la anterior no vale */
 static void cambia_vista(struct wpage *q)
 {
-    P = q; s_key = 0; s_shash = 0; s_fw = s_n = 0; s_last_sy = P->sy; s_scan_lay = 0; s_capas_no_lay = 0; s_capas_on = 0; s_paint_due = 0; s_mx = s_my = -1;
+    P = q; s_key = 0; s_fi_ok = 0; wp_firma_olvida(); s_shash = 0; s_fw = s_n = 0; s_last_sy = P->sy; s_scan_lay = 0; s_capas_no_lay = 0; s_capas_on = 0; s_paint_due = 0; s_mx = s_my = -1;
 }
 static void pestana(int que, uint32_t id)
 {

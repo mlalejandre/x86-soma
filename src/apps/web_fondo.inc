@@ -129,6 +129,7 @@ struct wrec { struct wesq e; int x, y; uint32_t *px; int n[4]; };
 static int rec_mete2(struct wrec *R, const struct wbox *b, int x, int y, int borde)   /* borde: la curva de fuera */
 {
     esq_pon(&R->e, b->st, b->w, b->h); R->x = x; R->y = y; if (!borde) { esq_mete(&R->e, b->bt, b->br, b->bb, b->bl); R->x = x + b->bl; R->y = y + b->bt; } R->px = 0; if (!R->e.hay || R->e.w <= 0 || R->e.h <= 0) return 0;
+    if (fb_firma) { fb_firma_op(R->x, R->y, R->e.w, R->e.h, fb_firma_de(11, &R->e, sizeof R->e)); return 0; }      /* SOMA_1132 */
     size_t t = 0; for (int i = 0; i < 4; i++) { R->n[i] = (int)t; t += (size_t)((R->e.rx[i] + 255) >> 8) * (size_t)((R->e.ry[i] + 255) >> 8); }
     if (!t || t > 3000000 || !(R->px = (uint32_t *)kmalloc(t * 4u))) return 0;
     for (int i = 0; i < 4; i++) { int w = (R->e.rx[i] + 255) >> 8, h = (R->e.ry[i] + 255) >> 8; if (!w || !h) continue; int X = i == 1 || i == 2 ? R->x + R->e.w - w : R->x, Y = i >= 2 ? R->y + R->e.h - h : R->y; memset(R->px + R->n[i], 0, (size_t)w * (size_t)h * 4u); for (int j = 0; j < h; j++) { int a = X < 0 ? -X : 0, d = X + w > (int)fb_get_width() ? X + w - (int)fb_get_width() : 0; if (Y + j >= 0 && w - a - d > 0) (void)fb_read_rect(X + a, Y + j, w - a - d, 1, R->px + R->n[i] + (size_t)j * w + a); }   /* SOMA_1098_ENCAJE: d: lo que se sale por la derecha; la fila entera no se leia y la esquina salia negra */ }
@@ -172,6 +173,11 @@ static void fondo_capa(struct wpt *P, const struct wbox *b, const struct wfcapa 
     if (s_lienzo.hay) { x0 = wmax(s_lienzo.x0, P->cx0); x1 = wmin(s_lienzo.x1, P->cx1); y0 = wmax(s_lienzo.y0, P->cy0); y1 = wmin(s_lienzo.y1, P->cy1); e.hay = 0; }
     if (x1 - x0 > PF_MAX) x1 = x0 + PF_MAX;
     struct wgrad g; memset(&g, 0, sizeof g); if (x0 >= x1 || y0 >= y1 || !grad_prep(&g, f, dw, dh)) return;
+    if (fb_firma) {                                                      /* SOMA_1132 */
+        struct wfcapa c = *f; c.url = 0; g.f = 0; int q[4] = { ox - x, oy - y, alpha, s_lienzo.hay }; uint64_t k = fb_firma_de(fb_firma_de(fb_firma_de(fb_firma_de(12, &c, sizeof c), &g, sizeof g), &e, sizeof e), q, sizeof q); clip_apply(P);
+        if (s_lienzo.hay) fb_firma_op(ox, oy - (1 << 28), 1 << 28, 1 << 29, k); else { int a0 = cx, b0 = cy, a1 = cx + e.w, b1 = cy + e.h; if (f->norep & 1) { a0 = wmax(a0, ox); a1 = wmin(a1, ox + dw); } if (f->norep & 2) { b0 = wmax(b0, oy); b1 = wmin(b1, oy + dh); } fb_firma_op(a0, b0, a1 - a0, b1 - b0, k); }
+        return;
+    }
     clip_apply(P); int n = x1 - x0, igual = f->tipo == WF_LINEAL && !g.dy, hecha = 0;
     for (int py = y0; py < y1; py++) {
         int ty = (py - oy) % dh; if (ty < 0) ty += dh;
@@ -188,6 +194,7 @@ static void color_curvo(struct wpt *P, const struct wesq *e, int x, int y, uint3
 {
     int x0 = wmax(x, P->cx0), x1 = wmin(x + e->w, P->cx1), y0 = wmax(y, P->cy0), y1 = wmin(y + e->h, P->cy1); if (x0 >= x1 || y0 >= y1 || !(c >> 24)) return;
     if (!e->hay) { fillr(P, x, y, e->w, e->h, c); return; }
+    if (fb_firma) { clip_apply(P); fb_firma_op(x, y, e->w, e->h, fb_firma_de(c, e, sizeof *e)); return; }      /* SOMA_1132 */
     if (x1 - x0 > PF_MAX) x1 = x0 + PF_MAX;
     int arr = (wmax(e->ry[0], e->ry[1]) + 255) >> 8, aba = (wmax(e->ry[2], e->ry[3]) + 255) >> 8; uint32_t p = premul(c); clip_apply(P);
     if (e->h - arr - aba > 0) fillr(P, x, y + arr, e->w, e->h - arr - aba, c);
@@ -214,11 +221,13 @@ static void fondo_texto(struct wpt *P, struct wbox *b, int x, int y, int w, int 
 {
     int x0 = wmax(wmax(x - 2, P->cx0), 0), x1 = wmin(x + w + 2, P->cx1), y0 = wmax(wmax(y - 2, P->cy0), 0), y1 = wmin(y + h + 2, P->cy1), W = x1 - x0, H = y1 - y0; if (W <= 0 || H <= 0 || W > PF_MAX || (int64_t)W * H > 6000000) return;
     uint32_t *A = capa_buf(0, (size_t)W * (size_t)H), *M = capa_buf(1, (size_t)W * (size_t)H); if (!A || !M || !fb_read_rect(x0, y0, W, H, A) || !fb_capa_mete(M, (uint32_t)W, (uint32_t)H)) return;
-    memset(M, 0, (size_t)W * (size_t)H * 4u); struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = W; Q.cy1 = H; Q.vx -= x0; Q.vy -= y0; Q.bg = 0; s_solo_texto++; s_capa_prof++; clip_apply(&Q);
+    if (!fb_firma) memset(M, 0, (size_t)W * (size_t)H * 4u);
+    struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = W; Q.cy1 = H; Q.vx -= x0; Q.vy -= y0; Q.bg = 0; s_solo_texto++; s_capa_prof++; clip_apply(&Q);
     if (linea) paint_text_lines(&Q, cont, cx - x0, cy - y0, 255); else { struct wbox *a = s_sin_tf; s_sin_tf = cont; paint_box(&Q, cont, cx - x0, cy - y0, 255, 1); s_sin_tf = a; }
-    s_capa_prof--; s_solo_texto--; fb_capa_saca(); clip_apply(P);
+    s_capa_prof--; s_solo_texto--; fb_capa_saca(); clip_apply(P); const uint64_t gr = fb_firma_grupo(); (void)gr;
     const struct wstyle *s = b->st; if (s->bg_color >> 24) fillr(P, x, y, w, h, mul_alpha(s->bg_color, alpha));
     for (int i = (int)s->fon->n - 1; i >= 0; i--) if (s->fon->c[i].clip == 3) { static struct wfcapa f; f = s->fon->c[i]; f.clip = 0; fondo_capa(P, b, &f, x, y, w, h, alpha); }
+    if (fb_firma) { clip_apply(P); fb_firma_op(x0, y0, W, H, gr + 14); return; }      /* SOMA_1132 */
     clip_apply(P); for (int j = 0; j < H; j++) { uint32_t *a = A + (size_t)j * W, *m = M + (size_t)j * W; for (int i = 0; i < W; i++) a[i] = pre_por(a[i] | 0xFF000000u, 255 - ((m[i] >> 8) & 255)); fb_mezcla_pre(x0, y0 + j, a, W, 255); }
 }
 /* ---------------------------------------------------------------- bordes */
@@ -263,6 +272,7 @@ static void anillo(struct wpt *P, int x, int y, const struct wesq *e, const int 
     for (int i = 1; i < 4; i++) if (c[i] != c[0] && g[i]) iguales = 0;
     if (!g[0]) iguales = 0;
     int x0 = wmax(x, P->cx0), x1 = wmin(x + w, P->cx1), y0 = wmax(y, P->cy0), y1 = wmin(y + h, P->cy1); if (x0 >= x1 || y0 >= y1) return;
+    if (fb_firma) { clip_apply(P); fb_firma_op(x, y, w, h, fb_firma_de(fb_firma_de(fb_firma_de(fb_firma_de(13, e, sizeof *e), g, 4 * sizeof g[0]), col, 4 * sizeof col[0]), est, 4)); return; }      /* SOMA_1132 */
     if (x1 - x0 > PF_MAX) x1 = x0 + PF_MAX;
     int n = x1 - x0, izq = wmax(g[3], (wmax(e->rx[0], e->rx[3]) + 255) >> 8), der = wmax(g[1], (wmax(e->rx[1], e->rx[2]) + 255) >> 8), arr = wmax(g[0], (wmax(e->ry[0], e->ry[1]) + 255) >> 8), aba = wmax(g[2], (wmax(e->ry[2], e->ry[3]) + 255) >> 8);
     struct wvuelta vu; int redondo = rayas && e->hay && iguales && est[0] == est[1] && est[1] == est[2] && est[2] == est[3] && g[0] == g[1] && g[1] == g[2] && g[2] == g[3]; if (redondo) vuelta_prep(&vu, e, g[0], est[0] == 3);
@@ -347,6 +357,7 @@ static void sombra(struct wpt *P, const struct wesq *S, int sx, int sy, int blur
 {
     fi_prep(); int sg = blur * 128, al = blur ? (blur * 3 + 1) / 2 + 1 : 0; uint32_t p = premul(c);
     int x0, x1, y0, y1; if (dentro) { x0 = nx; y0 = ny; x1 = nx + no->w; y1 = ny + no->h; } else { x0 = sx - al; y0 = sy - al; x1 = sx + S->w + al; y1 = sy + S->h + al; if (S->w <= 0 || S->h <= 0) return; }
+    if (fb_firma) { int q[7] = { blur, (int)c, dentro, nx - sx, ny - sy, 0, 0 }; clip_apply(P); fb_firma_op(x0, y0, x1 - x0, y1 - y0, fb_firma_de(fb_firma_de(fb_firma_de(17, S, sizeof *S), no, sizeof *no), q, sizeof q)); return; }      /* SOMA_1132 */
     x0 = wmax(x0, P->cx0); x1 = wmin(x1, P->cx1); y0 = wmax(y0, P->cy0); y1 = wmin(y1, P->cy1); if (x0 >= x1 || y0 >= y1) return;
     if (x1 - x0 > PF_MAX) x1 = x0 + PF_MAX;
     int n = x1 - x0, W = S->w, H = S->h, vacia = W <= 0 || H <= 0; clip_apply(P);

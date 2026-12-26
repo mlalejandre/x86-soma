@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;height:1400px;background:linear-gradient(#fff,#8ac)}.f{position:absolute;padding:20px;color:#000;border:1px solid}.g{backdrop-filter:blur(8px) saturate(2);background:rgba(255,255,255,.3);width:200px;height:120px}</style>
+<div class=f style="left:40px;top:40px;width:300px;background:repeating-linear-gradient(45deg,red 0 10px,#ff0 10px 20px);height:300px" id=a>hola</div><div class="f g" style="left:100px;top:100px" id=b>vidrio</div><div class="f g" style="left:250px;top:180px;border-radius:30px" id=c>vidrio 2</div><div class=f style="left:500px;top:100px" id=d>fuera</div>
+<div class="g" style="position:fixed;right:0;top:0;height:50px">fijo</div>
+<script>var k=0;setInterval(function(){k++;var e=[a,b,c,d][k%4];if(k%3==0)e.textContent='n'+k;else if(k%3==1)e.style.left=(parseInt(e.style.left)+(k%7-3)*13)+'px';else e.style.color=['red','blue','green'][k%5%3]},60)</script>

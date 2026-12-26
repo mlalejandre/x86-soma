@@ -2434,6 +2434,7 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     if (w <= 0 || h <= 0 || !ii->px || ii->w <= 0 || ii->h <= 0) return;
     int x0 = wmax(x, P->cx0), y0 = wmax(y, P->cy0), x1 = wmin(x + w, P->cx1), y1 = wmin(y + h, P->cy1);
     if (x1 <= x0 || y1 <= y0) return;
+    if (fb_firma && ii->serial) { int q[7] = { radius, alpha, ii->pw, ii->ph, ii->w, ii->h, ii->has_alpha }; fb_firma_op(x, y, w, h, fb_firma_de((uint64_t)ii->serial << 8 | 15, q, sizeof q)); return; }      /* SOMA_1132 */
     int vw = x1 - x0, vh = y1 - y0;
     int iw = ii->pw > 0 ? ii->pw : ii->w, ih = ii->ph > 0 ? ii->ph : ii->h; int stepx = iw / w, stepy = ih / h;      /* >=1 al reducir */
     if (!soma150_direct_image(w, h, iw, ih, radius, alpha)) {                    /* SOMA_152: cache de la imagen escalada */
@@ -2827,7 +2828,8 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         const struct wfrag *f = &b->frags[i]; const struct wstyle *s = f->st; int by = y + f->y; const uint32_t tc = tcol(s);
         if (f->y == done_y) continue;
         if (P->L->op_linea) { alpha = alfa0; for (const struct wnode *n = f->node; n && n != b->node; n = n->parent) if (n->type == WN_ELEM && n->st && n->st->opacity < 255) { if (n->st->display != D_INLINE) break; alpha = alpha * n->st->opacity / 255; } if (alpha <= 0) continue; }   /* SOMA_976: opacity en un elemento de linea */
-        if (by - f->asc - f->asc / 2 > P->cy1 || by + f->dsc + f->asc / 2 < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
+        const int hol = f->asc / 2 + (s->tsom ? 100 : 0);                /* SOMA_1132: una cursiva y una sombra se salen de su palabra */
+        if (by - f->asc - hol > P->cy1 || by + f->dsc + hol < P->cy0 || x + f->x - hol > P->cx1 || x + f->x + f->w + hol < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
         if (f->node && !s_solo_texto && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
         s_sel_c = 0;
@@ -2967,7 +2969,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     struct wrec rec; rec.px = 0;
     if (s && !anon && vis && b->kind != BK_TROW && !(s->sin_vacias && b->tab_sub == TS_CELL && !s->border_collapse && !b->first && !b->nitems && !b->abs_chain)) {      /* SOMA_1126: empty-cells: hide */
         int skipbg = (b->node && (b->node == L->canvas_nodes[0]));
-        int onscreen = !s_solo_texto && !(y - SOM_MAX(s) > P->cy1 || y + b->h + SOM_MAX(s) < P->cy0 || x - SOM_MAX(s) > P->cx1 || x + b->w + SOM_MAX(s) < P->cx0);
+        const int mas = SOM_MAX(s) + (s->bim ? 400 : 0) + (s->display == D_LIST_ITEM ? 400 : 0);      /* SOMA_1132: lo que se sale de la caja: border-image-outset, la vineta */
+        int onscreen = !s_solo_texto && !(y - mas > P->cy1 || y + b->h + mas < P->cy0 || x - mas > P->cx1 || x + b->w + mas < P->cx0);
         if (onscreen) {
             int propio = b->kind == BK_REPL && (b->ctl == CTL_CHECK || b->ctl == CTL_RADIO || b->ctl == CTL_RANGE) && !s->sin_ap;   /* SOMA_975: con su aspecto propio, ni fondo ni borde de la pagina */
             int ta = b->kind == BK_TABLE ? titulos(b, 0) : 0, by = y + b->ley + ta, bh = b->h - b->ley - ta - (b->kind == BK_TABLE ? titulos(b, 1) : 0);      /* SOMA_1126: el borde y el fondo de una tabla no cogen sus titulos */                       /* SOMA_989: <fieldset>: el borde empieza a media altura del <legend> */

@@ -62,7 +62,7 @@ struct wlay {
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
     uint8_t hecha;      /* SOMA_1034: maquetada entera */
     uint8_t inc; uint32_t ar_base, nreu, nmemo, pasada; int sinmemo;      /* SOMA_1036: recolocando; lo que ocupaba recien hecha; cajas aprovechadas al construir y al colocar */
-    int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4]; uint8_t con_bdf;      /* con_bdf: SOMA_1113: se ha pintado un backdrop-filter; mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
+    int capa, nfij, fij_mal; int32_t fij[16][4]; int nmov; int32_t mov[32][4]; int nbdf; int32_t bdf[8][4];      /* SOMA_1132: los backdrop-filter de una pasada sin pintar, con lo de alrededor que miran; nbdf = 99: no se sabe */ uint8_t con_bdf;      /* con_bdf: SOMA_1113: se ha pintado un backdrop-filter; mov: SOMA_1033: pegajosos sueltos, que se mueven con la pagina */
    
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;

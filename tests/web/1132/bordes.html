@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;font:18px Arial}.p{position:absolute;white-space:nowrap}#m{position:absolute;width:3px;height:3px;background:#c00}</style><body><div id=m></div><script>
+// cosas que se salen de su caja, y un punto que va de cuadro en cuadro: cada repintado parte por un sitio distinto
+var s=+(location.search.slice(3)||7);function r(n){s=(s*1103515245+12345)&0x7fffffff;return (s>>8)%n}
+var E=['font-style:italic','text-shadow:12px 9px 4px red','outline:9px solid blue;outline-offset:6px','box-shadow:0 0 25px 10px #0a0','display:list-item;list-style:disc','border:12px solid;border-image:linear-gradient(red,blue) 5/12px/20px','transform:rotate(17deg) scale(1.4)','filter:drop-shadow(10px 10px 6px #00f)','font:700 italic 40px serif','text-decoration:underline wavy red;text-underline-offset:9px','position:absolute;border-radius:20px;overflow:hidden;background:#ff0','opacity:.4;box-shadow:9px 9px 0 red','-webkit-text-stroke:2px red','letter-spacing:-6px;font-size:30px','clip-path:circle(40%);background:cyan','mix-blend-mode:multiply;background:#fc0'];
+for(var i=0;i<70;i++){var d=document.createElement('div');d.className='p';d.style.cssText=E[i%E.length]+';left:'+(10+r(850))+'px;top:'+(5+r(560))+'px';d.textContent='Tfgjy '+i+' WfÁ';document.body.append(d)}
+var k=0;setInterval(function(){k++;m.style.left=r(900)+'px';m.style.top=r(600)+'px';if(k%4==0){var q=document.querySelectorAll('.p')[r(70)];q.style.left=(10+r(850))+'px'}if(k%9==0)document.querySelectorAll('.p')[r(70)].textContent='cambia '+k},16)
+</script>

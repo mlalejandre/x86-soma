@@ -385,6 +385,38 @@ static void rect_add(struct fb_dirty_rect *list, int *count, int32_t x0, int32_t
     }
 }
 
+#ifdef SOMA_WEBSVC
+/* SOMA_1132_FIRMA (fb.h) */
+int fb_firma; static uint64_t *ff_t; static int ff_cols; static int32_t ff_y0; static uint64_t ff_g[13], ff_ult; static int ff_n;      /* ff_g: los grupos abiertos */
+#define FF_K1 0x9E3779B97F4A7C15ull
+#define FF_K2 0xD6E8FEB86659FD93ull
+static inline uint64_t ff_mez(uint64_t h, uint64_t v) { h = (h ^ v) * FF_K1; return h ^ (h >> 32); }
+uint64_t fb_firma_de(uint64_t h, const void *d, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)d; uint64_t a = h ^ FF_K1, b = h + FF_K2, v[2];
+    for (; n >= 16; n -= 16, p += 16) { memcpy(v, p, 16); a = (a ^ v[0]) * FF_K1; a ^= a >> 29; b = (b ^ v[1]) * FF_K2; b ^= b >> 31; }
+    if (n) { v[0] = v[1] = 0; memcpy(v, p, n); a = (a ^ v[0]) * FF_K1; b = (b ^ v[1]) * FF_K2; }
+    return ff_mez(a, b ^ (b >> 32));
+}
+void fb_firma_pon(uint64_t *t, int cols, int32_t y0) { fb_firma = t != 0; ff_t = t; ff_cols = cols; ff_y0 = y0; ff_n = 0; ff_ult = 0; }
+uint64_t fb_firma_grupo(void) { return ff_ult; }
+void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que)
+{
+    int32_t x0 = x > clip_x0 ? x : clip_x0, y0 = y > clip_y0 ? y : clip_y0, x1 = x + w < clip_x1 ? x + w : clip_x1, y1 = y + h < clip_y1 ? y + h : clip_y1;
+    if (x0 >= x1 || y0 >= y1) return;
+    if (ff_n) { uint64_t g = ff_g[ff_n]; g = ff_mez(g, que); g = ff_mez(g, (uint64_t)(uint32_t)x << 32 | (uint32_t)y); g = ff_mez(g, (uint64_t)(uint32_t)w << 32 | (uint32_t)h); g = ff_mez(g, (uint64_t)(uint32_t)x0 << 32 | (uint32_t)y0); ff_g[ff_n] = ff_mez(g, (uint64_t)(uint32_t)x1 << 32 | (uint32_t)y1); return; }
+    y += ff_y0; y0 += ff_y0; y1 += ff_y0; que = ff_mez(que, (uint64_t)(uint32_t)x << 32 | (uint32_t)y); que = ff_mez(que, (uint64_t)(uint32_t)w << 32 | (uint32_t)h);
+    const int f0 = ff_y0 / FF_H, c0 = x0 / FF_W, c1 = (x1 - 1) / FF_W; int c9 = c1 < ff_cols ? c1 : ff_cols - 1;
+    for (int f = y0 / FF_H; f <= (y1 - 1) / FF_H; f++) {
+        const int32_t a = y0 > f * FF_H ? y0 - f * FF_H : 0, b = y1 < (f + 1) * FF_H ? y1 - f * FF_H : FF_H; uint64_t *q = ff_t + (size_t)(f - f0) * (size_t)ff_cols;
+        for (int c = c0; c <= c9; c++) { const int32_t i = x0 > c * FF_W ? x0 - c * FF_W : 0, d = x1 < (c + 1) * FF_W ? x1 - c * FF_W : FF_W; q[c] = ff_mez(q[c], que + ((uint64_t)a << 24 | (uint64_t)b << 16 | (uint64_t)i << 8 | (uint64_t)d) * FF_K2); }
+    }
+}
+static uint64_t ff_px(uint64_t h, const uint32_t *p, int32_t w, int32_t n, int32_t paso) { if (w == paso) return fb_firma_de(h, p, (size_t)w * (size_t)n * 4u); for (int32_t i = 0; i < n; i++) h = fb_firma_de(h, p + (size_t)i * (size_t)paso, (size_t)w * 4u); return h; }
+#define FIRMA(x, y, w, h, que) do { if (__builtin_expect(fb_firma, 0)) { fb_firma_op((int32_t)(x), (int32_t)(y), (int32_t)(w), (int32_t)(h), (que)); return; } } while (0)
+#else
+#define FIRMA(x, y, w, h, que) do { } while (0)
+#endif
 /* PARCHE 088: dibujar en un bufer propio con las primitivas de siempre (texto, lineas suavizadas...). Mientras dura, el
  * backbuffer, su tamano y el recorte son los del bufer; los rectangulos sucios se restauran al terminar. Solo hilo de la GUI. */
 static uint32_t *tg_bb; static uint32_t tg_w, tg_h; static int32_t tg_c[4]; static int tg_dc, tg_dn, tg_on;
@@ -1982,6 +2014,7 @@ void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color
 {
     color = tema_c(color, 0);                       /* SOMA_502_TEMA */
     if (!fb_active) return;
+    FIRMA(x, y, w, h, 1ull << 32 | color);
     int32_t cx = (int32_t)x, cy = (int32_t)y, cw = (int32_t)w, ch = (int32_t)h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
 
@@ -2029,6 +2062,7 @@ void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t col
 {
     color = tema_c(color, 1);                       /* SOMA_502_TEMA */
     if (!fb_active) return;
+    FIRMA(x, y, w, h, 2ull << 32 | color);
     int32_t cx = x, cy = y, cw = w, ch = h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
 
@@ -2162,6 +2196,7 @@ void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r,
 {
     if (!fb_active || w <= 0 || h <= 0) return;
     if (r <= 0) { fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, color); return; }
+    FIRMA(x, y, w, h, 3ull << 48 | (uint64_t)(uint32_t)r << 32 | color);
     ui_rr_fill(x, y, w, h, r, tema_c(color, 0), 256u);      /* SOMA_504_APARIENCIA: tambien con el tema claro (era la franja oscura del titulo) */
 }
 
@@ -2177,11 +2212,13 @@ static inline uint32_t ui_alpha_of(uint32_t argb) { uint32_t a = argb >> 24; ret
 void fb_fill_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
 {
     argb = tema_c(argb, 1);                       /* SOMA_502_TEMA */
+    FIRMA(x, y, w, h, 4ull << 48 | (uint64_t)(uint32_t)r << 32 | argb);
     ui_rr_fill(x, y, w, h, r, argb & 0x00FFFFFFu, ui_alpha_of(argb));
 }
 void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
 {
     argb = tema_c(argb, 1);                       /* SOMA_502_TEMA */
+    FIRMA(x, y, w, h, 5ull << 48 | (uint64_t)(uint32_t)r << 32 | argb);
     ui_rr_stroke(x, y, w, h, r, argb & 0x00FFFFFFu, ui_alpha_of(argb));
 }
 
@@ -2262,6 +2299,7 @@ void fb_draw_box_shadow(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, i
     if (rr > sw / 2) rr = sw / 2;
     if (rr > sh / 2) rr = sh / 2;
     if (rr < 1) rr = 1;
+    { int32_t q[6] = { w, h, r, spread, blur, rr }; (void)q; FIRMA(x + dx - spread - blur, y + dy - spread - blur, sw + 2 * blur, sh + 2 * blur, fb_firma_de(argb + 6ull * ((uint64_t)(uint32_t)dx << 32 | (uint32_t)dy), q, sizeof q)); }
     struct shc *m = shadow_mask(rr, blur, amax);
     if (!m) return;
     int32_t bx = x + dx - spread - blur, by = y + dy - spread - blur, sbw = sw + 2 * blur, sbh = sh + 2 * blur;
@@ -2468,6 +2506,9 @@ void fb_corners_restore(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, c
 int fb_read_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t *out)
 {
     if (!fb_active || !out || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > (int32_t)fb_cur_w || y + h > (int32_t)fb_cur_h) return 0;
+#ifdef SOMA_WEBSVC
+    if (fb_firma) return 1;                              /* SOMA_1132: no hay nada pintado que leer: quien lo use para algo mas que devolverlo a su sitio, que lo diga con fb_firma_op */
+#endif
     uint32_t *target = fb_target();
     for (int32_t j = 0; j < h; ++j) memcpy(out + (size_t)j * (size_t)w, target + (uint32_t)(y + j) * fb_cur_w + (uint32_t)x, (size_t)w * 4u);
     return 1;
@@ -2566,6 +2607,7 @@ static void blit_rows(void *c, int32_t y0, int32_t y1)
 void fb_blit(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
 {
     if (!fb_active || !src || sw <= 0 || sh <= 0) return;
+    FIRMA(dx, dy, sw, sh, ff_px(7, src, sw, sh, stride));
     int32_t cx = dx, cy = dy, cw = sw, ch = sh;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
 
@@ -2580,6 +2622,7 @@ void fb_blit(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh
 void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
 {
     if (!fb_active || !src || sw <= 0 || sh <= 0) return;
+    FIRMA(dx, dy, sw, sh, ff_px(7, src, sw, sh, stride));
     int32_t cx = dx, cy = dy, cw = sw, ch = sh;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
 
@@ -2606,6 +2649,9 @@ int fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h)
     if (cp_n >= 12 || !buf || !w || !h) return 0;
     cp_pila[cp_n].bb = fb_backbuffer; cp_pila[cp_n].w = fb_cur_w; cp_pila[cp_n].h = fb_cur_h; cp_pila[cp_n].dc = dirty_count; cp_pila[cp_n].dn = drawn_count; cp_pila[cp_n].on = tg_on;
     int32_t c[8] = { clip_x0, clip_y0, clip_x1, clip_y1, clip_rx0, clip_ry0, clip_rx1, clip_ry1 }; memcpy(cp_pila[cp_n].c, c, sizeof c); cp_n++;
+#ifdef SOMA_WEBSVC
+    if (fb_firma) ff_g[++ff_n] = 0x51ull;
+#endif
     tg_on = 1; fb_backbuffer = buf; fb_cur_w = w; fb_cur_h = h;
     clip_x0 = clip_y0 = clip_rx0 = clip_ry0 = 0; clip_x1 = clip_rx1 = (int32_t)w; clip_y1 = clip_ry1 = (int32_t)h;
     return 1;
@@ -2613,6 +2659,9 @@ int fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h)
 void fb_capa_saca(void)
 {
     if (!cp_n) return;
+#ifdef SOMA_WEBSVC
+    if (fb_firma && ff_n) ff_ult = ff_g[ff_n--];
+#endif
     cp_n--; int32_t *c = cp_pila[cp_n].c; fb_backbuffer = cp_pila[cp_n].bb; fb_cur_w = cp_pila[cp_n].w; fb_cur_h = cp_pila[cp_n].h; tg_on = cp_pila[cp_n].on;
     dirty_count = cp_pila[cp_n].dc; drawn_count = cp_pila[cp_n].dn;
     clip_x0 = c[0]; clip_y0 = c[1]; clip_x1 = c[2]; clip_y1 = c[3]; clip_rx0 = c[4]; clip_ry0 = c[5]; clip_rx1 = c[6]; clip_ry1 = c[7];
@@ -2622,6 +2671,7 @@ void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *src, int32_t w, uint32_
 {
     int32_t cx = x, cy = y, cw = w, ch = 1;
     if (!fb_active || !src || !clip_rect(&cx, &cy, &cw, &ch)) return;
+    FIRMA(x, y, w, 1, fb_firma_de(op + 8, src + (cx - x), (size_t)cw * 4u));
     fb_damage(cx, cy, cw, 1);
     uint32_t *d = fb_target() + (uint32_t)cy * fb_cur_w + (uint32_t)cx; src += cx - x; op += op >> 7;
     for (int32_t i = 0; i < cw; i++) {
@@ -2635,6 +2685,7 @@ void fb_funde(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *antes,
 {
     int32_t cx = x, cy = y, cw = w, ch = h;
     if (!fb_active || !antes || !clip_rect(&cx, &cy, &cw, &ch)) return;
+    FIRMA(x, y, w, h, 9ull << 32 | op);
     op += op >> 7; uint32_t no = 256 - op;
     for (int32_t r = 0; r < ch; r++) {
         uint32_t *d = fb_target() + (uint32_t)(cy + r) * fb_cur_w + (uint32_t)cx; const uint32_t *a = antes + (size_t)(cy + r - y) * (size_t)w + (cx - x);
@@ -2798,6 +2849,7 @@ void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t
 
     int32_t cx = x, cy = y, cw = w, ch = h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
+    FIRMA(x, y, w, h, fb_firma_de((uint64_t)alpha << 32 | rgb, mask, (size_t)w * (size_t)h));
     fb_damage(cx, cy, cw, ch);
 
     uint32_t *target = fb_target();

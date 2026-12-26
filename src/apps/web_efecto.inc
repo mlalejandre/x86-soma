@@ -48,6 +48,9 @@ static void color_matriz(uint32_t *b, size_t n, const int32_t *m)
         ap = p; ar = b[i] = o;
     }
 }
+/* SOMA_1132: un desenfoque grande se hace a menor tamano, por grupos de hasta 16 puntos: que los grupos caigan siempre en el mismo sitio de la caja (x, y), se pinte entera
+ * o solo un trozo; si no, el mismo punto salia un tono distinto */
+static void zona_cuadra(struct wzona *z, int x, int y) { z->x0 -= (z->x0 - x) & 15; z->y0 -= (z->y0 - y) & 15; z->x1 += (x - z->x1) & 15; z->y1 += (y - z->y1) & 15; }
 static int fil_margen(const struct wfilt *f) { int m = 0; for (uint32_t i = 0; f && i < f->n; i++) { const struct wfiop *o = &f->o[i]; if (o->op == FI_BLUR) m += (o->v * 3 + 15) / 16 + 1; else if (o->op == FI_SOMBRA) { int a = o->x < 0 ? -o->x : o->x, b = o->y < 0 ? -o->y : o->y; m += (o->v * 3 + (a > b ? a : b) + 15) / 16 + 1; } } return m > 1500 ? 1500 : m; }
 static void filtra(uint32_t *b, int w, int h, const struct wfilt *f)
 {
@@ -181,7 +184,9 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
     if (s->bdf && b->w > 0 && b->h > 0) {                                  /* lo de detras, solo donde esta la caja */
         struct wzona r = { x, y, x + b->w, y + b->h }; zona_corta(&r, P->cx0, P->cy0, P->cx1, P->cy1); int m = fil_margen(s->bdf); struct wzona g = { r.x0 - m, r.y0 - m, r.x1 + m, r.y1 + m }; zona_corta(&g, P->tx0, P->ty0, P->tx1, P->ty1);
         int w = g.x1 - g.x0, h = g.y1 - g.y0; uint32_t *A = r.x0 < r.x1 && r.y0 < r.y1 && w > 0 && h > 0 && w <= PF_MAX && h <= PF_MAX ? capa_buf(0, (size_t)w * (size_t)h) : 0;
-        if (A && fb_read_rect(g.x0, g.y0, w, h, A)) {
+        if (fb_firma) { clip_apply(P); struct wlay *L = P->L; if (s_capa_prof || L->nbdf >= 8 || L->marco) L->nbdf = 99; else if (r.x0 < r.x1 && r.y0 < r.y1) { int32_t *z = L->bdf[L->nbdf++]; z[0] = g.x0; z[1] = g.y0; z[2] = g.x1; z[3] = g.y1; }
+            int q[2] = { a2, np }; fb_firma_op(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, fb_firma_de(fb_firma_de(16, s->bdf, sizeof *s->bdf), q, sizeof q)); }      /* SOMA_1132 */
+        else if (A && fb_read_rect(g.x0, g.y0, w, h, A)) {
             for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) A[i] |= 0xFF000000u;
             filtra(A, w, h, s->bdf); struct wesq e; esq_pon(&e, s, b->w, b->h); clip_apply(P); int k = r.x1 - r.x0;
             for (int py = r.y0; py < r.y1; py++) {
@@ -197,10 +202,20 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
     if (s->mas) zona_corta(&l, x, y, x + b->w, y + b->h);
     if (l.x0 >= l.x1 || l.y0 >= l.y1) return;
     struct wzona o = { l.x0 - mg, l.y0 - mg, l.x1 + mg, l.y1 + mg }, z; zona_corta(&o, P->cx0, P->cy0, P->cx1, P->cy1); if (o.x0 >= o.x1 || o.y0 >= o.y1) return;
-    z.x0 = o.x0 - mg; z.y0 = o.y0 - mg; z.x1 = o.x1 + mg; z.y1 = o.y1 + mg; zona_corta(&z, l.x0 - mg, l.y0 - mg, l.x1 + mg, l.y1 + mg);
+    z.x0 = o.x0 - mg; z.y0 = o.y0 - mg; z.x1 = o.x1 + mg; z.y1 = o.y1 + mg; zona_corta(&z, l.x0 - mg, l.y0 - mg, l.x1 + mg, l.y1 + mg); if (mg) zona_cuadra(&z, x, y);
     int w = z.x1 - z.x0, h = z.y1 - z.y0, k = o.x1 - o.x0; if (w <= 0 || h <= 0 || w > PF_MAX || h > PF_MAX || (int64_t)w * h > 12000000) return;
     size_t n = (size_t)w * (size_t)h; uint32_t *N = capa_buf(0, n), *B = capa_buf(1, n); if (!N || !B) return;
-    struct wbox *a0 = s_sin_ef; s_sin_ef = b; int ok = capa_pinta(P, b, ox, oy, depth, N, &z, 0xFF000000u); s_sin_ef = b; ok = ok && capa_pinta(P, b, ox, oy, depth, B, &z, 0xFFFFFFFFu); s_sin_ef = a0; if (!ok) return;
+    struct wbox *a0 = s_sin_ef; s_sin_ef = b; int ok = capa_pinta(P, b, ox, oy, depth, N, &z, 0xFF000000u);
+    if (fb_firma) {                                                      /* SOMA_1132_FIRMA */
+        s_sin_ef = a0; if (!ok) return;
+        int q[6] = { z.x0 - x, z.y0 - y, par, s->mezcla, a2, s->mk_op }; uint64_t f = fb_firma_de(fb_firma_grupo(), q, sizeof q); if (np) f = fb_firma_de(f, pt, (size_t)np * sizeof pt[0]);
+        if (s->fil) f = fb_firma_de(f, s->fil, sizeof *s->fil);
+        if (s->mas) for (int i = (int)s->mas->n - 1; i >= 0; i--) {
+            if (!s->mas->c[i].tipo || !fb_capa_mete(N, (uint32_t)w, (uint32_t)h)) continue;
+            struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.tx0 = Q.ty0 = 0; Q.tx1 = w; Q.ty1 = h; Q.vx -= z.x0; Q.vy -= z.y0; clip_apply(&Q); s_capa_prof++;
+            fondo_capa(&Q, b, &s->mas->c[i], x - z.x0, y - z.y0, b->w, b->h, 255); s_capa_prof--; fb_capa_saca(); f = f * 31 + fb_firma_grupo(); }
+        clip_apply(P); fb_firma_op(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0, f); return;
+    } s_sin_ef = b; ok = ok && capa_pinta(P, b, ox, oy, depth, B, &z, 0xFFFFFFFFu); s_sin_ef = a0; if (!ok) return;
     for (size_t i = 0; i < n; i++) { int a = 255 - ((int)((B[i] >> 8) & 255) - (int)((N[i] >> 8) & 255)); if (a < 0) a = 0; if (a > 255) a = 255; N[i] = a ? (N[i] & 0xFFFFFF) | (uint32_t)a << 24 : 0; }
     filtra(N, w, h, s->fil);
     uint8_t *M = s->mas ? (uint8_t *)kmalloc(n) : 0; if (M) mascara(P, b, x, y, &z, M);
@@ -221,10 +236,12 @@ static void sombra_texto(struct wpt *P, const struct wstyle *s, const struct wfr
         const struct wsombra *q = &s->tsom->s[i]; int sx = x + q->x, sy = by + q->y, a = (int)((q->c >> 24) * (uint32_t)alpha / 255), m = q->b ? q->b * 3 / 2 + 2 : 0; if (!a) continue;
         if (!m) { wf_draw(sx, sy, f->txt, f->len, s->font_px, q->c & 0xFFFFFF, fontfl(s), a); continue; }
         struct wzona o = { sx - m - 2, sy - f->asc - m, sx + f->w + m + 4, sy + f->dsc + m }, z; zona_corta(&o, P->cx0, P->cy0, P->cx1, P->cy1); if (o.x0 >= o.x1 || o.y0 >= o.y1) continue;
-        z.x0 = o.x0 - m; z.y0 = o.y0 - m; z.x1 = o.x1 + m; z.y1 = o.y1 + m; zona_corta(&z, sx - m - 2, sy - f->asc - m, sx + f->w + m + 4, sy + f->dsc + m);
+        z.x0 = o.x0 - m; z.y0 = o.y0 - m; z.x1 = o.x1 + m; z.y1 = o.y1 + m; zona_corta(&z, sx - m - 2, sy - f->asc - m, sx + f->w + m + 4, sy + f->dsc + m); zona_cuadra(&z, sx, sy);
         int w = z.x1 - z.x0, h = z.y1 - z.y0; if (w > PF_MAX || h > PF_MAX || (int64_t)w * h > 4000000) continue;
         size_t n = (size_t)w * (size_t)h; s_capa_prof++; uint32_t *N = capa_buf(0, n); s_capa_prof--; if (!N || !fb_capa_mete(N, (uint32_t)w, (uint32_t)h)) continue;
-        memset(N, 0, n * 4u); struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; clip_apply(&Q); wf_draw(sx - z.x0, sy - z.y0, f->txt, f->len, s->font_px, 0xFFFFFF, fontfl(s), 255); fb_capa_saca(); clip_apply(P);
+        if (!fb_firma) memset(N, 0, n * 4u);
+        struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; clip_apply(&Q); wf_draw(sx - z.x0, sy - z.y0, f->txt, f->len, s->font_px, 0xFFFFFF, fontfl(s), 255); fb_capa_saca(); clip_apply(P);
+        if (fb_firma) { fb_firma_op(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0, fb_firma_grupo() + ((uint64_t)(uint32_t)q->b << 40 | (uint64_t)(uint32_t)a << 24 | (q->c & 0xFFFFFF)) * 0x9E3779B97F4A7C15ull); continue; }      /* SOMA_1132 */
         uint32_t c = premul((q->c & 0xFFFFFF) | (uint32_t)a << 24); for (size_t j = 0; j < n; j++) { uint32_t v = (N[j] >> 8) & 255; N[j] = v * 0x01010101u; }
         desenfoca(N, w, h, q->b * 8);
         for (int py = o.y0; py < o.y1; py++) { uint32_t *r = N + (size_t)(py - z.y0) * w + (o.x0 - z.x0); for (int j = 0; j < o.x1 - o.x0; j++) r[j] = pre_por(c, r[j] >> 24); fb_mezcla_pre(o.x0, py, r, o.x1 - o.x0, 255); }

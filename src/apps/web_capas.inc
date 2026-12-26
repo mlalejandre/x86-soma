@@ -73,7 +73,7 @@ static int capa_pinta(struct wpt *P, struct wbox *b, int ox, int oy, int depth, 
 {
     int w = z->x1 - z->x0, h = z->y1 - z->y0;
     if (!fb_capa_mete(buf, (uint32_t)w, (uint32_t)h)) return 0;
-    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) buf[i] = fondo;
+    if (!fb_firma) for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) buf[i] = fondo;
     struct wpt Q = *P; Q.cx0 = 0; Q.cy0 = 0; Q.cx1 = w; Q.cy1 = h; Q.tx0 = Q.ty0 = 0; Q.tx1 = w; Q.ty1 = h; Q.st -= z->y0; Q.sb -= z->y0; Q.vx -= z->x0; Q.vy -= z->y0; Q.bg = fondo & 0xFFFFFF;
     struct wbox *a = s_sin_tf, *t = s_tf_raiz; s_sin_tf = s_tf_raiz = b; s_capa_prof++;      /* s_tf_raiz: SOMA_1125: la caja que se esta volcando */
     clip_apply(&Q); int na = s_nais; (void)ais_mete(0, 0, 0, 0, 0, fondo);
@@ -90,6 +90,10 @@ static void paint_tf(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y
     struct wzona z = zona_mat(&d, &v, x, y, 2); zona_corta(&z, l.x0 - 1, l.y0 - 1, l.x1 + 1, l.y1 + 1);      /* solo lo que acaba a la vista */
     int w = z.x1 - z.x0, h = z.y1 - z.y0; if (w <= 0 || h <= 0 || w > 8000 || h > 8000 || (int64_t)w * h > 6000000) return;
     size_t n = (size_t)w * (size_t)h; uint32_t *N = capa_buf(0, n), *B = capa_buf(1, n);
+    if (fb_firma) {                                                      /* SOMA_1132_FIRMA: lo de dentro, cuentas y donde cae */
+        if (!N || !capa_pinta(P, b, ox, oy, depth, N, &z, 0xFF000000u)) return;
+        uint64_t f = fb_firma_de(fb_firma_grupo() + (uint32_t)alpha, &m.a, 6 * sizeof m.a); int q[2] = { z.x0 - x, z.y0 - y }; f = fb_firma_de(f, q, sizeof q); clip_apply(P); fb_firma_op(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0, f); return;
+    }
     /* dos veces: sobre negro y sobre blanco. Lo de negro ya es el color por su alfa, y la diferencia da el alfa (texto, sombras, fotos...) */
     if (!N || !B || !capa_pinta(P, b, ox, oy, depth, N, &z, 0xFF000000u) || !capa_pinta(P, b, ox, oy, depth, B, &z, 0xFFFFFFFFu)) return;
     for (size_t i = 0; i < n; i++) { int a = 255 - ((int)((B[i] >> 8) & 255) - (int)((N[i] >> 8) & 255)); if (a < 0) a = 0; if (a > 255) a = 255; N[i] = a ? (N[i] & 0xFFFFFF) | (uint32_t)a << 24 : 0; }

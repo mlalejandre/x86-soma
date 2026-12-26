@@ -2,6 +2,7 @@
 #define SOMA_FB_H
 
 #include <stdint.h>
+#include <stddef.h>
 #include "medida_barrido.h"   /* SOMA_903_MEDIR_VOLCADO */
 
 /* Resoluciones estándar */
@@ -151,6 +152,22 @@ void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha);   
 void fb_tr_off(void);
 void fb_tr_release(void);
 /* SOMA_963_TRANSFORMA: capas que se anidan (dibujar aparte y colocar despues) */
+/* SOMA_1132_FIRMA: el proceso del navegador puede pasar una pagina sin pintarla (fb_firma = 1): cada primitiva, en vez de escribir puntos, se apunta en los
+ * cuadros de FF_W x FF_H que toca. Dos pasadas con el mismo numero en un cuadro lo dejan igual: solo hay que pintar los que cambian (web_vivos.inc) */
+#define FF_W 64
+#define FF_H 32
+#ifdef SOMA_WEBSVC
+extern int fb_firma;
+void fb_firma_pon(uint64_t *t, int cols, int32_t y0);       /* t: cols por fila, desde la fila y0 / FF_H del documento; la fila 0 del bufer es y0. t = 0: se acabo */
+void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que);      /* algo pintado en ese sitio que depende de `que` */
+uint64_t fb_firma_de(uint64_t h, const void *d, size_t n);  /* un numero de lo que hay en d */
+uint64_t fb_firma_grupo(void);                               /* de lo que se ha pintado entre el ultimo fb_capa_mete y su fb_capa_saca */
+#else
+#define fb_firma 0
+static inline void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que) { (void)x; (void)y; (void)w; (void)h; (void)que; }
+static inline uint64_t fb_firma_de(uint64_t h, const void *d, size_t n) { (void)d; (void)n; return h; }
+static inline uint64_t fb_firma_grupo(void) { return 0; }
+#endif
 int  fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h);      /* 1 = se dibuja en buf hasta fb_capa_saca */
 void fb_capa_saca(void);
 void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *src, int32_t w, uint32_t op);   /* una fila premultiplicada */

@@ -386,6 +386,12 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
             }
         }
         { const struct wf_run *r = wf_forma(s + i, n - i, fl);              /* SOMA_996: la palabra entera, con su forma */
+          if (r && fb_firma) {                                             /* SOMA_1132_FIRMA: que letras, como y donde; con sitio de sobra alrededor */
+              int64_t w = 0; uint32_t bo = 0; const struct vf_font *v = &wf_faces[r->face].f; int64_t q0[5] = { pen, (int64_t)px << 32 | (uint32_t)fl, (int64_t)rgb << 32 | (uint32_t)alpha, (int64_t)wf_ls << 32 | (uint32_t)ls, (int64_t)(uintptr_t)v->d + (int64_t)v->len };
+              for (int k = 0; k < r->ng; k++) { const struct fo_g *q = &r->q[k]; if (ls && q->b) pen = pen0 + w + (ls >> 4); int a = fo_av(q, px); pen += a; w += a; if (q->b) { if (wf_ls && !wf_nulo(s + i + bo)) ls += wf_ls; bo += q->b; } }
+              int gx = (int)(q0[0] >> 6); fb_firma_op(gx - px, baseline_y - px - px / 2, (int)(pen >> 6) - gx + 2 * px, px * 5 / 2, fb_firma_de(fb_firma_de(18, r->q, (size_t)r->ng * sizeof r->q[0]), q0, sizeof q0));
+              pen0 += w; i += r->nb; continue;
+          }
           if (r) {
               int neg = (fl & WF_BOLD) && !wf_real_bold(r->face), cur = (fl & WF_ITALIC) && !(r->face >= WF_WEB0 && wf_web_ital[r->face]) ? 4 : 0; int64_t w = 0; uint32_t bo = 0;
               for (int k = 0; k < r->ng; k++) {
