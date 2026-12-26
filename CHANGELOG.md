@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1215_PC_SB16 -->
+### SOMA PC: Sound Blaster Pro y 16 (1215) (1215)
+
+- En **SOMA PC**, el 386 lleva una Sound Blaster Pro y el 486 y el Pentium, una Sound Blaster 16: sonido en estéreo y de 16 bits, y música FM con OPL3.
+
 <!-- SOMA_1214_PC_SVGA -->
 ### SOMA PC: SVGA (1214) (1214)
 

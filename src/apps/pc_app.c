@@ -75,7 +75,8 @@ static volatile uint32_t g_da = 100;     /* SOMA_1213_PC_PENTIUM: que parte de e
 static struct pcj *g_j; static volatile int g_jug = -1; static int g_jn, g_vista, g_jdes, g_jcab;
 static int per_a(void) { int k = g_jug; return k >= 0 ? g_j[k].per : g_per; }        /* el hilo la pone a -1 al apagarse: se mira una vez */
 static int vel_a(void) { int k = g_jug; return k >= 0 ? g_j[k].vel : g_vels[g_per]; }
-static int g_s_hecho; static int g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
+static int g_s_hecho;              /* 1: puestas las lineas de S:; 2: y la del sonido */
+static int g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
@@ -96,7 +97,7 @@ static void conf_lee(void)
         char *f = p; while (*f && *f != '\n') f++;
         char c = *f; *f = 0;
         if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
-        else if (empieza(p, "S 1")) g_s_hecho = 1;
+        else if (empieza(p, "S 1") || empieza(p, "S 2")) g_s_hecho = p[2] - '0';
         else if (empieza(p, "VEL ") && 1) { const char *q = p + 3; for (int i = 0; i < N_PER && q[0] == ' ' && q[1] >= '0' && q[1] < '0' + N_VEL; i++, q += 2) g_vels[i] = q[1] - '0'; }
         else if (empieza(p, "PC ") && p[3] >= '0' && p[3] < '0' + N_PER) g_per = p[3] - '0';
         if (!c) break;
@@ -108,7 +109,7 @@ static void conf_guarda(void)
 {
     static char b[3 * RUTA + 64]; b[0] = 0;
     for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
-    if (g_s_hecho) cat(b, "S 1\n", sizeof b);
+    if (g_s_hecho) cat(b, g_s_hecho == 1 ? "S 1\n" : "S 2\n", sizeof b);
     cat(b, "VEL", sizeof b); for (int i = 0; i < N_PER; i++) { cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[i], sizeof b); } cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
@@ -469,6 +470,10 @@ static int anade(const char *r, const char *marca, const char *linea)
     if (b) kfree(b);
     return esta;
 }
+/* SOMA_1215_PC_SB16: cada maquina tiene su Sound Blaster (2.0, Pro 2 y 16): la linea que la describe se escribe al encender en C:\SOMA\SONIDO.BAT */
+static int slen(const char *s);
+#define SONIDO "IF EXIST C:\\SOMA\\SONIDO.BAT CALL C:\\SOMA\\SONIDO.BAT\r\n"
+static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 T4\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n" }; return B[per_a()]; }
 static int prepara_s(void)
 {
 #ifndef WEB_HOST_TEST
@@ -479,11 +484,11 @@ static int prepara_s(void)
     {   /* SOMA_1211_PC_JUEGOS: AUTOEXEC.BAT llama a este .BAT, que solo existe si se ha pulsado Jugar */
         static char t[256];
         if (g_jug >= 0 && anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\JUEGO", "IF EXIST C:\\SOMA\\JUEGO.BAT CALL C:\\SOMA\\JUEGO.BAT\r\n")) {
-            uint32_t k = pcj_bat(&g_j[g_jug], t, sizeof t);
+            static char u[320]; u[0] = 0; (void)pcj_bat(&g_j[g_jug], t, sizeof t); cat(u, "@", sizeof u); cat(u, blaster(), sizeof u); cat(u, t, sizeof u); uint32_t k = slen(u);
 #ifndef WEB_HOST_TEST
             (void)unid_mkdir(PCU_RUTA "/SOMA", 0);
 #endif
-            (void)vfs_write(PCU_RUTA "/SOMA/JUEGO.BAT", t, k);
+            (void)vfs_write(PCU_RUTA "/SOMA/JUEGO.BAT", u, k);
         } else if (vfs_size(PCU_RUTA "/SOMA/JUEGO.BAT") >= 0) (void)vfs_write(PCU_RUTA "/SOMA/JUEGO.BAT", "@REM\r\n", 6);
     }
     uint32_t n = 0; char *b = vfs_read_alloc(PCU_RUTA "/SOMA/S.COM", &n);
@@ -494,9 +499,11 @@ static int prepara_s(void)
 #else
     (void)igual;
 #endif
-    if (g_s_hecho || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
-    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")
-        && anade(PCU_RUTA "/AUTOEXEC.BAT", "BLASTER=", "SET BLASTER=A220 I5 D1 T3\r\n")) { g_s_hecho = 1; conf_guarda(); }
+    { static char t[48]; t[0] = 0; cat(t, "@", sizeof t); cat(t, blaster(), sizeof t); (void)vfs_write(PCU_RUTA "/SOMA/SONIDO.BAT", t, slen(t)); }
+    if (g_s_hecho == 2 || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
+    if (g_s_hecho == 1) { if (anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { g_s_hecho = 2; conf_guarda(); } return 1; }
+    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S\r", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")
+        && anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { g_s_hecho = 2; conf_guarda(); }
     return 1;
 }
 static int enciende(void)

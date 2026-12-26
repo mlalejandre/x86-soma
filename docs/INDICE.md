@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-936 documentos.
+937 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1215 | [Sound Blaster Pro y Sound Blaster 16 en SOMA PC, con OPL3](PARCHE_1215_PC_SB16.md) |
 | 1214 | [la SVGA de SOMA PC, con VESA 2.0](PARCHE_1214_PC_SVGA.md) |
 | 1213 | [SOMA PC, un 486 con 16 MB y un Pentium con 32 MB](PARCHE_1213_PC_PENTIUM.md) |
 | 1212 | [el coprocesador matemático de SOMA PC](PARCHE_1212_PC_X87.md) |

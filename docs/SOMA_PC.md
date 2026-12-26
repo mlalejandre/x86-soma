@@ -8,7 +8,7 @@ propio disco duro. **Un solo núcleo, cuatro perfiles** (una tabla en `src/apps/
 | Perfil | Procesador | Memoria | Vídeo | Sonido | Llega en |
 |---|---|---|---|---|---|
 | SOMA PC Classic | 8086/186 | 640 KB | texto, CGA, EGA | altavoz | fases 1 y 2 |
-| SOMA PC VGA | 386 | 4 MB | VGA | AdLib | fases 2 y 3 |
+| SOMA PC VGA | 386 | 4 MB | SVGA | Sound Blaster Pro | fases 2 y 3 |
 | SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA | Sound Blaster 16 | fase 4 |
 | SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA | Sound Blaster 16 | fase 5 |
 
@@ -35,7 +35,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1215, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1216, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -73,7 +73,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - [x] 1212 coprocesador x87, comparado con el de un Intel de verdad.
 - [x] 1213 perfiles 486 (16 MB) y Pentium (32 MB), con CPUID, RDTSC y las demás, reloj CMOS con IRQ 8 y velocidad que se ajusta al equipo.
 - [x] 1214 SVGA con VESA 2.0, hasta 1280x1024, comparada con la de QEMU.
-- [ ] Sound Blaster Pro y 16.
+- [x] 1215 Sound Blaster Pro (386) y 16 (486 y Pentium), con OPL3.
 - [ ] CD-ROM.
 
 **Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.

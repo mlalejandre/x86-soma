@@ -108,7 +108,7 @@ int main(int argc, char **av)
     g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco C.img"); foto(0, ""); pc_app_click(150, 25, 0, 0, W, H); foto(dir, "9_juegos");
     OK(strstr(orden("juegos"), "MONKEY  (MONKEY.EXE, 386, 4 MB, 386 a 33 MHz)")); foto(0, "");
     OK(strstr(orden("juega NOESTA"), "No est")); OK(strstr(orden("juega DOOM2"), "Jugando a DOOM2")); OK(pc_app_encendida() && strstr(orden("estado"), "Juego: DOOM2") && strstr(T, "386, 4 MB"));
-    OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "BLASTER=A220") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));
+    OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "SONIDO.BAT CALL") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "SET BLASTER=A220 I5 D1")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));
     orden("velocidad 7"); OK(!strcmp(g_jconf, "DOOM2 DOOM2.EXE 1 6\n")); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
     orden("enciende"); OK(!strcmp(g_bat, "@REM\r\n")); OK(!strstr(orden("estado"), "Juego:") && strstr(T, "8086")); orden("apaga");
     { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 486 a 66 MHz)")); }

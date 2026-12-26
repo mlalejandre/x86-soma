@@ -33,7 +33,7 @@ def main():
     j = sale(s, 'abrir somapc juegos', 1); ck('MEMTOTAL  (MEMORIA.COM, 386' in j and 'MUSICA  (SUENA.COM' in j, 'los dos juegos, con su programa')
     ck('386, 4 MB' in sale(s, 'abrir somapc estado') and 'Juego: MEMTOTAL' in sale(s, 'abrir somapc estado'), 'Jugar enciende su maquina')
     t = sale(s, 'abrir somapc texto', 1); ck('3072 KB' in t and t.count(': bien') >= 4, 'el juego arranca solo')
-    ck('JUEGO.BAT' in sale(s, 'cat %s/AUTOEXEC.BAT' % C) and 'BLASTER' in sale(s, 'cat %s/AUTOEXEC.BAT' % C), 'AUTOEXEC.BAT, con sus lineas')
+    ck('JUEGO.BAT' in sale(s, 'cat %s/AUTOEXEC.BAT' % C) and 'SONIDO.BAT' in sale(s, 'cat %s/AUTOEXEC.BAT' % C), 'AUTOEXEC.BAT, con sus lineas')
     t = sale(s, 'abrir somapc texto', 2); ck('3072 KB' not in t and 'C:\\>' in t, 'encender sin mas no arranca el juego'); ck('PANIC' not in s, 'sin fallos del nucleo')
     print('prueba_somapc_juegos_1211:', 'OK' if not p4.fallos else 'FALLOS')
     return 1 if p4.fallos else 0
