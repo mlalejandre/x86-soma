@@ -311,12 +311,14 @@ const char *wd_attr(const struct wnode *n, const char *name)
  * "hay ya un #loquesea?") recorria el arbol entero cada vez que algo habia cambiado. Solo crece: sobra algun bit, nunca falta */
 static uint32_t s_idm[2048];
 static inline uint32_t id_res(const char *s) { uint32_t h = 2166136261u; for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u; return h; }
+uint32_t wd_marco_src;                                                  /* SOMA_1129: cuantas veces se ha puesto la direccion de un marco */
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val)
 {
     if (!n || !name) return;
     wd_gen++;
     if (name[0] == 'i' && name[1] == 'd' && !name[2]) { s_id_gen++; if (val) { uint32_t h = id_res(val); h ^= h >> 16; s_idm[h >> 5 & 2047] |= 1u << (h & 31); } }                              /* SOMA_959_POR_ID */
     const char *v = wd_cad(d, val ? val : "", val ? wu_strlen(val) : 0);
+    if (n->tag == WT_IFRAME && (wu_streq(name, "src") || wu_streq(name, "srcdoc"))) { n->flags &= (uint16_t)~WNF_IMGEV; wd_marco_src++; }      /* SOMA_1129: volver a poner la misma direccion tambien lo carga otra vez */
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
     for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { avisa(n, 1, name, a->val, v); if (name[0] != '#' && (!wu_streq(name, "style") || !wu_find(a->val, "url("))) wd_cad_tira(d, a->val); a->val = v; n->flags |= WNF_DIRTY; return; }
     avisa(n, 1, name, 0, v);

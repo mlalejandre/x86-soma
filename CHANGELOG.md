@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1129_MARCOS -->
+### Un marco avisa cada vez que carga (1129)
+
+- **Marcos** (`<iframe>`). La página se entera de cada carga de un marco, y cuando ya ha terminado: a veces el aviso salía antes, con lo viejo, y luego ya no volvía. Volver a poner la misma dirección o pedir que se recargue ya lo recarga.
+
 <!-- SOMA_1128_ANTEPASADOS -->
 ### Las webs con muchas clases, enteras (1128)
 

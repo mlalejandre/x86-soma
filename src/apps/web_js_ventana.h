@@ -16,7 +16,7 @@ static const char WEB_VENTANA[] =
 "  var vistas = new Map(), nada = function () {};\n"
 "  function ventana(id) {\n"
 "    var v = vistas.get(id); if (v) return v;\n"
-"    var lugar = { assign: function (u) { W(5, id, String(u)); }, replace: function (u) { W(5, id, String(u)); }, reload: nada, toString: function () { return dir(); } };\n"
+"    var lugar = { assign: function (u) { W(5, id, String(u)); }, replace: function (u) { W(5, id, String(u)); }, reload: function () { var u = dir(); if (/^https?:/.test(u)) W(5, id, u.replace(/#.*/, '')); }, toString: function () { return dir(); } };\n"
 "    var dir = function () { var u = W(6, id); if (u === null) throw DE(\"Blocked a frame with origin \\\"\" + g.location.origin + \"\\\" from accessing a cross-origin frame.\", 'SecurityError'); return u; };\n"
 "    Object.defineProperty(lugar, 'href', { get: dir, set: function (u) { W(5, id, String(u)); }, enumerable: true });\n"
 "    ['origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) { Object.defineProperty(lugar, k, { get: function () { return new g.URL(dir())[k]; }, enumerable: true }); });\n"

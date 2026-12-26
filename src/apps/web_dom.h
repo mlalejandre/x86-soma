@@ -160,6 +160,7 @@ struct wdoc *wd_new(void);
 void wd_free(struct wdoc *d);
 struct wnode *wd_new_elem(struct wdoc *d, const char *name, uint32_t nlen);
 struct wnode *wd_new_text(struct wdoc *d, const char *s, uint32_t n);
+extern uint32_t wd_marco_src;
 void wd_append(struct wnode *parent, struct wnode *c);
 void wd_insert_before(struct wnode *parent, struct wnode *c, struct wnode *ref);
 void wd_remove(struct wnode *c);

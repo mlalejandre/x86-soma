@@ -1,0 +1,6 @@
+<!doctype html><!-- espera 4200 --><iframe name=dos id=dos src="/eco1119?antes"></iframe><a id=a href="/eco1119?enlace" target=dos>x</a>
+<script>/* un load por carga, y cuando ya esta la nueva: por enlace, desde dentro, por src, con el mismo src y al recargar */
+var o=[],d=document.getElementById('dos');function S(){try{return d.contentDocument.location.search+' '+d.contentDocument.querySelector('#q').textContent}catch(e){return 'nada'}}
+d.addEventListener('load',function(){o.push(o.length+' load '+S())});
+function P(n,t,f){setTimeout(function(){o.push(o.length+' '+n);f()},t)}
+P('clic',500,function(){document.getElementById('a').click()});P('dentro',1100,function(){d.contentWindow.location.href='/eco1119?dentro'});P('src',1700,function(){d.src='/eco1119?src'});P('igual',2300,function(){d.src='/eco1119?src'});P('recarga',2900,function(){d.contentWindow.location.reload()});P('fin',3600,S)</script>

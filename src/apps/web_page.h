@@ -85,7 +85,7 @@ struct wpage {
     /* SOMA_964_ANIMACIONES (web_anim.inc): los elementos con transiciones o animaciones, los avisos por dar y el estado del reloj */
     struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t;
     /* SOMA_991_MARCOS (web_marcos.inc): si es el interior de un <iframe>: de que pagina y nodo, que direccion tiene puesta, lo que esta bajando */
-    uint32_t marco_de, marco_h, marco_media; struct wnode *marco_n; struct mtrae *trae; struct wn_resp *traido; int traido_rc; uint64_t marco_v, marco_k; uint8_t marco_load, marco_local, marco_paso, sin_js; char marco_marg[2][12], marco_base[1024];
+    uint32_t marco_de, marco_h, marco_media; struct wnode *marco_n; struct mtrae *trae; struct wn_resp *traido; int traido_rc; uint64_t marco_v, marco_k, marco_t0; uint8_t marco_load, marco_local, marco_paso, sin_js; char marco_marg[2][12], marco_base[1024];
     struct wpage *marco_sobre, *marco_foco, *marco_cap;                 /* de los suyos: el que tiene el raton, el teclado y el boton pulsado */
     struct wnode *bar_n; int bar_toma; uint8_t bar_eje;   /* SOMA_988: la barra de una caja que se esta moviendo */
     int smil_n; uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;

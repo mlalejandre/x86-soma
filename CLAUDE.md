@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1128, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1129, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1081,6 +1081,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1126** Tablas: los bordes juntos, las `<col>` y los fondos de fila están en `web_tabla.inc` (rejilla `tj`, colocar) y `web_tabla_pinta.inc` (pintar); una celda de una tabla así no pinta sus bordes. Los títulos van fuera del borde: `titulos()`. Estilos de borde `BE_*`; `border_color == 1` con groove, ridge, inset u outset no es el color del texto. Lo generado en `apps/` va en `SRCFS_LOW_PRIORITY`.  <!-- SOMA_1126_TABLAS -->
   **1127** El analizador de HTML sigue la norma con las letras cruzadas y las tablas (`web_html_cruces.inc`: `rehace_letras`, `cierra_letra`; `tabla_fuera` en `web_html.c`). Para compararlo con Chrome: sopas de etiquetas con `innerHTML`, como `tests/web/1127/sopa.html`.  <!-- SOMA_1127_CRUCES -->
   **1128** En la cascada, `color` va en la primera vuelta con la letra, para que `currentcolor` sea el definitivo. El filtro de antepasados (`abl_node351`) apunta todas las clases: si se le pone un tope, las reglas que no quepan dejan de aplicarse sin avisar.  <!-- SOMA_1128_ANTEPASADOS -->
+  **1129** El `load` de un `<iframe>` va por carga: `marco_t0` se compara con `load_t0` en `marcos_gira`. Quien busque un marco no toca `marco_load`.  <!-- SOMA_1129_MARCOS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

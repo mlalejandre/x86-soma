@@ -16,7 +16,7 @@
   var vistas = new Map(), nada = function () {};
   function ventana(id) {
     var v = vistas.get(id); if (v) return v;
-    var lugar = { assign: function (u) { W(5, id, String(u)); }, replace: function (u) { W(5, id, String(u)); }, reload: nada, toString: function () { return dir(); } };
+    var lugar = { assign: function (u) { W(5, id, String(u)); }, replace: function (u) { W(5, id, String(u)); }, reload: function () { var u = dir(); if (/^https?:/.test(u)) W(5, id, u.replace(/#.*/, '')); }, toString: function () { return dir(); } };
     var dir = function () { var u = W(6, id); if (u === null) throw DE("Blocked a frame with origin \"" + g.location.origin + "\" from accessing a cross-origin frame.", 'SecurityError'); return u; };
     Object.defineProperty(lugar, 'href', { get: dir, set: function (u) { W(5, id, String(u)); }, enumerable: true });
     ['origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].forEach(function (k) { Object.defineProperty(lugar, k, { get: function () { return new g.URL(dir())[k]; }, enumerable: true }); });

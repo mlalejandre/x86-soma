@@ -1,0 +1,12 @@
+0 load ?antes GET /eco1119?antes 
+1 clic
+2 load ?enlace GET /eco1119?enlace 
+3 dentro
+4 load ?dentro GET /eco1119?dentro 
+5 src
+6 load ?src GET /eco1119?src 
+7 igual
+8 load ?src GET /eco1119?src 
+9 recarga
+10 load ?src GET /eco1119?src 
+11 fin
