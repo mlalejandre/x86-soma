@@ -59,7 +59,7 @@ struct srule { const char *sel; int sl; const char *decl; int dl; };
 struct sedge { int32_t x0, y0, x1, y1; int32_t dir; };
 struct sstop { fx off; uint32_t argb; };
 struct spaint { int kind; uint32_t rgb; int alpha; int node; };       /* kind: 0 nada, 1 color, 2 degradado (node), 3 dibujo repetido (pattern) */
-struct sstyle { struct spaint fill, stroke; fx fill_op, stroke_op, sw, opacity; int cap, evenodd, hidden; uint32_t color;
+struct sstyle { struct spaint fill, stroke; fx fill_op, stroke_op, sw, opacity; int cap, evenodd, hidden; uint32_t color;      /* SOMA_1124: con su opacidad (ARGB): los iconos con color: transparent (el corazon de trivago.es) salian negros */
     int join; fx miter, dashoff; const char *dash; int dashl; fx fs, ls; int fl, ancla, base, clip_eo, noesc, sinp; const char *mk[3]; int mkl[3]; };   /* SOMA_979: uniones, rayas, letra, puntas; noesc: 1 trazo que no escala, 2 blancos tal cual; sinp: el trazo debajo */
 struct ssub { int start, n, closed; };
 struct svg {
@@ -322,13 +322,13 @@ static void sv_paint(const struct svg *S, int n, const char *name, struct spaint
     int k = sv_color(v, vl, &rgb, &a, &ref, &rl);
     if (k == 0) { P->kind = 0; }
     else if (k == 1) { P->kind = 1; P->rgb = rgb; P->alpha = a; }
-    else if (k == 2) { P->kind = 1; P->rgb = cur; P->alpha = 255; }
+    else if (k == 2) { P->kind = 1; P->rgb = cur & 0xFFFFFF; P->alpha = (int)(cur >> 24); }
     else if (k == 3) {
         int g = sv_find_id(S, ref, rl);
         if (g >= 0 && sv_eq(S->nd[g].name, "pattern")) { P->kind = 3; P->node = g; P->alpha = 255; return; }
         if (g >= 0 && (sv_eq(S->nd[g].name, "linearGradient") || sv_eq(S->nd[g].name, "radialGradient"))) { P->kind = 2; P->node = g; P->alpha = 255; }
         else { const char *p = ref + rl; const char *e = v + vl; while (p < e && *p != ')') p++; if (p < e) p++; while (p < e && sv_sp(*p)) p++;      /* color de reserva tras url() */
-               if (p < e) { k = sv_color(p, (int)(e - p), &rgb, &a, &ref, &rl); if (k == 1) { P->kind = 1; P->rgb = rgb; P->alpha = a; } else if (k == 2) { P->kind = 1; P->rgb = cur; P->alpha = 255; } else P->kind = 0; } else P->kind = 0; }
+               if (p < e) { k = sv_color(p, (int)(e - p), &rgb, &a, &ref, &rl); if (k == 1) { P->kind = 1; P->rgb = rgb; P->alpha = a; } else if (k == 2) { P->kind = 1; P->rgb = cur & 0xFFFFFF; P->alpha = (int)(cur >> 24); } else P->kind = 0; } else P->kind = 0; }
     }
 }
 static fx sv_opac(const struct svg *S, int n, const char *name, fx def)
@@ -555,7 +555,7 @@ static int sv_grad_prep(struct svg *S, int g, const struct smat *ctm, struct sgr
             if (off > FX1) off = FX1;
             if (G->ns && off < G->st[G->ns - 1].off) off = G->st[G->ns - 1].off;
             uint32_t rgb = 0; int a = 255, rl; const char *ref;
-            if (sv_prop(S, c, "stop-color", &v, &vl)) { int k = sv_color(v, vl, &rgb, &a, &ref, &rl); if (k == 2) rgb = cur; else if (k == 0) a = 0; }
+            if (sv_prop(S, c, "stop-color", &v, &vl)) { int k = sv_color(v, vl, &rgb, &a, &ref, &rl); if (k == 2) { rgb = cur & 0xFFFFFF; a = (int)(cur >> 24); } else if (k == 0) a = 0; }
             a = (int)(a * sv_opac(S, c, "stop-opacity", FX1) / FX1);
             G->st[G->ns].off = off; G->st[G->ns].argb = ((uint32_t)a << 24) | rgb; G->ns++;
         }

@@ -112,7 +112,7 @@ static void sv_children(struct svg *S, int n, struct smat m, const struct sstyle
 }
 static void sv_estilo0(struct sstyle *st, uint32_t color)
 {
-    memset(st, 0, sizeof *st); st->fill.kind = 1; st->fill.alpha = 255; st->fill_op = st->stroke_op = st->opacity = FX1; st->sw = FX1; st->color = color & 0xFFFFFF; st->miter = FXI(4); st->fs = FXI(16);
+    memset(st, 0, sizeof *st); st->fill.kind = 1; st->fill.alpha = 255; st->fill_op = st->stroke_op = st->opacity = FX1; st->sw = FX1; st->color = 0xFF000000u | color; st->miter = FXI(4); st->fs = FXI(16);
 }
 /* la caja de un nodo, sin su propio transform, en sus unidades. 0 = no tiene */
 static int sv_mide(struct svg *S, int n, fx vw, fx vh, fx *o)
@@ -395,7 +395,7 @@ static void sv_estilo(struct svg *S, int n, struct sstyle *st, fx vw, fx vh)
 {
     const char *v; int vl;
     if (sv_prop(S, n, "visibility", &v, &vl)) st->hidden = sv_eqn(v, vl, "hidden") || sv_eqn(v, vl, "collapse");
-    if (sv_prop(S, n, "color", &v, &vl)) { uint32_t rgb; int a, rl; const char *ref; if (sv_color(v, vl, &rgb, &a, &ref, &rl) == 1) st->color = rgb; }
+    if (sv_prop(S, n, "color", &v, &vl)) { uint32_t rgb; int a, rl; const char *ref; int k = sv_color(v, vl, &rgb, &a, &ref, &rl); if (k == 1) st->color = (uint32_t)a << 24 | (rgb & 0xFFFFFF); else if (k == 0) st->color = 0; }
     sv_letra(S, n, st); sv_paint(S, n, "fill", &st->fill, st->color); sv_paint(S, n, "stroke", &st->stroke, st->color);
     st->fill_op = sv_opac(S, n, "fill-opacity", st->fill_op); st->stroke_op = sv_opac(S, n, "stroke-opacity", st->stroke_op);
     st->opacity = fxmul(st->opacity, sv_opac(S, n, "opacity", FX1)); st->sw = sv_alen(S, n, "stroke-width", (vw + vh) / 2, st->sw);
@@ -479,7 +479,7 @@ static void sv_puntas(struct svg *S, const struct smat *m, const struct sstyle *
                 fx sn, cs, w = sv_alen(S, g, "markerWidth", vw, FXI(3)), h = sv_alen(S, g, "markerHeight", vh, FXI(3)), bw, bh; sv_sincos(ang, &sn, &cs); struct smat t = { cs, sn, -sn, cs, P[k * 2], P[k * 2 + 1] }; t = sm_mul(*m, t);
                 if (!mu || !sv_eq(mu, "userSpaceOnUse")) { struct smat z = { st->sw, 0, 0, st->sw, 0, 0 }; t = sm_mul(t, z); }
                 struct smat vb = sv_encaja(sv_attr(S, g, "viewBox"), sv_attr(S, g, "preserveAspectRatio"), w, h, &bw, &bh); vb.e = vb.f = 0; fx rx = sv_alen(S, g, "refX", bw, 0), ry = sv_alen(S, g, "refY", bh, 0); struct smat z = { FX1, 0, 0, FX1, -rx, -ry }; t = sm_mul(sm_mul(t, vb), z);
-                struct sstyle q; sv_estilo0(&q, st->color); q.opacity = st->opacity; q.hidden = st->hidden; sv_estilo(S, g, &q, bw, bh); sv_children(S, g, t, &q, depth + 1, bw, bh);
+                struct sstyle q; sv_estilo0(&q, 0); q.color = st->color; q.opacity = st->opacity; q.hidden = st->hidden; sv_estilo(S, g, &q, bw, bh); sv_children(S, g, t, &q, depth + 1, bw, bh);
             }
         }
     }

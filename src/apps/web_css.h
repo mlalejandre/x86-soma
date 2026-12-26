@@ -234,6 +234,7 @@ int  wc_media(const char *q, uint32_t n, int vw, int vh);        /* SOMA_962_VIS
 void wc_vista(struct wcss *c, int vw, int vh);                 /* tamano de la ventana antes de leer hojas (los @import con condicion) */
 extern int g_wc_oscuro, g_wc_quieto;                            /* prefers-color-scheme: dark y prefers-reduced-motion: reduce */
 void wc_compute(struct wcss *c, int vw, int vh);
+int wc_usa_enganche(const struct wcss *c);                       /* SOMA_1124: hay scroll-snap-type */
 int wc_usa_contenedores(const struct wcss *c);                   /* SOMA_966: hay @container */
 int wc_contenedor(struct wnode *n, int w, int h);                /* su tamano por dentro; 1 = ha cambiado */
 /* SOMA_964_ANIMACIONES (web_mueve.inc): f se llama con el estilo recien calculado de cada elemento con transition, animation o ->mov */

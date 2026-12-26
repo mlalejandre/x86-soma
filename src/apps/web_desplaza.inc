@@ -95,25 +95,51 @@ int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, i
     barra_mide(b, eje, &l, &q, &e); if (toma < 0) toma = q / 2;
     int m = eje ? box_scrollx_max(b) : box_scroll_max(b), v = (eje ? px - x - b->bl : py - y - b->bt) - toma, nv = l > q ? (int)((int64_t)v * m / (l - q)) : 0; nv = wclamp(nv, 0, m);
     int32_t *t = eje ? &n->scx : &n->scy; if (*t == nv) return 0;
-    *t = nv; L->inner_gen++; wd_rodo(L->d, n); return 1;
+    *t = nv; if (b->st->snap_t & 3) wl_rodando(n, eje, nv); L->inner_gen++; wd_rodo(L->d, n); return 1;
 }
 /* donde se para una caja con scroll-snap: el punto de enganche mas cercano a v hacia donde se iba (dir) */
-static void engancha(struct wlay *L, const struct wbox *b, const struct wbox *c, int ox, int oy, int eje, int prof, int v, int dir, int m, int *mejor)
+/* SOMA_1124: quien: el elemento que se queda enganchado; busca: el de antes, y en cuanto esta ahora. Se compara el puntero, no se mira dentro */
+struct enga { const struct wnode *quien, *busca; int en; };
+static void engancha(struct wlay *L, const struct wbox *b, const struct wbox *c, int ox, int oy, int eje, int prof, int v, int dir, int m, int *mejor, struct enga *E)
 {
     for (; c; c = c->next) {
         if ((c->flags & BF_ABS) || prof > 12) continue;
         const struct wstyle *s = c->st; int x = ox + c->x + c->rdx, y = oy + c->y + c->rdy, al = s && !(c->flags & BF_ANON) ? s->snap_al >> (eje ? 0 : 2) & 3 : 0;
         if (al) {
-            int vis = eje ? b->w - b->bl - b->br : b->h - b->bt - b->bb, p = eje ? x - b->bl : y - b->bt, t = eje ? c->w : c->h, a0 = lenv(eje ? &b->st->snap_pl : &b->st->snap_pt, vis, 0), k = al == 1 ? p - a0 : al == 2 ? p + t / 2 - vis / 2 : p + t - vis; k = wclamp(k, 0, m);
-            int d = k > v ? k - v : v - k, w = *mejor > v ? *mejor - v : v - *mejor; if (*mejor < 0 || (dir && (dir > 0) != (*mejor > v) && *mejor != v && (dir > 0) == (k >= v)) || (d < w && !(dir && k != v && (dir > 0) != (k > v) && (dir > 0) == (*mejor >= v)))) *mejor = k;
+            int vis = eje ? b->w - b->bl - b->br : b->h - b->bt - b->bb, p = eje ? x - b->bl : y - b->bt, t = eje ? c->w : c->h, a0 = lenv(eje ? &b->st->snap_pl : &b->st->snap_pt, vis, 0), k = al == 1 ? p - a0 : al == 2 ? p + t / 2 - vis / 2 : p + t - vis; k = wclamp(k, 0, m); if (E->busca && c->node == E->busca) E->en = k;
+            int d = k > v ? k - v : v - k, w = *mejor > v ? *mejor - v : v - *mejor; if (*mejor < 0 || (dir && (dir > 0) != (*mejor > v) && *mejor != v && (dir > 0) == (k >= v)) || (d < w && !(dir && k != v && (dir > 0) != (k > v) && (dir > 0) == (*mejor >= v)))) { *mejor = k; E->quien = c->node; }
         }
-        if (!(s && !(c->flags & BF_ANON) && (s->overflow_x == 2 || s->overflow_y == 2))) engancha(L, b, c->first, x, y, eje, prof + 1, v, dir, m, mejor);
+        if (!(s && !(c->flags & BF_ANON) && (s->overflow_x == 2 || s->overflow_y == 2))) engancha(L, b, c->first, x, y, eje, prof + 1, v, dir, m, mejor, E);
     }
 }
+static struct { const struct wnode *n, *q; int v, eje; } s_enga[64]; static uint32_t s_enga_k;      /* donde se paro cada una */
+static void enga_apunta(const struct wnode *n, int eje, int v, const struct wnode *q)
+{
+    int i = 0; while (i < 64 && !(s_enga[i].n == n && s_enga[i].eje == eje)) i++;
+    if (i == 64) i = (int)(s_enga_k++ & 63);
+    s_enga[i].n = n; s_enga[i].eje = eje; s_enga[i].v = v; s_enga[i].q = q;
+}
+static const struct wnode *enga_de(const struct wnode *n, int eje, int v) { for (int i = 0; i < 64; i++) if (s_enga[i].n == n && s_enga[i].eje == eje && s_enga[i].v == v) return s_enga[i].q; return 0; }
+#define ENGA_ANDA ((const struct wnode *)1)                              /* va de camino (una animacion, la barra cogida): no se toca */
+void wl_rodando(struct wnode *n, int eje, int v) { enga_apunta(n, eje, v, ENGA_ANDA); }
 int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir)
 {
     struct wbox *b = n && (n->flags & WNF_INDOC) ? n->box : 0; if (!b || !b->st || !(b->st->snap_t & (eje ? 1 : 2))) return v;
-    int m = eje ? box_scrollx_max(b) : box_scroll_max(b), mejor = -1; engancha(L, b, b->first, 0, 0, eje, 0, v, dir, m, &mejor); if (mejor < 0) return v;
+    int m = eje ? box_scrollx_max(b) : box_scroll_max(b), mejor = -1; struct enga E = { 0, 0, -1 }; engancha(L, b, b->first, 0, 0, eje, 0, v, dir, m, &mejor, &E); if (mejor < 0) return v;
     if (!(b->st->snap_t & 4)) { int vis = eje ? b->w : b->h, d = mejor > v ? mejor - v : v - mejor; if (d > vis / 3) return v; }   /* proximity */
-    return mejor;
+    enga_apunta(n, eje, mejor, E.quien); return mejor;
+}
+/* SOMA_1124: despues de maquetar, cada caja con scroll-snap sigue parada en lo mismo: en su elemento, que ha podido moverse, o en el mas cercano. ine.es coloca su
+ * carrusel antes de que tenga su ancho y se quedaba a medio camino */
+int wl_reengancha(struct wlay *L, struct wnode *n)
+{
+    struct wbox *b = n->box; int hay = 0; if (!b || !b->st) return 0;
+    for (int eje = 0; eje < 2; eje++) if ((b->st->snap_t & (eje ? 1 : 2)) && (eje ? b->st->overflow_x : b->st->overflow_y)) {
+        int m = eje ? box_scrollx_max(b) : box_scroll_max(b), v = eje ? box_scrollx(b) : box_scroll(b), nv, mejor = -1; struct enga E = { 0, enga_de(n, eje, v), -1 };
+        if (E.busca == ENGA_ANDA) continue;
+        if (E.busca) engancha(L, b, b->first, 0, 0, eje, 0, v, 0, m, &mejor, &E);
+        if (E.en >= 0) { nv = E.en; enga_apunta(n, eje, nv, E.busca); } else nv = wl_engancha(L, n, eje, v, 0);
+        if (nv != v) { if (eje) n->scx = nv; else n->scy = nv; L->inner_gen++; wd_rodo(L->d, n); hay = 1; }
+    }
+    return hay;
 }

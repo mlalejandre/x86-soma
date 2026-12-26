@@ -6,7 +6,8 @@ const char *wre_stack_lo;
 enum { R_EMPTY = 1, R_CHAR, R_ANY, R_CLASS, R_BOL, R_EOL, R_WORDB, R_NWORDB, R_BACK, R_NBACK, R_GROUP, R_REPEAT, R_LOOK };
 struct rng { uint32_t lo, hi; };
 struct rnode {
-    uint8_t t, neg, greedy, behind, simple;
+    uint8_t t, neg, greedy, behind, simple;       /* simple: 1 un solo signo; 2 una fila de largo fijo sin grupos (SOMA_1124) */
+    uint16_t largo;                               /* de las de simple = 2, los signos de una vuelta */
     int32_t a, min, max, cap_lo, cap_hi;
     struct rnode *next, *altnext, *alts;          /* alts: lista de secuencias (GROUP/LOOK) o cuerpo (REPEAT) */
     struct rng *rs; int nrs; char *name;
@@ -252,6 +253,18 @@ static int cuantos_grupos(const struct rp *p)
     int n = 0, cl = 0; for (const char *q = p->s; q < p->e; q++) { if (*q == '\\') q++; else if (cl) { if (*q == ']') cl = 0; } else if (*q == '[') cl = 1; else if (*q == '(' && (q + 1 >= p->e || q[1] != '?' || (q + 3 < p->e && q[2] == '<' && q[3] != '=' && q[3] != '!'))) n++; }
     return n;
 }
+/* SOMA_1124: (?:[A-Za-z0-9+/]{4})* o (?:\r\n)+: cada vuelta mide lo mismo y solo puede salir de una manera. Se cuenta cuantas hay y, si hace falta, se
+ * vuelve atras de una en una, sin guardar nada. Devuelve los signos de la fila, 0 si no es de esas */
+static uint32_t fila_fija(const struct rnode *s)
+{
+    uint32_t t = 0;
+    for (; s; s = s->next) {
+        if (s->t == R_CHAR || s->t == R_ANY || s->t == R_CLASS) t++;
+        else if (s->t == R_REPEAT && s->simple == 1 && s->min == s->max && s->min > 0 && s->min < 1000) t += (uint32_t)s->min;
+        else return 0;
+    }
+    return t < 4000 ? t : 0;
+}
 static struct rnode *parse_atom(struct rp *p)
 {
     if (p->pend) { struct rnode *n = nn(p, R_CHAR); n->a = (int32_t)p->pend; p->pend = 0; return n; }   /* SOMA_971: la segunda mitad */
@@ -328,6 +341,7 @@ static struct rnode *parse_seq(struct rp *p)
                 if (p->cur < p->e && *p->cur == '?') { r->greedy = 0; p->cur++; }
                 r->cap_lo = g0 + 1; r->cap_hi = p->re->ngroups;
                 r->simple = (a->t == R_CHAR || a->t == R_ANY || a->t == R_CLASS);
+                if (a->t == R_GROUP && a->a < 0 && a->alts && !a->alts->altnext && (r->largo = (uint16_t)fila_fija(a->alts)) != 0) r->simple = 2;
                 a = r;
             }
         }
@@ -431,7 +445,7 @@ int wre_flags(const struct wre *re) { return re->flags; }
 /* ------------------------------------------------------------------ emparejamiento */
 enum { K_ACC, K_LA, K_LB, K_GROUP, K_REP };
 struct cont { int kind; const struct rnode *n; const struct cont *up; int32_t cnt; uint32_t start; };
-struct mc { int dlim; const struct wre *re; const char *s; uint32_t len; int32_t *caps; int icase, multi, dotall; uint32_t steps; int overflow, depth; uint32_t end; };
+struct mc { int dlim, con_pila; const struct wre *re; const char *s; uint32_t len; int32_t *caps; int icase, multi, dotall; uint32_t steps; int overflow, depth; uint32_t end; };
 #define NONE 0xFFFFFFFFu
 #define STEP_LIMIT 6000000u
 #define DEPTH_LIMIT_NOSTACK 3000
@@ -473,6 +487,18 @@ static int word_before(const struct mc *c, uint32_t i) { return i > 0 && is_word
 static int is_nl_before(const struct mc *c, uint32_t i) { return i > 0 && (c->s[i - 1] == '\n' || c->s[i - 1] == '\r'); }
 static int is_nl_at(const struct mc *c, uint32_t i) { return i < c->len && (c->s[i] == '\n' || c->s[i] == '\r'); }
 
+/* SOMA_1124: una vuelta mas (o menos) de una repeticion simple */
+static uint32_t paso_n(struct mc *c, const struct rnode *n, uint32_t i)
+{
+    if (n->simple == 1) return step1(c, n->alts, i);
+    c->steps++;
+    for (const struct rnode *s = n->alts->alts; s; s = s->next) {
+        if (s->t != R_REPEAT) { if ((i = step1(c, s, i)) == NONE) return NONE; continue; }
+        for (int32_t k = 0; k < s->min; k++) if ((i = step1(c, s->alts, i)) == NONE) return NONE;
+    }
+    return i;
+}
+static uint32_t menos_n(const struct mc *c, const struct rnode *n, uint32_t j) { for (int k = n->simple == 1 ? 1 : n->largo; k > 0; k--) j = prev_start(c, j); return j; }
 static int finish(struct mc *c, uint32_t i, const struct cont *k);
 static int rep_try(struct mc *c, const struct rnode *n, int32_t cnt, uint32_t i, const struct cont *up);
 
@@ -571,25 +597,24 @@ static int run(struct mc *c, const struct rnode *n, uint32_t i, const struct con
             goto out;
         }
         case R_REPEAT: {
-            const struct rnode *b = n->alts;
             if (n->simple) {
                 uint32_t j = i; int32_t cnt = 0;
                 if (n->greedy) {
-                    while (n->max < 0 || cnt < n->max) { uint32_t nj = step1(c, b, j); if (nj == NONE) break; j = nj; cnt++; }
+                    while (n->max < 0 || cnt < n->max) { uint32_t nj = paso_n(c, n, j); if (nj == NONE) break; j = nj; cnt++; }
                     if (cnt < n->min) goto out;
                     for (;;) {
                         if (run(c, n->next, j, k)) { res = 1; goto out; }
                         if (c->overflow || cnt <= n->min) goto out;
                         if (++c->steps > STEP_LIMIT) { c->overflow = 1; goto out; }
-                        cnt--; j = prev_start(c, j);
+                        cnt--; j = menos_n(c, n, j);
                     }
                 }
-                while (cnt < n->min) { uint32_t nj = step1(c, b, j); if (nj == NONE) goto out; j = nj; cnt++; }
+                while (cnt < n->min) { uint32_t nj = paso_n(c, n, j); if (nj == NONE) goto out; j = nj; cnt++; }
                 for (;;) {
                     if (run(c, n->next, j, k)) { res = 1; goto out; }
                     if (c->overflow || (n->max >= 0 && cnt >= n->max)) goto out;
                     if (++c->steps > STEP_LIMIT) { c->overflow = 1; goto out; }
-                    uint32_t nj = step1(c, b, j); if (nj == NONE) goto out; j = nj; cnt++;
+                    uint32_t nj = paso_n(c, n, j); if (nj == NONE) goto out; j = nj; cnt++;
                 }
             }
             res = rep_try(c, n, 0, i, k); goto out;
@@ -601,17 +626,22 @@ static int run(struct mc *c, const struct rnode *n, uint32_t i, const struct con
 out:
     c->depth--; return res;
 }
+#include "web_regex_pila.inc"
 static int attempt(struct mc *c, uint32_t pos)
 {
+    if (c->con_pila) return attempt_pila(c, pos);
     int nc = 2 * (c->re->ngroups + 1);
     for (int i = 0; i < nc; i++) c->caps[i] = -1;
     struct cont k = { K_ACC, 0, 0, 0, 0 };
-    for (const struct rnode *a = c->re->top.alts; a; a = a->altnext) { if (run(c, a, pos, &k)) return 1; if (c->overflow) return -1; }
+    for (const struct rnode *a = c->re->top.alts; a; a = a->altnext) { if (run(c, a, pos, &k)) return 1; if (c->overflow) { c->overflow = c->depth = 0; c->con_pila = 1; return attempt_pila(c, pos); } }      /* SOMA_1124 */
     return 0;
 }
 static void mc_init(struct mc *c, const struct wre *re, const char *s, uint32_t len, int32_t *caps)
 {
     memset(c, 0, sizeof *c); c->dlim = wre_stack_lo ? DEPTH_LIMIT_STACK : DEPTH_LIMIT_NOSTACK; c->re = re; c->s = s; c->len = len; c->caps = caps;
+#ifdef WRE_SOLO_PILA
+    c->con_pila = 1;                                                      /* para comprobar el de repuesto con las mismas pruebas */
+#endif
     c->icase = (re->flags & WRE_I) != 0; c->multi = (re->flags & WRE_M) != 0; c->dotall = (re->flags & WRE_S) != 0;
 }
 int wre_match_at(const struct wre *re, const char *s, uint32_t len, uint32_t pos, int32_t *caps)

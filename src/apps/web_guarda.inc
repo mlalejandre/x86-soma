@@ -21,6 +21,7 @@ static void gua_job(void *a)
         rq.url = g->c[i]; rq.referer = g->ref; rq.timeout_ms = 20000; rq.sigue = 1; rq.max_body = GUA_MAX; rq.want_binary = 1; rq.vivo = &v; rq.aborta = &g->grande;
         rq.accept = g->foto == 1 ? "image/jpeg,image/png,image/gif,image/*;q=0.8" : "*/*"; rq.sec_dest = g->foto == 1 ? "image" : "document"; rq.sec_modo = g->foto == 1 ? "no-cors" : "navigate"; rq.top_level = g->foto != 1;
         wn_free(&g->rs); int rc = wu_startsi(g->c[i], "data:") ? load_data_url(g->c[i], &g->rs) : hc_fetch(&rq, &g->rs); struct wn_resp *r = &g->rs;
+        if (rc != 0 && !r->status && !wu_startsi(g->c[i], "data:")) { wn_free(r); rc = hc_fetch(&rq, r); }      /* SOMA_1124: la conexion no ha llegado a hacerse: otra vez (boe.es deja colgada una de cada tres) */
         if (g->grande || (rc == 0 && r->corte == WN_CORTE_TAMANO)) { if (g->foto == 1) continue; wn_free(r); g->grande = 1; wu_copy(g->url, g->c[i], sizeof g->url); g->hecho = 1; return; }
         if (rc != 0 || !r->body || !r->len) { wu_copy(g->mot, r->err[0] ? r->err : "error de red", sizeof g->mot); continue; }
         if (r->status < 200 || r->status > 299) { wu_copy(g->mot, "la web contesta con el error ", sizeof g->mot); uint32_t l = wu_strlen(g->mot); l += (uint32_t)wu_itoa(r->status, g->mot + l); g->mot[l] = 0; continue; }

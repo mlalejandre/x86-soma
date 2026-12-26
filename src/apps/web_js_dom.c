@@ -320,8 +320,8 @@ static int is_local(jobj *o) { return o->u.host.p == (void *)1; }
 static jv estilo_i(struct jrt *rt, jobj *o, jstr *k);
 static const char *css_calculado(struct jrt *rt, struct wnode *n, const char *prop, char *buf, uint32_t max)
 {
-    buf[0] = 0; if (HOST(rt) && HOST(rt)->computed) HOST(rt)->computed(HOST(rt)->ud, n, prop, buf, max);
-    if (!buf[0] && prop[0] != '-') { int k = css_nombre(prop); if (k >= 0 && n && (n->flags & WNF_INDOC)) return CSS_NOMBRES[k].v; }   /* lo que el motor no calcula: su valor inicial */
+    buf[0] = 0; int r = 0; if (HOST(rt) && HOST(rt)->computed) r = HOST(rt)->computed(HOST(rt)->ud, n, prop, buf, max);
+    if (!buf[0] && r != 2 && prop[0] != '-') { int k = css_nombre(prop); if (k >= 0 && n && (n->flags & WNF_INDOC)) return CSS_NOMBRES[k].v; }   /* lo que el motor no calcula: su valor inicial */
     return buf;
 }
 /* SOMA_1006: la clase numero i de class="..." (sin repetidas); con i < 0, cuantas hay */
@@ -888,11 +888,14 @@ static void set_inner_html(struct jrt *rt, struct wnode *n, jstr *s)
     /* SOMA_859_WEBS: <script> y <style> son texto crudo: script.innerHTML = '...r<t;r++...' (BBC, stub de __tcfapi) no se analiza
      * como HTML; antes '<t' abria una etiqueta y el script quedaba roto («se esperaba ';'») */
     if (n->type == WN_ELEM && (n->tag == WT_SCRIPT || n->tag == WT_STYLE)) { set_text(rt, n, s); return; }
+    struct wnode *sig = wd_por_llegar(DOC(rt), n), *luego = 0;             /* SOMA_1124: lo que aun no ha llegado se aparta y vuelve a ir detras */
+    if (sig && (luego = wd_new_elem(DOC(rt), "div", 3)) != 0) { while (sig) { struct wnode *k = sig; sig = sig->next; wd_remove(k); wd_append(luego, k); } }
     while (n->first) wd_remove(n->first);
     if (s->len) {
         wd_parse_fragment(DOC(rt), n, s->d, s->len);
         for (struct wnode *k = n->first; k; k = k->next) mark_fragment_scripts_inert(k);
     }
+    if (luego) { DOC(rt)->analiza = n->last; while (luego->first) { struct wnode *k = luego->first; wd_remove(k); wd_append(n, k); } }
     touch_on(rt, n);
 }
 static jv doc_collect(struct jrt *rt, int kind)
@@ -969,7 +972,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jundef(); } return class_get(rt, n);
     case P_INNERHTML:
         if (set) { set_inner_html(rt, n, js_tostr(rt, a0)); return jundef(); }
-        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_outer_html(n, &b, 1); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_html_hasta(n, &b, 1, DOC(rt)->analiza); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case P_OUTERHTML:
         if (set) {
             struct wnode *p = n->parent; if (!p) return jundef(); jstr *s = js_tostr(rt, a0);
@@ -979,7 +982,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             while (tmp->first) { struct wnode *k = tmp->first; wd_remove(k); wd_insert_before(p, k, n); }
             wd_remove(n); touch_dom(rt); return jundef();
         }
-        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_outer_html(n, &b, 0); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+        { struct wb b = {0}; s_pl_rt = rt; s_pl_n = 0; wd_html_hasta(n, &b, 0, DOC(rt)->analiza); s_pl_rt = 0; jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case P_CLASSLIST: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376cl")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_classlist, HK_CLASSLIST, n, 1); js_def(rt, w, Kc(rt, "\377\376cl"), c, 0); return c; }
     case P_STYLE: {
         jobj *w = n->js;
@@ -1022,7 +1025,9 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             int32_t *w = magic == P_SCROLLT ? &n->scy : &n->scx; struct wlcaja c; int hay = HOST(rt) && HOST(rt)->caja, m = hay && HOST(rt)->caja(HOST(rt)->ud, n, &c) ? (magic == P_SCROLLT ? c.sh - c.ch : c.sw - c.cw) : 0;
             if (hay && n->st && !(magic == P_SCROLLT ? n->st->overflow_y : n->st->overflow_x) && n->tag != WT_TEXTAREA && n->tag != WT_SELECT) m = 0;
             if (!set) return jint(hay && *w > m ? m : *w);
+            if (n->st && n->st->suave) { jv f = js_get_c(rt, jobjv(rt->global), "__desliza"); if (js_is_callable(f)) { jv A[3] = { W(rt, n), jint(magic != P_SCROLLT), jnum(js_tonum(rt, a0)) }; (void)js_call(rt, f, jundef(), A, 3); return jundef(); } }      /* SOMA_1124 */
             int64_t v = f64_to_i64(js_tonum(rt, a0)); int32_t nv = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; if (hay && nv > m) nv = m;
+            if (n->st && (n->st->snap_t & (magic == P_SCROLLT ? 2 : 1)) && HOST(rt)->engancha) nv = HOST(rt)->engancha(HOST(rt)->ud, n, magic != P_SCROLLT, nv, 0);      /* SOMA_1124 */
             if (nv != *w) { *w = nv; wd_rodo(DOC(rt), n); } return jundef(); }
         if (set) { if (n == DOC(rt)->body || n == DOC(rt)->html) { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (HOST(rt)->scroll_to) HOST(rt)->scroll_to(HOST(rt)->ud, magic == P_SCROLLL ? (int)f64_to_i64(js_tonum(rt, a0)) : sx, magic == P_SCROLLT ? (int)f64_to_i64(js_tonum(rt, a0)) : sy); } return jundef(); }
         { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (n == DOC(rt)->body || n == DOC(rt)->html) return jint(magic == P_SCROLLT ? sy : sx); return jint(0); }
@@ -1597,12 +1602,24 @@ static jv g_decl(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct c
 /* SOMA_1003_CSSOM: las reglas de un <style> que cambia un script. Viven en una lista de JavaScript (una cadena por regla) colgada de su envoltorio; la hoja
  * se rehace una vez al maquetar, no en cada insertRule, y el texto del elemento no se toca. __hojaR(el, lista) la pone; __hojaR(el) da un numero que
  * cambia si cambia el texto del elemento: entonces la lista deja de valer. */
-static uint64_t hoja_num(const struct wnode *n) { uint64_t h = 7; for (const struct wnode *c = n->first; c; c = c->next) h = h * 1000003u + ((uint64_t)(uintptr_t)c->name >> 3) + c->tlen; return h & 0xFFFFFFFFFFFFULL; }
+static uint64_t hoja_num(const struct wnode *n) { uint64_t h = 7; if (n->tag == WT_LINK) { const char *u = wd_attr(n, "href"); if (u) h = wu_hash(u, wu_strlen(u)); } for (const struct wnode *c = n->first; c; c = c->next) h = h * 1000003u + ((uint64_t)(uintptr_t)c->name >> 3) + c->tlen; return h & 0xFFFFFFFFFFFFULL; }
+static jv g_rueda(struct jrt *rt, jv t, jv *args, int argc, int magic);
 static jv g_hojar(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
     jv id = jnum(f64_from_i64((int64_t)hoja_num(n))); if (argc < 2) return id;
     jobj *w = wrap(rt, n); js_def(rt, w, Kc(rt, "\377\376hl"), ARG(1), 0); js_def(rt, w, Kc(rt, "\377\376hi"), id, 0); n->f2 |= F2_HOJA; touch_on(rt, n); return id;
+}
+/* SOMA_1124: __rueda(el, eje, v, como, dir) para web_js_vista.js. como 0: a v y ya; 1: a v, de camino; 2: donde se pararia si va a v */
+static jv g_rueda(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    (void)t; (void)magic; struct wnode *n = node_or_null(ARG(0)); if (!n || argc < 4) return jundef();
+    int eje = js_truthy(args[1]), v = (int)f64_to_i64(js_tonum(rt, args[2])), como = (int)f64_to_i64(js_tonum(rt, args[3])), en = n->st && (n->st->snap_t & (eje ? 1 : 2)) && HOST(rt)->engancha;
+    if (v < 0) v = 0;
+    if (como == 2) return jint(en ? HOST(rt)->engancha(HOST(rt)->ud, n, eje, v, (int)f64_to_i64(js_tonum(rt, ARG(4)))) : v);
+    int32_t *w = eje ? &n->scx : &n->scy; if (*w != v) { *w = v; wd_rodo(DOC(rt), n); }
+    if (en && como == 1) (void)HOST(rt)->engancha(HOST(rt)->ud, n, eje, v, 9);
+    return jundef();
 }
 /* SOMA_1007_FLUIDO: elementos personalizados: los que hay de n para abajo (n incluido), en orden, sin entrar en los <template>; tambien los que tienen arbol
  * sombra (quien llama entra en el). Con nombre, solo los de ese nombre. En JavaScript, cada define() miraba el documento entero: YouTube hace 800 */
@@ -1875,7 +1892,7 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__sombrasDecl", g_sombrasdecl, 0); reg_g(rt, "__imgMira", g_imgmira, 1); reg_g(rt, "__blanda", g_blanda, 1); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
-    reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
+    reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__rueda", g_rueda, 5); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     rt->de_casa = 1;
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */

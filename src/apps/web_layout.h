@@ -103,7 +103,7 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
 int wl_rango_boton(const struct wlay *L, const struct wnode *n);   /* SOMA_990 */
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy); int wl_inner_scroll2(struct wlay *L, int px, int py, int d, int eje);
 int wl_rueda_de(struct wlay *L, const struct wnode *n, int eje, int *pos);        /* SOMA_1090_NAVEGA */
-struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma); int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, int py); int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);   /* SOMA_988 (web_desplaza.inc) */
+struct wnode *wl_barra_en(struct wlay *L, int px, int py, int *eje, int *toma); int wl_barra_lleva(struct wlay *L, struct wnode *n, int eje, int toma, int px, int py); int wl_reengancha(struct wlay *L, struct wnode *n); void wl_rodando(struct wnode *n, int eje, int v); int wl_engancha(struct wlay *L, struct wnode *n, int eje, int v, int dir);   /* SOMA_988 (web_desplaza.inc) */
 uint32_t wl_inner_gen(const struct wlay *L);
 int wl_vivo(int r[4]);                       /* SOMA_1113_TROZOS: mientras se pinta: la caja de la que se esta pidiendo la imagen, recortada (x0, y0, x1, y1). 0 = no se sabe donde cae */
 int wl_scan_flags(struct wlay *L);   /* SOMA_203 */

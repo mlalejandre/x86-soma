@@ -985,6 +985,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - el navegador autonomo guarda fotos, PDF, musica y videos de las webs, y lee los PDF ([1121](docs/PARCHE_1121_GUARDA.md)). <!-- SOMA_1121_GUARDA -->
 - cnn.com, theguardian.com, ikea.com, mercadona.es, correos.es, metromadrid.es y weather.com, como en Chrome; fechas y zonas horarias ([1122](docs/PARCHE_1122_MASWEBS.md)). <!-- SOMA_1122_MASWEBS -->
 - el JavaScript recoge antes de rendirse y suelta el codigo que no se usa; `stretch` y `fit-content(100%)` ([1123](docs/PARCHE_1123_MEMORIA.md)). <!-- SOMA_1123_MEMORIA -->
+- webs públicas y encargos corrientes: correos.es, aena.es, ine.es, mapa.gob.es y miteco.gob.es como en Chrome; expresiones regulares sin límite de pila ([1124](docs/PARCHE_1124_PUBLICAS.md)). <!-- SOMA_1124_PUBLICAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

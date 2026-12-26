@@ -147,7 +147,7 @@ int wc_svp_calculado(const struct wnode *n, const char *prop, char *out, uint32_
     for (; q && q->st; q = her ? q->parent : 0) {
         if (q->st->svp_hay >> k & 1) { v = q->st->svp->v[k]; break; }
         if (q->st->en_svg) { v = wd_attr(q, SVP_NOM[k]); if (v && *v && !wu_streq(v, "inherit")) break; v = 0; }
-        else if (k == SVP_FILL || k == SVP_STROKE) { uint32_t c = k == SVP_FILL ? q->st->svg_fill : q->st->svg_stroke; if (!c) break; if (c == 1) v = "none"; else if (c == 2) v = "currentcolor"; else { t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = "0123456789abcdef"[c >> (20 - 4 * i) & 15]; t[7] = 0; v = t; } break; }
+        else if (k == SVP_FILL || k == SVP_STROKE) { uint32_t c = k == SVP_FILL ? q->st->svg_fill : q->st->svg_stroke; if (!c) break; if (c == 1) v = "none"; else if (c == 2) v = "currentcolor"; else { t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = "0123456789abcdef"[c >> (20 - 4 * i) & 15]; t[7] = 0; if (c >> 24 < 255) { t[7] = "0123456789abcdef"[c >> 28]; t[8] = "0123456789abcdef"[c >> 24 & 15]; t[9] = 0; } v = t; } break; }
         if (!q->parent || q->parent->type != WN_ELEM) break;
     }
     if (!v) v = svp_ini(k);

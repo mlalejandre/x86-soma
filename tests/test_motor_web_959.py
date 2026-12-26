@@ -338,8 +338,16 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
 def como_chrome(n):                                                      # cada pagina de tests/web/<n> deja sus lineas en `o`, y su .txt son las que da Chrome (menos las que SOMA aun no iguala)
     for f in sorted((R / "tests/web" / n).glob("*.html")):
-        r = motor(n + "/" + f.name, "-t", "900", "-q", *[x for i in range(0, 112, 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
+        r = motor(n + "/" + f.name, "-t", (re.search(r"<!-- espera (\d+)", f.read_text(encoding="utf-8")) or [0, "900"])[1], "-q", *[x for i in range(0, 112, 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
         falta = [l for l in f.with_suffix(".txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "lo mismo que Chrome: " + f.stem, str(falta[:4])[:700])
+if toca("1124"):                                                        # SOMA_1124_PUBLICAS: webs de la administracion y encargos de todos los dias
+    como_chrome("1124")
+    for pag, pun in (("svt", "10,10,88ff88 30,10,88ff88 50,10,88ff88 70,10,88ff88 90,10,c47f44 110,10,88ff88 130,10,c47f44 150,10,88ff88 170,10,c47f44"), ("ac", "60,50,eeeeee 80,50,eeeeee 90,3,ff0000 90,97,ff0000 210,50,ff0000 225,50,eeeeee 150,104,ffffff")):
+        f = R / ("build/banco/1124_%s.ppm" % pag); motor("1124/%s.htm" % pag, "-q", "-t", "900", "-o", str(f)); d = f.read_bytes(); w = int(d[3:].split()[0]); b = d.index(b"255\n") + 4; m = []
+        for x, y, c in re.findall(r"(\d+),(\d+),([0-9a-f]{6})", pun):
+            i = b + (int(y) * w + int(x)) * 3; q = d[i:i + 3]
+            if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
+        di(not m, "1124 pixeles: " + pag, "; ".join(m))
 if toca("1123"):                                                        # SOMA_1123_MEMORIA: lo analizado de las funciones que no se usan se suelta; stretch y fit-content(100%)
     como_chrome("1123")
     for n in ("400", "3000"):                                           # soltandolo todo en cada recogida, tambien lo que esta a medias

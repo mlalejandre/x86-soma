@@ -253,9 +253,10 @@ static int co_valor(const char *prop, const char *v, uint32_t n, struct wb *o)
     case 'G': for (int i = 0; i < c && ok; i++) ok = i & 1 ? k[i].t == CT_COMA : k[i].t == CT_IMG || co_id(&k[i], kw); ok = ok && co_comas(k, c); break;
     case 'S': if (c == 1 && co_id(&k[0], kw)) break;
         ok = co_comas(k, c);
-        for (int i = 0; i < c && ok; ) { int f = i, ln = 0, cl = -1, in = -1; while (f < c && k[f].t != CT_COMA) f++;
-            for (int j = i; j < f && ok; j++) { if (co_id(&k[j], "inset")) { ok = in < 0; in = j; } else if (co_es_color(&k[j], &b)) { ok = cl < 0; cl = j; } else { ok = co_longitud(&k[j], &b, ln != 2) && k[j].t != CT_PCT; ln++; } }
-            ok = ok && ln >= 2 && ln <= 4; if (ok && cl > i) { struct ctok t = k[cl]; for (int j = cl; j > i; j--) k[j] = k[j - 1]; k[i] = t; }      /* el color, delante */
+        for (int i = 0; i < c && ok; ) { int f = i, ln = 0, cl = -1, in = -1, ul = -1, tx = prop[0] == 't';      /* SOMA_1124: las medidas van juntas, y la del texto ni es interior ni se ensancha */
+            while (f < c && k[f].t != CT_COMA) f++;
+            for (int j = i; j < f && ok; j++) { if (co_id(&k[j], "inset")) { ok = in < 0 && !tx; in = j; } else if (co_es_color(&k[j], &b)) { ok = cl < 0; cl = j; } else { ok = co_longitud(&k[j], &b, ln != 2) && k[j].t != CT_PCT && (!ln || ul == j - 1); ul = j; ln++; } }
+            ok = ok && ln >= 2 && ln <= (tx ? 3 : 4); if (ok && cl > i) { struct ctok t = k[cl]; for (int j = cl; j > i; j--) k[j] = k[j - 1]; k[i] = t; }      /* el color, delante */
             i = f + 1; } break;
     case 'B': { int w = 0, s = 0, cl = 0; for (int i = 0; i < c && ok; i++) { if (co_id(&k[i], "none hidden dotted dashed solid double groove ridge inset outset") || (wu_streq(prop, "outline") && co_id(&k[i], "auto"))) ok = !s++; else if (co_id(&k[i], "thin medium thick") || (k[i].t != CT_PCT && co_longitud(&k[i], &b, 0))) ok = !w++; else if (co_es_color(&k[i], &b)) ok = !cl++; else ok = 0; } co_min(k, c, &b); break; }
     case 'Q': for (int i = 0; i < c && ok; i++) ok = k[i].t == CT_COMA || co_id(&k[i], kw) || co_longitud(&k[i], &b, 1); ok = ok && co_comas(k, c); co_min(k, c, &b); break;

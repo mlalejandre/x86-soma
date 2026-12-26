@@ -1,0 +1,16 @@
+3,4,ho.css,true,true
+CSSImportRule 3 |CSSStyleRule 1 .a|CSSMediaRule 4 |CSSStyleRule 1 .t
+.a { color: rgb(1, 2, 3); background: url("x.png"); }
+ho2.css .c { height: 7px; } true ho2.css
+4 5px rgb(1, 2, 3) 1124/x.png") 33px 7px
+rgb(0, 0, 255)
+rgb(0, 0, 0) none 5px
+0px
+5px
+1px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)|rgba(0, 0, 0, 0)
+|1px solid rgb(255, 0, 0).
+0px none rgb(0, 0, 0)|2px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)
+3px dotted rgb(255, 0, 0)|3px dotted rgb(255, 0, 0)|3px dotted rgb(255, 0, 0)|rgb(255, 0, 0)|dotted|3px|3px rgb(0, 0, 0)|3px dotted rgb(255, 0, 0)|3px dotted rgb(255, 0, 0)
+|3px dotted rgb(0, 0, 0)|3px dotted rgb(0, 0, 0)|rgb(0, 0, 0)|dotted dotted dotted none|3px 3px 3px 0px|3px rgb(0, 0, 0)|3px dotted rgb(0, 0, 0)|0px none rgb(0, 0, 0)
+|1px solid rgb(255, 0, 0)|2px dashed rgb(0, 0, 255)|rgb(255, 0, 0) rgb(0, 0, 255)|solid dashed|1px 2px 3px|3px rgb(0, 0, 0)||2px dashed rgb(0, 0, 255)
+1px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)|rgba(0, 0, 0, 0)|solid|1px|2px dashed rgb(0, 0, 255)|1px solid rgba(0, 0, 0, 0)|1px solid rgba(0, 0, 0, 0)

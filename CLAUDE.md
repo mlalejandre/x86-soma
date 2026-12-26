@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1123, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1124, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1076,6 +1076,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1121** una foto de la lista del agente va detras de las cosas que se pulsan (`v->f`, de n + 1 a n + nf) y solo vale para GUARDA: la cosa numero n se pide con `na_cual`, nunca con `v->e[n - 1]`.  <!-- SOMA_1121_GUARDA -->
   **1122** los valores de CSS se parten con `next_tok` (tras un parentesis cerrado empieza otra cosa) y nunca a mano por los espacios; lo comparado con Chrome va en `tests/web/1122/*.html`, que deja sus lineas en `o`, con su `.txt`.  <!-- SOMA_1122_MASWEBS -->
   **1123** el cuerpo de una funcion puede soltarse en cualquier recogida (`js_codigo_suelta`): quien la llame coge `fn->b`, `fi->lx` y `fi->nvn` al empezar, tras mirar `fi->pz`, y no los vuelve a leer; se prueba con `HL_SUELTA=1 HL_GC_STRESS=n`.  <!-- SOMA_1123_MEMORIA -->
+  **1124** expresiones regulares: `run()` (web_regex.c) es el rápido y recursivo; si se queda sin pila, `wre_exec` sigue con `web_regex_pila.inc`. Lo que se cambie en uno va en los dos: `test_regex_843` se compila también con `-DWRE_SOLO_PILA`. Un selector que Chrome rechaza se decide en `web_selval.inc` (una pseudoclase nueva entra ahí o su regla entera se pierde). Mientras corren los guiones de la carga, `doc->analiza` dice por dónde iría el analizador: `innerHTML` no ve ni borra lo de detrás.  <!-- SOMA_1124_PUBLICAS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

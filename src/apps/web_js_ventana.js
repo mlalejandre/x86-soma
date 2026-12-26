@@ -63,17 +63,20 @@
     // Se le dice que no ha cargado, como hace un bloqueador de anuncios: los reproductores siguen sin los anuncios
     var mudos = function (d) { [].forEach.call(d.querySelectorAll('script[src]'), function (s) { if (s.__mudo) return; hide(s, '__mudo', true); setTimeout(function () { s.dispatchEvent(new g.Event('error')); }, 0); }); };
     var doc = function (el) {
-      if (el.__md) return el.__md; var d = D.implementation.createHTMLDocument(''), b = null, pon = function (h) { el.setAttribute('srcdoc', h); }, w = cw && cw.get ? cw.get.call(el) : null;
+      if (el.__md) return el.__md; var raro = true, cab = function () { return raro ? '<!--soma-raro-->' : '<!DOCTYPE html>'; };      // SOMA_1124: sin <!doctype>, un marco vacio se maqueta como las webs de antes: height: 100% es el alto del marco (ine.es)
+      var d = D.implementation.createHTMLDocument(''), b = null, pon = function (h) { el.setAttribute('srcdoc', h); }, w = cw && cw.get ? cw.get.call(el) : null;
       hide(d, 'open', function () { b = ''; return d; }); hide(d, 'write', function () { if (b === null) { b = ''; setTimeout(function () { if (b !== null) d.close(); }, 0); } b += [].join.call(arguments, ''); }); hide(d, 'writeln', function () { d.write([].join.call(arguments, '') + '\n'); });
       // SOMA_1039: sin guiones dentro, lo escrito esta ya en su documento al volver de close(), y el onload de su <body> se llama desde aqui, donde estan las funciones que le ha puesto la pagina
       hide(d, 'close', function () {
-        if (b === null) return; var h = b; b = null; if (!w || /<script/i.test(h)) { pon(h); return; }
+        if (b === null) return; var h = b; b = null; if (!w || /<script/i.test(h)) { pon(/<!doctype/i.test(h) ? h : '<!--soma-raro-->' + h); return; }
         var t = new g.DOMParser().parseFromString(h, 'text/html'), B = t.body, on = B && B.getAttribute('onload'); if (on) B.removeAttribute('onload');
         [t.head, B].forEach(function (x, i) { var y = i ? d.body : d.head; if (!x || !y) return; y.innerHTML = x.innerHTML; for (var k = 0; k < x.attributes.length; k++) y.setAttribute(x.attributes[k].name, x.attributes[k].value); });
-        pon('<!DOCTYPE html>' + d.documentElement.outerHTML);
+        raro = !/^\s*(<!--[^]*?-->\s*)*<!doctype/i.test(h); pon(cab() + d.documentElement.outerHTML);
         if (on) try { g.Function('window', 'self', 'document', 'event', 'with (window) {' + on + '\n}').call(w, w, w, d, new g.Event('load')); } catch (e) { g.reportError ? g.reportError(e) : g.console.error(e); }
       }); Object.defineProperty(d, 'defaultView', { configurable: true, get: function () { return w; } }); var bl = { href: 'about:blank', protocol: 'about:', pathname: 'blank', origin: 'null', host: '', hostname: '', port: '', search: '', hash: '', assign: nada, replace: nada, reload: nada, toString: function () { return 'about:blank'; } }; Object.defineProperty(d, 'location', { configurable: true, get: function () { return bl; } }); ['URL', 'documentURI'].forEach(function (k) { Object.defineProperty(d, k, { configurable: true, get: function () { return 'about:blank'; } }); });
-      var esp = false; new MO(function () { mudos(d); if (esp) return; esp = true; setTimeout(function () { esp = false; if (b === null) pon('<!DOCTYPE html>' + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+      var esp = false; new MO(function () { mudos(d); if (esp) return; esp = true; setTimeout(function () { esp = false; if (b === null) pon(cab() + d.documentElement.outerHTML); }, 0); }).observe(d.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+      Object.defineProperty(d, 'compatMode', { configurable: true, get: function () { return raro ? 'BackCompat' : 'CSS1Compat'; } });
+      [[w, 'innerWidth', 'Width'], [w, 'innerHeight', 'Height'], [d.documentElement, 'clientWidth', 'Width'], [d.documentElement, 'clientHeight', 'Height']].forEach(function (x) { if (x[0]) Object.defineProperty(x[0], x[1], { configurable: true, get: function () { return el['client' + x[2]]; } }); });
       hide(el, '__md', d); if (w) { try { Object.defineProperty(w, 'document', { value: d, configurable: true, writable: true }); Object.defineProperty(w, 'name', { value: el.getAttribute('name') || '', configurable: true, writable: true, enumerable: true }); } catch (e) { } } return d;
     };
     Object.defineProperty(IF, 'contentWindow', { configurable: true, enumerable: true, get: function () { if (this.isConnected === false) return null; if (aqui(this)) { doc(this); return cw && cw.get ? cw.get.call(this) : null; } var v = deMarco(this); if (v) return v; v = cw && cw.get ? cw.get.call(this) : null; if (v && blanco(this)) doc(this); return v; } });

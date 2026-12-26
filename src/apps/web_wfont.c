@@ -167,9 +167,10 @@ static void obn(struct ob *o, const uint8_t *d, uint32_t k) { ob_need(o, k); if 
 
 #define WFF_MAX_GLYPHS 65535
 #define WFF_MAX_PTS    32768
-static int32_t s_px[WFF_MAX_PTS], s_py[WFF_MAX_PTS];
-static uint8_t s_on[WFF_MAX_PTS];
-static uint16_t s_end[WFF_MAX_PTS];
+#define WFF_LEE_PTS    65535           /* SOMA_1124: al deshacer glyf, los que admite TrueType: aena.es tiene un icono de 34.742 puntos y se quedaba sin ninguno */
+static int32_t s_px[WFF_LEE_PTS], s_py[WFF_LEE_PTS];
+static uint8_t s_on[WFF_LEE_PTS];
+static uint16_t s_end[WFF_LEE_PTS];
 
 /* glyf transformada -> glyf + loca larga. xmin[] (numGlyphs) para hmtx. */
 static int glyf_rebuild(const uint8_t *d, uint32_t n, struct ob *glyf, struct ob *loca, int16_t **xmin_out, uint32_t *ng_out)
@@ -196,9 +197,9 @@ static int glyf_rebuild(const uint8_t *d, uint32_t n, struct ob *glyf, struct ob
         if (nc == 0) { if (hasbb) { kfree(xmin); return WFF_E_GLYF; } continue; }
         if (nc > 0) {
             uint32_t np = 0;
-            if ((uint32_t)nc > WFF_MAX_PTS) { kfree(xmin); return WFF_E_GLYF; }
+            if ((uint32_t)nc > WFF_LEE_PTS) { kfree(xmin); return WFF_E_GLYF; }
             for (int32_t c = 0; c < nc; c++) {
-                uint32_t k = u255(npt); if (npt->err || k == 0 || np + k > WFF_MAX_PTS) { kfree(xmin); return WFF_E_GLYF; }
+                uint32_t k = u255(npt); if (npt->err || k == 0 || np + k > WFF_LEE_PTS) { kfree(xmin); return WFF_E_GLYF; }
                 np += k; s_end[c] = (uint16_t)(np - 1);
             }
             int32_t x = 0, y = 0;

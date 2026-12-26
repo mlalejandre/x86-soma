@@ -787,14 +787,15 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     if (w < 0 && h < 0) { w = nw; h = nh; }
     else if (w < 0) { w = (aspect && nh > 0) ? (int)((int64_t)h * nw / nh) : nw; }
     else if (h < 0) { h = (aspect && nw > 0) ? (int)((int64_t)w * nh / nw) : (ar_w > 0 ? (int)((int64_t)w * ar_h / ar_w) : nh); }
-    int minw = s->min_w.kind == LK_VAL ? lenv(&s->min_w, intr ? 0 : cbw, 0) : 0;
+    const int qw = s->box_sizing ? hextra(b) : 0, qh = s->box_sizing ? b->pt + b->pb + b->bt + b->bb : 0;      /* SOMA_1124: con border-box, min y max cuentan relleno y borde: <input> y <img> salian mas anchos */
+    int minw = s->min_w.kind == LK_VAL ? wmax(0, lenv(&s->min_w, intr ? 0 : cbw, 0) - qw) : 0;
     if (s->max_w.kind == LK_VAL && !(intr && s->max_w.pct)) {
-        int mw = lenv(&s->max_w, intr ? 0 : cbw, 0);
+        int mw = wmax(0, lenv(&s->max_w, intr ? 0 : cbw, 0) - qw);
         if (w > mw) { if (aspect && s->height.kind != LK_VAL && !alto_at && w > 0) h = (int)((int64_t)h * mw / w); w = mw; }
     }
     if (w < minw) { if (aspect && w > 0 && s->height.kind != LK_VAL && !alto_at) h = (int)((int64_t)h * minw / w); w = minw; }
-    if (s->max_h.kind == LK_VAL && !(s->max_h.pct && cbh < 0)) { int mh = wmax(0, lenv(&s->max_h, cbh < 0 ? 0 : cbh, 0)); if (h > mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }      /* SOMA_1098_ENCAJE: tambien en %: img { max-height: 100% }, la de todos los catalogos */
-    if (s->min_h.kind == LK_VAL && !(s->min_h.pct && cbh < 0) && !(intr && s->min_h.pct)) { int mh = lenv(&s->min_h, cbh < 0 ? 0 : cbh, 0); if (h < mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }
+    if (s->max_h.kind == LK_VAL && !(s->max_h.pct && cbh < 0)) { int mh = wmax(0, lenv(&s->max_h, cbh < 0 ? 0 : cbh, 0) - qh); if (h > mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }      /* SOMA_1098_ENCAJE: tambien en %: img { max-height: 100% }, la de todos los catalogos */
+    if (s->min_h.kind == LK_VAL && !(s->min_h.pct && cbh < 0) && !(intr && s->min_h.pct)) { int mh = wmax(0, lenv(&s->min_h, cbh < 0 ? 0 : cbh, 0) - qh); if (h < mh) { if (aspect && s->width.kind != LK_VAL && h > 0) w = (int)((int64_t)w * mh / h); h = mh; } }
     *pw = wmax(0, w); *ph = wmax(0, h);
 }
 
@@ -1198,7 +1199,7 @@ struct went { const struct wstyle *st; struct wnode *node; int x0, first, visual
 struct wldeco { int rx, ry, sh; int x0, x1, depth; const struct wstyle *st; struct wnode *node; uint8_t first, last; };
 struct wil {
     struct wlay *L; struct wbox *b; struct wctx *cx;
-    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, lxq, sp_ya;   /* sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
+    int cw, left0, right0, ly, lleft, lright, lx, lstart_x, lhas, pend_sp, first_line, spfr, lxq, sp_ya, sp_hay;   /* sp_hay: SOMA_1124: se ve algun espacio en el renglon. sp_ya: SOMA_990: el espacio de antes de abrir un elemento con margen ya se puso: el que venga detras se junta con el */
     int asc, dsc, tbh, tbb, last_base, indent;
     struct wfrag *fr; int nfr, capfr, fs;
     int ending;                                  /* SOMA_248_DOC: cerrando el bloque (ultima linea: no se justifica) */
@@ -1257,7 +1258,7 @@ static void il_start_line(struct wil *S)
     if (r != BIG) S->lright = wmin(S->lright, r - S->cx->ox);
     if (S->lright < S->lleft) S->lright = S->lleft;
     if (S->first_line) S->lleft += S->indent;
-    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = 0; S->spfr = S->lxq = 0; S->asc = S->dsc = S->tbh = S->tbb = 0;
+    S->lx = S->lleft; S->lstart_x = S->lx; S->lhas = 0; S->pend_sp = S->sp_ya = S->sp_hay = 0; S->spfr = S->lxq = 0; S->asc = S->dsc = S->tbh = S->tbb = 0;
     S->fs = S->nfr; S->nla = 0; S->nld = 0;
     for (int i = 0; i < S->sp; i++) { S->stk[i].x0 = S->lx; }
 }
@@ -1288,8 +1289,8 @@ static void il_finish_line(struct wil *S, int forced, const struct wstyle *st_fo
     const struct wstyle *ss = st_forced ? st_forced : b->st; int sa, sd; txt_metrics(b->st, &sa, &sd);
     if (st_forced && st_forced->font_px) { int fa, fd; txt_metrics(st_forced, &fa, &fd); if (fa > sa) sa = fa; if (fd > sd) sd = fd; }
     (void)ss;
-    if (sa > S->asc) S->asc = sa;
-    if (sd > S->dsc) S->dsc = sd;
+    int solo = S->L->d->renglon && S->nla && !S->sp_hay && !(S->first_line && b->st->display == D_LIST_ITEM && b->st->list_style != LS_NONE); for (int i = S->fs; solo && i < S->nfr; i++) solo = !S->fr[i].len;
+    if (!solo) { if (sa > S->asc) S->asc = sa; if (sd > S->dsc) S->dsc = sd; }      /* SOMA_1124 */
     int lh = S->asc + S->dsc;
     if (S->tbh > lh) { S->dsc += S->tbh - lh; lh = S->tbh; }
     if (S->tbb > lh) { S->asc += S->tbb - lh; lh = S->tbb; }      /* SOMA_1098_ENCAJE: lo alineado abajo hace crecer el renglon hacia arriba */
@@ -1468,7 +1469,7 @@ static void il_atom(struct wil *S, const struct wii *it)
         if (il_avoid_floats(S)) continue;
         break;
     }
-    int sp = S->lhas ? S->pend_sp : 0;
+    int sp = S->lhas ? S->pend_sp : 0; if (sp) S->sp_hay = 1;
     x->x = S->lx + sp + x->ml; { int q = S->lxq + x->wq, a = S->lxq >= 32, z = q / 64 + (q % 64 >= 32); x->x += a; if (x->wq) x->w += z - a; S->lx += q / 64; S->lxq = q % 64; } S->lx += sp + outer; S->lhas = 1; S->pend_sp = S->sp_ya = 0; S->pegado = 2;
     int bl = x->baseline >= 0 ? x->baseline : x->h + x->mb;              /* SOMA_1039: sin linea base, el borde de abajo con su margen */
     int va; const struct wstyle *vs; eff_va(S, &va, &vs);
@@ -1549,7 +1550,8 @@ static int lay_inline(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
             const struct wstyle *s = it->st; int ml = lenv(&s->margin[3], cw, 0), pl = wmax(0, lenv(&s->padding[3], cw, 0)), bl = s->border_style[3] ? s->border_w[3] : 0;
             if (S->sp < 32) {
                 if ((ml + pl + bl) > 0 && S->lhas && S->pend_sp && !il_nowrap(S)) { int g = il_pega(S, i - 1, 0); if (g <= S->right0 - S->left0 && S->lx + S->pend_sp + g > S->lright - S->recorte) { il_flush_seg(S); il_finish_line(S, 0, s); } }   /* SOMA_998: con su relleno y lo pegado, a la otra linea */
-                if ((ml + pl + bl) > 0 && S->lhas) { if (S->pend_sp) S->sp_ya = 1; S->lx += S->pend_sp; S->pend_sp = 0; }
+                if (pl + bl > 0) S->sp_hay = 1;
+                if ((ml + pl + bl) > 0 && S->lhas) { if (S->pend_sp) S->sp_ya = S->sp_hay = 1; S->lx += S->pend_sp; S->pend_sp = 0; }
                 struct went *e = &S->stk[S->sp++]; e->st = s; e->node = it->node; e->x0 = S->lx + ml + (S->lhas ? S->pend_sp : 0); e->first = 1; e->visual = 1;   /* SOMA_967: todos dejan su caja: getBoundingClientRect la necesita */
                 const struct went *pa = S->sp > 1 ? e - 1 : 0; e->rx = pa ? pa->rx : 0; e->ry = pa ? pa->ry : 0;
                 if (s->position == P_RELATIVE) { e->rx += s->left.kind == LK_VAL ? lenv(&s->left, cw, 0) : s->right.kind == LK_VAL ? -lenv(&s->right, cw, 0) : 0; e->ry += s->top.kind == LK_VAL && !s->top.pct ? s->top.px : s->bottom.kind == LK_VAL && !s->bottom.pct ? -s->bottom.px : 0; }
@@ -2072,7 +2074,7 @@ static void lay_content_x(struct wlay *L, struct wbox *b, struct wctx *cx)
             b->pad0 = 0; return;
         }
         b->def_h = -1; lay_bfc(L, b);
-        int ch0 = sdh < 0 ? b->sch : b->cont_h, h0 = b->h, c0 = b->cont_h; b->def_h = sdh;
+        int ch0 = sdh < 0 ? b->sch : wmin(b->sch, b->cont_h), h0 = b->h, c0 = b->cont_h; b->def_h = sdh;
         if (ch0 < hay) { int off = (hay - ch0) / 2; b->pt = spt + off; b->pb = spb + (hay - ch0 - off); b->def_h = sdh < 0 ? -1 : ch0; }
         else if (sdh < 0) { b->pad0 = 0; return; }
         lay_bfc(L, b); if (sdh < 0) { b->h = h0; b->cont_h = c0; }

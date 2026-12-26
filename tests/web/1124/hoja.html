@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><title>1124</title><link id=l rel=stylesheet href="ho.css"><link id=m rel=stylesheet href="http://otro.sitio.example/ho2.css"><style>.z{color:red}</style>
+<p class="a b" id=p>uno</p><p class=c id=q>dos</p><p class=t id=t>x</p><script>var o=[],$=function(i){return document.getElementById(i)},T=function(f){try{return f()}catch(e){return e.name+' '+e.message}};
+addEventListener('load',function(){var s=$('l').sheet,r=s.cssRules;
+o.push([document.styleSheets.length,r.length,s.href.slice(-6),s===document.styleSheets[0],r===s.cssRules].join());
+o.push([].map.call(r,function(x){return x.constructor.name+' '+x.type+' '+(x.selectorText||'')}).join('|'));o.push(r[1].cssText);
+o.push(T(function(){return r[0].href+' '+r[0].styleSheet.cssRules[0].cssText+' '+(r[0].styleSheet.ownerRule===r[0])+' '+r[0].styleSheet.href.slice(-7)}));
+
+var c=getComputedStyle($('p'));o.push(s.insertRule('.b{margin-left:5px}',s.cssRules.length)+' '+c.marginLeft+' '+c.color+' '+c.backgroundImage.slice(-12)+' '+c.width+' '+getComputedStyle($('q')).height);
+r[1].style.color='blue';o.push(c.color);s.deleteRule(1);o.push(c.color+' '+c.backgroundImage+' '+c.marginLeft);s.disabled=true;o.push(c.marginLeft);s.disabled=false;o.push(c.marginLeft);
+var b=getComputedStyle($('t'));o.push([b.border,b.borderTop,b.borderLeft,b.borderColor].join('|'));
+$('t').style.cssText='border-width:1px 2px;border-style:solid;border-color:red';o.push([b.border,b.borderTop].join('|')+'.');$('t').style.cssText='border:0;outline:2px solid transparent;column-rule:1px solid transparent';o.push([b.border,b.outline,b.columnRule].join('|'));
+});</script>
+<script>addEventListener('load',function(){var t=$('t'),b=getComputedStyle(t),v=function(c){t.style.cssText=c;o.push([b.border,b.borderTop,b.borderRight,b.borderColor,b.borderStyle,b.borderWidth,b.columnRule,b.borderBlock,b.borderInlineStart].join('|'))};v('border:3px dotted red');v('border:3px dotted;border-left:0');v('border-color:red blue;border-style:solid dashed;border-width:1px 2px 3px');v('column-rule:2px dashed blue')})</script>

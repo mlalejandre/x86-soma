@@ -1,0 +1,9 @@
+<!-- espera 1700 --> <!doctype html><meta charset=utf-8><style>.c{display:flex;gap:10px;width:300px;overflow-x:scroll;scroll-snap-type:x mandatory}.c>*{flex:0 0 100px;scroll-snap-align:start;height:20px;background:#ccc}.v{height:100px;overflow:auto;scroll-snap-type:y proximity}.v>*{height:70px;scroll-snap-align:center}</style>
+<div class=c id=a><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class=c id=b style="scroll-behavior:smooth"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class=v id=v><p></p><p></p><p></p><p></p></div><div class=c id=d style="padding-left:40px;"><i style="scroll-margin-left:0"></i><i></i><i></i><i></i><i></i></div>
+<script>var o=[],$=function(i){return document.getElementById(i)},w=function(m){return new Promise(function(r){setTimeout(r,m)})};
+(async function(){var a=$('a'),b=$('b'),v=$('v'),d=$('d');a.scrollLeft=120;o.push('a '+a.scrollLeft);a.scrollLeft=170;o.push('a '+a.scrollLeft);a.scrollBy(30,0);o.push('by '+a.scrollLeft);
+b.scrollLeft=120;o.push('b '+b.scrollLeft);await w(700);o.push('b2 '+b.scrollLeft);v.scrollTop=30;o.push('v '+v.scrollTop);await w(100);o.push('v '+v.scrollTop);o.push('d '+d.scrollLeft);
+[].forEach.call(a.children,function(x){x.style.flexBasis='150px'});o.push('ancho '+a.scrollLeft);await w(100);o.push('ancho2 '+a.scrollLeft);
+a.insertBefore(a.lastElementChild,a.firstElementChild);o.push('mete '+a.scrollLeft);await w(100);o.push('mete2 '+a.scrollLeft);a.style.gap='0px';await w(100);o.push('gap '+a.scrollLeft);
+a.style.scrollSnapType='none';a.scrollLeft=77;await w(50);o.push('sin '+a.scrollLeft);a.style.scrollSnapType='';await w(100);o.push('con '+a.scrollLeft);a.scrollLeft=99999;o.push('fin '+a.scrollLeft);a.style.width='200px';await w(100);o.push('estrecha '+a.scrollLeft);
+document.fin=1})()</script>

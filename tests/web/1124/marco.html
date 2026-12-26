@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><script>var o=[];addEventListener('message',function(e){o.push(e.data);o.sort()});</script><script>
+var S="<script>parent.postMessage(NOM+' '+getComputedStyle(document.body).margin+' '+document.body.getAttribute('marginwidth')+' '+innerWidth+'x'+innerHeight+' '+document.documentElement.scrollHeight,'*')<\/script>";
+[['a','marginwidth=3 marginheight=0',''],['b','','<body marginwidth=9>'],['c','marginheight="0" marginwidth="0"',''],['d','marginheight="0" marginwidth="0"','<style>body{margin:4px}</style>']].forEach(function(x){document.write('<iframe '+x[1]+' srcdoc="'+(x[2]+'<p>uno'+S.replace('NOM','&quot;'+x[0]+'&quot;')).replace(/'/g,"&#39;")+'"></iframe>')});
+var f=document.createElement('iframe');f.setAttribute('marginwidth','0');f.setAttribute('marginheight','0');document.body.appendChild(f);f.src='marco2.htm';
+</script>

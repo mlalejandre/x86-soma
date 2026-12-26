@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>1124</title><script>var o=[];function n(){return [].map.call(document.scripts,function(s){return s.id}).join()}</script>
+<script id="a">document.head.innerHTML += '<style>p{color:red}</style><b id=nuevo></b><script>o.push("mal")<\/script>'; o.push('a');</script>
+<script id="b">o.push('b ' + /id="c"/.test(document.head.innerHTML) + ' ' + /id="b"/.test(document.head.innerHTML)); </script>
+<script id="c">o.push('c ' + document.documentElement.outerHTML.slice(-16)); </script></head><body><p id="p">uno</p>
+<div id="q"><script id="d">o.push('d ' + document.body.innerHTML.replace(/\n/g, '|')); document.body.innerHTML = '<i>dos</i>';</script><u id="perdido">x</u></div>
+<p id="tras">tres</p><script id="e">o.push('e ' + [!!document.getElementById('perdido'), !!document.getElementById('p'), !!document.getElementById('tras')]); document.getElementById('tras').innerHTML += '<b>4</b>'; document.body.innerHTML = '';</script><em>cinco</em>
+<script id="f">o.push('f ' + document.body.innerHTML.slice(0, 13) + ' ' + getComputedStyle(document.body).display); setTimeout(function () { o.push('fin ' + document.body.innerHTML.length + ' ' + document.head.children.length); }, 30);</script></body></html>

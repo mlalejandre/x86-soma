@@ -53,7 +53,7 @@ static void gs_letra(const void *dom, int *fs, int *fl, int *ls, int *pre)
     *fs = s->font_px << 16; *fl = fontfl(s); *ls = s->letter_sp << 6; const char *x = wd_attr((const struct wnode *)dom, "xml:space"); *pre = s->white_space == WS_PRE || s->white_space == WS_PRE_WRAP || (x && wu_streq(x, "preserve"));
 }
 static const char *num_txt(char *t, int64_t milesimas) { struct wb b = {0}; if (milesimas < 0) { wb_addc(&b, '-'); milesimas = -milesimas; } wb_addint(&b, (int)(milesimas / 1000)); int f = (int)(milesimas % 1000); if (f) { wb_addc(&b, '.'); wb_addc(&b, (char)('0' + f / 100)); wb_addc(&b, (char)('0' + f / 10 % 10)); wb_addc(&b, (char)('0' + f % 10)); } wu_copy(t, b.p ? b.p : "0", 32); wb_free(&b); return t; }
-static const char *hex_txt(char *t, uint32_t c) { static const char hx[] = "0123456789abcdef"; t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = hx[c >> (20 - 4 * i) & 15]; t[7] = 0; return t; }
+static const char *hex_txt(char *t, uint32_t c) { static const char hx[] = "0123456789abcdef"; t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = hx[c >> (20 - 4 * i) & 15]; t[7] = 0; if (c >> 24 < 255) { t[7] = hx[c >> 28]; t[8] = hx[c >> 24 & 15]; t[9] = 0; } return t; }
 static int gs_prop0(const void *dom, const char *nom, const char **v, int *vl, int *es_color);
 /* los colores que el dibujante no entiende (hsl, oklch, color-mix, nombres raros...) se le dan ya en rgba */
 static int gs_prop(const void *dom, const char *nom, const char **v, int *vl)
@@ -87,7 +87,7 @@ static int gs_prop0(const void *dom, const char *nom, const char **v, int *vl, i
             *vl = (int)wu_strlen(*v); return 1;
         }
         if (raiz) {                                                        /* lo que hereda de fuera del dibujo */
-            if (c) { *v = c == 1 ? "none" : c == 2 ? "currentColor" : hex_txt(t, c & 0xFFFFFF); *vl = (int)wu_strlen(*v); return 1; }
+            if (c) { *v = c == 1 ? "none" : c == 2 ? "currentColor" : hex_txt(t, c); *vl = (int)wu_strlen(*v); return 1; }
             if (k == SVP_STROKE_WIDTH && s->svg_sw) { *v = num_txt(t, s->svg_sw * 10); *vl = (int)wu_strlen(*v); return 1; }
         }
         const char *a = wd_attr(n, N[k]); if (a && wu_find(a, "var(")) { static char q[4][256]; char *z = q[bi & 3]; if (wc_subst_vars(s->vars, a, z, 256)) { *v = z; *vl = (int)wu_strlen(z); return 1; } }
@@ -96,7 +96,7 @@ static int gs_prop0(const void *dom, const char *nom, const char **v, int *vl, i
     switch (k - SVP_N) {
     case 0: if (s->display != D_NONE) return 0; *v = "none"; break;
     case 1: *v = s->visibility ? "hidden" : "visible"; break;
-    case 2: *v = hex_txt(t, s->color & 0xFFFFFF); break;
+    case 2: *v = hex_txt(t, s->color); break;
     case 3: if (s->opacity >= 255) return 0; *v = num_txt(t, s->opacity * 1000 / 255); break;
     default: { const struct wlen *l = k - SVP_N == 4 ? &s->width : &s->height; if (!(k - SVP_N == 4 ? s->w_hay : s->h_hay) || l->kind != LK_VAL || l->ex) return -1; if (l->pct) { (void)num_txt(t, (int64_t)l->pct * 10); uint32_t q = wu_strlen(t); t[q] = '%'; t[q + 1] = 0; } else (void)num_txt(t, (int64_t)l->px * 1000); *v = t; break; }
     }

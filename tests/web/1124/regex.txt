@@ -1,0 +1,9 @@
+4 true,true,false
+400 true,true,false
+4000 true,true,false
+8000 true,true,false
+16000 true,true,false
+40000 true,true,false
+68000 true,true,false
+400000 true,true,false
+true,true,true,true,0,b,2

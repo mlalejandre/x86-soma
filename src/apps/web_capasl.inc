@@ -77,3 +77,4 @@ static int mq_vale(struct wcss *c, int i, const struct wnode *cont) { for (; i; 
 /* tras maquetar: apunta el tamano de cada contenedor; 1 = alguno ha cambiado (hay que volver a calcular) */
 int wc_contenedor(struct wnode *n, int w, int h) { int r = !n->cq_ok || n->cqw != w || n->cqh != h; n->cq_ok = 1; n->cqw = w; n->cqh = h; return r; }
 int wc_usa_contenedores(const struct wcss *c) { return c->usa_cq; }
+int wc_usa_enganche(const struct wcss *c) { return c->usa_eng; }           /* SOMA_1124 */

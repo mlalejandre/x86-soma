@@ -447,9 +447,11 @@ static const struct wnode *de_plantilla(const struct wnode *n)
 {
     const struct wnode *f = wd_plantilla && n->type == WN_ELEM && n->tag == WT_TEMPLATE && !n->first && !(n->flags & WNF_XML) ? wd_plantilla(n) : 0; return f && f != n && f->first ? f : 0;
 }
-void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
+void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only) { wd_html_hasta(n, o, inner_only, 0); }
+void wd_html_hasta(const struct wnode *n, struct wb *o, int inner_only, const struct wnode *hasta)
 {
     if (!n) return;
+    int fin = 0;
     if (inner_only) { const struct wnode *f = de_plantilla(n); if (f) n = f; }
     struct wnode *root = (struct wnode *)n;
     struct wnode *c = inner_only ? root->first : root;
@@ -469,8 +471,9 @@ void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
             if (c->type == WN_ELEM && !(c->flags & WNF_VOID) && !solo) { wb_add(o, "</"); wb_add(o, wd_nombre(c)); wb_addc(o, '>'); }
             solo = 0;
             if (c == root) { c = 0; break; }
-            if (inner_only && c->parent == root && !c->next) { c = 0; break; }
-            if (c->next) { c = c->next; break; }
+            if (c == hasta) fin = 1;
+            if (inner_only && c->parent == root && (!c->next || fin)) { c = 0; break; }
+            if (c->next && !fin) { c = c->next; break; }
             c = c->parent;
             if (!c) break;
             if (c == root) { if (!inner_only && c->type == WN_ELEM && !(c->flags & WNF_VOID)) { wb_add(o, "</"); wb_add(o, wd_nombre(c)); wb_addc(o, '>'); } c = 0; break; }
@@ -478,6 +481,14 @@ void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
     }
 }
 
+/* SOMA_1124: SOMA lee la pagina entera antes de ejecutar sus guiones; un navegador va por donde va. document.head.innerHTML += '...' desde un guion
+ * volvia a escribir tambien los guiones de detras, y un guion puesto con innerHTML no se ejecuta: aena.es se quedaba sin su aviso de cookies y sin media pagina */
+struct wnode *wd_por_llegar(const struct wdoc *d, const struct wnode *e)
+{
+    const struct wnode *a = d->analiza; if (!a || !(a->flags & WNF_INDOC) || a == e) return 0;
+    while (a && a->parent != e) a = a->parent;
+    return a ? a->next : 0;
+}
 struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep)
 {
     struct wnode *c = 0;
@@ -687,7 +698,8 @@ static int doctype_de(const char *p, const char *e)
     if (e - p < 4 || !wu_strnieq(p, "html", 4) || (e - p > 4 && !wu_isspace(p[4]))) return 2;
     char t[200]; uint32_t k = 0; int com = 0; for (const char *q = p; q < e && k + 1 < sizeof t; q++) { com += *q == '"' || *q == '\''; t[k++] = (char)wu_lower(*q); } t[k] = 0;
     for (int i = 0; VIEJOS[i]; i++) if (wu_find(t, VIEJOS[i])) return 2;
-    for (int i = 0; SIN[i]; i++) if (com < 4 && wu_find(t, SIN[i])) return 2;
+    for (int i = 0; SIN[i]; i++) if (wu_find(t, SIN[i])) return com < 4 ? 2 : 3;
+    if (wu_find(t, "-//w3c//dtd xhtml 1.0 transitional//") || wu_find(t, "-//w3c//dtd xhtml 1.0 frameset//")) return 3;      /* SOMA_1124: "casi normal" */
     return 1;
 }
 static void parse_core(struct ps *s, const char *html, uint32_t len)

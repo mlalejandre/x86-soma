@@ -76,6 +76,7 @@ static void marco_monta(struct wpage *c)
 static uint32_t marco_huella(const char *src, const char *sd) { return sd ? wu_hash(sd, wu_strlen(sd)) ^ 0x5dc0u : wu_hash(src, wu_strlen(src)); }
 static void marco_ve_a(struct wpage *p, struct wpage *c, const char *src, const char *sd)
 {
+    for (int i = 0; i < 2; i++) { const char *m = c->marco_n ? wd_attr(c->marco_n, i ? "marginheight" : "marginwidth") : 0; wu_copy(c->marco_marg[i], m ? m : "", sizeof c->marco_marg[i]); }
     c->marco_h = marco_huella(sd ? "" : src, sd); c->marco_load = 0; pag_origen(p, c->abre_origen, sizeof c->abre_origen); wu_copy(c->marco_base, p->doc->base, sizeof c->marco_base); c->marco_local = (uint8_t)wp_doc_is_local(p);
     if (sd) {
         struct wn_resp r; memset(&r, 0, sizeof r); r.body = sdup(sd); if (!r.body) return;

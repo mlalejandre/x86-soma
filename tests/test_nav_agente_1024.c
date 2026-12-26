@@ -57,8 +57,17 @@ static void prueba_respuesta(void)
     V.npest = NA_PEST_MAX; CK(na_lee_accion("ACCION: NUEVA https://b.es/x", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "demasiadas pestanas");
     CK(na_lee_accion("ACCION: IR javascript:alert(1)", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "solo http"); CK(na_lee_accion("ACCION: IR file:///etc/x", &a, e, sizeof e) && !na_valida(&a, &V, e, sizeof e), "ni archivos del equipo"); CK(na_lee_accion("ACCION: IR https://a.es/b", &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e), "una direccion buena");
 }
+/* SOMA_1124: el "Aceptar" de una lista para ordenar o filtrar no pregunta; el de unas condiciones, unos envios o unos precios, si */
+static int lista(const char *a, const char *b, const char *bot) { char f[900]; snprintf(f, sizeof f, "r\t0\t10\t10\t50\t20\t%s\t\t\t\nr\t0\t10\t40\t50\t20\t%s\t\t\t\nb\t0\t10\t70\t50\t20\t%s\t\t\t\n", a, b, bot); vista(f); struct na_accion x = { NA_CLIC, 3, 0, -1, "", "" }; return na_riesgo(&x, &V, "https://a.es/", "", M, sizeof M); }
+static void prueba_lista(void)
+{
+    CK(lista("Precios de menor a mayor", "Distancia al centro", "Aceptar") == NA_R_NORMAL && lista("Azul", "Rojo", "Accept") == NA_R_NORMAL, "aceptar un orden");
+    CK(lista("Acepto las condiciones", "Quiero la newsletter", "Aceptar") == NA_R_CRITICO && lista("Env\303\255o est\303\241ndar", "Env\303\255o urgente", "Aceptar") == NA_R_CRITICO && lista("Basico 3 \342\202\254", "Completo 9 \342\202\254", "Aceptar") == NA_R_CRITICO && lista("PayPal", "Tarjeta", "Aceptar") == NA_R_CRITICO, "aceptar otra cosa");
+    CK(lista("Azul", "Rojo", "Aceptar y pagar") == NA_R_CRITICO && lista("Azul", "Rojo", "Confirmar") == NA_R_CRITICO, "ni otro boton");
+}
 static void prueba_riesgo(void)
 {
+    prueba_lista();
     int f1 = 1 << 12;
     CK(uno('a', 0, "Deportes", "/deportes") == NA_R_NORMAL && uno('b', 0, "Ver m\303\241s", "") == NA_R_NORMAL, "lo corriente");
     static const char *const CRIT[] = { "Comprar", "Pagar ahora", "Finalizar compra", "Eliminar cuenta", "Enviar", "Publicar", "Confirmar", "Aceptar", "ACEPTAR Y PAGAR", "Crear cuenta", "Cerrar sesi\303\263n", "Darme de baja", "Buy now", "Place order", "Delete", "Subscribe", 0 };

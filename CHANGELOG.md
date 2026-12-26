@@ -7,6 +7,19 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1124_PUBLICAS -->
+### Webs de la administración y encargos de todos los días (1124)
+
+Tanda de webs públicas (seg-social, SEPE, DGT, Renfe, AENA, Correos, BOE, ministerios, INE) y encargos de todos los días al navegador autónomo (traducir en DeepL, bajar el sumario del BOE, el hotel más barato). Lo que salía mal y ya no:
+
+- **correos.es**: «Error de configuración del widget» en vez del asistente. Una expresión regular sobre un texto largo (una foto en base64 dentro de los datos) agotaba la pila y contestaba «no coincide». Ahora hay camino corto para lo que se repite con largo fijo, y un segundo emparejador, con la pila en memoria, que entra cuando el normal no puede.
+- **aena.es**: sin aviso de cookies y sin iconos. Un guion que hace `head.innerHTML += …` mientras se carga la página ya no borra los guiones que vienen detrás; y una letra de iconos con un dibujo de 34.742 puntos ya no se rechaza entera.
+- **mapa.gob.es, miteco.gob.es**: fotos cortadas, marcos negros y botones en dos filas. Un selector que no se entiende (los de Internet Explorer) estropea su regla entera, como en los navegadores; una sombra mal escrita no vale; y caben más de ocho clases seguidas en un selector.
+- **ine.es**: el carrusel se quedaba a medio camino. Las cajas con `scroll-snap` siguen paradas en su sitio cuando la página cambia, y `scrollLeft = x` va suave si la página lo dice.
+- Reglas de las hojas de estilo de fuera (`hoja.cssRules`, `insertRule`, `@import`): salían vacías y no se podían cambiar.
+- Iconos y dibujos con color transparente (los corazones de trivago.es salían negros), `getComputedStyle` de bordes y de tamaños en %, botones con alto mínimo, `<input>` y fotos con `border-box`, fotos en tablas de webs antiguas sin el hueco de debajo, márgenes de los marcos.
+- El navegador autónomo ya puede pulsar el «Aceptar» de una lista de ordenar o filtrar sin pedir permiso, y si una conexión se corta antes de contestar, se intenta otra vez (también al guardar un archivo).
+
 <!-- SOMA_1123_MEMORIA -->
 ### Una web grande ya no deja de contestar por quedarse sin memoria (1123)
 

@@ -139,8 +139,8 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_TSOM) o->tsom = mz_som(c, A->tsom, B->tsom, k);
     SI(AG_ORIGIN) { mz_len(&o->to_x, &A->to_x, &B->to_x, k, 0); mz_len(&o->to_y, &A->to_y, &B->to_y, k, 0); }
     SI(AG_VISIBLE) o->visibility = A->visibility == B->visibility ? A->visibility : k <= 0 ? A->visibility : k >= Q1 ? B->visibility : 0;   /* se ve mientras dura */
-    SI(AG_FILL) o->svg_fill = (A->svg_fill >> 24) && (B->svg_fill >> 24) ? mz_color(A->svg_fill, B->svg_fill, k) | 0xFF000000u : (med ? A : B)->svg_fill;
-    SI(AG_STROKE) o->svg_stroke = (A->svg_stroke >> 24) && (B->svg_stroke >> 24) ? mz_color(A->svg_stroke, B->svg_stroke, k) | 0xFF000000u : (med ? A : B)->svg_stroke;
+    SI(AG_FILL) o->svg_fill = (A->svg_fill >> 24) && (B->svg_fill >> 24) ? mz_color(A->svg_fill, B->svg_fill, k) : (med ? A : B)->svg_fill;
+    SI(AG_STROKE) o->svg_stroke = (A->svg_stroke >> 24) && (B->svg_stroke >> 24) ? mz_color(A->svg_stroke, B->svg_stroke, k) : (med ? A : B)->svg_stroke;
     SI(AG_SW) MZI(svg_sw, 0, 32000);
     SI(AG_WIDTH) mz_len(&o->width, &A->width, &B->width, k, 1);
     SI(AG_HEIGHT) mz_len(&o->height, &A->height, &B->height, k, 1);

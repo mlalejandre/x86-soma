@@ -25,6 +25,7 @@ static int64_t mq_valor(const char *a, const char *b, char *cl)
     const char *q = t; int32_t v = 0; if (!parse_num(&q, &v)) { *cl = 'k'; return 0; }
     while (wu_isspace(*q)) q++;
     if (!*q) { *cl = 'n'; return v; }
+    for (const char *z = q; *z; z++) if (*z == '\\') { *cl = 'k'; return 0; }          /* SOMA_1124: "min-width: 0\\0" es solo para Internet Explorer */
     if (*q == '/') { q++; while (wu_isspace(*q)) q++; int32_t w = 0; if (!parse_num(&q, &w) || w <= 0) { *cl = 'k'; return 0; } *cl = 'n'; return (int64_t)v * 1000 / w; }
     if (wu_strieq(q, "dppx") || wu_strieq(q, "x")) { *cl = 'r'; return v; }
     if (wu_strieq(q, "dpi")) { *cl = 'r'; return v / 96; }

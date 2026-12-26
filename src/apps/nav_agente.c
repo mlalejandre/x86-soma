@@ -505,6 +505,24 @@ static int na_destino_critico(const char *u)
 }
 /* pulsar e: con el boton, con lo que dice el motor de su formulario y con lo que hay alrededor */
 static int s_na_guarda;                                               /* SOMA_1121_GUARDA: el encargo pide guardar algo (lo pone na_riesgo) */
+/* SOMA_1124: un "Aceptar" que va justo detras de una lista de opciones para ordenar o filtrar (dos o mas, y ninguna que hable de dinero, de envios ni de condiciones) solo cierra esa
+ * lista. Pedia permiso, y un encargo de noche se quedaba esperando con la lista abierta (trivago.es, "Precios de menor a mayor") */
+static int na_de_lista(const struct na_elem *e, const struct na_vista *v)
+{
+    static const char *const SOLO[] = { "aceptar", "aplicar", "accept", "apply", "ok", "listo", "hecho", "done", 0 };
+    static const char *const NO[] = { "condicion*", "termin*", "politica*", "privacidad", "privacy", "terms", "legal*", "contrat*", "consent*", "acept*", "accept*", "acuerdo", "agree*", "autori*", "permit*", "comunicacion*", "newsletter", "publici*",
+        "pago", "pagar", "tarjeta", "paypal", "bizum", "transferencia", "contra reembolso", "card", "pay*", "envio", "entrega", "recogida", "shipping", "delivery", "seguro", "suscri*", "mensual", "anual", "borrar", "eliminar", "delete", 0 };
+    char t[128]; na_pliega(e->nombre, t, sizeof t); int si = 0, n = 0; for (int i = 0; SOLO[i] && !si; i++) si = na_igual(t, SOLO[i]);
+    if (!si || e < v->e || e >= v->e + v->n) return 0;
+    for (int i = (int)(e - v->e) - 1; i >= 0; i--) {
+        const struct na_elem *q = &v->e[i]; if (q->tipo == 'b' && (na_igual(q->nombre, "Restablecer") || na_igual(q->nombre, "Reiniciar") || na_igual(q->nombre, "Cancelar"))) continue;
+        if (q->tipo != 'r' && q->tipo != 'k') break;
+        na_pliega(q->nombre, t, sizeof t); if (na_alguna(t, NO) || (q->fl & (NA_F_CLAVE | NA_F_PAGO | NA_F_DATOS))) return 0;
+        for (const char *c = q->nombre; *c; c++) if (*c == '$' || (c[0] == '\342' && c[1] == '\202' && c[2] == '\254')) return 0;      /* un precio */
+        n++;
+    }
+    return n >= 2;
+}
 static int na_riesgo_clic(const struct na_elem *e, const struct na_vista *v, char *motivo, uint32_t cap)
 {
     static const char *const CON_GALLETAS[] = { "acept*", "de acuerdo", "permitir", "autorizar", "confirm*", "accept*", "agree", "i agree", "allow", "authorize", 0 };
@@ -530,7 +548,7 @@ static int na_riesgo_clic(const struct na_elem *e, const struct na_vista *v, cha
             if (e->fl & NA_F_GALLETAS) for (int k = 0; CON_GALLETAS[k] && !deja; k++) { uint32_t q = 0; while (CON_GALLETAS[k][q] && CON_GALLETAS[k][q] == NA_CRITICAS[i][q]) q++; deja = !CON_GALLETAS[k][q] && !NA_CRITICAS[i][q]; }
             crit = !deja;
         }
-    if (!crit) return NA_R_NORMAL;
+    if (!crit || (e->tipo == 'b' && !(fl & secreto) && na_de_lista(e, v))) return NA_R_NORMAL;
     { uint32_t p = 0; na_pon(motivo, cap, &p, "puede no tener vuelta atr\303\241s (\302\253"); na_pon(motivo, cap, &p, e->nombre[0] ? e->nombre : e->destino); na_pon(motivo, cap, &p, "\302\273)"); }
     return NA_R_CRITICO;
 }

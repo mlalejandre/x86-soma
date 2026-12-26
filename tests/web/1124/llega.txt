@@ -1,0 +1,7 @@
+a
+b true true
+c t></head></html>
+d <p id="p">uno</p>|<div id="q"><script id="d">o.push('d ' + document.body.innerHTML.replace(/\n/g, '|')); document.body.innerHTML = '<i>dos</i>';</script></div>
+e false,false,true
+f <em>cinco</em block
+fin 260 9

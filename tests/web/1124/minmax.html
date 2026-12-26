@@ -1,0 +1,3 @@
+<!doctype html><meta charset=utf-8><style>.a.b.c.d.e.f.g.h.i.j.k.l{color:rgb(1,2,3)}[a][b][c][d][e][f][g]{margin-left:7px}</style><div style="width:400px"><p id=p class="a b c d e f g h i j k l">x</p><p id=q a b c d e f>y</p></div><iframe id=f marginwidth=3 marginheight=0 srcdoc="<p>uno"></iframe><iframe id=g srcdoc="<body marginwidth=9><p>uno"></iframe>
+<script>var o=[],$=function(i){return document.getElementById(i)};addEventListener('load',function(){var p=$('p'),c=getComputedStyle(p);o.push(c.color,getComputedStyle($('q')).marginLeft);
+['50%','33.33%','calc(50% - 10px)','20px','none','calc(10% + 5px)'].forEach(function(v){p.style.maxWidth=p.style.minWidth=p.style.maxHeight=v;o.push([v,c.maxWidth,c.minWidth,c.maxHeight].join(' '))});})</script>

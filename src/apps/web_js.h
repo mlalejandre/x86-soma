@@ -48,6 +48,7 @@ struct wjs_host {
     /* SOMA_962_VISTA: caja: medidas de un elemento (web_layout.h); 0 = no se pinta. cuadro: que: 1 quiero un cuadro (requestAnimationFrame),
      * 2 avisame si cambia la maquetacion, 3 ya no hace falta. medios: 1 si se cumple la consulta de medios */
     int  (*caja)(void *ud, struct wnode *n, struct wlcaja *c);
+    int  (*engancha)(void *ud, struct wnode *n, int eje, int v, int dir);      /* SOMA_1124: donde se para una caja con scroll-snap que va a v; dir 9: va de camino, y ahora esta en v */
     void (*cuadro)(void *ud, int que);
     int  (*medios)(void *ud, const char *q);
     struct wnode *(*bajo)(void *ud, int x, int y);                 /* SOMA_963: el elemento que hay en ese punto de la ventana */

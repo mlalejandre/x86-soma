@@ -1,0 +1,4 @@
+@import "ho2.css";
+.a{color:rgb(1,2,3);background:url(x.png)}
+@media (min-width:1px){.b{width:33px}}
+.t{border:1px solid transparent}

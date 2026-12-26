@@ -1,0 +1,17 @@
+a 110
+a 220
+by 330
+b 0
+b2 110
+v 1
+v 1
+d 40
+ancho 480
+ancho2 480
+mete 640
+mete2 640
+gap 600
+sin 77
+con 150
+fin 750
+estrecha 750

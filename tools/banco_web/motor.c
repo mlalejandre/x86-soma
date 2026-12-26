@@ -282,7 +282,7 @@ int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
                        int rc = __real_wn_fetch(&q2, r); if (!rc) gr_guarda(gr, q, r, q->vivo ? &g : 0); free(g.cab); free(g.url); free(g.d); return rc; } }
     const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; static uint64_t s_t00; uint64_t t0 = mono(); if (!s_t00) s_t00 = t0;
     if (d && b && b[1] && q->vivo && snprintf(f, sizeof f, "%s/%.*s", d, (int)strcspn(b + 1, "?#"), b + 1) < (int)sizeof f && (a = fopen(f, "rb"))) {      /* a trozos (fetch, modulos): la cabecera y el archivo */
-        static char m[1 << 24]; uint32_t n = (uint32_t)fread(m, 1, sizeof m, a); fclose(a); memset(r, 0, sizeof *r); r->status = 200; const char *h = "content-type: text/javascript\r\naccess-control-allow-origin: *\r\n";
+        static char m[1 << 25]; uint32_t n = (uint32_t)fread(m, 1, sizeof m, a); fclose(a); memset(r, 0, sizeof *r); r->status = 200; const char *h = "content-type: text/javascript\r\naccess-control-allow-origin: *\r\n";
         q->vivo->cab(q->vivo->ud, 200, h, (uint32_t)strlen(h), q->url); q->vivo->datos(q->vivo->ud, m, n); return 0; }
     int rc = __real_wn_fetch(q, r);
     if (getenv("BANCO_RED")) fprintf(stderr, "RED %6d +%5d ms %3d %7u %s %s %s\n", (int)(t0 - s_t00), (int)(mono() - t0), rc ? rc : r->status, r->len, q->method ? q->method : "GET", q->url, rc ? r->err : "");   /* BANCO_RED=1: cada peticion */

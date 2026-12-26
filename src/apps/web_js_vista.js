@@ -37,21 +37,25 @@
   // el primer antepasado que se desplaza por si mismo; null = la pagina
   var rueda = function (e) { for (e = e.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) { var o = g.getComputedStyle(e).overflowY; if (o == 'auto' || o == 'scroll' || o == 'hidden') return e; } return null; };
   var suave = new Map();                                                   // elemento (o window) -> { de, a, t0 }
-  function lleva(q, y, modo, x) {
-    var de = q === g ? g.scrollY : q.scrollTop, pon = function (v) { if (q === g) g.__scrollTo(x === undefined ? g.scrollX : x, v); else q.scrollTop = v; };
+  // SOMA_1124: con scroll-snap se va derecho al punto de enganche; en una caja, scrollTop = v tambien es suave si lo dice scroll-behavior
+  var rued = g.__rueda; delete g.__rueda;
+  function lleva(q, y, modo, x, dir) {
+    var de = q === g ? g.scrollY : q.scrollTop, pon = function (v, anda) { if (q === g) g.__scrollTo(x === undefined ? g.scrollX : x, v); else rued(q, 0, v, anda ? 1 : 0); };
+    if (q !== g) y = rued(q, 0, Math.max(0, Math.min(y, q.scrollHeight - q.clientHeight)), 2, dir || 0);
     if (modo == 'smooth' || (modo != 'instant' && g.getComputedStyle(q === g ? doc.documentElement : q).scrollBehavior == 'smooth')) {
       var m = q === g ? doc.documentElement.scrollHeight - g.innerHeight : q.scrollHeight - q.clientHeight; y = Math.max(0, Math.min(y, m)); suave.set(q, { de: de, a: y, t0: ahora(), pon: pon, d: Math.min(600, 180 + Math.abs(y - de) / 4) }); pide(1);
     } else { suave.delete(q); pon(Math.max(0, y)); }
   }
-  var ejeX = new WeakMap(); function llevaX(q, x, modo) {                   // SOMA_988: a lo ancho, dentro de una caja
-    var k = ejeX.get(q), pon = function (v) { q.scrollLeft = v; }; if (!k) ejeX.set(q, k = {}); x = Math.max(0, Math.min(x, q.scrollWidth - q.clientWidth));
+  var ejeX = new WeakMap(); function llevaX(q, x, modo, dir) {                   // SOMA_988: a lo ancho, dentro de una caja
+    var k = ejeX.get(q), pon = function (v, anda) { rued(q, 1, v, anda ? 1 : 0); }; if (!k) ejeX.set(q, k = {}); x = rued(q, 1, Math.max(0, Math.min(x, q.scrollWidth - q.clientWidth)), 2, dir || 0);
     if (modo == 'smooth' || (modo != 'instant' && g.getComputedStyle(q).scrollBehavior == 'smooth')) { suave.set(k, { de: q.scrollLeft, a: x, t0: ahora(), pon: pon, d: Math.min(600, 180 + Math.abs(x - q.scrollLeft) / 4) }); pide(1); } else { suave.delete(k); pon(x); }
   }
   function opc(a, b, q, rel) {
     var x, y, m; if (a && typeof a == 'object') { x = a.left; y = a.top; m = a.behavior; } else { x = a; y = b; }
     var y0 = q === g ? g.scrollY : q.scrollTop, x0 = q === g ? g.scrollX : q.scrollLeft; y = y === undefined ? y0 : (rel ? y0 : 0) + (+y || 0); x = x === undefined ? x0 : (rel ? x0 : 0) + (+x || 0);
-    if (q !== g && x != x0) llevaX(q, x, m); lleva(q, y, m, q === g ? x : undefined);
+    if (q !== g && x != x0) llevaX(q, x, m, rel ? x - x0 : 0); lleva(q, y, m, q === g ? x : undefined, rel ? y - y0 : 0);
   }
+  hide(g, '__desliza', function (q, eje, v) { v = +v || 0; if (eje) llevaX(q, v); else lleva(q, v); });
   g.scrollTo = g.scroll = function scrollTo(a, b) { opc(a, b, g, false); }; g.scrollBy = function scrollBy(a, b) { opc(a, b, g, true); };
   var EP = g.Element.prototype, raiz = function (e) { return e === doc.documentElement || e === doc.body ? g : e; };
   hide(EP, 'scrollTo', { scrollTo(a, b) { opc(a, b, raiz(this), false); } }.scrollTo); hide(EP, 'scroll', EP.scrollTo); hide(EP, 'scrollBy', { scrollBy(a, b) { opc(a, b, raiz(this), true); } }.scrollBy);
@@ -152,7 +156,7 @@
   g.__cuadroEv = function (que) {
     var t = ahora();
     if (que & 2) { manda(g, 'resize'); manda(vv, 'resize'); repasaMedios(); }
-    if (suave.size) suave.forEach(function (s, q) { var k = Math.min(1, (t - s.t0) / s.d), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; s.pon(Math.round(s.de + (s.a - s.de) * e)); if (k >= 1) suave.delete(q); else pide(1); });
+    if (suave.size) suave.forEach(function (s, q) { var k = Math.min(1, (t - s.t0) / s.d), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; s.pon(Math.round(s.de + (s.a - s.de) * e), k < 1); if (k >= 1) suave.delete(q); else pide(1); });
     if (que & 1) { manda(doc, 'scroll', true); avisaFin(doc); }
     if (que & 8) rodo().forEach(function (e) { manda(e, 'scroll'); avisaFin(e); });
     if (cola.size) { curso = cola; cola = new Map(); curso.forEach(function (f) { try { f(t); } catch (e) { falla(e); } }); curso = null; }
