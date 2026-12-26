@@ -161,7 +161,7 @@
     set search(v) { v = String(v).replace(/[\t\n\r]/g, ''); if (v[0] == '?') v = v.slice(1); this._r.q = v === '' ? null : cod(v, esp(this._r.p) ? E_QE : E_Q); toca(this); }
     get searchParams() { if (!this._s) { var p = new URLSearchParams(); p._l = trocea(this._r.q); p._u = this; this._s = p; } return this._s; }
     get hash() { return this._r.f ? '#' + this._r.f : ''; }
-    set hash(v) { v = String(v).replace(/[\t\n\r]/g, ''); if (v[0] == '#') v = v.slice(1); this._r.f = v === '' ? null : cod(v, E_FRAG); this._t = null; }
+    set hash(v) { v = String(v).replace(/[\t\n\r]/g, ''); this._r.f = v === '' ? null : cod(v[0] == '#' ? v.slice(1) : v, E_FRAG); this._t = null; }
     toString() { return this.href; }
     toJSON() { return this.href; }
     static canParse(u) { if (!arguments.length) throw new TypeError("Failed to execute 'canParse' on 'URL': 1 argument required, but only 0 present."); var b = arguments[1]; try { return !!lee(String(u), b === undefined ? null : lee(String(b), null) || { p: 'x:', c: '' }) && (b === undefined || !!lee(String(b), null)); } catch (e) { return false; } }
@@ -171,7 +171,7 @@
   function toca(u) { u._t = null; if (u._s) u._s._l = trocea(u._r.q); }
   function pon_h(u, v, con) {
     var r = u._r, e = esp(r.p); if (typeof r.c == 'string' || r.h === null && !e) return; v = parte(v.replace(/[\t\n\r]/g, '').replace(/#[^]*$/, ''), e)[0]; var m = /^(\[[^\]]*\]|[^:]*)(?::(\d*))?/.exec(v); if (!m || (m[1] === '' && e && r.p != 'file:')) return;
-    var h = m[1] === '' ? '' : servidor(m[1], e); if (h === null) return; r.h = h; if (con && m[2]) puerto(r, m[2]); u._t = null;
+    if (!con && v[m[1].length] == ':') return; var h = m[1] === '' ? '' : servidor(m[1], e); if (h === null) return; r.h = h; if (con && m[2]) puerto(r, m[2]); u._t = null;
   }
   ['href', 'origin', 'protocol', 'username', 'password', 'host', 'hostname', 'port', 'pathname', 'search', 'searchParams', 'hash', 'toString', 'toJSON'].forEach(function (k) { var d = Object.getOwnPropertyDescriptor(URL.prototype, k); d.enumerable = true; Object.defineProperty(URL.prototype, k, d); });
   ['canParse', 'parse'].forEach(function (k) { Object.defineProperty(URL, k, { enumerable: true }); });

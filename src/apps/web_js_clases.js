@@ -152,6 +152,16 @@
   pone('HTMLInputElement', 'defaultValue', function (v) { this.setAttribute('value', v); }); pone('HTMLInputElement', 'defaultChecked', function (v) { if (v) this.setAttribute('checked', ''); else this.removeAttribute('checked'); });
   pone('HTMLTextAreaElement', 'defaultValue', function (v) { this.textContent = v; }); pone('Element', 'classList', function (v) { this.className = v; });
   pone('HTMLSelectElement', 'length', function (v) { v = v >>> 0; while (this.options.length > v) this.remove(this.options.length - 1); while (this.options.length < v && v < 100000) this.appendChild(g.document.createElement('option')); });
+  // SOMA_1127: a.search = 'x=1' cambia ese trozo de la direccion y deja el resto. Escribia el href entero: rtve.es pedia "rtve.es/ver=..." y se quedaba sin su menu
+  ['HTMLAnchorElement', 'HTMLAreaElement'].forEach(function (n) {
+    var P = g[n] && g[n].prototype, de = function (e) { try { return e.hasAttribute('href') ? new URL(e.href) : null; } catch (x) { return null; } }; if (!P) return;
+    'protocol username password host hostname port pathname search hash origin'.split(' ').forEach(function (k) {
+      var propio = desc(P, k) || desc(EP, k), nada = k == 'protocol' ? ':' : '', directo = propio && propio.get;
+      Object.defineProperty(P, k, { get: function () { if (!this.hasAttribute('href')) return nada; if (directo && k != 'origin') return directo.call(this); var u = de(this); return u ? u[k] : nada; },
+        set: k == 'origin' ? undefined : function (v) { var u = de(this); if (u) { u[k] = v; this.setAttribute('href', u.href); } }, configurable: true, enumerable: true });
+    });
+    Object.defineProperty(P, 'toString', { value: function toString() { return this.href; }, writable: true, configurable: true, enumerable: true });
+  });
   { var DP = g.Document.prototype, im = desc(DP, 'implementation'); if (im && 'value' in im) Object.defineProperty(DP, 'implementation', { get: function () { return im.value; }, configurable: true, enumerable: true }); }
   if (g.SVGStyleElement) Object.defineProperty(g.SVGStyleElement.prototype, 'sheet', Object.getOwnPropertyDescriptor(g.HTMLStyleElement.prototype, 'sheet'));      // SOMA_1003
   // SOMA_1008: las funciones que se quedaron sin nombre toman el de su propiedad (hay webs que miran String(funcion))

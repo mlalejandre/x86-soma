@@ -2,14 +2,14 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1126. <!-- SOMA_1126_TABLAS --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1127. <!-- SOMA_1127_CRUCES --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
 Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto estamos» de docs/NAVEGADOR_SIGUE.md.
 ```
 
-## En qué punto estamos (25 de diciembre de 2026)
+## En qué punto estamos (26 de diciembre de 2026, por la mañana)
 
 **Lo que pidió el autor, en este orden:** que las webs carguen más rápido, porque aún nota mucha diferencia con Chrome y Safari; después,
 encargos complejos con el modo autónomo en webs que no se hayan probado, y corregir lo que falle por el camino. Los parches, conforme estén.
@@ -33,6 +33,8 @@ parche que toque uno de esos lo dice.
 | 1115 | la WiFi se conecta al punto más rápido de la red, no al que más se oye | sin medir en el equipo; la diferencia entre 2,4 GHz a 20 MHz y 5 GHz a 80 es de varias veces |
 | 1117 | las fotos grandes o lentas, enteras y nítidas | ocho fotos de hasta 48 megapíxeles y 43 MB, en QEMU: las ocho enteras |
 | 1118 | adelantar y retrasar un vídeo sin arrancar otro reproductor, y sin quedarse colgado | en QEMU, cada salto, de unos 700 ms a menos de 250 |
+| 1123 | las funciones que no se usan sueltan lo analizado | memoria |
+| 1125 | las formas de objeto que no usa nadie se sueltan | trivago.es, grabada y repetida: de 54 y 50 s de procesador a 23 y 21 |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
@@ -41,7 +43,16 @@ antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 **Lo que dijo el informe con el 1114 puesto** (25-12, 20:25): el 1113 y el 1114 van: en Idealo, pintar cuesta 0,75 s y el motor baja de 6,5 a 5,6 s. Pero la red iba peor que a las 18:00 (el mejor
 segundo, de 0,9 a 1,8 MB en vez de 1,3 a 3,4) y YouTube tardó 5,7 s en verse, 3,6 de ellos bajando su programa. Está en 2,4 GHz a 20 MHz, recibiendo a 26-39 Mbit/s: ese es el techo.
 
-**Sin comprobar en el T480s:** el 1115.
+**La noche del 25 al 26:** webs de todo tipo al lado de Chrome y encargos con el modo autónomo, y lo que fallaba, arreglado del 1119 al 1127. Los dos últimos salen de webs de otro estilo (wikis, documentación, webs
+antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se pedía nunca), iconos en su tamaño y un analizador de HTML que da el mismo árbol que Chrome en 40 portadas y en miles de sopas de etiquetas.
+
+**Pendiente de que decida el autor:**
+
+- **Con qué nombre se presenta SOMA.** `Mozilla/5.0 (X11; SOMA) ...` hace que algunas webs lo tomen por un teléfono: la biblioteca Detectizr (rtve.es) solo da por ordenador a quien dice Windows, Macintosh, `linux` con
+  `x11` o BSD. RTVE cambia su menú por el del móvil y lo deja vacío. Con `(X11; SOMA; like Linux)` no pasaría. No se ha tocado porque es lo que ven todas las webs.
+- **La letra de una web que no pide ninguna:** SOMA usa una sin remates y Chrome, Times. Se ve en webs antiguas (lwn.net, berkshirehathaway.com).
+
+**Sin comprobar en el T480s:** del 1115 al 1127.
 
 **Lo primero que hay que pedir al autor**, con el 1115 puesto, recién arrancado:
 
@@ -84,8 +95,13 @@ Cómo leer los renglones de red del informe:
    sala, año y medidas; horario y precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la
    página, en vez de bajar muchas veces.
 
+**Visto y sin arreglar:** lo que da `getComputedStyle` de nodos de otro documento y medir dentro de marcos en blanco; colocar en puntos enteros (a veces un renglón se parte antes que en Chrome); detalles de CSSOM
+(`conditionText`, `CSSNestedDeclarations`, `CounterStyle`); los hilos incrustados de X; `text-box-trim`, `tab-size`; `load` no espera a los marcos; descargas de más de 2 MB de servidores sin `Range`; AVIF y HEIC;
+los campos de un `<form>` suelto dentro de una tabla van con él porque siguen dentro (Chrome lo deja vacío y lo apunta aparte).
+
 **Webs que piden demostrar que se es una persona o bloquean lo automático** (no se prueban ni se rodean): Fnac, Leroy Merlin, Zara, Decathlon, Tripadvisor, PcComponentes, Media Markt,
-Skyscanner, El País, Milanuncios, InfoJobs, Amazon, IMDb, GitHub, Booking, eBay, BlaBlaCar, Google y Wikipedia (demasiadas peticiones). El Tiempo pide pagar o aceptar.
+Skyscanner, El País, Milanuncios, InfoJobs, Amazon, IMDb, GitHub, Booking, eBay, BlaBlaCar, Google y Wikipedia (demasiadas peticiones), seg-social.es, rae.es, eltenedor.es, stackoverflow, hm, mango, aliexpress,
+etsy, nytimes, letterboxd, reddit, kayak, vueling, adidas, sephora, menéame, allrecipes, Vimeo, Worten, Unsplash, Pixabay, Openverse, as.com, orange.es, Pexels y wiki.osdev.org. El Tiempo pide pagar o aceptar.
 
 **Error de JavaScript que no es de SOMA:** El Mundo usa `navigator.userAgentData`, que Safari y Firefox tampoco tienen (`leyendo 'mobile'`).
 

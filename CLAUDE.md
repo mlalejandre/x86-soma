@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1126, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1127, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1079,6 +1079,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1124** expresiones regulares: `run()` (web_regex.c) es el rápido y recursivo; si se queda sin pila, `wre_exec` sigue con `web_regex_pila.inc`. Lo que se cambie en uno va en los dos: `test_regex_843` se compila también con `-DWRE_SOLO_PILA`. Un selector que Chrome rechaza se decide en `web_selval.inc` (una pseudoclase nueva entra ahí o su regla entera se pierde). Mientras corren los guiones de la carga, `doc->analiza` dice por dónde iría el analizador: `innerHTML` no ve ni borra lo de detrás.  <!-- SOMA_1124_PUBLICAS -->
   **1125** formas de objeto (`struct jforma`): las transiciones (`sig`, `mas`) no sujetan a nadie (van con los bits al revés o en memoria que no se mira) y `js_formas_poda` quita al recoger las que no se han marcado; quien guarde una forma tiene que hacerlo en memoria que se recorra. Dentro de `paint_tf` lo que recorta por fuera ya está contado (`s_tf_raiz`).  <!-- SOMA_1125_FORMAS -->
   **1126** Tablas: los bordes juntos, las `<col>` y los fondos de fila están en `web_tabla.inc` (rejilla `tj`, colocar) y `web_tabla_pinta.inc` (pintar); una celda de una tabla así no pinta sus bordes. Los títulos van fuera del borde: `titulos()`. Estilos de borde `BE_*`; `border_color == 1` con groove, ridge, inset u outset no es el color del texto. Lo generado en `apps/` va en `SRCFS_LOW_PRIORITY`.  <!-- SOMA_1126_TABLAS -->
+  **1127** El analizador de HTML sigue la norma con las letras cruzadas y las tablas (`web_html_cruces.inc`: `rehace_letras`, `cierra_letra`; `tabla_fuera` en `web_html.c`). Para compararlo con Chrome: sopas de etiquetas con `innerHTML`, como `tests/web/1127/sopa.html`.  <!-- SOMA_1127_CRUCES -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><script>var o=[];function A(h){var a=document.createElement('a');a.href=h;return a}
+var P={search:['x=1','?x=1','','?','a b','x#y','ñ'],hash:['h','#h','','#','a b'],pathname:['p','/p/q','','a?b','a#b'],port:['81','443','','abc','80a','99999'],host:['b.es','b.es:82','B.ES','','x/y'],hostname:['b.es','b.es:82','','a b'],protocol:['http','ftp:','x','https:','javascript'],username:['u','','u:v'],password:['w',''],href:['https://z.es/']};
+['https://a.es:8443/uno/dos?q=1#z','https://a.es','mailto:x@y.es'].forEach(function(h){for(var k in P)P[k].forEach(function(v){var a=A(h),u=new URL(h),r,s;try{a[k]=v;r=a.href}catch(e){r='E'}try{u[k]=v;s=u.href}catch(e){s='E '+e.name}o.push(h+' '+k+'='+v+' > '+r+(r==s?'':' URL '+s))})});
+var a=A('https://a.es/x');a.search+='a=1';a.search+='&b=2';o.push(a.href,a.search,a.origin,a.host,a.port,a.toString(),a.getAttribute('href'));
+var b=document.createElement('a');o.push([b.href,b.search,b.host,b.protocol,b.pathname,b.origin].join('|'));b.search='x';o.push('sin '+b.getAttribute('href'));var c=document.createElement('area');c.href='https://a.es/x';c.hash='q';o.push(c.href)</script>

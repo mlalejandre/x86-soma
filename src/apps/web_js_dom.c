@@ -976,7 +976,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_OUTERHTML:
         if (set) {
             struct wnode *p = n->parent; if (!p) return jundef(); jstr *s = js_tostr(rt, a0);
-            struct wnode *tmp = wd_new_elem(DOC(rt), "div", 3);
+            struct wnode *tmp = p->type == WN_ELEM && p->tag != WT_NONE ? wd_new_elem(DOC(rt), p->name, wu_strlen(p->name)) : wd_new_elem(DOC(rt), "div", 3);      /* SOMA_1127: el sitio cuenta: un <tr> solo vale dentro de una tabla */
             if (!tmp) js_throw_err(rt, E_RANGE, "memoria agotada");
             wd_parse_fragment(DOC(rt), tmp, s->d, s->len); mark_fragment_scripts_inert(tmp);
             while (tmp->first) { struct wnode *k = tmp->first; wd_remove(k); wd_insert_before(p, k, n); }

@@ -1,0 +1,39 @@
+0 <b></b><p><b>uno</b> dos</p>
+1 <p><b>uno</b></p><p><b>dos</b>tres</p>
+2 <b><font size="6"></font></b><p align="center"><b><font size="6">B</font><font size="4">ERK </font></b><font size="1">x</font></p>
+3 <a href="1">uno</a><div><a href="1">dos</a>tres</div>
+4 <a href="1">uno</a><a href="2">dos</a>
+5 <i>1<b>2</b></i><b></b><div><b><i>3</i>4</b>5</div>6
+6 <b><i>x</i></b><i>y</i>
+7 <p><b><i><u>x</u></i></b></p><p><b><i><u>y</u></i></b></p><b><i><u>z</u></i></b>
+8 <span><div>ab</div>c</span>
+9 <label><p>ab</p>c</label>
+10 <b>x</b><table><tbody><tr><td>yz</td></tr></tbody></table><b>w</b>
+11 hola<table><tbody><tr><td>1</td></tr></tbody></table>
+12 <div>k</div><table><tbody><tr><td>1</td></tr></tbody></table>
+13 <b><table><tbody><tr><td><i>x</i></td></tr></tbody></table>y</b>
+14 <b>1<b>2<b>3<b>4<p>5</p></b></b></b></b>
+15 <h1>a</h1>b
+16 <ul><li><b>uno</b></li><li><b>dos</b></li></ul><b>tres</b>
+17 <b><b><b><b><b></b></b></b><p><b><b><b>x</b></b></b>y</p></b></b>
+18 <em><strong></strong></em><strong></strong><div><strong><em>1</em></strong><p><strong><em>2</em>3</strong>4</p></div>
+19 <nobr>a</nobr><nobr>b</nobr>c
+20 <code></code><pre><code>x</code>y</pre>z
+21 <a><table><tbody><tr><td><a>x</a></td></tr></tbody></table>y</a>z
+22 <select><b><option>1</option></b></select><b>x</b>
+23 <button><b>x</b></button><b>y</b>
+24 <b></b><button><b>x</b>y</button>z
+25 <div><b>a</b></div><b>b</b>c
+26 <b>a<img>b<br>c<p></p>d</b>e
+27 <mi-el><div>xy</div>z</mi-el>
+28 <svg><a><g></g></a></svg>x
+30 <input><table><input type="hidden"></table>
+31 <p><a href="x">1</a></p><p><a href="x">2</a>3</p>
+32 <small></small><ul><small></small><li><small>a</small></li></ul>b
+33 <font color="red">a</font><div><font color="red">b</font>c</div>d
+34 <b><em></em></b><em></em><div><em><b></b></em><p><em><b>x</b>y</em>z</p></div>
+35 <strike>1</strike><div><strike>2</strike><div><strike>3</strike><div><strike>4</strike>5</div></div></div>
+36 acde<table><tbody><tr><td>b</td></tr></tbody></table>f
+37 <b></b><i></i>x
+38 <a href="1"><span></span></a><div><a href="1"><span></span></a>x</div>
+39 <b><object><p>xy</p></object>z</b>

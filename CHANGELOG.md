@@ -7,6 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1127_CRUCES -->
+### El HTML mal escrito, entendido como lo entiende Chrome (1127)
+
+- **Etiquetas cruzadas o sin cerrar.** Un `</b>` con un párrafo dentro ya no cierra el párrafo, y una negrita sin cerrar sigue donde toca. El título de berkshirehathaway.com salía partido en dos. Leídas en SOMA y en Chrome, 40 portadas de verdad dan el mismo árbol, etiqueta a etiqueta.
+- **Tablas mal hechas.** Lo que está suelto dentro de una tabla va delante de ella, como en los demás navegadores.
+- **Cambiar un trozo de un enlace** (`a.search`, `a.hash`, `a.pathname`…) deja lo demás como estaba. Antes sustituía la dirección entera, y muchas webs montan así sus peticiones.
+
 <!-- SOMA_1126_TABLAS -->
 ### Tablas, fondos de página e iconos, como en Chrome (1126)
 

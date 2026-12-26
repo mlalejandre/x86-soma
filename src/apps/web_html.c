@@ -508,15 +508,29 @@ struct ps {
     struct wdoc *d;
     struct wnode *stk[MAX_DEPTH + 4];
     int sp;
-    int body_started, frag, skip_nl;
+    int body_started, frag, skip_nl, fin_cab;
     int keep_comments;   /* SOMA_188 */
     struct wb txt;
+    struct { struct wnode *n; const struct wnode *amb; } af[96]; int naf;      /* SOMA_1127 (web_html_cruces.inc): las letras abiertas y donde se abrio cada una */
 };
 
 static struct wnode *cur(struct ps *s) { return s->stk[s->sp - 1]; }
 
+/* SOMA_1127: lo que cae suelto dentro de <table>, fuera de sus celdas, va delante de la tabla (la norma: "foster parenting"). c: donde caeria; devuelve la tabla, o 0 */
+static struct wnode *tabla_fuera(struct ps *s, const struct wnode *c)
+{
+    if (c->tag != WT_TABLE && c->tag != WT_TBODY && c->tag != WT_THEAD && c->tag != WT_TFOOT && c->tag != WT_TR) return 0;
+    for (int i = s->sp - 1; i > 0; i--) { if (s->stk[i]->tag == WT_TEMPLATE) return 0; if (s->stk[i]->tag == WT_TABLE) return s->stk[i]->parent ? s->stk[i] : 0; }
+    return 0;
+}
+static int cabe_en_tabla(const struct wnode *n)
+{
+    switch (n->tag) { case WT_CAPTION: case WT_COLGROUP: case WT_COL: case WT_TBODY: case WT_THEAD: case WT_TFOOT: case WT_TR: case WT_TD: case WT_TH: case WT_STYLE: case WT_SCRIPT: case WT_TEMPLATE: case WT_FORM: return 1; default: break; }
+    const char *t = n->tag == WT_INPUT ? wd_attr(n, "type") : 0; return t && wu_strieq(t, "hidden");
+}
 static void push(struct ps *s, struct wnode *n)
 {
+    struct wnode *t = cabe_en_tabla(n) ? 0 : tabla_fuera(s, cur(s)); if (t) wd_insert_before(t->parent, n, t); else
     wd_append(cur(s), n);
     if (!(n->flags & WNF_VOID) && s->sp < MAX_DEPTH) s->stk[s->sp++] = n;
 }
@@ -560,24 +574,29 @@ int web_feat_off(const char *n) { return bootinfo_disabled(n); }
 #else
 int web_feat_off(const char *n) { (void)n; return 0; }
 #endif
+static void rehace_letras(struct ps *s);
 static void flush_text(struct ps *s)
 {
     if (!s->txt.len) return;
+    if (s->sp > 1 && cur(s)->tag == WT_COLGROUP && !is_ws_only(s->txt.p, s->txt.len)) s->sp--;
+    if (!is_ws_only(s->txt.p, s->txt.len) || !tabla_fuera(s, cur(s))) rehace_letras(s);      /* SOMA_1127 */
     struct wnode *c = cur(s);
     if (!s->frag && !s->body_started && (c->type == WN_DOC || c->tag == WT_HTML || c->tag == WT_HEAD)) {
         if (is_ws_only(s->txt.p, s->txt.len)) { wb_clear(&s->txt); return; }
         ensure_body(s);
         c = cur(s);
     }
-    if (c->last && c->last->type == WN_TEXT) {
+    struct wnode *fuera = is_ws_only(s->txt.p, s->txt.len) ? 0 : tabla_fuera(s, c), *ant = c->last;      /* SOMA_1127 */
+    if (fuera) { ant = 0; for (struct wnode *q = fuera->parent->first; q && q != fuera; q = q->next) ant = q; }
+    if (ant && ant->type == WN_TEXT) {
         /* fusionar con el texto previo */
         struct wb m = {0, 0, 0, 0};
-        wb_addn(&m, c->last->name, c->last->tlen); wb_addn(&m, s->txt.p, s->txt.len);
-        if (!m.err) c->last->name = wa_strndup(&s->d->ar, m.p, m.len), c->last->tlen = m.len;
+        wb_addn(&m, ant->name, ant->tlen); wb_addn(&m, s->txt.p, s->txt.len);
+        if (!m.err) ant->name = wa_strndup(&s->d->ar, m.p, m.len), ant->tlen = m.len;
         wb_free(&m);
     } else {
         struct wnode *t = wd_new_text(s->d, s->txt.p, s->txt.len);
-        if (t) wd_append(c, t);
+        if (t && fuera) wd_insert_before(fuera->parent, t, fuera); else if (t) wd_append(c, t);
     }
     wb_clear(&s->txt);
 }
@@ -591,7 +610,8 @@ static int in_stack(struct ps *s, int tag, const int *stops, int nstops)
     }
     return -1;
 }
-static const int scope_stops[] = { WT_HTML, WT_TABLE, WT_TD, WT_TH, WT_CAPTION, WT_BUTTON, WT_OBJECT, WT_TEMPLATE };
+static const int scope_stops[] = { WT_HTML, WT_TABLE, WT_TD, WT_TH, WT_CAPTION, WT_BUTTON, WT_OBJECT, WT_TEMPLATE, WT_SELECT };
+static const int scope_sinb[] = { WT_HTML, WT_TABLE, WT_TD, WT_TH, WT_CAPTION, WT_OBJECT, WT_TEMPLATE, WT_SELECT };      /* SOMA_1127: el <button> solo para a los de <p> */
 static const int list_stops[] = { WT_HTML, WT_UL, WT_OL, WT_TABLE, WT_DL, WT_TD, WT_TH };
 static const int cell_stops[] = { WT_HTML, WT_TABLE, WT_TEMPLATE };
 
@@ -609,19 +629,41 @@ static int closes_p(int t)
     return 0;
 }
 
+static int is_head_tag(int t);
+#include "web_html_cruces.inc"   /* SOMA_1127_CRUCES */
+static int parte_de_tabla(int t) { return t == WT_TR || t == WT_TD || t == WT_TH || t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT || t == WT_CAPTION || t == WT_COL || t == WT_COLGROUP; }
+static int fuera_de_tabla(const struct ps *s)
+{
+    for (int i = s->sp - 1; i >= 0; i--) { int t = s->stk[i]->tag; if (t == WT_TABLE || t == WT_TEMPLATE || (!i && s->frag && (parte_de_tabla(t) || s->stk[0]->type != WN_ELEM || s->stk[0]->name[0] == '#'))) return 0; }
+    return 1;
+}
+/* SOMA_1127: <tr>, <td>... cierran lo que se haya colado suelto en la tabla (menos un <form>, que sigue llevandose sus campos) */
+static void vuelve_a_tabla(struct ps *s, int tag)
+{
+    int f = -1; for (int i = s->sp - 1; i >= 0; i--) {
+        int t = s->stk[i]->tag, grupo = t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT, bien = t == WT_TABLE || (grupo && (tag == WT_TR || tag == WT_TD || tag == WT_TH)) || (t == WT_TR && (tag == WT_TD || tag == WT_TH));
+        if (t == WT_FORM) f = i;
+        if (t == WT_TEMPLATE || (!i && !bien)) return;
+        if (bien) { s->sp = (f == i + 1 ? f : i) + 1; return; }
+    }
+}
 static void implied_end_for_start(struct ps *s, int t)
 {
     int i;
-    if (closes_p(t)) { i = in_stack(s, WT_P, scope_stops, 8); if (i > 0) pop_to(s, i); }
+    if (closes_p(t)) { i = in_stack(s, WT_P, scope_stops, 9); if (i > 0) pop_to(s, i); }
     if (t == WT_CAPTION || t == WT_COL || t == WT_COLGROUP || t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT || t == WT_TR || t == WT_TD || t == WT_TH) { i = in_stack(s, WT_CAPTION, cell_stops, 3); if (i > 0) pop_to(s, i); }      /* SOMA_1126: <caption>titulo<tr>: la fila cierra el titulo */
     switch (t) {
-    case WT_LI: i = in_stack(s, WT_LI, list_stops, 7); if (i > 0) pop_to(s, i); break;
-    case WT_DT: case WT_DD:
-        i = in_stack(s, WT_DD, list_stops, 7); if (i > 0) pop_to(s, i);
-        i = in_stack(s, WT_DT, list_stops, 7); if (i > 0) pop_to(s, i); break;
+    case WT_LI: case WT_DT: case WT_DD:                                  /* SOMA_1127: hacia fuera hasta un bloque que no sea address, div o p */
+        for (i = s->sp - 1; i > 0; i--) {
+            int k = s->stk[i]->tag; if (t == WT_LI ? k == WT_LI : k == WT_DT || k == WT_DD) { pop_to(s, i); break; }
+            if (es_especial(s->stk[i]) && k != WT_ADDRESS && k != WT_DIV && k != WT_P) break;
+        }
+        break;
     /* SOMA_1004_CIERRES: el primero de la pila (el elemento al que se le pone innerHTML) no se quita: con un <h2> dentro de otro <h2> la pila quedaba vacia */
-    case WT_OPTION: if (s->sp > 1 && cur(s)->tag == WT_OPTION) s->sp--; break;
-    case WT_OPTGROUP: if (s->sp > 1 && cur(s)->tag == WT_OPTION) s->sp--; if (s->sp > 1 && cur(s)->tag == WT_OPTGROUP) s->sp--; break;
+    case WT_OPTION: case WT_OPTGROUP:
+        if (in_stack(s, WT_SELECT, scope_sinb, 7) > 0 || (s->frag && s->stk[0]->tag == WT_SELECT)) { while (s->sp > 1 && (cur(s)->tag == WT_OPTION || cur(s)->tag == WT_P || cur(s)->tag == WT_LI || cur(s)->tag == WT_DT || cur(s)->tag == WT_DD || (t == WT_OPTGROUP && cur(s)->tag == WT_OPTGROUP))) s->sp--; }
+        else if (s->sp > 1 && cur(s)->tag == WT_OPTION) s->sp--;
+        break;
     case WT_H1: case WT_H2: case WT_H3: case WT_H4: case WT_H5: case WT_H6:
         if (s->sp > 1 && cur(s)->tag >= WT_H1 && cur(s)->tag <= WT_H6) s->sp--;
         break;
@@ -639,8 +681,7 @@ static void implied_end_for_start(struct ps *s, int t)
         i = in_stack(s, WT_TBODY, cell_stops, 3); if (i < 0) i = in_stack(s, WT_THEAD, cell_stops, 3); if (i < 0) i = in_stack(s, WT_TFOOT, cell_stops, 3);
         if (i > 0) pop_to(s, i);
         break;
-    case WT_A: i = in_stack(s, WT_A, scope_stops, 8); if (i > 0) pop_to(s, i); break;
-    case WT_BUTTON: i = in_stack(s, WT_BUTTON, scope_stops, 7); if (i > 0) pop_to(s, i); break;
+    case WT_BUTTON: i = in_stack(s, WT_BUTTON, scope_sinb, 8); if (i > 0) pop_to(s, i); break;
     }
 }
 
@@ -713,6 +754,7 @@ const char *wd_sin_cr(const char *h, uint32_t *n)
     for (; i < *n; i++) { if (h[i] != '\r') d[k++] = h[i]; else if (i + 1 >= *n || h[i + 1] != '\n') d[k++] = '\n'; }
     d[k] = 0; *n = k; return d;
 }
+static int s_sin_sombra;                                                 /* se lee para DOMParser o createHTMLDocument */
 static void parse_core(struct ps *s, const char *html, uint32_t len)
 {
     const char *p = html, *end = html + len;
@@ -774,17 +816,22 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
         if (closing) {
             const char *r = q; while (r < end && *r != '>') r++;
             p = r < end ? r + 1 : end;
+            if (tag == WT_HEAD && s->d->head) s->fin_cab = 1;
             if (tag == WT_HTML || tag == WT_BODY || tag == WT_HEAD) continue;
             if (tag == WT_BR) { ensure_body(s); struct wnode *b = wd_new_elem(s->d, "br", 2); if (b) push(s, b); continue; }
             if (tag == WT_P) {
-                int i = in_stack(s, WT_P, scope_stops, 8);
-                if (i > 0) pop_to(s, i); else { ensure_body(s); struct wnode *e = wd_new_elem(s->d, "p", 1); if (e) wd_append(cur(s), e); }
+                if (en_dibujo(s)) for (int i = s->sp - 1; i > 0; i--) if (s->stk[i]->tag == WT_SVG || (s->stk[i]->tag == WT_NONE && wu_streq(s->stk[i]->name, "math"))) { pop_to(s, i); break; }
+                int i = in_stack(s, WT_P, scope_stops, 9);
+                if (i > 0) pop_to(s, i); else { ensure_body(s); struct wnode *e = wd_new_elem(s->d, "p", 1); if (e) { push(s, e); if (cur(s) == e) s->sp--; } }
                 continue;
             }
-            const int *stops = scope_stops; int ns2 = 8;
+            if (cierre_cruzado(s, tag, lname)) continue;                     /* SOMA_1127 */
+            if (tag == WT_FORM) { int i = in_stack(s, WT_FORM, scope_sinb, 8); if (i > 0 && i == s->sp - 1) s->sp--; else if (i > 0) pila_quita(s, i); continue; }      /* SOMA_1127: </form> solo se lleva el formulario: lo que siga abierto dentro sigue abierto */
+            const int *stops = scope_sinb; int ns2 = 8;
             if (tag == WT_LI) { stops = list_stops; ns2 = 7; }
             else if (tag == WT_TD || tag == WT_TH || tag == WT_TR || tag == WT_TBODY || tag == WT_THEAD || tag == WT_TFOOT) { stops = cell_stops; ns2 = 3; }
             else if (tag == WT_TABLE) { stops = cell_stops; ns2 = 1; }
+            else if (tag == WT_TEMPLATE) ns2 = 0;
             int idx = -1;
             for (int i = s->sp - 1; i > 0; i--) {
                 struct wnode *n = s->stk[i];
@@ -837,22 +884,29 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             continue;
         }
         if (!s->frag && !s->body_started) {
-            if (is_head_tag(tag) || tag == WT_NOSCRIPT) ensure_head(s); else ensure_body(s);
+            if (is_head_tag(tag) || (tag == WT_NOSCRIPT && !s->fin_cab)) ensure_head(s); else ensure_body(s);
         }
-        if (tag == WT_FORM && in_stack(s, WT_FORM, cell_stops, 3) > 0) continue;
+        if (tag == WT_FORM && in_stack(s, WT_FORM, cell_stops, 3) > 0) { int pl = 0; for (int i = s->sp - 1; i > 0; i--) pl |= s->stk[i]->tag == WT_TEMPLATE; if (!pl) continue; }
+        if (tag == WT_HR && in_stack(s, WT_SELECT, scope_sinb, 7) > 0) while (cur(s)->tag == WT_OPTION || cur(s)->tag == WT_OPTGROUP) s->sp--;
+        if ((tag == WT_SELECT || tag == WT_INPUT) && !en_dibujo(s)) { int i = in_stack(s, WT_SELECT, scope_sinb, 7); if (i > 0) { pop_to(s, i); if (tag == WT_SELECT) continue; } }
+        if (parte_de_tabla(tag) && fuera_de_tabla(s)) continue;             /* SOMA_1127: <tr> o <td> sin tabla: no se hace caso de la etiqueta */
         implied_end_for_start(s, tag);
+        if (tag == WT_TABLE) for (int i = s->sp - 1; i > 0; i--) { int t = s->stk[i]->tag; if (t == WT_TD || t == WT_TH || t == WT_CAPTION || t == WT_TEMPLATE) break; if (t == WT_TABLE) { pop_to(s, i); break; } }      /* SOMA_1127: una tabla suelta dentro de otra la cierra */
+        if (parte_de_tabla(tag)) vuelve_a_tabla(s, tag); else letras_antes(s, tag, lname);      /* SOMA_1127 */
         if (cur(s)->tag == WT_COLGROUP && s->sp > 1 && tag != WT_COL && tag != WT_TEMPLATE) s->sp--;      /* SOMA_1126: <col> suelta abre su <colgroup>, y cualquier otra etiqueta lo cierra */
         if (tag == WT_COL && cur(s)->tag == WT_TABLE) { struct wnode *g = wd_new_elem(s->d, "colgroup", 8); if (g) push(s, g); }
-        if (tag == WT_TD || tag == WT_TH) { if (cur(s)->tag == WT_TABLE || cur(s)->tag == WT_TBODY) { struct wnode *tr = wd_new_elem(s->d, "tr", 2); if (tr) push(s, tr); } }
+        if ((tag == WT_TD || tag == WT_TH) && cur(s)->tag == WT_TABLE) { struct wnode *tb = wd_new_elem(s->d, "tbody", 5); if (tb) push(s, tb); }
+        if (tag == WT_TD || tag == WT_TH) { if (cur(s)->tag == WT_TABLE || cur(s)->tag == WT_TBODY || cur(s)->tag == WT_THEAD || cur(s)->tag == WT_TFOOT) { struct wnode *tr = wd_new_elem(s->d, "tr", 2); if (tr) push(s, tr); } }
         if (tag == WT_TR && cur(s)->tag == WT_TABLE) { struct wnode *tb = wd_new_elem(s->d, "tbody", 5); if (tb) push(s, tb); }
         if (s->sp >= MAX_DEPTH && !(el->flags & WNF_VOID)) s->sp--;
         push(s, el);
+        if (es_letra(el, lname) && cur(s) == el && !en_dibujo(s)) af_apunta(s, el);      /* SOMA_1127 */
         if (foreign_leaf) { if (s->sp > 1 && cur(s) == el) s->sp--; continue; }
 
         /* elementos de texto crudo */
-        int in_svg = 0; if (tag == WT_TITLE || tag == WT_STYLE) for (int i = s->sp - 2; i > 0; i--) if (s->stk[i]->tag == WT_SVG) { in_svg = 1; break; }   /* SOMA_188: <title> de SVG no es el del documento */
+        int in_svg = 0; if (tag == WT_TITLE || tag == WT_STYLE) for (int i = s->sp - 2; i > 0; i--) if (s->stk[i]->tag == WT_SVG || (s->stk[i]->tag == WT_NONE && wu_streq(s->stk[i]->name, "math"))) { in_svg = 1; break; }   /* SOMA_188: <title> de SVG no es el del documento */
         if (in_svg && tag == WT_TITLE) { /* elemento normal dentro de <svg> */ }
-        else if (tag == WT_SCRIPT || tag == WT_STYLE || tag == WT_TEXTAREA || tag == WT_TITLE || tag == WT_NOSCRIPT || tag == WT_IFRAME ||
+        else if (tag == WT_SCRIPT || tag == WT_STYLE || tag == WT_TEXTAREA || tag == WT_TITLE || (tag == WT_NOSCRIPT && !s_sin_sombra) || tag == WT_IFRAME ||      /* SOMA_1127: en DOMParser no hay guiones: <noscript> se lee como lo demas */
             (tag == WT_NONE && (wu_streq(lname, "xmp") || wu_streq(lname, "noembed") || wu_streq(lname, "noframes") || wu_streq(lname, "plaintext")))) {
             const char *close = find_close(p, end, lname, ll);
             if (close > p) {
@@ -875,7 +929,6 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
 
 /* SOMA_1098_ENCAJE: shadow DOM declarativo: <template shadowrootmode="open"> dentro de un elemento es su arbol sombra, sin JavaScript. Solo al leer una pagina, no en innerHTML
  * ni en DOMParser. #decl: attachShadow de ese elemento lo vacia y lo aprovecha en vez de quejarse */
-static int s_sin_sombra;
 static void sombras_declaradas(struct wdoc *d)
 {
     for (struct wnode *n = d->root, *sig; n; n = sig) {

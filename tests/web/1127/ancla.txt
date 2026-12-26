@@ -1,0 +1,125 @@
+https://a.es:8443/uno/dos?q=1#z search=x=1 > https://a.es:8443/uno/dos?x=1#z
+https://a.es:8443/uno/dos?q=1#z search=?x=1 > https://a.es:8443/uno/dos?x=1#z
+https://a.es:8443/uno/dos?q=1#z search= > https://a.es:8443/uno/dos#z
+https://a.es:8443/uno/dos?q=1#z search=? > https://a.es:8443/uno/dos#z
+https://a.es:8443/uno/dos?q=1#z search=a b > https://a.es:8443/uno/dos?a%20b#z
+https://a.es:8443/uno/dos?q=1#z search=x#y > https://a.es:8443/uno/dos?x%23y#z
+https://a.es:8443/uno/dos?q=1#z search=ñ > https://a.es:8443/uno/dos?%C3%B1#z
+https://a.es:8443/uno/dos?q=1#z hash=h > https://a.es:8443/uno/dos?q=1#h
+https://a.es:8443/uno/dos?q=1#z hash=#h > https://a.es:8443/uno/dos?q=1#h
+https://a.es:8443/uno/dos?q=1#z hash= > https://a.es:8443/uno/dos?q=1
+https://a.es:8443/uno/dos?q=1#z hash=a b > https://a.es:8443/uno/dos?q=1#a%20b
+https://a.es:8443/uno/dos?q=1#z pathname=p > https://a.es:8443/p?q=1#z
+https://a.es:8443/uno/dos?q=1#z pathname=/p/q > https://a.es:8443/p/q?q=1#z
+https://a.es:8443/uno/dos?q=1#z pathname= > https://a.es:8443/?q=1#z
+https://a.es:8443/uno/dos?q=1#z pathname=a?b > https://a.es:8443/a%3Fb?q=1#z
+https://a.es:8443/uno/dos?q=1#z pathname=a#b > https://a.es:8443/a%23b?q=1#z
+https://a.es:8443/uno/dos?q=1#z port=81 > https://a.es:81/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z port=443 > https://a.es/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z port= > https://a.es/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z port=abc > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z port=80a > https://a.es:80/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z port=99999 > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z host=b.es > https://b.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z host=b.es:82 > https://b.es:82/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z host=B.ES > https://b.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z host= > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z host=x/y > https://x:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z hostname=b.es > https://b.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z hostname=b.es:82 > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z hostname= > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z protocol=http > http://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z protocol=ftp: > ftp://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z protocol=x > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z protocol=https: > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z protocol=javascript > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z username= > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z password= > https://a.es:8443/uno/dos?q=1#z
+https://a.es:8443/uno/dos?q=1#z href=https://z.es/ > https://z.es/
+https://a.es search=x=1 > https://a.es/?x=1
+https://a.es search=?x=1 > https://a.es/?x=1
+https://a.es search= > https://a.es/
+https://a.es search=? > https://a.es/
+https://a.es search=a b > https://a.es/?a%20b
+https://a.es search=x#y > https://a.es/?x%23y
+https://a.es search=ñ > https://a.es/?%C3%B1
+https://a.es hash=h > https://a.es/#h
+https://a.es hash=#h > https://a.es/#h
+https://a.es hash= > https://a.es/
+https://a.es hash=a b > https://a.es/#a%20b
+https://a.es pathname=p > https://a.es/p
+https://a.es pathname=/p/q > https://a.es/p/q
+https://a.es pathname= > https://a.es/
+https://a.es pathname=a?b > https://a.es/a%3Fb
+https://a.es pathname=a#b > https://a.es/a%23b
+https://a.es port=81 > https://a.es:81/
+https://a.es port=443 > https://a.es/
+https://a.es port= > https://a.es/
+https://a.es port=abc > https://a.es/
+https://a.es port=80a > https://a.es:80/
+https://a.es port=99999 > https://a.es/
+https://a.es host=b.es > https://b.es/
+https://a.es host=b.es:82 > https://b.es:82/
+https://a.es host=B.ES > https://b.es/
+https://a.es host= > https://a.es/
+https://a.es host=x/y > https://x/
+https://a.es hostname=b.es > https://b.es/
+https://a.es hostname=b.es:82 > https://a.es/
+https://a.es hostname= > https://a.es/
+https://a.es protocol=http > http://a.es/
+https://a.es protocol=ftp: > ftp://a.es/
+https://a.es protocol=x > https://a.es/
+https://a.es protocol=https: > https://a.es/
+https://a.es protocol=javascript > https://a.es/
+https://a.es username= > https://a.es/
+https://a.es password= > https://a.es/
+https://a.es href=https://z.es/ > https://z.es/
+mailto:x@y.es search=x=1 > mailto:x@y.es?x=1
+mailto:x@y.es search=?x=1 > mailto:x@y.es?x=1
+mailto:x@y.es search= > mailto:x@y.es
+mailto:x@y.es search=? > mailto:x@y.es
+mailto:x@y.es search=a b > mailto:x@y.es?a%20b
+mailto:x@y.es search=x#y > mailto:x@y.es?x%23y
+mailto:x@y.es search=ñ > mailto:x@y.es?%C3%B1
+mailto:x@y.es hash=h > mailto:x@y.es#h
+mailto:x@y.es hash=#h > mailto:x@y.es#h
+mailto:x@y.es hash= > mailto:x@y.es
+mailto:x@y.es hash=# > mailto:x@y.es#
+mailto:x@y.es hash=a b > mailto:x@y.es#a%20b
+mailto:x@y.es pathname=p > mailto:x@y.es
+mailto:x@y.es pathname=/p/q > mailto:x@y.es
+mailto:x@y.es pathname= > mailto:x@y.es
+mailto:x@y.es pathname=a?b > mailto:x@y.es
+mailto:x@y.es pathname=a#b > mailto:x@y.es
+mailto:x@y.es port=81 > mailto:x@y.es
+mailto:x@y.es port=443 > mailto:x@y.es
+mailto:x@y.es port= > mailto:x@y.es
+mailto:x@y.es port=abc > mailto:x@y.es
+mailto:x@y.es port=80a > mailto:x@y.es
+mailto:x@y.es port=99999 > mailto:x@y.es
+mailto:x@y.es host=b.es > mailto:x@y.es
+mailto:x@y.es host=b.es:82 > mailto:x@y.es
+mailto:x@y.es host=B.ES > mailto:x@y.es
+mailto:x@y.es host= > mailto:x@y.es
+mailto:x@y.es host=x/y > mailto:x@y.es
+mailto:x@y.es hostname=b.es > mailto:x@y.es
+mailto:x@y.es hostname=b.es:82 > mailto:x@y.es
+mailto:x@y.es hostname= > mailto:x@y.es
+mailto:x@y.es hostname=a b > mailto:x@y.es
+mailto:x@y.es protocol=x > x:x@y.es
+mailto:x@y.es protocol=javascript > javascript:x@y.es
+mailto:x@y.es username=u > mailto:x@y.es
+mailto:x@y.es username= > mailto:x@y.es
+mailto:x@y.es username=u:v > mailto:x@y.es
+mailto:x@y.es password=w > mailto:x@y.es
+mailto:x@y.es password= > mailto:x@y.es
+mailto:x@y.es href=https://z.es/ > https://z.es/
+https://a.es/x?a=1&b=2
+?a=1&b=2
+https://a.es
+a.es
+https://a.es/x?a=1&b=2
+https://a.es/x?a=1&b=2
+|||:||
+sin null
+https://a.es/x#q

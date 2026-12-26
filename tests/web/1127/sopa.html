@@ -1,0 +1,12 @@
+<!doctype html><!-- espera 1500 --><body><script>
+/* sopas de etiquetas hechas siempre igual: cada una, metida con innerHTML, y como queda */
+var o = [], x = 12345, F = ['b,i,p,div,a,span,em,ul,li', 'table,tr,td,b,div,p,a,tbody', 'table,tr,td,th,thead,tfoot,caption,colgroup,col,b,i,span', 'h1,h2,button,b,p,li,ol,dl,dt,dd,a,pre', 'select,option,b,div,p,label,input,br,hr,img'];
+function az(n) { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor(x / 65536) % n }
+F.forEach(function (f) { f = f.split(','); for (var i = 0; i < 100; i++) {
+  for (var s = '', ab = [], k = 3 + az(8); k--;) { var r = az(20), t; if (r < 9) { t = f[az(f.length)]; s += '<' + t + '>'; ab.push(t) } else if (r < 16) s += '</' + (ab.length && az(5) ? ab[az(ab.length)] : f[az(f.length)]) + '>'; else s += 'xyz'[az(3)] }
+  var d = document.createElement('div'); d.innerHTML = s; o.push(s + ' = ' + d.innerHTML) } });
+var T = document.createElement('table'); T.innerHTML = '<tr><td>1<tr><td>2'; o.push(T.innerHTML); T.rows[0].outerHTML = '<tr><td>3</td></tr>'; o.push(T.innerHTML); T.tBodies[0].insertAdjacentHTML('beforeend', '<tr><td>4'); o.push(T.innerHTML); T.rows[1].cells[0].outerHTML = '<td>5</td><td>6'; o.push(T.innerHTML);
+['<head></head><noscript><b>1</noscript>x', '<head><noscript><link><p>1</noscript>x', '<p><noscript><i>1</noscript>x</p>', '<title>a</title><body><table><td>1'].forEach(function (c) { o.push(new DOMParser().parseFromString(c, 'text/html').documentElement.outerHTML) });
+var N = document.createElement('div'); N.innerHTML = '<noscript><b>1</b></noscript>'; o.push(N.firstChild.childNodes.length + ' ' + N.firstChild.firstChild.nodeType);
+var P = document.createElement('template'); P.innerHTML = '<td>a</td><td>b</td>'; o.push(P.content.childNodes.length, document.createRange().createContextualFragment('<b><p>x</b>y').firstChild.outerHTML);
+</script>
