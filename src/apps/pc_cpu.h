@@ -1,0 +1,81 @@
+/* SOMA_1201_PC_CPU: el procesador x86 de SOMA PC (docs/SOMA_PC.md). Un solo nucleo para todos los perfiles: el nivel (8086, 186,
+ * 286, 386, 486, Pentium) dice que instrucciones hay y como se portan las que cambiaron. Pensado desde el principio para 32 bits:
+ * registros de 32, prefijos de operando y de direccion, segmentos con base y limite guardados (como la cache de descriptores del
+ * procesador de verdad), excepciones que devuelven la instruccion al principio y una TLB por la que pasa toda la memoria.
+ *
+ * Puro: ni memoria dinamica, ni coma flotante, ni nada del sistema. La maquina (pc_maq.c) le da la memoria por paginas y los
+ * puertos. Se comprueba contra lo que hizo un 386 de verdad (tools/pc_prueba_cpu.py) y en tests/test_pc_cpu_1201.c. */
+#ifndef SOMA_PC_CPU_H
+#define SOMA_PC_CPU_H
+#include <stdint.h>
+#include "../core/salto.h"
+
+enum { PCN_86 = 0, PCN_186, PCN_286, PCN_386, PCN_486, PCN_586 };
+enum { PC_AX, PC_CX, PC_DX, PC_BX, PC_SP, PC_BP, PC_SI, PC_DI };
+enum { PC_ES, PC_CS, PC_SS, PC_DS, PC_FS, PC_GS };
+enum { PF_C = 1, PF_P = 4, PF_A = 16, PF_Z = 64, PF_S = 128, PF_T = 0x100, PF_I = 0x200, PF_D = 0x400, PF_O = 0x800,
+       PF_IOPL = 0x3000, PF_NT = 0x4000, PF_RF = 0x10000, PF_VM = 0x20000, PF_AC = 0x40000 };
+/* excepciones */
+enum { PCX_DE = 0, PCX_DB = 1, PCX_BP = 3, PCX_OF = 4, PCX_BR = 5, PCX_UD = 6, PCX_NM = 7, PCX_DF = 8, PCX_TS = 10, PCX_NP = 11,
+       PCX_SS = 12, PCX_GP = 13, PCX_PF = 14 };
+
+union pcc_reg { uint32_t d; uint16_t w; uint8_t b[4]; };              /* los dos anfitriones son little-endian */
+struct pcc_seg { uint16_t sel, attr; uint32_t base, lim; };
+#define PCC_TLB 512u
+struct pcc_tlb { uint32_t r, w; uintptr_t d; };                       /* r, w: pagina lineal que se puede leer o escribir (~0, ninguna);
+                                                                       * d: lo que hay que sumar a la direccion lineal */
+struct pcc {
+    union pcc_reg r[8];
+    struct pcc_seg s[6];
+    uint32_t fl;                       /* lo que no es aritmetico: TF IF DF IOPL NT RF VM AC */
+    uint32_t rz, rs, rp, aux;          /* banderas aplazadas: ZF = !rz; SF = bit 31 de rs; PF = paridad de rp (8 bits);
+                                        * aux: bit 31 CF, bit 30 el acarreo que entro en el bit de signo (OF = 31 ^ 30), bit 3 AF */
+    /* la ventana de codigo: fp avanza por la pagina del anfitrion; EIP = fp - fbias */
+    uintptr_t fp, fe, fw, fbias;
+    uint32_t eip0;                     /* donde empezo la instruccion */
+    uint8_t o32, a32, rep;             /* prefijos de la instruccion en curso (rep: 0, F2, F3) */
+    int8_t  sov;                       /* segmento puesto con un prefijo, o -1 */
+    uint8_t eas;                       /* segmento de la direccion que calculo ea() */
+    uint8_t nivel;                     /* PCN_* */
+    uint8_t parado;                    /* HLT: hasta la siguiente interrupcion */
+    uint8_t sombra;                    /* MOV SS, STI: la siguiente instruccion va antes que cualquier interrupcion */
+    uint8_t muerto;                    /* la CPU se ha apagado (falta sobre falta): hay que reiniciar */
+    uint8_t excep;                     /* faltas encadenadas al entregar una */
+    volatile uint8_t intr;             /* la linea INTR (la del PIC) */
+    uint8_t pide_salir;                /* la maquina quiere el mando ya */
+    uint32_t cr0, cr2, cr3, cr4, dr[8];
+    struct { uint32_t base; uint16_t lim; } gdt, idt;
+    int32_t quedan;                    /* instrucciones que faltan de este tramo */
+    uint64_t hechas;                   /* instrucciones desde el arranque (es el reloj de la maquina) */
+    uint32_t a20;                      /* mascara de direcciones fisicas */
+    uint32_t ex_vec, ex_err;
+    uint8_t cbuf[4];                   /* codigo que no esta en memoria directa: de un byte en un byte */
+    struct pcc_tlb tlb[PCC_TLB];
+    soma_salto_t salto;
+    void *ctx;
+    /* la pagina fisica de 4 KB que contiene fis, para leer (0) o escribir (1); 0 si hay que ir byte a byte (video, vacio, ROM) */
+    uint8_t *(*pagina)(void *ctx, uint32_t fis, int escribe);
+    uint8_t (*lee)(void *ctx, uint32_t fis);
+    void (*esc)(void *ctx, uint32_t fis, uint8_t v);
+    uint32_t (*ent)(void *ctx, uint16_t puerto, int bytes);
+    void (*sal)(void *ctx, uint16_t puerto, uint32_t v, int bytes);
+    int (*acepta)(void *ctx);          /* el PIC da el vector (-1: al final no habia) */
+    /* 0F 3F n en la ROM de la BIOS (F000): un servicio. 0 hecho; 1 aun no (se repite la instruccion tras la proxima interrupcion);
+     * 2 aun no y devuelve el mando ya (falta algo de fuera: un sector) */
+    int (*servicio)(void *ctx, uint8_t n);
+};
+
+void pcc_reinicia(struct pcc *c, int nivel);          /* CS:IP = FFFF:0000 (F000:FFF0 desde el 286) */
+/* corre como mucho n instrucciones; las que hizo. Vuelve antes si la CPU se para (HLT), se apaga o alguien pone pide_salir */
+int  pcc_corre(struct pcc *c, int n);
+void pcc_tlb_vacia(struct pcc *c);                    /* tras cambiar el mapa de memoria o la linea A20 */
+uint32_t pcc_eip(const struct pcc *c);
+void pcc_salta_a(struct pcc *c, uint16_t cs, uint32_t eip);   /* modo real */
+uint32_t pcc_flags(const struct pcc *c);
+void pcc_flags_pon(struct pcc *c, uint32_t f);
+/* memoria por su direccion lineal, para los servicios de la BIOS */
+uint8_t  pcc_l8(struct pcc *c, uint32_t lin);
+uint16_t pcc_l16(struct pcc *c, uint32_t lin);
+void pcc_e8(struct pcc *c, uint32_t lin, uint8_t v);
+void pcc_e16(struct pcc *c, uint32_t lin, uint16_t v);
+#endif

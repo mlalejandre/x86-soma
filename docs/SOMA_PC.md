@@ -1,0 +1,98 @@
+# SOMA PC: el plan y cómo seguir
+
+<!-- SOMA_1201_PC_CPU -->
+
+SOMA PC es un ordenador compatible con el PC de los 80 y los 90 dentro de SOMA: arranca MS-DOS 6.22 desde un disquete o desde su
+propio disco duro. **Un solo núcleo, cuatro perfiles** (una tabla en `src/apps/pc_maq.c`), no cuatro emuladores:
+
+| Perfil | Procesador | Memoria | Vídeo | Sonido | Llega en |
+|---|---|---|---|---|---|
+| SOMA PC Classic | 8086/186 | 640 KB | texto, CGA, EGA | altavoz | fases 1 y 2 |
+| SOMA PC VGA | 386 | 4 MB | VGA | AdLib | fases 2 y 3 |
+| SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA | Sound Blaster 16 | fase 4 |
+| SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA | Sound Blaster 16 | fase 5 |
+
+Pruebas de aceptación del autor: **Monkey Island** (fase 2), **Doom II** (fase 3) y **PC Fútbol 5.0** (fase 4).
+
+## Decisiones (acordadas con el autor el 26-12-2026)
+
+- **Procesador nuevo** (`pc_cpu.c`), no el V30MZ adaptado: aquel es de 16 bits, solo de modo real y va byte a byte.
+- **Ventana propia «SOMA PC»**, como el ordenador de entonces: se enciende, se mete un disquete, se escribe en DOS.
+- **Proceso propio de ring 3** (`src/user/pcsvc.c`), no `emusvc`: no ve archivos, ni red, ni pantalla. Los sectores se los pide a la
+  ventana. En AArch64, dentro del núcleo como las demás consolas; por eso **todo con enteros** (también el x87 y el OPL, cuando lleguen).
+- **BIOS propia.** De DOSBox, DOSBox-X, 86Box, Bochs, Fake86 y FreeDOS se estudia el comportamiento; no se copia código: son GPL o
+  LGPL y SOMA es MIT.
+- **El tiempo de la máquina son sus instrucciones** (`ipms`, instrucciones por milisegundo): a la misma entrada, siempre lo mismo.
+- **MS-DOS y los juegos los pone el autor.** No van en el repositorio. Aquí se prueba con FreeDOS y con programas propios.
+- **El disco de SOMA PC se usa también desde SOMA** (pedido el 26-12), con dos piezas:
+  - **C:**, su disco duro, un archivo `.img` con FAT16 en Mi unidad. **Con la máquina apagada**, SOMA lo abre como una carpeta más
+    (Archivos, Terminal, cuadro de abrir), para leer y escribir. Con la máquina encendida, solo leer: DOS guarda la FAT en memoria y
+    escribir por debajo la rompería.
+  - **Una unidad de intercambio** (`S:`): una carpeta normal de Mi unidad que DOS ve **en vivo** por el redirector de red
+    (INT 2Fh, AH=11h; lo mismo que usan los CD-ROM y las redes de DOS), con las dos partes escribiendo a la vez sin peligro.
+
+## Números de parche
+
+La serie de SOMA PC empieza en el **1201** para no cruzarse con la del navegador (1131 en adelante), que va en otra conversación. Los
+parches de SOMA PC solo añaden archivos propios (`src/apps/pc_*`, `src/user/pcsvc.c`, `src/core/pc_abi.h`, `tests/*pc_*`, `docs/`) y no tocan nada de
+`web_*`. Los únicos archivos comunes son `Makefile`, `CHANGELOG.md`, `README.md`, `docs/INDICE.md`, `tools/exporta_para_claude.py`,
+`ejecutar.py` y las líneas que dan de alta la ventana en `src/ui`. Cuando el autor avise de que lo del navegador está publicado, se
+rehacen sobre ese `origin/main` y se entregan para aplicar.
+
+## Fases
+
+**Fase 1, SOMA PC-XT: arrancar MS-DOS.**
+
+- [x] 1201 procesador: 8086, 186, 286 y 386 en modo real, con registros y prefijos de 32 bits, comprobado contra un 386 real.
+- [x] 1202 máquina: 8259, 8253, 8042, CMOS, texto de 80x25, BIOS propia, disquetes y discos duros por INT 13h.
+- [ ] 1203 proceso aislado y ventana «SOMA PC».
+- [ ] 1204 disco C: propio: crearlo con su tabla de particiones y su FAT16 ya hechas.
+- [ ] 1205 C: visible desde Archivos y la Terminal con la máquina apagada.
+- [ ] 1206 unidad de intercambio S: en vivo.
+- [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes).
+
+**Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
+AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en la Juegoteca, cada uno con su perfil.
+
+**Fase 3, SOMA PC-386: Doom y Doom II.** GDT, LDT, IDT, tareas, modo protegido, V86, paginación, extensores (DOS/4GW, DPMI de cada
+juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
+
+**Fase 4, SOMA PC-486: PC Fútbol 5.0.** x87 con enteros, SVGA y VESA (640x480 y 800x600), CD-ROM (imágenes ISO y CUE), Sound Blaster 16.
+
+**Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.
+
+## Cómo está hecho
+
+- `src/apps/pc_cpu.[ch]`, `pc_cpu_op.inc`: el procesador. `pc_cpu_op.inc` se incluye dos veces, con operandos de 16 y de 32 bits.
+  Las faltas vuelven con `SALTO_VE` a `pcc_corre` y la instrucción se queda sin hacer: **nada se escribe en un registro antes de
+  haber leído y comprobado toda la memoria**; lo que lee y escribe en el mismo sitio usa `leem`. Las banderas van aplazadas
+  (`rz`, `rs`, `rp`, `aux`). Toda la memoria pasa por la TLB: la paginación solo tendrá que cambiar `fisica`.
+- `src/apps/pc_maq.[ch]`: la máquina. `pcm_corre(us)` corre hasta el próximo suceso (IRQ 0, tecla, alarma). Con la CPU en HLT, el
+  tiempo salta: una máquina en reposo no gasta.
+- `src/apps/pc_bios.c`: la BIOS. En la ROM solo hay entradas de pocos bytes con `0F 3F n`, que la CPU entrega a `pcb_servicio`. Un
+  servicio que espera (una tecla, un sector) devuelve 1 o 2 y la CPU repite la misma instrucción.
+- `src/apps/pc_letra.h`: la letra de 8x16 en la página 437, de Spleen (BSD de dos cláusulas, `third_party/spleen/LICENSE`).
+
+## Probar
+
+```
+make test                                  # test_pc_cpu_1201 y test_pc_maq_1202, entre las demás
+python3 tools/pc_prueba_cpu.py             # el procesador contra 1,76 millones de casos de un 386 real (baja 1,2 GB la primera vez)
+PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DOS
+```
+
+Un disquete de FreeDOS para probar: `KERNEL.SYS` de las versiones de github.com/FDOS/kernel, `COMMAND.COM` de `res/freedos` en
+github.com/pbatard/rufus y el sector de arranque de `tests/asm/pc_arranque_1202.asm`:
+`mformat -C -f 1440 -i fd.img -B arranque.bin ::` y `mcopy -i fd.img KERNEL.SYS COMMAND.COM ::` (KERNEL.SYS, el primero).
+
+## Si la conversación se corta
+
+Pega esto en una nueva, con los `.patch` de SOMA PC adjuntos:
+
+```
+Trabajamos en SOMA: https://github.com/mlalejandre/x86-soma (rama main).
+Lee CLAUDE.md del repositorio y sigue su apartado «Empezar una sesión de cero». Después aplica con git am, en orden de número, los
+parches de SOMA PC que adjunto (1201 en adelante) y lee docs/SOMA_PC.md: es el plan acordado y dice por dónde vamos.
+Sigue por lo primero que quede sin marcar en «Fases». No hagas git push: publico yo. Los parches de SOMA PC se retienen hasta que yo
+avise de que los del navegador están publicados; entonces se rehacen sobre origin/main.
+```

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1201_PC_CPU -->
+### SOMA PC: el procesador (1201)
+
+- **SOMA PC**, un ordenador con MS-DOS dentro de SOMA, empieza por su procesador: un x86 nuevo, comprobado instrucción a instrucción contra 1,76 millones de casos de un 386 de verdad. Aún no se ve nada. El plan, en `docs/SOMA_PC.md`.
+
 <!-- SOMA_1136_WEBGL -->
 ### Gráficos en 3D en las webs: WebGL 1 y 2 (1136)
 

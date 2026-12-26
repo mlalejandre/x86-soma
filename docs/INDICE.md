@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-922 documentos.
+923 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1201 | [el procesador de SOMA PC](PARCHE_1201_PC_CPU.md) |
 | 1136 | [SOMA_1136_WEBGL - gráficos en 3D dentro de las webs (WebGL 1 y 2)](PARCHE_1136_WEBGL.md) |
 | 1135 | [SOMA_1135_RADAR - usar el 5 GHz del router aunque vaya por un canal con radar](PARCHE_1135_RADAR.md) |
 | 1134 | [SOMA_1134_DECIMALES - renglones partidos por el mismo sitio que en Chrome](PARCHE_1134_DECIMALES.md) |
