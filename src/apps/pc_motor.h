@@ -12,7 +12,7 @@ struct pc_motor {
     int pedido; uint32_t p_u, p_lba, p_n, p_e;       /* el sector que se ha pedido fuera */
     uint8_t antes[32];                               /* las teclas que habia apretadas */
     uint8_t rep_c; uint64_t rep_t;                   /* la que se repite, y cuando toca */
-    uint64_t firma; int pintada;
+    uint64_t firma; int pintada, nueva;              /* nueva: pintada y aun sin entregar */
 };
 uint32_t pcmo_ram(uint32_t perfil);                  /* bytes de memoria de ese perfil (0: no existe o no esta listo) */
 /* 0 bien; -1 el perfil no vale */

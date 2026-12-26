@@ -51,16 +51,25 @@ static void teclas(struct pc_motor *o)
     cp(o->antes, k, 32);
     if (o->rep_c && o->m.t >= o->rep_t) { if (!o->m.kq_n) pcm_tecla(&o->m, o->rep_c & 0x7F, o->rep_c >= 0x80, 1); o->rep_t = o->m.t + PC_HZ / 15; }   /* medio segundo y 15 por segundo */
 }
-static uint64_t mezcla(uint64_t h, const uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull; return h; }
+/* de ocho en ocho bytes: con los 256 KB de la VGA (SOMA_1206_PC_VGA) y sesenta veces por segundo, de uno en uno se nota */
+static uint64_t mezcla(uint64_t h, const void *v, uint32_t n)
+{
+    const uint8_t *p = (const uint8_t *)v;
+    for (; n >= 8; p += 8, n -= 8) { uint64_t x; __builtin_memcpy(&x, p, 8); h = (h ^ x) * 0x9E3779B97F4A7C15ull; h ^= h >> 32; }
+    while (n--) h = (h ^ *p++) * 0x100000001B3ull;
+    return h;
+}
 static int pinta(struct pc_motor *o)
 {
     struct pc_maq *m = &o->m;
     uint32_t fase = (uint32_t)(m->t * 35u / PC_HZ);          /* media cuenta de cuadros: el cursor late a unos 2 Hz */
     uint64_t h = 0xCBF29CE484222325ull ^ ((fase >> 3) & 3);
-    h = mezcla(h, m->vram, sizeof m->vram); h = mezcla(h, m->crtc, sizeof m->crtc); h = mezcla(h, m->attr, sizeof m->attr); h = mezcla(h, m->dac, sizeof m->dac);
+    h = mezcla(h, m->vram, sizeof m->vram); h = mezcla(h, m->vga, sizeof m->vga);
+    h = mezcla(h, m->crtc, sizeof m->crtc); h = mezcla(h, m->attr, sizeof m->attr); h = mezcla(h, m->dac, sizeof m->dac); h = mezcla(h, m->gc, sizeof m->gc); h = mezcla(h, m->seq, sizeof m->seq);
+    { const struct pc_raton *r = &m->raton; int32_t k[5] = { r->ver > 0, r->ver > 0 ? r->x : 0, r->ver > 0 ? r->y : 0, m->modo, m->dac_m }; h = mezcla(h, k, sizeof k); if (r->ver > 0) h = mezcla(h, r->mas, sizeof r->mas); }
     if (o->pintada && h == o->firma) return 0;
     o->firma = h; o->pintada = 1;
-    int w = 0, a = 0;
+    int w = 0, a = 0; o->nueva = 1;
     pcm_imagen(m, (uint32_t *)(void *)o->img, &w, &a, fase);
     o->c->w = (uint32_t)w; o->c->h = (uint32_t)a;
     return 1;
@@ -73,11 +82,16 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         uint32_t us = c->a[0]; if (us > 100000) us = 100000;
         if (!(o->pedido && !c->d_listo)) {
             uint64_t t0 = m->t;
-            teclas(o);
-            if (pcm_corre(m, us)) { uint64_t h = (m->t - t0) * 1000000u / PC_HZ; c->r[0] = 1; c->r[1] = (int32_t)(h < us ? us - h : 0); }
+            teclas(o); pcm_raton(m, (int)(c->raton_x & 0xFFFF), (int)(c->raton_y & 0xFFFF), (int)(c->raton_b & 7));
+            /* SOMA_1206_PC_VGA: la foto se hace justo cuando el haz acaba la pantalla, como la veria un monitor: a mitad de cuadro saldrian los
+             * dibujos a medio borrar de los juegos que pintan en el retrazo */
+            uint32_t v = pcv_retrazo(m, us); int e = 0;
+            if (v < us) { e = pcm_corre(m, v); if (!e) (void)pinta(o); }
+            if (e || pcm_corre(m, v < us ? us - v : us)) { uint64_t h = (m->t - t0) * 1000000u / PC_HZ; c->r[0] = 1; c->r[1] = (int32_t)(h < us ? us - h : 0); }
             else { c->r[0] = 0; c->r[1] = 0; }
         } else { c->r[0] = 1; c->r[1] = (int32_t)us; }
-        c->r[2] = c->r[0] ? 0 : pinta(o);
+        if (c->r[0]) c->r[2] = 0; else { c->r[2] = o->nueva; o->nueva = 0; }
+        c->raton_usa = (uint32_t)pcr_usa(m);
         c->mips = (uint32_t)(m->c.hechas / 1000u);
         break; }
     case PC_C_DISCO: {

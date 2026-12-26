@@ -7,6 +7,7 @@ void pc_app_init(void);
 void pc_app_close(void);                          /* al cerrar la ventana: apaga */
 void pc_app_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused);
 int  pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+int  pc_app_tapa(int32_t mx, int32_t my);       /* SOMA_1206_PC_VGA: 1 si ahi el raton es del programa de DOS: el puntero de SOMA sobra */
 int  pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held);
 int  pc_app_key(char c);                          /* 0 = no la usa (Esc con la maquina apagada: cerrar) */
 int  pc_app_tick(void);

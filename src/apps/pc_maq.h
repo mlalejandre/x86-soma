@@ -8,8 +8,8 @@
 #include "pc_cpu.h"
 
 #define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
-#define PC_IMG_W 720
-#define PC_IMG_H 400
+#define PC_IMG_W 800                          /* la imagen mas grande: SOMA_1206_PC_VGA */
+#define PC_IMG_H 600
 #define PC_UNIDADES 4                         /* A:, B: (disquetes) y dos discos duros (80h, 81h) */
 #define PC_SEC_MAX 128u                       /* sectores de una vez */
 
@@ -32,12 +32,22 @@ struct pc_pic { uint8_t irr, imr, isr, base, icw, init, lee_isr, icw4, linea; };
 struct pc_pit { uint32_t carga; uint16_t pestillo; uint8_t modo, acceso, fase_l, fase_e, hay_p, bajo, puerta, en_marcha; uint64_t t0; };
 #define PC_KBQ 64u
 
+/* SOMA_1206_PC_VGA: el raton, con su controlador (INT 33h) dentro de la BIOS (pc_raton.c). x va de 0 a 639 en casi todos los modos; y, hasta alto */
+struct pc_raton {
+    int x, y, x0, x1, y0, y1, alto, bot, ver; int mx, my;                  /* mx, my: lo que se ha movido, en pasos, sin leer */
+    int px, py; uint16_t mas[32];
+    int rx, ry, dx, dy;                                                   /* pasos por 8 puntos, y lo que sobra */
+    uint16_t pul[3][3], sol[3][3];                                        /* por boton: cuantas veces, y donde la ultima */
+    uint32_t man; uint16_t man_m, man_ev; int puesto;                     /* la rutina del programa (seg:desp), que sucesos quiere y cuales han pasado */
+    uint64_t uso;                                                         /* cuando lo ha mirado por ultima vez */
+};
 struct pc_maq {
     struct pcc c;
     const struct pc_perfil *perfil;
     uint8_t *ram; uint32_t ram_n;
     uint8_t rom[65536];                       /* F0000-FFFFF */
-    uint8_t vram[32768];                      /* B8000-BFFFF (texto); los modos graficos son de la fase 2 */
+    uint8_t vram[32768];                      /* B8000-BFFFF: texto y CGA */
+    uint8_t vga[262144], pestillo[4];         /* SOMA_1206_PC_VGA: los cuatro planos, entrelazados (pc_vga.c) */
     /* el tiempo */
     uint64_t t;                               /* tics de PC_HZ desde el arranque, al empezar el tramo */
     uint64_t t_resto;                         /* fraccion, en instrucciones * PC_HZ */
@@ -53,7 +63,9 @@ struct pc_maq {
     uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t;
     uint8_t puls[16];                         /* que teclas hay apretadas (por codigo, juego 1), para soltarlas de golpe */
     /* pantalla */
-    uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac[768], modo;
+    uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;
+    uint8_t col, alto, cga_modo, cga_color;   /* columnas y alto de la letra del modo */
+    struct pc_raton raton;
     /* discos */
     struct pc_disco d[PC_UNIDADES]; uint8_t d_err;   /* AH de la ultima operacion */
     uint8_t sec_buf[PC_SEC_MAX * 512u];
@@ -84,10 +96,29 @@ void pcm_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
 int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que pone, en CP437, 25 lineas (pruebas, copiar) */
 uint64_t pcm_ahora(const struct pc_maq *m);
 void pcm_irq(struct pc_maq *m, int n);
+/* pc_vga.c */
+uint8_t *pcv_pagina(struct pc_maq *m, uint32_t f);
+uint8_t pcv_lee(struct pc_maq *m, uint32_t f);
+void pcv_esc(struct pc_maq *m, uint32_t f, uint8_t v);
+uint8_t pcv_in(struct pc_maq *m, uint32_t p);
+void pcv_out(struct pc_maq *m, uint32_t p, uint8_t v);
+void pcv_cga(struct pc_maq *m);
+uint32_t pcv_retrazo(const struct pc_maq *m, uint32_t us);
+int  pcv_modo(struct pc_maq *m, int modo, int limpia);
+const uint8_t *pcv_letra(int alto, uint8_t ch);
+void pcv_carga(struct pc_maq *m, int alto, uint32_t juego);
+void pcv_carga_una(struct pc_maq *m, uint32_t juego, uint32_t ch, uint32_t y, uint8_t v);
+void pcv_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
+/* pc_raton.c */
+void pcr_reinicia(struct pc_maq *m);
+void pcr_int33(struct pc_maq *m);
+int  pcr_usa(const struct pc_maq *m);          /* el programa de dentro usa el raton */
+int  pcr_irq(struct pc_maq *m);                 /* 1: hay que llamar a la rutina del programa, con los registros ya puestos */
+void pcr_vigila(struct pc_maq *m);              /* pone INT 33h si DOS la ha dejado vacia */
+void pcm_raton(struct pc_maq *m, int fx, int fy, int botones);   /* donde esta en la pantalla, de 0 a 65535 */
 /* pc_bios.c */
 void pcb_rom(struct pc_maq *m);               /* escribe la ROM */
 int  pcb_servicio(void *m, uint8_t n);
-void pcm_modo_texto(struct pc_maq *m, int modo);
 uint8_t pcm_bcd(int v);
 void pcm_fecha(const struct pc_maq *m, int *y, int *mo, int *d, int *h, int *mi, int *s, int *ds);
 #endif

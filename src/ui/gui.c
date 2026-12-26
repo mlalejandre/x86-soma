@@ -1866,8 +1866,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); fb_present(); }   /* SOMA_802 */
                 }
                 if (current_app == APP_SOMAPC && !her_dragging && !her_resizing) {   /* SOMA_1203_PC_VENTANA: SOMA PC */
-                    if (pc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_SOMAPC); fb_present(); }
+                    if (pc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, (mouse_left_held() ? 1 : 0) | (mouse_right_held() ? 2 : 0) | (rclick ? 4 : 0))) { her_pinta_app(APP_SOMAPC); fb_present(); }
                 }
+                mouse_oculta(gui_pc_delante() && !her_dragging && !her_resizing && pc_app_tapa(mouse_x, mouse_y));   /* SOMA_1206_PC_VGA: dos punteros, no */
                 if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing) {   /* SOMA_1065_OBS_APP: el Observatorio */
                     if (obs_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_OBSERVATORIO); fb_present(); }
                 }

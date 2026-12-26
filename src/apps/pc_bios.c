@@ -4,6 +4,8 @@
  *
  * Un servicio que tiene que esperar (una tecla, un sector) devuelve 1 o 2: la CPU se queda en la misma instruccion y la repite. */
 #include "pc_maq.h"
+#include "pc_letra.h"
+#include "pc_letra8.h"
 
 #define AL c->r[PC_AX].b[0]
 #define AH c->r[PC_AX].b[1]
@@ -26,9 +28,13 @@
 /* ---- la ROM: el servicio n entra por F000:(ENT + 16 n) */
 #define ENT 0xE000u
 enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3 };
-#define DISQ  0xFE00u         /* tabla de parametros de los disquetes (INT 1Eh) */
-#define CONF  0xFE20u         /* INT 15h, AH=C0h */
-#define HD(u) (0xFE40u + 16u * (uint32_t)(u))   /* INT 41h y 46h */
+#define L16   0xB000u         /* SOMA_1206_PC_VGA: las letras: 8x16, 8x14 y 8x8 */
+#define L14   0xC000u
+#define L8    0xD000u
+#define RAT   0xF840u         /* la IRQ del raton */
+#define DISQ  0xF900u         /* tabla de parametros de los disquetes (INT 1Eh) */
+#define CONF  0xF920u         /* INT 15h, AH=C0h */
+#define HD(u) (0xF940u + 16u * (uint32_t)(u))   /* INT 41h y 46h */
 static uint32_t pon(uint8_t *r, uint32_t o, const uint8_t *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) r[o + i] = s[i]; return o + n; }
 void pcb_rom(struct pc_maq *m)
 {
@@ -46,6 +52,10 @@ void pcb_rom(struct pc_maq *m)
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
     { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
+    /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
+     * servicio deja el acarreo, llama a la rutina del programa, que esta apuntada en 0040:00F0 */
+    for (uint32_t i = 0; i < 256; i++) { pon(r, L16 + i * 16, PC_LETRA[i], 16); pon(r, L14 + i * 14, PC_LETRA[i] + 1, 14); pon(r, L8 + i * 8, PC_LETRA8[i], 8); if (i < 128) pon(r, 0xFA6E + i * 8, PC_LETRA8[i], 8); }
+    { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x1E, 0x06, 0x0F, 0x3F, 0x74, 0x73, 0x05, 0xFB, 0xFF, 0x1E, 0xF0, 0x00, 0x07, 0x1F, 0x5D, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, RAT, s, sizeof s); }
     { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
     r[0xFFFE] = m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE;
     { static const char s[] = "SOMA PC BIOS (C) 2026 mlalejandre"; pon(r, 0xDF00, (const uint8_t *)s, sizeof s); }
@@ -63,23 +73,66 @@ static void bandera(struct pcc *c, uint32_t b, int si)
     pcc_e16(c, a, (uint16_t)(si ? f | b : f & ~b));
 }
 
-/* ---------------------------------------------------------------- INT 10h: la pantalla de texto */
+/* ---------------------------------------------------------------- INT 10h: la pantalla */
 static uint32_t col_n(struct pcc *c) { uint32_t n = b16(c, 0x4A); return n ? n : 80; }
+static uint32_t fil_n(struct pcc *c) { uint32_t n = b8(c, 0x84); return n && n < 60 ? n + 1u : 25; }
+static int grafico(const struct pc_maq *m) { return m->modo > 3 && m->modo != 7; }
 static uint32_t celda(struct pcc *c, uint32_t pag, uint32_t f, uint32_t k) { return 0xB8000u + ((pag * b16(c, 0x4C) + (f * col_n(c) + k) * 2) & 0x7FFF); }
 static void cursor_pon(struct pc_maq *m, uint32_t pag, uint32_t f, uint32_t k)
 {
     struct pcc *c = &m->c;
     p8(c, 0x50 + pag * 2, k); p8(c, 0x51 + pag * 2, f);
-    if (pag == b8(c, 0x62)) { uint32_t p = pag * b16(c, 0x4C) / 2 + f * col_n(c) + k; m->crtc[14] = (uint8_t)(p >> 8); m->crtc[15] = (uint8_t)p; }
+    if (pag == b8(c, 0x62) && !grafico(m)) { uint32_t p = pag * b16(c, 0x4C) / 2 + f * col_n(c) + k; m->crtc[14] = (uint8_t)(p >> 8); m->crtc[15] = (uint8_t)p; }
 }
-static void desplaza(struct pcc *c, uint32_t pag, int n, uint8_t at, int f0, int k0, int f1, int k1, int abajo)
+/* ---- SOMA_1206_PC_VGA: los modos graficos. La linea y de la columna de letra k: donde empieza y cuantos bytes ocupa una letra */
+static uint8_t *trozo(struct pc_maq *m, uint32_t pag, uint32_t y, uint32_t k, uint32_t *n)
 {
-    int col = (int)col_n(c);
+    if (m->modo <= 6) { *n = m->modo == 6 ? 1 : 2; return m->vram + (((y & 1) * 0x2000u + y / 2 * 80 + k * *n) & 0x3FFF); }
+    if (m->modo == 0x13) { *n = 8; return m->vga + ((y * 320 + k * 8) & 0xFFFF); }
+    *n = 4; return m->vga + (((pag * b16(&m->c, 0x4C) + y * col_n(&m->c) + k) * 4) & 0x3FFFF);
+}
+static uint32_t punto_l(struct pc_maq *m, uint32_t pag, uint32_t x, uint32_t y)
+{
+    uint32_t n, b = 0; const uint8_t *p = trozo(m, pag, y, x / 8, &n); x &= 7;
+    if (n == 8) return p[x];
+    if (n == 4) { for (int i = 0; i < 4; i++) b |= (uint32_t)(p[i] >> (7 - x) & 1) << i; return b; }
+    return n == 2 ? p[x >> 2] >> (6 - (x & 3) * 2) & 3u : p[0] >> (7 - x) & 1u;
+}
+static void punto_e(struct pc_maq *m, uint32_t pag, uint32_t x, uint32_t y, uint32_t v)
+{
+    if (m->modo != 0x13 && (v & 0x80)) v = punto_l(m, pag, x, y) ^ (v & 0x7F);     /* bit 7: XOR */
+    uint32_t n; uint8_t *p = trozo(m, pag, y, x / 8, &n); x &= 7;
+    if (n == 8) p[x] = (uint8_t)v;
+    else if (n == 4) for (int i = 0; i < 4; i++) p[i] = (uint8_t)((p[i] & ~(0x80 >> x)) | (v >> i & 1 ? 0x80 >> x : 0));
+    else if (n == 2) { uint32_t s = 6 - (x & 3) * 2; p += x >> 2; *p = (uint8_t)((*p & ~(3u << s)) | (v & 3) << s); }
+    else *p = (uint8_t)((*p & ~(0x80 >> x)) | (v & 1 ? 0x80 >> x : 0));
+}
+static void letra_g(struct pc_maq *m, uint32_t pag, uint32_t f, uint32_t k, uint8_t ch, uint32_t color)
+{
+    struct pcc *c = &m->c; uint32_t al = b8(c, 0x85), g = (m->modo <= 6 && ch >= 128 ? 0x1Fu : 0x43u) * 4; if (al < 8 || al > 16) al = 8;
+    uint32_t dir = ((uint32_t)pcc_l16(c, g + 2) << 4) + pcc_l16(c, g) + (m->modo <= 6 && ch >= 128 ? ch - 128u : ch) * al;     /* la letra que haya puesto el programa */
+    for (uint32_t y = 0; y < al; y++) { uint8_t b = pcc_l8(c, dir + y); for (uint32_t x = 0; x < 8; x++) { int si = b >> (7 - x) & 1; if (m->modo != 0x13 && (color & 0x80)) { if (si) punto_e(m, pag, k * 8 + x, f * al + y, color); } else punto_e(m, pag, k * 8 + x, f * al + y, si ? color : 0); } }
+}
+static void desplaza(struct pc_maq *m, uint32_t pag, int n, uint8_t at, int f0, int k0, int f1, int k1, int abajo)
+{
+    struct pcc *c = &m->c; int col = (int)col_n(c), fil = (int)fil_n(c);
     if (k1 >= col) k1 = col - 1;
-    if (f1 > 24) f1 = 24;
+    if (f1 >= fil) f1 = fil - 1;
     if (f0 > f1 || k0 > k1) return;
     int h = f1 - f0 + 1;
     if (!n || n > h) n = h;
+    if (grafico(m)) {
+        int al = b8(c, 0x85); if (al < 8 || al > 16) al = 8;
+        for (int i = 0; i < h * al; i++) {
+            int y = abajo ? (f1 + 1) * al - 1 - i : f0 * al + i, o = abajo ? y - n * al : y + n * al;
+            for (int k = k0; k <= k1; k++) {
+                uint32_t b; uint8_t *d = trozo(m, pag, (uint32_t)y, (uint32_t)k, &b);
+                if (i < (h - n) * al) __builtin_memmove(d, trozo(m, pag, (uint32_t)o, (uint32_t)k, &b), b);
+                else for (uint32_t q = 0; q < b; q++) d[q] = b == 8 ? at : b == 4 ? (at >> q & 1 ? 0xFF : 0) : at;
+            }
+        }
+        return;
+    }
     for (int i = 0; i < h; i++) {
         int f = abajo ? f1 - i : f0 + i, o = abajo ? f - n : f + n;
         for (int k = k0; k <= k1; k++) pcc_e16(c, celda(c, pag, (uint32_t)f, (uint32_t)k), i < h - n ? pcc_l16(c, celda(c, pag, (uint32_t)o, (uint32_t)k)) : (uint16_t)(at << 8 | ' '));
@@ -88,15 +141,17 @@ static void desplaza(struct pcc *c, uint32_t pag, int n, uint8_t at, int f0, int
 static void escribe_tty(struct pc_maq *m, uint32_t pag, uint8_t ch, int at)
 {
     struct pcc *c = &m->c;
-    uint32_t k = b8(c, 0x50 + pag * 2), f = b8(c, 0x51 + pag * 2), col = col_n(c);
+    uint32_t k = b8(c, 0x50 + pag * 2), f = b8(c, 0x51 + pag * 2), col = col_n(c), fil = fil_n(c); int g = grafico(m);
     switch (ch) {
-    case 7: break;                                    /* el pitido, con el altavoz (fase 2) */
+    case 7: break;                                    /* el pitido, con el altavoz */
     case 8: if (k) k--; break;
     case 13: k = 0; break;
     case 10: f++; break;
-    default: { uint32_t p = celda(c, pag, f, k); pcc_e8(c, p, ch); if (at >= 0) pcc_e8(c, p + 1, (uint8_t)at); if (++k >= col) { k = 0; f++; } break; }
+    default: if (g) letra_g(m, pag, f, k, ch, (uint32_t)(at < 0 ? 7 : at)); else { uint32_t p = celda(c, pag, f, k); pcc_e8(c, p, ch); if (at >= 0) pcc_e8(c, p + 1, (uint8_t)at); }
+        if (++k >= col) { k = 0; f++; }
+        break;
     }
-    if (f > 24) { f = 24; desplaza(c, pag, 1, pcc_l8(c, celda(c, pag, 24, k < col ? k : 0) + 1), 0, 0, 24, (int)col - 1, 0); }
+    if (f >= fil) { f = fil - 1; desplaza(m, pag, 1, g ? 0 : pcc_l8(c, celda(c, pag, f, k < col ? k : 0) + 1), 0, 0, (int)f, (int)col - 1, 0); }
     cursor_pon(m, pag, f, k);
 }
 static void dice(struct pc_maq *m, const char *s, int at) { for (; *s; s++) { if (*s == '\n') escribe_tty(m, 0, 13, at); escribe_tty(m, 0, (uint8_t)*s, at); } }
@@ -106,21 +161,27 @@ static void dice_n(struct pc_maq *m, uint32_t v, int at)
     do b[--i] = (char)('0' + v % 10); while (v /= 10);
     dice(m, b + i, at);
 }
+static void letra_v(struct pcc *c, uint32_t alto) { pcc_e16(c, 0x43 * 4, (uint16_t)(alto == 16 ? L16 : alto == 14 ? L14 : L8)); pcc_e16(c, 0x43 * 4 + 2, 0xF000); }
 static void modo_pon(struct pc_maq *m, uint32_t modo)
 {
     struct pcc *c = &m->c;
     int limpia = !(modo & 0x80);
     modo &= 0x7F;
-    if (modo > 3 && modo != 7) return;                /* los modos graficos, en la fase 2 */
-    if (modo == 7) modo = 3;
-    uint8_t *v = m->vram;
-    if (limpia) pcm_modo_texto(m, (int)modo);
-    else { m->modo = (uint8_t)modo; m->crtc[1] = modo < 2 ? 39 : 79; m->crtc[12] = m->crtc[13] = 0; }
-    (void)v;
-    p8(c, 0x49, modo); p16(c, 0x4A, modo < 2 ? 40 : 80); p16(c, 0x4C, modo < 2 ? 2048 : 4096); p16(c, 0x4E, 0);
+    if (!pcv_modo(m, (int)modo, limpia)) return;
+    uint32_t al = m->alto, pg = modo < 2 ? 2048u : modo <= 3 || modo == 7 ? 4096u : modo <= 6 ? 0x4000u : modo == 0x0D ? 0x2000u : modo == 0x0E ? 0x4000u : modo == 0x0F || modo == 0x10 ? 0x8000u : modo == 0x13 ? 0 : 0xA000u;
+    p8(c, 0x49, modo); p16(c, 0x4A, m->col); p16(c, 0x4C, pg); p16(c, 0x4E, 0);
     for (uint32_t i = 0; i < 8; i++) p16(c, 0x50 + i * 2, 0);
-    p16(c, 0x60, 0x0D0E); p8(c, 0x62, 0); p16(c, 0x63, 0x3D4); p8(c, 0x65, 0x29); p8(c, 0x66, 0x30);
-    p8(c, 0x84, 24); p16(c, 0x85, 16); p8(c, 0x87, 0x60); p8(c, 0x88, 9); p8(c, 0x89, 0x51);
+    p16(c, 0x60, 0x0D0E); p8(c, 0x62, 0); p16(c, 0x63, 0x3D4); p8(c, 0x65, m->cga_modo); p8(c, 0x66, m->cga_color);
+    p8(c, 0x84, modo == 0x11 || modo == 0x12 ? 29 : 24); p16(c, 0x85, al); p8(c, 0x87, 0x60 | (limpia ? 0 : 0x80)); p8(c, 0x88, 9); p8(c, 0x89, 0x51); p8(c, 0x8A, 0x0B);
+    pcc_e16(c, 0x1F * 4, L8 + 1024); pcc_e16(c, 0x1F * 4 + 2, 0xF000); letra_v(c, al);
+    if (m->raton.puesto) pcr_reinicia(m);
+}
+static void letra_alto(struct pc_maq *m, uint32_t al)      /* 11h: letra de otro alto en texto: 25, 28 o 50 lineas */
+{
+    struct pcc *c = &m->c; if (grafico(m)) return;
+    if (al < 2 || al > 32) return;
+    m->crtc[9] = (uint8_t)(0x40 | (al - 1)); m->crtc[10] = (uint8_t)(al - 3); m->crtc[11] = (uint8_t)(al - 2);
+    p8(c, 0x84, 400 / al - 1); p16(c, 0x85, al); p16(c, 0x4C, col_n(c) * (400 / al) * 2 + 256);
 }
 static void int10(struct pc_maq *m)
 {
@@ -129,7 +190,7 @@ static void int10(struct pc_maq *m)
     switch (AH) {
     case 0x00: modo_pon(m, AL); break;
     case 0x01: m->crtc[10] = CH & 0x3F; m->crtc[11] = CL & 0x1F; p16(c, 0x60, CX);
-        if ((CH & 31) < 8 && (CL & 31) < 8) {         /* pensado para letras de 8 lineas: aqui son de 16 */
+        if ((CH & 31) < 8 && (CL & 31) < 8 && b8(c, 0x85) > 8) {         /* pensado para letras de 8 lineas: aqui son de 16 */
             uint32_t a = CH & 31, b = CL & 31;
             m->crtc[10] = (uint8_t)((CH & 0x20) | (a >= 6 ? a + 7 : a * 2)); m->crtc[11] = (uint8_t)(b >= 6 ? b + 7 : b * 2 + 1);
         }
@@ -137,16 +198,30 @@ static void int10(struct pc_maq *m)
     case 0x02: cursor_pon(m, pag, DH, DL); break;
     case 0x03: DX = b16(c, 0x50 + pag * 2); CX = b16(c, 0x60); break;
     case 0x04: AH = 0; break;                         /* lapiz optico: no hay */
-    case 0x05: { uint32_t p = AL & 7, o; p8(c, 0x62, p); o = p * b16(c, 0x4C); p16(c, 0x4E, o); m->crtc[12] = (uint8_t)(o >> 9); m->crtc[13] = (uint8_t)(o >> 1);
+    case 0x05: { uint32_t p = AL & 7, o; p8(c, 0x62, p); o = p * b16(c, 0x4C); p16(c, 0x4E, o); if (!grafico(m)) o >>= 1; m->crtc[12] = (uint8_t)(o >> 8); m->crtc[13] = (uint8_t)o;
         cursor_pon(m, p, b8(c, 0x51 + p * 2), b8(c, 0x50 + p * 2)); break; }
-    case 0x06: desplaza(c, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 0); break;
-    case 0x07: desplaza(c, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 1); break;
-    case 0x08: AX = pcc_l16(c, celda(c, pag, b8(c, 0x51 + pag * 2), b8(c, 0x50 + pag * 2))); break;
+    case 0x06: desplaza(m, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 0); break;
+    case 0x07: desplaza(m, b8(c, 0x62), AL, BH, CH, CL, DH, DL, 1); break;
+    case 0x08:
+        if (grafico(m)) {                             /* que letra hay: se compara el dibujo */
+            uint32_t al = b8(c, 0x85), f = b8(c, 0x51 + pag * 2), k = b8(c, 0x50 + pag * 2); uint8_t d[16] = { 0 }; int q; if (al < 8 || al > 16) al = 8;
+            for (uint32_t y = 0; y < al; y++) for (uint32_t x = 0; x < 8; x++) if (punto_l(m, pag, k * 8 + x, f * al + y)) d[y] |= (uint8_t)(0x80 >> x);
+            for (q = 0; q < 256; q++) { uint32_t y = 0; while (y < al && pcv_letra((int)al, (uint8_t)q)[y] == d[y]) y++; if (y == al) break; }
+            AL = (uint8_t)(q < 256 ? q : 0); AH = 0; break;
+        }
+        AX = pcc_l16(c, celda(c, pag, b8(c, 0x51 + pag * 2), b8(c, 0x50 + pag * 2))); break;
     case 0x09: case 0x0A: {
+        if (grafico(m)) { uint32_t k = b8(c, 0x50 + pag * 2), f = b8(c, 0x51 + pag * 2); for (uint32_t i = 0; i < CX && k + i < col_n(c); i++) letra_g(m, pag, f, k + i, AL, BL); break; }
         uint32_t p = celda(c, pag, b8(c, 0x51 + pag * 2), b8(c, 0x50 + pag * 2));
         for (uint32_t i = 0; i < CX && i < 0x4000; i++) { uint32_t a = 0xB8000u + ((p - 0xB8000u + i * 2) & 0x7FFF); pcc_e8(c, a, AL); if (AH == 9) pcc_e8(c, a + 1, BL); }
         break; }
-    case 0x0E: escribe_tty(m, b8(c, 0x62), AL, -1); break;
+    case 0x0B:
+        if (m->modo > 6 || m->modo < 4) break;
+        m->cga_color = (uint8_t)(BH ? (m->cga_color & 0x1F) | (BL & 1) << 5 : (m->cga_color & 0x20) | (BL & 0x1F)); p8(c, 0x66, m->cga_color); pcv_cga(m);
+        break;
+    case 0x0C: if (grafico(m)) punto_e(m, pag, CX, DX, AL); break;
+    case 0x0D: if (grafico(m)) AL = (uint8_t)punto_l(m, pag, CX, DX); break;
+    case 0x0E: escribe_tty(m, b8(c, 0x62), AL, grafico(m) ? BL : -1); break;
     case 0x0F: AH = (uint8_t)col_n(c); AL = b8(c, 0x49); BH = b8(c, 0x62); break;
     case 0x10:                                        /* paleta */
         if (AL == 0) { if (BL < 32) m->attr[BL] = BH; }
@@ -156,10 +231,27 @@ static void int10(struct pc_maq *m)
         else if (AL == 7) { if (BL < 32) BH = m->attr[BL]; }
         else if (AL == 0x10) { m->dac[(BX & 255) * 3] = DH & 63; m->dac[(BX & 255) * 3 + 1] = CH & 63; m->dac[(BX & 255) * 3 + 2] = CL & 63; }
         else if (AL == 0x12) { for (uint32_t i = 0; i < CX * 3u && BX * 3u + i < 768; i++) m->dac[BX * 3u + i] = pcc_l8(c, ES(DX + i)) & 63; }
+        else if (AL == 0x13) { if (!BL) m->attr[16] = (uint8_t)((m->attr[16] & 0x7F) | (BH & 1) << 7); else m->attr[20] = m->attr[16] & 0x80 ? BH & 15 : (uint8_t)((BH & 3) << 2); }
+        else if (AL == 0x1A) { BL = m->attr[16] >> 7; BH = m->attr[16] & 0x80 ? m->attr[20] & 15 : (m->attr[20] >> 2) & 3; }
+        else if (AL == 0x1B) { for (uint32_t i = 0; i < CX && BX + i < 256; i++) { uint8_t *d = &m->dac[(BX + i) * 3]; d[0] = d[1] = d[2] = (uint8_t)((d[0] * 77u + d[1] * 151u + d[2] * 28u) >> 8); } }
         else if (AL == 0x15) { DH = m->dac[(BX & 255) * 3]; CH = m->dac[(BX & 255) * 3 + 1]; CL = m->dac[(BX & 255) * 3 + 2]; }
         else if (AL == 0x17) { for (uint32_t i = 0; i < CX * 3u && BX * 3u + i < 768; i++) pcc_e8(c, ES(DX + i), m->dac[BX * 3u + i]); }
         break;
-    case 0x11: if (AL == 0x30) { CX = 16; DL = 24; } break;               /* las letras son siempre de 16 */
+    case 0x11:
+        if (AL == 0x30) {
+            uint32_t o = BH == 0 ? pcc_l16(c, 0x1F * 4) : BH == 1 ? pcc_l16(c, 0x43 * 4) : BH == 2 || BH == 5 ? L14 : BH == 3 ? L8 : BH == 4 ? L8 + 1024 : L16, s = BH == 0 ? pcc_l16(c, 0x1F * 4 + 2) : BH == 1 ? pcc_l16(c, 0x43 * 4 + 2) : 0xF000;
+            CX = b16(c, 0x85); DL = b8(c, 0x84); BP = (uint16_t)o; c->s[PC_ES].sel = (uint16_t)s; c->s[PC_ES].base = s << 4;
+        } else if ((AL & 0xEF) == 0) {                                      /* la del programa: CX letras de BH bytes desde la DX, en ES:BP */
+            for (uint32_t i = 0; i < CX && i < 256; i++) for (uint32_t y = 0; y < BH && y < 32; y++) pcv_carga_una(m, BL, DX + i, y, pcc_l8(c, ES(BP + i * BH + y)));
+            if (AL & 0x10) letra_alto(m, BH);
+        } else if ((AL & 0xEF) == 1 || (AL & 0xEF) == 2 || (AL & 0xEF) == 4) {
+            uint32_t al = (AL & 15) == 1 ? 14 : (AL & 15) == 2 ? 8 : 16; if (!grafico(m)) pcv_carga(m, (int)al, BL);
+            if (AL & 0x10) letra_alto(m, al);
+        } else if (AL == 3) m->seq[3] = BL;
+        else if (AL == 0x20) { pcc_e16(c, 0x1F * 4, BP); pcc_e16(c, 0x1F * 4 + 2, c->s[PC_ES].sel); }
+        else if (AL == 0x21) { pcc_e16(c, 0x43 * 4, BP); pcc_e16(c, 0x43 * 4 + 2, c->s[PC_ES].sel); p16(c, 0x85, CX); p8(c, 0x84, BL == 1 ? 13 : BL == 2 ? 24 : BL == 3 ? 42 : DL - 1); }
+        else if (AL >= 0x22 && AL <= 0x24) { uint32_t al = AL == 0x22 ? 14 : AL == 0x23 ? 8 : 16; letra_v(c, al); p16(c, 0x85, al); p8(c, 0x84, BL == 1 ? 13 : BL == 2 ? 24 : BL == 3 ? 42 : DL - 1); }
+        break;
     case 0x12: if (BL == 0x10) { BH = 0; BL = 3; CX = 9; } else if (BL >= 0x30 && BL <= 0x36) AL = 0x12; break;
     case 0x13: {                                      /* escribir una cadena */
         uint32_t k0 = b8(c, 0x50 + pag * 2), f0 = b8(c, 0x51 + pag * 2), o = BP;
@@ -426,11 +518,12 @@ static void int1a(struct pc_maq *m)
 static void vectores(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
-    static const uint8_t CON[] = { 0x08, 0x09, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A };
+    static const uint8_t CON[] = { 0x33, 0x08, 0x09, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A };
     for (uint32_t i = 0; i < 0x78; i++) { pcc_e16(c, i * 4, i < 0x60 || i >= 0x70 ? ENT + 16 * S_IRET : 0); pcc_e16(c, i * 4 + 2, i < 0x60 || i >= 0x70 ? 0xF000 : 0); }
     for (uint32_t i = 0; i < sizeof CON; i++) pcc_e16(c, CON[i] * 4u, (uint16_t)(ENT + 16u * CON[i]));
     for (uint32_t i = 0x0A; i <= 0x0F; i++) pcc_e16(c, i * 4, ENT + 0xF20);
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
+    pcc_e16(c, 0x0C * 4, RAT); pcc_e16(c, 0x74 * 4, RAT);   /* el raton: IRQ 4 en el XT, 12 en el AT */
     pcc_e16(c, 0x1E * 4, DISQ);
     for (int u = 0; u < 2; u++) {
         const struct pc_disco *d = &m->d[2 + u]; uint8_t *r = m->rom + HD(u);
@@ -453,7 +546,7 @@ static int post(struct pc_maq *m)
         m->cmos[0x10] = 0x44; m->cmos[0x14] = 0x61; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
         { uint32_t e = m->ram_n > 0x100000 ? (m->ram_n - 0x100000) / 1024 : 0; if (e > 0xFFFF) e = 0xFFFF; m->cmos[0x17] = m->cmos[0x30] = (uint8_t)e; m->cmos[0x18] = m->cmos[0x31] = (uint8_t)(e >> 8); }
         static const uint8_t P[][2] = { { 0x20, 0x11 }, { 0x21, 0x08 }, { 0x21, 0x04 }, { 0x21, 0x01 }, { 0xA0, 0x11 }, { 0xA1, 0x70 }, { 0xA1, 0x02 }, { 0xA1, 0x01 },
-            { 0x21, 0xB8 }, { 0xA1, 0xBF }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0x43, 0x54 }, { 0x41, 18 }, { 0x43, 0xB6 } };
+            { 0x21, 0xA8 }, { 0xA1, 0xAF }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0x43, 0x54 }, { 0x41, 18 }, { 0x43, 0xB6 } };
         for (uint32_t i = 0; i < sizeof P / sizeof P[0]; i++) c->sal(m, P[i][0], P[i][1], 1);
         c->pide_salir = 0;
         { int y, mo, d, h, mi, s, ds; pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); uint32_t t = (uint32_t)(((uint64_t)(h * 3600 + mi * 60 + s) * PC_HZ) >> 16); p16(c, 0x6C, t); p16(c, 0x6E, t >> 16); }
@@ -522,7 +615,10 @@ int pcb_servicio(void *x, uint8_t n)
         uint32_t t = b16(c, 0x6C) | (uint32_t)b16(c, 0x6E) << 16;
         if (++t >= 0x1800B0) { t = 0; p8(c, 0x70, 1); }
         p16(c, 0x6C, t); p16(c, 0x6E, t >> 16);
+        if (!(t & 7)) pcr_vigila(m);
         return 0; }
+    case 0x33: pcr_int33(m); return 0;
+    case 0x74: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)pcr_irq(m)); return 0;
     case 0x09: { uint8_t s = (uint8_t)c->ent(m, 0x60, 1); if (m->perfil->nivel < PCN_286) { uint32_t v = m->p61; c->sal(m, 0x61, v | 0x80, 1); c->sal(m, 0x61, v & 0x7F, 1); }
         uint32_t f = pcc_flags(c) & ~1u; if (tecla(m, s)) f |= 1; pcc_flags_pon(c, f); return 0; }
     case 0x10: int10(m); return 0;

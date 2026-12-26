@@ -87,6 +87,12 @@ int main(int argc, char **av)
     pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
     pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(0, ""); pc_app_click(W / 2 - 180, H / 2 + 45, 0, 0, W, H); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco C.img") && !g_pcu_enc); OK(strstr(g_conf, "C /usuario/SOMA PC/Disco C.img")); foto(dir, "6_creado");
     orden("enciende"); OK(g_pcu_enc); corre(1000); OK(strstr(orden("texto"), "Disco duro 1: 99 MB")); orden("apaga"); OK(!g_pcu_enc);
+    /* SOMA_1206_PC_VGA: el raton, con la escena 14 de tests/pc_vga_1206.dat (modo 13h; su flecha blanca va donde el puntero) */
+    { FILE *f = fopen("tests/pc_vga_1206.dat", "rb"); memset(g_img, 0, sizeof g_img); OK(f && fread(g_img, 1, 4096, f) == 4096); if (f) fclose(f); g_img[3] = 14; }
+    orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); orden("velocidad 3"); orden("enciende"); corre(1500); foto(0, "");
+    { int cx = W / 2, cy = 380, n = 0; (void)pc_app_mouse(cx, cy, 0, 0, W, H, 0, 0); corre(100); OK(pc_app_tapa(cx, cy)); OK(!pc_app_tapa(5, 5)); foto(dir, "7_raton");
+      for (int y = cy - 2; y < cy + 40; y++) for (int x = cx - 2; x < cx + 40; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
+    orden("apaga"); OK(!pc_app_tapa(W / 2, 380));
     if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;

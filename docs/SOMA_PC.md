@@ -53,6 +53,11 @@ rehacen sobre ese `origin/main` y se entregan para aplicar.
 **Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
 AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en la Juegoteca, cada uno con su perfil.
 
+- [x] 1206 CGA, EGA, VGA y Mode X, comparados con la VGA de QEMU, y el ratón (INT 33h) sin capturarlo.
+- [ ] 1207 altavoz, AdLib, DMA y Sound Blaster.
+- [ ] velocidad regulable y juegos de DOS en la Juegoteca.
+- [ ] Monkey Island, jugado por el autor.
+
 **Fase 3, SOMA PC-386: Doom y Doom II.** GDT, LDT, IDT, tareas, modo protegido, V86, paginación, extensores (DOS/4GW, DPMI de cada
 juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 

@@ -218,6 +218,20 @@ static int cod_de(char ch, int *may)
     for (int i = 1; i < 58; i++) { if (B[i] == ch && ch) { *may = 0; return i; } if (A[i] == ch && ch) { *may = 1; return i; } }
     return 0;
 }
+/* SOMA_1206_PC_VGA: el raton: la ventana apunta donde esta dentro de la pantalla y el hilo se lo pasa. Un clic corto dura al menos tres pasos */
+static volatile int g_dx, g_dy, g_dw, g_dh;      /* donde se pinto la pantalla */
+static volatile uint32_t g_rx = 32768, g_ry = 32768, g_rb, g_usa; static volatile uint64_t g_izq, g_der; static int g_agarra;
+static int en_pantalla(int32_t mx, int32_t my) { return g_on && g_iw && mx >= g_dx && my >= g_dy && mx < g_dx + g_dw && my < g_dy + g_dh; }
+static void raton_mira(int32_t mx, int32_t my, int bot)
+{
+    if (!g_on || g_dw < 1 || g_dh < 1) { g_rb = 0; return; }
+    int32_t x = mx - g_dx, y = my - g_dy; x = x < 0 ? 0 : x >= g_dw ? g_dw - 1 : x; y = y < 0 ? 0 : y >= g_dh ? g_dh - 1 : y;
+    g_rx = (uint32_t)x * 65536u / (uint32_t)g_dw; g_ry = (uint32_t)y * 65536u / (uint32_t)g_dh;
+    if (!(bot & 1)) g_agarra = 0;
+    if ((bot & 4) && en_pantalla(mx, my)) g_der = timer_get_uptime_ms() + 50;
+    g_rb = (uint32_t)(g_agarra ? 1 : 0) | ((bot & 2) && en_pantalla(mx, my) ? 2u : 0u);
+}
+static uint32_t botones(void) { uint64_t t = timer_get_uptime_ms(); return g_rb | (t < g_izq ? 1u : 0u) | (t < g_der ? 2u : 0u); }
 static void teclas(uint8_t *k)
 {
     for (int i = 0; i < 32; i++) k[i] = 0;
@@ -277,6 +291,7 @@ static int paso(uint32_t us)
     if (q & Q_TEXTO && texto()) return -1;
     uint8_t k[32]; teclas(k);
     for (int i = 0; i < 32; i++) g_c->teclas[i] = k[i];
+    g_c->raton_x = g_rx; g_c->raton_y = g_ry; g_c->raton_b = selector_activo(&g_sel) || g_dlg ? 0 : botones();
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         g_c->a[0] = us;
@@ -286,7 +301,7 @@ static int paso(uint32_t us)
         (void)atiende_disco();
         if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
     }
-    g_mips_k = g_c->mips;
+    g_mips_k = g_c->mips; g_usa = g_c->raton_usa != 0;
     if (g_c->r[2]) {
         uint32_t w = g_c->w, h = g_c->h; BAR();
         if (w && h && w <= PC_ABI_W && h <= PC_ABI_H) { int o = !g_cual; pasa(PC_IMG_OFF, (uint8_t *)g_img[o], w * h * 4u, 0); g_iw = (int)w; g_ih = (int)h; BAR(); g_cual = o; g_ver++; gui_despierta(); }
@@ -300,7 +315,7 @@ static void apagada(int cayo)
 {
     maq_apaga();
     pcu_quiere(g_u[2].ruta, 0);                   /* SOMA_1204_PC_DISCO: con la maquina apagada, C: se puede escribir desde SOMA */
-    g_on = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
+    g_on = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
@@ -496,6 +511,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
     if (pw > 40 && ph > 40) {
         int dw = pw - 16, dh = dw * 3 / 4; if (dh > ph - 16) { dh = ph - 16; dw = dh * 4 / 3; }      /* con un poco de borde, como el cristal */
         int dx = px + (pw - dw) / 2, dy = py + (ph - dh) / 2;
+        g_dx = dx; g_dy = dy; g_dw = dw; g_dh = dh;
         fb_fill_rect((uint32_t)px, (uint32_t)py, (uint32_t)pw, (uint32_t)ph, 0x00000000u);
         if (g_on && g_iw) fb_blit_scale_suave(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
         else if (!g_on) {
@@ -539,15 +555,18 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         }
         return 1;
     }
+    if (en_pantalla(mx, my)) { g_agarra = 1; raton_mira(mx, my, 1); g_izq = timer_get_uptime_ms() + 50; }
     return 1;
 }
+int pc_app_tapa(int32_t mx, int32_t my) { return g_usa && en_pantalla(mx, my) && !selector_activo(&g_sel) && !g_dlg; }
 int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
 {
     (void)x; (void)y; (void)w; (void)h;
     int a = -1, b = -1;
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
-    if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
+    if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
+    raton_mira(mx, my, held);
     if (a != b) g_ver++;
     return a != b;
 }

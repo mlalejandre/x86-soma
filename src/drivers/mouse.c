@@ -189,9 +189,18 @@ static void reload_cursor_bitmap(void)
     fb_cursor_set_hotspot(id == CURSOR_CROSSHAIR ? (int32_t)w / 2 : 0, id == CURSOR_CROSSHAIR ? (int32_t)h / 2 : 0);
 }
 
+static int cursor_oculto;                 /* SOMA_1206_PC_VGA */
+void mouse_oculta(int si)
+{
+    static const uint32_t nada[1] = { 0 };
+    if (!si == !cursor_oculto) return;
+    cursor_oculto = si;
+    if (si) { fb_cursor_set_image(nada, 1, 1); fb_cursor_set_hotspot(0, 0); } else reload_cursor_bitmap();
+}
 int mouse_set_cursor(int cursor_id)
 {
     if (cursor_id < 0 || cursor_id >= CURSOR_COUNT) return 0;
+    cursor_oculto = 0;
     active_cursor_id = cursor_id;
     reload_cursor_bitmap();
     return 1;
@@ -581,6 +590,7 @@ int mouse_left_held(void)
 {
     return mouse_left_down;
 }
+int mouse_right_held(void) { return mouse_right_down; }        /* SOMA_1206_PC_VGA */
 
 int point_in_rect(int32_t px, int32_t py, uint32_t rx, uint32_t ry, uint32_t rw, uint32_t rh)
 {

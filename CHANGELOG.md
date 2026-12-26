@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1206_PC_VGA -->
+### SOMA PC: gráficos y ratón (1206)
+
+- **SOMA PC tiene ya gráficos**: CGA, EGA, VGA y los modos raros de los juegos, comparados punto por punto con la VGA de QEMU. El ratón de SOMA funciona dentro de DOS sin capturarlo y sin cargar ningún controlador.
+
 <!-- SOMA_1205_PC_COMPARTIDA -->
 ### SOMA PC: una carpeta compartida en vivo (1205)
 

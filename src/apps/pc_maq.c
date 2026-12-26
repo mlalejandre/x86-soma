@@ -1,6 +1,5 @@
 /* SOMA_1202_PC_MAQUINA: el ordenador de SOMA PC (ver pc_maq.h) */
 #include "pc_maq.h"
-#include "pc_letra.h"
 
 /* las velocidades son las de la epoca: unas 0,33 MIPS un 8086 a 4,77 MHz; el resto, cuando llegue su fase, se ajusta midiendo */
 const struct pc_perfil PC_PERFILES[PCP_N] = {
@@ -236,59 +235,11 @@ static uint8_t cmos_l(struct pc_maq *m)
     return m->cmos[i];
 }
 
-/* ---------------------------------------------------------------- pantalla: los registros (los modos graficos, en la fase 2) */
-/* 3DAh: el barrido, a 70 cuadros por segundo y 449 lineas */
-static uint8_t vga_estado(struct pc_maq *m)
-{
-    uint64_t t = pcm_ahora(m) * 1000000u / PC_HZ;
-    uint32_t en = (uint32_t)(t % 14268), li = en * 449u / 14268u, h = (en * 449u % 14268u) * 100u / 14268u;
-    m->attr_ff = 0;
-    return (uint8_t)((li >= 400 || h >= 80 ? 1 : 0) | (li >= 412 && li < 414 ? 8 : 0));
-}
-static uint8_t vga_l(struct pc_maq *m, uint32_t p)
-{
-    switch (p) {
-    case 0x3C0: return m->attr_i;
-    case 0x3C1: return m->attr[m->attr_i & 31];
-    case 0x3C2: return 0x10;
-    case 0x3C4: return m->seq_i;
-    case 0x3C5: return m->seq[m->seq_i & 7];
-    case 0x3C6: return 0xFF;
-    case 0x3C7: return 0;
-    case 0x3C8: return m->dac_i;
-    case 0x3C9: { uint32_t k = m->dac_l * 3u + m->dac_c; if (++m->dac_c == 3) { m->dac_c = 0; m->dac_l++; } return m->dac[k % 768u]; }
-    case 0x3CC: return m->misc;
-    case 0x3CE: return m->gc_i;
-    case 0x3CF: return m->gc[m->gc_i & 15];
-    case 0x3D4: return m->crtc_i;
-    case 0x3D5: return m->crtc[m->crtc_i & 31];
-    case 0x3DA: return vga_estado(m);
-    default: return 0xFF;
-    }
-}
-static void vga_e(struct pc_maq *m, uint32_t p, uint8_t v)
-{
-    switch (p) {
-    case 0x3C0: if (!m->attr_ff) m->attr_i = v; else m->attr[m->attr_i & 31] = v; m->attr_ff ^= 1; break;
-    case 0x3C2: m->misc = v; break;
-    case 0x3C4: m->seq_i = v; break;
-    case 0x3C5: m->seq[m->seq_i & 7] = v; break;
-    case 0x3C7: m->dac_l = v; m->dac_c = 0; break;
-    case 0x3C8: m->dac_i = v; m->dac_c = 0; break;
-    case 0x3C9: m->dac[m->dac_i * 3u + m->dac_c] = v & 63; if (++m->dac_c == 3) { m->dac_c = 0; m->dac_i++; } break;
-    case 0x3CE: m->gc_i = v; break;
-    case 0x3CF: m->gc[m->gc_i & 15] = v; break;
-    case 0x3D4: m->crtc_i = v; break;
-    case 0x3D5: m->crtc[m->crtc_i & 31] = v; break;
-    default: break;
-    }
-}
-
 /* ---------------------------------------------------------------- puertos */
 static uint8_t in8(struct pc_maq *m, uint32_t p)
 {
     int at = m->perfil->nivel >= PCN_286;
-    if (p >= 0x3C0 && p <= 0x3DF) return vga_l(m, p);
+    if (p >= 0x3C0 && p <= 0x3DF) return pcv_in(m, p);
     if (p < 0x20 || (p >= 0x80 && p < 0x90) || (p >= 0xC0 && p < 0xE0)) return 0;     /* DMA: con el sonido (fase 2) */
     switch (p) {
     case 0x20: case 0xA0: { if (p == 0xA0 && !at) break; const struct pc_pic *q = &m->pic[p == 0xA0]; return q->lee_isr ? q->isr : q->irr; }
@@ -309,7 +260,7 @@ static uint8_t in8(struct pc_maq *m, uint32_t p)
 static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
 {
     int at = m->perfil->nivel >= PCN_286;
-    if (p >= 0x3C0 && p <= 0x3DF) { vga_e(m, p, v); return; }
+    if (p >= 0x3C0 && p <= 0x3DF) { pcv_out(m, p, v); return; }
     switch (p) {
     case 0x20: case 0x21: pic_e(m, &m->pic[0], (int)(p & 1), v); break;
     case 0xA0: case 0xA1: if (at) pic_e(m, &m->pic[1], (int)(p & 1), v); break;
@@ -343,26 +294,14 @@ static uint8_t *pagina(void *x, uint32_t f, int escribe)
     if (f < 0xA0000u) return f + 4096u <= m->ram_n ? m->ram + f : 0;
     if (f < 0x100000u) {
         if (f >= 0xF0000u) return escribe ? 0 : m->rom + (f - 0xF0000u);
-        if (f >= 0xB8000u && f < 0xC0000u) return m->vram + (f - 0xB8000u);
-        return 0;
+        return f < 0xC0000u ? pcv_pagina(m, f) : 0;
     }
     return f <= m->ram_n && m->ram_n - f >= 4096u ? m->ram + f : 0;
 }
-static uint8_t mem_l(void *x, uint32_t f) { (void)x; (void)f; return 0xFF; }
-static void mem_e(void *x, uint32_t f, uint8_t v) { (void)x; (void)f; (void)v; }
+static uint8_t mem_l(void *x, uint32_t f) { return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
+static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC0000u) pcv_esc((struct pc_maq *)x, f, v); }
 
 /* ---------------------------------------------------------------- encender y correr */
-static const uint8_t PALETA[16][3] = { { 0, 0, 0 }, { 0, 0, 42 }, { 0, 42, 0 }, { 0, 42, 42 }, { 42, 0, 0 }, { 42, 0, 42 }, { 42, 21, 0 }, { 42, 42, 42 },
-    { 21, 21, 21 }, { 21, 21, 63 }, { 21, 63, 21 }, { 21, 63, 63 }, { 63, 21, 21 }, { 63, 21, 63 }, { 63, 63, 21 }, { 63, 63, 63 } };
-void pcm_modo_texto(struct pc_maq *m, int modo)
-{
-    m->modo = (uint8_t)modo;
-    PZ(m->crtc, 0, sizeof m->crtc);
-    m->crtc[1] = modo < 2 ? 39 : 79; m->crtc[9] = 0x4F; m->crtc[10] = 13; m->crtc[11] = 14;
-    for (int i = 0; i < 16; i++) { m->attr[i] = (uint8_t)i; for (int k = 0; k < 3; k++) m->dac[i * 3 + k] = PALETA[i][k]; }
-    m->attr[16] = 0x0C;                               /* el bit 7 del atributo, parpadeo */
-    for (uint32_t i = 0; i < sizeof m->vram; i += 2) { m->vram[i] = ' '; m->vram[i + 1] = 7; }
-}
 void pcm_reinicia(struct pc_maq *m)
 {
     m->t = m->t_resto = 0; m->tramo = 0; m->alarma = 0; m->irq0_t = 0;
@@ -372,11 +311,11 @@ void pcm_reinicia(struct pc_maq *m)
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = 0; m->k_cfg = 1; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
-    pcm_modo_texto(m, 3);
     struct pcc *c = &m->c;
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;
     pcc_reinicia(c, m->perfil->nivel);
+    (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0;
     a20(m, 1);                                        /* como la dejan casi todas las BIOS */
 }
 void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n)
@@ -452,36 +391,7 @@ void pcm_geometria(struct pc_disco *d, const uint8_t *s)
 }
 
 /* ---------------------------------------------------------------- la imagen */
-void pcm_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase)
-{
-    int col = m->crtc[1] + 1; if (col > 80) col = 80;
-    if (col < 2) col = 40;
-    int doble = col <= 40, W = PC_IMG_W, H = PC_IMG_H;
-    uint32_t pal[16];
-    for (int i = 0; i < 16; i++) {
-        const uint8_t *d = &m->dac[(m->attr[i] & 15) * 3];
-        pal[i] = (uint32_t)(d[0] * 255 / 63) << 16 | (uint32_t)(d[1] * 255 / 63) << 8 | (uint32_t)(d[2] * 255 / 63);
-    }
-    uint32_t ini = (uint32_t)m->crtc[12] << 8 | m->crtc[13], cur = (uint32_t)m->crtc[14] << 8 | m->crtc[15];
-    int c0 = m->crtc[10] & 31, c1 = m->crtc[11] & 31, hay = !(m->crtc[10] & 0x20) && c0 <= c1 && (fase & 15) < 8;
-    int parp = m->attr[16] & 8;
-    for (int f = 0; f < 25; f++) for (int k = 0; k < col; k++) {
-        uint32_t pos = ini + (uint32_t)(f * col + k), o = pos * 2 & 0x7FFF;
-        uint8_t ch = m->vram[o], at = m->vram[o + 1];
-        uint32_t tinta = pal[at & 15], papel = pal[parp ? (at >> 4) & 7 : at >> 4];
-        if (parp && (at & 0x80) && (fase & 31) >= 16) tinta = papel;
-        for (int y = 0; y < 16; y++) {
-            uint32_t b = PC_LETRA[ch][y], n = b << 1 | (ch >= 0xC0 && ch <= 0xDF ? b & 1 : 0);   /* 9 puntos de ancho: los marcos llegan al noveno */
-            if (hay && pos == cur && y >= c0 && y <= c1) n = 0x1FF;
-            uint32_t *q = px + (f * 16 + y) * W + k * (doble ? 18 : 9);
-            for (int x = 0; x < 9; x++) {
-                uint32_t v = n >> (8 - x) & 1 ? tinta : papel;
-                if (doble) { q[x * 2] = v; q[x * 2 + 1] = v; } else q[x] = v;
-            }
-        }
-    }
-    *pw = W; *ph = H;
-}
+void pcm_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase) { pcv_imagen(m, px, pw, ph, fase); }
 int pcm_texto(struct pc_maq *m, char *o, int cap)
 {
     int col = m->crtc[1] + 1, n = 0; if (col > 80 || col < 2) col = 80;
