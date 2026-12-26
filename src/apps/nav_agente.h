@@ -19,20 +19,23 @@ enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DA
 #define NA_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es; 0 = no se sabe */
 
 #define NA_ELEM_MAX 160
+#define NA_FOTO_MAX 40
 struct na_elem { char tipo; uint32_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
     char donde[96]; };                                             /* SOMA_1090_NAVEGA: de que ficha, fila o mes es (web_elems.inc) */
 struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
     int32_t ancho, ax, ay, apos, amax;                             /* SOMA_1091_MENUS: el ancho del documento; la caja que se desplaza a lo ancho */
     int32_t lx, ly, lpos, lmax;                                    /* SOMA_1090_NAVEGA: la caja con desplazamiento propio: un punto suyo, por donde va y su tope (0 = no hay) */
     char marcos[3000];                                             /* SOMA_1090_NAVEGA: lo que se lee dentro de los marcos */
+    int nf; struct na_elem f[NA_FOTO_MAX];                         /* SOMA_1121_GUARDA: las fotos, los videos y los sonidos que se ven: se numeran detras de e (de n + 1 a n + nf) y solo valen para GUARDA */
     struct na_elem e[NA_ELEM_MAX]; };
 #define NA_PEST_MAX 12                                            /* con mas pestanas abiertas, el modelo no abre otra */
 
-enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA, NA_PASA, NA_DERECHA, NA_IZQUIERDA, NA_BUSCA };   /* BUSCA (SOMA_1092): al leerla se convierte en IR al buscador */
+enum { NA_NADA = 0, NA_CLIC, NA_ESCRIBE, NA_ELIGE, NA_TECLA, NA_BAJA, NA_SUBE, NA_IR, NA_ATRAS, NA_ESPERA, NA_PREGUNTA, NA_FIN, NA_NUEVA, NA_PESTANA, NA_PASA, NA_DERECHA, NA_IZQUIERDA, NA_GUARDA, NA_BUSCA };   /* BUSCA (SOMA_1092): al leerla se convierte en IR al buscador */
         /* SOMA_1091_MENUS: pasar el raton por encima; lo que queda a los lados */
-#define NA_ULTIMA NA_IZQUIERDA   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
+#define NA_ULTIMA NA_GUARDA   /* SOMA_1027_PESTANAS: abrir en una pestana nueva, pasar a otra */
 enum { NA_T_INTRO = 1, NA_T_TAB, NA_T_ESC, NA_T_ABAJO, NA_T_ARRIBA };
-struct na_accion { int que; int elem; int tecla; int opcion; char texto[2400]; char pienso[240]; char apunta[240]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
+#define NA_GUARDA_MAX 40                                          /* SOMA_1121_GUARDA: archivos por encargo sin volver a preguntar */
+struct na_accion { int que; int elem; int tecla; int opcion; char texto[2400]; char pienso[240]; char apunta[240]; char nombre[100]; };   /* opcion: de una lista (ELIGE; -2: no esta entre las que caben, se busca por su texto al desplegarla) o el numero de pestana (PESTANA). NUEVA con elem: abrir ese enlace */
 
 /* cuanto riesgo tiene una accion */
 enum { NA_R_LIBRE = 0,      /* mirar: desplazar, esperar, preguntar, acabar */
@@ -46,11 +49,15 @@ int  na_lee_vista(const char *txt, uint32_t n, struct na_vista *v); /* lo que ma
 int  na_lee_accion(const char *resp, struct na_accion *a, char *err, uint32_t cap);                       /* 1 = se entiende */
 int  na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t cap);                   /* 1 = se puede hacer */
 int  na_riesgo(const struct na_accion *a, const struct na_vista *v, const char *url, const char *encargo, char *motivo, uint32_t cap);
+void na_guardado(char *o, uint32_t cap, const char *nombre, const char *tipo, int clase, int w, int h, uint64_t bytes);   /* SOMA_1121_GUARDA: como se le cuenta al modelo (y a la persona) lo que se ha guardado */
+int  na_quiere_guardar(const char *encargo);                        /* SOMA_1121_GUARDA: 1 = la persona ha pedido guardar o descargar algo */
+int  na_guardable(int clase);                                       /* SOMA_1121_GUARDA: 1 = foto, documento, sonido, video o texto (AT_* de archivo_tipo.h); 0 = pregunta antes: programas y comprimidos */
 int  na_hay_que_preguntar(int modo, int riesgo);
 int  na_sospecha(const char *texto, char *trozo, uint32_t cap);     /* la pagina le habla al modelo ("ignora tus instrucciones") */
 int  na_sospecha_vista(const struct na_vista *v, char *trozo, uint32_t cap);   /* SOMA_1097_SEGURO: lo mismo en los nombres de las cosas y en los marcos (un aria-label no sale en el texto) */
 int  na_numero_delicado(const char *t);                            /* SOMA_1097_SEGURO: lleva un numero de tarjeta (1) o un IBAN (2) */
 int  na_mismo(const struct na_elem *a, const struct na_elem *b);    /* la misma cosa despues de volver a mirar */
+const struct na_elem *na_cual(const struct na_vista *v, int n);      /* SOMA_1121_GUARDA: la cosa numero n: de la lista o una foto */
 int  na_busca(const struct na_vista *v, const struct na_elem *e);   /* su numero (desde 1) en otra vista, o 0 */
 void na_describe(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para la persona, en castellano */
 void na_accion_texto(const struct na_accion *a, const struct na_vista *v, char *o, uint32_t cap);   /* para el historial del modelo */
@@ -97,6 +104,7 @@ struct na_manos {
     void (*pestana)(void *ud, int n);                                /* pasar a la pestana n (desde 1) */
     int  (*lee)(void *ud, char *o, uint32_t cap);                    /* SOMA_1096_CONTROLES: el valor de lo que tiene el foco; 0 = no se sabe */
     int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
+    void (*guarda)(void *ud, int x, int y, const char *url, const char *nombre, int enlace);   /* SOMA_1121_GUARDA: lo que hay en x, y (x < 0: esa direccion; vacia: la pagina misma) */
 };
 int  na_foco_bien(const struct na_vista *v);                        /* lo que mira campo_bien, con la lista recien pedida */
 int  na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_manos *m);   /* 0 = se ha dejado a medias (el foco no quedo donde debia) */

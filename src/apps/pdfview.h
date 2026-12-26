@@ -22,4 +22,5 @@ int  pdfview_open_data(const char *name, uint8_t *data, uint32_t len);
 int  pdfview_selected(void);
 const char *pdfview_doc_title(void);
 const char *pdfview_error(void);
+int  pdfview_texto(int pag, char *o, int cap, int *np);   /* SOMA_1121_GUARDA: el texto desde esa pagina, las que quepan (hasta 4), y pasa a verla: cuantas */
 #endif

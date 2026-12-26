@@ -17,6 +17,8 @@
 #include "web_claves.h"                                 /* SOMA_824_CLAVES */
 #include "llavero.h"
 #include "gestor_desc.h"                                /* SOMA_825_DESCARGAS */
+#include "gestor_app.h"
+#include "archivo_tipo.h"                               /* SOMA_1121_GUARDA */
 #include "pdfw.h"                                       /* SOMA_826_PDF */
 #include "textfield.h"
 #include "nav_agente.h"                                 /* SOMA_1025_MODOS */
@@ -1038,6 +1040,11 @@ static void pdf_nombre(const char *tit, char *o, uint32_t cap)
 /* SOMA_1012_BAJAR: lo que la pagina quiere guardar (un enlace con download, una respuesta que viene como adjunto) va a Descargas; si solo hay direccion,
  * lo baja el gestor. El nombre lo dice la web: se limpia, y nunca pisa otro archivo */
 static uint32_t s_bajados; static char s_baja_ult[300];
+/* SOMA_1121_GUARDA: que ha pasado con lo ultimo, para el navegador autonomo. ok: 1 guardado, 2 lo baja el gestor (id), 0 no (mot) */
+static struct { volatile uint32_t n; int ok; uint32_t id, tam; struct at_info t; char nom[GD_NOMBRE_MAX], mot[160]; } s_baja;
+static int s_ag_perm; static uint32_t s_ag_hash[NA_GUARDA_MAX]; static int s_ag_nh;      /* la persona ha dejado guardar un programa; lo ya guardado en este encargo */
+static int ag_lleva(void);
+static void baja_no(const char *m) { s_baja.ok = 0; wu_copy(s_baja.mot, m, sizeof s_baja.mot); s_baja.n++; }
 static void baja_guarda(struct wpage *p)
 {
     char url[2048], pide[160], nom[GD_NOMBRE_MAX], ruta[300]; const uint8_t *d = 0; uint32_t n = 0; url[0] = pide[0] = 0;
@@ -1049,10 +1056,25 @@ static void baja_guarda(struct wpage *p)
 #endif
     { if (!p) return; wu_copy(url, p->baja_url, sizeof url); wu_copy(pide, p->baja_nom, sizeof pide); d = (const uint8_t *)p->baja_d; n = d ? p->baja_n : 0; }
     gd_nombre_limpio(pide, nom, sizeof nom); char m[380]; uint32_t l;
+    memset(&s_baja.t, 0, sizeof s_baja.t); wu_copy(s_baja.nom, nom, sizeof s_baja.nom); s_baja.tam = n; s_baja.id = 0;
     if (!n) {
-        if ((wu_startsi(url, "http://") || wu_startsi(url, "https://")) && gd_anade(url)) { wu_copy(m, "Descargando: ", sizeof m); l = wu_strlen(m); wu_copy(m + l, nom, sizeof m - l); clip_toast_ms(m, 3000); }
-        else clip_toast("No se pudo guardar el archivo");
+        if ((wu_startsi(url, "http://") || wu_startsi(url, "https://")) && (s_baja.id = gestor_pide(url)) != 0) { s_baja.ok = 2; s_baja.n++; wu_copy(m, "Descargando: ", sizeof m); l = wu_strlen(m); wu_copy(m + l, nom, sizeof m - l); clip_toast_ms(m, 3000); }
+        else { clip_toast("No se pudo guardar el archivo"); baja_no("no se pudo empezar a bajar"); }
         return;
+    }
+    (void)at_mira(d, n, &s_baja.t);
+    if (ag_lleva()) {                                                     /* SOMA_1121_GUARDA: lo pide el modelo, o un boton que ha pulsado el */
+        const char *no = 0; uint32_t h = 2166136261u; for (uint32_t i = 0; i < n; i++) h = (h ^ d[i]) * 16777619u;
+        if (!s_ag_perm && (s_baja.t.clase == AT_PROGRAMA || s_baja.t.clase == AT_COMPRIMIDO)) no = "PERMISO";
+        for (int i = 0; i < s_ag_nh && !no; i++) if (s_ag_hash[i] == h) no = "ya lo ten\303\255as: es el mismo archivo";
+        if (no) {
+            baja_no(no);
+#if defined(__x86_64__)
+            if (s_r3) web_r3_image_free();
+#endif
+            return;
+        }
+        if (s_ag_nh < NA_GUARDA_MAX) s_ag_hash[s_ag_nh++] = h;
     }
     char dir[96]; acceso_carpeta(ACC_DESCARGAS, dir, sizeof dir); if (unid_ruta(dir, 0) >= 0) (void)unid_mkdir(dir, 0);      /* la primera vez puede no estar */
     const char *ext = nom + wu_strlen(nom); for (const char *q = nom + 1; nom[0] && *q; q++) if (*q == '.') ext = q;
@@ -1063,7 +1085,8 @@ static void baja_guarda(struct wpage *p)
     if (!hay && vfs_write(ruta, (const char *)d, n) >= 0) {
         s_bajados++; wu_copy(s_baja_ult, ruta, sizeof s_baja_ult); const char *b = ruta; for (const char *q = ruta; *q; q++) if (*q == '/') b = q + 1;
         wu_copy(m, acceso_usuario() ? "Guardado en Descargas: " : "Guardado hasta apagar (sin carpeta personal): ", sizeof m); l = wu_strlen(m); wu_copy(m + l, b, sizeof m - l); clip_toast_ms(m, 4000);
-    } else clip_toast("No se pudo guardar el archivo");
+        wu_copy(s_baja.nom, b, sizeof s_baja.nom); s_baja.ok = 1; s_baja.n++;
+    } else { clip_toast("No se pudo guardar el archivo"); baja_no("no se pudo escribir en el disco"); }
 #if defined(__x86_64__)
     if (s_r3) web_r3_image_free();
 #endif

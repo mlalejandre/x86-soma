@@ -30,8 +30,8 @@ Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del bot�
 | Riesgo | Qué entra | Asistido | Autónomo |
 |---|---|---|---|
 | Libre | desplazar, esperar, preguntar, acabar | sigue | sigue |
-| Normal | un clic corriente, escribir en un campo, volver atrás, ir a un sitio nombrado en el encargo | pregunta | sigue |
-| Crítico | enviar contraseñas, pagos o datos personales; comprar, borrar, enviar, publicar, aceptar condiciones; descargar o subir archivos; ir a un sitio no nombrado | pregunta | pregunta |
+| Normal | un clic corriente, escribir en un campo, volver atrás, ir a un sitio nombrado en el encargo; guardar fotos, documentos, sonidos y vídeos **si el encargo pide guardarlos** (decisión del autor, 25-12) | pregunta | sigue |
+| Crítico | enviar contraseñas, pagos o datos personales; comprar, borrar, enviar, publicar, aceptar condiciones; subir archivos; descargar lo que no se ha pedido, un programa o un comprimido, o más de 40 archivos; ir a un sitio no nombrado | pregunta | pregunta |
 | De la persona | escribir una contraseña o los datos de una tarjeta | lo hace ella | lo hace ella |
 
 - **Cookies:** aceptar o rechazar un aviso de cookies es normal, no crítico (decisión del autor). Que un botón está en un aviso lo dice el motor (`EL_F_GALLETAS`). «Rechazar y suscribirse» sigue siendo crítico.
@@ -61,6 +61,7 @@ Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del bot�
 | 1026 | el botón de SOMA en la barra y el campo del panel con ratón, selección, portapapeles y dictado |
 | 1027 | pestañas para enseñar varias opciones; lo que se le pide a SOMA en el sistema va al modo autónomo |
 | 1090 | fallos encontrados pidiéndole vuelos, ofertas, un hotel y una mesa |
+| 1121 | `GUARDA`: fotos, PDF, música y vídeos a Descargas, y leer un PDF <!-- SOMA_1121_GUARDA --> |
 
 ## Qué falta
 

@@ -58,6 +58,7 @@ voces/
 /llm.conf
 *.wav
 *.pdf
+!tests/web/1121/informe.pdf
 
 # SOMA_262_PUBLICAR: respaldos de los parches de un solo archivo (los usa --revertir; tienen copias de archivos antiguos)
 # y lo preparado para Claude. Son locales.

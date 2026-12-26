@@ -588,6 +588,17 @@ static void copy_text(void)
     if (t) { int n = pdf_page_text(&pg, t, cap); if (n > 0) { clip_set_text(t, (uint32_t)n); clip_toast("Texto de la p\303\241gina copiado"); say("Texto de la p\303\241gina copiado al portapapeles", 1); } else say("Esta p\303\241gina no tiene texto (puede ser una imagen escaneada)", 0); kfree(t); }
     pdf_page_free(&pg);
 }
+int pdfview_texto(int pag, char *o, int cap, int *np)
+{
+    int n = 0, k = 0; if (np) *np = g_pdf ? g_np : 0; if (cap > 0) o[0] = 0;
+    if (!g_pdf || pag < 0 || pag >= g_np) return 0;
+    go_page(pag);
+    for (; k < 4 && pag + k < g_np && n + 400 < cap; k++) {
+        struct pdf_page pg; if (pdf_render_page(g_pdf, pag + k, 256, &pg) != 0) break;
+        int m = pdf_page_text(&pg, o + n, cap - n - 2); pdf_page_free(&pg); if (m > 0) n += m; o[n++] = '\n'; o[n] = 0;
+    }
+    return k;
+}
 static void open_picker(void) { scan_files(); g_picker = 1; g_pick_sel = 0; g_pick_scroll = 0; }
 int pdfview_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {

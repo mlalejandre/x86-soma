@@ -336,6 +336,20 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
+if toca("1121"):                                                        # SOMA_1121_GUARDA: el navegador autonomo guarda fotos, documentos y sonidos
+    d = tempfile.mkdtemp()
+    def baja(encargo, *resp): return subprocess.run([str(MOTOR), B + "guarda_1121.html", "-q", "-t", "300", "-G", encargo], input="".join("ACCION: " + x + "\n.\n" for x in resp), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", BANCO_BAJA=d, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
+    ev = lambda r: [l[4:-4] for l in r.splitlines() if l.startswith("===") and "TURNO" not in l]
+    r = baja("busca tres fotos y guardalas, y el informe en PDF", "FIN ver"); L = {}; [L.setdefault(m[1], int(m[0])) for m in re.findall(r'^\[(\d+)\] (?:\w+ )?"([^"]*)"', r, re.M)]; F = re.findall(r'^\[(\d+)\] "([^"]*)"', r, re.M)
+    di([x[1] for x in F] == ["Castillo rosa", "Tren azul", "Noria verde"] and "240x180, la hay de 1200 de ancho" in r, "las fotos que se ven, sin iconos", r[:1800])
+    f = dict((b, a) for a, b in F)
+    r = baja("busca tres fotos y guardalas, y el informe en PDF", "GUARDA %s castillo" % f["Castillo rosa"], "GUARDA %s" % f["Tren azul"], "GUARDA [%d]: Noria" % (L["Noria verde"]), "GUARDA %s otra vez" % f["Castillo rosa"], "GUARDA %d" % L["Informe anual"], "GUARDA %d" % L["Escuchar"], "GUARDA %d" % L["Lote"], "GUARDA %d" % L["La cesta"], "CLIC %d" % L["Descargar datos"], "GUARDA 99", "FIN ya"); v = ev(r)
+    di("\u00abcastillo.jpg\u00bb (JPEG de 1200x900" in v[0] and "\u00abgrande2.webp\u00bb (WebP de 900x600" in v[1] and "\u00abNoria.gif\u00bb (GIF de 240x180" in v[2] and "es peque" in v[2], "la foto grande, la del enlace y la que hay dentro de un enlace a otra pagina", str(v))
+    di("ya lo ten" in v[3] and "\u00abinforme.pdf\u00bb (PDF" in v[4] and "\u00abtono.mp3\u00bb (MP3" in v[5], "no dos veces lo mismo; un PDF y un MP3", str(v))
+    di("no se pudo guardar: PERMISO" in v[6] and "p\u00e1gina web" in v[7] and any("datos.csv" in x and x.startswith("BAJADO") for x in v) and any("NO VALE" in x for x in v), "un comprimido pide permiso, una pagina no es un archivo y lo que baja un boton se cuenta", str(v))
+    di(sorted(os.listdir(d)) == ["Noria.gif", "castillo.jpg", "datos.csv", "grande2.webp", "informe.pdf", "tono.mp3"], "lo que hay en la carpeta", str(sorted(os.listdir(d))))
+    r = baja("mira que hay", "GUARDA %s" % f["Castillo rosa"], "n", "FIN ya"); v = ev(r); di("FOTOS, VIDEOS" not in r and v[0].startswith("PERMISO (critico): Guardar en Descargas") and v[1] == "RECHAZADO", "sin pedirlo la persona, se pregunta", str(v))
+    shutil.rmtree(d, ignore_errors=True)
 if toca("1120"):                                                        # SOMA_1120: atributos con espacio de nombres y como nodos; clases que heredan de un fragmento o un texto. Lo esperado, de Chrome
     esp = ['null <div a="1"></div>',
            'undef <div a="1" b="1"></div>',

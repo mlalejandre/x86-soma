@@ -8,6 +8,7 @@
 #include "fb.h"
 #include "fs.h"
 #include "mem.h"
+#include "thread.h"
 #include "web_font.h"
 #include "../ui/clipboard.h"
 #include "gestor_app.h"   /* SOMA_733_GESTOR_DESCARGAS */
@@ -165,6 +166,25 @@ static int m_width(const char *s, int n, int px, int st, void *u)
 static int m_asc(int px, void *u) { (void)u; return has_wf() ? wf_ascent(wf_ui_px(px)) : px; }
 static int m_desc(int px, void *u) { (void)u; return has_wf() ? wf_descent(wf_ui_px(px)) : px / 4; }
 static const struct tex_metrics g_m = { m_width, m_asc, m_desc, 0, 0 };
+
+/* SOMA_1121_GUARDA: el PDF es del hilo de la ventana: el que quiere su texto lo pide y espera a que se pinte */
+static volatile int s_tx_pide, s_tx_r; static char *volatile s_tx_o; static uint32_t s_tx_cap; static int s_tx_pag, s_tx_np;
+int wv_texto(int pag, char *o, uint32_t cap, int *np)
+{
+    if (np) *np = 0;
+    if (cap) o[0] = 0;
+    uint64_t t0 = timer_get_uptime_ms(); while (s_estado == E_BAJANDO || s_estado == E_LISTO) { if (timer_get_uptime_ms() - t0 > 60000u) return 0; thread_sleep(50); }
+    if (s_estado != E_ABIERTO) { s_cpy(o, s_estado == E_ERROR ? s_err : "", cap); return 0; }
+    if (s_tipo == WT_TEX) { s_cpy(o, s_src, cap); return o[0] != 0; }
+    static char *b; if (!b) b = (char *)kmalloc(16384); if (!b) return 0;      /* de aqui: si la ventana tarda, no escribe en lo de quien se fue */
+    s_tx_o = b; s_tx_cap = 16384; s_tx_pag = pag; s_tx_r = -1; s_tx_pide = 1; toca();
+    t0 = timer_get_uptime_ms(); while (s_tx_r < 0 && timer_get_uptime_ms() - t0 < 6000u) thread_sleep(20);
+    if (s_tx_r < 0) { s_tx_pide = 0; return 0; }
+    if (np) *np = s_tx_np;
+    s_cpy(o, b, cap); return s_tx_r;
+}
+uint32_t wv_descarga_id(void) { return s_estado == E_DESC ? s_desc_id : 0; }
+static void tx_da(void) { if (!s_tx_pide || !s_slot || s_tipo != WT_PDF || s_estado != E_ABIERTO) return; s_tx_pide = 0; int ant = pdfview_selected(); pdfview_select(s_slot); int k = pdfview_texto(s_tx_pag, s_tx_o, (int)s_tx_cap, &s_tx_np); pdfview_select(ant); s_tx_r = k; }
 
 static void tex_abre(void)
 {
@@ -346,6 +366,7 @@ void wv_pinta(int x, int y, int w, int h)
         } else tex_abre();
         toca();
     }
+    tx_da();                                                       /* SOMA_1121_GUARDA */
     fb_set_clip(x, y, w, h);
     if (s_estado == E_DESC) { pinta_desc(x, y, w, h); fb_reset_clip(); return; }
     if (s_estado == E_BAJANDO) {

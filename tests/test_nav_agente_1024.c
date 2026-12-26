@@ -234,10 +234,35 @@ static void prueba_navega(void)
     { char *l = malloc(9000); strcpy(l, "ACCION: FIN "); for (int i = 12; i < 8990; i += 2) memcpy(l + i, i % 200 == 0 ? "\nx" : "\303\261", 2); l[8990] = 0; CK(na_lee_accion(l, &a, e, sizeof e), "larga"); uint32_t n = (uint32_t)strlen(a.texto); CK(n > 2300 && n < sizeof a.texto && ((unsigned char)a.texto[n - 1] == 0xB1 || a.texto[n - 1] == 'x' || a.texto[n - 1] == '\n'), "larga, sin partir una letra: %u %02x", n, (unsigned char)a.texto[n - 1]); free(l); }
     { char h[600] = "1. CLIC -> hecho\n"; na_historia_mas(h, sizeof h, "; ahora en ", "https://a.es/"); CK(!strcmp(h, "1. CLIC -> hecho; ahora en https://a.es/\n"), "historia: %s", h); }
 }
+/* SOMA_1121_GUARDA */
+#include "archivo_tipo.h"
+static int pide_guarda(const char *acc, const char *encargo) { struct na_accion a; char e[200]; return na_lee_accion(acc, &a, e, sizeof e) && na_valida(&a, &V, e, sizeof e) ? na_riesgo(&a, &V, "https://a.es/", encargo, M, sizeof M) : -1; }
+static void prueba_guarda(void)
+{
+    struct na_accion a; char e[200], o[400]; static char p[20000]; const char *Q = "busca cinco fotos de Disneyland y gu\303\241rdalas";
+    vista("a\t0\t10\t20\t50\t20\tInforme\t\t/i.pdf\t\t\na\t0\t10\t50\t50\t20\tJuego\t\t/j.exe\t\t\nb\t0\t10\t80\t50\t20\tDescargar\t\t\t\t\ni\t0\t100\t100\t200\t150\tCastillo\t400x300\thttps://f.es/c.jpg\t\t\ni\t0\t300\t100\t200\t150\tTren\t\thttps://f.es/t.jpg\t\t\n");
+    CK(V.n == 3 && V.nf == 2 && na_cual(&V, 4) == &V.f[0] && na_cual(&V, 3) == &V.e[2] && !na_cual(&V, 6) && !na_cual(&V, 0), "las fotos van detras: %d y %d", V.n, V.nf); CK(na_busca(&V, &V.f[1]) == 5, "buscar una foto");
+    static const struct { const char *t; int n; const char *nom, *dir; } R[] = { { "GUARDA 4 castillo al atardecer", 4, "castillo al atardecer", "" }, { "GUARDA [5]: \"El tren\"", 5, "El tren", "" }, { "DESCARGA 1", 1, "", "" }, { "GUARDA", 0, "", "" }, { "GUARDA la foto 4 como torre", 4, "torre", "" },
+        { "GUARDA https://a.es/x.pdf informe", 0, "informe", "https://a.es/x.pdf" }, { "DESCARGAR el enlace 1", 1, "", "" } };
+    for (unsigned i = 0; i < sizeof R / sizeof *R; i++) { char l[120]; snprintf(l, sizeof l, "ACCION: %s", R[i].t); CK(na_lee_accion(l, &a, e, sizeof e) && a.que == NA_GUARDA && a.elem == R[i].n && !strcmp(a.nombre, R[i].nom) && !strcmp(a.texto, R[i].dir), "%s: %d «%s» «%s»", R[i].t, a.elem, a.nombre, a.texto); }
+    CK(na_quiere_guardar(Q) && na_quiere_guardar("desc\303\241rgame el PDF") && na_quiere_guardar("download two songs") && na_quiere_guardar("b\303\241jame la canci\303\263n") && !na_quiere_guardar("busca la tele m\303\241s barata") && !na_quiere_guardar("vuelos que bajen de precio"), "que encargos piden guardar");
+    CK(pide_guarda("ACCION: GUARDA 4", Q) == NA_R_NORMAL && pide_guarda("ACCION: GUARDA 1", Q) == NA_R_NORMAL && pide_guarda("ACCION: GUARDA", Q) == NA_R_NORMAL, "lo que se ha pedido no se pregunta");
+    CK(pide_guarda("ACCION: GUARDA 4", "mira la portada") == NA_R_CRITICO && pide_guarda("ACCION: GUARDA 2", Q) == NA_R_CRITICO && pide_guarda("ACCION: GUARDA https://malo.net/x.jpg", Q) == NA_R_CRITICO && pide_guarda("ACCION: GUARDA https://a.es/x.jpg", Q) == NA_R_NORMAL, "sin pedirlo, un programa o de un sitio que nadie ha nombrado, si");
+    CK(pide_guarda("ACCION: GUARDA 3", Q) == -1 && pide_guarda("ACCION: GUARDA 9", Q) == -1 && pide_guarda("ACCION: CLIC 4", Q) == -1, "un boton no se guarda ni una foto se pulsa");
+    CK(pide_guarda("ACCION: CLIC 3", Q) == NA_R_NORMAL && pide_guarda("ACCION: CLIC 3", "mira la portada") == NA_R_CRITICO && pide_guarda("ACCION: CLIC 2", Q) == NA_R_CRITICO, "el boton Descargar");
+    na_peticion(p, sizeof p, Q, NA_AUTONOMO, "https://a.es/", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(strstr(p, "[4] \"Castillo\" 400x300 de f.es\n[5] \"Tren\" de f.es\n"), "la lista de fotos: %s", p);
+    na_peticion(p, sizeof p, "lee la portada", NA_AUTONOMO, "https://a.es/", "t", &V, "", "", 1, 2, 0, 0, 0, 0); CK(!strstr(p, "Castillo"), "sin pedir guardar, no se gastan");
+    na_guardado(o, sizeof o, "c.jpg", "JPEG", 1, 1600, 1067, 319488); CK(!strcmp(o, "guardado en Descargas como \302\253c.jpg\302\273 (JPEG de 1600x1067, 312 KB)"), "%s", o); na_guardado(o, sizeof o, "v", "MP4", 4, 0, 0, 7654321); CK(strstr(o, "(MP4, 7,2 MB)"), "%s", o);
+    static const struct { const char *d; uint32_t n; int c; const char *x; } T[] = { { "<!DOCTYPE html><html>", 21, AT_WEB, ".html" }, { "\n<svg xmlns=\"x\"/>", 17, AT_IMAGEN, ".svg" }, { "%PDF-1.7 x", 10, AT_DOC, ".pdf" }, { "MZ\x90\0\0\0\0\0", 8, AT_PROGRAMA, "" }, { "PK\3\4aaaaaaaaaaaaaaaaaaaaaaaaaahola", 34, AT_COMPRIMIDO, ".zip" },
+        { "\0\0\0\x20" "ftypisom", 12, AT_VIDEO, ".mp4" }, { "\0\0\0\x20" "ftypavif", 12, AT_IMAGEN, ".avif" }, { "uno;dos\n1;2\n", 12, AT_TEXTO, "" }, { "\xFF\xFB\x90\x64\0\0", 6, AT_AUDIO, ".mp3" }, { "\0\1\2\3\4", 5, AT_OTRO, "" } };
+    for (unsigned i = 0; i < sizeof T / sizeof *T; i++) { struct at_info t; at_mira((const uint8_t *)T[i].d, T[i].n, &t); CK(t.clase == T[i].c && !strcmp(t.ext, T[i].x), "tipo %u: %d %s", i, t.clase, t.ext); }
+    { unsigned r = 7; static const char *const S[] = { "\xFF\xD8\xFF", "\x89PNG\r\n\x1A\n", "GIF89a", "RIFF\1\2\3\4WEBPVP8X", "RIFF\1\2\3\4WEBPVP8L", "\0\0\0\1ftyp", "PK\3\4", "ID3", "<", "%PD", "OggS", "BM" }; static const uint8_t L[] = { 3, 8, 6, 16, 16, 8, 4, 3, 1, 3, 4, 2 };   /* lo que sea, sin leer fuera (ASan) */
+      for (int k = 0; k < 60000; k++) { uint32_t n = (r = r * 1103515245u + 12345u) >> 16 & 127; uint8_t *x = malloc(n + 1); for (uint32_t i = 0; i < n; i++) x[i] = (uint8_t)((r = r * 1103515245u + 12345u) >> 16); int q = k % 12; for (uint32_t i = 0; i < L[q] && i < n; i++) x[i] = (uint8_t)S[q][i]; uint8_t *y = malloc(n ? n : 1); memcpy(y, x, n); struct at_info t; at_mira(y, n, &t); if (t.w < 0 || t.w > 100000) mal++; free(x); free(y); } bien++; }
+}
 /* lo que sea que llegue no puede romper nada (con ASan y UBSan) */
 static void prueba_azar(void)
 {
-    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://", "o\t0\t5\t5\t5\t5\tn\tv\td\t#range 0 9 1\tz\n", "t\t0\t5\t5\t5\t5\tn\t\t\t#date\t\n", "12/3/2027", "NUEVA 1", "ESCRIBE 2 ", "\342\202\254", "1.234,5", "$", "BUSCA \303\261", "\"x\" en 1", "</think>", "x\tcaptcha\n" };
+    static const char *const T[] = { "P\t0\t0\t800\t600\t9\n", "a\t0\t1\t1\t9\t9\t", "\t", "\n", "ACCION: ", "CLIC ", "ESCRIBE 1 ", "\303", "\342\202", "|", "<<<", "999999999", "-", "PIENSO:", "GUARDA ", "i\t0\t1\t1\t9\t9\tx\t\t\t\t\n", "ELIGE 1 a", "\001", "s\t0\t5\t5\t5\t5\tn\tv\td\ta|b\n", "https://", "o\t0\t5\t5\t5\t5\tn\tv\td\t#range 0 9 1\tz\n", "t\t0\t5\t5\t5\t5\tn\t\t\t#date\t\n", "12/3/2027", "NUEVA 1", "ESCRIBE 2 ", "\342\202\254", "1.234,5", "$", "BUSCA \303\261", "\"x\" en 1", "</think>", "x\tcaptcha\n" };
     unsigned r = 12345; struct na_accion a; char e[60], o[90];
     for (int k = 0; k < 40000; k++) {
         char b[700]; uint32_t n = 0; int m = (int)((r = r * 1103515245u + 12345u) >> 16) % 14;
@@ -250,6 +275,6 @@ static void prueba_azar(void)
 }
 int main(void)
 {
-    prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_navega(); prueba_azar();
+    prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_navega(); prueba_guarda(); prueba_azar();
     printf("test_nav_agente_1024: %d bien, %d mal\n", bien, mal); return mal ? 1 : 0;
 }

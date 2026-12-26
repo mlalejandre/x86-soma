@@ -106,6 +106,8 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
     W3C_MEDIO,             /* SOMA_1032_VIDEO: a = {gen, VPS_*, pos ms, dur ms, banderas (1 en pausa, 2 esperando datos, 4 con sonido), ancho, alto, orden (0; 1 seguir o parar; 2 saltar a a[2])}; datos = el error */
     W3C_ELEMS,             /* SOMA_1023_ELEMENTOS: respuesta: lo que se puede pulsar de lo que se ve, como texto (web_elems.inc) */
+    W3C_GUARDA,            /* SOMA_1121_GUARDA: a = {x, y, perm}; datos = direccion \0 nombre: empieza a guardar lo que hay ahi (wp_guarda) */
+    W3C_GUARDA_VA,         /* SOMA_1121_GUARDA: respuesta: como va: un octeto ('0' + wp_guarda_va) y lo que dice */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */

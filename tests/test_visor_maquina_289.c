@@ -59,6 +59,8 @@ static int pv_sel = 1, pv_used[9], pv_open[9], pv_pintado, pv_teclas, pv_clics; 
 int pdfview_inst_new(void) { for (int k = 2; k <= 8; k++) if (!pv_used[k]) { pv_used[k] = 1; pv_sel = k; return k; } return 0; }
 void pdfview_select(int s) { pv_sel = s; }
 int pdfview_selected(void) { return pv_sel; }
+int pdfview_texto(int pag, char *o, int cap, int *np) { (void)pag; if (cap) o[0] = 0; if (np) *np = 0; return 0; }   /* SOMA_1121_GUARDA */
+void thread_sleep(uint32_t ms) { g_ms += ms; }
 void pdfview_inst_drop(int s) { if (s >= 1 && s <= 8) { pv_used[s] = 0; pv_open[s] = 0; free(pv_data[s]); pv_data[s] = 0; } }
 int pdfview_open_data(const char *n, uint8_t *d, uint32_t len) { (void)n; if (len < 8 || memcmp(d, "%PDF-", 5) || !strstr((const char *)d, "%%EOF")) { free(d); snprintf(pv_err, sizeof pv_err, "PDF roto"); return -1; } pv_data[pv_sel] = d; pv_open[pv_sel] = 1; return 0; }
 const char *pdfview_doc_title(void) { return pv_open[pv_sel] ? "Titulo del PDF" : ""; }

@@ -11,6 +11,8 @@
 /* La GUI, en cada fotograma, con el titulo y la URL de la pagina viva. 1 = hay que descargar (encolar wv_descarga). */
 int  wv_sync(const char *titulo_pagina, const char *url);
 void wv_descarga(void);                                  /* hilo trabajador: baja o lee el documento pedido */
+int  wv_texto(int pag, char *o, uint32_t cap, int *np);  /* SOMA_1121_GUARDA (otro hilo): el texto de la pagina pag (desde 0) y las que quepan, para el navegador autonomo; cuantas. 0 = no hay */
+uint32_t wv_descarga_id(void);                          /* SOMA_1121_GUARDA: lo que no se ensena y esta bajando el gestor (0 = no es eso) */
 int  wv_activo(void);                                    /* el visor ocupa la zona de la pagina */
 void wv_cierra(void);
 void wv_pinta(int x, int y, int w, int h);

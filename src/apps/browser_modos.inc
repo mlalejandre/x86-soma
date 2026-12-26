@@ -8,7 +8,7 @@
  * sube s_ag_toca y el agente se para hasta que le digan que siga. El raton del sistema no lo mueve nadie mas que ella. */
 void clip_aviso_urgente(const char *msg, uint32_t ms);
 enum { AG_NO = 0, AG_PIENSA, AG_HACE, AG_PERMISO, AG_PAUSA, AG_PREGUNTA, AG_PERSONA };
-enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN, AGO_PASA, AGO_LADO, AGO_LEE };
+enum { AGO_ESTADO = 1, AGO_MIRA, AGO_CLIC, AGO_TECLA, AGO_TODO, AGO_RUEDA, AGO_IR, AGO_ATRAS, AGO_ELIGE, AGO_CAMPO, AGO_NUEVA, AGO_PESTANA, AGO_NUEVA_DE, AGO_RUEDA_EN, AGO_PASA, AGO_LADO, AGO_LEE, AGO_GUARDA, AGO_GUARDA_VA };
 #define AG_PASOS 60
 #define AG_LISTA (48 * 1024)
 #define AG_TEXTO (12 * 1024)
@@ -21,6 +21,7 @@ struct ag {
     struct na_vueltas vu; struct na_vistos vis; int avisado; char nov[200];                              /* SOMA_1092_FIRME */
     char vurl[WH_URL]; char apu[1600], hoy[40]; uint32_t huella;                      /* SOMA_1090_NAVEGA: lo que va apuntando; la fecha; lo que se veia antes de la ultima accion */
     struct na_accion a; int modo, i, riesgo, fallo; uint32_t toca;
+    char gdir[WH_URL + 128], gva[200], gfin[360]; uint32_t bn; int pag, np;      /* SOMA_1121_GUARDA: lo que se guarda; como va; que ha pasado; la pagina de un PDF */
 };
 static int s_ag_modo;                                              /* NA_MANUAL, NA_ASISTIDO, NA_AUTONOMO: el elegido en el panel */
 static volatile int s_ag_on, s_ag_para, s_ag_resp;                 /* AG_*; la persona ha dicho "parar"; 1 si/seguir, 2 no */
@@ -106,10 +107,10 @@ static void ag_pulsa(struct wpage *p, int x, int y)                /* como un cl
 /* la cosa aprobada, donde este ahora: tiene que seguir siendo la misma y no tener mas riesgo. 1 = esta en *q */
 static int ag_sigue_ahi(struct wpage *p, struct ag *g, const struct na_elem **q)
 {
-    if (g->a.elem < 1 || g->a.elem > g->v.n || !ag_mira(p, &g->w, g->lista)) return 0;
-    static struct na_accion b; b = g->a; b.elem = na_busca(&g->w, &g->v.e[g->a.elem - 1]); if (!b.elem) return 0;
+    const struct na_elem *e0 = na_cual(&g->v, g->a.elem); if (!e0 || !ag_mira(p, &g->w, g->lista)) return 0;
+    static struct na_accion b; b = g->a; b.elem = na_busca(&g->w, e0); if (!b.elem) return 0;
     static char m[300]; if (na_riesgo(&b, &g->w, p->url, g->encargo, m, sizeof m) > g->riesgo) return -1;
-    const struct na_elem *e = &g->w.e[b.elem - 1]; if (e->x != s_pu_x || e->y != s_pu_y) pu_va(e->x, e->y);
+    const struct na_elem *e = na_cual(&g->w, b.elem); if (e->x != s_pu_x || e->y != s_pu_y) pu_va(e->x, e->y);
     *q = e; return 1;
 }
 static int ag_pulsa_cosa(struct wpage *p, struct ag *g)            /* 1 = pulsada */
@@ -141,7 +142,17 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
     case AGO_ESTADO: return p->phase == WP_IDLE && !p->lay_busy;
     case AGO_MIRA: {
         g->texto[0] = 0;
-        if (wv_activo() || !ag_mira(p, &g->v, g->lista)) return 0;
+        if (wv_activo()) {                                               /* SOMA_1121_GUARDA: un PDF: se lee su texto, pagina a pagina */
+            memset(&g->v, 0, sizeof g->v); g->v.vw = p->vw > 16 ? p->vw : 800; g->v.vh = p->vh > 16 ? p->vh : 600; if (!wu_streq(g->url, p->url)) g->pag = 0;
+            uint32_t k = wu_copy(g->texto, wv_descarga_id() ? "(Esa direccion no es una pagina: es un archivo y lo esta bajando el gestor de descargas. ATRAS vuelve)\n" : "(Esto es un documento. BAJA y SUBE pasan sus hojas; GUARDA lo guarda en Descargas; ATRAS vuelve)\n", AG_TEXTO); k = wu_strlen(g->texto);
+            { static uint32_t vid; uint32_t d = wv_descarga_id(); if (d && d != vid) { s_baja.ok = 2; s_baja.id = d; s_baja.n++; } vid = d; }
+            if (!wv_descarga_id()) (void)wv_texto(g->pag, g->texto + k, AG_TEXTO - k, &g->np);
+            g->v.sy = g->pag * g->v.vh; g->v.alto = (g->np > 0 ? g->np : 1) * g->v.vh;
+            wu_copy(g->url, p->url, sizeof g->url); wu_copy(g->tit, wv_titulo(), sizeof g->tit); g->pest[0] = 0; g->v.npest = s_ntabs; g->v.pest = s_cur + 1;
+            if (s_ntabs > 1) for (int i = 0; i < s_ntabs; i++) na_pestana_pon(g->pest, sizeof g->pest, i + 1, i == s_cur ? p->title : s_tabs[i]->title, i == s_cur ? p->url : s_tabs[i]->url, i == s_cur);
+            return 1;
+        }
+        if (!ag_mira(p, &g->v, g->lista)) return 0;
 #if defined(__x86_64__)
         if (s_r3) { int32_t m[3] = { 0, g->v.sy, g->v.sy + g->v.vh * 3 }; int k = web_r3_call(W3C_TEXTO, m, 3, 0, 0, g->texto, AG_TEXTO - 1, 4000); g->texto[k > 0 ? k : 0] = 0; }
         else
@@ -155,7 +166,21 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
     case AGO_CLIC: return ag_pulsa_cosa(p, g);
     case AGO_TECLA: wp_key(p, n, s ? s : "", x); return 1;
     case AGO_TODO: sel_cmd(p, WSEL_ALL, 0, 0); return 1;
-    case AGO_RUEDA: s152_tgt = -1; wp_scroll_by(p, 0, n); r3_sync(p); return 1;
+    case AGO_GUARDA: {                                                  /* SOMA_1121_GUARDA. n: 1 permiso para un programa, 2 es un enlace */
+        const struct na_elem *e = 0; int32_t m[3] = { -1, 0, n }; if (x >= 0) { int r = ag_sigue_ahi(p, g, &e); if (r != 1) return r; m[0] = e->x; m[1] = e->y; s_pu_clic = web_now_ms(); }
+#if defined(__x86_64__)
+        if (s_r3) { uint32_t l = wu_copy(g->gdir, s, WH_URL); l = wu_strlen(g->gdir) + 1; wu_copy(g->gdir + l, g->a.nombre, 120); return web_r3_call(W3C_GUARDA, m, 3, g->gdir, l + wu_strlen(g->gdir + l), 0, 0, 5000) >= 0; }
+#endif
+        return wp_guarda(p, m[0], m[1], s, g->a.nombre, m[2]);
+    }
+    case AGO_GUARDA_VA: {
+        g->gva[0] = 0;
+#if defined(__x86_64__)
+        if (s_r3) { int k = web_r3_call(W3C_GUARDA_VA, 0, 0, 0, 0, g->gva, sizeof g->gva - 1, 5000); g->gva[k > 0 ? k : 0] = 0; if (k < 1) return 3; int r = g->gva[0] - '0'; memmove(g->gva, g->gva + 1, (size_t)k); r3_sync(p); return r; }
+#endif
+        return wp_guarda_va(g->gva, sizeof g->gva);
+    }
+    case AGO_RUEDA: if (wv_activo()) { g->pag += n > 0 ? 3 : -3; if (g->pag > g->np - 1) g->pag = g->np - 1; if (g->pag < 0) g->pag = 0; return 1; } s152_tgt = -1; wp_scroll_by(p, 0, n); r3_sync(p); return 1;
     case AGO_IR: s_job_busy = 1; wp_navigate(p, s, 0); s_job_busy = 0; return 1;
     case AGO_ATRAS: if (!wp_can_back(p)) return 0; s_job_busy = 1; wp_history_go(p, -1); s_job_busy = 0; return 1;
     case AGO_ELIGE: {
@@ -254,6 +279,46 @@ static void am_rueda_en(void *u, int x, int y, int dy) { struct ag *g = (struct 
 static void am_nueva(void *u, const char *s) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_NUEVA, 0, 0, 0, s)) g->fallo = 5; }
 static void am_pestana(void *u, int n) { struct ag *g = (struct ag *)u; if (ag_sigue(g) && !ag_op(g, AGO_PESTANA, 0, 0, n, 0)) g->fallo = 1; }
 static void am_espera(void *u, int ms) { (void)u; thread_sleep((uint32_t)ms); }
+/* SOMA_1121_GUARDA: que ha sido de lo que se estaba guardando (lo haya pedido GUARDA o un boton de la pagina): queda en g->gfin. 1 = guardado; -1 = hace falta permiso */
+static int ag_bajado(struct ag *g)
+{
+    g->bn = s_baja.n; g->gfin[0] = 0;
+    if (!s_baja.ok) { if (wu_streq(s_baja.mot, "PERMISO")) { wu_copy(g->gfin, "no se guard\303\263: es un programa o un archivo comprimido y eso lo tiene que permitir la persona", sizeof g->gfin); return -1; } wu_copy(g->gfin, "no se guard\303\263: ", sizeof g->gfin); { uint32_t l = wu_strlen(g->gfin); wu_copy(g->gfin + l, s_baja.mot, (uint32_t)sizeof g->gfin - l); } return 0; }
+    if (s_baja.ok == 1) { na_guardado(g->gfin, sizeof g->gfin, s_baja.nom, s_baja.t.nom, s_baja.t.clase, s_baja.t.w, s_baja.t.h, s_baja.tam); return 1; }
+    static struct gd_info gi; static uint8_t c[4096]; char t[260], a[24], b[24]; uint64_t t0 = web_now_ms();
+    for (;;) {                                                            /* grande: lo baja el gestor. Se espera mientras avance */
+        if (gd_info_id(s_baja.id, &gi) != 0) { wu_copy(g->gfin, "no se guard\303\263: ya no est\303\241 en el Gestor de descargas", sizeof g->gfin); return 0; }
+        if (gi.estado != GD_ESPERA && gi.estado != GD_BAJANDO) break;
+        if (s_ag_para || s_ag_toca != g->toca || web_now_ms() - t0 > 1200000u) { wu_copy(g->gfin, "sigue baj\303\241ndose en el Gestor de descargas", sizeof g->gfin); return 0; }
+        gd_tam_txt(gi.hecho, a, sizeof a); gd_tam_txt(gi.total, b, sizeof b); uint32_t l = wu_copy(t, "Bajando ", sizeof t); l = wu_strlen(t); wu_copy(t + l, gi.nombre, 160); l = wu_strlen(t); wu_copy(t + l, ": ", 4); l += 2; wu_copy(t + l, a, 24);
+        if (gi.total) { l = wu_strlen(t); wu_copy(t + l, " de ", 6); l += 4; wu_copy(t + l, b, 24); }
+        ag_estado(AG_HACE, t, 0); thread_sleep(500);
+    }
+    if (gi.estado != GD_HECHA) { wu_copy(g->gfin, "no se pudo bajar: ", sizeof g->gfin); uint32_t l = wu_strlen(g->gfin); wu_copy(g->gfin + l, gi.err[0] ? gi.err : "error de red", (uint32_t)sizeof g->gfin - l); return 0; }
+    struct at_info ti; int n = vfs_read_at(gi.ruta, 0, c, gi.hecho < sizeof c ? (uint32_t)gi.hecho : (uint32_t)sizeof c); (void)at_mira(c, n > 0 ? (uint32_t)n : 0, &ti);
+    if (ti.clase == AT_WEB) { wu_copy(g->gfin, "lo que ha llegado es una p\303\241gina web, no el archivo", sizeof g->gfin); return 0; }
+    na_guardado(g->gfin, sizeof g->gfin, gi.nombre, ti.nom, ti.clase, ti.w, ti.h, gi.hecho); return 1;
+}
+static void am_guarda(void *u, int x, int y, const char *url, const char *nom, int enlace)
+{
+    struct ag *g = (struct ag *)u; (void)nom; if (!ag_sigue(g)) return;
+    wu_copy(g->gfin, "", sizeof g->gfin); int per = s_ag_perm; uint32_t n0 = s_baja.n;
+    for (int vez = 0; vez < 2; vez++) {
+        int r = ag_op(g, AGO_GUARDA, x, y, per | (enlace ? 2 : 0), url); if (r != 1) { g->fallo = r < 0 ? 2 : 1; return; }
+        while ((r = ag_op(g, AGO_GUARDA_VA, 0, 0, 0, 0)) == 1 && ag_sigue(g)) thread_sleep(80);
+        if (g->fallo) return;
+        if (r == 3 && !vez && !per && wu_streq(g->gva, "PERMISO")) {      /* por fuera parecia otra cosa */
+            int q = ag_espera(AG_PERMISO, "Guardar en Descargas un programa o un archivo comprimido", "no es una foto ni un documento: puede llevar cualquier cosa dentro"); g->toca = s_ag_toca; if (!q) { g->fallo = 3; return; }
+            if (q == 2) { wu_copy(g->gfin, "la persona NO lo ha permitido", sizeof g->gfin); return; }
+            per = 1; s_ag_perm = 1; continue;
+        }
+        if (r != 2) { wu_copy(g->gfin, "no se pudo guardar: ", sizeof g->gfin); uint32_t l = wu_strlen(g->gfin); wu_copy(g->gfin + l, g->gva[0] ? g->gva : "la p\303\241gina no contesta", (uint32_t)sizeof g->gfin - l); break; }
+        for (int k = 0; s_baja.n == n0 && k < 200 && ag_sigue(g); k++) { (void)ag_op(g, AGO_ESTADO, 0, 0, 0, 0); thread_sleep(50); }
+        if (s_baja.n != n0) (void)ag_bajado(g);
+        break;
+    }
+    s_ag_perm = 0;
+}
 static int am_campo(void *u) { struct ag *g = (struct ag *)u; return ag_sigue(g) && ag_op(g, AGO_CAMPO, 0, 0, 0, 0); }
 static int am_lee(void *u, char *o, uint32_t cap)                  /* SOMA_1096_CONTROLES */
 {
@@ -261,7 +326,7 @@ static int am_lee(void *u, char *o, uint32_t cap)                  /* SOMA_1096_
     for (int i = 0; i < g->w.n; i++) if (g->w.e[i].fl & NA_F_FOCO) { wu_copy(o, g->w.e[i].valor, cap); return o[0] != 0; }
     return 0;
 }
-static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pasa, am_lado, am_pestana, am_lee, am_campo };
+static const struct na_manos AG_MANOS = { 0, am_mueve, am_clic, am_tecla, am_todo, am_rueda, am_ir, am_atras, am_elige, am_espera, am_nueva, am_nueva_de, am_rueda_en, am_pasa, am_lado, am_pestana, am_lee, am_campo, am_guarda };
 
 static void ag_h(struct ag *g, int paso, const char *a, const char *b, const char *c)   /* un renglon de la historia que lee el modelo */
 {
@@ -311,6 +376,7 @@ static int ag_navega(struct ag *g)
             ciegas = 0; if (ag_pausa(g, "No puedo leer esta p\303\241gina: puede estar mostrando un aviso o ser un documento. Ati\303\251ndelo t\303\272 y pulsa Seguir.") != 1) return 0;
             continue;
         }
+        if (s_baja.n != g->bn) { int r = ag_bajado(g); na_historia_mas(g->hist, sizeof g->hist, r > 0 ? "; " : "; ojo: ", g->gfin); if (r > 0) { static char l[380]; wu_copy(l, "\302\267 ", sizeof l); wu_copy(l + 3, g->gfin, sizeof l - 3); if (l[3] >= 'a' && l[3] <= 'z') l[3] = (char)(l[3] - 32); ag_anota(g, l); } g->url0[0] = 0; ag_estado(AG_PIENSA, "Mirando la p\303\241gina\342\200\246", 0); }      /* SOMA_1121_GUARDA: un boton de la pagina ha bajado algo */
         /* SOMA_1099_REALES: una pagina recien abierta que casi no dice nada suele estar pidiendo lo suyo; y lo que no ha cambiado tras pulsar, a punto de cambiar */
         { int nueva = !wu_streq(g->vurl, g->url), tope = nueva ? 10 : g->url0[0] && g->a.que != NA_ESPERA && na_huella(&g->v, g->url, g->texto) == g->huella ? 4 : g->url0[0] ? 3 : 0; wu_copy(g->vurl, g->url, sizeof g->vurl);
           int n0 = -1, t0 = 0, s0 = -1;                                             /* y una recien abierta, hasta que deje de crecer (renfe.com pone el buscador y el aviso de cookies al final) */
@@ -365,7 +431,8 @@ static int ag_navega(struct ag *g)
         static char dice[700]; na_describe(&g->a, &g->v, dice, sizeof dice);
         g->riesgo = na_riesgo(&g->a, &g->v, g->url, g->encargo, g->mot, sizeof g->mot);
         if (sosp && g->riesgo == NA_R_NORMAL) { g->riesgo = NA_R_CRITICO; wu_copy(g->mot, "esta p\303\241gina parece dar \303\263rdenes al modelo", sizeof g->mot); }
-        if (g->a.elem) pu_va(g->v.e[g->a.elem - 1].x, g->v.e[g->a.elem - 1].y);   /* SOMA_1025: al pedir permiso ya senala lo que va a pulsar */
+        if (g->a.que == NA_GUARDA && g->riesgo == NA_R_NORMAL && s_ag_nh >= NA_GUARDA_MAX) { g->riesgo = NA_R_CRITICO; wu_copy(g->mot, "ya van 40 archivos en este encargo", sizeof g->mot); s_ag_nh = 0; }      /* SOMA_1121_GUARDA */
+        if (g->a.elem) pu_va(na_cual(&g->v, g->a.elem)->x, na_cual(&g->v, g->a.elem)->y);   /* SOMA_1025: al pedir permiso ya senala lo que va a pulsar */
         if (g->riesgo == NA_R_PERSONA) {
             if (ag_espera(AG_PERSONA, "Esto lo escribes t\303\272, en la p\303\241gina. Cuando est\303\251, pulsa Seguir.", g->mot) != 1) return 0;
             g->toca = s_ag_toca; ag_h(g, paso, g->des, " -> lo ha hecho la persona", 0); ag_anota(g, "\302\267 Lo has escrito t\303\272"); continue;
@@ -373,12 +440,14 @@ static int ag_navega(struct ag *g)
         if (na_hay_que_preguntar(g->modo, g->riesgo)) {
             int r = ag_espera(AG_PERMISO, dice, g->mot); if (!r) return 0;
             g->toca = s_ag_toca;                                    /* quien dice que si ya ha visto como esta la pagina */
+            s_ag_perm = r == 1 && g->a.que == NA_GUARDA;                 /* SOMA_1121_GUARDA: si ha dicho que si a guardarlo, vale tambien para un programa */
             if (r == 2) { ag_h(g, paso, g->des, " -> La persona NO lo ha permitido: haz otra cosa o acaba con FIN", 0); ag_anota(g, "\302\267 No permitido"); continue; }
         }
         ag_estado(AG_HACE, dice, 0); g->fallo = 0; wu_copy(g->url0, g->url, sizeof g->url0);
         int bien = na_haz(&g->a, &g->v, &m);
         if (g->fallo == 3) return 0;
         if (g->fallo == 4) { ag_h(g, paso, g->des, " -> a medias: la persona ha tocado la pagina", 0); continue; }
+        if (g->a.que == NA_GUARDA && g->gfin[0] && !g->fallo) { s_ag_perm = 0; ag_h(g, paso, g->des, " -> ", g->gfin); static char l[380]; wu_copy(l, "\302\267 ", sizeof l); l[3] = g->gfin[0] >= 'a' && g->gfin[0] <= 'z' ? (char)(g->gfin[0] - 32) : g->gfin[0]; wu_copy(l + 4, g->gfin + 1, sizeof l - 4); ag_anota(g, l); g->url0[0] = 0; continue; }   /* SOMA_1121_GUARDA */
         ag_h(g, paso, g->des, g->fallo == 6 ? " -> no se pudo: esa opcion no esta en la lista" : g->fallo == 5 ? " -> no se pudo: hay demasiadas pestanas abiertas" : g->fallo == 1 ? " -> no se pudo: ya no estaba en la pagina" : g->fallo == 2 ? " -> no se hizo: la pagina cambio mientras tanto; mira otra vez" : !bien ? " -> no se pudo poner: el foco o el valor no quedaron donde debian" : " -> hecho", 0);
         if (bien && !g->fallo && g->a.que != NA_ESPERA) { static char l[720]; wu_copy(l, "\302\267 ", sizeof l); wu_copy(l + 3, dice, sizeof l - 3); ag_anota(g, l); }
     }
@@ -398,6 +467,7 @@ static int ag_empieza(const char *encargo)                         /* 1 = en mar
     struct ag *g = (struct ag *)kmalloc(sizeof *g); if (!g) return 0;
     memset(g, 0, sizeof *g); wu_copy(g->encargo, encargo, sizeof g->encargo); g->modo = s_ag_modo;
     { struct rtc_time h; hora_local(&h); na_hoy(g->hoy, sizeof g->hoy, h.year, h.month, h.day); }   /* SOMA_1090_NAVEGA: para que "el viernes" sea un dia */
+    s_ag_nh = 0; s_ag_perm = 0; g->bn = s_baja.n;                          /* SOMA_1121_GUARDA */
     s_pu_x = -1; start_worker(); s_ia_ocupado = 1; s_ag_para = 0; s_ag_dice[0] = 0;
     hist_toma();
     g->i = ia_nueva(encargo, 1); s_ag_on = AG_PIENSA;
@@ -441,7 +511,7 @@ static const char *const AG_NOMBRE[3] = { "Manual", "Asistido", "Aut\303\263nomo
 static const char *const AG_AYUDA[3] = {
     "Pregunta lo que quieras sobre esta p\303\241gina: SOMA lee su texto y te contesta. Tambi\303\251n puedes seleccionar algo y, con el bot\303\263n derecho, \302\253Preguntar a SOMA\302\273.",
     "Dime qu\303\251 quieres hacer y navego por ti. Antes de cada clic, de cada texto y de cada cambio de p\303\241gina te pido permiso.\n\nPor ejemplo: \302\253busca trenes de Madrid a Valencia para el viernes\302\273.",
-    "Dime qu\303\251 quieres hacer y lo hago solo. Te pregunto antes de pagar, enviar tus datos, publicar, borrar o descargar. Las contrase\303\261as las escribes t\303\272.\n\nTu rat\303\263n sigue siendo tuyo: puedes trabajar en otras ventanas. Si tocas la p\303\241gina, me paro." };
+    "Dime qu\303\251 quieres hacer y lo hago solo. Te pregunto antes de pagar, enviar tus datos, publicar, borrar o descargar algo que no me hayas pedido. Las contrase\303\261as las escribes t\303\272.\n\nTu rat\303\263n sigue siendo tuyo: puedes trabajar en otras ventanas. Si tocas la p\303\241gina, me paro." };
 #define AG_TIRA 30
 static int ag_tira_ancho(int w) { return (w - 28) / 3; }
 static void ag_tira(int x, int y, int w)                           /* los tres modos */

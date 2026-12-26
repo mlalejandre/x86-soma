@@ -592,14 +592,44 @@ static int ag_lee_valor(void *u, char *o, uint32_t cap)
     for (int i = 0; i < v.n; i++) if (v.e[i].fl & NA_F_FOCO) { snprintf(o, cap, "%s", v.e[i].valor); return o[0] != 0; }
     return 0;
 }
+/* SOMA_1121_GUARDA: el banco hace de carpeta Descargas: BANCO_BAJA=carpeta. Lo que en la ventana baja el gestor, aqui lo trae curl */
+#include "archivo_tipo.h"
+static char g_gfin[400]; static uint32_t g_bseq, g_hash[64]; static int g_nhash, g_perm;
+static int ag_bajado(void)                                              /* hay algo nuevo que guardar: 1 = guardado, 0 = no; en g_gfin, que ha pasado */
+{
+    g_bseq = P->baja_seq; const char *dir = getenv("BANCO_BAJA"); if (!dir || !*dir) dir = "/tmp/banco_baja";
+    char f[700], q[800], nom[200]; mkdir(dir, 0755); snprintf(nom, sizeof nom, "%s", P->baja_nom); for (char *c = nom; *c; c++) if (*c == '/' || (unsigned char)*c < 32) *c = '_';
+    char *pt = strrchr(nom, '.'); if (!pt || pt == nom) pt = nom + strlen(nom);
+    for (int k = 1; k < 100; k++) { if (k == 1) snprintf(f, sizeof f, "%s/%s", dir, nom); else snprintf(f, sizeof f, "%s/%.*s (%d)%s", dir, (int)(pt - nom), nom, k, pt); if (access(f, F_OK)) break; }
+    struct at_info t; static uint8_t c[1 << 16]; size_t n = P->baja_n; const uint8_t *d = (const uint8_t *)P->baja_d;
+    if (!d) {
+        pid_t h = fork(); if (!h) { execlp("curl", "curl", "-sSL", "--max-time", "200", "-o", f, P->baja_url, (char *)0); _exit(1); }
+        int st = 1; waitpid(h, &st, 0); FILE *e = st ? 0 : fopen(f, "rb"); if (!e) { snprintf(g_gfin, sizeof g_gfin, "no se pudo bajar"); return 0; }
+        n = fread(c, 1, sizeof c, e); at_mira(c, (uint32_t)n, &t); fseek(e, 0, SEEK_END); n = (size_t)ftell(e); fclose(e); if (t.clase == AT_WEB) { snprintf(g_gfin, sizeof g_gfin, "lo que ha llegado es una p\303\241gina web, no el archivo"); return 0; }
+    } else {
+        at_mira(d, (uint32_t)n, &t); if (!g_perm && (t.clase == AT_PROGRAMA || t.clase == AT_COMPRIMIDO)) { snprintf(g_gfin, sizeof g_gfin, "no se guard\303\263: es un programa o un archivo comprimido y eso lo tiene que permitir la persona"); return 0; }
+        uint32_t x = 2166136261u; for (size_t i = 0; i < n; i++) x = (x ^ d[i]) * 16777619u;
+        for (int i = 0; i < g_nhash; i++) if (g_hash[i] == x) { snprintf(g_gfin, sizeof g_gfin, "no se guard\303\263: ya lo ten\303\255as: es el mismo archivo"); return 0; }
+        if (g_nhash < 64) g_hash[g_nhash++] = x;
+        FILE *o = fopen(f, "wb"); if (!o) { snprintf(g_gfin, sizeof g_gfin, "no se pudo escribir"); return 0; } fwrite(d, 1, n, o); fclose(o);
+    }
+    snprintf(q, sizeof q, "%s", strrchr(f, '/') + 1); na_guardado(g_gfin, sizeof g_gfin, q, t.nom, t.clase, t.w, t.h, n); return 1;
+}
+static void ag_guarda(void *u, int x, int y, const char *url, const char *nom, int enlace)
+{
+    (void)u; g_gfin[0] = 0; char o[200]; int r; if (!wp_guarda(P, x, y, url, nom, g_perm | (enlace ? 2 : 0))) { g_mal = 1; return; }
+    while ((r = wp_guarda_va(o, sizeof o)) == 1) corre(20);
+    if (r == 2) (void)ag_bajado(); else snprintf(g_gfin, sizeof g_gfin, "no se pudo guardar: %s", o);
+}
 static int agente(const char *encargo, int w, int h)
 {
     static struct na_vista V, V2; static char el[48 * 1024], tx[8 * 1024], pet[64 * 1024], resp[8 * 1024], hist[6000], lin[1400], err[200], mot[300], des[700], aviso[400];
-    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pasa, ag_lado, ag_pestana, ag_lee_valor, ag_campo };
+    const struct na_manos M = { 0, ag_mueve, ag_clic, ag_tecla, ag_todo, ag_rueda, ag_ir, ag_atras, ag_elige, ag_espera, ag_nueva, ag_nueva_de, ag_rueda_en, ag_pasa, ag_lado, ag_pestana, ag_lee_valor, ag_campo, ag_guarda };
     const char *md = getenv("BANCO_AGENTE_MODO"), *fo = getenv("BANCO_AGENTE_FOTOS"); int modo = md && !strcmp(md, "asistido") ? NA_ASISTIDO : NA_AUTONOMO, max = 40, fallos = 0;
     hist[0] = 0; aviso[0] = 0; g_pest[0] = P; g_npest = 1; g_pest_w = w; g_pest_h = h; static char pest[2400], apu[1600]; char hoy[40]; uint32_t hu = 0; int toca = 0; { const char *f = getenv("BANCO_HOY"); int a = 0, m = 0, d = 0; time_t t = time(0); struct tm *q = localtime(&t); a = q->tm_year + 1900; m = q->tm_mon + 1; d = q->tm_mday; if (f) sscanf(f, "%d-%d-%d", &a, &m, &d); na_hoy(hoy, sizeof hoy, a, m, d); }
     for (int paso = 1; paso <= max; paso++) {
         ag_quieta(); pinta_nada();
+        if (P->baja_seq && P->baja_seq != g_bseq) { int r = ag_bajado(); na_historia_mas(hist, sizeof hist, r ? "; " : "; ojo: ", g_gfin); printf("=== BAJADO: %s ===\n", g_gfin); }      /* SOMA_1121_GUARDA: lo ha bajado un boton de la pagina */
         (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V); (void)wp_texto_tramo(P, tx, sizeof tx, V.sy, V.sy + V.vh * 3);
         pest[0] = 0; V.npest = g_npest; for (int i = 0; i < g_npest; i++) { if (g_pest[i] == P) V.pest = i + 1; if (g_npest > 1) na_pestana_pon(pest, sizeof pest, i + 1, g_pest[i]->title, g_pest[i]->url, g_pest[i] == P); }
         if (fo && *fo) { char f[600]; snprintf(f, sizeof f, "%s/turno_%02d.ppm", fo, paso); captura(f, w, h); }
@@ -634,12 +664,14 @@ static int agente(const char *encargo, int w, int h)
         if (na_hay_que_preguntar(modo, r)) {
             printf("=== PERMISO (%s): %s%s%s ===\n", r == NA_R_CRITICO ? "critico" : "paso", lin, mot[0] ? " -- " : "", mot); fflush(stdout);
             if (!ag_lee(resp, sizeof resp) || (resp[0] != 's' && resp[0] != 'S')) { snprintf(lin, sizeof lin, "%d. %s -> La persona NO lo ha permitido: haz otra cosa o acaba con FIN", paso, des); na_historia_pon(hist, sizeof hist, lin); printf("=== RECHAZADO ===\n"); continue; }
+            g_perm = A.que == NA_GUARDA;
         }
         int bien; g_mal = 0; toca = A.que != NA_ESPERA; char u0[300]; snprintf(u0, sizeof u0, "%s", P->url);
         /* se vuelve a mirar: lo aprobado tiene que seguir ahi */
-        if (A.elem) { (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V2); int k = na_busca(&V2, &V.e[A.elem - 1]); if (!k) { snprintf(lin, sizeof lin, "%d. %s -> ya no estaba en la pagina", paso, des); na_historia_pon(hist, sizeof hist, lin); printf("=== YA NO ESTA ===\n"); continue; } A.elem = k; if (na_riesgo(&A, &V2, P->url, encargo, mot, sizeof mot) > r) { printf("=== HA CAMBIADO: %s ===\n", mot); snprintf(lin, sizeof lin, "%d. %s -> la pagina cambio mientras tanto: mira otra vez", paso, des); na_historia_pon(hist, sizeof hist, lin); continue; } bien = na_haz(&A, &V2, &M); }
+        if (A.elem) { (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V2); int k = na_busca(&V2, na_cual(&V, A.elem)); if (!k) { snprintf(lin, sizeof lin, "%d. %s -> ya no estaba en la pagina", paso, des); na_historia_pon(hist, sizeof hist, lin); printf("=== YA NO ESTA ===\n"); continue; } A.elem = k; if (na_riesgo(&A, &V2, P->url, encargo, mot, sizeof mot) > r) { printf("=== HA CAMBIADO: %s ===\n", mot); snprintf(lin, sizeof lin, "%d. %s -> la pagina cambio mientras tanto: mira otra vez", paso, des); na_historia_pon(hist, sizeof hist, lin); continue; } bien = na_haz(&A, &V2, &M); }
         else bien = na_haz(&A, &V, &M);
-        ag_quieta(); consola();
+        g_perm = 0; ag_quieta(); consola();
+        if (A.que == NA_GUARDA && g_gfin[0] && !g_mal) { snprintf(lin, sizeof lin, "%d. %s -> %s", paso, des, g_gfin); na_historia_pon(hist, sizeof hist, lin); printf("=== HECHO: %s -> %s ===\n", des, g_gfin); fflush(stdout); toca = 0; continue; }
         snprintf(lin, sizeof lin, "%d. %s -> %s%s%s", paso, des, g_mal == 6 ? "no se pudo: esa opcion no esta en la lista" : g_mal ? "no se pudo: ya no estaba en la pagina" : bien ? "hecho" : "no se pudo escribir: el foco no quedo en ese campo", strcmp(u0, P->url) ? "; ahora en " : "", strcmp(u0, P->url) ? P->url : ""); na_historia_pon(hist, sizeof hist, lin);
         printf("=== HECHO: %s ===\n", des); fflush(stdout);
     }

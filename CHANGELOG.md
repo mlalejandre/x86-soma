@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1121_GUARDA -->
+### El navegador autonomo guarda fotos, PDF, musica y videos, y lee los PDF (1121)
+
+El navegador autonomo guarda archivos: «busca cinco fotos de Disneyland y guárdalas», y lo mismo con un PDF, una cancion o un video. Ve las fotos de la pagina con su tamano, coge la grande y no la miniatura, mira que lo que llega sea de verdad una foto o un PDF, le pone el nombre que toca y no repite. Si se lo has pedido no pregunta; por un programa o un comprimido, si. Tambien lee los PDF que abre, que antes lo dejaban parado.
+
 <!-- SOMA_1120_ATRIBUTOS -->
 ### `setAttributeNS` y los atributos como nodos: graficas en SVG y reproductores de video que salian vacios (1120)
 

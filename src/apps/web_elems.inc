@@ -11,6 +11,7 @@
  * SOMA_1091_MENUS: a*: lo mismo de una caja que se desplaza a lo ancho. "#menu" en opciones: al pasar el raton por encima se abre algo.
  * SOMA_1090_NAVEGA: l*: la caja grande con desplazamiento propio (una lista de resultados, un dialogo): un punto suyo, por donde va y hasta
  * donde llega; ceros si no hay. donde: de que ficha, fila o mes es una cosa que se llama igual que otra ("Ver oferta" -> el producto).
+ *   i: SOMA_1121_GUARDA: una foto, un video o un sonido, al final de la lista (web_guarda.inc): no se pulsa, se guarda; valor: lo que mide; destino: su direccion.
  *   x <texto>: lo que se lee dentro de un marco (<iframe>): un widget de reservas, un mapa. El texto de la pagina no lo trae.
  * opciones, en un campo que no es una lista: "#date", "#time"... o "#range min max paso": como se rellena.
  * x, y: en la vista (0,0 = esquina de lo que se ve), ya recortado a lo visible. Tipos: a enlace, b boton, e boton que envia un
@@ -547,6 +548,7 @@ static int el_caja_rueda(struct wpage *p, int eje, int o[4])
     }
     return mejor;
 }
+#include "web_guarda.inc"   /* SOMA_1121_GUARDA */
 /* lo que se puede pulsar de lo que se ve; devuelve los bytes escritos (texto, acabado en 0) */
 int wp_elementos(struct wpage *p, char *out, uint32_t max)
 {
@@ -561,7 +563,7 @@ int wp_elementos(struct wpage *p, char *out, uint32_t max)
     { int q[4]; (void)el_caja_rueda(p, 0, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); }
       wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_w); (void)el_caja_rueda(p, 1, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); } }   /* SOMA_1090_NAVEGA */
     wb_addc(&b, '\n');
-    el_pagina(&c, p, 0, 0, 0, 0, p->vw, p->vh, 0, 0);
+    el_pagina(&c, p, 0, 0, 0, 0, p->vw, p->vh, 0, 0); s_el_css = p->css; gua_lista(&c, p);      /* SOMA_1121_GUARDA */
     uint32_t n = b.len; if (n > max - 1) { n = max - 1; while (n && b.p[n - 1] != '\n') n--; }   /* nunca media linea */
     if (n && b.p) memcpy(out, b.p, n);
     out[n] = 0; wb_free(&b);

@@ -3524,6 +3524,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 #include "web_completa.inc"   /* SOMA_1037_COMPLETA */
 #include "web_medios.inc"   /* SOMA_1032_VIDEO */
 #include "web_dibujos.inc"   /* SOMA_1119 */
+static int gua_gira(void);      /* web_guarda.inc */
 /* ------------------------------------------------------------ ciclo de vida */
 struct wpage *wp_new(void)
 {
@@ -3705,14 +3706,16 @@ static struct wnode *default_button(struct wnode *form)
     return 0;
 }
 /* SOMA_1012_BAJAR: deja en la pagina algo que guardar; la ventana lo recoge al ver subir baja_seq. d: de kmalloc, y pasa a ser suyo; sin d, lo baja el gestor */
+static int hex_v(char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; }
+static int hex_de(const char **s) { int a = hex_v((*s)[1]), b = a < 0 ? -1 : hex_v((*s)[2]), v = a * 16 + b; if (b < 0 || v < 32 || v == '/' || v == 127) return '%'; *s += 2; return v; }
 static void baja_pon(struct wpage *p, char *d, uint32_t n, const char *url, const char *nom, const char *ct)
 {
     static const struct { const char *t, *e; } EXT[] = { { "csv", ".csv" }, { "json", ".json" }, { "html", ".html" }, { "plain", ".txt" }, { "png", ".png" }, { "jpeg", ".jpg" }, { "gif", ".gif" }, { "webp", ".webp" }, { "svg", ".svg" }, { "pdf", ".pdf" }, { "zip", ".zip" }, { "spreadsheetml", ".xlsx" }, { "wordprocessingml", ".docx" }, { "presentationml", ".pptx" }, { "xml", ".xml" }, { "mp4", ".mp4" }, { "mpeg", ".mp3" } };
     struct wpage *q = p->marco_de ? marco_raiz(p) : p; if (!q) q = p;
     if (q->baja_d) kfree(q->baja_d);
     q->baja_d = d; q->baja_n = n; wu_copy(q->baja_url, url && !wu_startsi(url, "data:") ? url : "", sizeof q->baja_url); char *o = q->baja_nom; uint32_t k = 0;
-    if ((!nom || !*nom) && q->baja_url[0]) { nom = q->baja_url; for (const char *z = nom; *z && *z != '?' && *z != '#'; z++) if (*z == '/') nom = z + 1; }
-    for (; nom && *nom && *nom != '?' && *nom != '#' && k + 1 < sizeof q->baja_nom; nom++) o[k++] = *nom;
+    int de_url = 0; if ((!nom || !*nom) && q->baja_url[0]) { de_url = 1; nom = q->baja_url; for (const char *z = nom; *z && *z != '?' && *z != '#'; z++) if (*z == '/') nom = z + 1; }
+    for (; nom && *nom && *nom != '?' && *nom != '#' && k + 1 < sizeof q->baja_nom; nom++) o[k++] = *nom == '%' && de_url ? (char)hex_de(&nom) : *nom;      /* SOMA_1121: "Bach%2002.mp3" es "Bach 02.mp3" */
     o[k] = 0; if (!k) k = wu_copy(o, "descarga", sizeof q->baja_nom);
     int punto = 0; for (uint32_t i = k > 6 ? k - 6 : 1; i < k; i++) if (o[i] == '.') punto = 1;
     if (!punto && ct) for (unsigned i = 0; i < sizeof EXT / sizeof *EXT; i++) if (wu_findi(ct, EXT[i].t)) { wu_copy(o + k, EXT[i].e, sizeof q->baja_nom - k); break; }
@@ -4221,6 +4224,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     if (!p->in_script && !scripting) { int e = llena_paso(p); if (p->dead) return 1; if (e >= 0 && e < next) next = e; }      /* SOMA_1037 */
     if (p->js && p->doc && !p->in_script && !scripting) { medio_nuevos(p); if (p->dead) return 1; int e = medio_sondas(p); if (e >= 0 && e < next) next = e; if (p->dead) return 1; }   /* SOMA_1032_VIDEO */
     if (p->doc) { int e = dib_gira(p); if (e >= 0 && e < next) next = e; }      /* SOMA_1119 */
+    { int e = gua_gira(); if (e >= 0 && e < next) next = e; }                   /* SOMA_1121_GUARDA */
     if (p->js && p->doc && !p->in_script) { int e = medio_bombea(p); if (e >= 0 && e < next) next = e; }
     if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);

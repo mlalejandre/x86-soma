@@ -140,6 +140,8 @@ int  wp_texto_tramo(struct wpage *p, char *out, uint32_t max, int y0, int y1);  
 /* SOMA_1023_ELEMENTOS: lo que se puede pulsar o rellenar de lo que se ve (web_elems.inc dice el formato). Marcas de cada cosa: */
 enum { EL_F_MARCADO = 1, EL_F_QUIETO = 2, EL_F_CLAVE = 4, EL_F_PAGO = 8, EL_F_DATOS = 16, EL_F_BAJA = 32, EL_F_FOCO = 64, EL_F_MARCO = 128, EL_F_NUEVA = 256, EL_F_LLENO = 512, EL_F_PIDE = 1024, EL_F_GALLETAS = 2048, EL_F_ABIERTO = 1 << 16, EL_F_CERRADO = 1 << 17 };   /* GALLETAS: esta en un aviso de cookies */
 #define EL_FORM(fl) (((fl) >> 12) & 15)                           /* de que formulario es (1..15; 0 = de ninguno o hay demasiados) */
+int  wp_guarda(struct wpage *p, int x, int y, const char *dir, const char *nom, int perm);   /* SOMA_1121_GUARDA (web_guarda.inc): guardar una foto, un video o un archivo sin parar la pagina. perm: 1 = la persona ha dicho que si, aunque sea un programa; 2 = lo que hay ahi es un enlace */
+int  wp_guarda_va(char *o, uint32_t cap);
 int  wp_elementos(struct wpage *p, char *out, uint32_t max);
 int  wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual);   /* SOMA_830_BUSCAR */
 int  wp_privado(struct wpage *p, int on);                       /* SOMA_831_PRIVADO: entra (1) o sale (0); devuelve el modo */
