@@ -35,7 +35,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1213, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1214, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -71,7 +71,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 
 
 - [x] 1212 coprocesador x87, comparado con el de un Intel de verdad.
-- [ ] perfil 486 con 16 MB.
+- [x] 1213 perfiles 486 (16 MB) y Pentium (32 MB), con CPUID, RDTSC y las demás, reloj CMOS con IRQ 8 y velocidad que se ajusta al equipo.
 - [ ] SVGA y VESA.
 - [ ] Sound Blaster Pro y 16.
 - [ ] CD-ROM.
@@ -107,9 +107,10 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 make test                                  # test_pc_cpu_1201 y test_pc_maq_1202, entre las demás
 python3 tools/pc_prueba_cpu.py             # el procesador contra 1,76 millones de casos de un 386 real (baja 1,2 GB la primera vez)
 gcc -O2 -fwrapv tools/pc_prueba_x87i.c src/apps/pc_cpu.c src/apps/pc_fpu.c -o /tmp/x87i && /tmp/x87i 100   # el coprocesador contra el de este equipo; las cuentas, pc_prueba_x87.c
+gcc -O2 -fwrapv tools/pc_prueba_486.c src/apps/pc_cpu.c src/apps/pc_fpu.c -o /tmp/p486 && /tmp/p486         # lo del 486 y el Pentium
 python3 tools/pc_prueba_vga.py             # la pantalla contra la VGA de QEMU, punto por punto (nasm, qemu-system-i386, Pillow)
 PC_DOS=disquete.img python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas; igual las demás prueba_somapc_*:
-                                           # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210 y juegos_1211
+                                           # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210, juegos_1211 y 586_1213
 PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DOS
 ```
 

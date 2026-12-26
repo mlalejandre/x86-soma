@@ -225,7 +225,7 @@ void pcc_flags_pon(struct pcc *c, uint32_t f)
 {
     uint32_t m = PF_T | PF_I | PF_D;
     if (c->nivel >= PCN_386) m |= PF_IOPL | PF_NT | PF_RF | PF_VM;
-    if (c->nivel >= PCN_486) m |= PF_AC;
+    if (c->nivel >= PCN_486) m |= PF_AC | PF_ID;
     c->fl = f & m;
     c->rz = !(f & PF_Z); c->rs = (f & PF_S) ? 0x80000000u : 0; c->rp = (f & PF_P) ? 0 : 1;
     c->aux = aux_de(f & 1, (f >> 11) & 1, (f >> 4) & 1);
@@ -430,6 +430,33 @@ static NOINL int lock_vale(struct pcc *c)
 }
 
 #include "pc_cpu_fpu.inc"
+/* SOMA_1213_PC_PENTIUM: lo que trajeron el 486 y el Pentium */
+static void cpuid(struct pcc *c)
+{
+    uint32_t n = c->r[PC_AX].d, p = c->nivel >= PCN_586;
+    if (!n) { c->r[PC_AX].d = 1; c->r[PC_BX].d = 0x756E6547; c->r[PC_DX].d = 0x49656E69; c->r[PC_CX].d = 0x6C65746E; return; }     /* GenuineIntel */
+    /* las senas: 486 DX2 y Pentium a 133. Lo que dice tener es lo que tiene: x87; y el Pentium, puntos de E/S (DE), paginas de 4 MB, RDTSC, MSR y CMPXCHG8B */
+    c->r[PC_AX].d = p ? 0x052C : 0x0435; c->r[PC_BX].d = c->r[PC_CX].d = 0; c->r[PC_DX].d = p ? 0x13D : 1;
+}
+static uint64_t tsc(struct pcc *c) { return (c->ciclos ? c->ciclos(c->ctx) : c->hechas - (uint64_t)c->quedan) + c->tsc_mas; }
+static void pon_edxeax(struct pcc *c, uint64_t v) { c->r[PC_AX].d = (uint32_t)v; c->r[PC_DX].d = (uint32_t)(v >> 32); }
+static void msr(struct pcc *c, int escribe)
+{
+    uint32_t n = c->r[PC_CX].d; if (c->cpl) falta(c, PCX_GP, 0);
+    if (n > 0x13 || n == 3 || n == 10 || n == 15) falta(c, PCX_GP, 0);                        /* los del Pentium */
+    if (!escribe) pon_edxeax(c, n == 0x10 ? tsc(c) : 0);
+    else if (n == 0x10) { c->tsc_mas = 0; c->tsc_mas = (c->r[PC_AX].d | (uint64_t)c->r[PC_DX].d << 32) - tsc(c); }
+}
+static void pon_cr4(struct pcc *c, uint32_t v) { if (v & (c->nivel >= PCN_586 ? ~0x7Fu : NADA)) falta(c, PCX_GP, 0); c->cr4 = v; pcc_tlb_vacia(c); }
+/* DR4 y DR5 son otros nombres de DR6 y DR7, menos en un Pentium con CR4.DE */
+static uint32_t cual_dr(struct pcc *c, uint32_t n) { if (n == 4 || n == 5) { if (c->cr4 & 8) falta(c, PCX_UD, 0); return n + 2; } return n; }
+/* una pagina menos en la TLB; con paginas de 4 MB, toda */
+static void invlpg(struct pcc *c, uint32_t lin)
+{
+    if (c->cr4 & 16) { pcc_tlb_vacia(c); return; }
+    for (int i = 0; i < 2; i++) { struct pcc_tlb *t = &c->tlb[i][lin >> 12 & (PCC_TLB - 1)]; t->r = t->w = NADA; }
+    if (((c->fp - c->fbias + c->s[PC_CS].base) ^ lin) >> 12 == 0) sin_codigo(c, EIP(c));
+}
 static void op_16(struct pcc *c, uint32_t op);
 static void op_32(struct pcc *c, uint32_t op);
 
@@ -471,6 +498,7 @@ void pcc_reinicia(struct pcc *c, int nivel)
     c->parado = c->sombra = c->muerto = c->excep = c->intr = c->pide_salir = 0; c->sov = -1; c->rep = 0;
     c->cr0 = nivel >= PCN_486 ? 0x60000010u : nivel >= PCN_386 ? 0x10u : 0; c->cr2 = c->cr3 = c->cr4 = 0;
     for (int i = 0; i < 8; i++) c->dr[i] = 0;
+    c->tsc_mas = 0;
     c->gdt.base = c->idt.base = 0; c->gdt.lim = 0xFFFF; c->idt.lim = 0x3FF;
     c->a20 = nivel >= PCN_286 ? NADA : 0xFFFFFu;
     if (nivel >= PCN_386) c->r[PC_DX].d = nivel == PCN_386 ? 0x0308 : nivel == PCN_486 ? 0x0435 : 0x052C;

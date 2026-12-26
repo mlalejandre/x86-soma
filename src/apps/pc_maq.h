@@ -59,6 +59,7 @@ struct pc_maq {
     struct pc_pic pic[2];
     struct pc_pit pit[3]; uint64_t irq0_t;    /* cuando toca la proxima IRQ 0 */
     uint8_t p61, p92, cmos_i, cmos[128];
+    uint64_t rtc_n, rtc_s, rtc_t;             /* SOMA_1213_PC_PENTIUM: el reloj CMOS: golpes y segundos ya contados en el registro C, y cuando toca mirar (0: nada) */
     /* 8042 y teclado */
     uint8_t kq[PC_KBQ]; uint32_t kq_i, kq_n;  /* lo que manda el teclado y aun no se ha leido */
     uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t;

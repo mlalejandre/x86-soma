@@ -15,7 +15,7 @@ enum { PCN_86 = 0, PCN_186, PCN_286, PCN_386, PCN_486, PCN_586 };
 enum { PC_AX, PC_CX, PC_DX, PC_BX, PC_SP, PC_BP, PC_SI, PC_DI };
 enum { PC_ES, PC_CS, PC_SS, PC_DS, PC_FS, PC_GS };
 enum { PF_C = 1, PF_P = 4, PF_A = 16, PF_Z = 64, PF_S = 128, PF_T = 0x100, PF_I = 0x200, PF_D = 0x400, PF_O = 0x800,
-       PF_IOPL = 0x3000, PF_NT = 0x4000, PF_RF = 0x10000, PF_VM = 0x20000, PF_AC = 0x40000 };
+       PF_IOPL = 0x3000, PF_NT = 0x4000, PF_RF = 0x10000, PF_VM = 0x20000, PF_AC = 0x40000, PF_ID = 0x200000 };
 /* excepciones */
 enum { PCX_DE = 0, PCX_DB = 1, PCX_BP = 3, PCX_OF = 4, PCX_BR = 5, PCX_UD = 6, PCX_NM = 7, PCX_DF = 8, PCX_TS = 10, PCX_NP = 11,
        PCX_SS = 12, PCX_GP = 13, PCX_PF = 14, PCX_MF = 16 };
@@ -47,7 +47,7 @@ struct pcc {
     uint8_t excep;                     /* faltas encadenadas al entregar una */
     volatile uint8_t intr;             /* la linea INTR (la del PIC) */
     uint8_t pide_salir;                /* la maquina quiere el mando ya */
-    uint32_t cr0, cr2, cr3, cr4, dr[8];
+    uint32_t cr0, cr2, cr3, cr4, dr[8]; uint64_t tsc_mas;      /* SOMA_1213_PC_PENTIUM: lo que hay que sumar al contador de ciclos (WRMSR) */
     struct { uint32_t base; uint16_t lim; } gdt, idt;
     struct pcc_seg ldt, tr;            /* SOMA_1208_PC_PROTEGIDO */
     uint8_t cpl, ext, ex_ant;          /* anillo (3 en modo virtual 8086); la falta es de algo de fuera; la falta anterior */
@@ -66,6 +66,7 @@ struct pcc {
     void (*esc)(void *ctx, uint32_t fis, uint8_t v);
     uint32_t (*ent)(void *ctx, uint16_t puerto, int bytes);
     void (*sal)(void *ctx, uint16_t puerto, uint32_t v, int bytes);
+    uint64_t (*ciclos)(void *ctx);     /* el contador del Pentium (RDTSC); 0: las instrucciones hechas */
     int (*acepta)(void *ctx);          /* el PIC da el vector (-1: al final no habia) */
     /* 0F 3F n en la ROM de la BIOS (F000): un servicio. 0 hecho; 1 aun no (se repite la instruccion tras la proxima interrupcion);
      * 2 aun no y devuelve el mando ya (falta algo de fuera: un sector) */

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1213_PC_PENTIUM -->
+### SOMA PC: un 486 y un Pentium (1213) (1213)
+
+- En **SOMA PC** se puede elegir también un 486 con 16 MB o un Pentium con 32 MB. Si el equipo no da para la velocidad pedida, baja sola lo justo para que la música y el reloj vayan bien.
+
 <!-- SOMA_1212_PC_X87 -->
 ### SOMA PC: el coprocesador matemático (1212) (1212)
 

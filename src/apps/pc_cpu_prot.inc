@@ -261,8 +261,8 @@ static void ret_lejos(struct pcc *c, uint32_t k, int n)
 /* POPF e IRET: quien no manda no cambia IOPL ni IF; con 16 bits, la mitad de arriba se queda; VM no se pone asi */
 static void flags_de_pila(struct pcc *c, uint32_t f, int n, int iret, uint32_t cpl)
 {
-    uint32_t v = c->fl & (PF_VM | PF_RF | PF_AC), fijo = 0;
-    if (n == 4) v = (c->fl & PF_VM) | (iret ? f & PF_RF : 0) | (f & PF_AC);
+    uint32_t v = c->fl & (PF_VM | PF_RF | PF_AC | PF_ID), fijo = 0;
+    if (n == 4) v = (c->fl & PF_VM) | (iret ? f & PF_RF : 0) | (f & (PF_AC | PF_ID));
     if (c->cr0 & 1) { if (cpl) fijo |= PF_IOPL; if (cpl > IOPL(c)) fijo |= PF_I; if (V86(c)) fijo |= PF_IOPL; }
     pcc_flags_pon(c, (f & 0xFFFF & ~0x8000u & ~fijo) | (c->fl & fijo) | v);
 }
@@ -375,7 +375,7 @@ static void op_0f00(struct pcc *c, uint32_t g, uint32_t sel)      /* LLDT, LTR, 
 static void pon_cr0(struct pcc *c, uint32_t v)
 {
     if ((v & 0x80000001u) == 0x80000000u) falta(c, PCX_GP, 0);
-    if (c->nivel < PCN_486) v = (v & 0x8000000Fu) | 0x10; else v |= 0x10;
+    if (c->nivel < PCN_486) v = (v & 0x8000000Fu) | 0x10; else { if ((v & 0x60000000u) == 0x20000000u) falta(c, PCX_GP, 0); v = (v & 0xE005003Fu) | 0x10; }
     if ((c->cr0 ^ v) & 0x80010000u) pcc_tlb_vacia(c);
     c->cr0 = v;
     if (!(v & 1)) pon_cpl(c, 0);

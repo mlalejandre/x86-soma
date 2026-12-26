@@ -5,8 +5,8 @@
 const struct pc_perfil PC_PERFILES[PCP_N] = {
     { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 640, 330, 1 },
     { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 6000, 1 },
-    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 30000, 0 },
-    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 90000, 0 },
+    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 30000, 1 },
+    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 110000, 1 },
 };
 
 #define PZ(p, v, n) do { uint8_t *z_ = (uint8_t *)(p); for (uint32_t i_ = 0; i_ < (uint32_t)(n); i_++) z_[i_] = (uint8_t)(v); } while (0)
@@ -24,6 +24,12 @@ uint64_t pcm_ahora(const struct pc_maq *m)
     if (!m->tramo) return m->t;
     int32_t h = m->tramo - (m->c.quedan > 0 ? m->c.quedan : 0);
     return m->t + tics_de(m, (uint64_t)(uint32_t)h, 0);
+}
+/* el contador de ciclos del Pentium: a 133 MHz por la hora de la maquina, que es como lo miden los programas (contra el 8253) */
+static uint64_t ciclos(void *x)
+{
+    const struct pc_maq *m = (const struct pc_maq *)x; uint64_t r = 0, t = m->t + tics_de(m, m->tramo ? (uint64_t)(uint32_t)(m->tramo - m->c.quedan) : 0, &r);
+    return t / PC_HZ * 133000000u + t % PC_HZ * 133000000u / PC_HZ + r * 111u / ((uint64_t)m->ipms * 1000u);
 }
 /* de un dia (desde 1970) a la fecha: cuentas del calendario gregoriano */
 void pcm_fecha(const struct pc_maq *m, int *y, int *mo, int *d, int *h, int *mi, int *s, int *ds)
@@ -221,18 +227,38 @@ static void kbc_e(struct pc_maq *m, uint8_t v)
 }
 
 /* ---------------------------------------------------------------- CMOS */
+/* SOMA_1213_PC_PENTIUM: sus tres avisos (IRQ 8): el periodico, de 2 a 8192 por segundo; el de cada segundo y la alarma. Los golpes salen de la hora de la
+ * maquina, sin contador: el registro C dice lo que ha pasado desde la ultima vez que se leyo */
+static uint32_t rtc_hz(const struct pc_maq *m) { uint32_t r = m->cmos[0x0A] & 15; return !r ? 0 : r < 3 ? 512u >> r : 65536u >> r; }
+static uint8_t rtc_num(const struct pc_maq *m, int v) { return m->cmos[0x0B] & 4 ? (uint8_t)v : pcm_bcd(v); }
+static uint8_t rtc_hora(const struct pc_maq *m, int h) { return m->cmos[0x0B] & 2 ? rtc_num(m, h) : (uint8_t)(rtc_num(m, h % 12 ? h % 12 : 12) | (h >= 12 ? 0x80 : 0)); }
+static void rtc_mira(struct pc_maq *m)
+{
+    uint64_t t = pcm_ahora(m), s = t / PC_HZ; uint32_t hz = rtc_hz(m); uint8_t *C = &m->cmos[0x0C], B = m->cmos[0x0B];
+    if (B & 0x80) { m->rtc_s = s; m->rtc_t = 0; return; }                                  /* parado: lo estan poniendo en hora */
+    if (hz) { uint64_t n = s * hz + t % PC_HZ * hz / PC_HZ; if (n != m->rtc_n) { m->rtc_n = n; *C |= 0x40; } }
+    if (s != m->rtc_s) {
+        int y, mo, d, h, mi, se, ds; m->rtc_s = s; *C |= 0x10; pcm_fecha(m, &y, &mo, &d, &h, &mi, &se, &ds);
+        const uint8_t *a = m->cmos; if ((a[1] >= 0xC0 || a[1] == rtc_num(m, se)) && (a[3] >= 0xC0 || a[3] == rtc_num(m, mi)) && ((a[5] & 0xC0) == 0xC0 || a[5] == rtc_hora(m, h))) *C |= 0x20;
+    }
+    if (*C & B & 0x70 && !(*C & 0x80)) { *C |= 0x80; pcm_irq(m, 8); }
+    m->rtc_t = 0; if (*C & 0x80) return;                                                    /* hasta que lean el C no hay mas avisos */
+    if (B & 0x30) m->rtc_t = (s + 1) * PC_HZ;
+    if (B & 0x40 && hz) { uint64_t n = m->rtc_n + 1, p = n / hz * PC_HZ + (n % hz * PC_HZ + hz - 1) / hz; if (!m->rtc_t || p < m->rtc_t) m->rtc_t = p; }
+}
 static uint8_t cmos_l(struct pc_maq *m)
 {
     int y, mo, d, h, mi, s, ds; uint8_t i = m->cmos_i & 127;
     if (i < 10 || i == 0x32) {
         pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds);
         switch (i) {
-        case 0: return pcm_bcd(s); case 2: return pcm_bcd(mi); case 4: return pcm_bcd(h); case 6: return (uint8_t)(ds + 1);
-        case 7: return pcm_bcd(d); case 8: return pcm_bcd(mo); case 9: return pcm_bcd(y % 100); case 0x32: return pcm_bcd(y / 100);
+        case 0: return rtc_num(m, s); case 2: return rtc_num(m, mi); case 4: return rtc_hora(m, h); case 6: return (uint8_t)(ds + 1);
+        case 7: return rtc_num(m, d); case 8: return rtc_num(m, mo); case 9: return rtc_num(m, y % 100); case 0x32: return pcm_bcd(y / 100);
         default: break;
         }
     }
-    if (i == 0x0C) { uint8_t v = m->cmos[i]; m->cmos[i] = 0; return v; }
+    if (i == 0x0A) return (uint8_t)((m->cmos[i] & 0x7F) | (!(m->cmos[0x0B] & 0x80) && pcm_ahora(m) % PC_HZ >= PC_HZ - 2658 ? 0x80 : 0));    /* cambiando de segundo: los ultimos 2,2 ms */
+    if (i == 0x0C) { rtc_mira(m); uint8_t v = m->cmos[i]; m->cmos[i] = 0; rtc_mira(m); m->c.pide_salir = 1; return v; }
     return m->cmos[i];
 }
 
@@ -276,7 +302,9 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
         m->p61 = v; break;
     case 0x64: if (at) kbc_e(m, v); break;
     case 0x70: m->cmos_i = v; break;
-    case 0x71: if (at && (m->cmos_i & 127) > 9) m->cmos[m->cmos_i & 127] = v; break;
+    case 0x71: { uint8_t i = m->cmos_i & 127; if (!at || i == 0x0C || i == 0x0D || (i < 10 && i != 1 && i != 3 && i != 5)) break;
+        if (i == 0x0A || i == 0x0B) rtc_mira(m);
+        m->cmos[i] = v; if (i < 0x0C) { rtc_mira(m); m->c.pide_salir = 1; } break; }
     case 0x92: if (at) { a20(m, v & 2); if (v & 1) m->c.muerto = 1; } break;
     default: break;
     }
@@ -315,12 +343,12 @@ void pcm_reinicia(struct pc_maq *m)
     m->t = m->t_resto = 0; m->tramo = 0; m->alarma = 0; m->irq0_t = 0;
     PZ(m->pic, 0, sizeof m->pic); PZ(m->pit, 0, sizeof m->pit);
     m->pic[0].imr = m->pic[1].imr = 0xFF;
-    m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos);
+    m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos); m->rtc_n = m->rtc_s = m->rtc_t = 0;
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = 0; m->k_cfg = 1; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
     struct pcc *c = &m->c;
-    c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->servicio = pcb_servicio;
+    c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;
     pcc_reinicia(c, m->perfil->nivel);
     (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0;
@@ -353,6 +381,7 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
             if (m->pit[0].modo == 2 || m->pit[0].modo == 3) { m->irq0_t += n; if (m->irq0_t <= m->t) m->irq0_t = m->t + n; }
             else m->irq0_t = 0;
         }
+        if (m->rtc_t && m->t >= m->rtc_t) rtc_mira(m);
         pcs_hasta(m, m->t);
         if (m->pitido_t && m->t >= m->pitido_t) { m->pitido_t = 0; m->p61 &= 0xFC; }
         kb_pasa(m);
@@ -360,6 +389,7 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
         uint64_t h = fin;                             /* hasta lo siguiente que tenga que pasar */
         if (m->irq0_t && m->irq0_t < h) h = m->irq0_t;
         if (m->alarma && m->alarma < h) h = m->alarma;
+        if (m->rtc_t && m->rtc_t < h) h = m->rtc_t;
         if (m->kq_n && !m->k_lleno && !(m->k_cfg & 0x10) && m->k_t > m->t && m->k_t < h) h = m->k_t;
         if (m->pitido_t && m->pitido_t < h) h = m->pitido_t;
         { uint64_t s = pcs_proximo(m); if (s && s < h) h = s; }

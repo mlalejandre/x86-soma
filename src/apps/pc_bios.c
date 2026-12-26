@@ -27,7 +27,7 @@
 
 /* ---- la ROM: el servicio n entra por F000:(ENT + 16 n) */
 #define ENT 0xE000u
-enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3 };
+enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3, S_RTC = 0x70 };     /* SOMA_1213_PC_PENTIUM: la IRQ 8, el reloj CMOS */
 #define L16   0xB000u         /* SOMA_1206_PC_VGA: las letras: 8x16, 8x14 y 8x8 */
 #define L14   0xC000u
 #define L8    0xD000u
@@ -49,6 +49,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0xCF }; pon(r, ENT + 16 * S_IRET, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF20, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF30, s, sizeof s); }
+    { static const uint8_t s[] = { 0x0F, 0x3F, S_RTC, 0x73, 0x02, 0xCD, 0x4A, 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 16 * S_RTC, s, sizeof s); }   /* con acarreo, la alarma: INT 4Ah */
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
@@ -470,6 +471,17 @@ static int int16(struct pc_maq *m)
 }
 
 /* ---------------------------------------------------------------- INT 15h y 1Ah */
+static void cmos_pon(struct pc_maq *m, uint8_t i, uint8_t mas, uint8_t v) { m->c.sal(m, 0x70, i, 1); v |= (uint8_t)(m->c.ent(m, 0x71, 1) & ~mas); m->c.sal(m, 0x71, v, 1); }
+/* la IRQ 8: descuenta la espera de INT 15h, 83h (golpes de 976 microsegundos) y dice si toca la alarma */
+static int int70(struct pc_maq *m)
+{
+    struct pcc *c = &m->c; c->sal(m, 0x70, 0x0C, 1); uint8_t v = (uint8_t)c->ent(m, 0x71, 1);
+    if ((v & 0x40) && (b8(c, 0xA0) & 1)) {
+        uint32_t q = b16(c, 0x9C) | (uint32_t)b16(c, 0x9E) << 16; q = q > 976 ? q - 976 : 0; p16(c, 0x9C, q); p16(c, 0x9E, q >> 16);
+        if (!q) { uint32_t a = ((uint32_t)b16(c, 0x9A) << 4) + b16(c, 0x98); pcc_e8(c, a, pcc_l8(c, a) | 0x80); p8(c, 0xA0, 0x80); cmos_pon(m, 0x0B, 0x40, 0); }
+    }
+    return (v & 0x20) != 0;
+}
 static int int15(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
@@ -479,6 +491,12 @@ static int int15(struct pc_maq *m)
     case 0x88: if (!at) break; AX = (uint16_t)(ext > 0xFC00 ? 0xFC00 : ext); bandera(c, PF_C, 0); return 0;
     case 0xC0: c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; BX = CONF; AH = 0; bandera(c, PF_C, 0); return 0;
     case 0x4F: bandera(c, PF_C, 1); return 0;         /* la tecla, tal cual */
+    case 0x83:                                        /* SOMA_1213_PC_PENTIUM: avisar en ES:BX dentro de CX:DX microsegundos */
+        if (!at) break;
+        if (AL == 1) { p8(c, 0xA0, 0); cmos_pon(m, 0x0B, 0x40, 0); bandera(c, PF_C, 0); return 0; }
+        if (b8(c, 0xA0) & 1) { bandera(c, PF_C, 1); return 0; }
+        p16(c, 0x98, BX); p16(c, 0x9A, c->s[PC_ES].sel); p16(c, 0x9C, DX); p16(c, 0x9E, CX); p8(c, 0xA0, 1);
+        c->sal(m, 0xA1, c->ent(m, 0xA1, 1) & 0xFE, 1); cmos_pon(m, 0x0B, 0x40, 0x40); bandera(c, PF_C, 0); return 0;
     case 0x86: {                                      /* esperar CX:DX microsegundos */
         if (!at) break;
         uint64_t a = pcm_ahora(m);
@@ -496,7 +514,14 @@ if (!(m->post & 0x80)) { m->post |= 0x80; m->alarma = a + ((uint64_t)CX << 16 | 
         for (uint32_t i = 0; i < CX * 2u && i < 65536; i++) pcc_e8(c, d + i, pcc_l8(c, s + i));
         c->a20 = v; pcc_tlb_vacia(c);
         AH = 0; bandera(c, PF_C, 0); bandera(c, PF_Z, 1); return 0; }
-    case 0xE8: if (at && AL == 1) { uint32_t a = ext > 15 * 1024 ? 15 * 1024 : ext, b = ext > 15 * 1024 ? (ext - 15 * 1024) / 64 : 0; AX = CX = (uint16_t)a; BX = DX = (uint16_t)b; bandera(c, PF_C, 0); return 0; } break;
+    case 0xE8:
+        if (at && AL == 0x20 && c->r[PC_DX].d == 0x534D4150 && c->r[PC_CX].d >= 20) {      /* el mapa de la memoria */
+            static const uint32_t T[3][3] = { { 0, 0xA0000, 1 }, { 0xF0000, 0x10000, 2 }, { 0x100000, 0, 1 } }; uint32_t i = c->r[PC_BX].d, t = ES(DI); if (i > 2) break;
+            uint32_t v[5] = { T[i][0], 0, i == 2 ? m->ram_n - 0x100000 : T[i][1], 0, T[i][2] };
+            for (uint32_t j = 0; j < 5; j++) { pcc_e16(c, t + 4 * j, (uint16_t)v[j]); pcc_e16(c, t + 4 * j + 2, (uint16_t)(v[j] >> 16)); }
+            c->r[PC_AX].d = 0x534D4150; c->r[PC_CX].d = 20; c->r[PC_BX].d = i < 2 ? i + 1 : 0; bandera(c, PF_C, 0); return 0;
+        }
+        if (at && AL == 1) { uint32_t a = ext > 15 * 1024 ? 15 * 1024 : ext, b = ext > 15 * 1024 ? (ext - 15 * 1024) / 64 : 0; AX = CX = (uint16_t)a; BX = DX = (uint16_t)b; bandera(c, PF_C, 0); return 0; } break;
     default: break;
     }
     AH = 0x86; bandera(c, PF_C, 1);
@@ -511,6 +536,9 @@ static void int1a(struct pc_maq *m)
     case 1: p16(c, 0x6C, DX); p16(c, 0x6E, CX); p8(c, 0x70, 0); break;
     case 2: pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); CH = pcm_bcd(h); CL = pcm_bcd(mi); DH = pcm_bcd(s); DL = 0; bandera(c, PF_C, 0); break;
     case 4: pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); CH = pcm_bcd(y / 100); CL = pcm_bcd(y % 100); DH = pcm_bcd(mo); DL = pcm_bcd(d); bandera(c, PF_C, 0); break;
+    case 6: if (m->perfil->nivel < PCN_286 || (m->cmos[0x0B] & 0x20)) { bandera(c, PF_C, 1); break; }     /* SOMA_1213_PC_PENTIUM: la alarma */
+        cmos_pon(m, 1, 0xFF, DH); cmos_pon(m, 3, 0xFF, CL); cmos_pon(m, 5, 0xFF, CH); c->sal(m, 0xA1, c->ent(m, 0xA1, 1) & 0xFE, 1); cmos_pon(m, 0x0B, 0x20, 0x20); bandera(c, PF_C, 0); break;
+    case 7: cmos_pon(m, 0x0B, 0x20, 0); bandera(c, PF_C, 0); break;
     case 3: case 5: bandera(c, PF_C, 0); break;       /* la hora la lleva SOMA: DOS la cambia para el, no aqui */
     default: bandera(c, PF_C, 1); break;
     }
@@ -527,6 +555,7 @@ static void vectores(struct pc_maq *m)
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
     pcc_e16(c, 0x0C * 4, RAT); pcc_e16(c, 0x74 * 4, RAT);   /* el raton: IRQ 4 en el XT, 12 en el AT */
     if (c->x87) pcc_e16(c, 0x75 * 4, X87);
+    if (m->perfil->nivel >= PCN_286) pcc_e16(c, 0x70 * 4, ENT + 16 * S_RTC);
     pcc_e16(c, 0x1E * 4, DISQ);
     for (int u = 0; u < 2; u++) {
         const struct pc_disco *d = &m->d[2 + u]; uint8_t *r = m->rom + HD(u);
@@ -624,6 +653,7 @@ int pcb_servicio(void *x, uint8_t n)
         if (!(t & 7)) pcr_vigila(m);
         return 0; }
     case 0x33: pcr_int33(m); return 0;
+    case S_RTC: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)int70(m)); return 0;
     case 0x74: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)pcr_irq(m)); return 0;
     case 0x09: { uint8_t s = (uint8_t)c->ent(m, 0x60, 1); if (m->perfil->nivel < PCN_286) { uint32_t v = m->p61; c->sal(m, 0x61, v | 0x80, 1); c->sal(m, 0x61, v & 0x7F, 1); }
         uint32_t f = pcc_flags(c) & ~1u; if (tecla(m, s)) f |= 1; pcc_flags_pon(c, f); return 0; }

@@ -61,13 +61,15 @@ struct unidad_pc { char ruta[RUTA]; uint32_t sect; int solo; };
 static struct unidad_pc g_u[3];                  /* A:, B: y C: */
 /* SOMA_1209_PC_386: la velocidad, en instrucciones por milisegundo, con el ordenador al que se parece; y la maquina: Classic o 386 (los perfiles
  * de pc_maq.c), cada una con la suya */
-#define N_VEL 8
-static const uint32_t VEL[N_VEL] = { 330, 750, 1300, 2700, 6000, 14000, 30000, 60000 };
-static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 12 MHz", "386 a 16 MHz", "386 a 33 MHz", "486 a 33 MHz", "486 a 66 MHz", "M\303\241xima" };
-#define N_PER 2
-static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB" };
-static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, 4096u * 1024u };
-static int g_vels[N_PER] = { 0, 4 }, g_per;
+#define N_VEL 10
+static const uint32_t VEL[N_VEL] = { 330, 750, 1300, 2700, 6000, 14000, 30000, 60000, 110000, 200000 };
+static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 12 MHz", "386 a 16 MHz", "386 a 33 MHz", "486 a 33 MHz", "486 a 66 MHz", "Pentium a 75 MHz", "Pentium a 133 MHz", "M\303\241xima" };
+#define N_PER 4               /* SOMA_1213_PC_PENTIUM: las cuatro */
+static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB", "486, 16 MB", "Pentium, 32 MB" };
+static const char *const PER_C[N_PER] = { "classic", "386", "486", "pentium" };
+static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, 4096u * 1024u, 16384u * 1024u, 32768u * 1024u };
+static int g_vels[N_PER] = { 0, 4, 6, 8 }, g_per;
+static volatile uint32_t g_da = 100;     /* SOMA_1213_PC_PENTIUM: que parte de esa velocidad da este equipo, en tanto por ciento (ver mide) */
 /* SOMA_1211_PC_JUEGOS: la lista de juegos; mientras se juega a uno, la maquina y la velocidad son las suyas */
 #define CONF_J "/etc/somapc_juegos.conf"
 static struct pcj *g_j; static volatile int g_jug = -1; static int g_jn, g_vista, g_jdes, g_jcab;
@@ -95,7 +97,7 @@ static void conf_lee(void)
         char c = *f; *f = 0;
         if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
         else if (empieza(p, "S 1")) g_s_hecho = 1;
-        else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] < '0' + N_VEL && p[5] == ' ' && p[6] >= '0' && p[6] < '0' + N_VEL) { g_vels[0] = p[4] - '0'; g_vels[1] = p[6] - '0'; }
+        else if (empieza(p, "VEL ") && 1) { const char *q = p + 3; for (int i = 0; i < N_PER && q[0] == ' ' && q[1] >= '0' && q[1] < '0' + N_VEL; i++, q += 2) g_vels[i] = q[1] - '0'; }
         else if (empieza(p, "PC ") && p[3] >= '0' && p[3] < '0' + N_PER) g_per = p[3] - '0';
         if (!c) break;
         p = f + 1;
@@ -107,7 +109,7 @@ static void conf_guarda(void)
     static char b[3 * RUTA + 64]; b[0] = 0;
     for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
     if (g_s_hecho) cat(b, "S 1\n", sizeof b);
-    cat(b, "VEL ", sizeof b); num(b, (uint32_t)g_vels[0], sizeof b); cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[1], sizeof b); cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
+    cat(b, "VEL", sizeof b); for (int i = 0; i < N_PER; i++) { cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[i], sizeof b); } cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
 }
@@ -372,13 +374,15 @@ static void sonido_saca(void)
 #endif
     if (g_son_ab && t - g_son_t > 5000) sonido_cierra();
 }
+static uint32_t g_trab;                       /* ms que ha estado trabajando el procesador, sin los discos */
 static int paso(uint32_t us)
 {
+    g_trab = 0;
     g_son_n = 0;
     uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL);
     if (q & Q_APAGA) return 1;
     for (int u = 0; u < 3; u++) if ((q >> u) & Q_DISCO && pon_disco(u)) return -1;
-    if (q & Q_VEL) { g_c->a[0] = VEL[vel_a()]; if (orden(PC_C_VELOCIDAD)) return -1; }
+    if (q & Q_VEL) { g_c->a[0] = VEL[vel_a()] / 100u * g_da; if (orden(PC_C_VELOCIDAD)) return -1; }
     if (q & Q_REINICIA && orden(PC_C_REINICIA)) return -1;
     if (q & Q_TEXTO && texto()) return -1;
     uint8_t k[32]; teclas(k);
@@ -387,7 +391,7 @@ static int paso(uint32_t us)
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         g_c->a[0] = us;
-        if (orden(PC_C_CORRE)) return -1;
+        { uint64_t t = timer_get_uptime_ms(); if (orden(PC_C_CORRE)) return -1; g_trab += (uint32_t)(timer_get_uptime_ms() - t); }
         sonido_junta();
         if (!g_c->r[0]) break;
         int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1;
@@ -415,6 +419,17 @@ static void apagada(int cayo)
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
+/* SOMA_1213_PC_PENTIUM: si el equipo no da para la velocidad pedida, el tiempo de la maquina iria despacio y la musica con el. Mejor un procesador algo mas
+ * lento con la hora bien: cada medio segundo se mira cuanto se ha tardado (trab) en hacer cuanto (hecho), en ms */
+static void mide(uint32_t trab, uint32_t hecho)
+{
+    static uint32_t T, H; T += trab; H += hecho; if (H < 500) return;
+    uint32_t p = T * 100u / H, n = g_da; T = H = 0;
+    if (p > 90) n = n * 80u / p; else if (p < 60 && n < 100) n = n + n / 8u + 1u;
+    if (n > 100) n = 100;
+    if (n < 5) n = 5;
+    if (n != g_da) { g_da = n; quiere(Q_VEL); }
+}
 static void hilo(void *a)
 {
     (void)a;
@@ -425,7 +440,7 @@ static void hilo(void *a)
         if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;                 /* un paron corto se recupera (si no, el sonido se queda sin reserva y se corta); de uno largo, solo esto */
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe;
-        r = paso(k * 1000u); debe -= k; if (debe < 4) debe = 0;
+        r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
     }
     apagada(r < 0);
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
@@ -501,7 +516,7 @@ static int enciende(void)
 #ifndef WEB_HOST_TEST
     q->hora = hora_utc_seg() + (int64_t)hora_desfase() * 60;
 #endif
-    g_quiere = 0;
+    g_quiere = 0; g_da = 100;
     int e = maq_enciende(q, PER_RAM[per_a()]);
     kfree(q);
     if (e) { pcu_quiere(g_u[2].ruta, 0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
@@ -520,7 +535,7 @@ static void pon_vel(int v)
     if (v < 0 || v >= N_VEL) return;
     int k = g_jug;
     if (k >= 0) { g_j[k].vel = (uint8_t)v; g_j[k].visto = 1; juegos_guarda(); } else { g_vels[g_per] = v; conf_guarda(); }
-    g_ver++; if (g_on) quiere(Q_VEL);
+    g_da = 100; g_ver++; if (g_on) quiere(Q_VEL);
 }
 static void juegos_mira(void)                     /* vuelve a leer la carpeta */
 {
@@ -663,6 +678,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
             (void)boton(vx, by, "-", 0, Z_VEL, -1); tx(vx + bw + 8 + (lw - tw(VEL_T[vel_a()], 12, 1)) / 2, by, 30, VEL_T[vel_a()], 12, C_TXT, 1); (void)boton(vx + bw + lw + 16, by, "+", 0, Z_VEL, 1);
             if (g_on) { const char *s = PER_T[per_a()]; int sw = tw(s, 12, 0); if (vx - 20 - sw > bx + 8) tx(vx - 20 - sw, by, 30, s, 12, C_DIM, 0); }
             else if (mx > bx + 8) for (int i = 0; i < N_PER; i++) mx += boton(mx, by, PER_T[i], g_per == i ? 2 : 0, Z_PER, i) + 6;
+            else { mx = vx - 14 - tw(PER_T[g_per], 12, 1) - 26; if (mx > bx + 8) (void)boton(mx, by, PER_T[g_per], 2, Z_PER, (g_per + 1) % N_PER); }      /* sin sitio para todas: una, y cada clic pasa a la siguiente */
         }
     }
     /* las unidades, abajo */
@@ -783,13 +799,15 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     if (!*a || empieza(a, "estado")) {
         linea(o, max, "SOMA PC: ", g_on ? "encendido" : "apagado");
         for (int u = 0; u < 3; u++) { const char k[] = { ' ', ' ', (char)('A' + u), ':', ' ', 0 }; linea(o, max, k, g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o"); }
-        linea(o, max, "  M\303\241quina: ", PER_T[per_a()]); linea(o, max, "  Velocidad: ", VEL_T[vel_a()]); { int k = g_jug; if (k >= 0) linea(o, max, "  Juego: ", g_j[k].nombre); }
+        linea(o, max, "  M\303\241quina: ", PER_T[per_a()]); linea(o, max, "  Velocidad: ", VEL_T[vel_a()]);
+        if (g_on && g_da < 100) { cat(o, "  Este equipo no da para tanto: va al ", max); num(o, g_da, max); cat(o, " %\n", max); }
+        { int k = g_jug; if (k >= 0) linea(o, max, "  Juego: ", g_j[k].nombre); }
         return 1;
     }
     if (empieza(a, "enciende")) { linea(o, max, enciende() ? g_msg : "SOMA PC: encendido", ""); return 1; }
     if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA PC: apagado", ""); return 1; }
     if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA PC: reiniciado" : "SOMA PC: est\303\241 apagado", ""); return 1; }
-    if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '0' + N_VEL) { pon_vel(a[10] - '1'); linea(o, max, "Velocidad: ", VEL_T[vel_a()]); return 1; }
+    if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '9') { pon_vel(a[10] == '1' && a[11] == '0' ? 9 : a[10] - '1'); linea(o, max, "Velocidad: ", VEL_T[vel_a()]); return 1; }
     if (empieza(a, "juegos")) {                  /* SOMA_1211_PC_JUEGOS */
         if (!g_on) { juegos_mira(); g_vista = 1; }
         if (!g_jn) linea(o, max, "No hay juegos: copia cada uno en su carpeta, dentro de JUEGOS, en " PCU_RUTA, "");
@@ -805,7 +823,9 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "completa")) { if (g_on) pide_completa(); linea(o, max, g_on ? "SOMA PC: pantalla completa (Alt+Intro para salir)" : "SOMA PC: est\303\241 apagado", ""); return 1; }
     if (empieza(a, "modelo ")) {                 /* SOMA_1209_PC_386 */
         if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
-        if (empieza(a + 7, "classic")) g_per = 0; else if (empieza(a + 7, "386")) g_per = 1; else { linea(o, max, "Modelos: classic (8086, 640 KB) y 386 (4 MB)", ""); return 1; }
+        int k = 0; while (k < N_PER && !empieza(a + 7, PER_C[k])) k++;
+        if (k == N_PER) { linea(o, max, "Modelos: classic (8086, 640 KB), 386 (4 MB), 486 (16 MB) y pentium (32 MB)", ""); return 1; }
+        g_per = k;
         conf_guarda(); g_ver++; linea(o, max, "M\303\241quina: ", PER_T[g_per]); return 1;
     }
     if (empieza(a, "disco ") && ((a[6] >= 'a' && a[6] <= 'c') || (a[6] >= 'A' && a[6] <= 'C')) && a[7] == ' ') {

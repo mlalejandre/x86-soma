@@ -1010,6 +1010,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: a pantalla completa, con Alt+Intro ([1210](docs/PARCHE_1210_PC_COMPLETA.md)). <!-- SOMA_1210_PC_COMPLETA -->
 - SOMA PC: la lista de tus juegos de DOS, cada uno con su máquina y su velocidad ([1211](docs/PARCHE_1211_PC_JUEGOS.md)). <!-- SOMA_1211_PC_JUEGOS -->
 - SOMA PC: el coprocesador matemático del 386, 486 y Pentium ([1212](docs/PARCHE_1212_PC_X87.md)). <!-- SOMA_1212_PC_X87 -->
+- SOMA PC: 486 con 16 MB y Pentium con 32 MB ([1213](docs/PARCHE_1213_PC_PENTIUM.md)). <!-- SOMA_1213_PC_PENTIUM -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
