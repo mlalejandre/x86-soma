@@ -54,7 +54,7 @@ rehacen sobre ese `origin/main` y se entregan para aplicar.
 AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en la Juegoteca, cada uno con su perfil.
 
 - [x] 1206 CGA, EGA, VGA y Mode X, comparados con la VGA de QEMU, y el ratón (INT 33h) sin capturarlo.
-- [ ] 1207 altavoz, AdLib, DMA y Sound Blaster.
+- [x] 1207 altavoz, AdLib, DMA y Sound Blaster 2.0 (`A220 I5 D1 T3`).
 - [ ] velocidad regulable y juegos de DOS en la Juegoteca.
 - [ ] Monkey Island, jugado por el autor.
 

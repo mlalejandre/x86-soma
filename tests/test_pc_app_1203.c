@@ -81,6 +81,7 @@ int main(int argc, char **av)
     { uint32_t v = pc_app_version(); int c = 0; for (int i = 0; i < 60; i++) { corre(16); if (pc_app_version() != v) { c++; v = pc_app_version(); } } OK(c >= 2 && c <= 8); }   /* en reposo solo late el cursor */
     OK(strstr(orden("velocidad 3"), "Turbo")); OK(strstr(g_conf, "VEL 2"));
     orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
+    { int alto = 0, hay = 0; orden("reinicia"); for (int i = 0; i < 90; i++) { corre(16); uint32_t n; const int16_t *s = pc_app_son(&n); hay += n > 700 && n < 900; for (uint32_t k = 0; k < n; k++) if (s[k * 2] > alto) alto = s[k * 2]; } OK(hay > 80); OK(alto > 2000); }   /* SOMA_1207_PC_SONIDO: el pitido de encender llega a la ventana */
     orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */

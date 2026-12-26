@@ -19,5 +19,6 @@ void pc_app_vigila(void);                        /* SOMA_1204_PC_DISCO: cada seg
 int  pc_cmd(const char *args, char *out, uint32_t max);
 #ifdef WEB_HOST_TEST
 int  pc_app_paso(uint32_t us);                    /* las pruebas hacen de hilo */
+const int16_t *pc_app_son(uint32_t *n);           /* y miran lo que ha sonado en el ultimo paso */
 #endif
 #endif

@@ -6,6 +6,7 @@
 #define SOMA_PC_MAQ_H
 #include <stdint.h>
 #include "pc_cpu.h"
+#include "pc_son.h"
 
 #define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
 #define PC_IMG_W 800                          /* la imagen mas grande: SOMA_1206_PC_VGA */
@@ -66,6 +67,7 @@ struct pc_maq {
     uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;
     uint8_t col, alto, cga_modo, cga_color;   /* columnas y alto de la letra del modo */
     struct pc_raton raton;
+    struct pc_son son; uint64_t pitido_t;     /* SOMA_1207_PC_SONIDO; pitido_t: cuando calla el pitido de la BIOS (0: no hay) */
     /* discos */
     struct pc_disco d[PC_UNIDADES]; uint8_t d_err;   /* AH de la ultima operacion */
     uint8_t sec_buf[PC_SEC_MAX * 512u];
@@ -95,6 +97,7 @@ void pcm_geometria(struct pc_disco *d, const uint8_t *mbr);
 void pcm_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
 int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que pone, en CP437, 25 lineas (pruebas, copiar) */
 uint64_t pcm_ahora(const struct pc_maq *m);
+void pcm_pitido(struct pc_maq *m, uint32_t ms);  /* SOMA_1207_PC_SONIDO: el de la BIOS */
 void pcm_irq(struct pc_maq *m, int n);
 /* pc_vga.c */
 uint8_t *pcv_pagina(struct pc_maq *m, uint32_t f);

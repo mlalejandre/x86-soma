@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-928 documentos.
+929 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1207 | [SOMA PC, el sonido (altavoz, AdLib y Sound Blaster)](PARCHE_1207_PC_SONIDO.md) |
 | 1206 | [SOMA PC, los gráficos (CGA, EGA, VGA) y el ratón](PARCHE_1206_PC_VGA.md) |
 | 1205 | [la unidad S:, una carpeta de SOMA vista desde DOS en vivo](PARCHE_1205_PC_COMPARTIDA.md) |
 | 1204 | [el disco de SOMA PC, dentro y fuera de DOS](PARCHE_1204_PC_DISCO.md) |

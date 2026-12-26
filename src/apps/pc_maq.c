@@ -115,6 +115,7 @@ static void pit_arranca(struct pc_maq *m, int k)
 }
 static void pit_e(struct pc_maq *m, int a, uint8_t v)
 {
+    if (a == 2 || (a == 3 && v >> 6 == 2)) pcs_hasta(m, pcm_ahora(m));       /* SOMA_1207_PC_SONIDO: el altavoz */
     if (a == 3) {
         int k = v >> 6;
         if (k == 3) return;                           /* lectura de estado del 8254: no hace falta */
@@ -240,7 +241,8 @@ static uint8_t in8(struct pc_maq *m, uint32_t p)
 {
     int at = m->perfil->nivel >= PCN_286;
     if (p >= 0x3C0 && p <= 0x3DF) return pcv_in(m, p);
-    if (p < 0x20 || (p >= 0x80 && p < 0x90) || (p >= 0xC0 && p < 0xE0)) return 0;     /* DMA: con el sonido (fase 2) */
+    { int v = pcs_in(m, p); if (v >= 0) return (uint8_t)v; }      /* SOMA_1207_PC_SONIDO: DMA, AdLib y Sound Blaster */
+    if (p < 0x20) return 0;
     switch (p) {
     case 0x20: case 0xA0: { if (p == 0xA0 && !at) break; const struct pc_pic *q = &m->pic[p == 0xA0]; return q->lee_isr ? q->isr : q->irr; }
     case 0x21: return m->pic[0].imr;
@@ -261,6 +263,7 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
 {
     int at = m->perfil->nivel >= PCN_286;
     if (p >= 0x3C0 && p <= 0x3DF) { pcv_out(m, p, v); return; }
+    if (pcs_out(m, p, v)) return;
     switch (p) {
     case 0x20: case 0x21: pic_e(m, &m->pic[0], (int)(p & 1), v); break;
     case 0xA0: case 0xA1: if (at) pic_e(m, &m->pic[1], (int)(p & 1), v); break;
@@ -268,6 +271,8 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
     case 0x60: if (at) kb_e(m, v); break;
     case 0x61:
         if (!at && (v & 0x80)) { m->k_lleno = 0; m->k_t = pcm_ahora(m) + PC_HZ / 1000; }   /* el XT confirma la tecla con el bit 7 */
+        pcs_hasta(m, pcm_ahora(m)); m->pitido_t = 0;
+        if ((v & 1) && !(m->p61 & 1) && m->pit[2].modo) m->pit[2].t0 = pcm_ahora(m);
         m->p61 = v; break;
     case 0x64: if (at) kbc_e(m, v); break;
     case 0x70: m->cmos_i = v; break;
@@ -276,14 +281,17 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
     default: break;
     }
 }
+/* un acceso al bus ISA tarda un microsegundo por muy rapido que sea el procesador: de eso viven las esperas de la AdLib y de los juegos */
+static void bus(struct pc_maq *m, int n) { m->c.quedan -= (int)(m->ipms / 1000u) * n; }
 static uint32_t entra(void *x, uint16_t p, int n)
 {
-    uint32_t v = 0;
+    uint32_t v = 0; bus((struct pc_maq *)x, n);
     for (int i = 0; i < n; i++) v |= (uint32_t)in8((struct pc_maq *)x, (uint16_t)(p + i)) << (8 * i);
     return v;
 }
 static void sale(void *x, uint16_t p, uint32_t v, int n)
 {
+    bus((struct pc_maq *)x, n);
     for (int i = 0; i < n; i++) out8((struct pc_maq *)x, (uint16_t)(p + i), (uint8_t)(v >> (8 * i)));
 }
 
@@ -316,6 +324,7 @@ void pcm_reinicia(struct pc_maq *m)
     c->hechas = 0; c->quedan = 0;
     pcc_reinicia(c, m->perfil->nivel);
     (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0;
+    pcs_reinicia(m); m->pitido_t = 0;
     a20(m, 1);                                        /* como la dejan casi todas las BIOS */
 }
 void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n)
@@ -338,12 +347,16 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
             if (m->pit[0].modo == 2 || m->pit[0].modo == 3) { m->irq0_t += n; if (m->irq0_t <= m->t) m->irq0_t = m->t + n; }
             else m->irq0_t = 0;
         }
+        pcs_hasta(m, m->t);
+        if (m->pitido_t && m->t >= m->pitido_t) { m->pitido_t = 0; m->p61 &= 0xFC; }
         kb_pasa(m);
         if (m->alarma && m->t >= m->alarma) { m->alarma = 0; c->parado = 0; }
         uint64_t h = fin;                             /* hasta lo siguiente que tenga que pasar */
         if (m->irq0_t && m->irq0_t < h) h = m->irq0_t;
         if (m->alarma && m->alarma < h) h = m->alarma;
         if (m->kq_n && !m->k_lleno && !(m->k_cfg & 0x10) && m->k_t > m->t && m->k_t < h) h = m->k_t;
+        if (m->pitido_t && m->pitido_t < h) h = m->pitido_t;
+        { uint64_t s = pcs_proximo(m); if (s && s < h) h = s; }
         if (h <= m->t) h = m->t + 1;
         if (c->parado && !(c->intr && (c->fl & PF_I))) { m->t = h; m->t_resto = 0; continue; }   /* HLT: el tiempo salta */
         uint64_t k = ((h - m->t) * m->ipms * 1000u + PC_HZ - 1) / PC_HZ;
@@ -352,9 +365,16 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
         int n = pcc_corre(c, (int)k);
         m->tramo = 0;
         uint64_t r = 0; m->t += tics_de(m, (uint64_t)(uint32_t)n, &r); m->t_resto = r;
-        if (m->esperando) return 1;
+        if (m->esperando) { pcs_hasta(m, m->t); return 1; }
     }
+    pcs_hasta(m, m->t);
     return 0;
+}
+void pcm_pitido(struct pc_maq *m, uint32_t ms)
+{
+    struct pc_pit *p = &m->pit[2]; uint64_t t = pcm_ahora(m);
+    pcs_hasta(m, t); p->modo = 3; p->acceso = 3; p->carga = 0x533; p->t0 = t; p->en_marcha = 1; p->fase_e = 0;
+    m->p61 |= 3; m->pitido_t = t + (uint64_t)ms * PC_HZ / 1000u; m->c.pide_salir = 1;
 }
 
 /* ---------------------------------------------------------------- discos */

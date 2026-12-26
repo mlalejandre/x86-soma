@@ -23,12 +23,12 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     return 1;
 }
 static int red(void *x, struct pc_maq *m, uint8_t n) { return pcn_servicio(&((struct pc_motor *)x)->red, m, n); }
-int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
+int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
                   int (*archivo)(void *ctx, struct pcr_op *o, uint8_t *d))
 {
     if (!pcmo_ram(q->perfil) || ram_n < pcmo_ram(q->perfil)) return -1;
     __builtin_memset(o, 0, sizeof *o);
-    o->c = c; o->img = img; o->buf = buf;
+    o->c = c; o->img = img; o->buf = buf; o->son = son;
     o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->red.archivo = q->compartida ? archivo : 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
     for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); }
     pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
@@ -92,6 +92,7 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         } else { c->r[0] = 1; c->r[1] = (int32_t)us; }
         if (c->r[0]) c->r[2] = 0; else { c->r[2] = o->nueva; o->nueva = 0; }
         c->raton_usa = (uint32_t)pcr_usa(m);
+        { uint32_t n = m->son.n < PC_SON_MAX ? m->son.n : PC_SON_MAX; cp(o->son, (const uint8_t *)m->son.buf, n * 4u); c->son_n = n; m->son.n = 0; }
         c->mips = (uint32_t)(m->c.hechas / 1000u);
         break; }
     case PC_C_DISCO: {

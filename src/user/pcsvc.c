@@ -41,7 +41,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     struct pc_motor *o = (struct pc_motor *)kmalloc(sizeof *o);
     uint8_t *ram = rn ? (uint8_t *)kmalloc(rn + 4096u) : 0;
     if (ram) ram = (uint8_t *)(((uintptr_t)ram + 4095u) & ~(uintptr_t)4095);
-    int e = o && ram ? pcmo_enciende(o, C, SH + PC_IMG_OFF, SH + PC_BUF_OFF, ram, rn, q, archivo) : -1;
+    int e = o && ram ? pcmo_enciende(o, C, SH + PC_IMG_OFF, SH + PC_BUF_OFF, SH + PC_SON_OFF, ram, rn, q, archivo) : -1;
     BAR();
     C->estado = e ? PC_E_ERROR : PC_E_LISTO;
     if (e) return 0;

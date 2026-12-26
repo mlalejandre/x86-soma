@@ -18,8 +18,10 @@
 #include "pc_fat.h"
 #include "pc_comparte.h"
 #include "pc_red_scom.h"
+#include "emu_ritmo.h"
 #ifndef WEB_HOST_TEST
 #include "unidades.h"
+#include "audio_sys.h"
 #include "hora.h"
 #endif
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
@@ -195,16 +197,16 @@ static int maq_enciende(const struct pc_req *q, uint32_t ram)
     return 0;
 }
 #else
-static struct pc_motor *g_mo; static uint8_t *g_ram, *g_mimg, *g_mbuf; static struct pc_ctl g_ctl; static uint8_t *g_fb;
+static struct pc_motor *g_mo; static uint8_t *g_ram, *g_mimg, *g_mbuf, *g_mson; static struct pc_ctl g_ctl; static uint8_t *g_fb;
 static int archivo(void *x, struct pcr_op *o, uint8_t *d) { (void)x; pcs_atiende(o, d); return 0; }
-static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe) { uint8_t *f = off >= PC_BUF_OFF ? g_mbuf + (off - PC_BUF_OFF) : g_mimg + (off - PC_IMG_OFF); if (escribe) memcpy(f, p, n); else memcpy(p, f, n); }
+static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe) { uint8_t *f = off >= PC_SON_OFF ? g_mson + (off - PC_SON_OFF) : off >= PC_BUF_OFF ? g_mbuf + (off - PC_BUF_OFF) : g_mimg + (off - PC_IMG_OFF); if (escribe) memcpy(f, p, n); else memcpy(p, f, n); }
 static int orden(uint32_t cmd) { pcmo_orden(g_mo, cmd); return 0; }
-static void maq_apaga(void) { if (g_mo) kfree(g_mo); if (g_ram) kfree(g_ram); if (g_mimg) kfree(g_mimg); if (g_mbuf) kfree(g_mbuf); g_mo = 0; g_ram = g_mimg = g_mbuf = 0; g_c = 0; }
+static void maq_apaga(void) { if (g_mo) kfree(g_mo); if (g_ram) kfree(g_ram); if (g_mimg) kfree(g_mimg); if (g_mbuf) kfree(g_mbuf); if (g_mson) kfree(g_mson); g_mo = 0; g_ram = g_mimg = g_mbuf = g_mson = 0; g_c = 0; }
 static int maq_enciende(const struct pc_req *q, uint32_t ram)
 {
-    g_mo = (struct pc_motor *)kmalloc(sizeof *g_mo); g_ram = (uint8_t *)kmalloc(ram); g_mimg = (uint8_t *)kmalloc(PC_IMG_MAX); g_mbuf = (uint8_t *)kmalloc(PC_BUF_MAX);
+    g_mo = (struct pc_motor *)kmalloc(sizeof *g_mo); g_ram = (uint8_t *)kmalloc(ram); g_mimg = (uint8_t *)kmalloc(PC_IMG_MAX); g_mbuf = (uint8_t *)kmalloc(PC_BUF_MAX); g_mson = (uint8_t *)kmalloc(PC_SON_MAX * 4u);
     g_c = &g_ctl; memset(g_c, 0, sizeof *g_c);
-    if (!g_mo || !g_ram || !g_mimg || !g_mbuf || pcmo_enciende(g_mo, g_c, g_mimg, g_mbuf, g_ram, ram, q, archivo)) { maq_apaga(); return -1; }
+    if (!g_mo || !g_ram || !g_mimg || !g_mbuf || !g_mson || pcmo_enciende(g_mo, g_c, g_mimg, g_mbuf, g_mson, g_ram, ram, q, archivo)) { maq_apaga(); return -1; }
     return 0;
 }
 #endif
@@ -281,8 +283,52 @@ static int texto(void)
     g_txt[j] = 0; BAR(); g_txt_ok = 1;
     return 0;
 }
+/* SOMA_1207_PC_SONIDO: lo que suena, a la tarjeta de SOMA. Solo se abre cuando algo suena y se suelta tras cinco segundos callado, para no quitarle el
+ * sonido a la musica por tener DOS abierto. El ajuste fino (unas decimas por mil) es el de las demas maquinas (emu_ritmo.h) */
+#define SON_FREC 48000u
+#define SON_BASE ((int32_t)((int64_t)SON_FREC * 1000000 / PC_SON_HZ) - 1000000)     /* de 49716 a 48000 */
+static int16_t *g_son; static uint32_t g_son_n; static int g_son_ab; static uint64_t g_son_t, g_son_prueba; static struct er_ritmo g_son_r;
+static void sonido_junta(void)
+{
+    uint32_t n = g_c->son_n; BAR();
+    if (!g_son || !n || n > PC_SON_MAX || n > PC_SON_MAX - g_son_n) return;
+    pasa(PC_SON_OFF, (uint8_t *)(g_son + g_son_n * 2), n * 4u, 0); g_son_n += n;
+}
+#ifndef WEB_HOST_TEST
+static int16_t g_son_sal[2 * PC_SON_MAX], g_son_cero[2 * 1024];
+static void sonido_silencio(uint32_t ms) { uint32_t n = SON_FREC / 1000u * ms; while (n) { uint32_t k = n > 1024 ? 1024 : n; (void)audio_sys_write(g_son_cero, k * 4u); n -= k; } }
+#endif
+static void sonido_cierra(void)
+{
+#ifndef WEB_HOST_TEST
+    if (g_son_ab) audio_sys_close(0);
+#endif
+    g_son_ab = 0;
+}
+static void sonido_saca(void)
+{
+    uint64_t t = timer_get_uptime_ms(); uint32_t n = g_son_n, k = 0;
+    while (k < n * 2 && g_son[k] < 40 && g_son[k] > -40) k++;
+    if (k < n * 2) g_son_t = t;
+#ifndef WEB_HOST_TEST
+    if (!g_son_ab && k < n * 2 && t >= g_son_prueba) {
+        if (audio_sys_available() && audio_sys_open(SON_FREC, 0xFFFEu) == 0) { g_son_ab = 1; er_reinicia(&g_son_r); sonido_silencio(ER_OBJETIVO_MS); } else g_son_prueba = t + 1000;
+    }
+    if (g_son_ab && n) {
+        uint32_t d = audio_sys_por_delante_ms();
+        g_son_r.ppm = er_ajusta(&g_son_r, d) + SON_BASE;
+        if (d < ER_HUECO_MS) sonido_silencio(ER_OBJETIVO_MS - d);
+        uint32_t s = er_remuestrea(&g_son_r, g_son, n, g_son_sal, PC_SON_MAX);
+        if (d <= ER_SOBRA_MS && s) (void)audio_sys_write(g_son_sal, s * 4u);
+    }
+#else
+    (void)g_son_prueba; (void)g_son_r;
+#endif
+    if (g_son_ab && t - g_son_t > 5000) sonido_cierra();
+}
 static int paso(uint32_t us)
 {
+    g_son_n = 0;
     uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL);
     if (q & Q_APAGA) return 1;
     for (int u = 0; u < 3; u++) if ((q >> u) & Q_DISCO && pon_disco(u)) return -1;
@@ -296,11 +342,13 @@ static int paso(uint32_t us)
     for (;;) {
         g_c->a[0] = us;
         if (orden(PC_C_CORRE)) return -1;
+        sonido_junta();
         if (!g_c->r[0]) break;
         int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1;
         (void)atiende_disco();
         if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
     }
+    if (g_son) sonido_saca();
     g_mips_k = g_c->mips; g_usa = g_c->raton_usa != 0;
     if (g_c->r[2]) {
         uint32_t w = g_c->w, h = g_c->h; BAR();
@@ -310,10 +358,11 @@ static int paso(uint32_t us)
 }
 #ifdef WEB_HOST_TEST
 int pc_app_paso(uint32_t us) { return g_on ? paso(us) : -1; }
+const int16_t *pc_app_son(uint32_t *n) { *n = g_son_n; return g_son; }
 #endif
 static void apagada(int cayo)
 {
-    maq_apaga();
+    maq_apaga(); sonido_cierra();
     pcu_quiere(g_u[2].ruta, 0);                   /* SOMA_1204_PC_DISCO: con la maquina apagada, C: se puede escribir desde SOMA */
     g_on = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
@@ -322,13 +371,14 @@ static void apagada(int cayo)
 static void hilo(void *a)
 {
     (void)a;
-    uint64_t antes = timer_get_uptime_ms();
+    uint64_t antes = timer_get_uptime_ms(), debe = 0;                     /* debe: tiempo de la maquina por hacer */
     int r = 0;
     while (!r) {
         uint64_t t = timer_get_uptime_ms(), d = t - antes;
-        if (d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
-        antes = t; if (d > 50) d = 50;                                    /* tras un paron no se recupera el tiempo de golpe */
-        r = paso((uint32_t)d * 1000u);
+        if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
+        antes = t; debe += d; if (debe > 250) debe = 250;                 /* un paron corto se recupera (si no, el sonido se queda sin reserva y se corta); de uno largo, solo esto */
+        uint32_t k = debe > 40 ? 40u : (uint32_t)debe;
+        r = paso(k * 1000u); debe -= k; if (debe < 4) debe = 0;
     }
     apagada(r < 0);
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
@@ -373,7 +423,8 @@ static int prepara_s(void)
     (void)igual;
 #endif
     if (g_s_hecho || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
-    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")) { g_s_hecho = 1; conf_guarda(); }
+    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")
+        && anade(PCU_RUTA "/AUTOEXEC.BAT", "BLASTER=", "SET BLASTER=A220 I5 D1 T3\r\n")) { g_s_hecho = 1; conf_guarda(); }
     return 1;
 }
 static int enciende(void)
@@ -382,6 +433,7 @@ static int enciende(void)
     for (int i = 0; i < 2; i++) if (!g_img[i]) g_img[i] = (uint32_t *)kmalloc(PC_IMG_MAX);
     if (!g_sec) g_sec = (uint8_t *)kmalloc(PC_BUF_MAX);
     if (!g_fb) g_fb = (uint8_t *)kmalloc(PC_BUF_MAX);
+    if (!g_son) g_son = (int16_t *)kmalloc(PC_SON_MAX * 4u);          /* sin sitio para el, se juega callado */
     struct pc_req *q = (struct pc_req *)kmalloc(sizeof *q);
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA PC.", 1); return -1; }
     memset(q, 0, sizeof *q);

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1207_PC_SONIDO -->
+### SOMA PC: sonido (1207)
+
+- **SOMA PC suena**: altavoz, AdLib y Sound Blaster (`A220 I5 D1`), con la configuración ya puesta en DOS. Solo ocupa la tarjeta de sonido mientras suena algo.
+
 <!-- SOMA_1206_PC_VGA -->
 ### SOMA PC: gráficos y ratón (1206)
 

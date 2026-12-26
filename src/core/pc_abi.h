@@ -7,6 +7,7 @@
  *   pagina 0      struct pc_ctl (ordenes y resultados)
  *   PC_IMG_OFF    la pantalla, w x h pixeles XRGB seguidos
  *   PC_BUF_OFF    sectores, en los dos sentidos, y el texto de la pantalla
+ *   PC_SON_OFF    lo que ha sonado en la ultima orden PC_C_CORRE
  * El nucleo escribe la orden y sus argumentos, sube seq y avisa; el proceso responde con hecho = seq. Todo lo que devuelve se
  * comprueba antes de usarlo. En AArch64 no hay proceso: la ventana llama a pc_motor.c directamente, con la misma estructura. */
 #ifndef SOMA_PC_ABI_H
@@ -15,14 +16,17 @@
 
 #define PC_SH_VA    0x8020000000ULL
 #define PC_MAGIC    0x43504F53u            /* "SOPC" */
-#define PC_VERSION  3u                     /* SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton */
+#define PC_VERSION  4u                     /* SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
 #define PC_ABI_W    800u                   /* la pantalla mas grande (SVGA, fase 4) */
 #define PC_ABI_H    600u
 #define PC_IMG_OFF  4096u
 #define PC_IMG_MAX  (PC_ABI_W * PC_ABI_H * 4u)
 #define PC_BUF_OFF  ((PC_IMG_OFF + PC_IMG_MAX + 4095u) & ~4095u)
 #define PC_BUF_MAX  65536u                 /* 128 sectores */
-#define PC_SH_PAGES ((PC_BUF_OFF + PC_BUF_MAX) / 4096u)
+#define PC_SON_OFF  (PC_BUF_OFF + PC_BUF_MAX)   /* SOMA_1207_PC_SONIDO: pares de 16 bits, a PC_SON_HZ por segundo */
+#define PC_SON_MAX  6144u
+#define PC_SON_HZ   49716u
+#define PC_SH_PAGES ((PC_SON_OFF + PC_SON_MAX * 4u) / 4096u)
 #define PC_UNID     4u                     /* A:, B: y dos discos duros */
 
 enum { PC_C_NADA = 0, PC_C_CORRE, PC_C_DISCO, PC_C_REINICIA, PC_C_VELOCIDAD, PC_C_TEXTO, PC_C_FIN };
@@ -44,6 +48,7 @@ struct pc_ctl {
     /* SOMA_1206_PC_VGA: donde esta el puntero dentro de la pantalla (0-65535 en cada eje) y los botones (1 izquierdo, 2 derecho); el proceso
      * dice si el programa de dentro usa el raton (entonces el puntero de SOMA se quita de encima) */
     volatile uint32_t raton_x, raton_y, raton_b, raton_usa;
+    volatile uint32_t son_n;               /* SOMA_1207_PC_SONIDO: pares en PC_SON_OFF tras cada PC_C_CORRE */
     volatile uint32_t w, h;                /* el tamano de la pantalla */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
 };

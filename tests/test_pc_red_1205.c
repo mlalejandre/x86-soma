@@ -10,6 +10,7 @@
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
 #define SEC (96u * 2048u)
+static uint8_t SON[6144 * 4];   /* SOMA_1207_PC_SONIDO */
 static uint8_t *D; static int fallos; static struct pcr_op O; static uint8_t B[PCR_MAX];
 static int d_rd(void *c, uint64_t l, uint32_t n, void *b) { (void)c; if (l + n > SEC) return -1; memcpy(b, D + l * 512, (size_t)n * 512); return 0; }
 static int d_wr(void *c, uint64_t l, uint32_t n, const void *b) { (void)c; if (l + n > SEC) return -1; memcpy(D + l * 512, b, (size_t)n * 512); return 0; }
@@ -66,7 +67,7 @@ int main(void)
         fd = calloc(1, 1474560); fn = (uint32_t)fread(fd, 1, 1474560, f); fclose(f);
         OK(unid_borrar_rec(C, 0) == 0 && unid_mkdir(C, 0) == 0); unid_escribir(C "/carta de Ana.txt", "hola de SOMA\r\n", 14, 0); nombre("carta de Ana.txt", n1);
         M = malloc(sizeof *M); img = malloc(PC_IMG_MAX); buf = malloc(PC_BUF_MAX); ram = malloc(640 * 1024); static struct pc_req q; q.ipms = 8000; q.compartida = 1; q.d[0].total = fn / 512; q.hora = 1798288496;
-        OK(pcmo_enciende(M, &K, img, buf, ram, 640 * 1024, &q, archivo) == 0); corre(8); teclea("s\n"); printf("%s", texto());
+        OK(pcmo_enciende(M, &K, img, buf, SON, ram, 640 * 1024, &q, archivo) == 0); corre(8); teclea("s\n"); printf("%s", texto());
         snprintf(r, sizeof r, "cls\ndir s:\ntype s:\\%s\n", n1); teclea(r); printf("%s", texto()); OK(strstr((char *)buf, "hola de SOMA"));
         unid_escribir(C "/en vivo.txt", "x", 1, 0); teclea("cls\ndir s:\n"); OK(strstr(texto(), "2 file(s)"));      /* copiado desde SOMA con DOS en marcha */
         teclea("cls\ns:\nmkdir dos\ncd dos\ncopy a:\\command.com x.com\ncopy x.com y.com\nren y.com z.com\necho uno > n.txt\necho dos >> n.txt\ntype n.txt\ndir\n"); corre(3); printf("%s", texto());

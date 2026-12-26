@@ -143,7 +143,7 @@ static void escribe_tty(struct pc_maq *m, uint32_t pag, uint8_t ch, int at)
     struct pcc *c = &m->c;
     uint32_t k = b8(c, 0x50 + pag * 2), f = b8(c, 0x51 + pag * 2), col = col_n(c), fil = fil_n(c); int g = grafico(m);
     switch (ch) {
-    case 7: break;                                    /* el pitido, con el altavoz */
+    case 7: pcm_pitido(m, 120); break;
     case 8: if (k) k--; break;
     case 13: k = 0; break;
     case 10: f++; break;
@@ -552,6 +552,7 @@ static int post(struct pc_maq *m)
         { int y, mo, d, h, mi, s, ds; pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); uint32_t t = (uint32_t)(((uint64_t)(h * 3600 + mi * 60 + s) * PC_HZ) >> 16); p16(c, 0x6C, t); p16(c, 0x6E, t >> 16); }
         modo_pon(m, 3);
         if (caliente) { m->post = 0x40; return 0; }
+        pcm_pitido(m, 90);                            /* SOMA_1207_PC_SONIDO: todo bien, como los de entonces */
         dice(m, "SOMA PC BIOS 1.0\n", 0x0F); dice(m, "(C) 2026 mlalejandre. Licencia MIT.\n\n", 7);
         dice(m, m->perfil->nombre, 0x0F); dice(m, ", ", 7); dice(m, m->perfil->cpu, 7); dice(m, "\n\n", 7);
         m->post = 1;
