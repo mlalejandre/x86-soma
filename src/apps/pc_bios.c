@@ -43,6 +43,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF20, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF30, s, sizeof s); }
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
+    for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
     { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
     { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
@@ -535,6 +536,7 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x18: case 0x19: return arranca(m);
     case 0x1A: int1a(m); return 0;
     case S_POST: return post(m);
+    case 0x80: case 0x81: case 0x82: if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
     default: return 0;
     }
 }

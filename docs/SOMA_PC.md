@@ -47,7 +47,7 @@ rehacen sobre ese `origin/main` y se entregan para aplicar.
 - [x] 1202 máquina: 8259, 8253, 8042, CMOS, texto de 80x25, BIOS propia, disquetes y discos duros por INT 13h.
 - [x] 1203 proceso aislado y ventana «SOMA PC».
 - [x] 1204 disco C: propio, ya con formato, y a la vista en Archivos y la Terminal (`/usb/SOMA_PC`): se escribe con la máquina apagada y se lee siempre.
-- [ ] 1205 unidad de intercambio S: en vivo.
+- [x] 1205 unidad de intercambio S: en vivo (`SOMA PC/Compartida` de Mi unidad).
 - [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes).
 
 **Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
@@ -74,6 +74,8 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - `src/apps/pc_app.[ch]`: la ventana. Con la máquina solo habla el hilo `somapc`; lo demás lo apunta en `g_quiere`.
 - `src/apps/pc_fat.[ch]` y `src/apps/pc_unidad.[ch]`: el disco C: visto desde SOMA. Las operaciones de `pc_unidad.c` llegan con el cerrojo de las unidades cogido:
   para leer la imagen, solo `unid_dentro_*`.
+- `src/apps/pc_red.[ch]` (DOS), `src/core/pc_red_abi.h` y `src/apps/pc_comparte.[ch]` (SOMA): la unidad S:. En mitad de una orden el proceso puede pedir un archivo (`f_pide`) y
+  esperar; la ventana lo atiende dentro de `orden()`.
 - `src/apps/pc_letra.h`: la letra de 8x16 en la página 437, de Spleen (BSD de dos cláusulas, `third_party/spleen/LICENSE`).
 
 ## Probar

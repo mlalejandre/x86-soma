@@ -32,6 +32,8 @@ int vfs_write(const char *r, const char *d, uint32_t n) { if (strcmp(r, "/etc/so
 static char g_pcu[300]; static int g_pcu_enc; static uint32_t g_creado;
 void pcu_quiere(const char *r, int enc) { snprintf(g_pcu, sizeof g_pcu, "%s", r ? r : ""); g_pcu_enc = enc; }
 void pcu_mira(void) { }
+int pcu_montada(void) { return 0; }
+struct pcr_op; void pcs_atiende(struct pcr_op *o, uint8_t *d) { (void)o; (void)d; }
 int pcu_crea(const char *r, uint32_t cil, int (*av)(int)) { snprintf(g_pcu, sizeof g_pcu, "%s", r); g_creado = cil; return av(50) || av(100) ? -1 : 0; }
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }

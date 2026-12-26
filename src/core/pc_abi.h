@@ -15,7 +15,7 @@
 
 #define PC_SH_VA    0x8020000000ULL
 #define PC_MAGIC    0x43504F53u            /* "SOPC" */
-#define PC_VERSION  1u
+#define PC_VERSION  2u                     /* SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho */
 #define PC_ABI_W    800u                   /* la pantalla mas grande (SVGA, fase 4) */
 #define PC_ABI_H    600u
 #define PC_IMG_OFF  4096u
@@ -38,6 +38,9 @@ struct pc_ctl {
     volatile uint32_t d_unidad, d_lba, d_n, d_escribe;
     volatile uint32_t d_listo;             /* la ventana: hecho, con el resultado en d_res (0 o -1) */
     volatile int32_t  d_res;
+    /* SOMA_1205_PC_COMPARTIDA: la unidad S:. En mitad de una orden, el proceso deja en PC_BUF una peticion (struct pcr_op y, en PCR_DATOS, sus
+     * datos), sube f_pide y espera a que la ventana la atienda y ponga f_hecho = f_pide */
+    volatile uint32_t f_pide, f_hecho;
     volatile uint32_t w, h;                /* el tamano de la pantalla */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
 };
@@ -47,7 +50,7 @@ struct pc_ctl {
  * PC_C_VELOCIDAD  a = {instrucciones por milisegundo}
  * PC_C_TEXTO      r = {bytes}                   PC_BUF: lo que pone la pantalla, en la pagina 437 */
 struct pc_req {
-    uint32_t perfil, ipms, arranque, res;
+    uint32_t perfil, ipms, arranque, compartida;   /* compartida: 1 si hay carpeta para S: */
     int64_t  hora;                         /* la hora local (segundos desde 1970) */
     struct { uint32_t total, solo; } d[PC_UNID];
     uint8_t  mbr[2][512];                  /* el primer sector de cada disco duro */

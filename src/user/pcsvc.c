@@ -15,6 +15,23 @@ static void espera(long ms)
     __asm__ volatile ("syscall" : "=a"(r), "+D"(a), "+r"(rsi) : "0"((long)SYS_SOMA_ESPERA) : "rcx", "r11", "rdx", "r8", "r9", "r10", "memory");
     (void)r;
 }
+/* SOMA_1205_PC_COMPARTIDA: una peticion de la unidad S:; la ventana la atiende mientras espera a que acabe la orden */
+static int archivo(void *x, struct pcr_op *o, uint8_t *d)
+{
+    (void)x;
+    uint8_t *b = SH + PC_BUF_OFF;
+    memcpy(b, o, sizeof *o);
+    if (o->op == PCR_ESCRIBE && o->n <= PCR_MAX) memcpy(b + PCR_DATOS, d, o->n);
+    BAR();
+    uint32_t s = C->f_pide + 1; C->f_pide = s;
+    while (C->f_hecho != s) { espera(5); BAR(); }
+    BAR();
+    memcpy(o, b, sizeof *o);
+    uint32_t n = o->res <= 0 ? 0 : o->op == PCR_LEE ? (uint32_t)o->res : o->op == PCR_LISTA ? (uint32_t)o->res * (uint32_t)sizeof(struct pcr_ent) : 0;
+    if (n > PCR_MAX) return -1;
+    memcpy(d, b + PCR_DATOS, n);
+    return 0;
+}
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     (void)out;
@@ -24,7 +41,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     struct pc_motor *o = (struct pc_motor *)kmalloc(sizeof *o);
     uint8_t *ram = rn ? (uint8_t *)kmalloc(rn + 4096u) : 0;
     if (ram) ram = (uint8_t *)(((uintptr_t)ram + 4095u) & ~(uintptr_t)4095);
-    int e = o && ram ? pcmo_enciende(o, C, SH + PC_IMG_OFF, SH + PC_BUF_OFF, ram, rn, q) : -1;
+    int e = o && ram ? pcmo_enciende(o, C, SH + PC_IMG_OFF, SH + PC_BUF_OFF, ram, rn, q, archivo) : -1;
     BAR();
     C->estado = e ? PC_E_ERROR : PC_E_LISTO;
     if (e) return 0;

@@ -370,6 +370,7 @@ void pcm_reinicia(struct pc_maq *m)
     m->pic[0].imr = m->pic[1].imr = 0xFF;
     m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos);
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = 0; m->k_cfg = 1; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
+    if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
     pcm_modo_texto(m, 3);
     struct pcc *c = &m->c;

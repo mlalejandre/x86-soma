@@ -45,6 +45,9 @@ int  pcf_carpeta(struct pcf_vol *v, const char *ruta, uint16_t fecha, uint16_t h
 int  pcf_borra(struct pcf_vol *v, const char *ruta);                        /* un archivo o una carpeta vacia */
 int  pcf_renombra(struct pcf_vol *v, const char *de, const char *a);        /* y mueve */
 int  pcf_fecha(struct pcf_vol *v, const char *ruta, uint16_t fecha, uint16_t hora);
+/* nombres: a 8.3 en la pagina 437 (11 bytes, con espacios); 1 si cabe sin perder nada mas que las mayusculas. Y al reves, en UTF-8 (o: 40 bytes) */
+int  pcf_corto(const char *n, uint8_t *e);
+void pcf_de_corto(const uint8_t *e, char *o);
 uint32_t pcf_libres(struct pcf_vol *v);                                     /* clusters libres (recorre la FAT) */
 /* ---- un disco duro nuevo de cil cilindros (16 cabezas, 63 sectores: 504 KB cada uno, hasta 1024) */
 #define PCF_CIL_SECT 1008u

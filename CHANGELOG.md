@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1205_PC_COMPARTIDA -->
+### SOMA PC: una carpeta compartida en vivo (1205)
+
+- **S:** en DOS es la carpeta `SOMA PC/Compartida` de Mi unidad. Con la máquina encendida, lo que se copia en Archivos sale en DOS y lo que guarda DOS sale en Archivos. Se carga sola cuando C: tiene un DOS instalado.
+
 <!-- SOMA_1204_PC_DISCO -->
 ### SOMA PC: su disco duro, también en Archivos (1204)
 

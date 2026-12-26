@@ -64,6 +64,7 @@ struct pc_maq {
     uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */
     /* lo de fuera */
     void *ctx;
+    int (*red)(void *ctx, struct pc_maq *m, uint8_t n);      /* SOMA_1205_PC_COMPARTIDA: los servicios 80h a 82h (pc_red.c); 0: no hay */
     /* n sectores desde lba: 0 hecho; 1 aun no (se repetira la misma pregunta); -1 error */
     int (*sectores)(void *ctx, int unidad, uint32_t lba, uint32_t n, uint8_t *buf, int escribe);
 };

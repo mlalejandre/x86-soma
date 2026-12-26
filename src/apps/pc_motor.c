@@ -22,12 +22,14 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     c->d_unidad = (uint32_t)u; c->d_lba = lba; c->d_n = n; c->d_escribe = (uint32_t)escribe; c->d_listo = 0;
     return 1;
 }
-int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q)
+static int red(void *x, struct pc_maq *m, uint8_t n) { return pcn_servicio(&((struct pc_motor *)x)->red, m, n); }
+int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
+                  int (*archivo)(void *ctx, struct pcr_op *o, uint8_t *d))
 {
     if (!pcmo_ram(q->perfil) || ram_n < pcmo_ram(q->perfil)) return -1;
     __builtin_memset(o, 0, sizeof *o);
     o->c = c; o->img = img; o->buf = buf;
-    o->m.ctx = o; o->m.sectores = sectores; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
+    o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->red.archivo = q->compartida ? archivo : 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
     for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); }
     pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
     if (q->ipms >= 50 && q->ipms <= 1000000) o->m.ipms = q->ipms;

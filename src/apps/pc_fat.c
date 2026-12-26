@@ -151,16 +151,16 @@ static void corto_txt(const uint8_t *e, char *o)
 static uint8_t suma_corto(const uint8_t *e) { uint8_t s = 0; for (int i = 0; i < 11; i++) s = (uint8_t)((s >> 1) + (s << 7) + e[i]); return s; }
 static int raro(uint32_t c) { return c < 32 || c == '"' || c == '*' || c == '/' || c == ':' || c == '<' || c == '>' || c == '?' || c == '\\' || c == '|' || c == 127; }
 /* 1: el nombre cabe tal cual en 8.3 (en mayusculas); lo deja en e. 0: hace falta nombre largo; en e, el principio del corto */
-static int a_corto(const char *s, uint8_t *e)
+static int a_corto2(const char *s, uint8_t *e, int *cabe)
 {
-    uint32_t n = 0, x = 0, c; int punto = 0, exacto = 1; const char *ult = 0;
+    uint32_t n = 0, x = 0, c; int punto = 0, exacto = 1, k = 1;       /* k: solo cambian las mayusculas */ const char *ult = 0;
     for (const char *q = s; *q; q++) if (*q == '.' && q != s) ult = q;
     for (int i = 0; i < 11; i++) e[i] = ' ';
     for (const char *q = s; *q; ) {
         int es_ult = q == ult; q = u8_saca(q, &c);
         if (es_ult) { punto = 1; continue; }
         uint8_t b;
-        if (c < 0x80) { b = (uint8_t)may((int)c); if (b != c) exacto = 0; if (c == ' ' || c == '.') { exacto = 0; continue; } if (c == '+' || c == ',' || c == ';' || c == '=' || c == '[' || c == ']') { exacto = 0; b = '_'; } }
+        if (c < 0x80) { b = (uint8_t)may((int)c); if (b != c) exacto = 0; if (c == ' ' || c == '.') { exacto = k = 0; continue; } if (c == '+' || c == ',' || c == ';' || c == '=' || c == '[' || c == ']') { exacto = k = 0; b = '_'; } }
         else {
             static const uint8_t M[][2] = { { 0xA0, 'A' }, { 0x82, 0x90 }, { 0xA1, 'I' }, { 0xA2, 'O' }, { 0xA3, 'U' }, { 0xA4, 0xA5 }, { 0x81, 0x9A }, { 0x87, 0x80 } };   /* las del castellano, en mayuscula */
             uint8_t m; b = '_';
@@ -169,13 +169,23 @@ static int a_corto(const char *s, uint8_t *e)
             for (int i = 0; i < 8; i++) if (M[i][0] == b) m = M[i][1];
             if (c == 0xC1) m = 'A'; else if (c == 0xCD) m = 'I'; else if (c == 0xD3) m = 'O'; else if (c == 0xDA) m = 'U';
             if (b == '_' || m != b) exacto = 0;
+            if (b == '_' || (m != b && m < 128)) k = 0;
             b = m;
         }
-        if (!punto) { if (n < 8) e[n++] = b; else exacto = 0; } else { if (x < 3) e[8 + x++] = b; else exacto = 0; }
+        if (!punto) { if (n < 8) e[n++] = b; else exacto = k = 0; } else { if (x < 3) e[8 + x++] = b; else exacto = k = 0; }
     }
-    if (!n) { e[0] = '_'; exacto = 0; }
+    if (!n) { e[0] = '_'; exacto = k = 0; }
     if (e[0] == 0xE5) e[0] = 5;
+    if (cabe) *cabe = k;
     return exacto;
+}
+static int a_corto(const char *s, uint8_t *e) { return a_corto2(s, e, 0); }
+int pcf_corto(const char *n, uint8_t *e) { int k; (void)a_corto2(n, e, &k); return k; }
+void pcf_de_corto(const uint8_t *e, char *o)
+{
+    char t[13]; uint32_t q = 0; corto_txt(e, t);
+    for (int j = 0; t[j]; j++) q = u8_pon(o, 40, q, (uint8_t)t[j] < 128 ? (raro((uint8_t)t[j]) ? '_' : (uint32_t)(uint8_t)t[j]) : C437[(uint8_t)t[j] - 128]);
+    o[q] = 0;
 }
 
 /* ---------------------------------------------------------------- carpetas */

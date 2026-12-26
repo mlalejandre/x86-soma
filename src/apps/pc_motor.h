@@ -3,9 +3,11 @@
 #ifndef SOMA_PC_MOTOR_H
 #define SOMA_PC_MOTOR_H
 #include "pc_maq.h"
+#include "pc_red.h"
 #include "../core/pc_abi.h"
 struct pc_motor {
     struct pc_maq m;
+    struct pc_red red;                               /* SOMA_1205_PC_COMPARTIDA: la unidad S: */
     struct pc_ctl *c; uint8_t *img, *buf;
     int pedido; uint32_t p_u, p_lba, p_n, p_e;       /* el sector que se ha pedido fuera */
     uint8_t antes[32];                               /* las teclas que habia apretadas */
@@ -14,6 +16,7 @@ struct pc_motor {
 };
 uint32_t pcmo_ram(uint32_t perfil);                  /* bytes de memoria de ese perfil (0: no existe o no esta listo) */
 /* 0 bien; -1 el perfil no vale */
-int  pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q);
+int  pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
+                   int (*archivo)(void *ctx, struct pcr_op *o, uint8_t *d));    /* archivo: las peticiones de S: (se llama con ctx = 0) */
 void pcmo_orden(struct pc_motor *o, uint32_t cmd);
 #endif

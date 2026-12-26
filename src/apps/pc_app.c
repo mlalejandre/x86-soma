@@ -16,6 +16,8 @@
 #include "selector.h"
 #include "pc_unidad.h"
 #include "pc_fat.h"
+#include "pc_comparte.h"
+#include "pc_red_scom.h"
 #ifndef WEB_HOST_TEST
 #include "unidades.h"
 #include "hora.h"
@@ -30,6 +32,7 @@ extern const uint8_t _binary_pcsvc_elf_start[], _binary_pcsvc_elf_end[];
 #endif
 
 #define CONF "/etc/somapc.conf"
+#define CARPETA "/usuario/SOMA PC"
 #define RUTA 256
 #define FF(c) (0xFF000000u | (c))
 #define C_VEN   0x000B1018u
@@ -54,7 +57,7 @@ struct unidad_pc { char ruta[RUTA]; uint32_t sect; int solo; };
 static struct unidad_pc g_u[3];                  /* A:, B: y C: */
 static const uint32_t VEL[3] = { 330, 1100, 10000 };
 static const char *const VEL_T[3] = { "4,77 MHz", "16 MHz", "Turbo" };
-static int g_vel, g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
+static int g_s_hecho; static int g_vel, g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
@@ -75,6 +78,7 @@ static void conf_lee(void)
         char *f = p; while (*f && *f != '\n') f++;
         char c = *f; *f = 0;
         if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
+        else if (empieza(p, "S 1")) g_s_hecho = 1;
         else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] <= '2') g_vel = p[4] - '0';
         if (!c) break;
         p = f + 1;
@@ -85,6 +89,7 @@ static void conf_guarda(void)
 {
     static char b[3 * RUTA + 64]; b[0] = 0;
     for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
+    if (g_s_hecho) cat(b, "S 1\n", sizeof b);
     cat(b, "VEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
@@ -142,6 +147,18 @@ static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe)
         off += c; p += c; n -= c;
     }
 }
+/* SOMA_1205_PC_COMPARTIDA: una peticion de la unidad S:, sobre una copia (el proceso no puede cambiarla mientras se mira) */
+static uint8_t *g_fb;                            /* struct pcr_op y sus datos */
+static void atiende_archivo(void)
+{
+    struct pcr_op *o = (struct pcr_op *)(void *)g_fb; uint8_t *d = g_fb + PCR_DATOS;
+    pasa(PC_BUF_OFF, g_fb, sizeof *o, 0);
+    if (o->op == PCR_ESCRIBE && o->n <= PCR_MAX) pasa(PC_BUF_OFF + PCR_DATOS, d, o->n, 0);
+    pcs_atiende(o, d);
+    if (o->res > 0 && o->op == PCR_LEE) pasa(PC_BUF_OFF + PCR_DATOS, d, (uint32_t)o->res, 1);
+    if (o->res > 0 && o->op == PCR_LISTA) pasa(PC_BUF_OFF + PCR_DATOS, d, (uint32_t)o->res * (uint32_t)sizeof(struct pcr_ent), 1);
+    pasa(PC_BUF_OFF, g_fb, sizeof *o, 1);
+}
 static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio o no contesta */
 {
     if (!vivo()) return -1;
@@ -149,7 +166,12 @@ static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio
     uint32_t seq = g_c->seq + 1; g_c->seq = seq;
     usermode_avisa(g_idx);
     uint64_t t0 = timer_get_uptime_ms();
-    while (g_c->hecho != seq) { if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1; thread_sleep(1); BAR(); }
+    while (g_c->hecho != seq) {
+        uint32_t f = g_c->f_pide;
+        if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); continue; }
+        if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1;
+        thread_sleep(1); BAR();
+    }
     BAR();
     return 0;
 }
@@ -173,7 +195,8 @@ static int maq_enciende(const struct pc_req *q, uint32_t ram)
     return 0;
 }
 #else
-static struct pc_motor *g_mo; static uint8_t *g_ram, *g_mimg, *g_mbuf; static struct pc_ctl g_ctl;
+static struct pc_motor *g_mo; static uint8_t *g_ram, *g_mimg, *g_mbuf; static struct pc_ctl g_ctl; static uint8_t *g_fb;
+static int archivo(void *x, struct pcr_op *o, uint8_t *d) { (void)x; pcs_atiende(o, d); return 0; }
 static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe) { uint8_t *f = off >= PC_BUF_OFF ? g_mbuf + (off - PC_BUF_OFF) : g_mimg + (off - PC_IMG_OFF); if (escribe) memcpy(f, p, n); else memcpy(p, f, n); }
 static int orden(uint32_t cmd) { pcmo_orden(g_mo, cmd); return 0; }
 static void maq_apaga(void) { if (g_mo) kfree(g_mo); if (g_ram) kfree(g_ram); if (g_mimg) kfree(g_mimg); if (g_mbuf) kfree(g_mbuf); g_mo = 0; g_ram = g_mimg = g_mbuf = 0; g_c = 0; }
@@ -181,7 +204,7 @@ static int maq_enciende(const struct pc_req *q, uint32_t ram)
 {
     g_mo = (struct pc_motor *)kmalloc(sizeof *g_mo); g_ram = (uint8_t *)kmalloc(ram); g_mimg = (uint8_t *)kmalloc(PC_IMG_MAX); g_mbuf = (uint8_t *)kmalloc(PC_BUF_MAX);
     g_c = &g_ctl; memset(g_c, 0, sizeof *g_c);
-    if (!g_mo || !g_ram || !g_mimg || !g_mbuf || pcmo_enciende(g_mo, g_c, g_mimg, g_mbuf, g_ram, ram, q)) { maq_apaga(); return -1; }
+    if (!g_mo || !g_ram || !g_mimg || !g_mbuf || pcmo_enciende(g_mo, g_c, g_mimg, g_mbuf, g_ram, ram, q, archivo)) { maq_apaga(); return -1; }
     return 0;
 }
 #endif
@@ -295,18 +318,62 @@ static void hilo(void *a)
     apagada(r < 0);
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
+/* SOMA_1205_PC_COMPARTIDA: la carpeta compartida y, en C:, el programa que la ensena a DOS (C:\SOMA\S.COM). La primera vez que C: tiene un
+ * AUTOEXEC.BAT, se le anade la linea que lo carga; si despues se quita, no se vuelve a poner. 1 si hay carpeta */
+static int tiene(const char *t, const char *q)
+{
+    for (; *t; t++) { uint32_t i = 0; while (q[i] && (t[i] >= 'a' && t[i] <= 'z' ? t[i] - 32 : t[i]) == q[i]) i++; if (!q[i]) return 1; }
+    return 0;
+}
+/* la linea, al final de ese archivo de DOS si no tiene ya la marca. 1 si esta */
+static int anade(const char *r, const char *marca, const char *linea)
+{
+    uint32_t n = 0, l = 0; char *b = vfs_read_alloc(r, &n); int esta = b && tiene(b, marca);
+    while (linea[l]) l++;
+    char *q = esta ? 0 : (char *)kmalloc(n + l + 3);
+    if (q) {
+        while (n && (b[n - 1] == 26 || b[n - 1] == 0)) n--;                 /* el Ctrl+Z del final */
+        if (n) memcpy(q, b, n);
+        if (n && q[n - 1] != '\n') { q[n++] = '\r'; q[n++] = '\n'; }
+        memcpy(q + n, linea, l);
+        esta = vfs_write(r, q, n + l) >= 0;
+        kfree(q);
+    }
+    if (b) kfree(b);
+    return esta;
+}
+static int prepara_s(void)
+{
+#ifndef WEB_HOST_TEST
+    if (!unid_activa(UNID_USUARIO)) return 0;
+    (void)unid_mkdir(CARPETA, 0); (void)unid_mkdir(PCS_CARPETA, 0);
+#endif
+    if (!g_u[2].ruta[0] || !pcu_montada()) return 1;
+    uint32_t n = 0; char *b = vfs_read_alloc(PCU_RUTA "/SOMA/S.COM", &n);
+    int igual = b && n == sizeof PC_SCOM && !memcmp(b, PC_SCOM, n);
+    if (b) kfree(b);
+#ifndef WEB_HOST_TEST
+    if (!igual) { (void)unid_mkdir(PCU_RUTA "/SOMA", 0); (void)unid_escribir(PCU_RUTA "/SOMA/S.COM", PC_SCOM, sizeof PC_SCOM, 0); }
+#else
+    (void)igual;
+#endif
+    if (g_s_hecho || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
+    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")) { g_s_hecho = 1; conf_guarda(); }
+    return 1;
+}
 static int enciende(void)
 {
     if (g_on || g_hilo) return 0;
     for (int i = 0; i < 2; i++) if (!g_img[i]) g_img[i] = (uint32_t *)kmalloc(PC_IMG_MAX);
     if (!g_sec) g_sec = (uint8_t *)kmalloc(PC_BUF_MAX);
+    if (!g_fb) g_fb = (uint8_t *)kmalloc(PC_BUF_MAX);
     struct pc_req *q = (struct pc_req *)kmalloc(sizeof *q);
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA PC.", 1); return -1; }
     memset(q, 0, sizeof *q);
     for (int u = 0; u < 3; u++) { (void)disco_mira(u); q->d[u].total = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
-    pcu_quiere(g_u[2].ruta, 1);                   /* desde aqui, C: es de DOS: SOMA solo lo lee */
     if (g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
-    q->perfil = 0; q->ipms = VEL[g_vel];
+    q->perfil = 0; q->ipms = VEL[g_vel]; q->compartida = g_fb && prepara_s();
+    pcu_quiere(g_u[2].ruta, 1);                   /* desde aqui, C: es de DOS: SOMA solo lo lee */
 #ifndef WEB_HOST_TEST
     q->hora = hora_utc_seg() + (int64_t)hora_desfase() * 60;
 #endif
@@ -338,12 +405,11 @@ static void elige(int u, const char *ruta)       /* «» la saca */
     cpy(g_u[u].ruta, ruta, RUTA);
     if (disco_mira(u)) { cpy(g_u[u].ruta, vieja, RUTA); (void)disco_mira(u); return; }
     conf_guarda(); g_ver++;
-    if (u == 2) pcu_quiere(g_u[2].ruta, g_on);
+    if (u == 2) { g_s_hecho = 0; conf_guarda(); pcu_quiere(g_u[2].ruta, g_on); }
     if (g_on) quiere((uint32_t)Q_DISCO << u);
 }
 
 /* ---------------------------------------------------------------- SOMA_1204_PC_DISCO: un disco duro nuevo */
-#define CARPETA "/usuario/SOMA PC"
 static const uint32_t TAM_CIL[3] = { 203, 508, 1015 };                   /* 100, 250 y 500 MB */
 static const char *const TAM_T[3] = { "100 MB", "250 MB", "500 MB" };
 static volatile int g_crea; static uint32_t g_crea_cil; static char g_crea_r[RUTA];

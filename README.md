@@ -1002,6 +1002,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: la máquina (interrupciones, reloj, teclado, texto, discos) y una BIOS propia; arranca FreeDOS ([1202](docs/PARCHE_1202_PC_MAQUINA.md)). La letra es Spleen, de Frederic Cambus (BSD). <!-- SOMA_1202_PC_MAQUINA -->
 - SOMA PC: la aplicación, con sus disquetes, su disco duro y su botón de encendido; la máquina corre aislada en ring 3 ([1203](docs/PARCHE_1203_PC_VENTANA.md)). <!-- SOMA_1203_PC_VENTANA -->
 - SOMA PC: su disco C: se crea con un clic y se abre desde Archivos y la Terminal ([1204](docs/PARCHE_1204_PC_DISCO.md)). <!-- SOMA_1204_PC_DISCO -->
+- SOMA PC: la unidad S: de DOS es una carpeta de Mi unidad, en vivo ([1205](docs/PARCHE_1205_PC_COMPARTIDA.md)). <!-- SOMA_1205_PC_COMPARTIDA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
