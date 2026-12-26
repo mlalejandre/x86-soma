@@ -1,0 +1,82 @@
+/* SOMA_1203_PC_VENTANA: la ventana de SOMA PC en el anfitrion, con la maquina de verdad debajo: apagada, con un disquete, encendida,
+ * tecleando, a otra velocidad, un disco que no vale y apagar. Con una carpeta como argumento, deja capturas PNG. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "png_enc.h"
+#include "fb.h"
+#include "thread.h"
+#include "pc_app.h"
+#include "pc_prog_1202.h"
+void *kmalloc(size_t n) { return malloc(n ? n : 1); }
+void kfree(void *p) { free(p); }
+static uint64_t g_ms = 1000; uint64_t timer_get_uptime_ms(void) { return g_ms; }
+int g_wf182_on = 1, hz_mov_on = 1;
+int keyboard_ctrl_held(void) { return 0; }
+int keyboard_shift_held(void) { return 0; }
+int keyboard_last_mods(void) { return 0; }
+const char *clip_text(uint32_t *n) { *n = 0; return ""; }
+int clip_set_text(const char *s, uint32_t n) { (void)s; (void)n; return 0; }
+void clip_toast(const char *m) { (void)m; }
+static uint8_t g_tecla[256]; int teclado_pulsada(uint8_t c) { return g_tecla[c]; }
+static int g_delante = 1; int gui_pc_delante(void) { return g_delante && pc_app_encendida(); }
+void gui_despierta(void) { }
+struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)f; (void)a; return (struct tcb *)1; }
+void thread_sleep(uint32_t ms) { g_ms += ms; (void)pc_app_paso(ms * 1000u); }
+static uint8_t g_img[1474560]; static char g_conf[2048]; static int g_leidos;
+int vfs_size(const char *r) { return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : -1; }
+int vfs_read_at(const char *r, uint64_t o, void *b, uint32_t n) { if (vfs_size(r) < 0 || o + n > sizeof g_img) return -1; memcpy(b, g_img + o, n); g_leidos++; return (int)n; }
+char *vfs_read_alloc(const char *r, uint32_t *n) { if (strcmp(r, "/etc/somapc.conf") || !g_conf[0]) return 0; char *c = strdup(g_conf); *n = (uint32_t)strlen(c); return c; }
+int vfs_write(const char *r, const char *d, uint32_t n) { if (strcmp(r, "/etc/somapc.conf") || n >= sizeof g_conf) return -1; memcpy(g_conf, d, n); g_conf[n] = 0; return (int)n; }
+extern uint32_t *g_fb; extern int g_fbw, g_fbh;
+void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
+/* la de verdad es bilineal; aqui, el punto mas cercano */
+void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st)
+{
+    for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) if (dx + x >= 0 && dx + x < g_fbw && dy + y >= 0 && dy + y < g_fbh) g_fb[(dy + y) * g_fbw + dx + x] = s[(y * sh / dh) * st + x * sw / dw];
+}
+static int fallos; static char T[8192];
+#define OK(x) do { if (!(x)) { printf("test_pc_app_1203: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
+#define W 1000
+#define H 760
+static void foto(const char *dir, const char *n)
+{
+    pc_app_render(0, 0, W, H, 1);
+    if (!dir) return;
+    uint8_t *rgb = malloc(W * H * 3); for (int i = 0; i < W * H; i++) { rgb[i * 3] = (uint8_t)(g_fb[i] >> 16); rgb[i * 3 + 1] = (uint8_t)(g_fb[i] >> 8); rgb[i * 3 + 2] = (uint8_t)g_fb[i]; }
+    char r[300]; snprintf(r, sizeof r, "%s/%s.ppm", dir, n); FILE *f = fopen(r, "wb"); if (f) { fprintf(f, "P6 %d %d 255\n", W, H); fwrite(rgb, 3, W * H, f); fclose(f); } free(rgb);
+}
+static void corre(int ms) { for (int i = 0; i < ms; i += 16) { g_ms += 16; (void)pc_app_paso(16000); } }
+static const char *orden(const char *a) { (void)pc_cmd(a, T, sizeof T); return T; }
+int main(int argc, char **av)
+{
+    const char *dir = argc > 1 ? av[1] : 0;
+    memcpy(g_img, PC_PROG, sizeof PC_PROG); g_fbw = W; g_fbh = H; g_fb = calloc(W * H, 4); fb_reset_clip();
+    pc_app_init(); foto(dir, "1_apagada");
+    OK(!pc_app_key(27));                             /* apagada, Esc es de la ventana */
+    OK(strstr(orden("disco a /usuario/no.img"), "No se encuentra"));
+    OK(strstr(orden("disco a /usuario/malo.img"), "no es de un disco"));
+    OK(strstr(orden("disco a /usuario/DOS/prueba.img"), "Disco puesto")); OK(strstr(g_conf, "A /usuario/DOS/prueba.img"));
+    foto(dir, "2_con_disquete");
+    pc_app_click(40, 25, 0, 0, W, H); OK(pc_app_encendida());               /* el boton Encender */
+    OK(pc_app_key(27));                              /* encendida, Esc es de DOS */
+    corre(2000); OK(pc_app_tick());
+    OK(strstr(orden("texto"), "HOLA 0280 0061 4F12 0102 0001"));
+    g_tecla[0x1E] = 1; corre(64); g_tecla[0x1E] = 0; corre(64);
+    g_tecla[0xC8] = 1; corre(64); g_tecla[0xC8] = 0; corre(64);            /* flecha arriba, con E0 */
+    g_delante = 0; g_tecla[0x30] = 1; corre(64); g_tecla[0x30] = 0; g_delante = 1; corre(64);   /* otra ventana delante: no llega */
+    OK(strstr(orden("teclea C"), "Tecleado")); corre(300);
+    OK(strstr(orden("texto"), "TECLAS 1E61 4800 2E43"));
+    g_tecla[0x31] = 1; corre(1100); g_tecla[0x31] = 0; corre(64); orden("texto");      /* mantenida, se repite */
+    { int n = 0; for (const char *p = T; (p = strstr(p, "316E")); p += 4) n++; OK(n >= 6 && n <= 12); }
+    foto(dir, "3_encendida");
+    { int claros = 0; for (int i = 0; i < W * H; i++) claros += (g_fb[i] & 0xFF) > 0x90 && (g_fb[i] >> 16 & 0xFF) > 0x90; OK(claros > 1500); }
+    { uint32_t v = pc_app_version(); int c = 0; for (int i = 0; i < 60; i++) { corre(16); if (pc_app_version() != v) { c++; v = pc_app_version(); } } OK(c >= 2 && c <= 8); }   /* en reposo solo late el cursor */
+    OK(strstr(orden("velocidad 3"), "Turbo")); OK(strstr(g_conf, "VEL 2"));
+    orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
+    orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
+    orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
+    if (fallos) return 1;
+    printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
+    return 0;
+}

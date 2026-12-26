@@ -1,0 +1,55 @@
+/* SOMA_1203_PC_VENTANA: SOMA PC corre en un proceso de ring 3 (src/user/pcsvc.c), uno por maquina encendida; la ventana
+ * (src/apps/pc_app.c) le habla por una region compartida. Un programa de DOS hostil que encuentre un fallo en el emulador solo rompe
+ * ese proceso: no ve el nucleo, ni archivos, ni la red. Los sectores de los discos se los pide a la ventana, que solo lee y escribe
+ * dentro de la imagen elegida.
+ *
+ * Entrada del proceso: struct pc_req. Region compartida en PC_SH_VA:
+ *   pagina 0      struct pc_ctl (ordenes y resultados)
+ *   PC_IMG_OFF    la pantalla, w x h pixeles XRGB seguidos
+ *   PC_BUF_OFF    sectores, en los dos sentidos, y el texto de la pantalla
+ * El nucleo escribe la orden y sus argumentos, sube seq y avisa; el proceso responde con hecho = seq. Todo lo que devuelve se
+ * comprueba antes de usarlo. En AArch64 no hay proceso: la ventana llama a pc_motor.c directamente, con la misma estructura. */
+#ifndef SOMA_PC_ABI_H
+#define SOMA_PC_ABI_H
+#include <stdint.h>
+
+#define PC_SH_VA    0x8020000000ULL
+#define PC_MAGIC    0x43504F53u            /* "SOPC" */
+#define PC_VERSION  1u
+#define PC_ABI_W    800u                   /* la pantalla mas grande (SVGA, fase 4) */
+#define PC_ABI_H    600u
+#define PC_IMG_OFF  4096u
+#define PC_IMG_MAX  (PC_ABI_W * PC_ABI_H * 4u)
+#define PC_BUF_OFF  ((PC_IMG_OFF + PC_IMG_MAX + 4095u) & ~4095u)
+#define PC_BUF_MAX  65536u                 /* 128 sectores */
+#define PC_SH_PAGES ((PC_BUF_OFF + PC_BUF_MAX) / 4096u)
+#define PC_UNID     4u                     /* A:, B: y dos discos duros */
+
+enum { PC_C_NADA = 0, PC_C_CORRE, PC_C_DISCO, PC_C_REINICIA, PC_C_VELOCIDAD, PC_C_TEXTO, PC_C_FIN };
+enum { PC_E_ARRANCANDO = 0, PC_E_LISTO = 1, PC_E_ERROR = -1 };
+struct pc_ctl {
+    uint32_t magic, version;
+    volatile uint32_t cmd, seq, hecho;
+    volatile int32_t  estado;
+    volatile uint32_t a[4];
+    volatile int32_t  r[4];
+    volatile uint8_t  teclas[32];          /* las teclas del PC apretadas (256 bits; los codigos de teclado_pulsada) */
+    /* lo que pide el proceso cuando PC_C_CORRE devuelve r[0] = 1 */
+    volatile uint32_t d_unidad, d_lba, d_n, d_escribe;
+    volatile uint32_t d_listo;             /* la ventana: hecho, con el resultado en d_res (0 o -1) */
+    volatile int32_t  d_res;
+    volatile uint32_t w, h;                /* el tamano de la pantalla */
+    volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
+};
+/* PC_C_CORRE      a = {microsegundos}           r = {0 hecho; 1 falta un sector (d_*), y r[1] microsegundos por hacer; r[2] 1 si la
+ *                                               pantalla ha cambiado (y esta en PC_IMG_OFF)}
+ * PC_C_DISCO      a = {unidad, sectores (0: sacarlo), solo leer}      PC_BUF: su primer sector (para la geometria)
+ * PC_C_VELOCIDAD  a = {instrucciones por milisegundo}
+ * PC_C_TEXTO      r = {bytes}                   PC_BUF: lo que pone la pantalla, en la pagina 437 */
+struct pc_req {
+    uint32_t perfil, ipms, arranque, res;
+    int64_t  hora;                         /* la hora local (segundos desde 1970) */
+    struct { uint32_t total, solo; } d[PC_UNID];
+    uint8_t  mbr[2][512];                  /* el primer sector de cada disco duro */
+};
+#endif

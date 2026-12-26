@@ -1,0 +1,19 @@
+/* SOMA_1203_PC_VENTANA: el motor de SOMA PC: atiende las ordenes de la ventana (src/core/pc_abi.h) sobre la maquina (pc_maq.h). Puro.
+ * Lo usan el proceso aislado (src/user/pcsvc.c) y, en AArch64, la ventana directamente. */
+#ifndef SOMA_PC_MOTOR_H
+#define SOMA_PC_MOTOR_H
+#include "pc_maq.h"
+#include "../core/pc_abi.h"
+struct pc_motor {
+    struct pc_maq m;
+    struct pc_ctl *c; uint8_t *img, *buf;
+    int pedido; uint32_t p_u, p_lba, p_n, p_e;       /* el sector que se ha pedido fuera */
+    uint8_t antes[32];                               /* las teclas que habia apretadas */
+    uint8_t rep_c; uint64_t rep_t;                   /* la que se repite, y cuando toca */
+    uint64_t firma; int pintada;
+};
+uint32_t pcmo_ram(uint32_t perfil);                  /* bytes de memoria de ese perfil (0: no existe o no esta listo) */
+/* 0 bien; -1 el perfil no vale */
+int  pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q);
+void pcmo_orden(struct pc_motor *o, uint32_t cmd);
+#endif

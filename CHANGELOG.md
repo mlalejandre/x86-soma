@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1203_PC_VENTANA -->
+### SOMA PC: la ventana (1203)
+
+- **SOMA PC**, aplicación nueva: un ordenador con DOS en una ventana. Se le ponen disquetes y un disco duro (imágenes `.img`), se enciende y se escribe en él. Corre aislado: un programa de DOS que lo rompa no afecta a SOMA. En la Terminal, `abrir somapc`.
+
 <!-- SOMA_1202_PC_MAQUINA -->
 ### SOMA PC: la máquina y su BIOS (1202)
 

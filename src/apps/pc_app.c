@@ -1,0 +1,479 @@
+/* SOMA_1203_PC_VENTANA: la ventana de SOMA PC (ver pc_app.h).
+ * Un hilo («somapc») marca el ritmo: cada 16 ms le pide a la maquina lo que ha pasado de tiempo, le da las teclas, atiende los
+ * sectores que pide y recoge la pantalla. La ventana solo pinta lo ultimo recogido y apunta lo que se quiere (g_quiere): quien habla
+ * con la maquina es siempre el hilo. */
+#include <stddef.h>
+#include "pc_app.h"
+#include "../core/pc_abi.h"
+#include "fb.h"
+#include "web_font.h"
+#include "gui_font.h"
+#include "mem.h"
+#include "idt.h"
+#include "fs.h"
+#include "thread.h"
+#include "clipboard.h"
+#include "selector.h"
+#ifndef WEB_HOST_TEST
+#include "unidades.h"
+#include "hora.h"
+#endif
+#if defined(__x86_64__) && !defined(WEB_HOST_TEST)
+#define PC_REMOTO 1
+#include "sandbox.h"
+#include "usermode.h"
+extern const uint8_t _binary_pcsvc_elf_start[], _binary_pcsvc_elf_end[];
+#else
+#include "pc_motor.h"
+#endif
+
+#define CONF "/etc/somapc.conf"
+#define RUTA 256
+#define FF(c) (0xFF000000u | (c))
+#define C_VEN   0x000B1018u
+#define C_CAJA  0x00172033u
+#define C_CAJA2 0x00223050u
+#define C_TXT   0x00E8EEF8u
+#define C_DIM   0x0091A0BAu
+#define C_AZUL  0x000284C7u
+#define C_VERDE 0x0034D399u
+#define C_ROJO  0x00F87171u
+#define BAR() __asm__ volatile ("" ::: "memory")
+
+int  gui_pc_delante(void);                       /* gui.c: las teclas son para esta ventana */
+void gui_despierta(void);
+static void cpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; for (; s && s[i] && i + 1 < cap; i++) d[i] = s[i]; d[i] = 0; }
+static void cat(char *d, const char *s, uint32_t cap) { uint32_t n = 0; while (n < cap && d[n]) n++; for (; *s && n + 1 < cap; s++) d[n++] = *s; if (n < cap) d[n] = 0; }
+static void num(char *d, uint32_t v, uint32_t cap) { char b[12]; int i = 11; b[i] = 0; do b[--i] = (char)('0' + v % 10); while (v /= 10); cat(d, b + i, cap); }
+static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
+
+/* ---------------------------------------------------------------- lo que hay elegido */
+struct unidad_pc { char ruta[RUTA]; uint32_t sect; int solo; };
+static struct unidad_pc g_u[3];                  /* A:, B: y C: */
+static const uint32_t VEL[3] = { 330, 1100, 10000 };
+static const char *const VEL_T[3] = { "4,77 MHz", "16 MHz", "Turbo" };
+static int g_vel, g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
+static uint32_t g_ver = 1, g_visto;
+static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
+static struct selector g_sel; static int g_sel_u; static int32_t g_mx, g_my;
+/* lo que la ventana le pide al hilo */
+enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_TEXTO = 64 };   /* Q_DISCO << u */
+static volatile uint32_t g_quiere; static volatile int g_hilo;
+static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_REL); }
+/* la pantalla: el hilo escribe en la que no se ve y cambia */
+static uint32_t *g_img[2]; static volatile int g_cual, g_iw, g_ih;
+static volatile uint32_t g_mips_k;
+static void avisa(const char *s, int malo) { cpy(g_msg, s, sizeof g_msg); g_msg_t = timer_get_uptime_ms(); g_msg_malo = malo; g_ver++; gui_despierta(); }
+
+static void conf_lee(void)
+{
+    uint32_t n = 0; char *b = vfs_read_alloc(CONF, &n);
+    if (!b) return;
+    for (char *p = b; *p; ) {
+        char *f = p; while (*f && *f != '\n') f++;
+        char c = *f; *f = 0;
+        if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
+        else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] <= '2') g_vel = p[4] - '0';
+        if (!c) break;
+        p = f + 1;
+    }
+    kfree(b);
+}
+static void conf_guarda(void)
+{
+    static char b[3 * RUTA + 64]; b[0] = 0;
+    for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
+    cat(b, "VEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\n", sizeof b);
+    uint32_t n = 0; while (b[n]) n++;
+    (void)vfs_write(CONF, b, n);
+}
+/* ---------------------------------------------------------------- las imagenes de disco */
+static int64_t tam_de(const char *r, int *solo)
+{
+    *solo = 1;
+#ifndef WEB_HOST_TEST
+    uint64_t t = 0; int dir = 0;
+    if (unid_tam(r, &t, &dir) == 0) { *solo = 0; return dir ? -1 : (int64_t)t; }
+#endif
+    return vfs_size(r);
+}
+static int disco_lee(const struct unidad_pc *u, uint32_t lba, uint32_t n, uint8_t *b) { return vfs_read_at(u->ruta, (uint64_t)lba * 512u, b, n * 512u) == (int)(n * 512u) ? 0 : -1; }
+static int disco_escribe(const struct unidad_pc *u, uint32_t lba, uint32_t n, const uint8_t *b)
+{
+    if (u->solo) return -1;
+#ifndef WEB_HOST_TEST
+    return unid_pwrite(u->ruta, (uint64_t)lba * 512u, b, n * 512u, 0) >= 0 ? 0 : -1;
+#else
+    (void)lba; (void)n; (void)b; return -1;
+#endif
+}
+/* mira la imagen elegida para u: 0 bien; -1 no vale (y dice por que) */
+static int disco_mira(int u)
+{
+    struct unidad_pc *d = &g_u[u];
+    d->sect = 0;
+    if (!d->ruta[0]) return 0;
+    int solo; int64_t t = tam_de(d->ruta, &solo);
+    const char *m = 0;
+    if (t < 0) m = "No se encuentra la imagen del disco.";
+    else if (t & 511 || !t) m = "Esa imagen no es de un disco: su tama\303\261o no son sectores de 512 bytes.";
+    else if (u < 2 && t > 2880 * 1024) m = "Esa imagen es demasiado grande para un disquete: ponla en C:.";
+    else if (u == 2 && t < 1024 * 1024) m = "Esa imagen es demasiado peque\303\261a para un disco duro.";
+    else if (t >> 9 > 0x0FFFFFFF) m = "Esa imagen es demasiado grande.";
+    if (m) { avisa(m, 1); d->ruta[0] = 0; return -1; }
+    d->sect = (uint32_t)(t >> 9); d->solo = solo;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- hablar con la maquina */
+static struct pc_ctl *g_c;
+#ifdef PC_REMOTO
+static struct sbx_call g_rc; static struct uregion g_sh; static int g_idx = -1;
+static int vivo(void) { return g_idx >= 0 && usermode_proc_alive(g_idx); }
+static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe)
+{
+    while (n) {
+        uint32_t k = off >> 12, o = off & 0xFFFu, c = 4096u - o; if (c > n) c = n;
+        if (k >= g_sh.npages || !g_sh.frames[k]) return;
+        uint8_t *f = (uint8_t *)(uintptr_t)g_sh.frames[k] + o;
+        if (escribe) memcpy(f, p, c); else memcpy(p, f, c);
+        off += c; p += c; n -= c;
+    }
+}
+static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio o no contesta */
+{
+    if (!vivo()) return -1;
+    g_c->cmd = cmd; BAR();
+    uint32_t seq = g_c->seq + 1; g_c->seq = seq;
+    usermode_avisa(g_idx);
+    uint64_t t0 = timer_get_uptime_ms();
+    while (g_c->hecho != seq) { if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1; thread_sleep(1); BAR(); }
+    BAR();
+    return 0;
+}
+static void maq_apaga(void)
+{
+    if (g_idx < 0) return;
+    if (vivo()) { g_c->cmd = PC_C_FIN; BAR(); g_c->seq = g_c->seq + 1; usermode_avisa(g_idx); uint64_t t0 = timer_get_uptime_ms(); while (vivo() && timer_get_uptime_ms() - t0 < 300) thread_sleep(2); }
+    sbx_termina(&g_rc, g_idx, &g_sh);
+    g_idx = -1; g_c = 0;
+}
+static int maq_enciende(const struct pc_req *q, uint32_t ram)
+{
+    sbx_prepare(&g_rc, 0, (const uint8_t *)q, sizeof *q, ram + (2u << 20));
+    g_idx = sbx_lanza_ex(&g_rc, "somapc", _binary_pcsvc_elf_start, (size_t)(_binary_pcsvc_elf_end - _binary_pcsvc_elf_start), 0x7FFFFFFFu, 1u << SYS_SLEEP, &g_sh, PC_SH_VA, PC_SH_PAGES, SBX_L_AVISO);
+    if (g_idx < 0) { g_idx = -1; return -1; }
+    g_c = (struct pc_ctl *)(uintptr_t)g_sh.frames[0];
+    uint64_t t0 = timer_get_uptime_ms();
+    while (g_c->estado == PC_E_ARRANCANDO && vivo() && timer_get_uptime_ms() - t0 < 10000) thread_sleep(2);
+    BAR();
+    if (g_c->estado != PC_E_LISTO || g_c->magic != PC_MAGIC || g_c->version != PC_VERSION) { maq_apaga(); return -1; }
+    return 0;
+}
+#else
+static struct pc_motor *g_mo; static uint8_t *g_ram, *g_mimg, *g_mbuf; static struct pc_ctl g_ctl;
+static void pasa(uint32_t off, uint8_t *p, uint32_t n, int escribe) { uint8_t *f = off >= PC_BUF_OFF ? g_mbuf + (off - PC_BUF_OFF) : g_mimg + (off - PC_IMG_OFF); if (escribe) memcpy(f, p, n); else memcpy(p, f, n); }
+static int orden(uint32_t cmd) { pcmo_orden(g_mo, cmd); return 0; }
+static void maq_apaga(void) { if (g_mo) kfree(g_mo); if (g_ram) kfree(g_ram); if (g_mimg) kfree(g_mimg); if (g_mbuf) kfree(g_mbuf); g_mo = 0; g_ram = g_mimg = g_mbuf = 0; g_c = 0; }
+static int maq_enciende(const struct pc_req *q, uint32_t ram)
+{
+    g_mo = (struct pc_motor *)kmalloc(sizeof *g_mo); g_ram = (uint8_t *)kmalloc(ram); g_mimg = (uint8_t *)kmalloc(PC_IMG_MAX); g_mbuf = (uint8_t *)kmalloc(PC_BUF_MAX);
+    g_c = &g_ctl; memset(g_c, 0, sizeof *g_c);
+    if (!g_mo || !g_ram || !g_mimg || !g_mbuf || pcmo_enciende(g_mo, g_c, g_mimg, g_mbuf, g_ram, ram, q)) { maq_apaga(); return -1; }
+    return 0;
+}
+#endif
+
+/* ---------------------------------------------------------------- las teclas */
+/* escribir solo (la orden «teclea»): codigo de cada letra en un teclado de EE. UU. */
+static char g_tec[512]; static volatile uint32_t g_tec_i, g_tec_n; static uint32_t g_tec_f;
+static int cod_de(char ch, int *may)
+{
+    static const char B[] = "\0\0331234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ", A[] = "\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+    for (int i = 1; i < 58; i++) { if (B[i] == ch && ch) { *may = 0; return i; } if (A[i] == ch && ch) { *may = 1; return i; } }
+    return 0;
+}
+static void teclas(uint8_t *k)
+{
+    for (int i = 0; i < 32; i++) k[i] = 0;
+    if (g_tec_i < g_tec_n) {                     /* cada letra, tres pasos apretada y dos suelta */
+        int may, c = cod_de(g_tec[g_tec_i], &may);
+        if (g_tec_f < 3 && c) { k[c >> 3] |= (uint8_t)(1 << (c & 7)); if (may) k[0x2A >> 3] |= 1 << (0x2A & 7); }
+        if (++g_tec_f >= 5) { g_tec_f = 0; g_tec_i++; }
+        return;
+    }
+    if (!gui_pc_delante() || selector_activo(&g_sel)) return;
+    for (int c = 1; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+}
+
+/* ---------------------------------------------------------------- un paso de la maquina: us microsegundos. 0; -1 se ha caido */
+static uint8_t *g_sec;
+static int atiende_disco(void)
+{
+    uint32_t u = g_c->d_unidad, lba = g_c->d_lba, n = g_c->d_n, e = g_c->d_escribe; BAR();       /* cada valor, una sola vez */
+    int r = -1;
+    if (u < 3 && n && n * 512u <= PC_BUF_MAX && g_u[u].sect && lba < g_u[u].sect && n <= g_u[u].sect - lba) {
+        if (e) { pasa(PC_BUF_OFF, g_sec, n * 512u, 0); r = disco_escribe(&g_u[u], lba, n, g_sec); }
+        else if (!(r = disco_lee(&g_u[u], lba, n, g_sec))) pasa(PC_BUF_OFF, g_sec, n * 512u, 1);
+    }
+    g_c->d_res = r; BAR(); g_c->d_listo = 1;
+    return r;
+}
+static int pon_disco(int u)
+{
+    if (u == 2 && g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) pasa(PC_BUF_OFF, g_sec, 512, 1);
+    g_c->a[0] = (uint32_t)u; g_c->a[1] = g_u[u].sect; g_c->a[2] = (uint32_t)g_u[u].solo;
+    return orden(PC_C_DISCO);
+}
+/* la pantalla en texto, para la orden «texto»: de la pagina 437 a UTF-8 solo las letras del castellano; lo demas, un punto */
+static char g_txt[4200]; static volatile int g_txt_ok;
+static int texto(void)
+{
+    if (orden(PC_C_TEXTO)) return -1;
+    int32_t n = g_c->r[0]; uint32_t j = 0; if (n < 0 || n > 4096) n = 0;
+    pasa(PC_BUF_OFF, g_sec, 4096, 0);
+    static const uint8_t L[][2] = { { 0xA0, 0xA1 }, { 0x82, 0xA9 }, { 0xA1, 0xAD }, { 0xA2, 0xB3 }, { 0xA3, 0xBA }, { 0xA4, 0xB1 }, { 0xA5, 0x91 }, { 0x81, 0xBC } };
+    for (int32_t i = 0; i < n && j + 3 < sizeof g_txt; i++) {
+        uint8_t c = g_sec[i];
+        if (c == '\n' || (c >= 32 && c < 127)) { g_txt[j++] = (char)c; continue; }
+        uint32_t k = 0; while (k < 8 && L[k][0] != c) k++;
+        if (k < 8) { g_txt[j++] = (char)0xC3; g_txt[j++] = (char)L[k][1]; } else g_txt[j++] = '.';
+    }
+    g_txt[j] = 0; BAR(); g_txt_ok = 1;
+    return 0;
+}
+static int paso(uint32_t us)
+{
+    uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL);
+    if (q & Q_APAGA) return 1;
+    for (int u = 0; u < 3; u++) if ((q >> u) & Q_DISCO && pon_disco(u)) return -1;
+    if (q & Q_VEL) { g_c->a[0] = VEL[g_vel]; if (orden(PC_C_VELOCIDAD)) return -1; }
+    if (q & Q_REINICIA && orden(PC_C_REINICIA)) return -1;
+    if (q & Q_TEXTO && texto()) return -1;
+    uint8_t k[32]; teclas(k);
+    for (int i = 0; i < 32; i++) g_c->teclas[i] = k[i];
+    uint64_t t0 = timer_get_uptime_ms();
+    for (;;) {
+        g_c->a[0] = us;
+        if (orden(PC_C_CORRE)) return -1;
+        if (!g_c->r[0]) break;
+        int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1;
+        (void)atiende_disco();
+        if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
+    }
+    g_mips_k = g_c->mips;
+    if (g_c->r[2]) {
+        uint32_t w = g_c->w, h = g_c->h; BAR();
+        if (w && h && w <= PC_ABI_W && h <= PC_ABI_H) { int o = !g_cual; pasa(PC_IMG_OFF, (uint8_t *)g_img[o], w * h * 4u, 0); g_iw = (int)w; g_ih = (int)h; BAR(); g_cual = o; g_ver++; gui_despierta(); }
+    }
+    return 0;
+}
+#ifdef WEB_HOST_TEST
+int pc_app_paso(uint32_t us) { return g_on ? paso(us) : -1; }
+#endif
+static void apagada(int cayo)
+{
+    maq_apaga();
+    g_on = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
+    if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
+    gui_despierta();
+}
+static void hilo(void *a)
+{
+    (void)a;
+    uint64_t antes = timer_get_uptime_ms();
+    int r = 0;
+    while (!r) {
+        uint64_t t = timer_get_uptime_ms(), d = t - antes;
+        if (d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
+        antes = t; if (d > 50) d = 50;                                    /* tras un paron no se recupera el tiempo de golpe */
+        r = paso((uint32_t)d * 1000u);
+    }
+    apagada(r < 0);
+    __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
+}
+static int enciende(void)
+{
+    if (g_on || g_hilo) return 0;
+    for (int i = 0; i < 2; i++) if (!g_img[i]) g_img[i] = (uint32_t *)kmalloc(PC_IMG_MAX);
+    if (!g_sec) g_sec = (uint8_t *)kmalloc(PC_BUF_MAX);
+    struct pc_req *q = (struct pc_req *)kmalloc(sizeof *q);
+    if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA PC.", 1); return -1; }
+    memset(q, 0, sizeof *q);
+    for (int u = 0; u < 3; u++) { (void)disco_mira(u); q->d[u].total = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
+    if (g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
+    q->perfil = 0; q->ipms = VEL[g_vel];
+#ifndef WEB_HOST_TEST
+    q->hora = hora_utc_seg() + (int64_t)hora_desfase() * 60;
+#endif
+    g_quiere = 0;
+    int e = maq_enciende(q, 640u * 1024u);
+    kfree(q);
+    if (e) { avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
+    g_on = 1; g_ver++;
+#ifndef WEB_HOST_TEST
+    g_hilo = 1;
+    if (!thread_create("somapc", hilo, 0)) { g_hilo = 0; apagada(0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
+#else
+    (void)hilo;
+#endif
+    return 0;
+}
+static void apaga(void)
+{
+    if (!g_on) return;
+#ifdef WEB_HOST_TEST
+    apagada(0);
+#else
+    quiere(Q_APAGA);
+#endif
+}
+static void elige(int u, const char *ruta)       /* «» la saca */
+{
+    char vieja[RUTA]; cpy(vieja, g_u[u].ruta, sizeof vieja);
+    cpy(g_u[u].ruta, ruta, RUTA);
+    if (disco_mira(u)) { cpy(g_u[u].ruta, vieja, RUTA); (void)disco_mira(u); return; }
+    conf_guarda(); g_ver++;
+    if (g_on) quiere((uint32_t)Q_DISCO << u);
+}
+
+/* ---------------------------------------------------------------- la ventana */
+void pc_app_init(void) { if (g_ini) return; g_ini = 1; conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); }
+void pc_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
+int  pc_app_encendida(void) { return g_on; }
+uint32_t pc_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
+int  pc_app_clip_op(int op) { (void)op; return 0; }
+
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_DISCO = 10, Z_SACA = 20 };
+static struct { int x, y, w, h, a, id; } g_z[24]; static int g_nz;
+static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 24) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
+static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
+static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+static int tw(const char *s, int px, int neg) { return wf_width(s, (uint32_t)slen(s), wf_ui_px(px), neg ? WF_BOLD : 0); }
+static void tx(int x, int y, int h, const char *s, int px, uint32_t col, int neg) { int p = wf_ui_px(px); wf_draw(x, y + (h + p * 72 / 100) / 2, s, (uint32_t)slen(s), p, col, neg ? WF_BOLD : 0, 255); }
+static void txc(int x, int y, int w, int h, const char *s, int px, uint32_t col, int neg) { if (w <= 0) return; fb_set_clip(x, y, w, h); tx(x, y, h, s, px, col, neg); fb_reset_clip(); }
+static int boton(int x, int y, const char *s, int modo, int a, int id)    /* modo: 0 normal, 1 principal, 2 elegido */
+{
+    int w = tw(s, 12, 1) + 26, e = en(x, y, w, 30);
+    uint32_t c = modo ? (e && modo == 1 ? 0x000EA5E9u : C_AZUL) : e ? 0x002C3E66u : C_CAJA2;
+    fb_fill_rrect_aa(x, y, w, 30, 9, FF(c)); tx(x + 13, y, 30, s, 12, 0x00FFFFFFu, 1); zona(x, y, w, 30, a, id);
+    return w;
+}
+static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (*r == '/') b = r + 1; return b; }
+void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focused)
+{
+    (void)focused; pc_app_init();
+    int x = (int)ux, y = (int)uy, w = (int)uw, h = (int)uh;
+    g_nz = 0; g_visto = pc_app_version();
+    fb_fill_rect(ux, uy, uw, uh, C_VEN);
+    int bx = x + 12, by = y + 10;
+    bx += boton(bx, by, g_on ? "Apagar" : "Encender", !g_on, Z_ON, 0) + 8;
+    if (g_on) bx += boton(bx, by, "Reiniciar", 0, Z_RESET, 0) + 8;
+    { int t = 0; for (int i = 0; i < 3; i++) t += tw(VEL_T[i], 12, 1) + 26 + 6; int vx = x + w - 6 - t; if (vx > bx + 8) for (int i = 0; i < 3; i++) vx += boton(vx, by, VEL_T[i], g_vel == i ? 2 : 0, Z_VEL, i) + 6; }
+    /* las unidades, abajo */
+    int uy0 = y + h - 48, uw1 = (w - 24 - 16) / 3;
+    static const char *const N[3] = { "A:", "B:", "C:" };
+    for (int u = 0; u < 3; u++) {
+        int cx = x + 12 + u * (uw1 + 8), hay = g_u[u].ruta[0] != 0;
+        fb_fill_rrect_aa(cx, uy0, uw1, 36, 10, FF(en(cx, uy0, uw1, 36) ? C_CAJA2 : C_CAJA));
+        tx(cx + 12, uy0, 36, N[u], 13, hay ? C_VERDE : C_DIM, 1);
+        zona(cx, uy0, uw1, 36, Z_DISCO, u);
+        txc(cx + 38, uy0, uw1 - 38 - (hay ? 60 : 10), 36, hay ? base(g_u[u].ruta) : u < 2 ? "sin disquete" : "sin disco duro", 12, hay ? C_TXT : C_DIM, 0);
+        if (hay) { int sx = cx + uw1 - 56; tx(sx, uy0, 36, "Sacar", 12, en(sx - 4, uy0, 58, 36) ? 0x00FFFFFFu : C_DIM, 0); zona(sx - 4, uy0, 58, 36, Z_SACA, u); }
+    }
+    /* la pantalla: 4:3, como un monitor de entonces */
+    int px = x + 12, py = by + 40, pw = w - 24, ph = uy0 - 10 - py;
+    if (pw > 40 && ph > 40) {
+        int dw = pw - 16, dh = dw * 3 / 4; if (dh > ph - 16) { dh = ph - 16; dw = dh * 4 / 3; }      /* con un poco de borde, como el cristal */
+        int dx = px + (pw - dw) / 2, dy = py + (ph - dh) / 2;
+        fb_fill_rect((uint32_t)px, (uint32_t)py, (uint32_t)pw, (uint32_t)ph, 0x00000000u);
+        if (g_on && g_iw) fb_blit_scale_suave(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+        else if (!g_on) {
+            const char *t = "SOMA PC", *s = g_u[0].ruta[0] || g_u[2].ruta[0] ? "Pulsa Encender." : "Pon en A: un disquete de MS-DOS (una imagen .img) y pulsa Encender.";
+            tx(px + (pw - tw(t, 26, 1)) / 2, py + ph / 2 - 44, 36, t, 26, C_TXT, 1); txc(px + (pw - tw(s, 13, 0)) / 2 > px ? px + (pw - tw(s, 13, 0)) / 2 : px, py + ph / 2, pw, 28, s, 13, C_DIM, 0);
+        }
+        if (g_msg[0]) { int mw = tw(g_msg, 12, 0) + 28; if (mw > pw) mw = pw; int mx = px + (pw - mw) / 2; fb_fill_rrect_aa(mx, py + ph - 42, mw, 32, 9, FF(g_msg_malo ? 0x004A1620u : 0x00123524u)); txc(mx + 14, py + ph - 42, mw - 20, 32, g_msg, 12, g_msg_malo ? C_ROJO : C_VERDE, 0); }
+    }
+    if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_mx, g_my);
+}
+static void sel_listo(void) { elige(g_sel_u, selector_ruta(&g_sel)); }
+int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+    (void)x; (void)y; (void)w; (void)h;
+    g_mx = mx; g_my = my; g_ver++;
+    if (selector_activo(&g_sel)) { if (selector_clic(&g_sel, mx, my) == SEL_LISTO) sel_listo(); return 1; }
+    for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) {
+        int id = g_z[i].id;
+        switch (g_z[i].a) {
+        case Z_ON: if (g_on) apaga(); else (void)enciende(); break;
+        case Z_RESET: quiere(Q_REINICIA); break;
+        case Z_VEL: g_vel = id; conf_guarda(); if (g_on) quiere(Q_VEL); break;
+        case Z_SACA: elige(id, ""); break;
+        case Z_DISCO: {
+            char c[RUTA]; cpy(c, g_u[id].ruta, sizeof c); { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
+            g_sel_u = id; selector_abre(&g_sel, SEL_ABRIR, id < 2 ? "Elegir un disquete (.img)" : "Elegir un disco duro (.img)", c[0] ? c : "/usuario", 0, "img,ima,vfd,dsk,flp"); break; }
+        default: break;
+        }
+        return 1;
+    }
+    return 1;
+}
+int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
+{
+    (void)x; (void)y; (void)w; (void)h;
+    int a = -1, b = -1;
+    for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
+    g_mx = mx; g_my = my;
+    if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
+    if (a != b) g_ver++;
+    return a != b;
+}
+int pc_app_key(char c)
+{
+    if (selector_activo(&g_sel)) { if (selector_tecla(&g_sel, c) == SEL_LISTO) sel_listo(); g_ver++; return 1; }
+    if (g_on) return 1;                          /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
+    if (c == '\n' || c == '\r') { (void)enciende(); return 1; }
+    return 0;
+}
+int pc_app_tick(void)
+{
+    if (g_msg[0] && timer_get_uptime_ms() - g_msg_t > 7000) { g_msg[0] = 0; g_ver++; }
+    return pc_app_version() != g_visto;
+}
+
+/* ---------------------------------------------------------------- las ordenes */
+static void linea(char *o, uint32_t max, const char *a, const char *b) { cat(o, a, max); cat(o, b, max); cat(o, "\n", max); }
+int pc_cmd(const char *a, char *o, uint32_t max)
+{
+    pc_app_init(); if (max) o[0] = 0;
+    while (*a == ' ') a++;
+    if (!*a || empieza(a, "estado")) {
+        linea(o, max, "SOMA PC: ", g_on ? "encendido" : "apagado");
+        for (int u = 0; u < 3; u++) { const char k[] = { ' ', ' ', (char)('A' + u), ':', ' ', 0 }; linea(o, max, k, g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o"); }
+        linea(o, max, "  Velocidad: ", VEL_T[g_vel]);
+        return 1;
+    }
+    if (empieza(a, "enciende")) { linea(o, max, enciende() ? g_msg : "SOMA PC: encendido", ""); return 1; }
+    if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA PC: apagado", ""); return 1; }
+    if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA PC: reiniciado" : "SOMA PC: est\303\241 apagado", ""); return 1; }
+    if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '3') { g_vel = a[10] - '1'; conf_guarda(); if (g_on) quiere(Q_VEL); g_ver++; linea(o, max, "Velocidad: ", VEL_T[g_vel]); return 1; }
+    if (empieza(a, "disco ") && ((a[6] >= 'a' && a[6] <= 'c') || (a[6] >= 'A' && a[6] <= 'C')) && a[7] == ' ') {
+        int u = (a[6] | 32) - 'a'; const char *r = a + 8; int fuera = empieza(r, "fuera") && !r[5];
+        g_msg[0] = 0; elige(u, fuera ? "" : r);
+        linea(o, max, g_msg[0] ? g_msg : fuera ? "Disco fuera" : "Disco puesto: ", g_msg[0] || fuera ? "" : r); return 1;
+    }
+    if (empieza(a, "texto")) {                   /* lo que pone la pantalla (el hilo lo deja en g_txt) */
+        if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
+        g_txt_ok = 0; quiere(Q_TEXTO);
+        for (int i = 0; i < 100 && !g_txt_ok && g_on; i++) thread_sleep(10);
+        cat(o, g_txt_ok ? g_txt : "", max); return 1;
+    }
+    if (empieza(a, "teclea ")) {                 /* ~ es Intro */
+        if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
+        if (g_tec_i < g_tec_n) { linea(o, max, "SOMA PC: a\303\272n est\303\241 tecleando", ""); return 1; }
+        uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
+        g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
+    }
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | velocidad 1-3 | teclea TEXTO (~ es Intro) | texto | estado]", "");
+    return 1;
+}

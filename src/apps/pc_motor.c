@@ -1,0 +1,92 @@
+/* SOMA_1203_PC_VENTANA: el motor de SOMA PC (ver pc_motor.h) */
+#include "pc_motor.h"
+
+static void cp(uint8_t *d, const uint8_t *s, uint32_t n) { __builtin_memcpy(d, s, n); }
+
+uint32_t pcmo_ram(uint32_t p) { return p < PCP_N && PC_PERFILES[p].listo ? PC_PERFILES[p].ram_kb * 1024u : 0; }
+
+/* un sector: la primera vez se pide fuera; cuando vuelve a preguntar por el mismo y ya esta, se da */
+static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int escribe)
+{
+    struct pc_motor *o = (struct pc_motor *)x; struct pc_ctl *c = o->c;
+    if (n * 512u > PC_BUF_MAX) return -1;
+    if (o->pedido && o->p_u == (uint32_t)u && o->p_lba == lba && o->p_n == n && o->p_e == (uint32_t)escribe) {
+        if (!c->d_listo) return 1;
+        o->pedido = 0; c->d_listo = 0;
+        if (c->d_res) return -1;
+        if (!escribe) cp(b, o->buf, n * 512u);
+        return 0;
+    }
+    if (escribe) cp(o->buf, b, n * 512u);
+    o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)escribe;
+    c->d_unidad = (uint32_t)u; c->d_lba = lba; c->d_n = n; c->d_escribe = (uint32_t)escribe; c->d_listo = 0;
+    return 1;
+}
+int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *ram, uint32_t ram_n, const struct pc_req *q)
+{
+    if (!pcmo_ram(q->perfil) || ram_n < pcmo_ram(q->perfil)) return -1;
+    __builtin_memset(o, 0, sizeof *o);
+    o->c = c; o->img = img; o->buf = buf;
+    o->m.ctx = o; o->m.sectores = sectores; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
+    for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); }
+    pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
+    if (q->ipms >= 50 && q->ipms <= 1000000) o->m.ipms = q->ipms;
+    return 0;
+}
+/* las teclas que han cambiado: primero las que se aprietan (y antes que ninguna, Mayus, Ctrl y Alt), despues las que se sueltan */
+static int es_mod(int i) { int k = i & 0x7F; return k == 0x1D || k == 0x38 || ((k == 0x2A || k == 0x36) && i < 0x80); }
+static void teclas(struct pc_motor *o)
+{
+    uint8_t k[32];
+    for (int i = 0; i < 32; i++) k[i] = o->c->teclas[i];
+    for (int v = 0; v < 3; v++) for (int i = 1; i < 256; i++) {
+        int a = k[i >> 3] >> (i & 7) & 1, b = o->antes[i >> 3] >> (i & 7) & 1;
+        if (a == b || !(i & 0x7F) || (v == 0 ? !a || !es_mod(i) : v == 1 ? !a || es_mod(i) : a)) continue;
+        pcm_tecla(&o->m, (uint8_t)(i & 0x7F), i >= 0x80, a);
+        if (a && !es_mod(i)) { o->rep_c = (uint8_t)i; o->rep_t = o->m.t + PC_HZ / 2; }
+        else if (!a && o->rep_c == i) o->rep_c = 0;
+    }
+    cp(o->antes, k, 32);
+    if (o->rep_c && o->m.t >= o->rep_t) { if (!o->m.kq_n) pcm_tecla(&o->m, o->rep_c & 0x7F, o->rep_c >= 0x80, 1); o->rep_t = o->m.t + PC_HZ / 15; }   /* medio segundo y 15 por segundo */
+}
+static uint64_t mezcla(uint64_t h, const uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull; return h; }
+static int pinta(struct pc_motor *o)
+{
+    struct pc_maq *m = &o->m;
+    uint32_t fase = (uint32_t)(m->t * 35u / PC_HZ);          /* media cuenta de cuadros: el cursor late a unos 2 Hz */
+    uint64_t h = 0xCBF29CE484222325ull ^ ((fase >> 3) & 3);
+    h = mezcla(h, m->vram, sizeof m->vram); h = mezcla(h, m->crtc, sizeof m->crtc); h = mezcla(h, m->attr, sizeof m->attr); h = mezcla(h, m->dac, sizeof m->dac);
+    if (o->pintada && h == o->firma) return 0;
+    o->firma = h; o->pintada = 1;
+    int w = 0, a = 0;
+    pcm_imagen(m, (uint32_t *)(void *)o->img, &w, &a, fase);
+    o->c->w = (uint32_t)w; o->c->h = (uint32_t)a;
+    return 1;
+}
+void pcmo_orden(struct pc_motor *o, uint32_t cmd)
+{
+    struct pc_ctl *c = o->c; struct pc_maq *m = &o->m;
+    switch (cmd) {
+    case PC_C_CORRE: {
+        uint32_t us = c->a[0]; if (us > 100000) us = 100000;
+        if (!(o->pedido && !c->d_listo)) {
+            uint64_t t0 = m->t;
+            teclas(o);
+            if (pcm_corre(m, us)) { uint64_t h = (m->t - t0) * 1000000u / PC_HZ; c->r[0] = 1; c->r[1] = (int32_t)(h < us ? us - h : 0); }
+            else { c->r[0] = 0; c->r[1] = 0; }
+        } else { c->r[0] = 1; c->r[1] = (int32_t)us; }
+        c->r[2] = c->r[0] ? 0 : pinta(o);
+        c->mips = (uint32_t)(m->c.hechas / 1000u);
+        break; }
+    case PC_C_DISCO: {
+        uint32_t u = c->a[0]; if (u >= PC_UNIDADES) break;
+        if (o->pedido && o->p_u == u) { c->d_res = -1; c->d_listo = 1; }    /* lo que se estaba leyendo de ese disco ya no llega */
+        pcm_disco(m, (int)u, c->a[1], c->a[2] != 0);
+        if (u >= 2 && m->d[u].total) pcm_geometria(&m->d[u], o->buf);
+        break; }
+    case PC_C_REINICIA: o->pedido = 0; c->d_listo = 0; pcm_reinicia(m); break;
+    case PC_C_VELOCIDAD: if (c->a[0] >= 50 && c->a[0] <= 1000000) { m->ipms = c->a[0]; m->t_resto = 0; } break;
+    case PC_C_TEXTO: c->r[0] = pcm_texto(m, (char *)o->buf, 4096); break;
+    default: break;
+    }
+}

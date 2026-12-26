@@ -134,6 +134,13 @@ endif
 # SOMA_703_SG1000: los emuladores nuevos, en una sola lista (el proceso de las consolas, AArch64, pruebas y fuzzer)
 EMU_NUEVOS = src/apps/sg.c src/apps/tms9918.c src/apps/sn76489.c src/apps/coleco.c src/apps/msx.c src/apps/ay8910.c src/apps/cpc.c src/apps/cpc_fdc.c src/apps/c64.c src/apps/c64_vic.c src/apps/c64_sid.c src/apps/huc6280.c src/apps/pce.c src/apps/gb.c src/apps/a78.c src/apps/v30mz.c src/apps/ws.c src/apps/dmg_son.c src/apps/arm7.c src/apps/gba.c src/apps/gba_ppu.c src/apps/gba_bios.c src/apps/sh2.c src/apps/s32x.c src/apps/w65c02.c src/apps/lynx.c src/apps/lynx_suzy.c src/apps/tlcs900.c src/apps/ngp.c src/apps/disco.c src/apps/ngcd.c src/apps/mcd.c src/apps/mdpy.c src/apps/mdpy_ref.c
 EMU_TODOS = src/apps/emu_sis.c $(EMU_NUEVOS) src/apps/a26.c src/apps/ng.c src/apps/ng_son.c src/apps/ng_zip.c src/apps/arc_inflate.c src/apps/cpu6502.c src/apps/nes.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c
+# SOMA_1203_PC_VENTANA: SOMA PC. En x86_64 la maquina va en su proceso de ring 3 (pcsvc.elf); en aarch64, en el nucleo
+PC_SRCS = src/apps/pc_cpu.c src/apps/pc_maq.c src/apps/pc_bios.c src/apps/pc_motor.c
+ifeq ($(ARCH),x86_64)
+PC_KOBJS = $(BUILD)/pc_app.o
+else
+PC_KOBJS = $(BUILD)/pc_app.o $(BUILD)/pc_cpu.o $(BUILD)/pc_maq.o $(BUILD)/pc_bios.o $(BUILD)/pc_motor.o
+endif
 ifeq ($(ARCH),x86_64)
 EMU_KOBJS = $(BUILD)/emu_ficha.o $(BUILD)/ng_zip_ficha.o $(BUILD)/emu_filtro.o $(BUILD)/emu_medida.o $(BUILD)/juegoteca.o $(BUILD)/jt_caratula.o $(BUILD)/jt_consolas_img.o $(BUILD)/emu_bios_libres.o $(BUILD)/disco.o $(BUILD)/mdpy_ref.o   # SOMA_723: la referencia del Python de la Mega Drive (para el Programador); SOMA_694: reconocer los .zip de Neo Geo por el nombre del primer chip
 else
@@ -183,6 +190,7 @@ OBJS_CORE = \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
 	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o $(BUILD)/escritorio.o \
+	$(PC_KOBJS) \
 	$(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o \
 	$(BUILD)/notepad.o \
 	$(BUILD)/memview.o \
@@ -357,6 +365,13 @@ $(BUILD)/user/emusvc.elf: $(EMUSVC_SRCS) $(HEADERS_R3) src/user/sbxrt.h src/core
 	mkdir -p $(BUILD)/user/emusvc
 	+@$(LOTE) $(BUILD)/user/emusvc emusvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/arch/x86_64 ::: $(EMUSVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/emusvc/*.o -o $@
+# SOMA_1203_PC_VENTANA: pcsvc, SOMA PC en ring 3 (un proceso por maquina encendida)
+PCSVC_SRCS = src/user/pcsvc.c $(PC_SRCS)
+$(BUILD)/user/pcsvc.elf: $(PCSVC_SRCS) src/apps/pc_cpu_op.inc $(HEADERS_R3) src/user/sbxrt.h src/core/sbx_abi.h src/core/pc_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/pcsvc
+	+@$(LOTE) $(BUILD)/user/pcsvc pcsvc_srcs - base $(CC) $(USER_CFLAGS) -fwrapv -Isrc/apps -Isrc/arch/x86_64 ::: $(PCSVC_SRCS)
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/pcsvc/*.o -o $@
+$(BUILD)/pc_cpu.o: src/apps/pc_cpu_op.inc
 $(BUILD)/emu_ficha.o: src/apps/emu_sis.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -DEMU_FICHA -c $< -o $@
 $(BUILD)/ng_zip_ficha.o: src/apps/ng_zip.c $(KDEPS) | $(BUILD)
@@ -371,8 +386,8 @@ $(BUILD)/user/decosvc.elf: $(DECOSVC_SRCS) src/apps/deco.h src/apps/deco_int.h s
 	+@$(LOTE) $(BUILD)/user/decosvc decosvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/core -Isrc/arch/x86_64 ::: $(DECOSVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/decosvc/*.o -o $@
 
-$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf $(BUILD)/user/decosvc.elf
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf decosvc.elf
+$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf $(BUILD)/user/decosvc.elf $(BUILD)/user/pcsvc.elf
+	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf decosvc.elf pcsvc.elf
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
 # SOMA_237_PYTHON: interprete de Python (MicroPython, third_party/micropython, MIT) como programa de ring 3 con SSE (como ssetest).
 # Va dentro del nucleo (orden "python"), no en /bin. Sin -Isrc/core: ulib.h debe ver el errno.h de la biblioteca del sistema.
@@ -1329,6 +1344,7 @@ test:
 	@echo "[prueba] test_a78_708"; python3 tests/a78_rom_708.py build/tests/a78_prueba_708.a78 && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_a78_708.c $(EMU_TODOS) -lm -o build/tests/test_a78_708 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_a78_708 build/tests/a78_prueba_708.a78   # SOMA_708_ATARI7800: MARIA, RIOT, SuperGame y su cartucho de prueba
 	@echo "[prueba] test_pc_cpu_1201"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/test_pc_cpu_1201.c src/apps/pc_cpu.c -o build/tests/test_pc_cpu_1201 && ./build/tests/test_pc_cpu_1201 tests/pc_cpu_386_1201.dat   # SOMA_1201_PC_CPU: el procesador de SOMA PC contra un 386 de verdad
 	@echo "[prueba] test_pc_maq_1202"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/test_pc_maq_1202.c src/apps/pc_cpu.c src/apps/pc_maq.c src/apps/pc_bios.c -o build/tests/test_pc_maq_1202 && ./build/tests/test_pc_maq_1202   # SOMA_1202_PC_MAQUINA: SOMA PC arranca de un disquete con su propia BIOS
+	@echo "[prueba] test_pc_app_1203"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_pc_app_1203.c tests/stubs_selector.c src/apps/pc_app.c $(PC_SRCS) tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_pc_app_1203; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_pc_app_1203; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_pc_app_1203: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1203_PC_VENTANA: la ventana de SOMA PC, con la maquina de verdad debajo
 	@echo "[prueba] test_ws_709"; python3 tests/ws_rom_709.py build/tests/ws_prueba_709.ws && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_ws_709.c $(EMU_TODOS) -lm -o build/tests/test_ws_709 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_ws_709 build/tests/ws_prueba_709.ws   # SOMA_709_WONDERSWAN: V30MZ, imagen, Color, sonido, EEPROM y su cartucho de prueba
 	@echo "[prueba] test_gba_710"; python3 tests/gba_rom_710.py build/tests/gba_prueba_710.gba && python3 tests/gba_cpu_710.py build/tests/gba_cpu_710_arm.bin build/tests/gba_cpu_710_thumb.bin && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_gba_710.c tests/gba_cpu_710_prog.c $(EMU_TODOS) -lm -o build/tests/test_gba_710 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_gba_710 build/tests/gba_prueba_710.gba build/tests/gba_cpu_710_arm.bin build/tests/gba_cpu_710_thumb.bin $(GBA_PRUEBAS)   # SOMA_710_GBA: ARM7TDMI contra el anfitrion, imagen, DMA, partidas, BIOS y su cartucho de prueba (GBA_PRUEBAS=carpeta de gba-tests de jsmolka)
 	@echo "[prueba] test_32x_711"; python3 tests/s32x_rom_711.py build/tests/s32x_prueba_711.32x && python3 tests/s32x_cpu_711.py build/tests/s32x_cpu_711.bin && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_32x_711.c tests/gba_cpu_710_prog.c $(EMU_TODOS) -lm -o build/tests/test_32x_711 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_32x_711 build/tests/s32x_prueba_711.32x build/tests/s32x_cpu_711.bin   # SOMA_711_32X: SH-2 contra el anfitrion, instrucciones, DIVU, DMA, FRT, WDT, SCI y el 32X con su cartucho de prueba

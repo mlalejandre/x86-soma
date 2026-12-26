@@ -257,6 +257,14 @@ static int cmd_abrir(const char *args, char *out_buf, uint32_t max_out)
 {
     extern int gui_is_running(void);
     extern int gui_abre_archivo(const char *ruta);
+    {   const char *s = args ? args : ""; while (*s == ' ') s++;                    /* SOMA_1203_PC_VENTANA: abrir somapc [orden] */
+        if (shell_starts_with(s, "somapc") && (!s[6] || s[6] == ' ')) {
+            extern int pc_cmd(const char *a, char *o, uint32_t max); extern void gui_open_somapc(void);
+            if (!gui_is_running()) kprint("abrir somapc: hace falta el escritorio (vsoma)\n");
+            else { if (!s[6]) gui_open_somapc(); (void)pc_cmd(s + 6, out_buf, max_out); kprint(out_buf); }
+            return 1;
+        }
+    }
     uint32_t p = 0; char a[AL_RUTA]; (void)arch_arg(args ? args : "", a, sizeof a);
     if (!a[0]) { soma_str_put(out_buf, max_out, &p, "Uso: abrir <archivo, carpeta o enlace>   (abrir carta.txt | abrir Documentos | abrir https://...)"); kprint(out_buf); kprint("\n"); return 1; }
     int url = (a[0] == 'h' && a[1] == 't' && a[2] == 't' && a[3] == 'p') || (a[0] == 'w' && a[1] == 'w' && a[2] == 'w' && a[3] == '.');

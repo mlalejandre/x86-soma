@@ -1,0 +1,21 @@
+/* SOMA_1203_PC_VENTANA: la ventana SOMA PC: un ordenador de los 90 con su pantalla, su boton de encendido, sus disquetes y su disco
+ * duro. La maquina corre en su proceso aislado (src/user/pcsvc.c); aqui estan la ventana, el teclado y los discos (docs/SOMA_PC.md). */
+#ifndef SOMA_PC_APP_H
+#define SOMA_PC_APP_H
+#include <stdint.h>
+void pc_app_init(void);
+void pc_app_close(void);                          /* al cerrar la ventana: apaga */
+void pc_app_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused);
+int  pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+int  pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held);
+int  pc_app_key(char c);                          /* 0 = no la usa (Esc con la maquina apagada: cerrar) */
+int  pc_app_tick(void);
+int  pc_app_clip_op(int op);
+uint32_t pc_app_version(void);
+int  pc_app_encendida(void);
+/* las ordenes: «abrir somapc [enciende|apaga|reinicia|disco a|b|c RUTA|fuera|velocidad N|teclea TEXTO|texto|estado]» */
+int  pc_cmd(const char *args, char *out, uint32_t max);
+#ifdef WEB_HOST_TEST
+int  pc_app_paso(uint32_t us);                    /* las pruebas hacen de hilo */
+#endif
+#endif
