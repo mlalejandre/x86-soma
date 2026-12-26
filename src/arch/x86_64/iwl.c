@@ -1149,7 +1149,10 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
         if (fc0 == 0x80 && bl >= 12) {                                  /* baliza: sincronizacion (TSF, DTIM) */
             cn.bcn_tsf = 0; for (int i = 7; i >= 0; i--) cn.bcn_tsf = cn.bcn_tsf << 8 | b[i];
             cn.bcn_gp2 = last_phy_gp2; cn.bi = (uint16_t)(b[8] | b[9] << 8);
-            for (uint32_t i = 12; i + 2 <= bl && i + 2 + b[i + 1] <= bl; i += 2u + b[i + 1])
+            for (uint32_t i = 12; i + 2 <= bl && i + 2 + b[i + 1] <= bl; i += 2u + b[i + 1]) {
+                /* SOMA_1135_RADAR: el router avisa de que se va a otro canal (37: Channel Switch; 60, el largo). Se suelta ya y se busca de nuevo; sin esto, se tardaban 4 s en notar que faltan balizas */
+                const uint8_t a = b[i] == 37 && b[i + 1] >= 3 ? b[i + 3] : b[i] == 60 && b[i + 1] >= 4 ? b[i + 4] : 0;
+                if (a && a != cn.chan && cn.state == W_UP && !cn.lost) { cn.lost = 1; cn.why = "el router cambia de canal"; wlv("el router avisa de que cambia al canal", a); }
                 if (b[i] == 5 && b[i + 1] >= 2) {
                     cn.dtim_count = b[i + 2]; cn.dtim_period = b[i + 3] ? b[i + 3] : 1;
                     if (cn.aid && b[i + 1] >= 4) {                      /* SOMA_175C4: el AP guarda tramas para nosotros? (bit de nuestro AID en el TIM) */
@@ -1157,6 +1160,7 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
                         if (by >= n1 && by - n1 < plen && (b[i + 5 + (by - n1)] & (1u << (cn.aid % 8u)))) { cn.tim_set++; cn.tim_wake = 1; }
                     }
                 }
+            }
             cn.have_bcn = 1; cn.bcn_n++;
             return;
         }
@@ -1637,7 +1641,8 @@ static const struct iwl_bss *pick_bss(const char *ssid)
 }
 /* SOMA_1115_BANDA: a que punto de acceso conectarse cuando la red tiene varios (2,4 y 5 GHz, repetidores): al que promete mas velocidad. Antes, al de mas senal: casi siempre
  * el de 2,4 GHz, que se oye mejor y va varias veces mas lento. "wifi banda auto|2|5|senal" (/etc/wifi_banda.conf); senal: como antes.
- * Uno que falla, o que se pierde antes de un minuto, va detras de los demas durante diez. Los canales con radar (52-144), como siempre, los ultimos: el router puede tener que irse. */
+ * Uno que falla, o que se pierde antes de un minuto, va detras de los demas durante diez. SOMA_1135_RADAR: los canales con radar (52-144) cuentan la
+ * mitad, porque el router puede tener que irse de ellos: se eligen solo si dan mas del doble que lo demas. Antes iban siempre los ultimos, y un router con su 5 GHz en el 116 dejaba a SOMA en 2,4. */
 enum { BANDA_AUTO, BANDA_2, BANDA_5, BANDA_SENAL };
 static int banda, banda_leida;
 static struct { uint8_t b[6]; uint64_t hasta; } castigo[8]; static int castigo_i;
@@ -1660,10 +1665,11 @@ static uint32_t bss_mbps(const struct iwl_bss *e)
 static int64_t bss_vale(const struct iwl_bss *e, uint64_t now)
 {
     int64_t v = banda == BANDA_SENAL ? 0 : bss_mbps(e); int cinco = e->chan > 14, dfs = e->chan >= 52 && e->chan <= 144, mal = 0;
+    if (dfs) v /= 2;
     if ((banda == BANDA_2 && !cinco) || (banda == BANDA_5 && cinco && e->rssi >= -80)) v += 10000;
     for (int i = 0; i < 8; i++) if (castigo[i].hasta > now && maceq(castigo[i].b, e->bssid)) mal = 1;
     if (!mal) v += 100000;
-    if (!dfs) v += 1000000;
+    if (!dfs && banda == BANDA_SENAL) v += 1000000;                      /* lo de antes, entero */
     return v * 256 + e->rssi + 128;
 }
 static int sec_ok(int s) { return s == SEC_OPEN || s == SEC_WPA2_PSK || s == SEC_WPA2_WPA3; }

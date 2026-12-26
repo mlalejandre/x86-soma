@@ -2,14 +2,14 @@
 
 <!-- SOMA_1020_RELEVO -->
 
-Estado a 25 de diciembre de 2026, tras los parches 959 a 1134. <!-- SOMA_1134_DECIMALES --> Para continuar, pega el mensaje de
+Estado a 25 de diciembre de 2026, tras los parches 959 a 1135. <!-- SOMA_1135_RADAR --> Para continuar, pega el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
 Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto estamos» de docs/NAVEGADOR_SIGUE.md.
 ```
 
-## En qué punto estamos (26 de diciembre de 2026, por la mañana)
+## En qué punto estamos (26 de diciembre de 2026, a mediodía)
 
 **Lo que pidió el autor, en este orden:** que las webs carguen más rápido, porque aún nota mucha diferencia con Chrome y Safari; después,
 encargos complejos con el modo autónomo en webs que no se hayan probado, y corregir lo que falle por el camino. Los parches, conforme estén.
@@ -35,6 +35,9 @@ parche que toque uno de esos lo dice.
 | 1118 | adelantar y retrasar un vídeo sin arrancar otro reproductor, y sin quedarse colgado | en QEMU, cada salto, de unos 700 ms a menos de 250 |
 | 1123 | las funciones que no se usan sueltan lo analizado | memoria |
 | 1125 | las formas de objeto que no usa nadie se sueltan | trivago.es, grabada y repetida: de 54 y 50 s de procesador a 23 y 21 |
+| 1131 | funciones, condiciones y búsquedas en cadenas más baratas en JavaScript | ver su documento |
+| 1132 | un cambio en la página repinta solo los cuadros distintos | entre 3 y 9 veces menos trabajo por cambio |
+| 1135 | la WiFi usa el 5 GHz aunque vaya por un canal con radar | sin medir en el equipo: el router del autor promete 234 Mbit/s ahí y 65 en 2,4 GHz |
 
 **Lo que dijeron los dos informes con el 1110 puesto** (25-12, 18:00; cola nueva y `wifi cola off`): **las webs tardan lo mismo con las dos colas**, así que la cola no era la causa de la lentitud del
 informe de las 14:30. Entonces la red iba mal (nombres a 500 ms) y ahora va bien con las dos (unos 40 ms, sin pérdidas). La cola nueva se queda: en Idealo envía 1473 tramas en vez de 3800, y con la de
@@ -42,6 +45,12 @@ antes hubo una tirada y 127 esperas. Con la red bien, lo que manda es el motor.
 
 **Lo que dijo el informe con el 1114 puesto** (25-12, 20:25): el 1113 y el 1114 van: en Idealo, pintar cuesta 0,75 s y el motor baja de 6,5 a 5,6 s. Pero la red iba peor que a las 18:00 (el mejor
 segundo, de 0,9 a 1,8 MB en vez de 1,3 a 3,4) y YouTube tardó 5,7 s en verse, 3,6 de ellos bajando su programa. Está en 2,4 GHz a 20 MHz, recibiendo a 26-39 Mbit/s: ese es el techo.
+
+**Lo que dijo el informe con el 1130 puesto** (26-12, 12:15): todo del 1115 al 1130 va en el T480s. YouTube se ve en 2,9 s (antes 5,7) e Idealo carga en 2,9 (antes 4,3); Marca y El Mundo, igual. Sigue en
+2,4 GHz a 65 Mbit/s porque el 5 GHz del router está en el canal 116, con radar: de ahí sale el 1135. En Idealo el motor trabaja 6,2 s de 7,6: ese informe no llevaba el 1131 ni el 1132.
+
+**La mañana del 26:** 1131 a 1135. JavaScript (el intérprete recorre el árbol y está cerca de su límite: el siguiente salto grande sería compilar a instrucciones, varios días), repintar solo lo distinto, chino, japonés
+y coreano, y los renglones partidos como en Chrome.
 
 **La noche del 25 al 26:** webs de todo tipo al lado de Chrome y encargos con el modo autónomo, y lo que fallaba, arreglado del 1119 al 1129. Los últimos salen de webs de otro estilo (wikis, documentación, webs
 antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se pedía nunca), iconos en su tamaño y un analizador de HTML que da el mismo árbol que Chrome en 40 portadas y en miles de sopas de etiquetas. El 1128 arregla lo que más webs tocaba sin verse la causa: de un elemento con más de 18 clases (Tailwind) solo se miraban las primeras para lo que dependía de él.
@@ -52,25 +61,25 @@ antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se p
   `x11` o BSD. RTVE cambia su menú por el del móvil y lo deja vacío. Con `(X11; SOMA; like Linux)` no pasaría. No se ha tocado porque es lo que ven todas las webs.
 - **La letra de una web que no pide ninguna:** SOMA usa una sin remates y Chrome, Times. Se ve en webs antiguas (lwn.net, berkshirehathaway.com).
 
-**Sin comprobar en el T480s:** del 1115 al 1129.
+**Sin comprobar en el T480s:** del 1131 al 1135.
 
-**Lo primero que hay que pedir al autor**, con el 1115 puesto, recién arrancado:
+**Lo primero que hay que pedir al autor**, con el 1135 puesto, recién arrancado:
 
 ```
 navegador diagnostico marca.com elmundo.es youtube.com idealo.es
 ```
 
-Lo que hay que mirar: el renglón `WiFi`. Si dice `5 GHz`, comparar con las medidas de abajo. Si sigue en 2,4, el renglón `Otros puntos de tu red` dice por qué: no hay (el router no tiene 5 GHz), llega
-con poca señal, va por un canal con radar (se arregla en el router: canal 36 a 48) o tiene otro nombre (conectarse a ese). `wifi banda senal` vuelve a lo de antes.
+Lo que hay que mirar: el renglón `WiFi`. Tiene que decir `5 GHz` y `canal 116` (o el que ponga el router). Si sigue en 2,4, el renglón `Otros puntos de tu red` dice por qué: ha fallado hace poco, llega
+con poca señal o tiene otro nombre (conectarse a ese). `wifi banda senal` vuelve a lo de antes.
 
 Sus medidas, para comparar (se empieza a ver / carga completa / motor trabajando):
 
-| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` | Con el 1114 (red regular) |
-|---|---|---|---|---|---|
-| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s | 0,75 s / 3,6 s / 2,3 s |
-| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s | 0,45 s / 3,0 s / 1,4 s |
-| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s | 5,7 s / 4,8 s / 4,2 s |
-| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s | 0,95 s / 4,3 s / 5,6 s |
+| Web | Con el 1104 | Con el 1109 (red mala) | Con el 1112, cola nueva | Con el 1112, `wifi cola off` | Con el 1114 (red regular) | Con el 1130 |
+|---|---|---|---|---|---|---|
+| marca.com | 0,50 s / 4,7 s / 2,8 s | 2,8 s / 6,6 s / 2,6 s | 0,60 s / 3,7 s / 2,5 s | 0,49 s / 3,3 s / 2,4 s | 0,75 s / 3,6 s / 2,3 s | 0,57 s / 3,6 s / 2,4 s |
+| elmundo.es | 0,34 s / 2,7 s / 1,3 s | 1,8 s / 5,1 s / 1,6 s | 0,32 s / 2,7 s / 1,4 s | 0,44 s / 3,2 s / 1,5 s | 0,45 s / 3,0 s / 1,4 s | 0,56 s / 3,1 s / 1,2 s |
+| youtube.com | 2,4 s / 1,7 s / 4,6 s | no llegó a pintarse en 9,7 s | 2,6 s / 2,0 s / 4,3 s | 2,8 s / 2,6 s / 3,7 s | 5,7 s / 4,8 s / 4,2 s | 2,9 s / 2,2 s / 4,2 s |
+| idealo.es | 0,41 s / 3,3 s / 6,1 s | 0,9 s / 5,6 s / 5,0 s | 0,47 s / 3,0 s / 6,5 s | 0,54 s / 2,9 s / 6,4 s | 0,95 s / 4,3 s / 5,6 s | 0,64 s / 2,9 s / 6,2 s |
 
 **Para medir en la máquina de la sesión lo que hace la ventana**, no basta `velocidad.py` (no pinta ni descifra): `ENTEROS=1 sh tools/banco_web/motor.sh` y
 `BANCO_VENTANA=1 build/banco_ent/motor https://... -w 1900 -h 940 -t 7600 -q`. Con `SOMA_MOTOR=.../build/banco_ent/motor`, `perfil.py` usa los nombres de ese ejecutable (con los de otro salen cambiados).
@@ -95,7 +104,7 @@ Cómo leer los renglones de red del informe:
    sala, año y medidas; horario y precio). **Por probar:** lichess, boe.es, ine.es, xe.com, flixbus, justwatch, webs de recetas. Al modelo le vendría bien una acción para buscar un texto en la
    página, en vez de bajar muchas veces.
 
-**Visto y sin arreglar:** lo que da `getComputedStyle` de nodos de otro documento y medir dentro de marcos en blanco; colocar en puntos enteros (a veces un renglón se parte antes que en Chrome); detalles de CSSOM
+**Visto y sin arreglar:** lo que da `getComputedStyle` de nodos de otro documento y medir dentro de marcos en blanco; el tamaño de letra entero (`.9rem` son 14 puntos, no 14,4: algún renglón se parte en otro sitio); `getClientRects` de un enlace partido en dos renglones; un punto mal repintado en `1036_recoloca.html?s=6`; detalles de CSSOM
 (`conditionText`, `CSSNestedDeclarations`, `CounterStyle`); los hilos incrustados de X; `text-box-trim`, `tab-size`; `load` no espera a los marcos; descargas de más de 2 MB de servidores sin `Range`; AVIF y HEIC;
 los campos de un `<form>` suelto dentro de una tabla van con él porque siguen dentro (Chrome lo deja vacío y lo apunta aparte).
 

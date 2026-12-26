@@ -115,12 +115,17 @@ static void t_banda(void)
     struct iwl_bss antes = bss[0]; int na = nbss; bss[63].ht = antes.ht; fw.phy_sku = 3u << 20; ht_loaded = 1; banda_leida = 1;
     punto(0, "casa", 6, -55, SEC_WPA2_PSK); punto(1, "casa", 36, -66, SEC_WPA2_PSK); punto(2, "otra", 44, -40, SEC_WPA2_PSK); punto(3, "casa", 100, -50, SEC_WPA2_PSK); punto(4, "casa", 1, -45, SEC_WPA3_SAE); nbss = 5;
 #define ORD(x, que) CK(!strcmp(orden("casa", 1, 4), x), que ": %s", orden("casa", 1, 4))
-    ORD("36 6 100 ", "5 GHz antes que 2,4 aunque se oiga menos; el de radar el ultimo; ni otra red ni solo WPA3");
+    /* SOMA_1135_RADAR: el del T480s: 2,4 a -65 (32) y el 116 a -62 (234, cuenta 117); y sin tanta ventaja, el que no tiene radar */
+    ORD("100 36 6 ", "SOMA_1135: el de radar, primero si da mas del doble; ni otra red ni solo WPA3");
+    bss[3].rssi = -62; ORD("36 100 6 ", "SOMA_1135: si no llega al doble, antes el que no tiene radar, pero delante de 2,4");
+    bss[0].rssi = -65; bss[1].rssi = -128; bss[3].chan = 116; ORD("116 6 36 ", "SOMA_1135: la red del informe del 26-12 va por el 116"); banda = BANDA_SENAL; ORD("6 36 116 ", "SOMA_1135: con wifi banda senal, el de radar el ultimo"); banda = BANDA_AUTO;
+    castiga(bss[3].bssid, g_ms); ORD("6 36 116 ", "SOMA_1135: si el de radar falla, a 2,4"); g_ms += 600001; bss[0].rssi = -55; bss[1].rssi = -66; bss[3].chan = 100; bss[3].rssi = -81;
+    ORD("36 6 100 ", "5 GHz antes que 2,4 aunque se oiga menos; con todos, del mas rapido al menos");
     CK(!strcmp(orden("casa", 1, 2), "36 6 "), "si no caben todos, los mejores");
     bss[1].rssi = -79; ORD("6 36 100 ", "con el de 5 GHz lejos, el de 2,4");
     bss[1].rssi = -66; banda = BANDA_SENAL; ORD("6 36 100 ", "wifi banda senal: como antes"); banda = BANDA_2; ORD("6 36 100 ", "wifi banda 2");
     banda = BANDA_5; bss[1].rssi = -78; ORD("36 6 100 ", "wifi banda 5"); banda = BANDA_AUTO; bss[1].rssi = -66;
-    castiga(bss[1].bssid, g_ms); ORD("6 36 100 ", "uno que ha fallado va detras, pero sigue ahi"); castiga(bss[0].bssid, g_ms); ORD("36 6 100 ", "si han fallado los dos, otra vez el mejor");
+    castiga(bss[1].bssid, g_ms); ORD("6 100 36 ", "uno que ha fallado va detras, pero sigue ahi"); castiga(bss[0].bssid, g_ms); ORD("100 36 6 ", "si han fallado los dos, el tercero, y luego otra vez el mejor");
     g_ms += 600001; ORD("36 6 100 ", "a los diez minutos se olvida");
     for (int i = 0; i < 20; i++) { uint8_t b[6] = { 9, 9, 9, 9, 9, (uint8_t)i }; castiga(b, g_ms); } ORD("36 6 100 ", "muchos castigos no se salen de la lista");
     bss[3].sec = SEC_OPEN; ORD("36 6 ", "con clave guardada, nunca uno abierto"); punto(5, "casa", 11, -128, SEC_WPA2_PSK); nbss = 6; ORD("36 6 11 ", "sin medida de senal, detras");
@@ -144,6 +149,17 @@ static uint32_t baliza(uint8_t *f, uint8_t ult, const char *ssid)
     memset(f + n, 0, 8); n += 8; f[n++] = 100; f[n++] = 0; f[n++] = 0x01; f[n++] = 0x04;
     f[n++] = 0; f[n++] = l; memcpy(f + n, ssid, l); n += l; f[n++] = 1; f[n++] = 1; f[n++] = 0x82;
     return n;
+}
+/* SOMA_1135_RADAR: el router avisa de que se va a otro canal */
+static void t_salto(void)
+{
+    uint8_t f[300]; const uint32_t n = baliza(f, 1, "casa"); const uint8_t c0 = cn.chan; cn.chan = 116; cn.lost = 0;
+    entra(f, n, 3); CK(!cn.lost && cn.have_bcn, "una baliza corriente no corta nada");
+    memcpy(f + n, (uint8_t[]){ 37, 3, 1, 116, 5 }, 5); entra(f, n + 5, 3); CK(!cn.lost, "un aviso para el mismo canal, tampoco");
+    f[n + 3] = 36; f[n + 1] = 9; entra(f, n + 5, 3); CK(!cn.lost, "un aviso cortado no se lee"); f[n + 1] = 3;
+    uint8_t g[300]; memcpy(g, f, n + 5); g[15] = 9; entra(g, n + 5, 3); CK(!cn.lost, "ni el de otro router");
+    entra(f, n + 5, 3); CK(cn.lost && strstr(cn.why, "cambia de canal"), "el aviso del nuestro: se suelta y se busca"); cn.lost = 0;
+    memcpy(f + n, (uint8_t[]){ 60, 4, 1, 115, 36, 5 }, 6); entra(f, n + 6, 3); CK(cn.lost, "y con el aviso largo"); cn.lost = 0; cn.chan = c0; cn.why = "";
 }
 static void t_observatorio(void)
 {
@@ -347,7 +363,7 @@ int main(void)
 {
     memcpy(st.mac, ME, 6); memcpy(cn.bssid, AP, 6);
     cn.configured = 1; cn.state = W_UP; cn.keys = 1; cn.open = 0; cn.lk.ht = 1; cn.band5 = 1;
-    t_baliza(); t_banda(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad(); t_envio();
+    t_baliza(); t_banda(); t_salto(); t_observatorio(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad(); t_envio();
     printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO" : "OK", checks, fails);
     return fails != 0;
 }

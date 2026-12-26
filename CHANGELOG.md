@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1135_RADAR -->
+### La WiFi usa el 5 GHz aunque el router vaya por un canal con radar (1135)
+
+- La WiFi usa el 5 GHz del router aunque vaya por un canal con radar (52 a 144), si da más del doble que lo demás, y atiende al aviso de cambio de canal. Antes se quedaba en 2,4 GHz.
+
 <!-- SOMA_1134_DECIMALES -->
 ### Renglones partidos por el mismo sitio que en Chrome (1134)
 

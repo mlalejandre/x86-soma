@@ -996,6 +996,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: un cambio en la página repinta solo los cuadros que cambian, de 3 a 9 veces menos trabajo ([1132](docs/PARCHE_1132_FIRMA.md)). <!-- SOMA_1132_FIRMA -->
 - Navegador: escribe chino, japonés y coreano ([1133](docs/PARCHE_1133_CHINO.md)). <!-- SOMA_1133_CHINO -->
 - Navegador: los renglones se parten por donde los parte Chrome (anchos en 1/64 de punto) y el texto justificado cuenta todos sus blancos ([1134](docs/PARCHE_1134_DECIMALES.md)). <!-- SOMA_1134_DECIMALES -->
+- WiFi: usa el 5 GHz del router aunque vaya por un canal con radar, si da más del doble, y atiende al aviso de cambio de canal ([1135](docs/PARCHE_1135_RADAR.md)). <!-- SOMA_1135_RADAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

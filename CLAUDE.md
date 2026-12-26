@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **El navegador (lo que está en marcha; parche 1134, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
+- **El navegador (lo que está en marcha; parche 1135, 26-12).** El punto exacto, lo que falta por comprobar en el T480s y los pasos siguientes están en
   [`docs/NAVEGADOR_SIGUE.md`](docs/NAVEGADOR_SIGUE.md), apartado «En qué punto estamos». Empezar por ahí.  <!-- SOMA_1109_ESTADO -->
   Reglas nuevas: **1110** lo que se envía por la WiFi pasa por `wifi_cola` (`src/drivers/wifi_cola.c`), que puede juntar acuses de TCP y cambiar el orden entre lo urgente y ellos; un tipo de trama que
   no pueda adelantarse a otra va por `tx_data_x`. Tras tocar la cola o TCP, `tests/test_aire_1110.c`.  <!-- SOMA_1110_COLA_WIFI -->
@@ -1068,7 +1068,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1113** lo que cambia de aspecto sin tocar la página (`gen`) se apunta al pintar con `vivo_apunta` y se marca con `vivo_cambia` (`web_vivos.inc`); si no se sabe dónde cae, `anim_todo++` repinta la
   ventana. Quien pinte algo fuera de su caja con una imagen dentro tiene que dejar `s_viv.ok` a 0. Tras tocar el pintado, `BANCO_VENTANA=3`.  <!-- SOMA_1113_TROZOS -->
   **1114** `sombra` guarda esquinas: si cambia la cuenta de `reb_punto`, lo que dependa de algo nuevo tiene que entrar en la clave (`somg_de`).  <!-- SOMA_1114_SOMBRAS -->
-  **1115** el orden de los puntos de acceso lo decide solo `bss_vale` (`iwl.c`); los canales con radar, siempre los últimos mientras SOMA no atienda al aviso de cambio de canal.  <!-- SOMA_1115_BANDA -->
+  **1115** el orden de los puntos de acceso lo decide solo `bss_vale` (`iwl.c`). Los canales con radar: ver 1135.  <!-- SOMA_1115_BANDA -->
   **1116** en `tests/test_motor_web_959.py`, un bloque nuevo empieza por `if toca("NNNN"):`, no usa nada de otro bloque y no comparte archivos con nombre fijo: van a la vez.  <!-- SOMA_1116_ESPERAS -->
   **1117** lo que pida la página por la red lleva `rq.sigue = 1` (el plazo cuenta desde lo último recibido). Una respuesta con `rs.corte` está a medias: ni a la caché ni a decodificar sin intentar seguirla.  <!-- SOMA_1117_FOTOS -->
   **1118** cada salto de un vídeo de MediaSource es otro flujo con **el mismo** proceso vplay (`vps_flujo`, `VP_CMD_FLUJO`): todo bucle de espera del reproductor mira también `otro_flujo()`, y un flujo no empieza en cero (nada de "hasta el segundo 2"). Se prueba con `tests/prueba_saltos_1118.py` (QEMU).  <!-- SOMA_1118_SALTOS -->
@@ -1087,6 +1087,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1132** Repintar por cuadros (`wp_cambios`, `web_vivos.inc`): con `fb_firma` puesto, cada primitiva de `fb.c` se apunta en vez de pintar. **Lo nuevo que pinte en la página sin pasar por esas primitivas, o que lea lo ya pintado, tiene que llamar a `fb_firma_op`** con todo aquello de lo que dependa; si no, no se repintará al cambiar. Lo que se salga de su caja, contarlo en `mas` (`paint_box`). Tras tocar el pintado: `BANCO_VENTANA=3`, que tiene que dar «mal 0».  <!-- SOMA_1132_FIRMA -->
   **1133** Chino, japonés y coreano: tercera letra de respaldo (`web_letras(2)`, `wf_resp`), `src/fonts/respaldo/chino.woff2`; se rehace con `tools/letras_1133.py`. Las caras de respaldo ya son las 253 a 255 y el número de cara cabe en 8 bits: no cabe otra sin bajar `WF_MAXWEB`. El proceso del navegador tiene un tope de 12 MiB (`USER_CODE_AREA`), contando la memoria fija: los búferes grandes, con `kmalloc`. `tools/programas_mod.py` lo comprueba al compilar.  <!-- SOMA_1133_CHINO -->
   **1134** El ancho exacto de una caja es `w` (entero) mas `cq` (1/64, lo que se aparta su contenido): quien calcule un ancho con decimales lo pone con `cq_pon`, que ademas tira lo ya colocado dentro. En el renglon todo va en 1/64 (`lxq`, `pend_sp`, `il_cabe`); no sumar anchos redondeados.  <!-- SOMA_1134_DECIMALES -->
+  **1135** un canal con radar cuenta la mitad en `bss_vale`; el aviso de cambio de canal (elementos 37 y 60 de la baliza, en `conn_rx`) suelta la conexion y se busca de nuevo.  <!-- SOMA_1135_RADAR -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen
