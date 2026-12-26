@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1210_PC_COMPLETA -->
+### SOMA PC a pantalla completa (1210)
+
+- **SOMA PC** se puede ver a pantalla completa, con su botón o con Alt+Intro, que también sirve para salir. Esc sigue siendo de DOS.
+
 <!-- SOMA_1209_PC_386 -->
 ### SOMA PC: un 386 con 4 MB (1209)
 

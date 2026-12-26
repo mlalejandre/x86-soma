@@ -18,7 +18,7 @@ def ck(ok, d):
     print(('  bien  ' if ok else '  MAL   ') + d)
 
 
-def main():
+def main(completa=False):      # completa: SOMA_1210_PC_COMPLETA, lo mismo a pantalla completa (tests/prueba_somapc_completa_1210.py)
     dos = os.environ.get('PC_DOS')
     if not dos or not os.path.exists(ISO):
         print('prueba_somapc_vga_1206: hacen falta PC_DOS=disquete.img y build/x86_64/soma.iso'); return 2
@@ -30,7 +30,7 @@ def main():
         sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(di, 'rb').read())
     raw, mon = os.path.join(d, 's.txt'), os.path.join(d, 'm')
-    ordenes = ['@15000', 'abrir somapc', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea dibuja~', 'sleep 3000', 'echo RATON', 'sleep 40000', 'abrir somapc texto', 'uptime']
+    ordenes = ['@15000', 'abrir somapc', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea dibuja~', 'sleep 3000'] + (['abrir somapc completa', 'sleep 6000'] if completa else []) + ['echo RATON', 'sleep 40000', 'abrir somapc texto', 'uptime']
     q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img,
                           '-device', 'usb-storage,bus=x.0,drive=u', '-smbios', 'type=1,serial=soma-auto', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes), '-serial', 'file:' + raw, '-display', 'none',
                           '-monitor', 'unix:%s,server,nowait' % mon, '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -56,6 +56,9 @@ def main():
             os.makedirs(cap, exist_ok=True); im.save(os.path.join(cap, n + '.png'))
         return im
     a = foto('g1_dibuja')
+    if completa:
+        W, H = a.size; orilla = (W - H * 4 // 3) // 2 - 4
+        ck(max(max(a.getpixel((x, y))) for x in range(0, orilla, 7) for y in range(0, H, 7)) == 0, 'a pantalla completa, a los lados, negro: ni barra ni ventana')
     # la pantalla del PC: el rectangulo negro grande de la ventana (donde aun no hay nada pintado)
     W, H = a.size
     for _ in range(14):
@@ -73,10 +76,12 @@ def main():
         x0, y0, x1, y1 = min(p[0] for p in v), min(p[1] for p in v), max(p[0] for p in v), max(p[1] for p in v); print('  raya de %d,%d a %d,%d' % (x0, y0, x1, y1)); ck(80 < x1 - x0 < 400 and 50 < y1 - y0 < 300, 'va por donde ha ido el raton')
         # un solo puntero: cerca del final hay una flecha blanca y no dos
         bl = sum(1 for y in range(max(0, y1 - 40), min(H, y1 + 60)) for x in range(max(0, x1 - 40), min(W, x1 + 60)) if min(b.getpixel((x, y))) > 235); print('  blancos junto al final:', bl); ck(40 < bl < 900, 'el puntero')
+    if completa:
+        m('sendkey alt-ret 80', 3); c = foto('g3_ventana'); ck(max(max(c.getpixel((x, 10))) for x in range(0, W, 3)) > 60, 'Alt+Intro vuelve a la ventana')
     m('mouse_button 2', 0.3); m('mouse_button 0', 1.5); foto('g3_fuera')
     ck(espera('[CMD] uptime', 90), 'acaba'); time.sleep(2); s = leer(); q.terminate(); q.wait(10)
     ck('Hasta luego' in s.split('[CMD] abrir somapc texto')[-1], 'con el derecho se sale'); ck('PANIC' not in s, 'sin fallos del nucleo')
-    print('prueba_somapc_vga_1206:', 'OK' if not fallos else 'FALLOS')
+    print('prueba_somapc_completa_1210:' if completa else 'prueba_somapc_vga_1206:', 'OK' if not fallos else 'FALLOS')
     return 1 if fallos else 0
 
 

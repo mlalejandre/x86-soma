@@ -49,6 +49,7 @@ extern const uint8_t _binary_pcsvc_elf_start[], _binary_pcsvc_elf_end[];
 
 int  gui_pc_delante(void);                       /* gui.c: las teclas son para esta ventana */
 void gui_despierta(void);
+int  keyboard_last_mods(void);                    /* console.c: 1 Control, 2 Mayus, 4 tecla especial */
 static void cpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; for (; s && s[i] && i + 1 < cap; i++) d[i] = s[i]; d[i] = 0; }
 static void cat(char *d, const char *s, uint32_t cap) { uint32_t n = 0; while (n < cap && d[n]) n++; for (; *s && n + 1 < cap; s++) d[n++] = *s; if (n < cap) d[n] = 0; }
 static void num(char *d, uint32_t v, uint32_t cap) { char b[12]; int i = 11; b[i] = 0; do b[--i] = (char)('0' + v % 10); while (v /= 10); cat(d, b + i, cap); }
@@ -242,7 +243,35 @@ static void raton_mira(int32_t mx, int32_t my, int bot)
     if ((bot & 4) && en_pantalla(mx, my)) g_der = timer_get_uptime_ms() + 50;
     g_rb = (uint32_t)(g_agarra ? 1 : 0) | ((bot & 2) && en_pantalla(mx, my) ? 2u : 0u);
 }
+static volatile uint64_t g_completa_t;
+static void pide_completa(void) { uint64_t t = timer_get_uptime_ms(); g_completa_t = t ? t : 1; gui_despierta(); }
+int pc_app_completa_pedida(void) { uint64_t t = g_completa_t; g_completa_t = 0; return t && g_on && timer_get_uptime_ms() - t < 5000; }
 static uint32_t botones(void) { uint64_t t = timer_get_uptime_ms(); return g_rb | (t < g_izq ? 1u : 0u) | (t < g_der ? 2u : 0u); }
+/* SOMA_1210_PC_COMPLETA: los toques tan cortos que se aprietan y se sueltan entre dos miradas (con el equipo cargado, o en un emulador): la letra si
+ * llega a la ventana, y si a los 40 ms esa tecla no se ha visto apretada, se le da a DOS un toque. Solo las que estan en el mismo sitio en todos los teclados */
+static struct { uint8_t k; uint64_t t; } g_toque[16]; static volatile uint32_t g_toque_i, g_toque_n; static uint64_t g_vista_t[256]; static int g_toque_f;
+static void toque(char c, int mods)
+{
+    static const struct { char c; uint8_t k; } E[] = { { 16, 0xC8 }, { 14, 0xD0 }, { 2, 0xCB }, { 6, 0xCD }, { 1, 0xC7 }, { 5, 0xCF }, { 28, 0xC9 }, { 29, 0xD1 }, { 4, 0xD3 } };
+    int may, k = 0;
+    if (mods & 4) { for (uint32_t i = 0; i < sizeof E / sizeof E[0]; i++) if (E[i].c == c) k = E[i].k; }
+    else if (c == 13 || c == 27 || c == 9 || c == 8 || c == ' ' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) k = cod_de(c, &may);
+    if (!k || g_toque_n - g_toque_i >= 16) return;
+    g_toque[g_toque_n & 15].k = (uint8_t)k; g_toque[g_toque_n & 15].t = timer_get_uptime_ms(); BAR(); g_toque_n++;
+}
+static void toques(uint8_t *k)                   /* tras leer el estado */
+{
+    uint64_t t = timer_get_uptime_ms();
+    for (int c = 1; c < 256; c++) if (k[c >> 3] >> (c & 7) & 1) g_vista_t[c] = t;
+    while (g_toque_i != g_toque_n) {
+        uint32_t i = g_toque_i & 15; int c = g_toque[i].k;
+        if (!g_toque_f && t < g_toque[i].t + 40) return;
+        if (!g_toque_f && g_vista_t[c] + 250 > g_toque[i].t) { g_toque_i++; continue; }        /* ya la vio */
+        if (g_toque_f < 3) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+        if (++g_toque_f >= 4) { g_toque_f = 0; g_toque_i++; }
+        return;
+    }
+}
 static void teclas(uint8_t *k)
 {
     for (int i = 0; i < 32; i++) k[i] = 0;
@@ -254,6 +283,9 @@ static void teclas(uint8_t *k)
     }
     if (!gui_pc_delante() || selector_activo(&g_sel) || g_dlg) return;
     for (int c = 1; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+    /* SOMA_1210_PC_COMPLETA: Alt+Intro es de SOMA; ese Intro no llega a DOS */
+    { static int ant; int in = k[0x1C >> 3] >> (0x1C & 7) & 1, alt = k[0x38 >> 3] & 1; if (in && alt && !ant) { ant = 1; pide_completa(); } if (!in) ant = 0; if (ant) { k[0x1C >> 3] &= (uint8_t)~(1 << (0x1C & 7)); g_vista_t[0x1C] = timer_get_uptime_ms(); } }
+    toques(k);
 }
 
 /* ---------------------------------------------------------------- un paso de la maquina: us microsegundos. 0; -1 se ha caido */
@@ -530,7 +562,7 @@ int  pc_app_encendida(void) { return g_on; }
 uint32_t pc_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_DISCO = 10, Z_SACA = 20 };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO = 10, Z_SACA = 20 };
 static struct { int x, y, w, h, a, id; } g_z[24]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 24) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -555,6 +587,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
     int bx = x + 12, by = y + 10;
     bx += boton(bx, by, g_on ? "Apagar" : "Encender", !g_on, Z_ON, 0) + 8;
     if (g_on) bx += boton(bx, by, "Reiniciar", 0, Z_RESET, 0) + 8;
+    if (g_on) bx += boton(bx, by, "Pantalla completa", 0, Z_COMPLETA, 0) + 8;
     {   /* SOMA_1209_PC_386: a la derecha, la velocidad, con - y +; a su izquierda, la maquina (se elige apagada) */
         int bw = tw("+", 12, 1) + 26, lw = 0; for (int i = 0; i < N_VEL; i++) if (tw(VEL_T[i], 12, 1) > lw) lw = tw(VEL_T[i], 12, 1);
         int vx = x + w - 12 - 2 * bw - lw - 16, mx = vx - 14;
@@ -603,6 +636,12 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
     }
     if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_mx, g_my);
 }
+void pc_app_pinta_completa(uint32_t W, uint32_t H)
+{
+    int w = (int)W, h = (int)H, dw = w, dh = dw * 3 / 4; if (dh > h) { dh = h; dw = dh * 4 / 3; }
+    g_nz = 0; g_visto = pc_app_version(); g_dx = (w - dw) / 2; g_dy = (h - dh) / 2; g_dw = dw; g_dh = dh;
+    if (g_on && g_iw) fb_blit_scale_suave(g_dx, g_dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+}
 static void sel_listo(void) { elige(g_sel_u, selector_ruta(&g_sel)); }
 int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
@@ -614,6 +653,7 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         switch (g_z[i].a) {
         case Z_ON: if (g_on) apaga(); else (void)enciende(); break;
         case Z_RESET: quiere(Q_REINICIA); break;
+        case Z_COMPLETA: pide_completa(); break;
         case Z_VEL: pon_vel(g_vel + id); break;
         case Z_PER: if (!g_on) { g_per = id; conf_guarda(); } break;
         case Z_SACA: elige(id, ""); break;
@@ -646,7 +686,10 @@ int pc_app_key(char c)
 {
     if (selector_activo(&g_sel)) { if (selector_tecla(&g_sel, c) == SEL_LISTO) sel_listo(); g_ver++; return 1; }
     if (g_dlg) { if (c == 27) { g_dlg = 0; g_ver++; } return 1; }
-    if (g_on) return 1;                          /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
+    if (g_on) {
+        if (c == 13 && teclado_pulsada(0x38) && !teclado_pulsada(0x1C)) pide_completa(); else toque(c, keyboard_last_mods());
+        return 1;                                /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
+    }
     if (c == '\n' || c == '\r') { (void)enciende(); return 1; }
     return 0;
 }
@@ -672,6 +715,7 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA PC: apagado", ""); return 1; }
     if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA PC: reiniciado" : "SOMA PC: est\303\241 apagado", ""); return 1; }
     if (empieza(a, "velocidad ") && a[10] >= '1' && a[10] <= '0' + N_VEL) { pon_vel(a[10] - '1'); linea(o, max, "Velocidad: ", VEL_T[g_vel]); return 1; }
+    if (empieza(a, "completa")) { if (g_on) pide_completa(); linea(o, max, g_on ? "SOMA PC: pantalla completa (Alt+Intro para salir)" : "SOMA PC: est\303\241 apagado", ""); return 1; }
     if (empieza(a, "modelo ")) {                 /* SOMA_1209_PC_386 */
         if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         if (empieza(a + 7, "classic")) g_per = 0; else if (empieza(a + 7, "386")) g_per = 1; else { linea(o, max, "Modelos: classic (8086, 640 KB) y 386 (4 MB)", ""); return 1; }
@@ -699,6 +743,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386 | velocidad 1-8 | teclea TEXTO (~ es Intro) | texto | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386 | velocidad 1-8 | completa | teclea TEXTO (~ es Intro) | texto | estado]", "");
     return 1;
 }

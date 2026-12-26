@@ -599,6 +599,7 @@ int gui_pc_delante(void) { return current_app == APP_SOMAPC && her_num_windows >
 #include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
 #include "gui_web_completa.c"    /* SOMA_1037_COMPLETA: el navegador a pantalla completa */
 #include "gui_md_completa.c"     /* SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa */
+#include "gui_pc_completa.c"     /* SOMA_1210_PC_COMPLETA: y SOMA PC */
 #include "gui_reposo.c"          /* SOMA_584_REPOSO: reposo con la pantalla apagada */
 #include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
 #include "gui_horizonte.c"       /* SOMA_470_HZ_IDENT: SOMA Horizonte (wid de las ventanas, uso reciente, diagnostico) */
@@ -1487,6 +1488,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         } }
         if (!gui_bloqueo_activo && md_app_completa_pedida()) {   /* SOMA_931_CONSOLAS_COMPLETA */
             her_md_completa(cur_w, cur_h);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
+        if (!gui_bloqueo_activo && current_app == APP_SOMAPC && pc_app_encendida() && pc_app_completa_pedida()) {   /* SOMA_1210_PC_COMPLETA */
+            her_pc_completa(cur_w, cur_h);
             HER_SYNC_WIN(); her_refresh_all();
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();

@@ -55,6 +55,7 @@ AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en
 
 - [x] 1206 CGA, EGA, VGA y Mode X, comparados con la VGA de QEMU, y el ratón (INT 33h) sin capturarlo.
 - [x] 1207 altavoz, AdLib, DMA y Sound Blaster 2.0 (`A220 I5 D1 T3`).
+- [x] 1210 pantalla completa.
 - [ ] juegos de DOS en la Juegoteca (la velocidad regulable, en el 1209).
 - [ ] Monkey Island, jugado por el autor.
 

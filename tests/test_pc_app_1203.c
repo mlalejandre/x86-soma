@@ -66,7 +66,6 @@ int main(int argc, char **av)
     OK(strstr(orden("disco a /usuario/DOS/prueba.img"), "Disco puesto")); OK(strstr(g_conf, "A /usuario/DOS/prueba.img"));
     foto(dir, "2_con_disquete");
     pc_app_click(40, 25, 0, 0, W, H); OK(pc_app_encendida());               /* el boton Encender */
-    OK(pc_app_key(27));                              /* encendida, Esc es de DOS */
     corre(2000); OK(pc_app_tick());
     OK(strstr(orden("texto"), "HOLA 0280 0061 4F12 0102 0001"));
     g_tecla[0x1E] = 1; corre(64); g_tecla[0x1E] = 0; corre(64);
@@ -74,6 +73,7 @@ int main(int argc, char **av)
     g_delante = 0; g_tecla[0x30] = 1; corre(64); g_tecla[0x30] = 0; g_delante = 1; corre(64);   /* otra ventana delante: no llega */
     OK(strstr(orden("teclea C"), "Tecleado")); corre(300);
     OK(strstr(orden("texto"), "TECLAS 1E61 4800 2E43"));
+    (void)pc_app_key('z'); corre(200); OK(strstr(orden("texto"), "2E43 2C7A")); g_tecla[0x2D] = 1; (void)pc_app_key('x'); corre(64); g_tecla[0x2D] = 0; corre(200); { const char *p = strstr(orden("texto"), "2C7A 2D78"); OK(p && !strstr(p + 9, "2D78")); }   /* un toque que no se vio, y otro que si (una sola vez) */
     g_tecla[0x31] = 1; corre(1100); g_tecla[0x31] = 0; corre(64); orden("texto");      /* mantenida, se repite */
     { int n = 0; for (const char *p = T; (p = strstr(p, "316E")); p += 4) n++; OK(n >= 6 && n <= 12); }
     foto(dir, "3_encendida");
@@ -83,6 +83,7 @@ int main(int argc, char **av)
     orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
     { int alto = 0, hay = 0; orden("reinicia"); for (int i = 0; i < 90; i++) { corre(16); uint32_t n; const int16_t *s = pc_app_son(&n); hay += n > 700 && n < 900; for (uint32_t k = 0; k < n; k++) if (s[k * 2] > alto) alto = s[k * 2]; } OK(hay > 80); OK(alto > 2000); }   /* SOMA_1207_PC_SONIDO: el pitido de encender llega a la ventana */
     orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
+    OK(pc_app_key(27)); corre(200);                  /* encendida, Esc es de DOS */
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
     pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
@@ -93,6 +94,10 @@ int main(int argc, char **av)
     orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); OK(strstr(orden("modelo 386"), "4 MB")); foto(dir, "8_modelo"); orden("enciende"); OK(strstr(orden("modelo classic"), "antes")); corre(1500); foto(0, "");
     { int cx = W / 2, cy = 380, n = 0; (void)pc_app_mouse(cx, cy, 0, 0, W, H, 0, 0); corre(100); OK(pc_app_tapa(cx, cy)); OK(!pc_app_tapa(5, 5)); foto(dir, "7_raton");
       for (int y = cy - 2; y < cy + 40; y++) for (int x = cx - 2; x < cx + 40; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
+    /* SOMA_1210_PC_COMPLETA: Alt+Intro la pide una vez; en ella, el raton sigue yendo a su sitio */
+    OK(!pc_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 1; corre(200); OK(pc_app_completa_pedida()); OK(!pc_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 0; corre(64); OK(!pc_app_completa_pedida());
+    memset(g_fb, 0, (size_t)W * H * 4); pc_app_pinta_completa(W, H); (void)pc_app_mouse(W / 2, H / 2, 0, 0, W, H, 0, 0); corre(100); pc_app_pinta_completa(W, H);
+    { int n = 0; for (int y = H / 2 - 2; y < H / 2 + 50; y++) for (int x = W / 2 - 2; x < W / 2 + 50; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
     orden("apaga"); OK(!pc_app_tapa(W / 2, 380));
     if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
