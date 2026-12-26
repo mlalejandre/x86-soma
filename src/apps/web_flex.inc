@@ -292,7 +292,7 @@ static void pistas(struct wpis *t, int nt, struct writ *it, int n, int eje, int 
             if (nx && !nfr) {                                                  /* topes. SOMA_1009: si cruza una fr, lo que falte es cosa de la fr */
                 sl = 0; for (int i = c0; i < c0 + cs; i++) sl += t[i].lim;
                 int todo_min = 1; for (int i = c0; i < c0 + cs; i++) if (t[i].inf && t[i].mx.kind != LK_MINC) todo_min = 0;
-                int64_t f = (todo_min ? it[q].a[1] : it[q].z[0]) - sl - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (!pis_fijo(&t[i].mx, cabe) && t[i].mx.kind != LK_FR && (todo_min || t[i].mx.kind != LK_MINC)) { int nn = 0; for (int j = c0; j < c0 + cs; j++) nn += !pis_fijo(&t[j].mx, cabe) && t[j].mx.kind != LK_FR && (todo_min || t[j].mx.kind != LK_MINC); int v = t[i].lim + (int)(f / nn); if (t[i].mx.kind == LK_FITC) { int m = Q6(lenv(&(struct wlen){ .px = t[i].mx.px, .pct = t[i].mx.pct, .pf = t[i].mx.pf, .kind = LK_VAL }, wmax(cabe, 0), 0)); if (v > m) v = wmax(t[i].base, m); } t[i].lim = v; }
+                int64_t f = (todo_min ? it[q].a[1] : it[q].z[0]) - sl - hs; if (f > 0) for (int i = c0; i < c0 + cs; i++) if (!pis_fijo(&t[i].mx, cabe) && t[i].mx.kind != LK_FR && (todo_min || t[i].mx.kind != LK_MINC)) { int nn = 0; for (int j = c0; j < c0 + cs; j++) nn += !pis_fijo(&t[j].mx, cabe) && t[j].mx.kind != LK_FR && (todo_min || t[j].mx.kind != LK_MINC); int v = t[i].lim + (int)(f / nn); if (t[i].mx.kind == LK_FITC && !(t[i].mx.pct && cabe < 0)) { int m = Q6(lenv(&(struct wlen){ .px = t[i].mx.px, .pct = t[i].mx.pct, .pf = t[i].mx.pf, .kind = LK_VAL }, wmax(cabe, 0), 0)); if (v > m) v = wmax(t[i].base, m); } t[i].lim = v; }
             }
         }
         if (!hay) break;

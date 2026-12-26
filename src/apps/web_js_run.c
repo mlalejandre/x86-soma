@@ -29,7 +29,10 @@ static void *alloc2(struct jrt *rt, uint32_t n, int atomic)
         rt->halted = 1; wu_copy(rt->errbuf, "memoria agotada", sizeof rt->errbuf);
         js_throw(rt, jundef());
     }
-    uint32_t tot = js_heap_total(rt);
+    uint32_t tot = js_heap_uso(rt);
+    /* SOMA_1123: antes de decir que no hay memoria se recoge, y cuenta lo que esta en uso, no los trozos con huecos. Un buscador de hoteles (React) tiene un rato la pagina
+     * vieja y la nueva a la vez: se paraba con la mitad de lo contado ya sin dueno, y la pagina no volvia a contestar a un clic */
+    if (tot > rt->heap_cap && !rt->halted) { js_gc_collect(rt); tot = js_heap_uso(rt); if (tot < rt->heap_cap - rt->heap_cap / 16) return p; tot = tot > rt->heap_cap ? tot : rt->heap_cap + 1; }
     if (tot > rt->heap_cap) {
         /* SOMA 188B: la primera vez solo falla el script en curso (RangeError) y queda una reserva de 1/4 del tope para lo que ya
          * estaba en marcha. Agotada tambien la reserva, el interprete se detiene. (El recolector ya ha corrido antes de llegar aqui.) */
@@ -1809,6 +1812,8 @@ static int es_facil(const struct jn *fn, const struct jfi *fi)
 static __attribute__((noinline)) jv call_facil(struct jrt *rt, jobj *fo, struct jn *fn, struct jfi *fi, jv thisv, jv *args, int argc)
 {
     if ((char *)__builtin_frame_address(0) < rt->stack_lo || rt->depth > (web_big_mem() ? 10000 : 400)) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded");
+    if (fi->pz) js_analiza(rt, fn);
+    fi->uso = rt->epoca; const struct jlx *lx = fi->lx; struct jn *cuerpo = fn->b; const int nv = fi->nvn;      /* SOMA_1123: si una recogida suelta el analisis de una funcion a medio llamar, la llamada sigue con el suyo */
     char *tope = rt->stop; struct scope *sc = new_scope(rt, fo->u.fn.env, fi->ncap + fi->nparams + 3, !fi->has_closure);
     if (fn->fl & NF_ARROW) sc->arrow = 1;
     else {
@@ -1816,14 +1821,15 @@ static __attribute__((noinline)) jv call_facil(struct jrt *rt, jobj *fo, struct 
         sc->is_fn = 1; sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->home = fo->u.fn.home;
     }
     int d = rt->depth++; if (d >= 0 && d < JS_TRAZA) { rt->fstk[d] = fi->name; rt->fline[d] = rt->cur_line; rt->fsrc[d] = fi->casa ? 0 : fi->src; }
-    struct jvar *q = sc->vars; jstr *const *vn = fi->vn; int nv = fi->nvn, i = 0; jv r = jundef();
+    struct jvar *q = sc->vars; jstr *const *vn = fi->vn; int i = 0; jv r = jundef();
     for (struct jn *p = fn->a; p; p = p->next, i++) { q[i].name = vn[i]; q[i].v = i < argc ? args[i] : jundef(); q[i].kind = q[i].solo = 0; }
     for (; i < nv; i++) { q[i].name = vn[i]; q[i].v = jundef(); q[i].kind = q[i].solo = 0; }
     sc->n = (uint32_t)nv; if (nv > 24) scope_index(rt, sc);
-    if (fn->fl & NF_EXPRBODY) r = eval(rt, fn->b, sc);
+    if (fn->fl & NF_EXPRBODY) r = eval(rt, cuerpo, sc);
     else {
-        const struct jlx *lx = fi->lx; if (lx && lx->nv) lx_mete(rt, sc, lx); if (!lx || lx->fn) hoist_funcs(rt, fn->b, sc);
-        for (struct jn *s = fn->b; s; s = s->next) { int c = exec(rt, s, sc); if (c == C_RETURN) { r = rt->retval; rt->retval = jundef(); } if (c != C_NORMAL) break; }
+        if (lx && lx->nv) lx_mete(rt, sc, lx);
+        if (!lx || lx->fn) hoist_funcs(rt, cuerpo, sc);
+        for (struct jn *s = cuerpo; s; s = s->next) { int c = exec(rt, s, sc); if (c == C_RETURN) { r = rt->retval; rt->retval = jundef(); } if (c != C_NORMAL) break; }
     }
     rt->depth = d; rt->stop = tope; scope_suelta(rt, sc); return r;
 }
@@ -1832,6 +1838,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
     struct jn *fn = fo->u.fn.node;
     if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase no puede llamarse sin 'new'"); }
     struct jfi *fi = (struct jfi *)fn->p; if (fi->pz) js_analiza(rt, fn);   /* SOMA_973 */
+    fi->uso = rt->epoca; const struct jlx *lx = fi->lx; struct jn *cuerpo = fn->b; const int nvn = fi->nvn;      /* SOMA_1123 */
     if (!fi->facil) fi->facil = es_facil(fn, fi) ? 1 : 2;
     if (fi->facil == 1 && !newtarget && !rt->co_body) return call_facil(rt, fo, fn, fi, thisv, args, argc);
     int sync_async = 0; int in_body = rt->co_body; rt->co_body = 0;   /* SOMA_183: cuerpo de una corrutina: se ejecuta como funcion normal */
@@ -1862,13 +1869,13 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
         if (!arrow && fn->t == N_FUNC && fn->str && !(fn->fl & (NF_METHOD | NF_GETTER | NF_SETTER))) scope_add(rt, sc, fn->str, jobjv(fo), 0);
         /* variables hoisted (vn) incluyen los parametros */
         int i = 0; struct jn *pr = fn->a;
-        if (sc->n == 0 && !sc->hidx && (uint32_t)fi->nvn <= sc->cap) {      /* SOMA_533_JS: ambito nuevo y vn sin repetidos (add_var): de una vez */
-            struct jvar *q = sc->vars; jstr *const *vn = fi->vn; int nv = fi->nvn;
+        if (sc->n == 0 && !sc->hidx && (uint32_t)nvn <= sc->cap) {      /* SOMA_533_JS: ambito nuevo y vn sin repetidos (add_var): de una vez */
+            struct jvar *q = sc->vars; jstr *const *vn = fi->vn; const int nv = nvn;
             for (; pr && pr->t == N_IDENT && i < nv && vn[i] == pr->str; pr = pr->next, i++) { q[i].name = vn[i]; q[i].v = i < argc ? args[i] : jundef(); q[i].kind = q[i].solo = 0; }   /* SOMA_1038: los parametros, ya con su valor */
             for (int k = i; k < nv; k++) { q[k].name = vn[k]; q[k].v = jundef(); q[k].kind = q[k].solo = 0; }
             sc->n = (uint32_t)nv;
             if (sc->n > 24) scope_index(rt, sc);
-        } else for (int i = 0; i < fi->nvn; i++) scope_add(rt, sc, fi->vn[i], jundef(), 0);
+        } else for (int i = 0; i < nvn; i++) scope_add(rt, sc, fi->vn[i], jundef(), 0);
         if (fi->uses_args && !arrow) {
             jobj *a = js_array_from(rt, args, (uint32_t)argc); a->cls = JC_ARGS;
             /* SOMA_856_YOUTUBE_ARRANCA: arguments no es un Array: hereda de Object y tiene su propio Symbol.iterator (antes heredaba de
@@ -1884,10 +1891,10 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
             else if (p->t == N_SPREAD) { jobj *rest = js_arr_new(rt, 4); for (int k = i; k < argc; k++) js_arr_push(rt, rest, args[k]); bind_pattern(rt, p->a, jobjv(rest), sc, 0); }
             else bind_pattern(rt, p, i < argc ? args[i] : jundef(), sc, 0);
         }
-        if (fn->fl & NF_EXPRBODY) result = eval(rt, fn->b, sc);
+        if (fn->fl & NF_EXPRBODY) result = eval(rt, cuerpo, sc);
         else {
-            lx_mete(rt, sc, fi->lx); if (!fi->lx || fi->lx->fn) hoist_funcs(rt, fn->b, sc);
-            int c = stmts_exec(rt, fn->b, sc);
+            lx_mete(rt, sc, lx); if (!lx || lx->fn) hoist_funcs(rt, cuerpo, sc);
+            int c = stmts_exec(rt, cuerpo, sc);
             if (c == C_RETURN) { result = rt->retval; rt->retval = jundef(); }
         }
     }

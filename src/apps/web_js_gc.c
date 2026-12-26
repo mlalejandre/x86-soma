@@ -105,6 +105,13 @@ uint32_t js_heap_total(struct jrt *rt)
     return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t;
 }
 
+/* SOMA_1123: lo que esta en uso ahora mismo, sin contar los huecos que ha dejado la ultima recogida dentro de sus trozos */
+uint32_t js_heap_uso(struct jrt *rt)
+{
+    struct jgc *g = (struct jgc *)rt->gc; uint64_t t = rt->ar.total; if (g) t += g->committed - g->free_bytes + g->large_bytes;
+    return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t;
+}
+
 /* ------------------------------ busqueda de bloque ------------------------------ */
 static struct gchunk *find_chunk(struct jgc *g, uintptr_t w)
 {
@@ -451,7 +458,7 @@ void js_gc_collect(struct jrt *rt)
 #if defined(WEB_HOST_TEST) && defined(SOMA_HILOS)
     uint64_t t0 = web_now_ms();
 #endif
-    sort_large(g); mapa_haz(g);
+    js_codigo_suelta(rt); sort_large(g); mapa_haz(g);
     gc_mark_roots(rt, g);
     if (g->overflow == 2) {                                    /* raices incompletas: se deshace el marcado y no se libera nada */
         for (uint32_t i = 0; i < g->nchunks; i++) { memset(g->chunks[i]->mark, 0, sizeof g->chunks[i]->mark); g->chunks[i]->nmarked = 0; }
@@ -465,6 +472,7 @@ void js_gc_collect(struct jrt *rt)
     }
     (void)js_co_gc_vivas(rt, 1);
     if (rt->al_podar) rt->al_podar(rt);
+    js_codigo_poda(rt);
     mapa_quita(g); sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;
@@ -571,6 +579,8 @@ void js_gc_free(struct jrt *rt, void *p, uint32_t n)
 }
 void js_gc_free_all(struct jrt *rt)
 {
+    if (rt->desp) kfree(rt->desp);
+    rt->desp = 0; rt->ndesp = rt->cdesp = 0;
     struct jgc *g = (struct jgc *)rt->gc; if (!g) return;
     sort_large(g); if (rt->al_podar) rt->al_podar(rt);           /* nadie marcado: fuera todos los de este monton */
     for (uint32_t i = 0; i < g->nchunks; i++) { GC_UNPOISON(g->chunks[i], GC_CHUNK); kfree(g->chunks[i]); }

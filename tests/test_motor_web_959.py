@@ -336,10 +336,16 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
-if toca("1122"):                                                        # SOMA_1122_MASWEBS: cada pagina de tests/web/1122 deja sus lineas en `o`, y su .txt son las que da Chrome (menos las que SOMA aun no iguala)
-    for f in sorted((R / "tests/web/1122").glob("*.html")):
-        r = motor("1122/" + f.name, "-t", "900", "-q", *[x for i in range(0, 112, 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
+def como_chrome(n):                                                      # cada pagina de tests/web/<n> deja sus lineas en `o`, y su .txt son las que da Chrome (menos las que SOMA aun no iguala)
+    for f in sorted((R / "tests/web" / n).glob("*.html")):
+        r = motor(n + "/" + f.name, "-t", "900", "-q", *[x for i in range(0, 112, 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
         falta = [l for l in f.with_suffix(".txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "lo mismo que Chrome: " + f.stem, str(falta[:4])[:700])
+if toca("1123"):                                                        # SOMA_1123_MEMORIA: lo analizado de las funciones que no se usan se suelta; stretch y fit-content(100%)
+    como_chrome("1123")
+    for n in ("400", "3000"):                                           # soltandolo todo en cada recogida, tambien lo que esta a medias
+        os.environ.update(HL_SUELTA="1", HL_GC_STRESS=n); r = motor("1123/suelta.html", "-t", "1500", "-q", "-e", "o.join(String.fromCharCode(10))").split("\n"); os.environ.pop("HL_SUELTA"); os.environ.pop("HL_GC_STRESS")
+        falta = [l for l in (R / "tests/web/1123/suelta.txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "soltando el analisis cada " + n, str(falta[:4])[:700])
+if toca("1122"): como_chrome("1122")                                    # SOMA_1122_MASWEBS
 if toca("1121"):                                                        # SOMA_1121_GUARDA: el navegador autonomo guarda fotos, documentos y sonidos
     d = tempfile.mkdtemp()
     def baja(encargo, *resp): return subprocess.run([str(MOTOR), B + "guarda_1121.html", "-q", "-t", "300", "-G", encargo], input="".join("ACCION: " + x + "\n.\n" for x in resp), capture_output=True, text=True, errors="replace", timeout=120, env=dict(os.environ, BANCO_AGENTE_ES="", BANCO_BAJA=d, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout

@@ -1,0 +1,57 @@
+i fit-content(100%) auto truetrue
+f fit-content(100%) auto truetrue
+n fit-content(100%) auto truetrue
+i fit-content(300px) auto truefalse
+f fit-content(300px) auto truefalse
+n fit-content(300px) auto truefalse
+i minmax(0,max-content) auto truetrue
+f minmax(0,max-content) auto truetrue
+n minmax(0,max-content) auto truetrue
+i minmax(0,auto) auto truetrue
+f minmax(0,auto) auto truetrue
+n minmax(0,auto) auto truetrue
+i minmax(0,1fr) auto truetrue
+f minmax(0,1fr) auto truetrue
+n minmax(0,1fr) auto truetrue
+i 1fr auto truetrue
+f 1fr auto truetrue
+n 1fr auto truetrue
+i auto 1fr truetrue
+f auto 1fr truetrue
+n auto 1fr truetrue
+i max-content auto truetrue
+f max-content auto truetrue
+n max-content auto truetrue
+i min-content auto falsefalse
+f min-content auto falsefalse
+n min-content auto truefalse
+i minmax(auto,max-content) 28px truetrue
+f minmax(auto,max-content) 28px truetrue
+n minmax(auto,max-content) 28px truetrue
+i fit-content(100%) 1fr truetrue
+f fit-content(100%) 1fr truetrue
+n fit-content(100%) 1fr truetrue
+i minmax(0,fit-content) auto truetrue
+f minmax(0,fit-content) auto truetrue
+n minmax(0,fit-content) auto truetrue
+i minmax(min-content,max-content) auto truetrue
+f minmax(min-content,max-content) auto truetrue
+n minmax(min-content,max-content) auto truetrue
+i auto truetrue
+f auto truetrue
+n auto truetrue
+i minmax(10px,50%) auto truefalse
+f minmax(10px,50%) auto truefalse
+n minmax(10px,50%) auto truetrue
+i 50% auto truefalse
+f 50% auto truefalse
+n 50% auto truetrue
+i repeat(2,auto) truetrue
+f repeat(2,auto) truetrue
+n repeat(2,auto) truetrue
+i minmax(0,100%) 28px truetrue
+f minmax(0,100%) 28px truetrue
+n minmax(0,100%) 28px truetrue
+i calc(100% - 36px) 28px truetrue
+f calc(100% - 36px) 28px truetrue
+n calc(100% - 36px) 28px truetrue

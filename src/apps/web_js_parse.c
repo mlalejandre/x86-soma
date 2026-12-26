@@ -721,7 +721,8 @@ static struct jn *parse_postfix_chain(struct ps *p)
         else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e;
             if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) { p->nfunc++; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args = 1; f->fi->dinamico = 1; } }   /* SOMA_188: eval directo: ambitos en el monton */
             c->b = parse_args(p); e = c; }
-        else if (p->tok.type == TK_TPL) { struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str, 1); next(p); e = c; }
+        else if (p->tok.type == TK_TPL) { for (struct jfc *f = p->fc; f; f = f->up) f->fi->fijo = 1;      /* SOMA_1123: la lista de textos de una plantilla es siempre la misma (lit la usa de clave): su analisis se queda */
+            struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str, 1); next(p); e = c; }
         else break;
         if (e->t != N_TAGGED && ES_CADENA(e->a)) e->fl |= NF_CADENA;     /* SOMA_1038 */
     }

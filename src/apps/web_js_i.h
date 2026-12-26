@@ -83,6 +83,7 @@ struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
 struct jprv { struct jprv *up; int n, tope; jstr **nom, **real; };   /* SOMA_1010: los de una clase: como se escriben y como se guardan (#x de dos clases son dos cosas distintas) */
 struct jfi { struct jlx *lx; uint8_t dinamico, casa, facil;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
+    uint8_t uso, fijo; int nvn0, ncap0; const char *pz0;    /* SOMA_1123: cuando se llamo por ultima vez (rt->epoca); 1 = su analisis no se puede soltar; como estaba antes de analizarla (web_js_perezoso.inc) */
     struct jprv *prv;                                      /* SOMA_1010: los nombres #privados que valen en su cuerpo, si aun no se ha analizado */
     const char *pz, *pz_fin; int pz_lin; uint16_t pz_fl; uint8_t pz_strict;   /* SOMA_973_PEREZOSO: el cuerpo, si aun no se ha analizado (web_js_perezoso.inc) */
     int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int nvp, prm_set;   /* SOMA_971: parametros en vn; alguno se cambia dentro (arguments los sigue) */ int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
@@ -156,6 +157,7 @@ struct jrt {
     struct jmicro *mhead, *mtail;
     const struct wjs_host *host; struct wdoc *doc;
     uint32_t rng[4];
+    uint8_t epoca; uint64_t epoca_t; struct jn **desp; uint32_t ndesp, cdesp;      /* SOMA_1123: las funciones ya analizadas, por si se dejan de usar (fuera del monton: no las sujeta) */
     int in_event; jobj *cur_event; int async_depth;
     jv last_exc; int exc_pending;
     const char *guion; int guion_prof;           /* SOMA_1109: el texto del <script> que se esta ejecutando y cuantas funciones habia debajo al empezar */
@@ -252,6 +254,8 @@ void     js_gc_collect(struct jrt *rt);
 void     js_gc_free_all(struct jrt *rt);
 void     js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi);
 uint32_t js_heap_total(struct jrt *rt);
+uint32_t js_heap_uso(struct jrt *rt);
+void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
 uint32_t js_gc_live(struct jrt *rt);
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);

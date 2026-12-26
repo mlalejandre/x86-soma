@@ -85,6 +85,7 @@ struct wstyle {
     uint8_t dec_st, dec_hay, caret_hay; int16_t dec_g, dec_off; uint32_t dec_c, caret_c;   /* SOMA_1112_SUBRAYADO: como es la raya: 0 solid, 1 double, 2 dotted, 3 dashed, 4 wavy; dec_hay: 1 color propio, 2 grosor, 4 separacion (text-underline-offset); caret-color. Van con text_decor a los hijos */
     uint8_t text_transform;       /* 0 none, 1 upper, 2 lower, 3 capitalize */
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;
+    uint8_t estira;               /* SOMA_1123: width, height, min y max (bits 0 a 5) con stretch o -webkit-fill-available: todo el sitio, contando margenes, borde y relleno */
     uint8_t flex_dir;             /* 0 row, 1 row-rev, 2 col, 3 col-rev */
     uint8_t flex_wrap, justify, align_items, align_self, align_content;
     int16_t va_px;                /* SOMA_990: vertical-align en px (VA_LARGO): lo que sube */

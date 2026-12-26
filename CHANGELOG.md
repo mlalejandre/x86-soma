@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1123_MEMORIA -->
+### Una web grande ya no deja de contestar por quedarse sin memoria (1123)
+
+Una web grande ya no deja de contestar a los clics por quedarse sin memoria: antes de parar un guion se recoge lo que no es de nadie, y lo analizado de las funciones que no se usan se suelta (twitch.tv, 60 MB menos). El encargo «busca el hotel mas barato en Sevilla» llega hasta el final en trivago.es. Y las cabeceras y columnas con `stretch` y `fit-content(100%)` (rumbo.es, airbnb.es).
+
 <!-- SOMA_1122_MASWEBS -->
 ### Segunda tanda de webs: CNN, The Guardian, IKEA, Mercadona, Correos, Metro de Madrid, weather.com (1122)
 

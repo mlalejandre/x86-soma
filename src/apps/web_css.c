@@ -1013,6 +1013,15 @@ static uint32_t calc_numeros(struct actx *a, int prop, const char *v, uint32_t v
     o[k] = 0; return hecho ? k : 0;
 }
 static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl);
+static void es_fija(struct wstyle *st)      /* al acabar la cascada: lo que "stretch" deja para margenes, borde y relleno */
+{
+    for (int b = 0; b < 6; b++) {
+        if (!(st->estira >> b & 1)) continue;
+        int v = b & 1, i0 = v ? 0 : 1, i1 = v ? 2 : 3; struct wlen *l = b == 0 ? &st->width : b == 1 ? &st->height : b == 2 ? &st->min_w : b == 3 ? &st->min_h : b == 4 ? &st->max_w : &st->max_h; if (l->kind != LK_VAL) continue;
+        int q = 0; for (int k = 0; k < 2; k++) { int i = k ? i1 : i0; if (st->margin[i].kind == LK_VAL && !st->margin[i].pct) q += st->margin[i].px; if (!st->box_sizing) { if (st->padding[i].kind == LK_VAL && !st->padding[i].pct) q += st->padding[i].px; q += st->border_w[i]; } }
+        l->px = -q;
+    }
+}
 static __attribute__((noinline)) int apply_calc(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl) { char b[600]; uint32_t n = calc_numeros(a, prop, v, vl, b, sizeof b); if (n) apply_prop0(a, st, prop, b, n, 0, 0); return n != 0; }
 static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl)
 {
@@ -1025,6 +1034,10 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
     while (vl && wu_isspace(v[vl - 1])) vl--;
     if (!vl && prop != PR_CUSTOM) return;
     if (st->en_svg) { int k = svp_de(prop); if (k >= 0) svp_pon(a, st, k, v, vl); }
+    if (prop == PR_WIDTH || prop == PR_HEIGHT || prop == PR_MIN_WIDTH || prop == PR_MIN_HEIGHT || prop == PR_MAX_WIDTH || prop == PR_MAX_HEIGHT) {
+        const uint8_t b = (uint8_t)(prop == PR_WIDTH ? 1 : prop == PR_HEIGHT ? 2 : prop == PR_MIN_WIDTH ? 4 : prop == PR_MIN_HEIGHT ? 8 : prop == PR_MAX_WIDTH ? 16 : 32); st->estira &= (uint8_t)~b;
+        if (vl >= 7 && (is_kw(v, vl, "stretch") || is_kw(v, vl, "-webkit-fill-available"))) { st->estira |= b; v = "100%"; vl = 4; }      /* rumbo.es: la cabecera no llegaba al borde */
+    }
     if (prop == PR_CONTENT) {                                            /* SOMA_1100_PAGINA: content: url(...), solo o con su texto detras de una barra */
         st->cont_u = 0; if (vl > 4 && wu_strnieq(v, "url(", 4)) {
             const char *p = v + 4, *e = v + vl; while (p < e && wu_isspace(*p)) p++;
@@ -2311,7 +2324,8 @@ static void parse_font_face(struct wcss *c, const char *s, const char *e)
 }
 int wc_fuente_pon(struct wcss *c, const char *txt)
 {
-    int n = c->nfont, a = c->amb_act; c->amb_act = 0; parse_font_face(c, txt, txt + wu_strlen(txt)); c->amb_act = a;
+    int n = c->nfont, a = c->amb_act, nf = c->nfam; c->amb_act = 0; parse_font_face(c, txt, txt + wu_strlen(txt)); c->amb_act = a;
+    if (c->nfam != nf && !c->inc_todo) c->inc_todo = 9;                   /* SOMA_1123: una familia nueva: los elementos que ya la nombraban no la tenian apuntada */
     if (c->nfont == n) return -1;
     c->fonts[n].oculta = c->fonts[n].suelta = 1; return n;
 }
@@ -3165,7 +3179,7 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     }
     pst->pse[0] = pst->pse[1] = 0;
     font_resolve(c, pst);        /* SOMA_348_FUENTES_WEB */
-    tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); bi_fija(&a, pst); pi_fija(&a, pst);
+    tf_fija(pst); fo_fija(&a, pst); ef_fija(&a, pst); bi_fija(&a, pst); pi_fija(&a, pst); if (pst->estira) es_fija(pst);
     counters_after_cascade(c);
     g_pua_keep348 = pst->wfam != 0;   /* con fuente web, los iconos de la zona privada se conservan */
     uint8_t cv = c->cnt_ve; c->cnt_ve = 0; int32_t hf = c->pc_len >= 0 ? (int32_t)wu_hash(c->pc, (uint32_t)c->pc_len) : 0;
@@ -3327,7 +3341,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     apply_presentational(&a, n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
     if ((st->tapado & 2) || ((st->tapado & 1) && (st->position == P_ABSOLUTE || st->position == P_FIXED))) st->visibility = 1;
-    tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); bi_fija(&a, st); pi_fija(&a, st);
+    tf_fija(st); fo_fija(&a, st); ef_fija(&a, st); bi_fija(&a, st); pi_fija(&a, st); if (st->estira) es_fija(st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
         if (nini) { static struct wstyle I; I = *st; sort_rules(c, ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); ef_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }

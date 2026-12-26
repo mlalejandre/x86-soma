@@ -1,0 +1,45 @@
+r 54
+b 1000 1 5
+g 1,2,3,4,5,6
+t true
+d 22,32e25
+a 9,2,2, y un poco mas de texto
+c 40,140,240,340,440
+n fin, con nombre propio y bastante texto detrasxxx
+e dos
+f
+s 3,5,9 a[-]1b {"a":[2,{"b":3}]}
+r 54
+b 2123 2 5
+g 1,2,3,4,5,6
+t true
+d 22,32e25
+a 9,2,2, y un poco mas de texto
+c 40,140,240,340,440
+n fin, con nombre propio y bastante texto detrasxxx
+e dos
+f
+s 3,5,9 a[-]1b {"a":[2,{"b":3}]}
+r 54
+b 3246 3 5
+g 1,2,3,4,5,6
+t true
+d 22,32e25
+a 9,2,2, y un poco mas de texto
+c 40,140,240,340,440
+n fin, con nombre propio y bastante texto detrasxxx
+e dos
+f
+s 3,5,9 a[-]1b {"a":[2,{"b":3}]}
+r 54
+b 4369 4 5
+g 1,2,3,4,5,6
+t true
+d 22,32e25
+a 9,2,2, y un poco mas de texto
+c 40,140,240,340,440
+n fin, con nombre propio y bastante texto detrasxxx
+e dos
+f
+s 3,5,9 a[-]1b {"a":[2,{"b":3}]}
+async 10
