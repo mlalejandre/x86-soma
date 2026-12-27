@@ -151,6 +151,7 @@ static void roms_mira(void)
         else raras++;
     }
     if (de) kfree(de);
+    if (!r[MACP_AP1].hay) r[MACP_AP1].hay = r[MACP_AP1].bien = 1;      /* SOMA_1250_AP1_MONITOR: sin ruta, el monitor de SOMA */
     memcpy(g_rom, r, sizeof g_rom); memcpy(g_aux, aux, sizeof g_aux); cpy(g_otras, otras, sizeof g_otras); g_raras = raras; g_ver++; gui_despierta();
 }
 static uint32_t roms_firma(void)
@@ -494,7 +495,7 @@ static int arranca(int rom_dentro)               /* SOMA_1229_MAQ_HILOS: en el h
     char ra[RUTA]; ra[0] = 0; if (AP) cpy(ra, g_aux[AP - 1], RUTA);
     uint32_t rn = MAC_PERFILES[g_mod].rom_n, rx = !ra[0] ? 0 : AP == 1 ? 4096 : 256;      /* las de propina: el BASIC del Apple 1 y la disquetera del Apple II */ struct mac_req *q = (struct mac_req *)kmalloc(sizeof *q + rn + rx);
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA MAC.", 1); return -1; }
-    memset(q, 0, sizeof *q); if (unid_leer(rr, 0, q + 1, rn) != (int)rn) { kfree(q); g_rom_firma = 0; avisa("No se pudo leer la ROM.", 1); return -1; }
+    memset(q, 0, sizeof *q); if (rr[0] ? unid_leer(rr, 0, q + 1, rn) != (int)rn : (memcpy(q + 1, AP1_MONITOR, 256), 0)) { kfree(q); g_rom_firma = 0; avisa("No se pudo leer la ROM.", 1); return -1; }
     if (rx && unid_leer(ra, 0, (uint8_t *)(q + 1) + rn, rx) != (int)rx) rx = 0;
     for (int u = 0; u < 4; u++) { (void)disco_mira(u); g_m[u] = g_u[u]; q->d[u].sect = g_m[u].sect; q->d[u].solo = (uint32_t)modo_de(&g_m[u]); }
     memset(g_pram, 0, sizeof g_pram); { uint32_t n = 0; char *b = vfs_read_alloc(FPRAM, &n); if (b) { if (n == 256) memcpy(g_pram, b, 256); kfree(b); } }
@@ -594,7 +595,7 @@ void mac_app_init(void)                          /* SOMA_1229: 1, leyendo; 2, li
 {
     if (g_ini == 2) return;
     int cero = 0; if (!__atomic_compare_exchange_n(&g_ini, &cero, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { while (g_ini != 2) thread_sleep(1); return; }
-    conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_ini = 2;
+    conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_rom[MACP_AP1].hay = g_rom[MACP_AP1].bien = 1; g_ini = 2;
 }
 static void ficha_cierra(void);
 void mac_app_close(void) { ficha_cierra(); apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
@@ -652,12 +653,12 @@ static void galeria(int x, int y, int w, int h)
         if (dis) { char dn[100], q[80]; if (g_hd[i][0][0]) { disco_nombre(g_hd[i][0], q, sizeof q); cpy(dn, q, sizeof dn); } else cpy(dn, MAC_PERFILES[i].ap == 1 ? "Sin discos" : MAC_PERFILES[i].viejo ? "Solo disquetes" : "Sin disco duro", sizeof dn); maa_texto_en(cx + 8, cy + ch - 52, cw - 16, 18, dn, 11, SUAVE, 0, 1); }
         if (ch > 170) { int fw = maa_ancho("Ficha", 11, 1) + 18, fx = cx + cw - fw - 9; maa_boton(fx, cy + 30, fw, 22, "Ficha", en(fx - 3, cy + 27, fw + 6, 28) ? MAA_ENCIMA : 0, 0); zona(fx - 3, cy + 27, fw + 6, 28, Z_FICHA, i); }
         maa_texto_en(cx + 8, cy + ch - 52 - dis, cw - 16, 18, MOD_A[i], 12, SUAVE, 0, 1);
-        const char *s = hay ? g_rom[i].bien ? "ROM lista" : "ROM con fallos" : "Falta la ROM"; int a = maa_ancho(s, 12, 1), ax = cx + (cw - a - 20) / 2; maa_marca(ax, cy + ch - 27, 13, hay); maa_texto(ax + 20, cy + ch - 30, 19, s, 12, hay ? g_rom[i].bien ? VERDE : ROJO : TINTA, 1);
+        const char *s = i == MACP_AP1 && !g_rom[i].ruta[0] ? "Listo, sin ROM" : hay ? g_rom[i].bien ? "ROM lista" : "ROM con fallos" : "Falta la ROM"; int a = maa_ancho(s, 12, 1), ax = cx + (cw - a - 20) / 2; maa_marca(ax, cy + ch - 27, 13, hay); maa_texto(ax + 20, cy + ch - 30, 19, s, 12, hay ? g_rom[i].bien ? VERDE : ROJO : TINTA, 1);
     }
     int rw = cols * cw + (cols - 1) * sep, ry = y0 + cuerpo; if (rw < 300) { rw = w - 20; x0 = x + 10; }
     maa_ventana(x0, ry, rw, rh, "D\303\263nde van las ROM", 1); int tx = x0 + 16, tw = rw - 32;
     if (!hay_unidad()) { maa_texto_en(tx, ry + 30, tw, 22, "Las ROM se guardan en Mi unidad, el pendrive de SOMA, y ahora no est\303\241.", 13, ROJO, 1, 0); return; }
-    maa_texto_en(tx, ry + 28, tw, 20, "Para arrancar, cada Mac necesita una copia de su ROM: un archivo de 64 KB a 1 MB (12 KB el Apple II, y 256 bytes el 1). Ponla en esta carpeta:", 12, TINTA, 0, 0);
+    maa_texto_en(tx, ry + 28, tw, 20, "Para arrancar, cada Mac necesita una copia de su ROM: un archivo de 64 KB a 1 MB (12 KB el Apple II; al 1 no le hace falta). Ponla en esta carpeta:", 12, TINTA, 0, 0);
     maa_texto_en(tx, ry + 48, tw, 24, "Mi unidad / SOMA MAC / ROM", 15, TINTA, 1, 0);
     char t[320]; t[0] = 0; if (g_otras[0]) { cpy(t, "Reconocidas, para m\303\241s adelante: ", sizeof t); cat(t, g_otras, sizeof t); cat(t, ". ", sizeof t); }
     if (g_raras) { num(t, (uint32_t)g_raras, sizeof t); cat(t, g_raras == 1 ? " archivo de la carpeta no es una ROM conocida." : " archivos de la carpeta no son ROM conocidas.", sizeof t); }
@@ -846,7 +847,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
         for (int u = 0; u < 4; u++) linea(o, max, U[u], g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o");
         linea(o, max, "  Compartida: ", g_comp ? "puesta en el Mac" : "sin poner");
         linea(o, max, "  Las ROM van en ", MCO_ROM);
-        for (int j = 0; j < N_MOD; j++) { int m = MOD_O[j]; cat(o, "    ", max); cat(o, MAC_PERFILES[m].largo, max); linea(o, max, ": ", !g_rom[m].hay ? "falta" : g_rom[m].bien ? "lista" : "est\303\241, pero su suma no cuadra"); }
+        for (int j = 0; j < N_MOD; j++) { int m = MOD_O[j]; cat(o, "    ", max); cat(o, MAC_PERFILES[m].largo, max); linea(o, max, ": ", m == MACP_AP1 && !g_rom[m].ruta[0] ? "no le hace falta: lleva un monitor de SOMA" : !g_rom[m].hay ? "falta" : g_rom[m].bien ? "lista" : "est\303\241, pero su suma no cuadra"); }
         if (g_otras[0]) linea(o, max, "    Para m\303\241s adelante: ", g_otras);
         return 1;
     }

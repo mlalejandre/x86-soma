@@ -370,7 +370,8 @@ p: Pantalla | texto: 24 líneas de 40 letras, todas mayúsculas
 p: Discos | ninguno; programas en cinta, con una tarjeta aparte
 i: En los demás ordenadores de entonces los programas se metían moviendo interruptores y mirando lucecitas. Este tenía teclado y pantalla, y un programa de 256 bytes que dejaba ver y cambiar la memoria escribiendo.
 i: Su pantalla es un terminal: se le manda una letra y ella la pone detrás de la anterior. No se puede volver atrás ni cambiar lo ya escrito, y no pasa de unas sesenta letras por segundo. En SOMA MAC también va así.
-o: El monitor de Wozniak | No hay sistema que instalar: está en su ROM. Al encender sale una barra; escribe una dirección, como FF00.FFFF, y te enseña lo que hay.
+o: El monitor | No hay sistema que instalar ni hace falta su ROM: SOMA lleva un monitor propio que entiende las mismas órdenes. Si pones la de Wozniak, se usa esa. Al encender sale una barra; escribe una dirección, como FF00.FFFF, y te enseña lo que hay.
+o: Un programa | Teclea 0:A9 0 AA 20 EF FF E8 8A 4C 2 0 y luego 0R. La pantalla se llena de letras y no para hasta el RESET.
 o: El BASIC de Wozniak | Son 4 KB que venían en una cinta. Si lo pones junto a la ROM, se entra tecleando E000R.
 o: -Un disquete | No hay dónde meterlo: la disquetera es de su hermano, el Apple II.
 s: Monitor de Wozniak | 256 bytes escritos a mano, sin ensamblador. Cabe en una página.

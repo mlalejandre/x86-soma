@@ -14,6 +14,9 @@ const struct mac_perfil MAC_PERFILES[MACP_N] = {
     { "LC 475", "Macintosh LC 475", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 25, 0, LC_JR }, { "Centris 650", "Macintosh Centris 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 25, 0, LC_DJ }, { "Quadra 650", "Macintosh Quadra 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 33, 0, LC_DJ },
     { "Performa 580", "Macintosh Performa 580", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 }, { "Performa 630", "Macintosh Performa 630", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 },
 };
+const uint8_t AP1_MONITOR[256] = {
+#include "ap1_monitor.inc"
+};
 #define P(m) (1u << MACP_##m)
 static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
     { 0x4D1EEEE1, 131072, P(PLUS), "Macintosh Plus (primera)" }, { 0x4D1EEAE1, 131072, P(PLUS), "Macintosh Plus (segunda)" }, { 0x4D1F8172, 131072, P(PLUS), "Macintosh Plus (tercera)" },

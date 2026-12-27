@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-971 documentos.
+972 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1250 | [el Apple 1 arranca sin ROM](PARCHE_1250_AP1_MONITOR.md) |
 | 1249 | [LC 475, Centris 650, Quadra 650 y Performa 580 y 630](PARCHE_1249_MAC_QUADRA.md) |
 | 1248 | [el procesador 68040, para los Mac de 1993 a 1995](PARCHE_1248_MAC_040.md) |
 | 1247 | [el disco duro sale en el escritorio de SOMA MAC](PARCHE_1247_MAC_DISCOS.md) |

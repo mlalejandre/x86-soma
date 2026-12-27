@@ -20,7 +20,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 | Mac | Procesador | Pantalla | Estado |
 |---|---|---|---|
-| Apple 1 | 6502 a 1,02 MHz | texto de 40 x 24; sin discos | 1243 |
+| Apple 1 | 6502 a 1,02 MHz | texto de 40 x 24; sin discos; arranca sin ROM | 1243 y 1250 |
 | Apple II | 6502 a 1,02 MHz | color, 280 x 192; disquetes de 140 KB | 1243 |
 | 128K, 512K | 68000 a 7,83 MHz | 512 x 342, blanco y negro; solo disquetes de 400 KB | 1241 |
 | Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
@@ -46,7 +46,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1250, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1251, sea de lo que sea.
 
 ## Fases
 

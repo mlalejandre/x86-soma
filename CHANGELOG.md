@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1250_AP1_MONITOR -->
+### El Apple 1 arranca sin ROM (1250)
+
+- SOMA lleva un monitor propio de 256 bytes con las mismas órdenes que el original. Si está la ROM, se usa esa.
+
 <!-- SOMA_1249_MAC_QUADRA -->
 ### SOMA MAC tiene los Mac del 68040 (1249)
 

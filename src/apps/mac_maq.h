@@ -83,6 +83,7 @@ uint32_t mac_informe(const struct mac_maq *m, char *o, uint32_t cap);
 /* que ROM es: devuelve para que modelos sirve (un bit por cada uno; 0, para ninguno de los que hay); *nombre dice cual es, aunque no valga; *bien: 1 si su suma coincide */
 #define MACR_BASIC (1u << 30)      /* no es de un ordenador: el BASIC del Apple 1 */
 #define MACR_DISCO (1u << 31)      /* y la de la disquetera del Apple II */
+extern const uint8_t AP1_MONITOR[256];      /* SOMA_1250_AP1_MONITOR: el monitor propio del Apple 1, para cuando no hay ROM */
 uint32_t mac_rom_que(const uint8_t *rom, uint32_t n, const char **nombre, int *bien);
 extern const uint16_t MAI_PANT[3][2];                                    /* los monitores de los Mac II */
 void mac_monitor(struct mac_maq *m, uint32_t cual);                      /* antes de encender */
