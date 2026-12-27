@@ -1034,6 +1034,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: el modo protegido de 16 bits, comparado con Bochs, para Windows 3.x ([1234](docs/PARCHE_1234_PC_WINDOWS.md)). <!-- SOMA_1234_PC_WINDOWS -->
 - SOMA MAC: el Plus y el SE pasan la prueba de memoria de su ROM ([1235](docs/PARCHE_1235_MAC_MEMORIA.md)). <!-- SOMA_1235_MAC_MEMORIA -->
 - SOMA PC y SOMA MAC: cada ordenador tiene su propio disco duro ([1236](docs/PARCHE_1236_DISCO_DE_CADA_UNO.md)). <!-- SOMA_1236_DISCO_DE_CADA_UNO -->
+- Las fichas recomiendan el sistema operativo de cada ordenador ([1237](docs/PARCHE_1237_QUE_INSTALAR.md)). <!-- SOMA_1237_QUE_INSTALAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

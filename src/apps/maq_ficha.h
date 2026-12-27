@@ -10,6 +10,7 @@ int  mfi_n(void);
 int  mfi_busca(const char *clave);                                                /* «386», «lcii»...; -1 si no hay */
 const char *mfi_clave(int i, char *o, uint32_t max);
 const char *mfi_nombre(int i, char *o, uint32_t max);
+const char *mfi_sistema(const char *clave, char *o, uint32_t max);                /* SOMA_1237_QUE_INSTALAR: el que se le recomienda */
 void mfi_abre(struct mfi *m, int estilo, int cual);
 void mfi_pinta(struct mfi *m, int x, int y, int w, int h, int mx, int my);
 int  mfi_clic(struct mfi *m, int mx, int my);

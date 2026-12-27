@@ -515,7 +515,7 @@ static void cambia_mod(int k)                    /* otro Mac, con sus discos. So
     if (g_on || k < 0 || k >= N_MOD || k == g_mod) return;
     char antes[RUTA]; cpy(antes, g_u[2].ruta, RUTA); g_mod = k; hd_pon(); g_msg[0] = 0; (void)disco_mira(2); (void)disco_mira(3); conf_guarda(); g_ver++;
     if (g_msg[0] || igual(antes, g_u[2].ruta)) return;
-    char m[200], n[80]; cpy(m, MAC_PERFILES[k].largo, sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": con el disco \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else cat(m, ": todav\303\255a sin disco duro", sizeof m);
+    char m[200], n[80]; cpy(m, MAC_PERFILES[k].largo, sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": con el disco \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else { cat(m, ": todav\303\255a sin disco duro. Le va el ", sizeof m); cat(m, mfi_sistema(MOD_C[k], n, sizeof n), sizeof m); }
     avisa(m, 0);
 }
 

@@ -2,6 +2,7 @@
 # [clave]  empieza una maquina. Luego, letra: texto, y las partes se separan con |
 #  n nombre   b nombre corto   l lema   a anno y mes   t pc o mac   j 1 si SOMA ya la enciende   d dato de la portada (que | cuanto)   h parrafo de la historia
 #  k procesador (para la comparacion de transistores)   p dato de por dentro (que | cuanto)   i parrafo de por dentro
+#  o que instalarle | por que (SOMA_1237_QUE_INSTALAR: el primero es el recomendado; con - delante, el que no le va)
 #  s sistema | que era   e entorno grafico | que era   g programa | que era   c curiosidad (titulo | texto)
 #  q pregunta   r respuesta (la buena, con * delante)   x explicacion
 #  f foto de Wikimedia Commons: ruta | ancho que se pide (0: el original, que ya es pequeno) | autor | licencia | pie
@@ -32,6 +33,10 @@ p: Sonido | un altavoz que solo sabe pitar
 i: Con 16 bits solo se cuenta hasta 65.536. Para llegar a un millón, el 8086 suma dos números: el segmento, corrido cuatro lugares, y el desplazamiento. Es ingenioso y ha sido la pesadilla de dos generaciones de programadores.
 i: Del millón de direcciones, IBM reservó la parte de arriba para la pantalla y la BIOS. Quedaron 640 KB para los programas, un muro contra el que se pelearía todo el mundo durante quince años.
 i: El 8087 hacía a su lado las cuentas con decimales, decenas de veces más deprisa. Su manera de redondear acabó siendo la norma que usan hoy todos los ordenadores.
+o: MS-DOS 5.0 | Lo de su época era el DOS 3.3 (1987), pero ese solo entiende particiones de 32 MB. El 5.0, de 1991, usa el disco entero, trae un editor decente y va bien en 640 KB.
+o: MS-DOS 6.22 | El último (1994). También sirve, aunque algunos de sus extras, como EMM386, piden un 386.
+o: Windows 3.0 | De 1990: el último Windows que arranca en un 8086. Más por curiosidad que por comodidad.
+o: -Windows 3.1 o posterior | No arranca: pide un 286 por lo menos.
 s: PC DOS y MS-DOS | El mismo sistema con dos nombres: el de IBM y el que Microsoft vendía a los demás.
 s: CP/M-86 | Parecía el favorito, pero costaba unos 200 dólares más que el DOS. Nadie los pagó.
 s: Xenix | El Unix de Microsoft. Sí, Microsoft vendió Unix antes que Windows.
@@ -85,6 +90,9 @@ p: Sonido | AdLib (1987) y Sound Blaster (1989)
 i: Su gran novedad es el modo protegido: cada programa en su parcela, sin poder pisar a los demás. Es la base de cualquier sistema moderno.
 i: Tenía un problema de guion. Al encender arranca como un 8086 rápido; se le puede pasar al modo protegido, pero no hay instrucción para volver. La única salida era reiniciarlo.
 i: Y eso se hizo: los programas le pedían al chip del teclado que diera un reset al procesador, y al despertar seguían donde estaban. Muchas veces por segundo, si hacía falta.
+o: MS-DOS 5.0 | De 1991, cuando medio mundo tenía un 286. Es el primero que sabe esconder parte de sí mismo por encima del primer mega y dejar más sitio a los programas.
+o: Windows 3.1 | De 1992. Su modo estándar está hecho para este procesador. Con 2 MB va justo, pero va.
+o: -Windows para Trabajo en Grupo 3.11 | No arranca: pide un 386.
 s: MS-DOS 3.3 | El de casi todos: rápido, pequeño y sin usar nada de lo nuevo del 286.
 s: OS/2 1.0 | 1987: Microsoft e IBM, juntos, para sustituir al DOS. Acabaron peleados.
 s: Xenix 286 | Varias personas trabajando a la vez en el mismo PC, cada una con su terminal.
@@ -138,6 +146,9 @@ p: Sonido | Sound Blaster y sus copias
 i: Trae tres inventos de golpe: 32 bits de verdad, memoria por páginas (el sistema puede fingir que hay más de la que hay y dejar el resto en el disco) y el modo virtual, que mete varios DOS a la vez en un solo ordenador.
 i: Gracias a eso, Windows podía tener varias ventanas de MS-DOS abiertas, y nació Linux.
 i: Hubo un 386 SX, más barato, con los mismos 32 bits por dentro y solo 16 por fuera. Y el Am386 de AMD, a 40 MHz: más rápido que cualquiera de los de Intel, y más barato.
+o: MS-DOS 6.22 y Windows 3.1 | La pareja de principios de los noventa, y con la que el 386 enseñó por fin para qué servía: varios programas a la vez y más memoria que la que cabe en 640 KB.
+o: Windows para Trabajo en Grupo 3.11 | De finales de 1993. Con 4 MB cabe: pide 3.
+o: -Windows 95 | Con 4 MB cumple el mínimo oficial, y ya está. Prepárate para esperar.
 s: MS-DOS 5 y 6 | Con EMM386 se rebañaba memoria por encima de los 640 KB.
 s: OS/2 2.0 | 1992: 32 bits y varios DOS a la vez.
 s: 386BSD | Unix libre para el PC (1992). De él vienen FreeBSD y NetBSD.
@@ -194,6 +205,9 @@ p: Sonido | Sound Blaster 16, de 16 bits
 i: Trabaja en cadena, como una fábrica: mientras una instrucción se ejecuta, la siguiente se está leyendo y la otra se está preparando. Muchas acaban en un solo golpe de reloj.
 i: Sus 8 KB de memoria interna guardan lo último que se ha usado. Parece poquísimo, pero evita la mayoría de los viajes a la memoria de la placa, que es mucho más lenta.
 i: El 486 SX era un DX con el coprocesador anulado. Si luego querías coprocesador te vendían el 487 SX, que en realidad era un 486 DX entero: al ponerlo, apagaba al que ya tenías.
+o: MS-DOS 6.22 y Windows 3.11 | El ordenador de 1994: DOS para jugar y Windows para lo demás. Con 16 MB le sobra.
+o: Windows 95 | De agosto de 1995. Microsoft recomendaba justo esto: un 486 con 8 MB o más.
+o: -Windows 98 | Entra por los pelos, y se nota. Mejor en un Pentium.
 s: MS-DOS 6.22 | El último DOS que se vendió suelto (1994).
 s: Windows para Trabajo en Grupo | El 3.11: Windows aprende a compartir carpetas.
 s: Windows 95 | Con 8 MB se podía. Con 4, daba tiempo a hacerse un café.
@@ -247,6 +261,9 @@ p: Sonido | Sound Blaster 16 y AWE32
 i: Es superescalar: tiene dos cadenas de trabajo, llamadas U y V, y si dos instrucciones seguidas no se estorban las hace a la vez. Los programadores aprendieron a colocarlas por parejas, como en un baile.
 i: El famoso error estaba en una tabla que usaba para dividir: le faltaban unos cuantos números, y cinco de ellos hacían daño. Con 4.195.835 entre 3.145.727 daba 1,33374 en vez de 1,33382.
 i: Quake (1996) se escribió contando con que el Pentium dividía mientras seguía haciendo otras cosas. Por eso iba tan mal en los procesadores de la competencia.
+o: Windows 95 | Nacieron el uno para el otro. Y sus juegos, los primeros con tarjeta 3D.
+o: MS-DOS 6.22 | Para los juegos de DOS más exigentes, solo o en el mismo disco.
+o: Windows NT 4 | De 1996, el de las oficinas serias. Para trabajar; para jugar, no.
 s: Windows 95 | La pareja inseparable.
 s: Windows NT 4 | El de las empresas, con la cara del 95.
 s: Linux | Ya con distribuciones en CD: Slackware, Debian, Red Hat.
@@ -298,6 +315,9 @@ p: Sonido | Sound Blaster AWE64
 i: Con MMX, una sola instrucción suma ocho puntos de una imagen a la vez, en lugar de uno detrás de otro.
 i: Para no obligar a cambiar los sistemas operativos, MMX usa los mismos cajones que el coprocesador. El precio: no se pueden mezclar las dos cosas sin parar a recoger.
 i: La gran revolución de esos años estaba en otra tarjeta. La 3dfx Voodoo, de finales de 1996, solo sabía hacer triángulos con textura, pero los hacía tan bien que cambió los videojuegos.
+o: Windows 95 OSR2 | De agosto de 1996. Es el que traían de fábrica los MMX: solo se vendía con ordenadores nuevos. Ya admite FAT32 y discos de más de 2 GB.
+o: Windows 98 | De junio de 1998. Con 64 MB va muy bien, y es el mejor para los juegos de esos años.
+o: -Windows 3.1 | Funciona, pero no usa casi nada de lo que tiene este ordenador.
 s: Windows 95 OSR2 | El 95 bueno, con USB y discos grandes.
 s: Windows 98 | Dos meses después de su pantallazo azul en directo, a la venta.
 s: Windows NT 4 | Serio, estable y sin juegos.
@@ -352,6 +372,9 @@ p: Sonido | un canal de 8 bits
 i: El 68000 trataba la memoria como una calle larga y recta, sin los trozos de 64 KB del 8086. Programar para él era mucho más cómodo.
 i: No tiene ventilador: el aire entra por abajo y sale por arriba, por las rendijas. Es silencioso, pero se calentaba tanto que había quien le ponía encima una especie de chimenea de cartón.
 i: La pantalla no tiene grises. Los que crees ver son puntos negros y blancos muy bien colocados.
+o: Sistema 6.0.8 | De 1991, el último de los ligeros. Nació con el 3.0, pero con 4 MB este es el que mejor le sienta: rápido y con casi todos los programas de los ochenta.
+o: Sistema 7.0 al 7.5.5 | Para compartir archivos o usar programas más nuevos. A 8 MHz se hace largo: súbele la velocidad.
+o: -Mac OS 7.6 o posterior | No arranca: ya pide un 68030.
 s: Sistema 3 al 7.5.5 | Nació con uno que cabía en un disquete y llegó a usar otro diez años más nuevo.
 e: Finder | El escritorio, la papelera y las carpetas. De una en una.
 e: MultiFinder | 1987: por fin, varios programas a la vez.
@@ -404,6 +427,9 @@ p: Ranura | una, unida directamente al procesador
 i: Lleva el mismo procesador que el Plus y a la misma velocidad, pero va entre un 10 y un 20 % más deprisa: la pantalla le roba menos tiempo de memoria. Y el disco duro va al doble.
 i: Fue el primer Mac compacto con ventilador. El de los primeros sonaba tanto que mucha gente lo cambió por otro.
 i: En la ranura se ponían tarjetas con un procesador más rápido o con una segunda pantalla. Había quien trabajaba con una página entera al lado de la pantallita de 9 pulgadas.
+o: Sistema 6.0.8 | De 1991, el último de los ligeros. En el disco duro del SE arranca en un momento y deja libre casi toda la memoria.
+o: Sistema 7.0 al 7.5.5 | Alias, globos de ayuda y archivos compartidos, a cambio de ir más despacio.
+o: -Mac OS 7.6 o posterior | No arranca: ya pide un 68030.
 s: Sistema 4 al 7.5.5 | Uno solo en el disco duro, sin andar cambiando de disquete.
 e: Finder y MultiFinder | Con disco duro, por fin tenía sentido abrir varios programas.
 e: Sistema 7 | 1991: los alias, los globos de ayuda y compartir archivos.
@@ -454,6 +480,9 @@ p: Ranura | ninguna: se la quitaron para abaratarlo
 i: No tiene rueda para el brillo. Se cambia con un programa, y se ahorraron la pieza.
 i: Lleva un disco dentro de la ROM con un sistema completo. Arranca sin disquete ni disco duro si, al encender, aguantas cuatro teclas: Comando, Opción, X y O.
 i: En SOMA MAC no hace falta tanta destreza: con la ROM del Classic puesta aparece el botón «Arrancar de la ROM».
+o: Sistema 6.0.7 o 6.0.8 | El 6.0.7 es el que traía en 1990; el 6.0.8, de 1991, es casi igual. Con cualquiera de los dos va ligero.
+o: Sistema 7.0 al 7.5.5 | Muchos lo acabaron llevando. Con 4 MB cabe; prisa, ninguna.
+o: -Mac OS 7.6 o posterior | No arranca: ya pide un 68030.
 s: Sistema 6.0.7 | El que traía: ligero y rápido.
 s: Sistema 7 al 7.5.5 | Cabía, pero con 4 MB y algo de calma.
 e: Finder | Blanco y negro, y todo donde esperabas encontrarlo.
@@ -504,6 +533,9 @@ p: Ranuras | tres NuBus, que se configuran solas
 i: El 68030 lleva dentro la unidad de memoria, que en el 68020 iba aparte, y dos pequeñas memorias rápidas de 256 bytes. Sí, bytes.
 i: El 68882 hace los decimales, los senos y los logaritmos. Mathematica y los programas de dibujo en tres dimensiones no daban un paso sin él.
 i: En una tarjeta NuBus no había interruptores que mover: la ponías y funcionaba. En un PC de 1989 eso era ciencia ficción.
+o: Sistema 7.1 | De 1992. Saca partido a lo que tiene: color, 8 MB y varios programas a la vez.
+o: Sistema 6.0.8 | El de su época (salió con el 6.0.3). Vuela, y es el mejor para los juegos y programas de entonces.
+o: Sistema 7.5.5 | El último que admite. Más completo y más lento.
 s: Sistema 6.0.3 al 7.5.5 | Con el 7, memoria virtual gracias al 68030.
 s: A/UX | El Unix de Apple, con el Finder dentro.
 e: Finder en color | Se podía teñir cada carpeta. Había quien organizaba la vida así.
@@ -553,6 +585,9 @@ p: Pantalla | 512 x 384 con 256 colores
 p: Ranura | una, la del Apple IIe
 i: Le pusieron un procesador de 32 bits en una placa de 16. Cada dato largo tiene que hacer dos viajes: es un deportivo en una calle con badenes.
 i: Fue de los primeros Mac con entrada de micrófono, y lo traía en la caja. Toda una generación de niños grabó tonterías en los pitidos del sistema.
+o: Sistema 6.0.8 | Con los 2 MB que traía es la elección sensata. En 1991 llegó el 7, y le venía grande.
+o: Sistema 7.1 | Si le pones 4 MB o más.
+o: -Mac OS 7.6 o posterior | No arranca: ya pide un 68030.
 s: Sistema 6.0.6 al 7.5.5 | El 7 le quedaba grande con 2 MB.
 s: ProDOS | El del Apple II, con la tarjeta puesta.
 e: Finder en color | Las carpetas de colores llegan al colegio.
@@ -597,6 +632,9 @@ p: Coprocesador | ninguno
 p: Pantalla | 512 x 384 con 256 colores, o 640 x 480 con 16
 p: Ranura | una, la misma del LC
 i: Un detalle desesperante: con los 4 MB soldados y dos módulos de 4 había 12 MB puestos, pero solo usaba 10. Los otros dos estaban ahí, de adorno.
+o: Sistema 7.1 | De 1992, el mismo año que él. Salió con el 7.0.1; este lo mejora sin pesar más.
+o: Sistema 7.5.5 | Más completo, si le das toda la memoria que admite.
+o: Mac OS 7.6.1 | El último que arranca en él. Con paciencia.
 s: Sistema 7.0.1 al 7.6.1 | Con memoria virtual.
 e: Finder del Sistema 7 | Iconos en color, alias y globos de ayuda.
 e: At Ease | De serie en muchos Performa, para la familia.
@@ -642,6 +680,9 @@ p: Discos | disquete de 1,44 MB y disco duro
 p: Ranura | una, la del LC
 i: Se enciende desde el teclado y lleva el micrófono en la frente, encima de la pantalla.
 i: Sus 512 x 384 puntos eran su punto débil: muchos juegos pedían 640 x 480. También eso se arregló a base de soldador.
+o: Sistema 7.1 | El suyo de fábrica, en 1993, y con el que va más suelto.
+o: Sistema 7.5.5 | El más completo que aún se mueve bien. Ponle memoria.
+o: Mac OS 7.6.1 | El último que arranca en él.
 s: Sistema 7.1 al 7.6.1 | De fábrica.
 s: Mac OS 8 y 9 | Solo los trucados, con placas de otros Mac.
 e: Finder del Sistema 7 | En la pantalla más bonita que tuvo un Mac pequeño.
@@ -687,6 +728,9 @@ p: Coprocesador | opcional, con su zócalo
 p: Pantalla | 640 x 480 con 256 colores; ampliable a miles
 p: Ranura | una, ampliada
 i: Estrenó en la familia los módulos de memoria de 72 contactos: con uno bastaba, en vez de tener que ponerlos por parejas.
+o: Sistema 7.1 | El de fábrica, en 1993. Rápido y sin sobresaltos.
+o: Sistema 7.5.5 | Con 8 MB o más, probablemente el mejor equilibrio.
+o: Mac OS 7.6.1 | El último que arranca en él.
 s: Sistema 7.1 al 7.6.1 | Y ya sin sufrir.
 s: NetBSD y Linux | Años después, los aficionados lo hicieron servidor de páginas web.
 e: Finder del Sistema 7 | Con miles de colores, si le ponías más memoria de vídeo.
@@ -731,6 +775,9 @@ p: Pantalla | 640 x 480 con 256 colores, y miles con más memoria
 p: Ranuras | tres NuBus y una más, y un hueco para el CD
 i: La caja sí que era buena: de metal, con sitio para todo. La heredaron el Centris 650, el Quadra 650 y el primer Power Macintosh 7100.
 i: Por eso tenía arreglo: se le podía cambiar la placa por la de cualquiera de ellos.
+o: Sistema 7.1 | El de fábrica, en 1992, con sus programas en CD.
+o: Sistema 7.5.5 | Con 8 MB o más.
+o: Mac OS 7.6.1 | El último que arranca en él.
 s: Sistema 7.1 al 7.6.1 | En CD, si querías.
 s: A/UX 3 | Unix, con el Finder de siempre.
 e: Finder del Sistema 7 | Un disco plateado aparece en el escritorio.
@@ -775,6 +822,8 @@ p: Pantalla | hasta 832 x 624 con 256 colores y más
 p: Ranura | una, la del LC III
 i: En el 68LC040, «LC» quiere decir barato: es un 68040 sin la parte de los decimales. El zócalo es el mismo, así que muchos le pusieron después uno completo.
 i: El 68040 hace el trabajo de tres chips de los de antes, y a igual velocidad va unas tres veces más deprisa que un 68030.
+o: Sistema 7.5.5 | De 1996, la versión más redonda del 7. Nació con el 7.1, que también le va.
+o: Mac OS 8.1 | De 1998, el último para los procesadores de Motorola. Con 16 MB o más.
 s: Sistema 7.1 a Mac OS 8.1 | Mac OS 8.1 fue el último para los procesadores de Motorola.
 s: NetBSD | Todavía hoy.
 e: Finder del Sistema 7.5 | Con reloj en la barra, por fin.
@@ -822,6 +871,9 @@ p: Pantalla | hasta 1152 x 870 con 256 colores
 p: Ranuras | tres NuBus y una más
 i: El 68040 lleva dentro el coprocesador, pero recortado: suma, resta, multiplica, divide y saca raíces. Los senos y los logaritmos los hace un programa que se cuela sin que nadie lo note.
 i: Trabaja en cadena, como el 486, y salieron casi a la vez. Los dos rondan los 1,2 millones de transistores.
+o: Sistema 7.5.5 | De 1996, la versión más redonda del 7. En 1993 salió con el 7.1.
+o: Mac OS 8.1 | De 1998, el último para los procesadores de Motorola. Pide memoria.
+o: A/UX 3 | El Unix de Apple. Para curiosos con tiempo.
 s: Sistema 7.1 a Mac OS 8.1 | Toda su vida, con el mismo aspecto.
 s: A/UX 3 | El mejor Mac para el Unix de Apple.
 e: Finder del Sistema 7 | Ya con soltura.
@@ -867,6 +919,8 @@ p: Pantalla | hasta 1152 x 870 con 256 colores
 p: Ranuras | tres NuBus y una más
 i: El nombre de Quadra viene del cuatro de 68040. El cinco no llegó nunca: Motorola hizo el 68060, pero Apple no lo usó en ningún Mac.
 i: Con una tarjeta en su ranura se convertía en un Power Macintosh, y volvía a ser un Quadra al reiniciar.
+o: Mac OS 8.1 | De 1998, el último para el 68040, y de los pocos Mac de Motorola con fuerza para llevarlo.
+o: Sistema 7.5.5 | El de su mejor época: más ligero y con todos los programas de entonces.
 s: Sistema 7.1 a Mac OS 8.1 | El final de la línea para el 68040.
 s: A/UX 3.1 | El último Unix de Apple antes de Mac OS X.
 e: Finder del Sistema 7.5 | Arrastrar y soltar en todas partes.
@@ -913,6 +967,8 @@ p: Discos | duro IDE, CD y disquete
 p: Extras | hueco para sintonizador de televisión
 i: Por fuera parece un 575, pero dentro lleva la placa del Performa 630: el disco duro es IDE, el de los PC, y no SCSI.
 i: Para ahorrar, la pantalla ya no era una Trinitron como en los 520, 550 y 575.
+o: Sistema 7.5.5 | De 1996, la versión pulida del 7.5 que traía.
+o: Mac OS 8.1 | De 1998, el último que arranca en él. Con 16 MB o más.
 s: Sistema 7.5 a Mac OS 8.1 | Recién encendido, con todo instalado.
 e: Finder del Sistema 7.5 | El de casi todos los Mac de esos años.
 e: At Ease | Cada niño, con su carpeta.
@@ -958,6 +1014,8 @@ p: Discos | duro IDE (el primer Mac en llevarlo) y CD
 p: Extras | televisión, vídeo, módem o red, cada uno en su hueco
 i: Toda la placa sale por detrás tirando de ella, como un cajón.
 i: Cada ampliación tenía su sitio: una para la tele, otra para el vídeo, otra para el módem. No había manera de equivocarse.
+o: Sistema 7.5.5 | De 1996, la versión pulida del 7.5. Salió con el 7.1.2.
+o: Mac OS 8.1 | De 1998, el último para su procesador. Con 16 MB o más.
 s: Sistema 7.1.2 a Mac OS 8.1 | Y hasta el 9.1 con una tarjeta PowerPC.
 s: MS-DOS y Windows 3.1 | En el modelo que llevaba un 486 dentro.
 e: Finder del Sistema 7.5 | Con la tele en una ventana.

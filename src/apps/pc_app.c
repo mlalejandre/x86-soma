@@ -648,6 +648,7 @@ static void elige(int u, const char *ruta)       /* «» la saca */
 }
 /* el nombre de un disco sin su carpeta ni «.img» */
 static void disco_nombre(const char *r, char *o, uint32_t cap) { cpy(o, base(r), cap); uint32_t n = 0; while (o[n]) n++; if (n > 4 && igual(o + n - 4, ".img")) o[n - 4] = 0; }
+static const char *const PER_FICHA[N_PER] = { "8086", "386", "486", "pentium", "286", "mmx" };
 static const char *const PER_N[N_PER] = { "8086", "386", "486", "Pentium", "286", "Pentium MMX" };
 static void cambia_per(int k)                    /* otro ordenador, con su disco. Solo apagado */
 {
@@ -655,7 +656,7 @@ static void cambia_per(int k)                    /* otro ordenador, con su disco
     char antes[RUTA]; cpy(antes, g_u[2].ruta, RUTA); g_per = k; g_u[2].sect = 0; g_u[2].solo = 0; cpy(g_u[2].ruta, g_c_de[k], RUTA); g_msg[0] = 0; (void)disco_mira(2);
     pcu_quiere(g_u[2].ruta, 0); conf_guarda(); g_ver++;
     if (g_msg[0] || igual(antes, g_u[2].ruta)) return;
-    char m[200], n[80]; cpy(m, PER_N[k], sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": en C:, \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else cat(m, ": todav\303\255a sin disco duro", sizeof m);
+    char m[200], n[80]; cpy(m, PER_N[k], sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": en C:, \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else { cat(m, ": todav\303\255a sin disco duro. Le va ", sizeof m); cat(m, mfi_sistema(PER_FICHA[k], n, sizeof n), sizeof m); }
     avisa(m, 0);
 }
 
@@ -761,7 +762,6 @@ static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (
 #define PANEL_H 76
 #define UNID_H  64
 static const char *const PER_CPU[N_PER] = { "8086 a 4,77 MHz", "386 DX a 33 MHz", "486 DX2 a 66 MHz", "Pentium a 133 MHz", "286 a 12 MHz", "Pentium MMX a 200 MHz" };
-static const char *const PER_FICHA[N_PER] = { "8086", "386", "486", "pentium", "286", "mmx" };
 static const char *const PER_LLEVA[N_PER] = { "640 KB, VGA, Sound Blaster", "4 MB, SVGA, Sound Blaster Pro", "16 MB, SVGA, Sound Blaster 16", "32 MB, Voodoo, Sound Blaster 16", "2 MB, VGA, Sound Blaster", "64 MB, Voodoo, Sound Blaster 16" };
 static int estado_de(int x, int y, int w, int h, int puesto) { return (en(x, y, w, h) ? PCA_ENCIMA : 0) | (puesto ? PCA_PUESTO : 0); }
 static void rotulo(int cx, int y, const char *s) { tx(cx - tw(s, 10, 0) / 2, y, 14, s, 10, C_DIM, 0); }

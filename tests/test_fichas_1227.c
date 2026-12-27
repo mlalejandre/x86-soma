@@ -64,6 +64,7 @@ int main(int argc, char **av)
     g_nd = 0; g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == b && b > 35 && b < 50 && c == 0 && g_nd == b && g_nu == b); } g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); OK(g_nu == 0); g_unidad = 0; OK(mfi_todas() == -1); g_unidad = 1;
     g_nd = 0; g_red = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == 0 && c == 3); }      /* sin red, a la tercera lo deja */
     { uint32_t s[8] = { 0, 0xFFFFFF, 0x100000, 0x300000, 0, 0xFFFFFF, 0x100000, 0x300000 }, d[2]; mft_reduce(s, 4, 2, d, 2, 1, 0); OK(d[0] == 0x7F7F7F && d[1] == 0x200000); }
+    { char q[80]; OK(!strcmp(mfi_sistema("486", q, sizeof q), "MS-DOS 6.22 y Windows 3.11") && !strcmp(mfi_sistema("plus", q, sizeof q), "Sistema 6.0.8")); T[0] = 0; OK(mfi_orden("mmx", T, sizeof T) && strstr(T, "instalarle: Windows 95 OSR2")); }      /* SOMA_1237_QUE_INSTALAR */
     T[0] = 0; OK(mfi_orden("pentium", T, sizeof T) && strstr(T, "Intel Pentium") && strstr(T, "475 millones") == 0 && strstr(T, "1993")); OK(!mfi_orden("zx81", T, sizeof T));
     if (fallos) return 1;
     printf("test_fichas_1227: OK\n");

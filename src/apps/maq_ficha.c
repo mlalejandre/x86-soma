@@ -173,13 +173,30 @@ static int galeria_fotos(struct mfi *m, int x, int y, int w, int desde, int hast
     int s = 10, tw = (w - s * 3) / 4, th = tw * 72 / 100; for (int i = 0; i < n; i++) { int cx = x + i * (tw + s); (void)pinta_foto(m, desde + i, cx, y, tw, th, 0); if (g_pinta) { if (desde + i == k && !fuera(y, th)) for (int b = 1; b < 4; b++) fb_stroke_rrect_aa(cx - b, y - b, tw + 2 * b, th + 2 * b, P->r, O(P->acento)); zona(cx, y, tw, th, Z_FOTO, desde + i); } }
     return y + th + 12;
 }
+/* SOMA_1237_QUE_INSTALAR: el sistema que mejor le va, los otros que valen y el que no */
+static int instala(int f, int x, int y, int w, int pinta)
+{
+    int n = cuantas(f, 'o'), y0 = y; if (!n) return y;
+    if (pinta) { int h = instala(f, 0, 0, w, 0) - 14; caja(x, y, w, h); if (!g_mac && !fuera(y, h)) rr(x, y + 12, 4, h - 24, 2, O(P->bien)); }
+    int g = g_pinta; g_pinta = g && pinta; tx(x + 14, y + 8, 24, T("Qu\303\251 instalarle"), 15, g_mac ? P->txt : P->bien, 1); y += 38;
+    for (int i = 0; i < n; i++) {
+        struct tr l = linea(f, 'o', i), a = parte(l, 0), e; int no = a.n && a.p[0] == '-'; if (no) { a.p++; a.n--; }
+        e = T(no ? "Mejor no" : i ? "Tambi\303\251n" : "Recomendado"); int ew = an(T("Recomendado"), 11, 1) + 16, k = w > 330 ? ew + 24 : 14, py = y; uint32_t c = no ? P->mal : i ? P->dim : P->bien;
+        if (i) re(x + 14, y - 5, w - 28, 1, g_mac ? 0xC9C8C0 : P->borde);
+        if (w > 330) { if (!fuera(y, 20)) { if (g_mac) { re(x + 14, y + 1, ew, 19, c); re(x + 15, y + 2, ew - 2, 17, i ? 0xFFFFFF : c); } else { rr(x + 14, y + 1, ew, 19, 9, (i ? 0x30000000u : 0xFF000000u) | c); } } txw(x + 14, y + 1, ew, 19, e, 11, i ? c : g_mac ? 0xFFFFFF : 0x06140E, 1, 1); }
+        else { tx(x + k, y, 18, e, 11, c, 1); py += 18; }
+        py = parrafo(x + k, py, w - k - 14, a, 14, no ? P->dim : P->txt, 1); y = parrafo(x + k, py + 1, w - k - 14, parte(l, 1), 12, P->dim, 0) + 11;
+    }
+    g_pinta = g; return y > y0 ? y + 14 : y;
+}
+const char *mfi_sistema(const char *clave, char *o, uint32_t max) { int f = mfi_busca(clave); if (max) o[0] = 0; if (f >= 0) catt(o, parte(linea(f, 'o', 0), 0), max); return o; }
 static int hoja_historia(struct mfi *m, int x, int y, int w)
 {
     int f = m->cual, dos = w >= 700, n = cuantas(f, 'f'), iw = dos ? w * 44 / 100 : w, dx = dos ? x + iw + 26 : x, dw = dos ? w - iw - 26 : w, t = n ? n : fotos(f), yi = y; char a[8]; int v = g_fi[f].anno; for (int i = 3; i >= 0; i--) { a[i] = (char)('0' + v % 10); v /= 10; } a[4] = 0;
     yi = galeria_fotos(m, x, y, iw, 0, t); int yd = dos ? y : yi + 8;
     tx(dx, yd, 46, T(a), 38, g_mac ? P->txt : P->acento2, 1); int aw = an(T(a), 38, 1) + 16; int yl = yd + 5, hl = alto_de(dw - aw, linea(f, 'l', 0), 15, 1); (void)parrafo(dx + aw, hl < 34 ? yl + 7 : yl - 1, dw - aw, linea(f, 'l', 0), 15, P->txt, 1); yd += (hl > 46 ? hl : 46) + 10;
     if (g_fi[f].mac == g_mac && g_fi[f].ya) (void)boton(dx, yd, 28, "Usar este ordenador", 0, Z_USA, f); else tx(dx, yd, 28, T(!g_fi[f].ya ? "SOMA MAC todav\303\255a no lo enciende: est\303\241 en camino." : g_fi[f].mac ? "Este se enciende en SOMA MAC." : "Este se enciende en SOMA PC."), 12, P->dim, 0);
-    yd += 40; int hd; { int g = g_pinta; g_pinta = 0; hd = datos(f, 'd', 0, 0, dw - 28); g_pinta = g; } caja(dx, yd, dw, hd + 14); (void)datos(f, 'd', dx + 14, yd + 6, dw - 28); yd += hd + 28;
+    yd += 40; int hd; { int g = g_pinta; g_pinta = 0; hd = datos(f, 'd', 0, 0, dw - 28); g_pinta = g; } caja(dx, yd, dw, hd + 14); (void)datos(f, 'd', dx + 14, yd + 6, dw - 28); yd += hd + 28; yd = instala(f, dx, yd, dw, 1);
     yd = parrafos(f, 'h', dx, yd, dw); return yi > yd ? yi : yd;
 }
 /* cuantos transistores, todos a la misma escala: los primeros no se ven, y esa es la gracia */
@@ -221,7 +238,7 @@ static int tarjetas(int f, char t, int x, int y, int w, const char *tit)
     }
     return y + 8;
 }
-static int hoja_programas(struct mfi *m, int x, int y, int w) { int f = m->cual; y = tarjetas(f, 's', x, y, w, "Sistemas operativos"); y = tarjetas(f, 'e', x, y, w, "Ventanas y escritorios"); return tarjetas(f, 'g', x, y, w, "Lo que todo el mundo usaba"); }
+static int hoja_programas(struct mfi *m, int x, int y, int w) { int f = m->cual; y = instala(f, x, y, w, 1); y = tarjetas(f, 's', x, y, w, "Sistemas operativos"); y = tarjetas(f, 'e', x, y, w, "Ventanas y escritorios"); return tarjetas(f, 'g', x, y, w, "Lo que todo el mundo usaba"); }
 static int hoja_sabias(struct mfi *m, int x, int y, int w)
 {
     int f = m->cual, n = cuantas(f, 'c'), col = w >= 700 ? 2 : 1, s = 14, cw = (w - (col - 1) * s) / col;
@@ -331,12 +348,14 @@ static void linea2(char *o, uint32_t max, struct tr l) { cat(o, "  ", max); catt
 int mfi_orden(const char *c, char *o, uint32_t max)
 {
     int f = mfi_busca(c); if (f < 0) return 0;
-    catt(o, linea(f, 'n', 0), max); cat(o, "\n", max); catt(o, linea(f, 'l', 0), max); cat(o, "\n", max); for (int i = 0; i < cuantas(f, 'd'); i++) linea2(o, max, linea(f, 'd', i)); for (int i = 0; i < cuantas(f, 'c') && i < 3; i++) linea2(o, max, linea(f, 'c', i));
+    catt(o, linea(f, 'n', 0), max); cat(o, "\n", max); catt(o, linea(f, 'l', 0), max); cat(o, "\n", max); for (int i = 0; i < cuantas(f, 'd'); i++) linea2(o, max, linea(f, 'd', i));
+    cat(o, "  Qu\303\251 instalarle: ", max); catt(o, parte(linea(f, 'o', 0), 0), max); cat(o, "\n", max);
+    for (int i = 0; i < cuantas(f, 'c') && i < 3; i++) linea2(o, max, linea(f, 'c', i));
     return 1;
 }
 int mfi_mal(char *o, uint32_t max)
 {
-    static const struct { char t; int min, max, partes; } R[] = { { 'n', 1, 1, 1 }, { 'b', 1, 1, 1 }, { 'l', 1, 1, 1 }, { 'a', 1, 1, 1 }, { 't', 1, 1, 1 }, { 'j', 1, 1, 1 }, { 'k', 1, 1, 1 }, { 'd', 4, 6, 2 }, { 'h', 2, 4, 1 }, { 'p', 5, 10, 2 }, { 'i', 1, 4, 1 }, { 's', 1, 6, 2 }, { 'e', 1, 4, 2 }, { 'g', 5, 8, 2 }, { 'c', 3, 6, 2 }, { 'q', 1, 1, 1 }, { 'r', 3, 3, 1 }, { 'x', 1, 1, 1 }, { 'f', 0, 3, 5 }, { 'z', 0, 3, 5 } };
+    static const struct { char t; int min, max, partes; } R[] = { { 'n', 1, 1, 1 }, { 'b', 1, 1, 1 }, { 'l', 1, 1, 1 }, { 'a', 1, 1, 1 }, { 't', 1, 1, 1 }, { 'j', 1, 1, 1 }, { 'k', 1, 1, 1 }, { 'd', 4, 6, 2 }, { 'h', 2, 4, 1 }, { 'p', 5, 10, 2 }, { 'i', 1, 4, 1 }, { 'o', 2, 4, 2 }, { 's', 1, 6, 2 }, { 'e', 1, 4, 2 }, { 'g', 5, 8, 2 }, { 'c', 3, 6, 2 }, { 'q', 1, 1, 1 }, { 'r', 3, 3, 1 }, { 'x', 1, 1, 1 }, { 'f', 0, 3, 5 }, { 'z', 0, 3, 5 } };
     lee(); int mal = 0; if (max) o[0] = 0;
     for (int f = 0; f < g_nf; f++) {
         int suma = 0, bien = 0, cpu = 0, total = g_fi[f].z - g_fi[f].a;
