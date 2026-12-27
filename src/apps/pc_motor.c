@@ -3,7 +3,7 @@
 
 static void cp(uint8_t *d, const uint8_t *s, uint32_t n) { __builtin_memcpy(d, s, n); }
 
-uint32_t pcmo_ram(uint32_t p) { return p < PCP_N && PC_PERFILES[p].listo ? (PC_PERFILES[p].ram_kb + (PC_PERFILES[p].video_kb > 256 ? PC_PERFILES[p].video_kb : 0)) * 1024u : 0; }
+uint32_t pcmo_ram(uint32_t p) { return p < PCP_N && PC_PERFILES[p].listo ? (PC_PERFILES[p].ram_kb + (PC_PERFILES[p].video_kb > 256 ? PC_PERFILES[p].video_kb : 0) + PC_PERFILES[p].vudu_kb) * 1024u : 0; }
 
 /* un sector: la primera vez se pide fuera; cuando vuelve a preguntar por el mismo y ya esta, se da */
 static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int escribe)
@@ -64,11 +64,13 @@ static int pinta(struct pc_motor *o)
     struct pc_maq *m = &o->m;
     uint32_t fase = (uint32_t)(m->t * 35u / PC_HZ);          /* media cuenta de cuadros: el cursor late a unos 2 Hz */
     uint64_t h = 0xCBF29CE484222325ull ^ ((fase >> 3) & 3);
-    h = mezcla(h, m->vram, sizeof m->vram); 
+    if (pcz_sale(m)) h = mezcla(h, &m->vudu.veces, sizeof m->vudu.veces); else {      /* SOMA_1221_PC_VOODOO */
+    h = mezcla(h, m->vram, sizeof m->vram);
     if (m->sv.on) { uint32_t n = m->sv.paso * m->sv.h, a = m->sv.ini; h = mezcla(h, &m->sv, sizeof m->sv); if (m->sv.bpp == 4) { n *= 4; a *= 4; } if (a < m->vga_n) h = mezcla(h, m->vga + a, n < m->vga_n - a ? n : m->vga_n - a); }
     else h = mezcla(h, m->vga, 262144u);
     h = mezcla(h, m->crtc, sizeof m->crtc); h = mezcla(h, m->attr, sizeof m->attr); h = mezcla(h, m->dac, sizeof m->dac); h = mezcla(h, m->gc, sizeof m->gc); h = mezcla(h, m->seq, sizeof m->seq);
     { const struct pc_raton *r = &m->raton; int32_t k[5] = { r->ver > 0, r->ver > 0 ? r->x : 0, r->ver > 0 ? r->y : 0, m->modo, m->dac_m }; h = mezcla(h, k, sizeof k); if (r->ver > 0) h = mezcla(h, r->mas, sizeof r->mas); }
+    }
     if (o->pintada && h == o->firma) return 0;
     o->firma = h; o->pintada = 1;
     int w = 0, a = 0; o->nueva = 1;

@@ -3,12 +3,12 @@
 
 /* las velocidades son las de la epoca: unas 0,33 MIPS un 8086 a 4,77 MHz; el resto, cuando llegue su fase, se ajusta midiendo */
 const struct pc_perfil PC_PERFILES[PCP_N] = {
-    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 4773, 640, 256, 330, 1 },
-    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 33000, 4096, 1024, 6000, 1 },
-    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 66000, 16384, 2048, 30000, 1 },
-    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 133000, 32768, 4096, 110000, 1 },
-    { "286", "SOMA PC AT", "286 a 12 MHz", PCN_286, 12000, 2048, 256, 1300, 1 },      /* SOMA_1217_PC_286_MMX */
-    { "mmx", "SOMA PC MMX", "Pentium MMX a 200 MHz", PCN_586M, 200000, 65536, 4096, 180000, 1 },
+    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 4773, 640, 256, 0, 330, 1 },
+    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 33000, 4096, 1024, 0, 6000, 1 },
+    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 66000, 16384, 2048, 0, 30000, 1 },
+    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 133000, 32768, 4096, PCZ_MEM / 1024, 110000, 1 },
+    { "286", "SOMA PC AT", "286 a 12 MHz", PCN_286, 12000, 2048, 256, 0, 1300, 1 },      /* SOMA_1217_PC_286_MMX */
+    { "mmx", "SOMA PC MMX", "Pentium MMX a 200 MHz", PCN_586M, 200000, 65536, 4096, PCZ_MEM / 1024, 180000, 1 },
 };
 
 #define PZ(p, v, n) do { uint8_t *z_ = (uint8_t *)(p); for (uint32_t i_ = 0; i_ < (uint32_t)(n); i_++) z_[i_] = (uint8_t)(v); } while (0)
@@ -340,6 +340,7 @@ static uint32_t entra(void *x, uint16_t p, int n)
 {
     uint32_t v = 0; bus((struct pc_maq *)x, n);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) return pcg_in((struct pc_maq *)x, p);     /* SOMA_1214_PC_SVGA */
+    if (p >= 0xCF8 && p <= 0xCFF && pcz_pci_in((struct pc_maq *)x, p, n, &v)) return v;      /* SOMA_1221_PC_VOODOO: el bus PCI */
     if ((p == 0x1F0 || p == 0x170) && n >= 2 && pcid_in((struct pc_maq *)x, p, n) >= 0) return ((struct pc_maq *)x)->ide_dato;      /* SOMA_1220_PC_IDE */
     for (int i = 0; i < n; i++) v |= (uint32_t)in8((struct pc_maq *)x, (uint16_t)(p + i)) << (8 * i);
     return v;
@@ -348,6 +349,7 @@ static void sale(void *x, uint16_t p, uint32_t v, int n)
 {
     bus((struct pc_maq *)x, n);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) { pcg_out((struct pc_maq *)x, p, v & 0xFFFF); return; }
+    if (p >= 0xCF8 && p <= 0xCFF && pcz_pci_out((struct pc_maq *)x, p, v, n)) return;
     if ((p == 0x1F0 || p == 0x170) && n >= 2 && pcid_out((struct pc_maq *)x, p, v, n)) return;
     for (int i = 0; i < n; i++) out8((struct pc_maq *)x, (uint16_t)(p + i), (uint8_t)(v >> (8 * i)));
 }
@@ -364,7 +366,7 @@ static uint8_t *pagina(void *x, uint32_t f, int escribe)
     if (f >= PC_LFB && f - PC_LFB < m->vga_n && pcg_hay(m)) return m->vga + (f - PC_LFB);
     return f <= m->ram_n && m->ram_n - f >= 4096u ? m->ram + f : 0;
 }
-static uint8_t mem_l(void *x, uint32_t f) { return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
+static uint8_t mem_l(void *x, uint32_t f) { struct pc_maq *m = (struct pc_maq *)x; if (f - m->c.ancho_ini < m->c.ancho_n) return (uint8_t)pcz_lee(m, f, 1); return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
 static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC0000u) pcv_esc((struct pc_maq *)x, f, v); }
 
 /* ---------------------------------------------------------------- encender y correr */
@@ -384,6 +386,7 @@ void pcm_reinicia(struct pc_maq *m)
     pcc_reinicia(c, m->perfil->nivel);
     (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0; m->k_aux = 0; pcp_reinicia(m); m->ps2.man = 0; m->ps2.tam = 3; m->ps2.c2 = 0;
     pcs_reinicia(m); m->pitido_t = 0; pcid_reinicia(m);
+    pcz_enciende(m, m->z_mem);
     a20(m, 1);                                        /* como la dejan casi todas las BIOS */
 }
 void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n)
@@ -394,6 +397,7 @@ void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uin
     if (p->video_kb > 256 && ram_n >= (p->ram_kb + p->video_kb) * 1024u) { m->vga = ram + m->ram_n; m->vga_n = p->video_kb * 1024u; PZ(m->vga, 0, m->vga_n); }
     PZ(ram, 0, m->ram_n);
     pcb_rom(m);
+    m->z_mem = p->vudu_kb && ram_n >= (p->ram_kb + p->video_kb + p->vudu_kb) * 1024u ? ram + (p->ram_kb + p->video_kb) * 1024u : 0;
     pcm_reinicia(m);
 }
 int pcm_corre(struct pc_maq *m, uint32_t us)

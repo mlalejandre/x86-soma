@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-942 documentos.
+943 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1221 | [una Voodoo Graphics en el Pentium de SOMA PC](PARCHE_1221_PC_VOODOO.md) |
 | 1220 | [los puertos de los discos y el ratón PS/2 de SOMA PC, el camino de Windows](PARCHE_1220_PC_IDE.md) |
 | 1219 | [SOMA PC tiene lector de CD-ROM](PARCHE_1219_PC_CD.md) |
 | 1218 | [la ventana de SOMA PC, como un ordenador de verdad](PARCHE_1218_PC_ASPECTO.md) |

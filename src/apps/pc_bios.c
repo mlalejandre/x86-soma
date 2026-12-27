@@ -547,6 +547,7 @@ static void int1a(struct pc_maq *m)
     struct pcc *c = &m->c;
     int y, mo, d, h, mi, s, ds;
     switch (AH) {
+    case 0xB1: { int e = pcz_bios(m); AH = (uint8_t)e; bandera(c, PF_C, e != 0); break; }      /* SOMA_1221_PC_VOODOO: la BIOS del bus PCI */
     case 0: DX = b16(c, 0x6C); CX = b16(c, 0x6E); AL = b8(c, 0x70); p8(c, 0x70, 0); break;
     case 1: p16(c, 0x6C, DX); p16(c, 0x6E, CX); p8(c, 0x70, 0); break;
     case 2: pcm_fecha(m, &y, &mo, &d, &h, &mi, &s, &ds); CH = pcm_bcd(h); CL = pcm_bcd(mi); DH = pcm_bcd(s); DL = 0; bandera(c, PF_C, 0); break;

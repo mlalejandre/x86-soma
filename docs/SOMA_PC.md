@@ -37,7 +37,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1221, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1222, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -80,6 +80,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - [x] 1215 Sound Blaster Pro (386) y 16 (486 y Pentium), con OPL3.
 - [x] 1219 CD-ROM: .iso, .cue y .bin, MSCDEX y música.
 - [x] 1220 IDE, ATAPI, disquetes y ratón PS/2 por sus puertos, para Windows.
+- [x] 1221 Voodoo Graphics en el Pentium, con su demostración.
 
 **Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.
 
@@ -106,6 +107,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - `src/apps/pc_aspecto.[ch]`: el dibujo de los microchips, los botones, el marcador y las unidades. `pc_suelta.[ch]`: lo que se suelta en la ventana, a S:.
 - `src/apps/pc_cd.[ch]`: el CD por el lado de DOS (ISO 9660, MSCDEX, música). `pc_cdimg.[ch]`: la imagen, por el lado de SOMA.
 - `src/apps/pc_ide.[ch]`: IDE, ATAPI y disquetes por sus puertos. El ratón PS/2, en `pc_raton.c`.
+- `src/apps/pc_vudu.[ch]`: la Voodoo y el bus PCI.
 - `src/apps/pc_app.[ch]`: la ventana. Con la máquina solo habla el hilo `somapc`; lo demás lo apunta en `g_quiere`.
 - `src/apps/pc_fat.[ch]` y `src/apps/pc_unidad.[ch]`: el disco C: visto desde SOMA. Las operaciones de `pc_unidad.c` llegan con el cerrojo de las unidades cogido:
   para leer la imagen, solo `unid_dentro_*`.
@@ -122,7 +124,7 @@ gcc -O2 -fwrapv tools/pc_prueba_x87i.c src/apps/pc_cpu.c src/apps/pc_fpu.c -o /t
 gcc -O2 -fwrapv tools/pc_prueba_486.c src/apps/pc_cpu.c src/apps/pc_fpu.c -o /tmp/p486 && /tmp/p486         # lo del 486 y el Pentium
 python3 tools/pc_prueba_vga.py             # la pantalla contra la VGA de QEMU, punto por punto (nasm, qemu-system-i386, Pillow); con `svga`, los modos VESA
 PC_DOS=disquete.img python3 tests/prueba_somapc_1203.py CARPETA         # dentro de SOMA, en QEMU, con capturas; igual las demás prueba_somapc_*:
-                                           # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210, juegos_1211, 586_1213, svga_1214, aspecto_1218 y cd_1219
+                                           # disco_1204 (C:), s_1205 (S:), vga_1206 (gráficos y ratón), son_1207, 386_1209, completa_1210, juegos_1211, 586_1213, svga_1214, aspecto_1218, cd_1219 y vudu_1221
 PC_DOS=disquete.img ./build/tests/test_pc_maq_1202     # además, arranca ese DOS
 ```
 

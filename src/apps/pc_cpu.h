@@ -64,6 +64,10 @@ struct pcc {
     uint8_t *(*pagina)(void *ctx, uint32_t fis, int escribe);
     uint8_t (*lee)(void *ctx, uint32_t fis);
     void (*esc)(void *ctx, uint32_t fis, uint8_t v);
+    /* SOMA_1221_PC_VOODOO: un aparato con registros en memoria, en ancho_n bytes desde ancho_ini (0: no hay): lo de 2 o 4 bytes le llega entero. Lo que no
+     * es memoria directa se traduce muchas veces seguidas: mm guarda las ultimas paginas (por anillo y por escritura) */
+    uint32_t ancho_ini, ancho_n; uint32_t (*lee_n)(void *ctx, uint32_t fis, int bytes); void (*esc_n)(void *ctx, uint32_t fis, uint32_t v, int bytes);
+    struct { uint32_t pag, fis; } mm[4][8];
     uint32_t (*ent)(void *ctx, uint16_t puerto, int bytes);
     void (*sal)(void *ctx, uint16_t puerto, uint32_t v, int bytes);
     uint64_t (*ciclos)(void *ctx);     /* el contador del Pentium (RDTSC); 0: las instrucciones hechas */

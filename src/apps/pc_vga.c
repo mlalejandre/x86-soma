@@ -248,6 +248,7 @@ static void flecha(struct pc_maq *m, uint32_t *px, int W, int H)
 }
 void pcv_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase)
 {
+    if (pcz_sale(m)) { pcz_mide(m, pw, ph); pcz_imagen(m, px); return; }     /* SOMA_1221_PC_VOODOO */
     if (m->sv.on) {                                            /* SOMA_1214_PC_SVGA */
         static uint32_t P[256]; uint32_t q[16]; for (uint32_t i = 0; i < 256; i++) P[i] = rgb(m, i);
         for (uint32_t i = 0; i < 16; i++) q[i] = rgb(m, color16(m, i));

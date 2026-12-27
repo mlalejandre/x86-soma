@@ -8,6 +8,7 @@
 #include "pc_cpu.h"
 #include "pc_son.h"
 #include "pc_ide.h"
+#include "pc_vudu.h"
 
 #define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
 #define PC_IMG_W 1280                         /* la imagen mas grande: SOMA_1214_PC_SVGA */
@@ -21,7 +22,7 @@ struct pc_perfil {
     const char *clave, *nombre, *cpu;
     int nivel;                                /* PCN_* */
     uint32_t khz;                             /* los del reloj de su procesador (y del contador del Pentium) */
-    uint32_t ram_kb, video_kb, ipms;                    /* memoria; instrucciones por milisegundo */
+    uint32_t ram_kb, video_kb, vudu_kb, ipms;           /* memoria (vudu: la de la Voodoo, SOMA_1221_PC_VOODOO); instrucciones por milisegundo */
     int listo;                                /* 0: aun no esta (que fase lo trae, en docs/SOMA_PC.md) */
 };
 extern const struct pc_perfil PC_PERFILES[PCP_N];
@@ -88,6 +89,7 @@ struct pc_maq {
     uint32_t vacias; uint64_t vacia_t;        /* INT 16h preguntando en balde: la maquina no hace nada */
     uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */
     /* lo de fuera */
+    struct pc_vudu vudu; uint8_t *z_mem;                     /* SOMA_1221_PC_VOODOO */
     struct pc_ide ide; uint32_t ide_dato;     /* SOMA_1220_PC_IDE: los puertos de los discos (pc_ide.c); ide_dato: lo leido del 1F0h */
     void *ctx; struct pc_cd *cd;                             /* SOMA_1219_PC_CD: el lector, si lo hay: su musica se mezcla (pc_son.c) */
     int (*red)(void *ctx, struct pc_maq *m, uint8_t n);      /* SOMA_1205_PC_COMPARTIDA: los servicios 80h a 82h (pc_red.c); 0: no hay */

@@ -42,7 +42,7 @@ def svga(cap, cuales):
 
 
 def compila(d):
-    prog = os.path.join(d, 'v'); S = [os.path.join(RAIZ, 'src/apps', x) for x in ('pc_cpu.c', 'pc_fpu.c', 'pc_maq.c', 'pc_bios.c', 'pc_vga.c', 'pc_svga.c', 'pc_cd.c', 'pc_raton.c', 'pc_son.c', 'pc_opl.c')]
+    prog = os.path.join(d, 'v'); S = [os.path.join(RAIZ, 'src/apps', x) for x in ('pc_cpu.c', 'pc_fpu.c', 'pc_maq.c', 'pc_bios.c', 'pc_vga.c', 'pc_svga.c', 'pc_cd.c', 'pc_ide.c', 'pc_vudu.c', 'pc_raton.c', 'pc_son.c', 'pc_opl.c')]
     subprocess.check_call([os.environ.get('CC', 'cc'), '-O2', '-fwrapv', '-w', os.path.join(RAIZ, 'tests/pc_vga_1206.c')] + S + ['-o', prog])
     return prog
 

@@ -18,6 +18,7 @@ static NOINL __attribute__((noreturn)) void falta(struct pcc *c, uint32_t vec, u
 void pcc_tlb_vacia(struct pcc *c)
 {
     for (uint32_t u = 0; u < 2; u++) for (uint32_t i = 0; i < PCC_TLB; i++) c->tlb[u][i].r = c->tlb[u][i].w = NADA;
+    for (uint32_t i = 0; i < 32; i++) c->mm[i >> 3][i & 7].pag = NADA;
     uint32_t e = pcc_eip(c);
     c->fp = c->fe = c->fw = 0; c->fbias = (uintptr_t)0 - e;
 }
@@ -52,15 +53,22 @@ static inline uint32_t fisica(struct pcc *c, uint32_t lin, int escribe) { return
 /* la pagina del anfitrion para esa direccion; 0 si hay que ir byte a byte. Rellena la TLB */
 static NOINL uint8_t *tlb_busca(struct pcc *c, uint32_t lin, int escribe)
 {
-    uint32_t f = fisica(c, lin, escribe), pag = lin >> 12;
+    uint32_t pag = lin >> 12, k = (uint32_t)(c->t == c->tlb[1]) * 2 + (uint32_t)(escribe != 0); if (c->mm[k][pag & 7].pag == pag) return 0;
+    uint32_t f = fisica(c, lin, escribe);
     struct pcc_tlb *t = &c->t[pag & (PCC_TLB - 1)];
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, escribe);
-    if (!p) return 0;
+    if (!p) { if (f >= 0xA0000 && (f < 0xC0000 || f - c->ancho_ini < c->ancho_n)) { c->mm[k][pag & 7].pag = pag; c->mm[k][pag & 7].fis = f & ~0xFFFu; } return 0; }
     uintptr_t d = (uintptr_t)p - (lin & ~0xFFFu);
     if (t->d != d) t->r = t->w = NADA;
     t->d = d;
     if (escribe) t->w = pag; else t->r = pag;
     return p + (lin & 0xFFFu);
+}
+/* tras un dir_l o un dir_e que ha dado 0: la direccion fisica */
+static inline uint32_t fis_mm(struct pcc *c, uint32_t lin, int escribe)
+{
+    uint32_t pag = lin >> 12, k = (uint32_t)(c->t == c->tlb[1]) * 2 + (uint32_t)(escribe != 0);
+    return c->mm[k][pag & 7].pag == pag ? c->mm[k][pag & 7].fis | (lin & 0xFFF) : fisica(c, lin, escribe);
 }
 INL uint8_t *dir_l(struct pcc *c, uint32_t lin)
 {
@@ -77,22 +85,24 @@ INL uint8_t *dir_e(struct pcc *c, uint32_t lin)
 uint8_t pcc_l8(struct pcc *c, uint32_t lin)
 {
     uint8_t *p = dir_l(c, lin);
-    return p ? *p : c->lee(c->ctx, fisica(c, lin, 0));
+    return p ? *p : c->lee(c->ctx, fis_mm(c, lin, 0));
 }
 void pcc_e8(struct pcc *c, uint32_t lin, uint8_t v)
 {
     uint8_t *p = dir_e(c, lin);
-    if (p) *p = v; else c->esc(c->ctx, fisica(c, lin, 1), v);
+    if (p) *p = v; else c->esc(c->ctx, fis_mm(c, lin, 1), v);
 }
 static NOINL uint32_t ln_lento(struct pcc *c, uint32_t lin, int n)
 {
     uint32_t v = 0;
+    if (c->ancho_n && (lin & 0xFFF) + (uint32_t)n <= 0x1000 && !dir_l(c, lin)) { uint32_t f = fis_mm(c, lin, 0); if (f - c->ancho_ini < c->ancho_n) return c->lee_n(c->ctx, f, n); }     /* SOMA_1221_PC_VOODOO */
     for (int i = 0; i < n; i++) v |= (uint32_t)pcc_l8(c, lin + (uint32_t)i) << (8 * i);
     return v;
 }
 static NOINL void en_lento(struct pcc *c, uint32_t lin, uint32_t v, int n)
 {
     if ((lin & 0xFFF) + (uint32_t)n > 0x1000) (void)dir_e(c, lin + (uint32_t)n - 1);   /* que falte antes de escribir la mitad */
+    else if (c->ancho_n && !dir_e(c, lin)) { uint32_t f = fis_mm(c, lin, 1); if (f - c->ancho_ini < c->ancho_n) { c->esc_n(c->ctx, f, v, n); return; } }
     for (int i = 0; i < n; i++) pcc_e8(c, lin + (uint32_t)i, (uint8_t)(v >> (8 * i)));
 }
 static inline uint32_t ln(struct pcc *c, uint32_t lin, int n)
@@ -472,6 +482,7 @@ static void invlpg(struct pcc *c, uint32_t lin)
 {
     if (c->cr4 & 16) { pcc_tlb_vacia(c); return; }
     for (int i = 0; i < 2; i++) { struct pcc_tlb *t = &c->tlb[i][lin >> 12 & (PCC_TLB - 1)]; t->r = t->w = NADA; }
+    for (int i = 0; i < 4; i++) c->mm[i][lin >> 12 & 7].pag = NADA;
     if (((c->fp - c->fbias + c->s[PC_CS].base) ^ lin) >> 12 == 0) sin_codigo(c, EIP(c));
 }
 static void op_16(struct pcc *c, uint32_t op);

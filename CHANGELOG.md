@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1221_PC_VOODOO -->
+### SOMA PC tiene una Voodoo (1221)
+
+- **SOMA PC**: el Pentium lleva una aceleradora 3D como la 3dfx Voodoo, con su bus PCI. `C:\SOMA\VUDU` es una demostración para verla.
+
 <!-- SOMA_1220_PC_IDE -->
 ### SOMA PC: puertos de los discos y ratón PS/2 (1220)
 

@@ -22,6 +22,8 @@
 #include "pc_juegos.h"
 #include "pc_comparte.h"
 #include "pc_red_scom.h"
+#include "pc_vudu_com.h"
+#include "pc_vudu.h"
 #include "emu_ritmo.h"
 #ifndef WEB_HOST_TEST
 #include "unidades.h"
@@ -72,7 +74,7 @@ static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 
 static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB", "486, 16 MB", "Pentium, 32 MB", "286, 2 MB", "Pentium MMX, 64 MB" };
 static const uint8_t PER_O[N_PER] = { 0, 4, 1, 2, 3, 5 };      /* SOMA_1217_PC_286_MMX: en que orden se ensenan (los numeros se guardan) */
 static const char *const PER_C[N_PER] = { "classic", "386", "486", "pentium", "286", "mmx" };
-static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, (4096u + 1024u) * 1024u, (16384u + 2048u) * 1024u, (32768u + 4096u) * 1024u, 2048u * 1024u, (65536u + 4096u) * 1024u };      /* con la de video */
+static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, (4096u + 1024u) * 1024u, (16384u + 2048u) * 1024u, (32768u + 4096u) * 1024u + PCZ_MEM, 2048u * 1024u, (65536u + 4096u) * 1024u + PCZ_MEM };      /* con la de video y la de la Voodoo */
 static int g_vels[N_PER] = { 0, 4, 6, 8, 2, 9 }, g_per;
 static volatile int g_lento;               /* SOMA_1218_PC_ASPECTO: el boton Turbo, sin apretar: como un XT (4,77) o un AT de 8 MHz */
 static const uint16_t MHZ[N_VEL] = { 477, 800, 1200, 1600, 3300, 5000, 6600, 7500, 13300, 20000 };      /* por cien */
@@ -509,6 +511,7 @@ static int prepara_s(void)
     if (b) kfree(b);
 #ifndef WEB_HOST_TEST
     if (!igual) { (void)unid_mkdir(PCU_RUTA "/SOMA", 0); (void)unid_escribir(PCU_RUTA "/SOMA/S.COM", PC_SCOM, sizeof PC_SCOM, 0); }
+    if (vfs_size(PCU_RUTA "/SOMA/VUDU.COM") != (int)sizeof PC_VUDUCOM) { (void)unid_mkdir(PCU_RUTA "/SOMA", 0); (void)unid_escribir(PCU_RUTA "/SOMA/VUDU.COM", PC_VUDUCOM, sizeof PC_VUDUCOM, 0); }     /* SOMA_1221_PC_VOODOO: la demostracion */
 #else
     (void)igual;
 #endif
@@ -684,7 +687,7 @@ static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (
 #define PANEL_H 76
 #define UNID_H  64
 static const char *const PER_CPU[N_PER] = { "8086 a 4,77 MHz", "386 DX a 33 MHz", "486 DX2 a 66 MHz", "Pentium a 133 MHz", "286 a 12 MHz", "Pentium MMX a 200 MHz" };
-static const char *const PER_LLEVA[N_PER] = { "640 KB, VGA, Sound Blaster", "4 MB, SVGA, Sound Blaster Pro", "16 MB, SVGA, Sound Blaster 16", "32 MB, SVGA, Sound Blaster 16", "2 MB, VGA, Sound Blaster", "64 MB, SVGA, Sound Blaster 16" };
+static const char *const PER_LLEVA[N_PER] = { "640 KB, VGA, Sound Blaster", "4 MB, SVGA, Sound Blaster Pro", "16 MB, SVGA, Sound Blaster 16", "32 MB, Voodoo, Sound Blaster 16", "2 MB, VGA, Sound Blaster", "64 MB, Voodoo, Sound Blaster 16" };
 static int estado_de(int x, int y, int w, int h, int puesto) { return (en(x, y, w, h) ? PCA_ENCIMA : 0) | (puesto ? PCA_PUESTO : 0); }
 static void rotulo(int cx, int y, const char *s) { tx(cx - tw(s, 10, 0) / 2, y, 14, s, 10, C_DIM, 0); }
 static void mhz_texto(char *o) { uint32_t v = MHZ[vel_ef()]; if (g_on && g_da < 100) v = v * g_da / 100u; o[0] = 0; num(o, v / 100u, 12); if (v < 1000 && v % 100) { char k[4] = { '.', (char)('0' + v / 10 % 10), (char)('0' + v % 10), 0 }; cat(o, k, 12); } }
