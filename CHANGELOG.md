@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1251_LISA -->
+### SOMA MAC tiene el Apple Lisa (1251)
+
+- El de 1983, con su disquetera, su disco ProFile y su botón de encendido por programa (F12). La ROM la pone el autor.
+
 <!-- SOMA_1250_AP1_MONITOR -->
 ### El Apple 1 arranca sin ROM (1250)
 

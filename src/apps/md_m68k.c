@@ -17,15 +17,19 @@ static const int BYTES[3] = { 1, 2, 4 };
 static int g_err;                 /* error de direccion en la instruccion en curso */
 static uint32_t g_err_dir; static int g_err_esc, g_err_ins;
 static void fallo(uint32_t dir, int esc, int ins) { if (!g_err) { g_err = 1; g_err_dir = dir; g_err_esc = esc; g_err_ins = ins; } }
-static uint32_t lee8(struct m68k *c, uint32_t a) { if (g_err) return 0; return c->lee8(c->ctx, a & 0xFFFFFF); }
-static uint32_t lee16(struct m68k *c, uint32_t a) { if (g_err) return 0; if (a & 1) { fallo(a, 0, 0); return 0; } return c->lee16(c->ctx, a & 0xFFFFFF); }
+static struct m68k *g_bcpu; static int g_bus;      /* SOMA_1251_LISA */
+void m68k_con_bus(struct m68k *c) { g_bcpu = c; g_bus = 0; }
+void m68k_fallo_bus(int si) { g_bus = si; }
+static uint32_t bus(struct m68k *c, uint32_t a, int esc, int ins, uint32_t v) { if (__builtin_expect(g_bus, 0) && c == g_bcpu) { g_bus = 0; fallo(a, esc, ins); g_err = 2; return 0; } return v; }
+static uint32_t lee8(struct m68k *c, uint32_t a) { if (g_err) return 0; return bus(c, a, 0, 0, c->lee8(c->ctx, a & 0xFFFFFF)); }
+static uint32_t lee16(struct m68k *c, uint32_t a) { if (g_err) return 0; if (a & 1) { fallo(a, 0, 0); return 0; } return bus(c, a, 0, 0, c->lee16(c->ctx, a & 0xFFFFFF)); }
 static uint32_t lee32(struct m68k *c, uint32_t a) { uint32_t h = lee16(c, a); return h << 16 | lee16(c, a + 2); }
-static void esc8(struct m68k *c, uint32_t a, uint32_t v) { if (!g_err) c->esc8(c->ctx, a & 0xFFFFFF, (uint8_t)v); }
-static void esc16(struct m68k *c, uint32_t a, uint32_t v) { if (g_err) return; if (a & 1) { fallo(a, 1, 0); return; } c->esc16(c->ctx, a & 0xFFFFFF, (uint16_t)v); }
-static void esc32(struct m68k *c, uint32_t a, uint32_t v) { if (g_err) return; if (a & 1) { fallo(a, 1, 0); return; } c->esc16(c->ctx, a & 0xFFFFFF, (uint16_t)(v >> 16)); c->esc16(c->ctx, (a + 2) & 0xFFFFFF, (uint16_t)v); }
+static void esc8(struct m68k *c, uint32_t a, uint32_t v) { if (g_err) return; c->esc8(c->ctx, a & 0xFFFFFF, (uint8_t)v); bus(c, a, 1, 0, 0); }
+static void esc16(struct m68k *c, uint32_t a, uint32_t v) { if (g_err) return; if (a & 1) { fallo(a, 1, 0); return; } c->esc16(c->ctx, a & 0xFFFFFF, (uint16_t)v); bus(c, a, 1, 0, 0); }
+static void esc32(struct m68k *c, uint32_t a, uint32_t v) { if (g_err) return; if (a & 1) { fallo(a, 1, 0); return; } c->esc16(c->ctx, a & 0xFFFFFF, (uint16_t)(v >> 16)); bus(c, a, 1, 0, 0); if (g_err) return; c->esc16(c->ctx, (a + 2) & 0xFFFFFF, (uint16_t)v); bus(c, a + 2, 1, 0, 0); }
 static uint32_t lee(struct m68k *c, uint32_t a, int sz) { return sz == 0 ? lee8(c, a) : sz == 1 ? lee16(c, a) : lee32(c, a); }
 static void esc(struct m68k *c, uint32_t a, int sz, uint32_t v) { if (sz == 0) esc8(c, a, v); else if (sz == 1) esc16(c, a, v); else esc32(c, a, v); }
-static uint32_t pide16(struct m68k *c) { if (c->pc & 1) { fallo(c->pc, 0, 1); return 0; } uint32_t v = g_err ? 0 : c->lee16(c->ctx, c->pc & 0xFFFFFF); c->pc += 2; return v; }
+static uint32_t pide16(struct m68k *c) { if (c->pc & 1) { fallo(c->pc, 0, 1); return 0; } uint32_t v = g_err ? 0 : bus(c, c->pc, 0, 1, c->lee16(c->ctx, c->pc & 0xFFFFFF)); c->pc += 2; return v; }
 static uint32_t pide32(struct m68k *c) { uint32_t h = pide16(c); return h << 16 | pide16(c); }
 static void mete16(struct m68k *c, uint32_t v) { c->a[7] -= 2; esc16(c, c->a[7], v); }
 static void mete32(struct m68k *c, uint32_t v) { c->a[7] -= 4; esc32(c, c->a[7], v); }
@@ -765,20 +769,28 @@ int m68k_paso(struct m68k *c)
     if (c->parado) { c->ciclos = 4; return 4; }
     g_err = 0; c->error_dir = 0;
     uint32_t pc0 = c->pc;
-    uint16_t sr0 = c->sr;
+    uint16_t sr0 = c->sr; uint32_t pf = pc0 + 2, rd[8], ra[8]; if (c == g_bcpu) { __builtin_memcpy(rd, c->d, 32); __builtin_memcpy(ra, c->a, 32); }
     int n = ejecuta(c);
+    if (c == g_bcpu && !c->error_dir) {      /* SOMA_1251_LISA: un salto pide la primera instruccion de alli antes de acabar, y si no esta, el PC que se guarda es el del salto */
+        uint16_t op = c->ir; int salto = op >> 12 == 6 || (op & 0xFFF8) == 0x4E70 || (op & 0xFF80) == 0x4E80 || (op & 0xF0F8) == 0x50C8;
+        if (!g_err && salto && !(c->pc & 1)) {
+            (void)bus(c, c->pc, 0, 1, c->lee16(c->ctx, c->pc & 0xFFFFFF));
+            if (g_err && (op & 0xFF00) == 0x6100) pf = c->pc;
+            else if (g_err && (op & 0xFFC0) == 0x4E80) { c->a[7] += 4; pf = (op & 0x38) == 0x10 ? pc0 + 2 : op == 0x4EB9 ? pc0 + 6 : pc0 + 4; }
+        } else if (g_err == 2) { __builtin_memcpy(c->d, rd, 32); if (!((sr0 ^ c->sr) & SR_S)) __builtin_memcpy(c->a, ra, 32); }
+    }
     if (!g_err && (c->pc & 1)) fallo(c->pc, 0, 1);              /* saltar a una direccion impar */
     if (g_err) {
         /* error de direccion: marco de grupo 0 (7 palabras) y vector 3 */
-        uint32_t dir = g_err_dir; int escr = g_err_esc, ins = g_err_ins;
+        uint32_t dir = g_err_dir; int escr = g_err_esc, ins = g_err_ins, vec = g_err == 2 ? 8 : 12;
         g_err = 0; c->error_dir = 1;
         uint16_t viejo = c->sr;
         (void)sr0;
         m68k_pon_sr(c, (uint16_t)((c->sr | SR_S) & ~SR_T));
         if (c->a[7] & 1) { c->doble_fallo = 1; c->ciclos = 4; return 4; }
-        mete32(c, pc0 + 2); mete16(c, viejo); mete16(c, c->ir);
-        mete32(c, dir); mete16(c, (uint16_t)((c->ir & 0xFFE0) | (escr ? 0 : 0x10) | (ins ? 0 : 0x08) | (((viejo & SR_S) ? 5 : 1) + (ins ? 1 : 0))));
-        c->pc = lee32(c, 12);
+        mete32(c, pf); mete16(c, viejo); mete16(c, c->ir);
+        mete32(c, dir); mete16(c, (uint16_t)((c->ir & 0xFFE0) | (escr ? 0 : 0x10) | (ins || vec == 8 ? 0 : 0x08) | (((viejo & SR_S) ? 5 : 1) + (ins ? 1 : 0))));
+        c->pc = lee32(c, (uint32_t)vec);
         if (g_err) { c->doble_fallo = 1; g_err = 0; }
         n = 50;
     }

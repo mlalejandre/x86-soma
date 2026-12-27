@@ -64,10 +64,31 @@ static void antiguo(int x, int y, int w, int h, int on, int dos)
     for (int f = 0; f < 3; f++) for (int i = 0; i < 12 - f; i++) rr(tx + i * k + f * k / 3, ty + f * (kh + 1), k - 1, kh, 1, dos ? 0x3B2A1E : 0x2A2926);
     rr(tx + tw / 4, ty + 3 * (kh + 1), tw / 2, kh, 1, dos ? 0x3B2A1E : 0x2A2926);
 }
+/* SOMA_1251_LISA: el Lisa 2: una caja ancha, con la pantalla a la izquierda y la disquetera a la derecha, el ProFile encima y el teclado delante */
+static void lisa(int x, int y, int w, int h, int on)
+{
+    int W = w, H = W * 86 / 100; if (H > h) { H = h; W = H * 100 / 86; }
+    if (W < 30) return;
+    int X = x + (w - W) / 2, Y = y + (h - H) / 2, ph = H * 13 / 100, ch = H * 63 / 100, cy = Y + ph; uint32_t c = 0xE3D9BE, l = 0xF3ECD8, s = 0xB9AD8E;
+    rr(X + W * 22 / 100, Y, W * 56 / 100, ph + 2, 3, 0x4A4840); rr(X + W * 22 / 100 + 1, Y + 1, W * 56 / 100 - 2, ph, 2, c); re(X + W * 26 / 100, Y + ph * 40 / 100, W * 30 / 100, ph / 6 + 1, s); re(X + W * 72 / 100, Y + ph * 45 / 100, 3, 2, on ? 0xD9574A : s);
+    rr(X, cy, W, ch, 6, 0x4A4840); rr(X + 1, cy + 1, W - 2, ch - 2, 5, l); rr(X + 2, cy + 3, W - 3, ch - 4, 5, c);
+    int sx = X + W * 7 / 100, sy = cy + ch * 12 / 100, sw = W * 54 / 100, sh = ch * 70 / 100; rr(sx - 4, sy - 4, sw + 8, sh + 8, 5, s); rr(sx - 1, sy - 1, sw + 2, sh + 2, 5, 0x2C2B28); rr(sx, sy, sw, sh, 5, on ? 0xE9EDEA : 0x3B423E);
+    if (on) {      /* su mesa: la barra de menus, la papelera y las cosas, debajo, y una ventana */
+        int a = sx + sw / 16, b = sy + sh / 12, u = sw - sw / 8, v = sh - sh / 6; re(a, b, u, v, 0xB4B8B5); re(a, b, u, v / 9 < 3 ? 3 : v / 9, B); re(a, b + (v / 9 < 3 ? 3 : v / 9), u, 1, N);
+        int q = a + u / 7, z = b + v / 5, f = u * 5 / 7, g = v / 2; re(q, z, f, g, N); re(q + 1, z + 1, f - 2, g - 2, B); re(q + 1, z + 1, f - 2, g / 7 + 1, N); for (int i = 0; z + g / 7 + 5 + i * 4 < z + g - 3; i++) re(q + 4, z + g / 7 + 5 + i * 4, f * (6 - i % 3) / 8, 1, 0x7E827F);
+        for (int i = 0; i < 4; i++) { re(a + u / 12 + i * u / 4, b + v - v / 6, u / 9, v / 10, N); re(a + u / 12 + i * u / 4 + 1, b + v - v / 6 + 1, u / 9 - 2, v / 10 - 2, B); }
+    } else fb_fill_rect_alpha(sx + sw / 8, sy + sh / 8, sw / 5, 2, 0x40FFFFFFu);
+    int dx = X + W * 68 / 100, dw = W * 26 / 100; re(dx - W * 2 / 100, cy + 4, 1, ch - 8, s); for (int i = 0; i < 6; i++) re(dx, cy + ch * 12 / 100 + i * (ch / 30 + 1), dw, 1, s);
+    rr(dx, cy + ch * 46 / 100, dw, ch * 14 / 100, 2, s); re(dx + dw / 8, cy + ch * 52 / 100, dw * 3 / 4, H / 70 + 2, 0x35332D); re(dx + dw - 5, cy + ch * 84 / 100, 4, 4, on ? 0xF08A24 : s); re(X + 3, cy + ch - ch / 12, W - 6, 1, s);
+    int ky = cy + ch + H * 4 / 100, kh = Y + H - ky, kx = X + W * 6 / 100, kw = W * 88 / 100; rr(kx, ky, kw, kh, 4, 0x4A4840); rr(kx + 1, ky + 1, kw - 2, kh - 2, 3, l); rr(kx + 2, ky + 3, kw - 3, kh - 4, 3, c);
+    int k = kw / 19, f = (kh - 8) / 4; if (k < 2 || f < 2) return;
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 18; i++) if (i != 14) { int ancha = j == 3 && i > 3 && i < 10; if (ancha && i > 4) continue; rr(kx + 5 + i * k, ky + 5 + j * f, ancha ? k * 6 - 1 : k - 1, f - 1, 1, i > 14 || (j == 3 && !ancha) ? 0xB9AD8E : 0x8A7F68); }
+}
 /* un ordenador compacto, dibujado de memoria y a lo grande: la caja, la pantalla hundida, la ranura y el pie */
 void maa_compacto(int x, int y, int w, int h, int m, int on)
 {
     static const struct { uint32_t c, l, s; } P[3] = { { 0xE3D9BE, 0xF3ECD8, 0xB9AD8E }, { 0xDAD8CE, 0xEEEDE6, 0xACA99C }, { 0xE6E5E0, 0xF8F8F5, 0xB6B5AE } }; if (m == 7) { dos_piezas(x, y, w, h, on, 2); return; }
+    if (m == 9) { lisa(x, y, w, h, on); return; }
     int color = m == 8; if (color) m = 2;                        /* SOMA_1244_MAC_LC: 7, los LC; 8, el Color Classic */
     if (m > 4) { antiguo(x, y, w, h, on, m > 5); return; }
     if (m > 2) { dos_piezas(x, y, w, h, on, m > 3); return; }

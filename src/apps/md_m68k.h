@@ -35,4 +35,7 @@ struct m68k {
 void m68k_reinicia(struct m68k *c);        /* lee SSP y PC de los vectores 0 y 1 */
 int  m68k_paso(struct m68k *c);            /* una instruccion (o la interrupcion pendiente); devuelve los ciclos */
 void m68k_pon_sr(struct m68k *c, uint16_t sr);
+/* SOMA_1251_LISA: los fallos de bus, solo para quien los pide (uno). Fuera de la estructura, que las partidas guardadas de la Mega Drive la llevan entera */
+void m68k_con_bus(struct m68k *c);         /* este procesador los tiene */
+void m68k_fallo_bus(int si);               /* desde lee8, lee16, esc8 o esc16: con esa direccion no se puede; la instruccion se abandona */
 #endif

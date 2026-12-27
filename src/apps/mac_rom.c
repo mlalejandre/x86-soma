@@ -13,6 +13,7 @@ const struct mac_perfil MAC_PERFILES[MACP_N] = {
     /* SOMA_1249_MAC_QUADRA */
     { "LC 475", "Macintosh LC 475", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 25, 0, LC_JR }, { "Centris 650", "Macintosh Centris 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 25, 0, LC_DJ }, { "Quadra 650", "Macintosh Quadra 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 33, 0, LC_DJ },
     { "Performa 580", "Macintosh Performa 580", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 }, { "Performa 630", "Macintosh Performa 630", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 },
+    { "Lisa", "Apple Lisa", 16384, 2048, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 3, 0 },      /* SOMA_1251_LISA */
 };
 const uint8_t AP1_MONITOR[256] = {
 #include "ap1_monitor.inc"
@@ -33,6 +34,8 @@ static uint32_t apple(const uint8_t *r, uint32_t n, const char **nombre, int *bi
     *bien = 1;
     if (n == 256 && r[0xFC] == 0 && r[0xFD] == 0xFF) { *nombre = "Apple 1"; return P(AP1); }
     if (n == 256 && r[1] == 0x20 && r[3] == 0 && r[5] == 3 && r[7] == 0x3C) { *nombre = "Disk II"; return MACR_DISCO; }
+    if (n == 16384 && !r[0] && !r[4] && r[5] == 0xFE) { *nombre = "Apple Lisa"; return P(LISA); }      /* SOMA_1251_LISA: arranca en FExxxx */
+    if (n == 8192 && !r[0] && (!r[2] || r[2] == 0xFE)) { *nombre = r[2] ? "Apple Lisa (la de los impares)" : "Apple Lisa (la de los pares)"; return r[2] ? MACR_LISA_B : MACR_LISA_A; }
     if (n == 4096 && r[0] == 0x4C && r[1] == 0xB0 && r[2] == 0xE2) { *nombre = "BASIC del Apple 1"; return MACR_BASIC; }
     if (n == 12288 && ((r[n - 4] == 0x62 && r[n - 3] == 0xFA) || (r[n - 4] == 0x59 && r[n - 3] == 0xFF))) { *nombre = r[n - 4] == 0x62 ? "Apple II Plus" : "Apple II"; return P(AP2); }
     *bien = 0; if (n == 16384 && r[n - 4] == 0x62 && r[n - 3] == 0xFA) { *nombre = "Apple IIe"; *bien = 1; }

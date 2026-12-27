@@ -452,6 +452,60 @@ x: La primera hoja de cálculo. Durante su primer año solo existió para él.
 f: 7/7e/Apple_II_IMG_4212.jpg | 960 | Rama y Musée Bolo | CC BY-SA 2.0 FR | Un Apple II
 f: 7/70/Apple-II.jpg | 500 | Rama y Musée Bolo | CC BY-SA 2.0 FR | Otro, visto de lado
 
+[lisa]
+n: Apple Lisa
+l: El primero con ventanas que se pudo comprar
+a: 1983 1
+b: Lisa
+t: mac
+j: 1
+d: Presentado | 19 de enero de 1983; en las tiendas, en junio
+d: Constructor | Apple
+d: Precio al salir | 9.995 dólares; el Lisa 2 de 1984, desde 3.495
+d: A la venta | hasta abril de 1985, ya con el nombre de Macintosh XL
+d: Unidades | entre 10.000 y 60.000, según a quién se pregunte
+h: Ventanas, iconos, papelera, ratón y menús: lo que hoy parece natural salió a la venta aquí, un año antes que el Macintosh. Parte de la idea venía de lo que Steve Jobs había visto en 1979 en los laboratorios de Xerox.
+h: Jobs empezó en este proyecto y lo apartaron de él. Se fue al del Macintosh, y Apple acabó compitiendo consigo misma: uno costaba diez mil dólares y el otro, dos mil quinientos.
+h: Desarrollarlo costó más de cincuenta millones. Era lento, sus disqueteras fallaban y casi todos los programas tenían que ser de Apple. En 1985 los últimos se vendieron con un programa que los hacía pasar por un Mac grande.
+k: 68000
+p: Procesador | Motorola 68000 a 5 MHz
+p: Transistores | unos 68.000
+p: Memoria | 1 MB, ampliable a 2; aquí, 2 MB
+p: ROM | 16 KB: comprueba el ordenador y lo arranca. Todo lo demás está en el disco
+p: Pantalla | 12 pulgadas, 720 x 364, blanco y negro
+p: Discos | un disquete de 400 KB (los primeros, dos de 871) y un disco duro ProFile de 5 o 10 MB
+p: Encendido | por programa: el botón solo avisa, y él guarda todo y se apaga
+i: Los puntos de su pantalla son más altos que anchos, tres por cada dos. Por eso los programas de Mac salían estirados. SOMA MAC los dibuja con su forma.
+i: Tenía memoria protegida en 1983: un circuito aparte repartía la memoria en trozos y no dejaba que un programa pisara a otro. El Mac tardó hasta 2001 en tener algo así.
+i: El teclado, el ratón, el reloj y el botón de encendido los llevaba un chip diminuto que nunca se apagaba, con sus propias pilas. En SOMA MAC, el botón de encendido es F12.
+o: Lisa Office System 3.1 | El último y el mejor. Crea abajo un ProFile de 5 MB, pon su primer disquete, enciende y sigue sus pasos.
+o: MacWorks XL | Lo convierte en un Macintosh. Se arranca de su disquete y luego se le da uno del Mac, de 400 KB.
+o: Lisa Workshop | Para programar en Pascal, con el mismo sistema debajo.
+o: -Un sistema de Mac, tal cual | Su ROM no es la de un Mac: hace falta MacWorks.
+s: Lisa Office System | Del 1.0 al 3.1. No se abren programas: se arranca una hoja de un taco de papel y se escribe en ella.
+s: Lisa Workshop | El de los programadores.
+s: Xenix | El Unix de Microsoft también pasó por aquí.
+e: El escritorio del Lisa | Con papelera, tacos de papel, reloj y calculadora. Al apagarlo recuerda qué ventanas había abiertas.
+g: LisaWrite | El procesador de textos.
+g: LisaDraw | Dibujos con reglas y flechas. De él salió MacDraw.
+g: LisaCalc | La hoja de cálculo.
+g: LisaProject | Para planificar trabajos, con sus cajas y sus plazos.
+g: LisaGraph | Los números, en gráficos.
+g: LisaList | Fichas y direcciones.
+g: LisaTerminal | Para hablar con otros ordenadores.
+c: El nombre | Apple decía que eran unas siglas: Arquitectura de Software Integrada Local. Años después Jobs admitió que era por su hija.
+c: Enterrados | En 1989 Apple mandó unos 2.700 a un vertedero de Logan, en Utah, con un guarda en la puerta. Así se los descontaba de los impuestos.
+c: Uno a uno | Cada Lisa lleva su número de serie en un chip, y sus programas se casaban con el primero en el que se instalaban. El de SOMA lleva el suyo, inventado.
+c: En subasta | En 2024 se pagaron 882.000 dólares por uno de los primeros, que había sido de Paul Allen.
+c: El código, a la vista | Al cumplir cuarenta años, el Museo de Historia de la Computación publicó, con permiso de Apple, el código de su sistema.
+q: ¿Dónde acabaron unos 2.700 Lisa en 1989?
+r: En un museo
+r: En colegios
+r: *En un vertedero
+x: En el de Logan, en Utah, vigilados mientras los enterraban. A Apple le salía mejor que venderlos.
+f: b/b9/Apple-lisa-1.jpg | 960 | Timothy Colegrove | CC BY-SA 4.0 | Un Lisa de los primeros, con sus dos disqueteras y el ProFile
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
 [128k]
 n: Macintosh 128K
 l: Hola. Soy Macintosh

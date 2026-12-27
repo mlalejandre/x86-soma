@@ -8,7 +8,7 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     if (esc) __builtin_memcpy(o->buf, b, n * 512);
     o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)esc; c->d_unidad = o->p_u; c->d_lba = lba; c->d_n = n; c->d_escribe = o->p_e; c->d_listo = 0; return 1;
 }
-uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ap ? AP_RAM : MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
+uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ap == 3 ? LISA_RAM : MAC_PERFILES[p].ap ? AP_RAM : MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
 /* SOMA_1243_APPLE_1_Y_II */
 static int ap_pon(struct mac_motor *o, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
 {
@@ -25,9 +25,28 @@ static void ap_da(struct mac_motor *o)
     a->pinta = 0; uint64_t h = ap_firma(a); if (h == o->firma && o->pintada) return;
     o->firma = h; o->pintada = 1; ap_imagen(a, (uint32_t *)(void *)o->img); c->w = AP_W; c->h = AP_H; c->r[2] = 1;
 }
+/* SOMA_1251_LISA */
+static int lisa_pon(struct mac_motor *o, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
+{
+    struct lisa_maq *l = &o->l; o->ap = 3; l->x = o; l->sectores = sectores; l->factor = q->factor ? q->factor : 1; l->ram = ram; lisa_disco(l, 0, q->d[0].sect, (int)q->d[0].solo); lisa_disco(l, 2, q->d[2].sect, (int)q->d[2].solo);
+    return lisa_enciende(l, ram, rom, q->rom_n, q->hora, q->pram);
+}
+static void lisa_da(struct mac_motor *o)
+{
+    struct lisa_maq *l = &o->l; struct maq_ctl *c = o->c; uint32_t f = 0;
+    for (uint32_t i = 0; i < 128; i++) { uint8_t b = (uint8_t)(1u << (i & 7)), a = c->teclas[i >> 3] & b; if (a != (o->antes[i >> 3] & b)) { lisa_tecla(l, i, a != 0); o->antes[i >> 3] ^= b; } }
+    if (c->tec_l != c->tec_e) { if (c->tec[c->tec_l & 63] == 0x80) lisa_boton(l); c->tec_l++; }
+    lisa_raton(l, (int32_t)(c->raton_x * 720 >> 16), (int32_t)(c->raton_y * 364 >> 16), (int)(c->raton_b & 1));
+    l->son_n = 0; c->r[0] = lisa_corre(l, c->a[0], &f); c->r[1] = (int32_t)f; c->r[2] = 0; c->r[3] = l->apagado;
+    uint32_t n = l->son_n < MAQ_SON_MAX ? l->son_n : MAQ_SON_MAX; __builtin_memcpy(o->son, l->son, n * 2); c->son_n = n; c->son_hz = MAC_SON_HZ; c->fuera = l->saca == 2; if (l->saca == 2) l->saca = 0;
+    for (uint32_t i = 0; i < 64; i++) c->pram[i] = l->f[0xC0 + i];
+    c->raton_usa = l->raton_ms != 0; if (!l->pinta) return;
+    l->pinta = 0; uint64_t h = lisa_firma(l); if (h == o->firma && o->pintada) return;
+    o->firma = h; o->pintada = 1; lisa_imagen(l, (uint32_t *)(void *)o->img); c->w = LISA_W; c->h = LISA_H; c->r[2] = 1;
+}
 int mamo_enciende(struct mac_motor *o, struct maq_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
 {
-    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; if (q->modelo < MACP_N && MAC_PERFILES[q->modelo].ap) return ap_pon(o, ram, q, rom);
+    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; if (q->modelo < MACP_N && MAC_PERFILES[q->modelo].ap) return MAC_PERFILES[q->modelo].ap == 3 ? lisa_pon(o, ram, q, rom) : ap_pon(o, ram, q, rom);
     struct mac_maq *m = &o->m; m->ctx = o; m->sectores = sectores; m->sec = o->sec; m->factor = q->factor ? q->factor : 1;
     __builtin_memcpy(m->rtc.pram, q->pram, 256); for (uint32_t u = 0; u < MAQ_UNID; u++) mac_disco(m, (int)u, 0, q->d[u].sect, (int)q->d[u].solo);
     mac_monitor(m, q->pant); return q->modelo < MACP_N ? mac_enciende(m, (int)q->modelo, ram, MAC_PERFILES[q->modelo].ram_kb * 1024u, rom, q->rom_n, q->hora) : -1;
@@ -55,6 +74,14 @@ static void corre(struct mac_motor *o)
 void mamo_orden(struct mac_motor *o, uint32_t cmd)
 {
     struct maq_ctl *c = o->c; struct mac_maq *m = &o->m;
+    if (o->ap == 3) switch (cmd) {
+    case MAQ_C_CORRE: lisa_da(o); return;
+    case MAQ_C_DISCO: lisa_disco(&o->l, (int)c->a[0], c->a[1], (int)c->a[2]); return;
+    case MAQ_C_REINICIA: o->pedido = 0; lisa_reinicia(&o->l); return;
+    case MAQ_C_VELOCIDAD: o->l.factor = c->a[0] >= 1 && c->a[0] <= 64 ? c->a[0] : 1; return;
+    case MAQ_C_INFORME: c->r[0] = (int32_t)lisa_informe(&o->l, (char *)o->buf, 16000); return;
+    default: return;
+    }
     if (o->ap) switch (cmd) {
     case MAQ_C_CORRE: ap_da(o); return;
     case MAQ_C_DISCO: ap_disco(&o->a, (int)c->a[0], c->a[1], (int)c->a[2]); return;

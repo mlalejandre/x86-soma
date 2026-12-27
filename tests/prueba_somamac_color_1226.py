@@ -21,13 +21,15 @@ def main():
         a = open(os.path.join(RAIZ, 'tests', 'ap_rom_1243.dat'), 'rb').read(); u.escribir('/SOMA MAC/ROM/apple1.bin', a[:256]); u.escribir('/SOMA MAC/ROM/apple2.bin', bytes(10240) + a[256:2304]); u.escribir('/apple.dsk', a[2304:] + bytes(143360 - 256))
         u.escribir('/SOMA MAC/ROM/lc3.rom', b'\xEC\xBB\xC4\x1C' + r[2][4:] + bytes(1048576 - len(r[2]))); u.escribir('/SOMA MAC/ROM/lc2.rom', b'\x35\xC2\x8F\x5F' + r[2][4:0x1C] + b'\x00\xA0' + r[2][0x1E:] + bytes(524288 - len(r[2])))      # SOMA_1244_MAC_LC
         u.escribir('/sistema.dsk', bytes(819200))
+        l = open(os.path.join(RAIZ, 'tests', 'lisa_rom_1251.dat'), 'rb').read(); l += bytes(16384 - len(l)); u.escribir('/SOMA MAC/ROM/341-0175-h', l[::2]); u.escribir('/SOMA MAC/ROM/341-0176-h', l[1::2])      # SOMA_1251_LISA
+        c = bytearray(419284); c[0] = 4; c[0x52] = 1; c[0x41:0x43] = b'\x06\x40'; c[0x46:0x48] = b'\x25\x80'; u.escribir('/lisa.dc42', bytes(c))
     E = 'abrir somamac estado'
     s = arranca(d, img, ['@15000', 'abrir somamac', 'sleep 3000', 'abrir somamac modelo iicx', 'abrir somamac disquete 1 /usuario/sistema.dsk', E, 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'echo FOTOCOLOR', 'sleep 3000', 'abrir somamac velocidad 2', 'sleep 1500', E,
                          'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo plus', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
                          'abrir somamac modelo se30', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'echo FOTOSE', 'sleep 2500', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo 512k', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
                          'abrir somamac modelo iici', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
                          'abrir somamac modelo apple2', 'abrir somamac disquete 1 /usuario/apple.dsk', 'abrir somamac enciende', 'sleep 4000', 'abrir somamac informe', 'echo FOTOAPPLE', 'sleep 2500', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo apple1', 'abrir somamac enciende', 'sleep 3000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
-                         'abrir somamac modelo lciii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo lcii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
+                         'abrir somamac modelo lisa', 'abrir somamac disquete 1 /usuario/lisa.dc42', 'abrir somamac crea 5', 'sleep 8000', 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo lciii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo lcii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
     ck('Macintosh IIcx: est' in sale(s, E), 'reconoce la ROM del IIcx')
     a = sale(s, 'abrir somamac informe'); ck('Macintosh IIcx' in a and 'PC 408' in a and 'PARADO' not in a and 'Video: modo 3' in a, 'el 68030 corre en su proceso y la tarjeta esta en 256 colores')
     b = sale(s, E, 1); ck('encendido' in b and ('32 MHz' in b or '16 MHz' in b), 'cambia de velocidad en marcha')
@@ -42,7 +44,8 @@ def main():
     c = sale(s, 'abrir somamac informe', 4); ck('Macintosh IIci' in c and 'RBV' in c and 'PARADO' not in c, 'y el IIci')      # SOMA_1242_MAC_IICI
     c = sale(s, 'abrir somamac informe', 5); ck('Apple II' in c and 'PC 08' in c, 'el Apple II arranca de su disquete')      # SOMA_1243_APPLE_1_Y_II
     c = sale(s, 'abrir somamac informe', 6); ck('Apple 1' in c and 'PC FF' in c, 'y el Apple 1 espera una tecla')
-    for i, n in ((7, 'Macintosh LC III'), (8, 'Macintosh LC II')):      # SOMA_1244_MAC_LC
+    c = sale(s, 'abrir somamac informe', 7); ck('Apple Lisa' in c and 'bloques 00000006' in c and 'serie' in c and 'Disquete 000' in c, 'el Lisa, con la ROM en dos mitades, lee y escribe en su ProFile y expulsa el disquete')      # SOMA_1251_LISA
+    for i, n in ((8, 'Macintosh LC III'), (9, 'Macintosh LC II')):      # SOMA_1244_MAC_LC
         c = sale(s, 'abrir somamac informe', i); ck(n in c and 'Egret' in c and '< 01 00 01' in c and 'PARADO' not in c, 'el %s habla con Egret' % n)
     ck('somamac' not in sale(s, 'ps') and 'PANIC' not in s and 'se ha detenido' not in s, 'se apaga, y sin fallos del nucleo')
     print('prueba_somamac_color_1226:', 'OK' if not p4.fallos else 'FALLOS')

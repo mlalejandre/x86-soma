@@ -22,6 +22,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 |---|---|---|---|
 | Apple 1 | 6502 a 1,02 MHz | texto de 40 x 24; sin discos; arranca sin ROM | 1243 y 1250 |
 | Apple II | 6502 a 1,02 MHz | color, 280 x 192; disquetes de 140 KB | 1243 |
+| Lisa | 68000 a 5 MHz, con su MMU | 720 x 364, blanco y negro; un disquete de 400 KB y un ProFile | 1251 |
 | 128K, 512K | 68000 a 7,83 MHz | 512 x 342, blanco y negro; solo disquetes de 400 KB | 1241 |
 | Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
 | II | 68020 y 68881 a 15,7 MHz, sin MMU | color, tarjeta propia | 1241 |
@@ -46,7 +47,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1251, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1252, sea de lo que sea.
 
 ## Fases
 
@@ -59,7 +60,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1251, sea de lo que 
 - [x] 1242 el IIci: el RBV en lugar del segundo VIA.
 - [x] 1243 el Apple 1 y el Apple II (`ap_maq.c`).
 - [x] 1244 LC, LC II, Classic II, Color Classic, LC III y IIvx, con el vídeo en la placa y Egret o Cuda para el ADB (`mac_lc.c`, `mac_egret.c`).
-- [ ] El Lisa (lo pidió el autor el 27-12): un 68000 con otra MMU, el COPS del teclado, su disquetera, el ProFile y una pantalla de 720 x 364 de puntos alargados.
+- [x] 1251 el Lisa (`lisa_maq.c`).
 - [ ] Comprobarlos con sus ROM (el IIcx ya arranca en el equipo del autor) y corregir lo que salga en `informe.txt`.
 - [x] 1248 y 1249 los de 68040: el procesador (`mac_cpu_040.inc`) y las placas (`mac_040.c`).
 
@@ -72,6 +73,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1251, sea de lo que 
 - `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
 - `src/apps/mac_ii.c`: los Mac II y su tarjeta de vídeo; `mac_ii_rom.h` lo hace `tests/asm/mac_ii_1226.py`.
 - `src/apps/mac_lc.c`: la familia LC y el IIvx (memoria, vídeo, sonido y segundo VIA en un chip). `mac_egret.c`: el que lleva el ADB, el reloj y los ajustes.
+- `src/apps/lisa_maq.[ch]`: el Lisa. No comparte nada con los Mac, salvo la ventana y el 68000. Su ROM de prueba la junta `tests/asm/lisa_rom_1251.py`.
 - `src/apps/mac_040.c`: los del 68040 (DAFB, Valkyrie, IOSB y compañía).
 - `src/apps/mac_cpu.c` y sus `.inc`: el 68030 y el 68040. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`, con `MODELO=40` y sin él, y `tools/mac_prueba_mmu.py`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.

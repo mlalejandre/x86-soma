@@ -14,7 +14,7 @@
 #define MAC_H       342u
 #define MAC_SON_HZ  22255u                /* una muestra por linea */
 #define MAC_UNID    6                     /* 1 y 2, disquetes; 3 a 5, discos duros; 6, la carpeta compartida */
-enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_AP1, MACP_AP2, MACP_LC, MACP_LC2, MACP_CLASSIC2, MACP_COLOR, MACP_LC3, MACP_IIVX, MACP_LC475, MACP_C650, MACP_Q650, MACP_P580, MACP_P630, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
+enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_AP1, MACP_AP2, MACP_LC, MACP_LC2, MACP_CLASSIC2, MACP_COLOR, MACP_LC3, MACP_IIVX, MACP_LC475, MACP_C650, MACP_Q650, MACP_P580, MACP_P630, MACP_LISA, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
 /* SOMA_1241_MAC_MAS: cpu: 0, 20, 30 o 40. id: el bit 0 es PA6 del primer VIA y el 1, PB3 del segundo: juntos dicen a la ROM que modelo es. ranura: donde esta la pantalla.
  * rbv: SOMA_1242_MAC_IICI: el segundo VIA es otro chip, y la memoria va en dos bancos. mhz: para la ventana; la maquina anda a tantas veces 7,83 como quepan.
  * ap: SOMA_1243_APPLE_1_Y_II: no es un Mac: 1, el Apple 1; 2, el Apple II (ap_maq.h).
@@ -81,6 +81,8 @@ void mac_disco(struct mac_maq *m, int u, uint32_t base, uint32_t sect, int solo)
 void mac_imagen(const struct mac_maq *m, uint32_t *px);
 uint32_t mac_informe(const struct mac_maq *m, char *o, uint32_t cap);
 /* que ROM es: devuelve para que modelos sirve (un bit por cada uno; 0, para ninguno de los que hay); *nombre dice cual es, aunque no valga; *bien: 1 si su suma coincide */
+#define MACR_LISA_A (1u << 28)      /* SOMA_1251_LISA: media ROM del Lisa: la de los bytes pares y la de los impares */
+#define MACR_LISA_B (1u << 29)
 #define MACR_BASIC (1u << 30)      /* no es de un ordenador: el BASIC del Apple 1 */
 #define MACR_DISCO (1u << 31)      /* y la de la disquetera del Apple II */
 extern const uint8_t AP1_MONITOR[256];      /* SOMA_1250_AP1_MONITOR: el monitor propio del Apple 1, para cuando no hay ROM */
