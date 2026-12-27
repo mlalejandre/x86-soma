@@ -32,7 +32,7 @@ struct mac_adb {
     uint8_t boton, boton_d; int8_t dx, dy;
 };
 struct mac_scsi { uint8_t odr, icr, mr, tcr, ser; };
-struct mac_unidad { uint32_t sect, base; uint8_t hay, solo, fijo, nuevo, saca; };       /* base: donde empieza el volumen dentro de la imagen, en sectores; saca: el Mac lo ha expulsado */
+struct mac_unidad { uint32_t sect, base; uint8_t hay, solo, fijo, nuevo, saca, avisado; uint64_t cuando; };       /* base: donde empieza el volumen dentro de la imagen, en sectores; saca: el Mac lo ha expulsado */
 /* SOMA_1226_MAC_IICX: lo que tienen de mas los Mac II (mac_ii.c): otro VIA, el chip de sonido y una tarjeta de video propia en la ranura 9 */
 #define MAI_VRAM  0xE0000u                                       /* 896 KB */
 #define MAI_DECL  12288u                                         /* la ROM de la tarjeta */
@@ -58,7 +58,7 @@ struct mac_maq {
     struct mac_adb adb; struct mac_mcu mcu; uint8_t boton;
     int mx, my, m_hay, m_muda;                                           /* donde esta el puntero de SOMA, en puntos */
     /* los discos */
-    struct mac_unidad u[MAC_UNID]; uint32_t sony, sony_e[5], vars; uint8_t espera; uint32_t e_op, e_n, e_lba, e_dir; uint8_t *sec;      /* sec: 64 sectores, los pone quien la enciende; sony: el controlador en la ROM; espera: falta un sector de fuera */
+    struct mac_unidad u[MAC_UNID]; uint64_t calla; uint32_t sony, sony_e[5], vars; uint8_t espera; uint32_t e_op, e_n, e_lba, e_dir; uint8_t *sec;      /* sec: 64 sectores, los pone quien la enciende; sony: el controlador en la ROM; espera: falta un sector de fuera */
     int (*sectores)(void *ctx, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc); void *ctx;      /* 0 bien, 1 esperar, -1 error */
     int16_t son[4096]; uint32_t son_n; uint8_t pinta, cambia; uint32_t paso;
     uint32_t lineas_a, a_ult;                          /* para el informe */

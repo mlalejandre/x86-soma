@@ -26,6 +26,27 @@ static void apunta(struct mac_maq *m, int u)
     mac_e8(m, r + 2, d->solo ? 0xFF : 0); mac_e8(m, r + 3, d->sect ? d->fijo ? 8 : 1 : 0); mac_e8(m, r + 4, 1); mac_e8(m, r + 5, 0xFF);
     mac_e16(m, r + 10, t > 0xFFFF ? 1 : 0); mac_e16(m, r + 18, t & 0xFFFF); mac_e16(m, r + 20, t >> 16);
 }
+/* SOMA_1247_MAC_DISCOS: ese volumen ya esta montado: su unidad sale en la lista de volumenes (VCBQHdr, 356h) */
+static int montado(struct mac_maq *m, uint32_t u)
+{
+    uint32_t v = mac_l32(m, 0x358); for (int i = 0; i < 32 && v && !(v & 1); i++, v = mac_l32(m, v)) if (mac_l16(m, v + 72) == u) return 1;
+    return 0;
+}
+/* que disco hay que anunciar (0, ninguno). Al Mac hay que decirle de cada disco que se ha metido, y tambien de los que ya estaban al encender: si no, el disco duro no sale en el
+ * escritorio y no se puede instalar nada en el. No sirve decirlo antes de tiempo: hasta que no hay un volumen montado, el del arranque, nadie escucha; y los programas, al empezar,
+ * tiran los avisos que haya. Por eso se repite cada tres segundos hasta que el Mac lo monta o, por lo menos, va a leerlo */
+static uint32_t anuncia(struct mac_maq *m)
+{
+    if (m->cubre || !mac_l32(m, 0x358)) return 0;
+    for (uint32_t i = 0; i < NU; i++) {
+        struct mac_unidad *d = &m->u[i]; if (!d->nuevo) continue;
+        if (!d->sect || montado(m, i + 1) || d->avisado > 20) { d->nuevo = 0; continue; }
+        if (d->avisado && m->t < d->cuando) continue;
+        if (!d->avisado) apunta(m, (int)i);
+        d->avisado++; d->cuando = m->t + 3ull * MAC_HZ; return i + 1;
+    }
+    return 0;
+}
 static void acaba(struct mac_maq *m, int32_t e) { m->rd[0] = (uint32_t)e; m->espera = 0; }
 /* leer o escribir, por trozos. e_n: sectores que quedan. 1: hay que esperar */
 static int pasa(struct mac_maq *m)
@@ -47,8 +68,8 @@ int mad_sigue(struct mac_maq *m) { return pasa(m); }
 void mad_hook(struct mac_maq *m, uint32_t op)
 {
     uint32_t *d_ = m->rd, *a_ = m->ra, pb = a_[0], u; m->lineas_a++;
-    if (op == 1) { m->vars = DIR(a_[2]); d_[4] = NU; for (uint32_t i = 0; i < NU; i++) { apunta(m, (int)i); m->u[i].nuevo = 0; } return; }
-    if (op == 5) { for (uint32_t i = 0; i < NU; i++) if (m->u[i].nuevo) { m->u[i].nuevo = 0; if (!m->u[i].sect) continue; apunta(m, (int)i); d_[0] = i + 1; return; } d_[0] = 0; return; }
+    if (op == 1) { m->vars = DIR(a_[2]); d_[4] = NU; for (uint32_t i = 0; i < NU; i++) { apunta(m, (int)i); m->u[i].nuevo = m->u[i].sect != 0; m->u[i].avisado = 0; } return; }
+    if (op == 5) { d_[0] = m->t < m->calla ? 0 : anuncia(m); m->calla = d_[0] ? m->t + mac_us(300000) : 0; return; }      /* uno cada vez */
     if (op < 2 || op > 4) return;
     m->a_ult = op << 12 | (mac_l16(m, op == 2 ? pb + 6 : pb + 26) & 0xFFF); u = mac_l16(m, pb + 22) - 1; if (u >= NU) { acaba(m, -56); return; }      /* nsDrvErr */
     struct mac_unidad *d = &m->u[u];
@@ -56,6 +77,7 @@ void mad_hook(struct mac_maq *m, uint32_t op)
         uint32_t n = mac_l32(m, pb + 36), pos = mac_l32(m, a_[1] + 16); int esc = (mac_l16(m, pb + 6) & 255) == 3; mac_e32(m, pb + 40, 0);
         if (!d->sect) { acaba(m, -65); return; }                 /* offLinErr */
         if ((n | pos) & 511 || n / 512 > d->sect || pos / 512 > d->sect - n / 512) { acaba(m, -50); return; }
+        if (d->avisado) d->nuevo = 0;                            /* ya ha venido a mirarlo */
         if (esc && d->solo) { acaba(m, -44); return; }           /* wPrErr */
         if (!mac_l8(m, rec(m, (int)u) + 3)) mac_e8(m, rec(m, (int)u) + 3, 2);
         else if (!d->fijo) mac_e8(m, rec(m, (int)u) + 3, 2);     /* con el disco dentro y ya leido */
@@ -75,5 +97,5 @@ void mad_hook(struct mac_maq *m, uint32_t op)
 void mac_disco(struct mac_maq *m, int u, uint32_t base, uint32_t sect, int solo)
 {
     if (u < 0 || u >= MAC_UNID) return;
-    struct mac_unidad *d = &m->u[u]; d->base = base; d->sect = sect; d->solo = (uint8_t)solo; d->fijo = u >= 2 && u < 5; d->saca = 0; d->nuevo = sect != 0; if (!sect && m->vars && (uint32_t)u < NU) apunta(m, u);
+    struct mac_unidad *d = &m->u[u]; d->base = base; d->sect = sect; d->solo = (uint8_t)solo; d->fijo = u >= 2 && u < 5; d->saca = 0; d->nuevo = sect != 0; d->avisado = 0; if (!sect && m->vars && (uint32_t)u < NU) apunta(m, u);
 }

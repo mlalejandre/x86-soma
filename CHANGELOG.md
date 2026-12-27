@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1247_MAC_DISCOS -->
+### El disco duro sale en el escritorio de SOMA MAC (1247)
+
+- Los discos que ya estaban puestos al encender no se le anunciaban al Mac: el disco duro no aparecía y no se podía instalar el sistema.
+
 <!-- SOMA_1246_PC_TECLADO -->
 ### El teclado de SOMA PC no se queda mudo (1246)
 
