@@ -7,28 +7,33 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1217_PC_286_MMX -->
+### SOMA PC: un 286 y un Pentium MMX (1217)
+
+- **SOMA PC** tiene dos ordenadores más: un 286 a 12 MHz con 2 MB y un Pentium MMX a 200 MHz con 64 MB.
+
 <!-- SOMA_1216_PC_TECLADO -->
-### SOMA PC: el teclado con MS-DOS 6.22 (1216) (1216)
+### SOMA PC: el teclado con MS-DOS 6.22 (1216)
 
 - El teclado de **SOMA PC** contesta a tiempo a los programas que le preguntan, como el instalador de MS-DOS. `abrir somapc informe` dice por dónde va la máquina.
 
 <!-- SOMA_1215_PC_SB16 -->
-### SOMA PC: Sound Blaster Pro y 16 (1215) (1215)
+### SOMA PC: Sound Blaster Pro y 16 (1215)
 
 - En **SOMA PC**, el 386 lleva una Sound Blaster Pro y el 486 y el Pentium, una Sound Blaster 16: sonido en estéreo y de 16 bits, y música FM con OPL3.
 
 <!-- SOMA_1214_PC_SVGA -->
-### SOMA PC: SVGA (1214) (1214)
+### SOMA PC: SVGA (1214)
 
 - El 386, el 486 y el Pentium de **SOMA PC** tienen tarjeta SVGA con VESA 2.0: hasta 1280x1024 y 16 millones de colores, para los juegos y programas de DOS que la piden.
 
 <!-- SOMA_1213_PC_PENTIUM -->
-### SOMA PC: un 486 y un Pentium (1213) (1213)
+### SOMA PC: un 486 y un Pentium (1213)
 
 - En **SOMA PC** se puede elegir también un 486 con 16 MB o un Pentium con 32 MB. Si el equipo no da para la velocidad pedida, baja sola lo justo para que la música y el reloj vayan bien.
 
 <!-- SOMA_1212_PC_X87 -->
-### SOMA PC: el coprocesador matemático (1212) (1212)
+### SOMA PC: el coprocesador matemático (1212)
 
 - El 386 de **SOMA PC** tiene coprocesador, comprobado contra el de un procesador de verdad. Lo piden los programas de cálculo y dibujo y muchos juegos en 3D.
 

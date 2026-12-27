@@ -62,13 +62,14 @@ static struct unidad_pc g_u[3];                  /* A:, B: y C: */
 /* SOMA_1209_PC_386: la velocidad, en instrucciones por milisegundo, con el ordenador al que se parece; y la maquina: Classic o 386 (los perfiles
  * de pc_maq.c), cada una con la suya */
 #define N_VEL 10
-static const uint32_t VEL[N_VEL] = { 330, 750, 1300, 2700, 6000, 14000, 30000, 60000, 110000, 200000 };
-static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 12 MHz", "386 a 16 MHz", "386 a 33 MHz", "486 a 33 MHz", "486 a 66 MHz", "Pentium a 75 MHz", "Pentium a 133 MHz", "M\303\241xima" };
-#define N_PER 4               /* SOMA_1213_PC_PENTIUM: las cuatro */
-static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB", "486, 16 MB", "Pentium, 32 MB" };
-static const char *const PER_C[N_PER] = { "classic", "386", "486", "pentium" };
-static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, (4096u + 1024u) * 1024u, (16384u + 2048u) * 1024u, (32768u + 4096u) * 1024u };      /* con la de video */
-static int g_vels[N_PER] = { 0, 4, 6, 8 }, g_per;
+static const uint32_t VEL[N_VEL] = { 330, 750, 1300, 2700, 6000, 20000, 30000, 60000, 110000, 180000 };
+static const char *const VEL_T[N_VEL] = { "XT a 4,77 MHz", "XT a 8 MHz", "286 a 12 MHz", "386 a 16 MHz", "386 a 33 MHz", "486 a 50 MHz", "486 a 66 MHz", "Pentium a 75 MHz", "Pentium a 133 MHz", "Pentium a 200 MHz" };
+#define N_PER 6               /* SOMA_1213_PC_PENTIUM: las cuatro */
+static const char *const PER_T[N_PER] = { "8086, 640 KB", "386, 4 MB", "486, 16 MB", "Pentium, 32 MB", "286, 2 MB", "Pentium MMX, 64 MB" };
+static const uint8_t PER_O[N_PER] = { 0, 4, 1, 2, 3, 5 };      /* SOMA_1217_PC_286_MMX: en que orden se ensenan (los numeros se guardan) */
+static const char *const PER_C[N_PER] = { "classic", "386", "486", "pentium", "286", "mmx" };
+static const uint32_t PER_RAM[N_PER] = { 640u * 1024u, (4096u + 1024u) * 1024u, (16384u + 2048u) * 1024u, (32768u + 4096u) * 1024u, 2048u * 1024u, (65536u + 4096u) * 1024u };      /* con la de video */
+static int g_vels[N_PER] = { 0, 4, 6, 8, 2, 9 }, g_per;
 static volatile uint32_t g_da = 100;     /* SOMA_1213_PC_PENTIUM: que parte de esa velocidad da este equipo, en tanto por ciento (ver mide) */
 /* SOMA_1211_PC_JUEGOS: la lista de juegos; mientras se juega a uno, la maquina y la velocidad son las suyas */
 #define CONF_J "/etc/somapc_juegos.conf"
@@ -473,7 +474,7 @@ static int anade(const char *r, const char *marca, const char *linea)
 /* SOMA_1215_PC_SB16: cada maquina tiene su Sound Blaster (2.0, Pro 2 y 16): la linea que la describe se escribe al encender en C:\SOMA\SONIDO.BAT */
 static int slen(const char *s);
 #define SONIDO "IF EXIST C:\\SOMA\\SONIDO.BAT CALL C:\\SOMA\\SONIDO.BAT\r\n"
-static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 T4\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n" }; return B[per_a()]; }
+static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 T4\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n" }; return B[per_a()]; }
 static int prepara_s(void)
 {
 #ifndef WEB_HOST_TEST
@@ -684,7 +685,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         if (vx > bx + 8 && (g_on || !g_vista)) {          /* en la lista de juegos, cada uno lleva lo suyo */
             (void)boton(vx, by, "-", 0, Z_VEL, -1); tx(vx + bw + 8 + (lw - tw(VEL_T[vel_a()], 12, 1)) / 2, by, 30, VEL_T[vel_a()], 12, C_TXT, 1); (void)boton(vx + bw + lw + 16, by, "+", 0, Z_VEL, 1);
             if (g_on) { const char *s = PER_T[per_a()]; int sw = tw(s, 12, 0); if (vx - 20 - sw > bx + 8) tx(vx - 20 - sw, by, 30, s, 12, C_DIM, 0); }
-            else if (mx > bx + 8) for (int i = 0; i < N_PER; i++) mx += boton(mx, by, PER_T[i], g_per == i ? 2 : 0, Z_PER, i) + 6;
+            else if (mx > bx + 8) for (int i = 0; i < N_PER; i++) mx += boton(mx, by, PER_T[PER_O[i]], g_per == PER_O[i] ? 2 : 0, Z_PER, PER_O[i]) + 6;
             else { mx = vx - 14 - tw(PER_T[g_per], 12, 1) - 26; if (mx > bx + 8) (void)boton(mx, by, PER_T[g_per], 2, Z_PER, (g_per + 1) % N_PER); }      /* sin sitio para todas: una, y cada clic pasa a la siguiente */
         }
     }
@@ -831,7 +832,7 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "modelo ")) {                 /* SOMA_1209_PC_386 */
         if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         int k = 0; while (k < N_PER && !empieza(a + 7, PER_C[k])) k++;
-        if (k == N_PER) { linea(o, max, "Modelos: classic (8086, 640 KB), 386 (4 MB), 486 (16 MB) y pentium (32 MB)", ""); return 1; }
+        if (k == N_PER) { linea(o, max, "Modelos: classic (8086, 640 KB), 286 (2 MB), 386 (4 MB), 486 (16 MB), pentium (32 MB) y mmx (64 MB)", ""); return 1; }
         g_per = k;
         conf_guarda(); g_ver++; linea(o, max, "M\303\241quina: ", PER_T[g_per]); return 1;
     }
@@ -858,6 +859,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|386|486|pentium | velocidad 1-10 | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c RUTA | disco a|b|c fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad 1-10 | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | estado]", "");
     return 1;
 }

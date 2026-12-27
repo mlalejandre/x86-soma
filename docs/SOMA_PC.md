@@ -3,14 +3,16 @@
 <!-- SOMA_1201_PC_CPU -->
 
 SOMA PC es un ordenador compatible con el PC de los 80 y los 90 dentro de SOMA: arranca MS-DOS 6.22 desde un disquete o desde su
-propio disco duro. **Un solo núcleo, cuatro perfiles** (una tabla en `src/apps/pc_maq.c`), no cuatro emuladores:
+propio disco duro. **Un solo núcleo, seis perfiles** (una tabla en `src/apps/pc_maq.c`), no cuatro emuladores:
 
 | Perfil | Procesador | Memoria | Vídeo | Sonido | Llega en |
 |---|---|---|---|---|---|
 | SOMA PC Classic | 8086/186 | 640 KB | texto, CGA, EGA | altavoz | fases 1 y 2 |
+| SOMA PC AT | 286 | 2 MB | VGA | Sound Blaster 2.0 | parche 1217 |
 | SOMA PC VGA | 386 | 4 MB | SVGA | Sound Blaster Pro | fases 2 y 3 |
 | SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA | Sound Blaster 16 | fase 4 |
 | SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA | Sound Blaster 16 | fase 5 |
+| SOMA PC MMX | Pentium MMX a 200 | 64 MB | SVGA | Sound Blaster 16 | parche 1217 |
 
 **El objetivo no es un juego concreto** (aclarado por el autor el 26-12): poder con todo lo que corría en MS-DOS y en un 386, un 486 y un Pentium. Por eso cada pieza se compara entera con
 la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un programa. Muestras para saber que va bien: **Monkey Island** (fase 2), **Doom II** (fase 3) y **PC Fútbol 5.0** (fase 4).
@@ -35,7 +37,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1217, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1218, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -48,7 +50,7 @@ parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 
 - [x] 1204 disco C: propio, ya con formato, y a la vista en Archivos y la Terminal (`/usb/SOMA_PC`): se escribe con la máquina apagada y se lee siempre.
 - [x] 1205 unidad de intercambio S: en vivo (`SOMA PC/Compartida` de Mi unidad).
 - [x] 1216 el teclado contesta a tiempo y avisa por la INT 15h (lo pidió el instalador de MS-DOS 6.22).
-- [ ] MS-DOS 6.22 instalado y usado por el autor (sus disquetes): arranca desde el 27-12.
+- [x] MS-DOS 6.22 instalado y usado por el autor (27-12), en las cuatro máquinas que había.
 
 **Fase 2, SOMA PC-VGA: Monkey Island.** VGA (modo 13h, planares de EGA y VGA, Mode X e Y, paleta), CGA, ratón (INT 33h y PS/2), altavoz,
 AdLib (OPL2), DMA y Sound Blaster básica, velocidad regulable, juegos de DOS en la Juegoteca, cada uno con su perfil.
@@ -79,6 +81,9 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 
 **Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.
 
+- [x] 1213 Pentium a 133 MHz con 32 MB.
+- [x] 1217 286 a 12 MHz y Pentium MMX a 200 MHz.
+
 ## Cómo está hecho
 
 - `src/apps/pc_cpu.[ch]`, `pc_cpu_op.inc`: el procesador. `pc_cpu_op.inc` se incluye dos veces, con operandos de 16 y de 32 bits.
@@ -86,6 +91,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
   haber leído y comprobado toda la memoria**; lo que lee y escribe en el mismo sitio usa `leem`. Las banderas van aplazadas
   (`rz`, `rs`, `rp`, `aux`). Toda la memoria pasa por la TLB: la paginación entra en `fisica` (`traduce`).
 - `src/apps/pc_cpu_prot.inc`: el modo protegido. Cada segmento lleva en `nr` y `nw` cuánto se puede leer y escribir sin mirar más: quien cambie un segmento lo hace con `pon_seg` o `carga_real`.
+- `src/apps/pc_cpu_mmx.inc`: las MMX.
 - `src/apps/pc_fpu.[ch]` y `pc_cpu_fpu.inc`: el coprocesador: las cuentas y las instrucciones.
 - `src/apps/pc_maq.[ch]`: la máquina. `pcm_corre(us)` corre hasta el próximo suceso (IRQ 0, tecla, alarma). Con la CPU en HLT, el
   tiempo salta: una máquina en reposo no gasta.

@@ -224,6 +224,7 @@ uint32_t pcc_flags(const struct pcc *c)
 void pcc_flags_pon(struct pcc *c, uint32_t f)
 {
     uint32_t m = PF_T | PF_I | PF_D;
+    if (c->nivel == PCN_286 && (c->cr0 & 1)) m |= PF_IOPL | PF_NT;      /* en modo real, los del 286 siempre a cero: asi se le reconoce */
     if (c->nivel >= PCN_386) m |= PF_IOPL | PF_NT | PF_RF | PF_VM;
     if (c->nivel >= PCN_486) m |= PF_AC | PF_ID;
     c->fl = f & m;
@@ -430,13 +431,29 @@ static NOINL int lock_vale(struct pcc *c)
 }
 
 #include "pc_cpu_fpu.inc"
+#include "pc_cpu_mmx.inc"
+/* LOADALL del 286 (0F 05), que usan HIMEM, RAMDRIVE y los extensores de entonces: todo el estado, de 000800h */
+static void loadall(struct pcc *c)
+{
+    static const uint8_t R[8] = { 0x34, 0x32, 0x30, 0x2E, 0x2C, 0x2A, 0x28, 0x26 }, S[4] = { 0x24, 0x22, 0x20, 0x1E }, D[4] = { 0x36, 0x3C, 0x42, 0x48 }; uint8_t b[0x66];
+    for (uint32_t i = 0; i < sizeof b; i++) b[i] = pcc_l8(c, 0x800 + i);
+#define W(o) ((uint32_t)b[o] | (uint32_t)b[(o) + 1] << 8)
+#define CACHE(q, o) do { (q).base = W(o) | (uint32_t)b[(o) + 2] << 16; (q).attr = b[(o) + 3]; (q).lim = W((o) + 4); } while (0)
+    c->cr0 = (c->cr0 & 1) | (W(6) & 15) | 0x10; for (int i = 0; i < 8; i++) c->r[i].w = (uint16_t)W(R[i]);
+    for (int i = 0; i < 4; i++) { c->s[i].sel = (uint16_t)W(S[i]); CACHE(c->s[i], D[i]); }
+    c->gdt.base = W(0x4E) | (uint32_t)b[0x50] << 16; c->gdt.lim = (uint16_t)W(0x52); c->idt.base = W(0x5A) | (uint32_t)b[0x5C] << 16; c->idt.lim = (uint16_t)W(0x5E);
+    c->ldt.sel = (uint16_t)W(0x1C); CACHE(c->ldt, 0x54); c->tr.sel = (uint16_t)W(0x16); CACHE(c->tr, 0x60);
+#undef W
+#undef CACHE
+    pcc_flags_pon(c, (uint32_t)b[0x18] | (uint32_t)b[0x19] << 8); pon_cpl(c, c->cr0 & 1 ? c->s[PC_SS].attr >> 5 & 3 : 0); derechos_todos(c); sin_codigo(c, (uint32_t)b[0x1A] | (uint32_t)b[0x1B] << 8);
+}
 /* SOMA_1213_PC_PENTIUM: lo que trajeron el 486 y el Pentium */
 static void cpuid(struct pcc *c)
 {
     uint32_t n = c->r[PC_AX].d, p = c->nivel >= PCN_586;
     if (!n) { c->r[PC_AX].d = 1; c->r[PC_BX].d = 0x756E6547; c->r[PC_DX].d = 0x49656E69; c->r[PC_CX].d = 0x6C65746E; return; }     /* GenuineIntel */
     /* las senas: 486 DX2 y Pentium a 133. Lo que dice tener es lo que tiene: x87; y el Pentium, puntos de E/S (DE), paginas de 4 MB, RDTSC, MSR y CMPXCHG8B */
-    c->r[PC_AX].d = p ? 0x052C : 0x0435; c->r[PC_BX].d = c->r[PC_CX].d = 0; c->r[PC_DX].d = p ? 0x13D : 1;
+    c->r[PC_AX].d = c->nivel >= PCN_586M ? 0x0543 : p ? 0x052C : 0x0435; c->r[PC_BX].d = c->r[PC_CX].d = 0; c->r[PC_DX].d = c->nivel >= PCN_586M ? 0x80013D : p ? 0x13D : 1;
 }
 static uint64_t tsc(struct pcc *c) { return (c->ciclos ? c->ciclos(c->ctx) : c->hechas - (uint64_t)c->quedan) + c->tsc_mas; }
 static void pon_edxeax(struct pcc *c, uint64_t v) { c->r[PC_AX].d = (uint32_t)v; c->r[PC_DX].d = (uint32_t)(v >> 32); }
@@ -447,7 +464,7 @@ static void msr(struct pcc *c, int escribe)
     if (!escribe) pon_edxeax(c, n == 0x10 ? tsc(c) : 0);
     else if (n == 0x10) { c->tsc_mas = 0; c->tsc_mas = (c->r[PC_AX].d | (uint64_t)c->r[PC_DX].d << 32) - tsc(c); }
 }
-static void pon_cr4(struct pcc *c, uint32_t v) { if (v & (c->nivel >= PCN_586 ? ~0x7Fu : NADA)) falta(c, PCX_GP, 0); c->cr4 = v; pcc_tlb_vacia(c); }
+static void pon_cr4(struct pcc *c, uint32_t v) { if (v & (c->nivel >= PCN_586M ? ~0x17Fu : c->nivel >= PCN_586 ? ~0x7Fu : NADA)) falta(c, PCX_GP, 0); c->cr4 = v; pcc_tlb_vacia(c); }
 /* DR4 y DR5 son otros nombres de DR6 y DR7, menos en un Pentium con CR4.DE */
 static uint32_t cual_dr(struct pcc *c, uint32_t n) { if (n == 4 || n == 5) { if (c->cr4 & 8) falta(c, PCX_UD, 0); return n + 2; } return n; }
 /* una pagina menos en la TLB; con paginas de 4 MB, toda */
@@ -500,8 +517,8 @@ void pcc_reinicia(struct pcc *c, int nivel)
     for (int i = 0; i < 8; i++) c->dr[i] = 0;
     c->tsc_mas = 0;
     c->gdt.base = c->idt.base = 0; c->gdt.lim = 0xFFFF; c->idt.lim = 0x3FF;
-    c->a20 = nivel >= PCN_286 ? NADA : 0xFFFFFu;
-    if (nivel >= PCN_386) c->r[PC_DX].d = nivel == PCN_386 ? 0x0308 : nivel == PCN_486 ? 0x0435 : 0x052C;
+    c->a20 = nivel >= PCN_386 ? NADA : nivel == PCN_286 ? 0xFFFFFFu : 0xFFFFFu;
+    if (nivel >= PCN_386) c->r[PC_DX].d = nivel == PCN_386 ? 0x0308 : nivel == PCN_486 ? 0x0435 : nivel == PCN_586 ? 0x052C : 0x0543;
     if (nivel >= PCN_286) pcc_salta_a(c, 0xF000, 0xFFF0); else pcc_salta_a(c, 0xFFFF, 0);
     pcc_tlb_vacia(c);
 }

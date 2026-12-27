@@ -164,12 +164,14 @@ static NOINL void N(op0f)(struct pcc *c)
             uint32_t l = lee(c, c->eas, a, 2), b = lee(c, c->eas, a + 2, 4) & (TAM == 2 ? 0xFFFFFFu : NADA);
             if (G == 2) { c->gdt.lim = (uint16_t)l; c->gdt.base = b; } else { c->idt.lim = (uint16_t)l; c->idt.base = b; }
             break; }
-        case 4: if (REG) RW(m) = (UW)c->cr0; else esc(c, c->eas, a, c->cr0, 2); break;
+        case 4: { uint32_t v = c->nivel == PCN_286 ? c->cr0 | 0xFFF0 : c->cr0; if (REG) RW(m) = (UW)v; else esc(c, c->eas, a, v, 2); break; }
         case 6: { uint32_t v = REG ? R16(m) : lee(c, c->eas, a, 2); pon_cr0(c, (c->cr0 & ~0xEu) | (v & 0xF)); break; }
         case 7: SOLO(PCN_486); if (REG) ilegal(c); solo0(c); invlpg(c, c->s[c->eas].base + a); break;
         default: ilegal(c);
         }
         break; }
+    case 0x05: if (c->nivel != PCN_286) ilegal(c); solo0(c); loadall(c); break;       /* SOMA_1217_PC_286_MMX */
+    case 0x33: SOLO(PCN_586M); if (c->cpl && !(c->cr4 & 0x100)) falta(c, PCX_GP, 0); if (c->r[PC_CX].d > 1) falta(c, PCX_GP, 0); pon_edxeax(c, 0); break;   /* RDPMC */
     case 0x06: solo0(c); c->cr0 &= ~8u; break;                                       /* CLTS */
     case 0x08: case 0x09: SOLO(PCN_486); solo0(c); break;                            /* INVD, WBINVD */
     case 0x20: { SOLO(PCN_386); solo0(c); uint32_t m = f8(c), v = 0;
@@ -230,7 +232,7 @@ static NOINL void N(op0f)(struct pcc *c)
     case 0xC0: { SOLO(PCN_486); EA; uint32_t v = M8(), g = R8(G); E8(v + g); R8(G) = (uint8_t)v; if (REG) R8(m) = (uint8_t)(v + g); suma(c, v, g, 0, 1); break; }
     case 0xC1: { SOLO(PCN_486); EA; uint32_t v = MW(), g = RW(G); EW(v + g); RW(G) = (UW)v; if (REG) RW(m) = (UW)(v + g); suma(c, v, g, 0, TAM); break; }
     case 0xC8 ... 0xCF: SOLO(PCN_486); R32(op) = __builtin_bswap32(R32(op)); break;
-    default: ilegal(c);
+    default: if (c->nivel >= PCN_586M) { mmx(c, op); break; } ilegal(c);
     }
 }
 

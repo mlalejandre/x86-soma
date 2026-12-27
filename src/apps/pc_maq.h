@@ -15,10 +15,11 @@
 #define PC_SEC_MAX 128u                       /* sectores de una vez */
 
 /* SOMA PC es una sola maquina con cuatro perfiles */
-enum { PCP_CLASSIC = 0, PCP_VGA, PCP_GOLD, PCP_TURBO, PCP_N };
+enum { PCP_CLASSIC = 0, PCP_VGA, PCP_GOLD, PCP_TURBO, PCP_286, PCP_MMX, PCP_N };     /* los dos ultimos, al final: los numeros se guardan en la configuracion */
 struct pc_perfil {
     const char *clave, *nombre, *cpu;
     int nivel;                                /* PCN_* */
+    uint32_t khz;                             /* los del reloj de su procesador (y del contador del Pentium) */
     uint32_t ram_kb, video_kb, ipms;                    /* memoria; instrucciones por milisegundo */
     int listo;                                /* 0: aun no esta (que fase lo trae, en docs/SOMA_PC.md) */
 };

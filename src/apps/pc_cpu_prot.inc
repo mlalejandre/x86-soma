@@ -26,7 +26,9 @@ static uint32_t d_dir(struct pcc *c, uint32_t sel, uint32_t vec)
     if ((sel | 7) > l || ((sel & 4) && !c->ldt.sel)) falta(c, vec, sel & 0xFFFC);
     return b + (sel & 0xFFF8);
 }
-static struct desc d_lee(struct pcc *c, uint32_t sel, uint32_t vec) { uint32_t p = d_dir(c, sel, vec); struct desc d; d.a = sis_l(c, p, 4); d.b = sis_l(c, p + 4, 4); return d; }
+/* el 286 no conoce los de sistema del 386 (tipos 8 a 15): no valen */
+static struct desc d_286(const struct pcc *c, struct desc d) { if (c->nivel < PCN_386 && (d.b & 0x1800) == 0x800) d.b &= ~0x1F00u; return d; }
+static struct desc d_lee(struct pcc *c, uint32_t sel, uint32_t vec) { uint32_t p = d_dir(c, sel, vec); struct desc d; d.a = sis_l(c, p, 4); d.b = sis_l(c, p + 4, 4); return d_286(c, d); }
 static struct pcc_seg d_seg(const struct pcc *c, uint32_t sel, struct desc d)
 {
     struct pcc_seg s; __builtin_memset(&s, 0, sizeof s); s.sel = (uint16_t)sel; s.base = d_base(c, d); s.lim = d_lim(c, d); s.attr = (uint16_t)((d.b >> 8) & (c->nivel >= PCN_386 ? 0xF0FF : 0xFF));
@@ -293,7 +295,7 @@ static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint
 {
     uint32_t eg = n * 8 + 2; struct desc d; int con = clase == I_FALTA_ERR;
     if (n * 8 + 7 > c->idt.lim) falta(c, PCX_GP, eg);
-    d.a = sis_l(c, c->idt.base + n * 8, 4); d.b = sis_l(c, c->idt.base + n * 8 + 4, 4); uint32_t t = D_TIPO(d);
+    d.a = sis_l(c, c->idt.base + n * 8, 4); d.b = sis_l(c, c->idt.base + n * 8 + 4, 4); d = d_286(c, d); uint32_t t = D_TIPO(d);
     if (t != 5 && (t & 0x17) != 6 && (t & 0x17) != 7) falta(c, PCX_GP, eg);
     if (clase == I_PROG && D_DPL(d) < c->cpl) falta(c, PCX_GP, eg);
     if (!D_P(d)) falta(c, PCX_NP, eg);

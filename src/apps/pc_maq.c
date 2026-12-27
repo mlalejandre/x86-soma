@@ -3,10 +3,12 @@
 
 /* las velocidades son las de la epoca: unas 0,33 MIPS un 8086 a 4,77 MHz; el resto, cuando llegue su fase, se ajusta midiendo */
 const struct pc_perfil PC_PERFILES[PCP_N] = {
-    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 640, 256, 330, 1 },
-    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 4096, 1024, 6000, 1 },
-    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 16384, 2048, 30000, 1 },
-    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 32768, 4096, 110000, 1 },
+    { "classic", "SOMA PC Classic", "8086 a 4,77 MHz", PCN_186, 4773, 640, 256, 330, 1 },
+    { "vga", "SOMA PC VGA", "386 a 33 MHz", PCN_386, 33000, 4096, 1024, 6000, 1 },
+    { "gold", "SOMA PC Gold", "486 DX2 a 66 MHz", PCN_486, 66000, 16384, 2048, 30000, 1 },
+    { "turbo", "SOMA PC Turbo", "Pentium a 133 MHz", PCN_586, 133000, 32768, 4096, 110000, 1 },
+    { "286", "SOMA PC AT", "286 a 12 MHz", PCN_286, 12000, 2048, 256, 1300, 1 },      /* SOMA_1217_PC_286_MMX */
+    { "mmx", "SOMA PC MMX", "Pentium MMX a 200 MHz", PCN_586M, 200000, 65536, 4096, 180000, 1 },
 };
 
 #define PZ(p, v, n) do { uint8_t *z_ = (uint8_t *)(p); for (uint32_t i_ = 0; i_ < (uint32_t)(n); i_++) z_[i_] = (uint8_t)(v); } while (0)
@@ -25,11 +27,11 @@ uint64_t pcm_ahora(const struct pc_maq *m)
     int32_t h = m->tramo - (m->c.quedan > 0 ? m->c.quedan : 0);
     return m->t + tics_de(m, (uint64_t)(uint32_t)h, 0);
 }
-/* el contador de ciclos del Pentium: a 133 MHz por la hora de la maquina, que es como lo miden los programas (contra el 8253) */
+/* el contador de ciclos del Pentium: a la frecuencia de su procesador por la hora de la maquina, que es como lo miden los programas (contra el 8253) */
 static uint64_t ciclos(void *x)
 {
     const struct pc_maq *m = (const struct pc_maq *)x; uint64_t r = 0, t = m->t + tics_de(m, m->tramo ? (uint64_t)(uint32_t)(m->tramo - m->c.quedan) : 0, &r);
-    return t / PC_HZ * 133000000u + t % PC_HZ * 133000000u / PC_HZ + r * 111u / ((uint64_t)m->ipms * 1000u);
+    uint64_t f = m->perfil->khz * 1000ull; return t / PC_HZ * f + t % PC_HZ * f / PC_HZ + r * (f / PC_HZ) / ((uint64_t)m->ipms * 1000u);
 }
 /* de un dia (desde 1970) a la fecha: cuentas del calendario gregoriano */
 void pcm_fecha(const struct pc_maq *m, int *y, int *mo, int *d, int *h, int *mi, int *s, int *ds)
@@ -157,7 +159,7 @@ static uint8_t pit_l(struct pc_maq *m, int a)
 static void a20(struct pc_maq *m, int on)
 {
     if (m->perfil->nivel < PCN_286) return;
-    uint32_t v = on ? 0xFFFFFFFFu : 0xFFEFFFFFu;
+    uint32_t v = m->perfil->nivel == PCN_286 ? 0xFFFFFFu : 0xFFFFFFFFu; if (!on) v &= ~0x100000u;
     if (m->c.a20 != v) { m->c.a20 = v; pcc_tlb_vacia(&m->c); }
     m->p92 = (uint8_t)((m->p92 & ~2) | (on ? 2 : 0));
 }

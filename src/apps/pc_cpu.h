@@ -11,7 +11,7 @@
 #include "../core/salto.h"
 #include "pc_fpu.h"
 
-enum { PCN_86 = 0, PCN_186, PCN_286, PCN_386, PCN_486, PCN_586 };
+enum { PCN_86 = 0, PCN_186, PCN_286, PCN_386, PCN_486, PCN_586, PCN_586M };      /* 586M: el Pentium MMX */
 enum { PC_AX, PC_CX, PC_DX, PC_BX, PC_SP, PC_BP, PC_SI, PC_DI };
 enum { PC_ES, PC_CS, PC_SS, PC_DS, PC_FS, PC_GS };
 enum { PF_C = 1, PF_P = 4, PF_A = 16, PF_Z = 64, PF_S = 128, PF_T = 0x100, PF_I = 0x200, PF_D = 0x400, PF_O = 0x800,
