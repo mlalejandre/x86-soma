@@ -19,7 +19,7 @@ Va encima del 1218. El plan está en [SOMA_PC.md](SOMA_PC.md).
 
 ## Qué falta
 
-- Los programas que hablan con el lector por sus puertos (IDE/ATAPI), como Windows 95 o los que traen su propio controlador: va en el parche siguiente.
+- Los programas que hablan con el lector por sus puertos (IDE/ATAPI), como Windows 95 o los que traen su propio controlador: va en el 1220.
 - Los discos con Joliet o Rock Ridge se leen por sus nombres cortos. Los nombres de más de 8 y 3 letras se recortan, y si dos quedan iguales solo se abre el primero.
 
 ## Comprobado

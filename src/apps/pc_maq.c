@@ -63,6 +63,7 @@ void pcm_irq(struct pc_maq *m, int n)
     if (n >= 8) m->pic[1].irr |= (uint8_t)(1 << (n - 8)); else m->pic[0].irr |= (uint8_t)(1 << n);
     pic_mira(m);
 }
+void pcm_irq_baja(struct pc_maq *m, int n) { m->pic[n >> 3].irr &= (uint8_t)~(1 << (n & 7)); pic_mira(m); }
 static int pic_da(struct pc_pic *p)
 {
     int i = pic_toca(p);
@@ -127,7 +128,13 @@ static void pit_e(struct pc_maq *m, int a, uint8_t v)
     if (a == 2 || (a == 3 && v >> 6 == 2)) pcs_hasta(m, pcm_ahora(m));       /* SOMA_1207_PC_SONIDO: el altavoz */
     if (a == 3) {
         int k = v >> 6;
-        if (k == 3) return;                           /* lectura de estado del 8254: no hace falta */
+        if (k == 3) {                                 /* SOMA_1220_PC_IDE: leer de golpe la cuenta y el estado de varios (8254) */
+            if (m->perfil->nivel >= PCN_286) for (int i = 0; i < 3; i++) if (v >> (i + 1) & 1) {
+                struct pc_pit *p = &m->pit[i]; if (!(v & 0x20) && !p->hay_p) { p->pestillo = (uint16_t)pit_cuenta(m, p); p->hay_p = 1; p->fase_l = 0; }
+                if (!(v & 0x10)) { p->estado = (uint8_t)((pit_sale(m, p) ? 0x80 : 0) | p->acceso << 4 | p->modo << 1); p->hay_e = 1; }
+            }
+            return;
+        }
         struct pc_pit *p = &m->pit[k];
         if (!(v & 0x30)) { if (!p->hay_p) { p->pestillo = (uint16_t)pit_cuenta(m, p); p->hay_p = 1; p->fase_l = 0; } return; }
         p->acceso = (v >> 4) & 3; p->modo = (v >> 1) & 7; if (p->modo > 5) p->modo &= 3;
@@ -145,7 +152,7 @@ static void pit_e(struct pc_maq *m, int a, uint8_t v)
 static uint8_t pit_l(struct pc_maq *m, int a)
 {
     if (a == 3) return 0xFF;
-    struct pc_pit *p = &m->pit[a];
+    struct pc_pit *p = &m->pit[a]; if (p->hay_e) { p->hay_e = 0; return p->estado; }
     uint32_t v = p->hay_p ? p->pestillo : pit_cuenta(m, p);
     if (p->acceso == 1) { p->hay_p = 0; return (uint8_t)v; }
     if (p->acceso == 2) { p->hay_p = 0; return (uint8_t)(v >> 8); }
@@ -170,7 +177,12 @@ static void kb_mete(struct pc_maq *m, uint8_t v)
 /* pasa al 8042 lo siguiente que manda el teclado, si ya se leyo lo anterior; un byte cada milisegundo, como el cable */
 static void kb_pasa(struct pc_maq *m)
 {
-    if (m->k_lleno || !m->kq_n || (m->k_cfg & 0x10) || pcm_ahora(m) < m->k_t) return;
+    if (m->k_lleno || pcm_ahora(m) < m->k_t) return;
+    if (!m->kq_n || (m->k_cfg & 0x10)) {              /* SOMA_1220_PC_IDE: si el teclado no tiene nada, el raton */
+        int v = m->k_cfg & 0x20 || m->perfil->nivel < PCN_286 ? -1 : pcp_saca(m); if (v < 0) return;
+        m->k_dato = (uint8_t)v; m->k_lleno = 1; m->k_aux = 1; if (m->k_cfg & 2) pcm_irq(m, 12);
+        return;
+    }
     m->k_dato = m->kq[m->kq_i]; m->kq_i = (m->kq_i + 1) % PC_KBQ; m->kq_n--;
     m->k_lleno = 1;
     if (m->k_cfg & 1) pcm_irq(m, 1);
@@ -188,10 +200,10 @@ void pcm_suelta_todo(struct pc_maq *m)
 {
     for (int i = 1; i < 128; i++) if (m->puls[i >> 3] >> (i & 7) & 1) pcm_tecla(m, (uint8_t)i, 0, 0);
 }
-static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; }
+static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; m->k_aux = 0; }
 static uint8_t kb_l(struct pc_maq *m)
 {
-    if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + PC_HZ / 1000; m->pic[0].irr &= (uint8_t)~2; pic_mira(m); }
+    if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + (m->k_aux ? PC_HZ / 8000 : PC_HZ / 1000); m->pic[0].irr &= (uint8_t)~2; if (m->k_aux) m->pic[1].irr &= (uint8_t)~0x10; m->k_aux = 0; if (m->ps2.qn || m->ps2.on) m->c.pide_salir = 1; pic_mira(m); }
     return m->k_dato;
 }
 /* SOMA_1216_PC_TECLADO: el teclado contesta enseguida (una decima de milisegundo) y se mira en cuanto toca, no al acabar el tramo: quien pregunta que
@@ -203,6 +215,8 @@ static void kb_e(struct pc_maq *m, uint8_t v)
         uint8_t o = m->k_espera; m->k_espera = 0;
         if (o == 0x60) m->k_cfg = v; else if (o == 0xD1) { a20(m, v & 2); if (!(v & 1)) m->c.muerto = 1; }
         else if (o == 0xD2) { kbc_da(m, v); if (m->k_cfg & 1) pcm_irq(m, 1); }
+        else if (o == 0xD3) { kbc_da(m, v); m->k_aux = 1; if (m->k_cfg & 2) pcm_irq(m, 12); }        /* SOMA_1220_PC_IDE */
+        else if (o == 0xD4) { m->k_cfg &= (uint8_t)~0x20; pcp_orden(m, v); }
         return;
     }
     m->k_cfg &= (uint8_t)~0x10;
@@ -223,6 +237,8 @@ static void kbc_e(struct pc_maq *m, uint8_t v)
     case 0x60: case 0xD1: case 0xD2: case 0xD3: case 0xD4: m->k_espera = v; break;
     case 0xAA: kbc_da(m, 0x55); break;
     case 0xAB: case 0xA9: kbc_da(m, 0); break;
+    case 0xA7: m->k_cfg |= 0x20; break;
+    case 0xA8: m->k_cfg &= (uint8_t)~0x20; break;
     case 0xC0: kbc_da(m, 0xBF); break;                /* las patas de entrada: el teclado, sin llave */
     case 0xAD: m->k_cfg |= 0x10; break;
     case 0xAE: m->k_cfg &= (uint8_t)~0x10; break;
@@ -276,6 +292,7 @@ static uint8_t in8(struct pc_maq *m, uint32_t p)
     int at = m->perfil->nivel >= PCN_286;
     if (p >= 0x3C0 && p <= 0x3DF) return pcv_in(m, p);
     { int v = pcs_in(m, p); if (v >= 0) return (uint8_t)v; }      /* SOMA_1207_PC_SONIDO: DMA, AdLib y Sound Blaster */
+    { int v = pcid_in(m, p, 1); if (v >= 0) return (uint8_t)(p == 0x1F0 || p == 0x170 ? m->ide_dato : (uint32_t)v); }      /* SOMA_1220_PC_IDE */
     if (p < 0x20) return 0;
     switch (p) {
     case 0x20: case 0xA0: { if (p == 0xA0 && !at) break; const struct pc_pic *q = &m->pic[p == 0xA0]; return q->lee_isr ? q->isr : q->irr; }
@@ -285,7 +302,7 @@ static uint8_t in8(struct pc_maq *m, uint32_t p)
     case 0x60: return kb_l(m);
     case 0x61: { uint64_t t = pcm_ahora(m); return (uint8_t)((m->p61 & 0x0F) | ((t / 18) & 1) << 4 | (pit_sale(m, &m->pit[2]) ? 0x20 : 0)); }
     case 0x62: if (at) break; return (uint8_t)((m->p61 & 8) ? 2 : 0xC);               /* los interruptores del XT: 80 columnas, un disquete */
-    case 0x64: if (!at) break; return (uint8_t)((m->k_lleno ? 1 : 0) | (m->k_orden ? 8 : 0) | 0x14);
+    case 0x64: if (!at) break; return (uint8_t)((m->k_lleno ? 1 : 0) | (m->k_orden ? 8 : 0) | (m->k_lleno && m->k_aux ? 0x20 : 0) | 0x14);
     case 0x71: if (!at) break; return cmos_l(m);
     case 0x92: if (!at) break; return m->p92;
     default: break;
@@ -297,7 +314,7 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
 {
     int at = m->perfil->nivel >= PCN_286;
     if (p >= 0x3C0 && p <= 0x3DF) { pcv_out(m, p, v); return; }
-    if (pcs_out(m, p, v)) return;
+    if (pcs_out(m, p, v) || pcid_out(m, p, v, 1)) return;
     switch (p) {
     case 0x20: case 0x21: pic_e(m, &m->pic[0], (int)(p & 1), v); break;
     case 0xA0: case 0xA1: if (at) pic_e(m, &m->pic[1], (int)(p & 1), v); break;
@@ -323,6 +340,7 @@ static uint32_t entra(void *x, uint16_t p, int n)
 {
     uint32_t v = 0; bus((struct pc_maq *)x, n);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) return pcg_in((struct pc_maq *)x, p);     /* SOMA_1214_PC_SVGA */
+    if ((p == 0x1F0 || p == 0x170) && n >= 2 && pcid_in((struct pc_maq *)x, p, n) >= 0) return ((struct pc_maq *)x)->ide_dato;      /* SOMA_1220_PC_IDE */
     for (int i = 0; i < n; i++) v |= (uint32_t)in8((struct pc_maq *)x, (uint16_t)(p + i)) << (8 * i);
     return v;
 }
@@ -330,6 +348,7 @@ static void sale(void *x, uint16_t p, uint32_t v, int n)
 {
     bus((struct pc_maq *)x, n);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) { pcg_out((struct pc_maq *)x, p, v & 0xFFFF); return; }
+    if ((p == 0x1F0 || p == 0x170) && n >= 2 && pcid_out((struct pc_maq *)x, p, v, n)) return;
     for (int i = 0; i < n; i++) out8((struct pc_maq *)x, (uint16_t)(p + i), (uint8_t)(v >> (8 * i)));
 }
 
@@ -363,8 +382,8 @@ void pcm_reinicia(struct pc_maq *m)
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;
     pcc_reinicia(c, m->perfil->nivel);
-    (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0;
-    pcs_reinicia(m); m->pitido_t = 0;
+    (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0; m->k_aux = 0; pcp_reinicia(m); m->ps2.man = 0; m->ps2.tam = 3; m->ps2.c2 = 0;
+    pcs_reinicia(m); m->pitido_t = 0; pcid_reinicia(m);
     a20(m, 1);                                        /* como la dejan casi todas las BIOS */
 }
 void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n)
@@ -399,14 +418,17 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
         pcs_hasta(m, m->t);
         if (m->pitido_t && m->t >= m->pitido_t) { m->pitido_t = 0; m->p61 &= 0xFC; }
         kb_pasa(m);
+        if (pcid_pasa(m)) { pcs_hasta(m, m->t); return 1; }
         if (m->alarma && m->t >= m->alarma) { m->alarma = 0; c->parado = 0; }
         uint64_t h = fin;                             /* hasta lo siguiente que tenga que pasar */
         if (m->irq0_t && m->irq0_t < h) h = m->irq0_t;
         if (m->alarma && m->alarma < h) h = m->alarma;
         if (m->rtc_t && m->rtc_t < h) h = m->rtc_t;
         if (m->kq_n && !m->k_lleno && !(m->k_cfg & 0x10) && m->k_t > m->t && m->k_t < h) h = m->k_t;
+        if (!m->k_lleno && !(m->k_cfg & 0x20) && m->k_t > m->t && m->k_t < h && pcp_tiene(m)) h = m->k_t;
         if (m->pitido_t && m->pitido_t < h) h = m->pitido_t;
         { uint64_t s = pcs_proximo(m); if (s && s < h) h = s; }
+        { uint64_t s = pcid_proximo(m); if (s && s < h) h = s; }
         if (h <= m->t) h = m->t + 1;
         if (c->parado && !(c->intr && (c->fl & PF_I))) { m->t = h; m->t_resto = 0; continue; }   /* HLT: el tiempo salta */
         uint64_t k = ((h - m->t) * m->ipms * 1000u + PC_HZ - 1) / PC_HZ;
@@ -435,6 +457,7 @@ void pcm_disco(struct pc_maq *m, int u, uint32_t total, int solo_lee)
         { 2400, 80, 2, 15 }, { 2880, 80, 2, 18 }, { 3360, 80, 2, 21 }, { 5760, 80, 2, 36 } };
     if (u < 0 || u >= PC_UNIDADES) return;
     struct pc_disco *d = &m->d[u];
+    if (u < 2) m->ide.f.cambio[u] = 1;
     d->total = total; d->solo_lee = (uint8_t)solo_lee; d->cambiado = 1; d->cil = d->cab = d->sec = 0;
     if (!total) return;
     if (u < 2) {
@@ -495,5 +518,7 @@ int pcm_informe(struct pc_maq *m, char *o, int cap)
     n = sale_t(o, cap, n, "\n0040: "); static const uint8_t B[] = { 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x1D, 0x80, 0x82, 0x96, 0x97 }; for (uint32_t i = 0; i < sizeof B; i++) { n = sale_x(o, cap, n, " ", B[i], 2); n = sale_x(o, cap, n, "=", m->ram[0x400 + B[i]], 2); }
     static const uint8_t V[] = { 0x08, 0x09, 0x10, 0x13, 0x15, 0x16, 0x1C, 0x21, 0x2F, 0x33 }; n = sale_t(o, cap, n, "\nVectores:"); for (uint32_t i = 0; i < sizeof V; i++) { const uint8_t *p = m->ram + V[i] * 4; n = sale_x(o, cap, n, " ", V[i], 2); n = sale_x(o, cap, n, "=", p[2] | (uint32_t)p[3] << 8, 4); n = sale_x(o, cap, n, ":", p[0] | (uint32_t)p[1] << 8, 4); }
     n = sale_x(o, cap, n, "\nPuerto sin nadie: ", m->puerto_raro, 4); n = sale_x(o, cap, n, "  disco ", m->esperando, 1); n = sale_x(o, cap, n, " modo ", m->modo, 2); n = sale_x(o, cap, n, " tic ", m->ram[0x46C] | (uint32_t)m->ram[0x46D] << 8, 4);
+    for (int i = 0; i < 2; i++) { const struct pc_ide_c *k = &m->ide.k[i]; n = sale_x(o, cap, n, i ? "  CD " : "\nIDE: orden ", i ? k->pkt[0] : k->ord, 2); n = sale_x(o, cap, n, " estado ", k->st, 2); n = sale_x(o, cap, n, " error ", k->err, 2); n = sale_x(o, cap, n, " fase ", k->fase, 1); }     /* SOMA_1220_PC_IDE */
+    n = sale_x(o, cap, n, "\nDisquetes: orden ", m->ide.f.ord, 2); n = sale_x(o, cap, n, " motor ", m->ide.f.dor, 2); n = sale_x(o, cap, n, " fase ", m->ide.f.fase, 1); n = sale_x(o, cap, n, "  Rat\242n PS/2: ", m->ps2.on, 1); n = sale_x(o, cap, n, " BIOS ", m->ps2.c2, 1);
     return sale_t(o, cap, n, "\n");
 }

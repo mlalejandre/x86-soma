@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "pc_cpu.h"
 #include "pc_son.h"
+#include "pc_ide.h"
 
 #define PC_HZ 1193182u                        /* el reloj del 8253: el tiempo de la maquina va en estos tics */
 #define PC_IMG_W 1280                         /* la imagen mas grande: SOMA_1214_PC_SVGA */
@@ -31,7 +32,7 @@ struct pc_disco {
     uint8_t solo_lee, cambiado;               /* cambiado: el disquete es otro desde la ultima lectura */
 };
 struct pc_pic { uint8_t irr, imr, isr, base, icw, init, lee_isr, icw4, linea; };
-struct pc_pit { uint32_t carga; uint16_t pestillo; uint8_t modo, acceso, fase_l, fase_e, hay_p, bajo, puerta, en_marcha; uint64_t t0; };
+struct pc_pit { uint32_t carga; uint16_t pestillo; uint8_t modo, acceso, fase_l, fase_e, hay_p, bajo, puerta, en_marcha, estado, hay_e; uint64_t t0; };
 #define PC_KBQ 64u
 
 /* SOMA_1206_PC_VGA: el raton, con su controlador (INT 33h) dentro de la BIOS (pc_raton.c). x va de 0 a 639 en casi todos los modos; y, hasta alto */
@@ -42,6 +43,13 @@ struct pc_raton {
     uint16_t pul[3][3], sol[3][3];                                        /* por boton: cuantas veces, y donde la ultima */
     uint32_t man; uint16_t man_m, man_ev; int puesto;                     /* la rutina del programa (seg:desp), que sucesos quiere y cuales han pasado */
     uint64_t uso;                                                         /* cuando lo ha mirado por ultima vez */
+};
+/* SOMA_1220_PC_IDE: el raton PS/2, por el 8042 (ordenes A7h a A9h, D3h y D4h, IRQ 12) y por la INT 15h, AH = C2h. Manda lo que falta para que el puntero
+ * del programa este donde esta el de SOMA, a pasos cortos: asi no lo acelera */
+struct pc_ps2 {
+    uint8_t on, remoto, eco, res, rate, escala, param, q[8], qi, qn;       /* eco: devuelve lo que le mandan; param: espera el dato de esa orden */
+    int tx, ty, sx, sy, bot, sal;                                         /* donde deberia estar, por donde va, y los botones ya dichos */
+    uint32_t man; uint8_t tam, c2, pk[8], pn;                             /* la BIOS: la rutina del programa, bytes por paquete, abierto, y el que esta llegando */
 };
 struct pc_maq {
     struct pcc c;
@@ -69,7 +77,7 @@ struct pc_maq {
     /* pantalla */
     uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;
     uint8_t col, alto, cga_modo, cga_color;   /* columnas y alto de la letra del modo */
-    struct pc_raton raton;
+    struct pc_raton raton; struct pc_ps2 ps2; uint8_t k_aux;             /* k_aux: el dato del 8042 es del raton */
     struct pc_son son; uint64_t pitido_t;     /* SOMA_1207_PC_SONIDO; pitido_t: cuando calla el pitido de la BIOS (0: no hay) */
     /* discos */
     struct pc_disco d[PC_UNIDADES]; uint8_t d_err;   /* AH de la ultima operacion */
@@ -80,6 +88,7 @@ struct pc_maq {
     uint32_t vacias; uint64_t vacia_t;        /* INT 16h preguntando en balde: la maquina no hace nada */
     uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */
     /* lo de fuera */
+    struct pc_ide ide; uint32_t ide_dato;     /* SOMA_1220_PC_IDE: los puertos de los discos (pc_ide.c); ide_dato: lo leido del 1F0h */
     void *ctx; struct pc_cd *cd;                             /* SOMA_1219_PC_CD: el lector, si lo hay: su musica se mezcla (pc_son.c) */
     int (*red)(void *ctx, struct pc_maq *m, uint8_t n);      /* SOMA_1205_PC_COMPARTIDA: los servicios 80h a 82h (pc_red.c); 0: no hay */
     /* n sectores desde lba: 0 hecho; 1 aun no (se repetira la misma pregunta); -1 error */
@@ -103,6 +112,9 @@ int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que
 uint64_t pcm_ahora(const struct pc_maq *m);
 void pcm_pitido(struct pc_maq *m, uint32_t ms);  /* SOMA_1207_PC_SONIDO: el de la BIOS */
 void pcm_irq(struct pc_maq *m, int n);
+int pcs_dma(struct pc_maq *m, int k, int graba, uint32_t v);      /* SOMA_1220_PC_IDE: un dato del canal k de la DMA; -1, tapado */
+int pcs_dma_fin(struct pc_maq *m, int k);                       /* ha llegado a su cuenta desde la ultima vez que se pregunto */
+void pcm_irq_baja(struct pc_maq *m, int n);      /* SOMA_1220_PC_IDE: el aparato ya no la pide */
 /* pc_vga.c */
 uint8_t *pcv_pagina(struct pc_maq *m, uint32_t f);
 uint8_t pcv_lee(struct pc_maq *m, uint32_t f);
@@ -132,6 +144,7 @@ void pcr_int33(struct pc_maq *m);
 int  pcr_usa(const struct pc_maq *m);          /* el programa de dentro usa el raton */
 int  pcr_irq(struct pc_maq *m);                 /* 1: hay que llamar a la rutina del programa, con los registros ya puestos */
 void pcr_vigila(struct pc_maq *m);              /* pone INT 33h si DOS la ha dejado vacia */
+void pcp_reinicia(struct pc_maq *m); void pcp_orden(struct pc_maq *m, uint8_t v); int pcp_saca(struct pc_maq *m); int pcp_tiene(const struct pc_maq *m); int pcp_c2(struct pc_maq *m); int pcp_irq(struct pc_maq *m);   /* SOMA_1220_PC_IDE: el raton PS/2 */
 void pcm_raton(struct pc_maq *m, int fx, int fy, int botones);   /* donde esta en la pantalla, de 0 a 65535 */
 /* pc_bios.c */
 void pcb_rom(struct pc_maq *m);               /* escribe la ROM */

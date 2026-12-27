@@ -8,7 +8,7 @@
 #define PCS_HZ 49716u                         /* muestras por segundo */
 #define PCS_TICS 24u                          /* tics del 8253 por muestra */
 #define PCS_MAX 6144u                         /* pares sin recoger, como mucho (0,12 s) */
-struct pc_dma { uint16_t base, cuenta, dir, n; uint8_t modo, pag, masc, tc; };
+struct pc_dma { uint16_t base, cuenta, dir, n; uint8_t modo, pag, masc, tc, pulso; };
 struct pc_sb {
     uint8_t cmd, faltan, nargs, args[4], sal[64], sal_i, sal_n, altavoz, prueba, rst;
     uint8_t modo, seguido, parar, pausa;      /* modo: 0 nada, 1 PCM, 2 a 4 ADPCM de 4, 2,6 y 2 bits, 5 silencio */

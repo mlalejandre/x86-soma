@@ -15,9 +15,11 @@ static int dma_pasa(struct pc_maq *m, int k, int graba, uint32_t v)
     if (a >= 0xA0000 && a < 0x100000) a = m->ram_n;
     for (uint32_t i = 0; i < n; i++) if (a + i < m->ram_n) { if (graba) m->ram[a + i] = (uint8_t)(v >> (8 * i)); else v = (i ? v : 0) | (uint32_t)m->ram[a + i] << (8 * i); }
     d->dir = (uint16_t)(d->modo & 0x20 ? d->dir - 1 : d->dir + 1);
-    if (!d->n--) { d->tc = 1; if (d->modo & 0x10) { d->dir = d->base; d->n = d->cuenta; } else d->masc = 1; }
+    if (!d->n--) { d->tc = d->pulso = 1; if (d->modo & 0x10) { d->dir = d->base; d->n = d->cuenta; } else d->masc = 1; }
     return (int)(v & (n == 2 ? 0xFFFF : 0xFF));
 }
+int pcs_dma(struct pc_maq *m, int k, int graba, uint32_t v) { if (!graba) return dma_pasa(m, k, 0, 0); return dma_pasa(m, k, (S->dma[k].modo & 0x0C) == 4, v); }
+int pcs_dma_fin(struct pc_maq *m, int k) { int v = S->dma[k].pulso; S->dma[k].pulso = 0; return v; }
 static int dma_in(struct pc_maq *m, uint32_t p)
 {
     if (p >= 0x80) { for (int k = 0; k < 8; k++) if (PAG[k] == p) return S->dma[k].pag; return 0; }

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1220_PC_IDE -->
+### SOMA PC: puertos de los discos y ratón PS/2 (1220)
+
+- **SOMA PC** tiene controladoras IDE, ATAPI y de disquetes y ratón PS/2, que es lo que usa Windows. Comparadas con las de QEMU.
+
 <!-- SOMA_1219_PC_CD -->
 ### SOMA PC tiene lector de CD-ROM (1219)
 

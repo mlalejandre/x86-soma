@@ -7,7 +7,7 @@ static int pide(struct pc_cd *d, uint32_t op, uint32_t lba, uint32_t n, uint8_t 
 void pcd_reinicia(struct pc_cd *d) { static const uint8_t K[8] = { 0, 255, 1, 255, 2, 0, 3, 0 }; d->letra = -1; d->suena = d->pausa = 0; d->ult[0] = d->ult[1] = 0; __builtin_memcpy(d->canal, K, 8); }
 void pcd_disco(struct pc_cd *d, int hay)
 {
-    d->hay = 0; d->cambiado = 1; d->suena = d->pausa = 0; d->a_n = 0; d->u_ruta[0] = 1; d->u_ruta[1] = 0; for (int i = 0; i < PCD_CACHE; i++) d->c[i].uso = 0;
+    d->hay = 0; d->cambiado = 1; d->veces++; d->suena = d->pausa = 0; d->a_n = 0; d->u_ruta[0] = 1; d->u_ruta[1] = 0; for (int i = 0; i < PCD_CACHE; i++) d->c[i].uso = 0;
     if (!hay || pide(d, PCR_CD_TOC, 0, 0, d->d) != (int)sizeof d->toc) return;
     __builtin_memcpy(&d->toc, d->d, sizeof d->toc); if (d->toc.n < 1 || d->toc.n > 99) return;
     d->hay = 1;
@@ -123,7 +123,19 @@ void pcd_mezcla(struct pc_cd *d, int32_t *i, int32_t *r)
     }
     *i += d->ult[0]; *r += d->ult[1];
 }
-static uint32_t pista(const struct pc_cd *d, uint32_t lba) { uint32_t k = 0; for (uint32_t i = 0; i < d->toc.n; i++) if (d->toc.p[i].lba <= lba) k = i; return k; }
+uint32_t pcd_pista(const struct pc_cd *d, uint32_t lba) { uint32_t k = 0; for (uint32_t i = 0; i < d->toc.n; i++) if (d->toc.p[i].lba <= lba) k = i; return k; }
+
+int pcd_toca(struct pc_cd *d, uint32_t ini, uint32_t fin)
+{
+    if (!d->hay || ini >= d->toc.fin || !d->toc.p[pcd_pista(d, ini)].audio) return 0;
+    if (fin > d->toc.fin) fin = d->toc.fin;
+    d->ini = d->pos = ini; d->fin = fin; d->sub = 0; d->fase = 0; d->suena = fin > ini; d->pausa = 0; return 1;
+}
+int pcd_sectores(struct pc_cd *d, uint32_t lba, uint32_t n, uint8_t *b, int crudo)
+{
+    uint32_t t = crudo ? 2352 : 2048; if (!d->hay || !n || n > 27 || pide(d, crudo ? PCR_CD_CRUDO : PCR_CD_LEE, lba, n, d->d) != (int)(n * t)) return -1;
+    __builtin_memcpy(b, d->d, n * t); return 0;
+}
 
 /* ---------------------------------------------------------------- el controlador del lector y MSCDEX */
 static uint32_t g16(struct pcc *c, uint32_t a) { return pcc_l16(c, a); }
@@ -164,7 +176,7 @@ static uint32_t pregunta(struct pc_cd *d, struct pcc *c, uint32_t b)            
     case 11: { uint32_t k = pcc_l8(c, b + 1); uint32_t i = 0; while (i < d->toc.n && d->toc.p[i].num != k) i++;
         if (i == d->toc.n) return E_SECTOR;
         p32(c, b + 2, rojo(d->toc.p[i].lba)); p8(c, b + 6, d->toc.p[i].audio ? 0x00 : 0x40); break; }
-    case 12: { uint32_t i = pista(d, pos), n = d->toc.p[i].num, r = pos - d->toc.p[i].lba, a = rojo(pos); p8(c, b + 1, d->toc.p[i].audio ? 0x01 : 0x41); p8(c, b + 2, n / 10 << 4 | n % 10); p8(c, b + 3, 1);
+    case 12: { uint32_t i = pcd_pista(d, pos), n = d->toc.p[i].num, r = pos - d->toc.p[i].lba, a = rojo(pos); p8(c, b + 1, d->toc.p[i].audio ? 0x01 : 0x41); p8(c, b + 2, n / 10 << 4 | n % 10); p8(c, b + 3, 1);
         p8(c, b + 4, r / 4500); p8(c, b + 5, r / 75 % 60); p8(c, b + 6, r % 75); p8(c, b + 7, 0); p8(c, b + 8, a >> 16); p8(c, b + 9, a >> 8); p8(c, b + 10, a); break; }
     case 14: p8(c, b + 1, 0); for (uint32_t i = 2; i < 11; i++) p8(c, b + i, 0); break;
     case 15: p16(c, b + 1, d->suena && d->pausa); p32(c, b + 3, rojo(d->ini)); p32(c, b + 7, rojo(d->fin)); break;
@@ -180,8 +192,8 @@ static void peticion(struct pc_cd *d, struct pcc *c, uint32_t r)                
     case 12: { uint32_t b = lineal(g32(c, r + 14)); e = 0x100; switch (pcc_l8(c, b)) { case 0: case 1: case 5: break; case 2: d->suena = 0; break; case 3: for (uint32_t i = 0; i < 8; i++) d->canal[i] = pcc_l8(c, b + 1 + i); break; default: e = E_ORDEN; break; } break; }
     case 7: case 11: case 13: case 14: case 130: case 131: e = 0x100; if (pcc_l8(c, r + 2) == 131) { d->suena = 0; } break;       /* seek y las que no cuentan */
     case 128: e = lee_a(d, c, lineal(g32(c, r + 14)), de_modo(g32(c, r + 20), (int)m), g16(c, r + 18), pcc_l8(c, r + 24) & 1); break;
-    case 132: { uint32_t a = de_modo(g32(c, r + 14), (int)m), n = g32(c, r + 18); if (!d->hay) { e = E_LISTO; break; } if (a >= d->toc.fin || !d->toc.p[pista(d, a)].audio) { e = E_SECTOR; break; }
-        d->ini = d->pos = a; d->fin = n > d->toc.fin - a ? d->toc.fin : a + n; d->sub = 0; d->fase = 0; d->suena = n != 0; d->pausa = 0; e = 0x100; break; }
+    case 132: { uint32_t a = de_modo(g32(c, r + 14), (int)m), n = g32(c, r + 18); if (!d->hay) { e = E_LISTO; break; } if (a >= d->toc.fin || !d->toc.p[pcd_pista(d, a)].audio) { e = E_SECTOR; break; }
+        (void)pcd_toca(d, a, n > d->toc.fin - a ? d->toc.fin : a + n); e = 0x100; break; }
     case 133: if (d->suena && !d->pausa) d->pausa = 1; else d->suena = d->pausa = 0; e = 0x100; break;      /* la primera vez, pausa; la segunda, se acabo */
     case 136: if (d->suena && d->pausa) { d->pausa = 0; e = 0x100; } else e = 0x800C; break;
     default: e = E_ORDEN; break;

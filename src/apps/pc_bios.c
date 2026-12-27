@@ -31,7 +31,9 @@ enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3, S_RTC = 0x70 
 #define L16   0xB000u         /* SOMA_1206_PC_VGA: las letras: 8x16, 8x14 y 8x8 */
 #define L14   0xC000u
 #define L8    0xD000u
-#define RAT   0xF840u         /* la IRQ del raton */
+#define RAT   0xF980u         /* la IRQ del raton */
+#define I_FD  0xF9E0u         /* SOMA_1220_PC_IDE: la IRQ 6 (disquetes) y la 14 (disco duro) dejan dicho en la memoria de la BIOS que ha pasado */
+#define I_HD  0xFA00u
 #define X87   0xF870u         /* SOMA_1212_PC_X87: la IRQ 13, el error del coprocesador */
 #define TECL  0xE987u         /* SOMA_1216_PC_TECLADO: la IRQ 1, donde la tenia el AT */
 #define DISQ  0xF900u         /* tabla de parametros de los disquetes (INT 1Eh) */
@@ -59,7 +61,9 @@ void pcb_rom(struct pc_maq *m)
     /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
      * servicio deja el acarreo, llama a la rutina del programa, que esta apuntada en 0040:00F0 */
     for (uint32_t i = 0; i < 256; i++) { pon(r, L16 + i * 16, PC_LETRA[i], 16); pon(r, L14 + i * 14, PC_LETRA[i] + 1, 14); pon(r, L8 + i * 8, PC_LETRA8[i], 8); if (i < 128) pon(r, 0xFA6E + i * 8, PC_LETRA8[i], 8); }
-    { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x1E, 0x06, 0x0F, 0x3F, 0x74, 0x73, 0x05, 0xFB, 0xFF, 0x1E, 0xF0, 0x00, 0x07, 0x1F, 0x5D, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, RAT, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x1E, 0x06, 0x0F, 0x3F, 0x74, 0x73, 0x16, 0x74, 0x07, 0xFB, 0xFF, 0x1E, 0xF0, 0x00, 0xEB, 0x0D, 0xFB, 0x50, 0x53, 0x51, 0x52, 0xFF, 0x1E, 0xF0, 0x00, 0x83, 0xC4, 0x08, 0x90, 0x07, 0x1F, 0x5D, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, RAT, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0x1E, 0xB8, 0x40, 0x00, 0x8E, 0xD8, 0x80, 0x0E, 0x3E, 0x00, 0x80, 0xB0, 0x20, 0xE6, 0x20, 0x1F, 0x58, 0xCF }; pon(r, I_FD, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0x1E, 0xB8, 0x40, 0x00, 0x8E, 0xD8, 0xC6, 0x06, 0x8E, 0x00, 0xFF, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x1F, 0x58, 0xCF }; pon(r, I_HD, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0x30, 0xC0, 0xE6, 0xF0, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCD, 0x02, 0xCF }; pon(r, X87, s, sizeof s); }   /* quita el aviso (F0h), fin de interrupcion e INT 2 */
     { static const uint8_t s[] = { 0xEA, 0x00, 0xEF, 0x00, 0xF0, '1', '2', '/', '2', '6', '/', '2', '6', 0 }; pon(r, 0xFFF0, s, 13); }
     r[0xFFFE] = m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE;
@@ -500,6 +504,7 @@ static int int15(struct pc_maq *m)
     switch (AH) {
     case 0x88: if (!at) break; AX = (uint16_t)(ext > 0xFC00 ? 0xFC00 : ext); bandera(c, PF_C, 0); return 0;
     case 0xC0: c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; BX = CONF; AH = 0; bandera(c, PF_C, 0); return 0;
+    case 0xC2: { if (!at) break; int e = pcp_c2(m); AH = (uint8_t)e; bandera(c, PF_C, e != 0); return 0; }     /* SOMA_1220_PC_IDE */
     case 0x4F: bandera(c, PF_C, 1); return 0;         /* la tecla, tal cual */
     case 0x83:                                        /* SOMA_1213_PC_PENTIUM: avisar en ES:BX dentro de CX:DX microsegundos */
         if (!at) break;
@@ -565,6 +570,7 @@ static void vectores(struct pc_maq *m)
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
     pcc_e16(c, 0x0C * 4, RAT); pcc_e16(c, 0x74 * 4, RAT);   /* el raton: IRQ 4 en el XT, 12 en el AT */
     if (c->x87) pcc_e16(c, 0x75 * 4, X87);
+    pcc_e16(c, 0x0E * 4, I_FD); pcc_e16(c, 0x76 * 4, I_HD);
     if (m->perfil->nivel >= PCN_286) pcc_e16(c, 0x70 * 4, ENT + 16 * S_RTC);
     pcc_e16(c, 9 * 4, TECL); pcc_e16(c, 0x1E * 4, DISQ);
     for (int u = 0; u < 2; u++) {
@@ -583,9 +589,9 @@ static int post(struct pc_maq *m)
         for (uint32_t i = 0; i < 256; i++) p8(c, i, 0);
         vectores(m);
         uint32_t discos = (m->d[2].total != 0) + (uint32_t)(m->d[3].total != 0);
-        p16(c, 0x10, c->x87 ? 0x0063 : 0x0061); p16(c, 0x13, 640); p8(c, 0x75, discos);      /* dos disquetes, texto de 80 columnas, 640 KB */
+        p16(c, 0x10, (c->x87 ? 0x0063u : 0x0061u) | (at ? 4u : 0)); p16(c, 0x13, 640); p8(c, 0x75, discos);      /* dos disquetes, texto de 80 columnas, 640 KB */
         p16(c, 0x1A, 0x1E); p16(c, 0x1C, 0x1E); p16(c, 0x80, 0x1E); p16(c, 0x82, 0x3E); p8(c, 0x96, at ? 0x10 : 0);
-        m->cmos[0x10] = 0x44; m->cmos[0x14] = c->x87 ? 0x63 : 0x61; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
+        m->cmos[0x10] = 0x44; m->cmos[0x14] = c->x87 ? 0x67 : 0x65; m->cmos[0x12] = (uint8_t)((m->d[2].total ? 0xF0 : 0) | (m->d[3].total ? 0x0F : 0)); m->cmos[0x19] = m->d[2].total ? 47 : 0; m->cmos[0x1A] = m->d[3].total ? 47 : 0; m->cmos[0x15] = 0x80; m->cmos[0x16] = 2; m->cmos[0x0A] = 0x26; m->cmos[0x0B] = 2; m->cmos[0x0D] = 0x80;
         { uint32_t e = m->ram_n > 0x100000 ? (m->ram_n - 0x100000) / 1024 : 0; if (e > 0xFFFF) e = 0xFFFF; m->cmos[0x17] = m->cmos[0x30] = (uint8_t)e; m->cmos[0x18] = m->cmos[0x31] = (uint8_t)(e >> 8); }
         static const uint8_t P[][2] = { { 0x20, 0x11 }, { 0x21, 0x08 }, { 0x21, 0x04 }, { 0x21, 0x01 }, { 0xA0, 0x11 }, { 0xA1, 0x70 }, { 0xA1, 0x02 }, { 0xA1, 0x01 },
             { 0x21, 0xA8 }, { 0xA1, 0xAF }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0x43, 0x54 }, { 0x41, 18 }, { 0x43, 0xB6 } };
@@ -664,7 +670,7 @@ int pcb_servicio(void *x, uint8_t n)
         return 0; }
     case 0x33: pcr_int33(m); return 0;
     case S_RTC: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)int70(m)); return 0;
-    case 0x74: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)pcr_irq(m)); return 0;
+    case 0x74: { int ps2 = m->k_lleno && m->k_aux ? pcp_irq(m) : 0; uint32_t f = pcc_flags(c) & ~(uint32_t)(PF_C | PF_Z); if (ps2) { c->s[PC_DS].sel = 0x40; c->s[PC_DS].base = 0x400; f |= PF_C | PF_Z; } else if (pcr_irq(m)) f |= PF_C; pcc_flags_pon(c, f); return 0; }
     case 0x09: { uint8_t s = AL; int suya = !(pcc_flags(c) & 1); if (m->perfil->nivel < PCN_286) { uint32_t v = m->p61; c->sal(m, 0x61, v | 0x80, 1); c->sal(m, 0x61, v & 0x7F, 1); }
         uint32_t f = pcc_flags(c) & ~1u; if (!suya && tecla(m, s)) f |= 1; pcc_flags_pon(c, f); return 0; }
     case 0x10: if (AH == 0x4F) return pcg_vbe(m);      /* SOMA_1214_PC_SVGA */

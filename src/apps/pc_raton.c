@@ -20,8 +20,87 @@ void pcr_reinicia(struct pc_maq *m)
     r->alto = alto(m); r->x1 = 639; r->y1 = r->alto - 1; r->x = 320; r->y = r->alto / 2; r->rx = 8; r->ry = 16;
     for (int i = 0; i < 32; i++) r->mas[i] = F[i];
 }
+/* ---------------------------------------------------------------- SOMA_1220_PC_IDE: el raton PS/2 */
+#define P (&m->ps2)
+static void da(struct pc_maq *m, uint8_t v) { if (P->qn < sizeof P->q) P->q[(P->qi + P->qn++) % sizeof P->q] = v; }
+void pcp_reinicia(struct pc_maq *m) { P->on = P->remoto = P->eco = P->param = P->escala = 0; P->res = 2; P->rate = 100; P->qn = P->qi = 0; P->pn = 0; P->sal = 0; }
+/* lo que mide la pantalla del programa, en pasos: con Windows, un paso por punto; los controladores de DOS cuentan 640 x 400 */
+static void mide(const struct pc_maq *m, int *w, int *h) { *w = 640; *h = 400; if (m->sv.on) { *w = (int)m->sv.w; *h = (int)m->sv.h; } else if (m->modo == 0x11 || m->modo == 0x12) *h = 480; else if (m->modo == 0x0F || m->modo == 0x10) *h = 350; }
+static void pcp_mueve(struct pc_maq *m, int fx, int fy, int bot)
+{
+    int w, h; if (!P->on) return;
+    mide(m, &w, &h); fx = entre(fx, 0, 65535); fy = entre(fy, 0, 65535); int x = fx * (w - 1) / 65535, y = fy * (h - 1) / 65535;
+    /* al tocar un borde, un empujon mas largo que la pantalla: si los dos punteros se habian separado, ahi se vuelven a juntar */
+    if (x != P->tx) { if (!x) P->sx = w; else if (x == w - 1) P->sx = 0; }
+    if (y != P->ty) { if (!y) P->sy = h; else if (y == h - 1) P->sy = 0; }
+    P->tx = x; P->ty = y; P->bot = bot & 7;
+}
+static void paquete(struct pc_maq *m, int dx, int dy)          /* dy, hacia abajo */
+{
+    dy = -dy; da(m, (uint8_t)(8 | P->bot | (dx < 0 ? 0x10 : 0) | (dy < 0 ? 0x20 : 0))); da(m, (uint8_t)dx); da(m, (uint8_t)dy); P->sal = P->bot;
+}
+int pcp_tiene(const struct pc_maq *m) { return P->qn || (P->on && !P->remoto && (P->tx != P->sx || P->ty != P->sy || P->bot != P->sal)); }
+/* el byte que toca mandar, o -1 */
+int pcp_saca(struct pc_maq *m)
+{
+    if (!P->qn) {
+        int dx = P->tx - P->sx, dy = P->ty - P->sy; if (!pcp_tiene(m)) return -1;
+        dx = entre(dx, -5, 5); dy = entre(dy, -5, 5); P->sx += dx; P->sy += dy; paquete(m, dx, dy);
+    }
+    uint8_t v = P->q[P->qi]; P->qi = (uint8_t)((P->qi + 1) % sizeof P->q); P->qn--; return v;
+}
+void pcp_orden(struct pc_maq *m, uint8_t v)
+{
+    if (P->param) { if (P->param == 0xF3) P->rate = v; else P->res = v & 3; P->param = 0; da(m, 0xFA); return; }
+    if (P->eco && v != 0xFF && v != 0xEC) { da(m, v); return; }
+    P->qn = P->qi = 0;
+    switch (v) {
+    case 0xFF: pcp_reinicia(m); da(m, 0xFA); da(m, 0xAA); da(m, 0); break;
+    case 0xF2: da(m, 0xFA); da(m, 0); break;
+    case 0xF3: case 0xE8: P->param = v; da(m, 0xFA); break;
+    case 0xF4: { int w, h; mide(m, &w, &h); if (!P->on) { P->sx = w / 2; P->sy = h / 2; P->tx = P->sx; P->ty = P->sy; } P->on = 1; da(m, 0xFA); break; }      /* los sistemas empiezan con el puntero en el centro */
+    case 0xF5: P->on = 0; da(m, 0xFA); break;
+    case 0xF6: P->on = P->remoto = P->escala = 0; P->res = 2; P->rate = 100; da(m, 0xFA); break;
+    case 0xE6: case 0xE7: P->escala = v & 1; da(m, 0xFA); break;
+    case 0xEA: P->remoto = 0; da(m, 0xFA); break;
+    case 0xF0: P->remoto = 1; da(m, 0xFA); break;
+    case 0xEC: case 0xEE: P->eco = v == 0xEE; da(m, 0xFA); break;
+    case 0xE9: da(m, 0xFA); da(m, (uint8_t)(P->remoto << 6 | P->on << 5 | P->escala << 4 | (P->bot & 1) << 2 | (P->bot >> 2 & 1) << 1 | (P->bot >> 1 & 1))); da(m, P->res); da(m, P->rate); break;
+    case 0xEB: { int dx = entre(P->tx - P->sx, -255, 255), dy = entre(P->ty - P->sy, -255, 255); P->sx += dx; P->sy += dy; da(m, 0xFA); paquete(m, dx, dy); break; }
+    default: da(m, 0xFE); break;
+    }
+}
+/* la IRQ 12 con el dato del raton puesto. 1: hay un paquete entero, en 0040:00F4 los cuatro datos y en 00F0 a quien llamar */
+int pcp_irq(struct pc_maq *m)
+{
+    struct pcc *c = &m->c; uint8_t v = (uint8_t)c->ent(m, 0x60, 1); if (!P->c2 || !P->man) return 0;
+    if (!P->pn && !(v & 8) && P->tam == 3) return 0;                     /* a mitad de un paquete: esperar al siguiente */
+    P->pk[P->pn++] = v; if (P->pn < P->tam) return 0;
+    P->pn = 0; pcc_e16(c, 0x4F0, (uint16_t)P->man); pcc_e16(c, 0x4F2, (uint16_t)(P->man >> 16));
+    AX = P->pk[0]; BX = P->pk[1]; CX = P->pk[2]; DX = 0; return 1;
+}
+int pcp_c2(struct pc_maq *m)                                             /* INT 15h, AH = C2h: 0 o el error, en AH */
+{
+    struct pcc *c = &m->c; uint8_t al = (uint8_t)AX, bh = (uint8_t)(BX >> 8); static const uint8_t R[7] = { 10, 20, 40, 60, 80, 100, 200 };
+    switch (al) {
+    case 0: if (bh > 1) return 2;
+        if (bh && !P->man) return 5;
+        P->c2 = bh; P->pn = 0; pcp_orden(m, bh ? 0xF4 : 0xF5); P->qn = P->qi = 0; m->k_cfg = (uint8_t)(bh ? (m->k_cfg | 2) & ~0x20 : m->k_cfg & ~2); if (bh) { c->sal(m, 0xA1, c->ent(m, 0xA1, 1) & 0xEF, 1); c->sal(m, 0x21, c->ent(m, 0x21, 1) & 0xFB, 1); } return 0;
+    case 1: case 5: if (al == 5) { if (bh < 1 || bh > 8) return 2; P->tam = bh; } pcp_reinicia(m); P->c2 = 0; m->k_cfg &= (uint8_t)~2; BX = 0x00AA; return 0;
+    case 2: if (bh > 6) return 2; P->rate = R[bh]; return 0;
+    case 3: if (bh > 3) return 2; P->res = bh; return 0;
+    case 4: BX = (uint16_t)(BX & 255); return 0;
+    case 6: if (bh == 1 || bh == 2) { P->escala = bh == 2; return 0; } if (bh) return 2;
+        BX = (uint16_t)((BX & 0xFF00) | P->on << 5 | P->escala << 4 | (P->bot & 1) << 2 | (P->bot >> 1 & 1)); CX = (uint16_t)((CX & 0xFF00) | P->res); DX = (uint16_t)((DX & 0xFF00) | P->rate); return 0;
+    case 7: P->man = (uint32_t)c->s[PC_ES].sel << 16 | BX; if (!P->man) { P->c2 = 0; P->on = 0; } return 0;
+    default: return 1;
+    }
+}
+#undef P
+
 void pcm_raton(struct pc_maq *m, int fx, int fy, int bot)
 {
+    pcp_mueve(m, fx, fy, bot);
     struct pc_raton *r = &m->raton; if (!r->puesto) return;
     int h = r->alto ? r->alto : 200, X = entre(fx, 0, 65535) * 640 / 65536, Y = entre(fy, 0, 65535) * h / 65536, ex = r->x, ey = r->y; uint16_t ev = 0;
     if (r->x1 > 639) X = X * (r->x1 + 1) / 640;                          /* los que se ponen su propia escala */
@@ -35,7 +114,7 @@ void pcm_raton(struct pc_maq *m, int fx, int fy, int bot)
     r->bot = bot & 7;
     if (r->man && (ev & r->man_m)) { r->man_ev |= ev & r->man_m; pcm_irq(m, m->perfil->nivel >= PCN_286 ? 12 : 4); }
 }
-int pcr_usa(const struct pc_maq *m) { const struct pc_raton *r = &m->raton; return r->puesto && (r->ver > 0 || (r->uso && m->t - r->uso < 3ull * PC_HZ)); }
+int pcr_usa(const struct pc_maq *m) { const struct pc_raton *r = &m->raton; if (m->ps2.on && !(m->k_cfg & 0x20) && (m->modo > 3 || m->sv.on)) return 1; return r->puesto && (r->ver > 0 || (r->uso && m->t - r->uso < 3ull * PC_HZ)); }
 int pcr_irq(struct pc_maq *m)
 {
     struct pc_raton *r = &m->raton; struct pcc *c = &m->c; uint16_t ev = r->man_ev; r->man_ev = 0;

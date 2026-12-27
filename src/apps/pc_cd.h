@@ -8,6 +8,7 @@
 #define PCD_CRUDOS 27                         /* sectores de audio que se piden de una vez: 0,36 s */
 struct pc_cd {
     void *ctx; int (*pide)(void *ctx, struct pcr_op *o, uint8_t *d);      /* sincrono, como los archivos de S: (0: no hay lector) */
+    uint8_t veces;                            /* SOMA_1220_PC_IDE: cuantas veces han cambiado el disco */
     int hay, cambiado, letra, mira;           /* hay: disco puesto; mira: hay que leer su tabla en cuanto la ventana escuche (al encender, aun no); letra: la unidad (0 = A:), -1 sin instalar */
     struct pcr_toc toc;
     uint32_t cab;                             /* seg:desp de la cabecera de dispositivo, en S.COM */
@@ -26,4 +27,8 @@ int  pcd_etiqueta(struct pc_cd *d, uint8_t *t);                 /* el nombre del
 int  pcd_int2f(struct pc_cd *d, struct pc_maq *m);              /* AH = 15h: 0 hecho, >0 error, -1 no es para el */
 void pcd_mezcla(struct pc_cd *d, int32_t *i, int32_t *r);       /* una muestra de su musica, a PCS_HZ */
 void pcd_reinicia(struct pc_cd *d);
+/* SOMA_1220_PC_IDE: para el lector por sus puertos (pc_ide.c) */
+int  pcd_sectores(struct pc_cd *d, uint32_t lba, uint32_t n, uint8_t *b, int crudo);     /* hasta 27. 0 bien */
+int  pcd_toca(struct pc_cd *d, uint32_t ini, uint32_t fin);                             /* 0: ahi no hay musica */
+uint32_t pcd_pista(const struct pc_cd *d, uint32_t lba);
 #endif

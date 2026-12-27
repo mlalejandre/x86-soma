@@ -37,7 +37,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1220, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1221, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
@@ -79,6 +79,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - [x] 1214 SVGA con VESA 2.0, hasta 1280x1024, comparada con la de QEMU.
 - [x] 1215 Sound Blaster Pro (386) y 16 (486 y Pentium), con OPL3.
 - [x] 1219 CD-ROM: .iso, .cue y .bin, MSCDEX y música.
+- [x] 1220 IDE, ATAPI, disquetes y ratón PS/2 por sus puertos, para Windows.
 
 **Fase 5, Pentium.** CPUID, RDTSC y las suyas; optimizar midiendo; recompilador solo si las medidas lo piden; Windows 95; MMX.
 
@@ -104,6 +105,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - `src/apps/pc_motor.[ch]`: las órdenes de la ventana sobre la máquina. Lo usan `pcsvc` (x86_64) y la ventana directamente (AArch64 y las pruebas).
 - `src/apps/pc_aspecto.[ch]`: el dibujo de los microchips, los botones, el marcador y las unidades. `pc_suelta.[ch]`: lo que se suelta en la ventana, a S:.
 - `src/apps/pc_cd.[ch]`: el CD por el lado de DOS (ISO 9660, MSCDEX, música). `pc_cdimg.[ch]`: la imagen, por el lado de SOMA.
+- `src/apps/pc_ide.[ch]`: IDE, ATAPI y disquetes por sus puertos. El ratón PS/2, en `pc_raton.c`.
 - `src/apps/pc_app.[ch]`: la ventana. Con la máquina solo habla el hilo `somapc`; lo demás lo apunta en `g_quiere`.
 - `src/apps/pc_fat.[ch]` y `src/apps/pc_unidad.[ch]`: el disco C: visto desde SOMA. Las operaciones de `pc_unidad.c` llegan con el cerrojo de las unidades cogido:
   para leer la imagen, solo `unid_dentro_*`.
