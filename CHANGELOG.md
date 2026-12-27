@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1228_FICHAS_DATOS -->
+### Las fichas, comparadas con Wikipedia (1228)
+
+- Corregidas las fichas del Classic, el 286, el Color Classic y el Performa 630, y precisadas fechas, precios y ventas de otras doce.
+
 <!-- SOMA_1227_FICHAS -->
 ### La historia de cada ordenador (1227)
 

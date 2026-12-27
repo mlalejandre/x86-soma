@@ -70,7 +70,7 @@ j: 1
 d: Presentado | 1 de febrero de 1982
 d: Constructor | Intel (también AMD, Harris, Siemens...)
 d: El IBM PC AT | agosto de 1984, a 6 MHz
-d: Unidades | 10 millones de procesadores hasta mayo de 1988, según Intel
+d: Unidades | 5 millones de procesadores hasta 1987 y 10 hasta mayo de 1988, según Intel
 h: El 286 estuvo dos años esperando a su ordenador. Cuando por fin llegó el PC AT, en 1984, IBM lo vendió a solo 6 MHz, por debajo de lo que podía dar. Muchos pensaron que no quería hacer sombra a sus propios equipos grandes.
 h: Fue la edad de oro de los clónicos. Taiwán se llenó de fábricas de placas y de cajas, y un «AT compatible» costaba mucho menos que el de IBM. A finales de 1988 Intel calculaba unos quince millones de PC con un 286 dentro.
 h: Del AT nos queda más de lo que parece: el reloj con pila que sabe la hora al encender, las luces del teclado y el conector largo de las tarjetas, que duró hasta los años 2000.
@@ -100,7 +100,7 @@ g: SimCity | Tu ciudad, tus impuestos y, si te aburres, un monstruo.
 g: Civilization | 1991: «un turno más», y eran las cuatro de la madrugada.
 g: Wing Commander | El juego que hizo cambiar de ordenador a mucha gente.
 c: El primer trucaje casero | Muchos dueños de un AT le cambiaron el cristal de 6 MHz por otro más rápido. IBM respondió con una BIOS que se negaba a arrancar si iba demasiado deprisa.
-c: Un cerebro lesionado | A Bill Gates se le atribuye haber llamado al 286 «chip con el cerebro muerto», por aquello de no poder volver atrás.
+c: Un cerebro lesionado | Bill Gates dijo del 286 que tenía daños en el cerebro: no servía para tener varios MS-DOS a la vez.
 c: Demasiado pronto | Se empezó a diseñar en 1978, el mismo año en que salía el 8086.
 c: La tecla Pet Sis | Nació en el AT, pensada para saltar de un sistema a otro. Casi nadie la usó nunca, y ahí sigue en tu teclado.
 c: Aquí no hay Linux | Linux nunca ha funcionado en un 286: necesita como poco un 386.
@@ -120,11 +120,11 @@ a: 1985 10
 b: 386
 t: pc
 j: 1
-d: Presentado | octubre de 1985
+d: Presentado | octubre de 1985; en serie, desde junio de 1986
 d: Constructor | Intel; desde 1991, también AMD
 d: El primer PC con 386 | Compaq Deskpro 386, septiembre de 1986, desde 6.499 dólares
 d: Unidades | Intel no dio una cifra total; se fabricó durante 22 años, hasta 2007
-h: Seis días antes, Intel había abandonado las memorias, su negocio de siempre, arrasada por los fabricantes japoneses. Se jugaba la empresa a una carta: un procesador de 32 bits. Lo diseñó un equipo dirigido por John Crawford y esta vez Intel tomó una decisión osada: no dejaría que nadie más lo fabricara.
+h: Seis días antes, Intel había abandonado las memorias, su negocio de siempre, arrasada por los fabricantes japoneses. Se jugaba la empresa a una carta: un procesador de 32 bits. Lo diseñó un equipo dirigido por John Crawford y esta vez Intel tomó una decisión osada: no dejaría que nadie más lo fabricara. Lo tuvo para ella sola casi cinco años.
 h: IBM no tenía prisa. Compaq, sí, y sacó el primer PC con 386 casi un año antes que IBM. Ese día IBM dejó de mandar en el PC: ya nadie esperaba a ver qué hacía.
 h: Todo lo que vino después, hasta hace muy poco, seguía hablando el idioma del 386. En los programas antiguos aún se ve su nombre: «i386».
 k: 80386
@@ -153,7 +153,7 @@ g: Excel 4 | En Windows, y con ratón. Lotus 1-2-3 no lo vio venir.
 g: CorelDRAW | El responsable de los carteles de todas las fiestas del barrio.
 g: AutoCAD | Los planos dejaron de hacerse con tinta china.
 g: Lemmings | Cien bichitos camino del precipicio.
-c: Solo para 16 bits | Los primeros 386 fallaban al multiplicar en 32 bits. Intel no los tiró: les grabó «16 BIT S/W ONLY» y los vendió así. Hoy son piezas de coleccionista.
+c: Solo para 16 bits | Los primeros 386 fallaban al multiplicar en 32 bits. Intel no los tiró: les grabó «16 BIT S/W ONLY» y los vendió así. A los buenos les puso dos letras sigma.
 c: A plazos | Linus Torvalds se compró un 386 en enero de 1991, pagándolo a plazos. Ese verano empezó Linux en él.
 c: Adiós y buen viaje | En 2012 Linux dejó de funcionar en el 386, el procesador en el que había nacido. A Linus no le dio ninguna pena.
 c: En órbita | En 1993 los astronautas le pusieron al telescopio Hubble un ayudante con un 386.
@@ -213,7 +213,8 @@ c: El botón Turbo | No servía para correr, sino para frenar: había juegos ant
 c: El del Hubble | En 1999 otra tripulación cambió el ordenador principal del telescopio por uno con un 486 a 25 MHz.
 c: Empezó el calor | Fue la primera familia en la que se hizo normal poner un disipador, y luego un ventilador, encima del procesador.
 c: Más barato que el viejo | En 1992 Intel puso el 486 SX por debajo del precio de algunos 386, para dejar sin sitio a los que los copiaban.
-c: Casi veinte años | Siguió fabricándose hasta 2007 para cajeros, máquinas y aparatos de todo tipo.
+c: Casi veinte años | Siguió fabricándose hasta 2007 para máquinas y aparatos de todo tipo.
+c: Le ha llegado la hora | En abril de 2026 Linux empezó a quitar de su código lo que hacía falta para el 486. Tenía 37 años.
 q: ¿Qué era en realidad el «coprocesador» 487 SX?
 r: *Un 486 DX completo que apagaba al otro
 r: Un 387 pintado de otro color
@@ -279,7 +280,7 @@ a: 1997 1
 b: MMX
 t: pc
 j: 1
-d: Presentado | 8 de enero de 1997
+d: Presentado | octubre de 1996; a la venta, en enero de 1997
 d: Constructor | Intel, con mucho trabajo del equipo de Haifa, en Israel
 d: Velocidades | 166, 200 y 233 MHz
 d: Unidades | sin cifra oficial
@@ -365,7 +366,8 @@ c: Hola, ordenador | En «Star Trek IV», Scotty le habla a un ordenador del sig
 c: Firmado por dentro | El interior de la caja lleva las firmas del equipo que hizo el primer Macintosh. Los artistas, decía Jobs, firman su obra.
 c: La impresora corría más | La LaserWriter llevaba un 68000 a 12 MHz: era más rápida que el Mac que le mandaba las páginas.
 c: Con lápiz y papel | El 68000 fue de los últimos grandes procesadores dibujados a mano. Y tuvo primos famosos: el Amiga, el Atari ST y la Mega Drive.
-c: Para jugar o para cuadrar | Era el primer Mac con teclado numérico y flechas de serie. Jobs no las había querido.
+c: Para jugar o para cuadrar | Traía un teclado con números aparte y flechas. Jobs no había querido flechas en el primero.
+c: Cambió de color | Nació de color crema. En enero de 1987 pasó al gris claro que Apple llamaba «platino» y que llevaron casi todos los demás.
 q: ¿Qué programa muy famoso de hoy salió antes en el Mac que en Windows?
 r: *Excel
 r: Winamp
@@ -385,6 +387,7 @@ j: 1
 d: Presentado | 2 de marzo de 1987
 d: Constructor | Apple
 d: Precio al salir | unos 2.900 dólares, o 3.900 con disco duro
+d: A la venta | hasta el 15 de octubre de 1990, el mismo día que el Plus
 d: El nombre | «System Expansion»: ampliación del sistema
 d: Unidades | Apple no publicó la cifra
 h: Steve Jobs no quería que nadie abriera un Macintosh: ni ranuras, ni tornillos a la vista. En 1987, con Jobs fuera, Apple presentó a la vez dos Mac que hacían justo lo contrario: el Macintosh II, grande y en color, y el SE, compacto y con una ranura.
@@ -398,7 +401,7 @@ p: Coprocesador | ninguno (se podía añadir en la ranura)
 p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
 p: Discos | dos disquetes, o uno y un disco duro de 20 MB
 p: Ranura | una, unida directamente al procesador
-i: Lleva el mismo procesador que el Plus y a la misma velocidad, pero va algo más deprisa: la pantalla le roba menos tiempo de memoria.
+i: Lleva el mismo procesador que el Plus y a la misma velocidad, pero va entre un 10 y un 20 % más deprisa: la pantalla le roba menos tiempo de memoria. Y el disco duro va al doble.
 i: Fue el primer Mac compacto con ventilador. El de los primeros sonaba tanto que mucha gente lo cambió por otro.
 i: En la ranura se ponían tarjetas con un procesador más rápido o con una segunda pantalla. Había quien trabajaba con una página entera al lado de la pantallita de 9 pulgadas.
 s: Sistema 4 al 7.5.5 | Uno solo en el disco duro, sin andar cambiando de disquete.
@@ -436,9 +439,9 @@ d: Presentado | 15 de octubre de 1990
 d: Constructor | Apple
 d: Precio al salir | 999 dólares
 d: A la venta | hasta el 14 de septiembre de 1992
-d: Unidades | Apple no publicó la cifra, pero al principio no había para todos
+d: Unidades | 1,2 millones hasta mayo de 1992 (estimación)
 h: Los Mac tenían fama de caros, y Apple perdía sitio en casas y colegios. La respuesta fue sacar el ordenador de siempre mucho más barato: por dentro, el Classic es casi un Plus de 1986 con una caja más redondeada.
-h: Las revistas protestaron: iba igual de despacio que uno de hacía casi cinco años. A la gente le dio igual. Era un Macintosh, era simpático y se podía pagar. Se vendía más deprisa de lo que Apple lo fabricaba.
+h: Las revistas protestaron: casi cinco años después, solo era una cuarta parte más rápido que el Plus. A la gente le dio igual. Era un Macintosh, era simpático y se podía pagar. Apple no daba abasto, y vendió más del doble que del LC.
 h: Salió el mismo día que el Macintosh LC, el del color barato. Entre los dos cambiaron el catálogo de Apple.
 k: 68000
 p: Procesador | Motorola 68000 a 7,83 MHz
@@ -446,7 +449,7 @@ p: Transistores | 68.000
 p: Memoria | 1 MB, ampliable a 4
 p: Coprocesador | ninguno
 p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
-p: Discos | disquete de 1,44 MB; el de 40 MB de disco duro costaba 1.499 dólares
+p: Discos | disquete de 1,44 MB; con disco duro de 40 MB costaba 1.500 dólares
 p: Ranura | ninguna: se la quitaron para abaratarlo
 i: No tiene rueda para el brillo. Se cambia con un programa, y se ahorraron la pieza.
 i: Lleva un disco dentro de la ROM con un sistema completo. Arranca sin disquete ni disco duro si, al encender, aguantas cuatro teclas: Comando, Opción, X y O.
@@ -464,9 +467,9 @@ g: Tetris | Para ocupar las horas de trabajo.
 g: After Dark | Tostadoras con alas que cruzaban la pantalla.
 c: XO | Era su nombre en clave. Por eso las teclas del disco secreto son la X y la O.
 c: Créditos invisibles | En ese disco de la ROM hay carpetas ocultas, una dentro de otra, con los nombres de los que trabajaron en él.
-c: Un nombre alquilado | «Classic» era ya el nombre del ordenador de otra empresa. Se contó que Apple le pagó un millón de dólares para poder usarlo cinco años.
+c: Un nombre alquilado | «Classic» era ya el nombre del ordenador de otra empresa. Apple pagó un millón de dólares a Modular Computer Systems para usarlo cinco años, y no renovó el contrato.
 c: El pez en la pecera | Cuando se quedaban viejos, a muchos Mac compactos les quitaron las tripas para convertirlos en acuario. Al invento se le llama «Macquarium».
-c: Igual, pero más barato | Costaba menos de la mitad que el Plus cuando salió, y hacía exactamente lo mismo.
+c: Menos de la mitad | Costaba 999 dólares. El Plus había salido por 2.599 y hacía casi lo mismo. A los colegios se lo dejaban en 800.
 q: ¿Qué pasa si enciendes un Classic con Comando, Opción, X y O apretadas?
 r: Se borra el disco duro
 r: Suena una canción
@@ -536,7 +539,7 @@ d: Presentado | 15 de octubre de 1990
 d: Constructor | Apple
 d: Precio al salir | 2.499 dólares, con monitor aparte
 d: A la venta | hasta el 23 de marzo de 1992
-d: Unidades | medio millón en el primer año; unas 560.000 en total (estimación)
+d: Unidades | medio millón en el primer año; unas 560.000 hasta mayo de 1992 (estimación)
 h: Un Mac en color costaba lo que un coche. El LC lo dejó al alcance de los colegios metiéndolo todo en una caja de siete centímetros de alto, que enseguida llamaron «la caja de pizza».
 h: Para conquistar las aulas llevaba un as en la manga: una tarjeta que lo convertía en un Apple IIe, el ordenador que tenían entonces casi todas las escuelas de Estados Unidos. Así servían los programas de siempre.
 h: Funcionó. Fue uno de los Mac más vendidos de su tiempo, y el principio de una familia larguísima.
@@ -581,7 +584,7 @@ d: Presentado | 23 de marzo de 1992
 d: Constructor | Apple
 d: Precio al salir | unos 1.700 dólares
 d: Su otro nombre | Performa 400, 405, 410 y 430
-d: Unidades | Apple no publicó la cifra
+d: Unidades | sin cifra, pero fue el Mac más vendido de 1992
 h: Es un LC con el 68030 y 4 MB soldados. Lo gracioso es que no iba más deprisa: la placa seguía siendo la de 16 bits, y en algunas pruebas el viejo le ganaba por un pelo.
 h: ¿Entonces para qué? Para el Sistema 7. El 68030 sabe manejar la memoria virtual, y con ella el disco duro hacía de memoria cuando esta se acababa.
 h: Con el nombre de Performa se vendió en grandes almacenes, junto a las lavadoras. Apple se había dado cuenta de que mucha gente no entraba nunca en una tienda de informática.
@@ -621,7 +624,7 @@ a: 1993 2
 b: Color
 t: mac
 j: 0
-d: Presentado | febrero de 1993
+d: Presentado | febrero de 1993; en Europa, en marzo de 1994
 d: Constructor | Apple
 d: Precio al salir | unos 1.400 dólares
 d: Su otro nombre | Performa 250
@@ -649,7 +652,7 @@ g: HyperCard | Todavía, y por muchos años.
 g: Photoshop 2.5 | Pequeñito, pero en color.
 g: Glider | Un avión de papel por las habitaciones de una casa.
 c: Mystic | Es ponerle la placa de un LC 575: se enchufa casi sin tocar nada, y pasa de un 68030 a un 68040.
-c: Takky | Es ir más allá y meterle la de un Performa 630 o la de alguno de sus sucesores, ya con PowerPC. Hay quien llegó a un G3.
+c: Takky | Es ir más allá: recortar la caja y el conector para que entre una placa con PowerPC. Hay quien llegó a un G3 y a Mac OS 9.
 c: En el museo | Hay uno en la colección del Museo de Arte Moderno de Nueva York.
 c: Con u, por favor | En los países de habla inglesa que no son Estados Unidos se vendió como «Colour Classic».
 c: Hermano secreto | El Color Classic II, el doble de rápido, se vendió en Japón, Canadá y Europa, pero no en Estados Unidos.
@@ -669,7 +672,7 @@ t: mac
 j: 0
 d: Presentado | 10 de febrero de 1993
 d: Constructor | Apple
-d: Precio al salir | unos 1.350 dólares
+d: Precio al salir | 1.349 dólares, 700 menos que el LC II
 d: Su otro nombre | Performa 450 y, algo más rápido, 460
 d: Unidades | Apple no publicó la cifra
 h: Apple hizo caso a las quejas y rehízo la placa: 32 bits de lado a lado y un procesador a 25 MHz. El resultado era el doble de rápido que un LC II y costaba menos.
@@ -710,7 +713,7 @@ a: 1992 10
 b: IIvx
 t: mac
 j: 0
-d: Presentado | octubre de 1992
+d: Presentado | 19 de octubre de 1992
 d: Constructor | Apple
 d: Precio al salir | unos 2.950 dólares
 d: Nombre en clave | Brazil
@@ -754,7 +757,7 @@ a: 1993 10
 b: LC 475
 t: mac
 j: 0
-d: Presentado | octubre de 1993
+d: Presentado | 18 de octubre de 1993
 d: Constructor | Apple
 d: Precio al salir | desde unos 1.000 dólares
 d: Sus otros nombres | Quadra 605, Performa 475 y 476
@@ -785,7 +788,7 @@ g: Warcraft | Orcos en la manzana.
 c: Aladino | Uno de sus nombres en clave era «Aladdin»; el otro, «Primus».
 c: Tres por uno | Un puentecito de plástico en la placa decide si dice que es un Quadra 605 o un LC 475.
 c: Contaba en doble | Motorola decía «25 MHz» y Apple llegó a anunciar «50/25» para no parecer lento al lado de los PC con 486 DX2.
-c: Un cristal de recambio | Cambiando una pieza del reloj, muchos subieron a 33 MHz sin que protestara.
+c: Treinta años después | Cambiando una resistencia subía de 25 a 33 MHz. En 2024 se descubrió que también se podía por programa, sin abrirlo, y hasta 40.
 q: ¿Qué le falta al 68LC040 respecto al 68040?
 r: La memoria rápida
 r: *La unidad de decimales
@@ -846,7 +849,7 @@ a: 1993 10
 b: Quadra
 t: mac
 j: 0
-d: Presentado | octubre de 1993
+d: Presentado | 21 de octubre de 1993
 d: Constructor | Apple
 d: A la venta | hasta septiembre de 1994
 d: Su nombre anterior | Centris 650
@@ -892,20 +895,20 @@ a: 1995 4
 b: P. 580
 t: mac
 j: 0
-d: Presentado | primavera de 1995
+d: Presentado | abril de 1995 (LC 580) y mayo (Performa)
 d: Constructor | Apple
-d: Su otro nombre | LC 580, en los colegios
+d: A la venta | hasta mayo de 1996
 d: Su hermano mayor | el 575, de 1994, con mejor pantalla
 d: Unidades | Apple no publicó la cifra
 h: Es la idea del primer Macintosh, crecida: el ordenador, la pantalla de 14 pulgadas, los altavoces y el lector de CD, en una sola pieza. Se enchufaba un cable y ya estaba.
-h: Llegó tarde, cuando los Power Macintosh llevaban un año en las tiendas. Era la manera barata de tener un Mac para la familia o para el aula, y uno de los últimos con procesador de la familia 68000.
+h: Llegó tarde, cuando los Power Macintosh llevaban un año en las tiendas. En los colegios se llamó LC 580; el Performa se vendió fuera de Estados Unidos. Era la manera barata de tener un Mac para la familia o para el aula, y uno de los últimos con procesador de la familia 68000.
 h: Tres años después, Apple volvió a la misma idea con plástico azul transparente. Aquel se llamó iMac.
 k: 68040
 p: Procesador | Motorola 68LC040 a 33 MHz
 p: Transistores | 1.200.000 en el 68040 entero
 p: Memoria | 8 MB, ampliable a 52
 p: Coprocesador | no
-p: Pantalla | 14 pulgadas, 640 x 480
+p: Pantalla | 14 pulgadas, 640 x 480, hasta 65.536 colores
 p: Discos | duro IDE, CD y disquete
 p: Extras | hueco para sintonizador de televisión
 i: Por fuera parece un 575, pero dentro lleva la placa del Performa 630: el disco duro es IDE, el de los PC, y no SCSI.
@@ -921,7 +924,7 @@ g: Myst | Con las luces apagadas.
 g: Peter Gabriel: Xplora 1 | Un disco que se paseaba.
 c: Un regalo con el ordenador | Los Performa venían cargados de programas y con un teléfono de ayuda, para quien no había tocado un ordenador en su vida.
 c: El primo del trueque | La placa de su hermano, el 575, es la que buscan los dueños de un Color Classic.
-c: Con ruedas | En muchos colegios americanos iban atados a un carrito, de clase en clase.
+c: El pariente del 630 | La tarjeta de televisión del Performa 630 también le servía: comparten placa.
 q: ¿Qué Mac famosísimo recuperó la idea de este tres años después?
 r: *El iMac
 r: El Mac mini
@@ -939,16 +942,16 @@ t: mac
 j: 0
 d: Presentado | 18 de julio de 1994
 d: Constructor | Apple
-d: Precio al salir | desde unos 1.200 dólares
+d: Precio al salir | 1.449 dólares; el Quadra 630, 1.199
 d: Sus otros nombres | Quadra 630 y LC 630
 d: Unidades | Apple no publicó la cifra
 h: Apple quiso un ordenador para el salón: tarjeta de televisión, entrada de vídeo, botones de volumen, auriculares por delante y mando a distancia. En 1994 sonaba a futuro.
 h: Para que saliera a buen precio rompió un tabú y usó discos duros IDE, los de los PC, en vez de los SCSI de toda la vida.
-h: Tuvo una versión rarísima, el 640 «DOS Compatible»: llevaba dentro, además, un PC entero con un 486. Con una combinación de teclas saltabas del Mac a Windows.
+h: En 1995 tuvo una versión rarísima, la «DOS Compatible»: llevaba dentro, además, un PC con un 486. Con unas teclas saltabas del Mac a Windows.
 k: 68040
 p: Procesador | Motorola 68LC040 a 33 MHz
 p: Transistores | 1.200.000 en el 68040 entero
-p: Memoria | 4 MB, ampliable a 36
+p: Memoria | 4 MB, ampliable a 36 (a 52 con dos zócalos)
 p: Coprocesador | no
 p: Pantalla | 640 x 480 con miles de colores, u 832 x 624 con 256
 p: Discos | duro IDE (el primer Mac en llevarlo) y CD
@@ -965,14 +968,14 @@ g: ClarisWorks | Cómo no.
 g: Full Throttle | Motos y chapa.
 g: Netscape Navigator | Muchos descubrieron Internet en uno de estos.
 c: Un cruzado del espectáculo | Tuvo varios nombres en clave: «Crusader», «Show Biz» y «Show & Tell».
-c: Dos ordenadores, un ratón | El 640 DOS Compatible llevaba un 486 DX2 a 66 MHz. En SOMA también tienes los dos, cada uno en su ventana.
+c: Dos ordenadores, un ratón | El DOS Compatible llevaba un 486 DX2 a 66 MHz. En SOMA también tienes los dos, cada uno en su ventana.
 c: El mando a distancia | Servía para cambiar de canal en la ventana de la tele. También había quien lo usaba para que el Mac pareciera poseído.
 c: Donante de órganos | Sus placas, y las de sus sucesores, acabaron dentro de muchos Color Classic trucados.
-q: ¿Qué escondía dentro el Performa 640 «DOS Compatible»?
+q: ¿Qué escondía dentro el 630 «DOS Compatible»?
 r: Una calculadora
 r: *Un PC con un 486
 r: Un segundo Mac
-x: Con su memoria y su tarjeta de sonido. Se pasaba de uno a otro con el teclado.
+x: En una tarjeta, con MS-DOS y Windows 3.1. Se pasaba de uno a otro con el teclado.
 f: f/f4/Apple_Macintosh_Performa_630.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Performa 630
 f: 7/71/LC630.jpg | 960 | GeneralFreddy | CC BY 4.0 | Un LC 630, el mismo con otro nombre
 z: 9/98/M-68LC040.jpg | 960 | Michal Pohořelský | CC BY-SA 2.5 | El 68LC040 de uno de ellos

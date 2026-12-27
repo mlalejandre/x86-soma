@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-949 documentos.
+950 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1228 | [las fichas, comparadas con Wikipedia](PARCHE_1228_FICHAS_DATOS.md) |
 | 1227 | [la historia de cada ordenador, en SOMA PC y en SOMA MAC](PARCHE_1227_FICHAS.md) |
 | 1226 | [el primer Mac en color: Macintosh IIcx](PARCHE_1226_MAC_IICX.md) |
 | 1225 | [el procesador de los Mac de color: 68020, 68030 y 68882](PARCHE_1225_MAC_030.md) |
