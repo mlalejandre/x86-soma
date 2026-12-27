@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1239_CERROJOS_64 -->
+### Los cerrojos del núcleo se recuperan todos si muere su hilo (1239)
+
+- La lista pasa de 32 a 64: había más de los que cabían, y los últimos no se soltaban ni salían en `mutex`.
+
 <!-- SOMA_1238_LANZAR_RAPIDO -->
 ### Python, js, cc y los demás programas arrancan antes, sin parar el escritorio (1238)
 

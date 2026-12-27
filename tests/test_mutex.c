@@ -345,6 +345,17 @@ static void test_volcado(void)
     CHECK(strstr(host_out(), "Esperas largas (>10 s): 1") != 0);
 }
 
+/* SOMA_1239_CERROJOS_64: con mas de 32 cerrojos, los ultimos tambien se sueltan si muere su hilo */
+static struct kmutex muchos[45];
+static void test_muchos_cerrojos(void)
+{
+    for (int i = 0; i < 45; ++i) kmutex_init(&muchos[i], "uno de muchos");
+    for (int i = 0; i < 45; ++i) { muchos[i].locked = 1; muchos[i].owner = B; muchos[i].depth = 1; }
+    kmutex_release_all_for_thread(B);
+    int sueltos = 0; for (int i = 0; i < 45; ++i) sueltos += !muchos[i].locked && !muchos[i].owner;
+    CHECK(sueltos == 45);
+}
+
 int main(void)
 {
     thread_init();
@@ -366,5 +377,6 @@ int main(void)
     test_muerte_del_hilo_limpia_esperas();
     test_traspaso();
     test_volcado();
+    test_muchos_cerrojos();
     TEST_MAIN_END("mutex");
 }

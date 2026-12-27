@@ -1036,6 +1036,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC y SOMA MAC: cada ordenador tiene su propio disco duro ([1236](docs/PARCHE_1236_DISCO_DE_CADA_UNO.md)). <!-- SOMA_1236_DISCO_DE_CADA_UNO -->
 - Las fichas recomiendan el sistema operativo de cada ordenador ([1237](docs/PARCHE_1237_QUE_INSTALAR.md)). <!-- SOMA_1237_QUE_INSTALAR -->
 - Los programas aislados arrancan entre 2 y 4 veces antes, sin parar el escritorio ([1238](docs/PARCHE_1238_LANZAR_RAPIDO.md)). <!-- SOMA_1238_LANZAR_RAPIDO -->
+- Los cerrojos del núcleo se recuperan todos si muere el hilo que los tenía ([1239](docs/PARCHE_1239_CERROJOS_64.md)). <!-- SOMA_1239_CERROJOS_64 -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

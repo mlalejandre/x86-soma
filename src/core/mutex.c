@@ -4,7 +4,7 @@
 #include "panic.h"
 #include "idt.h"
 
-#define MAX_REGISTERED_MUTEXES 32
+#define MAX_REGISTERED_MUTEXES 64      /* SOMA_1239_CERROJOS_64: hay unos 45; con 32, los ultimos en usarse no se recuperaban si moria su hilo, ni salian en la orden mutex */
 static struct kmutex *mutex_registry[MAX_REGISTERED_MUTEXES];
 static int mutex_registry_count = 0;
 
@@ -144,7 +144,7 @@ void kmutex_init(struct kmutex *m, const char *name)
     }
     if (mutex_registry_count < MAX_REGISTERED_MUTEXES) {
         mutex_registry[mutex_registry_count++] = m;
-    }
+    } else { kprint("[MUTEX] no cabe en el registro: "); kprint(m->name); kprint("\n"); }      /* SOMA_1239: que se note */
 }
 
 /* SOMA_PARCHE_009_MUTEX: antes, quien esperaba un mutex ocupado hacia thread_yield() en

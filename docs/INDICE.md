@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-960 documentos.
+961 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1239 | [todos los cerrojos del núcleo se recuperan](PARCHE_1239_CERROJOS_64.md) |
 | 1238 | [los programas arrancan antes y sin parar el escritorio](PARCHE_1238_LANZAR_RAPIDO.md) |
 | 1237 | [las fichas dicen qué sistema instalar en cada ordenador](PARCHE_1237_QUE_INSTALAR.md) |
 | 1236 | [cada ordenador, con su disco duro](PARCHE_1236_DISCO_DE_CADA_UNO.md) |
