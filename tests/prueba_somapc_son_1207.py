@@ -30,7 +30,7 @@ def main():
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(di, 'rb').read())
     ordenes = ['@15000', 'audio vol 100', 'abrir somapc', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'audio info', 'abrir somapc teclea suena~', 'sleep 7000',
                'abrir somapc texto', 'audio info', 'sleep 7000', 'audio info', 'uptime']
-    q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img,
+    q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', os.environ.get('NUCLEOS', '2'), '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img,
                           '-device', 'usb-storage,bus=x.0,drive=u', '-smbios', 'type=1,serial=soma-auto', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes), '-serial', 'file:' + raw, '-display', 'none',
                           '-audiodev', 'wav,id=a0,path=' + wav, '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=a0', '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

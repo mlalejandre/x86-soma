@@ -193,6 +193,7 @@ int sbx_lanza_ex(struct sbx_call *c, const char *nombre, const void *elf, size_t
     if (c->len) region_write(&c->r_in, 64, c->data, c->len);
     struct uexec_spec sp = {0}; sp.may_thr = (opciones & SBX_L_HILOS) ? 2 : 0;   /* SOMA_329; SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
     sp.con_aviso = (opciones & SBX_L_AVISO) ? 1 : 0;                                /* SOMA_577 */
+    sp.nucleo_propio = (opciones & SBX_L_NUCLEO) ? 1 : 0;                           /* SOMA_1240_MAQ_NUCLEO */
     sp.sysmask = (1u << SYS_EXIT) | extra_sysmask;
     sp.regions[0] = &c->r_in; sp.regions[1] = &c->r_out; sp.regions[2] = &c->r_heap; sp.regions[3] = sh;
     sp.nregions = 4;

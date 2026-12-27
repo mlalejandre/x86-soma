@@ -27,7 +27,7 @@ def main():
         subprocess.check_call(['mcopy', '-i', usb, fd, '::prueba.img'])
         if dos:
             subprocess.check_call(['mcopy', '-i', usb, dos, '::dos.img'])
-        q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x',
+        q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', os.environ.get('NUCLEOS', '2'), '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x',
                               '-drive', 'if=none,id=u,format=raw,file=' + usb, '-device', 'usb-storage,drive=u,bus=x.0',
                               '-smbios', 'type=1,serial=soma-auto', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes), '-serial', 'file:' + raw,
                               '-display', 'none', '-monitor', 'unix:%s,server,nowait' % mon], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

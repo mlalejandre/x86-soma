@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1240_MAQ_NUCLEO -->
+### SOMA PC y SOMA MAC corren en un núcleo para ellos solos (1240)
+
+- Como el navegador, el vídeo y la IA, si sobran núcleos. El emulador y el escritorio dejan de turnarse. Falta medirlo en el T480s.
+
 <!-- SOMA_1239_CERROJOS_64 -->
 ### Los cerrojos del núcleo se recuperan todos si muere su hilo (1239)
 

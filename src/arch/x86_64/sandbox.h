@@ -40,6 +40,7 @@ int  sbx_run_caps(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t 
 int  sbx_lanza(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, struct uregion *sh, uint64_t sh_va, uint32_t sh_pages);   /* SOMA_326 */
 #define SBX_L_HILOS 1u   /* SOMA_577_EMULADORES_FUERA: hilos de calculo en los nucleos secundarios (SYS_SOMA_THR) */
 #define SBX_L_AVISO 2u   /* SOMA_577: espera avisos del nucleo (SYS_SOMA_ESPERA, usermode_avisa) */
+#define SBX_L_NUCLEO 4u  /* SOMA_1240_MAQ_NUCLEO: en un nucleo para el solo, si sobran (uexec_spec.nucleo_propio, SOMA_871); si no, como siempre */
 int  sbx_lanza_ex(struct sbx_call *c, const char *nombre, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, struct uregion *sh, uint64_t sh_va, uint32_t sh_pages, uint32_t opciones);
 void sbx_termina(struct sbx_call *c, int idx, struct uregion *sh);                                                                                 /* SOMA_326 */
 int  sbx_run_caps_cancel(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel);   /* SOMA_317 */

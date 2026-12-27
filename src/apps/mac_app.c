@@ -227,7 +227,7 @@ static void maq_apaga(void)
 static int maq_enciende(const struct mac_req *q, uint32_t ram)
 {
     sbx_prepare(&g_rc, 0, (const uint8_t *)q, sizeof *q + q->rom_n, ram + (2u << 20));
-    g_idx = sbx_lanza_ex(&g_rc, "somamac", _binary_macsvc_elf_start, (size_t)(_binary_macsvc_elf_end - _binary_macsvc_elf_start), 0x7FFFFFFFu, 1u << SYS_SLEEP, &g_sh, MAQ_SH_VA, MAQ_SH_PAGES, SBX_L_AVISO);
+    g_idx = sbx_lanza_ex(&g_rc, "somamac", _binary_macsvc_elf_start, (size_t)(_binary_macsvc_elf_end - _binary_macsvc_elf_start), 0x7FFFFFFFu, 1u << SYS_SLEEP, &g_sh, MAQ_SH_VA, MAQ_SH_PAGES, SBX_L_AVISO | SBX_L_NUCLEO);      /* SOMA_1240_MAQ_NUCLEO */
     if (g_idx < 0) { g_idx = -1; return -1; }
     g_c = (struct maq_ctl *)(uintptr_t)g_sh.frames[0]; uint64_t t0 = timer_get_uptime_ms();
     while (g_c->estado == MAQ_E_ARRANCANDO && vivo() && timer_get_uptime_ms() - t0 < 10000) thread_sleep(2);

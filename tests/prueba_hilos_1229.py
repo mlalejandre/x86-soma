@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """SOMA_1229_MAQ_HILOS: SOMA PC y SOMA MAC junto a lo demas, en QEMU: al encenderlos con el teclado el escritorio sigue vivo; con el teclado y la Terminal a la vez sale un solo
 proceso; encender y apagar muchas veces, cambiando de disco en marcha, no deja nada colgado; y apagados devuelven la memoria.
-    make ARCH=x86_64 && python3 tests/prueba_hilos_1229.py [CARPETA]"""
+Con NUCLEOS=4 (SOMA_1240_MAQ_NUCLEO), cada maquina corre en un nucleo para ella sola: lo mismo, y que se lo dan y lo devuelve.
+    make ARCH=x86_64 && [NUCLEOS=4] python3 tests/prueba_hilos_1229.py [CARPETA]"""
 import os, re, socket, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import prueba_somapc_disco_1204 as p4
 from prueba_somapc_disco_1204 import ck, sd, ISO, RAIZ
 
 L = 'escritorio latencia'
+NU = os.environ.get('NUCLEOS', '2')
 
 
 def main():
@@ -24,7 +26,7 @@ def main():
     for k in range(6):                            # encender, cambiar de disco en marcha y apagar, sin esperar a que acabe lo anterior
         O += ['abrir somapc enciende', 'abrir somamac enciende', 'sleep %d' % (300 * k), 'abrir somapc disco a /usuario/%s.img' % 'ab'[k & 1], 'abrir somamac disquete 1 /usuario/%s.img' % 'ba'[k & 1], 'abrir somapc reinicia', 'sleep 200', 'abrir somapc apaga', 'abrir somamac apaga', 'sleep 1500']
     O += ['sleep 3000', 'abrir somapc estado', 'abrir somamac estado', 'procs', 'mutex', 'heap', 'uptime']; open(oc, 'w').write('\n'.join(O) + '\n')
-    q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img, '-device', 'usb-storage,bus=x.0,drive=u', '-smbios', 'type=1,serial=soma-auto',
+    q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '1G', '-smp', NU, '-cdrom', ISO, '-boot', 'd', '-device', 'qemu-xhci,id=x', '-drive', 'if=none,id=u,format=raw,file=' + img, '-device', 'usb-storage,bus=x.0,drive=u', '-smbios', 'type=1,serial=soma-auto',
                           '-fw_cfg', 'name=opt/soma/cmds,file=' + oc, '-serial', 'file:' + raw, '-display', 'none', '-monitor', 'unix:%s,server,nowait' % mon, '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     hechas, s = set(), ''
     for _ in range(int(os.environ.get('ESPERA', '400')) * 2):
@@ -44,6 +46,8 @@ def main():
     ck(h[1] - h[0] < 1500, 'apagado, devuelve la memoria (%d -> %d KB)' % (h[0], h[1])); ck(vivos(pr[0], 'somapc') == 1, 'encendido por dos hilos a la vez, un solo proceso (%d)' % vivos(pr[0], 'somapc')); ck(vivos(pr[1], 'somapc') == 0, 'y al apagar, ninguno')
     ck('apagado' in e[-2] and 'apagado' in m[-2] and vivos(pr[2], 'soma(?:pc|mac)') == 0, 'tras encender, cambiar de disco y apagar seis veces, los dos quedan apagados y sin procesos')
     ck('PANIC' not in s and 'se ha detenido' not in s and '[MUTEX]' not in s and '[STACK]' not in s, 'sin fallos del nucleo ni de cerrojos')
+    if int(NU) >= 4:
+        ck('somapc: nucleo propio' in s and 'somamac: nucleo propio' in s, 'cada maquina, en un nucleo para ella sola (%d veces)' % s.count(': nucleo propio')); ck(s.count('somapc: nucleo propio') >= 7, 'y al apagarla lo devuelve: la siguiente vuelve a tenerlo')
     print('prueba_hilos_1229:', 'OK' if not p4.fallos else 'FALLOS')
     return 1 if p4.fallos else 0
 
