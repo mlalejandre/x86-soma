@@ -1465,10 +1465,15 @@ static struct uproc *aslr_up;
 static void aslr_escribe(void *ctx, uint64_t rel, uint64_t v)      /* escribe 8 bytes en la memoria del proceso (aun sin lanzar) */
 {
     (void)ctx;
-    uint64_t va = aslr_up->carga + rel;
-    for (int b = 0; b < 8; ++b, ++va)
-        for (int i = 0; i < aslr_up->npages; ++i)
-            if (aslr_up->pages[i].va == (va & ~0xFFFULL)) { ((uint8_t *)aslr_up->pages[i].frame)[va & 0xFFF] = (uint8_t)(v >> (8 * b)); break; }
+    /* SOMA_1238_LANZAR_RAPIDO: la pagina se busca una vez (casi siempre es la misma que la de antes), no desde el principio para cada byte */
+    static int ult; uint64_t va = aslr_up->carga + rel;
+    for (int b = 0; b < 8; ) {
+        uint64_t pag = va & ~0xFFFULL; int i = ult;
+        if (i >= aslr_up->npages || aslr_up->pages[i].va != pag) for (i = 0; i < aslr_up->npages && aslr_up->pages[i].va != pag; ++i) { }
+        if (i >= aslr_up->npages) { ++b; ++va; continue; }          /* fuera de lo cargado: no se escribe, como siempre */
+        ult = i;
+        do { ((uint8_t *)aslr_up->pages[i].frame)[va & 0xFFF] = (uint8_t)(v >> (8 * b)); ++b; ++va; } while (b < 8 && (va & 0xFFF));
+    }
 }
 static int exec_common(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, const struct uexec_spec *sp, int *err)
 {
@@ -1505,8 +1510,9 @@ static int exec_common(const char *name, const void *img, size_t len, uint32_t m
             /* bytes del archivo que caen en esta pagina */
             uint64_t lo = va > s->vaddr ? va : s->vaddr;                        /* primer byte de la pagina dentro del segmento */
             uint64_t hi = va + 4096 < s->vaddr + s->filesz ? va + 4096 : s->vaddr + s->filesz;   /* fin dentro del archivo */
-            for (uint64_t addr = lo; addr < hi; ++addr)
-                dst[addr - va] = ((const uint8_t *)img)[s->offset + (addr - s->vaddr)];
+            if (hi > lo) memcpy(dst + (lo - va), (const uint8_t *)img + s->offset + (lo - s->vaddr), (size_t)(hi - lo));
+            /* SOMA_1238_LANZAR_RAPIDO: un programa de megas no para el escritorio: cede cada 256 KB. La ranura ya es suya (estado 3) y nadie mas la mira */
+            if (!(((va - first) >> 12) & 63)) thread_preempt_point();
         }
     }
     if (im.pie) { aslr_up = up; elf_reubica((const uint8_t *)img, &im, up->carga, aslr_escribe, 0); }   /* SOMA_576 */

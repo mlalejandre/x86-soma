@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1238_LANZAR_RAPIDO -->
+### Python, js, cc y los demás programas arrancan antes, sin parar el escritorio (1238)
+
+- Se copian página a página en vez de byte a byte, y ceden la CPU. Python, de 540 a unos 115 ms de parón en QEMU.
+
 <!-- SOMA_1237_QUE_INSTALAR -->
 ### Las fichas dicen qué sistema instalar en cada ordenador (1237)
 
