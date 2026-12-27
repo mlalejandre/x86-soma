@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-944 documentos.
+945 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1223 | [los discos de los Mac (HFS)](PARCHE_1223_MAC_HFS.md) |
 | 1222 | [la máquina de SOMA MAC: Macintosh Plus, SE y Classic](PARCHE_1222_MAC.md) |
 | 1221 | [una Voodoo Graphics en el Pentium de SOMA PC](PARCHE_1221_PC_VOODOO.md) |
 | 1220 | [los puertos de los discos y el ratón PS/2 de SOMA PC, el camino de Windows](PARCHE_1220_PC_IDE.md) |

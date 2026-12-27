@@ -38,16 +38,17 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1223, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1224, sea de lo que sea.
 
 ## Fases
 
 - [x] 1222 la máquina: Plus, SE y Classic.
-- [ ] Discos HFS: crear, compartir archivos y sacarlos.
+- [x] 1223 discos HFS: hacerlos, enseñarlos al Mac y leerlos (`mac_hfs.c`).
 - [ ] Proceso aislado y ventana.
 - [ ] 68020 y 68030, y los Mac de color.
 
 ## Dónde está cada cosa
 
 - `src/apps/mac_maq.[ch]`: memoria, VIA, sonido, pantalla y el informe. `mac_disco.c`: los discos. `mac_entrada.c`: teclado del Plus, ADB y reloj.
+- `src/apps/mac_hfs.[ch]`: volúmenes HFS y MacBinary.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.

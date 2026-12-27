@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1223_MAC_HFS -->
+### SOMA MAC: discos HFS (1223)
+
+- **SOMA MAC** sabe hacer y leer los discos de los Mac (HFS), comprobado con un programa ajeno.
+
 <!-- SOMA_1222_MAC -->
 ### SOMA MAC: la máquina (1222)
 
