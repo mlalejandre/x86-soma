@@ -135,6 +135,7 @@ void fb_acc_pon(int filtro, int lupa);           /* SOMA_601_ACCESIBILIDAD: 0 no
 int  fb_acc_filtro_de(void);
 int  fb_acc_lupa_de(void);   /* SOMA_579: 1 = fb_present no pinta capas del escritorio encima */
 void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);   /* SOMA_579: bilineal */
+void fb_blit_scale_nitida(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);   /* SOMA_1254: bloques limpios, sin escalones desiguales; para las pantallas de los ordenadores */
 
 /* SOMA_VECTOR_FONTS_PATCH: mascara alfa 8 bpp (texto e iconos vectoriales) */
 void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t h,

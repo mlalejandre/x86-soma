@@ -883,7 +883,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         int dx = px + (pw - dw) / 2, dy = py + (ph - dh) / 2;
         g_dx = dx; g_dy = dy; g_dw = dw; g_dh = dh;
         fb_fill_rect((uint32_t)px, (uint32_t)py, (uint32_t)pw, (uint32_t)ph, 0x00000000u);
-        if (g_on && g_iw) fb_blit_scale_suave(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+        if (g_on && g_iw) fb_blit_scale_nitida(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
         else if (ficha_a()) mfi_pinta(&g_fic, x, y + PANEL_H, w, uy0 - y - PANEL_H, g_mx, g_my);
         else if (!g_on && g_vista) juegos_pinta(px, py, pw, ph);
         else if (!g_on) galeria(px, py, pw, ph);
@@ -905,7 +905,7 @@ void pc_app_pinta_completa(uint32_t W, uint32_t H)
 {
     int w = (int)W, h = (int)H, dw = w, dh = dw * 3 / 4; if (dh > h) { dh = h; dw = dh * 4 / 3; }
     g_nz = 0; g_visto = pc_app_version(); g_dx = (w - dw) / 2; g_dy = (h - dh) / 2; g_dw = dw; g_dh = dh;
-    if (g_on && g_iw) fb_blit_scale_suave(g_dx, g_dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+    if (g_on && g_iw) fb_blit_scale_nitida(g_dx, g_dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
 }
 static void pon_turbo(int si) { g_lento = !si; g_da = 100; g_ver++; if (g_on) quiere(Q_VEL); }
 static void abre_s(void)

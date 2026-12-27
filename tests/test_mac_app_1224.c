@@ -52,6 +52,7 @@ extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
 static void esc(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) if (dx + x >= 0 && dx + x < g_fbw && dy + y >= 0 && dy + y < g_fbh) g_fb[(dy + y) * g_fbw + dx + x] = s[(y * sh / dh) * st + x * sw / dw]; }
 void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { esc(dx, dy, dw, dh, s, sw, sh, st); }
+void fb_blit_scale_nitida(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { esc(dx, dy, dw, dh, s, sw, sh, st); }
 void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { esc(dx, dy, dw, dh, s, sw, sh, st); }
 static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_mac_app_1224: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)

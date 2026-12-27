@@ -46,7 +46,7 @@ int pcu_crea(const char *r, uint32_t cil, int (*av)(int)) { snprintf(g_pcu, size
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
 /* la de verdad es bilineal; aqui, el punto mas cercano */
-void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st)
+void fb_blit_scale_nitida(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st)
 {
     for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) if (dx + x >= 0 && dx + x < g_fbw && dy + y >= 0 && dy + y < g_fbh) g_fb[(dy + y) * g_fbw + dx + x] = s[(y * sh / dh) * st + x * sw / dw];
 }

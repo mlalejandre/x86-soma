@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-975 documentos.
+976 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1254 | [la pantalla de SOMA PC y SOMA MAC, más nítida y más ligera](PARCHE_1254_NITIDEZ.md) |
 | 1253 | [los disquetes del Apple II y del Lisa, siempre guardados](PARCHE_1253_DISQUETES.md) |
 | 1252 | [las barras de desplazamiento, y un repaso de las ventanas](PARCHE_1252_BARRAS.md) |
 | 1251 | [el Apple Lisa](PARCHE_1251_LISA.md) |

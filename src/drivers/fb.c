@@ -2746,7 +2746,10 @@ static void fbs_fila(uint32_t *out, const uint32_t *row, int32_t n)
 {
     for (int32_t c = 0; c < n; ++c) { uint32_t x0 = fbs_x0[c]; out[c] = fbs_mix(row[x0], row[x0 + 1], fbs_fx[c]); }
 }
-void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
+/* SOMA_1254_NITIDEZ: con nit, cada punto del origen es un bloque de un solo color y solo se mezcla el punto de la pantalla que cae entre dos bloques, en lo que
+ * pisa a cada uno. Con una escala entera sale igual que sin suavizar. f: la fraccion entre un centro y el siguiente, en 1/256; d y s: cuanto se agranda */
+static inline uint32_t fbs_nit(uint32_t f, int32_t d, int32_t s) { int32_t v = (int32_t)(((int64_t)((int32_t)f - 128) * d + (f < 128 ? -(s / 2) : s / 2)) / s) + 128; return v < 0 ? 0u : v > 256 ? 256u : (uint32_t)v; }
+static void fbs_blit(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride, int nit)
 {
     if (!fb_active || !src || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
     if (sw < 2 || sh < 2 || dw > FBS_MAX) { fb_blit_scale(dx, dy, dw, dh, src, sw, sh, stride); return; }
@@ -2769,16 +2772,20 @@ void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const u
         if (sx > (int64_t)(sw - 1) * 256) sx = (int64_t)(sw - 1) * 256;
         uint32_t x0 = (uint32_t)(sx >> 8), f = (uint32_t)(sx & 255);
         if (x0 >= (uint32_t)sw - 1) { x0 = (uint32_t)sw - 2; f = 256; }
+        if (nit && dw > sw) f = fbs_nit(f, dw, sw);
         fbs_x0[c] = x0; fbs_fx[c] = f;
     }
-    int32_t ya = -1, yb = -1;                                         /* que fila de la fuente tiene cada cache */
+    int32_t ya = -1, yb = -1, igual = -1;                             /* que fila de la fuente tiene cada cache; igual: la que se pinto entera en la fila anterior */
     for (int32_t r = 0; r < ch; ++r) {
         int64_t sy = (((int64_t)(cy - dy + r) * 2 + 1) * sh * 128) / dh - 128;
         if (sy < 0) sy = 0;
         if (sy > (int64_t)(sh - 1) * 256) sy = (int64_t)(sh - 1) * 256;
         int32_t y0 = (int32_t)(sy >> 8); uint32_t fy = (uint32_t)(sy & 255);
         if (y0 >= sh - 1) { y0 = sh - 2; fy = 256; }
-        int32_t y1 = y0 + 1;
+        if (nit && dh > sh) fy = fbs_nit(fy, dh, sh);
+        int32_t y1 = y0 + 1, sola = fy == 0 ? y0 : fy == 256 ? y1 : -1;
+        if (sola >= 0 && sola == igual) { uint32_t *d = target + (int64_t)(cy + r) * fb_cur_w + cx; __builtin_memcpy(d, d - fb_cur_w, (size_t)cw * 4u); continue; }      /* SOMA_1254: la misma que la de encima */
+        igual = sola;
         uint32_t *A, *B;
         if (ya == y0) A = fbs_ra; else if (yb == y0) A = fbs_rb; else A = 0;
         if (!A) {                                                     /* la fila y0 en la cache que no tiene y1 */
@@ -2793,6 +2800,8 @@ void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const u
         else for (int32_t c = 0; c < cw; ++c) d[c] = fbs_mix(A[c], B[c], fy);
     }
 }
+void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride) { fbs_blit(dx, dy, dw, dh, src, sw, sh, stride, 0); }
+void fb_blit_scale_nitida(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride) { fbs_blit(dx, dy, dw, dh, src, sw, sh, stride, 1); }
 
 /* ====================================================================
  * RENDERIZADO DE GLIFOS

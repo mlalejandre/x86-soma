@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1254_NITIDEZ -->
+### La pantalla de SOMA PC se ve nítida (1254)
+
+- Letras y ventanas con el borde limpio en vez de borroso, y agrandar la imagen cuesta de un 15 a un 45 % menos.
+
 <!-- SOMA_1253_DISQUETES -->
 ### Lo último que guardan el Apple II y el Lisa ya no se pierde (1253)
 

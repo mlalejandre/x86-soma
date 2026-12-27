@@ -733,7 +733,7 @@ static void encaja(int px, int py, int pw, int ph, int todo)
 static void pinta_pantalla(void)
 {
     if (!g_iw) { fb_fill_rect((uint32_t)g_dx, (uint32_t)g_dy, (uint32_t)g_dw, (uint32_t)g_dh, 0x00303632u); return; }
-    if (g_dw % g_iw == 0 && g_dh % g_ih == 0) fb_blit_scale(g_dx, g_dy, g_dw, g_dh, g_img[g_cual], g_iw, g_ih, g_iw); else fb_blit_scale_suave(g_dx, g_dy, g_dw, g_dh, g_img[g_cual], g_iw, g_ih, g_iw);
+    if (g_dw % g_iw == 0 && g_dh % g_ih == 0) fb_blit_scale(g_dx, g_dy, g_dw, g_dh, g_img[g_cual], g_iw, g_ih, g_iw); else fb_blit_scale_nitida(g_dx, g_dy, g_dw, g_dh, g_img[g_cual], g_iw, g_ih, g_iw);
 }
 void mac_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focused)
 {
