@@ -14,11 +14,12 @@
 #define MAC_H       342u
 #define MAC_SON_HZ  22255u                /* una muestra por linea */
 #define MAC_UNID    6                     /* 1 y 2, disquetes; 3 a 5, discos duros; 6, la carpeta compartida */
-enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
+enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_AP1, MACP_AP2, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
 /* SOMA_1241_MAC_MAS: cpu: 0, 20 o 30. id: el bit 0 es PA6 del primer VIA y el 1, PB3 del segundo: juntos dicen a la ROM que modelo es. ranura: donde esta la pantalla.
  * rbv: SOMA_1242_MAC_IICI: el segundo VIA es otro chip, y la memoria va en dos bancos. mhz: para la ventana; la maquina anda a tantas veces 7,83 como quepan.
+ * ap: SOMA_1243_APPLE_1_Y_II: no es un Mac: 1, el Apple 1; 2, el Apple II (ap_maq.h).
  * mono: la pantalla de dentro del SE/30, de 512 x 342 en blanco y negro. viejo: ROM de 64 KB, sin HFS ni discos duros */
-struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0, ii, cpu, id, ranura, mono, viejo, rbv, mhz; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA; ii: de la familia del Macintosh II (mac_ii.c) */
+struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0, ii, cpu, id, ranura, mono, viejo, rbv, mhz, ap; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA; ii: de la familia del Macintosh II (mac_ii.c) */
 extern const struct mac_perfil MAC_PERFILES[MACP_N];
 
 struct mac_via { uint8_t ora, orb, ddra, ddrb, acr, pcr, ifr, ier, sr; uint16_t t1l, t2l; uint64_t t1, t2; uint8_t t1_va, t2_va, pb7; };      /* t1, t2: cuando llegan a cero */
@@ -63,6 +64,8 @@ void mac_disco(struct mac_maq *m, int u, uint32_t base, uint32_t sect, int solo)
 void mac_imagen(const struct mac_maq *m, uint32_t *px);
 uint32_t mac_informe(const struct mac_maq *m, char *o, uint32_t cap);
 /* que ROM es: devuelve para que modelos sirve (un bit por cada uno; 0, para ninguno de los que hay); *nombre dice cual es, aunque no valga; *bien: 1 si su suma coincide */
+#define MACR_BASIC (1u << 30)      /* no es de un ordenador: el BASIC del Apple 1 */
+#define MACR_DISCO (1u << 31)      /* y la de la disquetera del Apple II */
 uint32_t mac_rom_que(const uint8_t *rom, uint32_t n, const char **nombre, int *bien);
 extern const uint16_t MAI_PANT[3][2];                                    /* los monitores de los Mac II */
 void mac_monitor(struct mac_maq *m, uint32_t cual);                      /* antes de encender */

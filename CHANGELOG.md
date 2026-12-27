@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1243_APPLE_1_Y_II -->
+### SOMA MAC tiene el Apple 1 y el Apple II (1243)
+
+- Los dos primeros ordenadores de Apple, con su ficha. El Apple II, con color, altavoz y dos disqueteras de 140 KB; el Apple 1, con su terminal de texto. Sus ROM van en la misma carpeta que las de los Mac.
+
 <!-- SOMA_1242_MAC_IICI -->
 ### SOMA MAC tiene el Macintosh IIci (1242)
 

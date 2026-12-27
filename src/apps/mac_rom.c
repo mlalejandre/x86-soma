@@ -2,10 +2,11 @@
  * de comprobacion, que son los cuatro primeros bytes de cada una */
 #include "mac_maq.h"
 const struct mac_perfil MAC_PERFILES[MACP_N] = {
-    { "Plus", "Macintosh Plus", 131072, 4096, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8 }, { "SE", "Macintosh SE", 262144, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8 }, { "Classic", "Macintosh Classic", 524288, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8 },
-    { "IIcx", "Macintosh IIcx", 262144, 8192, 1, 1, 1, 30, 3, 9, 0, 0, 0, 16 },
-    { "128K", "Macintosh 128K", 65536, 128, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8 }, { "512K", "Macintosh 512K", 65536, 512, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8 },
-    { "II", "Macintosh II", 262144, 8192, 1, 1, 1, 20, 2, 9, 0, 0, 0, 16 }, { "IIx", "Macintosh IIx", 262144, 8192, 1, 1, 1, 30, 0, 9, 0, 0, 0, 16 }, { "SE30", "Macintosh SE/30", 262144, 8192, 1, 1, 1, 30, 1, 14, 1, 0, 0, 16 }, { "IIci", "Macintosh IIci", 524288, 8192, 1, 1, 1, 30, 3, 12, 0, 0, 1, 25 },
+    { "Plus", "Macintosh Plus", 131072, 4096, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0 }, { "SE", "Macintosh SE", 262144, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0 }, { "Classic", "Macintosh Classic", 524288, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0 },
+    { "IIcx", "Macintosh IIcx", 262144, 8192, 1, 1, 1, 30, 3, 9, 0, 0, 0, 16, 0 },
+    { "128K", "Macintosh 128K", 65536, 128, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0 }, { "512K", "Macintosh 512K", 65536, 512, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0 },
+    { "II", "Macintosh II", 262144, 8192, 1, 1, 1, 20, 2, 9, 0, 0, 0, 16, 0 }, { "IIx", "Macintosh IIx", 262144, 8192, 1, 1, 1, 30, 0, 9, 0, 0, 0, 16, 0 }, { "SE30", "Macintosh SE/30", 262144, 8192, 1, 1, 1, 30, 1, 14, 1, 0, 0, 16, 0 }, { "IIci", "Macintosh IIci", 524288, 8192, 1, 1, 1, 30, 3, 12, 0, 0, 1, 25, 0 },
+    { "Apple 1", "Apple 1", 256, 64, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1 }, { "Apple II", "Apple II", 12288, 64, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2 },
 };
 #define P(m) (1u << MACP_##m)
 static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
@@ -17,9 +18,20 @@ static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
     { 0xF1A6F343, 1048576, 0, "Centris 610 o 650" }, { 0xF1ACAD13, 1048576, 0, "Quadra 610, 650 u 800" }, { 0x06684214, 1048576, 0, "Performa 580 o 630" },
 };
 static uint32_t suma_de(const uint8_t *r, uint32_t n) { uint32_t s = 0; for (uint32_t i = 4; i + 1 < n; i += 2) s += (uint32_t)r[i] << 8 | r[i + 1]; return s; }
+/* SOMA_1243_APPLE_1_Y_II: las de antes del Mac no llevan suma: se conocen por su tamano, a donde arrancan y sus primeras instrucciones */
+static uint32_t apple(const uint8_t *r, uint32_t n, const char **nombre, int *bien)
+{
+    *bien = 1;
+    if (n == 256 && r[0xFC] == 0 && r[0xFD] == 0xFF) { *nombre = "Apple 1"; return P(AP1); }
+    if (n == 256 && r[1] == 0x20 && r[3] == 0 && r[5] == 3 && r[7] == 0x3C) { *nombre = "Disk II"; return MACR_DISCO; }
+    if (n == 4096 && r[0] == 0x4C && r[1] == 0xB0 && r[2] == 0xE2) { *nombre = "BASIC del Apple 1"; return MACR_BASIC; }
+    if (n == 12288 && ((r[n - 4] == 0x62 && r[n - 3] == 0xFA) || (r[n - 4] == 0x59 && r[n - 3] == 0xFF))) { *nombre = r[n - 4] == 0x62 ? "Apple II Plus" : "Apple II"; return P(AP2); }
+    *bien = 0; if (n == 16384 && r[n - 4] == 0x62 && r[n - 3] == 0xFA) { *nombre = "Apple IIe"; *bien = 1; }
+    return 0;
+}
 uint32_t mac_rom_que(const uint8_t *r, uint32_t n, const char **nombre, int *bien)
 {
-    *nombre = 0; *bien = 0; if (n < 65536) return 0;
+    *nombre = 0; *bien = 0; if (n < 65536) return apple(r, n, nombre, bien);
     uint32_t s = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3];
     for (uint32_t i = 0; i < sizeof ROMS / sizeof *ROMS; i++) if (ROMS[i].suma == s) { *nombre = ROMS[i].nombre; *bien = n >= ROMS[i].n && (suma_de(r, ROMS[i].n) == s || suma_de(r, 262144 < n ? 262144 : n) == s); return n >= ROMS[i].n ? ROMS[i].para : 0; }
     return 0;

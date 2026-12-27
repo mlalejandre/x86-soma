@@ -127,7 +127,7 @@ static void dibujo(int f, int k, int x, int y, int w, int h)
     static const char *const C[6] = { "8086", "386", "486", "pentium", "286", "mmx" }; int z = k >= cuantas(f, 'f');
     if (!g_fi[f].mac) { for (int i = 0; i < 6; i++) if (es(g_fi[f].clave, C[i])) pca_chip(x + w / 8, y + h / 8, w * 3 / 4, h * 3 / 4, i); }
     else if (z) chip(x, y, w, h, linea(f, 'k', 0));
-    else { static const struct { const char *k; int d; } U[10] = { { "plus", 0 }, { "128k", 0 }, { "512k", 0 }, { "se", 1 }, { "se30", 1 }, { "classic", 2 }, { "colorclassic", 2 }, { "performa580", 2 }, { "ii", 4 }, { "iix", 4 } }; int m = 3; for (int i = 0; i < 10; i++) if (es(g_fi[f].clave, U[i].k)) m = U[i].d; maa_compacto(x + w / 10, y + h / 12, w * 8 / 10, h * 10 / 12, m, 1); }
+    else { static const struct { const char *k; int d; } U[12] = { { "apple1", 5 }, { "apple2", 6 }, { "plus", 0 }, { "128k", 0 }, { "512k", 0 }, { "se", 1 }, { "se30", 1 }, { "classic", 2 }, { "colorclassic", 2 }, { "performa580", 2 }, { "ii", 4 }, { "iix", 4 } }; int m = 3; for (int i = 0; i < 12; i++) if (es(g_fi[f].clave, U[i].k)) m = U[i].d; maa_compacto(x + w / 10, y + h / 12, w * 8 / 10, h * 10 / 12, m, 1); }
     recorte(g_cx0, g_cy0, g_cx1 - g_cx0, g_cy1 - g_cy0);
 }
 /* una foto dentro de ese hueco, entera; mientras no esta, un dibujo y por que. pie: con su texto y su autor debajo. Devuelve la y de debajo */
@@ -200,7 +200,7 @@ static int hoja_historia(struct mfi *m, int x, int y, int w)
     yd = parrafos(f, 'h', dx, yd, dw); return yi > yd ? yi : yd;
 }
 /* cuantos transistores, todos a la misma escala: los primeros no se ven, y esa es la gracia */
-static const struct { const char *k, *n; uint32_t t; } TR[] = { { "8086", "8086", 29000 }, { "68000", "68000", 68000 }, { "80286", "286", 134000 }, { "68020", "68020", 190000 }, { "68030", "68030", 273000 }, { "80386", "386", 275000 }, { "80486", "486", 1200000 }, { "68040", "68040", 1200000 }, { "Pentium", "Pentium", 3100000 }, { "MMX", "Pentium MMX", 4500000 } };
+static const struct { const char *k, *n; uint32_t t; } TR[] = { { "6502", "6502", 3510 }, { "8086", "8086", 29000 }, { "68000", "68000", 68000 }, { "80286", "286", 134000 }, { "68020", "68020", 190000 }, { "68030", "68030", 273000 }, { "80386", "386", 275000 }, { "80486", "486", 1200000 }, { "68040", "68040", 1200000 }, { "Pentium", "Pentium", 3100000 }, { "MMX", "Pentium MMX", 4500000 } };
 static void miles(char *o, uint32_t v, uint32_t cap) { char b[16]; int i = 15, c = 0; b[i] = 0; do { if (c && c % 3 == 0) b[--i] = '.'; b[--i] = (char)('0' + v % 10); c++; } while (v /= 10); cat(o, b + i, cap); }
 static int barras(int f, int x, int y, int w)
 {

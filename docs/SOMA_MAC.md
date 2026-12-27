@@ -20,6 +20,8 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 | Mac | Procesador | Pantalla | Estado |
 |---|---|---|---|
+| Apple 1 | 6502 a 1,02 MHz | texto de 40 x 24; sin discos | 1243 |
+| Apple II | 6502 a 1,02 MHz | color, 280 x 192; disquetes de 140 KB | 1243 |
 | 128K, 512K | 68000 a 7,83 MHz | 512 x 342, blanco y negro; solo disquetes de 400 KB | 1241 |
 | Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
 | II | 68020 y 68881 a 15,7 MHz, sin MMU | color, tarjeta propia | 1241 |
@@ -43,7 +45,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1243, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1244, sea de lo que sea.
 
 ## Fases
 
@@ -54,6 +56,8 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1243, sea de lo que 
 - [x] 1226 el Macintosh IIcx, en color (`mac_ii.c`), y el informe con rastro.
 - [x] 1241 el 128K, el 512K, el II, el IIx y el SE/30, y la ventana en filas.
 - [x] 1242 el IIci: el RBV en lugar del segundo VIA.
+- [x] 1243 el Apple 1 y el Apple II (`ap_maq.c`).
+- [ ] El Lisa (lo pidió el autor el 27-12): un 68000 con otra MMU, el COPS del teclado, su disquetera, el ProFile y una pantalla de 720 x 364 de puntos alargados.
 - [ ] Comprobarlos con sus ROM (el IIcx ya arranca en el equipo del autor) y corregir lo que salga en `informe.txt`.
 - [ ] LC, LC II, Color Classic, LC III y IIvx: 68020 y 68030 con el vídeo en la placa y otro chip para el ADB (Egret y Cuda).
 - [ ] Los de 68040: su MMU, que es otra, y sus instrucciones.

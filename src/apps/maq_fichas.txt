@@ -345,6 +345,112 @@ x: Si fueran unas siglas, cualquiera podría usarlas. Intel aprendió la lecció
 z: f/f0/KL_Intel_Pentium_MMX.jpg | 960 | Konstantin Lanzet | GFDL | Un Pentium MMX de cerámica
 z: 9/97/Intel_Pentium_MMX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium MMX
 
+[apple1]
+n: Apple 1
+l: Donde empezó todo
+a: 1976 7
+b: Apple 1
+t: mac
+j: 1
+d: Presentado | julio de 1976
+d: Constructor | Steve Wozniak y Steve Jobs
+d: Precio al salir | 666,66 dólares, sin caja, teclado, pantalla ni fuente
+d: A la venta | hasta el otoño de 1977
+d: Unidades | unas 200; hoy quedan entre 60 y 80
+h: Steve Wozniak trabajaba en Hewlett-Packard y quería enseñar un ordenador a los amigos de un club. Se lo ofreció a su empresa, que le dijo que no cinco veces. Pensaba regalar los planos; Steve Jobs le propuso venderlo.
+h: Una tienda, la Byte Shop, encargó cincuenta, pero ya montados. Jobs compró las piezas a pagar en treinta días, los montaron a toda prisa y cobraron a tiempo. Así nació Apple.
+h: Era una placa. La caja, el teclado y el televisor los ponía cada uno, y por eso no hay dos iguales: los hay en madera, en un maletín y atornillados a una tabla.
+k: 6502
+p: Procesador | MOS 6502 a 1,02 MHz
+p: Transistores | unos 3.500
+p: Palabra | 8 bits
+p: Memoria | 4 KB, ampliable a 8 en la placa
+p: ROM | 256 bytes
+p: Pantalla | texto: 24 líneas de 40 letras, todas mayúsculas
+p: Discos | ninguno; programas en cinta, con una tarjeta aparte
+i: En los demás ordenadores de entonces los programas se metían moviendo interruptores y mirando lucecitas. Este tenía teclado y pantalla, y un programa de 256 bytes que dejaba ver y cambiar la memoria escribiendo.
+i: Su pantalla es un terminal: se le manda una letra y ella la pone detrás de la anterior. No se puede volver atrás ni cambiar lo ya escrito, y no pasa de unas sesenta letras por segundo. En SOMA MAC también va así.
+o: El monitor de Wozniak | No hay sistema que instalar: está en su ROM. Al encender sale una barra; escribe una dirección, como FF00.FFFF, y te enseña lo que hay.
+o: El BASIC de Wozniak | Son 4 KB que venían en una cinta. Si lo pones junto a la ROM, se entra tecleando E000R.
+o: -Un disquete | No hay dónde meterlo: la disquetera es de su hermano, el Apple II.
+s: Monitor de Wozniak | 256 bytes escritos a mano, sin ensamblador. Cabe en una página.
+e: Ninguno | Letras mayúsculas y un cursor que parpadea.
+g: Integer BASIC | Lo escribió Wozniak, a mano, para poder jugar en él.
+g: Star Trek | Navegar por la galaxia, a base de coordenadas.
+g: Lunar Lander | Posarse en la Luna echando cuentas.
+g: Hamurabi | Gobernar Babilonia: cuánto grano se guarda y cuánto se siembra.
+g: Los que uno teclease | El manual traía uno de tres líneas para probar que funcionaba.
+c: El precio | Wozniak eligió 666,66 porque le gustaban los números repetidos y le salía un tercio por encima de lo que pagaba la tienda. Lo del demonio se lo contaron después.
+c: Veinticinco dólares | Eso costaba el 6502. El procesador que Wozniak quería al principio valía siete veces más.
+c: Destruidos | Apple los cambiaba por un Apple II y rompía los que volvían. Por eso hay tan pocos.
+c: De la placa a la vitrina | El Museo Henry Ford pagó 905.000 dólares por uno en 2014.
+c: El primero, a clase | La primera unidad fue a parar a un instituto, para la asignatura de Matemáticas.
+q: ¿Cuánta memoria ROM tenía el Apple 1?
+r: *256 bytes
+r: 256 KB
+r: 4 MB
+x: Lo que ocupan un par de frases como esta. Y bastaba para escribir, mirar la memoria y arrancar un programa.
+f: 2/23/2019-08-04_Apple_I_computer.jpg | 960 | Maksym Kozlenko | CC BY-SA 4.0 | Un Apple 1
+f: a/a1/Apple_I_Computer.jpg | 500 | Ed Uthman | CC BY-SA 2.0 | El del museo Smithsonian, en su caja de madera
+
+[apple2]
+n: Apple II
+l: El que metió el ordenador en casa
+a: 1977 6
+b: Apple II
+t: mac
+j: 1
+d: A la venta | 10 de junio de 1977
+d: Constructor | Apple
+d: Precio al salir | 1.298 dólares con 4 KB; 2.638 con 48
+d: El primer modelo | hasta mayo de 1979; la familia, hasta 1993
+d: Unidades | entre cinco y seis millones, contando a toda la familia
+h: El Apple 1 era una placa para aficionados. El II era un aparato: una caja bonita, con su teclado, que se sacaba del embalaje y se enchufaba al televisor. Y en color.
+h: Wozniak hizo que la memoria sirviera a la vez para la pantalla y para el procesador sin que se estorbaran, y sacó el color de un truco con la señal de la tele. Con tan pocos chips que los ingenieros de otras marcas no se lo creían.
+h: En 1979 salió VisiCalc, la primera hoja de cálculo, y solo funcionaba en él. Mucha gente entró en una tienda a comprar un programa y salió con un ordenador.
+h: Vivió dieciséis años. Durante mucho tiempo fue el Apple II el que pagó las facturas del Macintosh.
+k: 6502
+p: Procesador | MOS 6502 a 1,02 MHz
+p: Transistores | unos 3.500
+p: Memoria | de 4 a 48 KB; 64 con la tarjeta de lenguaje
+p: Pantalla | texto de 40 x 24, 16 colores en bloques, y 280 x 192 en seis colores
+p: Sonido | un altavoz: el programa lo empuja y lo suelta
+p: Ranuras | ocho, para lo que se le ocurriera a cualquiera
+p: Discos | cinta; y desde 1978, la disquetera Disk II, de 140 KB
+i: El color no existe de verdad en la memoria. Los puntos salen a un ritmo que la tele confunde con su señal de color, y según caigan en sitio par o impar se ven violetas o verdes. Dos juntos, blancos. En SOMA MAC pasa lo mismo.
+i: El altavoz solo tiene un hilo: leer una dirección lo mueve. Para tocar una nota, el procesador cuenta ciclos. Para tocar dos y mover un juego a la vez hacían falta programadores muy buenos.
+i: La controladora de la disquetera lleva ocho chips; las de la competencia, decenas. Lo que falta lo hace el programa, que lee el disco grupo a grupo contando el tiempo. SOMA MAC lo imita así, para que funcionen también los que guardaban los datos a su manera.
+o: DOS 3.3 | De 1980, en disquetes de 140 KB. La gran mayoría de los juegos y programas lo llevan ya dentro: basta con poner su disquete y encender.
+o: ProDOS | De 1983, con carpetas. Pide 64 KB, que aquí los tiene.
+o: Applesoft BASIC | Está en su ROM. Enciéndelo sin disquete y ya puedes escribir programas.
+o: -GS/OS | Es del Apple IIGS, que es otra máquina.
+s: DOS 3.1 al 3.3 | El sistema de sus disquetes.
+s: ProDOS | El que lo relevó.
+s: Pascal | Un entorno completo, con sus propios disquetes.
+s: CP/M | Con una tarjeta de Microsoft que llevaba otro procesador dentro.
+e: Ninguno de serie | Un cursor y un corchete esperando órdenes.
+g: VisiCalc | 1979: la primera hoja de cálculo.
+g: AppleWriter | Escribir en mayúsculas y verlas en minúsculas en el papel.
+g: The Print Shop | Carteles y tarjetas de cumpleaños para medio mundo.
+g: Prince of Persia | 1989: nació aquí, dibujado sobre vídeos del hermano del autor.
+g: Karateka | 1984: del mismo autor, y una patada de más al final.
+g: Ultima | Donde empezó una de las grandes sagas de rol.
+g: Lode Runner | Correr, cavar y no quedarse encerrado.
+g: The Oregon Trail | Todo un colegio murió de disentería.
+c: Los colores de la manzana | El logotipo de las seis franjas se hizo para presumir de que este ordenador tenía color.
+c: Sin minúsculas | El teclado y la pantalla solo tenían mayúsculas. Hubo quien soldaba un cable para arreglarlo.
+c: Botón peligroso | En los primeros, la tecla RESET estaba al lado de Intro. Un roce y adiós al trabajo. Se vendían tapas para taparla.
+c: Tarjeta de Microsoft | El primer aparato que vendió Microsoft con éxito fue una tarjeta para el Apple II.
+c: Mandos prohibidos | Traía dos mandos de juego hasta que en 1980 las autoridades vieron que metían ruido en la radio.
+c: La trinidad | Con el Commodore PET y el TRS-80 formó lo que una revista llamó la trinidad de 1977.
+q: ¿Qué programa hizo que las empresas compraran el Apple II?
+r: Word
+r: *VisiCalc
+r: Photoshop
+x: La primera hoja de cálculo. Durante su primer año solo existió para él.
+f: 7/7e/Apple_II_IMG_4212.jpg | 960 | Rama y Musée Bolo | CC BY-SA 2.0 FR | Un Apple II
+f: 7/70/Apple-II.jpg | 500 | Rama y Musée Bolo | CC BY-SA 2.0 FR | Otro, visto de lado
+
 [128k]
 n: Macintosh 128K
 l: Hola. Soy Macintosh

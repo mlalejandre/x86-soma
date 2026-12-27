@@ -8,10 +8,27 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     if (esc) __builtin_memcpy(o->buf, b, n * 512);
     o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)esc; c->d_unidad = o->p_u; c->d_lba = lba; c->d_n = n; c->d_escribe = o->p_e; c->d_listo = 0; return 1;
 }
-uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
+uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ap ? AP_RAM : MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
+/* SOMA_1243_APPLE_1_Y_II */
+static int ap_pon(struct mac_motor *o, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
+{
+    struct ap_maq *a = &o->a; o->ap = MAC_PERFILES[q->modelo].ap; a->ctx = o; a->sectores = sectores; a->factor = q->factor ? q->factor : 1; a->pant = (uint8_t)q->pant; for (int u = 0; u < 2; u++) ap_disco(a, u, q->d[u].sect, (int)q->d[u].solo);
+    return ap_enciende(a, o->ap, ram, rom, q->rom_n);
+}
+static void ap_da(struct mac_motor *o)
+{
+    struct ap_maq *a = &o->a; struct maq_ctl *c = o->c; uint32_t f = 0; if (c->tec_l != c->tec_e && ap_tecla(a, c->tec[c->tec_l & 63])) c->tec_l++;
+    a->mx = c->raton_x; a->my = c->raton_y; a->bot = (uint8_t)((c->raton_b & 1) | (c->teclas[0x3A >> 3] >> (0x3A & 7) & 1) << 1);      /* los mandos: el raton, y Opcion para el segundo boton */
+    a->son_n = 0; c->r[0] = ap_corre(a, c->a[0], &f); c->r[1] = (int32_t)f; c->r[2] = 0; c->r[3] = 0;
+    uint32_t n = a->son_n < MAQ_SON_MAX ? a->son_n : MAQ_SON_MAX; __builtin_memcpy(o->son, a->son, n * 2); c->son_n = n; c->son_hz = MAC_SON_HZ; c->fuera = 0; c->raton_usa = 0;
+    if (!a->pinta) return;
+    a->pinta = 0; uint64_t h = ap_firma(a); if (h == o->firma && o->pintada) return;
+    o->firma = h; o->pintada = 1; ap_imagen(a, (uint32_t *)(void *)o->img); c->w = AP_W; c->h = AP_H; c->r[2] = 1;
+}
 int mamo_enciende(struct mac_motor *o, struct maq_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
 {
-    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; struct mac_maq *m = &o->m; m->ctx = o; m->sectores = sectores; m->sec = o->sec; m->factor = q->factor ? q->factor : 1;
+    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; if (q->modelo < MACP_N && MAC_PERFILES[q->modelo].ap) return ap_pon(o, ram, q, rom);
+    struct mac_maq *m = &o->m; m->ctx = o; m->sectores = sectores; m->sec = o->sec; m->factor = q->factor ? q->factor : 1;
     __builtin_memcpy(m->rtc.pram, q->pram, 256); for (uint32_t u = 0; u < MAQ_UNID; u++) mac_disco(m, (int)u, 0, q->d[u].sect, (int)q->d[u].solo);
     mac_monitor(m, q->pant); return q->modelo < MACP_N ? mac_enciende(m, (int)q->modelo, ram, MAC_PERFILES[q->modelo].ram_kb * 1024u, rom, q->rom_n, q->hora) : -1;
 }
@@ -37,6 +54,14 @@ static void corre(struct mac_motor *o)
 void mamo_orden(struct mac_motor *o, uint32_t cmd)
 {
     struct maq_ctl *c = o->c; struct mac_maq *m = &o->m;
+    if (o->ap) switch (cmd) {
+    case MAQ_C_CORRE: ap_da(o); return;
+    case MAQ_C_DISCO: ap_disco(&o->a, (int)c->a[0], c->a[1], (int)c->a[2]); return;
+    case MAQ_C_REINICIA: o->pedido = 0; ap_reinicia(&o->a, 1); return;
+    case MAQ_C_VELOCIDAD: o->a.factor = c->a[0] >= 1 && c->a[0] <= 64 ? c->a[0] : 1; return;
+    case MAQ_C_INFORME: c->r[0] = (int32_t)ap_informe(&o->a, (char *)o->buf, 16000); return;
+    default: return;
+    }
     switch (cmd) {
     case MAQ_C_CORRE: corre(o); break;
     case MAQ_C_DISCO: mac_disco(m, (int)c->a[0], 0, c->a[1], (int)c->a[2]); break;

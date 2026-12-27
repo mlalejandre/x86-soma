@@ -1040,6 +1040,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC y SOMA MAC, en su propio núcleo del procesador ([1240](docs/PARCHE_1240_MAQ_NUCLEO.md)). <!-- SOMA_1240_MAQ_NUCLEO -->
 - SOMA MAC: Macintosh 128K, 512K, II, IIx y SE/30 ([1241](docs/PARCHE_1241_MAC_MAS.md)). <!-- SOMA_1241_MAC_MAS -->
 - SOMA MAC: el Macintosh IIci, a 25 MHz ([1242](docs/PARCHE_1242_MAC_IICI.md)). <!-- SOMA_1242_MAC_IICI -->
+- SOMA MAC: el Apple 1 y el Apple II ([1243](docs/PARCHE_1243_APPLE_1_Y_II.md)). <!-- SOMA_1243_APPLE_1_Y_II -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

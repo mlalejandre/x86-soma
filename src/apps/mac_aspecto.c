@@ -48,10 +48,27 @@ static void dos_piezas(int x, int y, int w, int h, int on, int g)      /* g: la 
     for (int i = 0; i < 5; i++) re(X + W / 12, cy + ch / 3 + i * (ch / 10 + 1), W / 4, 1, 0xACA99C);
     re(X + 3, cy + ch - ch / 6, W - 6, 1, 0xACA99C);
 }
+/* SOMA_1243_APPLE_1_Y_II: dos: 0, el Apple 1 en una caja de madera, que cada uno se hacia, y un televisor encima; 1, el Apple II, con su cuna, su monitor y su disquetera */
+static void antiguo(int x, int y, int w, int h, int on, int dos)
+{
+    int W = w < h ? w : h, X = x + (w - W) / 2, Y = y + (h - W) / 2, mw = W * (dos ? 56 : 64) / 100, mh = W * (dos ? 46 : 52) / 100, mx = dos ? X + W * 8 / 100 : X + (W - mw) / 2, my = Y + W * (dos ? 6 : 2) / 100; if (W < 30) return;
+    uint32_t cs = dos ? 0xE3D9BE : 0x8A5A34, cl = dos ? 0xF3ECD8 : 0xA9744A, co = dos ? 0xB9AD8E : 0x5F3B20; int b = mw / 12;
+    rr(mx, my, mw, mh, 6, 0x35332D); rr(mx + 1, my + 1, mw - 2, mh - 2, 5, dos ? 0xE3D9BE : 0x3C3A36); rr(mx + b, my + b, mw - 2 * b - (dos ? 0 : mw / 6), mh - 2 * b, 7, 0x101411);
+    int sx = mx + b + 4, sy = my + b + 4, sw = mw - 2 * b - (dos ? 0 : mw / 6) - 8;
+    if (!dos) for (int i = 0; i < 2; i++) rr(mx + mw - b - mw / 8, my + b + i * mh / 4, mw / 10, mw / 10, mw / 20, 0xB9B4A6);
+    if (on) { static const uint8_t L[5] = { 5, 9, 3, 7, 6 }; for (int i = 0; i < 5; i++) { int ly = sy + 3 + i * (mh / 9 + 1); if (ly + 3 < my + mh - b) re(sx + 2, ly, L[i] * sw / 11, mh / 26 + 1, dos ? 0x4CF07A : 0xE9EDEA); } if (dos) { static const uint32_t K[4] = { 0xC046E0, 0x3A8CF0, 0x3CC42C, 0xE8762C }; for (int i = 0; i < 4; i++) re(sx + sw * 6 / 10 + i * sw / 11, sy + mh / 3, sw / 13, mh / 4, K[i]); } }
+    if (dos) { int dx = mx + mw + W * 5 / 100, dw = W * 28 / 100, dh = W * 17 / 100; for (int i = 0; i < 2; i++) { int dy = my + mh - dh * (i + 1); rr(dx, dy, dw, dh, 3, 0x35332D); rr(dx + 1, dy + 1, dw - 2, dh - 2, 2, 0xE3D9BE); re(dx + dw / 7, dy + dh / 4, dw * 5 / 7, dh / 2, 0x24221F); re(dx + dw / 7, dy + dh / 2 - 1, dw * 5 / 7, 1, 0x6A665C); } }
+    int cy = my + mh + W * 2 / 100, ch = Y + W * 96 / 100 - cy; rr(X, cy, W, ch, 5, 0x35332D); rr(X + 1, cy + 1, W - 2, ch - 2, 4, cl); rr(X + 2, cy + 3, W - 3, ch - 4, 4, cs); re(X + 3, cy + ch * 30 / 100, W - 6, 1, co);
+    int tx = X + W * 9 / 100, tw = W * 82 / 100, ty = cy + ch * 38 / 100, k = tw / 12, kh = (cy + ch - ty - 12) / 4; if (kh < 1) kh = 1;
+    rr(tx - 3, ty - 3, tw + 6, kh * 4 + 8, 3, co);
+    for (int f = 0; f < 3; f++) for (int i = 0; i < 12 - f; i++) rr(tx + i * k + f * k / 3, ty + f * (kh + 1), k - 1, kh, 1, dos ? 0x3B2A1E : 0x2A2926);
+    rr(tx + tw / 4, ty + 3 * (kh + 1), tw / 2, kh, 1, dos ? 0x3B2A1E : 0x2A2926);
+}
 /* un ordenador compacto, dibujado de memoria y a lo grande: la caja, la pantalla hundida, la ranura y el pie */
 void maa_compacto(int x, int y, int w, int h, int m, int on)
 {
-    static const struct { uint32_t c, l, s; } P[3] = { { 0xE3D9BE, 0xF3ECD8, 0xB9AD8E }, { 0xDAD8CE, 0xEEEDE6, 0xACA99C }, { 0xE6E5E0, 0xF8F8F5, 0xB6B5AE } }; if (m > 2) { dos_piezas(x, y, w, h, on, m > 3); return; }
+    static const struct { uint32_t c, l, s; } P[3] = { { 0xE3D9BE, 0xF3ECD8, 0xB9AD8E }, { 0xDAD8CE, 0xEEEDE6, 0xACA99C }, { 0xE6E5E0, 0xF8F8F5, 0xB6B5AE } }; if (m > 4) { antiguo(x, y, w, h, on, m > 5); return; }
+    if (m > 2) { dos_piezas(x, y, w, h, on, m > 3); return; }
     if (m < 0) m = 0;
     int H = h, W = H * 76 / 100; if (W > w) { W = w; H = W * 100 / 76; }
     if (W < 24) return;
