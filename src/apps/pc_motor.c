@@ -13,15 +13,19 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     if (o->pedido && o->p_u == (uint32_t)u && o->p_lba == lba && o->p_n == n && o->p_e == (uint32_t)escribe) {
         if (!c->d_listo) return 1;
         o->pedido = 0; c->d_listo = 0;
-        if (c->d_res) return -1;
-        if (!escribe) cp(b, o->buf, n * 512u);
-        return 0;
+        if (c->d_res && o->p_t == n) return -1;
+        if (!c->d_res) { if (!escribe) { cp(b, o->buf, n * 512u); ade_llega(&o->ade, o->p_u, lba, n, o->p_t, o->buf); } return 0; }
+        o->ade.sigue[u] = ~0u;                       /* con los de mas no ha podido ser: solo los que hacen falta */
     }
-    if (escribe) cp(o->buf, b, n * 512u);
-    o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)escribe;
-    c->d_unidad = (uint32_t)u; c->d_lba = lba; c->d_n = n; c->d_escribe = (uint32_t)escribe; c->d_listo = 0;
+    uint32_t t = n; if (escribe) { cp(o->buf, b, n * 512u); ade_escribe(&o->ade, (uint32_t)u, lba, n); } else { if (ade_da(&o->ade, (uint32_t)u, lba, n, b)) return 0; t = ade_pide(&o->ade, (uint32_t)u, lba, n); }
+    o->pedido = 1; o->p_t = t; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)escribe;
+    c->d_unidad = (uint32_t)u; c->d_lba = lba; c->d_n = t; c->d_escribe = (uint32_t)escribe; c->d_listo = 0;
     return 1;
 }
+/* SOMA_1256_ADELANTO: lo que se lee del disco y lo que piden otras ordenes van por el mismo bufer. Si habia una lectura hecha y sin recoger, esa orden la pisaba, y al programa
+ * le llegaba otra cosa en vez de su sector: se vuelve a pedir */
+static void repite(struct pc_motor *o) { if (!o->pedido || (o->p_e && o->c->d_listo)) return; o->pedido = 0; o->c->d_listo = 0; o->c->d_n = 0; }
+static int archivo_de(void *x, struct pcr_op *p, uint8_t *d) { struct pc_motor *o = (struct pc_motor *)x; repite(o); return o->archivo(0, p, d); }      /* S: y el CD (tambien su musica, que suena mientras se lee el disco duro) */
 static int red(void *x, struct pc_maq *m, uint8_t n) { return pcn_servicio(&((struct pc_motor *)x)->red, m, n); }
 int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
                   int (*archivo)(void *ctx, struct pcr_op *o, uint8_t *d))
@@ -29,8 +33,8 @@ int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *b
     if (!pcmo_ram(q->perfil) || ram_n < pcmo_ram(q->perfil)) return -1;
     __builtin_memset(o, 0, sizeof *o);
     o->c = c; o->img = img; o->buf = buf; o->son = son;
-    o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->red.archivo = q->compartida ? archivo : 0; o->cd.pide = archivo; o->red.cd = &o->cd; o->m.cd = &o->cd; pcd_reinicia(&o->cd); o->cd.mira = q->cd != 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
-    for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); }
+    o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->archivo = archivo; o->red.ctx = o->cd.ctx = o; o->red.archivo = q->compartida ? archivo_de : 0; o->cd.pide = archivo_de; o->red.cd = &o->cd; o->m.cd = &o->cd; pcd_reinicia(&o->cd); o->cd.mira = q->cd != 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
+    for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); ade_disco(&o->ade, (uint32_t)i, o->m.d[i].total); }
     pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
     if (q->ipms >= 50 && q->ipms <= 1000000) o->m.ipms = q->ipms;
     return 0;
@@ -101,15 +105,16 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         c->mips = (uint32_t)(m->c.hechas / 1000u);
         break; }
     case PC_C_DISCO: {
+        repite(o);
         uint32_t u = c->a[0]; if (u == PC_U_CD) { pcd_disco(&o->cd, c->a[1] != 0); break; }
         if (u >= PC_UNIDADES) break;
         if (o->pedido && o->p_u == u) { c->d_res = -1; c->d_listo = 1; }    /* lo que se estaba leyendo de ese disco ya no llega */
-        pcm_disco(m, (int)u, c->a[1], c->a[2] != 0);
+        pcm_disco(m, (int)u, c->a[1], c->a[2] != 0); ade_disco(&o->ade, u, m->d[u].total);
         if (u >= 2 && m->d[u].total) pcm_geometria(&m->d[u], o->buf);
         break; }
     case PC_C_REINICIA: o->pedido = 0; c->d_listo = 0; pcm_reinicia(m); break;
     case PC_C_VELOCIDAD: if (c->a[0] >= 50 && c->a[0] <= 1000000) { m->ipms = c->a[0]; m->t_resto = 0; } break;
-    case PC_C_TEXTO: c->r[0] = c->a[0] == 1 ? pcm_informe(m, (char *)o->buf, 4096) : pcm_texto(m, (char *)o->buf, 4096); break;
+    case PC_C_TEXTO: repite(o); c->r[0] = c->a[0] == 1 ? pcm_informe(m, (char *)o->buf, 4096) : pcm_texto(m, (char *)o->buf, 4096); break;
     default: break;
     }
 }

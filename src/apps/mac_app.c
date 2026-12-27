@@ -76,6 +76,9 @@ static char g_msg[200]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
 static const char *no_duro(void) { return LISA ? "El Lisa lleva una disquetera y un disco ProFile, y nada m\303\241s." : AP == 1 ? "El Apple 1 no lleva discos: los programas se teclean." : AP ? "El Apple II va solo con disquetes." : "El 128K y el 512K no conocen los discos duros: van solo con disquetes."; }
 enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_PON = 128, Q_QUITA = 256, Q_INFORME = 512 };      /* Q_DISCO << u */
+/* SOMA_1256_ADELANTO: despues de darle los sectores que pedia, la maquina suele contestar en unas decimas de milisegundo; dormir uno entero cada vez era casi todo lo que
+ * tardaban los discos. Unas vueltas cediendo la CPU y, si no llega, a dormir como siempre */
+static int g_cerca;
 static volatile uint32_t g_quiere; static volatile int g_hilo, g_comp;                                      /* g_comp: la carpeta esta puesta en el Mac */
 static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_REL); }
 static uint32_t *g_img[2]; static volatile int g_cual, g_iw, g_ih;      /* el hilo escribe en la que no se ve y cambia */
@@ -240,8 +243,8 @@ static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio
     if (!vivo()) return -1;
     g_c->cmd = cmd; BAR();
     uint32_t seq = g_c->seq + 1; g_c->seq = seq; usermode_avisa(g_idx);
-    uint64_t t0 = timer_get_uptime_ms();
-    while (g_c->hecho != seq) { if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1; thread_sleep(1); BAR(); }
+    uint64_t t0 = timer_get_uptime_ms(); int vueltas = g_cerca ? 400 : 0; g_cerca = 0;
+    while (g_c->hecho != seq) { if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1; if (vueltas && timer_get_uptime_ms() - t0 < 2) { vueltas--; thread_yield(); } else thread_sleep(1); BAR(); }
     BAR(); return 0;
 }
 static void maq_apaga(void)
@@ -458,7 +461,7 @@ static int paso(uint32_t us)
     for (;;) {
         g_c->a[0] = us; { uint64_t t = timer_get_uptime_ms(); if (orden(MAQ_C_CORRE)) return -1; g_trab += (uint32_t)(timer_get_uptime_ms() - t); }
         sonido_junta(); fuera |= g_c->fuera; pinta |= g_c->r[2] != 0; if (!g_c->r[0]) break;
-        int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1; atiende_disco(); if (timer_get_uptime_ms() - t0 > 60) break;
+        int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1; atiende_disco(); g_cerca = 1; if (timer_get_uptime_ms() - t0 > 60) break;
     }
     if (g_son) sonido_saca();
     g_usa = g_c->raton_usa != 0; for (int i = 0; i < 256; i++) g_pram[i] = g_c->pram[i];

@@ -4,10 +4,17 @@
 static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc)      /* los tiene la ventana: se piden y se vuelve a preguntar */
 {
     struct mac_motor *o = (struct mac_motor *)x; struct maq_ctl *c = o->c; if (n > 64) return -1;
-    if (o->pedido && c->d_listo && o->p_u == (uint32_t)u && o->p_lba == lba && o->p_n == n && o->p_e == (uint32_t)esc) { BAR(); o->pedido = 0; c->d_listo = 0; if (c->d_res) return -1; if (!esc) __builtin_memcpy(b, o->buf, n * 512); return 0; }
-    if (esc) __builtin_memcpy(o->buf, b, n * 512);
-    o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)esc; c->d_unidad = o->p_u; c->d_lba = lba; c->d_n = n; c->d_escribe = o->p_e; c->d_listo = 0; return 1;
+    if (o->pedido && c->d_listo && o->p_u == (uint32_t)u && o->p_lba == lba && o->p_n == n && o->p_e == (uint32_t)esc) {
+        BAR(); o->pedido = 0; c->d_listo = 0; if (c->d_res && o->p_t == n) return -1;
+        if (!c->d_res) { if (!esc) { __builtin_memcpy(b, o->buf, n * 512); ade_llega(&o->ade, o->p_u, lba, n, o->p_t, o->buf); } return 0; }
+        o->ade.sigue[u] = ~0u;                       /* con los de mas no ha podido ser: solo los que hacen falta */
+    }
+    uint32_t t = n; if (esc) { __builtin_memcpy(o->buf, b, n * 512); ade_escribe(&o->ade, (uint32_t)u, lba, n); } else { if (ade_da(&o->ade, (uint32_t)u, lba, n, b)) return 0; t = ade_pide(&o->ade, (uint32_t)u, lba, n); }
+    o->pedido = 1; o->p_t = t; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)esc; c->d_unidad = o->p_u; c->d_lba = lba; c->d_n = t; c->d_escribe = o->p_e; c->d_listo = 0; return 1;
 }
+/* SOMA_1256_ADELANTO: lo que se lee del disco y lo que piden otras ordenes van por el mismo bufer. Si habia una lectura hecha y sin recoger, esa orden la pisaba, y al programa
+ * le llegaba otra cosa en vez de su sector: se vuelve a pedir */
+static void repite(struct mac_motor *o) { if (!o->pedido || (o->p_e && o->c->d_listo)) return; o->pedido = 0; o->c->d_listo = 0; o->c->d_n = 0; }
 uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ap == 3 ? LISA_RAM : MAC_PERFILES[p].ap ? AP_RAM : MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
 /* SOMA_1255_CUADRO: la foto de la pantalla se hace al acabar cada cuadro, que es cuando esta entera. Antes se hacia al acabar el rato que tocaba correr, casi siempre con
  * el siguiente a medio dibujar: lo que se movia salia partido. Si no ha cambiado nada, no se vuelve a pasar */
@@ -63,7 +70,7 @@ static void lisa_da(struct mac_motor *o)
 }
 int mamo_enciende(struct mac_motor *o, struct maq_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
 {
-    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; if (q->modelo < MACP_N && MAC_PERFILES[q->modelo].ap) return MAC_PERFILES[q->modelo].ap == 3 ? lisa_pon(o, ram, q, rom) : ap_pon(o, ram, q, rom);
+    __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; for (uint32_t u = 0; u < MAQ_UNID; u++) ade_disco(&o->ade, u, q->d[u].sect); if (q->modelo < MACP_N && MAC_PERFILES[q->modelo].ap) return MAC_PERFILES[q->modelo].ap == 3 ? lisa_pon(o, ram, q, rom) : ap_pon(o, ram, q, rom);
     struct mac_maq *m = &o->m; m->ctx = o; m->cuadro = mac_cuadro; m->sectores = sectores; m->sec = o->sec; m->factor = q->factor ? q->factor : 1;
     __builtin_memcpy(m->rtc.pram, q->pram, 256); for (uint32_t u = 0; u < MAQ_UNID; u++) mac_disco(m, (int)u, 0, q->d[u].sect, (int)q->d[u].solo);
     mac_monitor(m, q->pant); return q->modelo < MACP_N ? mac_enciende(m, (int)q->modelo, ram, MAC_PERFILES[q->modelo].ram_kb * 1024u, rom, q->rom_n, q->hora) : -1;
@@ -84,6 +91,8 @@ static void corre(struct mac_motor *o)
 void mamo_orden(struct mac_motor *o, uint32_t cmd)
 {
     struct maq_ctl *c = o->c; struct mac_maq *m = &o->m;
+    if (cmd == MAQ_C_INFORME || cmd == MAQ_C_GUARDA) repite(o);
+    if (cmd == MAQ_C_DISCO) ade_disco(&o->ade, c->a[0], c->a[1]);
     if (cmd == MAQ_C_GUARDA) { c->r[0] = o->ap == 3 ? lisa_guarda(&o->l) : o->ap ? ap_guarda(&o->a) : 0; return; }      /* SOMA_1253: los Mac escriben cada sector en el momento */
     if (o->ap == 3) switch (cmd) {
     case MAQ_C_CORRE: lisa_da(o); return;

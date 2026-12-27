@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-977 documentos.
+978 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1256 | [los discos de SOMA PC y SOMA MAC: más rápidos, y un fallo que estropeaba datos](PARCHE_1256_ADELANTO.md) |
 | 1255 | [la imagen de los Mac, del Lisa y del Apple II, siempre entera](PARCHE_1255_CUADRO.md) |
 | 1254 | [la pantalla de SOMA PC y SOMA MAC, más nítida y más ligera](PARCHE_1254_NITIDEZ.md) |
 | 1253 | [los disquetes del Apple II y del Lisa, siempre guardados](PARCHE_1253_DISQUETES.md) |

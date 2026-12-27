@@ -103,6 +103,9 @@ static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
 /* lo que la ventana le pide al hilo */
 enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_TEXTO = 64, Q_CD = 128 };   /* Q_DISCO << u */
+/* SOMA_1256_ADELANTO: despues de darle los sectores que pedia, la maquina suele contestar en unas decimas de milisegundo; dormir uno entero cada vez era casi todo lo que
+ * tardaban los discos. Unas vueltas cediendo la CPU y, si no llega, a dormir como siempre */
+static int g_cerca;
 static volatile uint32_t g_quiere; static volatile int g_hilo;
 static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_REL); }
 /* la pantalla: el hilo escribe en la que no se ve y cambia */
@@ -221,12 +224,13 @@ static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio
     g_c->cmd = cmd; BAR();
     uint32_t seq = g_c->seq + 1; g_c->seq = seq;
     usermode_avisa(g_idx);
-    uint64_t t0 = timer_get_uptime_ms(), t1 = t0;
+    uint64_t t0 = timer_get_uptime_ms(), t1 = t0; int vueltas = g_cerca ? 400 : 0; g_cerca = 0;
     while (g_c->hecho != seq) {
         uint32_t f = g_c->f_pide;
         if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); if (g_quiere & Q_APAGA && t0 - t1 > 2000) return -1; thread_yield(); continue; }      /* SOMA_1229: pedir archivos sin parar no impide apagarlo */
         if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1;
-        thread_sleep(1); BAR();
+        if (vueltas && timer_get_uptime_ms() - t0 < 2) { vueltas--; thread_yield(); } else thread_sleep(1);
+        BAR();
     }
     BAR();
     return 0;
@@ -435,7 +439,7 @@ static int paso(uint32_t us)
         sonido_junta();
         if (!g_c->r[0]) break;
         int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1;
-        (void)atiende_disco();
+        (void)atiende_disco(); g_cerca = 1;
         if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
     }
     if (g_son) sonido_saca();
