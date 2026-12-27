@@ -9,6 +9,9 @@
 static struct pc_ctl *const C = (struct pc_ctl *)(uintptr_t)PC_SH_VA;
 static uint8_t *const SH = (uint8_t *)(uintptr_t)PC_SH_VA;
 
+/* SOMA_1262_VELOCIDAD: cuanto trabaja de verdad, para el freno de la ventana. Lo que pasa esperando a que la ventana lea del pendrive no cuenta */
+static inline uint64_t ciclos(void) { uint32_t a, d; __asm__ volatile ("rdtsc" : "=a"(a), "=d"(d)); return (uint64_t)d << 32 | a; }
+static uint64_t g_esperado;
 static void espera(long ms)
 {
     long r; register long rsi __asm__("rsi") = 0; long a = ms;
@@ -23,8 +26,9 @@ static int archivo(void *x, struct pcr_op *o, uint8_t *d)
     memcpy(b, o, sizeof *o);
     if (o->op == PCR_ESCRIBE && o->n <= PCR_MAX) memcpy(b + PCR_DATOS, d, o->n);
     BAR();
-    uint32_t s = C->f_pide + 1; C->f_pide = s;
+    uint32_t s = C->f_pide + 1; C->f_pide = s; uint64_t t0 = ciclos();
     while (C->f_hecho != s) { espera(5); BAR(); }
+    g_esperado += ciclos() - t0;
     BAR();
     memcpy(o, b, sizeof *o);
     uint32_t n = o->res <= 0 ? 0 : o->op == PCR_LEE || o->op >= PCR_CD_TOC ? (uint32_t)o->res : o->op == PCR_LISTA ? (uint32_t)o->res * (uint32_t)sizeof(struct pcr_ent) : 0;
@@ -51,7 +55,8 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         if (seq == C->hecho) { espera(10000); continue; }
         uint32_t cmd = C->cmd;
         BAR();
-        if (cmd != PC_C_FIN) pcmo_orden(o, cmd);
+        uint64_t t0 = ciclos(); g_esperado = 0; if (cmd != PC_C_FIN) pcmo_orden(o, cmd);
+        t0 = ciclos() - t0 - g_esperado; C->trab[0] = (uint32_t)t0; C->trab[1] = (uint32_t)(t0 >> 32);
         BAR();
         C->hecho = seq;
         if (cmd == PC_C_FIN) return 0;

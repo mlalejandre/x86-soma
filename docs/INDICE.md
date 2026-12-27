@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-983 documentos.
+984 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1262 | [SOMA PC bajaba de velocidad sin necesidad](PARCHE_1262_VELOCIDAD.md) |
 | 1261 | [D: y S: aparecen solas en cualquier DOS](PARCHE_1261_UNIDADES.md) |
 | 1260 | [Windows 3.1 se paraba con «Internal stack overflow»](PARCHE_1260_RATON_PILA.md) |
 | 1259 | [Windows 95 se quedaba a rayas al arrancar](PARCHE_1259_WINDOWS_95.md) |

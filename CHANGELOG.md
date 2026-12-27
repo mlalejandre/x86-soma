@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1262_VELOCIDAD -->
+### SOMA PC ya no baja de velocidad por leer el CD (1262)
+
+- El freno contaba como trabajo las esperas del pendrive: un Pentium a 200 MHz podía quedarse en 28.
+
 <!-- SOMA_1261_UNIDADES -->
 ### D: y S: aparecen solas en SOMA PC (1261)
 

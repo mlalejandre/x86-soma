@@ -25,7 +25,17 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
 /* SOMA_1256_ADELANTO: lo que se lee del disco y lo que piden otras ordenes van por el mismo bufer. Si habia una lectura hecha y sin recoger, esa orden la pisaba, y al programa
  * le llegaba otra cosa en vez de su sector: se vuelve a pedir */
 static void repite(struct pc_motor *o) { if (!o->pedido || (o->p_e && o->c->d_listo)) return; o->pedido = 0; o->c->d_listo = 0; o->c->d_n = 0; }
-static int archivo_de(void *x, struct pcr_op *p, uint8_t *d) { struct pc_motor *o = (struct pc_motor *)x; repite(o); return o->archivo(0, p, d); }      /* S: y el CD (tambien su musica, que suena mientras se lee el disco duro) */
+static int archivo_de(void *x, struct pcr_op *p, uint8_t *d) { struct pc_motor *o = (struct pc_motor *)x;
+    /* SOMA_1262_VELOCIDAD: los sectores seguidos del CD, de 32 en 32 KB: cada viaje a la ventana cuesta mas que leerlos */
+    if (p->op == PCR_CD_TOC) o->cd_n = 0;
+    if (p->op != PCR_CD_LEE || p->n >= 16 || d != o->cd.d) { repite(o); return o->archivo(0, p, d); }
+    uint32_t l = p->off, n = p->n, q = n; if (l >= o->cd_lba && n <= o->cd_n && l - o->cd_lba <= o->cd_n - n) { __builtin_memcpy(d, o->cd_b + (l - o->cd_lba) * 2048, n * 2048); p->res = (int32_t)(n * 2048); o->cd_sigue = l + n; return 0; }
+    if (l == o->cd_sigue && l < o->cd.toc.fin) { q = o->cd.toc.fin - l; if (q > 16) q = 16; if (q < n) q = n; }
+    repite(o); p->n = q; int e = o->archivo(0, p, d); if (q > n && (e || p->res != (int32_t)(q * 2048))) { p->n = q = n; e = o->archivo(0, p, d); }
+    p->n = n; if (e || p->res != (int32_t)(q * 2048)) return e;
+    if (q > n) { __builtin_memcpy(o->cd_b, d, q * 2048); o->cd_lba = l; o->cd_n = q; }
+    p->res = (int32_t)(n * 2048); o->cd_sigue = l + n; return 0;
+}      /* S: y el CD (tambien su musica, que suena mientras se lee el disco duro) */
 static int red(void *x, struct pc_maq *m, uint8_t n) { return pcn_servicio(&((struct pc_motor *)x)->red, m, n); }
 int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, uint32_t ram_n, const struct pc_req *q,
                   int (*archivo)(void *ctx, struct pcr_op *o, uint8_t *d))

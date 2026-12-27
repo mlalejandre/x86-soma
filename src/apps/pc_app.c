@@ -229,7 +229,7 @@ static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio
     uint64_t t0 = timer_get_uptime_ms(), t1 = t0; int vueltas = g_cerca ? 400 : 0; g_cerca = 0;
     while (g_c->hecho != seq) {
         uint32_t f = g_c->f_pide;
-        if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); if (g_quiere & Q_APAGA && t0 - t1 > 2000) return -1; thread_yield(); continue; }      /* SOMA_1229: pedir archivos sin parar no impide apagarlo */
+        if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); if (g_quiere & Q_APAGA && t0 - t1 > 2000) return -1; vueltas = 400; thread_yield(); continue; }      /* SOMA_1229: pedir archivos sin parar no impide apagarlo */
         if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1;
         if (vueltas && timer_get_uptime_ms() - t0 < 2) { vueltas--; thread_yield(); } else thread_sleep(1);
         BAR();
@@ -421,7 +421,13 @@ static void sonido_saca(void)
 #endif
     if (g_son_ab && t - g_son_t > 5000) sonido_cierra();
 }
-static uint32_t g_trab;                       /* ms que ha estado trabajando el procesador, sin los discos */
+#if defined(__x86_64__) && !defined(WEB_HOST_TEST)
+extern uint64_t tsc_ticks_per_ms;
+#define CICLOS_MS tsc_ticks_per_ms
+#else
+#define CICLOS_MS 0u
+#endif
+static uint32_t g_trab;                       /* us que ha estado trabajando el procesador, sin los discos ni las esperas */
 static int paso(uint32_t us)
 {
     g_trab = 0;
@@ -439,7 +445,9 @@ static int paso(uint32_t us)
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         g_c->a[0] = us;
-        { uint64_t t = timer_get_uptime_ms(); if (orden(PC_C_CORRE)) return -1; g_trab += (uint32_t)(timer_get_uptime_ms() - t); }
+        /* SOMA_1262_VELOCIDAD: lo que ha trabajado la maquina, segun ella. Antes se media desde aqui, y contaba tambien lo que se tardaba en leer el CD del pendrive y lo que
+         * dormia este hilo hasta mirar: con un CD puesto, un Pentium a 200 MHz bajaba a 28 con el equipo casi parado */
+        { uint64_t t = timer_get_uptime_ms(); if (orden(PC_C_CORRE)) return -1; uint64_t w = (uint64_t)g_c->trab[1] << 32 | g_c->trab[0], q = CICLOS_MS; g_trab += w && q ? (uint32_t)(w * 1000u / q) : (uint32_t)(timer_get_uptime_ms() - t) * 1000u; }
         sonido_junta();
         if (!g_c->r[0]) break;
         int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1;
@@ -473,7 +481,7 @@ static void apagada(int cayo)
     gui_despierta();
 }
 /* SOMA_1213_PC_PENTIUM: si el equipo no da para la velocidad pedida, el tiempo de la maquina iria despacio y la musica con el. Mejor un procesador algo mas
- * lento con la hora bien: se mira cuanto se ha tardado (trab) en hacer cuanto (hecho), en ms.
+ * lento con la hora bien: se mira cuanto se ha tardado (trab) en hacer cuanto (hecho).
  * SOMA_1245_PC_CIRRUS: cuatro veces por segundo y a lo justo. Antes, un momento malo la dejaba en la decima parte, y para volver hacian falta diez segundos con mas de la
  * mitad del equipo libre: en Windows 95 un Pentium a 200 MHz se quedaba en 24. Ahora baja como mucho a la mitad de una vez y sube en cuanto sobra tiempo */
 static uint32_t ajusta(uint32_t n, uint32_t trab, uint32_t hecho)
@@ -485,8 +493,8 @@ static uint32_t ajusta(uint32_t n, uint32_t trab, uint32_t hecho)
 }
 static void mide(uint32_t trab, uint32_t hecho)
 {
-    static uint32_t T, H; T += trab; H += hecho; if (H < 250) return;
-    uint32_t n = ajusta(g_da, T, H); T = H = 0;
+    static uint32_t T, H; T += trab; H += hecho; if (H < 250000) return;
+    uint32_t n = ajusta(g_da, T / 1000u, H / 1000u); T = H = 0;
     if (n != g_da) { g_da = n; g_ver++; quiere(Q_VEL); }
 }
 #ifdef WEB_HOST_TEST
@@ -503,7 +511,7 @@ static void hilo(void *a)
         if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;                 /* un paron corto se recupera (si no, el sonido se queda sin reserva y se corta); de uno largo, solo esto */
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe;
-        r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
+        r = paso(k * 1000u); mide(g_trab, k * 1000u); debe -= k; if (debe < 4) debe = 0;
     }
     apagada(r < 0 && !(g_quiere & Q_APAGA));
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
