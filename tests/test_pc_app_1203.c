@@ -31,7 +31,7 @@ static uint32_t g_creado; static uint8_t g_img[1474560]; static char g_conf[2048
 static int g_c; static char g_auto[1024] = "PROMPT $P$G\r\n", g_config[256], g_bat[256], g_jconf[256];
 static char *de_c(const char *r) { return !g_c ? 0 : !strcmp(r, "/usb/SOMA_PC/AUTOEXEC.BAT") ? g_auto : !strcmp(r, "/usb/SOMA_PC/CONFIG.SYS") ? g_config : !strcmp(r, "/usb/SOMA_PC/SOMA/JUEGO.BAT") ? g_bat : !strcmp(r, "/etc/somapc_juegos.conf") ? g_jconf : 0; }
 int pcu_juegos(struct pcj *o, int max) { static const char *const N[] = { "DOOM2", "MONKEY", "Prince of Persia" }; if (!g_c || max < 3) return -1; memset(o, 0, 3 * sizeof *o); for (int i = 0; i < 3; i++) { strcpy(o[i].nombre, N[i]); strcpy(o[i].corto, i == 2 ? "PRINCE~1" : N[i]); strcpy(o[i].prog[0], i == 2 ? "PRINCE.EXE" : i ? "MONKEY.EXE" : "DOOM2.EXE"); o[i].n = 1; } strcpy(o[0].prog[1], "SETUP.EXE"); o[0].n = 2; return 3; }
-int vfs_size(const char *r) { if (g_c && !strcmp(r, "/usb/SOMA_PC/COMMAND.COM")) return 54645; { char *q = de_c(r); if (q) return q == g_bat && !*q ? -1 : (int)strlen(q); } return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && !strcmp(r, "/usuario/SOMA PC/Disco C.img") ? (int)(g_creado * 1008 * 512) : -1; }
+int vfs_size(const char *r) { if (g_c && !strcmp(r, "/usb/SOMA_PC/COMMAND.COM")) return 54645; { char *q = de_c(r); if (q) return q == g_bat && !*q ? -1 : (int)strlen(q); } return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && (!strcmp(r, "/usuario/SOMA PC/Disco 8086.img") || (g_creado == 508 && !strcmp(r, "/usuario/SOMA PC/Disco 486.img"))) ? (int)(g_creado * 1008 * 512) : -1; }
 int vfs_read_at(const char *r, uint64_t o, void *b, uint32_t n) { if (vfs_size(r) < 0 || o + n > sizeof g_img) return -1; memcpy(b, g_img + o, n); g_leidos++; return (int)n; }
 char *vfs_read_alloc(const char *r, uint32_t *n) { { char *q = de_c(r); if (q && *q) { *n = (uint32_t)strlen(q); return strdup(q); } } if (strcmp(r, "/etc/somapc.conf") || !g_conf[0]) return 0; char *c = strdup(g_conf); *n = (uint32_t)strlen(c); return c; }
 int vfs_write(const char *r, const char *d, uint32_t n) { { char *q = de_c(r); if (q) { memcpy(q, d, n); q[n] = 0; return (int)n; } } if (strcmp(r, "/etc/somapc.conf") || n >= sizeof g_conf) return -1; memcpy(g_conf, d, n); g_conf[n] = 0; return (int)n; }
@@ -66,10 +66,17 @@ static void foto(const char *dir, const char *n)
 }
 static void corre(int ms) { for (int i = 0; i < ms; i += 16) { g_ms += 16; (void)pc_app_paso(16000); } }
 static const char *orden(const char *a) { (void)pc_cmd(a, T, sizeof T); return T; }
+#include <sys/wait.h>
+#include <unistd.h>
 int main(int argc, char **av)
 {
     const char *dir = argc > 1 ? av[1] : 0;
     memcpy(g_img, PC_PROG, sizeof PC_PROG); g_fbw = W; g_fbh = H; g_fb = calloc(W * H, 4); fb_reset_clip();
+    if (!fork()) {      /* SOMA_1236_DISCO_DE_CADA_UNO: con la configuracion de antes, todos empiezan con el disco que habia */
+        g_creado = 203; strcpy(g_conf, "C /usuario/SOMA PC/Disco 8086.img\nS 2\nVEL 0 4 6 8 2 9\nPC 2\n"); pc_app_init(); OK(strstr(orden("estado"), "Disco 8086.img") && strstr(T, "486")); OK(strstr(orden("modelo mmx"), "Disco 8086.img"));
+        orden("disco c fuera"); OK(strstr(g_conf, "C4 /usuario/SOMA PC/Disco 8086.img\nC5 \nSC 222220\n")); orden("disco c /usuario/SOMA PC/Disco 8086.img"); OK(strstr(g_conf, "SC 222222\n")); fflush(stdout); _exit(fallos != 0);
+    }
+    { int r = 1; (void)wait(&r); if (r) { puts("test_pc_app_1203: FALLO con la configuracion de antes"); return 1; } }
     pc_app_init(); foto(dir, "1_apagada");
     OK(!pc_app_key(27));                             /* apagada, Esc es de la ventana */
     OK(strstr(orden("disco a /usuario/no.img"), "No se encuentra"));
@@ -98,8 +105,12 @@ int main(int argc, char **av)
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
     foto(0, ""); pulsa(CREA, 0); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
-    pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 0); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco C.img") && !g_pcu_enc); OK(strstr(g_conf, "C /usuario/SOMA PC/Disco C.img")); foto(dir, "6_creado");
+    pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 0); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco 8086.img") && !g_pcu_enc); OK(strstr(g_conf, "C0 /usuario/SOMA PC/Disco 8086.img\nC1 \n")); foto(dir, "6_creado");
     orden("enciende"); OK(g_pcu_enc); corre(1000); OK(strstr(orden("texto"), "Disco duro 1: 99 MB")); orden("apaga"); OK(!g_pcu_enc);
+    /* SOMA_1236_DISCO_DE_CADA_UNO: cada ordenador, su disco; se puede poner el mismo en dos; y cambiar de uno a otro no toca los demas */
+    OK(strstr(orden("modelo 486"), "C: sin disco")); OK(!strcmp(g_pcu, "")); foto(dir, "6b_sin_disco"); pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 1); OK(g_creado == 508 && !strcmp(g_pcu, "/usuario/SOMA PC/Disco 486.img"));
+    OK(strstr(orden("modelo classic"), "Disco 8086.img")); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco 8086.img")); orden("modelo 386"); orden("disco c /usuario/SOMA PC/Disco 486.img"); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco 486.img")); foto(dir, "6c_cada_uno");
+    orden("disco c fuera"); OK(strstr(orden("modelo 486"), "Disco 486.img")); OK(strstr(g_conf, "C0 /usuario/SOMA PC/Disco 8086.img\nC1 \nC2 /usuario/SOMA PC/Disco 486.img\nC3 \n") && strstr(g_conf, "SC 000000\n")); orden("disco c fuera"); orden("modelo classic");
     /* SOMA_1206_PC_VGA: el raton, con la escena 14 de tests/pc_vga_1206.dat (modo 13h; su flecha blanca va donde el puntero) */
     { FILE *f = fopen("tests/pc_vga_1206.dat", "rb"); memset(g_img, 0, sizeof g_img); OK(f && fread(g_img, 1, 4096, f) == 4096); if (f) fclose(f); g_img[3] = 14; }
     orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); OK(strstr(orden("modelo 386"), "4 MB")); foto(dir, "8_modelo"); orden("enciende"); OK(strstr(orden("modelo classic"), "antes")); corre(1500); foto(0, "");
@@ -111,7 +122,7 @@ int main(int argc, char **av)
     { int n = 0; for (int y = H / 2 - 2; y < H / 2 + 50; y++) for (int x = W / 2 - 2; x < W / 2 + 50; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
     orden("apaga"); OK(!pc_app_tapa(W / 2, 380));
     /* SOMA_1211_PC_JUEGOS: la lista; se cambia el programa y la velocidad del primero y se juega: su maquina, su .BAT y las lineas de AUTOEXEC */
-    g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco C.img"); foto(0, ""); pulsa(VISTA, 0); foto(dir, "9_juegos");
+    g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco 8086.img"); foto(0, ""); pulsa(VISTA, 0); foto(dir, "9_juegos");
     OK(strstr(orden("juegos"), "MONKEY  (MONKEY.EXE, 386, 4 MB, 386 a 33 MHz)")); foto(0, "");
     OK(strstr(orden("juega NOESTA"), "No est")); OK(strstr(orden("juega DOOM2"), "Jugando a DOOM2")); OK(pc_app_encendida() && strstr(orden("estado"), "Juego: DOOM2") && strstr(T, "386, 4 MB"));
     OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "SONIDO.BAT CALL") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "SET BLASTER=A220 I5 D1")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));

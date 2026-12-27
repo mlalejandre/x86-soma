@@ -70,9 +70,16 @@ static void pulsa(int a, int id) { int x, y; foto(0, ""); if (mac_app_donde(a, i
 static void corre(int ms) { for (int i = 0; i < ms; i += 16) { g_ms += 16; (void)mac_app_paso(16000); } }
 static const char *orden(const char *a) { (void)mac_cmd(a, T, sizeof T); return T; }
 static void p32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+#include <sys/wait.h>
+#include <unistd.h>
 int main(int argc, char **av)
 {
     const char *dir = argc > 1 ? av[1] : 0; g_fbw = W; g_fbh = H; g_fb = calloc(W * H, 4); fb_reset_clip();
+    if (!fork()) {      /* SOMA_1236_DISCO_DE_CADA_UNO: con la configuracion de antes, todos empiezan con los discos que habia, y cambiar uno no toca los demas */
+        static uint8_t z[819200]; static const char V[] = "3 /usuario/uno.hda\n4 /usuario/dos.hda\nMAC 1\nVEL 0\nPANT 0\n"; haz("/usuario", 0, 0, 1); haz("/usuario/uno.hda", z, sizeof z, 0); haz("/usuario/dos.hda", z, sizeof z, 0); haz("/etc/somamac.conf", V, sizeof V - 1, 0);
+        mac_app_init(); OK(strstr(orden("estado"), "uno.hda") && strstr(T, "dos.hda") && strstr(T, "Macintosh SE")); orden("duro 1 fuera"); OK(!strstr(orden("estado"), "uno.hda")); orden("modelo iicx"); OK(strstr(orden("estado"), "uno.hda") && strstr(T, "dos.hda")); fflush(stdout); _exit(fallos != 0);
+    }
+    { int r = 1; (void)wait(&r); if (r) { puts("test_mac_app_1224: FALLO con la configuracion de antes"); return 1; } }
     haz("/usuario", 0, 0, 1); mac_app_init(); mac_app_vigila(); foto(dir, "1_sin_rom"); OK(!mac_app_key(27)); OK(busca(MCO_ROM) && busca(MCO_CARPETA));
     OK(strstr(orden("enciende"), "Falta la ROM") && !mac_app_encendida()); OK(strstr(orden("roms"), "Macintosh Plus: falta"));
     /* las ROM: una del Plus (la de prueba), otra de un modelo que aun no esta y un archivo cualquiera */
@@ -86,7 +93,7 @@ int main(int argc, char **av)
     { static uint8_t m[4 << 20]; memset(m, 0, sizeof m); m[0] = 'E'; m[1] = 'R'; for (int i = 1; i <= 2; i++) { uint8_t *p = m + i * 512; p[0] = 'P'; p[1] = 'M'; p32(p + 4, 2); p32(p + 8, i == 1 ? 1 : 64); p32(p + 12, i == 1 ? 63 : 4096); strcpy((char *)p + 48, i == 1 ? "Apple_partition_map" : "Apple_HFS"); } haz("/usuario/d/entero.hda", m, sizeof m, 0); }
     OK(strstr(orden("disquete 1 /usuario/d/no.img"), "No se encuentra")); OK(strstr(orden("disquete 1 /usuario/d/corto.img"), "peque")); OK(strstr(orden("disquete 1 /usuario/d/raro.img"), "no es de un disco")); OK(strstr(orden("disquete 1 /usuario/d/entero.hda"), "demasiado grande"));
     OK(strstr(orden("disquete 1 /usuario/d/sistema.img"), "Disco puesto")); OK(strstr(orden("disquete 2 /usuario/d/sistema.img"), "ya est")); OK(strstr(orden("disquete 2 /usuario/d/copia.image"), "Disco puesto")); OK(strstr(orden("duro 1 /usuario/d/entero.hda"), "Disco puesto"));
-    foto(dir, "4_discos"); { struct arch *a = busca("/etc/somamac.conf"); OK(a && !strncmp((char *)a->b, "1 /usuario/d/sistema.img\n2 /usuario/d/copia.image\n3 /usuario/d/entero.hda\nMAC 0\n", 79)); }
+    foto(dir, "4_discos"); { struct arch *a = busca("/etc/somamac.conf"); OK(a && !strncmp((char *)a->b, "1 /usuario/d/sistema.img\n2 /usuario/d/copia.image\nH01 /usuario/d/entero.hda\nH02 \nH11 \n", 76)); }
     /* encendida: la ROM de prueba lee, escribe y expulsa el disquete 1, y acaba con un dibujo de franjas y un tono */
     pulsa(ON, 0); OK(mac_app_encendida()); foto(dir, "5_encendiendo"); OK(strstr(orden("modelo se"), "antes")); corre(3000); OK(strstr(orden("estado"), "Disquete 1: vac")); OK(!strstr((char *)busca("/etc/somamac.conf")->b, "sistema.img"));
     corre(12000); foto(dir, "6_encendida"); OK(mac_app_tick() == 0);
@@ -100,7 +107,10 @@ int main(int argc, char **av)
     pulsa(SACA, 4); corre(20); OK(strstr(orden("estado"), "puesta en el Mac")); pulsa(SACA, 4); corre(20); OK(strstr(orden("estado"), "Compartida: sin poner"));
     orden("reinicia"); corre(2000); OK(mac_app_key(27)); orden("apaga"); OK(!mac_app_encendida() && busca("/etc/somamac.pram")->n == 256); foto(dir, "8_apagada");
     /* un disco duro nuevo: queda puesto, y es un volumen HFS vacio */
-    pulsa(CREA, 3); foto(dir, "9_crear"); OK(mac_app_key(27)); OK(!hay(TAM, 0)); pulsa(CREA, 3); pulsa(TAM, 0); { struct arch *a = busca(MCO_RAIZ "/Disco duro.img"); OK(a && a->n == 20u << 20 && a->b[1024] == 'B' && a->b[1025] == 'D' && a->b[a->n - 1024] == 'B' && !memcmp(a->b + 1024 + 37, "Disco duro", 10)); } OK(strstr(orden("estado"), "Disco duro 2: /usuario/SOMA MAC/Disco duro.img"));
+    pulsa(CREA, 3); foto(dir, "9_crear"); OK(mac_app_key(27)); OK(!hay(TAM, 0)); pulsa(CREA, 3); pulsa(TAM, 0); { struct arch *a = busca(MCO_RAIZ "/Disco Plus.img"); OK(a && a->n == 20u << 20 && a->b[1024] == 'B' && a->b[1025] == 'D' && a->b[a->n - 1024] == 'B' && !memcmp(a->b + 1024 + 37, "Disco duro", 10)); } OK(strstr(orden("estado"), "Disco duro 2: /usuario/SOMA MAC/Disco Plus.img"));
+    /* SOMA_1236_DISCO_DE_CADA_UNO: cada Mac, los suyos */
+    OK(strstr(orden("modelo se"), "Disco duro: ninguno")); OK(!strstr(orden("estado"), "Disco Plus.img")); pulsa(CREA, 2); foto(0, ""); pulsa(TAM, 0); OK(strstr(orden("estado"), "Disco duro 1: /usuario/SOMA MAC/Disco SE.img")); foto(dir, "9b_cada_uno");
+    orden("modelo plus"); OK(strstr(orden("estado"), "Disco Plus.img") && !strstr(T, "Disco SE.img")); { struct arch *a = busca("/etc/somamac.conf"); OK(a && strstr((char *)a->b, "H02 /usuario/SOMA MAC/Disco Plus.img\nH11 /usuario/SOMA MAC/Disco SE.img\nH12 \n")); }
     /* soltar archivos */
     { int x = 0, y = 0; foto(0, ""); OK(mac_app_donde(DISCO, 0, &x, &y)); static const char U[] = "/usuario/d/sistema.img", R[] = MCO_ROM "/lc.rom", V[] = "/usuario/a.txt\n/usuario/b"; OK(!strcmp(mac_app_encima(U, sizeof U - 1, x, y), "Poner como disquete")); OK(!strcmp(mac_app_encima(R, sizeof R - 1, W / 2, H / 2), "Copiar en ROM")); OK(!strcmp(mac_app_encima(V, sizeof V - 1, W / 2, H / 2), "Copiar en Compartida")); OK(!mac_app_encima(V, sizeof V - 1, x, y));
       mac_app_suelta(V, sizeof V - 1, W / 2, H / 2); OK(!strcmp(g_solt, MCO_CARPETA "</usuario/a.txt\n/usuario/b")); mac_app_suelta(R, sizeof R - 1, W / 2, H / 2); OK(strstr(g_solt, "/ROM<")); mac_app_suelta(U, sizeof U - 1, x, y); OK(strstr(orden("estado"), "Disquete 1: /usuario/d/sistema.img")); }

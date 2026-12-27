@@ -92,7 +92,11 @@ static struct pcj *g_j; static volatile int g_jug = -1; static int g_jn, g_vista
 static int per_a(void) { int k = g_jug; return k >= 0 ? g_j[k].per : g_per; }        /* el hilo la pone a -1 al apagarse: se mira una vez */
 static int vel_a(void) { int k = g_jug; return k >= 0 ? g_j[k].vel : g_vels[g_per]; }
 static int vel_ef(void) { int v = vel_a(), l = per_a() ? 1 : 0; return g_lento && v > l ? l : v; }      /* la de ahora: sin turbo, la lenta */
-static int g_s_hecho;              /* 1: puestas las lineas de S:; 2: y la del sonido */
+/* SOMA_1236_DISCO_DE_CADA_UNO: el disco duro de cada ordenador (el que se ve en C: es el del elegido), y lo que ya se ha puesto en el: 1, las lineas de S:; 2, y la del sonido */
+static char g_c_de[N_PER][RUTA]; static uint8_t g_s_de[N_PER];
+#define g_s_hecho g_s_de[g_per]
+static int igual(const char *a, const char *b); static const char *base(const char *r);
+static void s_marca(int v) { for (int i = 0; i < N_PER; i++) if (i == g_per || igual(g_c_de[i], g_c_de[g_per])) g_s_de[i] = (uint8_t)v; }      /* dos ordenadores pueden llevar el mismo */
 static volatile int g_ini; static int g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
@@ -113,23 +117,28 @@ static void conf_lee(void)
     for (char *p = b; *p; ) {
         char *f = p; while (*f && *f != '\n') f++;
         char c = *f; *f = 0;
-        if ((p[0] >= 'A' && p[0] <= 'C') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
+        if ((p[0] == 'A' || p[0] == 'B') && p[1] == ' ') cpy(g_u[p[0] - 'A'].ruta, p + 2, RUTA);
+        else if (p[0] == 'C' && p[1] == ' ') { for (int i = 0; i < N_PER; i++) cpy(g_c_de[i], p + 2, RUTA); }      /* de antes del 1236: uno para todos */
+        else if (p[0] == 'C' && p[1] >= '0' && p[1] < '0' + N_PER && p[2] == ' ') cpy(g_c_de[p[1] - '0'], p + 3, RUTA);
+        else if (empieza(p, "SC ")) { for (int i = 0; i < N_PER && p[3 + i] >= '0' && p[3 + i] <= '2'; i++) g_s_de[i] = (uint8_t)(p[3 + i] - '0'); }
         else if (p[0] == 'D' && p[1] == ' ') cpy(g_cd.ruta, p + 2, RUTA);
-        else if (empieza(p, "S 1") || empieza(p, "S 2")) g_s_hecho = p[2] - '0';
+        else if (empieza(p, "S 1") || empieza(p, "S 2")) { for (int i = 0; i < N_PER; i++) g_s_de[i] = (uint8_t)(p[2] - '0'); }
         else if (empieza(p, "VEL ") && 1) { const char *q = p + 3; for (int i = 0; i < N_PER && q[0] == ' ' && q[1] >= '0' && q[1] < '0' + N_VEL; i++, q += 2) g_vels[i] = q[1] - '0'; }
         else if (empieza(p, "PC ") && p[3] >= '0' && p[3] < '0' + N_PER) g_per = p[3] - '0';
         if (!c) break;
         p = f + 1;
     }
-    kfree(b);
+    kfree(b); cpy(g_u[2].ruta, g_c_de[g_per], RUTA);
 }
 /* SOMA_1229_MAQ_HILOS: la configuracion se guarda desde tres hilos (la ventana, la Terminal y el de la maquina), y escribir en el disco cede la CPU. Escribe uno solo;
  * si mientras tanto alguien mas quiere, ese mismo la vuelve a escribir al acabar: nunca se mezclan dos, y la ultima que queda es la ultima de verdad */
 static void conf_escribe(void)
 {
-    static char b[4 * RUTA + 96]; b[0] = 0; if (g_cd.ruta[0]) { cat(b, "D ", sizeof b); cat(b, g_cd.ruta, sizeof b); cat(b, "\n", sizeof b); }
-    for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
-    if (g_s_hecho) cat(b, g_s_hecho == 1 ? "S 1\n" : "S 2\n", sizeof b);
+    static char b[(4 + N_PER) * RUTA + 192]; b[0] = 0; if (g_cd.ruta[0]) { cat(b, "D ", sizeof b); cat(b, g_cd.ruta, sizeof b); cat(b, "\n", sizeof b); }
+    for (int i = 0; i < 2; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
+    for (int i = 0; i < N_PER; i++) { char k[4] = { 'C', (char)('0' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_c_de[i], sizeof b); cat(b, "\n", sizeof b); }
+    cat(b, "SC ", sizeof b); for (int i = 0; i < N_PER; i++) num(b, g_s_de[i], sizeof b);
+    cat(b, "\n", sizeof b);
     cat(b, "VEL", sizeof b); for (int i = 0; i < N_PER; i++) { cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[i], sizeof b); } cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
@@ -533,9 +542,9 @@ static int prepara_s(void)
 #endif
     { static char t[48]; t[0] = 0; cat(t, "@", sizeof t); cat(t, blaster(), sizeof t); (void)vfs_write(PCU_RUTA "/SOMA/SONIDO.BAT", t, slen(t)); }
     if (g_s_hecho == 2 || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
-    if (g_s_hecho == 1) { if (anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { g_s_hecho = 2; conf_guarda(); } return 1; }
+    if (g_s_hecho == 1) { if (anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); } return 1; }
     if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S\r", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")
-        && anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { g_s_hecho = 2; conf_guarda(); }
+        && anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); }
     return 1;
 }
 /* SOMA_1229_MAQ_HILOS: lanzar el proceso, medir los discos y preparar S: tarda (un tercio de segundo en QEMU, y con un pendrive ocupado, segundos). Lo hacia el hilo que
@@ -631,14 +640,29 @@ static void elige(int u, const char *ruta)       /* «» la saca */
     struct unidad_pc d; cpy(d.ruta, ruta, RUTA); d.solo = 0; if (disco_mide(&d, u)) return;      /* el que habia sigue puesto */
     g_u[u] = d;
     conf_guarda(); g_ver++;
-    if (u == 2) { g_s_hecho = 0; conf_guarda(); pcu_quiere(g_u[2].ruta, g_on); }
+    if (u == 2) {                                /* el de este ordenador; si otro ya lo lleva, lo que se le puso sigue puesto */
+        int s = 0; for (int i = 0; i < N_PER; i++) if (ruta[0] && igual(g_c_de[i], ruta) && g_s_de[i] > s) s = g_s_de[i];
+        cpy(g_c_de[g_per], ruta, RUTA); g_s_hecho = (uint8_t)s; conf_guarda(); pcu_quiere(g_u[2].ruta, g_on);
+    }
     if (g_on) quiere((uint32_t)Q_DISCO << u);
+}
+/* el nombre de un disco sin su carpeta ni «.img» */
+static void disco_nombre(const char *r, char *o, uint32_t cap) { cpy(o, base(r), cap); uint32_t n = 0; while (o[n]) n++; if (n > 4 && igual(o + n - 4, ".img")) o[n - 4] = 0; }
+static const char *const PER_N[N_PER] = { "8086", "386", "486", "Pentium", "286", "Pentium MMX" };
+static void cambia_per(int k)                    /* otro ordenador, con su disco. Solo apagado */
+{
+    if (g_on || k < 0 || k >= N_PER || k == g_per) return;
+    char antes[RUTA]; cpy(antes, g_u[2].ruta, RUTA); g_per = k; g_u[2].sect = 0; g_u[2].solo = 0; cpy(g_u[2].ruta, g_c_de[k], RUTA); g_msg[0] = 0; (void)disco_mira(2);
+    pcu_quiere(g_u[2].ruta, 0); conf_guarda(); g_ver++;
+    if (g_msg[0] || igual(antes, g_u[2].ruta)) return;
+    char m[200], n[80]; cpy(m, PER_N[k], sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": en C:, \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else cat(m, ": todav\303\255a sin disco duro", sizeof m);
+    avisa(m, 0);
 }
 
 /* ---------------------------------------------------------------- SOMA_1204_PC_DISCO: un disco duro nuevo */
 static const uint32_t TAM_CIL[3] = { 203, 508, 1015 };                   /* 100, 250 y 500 MB */
 static const char *const TAM_T[3] = { "100 MB", "250 MB", "500 MB" };
-static volatile int g_crea; static uint32_t g_crea_cil; static char g_crea_r[RUTA];
+static volatile int g_crea; static uint32_t g_crea_cil; static char g_crea_r[RUTA]; static int g_crea_per;      /* para que ordenador: se puede cambiar mientras se hace */
 static int crea_avance(int pc)
 {
     static int antes; if (pc / 5 == antes / 5 && pc != 100) return 0;
@@ -651,6 +675,7 @@ static void crea_hilo(void *a)
     (void)a;
     int e = pcu_crea(g_crea_r, g_crea_cil, crea_avance);
     if (e) avisa("No se pudo crear el disco duro: puede que no quepa en Mi unidad.", 1);
+    else if (g_crea_per != g_per) { cpy(g_c_de[g_crea_per], g_crea_r, RUTA); g_s_de[g_crea_per] = 0; conf_guarda(); avisa("Disco duro listo.", 0); }
     else { elige(2, g_crea_r); if (g_u[2].ruta[0]) avisa("Disco duro listo. Est\303\241 en Archivos como SOMA PC (C:).", 0); }
     g_crea = 0; g_ver++;
 }
@@ -663,10 +688,10 @@ static int crea(uint32_t cil)                     /* 0 en marcha; -1 no se puede
     (void)unid_mkdir(CARPETA, 0);
 #endif
     for (uint32_t k = 1; k < 100; k++) {
-        g_crea_r[0] = 0; cat(g_crea_r, CARPETA "/Disco C", RUTA); if (k > 1) { cat(g_crea_r, " ", RUTA); num(g_crea_r, k, RUTA); } cat(g_crea_r, ".img", RUTA);
+        g_crea_r[0] = 0; cat(g_crea_r, CARPETA "/Disco ", RUTA); cat(g_crea_r, PER_N[g_per], RUTA); if (k > 1) { cat(g_crea_r, " ", RUTA); num(g_crea_r, k, RUTA); } cat(g_crea_r, ".img", RUTA);
         int solo; if (tam_de(g_crea_r, &solo) < 0) break;
     }
-    g_crea_cil = cil; g_crea = 1; avisa("Preparando el disco duro...", 0);
+    g_crea_cil = cil; g_crea_per = g_per; g_crea = 1; avisa("Preparando el disco duro...", 0);
     if (!thread_create("somapc-disco", crea_hilo, 0)) { g_crea = 0; avisa("No hay memoria para crear el disco duro.", 1); return -1; }
     return 0;
 }
@@ -771,12 +796,13 @@ static void galeria(int x, int y, int w, int h)
     if (ch < 60 || cw < 70) { txc(x + 10, y + h / 2 - 14, w - 20, 28, s, 13, C_DIM, 0); return; }
     int x0 = x + (w - 3 * cw - 2 * sep) / 2, y0 = y + 40 + (h - 46 - 2 * ch - sep) / 2; txc(x + (w - tw(s, 13, 0)) / 2 > x ? x + (w - tw(s, 13, 0)) / 2 : x + 6, y0 - 36, w - 12, 28, s, 13, C_DIM, 0);
     for (int i = 0; i < N_PER; i++) {
-        int p = PER_O[i], cx = x0 + i % 3 * (cw + sep), cy = y0 + i / 3 * (ch + sep), e = en(cx, cy, cw, ch), si = p == g_per, letra = ch >= 120 && cw >= 150 ? 46 : ch >= 90 ? 24 : 0;
+        int p = PER_O[i], cx = x0 + i % 3 * (cw + sep), cy = y0 + i / 3 * (ch + sep), e = en(cx, cy, cw, ch), si = p == g_per, dis = ch >= 160 && cw >= 150 ? 16 : 0, letra = ch >= 120 && cw >= 150 ? 46 + dis : ch >= 90 ? 24 : 0;
         if (si) fb_fill_rrect_aa(cx - 3, cy - 3, cw + 6, ch + 6, 15, 0x5038BDF8u);
         fb_fill_rrect_aa(cx, cy, cw, ch, 12, FF(si ? 0x00182A45u : e ? 0x001A2536u : 0x00121A28u)); fb_stroke_rrect_aa(cx, cy, cw, ch, 12, FF(si ? 0x0038BDF8u : e ? 0x00425573u : 0x00253044u));
         pca_chip(cx + 12, cy + 10, cw - 24, ch - 18 - letra, p);
         if (letra) { const char *n = letra > 40 ? PER_CPU[p] : PER_T[p]; int a = tw(n, 13, 1); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - letra - 2, cw - 12, 22, n, 13, si ? 0x00FFFFFFu : C_TXT, 1);
-            if (letra > 40) { a = tw(PER_LLEVA[p], 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 27, cw - 12, 18, PER_LLEVA[p], 11, C_DIM, 0); } }
+            if (letra > 40) { a = tw(PER_LLEVA[p], 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 27 - dis, cw - 12, 18, PER_LLEVA[p], 11, C_DIM, 0); }
+            if (dis) { char dn[96]; cpy(dn, "C: ", sizeof dn); if (g_c_de[p][0]) { char q[80]; disco_nombre(g_c_de[p], q, sizeof q); cat(dn, q, sizeof dn); } else cat(dn, "sin disco", sizeof dn); a = tw(dn, 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 24, cw - 12, 18, dn, 11, g_c_de[p][0] ? C_VERDE : C_DIM, 0); } }
         zona(cx, cy, cw, ch, Z_PER, p);
         if (letra > 40) { int fw = tw("Ficha", 11, 1) + 18, fx = cx + cw - fw - 8, fy = cy + 8, s2 = en(fx, fy, fw, 22); fb_fill_rrect_aa(fx, fy, fw, 22, 11, s2 ? 0xFF38BDF8u : 0xE0223050u); tx(fx + 9, fy, 22, "Ficha", 11, s2 ? 0x00061018u : 0x00BAE6FDu, 1); zona(fx - 4, fy - 4, fw + 8, 30, Z_FICHA, p); }
     }
@@ -895,7 +921,7 @@ static void elige_cd(const char *r)
 static void ficha_abre(int per) { if (per >= 0 && per < N_PER) mfi_abre(&g_fic, MFI_PC, mfi_busca(PER_FICHA[per])); }
 static void ficha_haz(int r)
 {
-    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_PER; k++) if (empieza(c, PER_FICHA[k]) && !c[slen(PER_FICHA[k])]) { g_per = k; conf_guarda(); } g_fic.cual = -1; g_vista = 0; }
+    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_PER; k++) if (empieza(c, PER_FICHA[k]) && !c[slen(PER_FICHA[k])]) cambia_per(k); g_fic.cual = -1; g_vista = 0; }
     if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
 }
 static void sel_listo(void) { if (g_sel_u == 4) elige_cd(selector_ruta(&g_sel)); else elige(g_sel_u, selector_ruta(&g_sel)); }
@@ -919,7 +945,7 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
             if (q == Z_JPROG) j->cual = (j->cual + 1) % j->n; else if (q == Z_JPER) { int k = 0; while (k < N_PER && PER_O[k] != j->per) k++; j->per = PER_O[(k + 1) % N_PER]; } else if (q == Z_JMAS) j->vel = (uint8_t)(j->vel + 1 < N_VEL ? j->vel + 1 : j->vel); else if (j->vel) j->vel--;
             juegos_guarda(); } break;
         case Z_VEL: pon_vel(vel_a() + id); break;
-        case Z_PER: if (!g_on) { g_per = id; conf_guarda(); } break;
+        case Z_PER: cambia_per(id); break;
         case Z_CHIP: g_vista = 0; g_fic.cual = -1; break;
         case Z_TURBO: pon_turbo(g_lento); break;
         case Z_S: abre_s(); break;
@@ -1010,8 +1036,7 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         int k = 0; while (k < N_PER && !empieza(a + 7, PER_C[k])) k++;
         if (k == N_PER) { linea(o, max, "Modelos: classic (8086, 640 KB), 286 (2 MB), 386 (4 MB), 486 (16 MB), pentium (32 MB) y mmx (64 MB)", ""); return 1; }
-        g_per = k;
-        conf_guarda(); g_ver++; linea(o, max, "M\303\241quina: ", PER_T[g_per]); return 1;
+        cambia_per(k); linea(o, max, "M\303\241quina: ", PER_T[g_per]); linea(o, max, "  C: ", g_u[2].ruta[0] ? g_u[2].ruta : "sin disco"); return 1;
     }
     if (empieza(a, "disco ") && ((a[6] >= 'a' && a[6] <= 'c') || (a[6] >= 'A' && a[6] <= 'C')) && a[7] == ' ') {
         int u = (a[6] | 32) - 'a'; const char *r = a + 8; int fuera = empieza(r, "fuera") && !r[5];

@@ -74,7 +74,7 @@ def main():
                          'ls %s/CARTAS' % C, 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea ' + teclas, 'sleep 12000',
                          'abrir somapc texto', 'echo FOTODOS', 'sleep 3000', 'ls %s' % C, 'cat %s/CARTAS/DE_DOS.TXT' % C, 'cp "/usuario/carta de Ana.txt" %s/NO.TXT' % C, 'abrir somapc apaga', 'sleep 2000',
                          'cp "/usuario/carta de Ana.txt" %s/SI.TXT' % C, 'ls %s' % C, 'archivos ' + C, 'sleep 4000', 'echo FOTOARCH', 'sleep 4000', 'sync', 'uptime'], 'uno', cap)
-    ck('Disco C.img' in sale(s, 'abrir somapc estado'), 'el disco C: se crea en Mi unidad y queda puesto')
+    ck('Disco 8086.img' in sale(s, 'abrir somapc estado'), 'el disco C: se crea en Mi unidad y queda puesto')
     ck('SOMA_PC' in sale(s, 'ls /usb'), 'sale en /usb')
     ck('carta de Ana.txt' in sale(s, 'ls %s/CARTAS' % C), 'la Terminal hace una carpeta en C: y copia un archivo con nombre largo')
     ck('CARTAD~1' in sale(s, 'abrir somapc texto').upper(), 'DOS lo ve, con su nombre corto')
@@ -85,7 +85,7 @@ def main():
     ck('SOMA_PC' in sale(s2, 'ls /usb') and 'COMMAND.COM' in sale(s2, 'ls ' + C), 'tras reiniciar SOMA, C: esta a la vista sin abrir la ventana')
     ck('PANIC' not in s + s2, 'sin fallos del nucleo')
     with open(img, 'rb') as f:
-        i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); b = u.leer('/SOMA PC/Disco C.img')
+        i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); b = u.leer('/SOMA PC/Disco 8086.img')
     hd = os.path.join(d, 'c.img'); open(hd, 'wb').write(b)
     r = subprocess.run(['mtype', '-i', hd + '@@32256', '::/CARTAS/DE_DOS.TXT'], capture_output=True)
     ck(r.stdout.replace(b'\r', b'') == CARTA.replace(b'\r', b''), 'desde fuera, el archivo que escribio DOS esta entero')

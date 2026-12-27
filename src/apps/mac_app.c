@@ -74,6 +74,9 @@ static void avisa(const char *s, int malo) { cpy(g_msg, s, sizeof g_msg); g_msg_
 /* las ROM que hay en su carpeta */
 static struct { char ruta[RUTA]; int hay, bien; } g_rom[MACP_N]; static char g_otras[220]; static int g_raras; static volatile int g_mirando; static uint32_t g_rom_firma;
 
+/* SOMA_1236_DISCO_DE_CADA_UNO: los dos discos duros de cada Mac; los que se ven son los del elegido */
+static char g_hd[N_MOD][2][RUTA]; static int igual(const char *a, const char *b); static int disco_mira(int u); static const char *base(const char *r);
+static void hd_pon(void) { for (int k = 0; k < 2; k++) { cpy(g_u[2 + k].ruta, g_hd[g_mod][k], RUTA); g_u[2 + k].sect = 0; } }
 static void conf_lee(void)
 {
     uint32_t n = 0; char *b = vfs_read_alloc(CONF, &n);
@@ -81,7 +84,9 @@ static void conf_lee(void)
         for (char *p = b; *p; ) {
             char *f = p; while (*f && *f != '\n') f++;
             char c = *f; *f = 0;
-            if (p[0] >= '1' && p[0] <= '4' && p[1] == ' ') cpy(g_u[p[0] - '1'].ruta, p + 2, RUTA);
+            if ((p[0] == '1' || p[0] == '2') && p[1] == ' ') cpy(g_u[p[0] - '1'].ruta, p + 2, RUTA);
+            else if ((p[0] == '3' || p[0] == '4') && p[1] == ' ') { for (int i = 0; i < N_MOD; i++) cpy(g_hd[i][p[0] - '3'], p + 2, RUTA); }      /* de antes del 1236: los mismos para todos */
+            else if (p[0] == 'H' && p[1] >= '0' && p[1] < '0' + N_MOD && (p[2] == '1' || p[2] == '2') && p[3] == ' ') cpy(g_hd[p[1] - '0'][p[2] - '1'], p + 4, RUTA);
             else if (empieza(p, "MAC ") && p[4] >= '0' && p[4] < '0' + N_MOD) g_mod = p[4] - '0';
             else if (empieza(p, "PANT ") && p[5] >= '0' && p[5] < '3') g_pant = p[5] - '0';
             else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] < '4') g_vel = p[4] - '0';
@@ -90,11 +95,13 @@ static void conf_lee(void)
         }
         kfree(b);
     }
+    hd_pon();
 }
 static void conf_escribe(void)
 {
-    static char b[4 * RUTA + 64]; b[0] = 0;
-    for (int i = 0; i < 4; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('1' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
+    static char b[(4 + 2 * N_MOD) * RUTA + 128]; b[0] = 0;
+    for (int i = 0; i < 2; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('1' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
+    for (int i = 0; i < N_MOD * 2; i++) { char k[5] = { 'H', (char)('0' + i / 2), (char)('1' + i % 2), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_hd[i / 2][i % 2], sizeof b); cat(b, "\n", sizeof b); }
     cat(b, "MAC ", sizeof b); num(b, (uint32_t)g_mod, sizeof b); cat(b, "\nVEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\nPANT ", sizeof b); num(b, (uint32_t)g_pant, sizeof b); cat(b, "\n", sizeof b);
     (void)vfs_write(CONF, b, (uint32_t)slen(b));
 }
@@ -498,12 +505,23 @@ static void elige(int u, const char *ruta)       /* «» lo saca */
     struct disco_mac d;
     if (ruta[0]) for (int k = 0; k < 4; k++) if (k != u && empieza(g_u[k].ruta, ruta) && !g_u[k].ruta[slen(ruta)]) { avisa("Ese disco ya est\303\241 puesto.", 1); return; }
     cpy(d.ruta, ruta, RUTA); if (disco_mide(&d, u)) return;                              /* el que habia sigue puesto */
-    g_u[u] = d; conf_guarda(); g_ver++; if (g_on) quiere((uint32_t)Q_DISCO << u);
+    g_u[u] = d; if (u == 2 || u == 3) cpy(g_hd[g_mod][u - 2], ruta, RUTA);
+    conf_guarda(); g_ver++; if (g_on) quiere((uint32_t)Q_DISCO << u);
+}
+/* el nombre de un disco sin su carpeta ni «.img» */
+static void disco_nombre(const char *r, char *o, uint32_t cap) { cpy(o, base(r), cap); int n = slen(o); if (n > 4 && igual(o + n - 4, ".img")) o[n - 4] = 0; }
+static void cambia_mod(int k)                    /* otro Mac, con sus discos. Solo apagado */
+{
+    if (g_on || k < 0 || k >= N_MOD || k == g_mod) return;
+    char antes[RUTA]; cpy(antes, g_u[2].ruta, RUTA); g_mod = k; hd_pon(); g_msg[0] = 0; (void)disco_mira(2); (void)disco_mira(3); conf_guarda(); g_ver++;
+    if (g_msg[0] || igual(antes, g_u[2].ruta)) return;
+    char m[200], n[80]; cpy(m, MAC_PERFILES[k].largo, sizeof m); if (g_u[2].ruta[0]) { disco_nombre(g_u[2].ruta, n, sizeof n); cat(m, ": con el disco \302\253", sizeof m); cat(m, n, sizeof m); cat(m, "\302\273", sizeof m); } else cat(m, ": todav\303\255a sin disco duro", sizeof m);
+    avisa(m, 0);
 }
 
 /* ---------------------------------------------------------------- un disco duro nuevo, ya con formato */
 static const uint32_t TAM[3] = { 20, 80, 250 }; static const char *const TAM_T[3] = { "20 MB", "80 MB", "250 MB" };
-static volatile int g_crea; static uint32_t g_crea_mb; static int g_crea_u; static char g_crea_r[RUTA];
+static volatile int g_crea; static uint32_t g_crea_mb; static int g_crea_u, g_crea_mod; static char g_crea_r[RUTA];
 static int crea_haz(void)
 {
     struct mhf_vol v; memset(&v, 0, sizeof v); v.sect = g_crea_mb * 2048u; uint32_t m = mhf_meta(v.sect, 0), P = 1u << 20; v.meta = m ? (uint8_t *)kmalloc(m) : 0; uint8_t *b = (uint8_t *)kmalloc(P); int e = !v.meta || !b || mhf_haz(&v, "Disco duro", mac_hora());
@@ -520,6 +538,7 @@ static int crea_haz(void)
 static void crea_hilo(void *a)
 {
     (void)a; if (crea_haz()) avisa("No se pudo crear el disco duro: puede que no quepa en Mi unidad.", 1);
+    else if (g_crea_mod != g_mod) { cpy(g_hd[g_crea_mod][g_crea_u - 2], g_crea_r, RUTA); conf_guarda(); avisa("Disco duro listo.", 0); }      /* se ha elegido otro mientras se hacia */
     else { elige(g_crea_u, g_crea_r); if (g_u[g_crea_u].ruta[0]) avisa("Disco duro listo, ya con formato. Para arrancar de \303\251l, instala el sistema desde sus disquetes.", 0); }
     g_crea = 0; g_ver++;
 }
@@ -531,8 +550,8 @@ static int crea(int u, uint32_t mb)
     { uint64_t l = 0, t = 0; (void)unid_info(UNID_USUARIO, &l, &t, 0, 0); if (l < ((uint64_t)mb + 8) << 20) { avisa("No queda sitio en Mi unidad para un disco duro de ese tama\303\261o.", 1); return -1; } }
 #endif
     mco_carpetas();
-    for (uint32_t k = 1; k < 100; k++) { cpy(g_crea_r, MCO_RAIZ "/Disco duro", RUTA); if (k > 1) { cat(g_crea_r, " ", RUTA); num(g_crea_r, k, RUTA); } cat(g_crea_r, ".img", RUTA); uint64_t t; int d; if (unid_tam(g_crea_r, &t, &d)) break; }
-    g_crea_mb = mb; g_crea_u = u; g_crea = 1; avisa("Preparando el disco duro...", 0);
+    for (uint32_t k = 1; k < 100; k++) { cpy(g_crea_r, MCO_RAIZ "/Disco ", RUTA); cat(g_crea_r, MAC_PERFILES[g_mod].corto, RUTA); if (k > 1) { cat(g_crea_r, " ", RUTA); num(g_crea_r, k, RUTA); } cat(g_crea_r, ".img", RUTA); uint64_t t; int d; if (unid_tam(g_crea_r, &t, &d)) break; }
+    g_crea_mb = mb; g_crea_u = u; g_crea_mod = g_mod; g_crea = 1; avisa("Preparando el disco duro...", 0);
     if (!thread_create("somamac-disco", crea_hilo, 0)) { g_crea = 0; avisa("No hay memoria para crear el disco duro.", 1); return -1; }
     return 0;
 }
@@ -585,9 +604,10 @@ static void galeria(int x, int y, int w, int h)
     int tot = ch + sep + rh, y0 = y + (h - tot) / 2, x0 = x + (w - N_MOD * cw - (N_MOD - 1) * sep) / 2; if (y0 < y + 6) y0 = y + 6;
     if (ch > 110 && cw > 90) for (int i = 0; i < N_MOD; i++) {
         int cx = x0 + i * (cw + sep), si = i == g_mod, hay = g_rom[i].hay; maa_ventana(cx, y0, cw, ch, MAC_PERFILES[i].largo, si); zona(cx, y0, cw, ch, Z_MOD, i);
-        { int b = ch > 170 ? 58 : 34; maa_compacto(cx + 14, y0 + b, cw - 28, ch - b - 62, i, hay); }
+        int dis = ch > 230 ? 18 : 0; { int b = ch > 170 ? 58 : 34; maa_compacto(cx + 14, y0 + b, cw - 28, ch - b - 62 - dis, i, hay); }
+        if (dis) { char dn[100], q[80]; if (g_hd[i][0][0]) { disco_nombre(g_hd[i][0], q, sizeof q); cpy(dn, q, sizeof dn); } else cpy(dn, "Sin disco duro", sizeof dn); maa_texto_en(cx + 8, y0 + ch - 52, cw - 16, 18, dn, 11, SUAVE, 0, 1); }
         if (ch > 170) { int fw = maa_ancho("Ficha", 11, 1) + 18, fx = cx + cw - fw - 9; maa_boton(fx, y0 + 30, fw, 22, "Ficha", en(fx - 3, y0 + 27, fw + 6, 28) ? MAA_ENCIMA : 0, 0); zona(fx - 3, y0 + 27, fw + 6, 28, Z_FICHA, i); }
-        maa_texto_en(cx + 8, y0 + ch - 52, cw - 16, 18, MOD_A[i], 12, SUAVE, 0, 1);
+        maa_texto_en(cx + 8, y0 + ch - 52 - dis, cw - 16, 18, MOD_A[i], 12, SUAVE, 0, 1);
         const char *s = hay ? g_rom[i].bien ? "ROM lista" : "ROM con fallos" : "Falta la ROM"; int a = maa_ancho(s, 12, 1), ax = cx + (cw - a - 20) / 2; maa_marca(ax, y0 + ch - 27, 13, hay); maa_texto(ax + 20, y0 + ch - 30, 19, s, 12, hay ? g_rom[i].bien ? VERDE : ROJO : TINTA, 1);
     }
     int rw = N_MOD * cw + (N_MOD - 1) * sep, ry = y0 + (ch > 110 ? ch + sep : 0); if (rw < 300) { rw = w - 20; x0 = x + 10; }
@@ -701,7 +721,7 @@ static void saca(int u)
 /* SOMA_1227_FICHAS: lo que contesta la ficha */
 static void ficha_haz(int r)
 {
-    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_MOD; k++) if (empieza(c, MOD_C[k]) && !c[slen(MOD_C[k])]) { g_mod = k; conf_guarda(); } g_fic.cual = -1; }
+    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_MOD; k++) if (empieza(c, MOD_C[k]) && !c[slen(MOD_C[k])]) cambia_mod(k); g_fic.cual = -1; }
     if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
 }
 static void sel_listo(void) { elige(g_sel_u, selector_ruta(&g_sel)); }
@@ -720,7 +740,7 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_VEL: pon_vel(id); break;
         case Z_PANT: g_pant = (g_pant + 1) % 3; conf_guarda(); break;
         case Z_FICHA: if (ficha_a()) g_fic.cual = -1; else mfi_abre(&g_fic, MFI_MAC, mfi_busca(MOD_C[id])); break;
-        case Z_MOD: if (!g_on) { g_mod = id; conf_guarda(); } break;
+        case Z_MOD: cambia_mod(id); break;
         case Z_SACA: saca(id); break;
         case Z_CREA: g_dlg = id; break;
         case Z_TAM: { int u = g_dlg; g_dlg = 0; (void)crea(u, TAM[id]); break; }
@@ -792,7 +812,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
         if (g_on) { linea(o, max, "SOMA MAC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         int k = 0; while (k < N_MOD && !empieza(a + 7, MOD_C[k])) k++;
         if (k == N_MOD) { linea(o, max, "Modelos: plus, se, classic y iicx", ""); return 1; }
-        g_mod = k; conf_guarda(); g_ver++; linea(o, max, "M\303\241quina: ", MAC_PERFILES[k].largo); return 1;
+        cambia_mod(k); linea(o, max, "M\303\241quina: ", MAC_PERFILES[k].largo); linea(o, max, "  Disco duro: ", g_u[2].ruta[0] ? g_u[2].ruta : "ninguno"); return 1;
     }
     if (empieza(a, "monitor")) { if (a[7] == ' ' && a[8] >= '1' && a[8] <= '3') { g_pant = a[8] - '1'; conf_guarda(); g_ver++; } linea(o, max, "Monitor: ", g_pant == 2 ? "1024 x 768" : g_pant ? "832 x 624" : "640 x 480"); return 1; }
     { int d = empieza(a, "disquete "), q = empieza(a, "duro "), i = d ? 9 : 5; if ((d || q) && (a[i] == '1' || a[i] == '2') && a[i + 1] == ' ') { const char *r = a + i + 2; int fuera = empieza(r, "fuera") && !r[5]; g_msg[0] = 0; elige((q ? 2 : 0) + a[i] - '1', fuera ? "" : r); linea(o, max, g_msg[0] ? g_msg : fuera ? "Disco fuera" : "Disco puesto: ", g_msg[0] || fuera ? "" : r); return 1; } }

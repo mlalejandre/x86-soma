@@ -16,7 +16,7 @@ def main():
     with open(img, 'r+b') as f:
         sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(dos, 'rb').read())
-    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc modelo mmx', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 16000', 'abrir somapc teclea c:\\soma\\vudu~', 'sleep 9000',
+    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc modelo mmx', 'abrir somapc crea 32', '@20000', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc enciende', 'sleep 16000', 'abrir somapc teclea c:\\soma\\vudu~', 'sleep 9000',
                          'echo FOTOvudu', 'sleep 3000', 'abrir somapc estado', 'abrir somapc teclea x', 'sleep 3000', 'echo MIRA', 'abrir somapc texto', 'uptime'], 'uptime', cap)
     t = s.split('MIRA')[-1]
     ck('Voodoo Graphics:' in t and 'cuadros por segundo' in t, 'la demostracion corre y vuelve a DOS'); ck('PANIC' not in s, 'sin fallos del nucleo')

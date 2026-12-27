@@ -26,14 +26,14 @@ def main():
     a = sale(s, E); ck('apagado' in a and 'Macintosh Plus: falta' in a and '/usuario/SOMA MAC/ROM' in a, 'dice donde van las ROM y que faltan')
     ck('Falta la ROM' in sale(s, 'abrir somamac enciende'), 'sin ROM no enciende, y lo explica')
     ck('Macintosh Plus: est' in sale(s, E, 1), 'reconoce la ROM en cuanto se copia')
-    ck('Disco duro 1: /usuario/SOMA MAC/Disco duro.img' in sale(s, E, 2), 'crea el disco duro y lo pone')
+    ck('Disco duro 1: /usuario/SOMA MAC/Disco Plus.img' in sale(s, E, 2), 'crea el disco duro y lo pone')
     b = sale(s, E, 3); ck('encendido' in b and 'Disquete 1: vac' in b, 'enciende, y el disquete que expulsa el Mac sale de la ventana')
     ck('PC 40' in sale(s, 'abrir somamac informe') and 'hechas 0000' in sale(s, 'abrir somamac informe'), 'la maquina corre en su proceso')
     ck('puesta en el Mac' in sale(s, E, 4), 'la carpeta compartida se pone')
     c = sale(s, E, 5); ck('apagado' in c and 'somamac' not in sale(s, 'ps'), 'se apaga y su proceso termina')
     ck('PANIC' not in s and 'se ha detenido' not in s, 'sin fallos del nucleo')
     with open(img, 'rb') as f:
-        i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); h = u.leer('/SOMA MAC/Disco duro.img'); ck(len(h) == 20 << 20 and h[1024:1026] == b'BD', 'el disco duro nuevo tiene su formato')
+        i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n); h = u.leer('/SOMA MAC/Disco Plus.img'); ck(len(h) == 20 << 20 and h[1024:1026] == b'BD', 'el disco duro nuevo tiene su formato')
     print('prueba_somamac_1224:', 'OK' if not p4.fallos else 'FALLOS')
     return 1 if p4.fallos else 0
 

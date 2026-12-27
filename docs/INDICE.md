@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-957 documentos.
+958 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1236 | [cada ordenador, con su disco duro](PARCHE_1236_DISCO_DE_CADA_UNO.md) |
 | 1235 | [el Plus y el SE, sin la cara triste](PARCHE_1235_MAC_MEMORIA.md) |
 | 1234 | [el modo protegido de 16 bits, para Windows 3.x](PARCHE_1234_PC_WINDOWS.md) |
 | 1233 | [los discos de las máquinas, a prueba de discos estropeados, y S: sin esperas](PARCHE_1233_MAQ_DISCOS.md) |
