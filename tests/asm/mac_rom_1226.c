@@ -85,6 +85,6 @@ void empieza(void)
     B(ASC + 0x801) = 1; B(ASC + 0x806) = 0xE0; B(ASC + 0x803) = 0x80; B(ASC + 0x803) = 0; V2(14) = 0x90; for (u32 i = 0; i < 1024; i++) { B(ASC + i % 1024) = i / 32 % 2 ? 0xF0 : 0x10; B(ASC + 0x400) = 0x80; } dice(B(ASC + 0x804)); ticks(8); dice(G->asc_n); dice(G->asc_e);
     /* el ADB, como en el SE */
     { u8 o[16]; V1(14) = 0x84; dice(adb(0x2F, o)); dice((u32)o[0] << 8 | o[1]); }
-    B(0x8CF) = 0xFF; L(RES) = 1; ticks(6); dice(L(0x82C)); L(RES) = 0x600D; while (L(RES) == 0x600D) { }
+    L(0x2AE) = 0x40800000; B(0x8CF) = 0xFF; L(RES) = 1; ticks(6); dice(L(0x82C)); L(RES) = 0x600D; while (L(RES) == 0x600D) { }
     V2(0) = 0; V2(2) = 4; for (;;) { }                           /* apagar */
 }

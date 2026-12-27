@@ -112,6 +112,11 @@ static int hay_unidad(void)
 #endif
 }
 /* mira la carpeta de las ROM: cada archivo que mida lo que una se lee entero y se reconoce por lo que lleva dentro */
+static int esta_en(const char *lista, const char *s)               /* SOMA_1235_MAC_MEMORIA: s, entero, entre los de la lista separados por comas */
+{
+    uint32_t n = slen(s); for (const char *p = lista; *p; ) { uint32_t k = 0; while (k < n && p[k] == s[k]) k++; if (k == n && (!p[k] || p[k] == ',')) return 1; while (*p && *p != ',') p++; if (*p) p += 2; }
+    return 0;
+}
 static void roms_mira(void)
 {
     static struct { char ruta[RUTA]; int hay, bien; } r[MACP_N]; static char otras[sizeof g_otras]; int raras = 0; memset(r, 0, sizeof r); otras[0] = 0;
@@ -123,7 +128,7 @@ static void roms_mira(void)
         uint32_t t = (uint32_t)de[i].size; uint8_t *b = (uint8_t *)kmalloc(t); if (b && unid_leer(f, 0, b, t) == (int)t) m = mac_rom_que(b, t, &q, &bien);
         if (b) kfree(b);
         if (m >= 0 && m < N_MOD) { if (!r[m].hay || bien > r[m].bien) { cpy(r[m].ruta, f, RUTA); r[m].hay = 1; r[m].bien = bien; } }
-        else if (q) { if (otras[0]) cat(otras, ", ", sizeof otras); cat(otras, empieza(q, "Macintosh ") ? q + 10 : q, sizeof otras); }
+        else if (q) { if (empieza(q, "Macintosh ")) q += 10; if (!esta_en(otras, q)) { if (otras[0]) cat(otras, ", ", sizeof otras); cat(otras, q, sizeof otras); } }
         else raras++;
     }
     if (de) kfree(de);
@@ -593,7 +598,10 @@ static void galeria(int x, int y, int w, int h)
     char t[320]; t[0] = 0; if (g_otras[0]) { cpy(t, "Reconocidas, para m\303\241s adelante: ", sizeof t); cat(t, g_otras, sizeof t); cat(t, ". ", sizeof t); }
     if (g_raras) { num(t, (uint32_t)g_raras, sizeof t); cat(t, g_raras == 1 ? " archivo de la carpeta no es una ROM conocida." : " archivos de la carpeta no son ROM conocidas.", sizeof t); }
     if (!t[0]) cpy(t, "El nombre da igual: se reconoce por lo que lleva dentro. Tambi\303\251n puedes soltarla encima de esta ventana.", sizeof t);
-    maa_texto_en(tx, ry + 72, tw, 20, t, 12, SUAVE, 0, 0); int by = ry + rh - 38;
+    int by = ry + rh - 38, corte = 0;
+    if (maa_ancho(t, 12, 0) > tw && ry + 108 <= by) for (int i = 0, c; t[i]; i++) if (t[i] == ' ') { c = t[i]; t[i] = 0; if (maa_ancho(t, 12, 0) <= tw) corte = i; t[i] = (char)c; }      /* en dos lineas, si no cabe */
+    if (corte) { t[corte] = 0; maa_texto_en(tx, ry + 88, tw, 20, t + corte + 1, 12, SUAVE, 0, 0); }
+    maa_texto_en(tx, ry + 72, tw, 20, t, 12, SUAVE, 0, 0);
     int bx = tx + 2; bx += boton(bx, by, "Abrir la carpeta", 0, 0, Z_ABRE_ROM, 0) + 12; if (bx + 120 < x0 + rw) (void)boton(bx, by, "Volver a mirar", 0, 0, Z_MIRA, 0);
 }
 static uint32_t g_luces_v; static int g_ux[5], g_uy, g_uw;

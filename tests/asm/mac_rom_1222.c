@@ -113,5 +113,5 @@ void empieza(void)
     }
     /* la pantalla y el sonido: un dibujo y un tono; y el puntero en la memoria baja */
     { u32 v = 0x400000 - 0x5900; for (u32 y = 0; y < 342; y++) for (u32 x = 0; x < 64; x++) B(v + y * 64 + x) = (y & 8) ? 0xF0 : 0x0F; for (u32 i = 0; i < 370; i++) B(0x400000 - 0x300 + i * 2) = (i / 37) & 1 ? 0xFF : 1; VIA(1) |= 7; VIA(0) &= ~0x80; }
-    B(0x8CF) = 0xFF; L(RES) = 4; ticks(6); dice(L(0x82C)); dice(B(0x8CE)); dice(G->seg > 0); L(RES) = 0x600D; for (;;) { }
+    L(0x2AE) = 0x400000; B(0x8CF) = 0xFF; L(RES) = 4; ticks(6); dice(L(0x82C)); dice(B(0x8CE)); dice(G->seg > 0); L(RES) = 0x600D; for (;;) { }
 }

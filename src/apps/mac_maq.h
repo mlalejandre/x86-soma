@@ -50,6 +50,7 @@ struct mac_maq {
     uint32_t lineas_a, a_ult;                          /* para el informe */
 };
 /* rom: tal cual esta en el chip. 0 bien; -1, no es de ese modelo */
+int  mac_vive(struct mac_maq *m);                             /* SOMA_1235: el sistema del Mac ya manda en su memoria baja */
 int  mac_enciende(struct mac_maq *m, int modelo, uint8_t *ram, uint32_t ram_n, const uint8_t *rom, uint32_t rom_n, uint32_t segundos);
 void mac_reinicia(struct mac_maq *m);
 int  mac_corre(struct mac_maq *m, uint32_t us, uint32_t *faltan);        /* 1: espera un sector de fuera, y faltan esos microsegundos */

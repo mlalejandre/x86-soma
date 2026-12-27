@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1235_MAC_MEMORIA -->
+### SOMA MAC: el Plus y el SE pasan la prueba de memoria (1235)
+
+- SOMA escribía el puntero del ratón en la memoria del Mac mientras la ROM la estaba comprobando: salía la cara triste (03FFFF). La lista de ROM reconocidas ya no repite nombres.
+
 <!-- SOMA_1234_PC_WINDOWS -->
 ### Windows 3.x en SOMA PC: una falta de protección que no existía (1234)
 

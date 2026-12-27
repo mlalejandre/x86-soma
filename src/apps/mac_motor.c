@@ -25,7 +25,7 @@ static void corre(struct mac_motor *o)
     for (uint32_t u = 0; u < MAQ_UNID; u++) if (m->u[u].saca) { m->u[u].saca = 0; o->fuera |= 1u << u; }
     c->fuera = o->fuera; if (o->fuera) o->fuera = 0;
     for (uint32_t i = 0; i < 256; i++) c->pram[i] = m->rtc.pram[i];
-    if (!m->cubre && mac_l8(m, 0x8CF)) o->usa = 1;
+    if (mac_vive(m)) o->usa = 1;
     c->raton_usa = (uint32_t)o->usa;
     if (!m->pinta) return;
     m->pinta = 0; const uint8_t *p = m->ram + (m->ram_n - ((m->v.ora & 0x40) || !(m->v.ddra & 0x40) ? 0x5900u : 0xD900u)); uint32_t n8 = MAC_W * MAC_H / 8; uint64_t h = 1469598103934665603ull;

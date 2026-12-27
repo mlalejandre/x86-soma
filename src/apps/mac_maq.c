@@ -195,10 +195,14 @@ static void linea(struct mac_maq *m)                             /* al empezar c
     }
     if (++m->linea >= MAC_LINEAS) m->linea = 0;
 }
+/* SOMA_1235_MAC_MEMORIA: el sistema esta en marcha y su memoria baja vale: ROMBase (2AEh), que la pone la ROM al acabar sus pruebas, dice donde esta la ROM; y CrsrCouple
+ * (8CFh), que el puntero sigue al raton. Con mirar solo el segundo, la prueba de memoria del arranque (que lo llena todo con un dibujo) parecia un sistema en marcha: se
+ * escribia el puntero en medio de la prueba y el Plus y el SE salian con la cara triste (03FFFF) */
+int mac_vive(struct mac_maq *m) { return !m->cubre && (mac_l32(m, 0x2AE) & 0xFFFFFF) == (m->p->ii ? 0x800000u : 0x400000u) && mac_l8(m, 0x8CF); }
 /* el puntero: el Mac guarda en la memoria baja donde esta; se le dice alli, y asi coincide con el de SOMA en todos los programas */
 static void puntero(struct mac_maq *m)
 {
-    if (!m->m_hay || m->mx < 0 || m->cubre || !mac_l8(m, 0x8CF)) return;      /* CrsrCouple: el sistema ya esta en marcha y el puntero sigue al raton */
+    if (!m->m_hay || m->mx < 0 || !mac_vive(m)) return;
     uint32_t p = (uint32_t)m->my << 16 | (uint32_t)m->mx; if (mac_l32(m, 0x82C) == p) { m->m_hay = 0; return; }
     mac_e32(m, 0x828, p); mac_e32(m, 0x82C, p); mac_e8(m, 0x8CE, 0xFF); m->m_hay = 0;
 }
