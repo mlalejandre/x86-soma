@@ -112,6 +112,10 @@ static struct f80 f_resto(struct f80 b, struct f80 a, int cerca, uint32_t *co)
 }
 static void f_opera(struct mcpu *c, uint32_t q, uint32_t d, struct f80 a)
 {
+    if (q & 0x40 && c->modelo == 40) {                           /* SOMA_1248_MAC_040: las que redondean a simple (FSxxx) o a doble (FDxxx) diga lo que diga FPCR */
+        uint32_t b = (q & 0x3B) == 1 ? 4 : q & 0x3B, k = c->fpcr; if (b != 0 && b != 4 && b != 0x18 && b != 0x1A && b != 0x20 && b != 0x22 && b != 0x23 && b != 0x28) { exc(c, 11, 0, c->pc0); return; }
+        c->fpcr = (k & ~0xC0u) | (q & 4 ? 0x80 : 0x40); f_opera(c, b, d, a); c->fpcr = k; return;
+    }
     struct f80 r = a, b = c->fp[d]; struct fx x = fx_cw(c, 0); uint32_t ex = c->f_dato; c->f_dato = 0; int una = q < 0x20 || (q >= 0x30 && q < 0x38) || q == 0x3A;
     c->cic += 40; if (fnan(a) && !(a.m >> 62 & 1)) { ex |= FE_SNAN; a.m |= 1ull << 62; } if (!una && fnan(b) && !(b.m >> 62 & 1)) { ex |= FE_SNAN; b.m |= 1ull << 62; }
     if ((a.se & 0x7FFF) == 0x7FFF) a.m |= U1;
@@ -174,15 +178,16 @@ static void fpu(struct mcpu *c, uint32_t op)
     uint32_t t = op >> 6 & 7;
     if (t == 4) {                                                /* FSAVE: el marco de un 68882 en reposo */
         SUPERV(); if (!vale(op, CTR | ALT) && (op & 0x38) != 0x20) { ilegal(c); return; }
+        if (c->modelo == 40) { e32(c, dir_de(c, op & 63, 4), c->fpu_nula ? 0 : 0x41000000u); return; }      /* SOMA_1248: el del 68040, sin nada pendiente */
         uint32_t a = dir_de(c, op & 63, 60); e32(c, a, 0x1F380000u); for (uint32_t i = 4; i < 60; i += 4) e32(c, a + i, i == 56 ? 0x70000000u : 0); return;
     }
     if (t == 5) {                                                /* FRESTORE: el marco nulo reinicia el coprocesador */
         SUPERV(); if (!vale(op, CTR) && (op & 0x38) != 0x18) { ilegal(c); return; }
         uint32_t m = op & 63, a = (m & 0x38) == 0x18 ? A(m & 7) : dir_de(c, m, 0), v = l32(c, a), n = v >> 24 ? (v >> 16 & 255) + 4 : 4; if (c->err) return;
         if ((m & 0x38) == 0x18) A(m & 7) = a + n;
-        if (!(v >> 24)) { c->fpcr = c->fpsr = c->fpiar = 0; for (int i = 0; i < 8; i++) c->fp[i] = f_nan(); } c->fp_pend = 0; return;
+        c->fpu_nula = !(v >> 24); if (!(v >> 24)) { c->fpcr = c->fpsr = c->fpiar = 0; for (int i = 0; i < 8; i++) c->fp[i] = f_nan(); } c->fp_pend = 0; return;
     }
-    if (c->fp_pend) { uint32_t v = c->fp_pend; c->fp_pend = 0; exc(c, v, 0, c->pc0); return; }
+    c->fpu_nula = 0; if (c->fp_pend) { uint32_t v = c->fp_pend; c->fp_pend = 0; exc(c, v, 0, c->pc0); return; }
     if (t == 2 || t == 3) { uint32_t b = c->pc, d = t == 2 ? sx16(pide16(c)) : pide32(c); if (c->err) return; if (f_cond(c, op & 63)) salta(c, b + d); return; }      /* FBcc */
     if (t == 1) {                                                /* FScc, FDBcc, FTRAPcc */
         uint32_t e = pide16(c); if (c->err) return;

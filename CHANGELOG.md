@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1248_MAC_040 -->
+### SOMA MAC sabe imitar el 68040 (1248)
+
+- El procesador de los Quadra, con su MMU, comparado con QEMU. Los ordenadores que lo llevan van en el siguiente.
+
 <!-- SOMA_1247_MAC_DISCOS -->
 ### El disco duro sale en el escritorio de SOMA MAC (1247)
 

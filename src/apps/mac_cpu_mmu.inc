@@ -34,8 +34,10 @@ static uint32_t camina(struct mcpu *c, uint32_t a, uint32_t fc, int esc, int niv
         conlim = largo; lim = v >> 16; tabla = lo & ~15u; dt = ty;
     }
 }
+static uint32_t traduce4(struct mcpu *c, uint32_t a, int esc, uint32_t fc);      /* SOMA_1248_MAC_040 */
 static uint32_t traduce(struct mcpu *c, uint32_t a, int esc, uint32_t fc)
 {
+    if (c->modelo == 40) return traduce4(c, a, esc, fc);
     if (c->modelo != 30 || !(c->tc >> 31) || fc == 7 || transparente(c, a, esc, fc)) return a;
     uint32_t f = 0, q, s = camina(c, a, fc, esc, 7, 1, &f, &q); if (s & (MS_I | MS_S | MS_L) || (esc && s & MS_W)) { fallo(c, 1, a, fc, esc, 1, 0); return 0; }
     return f;

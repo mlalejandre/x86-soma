@@ -14,13 +14,13 @@ INL void p16(uint8_t *p, uint32_t v) { uint16_t w = __builtin_bswap16((uint16_t)
 INL void p32(uint8_t *p, uint32_t v) { v = __builtin_bswap32(v); __builtin_memcpy(p, &v, 4); }
 
 /* ---------------------------------------------------------------- la memoria */
-static uint32_t traduce(struct mcpu *c, uint32_t a, int esc, uint32_t fc);       /* mac_cpu_mmu.inc: la direccion fisica; pone err si no hay */
-static void fallo(struct mcpu *c, int que, uint32_t a, uint32_t fc, int esc, int n, uint32_t v) { if (c->err) return; c->err = (uint8_t)que; c->f_dir = a; c->f_fc = (uint8_t)fc; c->f_esc = (uint8_t)esc; c->f_n = (uint8_t)n; c->f_dato = v; c->f_ins = (fc & 3) == 2; }
+static void marco7(struct mcpu *c, uint32_t sr, uint32_t vec, uint32_t dir); static uint32_t traduce(struct mcpu *c, uint32_t a, int esc, uint32_t fc);       /* mac_cpu_mmu.inc: la direccion fisica; pone err si no hay */
+static void fallo(struct mcpu *c, int que, uint32_t a, uint32_t fc, int esc, int n, uint32_t v) { if (c->err) return; c->err = (uint8_t)que; c->f_atc = 0; c->f_dir = a; c->f_fc = (uint8_t)fc; c->f_esc = (uint8_t)esc; c->f_n = (uint8_t)n; c->f_dato = v; c->f_ins = (fc & 3) == 2; }
 static uint32_t lento_l(struct mcpu *c, uint32_t a, int n, uint32_t fc)
 {
     if (c->err) return 0;
     uint32_t o = a & 0xFFF, v = 0; if (o + (uint32_t)n > 4096) { for (int i = 0; i < n; i++) v = v << 8 | lento_l(c, a + (uint32_t)i, 1, fc); return v; }
-    uint32_t f = traduce(c, a, 0, fc); if (c->err) return 0;
+    uint32_t f = traduce(c, a, 0, fc); if (c->err) { c->f_n = (uint8_t)n; return 0; }
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 0);
     if (p) { if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->tl[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; return n == 1 ? *p : n == 2 ? g16(p) : g32(p); }
     if (a & (uint32_t)(n - 1)) { int k = n == 4 && !(a & 1) ? 2 : 1; for (int i = 0; i < n; i += k) v = v << (8 * k) | lento_l(c, a + (uint32_t)i, k, fc); return v; }
@@ -31,7 +31,7 @@ static void lento_e(struct mcpu *c, uint32_t a, int n, uint32_t v, uint32_t fc)
 {
     if (c->err) return;
     uint32_t o = a & 0xFFF; if (o + (uint32_t)n > 4096) { (void)traduce(c, a + (uint32_t)n - 1, 1, fc); for (int i = 0; i < n; i++) lento_e(c, a + (uint32_t)i, 1, v >> (8 * (n - 1 - i)) & 255, fc); return; }      /* primero, que se pueda en las dos */
-    uint32_t f = traduce(c, a, 1, fc); if (c->err) { c->f_dato = v; return; }
+    uint32_t f = traduce(c, a, 1, fc); if (c->err) { c->f_dato = v; c->f_n = (uint8_t)n; return; }
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 1);
     if (p) { if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->te[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; if (n == 1) *p = (uint8_t)v; else if (n == 2) p16(p, v); else p32(p, v); return; }
     if (a & (uint32_t)(n - 1)) { int k = n == 4 && !(a & 1) ? 2 : 1; for (int i = 0; i < n; i += k) lento_e(c, a + (uint32_t)i, k, v >> (8 * (n - k - i)) & (k == 2 ? 0xFFFFu : 0xFFu), fc); return; }
@@ -100,16 +100,18 @@ static void atiende_fallo(struct mcpu *c)
     c->t = c->g.t; c->ipm = c->g.ipm; c->usp = c->g.sp[0]; c->msp = c->g.sp[1]; c->isp = c->g.sp[2];
     for (int i = 0; i < 16; i++) c->r[i] = c->g.r[i];
     c->n = c->g.n; c->nz = c->g.nz; c->v = c->g.v; c->cf = c->g.cf; c->x = c->g.x; c->err = 0;
+    if (c->modelo == 40 && que == 2) { c->pc0 &= ~1u; exc(c, 3, 2, c->pc0); if (c->err) { c->doble_fallo = 1; c->err = 0; } return; }
     uint32_t vec = que == 2 ? 3 : 2, sr = mcpu_sr(c), siz = c->f_n == 1 ? 1 : c->f_n == 2 ? 2 : 0, ssw = (c->f_ins ? 0x5000u : 0x0100u) | (c->f_esc ? 0 : 0x40u) | siz << 4 | c->f_fc, dir = c->f_dir, dato = c->f_dato; c->cuenta_exc[vec]++; modo(c, 1, c->m); c->t = 0; c->cic += 50;
+    if (c->modelo == 40) marco7(c, sr, vec, dir); else {
     uint32_t b = c->r[15] -= 92; for (uint32_t i = 8; i < 92; i += 4) e32(c, b + i, 0);
-    e16(c, b, sr); e32(c, b + 2, c->pc0); e16(c, b + 6, 0xB000 | vec * 4); e16(c, b + 0x0A, ssw); e16(c, b + 0x0C, c->ir); e32(c, b + 0x10, dir); e32(c, b + 0x18, dato); e32(c, b + 0x24, dir);
+    e16(c, b, sr); e32(c, b + 2, c->pc0); e16(c, b + 6, 0xB000 | vec * 4); e16(c, b + 0x0A, ssw); e16(c, b + 0x0C, c->ir); e32(c, b + 0x10, dir); e32(c, b + 0x18, dato); e32(c, b + 0x24, dir); }
     c->pc = l32(c, c->vbr + vec * 4); if (c->err) { c->doble_fallo = 1; c->err = 0; }
 }
 static void rte(struct mcpu *c)
 {
     for (;;) {
         uint32_t b = c->r[15], sr = l16(c, b), pc = l32(c, b + 2), f = l16(c, b + 6) >> 12, n; if (c->err) return;
-        switch (f) { case 0: case 1: n = 8; break; case 2: n = 12; break; case 9: n = 20; break; case 0xA: n = 32; break; case 0xB: n = 92; break; default: exc(c, 14, 0, c->pc0); return; }
+        switch (f) { case 0: case 1: n = 8; break; case 2: n = 12; break; case 3: case 4: case 7: if (c->modelo != 40) { exc(c, 14, 0, c->pc0); return; } n = f == 3 ? 12 : f == 4 ? 16 : 60; break; case 9: n = 20; break; case 0xA: n = 32; break; case 0xB: n = 92; break; default: exc(c, 14, 0, c->pc0); return; }
         if (l8(c, b + n - 1), c->err) return;
         c->r[15] = b + n; mcpu_pon_sr(c, sr); if (f == 1) continue;
         salta(c, pc); return;
@@ -173,6 +175,7 @@ static void ilegal(struct mcpu *c) { c->r[0] = c->g.r[0]; for (int i = 0; i < 16
 #define SUPERV() do { if (!c->s) { exc(c, 8, 0, c->pc0); return; } } while (0)
 
 #include "mac_cpu_mmu.inc"
+#include "mac_cpu_040.inc"
 #include "mac_cpu_fpu.inc"
 
 /* ---------------------------------------------------------------- 0xxx: inmediatos, bits, MOVEP, CAS, CMP2 y MOVES */
@@ -245,6 +248,7 @@ static void movem(struct mcpu *c, uint32_t op)
 static void movec(struct mcpu *c, int al)
 {
     SUPERV(); uint32_t e = pide16(c), *r = &c->r[e >> 12], v = *r, q = e & 0xFFF; c->cic += 4;
+    if (c->modelo == 40) { if (movec4(c, q, r, al)) return; if (q == 0x802) { ilegal(c); return; } }
     if (al) switch (q) {
         case 0: c->sfc = v & 7; return; case 1: c->dfc = v & 7; return; case 2: c->cacr = v & (c->modelo == 20 ? 3u : 0x3313u); return; case 0x800: c->usp = v; return; case 0x801: c->vbr = v; return; case 0x802: c->caar = v; return;
         case 0x803: if (c->m) c->r[15] = v; else c->msp = v; return; case 0x804: if (!c->m) c->r[15] = v; else c->isp = v; return; default: break; }
@@ -453,6 +457,7 @@ static void ejecuta(struct mcpu *c)
     case 0xE: grupoE(c, op); return;
     default:
         if (y == 1 && c->con_fpu) { fpu(c, op); return; }
+        if (c->modelo == 40) { if (y == 1) sin_fpu(c, op); else if (y == 2 || y == 3) grupoF4(c, op); else exc(c, 11, 0, c->pc0); return; }
         if (y == 0 && c->modelo == 30) { mmu(c, op); return; }
         exc(c, 11, 0, c->pc0); return;
     }
@@ -472,7 +477,7 @@ void mcpu_corre(struct mcpu *c, int32_t ciclos)
 }
 void mcpu_reinicia(struct mcpu *c)
 {
-    mcpu_vacia(c); c->s = 1; c->m = 0; c->t = 0; c->ipm = 7; c->parado = c->doble_fallo = c->err = 0; c->vbr = 0; c->cacr = 0; c->tc = 0; c->tt[0] = c->tt[1] = 0; c->mmusr = 0; c->fpcr = c->fpsr = 0; c->fp_pend = 0;
+    mcpu_vacia(c); c->s = 1; c->m = 0; c->t = 0; c->ipm = 7; c->parado = c->doble_fallo = c->err = 0; c->vbr = 0; c->cacr = 0; c->tc = 0; c->tt[0] = c->tt[1] = 0; c->mmusr = 0; c->tc4 = c->mmusr4 = 0; c->itt[0] = c->itt[1] = c->dtt[0] = c->dtt[1] = 0; c->fpcr = c->fpsr = 0; c->fp_pend = 0; c->fpu_nula = 1;
     for (int i = 0; i < 8; i++) { c->fp[i].se = 0x7FFF; c->fp[i].m = 0xFFFFFFFFFFFFFFFFull; }
     c->r[15] = l32(c, 0); c->isp = c->r[15]; c->pc = l32(c, 4); if (c->err) { c->doble_fallo = 1; c->err = 0; }
 }

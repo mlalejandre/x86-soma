@@ -2,6 +2,7 @@
 """SOMA_1225_MAC_030: el 68020/68030 y el 68882 de SOMA MAC (src/apps/mac_cpu.c) contra qemu-m68k, un emulador ajeno: miles de instrucciones al azar, cada una con
 registros y memoria al azar, y se comparan los registros, las banderas y la memoria. Hacen falta gcc-m68k-linux-gnu y qemu-user.
     python3 tools/mac_prueba_cpu.py [semilla [casos]]          # compara
+    MODELO=40 python3 tools/mac_prueba_cpu.py ...              # el 68040 (SOMA_1248_MAC_040): con MOVE16 y las FSxxx y FDxxx
     python3 tools/mac_prueba_cpu.py semilla casos guarda       # y deja en tests/mac_cpu_1225.dat los que coinciden (los repite tests/test_mac_cpu_1225.c)
 Lo que QEMU 8.2 no hace, o hace mal, no se le pregunta o se le perdona: PACK, UNPK, CMP2, las banderas que Motorola deja sin definir, la V de los desplazamientos en
 memoria y el doble redondeo a simple y doble. Los restos, las raices y las funciones se comprobaron aparte con aritmetica exacta."""
@@ -170,17 +171,26 @@ def estado(sem, bcd):
     r += [(a.n() % 201 - 100) & 0xFFFFFFFF for _ in range(2)] + [B + 1500 + a.n() % 900 for _ in range(8)]; ccr = a.n() & 31; fpcr = a.n() % 3 << 6 | (a.n() & 3) << 4; fp = []
     for i in range(8): e = (16383 + a.n() % 41 - 20) | (a.n() & 1) << 15; h = a.n() | 0x80000000; l = a.n(); t = a.n() & 15; h, l, e = (h & 0xFFF00000, 0, e) if t < 4 else (0, 0, e & 0x8000) if t == 4 else (h, l, e); fp += [e << 16, h, l]
     return r, ccr, fpcr, fp, a.n()
-SINF = G; CONF = [g_fpu] * 3 + [g_fst]
+M40 = os.environ.get('MODELO') == '40'
+def g_m16():                                                    # MOVE16: los registros A apuntan a la zona de datos
+    t = R.randrange(3); a, b = R.sample(range(7), 2)
+    if t == 0: return 'move16', [0xF620 | a, 0x8000 | b << 12]
+    v = B + 1500 + R.randrange(900); return 'move16', [0xF600 | R.randrange(4) << 3 | a, v >> 16, w(v)]
+def g_fsd():                                                    # las que redondean a simple o a doble
+    q = R.choice([0x40, 0x44, 0x41, 0x45, 0x58, 0x5C, 0x5A, 0x5E, 0x60, 0x64, 0x62, 0x66, 0x63, 0x67, 0x68, 0x6C]); d = R.randrange(8) << 7
+    if R.random() < .6: return 'f%02x' % q, [0xF200, R.randrange(8) << 10 | d | q]
+    f = R.choice([0, 1, 4, 5, 6]); n = {0: 4, 1: 4, 4: 2, 5: 8, 6: 1}[f]; m, x = ea(('d' if n <= 4 else '') + '2+-567', n); return 'f%02xm' % q, [0xF200 | m, 0x4000 | f << 10 | d | q] + x
+SINF = G + ([g_m16] * 3 if M40 else []); CONF = [g_fpu] * 3 + [g_fst] + ([g_fsd] * 3 if M40 else [])
 def main():
     d = tempfile.mkdtemp(); ld = os.path.join(d, 'l.ld'); open(ld, 'w').write('ENTRY(_start)\nPHDRS { t PT_LOAD FLAGS(7); }\nSECTIONS { . = 0x200000; .todo ALIGN(4096) : { *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) . = 0x109000; } :t /DISCARD/ : { *(.note*) *(.comment*) *(.eh_frame*) } }\n')
     subprocess.check_call(['m68k-linux-gnu-gcc', '-m68020', '-m68881', '-O1', '-ffreestanding', '-fno-builtin', '-fno-pic', '-nostdlib', '-static', '-w', '-Wl,-z,max-page-size=4096', '-Wl,--build-id=none', '-Wl,--no-warn-rwx-segments', '-Wl,-T,' + ld, '-o', d + '/corre', os.path.join(RAIZ, 'tests/asm/mac_corre_1225.c')])
-    subprocess.check_call(['gcc', '-O2', '-w', '-fwrapv', '-DCORREDOR', '-I' + RAIZ + '/src', '-I' + RAIZ + '/src/apps', RAIZ + '/tests/test_mac_cpu_1225.c', RAIZ + '/src/apps/mac_cpu.c', RAIZ + '/src/apps/pc_fpu.c', '-o', d + '/host'])
+    subprocess.check_call(['gcc', '-O2', '-w', '-fwrapv', '-DCORREDOR', '-DMODELO=' + ('40' if M40 else '30'), '-I' + RAIZ + '/src', '-I' + RAIZ + '/src/apps', RAIZ + '/tests/test_mac_cpu_1225.c', RAIZ + '/src/apps/mac_cpu.c', RAIZ + '/src/apps/pc_fpu.c', '-o', d + '/host'])
     casos = []; dat = bytearray()
     while len(casos) < N:
         co = R.random() < .35; n, c = R.choice(CONF if co else SINF)(); c = [w(x) for x in c]
         if len(c) > 19: continue
         sem = R.getrandbits(32); casos.append((n, c, co, sem)); r, ccr, fpcr, fp, sm = estado(sem, n == 'bcdr'); dat += struct.pack('>16I2I24I20HI', *r, ccr, fpcr, *fp, *(c + [0x4E71] * (20 - len(c))), sm)
-    open(d + '/casos', 'wb').write(dat); a, b = (subprocess.run(p, stdin=open(d + '/casos', 'rb'), capture_output=True) for p in (['qemu-m68k', '-cpu', 'm68020', d + '/corre'], [d + '/host']))
+    open(d + '/casos', 'wb').write(dat); a, b = (subprocess.run(p, stdin=open(d + '/casos', 'rb'), capture_output=True) for p in (['qemu-m68k', '-cpu', 'm68040' if M40 else 'm68020', d + '/corre'], [d + '/host']))
     T = 172; na, nb = len(a.stdout) // T, len(b.stdout) // T; print('casos %d, qemu %d, nuestro %d' % (N, na, nb), a.stderr[-200:], b.stderr[-300:])
     if min(na, nb) < N: print('se para en', casos[min(na, nb)][0], ' '.join('%04X' % v for v in casos[min(na, nb)][1])); return 1
     mal = {}; perdon = {}; g = bytearray()
@@ -193,6 +203,6 @@ def main():
         for v in y[:17] + ((y[17] & 0x0FFF0000,) + y[18:42] if co else ()) + y[42:43]: h = ((h ^ v) * 16777619) & 0xFFFFFFFF
         g += struct.pack('>I', h)
     print('coma flotante y casos sin definir en los que QEMU no coincide:', perdon); print('mal:', mal or 'ninguno')
-    if GUARDA: open(os.path.join(RAIZ, 'tests/mac_cpu_1225.dat'), 'wb').write(g); print('guardados', len(g), 'bytes')
+    if GUARDA: open(os.path.join(RAIZ, 'tests/mac_cpu_%s.dat' % ('1248' if M40 else '1225')), 'wb').write(g); print('guardados', len(g), 'bytes')
     return 1 if mal else 0
 sys.exit(main())
