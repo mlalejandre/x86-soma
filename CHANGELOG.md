@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1227_FICHAS -->
+### La historia de cada ordenador (1227)
+
+- SOMA PC y SOMA MAC tienen una ficha de cada uno de sus ordenadores, y de los Mac que vienen: historia, por dentro, programas, curiosidades y fotos de Wikimedia Commons que se guardan en Mi unidad.
+
 <!-- SOMA_1226_MAC_IICX -->
 ### SOMA MAC: un Mac en color (1226)
 

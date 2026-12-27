@@ -1,0 +1,978 @@
+# SOMA_1227_FICHAS: la enciclopedia de SOMA PC y SOMA MAC. Se puede corregir y ampliar aqui mismo (UTF-8, una cosa por linea); va dentro del nucleo tal cual.
+# [clave]  empieza una maquina. Luego, letra: texto, y las partes se separan con |
+#  n nombre   b nombre corto   l lema   a anno y mes   t pc o mac   j 1 si SOMA ya la enciende   d dato de la portada (que | cuanto)   h parrafo de la historia
+#  k procesador (para la comparacion de transistores)   p dato de por dentro (que | cuanto)   i parrafo de por dentro
+#  s sistema | que era   e entorno grafico | que era   g programa | que era   c curiosidad (titulo | texto)
+#  q pregunta   r respuesta (la buena, con * delante)   x explicacion
+#  f foto de Wikimedia Commons: ruta | ancho que se pide (0: el original, que ya es pequeno) | autor | licencia | pie
+#  z foto del procesador: igual
+
+[8086]
+n: Intel 8086 y el IBM PC
+l: El provisional que lleva casi medio siglo mandando
+a: 1978 6
+b: 8086
+t: pc
+j: 1
+d: Presentado | 8 de junio de 1978
+d: Constructor | Intel (el PC, IBM)
+d: El primer IBM PC | 12 de agosto de 1981, desde 1.565 dólares
+d: Unidades | IBM esperaba unas 250.000 en cinco años; vendió unas 750.000 en dos
+h: Intel tenía puestas sus esperanzas en otro procesador, carísimo y muy avanzado, que no acababa de llegar. Para no perder clientes mientras tanto, encargó uno provisional. El diseño lo empezó Stephen Morse, que no era ingeniero de circuitos sino de programas: por primera vez se pensó antes en quién iba a programarlo que en cómo iba a fabricarse.
+h: Tres años después, IBM quería entrar deprisa en los ordenadores personales y eligió a su hermano barato, el 8088: por dentro es igual, pero saca los datos de ocho en ocho, y así valían las piezas baratas que ya había en las tiendas. IBM publicó hasta los planos de la máquina, y en poco tiempo medio mundo fabricaba «compatibles».
+h: El provisional se quedó para siempre. Un PC de hoy todavía sabe ejecutar las instrucciones de aquel 8086.
+k: 8086
+p: Transistores | 29.000
+p: Velocidad | de 5 a 10 MHz (4,77 en el IBM PC)
+p: Palabra | 16 bits
+p: Memoria | hasta 1 MB, a trozos de 64 KB
+p: Coprocesador | 8087, aparte (1980)
+p: Pantalla de la época | texto, o cuatro colores con la CGA
+p: Sonido | un altavoz que solo sabe pitar
+i: Con 16 bits solo se cuenta hasta 65.536. Para llegar a un millón, el 8086 suma dos números: el segmento, corrido cuatro lugares, y el desplazamiento. Es ingenioso y ha sido la pesadilla de dos generaciones de programadores.
+i: Del millón de direcciones, IBM reservó la parte de arriba para la pantalla y la BIOS. Quedaron 640 KB para los programas, un muro contra el que se pelearía todo el mundo durante quince años.
+i: El 8087 hacía a su lado las cuentas con decimales, decenas de veces más deprisa. Su manera de redondear acabó siendo la norma que usan hoy todos los ordenadores.
+s: PC DOS y MS-DOS | El mismo sistema con dos nombres: el de IBM y el que Microsoft vendía a los demás.
+s: CP/M-86 | Parecía el favorito, pero costaba unos 200 dólares más que el DOS. Nadie los pagó.
+s: Xenix | El Unix de Microsoft. Sí, Microsoft vendió Unix antes que Windows.
+s: Minix | Un Unix pequeño para enseñar en clase (1987). Con él aprendió Linus Torvalds.
+e: Visi On | 1983: ventanas y ratón en un PC, antes que Windows. Pedía un disco duro, entonces un lujo.
+e: GEM | 1985: muy parecido al Mac. Tanto, que Apple obligó a cambiarlo.
+e: Windows 1.0 | Noviembre de 1985: las ventanas no se podían poner una encima de otra.
+g: Lotus 1-2-3 | La hoja de cálculo por la que las empresas compraban un PC.
+g: WordStar | El procesador de textos que se manejaba entero con la tecla Control.
+g: dBASE II | Medio mundo guardó ahí sus clientes y sus facturas.
+g: Turbo Pascal | Un lenguaje completo por 49,95 dólares, cuando otros costaban cientos.
+g: Flight Simulator | Volar con líneas de colores. Servía de prueba para saber si un PC era compatible de verdad.
+g: Alley Cat | El gato que se colaba por las ventanas (1984).
+g: Norton Utilities | Recuperaba el archivo que acababas de borrar. Parecía magia.
+c: El reloj viene de la tele | Los 4,77 MHz no son un capricho: salen de la señal de color de la televisión americana. Con un solo cristal, IBM hacía andar el procesador y la pantalla.
+c: Rápido y sucio | El DOS nació llamándose QDOS: «sistema operativo rápido y sucio», en inglés. Lo escribió Tim Paterson y Microsoft lo compró.
+c: Buscado por la NASA | En 2002 la NASA rebuscaba en subastas de Internet viejos 8086 para los equipos con los que revisaba los transbordadores espaciales.
+c: Cuarenta días | Es lo que se tardó en tener diseñada la placa del primer IBM PC.
+c: Charlot vendía PC | IBM, la empresa más seria del mundo, anunció su ordenador con el vagabundo de Chaplin.
+q: ¿Por qué eligió IBM el 8088 en vez del 8086?
+r: *Porque dejaba usar piezas de 8 bits, más baratas
+r: Porque era más rápido
+r: Porque el 8086 aún no existía
+x: El 8086 era anterior y más rápido, pero obligaba a poner piezas más caras alrededor.
+f: 6/69/IBM_PC_5150.jpg | 960 | Boffy b | CC BY-SA 3.0 | Un IBM PC 5150 con su monitor verde
+f: 4/4d/Ibm_5150_inthebox_edit.jpg | 960 | okqubit.net | dominio público | El IBM PC, sin la tapa
+z: 3/3a/Intel_8088_nMOS_microprocessor_in_plastic_DIP40_package.jpg | 500 | Kunszabo | CC BY-SA 4.0 | Un 8088, el hermano del 8086 que eligió IBM
+
+[286]
+n: Intel 80286 y el IBM PC AT
+l: Sabía hacer algo increíble, y no sabía deshacerlo
+a: 1982 2
+b: 286
+t: pc
+j: 1
+d: Presentado | 1 de febrero de 1982
+d: Constructor | Intel (también AMD, Harris, Siemens...)
+d: El IBM PC AT | agosto de 1984, a 6 MHz
+d: Unidades | 10 millones de procesadores hasta mayo de 1988, según Intel
+h: El 286 estuvo dos años esperando a su ordenador. Cuando por fin llegó el PC AT, en 1984, IBM lo vendió a solo 6 MHz, por debajo de lo que podía dar. Muchos pensaron que no quería hacer sombra a sus propios equipos grandes.
+h: Fue la edad de oro de los clónicos. Taiwán se llenó de fábricas de placas y de cajas, y un «AT compatible» costaba mucho menos que el de IBM. A finales de 1988 Intel calculaba unos quince millones de PC con un 286 dentro.
+h: Del AT nos queda más de lo que parece: el reloj con pila que sabe la hora al encender, las luces del teclado y el conector largo de las tarjetas, que duró hasta los años 2000.
+k: 80286
+p: Transistores | 134.000
+p: Velocidad | de 6 a 12 MHz (y hasta 25 en las copias)
+p: Palabra | 16 bits
+p: Memoria | hasta 16 MB
+p: Coprocesador | 80287, aparte
+p: Pantalla de la época | EGA de 16 colores, y desde 1987, VGA
+p: Sonido | AdLib (1987) y Sound Blaster (1989)
+i: Su gran novedad es el modo protegido: cada programa en su parcela, sin poder pisar a los demás. Es la base de cualquier sistema moderno.
+i: Tenía un problema de guion. Al encender arranca como un 8086 rápido; se le puede pasar al modo protegido, pero no hay instrucción para volver. La única salida era reiniciarlo.
+i: Y eso se hizo: los programas le pedían al chip del teclado que diera un reset al procesador, y al despertar seguían donde estaban. Muchas veces por segundo, si hacía falta.
+s: MS-DOS 3.3 | El de casi todos: rápido, pequeño y sin usar nada de lo nuevo del 286.
+s: OS/2 1.0 | 1987: Microsoft e IBM, juntos, para sustituir al DOS. Acabaron peleados.
+s: Xenix 286 | Varias personas trabajando a la vez en el mismo PC, cada una con su terminal.
+s: NetWare 286 | Convertía un PC en el servidor de toda la oficina.
+e: Windows 2 y 3.0 | En 1990, Windows 3.0 fue el primero que la gente compró de verdad.
+e: Presentation Manager | Las ventanas de OS/2 (1988).
+e: DeskMate | El de los ordenadores de Tandy, sencillo y muy vendido en Estados Unidos.
+g: WordPerfect 5.1 | Pantalla azul y una plantilla de cartón sobre las teclas de función.
+g: Harvard Graphics | Las presentaciones antes de PowerPoint.
+g: The Secret of Monkey Island | 1990: insultos, piratas y un pollo de goma con una polea.
+g: Prince of Persia | Sus movimientos se sacaron de vídeos del hermano del autor.
+g: SimCity | Tu ciudad, tus impuestos y, si te aburres, un monstruo.
+g: Civilization | 1991: «un turno más», y eran las cuatro de la madrugada.
+g: Wing Commander | El juego que hizo cambiar de ordenador a mucha gente.
+c: El primer trucaje casero | Muchos dueños de un AT le cambiaron el cristal de 6 MHz por otro más rápido. IBM respondió con una BIOS que se negaba a arrancar si iba demasiado deprisa.
+c: Un cerebro lesionado | A Bill Gates se le atribuye haber llamado al 286 «chip con el cerebro muerto», por aquello de no poder volver atrás.
+c: Demasiado pronto | Se empezó a diseñar en 1978, el mismo año en que salía el 8086.
+c: La tecla Pet Sis | Nació en el AT, pensada para saltar de un sistema a otro. Casi nadie la usó nunca, y ahí sigue en tu teclado.
+c: Aquí no hay Linux | Linux nunca ha funcionado en un 286: necesita como poco un 386.
+q: ¿Cómo volvía un 286 del modo protegido al normal?
+r: Con la instrucción RETURN
+r: *Reiniciándose, con ayuda del chip del teclado
+r: Apagando el ordenador
+x: Intel no previó que nadie quisiera volver. Los programadores se las arreglaron con el reset.
+f: 9/93/IBM_5170_(PC_AT)_(8861873514).jpg | 960 | htomari | CC BY-SA 2.0 | Un IBM PC AT, el 5170
+f: 0/07/IBM_PC_AT_5170_System_Board.JPG | 960 | Rmyers7 | CC BY-SA 4.0 | La placa del primer AT, de 1984
+z: 8/8d/KL_Intel_i286.jpg | 0 | Konstantin Lanzet | GFDL | Un 286 en su cápsula de cerámica
+
+[386]
+n: Intel 80386
+l: El día en que el PC se hizo mayor
+a: 1985 10
+b: 386
+t: pc
+j: 1
+d: Presentado | octubre de 1985
+d: Constructor | Intel; desde 1991, también AMD
+d: El primer PC con 386 | Compaq Deskpro 386, septiembre de 1986, desde 6.499 dólares
+d: Unidades | Intel no dio una cifra total; se fabricó durante 22 años, hasta 2007
+h: Seis días antes, Intel había abandonado las memorias, su negocio de siempre, arrasada por los fabricantes japoneses. Se jugaba la empresa a una carta: un procesador de 32 bits. Lo diseñó un equipo dirigido por John Crawford y esta vez Intel tomó una decisión osada: no dejaría que nadie más lo fabricara.
+h: IBM no tenía prisa. Compaq, sí, y sacó el primer PC con 386 casi un año antes que IBM. Ese día IBM dejó de mandar en el PC: ya nadie esperaba a ver qué hacía.
+h: Todo lo que vino después, hasta hace muy poco, seguía hablando el idioma del 386. En los programas antiguos aún se ve su nombre: «i386».
+k: 80386
+p: Transistores | 275.000
+p: Velocidad | de 12 a 40 MHz
+p: Palabra | 32 bits
+p: Memoria | hasta 4 GB, cuando un PC llevaba 1 MB
+p: Coprocesador | 80387, aparte (1987)
+p: Pantalla de la época | VGA, 256 colores
+p: Sonido | Sound Blaster y sus copias
+i: Trae tres inventos de golpe: 32 bits de verdad, memoria por páginas (el sistema puede fingir que hay más de la que hay y dejar el resto en el disco) y el modo virtual, que mete varios DOS a la vez en un solo ordenador.
+i: Gracias a eso, Windows podía tener varias ventanas de MS-DOS abiertas, y nació Linux.
+i: Hubo un 386 SX, más barato, con los mismos 32 bits por dentro y solo 16 por fuera. Y el Am386 de AMD, a 40 MHz: más rápido que cualquiera de los de Intel, y más barato.
+s: MS-DOS 5 y 6 | Con EMM386 se rebañaba memoria por encima de los 640 KB.
+s: OS/2 2.0 | 1992: 32 bits y varios DOS a la vez.
+s: 386BSD | Unix libre para el PC (1992). De él vienen FreeBSD y NetBSD.
+s: Linux | Nació en un 386, en Helsinki, en 1991.
+s: Windows NT 3.1 | 1993: el abuelo directo del Windows de hoy. En un 386, con mucha paciencia.
+e: Windows 3.1 | 1992: letras TrueType, el Buscaminas y el Solitario.
+e: X Window | Las ventanas de Unix, en casa.
+e: GeoWorks Ensemble | Precioso y rapidísimo; llegó tarde.
+g: Wolfenstein 3D | 1992: pasillos en primera persona. Aquí empezó la fiebre.
+g: Monkey Island 2 | La música cambiaba según por dónde ibas. En el Amiga eran once disquetes.
+g: Dune II | El padre de los juegos de estrategia en tiempo real.
+g: Excel 4 | En Windows, y con ratón. Lotus 1-2-3 no lo vio venir.
+g: CorelDRAW | El responsable de los carteles de todas las fiestas del barrio.
+g: AutoCAD | Los planos dejaron de hacerse con tinta china.
+g: Lemmings | Cien bichitos camino del precipicio.
+c: Solo para 16 bits | Los primeros 386 fallaban al multiplicar en 32 bits. Intel no los tiró: les grabó «16 BIT S/W ONLY» y los vendió así. Hoy son piezas de coleccionista.
+c: A plazos | Linus Torvalds se compró un 386 en enero de 1991, pagándolo a plazos. Ese verano empezó Linux en él.
+c: Adiós y buen viaje | En 2012 Linux dejó de funcionar en el 386, el procesador en el que había nacido. A Linus no le dio ninguna pena.
+c: En órbita | En 1993 los astronautas le pusieron al telescopio Hubble un ayudante con un 386.
+c: Un número no es una marca | Intel intentó registrar «386» y un juez dijo que un número es de todos. Por eso el 586 se llamó Pentium.
+q: ¿Qué empresa sacó el primer PC con un 386?
+r: IBM
+r: Dell
+r: *Compaq
+x: Compaq, en septiembre de 1986. IBM tardó casi un año más.
+f: d/d3/Compaq_Deskpro_386_16Mhz.jpg | 960 | Tecnoxarxa | CC0 | El Compaq Deskpro 386, el primer PC con este procesador
+f: d/d3/Motherboard_Intel_386.jpg | 960 | Drahtlos | CC BY-SA 4.0 | Una placa de 386 sin marca, como tantas
+z: 1/1b/A80386DX-25_SX218.jpg | 960 | Mister rf | CC BY-SA 4.0 | Un 386 DX a 25 MHz
+z: 2/22/Intel_80386_DX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un 386, al microscopio
+
+[486]
+n: Intel 80486
+l: El primero con más de un millón de transistores
+a: 1989 4
+b: 486
+t: pc
+j: 1
+d: Presentado | 10 de abril de 1989
+d: Constructor | Intel; después, AMD, Cyrix y otros
+d: El más querido | el DX2 a 66 MHz, de agosto de 1992
+d: Unidades | no hay una cifra oficial; se hizo hasta 2007
+h: El 486 no trae grandes inventos: trae todo junto. Lo que antes eran tres chips (el procesador, el coprocesador y la memoria rápida) cabe ahora en uno, y a igual velocidad va el doble de deprisa que un 386.
+h: Es el ordenador de los primeros noventa: el del lector de CD, los altavoces en la mesa y el módem que chillaba por el teléfono. Y es, sobre todo, el ordenador de Doom.
+h: El DX2 estrenó un truco que hoy usa todo el mundo: por dentro va al doble que la placa. Un 486 DX2-66 funcionaba en una placa barata de 33 MHz.
+k: 80486
+p: Transistores | 1.200.000
+p: Velocidad | de 16 a 100 MHz (hasta 133 los de AMD)
+p: Palabra | 32 bits
+p: Memoria | hasta 4 GB
+p: Coprocesador | dentro (menos en el SX)
+p: Memoria rápida | 8 KB dentro del chip
+p: Pantalla de la época | SVGA, con tarjetas VESA de bus local
+p: Sonido | Sound Blaster 16, de 16 bits
+i: Trabaja en cadena, como una fábrica: mientras una instrucción se ejecuta, la siguiente se está leyendo y la otra se está preparando. Muchas acaban en un solo golpe de reloj.
+i: Sus 8 KB de memoria interna guardan lo último que se ha usado. Parece poquísimo, pero evita la mayoría de los viajes a la memoria de la placa, que es mucho más lenta.
+i: El 486 SX era un DX con el coprocesador anulado. Si luego querías coprocesador te vendían el 487 SX, que en realidad era un 486 DX entero: al ponerlo, apagaba al que ya tenías.
+s: MS-DOS 6.22 | El último DOS que se vendió suelto (1994).
+s: Windows para Trabajo en Grupo | El 3.11: Windows aprende a compartir carpetas.
+s: Windows 95 | Con 8 MB se podía. Con 4, daba tiempo a hacerse un café.
+s: OS/2 Warp | El rival de IBM, mejor en muchas cosas y con muchos menos programas.
+s: NeXTSTEP | El sistema de Steve Jobs fuera de Apple. Hoy vive dentro de los Mac y del iPhone.
+e: Windows 3.11 | El Administrador de programas y sus iconos en grupos.
+e: Windows 95 | Llega el botón Inicio, el 24 de agosto de 1995.
+e: Workplace Shell | El escritorio de OS/2, donde todo era un objeto.
+g: Doom | Diciembre de 1993. Tumbó las redes de media universidad y de muchas empresas.
+g: Myst | El juego que vendió lectores de CD.
+g: UFO: Enemy Unknown | Los marcianos, por turnos y con miedo.
+g: Sam & Max Hit the Road | Un perro detective y un conejo peligroso.
+g: Word 6 | 1993: corrige las erratas mientras las escribes.
+g: Netscape Navigator | 1994: la Web entra en casa.
+g: 3D Studio | Los primeros logotipos que daban vueltas.
+c: El botón Turbo | No servía para correr, sino para frenar: había juegos antiguos que en un 486 iban tan rápidos que no se podía jugar.
+c: El del Hubble | En 1999 otra tripulación cambió el ordenador principal del telescopio por uno con un 486 a 25 MHz.
+c: Empezó el calor | Fue la primera familia en la que se hizo normal poner un disipador, y luego un ventilador, encima del procesador.
+c: Más barato que el viejo | En 1992 Intel puso el 486 SX por debajo del precio de algunos 386, para dejar sin sitio a los que los copiaban.
+c: Casi veinte años | Siguió fabricándose hasta 2007 para cajeros, máquinas y aparatos de todo tipo.
+q: ¿Qué era en realidad el «coprocesador» 487 SX?
+r: *Un 486 DX completo que apagaba al otro
+r: Un 387 pintado de otro color
+r: Un trozo de memoria
+x: Pagabas por un segundo procesador, y el primero se quedaba de adorno.
+z: 9/91/Ic-photo-Intel--SB80486DX2-50--(486-CPU).JPG | 960 | ZyMOS | CC BY-SA 4.0 | Un 486 DX2 a 50 MHz
+
+[pentium]
+n: Intel Pentium
+l: Dos procesadores en uno, y el error de cálculo más caro de la historia
+a: 1993 3
+b: Pentium
+t: pc
+j: 1
+d: Presentado | 22 de marzo de 1993
+d: Constructor | Intel
+d: Al salir | 60 y 66 MHz, y muy caliente
+d: Unidades | sin cifra oficial; en 1994 Intel tenía ya unas tres cuartas partes del mercado
+h: Tenía que llamarse 586, pero un juez había dicho que los números no son de nadie. Intel contrató a una empresa de poner nombres, que probó miles acabados en «-ium» para que sonara a elemento químico. Ganó Pentium, por el cinco en griego.
+h: Al año siguiente un profesor de matemáticas, Thomas Nicely, vio que a sus cuentas les bailaban los últimos decimales. Buscó el error en su programa durante meses. Estaba en el procesador.
+h: Intel dijo que a una persona normal le pasaría una vez en miles de años. Fue un desastre de imagen: acabó cambiándolo gratis a quien se lo pidiera, y le costó 475 millones de dólares. También se hizo famosísima.
+k: Pentium
+p: Transistores | 3.100.000
+p: Velocidad | de 60 a 200 MHz
+p: Palabra | 32 bits, con un bus de 64
+p: Memoria rápida | 8 KB para datos y 8 KB para instrucciones
+p: Coprocesador | dentro, y varias veces más rápido que el del 486
+p: Pantalla de la época | PCI, y desde 1996, la 3dfx Voodoo
+p: Sonido | Sound Blaster 16 y AWE32
+i: Es superescalar: tiene dos cadenas de trabajo, llamadas U y V, y si dos instrucciones seguidas no se estorban las hace a la vez. Los programadores aprendieron a colocarlas por parejas, como en un baile.
+i: El famoso error estaba en una tabla que usaba para dividir: le faltaban unos cuantos números, y cinco de ellos hacían daño. Con 4.195.835 entre 3.145.727 daba 1,33374 en vez de 1,33382.
+i: Quake (1996) se escribió contando con que el Pentium dividía mientras seguía haciendo otras cosas. Por eso iba tan mal en los procesadores de la competencia.
+s: Windows 95 | La pareja inseparable.
+s: Windows NT 4 | El de las empresas, con la cara del 95.
+s: Linux | Ya con distribuciones en CD: Slackware, Debian, Red Hat.
+s: BeOS | Pensado para vídeo y música. Llegó al PC en 1998, y pedía un Pentium.
+e: Windows 95 | Botón Inicio, papelera y la barra de abajo.
+e: KDE y GNOME | En 1996 y 1997 Linux empieza a tener escritorio.
+g: Quake | 1996: por fin, un mundo en 3D de verdad.
+g: Tomb Raider | Lara Croft, en 1996.
+g: Command & Conquer | Tanques, vídeos y partidas por módem.
+g: Duke Nukem 3D | El gamberro de la clase.
+g: Winamp | 1997: el MP3 sale de su escondite.
+g: Encarta | La enciclopedia que cabía en un CD.
+g: Office 95 | Word y Excel, ya de 32 bits.
+c: El llavero | Intel hizo llaveros con procesadores defectuosos para sus empleados. Llevaban una frase de su jefe sobre las empresas que se hunden en las crisis y las que salen mejores.
+c: Primo gemelo | Nicely buscaba parejas de números primos separados por dos, como 11 y 13. Descubrió el fallo más famoso de la informática sin pretenderlo.
+c: Sabor a sodio | Los que le pusieron el nombre partieron de cosas como el sodio (en inglés, «sodium»), que sonaban a ingrediente.
+c: La instrucción maldita | En 1997 se supo que cuatro bytes bastaban para dejar clavado un Pentium. Empezaban por F0 0F, y con ese nombre se quedó.
+c: Una segunda vida | Quince años después Intel rescató el diseño del Pentium para ponerlo por docenas en un solo chip de supercomputador.
+q: ¿Qué le pasaba al primer Pentium?
+r: Que no sabía sumar
+r: *Que algunas divisiones salían mal
+r: Que se borraba al apagarlo
+x: A una tabla de la división le faltaban números. Arreglarlo costó 475 millones de dólares.
+z: 8/87/Intel_Pentium_133.jpg | 960 | Appaloosa | CC BY-SA 3.0 | Un Pentium a 133 MHz, como el de SOMA PC
+z: 0/06/Intel_Pentium_OverDrive_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium OverDrive, el que se ponía en placas de 486
+
+[mmx]
+n: Intel Pentium MMX
+l: El que venía a bailar
+a: 1997 1
+b: MMX
+t: pc
+j: 1
+d: Presentado | 8 de enero de 1997
+d: Constructor | Intel, con mucho trabajo del equipo de Haifa, en Israel
+d: Velocidades | 166, 200 y 233 MHz
+d: Unidades | sin cifra oficial
+h: A mediados de los noventa el ordenador ya no era solo para trabajar: vídeo, música, fotos y juegos. Intel le añadió al Pentium 57 instrucciones nuevas para eso y lo anunció por todo lo alto, con unos bailarines vestidos con los trajes de colores de sus fábricas.
+h: La verdad es que muy pocos programas usaban esas instrucciones. Iba más deprisa sobre todo porque le doblaron la memoria interna, algo que no quedaba tan bien en un anuncio.
+h: Aun así marcó el camino. Todos los procesadores de hoy llevan instrucciones que hacen la misma cuenta con muchos números a la vez, y la primera piedra en el PC la puso este.
+k: MMX
+p: Transistores | 4.500.000
+p: Velocidad | de 166 a 233 MHz
+p: Palabra | 32 bits (y 64 en MMX)
+p: Memoria rápida | 16 KB para datos y 16 KB para instrucciones
+p: Coprocesador | dentro, y comparte cajones con MMX
+p: Pantalla de la época | 3dfx Voodoo y Voodoo 2
+p: Sonido | Sound Blaster AWE64
+i: Con MMX, una sola instrucción suma ocho puntos de una imagen a la vez, en lugar de uno detrás de otro.
+i: Para no obligar a cambiar los sistemas operativos, MMX usa los mismos cajones que el coprocesador. El precio: no se pueden mezclar las dos cosas sin parar a recoger.
+i: La gran revolución de esos años estaba en otra tarjeta. La 3dfx Voodoo, de finales de 1996, solo sabía hacer triángulos con textura, pero los hacía tan bien que cambió los videojuegos.
+s: Windows 95 OSR2 | El 95 bueno, con USB y discos grandes.
+s: Windows 98 | Dos meses después de su pantallazo azul en directo, a la venta.
+s: Windows NT 4 | Serio, estable y sin juegos.
+s: Linux 2.0 | Con Tux, el pingüino, recién estrenado.
+s: BeOS | Varios vídeos a la vez sobre un cubo que daba vueltas.
+e: Windows 98 | El escritorio quería ser una página web.
+e: KDE 1 | 1998: Linux, para gente normal.
+g: Quake II | Con una Voodoo, luces de colores.
+g: Half-Life | 1998: el juego que no te quitaba el mando para contar la historia.
+g: StarCraft | En Corea acabó en los estadios.
+g: Age of Empires | La historia del mundo, a base de talar árboles.
+g: POD | Un juego de carreras que venía de regalo para presumir de MMX.
+g: ICQ | «¡O-ou!»: alguien te ha escrito.
+g: Internet Explorer 4 | La guerra de los navegadores.
+c: No significa nada | Todo el mundo cree que son las siglas de «extensiones multimedia». Según Intel, MMX no quiere decir nada: es solo una marca.
+c: Bailarines de sala blanca | Los del anuncio de la Super Bowl de 1997 gustaron tanto que Intel vendió muñecos de peluche con su traje.
+c: Dos voltajes | Trabaja a menos voltios por dentro que por fuera. Ponerlo en una placa antigua podía ser un error caro.
+c: Ciento cincuenta veces | Tiene unas 155 veces más transistores que el 8086. Los separan menos de veinte años.
+c: Casi de la familia | Muchos de los primeros programas MMX fueron filtros de Photoshop.
+q: ¿Qué significan las siglas MMX, según Intel?
+r: Extensiones multimedia
+r: Matrices matemáticas
+r: *Nada: es solo una marca
+x: Si fueran unas siglas, cualquiera podría usarlas. Intel aprendió la lección con el 386.
+z: f/f0/KL_Intel_Pentium_MMX.jpg | 960 | Konstantin Lanzet | GFDL | Un Pentium MMX de cerámica
+z: 9/97/Intel_Pentium_MMX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium MMX
+
+[plus]
+n: Macintosh Plus
+l: El Mac que no se quería ir
+a: 1986 1
+b: Plus
+t: mac
+j: 1
+d: Presentado | 16 de enero de 1986
+d: Constructor | Apple
+d: Precio al salir | 2.599 dólares
+d: A la venta | hasta el 15 de octubre de 1990: 1.734 días
+d: Unidades | Apple no las contó por modelo; en marzo de 1987 llevaba un millón de Macs en total
+h: El primer Macintosh, el de 1984, era una maravilla con 128 KB de memoria: casi no cabía nada. Steve Jobs ya no estaba en Apple cuando el Plus lo arregló: ocho veces más memoria, disquetes con el doble de sitio y un conector para discos duros.
+h: Sin que nadie lo planeara, creó un oficio. Con una impresora LaserWriter y el programa PageMaker, una persona sola podía hacer en su mesa una revista de aspecto profesional. Se le llamó autoedición, y salvó al Macintosh.
+h: Aguantó casi cinco años en el catálogo. Ningún otro Mac batió esa marca hasta el Mac Pro cilíndrico, en 2018.
+k: 68000
+p: Procesador | Motorola 68000 a 7,83 MHz
+p: Transistores | unos 68.000, como su nombre
+p: Palabra | 32 bits por dentro y 16 por fuera
+p: Memoria | 1 MB, ampliable a 4
+p: Coprocesador | ninguno
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | disquete de 800 KB y conector SCSI
+p: Sonido | un canal de 8 bits
+i: El 68000 trataba la memoria como una calle larga y recta, sin los trozos de 64 KB del 8086. Programar para él era mucho más cómodo.
+i: No tiene ventilador: el aire entra por abajo y sale por arriba, por las rendijas. Es silencioso, pero se calentaba tanto que había quien le ponía encima una especie de chimenea de cartón.
+i: La pantalla no tiene grises. Los que crees ver son puntos negros y blancos muy bien colocados.
+s: Sistema 3 al 7.5.5 | Nació con uno que cabía en un disquete y llegó a usar otro diez años más nuevo.
+e: Finder | El escritorio, la papelera y las carpetas. De una en una.
+e: MultiFinder | 1987: por fin, varios programas a la vez.
+g: PageMaker | El inventor de la autoedición.
+g: Excel | Nació en el Mac, en 1985. En Windows tardó dos años más.
+g: HyperCard | Tarjetas con botones que llevaban a otras tarjetas. Una web, años antes de la Web.
+g: MacPaint y MacWrite | Los dos primeros, de regalo con el primer Mac.
+g: Microsoft Word | En el Mac ya se veían las negritas en la pantalla.
+g: Dark Castle | Un castillo, murciélagos y piedras. Con voces.
+g: Shufflepuck Café | Hockey de mesa en una cantina espacial.
+c: Hola, ordenador | En «Star Trek IV», Scotty le habla a un ordenador del siglo XX, y no contesta. Le pasan el ratón y se lo lleva a la boca, como si fuera un micrófono. El ordenador es un Macintosh Plus.
+c: Firmado por dentro | El interior de la caja lleva las firmas del equipo que hizo el primer Macintosh. Los artistas, decía Jobs, firman su obra.
+c: La impresora corría más | La LaserWriter llevaba un 68000 a 12 MHz: era más rápida que el Mac que le mandaba las páginas.
+c: Con lápiz y papel | El 68000 fue de los últimos grandes procesadores dibujados a mano. Y tuvo primos famosos: el Amiga, el Atari ST y la Mega Drive.
+c: Para jugar o para cuadrar | Era el primer Mac con teclado numérico y flechas de serie. Jobs no las había querido.
+q: ¿Qué programa muy famoso de hoy salió antes en el Mac que en Windows?
+r: *Excel
+r: Winamp
+r: El Buscaminas
+x: Microsoft lo sacó para el Macintosh en 1985. En Windows apareció en 1987.
+f: 4/4e/Macintosh_Plus_cropped.jpg | 960 | Shelby Jueden | CC BY 4.0 | Un Macintosh Plus
+f: 4/46/Macintosh_Plus_interior_2.jpg | 960 | Cody Logan | CC BY-SA 4.0 | Por dentro: a un lado, el tubo; al otro, la alta tensión
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
+[se]
+n: Macintosh SE
+l: El primero al que se le podía añadir algo
+a: 1987 3
+b: SE
+t: mac
+j: 1
+d: Presentado | 2 de marzo de 1987
+d: Constructor | Apple
+d: Precio al salir | unos 2.900 dólares, o 3.900 con disco duro
+d: El nombre | «System Expansion»: ampliación del sistema
+d: Unidades | Apple no publicó la cifra
+h: Steve Jobs no quería que nadie abriera un Macintosh: ni ranuras, ni tornillos a la vista. En 1987, con Jobs fuera, Apple presentó a la vez dos Mac que hacían justo lo contrario: el Macintosh II, grande y en color, y el SE, compacto y con una ranura.
+h: Por fin cabía un disco duro dentro. Quien había pasado años cambiando disquetes lo recuerda como un milagro.
+h: Trajo también a los Mac el ADB, un conector para encadenar teclado, ratón y lo que hiciera falta: la idea del USB, casi diez años antes.
+k: 68000
+p: Procesador | Motorola 68000 a 7,83 MHz
+p: Transistores | 68.000
+p: Memoria | 1 MB, ampliable a 4
+p: Coprocesador | ninguno (se podía añadir en la ranura)
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | dos disquetes, o uno y un disco duro de 20 MB
+p: Ranura | una, unida directamente al procesador
+i: Lleva el mismo procesador que el Plus y a la misma velocidad, pero va algo más deprisa: la pantalla le roba menos tiempo de memoria.
+i: Fue el primer Mac compacto con ventilador. El de los primeros sonaba tanto que mucha gente lo cambió por otro.
+i: En la ranura se ponían tarjetas con un procesador más rápido o con una segunda pantalla. Había quien trabajaba con una página entera al lado de la pantallita de 9 pulgadas.
+s: Sistema 4 al 7.5.5 | Uno solo en el disco duro, sin andar cambiando de disquete.
+e: Finder y MultiFinder | Con disco duro, por fin tenía sentido abrir varios programas.
+e: Sistema 7 | 1991: los alias, los globos de ayuda y compartir archivos.
+g: HyperCard | Desde 1987 venía con cada Mac.
+g: Illustrator | 1987: curvas perfectas. Adobe lo había usado antes en casa para sus letras.
+g: QuarkXPress | El que le acabaría quitando el sitio a PageMaker.
+g: FileMaker | Fichas sin saber programar.
+g: SimCity | Salió primero en el Mac.
+g: The Manhole | Un cuento por el que se paseaba. Sus autores harían después Myst.
+g: Crystal Quest | Recoger cristales con el ratón, y no poder parar.
+c: Cuatro fotos escondidas | En la ROM hay cuatro retratos del equipo que lo hizo. Se ven con el botón de interrupción, escribiendo G 41D89A. Si tienes la ROM, prueba.
+c: Rescatado de la basura | Aquellas fotos volvieron a las noticias en 2012, cuando unos aficionados de Nueva York encontraron un SE tirado en la calle y se pusieron a mirar su ROM.
+c: Teclado aparte | Junto con el Macintosh II, fue el primer ordenador de Apple que se vendía sin teclado desde el Apple I. Había que elegirlo, y pagarlo.
+c: El nombre que no fue | Cuando salió el SE con un 68030, lo normal habría sido llamarlo «SEx». Apple prefirió SE/30.
+c: Blanco nieve | Sus rayas finas son del estilo «Snow White», el que Apple encargó al estudio alemán frog design.
+q: ¿Qué escondía la ROM del Macintosh SE?
+r: Un juego de tenis
+r: *Cuatro fotos del equipo que lo hizo
+r: Una carta de Steve Jobs
+x: Cuatro imágenes en blanco y negro que pasan solas, una detrás de otra.
+f: a/a9/Macintosh_SE_cropped.jpg | 960 | Shelby Jueden | CC BY 4.0 | Un Macintosh SE
+f: 3/37/Macintosh_SE_Inside.jpg | 960 | Mark Baker | CC BY-SA 2.0 | El SE, abierto
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
+[classic]
+n: Macintosh Classic
+l: El primer Mac por menos de mil dólares
+a: 1990 10
+b: Classic
+t: mac
+j: 1
+d: Presentado | 15 de octubre de 1990
+d: Constructor | Apple
+d: Precio al salir | 999 dólares
+d: A la venta | hasta el 14 de septiembre de 1992
+d: Unidades | Apple no publicó la cifra, pero al principio no había para todos
+h: Los Mac tenían fama de caros, y Apple perdía sitio en casas y colegios. La respuesta fue sacar el ordenador de siempre mucho más barato: por dentro, el Classic es casi un Plus de 1986 con una caja más redondeada.
+h: Las revistas protestaron: iba igual de despacio que uno de hacía casi cinco años. A la gente le dio igual. Era un Macintosh, era simpático y se podía pagar. Se vendía más deprisa de lo que Apple lo fabricaba.
+h: Salió el mismo día que el Macintosh LC, el del color barato. Entre los dos cambiaron el catálogo de Apple.
+k: 68000
+p: Procesador | Motorola 68000 a 7,83 MHz
+p: Transistores | 68.000
+p: Memoria | 1 MB, ampliable a 4
+p: Coprocesador | ninguno
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | disquete de 1,44 MB; el de 40 MB de disco duro costaba 1.499 dólares
+p: Ranura | ninguna: se la quitaron para abaratarlo
+i: No tiene rueda para el brillo. Se cambia con un programa, y se ahorraron la pieza.
+i: Lleva un disco dentro de la ROM con un sistema completo. Arranca sin disquete ni disco duro si, al encender, aguantas cuatro teclas: Comando, Opción, X y O.
+i: En SOMA MAC no hace falta tanta destreza: con la ROM del Classic puesta aparece el botón «Arrancar de la ROM».
+s: Sistema 6.0.7 | El que traía: ligero y rápido.
+s: Sistema 7 al 7.5.5 | Cabía, pero con 4 MB y algo de calma.
+e: Finder | Blanco y negro, y todo donde esperabas encontrarlo.
+e: At Ease | Un escritorio de botones grandes para niños, y para que no tocaran lo demás.
+g: ClarisWorks | Escribir, calcular y dibujar en un solo programa pequeñísimo.
+g: Kid Pix | Pintar con ruidos, y borrar con dinamita.
+g: HyperCard | Muchos profesores hicieron con él sus propias lecciones.
+g: Microsoft Word 4 | El que casi todos recuerdan como el mejor.
+g: Prince of Persia | En blanco y negro estaba precioso.
+g: Tetris | Para ocupar las horas de trabajo.
+g: After Dark | Tostadoras con alas que cruzaban la pantalla.
+c: XO | Era su nombre en clave. Por eso las teclas del disco secreto son la X y la O.
+c: Créditos invisibles | En ese disco de la ROM hay carpetas ocultas, una dentro de otra, con los nombres de los que trabajaron en él.
+c: Un nombre alquilado | «Classic» era ya el nombre del ordenador de otra empresa. Se contó que Apple le pagó un millón de dólares para poder usarlo cinco años.
+c: El pez en la pecera | Cuando se quedaban viejos, a muchos Mac compactos les quitaron las tripas para convertirlos en acuario. Al invento se le llama «Macquarium».
+c: Igual, pero más barato | Costaba menos de la mitad que el Plus cuando salió, y hacía exactamente lo mismo.
+q: ¿Qué pasa si enciendes un Classic con Comando, Opción, X y O apretadas?
+r: Se borra el disco duro
+r: Suena una canción
+r: *Arranca con un sistema que lleva escondido en la ROM
+x: Es el Sistema 6.0.3 entero, sin disquetes. XO era el nombre en clave del Classic.
+f: d/d8/Macintosh_classic.jpg | 0 | Alexander Schaelss | GFDL | Un Macintosh Classic, con su teclado y su ratón
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
+[iicx]
+n: Macintosh IIcx
+l: Un tornillo, y todo lo demás encaja
+a: 1989 3
+b: IIcx
+t: mac
+j: 1
+d: Presentado | 7 de marzo de 1989
+d: Constructor | Apple
+d: Precio al salir | 5.369 dólares, sin monitor ni teclado
+d: A la venta | hasta el 11 de marzo de 1991
+d: Unidades | Apple no publicó la cifra
+h: El Macintosh II era enorme. El IIcx mete casi lo mismo en una caja que cabe en cualquier mesa, tumbada o de pie: la «c» es de compacto y la «x», del procesador 68030.
+h: En la presentación, Jean-Louis Gassée, el jefe de producto, lo montó pieza a pieza delante del público. Todo encaja a presión: un solo tornillo sujeta el conjunto, y hay quien nunca se lo volvió a poner.
+h: Fue la herramienta de los primeros estudios de diseño en color. Photoshop llegó en febrero de 1990, solo para Mac, y esta era una de las máquinas en las que se estrenó.
+k: 68030
+p: Procesador | Motorola 68030 a 15,7 MHz
+p: Transistores | 273.000
+p: Palabra | 32 bits, por dentro y por fuera
+p: Memoria | de 1 a 128 MB
+p: Coprocesador | 68882, de serie
+p: Pantalla | en tarjeta: 256 colores, y hasta 16 millones
+p: Ranuras | tres NuBus, que se configuran solas
+i: El 68030 lleva dentro la unidad de memoria, que en el 68020 iba aparte, y dos pequeñas memorias rápidas de 256 bytes. Sí, bytes.
+i: El 68882 hace los decimales, los senos y los logaritmos. Mathematica y los programas de dibujo en tres dimensiones no daban un paso sin él.
+i: En una tarjeta NuBus no había interruptores que mover: la ponías y funcionaba. En un PC de 1989 eso era ciencia ficción.
+s: Sistema 6.0.3 al 7.5.5 | Con el 7, memoria virtual gracias al 68030.
+s: A/UX | El Unix de Apple, con el Finder dentro.
+e: Finder en color | Se podía teñir cada carpeta. Había quien organizaba la vida así.
+g: Photoshop 1.0 | 1990: lo empezó un estudiante, Thomas Knoll, para ver grises en la pantalla de su Mac.
+g: QuarkXPress | Las revistas se pasaron en bloque.
+g: Illustrator y FreeHand | Una guerra de curvas.
+g: Mathematica | 1988: las integrales, hechas.
+g: Director | Animaciones y, más tarde, miles de CD-ROM.
+g: PixelPaint | El primer gran programa de pintar en color del Mac.
+g: Spectre | Tanques de alambre, y todos contra todos por la red de la oficina.
+c: Con la ROM sucia | Su ROM no estaba del todo preparada para los 32 bits. Lo arregló un programa de otra empresa, MODE32, y Apple acabó pagando para que se regalara.
+c: Una caja con descendencia | La misma caja sirvió para el IIci y el Quadra 700, el ordenador que se ve en la sala de control de «Parque Jurásico».
+c: Aurora | Ese era su nombre en clave.
+c: Encender desde el teclado | Tenía la tecla de encendido en el teclado. Y al apagar desde el menú se apagaba solo: el PC tardó años en hacerlo.
+c: Más caro que un coche | Con monitor, tarjeta y disco duro se ponía en el precio de un utilitario.
+q: ¿Cuántos tornillos sujetaban el interior del IIcx?
+r: Doce
+r: *Uno
+r: Ninguno: iba pegado
+x: Uno de seguridad. Lo demás entra y sale a mano.
+f: c/ca/Macintosh_IIcx.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh IIcx
+z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
+z: d/d2/Motorola_68030_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio del 68030
+
+[lc]
+n: Macintosh LC
+l: El color, por fin, para todos
+a: 1990 10
+b: LC
+t: mac
+j: 0
+d: Presentado | 15 de octubre de 1990
+d: Constructor | Apple
+d: Precio al salir | 2.499 dólares, con monitor aparte
+d: A la venta | hasta el 23 de marzo de 1992
+d: Unidades | medio millón en el primer año; unas 560.000 en total (estimación)
+h: Un Mac en color costaba lo que un coche. El LC lo dejó al alcance de los colegios metiéndolo todo en una caja de siete centímetros de alto, que enseguida llamaron «la caja de pizza».
+h: Para conquistar las aulas llevaba un as en la manga: una tarjeta que lo convertía en un Apple IIe, el ordenador que tenían entonces casi todas las escuelas de Estados Unidos. Así servían los programas de siempre.
+h: Funcionó. Fue uno de los Mac más vendidos de su tiempo, y el principio de una familia larguísima.
+k: 68020
+p: Procesador | Motorola 68020 a 15,7 MHz
+p: Transistores | 190.000
+p: Palabra | 32 bits, pero la placa solo tiene 16
+p: Memoria | 2 MB, ampliable a 10
+p: Coprocesador | ninguno; se podía añadir en la ranura
+p: Pantalla | 512 x 384 con 256 colores
+p: Ranura | una, la del Apple IIe
+i: Le pusieron un procesador de 32 bits en una placa de 16. Cada dato largo tiene que hacer dos viajes: es un deportivo en una calle con badenes.
+i: Fue de los primeros Mac con entrada de micrófono, y lo traía en la caja. Toda una generación de niños grabó tonterías en los pitidos del sistema.
+s: Sistema 6.0.6 al 7.5.5 | El 7 le quedaba grande con 2 MB.
+s: ProDOS | El del Apple II, con la tarjeta puesta.
+e: Finder en color | Las carpetas de colores llegan al colegio.
+g: Kid Pix | El estrella de cualquier aula.
+g: ClarisWorks | Los trabajos de clase, de principio a fin.
+g: Carmen Sandiego | Aprender geografía persiguiendo ladrones.
+g: The Oregon Trail | «Has muerto de disentería.»
+g: SimCity | La clase de urbanismo que todos querían.
+g: Lemmings | En color, sufrían más.
+c: Elsie, la vaca | Su nombre en clave era Elsie. Dicho en inglés suena igual que «L-C», y Elsie es la vaca de una marca de leche famosísima en Estados Unidos.
+c: ¿Bajo coste o bajo color? | Apple decía que LC era «Low-cost Color», color barato. Sus críticos, que le faltaba color.
+c: Medio Apple II | La tarjeta IIe era un Apple II casi entero, encogido en un solo chip. Se le podía enchufar hasta una disquetera antigua.
+c: Regalo de despedida | Poco después Apple jubiló el Apple IIGS: el LC había venido a ocupar su sitio.
+q: ¿Para qué servía la tarjeta especial que se le podía poner al LC?
+r: Para ver la televisión
+r: *Para que funcionara como un Apple IIe
+r: Para tener dos ratones
+x: Los colegios estaban llenos de programas del Apple II, y así no los perdían.
+f: d/db/Macintosh_LC.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh LC
+
+[lcii]
+n: Macintosh LC II
+l: Procesador nuevo, misma prisa
+a: 1992 3
+b: LC II
+t: mac
+j: 0
+d: Presentado | 23 de marzo de 1992
+d: Constructor | Apple
+d: Precio al salir | unos 1.700 dólares
+d: Su otro nombre | Performa 400, 405, 410 y 430
+d: Unidades | Apple no publicó la cifra
+h: Es un LC con el 68030 y 4 MB soldados. Lo gracioso es que no iba más deprisa: la placa seguía siendo la de 16 bits, y en algunas pruebas el viejo le ganaba por un pelo.
+h: ¿Entonces para qué? Para el Sistema 7. El 68030 sabe manejar la memoria virtual, y con ella el disco duro hacía de memoria cuando esta se acababa.
+h: Con el nombre de Performa se vendió en grandes almacenes, junto a las lavadoras. Apple se había dado cuenta de que mucha gente no entraba nunca en una tienda de informática.
+k: 68030
+p: Procesador | Motorola 68030 a 15,7 MHz
+p: Transistores | 273.000
+p: Palabra | 32 bits en una placa de 16
+p: Memoria | 4 MB, ampliable a 10
+p: Coprocesador | ninguno
+p: Pantalla | 512 x 384 con 256 colores, o 640 x 480 con 16
+p: Ranura | una, la misma del LC
+i: Un detalle desesperante: con los 4 MB soldados y dos módulos de 4 había 12 MB puestos, pero solo usaba 10. Los otros dos estaban ahí, de adorno.
+s: Sistema 7.0.1 al 7.6.1 | Con memoria virtual.
+e: Finder del Sistema 7 | Iconos en color, alias y globos de ayuda.
+e: At Ease | De serie en muchos Performa, para la familia.
+g: Myst | 1993: una isla vacía. Hecho con HyperCard, y un éxito mundial.
+g: Kid Pix | Ya con foto y sonido.
+g: ClarisWorks | Venía instalado en casi todos los Performa.
+g: Quicken | Las cuentas de casa.
+g: Prince of Persia | Ahora, en color.
+g: Spaceship Warlock | Uno de los primeros juegos en CD-ROM.
+c: Empate técnico | Año y medio después, un procesador más moderno, y la misma velocidad. Los aficionados aún lo ponen de ejemplo.
+c: El laberinto Performa | Apple llegó a vender tantos Performa casi iguales que ni los vendedores sabían en qué se diferenciaban.
+c: QuickTime | A finales de 1991 Apple había sacado QuickTime: vídeo en el ordenador. Al principio, del tamaño de un sello.
+q: ¿Cuánto más rápido era el LC II que el LC?
+r: El doble
+r: Diez veces
+r: *Prácticamente nada
+x: El atasco no estaba en el procesador, sino en la placa de 16 bits.
+f: d/d6/Macintosh_LC_II.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh LC II
+f: f/f8/Macintosh_LC_II_logic_board.jpg | 960 | Stephen Edmonds | CC BY-SA 2.5 | Las placas de dos LC II
+
+[colorclassic]
+n: Macintosh Color Classic
+l: El más mimado por los coleccionistas
+a: 1993 2
+b: Color
+t: mac
+j: 0
+d: Presentado | febrero de 1993
+d: Constructor | Apple
+d: Precio al salir | unos 1.400 dólares
+d: Su otro nombre | Performa 250
+d: Unidades | Apple no publicó la cifra
+h: Nueve años después del primer Macintosh, por fin uno compacto y en color. Tenía una cara nueva, casi una sonrisa, y una pantalla Sony Trinitron de 10 pulgadas, nítida como pocas.
+h: Por dentro era un LC II, y se le notaba. Pero la placa salía entera por detrás tirando de ella, como un cajón, y ahí empezó la leyenda.
+h: En Japón se convirtió en objeto de culto. Los aficionados le metieron placas de otros Mac, cada vez más potentes, hasta tener por fuera un juguete de 1993 y por dentro un ordenador del siglo siguiente.
+k: 68030
+p: Procesador | Motorola 68030 a 16 MHz
+p: Transistores | 273.000
+p: Memoria | 4 MB, ampliable a 10
+p: Coprocesador | opcional, con su zócalo
+p: Pantalla | Trinitron de 10 pulgadas, 512 x 384, 256 colores
+p: Discos | disquete de 1,44 MB y disco duro
+p: Ranura | una, la del LC
+i: Se enciende desde el teclado y lleva el micrófono en la frente, encima de la pantalla.
+i: Sus 512 x 384 puntos eran su punto débil: muchos juegos pedían 640 x 480. También eso se arregló a base de soldador.
+s: Sistema 7.1 al 7.6.1 | De fábrica.
+s: Mac OS 8 y 9 | Solo los trucados, con placas de otros Mac.
+e: Finder del Sistema 7 | En la pantalla más bonita que tuvo un Mac pequeño.
+g: ClarisWorks | Para todo.
+g: Myst | Con un poco de paciencia.
+g: SimCity 2000 | La ciudad se ve en tres dimensiones.
+g: HyperCard | Todavía, y por muchos años.
+g: Photoshop 2.5 | Pequeñito, pero en color.
+g: Glider | Un avión de papel por las habitaciones de una casa.
+c: Mystic | Es ponerle la placa de un LC 575: se enchufa casi sin tocar nada, y pasa de un 68030 a un 68040.
+c: Takky | Es ir más allá y meterle la de un Performa 630 o la de alguno de sus sucesores, ya con PowerPC. Hay quien llegó a un G3.
+c: En el museo | Hay uno en la colección del Museo de Arte Moderno de Nueva York.
+c: Con u, por favor | En los países de habla inglesa que no son Estados Unidos se vendió como «Colour Classic».
+c: Hermano secreto | El Color Classic II, el doble de rápido, se vendió en Japón, Canadá y Europa, pero no en Estados Unidos.
+q: ¿Qué es un «Mystic»?
+r: Un juego de cartas para Mac
+r: *Un Color Classic con la placa de un LC 575
+r: El salvapantallas de las tostadoras
+x: El conector es el mismo. Con él, el pequeño corre como un Quadra.
+f: 4/4f/Macintosh_Color_Classic.jpg | 0 | Scott Lawrence | uso libre citando al autor | Un Macintosh Color Classic
+
+[lciii]
+n: Macintosh LC III
+l: Esta vez, sí
+a: 1993 2
+b: LC III
+t: mac
+j: 0
+d: Presentado | 10 de febrero de 1993
+d: Constructor | Apple
+d: Precio al salir | unos 1.350 dólares
+d: Su otro nombre | Performa 450 y, algo más rápido, 460
+d: Unidades | Apple no publicó la cifra
+h: Apple hizo caso a las quejas y rehízo la placa: 32 bits de lado a lado y un procesador a 25 MHz. El resultado era el doble de rápido que un LC II y costaba menos.
+h: Salió en un día memorable: Apple presentó seis Mac de golpe, el mismo 10 de febrero de 1993.
+h: Cumplía lo que habían prometido los otros dos, y es el que recomiendan los aficionados que quieren un «LC» de verdad.
+k: 68030
+p: Procesador | Motorola 68030 a 25 MHz
+p: Transistores | 273.000
+p: Palabra | 32 bits, y ahora también en la placa
+p: Memoria | 4 MB, ampliable a 36
+p: Coprocesador | opcional, con su zócalo
+p: Pantalla | 640 x 480 con 256 colores; ampliable a miles
+p: Ranura | una, ampliada
+i: Estrenó en la familia los módulos de memoria de 72 contactos: con uno bastaba, en vez de tener que ponerlos por parejas.
+s: Sistema 7.1 al 7.6.1 | Y ya sin sufrir.
+s: NetBSD y Linux | Años después, los aficionados lo hicieron servidor de páginas web.
+e: Finder del Sistema 7 | Con miles de colores, si le ponías más memoria de vídeo.
+g: Photoshop 2.5 | Con una imagen pequeña, a gusto.
+g: SimCity 2000 | Por fin fluido.
+g: Prince of Persia 2 | Más grande y más difícil.
+g: Microsoft Word 5.1 | Para muchos, el mejor Word que ha habido.
+g: F/A-18 Hornet | Aviones con sombra.
+g: Oregon Trail II | Con vídeo.
+c: Un truco con dos resistencias | Cambiando de sitio unas piezas diminutas en la placa pasaba de 25 a 33 MHz. Apple hizo lo mismo y lo vendió como LC III+.
+c: Seis de golpe | Con él llegaron el Color Classic, los dos Centris, el Quadra 800 y un portátil en color.
+c: De la pizza a la web | Hubo quien colgó su página de Internet en un LC III debajo de la cama, y aguantó años.
+q: ¿Qué tenía el LC III que les faltaba al LC y al LC II?
+r: Lector de CD
+r: *Una placa de 32 bits
+r: Altavoces estéreo
+x: Los tres llevaban procesadores de 32 bits, pero solo este tenía una placa a la altura.
+f: 9/9b/Macintosh_LC_III_front.jpg | 960 | Stephen Edmonds | CC BY-SA 2.5 | Un Macintosh LC III
+
+[iivx]
+n: Macintosh IIvx
+l: El Mac que nació por una promesa
+a: 1992 10
+b: IIvx
+t: mac
+j: 0
+d: Presentado | octubre de 1992
+d: Constructor | Apple
+d: Precio al salir | unos 2.950 dólares
+d: Nombre en clave | Brazil
+d: Unidades | Apple no publicó la cifra
+h: John Sculley, el jefe de Apple, prometió en un discurso en Tokio un Mac con lector de CD. Se dice que los primeros sorprendidos fueron los ingenieros. Hubo que hacerlo a toda prisa.
+h: Le pusieron un procesador a 32 MHz en una placa que iba a 16. En las pruebas perdía contra el IIci, tres años más viejo.
+h: Y lo peor vino a los cuatro meses: Apple sacó el Centris 650, mucho mejor y más barato, y tuvo que rebajar el IIvx en más de un tercio. Imagina la cara de quien lo había estrenado en Navidad.
+k: 68030
+p: Procesador | Motorola 68030 a 32 MHz, con la placa a 16
+p: Transistores | 273.000
+p: Memoria | 4 MB, ampliable a 68
+p: Memoria rápida | 32 KB en la placa
+p: Coprocesador | 68882, de serie
+p: Pantalla | 640 x 480 con 256 colores, y miles con más memoria
+p: Ranuras | tres NuBus y una más, y un hueco para el CD
+i: La caja sí que era buena: de metal, con sitio para todo. La heredaron el Centris 650, el Quadra 650 y el primer Power Macintosh 7100.
+i: Por eso tenía arreglo: se le podía cambiar la placa por la de cualquiera de ellos.
+s: Sistema 7.1 al 7.6.1 | En CD, si querías.
+s: A/UX 3 | Unix, con el Finder de siempre.
+e: Finder del Sistema 7 | Un disco plateado aparece en el escritorio.
+g: Myst | Uno de los primeros que obligaban a tener CD.
+g: The Journeyman Project | Viajes en el tiempo y dos CD.
+g: Photoshop 2.5 | Con el coprocesador, algunos filtros volaban.
+g: Director 3 | Con él se hacía casi todo lo que se llamaba «multimedia».
+g: Enciclopedias en CD | Toda una estantería en un disco.
+g: QuarkXPress 3 | El pan de cada día de las imprentas.
+c: Que te hagan un IIvx | Entre los aficionados quedó como dicho: comprar algo justo antes de que saquen otro mejor y más barato.
+c: Manzana del camino | Una web de aficionados reparte el título de «road apple» a los peores diseños de Apple. En inglés es también lo que dejan los caballos por la calle. El IIvx lo tiene.
+c: A medio gas | Según esos cálculos rendía poco más de la mitad de lo que podía dar su procesador.
+q: ¿Quién metió prisa, sin querer, a los ingenieros del IIvx?
+r: Bill Gates
+r: Steve Jobs
+r: *Su propio jefe, con un discurso
+x: Sculley prometió en Tokio un Mac con lector de CD, y hubo que tenerlo.
+f: 3/3e/Macintosh_IIvx.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh IIvx
+
+[lc475]
+n: Macintosh LC 475
+l: Un Quadra en una caja de pizza
+a: 1993 10
+b: LC 475
+t: mac
+j: 0
+d: Presentado | octubre de 1993
+d: Constructor | Apple
+d: Precio al salir | desde unos 1.000 dólares
+d: Sus otros nombres | Quadra 605, Performa 475 y 476
+d: Unidades | Apple no publicó la cifra
+h: En 1991, un Mac con el 68040 era un equipo de estudio profesional y costaba miles de dólares. Dos años después, Apple metió uno casi igual en la caja de los LC y lo puso en unos mil.
+h: Lo vendió con tres nombres a la vez: Quadra para la oficina, LC para el colegio y Performa para casa. El ordenador era el mismo.
+h: Quien lo tuvo suele recordarlo con cariño: pequeño, callado, barato y muy, muy rápido.
+k: 68040
+p: Procesador | Motorola 68LC040 a 25 MHz
+p: Transistores | 1.200.000 en el 68040 entero
+p: Memoria rápida | 4 KB para datos y 4 KB para instrucciones
+p: Memoria | 4 MB, ampliable a 36 (y a más, por lo bajo)
+p: Coprocesador | no: es lo que le falta al «LC»
+p: Pantalla | hasta 832 x 624 con 256 colores y más
+p: Ranura | una, la del LC III
+i: En el 68LC040, «LC» quiere decir barato: es un 68040 sin la parte de los decimales. El zócalo es el mismo, así que muchos le pusieron después uno completo.
+i: El 68040 hace el trabajo de tres chips de los de antes, y a igual velocidad va unas tres veces más deprisa que un 68030.
+s: Sistema 7.1 a Mac OS 8.1 | Mac OS 8.1 fue el último para los procesadores de Motorola.
+s: NetBSD | Todavía hoy.
+e: Finder del Sistema 7.5 | Con reloj en la barra, por fin.
+e: Mac OS 8 | 1997: ventanas en gris y relieve.
+g: Marathon | Diciembre de 1994: la respuesta del Mac a Doom. Sus autores harían Halo.
+g: Myst | A pantalla completa y sin tirones.
+g: SimCity 2000 | Ciudades enteras.
+g: Netscape Navigator | Internet, con un módem al lado.
+g: Photoshop 3 | Llegan las capas.
+g: Warcraft | Orcos en la manzana.
+c: Aladino | Uno de sus nombres en clave era «Aladdin»; el otro, «Primus».
+c: Tres por uno | Un puentecito de plástico en la placa decide si dice que es un Quadra 605 o un LC 475.
+c: Contaba en doble | Motorola decía «25 MHz» y Apple llegó a anunciar «50/25» para no parecer lento al lado de los PC con 486 DX2.
+c: Un cristal de recambio | Cambiando una pieza del reloj, muchos subieron a 33 MHz sin que protestara.
+q: ¿Qué le falta al 68LC040 respecto al 68040?
+r: La memoria rápida
+r: *La unidad de decimales
+r: La mitad de los bits
+x: Por eso algunos programas de cálculo se negaban a arrancar en él.
+f: 7/7b/Apple_Macintosh_LC_475.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh LC 475
+z: 9/98/M-68LC040.jpg | 960 | Michal Pohořelský | CC BY-SA 2.5 | Un 68LC040, sacado de un LC 630
+
+[centris650]
+n: Macintosh Centris 650
+l: Ocho meses con ese nombre
+a: 1993 2
+b: Centris
+t: mac
+j: 0
+d: Presentado | 10 de febrero de 1993
+d: Constructor | Apple
+d: Precio al salir | desde 2.699 dólares
+d: Se llamó así | hasta octubre de 1993
+d: Unidades | Apple no publicó la cifra
+h: Apple tenía Mac baratos y tenía los Quadra, carísimos. Inventó la palabra «Centris» para los de en medio y puso en ellos, por primera vez, el 68040 a un precio razonable.
+h: Era tan buen ordenador que dejó en ridículo al IIvx, de su misma caja y solo cuatro meses mayor.
+h: Pero nadie entendía tantos nombres. A los ocho meses Apple borró la palabra Centris, le subió la velocidad y lo llamó Quadra 650.
+k: 68040
+p: Procesador | Motorola 68040 a 25 MHz (68LC040 en el barato)
+p: Transistores | 1.200.000
+p: Memoria rápida | 4 KB y 4 KB
+p: Memoria | de 4 a 136 MB
+p: Coprocesador | dentro del 68040
+p: Pantalla | hasta 1152 x 870 con 256 colores
+p: Ranuras | tres NuBus y una más
+i: El 68040 lleva dentro el coprocesador, pero recortado: suma, resta, multiplica, divide y saca raíces. Los senos y los logaritmos los hace un programa que se cuela sin que nadie lo note.
+i: Trabaja en cadena, como el 486, y salieron casi a la vez. Los dos rondan los 1,2 millones de transistores.
+s: Sistema 7.1 a Mac OS 8.1 | Toda su vida, con el mismo aspecto.
+s: A/UX 3 | El mejor Mac para el Unix de Apple.
+e: Finder del Sistema 7 | Ya con soltura.
+g: Photoshop 3 | Aquí empezaba a ser cómodo.
+g: QuarkXPress 3.3 | Una revista entera, en la mesa.
+g: Illustrator 5 | Degradados y capas.
+g: Premiere | Cortar vídeo sin tijeras.
+g: After Effects | 1993: antes de ser de Adobe.
+g: Marathon | A la hora de cerrar.
+c: El nombre más corto | «Centris» quería sonar a centro. Es una de las marcas de vida más breve de Apple.
+c: De los primeros en arrancar de un CD | Podías instalar el sistema sin un solo disquete.
+c: Nombre nuevo, brío nuevo | Al cambiar el nombre, el procesador pasó de 25 a 33 MHz.
+q: ¿Por qué desapareció el nombre Centris?
+r: Porque se incendiaban
+r: *Porque confundía, y pasaron a llamarse Quadra
+r: Porque era de otra marca
+x: En octubre de 1993, Apple dejó tres nombres: Quadra, LC y Performa.
+f: c/c5/Macintosh_Quadra_650.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | La misma caja, ya con el nombre de Quadra 650
+z: 6/62/Motorola_68040_Xc68040rc25b.jpg | 960 | Frank Zheng | CC BY-SA 3.0 | Un 68040 a 25 MHz
+
+[quadra650]
+n: Macintosh Quadra 650
+l: El equilibrio perfecto, justo antes del cambio
+a: 1993 10
+b: Quadra
+t: mac
+j: 0
+d: Presentado | octubre de 1993
+d: Constructor | Apple
+d: A la venta | hasta septiembre de 1994
+d: Su nombre anterior | Centris 650
+d: Unidades | Apple no publicó la cifra
+h: Es el Centris 650 con el procesador a 33 MHz y mejor nombre. Muchos lo consideran el Mac con 68040 más redondo: rápido, ampliable y sin las rarezas de otros.
+h: Le tocó una época difícil. En marzo de 1994 llegaron los Power Macintosh, con un procesador distinto hecho a medias con IBM y Motorola, y toda la familia 68000 quedó sentenciada.
+h: Apple hizo entonces algo asombroso: los Mac nuevos ejecutaban los programas viejos imitando por programa un 68040. Es lo mismo que hace SOMA MAC.
+k: 68040
+p: Procesador | Motorola 68040 a 33 MHz
+p: Transistores | 1.200.000
+p: Memoria rápida | 4 KB y 4 KB
+p: Memoria | de 8 a 136 MB
+p: Coprocesador | dentro del 68040
+p: Pantalla | hasta 1152 x 870 con 256 colores
+p: Ranuras | tres NuBus y una más
+i: El nombre de Quadra viene del cuatro de 68040. El cinco no llegó nunca: Motorola hizo el 68060, pero Apple no lo usó en ningún Mac.
+i: Con una tarjeta en su ranura se convertía en un Power Macintosh, y volvía a ser un Quadra al reiniciar.
+s: Sistema 7.1 a Mac OS 8.1 | El final de la línea para el 68040.
+s: A/UX 3.1 | El último Unix de Apple antes de Mac OS X.
+e: Finder del Sistema 7.5 | Arrastrar y soltar en todas partes.
+e: Mac OS 8 | Todavía cabía, y le sentaba bien.
+g: Photoshop 3 | Capas y mucha memoria.
+g: Premiere 4 | Vídeo de tamaño decente.
+g: Director 4 | Los CD-ROM de medio mundo.
+g: FileMaker Pro | La agenda, el almacén y las facturas.
+g: Marathon 2 | Con agua.
+g: Netscape Navigator | Y a diseñar páginas web.
+c: Un Mac dentro de otro | Durante años, partes del sistema de los Power Macintosh seguían escritas para el 68040 y se ejecutaban imitándolo. Casi nadie lo supo.
+c: Metal y clips | Se abre sin herramientas en unos segundos.
+c: Hoy | Es de los más buscados para revivir programas antiguos: corre todo lo de la época de Motorola.
+q: ¿Qué hacían los Power Macintosh con los programas antiguos?
+r: Los borraban
+r: Pedían comprarlos otra vez
+r: *Los ejecutaban imitando un 68040
+x: Un emulador dentro del propio sistema. Y funcionaba tan bien que apenas se notaba.
+f: c/c5/Macintosh_Quadra_650.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh Quadra 650
+z: a/ae/Motorola_68040_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio del 68040
+
+[performa580]
+n: Macintosh Performa 580
+l: Todo en uno, y al salón
+a: 1995 4
+b: P. 580
+t: mac
+j: 0
+d: Presentado | primavera de 1995
+d: Constructor | Apple
+d: Su otro nombre | LC 580, en los colegios
+d: Su hermano mayor | el 575, de 1994, con mejor pantalla
+d: Unidades | Apple no publicó la cifra
+h: Es la idea del primer Macintosh, crecida: el ordenador, la pantalla de 14 pulgadas, los altavoces y el lector de CD, en una sola pieza. Se enchufaba un cable y ya estaba.
+h: Llegó tarde, cuando los Power Macintosh llevaban un año en las tiendas. Era la manera barata de tener un Mac para la familia o para el aula, y uno de los últimos con procesador de la familia 68000.
+h: Tres años después, Apple volvió a la misma idea con plástico azul transparente. Aquel se llamó iMac.
+k: 68040
+p: Procesador | Motorola 68LC040 a 33 MHz
+p: Transistores | 1.200.000 en el 68040 entero
+p: Memoria | 8 MB, ampliable a 52
+p: Coprocesador | no
+p: Pantalla | 14 pulgadas, 640 x 480
+p: Discos | duro IDE, CD y disquete
+p: Extras | hueco para sintonizador de televisión
+i: Por fuera parece un 575, pero dentro lleva la placa del Performa 630: el disco duro es IDE, el de los PC, y no SCSI.
+i: Para ahorrar, la pantalla ya no era una Trinitron como en los 520, 550 y 575.
+s: Sistema 7.5 a Mac OS 8.1 | Recién encendido, con todo instalado.
+e: Finder del Sistema 7.5 | El de casi todos los Mac de esos años.
+e: At Ease | Cada niño, con su carpeta.
+g: ClarisWorks 3 | De regalo, como casi todo lo de esta lista.
+g: Kid Pix Studio | Ahora, con películas.
+g: Living Books | Cuentos en los que se podía tocar todo.
+g: Grolier Multimedia | La enciclopedia para los deberes.
+g: Myst | Con las luces apagadas.
+g: Peter Gabriel: Xplora 1 | Un disco que se paseaba.
+c: Un regalo con el ordenador | Los Performa venían cargados de programas y con un teléfono de ayuda, para quien no había tocado un ordenador en su vida.
+c: El primo del trueque | La placa de su hermano, el 575, es la que buscan los dueños de un Color Classic.
+c: Con ruedas | En muchos colegios americanos iban atados a un carrito, de clase en clase.
+q: ¿Qué Mac famosísimo recuperó la idea de este tres años después?
+r: *El iMac
+r: El Mac mini
+r: El iPod
+x: Todo en una pieza y un solo cable: agosto de 1998.
+f: 2/28/Macintosh_Performa_580CD_-_front.jpg | 960 | National Library of New Zealand | CC BY 3.0 NZ | Un Performa 580CD
+z: 9/98/M-68LC040.jpg | 960 | Michal Pohořelský | CC BY-SA 2.5 | Un 68LC040
+
+[performa630]
+n: Macintosh Performa 630
+l: El Mac que veía la tele
+a: 1994 7
+b: P. 630
+t: mac
+j: 0
+d: Presentado | 18 de julio de 1994
+d: Constructor | Apple
+d: Precio al salir | desde unos 1.200 dólares
+d: Sus otros nombres | Quadra 630 y LC 630
+d: Unidades | Apple no publicó la cifra
+h: Apple quiso un ordenador para el salón: tarjeta de televisión, entrada de vídeo, botones de volumen, auriculares por delante y mando a distancia. En 1994 sonaba a futuro.
+h: Para que saliera a buen precio rompió un tabú y usó discos duros IDE, los de los PC, en vez de los SCSI de toda la vida.
+h: Tuvo una versión rarísima, el 640 «DOS Compatible»: llevaba dentro, además, un PC entero con un 486. Con una combinación de teclas saltabas del Mac a Windows.
+k: 68040
+p: Procesador | Motorola 68LC040 a 33 MHz
+p: Transistores | 1.200.000 en el 68040 entero
+p: Memoria | 4 MB, ampliable a 36
+p: Coprocesador | no
+p: Pantalla | 640 x 480 con miles de colores, u 832 x 624 con 256
+p: Discos | duro IDE (el primer Mac en llevarlo) y CD
+p: Extras | televisión, vídeo, módem o red, cada uno en su hueco
+i: Toda la placa sale por detrás tirando de ella, como un cajón.
+i: Cada ampliación tenía su sitio: una para la tele, otra para el vídeo, otra para el módem. No había manera de equivocarse.
+s: Sistema 7.1.2 a Mac OS 8.1 | Y hasta el 9.1 con una tarjeta PowerPC.
+s: MS-DOS y Windows 3.1 | En el modelo que llevaba un 486 dentro.
+e: Finder del Sistema 7.5 | Con la tele en una ventana.
+g: Apple Video Player | Grababa trocitos de la tele. Muy cortos.
+g: Marathon | Y con auriculares.
+g: SimTower | Un rascacielos con ascensores que siempre se atascan.
+g: ClarisWorks | Cómo no.
+g: Full Throttle | Motos y chapa.
+g: Netscape Navigator | Muchos descubrieron Internet en uno de estos.
+c: Un cruzado del espectáculo | Tuvo varios nombres en clave: «Crusader», «Show Biz» y «Show & Tell».
+c: Dos ordenadores, un ratón | El 640 DOS Compatible llevaba un 486 DX2 a 66 MHz. En SOMA también tienes los dos, cada uno en su ventana.
+c: El mando a distancia | Servía para cambiar de canal en la ventana de la tele. También había quien lo usaba para que el Mac pareciera poseído.
+c: Donante de órganos | Sus placas, y las de sus sucesores, acabaron dentro de muchos Color Classic trucados.
+q: ¿Qué escondía dentro el Performa 640 «DOS Compatible»?
+r: Una calculadora
+r: *Un PC con un 486
+r: Un segundo Mac
+x: Con su memoria y su tarjeta de sonido. Se pasaba de uno a otro con el teclado.
+f: f/f4/Apple_Macintosh_Performa_630.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Performa 630
+f: 7/71/LC630.jpg | 960 | GeneralFreddy | CC BY 4.0 | Un LC 630, el mismo con otro nombre
+z: 9/98/M-68LC040.jpg | 960 | Michal Pohořelský | CC BY-SA 2.5 | El 68LC040 de uno de ellos

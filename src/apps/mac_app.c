@@ -3,6 +3,8 @@
  * apunta lo que se quiere (g_quiere). */
 #include <stddef.h>
 #include "mac_app.h"
+#include "maq_ficha.h"
+#include "maq_foto.h"
 #include "mac_aspecto.h"
 #include "mac_comparte.h"
 #include "mac_hfs.h"
@@ -514,8 +516,10 @@ static int crea(int u, uint32_t mb)
 void mac_app_init(void) { if (g_ini) return; conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_ini = 1; }
 void mac_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  mac_app_encendida(void) { return g_on; }
-uint32_t mac_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT };
+static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
+static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
+uint32_t mac_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA };
 static struct { int x, y, w, h, a, id; } g_z[64]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 64) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -528,7 +532,8 @@ static void panel(int x, int y, int w)
     maa_caja(x, y, w, PANEL_H, 0); int bx = x + 18, by = y + 12, xe = x + w - 16;
     bx += boton(bx, by, g_on ? "Apagar" : "Encender", !g_on && !g_rom[g_mod].hay ? MAA_NO : 0, !g_on, Z_ON, 0) + 18;
     if (g_on) { bx += boton(bx, by, "Reiniciar", 0, 0, Z_RESET, 0) + 18; int bw = maa_ancho("Pantalla completa", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Pantalla completa", 0, 0, Z_COMPLETA, 0); xe -= 16; } }
-    else if (g_mod == MACP_CLASSIC && g_rom[g_mod].hay) bx += boton(bx, by, "Arrancar de la ROM", 0, 0, Z_DE_ROM, 0) + 18;
+    if (!g_on) { int bw = maa_ancho("Historia", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Historia", ficha_a() ? MAA_PUESTO : 0, 0, Z_FICHA, g_mod); xe -= 16; } }
+    if (!g_on && g_mod == MACP_CLASSIC && g_rom[g_mod].hay) bx += boton(bx, by, "Arrancar de la ROM", 0, 0, Z_DE_ROM, 0) + 18;
     static const char *const VT[2][4] = { { "8 MHz", "16", "32", "64" }, { "16 MHz", "32", "64", "128" } }; const char *const *V = VT[MAC_PERFILES[g_mod].ii]; int vw = 4 * 44 + 24;
     if (bx + vw + 70 < xe) {
         maa_texto(bx, by, 28, "Velocidad", 12, SUAVE, 0); bx += maa_ancho("Velocidad", 12, 0) + 8;
@@ -548,7 +553,8 @@ static void galeria(int x, int y, int w, int h)
     int tot = ch + sep + rh, y0 = y + (h - tot) / 2, x0 = x + (w - N_MOD * cw - (N_MOD - 1) * sep) / 2; if (y0 < y + 6) y0 = y + 6;
     if (ch > 110 && cw > 90) for (int i = 0; i < N_MOD; i++) {
         int cx = x0 + i * (cw + sep), si = i == g_mod, hay = g_rom[i].hay; maa_ventana(cx, y0, cw, ch, MAC_PERFILES[i].largo, si); zona(cx, y0, cw, ch, Z_MOD, i);
-        maa_compacto(cx + 14, y0 + 34, cw - 28, ch - 34 - 62, i, hay);
+        { int b = ch > 170 ? 58 : 34; maa_compacto(cx + 14, y0 + b, cw - 28, ch - b - 62, i, hay); }
+        if (ch > 170) { int fw = maa_ancho("Ficha", 11, 1) + 18, fx = cx + cw - fw - 9; maa_boton(fx, y0 + 30, fw, 22, "Ficha", en(fx - 3, y0 + 27, fw + 6, 28) ? MAA_ENCIMA : 0, 0); zona(fx - 3, y0 + 27, fw + 6, 28, Z_FICHA, i); }
         maa_texto_en(cx + 8, y0 + ch - 52, cw - 16, 18, MOD_A[i], 12, SUAVE, 0, 1);
         const char *s = hay ? g_rom[i].bien ? "ROM lista" : "ROM con fallos" : "Falta la ROM"; int a = maa_ancho(s, 12, 1), ax = cx + (cw - a - 20) / 2; maa_marca(ax, y0 + ch - 27, 13, hay); maa_texto(ax + 20, y0 + ch - 30, 19, s, 12, hay ? g_rom[i].bien ? VERDE : ROJO : TINTA, 1);
     }
@@ -601,7 +607,8 @@ void mac_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
         if (g_on) {
             encaja(px + 16, py + 16, pw - 32, ph - 32, 0); fb_fill_rrect_aa(g_dx - 13, g_dy - 13, g_dw + 26, g_dh + 26, 12, 0xFF000000u); fb_fill_rrect_aa(g_dx - 12, g_dy - 12, g_dw + 24, g_dh + 24, 11, 0xFFD6D4C8u); fb_fill_rrect_aa(g_dx - 5, g_dy - 5, g_dw + 10, g_dh + 10, 6, 0xFF111110u);
             pinta_pantalla();
-        } else galeria(px, py, pw, ph);
+        } else if (ficha_a()) mfi_pinta(&g_fic, px, py, pw, ph, g_mx, g_my);
+        else galeria(px, py, pw, ph);
         if (g_msg[0]) { int mw = maa_ancho(g_msg, 12, 1) + 32; if (mw > pw - 20) mw = pw - 20; int mx = px + (pw - mw) / 2, my = py + ph - 44; fb_fill_rect((uint32_t)mx + 2, (uint32_t)my + 2, (uint32_t)mw, 32, 0x00383836u); fb_fill_rect((uint32_t)mx, (uint32_t)my, (uint32_t)mw, 32, TINTA); fb_fill_rect((uint32_t)mx + 1, (uint32_t)my + 1, (uint32_t)mw - 2, 30, 0x00FFFFFFu); maa_texto_en(mx + 14, my, mw - 20, 32, g_msg, 12, g_msg_malo ? ROJO : TINTA, 1, 0); }
     }
     if (g_dlg) {
@@ -656,11 +663,18 @@ static void saca(int u)
     static uint64_t t; static int cual = -1; uint64_t a = timer_get_uptime_ms(); if (g_on && !(cual == u && a - t < 7000)) { cual = u; t = a; avisa(u >= 2 && u < 4 ? "Apaga antes el Mac para quitar un disco duro. Si pulsas otra vez, se quita ahora." : "Mejor en el Mac: arrastra el disco a su papelera. Si pulsas otra vez, se saca ahora.", 0); return; }
     cual = -1; if (u == 4) quiere(Q_QUITA); else elige(u, "");
 }
+/* SOMA_1227_FICHAS: lo que contesta la ficha */
+static void ficha_haz(int r)
+{
+    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_MOD; k++) if (empieza(c, MOD_C[k]) && !c[slen(MOD_C[k])]) { g_mod = k; conf_guarda(); } g_fic.cual = -1; }
+    if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
+}
 static void sel_listo(void) { elige(g_sel_u, selector_ruta(&g_sel)); }
 int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h; g_mx = mx; g_my = my; g_ver++;
     if (selector_activo(&g_sel)) { if (selector_clic(&g_sel, mx, my) == SEL_LISTO) sel_listo(); return 1; }
+    if (ficha_a() && !g_dlg) { int r = mfi_clic(&g_fic, mx, my); if (r != MFI_NADA) { ficha_haz(r); return 1; } }
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) {
         int id = g_z[i].id;
         switch (g_z[i].a) {
@@ -670,6 +684,7 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_COMPLETA: pide_completa(); break;
         case Z_VEL: pon_vel(id); break;
         case Z_PANT: g_pant = (g_pant + 1) % 3; conf_guarda(); break;
+        case Z_FICHA: if (ficha_a()) g_fic.cual = -1; else mfi_abre(&g_fic, MFI_MAC, mfi_busca(MOD_C[id])); break;
         case Z_MOD: if (!g_on) { g_mod = id; conf_guarda(); } break;
         case Z_SACA: saca(id); break;
         case Z_CREA: g_dlg = id; break;
@@ -696,6 +711,7 @@ int mac_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
     if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
+    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
     raton_mira(mx, my, held); if (a != b) g_ver++;
     return a != b;
 }
@@ -704,6 +720,7 @@ int mac_app_key(char c)
     if (selector_activo(&g_sel)) { if (selector_tecla(&g_sel, c) == SEL_LISTO) sel_listo(); g_ver++; return 1; }
     if (g_dlg) { if (c == 27) { g_dlg = 0; g_ver++; } return 1; }
     if (g_on) { if (c == 13 && teclado_pulsada(0x38) && !teclado_pulsada(0x1C)) pide_completa(); else toque(c, keyboard_last_mods()); return 1; }
+    if (ficha_a()) { int r = mfi_tecla(&g_fic, c); if (r != MFI_NADA) { g_ver++; return 1; } }
     if (c == '\n' || c == '\r') { (void)enciende(0); return 1; }
     return 0;
 }
@@ -758,6 +775,13 @@ int mac_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | modelo plus|se|classic|iicx | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | velocidad 1|2|4|8 | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | estado]", "");
+    if (empieza(a, "ficha")) {                   /* SOMA_1227_FICHAS */
+        const char *q = a + 5; while (*q == ' ') q++;
+        if (!*q) q = MOD_C[g_mod];
+        if (!mfi_orden(q, o, max)) { linea(o, max, "Fichas: plus, se, classic, iicx, lc, lcii, colorclassic, lciii, iivx, lc475, centris650, quadra650, performa580, performa630, 8086, 286, 386, 486, pentium y mmx", ""); return 1; }
+        mfi_abre(&g_fic, MFI_MAC, mfi_busca(q)); g_ver++; return 1;
+    }
+    if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
+    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | modelo plus|se|classic|iicx | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | velocidad 1|2|4|8 | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

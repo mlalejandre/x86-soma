@@ -11,6 +11,7 @@
 #include "mac_hfs.h"
 #include "unidades.h"
 #include "selector.h"
+#include "maq_ficha.h"
 #include "pc_dibujo_1218.h"
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
@@ -104,6 +105,9 @@ int main(int argc, char **av)
     /* SOMA_1226_MAC_IICX: el de color: su ROM, su monitor, y se apaga solo */
     { static uint8_t r2[262144]; f = fopen("tests/mac_rom_1226.dat", "rb"); OK(f && fread(r2, 1, sizeof r2, f) > 1000); if (f) fclose(f); haz(MCO_ROM "/iicx.rom", r2, sizeof r2, 0); } OK(strstr(orden("roms"), "Macintosh IIcx: est")); pulsa(MOD, 3); OK(hay(PANT, 0)); pulsa(PANT, 0); OK(strstr(orden("monitor"), "832 x 624")); foto(dir, "10_iicx"); OK(strstr(orden("estado"), "16 MHz"));
     pulsa(ON, 0); OK(mac_app_encendida()); corre(6000); foto(dir, "11_color"); { int azul = 0; for (int i = 0; i < W * H; i++) azul += g_fb[i] == 0x0080FF; OK(azul > 50000); } OK(strstr(orden("informe"), "ROM 97221136")); orden("apaga"); OK(busca("/etc/somamac2.pram") && !mac_app_encendida());
+    /* SOMA_1227_FICHAS: la del SE desde su ventana, la de uno que aun no se enciende, y elegir el Classic desde la suya */
+    foto(0, ""); pulsa(17, 1); foto(dir, "12_ficha"); OK(!hay(MOD, 0)); OK(mac_app_key('3')); foto(0, ""); OK(mac_app_key(27) && hay(MOD, 0) && !mac_app_key(27)); OK(strstr(orden("ficha quadra650"), "Quadra 650")); foto(dir, "13_quadra");
+    OK(strstr(orden("ficha classic"), "999")); foto(0, ""); { int x = 0, y = 0; OK(mfi_donde(8, mfi_busca("classic"), &x, &y)); mac_app_click(x, y, 0, 0, W, H); } OK(strstr(orden("estado"), "Macintosh Classic") && hay(MOD, 0));
     if (fallos) return 1;
     printf("test_mac_app_1224: OK\n");
     return 0;

@@ -24,6 +24,8 @@
 #include "pc_red_scom.h"
 #include "pc_vudu_com.h"
 #include "pc_vudu.h"
+#include "maq_ficha.h"
+#include "maq_foto.h"
 #include "emu_ritmo.h"
 #ifndef WEB_HOST_TEST
 #include "unidades.h"
@@ -638,10 +640,12 @@ void pc_app_init(void) { if (g_ini) return; g_ini = 1; conf_lee(); for (int u = 
 void pc_app_vigila(void) { if (!g_ini) { if (vfs_size(CONF) > 0) pc_app_init(); } else pcu_mira(); }
 void pc_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  pc_app_encendida(void) { return g_on; }
-uint32_t pc_app_version(void) { return g_ver + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
+static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
+static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
+uint32_t pc_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -687,6 +691,7 @@ static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (
 #define PANEL_H 76
 #define UNID_H  64
 static const char *const PER_CPU[N_PER] = { "8086 a 4,77 MHz", "386 DX a 33 MHz", "486 DX2 a 66 MHz", "Pentium a 133 MHz", "286 a 12 MHz", "Pentium MMX a 200 MHz" };
+static const char *const PER_FICHA[N_PER] = { "8086", "386", "486", "pentium", "286", "mmx" };
 static const char *const PER_LLEVA[N_PER] = { "640 KB, VGA, Sound Blaster", "4 MB, SVGA, Sound Blaster Pro", "16 MB, SVGA, Sound Blaster 16", "32 MB, Voodoo, Sound Blaster 16", "2 MB, VGA, Sound Blaster", "64 MB, Voodoo, Sound Blaster 16" };
 static int estado_de(int x, int y, int w, int h, int puesto) { return (en(x, y, w, h) ? PCA_ENCIMA : 0) | (puesto ? PCA_PUESTO : 0); }
 static void rotulo(int cx, int y, const char *s) { tx(cx - tw(s, 10, 0) / 2, y, 14, s, 10, C_DIM, 0); }
@@ -705,7 +710,8 @@ static void panel(int x, int y, int w)
     }
     bx += 40;
     if (g_on) { int bw = tw("Pantalla completa", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Pantalla completa", 0, Z_COMPLETA, 0); xe -= 14; } }
-    else { int bw = tw("Juegos", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Juegos", g_vista ? 2 : 0, Z_VISTA, 0); xe -= 14; } }
+    else { int bw = tw("Juegos", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Juegos", g_vista ? 2 : 0, Z_VISTA, 0); xe -= 8; }
+        bw = tw("Historia", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Historia", ficha_a() ? 2 : 0, Z_FICHA, g_per); xe -= 14; } }
     if (xe - bx > 80) {
         fb_fill_rect_alpha(bx - 10, y + 12, 1, PANEL_H - 24, 0x28FFFFFFu); pca_chip(bx, y + 9, 76, PANEL_H - 18, per_a()); if (!g_on) zona(bx, y + 6, xe - bx, PANEL_H - 12, Z_CHIP, 0);
         int k = g_jug; if (xe - bx > 210) txc(bx + 88, y + 16, xe - bx - 88, 22, k >= 0 ? g_j[k].nombre : PER_CPU[per_a()], 14, C_TXT, 1);
@@ -727,6 +733,7 @@ static void galeria(int x, int y, int w, int h)
         if (letra) { const char *n = letra > 40 ? PER_CPU[p] : PER_T[p]; int a = tw(n, 13, 1); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - letra - 2, cw - 12, 22, n, 13, si ? 0x00FFFFFFu : C_TXT, 1);
             if (letra > 40) { a = tw(PER_LLEVA[p], 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 27, cw - 12, 18, PER_LLEVA[p], 11, C_DIM, 0); } }
         zona(cx, cy, cw, ch, Z_PER, p);
+        if (letra > 40) { int fw = tw("Ficha", 11, 1) + 18, fx = cx + cw - fw - 8, fy = cy + 8, s2 = en(fx, fy, fw, 22); fb_fill_rrect_aa(fx, fy, fw, 22, 11, s2 ? 0xFF38BDF8u : 0xE0223050u); tx(fx + 9, fy, 22, "Ficha", 11, s2 ? 0x00061018u : 0x00BAE6FDu, 1); zona(fx - 4, fy - 4, fw + 8, 30, Z_FICHA, p); }
     }
 }
 static uint32_t g_luces_v;                        /* las luces que se pintaron */
@@ -794,6 +801,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         g_dx = dx; g_dy = dy; g_dw = dw; g_dh = dh;
         fb_fill_rect((uint32_t)px, (uint32_t)py, (uint32_t)pw, (uint32_t)ph, 0x00000000u);
         if (g_on && g_iw) fb_blit_scale_suave(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+        else if (ficha_a()) mfi_pinta(&g_fic, x, y + PANEL_H, w, uy0 - y - PANEL_H, g_mx, g_my);
         else if (!g_on && g_vista) juegos_pinta(px, py, pw, ph);
         else if (!g_on) galeria(px, py, pw, ph);
         if (g_msg[0]) { int mw = tw(g_msg, 12, 0) + 28; if (mw > pw) mw = pw; int mx = px + (pw - mw) / 2; fb_fill_rrect_aa(mx, py + ph - 42, mw, 32, 9, FF(g_msg_malo ? 0x004A1620u : 0x00123524u)); txc(mx + 14, py + ph - 42, mw - 20, 32, g_msg, 12, g_msg_malo ? C_ROJO : C_VERDE, 0); }
@@ -836,19 +844,28 @@ static void elige_cd(const char *r)
     if (g_cd.ruta[0]) avisa("CD puesto.", 0);
     conf_guarda(); g_ver++;
 }
+/* SOMA_1227_FICHAS: lo que contesta la ficha */
+static void ficha_abre(int per) { if (per >= 0 && per < N_PER) mfi_abre(&g_fic, MFI_PC, mfi_busca(PER_FICHA[per])); }
+static void ficha_haz(int r)
+{
+    if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_PER; k++) if (empieza(c, PER_FICHA[k]) && !c[slen(PER_FICHA[k])]) { g_per = k; conf_guarda(); } g_fic.cual = -1; g_vista = 0; }
+    if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
+}
 static void sel_listo(void) { if (g_sel_u == 4) elige_cd(selector_ruta(&g_sel)); else elige(g_sel_u, selector_ruta(&g_sel)); }
 int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h;
     g_mx = mx; g_my = my; g_ver++;
     if (selector_activo(&g_sel)) { if (selector_clic(&g_sel, mx, my) == SEL_LISTO) sel_listo(); return 1; }
+    if (ficha_a() && !g_dlg) { int r = mfi_clic(&g_fic, mx, my); if (r != MFI_NADA) { ficha_haz(r); return 1; } }
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) {
         int id = g_z[i].id;
         switch (g_z[i].a) {
         case Z_ON: if (g_on) apaga(); else (void)enciende(); break;
         case Z_RESET: quiere(Q_REINICIA); break;
         case Z_COMPLETA: pide_completa(); break;
-        case Z_VISTA: g_vista = !g_vista; g_jdes = 0; if (g_vista) juegos_mira(); break;
+        case Z_FICHA: if (ficha_a() && id == g_per) g_fic.cual = -1; else ficha_abre(id); break;
+        case Z_VISTA: g_vista = ficha_a() || !g_vista; g_fic.cual = -1; g_jdes = 0; if (g_vista) juegos_mira(); break;
         case Z_J: (void)juega(id); break;
         case Z_JPROG: case Z_JPER: case Z_JVEL: case Z_JMAS: if (id < g_jn) {
             struct pcj *j = &g_j[id]; int q = g_z[i].a; j->visto = 1;
@@ -856,7 +873,7 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
             juegos_guarda(); } break;
         case Z_VEL: pon_vel(vel_a() + id); break;
         case Z_PER: if (!g_on) { g_per = id; conf_guarda(); } break;
-        case Z_CHIP: g_vista = 0; break;
+        case Z_CHIP: g_vista = 0; g_fic.cual = -1; break;
         case Z_TURBO: pon_turbo(g_lento); break;
         case Z_S: abre_s(); break;
         case Z_SACA: if (id == 4) elige_cd(""); else elige(id, ""); break;
@@ -881,7 +898,9 @@ int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
     if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
+    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
     raton_mira(mx, my, held);
+    if (wheel && g_vista && ficha_a()) wheel = 0;
     if (wheel && g_vista && !g_on) { g_jdes -= wheel * 2; g_ver++; return 1; }
     if (a != b) g_ver++;
     return a != b;
@@ -894,6 +913,7 @@ int pc_app_key(char c)
         if (c == 13 && teclado_pulsada(0x38) && !teclado_pulsada(0x1C)) pide_completa(); else toque(c, keyboard_last_mods());
         return 1;                                /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
     }
+    if (ficha_a()) { int r = mfi_tecla(&g_fic, c); if (r != MFI_NADA) { g_ver++; return 1; } }
     if (c == '\n' || c == '\r') { (void)enciende(); return 1; }
     return 0;
 }
@@ -971,6 +991,13 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         uint32_t n = 0; for (const char *s = a + 7; *s && n < sizeof g_tec; s++) g_tec[n++] = *s == '~' ? '\r' : *s;
         g_tec_f = 0; g_tec_i = 0; g_tec_n = n; linea(o, max, "Tecleado", ""); return 1;
     }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad 1-10 | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | estado]", "");
+    if (empieza(a, "ficha")) {                   /* SOMA_1227_FICHAS */
+        const char *q = a + 5; while (*q == ' ') q++;
+        if (!*q) q = PER_FICHA[per_a()];
+        if (!mfi_orden(q, o, max)) { linea(o, max, "Fichas: 8086, 286, 386, 486, pentium, mmx, plus, se, classic, iicx, lc, lcii, colorclassic, lciii, iivx, lc475, centris650, quadra650, performa580 y performa630", ""); return 1; }
+        mfi_abre(&g_fic, MFI_PC, mfi_busca(q)); g_ver++; return 1;
+    }
+    if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad 1-10 | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

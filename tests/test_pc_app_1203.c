@@ -9,6 +9,7 @@
 #include "pc_app.h"
 #include "pc_prog_1202.h"
 #include "pc_juegos.h"
+#include "maq_ficha.h"
 #include "pc_dibujo_1218.h"
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
@@ -122,7 +123,10 @@ int main(int argc, char **av)
     pulsa(TURBO, 0); OK(strstr(orden("turbo no"), "no")); foto(dir, "12_sin_turbo"); orden("enciende"); corre(300); foto(0, ""); pulsa(TURBO, 0); corre(300); foto(dir, "13_turbo"); orden("apaga"); foto(0, "");
     { int x = 0, y = 0; static const char U[] = "/usuario/DOS/prueba.img", V[] = "/usuario/a.txt\n/usuario/b"; OK(pc_app_donde(9, 0, &x, &y)); OK(!strcmp(pc_app_encima(U, sizeof U - 1, x, y), "Poner en A:")); OK(!strcmp(pc_app_encima(V, sizeof V - 1, x, y), "Copiar en S:"));
       OK(!strcmp(pc_app_encima(U, sizeof U - 1, W / 2, H / 2), "Copiar en S:")); pc_app_suelta(V, sizeof V - 1, W / 2, H / 2); OK(!strcmp(g_solt, V)); orden("disco a fuera"); pc_app_suelta(U, sizeof U - 1, x, y); OK(strstr(orden("estado"), "A: /usuario/DOS/prueba.img")); }
-    if (fallos) return 1;
+    /* SOMA_1227_FICHAS: la del 486, desde su tarjeta; se pasa a la de un Mac, se vuelve y se elige otro ordenador desde su ficha */
+    orden("apaga"); foto(0, ""); { int x = 0, y = 0; OK(pc_app_donde(20, 2, &x, &y)); pc_app_click(x, y, 0, 0, W, H); } foto(dir, "14_ficha"); OK(!pc_app_donde(PER, 0, &(int){ 0 }, &(int){ 0 })); OK(pc_app_mouse(W / 2, H / 2, 0, 0, W, H, -3, 0) >= 0); OK(pc_app_key('2') && pc_app_key(27)); foto(0, ""); OK(pc_app_donde(PER, 0, &(int){ 0 }, &(int){ 0 }) && !pc_app_key(27));
+    OK(strstr(orden("ficha 286"), "80286")); foto(0, ""); { int x = 0, y = 0, n = mfi_busca("286"); OK(mfi_donde(8, n, &x, &y)); pc_app_click(x, y, 0, 0, W, H); } OK(strstr(orden("estado"), "286")); OK(strstr(orden("ficha zx81"), "Fichas:")); OK(strstr(orden("fotos"), "Mi unidad"));
+    orden("ficha classic"); orden("enciende"); foto(0, ""); OK(pc_app_encendida() && !pc_app_donde(7, 0, &(int){ 0 }, &(int){ 0 })); orden("apaga"); if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;
 }
