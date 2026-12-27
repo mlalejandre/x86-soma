@@ -8,7 +8,7 @@
 #define C (&m->c30)
 #define LC (m->p->lc)
 #define DE24 (LC <= LC_SPICE)                                    /* solo miran 25 hilos de la direccion: el 31 y del 23 al 0 */
-#define SON8 (LC != LC_SPICE && LC != LC_SONORA)                  /* el sonido, de una sola cola */
+#define SON8 (LC != LC_SPICE && LC < LC_SONORA)                  /* el sonido, de una sola cola */
 #define R(i) (II->rbv[i])
 enum { R_PB = 0, R_CONF = 1, R_RANURAS = 2, R_VIDEO = 0x10, R_RAN_ON = 0x12, R_IER = 0x13 };
 enum { S_MODO = 0x18, S_FONDO, S_MONITOR, S_PRUEBA };             /* los cuatro registros de video del Sonora, guardados detras */
@@ -17,6 +17,7 @@ enum { A_VER = 0, A_MODO, A_CTRL, A_COLA, A_EST, A_ONDAS, A_VOL, A_RELOJ };
 /* ---------------------------------------------------------------- el segundo VIA */
 static void mira(struct mac_maq *m)
 {
+    if (LC >= LC_JR) { m40_mira(m); return; }
     uint8_t *f = &II->v2.ifr; if (~R(R_RANURAS) & R(R_RAN_ON) & 0x78) *f |= 2; else *f &= (uint8_t)~2;
     if (II->a.pide) *f |= 0x10; else *f &= (uint8_t)~0x10;       /* los dos duran lo que dure su causa */
     mac_via2_pide(m, 0);
@@ -83,19 +84,19 @@ static void son_e(struct mac_maq *m, uint32_t r, uint8_t d) { if (r > 3) return;
 /* ---------------------------------------------------------------- el sonido: el ASC, sin ondas y sin apagarse; en el V8, de un solo canal */
 static void est(struct mac_maq *m)
 {
-    struct mac_asc *a = &II->a; uint32_t x = a->n[0], y = a->n[1];
+    struct mac_asc *a = &II->a; uint32_t x = a->n[0], y = a->n[1]; if (LC >= LC_JR) { a->r[A_EST] = (uint8_t)((x < 512) | (!x || x > 1022) << 1 | (y < 512) << 2 | (!y || y > 1022) << 3); return; }      /* cada oreja, lo suyo */
     a->r[A_EST] = (uint8_t)(SON8 ? (x < 512) | (!x || x > 1022) << 1 : 2 | (x < 512 || y < 512) << 2 | (!x || !y || x > 1022 || y > 1022) << 3);
 }
-static uint32_t asc_l(struct mac_maq *m, uint32_t o)
+uint32_t mlc_asc_l(struct mac_maq *m, uint32_t o)
 {
     struct mac_asc *a = &II->a; o &= 0xFFF; if (o < 0x800) return a->f[o]; if (o == 0xF09 || o == 0xF29) return SON8 ? 1 : a->no[o >> 5 & 1]; o -= 0x800;
     switch (o) {
-    case A_VER: return SON8 ? 0xE8 : 0xBC; case A_MODO: return 1; case A_CTRL: case A_COLA: return SON8; case A_ONDAS: case A_RELOJ: case 10: return 0;
+    case A_VER: return SON8 ? 0xE8 : LC >= LC_JR ? 0xB0 : 0xBC; case A_MODO: return 1; case A_CTRL: case A_COLA: return SON8; case A_ONDAS: case A_RELOJ: case 10: return 0;
     case A_EST: { uint8_t v; est(m); v = a->r[A_EST]; if (!(v & (SON8 ? 1 : 4)) && a->pide) { a->pide = 0; mira(m); } return v; }
     default: return o < sizeof a->r ? a->r[o] : 0;
     }
 }
-static void asc_e(struct mac_maq *m, uint32_t o, uint8_t d)
+void mlc_asc_e(struct mac_maq *m, uint32_t o, uint8_t d)
 {
     struct mac_asc *a = &II->a; o &= 0xFFF;
     if (o < 0x800) { uint32_t k = o >> 10; if (k && SON8) return; if (a->n[k] < 1024) { a->f[k * 1024 + ((a->lee[k] + a->n[k]) & 1023)] = d; a->n[k]++; } if (SON8 && a->pide) { est(m); if (!a->r[A_EST]) { a->pide = 0; mira(m); } } return; }
@@ -103,16 +104,16 @@ static void asc_e(struct mac_maq *m, uint32_t o, uint8_t d)
     o -= 0x800; if (o == A_COLA && d & 0x80) a->n[0] = a->n[1] = a->lee[0] = a->lee[1] = 0;
     if (o == A_VOL) a->r[o] = d;
 }
-static int muestra(struct mac_maq *m)
+int mlc_muestra(struct mac_maq *m)
 {
     struct mac_asc *a = &II->a; int s = 0, antes = a->pide;
     for (uint32_t k = 0; k < (SON8 ? 1u : 2u); k++) if (a->n[k]) { s += (int)a->f[k * 1024 + a->lee[k]] - 128; a->lee[k] = (uint16_t)((a->lee[k] + 1) & 1023); a->n[k]--; }
-    if (SON8) { s *= 2; if (a->n[0] < 512) a->pide = 1; } else if (!a->no[0] || ((a->n[0] < 512 || a->n[1] < 512) && !a->no[1])) a->pide = 1;
+    if (SON8) { s *= 2; if (a->n[0] < 512) a->pide = 1; } else if (LC >= LC_JR) { if ((a->n[0] < 512 && !a->no[0]) || (a->n[1] < 512 && !a->no[1])) a->pide = 1; } else if (!a->no[0] || ((a->n[0] < 512 || a->n[1] < 512) && !a->no[1])) a->pide = 1;
     if (a->pide != antes) mira(m);
     return s * (m->mcu.volumen + 1) * 14;                        /* el volumen lo lleva otro chip, al que se le habla por Egret */
 }
 /* ---------------------------------------------------------------- la disquetera nueva (SWIM2), sin disco. Los discos los lleva el controlador de SOMA */
-static uint32_t swim2(struct mac_maq *m, uint32_t r, int esc, uint8_t d)
+uint32_t mlc_swim2(struct mac_maq *m, uint32_t r, int esc, uint8_t d)
 {
     uint8_t *s = II->swim; r &= 7;                               /* 0 a 3, los parametros; 4, las fases; 5, ajustes; 6, el modo; 7, por que parametro va */
     if (esc) { if (r == 3) { s[s[7]] = d; s[7] = (uint8_t)((s[7] + 1) & 3); } else if (r == 4 || r == 5) s[r] = d; else if (r == 6) { s[6] = (uint8_t)((s[6] & ~d) | 0x40); s[7] = 0; } else if (r == 7) s[6] |= d; return 0; }
@@ -149,8 +150,8 @@ static int aparato(struct mac_maq *m, uint32_t o, int esc, uint8_t d)
     case 0x00: if (esc) mac_via_e(m, &m->v, o >> 9 & 15, d); else return (int)mac_via_l(m, &m->v, o >> 9 & 15); return 0;
     case 0x02: if (esc) mac_scc_e(m, o, d); else return (int)mac_scc_l(m, o); return 0;
     case 0x08: if (esc) mac_scsi_e(m, o, d); else return (int)mac_scsi_l(m, o); return 0;
-    case 0x0A: if (esc) asc_e(m, o & 0x1FFF, d); else return (int)asc_l(m, o & 0x1FFF); return 0;
-    case 0x0B: return LC == LC_SPICE || LC == LC_SONORA ? (int)swim2(m, o >> 9, esc, d) : (int)mac_iwm(m, o, esc, d);
+    case 0x0A: if (esc) mlc_asc_e(m, o & 0x1FFF, d); else return (int)mlc_asc_l(m, o & 0x1FFF); return 0;
+    case 0x0B: return LC == LC_SPICE || LC == LC_SONORA ? (int)mlc_swim2(m, o >> 9, esc, d) : (int)mac_iwm(m, o, esc, d);
     case 0x12: if (esc) dac_e(m, o & 3, d); else return (int)dac_l(m, o & 3); return 0;
     case 0x13: if (esc) rv_e(m, o & 0x1FFF, d); else return (int)rv_l(m, o); return 0;
     case 0x14: if (LC != LC_SONORA) return -1; if (esc) son_e(m, o & 7, d); else return (int)son_l(m, o & 7); return 0;
@@ -195,20 +196,25 @@ void mlc_discos(struct mac_maq *m, const uint8_t *b, uint32_t n)
 }
 int mlc_salta(struct mac_maq *m, uint32_t entrada) { if (!II->sony_b) return 0; if (!II->rom_v) { II->rom_v = 1; mcpu_vacia(C); } C->pc = (C->pc0 & ~(m->rom_n - 1)) | (II->sony_b + entrada * 4); return 1; }
 /* ---------------------------------------------------------------- encender y andar */
-uint32_t mlc_pa(const struct mac_maq *m) { static const uint8_t P[6] = { 0, 0xD5, 0x93, 0x82, 0xD5, 0x80 }; return P[LC]; }      /* las ocho lineas que dicen a la ROM que placa es */
+uint32_t mlc_pa(const struct mac_maq *m) { if (LC >= LC_JR) return m40_pa(m);
+    static const uint8_t P[6] = { 0, 0xD5, 0x93, 0x82, 0xD5, 0x80 }; return P[LC]; }      /* las ocho lineas que dicen a la ROM que placa es */
 void mlc_reinicia(struct mac_maq *m)
 {
+    if (LC >= LC_JR) { m40_reinicia(m); return; }
     __builtin_memset(&II->v2, 0, sizeof II->v2); __builtin_memset(&II->a, 0, sizeof II->a); __builtin_memset(II->rbv, 0, sizeof II->rbv); __builtin_memset(II->swim, 0, sizeof II->swim); II->b24 = 0; II->rom_v = 0; II->d_i = II->d_dir = II->d_modo = 0;
     R(R_RANURAS) = 0x7F; R(R_CONF) = 0xC0; R(S_MODO) = 0x9F; R(S_MONITOR) = 8; II->swim[6] = 0x40; for (uint32_t i = 0; i < 256; i++) II->pal[i] = (255 - i) * 0x10101u; pantalla(m); mcpu_vacia(C);
 }
 int mlc_linea(struct mac_maq *m)
 {
+    if (LC >= LC_JR) return m40_linea(m);
     if (m->linea == m->h * MAC_LINEAS / (m->h + 28) && !(LC == LC_SONORA && (R(S_MODO) & 0x1F) == 0x1F)) { R(R_RANURAS) &= 0xBF; mira(m); } else if (!m->linea) { R(R_RANURAS) |= 0x40; mira(m); }      /* el aviso de la pantalla, mientras vuelve arriba */
-    return muestra(m);
+    return mlc_muestra(m);
 }
-const uint8_t *mlc_video(const struct mac_maq *m, uint32_t *n) { *n = II->fila * m->h; return LC == LC_EAGLE ? m->ram + 0x1F9A80 : II->vram; }      /* el Classic II la lleva en los dos primeros megas de la placa */
+const uint8_t *mlc_video(const struct mac_maq *m, uint32_t *n) { if (LC >= LC_JR) return m40_video(m, n);
+    *n = II->fila * m->h; return LC == LC_EAGLE ? m->ram + 0x1F9A80 : II->vram; }      /* el Classic II la lleva en los dos primeros megas de la placa */
 void mlc_imagen(const struct mac_maq *m, uint32_t *px)
 {
+    if (LC >= LC_JR) { m40_imagen(m, px); return; }
     uint32_t n, k = II->modo, b = 1u << k, w = m->w; const uint8_t *v = mlc_video(m, &n);
     for (uint32_t y = 0; y < m->h; y++, v += II->fila) {
         if (II->negro) { for (uint32_t x = 0; x < w; x++) *px++ = 0; }

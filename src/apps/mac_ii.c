@@ -230,8 +230,8 @@ static void parchea(struct mac_maq *m)
 void mai_enciende(struct mac_maq *m)
 {
     uint8_t *q = m->ram + m->ram_n; II->vram = q; II->decl = q + MLC_VRAM; II->rom_e = II->decl + MAI_DECL; if (m->p->mono) { m->w = MAC_W; m->h = MAC_H; } else { m->w = MAI_PANT[II->pant][0]; m->h = MAI_PANT[II->pant][1]; }
-    __builtin_memset(C, 0, sizeof *C); C->modelo = m->p->cpu; C->con_fpu = 1; C->ctx = m; C->pagina = pagina; C->lee = lee; C->esc = escr; C->reset_ext = reset_ext; C->gancho = gancho; __builtin_memset(II->vram, 0, MLC_VRAM); parchea(m);
-    if (m->p->lc) { C->pagina = mlc_pagina; C->lee = mlc_lee; C->esc = mlc_escribe; mlc_discos(m, MAI_SONY, sizeof MAI_SONY); } else declara(m);      /* SOMA_1244_MAC_LC: la pantalla va en la placa */
+    __builtin_memset(C, 0, sizeof *C); C->modelo = m->p->cpu; C->con_fpu = !(m->p->cpu == 40 && m->p->id & 4); C->ctx = m; C->pagina = pagina; C->lee = lee; C->esc = escr; C->reset_ext = reset_ext; C->gancho = gancho; __builtin_memset(II->vram, 0, MLC_VRAM); parchea(m);
+    if (m->p->lc) { if (m->p->lc < LC_JR) { C->pagina = mlc_pagina; C->lee = mlc_lee; C->esc = mlc_escribe; } else { C->pagina = m40_pagina; C->lee = m40_lee; C->esc = m40_escribe; } mlc_discos(m, MAI_SONY, sizeof MAI_SONY); } else declara(m);      /* SOMA_1244_MAC_LC: la pantalla va en la placa */
 }
 void mai_aparatos(struct mac_maq *m) { if (m->p->lc) { mlc_reinicia(m); return; }
     __builtin_memset(&II->v2, 0, sizeof II->v2); __builtin_memset(&II->a, 0, sizeof II->a); II->irq = II->irq_on = 0; __builtin_memset(II->rbv, 0, sizeof II->rbv); II->rbv[RB_DATO] = 0xFF; if (II->b24) { II->b24 = 0; mcpu_vacia(C); } }
@@ -256,6 +256,10 @@ uint32_t mai_informe(const struct mac_maq *cm, char *o, uint32_t cap)
     n = sale(o, cap, n, "\nCodigo"); for (uint32_t i = 0; i < 8; i++) n = sx(o, cap, n, i == 4 ? " >" : " ", mac_l16(m, c->pc - 8 + i * 2), 4);
     n = sx(o, cap, n, "\nMMU ", c->tc, 8); n = sx(o, cap, n, " VBR ", c->vbr, 8); n = sx(o, cap, n, " CACR ", c->cacr, 4); n = sale(o, cap, n, " Excepciones"); for (uint32_t i = 2; i < 64; i++) if (c->cuenta_exc[i] && i != 10) { n = sx(o, cap, n, " ", i, 2); n = sx(o, cap, n, ":", c->cuenta_exc[i], 4); }
     for (int k = 0; k < 2; k++) { const struct mac_via *v = k ? &II->v2 : &m->v; n = sx(o, cap, n, k ? "\nVIA2 A " : "\nVIA1 A ", v->ora, 2); n = sx(o, cap, n, "/", v->ddra, 2); n = sx(o, cap, n, " B ", v->orb, 2); n = sx(o, cap, n, "/", v->ddrb, 2); n = sx(o, cap, n, " ACR ", v->acr, 2); n = sx(o, cap, n, " PCR ", v->pcr, 2); n = sx(o, cap, n, " IFR ", v->ifr, 2); n = sx(o, cap, n, " IER ", v->ier, 2); }
+    if (m->p->cpu == 40) {                                       /* SOMA_1249_MAC_QUADRA */
+        const struct mac_q4 *q = &m->q4; n = sx(o, cap, n, "\nMMU40 ", c->tc4, 4); n = sx(o, cap, n, " URP ", c->urp, 8); n = sx(o, cap, n, " SRP ", c->srp4, 8); n = sx(o, cap, n, " ITT ", c->itt[0], 8); n = sx(o, cap, n, " ", c->itt[1], 8); n = sx(o, cap, n, " DTT ", c->dtt[0], 8); n = sx(o, cap, n, " ", c->dtt[1], 8);
+        n = sale(o, cap, n, "\nPantalla"); for (uint32_t i = 0; i < 8; i++) n = sx(o, cap, n, " ", m->p->lc == LC_F108 ? q->reg[i] : q->da[i], 3); n = sale(o, cap, n, " /"); for (uint32_t i = 0; i < 26; i++) if (i < 2 || i > 15) n = sx(o, cap, n, " ", q->sw[i], 3); n = sx(o, cap, n, " DAC ", q->pb, 2); n = sx(o, cap, n, " ", q->pb1, 2); n = sx(o, cap, n, " fila ", II->fila, 4); n = sx(o, cap, n, " base ", q->ini, 6); n = sx(o, cap, n, "  SCSI orden ", q->s.r[3], 2);
+    }
     if (m->p->lc) {                                              /* SOMA_1244_MAC_LC: los registros de su chip y lo ultimo que se ha hablado con Egret (> el Mac, < el) */
         const struct mac_mcu *e = &m->mcu; n = sale(o, cap, n, "\nPlaca"); for (uint32_t i = 0; i < 32; i++) if (i < 4 || i == 16 || i == 18 || i > 23) n = sx(o, cap, n, " ", II->rbv[i], 2);
         n = sx(o, cap, n, "\nEgret ", e->est, 1); n = sx(o, cap, n, " hilos ", (uint32_t)e->pide << 8 | (uint32_t)e->ses << 4 | e->llena, 3); n = sx(o, cap, n, " mira ", e->mira, 1); n = sx(o, cap, n, " segundo ", e->segundo, 1); n = sx(o, cap, n, " discos ", II->sony_b, 5);

@@ -10,6 +10,9 @@ const struct mac_perfil MAC_PERFILES[MACP_N] = {
     /* SOMA_1244_MAC_LC: mhz 32 el del IIvx: anda a cuatro veces 7,83 */
     { "LC", "Macintosh LC", 524288, 4096, 1, 1, 1, 20, 3, 14, 0, 0, 0, 16, 0, LC_V8 }, { "LC II", "Macintosh LC II", 524288, 8192, 1, 1, 1, 30, 3, 14, 0, 0, 0, 16, 0, LC_V8 }, { "Classic II", "Macintosh Classic II", 524288, 8192, 1, 1, 1, 30, 3, 14, 1, 0, 0, 16, 0, LC_EAGLE },
     { "Color Classic", "Macintosh Color Classic", 1048576, 8192, 1, 1, 1, 30, 3, 14, 0, 0, 0, 16, 0, LC_SPICE }, { "LC III", "Macintosh LC III", 1048576, 8192, 1, 1, 1, 30, 3, 14, 0, 0, 0, 25, 0, LC_SONORA }, { "IIvx", "Macintosh IIvx", 1048576, 8192, 1, 1, 1, 30, 3, 14, 0, 0, 0, 32, 0, LC_VASP },
+    /* SOMA_1249_MAC_QUADRA */
+    { "LC 475", "Macintosh LC 475", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 25, 0, LC_JR }, { "Centris 650", "Macintosh Centris 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 25, 0, LC_DJ }, { "Quadra 650", "Macintosh Quadra 650", 1048576, 32768, 1, 1, 1, 40, 0, 14, 0, 0, 0, 33, 0, LC_DJ },
+    { "Performa 580", "Macintosh Performa 580", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 }, { "Performa 630", "Macintosh Performa 630", 1048576, 32768, 1, 1, 1, 40, 4, 14, 0, 0, 0, 33, 0, LC_F108 },
 };
 #define P(m) (1u << MACP_##m)
 static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
@@ -17,8 +20,8 @@ static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
     { 0xB2E362A8, 262144, P(SE), "Macintosh SE" }, { 0xB306E171, 262144, P(SE), "Macintosh SE FDHD" }, { 0xA49F9914, 524288, P(CLASSIC), "Macintosh Classic" },
     { 0x28BA61CE, 65536, P(128) | P(512), "Macintosh 128K" }, { 0x28BA4E50, 65536, P(128) | P(512), "Macintosh 512K" }, { 0x97851DB6, 262144, P(II), "Macintosh II" }, { 0x9779D2C4, 262144, P(II), "Macintosh II" },
     { 0x97221136, 262144, P(IICX) | P(IIX) | P(SE30) | P(II), "Macintosh IIx, IIcx o SE/30" }, { 0x368CADFE, 524288, P(IICI), "Macintosh IIci" }, { 0x350EACF0, 524288, P(LC), "Macintosh LC" }, { 0x35C28F5F, 524288, P(LC2), "Macintosh LC II" },
-    { 0x3193670E, 524288, P(CLASSIC2), "Macintosh Classic II" }, { 0xECD99DC0, 1048576, P(COLOR), "Color Classic" }, { 0xECD99DC7, 1048576, P(COLOR), "Color Classic" }, { 0xECBBC41C, 1048576, P(LC3), "Macintosh LC III" }, { 0x4957EB49, 1048576, P(IIVX), "Macintosh IIvx o IIvi" }, { 0x49579803, 1048576, P(IIVX), "Macintosh IIvx" }, { 0xFF7439EE, 1048576, 0, "LC 475 o Quadra 605" },
-    { 0xF1A6F343, 1048576, 0, "Centris 610 o 650" }, { 0xF1ACAD13, 1048576, 0, "Quadra 610, 650 u 800" }, { 0x06684214, 1048576, 0, "Performa 580 o 630" },
+    { 0x3193670E, 524288, P(CLASSIC2), "Macintosh Classic II" }, { 0xECD99DC0, 1048576, P(COLOR), "Color Classic" }, { 0xECD99DC7, 1048576, P(COLOR), "Color Classic" }, { 0xECBBC41C, 1048576, P(LC3), "Macintosh LC III" }, { 0x4957EB49, 1048576, P(IIVX), "Macintosh IIvx o IIvi" }, { 0x49579803, 1048576, P(IIVX), "Macintosh IIvx" }, { 0xFF7439EE, 1048576, P(LC475), "LC 475 o Quadra 605" },
+    { 0xF1A6F343, 1048576, P(C650) | P(Q650), "Centris 610 o 650" }, { 0xF1ACAD13, 1048576, P(C650) | P(Q650), "Quadra 610, 650 u 800" }, { 0x06684214, 1048576, P(P580) | P(P630), "Performa 580 o 630" }, { 0x064DC91D, 1048576, P(P580) | P(P630), "Performa 580 (segunda)" },
 };
 static uint32_t suma_de(const uint8_t *r, uint32_t n) { uint32_t s = 0; for (uint32_t i = 4; i + 1 < n; i += 2) s += (uint32_t)r[i] << 8 | r[i + 1]; return s; }
 /* SOMA_1243_APPLE_1_Y_II: las de antes del Mac no llevan suma: se conocen por su tamano, a donde arrancan y sus primeras instrucciones */

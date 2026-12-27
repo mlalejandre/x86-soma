@@ -31,7 +31,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 | IIx, IIcx | 68030 y 68882 a 15,7 MHz | color, tarjeta propia | 1241, 1226 |
 | IIci | 68030 y 68882 a 25 MHz | color, tarjeta propia | 1242 |
 | LC III, IIvx | 68030 a 25 y 32 MHz | color, en la placa | 1244 |
-| LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 | color | más adelante |
+| LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 a 25 y 33 MHz | color, en la placa | 1249 |
 
 ## Decisiones
 
@@ -46,7 +46,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1249, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1250, sea de lo que sea.
 
 ## Fases
 
@@ -61,7 +61,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1249, sea de lo que 
 - [x] 1244 LC, LC II, Classic II, Color Classic, LC III y IIvx, con el vídeo en la placa y Egret o Cuda para el ADB (`mac_lc.c`, `mac_egret.c`).
 - [ ] El Lisa (lo pidió el autor el 27-12): un 68000 con otra MMU, el COPS del teclado, su disquetera, el ProFile y una pantalla de 720 x 364 de puntos alargados.
 - [ ] Comprobarlos con sus ROM (el IIcx ya arranca en el equipo del autor) y corregir lo que salga en `informe.txt`.
-- [ ] Los de 68040: su MMU, que es otra, y sus instrucciones.
+- [x] 1248 y 1249 los de 68040: el procesador (`mac_cpu_040.inc`) y las placas (`mac_040.c`).
 
 ## Dónde está cada cosa
 
@@ -72,7 +72,8 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1249, sea de lo que 
 - `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
 - `src/apps/mac_ii.c`: los Mac II y su tarjeta de vídeo; `mac_ii_rom.h` lo hace `tests/asm/mac_ii_1226.py`.
 - `src/apps/mac_lc.c`: la familia LC y el IIvx (memoria, vídeo, sonido y segundo VIA en un chip). `mac_egret.c`: el que lleva el ADB, el reloj y los ajustes.
-- `src/apps/mac_cpu.c` y sus `.inc`: el 68030. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`.
+- `src/apps/mac_040.c`: los del 68040 (DAFB, Valkyrie, IOSB y compañía).
+- `src/apps/mac_cpu.c` y sus `.inc`: el 68030 y el 68040. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`, con `MODELO=40` y sin él, y `tools/mac_prueba_mmu.py`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.
 
 ## Cómo se prueba

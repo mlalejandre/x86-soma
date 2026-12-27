@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1249_MAC_QUADRA -->
+### SOMA MAC tiene los Mac del 68040 (1249)
+
+- LC 475, Centris 650, Quadra 650 y Performa 580 y 630, en color y con 32 MB. Todos los Mac con ficha se pueden encender.
+
 <!-- SOMA_1248_MAC_040 -->
 ### SOMA MAC sabe imitar el 68040 (1248)
 

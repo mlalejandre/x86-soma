@@ -7,7 +7,7 @@
 #define E (&m->mcu)
 #define A (&m->adb)
 #define SALE (m->v.acr & 0x10)                                   /* el registro va hacia fuera: habla el Mac */
-#define CUDA (m->p->lc == LC_SPICE)
+#define CUDA MAC_CUDA(m->p)
 enum { QUIETO, OYE, AVISA, MANDA };
 #define EN(us) (E->t = m->t + mac_us(us))
 

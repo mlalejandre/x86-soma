@@ -103,7 +103,7 @@ void mae_rtc(struct mac_maq *m)
 /* ---------------------------------------------------------------- lo que pide el VIA */
 void mae_via(struct mac_maq *m)
 {
-    if (m->p->lc) { mcu_via(m); return; }                        /* SOMA_1244_MAC_LC: lo lleva todo otro chip */
+    if (MAC_MCU(m->p)) { mcu_via(m); return; }                        /* SOMA_1244_MAC_LC: lo lleva todo otro chip */
     mae_rtc(m); if (!m->p->adb) return;
     uint8_t e = (uint8_t)((m->v.orb | ~m->v.ddrb) >> 4 & 3); if (e == A->est) return;
     if (A->oye && e == 3) mae_oido(m);
@@ -111,11 +111,11 @@ void mae_via(struct mac_maq *m)
 }
 void mae_sr(struct mac_maq *m) { if (!m->p->adb && SALE(m) && (m->v.acr & 0x0C) == 0x0C) plus_manda(m); }
 void mae_acr(struct mac_maq *m) { (void)m; }
-void mae_pasa(struct mac_maq *m) { if (m->p->lc) { mcu_pasa(m); return; } if (m->p->adb) adb_pasa(m); else plus_pasa(m); }
-uint64_t mae_proximo(const struct mac_maq *m) { return m->p->lc ? mcu_proximo(m) : m->p->adb ? A->t : m->kb_fase ? m->kb_t : 0; }
+void mae_pasa(struct mac_maq *m) { if (MAC_MCU(m->p)) { mcu_pasa(m); return; } if (m->p->adb) adb_pasa(m); else plus_pasa(m); }
+uint64_t mae_proximo(const struct mac_maq *m) { return MAC_MCU(m->p) ? mcu_proximo(m) : m->p->adb ? A->t : m->kb_fase ? m->kb_t : 0; }
 void mae_reinicia(struct mac_maq *m)
 {
-    uint8_t b = A->boton; if (m->p->lc) mcu_via(m);
+    uint8_t b = A->boton; if (MAC_MCU(m->p)) mcu_via(m);
     __builtin_memset(A, 0, sizeof *A); A->boton = A->boton_d = b; A->est = 3; A->dir[0] = 2; A->dir[1] = 3; A->man[0] = 2; A->man[1] = 1; A->leds = 0xFF; A->ult = 0x3C; A->t = m->t + mac_us(11000);
     m->kb_n = m->kb_i = m->kb_fase = 0; m->rtc.fase = m->rtc.n = m->rtc.clk = 0; m->rtc.sal = 1;
 }

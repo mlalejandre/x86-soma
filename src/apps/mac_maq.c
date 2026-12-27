@@ -22,7 +22,7 @@ static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t 
 static uint8_t pb(struct mac_maq *m)
 {
     const struct mac_via *v = &m->v; uint8_t e = 0xC6; if (m->rtc.sal) e |= 1;                  /* 0: el dato del reloj */
-    if (m->p->lc) e = m->mcu.pide ? 0 : 8; else if (m->p->adb) { if (!m->adb.irq) e |= 8; e |= 0x30; } else { if (!m->boton) e |= 8; if (m->linea >= MAC_H) e |= 0x40; else e &= (uint8_t)~0x40; }
+    if (MAC_MCU(m->p)) e = m->mcu.pide ? 0 : 8; else if (m->p->adb) { if (!m->adb.irq) e |= 8; e |= 0x30; } else { if (!m->boton) e |= 8; if (m->linea >= MAC_H) e |= 0x40; else e &= (uint8_t)~0x40; }
     return (uint8_t)((v->orb & v->ddrb) | (e & ~v->ddrb));
 }
 static void cubre(struct mac_maq *m) { if (!m->p->desde_a0) m->cubre = !(m->v.ddra & 0x10) || (m->v.ora & 0x10); }      /* en el Plus la quita el programa; al reiniciar el VIA, vuelve */
@@ -171,7 +171,7 @@ void mac_aparatos(struct mac_maq *m)                          /* lo que hace la 
 static void reset_ext(void *x) { struct mac_maq *m = (struct mac_maq *)x; mac_aparatos(m); m->queda = 0; }
 void mac_reinicia(struct mac_maq *m)
 {
-    mac_aparatos(m); if (m->p->lc) mcu_enciende(m);
+    mac_aparatos(m); if (MAC_MCU(m->p)) mcu_enciende(m);
     m->cubre = 1; m->espera = 0; m->vars = 0; m->mx = m->my = -1; m->m_hay = 0;
     for (int i = 0; i < MAC_UNID; i++) m->u[i].nuevo = 0;
     if (m->p->ii) { m->rd = m->c30.r; m->ra = m->c30.r + 8; mai_reinicia(m); m->pinta = 1; return; }
@@ -192,7 +192,7 @@ static void linea(struct mac_maq *m)                             /* al empezar c
     if (m->son_n < sizeof m->son / sizeof *m->son) m->son[m->son_n++] = (int16_t)s;
     if (m->linea == MAC_H) {
         mac_via_pide(m, I_CA1); m->cuadros++; m->pinta = 1;
-        if (m->t - m->seg_t >= MAC_HZ) { m->seg_t += MAC_HZ; m->segundos++; if (m->p->lc) mcu_segundo(m); else mac_via_pide(m, I_CA2); }
+        if (m->t - m->seg_t >= MAC_HZ) { m->seg_t += MAC_HZ; m->segundos++; if (MAC_MCU(m->p)) mcu_segundo(m); else mac_via_pide(m, I_CA2); }
     }
     if (++m->linea >= MAC_LINEAS) m->linea = 0;
 }
@@ -209,7 +209,7 @@ static void puntero(struct mac_maq *m)
 }
 int mac_corre(struct mac_maq *m, uint32_t us, uint32_t *faltan)
 {
-    uint64_t fin = m->t + mac_us(us); struct m68k *c = &m->c; uint32_t mas = m->factor * (m->p->mhz / 8u); *faltan = 0;      /* los Mac II, al doble de reloj; el IIci, al triple */
+    uint64_t fin = m->t + mac_us(us); struct m68k *c = &m->c; uint32_t mas = m->factor * (m->p->mhz / 8u) * (m->p->cpu == 40 ? 3u : 1u); *faltan = 0;      /* los Mac II, al doble de reloj; el IIci, al triple; y el 68040 hace en cada ciclo unas tres veces mas que el 68030 */
     if (m->espera && mad_sigue(m)) { *faltan = us; return 1; }
     puntero(m);
     while (m->t < fin) {

@@ -57,7 +57,7 @@ int main(int argc, char **av)
     OK(pulsa(&m, HOJA, 0) == MFI_SI); pinta(&m, "9_lcii_en_pc"); OK(!hay(&m, USA, m.cual));
     /* la del Mac, y las dos ventanas a la vez, cada una con lo suyo */
     mfi_abre(&z, MFI_MAC, mfi_busca("classic")); pinta(&z, 0); mft_trabaja(); pinta(&z, "10_classic"); mfi_abre(&m, MFI_PC, 0); pinta(&m, 0); { int x = 0, y = 0; OK(mfi_donde(HOJA, 2, &x, &y)); pinta(&z, 0); OK(mfi_clic(&m, x, y) == MFI_SI && m.hoja == 2 && z.hoja == 0); } OK(pulsa(&z, USA, z.cual) == MFI_USA);
-    for (int h = 1; h < 4; h++) { char n[40]; snprintf(n, sizeof n, "1%d_classic", h); (void)pulsa(&z, HOJA, h); pinta(&z, 0); mft_trabaja(); pinta(&z, n); } (void)pulsa(&z, FICHA, mfi_busca("quadra650")); (void)pulsa(&z, HOJA, 0); pinta(&z, 0); mft_trabaja(); pinta(&z, "14_quadra"); OK(!hay(&z, USA, z.cual)); OK(pulsa(&z, VUELVE, 0) == MFI_CIERRA && z.cual == -1);
+    for (int h = 1; h < 4; h++) { char n[40]; snprintf(n, sizeof n, "1%d_classic", h); (void)pulsa(&z, HOJA, h); pinta(&z, 0); mft_trabaja(); pinta(&z, n); } (void)pulsa(&z, FICHA, mfi_busca("quadra650")); (void)pulsa(&z, HOJA, 0); pinta(&z, 0); mft_trabaja(); pinta(&z, "14_quadra"); OK(hay(&z, USA, z.cual)); OK(pulsa(&z, VUELVE, 0) == MFI_CIERRA && z.cual == -1);
     /* si el tamano no esta, el siguiente; el de 0 pide el original, y una en Mi unidad no se vuelve a bajar */
     g_soloorig = 1; g_nu = 0; (void)mft_da("9/9b/Macintosh_LC_III_front.jpg", 960); mft_trabaja(); OK(g_nu == 3 && strstr(g_url[1], "/500px-") && !strcmp(g_url[2], "https://upload.wikimedia.org/wikipedia/commons/9/9b/Macintosh_LC_III_front.jpg")); g_soloorig = 0;
     g_nu = 0; (void)mft_da("d/db/Macintosh_LC.jpg", 0); mft_trabaja(); OK(g_nu == 1 && !strstr(g_url[0], "thumb"));

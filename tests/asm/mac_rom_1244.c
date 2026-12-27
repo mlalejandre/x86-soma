@@ -39,7 +39,9 @@ u32 llamada(u32 t, u32 d0, u32 a0)
     L(RES) = 0xBAD00000 | t; for (;;) { }
 }
 void aviso1(void) { u8 f = V1(13) & V1(14) & 0x7F; if (f & 0x40) { (void)V1(4); G->t1++; } if (f & 2) { V1(13) = 2; L(0x16A)++; } if (f & 1) { V1(13) = 1; L(RES) = 0xBAD0CA2; } }
+#ifndef OTRA                                                     /* tests/asm/mac_rom_1249.c lleva las suyas */
 void aviso2(void) { u8 f = RV(3) & RV(0x13) & 0x7F; G->avisos2++; if (f & 2) { if (!(RV(2) & 0x40)) G->vbl++; RV(2) = 0x40; } if (f & 0x10) { G->asc_n++; G->son |= B(ASC + 0x804); RV(0x13) = 0x10; } }
+#endif
 static void ticks(u32 n) { u32 t = L(0x16A); while (L(0x16A) - t < n) { } }
 /* ---------------------------------------------------------------- Egret y Cuda. Devuelve cuantos bytes; o[0] es el de aviso, que no vale */
 static void pausa(void) { for (u32 i = 0; i < 6; i++) (void)V1(0); }
@@ -62,6 +64,7 @@ static int disco(u32 e, u32 pb, u32 dce, int esc, int u, u32 pos, u32 dir, u32 n
 {
     u32 s = v_sony(); W(pb + 6) = esc ? 0xA003 : 0xA002; W(pb + 22) = u; L(pb + 32) = dir; L(pb + 36) = n; W(pb + 44) = 1; L(dce + 16) = pos; W(0x1FF4) = 0; return (short)llama_drv(s + W(s + 8 + e * 2), pb, dce);
 }
+#ifndef OTRA
 void empieza(void)
 {
     u32 rom = v_rom(), v8 = (rom & 0xF00000) == 0xA00000, sum = 0; u8 id = V1(1); if (v8) RV(1) = 0xC0;      /* toda la anadida que cabe: se ve lo que haya */
@@ -97,3 +100,4 @@ void empieza(void)
     L(0x2AE) = rom; B(0x8CF) = 0xFF; ticks(70); dice(L(0x20C)); L(RES) = 1; ticks(6); dice(L(0x82C)); L(RES) = 0x600D; while (L(RES) == 0x600D) { }
     { u8 o[8]; static const u8 Z[2] = { 1, 0x0A }, Q[2] = { 1, 0x11 }; (void)manda(L(RES) == 3 ? Q : Z, 2, o, 8); L(RES) = 4; for (;;) { } }
 }
+#endif

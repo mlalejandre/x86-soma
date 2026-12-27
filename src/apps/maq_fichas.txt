@@ -1262,7 +1262,7 @@ l: Un Quadra en una caja de pizza
 a: 1993 10
 b: LC 475
 t: mac
-j: 0
+j: 1
 d: Presentado | 18 de octubre de 1993
 d: Constructor | Apple
 d: Precio al salir | desde unos 1.000 dólares
@@ -1311,7 +1311,7 @@ l: Ocho meses con ese nombre
 a: 1993 2
 b: Centris
 t: mac
-j: 0
+j: 1
 d: Presentado | 10 de febrero de 1993
 d: Constructor | Apple
 d: Precio al salir | desde 2.699 dólares
@@ -1359,7 +1359,7 @@ l: El equilibrio perfecto, justo antes del cambio
 a: 1993 10
 b: Quadra
 t: mac
-j: 0
+j: 1
 d: Presentado | 21 de octubre de 1993
 d: Constructor | Apple
 d: A la venta | hasta septiembre de 1994
@@ -1407,7 +1407,7 @@ l: Todo en uno, y al salón
 a: 1995 4
 b: P. 580
 t: mac
-j: 0
+j: 1
 d: Presentado | abril de 1995 (LC 580) y mayo (Performa)
 d: Constructor | Apple
 d: A la venta | hasta mayo de 1996
@@ -1454,7 +1454,7 @@ l: El Mac que veía la tele
 a: 1994 7
 b: P. 630
 t: mac
-j: 0
+j: 1
 d: Presentado | 18 de julio de 1994
 d: Constructor | Apple
 d: Precio al salir | 1.449 dólares; el Quadra 630, 1.199
