@@ -14,12 +14,14 @@
 #define MAC_H       342u
 #define MAC_SON_HZ  22255u                /* una muestra por linea */
 #define MAC_UNID    6                     /* 1 y 2, disquetes; 3 a 5, discos duros; 6, la carpeta compartida */
-enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_AP1, MACP_AP2, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
+enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_128, MACP_512, MACP_II, MACP_IIX, MACP_SE30, MACP_IICI, MACP_AP1, MACP_AP2, MACP_LC, MACP_LC2, MACP_CLASSIC2, MACP_COLOR, MACP_LC3, MACP_IIVX, MACP_N };      /* el numero se guarda en la configuracion: los nuevos, al final */
 /* SOMA_1241_MAC_MAS: cpu: 0, 20 o 30. id: el bit 0 es PA6 del primer VIA y el 1, PB3 del segundo: juntos dicen a la ROM que modelo es. ranura: donde esta la pantalla.
  * rbv: SOMA_1242_MAC_IICI: el segundo VIA es otro chip, y la memoria va en dos bancos. mhz: para la ventana; la maquina anda a tantas veces 7,83 como quepan.
  * ap: SOMA_1243_APPLE_1_Y_II: no es un Mac: 1, el Apple 1; 2, el Apple II (ap_maq.h).
+ * lc: SOMA_1244_MAC_LC: de la familia LC (mac_lc.c), y cual de sus cinco chips lleva.
  * mono: la pantalla de dentro del SE/30, de 512 x 342 en blanco y negro. viejo: ROM de 64 KB, sin HFS ni discos duros */
-struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0, ii, cpu, id, ranura, mono, viejo, rbv, mhz, ap; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA; ii: de la familia del Macintosh II (mac_ii.c) */
+struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0, ii, cpu, id, ranura, mono, viejo, rbv, mhz, ap, lc; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA; ii: de la familia del Macintosh II (mac_ii.c) */
+enum { LC_NO = 0, LC_V8, LC_EAGLE, LC_SPICE, LC_VASP, LC_SONORA };
 extern const struct mac_perfil MAC_PERFILES[MACP_N];
 
 struct mac_via { uint8_t ora, orb, ddra, ddrb, acr, pcr, ifr, ier, sr; uint16_t t1l, t2l; uint64_t t1, t2; uint8_t t1_va, t2_va, pb7; };      /* t1, t2: cuando llegan a cero */
@@ -34,9 +36,17 @@ struct mac_unidad { uint32_t sect, base; uint8_t hay, solo, fijo, nuevo, saca; }
 /* SOMA_1226_MAC_IICX: lo que tienen de mas los Mac II (mac_ii.c): otro VIA, el chip de sonido y una tarjeta de video propia en la ranura 9 */
 #define MAI_VRAM  0xE0000u                                       /* 896 KB */
 #define MAI_DECL  12288u                                         /* la ROM de la tarjeta */
-#define MAI_MAS   (MAI_VRAM + MAI_DECL + 1048576u)                /* lo que piden detras de la RAM: video, ROM de la tarjeta y la copia de la ROM que se ejecuta */
-struct mac_asc { uint8_t f[2048], r[0x60]; uint16_t n[2], lee[2]; uint32_t fase[4]; uint8_t pide; };      /* f: las dos colas de 1 KB (o cuatro ondas de 512) */
-struct mac_ii { struct mac_via v2; struct mac_asc a; uint8_t *vram, *decl, *rom_e; uint32_t pal[256], pant; uint8_t modo, irq, irq_on, apagado, b24; uint8_t rbv[32]; };      /* modo: 0 a 3, de 1 a 8 bits por punto; pant: que monitor; b24: en el Macintosh II, direcciones de 24 bits */
+#define MLC_VRAM  0x100000u                                      /* la de la familia LC, un megabyte: ahi no hay tarjeta */
+#define MAI_MAS   (MLC_VRAM + MAI_DECL + 1048576u)                /* lo que piden detras de la RAM: video, ROM de la tarjeta y la copia de la ROM que se ejecuta */
+struct mac_asc { uint8_t f[2048], r[0x60]; uint16_t n[2], lee[2]; uint32_t fase[4]; uint8_t pide, no[2]; };      /* f: las dos colas de 1 KB (o cuatro ondas de 512) */
+struct mac_ii { struct mac_via v2; struct mac_asc a; uint8_t *vram, *decl, *rom_e; uint32_t pal[256], pant; uint8_t modo, irq, irq_on, apagado, b24; uint8_t rbv[32]; uint32_t fila, sony_b; uint8_t negro, rom_v, d_dir, d_i, d_modo, swim[8]; };      /* modo: 0 a 3, de 1 a 8 bits por punto; pant: que monitor; b24: en el Macintosh II, direcciones de 24 bits */
+/* SOMA_1244_MAC_LC: Egret o Cuda (mac_egret.c). est: en que parte de la conversacion esta; pide: PB3; ses y llena: PB5 y PB4, ya con su sentido; ent: lo que ha dicho el Mac; sal, lo
+ * que le contesta, y otro, lo que tenia por decir cuando el Mac se ha adelantado; sigue: y despues, su memoria hasta que corte; segundo: como avisa de cada uno; dice: los ultimos mensajes, para el informe */
+struct mac_mcu_dice { uint8_t va, sale, n, b[8]; };
+struct mac_mcu {
+    uint8_t est, pide, ses, llena, obra, suena, falta, sigue, mira, segundo, toca_seg, reinicia, volumen, ent[280], sal[24], otro[24]; uint32_t n_otro, n_ent, n_sal, i_sal, dir; uint64_t t, t_mira;
+    struct mac_mcu_dice dice[16]; uint8_t i_dice;
+};
 struct mac_rastro { uint32_t pc[48]; struct { uint32_t pc, dir, val, n; uint8_t esc; } io[48]; uint16_t trap[48]; uint8_t i_pc, i_io, i_tr; };      /* lo ultimo que ha hecho, para el informe: por donde iba en cada linea, los aparatos que ha tocado y las llamadas al sistema */
 struct mac_maq {
     struct mac_rastro ras; struct m68k c; struct mcpu c30; struct mac_ii ii; uint32_t *rd, *ra, w, h; const struct mac_perfil *p; int modelo;
@@ -45,7 +55,7 @@ struct mac_maq {
     struct mac_via v; struct mac_rtc rtc; uint32_t segundos;
     uint8_t scc_r[2][16], scc_p, iwm_l, iwm_modo; struct mac_scsi scsi;
     uint8_t kb_cola[32], kb_i, kb_n, kb_cmd, kb_fase; uint64_t kb_t, kb_lim;     /* teclas que esperan, y la conversacion del teclado del Plus */
-    struct mac_adb adb; uint8_t boton;
+    struct mac_adb adb; struct mac_mcu mcu; uint8_t boton;
     int mx, my, m_hay, m_muda;                                           /* donde esta el puntero de SOMA, en puntos */
     /* los discos */
     struct mac_unidad u[MAC_UNID]; uint32_t sony, sony_e[5], vars; uint8_t espera; uint32_t e_op, e_n, e_lba, e_dir; uint8_t *sec;      /* sec: 64 sectores, los pone quien la enciende; sony: el controlador en la ROM; espera: falta un sector de fuera */
@@ -95,4 +105,11 @@ void mae_pasa(struct mac_maq *m);
 uint64_t mae_proximo(const struct mac_maq *m);
 void mae_reinicia(struct mac_maq *m);
 void mae_rtc(struct mac_maq *m);
+void mae_orden(struct mac_maq *m, uint8_t c); void mae_oido(struct mac_maq *m); int mae_tiene(const struct mac_maq *m, int d); void mae_lee(struct mac_maq *m, int d);      /* el ADB, para quien haga de intermediario */
+/* mac_egret.c */
+void mcu_via(struct mac_maq *m); void mcu_pasa(struct mac_maq *m); uint64_t mcu_proximo(const struct mac_maq *m); void mcu_segundo(struct mac_maq *m); void mcu_enciende(struct mac_maq *m);
+/* mac_lc.c */
+uint8_t *mlc_pagina(void *x, uint32_t f, int que); int mlc_lee(void *x, uint32_t f, int n, uint32_t *v); int mlc_escribe(void *x, uint32_t f, int n, uint32_t v);
+void mlc_discos(struct mac_maq *m, const uint8_t *b, uint32_t n); int mlc_salta(struct mac_maq *m, uint32_t entrada); uint32_t mlc_pa(const struct mac_maq *m); void mlc_reinicia(struct mac_maq *m);
+int mlc_linea(struct mac_maq *m); const uint8_t *mlc_video(const struct mac_maq *m, uint32_t *n); void mlc_imagen(const struct mac_maq *m, uint32_t *px);
 #endif

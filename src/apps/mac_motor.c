@@ -47,6 +47,7 @@ static void corre(struct mac_motor *o)
     if (!m->pinta) return;
     m->pinta = 0; const uint8_t *p = m->ram + (m->ram_n - ((m->v.ora & 0x40) || !(m->v.ddra & 0x40) ? 0x5900u : 0xD900u)); uint32_t n8 = MAC_W * MAC_H / 8; uint64_t h = 1469598103934665603ull;
     if (m->p->ii) { p = m->ii.vram; n8 = (m->w << m->ii.modo >> 3) * m->h; h ^= m->ii.modo; for (uint32_t i = 0; i < 256; i++) h = (h ^ m->ii.pal[i]) * 1099511628211ull; }
+    if (m->p->lc) p = mlc_video(m, &n8);
     for (uint32_t i = 0; i < n8; i += 8) { uint64_t w; __builtin_memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; h ^= h >> 29; }
     if (h == o->firma && o->pintada) return;
     o->firma = h; o->pintada = 1; mac_imagen(m, (uint32_t *)(void *)o->img); c->w = m->w; c->h = m->h; c->r[2] = 1;

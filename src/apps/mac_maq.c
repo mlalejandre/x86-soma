@@ -16,13 +16,13 @@ static void timbres_(struct mac_maq *m, struct mac_via *v)       /* lo que ya ha
     if (v->t1_va && m->t >= v->t1) { v->ifr |= I_T1; v->pb7 ^= 1; if (v->acr & 0x40) { uint64_t p = ((uint64_t)v->t1l + 2) * 10; v->t1 += ((m->t - v->t1) / p + 1) * p; } else v->t1_va = 0; ipl(m); }
     if (v->t2_va && m->t >= v->t2) { v->ifr |= I_T2; v->t2_va = 0; ipl(m); }
 }
-static void timbres(struct mac_maq *m) { timbres_(m, &m->v); if (m->p->ii && !m->p->rbv) timbres_(m, &m->ii.v2); }
+static void timbres(struct mac_maq *m) { timbres_(m, &m->v); if (m->p->ii && !m->p->rbv && !m->p->lc) timbres_(m, &m->ii.v2); }
 static uint32_t cuenta(const struct mac_maq *m, uint64_t fin) { return (uint32_t)((int64_t)(fin - m->t) / 10) & 0xFFFF; }
-static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t e = m->p->rbv ? 0xEF : m->p->ii && !(m->p->id & 1) ? 0xBF : 0xFF; return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
+static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t e = m->p->lc ? (uint8_t)mlc_pa(m) : m->p->rbv ? 0xEF : m->p->ii && !(m->p->id & 1) ? 0xBF : 0xFF; return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
 static uint8_t pb(struct mac_maq *m)
 {
     const struct mac_via *v = &m->v; uint8_t e = 0xC6; if (m->rtc.sal) e |= 1;                  /* 0: el dato del reloj */
-    if (m->p->adb) { if (!m->adb.irq) e |= 8; e |= 0x30; } else { if (!m->boton) e |= 8; if (m->linea >= MAC_H) e |= 0x40; else e &= (uint8_t)~0x40; }
+    if (m->p->lc) e = m->mcu.pide ? 0 : 8; else if (m->p->adb) { if (!m->adb.irq) e |= 8; e |= 0x30; } else { if (!m->boton) e |= 8; if (m->linea >= MAC_H) e |= 0x40; else e &= (uint8_t)~0x40; }
     return (uint8_t)((v->orb & v->ddrb) | (e & ~v->ddrb));
 }
 static void cubre(struct mac_maq *m) { if (!m->p->desde_a0) m->cubre = !(m->v.ddra & 0x10) || (m->v.ora & 0x10); }      /* en el Plus la quita el programa; al reiniciar el VIA, vuelve */
@@ -171,7 +171,8 @@ void mac_aparatos(struct mac_maq *m)                          /* lo que hace la 
 static void reset_ext(void *x) { struct mac_maq *m = (struct mac_maq *)x; mac_aparatos(m); m->queda = 0; }
 void mac_reinicia(struct mac_maq *m)
 {
-    mac_aparatos(m); m->cubre = 1; m->espera = 0; m->vars = 0; m->mx = m->my = -1; m->m_hay = 0;
+    mac_aparatos(m); if (m->p->lc) mcu_enciende(m);
+    m->cubre = 1; m->espera = 0; m->vars = 0; m->mx = m->my = -1; m->m_hay = 0;
     for (int i = 0; i < MAC_UNID; i++) m->u[i].nuevo = 0;
     if (m->p->ii) { m->rd = m->c30.r; m->ra = m->c30.r + 8; mai_reinicia(m); m->pinta = 1; return; }
     m->rd = m->c.d; m->ra = m->c.a; m->c.doble_fallo = 0; m->c.parado = 0; m->c.sr = 0x2700; m->c.osp = 0; m68k_reinicia(&m->c); m->pinta = 1;
@@ -191,14 +192,14 @@ static void linea(struct mac_maq *m)                             /* al empezar c
     if (m->son_n < sizeof m->son / sizeof *m->son) m->son[m->son_n++] = (int16_t)s;
     if (m->linea == MAC_H) {
         mac_via_pide(m, I_CA1); m->cuadros++; m->pinta = 1;
-        if (m->t - m->seg_t >= MAC_HZ) { m->seg_t += MAC_HZ; m->segundos++; mac_via_pide(m, I_CA2); }
+        if (m->t - m->seg_t >= MAC_HZ) { m->seg_t += MAC_HZ; m->segundos++; if (m->p->lc) mcu_segundo(m); else mac_via_pide(m, I_CA2); }
     }
     if (++m->linea >= MAC_LINEAS) m->linea = 0;
 }
 /* SOMA_1235_MAC_MEMORIA: el sistema esta en marcha y su memoria baja vale: ROMBase (2AEh), que la pone la ROM al acabar sus pruebas, dice donde esta la ROM; y CrsrCouple
  * (8CFh), que el puntero sigue al raton. Con mirar solo el segundo, la prueba de memoria del arranque (que lo llena todo con un dibujo) parecia un sistema en marcha: se
  * escribia el puntero en medio de la prueba y el Plus y el SE salian con la cara triste (03FFFF) */
-int mac_vive(struct mac_maq *m) { return !m->cubre && (mac_l32(m, 0x2AE) & 0xFFFFFF) == (m->p->ii ? 0x800000u : 0x400000u) && mac_l8(m, 0x8CF); }
+int mac_vive(struct mac_maq *m) { return !m->cubre && (mac_l32(m, 0x2AE) & 0xFFFFFF) == (m->p->lc && m->p->lc <= LC_SPICE ? 0xA00000u : m->p->ii ? 0x800000u : 0x400000u) && mac_l8(m, 0x8CF); }
 /* el puntero: el Mac guarda en la memoria baja donde esta; se le dice alli, y asi coincide con el de SOMA en todos los programas */
 static void puntero(struct mac_maq *m)
 {
@@ -212,7 +213,8 @@ int mac_corre(struct mac_maq *m, uint32_t us, uint32_t *faltan)
     if (m->espera && mad_sigue(m)) { *faltan = us; return 1; }
     puntero(m);
     while (m->t < fin) {
-        timbres(m); mae_pasa(m); while (m->t >= m->linea_t) { linea(m); m->linea_t += MAC_LINEA; }
+        timbres(m); mae_pasa(m); if (m->mcu.reinicia) { mac_reinicia(m); continue; }      /* lo ha pedido el Mac: Egret tira de su hilo de reinicio */
+        while (m->t >= m->linea_t) { linea(m); m->linea_t += MAC_LINEA; }
         uint64_t h = m->linea_t, a = mae_proximo(m); if (a > m->t && a < h) h = a;
         if (m->v.t1_va && m->v.t1 < h) h = m->v.t1;
         if (m->v.t2_va && m->v.t2 < h) h = m->v.t2;

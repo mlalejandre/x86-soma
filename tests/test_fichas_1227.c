@@ -39,10 +39,10 @@ static int hay(struct mfi *m, int a, int id) { int x, y; pinta(m, 0); return mfi
 int main(int argc, char **av)
 {
     g_dir = argc > 1 ? av[1] : 0; g_fb = calloc(1200 * 900, 4); static struct mfi m = { .cual = -1 }, z = { .cual = -1 };
-    OK(mfi_n() == 28); OK(mfi_mal(T, sizeof T) == 0);
+    OK(mfi_n() == 29); OK(mfi_mal(T, sizeof T) == 0);
     /* cada ficha, sus cuatro hojas, en las dos ventanas y a varios tamanos (sin fotos): nada se sale ni falla, y todas dicen algo */
     static const int TAM[4][2] = { { 1100, 700 }, { 760, 500 }, { 430, 360 }, { 200, 150 } };
-    for (int e = 0; e < 2; e++) for (int f = 0; f < 28; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 4; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
+    for (int e = 0; e < 2; e++) for (int f = 0; f < 29; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 4; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
     W = 1100; H = 700; mft_trabaja(); OK(mfi_busca("386") == 2 && mfi_busca("38") == -1 && mfi_busca("lcii") > 5); { char c[24]; OK(!strcmp(mfi_clave(2, c, sizeof c), "386") && strstr(mfi_nombre(2, c, sizeof c), "80386")); }
     /* sin red: lo dice, y no insiste solo */
     mfi_abre(&m, MFI_PC, 2); pinta(&m, 0); mft_trabaja(); g_nu = 0; pinta(&m, "1_386_sin_red"); mft_trabaja(); OK(g_nu == 0 && hay(&m, OTRA, 0) && !hay(&m, GRANDE, 0));

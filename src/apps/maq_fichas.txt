@@ -974,7 +974,7 @@ l: El color, por fin, para todos
 a: 1990 10
 b: LC
 t: mac
-j: 0
+j: 1
 d: Presentado | 15 de octubre de 1990
 d: Constructor | Apple
 d: Precio al salir | 2.499 dólares, con monitor aparte
@@ -1016,13 +1016,64 @@ r: Para tener dos ratones
 x: Los colegios estaban llenos de programas del Apple II, y así no los perdían.
 f: d/db/Macintosh_LC.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh LC
 
+[classicii]
+n: Macintosh Classic II
+l: El último en blanco y negro
+a: 1991 10
+b: Classic II
+t: mac
+j: 1
+d: Presentado | 21 de octubre de 1991
+d: Constructor | Apple
+d: Precio al salir | 1.900 dólares
+d: A la venta | hasta el 18 de octubre de 1993
+d: Su otro nombre | Performa 200, desde unos 1.250 dólares
+d: Nombres en clave | «Montana» y «Apollo»
+h: Vino a ocupar el sitio de dos: el del Classic, que se quedaba corto, y el del SE/30, que era caro. Del primero heredó la forma y del segundo el procesador.
+h: Los que venían del SE/30 torcieron el gesto. Llevaba el mismo 68030, pero en una placa de 16 bits, y rendía cerca de un 30 % menos.
+h: Fue el último Mac compacto en blanco y negro. Año y medio después llegó el Color Classic.
+k: 68030
+p: Procesador | Motorola 68030 a 15,7 MHz
+p: Transistores | 273.000
+p: Palabra | 32 bits en una placa de 16
+p: Memoria | 2 MB, ampliable a 10
+p: Coprocesador | opcional, en un conector de dentro
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | disquete de 1,44 MB y disco duro
+p: Ranura | ninguna para tarjetas
+i: Por dentro es primo hermano del LC II: un chip grande de Apple hace de casi todo. La pantalla no tiene memoria propia; usa un trocito de la del ordenador.
+i: Tenía detrás una toma para una segunda disquetera. Fue el último Mac de sobremesa que la llevó.
+o: Sistema 7.1 | De 1992, con él todavía a la venta. Con 4 MB o más va muy a gusto.
+o: Sistema 6.0.8L | Una versión especial del 6 para los Mac de aquel año. El más ligero.
+o: Mac OS 7.6.1 | El último que admite. Con toda la memoria y sin prisa.
+s: Sistema 7.0.1 al 7.6.1 | Con memoria virtual, que el Classic no podía usar.
+s: Sistema 6.0.8L | Solo esa versión del 6.
+e: Finder del Sistema 7 | En blanco y negro, pero con alias y globos de ayuda.
+e: At Ease | Venía con el Performa 200, para la familia.
+g: ClarisWorks | Un ordenador pequeño y un programa para todo.
+g: Microsoft Word 5.1 | Muchas tesis de los noventa salieron de esta pareja.
+g: HyperCard | Pilas de tarjetas para cualquier cosa.
+g: Prince of Persia | En blanco y negro, precioso.
+g: Lemmings | Se les distinguía igual de bien.
+g: After Dark | Las tostadoras con alas, otra vez.
+c: El doble de memoria virtual | El 68030 podía usar el disco duro como si fuera memoria. El Classic, por el mismo tamaño de caja, no.
+c: Una vida larga | Apple lo atendió hasta el 1 de enero de 2001, más de siete años después de dejar de venderlo.
+c: Con asa | Como todos los compactos desde 1984, tenía un hueco arriba para llevarlo de la mano.
+q: ¿Por qué el Classic II era más lento que el SE/30, si llevaban el mismo procesador?
+r: Porque iba a la mitad de velocidad
+r: *Porque su placa era de 16 bits
+r: Porque no tenía disco duro
+x: El procesador pedía los datos de 32 en 32 bits, y la placa se los daba en dos viajes.
+f: e/e0/Macintosh_Classic_II_006.jpg | 960 | Gillfoto | CC BY-SA 4.0 | Un Macintosh Classic II
+z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
+
 [lcii]
 n: Macintosh LC II
 l: Procesador nuevo, misma prisa
 a: 1992 3
 b: LC II
 t: mac
-j: 0
+j: 1
 d: Presentado | 23 de marzo de 1992
 d: Constructor | Apple
 d: Precio al salir | unos 1.700 dólares
@@ -1069,7 +1120,7 @@ l: El más mimado por los coleccionistas
 a: 1993 2
 b: Color
 t: mac
-j: 0
+j: 1
 d: Presentado | febrero de 1993; en Europa, en marzo de 1994
 d: Constructor | Apple
 d: Precio al salir | unos 1.400 dólares
@@ -1118,7 +1169,7 @@ l: Esta vez, sí
 a: 1993 2
 b: LC III
 t: mac
-j: 0
+j: 1
 d: Presentado | 10 de febrero de 1993
 d: Constructor | Apple
 d: Precio al salir | 1.349 dólares, 700 menos que el LC II
@@ -1164,7 +1215,7 @@ l: El Mac que nació por una promesa
 a: 1992 10
 b: IIvx
 t: mac
-j: 0
+j: 1
 d: Presentado | 19 de octubre de 1992
 d: Constructor | Apple
 d: Precio al salir | unos 2.950 dólares

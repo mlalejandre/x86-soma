@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-965 documentos.
+966 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1244 | [la familia LC y el IIvx](PARCHE_1244_MAC_LC.md) |
 | 1243 | [el Apple 1 y el Apple II](PARCHE_1243_APPLE_1_Y_II.md) |
 | 1242 | [el Macintosh IIci](PARCHE_1242_MAC_IICI.md) |
 | 1241 | [cinco Mac más: 128K, 512K, II, IIx y SE/30](PARCHE_1241_MAC_MAS.md) |

@@ -26,10 +26,11 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 | Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
 | II | 68020 y 68881 a 15,7 MHz, sin MMU | color, tarjeta propia | 1241 |
 | SE/30 | 68030 y 68882 a 15,7 MHz | 512 x 342, blanco y negro | 1241 |
-| LC, LC II, Color Classic | 68020 y 68030 a 16 MHz | color | plan |
+| LC, LC II, Color Classic | 68020 y 68030 a 15,7 MHz | color, en la placa | 1244 |
+| Classic II | 68030 a 15,7 MHz | 512 x 342, blanco y negro | 1244 |
 | IIx, IIcx | 68030 y 68882 a 15,7 MHz | color, tarjeta propia | 1241, 1226 |
 | IIci | 68030 y 68882 a 25 MHz | color, tarjeta propia | 1242 |
-| LC III, IIvx | 68030 | color | plan |
+| LC III, IIvx | 68030 a 25 y 32 MHz | color, en la placa | 1244 |
 | LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 | color | más adelante |
 
 ## Decisiones
@@ -41,11 +42,11 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 - **Todo con enteros**, como las demás máquinas, y en su proceso de ring 3.
 - **Sin una ROM aquí, no se ha visto arrancar ningún sistema de Apple.** Se prueba con una ROM propia (`tests/asm/mac_rom_1222.c`). Lo que falle con la de
   verdad se busca con `abrir somamac informe`.
-- No se copia código de otros emuladores. Las fuentes son los libros de Apple («Inside Macintosh», «Guide to the Macintosh Family Hardware») y las hojas de los chips.
+- No se copia código de otros emuladores (los registros del V8, del VASP y del Sonora se contrastaron con lo que documenta MAME). Las fuentes son los libros de Apple («Inside Macintosh», «Guide to the Macintosh Family Hardware») y las hojas de los chips.
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1244, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1245, sea de lo que sea.
 
 ## Fases
 
@@ -57,9 +58,9 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1244, sea de lo que 
 - [x] 1241 el 128K, el 512K, el II, el IIx y el SE/30, y la ventana en filas.
 - [x] 1242 el IIci: el RBV en lugar del segundo VIA.
 - [x] 1243 el Apple 1 y el Apple II (`ap_maq.c`).
+- [x] 1244 LC, LC II, Classic II, Color Classic, LC III y IIvx, con el vídeo en la placa y Egret o Cuda para el ADB (`mac_lc.c`, `mac_egret.c`).
 - [ ] El Lisa (lo pidió el autor el 27-12): un 68000 con otra MMU, el COPS del teclado, su disquetera, el ProFile y una pantalla de 720 x 364 de puntos alargados.
 - [ ] Comprobarlos con sus ROM (el IIcx ya arranca en el equipo del autor) y corregir lo que salga en `informe.txt`.
-- [ ] LC, LC II, Color Classic, LC III y IIvx: 68020 y 68030 con el vídeo en la placa y otro chip para el ADB (Egret y Cuda).
 - [ ] Los de 68040: su MMU, que es otra, y sus instrucciones.
 
 ## Dónde está cada cosa
@@ -70,6 +71,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1244, sea de lo que 
 - `src/apps/mac_app.[ch]`: la ventana; `mac_aspecto.[ch]`, sus dibujos; `mac_comparte.[ch]`, la carpeta compartida. Con la máquina solo habla el hilo `somamac`.
 - `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
 - `src/apps/mac_ii.c`: los Mac II y su tarjeta de vídeo; `mac_ii_rom.h` lo hace `tests/asm/mac_ii_1226.py`.
+- `src/apps/mac_lc.c`: la familia LC y el IIvx (memoria, vídeo, sonido y segundo VIA en un chip). `mac_egret.c`: el que lleva el ADB, el reloj y los ajustes.
 - `src/apps/mac_cpu.c` y sus `.inc`: el 68030. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.
 
