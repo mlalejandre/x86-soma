@@ -1,6 +1,7 @@
 /* SOMA_1205_PC_COMPARTIDA: ver pc_red.h. Escrito a partir de la interfaz documentada (lista de Ralf Brown, «Undocumented DOS» y como la llama el
  * nucleo de FreeDOS); vale para MS-DOS 4 a 6.22 y FreeDOS. */
 #include "pc_red.h"
+#include "pc_cd.h"
 
 /* el area de datos de DOS 4 o posterior */
 #define SDA_DTA    0x0C
@@ -20,12 +21,15 @@ static void e16(struct pcc *c, uint32_t a, uint32_t v) { pcc_e16(c, a, (uint16_t
 static void e32(struct pcc *c, uint32_t a, uint32_t v) { e16(c, a, v); e16(c, a + 2, v >> 16); }
 
 void pcn_reinicia(struct pc_red *r) { r->puesta = 0; for (int i = 0; i < PCN_ASAS; i++) r->asa[i][0] = 0; for (int i = 0; i < PCN_LISTAS; i++) r->l[i].id = 0; }
-static int pide(struct pc_red *r, uint32_t op) { r->o.op = op; r->o.res = -5; if (!r->archivo || r->archivo(r->ctx, &r->o, r->d)) return -3; return r->o.res; }
+static int pide(struct pc_red *r, uint32_t op) { r->o.op = op; r->o.res = -5; if (r->en_cd) return pcd_archivo(r->cd, &r->o, r->d) ? -3 : r->o.res;
+    return !r->archivo || r->archivo(r->ctx, &r->o, r->d) ? -3 : r->o.res; }
 /* una ruta «S:\...» de DOS a la nuestra (sin la letra); 0 si no es de esta unidad */
 static int ruta(struct pc_red *r, struct pcc *c, uint32_t a, char *o)
 {
     uint8_t x = l8(c, a); if (x >= 'a') x = (uint8_t)(x - 32);
-    if (x != 'A' + r->unidad || l8(c, a + 1) != ':') return 0;
+    if (l8(c, a + 1) != ':') return 0;
+    r->en_cd = r->cd && r->cd->letra >= 0 && x == 'A' + r->cd->letra;
+    if (!r->en_cd && (r->unidad < 0 || x != 'A' + r->unidad)) return 0;
     uint32_t i = 0; for (; i + 1 < PCR_RUTA; i++) { uint8_t ch = l8(c, a + 2 + i); if (!ch) break; o[i] = (char)(ch >= 'a' && ch <= 'z' ? ch - 32 : ch); }
     o[i] = 0;
     return 1;
@@ -76,6 +80,7 @@ static int sigue(struct pc_red *r, struct pcc *c)
     return -18;
 }
 static int asa_nueva(struct pc_red *r, const char *p) { for (int i = 0; i < PCN_ASAS; i++) if (!r->asa[i][0]) { copia(r->asa[i], p); return i; } return -4; }
+static int unidad(const struct pc_red *r) { return r->en_cd ? r->cd->letra : r->unidad; }
 /* abre: rellena la SFT que da DOS en ES:DI */
 static int abre(struct pc_red *r, struct pcc *c, const char *p, uint32_t s)
 {
@@ -83,7 +88,7 @@ static int abre(struct pc_red *r, struct pcc *c, const char *p, uint32_t s)
     if (e->attr & 0x10) return -5;
     if ((h = asa_nueva(r, p)) < 0) return h;
     uint32_t modo = l16(c, s + 2); e16(c, s + 2, modo & 0x8000 ? modo | 0xF0 : modo & 0xFF);
-    pcc_e8(c, s + 4, e->attr); e16(c, s + 5, 0x8040u | (uint32_t)r->unidad); e32(c, s + 7, 0); e16(c, s + 0x0B, (uint32_t)h);
+    pcc_e8(c, s + 4, e->attr); e16(c, s + 5, 0x8040u | (uint32_t)unidad(r)); e32(c, s + 7, 0); e16(c, s + 0x0B, (uint32_t)h);
     e16(c, s + 0x0D, e->hora); e16(c, s + 0x0F, e->fecha); e32(c, s + 0x11, e->tam); e32(c, s + 0x15, 0);
     e16(c, s + 0x19, 0xFFFF); e16(c, s + 0x1B, 0xFFFF); e16(c, s + 0x1D, 0); pcc_e8(c, s + 0x1F, 0xFF);
     for (uint32_t i = 0; i < 11; i++) pcc_e8(c, s + 0x20 + i, e->nombre[i]);
@@ -100,7 +105,8 @@ static int hace(struct pc_red *r, struct pc_maq *m)
     case 0x00: c->r[PC_AX].b[0] = 0xFF; return 0;
     case 0x06: case 0x07: case 0x08: case 0x09: case 0x0A: case 0x0B: case 0x21: {
         uint32_t fl = l16(c, esdi + 5), h = l16(c, esdi + 0x0B), pos = l32(c, esdi + 0x15), tam = l32(c, esdi + 0x11), modo = l16(c, esdi + 2) & 3;
-        if (!(fl & 0x8000) || (fl & 0x3F) != (uint32_t)r->unidad) return 1;
+        r->en_cd = r->cd && r->cd->letra >= 0 && (fl & 0x3F) == (uint32_t)r->cd->letra;
+        if (!(fl & 0x8000) || (!r->en_cd && (r->unidad < 0 || (fl & 0x3F) != (uint32_t)r->unidad))) return 1;
         if (h >= PCN_ASAS || !r->asa[h][0]) return -6;
         if (al == 0x06) { uint32_t n = l16(c, esdi); if (n) e16(c, esdi, --n); if (!n) r->asa[h][0] = 0; return 0; }
         if (al == 0x07 || al == 0x0A || al == 0x0B) return 0;
@@ -115,7 +121,7 @@ static int hace(struct pc_red *r, struct pc_maq *m)
                 hecho += (uint32_t)e; if ((uint32_t)e < q) break;
             }
         } else {
-            if (!modo) return -5;
+            if (!modo || r->en_cd) return -5;
             if (!n) { copia(r->o.ruta, r->asa[h]); r->o.off = pos; r->o.n = 0; e = pide(r, PCR_ESCRIBE); if (e < 0) return e; e32(c, esdi + 0x11, pos); return 0; }
             while (hecho < n) {
                 uint32_t q = n - hecho > PCR_MAX ? PCR_MAX : n - hecho; for (uint32_t i = 0; i < q; i++) r->d[i] = pcc_l8(c, dta + hecho + i);
@@ -129,10 +135,11 @@ static int hace(struct pc_red *r, struct pc_maq *m)
     case 0x0C: {
         if (!ruta(r, c, esdi, p)) return 1;
         if ((e = pide(r, PCR_SITIO)) < 0) return e;
+        if (r->en_cd) { uint32_t s = r->o.total / 2, g = 1; while (s / g > 65535) g *= 2; R(PC_AX) = (uint16_t)g; R(PC_BX) = (uint16_t)(s / g); R(PC_CX) = 2048; R(PC_DX) = 0; return 0; }
         uint32_t a = r->o.total / 32, b = r->o.mas / 32;                    /* grupos de 32 KB: DOS no cuenta mas de 2 GB */
         R(PC_AX) = 1; R(PC_BX) = (uint16_t)(a > 65535 ? 65535 : a); R(PC_CX) = 32768; R(PC_DX) = (uint16_t)(b > 65535 ? 65535 : b);
         return 0; }
-    case 0x1C: if ((l8(c, r->sda + SDA_SDB) & 0x9F) != (0x80 | r->unidad)) return 1; return sigue(r, c);
+    case 0x1C: { int u = l8(c, r->sda + SDA_SDB); r->en_cd = r->cd && r->cd->letra >= 0 && (u & 0x9F) == (0x80 | r->cd->letra); if (!r->en_cd && (r->unidad < 0 || (u & 0x9F) != (0x80 | r->unidad))) return 1; return sigue(r, c); }
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x0E: case 0x0F: case 0x11: case 0x13: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1B: case 0x2E: break;
     default: return 1;
     }
@@ -170,19 +177,30 @@ static int hace(struct pc_red *r, struct pc_maq *m)
         R(PC_CX) = (uint16_t)que; return 0; }
     default: {                                                              /* 19h, 1Bh: la primera de una busqueda */
         uint32_t s = r->sda + SDA_SDB; uint8_t at = l8(c, r->sda + SDA_ATTR);
-        if (at == 8) return -18;                                            /* la etiqueta: no tiene */
+        if (at == 8) {                                                      /* la etiqueta: solo la tiene un CD */
+            struct pcr_ent *x; if (!r->en_cd || (k = foto(r, "", -1)) < 0) return -18;
+            x = &r->l[k].e[0]; __builtin_memset(x, 0, sizeof *x); if (pcd_etiqueta(r->cd, x->nombre)) return -18;
+            x->attr = 8; r->l[k].n = 1; mascara(p, t); goto guarda;
+        }
         mascara(p, t); if ((k = foto(r, p, -1)) < 0) return k == -2 ? -3 : k;
-        pcc_e8(c, s, (uint8_t)(0x80 | r->unidad)); for (uint32_t i = 0; i < 11; i++) pcc_e8(c, s + 1 + i, t[i]);
+guarda:
+        pcc_e8(c, s, (uint8_t)(0x80 | unidad(r))); for (uint32_t i = 0; i < 11; i++) pcc_e8(c, s + 1 + i, t[i]);
         pcc_e8(c, s + 12, at); e16(c, s + 13, 0); e16(c, s + 15, r->l[k].id); e32(c, s + 17, 0);
         return sigue(r, c); }
     }
 }
 int pcn_servicio(struct pc_red *r, struct pc_maq *m, uint8_t n)
 {
-    if (n == 0xFF) { pcn_reinicia(r); return 0; }
+    if (n == 0xFF) { pcn_reinicia(r); if (r->cd) pcd_reinicia(r->cd); return 0; }
     struct pcc *c = &m->c; uint32_t f = pcc_flags(c) & ~(uint32_t)(PF_C | PF_Z); int e;
-    if (n == 0x82) { pcc_flags_pon(c, f | (r->puesta ? PF_Z : 0) | (r->archivo ? 0 : PF_C)); R(PC_AX) = (uint16_t)r->unidad; return 0; }
-    if (n == 0x81) { r->unidad = c->r[PC_DX].b[0]; r->sda = c->s[PC_DS].base + R(PC_SI); r->puesta = 1; return 0; }
+    if (n == 0x82) { pcc_flags_pon(c, f | (r->puesta ? PF_Z : 0) | (r->archivo ? 0 : PF_C)); R(PC_AX) = (uint16_t)r->unidad; R(PC_BX) = r->cd && r->cd->pide ? 1 : 0; return 0; }     /* BX: hay lector de CD */
+    if (n == 0x81) {                                                        /* DL: la letra de la carpeta, o FFh; DH: la del CD, o FFh; ES:BX: la cabecera del controlador */
+        r->unidad = c->r[PC_DX].b[0] == 0xFF ? -1 : c->r[PC_DX].b[0]; r->sda = c->s[PC_DS].base + R(PC_SI); r->puesta = 1;
+        if (r->cd && c->r[PC_DX].b[1] != 0xFF) { r->cd->letra = c->r[PC_DX].b[1]; r->cd->cab = (uint32_t)c->s[PC_ES].sel << 16 | R(PC_BX); }
+        return 0; }
+    if (c->r[PC_AX].b[1] == 0x15) {                                         /* MSCDEX */
+        e = r->cd ? pcd_int2f(r->cd, m) : -1; if (e > 0) R(PC_AX) = (uint16_t)e;
+        pcc_flags_pon(c, e < 0 ? f : f | PF_Z | (e ? PF_C : 0)); return 0; }
     e = hace(r, m);                                                         /* Z: atendida. C: con error, en AX */
     if (e == 1) { pcc_flags_pon(c, f); return 0; }
     if (e < 0) R(PC_AX) = (uint16_t)-e;

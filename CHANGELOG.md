@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1219_PC_CD -->
+### SOMA PC tiene lector de CD-ROM (1219)
+
+- **SOMA PC** lee CD (.iso, .cue y .bin) en D:, sin instalar nada en DOS, y toca su música.
+
 <!-- SOMA_1218_PC_ASPECTO -->
 ### SOMA PC con aspecto de ordenador (1218)
 

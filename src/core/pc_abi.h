@@ -16,7 +16,7 @@
 
 #define PC_SH_VA    0x8020000000ULL
 #define PC_MAGIC    0x43504F53u            /* "SOPC" */
-#define PC_VERSION  5u                     /* SOMA_1214_PC_SVGA: la pantalla, de hasta 1280x1024; SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
+#define PC_VERSION  6u                     /* SOMA_1219_PC_CD: cd; SOMA_1214_PC_SVGA: la pantalla, de hasta 1280x1024; SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
 #define PC_ABI_W    1280u                  /* la pantalla mas grande */
 #define PC_ABI_H    1024u
 #define PC_IMG_OFF  4096u
@@ -28,6 +28,7 @@
 #define PC_SON_HZ   49716u
 #define PC_SH_PAGES ((PC_SON_OFF + PC_SON_MAX * 4u) / 4096u)
 #define PC_UNID     4u                     /* A:, B: y dos discos duros */
+#define PC_U_CD     8u                     /* SOMA_1219_PC_CD: PC_C_DISCO con el lector de CD: a[1], si hay disco */
 
 enum { PC_C_NADA = 0, PC_C_CORRE, PC_C_DISCO, PC_C_REINICIA, PC_C_VELOCIDAD, PC_C_TEXTO, PC_C_FIN };
 enum { PC_E_ARRANCANDO = 0, PC_E_LISTO = 1, PC_E_ERROR = -1 };
@@ -61,6 +62,7 @@ struct pc_req {
     uint32_t perfil, ipms, arranque, compartida;   /* compartida: 1 si hay carpeta para S: */
     int64_t  hora;                         /* la hora local (segundos desde 1970) */
     struct { uint32_t total, solo; } d[PC_UNID];
+    uint32_t cd, nada;                     /* hay un disco en el lector */
     uint8_t  mbr[2][512];                  /* el primer sector de cada disco duro */
 };
 #endif

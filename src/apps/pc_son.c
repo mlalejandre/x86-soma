@@ -1,5 +1,6 @@
 /* SOMA_1207_PC_SONIDO: altavoz, AdLib, Sound Blaster y DMA (ver pc_son.h) */
 #include "pc_maq.h"
+#include "pc_cd.h"
 
 #define S (&m->son)
 #define SB (&m->son.sb)
@@ -51,21 +52,21 @@ static void sb_da(struct pc_sb *b, uint8_t v) { if (b->sal_n < sizeof b->sal) b-
 static void sb_reinicia(struct pc_sb *b)
 {
     /* el mezclador no se entera del reinicio del DSP */
-    uint8_t p = b->prueba, ti = b->tipo, M[256], i = b->mi, l[3] = { b->irq, b->d8, b->d16 }; int32_t g[4] = { b->gv[0], b->gv[1], b->gf[0], b->gf[1] }; __builtin_memcpy(M, b->mez, sizeof M);
-    __builtin_memset(b, 0, sizeof *b); b->prueba = p; b->hz = 11111; b->tc = 1; b->tipo = ti; b->mi = i; __builtin_memcpy(b->mez, M, sizeof M); b->irq = l[0]; b->d8 = l[1]; b->d16 = l[2]; b->gv[0] = g[0]; b->gv[1] = g[1]; b->gf[0] = g[2]; b->gf[1] = g[3];
+    uint8_t p = b->prueba, ti = b->tipo, M[256], i = b->mi, l[3] = { b->irq, b->d8, b->d16 }; int32_t g[6] = { b->gv[0], b->gv[1], b->gf[0], b->gf[1], b->gc[0], b->gc[1] }; __builtin_memcpy(M, b->mez, sizeof M);
+    __builtin_memset(b, 0, sizeof *b); b->prueba = p; b->hz = 11111; b->tc = 1; b->tipo = ti; b->mi = i; __builtin_memcpy(b->mez, M, sizeof M); b->irq = l[0]; b->d8 = l[1]; b->d16 = l[2]; b->gv[0] = g[0]; b->gv[1] = g[1]; b->gf[0] = g[2]; b->gf[1] = g[3]; b->gc[0] = g[4]; b->gc[1] = g[5];
 }
 /* SOMA_1215_PC_SB16: el mezclador: CT1345 (Pro) y CT1745 (16). Los volumenes, de 2 en 2 dB */
 static const uint16_t DB[32] = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 8, 10, 13, 16, 20, 26, 32, 41, 51, 64, 81, 102, 128, 162, 203, 256 };
 static void mez_cuentas(struct pc_sb *b)
 {
-    for (int i = 0; i < 2; i++) { int32_t t = DB[b->mez[0x30 + i] >> 3]; b->gv[i] = b->tipo ? t * DB[b->mez[0x32 + i] >> 3] >> 8 : 256; b->gf[i] = b->tipo ? t * DB[b->mez[0x34 + i] >> 3] >> 8 : 256; }
+    for (int i = 0; i < 2; i++) { int32_t t = DB[b->mez[0x30 + i] >> 3]; b->gv[i] = b->tipo ? t * DB[b->mez[0x32 + i] >> 3] >> 8 : 256; b->gf[i] = b->tipo ? t * DB[b->mez[0x34 + i] >> 3] >> 8 : 256; b->gc[i] = b->tipo ? t * DB[b->mez[0x36 + i] >> 3] >> 8 : 256; }
     if (b->tipo < 2) return;
     uint8_t q = b->mez[0x80], d = b->mez[0x81]; b->irq = q & 1 ? 9 : q & 2 ? 5 : q & 4 ? 7 : 10; b->d8 = d & 1 ? 0 : d & 8 ? 3 : 1; b->d16 = d & 0x40 ? 6 : d & 0x80 ? 7 : 5;
 }
 static void mez_reinicia(struct pc_sb *b)
 {
     uint8_t q = b->mez[0x80], d = b->mez[0x81]; __builtin_memset(b->mez, 0, sizeof b->mez); b->mez[0x80] = q ? q : 2; b->mez[0x81] = d ? d : 0x22;
-    for (int i = 0x30; i < 0x36; i++) b->mez[i] = 0xF8;
+    for (int i = 0x30; i < 0x38; i++) b->mez[i] = 0xF8;
     b->mez[0x44] = b->mez[0x45] = b->mez[0x46] = b->mez[0x47] = 0x80; b->mez[0x3C] = 0x1F; b->mez[0x3D] = 0x15; b->mez[0x3E] = 0x0B; b->irq = 5; b->d8 = 1; b->d16 = 5; mez_cuentas(b);
 }
 /* 04h, 22h, 26h, 28h y 2Eh (cuatro bits por lado) son otra forma de ver 32h, 30h, 34h, 36h y 38h */
@@ -218,9 +219,10 @@ static void muestra(struct pc_maq *m)
     if (b->modo && !b->pausa) { b->ac += sb_hz(b); while (b->ac >= PCS_HZ) { b->ac -= PCS_HZ; sb_muestra(m); if (!b->modo) break; } }
     int32_t v = (int32_t)s->alt * 400; s->alt = 0;            /* 0 a 9600, sin la continua */
     s->dc += (v * 256 - s->dc) >> 8; v -= s->dc >> 8;
+    int32_t cd[2] = { 0, 0 }; if (m->cd) pcd_mezcla(m->cd, &cd[0], &cd[1]);     /* SOMA_1219_PC_CD */
     int32_t fm[2]; opl_par(&s->fm, fm); int voz = b->altavoz || b->tipo == 2;
     for (int i = 0; i < 2; i++) {
-        int32_t x = v + (fm[i] * 2 * b->gf[i] >> 8) + (voz ? (i ? b->dacd : b->dac) * b->gv[i] >> 8 : 0); x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+        int32_t x = v + (cd[i] * b->gc[i] >> 8) + (fm[i] * 2 * b->gf[i] >> 8) + (voz ? (i ? b->dacd : b->dac) * b->gv[i] >> 8 : 0); x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
         if (s->n < PCS_MAX) s->buf[s->n * 2 + (uint32_t)i] = (int16_t)x;
     }
     if (s->n < PCS_MAX) s->n++;

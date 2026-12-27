@@ -7,8 +7,10 @@
 #include "../core/pc_red_abi.h"
 #define PCN_ASAS 60
 #define PCN_LISTAS 6
+struct pc_cd;
 struct pc_red {
-    int puesta, unidad;                               /* S.COM esta residente, y en que letra (0 = A:) */
+    struct pc_cd *cd; int en_cd;                      /* SOMA_1219_PC_CD: el lector; en_cd: la llamada en curso es para el */
+    int puesta, unidad;                               /* S.COM esta residente, y en que letra (0 = A:; -1, sin carpeta compartida) */
     uint32_t sda;                                     /* el area de datos de DOS (lineal) */
     char asa[PCN_ASAS][PCR_RUTA];                     /* archivos abiertos: su ruta */
     struct { char ruta[PCR_RUTA]; uint32_t n, uso; uint16_t id; struct pcr_ent e[PCR_ENTS]; } l[PCN_LISTAS];

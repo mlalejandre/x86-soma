@@ -27,7 +27,7 @@ static int archivo(void *x, struct pcr_op *o, uint8_t *d)
     while (C->f_hecho != s) { espera(5); BAR(); }
     BAR();
     memcpy(o, b, sizeof *o);
-    uint32_t n = o->res <= 0 ? 0 : o->op == PCR_LEE ? (uint32_t)o->res : o->op == PCR_LISTA ? (uint32_t)o->res * (uint32_t)sizeof(struct pcr_ent) : 0;
+    uint32_t n = o->res <= 0 ? 0 : o->op == PCR_LEE || o->op >= PCR_CD_TOC ? (uint32_t)o->res : o->op == PCR_LISTA ? (uint32_t)o->res * (uint32_t)sizeof(struct pcr_ent) : 0;
     if (n > PCR_MAX) return -1;
     memcpy(d, b + PCR_DATOS, n);
     return 0;

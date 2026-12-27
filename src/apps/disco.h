@@ -19,7 +19,7 @@
 
 #define DISCO_CAB     4096u
 #define DISCO_PISTAS  99
-#define DISCO_ARCH    8                   /* archivos de un .cue */
+#define DISCO_ARCH    40                  /* archivos de un .cue (SOMA_1219_PC_CD: hay juegos con uno por pista) */
 #define DISCO_NOMBRE  128
 enum { DP_DATOS = 0, DP_MODO1 = 1, DP_MODO2 = 2, DP_AUDIO = 3 };   /* 2048 por sector; 2352 crudos MODE1 o MODE2; audio CD */
 enum { DM_IPL = 1 };                      /* en la raiz hay un IPL.TXT (Neo Geo CD) */

@@ -4,9 +4,11 @@
 #define SOMA_PC_MOTOR_H
 #include "pc_maq.h"
 #include "pc_red.h"
+#include "pc_cd.h"
 #include "../core/pc_abi.h"
 struct pc_motor {
     struct pc_maq m;
+    struct pc_cd cd;                                 /* SOMA_1219_PC_CD */
     struct pc_red red;                               /* SOMA_1205_PC_COMPARTIDA: la unidad S: */
     struct pc_ctl *c; uint8_t *img, *buf, *son;
     int pedido; uint32_t p_u, p_lba, p_n, p_e;       /* el sector que se ha pedido fuera */

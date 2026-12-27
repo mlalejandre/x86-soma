@@ -29,7 +29,7 @@ int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *b
     if (!pcmo_ram(q->perfil) || ram_n < pcmo_ram(q->perfil)) return -1;
     __builtin_memset(o, 0, sizeof *o);
     o->c = c; o->img = img; o->buf = buf; o->son = son;
-    o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->red.archivo = q->compartida ? archivo : 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
+    o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->red.archivo = q->compartida ? archivo : 0; o->cd.pide = archivo; o->red.cd = &o->cd; o->m.cd = &o->cd; pcd_reinicia(&o->cd); o->cd.mira = q->cd != 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
     for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); }
     pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
     if (q->ipms >= 50 && q->ipms <= 1000000) o->m.ipms = q->ipms;
@@ -81,6 +81,7 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
     struct pc_ctl *c = o->c; struct pc_maq *m = &o->m;
     switch (cmd) {
     case PC_C_CORRE: {
+        if (o->cd.mira) { o->cd.mira = 0; pcd_disco(&o->cd, 1); }
         uint32_t us = c->a[0]; if (us > 100000) us = 100000;
         if (!(o->pedido && !c->d_listo)) {
             uint64_t t0 = m->t;
@@ -98,7 +99,8 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         c->mips = (uint32_t)(m->c.hechas / 1000u);
         break; }
     case PC_C_DISCO: {
-        uint32_t u = c->a[0]; if (u >= PC_UNIDADES) break;
+        uint32_t u = c->a[0]; if (u == PC_U_CD) { pcd_disco(&o->cd, c->a[1] != 0); break; }
+        if (u >= PC_UNIDADES) break;
         if (o->pedido && o->p_u == u) { c->d_res = -1; c->d_listo = 1; }    /* lo que se estaba leyendo de ese disco ya no llega */
         pcm_disco(m, (int)u, c->a[1], c->a[2] != 0);
         if (u >= 2 && m->d[u].total) pcm_geometria(&m->d[u], o->buf);

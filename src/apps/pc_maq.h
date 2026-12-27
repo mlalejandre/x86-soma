@@ -80,7 +80,7 @@ struct pc_maq {
     uint32_t vacias; uint64_t vacia_t;        /* INT 16h preguntando en balde: la maquina no hace nada */
     uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */
     /* lo de fuera */
-    void *ctx;
+    void *ctx; struct pc_cd *cd;                             /* SOMA_1219_PC_CD: el lector, si lo hay: su musica se mezcla (pc_son.c) */
     int (*red)(void *ctx, struct pc_maq *m, uint8_t n);      /* SOMA_1205_PC_COMPARTIDA: los servicios 80h a 82h (pc_red.c); 0: no hay */
     /* n sectores desde lba: 0 hecho; 1 aun no (se repetira la misma pregunta); -1 error */
     int (*sectores)(void *ctx, int unidad, uint32_t lba, uint32_t n, uint8_t *buf, int escribe);
