@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-952 documentos.
+953 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1231 | [«conctest» prueba también Mi unidad, y deja de ver fugas donde no las hay](PARCHE_1231_CONCTEST_UNIDADES.md) |
 | 1230 | [menos esperas y nada de memoria de más en SOMA PC, SOMA MAC y las fichas](PARCHE_1230_MENOS_ESPERAS.md) |
 | 1229 | [SOMA PC y SOMA MAC, sin parar el escritorio ni pisarse entre hilos](PARCHE_1229_MAQ_HILOS.md) |
 | 1228 | [las fichas, comparadas con Wikipedia](PARCHE_1228_FICHAS_DATOS.md) |

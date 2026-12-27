@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1231_CONC_UNIDADES -->
+### `conctest` prueba también Mi unidad (1231)
+
+- Cuatro hilos escriben, renombran, leen y borran a la vez en el pendrive y se comprueba byte a byte. Ya no toma por fuga una reserva única de otro hilo.
+
 <!-- SOMA_1230_FICHAS_LIGERAS -->
 ### Menos esperas en SOMA PC, SOMA MAC y las fichas (1230)
 
