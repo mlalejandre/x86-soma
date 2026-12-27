@@ -38,14 +38,15 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1225, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1226, sea de lo que sea.
 
 ## Fases
 
 - [x] 1222 la máquina: Plus, SE y Classic.
 - [x] 1223 discos HFS: hacerlos, enseñarlos al Mac y leerlos (`mac_hfs.c`).
 - [x] 1224 proceso aislado y ventana, con la carpeta de las ROM y la compartida.
-- [ ] 68020 y 68030, y los Mac de color.
+- [x] 1225 el procesador: 68020, 68030, su MMU y el 68882 (`mac_cpu.c`).
+- [ ] Los Mac de color.
 
 ## Dónde está cada cosa
 
@@ -54,6 +55,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1225, sea de lo que 
 - `src/apps/mac_rom.c`: los modelos y de cuál es cada ROM. `mac_motor.[ch]`: las órdenes de la ventana sobre la máquina.
 - `src/apps/mac_app.[ch]`: la ventana; `mac_aspecto.[ch]`, sus dibujos; `mac_comparte.[ch]`, la carpeta compartida. Con la máquina solo habla el hilo `somamac`.
 - `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
+- `src/apps/mac_cpu.c` y sus `.inc`: el 68030. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.
 
 ## Cómo se prueba

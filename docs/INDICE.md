@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-946 documentos.
+947 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1225 | [el procesador de los Mac de color: 68020, 68030 y 68882](PARCHE_1225_MAC_030.md) |
 | 1224 | [la ventana de SOMA MAC](PARCHE_1224_MAC_VENTANA.md) |
 | 1223 | [los discos de los Mac (HFS)](PARCHE_1223_MAC_HFS.md) |
 | 1222 | [la máquina de SOMA MAC: Macintosh Plus, SE y Classic](PARCHE_1222_MAC.md) |

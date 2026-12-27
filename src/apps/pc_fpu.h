@@ -24,6 +24,9 @@ int  fx_tan(struct fx *x, struct f80 a, struct f80 *r);
 int  fx_atan(struct fx *x, struct f80 y, struct f80 xx, struct f80 *r);
 int  fx_2xm1(struct fx *x, struct f80 a, struct f80 *r);
 int  fx_yl2x(struct fx *x, struct f80 a, struct f80 y, int mas1, struct f80 *r);
+/* SOMA_1225_MAC_030: las del 68881 que el x87 no tiene */
+enum { FXM_EXP = 0, FXM_EXPM1, FXM_2X, FXM_10X, FXM_LN, FXM_LN1P, FXM_LOG10, FXM_LOG2, FXM_SINH, FXM_COSH, FXM_TANH, FXM_ASIN, FXM_ACOS, FXM_ATANH };
+int  fx_mas(struct fx *x, int fun, struct f80 a, struct f80 *r);
 /* pasar de unos a otros */
 struct f80 fx_crudo32(uint32_t v, int *den);
 struct f80 fx_crudo64(uint64_t v, int *den);

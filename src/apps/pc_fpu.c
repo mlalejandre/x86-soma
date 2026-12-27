@@ -365,7 +365,8 @@ static int angulo(struct fx *x, struct f80 a, struct f80 *r)          /* lo comu
 }
 int fx_seno(struct fx *x, struct f80 a, struct f80 *s, struct f80 *c)
 {
-    struct f80 t; int n = angulo(x, a, &t); if (n >= 0) { if (s) *s = t; if (c) *c = t; return n; }
+    struct f80 t; int n = angulo(x, a, &t); if (n == 1) { if (s) *s = t; if (c) *c = t; }      /* SOMA_1225: sin resultado, nada que copiar */
+    if (n >= 0) return n;
     if (es_cero(a)) { if (s) *s = a; if (c) *c = f80_de(0, 16383, ALTO64); return 1; }
     int q; struct grande r = vuelta(a, &q), vs, vc;
     if (!r.m) { vs = r; vc = VAR(V_1); } else { vs = g_seno(r); vc = g_cos(r); }
@@ -384,6 +385,17 @@ int fx_tan(struct fx *x, struct f80 a, struct f80 *r)
     if (NEG(a)) v = g_neg(v);
     return g_fin(x, v, r);
 }
+static struct grande g_atan(struct grande p, struct grande q)            /* el angulo de (q, p), con p sin signo; ninguno de los dos es cero */
+{
+    int neg = q.s; p.s = q.s = 0; int vuelta_ = p.e > q.e || (p.e == q.e && p.m > q.m);
+    struct grande z = vuelta_ ? g_div(q, p) : g_div(p, q), v;           /* en [0, 1] */
+    int k = z.e >= 0 ? 16 : z.e < -5 ? 0 : (int)((z.m >> (127 - 5 - z.e)) + 1) >> 1;                          /* el dieciseisavo mas cercano */
+    if (k > 16) k = 16;
+    if (k) { struct grande c = g_int(k); c.e -= 4; z = g_div(g_sum(z, g_neg(c)), g_sum(VAR(V_1), g_mul(z, c))); }
+    v = z.m ? g_mul(z, serie(K_ATAN, 30, g_mul(z, z))) : z; if (k) v = g_sum(v, K_ATAN16[k]);
+    if (vuelta_) v = g_sum(VAR(V_PI2), g_neg(v));
+    return neg ? g_sum(VAR(V_PI), g_neg(v)) : v;
+}
 int fx_atan(struct fx *x, struct f80 y, struct f80 b, struct f80 *r)
 {
     int n = con_nan(x, y, b, r), s = NEG(y); if (n >= 0) return n;
@@ -392,16 +404,7 @@ int fx_atan(struct fx *x, struct f80 y, struct f80 b, struct f80 *r)
     if (es_inf(y)) v = es_inf(b) ? NEG(b) ? g_sum(VAR(V_PI2), VAR(V_PI4)) : VAR(V_PI4) : VAR(V_PI2);
     else if (es_inf(b) || es_cero(y)) { if (!NEG(b)) { *r = cero(s); return 1; } v = VAR(V_PI); }
     else if (es_cero(b)) v = VAR(V_PI2);
-    else {
-        struct grande p = g_de(y), q = g_de(b); p.s = q.s = 0; int vuelta_ = p.e > q.e || (p.e == q.e && p.m > q.m);
-        struct grande z = vuelta_ ? g_div(q, p) : g_div(p, q);           /* en [0, 1] */
-        int k = z.e >= 0 ? 16 : z.e < -5 ? 0 : (int)((z.m >> (127 - 5 - z.e)) + 1) >> 1;                          /* el dieciseisavo mas cercano */
-        if (k > 16) k = 16;
-        if (k) { struct grande c = g_int(k); c.e -= 4; z = g_div(g_sum(z, g_neg(c)), g_sum(VAR(V_1), g_mul(z, c))); }
-        v = z.m ? g_mul(z, serie(K_ATAN, 30, g_mul(z, z))) : z; if (k) v = g_sum(v, K_ATAN16[k]);
-        if (vuelta_) v = g_sum(VAR(V_PI2), g_neg(v));
-        if (NEG(b)) v = g_sum(VAR(V_PI), g_neg(v));
-    }
+    else v = g_atan(g_de(y), g_de(b));
     v.s = (int8_t)s; return g_fin(x, v, r);
 }
 int fx_2xm1(struct fx *x, struct f80 a, struct f80 *r)
@@ -448,4 +451,75 @@ struct f80 fx_const(struct fx *x, int k)
     if (!k) return f80_de(0, 16383, ALTO64);
     uint16_t ex = x->ex; struct fx y = { (uint16_t)(x->cw | 0x3F), 0 }; (void)redondea(&y, 0, K_VARIAS[k].e + 16383, K_VARIAS[k].m, 0, &r); x->ex = ex;
     return r;
+}
+
+/* ---------------------------------------------------------------- SOMA_1225_MAC_030: las funciones que el 68881 tiene y el x87 no. Mismos 128 bits de precision */
+static struct grande g_logn(struct grande a)                            /* log2 de a > 0 */
+{
+    int32_t k = a.e; a.e = 0; if (a.m > U128(0xB504F333F9DE6484ull, 0)) { a.e = -1; k++; }
+    struct grande d = g_sum(a, g_neg(VAR(V_1))); if (!d.m) return g_int(k);
+    return g_log2(g_div(d, g_sum(a, VAR(V_1))), k);
+}
+static struct grande g_mitad(struct grande a) { a.e--; return a; }
+static struct grande g_expm1_2(struct grande t)                         /* 2^t - 1 */
+{
+    if (!t.m) return t;
+    int32_t k = 0; if (t.e > 15) { k = 70000; t.m = 0; if (t.s) return g_int(-1); } else if (t.e >= -1) { uint32_t q = t.e < 0 ? 1 : (uint32_t)(t.m >> (127 - t.e - 1)) + 1; k = (int32_t)(q >> 1); if (t.s) k = -k; }      /* el entero mas cercano */
+    struct grande f = k && t.m ? g_sum(t, g_int(-k)) : t, y = f.m ? g_mul(f, VAR(V_LN2)) : f, m = y.m ? g_mul(y, serie(K_EXPM1, 32, y)) : y; if (!k) return m;
+    m = g_sum(m, VAR(V_1)); m.e += k; return g_sum(m, g_int(-1));
+}
+static struct grande g_exp2(struct grande t) { if (t.m && t.s && t.e >= 0) { t.s = 0; struct grande r = g_sum(g_expm1_2(t), VAR(V_1)); return g_div(VAR(V_1), r); } return g_sum(g_expm1_2(t), VAR(V_1)); }
+static struct grande g_raiz(struct grande a)                            /* de la de 64 bits, una vuelta de Newton */
+{
+    int imp = a.e & 1; struct fx y = { 0x37F, 0 }; struct f80 s, v = f80_de(0, 16383u + (uint32_t)imp, (uint64_t)(a.m >> 64)); (void)fx_raiz(&y, v, &s);
+    struct grande g = g_de(s), b = a; b.e = imp; g = g_mitad(g_sum(g, g_div(b, g))); g.e += (a.e - imp) / 2; return g;
+}
+/* fun: ver pc_fpu.h */
+int fx_mas(struct fx *x, int fun, struct f80 a, struct f80 *r)
+{
+    int n = con_nan(x, a, cero(0), r), s = NEG(a); if (n >= 0) return n;
+    struct grande g = g_de(a), u = VAR(V_1), v; int inf = es_inf(a), cer = es_cero(a), uno = EXPO(a) == 16383 && a.m == ALTO64, mas = EXPO(a) >= 16383 && !uno; g.s = 0;
+    switch (fun) {
+    case FXM_EXP: case FXM_EXPM1: case FXM_2X: case FXM_10X:
+        if (inf) { *r = !s ? a : fun == FXM_EXPM1 ? f80_de(1, 16383, ALTO64) : cero(0); return 1; }
+        if (cer) { *r = fun == FXM_EXPM1 ? a : f80_de(0, 16383, ALTO64); return 1; }
+        g.s = (int8_t)s; if (fun != FXM_2X) g = g_mul(g, VAR(fun == FXM_10X ? V_L2T : V_L2E));
+        if (fun == FXM_EXPM1) return g_fin(x, g_expm1_2(g), r);
+        v = g_exp2(g); if (fun == FXM_2X && g.e >= 0 && g.e < 15 && !(g.m << (g.e + 1))) return redondea(x, 0, v.e + 16383, v.m, 0, r);      /* de un entero, justa */
+        return g_fin(x, v, r);
+    case FXM_LN: case FXM_LOG10: case FXM_LOG2:
+        if (cer) { x->ex |= FX_ZE; *r = infinito(1); return 1; }
+        if (s) return mal(x, r);
+        if (inf) { *r = a; return 1; }
+        if (uno) { *r = cero(0); return 1; }
+        v = g_logn(g); if (fun == FXM_LOG2) { if (a.m == ALTO64) return redondea(x, v.s, v.e + 16383, v.m, 0, r); return g_fin(x, v, r); }
+        return g_fin(x, g_mul(v, VAR(fun == FXM_LN ? V_LN2 : V_LG2)), r);
+    case FXM_LN1P:
+        if (cer) { *r = a; return 1; }
+        if (s && uno) { x->ex |= FX_ZE; *r = infinito(1); return 1; }
+        if (s && mas) return mal(x, r);
+        if (inf) { *r = a; return 1; }
+        g.s = (int8_t)s; v = g.e < -3 ? g_log2(g_div(g, g_sum(g, g_int(2))), 0) : g_logn(g_sum(g, u)); return g_fin(x, g_mul(v, VAR(V_LN2)), r);
+    case FXM_SINH: case FXM_COSH: case FXM_TANH:
+        if (inf) { *r = fun == FXM_TANH ? f80_de(s, 16383, ALTO64) : fun == FXM_COSH ? infinito(0) : a; return 1; }
+        if (cer) { *r = fun == FXM_COSH ? f80_de(0, 16383, ALTO64) : a; return 1; }
+        g = g_mul(g, VAR(V_L2E));
+        if (fun == FXM_TANH) { if (g.e > 7) v = u; else { g.e++; v = g_expm1_2(g); v = g_div(v, g_sum(v, g_int(2))); } if (v.e == 0) { v.e = -1; v.m = ~(u128)0; } }
+        else if (g.e > 14) { v = u; v.e = 40000; }
+        else { struct grande m = g_expm1_2(g), e = g_sum(m, u); v = fun == FXM_COSH ? g_mitad(g_sum(e, g_div(u, e))) : g_mitad(g_sum(m, g_div(m, e))); }
+        v.s = (int8_t)(fun != FXM_COSH && s); return g_fin(x, v, r);
+    case FXM_ASIN: case FXM_ACOS:
+        if (inf || mas) return mal(x, r);
+        if (cer && fun == FXM_ASIN) { *r = a; return 1; }
+        if (uno) { if (fun == FXM_ACOS && !s) { *r = cero(0); return 1; } v = VAR(fun == FXM_ACOS ? V_PI : V_PI2); v.s = (int8_t)(fun == FXM_ASIN && s); return g_fin(x, v, r); }
+        if (cer) return g_fin(x, VAR(V_PI2), r);
+        v = g_raiz(g_mul(g_sum(u, g), g_sum(u, g_neg(g)))); if (fun == FXM_ASIN) { v = g_atan(g, v); v.s = (int8_t)s; } else { g.s = (int8_t)s; v = g_atan(v, g); }
+        return g_fin(x, v, r);
+    case FXM_ATANH:
+        if (cer) { *r = a; return 1; }
+        if (uno) { x->ex |= FX_ZE; *r = infinito(s); return 1; }
+        if (inf || mas) return mal(x, r);
+        v = g.e < -3 ? g_log2(g, 0) : g_logn(g_div(g_sum(u, g), g_sum(u, g_neg(g)))); v = g_mitad(g_mul(v, VAR(V_LN2))); v.s = (int8_t)s; return g_fin(x, v, r);
+    default: return mal(x, r);
+    }
 }
