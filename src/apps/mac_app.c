@@ -317,7 +317,7 @@ static void atiende_disco(void)
 {
     uint32_t u = g_c->d_unidad, lba = g_c->d_lba, n = g_c->d_n, e = g_c->d_escribe; BAR();       /* cada valor, una sola vez */
     int i = u < 4 ? (int)u : u == U_COMP ? 4 : -1, r = -1; uint32_t t = i < 0 ? 0 : i == 4 ? mco_sectores() : g_m[i].sect; if (i >= 0) g_luz[i] = timer_get_uptime_ms();
-    if (i >= 0 && n && n * 512u <= MAQ_BUF_MAX && lba < t && n <= t - lba) {
+    if (i >= 0 && n && n <= MAQ_BUF_MAX / 512u && lba < t && n <= t - lba) {
         if (e) { pasa(MAQ_BUF_OFF, g_sec, n * 512u, 0); r = i == 4 ? mco_escribe(lba, n, g_sec) : disco_escribe(&g_m[i], lba, n, g_sec); }
         else if (!(r = i == 4 ? mco_lee(lba, n, g_sec) : disco_lee(&g_m[i], lba, n, g_sec))) pasa(MAQ_BUF_OFF, g_sec, n * 512u, 1);
     }

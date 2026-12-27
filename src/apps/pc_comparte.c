@@ -52,8 +52,10 @@ static int lee_carpeta(const char *r)
     return 0;
 }
 /* la ruta de SOMA de una de DOS. 0: existe (y *d, como esta; 0 si es la raiz). -2: falta solo lo ultimo (o acaba con el nombre que tendria).
- * -3: falta una carpeta de en medio */
-static int busca(const char *s, char *o, struct exfat_dirent *d)
+ * -3: falta una carpeta de en medio.
+ * SOMA_1233_MAQ_DISCOS: basta: de lo ultimo solo hace falta el tamano (o la carpeta que lo contiene esta lista). Un nombre normal de 8.3, sin ~, solo puede ser el de un
+ * archivo que se llame asi: se pregunta por el. Antes se leia la carpeta entera, y las de en medio, en cada peticion: un juego que lee de 512 en 512 bytes, miles de veces */
+static int busca(const char *s, char *o, struct exfat_dirent *d, int basta)
 {
     uint32_t p = 0; for (const char *c = PCS_CARPETA; *c; ) o[p++] = *c++;
     o[p] = 0; if (d) { d->name[0] = 0; d->is_dir = 1; d->size = 0; d->mtime = 0; d->attr = 0x10; }
@@ -62,6 +64,17 @@ static int busca(const char *s, char *o, struct exfat_dirent *d)
         uint32_t j = i; while (j < PCR_RUTA && s[j] && s[j] != '\\' && s[j] != '/') j++;
         uint8_t e[11], f[11]; int ult = 1, k, r; if (!trozo(s + i, j - i, e)) return -3;
         for (uint32_t q = j; q < PCR_RUTA && s[q]; q++) if (s[q] != '\\' && s[q] != '/') ult = 0;
+        int fijo = 1; for (k = 0; k < 11; k++) if (e[k] == '~' || e[k] > 126) fijo = 0;
+        if (fijo && (!ult || basta)) {
+            char nm[40]; uint64_t t = 0; int c = 0; pcf_de_corto(e, nm); uint32_t l = sl(nm); if (p + l + 2 > RMAX) return -3;
+            o[p++] = '/'; for (uint32_t q = 0; q <= l; q++) o[p + q] = nm[q];
+            p += l; r = unid_tam(o, &t, &c);
+            if (r) return ult && r == EXFAT_E_NOENT ? -2 : -3;
+            if (!ult && !c) return -3;
+            if (d && ult) { for (uint32_t q = 0; q <= l; q++) d->name[q] = nm[q];
+                d->is_dir = (uint8_t)c; d->size = c ? 0 : t; }
+            i = j; continue;
+        }
         if ((r = lee_carpeta(o))) return -3;
         for (k = 0; k < g_nd; k++) { pcs_alias(g_d[k].name, f); if (igual(e, f)) break; }
         char nuevo[40]; const char *n; if (k < g_nd) n = g_d[k].name; else { pcf_de_corto(e, nuevo); n = nuevo; }
@@ -113,7 +126,7 @@ void pcs_atiende(struct pcr_op *o, uint8_t *b)
     o->ruta[PCR_RUTA - 1] = o->a[PCR_RUTA - 1] = 0;
     static struct exfat_dirent dd; d = &dd;
     if (op == PCR_SITIO) { uint64_t l = 0, t = 0; int u = unid_ruta(PCS_CARPETA, 0); if (u >= 0 && !unid_info(u, &l, &t, 0, 0)) { o->mas = (uint32_t)(l >> 10); o->total = (uint32_t)(t >> 10); o->res = 0; } return; }
-    e = busca(o->ruta, r, d);
+    e = busca(o->ruta, r, d, op == PCR_LEE || op == PCR_ESCRIBE || op == PCR_LISTA);
     int raiz = !e && !d->name[0];
     switch (op) {
     case PCR_ATTR: if (e) { o->res = e; return; } if (raiz) { __builtin_memset(&o->e, 0, sizeof o->e); o->e.attr = 0x10; o->e.fecha = 0x21; } else ficha(d, &o->e); o->res = 0; return;
@@ -126,16 +139,16 @@ void pcs_atiende(struct pcr_op *o, uint8_t *b)
     case PCR_LEE: if (e || d->is_dir) { o->res = e ? e : -5; return; } if (n > PCR_MAX) n = PCR_MAX; e = unid_leer(r, off, b, n); o->res = e < 0 ? err(e) : e; return;
     case PCR_ESCRIBE:
         if (e || d->is_dir) { o->res = e ? e : -5; return; }
-        if (n > PCR_MAX) return;
+        if (n > PCR_MAX || d->size > 0x7FFFFFFFu) return;          /* SOMA_1233: DOS no llega a 2 GB: su tamano, recortado a 32 bits, haria escribir en otro sitio */
         if (n) { o->res = escribe(r, (uint32_t)d->size, off, b, n); return; }
         if (off == d->size) { o->res = 0; return; }
         if (off > d->size) { o->res = escribe(r, (uint32_t)d->size, off, b, 0); return; }
         if (off > 32u << 20) return;
         { uint8_t *t = (uint8_t *)kmalloc(off ? off : 1); if (!t) return; if (off && unid_leer(r, 0, t, off) != (int)off) { kfree(t); return; } e = unid_escribir(r, t, off, 0); kfree(t); o->res = err(e); }
         return;
-    case PCR_CREA: if (e == -3 || (!e && d->is_dir)) { o->res = e ? e : -5; return; } e = unid_escribir(r, "", 0, 0); o->res = err(e); if (!e && !busca(o->ruta, r, d)) ficha(d, &o->e); return;
+    case PCR_CREA: if (e == -3 || (!e && d->is_dir)) { o->res = e ? e : -5; return; } e = unid_escribir(r, "", 0, 0); o->res = err(e); if (!e && !busca(o->ruta, r, d, 0)) ficha(d, &o->e); return;
     case PCR_BORRA: if (e || d->is_dir) { o->res = e ? e : -5; return; } o->res = err(unid_borrar(r, 0)); return;
-    case PCR_RENOMBRA: if (e || raiz) { o->res = e ? e : -5; return; } e = busca(o->a, r2, 0); if (e != -2) { o->res = e ? e : -5; return; } o->res = err(unid_renombrar(r, r2, 0)); return;
+    case PCR_RENOMBRA: if (e || raiz) { o->res = e ? e : -5; return; } e = busca(o->a, r2, 0, 0); if (e != -2) { o->res = e ? e : -5; return; } o->res = err(unid_renombrar(r, r2, 0)); return;
     case PCR_MKDIR: if (e != -2) { o->res = e ? e : -5; return; } o->res = err(unid_mkdir(r, 0)); return;
     case PCR_RMDIR: if (e || raiz || !d->is_dir) { o->res = e ? -3 : -5; return; } { int t = 0; if (unid_listar(r, 0, 0, &t) < 0 || t) return; } o->res = err(unid_borrar(r, 0)); return;
     case PCR_FECHA: if (e) { o->res = e; return; } o->res = raiz ? 0 : err(unid_fecha(r, (uint32_t)o->e.fecha << 16 | o->e.hora, 0, 0)); return;

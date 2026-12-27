@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "unidades.h"
 #include "pc_comparte.h"
 #include "pc_motor.h"
@@ -50,6 +51,15 @@ int main(void)
     OK(op(PCR_MKDIR, "\\NUEVA", 0, 0) == 0 && op(PCR_MKDIR, "\\NUEVA", 0, 0) < 0 && op(PCR_CREA, "\\NUEVA\\F.DAT", 0, 0) == 0 && op(PCR_RMDIR, "\\NUEVA", 0, 0) == -5);
     memset(&O, 0, sizeof O); O.op = PCR_RENOMBRA; strcpy(O.ruta, "\\NUEVA\\F.DAT"); strcpy(O.a, "\\G.DAT"); pcs_atiende(&O, B); OK(O.res == 0 && op(PCR_RMDIR, "\\NUEVA", 0, 0) == 0); OK(unid_listar(C, d, 8, &tot) >= 0 && tot == 4);
     OK(op(PCR_SITIO, "", 0, 0) == 0 && O.mas > 80000 && O.total >= O.mas);
+    /* SOMA_1233_MAQ_DISCOS: los nombres normales se preguntan de uno en uno, sin leer la carpeta: lo mismo que antes, y sin que dependa de cuantos archivos haya */
+    { OK(op(PCR_MKDIR, "\\MUCHOS", 0, 0) == 0); for (int i = 0; i < 700; i++) { snprintf(r, sizeof r, C "/MUCHOS/Un archivo con nombre largo %d.txt", i); unid_escribir(r, "x", 1, 0); }
+      unid_escribir(C "/MUCHOS/Datos.Bin", "0123456789", 10, 0); unid_escribir(C "/MUCHOS/sin", "ab", 2, 0); unid_mkdir(C "/MUCHOS/Dir", 0); unid_escribir(C "/MUCHOS/Dir/Fin de todo.txt", "fin", 3, 0);
+      OK(op(PCR_LEE, "\\muchos\\DATOS.BIN", 3, 100) == 7 && B[0] == '3' && op(PCR_LEE, "\\MUCHOS\\SIN", 0, 9) == 2 && op(PCR_LEE, "\\MUCHOS\\NO.BIN", 0, 9) == -2 && op(PCR_LEE, "\\MUCHOS\\NO\\A", 0, 9) == -3);
+      OK(op(PCR_LEE, "\\MUCHOS\\DIR", 0, 9) == -5 && op(PCR_LEE, "\\MUCHOS\\DATOS.BIN\\A", 0, 9) == -3 && op(PCR_LISTA, "\\MUCHOS\\DATOS.BIN", 0, 0) == -3 && op(PCR_LISTA, "\\MUCHOS\\DIR", 0, 0) == 1);
+      nombre("Fin de todo.txt", n1); snprintf(r, sizeof r, "\\MUCHOS\\DIR\\%s", n1); OK(op(PCR_LEE, r, 0, 9) == 3 && !memcmp(B, "fin", 3)); nombre("Un archivo con nombre largo 7.txt", n1); snprintf(r, sizeof r, "\\MUCHOS\\%s", n1); OK(op(PCR_LEE, r, 0, 9) == 1);
+      OK(op(PCR_ESCRIBE, "\\MUCHOS\\DATOS.BIN", 9, 3) == 3 && op(PCR_ATTR, "\\MUCHOS\\DATOS.BIN", 0, 0) == 0 && O.e.tam == 12); uint64_t t = 0; int dir; OK(unid_tam(C "/MUCHOS/Datos.Bin", &t, &dir) == 0 && t == 12);
+      clock_t c0 = clock(); for (int i = 0; i < 2000; i++) op(PCR_LEE, "\\MUCHOS\\DATOS.BIN", 0, 9); double s1 = (double)(clock() - c0); c0 = clock(); for (int i = 0; i < 200; i++) op(PCR_ATTR, "\\MUCHOS\\DATOS.BIN", 0, 0); double s2 = (double)(clock() - c0) * 10; OK(s1 * 3 < s2);
+      OK(unid_borrar_rec(C "/MUCHOS", 0) == 0); }
     /* escribir a trozos, contra un modelo */
     { static uint8_t m[200000]; uint32_t t = 0; for (int k = 0; k < 600; k++) {
         uint32_t off = rnd() % (t + 700), n = 1 + rnd() % (rnd() % 5 ? 900 : 20000); if (off + n > sizeof m) continue;

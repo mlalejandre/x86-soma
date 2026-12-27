@@ -330,7 +330,7 @@ static int atiende_disco(void)
     uint32_t u = g_c->d_unidad, lba = g_c->d_lba, n = g_c->d_n, e = g_c->d_escribe; BAR();       /* cada valor, una sola vez */
     if (u < 3) g_luz[u] = timer_get_uptime_ms();
     int r = -1;
-    if (u < 3 && n && n * 512u <= PC_BUF_MAX && g_m[u].sect && lba < g_m[u].sect && n <= g_m[u].sect - lba) {
+    if (u < 3 && n && n <= PC_BUF_MAX / 512u && g_m[u].sect && lba < g_m[u].sect && n <= g_m[u].sect - lba) {
         if (e) { pasa(PC_BUF_OFF, g_sec, n * 512u, 0); r = disco_escribe(&g_m[u], lba, n, g_sec); }
         else if (!(r = disco_lee(&g_m[u], lba, n, g_sec))) pasa(PC_BUF_OFF, g_sec, n * 512u, 1);
     }

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1233_MAQ_DISCOS -->
+### Los discos de SOMA PC y SOMA MAC, a prueba de discos estropeados, y S: sin esperas (1233)
+
+- Fuzzer de FAT12, FAT16, HFS y CD (840.000 imágenes estropeadas, ningún fallo). Leer de la carpeta compartida desde DOS ya no lee la carpeta entera cada vez, y no se escribe en archivos de más de 2 GB.
+
 <!-- SOMA_1232_EXFAT_AL_DIA -->
 ### Copiar muchos archivos a Mi unidad no se frena, y un error del pendrive no esconde otros (1232)
 

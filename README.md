@@ -1030,6 +1030,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - La carpeta compartida de SOMA PC escribe solo lo que cambia, y un programa no puede llenar el pendrive por error ([1230](docs/PARCHE_1230_MENOS_ESPERAS.md)). <!-- SOMA_1230_FICHAS_LIGERAS -->
 - `conctest` prueba también Mi unidad con varios hilos a la vez ([1231](docs/PARCHE_1231_CONCTEST_UNIDADES.md)). <!-- SOMA_1231_CONC_UNIDADES -->
 - Mi unidad: carpetas de miles de archivos sin frenazos, y a salvo de errores del pendrive a media escritura ([1232](docs/PARCHE_1232_EXFAT_AL_DIA.md)). <!-- SOMA_1232_EXFAT_AL_DIA -->
+- Discos de SOMA PC y SOMA MAC revisados con discos estropeados a propósito, y la unidad S: más ligera ([1233](docs/PARCHE_1233_MAQ_DISCOS.md)). <!-- SOMA_1233_MAQ_DISCOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
