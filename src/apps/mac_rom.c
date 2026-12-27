@@ -2,17 +2,17 @@
  * de comprobacion, que son los cuatro primeros bytes de cada una */
 #include "mac_maq.h"
 const struct mac_perfil MAC_PERFILES[MACP_N] = {
-    { "Plus", "Macintosh Plus", 131072, 4096, 0, 0, 0, 0, 0, 0, 0, 0 }, { "SE", "Macintosh SE", 262144, 4096, 1, 1, 0, 0, 0, 0, 0, 0 }, { "Classic", "Macintosh Classic", 524288, 4096, 1, 1, 0, 0, 0, 0, 0, 0 },
-    { "IIcx", "Macintosh IIcx", 262144, 8192, 1, 1, 1, 30, 3, 9, 0, 0 },
-    { "128K", "Macintosh 128K", 65536, 128, 0, 0, 0, 0, 0, 0, 0, 1 }, { "512K", "Macintosh 512K", 65536, 512, 0, 0, 0, 0, 0, 0, 0, 1 },
-    { "II", "Macintosh II", 262144, 8192, 1, 1, 1, 20, 2, 9, 0, 0 }, { "IIx", "Macintosh IIx", 262144, 8192, 1, 1, 1, 30, 0, 9, 0, 0 }, { "SE30", "Macintosh SE/30", 262144, 8192, 1, 1, 1, 30, 1, 14, 1, 0 },
+    { "Plus", "Macintosh Plus", 131072, 4096, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8 }, { "SE", "Macintosh SE", 262144, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8 }, { "Classic", "Macintosh Classic", 524288, 4096, 1, 1, 0, 0, 0, 0, 0, 0, 0, 8 },
+    { "IIcx", "Macintosh IIcx", 262144, 8192, 1, 1, 1, 30, 3, 9, 0, 0, 0, 16 },
+    { "128K", "Macintosh 128K", 65536, 128, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8 }, { "512K", "Macintosh 512K", 65536, 512, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8 },
+    { "II", "Macintosh II", 262144, 8192, 1, 1, 1, 20, 2, 9, 0, 0, 0, 16 }, { "IIx", "Macintosh IIx", 262144, 8192, 1, 1, 1, 30, 0, 9, 0, 0, 0, 16 }, { "SE30", "Macintosh SE/30", 262144, 8192, 1, 1, 1, 30, 1, 14, 1, 0, 0, 16 }, { "IIci", "Macintosh IIci", 524288, 8192, 1, 1, 1, 30, 3, 12, 0, 0, 1, 25 },
 };
 #define P(m) (1u << MACP_##m)
 static const struct { uint32_t suma, n, para; const char *nombre; } ROMS[] = {
     { 0x4D1EEEE1, 131072, P(PLUS), "Macintosh Plus (primera)" }, { 0x4D1EEAE1, 131072, P(PLUS), "Macintosh Plus (segunda)" }, { 0x4D1F8172, 131072, P(PLUS), "Macintosh Plus (tercera)" },
     { 0xB2E362A8, 262144, P(SE), "Macintosh SE" }, { 0xB306E171, 262144, P(SE), "Macintosh SE FDHD" }, { 0xA49F9914, 524288, P(CLASSIC), "Macintosh Classic" },
     { 0x28BA61CE, 65536, P(128) | P(512), "Macintosh 128K" }, { 0x28BA4E50, 65536, P(128) | P(512), "Macintosh 512K" }, { 0x97851DB6, 262144, P(II), "Macintosh II" }, { 0x9779D2C4, 262144, P(II), "Macintosh II" },
-    { 0x97221136, 262144, P(IICX) | P(IIX) | P(SE30) | P(II), "Macintosh IIx, IIcx o SE/30" }, { 0x368CADFE, 524288, 0, "Macintosh IIci" }, { 0x350EACF0, 524288, 0, "Macintosh LC" }, { 0x35C28F5F, 524288, 0, "Macintosh LC II" },
+    { 0x97221136, 262144, P(IICX) | P(IIX) | P(SE30) | P(II), "Macintosh IIx, IIcx o SE/30" }, { 0x368CADFE, 524288, P(IICI), "Macintosh IIci" }, { 0x350EACF0, 524288, 0, "Macintosh LC" }, { 0x35C28F5F, 524288, 0, "Macintosh LC II" },
     { 0xECD99DC7, 1048576, 0, "Color Classic" }, { 0xECBBC41C, 1048576, 0, "Macintosh LC III" }, { 0x49579803, 1048576, 0, "Macintosh IIvx" }, { 0xFF7439EE, 1048576, 0, "LC 475 o Quadra 605" },
     { 0xF1A6F343, 1048576, 0, "Centris 610 o 650" }, { 0xF1ACAD13, 1048576, 0, "Quadra 610, 650 u 800" }, { 0x06684214, 1048576, 0, "Performa 580 o 630" },
 };

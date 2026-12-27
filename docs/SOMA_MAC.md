@@ -26,6 +26,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 | SE/30 | 68030 y 68882 a 15,7 MHz | 512 x 342, blanco y negro | 1241 |
 | LC, LC II, Color Classic | 68020 y 68030 a 16 MHz | color | plan |
 | IIx, IIcx | 68030 y 68882 a 15,7 MHz | color, tarjeta propia | 1241, 1226 |
+| IIci | 68030 y 68882 a 25 MHz | color, tarjeta propia | 1242 |
 | LC III, IIvx | 68030 | color | plan |
 | LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 | color | más adelante |
 
@@ -42,7 +43,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1242, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1243, sea de lo que sea.
 
 ## Fases
 
@@ -52,6 +53,7 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1242, sea de lo que 
 - [x] 1225 el procesador: 68020, 68030, su MMU y el 68882 (`mac_cpu.c`).
 - [x] 1226 el Macintosh IIcx, en color (`mac_ii.c`), y el informe con rastro.
 - [x] 1241 el 128K, el 512K, el II, el IIx y el SE/30, y la ventana en filas.
+- [x] 1242 el IIci: el RBV en lugar del segundo VIA.
 - [ ] Comprobarlos con sus ROM (el IIcx ya arranca en el equipo del autor) y corregir lo que salga en `informe.txt`.
 - [ ] LC, LC II, Color Classic, LC III y IIvx: 68020 y 68030 con el vídeo en la placa y otro chip para el ADB (Egret y Cuda).
 - [ ] Los de 68040: su MMU, que es otra, y sus instrucciones.

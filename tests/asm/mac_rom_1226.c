@@ -7,10 +7,10 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;
 #define W(a) (*(volatile u16 *)(a))
 #define L(a) (*(volatile u32 *)(a))
 #define V1(r) B(0x50F00000 + (r) * 512)
-#define V2(r) B(0x50F02000 + (r) * 512)
+#define V2(r) B(G->rbv ? 0x50F26000 + ((r) == 0 ? 0 : (r) == 13 ? 3 : (r) == 14 ? 0x13 : (r) == 15 ? 2 : 1) : 0x50F02000 + (r) * 512)      /* SOMA_1242_MAC_IICI: en el IIci, otro chip */
 #define ASC 0x50F14000
 #define RES 0x3000
-struct glob { u32 n, libre, cola[8], ncola, vbl, eventos[8], nev, sr_n, t1_n, sint, slotvbl, asc_n, berr, ran; u8 sr[64], asc_e; };
+struct glob { u32 n, libre, cola[8], ncola, vbl, eventos[8], nev, sr_n, t1_n, sint, slotvbl, asc_n, berr, ran, rbv; u8 sr[64], asc_e; };
 #define G ((volatile struct glob *)0x2000)
 static void dice(u32 v) { L(RES + 4 + 4 * G->n) = v; G->n++; }
 __asm__(
@@ -58,8 +58,8 @@ void empieza(void)
 {
     dice(L(0x40800000) == 0x97221136); for (u32 a = 0x400; a < 0x10000; a += 4) L(a) = 0; for (u32 a = 8; a < 0x400; a += 4) L(a) = (u32)mal;
     L(0x28) = (u32)trampa; L(0x64) = (u32)int1; L(0x68) = (u32)int2; L(0x8FC) = (u32)iodone; L(0xD28) = (u32)jvbl; G->libre = 0x8000; G->n = 0;
-    u32 pa6 = V1(1) >> 6 & 1, pb3 = V2(0) >> 3 & 1, se30 = pa6 && !pb3, dos = !pa6 && pb3, S = se30 ? 14 : 9, SB = 0xF0000000 | S << 24, fila = se30 ? 64 : 80, mm = se30 ? 128 : 131; G->ran = S; dice(pa6); dice(pb3); V1(2) = 0xF7; V1(0) = 0x34; V1(14) = 0x7F; V1(13) = 0x7F; V2(14) = 0x7F; V2(13) = 0x7F; V1(14) = 0x87; __asm__ volatile("move.w #0x2000,%sr");
-    { u32 n = 0x100000; L(0x100) = 0x1234; while (n < 0x8000000 && L(n + 0x100) != 0x1234) n <<= 1; dice(n); }
+    G->rbv = !(V1(1) >> 4 & 1); u32 pa6 = V1(1) >> 6 & 1, pb3 = G->rbv ? 1 : V2(0) >> 3 & 1, se30 = pa6 && !pb3, dos = !pa6 && pb3, S = G->rbv ? 12 : se30 ? 14 : 9, SB = 0xF0000000 | S << 24, fila = se30 ? 64 : 80, mm = se30 ? 128 : 131; G->ran = S; dice(pa6); dice(pb3); V1(2) = 0xF7; V1(0) = 0x34; V1(14) = 0x7F; V1(13) = 0x7F; V2(14) = 0x7F; V2(13) = 0x7F; V1(14) = 0x87; __asm__ volatile("move.w #0x2000,%sr");
+    { u32 n = 0x100000; L(0x100) = 0x1234; while (n < 0x8000000 && L(n + 0x100) != 0x1234) n <<= 1; dice(n); if (G->rbv) { L(0x100) = 1; L(0x4000100) = 7; dice(L(0x100) == 1 && L(0x4400100) == 7); (void)mira(0x50F02000); dice(L(0x1FEC)); dice(B(0x50F26010) >> 3 & 7); B(0x50F26012) = 0x80 | 1 << (S - 9); } }
     /* que hay enchufado: la ranura de la pantalla, si; la 10 y un hueco, fallo de bus */
     (void)mira(SB + 0xFFFFFF); dice(L(0x1FEC)); (void)mira(0xFAFFFFFF); dice(L(0x1FEC)); (void)mira(0x58000000); dice(L(0x1FEC));
     /* el gestor de ranuras */
@@ -78,7 +78,7 @@ void empieza(void)
     u32 pbd = 0x6100, dc = 0x6300; W(dc + 24) = (u16)-5; dice(disco(0, pbd, dc, 0, 0, 0, 0, 0)); dice(G->ncola); dice(disco(1, pbd, dc, 0, 1, 512, 0x20000, 1024)); s = 0; for (u32 i = 0; i < 1024; i++) s = s * 3 + B(0x20000 + i); dice(s);
     /* 24 bits con la MMU, como el sistema viejo: ocho megas de RAM, la ROM en 800000h, las ranuras y los aparatos arriba. Y un puntero con etiquetas en su byte alto */
     L(0x2C) = (u32)lineaf; L(0x1FDC) = 0; if (dos) { L(0x7710) = 0; __asm__ volatile("pmove 0x7710,%%tc" ::: "memory"); V2(0) = 0; V2(2) = 8; }      /* el II no tiene MMU: lo hace un chip, con PB3 */
-    else { u32 t = 0x7800; for (u32 i = 0; i < 16; i++) L(t + i * 4) = (i < 8 ? i << 20 : i == 8 ? 0x40800000 : i == 15 ? 0x50F00000 : 0xF0000000 | i << 24) | 1; static const u32 R[3] = { 0x80000002, 0x7800, 0x80F84500 }; L(0x7700) = R[0]; L(0x7704) = R[1]; L(0x7708) = R[2]; L(0x770C) = 0x40008143 | 0xF0000; L(0x7710) = 0;
+    else { u32 t = 0x7800; for (u32 i = 0; i < 16; i++) L(t + i * 4) = (i < 8 ? (G->rbv && i > 3 ? 0x4000000 + (i - 4 << 20) : i << 20) : i == 8 ? 0x40800000 : i == 15 ? 0x50F00000 : 0xF0000000 | i << 24) | 1; static const u32 R[3] = { 0x80000002, 0x7800, 0x80F84500 }; L(0x7700) = R[0]; L(0x7704) = R[1]; L(0x7708) = R[2]; L(0x770C) = 0x40008143 | 0xF0000; L(0x7710) = 0;
       __asm__ volatile("pmove 0x770C,%%tt0\n pmove 0x7700,%%crp\n pmove 0x7708,%%tc" ::: "memory"); }
     dice(L(0x800000)); dice(L(S << 20) == L(0xF000000 | S << 20)); dice(L(0x1FDC)); dice(disco(1, pbd, dc, 0, 1, 1024, 0xC0024000, 512)); s = 0; for (u32 i = 0; i < 512; i++) s = s * 3 + B(0x80024000 + i); dice(s); { int e = B(0xF00000) != 256; dice(e); }
     if (dos) V2(0) = 8; else __asm__ volatile("pmove 0x7710,%%tc" ::: "memory");

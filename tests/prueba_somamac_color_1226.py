@@ -17,11 +17,12 @@ def main():
     with open(img, 'r+b') as f:
         sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n)
-        u.mkdirs('/SOMA MAC/ROM'); u.escribir('/SOMA MAC/ROM/iicx.rom', r[0] + bytes(262144 - len(r[0]))); u.escribir('/SOMA MAC/ROM/plus.rom', r[1] + bytes(131072 - len(r[1]))); u.escribir('/SOMA MAC/ROM/512.rom', b'\x28\xBA\x4E\x50' + r[1][4:8] + b'\x01' + r[1][9:] + bytes(65536 - len(r[1]))); u.escribir('/sistema.dsk', bytes(819200))
+        u.mkdirs('/SOMA MAC/ROM'); u.escribir('/SOMA MAC/ROM/iicx.rom', r[0] + bytes(262144 - len(r[0]))); u.escribir('/SOMA MAC/ROM/plus.rom', r[1] + bytes(131072 - len(r[1]))); u.escribir('/SOMA MAC/ROM/512.rom', b'\x28\xBA\x4E\x50' + r[1][4:8] + b'\x01' + r[1][9:] + bytes(65536 - len(r[1]))); u.escribir('/SOMA MAC/ROM/iici.rom', b'\x36\x8C\xAD\xFE' + r[0][4:] + bytes(524288 - len(r[0]))); u.escribir('/sistema.dsk', bytes(819200))
     E = 'abrir somamac estado'
     s = arranca(d, img, ['@15000', 'abrir somamac', 'sleep 3000', 'abrir somamac modelo iicx', 'abrir somamac disquete 1 /usuario/sistema.dsk', E, 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'echo FOTOCOLOR', 'sleep 3000', 'abrir somamac velocidad 2', 'sleep 1500', E,
                          'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo plus', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
-                         'abrir somamac modelo se30', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'echo FOTOSE', 'sleep 2500', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo 512k', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
+                         'abrir somamac modelo se30', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'echo FOTOSE', 'sleep 2500', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo 512k', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
+                         'abrir somamac modelo iici', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
     ck('Macintosh IIcx: est' in sale(s, E), 'reconoce la ROM del IIcx')
     a = sale(s, 'abrir somamac informe'); ck('Macintosh IIcx' in a and 'PC 408' in a and 'PARADO' not in a and 'Video: modo 3' in a, 'el 68030 corre en su proceso y la tarjeta esta en 256 colores')
     b = sale(s, E, 1); ck('encendido' in b and ('32 MHz' in b or '16 MHz' in b), 'cambia de velocidad en marcha')
@@ -33,6 +34,7 @@ def main():
     ck('Macintosh Plus' in sale(s, 'abrir somamac informe', 1), 'despues, un Plus')
     c = sale(s, 'abrir somamac informe', 2); ck('Macintosh SE/30' in c and 'PARADO' not in c and 'MMU' in c, 'el SE/30, con la misma ROM que el IIcx')      # SOMA_1241_MAC_MAS
     c = sale(s, 'abrir somamac informe', 3); ck('Macintosh 512K' in c, 'y el 512K')
+    c = sale(s, 'abrir somamac informe', 4); ck('Macintosh IIci' in c and 'RBV' in c and 'PARADO' not in c, 'y el IIci')      # SOMA_1242_MAC_IICI
     ck('somamac' not in sale(s, 'ps') and 'PANIC' not in s and 'se ha detenido' not in s, 'se apaga, y sin fallos del nucleo')
     print('prueba_somamac_color_1226:', 'OK' if not p4.fallos else 'FALLOS')
     return 1 if p4.fallos else 0

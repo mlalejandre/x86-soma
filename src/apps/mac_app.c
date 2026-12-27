@@ -54,10 +54,10 @@ static uint32_t g32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)
 
 /* ---------------------------------------------------------------- lo que hay elegido */
 #define N_MOD ((int)MACP_N)
-static const char *const MOD_C[MACP_N] = { "plus", "se", "classic", "iicx", "128k", "512k", "ii", "iix", "se30" };      /* como en las fichas */
-static const char *const MOD_A[MACP_N] = { "1986  68000  4 MB", "1987  68000  4 MB", "1990  68000  4 MB", "1989  68030  color", "1984  68000  128 KB", "1984  68000  512 KB", "1987  68020  color", "1988  68030  color", "1989  68030  8 MB" };
-static const uint8_t MOD_O[MACP_N] = { MACP_128, MACP_512, MACP_PLUS, MACP_SE, MACP_II, MACP_IIX, MACP_SE30, MACP_IICX, MACP_CLASSIC };      /* SOMA_1241_MAC_MAS: en la ventana, por fecha */
-static const uint8_t MOD_D[MACP_N] = { 0, 1, 2, 3, 0, 0, 4, 4, 1 };        /* que dibujo le toca (maa_compacto) */
+static const char *const MOD_C[MACP_N] = { "plus", "se", "classic", "iicx", "128k", "512k", "ii", "iix", "se30", "iici" };      /* como en las fichas */
+static const char *const MOD_A[MACP_N] = { "1986  68000  4 MB", "1987  68000  4 MB", "1990  68000  4 MB", "1989  68030  color", "1984  68000  128 KB", "1984  68000  512 KB", "1987  68020  color", "1988  68030  color", "1989  68030  8 MB", "1989  68030  color" };
+static const uint8_t MOD_O[MACP_N] = { MACP_128, MACP_512, MACP_PLUS, MACP_SE, MACP_II, MACP_IIX, MACP_SE30, MACP_IICX, MACP_IICI, MACP_CLASSIC };      /* SOMA_1241_MAC_MAS: en la ventana, por fecha */
+static const uint8_t MOD_D[MACP_N] = { 0, 1, 2, 3, 0, 0, 4, 4, 1, 3 };        /* que dibujo le toca (maa_compacto) */
 #define VIEJO (MAC_PERFILES[g_mod].viejo)        /* el 128K y el 512K: solo disquetes, y de 400 KB */
 static const uint8_t VEL[4] = { 1, 2, 4, 8 };
 struct disco_mac { char ruta[RUTA]; uint32_t sect; uint64_t off; int solo; };
@@ -398,7 +398,7 @@ static void sonido_saca(void)
 #endif
     if (g_son_ab && t - g_son_t > 5000) sonido_cierra();
 }
-static uint32_t mhz_de(uint32_t v) { return (MAC_PERFILES[g_mod].ii ? 16 : 8) * v; }
+static uint32_t mhz_de(uint32_t v) { return MAC_PERFILES[g_mod].mhz * v; }
 static uint32_t vel_ef(void) { uint32_t v = VEL[g_vel] >> g_mitad; return v ? v : 1; }
 static uint32_t g_trab;                          /* ms que ha estado trabajando el procesador, sin los discos */
 static int paso(uint32_t us)
@@ -591,7 +591,7 @@ static void panel(int x, int y, int w)
     if (g_on) { bx += boton(bx, by, "Reiniciar", 0, 0, Z_RESET, 0) + 18; int bw = maa_ancho("Pantalla completa", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Pantalla completa", 0, 0, Z_COMPLETA, 0); xe -= 16; } }
     if (!g_on) { int bw = maa_ancho("Historia", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Historia", ficha_a() ? MAA_PUESTO : 0, 0, Z_FICHA, g_mod); xe -= 16; } }
     if (!g_on && g_mod == MACP_CLASSIC && g_rom[g_mod].hay) bx += boton(bx, by, "Arrancar de la ROM", 0, 0, Z_DE_ROM, 0) + 18;
-    static const char *const VT[2][4] = { { "8 MHz", "16", "32", "64" }, { "16 MHz", "32", "64", "128" } }; const char *const *V = VT[MAC_PERFILES[g_mod].ii]; int vw = 4 * 44 + 24;
+    static const char *const VT[3][4] = { { "8 MHz", "16", "32", "64" }, { "16 MHz", "32", "64", "128" }, { "25 MHz", "50", "100", "200" } }; const char *const *V = VT[MAC_PERFILES[g_mod].mhz / 12]; int vw = 4 * 44 + 24;
     if (bx + vw + 70 < xe) {
         maa_texto(bx, by, 28, "Velocidad", 12, SUAVE, 0); bx += maa_ancho("Velocidad", 12, 0) + 8;
         for (int i = 0; i < 4; i++) { int bw = i ? 40 : 64; maa_boton(bx, by + 2, bw, 24, V[i], (i == g_vel ? MAA_PUESTO : 0) | (en(bx, by, bw, 28) ? MAA_ENCIMA : 0), 0); zona(bx, by, bw, 28, Z_VEL, i); bx += bw + 3; }
@@ -828,7 +828,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "modelo ")) {
         if (g_on) { linea(o, max, "SOMA MAC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         int k = 0, l; while (k < N_MOD && (!empieza(a + 7, MOD_C[k]) || (l = slen(MOD_C[k]), a[7 + l] && a[7 + l] != ' '))) k++;
-        if (k == N_MOD) { linea(o, max, "Modelos: 128k, 512k, plus, se, ii, iix, se30, iicx y classic", ""); return 1; }
+        if (k == N_MOD) { linea(o, max, "Modelos: 128k, 512k, plus, se, ii, iix, se30, iicx, iici y classic", ""); return 1; }
         cambia_mod(k); linea(o, max, "M\303\241quina: ", MAC_PERFILES[k].largo); linea(o, max, "  Disco duro: ", g_u[2].ruta[0] ? g_u[2].ruta : "ninguno"); return 1;
     }
     if (empieza(a, "monitor")) { if (a[7] == ' ' && a[8] >= '1' && a[8] <= '3') { g_pant = a[8] - '1'; conf_guarda(); g_ver++; } linea(o, max, "Monitor: ", g_pant == 2 ? "1024 x 768" : g_pant ? "832 x 624" : "640 x 480"); return 1; }
@@ -852,10 +852,10 @@ int mac_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "ficha")) {                   /* SOMA_1227_FICHAS */
         const char *q = a + 5; while (*q == ' ') q++;
         if (!*q) q = MOD_C[g_mod];
-        if (!mfi_orden(q, o, max)) { linea(o, max, "Fichas: 128k, 512k, plus, se, ii, iix, se30, classic, iicx, lc, lcii, colorclassic, lciii, iivx, lc475, centris650, quadra650, performa580, performa630, 8086, 286, 386, 486, pentium y mmx", ""); return 1; }
+        if (!mfi_orden(q, o, max)) { linea(o, max, "Fichas: 128k, 512k, plus, se, ii, iix, se30, classic, iicx, iici, lc, lcii, colorclassic, lciii, iivx, lc475, centris650, quadra650, performa580, performa630, 8086, 286, 386, 486, pentium y mmx", ""); return 1; }
         mfi_abre(&g_fic, MFI_MAC, mfi_busca(q)); g_ver++; return 1;
     }
     if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
-    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | modelo 128k|512k|plus|se|ii|iix|se30|iicx|classic | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | velocidad 1|2|4|8 | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | ficha [ORDENADOR] | fotos | estado]", "");
+    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | modelo 128k|512k|plus|se|ii|iix|se30|iicx|iici|classic | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | velocidad 1|2|4|8 | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

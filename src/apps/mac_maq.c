@@ -16,9 +16,9 @@ static void timbres_(struct mac_maq *m, struct mac_via *v)       /* lo que ya ha
     if (v->t1_va && m->t >= v->t1) { v->ifr |= I_T1; v->pb7 ^= 1; if (v->acr & 0x40) { uint64_t p = ((uint64_t)v->t1l + 2) * 10; v->t1 += ((m->t - v->t1) / p + 1) * p; } else v->t1_va = 0; ipl(m); }
     if (v->t2_va && m->t >= v->t2) { v->ifr |= I_T2; v->t2_va = 0; ipl(m); }
 }
-static void timbres(struct mac_maq *m) { timbres_(m, &m->v); if (m->p->ii) timbres_(m, &m->ii.v2); }
+static void timbres(struct mac_maq *m) { timbres_(m, &m->v); if (m->p->ii && !m->p->rbv) timbres_(m, &m->ii.v2); }
 static uint32_t cuenta(const struct mac_maq *m, uint64_t fin) { return (uint32_t)((int64_t)(fin - m->t) / 10) & 0xFFFF; }
-static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t e = m->p->ii && !(m->p->id & 1) ? 0xBF : 0xFF; return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
+static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t e = m->p->rbv ? 0xEF : m->p->ii && !(m->p->id & 1) ? 0xBF : 0xFF; return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
 static uint8_t pb(struct mac_maq *m)
 {
     const struct mac_via *v = &m->v; uint8_t e = 0xC6; if (m->rtc.sal) e |= 1;                  /* 0: el dato del reloj */
@@ -208,7 +208,7 @@ static void puntero(struct mac_maq *m)
 }
 int mac_corre(struct mac_maq *m, uint32_t us, uint32_t *faltan)
 {
-    uint64_t fin = m->t + mac_us(us); struct m68k *c = &m->c; uint32_t mas = m->factor * (m->p->ii ? 2 : 1); *faltan = 0;      /* los Mac II, al doble de reloj */
+    uint64_t fin = m->t + mac_us(us); struct m68k *c = &m->c; uint32_t mas = m->factor * (m->p->mhz / 8u); *faltan = 0;      /* los Mac II, al doble de reloj; el IIci, al triple */
     if (m->espera && mad_sigue(m)) { *faltan = us; return 1; }
     puntero(m);
     while (m->t < fin) {

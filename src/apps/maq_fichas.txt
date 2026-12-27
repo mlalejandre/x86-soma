@@ -811,6 +811,57 @@ f: c/ca/Macintosh_IIcx.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un M
 z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
 z: d/d2/Motorola_68030_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio del 68030
 
+[iici]
+n: Macintosh IIci
+l: El caballo de tiro
+a: 1989 9
+b: IIci
+t: mac
+j: 1
+d: Presentado | 20 de septiembre de 1989
+d: Constructor | Apple
+d: Precio al salir | 6.269 dólares
+d: A la venta | hasta el 10 de febrero de 1993
+d: Nombres en clave | «Aurora II» y «Pacific»
+h: Es un IIcx con más nervio: la misma caja, pero a 25 MHz y con la salida de vídeo ya en la placa. Con eso quedaba libre una de las tres ranuras.
+h: Durante unos meses fue el Mac más rápido. Después vino el IIfx, mucho más caro, y casi nadie lo echó de menos: el IIci siguió vendiéndose más de tres años, hasta por debajo de los 4.000 dólares.
+h: Estudios de diseño, imprentas, laboratorios y redacciones hicieron con él su trabajo de cada día. Es de los Mac que más tiempo aguantaron en su puesto.
+k: 68030
+p: Procesador | Motorola 68030 a 25 MHz
+p: Transistores | 273.000
+p: Memoria | de 1 a 128 MB
+p: Coprocesador | 68882, también a 25 MHz
+p: Pantalla | en la placa, hasta 256 colores; o en tarjeta
+p: Ranuras | tres NuBus y una para memoria rápida
+p: ROM | 512 KB, preparada para los 32 bits
+i: El vídeo de la placa no tenía memoria propia: usaba la del ordenador. Con muchos colores, el procesador esperaba a la pantalla. Quien tenía prisa ponía una tarjeta, que es lo que hace SOMA MAC.
+i: En la cuarta ranura iba una tarjetita con 32 KB de memoria muy rápida. Se notaba tanto que Apple acabó incluyéndola.
+i: Fue el primero con la ROM «limpia»: sabía usar los 32 bits enteros, justo lo que iba a necesitar el Sistema 7.
+o: Sistema 7.1 | De 1992. Es el sistema para el que parece hecho: 32 bits, color y memoria virtual.
+o: Sistema 7.5.5 | De 1996. A 25 MHz se lleva bien, y admite programas más nuevos.
+o: Sistema 6.0.8 | Para los programas de los ochenta. Rapidísimo.
+o: Mac OS 7.6.1 | El último que admite. Un poco grande para 8 MB.
+s: Sistema 6.0.4 al 7.6.1 | El 6.0.4 salió para él.
+s: A/UX | El Unix de Apple.
+e: Finder | Con el 7, carpetas de colores y alias.
+g: Photoshop | La versión 2, de 1991, trajo los trazados. Fue su compañera de fatigas.
+g: QuarkXPress 3 | Las revistas de los primeros noventa.
+g: Illustrator 3 | Con textos que seguían una curva.
+g: FileMaker | Fichas y bases de datos sin escribir una línea.
+g: Director | De aquí salieron muchos de los primeros CD-ROM.
+g: SimCity | A pantalla completa, y con el jefe fuera.
+c: Una foto escondida | Con la fecha puesta en el 20 de septiembre de 1989 y las teclas Comando, Opción, C e I apretadas al arrancar, enseñaba una foto del equipo que lo hizo.
+c: Firmado | Bajo la placa, en el plástico, están las firmas de sus diseñadores.
+c: Una pieza con futuro | La misma caja, puesta de pie, fue la del Quadra 700. Apple vendía la placa para convertir el uno en el otro.
+q: ¿Qué novedad traía la placa del IIci?
+r: *La salida de vídeo
+r: El lector de CD
+r: El módem
+x: Era el primer Mac con ranuras que no necesitaba una tarjeta para tener pantalla.
+f: 4/44/Macintosh_IIci.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh IIci
+z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
+z: d/d2/Motorola_68030_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio del 68030
+
 [lc]
 n: Macintosh LC
 l: El color, por fin, para todos

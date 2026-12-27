@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1242_MAC_IICI -->
+### SOMA MAC tiene el Macintosh IIci (1242)
+
+- 68030 a 25 MHz, en color, con su ficha y su sistema recomendado. Con él son diez ordenadores.
+
 <!-- SOMA_1241_MAC_MAS -->
 ### SOMA MAC tiene cinco Mac más (1241)
 
