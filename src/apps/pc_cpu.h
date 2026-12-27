@@ -57,6 +57,7 @@ struct pcc {
     uint32_t a20;                      /* mascara de direcciones fisicas */
     uint32_t ex_vec, ex_err;
     uint8_t cbuf[4];                   /* codigo que no esta en memoria directa: de un byte en un byte */
+    uint16_t tu[256], tn; uint8_t grande;       /* SOMA_1245_PC_CIRRUS: que huecos de la TLB se han llenado (para vaciar solo esos) y si hay paginas de 4 MB */
     struct pcc_tlb tlb[2][PCC_TLB], *t;  /* la del sistema y la del anillo 3; t, la de ahora */
     soma_salto_t salto;
     void *ctx;
@@ -66,6 +67,7 @@ struct pcc {
     void (*esc)(void *ctx, uint32_t fis, uint8_t v);
     /* SOMA_1221_PC_VOODOO: un aparato con registros en memoria, en ancho_n bytes desde ancho_ini (0: no hay): lo de 2 o 4 bytes le llega entero. Lo que no
      * es memoria directa se traduce muchas veces seguidas: mm guarda las ultimas paginas (por anillo y por escritura) */
+    uint32_t lin_ini, lin_n;                  /* SOMA_1245_PC_CIRRUS: otra zona cuya traduccion se guarda aunque no sea memoria directa */
     uint32_t ancho_ini, ancho_n; uint32_t (*lee_n)(void *ctx, uint32_t fis, int bytes); void (*esc_n)(void *ctx, uint32_t fis, uint32_t v, int bytes);
     struct { uint32_t pag, fis; } mm[4][8];
     uint32_t (*ent)(void *ctx, uint16_t puerto, int bytes);

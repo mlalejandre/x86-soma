@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1245_PC_CIRRUS -->
+### SOMA PC tiene una gráfica que Windows conoce (1245)
+
+- Una Cirrus Logic en el 386, el 486 y los Pentium, y lo que le faltaba a la Sound Blaster 16 para los controladores de Windows. Los 16 colores van mucho más rápido, y la velocidad ya no se queda en 24 MHz.
+
 <!-- SOMA_1244_MAC_LC -->
 ### SOMA MAC tiene la familia LC (1244)
 

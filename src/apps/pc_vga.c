@@ -18,6 +18,7 @@ static int ventana(const struct pc_maq *m) { return (m->gc[6] >> 2) & 3; }
 static int texto_b8(const struct pc_maq *m) { return ventana(m) == 3; }           /* texto y CGA: aparte, en vram[] */
 uint8_t *pcv_pagina(struct pc_maq *m, uint32_t f)
 {
+    if (m->cir.sr[7] & 1) return pcir_pagina(m, f);            /* SOMA_1245_PC_CIRRUS */
     if (m->sv.on && m->sv.bpp > 4) { uint32_t a = (m->sv.banco << 16) + (f - 0xA0000u); return f < 0xB0000u && a < m->vga_n ? m->vga + a : 0; }     /* SOMA_1214_PC_SVGA */
     if (texto_b8(m)) return f >= 0xB8000u ? m->vram + (f - 0xB8000u) : 0;
     if (f < 0xB0000u && (SEQ4 & 8) && ventana(m) < 2 && (m->seq[2] & 15) == 15) return m->vga + (f - 0xA0000u);   /* encadenado: memoria sin mas */
@@ -31,32 +32,33 @@ static int32_t dentro(const struct pc_maq *m, uint32_t f)      /* el desplazamie
     if (v == 2) return f >= 0xB0000u && f < 0xB8000u ? (int32_t)(f - 0xB0000u) : -1;
     return -1;
 }
+static const uint32_t PL[16] = { 0, 0xFFu, 0xFF00u, 0xFFFFu, 0xFF0000u, 0xFF00FFu, 0xFFFF00u, 0xFFFFFFu, 0xFF000000u, 0xFF0000FFu, 0xFF00FF00u, 0xFF00FFFFu, 0xFFFF0000u, 0xFFFF00FFu, 0xFFFFFF00u, 0xFFFFFFFFu };      /* un byte por plano */
+static inline void tarda(struct pc_maq *m) { m->c.quedan -= (int32_t)(m->ipms >> 14); }      /* cada byte, unos 60 ns: el procesador espera a la tarjeta, por muy rapido que sea */
 uint8_t pcv_lee(struct pc_maq *m, uint32_t f)
 {
+    if (m->cir.sr[7] & 1) return pcir_lee(m, f);
     int32_t a = dentro(m, f); if (a < 0) return 0xFF;
     if (SEQ4 & 8) return m->vga[a];
-    const uint8_t *p = m->vga + (uint32_t)a * 4; __builtin_memcpy(m->pestillo, p, 4);
-    if (GC(5) & 8) {                                          /* modo de lectura 1: que puntos son de ese color */
-        uint8_t r = 0xFF; for (int i = 0; i < 4; i++) if (GC(7) >> i & 1) r &= (uint8_t)~(p[i] ^ (GC(2) >> i & 1 ? 0xFF : 0));
-        return r;
-    }
+    /* SOMA_1245_PC_CIRRUS: los cuatro planos de una vez, en una palabra de 32 bits: Windows sin controlador dibuja todo por aqui */
+    uint32_t q; const uint8_t *p = m->vga + (uint32_t)a * 4; __builtin_memcpy(&q, p, 4); __builtin_memcpy(m->pestillo, &q, 4); tarda(m);
+    if (GC(5) & 8) { q = (q ^ PL[GC(2) & 15]) & PL[GC(7) & 15]; q |= q >> 16; q |= q >> 8; return (uint8_t)~q; }      /* modo de lectura 1: que puntos son de ese color */
     return p[GC(4) & 3];
 }
 void pcv_esc(struct pc_maq *m, uint32_t f, uint8_t v)
 {
+    if (m->cir.sr[7] & 1) { pcir_esc(m, f, v); return; }
     int32_t a = dentro(m, f); if (a < 0) return;
     uint32_t planos = m->seq[2] & 15;
     if (SEQ4 & 8) { if (planos >> (a & 3) & 1) m->vga[a] = v; return; }
-    uint8_t *p = m->vga + (uint32_t)a * 4, mb = GC(8), d[4]; int modo = GC(5) & 3, op = (GC(3) >> 3) & 3, gi = GC(3) & 7;
-    if (modo == 1) { for (int i = 0; i < 4; i++) if (planos >> i & 1) p[i] = m->pestillo[i]; return; }
-    if (modo == 0) { uint8_t r = (uint8_t)(v >> gi | v << ((8 - gi) & 7)); for (int i = 0; i < 4; i++) d[i] = GC(1) >> i & 1 ? (GC(0) >> i & 1 ? 0xFF : 0) : r; }
-    else if (modo == 2) for (int i = 0; i < 4; i++) d[i] = v >> i & 1 ? 0xFF : 0;
-    else { mb &= (uint8_t)(v >> gi | v << ((8 - gi) & 7)); for (int i = 0; i < 4; i++) d[i] = GC(0) >> i & 1 ? 0xFF : 0; }
-    for (int i = 0; i < 4; i++) if (planos >> i & 1) {
-        uint8_t l = m->pestillo[i], x = d[i];
-        if (op == 1) x &= l; else if (op == 2) x |= l; else if (op == 3) x ^= l;
-        p[i] = (uint8_t)((x & mb) | (l & ~mb));
-    }
+    uint8_t *p = m->vga + (uint32_t)a * 4, mb = GC(8); int modo = GC(5) & 3, op = (GC(3) >> 3) & 3, gi = GC(3) & 7; uint32_t l, x, z = PL[planos], k; tarda(m);
+    __builtin_memcpy(&l, m->pestillo, 4); __builtin_memcpy(&k, p, 4);
+    if (modo == 1) { k = (k & ~z) | (l & z); __builtin_memcpy(p, &k, 4); return; }
+    uint8_t r = (uint8_t)(v >> gi | v << ((8 - gi) & 7));
+    if (modo == 0) { uint32_t s = PL[GC(1) & 15]; x = (r * 0x01010101u & ~s) | (PL[GC(0) & 15] & s); }
+    else if (modo == 2) x = PL[v & 15];
+    else { mb &= r; x = PL[GC(0) & 15]; }
+    if (op == 1) x &= l; else if (op == 2) x |= l; else if (op == 3) x ^= l;
+    uint32_t b = mb * 0x01010101u; x = (x & b) | (l & ~b); k = (k & ~z) | (x & z); __builtin_memcpy(p, &k, 4);
 }
 
 /* ---------------------------------------------------------------- los registros */
@@ -79,6 +81,7 @@ static uint8_t estado(struct pc_maq *m)
 }
 uint8_t pcv_in(struct pc_maq *m, uint32_t p)
 {
+    uint8_t q; if (pcir_hay(m) && pcir_in(m, p, &q)) return q;
     switch (p) {
     case 0x3C0: return m->attr_i;
     case 0x3C1: return m->attr[m->attr_i & 31];
@@ -112,6 +115,7 @@ void pcv_cga(struct pc_maq *m)
 }
 void pcv_out(struct pc_maq *m, uint32_t p, uint8_t v)
 {
+    if (pcir_hay(m) && pcir_out(m, p, v)) return;
     switch (p) {
     case 0x3C0: if (!m->attr_ff) m->attr_i = v; else m->attr[m->attr_i & 31] = v; m->attr_ff ^= 1; break;
     case 0x3C2: m->misc = v; break;
@@ -124,7 +128,7 @@ void pcv_out(struct pc_maq *m, uint32_t p, uint8_t v)
     case 0x3CE: m->gc_i = v; break;
     case 0x3CF: { uint32_t i = m->gc_i & 15; uint8_t a = m->gc[i]; m->gc[i] = v; if (i == 6 && a != v) pcc_tlb_vacia(&m->c); break; }
     case 0x3D4: m->crtc_i = v; break;
-    case 0x3D5: { uint32_t i = m->crtc_i & 31; if (i < 7 && (m->crtc[0x11] & 0x80)) break; if (i == 7 && (m->crtc[0x11] & 0x80)) v = (uint8_t)((m->crtc[7] & ~0x10) | (v & 0x10)); m->crtc[i] = v; break; }
+    case 0x3D5: { uint32_t i = m->crtc_i & 31; if (i < 7 && (m->crtc[0x11] & 0x80)) break; if (i == 7 && (m->crtc[0x11] & 0x80)) v = (uint8_t)((m->crtc[7] & ~0x10) | (v & 0x10)); m->crtc[i] = v; if (m->cir.sr[7] & 1) pcir_mira(m); break; }
     case 0x3D8: m->cga_modo = v; pcv_cga(m); break;
     case 0x3D9: m->cga_color = v; pcv_cga(m); break;
     default: break;
@@ -167,7 +171,7 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
     const struct modo *q = 0;
     for (uint32_t i = 0; i < sizeof MODOS / sizeof MODOS[0]; i++) if (MODOS[i].modo == modo) q = &MODOS[i];
     if (!q) return 0;
-    m->sv.on = m->sv.dac8 = 0; m->sv.banco = 0;
+    m->sv.on = m->sv.dac8 = 0; m->sv.banco = 0; pcir_normal(m);
     m->modo = (uint8_t)modo; m->col = q->col; m->alto = q->alto;
     PZ(m->crtc, 0, sizeof m->crtc); PZ(m->attr, 0, sizeof m->attr); PZ(m->gc, 0, sizeof m->gc);
     m->misc = q->misc; m->seq[0] = 3; m->seq[1] = q->s1; m->seq[2] = 15; m->seq[3] = 0; m->seq[4] = q->s4;
@@ -252,7 +256,7 @@ void pcv_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase)
     if (m->sv.on) {                                            /* SOMA_1214_PC_SVGA */
         static uint32_t P[256]; uint32_t q[16]; for (uint32_t i = 0; i < 256; i++) P[i] = rgb(m, i);
         for (uint32_t i = 0; i < 16; i++) q[i] = rgb(m, color16(m, i));
-        pcg_imagen(m, px, P, q); *pw = (int)m->sv.w; *ph = (int)m->sv.h; return;
+        pcg_imagen(m, px, P, q); *pw = (int)m->sv.w; *ph = (int)m->sv.h; pcir_puntero(m, px, *pw, *ph); return;
     }
     if (!(m->gc[6] & 1)) { texto(m, px, pw, ph, fase); return; }
     uint32_t rep = (m->crtc[9] & 31u) + 1, H = alto_v(m), hc = m->crtc[1] + 1u; if (hc > 100) hc = 80;

@@ -66,7 +66,7 @@ static int pinta(struct pc_motor *o)
     uint64_t h = 0xCBF29CE484222325ull ^ ((fase >> 3) & 3);
     if (pcz_sale(m)) h = mezcla(h, &m->vudu.veces, sizeof m->vudu.veces); else {      /* SOMA_1221_PC_VOODOO */
     h = mezcla(h, m->vram, sizeof m->vram);
-    if (m->sv.on) { uint32_t n = m->sv.paso * m->sv.h, a = m->sv.ini; h = mezcla(h, &m->sv, sizeof m->sv); if (m->sv.bpp == 4) { n *= 4; a *= 4; } if (a < m->vga_n) h = mezcla(h, m->vga + a, n < m->vga_n - a ? n : m->vga_n - a); }
+    if (m->sv.on) { uint32_t n = m->sv.paso * m->sv.h, a = m->sv.ini; h = mezcla(h, &m->sv, sizeof m->sv) ^ pcir_firma(m); if (m->sv.bpp == 4) { n *= 4; a *= 4; } if (a < m->vga_n) h = mezcla(h, m->vga + a, n < m->vga_n - a ? n : m->vga_n - a); }
     else h = mezcla(h, m->vga, 262144u);
     h = mezcla(h, m->crtc, sizeof m->crtc); h = mezcla(h, m->attr, sizeof m->attr); h = mezcla(h, m->dac, sizeof m->dac); h = mezcla(h, m->gc, sizeof m->gc); h = mezcla(h, m->seq, sizeof m->seq);
     { const struct pc_raton *r = &m->raton; int32_t k[5] = { r->ver > 0, r->ver > 0 ? r->x : 0, r->ver > 0 ? r->y : 0, m->modo, m->dac_m }; h = mezcla(h, k, sizeof k); if (r->ver > 0) h = mezcla(h, r->mas, sizeof r->mas); }

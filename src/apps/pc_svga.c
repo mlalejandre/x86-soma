@@ -149,7 +149,7 @@ static int info_modo(struct pc_maq *m, uint32_t n)
         for (uint32_t i = 0; i < 8; i++) pcc_e8(c, d + 31 + i, k[i]);
         if (b == 32 || b == 15) pcc_e8(c, d + 39, 2);
     }
-    if (b != 4) p32(c, d + 40, PC_LFB);
+    if (b != 4) p32(c, d + 40, pcir_lfb(m));
     return 1;
 }
 static int modo_pon(struct pc_maq *m, uint32_t v)

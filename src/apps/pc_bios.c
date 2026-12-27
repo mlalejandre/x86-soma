@@ -179,7 +179,7 @@ static void letra_v(struct pcc *c, uint32_t alto) { pcc_e16(c, 0x43 * 4, (uint16
 static void modo_pon(struct pc_maq *m, uint32_t modo)
 {
     struct pcc *c = &m->c;
-    int limpia = !(modo & 0x80);
+    int limpia = !(modo & 0x80); if ((modo & 0x7F) > 0x13 && pcir_modo(m, modo)) return;      /* SOMA_1245_PC_CIRRUS */
     modo &= 0x7F;
     if (!pcv_modo(m, (int)modo, limpia)) return;
     uint32_t al = m->alto, pg = modo < 2 ? 2048u : modo <= 3 || modo == 7 ? 4096u : modo <= 6 ? 0x4000u : modo == 0x0D ? 0x2000u : modo == 0x0E ? 0x4000u : modo == 0x0F || modo == 0x10 ? 0x8000u : modo == 0x13 ? 0 : 0xA000u;
@@ -268,7 +268,8 @@ static void int10(struct pc_maq *m)
         else if (AL == 0x21) { pcc_e16(c, 0x43 * 4, BP); pcc_e16(c, 0x43 * 4 + 2, c->s[PC_ES].sel); p16(c, 0x85, CX); p8(c, 0x84, BL == 1 ? 13 : BL == 2 ? 24 : BL == 3 ? 42 : DL - 1); }
         else if (AL >= 0x22 && AL <= 0x24) { uint32_t al = AL == 0x22 ? 14 : AL == 0x23 ? 8 : 16; letra_v(c, al); p16(c, 0x85, al); p8(c, 0x84, BL == 1 ? 13 : BL == 2 ? 24 : BL == 3 ? 42 : DL - 1); }
         break;
-    case 0x12: if (BL == 0x10) { BH = 0; BL = 3; CX = 9; } else if (BL >= 0x30 && BL <= 0x36) AL = 0x12; break;
+    case 0x12: if (BL >= 0x80 && pcir_pregunta(m)) break;      /* SOMA_1245_PC_CIRRUS */
+        if (BL == 0x10) { BH = 0; BL = 3; CX = 9; } else if (BL >= 0x30 && BL <= 0x36) AL = 0x12; break;
     case 0x13: {                                      /* escribir una cadena */
         uint32_t k0 = b8(c, 0x50 + pag * 2), f0 = b8(c, 0x51 + pag * 2), o = BP;
         cursor_pon(m, pag, DH, DL);

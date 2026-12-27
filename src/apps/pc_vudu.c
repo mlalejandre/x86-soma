@@ -502,15 +502,17 @@ static uint32_t conf(struct pc_maq *m, uint32_t dev, uint32_t r)
 {
     static const uint32_t ANF[4] = { 0x70308086, 0x02000006, 0x06000002, 0 }, ISA[4] = { 0x70008086, 0x02000007, 0x06010000, 0x00800000 }; const struct pc_vudu *v = V;
     if (dev == 0 || dev == 7) return r < 16 ? (dev ? ISA : ANF)[r >> 2] : 0;
+    if (dev == 2 && pcir_hay(m)) return pcir_conf(m, r);         /* SOMA_1245_PC_CIRRUS */
     if (dev != 8 || !v->fb) return 0xFFFFFFFF;
     switch (r) { case 0: return 0x0001121A; case 4: return v->orden_pci; case 8: return 0x04000002; case 16: return v->base | 8; case 64: return v->activa; default: return 0; }
 }
 static void conf_e(struct pc_maq *m, uint32_t dev, uint32_t r, uint32_t d)
 {
-    struct pc_vudu *v = V; if (dev != 8 || !v->fb) return;
+    struct pc_vudu *v = V; if (dev == 2 && pcir_hay(m)) { pcir_conf_e(m, r, d); return; }
+    if (dev != 8 || !v->fb) return;
     if (r == 4) { v->orden_pci = d & 0x147; mapa(m); } else if (r == 16) { v->base = d & 0xFF000000u; mapa(m); } else if (r == 64) v->activa = d;
 }
-static int hay_pci(const struct pc_maq *m) { return m->perfil->nivel >= PCN_586; }
+static int hay_pci(const struct pc_maq *m) { return m->perfil->nivel >= PCN_486; }      /* SOMA_1245_PC_CIRRUS: el 486 tambien, por la grafica */
 int pcz_pci_in(struct pc_maq *m, uint32_t p, int n, uint32_t *q)
 {
     struct pc_vudu *v = V; if (!hay_pci(m) || p < 0xCF8 || p > 0xCFF) return 0;

@@ -461,16 +461,25 @@ static void apagada(int cayo)
     gui_despierta();
 }
 /* SOMA_1213_PC_PENTIUM: si el equipo no da para la velocidad pedida, el tiempo de la maquina iria despacio y la musica con el. Mejor un procesador algo mas
- * lento con la hora bien: cada medio segundo se mira cuanto se ha tardado (trab) en hacer cuanto (hecho), en ms */
+ * lento con la hora bien: se mira cuanto se ha tardado (trab) en hacer cuanto (hecho), en ms.
+ * SOMA_1245_PC_CIRRUS: cuatro veces por segundo y a lo justo. Antes, un momento malo la dejaba en la decima parte, y para volver hacian falta diez segundos con mas de la
+ * mitad del equipo libre: en Windows 95 un Pentium a 200 MHz se quedaba en 24. Ahora baja como mucho a la mitad de una vez y sube en cuanto sobra tiempo */
+static uint32_t ajusta(uint32_t n, uint32_t trab, uint32_t hecho)
+{
+    uint32_t p = trab * 100u / (hecho ? hecho : 1), q = n;
+    if (p > 95) { q = n * 85u / p; if (q < n / 2) q = n / 2; }
+    else if (p < 78 && n < 100) { q = p ? n * 85u / p : n * 2; if (q > n + n / 2 + 1) q = n + n / 2 + 1; }
+    return q > 100 ? 100 : q < 10 ? 10 : q;
+}
 static void mide(uint32_t trab, uint32_t hecho)
 {
-    static uint32_t T, H; T += trab; H += hecho; if (H < 500) return;
-    uint32_t p = T * 100u / H, n = g_da; T = H = 0;
-    if (p > 90) n = n * 80u / p; else if (p < 60 && n < 100) n = n + n / 8u + 1u;
-    if (n > 100) n = 100;
-    if (n < 5) n = 5;
+    static uint32_t T, H; T += trab; H += hecho; if (H < 250) return;
+    uint32_t n = ajusta(g_da, T, H); T = H = 0;
     if (n != g_da) { g_da = n; g_ver++; quiere(Q_VEL); }
 }
+#ifdef WEB_HOST_TEST
+uint32_t pc_app_ajusta(uint32_t n, uint32_t trab, uint32_t hecho) { return ajusta(n, trab, hecho); }
+#endif
 static int arranca(void);
 static void hilo(void *a)
 {

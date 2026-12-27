@@ -9,10 +9,10 @@ propio disco duro. **Un solo núcleo, seis perfiles** (una tabla en `src/apps/pc
 |---|---|---|---|---|---|
 | SOMA PC Classic | 8086/186 | 640 KB | texto, CGA, EGA | altavoz | fases 1 y 2 |
 | SOMA PC AT | 286 | 2 MB | VGA | Sound Blaster 2.0 | parche 1217 |
-| SOMA PC VGA | 386 | 4 MB | SVGA | Sound Blaster Pro | fases 2 y 3 |
-| SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA | Sound Blaster 16 | fase 4 |
-| SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA | Sound Blaster 16 | fase 5 |
-| SOMA PC MMX | Pentium MMX a 200 | 64 MB | SVGA | Sound Blaster 16 | parche 1217 |
+| SOMA PC VGA | 386 | 4 MB | SVGA, Cirrus GD5428 | Sound Blaster Pro | fases 2 y 3 |
+| SOMA PC Gold (el principal) | 486 DX2 a 66 | 16 MB | SVGA, Cirrus GD5446 | Sound Blaster 16 | fase 4 |
+| SOMA PC Turbo | Pentium a 133 | 32 MB | SVGA, Cirrus GD5446 | Sound Blaster 16 | fase 5 |
+| SOMA PC MMX | Pentium MMX a 200 | 64 MB | SVGA, Cirrus GD5446 | Sound Blaster 16 | parche 1217 |
 
 **El objetivo no es un juego concreto** (aclarado por el autor el 26-12): poder con todo lo que corría en MS-DOS y en un 386, un 486 y un Pentium. Por eso cada pieza se compara entera con
 la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un programa. Muestras para saber que va bien: **Monkey Island** (fase 2), **Doom II** (fase 3) y **PC Fútbol 5.0** (fase 4).
@@ -86,6 +86,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 
 - [x] 1213 Pentium a 133 MHz con 32 MB.
 - [x] 1217 286 a 12 MHz y Pentium MMX a 200 MHz.
+- [x] 1245 Cirrus Logic GD5446 y GD5428, y lo que Windows pide a la Sound Blaster 16; los 16 colores, mucho más rápidos.
 
 ## Cómo está hecho
 
@@ -100,7 +101,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
   tiempo salta: una máquina en reposo no gasta.
 - `src/apps/pc_bios.c`: la BIOS. En la ROM solo hay entradas de pocos bytes con `0F 3F n`, que la CPU entrega a `pcb_servicio`. Un
   servicio que espera (una tecla, un sector) devuelve 1 o 2 y la CPU repite la misma instrucción.
-- `src/apps/pc_vga.c` (la pantalla sale de los registros, no del número del modo), `pc_svga.c` (SVGA y BIOS VESA), `pc_raton.c` (INT 33h dentro de la BIOS), `pc_son.[ch]` (altavoz, Sound Blaster y DMA) y `pc_opl.[ch]` (AdLib): todo lo que
+- `src/apps/pc_vga.c` (la pantalla sale de los registros, no del número del modo), `pc_svga.c` (SVGA y BIOS VESA), `pc_cirrus.c` (la Cirrus Logic de Windows), `pc_raton.c` (INT 33h dentro de la BIOS), `pc_son.[ch]` (altavoz, Sound Blaster y DMA) y `pc_opl.[ch]` (AdLib): todo lo que
   suena se calcula hasta el momento justo antes de cambiar nada (`pcs_hasta`).
 - `src/apps/pc_juegos.[ch]`: la lista de `C:\JUEGOS`. `src/ui/gui_pc_completa.c`: la pantalla completa.
 - `src/apps/pc_motor.[ch]`: las órdenes de la ventana sobre la máquina. Lo usan `pcsvc` (x86_64) y la ventana directamente (AArch64 y las pruebas).

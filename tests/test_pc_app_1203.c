@@ -138,6 +138,9 @@ int main(int argc, char **av)
     orden("apaga"); foto(0, ""); { int x = 0, y = 0; OK(pc_app_donde(20, 2, &x, &y)); pc_app_click(x, y, 0, 0, W, H); } foto(dir, "14_ficha"); OK(!pc_app_donde(PER, 0, &(int){ 0 }, &(int){ 0 })); OK(pc_app_mouse(W / 2, H / 2, 0, 0, W, H, -3, 0) >= 0); OK(pc_app_key('2') && pc_app_key(27)); foto(0, ""); OK(pc_app_donde(PER, 0, &(int){ 0 }, &(int){ 0 }) && !pc_app_key(27));
     OK(strstr(orden("ficha 286"), "80286")); foto(0, ""); { int x = 0, y = 0, n = mfi_busca("286"); OK(mfi_donde(8, n, &x, &y)); pc_app_click(x, y, 0, 0, W, H); } OK(strstr(orden("estado"), "286")); OK(strstr(orden("ficha zx81"), "Fichas:")); OK(strstr(orden("fotos"), "Mi unidad"));
     orden("ficha classic"); orden("enciende"); foto(0, ""); OK(pc_app_encendida() && !pc_app_donde(7, 0, &(int){ 0 }, &(int){ 0 })); orden("apaga"); if (fallos) return 1;
+    /* SOMA_1245_PC_CIRRUS: el freno: con un trabajo que pide T veces lo que hay, baja a lo justo, no cae de golpe por un mal momento y vuelve en un segundo */
+    { uint32_t pc_app_ajusta(uint32_t, uint32_t, uint32_t); uint32_t n = 100; for (int i = 0; i < 8; i++) n = pc_app_ajusta(n, 130 * n * 250 / 10000, 250); int bien = n >= 60 && n <= 73; n = pc_app_ajusta(100, 2500, 250); bien &= n == 50; for (int i = 0; i < 4; i++) n = pc_app_ajusta(n, 50 * n * 250 / 10000, 250); bien &= n == 100;
+      n = 12; for (int i = 0; i < 8; i++) n = pc_app_ajusta(n, 0, 250); bien &= n == 100; if (!bien) { puts("test_pc_app_1203: FALLO en el freno de la velocidad"); return 1; } }
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;
 }

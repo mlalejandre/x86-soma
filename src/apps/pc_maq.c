@@ -363,11 +363,11 @@ static uint8_t *pagina(void *x, uint32_t f, int escribe)
         if (f >= 0xF0000u) return escribe ? 0 : m->rom + (f - 0xF0000u);
         return f < 0xC0000u ? pcv_pagina(m, f) : 0;
     }
-    if (f >= PC_LFB && f - PC_LFB < m->vga_n && pcg_hay(m)) return m->vga + (f - PC_LFB);
+    if (f - pcir_lfb(m) < m->vga_n && pcg_hay(m)) return pcir_lineal(m, f);      /* SOMA_1245_PC_CIRRUS */
     return f <= m->ram_n && m->ram_n - f >= 4096u ? m->ram + f : 0;
 }
-static uint8_t mem_l(void *x, uint32_t f) { struct pc_maq *m = (struct pc_maq *)x; if (f - m->c.ancho_ini < m->c.ancho_n) return (uint8_t)pcz_lee(m, f, 1); return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
-static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC0000u) pcv_esc((struct pc_maq *)x, f, v); }
+static uint8_t mem_l(void *x, uint32_t f) { struct pc_maq *m = (struct pc_maq *)x; if (f - m->c.ancho_ini < m->c.ancho_n) return (uint8_t)pcz_lee(m, f, 1); uint8_t v; if (f >= 0x100000u && pcir_bus_l(m, f, &v)) return v; return f >= 0xA0000u && f < 0xC0000u ? pcv_lee((struct pc_maq *)x, f) : 0xFF; }
+static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC0000u) pcv_esc((struct pc_maq *)x, f, v); else if (f >= 0x100000u) (void)pcir_bus_e((struct pc_maq *)x, f, v); }
 
 /* ---------------------------------------------------------------- encender y correr */
 void pcm_reinicia(struct pc_maq *m)
@@ -383,7 +383,7 @@ void pcm_reinicia(struct pc_maq *m)
     struct pcc *c = &m->c;
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;
-    pcc_reinicia(c, m->perfil->nivel);
+    pcc_reinicia(c, m->perfil->nivel); pcir_enciende(m);        /* SOMA_1245_PC_CIRRUS */
     (void)pcv_modo(m, 3, 1); pcr_reinicia(m); m->raton.puesto = 0; m->k_aux = 0; pcp_reinicia(m); m->ps2.man = 0; m->ps2.tam = 3; m->ps2.c2 = 0;
     pcs_reinicia(m); m->pitido_t = 0; pcid_reinicia(m);
     pcz_enciende(m, m->z_mem);

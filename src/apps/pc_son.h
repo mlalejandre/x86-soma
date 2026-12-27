@@ -20,6 +20,8 @@ struct pc_sb {
     uint8_t mez[256], mi;                     /* el mezclador (los volumenes, siempre en 30h a 35h) */
     uint8_t aviso, irq, d8, d16;              /* que interrupciones hay sin atender (1: 8 bits, 2: 16) y las lineas */
     uint8_t canales, signo, b16, graba, tc;   /* del PCM en marcha; tc: la frecuencia se dio con 40h, que cuenta los dos canales */
+    uint8_t ida, idx;                         /* SOMA_1245_PC_CIRRUS: la cuenta de la orden E2h */
+    uint8_t mpu, mpu_uart, mpu_hay;           /* el MPU-401: lo que tiene por leer y como esta */
     uint32_t largo; int32_t gv[2], gf[2], gc[2];     /* ganancias de la voz, de la AdLib y del CD, sobre 256 */
 };
 struct pc_son {

@@ -17,7 +17,10 @@ static NOINL __attribute__((noreturn)) void falta(struct pcc *c, uint32_t vec, u
 /* ---------------------------------------------------------------- memoria lineal */
 void pcc_tlb_vacia(struct pcc *c)
 {
-    for (uint32_t u = 0; u < 2; u++) for (uint32_t i = 0; i < PCC_TLB; i++) c->tlb[u][i].r = c->tlb[u][i].w = NADA;
+    /* Windows la vacia miles de veces por segundo: solo los huecos que se han llenado */
+    if (c->tn <= 256) for (uint32_t i = 0; i < c->tn; i++) { struct pcc_tlb *t = &c->tlb[c->tu[i] >> 15][c->tu[i] & (PCC_TLB - 1)]; t->r = t->w = NADA; }
+    else for (uint32_t u = 0; u < 2; u++) for (uint32_t i = 0; i < PCC_TLB; i++) c->tlb[u][i].r = c->tlb[u][i].w = NADA;
+    c->tn = 0; c->grande = 0;
     for (uint32_t i = 0; i < 32; i++) c->mm[i >> 3][i & 7].pag = NADA;
     uint32_t e = pcc_eip(c);
     c->fp = c->fe = c->fw = 0; c->fbias = (uintptr_t)0 - e;
@@ -36,7 +39,7 @@ static NOINL uint32_t traduce(struct pcc *c, uint32_t lin, int escribe)
     uint32_t us = c->t == c->tlb[1], ef = us << 2 | (escribe ? 2u : 0), pd = (c->cr3 & ~0xFFFu) + (lin >> 22) * 4, e = fis32(c, pd), t;
     if (!(e & 1)) goto no;
     if ((e & 0x80) && c->nivel >= PCN_586 && (c->cr4 & 16)) {      /* pagina de 4 MB */
-        ef |= 1; if (us ? !(e & 4) || (escribe && !(e & 2)) : escribe && !(e & 2) && (c->cr0 & 0x10000)) goto no;
+        c->grande = 1; ef |= 1; if (us ? !(e & 4) || (escribe && !(e & 2)) : escribe && !(e & 2) && (c->cr0 & 0x10000)) goto no;
         if (!(e & 0x20) || (escribe && !(e & 0x40))) fis8_e(c, pd, (uint8_t)(e | 0x20 | (escribe ? 0x40 : 0)));
         return (e & 0xFFC00000u) | (lin & 0x3FFFFF);
     }
@@ -57,8 +60,9 @@ static NOINL uint8_t *tlb_busca(struct pcc *c, uint32_t lin, int escribe)
     uint32_t f = fisica(c, lin, escribe);
     struct pcc_tlb *t = &c->t[pag & (PCC_TLB - 1)];
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, escribe);
-    if (!p) { if (f >= 0xA0000 && (f < 0xC0000 || f - c->ancho_ini < c->ancho_n)) { c->mm[k][pag & 7].pag = pag; c->mm[k][pag & 7].fis = f & ~0xFFFu; } return 0; }
+    if (!p) { if (f >= 0xA0000 && (f < 0xC0000 || f - c->ancho_ini < c->ancho_n || f - c->lin_ini < c->lin_n)) { c->mm[k][pag & 7].pag = pag; c->mm[k][pag & 7].fis = f & ~0xFFFu; } return 0; }
     uintptr_t d = (uintptr_t)p - (lin & ~0xFFFu);
+    if ((t->r & t->w) == NADA && c->tn <= 256) { if (c->tn < 256) c->tu[c->tn] = (uint16_t)((pag & (PCC_TLB - 1)) | (c->t == c->tlb[1]) << 15); c->tn++; }
     if (t->d != d) t->r = t->w = NADA;
     t->d = d;
     if (escribe) t->w = pag; else t->r = pag;
@@ -480,7 +484,7 @@ static uint32_t cual_dr(struct pcc *c, uint32_t n) { if (n == 4 || n == 5) { if 
 /* una pagina menos en la TLB; con paginas de 4 MB, toda */
 static void invlpg(struct pcc *c, uint32_t lin)
 {
-    if (c->cr4 & 16) { pcc_tlb_vacia(c); return; }
+    if (c->grande) { pcc_tlb_vacia(c); return; }
     for (int i = 0; i < 2; i++) { struct pcc_tlb *t = &c->tlb[i][lin >> 12 & (PCC_TLB - 1)]; t->r = t->w = NADA; }
     for (int i = 0; i < 4; i++) c->mm[i][lin >> 12 & 7].pag = NADA;
     if (((c->fp - c->fbias + c->s[PC_CS].base) ^ lin) >> 12 == 0) sin_codigo(c, EIP(c));
@@ -531,7 +535,7 @@ void pcc_reinicia(struct pcc *c, int nivel)
     c->a20 = nivel >= PCN_386 ? NADA : nivel == PCN_286 ? 0xFFFFFFu : 0xFFFFFu;
     if (nivel >= PCN_386) c->r[PC_DX].d = nivel == PCN_386 ? 0x0308 : nivel == PCN_486 ? 0x0435 : nivel == PCN_586 ? 0x052C : 0x0543;
     if (nivel >= PCN_286) pcc_salta_a(c, 0xF000, 0xFFF0); else pcc_salta_a(c, 0xFFFF, 0);
-    pcc_tlb_vacia(c);
+    c->tn = 0xFFFF; pcc_tlb_vacia(c);
 }
 /* aparte de pcc_corre: quien hace SALTO_PON no puede llevar nada suyo en registros */
 static NOINL void tramo(struct pcc *c)

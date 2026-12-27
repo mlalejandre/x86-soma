@@ -59,7 +59,10 @@ struct pc_maq {
     uint8_t rom[65536];                       /* F0000-FFFFF */
     uint8_t vram[32768];                      /* B8000-BFFFF: texto y CGA */
     uint8_t *vga; uint32_t vga_n; uint8_t vga0[262144], pestillo[4];         /* SOMA_1206_PC_VGA: los cuatro planos, entrelazados (pc_vga.c); con SVGA, detras de la RAM */
-    struct pc_svga { uint32_t w, h, bpp, paso, ini, banco; uint16_t r[5], i, modo; uint8_t on, dac8, espera; } sv;   /* SOMA_1214_PC_SVGA: pc_svga.c */
+    struct pc_svga { uint32_t w, h, bpp, paso, ini, banco; uint16_t r[5], i, modo; uint8_t on, dac8, espera, cir; } sv;   /* SOMA_1214_PC_SVGA: pc_svga.c */
+    /* SOMA_1245_PC_CIRRUS: pc_cirrus.c. sr, gr y cr: los registros propios (cr, desde el 18h); dac, el escondido; pal, los colores del puntero, en cx y cy. Lo demas, del motor de copias: lo que esta haciendo
+     * y los bytes que manda el procesador (n de los ps de cada linea; quedan, lineas); sobra y ult: tras el ultimo */
+    struct pc_cirrus { uint8_t sr[32], gr[64], cr[16], dac, dac_n, pal[48], md, mx, op, sobra, buf[8192]; uint16_t cx, cy; uint32_t orden, bar, bar1, w, h, d, pd, src, ps, y, n, quedan, ult; } cir;
     /* el tiempo */
     uint64_t t;                               /* tics de PC_HZ desde el arranque, al empezar el tramo */
     uint64_t t_resto;                         /* fraccion, en instrucciones * PC_HZ */
@@ -140,6 +143,12 @@ uint32_t pcg_tinta(const struct pc_maq *m, uint32_t i);
 void pcg_rom(struct pc_maq *m);
 int  pcg_vbe(struct pc_maq *m);
 void pcg_ventana(struct pc_maq *m);
+/* pc_cirrus.c */
+int pcir_hay(const struct pc_maq *m); void pcir_enciende(struct pc_maq *m); void pcir_normal(struct pc_maq *m); void pcir_mira(struct pc_maq *m); uint32_t pcir_lfb(const struct pc_maq *m);
+uint8_t *pcir_pagina(struct pc_maq *m, uint32_t f); uint8_t *pcir_lineal(struct pc_maq *m, uint32_t f); uint8_t pcir_lee(struct pc_maq *m, uint32_t f); void pcir_esc(struct pc_maq *m, uint32_t f, uint8_t v);
+int pcir_bus_l(struct pc_maq *m, uint32_t f, uint8_t *v); int pcir_bus_e(struct pc_maq *m, uint32_t f, uint8_t v); int pcir_in(struct pc_maq *m, uint32_t p, uint8_t *v); int pcir_out(struct pc_maq *m, uint32_t p, uint8_t v);
+uint32_t pcir_conf(const struct pc_maq *m, uint32_t r); void pcir_conf_e(struct pc_maq *m, uint32_t r, uint32_t d); void pcir_puntero(struct pc_maq *m, uint32_t *px, int W, int H); uint64_t pcir_firma(const struct pc_maq *m);
+int pcir_modo(struct pc_maq *m, uint32_t modo); int pcir_pregunta(struct pc_maq *m);
 /* pc_raton.c */
 void pcr_reinicia(struct pc_maq *m);
 void pcr_int33(struct pc_maq *m);
