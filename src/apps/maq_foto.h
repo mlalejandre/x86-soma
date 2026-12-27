@@ -17,7 +17,8 @@ uint32_t mft_version(void);                                                     
 int  mft_todas(const char *const *rutas, const uint16_t *anchos, int n);
 int  mft_todas_va(int *hechas, int *total, int *mal);                             /* 1 si esta en ello */
 void mft_direccion(const char *ruta, int ancho, char *o, uint32_t max);           /* la direccion de Internet */
-void mft_reduce(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh);   /* media de los puntos que caen en cada uno */
+void mft_reduce(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh, int cede);   /* media de los puntos que caen en cada uno; cede: deja pasar a otros hilos (no, si se esta pintando) */
+void mft_libera(void);                                                            /* SOMA_1230_FICHAS_LIGERAS: ya no se ve ninguna ficha: fuera de la memoria (en Mi unidad siguen) */
 #ifdef WEB_HOST_TEST
 void mft_trabaja(void);                                                           /* una vuelta entera del hilo */
 int  mft_lee(const char *r, uint8_t **d, uint32_t *n); int mft_guarda(const char *r, const uint8_t *d, uint32_t n); int mft_hay(void);

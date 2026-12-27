@@ -585,14 +585,29 @@ static void pon_vel(int v)
     if (k >= 0) { g_j[k].vel = (uint8_t)v; g_j[k].visto = 1; juegos_guarda(); } else { g_vels[g_per] = v; conf_guarda(); }
     g_da = 100; g_ver++; if (g_on) quiere(Q_VEL);
 }
-static void juegos_mira(void)                     /* vuelve a leer la carpeta */
+/* vuelve a leer la carpeta. SOMA_1230: recorrer C: tarda y cede la CPU: se lee en otra lista y se cambia de golpe, si no se ha empezado a jugar */
+static volatile int g_jva;
+static void juegos_mira(void)
 {
+    while (__atomic_exchange_n(&g_jva, 1, __ATOMIC_ACQ_REL)) thread_sleep(2);
     if (!g_j) g_j = (struct pcj *)kmalloc(PCJ_MAX * sizeof *g_j);
-    if (!g_j || g_jug >= 0) return;
-    g_jn = pcu_juegos(g_j, PCJ_MAX); if (g_jn < 0) g_jn = 0;
-    for (int i = 0; i < g_jn; i++) { g_j[i].per = 1; g_j[i].vel = 4; }          /* de primeras, un 386 a 33: lo que les va bien a casi todos los de 1990 a 1993 */
-    uint32_t n = 0; char *b = vfs_read_alloc(CONF_J, &n); if (b) { pcj_lee(g_j, g_jn, b, N_PER, N_VEL); kfree(b); }
-    g_ver++;
+    struct pcj *l = g_j && g_jug < 0 ? (struct pcj *)kmalloc(PCJ_MAX * sizeof *l) : 0;
+    if (l) {
+        memset(l, 0, PCJ_MAX * sizeof *l); int k = pcu_juegos(l, PCJ_MAX); if (k < 0) k = 0;
+        for (int i = 0; i < k; i++) { l[i].per = 1; l[i].vel = 4; }              /* de primeras, un 386 a 33: lo que les va bien a casi todos los de 1990 a 1993 */
+        uint32_t n = 0; char *b = vfs_read_alloc(CONF_J, &n); if (b) { pcj_lee(l, k, b, N_PER, N_VEL); kfree(b); }
+        if (g_jug < 0) { memcpy(g_j, l, PCJ_MAX * sizeof *l); g_jn = k; }
+        kfree(l);
+    }
+    __atomic_store_n(&g_jva, 0, __ATOMIC_RELEASE); g_ver++; gui_despierta();
+}
+static void juegos_hilo(void *a) { (void)a; juegos_mira(); }
+static void juegos_pide(void)                     /* desde la ventana: el escritorio no espera al disco */
+{
+#ifndef WEB_HOST_TEST
+    if (g_jva || thread_create("somapc-juegos", juegos_hilo, 0)) return;
+#endif
+    juegos_hilo(0);
 }
 static int enciende(void);
 static int juega(int i)
@@ -665,10 +680,12 @@ void pc_app_init(void)
     conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); g_ini = 2; pcu_quiere(g_u[2].ruta, 0);
 }
 void pc_app_vigila(void) { if (g_ini != 2) { if (vfs_size(CONF) > 0) pc_app_init(); } else pcu_mira(); }
-void pc_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
+static void ficha_cierra(void);
+void pc_app_close(void) { ficha_cierra(); apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  pc_app_encendida(void) { return g_on; }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
+static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t pc_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
@@ -691,6 +708,7 @@ static int boton(int x, int y, const char *s, int modo, int a, int id)    /* mod
 static void juegos_pinta(int x, int y, int w, int h)
 {
     fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, C_VEN);
+    if (!g_jn && g_jva) { const char *a = "Mirando los juegos de C:..."; tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_DIM, 1); return; }
     if (!g_jn) {
         const char *a = pcu_montada() ? "No hay juegos todav\303\255a." : "Primero, un disco duro en C: con DOS instalado.";
         const char *b = pcu_montada() ? "En Archivos, abre SOMA PC (C:) y copia cada juego en su carpeta, dentro de JUEGOS." : "Se crea abajo, a la derecha, y se instala DOS con sus disquetes.";
@@ -894,7 +912,7 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         case Z_RESET: quiere(Q_REINICIA); break;
         case Z_COMPLETA: pide_completa(); break;
         case Z_FICHA: if (ficha_a() && id == g_per) g_fic.cual = -1; else ficha_abre(id); break;
-        case Z_VISTA: g_vista = ficha_a() || !g_vista; g_fic.cual = -1; g_jdes = 0; if (g_vista) juegos_mira(); break;
+        case Z_VISTA: g_vista = ficha_a() || !g_vista; g_fic.cual = -1; g_jdes = 0; if (g_vista) juegos_pide(); break;
         case Z_J: (void)juega(id); break;
         case Z_JPROG: case Z_JPER: case Z_JVEL: case Z_JMAS: if (id < g_jn) {
             struct pcj *j = &g_j[id]; int q = g_z[i].a; j->visto = 1;
@@ -948,6 +966,7 @@ int pc_app_key(char c)
 }
 int pc_app_tick(void)
 {
+    { static int habia; int hay = ficha_a(); if (habia && !hay) mft_libera(); habia = hay; }      /* SOMA_1230 */
     if (g_msg[0] && timer_get_uptime_ms() - g_msg_t > 7000) { g_msg[0] = 0; g_ver++; }
     if (g_on && luces() != g_luces_v) g_ver++;
     return pc_app_version() != g_visto;

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1230_FICHAS_LIGERAS -->
+### Menos esperas en SOMA PC, SOMA MAC y las fichas (1230)
+
+- Un programa de DOS ya no puede llenar el pendrive colocándose muy lejos en un archivo de S:, cambiar el final de un archivo no lo escribe entero, la lista de juegos no para el escritorio y las fotos de las fichas se sueltan al cerrarlas.
+
 <!-- SOMA_1229_MAQ_HILOS -->
 ### SOMA PC y SOMA MAC, sin parar el escritorio ni pisarse entre hilos (1229)
 

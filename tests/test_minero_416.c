@@ -257,6 +257,7 @@ static void pwrite_exfat(void)
     }
     OK(exfat_pwrite(&v, "/t1.img", 100, s, 512) == EXFAT_E_ARG, "sin alinear");
     OK(exfat_pwrite(&v, "/t1.img", 40 * 4096 - 512, s, 1024) == EXFAT_E_ARG, "pasado el final");
+    OK(exfat_pwrite(&v, "/t1.img", 0, s, 100) == EXFAT_E_ARG, "medio sector, sin ser el ultimo");   /* SOMA_1230 */
     OK(exfat_pwrite(&v, "/no.img", 0, s, 512) == EXFAT_E_NOENT, "no existe");
     OK(exfat_pwrite(&v, "/", 0, s, 512) == EXFAT_E_ISDIR, "carpeta");
     exfat_umount(&v);

@@ -1027,6 +1027,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC y SOMA MAC cuentan la historia de cada ordenador, con fotos, curiosidades y una línea del tiempo ([1227](docs/PARCHE_1227_FICHAS.md)). <!-- SOMA_1227_FICHAS -->
 - Los datos de las fichas de los ordenadores, comparados con Wikipedia ([1228](docs/PARCHE_1228_FICHAS_DATOS.md)). <!-- SOMA_1228_FICHAS_DATOS -->
 - SOMA PC y SOMA MAC se encienden sin parar el escritorio, y cambiar de disco en marcha es seguro ([1229](docs/PARCHE_1229_MAQ_HILOS.md)). <!-- SOMA_1229_MAQ_HILOS -->
+- La carpeta compartida de SOMA PC escribe solo lo que cambia, y un programa no puede llenar el pendrive por error ([1230](docs/PARCHE_1230_MENOS_ESPERAS.md)). <!-- SOMA_1230_FICHAS_LIGERAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -9,6 +9,11 @@
 #include "web_net.h"
 #include "web_img.h"
 #endif
+#ifndef WEB_HOST_TEST
+#define CEDE() thread_preempt_point()
+#else
+#define CEDE() ((void)0)
+#endif
 #define MAX_W 960
 #define MAX_H 760
 #define N_FOTOS 8
@@ -73,9 +78,10 @@ static struct mft_foto g_f[N_FOTOS]; static uint32_t g_ver = 1; static volatile 
 static const char *const *g_tr; static const uint16_t *g_ta; static volatile int g_tn, g_thecho, g_tmal, g_tva;
 uint32_t mft_version(void) { return g_ver; }
 int mft_todas_va(int *h, int *t, int *m) { *h = g_thecho; *t = g_tn; *m = g_tmal; return g_tva; }
-void mft_reduce(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh)
+void mft_reduce(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh, int cede)
 {
     for (int y = 0; y < dh; y++) {
+        if (cede && !(y & 15)) CEDE();     /* SOMA_1230_FICHAS_LIGERAS: sin esto, el escritorio esperaba a la foto entera */
         int y0 = (int)((int64_t)y * sh / dh), y1 = (int)((int64_t)(y + 1) * sh / dh); if (y1 <= y0) y1 = y0 + 1;
         for (int x = 0; x < dw; x++) {
             int x0 = (int)((int64_t)x * sw / dw), x1 = (int)((int64_t)(x + 1) * sw / dw); if (x1 <= x0) x1 = x0 + 1;
@@ -90,14 +96,16 @@ static int carga(struct mft_foto *f)
     e = mft_decodifica(d, n, &px, &w, &h); kfree(d); if (e) return MFT_MAL;
     if (w > MAX_W || h > MAX_H) {                /* no hace falta mas en la ventana, y la memoria se agradece */
         int dw = MAX_W, dh = (int)((int64_t)h * MAX_W / w); if (dh > MAX_H) { dh = MAX_H; dw = (int)((int64_t)w * MAX_H / h); } if (dw < 1) dw = 1; if (dh < 1) dh = 1;
-        uint32_t *q = (uint32_t *)kmalloc((size_t)dw * (size_t)dh * 4u); if (q) { mft_reduce(px, w, h, q, dw, dh); kfree(px); px = q; w = dw; h = dh; }
+        uint32_t *q = (uint32_t *)kmalloc((size_t)dw * (size_t)dh * 4u); if (q) { mft_reduce(px, w, h, q, dw, dh, 1); kfree(px); px = q; w = dw; h = dh; }
     }
     f->px = px; f->w = w; f->h = h; return MFT_LISTA;
 }
+static void suelta(struct mft_foto *f) { if (f->px) kfree(f->px); if (f->vis) kfree(f->vis); __builtin_memset(f, 0, sizeof *f); }
+static volatile int g_sobran;                    /* SOMA_1230: se han cerrado las fichas: la que venia de camino, al llegar, se suelta */
 static int trabaja(void)
 {
     int algo = 0;
-    for (int i = 0; i < N_FOTOS; i++) if (__atomic_load_n(&g_f[i].est, __ATOMIC_ACQUIRE) == MFT_VIENE) { int e = carga(&g_f[i]); __atomic_store_n(&g_f[i].est, e, __ATOMIC_RELEASE); __atomic_fetch_add(&g_ver, 1, __ATOMIC_ACQ_REL); gui_despierta(); algo = 1; }
+    for (int i = 0; i < N_FOTOS; i++) if (__atomic_load_n(&g_f[i].est, __ATOMIC_ACQUIRE) == MFT_VIENE) { int e = carga(&g_f[i]); if (g_sobran) suelta(&g_f[i]); else __atomic_store_n(&g_f[i].est, e, __ATOMIC_RELEASE); __atomic_fetch_add(&g_ver, 1, __ATOMIC_ACQ_REL); gui_despierta(); algo = 1; }
     if (!algo && g_tva) {                        /* todas: una detras de otra y sin prisa, que Wikimedia es de todos */
         uint8_t *d = 0; uint32_t n = 0; int gu = 0, i = g_thecho + g_tmal; if (i >= g_tn) { g_tva = 0; g_ver++; gui_despierta(); return 1; }
         int e = trae(g_tr[i], g_ta[i], &d, &n, &gu); if (d) kfree(d);
@@ -110,6 +118,9 @@ static int trabaja(void)
 static void hilo(void *a)
 {
     (void)a;
+#ifndef WEB_HOST_TEST
+    thread_set_prio(thread_current(), PRIO_FONDO);   /* SOMA_1230: bajar fotos no le quita el turno a nadie */
+#endif
     for (;;) {
         while (trabaja()) thread_sleep(g_tva ? 1200 : 50);
         __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
@@ -121,9 +132,10 @@ static void hilo(void *a)
 void mft_trabaja(void) { while (trabaja()) { } }
 #endif
 static void arranca(void) { if (!__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL) && !thread_create("fichas-fotos", hilo, 0)) { g_hilo = 0; for (int i = 0; i < N_FOTOS; i++) if (g_f[i].est == MFT_VIENE) g_f[i].est = MFT_MAL; g_tva = 0; } }
-static void suelta(struct mft_foto *f) { if (f->px) kfree(f->px); if (f->vis) kfree(f->vis); __builtin_memset(f, 0, sizeof *f); }
+void mft_libera(void) { g_sobran = 1; for (int i = 0; i < N_FOTOS; i++) if (g_f[i].est != MFT_VIENE) suelta(&g_f[i]); }
 struct mft_foto *mft_da(const char *ruta, int ancho)
 {
+    g_sobran = 0;
     static struct mft_foto llena; struct mft_foto *v = 0;
     for (int i = 0; i < N_FOTOS; i++) if (g_f[i].est != MFT_NADA && igual(g_f[i].ruta, ruta)) { g_f[i].uso = ++g_cuenta; return &g_f[i]; }
     for (int i = 0; i < N_FOTOS; i++) if (g_f[i].est != MFT_VIENE && (!v || g_f[i].uso < v->uso)) v = &g_f[i];
@@ -137,6 +149,6 @@ const uint32_t *mft_a_medida(struct mft_foto *f, int w, int h)
     if (f->vis && f->vw == w && f->vh == h) return f->vis;
     if (f->vis) { kfree(f->vis); f->vis = 0; }
     f->vis = (uint32_t *)kmalloc((size_t)w * (size_t)h * 4u); if (!f->vis) return 0;
-    mft_reduce(f->px, f->w, f->h, f->vis, w, h); f->vw = w; f->vh = h; return f->vis;
+    mft_reduce(f->px, f->w, f->h, f->vis, w, h, 0); f->vw = w; f->vh = h; return f->vis;
 }
 int mft_todas(const char *const *rutas, const uint16_t *anchos, int n) { if (!mft_hay()) return -1; if (g_tva) return 0; g_tr = rutas; g_ta = anchos; g_thecho = g_tmal = 0; g_tn = n; __atomic_store_n(&g_tva, 1, __ATOMIC_RELEASE); arranca(); return 0; }

@@ -8,6 +8,7 @@
 #include "../core/unidades.h"
 #include "mem.h"
 #define RMAX 700
+#define HUECO_MAX (64u << 20)
 
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
 void pcs_alias(const char *n, uint8_t *e)
@@ -86,7 +87,12 @@ static int escribe(const char *r, uint32_t tam, uint32_t off, const uint8_t *b, 
 {
     static uint8_t s[512]; uint32_t h = 0; int e;
     if (off > 0x7FFFFFFFu - n) return -5;
-    for (; tam < off; ) { uint32_t k = off - tam > 512 ? 512 : off - tam; __builtin_memset(s, 0, 512); if ((e = unid_anadir(r, s, k, 0))) return err(e); tam += k; }
+    if (tam < off) {                                 /* SOMA_1230: el hueco, de 64 en 64 KB (era de 512 en 512 bytes) y solo si cabe: un programa que se colocaba en el byte 2.000 millones llenaba el pendrive durante horas */
+        uint64_t l = 0, t = 0; int u = unid_ruta(r, 0); if (off - tam > HUECO_MAX || u < 0 || unid_info(u, &l, &t, 0, 0) || (uint64_t)off - tam + n + (1u << 20) > l) return -39;
+        uint8_t *c = (uint8_t *)kmalloc(65536); if (!c) return -5;
+        __builtin_memset(c, 0, 65536); for (e = 0; tam < off && !e; ) { uint32_t k = off - tam > 65536 ? 65536 : off - tam; e = unid_anadir(r, c, k, 0); tam += k; }
+        kfree(c); if (e) return err(e);
+    }
     while (h < n && off + h < tam) {
         uint32_t o = (off + h) & 511, q = 512 - o; if (q > n - h) q = n - h;
         if (q > tam - off - h) q = tam - off - h;
@@ -94,12 +100,7 @@ static int escribe(const char *r, uint32_t tam, uint32_t off, const uint8_t *b, 
         uint32_t base = off + h - o, hay = tam - base > 512 ? 512 : tam - base;
         if (unid_leer(r, base, s, hay) != (int)hay) return -5;
         __builtin_memcpy(s + o, b + h, q);
-        if (hay == 512) { if ((e = unid_pwrite(r, base, s, 512, 0)) < 0) return err(e); }
-        else {                                       /* el ultimo sector, a medias: se vuelve a escribir la cola */
-            uint8_t *t = (uint8_t *)kmalloc(tam); if (!t) return -5;
-            if (unid_leer(r, 0, t, tam) != (int)tam) { kfree(t); return -5; }
-            __builtin_memcpy(t + base, s, hay); e = unid_escribir(r, t, tam, 0); kfree(t); if (e) return err(e);
-        }
+        if ((e = unid_pwrite(r, base, s, hay, 0)) < 0) return err(e);      /* SOMA_1230: tambien el ultimo, a medias (antes se volvia a escribir el archivo entero) */
         h += q;
     }
     if (h < n && (e = unid_anadir(r, b + h, n - h, 0))) return err(e);

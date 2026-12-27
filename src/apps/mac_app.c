@@ -136,7 +136,10 @@ static uint32_t roms_firma(void)
     if (de) kfree(de);
     return h | 1;
 }
-void mac_app_vigila(void)
+/* SOMA_1230: el hilo de los medios lo pide cada segundo; solo se mira el pendrive si la ventana de SOMA MAC se esta usando (antes, siempre, desde la primera vez que se abria) */
+static volatile uint64_t g_usada_t; static void roms_vigila(void);
+void mac_app_vigila(void) { if (timer_get_uptime_ms() - g_usada_t < 3000) roms_vigila(); }
+static void roms_vigila(void)
 {
     if (g_ini != 2 || g_mirando || !hay_unidad()) return;
     g_mirando = 1; if (!g_rom_firma) mco_carpetas();
@@ -536,10 +539,12 @@ void mac_app_init(void)                          /* SOMA_1229: 1, leyendo; 2, li
     int cero = 0; if (!__atomic_compare_exchange_n(&g_ini, &cero, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { while (g_ini != 2) thread_sleep(1); return; }
     conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_ini = 2;
 }
-void mac_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
+static void ficha_cierra(void);
+void mac_app_close(void) { ficha_cierra(); apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  mac_app_encendida(void) { return g_on; }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
+static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t mac_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 enum { Z_ON = 1, Z_RESET, Z_VEL, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA };
 static struct { int x, y, w, h, a, id; } g_z[64]; static int g_nz;
@@ -622,7 +627,7 @@ static void pinta_pantalla(void)
 }
 void mac_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focused)
 {
-    (void)focused; mac_app_init(); int x = (int)ux, y = (int)uy, w = (int)uw, h = (int)uh, uy0 = y + h - UNID_H; g_nz = 0; g_visto = mac_app_version();
+    (void)focused; mac_app_init(); g_usada_t = timer_get_uptime_ms(); int x = (int)ux, y = (int)uy, w = (int)uw, h = (int)uh, uy0 = y + h - UNID_H; g_nz = 0; g_visto = mac_app_version();
     int px = x, py = y + PANEL_H, pw = w, ph = uy0 - py; panel(x, y, w); unidades(x, uy0, w);
     if (pw > 80 && ph > 80) {
         maa_fondo(px, py, pw, ph);
@@ -748,6 +753,8 @@ int mac_app_key(char c)
 }
 int mac_app_tick(void)
 {
+    g_usada_t = timer_get_uptime_ms();
+    { static int habia; int hay = ficha_a(); if (habia && !hay) mft_libera(); habia = hay; }      /* SOMA_1230 */
     if (g_msg[0] && timer_get_uptime_ms() - g_msg_t > 8000) { g_msg[0] = 0; g_ver++; }
     if (g_on && luces() != g_luces_v) g_ver++;
     return mac_app_version() != g_visto;
@@ -761,7 +768,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
     mac_app_init(); if (max) o[0] = 0;
     while (*a == ' ') a++;
     if (!*a || empieza(a, "estado") || empieza(a, "roms")) {
-        mac_app_vigila(); linea(o, max, "SOMA MAC: ", g_on ? "encendido" : "apagado"); linea(o, max, "  M\303\241quina: ", MAC_PERFILES[g_mod].largo); cat(o, "  Velocidad: ", max); num(o, mhz_de(vel_ef()), max); cat(o, " MHz\n", max);
+        roms_vigila(); linea(o, max, "SOMA MAC: ", g_on ? "encendido" : "apagado"); linea(o, max, "  M\303\241quina: ", MAC_PERFILES[g_mod].largo); cat(o, "  Velocidad: ", max); num(o, mhz_de(vel_ef()), max); cat(o, " MHz\n", max);
         for (int u = 0; u < 4; u++) linea(o, max, U[u], g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o");
         linea(o, max, "  Compartida: ", g_comp ? "puesta en el Mac" : "sin poner");
         linea(o, max, "  Las ROM van en ", MCO_ROM);
@@ -769,7 +776,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
         if (g_otras[0]) linea(o, max, "    Para m\303\241s adelante: ", g_otras);
         return 1;
     }
-    if (empieza(a, "enciende")) { mac_app_vigila(); linea(o, max, enciende(empieza(a, "enciende rom")) ? g_msg : "SOMA MAC: encendido", ""); return 1; }
+    if (empieza(a, "enciende")) { roms_vigila(); linea(o, max, enciende(empieza(a, "enciende rom")) ? g_msg : "SOMA MAC: encendido", ""); return 1; }
     if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA MAC: apagado", ""); return 1; }
     if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA MAC: reiniciado" : "SOMA MAC: est\303\241 apagado", ""); return 1; }
     if (empieza(a, "velocidad ")) { for (int i = 0; i < 4; i++) if (a[10] == '0' + VEL[i] && !a[11]) { pon_vel(i); cat(o, "Velocidad: ", max); num(o, mhz_de(VEL[i]), max); cat(o, " MHz\n", max); return 1; } linea(o, max, "Velocidades: 1, 2, 4 y 8 veces la de verdad", ""); return 1; }

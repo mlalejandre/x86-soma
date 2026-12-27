@@ -893,12 +893,13 @@ int exfat_fecha(struct exfat_vol *v, const char *path, uint32_t dos, uint8_t utc
 int exfat_pwrite(struct exfat_vol *v, const char *path, uint64_t off, const void *data, uint32_t len)   /* SOMA_416_MINERO */
 {
     if (!v->writable) return EXFAT_E_RO;
-    if ((off & 511u) || (len & 511u) || (!data && len)) return EXFAT_E_ARG;
+    if ((off & 511u) || (!data && len)) return EXFAT_E_ARG;
     struct node *n = &g_n[2];
     int r = resolve(v, path, n, 0); if (r) return r;
     if (n->attr & 0x10) return EXFAT_E_ISDIR;
     if (!n->cnt) return EXFAT_E_UNSUP;
     if (off > n->valid || len > n->valid - off) return EXFAT_E_ARG;
+    if ((len & 511u) && off + len != n->valid) return EXFAT_E_ARG;      /* SOMA_1230: por sectores enteros, menos el ultimo del archivo, que puede ir a medias */
     if (!len) return 0;
     struct node t = *n;
     wk_olvida();

@@ -13,7 +13,7 @@ void kfree(void *p) { free(p); }
 static uint8_t SON[6144 * 4];   /* SOMA_1207_PC_SONIDO */
 static uint8_t *D; static int fallos; static struct pcr_op O; static uint8_t B[PCR_MAX];
 static int d_rd(void *c, uint64_t l, uint32_t n, void *b) { (void)c; if (l + n > SEC) return -1; memcpy(b, D + l * 512, (size_t)n * 512); return 0; }
-static int d_wr(void *c, uint64_t l, uint32_t n, const void *b) { (void)c; if (l + n > SEC) return -1; memcpy(D + l * 512, b, (size_t)n * 512); return 0; }
+static uint32_t g_wr; static int d_wr(void *c, uint64_t l, uint32_t n, const void *b) { (void)c; g_wr += n; if (l + n > SEC) return -1; memcpy(D + l * 512, b, (size_t)n * 512); return 0; }
 static void *al(uint32_t n) { return malloc(n); }
 static uint32_t ahora(void) { return 0x5D9A6000u; }
 static uint32_t rnd(void) { static uint32_t x = 4242; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; }
@@ -58,6 +58,10 @@ int main(void)
         OK(op(PCR_ESCRIBE, "\\G.DAT", off, n) == (int)n); if (off + n > t) t = off + n;
         uint32_t a = rnd() % (t + 1); int q = op(PCR_LEE, "\\G.DAT", a, 5000); OK(q == (int)(t - a > 5000 ? 5000 : t - a) && !memcmp(B, m + a, (size_t)q)); }
       OK(op(PCR_ATTR, "\\G.DAT", 0, 0) == 0 && O.e.tam == t); }
+    /* SOMA_1230_FICHAS_LIGERAS: colocarse muy lejos no llena la unidad; un hueco razonable, a ceros; y cambiar el final de un archivo grande no lo escribe entero */
+    { OK(op(PCR_CREA, "\\H.DAT", 0, 0) == 0); B[0] = 7; g_wr = 0; OK(op(PCR_ESCRIBE, "\\H.DAT", 2000000000u, 1) == -39 && g_wr < 8); OK(op(PCR_ESCRIBE, "\\H.DAT", 70000000u, 0) == -39); OK(op(PCR_ATTR, "\\H.DAT", 0, 0) == 0 && O.e.tam == 0);
+      B[0] = 7; OK(op(PCR_ESCRIBE, "\\H.DAT", 5000001, 1) == 1); OK(op(PCR_ATTR, "\\H.DAT", 0, 0) == 0 && O.e.tam == 5000002); OK(op(PCR_LEE, "\\H.DAT", 4999990, 100) == 12 && B[11] == 7 && B[10] == 0 && B[0] == 0);
+      B[0] = 9; g_wr = 0; OK(op(PCR_ESCRIBE, "\\H.DAT", 5000000, 1) == 1); OK(g_wr < 40); OK(op(PCR_LEE, "\\H.DAT", 5000000, 9) == 2 && B[0] == 9 && B[1] == 7); OK(op(PCR_BORRA, "\\H.DAT", 0, 0) == 0); }
     /* basura */
     for (int k = 0; k < 20000; k++) { uint8_t *p = (uint8_t *)&O; for (uint32_t i = 0; i < sizeof O; i++) p[i] = (uint8_t)rnd(); if (rnd() & 1) { O.op = 1 + rnd() % 11; O.ruta[0] = '\\'; for (int i = 1; i < 12; i++) O.ruta[i] = "AB.\\\0:/?~C"[rnd() % 10]; O.off = rnd() % 100000; } pcs_atiende(&O, B); }
     { uint64_t t = 0; int dir; OK(unid_tam("/usuario/secreto.txt", &t, &dir) == 0 && t == 1); }
