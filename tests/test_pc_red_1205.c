@@ -1,6 +1,6 @@
 /* SOMA_1205_PC_COMPARTIDA: la unidad S: de SOMA PC. 1) las peticiones (pc_comparte.c) sobre exFAT de verdad en memoria: nombres largos con un
  * alias de 8.3 que no cambia, leer y escribir por trozos sueltos contra un modelo, y nada de salir de la carpeta; 2) peticiones al azar con basura;
- * 3) con PC_DOS=disquete.img (un FreeDOS o un MS-DOS que lleve S.COM), DOS de verdad usando S:. */
+ * 3) con PC_DOS=disquete.img (un FreeDOS o un MS-DOS ), DOS de verdad usando la carpeta, sin S.COM (SOMA_1261_UNIDADES). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,10 +81,11 @@ int main(void)
         fd = calloc(1, 1474560); fn = (uint32_t)fread(fd, 1, 1474560, f); fclose(f);
         OK(unid_borrar_rec(C, 0) == 0 && unid_mkdir(C, 0) == 0); unid_escribir(C "/carta de Ana.txt", "hola de SOMA\r\n", 14, 0); nombre("carta de Ana.txt", n1);
         M = malloc(sizeof *M); img = malloc(PC_IMG_MAX); buf = malloc(PC_BUF_MAX); ram = malloc(640 * 1024); static struct pc_req q; q.ipms = 8000; q.compartida = 1; q.d[0].total = fn / 512; q.hora = 1798288496;
-        OK(pcmo_enciende(M, &K, img, buf, SON, ram, 640 * 1024, &q, archivo) == 0); corre(8); teclea("s\n"); printf("%s", texto());
-        snprintf(r, sizeof r, "cls\ndir s:\ntype s:\\%s\n", n1); teclea(r); printf("%s", texto()); OK(strstr((char *)buf, "hola de SOMA"));
-        unid_escribir(C "/en vivo.txt", "x", 1, 0); teclea("cls\ndir s:\n"); OK(strstr(texto(), "2 file(s)"));      /* copiado desde SOMA con DOS en marcha */
-        teclea("cls\ns:\nmkdir dos\ncd dos\ncopy a:\\command.com x.com\ncopy x.com y.com\nren y.com z.com\necho uno > n.txt\necho dos >> n.txt\ntype n.txt\ndir\n"); corre(3); printf("%s", texto());
+        OK(pcmo_enciende(M, &K, img, buf, SON, ram, 640 * 1024, &q, archivo) == 0); corre(8); printf("%s", texto()); OK(M->red.puesta && M->red.unidad >= 3 && M->cd.letra == 3 && (K.letras >> 8) == (uint32_t)M->red.unidad + 1);      /* SOMA_1261_UNIDADES: se ha puesto sola, sin S.COM */
+        char u = (char)('a' + M->red.unidad), w[400];
+        snprintf(r, sizeof r, "cls\ndir %c:\ntype %c:\\%s\n", u, u, n1); teclea(r); printf("%s", texto()); OK(strstr((char *)buf, "hola de SOMA"));
+        unid_escribir(C "/en vivo.txt", "x", 1, 0); snprintf(w, sizeof w, "cls\ndir %c:\n", u); teclea(w); OK(strstr(texto(), "2 file(s)"));      /* copiado desde SOMA con DOS en marcha */
+        snprintf(w, sizeof w, "cls\n%c:\n", u); teclea(w); teclea("cls\nmkdir dos\ncd dos\ncopy a:\\command.com x.com\ncopy x.com y.com\nren y.com z.com\necho uno > n.txt\necho dos >> n.txt\ntype n.txt\ndir\n"); corre(3); printf("%s", texto());
         { uint64_t t = 0; int dir; uint32_t n = 0; uint8_t *a = malloc(200000), *b = malloc(200000); OK(unid_tam(C "/DOS/X.COM", &t, &dir) == 0 && t > 50000); n = (uint32_t)t; OK(unid_leer(C "/DOS/X.COM", 0, a, n) == (int)n && unid_leer(C "/DOS/Z.COM", 0, b, n) == (int)n && !memcmp(a, b, n)); FILE *g = fopen("build/tests/x.com", "wb"); if (g) { fwrite(a, 1, n, g); fclose(g); } int k = unid_leer(C "/DOS/N.TXT", 0, a, 100); a[k > 0 ? k : 0] = 0; printf("[%s]\n", a); free(a); free(b); }
         teclea("cls\nx\nver\nexit\ndel *.*\ny\ncd ..\nrmdir dos\ndir\n"); corre(3); printf("%s", texto());
         { uint64_t t = 0; int dir; OK(unid_tam(C "/DOS", &t, &dir) != 0); }

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1261_UNIDADES -->
+### D: y S: aparecen solas en SOMA PC (1261)
+
+- El CD y la carpeta compartida ya no dependen del AUTOEXEC.BAT: las pone el BIOS con cualquier DOS, también arrancando de un disquete.
+
 <!-- SOMA_1260_RATON_PILA -->
 ### Windows ya no se para con «Internal stack overflow» (1260)
 

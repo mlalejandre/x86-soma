@@ -52,6 +52,7 @@ struct pc_ctl {
     volatile int32_t  raton_ex, raton_ey;  /* SOMA_1257: lo empujado contra los bordes desde que se encendio, en pantallas de 640 x 400 */
     volatile uint32_t son_n;               /* SOMA_1207_PC_SONIDO: pares en PC_SON_OFF tras cada PC_C_CORRE */
     volatile uint32_t w, h;                /* el tamano de la pantalla */
+    volatile uint32_t letras;              /* SOMA_1261_UNIDADES: con que letra ve DOS el CD (los 8 bits bajos) y la carpeta compartida (los siguientes): 1, la A:; 0, no la ve */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
 };
 /* PC_C_CORRE      a = {microsegundos}           r = {0 hecho; 1 falta un sector (d_*), y r[1] microsegundos por hacer; r[2] 1 si la

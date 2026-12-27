@@ -56,6 +56,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0x0F, 0x3F, S_RTC, 0x73, 0x02, 0xCD, 0x4A, 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 16 * S_RTC, s, sizeof s); }   /* con acarreo, la alarma: INT 4Ah */
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
+    { static const uint8_t Q[3] = { 0x83, 0x86, 0x87 }; for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, Q[n], 0xCB }; pon(r, 0xF830 + 16 * n, s, sizeof s); } }      /* SOMA_1261_UNIDADES */
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
     { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
     /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
@@ -672,6 +673,7 @@ int pcb_servicio(void *x, uint8_t n)
         if (++t >= 0x1800B0) { t = 0; p8(c, 0x70, 1); }
         p16(c, 0x6C, t); p16(c, 0x6E, t >> 16);
         if (!(t & 7)) pcr_vigila(m);
+        if (m->red) (void)m->red(m->ctx, m, 0xFE);      /* SOMA_1261_UNIDADES */
         return 0; }
     case 0x33: pcr_int33(m); return 0;
     case S_RTC: pcc_flags_pon(c, (pcc_flags(c) & ~1u) | (uint32_t)int70(m)); return 0;
@@ -691,7 +693,7 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x18: case 0x19: return arranca(m);
     case 0x1A: int1a(m); return 0;
     case S_POST: return post(m);
-    case 0x80: case 0x81: case 0x82: if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
+    case 0x80: case 0x81: case 0x82: case 0x83: case 0x86: case 0x87: if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
     default: return 0;
     }
 }

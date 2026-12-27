@@ -106,7 +106,7 @@ enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_TEXTO = 64, Q_CD =
 /* SOMA_1256_ADELANTO: despues de darle los sectores que pedia, la maquina suele contestar en unas decimas de milisegundo; dormir uno entero cada vez era casi todo lo que
  * tardaban los discos. Unas vueltas cediendo la CPU y, si no llega, a dormir como siempre */
 static int g_cerca;
-static volatile uint32_t g_quiere; static volatile int g_hilo;
+static volatile uint32_t g_quiere, g_letras; static volatile int g_hilo;
 static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_REL); }
 /* la pantalla: el hilo escribe en la que no se ve y cambia */
 static uint32_t *g_img[2]; static volatile int g_cual, g_iw, g_ih;
@@ -447,6 +447,10 @@ static int paso(uint32_t us)
         if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
     }
     if (g_son) sonido_saca();
+    if (g_letras != g_c->letras) {                /* SOMA_1261_UNIDADES: DOS ya las ve; si no son las de siempre, se dice */
+        g_letras = g_c->letras; uint32_t k = g_letras; g_ver++; static char t[96]; t[0] = 0; char L[2] = { (char)(64 + (k & 255)), 0 }, S[2] = { (char)(64 + (k >> 8 & 255)), 0 };
+        if (k && (k >> 8 != 19 || ((k & 255) && (k & 255) != 4))) { cat(t, "En DOS: ", sizeof t); if (k & 255) { cat(t, "el CD es ", sizeof t); cat(t, L, sizeof t); cat(t, ":", sizeof t); } if (k >> 8) { cat(t, k & 255 ? " y Compartida es " : "Compartida es ", sizeof t); cat(t, S, sizeof t); cat(t, ":", sizeof t); } avisa(t, 0); }
+    }
     g_mips_k = g_c->mips; g_usa = g_c->raton_usa != 0;
     if (g_c->r[2]) {
         uint32_t w = g_c->w, h = g_c->h; BAR();
@@ -596,7 +600,7 @@ static int enciende(void)
 {
     if (g_on) return 0;
     if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA PC todav\303\255a se est\303\241 apagando.", 1); return -1; }
-    g_quiere = 0; g_da = 100; g_pausa = 0; g_on = 1; g_ver++;
+    g_quiere = 0; g_letras = 0; g_da = 100; g_pausa = 0; g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
     if (!thread_create("somapc", hilo, 0)) { apagada(0); g_hilo = 0; avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
 #else
@@ -839,7 +843,8 @@ static uint32_t luces(void) { uint32_t v = 0; uint64_t t = timer_get_uptime_ms()
 static int g_ux[5], g_uy, g_uw;                   /* donde estan, para soltar: A:, B:, C:, S: y el CD */
 static void unidades(int x, int y, int w)
 {
-    static const uint8_t O[5] = { 0, 1, 2, 4, 3 }; static const char *const N[5] = { "A:", "B:", "C:", "S:", "D:" }; pca_caja(x, y, w, UNID_H); g_uw = (w - 16 - 4 * 8) / 5; g_uy = y + 7; g_luces_v = luces();
+    static const uint8_t O[5] = { 0, 1, 2, 4, 3 }; const char *N[5] = { "A:", "B:", "C:", "S:", "D:" }; char cd_s[2][3] = { "D:", "S:" }; for (int k = 0; k < 2; k++) if (g_on && (g_letras >> (8 * k) & 255)) cd_s[k][0] = (char)(64 + (g_letras >> (8 * k) & 255)); N[4] = cd_s[0]; N[3] = cd_s[1];      /* SOMA_1261: como las ve DOS */
+    pca_caja(x, y, w, UNID_H); g_uw = (w - 16 - 4 * 8) / 5; g_uy = y + 7; g_luces_v = luces();
     for (int i = 0; i < 5; i++) {
         int u = O[i], cx = x + 8 + i * (g_uw + 8), cy = y + 7, ch = UNID_H - 14, hay = u == 3 || (u == 4 ? g_cd.ruta[0] != 0 : g_u[u].ruta[0] != 0), e = en(cx, cy, g_uw, ch), der = 8, tw0; char d[40], corto[90]; d[0] = 0; g_ux[u] = cx;
         fb_fill_rrect_aa(cx, cy, g_uw, ch, 10, FF(e ? 0x00223048u : 0x00182233u)); fb_stroke_rrect_aa(cx, cy, g_uw, ch, 10, 0x30FFFFFFu); zona(cx, cy, g_uw, ch, u == 3 ? Z_S : Z_DISCO, u);

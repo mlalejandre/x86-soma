@@ -1058,6 +1058,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC y SOMA MAC, a prueba de programas estropeados ([1258](docs/PARCHE_1258_AZAR.md)). <!-- SOMA_1258_AZAR -->
 - SOMA PC: el arranque de Windows 95 ([1259](docs/PARCHE_1259_WINDOWS_95.md)). <!-- SOMA_1259_WINDOWS_95 -->
 - SOMA PC: el ratón ya no desborda la pila de DOS ([1260](docs/PARCHE_1260_RATON_PILA.md)). <!-- SOMA_1260_RATON_PILA -->
+- SOMA PC: el CD y la carpeta compartida, solas en cualquier DOS ([1261](docs/PARCHE_1261_UNIDADES.md)). <!-- SOMA_1261_UNIDADES -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

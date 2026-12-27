@@ -2,6 +2,7 @@
  * nucleo de FreeDOS); vale para MS-DOS 4 a 6.22 y FreeDOS. */
 #include "pc_red.h"
 #include "pc_cd.h"
+#include "pc_red_rom.h"
 
 /* el area de datos de DOS 4 o posterior */
 #define SDA_DTA    0x0C
@@ -20,7 +21,7 @@ static uint32_t l32(struct pcc *c, uint32_t a) { return l16(c, a) | l16(c, a + 2
 static void e16(struct pcc *c, uint32_t a, uint32_t v) { pcc_e16(c, a, (uint16_t)v); }
 static void e32(struct pcc *c, uint32_t a, uint32_t v) { e16(c, a, v); e16(c, a + 2, v >> 16); }
 
-void pcn_reinicia(struct pc_red *r) { r->puesta = 0; for (int i = 0; i < PCN_ASAS; i++) r->asa[i][0] = 0; for (int i = 0; i < PCN_LISTAS; i++) r->l[i].id = 0; }
+void pcn_reinicia(struct pc_red *r) { r->puesta = r->gancho = r->veces = 0; for (int i = 0; i < PCN_ASAS; i++) r->asa[i][0] = 0; for (int i = 0; i < PCN_LISTAS; i++) r->l[i].id = 0; }
 static int pide(struct pc_red *r, uint32_t op) { r->o.op = op; r->o.res = -5; if (r->en_cd) return pcd_archivo(r->cd, &r->o, r->d) ? -3 : r->o.res;
     return !r->archivo || r->archivo(r->ctx, &r->o, r->d) ? -3 : r->o.res; }
 /* una ruta «S:\...» de DOS a la nuestra (sin la letra); 0 si no es de esta unidad */
@@ -189,14 +190,31 @@ guarda:
         return sigue(r, c); }
     }
 }
+/* SOMA_1261_UNIDADES: D: y S: se ponian con una linea en el AUTOEXEC.BAT de C:, que solo se escribia al encender y si ya habia uno: con un DOS recien instalado, arrancando de
+ * un disquete o con el C: de Windows 95, que no trae AUTOEXEC.BAT, no estaban. Ahora las pone la BIOS (tests/asm/pc_s_rom_1261.asm). Aqui se engancha: INT 2Fh e INT 28h, una
+ * vez, cuando el interprete de ordenes ya ha puesto sus INT 2Eh, 23h o 24h, que hasta entonces son las del nucleo de DOS. Lo demas pasa dentro, cuando se puede llamar a DOS */
+#define ROMS 0xDA00u
+void pcn_vigila(struct pc_red *r, struct pc_maq *m)
+{
+    struct pcc *c = &m->c; if (r->gancho || r->puesta || (c->cr0 & 1) || (!r->archivo && !(r->cd && r->cd->pide))) return;
+    uint32_t s20 = l16(c, 0x82), s21 = l16(c, 0x86), s2e = l16(c, 0xBA), v2f = l32(c, 0xBC), v28 = l32(c, 0xA0);
+    uint32_t s23 = l16(c, 0x8E), s24 = l16(c, 0x92); int hay = (s2e && s2e < 0xA000 && s2e != s20) || (s23 && s23 == s24 && s23 < 0x9000 && s23 != s20);      /* FreeCOM no pone la 2Eh, pero si las 23h y 24h */
+    if (!s21 || s21 >= 0xF000 || !hay || !v2f || !v28 || v2f >> 16 >= 0xF000) return;
+    r->gancho = 1; __builtin_memcpy(m->rom + ROMS, PC_SROM, sizeof PC_SROM); __builtin_memcpy(m->rom + ROMS, &v2f, 4); __builtin_memcpy(m->rom + ROMS + 4, &v28, 4);
+    e32(c, 0xBC, 0xF0000000u | (ROMS + 0x20)); e32(c, 0xA0, 0xF0000000u | (ROMS + 0x42));
+}
 int pcn_servicio(struct pc_red *r, struct pc_maq *m, uint8_t n)
 {
+    if (n == 0xFE) { pcn_vigila(r, m); return 0; }
     if (n == 0xFF) { pcn_reinicia(r); if (r->cd) pcd_reinicia(r->cd); return 0; }
     struct pcc *c = &m->c; uint32_t f = pcc_flags(c) & ~(uint32_t)(PF_C | PF_Z); int e;
     if (n == 0x82) { pcc_flags_pon(c, f | (r->puesta ? PF_Z : 0) | (r->archivo ? 0 : PF_C)); R(PC_AX) = (uint16_t)r->unidad; R(PC_BX) = r->cd && r->cd->pide ? 1 : 0; return 0; }     /* BX: hay lector de CD */
+    if (n == 0x83) { r->pet = (uint32_t)c->s[PC_ES].sel << 16 | R(PC_BX); return 0; }
+    if (n == 0x86) { c->s[PC_ES].sel = (uint16_t)(r->pet >> 16); c->s[PC_ES].base = (r->pet >> 16) << 4; R(PC_BX) = (uint16_t)r->pet; R(PC_CX) = (uint16_t)(r->cd ? r->cd->letra : 0); return 0; }
+    if (n == 0x87) { int ya = r->puesta || ++r->veces > 40; pcc_flags_pon(c, f | (ya ? PF_Z : 0)); R(PC_BX) = ya ? R(PC_BX) : (uint16_t)((r->cd && r->cd->pide ? 1 : 0) | (r->archivo ? 0x100 : 0)); return 0; }
     if (n == 0x81) {                                                        /* DL: la letra de la carpeta, o FFh; DH: la del CD, o FFh; ES:BX: la cabecera del controlador */
         r->unidad = c->r[PC_DX].b[0] == 0xFF ? -1 : c->r[PC_DX].b[0]; r->sda = c->s[PC_DS].base + R(PC_SI); r->puesta = 1;
-        if (r->cd && c->r[PC_DX].b[1] != 0xFF) { r->cd->letra = c->r[PC_DX].b[1]; r->cd->cab = (uint32_t)c->s[PC_ES].sel << 16 | R(PC_BX); }
+        if (r->cd && c->r[PC_DX].b[1] != 0xFF) { r->cd->letra = c->r[PC_DX].b[1]; r->cd->cab = (uint32_t)c->s[PC_ES].sel << 16 | R(PC_BX); if (c->s[PC_ES].sel == 0xF000) m->rom[ROMS + 0x1C] = (uint8_t)(r->cd->letra + 1); }
         return 0; }
     if (c->r[PC_AX].b[1] == 0x15) {                                         /* MSCDEX */
         e = r->cd ? pcd_int2f(r->cd, m) : -1; if (e > 0) R(PC_AX) = (uint16_t)e;
