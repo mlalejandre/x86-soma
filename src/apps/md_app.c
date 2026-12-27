@@ -2806,6 +2806,7 @@ int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
         static const char *tip_ant; static int sobre_ant = -1;
         g_mx = mx; g_my = my;
         int sobre = -1; for (int i = g_nh - 1; i >= 0; i--) { const struct hit *t = &g_hit[i]; if (t->tipo == H_BOTON && mx >= t->x && mx < t->x + t->w && my >= t->y && my < t->y + t->h) { sobre = i; break; } }
+        { static int bar_ant; int q = barra_bajo(mx, my); if (q != bar_ant) { bar_ant = q; r = 1; } }   /* SOMA_1252: y la barra, que se ilumina al pasar */
         const char *tp = tip_bajo();
         if (tp != tip_ant || sobre != sobre_ant) { tip_ant = tp; sobre_ant = sobre; if (g_modo != MO_JUEGO || g_pausa) r = 1; }
     }
@@ -2847,6 +2848,7 @@ int md_app_key(char ch)
     if (g_foco) { int r = tf_key(&g_tf, ch, keyboard_ctrl_held(), keyboard_shift_held()); if (r == TF_ENTER) accion(A_ABRIR); return 1; }
     if (g_modo == MO_BIBLIO && jt_tecla(c)) return 1;                    /* SOMA_702: la Juegoteca con el teclado */
     if (g_modo == MO_FICHA && jt_tecla_ficha(c)) return 1;
+    if (g_modo == MO_CONSOLA && barra_tecla(BARRA_CONSOLA, c == ' ' ? 29 : c, 60)) return 1;   /* SOMA_1252_BARRAS */
     return 1;
 }
 

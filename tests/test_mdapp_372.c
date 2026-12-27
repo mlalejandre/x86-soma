@@ -1057,6 +1057,20 @@ int main(int argc, char **argv)
                 md_app_abre("/usuario/roms/prueba.md"); orden(); juega(2);
             } else printf("   (sin el cartucho de prueba: se omite la Game Boy)\n");
           }
+          /* SOMA_1252_BARRAS: las de las fichas (la de cada consola y la de cada juego) y la de la lista de consolas, como las usa una persona: agarrar, arrastrar, soltar, y pulsar en la pista */
+          { static const int VEN[4][2] = { { 1100, 760 }, { 1000, 520 }, { 820, 460 }, { 700, 400 } }; int w0 = g_ww, h0 = g_hh, vistas[BARRA_N] = { 0 };
+            for (int v = 0; v < 4; v++) for (int c = 0; c < JT_N; c++) for (int q = 0; q < 3; q++) {
+                g_ww = VEN[v][0]; g_hh = VEN[v][1]; int id = q == 0 ? BARRA_CONSOLA : q == 1 ? BARRA_FICHA : BARRA_LADO; g_barra_arr = 0; g_foco = 0; g_cons_scroll = g_ficha_scroll = g_lado_scroll = 0; g_jv = c; if (q && c % 5) continue;
+                g_modo = q == 0 ? MO_CONSOLA : MO_BIBLIO; g_it_hecho = 0; if (q == 1) { pinta(); if (!g_nit) continue; g_sel = c % g_nit; g_modo = MO_FICHA; }
+                pinta(); pinta(); struct barra *b = &g_barra[id]; if (b->tope <= 0) continue; vistas[id]++;
+                int bx, by; if (!busca_hit(H_BARRA, id, &bx, &by)) { CK(0, "hay barra y no se puede pulsar"); continue; }
+                int x = b->x + 2, y0 = b->y + b->bh / 2, *pos = barra_pos(id); md_app_mouse(x, y0, 0, 0, WW, HH, 0, 0, 0); md_app_click(x, y0, 0, 0, WW, HH); md_app_mouse(x, y0, 0, 0, WW, HH, 0, 1, 0); pinta();
+                if (g_barra_arr != id) { printf("   consola %d, ventana %dx%d, barra %d: el tirador no se agarra (%d)\n", c, WW, HH, id, g_barra_arr); CK(0, "agarrar"); continue; }
+                md_app_mouse(x + 60, y0 + (b->h - b->bh) / 2, 0, 0, WW, HH, 0, 1, 0); pinta(); if (*pos < b->tope * 4 / 10 || *pos > b->tope * 6 / 10) { printf("   consola %d, %dx%d, barra %d: a media pista, %d de %d\n", c, WW, HH, id, *pos, b->tope); CK(0, "a la mitad"); }
+                md_app_mouse(x, y0 + 3000, 0, 0, WW, HH, 0, 1, 0); pinta(); CK(*pos == b->tope, "al final"); md_app_mouse(x, y0, 0, 0, WW, HH, 0, 0, 0); CK(!g_barra_arr, "se suelta");
+                pinta(); md_app_click(x, b->y + 2, 0, 0, WW, HH); CK(*pos < b->tope, "una pagina arriba");  CK(id == BARRA_LADO || b->x + 7 <= WW - 6, "lejos del borde de la ventana");
+                if (id != BARRA_LADO) { md_app_key(1); pinta(); CK(*pos == 0, "Inicio"); md_app_key(14); CK(*pos > 0, "abajo"); md_app_key(5); pinta(); CK(*pos == b->tope, "Fin"); md_app_key(28); CK(*pos < b->tope, "RePag"); } }
+            CK(vistas[BARRA_CONSOLA] > 5 && vistas[BARRA_FICHA] > 2 && vistas[BARRA_LADO] > 2, "SOMA_1252: se han probado las tres"); printf("   barras probadas: %d %d %d\n", vistas[BARRA_CONSOLA], vistas[BARRA_FICHA], vistas[BARRA_LADO]); g_ww = w0; g_hh = h0; g_cons_scroll = g_ficha_scroll = g_lado_scroll = 0; }
           /* SOMA_724_BARRAS_NEOGEO: las barras de desplazamiento se arrastran, y pulsando en la pista avanzan una pagina */
           { g_modo = MO_BIBLIO; g_jv = -1; g_it_hecho = 0; g_scroll = g_scroll_v = 0; pinta();
             int bx, by; CK(busca_hit(H_BARRA, BARRA_REJILLA, &bx, &by), "SOMA_724: la rejilla tiene su barra (se puede pulsar)");

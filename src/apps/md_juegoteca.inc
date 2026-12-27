@@ -346,7 +346,7 @@ static void barra_v(int id, int x, int y, int h, int pos, int tope, int total, i
     int sobre = g_barra_arr == id || (g_mx >= x - 6 && g_mx < x + 10 && g_my >= y && g_my < y + h);
     int by = barra_by(b, pos);
     if (sobre) fb_fill_rrect_aa(x - 1, y, 8, h, 4, 0x18FFFFFFu);
-    fb_fill_rrect_aa(sobre ? x - 1 : x, by, sobre ? 8 : 5, bh, sobre ? 4 : 2, g_barra_arr == id ? 0xC0FFFFFFu : sobre ? 0x90FFFFFFu : 0x50FFFFFFu);
+    fb_fill_rrect_aa(x - 1, by, 8, bh, 4, g_barra_arr == id ? 0xD0FFFFFFu : sobre ? 0xA0FFFFFFu : 0x70FFFFFFu);   /* SOMA_1252: igual de ancha siempre, y que se vea */
     hit(x - 6, y, 16, h, H_BARRA, id);
 }
 static void barra_pulsa(int id, int my)
@@ -364,6 +364,14 @@ static int barra_arrastra(int my)
     int v = (int)((int64_t)(my - g_barra_off - b->y) * b->tope / rango);
     int antes = *barra_pos(id); barra_pon(id, v, 0);
     return *barra_pos(id) != antes;
+}
+/* SOMA_1252_BARRAS: la barra que hay bajo el raton (0, ninguna), y las teclas: flechas (si paso), RePag, AvPag, Inicio y Fin */
+static int barra_bajo(int mx, int my) { for (int i = g_nh - 1; i >= 0; i--) { const struct hit *t = &g_hit[i]; if (t->tipo == H_BARRA && mx >= t->x && mx < t->x + t->w && my >= t->y && my < t->y + t->h) return t->val; } return 0; }
+static int barra_tecla(int id, int c, int paso)
+{
+    const struct barra *b = &g_barra[id]; int d = c == 28 ? -b->pag : c == 29 ? b->pag : c == 1 ? -b->tope : c == 5 ? b->tope : paso && c == 16 ? -paso : paso && c == 14 ? paso : 0;
+    if (!d) return 0;
+    barra_pon(id, *barra_pos(id) + d, 1); return 1;
 }
 static int fab_antes(int a, int b);
 static void jt_accion(int a);
@@ -1586,7 +1594,7 @@ static void pinta_consola(int x, int y, int w, int h)
     clip_saca(rc_);
     total_ant = yy - (top - g_cons_scroll);
     { int tope = total_ant - alto; if (tope < 0) tope = 0;
-      barra_v(BARRA_CONSOLA, cx + cw + 14 < x + w - 10 ? cx + cw + 14 : x + w - 10, top, alto, g_cons_scroll, tope, total_ant, alto - 40); }
+      barra_v(BARRA_CONSOLA, cx + cw + 14 < x + w - 16 ? cx + cw + 14 : x + w - 16, top, alto, g_cons_scroll, tope, total_ant, alto - 40); }
 }
 
 /* ---------------------------------------------------------------- acciones */
@@ -1845,6 +1853,7 @@ static int jt_tecla(int c)
 {
     if (!g_nit && c != '/' && !(c > ' ' && c < 127) && c < 0x80) return 0;
     int k = g_cur_vis ? g_cur : -1;
+    if (barra_tecla(BARRA_REJILLA, c, 0)) return 1;                      /* SOMA_1252 */
     switch (c) {
     case 2: k = k < 0 ? 0 : k - 1; break;
     case 6: k = k < 0 ? 0 : k + 1; break;
@@ -1871,6 +1880,7 @@ static int jt_tecla_ficha(int c)
     if (c == 2) { jt_accion(A_JT_ANT); return 1; }
     if (c == 6) { jt_accion(A_JT_SIG); return 1; }
     if (c == 13) { jt_accion(A_JT_JUGAR); return 1; }
+    if (barra_tecla(BARRA_FICHA, c, 60)) return 1;                      /* SOMA_1252 */
     if (c == 'f' || c == 'F') { jt_accion(A_JT_FAV); return 1; }
     if (c >= '0' && c <= '9') { jt_accion(A_JT_NOTA0 + (c == '0' ? 10 : c - '0')); return 1; }
     return 0;
@@ -2233,7 +2243,7 @@ static void pinta_coleccion(int x, int y, int w, int h)
     }
     {   int tp = total_ant - alto; if (tp < 0) tp = 0;                       /* SOMA_855: la barra (se arrastra; fuera del tirador, una pagina) */
         if (g_col_scroll > tp) g_col_scroll = tp;
-        barra_v(BARRA_COLECCION, cx + cw + 10 < x + w - 12 ? cx + cw + 10 : x + w - 12, top, alto, g_col_scroll, tp, total_ant, alto - 60);
+        barra_v(BARRA_COLECCION, cx + cw + 10 < x + w - 16 ? cx + cw + 10 : x + w - 16, top, alto, g_col_scroll, tp, total_ant, alto - 60);
         g_col_barra_h = tp > 0 ? g_barra[BARRA_COLECCION].bh : 0; }
 }
 /* "megadrive juegoteca duplicados" las lista; "... duplicados quita" quita las que no se quedan (sin preguntar: lo pide la orden) */

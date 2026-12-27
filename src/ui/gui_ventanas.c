@@ -212,6 +212,7 @@ static int her_win_hit_target(struct her_win_node *win, int32_t mx, int32_t my, 
 
     if (mx < x - OUT || mx > x + w + OUT || my < y - OUT || my > y + h + OUT)
         return 0;
+    if (win->max && (mx < x || mx >= x + w || my < y || my >= y + h)) return 0;   /* SOMA_1252_BARRAS */
 
     if (win->cajon && my >= y + 2 && my <= y + HER_TITLE_H - 2) { }   /* SOMA_568_BARRA_CAJONES: sin botones: el titulo solo se arrastra (y lo despega) */
     else if (my >= y + 2 && my <= y + HER_TITLE_H - 2 && w > 120) {   /* SOMA_473_HZ_VENTANAS: 3 apartar, 5 maximizar, 6 cerrar */
@@ -222,6 +223,10 @@ static int her_win_hit_target(struct her_win_node *win, int32_t mx, int32_t my, 
     /* Boton cerrar */
     if (mx >= x + w - 28 && mx <= x + w - 4 && my >= y + 2 && my <= y + HER_TITLE_H - 2)
         return 3;
+
+    /* SOMA_1252_BARRAS: una maximizada no tiene bordes de los que tirar. Antes, al llevar el raton hasta el borde de la pantalla para
+     * coger una barra de desplazamiento, se cogia el marco: la ventana dejaba de estar maximizada y no se movia nada */
+    if (win->max) return my < y + HER_TITLE_H ? 1 : 4;
 
     /* Tirador de esquina inferior derecha */
     if (mx >= x + w - 18 && my >= y + h - 18) { *out_edge = 2 | 8; return 2; }

@@ -661,8 +661,10 @@ static void panel(int x, int y, int w)
     if (xe - bx > 90) { int a = maa_ancho(t, 13, 1); maa_texto_en(a < xe - bx ? xe - a : bx, by, xe - bx, 28, t, 13, TINTA, 1, 0); }
 }
 /* apagada: los ordenadores, y donde van las ROM */
+static struct mba g_gb; static struct mba_aviso g_av; static int g_gal_y, g_gal_cols = 1;      /* SOMA_1252_BARRAS: la barra de la galeria, el aviso, donde acaban los ordenadores y cuantos hay en cada fila */
 static void galeria(int x, int y, int w, int h)
 {
+    static const char ROM_L[] = "Para arrancar, cada Mac necesita una copia de su ROM: un archivo de 64 KB a 1 MB (16 KB el Lisa y 12 el Apple II; al 1 no le hace falta). Ponla en esta carpeta:";
     int rh = h > 420 ? 148 : 126, sep = 14, alto = h - rh - 3 * sep, cols = (w - sep) / (180 + sep); if (cols > 5) cols = 5;
     if (cols < 1) cols = 1;
     int filas = (N_MOD + cols - 1) / cols, fv = (alto + sep) / (200 + sep); if (fv > filas) fv = filas;
@@ -675,6 +677,7 @@ static void galeria(int x, int y, int w, int h)
     if (g_gal > filas - fv) g_gal = filas - fv;
     if (g_gal < 0) g_gal = 0;
     if (vale && mas) for (int j = 0; j < 2; j++) { int bx = x0 + cols * (cw + sep) - 2, by = j ? y0 + fv * (ch + sep) - sep - 34 : y0, va = j ? g_gal + fv < filas : g_gal > 0; maa_boton(bx, by, 32, 34, j ? "\342\226\274" : "\342\226\262", (va ? 0 : MAA_NO) | (en(bx, by, 32, 34) ? MAA_ENCIMA : 0), 0); if (va) zona(bx, by, 32, 34, Z_GAL, j); }
+    mba_pon(&g_gb, 1, x0 + cols * (cw + sep) + 4, y0 + 40, 26, vale && mas ? fv * (ch + sep) - sep - 80 : 0, g_gal, fv, filas, fv); mba_pinta(&g_gb, g_mx, g_my); g_gal_cols = cols; g_gal_y = vale ? y0 + cuerpo - 6 : y + h - 12;
     if (vale) for (int q = g_gal * cols; q < N_MOD && q < (g_gal + fv) * cols; q++) {
         int i = MOD_O[q], cx = x0 + q % cols * (cw + sep), cy = y0 + (q / cols - g_gal) * (ch + sep), si = i == g_mod, hay = g_rom[i].hay; maa_ventana(cx, cy, cw, ch, MAC_PERFILES[i].largo, si); zona(cx, cy, cw, ch, Z_MOD, i);
         int dis = ch > 230 ? 18 : 0; { int b = ch > 170 ? 58 : 34; maa_compacto(cx + 14, cy + b, cw - 28, ch - b - 62 - dis, MOD_D[i], hay); }
@@ -686,7 +689,7 @@ static void galeria(int x, int y, int w, int h)
     int rw = cols * cw + (cols - 1) * sep, ry = y0 + cuerpo; if (rw < 300) { rw = w - 20; x0 = x + 10; }
     maa_ventana(x0, ry, rw, rh, "D\303\263nde van las ROM", 1); int tx = x0 + 16, tw = rw - 32;
     if (!hay_unidad()) { maa_texto_en(tx, ry + 30, tw, 22, "Las ROM se guardan en Mi unidad, el pendrive de SOMA, y ahora no est\303\241.", 13, ROJO, 1, 0); return; }
-    maa_texto_en(tx, ry + 28, tw, 20, "Para arrancar, cada Mac necesita una copia de su ROM: un archivo de 64 KB a 1 MB (16 KB el Lisa y 12 el Apple II; al 1 no le hace falta). Ponla en esta carpeta:", 12, TINTA, 0, 0);
+    maa_texto_en(tx, ry + 28, tw, 20, maa_ancho(ROM_L, 12, 0) <= tw ? ROM_L : "Cada Mac necesita una copia de su ROM. Ponla en esta carpeta:", 12, TINTA, 0, 0);
     maa_texto_en(tx, ry + 48, tw, 24, "Mi unidad / SOMA MAC / ROM", 15, TINTA, 1, 0);
     char t[320]; t[0] = 0; if (g_otras[0]) { cpy(t, "Reconocidas, para m\303\241s adelante: ", sizeof t); cat(t, g_otras, sizeof t); cat(t, ". ", sizeof t); }
     if (g_raras) { num(t, (uint32_t)g_raras, sizeof t); cat(t, g_raras == 1 ? " archivo de la carpeta no es una ROM conocida." : " archivos de la carpeta no son ROM conocidas.", sizeof t); }
@@ -704,13 +707,13 @@ static void unidades(int x, int y, int w)
 {
     static const char *const T[5] = { "Disquete", "Disquete 2", "Disco duro", "Disco duro 2", "Compartida" }; maa_caja(x, y, w, UNID_H, 1); g_uw = (w - 16 - 4 * 8) / 5; g_uy = y + 8; g_luces_v = luces();
     for (int i = 0; i < 5; i++) {
-        int cx = x + 8 + i * (g_uw + 8), cy = y + 8, ch = UNID_H - 15, hay = i == 4 ? g_comp : g_u[i].ruta[0] != 0, no = LISA ? (i & 1) || (i == 4 && g_on) : VIEJO && (i == 4 ? g_on || AP : i >= 2 || AP == 1), e = !no && en(cx, cy, g_uw, ch), der = 8, luz = (int)(g_luces_v >> i & 1); g_ux[i] = cx;
+        int cx = x + 8 + i * (g_uw + 8), cy = y + 8, ch = UNID_H - 15, hay = i == 4 ? g_comp : g_u[i].ruta[0] != 0, no = LISA ? (i & 1) || i == 4 : VIEJO && (i == 4 ? g_on || AP : i >= 2 || AP == 1), e = !no && en(cx, cy, g_uw, ch), der = 8, luz = (int)(g_luces_v >> i & 1); g_ux[i] = cx;
         fb_fill_rrect_aa(cx, cy, g_uw, ch, 5, 0xFF000000u); fb_fill_rrect_aa(cx + 1, cy + 1, g_uw - 2, ch - 2, 4, no ? 0xFFDEDCD2u : e ? 0xFFFFFFFFu : 0xFFF1F0EAu); if (!no) zona(cx, cy, g_uw, ch, i == 4 ? g_on && !g_comp ? Z_COMP : Z_ABRE_COMP : Z_DISCO, i);
         maa_unidad(cx + 9, cy + 9, ch - 18, i == 4 ? MAA_CARPETA : i < 2 ? MAA_DISQ : MAA_DURO, hay || (i == 4 && !g_on), luz);
         if (hay) { int sx = cx + g_uw - 18, es = en(sx - 12, cy, 30, ch); maa_expulsar(sx, cy + ch / 2, es ? TINTA : 0x0084827Au); zona(sx - 12, cy, 30, ch, Z_SACA, i); der = 32; }
-        int crear = i >= 2 && i < 4 && !hay && !g_crea && !no; char d[40]; d[0] = 0; if (no) cat(d, i == 4 ? "no la entiende" : LISA ? "no lo lleva" : i < 2 ? "no los lleva" : "no los conoce", sizeof d); else if (i == 4) cat(d, hay ? "puesta en el Mac" : g_on ? "Pulsa para ponerla" : "Arrastra aqu\303\255 archivos", sizeof d); else if (hay) tam_texto(d, &g_u[i]); else cat(d, crear ? "Crear uno" : "Pulsa para poner uno", sizeof d);
+        int crear = i >= 2 && i < 4 && !hay && !g_crea && !no; char d[40], corto[90]; d[0] = 0; if (no) cat(d, i == 4 ? "no la entiende" : LISA ? "no lo lleva" : i < 2 ? "no los lleva" : "no los conoce", sizeof d); else if (i == 4) cat(d, hay ? "puesta en el Mac" : g_on ? "Pulsa para ponerla" : "Arrastra aqu\303\255 archivos", sizeof d); else if (hay) tam_texto(d, &g_u[i]); else cat(d, crear ? "Crear uno" : "Pulsa para poner uno", sizeof d);
         int lx = cx + ch + 2, lw = g_uw - ch - der - 4; if (maa_ancho(d, 11, 0) > lw) d[0] = 0;
-        maa_texto_en(lx, cy + (d[0] ? 5 : 0), lw, d[0] ? 22 : ch, hay && i < 4 ? base(g_u[i].ruta) : LISA && i == 2 ? "ProFile" : T[i], 12, TINTA, 1, 0); if (d[0]) maa_texto_en(lx, cy + 26, lw, 18, d, 11, crear ? 0x001E4FA3u : SUAVE, 0, 0);
+        maa_texto_en(lx, cy + (d[0] ? 5 : 0), lw, d[0] ? 22 : ch, hay && i < 4 ? mba_corta(corto, sizeof corto, base(g_u[i].ruta), 12, 1, lw) : LISA && i == 2 ? "ProFile" : T[i], 12, TINTA, 1, 0); if (d[0]) maa_texto_en(lx, cy + 26, lw, 18, d, 11, crear ? 0x001E4FA3u : SUAVE, 0, 0);
         if (crear) { if (d[0]) zona(lx - 4, cy + 24, maa_ancho(d, 11, 0) + 12, ch - 24, Z_CREA, i); }
     }
 }
@@ -737,7 +740,7 @@ void mac_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
             pinta_pantalla();
         } else if (ficha_a()) mfi_pinta(&g_fic, px, py, pw, ph, g_mx, g_my);
         else galeria(px, py, pw, ph);
-        if (g_msg[0]) { int mw = maa_ancho(g_msg, 12, 1) + 32; if (mw > pw - 20) mw = pw - 20; int mx = px + (pw - mw) / 2, my = py + ph - 44; fb_fill_rect((uint32_t)mx + 2, (uint32_t)my + 2, (uint32_t)mw, 32, 0x00383836u); fb_fill_rect((uint32_t)mx, (uint32_t)my, (uint32_t)mw, 32, TINTA); fb_fill_rect((uint32_t)mx + 1, (uint32_t)my + 1, (uint32_t)mw - 2, 30, 0x00FFFFFFu); maa_texto_en(mx + 14, my, mw - 20, 32, g_msg, 12, g_msg_malo ? ROJO : TINTA, 1, 0); }
+        if (g_msg[0]) mba_avisa(&g_av, 1, px, pw, g_on ? py + ph - 12 : ficha_a() ? py + ph - 80 : g_gal_y, g_msg, g_msg_malo, g_mx, g_my);      /* SOMA_1252: sin tapar los botones de la carpeta de las ROM */
     }
     if (g_dlg) {
         int cw = w - 40 < 520 ? w - 40 : 520, cx = x + (w - cw) / 2, cy = y + (h - 176) / 2; g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 176, 0, 0);
@@ -783,6 +786,7 @@ static void abre(const char *c)
 #endif
 }
 #ifdef WEB_HOST_TEST
+const struct mba *mac_app_barra(void) { return &g_gb; }
 int mac_app_donde(int a, int id, int *x, int *y) { for (int i = g_nz - 1; i >= 0; i--) if (g_z[i].a == a && g_z[i].id == id) { *x = g_z[i].x + g_z[i].w / 2; *y = g_z[i].y + g_z[i].h / 2; return 1; } return 0; }
 #endif
 /* sacar un disco desde la ventana. Lo suyo es hacerlo en el Mac, que asi acaba de escribir: la primera vez se avisa y la segunda se saca */
@@ -797,12 +801,15 @@ static void ficha_haz(int r)
     if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_MOD; k++) if (empieza(c, MOD_C[k]) && !c[slen(MOD_C[k])]) cambia_mod(k); g_fic.cual = -1; }
     if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
 }
+#define GALERIA (!g_on && !ficha_a() && !g_dlg)
 static void sel_listo(void) { elige(g_sel_u, selector_ruta(&g_sel)); }
 int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h; g_mx = mx; g_my = my; g_ver++;
     if (selector_activo(&g_sel)) { if (selector_clic(&g_sel, mx, my) == SEL_LISTO) sel_listo(); return 1; }
+    if (g_msg[0] && !g_dlg && mba_aviso_en(&g_av, mx, my)) { g_msg[0] = 0; return 1; }      /* SOMA_1252: el aviso, pulsandolo, se quita */
     if (ficha_a() && !g_dlg) { int r = mfi_clic(&g_fic, mx, my); if (r != MFI_NADA) { ficha_haz(r); return 1; } }
+    if (GALERIA && mba_clic(&g_gb, mx, my, &g_gal)) return 1;
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) {
         int id = g_z[i].id;
         switch (g_z[i].a) {
@@ -840,7 +847,8 @@ int mac_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
     if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
-    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
+    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my, held & 1); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
+    if (GALERIA) { static int en_b; int e = mba_en(&g_gb, mx, my), r = mba_mueve(&g_gb, my, held & 1, &g_gal) | (e != en_b); en_b = e; if (r) { g_ver++; if (!wheel) return 1; } }
     if (wheel && !g_on && !ficha_a() && !g_dlg) { g_gal -= wheel > 0 ? 1 : -1; g_ver++; return 1; }
     raton_mira(mx, my, held); if (a != b) g_ver++;
     return a != b;
@@ -851,6 +859,12 @@ int mac_app_key(char c)
     if (g_dlg) { if (c == 27) { g_dlg = 0; g_ver++; } return 1; }
     if (g_on) { if (c == 13 && teclado_pulsada(0x38) && !teclado_pulsada(0x1C)) pide_completa(); else if (AP) letra_ap(c, keyboard_last_mods()); else toque(c, keyboard_last_mods()); return 1; }
     if (ficha_a()) { int r = mfi_tecla(&g_fic, c); if (r != MFI_NADA) { g_ver++; return 1; } }
+    if (c == 2 || c == 6 || c == 14 || c == 16) {                        /* SOMA_1252: con las flechas se elige el ordenador */
+        int k = 0; while (k < N_MOD - 1 && MOD_O[k] != g_mod) k++;
+        k += c == 2 ? -1 : c == 6 ? 1 : c == 14 ? g_gal_cols : -g_gal_cols; if (k >= 0 && k < N_MOD) cambia_mod(MOD_O[k]);
+        g_ver++; return 1;
+    }
+    if (mba_tecla(&g_gb, c, 1, &g_gal)) { g_ver++; return 1; }
     if (c == '\n' || c == '\r') { (void)enciende(0); return 1; }
     return 0;
 }

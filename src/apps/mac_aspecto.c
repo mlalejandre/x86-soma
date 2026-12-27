@@ -31,8 +31,9 @@ void maa_ventana(int x, int y, int w, int h, const char *s, int activa)
 }
 void maa_boton(int x, int y, int w, int h, const char *s, int e, int principal)
 {
-    int r = 6, neg = (e & MAA_PUESTO) || ((e & MAA_ENCIMA) && !(e & MAA_NO)); if (principal) { rr(x - 4, y - 4, w + 8, h + 8, r + 4, N); rr(x - 1, y - 1, w + 2, h + 2, r + 1, B); }
-    marco(x, y, w, h, r, N, neg ? N : B); maa_texto_en(x + 4, y, w - 8, h, s, 12, e & MAA_NO ? 0x009A9A94u : neg ? B : N, 1, 1);
+    int r = 6, neg = (e & MAA_PUESTO) != 0, sobre = (e & MAA_ENCIMA) && !(e & (MAA_NO | MAA_PUESTO));      /* SOMA_1252: con el raton encima, gris; en negro, solo el elegido */
+    if (principal) { rr(x - 4, y - 4, w + 8, h + 8, r + 4, N); rr(x - 1, y - 1, w + 2, h + 2, r + 1, B); }
+    marco(x, y, w, h, r, N, neg ? N : sobre ? 0x00D9D7CCu : B); maa_texto_en(x + 4, y, w - 8, h, s, 12, e & MAA_NO ? 0x009A9A94u : neg ? B : N, 1, 1);
 }
 void maa_marca(int x, int y, int l, int bien) { marco(x, y, l, l, 0, N, B); if (bien) { fb_line_aa((x + 3) * 16, (y + l / 2) * 16, (x + l / 2 - 1) * 16, (y + l - 4) * 16, 32, O(N)); fb_line_aa((x + l / 2 - 1) * 16, (y + l - 4) * 16, (x + l - 3) * 16, (y + 3) * 16, 32, O(N)); } }
 /* un ordenador en dos piezas: el monitor, en color, encima de su caja */

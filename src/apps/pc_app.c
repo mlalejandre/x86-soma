@@ -739,6 +739,7 @@ static int boton(int x, int y, const char *s, int modo, int a, int id)    /* mod
     fb_fill_rrect_aa(x, y, w, 30, 9, FF(c)); tx(x + 13, y, 30, s, 12, 0x00FFFFFFu, 1); zona(x, y, w, 30, a, id);
     return w;
 }
+static struct mba g_jb; static struct mba_aviso g_av;      /* su barra, y el aviso de abajo */
 /* SOMA_1211_PC_JUEGOS: la lista, encima de la pantalla apagada: por fila, el juego, su programa, su maquina, su velocidad y Jugar */
 static void juegos_pinta(int x, int y, int w, int h)
 {
@@ -750,7 +751,8 @@ static void juegos_pinta(int x, int y, int w, int h)
         tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_TXT, 1); txc(x + (w - tw(b, 13, 0)) / 2 > x ? x + (w - tw(b, 13, 0)) / 2 : x, y + h / 2, w, 26, b, 13, C_DIM, 0);
         return;
     }
-    int fh = 46, n = h / fh; if (n < 1) n = 1;
+    int fh = 46, n = h / fh, w0 = w; if (n < 1) n = 1;
+    if (g_jn > n) w -= 16;
     g_jcab = n; if (g_jdes > g_jn - n) g_jdes = g_jn - n;
     if (g_jdes < 0) g_jdes = 0;
     int lw = 0; for (int i = 0; i < N_VEL; i++) if (tw(VEL_T[i], 12, 0) > lw) lw = tw(VEL_T[i], 12, 0);
@@ -762,9 +764,9 @@ static void juegos_pinta(int x, int y, int w, int h)
         if (w > 620) { cx -= 14 + 2 * bw + lw + 12; (void)boton(cx, cy, "-", 0, Z_JVEL, i); tx(cx + bw + 6 + (lw - tw(VEL_T[j->vel], 12, 0)) / 2, cy, 30, VEL_T[j->vel], 12, C_TXT, 0); (void)boton(cx + bw + lw + 12, cy, "+", 0, Z_JMAS, i); }
         if (w > 760) { cx -= 8 + pw; fb_fill_rrect_aa(cx, cy, pw, 30, 9, FF(en(cx, cy, pw, 30) ? 0x002C3E66u : C_CAJA2)); pca_chip(cx + 6, cy + 1, 38, 28, j->per); tx(cx + 52, cy, 30, PER_T[j->per], 12, 0x00FFFFFFu, 1); zona(cx, cy, pw, 30, Z_JPER, i); }
         if (w > 900) { cx -= 8 + gw; if (j->n > 1) (void)boton(cx, cy, j->prog[j->cual], 0, Z_JPROG, i); else tx(cx + 13, cy, 30, j->prog[0], 12, C_DIM, 0); }
-        txc(nx, cy, cx - 10 - nx, 30, j->nombre, 14, C_TXT, 1);
+        { char corto[90]; txc(nx, cy, cx - 10 - nx, 30, mba_corta(corto, sizeof corto, j->nombre, 14, 1, cx - 12 - nx), 14, C_TXT, 1); }
     }
-    if (g_jn > n) { int bh = h * n / g_jn, by = y + h * g_jdes / g_jn; fb_fill_rrect_aa(x + w - 6, by, 4, bh < 20 ? 20 : bh, 2, FF(0x00385078u)); }
+    mba_pon(&g_jb, 0, x + w0 - MBA_W + 10, y, MBA_W, h, g_jdes, n, g_jn, n > 1 ? n - 1 : 1); mba_pinta(&g_jb, g_mx, g_my);      /* SOMA_1252_BARRAS */
 }
 static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (*r == '/') b = r + 1; return b; }
 /* ---------------------------------------------------------------- SOMA_1218_PC_ASPECTO: la caja (el dibujo de cada pieza, en pc_aspecto.c) */
@@ -823,7 +825,7 @@ static void unidades(int x, int y, int w)
 {
     static const uint8_t O[5] = { 0, 1, 2, 4, 3 }; static const char *const N[5] = { "A:", "B:", "C:", "S:", "D:" }; pca_caja(x, y, w, UNID_H); g_uw = (w - 16 - 4 * 8) / 5; g_uy = y + 7; g_luces_v = luces();
     for (int i = 0; i < 5; i++) {
-        int u = O[i], cx = x + 8 + i * (g_uw + 8), cy = y + 7, ch = UNID_H - 14, hay = u == 3 || (u == 4 ? g_cd.ruta[0] != 0 : g_u[u].ruta[0] != 0), e = en(cx, cy, g_uw, ch), der = 8, tw0; char d[40]; d[0] = 0; g_ux[u] = cx;
+        int u = O[i], cx = x + 8 + i * (g_uw + 8), cy = y + 7, ch = UNID_H - 14, hay = u == 3 || (u == 4 ? g_cd.ruta[0] != 0 : g_u[u].ruta[0] != 0), e = en(cx, cy, g_uw, ch), der = 8, tw0; char d[40], corto[90]; d[0] = 0; g_ux[u] = cx;
         fb_fill_rrect_aa(cx, cy, g_uw, ch, 10, FF(e ? 0x00223048u : 0x00182233u)); fb_stroke_rrect_aa(cx, cy, g_uw, ch, 10, 0x30FFFFFFu); zona(cx, cy, g_uw, ch, u == 3 ? Z_S : Z_DISCO, u);
         pca_unidad(cx + 7, cy + 6, ch - 12, u == 4 ? PCA_CD : u == 3 ? PCA_CARPETA : u == 2 ? PCA_DURO : per_a() == 0 || per_a() == 4 ? PCA_DISQ5 : PCA_DISQ3, hay, (int)(g_luces_v >> u & 1));
         if (hay && u != 3) { int sx = cx + g_uw - 20, es = en(sx - 12, cy, 32, ch); pca_expulsar(sx, cy + ch / 2, es ? 0xFFFFFFFFu : 0xFF8FA0BBu); zona(sx - 12, cy, 32, ch, Z_SACA, u); der = 34; }
@@ -833,7 +835,7 @@ static void unidades(int x, int y, int w)
         else { uint32_t k = g_u[u].sect / 2; if (u == 2) { num(d, (k + 512) / 1024, sizeof d); cat(d, " MB", sizeof d); } else if (k == 1440) cat(d, "1,44 MB", sizeof d); else if (k == 1200) cat(d, "1,2 MB", sizeof d); else { num(d, k, sizeof d); cat(d, " KB", sizeof d); } if (g_u[u].solo) cat(d, ", solo leer", sizeof d); }
         int lx = cx + ch + 2, lw = g_uw - ch - der - 2; if (d[0] && tw(d, 10, 0) > lw) d[0] = 0;
         tx(lx, cy + (d[0] ? 4 : 0), d[0] ? 22 : ch, N[u], 14, hay ? C_VERDE : C_DIM, 1); tw0 = tw(N[u], 14, 1) + 7;
-        txc(lx + tw0, cy + (d[0] ? 4 : 0), lw - tw0, d[0] ? 22 : ch, u == 3 ? "Compartida" : hay ? base(u == 4 ? g_cd.ruta : g_u[u].ruta) : u == 4 ? "sin CD" : u < 2 ? (tw("sin disquete", 12, 0) <= lw - tw0 ? "sin disquete" : "vac\303\255a") : "sin disco", 12, hay ? C_TXT : C_DIM, 0);
+        txc(lx + tw0, cy + (d[0] ? 4 : 0), lw - tw0, d[0] ? 22 : ch, u == 3 ? "Compartida" : hay ? mba_corta(corto, sizeof corto, base(u == 4 ? g_cd.ruta : g_u[u].ruta), 12, 0, lw - tw0) : u == 4 ? "sin CD" : u < 2 ? (tw("sin disquete", 12, 0) <= lw - tw0 ? "sin disquete" : "vac\303\255a") : "sin disco", 12, hay ? C_TXT : C_DIM, 0);
         if (d[0]) tx(lx, cy + 25, 18, d, crear ? 11 : 10, crear ? 0x0038BDF8u : C_DIM, crear);
         if (crear) { if (d[0]) zona(lx - 6, cy + 23, tw(d, 11, 1) + 14, ch - 23, Z_CREA, 0); else zona(cx, cy, g_uw, ch, Z_CREA, 0); }
     }
@@ -884,7 +886,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         else if (ficha_a()) mfi_pinta(&g_fic, x, y + PANEL_H, w, uy0 - y - PANEL_H, g_mx, g_my);
         else if (!g_on && g_vista) juegos_pinta(px, py, pw, ph);
         else if (!g_on) galeria(px, py, pw, ph);
-        if (g_msg[0]) { int mw = tw(g_msg, 12, 0) + 28; if (mw > pw) mw = pw; int mx = px + (pw - mw) / 2; fb_fill_rrect_aa(mx, py + ph - 42, mw, 32, 9, FF(g_msg_malo ? 0x004A1620u : 0x00123524u)); txc(mx + 14, py + ph - 42, mw - 20, 32, g_msg, 12, g_msg_malo ? C_ROJO : C_VERDE, 0); }
+        if (g_msg[0]) mba_avisa(&g_av, 0, px, pw, py + ph - (ficha_a() ? 72 : 10), g_msg, g_msg_malo, g_mx, g_my);      /* SOMA_1252 */
     }
     if (g_dlg) {                                  /* SOMA_1204_PC_DISCO: de que tamano */
         int cw = w - 40 < 460 ? w - 40 : 460, cx = x + (w - cw) / 2, cy = y + (h - 170) / 2;
@@ -914,6 +916,7 @@ static void abre_s(void)
 }
 #ifdef WEB_HOST_TEST
 /* el centro de una zona de la ultima vez que se pinto, para las pruebas */
+const struct mba *pc_app_barra(void) { return &g_jb; }
 int pc_app_donde(int a, int id, int *x, int *y) { for (int i = g_nz - 1; i >= 0; i--) if (g_z[i].a == a && g_z[i].id == id) { *x = g_z[i].x + g_z[i].w / 2; *y = g_z[i].y + g_z[i].h / 2; return 1; } return 0; }
 #endif
 static void elige_cd(const char *r)
@@ -933,13 +936,17 @@ static void ficha_haz(int r)
     if (r == MFI_USA) { char c[24]; (void)mfi_clave(g_fic.cual, c, sizeof c); for (int k = 0; k < N_PER; k++) if (empieza(c, PER_FICHA[k]) && !c[slen(PER_FICHA[k])]) cambia_per(k); g_fic.cual = -1; g_vista = 0; }
     if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
 }
+static int aviso_clic(int mx, int my) { if (!g_msg[0] || g_dlg || !mba_aviso_en(&g_av, mx, my)) return 0; g_msg[0] = 0; return 1; }      /* SOMA_1252: el aviso, pulsandolo, se quita */
+#define LISTA (g_vista && !g_on && !ficha_a() && !g_dlg)
 static void sel_listo(void) { if (g_sel_u == 4) elige_cd(selector_ruta(&g_sel)); else elige(g_sel_u, selector_ruta(&g_sel)); }
 int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h;
     g_mx = mx; g_my = my; g_ver++;
     if (selector_activo(&g_sel)) { if (selector_clic(&g_sel, mx, my) == SEL_LISTO) sel_listo(); return 1; }
+    if (aviso_clic(mx, my)) return 1;
     if (ficha_a() && !g_dlg) { int r = mfi_clic(&g_fic, mx, my); if (r != MFI_NADA) { ficha_haz(r); return 1; } }
+    if (LISTA && mba_clic(&g_jb, mx, my, &g_jdes)) return 1;
     for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) {
         int id = g_z[i].id;
         switch (g_z[i].a) {
@@ -980,9 +987,10 @@ int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
     if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
-    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
+    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my, held & 1); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
     raton_mira(mx, my, held);
     if (wheel && g_vista && ficha_a()) wheel = 0;
+    if (LISTA) { static int en_b; int e = mba_en(&g_jb, mx, my), r = mba_mueve(&g_jb, my, held & 1, &g_jdes) | (e != en_b); en_b = e; if (r) { g_ver++; if (!wheel) return 1; } }
     if (wheel && g_vista && !g_on) { g_jdes -= wheel * 2; g_ver++; return 1; }
     if (a != b) g_ver++;
     return a != b;
@@ -996,6 +1004,12 @@ int pc_app_key(char c)
         return 1;                                /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
     }
     if (ficha_a()) { int r = mfi_tecla(&g_fic, c); if (r != MFI_NADA) { g_ver++; return 1; } }
+    if (LISTA && mba_tecla(&g_jb, c, 1, &g_jdes)) { g_ver++; return 1; }
+    if (!g_vista && (c == 2 || c == 6 || c == 14 || c == 16)) {          /* SOMA_1252: con las flechas se elige el ordenador */
+        int k = 0; while (k < N_PER - 1 && PER_O[k] != g_per) k++;
+        k += c == 2 ? -1 : c == 6 ? 1 : c == 14 ? 3 : -3; if (k >= 0 && k < N_PER) cambia_per(PER_O[k]);
+        g_ver++; return 1;
+    }
     if (c == '\n' || c == '\r') { (void)enciende(); return 1; }
     return 0;
 }

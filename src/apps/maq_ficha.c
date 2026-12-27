@@ -265,20 +265,30 @@ static int hoja(struct mfi *m, int x, int y, int w) { return m->hoja == 0 ? hoja
 
 /* la linea del tiempo: todos, del mas viejo al mas nuevo; los PC, por arriba, y los Mac, por debajo */
 #define TIEMPO_H 74
+/* SOMA_1252: ya son treinta y los nombres se pisaban o no salian. Los de los Mac van en dos filas, y ninguno se pinta encima de otro: primero, el del raton y el elegido */
+static struct { int f, a, b; } g_rot[96]; static int g_nrot;
+static int cabe(int fila, int a, int b) { for (int i = 0; i < g_nrot; i++) if (g_rot[i].f == fila && a < g_rot[i].b + 5 && b > g_rot[i].a - 5) return 0; if (g_nrot >= 96) return 0; g_rot[g_nrot].f = fila; g_rot[g_nrot].a = a; g_rot[g_nrot++].b = b; return 1; }
 static void tiempo(struct mfi *m, int x, int y, int w)
 {
-    int n = g_nf, cw = w / n, my = y + TIEMPO_H / 2, sobre = -1; if (g_mac) { re(x, y, w, TIEMPO_H, 0xF1F0EA); re(x, y, w, 1, 0); } else { re(x, y, w, TIEMPO_H, 0x111827); re(x, y, w, 1, P->borde); }
+    int n = g_nf, cw = w / n, my = y + 32, sobre = -1; g_nrot = 0; if (g_mac) { re(x, y, w, TIEMPO_H, 0xF1F0EA); re(x, y, w, 1, 0); } else { re(x, y, w, TIEMPO_H, 0x111827); re(x, y, w, 1, P->borde); }
     int x0 = x + (w - cw * n) / 2; re(x0 + cw / 2, my, cw * (n - 1), 2, g_mac ? 0 : P->borde); int ant = 0;
     for (int i = 0; i < n; i++) {
         int f = g_orden[i], cx = x0 + i * cw, si = f == m->cual, e = en(cx, y + 1, cw, TIEMPO_H - 1), mac = g_fi[f].mac; uint32_t c = mac ? (g_mac ? 0xA3261B : 0xF472B6) : (g_mac ? 0x1E4FA3 : 0x38BDF8); if (e) sobre = f;
         int r = si ? 8 : e ? 7 : 5; rr(cx + cw / 2 - r, my + 1 - r, 2 * r, 2 * r, r, O(c)); if (!g_fi[f].ya && !si) rr(cx + cw / 2 - r + 2, my + 1 - r + 2, 2 * r - 4, 2 * r - 4, r - 2, O(g_mac ? 0xF1F0EA : 0x111827));
-        struct tr b = linea(f, 'b', 0); int ny = mac ? my + 10 : my - 26, oy = mac ? my - 24 : my + 10; if (an(b, 10, 1) <= cw + 2 || si || e) txw(si || e ? cx - 14 : cx - 1, ny, si || e ? cw + 28 : cw + 2, 16, b, 10, si || e ? P->txt : P->dim, si, 1);
-        if (g_fi[f].anno != ant && cw >= 26) { char a[6]; int v = ant = g_fi[f].anno; for (int k = 3; k >= 0; k--) { a[k] = (char)('0' + v % 10); v /= 10; } a[4] = 0; txw(cx - 4, oy, cw + 8, 14, T(a), 10, g_mac ? 0x55534C : 0x6B7A94, 0, 1); }
         zona(cx, y + 1, cw, TIEMPO_H - 1, Z_FICHA, f);
+    }
+    for (int q = 0; q < 3; q++) for (int i = 0; i < n; i++) {
+        int f = g_orden[i], si = f == m->cual, e = f == sobre, mac = g_fi[f].mac; if (q != (e ? 0 : si ? 1 : 2)) continue;
+        struct tr b = linea(f, 'b', 0); int neg = si || e, a = an(b, 10, neg), tx0 = x0 + i * cw + (cw - a) / 2; if (tx0 < x + 4) tx0 = x + 4; if (tx0 + a > x + w - 4) tx0 = x + w - 4 - a;
+        for (int k = 0; k < (mac ? 2 : 1); k++) if (cabe(mac ? 1 + k : 0, tx0, tx0 + a)) { tx(tx0, mac ? my + 9 + 14 * k : my - 26, 16, b, 10, neg ? P->txt : P->dim, neg); break; }
+    }
+    for (int i = 0; i < n; i++) if (g_fi[g_orden[i]].anno != ant) {
+        int v = ant = g_fi[g_orden[i]].anno, mac = g_fi[g_orden[i]].mac; char t[6]; for (int k = 3; k >= 0; k--) { t[k] = (char)('0' + v % 10); v /= 10; } t[4] = 0;
+        int a = an(T(t), 10, 0), tx0 = x0 + i * cw + (cw - a) / 2; if (cabe(!mac, tx0, tx0 + a)) tx(tx0, mac ? my - 25 : my + 10, 14, T(t), 10, g_mac ? 0x55534C : 0x6B7A94, 0);
     }
     (void)sobre;
 }
-void mfi_abre(struct mfi *m, int estilo, int cual) { lee(); if (cual < 0 || cual >= g_nf) return; m->estilo = estilo; m->cual = cual; m->hoja = m->des = m->foto = m->grande = 0; m->resp = -1; }
+void mfi_abre(struct mfi *m, int estilo, int cual) { lee(); if (cual < 0 || cual >= g_nf) return; m->estilo = estilo; m->cual = cual; m->hoja = m->des = m->foto = m->grande = m->b.agarre = 0; m->resp = -1; }
 static void cambia(struct mfi *m, int cual) { int h = m->hoja; mfi_abre(m, m->estilo, cual); m->hoja = h; }
 #define CAB_H 84
 void mfi_pinta(struct mfi *m, int x, int y, int w, int h, int mx, int my)
@@ -297,7 +307,7 @@ void mfi_pinta(struct mfi *m, int x, int y, int w, int h, int mx, int my)
     if (th) tiempo(m, x, y + h - th, w);
     g_pinta = 0; la_hoja(x, cy, w, ch); m->alto = hoja(m, 0, 0, ww) + 34; g_pinta = 1; m->visto = ch; int max = m->alto - ch; if (max < 0) max = 0; if (m->des > max) m->des = max; if (m->des < 0) m->des = 0;
     la_hoja(x, cy, w, ch); (void)hoja(m, x + m0, cy + 18 - m->des, ww);
-    if (max) { int bh = ch * ch / m->alto; if (bh < 30) bh = 30; int by = cy + (ch - bh) * m->des / max; if (g_mac) { re(x + w - 12, cy, 12, ch, 0xC9C8C0); re(x + w - 12, cy, 1, ch, 0); re(x + w - 11, by, 11, bh, 0xFFFFFF); re(x + w - 12, by, 12, 1, 0); re(x + w - 12, by + bh - 1, 12, 1, 0); } else rr(x + w - 9, by + 3, 6, bh - 6, 3, O(0x3B4C6B)); }
+    la_hoja(x, cy, w, ch); mba_pon(&m->b, g_mac, x + w - MBA_W, cy, MBA_W, ch, m->des, ch, m->alto, ch - 60); mba_pinta(&m->b, mx, my);      /* SOMA_1252_BARRAS */
     if (m->grande) {                             /* una foto a lo grande */
         la_hoja(x, y, w, h); g_nz = 0; fb_fill_rect_alpha(x, y, w, h, 0xD8000000u); zona(x, y, w, h, Z_CIERRA, 0); const struct pal *q = P; int k = m->grande - 1; struct tr l = foto_l(f, k); struct mft_foto *t = foto(l);
         if (t->est == MFT_LISTA) { int dw = w - 60, dh = (int)((int64_t)t->h * dw / t->w), hm = h - 110; if (dh > hm) { dh = hm; dw = (int)((int64_t)t->w * dh / t->h); } if (dw > t->w) { dw = t->w; dh = t->h; } int px = x + (w - dw) / 2, py = y + 22 + (hm - dh) / 2; re(px - 1, py - 1, dw + 2, dh + 2, 0xFFFFFF); const uint32_t *v = mft_a_medida(t, dw, dh); if (v) fb_blit(px, py, v, dw, dh, dw); }
@@ -323,19 +333,19 @@ static int haz(struct mfi *m, int a, int id)
     }
     return MFI_SI;
 }
-int mfi_clic(struct mfi *m, int mx, int my) { M = m; if (m->cual < 0) return MFI_NADA; for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) return haz(m, g_z[i].a, g_z[i].id); return MFI_NADA; }
-int mfi_mueve(struct mfi *m, int mx, int my)
+int mfi_clic(struct mfi *m, int mx, int my) { M = m; if (m->cual < 0) return MFI_NADA; if (!m->grande && mba_clic(&m->b, mx, my, &m->des)) return MFI_SI; for (int i = g_nz - 1; i >= 0; i--) if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) return haz(m, g_z[i].a, g_z[i].id); return MFI_NADA; }
+int mfi_mueve(struct mfi *m, int mx, int my, int apretado)
 {
-    M = m; int a = -1, b = -1; for (int i = 0; i < g_nz; i++) { int x1 = g_z[i].x + g_z[i].w, y1 = g_z[i].y + g_z[i].h; if (m->mx >= g_z[i].x && m->my >= g_z[i].y && m->mx < x1 && m->my < y1) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < x1 && my < y1) b = i; }
-    m->mx = mx; m->my = my; return a != b;
+    int s = mba_mueve(&m->b, my, apretado, &m->des) | (mba_en(&m->b, m->mx, m->my) != mba_en(&m->b, mx, my)); M = m; int a = -1, b = -1; for (int i = 0; i < g_nz; i++) { int x1 = g_z[i].x + g_z[i].w, y1 = g_z[i].y + g_z[i].h; if (m->mx >= g_z[i].x && m->my >= g_z[i].y && m->mx < x1 && m->my < y1) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < x1 && my < y1) b = i; }
+    m->mx = mx; m->my = my; return a != b || s;
 }
 int mfi_rueda(struct mfi *m, int p) { if (m->grande) return 0; int d = m->des, max = m->alto > m->visto ? m->alto - m->visto : 0; d += p * 64; if (d > max) d = max; if (d < 0) d = 0; if (d == m->des) return 0; m->des = d; return 1; }
 int mfi_tecla(struct mfi *m, char c)
 {
     if (c == 27) { if (m->grande) { m->grande = 0; return MFI_SI; } m->cual = -1; return MFI_CIERRA; }
     if (c >= '1' && c <= '4') return haz(m, Z_HOJA, c - '1');
-    if (c == ' ') { (void)mfi_rueda(m, m->visto > 200 ? (m->visto - 60) / 64 : 1); return MFI_SI; }
-    if (c == '+' || c == '-') { int k = 0; while (k < g_nf && g_orden[k] != m->cual) k++; k = (k + (c == '+' ? 1 : g_nf - 1)) % g_nf; cambia(m, g_orden[k]); return MFI_SI; }
+    if (!m->grande && mba_tecla(&m->b, c, 64, &m->des)) return MFI_SI;      /* SOMA_1252: arriba y abajo, RePag, AvPag, Inicio, Fin y espacio */
+    if (c == '+' || c == '-' || c == 6 || c == 2) { int k = 0; while (k < g_nf && g_orden[k] != m->cual) k++; k = (k + (c == '+' || c == 6 ? 1 : g_nf - 1)) % g_nf; cambia(m, g_orden[k]); return MFI_SI; }
     return MFI_NADA;
 }
 int mfi_todas(void)

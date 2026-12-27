@@ -54,6 +54,14 @@ int main(int argc, char **av)
     (void)mfi_rueda(&m, 100); pinta(&m, "7_386_pregunta"); OK(pulsa(&m, RESP, 0) == MFI_SI && m.resp == 0); (void)mfi_rueda(&m, 100); pinta(&m, "8_386_respuesta"); OK(!hay(&m, RESP, 1));
     /* la linea del tiempo lleva a otro, tambien de la otra familia, y se queda en la hoja */
     OK(pulsa(&m, FICHA, mfi_busca("lcii")) == MFI_SI && m.cual == mfi_busca("lcii") && m.hoja == 3 && m.resp == -1); OK(mfi_tecla(&m, '+') == MFI_SI && m.cual == mfi_busca("iivx")); OK(mfi_tecla(&m, '-') == MFI_SI && m.cual == mfi_busca("lcii"));
+    /* SOMA_1252_BARRAS: la barra de cada ficha, como la usa una persona, en las dos ventanas y a varios tamanos; y lejos del borde, que es para cambiar el tamano */
+    { int vistas = 0; for (int e = 0; e < 2; e++) for (int f = 0; f < 30; f++) for (int t = 0; t < 3; t++) for (int h = 0; h < 4; h++) {
+        W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&z, e, f); (void)mfi_tecla(&z, (char)('1' + h)); pinta(&z, 0); struct mba *b = &z.b; if (z.alto <= z.visto) { OK(!b->tope && !mba_en(b, W - 12, 200)); continue; }
+        vistas++; int x = W - 12, y = b->by + 9; OK(b->tope == z.alto - z.visto && z.des == 0 && b->x + b->w == W); OK(mfi_clic(&z, x, y) == MFI_SI && b->agarre && z.des == 0); OK(mfi_mueve(&z, x - 90, y + (b->h - b->bh) / 2, 1)); pinta(&z, 0); { int d = z.des * 2 - b->tope; OK((d < 0 ? -d : d) <= b->tope / 10 + 2 + 2 * b->tope / (b->h - b->bh)); }
+        (void)mfi_mueve(&z, x, 5000, 1); pinta(&z, 0); OK(z.des == b->tope && b->by + b->bh == b->y + b->h); (void)mfi_mueve(&z, x, -5000, 1); pinta(&z, 0); OK(z.des == 0); (void)mfi_mueve(&z, x, 300, 0); OK(!b->agarre); (void)mfi_mueve(&z, x, 5000, 0); OK(z.des == 0);
+        pinta(&z, 0); OK(mfi_clic(&z, x, b->y + b->h - 3) == MFI_SI && !b->agarre && z.des == (b->pag < b->tope ? b->pag : b->tope)); pinta(&z, 0); OK(mfi_clic(&z, W - 20, b->y + 2) == MFI_SI && (z.des == 0 || b->agarre)); (void)mfi_mueve(&z, x, 0, 0);
+        OK(mfi_tecla(&z, 5) == MFI_SI && z.des == b->tope); OK(mfi_tecla(&z, 16) == MFI_SI && z.des < b->tope); OK(mfi_tecla(&z, 1) == MFI_SI && z.des == 0); OK(mfi_tecla(&z, 14) == MFI_SI && z.des > 0); OK(mfi_tecla(&z, 28) == MFI_SI && z.des == 0); OK(mfi_tecla(&z, 29) == MFI_SI && z.des > 0); int c = z.cual; OK(mfi_tecla(&z, 6) == MFI_SI && z.cual != c && mfi_tecla(&z, 2) == MFI_SI && z.cual == c); }
+      OK(vistas > 60); W = 1100; H = 700; z.cual = -1; }
     OK(pulsa(&m, HOJA, 0) == MFI_SI); pinta(&m, "9_lcii_en_pc"); OK(!hay(&m, USA, m.cual));
     /* la del Mac, y las dos ventanas a la vez, cada una con lo suyo */
     mfi_abre(&z, MFI_MAC, mfi_busca("classic")); pinta(&z, 0); mft_trabaja(); pinta(&z, "10_classic"); mfi_abre(&m, MFI_PC, 0); pinta(&m, 0); { int x = 0, y = 0; OK(mfi_donde(HOJA, 2, &x, &y)); pinta(&z, 0); OK(mfi_clic(&m, x, y) == MFI_SI && m.hoja == 2 && z.hoja == 0); } OK(pulsa(&z, USA, z.cual) == MFI_USA);

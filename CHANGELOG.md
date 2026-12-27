@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1252_BARRAS -->
+### Las barras de desplazamiento de las fichas funcionan (1252)
+
+- En SOMA PC y SOMA MAC solo estaban pintadas; ahora se arrastran, se pulsan y se mueven con el teclado. Una ventana maximizada ya no se encoge al llevar el ratón al borde.
+
 <!-- SOMA_1251_LISA -->
 ### SOMA MAC tiene el Apple Lisa (1251)
 
