@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1260_RATON_PILA -->
+### Windows ya no se para con «Internal stack overflow» (1260)
+
+- El ratón mandaba sus datos demasiado deprisa y los avisos se amontonaban unos dentro de otros.
+
 <!-- SOMA_1259_WINDOWS_95 -->
 ### Windows 95 ya no se queda a rayas al arrancar (1259)
 

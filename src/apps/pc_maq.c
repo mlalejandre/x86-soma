@@ -212,7 +212,8 @@ void pcm_suelta_todo(struct pc_maq *m)
 static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; m->k_aux = 0; m->k_p = pcm_ahora(m); }
 static uint8_t kb_l(struct pc_maq *m)
 {
-    if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + (m->k_aux ? PC_HZ / 8000 : PC_HZ / 1000); m->pic[0].irr &= (uint8_t)~2; if (m->k_aux) m->pic[1].irr &= (uint8_t)~0x10; m->k_aux = 0; if (m->ps2.qn || m->ps2.on) m->c.pide_salir = 1; pic_mira(m); }
+    /* SOMA_1260_RATON_PILA: el raton, como mucho dos bytes por milisegundo: con ocho, Windows no daba abasto (uno de verdad manda uno) */
+    if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + (m->k_aux ? PC_HZ / 2000 : PC_HZ / 1000); m->pic[0].irr &= (uint8_t)~2; if (m->k_aux) m->pic[1].irr &= (uint8_t)~0x10; m->k_aux = 0; if (m->ps2.qn || m->ps2.on) m->c.pide_salir = 1; pic_mira(m); }
     return m->k_dato;
 }
 /* SOMA_1216_PC_TECLADO: el teclado contesta enseguida (una decima de milisegundo) y se mira en cuanto toca, no al acabar el tramo: quien pregunta que
