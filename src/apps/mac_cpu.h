@@ -12,20 +12,21 @@ struct mcpu {
     uint32_t r[16], pc, pc0, usp, msp, isp, vbr, cacr, caar;  /* D0-D7 y A0-A7; r[15] es la pila activa */
     uint32_t n, nz, v; uint8_t cf, x;                         /* las banderas: n y v, en su bit 31; nz, cero si Z; C y X, 0 o 1 */
     uint8_t s, m, t, ipm, sfc, dfc, parado, doble_fallo;      /* t: los dos bits de traza */
-    int modelo, ipl, cic; int32_t queda; uint16_t ir;         /* modelo: 20 o 30; queda: ciclos por hacer (la maquina lo pone a cero para que se pare tras la instruccion) */
+    int modelo, ipl, cic; int32_t queda, hechos; uint16_t ir;         /* modelo: 20 o 30; queda: ciclos por hacer (la maquina lo pone a cero para que se pare tras la instruccion); hechos: los de la ultima llamada */
     uint8_t con_fpu, err; uint32_t f_dir, f_dato; uint8_t f_fc, f_esc, f_n, f_ins;      /* el fallo de la instruccion en curso: 1, de bus; 2, direccion impar */
     uint32_t ea, ipag; uint8_t *iptr;
     struct mcpu_tlb tl[MCPU_TLB], te[MCPU_TLB];
     struct { uint32_t r[16], n, nz, v, sp[3]; uint8_t cf, x, s, m, t, ipm; } g;    /* como estaba al empezar la instruccion */
     struct f80 fp[8]; uint32_t fpcr, fpsr, fpiar; uint8_t fp_pend;      /* fp_pend: la excepcion que espera a la siguiente instruccion del coprocesador */
     uint32_t tc, tt[2]; uint64_t crp, srp; uint16_t mmusr;
+    uint16_t trap[48]; uint8_t i_tr;                          /* las ultimas llamadas al sistema */
     uint32_t cuenta_exc[64];                                  /* cuantas de cada una, para el informe */
     void *ctx;
     uint8_t *(*pagina)(void *ctx, uint32_t fis, int que);     /* la pagina de 4 KB de esa direccion fisica, si es memoria; que: 0 leer, 1 escribir, 2 ejecutar. 0: no lo es */
     int (*lee)(void *ctx, uint32_t fis, int n, uint32_t *v);  /* lo demas: 1, 2 o 4 bytes, alineados. -1: fallo de bus */
     int (*esc)(void *ctx, uint32_t fis, int n, uint32_t v);
     void (*reset_ext)(void *ctx);
-    int (*gancho)(void *ctx, uint16_t op);                    /* instrucciones 4AFB: 1 si la maquina la ha hecho suya */
+    int (*gancho)(void *ctx, uint16_t n);                     /* 4AFB (no es de nadie) y un numero: 1 si la maquina la ha hecho suya */
 };
 void mcpu_reinicia(struct mcpu *c);
 void mcpu_corre(struct mcpu *c, int32_t ciclos);              /* hasta gastarlos, o hasta que queda <= 0 */

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1226_MAC_IICX -->
+### SOMA MAC: un Mac en color (1226)
+
+- **SOMA MAC** tiene un cuarto ordenador, el Macintosh IIcx: 68030, 8 MB, 256 colores y hasta 1024 x 768. Y el informe se guarda en un archivo con todo lo necesario para buscar un fallo.
+
 <!-- SOMA_1225_MAC_030 -->
 ### SOMA MAC: el procesador de los Mac de color (1225)
 

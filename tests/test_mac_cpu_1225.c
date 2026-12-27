@@ -30,7 +30,7 @@ static int corre(const struct caso *k, struct sal *s)
     p32(0, 0x8000); p32(4, 0x308000); mcpu_reinicia(&C); C.usp = k->r[15]; for (int i = 0; i < 15; i++) C.r[i] = k->r[i];
     for (int i = 0; i < 8; i++) { C.fp[i].se = (uint16_t)(k->fp[i * 3] >> 16); C.fp[i].m = (uint64_t)k->fp[i * 3 + 1] << 32 | k->fp[i * 3 + 2]; } C.fpcr = k->fpcr; mcpu_pon_sr(&C, k->ccr);
     g_fin = 0; for (int i = 0; i < 64 && !g_fin; i++) mcpu_corre(&C, 1);
-    if (!g_fin || C.pc != 0x30802A) { fprintf(stderr, "excepcion %d\n", ((int)C.pc - 0x4002) / 4); return -1; }
+    if (!g_fin || C.pc != 0x30802C) { fprintf(stderr, "excepcion %d\n", ((int)C.pc - 0x4002) / 4); return -1; }
     for (int i = 0; i < 16; i++) s->v[i] = C.r[i];
     s->v[16] = mcpu_sr(&C) & 31; s->v[17] = C.fpsr; for (int i = 0; i < 8; i++) { s->v[18 + i * 3] = (uint32_t)C.fp[i].se << 16; s->v[19 + i * 3] = (uint32_t)(C.fp[i].m >> 32); s->v[20 + i * 3] = (uint32_t)C.fp[i].m; } s->v[42] = hash_mem(); return 0;
 }

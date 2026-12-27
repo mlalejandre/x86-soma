@@ -1023,6 +1023,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA MAC: hace y lee discos HFS ([1223](docs/PARCHE_1223_MAC_HFS.md)). <!-- SOMA_1223_MAC_HFS -->
 - SOMA MAC: la aplicación, con sus discos y una carpeta compartida; dice dónde van las ROM ([1224](docs/PARCHE_1224_MAC_VENTANA.md)). <!-- SOMA_1224_MAC_VENTANA -->
 - SOMA MAC: el 68020, el 68030 y el 68882 de los Mac de color ([1225](docs/PARCHE_1225_MAC_030.md)). <!-- SOMA_1225_MAC_030 -->
+- SOMA MAC: el Macintosh IIcx, en color ([1226](docs/PARCHE_1226_MAC_IICX.md)). <!-- SOMA_1226_MAC_IICX -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

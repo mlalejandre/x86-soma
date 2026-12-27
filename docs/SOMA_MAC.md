@@ -22,7 +22,8 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 |---|---|---|---|
 | Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
 | LC, LC II, Color Classic | 68020 y 68030 a 16 MHz | color | plan |
-| LC III, IIcx, IIvx | 68030 | color | plan |
+| IIcx | 68030 y 68882 a 15,7 MHz | color, tarjeta propia | 1226 |
+| LC III, IIvx | 68030 | color | plan |
 | LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 | color | más adelante |
 
 ## Decisiones
@@ -38,7 +39,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1226, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1227, sea de lo que sea.
 
 ## Fases
 
@@ -46,7 +47,10 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1226, sea de lo que 
 - [x] 1223 discos HFS: hacerlos, enseñarlos al Mac y leerlos (`mac_hfs.c`).
 - [x] 1224 proceso aislado y ventana, con la carpeta de las ROM y la compartida.
 - [x] 1225 el procesador: 68020, 68030, su MMU y el 68882 (`mac_cpu.c`).
-- [ ] Los Mac de color.
+- [x] 1226 el Macintosh IIcx, en color (`mac_ii.c`), y el informe con rastro.
+- [ ] Comprobar los cuatro con sus ROM (las tiene el autor) y corregir lo que salga en `informe.txt`.
+- [ ] LC, LC II, Color Classic, LC III y IIvx: 68020 y 68030 con el vídeo en la placa y otro chip para el ADB (Egret y Cuda).
+- [ ] Los de 68040: su MMU, que es otra, y sus instrucciones.
 
 ## Dónde está cada cosa
 
@@ -55,15 +59,16 @@ Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1226, sea de lo que 
 - `src/apps/mac_rom.c`: los modelos y de cuál es cada ROM. `mac_motor.[ch]`: las órdenes de la ventana sobre la máquina.
 - `src/apps/mac_app.[ch]`: la ventana; `mac_aspecto.[ch]`, sus dibujos; `mac_comparte.[ch]`, la carpeta compartida. Con la máquina solo habla el hilo `somamac`.
 - `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
+- `src/apps/mac_ii.c`: los Mac II y su tarjeta de vídeo; `mac_ii_rom.h` lo hace `tests/asm/mac_ii_1226.py`.
 - `src/apps/mac_cpu.c` y sus `.inc`: el 68030. Si se toca, `python3 tools/mac_prueba_cpu.py 1 40000`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.
 
 ## Cómo se prueba
 
 ```
-make test                                                       # test_mac_1222, test_mac_hfs_1223, test_mac_comparte_1224 y test_mac_app_1224
-python3 tests/prueba_somamac_1224.py CARPETA                    # en QEMU, con capturas
+make test                                                       # las test_mac_*
+python3 tests/prueba_somamac_1224.py CARPETA                    # en QEMU, con capturas; y prueba_somamac_color_1226.py
 python3 tests/asm/mac_sony_1222.py; python3 tests/asm/mac_rom_1222.py      # rehacen lo que va en ensamblador (binutils y gcc para m68k)
 ```
 
-Con las hfsutils instaladas, las pruebas de HFS las usan de juez. Si algo se para dentro de la máquina, `abrir somamac informe` dice dónde.
+Con las hfsutils instaladas, las pruebas de HFS las usan de juez. Si algo se para dentro de la máquina, `abrir somamac informe` dice dónde, y deja `informe.txt` en la carpeta SOMA MAC.

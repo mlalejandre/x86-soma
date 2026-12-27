@@ -10,7 +10,7 @@ static struct mac_maq *M; static uint8_t *ram, *rom, *D[6]; static uint32_t rn, 
 static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc) { (void)x; static int va; if (tarda && ++va % 3) return 1; pasadas++; if (!D[u]) return -1; if (esc) memcpy(D[u] + lba * 512, b, n * 512); else memcpy(b, D[u] + lba * 512, n * 512); return 0; }
 static uint32_t res(uint32_t i) { return mac_l32(M, 0x3000 + i * 4); }
 static void corre(uint32_t us) { uint32_t f; while (mac_corre(M, us, &f)) us = f; }
-static void hasta(uint32_t v, int ms) { for (int i = 0; i < ms && res(0) != v; i++) { corre(1000); if (res(0) == 0xBAD || res(0) >> 16 == 0xBAD0) break; } if (res(0) != v) { char t[2000]; mac_informe(M, t, sizeof t); printf("%s", t); OK(!"se ha quedado parada"); exit(1); } }
+static void hasta(uint32_t v, int ms) { for (int i = 0; i < ms && res(0) != v; i++) { corre(1000); if (res(0) == 0xBAD || res(0) >> 16 == 0xBAD0) break; } if (res(0) != v) { static char t[17000]; mac_informe(M, t, sizeof t); printf("%s", t); OK(!"se ha quedado parada"); exit(1); } }
 static uint8_t sec[64 * 512]; static uint32_t pi; static uint32_t sig(void) { return res(1 + pi++); }
 #define ES(v) do { uint32_t q_ = sig(), w_ = (uint32_t)(v); if (q_ != w_) { printf("test_mac_1222: FALLO linea %d (%s): dato %u, %08X, y se esperaba %08X\n", __LINE__, M->p->corto, pi - 1, q_, w_); if (++fallos > 20) exit(1); } } while (0)
 #define ENTRE(a, b) do { uint32_t q_ = sig(); if (q_ < (uint32_t)(a) || q_ > (uint32_t)(b)) { printf("test_mac_1222: FALLO linea %d (%s): dato %u, %u, fuera de %u a %u\n", __LINE__, M->p->corto, pi - 1, q_, (uint32_t)(a), (uint32_t)(b)); if (++fallos > 20) exit(1); } } while (0)
@@ -43,7 +43,7 @@ int main(int n, char **v)
         mac_raton(M, 100, 200, 0); M->son_n = 0; hasta(0x600D, 3000); ES(200u << 16 | 100); ES(0xFF); ES(1);
         static uint32_t px[MAC_W * MAC_H]; mac_imagen(M, px); OK(px[0] == 0xFFFFFF && px[4] == 0 && px[8 * MAC_W] == 0 && px[8 * MAC_W + 4] == 0xFFFFFF);
         int sube = 0; for (uint32_t i = 1; i < M->son_n; i++) sube += M->son[i] > 0 && M->son[i - 1] < 0; OK(M->son_n > 1000 && sube > (int)(M->son_n / 74) - 4 && sube < (int)(M->son_n / 74) + 4);
-        if (n > 1) { char t[2000]; mac_informe(M, t, sizeof t); printf("%s", t); }
+        if (n > 1) { static char t[17000]; mac_informe(M, t, sizeof t); printf("%s", t); }
         mac_reinicia(M); OK(M->cubre || mod);
     }
     /* cuanto da de si */

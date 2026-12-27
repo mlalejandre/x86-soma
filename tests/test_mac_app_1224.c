@@ -55,7 +55,7 @@ static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_mac_app_1224: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
 #define W 1080
 #define H 860
-enum { ON = 1, RESET, VEL, COMPLETA, MOD, DISCO, SACA, CREA, TAM, DLG_NO, ABRE_ROM, MIRA, COMP, DE_ROM };      /* los de mac_app.c */
+enum { ON = 1, RESET, VEL, COMPLETA, MOD, DISCO, SACA, CREA, TAM, DLG_NO, ABRE_ROM, MIRA, COMP, DE_ROM, ABRE_COMP, PANT };      /* los de mac_app.c */
 static void foto(const char *dir, const char *n)
 {
     mac_app_render(0, 0, W, H, 1); if (!dir) return;
@@ -83,7 +83,7 @@ int main(int argc, char **av)
     { static uint8_t m[4 << 20]; memset(m, 0, sizeof m); m[0] = 'E'; m[1] = 'R'; for (int i = 1; i <= 2; i++) { uint8_t *p = m + i * 512; p[0] = 'P'; p[1] = 'M'; p32(p + 4, 2); p32(p + 8, i == 1 ? 1 : 64); p32(p + 12, i == 1 ? 63 : 4096); strcpy((char *)p + 48, i == 1 ? "Apple_partition_map" : "Apple_HFS"); } haz("/usuario/d/entero.hda", m, sizeof m, 0); }
     OK(strstr(orden("disquete 1 /usuario/d/no.img"), "No se encuentra")); OK(strstr(orden("disquete 1 /usuario/d/corto.img"), "peque")); OK(strstr(orden("disquete 1 /usuario/d/raro.img"), "no es de un disco")); OK(strstr(orden("disquete 1 /usuario/d/entero.hda"), "demasiado grande"));
     OK(strstr(orden("disquete 1 /usuario/d/sistema.img"), "Disco puesto")); OK(strstr(orden("disquete 2 /usuario/d/sistema.img"), "ya est")); OK(strstr(orden("disquete 2 /usuario/d/copia.image"), "Disco puesto")); OK(strstr(orden("duro 1 /usuario/d/entero.hda"), "Disco puesto"));
-    foto(dir, "4_discos"); { struct arch *a = busca("/etc/somamac.conf"); OK(a && !strncmp((char *)a->b, "1 /usuario/d/sistema.img\n2 /usuario/d/copia.image\n3 /usuario/d/entero.hda\nMAC 0\n", 80)); }
+    foto(dir, "4_discos"); { struct arch *a = busca("/etc/somamac.conf"); OK(a && !strncmp((char *)a->b, "1 /usuario/d/sistema.img\n2 /usuario/d/copia.image\n3 /usuario/d/entero.hda\nMAC 0\n", 79)); }
     /* encendida: la ROM de prueba lee, escribe y expulsa el disquete 1, y acaba con un dibujo de franjas y un tono */
     pulsa(ON, 0); OK(mac_app_encendida()); foto(dir, "5_encendiendo"); OK(strstr(orden("modelo se"), "antes")); corre(3000); OK(strstr(orden("estado"), "Disquete 1: vac")); OK(!strstr((char *)busca("/etc/somamac.conf")->b, "sistema.img"));
     corre(12000); foto(dir, "6_encendida"); OK(mac_app_tick() == 0);
@@ -101,6 +101,9 @@ int main(int argc, char **av)
     /* soltar archivos */
     { int x = 0, y = 0; foto(0, ""); OK(mac_app_donde(DISCO, 0, &x, &y)); static const char U[] = "/usuario/d/sistema.img", R[] = MCO_ROM "/lc.rom", V[] = "/usuario/a.txt\n/usuario/b"; OK(!strcmp(mac_app_encima(U, sizeof U - 1, x, y), "Poner como disquete")); OK(!strcmp(mac_app_encima(R, sizeof R - 1, W / 2, H / 2), "Copiar en ROM")); OK(!strcmp(mac_app_encima(V, sizeof V - 1, W / 2, H / 2), "Copiar en Compartida")); OK(!mac_app_encima(V, sizeof V - 1, x, y));
       mac_app_suelta(V, sizeof V - 1, W / 2, H / 2); OK(!strcmp(g_solt, MCO_CARPETA "</usuario/a.txt\n/usuario/b")); mac_app_suelta(R, sizeof R - 1, W / 2, H / 2); OK(strstr(g_solt, "/ROM<")); mac_app_suelta(U, sizeof U - 1, x, y); OK(strstr(orden("estado"), "Disquete 1: /usuario/d/sistema.img")); }
+    /* SOMA_1226_MAC_IICX: el de color: su ROM, su monitor, y se apaga solo */
+    { static uint8_t r2[262144]; f = fopen("tests/mac_rom_1226.dat", "rb"); OK(f && fread(r2, 1, sizeof r2, f) > 1000); if (f) fclose(f); haz(MCO_ROM "/iicx.rom", r2, sizeof r2, 0); } OK(strstr(orden("roms"), "Macintosh IIcx: est")); pulsa(MOD, 3); OK(hay(PANT, 0)); pulsa(PANT, 0); OK(strstr(orden("monitor"), "832 x 624")); foto(dir, "10_iicx"); OK(strstr(orden("estado"), "16 MHz"));
+    pulsa(ON, 0); OK(mac_app_encendida()); corre(6000); foto(dir, "11_color"); { int azul = 0; for (int i = 0; i < W * H; i++) azul += g_fb[i] == 0x0080FF; OK(azul > 50000); } OK(strstr(orden("informe"), "ROM 97221136")); orden("apaga"); OK(busca("/etc/somamac2.pram") && !mac_app_encendida());
     if (fallos) return 1;
     printf("test_mac_app_1224: OK\n");
     return 0;

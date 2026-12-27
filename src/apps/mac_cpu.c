@@ -296,7 +296,7 @@ static void grupo4(struct mcpu *c, uint32_t op)
         if (!(op & 0x38)) { uint32_t v = z == 2 ? sx8(D(i)) : sx16(D(i)); if (z == 2) { reg_e(c, i, W2, v); logica(c, v & 0xFFFF, W2); } else { D(i) = v; logica(c, v, L4); } return; }      /* EXT */
         movem(c, op); return;
     case 0xA:
-        if (z == 3) { if (op == 0x4AFC) { ilegal(c); return; } if (op == 0x4AFB && c->gancho && c->gancho(c->ctx, (uint16_t)op)) return; EXIGE(DAT | ALT); uint32_t v = op_l(c, op, B1); logica(c, v, B1); op_v(c, op, B1, v | 0x80); return; }      /* TAS */
+        if (z == 3) { if (op == 0x4AFC) { ilegal(c); return; } if (op == 0x4AFB && c->gancho) { uint32_t q = pide16(c); if (!c->err && c->gancho(c->ctx, (uint16_t)q)) return; } EXIGE(DAT | ALT); uint32_t v = op_l(c, op, B1); logica(c, v, B1); op_v(c, op, B1, v | 0x80); return; }      /* TAS */
         if (!vale(op, DAT) && !((op & 0x38) == 8 && z)) { ilegal(c); return; }
         { uint32_t v = op_l(c, op, z); logica(c, v, z); } return;
     case 0xC: if (z < 2) { EXIGE(DAT); if (z == 0) mul32(c, op); else div32(c, op); return; } movem(c, op); return;
@@ -434,7 +434,7 @@ static void ejecuta(struct mcpu *c)
         if (op & 0x100) { EXIGE(MEM | ALT); uint32_t v = op_l(c, op, z), d = D(y) & MK[z]; op_v(c, op, z, mas ? suma(c, v, d, z) : resta(c, v, d, z)); return; }
         if ((op & 63) > 0x3C || (!z && (op & 0x38) == 8)) { ilegal(c); return; }
         uint32_t v = op_l(c, op, z), d = D(y) & MK[z]; reg_e(c, y, z, mas ? suma(c, d, v, z) : resta(c, d, v, z)); return; }
-    case 0xA: exc(c, 10, 0, c->pc0); return;
+    case 0xA: c->trap[c->i_tr] = (uint16_t)op; c->i_tr = (uint8_t)((c->i_tr + 1) % 48); exc(c, 10, 0, c->pc0); return;
     case 0xB:
         if ((op & 63) > 0x3C && !(op & 0x100 && z != 3)) { ilegal(c); return; }
         if (z == 3) { int q = op & 0x100 ? L4 : W2; uint32_t v = op_l(c, op, q); compara(c, A(y), q == W2 ? sx16(v) : v, L4); return; }
@@ -459,7 +459,7 @@ static void ejecuta(struct mcpu *c)
 }
 void mcpu_corre(struct mcpu *c, int32_t ciclos)
 {
-    c->queda = ciclos;
+    c->queda = ciclos; c->hechos = 0;
     while (c->queda > 0) {
         if (c->doble_fallo) { c->queda = 0; return; }
         c->cic = 2; if (c->ipl > c->ipm || c->ipl == 7) { c->pc0 = c->pc; interrumpe(c, c->ipl); if (c->err) { c->doble_fallo = 1; c->err = 0; } if (c->ipl == 7) c->ipl = 0; }
@@ -467,7 +467,7 @@ void mcpu_corre(struct mcpu *c, int32_t ciclos)
         for (int i = 0; i < 16; i++) c->g.r[i] = c->r[i];
         c->g.n = c->n; c->g.nz = c->nz; c->g.v = c->v; c->g.cf = c->cf; c->g.x = c->x; c->g.s = c->s; c->g.m = c->m; c->g.t = c->t; c->g.ipm = c->ipm; c->g.sp[0] = c->usp; c->g.sp[1] = c->msp; c->g.sp[2] = c->isp; c->pc0 = c->pc; int t = c->t;
         ejecuta(c); if (c->err) atiende_fallo(c); else if (t & 2) { exc(c, 9, 2, c->pc); if (c->err) atiende_fallo(c); }
-        c->queda -= c->cic;
+        c->queda -= c->cic; c->hechos += c->cic;
     }
 }
 void mcpu_reinicia(struct mcpu *c)

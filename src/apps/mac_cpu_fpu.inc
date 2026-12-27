@@ -4,6 +4,7 @@ enum { FS_NAN = 1 << 24, FS_I = 1 << 25, FS_Z = 1 << 26, FS_N = 1 << 27, FE_BSUN
 INL int fnan(struct f80 a) { return (a.se & 0x7FFF) == 0x7FFF && a.m << 1; }
 INL int finf(struct f80 a) { return (a.se & 0x7FFF) == 0x7FFF && !(a.m << 1); }
 INL int fcero(struct f80 a) { return !a.m && (a.se & 0x7FFF) != 0x7FFF; }
+static uint32_t cuantos(uint32_t v) { uint32_t n = 0; for (; v; v &= v - 1) n++; return n; }      /* bits a uno */
 static struct f80 f_nan(void) { struct f80 r = { 0xFFFFFFFFFFFFFFFFull, 0x7FFF }; return r; }
 static struct fx fx_cw(const struct mcpu *c, int preciso)        /* la palabra de control del x87 que corresponde a FPCR */
 {
@@ -200,11 +201,11 @@ static void fpu(struct mcpu *c, uint32_t op)
         c->fpiar = c->pc0; f_opera(c, e & 0x7F, d, a); return; }
     case 3: { int k = s == 7 ? (int)(int8_t)(D(e >> 4 & 7) << 1) >> 1 : (int)(int8_t)(e << 1) >> 1; c->fpiar = c->pc0; if (f_guarda(c, op, s, c->fp[d], k)) ilegal(c); return; }
     case 4: case 5: {                                            /* FMOVEM de FPCR, FPSR y FPIAR */
-        uint32_t *R[3] = { &c->fpcr, &c->fpsr, &c->fpiar }, m = op & 63, n = (uint32_t)__builtin_popcount(s); if (m < 16) { if (n != 1 || (m >= 8 && s != 1)) { ilegal(c); return; } uint32_t *r = R[s == 4 ? 0 : s == 2 ? 1 : 2]; if (g == 5) c->r[m] = *r; else *r = c->r[m] & (s == 4 ? 0xFFF0u : s == 2 ? 0x0FFFFFF8u : 0xFFFFFFFFu); return; }
+        uint32_t *R[3] = { &c->fpcr, &c->fpsr, &c->fpiar }, m = op & 63, n = cuantos(s); if (m < 16) { if (n != 1 || (m >= 8 && s != 1)) { ilegal(c); return; } uint32_t *r = R[s == 4 ? 0 : s == 2 ? 1 : 2]; if (g == 5) c->r[m] = *r; else *r = c->r[m] & (s == 4 ? 0xFFF0u : s == 2 ? 0x0FFFFFF8u : 0xFFFFFFFFu); return; }
         if (m == 0x3C) { if (g == 5) { ilegal(c); return; } for (uint32_t i = 0; i < 3; i++) if (s >> (2 - i) & 1) { uint32_t v = pide32(c); if (c->err) return; *R[i] = v & (i == 0 ? 0xFFF0u : i == 1 ? 0x0FFFFFF8u : 0xFFFFFFFFu); } return; }
         uint32_t a = dir_de(c, m, (int)(4 * n)); for (uint32_t i = 0; i < 3; i++) if (s >> (2 - i) & 1) { if (g == 5) e32(c, a, *R[i]); else { uint32_t v = l32(c, a); if (c->err) return; *R[i] = v & (i == 0 ? 0xFFF0u : i == 1 ? 0x0FFFFFF8u : 0xFFFFFFFFu); } a += 4; } return; }
     case 6: case 7: {                                            /* FMOVEM de los registros de datos */
-        uint32_t l = e & 0x800 ? D(e >> 4 & 7) & 255 : e & 255, m = op & 63, md = m >> 3, n = (uint32_t)__builtin_popcount(l), a;
+        uint32_t l = e & 0x800 ? D(e >> 4 & 7) & 255 : e & 255, m = op & 63, md = m >> 3, n = cuantos(l), a;
         if (md == 4) { if (g == 6) { ilegal(c); return; } a = A(m & 7) - 12 * n; uint32_t b = a; for (int i = 0; i < 8; i++) if (l >> i & 1) { f_esc_x(c, b, c->fp[i]); b += 12; } A(m & 7) = a; return; }      /* -(An): el bit 0 es FP0 */
         if (md != 3 && !vale(m, g == 7 ? CTR | ALT : CTR)) { ilegal(c); return; }
         a = md == 3 ? A(m & 7) : dir_de(c, m, 0); uint32_t b = a; for (int i = 0; i < 8; i++) if (l >> (7 - i) & 1) { if (g == 7) f_esc_x(c, b, c->fp[i]); else { struct f80 v = f_lee_x(c, b); if (c->err) return; c->fp[i] = v; } b += 12; }

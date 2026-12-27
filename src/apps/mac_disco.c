@@ -3,7 +3,7 @@
  * y para discos duros de cualquier tamano. La ROM no se toca: su suma de comprobacion sigue bien. */
 #include "mac_maq.h"
 
-#define DIR(a) ((a) & 0xFFFFFF)
+#define DIR(a) (m->p->ii ? (a) : (a) & 0xFFFFFF)
 /* el controlador en la ROM: cabecera de 18 bytes con cinco desplazamientos y, detras, su nombre */
 void mad_busca(struct mac_maq *m)
 {
@@ -14,7 +14,7 @@ void mad_busca(struct mac_maq *m)
         const uint8_t *p = m->rom + i - 18; int bien = 1; uint32_t e[5];
         for (uint32_t k = 0; k < 5; k++) { e[k] = (uint32_t)p[8 + k * 2] << 8 | p[9 + k * 2]; if ((e[k] & 1) || e[k] < 24 || i - 18 + e[k] >= m->rom_n) bien = 0; }
         if (!bien) continue;
-        m->sony = 0x400000 + i - 18; for (uint32_t k = 0; k < 5; k++) m->sony_e[k] = e[k];
+        m->sony = (m->p->ii ? 0x40800000u : 0x400000u) + i - 18; for (uint32_t k = 0; k < 5; k++) m->sony_e[k] = e[k];
         return;
     }
 }
@@ -25,7 +25,7 @@ static void apunta(struct mac_maq *m, int u)
     mac_e8(m, r + 2, d->solo ? 0xFF : 0); mac_e8(m, r + 3, d->sect ? d->fijo ? 8 : 1 : 0); mac_e8(m, r + 4, 1); mac_e8(m, r + 5, 0xFF);
     mac_e16(m, r + 10, t > 0xFFFF ? 1 : 0); mac_e16(m, r + 18, t & 0xFFFF); mac_e16(m, r + 20, t >> 16);
 }
-static void acaba(struct mac_maq *m, int32_t e) { m->c.d[0] = (uint32_t)e; m->espera = 0; }
+static void acaba(struct mac_maq *m, int32_t e) { m->rd[0] = (uint32_t)e; m->espera = 0; }
 /* leer o escribir, por trozos. e_n: sectores que quedan. 1: hay que esperar */
 static int pasa(struct mac_maq *m)
 {
@@ -38,21 +38,21 @@ static int pasa(struct mac_maq *m)
         if (!esc && !prueba) for (uint32_t i = 0; i < k * 512; i++) mac_e8(m, m->e_dir + i, m->sec[i]);
         m->e_n -= k; m->e_lba += k; m->e_dir += k * 512;
     }
-    uint32_t pb = m->c.a[0], dce = m->c.a[1], n = mac_l32(m, pb + 36); mac_e32(m, pb + 40, n); mac_e32(m, dce + 16, mac_l32(m, dce + 16) + n);
+    uint32_t pb = m->ra[0], dce = m->ra[1], n = mac_l32(m, pb + 36); mac_e32(m, pb + 40, n); mac_e32(m, dce + 16, mac_l32(m, dce + 16) + n);
     for (uint32_t i = 0; i < 12; i++) mac_e8(m, 0x2FC + i, 0);     /* las etiquetas de los sectores: vacias */
     acaba(m, 0); return 0;
 }
 int mad_sigue(struct mac_maq *m) { return pasa(m); }
 void mad_hook(struct mac_maq *m, uint32_t op)
 {
-    struct m68k *c = &m->c; uint32_t pb = c->a[0], u; m->lineas_a++;
-    if (op == 1) { m->vars = DIR(c->a[2]); c->d[4] = MAC_UNID; for (int i = 0; i < MAC_UNID; i++) { apunta(m, i); m->u[i].nuevo = 0; } return; }
-    if (op == 5) { for (int i = 0; i < MAC_UNID; i++) if (m->u[i].nuevo) { m->u[i].nuevo = 0; if (!m->u[i].sect) continue; apunta(m, i); c->d[0] = (uint32_t)i + 1; return; } c->d[0] = 0; return; }
+    uint32_t *d_ = m->rd, *a_ = m->ra, pb = a_[0], u; m->lineas_a++;
+    if (op == 1) { m->vars = DIR(a_[2]); d_[4] = MAC_UNID; for (int i = 0; i < MAC_UNID; i++) { apunta(m, i); m->u[i].nuevo = 0; } return; }
+    if (op == 5) { for (int i = 0; i < MAC_UNID; i++) if (m->u[i].nuevo) { m->u[i].nuevo = 0; if (!m->u[i].sect) continue; apunta(m, i); d_[0] = (uint32_t)i + 1; return; } d_[0] = 0; return; }
     if (op < 2 || op > 4) return;
     m->a_ult = op << 12 | (mac_l16(m, op == 2 ? pb + 6 : pb + 26) & 0xFFF); u = mac_l16(m, pb + 22) - 1; if (u >= MAC_UNID) { acaba(m, -56); return; }      /* nsDrvErr */
     struct mac_unidad *d = &m->u[u];
     if (op == 2) {
-        uint32_t n = mac_l32(m, pb + 36), pos = mac_l32(m, c->a[1] + 16); int esc = (mac_l16(m, pb + 6) & 255) == 3; mac_e32(m, pb + 40, 0);
+        uint32_t n = mac_l32(m, pb + 36), pos = mac_l32(m, a_[1] + 16); int esc = (mac_l16(m, pb + 6) & 255) == 3; mac_e32(m, pb + 40, 0);
         if (!d->sect) { acaba(m, -65); return; }                 /* offLinErr */
         if ((n | pos) & 511 || n / 512 > d->sect || pos / 512 > d->sect - n / 512) { acaba(m, -50); return; }
         if (esc && d->solo) { acaba(m, -44); return; }           /* wPrErr */

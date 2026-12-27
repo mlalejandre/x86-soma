@@ -1,7 +1,13 @@
 | SOMA_1222_MAC: el controlador de discos de SOMA MAC. La ROM de un Mac trae el suyo (.Sony), que maneja la disquetera pulso a pulso; cuando la ROM va a
 | ejecutar una de sus cinco entradas, la maquina salta aqui. Contesta a lo que dice Inside Macintosh (II, Device Manager y Disk Driver) y pide lo demas
-| escribiendo un numero en HOOK: lo atiende src/apps/mac_disco.c, que ve los registros. Va en F40000h. Lo junta tests/asm/mac_sony_1222.py
-        .set HOOK, 0xF4F000
+| escribiendo un numero en F4F000h: lo atiende src/apps/mac_disco.c, que ve los registros. Va en F40000h. Lo junta tests/asm/mac_sony_1222.py
+        .macro PIDE n                   | SOMA_1226_MAC_IICX: en los Mac II (-defsym II=1), la instruccion 4AFB y el numero
+        .ifdef II
+        .short  0x4AFB, \n
+        .else
+        move.w  #\n,0xF4F000
+        .endif
+        .endm
         .set VARS, 256                  | 6 unidades de 32 bytes y, en 200, la tarea de VBL
         .set TAREA, 200
         .text
@@ -19,7 +25,7 @@ abre:   movem.l %d1-%d4/%a0-%a3,-(%sp)
         bne.s   mal
         move.l  %a0,%a2
         move.l  %a0,0x134.w             | SonyVars
-        move.w  #1,HOOK                 | rellena las unidades en a2; en d4, cuantas
+        PIDE    1                 | rellena las unidades en a2; en d4, cuantas
         moveq   #1,%d3
         lea     6(%a2),%a0
 una:    move.w  %d3,%d0
@@ -41,13 +47,13 @@ una:    move.w  %d3,%d0
         moveq   #0,%d0
 mal:    movem.l (%sp)+,%d1-%d4/%a0-%a3
         rts
-lee:    move.w  #2,HOOK
+lee:    PIDE    2
         bra.s   fin
 control: cmp.w  #1,26(%a0)              | KillIO
         beq.s   nada
-        move.w  #3,HOOK
+        PIDE    3
         bra.s   fin
-estado: move.w  #4,HOOK
+estado: PIDE    4
 fin:    btst    #1,6(%a0)               | inmediata: no esta en la cola
         bne.s   ya
         move.l  0x8FC.w,-(%sp)          | jIODone
@@ -62,7 +68,7 @@ cierra: moveq   #-24,%d0
 tarea:  move.w  #30,10(%a0)
         movem.l %d0-%d3/%a0-%a3,-(%sp)
         lea     -TAREA(%a0),%a2
-otra:   move.w  #5,HOOK                 | en d0, la unidad con disco nuevo, o 0
+otra:   PIDE    5                 | en d0, la unidad con disco nuevo, o 0
         tst.l   %d0
         beq.s   listo
         move.w  #7,%a0

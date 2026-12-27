@@ -5,6 +5,7 @@
 #define SOMA_MAC_MAQ_H
 #include <stdint.h>
 #include "md_m68k.h"
+#include "mac_cpu.h"
 
 #define MAC_HZ      7833600u              /* el reloj del procesador */
 #define MAC_LINEA   352u                  /* ciclos por linea */
@@ -13,8 +14,8 @@
 #define MAC_H       342u
 #define MAC_SON_HZ  22255u                /* una muestra por linea */
 #define MAC_UNID    6                     /* 1 y 2, disquetes; 3 a 5, discos duros; 6, la carpeta compartida */
-enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_N };
-struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA */
+enum { MACP_PLUS = 0, MACP_SE, MACP_CLASSIC, MACP_IICX, MACP_N };
+struct mac_perfil { const char *corto, *largo; uint32_t rom_n, ram_kb; uint8_t adb, desde_a0, ii; };      /* desde_a0: el ROM se quita del cero con la primera lectura de su sitio, no por el VIA; ii: de la familia del Macintosh II (mac_ii.c) */
 extern const struct mac_perfil MAC_PERFILES[MACP_N];
 
 struct mac_via { uint8_t ora, orb, ddra, ddrb, acr, pcr, ifr, ier, sr; uint16_t t1l, t2l; uint64_t t1, t2; uint8_t t1_va, t2_va, pb7; };      /* t1, t2: cuando llegan a cero */
@@ -26,8 +27,15 @@ struct mac_adb {
 };
 struct mac_scsi { uint8_t odr, icr, mr, tcr, ser; };
 struct mac_unidad { uint32_t sect, base; uint8_t hay, solo, fijo, nuevo, saca; };       /* base: donde empieza el volumen dentro de la imagen, en sectores; saca: el Mac lo ha expulsado */
+/* SOMA_1226_MAC_IICX: lo que tienen de mas los Mac II (mac_ii.c): otro VIA, el chip de sonido y una tarjeta de video propia en la ranura 9 */
+#define MAI_VRAM  0xE0000u                                       /* 896 KB */
+#define MAI_DECL  12288u                                         /* la ROM de la tarjeta */
+#define MAI_MAS   (MAI_VRAM + MAI_DECL + 262144u)                /* lo que piden detras de la RAM: video, ROM de la tarjeta y la copia de la ROM que se ejecuta */
+struct mac_asc { uint8_t f[2048], r[0x60]; uint16_t n[2], lee[2]; uint32_t fase[4]; uint8_t pide; };      /* f: las dos colas de 1 KB (o cuatro ondas de 512) */
+struct mac_ii { struct mac_via v2; struct mac_asc a; uint8_t *vram, *decl, *rom_e; uint32_t pal[256], pant; uint8_t modo, irq, irq_on, apagado; };      /* modo: 0 a 3, de 1 a 8 bits por punto; pant: que monitor */
+struct mac_rastro { uint32_t pc[48]; struct { uint32_t pc, dir, val, n; uint8_t esc; } io[48]; uint16_t trap[48]; uint8_t i_pc, i_io, i_tr; };      /* lo ultimo que ha hecho, para el informe: por donde iba en cada linea, los aparatos que ha tocado y las llamadas al sistema */
 struct mac_maq {
-    struct m68k c; const struct mac_perfil *p; int modelo;
+    struct mac_rastro ras; struct m68k c; struct mcpu c30; struct mac_ii ii; uint32_t *rd, *ra, w, h; const struct mac_perfil *p; int modelo;
     uint8_t *ram; const uint8_t *rom; uint32_t ram_n, rom_n; uint8_t cubre;             /* cubre: la ROM esta en el cero */
     uint64_t t, linea_t; uint32_t linea, cuadros, factor, resto, seg_t; int32_t queda;                /* t: ciclos del reloj; factor: cuantas veces mas rapido va el procesador */
     struct mac_via v; struct mac_rtc rtc; uint32_t segundos;
@@ -52,7 +60,19 @@ void mac_imagen(const struct mac_maq *m, uint32_t *px);
 uint32_t mac_informe(const struct mac_maq *m, char *o, uint32_t cap);
 /* que ROM es: devuelve el modelo, o -1; *nombre dice cual es, aunque no valga; *bien: 1 si su suma coincide */
 int  mac_rom_que(const uint8_t *rom, uint32_t n, const char **nombre, int *bien);
+extern const uint16_t MAI_PANT[3][2];                                    /* los monitores de los Mac II */
+void mac_monitor(struct mac_maq *m, uint32_t cual);                      /* antes de encender */
 /* entre los archivos de la maquina */
+void mac_aparatos(struct mac_maq *m);
+uint32_t mac_via_l(struct mac_maq *m, struct mac_via *v, uint32_t r); void mac_via_e(struct mac_maq *m, struct mac_via *v, uint32_t r, uint8_t d);
+void mac_anota(struct mac_maq *m, uint32_t pc, uint32_t dir, uint32_t val, int esc); uint32_t mac_rastro_di(const struct mac_maq *m, char *o, uint32_t cap, uint32_t n);
+void mac_via2_pide(struct mac_maq *m, uint32_t bits);
+uint32_t mac_scc_l(struct mac_maq *m, uint32_t a); void mac_scc_e(struct mac_maq *m, uint32_t a, uint8_t d);
+uint32_t mac_iwm(struct mac_maq *m, uint32_t a, int esc, uint8_t d);
+uint32_t mac_scsi_l(struct mac_maq *m, uint32_t a); void mac_scsi_e(struct mac_maq *m, uint32_t a, uint8_t d);
+void mai_enciende(struct mac_maq *m); void mai_reinicia(struct mac_maq *m); void mai_aparatos(struct mac_maq *m); void mai_via2(struct mac_maq *m);      /* mac_ii.c */
+uint8_t mai_pa(struct mac_maq *m); uint8_t mai_pb(struct mac_maq *m); int mai_linea(struct mac_maq *m);
+void mai_imagen(const struct mac_maq *m, uint32_t *px); uint32_t mai_informe(const struct mac_maq *m, char *o, uint32_t cap);
 uint64_t mac_us(uint32_t us);
 uint32_t mac_l8(struct mac_maq *m, uint32_t a);  void mac_e8(struct mac_maq *m, uint32_t a, uint32_t v);      /* la memoria, como la ve el procesador */
 uint32_t mac_l16(struct mac_maq *m, uint32_t a); void mac_e16(struct mac_maq *m, uint32_t a, uint32_t v);

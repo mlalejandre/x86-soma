@@ -6,7 +6,7 @@
 #include <stdint.h>
 #define MAQ_SH_VA    0x8020000000ULL
 #define MAQ_MAGIC    0x43414D53u           /* "SMAC" */
-#define MAQ_VERSION  1u
+#define MAQ_VERSION  2u
 #define MAQ_ABI_W    1152u                 /* la pantalla mas grande que cabra */
 #define MAQ_ABI_H    870u
 #define MAQ_IMG_OFF  4096u
@@ -32,8 +32,8 @@ struct maq_ctl {
     volatile uint32_t son_n, son_hz, w, h, raton_usa, fuera;      /* raton_usa: el sistema del Mac ya mueve su puntero; fuera: las unidades que el Mac ha expulsado desde la ultima vez (un bit por unidad) */
     volatile uint8_t  pram[256];           /* la memoria del reloj, para guardarla */
 };
-/* CORRE      a = {microsegundos}     r = {0 hecho; 1 falta un sector, y r[1] los microsegundos por hacer; r[2] 1 si la pantalla ha cambiado}
+/* CORRE      a = {microsegundos}     r = {0 hecho; 1 falta un sector, y r[1] los microsegundos por hacer; r[2] 1 si la pantalla ha cambiado; r[3] 1 si el Mac se ha apagado solo}
  * DISCO      a = {unidad, sectores (0: fuera), solo leer}
  * VELOCIDAD  a = {veces}             INFORME: r = {bytes, en MAQ_BUF} */
-struct mac_req { uint32_t modelo, factor, hora, rom_n, ram_kb, nada; struct { uint32_t sect, solo; } d[MAQ_UNID]; uint8_t pram[256]; };      /* hora: segundos desde 1904, la local */
+struct mac_req { uint32_t modelo, factor, hora, rom_n, ram_kb, pant; struct { uint32_t sect, solo; } d[MAQ_UNID]; uint8_t pram[256]; };      /* hora: segundos desde 1904, la local; pant: el monitor de los Mac II */
 #endif

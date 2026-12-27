@@ -8,19 +8,19 @@ static int sectores(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int es
     if (esc) __builtin_memcpy(o->buf, b, n * 512);
     o->pedido = 1; o->p_u = (uint32_t)u; o->p_lba = lba; o->p_n = n; o->p_e = (uint32_t)esc; c->d_unidad = o->p_u; c->d_lba = lba; c->d_n = n; c->d_escribe = o->p_e; c->d_listo = 0; return 1;
 }
-uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ram_kb * 1024u : 0; }
+uint32_t mamo_ram(uint32_t p) { return p < MACP_N ? MAC_PERFILES[p].ram_kb * 1024u + (MAC_PERFILES[p].ii ? MAI_MAS : 0) : 0; }
 int mamo_enciende(struct mac_motor *o, struct maq_ctl *c, uint8_t *img, uint8_t *buf, uint8_t *son, uint8_t *ram, const struct mac_req *q, const uint8_t *rom)
 {
     __builtin_memset(o, 0, sizeof *o); o->c = c; o->img = img; o->buf = buf; o->son = son; struct mac_maq *m = &o->m; m->ctx = o; m->sectores = sectores; m->sec = o->sec; m->factor = q->factor ? q->factor : 1;
     __builtin_memcpy(m->rtc.pram, q->pram, 256); for (uint32_t u = 0; u < MAQ_UNID; u++) mac_disco(m, (int)u, 0, q->d[u].sect, (int)q->d[u].solo);
-    return mac_enciende(m, (int)q->modelo, ram, mamo_ram(q->modelo), rom, q->rom_n, q->hora);
+    mac_monitor(m, q->pant); return q->modelo < MACP_N ? mac_enciende(m, (int)q->modelo, ram, MAC_PERFILES[q->modelo].ram_kb * 1024u, rom, q->rom_n, q->hora) : -1;
 }
 static void corre(struct mac_motor *o)
 {
     struct mac_maq *m = &o->m; struct maq_ctl *c = o->c; uint32_t f = 0;
     for (uint32_t i = 0; i < 128; i++) { uint8_t b = (uint8_t)(1u << (i & 7)), a = c->teclas[i >> 3] & b; if (a != (o->antes[i >> 3] & b)) { mac_tecla(m, (uint8_t)i, !a); o->antes[i >> 3] ^= b; } }
-    mac_raton(m, (int)(c->raton_x * MAC_W >> 16), (int)(c->raton_y * MAC_H >> 16), (int)(c->raton_b & 1));
-    m->son_n = 0; c->r[0] = mac_corre(m, c->a[0], &f); c->r[1] = (int32_t)f; c->r[2] = 0;
+    mac_raton(m, (int)(c->raton_x * m->w >> 16), (int)(c->raton_y * m->h >> 16), (int)(c->raton_b & 1));
+    m->son_n = 0; c->r[0] = mac_corre(m, c->a[0], &f); c->r[1] = (int32_t)f; c->r[2] = 0; c->r[3] = m->ii.apagado;
     uint32_t n = m->son_n < MAQ_SON_MAX ? m->son_n : MAQ_SON_MAX; __builtin_memcpy(o->son, m->son, n * 2); c->son_n = n; c->son_hz = MAC_SON_HZ;
     for (uint32_t u = 0; u < MAQ_UNID; u++) if (m->u[u].saca) { m->u[u].saca = 0; o->fuera |= 1u << u; }
     c->fuera = o->fuera; if (o->fuera) o->fuera = 0;
@@ -28,9 +28,11 @@ static void corre(struct mac_motor *o)
     if (!m->cubre && mac_l8(m, 0x8CF)) o->usa = 1;
     c->raton_usa = (uint32_t)o->usa;
     if (!m->pinta) return;
-    m->pinta = 0; const uint8_t *p = m->ram + (m->ram_n - ((m->v.ora & 0x40) || !(m->v.ddra & 0x40) ? 0x5900u : 0xD900u)); uint64_t h = 1469598103934665603ull; for (uint32_t i = 0; i < MAC_W * MAC_H / 8; i += 8) { uint64_t w; __builtin_memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; h ^= h >> 29; }
+    m->pinta = 0; const uint8_t *p = m->ram + (m->ram_n - ((m->v.ora & 0x40) || !(m->v.ddra & 0x40) ? 0x5900u : 0xD900u)); uint32_t n8 = MAC_W * MAC_H / 8; uint64_t h = 1469598103934665603ull;
+    if (m->p->ii) { p = m->ii.vram; n8 = (m->w << m->ii.modo >> 3) * m->h; h ^= m->ii.modo; for (uint32_t i = 0; i < 256; i++) h = (h ^ m->ii.pal[i]) * 1099511628211ull; }
+    for (uint32_t i = 0; i < n8; i += 8) { uint64_t w; __builtin_memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; h ^= h >> 29; }
     if (h == o->firma && o->pintada) return;
-    o->firma = h; o->pintada = 1; mac_imagen(m, (uint32_t *)(void *)o->img); c->w = MAC_W; c->h = MAC_H; c->r[2] = 1;
+    o->firma = h; o->pintada = 1; mac_imagen(m, (uint32_t *)(void *)o->img); c->w = m->w; c->h = m->h; c->r[2] = 1;
 }
 void mamo_orden(struct mac_motor *o, uint32_t cmd)
 {
@@ -40,7 +42,7 @@ void mamo_orden(struct mac_motor *o, uint32_t cmd)
     case MAQ_C_DISCO: mac_disco(m, (int)c->a[0], 0, c->a[1], (int)c->a[2]); break;
     case MAQ_C_REINICIA: o->pedido = o->usa = 0; mac_reinicia(m); break;
     case MAQ_C_VELOCIDAD: m->factor = c->a[0] >= 1 && c->a[0] <= 64 ? c->a[0] : 1; break;
-    case MAQ_C_INFORME: c->r[0] = (int32_t)mac_informe(m, (char *)o->buf, 4096); break;
+    case MAQ_C_INFORME: c->r[0] = (int32_t)mac_informe(m, (char *)o->buf, 16000); break;
     default: break;
     }
 }

@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""SOMA_1226_MAC_IICX: el Macintosh IIcx de SOMA MAC en QEMU, en su proceso aislado y con una ROM de prueba propia (tests/mac_rom_1226.dat): se reconoce, enciende, pinta en
+color, se cambia de velocidad, y se apaga y vuelve a encender como un Plus.
+    make ARCH=x86_64 && python3 tests/prueba_somamac_color_1226.py [CARPETA de capturas]"""
+import os, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import prueba_somapc_disco_1204 as p4
+from prueba_somapc_disco_1204 import arranca, sale, ck, sd, ISO, RAIZ
+
+
+def main():
+    if not os.path.exists(ISO):
+        print('falta', ISO); return 2
+    cap = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()
+    d = tempfile.mkdtemp(); img = os.path.join(d, 'pen.img'); r = [open(os.path.join(RAIZ, 'tests', 'mac_rom_%d.dat' % k), 'rb').read() for k in (1226, 1222)]
+    open(img, 'wb').truncate(sd.IMAGEN_SECT * 512)
+    with open(img, 'r+b') as f:
+        sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
+        i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n)
+        u.mkdirs('/SOMA MAC/ROM'); u.escribir('/SOMA MAC/ROM/iicx.rom', r[0] + bytes(262144 - len(r[0]))); u.escribir('/SOMA MAC/ROM/plus.rom', r[1] + bytes(131072 - len(r[1]))); u.escribir('/sistema.dsk', bytes(819200))
+    E = 'abrir somamac estado'
+    s = arranca(d, img, ['@15000', 'abrir somamac', 'sleep 3000', 'abrir somamac modelo iicx', 'abrir somamac disquete 1 /usuario/sistema.dsk', E, 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'echo FOTOCOLOR', 'sleep 3000', 'abrir somamac velocidad 2', 'sleep 1500', E,
+                         'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo plus', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
+    ck('Macintosh IIcx: est' in sale(s, E), 'reconoce la ROM del IIcx')
+    a = sale(s, 'abrir somamac informe'); ck('Macintosh IIcx' in a and 'PC 408' in a and 'PARADO' not in a and 'Video: modo 3' in a, 'el 68030 corre en su proceso y la tarjeta esta en 256 colores')
+    b = sale(s, E, 1); ck('encendido' in b and ('32 MHz' in b or '16 MHz' in b), 'cambia de velocidad en marcha')
+    try:
+        from PIL import Image
+        im = Image.open(os.path.join(cap, 'fotocolor.png')).convert('RGB'); n = sum(1 for p in zip(*[iter(im.tobytes())] * 3) if p == (0, 0x80, 0xFF)); ck(n > 50000, 'y se ve en color (%d puntos azules)' % n)
+    except ImportError:
+        print('  (sin PIL no se mira la captura)')
+    ck('Macintosh Plus' in sale(s, 'abrir somamac informe', 1), 'despues, un Plus')
+    ck('somamac' not in sale(s, 'ps') and 'PANIC' not in s and 'se ha detenido' not in s, 'se apaga, y sin fallos del nucleo')
+    print('prueba_somamac_color_1226:', 'OK' if not p4.fallos else 'FALLOS')
+    return 1 if p4.fallos else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
