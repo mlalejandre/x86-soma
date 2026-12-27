@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-967 documentos.
+968 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1246 | [el ratón ya no puede dejar mudo al teclado de SOMA PC](PARCHE_1246_PC_TECLADO.md) |
 | 1245 | [SOMA PC tiene una gráfica que Windows conoce, y Windows va más rápido](PARCHE_1245_PC_CIRRUS.md) |
 | 1244 | [la familia LC y el IIvx](PARCHE_1244_MAC_LC.md) |
 | 1243 | [el Apple 1 y el Apple II](PARCHE_1243_APPLE_1_Y_II.md) |

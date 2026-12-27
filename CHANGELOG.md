@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1246_PC_TECLADO -->
+### El teclado de SOMA PC no se queda mudo (1246)
+
+- El ratón PS/2, encendido y sin nadie que lo leyera, dejaba sin teclado a todos los ordenadores desde el 286.
+
 <!-- SOMA_1245_PC_CIRRUS -->
 ### SOMA PC tiene una gráfica que Windows conoce (1245)
 

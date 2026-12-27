@@ -1043,6 +1043,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA MAC: el Apple 1 y el Apple II ([1243](docs/PARCHE_1243_APPLE_1_Y_II.md)). <!-- SOMA_1243_APPLE_1_Y_II -->
 - SOMA MAC: LC, LC II, Classic II, Color Classic, LC III y IIvx ([1244](docs/PARCHE_1244_MAC_LC.md)). <!-- SOMA_1244_MAC_LC -->
 - SOMA PC: gráfica Cirrus Logic y Sound Blaster 16 para Windows, y más velocidad ([1245](docs/PARCHE_1245_PC_CIRRUS.md)). <!-- SOMA_1245_PC_CIRRUS -->
+- SOMA PC: el ratón ya no puede dejar mudo al teclado ([1246](docs/PARCHE_1246_PC_TECLADO.md)). <!-- SOMA_1246_PC_TECLADO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

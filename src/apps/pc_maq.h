@@ -76,7 +76,7 @@ struct pc_maq {
     uint64_t rtc_n, rtc_s, rtc_t;             /* SOMA_1213_PC_PENTIUM: el reloj CMOS: golpes y segundos ya contados en el registro C, y cuando toca mirar (0: nada) */
     /* 8042 y teclado */
     uint8_t kq[PC_KBQ]; uint32_t kq_i, kq_n;  /* lo que manda el teclado y aun no se ha leido */
-    uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t; uint32_t k_irq;      /* k_orden: lo ultimo fue una orden al 64h; k_irq: IRQ 1 atendidas (para el informe) */
+    uint8_t k_dato, k_lleno, k_orden, k_cfg, k_espera, k_param; uint64_t k_t; uint64_t k_p;     /* SOMA_1246_PC_TECLADO: desde cuando espera ese dato a que lo lean */ uint32_t k_irq;      /* k_orden: lo ultimo fue una orden al 64h; k_irq: IRQ 1 atendidas (para el informe) */
     uint8_t puls[16];                         /* que teclas hay apretadas (por codigo, juego 1), para soltarlas de golpe */
     /* pantalla */
     uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;

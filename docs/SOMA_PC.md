@@ -87,6 +87,7 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - [x] 1213 Pentium a 133 MHz con 32 MB.
 - [x] 1217 286 a 12 MHz y Pentium MMX a 200 MHz.
 - [x] 1245 Cirrus Logic GD5446 y GD5428, y lo que Windows pide a la Sound Blaster 16; los 16 colores, mucho más rápidos.
+- [x] 1246 El ratón ya no puede dejar mudo al teclado.
 
 ## Cómo está hecho
 

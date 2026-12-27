@@ -175,16 +175,25 @@ static void kb_mete(struct pc_maq *m, uint8_t v)
     if (m->kq_n < PC_KBQ) m->kq[(m->kq_i + m->kq_n++) % PC_KBQ] = v;
 }
 /* pasa al 8042 lo siguiente que manda el teclado, si ya se leyo lo anterior; un byte cada milisegundo, como el cable */
+static void kb_atasco(struct pc_maq *m)
+{
+    /* SOMA_1246_PC_TECLADO: el teclado y el raton comparten un solo hueco. Si el raton se queda encendido y nadie lee lo suyo (al salir de Windows a DOS, por ejemplo), su
+     * dato lo tapaba para siempre y el teclado dejaba de ir. Si hay teclas esperando, ese dato del raton se tira; y si el que espera es del teclado y su aviso se perdio, se repite */
+    if (!m->k_lleno || m->kq_n == 0 || (m->k_cfg & 0x10)) return;
+    uint64_t t = pcm_ahora(m) - m->k_p;
+    if (m->k_aux) { if (t < PC_HZ / 50) return; m->k_lleno = m->k_aux = 0; m->ps2.qn = m->ps2.qi = 0; m->pic[1].irr &= (uint8_t)~0x10; m->k_t = 0; pic_mira(m); }
+    else if (t >= PC_HZ / 10 && (m->k_cfg & 1) && !((m->pic[0].irr | m->pic[0].isr) & 2)) { m->k_p = pcm_ahora(m); pcm_irq(m, 1); }
+}
 static void kb_pasa(struct pc_maq *m)
 {
-    if (m->k_lleno || pcm_ahora(m) < m->k_t) return;
+    kb_atasco(m); if (m->k_lleno || pcm_ahora(m) < m->k_t) return;
     if (!m->kq_n || (m->k_cfg & 0x10)) {              /* SOMA_1220_PC_IDE: si el teclado no tiene nada, el raton */
         int v = m->k_cfg & 0x20 || m->perfil->nivel < PCN_286 ? -1 : pcp_saca(m); if (v < 0) return;
-        m->k_dato = (uint8_t)v; m->k_lleno = 1; m->k_aux = 1; if (m->k_cfg & 2) pcm_irq(m, 12);
+        m->k_dato = (uint8_t)v; m->k_lleno = 1; m->k_aux = 1; m->k_p = pcm_ahora(m); if (m->k_cfg & 2) pcm_irq(m, 12);
         return;
     }
     m->k_dato = m->kq[m->kq_i]; m->kq_i = (m->kq_i + 1) % PC_KBQ; m->kq_n--;
-    m->k_lleno = 1;
+    m->k_lleno = 1; m->k_p = pcm_ahora(m);
     if (m->k_cfg & 1) pcm_irq(m, 1);
 }
 void pcm_tecla(struct pc_maq *m, uint8_t cod, int ext, int abajo)
@@ -200,7 +209,7 @@ void pcm_suelta_todo(struct pc_maq *m)
 {
     for (int i = 1; i < 128; i++) if (m->puls[i >> 3] >> (i & 7) & 1) pcm_tecla(m, (uint8_t)i, 0, 0);
 }
-static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; m->k_aux = 0; }
+static void kbc_da(struct pc_maq *m, uint8_t v) { m->k_dato = v; m->k_lleno = 1; m->k_aux = 0; m->k_p = pcm_ahora(m); }
 static uint8_t kb_l(struct pc_maq *m)
 {
     if (m->k_lleno) { m->k_lleno = 0; if (m->kq_n) m->c.pide_salir = 1; m->k_t = pcm_ahora(m) + (m->k_aux ? PC_HZ / 8000 : PC_HZ / 1000); m->pic[0].irr &= (uint8_t)~2; if (m->k_aux) m->pic[1].irr &= (uint8_t)~0x10; m->k_aux = 0; if (m->ps2.qn || m->ps2.on) m->c.pide_salir = 1; pic_mira(m); }
@@ -213,7 +222,7 @@ static void kb_e(struct pc_maq *m, uint8_t v)
     m->k_orden = 0; m->k_t = pcm_ahora(m) + PC_HZ / 10000; m->c.pide_salir = 1;
     if (m->k_espera) {                                /* el dato de una orden del 8042 */
         uint8_t o = m->k_espera; m->k_espera = 0;
-        if (o == 0x60) m->k_cfg = v; else if (o == 0xD1) { a20(m, v & 2); if (!(v & 1)) m->c.muerto = 1; }
+        if (o == 0x60) { uint8_t n = (uint8_t)(v & ~m->k_cfg); m->k_cfg = v; if (m->k_lleno && !m->k_aux && (n & 1)) pcm_irq(m, 1); if (m->k_lleno && m->k_aux && (n & 2)) pcm_irq(m, 12); } else if (o == 0xD1) { a20(m, v & 2); if (!(v & 1)) m->c.muerto = 1; }
         else if (o == 0xD2) { kbc_da(m, v); if (m->k_cfg & 1) pcm_irq(m, 1); }
         else if (o == 0xD3) { kbc_da(m, v); m->k_aux = 1; if (m->k_cfg & 2) pcm_irq(m, 12); }        /* SOMA_1220_PC_IDE */
         else if (o == 0xD4) { m->k_cfg &= (uint8_t)~0x20; pcp_orden(m, v); }
