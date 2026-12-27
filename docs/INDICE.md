@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-979 documentos.
+980 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1258 | [SOMA PC y SOMA MAC, a prueba de programas estropeados](PARCHE_1258_AZAR.md) |
 | 1257 | [el ratón en los juegos de SOMA PC, y un botón de pausa](PARCHE_1257_RATON_PAUSA.md) |
 | 1256 | [los discos de SOMA PC y SOMA MAC: más rápidos, y un fallo que estropeaba datos](PARCHE_1256_ADELANTO.md) |
 | 1255 | [la imagen de los Mac, del Lisa y del Apple II, siempre entera](PARCHE_1255_CUADRO.md) |

@@ -1055,6 +1055,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA MAC: la imagen, siempre de un cuadro entero ([1255](docs/PARCHE_1255_CUADRO.md)). <!-- SOMA_1255_CUADRO -->
 - Los discos de SOMA PC y SOMA MAC, más rápidos y sin mezclar datos con el CD ([1256](docs/PARCHE_1256_ADELANTO.md)). <!-- SOMA_1256_ADELANTO -->
 - El ratón en los juegos de SOMA PC, y un botón de pausa en SOMA PC y SOMA MAC ([1257](docs/PARCHE_1257_RATON_PAUSA.md)). <!-- SOMA_1257_RATON_PAUSA -->
+- SOMA PC y SOMA MAC, a prueba de programas estropeados ([1258](docs/PARCHE_1258_AZAR.md)). <!-- SOMA_1258_AZAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

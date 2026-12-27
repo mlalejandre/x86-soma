@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1258_AZAR -->
+### SOMA PC y SOMA MAC, probados con programas al azar (1258)
+
+- Dos pruebas nuevas en make test comprueban que ningún programa, por estropeado que esté, se sale de su memoria.
+
 <!-- SOMA_1257_RATON_PAUSA -->
 ### El ratón gira sin parar en los juegos de SOMA PC, y hay botón de pausa (1257)
 
