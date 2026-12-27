@@ -76,7 +76,7 @@ static void coherencia(int con)
     CHECK(malos == 0, "%d mal (%s indice)", malos, con ? "con" : "sin");
     CHECK(compara(&v, "al final") == 0, "al final (%s indice)", con ? "con" : "sin");
     uint32_t hechos = 0, resp = 0; exfat_indices(&v, &hechos, &resp);
-    if (con) { CHECK(hechos > 10 && resp > 1000, "el indice se uso (%u hechos, %u respuestas)", hechos, resp); }
+    if (con) { /* SOMA_1232: crear y borrar ya no los tiran: se hacen pocas veces */ CHECK(hechos >= 2 && hechos < 60 && resp > 1000, "el indice se uso (%u hechos, %u respuestas)", hechos, resp); }
     exfat_umount(&v); memset(&v, 0, sizeof v);
     CHECK(exfat_mount(&v, &IO, 0, disco_sec) == 0, "montar otra vez");
     CHECK(compara(&v, "montado de nuevo") == 0, "en el disco (%s indice)", con ? "con" : "sin");

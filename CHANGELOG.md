@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1232_EXFAT_AL_DIA -->
+### Copiar muchos archivos a Mi unidad no se frena, y un error del pendrive no esconde otros (1232)
+
+- El índice de cada carpeta se pone al día en vez de rehacerse (de 1,9 a 0,004 ms por archivo en una de 6.000). Un error de escritura al crear o renombrar ya no puede hacer desaparecer el archivo de detrás ni dejar dos nombres para los mismos datos.
+
 <!-- SOMA_1231_CONC_UNIDADES -->
 ### `conctest` prueba también Mi unidad (1231)
 
