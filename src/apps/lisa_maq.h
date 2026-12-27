@@ -29,6 +29,7 @@ struct lisa_maq {
     uint32_t pf_n, pf_dat, pf_tag, pf_sect, pf_solo; uint8_t pf_mira, pf_fase, pf_resp, pf_op, pf_paso, pf_bsy, pf_cmd[8], pf_ci, pf_b[536], pf_s[1536]; uint32_t pf_i, pf_tot; uint64_t pf_t, pf_lt; uint8_t pf_luego;
     uint64_t son_sig; int32_t son_med; int16_t son[4096]; uint32_t son_n;
     void *x; int (*sectores)(void *x, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc);  /* 0, hecho; 1, hay que esperar; -1, mal */
+    void (*cuadro)(void *);      /* SOMA_1255_CUADRO: justo al acabar de pintarse la imagen, para hacerle la foto entera */
 };
 int  lisa_enciende(struct lisa_maq *m, uint8_t *ram, const uint8_t *rom, uint32_t rom_n, uint32_t hora, const uint8_t *pram);      /* ram: LISA_RAM bytes; hora: segundos desde 1904 */
 void lisa_reinicia(struct lisa_maq *m);

@@ -191,7 +191,7 @@ static void linea(struct mac_maq *m)                             /* al empezar c
     int s = 0; if (m->p->ii) s = mai_linea(m); else if (!((v->acr & 0x80 ? v->pb7 : (v->orb & v->ddrb) >> 7) & 1)) s = ((int)m->ram[b & (alto - 1)] - 128) * (int)((v->ora & 7) + 1) * 28;
     if (m->son_n < sizeof m->son / sizeof *m->son) m->son[m->son_n++] = (int16_t)s;
     if (m->linea == MAC_H) {
-        mac_via_pide(m, I_CA1); m->cuadros++; m->pinta = 1;
+        mac_via_pide(m, I_CA1); m->cuadros++; m->pinta = 1; if (m->cuadro) m->cuadro(m->ctx);
         if (m->t - m->seg_t >= MAC_HZ) { m->seg_t += MAC_HZ; m->segundos++; if (MAC_MCU(m->p)) mcu_segundo(m); else mac_via_pide(m, I_CA2); }
     }
     if (++m->linea >= MAC_LINEAS) m->linea = 0;

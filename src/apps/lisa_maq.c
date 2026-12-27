@@ -424,7 +424,7 @@ int lisa_corre(struct lisa_maq *m, uint32_t us, uint32_t *faltan)
         teclas_sigue(m); if (m->f_t && m->t >= m->f_t) { m->f_t = 0; f_haz(m); }
         while (m->t * 256 >= m->son_sig) { sonido(m); m->son_sig += paso; if (m->son_sig + ((uint64_t)paso << 12) < m->t * 256) m->son_sig = m->t * 256; }
         uint32_t y = (uint32_t)((m->d - m->cuadro_t) / LISA_LINEA);
-        if (y >= 364 && !m->vt_ya) { m->vt_ya = 1; if (!m->vt_no) { m->vt_va = 1; m->vt_t = m->t; } m->cuadros++; m->pinta = 1; }
+        if (y >= 364 && !m->vt_ya) { m->vt_ya = 1; if (!m->vt_no) { m->vt_va = 1; m->vt_t = m->t; } m->cuadros++; m->pinta = 1; if (m->cuadro) m->cuadro(m->x); }
         if (y >= LISA_LIN) { m->cuadro_t += CUADRO; m->vt_ya = 0; }
     }
     if (m->apagado) m->t = fin;

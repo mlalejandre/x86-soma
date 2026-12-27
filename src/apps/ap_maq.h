@@ -24,6 +24,7 @@ struct ap_maq {
     uint64_t son_fin, son_ult; uint32_t son_alto; int32_t son_med; uint8_t alt; int16_t son[4096]; uint32_t son_n;
     struct ap_disco d[2]; uint8_t fases, q6, q7, unidad, motor, sin, dato, pide, escribiendo; uint64_t motor_fin, esc_t;
     void *ctx; int (*sectores)(void *ctx, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc);      /* 0, hecho; 1, hay que esperar; -1, mal */
+    void (*cuadro)(void *);      /* SOMA_1255_CUADRO: justo al acabar de pintarse la imagen, para hacerle la foto entera */
 };
 int  ap_enciende(struct ap_maq *m, int modelo, uint8_t *ram, const uint8_t *rom, uint32_t rom_n);      /* ram: AP_RAM bytes. -1: la ROM no vale */
 void ap_reinicia(struct ap_maq *m, int del_todo);      /* 0: la tecla RESET */

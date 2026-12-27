@@ -67,6 +67,7 @@ struct mac_maq {
     /* los discos */
     struct mac_unidad u[MAC_UNID]; uint64_t calla; uint32_t sony, sony_e[5], vars; uint8_t espera; uint32_t e_op, e_n, e_lba, e_dir; uint8_t *sec;      /* sec: 64 sectores, los pone quien la enciende; sony: el controlador en la ROM; espera: falta un sector de fuera */
     int (*sectores)(void *ctx, int u, uint32_t lba, uint32_t n, uint8_t *b, int esc); void *ctx;      /* 0 bien, 1 esperar, -1 error */
+    void (*cuadro)(void *);      /* SOMA_1255_CUADRO: justo al acabar de pintarse la imagen, para hacerle la foto entera */
     int16_t son[4096]; uint32_t son_n; uint8_t pinta, cambia; uint32_t paso;
     uint32_t lineas_a, a_ult;                          /* para el informe */
 };

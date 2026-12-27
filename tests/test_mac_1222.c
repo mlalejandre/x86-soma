@@ -15,6 +15,7 @@ static uint8_t sec[64 * 512]; static uint32_t pi; static uint32_t sig(void) { re
 #define ES(v) do { uint32_t q_ = sig(), w_ = (uint32_t)(v); if (q_ != w_) { printf("test_mac_1222: FALLO linea %d (%s): dato %u, %08X, y se esperaba %08X\n", __LINE__, M->p->corto, pi - 1, q_, w_); if (++fallos > 20) exit(1); } } while (0)
 #define ENTRE(a, b) do { uint32_t q_ = sig(); if (q_ < (uint32_t)(a) || q_ > (uint32_t)(b)) { printf("test_mac_1222: FALLO linea %d (%s): dato %u, %u, fuera de %u a %u\n", __LINE__, M->p->corto, pi - 1, q_, (uint32_t)(a), (uint32_t)(b)); if (++fallos > 20) exit(1); } } while (0)
 
+static int g_fotos, g_malas; static void al_cuadro(void *x) { (void)x; g_fotos++; if (M->linea != MAC_H) g_malas++; }
 int main(int n, char **v)
 {
     (void)linea_f; (void)v; rom = calloc(1, 524288); FILE *f = fopen("tests/mac_rom_1222.dat", "rb"); if (!f) return 2; rn = (uint32_t)fread(rom, 1, 524288, f); fclose(f); ram = malloc(4u << 20); M = calloc(1, sizeof *M);
@@ -58,6 +59,8 @@ int main(int n, char **v)
         mac_raton(M, 100, 200, 0); hasta(0x600D, 3000); ES(200u << 16 | 100); ES(0xFF); ES(1); static uint32_t px[MAC_W * MAC_H]; mac_imagen(M, px); OK(px[0] == 0xFFFFFF && px[4] == 0 && px[8 * MAC_W] == 0); OK(ram[k] == 0x77 && ram[k + 4096] == 0x77);
     }
     /* cuanto da de si */
+    /* SOMA_1255_CUADRO: la foto, una por cuadro y justo al acabar la imagen */
+    { M->cuadro = al_cuadro; uint64_t c0 = M->cuadros; corre(1000000); if (g_fotos != (int)(M->cuadros - c0) || g_fotos < 58 || g_fotos > 62 || g_malas) { printf("test_mac_1222: FALLO: %d fotos, %d a destiempo\n", g_fotos, g_malas); return 1; } }
     free(M); free(ram); free(rom); for (int i = 0; i < 6; i++) free(D[i]);
     if (fallos) return 1;
     printf("test_mac_1222: OK (Mac 128K, 512K, Plus, SE y Classic; %u ordenes de disco)\n", pasadas);

@@ -234,7 +234,7 @@ int ap_corre(struct ap_maq *m, uint32_t us, uint32_t *faltan)
         while (m->t >= m->linea_t) {
             m->linea_t += 65; if (++m->linea >= 262) m->linea = 0;
             if (m->linea < 192) m->modo_l[m->linea] = m->modos;
-            else if (m->linea == 192) { m->cuadros++; m->pinta = 1; if (m->modelo == AP_UNO) letra1(m); }
+            else if (m->linea == 192) { m->cuadros++; m->pinta = 1; if (m->cuadro) m->cuadro(m->ctx); if (m->modelo == AP_UNO) letra1(m); }
         }
     }
     return 0;

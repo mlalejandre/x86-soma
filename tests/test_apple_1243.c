@@ -15,6 +15,7 @@ static void pon(uint8_t v) { M->c.esc(M, 0xC0ED, v); (void)lee(0xC0EC); M->t += 
 static void pista(int p) { uint8_t f = 0; lee(0xC0E9); for (int i = 0; i < 80; i++) { lee((uint16_t)(0xC0E1 + ((p * 2 < M->d[M->unidad].media ? M->d[M->unidad].media - 1 : p * 2 > M->d[M->unidad].media ? M->d[M->unidad].media + 1 : f) & 3) * 2)); for (int k = 0; k < 4; k++) lee((uint16_t)(0xC0E0 + k * 2)); if (M->d[M->unidad].media == p * 2) break; } }
 static int busca(int s) { for (int v = 0; v < 40000; v++) { if (grupo() != 0xD5 || grupo() != 0xAA || grupo() != 0x96) continue; uint8_t c[8]; for (int i = 0; i < 8; i++) c[i] = grupo(); if (((c[4] << 1 | 1) & c[5]) == s) { OK(((c[2] << 1 | 1) & c[3]) == M->d[M->unidad].media / 2 && ((c[0] << 1 | 1) & c[1]) == 254); return 1; } } return 0; }
 static void enciende(int mod, int n280, int modo) { memset(M, 0, sizeof *M); M->sectores = sectores; M->factor = 1; ap_disco(M, 0, (uint32_t)n280, modo); ap_disco(M, 1, (uint32_t)n280, modo); OK(!ap_enciende(M, mod, ram, mod == AP_UNO ? dat : rom, mod == AP_UNO ? 256 : 12288)); }
+static int g_fotos, g_malas; static void al_cuadro(void *x) { (void)x; g_fotos++; if (M->linea != 192) g_malas++; }
 int main(void)
 {
     M = calloc(1, sizeof *M); FILE *f = fopen("tests/ap_rom_1243.dat", "rb"); if (!f || fread(dat, 1, sizeof dat, f) != sizeof dat) return 2; fclose(f); memcpy(rom + 10240, dat + 256, 2048); static uint32_t px[AP_W * AP_H];
@@ -46,6 +47,8 @@ int main(void)
         for (uint32_t i = 256; i < nd; i++) if (i >> 8 != (uint32_t)(17 * 16 + a) && D[0][i] != (uint8_t)(i * 7 + (i >> 8) * 13)) { OK(!"ha tocado otro sector"); break; }
         lee(0xC0E8); corre(1200); OK(!M->motor);
     }
+    /* SOMA_1255_CUADRO: la foto, una por cuadro y justo al acabar la imagen */
+    { ap_disco(M, 0, 280, 0); M->cuadro = al_cuadro; uint64_t c0 = M->cuadros; g_fotos = g_malas = 0; corre(2000); OK(g_fotos == (int)(M->cuadros - c0) && g_fotos > 115 && g_fotos < 125 && !g_malas); M->cuadro = 0; }
     /* la segunda, protegida; y lo que no es un disquete */
     nd = 143360; ap_disco(M, 1, 280, 1); lee(0xC0EB); lee(0xC0ED); OK(lee(0xC0EE) == 0xFF); lee(0xC0EA); OK((lee(0xC0ED), lee(0xC0EE)) == 0); ap_disco(M, 0, 1600, 0); OK(!M->d[0].sect); OK(ap_enciende(M, AP_DOS, ram, rom, 256) == -1);
     if (fallos) return 1;
