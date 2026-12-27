@@ -566,7 +566,10 @@ static void vectores(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
     static const uint8_t CON[] = { 0x33, 0x08, 0x09, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A };
-    for (uint32_t i = 0; i < 0x78; i++) { pcc_e16(c, i * 4, i < 0x60 || i >= 0x70 ? ENT + 16 * S_IRET : 0); pcc_e16(c, i * 4 + 2, i < 0x60 || i >= 0x70 ? 0xF000 : 0); }
+    /* SOMA_1259_WINDOWS_95: vacios, solo los que son para los programas (60h a 66h) y el 79h. Antes lo estaban tambien del 67h al 6Fh y del 78h en adelante: Windows 95 llama al
+     * arrancar a un vector que en los PC de verdad contesta (el 68h, donde estaria un depurador), y se iba al principio de la memoria */
+    for (uint32_t i = 0; i < 0x100; i++) { int nada = (i >= 0x60 && i < 0x67) || i == 0x79; pcc_e16(c, i * 4, nada ? 0 : ENT + 16 * S_IRET); pcc_e16(c, i * 4 + 2, nada ? 0 : 0xF000); }
+    c->perd.hay = 0; c->cr0 &= 0x9FFFFFFFu;                            /* y la cache, en marcha, como la deja cualquier BIOS */
     for (uint32_t i = 0; i < sizeof CON; i++) pcc_e16(c, CON[i] * 4u, (uint16_t)(ENT + 16u * CON[i]));
     for (uint32_t i = 0x0A; i <= 0x0F; i++) pcc_e16(c, i * 4, ENT + 0xF20);
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);

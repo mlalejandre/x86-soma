@@ -215,15 +215,20 @@ static void lejos_prot(struct pcc *c, uint32_t sel, uint32_t e, int llama, int n
     } else if (llama) { struct pilon p = la_mia(c); mete(c, &p, c->s[PC_CS].sel, (int)tam); mete(c, &p, sale, (int)tam); pon_pila(c, &p); }
     pon_seg(c, PC_CS, s); sin_codigo(c, e);
 }
+/* SOMA_1259_WINDOWS_95: un salto a la tabla de vectores no es de ningun programa sano: de donde viene (n: que INT, o -1) */
+static NOINL void perdido(struct pcc *c, uint32_t cs, uint32_t e, int n) { if (c->perd.hay) return; c->perd.hay = 1; c->perd.cs = c->s[PC_CS].sel; c->perd.ip = (uint16_t)c->eip0; c->perd.a_cs = (uint16_t)cs; c->perd.a_ip = (uint16_t)e; c->perd.ax = c->r[PC_AX].w; c->perd.n = (int16_t)n; c->perd.uin = c->uin; }
+#define MIRA_PERDIDO(cs, e, n) if (RARO(!(cs) && (e) < 0x400)) perdido(c, cs, e, n)
 static void salta_lejos(struct pcc *c, uint32_t cs, uint32_t e)
 {
     if (PM(c)) { lejos_prot(c, cs, e, 0, 0); return; }
+    MIRA_PERDIDO(cs, e, -1);
     if (c->nivel >= PCN_286 && e > c->s[PC_CS].lim) falta(c, PCX_GP, 0);
     carga_real(c, PC_CS, cs); sin_codigo(c, e);
 }
 static void llama_lejos(struct pcc *c, uint32_t cs, uint32_t e, int n)
 {
     if (PM(c)) { lejos_prot(c, cs, e, 1, n); return; }
+    MIRA_PERDIDO(cs, e, -1);
     if (c->nivel >= PCN_286 && e > c->s[PC_CS].lim) falta(c, PCX_GP, 0);
     uint32_t sp = c->r[PC_SP].d;
     uint32_t a = (sp - (uint32_t)n) & SPM, b = (sp - 2u * (uint32_t)n) & SPM;
@@ -331,10 +336,11 @@ static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, ui
     esc(c, PC_SS, (sp - 4) & SPM, c->s[PC_CS].sel, 2);
     esc(c, PC_SS, (sp - 6) & SPM, vuelve, 2);
     sp_pon(c, (sp - 6) & SPM);
+    MIRA_PERDIDO(v >> 16, v & 0xFFFF, (int)n);
     c->fl &= ~(uint32_t)(PF_I | PF_T | PF_RF | PF_AC);
     carga_real(c, PC_CS, v >> 16); sin_codigo(c, v & 0xFFFF);
 }
-static void int_soft(struct pcc *c, uint32_t n) { interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
+static void int_soft(struct pcc *c, uint32_t n) { uint32_t k = c->uin++ & 15; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
 
 /* ---------------------------------------------------------------- lo que esta reservado */
 INL void solo0(struct pcc *c) { if (RARO(c->cpl)) falta(c, PCX_GP, 0); }

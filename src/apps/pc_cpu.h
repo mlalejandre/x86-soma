@@ -77,6 +77,8 @@ struct pcc {
     /* 0F 3F n en la ROM de la BIOS (F000): un servicio. 0 hecho; 1 aun no (se repite la instruccion tras la proxima interrupcion);
      * 2 aun no y devuelve el mando ya (falta algo de fuera: un sector) */
     int (*servicio)(void *ctx, uint8_t n);
+    /* SOMA_1259_WINDOWS_95: para el informe: los ultimos INT de los programas y, si se ha saltado a la tabla de vectores (un puntero vacio), la primera vez, desde donde */
+    struct { uint16_t cs, ip, ax; uint8_t n; } ui[16]; uint32_t uin; struct { uint16_t cs, ip, a_cs, a_ip, ax; int16_t n; uint8_t hay; uint32_t uin; } perd;
 };
 
 void pcc_reinicia(struct pcc *c, int nivel);          /* CS:IP = FFFF:0000 (F000:FFF0 desde el 286) */

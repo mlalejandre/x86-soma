@@ -264,7 +264,9 @@ void pcv_imagen(struct pc_maq *m, uint32_t *px, int *pw, int *ph, uint32_t fase)
     if (H > 600) H = 600;
     uint32_t ini = (uint32_t)m->crtc[12] << 8 | m->crtc[13], div = m->crtc[0x18] | (m->crtc[7] & 0x10u) << 4 | (m->crtc[9] & 0x40u) << 3, W, pan = m->attr[19] & 7;
     int c256 = (m->gc[5] & 0x40) != 0;
-    if (texto_b8(m)) {                                         /* CGA: dos bits o uno por punto, lineas pares e impares separadas */
+    /* SOMA_1259_WINDOWS_95: con 256 colores manda la memoria de los graficos, vaya donde vaya la ventana del procesador: las nubes de Windows 95 se ven mientras DOS sigue
+     * escribiendo su texto en B8000h, por detras. Antes se pintaba ese texto como si fueran los puntos de una CGA */
+    if (texto_b8(m) && !c256) {                                /* CGA: dos bits o uno por punto, lineas pares e impares separadas */
         uint32_t c4[4]; int dos = (m->cga_modo & 0x10) != 0; W = 640; H = 400;
         for (uint32_t i = 0; i < 4; i++) c4[i] = rgb(m, color16(m, i));
         for (uint32_t y = 0; y < 400; y++) {

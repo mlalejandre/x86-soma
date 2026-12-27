@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1259_WINDOWS_95 -->
+### Windows 95 ya no se queda a rayas al arrancar (1259)
+
+- El logotipo de las nubes se pinta bien, y las interrupciones que en un PC de verdad contestan ya no están vacías. El informe dice más cuando algo se cuelga.
+
 <!-- SOMA_1258_AZAR -->
 ### SOMA PC y SOMA MAC, probados con programas al azar (1258)
 

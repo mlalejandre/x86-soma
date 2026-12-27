@@ -58,6 +58,12 @@ int main(int argc, char **av)
       pcm_raton(&M, 65535, 32768, 0); r->mx = 0; pcm_raton(&M, 65535, 32768, 0); OK(r->mx == 0, "quieto: %d", r->mx); pcm_raton_empuja(&M, 50, -30); pcm_raton(&M, 65535, 32768, 0); OK(r->mx == 50 && r->my == -30 && r->x == 639, "contra el borde: %d %d", r->mx, r->my);
       int giro = 0; for (int i = 0; i < 40; i++) { if (i >= 20) { giro += r->x - 320; pcm_raton_empuja(&M, 10, 0); } M.c.r[PC_AX].w = 4; M.c.r[PC_CX].w = 320; M.c.r[PC_DX].w = 100; pcr_int33(&M); if (i >= 20) pcm_raton_empuja(&M, 7, 0); pcm_raton(&M, 65535, 32768, 0); M.t += PC_HZ / 60; } OK(giro == 19 * 7, "vuelve al centro: %d", giro);
       M.t += 3ull * PC_HZ; pcm_raton(&M, 16384, 32768, 0); OK(r->x == 160, "y luego, donde esta: %d", r->x); }
+    /* SOMA_1259_WINDOWS_95: las nubes, con DOS escribiendo su texto por detras: se ven las nubes */
+    { M.raton.ver = 0; (void)pcv_modo(&M, 0x13, 1); for (uint32_t i = 0; i < 262144; i++) M.vga[i] = 0x2A; for (uint32_t i = 0; i < 32768; i += 2) { M.vram[i] = ' '; M.vram[i + 1] = 7; } M.gc[6] = 0x0F; M.crtc[9] = 0x40;
+      int an = 0, al = 0; pcm_imagen(&M, px, &an, &al, 0); uint32_t igual = 0; for (int i = 0; i < an * al; i++) igual += px[i] == px[0]; OK(an == 640 && al == 400 && igual == 640 * 400 && px[0], "las nubes: %d x %d, %u iguales", an, al, igual); }
+    /* los vectores que contestan y los que no, y el informe de un salto a la nada */
+    { arranca(14, 1500); OK((M.ram[0x68 * 4 + 3]) == 0xF0 && !M.ram[0x60 * 4 + 3] && M.ram[0xE0 * 4 + 3] == 0xF0, "vectores"); static const uint8_t K[] = { 0xB8, 0x00, 0x43, 0xCD, 0x68, 0xCD, 0x60, 0xF4 }; memcpy(M.ram + 0x70000, K, sizeof K); M.c.parado = 0; pcc_salta_a(&M.c, 0x7000, 0); M.c.perd.hay = 0; (void)pcm_corre(&M, 100);
+      static char inf[6000]; (void)pcm_informe(&M, inf, sizeof inf); OK(strstr(inf, "PERDIDO: desde 7000:0005 con INT 60 AX 4300 a 0000:0000") && strstr(inf, "68/4300@7000:0003"), "el informe: %s", inf); }
     if (mal) { printf("test_pc_vga_1206: %d MAL\n", mal); return 1; }
     puts("test_pc_vga_1206: OK (15 pantallas como la VGA de QEMU, panoramica, paletas, retrazo y raton)");
     return 0;
