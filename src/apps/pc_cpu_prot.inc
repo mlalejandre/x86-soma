@@ -72,6 +72,7 @@ static void carga_real(struct pcc *c, int s, uint32_t sel)
 {
     struct pcc_seg *q = &c->s[s]; q->sel = (uint16_t)sel; q->base = (sel & 0xFFFF) << 4;      /* el limite se queda como este (el «modo irreal») */
     if (V86(c)) { q->lim = 0xFFFF; q->attr = 0xF3; }
+    else if (!(q->attr & 0x80)) { q->lim = 0xFFFF; q->attr = 0x93; }          /* SOMA_1234_PC_WINDOWS: el que volvio vacio del modo protegido (FS y GS, casi siempre) vale otra vez al cargarlo */
     derechos(c, q);
 }
 static void datos_vec(struct pcc *c, int s, uint32_t sel, uint32_t vec)
@@ -193,7 +194,7 @@ static void lejos_prot(struct pcc *c, uint32_t sel, uint32_t e, int llama, int n
         return;
     }
     if (D_DPL(d) < c->cpl || D_DPL(d) < (sel & 3)) falta(c, PCX_GP, sel & 0xFFFC);
-    if ((t & 7) == 1) { tarea(c, sel, d, llama ? T_LLAMADA : T_SALTO, sale, 0, 0); return; }                 /* TSS libre (1, 9) */
+    if ((t & 7) == 1) { if (sel & 4) falta(c, PCX_GP, sel & 0xFFFC); tarea(c, sel, d, llama ? T_LLAMADA : T_SALTO, sale, 0, 0); return; }                 /* TSS libre (1, 9) */
     if (t == 5) { if (!D_P(d)) falta(c, PCX_NP, sel & 0xFFFC); tarea_sel(c, d.a >> 16, llama ? T_LLAMADA : T_SALTO, sale, 0, 0); return; }
     if (t != 4 && t != 12) falta(c, PCX_GP, sel & 0xFFFC);
     if (!D_P(d)) falta(c, PCX_NP, sel & 0xFFFC);
@@ -333,7 +334,7 @@ static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, ui
     c->fl &= ~(uint32_t)(PF_I | PF_T | PF_RF | PF_AC);
     carga_real(c, PC_CS, v >> 16); sin_codigo(c, v & 0xFFFF);
 }
-static void int_soft(struct pcc *c, uint32_t n) { interrumpe(c, n, EIP(c), I_PROG, 0); }
+static void int_soft(struct pcc *c, uint32_t n) { interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
 
 /* ---------------------------------------------------------------- lo que esta reservado */
 INL void solo0(struct pcc *c) { if (RARO(c->cpl)) falta(c, PCX_GP, 0); }

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-955 documentos.
+956 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1234 | [el modo protegido de 16 bits, para Windows 3.x](PARCHE_1234_PC_WINDOWS.md) |
 | 1233 | [los discos de las máquinas, a prueba de discos estropeados, y S: sin esperas](PARCHE_1233_MAQ_DISCOS.md) |
 | 1232 | [copiar muchos archivos no se frena, y un error del pendrive no hace desaparecer otros](PARCHE_1232_EXFAT_AL_DIA.md) |
 | 1231 | [«conctest» prueba también Mi unidad, y deja de ver fugas donde no las hay](PARCHE_1231_CONCTEST_UNIDADES.md) |

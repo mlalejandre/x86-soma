@@ -241,9 +241,9 @@ static void N(op)(struct pcc *c, uint32_t op)
     switch (op) {
     /* ---- la aritmetica de dos operandos: 00-3D */
 #define ALU(b, k) \
-    case (b):     { EA; uint32_t v = M8(), g = R8(G); if ((k) == 7) { resta(c, v, g, 0, 1); break; } \
+    case (b):     { EA; uint32_t v = (k) == 7 ? L8() : M8(), g = R8(G); if ((k) == 7) { resta(c, v, g, 0, 1); break; } \
                     if (REG) R8(m) = (uint8_t)alu(c, k, v, g, 1); else esc(c, c->eas, a, alu(c, k, v, g, 1), 1); break; } \
-    case (b) + 1: { EA; uint32_t v = MW(), g = RW(G); if ((k) == 7) { resta(c, v, g, 0, TAM); break; } \
+    case (b) + 1: { EA; uint32_t v = (k) == 7 ? LW() : MW(), g = RW(G); if ((k) == 7) { resta(c, v, g, 0, TAM); break; } \
                     if (REG) RW(m) = (UW)alu(c, k, v, g, TAM); else esc(c, c->eas, a, alu(c, k, v, g, TAM), TAM); break; } \
     case (b) + 2: { EA; uint32_t v = L8(), r = alu(c, k, R8(G), v, 1); if ((k) != 7) R8(G) = (uint8_t)r; break; } \
     case (b) + 3: { EA; uint32_t v = LW(), r = alu(c, k, RW(G), v, TAM); if ((k) != 7) RW(G) = (UW)r; break; } \

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1234_PC_WINDOWS -->
+### Windows 3.x en SOMA PC: una falta de protección que no existía (1234)
+
+- `CMP` contra memoria de solo lectura fallaba en modo protegido, que es donde corren Windows y los extensores de DOS. Encontrado comparando el procesador con Bochs en 220.000 situaciones al azar. Falta probarlo con Windows.
+
 <!-- SOMA_1233_MAQ_DISCOS -->
 ### Los discos de SOMA PC y SOMA MAC, a prueba de discos estropeados, y S: sin esperas (1233)
 

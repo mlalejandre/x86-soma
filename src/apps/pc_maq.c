@@ -76,7 +76,7 @@ static int pic_acepta(void *x)
 {
     struct pc_maq *m = (struct pc_maq *)x;
     int i = pic_da(&m->pic[0]), v = -1;
-    if (i == 2) { int j = pic_da(&m->pic[1]); if (j >= 0) v = m->pic[1].base + j; }
+    if (i == 2) { int j = pic_da(&m->pic[1]); v = m->pic[1].base + (j >= 0 ? j : 7); }      /* SOMA_1234: se retiro a ultima hora: la 7 del segundo, como el de verdad */
     else if (i >= 0) v = m->pic[0].base + i;
     if (i == 1) m->k_irq++;
     pic_mira(m);
