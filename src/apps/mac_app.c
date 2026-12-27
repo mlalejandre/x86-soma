@@ -58,10 +58,11 @@ static const char *const MOD_C[] = { "plus", "se", "classic", "iicx" };
 static const char *const MOD_A[] = { "1986  68000  4 MB", "1987  68000  4 MB", "1990  68000  4 MB", "1989  68030  8 MB  color" };
 static const uint8_t VEL[4] = { 1, 2, 4, 8 };
 struct disco_mac { char ruta[RUTA]; uint32_t sect; uint64_t off; int solo; };
+static struct disco_mac g_m[4];                  /* SOMA_1229_MAQ_HILOS: los que el Mac tiene puestos; solo los toca su hilo (ver pc_app.c) */
 static struct disco_mac g_u[4];                  /* dos disquetes y dos discos duros. En la maquina, 0 a 3; la carpeta compartida es la 5 */
 #define U_COMP 5u
-static int g_mod = MACP_PLUS, g_vel, g_ini, g_pant; static volatile int g_on; static volatile uint32_t g_mitad;       /* g_mitad: cuantas veces se ha bajado la velocidad porque este equipo no da */
-static uint32_t g_ver = 1, g_visto; static uint8_t g_pram[256];
+static int g_mod = MACP_PLUS, g_vel, g_pant; static volatile int g_ini; static volatile int g_on; static volatile uint32_t g_mitad;       /* g_mitad: cuantas veces se ha bajado la velocidad porque este equipo no da */
+static uint32_t g_ver = 1, g_visto; static uint8_t g_pram[256]; static int g_pram_hay;      /* g_pram_hay: es la del Mac que esta encendido (si no llego a encender, no se guarda nada encima) */
 static char g_msg[200]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
 enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_PON = 128, Q_QUITA = 256, Q_INFORME = 512 };      /* Q_DISCO << u */
@@ -90,12 +91,17 @@ static void conf_lee(void)
         kfree(b);
     }
 }
-static void conf_guarda(void)
+static void conf_escribe(void)
 {
     static char b[4 * RUTA + 64]; b[0] = 0;
     for (int i = 0; i < 4; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('1' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
     cat(b, "MAC ", sizeof b); num(b, (uint32_t)g_mod, sizeof b); cat(b, "\nVEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\nPANT ", sizeof b); num(b, (uint32_t)g_pant, sizeof b); cat(b, "\n", sizeof b);
     (void)vfs_write(CONF, b, (uint32_t)slen(b));
+}
+static void conf_guarda(void)                    /* SOMA_1229: escribe un solo hilo cada vez, y siempre queda lo ultimo (ver pc_app.c) */
+{
+    static volatile int va, otra; otra = 1; if (g_ini != 2 || __atomic_exchange_n(&va, 1, __ATOMIC_ACQ_REL)) return;
+    do { while (otra) { otra = 0; conf_escribe(); } __atomic_store_n(&va, 0, __ATOMIC_RELEASE); } while (otra && !__atomic_exchange_n(&va, 1, __ATOMIC_ACQ_REL));
 }
 static int hay_unidad(void)
 {
@@ -132,7 +138,7 @@ static uint32_t roms_firma(void)
 }
 void mac_app_vigila(void)
 {
-    if (!g_ini || g_mirando || !hay_unidad()) return;
+    if (g_ini != 2 || g_mirando || !hay_unidad()) return;
     g_mirando = 1; if (!g_rom_firma) mco_carpetas();
     uint32_t f = roms_firma(); if (f != g_rom_firma) { g_rom_firma = f; roms_mira(); }
     g_mirando = 0;
@@ -144,9 +150,9 @@ static int acaba(const char *s, const char *e) { int n = slen(s), k = slen(e); i
 static int disco_lee(const struct disco_mac *u, uint32_t lba, uint32_t n, uint8_t *b) { return lee_de(u->ruta, u->off + (uint64_t)lba * 512u, b, n * 512u); }
 static int disco_escribe(const struct disco_mac *u, uint32_t lba, uint32_t n, const uint8_t *b) { return !u->solo && unid_pwrite(u->ruta, u->off + (uint64_t)lba * 512u, b, n * 512u, 0) >= 0 ? 0 : -1; }
 /* mira la imagen elegida para u: 0 bien; -1 no vale (y dice por que). Tal cual, de DiskCopy 4.2, o el disco entero con su mapa de particiones */
-static int disco_mira(int u)
+static int disco_mide(struct disco_mac *d, int u)
 {
-    struct disco_mac *d = &g_u[u]; d->sect = 0; d->off = 0; d->solo = 1; if (!d->ruta[0]) return 0;
+    d->sect = 0; d->off = 0; d->solo = 1; if (!d->ruta[0]) return 0;
     uint64_t t = 0; int dir = 0; const char *m = 0; uint8_t b[512]; if (unid_tam(d->ruta, &t, &dir) == 0) { d->solo = 0; if (dir) t = 0; } else { int v = vfs_size(d->ruta); t = v > 0 ? (uint64_t)v : 0; }
     if (!t) m = "No se encuentra la imagen del disco.";
     else if (t < 409600) m = "Esa imagen es demasiado peque\303\261a para ser un disco de Mac.";
@@ -170,6 +176,8 @@ static int disco_mira(int u)
     if (m) { avisa(m, 1); d->ruta[0] = 0; d->sect = 0; return -1; }
     return 0;
 }
+static int igual(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+static int disco_mira(int u) { struct disco_mac d = g_u[u]; char r[RUTA]; cpy(r, d.ruta, RUTA); int e = disco_mide(&d, u); if (igual(g_u[u].ruta, r)) g_u[u] = d; return e; }
 
 /* ---------------------------------------------------------------- hablar con la maquina */
 static struct maq_ctl *g_c;
@@ -305,10 +313,10 @@ static uint8_t *g_sec;
 static void atiende_disco(void)
 {
     uint32_t u = g_c->d_unidad, lba = g_c->d_lba, n = g_c->d_n, e = g_c->d_escribe; BAR();       /* cada valor, una sola vez */
-    int i = u < 4 ? (int)u : u == U_COMP ? 4 : -1, r = -1; uint32_t t = i < 0 ? 0 : i == 4 ? mco_sectores() : g_u[i].sect; if (i >= 0) g_luz[i] = timer_get_uptime_ms();
+    int i = u < 4 ? (int)u : u == U_COMP ? 4 : -1, r = -1; uint32_t t = i < 0 ? 0 : i == 4 ? mco_sectores() : g_m[i].sect; if (i >= 0) g_luz[i] = timer_get_uptime_ms();
     if (i >= 0 && n && n * 512u <= MAQ_BUF_MAX && lba < t && n <= t - lba) {
-        if (e) { pasa(MAQ_BUF_OFF, g_sec, n * 512u, 0); r = i == 4 ? mco_escribe(lba, n, g_sec) : disco_escribe(&g_u[i], lba, n, g_sec); }
-        else if (!(r = i == 4 ? mco_lee(lba, n, g_sec) : disco_lee(&g_u[i], lba, n, g_sec))) pasa(MAQ_BUF_OFF, g_sec, n * 512u, 1);
+        if (e) { pasa(MAQ_BUF_OFF, g_sec, n * 512u, 0); r = i == 4 ? mco_escribe(lba, n, g_sec) : disco_escribe(&g_m[i], lba, n, g_sec); }
+        else if (!(r = i == 4 ? mco_lee(lba, n, g_sec) : disco_lee(&g_m[i], lba, n, g_sec))) pasa(MAQ_BUF_OFF, g_sec, n * 512u, 1);
     }
     g_c->d_res = r ? -1 : 0; BAR(); g_c->d_listo = 1;
 }
@@ -379,7 +387,7 @@ static int paso(uint32_t us)
 {
     g_trab = 0; g_son_n = 0;
     uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL); if (q & Q_APAGA) return 1;
-    for (uint32_t u = 0; u < 4; u++) if ((q >> u) & Q_DISCO && pon_disco(u, g_u[u].sect, g_u[u].solo)) return -1;
+    for (uint32_t u = 0; u < 4; u++) if ((q >> u) & Q_DISCO) { g_m[u] = g_u[u]; if (pon_disco(u, g_m[u].sect, g_m[u].solo)) return -1; }
     if (q & Q_QUITA && g_comp) { if (pon_disco(U_COMP, 0, 0)) return -1; comp_guarda(); }
     if (q & Q_PON && !g_comp) { int s = mco_monta(mac_hora()); if (s < 0) avisa("No se pudo poner la carpeta compartida.", 1); else { g_comp = 1; g_ver++; if (pon_disco(U_COMP, (uint32_t)s, 0)) return -1; } }
     if (q & Q_VEL) { g_c->a[0] = vel_ef(); if (orden(MAQ_C_VELOCIDAD)) return -1; }
@@ -395,7 +403,7 @@ static int paso(uint32_t us)
     }
     if (g_son) sonido_saca();
     g_usa = g_c->raton_usa != 0; for (int i = 0; i < 256; i++) g_pram[i] = g_c->pram[i];
-    for (int u = 0; u < 2; u++) if (fuera >> u & 1 && g_u[u].ruta[0]) { g_u[u].ruta[0] = 0; g_u[u].sect = 0; conf_guarda(); g_ver++; }
+    for (int u = 0; u < 2; u++) if (fuera >> u & 1 && g_m[u].ruta[0]) { int era = igual(g_m[u].ruta, g_u[u].ruta); g_m[u].ruta[0] = 0; g_m[u].sect = 0; if (era) { g_u[u].ruta[0] = 0; g_u[u].sect = 0; conf_guarda(); g_ver++; } }      /* si ya se ha puesto otro, ese se queda */
     if (fuera >> U_COMP & 1) comp_guarda();
     if (g_c->r[3] == 1) return 1;                                         /* «Apagar», en los Mac II, corta la corriente */
     if (pinta) {
@@ -411,8 +419,9 @@ const int16_t *mac_app_son(uint32_t *n) { *n = g_son_n; return g_son; }
 static void apagada(int cayo)
 {
     if (g_comp) comp_guarda();
-    maq_apaga(); sonido_cierra(); (void)vfs_write(FPRAM, (const char *)g_pram, 256);
+    maq_apaga(); sonido_cierra(); if (g_pram_hay) { g_pram_hay = 0; (void)vfs_write(FPRAM, (const char *)g_pram, 256); }
     g_on = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_disco_rom = 0; g_ver++;
+    { void *v[4] = { g_img[0], g_img[1], g_sec, g_son }; g_img[0] = g_img[1] = 0; g_sec = 0; g_son = 0; for (int i = 0; i < 4; i++) if (v[i]) kfree(v[i]); }      /* SOMA_1229: apagado, no ocupa */
     if (cayo) avisa("SOMA MAC se ha detenido por un fallo del emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
@@ -424,38 +433,46 @@ static void mide(uint32_t trab, uint32_t hecho)
     if (p > 92 && VEL[g_vel] >> m > 1) { m++; bien = 0; } else if (p < 35 && m) { if (++bien > 6) { m--; bien = 0; } } else bien = 0;
     if (m != g_mitad) { g_mitad = m; g_ver++; quiere(Q_VEL); }
 }
+static int arranca(int rom_dentro);
 static void hilo(void *a)
 {
-    (void)a; uint64_t antes = timer_get_uptime_ms(), debe = 0; int r = 0;
+    int r = arranca(a != 0) ? 1 : 0; uint64_t antes = timer_get_uptime_ms(), debe = 0;
     while (!r) {
         uint64_t t = timer_get_uptime_ms(), d = t - antes; if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe; r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
     }
-    apagada(r < 0); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
+    apagada(r < 0 && !(g_quiere & Q_APAGA)); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
-static int enciende(int rom_dentro)              /* rom_dentro: arrancar del disco que el Classic lleva en la ROM */
+static int arranca(int rom_dentro)               /* SOMA_1229_MAQ_HILOS: en el hilo del Mac, no en el del escritorio (ver pc_app.c) */
 {
-    if (g_on || g_hilo) return 0;
-    if (!g_rom[g_mod].hay) { char m[160]; cpy(m, "Falta la ROM del ", sizeof m); cat(m, MAC_PERFILES[g_mod].largo, sizeof m); cat(m, ". Va en Mi unidad / SOMA MAC / ROM.", sizeof m); avisa(m, 1); return -1; }
+    char rr[RUTA]; cpy(rr, g_rom[g_mod].ruta, RUTA);                      /* leerla cede la CPU, y la lista de las ROM se puede rehacer mientras */
     for (int i = 0; i < 2; i++) if (!g_img[i]) g_img[i] = (uint32_t *)kmalloc(MAQ_IMG_MAX);
     if (!g_sec) g_sec = (uint8_t *)kmalloc(MAQ_BUF_MAX);
     if (!g_son) g_son = (int16_t *)kmalloc(MAQ_SON_MAX * 4u);
     uint32_t rn = MAC_PERFILES[g_mod].rom_n; struct mac_req *q = (struct mac_req *)kmalloc(sizeof *q + rn);
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA MAC.", 1); return -1; }
-    memset(q, 0, sizeof *q); if (unid_leer(g_rom[g_mod].ruta, 0, q + 1, rn) != (int)rn) { kfree(q); g_rom_firma = 0; avisa("No se pudo leer la ROM.", 1); return -1; }
-    for (int u = 0; u < 4; u++) { (void)disco_mira(u); q->d[u].sect = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
+    memset(q, 0, sizeof *q); if (unid_leer(rr, 0, q + 1, rn) != (int)rn) { kfree(q); g_rom_firma = 0; avisa("No se pudo leer la ROM.", 1); return -1; }
+    for (int u = 0; u < 4; u++) { (void)disco_mira(u); g_m[u] = g_u[u]; q->d[u].sect = g_m[u].sect; q->d[u].solo = (uint32_t)g_m[u].solo; }
     memset(g_pram, 0, sizeof g_pram); { uint32_t n = 0; char *b = vfs_read_alloc(FPRAM, &n); if (b) { if (n == 256) memcpy(g_pram, b, 256); kfree(b); } }
     g_mitad = 0; q->pant = (uint32_t)g_pant; q->modelo = (uint32_t)g_mod; q->factor = vel_ef(); q->hora = mac_hora(); q->rom_n = rn; q->ram_kb = MAC_PERFILES[g_mod].ram_kb; memcpy(q->pram, g_pram, 256);
-    g_quiere = 0; int e = maq_enciende(q, MAC_PERFILES[g_mod].ram_kb * 1024u + (MAC_PERFILES[g_mod].ii ? MAI_MAS : 0)); kfree(q);
+    int e = maq_enciende(q, MAC_PERFILES[g_mod].ram_kb * 1024u + (MAC_PERFILES[g_mod].ii ? MAI_MAS : 0)); kfree(q);
     if (e) { avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
-    g_on = 1; g_ver++; g_disco_rom = rom_dentro ? 20000 : 0;
-#ifndef WEB_HOST_TEST
-    g_hilo = 1; if (!thread_create("somamac", hilo, 0)) { g_hilo = 0; apagada(0); avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
-#else
-    (void)hilo; (void)mide;
-#endif
+    g_disco_rom = rom_dentro ? 20000 : 0; g_pram_hay = 1;
     if (!rom_dentro && !g_u[0].ruta[0] && !g_u[1].ruta[0] && !g_u[2].ruta[0] && !g_u[3].ruta[0]) avisa(g_mod == MACP_CLASSIC ? "No hay ning\303\272n disco. El Classic lleva uno en su ROM: ap\303\241galo y pulsa Arrancar de la ROM." : "No hay ning\303\272n disco: pon abajo un disquete con el sistema.", 0);
+    return 0;
+}
+static int enciende(int rom_dentro)              /* rom_dentro: arrancar del disco que el Classic lleva en la ROM */
+{
+    if (g_on) return 0;
+    if (!g_rom[g_mod].hay) { char m[160]; cpy(m, "Falta la ROM del ", sizeof m); cat(m, MAC_PERFILES[g_mod].largo, sizeof m); cat(m, ". Va en Mi unidad / SOMA MAC / ROM.", sizeof m); avisa(m, 1); return -1; }
+    if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA MAC todav\303\255a se est\303\241 apagando.", 1); return -1; }
+    g_quiere = 0; g_on = 1; g_ver++;
+#ifndef WEB_HOST_TEST
+    if (!thread_create("somamac", hilo, rom_dentro ? (void *)1 : 0)) { g_on = 0; g_hilo = 0; avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
+#else
+    (void)hilo; (void)mide; g_hilo = 0; if (arranca(rom_dentro)) { apagada(0); return -1; }
+#endif
     return 0;
 }
 static void apaga(void)
@@ -470,10 +487,10 @@ static void apaga(void)
 static void pon_vel(int v) { g_vel = v; g_mitad = 0; conf_guarda(); g_ver++; if (g_on) quiere(Q_VEL); }
 static void elige(int u, const char *ruta)       /* «» lo saca */
 {
-    char vieja[RUTA]; cpy(vieja, g_u[u].ruta, sizeof vieja);
+    struct disco_mac d;
     if (ruta[0]) for (int k = 0; k < 4; k++) if (k != u && empieza(g_u[k].ruta, ruta) && !g_u[k].ruta[slen(ruta)]) { avisa("Ese disco ya est\303\241 puesto.", 1); return; }
-    cpy(g_u[u].ruta, ruta, RUTA); if (disco_mira(u)) { cpy(g_u[u].ruta, vieja, RUTA); (void)disco_mira(u); return; }
-    conf_guarda(); g_ver++; if (g_on) quiere((uint32_t)Q_DISCO << u);
+    cpy(d.ruta, ruta, RUTA); if (disco_mide(&d, u)) return;                              /* el que habia sigue puesto */
+    g_u[u] = d; conf_guarda(); g_ver++; if (g_on) quiere((uint32_t)Q_DISCO << u);
 }
 
 /* ---------------------------------------------------------------- un disco duro nuevo, ya con formato */
@@ -513,7 +530,12 @@ static int crea(int u, uint32_t mb)
 }
 
 /* ---------------------------------------------------------------- la ventana */
-void mac_app_init(void) { if (g_ini) return; conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_ini = 1; }
+void mac_app_init(void)                          /* SOMA_1229: 1, leyendo; 2, listo (ver pc_app.c) */
+{
+    if (g_ini == 2) return;
+    int cero = 0; if (!__atomic_compare_exchange_n(&g_ini, &cero, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { while (g_ini != 2) thread_sleep(1); return; }
+    conf_lee(); for (int u = 0; u < 4; u++) (void)disco_mira(u); g_ini = 2;
+}
 void mac_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  mac_app_encendida(void) { return g_on; }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */

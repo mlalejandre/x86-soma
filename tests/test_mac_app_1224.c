@@ -35,7 +35,8 @@ static struct arch *haz(const char *r, const void *b, uint64_t n, int dir) { str
 int unid_mkdir(const char *r, int p) { (void)p; if (busca(r)) return -1; haz(r, 0, 0, 1); return 0; }
 int unid_tam(const char *r, uint64_t *t, int *d) { struct arch *a = busca(r); if (!a) return -1; if (t) *t = a->n; if (d) *d = a->dir; return 0; }
 int unid_leer(const char *r, uint64_t o, void *b, uint32_t n) { struct arch *a = busca(r); if (!a || o > a->n) return -1; if (n > a->n - o) n = (uint32_t)(a->n - o); memcpy(b, a->b + o, n); return (int)n; }
-int unid_pwrite(const char *r, uint64_t o, const void *b, uint32_t n, int p) { (void)p; struct arch *a = busca(r); if (!a || o + n > a->n) return -1; memcpy(a->b + o, b, n); return (int)n; }
+static void (*g_antes)(void); static int g_escr; static char g_donde[200];      /* SOMA_1229: lo que pasa en otros hilos mientras se espera al disco */
+int unid_pwrite(const char *r, uint64_t o, const void *b, uint32_t n, int p) { (void)p; g_escr++; if (g_antes) { void (*f)(void) = g_antes; g_antes = 0; f(); } snprintf(g_donde, sizeof g_donde, "%s", r); struct arch *a = busca(r); if (!a || o + n > a->n) return -1; memcpy(a->b + o, b, n); return (int)n; }
 int unid_escribir(const char *r, const void *b, uint64_t n, int p) { (void)p; haz(r, b, n, 0); return 0; }
 int unid_anadir(const char *r, const void *b, uint32_t n, int p) { (void)p; struct arch *a = busca(r); if (!a) return -1; a->b = realloc(a->b, a->n + n + 1); memcpy(a->b + a->n, b, n); a->n += n; return 0; }
 int unid_borrar(const char *r, int p) { (void)p; struct arch *a = busca(r); if (!a) return -1; a->r[0] = 0; return 0; }
@@ -63,6 +64,7 @@ static void foto(const char *dir, const char *n)
     uint8_t *rgb = malloc(W * H * 3); for (int i = 0; i < W * H; i++) { rgb[i * 3] = (uint8_t)(g_fb[i] >> 16); rgb[i * 3 + 1] = (uint8_t)(g_fb[i] >> 8); rgb[i * 3 + 2] = (uint8_t)g_fb[i]; }
     char r[300]; snprintf(r, sizeof r, "%s/%s.ppm", dir, n); FILE *f = fopen(r, "wb"); if (f) { fprintf(f, "P6 %d %d 255\n", W, H); fwrite(rgb, 3, W * H, f); fclose(f); } free(rgb);
 }
+static void cambia_disco(void) { char t[200]; (void)mac_cmd("duro 2 /usuario/d/nuevo.hda", t, sizeof t); }
 static int hay(int a, int id) { int x, y; foto(0, ""); return mac_app_donde(a, id, &x, &y); }
 static void pulsa(int a, int id) { int x, y; foto(0, ""); if (mac_app_donde(a, id, &x, &y)) mac_app_click(x, y, 0, 0, W, H); else { printf("no esta la zona %d %d\n", a, id); fallos++; } }
 static void corre(int ms) { for (int i = 0; i < ms; i += 16) { g_ms += 16; (void)mac_app_paso(16000); } }
@@ -105,6 +107,11 @@ int main(int argc, char **av)
     /* SOMA_1226_MAC_IICX: el de color: su ROM, su monitor, y se apaga solo */
     { static uint8_t r2[262144]; f = fopen("tests/mac_rom_1226.dat", "rb"); OK(f && fread(r2, 1, sizeof r2, f) > 1000); if (f) fclose(f); haz(MCO_ROM "/iicx.rom", r2, sizeof r2, 0); } OK(strstr(orden("roms"), "Macintosh IIcx: est")); pulsa(MOD, 3); OK(hay(PANT, 0)); pulsa(PANT, 0); OK(strstr(orden("monitor"), "832 x 624")); foto(dir, "10_iicx"); OK(strstr(orden("estado"), "16 MHz"));
     pulsa(ON, 0); OK(mac_app_encendida()); corre(6000); foto(dir, "11_color"); { int azul = 0; for (int i = 0; i < W * H; i++) azul += g_fb[i] == 0x0080FF; OK(azul > 50000); } OK(strstr(orden("informe"), "ROM 97221136")); orden("apaga"); OK(busca("/etc/somamac2.pram") && !mac_app_encendida());
+    /* SOMA_1229_MAQ_HILOS: mientras se escribe un sector (cede la CPU) se cambia el disco: el sector va al viejo, y el nuevo no se toca hasta que el Mac sabe que esta */
+    { struct arch *a = busca("/usuario/d/entero.hda"); haz("/usuario/d/nuevo.hda", a->b, a->n, 0); orden("modelo plus"); orden("disquete 1 /usuario/d/sistema.img"); orden("disquete 2 fuera"); orden("duro 1 fuera"); orden("duro 2 fuera"); OK(strstr(orden("duro 2 /usuario/d/entero.hda"), "Disco puesto")); orden("enciende"); OK(mac_app_encendida());
+      g_escr = 0; g_antes = cambia_disco; for (int i = 0; i < 400 && !g_escr; i++) corre(16); OK(g_escr == 1 && !g_antes); OK(!strcmp(g_donde, "/usuario/d/entero.hda")); OK(strstr(orden("estado"), "nuevo.hda")); orden("apaga"); orden("duro 2 fuera"); }
+    /* un disco que no vale no quita el que hay, y si no se llega a encender no se guarda nada encima de lo que recordaba */
+    { orden("disquete 1 /usuario/d/sistema.img"); OK(strstr(orden("disquete 1 /usuario/d/corto.img"), "peque")); OK(strstr(orden("estado"), "sistema.img")); orden("disquete 1 fuera"); struct arch *p = busca("/etc/somamac.pram"); memset(p->b, 0x5A, 256); haz(MCO_ROM "/1986 lo que sea.ROM", rom, 100, 0); (void)orden("enciende"); OK(!mac_app_encendida() && busca("/etc/somamac.pram")->b[7] == 0x5A); haz(MCO_ROM "/1986 lo que sea.ROM", rom, 131072, 0); }
     /* SOMA_1227_FICHAS: la del SE desde su ventana, la de uno que aun no se enciende, y elegir el Classic desde la suya */
     foto(0, ""); pulsa(17, 1); foto(dir, "12_ficha"); OK(!hay(MOD, 0)); OK(mac_app_key('3')); foto(0, ""); OK(mac_app_key(27) && hay(MOD, 0) && !mac_app_key(27)); OK(strstr(orden("ficha quadra650"), "Quadra 650")); foto(dir, "13_quadra");
     OK(strstr(orden("ficha classic"), "999")); foto(0, ""); { int x = 0, y = 0; OK(mfi_donde(8, mfi_busca("classic"), &x, &y)); mac_app_click(x, y, 0, 0, W, H); } OK(strstr(orden("estado"), "Macintosh Classic") && hay(MOD, 0));

@@ -67,6 +67,9 @@ static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) 
 /* ---------------------------------------------------------------- lo que hay elegido */
 struct unidad_pc { char ruta[RUTA]; uint32_t sect; int solo; };
 static struct unidad_pc g_u[3];                  /* A:, B: y C: */
+/* SOMA_1229_MAQ_HILOS: los discos que la maquina tiene puestos. Solo los toca su hilo, que los copia de g_u al cambiarlos: leer o escribir un disco cede la CPU, y si
+ * mientras tanto se elegia otro en la ventana, el sector del viejo acababa escrito en el nuevo */
+static struct unidad_pc g_m[3];
 /* SOMA_1209_PC_386: la velocidad, en instrucciones por milisegundo, con el ordenador al que se parece; y la maquina: Classic o 386 (los perfiles
  * de pc_maq.c), cada una con la suya */
 #define N_VEL 10
@@ -90,7 +93,7 @@ static int per_a(void) { int k = g_jug; return k >= 0 ? g_j[k].per : g_per; }   
 static int vel_a(void) { int k = g_jug; return k >= 0 ? g_j[k].vel : g_vels[g_per]; }
 static int vel_ef(void) { int v = vel_a(), l = per_a() ? 1 : 0; return g_lento && v > l ? l : v; }      /* la de ahora: sin turbo, la lenta */
 static int g_s_hecho;              /* 1: puestas las lineas de S:; 2: y la del sonido */
-static int g_ini, g_on;                   /* g_on: 0 apagada, 1 encendida */
+static volatile int g_ini; static int g_on;                   /* g_on: 0 apagada, 1 encendida */
 static uint32_t g_ver = 1, g_visto;
 static char g_msg[160]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
@@ -120,7 +123,9 @@ static void conf_lee(void)
     }
     kfree(b);
 }
-static void conf_guarda(void)
+/* SOMA_1229_MAQ_HILOS: la configuracion se guarda desde tres hilos (la ventana, la Terminal y el de la maquina), y escribir en el disco cede la CPU. Escribe uno solo;
+ * si mientras tanto alguien mas quiere, ese mismo la vuelve a escribir al acabar: nunca se mezclan dos, y la ultima que queda es la ultima de verdad */
+static void conf_escribe(void)
 {
     static char b[4 * RUTA + 96]; b[0] = 0; if (g_cd.ruta[0]) { cat(b, "D ", sizeof b); cat(b, g_cd.ruta, sizeof b); cat(b, "\n", sizeof b); }
     for (int i = 0; i < 3; i++) if (g_u[i].ruta[0]) { char k[3] = { (char)('A' + i), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_u[i].ruta, sizeof b); cat(b, "\n", sizeof b); }
@@ -128,6 +133,11 @@ static void conf_guarda(void)
     cat(b, "VEL", sizeof b); for (int i = 0; i < N_PER; i++) { cat(b, " ", sizeof b); num(b, (uint32_t)g_vels[i], sizeof b); } cat(b, "\nPC ", sizeof b); num(b, (uint32_t)g_per, sizeof b); cat(b, "\n", sizeof b);
     uint32_t n = 0; while (b[n]) n++;
     (void)vfs_write(CONF, b, n);
+}
+static void conf_guarda(void)
+{
+    static volatile int va, otra; otra = 1; if (g_ini != 2 || __atomic_exchange_n(&va, 1, __ATOMIC_ACQ_REL)) return;
+    do { while (otra) { otra = 0; conf_escribe(); } __atomic_store_n(&va, 0, __ATOMIC_RELEASE); } while (otra && !__atomic_exchange_n(&va, 1, __ATOMIC_ACQ_REL));
 }
 /* ---------------------------------------------------------------- las imagenes de disco */
 static int64_t tam_de(const char *r, int *solo)
@@ -150,9 +160,8 @@ static int disco_escribe(const struct unidad_pc *u, uint32_t lba, uint32_t n, co
 #endif
 }
 /* mira la imagen elegida para u: 0 bien; -1 no vale (y dice por que) */
-static int disco_mira(int u)
+static int disco_mide(struct unidad_pc *d, int u)
 {
-    struct unidad_pc *d = &g_u[u];
     d->sect = 0;
     if (!d->ruta[0]) return 0;
     int solo; int64_t t = tam_de(d->ruta, &solo);
@@ -166,6 +175,9 @@ static int disco_mira(int u)
     d->sect = (uint32_t)(t >> 9); d->solo = solo;
     return 0;
 }
+static int igual(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+/* SOMA_1229: se mide una copia (cede la CPU) y se cambia de golpe, si entre tanto no se ha puesto otro */
+static int disco_mira(int u) { struct unidad_pc d = g_u[u]; char r[RUTA]; cpy(r, d.ruta, RUTA); int e = disco_mide(&d, u); if (igual(g_u[u].ruta, r)) g_u[u] = d; return e; }
 
 /* ---------------------------------------------------------------- hablar con la maquina */
 static struct pc_ctl *g_c;
@@ -200,10 +212,10 @@ static int orden(uint32_t cmd)                   /* 0 hecha; -1 el proceso murio
     g_c->cmd = cmd; BAR();
     uint32_t seq = g_c->seq + 1; g_c->seq = seq;
     usermode_avisa(g_idx);
-    uint64_t t0 = timer_get_uptime_ms();
+    uint64_t t0 = timer_get_uptime_ms(), t1 = t0;
     while (g_c->hecho != seq) {
         uint32_t f = g_c->f_pide;
-        if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); continue; }
+        if (g_fb && f != g_c->f_hecho) { BAR(); atiende_archivo(); BAR(); g_c->f_hecho = f; usermode_avisa(g_idx); t0 = timer_get_uptime_ms(); if (g_quiere & Q_APAGA && t0 - t1 > 2000) return -1; thread_yield(); continue; }      /* SOMA_1229: pedir archivos sin parar no impide apagarlo */
         if (!vivo() || timer_get_uptime_ms() - t0 > 5000) return -1;
         thread_sleep(1); BAR();
     }
@@ -318,17 +330,18 @@ static int atiende_disco(void)
     uint32_t u = g_c->d_unidad, lba = g_c->d_lba, n = g_c->d_n, e = g_c->d_escribe; BAR();       /* cada valor, una sola vez */
     if (u < 3) g_luz[u] = timer_get_uptime_ms();
     int r = -1;
-    if (u < 3 && n && n * 512u <= PC_BUF_MAX && g_u[u].sect && lba < g_u[u].sect && n <= g_u[u].sect - lba) {
-        if (e) { pasa(PC_BUF_OFF, g_sec, n * 512u, 0); r = disco_escribe(&g_u[u], lba, n, g_sec); }
-        else if (!(r = disco_lee(&g_u[u], lba, n, g_sec))) pasa(PC_BUF_OFF, g_sec, n * 512u, 1);
+    if (u < 3 && n && n * 512u <= PC_BUF_MAX && g_m[u].sect && lba < g_m[u].sect && n <= g_m[u].sect - lba) {
+        if (e) { pasa(PC_BUF_OFF, g_sec, n * 512u, 0); r = disco_escribe(&g_m[u], lba, n, g_sec); }
+        else if (!(r = disco_lee(&g_m[u], lba, n, g_sec))) pasa(PC_BUF_OFF, g_sec, n * 512u, 1);
     }
     g_c->d_res = r; BAR(); g_c->d_listo = 1;
     return r;
 }
 static int pon_disco(int u)
 {
-    if (u == 2 && g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) pasa(PC_BUF_OFF, g_sec, 512, 1);
-    g_c->a[0] = (uint32_t)u; g_c->a[1] = g_u[u].sect; g_c->a[2] = (uint32_t)g_u[u].solo;
+    g_m[u] = g_u[u];
+    if (u == 2 && g_m[2].sect && !disco_lee(&g_m[2], 0, 1, g_sec)) pasa(PC_BUF_OFF, g_sec, 512, 1);
+    g_c->a[0] = (uint32_t)u; g_c->a[1] = g_m[u].sect; g_c->a[2] = (uint32_t)g_m[u].solo;
     return orden(PC_C_DISCO);
 }
 /* la pantalla en texto, para la orden «texto»: de la pagina 437 a UTF-8 solo las letras del castellano; lo demas, un punto */
@@ -434,6 +447,7 @@ static void apagada(int cayo)
     maq_apaga(); sonido_cierra();
     pcu_quiere(g_u[2].ruta, 0);                   /* SOMA_1204_PC_DISCO: con la maquina apagada, C: se puede escribir desde SOMA */
     g_on = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
+    { void *v[5] = { g_img[0], g_img[1], g_sec, g_fb, g_son }; g_img[0] = g_img[1] = 0; g_sec = g_fb = 0; g_son = 0; for (int i = 0; i < 5; i++) if (v[i]) kfree(v[i]); }      /* SOMA_1229: apagada, no ocupa: eran unos 6 MB hasta reiniciar */
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
@@ -448,11 +462,11 @@ static void mide(uint32_t trab, uint32_t hecho)
     if (n < 5) n = 5;
     if (n != g_da) { g_da = n; g_ver++; quiere(Q_VEL); }
 }
+static int arranca(void);
 static void hilo(void *a)
 {
-    (void)a;
+    (void)a; int r = arranca() ? 1 : 0;           /* SOMA_1229: encender tambien es cosa de este hilo */
     uint64_t antes = timer_get_uptime_ms(), debe = 0;                     /* debe: tiempo de la maquina por hacer */
-    int r = 0;
     while (!r) {
         uint64_t t = timer_get_uptime_ms(), d = t - antes;
         if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
@@ -460,7 +474,7 @@ static void hilo(void *a)
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe;
         r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
     }
-    apagada(r < 0);
+    apagada(r < 0 && !(g_quiere & Q_APAGA));
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
 /* SOMA_1205_PC_COMPARTIDA: la carpeta compartida y, en C:, el programa que la ensena a DOS (C:\SOMA\S.COM). La primera vez que C: tiene un
@@ -524,9 +538,13 @@ static int prepara_s(void)
         && anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { g_s_hecho = 2; conf_guarda(); }
     return 1;
 }
-static int enciende(void)
+/* SOMA_1229_MAQ_HILOS: lanzar el proceso, medir los discos y preparar S: tarda (un tercio de segundo en QEMU, y con un pendrive ocupado, segundos). Lo hacia el hilo que
+ * pulsaba el boton, el del escritorio, y todo SOMA se quedaba quieto; y como cede la CPU, dos ordenes a la vez lanzaban dos procesos. Ahora el turno se coge de
+ * golpe en enciende() y el trabajo es del hilo de la maquina */
+static int g_abre_cd;
+static int arranca(void)
 {
-    if (g_on || g_hilo) return 0;
+    while (__atomic_load_n(&g_abre_cd, __ATOMIC_ACQUIRE)) thread_sleep(5);
     for (int i = 0; i < 2; i++) if (!g_img[i]) g_img[i] = (uint32_t *)kmalloc(PC_IMG_MAX);
     if (!g_sec) g_sec = (uint8_t *)kmalloc(PC_BUF_MAX);
     if (!g_fb) g_fb = (uint8_t *)kmalloc(PC_BUF_MAX);
@@ -534,24 +552,28 @@ static int enciende(void)
     struct pc_req *q = (struct pc_req *)kmalloc(sizeof *q);
     if (!q || !g_sec || !g_img[0] || !g_img[1]) { if (q) kfree(q); avisa("No hay memoria para encender SOMA PC.", 1); return -1; }
     memset(q, 0, sizeof *q);
-    for (int u = 0; u < 3; u++) { (void)disco_mira(u); q->d[u].total = g_u[u].sect; q->d[u].solo = (uint32_t)g_u[u].solo; }
-    if (g_u[2].sect && !disco_lee(&g_u[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
+    for (int u = 0; u < 3; u++) { (void)disco_mira(u); g_m[u] = g_u[u]; q->d[u].total = g_m[u].sect; q->d[u].solo = (uint32_t)g_m[u].solo; }
+    if (g_m[2].sect && !disco_lee(&g_m[2], 0, 1, g_sec)) memcpy(q->mbr[0], g_sec, 512);
     { const char *e = 0; if (g_cd.ruta[0] && pci_abre(g_cd.ruta, &e)) { avisa(e, 1); g_cd.ruta[0] = 0; } q->cd = pci_sectores() != 0; }
     q->perfil = (uint32_t)per_a(); q->ipms = VEL[vel_ef()]; q->arranque = g_jug >= 0; q->compartida = g_fb && prepara_s();
     pcu_quiere(g_u[2].ruta, 1);                   /* desde aqui, C: es de DOS: SOMA solo lo lee */
 #ifndef WEB_HOST_TEST
     q->hora = hora_utc_seg() + (int64_t)hora_desfase() * 60;
 #endif
-    g_quiere = 0; g_da = 100;
     int e = maq_enciende(q, PER_RAM[per_a()]);
     kfree(q);
-    if (e) { pcu_quiere(g_u[2].ruta, 0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
-    g_on = 1; g_ver++;
+    if (e) { avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
+    return 0;
+}
+static int enciende(void)
+{
+    if (g_on) return 0;
+    if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA PC todav\303\255a se est\303\241 apagando.", 1); return -1; }
+    g_quiere = 0; g_da = 100; g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
-    g_hilo = 1;
-    if (!thread_create("somapc", hilo, 0)) { g_hilo = 0; apagada(0); avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
+    if (!thread_create("somapc", hilo, 0)) { apagada(0); g_hilo = 0; avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
 #else
-    (void)hilo;
+    (void)hilo; g_hilo = 0; if (arranca()) { apagada(0); return -1; }
 #endif
     return 0;
 }
@@ -575,7 +597,7 @@ static void juegos_mira(void)                     /* vuelve a leer la carpeta */
 static int enciende(void);
 static int juega(int i)
 {
-    if (g_on || g_hilo || i < 0 || i >= g_jn) return -1;
+    if (g_on || i < 0 || i >= g_jn) return -1;
     if (!pcu_montada() || vfs_size(PCU_RUTA "/COMMAND.COM") <= 0) { avisa("Para jugar hace falta DOS en C:. Arranca con el disquete 1 de MS-DOS e inst\303\241lalo.", 1); return -1; }
     g_jug = i; if (enciende()) { g_jug = -1; return -1; }
     g_vista = 0; return 0;
@@ -591,9 +613,8 @@ static void apaga(void)
 }
 static void elige(int u, const char *ruta)       /* «» la saca */
 {
-    char vieja[RUTA]; cpy(vieja, g_u[u].ruta, sizeof vieja);
-    cpy(g_u[u].ruta, ruta, RUTA);
-    if (disco_mira(u)) { cpy(g_u[u].ruta, vieja, RUTA); (void)disco_mira(u); return; }
+    struct unidad_pc d; cpy(d.ruta, ruta, RUTA); d.solo = 0; if (disco_mide(&d, u)) return;      /* el que habia sigue puesto */
+    g_u[u] = d;
     conf_guarda(); g_ver++;
     if (u == 2) { g_s_hecho = 0; conf_guarda(); pcu_quiere(g_u[2].ruta, g_on); }
     if (g_on) quiere((uint32_t)Q_DISCO << u);
@@ -636,8 +657,14 @@ static int crea(uint32_t cil)                     /* 0 en marcha; -1 no se puede
 }
 
 /* ---------------------------------------------------------------- la ventana */
-void pc_app_init(void) { if (g_ini) return; g_ini = 1; conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); pcu_quiere(g_u[2].ruta, 0); }
-void pc_app_vigila(void) { if (!g_ini) { if (vfs_size(CONF) > 0) pc_app_init(); } else pcu_mira(); }
+/* SOMA_1229: 1, leyendo; 2, listo. Quien llega mientras tanto espera: antes seguia con lo de fabrica, y al tocar algo se guardaba encima de lo que habia */
+void pc_app_init(void)
+{
+    if (g_ini == 2) return;
+    int cero = 0; if (!__atomic_compare_exchange_n(&g_ini, &cero, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { while (g_ini != 2) thread_sleep(1); return; }
+    conf_lee(); for (int u = 0; u < 3; u++) (void)disco_mira(u); g_ini = 2; pcu_quiere(g_u[2].ruta, 0);
+}
+void pc_app_vigila(void) { if (g_ini != 2) { if (vfs_size(CONF) > 0) pc_app_init(); } else pcu_mira(); }
 void pc_app_close(void) { apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  pc_app_encendida(void) { return g_on; }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
@@ -839,8 +866,10 @@ int pc_app_donde(int a, int id, int *x, int *y) { for (int i = g_nz - 1; i >= 0;
 static void elige_cd(const char *r)
 {
     if (g_on) { cpy(g_cd.ruta, r, RUTA); conf_guarda(); quiere(Q_CD); g_ver++; return; }
+    if (__atomic_exchange_n(&g_abre_cd, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: a\303\272n se est\303\241 abriendo el CD anterior.", 1); return; }
     const char *e = 0; cpy(g_cd.ruta, r, RUTA); if (r[0] && pci_abre(r, &e)) { avisa(e, 1); g_cd.ruta[0] = 0; }
     if (!r[0]) pci_cierra();
+    __atomic_store_n(&g_abre_cd, 0, __ATOMIC_RELEASE);
     if (g_cd.ruta[0]) avisa("CD puesto.", 0);
     conf_guarda(); g_ver++;
 }

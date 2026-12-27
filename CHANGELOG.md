@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1229_MAQ_HILOS -->
+### SOMA PC y SOMA MAC, sin parar el escritorio ni pisarse entre hilos (1229)
+
+- Cambiar de disco mientras se escribía podía dejar un sector en el disco nuevo; encender paraba el escritorio un tercio de segundo y se podía encender dos veces. Los dos lo hacen ya en su propio hilo, con su copia de los discos, y al apagar devuelven unos 10 MB.
+
 <!-- SOMA_1228_FICHAS_DATOS -->
 ### Las fichas, comparadas con Wikipedia (1228)
 
