@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1218_PC_ASPECTO -->
+### SOMA PC con aspecto de ordenador (1218)
+
+- **SOMA PC** enseña el microchip de cada ordenador, botones de encendido, Reset y Turbo, un marcador de MHz y las unidades con su luz. Los archivos que se sueltan en la ventana van a la carpeta compartida con DOS.
+
 <!-- SOMA_1217_PC_286_MMX -->
 ### SOMA PC: un 286 y un Pentium MMX (1217)
 

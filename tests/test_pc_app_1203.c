@@ -9,6 +9,7 @@
 #include "pc_app.h"
 #include "pc_prog_1202.h"
 #include "pc_juegos.h"
+#include "pc_dibujo_1218.h"
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
 static uint64_t g_ms = 1000; uint64_t timer_get_uptime_ms(void) { return g_ms; }
@@ -51,6 +52,10 @@ static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_pc_app_1203: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
 #define W 1000
 #define H 760
+static char g_solt[300]; int pcx_recibe(const char *r, uint32_t n, void (*f)(const char *, int)) { snprintf(g_solt, sizeof g_solt, "%.*s", (int)n, r); f("2 archivos copiados.", 0); return 0; }
+/* pulsar en una zona (los numeros de enum Z_* de pc_app.c) */
+enum { ON = 1, CREA = 4, TAM = 5, PER = 7, SACA = 10, VISTA = 11, TURBO = 17 };
+static void pulsa(int a, int id) { int x, y; if (pc_app_donde(a, id, &x, &y)) pc_app_click(x, y, 0, 0, 1000, 760); else { printf("no esta la zona %d %d\n", a, id); } }
 static void foto(const char *dir, const char *n)
 {
     pc_app_render(0, 0, W, H, 1);
@@ -70,7 +75,7 @@ int main(int argc, char **av)
     OK(strstr(orden("disco a /usuario/malo.img"), "no es de un disco"));
     OK(strstr(orden("disco a /usuario/DOS/prueba.img"), "Disco puesto")); OK(strstr(g_conf, "A /usuario/DOS/prueba.img"));
     foto(dir, "2_con_disquete");
-    pc_app_click(40, 25, 0, 0, W, H); OK(pc_app_encendida());               /* el boton Encender */
+    pulsa(ON, 0); OK(pc_app_encendida());               /* el boton Encender */
     corre(2000); OK(pc_app_tick());
     OK(strstr(orden("texto"), "HOLA 0280 0061 4F12 0102 0001"));
     g_tecla[0x1E] = 1; corre(64); g_tecla[0x1E] = 0; corre(64);
@@ -91,8 +96,8 @@ int main(int argc, char **av)
     OK(pc_app_key(27)); corre(200);                  /* encendida, Esc es de DOS */
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
-    pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
-    pc_app_click(W - 40, H - 30, 0, 0, W, H); foto(0, ""); pc_app_click(W / 2 - 180, H / 2 + 45, 0, 0, W, H); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco C.img") && !g_pcu_enc); OK(strstr(g_conf, "C /usuario/SOMA PC/Disco C.img")); foto(dir, "6_creado");
+    foto(0, ""); pulsa(CREA, 0); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
+    pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 0); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco C.img") && !g_pcu_enc); OK(strstr(g_conf, "C /usuario/SOMA PC/Disco C.img")); foto(dir, "6_creado");
     orden("enciende"); OK(g_pcu_enc); corre(1000); OK(strstr(orden("texto"), "Disco duro 1: 99 MB")); orden("apaga"); OK(!g_pcu_enc);
     /* SOMA_1206_PC_VGA: el raton, con la escena 14 de tests/pc_vga_1206.dat (modo 13h; su flecha blanca va donde el puntero) */
     { FILE *f = fopen("tests/pc_vga_1206.dat", "rb"); memset(g_img, 0, sizeof g_img); OK(f && fread(g_img, 1, 4096, f) == 4096); if (f) fclose(f); g_img[3] = 14; }
@@ -105,14 +110,18 @@ int main(int argc, char **av)
     { int n = 0; for (int y = H / 2 - 2; y < H / 2 + 50; y++) for (int x = W / 2 - 2; x < W / 2 + 50; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
     orden("apaga"); OK(!pc_app_tapa(W / 2, 380));
     /* SOMA_1211_PC_JUEGOS: la lista; se cambia el programa y la velocidad del primero y se juega: su maquina, su .BAT y las lineas de AUTOEXEC */
-    g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco C.img"); foto(0, ""); pc_app_click(150, 25, 0, 0, W, H); foto(dir, "9_juegos");
+    g_c = 1; orden("modelo classic"); orden("disco a fuera"); orden("disco c /usuario/SOMA PC/Disco C.img"); foto(0, ""); pulsa(VISTA, 0); foto(dir, "9_juegos");
     OK(strstr(orden("juegos"), "MONKEY  (MONKEY.EXE, 386, 4 MB, 386 a 33 MHz)")); foto(0, "");
     OK(strstr(orden("juega NOESTA"), "No est")); OK(strstr(orden("juega DOOM2"), "Jugando a DOOM2")); OK(pc_app_encendida() && strstr(orden("estado"), "Juego: DOOM2") && strstr(T, "386, 4 MB"));
     OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "SONIDO.BAT CALL") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "SET BLASTER=A220 I5 D1")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));
     orden("velocidad 7"); OK(!strcmp(g_jconf, "DOOM2 DOOM2.EXE 1 6\n")); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
     orden("enciende"); OK(!strcmp(g_bat, "@REM\r\n")); OK(!strstr(orden("estado"), "Juego:") && strstr(T, "8086")); orden("apaga");
     { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 486 a 66 MHz)")); }
-    g_c = 0;
+    /* SOMA_1218_PC_ASPECTO: elegir en la galeria, el turbo, y soltar archivos */
+    g_c = 0; orden("disco c fuera"); foto(0, ""); if (strstr(orden("juegos"), "No hay")) { foto(0, ""); pulsa(VISTA, 0); } foto(0, ""); pulsa(PER, 5); OK(strstr(orden("estado"), "Pentium MMX")); foto(dir, "11_galeria"); pulsa(PER, 2); foto(0, "");
+    pulsa(TURBO, 0); OK(strstr(orden("turbo no"), "no")); foto(dir, "12_sin_turbo"); orden("enciende"); corre(300); foto(0, ""); pulsa(TURBO, 0); corre(300); foto(dir, "13_turbo"); orden("apaga"); foto(0, "");
+    { int x = 0, y = 0; static const char U[] = "/usuario/DOS/prueba.img", V[] = "/usuario/a.txt\n/usuario/b"; OK(pc_app_donde(9, 0, &x, &y)); OK(!strcmp(pc_app_encima(U, sizeof U - 1, x, y), "Poner en A:")); OK(!strcmp(pc_app_encima(V, sizeof V - 1, x, y), "Copiar en S:"));
+      OK(!strcmp(pc_app_encima(U, sizeof U - 1, W / 2, H / 2), "Copiar en S:")); pc_app_suelta(V, sizeof V - 1, W / 2, H / 2); OK(!strcmp(g_solt, V)); orden("disco a fuera"); pc_app_suelta(U, sizeof U - 1, x, y); OK(strstr(orden("estado"), "A: /usuario/DOS/prueba.img")); }
     if (fallos) return 1;
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;

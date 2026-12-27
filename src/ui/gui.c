@@ -217,6 +217,7 @@ static int hz_tac_bucle;                           /* SOMA_910_TACTIL_DESLIZA: e
 static int hz_tema_tematizable(enum app_mode a)
 {
     switch (a) {
+    case APP_SOMAPC: return 0;                      /* SOMA_1218_PC_ASPECTO: es una maquina, con sus colores */
     case APP_SOMA_APP: return 0;                    /* SOMA_509_TEMA_APPS: las demas siguen el tema; lo que es contenido (la pagina, la
                                                        hoja, la partitura, la web, las fotos y el video) se pinta sin el (fb_tema_pon(0)) */
     default: return 1;

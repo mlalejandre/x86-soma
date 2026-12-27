@@ -150,7 +150,7 @@ static void arr_mira(int32_t x, int32_t y)
                 g_arr.accion = g_arr.copia ? "Copiar aqu\303\255" : "Mover aqu\303\255";
             }
         } else if (g_arr.tipo == ARR_RUTAS) {                             /* SOMA_765_SOLTAR: las demas aplicaciones */
-            g_arr.accion = w->app == APP_MONTAJE ? montaje_gui_encima(g_arr.datos, g_arr.n, x, y) : arr_app_accion(w->app);   /* SOMA_950 */
+            g_arr.accion = w->app == APP_MONTAJE ? montaje_gui_encima(g_arr.datos, g_arr.n, x, y) : w->app == APP_SOMAPC ? pc_app_encima(g_arr.datos, g_arr.n, x, y) : arr_app_accion(w->app);   /* SOMA_950, SOMA_1218 */
             g_arr.acepta = g_arr.accion != 0;
         }
         return;
@@ -280,6 +280,7 @@ static void arr_suelta(void)
         her_win_x = w->x; her_win_y = w->y; her_win_w = w->w; her_win_h = w->h;   /* el bucle hace HER_SYNC_WIN */
         if (w->app == APP_FILE_MANAGER) fm_arr_suelta(w->term_slot, g_arr.carpeta, g_arr.datos, g_arr.n, g_arr.copia);
         else if (w->app == APP_MONTAJE) montaje_gui_suelta(g_arr.datos, g_arr.n, mouse_x, mouse_y);   /* SOMA_950 */
+        else if (w->app == APP_SOMAPC) pc_app_suelta(g_arr.datos, g_arr.n, mouse_x, mouse_y);        /* SOMA_1218_PC_ASPECTO */
         else arr_entrega(w->app);                                       /* SOMA_765_SOLTAR */
     } else if (acepta && dest == ARR_DEST_DOCK) {                     /* SOMA_772_DOCK */
         dock_arr_suelta(g_arr.tipo, g_arr.datos, g_arr.n);

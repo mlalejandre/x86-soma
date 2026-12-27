@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-939 documentos.
+940 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1218 | [la ventana de SOMA PC, como un ordenador de verdad](PARCHE_1218_PC_ASPECTO.md) |
 | 1217 | [SOMA PC, un 286 y un Pentium MMX](PARCHE_1217_PC_286_MMX.md) |
 | 1216 | [el teclado de SOMA PC, para el instalador de MS-DOS 6.22](PARCHE_1216_PC_TECLADO.md) |
 | 1215 | [Sound Blaster Pro y Sound Blaster 16 en SOMA PC, con OPL3](PARCHE_1215_PC_SB16.md) |
