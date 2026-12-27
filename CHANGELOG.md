@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1222_MAC -->
+### SOMA MAC: la máquina (1222)
+
+- **SOMA MAC** empieza: un Macintosh Plus, SE o Classic, con su 68000, su pantalla, su sonido y sus discos. Aún sin ventana.
+
 <!-- SOMA_1221_PC_VOODOO -->
 ### SOMA PC tiene una Voodoo (1221)
 

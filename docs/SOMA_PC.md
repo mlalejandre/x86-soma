@@ -37,7 +37,7 @@ la de verdad (procesador, coprocesador, VGA, AdLib), no con lo que use un progra
 ## Números de parche
 
 La serie de SOMA PC empieza en el **1201**. Se hizo a la vez que la del navegador (1131 a 1136), en otra conversación, y por eso no hay
-parches del 1137 al 1200. Desde el 1211 hay una sola línea: el siguiente es el 1222, sea de lo que sea. Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
+parches del 1137 al 1200. Desde el 1211 hay una sola línea. Del 1222 en adelante, el número siguiente está en [SOMA_MAC.md](SOMA_MAC.md). Lo de SOMA PC va en archivos propios (`src/apps/pc_*`,
 `src/user/pcsvc.c`, `src/core/pc_*abi.h`, `tests/*pc_*`) más las líneas que dan de alta la ventana en `src/ui`.
 
 ## Fases
