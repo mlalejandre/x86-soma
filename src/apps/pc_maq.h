@@ -44,6 +44,7 @@ struct pc_raton {
     uint16_t pul[3][3], sol[3][3];                                        /* por boton: cuantas veces, y donde la ultima */
     uint32_t man; uint16_t man_m, man_ev; int puesto;                     /* la rutina del programa (seg:desp), que sucesos quiere y cuales han pasado */
     uint64_t uso;                                                         /* cuando lo ha mirado por ultima vez */
+    int ax, ay, hay; uint8_t movido, vez; uint64_t vez_t, libre_t;        /* SOMA_1257_RATON_JUEGOS: donde estaba el puntero de SOMA (0 a 65535); y hasta cuando manda lo que se mueve y no donde esta */
 };
 /* SOMA_1220_PC_IDE: el raton PS/2, por el 8042 (ordenes A7h a A9h, D3h y D4h, IRQ 12) y por la INT 15h, AH = C2h. Manda lo que falta para que el puntero
  * del programa este donde esta el de SOMA, a pasos cortos: asi no lo acelera */
@@ -156,6 +157,7 @@ int  pcr_usa(const struct pc_maq *m);          /* el programa de dentro usa el r
 int  pcr_irq(struct pc_maq *m);                 /* 1: hay que llamar a la rutina del programa, con los registros ya puestos */
 void pcr_vigila(struct pc_maq *m);              /* pone INT 33h si DOS la ha dejado vacia */
 void pcp_reinicia(struct pc_maq *m); void pcp_orden(struct pc_maq *m, uint8_t v); int pcp_saca(struct pc_maq *m); int pcp_tiene(const struct pc_maq *m); int pcp_c2(struct pc_maq *m); int pcp_irq(struct pc_maq *m);   /* SOMA_1220_PC_IDE: el raton PS/2 */
+void pcm_raton_empuja(struct pc_maq *m, int dx, int dy);        /* lo que se mueve contra el borde de la pantalla, en pantallas de 640 x 400 */
 void pcm_raton(struct pc_maq *m, int fx, int fy, int botones);   /* donde esta en la pantalla, de 0 a 65535 */
 /* pc_bios.c */
 void pcb_rom(struct pc_maq *m);               /* escribe la ROM */

@@ -75,7 +75,7 @@ def main(completa=False):      # completa: SOMA_1210_PC_COMPLETA, lo mismo a pan
     if v:
         x0, y0, x1, y1 = min(p[0] for p in v), min(p[1] for p in v), max(p[0] for p in v), max(p[1] for p in v); print('  raya de %d,%d a %d,%d' % (x0, y0, x1, y1)); ck(80 < x1 - x0 < 400 and 50 < y1 - y0 < 300, 'va por donde ha ido el raton')
         # un solo puntero: cerca del final hay una flecha blanca y no dos
-        bl = sum(1 for y in range(max(0, y1 - 40), min(H, y1 + 60)) for x in range(max(0, x1 - 40), min(W, x1 + 60)) if min(b.getpixel((x, y))) > 235); print('  blancos junto al final:', bl); ck(40 < bl < 900, 'el puntero')
+        bl = sum(1 for y in range(max(0, y1 - 40), min(H, y1 + 60)) for x in range(max(0, x1 - 40), min(W, x1 + 60)) if min(b.getpixel((x, y))) > 235); print('  blancos junto al final:', bl); ck(40 < bl < 1300, 'el puntero')      # con la pantalla nitida (SOMA_1254) hay mas puntos del todo blancos: 988 a 1920 x 1080
     if completa:
         m('sendkey alt-ret 80', 3); c = foto('g3_ventana'); ck(max(max(c.getpixel((x, 10))) for x in range(0, W, 3)) > 60, 'Alt+Intro vuelve a la ventana')
     m('mouse_button 2', 0.3); m('mouse_button 0', 1.5); foto('g3_fuera')

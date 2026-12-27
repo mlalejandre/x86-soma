@@ -91,7 +91,7 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         uint32_t us = c->a[0]; if (us > 100000) us = 100000;
         if (!(o->pedido && !c->d_listo)) {
             uint64_t t0 = m->t;
-            teclas(o); pcm_raton(m, (int)(c->raton_x & 0xFFFF), (int)(c->raton_y & 0xFFFF), (int)(c->raton_b & 7));
+            teclas(o); { int32_t x = c->raton_ex, y = c->raton_ey; pcm_raton_empuja(m, x - o->ex, y - o->ey); o->ex = x; o->ey = y; } pcm_raton(m, (int)(c->raton_x & 0xFFFF), (int)(c->raton_y & 0xFFFF), (int)(c->raton_b & 7));
             /* SOMA_1206_PC_VGA: la foto se hace justo cuando el haz acaba la pantalla, como la veria un monitor: a mitad de cuadro saldrian los
              * dibujos a medio borrar de los juegos que pintan en el retrazo */
             uint32_t v = pcv_retrazo(m, us); int e = 0;

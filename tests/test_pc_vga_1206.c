@@ -53,6 +53,11 @@ int main(int argc, char **av)
     { uint16_t n = w(0x618); pcm_raton(&M, 65535, 0, 2); (void)pcm_corre(&M, 5000); OK(w(0x618) == n, "quieto no avisa"); }
     OK(pcr_usa(&M), "usa el raton");
     pcm_raton(&M, 32768, 32768, 0); (void)pcm_corre(&M, 5000); pcm_imagen(&M, px, &an, &al, 0); { int n = 0; for (int y = 200; y < 232; y++) for (int x = 320; x < 352; x++) n += px[y * an + x] == 0xFFFFFF; OK(n > 100 && n < 500 && px[0] == 0, "la flecha: %d", n); }
+    /* SOMA_1257_RATON_JUEGOS: lo movido, con el puntero encerrado en un punto; contra el borde; y con un juego que lo devuelve al centro cada vez */
+    { struct pc_raton *r = &M.raton; pcm_raton(&M, 32768, 32768, 0); r->x0 = r->x1 = 320; r->mx = r->my = 0; pcm_raton(&M, 32768 + 6554, 32768, 0); OK(r->mx == 64 && r->x == 320, "encerrado: %d", r->mx); r->x0 = 0; r->x1 = 639;
+      pcm_raton(&M, 65535, 32768, 0); r->mx = 0; pcm_raton(&M, 65535, 32768, 0); OK(r->mx == 0, "quieto: %d", r->mx); pcm_raton_empuja(&M, 50, -30); pcm_raton(&M, 65535, 32768, 0); OK(r->mx == 50 && r->my == -30 && r->x == 639, "contra el borde: %d %d", r->mx, r->my);
+      int giro = 0; for (int i = 0; i < 40; i++) { if (i >= 20) { giro += r->x - 320; pcm_raton_empuja(&M, 10, 0); } M.c.r[PC_AX].w = 4; M.c.r[PC_CX].w = 320; M.c.r[PC_DX].w = 100; pcr_int33(&M); if (i >= 20) pcm_raton_empuja(&M, 7, 0); pcm_raton(&M, 65535, 32768, 0); M.t += PC_HZ / 60; } OK(giro == 19 * 7, "vuelve al centro: %d", giro);
+      M.t += 3ull * PC_HZ; pcm_raton(&M, 16384, 32768, 0); OK(r->x == 160, "y luego, donde esta: %d", r->x); }
     if (mal) { printf("test_pc_vga_1206: %d MAL\n", mal); return 1; }
     puts("test_pc_vga_1206: OK (15 pantallas como la VGA de QEMU, panoramica, paletas, retrazo y raton)");
     return 0;

@@ -49,6 +49,7 @@ struct pc_ctl {
     /* SOMA_1206_PC_VGA: donde esta el puntero dentro de la pantalla (0-65535 en cada eje) y los botones (1 izquierdo, 2 derecho); el proceso
      * dice si el programa de dentro usa el raton (entonces el puntero de SOMA se quita de encima) */
     volatile uint32_t raton_x, raton_y, raton_b, raton_usa;
+    volatile int32_t  raton_ex, raton_ey;  /* SOMA_1257: lo empujado contra los bordes desde que se encendio, en pantallas de 640 x 400 */
     volatile uint32_t son_n;               /* SOMA_1207_PC_SONIDO: pares en PC_SON_OFF tras cada PC_C_CORRE */
     volatile uint32_t w, h;                /* el tamano de la pantalla */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */

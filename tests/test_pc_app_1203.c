@@ -117,6 +117,8 @@ int main(int argc, char **av)
     orden("disco c fuera"); orden("disco a /usuario/DOS/prueba.img"); OK(strstr(orden("modelo 386"), "4 MB")); foto(dir, "8_modelo"); orden("enciende"); OK(strstr(orden("modelo classic"), "antes")); corre(1500); foto(0, "");
     { int cx = W / 2, cy = 380, n = 0; (void)pc_app_mouse(cx, cy, 0, 0, W, H, 0, 0); corre(100); OK(pc_app_tapa(cx, cy)); OK(!pc_app_tapa(5, 5)); foto(dir, "7_raton");
       for (int y = cy - 2; y < cy + 40; y++) for (int x = cx - 2; x < cx + 40; x++) n += (g_fb[y * W + x] & 0xFFFFFF) == 0xFFFFFF; OK(n > 100); }
+    /* SOMA_1257_PAUSA: se queda como esta, se ve que lo esta, y sigue pulsando la pantalla, Intro o el boton */
+    { extern uint32_t pc_app_mips(void); foto(0, ""); pulsa(21, 0); uint32_t m0 = pc_app_mips(); corre(500); OK(pc_app_mips() == m0); foto(dir, "7b_pausa"); OK(!pc_app_tapa(W / 2, 380)); pc_app_click(W / 2, 380, 0, 0, W, H); corre(500); OK(pc_app_mips() > m0); OK(strstr(orden("pausa"), "en pausa")); m0 = pc_app_mips(); corre(200); OK(pc_app_mips() == m0); OK(pc_app_key(13)); corre(200); OK(pc_app_mips() > m0); }
     /* SOMA_1210_PC_COMPLETA: Alt+Intro la pide una vez; en ella, el raton sigue yendo a su sitio */
     OK(!pc_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 1; corre(200); OK(pc_app_completa_pedida()); OK(!pc_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 0; corre(64); OK(!pc_app_completa_pedida());
     memset(g_fb, 0, (size_t)W * H * 4); pc_app_pinta_completa(W, H); (void)pc_app_mouse(W / 2, H / 2, 0, 0, W, H, 0, 0); corre(100); pc_app_pinta_completa(W, H);

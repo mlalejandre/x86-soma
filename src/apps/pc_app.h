@@ -10,6 +10,7 @@ int  pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 void pc_app_pinta_completa(uint32_t W, uint32_t H);   /* SOMA_1210_PC_COMPLETA: solo la pantalla del PC, a 4:3 */
 int  pc_app_completa_pedida(void);                    /* 1 una vez: entrar, o salir si ya se esta (Alt+Intro, el boton o la orden) */
 int  pc_app_tapa(int32_t mx, int32_t my);       /* SOMA_1206_PC_VGA: 1 si ahi el raton es del programa de DOS: el puntero de SOMA sobra */
+void pc_app_empuja(int32_t dx, int32_t dy, uint32_t W, uint32_t H);                      /* SOMA_1257: a pantalla completa, lo que se mueve el raton contra el borde */
 int  pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held);
 /* SOMA_1218_PC_ASPECTO: arrastrar archivos encima: que pasaria al soltarlos ahi (0: nada), y soltarlos. rutas, separadas por '\n' */
 const char *pc_app_encima(const char *rutas, uint32_t n, int32_t mx, int32_t my);

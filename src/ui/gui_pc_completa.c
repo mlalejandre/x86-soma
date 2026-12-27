@@ -4,9 +4,9 @@
  * grande que quepa. Todas las teclas son de DOS menos Alt+Intro, que sale; Esc tambien es de DOS. El raton sigue siendo el de DOS. Si la maquina se apaga, se
  * vuelve a la ventana. Al entrar, un aviso de como se sale. */
 #define PCC_AVISO_MS 3500u
-struct maq_completa { const char *nombre; int (*encendida)(void), (*tick)(void), (*pedida)(void); int (*clic)(int32_t, int32_t, uint32_t, uint32_t, uint32_t, uint32_t); int (*raton)(int32_t, int32_t, uint32_t, uint32_t, uint32_t, uint32_t, int, int); int (*tecla)(char); int (*tapa)(int32_t, int32_t); uint32_t (*version)(void); void (*pinta)(uint32_t, uint32_t); };      /* SOMA_1224_MAC_VENTANA: SOMA MAC: las dos ventanas la usan */
-static const struct maq_completa PCC = { "[SOMAPC] ", pc_app_encendida, pc_app_tick, pc_app_completa_pedida, pc_app_click, pc_app_mouse, pc_app_key, pc_app_tapa, pc_app_version, pc_app_pinta_completa };
-static const struct maq_completa MCC = { "[SOMAMAC] ", mac_app_encendida, mac_app_tick, mac_app_completa_pedida, mac_app_click, mac_app_mouse, mac_app_key, mac_app_tapa, mac_app_version, mac_app_pinta_completa };
+struct maq_completa { const char *nombre; int (*encendida)(void), (*tick)(void), (*pedida)(void); int (*clic)(int32_t, int32_t, uint32_t, uint32_t, uint32_t, uint32_t); int (*raton)(int32_t, int32_t, uint32_t, uint32_t, uint32_t, uint32_t, int, int); int (*tecla)(char); int (*tapa)(int32_t, int32_t); uint32_t (*version)(void); void (*pinta)(uint32_t, uint32_t); void (*empuja)(int32_t, int32_t, uint32_t, uint32_t); };      /* empuja: puede faltar */      /* SOMA_1224_MAC_VENTANA: SOMA MAC: las dos ventanas la usan */
+static const struct maq_completa PCC = { "[SOMAPC] ", pc_app_encendida, pc_app_tick, pc_app_completa_pedida, pc_app_click, pc_app_mouse, pc_app_key, pc_app_tapa, pc_app_version, pc_app_pinta_completa, pc_app_empuja };
+static const struct maq_completa MCC = { "[SOMAMAC] ", mac_app_encendida, mac_app_tick, mac_app_completa_pedida, mac_app_click, mac_app_mouse, mac_app_key, mac_app_tapa, mac_app_version, mac_app_pinta_completa, 0 };
 static void her_pc_completa(uint32_t W, uint32_t H, const struct maq_completa *q)
 {
     mouse_erase_cursor();
@@ -19,11 +19,12 @@ static void her_pc_completa(uint32_t W, uint32_t H, const struct maq_completa *q
         if (q->pedida()) break;
         int32_t dx, dy; int clk, guard = 0, mueve = 0;
         while (guard++ < 64 && mouse_poll(&dx, &dy, &clk)) {
-            mouse_x += dx; mouse_y -= dy; mueve |= dx || dy;
+            mouse_x += dx; mouse_y -= dy; mueve |= dx || dy; int32_t qx = mouse_x, qy = mouse_y;
             if (mouse_x < 0) mouse_x = 0;
             if (mouse_x >= (int32_t)W) mouse_x = (int32_t)W - 1;
             if (mouse_y < 0) mouse_y = 0;
             if (mouse_y >= (int32_t)H) mouse_y = (int32_t)H - 1;
+            if (q->empuja && (qx != mouse_x || qy != mouse_y)) q->empuja(qx - mouse_x, qy - mouse_y, W, H);      /* SOMA_1257: lo que se ha pasado del borde */
             if (clk) (void)q->clic(mouse_x, mouse_y, 0, 0, W, H);
         }
         (void)mouse_wheel_take();

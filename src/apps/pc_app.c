@@ -112,6 +112,8 @@ static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_RE
 static uint32_t *g_img[2]; static volatile int g_cual, g_iw, g_ih;
 static volatile uint32_t g_mips_k;
 static void avisa(const char *s, int malo) { cpy(g_msg, s, sizeof g_msg); g_msg_t = timer_get_uptime_ms(); g_msg_malo = malo; g_ver++; gui_despierta(); }
+/* SOMA_1257_PAUSA: 1, pedida; 2, ya callada. El ordenador se queda como esta; si se le pide algo (otro disco, reiniciar), se atiende */
+static volatile int g_pausa; static void pausa(int si) { g_pausa = si; g_ver++; gui_despierta(); }
 
 static void conf_lee(void)
 {
@@ -291,8 +293,10 @@ static void raton_mira(int32_t mx, int32_t my, int bot)
     if ((bot & 4) && en_pantalla(mx, my)) g_der = timer_get_uptime_ms() + 50;
     g_rb = (uint32_t)(g_agarra ? 1 : 0) | ((bot & 2) && en_pantalla(mx, my) ? 2u : 0u);
 }
+static volatile int32_t g_ex, g_ey;              /* SOMA_1257_RATON_JUEGOS */
+void pc_app_empuja(int32_t dx, int32_t dy, uint32_t W, uint32_t H) { static int32_t rx, ry; (void)H; if (!g_on || g_dw < 1 || g_dh < 1 || !W) return; rx += dx * 640; ry += dy * 400; g_ex += rx / g_dw; g_ey += ry / g_dh; rx %= g_dw; ry %= g_dh; }
 static volatile uint64_t g_completa_t;
-static void pide_completa(void) { uint64_t t = timer_get_uptime_ms(); g_completa_t = t ? t : 1; gui_despierta(); }
+static void pide_completa(void) { g_pausa = 0; uint64_t t = timer_get_uptime_ms(); g_completa_t = t ? t : 1; gui_despierta(); }
 int pc_app_completa_pedida(void) { uint64_t t = g_completa_t; g_completa_t = 0; return t && g_on && timer_get_uptime_ms() - t < 5000; }
 static uint32_t botones(void) { uint64_t t = timer_get_uptime_ms(); return g_rb | (t < g_izq ? 1u : 0u) | (t < g_der ? 2u : 0u); }
 /* SOMA_1210_PC_COMPLETA: los toques tan cortos que se aprietan y se sueltan entre dos miradas (con el equipo cargado, o en un emulador): la letra si
@@ -431,7 +435,7 @@ static int paso(uint32_t us)
     if (q & Q_TEXTO && texto()) return -1;
     uint8_t k[32]; teclas(k);
     for (int i = 0; i < 32; i++) g_c->teclas[i] = k[i];
-    g_c->raton_x = g_rx; g_c->raton_y = g_ry; g_c->raton_b = selector_activo(&g_sel) || g_dlg ? 0 : botones();
+    g_c->raton_x = g_rx; g_c->raton_y = g_ry; g_c->raton_ex = g_ex; g_c->raton_ey = g_ey; g_c->raton_b = selector_activo(&g_sel) || g_dlg ? 0 : botones();
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         g_c->a[0] = us;
@@ -451,7 +455,7 @@ static int paso(uint32_t us)
     return 0;
 }
 #ifdef WEB_HOST_TEST
-int pc_app_paso(uint32_t us) { return g_on ? paso(us) : -1; }
+int pc_app_paso(uint32_t us) { return !g_on ? -1 : g_pausa && !g_quiere ? 0 : paso(us); }
 const int16_t *pc_app_son(uint32_t *n) { *n = g_son_n; return g_son; }
 #endif
 static void apagada(int cayo)
@@ -490,6 +494,7 @@ static void hilo(void *a)
     (void)a; int r = arranca() ? 1 : 0;           /* SOMA_1229: encender tambien es cosa de este hilo */
     uint64_t antes = timer_get_uptime_ms(), debe = 0;                     /* debe: tiempo de la maquina por hacer */
     while (!r) {
+        if (g_pausa && !g_quiere) { if (g_pausa == 1) { sonido_cierra(); g_pausa = 2; } antes = timer_get_uptime_ms(); debe = 0; thread_sleep(20); continue; }
         uint64_t t = timer_get_uptime_ms(), d = t - antes;
         if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;                 /* un paron corto se recupera (si no, el sonido se queda sin reserva y se corta); de uno largo, solo esto */
@@ -591,7 +596,7 @@ static int enciende(void)
 {
     if (g_on) return 0;
     if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA PC todav\303\255a se est\303\241 apagando.", 1); return -1; }
-    g_quiere = 0; g_da = 100; g_on = 1; g_ver++;
+    g_quiere = 0; g_da = 100; g_pausa = 0; g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
     if (!thread_create("somapc", hilo, 0)) { apagada(0); g_hilo = 0; avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
 #else
@@ -729,7 +734,7 @@ static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t pc_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA, Z_PAUSA };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -795,7 +800,8 @@ static void panel(int x, int y, int w)
         zona(bx, by, 24, 18, Z_VEL, i ? -1 : 1);
     }
     bx += 40;
-    if (g_on) { int bw = tw("Pantalla completa", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Pantalla completa", 0, Z_COMPLETA, 0); xe -= 14; } }
+    if (g_on) { int bw = tw("Pantalla completa", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Pantalla completa", 0, Z_COMPLETA, 0); xe -= 8; }
+        bw = tw("Seguir", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, g_pausa ? "Seguir" : "Pausa", g_pausa ? 1 : 0, Z_PAUSA, 0); xe -= 14; } }
     else { int bw = tw("Juegos", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Juegos", g_vista ? 2 : 0, Z_VISTA, 0); xe -= 8; }
         bw = tw("Historia", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Historia", ficha_a() ? 2 : 0, Z_FICHA, g_per); xe -= 14; } }
     if (xe - bx > 80) {
@@ -822,6 +828,11 @@ static void galeria(int x, int y, int w, int h)
         zona(cx, cy, cw, ch, Z_PER, p);
         if (letra > 40) { int fw = tw("Ficha", 11, 1) + 18, fx = cx + cw - fw - 8, fy = cy + 8, s2 = en(fx, fy, fw, 22); fb_fill_rrect_aa(fx, fy, fw, 22, 11, s2 ? 0xFF38BDF8u : 0xE0223050u); tx(fx + 9, fy, 22, "Ficha", 11, s2 ? 0x00061018u : 0x00BAE6FDu, 1); zona(fx - 4, fy - 4, fw + 8, 30, Z_FICHA, p); }
     }
+}
+static void en_pausa(int x, int y, int w, int h)
+{
+    static const char T[] = "En pausa. Pulsa aqu\303\255 para seguir."; int a = tw(T, 15, 1) + 44; fb_fill_rect_alpha(x, y, w, h, 0x90000000u); if (a > w) return;
+    fb_fill_rrect_aa(x + (w - a) / 2, y + h / 2 - 22, a, 44, 12, FF(C_CAJA)); fb_stroke_rrect_aa(x + (w - a) / 2, y + h / 2 - 22, a, 44, 12, FF(0x0038BDF8u)); tx(x + (w - a) / 2 + 22, y + h / 2 - 22, 44, T, 15, 0x00FFFFFFu, 1);
 }
 static uint32_t g_luces_v;                        /* las luces que se pintaron */
 static uint32_t luces(void) { uint32_t v = 0; uint64_t t = timer_get_uptime_ms(); for (int u = 0; u < 5; u++) if (g_luz[u] && t - g_luz[u] < 90) v |= 1u << u; return v; }
@@ -887,7 +898,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         int dx = px + (pw - dw) / 2, dy = py + (ph - dh) / 2;
         g_dx = dx; g_dy = dy; g_dw = dw; g_dh = dh;
         fb_fill_rect((uint32_t)px, (uint32_t)py, (uint32_t)pw, (uint32_t)ph, 0x00000000u);
-        if (g_on && g_iw) fb_blit_scale_nitida(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw);
+        if (g_on && g_iw) { fb_blit_scale_nitida(dx, dy, dw, dh, g_img[g_cual], g_iw, g_ih, g_iw); if (g_pausa) en_pausa(dx, dy, dw, dh); }
         else if (ficha_a()) mfi_pinta(&g_fic, x, y + PANEL_H, w, uy0 - y - PANEL_H, g_mx, g_my);
         else if (!g_on && g_vista) juegos_pinta(px, py, pw, ph);
         else if (!g_on) galeria(px, py, pw, ph);
@@ -921,6 +932,7 @@ static void abre_s(void)
 }
 #ifdef WEB_HOST_TEST
 /* el centro de una zona de la ultima vez que se pinto, para las pruebas */
+uint32_t pc_app_mips(void) { return g_c ? g_c->mips : 0; }
 const struct mba *pc_app_barra(void) { return &g_jb; }
 int pc_app_donde(int a, int id, int *x, int *y) { for (int i = g_nz - 1; i >= 0; i--) if (g_z[i].a == a && g_z[i].id == id) { *x = g_z[i].x + g_z[i].w / 2; *y = g_z[i].y + g_z[i].h / 2; return 1; } return 0; }
 #endif
@@ -956,7 +968,8 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         int id = g_z[i].id;
         switch (g_z[i].a) {
         case Z_ON: if (g_on) apaga(); else (void)enciende(); break;
-        case Z_RESET: quiere(Q_REINICIA); break;
+        case Z_RESET: g_pausa = 0; quiere(Q_REINICIA); break;
+        case Z_PAUSA: pausa(!g_pausa); break;
         case Z_COMPLETA: pide_completa(); break;
         case Z_FICHA: if (ficha_a() && id == g_per) g_fic.cual = -1; else ficha_abre(id); break;
         case Z_VISTA: g_vista = ficha_a() || !g_vista; g_fic.cual = -1; g_jdes = 0; if (g_vista) juegos_pide(); break;
@@ -981,10 +994,11 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         }
         return 1;
     }
+    if (g_pausa && en_pantalla(mx, my)) { pausa(0); return 1; }
     if (en_pantalla(mx, my)) { g_agarra = 1; raton_mira(mx, my, 1); g_izq = timer_get_uptime_ms() + 50; }
     return 1;
 }
-int pc_app_tapa(int32_t mx, int32_t my) { return g_usa && en_pantalla(mx, my) && !selector_activo(&g_sel) && !g_dlg; }
+int pc_app_tapa(int32_t mx, int32_t my) { return g_usa && !g_pausa && en_pantalla(mx, my) && !selector_activo(&g_sel) && !g_dlg; }
 int pc_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
 {
     (void)x; (void)y; (void)w; (void)h;
@@ -1005,6 +1019,7 @@ int pc_app_key(char c)
     if (selector_activo(&g_sel)) { if (selector_tecla(&g_sel, c) == SEL_LISTO) sel_listo(); g_ver++; return 1; }
     if (g_dlg) { if (c == 27) { g_dlg = 0; g_ver++; } return 1; }
     if (g_on) {
+        if (g_pausa) { if (c == 13 || c == ' ') pausa(0); return 1; }
         if (c == 13 && teclado_pulsada(0x38) && !teclado_pulsada(0x1C)) pide_completa(); else toque(c, keyboard_last_mods());
         return 1;                                /* con la maquina encendida, todas las teclas son suyas (Esc tambien) */
     }
@@ -1059,6 +1074,7 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (i == g_jn) linea(o, max, "No est\303\241 ese juego: ", a + 6); else { int mal = juega(i); linea(o, max, mal ? g_msg : "Jugando a ", mal ? "" : a + 6); }
         return 1;
     }
+    if (empieza(a, "pausa")) { if (g_on) pausa(!g_pausa); linea(o, max, !g_on ? "SOMA PC: est\303\241 apagado" : g_pausa ? "SOMA PC: en pausa" : "SOMA PC: sigue", ""); return 1; }
     if (empieza(a, "completa")) { if (g_on) pide_completa(); linea(o, max, g_on ? "SOMA PC: pantalla completa (Alt+Intro para salir)" : "SOMA PC: est\303\241 apagado", ""); return 1; }
     if (empieza(a, "modelo ")) {                 /* SOMA_1209_PC_386 */
         if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
@@ -1099,6 +1115,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         mfi_abre(&g_fic, MFI_PC, mfi_busca(q)); g_ver++; return 1;
     }
     if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad 1-10 | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | ficha [ORDENADOR] | fotos | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | pausa | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad 1-10 | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

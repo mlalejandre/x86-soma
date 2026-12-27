@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1257_RATON_PAUSA -->
+### El ratón gira sin parar en los juegos de SOMA PC, y hay botón de pausa (1257)
+
+- A pantalla completa, llegar al borde ya no frena el giro. SOMA PC y SOMA MAC se pueden pausar.
+
 <!-- SOMA_1256_ADELANTO -->
 ### Los discos de SOMA PC y SOMA MAC, más rápidos y sin mezclar datos (1256)
 
