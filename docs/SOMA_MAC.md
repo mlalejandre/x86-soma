@@ -20,7 +20,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 | Mac | Procesador | Pantalla | Estado |
 |---|---|---|---|
-| Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1222 |
+| Plus, SE, Classic | 68000 a 7,83 MHz | 512 x 342, blanco y negro | 1224 |
 | LC, LC II, Color Classic | 68020 y 68030 a 16 MHz | color | plan |
 | LC III, IIcx, IIvx | 68030 | color | plan |
 | LC 475, Centris 650, Quadra 650, Performa 580 y 630 | 68040 | color | más adelante |
@@ -38,17 +38,30 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1224, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1225, sea de lo que sea.
 
 ## Fases
 
 - [x] 1222 la máquina: Plus, SE y Classic.
 - [x] 1223 discos HFS: hacerlos, enseñarlos al Mac y leerlos (`mac_hfs.c`).
-- [ ] Proceso aislado y ventana.
+- [x] 1224 proceso aislado y ventana, con la carpeta de las ROM y la compartida.
 - [ ] 68020 y 68030, y los Mac de color.
 
 ## Dónde está cada cosa
 
 - `src/apps/mac_maq.[ch]`: memoria, VIA, sonido, pantalla y el informe. `mac_disco.c`: los discos. `mac_entrada.c`: teclado del Plus, ADB y reloj.
 - `src/apps/mac_hfs.[ch]`: volúmenes HFS y MacBinary.
+- `src/apps/mac_rom.c`: los modelos y de cuál es cada ROM. `mac_motor.[ch]`: las órdenes de la ventana sobre la máquina.
+- `src/apps/mac_app.[ch]`: la ventana; `mac_aspecto.[ch]`, sus dibujos; `mac_comparte.[ch]`, la carpeta compartida. Con la máquina solo habla el hilo `somamac`.
+- `src/user/macsvc.c` y `src/core/mac_abi.h`: el proceso. Si cambia `struct maq_ctl` o `mac_req`, sube `MAQ_VERSION`.
 - `src/apps/mac_sony.h`: los bytes del controlador de discos propio, hechos por `tests/asm/mac_sony_1222.py`.
+
+## Cómo se prueba
+
+```
+make test                                                       # test_mac_1222, test_mac_hfs_1223, test_mac_comparte_1224 y test_mac_app_1224
+python3 tests/prueba_somamac_1224.py CARPETA                    # en QEMU, con capturas
+python3 tests/asm/mac_sony_1222.py; python3 tests/asm/mac_rom_1222.py      # rehacen lo que va en ensamblador (binutils y gcc para m68k)
+```
+
+Con las hfsutils instaladas, las pruebas de HFS las usan de juez. Si algo se para dentro de la máquina, `abrir somamac informe` dice dónde.

@@ -264,6 +264,12 @@ static int cmd_abrir(const char *args, char *out_buf, uint32_t max_out)
             else { if (!s[6]) gui_open_somapc(); (void)pc_cmd(s + 6, out_buf, max_out); kprint(out_buf); }
             return 1;
         }
+        if (shell_starts_with(s, "somamac") && (!s[7] || s[7] == ' ')) {               /* SOMA_1224_MAC_VENTANA: SOMA MAC: abrir somamac [orden] */
+            extern int mac_cmd(const char *a, char *o, uint32_t max); extern void gui_open_somamac(void);
+            if (!gui_is_running()) kprint("abrir somamac: hace falta el escritorio (vsoma)\n");
+            else { if (!s[7]) gui_open_somamac(); (void)mac_cmd(s + 7, out_buf, max_out); kprint(out_buf); }
+            return 1;
+        }
     }
     uint32_t p = 0; char a[AL_RUTA]; (void)arch_arg(args ? args : "", a, sizeof a);
     if (!a[0]) { soma_str_put(out_buf, max_out, &p, "Uso: abrir <archivo, carpeta o enlace>   (abrir carta.txt | abrir Documentos | abrir https://...)"); kprint(out_buf); kprint("\n"); return 1; }

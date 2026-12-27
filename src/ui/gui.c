@@ -76,6 +76,7 @@
 #include "gestor_app.h"                            /* SOMA_733_GESTOR_DESCARGAS */
 #include "m3d_gui.h"                               /* SOMA_813_MODELADO_3D */
 #include "pc_app.h"   /* SOMA_1203_PC_VENTANA: SOMA PC */
+#include "mac_app.h"   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
 #include "obs_gui.h"   /* SOMA_1065_OBS_APP: el Observatorio */
 #include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
@@ -158,6 +159,7 @@ enum app_mode {
     , APP_MODELADO   /* SOMA_813_MODELADO_3D: modelado 3D (como Blender, sencillo) con IA */
     , APP_OBSERVATORIO   /* SOMA_1065_OBS_APP: el Observatorio */
     , APP_SOMAPC   /* SOMA_1203_PC_VENTANA: SOMA PC */
+    , APP_SOMAMAC   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -174,6 +176,7 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_MODELADO) return 1;    /* SOMA_813_MODELADO_3D: Esc deja de escribir o quita la pieza elegida; si no, cierra */
     if (a == APP_OBSERVATORIO) return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     if (a == APP_SOMAPC) return 1;   /* SOMA_1203_PC_VENTANA: SOMA PC */
+    if (a == APP_SOMAMAC) return 1;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -218,6 +221,7 @@ static int hz_tema_tematizable(enum app_mode a)
 {
     switch (a) {
     case APP_SOMAPC: return 0;                      /* SOMA_1218_PC_ASPECTO: es una maquina, con sus colores */
+    case APP_SOMAMAC: return 0;                     /* SOMA_1224_MAC_VENTANA: SOMA MAC */
     case APP_SOMA_APP: return 0;                    /* SOMA_509_TEMA_APPS: las demas siguen el tema; lo que es contenido (la pagina, la
                                                        hoja, la partitura, la web, las fotos y el video) se pinta sin el (fb_tema_pon(0)) */
     default: return 1;
@@ -459,6 +463,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_MODELADO:       return 1000u;  /* SOMA_813_MODELADO_3D: las piezas, la vista y el panel */
     case APP_OBSERVATORIO:   return 900u;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_SOMAPC:         return 760u;   /* SOMA_1203_PC_VENTANA: SOMA PC */
+    case APP_SOMAMAC:        return 1080u;  /* SOMA_1224_MAC_VENTANA: SOMA MAC: la pantalla, al doble */
     case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_RED:            return 980u;   /* SOMA_437_RED: mapa + ficha */
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
@@ -596,6 +601,8 @@ int pres_cambiada(void); const char *pres_ruta(void); int pres_guarda(const char
 /* SOMA_1203_PC_VENTANA: 1 si las teclas son para SOMA PC (encendido, delante y sin nada encima) */
 int gui_pc_delante(void);
 int gui_pc_delante(void) { return current_app == APP_SOMAPC && her_num_windows > 0 && pc_app_encendida() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta; }
+int gui_mac_delante(void);           /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+int gui_mac_delante(void) { return current_app == APP_SOMAMAC && her_num_windows > 0 && mac_app_encendida() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta; }
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
 #include "gui_web_completa.c"    /* SOMA_1037_COMPLETA: el navegador a pantalla completa */
@@ -899,6 +906,7 @@ static int soma_clip_apply(int op)
     case APP_MODELADO:     if (m3d_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_813_MODELADO_3D: pegar en la barra, copiar la pieza */
     case APP_OBSERVATORIO: if (obs_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_SOMAPC: if (pc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1203_PC_VENTANA: SOMA PC */
+    case APP_SOMAMAC: (void)op; return 1;   /* SOMA_1224_MAC_VENTANA: SOMA MAC: el portapapeles es el del Mac */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_RED:          if (red_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;    /* SOMA_437_RED */
@@ -1220,6 +1228,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_SOMAPC && !her_dragging && !her_resizing && pc_app_tick()) {   /* SOMA_1203_PC_VENTANA: SOMA PC */
             HER_SYNC_WIN(); her_pinta_app(APP_SOMAPC); fb_present();
         }
+        if (current_app == APP_SOMAMAC && !her_dragging && !her_resizing && mac_app_tick()) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+            HER_SYNC_WIN(); her_pinta_app(APP_SOMAMAC); fb_present();
+        }
         if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing && obs_gui_tick()) {   /* SOMA_1065_OBS_APP: el Observatorio */
             HER_SYNC_WIN(); her_pinta_app(APP_OBSERVATORIO); fb_present();
         }
@@ -1461,7 +1472,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (console_take_cierra() && !gui_bloqueo_activo && !gui_pp_activo && !hzp_abierto && !hz_modal_abierta && her_num_windows > 0 && !her_dragging && !her_resizing) {   /* SOMA_951_USO_DIARIO: como la X de la ventana (con su aviso si hay algo sin guardar) */
                 hz_cierra(her_num_windows - 1); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present();
             }
-            if (console_take_help()) { if (gui_pc_delante()) { } else if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
+            if (console_take_help()) { if (gui_pc_delante() || gui_mac_delante()) { } else if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
             if (llave_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_954_LLAVE */
             int ay = her_ayuda_tick();
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
@@ -1494,8 +1505,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             fb_present();
             continue;
         }
-        if (!gui_bloqueo_activo && current_app == APP_SOMAPC && pc_app_encendida() && pc_app_completa_pedida()) {   /* SOMA_1210_PC_COMPLETA */
-            her_pc_completa(cur_w, cur_h);
+        if (!gui_bloqueo_activo && ((current_app == APP_SOMAPC && pc_app_encendida() && pc_app_completa_pedida()) || (current_app == APP_SOMAMAC && mac_app_encendida() && mac_app_completa_pedida()))) {   /* SOMA_1210_PC_COMPLETA, SOMA_1224_MAC_VENTANA */
+            her_pc_completa(cur_w, cur_h, current_app == APP_SOMAMAC ? &MCC : &PCC);
             HER_SYNC_WIN(); her_refresh_all();
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
@@ -1877,7 +1888,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_SOMAPC && !her_dragging && !her_resizing) {   /* SOMA_1203_PC_VENTANA: SOMA PC */
                     if (pc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, (mouse_left_held() ? 1 : 0) | (mouse_right_held() ? 2 : 0) | (rclick ? 4 : 0))) { her_pinta_app(APP_SOMAPC); fb_present(); }
                 }
-                mouse_oculta(gui_pc_delante() && !her_dragging && !her_resizing && pc_app_tapa(mouse_x, mouse_y));   /* SOMA_1206_PC_VGA: dos punteros, no */
+                if (current_app == APP_SOMAMAC && !her_dragging && !her_resizing) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+                    if (mac_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held() ? 1 : 0)) { her_pinta_app(APP_SOMAMAC); fb_present(); }
+                }
+                mouse_oculta(!her_dragging && !her_resizing && ((gui_pc_delante() && pc_app_tapa(mouse_x, mouse_y)) || (gui_mac_delante() && mac_app_tapa(mouse_x, mouse_y))));   /* SOMA_1206_PC_VGA: dos punteros, no */
                 if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing) {   /* SOMA_1065_OBS_APP: el Observatorio */
                     if (obs_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_OBSERVATORIO); fb_present(); }
                 }
@@ -2148,6 +2162,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_SOMAPC) {   /* SOMA_1203_PC_VENTANA: SOMA PC */
                         (void)pc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         her_pinta_app(APP_SOMAPC);
+                    } else
+                    if (current_app == APP_SOMAMAC) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+                        (void)mac_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        her_pinta_app(APP_SOMAMAC);
                     } else
                     if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
                         (void)obs_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -2482,6 +2500,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_SOMAPC) {   /* SOMA_1203_PC_VENTANA: SOMA PC */
                 if (!pc_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 her_pinta_app(APP_SOMAPC); fb_present(); continue;
+            }
+            if (current_app == APP_SOMAMAC) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+                if (!mac_app_key(c) && c == 27) { her_aparta_activa(); continue; }
+                her_pinta_app(APP_SOMAMAC); fb_present(); continue;
             }
             if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
                 if (!obs_gui_key(c) && c == 27) { her_aparta_activa(); continue; }

@@ -1,0 +1,107 @@
+/* SOMA_1224_MAC_VENTANA: la ventana de SOMA MAC en el anfitrion, con la maquina de verdad debajo y la ROM de prueba propia (tests/mac_rom_1222.dat): sin ROM, con ella,
+ * eligiendo ordenador, discos de varias clases, encendida, expulsar, la carpeta compartida, crear un disco duro y soltar archivos. Con una carpeta como argumento,
+ * deja capturas. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "fb.h"
+#include "thread.h"
+#include "mac_app.h"
+#include "mac_comparte.h"
+#include "mac_hfs.h"
+#include "unidades.h"
+#include "selector.h"
+#include "pc_dibujo_1218.h"
+void *kmalloc(size_t n) { return malloc(n ? n : 1); }
+void kfree(void *p) { free(p); }
+static uint64_t g_ms = 1000; uint64_t timer_get_uptime_ms(void) { return g_ms; }
+int g_wf182_on = 1, hz_mov_on = 1;
+int keyboard_ctrl_held(void) { return 0; }
+int keyboard_shift_held(void) { return 0; }
+int keyboard_last_mods(void) { return 0; }
+const char *clip_text(uint32_t *n) { *n = 0; return ""; }
+int clip_set_text(const char *s, uint32_t n) { (void)s; (void)n; return 0; }
+void clip_toast(const char *m) { (void)m; }
+static uint8_t g_tecla[256]; int teclado_pulsada(uint8_t c) { return g_tecla[c]; }
+int gui_mac_delante(void) { return mac_app_encendida(); }
+void gui_despierta(void) { }
+struct tcb *thread_create(const char *n, thread_func_t f, void *a) { if (!strcmp(n, "somamac-disco")) f(a); return (struct tcb *)1; }
+void thread_sleep(uint32_t ms) { g_ms += ms; (void)mac_app_paso(ms * 1000u); }
+/* unos cuantos archivos en memoria */
+static struct arch { char r[300]; uint8_t *b; uint64_t n; int dir; } A[60]; static int nA;
+static struct arch *busca(const char *r) { for (int i = 0; i < nA; i++) if (A[i].r[0] && !strcmp(A[i].r, r)) return &A[i]; return 0; }
+static struct arch *haz(const char *r, const void *b, uint64_t n, int dir) { struct arch *a = busca(r); if (!a) { a = &A[nA++]; memset(a, 0, sizeof *a); snprintf(a->r, sizeof a->r, "%s", r); } free(a->b); a->b = malloc(n + 1); if (n) memcpy(a->b, b, n); a->b[n] = 0; a->n = n; a->dir = dir; return a; }
+int unid_mkdir(const char *r, int p) { (void)p; if (busca(r)) return -1; haz(r, 0, 0, 1); return 0; }
+int unid_tam(const char *r, uint64_t *t, int *d) { struct arch *a = busca(r); if (!a) return -1; if (t) *t = a->n; if (d) *d = a->dir; return 0; }
+int unid_leer(const char *r, uint64_t o, void *b, uint32_t n) { struct arch *a = busca(r); if (!a || o > a->n) return -1; if (n > a->n - o) n = (uint32_t)(a->n - o); memcpy(b, a->b + o, n); return (int)n; }
+int unid_pwrite(const char *r, uint64_t o, const void *b, uint32_t n, int p) { (void)p; struct arch *a = busca(r); if (!a || o + n > a->n) return -1; memcpy(a->b + o, b, n); return (int)n; }
+int unid_escribir(const char *r, const void *b, uint64_t n, int p) { (void)p; haz(r, b, n, 0); return 0; }
+int unid_anadir(const char *r, const void *b, uint32_t n, int p) { (void)p; struct arch *a = busca(r); if (!a) return -1; a->b = realloc(a->b, a->n + n + 1); memcpy(a->b + a->n, b, n); a->n += n; return 0; }
+int unid_borrar(const char *r, int p) { (void)p; struct arch *a = busca(r); if (!a) return -1; a->r[0] = 0; return 0; }
+int unid_renombrar(const char *a, const char *b, int p) { (void)p; struct arch *x = busca(a); if (!x || busca(b)) return -1; snprintf(x->r, sizeof x->r, "%s", b); return 0; }
+int unid_listar(const char *r, struct exfat_dirent *o, int max, int *tot) { size_t l = strlen(r); int n = 0; for (int i = 0; i < nA && n < max; i++) if (!strncmp(A[i].r, r, l) && A[i].r[l] == '/' && !strchr(A[i].r + l + 1, '/')) { memset(&o[n], 0, sizeof o[n]); strcpy(o[n].name, A[i].r + l + 1); o[n].size = A[i].n; o[n].is_dir = (uint8_t)A[i].dir; n++; } *tot = n; return busca(r) ? n : -1; }
+int vfs_size(const char *r) { struct arch *a = busca(r); return a ? (int)a->n : -1; }
+int vfs_read_at(const char *r, uint64_t o, void *b, uint32_t n) { return unid_leer(r, o, b, n); }
+char *vfs_read_alloc(const char *r, uint32_t *n) { struct arch *a = busca(r); if (!a) return 0; char *b = malloc(a->n + 1); memcpy(b, a->b, a->n); b[a->n] = 0; *n = (uint32_t)a->n; return b; }
+int vfs_write(const char *r, const char *d, uint32_t n) { haz(r, d, n, 0); return (int)n; }
+static char g_solt[300]; int pcx_recibe_en(const char *r, uint32_t n, const char *madre, const char *c, const char *u, const char *v, void (*f)(const char *, int)) { (void)madre; (void)u; (void)v; snprintf(g_solt, sizeof g_solt, "%s<%.*s", c, (int)n, r); f("copiado", 0); return 0; }
+void selector_prueba_pon(struct selector *s, const char *ruta);
+extern uint32_t *g_fb; extern int g_fbw, g_fbh;
+void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
+static void esc(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) if (dx + x >= 0 && dx + x < g_fbw && dy + y >= 0 && dy + y < g_fbh) g_fb[(dy + y) * g_fbw + dx + x] = s[(y * sh / dh) * st + x * sw / dw]; }
+void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { esc(dx, dy, dw, dh, s, sw, sh, st); }
+void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *s, int32_t sw, int32_t sh, int32_t st) { esc(dx, dy, dw, dh, s, sw, sh, st); }
+static int fallos; static char T[8192];
+#define OK(x) do { if (!(x)) { printf("test_mac_app_1224: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
+#define W 1080
+#define H 860
+enum { ON = 1, RESET, VEL, COMPLETA, MOD, DISCO, SACA, CREA, TAM, DLG_NO, ABRE_ROM, MIRA, COMP, DE_ROM };      /* los de mac_app.c */
+static void foto(const char *dir, const char *n)
+{
+    mac_app_render(0, 0, W, H, 1); if (!dir) return;
+    uint8_t *rgb = malloc(W * H * 3); for (int i = 0; i < W * H; i++) { rgb[i * 3] = (uint8_t)(g_fb[i] >> 16); rgb[i * 3 + 1] = (uint8_t)(g_fb[i] >> 8); rgb[i * 3 + 2] = (uint8_t)g_fb[i]; }
+    char r[300]; snprintf(r, sizeof r, "%s/%s.ppm", dir, n); FILE *f = fopen(r, "wb"); if (f) { fprintf(f, "P6 %d %d 255\n", W, H); fwrite(rgb, 3, W * H, f); fclose(f); } free(rgb);
+}
+static int hay(int a, int id) { int x, y; foto(0, ""); return mac_app_donde(a, id, &x, &y); }
+static void pulsa(int a, int id) { int x, y; foto(0, ""); if (mac_app_donde(a, id, &x, &y)) mac_app_click(x, y, 0, 0, W, H); else { printf("no esta la zona %d %d\n", a, id); fallos++; } }
+static void corre(int ms) { for (int i = 0; i < ms; i += 16) { g_ms += 16; (void)mac_app_paso(16000); } }
+static const char *orden(const char *a) { (void)mac_cmd(a, T, sizeof T); return T; }
+static void p32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+int main(int argc, char **av)
+{
+    const char *dir = argc > 1 ? av[1] : 0; g_fbw = W; g_fbh = H; g_fb = calloc(W * H, 4); fb_reset_clip();
+    haz("/usuario", 0, 0, 1); mac_app_init(); mac_app_vigila(); foto(dir, "1_sin_rom"); OK(!mac_app_key(27)); OK(busca(MCO_ROM) && busca(MCO_CARPETA));
+    OK(strstr(orden("enciende"), "Falta la ROM") && !mac_app_encendida()); OK(strstr(orden("roms"), "Macintosh Plus: falta"));
+    /* las ROM: una del Plus (la de prueba), otra de un modelo que aun no esta y un archivo cualquiera */
+    static uint8_t rom[1 << 20]; FILE *f = fopen("tests/mac_rom_1222.dat", "rb"); OK(f && fread(rom, 1, sizeof rom, f) > 1000); if (f) fclose(f);
+    haz(MCO_ROM "/1986 lo que sea.ROM", rom, 131072, 0); { static uint8_t z[524288]; p32(z, 0x350EACF0); haz(MCO_ROM "/lc.rom", z, sizeof z, 0); haz(MCO_ROM "/leeme.txt", "hola", 4, 0); }
+    mac_app_vigila(); OK(strstr(orden("roms"), "Macintosh Plus: est") && strstr(T, "adelante: LC") && strstr(T, "Macintosh SE: falta")); foto(dir, "2_con_rom");
+    OK(hay(MOD, 2)); pulsa(MOD, 2); OK(strstr(orden("estado"), "Macintosh Classic")); foto(dir, "3_classic"); pulsa(MOD, 0); OK(strstr(orden("estado"), "Macintosh Plus"));
+    /* los discos: tal cual, de DiskCopy, un disco entero con particiones, y los que no valen */
+    static uint8_t d[1474560 + 84]; for (uint32_t i = 0; i < sizeof d; i++) d[i] = (uint8_t)(i * 7 + (i >> 9) * 13); haz("/usuario/d/sistema.img", d, 819200, 0); haz("/usuario/d/corto.img", d, 1000, 0); haz("/usuario/d/raro.img", d, 819201, 0);
+    { static uint8_t c[84 + 819200 + 19200]; memset(c, 0, sizeof c); c[0] = 3; memcpy(c + 1, "abc", 3); p32(c + 0x40, 819200); p32(c + 0x44, 19200); c[0x52] = 1; memcpy(c + 84, d, 819200); haz("/usuario/d/copia.image", c, sizeof c, 0); }
+    { static uint8_t m[4 << 20]; memset(m, 0, sizeof m); m[0] = 'E'; m[1] = 'R'; for (int i = 1; i <= 2; i++) { uint8_t *p = m + i * 512; p[0] = 'P'; p[1] = 'M'; p32(p + 4, 2); p32(p + 8, i == 1 ? 1 : 64); p32(p + 12, i == 1 ? 63 : 4096); strcpy((char *)p + 48, i == 1 ? "Apple_partition_map" : "Apple_HFS"); } haz("/usuario/d/entero.hda", m, sizeof m, 0); }
+    OK(strstr(orden("disquete 1 /usuario/d/no.img"), "No se encuentra")); OK(strstr(orden("disquete 1 /usuario/d/corto.img"), "peque")); OK(strstr(orden("disquete 1 /usuario/d/raro.img"), "no es de un disco")); OK(strstr(orden("disquete 1 /usuario/d/entero.hda"), "demasiado grande"));
+    OK(strstr(orden("disquete 1 /usuario/d/sistema.img"), "Disco puesto")); OK(strstr(orden("disquete 2 /usuario/d/sistema.img"), "ya est")); OK(strstr(orden("disquete 2 /usuario/d/copia.image"), "Disco puesto")); OK(strstr(orden("duro 1 /usuario/d/entero.hda"), "Disco puesto"));
+    foto(dir, "4_discos"); { struct arch *a = busca("/etc/somamac.conf"); OK(a && !strncmp((char *)a->b, "1 /usuario/d/sistema.img\n2 /usuario/d/copia.image\n3 /usuario/d/entero.hda\nMAC 0\n", 80)); }
+    /* encendida: la ROM de prueba lee, escribe y expulsa el disquete 1, y acaba con un dibujo de franjas y un tono */
+    pulsa(ON, 0); OK(mac_app_encendida()); foto(dir, "5_encendiendo"); OK(strstr(orden("modelo se"), "antes")); corre(3000); OK(strstr(orden("estado"), "Disquete 1: vac")); OK(!strstr((char *)busca("/etc/somamac.conf")->b, "sistema.img"));
+    corre(12000); foto(dir, "6_encendida"); OK(mac_app_tick() == 0);
+    { int b = 0, n = 0; for (int i = 0; i < W * H; i++) { b += g_fb[i] == 0xFFFFFF; n += !(g_fb[i] & 0xFFFFFF); } OK(b > 1024 * 684 / 3 && n > 1024 * 684 / 3); }
+    { uint32_t n = 0; const int16_t *s; corre(16); s = mac_app_son(&n); int alto = 0; for (uint32_t i = 0; i < n; i++) { alto |= s[i * 2] > 5000; OK(s[i * 2] == s[i * 2 + 1]); } OK(n > 300 && n < 400 && alto); }
+    OK(mac_app_tapa(W / 2, H / 2) && !mac_app_tapa(5, 5)); OK(strstr(orden("informe"), "Macintosh Plus") && strstr(T, "PC 40"));
+    OK(strstr(orden("velocidad 4"), "32 MHz")); corre(100); pulsa(VEL, 0); OK(strstr(orden("estado"), "Velocidad: 8 MHz"));
+    OK(!mac_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 1; corre(50); OK(mac_app_completa_pedida() && !mac_app_completa_pedida()); g_tecla[0x38] = g_tecla[0x1C] = 0; corre(50); memset(g_fb, 0, W * H * 4); mac_app_pinta_completa(W, H); OK(g_fb[(H / 2) * W + 20] == 0 && g_fb[(H / 2) * W + W / 2] != 0x123456);
+    /* la carpeta compartida: se pone, y al sacarla (dos veces: avisa) se va */
+    haz(MCO_CARPETA "/carta.txt", "hola", 4, 0); foto(0, ""); pulsa(COMP, 4); corre(50); OK(strstr(orden("estado"), "Compartida: puesta")); foto(dir, "7_compartida"); { uint8_t b[512]; OK(!mco_lee(2, 1, b) && b[0] == 'B' && b[1] == 'D' && b[36] == 10); }
+    pulsa(SACA, 4); corre(20); OK(strstr(orden("estado"), "puesta en el Mac")); pulsa(SACA, 4); corre(20); OK(strstr(orden("estado"), "Compartida: sin poner"));
+    orden("reinicia"); corre(2000); OK(mac_app_key(27)); orden("apaga"); OK(!mac_app_encendida() && busca("/etc/somamac.pram")->n == 256); foto(dir, "8_apagada");
+    /* un disco duro nuevo: queda puesto, y es un volumen HFS vacio */
+    pulsa(CREA, 3); foto(dir, "9_crear"); OK(mac_app_key(27)); OK(!hay(TAM, 0)); pulsa(CREA, 3); pulsa(TAM, 0); { struct arch *a = busca(MCO_RAIZ "/Disco duro.img"); OK(a && a->n == 20u << 20 && a->b[1024] == 'B' && a->b[1025] == 'D' && a->b[a->n - 1024] == 'B' && !memcmp(a->b + 1024 + 37, "Disco duro", 10)); } OK(strstr(orden("estado"), "Disco duro 2: /usuario/SOMA MAC/Disco duro.img"));
+    /* soltar archivos */
+    { int x = 0, y = 0; foto(0, ""); OK(mac_app_donde(DISCO, 0, &x, &y)); static const char U[] = "/usuario/d/sistema.img", R[] = MCO_ROM "/lc.rom", V[] = "/usuario/a.txt\n/usuario/b"; OK(!strcmp(mac_app_encima(U, sizeof U - 1, x, y), "Poner como disquete")); OK(!strcmp(mac_app_encima(R, sizeof R - 1, W / 2, H / 2), "Copiar en ROM")); OK(!strcmp(mac_app_encima(V, sizeof V - 1, W / 2, H / 2), "Copiar en Compartida")); OK(!mac_app_encima(V, sizeof V - 1, x, y));
+      mac_app_suelta(V, sizeof V - 1, W / 2, H / 2); OK(!strcmp(g_solt, MCO_CARPETA "</usuario/a.txt\n/usuario/b")); mac_app_suelta(R, sizeof R - 1, W / 2, H / 2); OK(strstr(g_solt, "/ROM<")); mac_app_suelta(U, sizeof U - 1, x, y); OK(strstr(orden("estado"), "Disquete 1: /usuario/d/sistema.img")); }
+    if (fallos) return 1;
+    printf("test_mac_app_1224: OK\n");
+    return 0;
+}

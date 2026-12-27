@@ -1021,6 +1021,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: aceleradora 3D Voodoo en el Pentium ([1221](docs/PARCHE_1221_PC_VOODOO.md)). <!-- SOMA_1221_PC_VOODOO -->
 - SOMA MAC: la máquina de un Macintosh Plus, SE o Classic; el plan, en [docs/SOMA_MAC.md](docs/SOMA_MAC.md) ([1222](docs/PARCHE_1222_MAC.md)). <!-- SOMA_1222_MAC -->
 - SOMA MAC: hace y lee discos HFS ([1223](docs/PARCHE_1223_MAC_HFS.md)). <!-- SOMA_1223_MAC_HFS -->
+- SOMA MAC: la aplicación, con sus discos y una carpeta compartida; dice dónde van las ROM ([1224](docs/PARCHE_1224_MAC_VENTANA.md)). <!-- SOMA_1224_MAC_VENTANA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

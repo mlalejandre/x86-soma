@@ -146,6 +146,7 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_DESCARGAS:      title = "Descargas"; break;        /* SOMA_733_GESTOR_DESCARGAS */
         case APP_MODELADO:       title = "Modelado 3D"; break;      /* SOMA_813_MODELADO_3D */
         case APP_SOMAPC:         title = "SOMA PC"; break;   /* SOMA_1203_PC_VENTANA: SOMA PC */
+        case APP_SOMAMAC:        title = "SOMA MAC"; break;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
         case APP_OBSERVATORIO:   title = "Observatorio"; break;   /* SOMA_1065_OBS_APP: el Observatorio */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */

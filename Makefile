@@ -135,7 +135,12 @@ endif
 EMU_NUEVOS = src/apps/sg.c src/apps/tms9918.c src/apps/sn76489.c src/apps/coleco.c src/apps/msx.c src/apps/ay8910.c src/apps/cpc.c src/apps/cpc_fdc.c src/apps/c64.c src/apps/c64_vic.c src/apps/c64_sid.c src/apps/huc6280.c src/apps/pce.c src/apps/gb.c src/apps/a78.c src/apps/v30mz.c src/apps/ws.c src/apps/dmg_son.c src/apps/arm7.c src/apps/gba.c src/apps/gba_ppu.c src/apps/gba_bios.c src/apps/sh2.c src/apps/s32x.c src/apps/w65c02.c src/apps/lynx.c src/apps/lynx_suzy.c src/apps/tlcs900.c src/apps/ngp.c src/apps/disco.c src/apps/ngcd.c src/apps/mcd.c src/apps/mdpy.c src/apps/mdpy_ref.c
 EMU_TODOS = src/apps/emu_sis.c $(EMU_NUEVOS) src/apps/a26.c src/apps/ng.c src/apps/ng_son.c src/apps/ng_zip.c src/apps/arc_inflate.c src/apps/cpu6502.c src/apps/nes.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c
 # SOMA_1222_MAC: la maquina de SOMA MAC (el 68000 es el de la Mega Drive)
-MAC_SRCS = src/apps/mac_maq.c src/apps/mac_disco.c src/apps/mac_entrada.c src/apps/md_m68k.c
+MAC_SRCS = src/apps/mac_motor.c src/apps/mac_rom.c src/apps/mac_maq.c src/apps/mac_disco.c src/apps/mac_entrada.c src/apps/md_m68k.c
+# SOMA_1224_MAC_VENTANA: como SOMA PC: en x86_64 la maquina va en su proceso de ring 3 (macsvc.elf); en aarch64, en el nucleo (md_m68k.o ya esta: es el de la Mega Drive)
+MAC_KOBJS = $(BUILD)/mac_app.o $(BUILD)/mac_aspecto.o $(BUILD)/mac_comparte.o $(BUILD)/mac_hfs.o $(BUILD)/mac_rom.o
+ifneq ($(ARCH),x86_64)
+MAC_KOBJS += $(BUILD)/mac_motor.o $(BUILD)/mac_maq.o $(BUILD)/mac_disco.o $(BUILD)/mac_entrada.o
+endif
 # SOMA_1203_PC_VENTANA: SOMA PC. En x86_64 la maquina va en su proceso de ring 3 (pcsvc.elf); en aarch64, en el nucleo
 PC_SRCS = src/apps/pc_cpu.c src/apps/pc_fpu.c src/apps/pc_maq.c src/apps/pc_bios.c src/apps/pc_motor.c src/apps/pc_red.c src/apps/pc_vga.c src/apps/pc_svga.c src/apps/pc_cd.c src/apps/pc_ide.c src/apps/pc_vudu.c src/apps/pc_raton.c src/apps/pc_son.c src/apps/pc_opl.c
 ifeq ($(ARCH),x86_64)
@@ -192,7 +197,7 @@ OBJS_CORE = \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
 	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o $(BUILD)/escritorio.o \
-	$(PC_KOBJS) \
+	$(PC_KOBJS) $(MAC_KOBJS) \
 	$(BUILD)/obs_nucleo.o $(BUILD)/obs_pos.o $(BUILD)/obs_radar.o $(BUILD)/obs_srv.o $(BUILD)/obs_gui.o \
 	$(BUILD)/notepad.o \
 	$(BUILD)/memview.o \
@@ -367,6 +372,12 @@ $(BUILD)/user/emusvc.elf: $(EMUSVC_SRCS) $(HEADERS_R3) src/user/sbxrt.h src/core
 	mkdir -p $(BUILD)/user/emusvc
 	+@$(LOTE) $(BUILD)/user/emusvc emusvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/arch/x86_64 ::: $(EMUSVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/emusvc/*.o -o $@
+# SOMA_1224_MAC_VENTANA: macsvc, SOMA MAC en ring 3
+MACSVC_SRCS = src/user/macsvc.c $(MAC_SRCS)
+$(BUILD)/user/macsvc.elf: $(MACSVC_SRCS) $(HEADERS_R3) src/user/sbxrt.h src/core/sbx_abi.h src/core/mac_abi.h src/apps/mac_maq.h src/apps/mac_motor.h src/apps/mac_sony.h src/apps/md_m68k.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/macsvc
+	+@$(LOTE) $(BUILD)/user/macsvc macsvc_srcs - base $(CC) $(USER_CFLAGS) -fwrapv -Isrc/apps -Isrc/arch/x86_64 ::: $(MACSVC_SRCS)
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/macsvc/*.o -o $@
 # SOMA_1203_PC_VENTANA: pcsvc, SOMA PC en ring 3 (un proceso por maquina encendida)
 PCSVC_SRCS = src/user/pcsvc.c $(PC_SRCS)
 $(BUILD)/user/pcsvc.elf: $(PCSVC_SRCS) src/apps/pc_cpu_op.inc src/apps/pc_cpu_fpu.inc src/apps/pc_cpu_mmx.inc $(HEADERS_R3) src/user/sbxrt.h src/core/sbx_abi.h src/core/pc_abi.h src/core/pc_red_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
@@ -388,8 +399,8 @@ $(BUILD)/user/decosvc.elf: $(DECOSVC_SRCS) src/apps/deco.h src/apps/deco_int.h s
 	+@$(LOTE) $(BUILD)/user/decosvc decosvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/core -Isrc/arch/x86_64 ::: $(DECOSVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/decosvc/*.o -o $@
 
-$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf $(BUILD)/user/decosvc.elf $(BUILD)/user/pcsvc.elf
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf decosvc.elf pcsvc.elf
+$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf $(BUILD)/user/decosvc.elf $(BUILD)/user/pcsvc.elf $(BUILD)/user/macsvc.elf
+	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf decosvc.elf pcsvc.elf macsvc.elf
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
 # SOMA_237_PYTHON: interprete de Python (MicroPython, third_party/micropython, MIT) como programa de ring 3 con SSE (como ssetest).
 # Va dentro del nucleo (orden "python"), no en /bin. Sin -Isrc/core: ulib.h debe ver el errno.h de la biblioteca del sistema.
@@ -1366,6 +1377,8 @@ test:
 	@echo "[prueba] test_pc_vudu_1221"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/core -Isrc/apps tests/test_pc_vudu_1221.c $(PC_SRCS) -lm -o build/tests/test_pc_vudu_1221 && ./build/tests/test_pc_vudu_1221   # SOMA_1221_PC_VOODOO: la aceleradora 3D
 	@echo "[prueba] test_mac_1222"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/core -Isrc/apps tests/test_mac_1222.c $(MAC_SRCS) -o build/tests/test_mac_1222 && ./build/tests/test_mac_1222   # SOMA_1222_MAC: Mac Plus, SE y Classic con una ROM de prueba propia
 	@echo "[prueba] test_mac_hfs_1223"; mkdir -p build/tests/hfs_1223 && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -Isrc/apps tests/test_mac_hfs_1223.c src/apps/mac_hfs.c -o build/tests/test_mac_hfs_1223 && ./build/tests/test_mac_hfs_1223 build/tests/hfs_1223   # SOMA_1223_MAC_HFS: los discos de los Mac (con hfsutils, si estan)
+	@echo "[prueba] test_mac_comparte_1224"; mkdir -p build/tests/com_1224 && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-format-truncation -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/apps tests/test_mac_comparte_1224.c src/apps/mac_comparte.c src/apps/mac_hfs.c -o build/tests/test_mac_comparte_1224 && ./build/tests/test_mac_comparte_1224 build/tests/com_1224   # SOMA_1224_MAC_VENTANA: la carpeta compartida (con hfsutils de Mac, si estan)
+	@echo "[prueba] test_mac_app_1224"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_mac_app_1224.c tests/stubs_selector.c src/apps/mac_app.c src/apps/mac_aspecto.c src/apps/mac_comparte.c src/apps/mac_hfs.c $(MAC_SRCS) tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_mac_app_1224; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mac_app_1224; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_mac_app_1224: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)): SE OMITE"; fi   # SOMA_1224_MAC_VENTANA: la ventana de SOMA MAC, con la maquina de verdad debajo
 	@echo "[prueba] test_ws_709"; python3 tests/ws_rom_709.py build/tests/ws_prueba_709.ws && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_ws_709.c $(EMU_TODOS) -lm -o build/tests/test_ws_709 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_ws_709 build/tests/ws_prueba_709.ws   # SOMA_709_WONDERSWAN: V30MZ, imagen, Color, sonido, EEPROM y su cartucho de prueba
 	@echo "[prueba] test_gba_710"; python3 tests/gba_rom_710.py build/tests/gba_prueba_710.gba && python3 tests/gba_cpu_710.py build/tests/gba_cpu_710_arm.bin build/tests/gba_cpu_710_thumb.bin && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_gba_710.c tests/gba_cpu_710_prog.c $(EMU_TODOS) -lm -o build/tests/test_gba_710 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_gba_710 build/tests/gba_prueba_710.gba build/tests/gba_cpu_710_arm.bin build/tests/gba_cpu_710_thumb.bin $(GBA_PRUEBAS)   # SOMA_710_GBA: ARM7TDMI contra el anfitrion, imagen, DMA, partidas, BIOS y su cartucho de prueba (GBA_PRUEBAS=carpeta de gba-tests de jsmolka)
 	@echo "[prueba] test_32x_711"; python3 tests/s32x_rom_711.py build/tests/s32x_prueba_711.32x && python3 tests/s32x_cpu_711.py build/tests/s32x_cpu_711.bin && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_32x_711.c tests/gba_cpu_710_prog.c $(EMU_TODOS) -lm -o build/tests/test_32x_711 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_32x_711 build/tests/s32x_prueba_711.32x build/tests/s32x_cpu_711.bin   # SOMA_711_32X: SH-2 contra el anfitrion, instrucciones, DIVU, DMA, FRT, WDT, SCI y el 32X con su cartucho de prueba

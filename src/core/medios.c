@@ -333,6 +333,7 @@ static void hilo(void *a)
             ++g_ver;
         }
         { extern void pc_app_vigila(void); pc_app_vigila(); }              /* SOMA_1204_PC_DISCO: si aparece o desaparece la imagen del disco de SOMA PC */
+        { extern void mac_app_vigila(void); mac_app_vigila(); }            /* SOMA_1224_MAC_VENTANA: SOMA MAC: si cambia la carpeta de las ROM */
         thread_sleep(1000);
     }
 }

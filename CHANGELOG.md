@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1224_MAC_VENTANA -->
+### SOMA MAC: la ventana (1224)
+
+- La aplicación **SOMA MAC**: un Macintosh Plus, SE o Classic con sus disquetes, su disco duro y una carpeta compartida. Las ROM van en `Mi unidad / SOMA MAC / ROM`, y la ventana dice cuál falta.
+
 <!-- SOMA_1223_MAC_HFS -->
 ### SOMA MAC: discos HFS (1223)
 
