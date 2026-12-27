@@ -12,6 +12,7 @@ int  mac_app_key(char c);                         /* 0 = no la usa */
 int  mac_app_tick(void);
 uint32_t mac_app_version(void);
 int  mac_app_encendida(void);
+void mac_app_fin(void);                                                        /* SOMA_1253: SOMA se apaga: apagarlo y esperar a que acabe de escribir (hasta cinco segundos) */
 void mac_app_pinta_completa(uint32_t W, uint32_t H);
 int  mac_app_completa_pedida(void);
 int  mac_app_tapa(int32_t mx, int32_t my);        /* 1 si ahi manda el puntero del Mac */

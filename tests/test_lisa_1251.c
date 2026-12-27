@@ -65,5 +65,9 @@ int main(void)
         m68k_fallo_bus(0); M->t += 4; M->d += 4; M->sub = 0; if (i % 64 == 0) { uint32_t q; M->c.parado = 1; M->c.sr |= 0x700; M->nmi = 0; M->apagado = 0; lisa_corre(M, 20, &q); if (M->saca == 2) M->saca = 0; if (i % 64000 == 0) { lisa_disco(M, 0, i / 64000 & 1 ? 819 : 0, 0); lisa_informe(M, inf, sizeof inf); lisa_imagen(M, px); } }
     }
     if (fallos) return 1;
+    /* SOMA_1253_DISQUETES: justo despues de escribir en el disquete, aun no esta en la imagen; al pedirselo, si, y con las sumas al dia */
+    { tarda = 1; enciende(1, 1); int v = 0, su = 0; while (v < 9000 && !su) { corre(1); v++; for (uint32_t i = 0; i < sizeof M->flo_su; i++) su |= M->flo_su[i]; } OK(su && suma(flo + 84, 409600) != lee32(flo + 0x48)); static uint8_t antes[sizeof flo]; memcpy(antes, flo, sizeof flo);
+      for (v = 0; v < 2000 && lisa_guarda(M); v++) { } OK(v < 2000 && memcmp(antes, flo, sizeof flo) && suma(flo + 84, 409600) == lee32(flo + 0x48) && suma(flo + 84 + 409600 + 12, 9600 - 12) == lee32(flo + 0x4C)); for (uint32_t i = 0; i < sizeof M->flo_su; i++) OK(!M->flo_su[i]); }
+    if (fallos) return 1;
     printf("test_lisa_1251: OK (el Apple Lisa: MMU, fallos de bus, COPS, disquete, ProFile, numero de serie, paridad y altavoz)\n"); return 0;
 }

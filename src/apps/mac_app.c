@@ -374,6 +374,9 @@ static void atiende_disco(void)
     }
     g_c->d_res = r ? -1 : 0; BAR(); g_c->d_listo = 1;
 }
+/* SOMA_1253_DISQUETES: el Apple II y el Lisa escriben en el disquete un rato despues de la ultima orden (una pista o varios sectores de una vez). Antes de apagar, de
+ * reiniciar o de cambiar un disquete hay que acabar: si no, lo ultimo que se guardo se perdia */
+static void acaba_de_guardar(void) { uint64_t t0 = timer_get_uptime_ms(); if (g_c && (AP || LISA)) while (!orden(MAQ_C_GUARDA) && g_c->r[0] && timer_get_uptime_ms() - t0 < 4000) atiende_disco(); }
 static int modo_de(const struct disco_mac *d) { return (d->solo ? 1 : 0) | (d->po ? 2 : 0); }
 static int pon_disco(uint32_t u, uint32_t sect, int solo) { g_c->a[0] = u; g_c->a[1] = sect; g_c->a[2] = (uint32_t)solo; return orden(MAQ_C_DISCO); }
 static uint32_t mac_hora(void)                   /* segundos desde 1904, en hora local */
@@ -442,6 +445,7 @@ static int paso(uint32_t us)
 {
     g_trab = 0; g_son_n = 0;
     uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL); if (q & Q_APAGA) return 1;
+    if (q & (Q_DISCO * 15u | Q_REINICIA)) acaba_de_guardar();
     for (uint32_t u = 0; u < 4; u++) if ((q >> u) & Q_DISCO) { g_m[u] = g_u[u]; if (pon_disco(u, g_m[u].sect, modo_de(&g_m[u]))) return -1; }
     if (q & Q_QUITA && g_comp) { if (pon_disco(U_COMP, 0, 0)) return -1; comp_guarda(); }
     if (q & Q_PON && !g_comp && !VIEJO) { int s = mco_monta(mac_hora()); if (s < 0) avisa("No se pudo poner la carpeta compartida.", 1); else { g_comp = 1; g_ver++; if (pon_disco(U_COMP, (uint32_t)s, 0)) return -1; } }
@@ -497,6 +501,7 @@ static void hilo(void *a)
         antes = t; debe += d; if (debe > 250) debe = 250;
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe; r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
     }
+    if (r >= 0) acaba_de_guardar();
     apagada(r < 0 && !(g_quiere & Q_APAGA)); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
 static int arranca(int rom_dentro)               /* SOMA_1229_MAQ_HILOS: en el hilo del Mac, no en el del escritorio (ver pc_app.c) */
@@ -541,7 +546,7 @@ static void apaga(void)
 {
     if (!g_on) return;
 #ifdef WEB_HOST_TEST
-    apagada(0);
+    acaba_de_guardar(); apagada(0);
 #else
     quiere(Q_APAGA);
 #endif
@@ -628,6 +633,7 @@ void mac_app_init(void)                          /* SOMA_1229: 1, leyendo; 2, li
 static void ficha_cierra(void);
 void mac_app_close(void) { ficha_cierra(); apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  mac_app_encendida(void) { return g_on; }
+void mac_app_fin(void) { if (!g_on) return; apaga(); uint64_t t0 = timer_get_uptime_ms(); while (__atomic_load_n(&g_hilo, __ATOMIC_ACQUIRE) && timer_get_uptime_ms() - t0 < 5000) thread_sleep(2); }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
 static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }

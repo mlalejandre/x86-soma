@@ -29,6 +29,7 @@ int  ap_enciende(struct ap_maq *m, int modelo, uint8_t *ram, const uint8_t *rom,
 void ap_reinicia(struct ap_maq *m, int del_todo);      /* 0: la tecla RESET */
 int  ap_corre(struct ap_maq *m, uint32_t us, uint32_t *faltan);      /* 1: espera un sector */
 int  ap_tecla(struct ap_maq *m, uint8_t c);            /* una letra (80h: la tecla RESET); 0 si aun no ha recogido la anterior */
+int  ap_guarda(struct ap_maq *m);           /* SOMA_1253: lo que quede por escribir en los disquetes. 1: atiende el disco y repite */
 void ap_disco(struct ap_maq *m, int u, uint32_t sect, int modo);      /* modo: 1, solo leer; 2, en orden de ProDOS */
 void ap_imagen(const struct ap_maq *m, uint32_t *px);
 uint64_t ap_firma(const struct ap_maq *m);

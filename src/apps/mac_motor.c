@@ -74,6 +74,7 @@ static void corre(struct mac_motor *o)
 void mamo_orden(struct mac_motor *o, uint32_t cmd)
 {
     struct maq_ctl *c = o->c; struct mac_maq *m = &o->m;
+    if (cmd == MAQ_C_GUARDA) { c->r[0] = o->ap == 3 ? lisa_guarda(&o->l) : o->ap ? ap_guarda(&o->a) : 0; return; }      /* SOMA_1253: los Mac escriben cada sector en el momento */
     if (o->ap == 3) switch (cmd) {
     case MAQ_C_CORRE: lisa_da(o); return;
     case MAQ_C_DISCO: lisa_disco(&o->l, (int)c->a[0], c->a[1], (int)c->a[2]); return;

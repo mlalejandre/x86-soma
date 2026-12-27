@@ -36,6 +36,7 @@ int  lisa_corre(struct lisa_maq *m, uint32_t us, uint32_t *faltan);      /* 1: e
 void lisa_tecla(struct lisa_maq *m, uint32_t mac, int abajo);            /* la tecla, con el numero que tiene en un Mac */
 void lisa_raton(struct lisa_maq *m, int32_t x, int32_t y, int boton);    /* donde esta el raton, en puntos de los 720 x 364 */
 void lisa_boton(struct lisa_maq *m);                                     /* el de encendido, que avisa al sistema para que recoja */
+int  lisa_guarda(struct lisa_maq *m);                            /* lo que quede por escribir en el disquete. 1: atiende el disco y repite */
 void lisa_disco(struct lisa_maq *m, int u, uint32_t sect, int solo);     /* u: 0, el disquete; 2, el ProFile. sect: lo que mide el archivo entero, en bloques de 512 */
 void lisa_imagen(const struct lisa_maq *m, uint32_t *px);
 uint64_t lisa_firma(const struct lisa_maq *m);

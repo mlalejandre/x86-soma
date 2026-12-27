@@ -46,6 +46,7 @@ static int pres_guarda(const char *r, char *u, uint32_t c) { (void)u; (void)c; r
 static int partitura_gui_cambiada(void) { return PT.sucia; } static const char *partitura_gui_ruta(void) { return PT.ruta; } static int partitura_gui_salva(const char *r) { return salva_(&PT, r); }
 static int m3d_gui_cambiada(void) { return M3.sucia; } static const char *m3d_gui_ruta(void) { return M3.ruta; } static int m3d_gui_salva(const char *r) { return salva_(&M3, r); }
 static int montaje_gui_salva(void) { montajes++; return 0; }
+static int g_fin; void pc_app_fin(void) { g_fin |= 1; } void mac_app_fin(void) { g_fin |= 2; }      /* SOMA_1253: al apagar SOMA, las maquinas acaban de escribir */
 #include "../src/ui/gui_salvo.c"
 
 static void pon(struct ap *a, const char *r, int suya, int sucia) { strcpy(a->ruta, r); a->suya = suya; a->sucia = sucia; }
@@ -85,6 +86,7 @@ int main(void)
     monta(); { char r[256] = "/usuario/"; for (int i = 0; i < 60; i++) strcat(r, "\303\241"); strcat(r, ".txt"); pon(&N[1], r, 1, 1); } gui_salvo_copias();
     { const char *b = base_(escrito[0]); int mal = 0; for (int i = 0; b[i]; i++) if (((uint8_t)b[i] == 0xC3) && ((uint8_t)b[i + 1] & 0xC0) != 0x80) mal = 1; CK(!mal && strlen(escrito[0]) < 200, "nombre largo: %s", escrito[0]); }
     CK(montajes > 0, "Montaje tambien");
+    CK(g_fin == 3, "SOMA_1253: SOMA PC y SOMA MAC, apagadas antes (%d)", g_fin);
     printf("test_salvo_953: %d comprobaciones, %d fallos\n", n, fallos);
     return fallos ? 1 : 0;
 }

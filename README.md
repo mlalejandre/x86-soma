@@ -1050,6 +1050,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA MAC: el Apple 1 arranca sin ROM ([1250](docs/PARCHE_1250_AP1_MONITOR.md)). <!-- SOMA_1250_AP1_MONITOR -->
 - SOMA MAC: el Apple Lisa ([1251](docs/PARCHE_1251_LISA.md)). <!-- SOMA_1251_LISA -->
 - Las barras de desplazamiento, y un repaso de las ventanas de SOMA PC y SOMA MAC ([1252](docs/PARCHE_1252_BARRAS.md)). <!-- SOMA_1252_BARRAS -->
+- SOMA MAC: los disquetes del Apple II y del Lisa, siempre guardados ([1253](docs/PARCHE_1253_DISQUETES.md)). <!-- SOMA_1253_DISQUETES -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

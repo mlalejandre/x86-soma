@@ -114,4 +114,5 @@ void gui_salvo_copias(void)
     int tok = gui_turn_begin();
     (void)salvo_todo(1, 0, 0);
     gui_turn_end(tok);
+    pc_app_fin(); mac_app_fin();                                     /* SOMA_1253_DISQUETES: los discos de las maquinas, acabados de escribir */
 }

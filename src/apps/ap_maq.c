@@ -101,6 +101,7 @@ static uint8_t disco_io(struct ap_maq *m, uint32_t r, int esc, uint8_t v)
     if (m->q7) return 0;
     return m->q6 ? D->solo || !D->sect ? 0xFF : 0 : r == 12 ? disco_lee(m) : m->dato;
 }
+int ap_guarda(struct ap_maq *m) { for (int u = 0; u < 2; u++) if (guarda(m, u)) return 1; return 0; }      /* SOMA_1253_DISQUETES */
 void ap_disco(struct ap_maq *m, int u, uint32_t sect, int modo)
 {
     if (u < 0 || u > 1) return;

@@ -172,7 +172,7 @@ static void f_mira(struct lisa_maq *m)                   /* hay algo en el byte 
     f[F_ORDEN] = 0;
 }
 static uint32_t suma42(const uint8_t *p, uint32_t n) { uint32_t s = 0; for (uint32_t i = 0; i + 1 < n; i += 2) { s += (uint32_t)p[i] << 8 | p[i + 1]; s = s >> 1 | s << 31; } return s; }      /* la de DiskCopy 4.2 */
-static int f_disco(struct lisa_maq *m)                   /* 1: espera. Trae la imagen entera y guarda lo que cambie */
+static int f_disco(struct lisa_maq *m, int ahora)        /* 1: espera. Trae la imagen entera y guarda lo que cambie, al rato de la ultima escritura o ahora mismo */
 {
     if (m->flo_l < m->flo_n) {
         uint32_t n = m->flo_n - m->flo_l; if (n > 64) n = 64;
@@ -185,7 +185,7 @@ static int f_disco(struct lisa_maq *m)                   /* 1: espera. Trae la i
         }
         return 0;
     }
-    if (!m->flo_n || (!m->saca && ya(m) < m->flo_t)) return 0;
+    if (!m->flo_n || (!m->saca && !ahora && ya(m) < m->flo_t)) return 0;
     if (m->flo_suma) { uint8_t *b = FLO; m->flo_suma = 0; p32(b + 0x48, suma42(b + m->flo_dat, 409600)); if (m->flo_tag) p32(b + 0x4C, suma42(b + m->flo_tag + 12, 9600 - 12)); m->flo_su[0] |= 1; }
     for (uint32_t i = 0; i < m->flo_n; i++) if (m->flo_su[i >> 3] >> (i & 7) & 1) {
         uint32_t n = 1; while (n < 64 && i + n < m->flo_n && (m->flo_su[(i + n) >> 3] >> ((i + n) & 7) & 1)) n++;
@@ -254,6 +254,12 @@ static int pf_corre(struct lisa_maq *m)                  /* 1: espera */
     if (e > 0) return 1;
     if (e < 0) s0 = 1;
     m->pf_b[0] = s0; m->pf_b[1] = 0; m->pf_b[2] = s2; m->pf_b[3] = 0; m->pf_op = 0; m->pf_fase = 5; m->pf_i = 0; m->pf_tot++; pf_linea(m, 0); return 0;
+}
+/* SOMA_1253_DISQUETES: antes de apagar o de cambiar el disquete. 1: espera */
+int lisa_guarda(struct lisa_maq *m)
+{
+    if (!m->flo_n || m->flo_l < m->flo_n || m->flo_solo) return 0;
+    for (;;) { int queda = m->flo_suma; for (uint32_t i = 0; i < sizeof m->flo_su && !queda; i++) queda = m->flo_su[i]; if (!queda) return 0; if (f_disco(m, 1)) return 1; }
 }
 void lisa_disco(struct lisa_maq *m, int u, uint32_t sect, int solo)
 {
@@ -405,7 +411,7 @@ int lisa_corre(struct lisa_maq *m, uint32_t us, uint32_t *faltan)
 {
     uint64_t hz = (uint64_t)LISA_HZ * m->factor, q = us * hz + m->resto, fin = m->t + q / 1000000u; m->resto = (uint32_t)(q % 1000000u); *faltan = 0; uint32_t paso = (uint32_t)(hz * 256 / 22255u);
     while (m->t < fin && !m->apagado) {
-        if (f_disco(m) || pf_corre(m)) { *faltan = (uint32_t)((fin - m->t) * 1000000u / hz); m->resto = 0; return 1; }
+        if (f_disco(m, 0) || pf_corre(m)) { *faltan = (uint32_t)((fin - m->t) * 1000000u / hz); m->resto = 0; return 1; }
         uint64_t alto = m->t + 200; if (alto > fin) alto = fin;      /* lo demas se mira cada poco */
         while (m->t < alto) {
             if (m->f[F_ORDEN]) f_mira(m);

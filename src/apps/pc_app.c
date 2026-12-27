@@ -718,6 +718,7 @@ void pc_app_vigila(void) { if (g_ini != 2) { if (vfs_size(CONF) > 0) pc_app_init
 static void ficha_cierra(void);
 void pc_app_close(void) { ficha_cierra(); apaga(); if (selector_activo(&g_sel)) selector_cierra(&g_sel); }
 int  pc_app_encendida(void) { return g_on; }
+void pc_app_fin(void) { if (!g_on) return; apaga(); uint64_t t0 = timer_get_uptime_ms(); while (__atomic_load_n(&g_hilo, __ATOMIC_ACQUIRE) && timer_get_uptime_ms() - t0 < 5000) thread_sleep(2); }
 static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la historia del ordenador elegido */
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
 static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }

@@ -18,7 +18,7 @@
 #define MAQ_SH_PAGES ((MAQ_SON_OFF + MAQ_SON_MAX * 2u) / 4096u)
 #define MAQ_UNID     6u
 #define MAQ_ROM_MAX  (4u << 20)
-enum { MAQ_C_NADA = 0, MAQ_C_CORRE, MAQ_C_DISCO, MAQ_C_REINICIA, MAQ_C_VELOCIDAD, MAQ_C_INFORME, MAQ_C_FIN };
+enum { MAQ_C_NADA = 0, MAQ_C_CORRE, MAQ_C_DISCO, MAQ_C_REINICIA, MAQ_C_VELOCIDAD, MAQ_C_INFORME, MAQ_C_FIN, MAQ_C_GUARDA };      /* SOMA_1253_DISQUETES: GUARDA, lo que quede por escribir en los disquetes; r[0] a 1 si hay que atender el disco y repetir */
 enum { MAQ_E_ARRANCANDO = 0, MAQ_E_LISTO = 1, MAQ_E_ERROR = -1 };
 struct maq_ctl {
     uint32_t magic, version;
