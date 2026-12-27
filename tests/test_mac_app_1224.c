@@ -57,7 +57,7 @@ static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_mac_app_1224: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
 #define W 1080
 #define H 860
-enum { ON = 1, RESET, VEL, COMPLETA, MOD, DISCO, SACA, CREA, TAM, DLG_NO, ABRE_ROM, MIRA, COMP, DE_ROM, ABRE_COMP, PANT };      /* los de mac_app.c */
+enum { ON = 1, RESET, VEL, COMPLETA, MOD, DISCO, SACA, CREA, TAM, DLG_NO, ABRE_ROM, MIRA, COMP, DE_ROM, ABRE_COMP, PANT, FICHA, GAL };      /* los de mac_app.c */
 static void foto(const char *dir, const char *n)
 {
     mac_app_render(0, 0, W, H, 1); if (!dir) return;
@@ -125,6 +125,14 @@ int main(int argc, char **av)
     /* SOMA_1227_FICHAS: la del SE desde su ventana, la de uno que aun no se enciende, y elegir el Classic desde la suya */
     foto(0, ""); pulsa(17, 1); foto(dir, "12_ficha"); OK(!hay(MOD, 0)); OK(mac_app_key('3')); foto(0, ""); OK(mac_app_key(27) && hay(MOD, 0) && !mac_app_key(27)); OK(strstr(orden("ficha quadra650"), "Quadra 650")); foto(dir, "13_quadra");
     OK(strstr(orden("ficha classic"), "999")); foto(0, ""); { int x = 0, y = 0; OK(mfi_donde(8, mfi_busca("classic"), &x, &y)); mac_app_click(x, y, 0, 0, W, H); } OK(strstr(orden("estado"), "Macintosh Classic") && hay(MOD, 0));
+    /* SOMA_1241_MAC_MAS: nueve Mac: una ROM para cuatro; el 512K, solo con disquetes de 400 KB; el SE/30, sin monitor que elegir; y las filas que no caben */
+    OK(strstr(orden("roms"), "Macintosh SE/30: est") && strstr(T, "Macintosh II: est") && strstr(T, "Macintosh IIx: est") && strstr(T, "Macintosh 512K: falta") && strstr(orden("modelo se3"), "Modelos")); OK(strstr(orden("modelo se"), "Macintosh SE\n") && strstr(orden("modelo se30"), "Macintosh SE/30\n") && !hay(PANT, 0)); pulsa(MOD, 6); OK(strstr(orden("estado"), "Macintosh II\n") && hay(PANT, 0)); foto(dir, "14_ii");
+    { static uint8_t r3[65536]; memcpy(r3, rom, 65536); p32(r3, 0x28BA4E50); r3[8] = 1; haz(MCO_ROM "/512.rom", r3, sizeof r3, 0); static uint8_t z[409600]; haz("/usuario/d/chico.img", z, sizeof z, 0); } g_ms += 2000; mac_app_vigila(); orden("modelo 512k"); OK(strstr(orden("roms"), "Macintosh 128K: est") && strstr(T, "512K: est")); OK(!hay(CREA, 2) && !hay(DISCO, 2) && hay(DISCO, 0));
+    OK(strstr(orden("duro 1 /usuario/d/entero.hda"), "discos duros") && strstr(orden("crea 20"), "discos duros") && strstr(orden("compartida pon"), "apagado") && !strstr(orden("estado"), "entero")); OK(strstr(orden("disquete 1 /usuario/d/sistema.img"), "400 KB")); OK(strstr(orden("disquete 1 /usuario/d/chico.img"), "Disco puesto"));
+    foto(dir, "15_512k"); orden("enciende"); OK(mac_app_encendida()); corre(12000); foto(dir, "16_512k"); OK(strstr(orden("compartida pon"), "no entienden") && strstr(orden("informe"), "Macintosh 512K")); { int b = 0; for (int i = 0; i < W * H; i++) b += g_fb[i] == 0xFFFFFF; OK(b > 1024 * 684 / 3); } orden("apaga"); OK(busca("/etc/somamac4.pram"));
+    { int x, y; orden("modelo 128k"); mac_app_render(0, 0, 760, 600, 1); OK(mac_app_donde(MOD, 4, &x, &y) && !mac_app_donde(MOD, 2, &x, &y) && !mac_app_donde(GAL, 0, &x, &y) && mac_app_donde(GAL, 1, &x, &y)); mac_app_click(x, y, 0, 0, 760, 600); mac_app_render(0, 0, 760, 600, 1); OK(mac_app_donde(GAL, 0, &x, &y) && !mac_app_donde(MOD, 4, &x, &y)); mac_app_mouse(300, 200, 0, 0, 760, 600, -9, 0); mac_app_render(0, 0, 760, 600, 1); OK(mac_app_donde(MOD, 2, &x, &y)); mac_app_mouse(300, 200, 0, 0, 760, 600, 9, 0);
+      if (dir) { memset(g_fb, 0, W * H * 4); mac_app_render(0, 0, 760, 600, 1); uint8_t *g = malloc(760 * 600 * 3); for (int i = 0; i < 760 * 600; i++) { uint32_t v = g_fb[i / 760 * W + i % 760]; g[i * 3] = (uint8_t)(v >> 16); g[i * 3 + 1] = (uint8_t)(v >> 8); g[i * 3 + 2] = (uint8_t)v; } char r[300]; snprintf(r, sizeof r, "%s/17_filas.ppm", dir); FILE *q = fopen(r, "wb"); if (q) { fprintf(q, "P6 760 600 255\n"); fwrite(g, 3, 760 * 600, q); fclose(q); } free(g); }
+      orden("modelo classic"); mac_app_render(0, 0, 760, 600, 1); OK(mac_app_donde(MOD, 2, &x, &y)); static const int M_[4][2] = { { 200, 150 }, { 300, 400 }, { 500, 300 }, { 1080, 400 } }; for (int i = 0; i < 4; i++) mac_app_render(0, 0, (uint32_t)M_[i][0], (uint32_t)M_[i][1], 1); }
     if (fallos) return 1;
     printf("test_mac_app_1224: OK\n");
     return 0;

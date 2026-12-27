@@ -6,7 +6,8 @@
 #define II (&m->ii)
 #define C (&m->c30)
 const uint16_t MAI_PANT[3][2] = { { 640, 480 }, { 832, 624 }, { 1024, 768 } };
-#define RANURA 9u
+#define RANURA ((uint32_t)m->p->ranura)                         /* la 9; en el SE/30, la E, que es la de su pantalla */
+#define MODOS (m->p->mono ? 1 : 4)
 #define DECL_A 0xFD000u                                         /* donde esta la ROM de la tarjeta, en su megabyte: 4 KB con el controlador de discos y 8 de declaracion */
 #define DECL_N 8192u
 enum { I_CA1 = 2, I_CB1 = 16 };
@@ -27,14 +28,15 @@ static void declara(struct mac_maq *m)
     static const uint8_t T_PLACA[8] = { 0, 1, 0, 0, 0, 0, 0, 0 }, T_VIDEO[8] = { 0, 3, 0, 1, 0, 1, 0x53, 0x41 }, CAB[8] = { 2, 2, 0, 0, 0, 0, 0, 4 }; uint8_t l[4];
     uint32_t placa = pon(&h, T_PLACA, 8), video = pon(&h, T_VIDEO, 8), n1 = texto(&h, "SOMA MAC"), n2 = texto(&h, "Display_Video_SOMA"), ini = bloque(&h, CAB, 8, MAI_INICIO, sizeof MAI_INICIO), drv = bloque(&h, 0, 0, MAI_VIDEO, sizeof MAI_VIDEO);
     w32(l, 0); uint32_t cero = pon(&h, l, 4); w32(l, MAI_VRAM); uint32_t largo = pon(&h, l, 4), md[4];
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < MODOS; k++) {
         uint8_t v[46]; for (int i = 0; i < 46; i++) v[i] = 0;
         w32(v, 46); w16(v + 8, fila_de(m, k)); w16(v + 14, m->h); w16(v + 16, m->w); w32(v + 26, 0x480000); w32(v + 30, 0x480000); w16(v + 36, 1u << k); w16(v + 38, 1); w16(v + 40, 1u << k);      /* VPBlock */
         uint32_t p = pon(&h, v, 46); md[k] = h.n; ent(&h, 1, p); dato(&h, 3, 1); dato(&h, 4, 0); dato(&h, 0xFF, 0);
     }
     uint32_t dd = h.n; ent(&h, 1, drv); ent(&h, 2, drv); dato(&h, 0xFF, 0);      /* el mismo para 68000 y 68020 en adelante */
     uint32_t r1 = h.n; ent(&h, 1, placa); ent(&h, 2, n1); dato(&h, 32, 0x5341); ent(&h, 34, ini); dato(&h, 0xFF, 0);
-    uint32_t r2 = h.n; ent(&h, 1, video); ent(&h, 2, n2); ent(&h, 4, dd); dato(&h, 8, 1); ent(&h, 10, cero); ent(&h, 11, largo); for (uint32_t k = 0; k < 4; k++) ent(&h, 128 + k, md[k]); dato(&h, 0xFF, 0);
+    uint32_t r2 = h.n; ent(&h, 1, video); ent(&h, 2, n2); ent(&h, 4, dd); dato(&h, 8, 1); ent(&h, 10, cero); ent(&h, 11, largo); for (uint32_t k = 0; k < (uint32_t)MODOS; k++) ent(&h, 128 + k, md[k]);
+    dato(&h, 0xFF, 0);
     uint32_t dir = DECL_N - 20 - 12; h.n = dir; ent(&h, 1, r1); ent(&h, 128, r2); dato(&h, 0xFF, 0);
     uint8_t *f = b + DECL_N - 20; w32(f, (uint32_t)-12 & 0xFFFFFF); w32(f + 4, DECL_N); w32(f + 8, 0); f[12] = 1; f[13] = 1; w32(f + 14, 0x5A932BC7); f[18] = 0; f[19] = 0x0F;      /* el bloque del final */
     uint32_t s = 0; for (uint32_t i = 0; i < DECL_N; i++) s = (s << 1 | s >> 31) + b[i]; w32(f + 8, s);
@@ -53,7 +55,7 @@ static int32_t control(struct mac_maq *m, uint32_t pb)
     switch (cs) {
     case 0: II->modo = 0; paleta_gris(m); gris(m); II->irq_on = 1; pagina_info(m, p, 1); return 0;
     case 1: return 0;
-    case 2: { uint32_t k = mac_l16(m, p) - 128; if (k > 3 || mac_l16(m, p + 6)) return -17; if (k != II->modo) { II->modo = (uint8_t)k; paleta_gris(m); gris(m); } mac_e32(m, p + 8, mac_l32(m, m->ra[1] + 42)); return 0; }
+    case 2: { uint32_t k = mac_l16(m, p) - 128; if (k >= (uint32_t)MODOS || mac_l16(m, p + 6)) return -17; if (k != II->modo) { II->modo = (uint8_t)k; paleta_gris(m); gris(m); } mac_e32(m, p + 8, mac_l32(m, m->ra[1] + 42)); return 0; }
     case 3: case 8: {                                           /* la paleta: valor, rojo, verde y azul, de 16 bits cada uno */
         uint32_t t = mac_l32(m, p), i = mac_l16(m, p + 4), n = mac_l16(m, p + 6) + 1, tope = 1u << (1u << II->modo); if (!t || n > 256) return -17;
         for (uint32_t k = 0; k < n; k++, t += 8) { uint32_t q = i == 0xFFFF ? mac_l16(m, t) & 255 : i + k; if (q < tope) II->pal[q] = mac_l8(m, t + 2) << 16 | mac_l8(m, t + 4) << 8 | mac_l8(m, t + 6); }
@@ -82,7 +84,7 @@ static void ranura(struct mac_maq *m, int si) { II->irq = (uint8_t)si; if (si) m
 static int gancho(void *x, uint16_t n)
 {
     struct mac_maq *m = (struct mac_maq *)x; uint32_t *d = m->rd, *a = m->ra;
-    if (m->sony) { uint32_t o = C->pc0 & (m->rom_n - 1); for (uint32_t i = 0; i < 5; i++) if (o == (m->sony & (m->rom_n - 1)) + m->sony_e[i]) { C->pc = (C->tc >> 31 && (C->tc >> 16 & 15) == 8 ? RANURA << 20 : 0xF0000000u | RANURA << 24) + DECL_A + i * 4; return 1; } }
+    if (m->sony) { uint32_t o = C->pc0 & (m->rom_n - 1); for (uint32_t i = 0; i < 5; i++) if (o == (m->sony & (m->rom_n - 1)) + m->sony_e[i]) { C->pc = (II->b24 || (C->tc >> 31 && (C->tc >> 16 & 15) == 8) ? RANURA << 20 : 0xF0000000u | RANURA << 24) + DECL_A + i * 4; return 1; } }
     if (n >= 1 && n <= 5) { mad_hook(m, n); if (m->espera) C->queda = 0; return 1; }
     switch (n) {
     case 0x11: II->irq_on = 1; return 1;
@@ -125,19 +127,28 @@ static int asc_muestra(struct mac_maq *m)
 }
 /* ---------------------------------------------------------------- las lineas del segundo VIA */
 uint8_t mai_pa(struct mac_maq *m) { const struct mac_via *v = &II->v2; uint8_t e = 0xFF; if (II->irq) e &= (uint8_t)~(1u << (RANURA - 9)); return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
-uint8_t mai_pb(struct mac_maq *m) { const struct mac_via *v = &II->v2; return (uint8_t)((v->orb & v->ddrb) | (0xBF & ~v->ddrb)); }      /* PB3, con PA6 del primero, dice que es un IIcx */
-void mai_via2(struct mac_maq *m) { const struct mac_via *v = &II->v2; if ((v->ddrb & 4) && !(v->orb & 4)) II->apagado = 1; }      /* PB2 corta la corriente: es lo que hace «Apagar» */
+uint8_t mai_pb(struct mac_maq *m) { const struct mac_via *v = &II->v2; return (uint8_t)((v->orb & v->ddrb) | ((m->p->id & 2 ? 0xBF : 0xB7) & ~v->ddrb)); }      /* PB3, con PA6 del primero, dice que modelo es */
+/* SOMA_1241_MAC_MAS: el Macintosh II no tiene MMU: un chip de la placa convierte las direcciones de 24 bits, y se le dice con PB3 (a cero, 24 bits) */
+static uint32_t amu(const struct mac_maq *m, uint32_t f)
+{
+    if (!II->b24) return f;
+    f &= 0xFFFFFF; uint32_t k = f >> 20; return k < 8 ? f : k == 8 ? 0x40800000u | (f & 0xFFFFF) : k == 15 ? 0x50F00000u | (f & 0xFFFFF) : 0xF0000000u | k << 24 | f;
+}
+void mai_via2(struct mac_maq *m)
+{
+    const struct mac_via *v = &II->v2; if ((v->ddrb & 4) && !(v->orb & 4) && !m->p->mono) II->apagado = 1;      /* el SE/30 se apaga con su interruptor */
+    int b = m->p->cpu == 20 && (v->ddrb & 8) && !(v->orb & 8); if (b != II->b24) { II->b24 = (uint8_t)b; mcpu_vacia(C); }
+}      /* PB2 corta la corriente: es lo que hace «Apagar» */
 
 /* ---------------------------------------------------------------- la memoria */
 static void descubre(struct mac_maq *m) { if (m->cubre) { m->cubre = 0; mcpu_vacia(C); } }
 static uint8_t *pagina(void *x, uint32_t f, int que)
 {
-    struct mac_maq *m = (struct mac_maq *)x;
+    struct mac_maq *m = (struct mac_maq *)x; f = amu(m, f); if (f >> 28 == RANURA) return f < (RANURA << 28) + MAI_VRAM ? II->vram + (f & 0xFFFFF) : 0;
     switch (f >> 28) {
     case 0: case 1: case 2: case 3: if (m->cubre) return que == 1 ? 0 : (uint8_t *)(uintptr_t)m->rom + (f & (m->rom_n - 1)); return m->ram + (f & (m->ram_n - 1));
     case 4: if (m->cubre) descubre(m); return que == 1 ? 0 : que == 2 ? II->rom_e + (f & (m->rom_n - 1)) : (uint8_t *)(uintptr_t)m->rom + (f & (m->rom_n - 1));
     case 0xF: if ((f >> 24 & 15) != RANURA) return 0; f &= 0xFFFFF; if (f < MAI_VRAM) return II->vram + f; return f >= DECL_A && que != 1 ? II->decl + (f - DECL_A) : 0;
-    case RANURA: return f < 0x90000000u + MAI_VRAM ? II->vram + (f & 0xFFFFF) : 0;
     default: return 0;
     }
 }
@@ -153,10 +164,10 @@ static int lee_(void *x, uint32_t f, int n, uint32_t *v)
     }
     *v = n == 1 ? b : n == 2 ? b * 0x101 : b * 0x1010101; return 0;
 }
-static int lee(void *x, uint32_t f, int n, uint32_t *v) { struct mac_maq *m = (struct mac_maq *)x; int e = lee_(x, f, n, v); mac_anota(m, C->pc0, f, e ? 0xDEADBEEF : *v, 0); return e; }      /* DEADBEEF en el informe: no hay nada ahi */
+static int lee(void *x, uint32_t f, int n, uint32_t *v) { struct mac_maq *m = (struct mac_maq *)x; f = amu(m, f); int e = lee_(x, f, n, v); mac_anota(m, C->pc0, f, e ? 0xDEADBEEF : *v, 0); return e; }      /* DEADBEEF en el informe: no hay nada ahi */
 static int escr(void *x, uint32_t f, int n, uint32_t v)
 {
-    struct mac_maq *m = (struct mac_maq *)x; mac_anota(m, C->pc0, f, v, 1); uint32_t o = f & 0x1FFFF; if (f >> 28 == 4) { descubre(m); return 0; }
+    struct mac_maq *m = (struct mac_maq *)x; f = amu(m, f); mac_anota(m, C->pc0, f, v, 1); uint32_t o = f & 0x1FFFF; if (f >> 28 == 4) { descubre(m); return 0; }
     if (f >> 28 == 5 && f >> 24 != 0x50) return -1;
     if (f >> 28 != 5) return f >> 28 < 5 || (f >> 24) == 0xF0 + RANURA ? 0 : -1;
     if (es8(o)) { for (int i = 0; i < n; i++) asc_e(m, o + (uint32_t)i, (uint8_t)(v >> (8 * (n - 1 - i)))); return 0; }
@@ -180,10 +191,10 @@ static void parchea(struct mac_maq *m)
 }
 void mai_enciende(struct mac_maq *m)
 {
-    uint8_t *q = m->ram + m->ram_n; II->vram = q; II->decl = q + MAI_VRAM; II->rom_e = II->decl + MAI_DECL; m->w = MAI_PANT[II->pant][0]; m->h = MAI_PANT[II->pant][1];
-    __builtin_memset(C, 0, sizeof *C); C->modelo = 30; C->con_fpu = 1; C->ctx = m; C->pagina = pagina; C->lee = lee; C->esc = escr; C->reset_ext = reset_ext; C->gancho = gancho; declara(m); parchea(m); __builtin_memset(II->vram, 0, MAI_VRAM);
+    uint8_t *q = m->ram + m->ram_n; II->vram = q; II->decl = q + MAI_VRAM; II->rom_e = II->decl + MAI_DECL; if (m->p->mono) { m->w = MAC_W; m->h = MAC_H; } else { m->w = MAI_PANT[II->pant][0]; m->h = MAI_PANT[II->pant][1]; }
+    __builtin_memset(C, 0, sizeof *C); C->modelo = m->p->cpu; C->con_fpu = 1; C->ctx = m; C->pagina = pagina; C->lee = lee; C->esc = escr; C->reset_ext = reset_ext; C->gancho = gancho; declara(m); parchea(m); __builtin_memset(II->vram, 0, MAI_VRAM);
 }
-void mai_aparatos(struct mac_maq *m) { __builtin_memset(&II->v2, 0, sizeof II->v2); __builtin_memset(&II->a, 0, sizeof II->a); II->irq = II->irq_on = 0; }
+void mai_aparatos(struct mac_maq *m) { __builtin_memset(&II->v2, 0, sizeof II->v2); __builtin_memset(&II->a, 0, sizeof II->a); II->irq = II->irq_on = 0; if (II->b24) { II->b24 = 0; mcpu_vacia(C); } }
 void mai_reinicia(struct mac_maq *m) { II->apagado = 0; II->modo = 0; paleta_gris(m); m->cubre = 1; mcpu_reinicia(C); }
 int mai_linea(struct mac_maq *m) { if (m->linea == MAC_H && II->irq_on) ranura(m, 1); return asc_muestra(m); }
 void mai_imagen(const struct mac_maq *m, uint32_t *px)

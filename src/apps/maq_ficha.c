@@ -127,7 +127,7 @@ static void dibujo(int f, int k, int x, int y, int w, int h)
     static const char *const C[6] = { "8086", "386", "486", "pentium", "286", "mmx" }; int z = k >= cuantas(f, 'f');
     if (!g_fi[f].mac) { for (int i = 0; i < 6; i++) if (es(g_fi[f].clave, C[i])) pca_chip(x + w / 8, y + h / 8, w * 3 / 4, h * 3 / 4, i); }
     else if (z) chip(x, y, w, h, linea(f, 'k', 0));
-    else { static const char *const U[5] = { "plus", "se", "classic", "colorclassic", "performa580" }; int m = 3; for (int i = 0; i < 5; i++) if (es(g_fi[f].clave, U[i])) m = i < 3 ? i : 2; maa_compacto(x + w / 10, y + h / 12, w * 8 / 10, h * 10 / 12, m, 1); }
+    else { static const struct { const char *k; int d; } U[10] = { { "plus", 0 }, { "128k", 0 }, { "512k", 0 }, { "se", 1 }, { "se30", 1 }, { "classic", 2 }, { "colorclassic", 2 }, { "performa580", 2 }, { "ii", 4 }, { "iix", 4 } }; int m = 3; for (int i = 0; i < 10; i++) if (es(g_fi[f].clave, U[i].k)) m = U[i].d; maa_compacto(x + w / 10, y + h / 12, w * 8 / 10, h * 10 / 12, m, 1); }
     recorte(g_cx0, g_cy0, g_cx1 - g_cx0, g_cy1 - g_cy0);
 }
 /* una foto dentro de ese hueco, entera; mientras no esta, un dibujo y por que. pie: con su texto y su autor debajo. Devuelve la y de debajo */

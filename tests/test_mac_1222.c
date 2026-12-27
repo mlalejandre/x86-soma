@@ -18,7 +18,7 @@ static uint8_t sec[64 * 512]; static uint32_t pi; static uint32_t sig(void) { re
 int main(int n, char **v)
 {
     (void)linea_f; (void)v; rom = calloc(1, 524288); FILE *f = fopen("tests/mac_rom_1222.dat", "rb"); if (!f) return 2; rn = (uint32_t)fread(rom, 1, 524288, f); fclose(f); ram = malloc(4u << 20); M = calloc(1, sizeof *M);
-    { const char *q; int b; uint8_t *z = calloc(1, 131072); memcpy(z, "\x4D\x1E\xEE\xE1", 4); OK(mac_rom_que(z, 131072, &q, &b) == MACP_PLUS && !b && strstr(q, "Plus")); uint32_t s = 0x4D1EEEE1; uint32_t i = 4; while (s) { uint32_t k = s > 0xFFFF ? 0xFFFF : s; if (i >= 131072) break; z[i] = (uint8_t)(k >> 8); z[i + 1] = (uint8_t)k; s -= k; i += 2; } OK(mac_rom_que(z, 131072, &q, &b) == MACP_PLUS && b == !s); z[0] = 0x35; z[1] = 0x0E; z[2] = 0xAC; z[3] = 0xF0; OK(mac_rom_que(z, 131072, &q, &b) == -1 && strstr(q, "LC")); z[0] = 9; OK(mac_rom_que(z, 131072, &q, &b) == -1 && !q); free(z); }
+    { const char *q; int b; uint8_t *z = calloc(1, 131072); memcpy(z, "\x4D\x1E\xEE\xE1", 4); OK(mac_rom_que(z, 131072, &q, &b) == 1u << MACP_PLUS && !b && strstr(q, "Plus")); uint32_t s = 0x4D1EEEE1; uint32_t i = 4; while (s) { uint32_t k = s > 0xFFFF ? 0xFFFF : s; if (i >= 131072) break; z[i] = (uint8_t)(k >> 8); z[i + 1] = (uint8_t)k; s -= k; i += 2; } OK(mac_rom_que(z, 131072, &q, &b) == 1u << MACP_PLUS && b == !s); z[0] = 0x35; z[1] = 0x0E; z[2] = 0xAC; z[3] = 0xF0; OK(mac_rom_que(z, 131072, &q, &b) == 0 && strstr(q, "LC")); z[0] = 9; OK(mac_rom_que(z, 131072, &q, &b) == 0 && !q); free(z); }
     for (int vez = 0; vez < 6; vez++) {
         int mod = vez % 3; tarda = vez >= 3; pi = 0; memset(M, 0, sizeof *M); M->factor = vez >= 3 ? 4 : 1; M->sectores = sectores; M->sec = sec; rom[8] = mod ? 2 : 0;
         static const uint32_t T[6] = { 1600, 0, 0, 80000, 2000, 0 }; for (int u = 0; u < 6; u++) { free(D[u]); D[u] = T[u] ? malloc(T[u] * 512) : 0; for (uint32_t i = 0; i < T[u] * 512; i++) D[u][i] = (uint8_t)(i * 7 + (i >> 9) * 13); mac_disco(M, u, u == 3 ? 10 : 0, u == 3 ? T[u] - 10 : T[u], u == 4); }
@@ -46,9 +46,20 @@ int main(int n, char **v)
         if (n > 1) { static char t[17000]; mac_informe(M, t, sizeof t); printf("%s", t); }
         mac_reinicia(M); OK(M->cubre || mod);
     }
+    /* SOMA_1241_MAC_MAS: el 128K y el 512K, con la ROM en 64 KB, dos disquetes y su poca memoria */
+    for (int mod = MACP_128; mod <= MACP_512; mod++) {
+        const char *q; int b; uint32_t k = MAC_PERFILES[mod].ram_kb * 1024u; { uint8_t *z = calloc(1, 65536); memcpy(z, "\x28\xBA\x4E\x50", 4); OK(mac_rom_que(z, 65536, &q, &b) == (1u << MACP_128 | 1u << MACP_512) && !b); free(z); }
+        tarda = mod == MACP_512; pi = 0; memset(M, 0, sizeof *M); memset(ram, 0x77, 4u << 20); M->factor = 1; M->sectores = sectores; M->sec = sec; rom[8] = 1; for (int u = 0; u < 6; u++) { free(D[u]); D[u] = 0; }
+        D[0] = malloc(409600); for (uint32_t i = 0; i < 409600; i++) D[0][i] = (uint8_t)(i * 7 + (i >> 9) * 13); mac_disco(M, 0, 0, 800, 0); mac_disco(M, 5, 0, 800, 0);
+        OK(!mac_enciende(M, mod, ram, k, rom, 65536, 0xA1B2C3D4) && M->sony); mac_disco(M, 2, 0, 800, 0); hasta(2, 6000);
+        ES(0x1222); ES(k); ENTRE(48, 51); sig(); ES(0); ENTRE(0xA1B2C3D4, 0xA1B2C3D8); ES(0x5AA577); ES(0x5AA5); sig();
+        ES(0); ES(2); ES(1u << 24 | 800); ES(1600); ES(0); { uint32_t s = 0; for (int i = 0; i < 1024; i++) s = s * 3 + D[0][512 + i]; ES(s); } ES((uint32_t)-65); ES((uint32_t)-56); ES(0);
+        mac_tecla(M, 0x00, 0); hasta(4, 6000); ES(0x0B); ES(0x7D); ES(0x01); for (int i = 0; i < 8; i++) sig();
+        mac_raton(M, 100, 200, 0); hasta(0x600D, 3000); ES(200u << 16 | 100); ES(0xFF); ES(1); static uint32_t px[MAC_W * MAC_H]; mac_imagen(M, px); OK(px[0] == 0xFFFFFF && px[4] == 0 && px[8 * MAC_W] == 0); OK(ram[k] == 0x77 && ram[k + 4096] == 0x77);
+    }
     /* cuanto da de si */
     free(M); free(ram); free(rom); for (int i = 0; i < 6; i++) free(D[i]);
     if (fallos) return 1;
-    printf("test_mac_1222: OK (Mac Plus, SE y Classic; %u ordenes de disco)\n", pasadas);
+    printf("test_mac_1222: OK (Mac 128K, 512K, Plus, SE y Classic; %u ordenes de disco)\n", pasadas);
     return 0;
 }

@@ -84,11 +84,12 @@ void empieza(void)
     S = 0; for (u32 a = 0x400; a < 0x10000; a += 4) L(a) = 0;
     for (u32 a = 8; a < 0x400; a += 4) L(a) = (u32)mal;
     L(0x28) = (u32)trampa; L(0x64) = (u32)via1; L(0x8FC) = (u32)iodone; G->libre = 0x8000;
-    VIA(2) = 0x87; VIA(0) = 0x04; int plus = B(0x400008) == 0; if (!plus) { VIA(2) = 0xF7; VIA(0) = 0x34; }
+    VIA(2) = 0x87; VIA(0) = 0x04; int viejo = B(0x400008) == 1, plus = viejo || B(0x400008) == 0; u32 alto = 0x400000;      /* SOMA_1241_MAC_MAS: 1, el 128K y el 512K */
+    if (!plus) { VIA(2) = 0xF7; VIA(0) = 0x34; }
     VIA(14) = 0x7F; VIA(13) = 0x7F; VIA(14) = 0x87; __asm__ volatile("move.w #0x2000,%sr");
     dice(0x1222); 
     /* memoria: cuanta hay, por donde se repite */
-    { u32 n = 0x100000; W(0x100) = 0x1234; while (n < 0x400000 && W(n + 0x100) != 0x1234) n <<= 1; W(0x100) = 0x4321; if (n < 0x400000 && W(n + 0x100) != 0x4321) n = 0; dice(n); }
+    { u32 n = 0x20000; W(0x100) = 0x1234; while (n < 0x400000 && W(n + 0x100) != 0x1234) n <<= 1; W(0x100) = 0x4321; if (n < 0x400000 && W(n + 0x100) != 0x4321) n = 0; alto = n; dice(n); }
     /* temporizador 1: 7833 cuentas son 10 ms; en 30 barridos (0,4988 s), unas 49 */
     VIA(11) = 0x40; VIA(4) = 7831 & 255; VIA(14) = 0xC0; ticks(1); VIA(5) = 7831 >> 8; G->t1_n = 0; ticks(30); dice(G->t1_n); VIA(14) = 0x40; VIA(11) = 0;
     /* el dos, a mano */
@@ -96,13 +97,15 @@ void empieza(void)
     /* el reloj */
     rtc_e(0x35, 0); { u8 a = rtc_l(1), b = rtc_l(5), c = rtc_l(9), d = rtc_l(13); dice((u32)d << 24 | (u32)c << 16 | (u32)b << 8 | a); } rtc_e(0x41 + (5 << 2), 0x5A); rtc_e(0x21 + (2 << 2), 0xA5); rtc_xe(0x9C, 0x77); dice((u32)rtc_l(0x41 + (5 << 2)) << 16 | (u32)rtc_l(0x21 + (2 << 2)) << 8 | rtc_xl(0x9C)); dice((u32)rtc_xl(0x15) << 8 | rtc_xl(0x0A)); rtc_e(0x35, 0x80); rtc_e(0x41, 0x99); dice(rtc_l(0x41));
     /* los discos */
-    u32 pb = 0x6000, dce = 0x6100; W(dce + 24) = (u16)-5; dice(driver(0, pb, dce)); dice(G->ncola); for (u32 i = 0; i < 6; i++) dice((u32)B(G->cola[i] - 3) << 24 | (u32)W(G->cola[i] + 4) << 20 | (u32)W(G->cola[i] + 6) << 16 | W(G->cola[i] + 12));
+    u32 pb = 0x6000, dce = 0x6100; W(dce + 24) = (u16)-5; dice(driver(0, pb, dce)); dice(G->ncola); if (viejo) { for (u32 i = 0; i < 2; i++) dice((u32)B(G->cola[i] - 3) << 24 | W(G->cola[i] + 12)); dice(es(pb, dce, 0, 1, 512, 0x12000, 1024)); u32 s = 0; for (u32 i = 0; i < 1024; i++) s = s * 3 + B(0x12000 + i); dice(s); dice(es(pb, dce, 0, 2, 0, 0x12000, 512)); dice(es(pb, dce, 0, 4, 0, 0x12000, 512)); dice(control(pb, dce, 3, 1, 8)); goto teclas; }
+     for (u32 i = 0; i < 6; i++) dice((u32)B(G->cola[i] - 3) << 24 | (u32)W(G->cola[i] + 4) << 20 | (u32)W(G->cola[i] + 6) << 16 | W(G->cola[i] + 12));
     dice(L(0x134) != 0); dice(es(pb, dce, 0, 1, 0, 0x20000, 1024)); dice(L(pb + 40)); dice(L(dce + 16)); { u32 s = 0; for (u32 i = 0; i < 1024; i++) s = s * 3 + B(0x20000 + i); dice(s); }
     for (u32 i = 0; i < 1024; i++) B(0x30000 + i) = i * 5; dice(es(pb, dce, 1, 4, 512 * 7, 0x30000, 1024)); dice(es(pb, dce, 0, 4, 512 * 6, 0x20000, 512 * 200)); { u32 s = 0; for (u32 i = 0; i < 1024; i++) s += B(0x20200 + i) != (u8)(i * 5); dice(s); }
     dice(es(pb, dce, 0, 2, 0, 0x20000, 512)); dice(es(pb, dce, 0, 1, 512 * 1600, 0x20000, 512)); dice(es(pb, dce, 1, 5, 0, 0x20000, 512)); dice(es(pb, dce, 0, 9, 0, 0x20000, 512));
     dice(control(pb, dce, 3, 1, 8)); dice(L(pb + 30)); dice(control(pb, dce, 2, 1, 65)); dice(control(pb, dce, 2, 1, 7)); dice(es(pb, dce, 0, 1, 0, 0x20000, 512)); W(pb + 6) = 0xA205; W(0x1FF4) = 0; W(pb + 26) = 99; W(pb + 16) = 1; driver(3, pb, dce); dice((u32)W(0x1FF4) << 16 | W(pb + 16));
     L(RES) = 1; { u32 t = L(0x16A); while (!G->nev && L(0x16A) - t < 200) { } } dice(G->eventos[0]); dice(es(pb, dce, 0, 2, 0, 0x20000, 512));      /* la prueba mete un disco */
     /* el teclado y el raton */
+teclas:
     L(RES) = 2; ticks(4);
     if (plus) { dice(teclado(0x16)); dice(teclado(0x36)); for (int i = 0; i < 8; i++) dice(teclado(0x10)); dice(teclado(0x14)); }
     else {
@@ -112,6 +115,6 @@ void empieza(void)
         L(RES) = 3; G->sr_n = 0; { int v = sr(); dice(v); int irq = !(VIA(0) & 8); dice(irq); u32 a = G->sr_n; ST(1); while (G->sr_n == a) { } u8 x = G->sr[(G->sr_n - 1) & 63]; a = G->sr_n; ST(2); while (G->sr_n == a) { } u8 y = G->sr[(G->sr_n - 1) & 63]; a = G->sr_n; ST(1); while (G->sr_n == a) { } dice((u32)x << 8 | y); dice(!(VIA(0) & 8)); ST(3); }      /* sola, sin preguntar */
     }
     /* la pantalla y el sonido: un dibujo y un tono; y el puntero en la memoria baja */
-    { u32 v = 0x400000 - 0x5900; for (u32 y = 0; y < 342; y++) for (u32 x = 0; x < 64; x++) B(v + y * 64 + x) = (y & 8) ? 0xF0 : 0x0F; for (u32 i = 0; i < 370; i++) B(0x400000 - 0x300 + i * 2) = (i / 37) & 1 ? 0xFF : 1; VIA(1) |= 7; VIA(0) &= ~0x80; }
+    { u32 v = alto - 0x5900; for (u32 y = 0; y < 342; y++) for (u32 x = 0; x < 64; x++) B(v + y * 64 + x) = (y & 8) ? 0xF0 : 0x0F; for (u32 i = 0; i < 370; i++) B(alto - 0x300 + i * 2) = (i / 37) & 1 ? 0xFF : 1; VIA(1) |= 7; VIA(0) &= ~0x80; }
     L(0x2AE) = 0x400000; B(0x8CF) = 0xFF; L(RES) = 4; ticks(6); dice(L(0x82C)); dice(B(0x8CE)); dice(G->seg > 0); L(RES) = 0x600D; for (;;) { }
 }

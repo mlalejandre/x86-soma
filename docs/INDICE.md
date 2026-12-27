@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-962 documentos.
+963 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1241 | [cinco Mac más: 128K, 512K, II, IIx y SE/30](PARCHE_1241_MAC_MAS.md) |
 | 1240 | [SOMA PC y SOMA MAC, en un núcleo para ellos solos](PARCHE_1240_MAQ_NUCLEO.md) |
 | 1239 | [todos los cerrojos del núcleo se recuperan](PARCHE_1239_CERROJOS_64.md) |
 | 1238 | [los programas arrancan antes y sin parar el escritorio](PARCHE_1238_LANZAR_RAPIDO.md) |

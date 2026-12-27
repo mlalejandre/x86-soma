@@ -345,6 +345,104 @@ x: Si fueran unas siglas, cualquiera podría usarlas. Intel aprendió la lecció
 z: f/f0/KL_Intel_Pentium_MMX.jpg | 960 | Konstantin Lanzet | GFDL | Un Pentium MMX de cerámica
 z: 9/97/Intel_Pentium_MMX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium MMX
 
+[128k]
+n: Macintosh 128K
+l: Hola. Soy Macintosh
+a: 1984 1
+b: 128K
+t: mac
+j: 1
+d: Presentado | 24 de enero de 1984
+d: Constructor | Apple
+d: Precio al salir | 2.495 dólares
+d: A la venta | hasta el 1 de octubre de 1985
+d: Unidades | 50.000 hasta abril de 1984; Apple esperaba un cuarto de millón ese año
+h: Lo empezó Jef Raskin en 1979, soñando con un ordenador barato que cualquiera pudiera usar sin estudiar. En 1981 se quedó con el proyecto Steve Jobs, y el resultado se pareció más a lo que quería Jobs: ventanas, ratón y una pantalla con puntos tan finos que se veían letras de verdad.
+h: En la presentación, Jobs lo sacó de una bolsa y el ordenador se presentó solo, con su propia voz. El público tardó un rato en sentarse.
+h: Le faltaba memoria. El sistema se llevaba unos 40 KB de los 128, y copiar un disquete con una sola disquetera era meterlo y sacarlo una y otra vez. Cuando llegó el modelo de 512 KB, a este le pusieron el apellido de 128K.
+k: 68000
+p: Procesador | Motorola 68000 a 7,83 MHz
+p: Transistores | unos 68.000
+p: Memoria | 128 KB, soldados
+p: ROM | 64 KB, con las ventanas y los dibujos dentro
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | un disquete de 400 KB, por una cara
+p: Ventilador | ninguno: Jobs no quería ruido
+i: La memoria es de los dos: del procesador y de la pantalla. Como la pantalla no puede esperar, el 68000 cede el paso, y en la práctica anda como si fuera a unos 6 MHz.
+i: En 64 KB de ROM cabía QuickDraw, que dibuja letras, óvalos y regiones de cualquier forma. Lo escribió Bill Atkinson, casi todo en ensamblador.
+i: Sus discos no tenían carpetas de verdad: las que se veían en la pantalla las fingía el Finder. Por dentro, todos los archivos iban seguidos en una lista.
+o: Sistema 2.0 | De 1985, con el Finder 4.1. Es el que Apple recomendaba para él: el que menos memoria gasta y el más rápido con un solo disquete.
+o: Sistema 1.1 | El de 1984, casi el del primer día. Para ver cómo empezó todo.
+o: -Sistema 3.3 o posterior, o un disco duro | No cabe. Su ROM no sabe arrancar de un disco duro ni leer carpetas de verdad; en SOMA MAC va con sus dos disquetes, de 400 KB.
+s: Sistema 1 al 3.2 | Entonces nadie lo llamaba sistema: era «el disquete de arranque».
+e: Finder 1.0 | El escritorio, la papelera y el reloj de pulsera para pedir paciencia.
+g: MacWrite | Lo que veías en la pantalla era lo que salía por la impresora. En 1984 parecía un truco.
+g: MacPaint | Un pincel, un bote de pintura y un lazo. Todos los programas de dibujo de hoy descienden de él.
+g: Multiplan | La hoja de cálculo de Microsoft, de los primeros programas de otra empresa.
+g: Puzzle | El juego de las casillas, metido en el menú de la manzana.
+g: Through the Looking Glass | Un ajedrez a toda velocidad, inspirado en Alicia: el primer juego que vendió Apple para el Mac.
+c: El anuncio | Lo dirigió Ridley Scott y costó un millón y medio de dólares. Se vio en la final del fútbol americano de 1984, dos días antes de que el ordenador existiera para el público. El Macintosh solo sale dibujado en una camiseta.
+c: Sin flechas | El teclado no tenía flechas para mover el cursor. Era a propósito: así los programadores no tenían más remedio que usar el ratón.
+c: Robado a Apple | En la ROM hay escondido un dibujo que dice «Stolen from Apple Computer»: robado a Apple. Si alguien copiaba el ordenador, se podía enseñar en un juicio.
+c: Puerta secreta | Los ingenieros dejaron preparada la placa para 512 KB sin decírselo a Jobs, que no quería ampliaciones.
+c: Una revista entera | Apple compró las 39 páginas de publicidad de un número de Newsweek.
+c: Las firmas | El molde de la caja lleva grabadas por dentro las firmas del equipo.
+q: ¿Qué tecla le faltaba al primer teclado del Macintosh?
+r: La de mayúsculas
+r: *Las flechas
+r: El espacio
+x: Había que mover el cursor con el ratón. Las flechas llegaron con el teclado del Plus.
+f: 7/79/Computer_macintosh_128k,_1984_(all_about_Apple_onlus).jpg | 960 | Sailko | CC BY 3.0 | Un Macintosh 128K, en una exposición de Milán
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
+[512k]
+n: Macintosh 512K
+l: El Mac gordo
+a: 1984 9
+b: 512K
+t: mac
+j: 1
+d: Presentado | 10 de septiembre de 1984
+d: Constructor | Apple
+d: Precio al salir | 3.195 dólares
+d: A la venta | hasta el 14 de abril de 1986
+d: El apodo | «Fat Mac», el Mac gordo
+h: Es el mismo Macintosh con cuatro veces más memoria, y eso lo cambiaba todo: de repente cabía un programa serio, y copiar un disquete se hacía en un par de pasadas. Por fuera no se distinguen.
+h: Salió a los ocho meses del primero. A quien ya tenía uno, Apple le pedía 995 dólares por ponerle la placa nueva, y no sentó nada bien.
+h: Es el Mac de Excel. Microsoft lo escribió para esta máquina en 1985, y muchas oficinas compraron su primer Macintosh solo por él.
+k: 68000
+p: Procesador | Motorola 68000 a 7,83 MHz
+p: Transistores | unos 68.000
+p: Memoria | 512 KB, soldados
+p: ROM | 64 KB, la misma del 128K
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Discos | disquete de 400 KB; el 512Ke, de 800
+i: Lo que en el 128K era un ir y venir de disquetes, aquí se quedaba en la memoria. Hubo programas que apartaban un trozo para hacer de disco: un disco de memoria, que volaba.
+i: En abril de 1986 lo relevó el 512K «mejorado», el 512Ke: por dentro ya llevaba la ROM y la disquetera del Plus.
+o: Sistema 2.0 | De 1985, con el Finder 4.1. Cabe con holgura en un disquete de 400 KB y deja sitio para un programa de los grandes.
+o: Sistema 3.2 | De 1986. Más completo y más justo de sitio: solo si algún programa lo pide.
+o: -Un disco duro | Con esta ROM no se puede arrancar de uno. En SOMA MAC va con sus dos disquetes. Si lo que quieres es un disco duro, el tuyo es el Plus.
+s: Sistema 1.1 al 4.1 | El 1.1 venía en la caja.
+e: Finder 4.1 | El primero que se movía con soltura.
+e: Switcher | 1985: varios programas cargados a la vez, y la pantalla pasaba de uno a otro deslizándose. Lo hizo Andy Hertzfeld, ya fuera de Apple.
+g: Excel | 1985. El programa que convirtió el Mac en un ordenador de oficina.
+g: PageMaker 1.0 | 1985. Con una LaserWriter, una imprenta en la mesa.
+g: Word 1.0 | 1985. El principio de una larga historia.
+g: Dark Castle | 1986. Pedía 512 KB, y con razón: tenía voces grabadas.
+g: Lode Runner | Escaleras, lingotes y agujeros en el suelo.
+g: Wizardry | Una mazmorra con ventanas y menús.
+c: Color por fuera | En los ochenta, una empresa usó un montón de estos Mac para colorear películas antiguas en blanco y negro. Con una pantalla en blanco y negro.
+c: Un disco a presión | El HyperDrive de 1985 metía un disco duro dentro de la caja, enganchado encima del procesador. Costaba 2.795 dólares, casi otro ordenador.
+c: En red | Es el Mac más antiguo capaz de entrar en una red de archivos de Apple.
+c: Una fuente de imprenta | La impresora LaserWriter salió pocos meses después, con más memoria que el Mac que la manejaba.
+q: ¿Cómo llamaban al Macintosh 512K?
+r: *Fat Mac, el Mac gordo
+r: Big Mac, el Mac grande
+r: Old Mac, el Mac viejo
+x: Por la memoria, que no por la caja: era exactamente la misma.
+f: e/ee/Macintosh_128k.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Por fuera es igual que el primero: la diferencia está en la memoria
+z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
 [plus]
 n: Macintosh Plus
 l: El Mac que no se quería ir
@@ -453,6 +551,159 @@ x: Cuatro imágenes en blanco y negro que pasan solas, una detrás de otra.
 f: a/a9/Macintosh_SE_cropped.jpg | 960 | Shelby Jueden | CC BY 4.0 | Un Macintosh SE
 f: 3/37/Macintosh_SE_Inside.jpg | 960 | Mark Baker | CC BY-SA 2.0 | El SE, abierto
 z: 2/2e/KL_Motorola_MC68000_CLCC.jpg | 500 | Konstantin Lanzet | CC BY 3.0 | Un Motorola 68000
+
+[ii]
+n: Macintosh II
+l: El Mac que se podía abrir
+a: 1987 3
+b: II
+t: mac
+j: 1
+d: Presentado | 2 de marzo de 1987
+d: Constructor | Apple
+d: Precio al salir | unos 5.500 dólares, con monitor y disco duro
+d: A la venta | hasta el 15 de enero de 1990
+d: Nombre en clave | «Milwaukee», la ciudad de su ingeniero
+h: Steve Jobs no quería ranuras ni color. Dos ingenieros, Michael Dhuey y Brian Berkeley, empezaron en 1985 un Mac con las dos cosas sin que él lo supiera. Aquel mismo año Jobs dejó Apple, y el proyecto salió a la luz.
+h: Fue el primer Mac en color, el primero sin la pantalla pegada y el primero que se podía ampliar: seis ranuras, y en cada una lo que quisieras. Con seis tarjetas de vídeo, un escritorio repartido en seis pantallas.
+h: La caja la dibujó Hartmut Esslinger, el autor del estilo «Blancanieves» que dio a Apple su aspecto de los ochenta.
+k: 68020
+p: Procesador | Motorola 68020 a 15,7 MHz
+p: Transistores | 190.000
+p: Palabra | 32 bits, por dentro y por fuera
+p: Memoria | 1 MB, ampliable a 8 (y a más, con otra ROM)
+p: Coprocesador | 68881, de serie
+p: Pantalla | en tarjeta: 16 o 256 colores a la vez
+p: Ranuras | seis NuBus
+p: Sonido | cuatro voces, en estéreo
+i: Es el primer Mac con 32 bits de verdad por todas partes. Por dentro sabe manejar direcciones enormes, pero los programas de entonces solo usaban 24 bits: un chip de Apple traducía de unas a otras.
+i: El hueco de al lado del procesador era para el 68851, el chip que da memoria virtual. Casi todos salieron sin él; con él podían llevar A/UX, el Unix de Apple.
+i: En su ROM va Color QuickDraw, que reparte los colores entre las ventanas para que cada una se vea lo mejor posible.
+o: Sistema 6.0.8 | De 1991, el último de los ligeros. Con él vuela, y trae ya el color bien resuelto.
+o: Sistema 7.1 | De 1992. Más cómodo, aunque la memoria virtual no la puede usar: le falta el chip.
+o: -Mac OS 7.6 o posterior | No arranca: pide un procesador y una ROM más nuevos.
+s: Sistema 4.1 al 7.5.5 | El 4.1 se hizo para él y para el SE.
+s: A/UX | El Unix de Apple, si llevaba el 68851.
+e: Finder | En blanco y negro casi todo. En color, la manzana del menú.
+g: PixelPaint | 1987: pintar con 256 colores.
+g: Illustrator 1.1 | Curvas suaves a cualquier tamaño.
+g: Mathematica | 1988: lo estrenó medio mundo universitario en este ordenador.
+g: Crystal Quest | Una nave que se maneja con el ratón y cristales que recoger. De los primeros juegos en color del Mac.
+g: SimCity | 1989: en el Mac, con ventanas.
+c: Acordes de la muerte | Fue el primer Mac que, al fallar algo grave, enseñaba la cara triste y tocaba unas notas a juego.
+c: Bajo el mar | Los técnicos de los efectos especiales de «Abyss» usaron varios para tratar las imágenes.
+c: El BigMac | Era el Mac grande que sí quería Jobs, con una pantalla enorme en blanco y negro. Se canceló al irse él.
+c: Llamados a revisión | Los fabricados hasta finales de 1987 traían un fallo en la ROM que no dejaba ver las tarjetas con más de 1 MB. Apple las cambió.
+c: Más caro al año | Antes de que saliera el IIx, Apple le subió el precio un 20 por ciento.
+q: ¿Por qué se diseñó a escondidas el Macintosh II?
+r: Para que no lo copiara IBM
+r: *Porque Steve Jobs no quería ranuras ni color
+r: Porque estaba prohibido el color en las oficinas
+x: Jobs prefería un ordenador cerrado, en blanco y negro. Cuando dejó Apple, el proyecto siguió a la vista de todos.
+f: 2/27/Macintosh_II.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh II
+f: d/d3/MacII.jpg | 0 | Alexander Schaelss | CC BY-SA 3.0 | Otro, con su pantalla encima
+
+[iix]
+n: Macintosh IIx
+l: La x marca el 68030
+a: 1988 9
+b: IIx
+t: mac
+j: 1
+d: Presentado | 19 de septiembre de 1988
+d: Constructor | Apple
+d: Precio al salir | 7.769 dólares, o 9.369 con un disco de 80 MB
+d: A la venta | hasta el 15 de octubre de 1990
+d: Peso | casi 11 kilos
+h: Misma caja que el Macintosh II, con motor nuevo: el 68030 de Motorola, que traía dentro lo que antes era un chip aparte. Fue el primer Mac que lo llevó, y el que estrenó la costumbre de Apple de marcarlo con una equis.
+h: Fue también el primero que leía de serie los disquetes de 1,44 MB, incluidos los de los PC. Pasar un documento de un mundo a otro dejaba de ser una aventura.
+h: Vivió a la sombra de sus hermanos. A los seis meses, el IIcx hacía lo mismo en la mitad de sitio.
+k: 68030
+p: Procesador | Motorola 68030 a 15,7 MHz
+p: Transistores | 273.000
+p: Memoria | de 1 a 128 MB
+p: Coprocesador | 68882, de serie
+p: Pantalla | en tarjeta
+p: Ranuras | seis NuBus
+p: Discos | disquete de 1,44 MB, y sitio para dos
+i: Con las dos memorias rápidas de 256 bytes del 68030 iba entre un 10 y un 15 por ciento más deprisa que el II, a la misma velocidad de reloj.
+i: El 68882 podía llegar a doblar al 68881 en las cuentas con decimales, porque empezaba una mientras acababa la anterior.
+o: Sistema 7.1 | De 1992. Color, varios programas a la vez y memoria virtual, que aquí sí funciona.
+o: Sistema 6.0.8 | El de su época, y el más rápido.
+o: Sistema 7.5.5 | El último que admite. Más completo y más lento.
+o: -Mac OS 7.6 o posterior | No arranca: su ROM no está preparada para los 32 bits.
+s: Sistema 6.0.1 al 7.5.5 | El 6.0.1 salió con él.
+s: A/UX | El Unix de Apple, ya sin añadirle nada.
+e: Finder y MultiFinder | Con sitio de sobra para tener varias cosas abiertas.
+g: Photoshop 1.0 | 1990. Con 256 colores y mucha paciencia al aplicar un filtro.
+g: QuarkXPress | El que se quedó con las revistas.
+g: Mathematica | Con el 68882, su pareja ideal.
+g: Swivel 3D | Objetos en tres dimensiones que se giran con el ratón.
+g: Spectre | Tanques de alambre en red.
+c: Apple File Exchange | Así se llamaba el programa con el que abría los disquetes de un PC.
+c: El hermano de la prisa | En la misma caja llegó año y medio después el IIfx, a 40 MHz.
+c: Un trasplante | Quien tenía un Macintosh II podía llevarlo a que le cambiaran la placa por la de este.
+q: ¿Qué quería decir la «x» de los Macintosh?
+r: *Que llevaban un 68030
+r: Que eran experimentales
+r: Que tenían diez ranuras
+x: Por eso hay un IIx y un IIcx. Al SE con 68030, en cambio, le buscaron otro nombre. En su ficha está el porqué.
+f: 2/2f/Macintosh_IIx.jpg | 0 | All About Apple Museum | CC BY-SA 2.5 IT | Un Macintosh IIx
+z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
+z: d/d2/Motorola_68030_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio del 68030
+
+[se30]
+n: Macintosh SE/30
+l: Un Macintosh II metido en un Mac pequeño
+a: 1989 1
+b: SE/30
+t: mac
+j: 1
+d: Presentado | 19 de enero de 1989
+d: Constructor | Apple
+d: Precio al salir | 4.369 dólares
+d: A la venta | hasta el 21 de octubre de 1991
+d: Fama | el compacto en blanco y negro más rápido que hizo Apple
+h: Por fuera es un SE. Por dentro lleva la placa de un IIx, con su procesador, su coprocesador y hasta su ROM. Los que lo sabían lo miraban de otra manera.
+h: Fue el favorito de los que escribían y programaban: cabía en una bolsa, no pedía monitor y corría igual que un ordenador del doble de precio.
+h: Muchos años después seguía sirviendo páginas web y correo en un rincón. Varios de los que mejor han contado la historia del Mac lo eligieron como su preferido de siempre.
+k: 68030
+p: Procesador | Motorola 68030 a 15,7 MHz
+p: Transistores | 273.000
+p: Memoria | de 1 a 128 MB
+p: Coprocesador | 68882, de serie
+p: Pantalla | 9 pulgadas, 512 x 342, blanco y negro
+p: Memoria de vídeo | 64 KB propios: el procesador ya no espera a la pantalla
+p: Discos | disquete de 1,44 MB y disco duro
+p: Ranura | una, directa al procesador
+i: Su ROM es la de los Mac de color. Con una tarjeta en la ranura podía manejar un monitor de color aparte, y la pantalla pequeña se quedaba al lado.
+i: La pantalla de dentro se presenta al sistema como si fuera una tarjeta de vídeo más, enchufada en una ranura que no existe.
+o: Sistema 7.1 | De 1992. Con 8 MB lo lleva con mucha soltura, y tiene memoria virtual.
+o: Sistema 6.0.8 | De los suyos (salió con el 6.0.3). Arranca en un suspiro y es el mejor para los juegos en blanco y negro.
+o: Sistema 7.5.5 | El último que admite.
+o: -Mac OS 7.6 o posterior | No arranca: su ROM no está preparada para los 32 bits.
+s: Sistema 6.0.3 al 7.5.5 | Hay quien le cambia la ROM por la de un IIsi y llega al 7.6.1.
+s: A/UX | Un Unix entero en una pantalla de nueve pulgadas.
+s: NetBSD y Linux | Todavía hay quien los instala.
+e: Finder | En blanco y negro, y muy nítido.
+g: HyperCard | Con él iban las pilas más grandes sin pestañear.
+g: PageMaker | Para maquetar sin ocupar la mesa.
+g: Word 4 | Para muchos, el mejor Word que hubo.
+g: Shufflepuck Café | En una cantina de otra galaxia.
+g: Dark Castle | Con velocidad de sobra para fallar.
+g: NCSA Mosaic | 1993: la Web, en blanco y negro.
+c: El nombre que no pudo ser | A los Mac con 68030 se les ponía una equis detrás. El SE con equis se habría llamado «SEx», así que buscaron otra cosa.
+c: En casa de Seinfeld | En las primeras temporadas de la serie hay uno en la mesa de Jerry.
+c: Villano con buen gusto | En la película «Watchmen», Ozymandias tiene uno negro, blindado para que nadie lo espíe.
+c: En el museo | El MoMA de Nueva York tiene uno en su colección.
+c: Un corazón nuevo | Quien tenía un SE podía convertirlo en este por 1.699 dólares.
+q: ¿Por qué no se llamó «Macintosh SEx»?
+r: Porque ya había otro ordenador con ese nombre
+r: *Porque sonaba a otra cosa
+r: Porque no llevaba un 68030
+x: Es lo que tocaba, siguiendo la costumbre del IIx. Ganó la prudencia: SE/30, por el 68030.
+f: 4/41/Apple_Macintosh_SE-30_(1989).jpg | 960 | Jeff Keyzer | CC BY-SA 2.0 | Un Macintosh SE/30
+z: 9/95/MC68030RC20B.jpg | 500 | Hubert Berberich | dominio público | Un Motorola 68030
 
 [classic]
 n: Macintosh Classic

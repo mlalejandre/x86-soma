@@ -39,10 +39,10 @@ static int hay(struct mfi *m, int a, int id) { int x, y; pinta(m, 0); return mfi
 int main(int argc, char **av)
 {
     g_dir = argc > 1 ? av[1] : 0; g_fb = calloc(1200 * 900, 4); static struct mfi m = { .cual = -1 }, z = { .cual = -1 };
-    OK(mfi_n() == 20); OK(mfi_mal(T, sizeof T) == 0);
+    OK(mfi_n() == 25); OK(mfi_mal(T, sizeof T) == 0);
     /* cada ficha, sus cuatro hojas, en las dos ventanas y a varios tamanos (sin fotos): nada se sale ni falla, y todas dicen algo */
     static const int TAM[4][2] = { { 1100, 700 }, { 760, 500 }, { 430, 360 }, { 200, 150 } };
-    for (int e = 0; e < 2; e++) for (int f = 0; f < 20; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 4; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
+    for (int e = 0; e < 2; e++) for (int f = 0; f < 25; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 4; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
     W = 1100; H = 700; mft_trabaja(); OK(mfi_busca("386") == 2 && mfi_busca("38") == -1 && mfi_busca("lcii") > 5); { char c[24]; OK(!strcmp(mfi_clave(2, c, sizeof c), "386") && strstr(mfi_nombre(2, c, sizeof c), "80386")); }
     /* sin red: lo dice, y no insiste solo */
     mfi_abre(&m, MFI_PC, 2); pinta(&m, 0); mft_trabaja(); g_nu = 0; pinta(&m, "1_386_sin_red"); mft_trabaja(); OK(g_nu == 0 && hay(&m, OTRA, 0) && !hay(&m, GRANDE, 0));
@@ -61,7 +61,7 @@ int main(int argc, char **av)
     /* si el tamano no esta, el siguiente; el de 0 pide el original, y una en Mi unidad no se vuelve a bajar */
     g_soloorig = 1; g_nu = 0; (void)mft_da("9/9b/Macintosh_LC_III_front.jpg", 960); mft_trabaja(); OK(g_nu == 3 && strstr(g_url[1], "/500px-") && !strcmp(g_url[2], "https://upload.wikimedia.org/wikipedia/commons/9/9b/Macintosh_LC_III_front.jpg")); g_soloorig = 0;
     g_nu = 0; (void)mft_da("d/db/Macintosh_LC.jpg", 0); mft_trabaja(); OK(g_nu == 1 && !strstr(g_url[0], "thumb"));
-    g_nd = 0; g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == b && b > 35 && b < 50 && c == 0 && g_nd == b && g_nu == b); } g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); OK(g_nu == 0); g_unidad = 0; OK(mfi_todas() == -1); g_unidad = 1;
+    g_nd = 0; g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == b && b > 38 && b < 50 && c == 0 && g_nd == b && g_nu == b); } g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); OK(g_nu == 0); g_unidad = 0; OK(mfi_todas() == -1); g_unidad = 1;
     g_nd = 0; g_red = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == 0 && c == 3); }      /* sin red, a la tercera lo deja */
     { uint32_t s[8] = { 0, 0xFFFFFF, 0x100000, 0x300000, 0, 0xFFFFFF, 0x100000, 0x300000 }, d[2]; mft_reduce(s, 4, 2, d, 2, 1, 0); OK(d[0] == 0x7F7F7F && d[1] == 0x200000); }
     { char q[80]; OK(!strcmp(mfi_sistema("486", q, sizeof q), "MS-DOS 6.22 y Windows 3.11") && !strcmp(mfi_sistema("plus", q, sizeof q), "Sistema 6.0.8")); T[0] = 0; OK(mfi_orden("mmx", T, sizeof T) && strstr(T, "instalarle: Windows 95 OSR2")); }      /* SOMA_1237_QUE_INSTALAR */

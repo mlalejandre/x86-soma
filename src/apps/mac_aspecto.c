@@ -36,20 +36,22 @@ void maa_boton(int x, int y, int w, int h, const char *s, int e, int principal)
 }
 void maa_marca(int x, int y, int l, int bien) { marco(x, y, l, l, 0, N, B); if (bien) { fb_line_aa((x + 3) * 16, (y + l / 2) * 16, (x + l / 2 - 1) * 16, (y + l - 4) * 16, 32, O(N)); fb_line_aa((x + l / 2 - 1) * 16, (y + l - 4) * 16, (x + l - 3) * 16, (y + 3) * 16, 32, O(N)); } }
 /* un ordenador en dos piezas: el monitor, en color, encima de su caja */
-static void dos_piezas(int x, int y, int w, int h, int on)
+static void dos_piezas(int x, int y, int w, int h, int on, int g)      /* g: la caja grande del Macintosh II, con sitio para dos disqueteras */
 {
-    int W = w < h ? w : h, H = W, X = x + (w - W) / 2, Y = y + (h - H) / 2, mh = H * 68 / 100, mw = W * 80 / 100, mx = X + (W - mw) / 2, b = mw / 14, sh = mh - 2 * b - mh / 9; if (W < 30) return;
+    int W = w < h ? w : h, H = W, X = x + (w - W) / 2, Y = y + (h - H) / 2, mh = H * (g ? 66 : 68) / 100, mw = W * (g ? 70 : 80) / 100, mx = X + (W - mw) / 2, b = mw / 14, sh = mh - 2 * b - mh / 9; if (W < 30) return;
     rr(mx, Y, mw, mh, 8, 0x4A4840); rr(mx + 1, Y + 1, mw - 2, mh - 2, 7, 0xF3F2EC); rr(mx + 2, Y + 3, mw - 3, mh - 4, 7, 0xDEDCD2); rr(mx + b - 2, Y + b - 2, mw - 2 * b + 4, sh + 4, 5, 0xACA99C); rr(mx + b, Y + b, mw - 2 * b, sh, 4, on ? 0x7F93B8 : 0x3B423E);
     if (on) { static const uint32_t K[6] = { 0xD9574A, 0xE99B3C, 0xF0D24A, 0x5FAE5B, 0x4A84C9, 0x8A5FB3 }; int a = mx + b, c = Y + b, sw = mw - 2 * b; re(a + 2, c + 1, sw - 4, sh / 11, B); int vx = a + sw / 7, vy = c + sh / 4, vw = sw * 2 / 3, vh = sh * 6 / 10; re(vx, vy, vw, vh, N); re(vx + 1, vy + 1, vw - 2, vh - 2, B); for (int i = 0; i < 3 && vh > 20; i++) re(vx + 2, vy + 2 + i * 2, vw - 4, 1, N);
         for (int i = 0; i < 6; i++) re(vx + 4 + i * (vw - 8) / 6, vy + 12, (vw - 8) / 6 - 1, vh - 16, K[i]); }
     else fb_fill_rect_alpha(mx + b + mw / 9, Y + b + sh / 8, mw / 5, 2, 0x40FFFFFFu);
     rr(mx + mw / 3, Y + mh - 1, mw / 3, H / 25 + 2, 1, 0x8D8877); int cy = Y + mh + H / 25, ch = H - (cy - Y); rr(X, cy, W, ch, 5, 0x4A4840); rr(X + 1, cy + 1, W - 2, ch - 2, 4, 0xF3F2EC); rr(X + 2, cy + 3, W - 3, ch - 4, 4, 0xDAD8CE);
-    re(X + W * 58 / 100, cy + ch * 38 / 100, W * 32 / 100, H / 60 + 2, 0x35332D); for (int i = 0; i < 5; i++) re(X + W / 12, cy + ch / 3 + i * (ch / 10 + 1), W / 4, 1, 0xACA99C); re(X + 3, cy + ch - ch / 6, W - 6, 1, 0xACA99C);
+    for (int i = 0; i <= g; i++) re(X + W * (g ? 40 : 58) / 100 + i * W * 28 / 100, cy + ch * 38 / 100, W * (g ? 24 : 32) / 100, H / 60 + 2, 0x35332D);
+    for (int i = 0; i < 5; i++) re(X + W / 12, cy + ch / 3 + i * (ch / 10 + 1), W / 4, 1, 0xACA99C);
+    re(X + 3, cy + ch - ch / 6, W - 6, 1, 0xACA99C);
 }
 /* un ordenador compacto, dibujado de memoria y a lo grande: la caja, la pantalla hundida, la ranura y el pie */
 void maa_compacto(int x, int y, int w, int h, int m, int on)
 {
-    static const struct { uint32_t c, l, s; } P[3] = { { 0xE3D9BE, 0xF3ECD8, 0xB9AD8E }, { 0xDAD8CE, 0xEEEDE6, 0xACA99C }, { 0xE6E5E0, 0xF8F8F5, 0xB6B5AE } }; if (m > 2) { dos_piezas(x, y, w, h, on); return; }
+    static const struct { uint32_t c, l, s; } P[3] = { { 0xE3D9BE, 0xF3ECD8, 0xB9AD8E }, { 0xDAD8CE, 0xEEEDE6, 0xACA99C }, { 0xE6E5E0, 0xF8F8F5, 0xB6B5AE } }; if (m > 2) { dos_piezas(x, y, w, h, on, m > 3); return; }
     if (m < 0) m = 0;
     int H = h, W = H * 76 / 100; if (W > w) { W = w; H = W * 100 / 76; }
     if (W < 24) return;

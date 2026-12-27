@@ -3,6 +3,7 @@
  * y para discos duros de cualquier tamano. La ROM no se toca: su suma de comprobacion sigue bien. */
 #include "mac_maq.h"
 
+#define NU (m->p->viejo ? 2u : (uint32_t)MAC_UNID)                /* SOMA_1241_MAC_MAS: el 128K y el 512K solo conocen los disquetes */
 #define DIR(a) (m->p->ii ? (a) : (a) & 0xFFFFFF)
 /* el controlador en la ROM: cabecera de 18 bytes con cinco desplazamientos y, detras, su nombre */
 void mad_busca(struct mac_maq *m)
@@ -46,10 +47,10 @@ int mad_sigue(struct mac_maq *m) { return pasa(m); }
 void mad_hook(struct mac_maq *m, uint32_t op)
 {
     uint32_t *d_ = m->rd, *a_ = m->ra, pb = a_[0], u; m->lineas_a++;
-    if (op == 1) { m->vars = DIR(a_[2]); d_[4] = MAC_UNID; for (int i = 0; i < MAC_UNID; i++) { apunta(m, i); m->u[i].nuevo = 0; } return; }
-    if (op == 5) { for (int i = 0; i < MAC_UNID; i++) if (m->u[i].nuevo) { m->u[i].nuevo = 0; if (!m->u[i].sect) continue; apunta(m, i); d_[0] = (uint32_t)i + 1; return; } d_[0] = 0; return; }
+    if (op == 1) { m->vars = DIR(a_[2]); d_[4] = NU; for (uint32_t i = 0; i < NU; i++) { apunta(m, (int)i); m->u[i].nuevo = 0; } return; }
+    if (op == 5) { for (uint32_t i = 0; i < NU; i++) if (m->u[i].nuevo) { m->u[i].nuevo = 0; if (!m->u[i].sect) continue; apunta(m, (int)i); d_[0] = i + 1; return; } d_[0] = 0; return; }
     if (op < 2 || op > 4) return;
-    m->a_ult = op << 12 | (mac_l16(m, op == 2 ? pb + 6 : pb + 26) & 0xFFF); u = mac_l16(m, pb + 22) - 1; if (u >= MAC_UNID) { acaba(m, -56); return; }      /* nsDrvErr */
+    m->a_ult = op << 12 | (mac_l16(m, op == 2 ? pb + 6 : pb + 26) & 0xFFF); u = mac_l16(m, pb + 22) - 1; if (u >= NU) { acaba(m, -56); return; }      /* nsDrvErr */
     struct mac_unidad *d = &m->u[u];
     if (op == 2) {
         uint32_t n = mac_l32(m, pb + 36), pos = mac_l32(m, a_[1] + 16); int esc = (mac_l16(m, pb + 6) & 255) == 3; mac_e32(m, pb + 40, 0);
@@ -74,5 +75,5 @@ void mad_hook(struct mac_maq *m, uint32_t op)
 void mac_disco(struct mac_maq *m, int u, uint32_t base, uint32_t sect, int solo)
 {
     if (u < 0 || u >= MAC_UNID) return;
-    struct mac_unidad *d = &m->u[u]; d->base = base; d->sect = sect; d->solo = (uint8_t)solo; d->fijo = u >= 2 && u < 5; d->saca = 0; d->nuevo = sect != 0; if (!sect && m->vars) apunta(m, u);
+    struct mac_unidad *d = &m->u[u]; d->base = base; d->sect = sect; d->solo = (uint8_t)solo; d->fijo = u >= 2 && u < 5; d->saca = 0; d->nuevo = sect != 0; if (!sect && m->vars && (uint32_t)u < NU) apunta(m, u);
 }

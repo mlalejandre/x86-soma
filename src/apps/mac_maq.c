@@ -18,7 +18,7 @@ static void timbres_(struct mac_maq *m, struct mac_via *v)       /* lo que ya ha
 }
 static void timbres(struct mac_maq *m) { timbres_(m, &m->v); if (m->p->ii) timbres_(m, &m->ii.v2); }
 static uint32_t cuenta(const struct mac_maq *m, uint64_t fin) { return (uint32_t)((int64_t)(fin - m->t) / 10) & 0xFFFF; }
-static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; return (uint8_t)((v->ora & v->ddra) | (0xFF & ~v->ddra & 0x81) | (~v->ddra & 0x7E)); }
+static uint8_t pa(struct mac_maq *m) { const struct mac_via *v = &m->v; uint8_t e = m->p->ii && !(m->p->id & 1) ? 0xBF : 0xFF; return (uint8_t)((v->ora & v->ddra) | (e & ~v->ddra)); }
 static uint8_t pb(struct mac_maq *m)
 {
     const struct mac_via *v = &m->v; uint8_t e = 0xC6; if (m->rtc.sal) e |= 1;                  /* 0: el dato del reloj */
@@ -178,7 +178,7 @@ void mac_reinicia(struct mac_maq *m)
 }
 int mac_enciende(struct mac_maq *m, int modelo, uint8_t *ram, uint32_t ram_n, const uint8_t *rom, uint32_t rom_n, uint32_t segundos)
 {
-    if (modelo < 0 || modelo >= MACP_N || rom_n < MAC_PERFILES[modelo].rom_n || ram_n < 1u << 20 || (ram_n & (ram_n - 1))) return -1;
+    if (modelo < 0 || modelo >= MACP_N || rom_n < MAC_PERFILES[modelo].rom_n || ram_n < 1u << 17 || (ram_n & (ram_n - 1))) return -1;
     m->modelo = modelo; m->p = &MAC_PERFILES[modelo]; m->w = MAC_W; m->h = MAC_H; m->ram = ram; m->ram_n = ram_n; m->rom = rom; m->rom_n = m->p->rom_n; m->segundos = segundos; if (!m->factor) m->factor = 1;
     m->c.ctx = m; m->c.lee8 = l8; m->c.lee16 = l16; m->c.esc8 = e8; m->c.esc16 = e16; m->c.reset_ext = reset_ext; m->c.ack = 0; m->c.ti = 0;
     __builtin_memset(ram, 0, ram_n); mad_busca(m); if (m->p->ii) mai_enciende(m); mac_reinicia(m); return 0;

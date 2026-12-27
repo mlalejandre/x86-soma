@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1241_MAC_MAS -->
+### SOMA MAC tiene cinco Mac más (1241)
+
+- Macintosh 128K, 512K, II, IIx y SE/30, con su ficha y su sistema recomendado. La ROM del IIcx vale también para el II, el IIx y el SE/30. El 128K y el 512K van solo con disquetes de 400 KB. La ventana los enseña en filas, por fecha.
+
 <!-- SOMA_1240_MAQ_NUCLEO -->
 ### SOMA PC y SOMA MAC corren en un núcleo para ellos solos (1240)
 

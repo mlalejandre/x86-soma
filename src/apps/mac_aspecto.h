@@ -12,7 +12,7 @@ void maa_fondo(int x, int y, int w, int h);                                     
 void maa_caja(int x, int y, int w, int h, int abajo);                             /* una franja de plastico; abajo: es la de abajo */
 void maa_ventana(int x, int y, int w, int h, const char *titulo, int activa);     /* barra de 22 */
 void maa_boton(int x, int y, int w, int h, const char *s, int estado, int principal);
-void maa_compacto(int x, int y, int w, int h, int modelo, int encendido);         /* el ordenador, visto de frente: de una pieza, o (del 3 en adelante) el monitor sobre su caja */
+void maa_compacto(int x, int y, int w, int h, int modelo, int encendido);         /* el ordenador, visto de frente: de una pieza, o el monitor sobre su caja (3; 4, la caja grande de los Macintosh II) */
 void maa_unidad(int x, int y, int lado, int clase, int hay, int luz);
 void maa_expulsar(int cx, int cy, uint32_t col);
 void maa_marca(int x, int y, int l, int bien);                                    /* una casilla: marcada o vacia */
