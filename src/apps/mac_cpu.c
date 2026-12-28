@@ -16,13 +16,14 @@ INL void p32(uint8_t *p, uint32_t v) { v = __builtin_bswap32(v); __builtin_memcp
 /* ---------------------------------------------------------------- la memoria */
 static void marco7(struct mcpu *c, uint32_t sr, uint32_t vec, uint32_t dir); static uint32_t traduce(struct mcpu *c, uint32_t a, int esc, uint32_t fc);       /* mac_cpu_mmu.inc: la direccion fisica; pone err si no hay */
 static void fallo(struct mcpu *c, int que, uint32_t a, uint32_t fc, int esc, int n, uint32_t v) { if (c->err) return; c->err = (uint8_t)que; c->f_atc = 0; c->f_dir = a; c->f_fc = (uint8_t)fc; c->f_esc = (uint8_t)esc; c->f_n = (uint8_t)n; c->f_dato = v; c->f_ins = (fc & 3) == 2; }
+#define CHICA(c) ((c)->modelo == 30 && (c)->tc >> 31 && ((c)->tc >> 20 & 15) < 12)      /* SOMA_1271: paginas de menos de 4 KB: no se guardan las ya encontradas, que van de 4 en 4 */
 static uint32_t lento_l(struct mcpu *c, uint32_t a, int n, uint32_t fc)
 {
     if (c->err) return 0;
-    uint32_t o = a & 0xFFF, v = 0; if (o + (uint32_t)n > 4096) { for (int i = 0; i < n; i++) v = v << 8 | lento_l(c, a + (uint32_t)i, 1, fc); return v; }
+    uint32_t o = a & 0xFFF, v = 0; if (o + (uint32_t)n > 4096 || (CHICA(c) && (a & 255) + (uint32_t)n > 256)) { for (int i = 0; i < n; i++) v = v << 8 | lento_l(c, a + (uint32_t)i, 1, fc); return v; }
     uint32_t f = traduce(c, a, 0, fc); if (c->err) { c->f_n = (uint8_t)n; return 0; }
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 0);
-    if (p) { if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->tl[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; return n == 1 ? *p : n == 2 ? g16(p) : g32(p); }
+    if (p) { if (CHICA(c)) o = f & 0xFFF; else if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->tl[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; return n == 1 ? *p : n == 2 ? g16(p) : g32(p); }
     if (a & (uint32_t)(n - 1)) { int k = n == 4 && !(a & 1) ? 2 : 1; for (int i = 0; i < n; i += k) v = v << (8 * k) | lento_l(c, a + (uint32_t)i, k, fc); return v; }
     c->cic += 4; if (c->lee(c->ctx, f, n, &v)) { fallo(c, 1, a, fc, 0, n, 0); return 0; }
     return v;
@@ -30,10 +31,10 @@ static uint32_t lento_l(struct mcpu *c, uint32_t a, int n, uint32_t fc)
 static void lento_e(struct mcpu *c, uint32_t a, int n, uint32_t v, uint32_t fc)
 {
     if (c->err) return;
-    uint32_t o = a & 0xFFF; if (o + (uint32_t)n > 4096) { (void)traduce(c, a + (uint32_t)n - 1, 1, fc); for (int i = 0; i < n; i++) lento_e(c, a + (uint32_t)i, 1, v >> (8 * (n - 1 - i)) & 255, fc); return; }      /* primero, que se pueda en las dos */
+    uint32_t o = a & 0xFFF; if (o + (uint32_t)n > 4096 || (CHICA(c) && (a & 255) + (uint32_t)n > 256)) { (void)traduce(c, a + (uint32_t)n - 1, 1, fc); for (int i = 0; i < n; i++) lento_e(c, a + (uint32_t)i, 1, v >> (8 * (n - 1 - i)) & 255, fc); return; }      /* primero, que se pueda en las dos */
     uint32_t f = traduce(c, a, 1, fc); if (c->err) { c->f_dato = v; c->f_n = (uint8_t)n; return; }
     uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 1);
-    if (p) { if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->te[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; if (n == 1) *p = (uint8_t)v; else if (n == 2) p16(p, v); else p32(p, v); return; }
+    if (p) { if (CHICA(c)) o = f & 0xFFF; else if ((fc & 3) == 1) { struct mcpu_tlb *t = &c->te[a >> 12 & (MCPU_TLB - 1)]; t->tag = (a & ~0xFFFu) | 1 | (fc & 4) >> 1; t->p = p; } p += o; if (n == 1) *p = (uint8_t)v; else if (n == 2) p16(p, v); else p32(p, v); return; }
     if (a & (uint32_t)(n - 1)) { int k = n == 4 && !(a & 1) ? 2 : 1; for (int i = 0; i < n; i += k) lento_e(c, a + (uint32_t)i, k, v >> (8 * (n - k - i)) & (k == 2 ? 0xFFFFu : 0xFFu), fc); return; }
     c->cic += 4; if (c->esc(c->ctx, f, n, v)) fallo(c, 1, a, fc, 1, n, v);
 }
@@ -52,7 +53,7 @@ static uint32_t pide_lento(struct mcpu *c)
     uint32_t a = c->pc, fc = c->s ? 6 : 2, v = 0; if (c->err) return 0;
     if (a & 1) { fallo(c, 2, a, fc, 0, 2, 0); return 0; }
     uint32_t f = traduce(c, a, 0, fc); if (c->err) return 0;
-    uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 2); if (p) { c->ipag = a & ~0xFFFu; c->iptr = p; c->pc += 2; return g16(p + (a & 0xFFF)); }
+    uint8_t *p = c->pagina(c->ctx, f & ~0xFFFu, 2); if (p) { if (!CHICA(c)) { c->ipag = a & ~0xFFFu; c->iptr = p; } c->pc += 2; return g16(p + (f & 0xFFF)); }
     if (c->lee(c->ctx, f, 2, &v)) { fallo(c, 1, a, fc, 0, 2, 0); return 0; }
     c->pc += 2; return v;
 }

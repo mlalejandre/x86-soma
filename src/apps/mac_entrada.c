@@ -58,10 +58,11 @@ static void adb_pasa(struct mac_maq *m)
     A->t = 0;
     if (A->est == 0) { mae_orden(m, m->v.sr); mac_via_pide(m, 4); return; }
     if (A->est == 3) {                                          /* sin nada que hacer, el chip pregunta el solo, cada 11 ms, al ultimo que hablo */
-        if (SALE(m)) { A->t = m->t + mac_us(11000); return; }
-        int d = (A->ult >> 4) == A->dir[0] ? 0 : (A->ult >> 4) == A->dir[1] ? 1 : -1, o = otro(m); if (!(d >= 0 && mae_tiene(m, d)) && !o) { A->t = m->t + mac_us(11000); return; }
-        A->n = A->i = 0; if (d >= 0) mae_lee(m, d);
-        A->cmd = A->ult; m->v.sr = A->ult; A->irq = 1; mac_via_pide(m, 4); return;
+        if (SALE(m) && !A->hacia) { A->hacia = 1; A->t = m->t + mac_us(11000); return; }      /* puede que vaya a mandar algo; si no, el chip mueve el registro igual, y lo que habia vuelve a su sitio */
+        int d = (A->ult >> 4) == A->dir[0] ? 0 : (A->ult >> 4) == A->dir[1] ? 1 : -1, o = otro(m), ya = A->n && !A->i && A->cmd == A->ult;      /* ya: contesto a la orden y nadie lo ha recogido */
+        if (!ya && !(d >= 0 && mae_tiene(m, d)) && !o) { A->t = m->t + mac_us(11000); return; }
+        if (!ya) { A->n = A->i = 0; if (d >= 0) mae_lee(m, d); }
+        A->hacia = 0; A->cmd = A->ult; if (!SALE(m)) m->v.sr = A->ult; A->irq = 1; mac_via_pide(m, 4); return;
     }
     if (A->oye) { if (A->n < sizeof A->buf) A->buf[A->n++] = m->v.sr; A->irq = 0; mac_via_pide(m, 4); return; }
     if (A->i < A->n) { m->v.sr = A->buf[A->i++]; A->irq = (uint8_t)(A->i == 2 && otro(m)); }
@@ -107,9 +108,14 @@ void mae_via(struct mac_maq *m)
     mae_rtc(m); if (!m->p->adb) return;
     uint8_t e = (uint8_t)((m->v.orb | ~m->v.ddrb) >> 4 & 3); if (e == A->est) return;
     if (A->oye && e == 3) mae_oido(m);
-    A->est = e; if (e == 3) { A->irq = 0; A->t = m->t + mac_us(11000); } else A->t = m->t + mac_us(e ? 1000 : 900);
+    A->est = e; A->hacia = 0; if (e == 3) { A->irq = 0; A->t = m->t + mac_us(11000); } else A->t = m->t + mac_us(e ? 1000 : 900);
 }
-void mae_sr(struct mac_maq *m) { if (!m->p->adb && SALE(m) && (m->v.acr & 0x0C) == 0x0C) plus_manda(m); }
+void mae_sr(struct mac_maq *m)
+{
+    if (MAC_MCU(m->p) || !SALE(m)) return;
+    if (!m->p->adb) { if ((m->v.acr & 0x0C) == 0x0C) plus_manda(m); }
+    else if (A->est == 0 && !A->t) A->t = m->t + mac_us(900);      /* SOMA_1271_MAC_LIBRE: otra orden detras de la anterior, sin tocar los hilos */
+}
 void mae_acr(struct mac_maq *m) { (void)m; }
 void mae_pasa(struct mac_maq *m) { if (MAC_MCU(m->p)) { mcu_pasa(m); return; } if (m->p->adb) adb_pasa(m); else plus_pasa(m); }
 uint64_t mae_proximo(const struct mac_maq *m) { return MAC_MCU(m->p) ? mcu_proximo(m) : m->p->adb ? A->t : m->kb_fase ? m->kb_t : 0; }

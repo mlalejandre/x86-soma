@@ -29,7 +29,7 @@ static uint32_t camina(struct mcpu *c, uint32_t a, uint32_t fc, int esc, int niv
         if (v & 4) st |= MS_W;
         uint32_t u = v | 8; if (ty == 1 && esc && !(st & (MS_W | MS_S))) u |= 16;
         if (marca && u != v) fis_e32(c, d, u);
-        if (ty == 1) { if (v & 16) st |= MS_M; *fis = (lo & 0xFFFFFF00u) + (dado ? a << dado >> dado : a); return st | n; }
+        if (ty == 1) { if (v & 16) st |= MS_M; *fis = (lo & (0xFFFFFFFFu << (c->tc >> 20 & 15)) & 0xFFFFFF00u) + (dado ? a << dado >> dado : a); return st | n; }
         if ((int)n == niveles) return st | n;
         conlim = largo; lim = v >> 16; tabla = lo & ~15u; dt = ty;
     }

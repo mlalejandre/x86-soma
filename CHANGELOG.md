@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1271_MAC_LIBRE -->
+### Un Unix libre arranca en nueve Mac de SOMA MAC (1271)
+
+- NetBSD, que habla con el hierro sin pasar por la ROM, ha sacado cinco fallos de memoria virtual, teclado e interrupciones de los Mac de 68030 y 68040: corregidos.
+
 <!-- SOMA_1270_APAGAR -->
 ### «Apagar el equipo» apaga SOMA PC (1270)
 

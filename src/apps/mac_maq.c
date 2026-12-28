@@ -6,7 +6,9 @@ uint64_t mac_us(uint32_t us) { return (uint64_t)us * MAC_HZ / 1000000u + 1; }
 
 /* ---------------------------------------------------------------- VIA 6522. Cuenta a un decimo del reloj */
 enum { I_CA2 = 1, I_CA1 = 2, I_SR = 4, I_CB2 = 8, I_CB1 = 16, I_T2 = 32, I_T1 = 64 };
-static void ipl(struct mac_maq *m) { int n = m->v.ifr & m->v.ier & 0x7F ? 1 : 0; if (!m->p->ii) { m->c.ipl = n; return; } if (m->ii.v2.ifr & m->ii.v2.ier & 0x7F) n = 2; m->c30.ipl = n; if (n > m->c30.ipm) m->queda = 0; }
+/* SOMA_1271_MAC_LIBRE: en los de 68040, con el hilo B6 del VIA1 a cero (Apple lo puso para A/UX, su Unix), el VIA1 no avisa por el nivel 1 sino por el 6 */
+#define AUX(m) ((m)->p->cpu == 40 && (m)->v.ddrb & 0x40 && !((m)->v.orb & 0x40))
+static void ipl(struct mac_maq *m) { int n = m->v.ifr & m->v.ier & 0x7F ? 1 : 0; if (!m->p->ii) { m->c.ipl = n; return; } if (n && AUX(m)) n = 6; else if (m->ii.v2.ifr & m->ii.v2.ier & 0x7F) n = 2; m->c30.ipl = n; if (n > m->c30.ipm) m->queda = 0; }
 void mac_via_pide(struct mac_maq *m, uint32_t bits) { m->v.ifr |= (uint8_t)bits; ipl(m); }
 void mac_via2_pide(struct mac_maq *m, uint32_t bits) { m->ii.v2.ifr |= (uint8_t)bits; ipl(m); }
 static void quita_(struct mac_maq *m, struct mac_via *v, uint32_t bits) { v->ifr &= (uint8_t)~bits; ipl(m); }
@@ -47,10 +49,10 @@ void mac_via_e(struct mac_maq *m, struct mac_via *v, uint32_t r, uint8_t d)
 {
     int una = v == &m->v; timbres(m); m->queda = m->c30.queda = 0;         /* que se vuelva a mirar que toca */
     switch (r) {
-    case 0: quita(m, I_CB1 | ((v->pcr & 0xA0) == 0x20 ? 0 : I_CB2)); v->orb = d; if (una) mae_via(m); else mai_via2(m); return;
+    case 0: quita(m, I_CB1 | ((v->pcr & 0xA0) == 0x20 ? 0 : I_CB2)); v->orb = d; ipl(m); if (una) mae_via(m); else mai_via2(m); return;
     case 1: quita(m, I_CA1 | ((v->pcr & 0x0A) == 0x02 ? 0 : I_CA2)); v->ora = d; if (una) cubre(m); return;
     case 15: v->ora = d; if (una) cubre(m); return;
-    case 2: v->ddrb = d; if (una) mae_via(m); else mai_via2(m); return; case 3: v->ddra = d; if (una) cubre(m); return;
+    case 2: v->ddrb = d; ipl(m); if (una) mae_via(m); else mai_via2(m); return; case 3: v->ddra = d; if (una) cubre(m); return;
     case 4: case 6: v->t1l = (uint16_t)((v->t1l & 0xFF00) | d); return;
     case 5: v->t1l = (uint16_t)((v->t1l & 255) | d << 8); quita(m, I_T1); v->t1 = m->t + ((uint64_t)v->t1l + 1) * 10 + 5; v->t1_va = 1; v->pb7 = 0; return;
     case 7: v->t1l = (uint16_t)((v->t1l & 255) | d << 8); quita(m, I_T1); return;

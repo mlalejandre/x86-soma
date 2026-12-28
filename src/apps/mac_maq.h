@@ -32,7 +32,7 @@ struct mac_rtc { uint8_t pram[256], cmd, sub, dato, n, fase, sal, prot, clk; }; 
 struct mac_adb {
     uint8_t est, cmd, buf[10], n, i, irq, oye, on; uint64_t t;           /* est: ST1:ST0; irq: el hilo esta bajo; oye: el Mac esta mandando datos */
     uint8_t dir[2], man[2], leds, ult;                                   /* 0, el teclado; 1, el raton: su direccion y su numero de manejador; ult: a quien se pregunta solo */
-    uint8_t boton, boton_d; int8_t dx, dy;
+    uint8_t boton, boton_d; int8_t dx, dy; uint8_t hacia;                /* SOMA_1271: ya ha esperado una vez a que el registro diera la vuelta */
 };
 struct mac_scsi { uint8_t odr, icr, mr, tcr, ser; };
 struct mac_unidad { uint32_t sect, base; uint8_t hay, solo, fijo, nuevo, saca, avisado; uint64_t cuando; };       /* base: donde empieza el volumen dentro de la imagen, en sectores; saca: el Mac lo ha expulsado */
