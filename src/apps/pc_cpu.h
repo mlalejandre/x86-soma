@@ -41,12 +41,15 @@ struct pcc {
     int8_t  sov;                       /* segmento puesto con un prefijo, o -1 */
     uint8_t eas;                       /* segmento de la direccion que calculo ea() */
     uint8_t nivel;                     /* PCN_* */
+    /* SOMA_1269_MAS_DEPRISA: lo que corta el paso de una instruccion a la siguiente, junto: se mira de una vez (raros) */
+    union { struct {
     uint8_t parado;                    /* HLT: hasta la siguiente interrupcion */
     uint8_t sombra;                    /* MOV SS, STI: la siguiente instruccion va antes que cualquier interrupcion */
     uint8_t muerto;                    /* la CPU se ha apagado (falta sobre falta): hay que reiniciar */
-    uint8_t excep;                     /* faltas encadenadas al entregar una */
-    volatile uint8_t intr;             /* la linea INTR (la del PIC) */
     uint8_t pide_salir;                /* la maquina quiere el mando ya */
+    volatile uint8_t intr;             /* la linea INTR (la del PIC) */
+    }; uint64_t raros; };
+    uint8_t excep;                     /* faltas encadenadas al entregar una */
     uint32_t cr0, cr2, cr3, cr4, dr[8]; uint64_t tsc_mas;      /* SOMA_1213_PC_PENTIUM: lo que hay que sumar al contador de ciclos (WRMSR) */
     struct { uint32_t base; uint16_t lim; } gdt, idt;
     struct pcc_seg ldt, tr;            /* SOMA_1208_PC_PROTEGIDO */

@@ -1,6 +1,10 @@
 /* SOMA_1201_PC_CPU: el procesador x86 de SOMA PC (ver pc_cpu.h). Las instrucciones estan en pc_cpu_op.inc, que se incluye dos
  * veces: con operandos de 16 bits y de 32. Aqui, lo comun: memoria, codigo, banderas, direcciones, segmentos e interrupciones. */
 #include "pc_cpu.h"
+/* SOMA_1269_MAS_DEPRISA: con los comprobadores de memoria, compilar el bucle rapido tarda 17 s mas, y son treinta pruebas: ahi va solo en las del procesador (-DPCC_PRISA) */
+#if defined(__SANITIZE_ADDRESS__) && !defined(PCC_PRISA)
+#define PCC_SIN_PRISA
+#endif
 
 #define NOINL __attribute__((noinline))
 #define INL static inline __attribute__((always_inline))
@@ -248,7 +252,7 @@ void pcc_flags_pon(struct pcc *c, uint32_t f)
 INL void szp(struct pcc *c, uint32_t r, int n)
 {
     uint32_t v = n == 1 ? (uint32_t)(int32_t)(int8_t)r : n == 2 ? (uint32_t)(int32_t)(int16_t)r : r;
-    c->rz = c->rs = c->rp = v;
+    uint64_t p = v | (uint64_t)v << 32; __builtin_memcpy(&c->rz, &p, 8); c->rp = v;
 }
 /* de un vector de acarreos (bit i: el que sale del bit i) a aux */
 INL uint32_t aux_v(uint32_t v, int n) { return ((v << (32 - 8 * n)) & 0xC0000000u) | (v & 8); }
@@ -518,6 +522,29 @@ static void op_32(struct pcc *c, uint32_t op);
 #define FW f32(c)
 #define N(x) x##_32
 #include "pc_cpu_op.inc"
+#ifndef PCC_SIN_PRISA
+#undef N
+#define N(x) x##_r32
+#define NG(x) x##_32
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef UD
+#undef SD
+#undef RW
+#undef FW
+#undef N
+#undef NG
+#define TAM 2
+#define UW uint16_t
+#define SW int16_t
+#define RW(i) c->r[(i) & 7].w
+#define FW f16(c)
+#define N(x) x##_r16
+#define NG(x) x##_16
+#include "pc_cpu_rap.inc"
+#endif
 
 /* ---------------------------------------------------------------- el bucle */
 void pcc_reinicia(struct pcc *c, int nivel)
@@ -542,12 +569,16 @@ static NOINL void tramo(struct pcc *c)
 {
     if (c->excep) entrega_falta(c);
     while (c->quedan > 0) {
+        if (RARO(c->muerto)) return;                                      /* antes de atender nada: si no, con una interrupcion esperando, faltaba sin fin */
         if (RARO(c->intr) && (c->fl & PF_I) && !c->sombra) {
             int v = c->acepta(c->ctx);
             if (v >= 0) { c->parado = 0; c->eip0 = EIP(c); interrumpe(c, (uint32_t)v, c->eip0, I_FUERA, 0); }
         }
         if (RARO(c->parado | c->muerto | c->pide_salir)) return;
         uint32_t tf = c->fl & PF_T;
+#ifndef PCC_SIN_PRISA                                                       /* tests/test_pc_deprisa_1269.c: el camino de siempre, para comparar */
+        if (__builtin_expect(!tf && !c->raros && c->nivel >= PCN_286, 1)) { if (c->s[PC_CS].attr & 0x4000) deprisa_r32(c); else deprisa_r16(c); continue; }
+#endif
         c->sombra = 0;
         c->eip0 = EIP(c); c->sov = -1; c->rep = 0;
         c->quedan--;
