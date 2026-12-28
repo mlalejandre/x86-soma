@@ -24,7 +24,7 @@ static int tor_arranca(struct pc_maq *m)                               /* 1: ya 
     for (uint32_t i = 0; i < n * 512; i++) { if (!(i & 2047) && tor_cd(m, TOR->lba + (i >> 11), b)) return 0; pcc_e8(c, d + i, b[i & 2047]); }
     TOR->tipo = 1; if (TOR->medio) { static const uint16_t T[3][2] = { { 2400, 15 }, { 2880, 18 }, { 5760, 36 } }; struct pc_disco *q = &TOR->d; q->total = T[TOR->medio - 1][0]; q->sec = T[TOR->medio - 1][1]; q->cil = 80; q->cab = 2; q->solo_lee = 1; q->cambiado = 0; TOR->tipo = 2; }
     c->r[PC_DX].d = TOR->tipo == 2 ? 0 : TOR_DL; c->r[PC_AX].d = 0; c->r[PC_SP].d = 0x7C00; for (int k = 0; k < 6; k++) if (k != PC_CS) { c->s[k].sel = 0; c->s[k].base = 0; }
-    c->fl |= PF_I; pcc_salta_a(c, TOR->seg == 0x7C0 ? 0 : TOR->seg, TOR->seg == 0x7C0 ? 0x7C00 : 0); return 1;
+    m->hecho = 1; c->fl |= PF_I; pcc_salta_a(c, TOR->seg == 0x7C0 ? 0 : TOR->seg, TOR->seg == 0x7C0 ? 0x7C00 : 0); return 1;
 }
 /* antes de probar con C:. 0: que siga; 1: esperando una tecla; 2: esperando un sector; 3: ha arrancado del CD */
 static int tor_toca(struct pc_maq *m)

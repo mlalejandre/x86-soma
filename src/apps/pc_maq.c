@@ -390,7 +390,7 @@ void pcm_reinicia(struct pc_maq *m)
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = m->k_orden = 0; m->k_irq = 0; m->k_cfg = 0x45; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     PZ(&m->sv, 0, sizeof m->sv);
-    m->esperando = 0; m->post = 0; m->apm = m->apagar = 0; __builtin_memset(&m->tor, 0, sizeof m->tor); m->vacias = m->vacia_u = m->vacia_h = m->siestas = 0; m->vacia_t = m->siesta_t = 0; m->d_err = 0; m->attr_ff = 0;
+    m->esperando = 0; m->post = 0; m->hecho = 0; m->apm = m->apagar = 0; __builtin_memset(&m->tor, 0, sizeof m->tor); m->vacias = m->vacia_u = m->vacia_h = m->siestas = 0; m->vacia_t = m->siesta_t = 0; m->d_err = 0; m->attr_ff = 0;
     struct pcc *c = &m->c;
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;

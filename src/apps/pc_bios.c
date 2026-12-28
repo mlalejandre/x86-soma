@@ -704,12 +704,28 @@ static int post(struct pc_maq *m)
     m->post = 0x40;
     return 0;
 }
+/* SOMA_1275_OTRO_ARRANQUE: hay programas que reinician con la INT 19h, que no pasa por el arranque de la BIOS. El DOS nuevo se carga encima del viejo, y si llegaba el reloj o una
+ * tecla (soltar el Intro con que se ha pedido), se iba a una rutina a medio pisar que nunca decia «ya esta»: DOS arrancaba, pero el teclado no volvia a avisar. Todo lo que
+ * apunte a la memoria que el sistema nuevo va a usar vuelve a ser de la BIOS, y lo que estuviera a medias se da por acabado. Lo que alguien haya dejado por encima de esa
+ * memoria (0040:0013) se respeta: es como se arranca un disquete guardado en la memoria */
+static void otra_vez(struct pc_maq *m)
+{
+    struct pcc *c = &m->c; int at = m->perfil->nivel >= PCN_286; uint32_t v[256], tope = b16(c, 0x13) * 64u;
+    for (uint32_t i = 0; i < 256; i++) v[i] = pcc_l16(c, i * 4) | (uint32_t)pcc_l16(c, i * 4 + 2) << 16;
+    vectores(m);
+    for (uint32_t i = 0; i < 0x78; i++) { uint32_t s = v[i] >> 16; if ((s >= tope && s < 0xA000) || (s >= 0xC000 && s < 0xC800)) { pcc_e16(c, i * 4, (uint16_t)v[i]); pcc_e16(c, i * 4 + 2, (uint16_t)s); } }
+    static const uint8_t P[][2] = { { 0x20, 0x11 }, { 0x21, 0x08 }, { 0x21, 0x04 }, { 0x21, 0x01 }, { 0x21, 0xA8 }, { 0x43, 0x36 }, { 0x40, 0 }, { 0x40, 0 }, { 0xA0, 0x11 }, { 0xA1, 0x70 }, { 0xA1, 0x02 }, { 0xA1, 0x01 }, { 0xA1, 0xAF } };
+    for (uint32_t i = 0; i < (at ? sizeof P / sizeof P[0] : 8); i++) c->sal(m, P[i][0], P[i][1], 1);
+    if (c->x87) c->sal(m, 0xA1, 0x8F, 1);
+    (void)c->ent(m, 0x60, 1); m->k_cfg = 0x45; m->k_espera = m->k_param = 0; p16(c, 0x17, 0); p16(c, 0x1C, b16(c, 0x1A)); pcr_reinicia(m); m->hecho = 0;
+    if (m->red) (void)m->red(m->ctx, m, 0xFF);                   /* D: y S:, otra vez cuando DOS este en marcha */
+}
 /* INT 19h: el primer disco del que se pueda arrancar */
 static int arranca(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
     static const uint8_t ORDEN[2][4] = { { 0, 2, 1, 3 }, { 2, 0, 1, 3 } };
-    uint32_t i = m->post & 0x3F;
+    uint32_t i = m->post & 0x3F; if (m->hecho) otra_vez(m);
     if (i >= 4) {                                     /* no hay ninguno: a la tecla, otra vez */
         if (b16(c, 0x1A) == b16(c, 0x1C)) return 1;
         p16(c, 0x1A, b16(c, 0x1C)); dice(m, "\n", 7); i = 0; m->post = 0x40;
@@ -731,7 +747,7 @@ static int arranca(struct pc_maq *m)
         for (int k = 0; k < 6; k++) if (k != PC_CS) { c->s[k].sel = 0; c->s[k].base = 0; }
         c->fl |= PF_I;
         pcc_salta_a(c, 0, 0x7C00);
-        m->post = 0x40;
+        m->post = 0x40; m->hecho = 1;
         return 0;
     }
     dice(m, "No hay ning\xA3n disco de arranque.\nPon un disquete de sistema en A:, o un CD de arranque, y pulsa una tecla.\n", 0x0F);

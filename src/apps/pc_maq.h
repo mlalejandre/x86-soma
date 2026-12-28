@@ -93,6 +93,7 @@ struct pc_maq {
     uint8_t apm, apagar;                      /* SOMA_1270_APAGAR: como se han presentado al APM (0: nadie) y si han pedido apagar */
     uint8_t arranque;                         /* 0: disquete y despues disco duro; 1: al reves */
     uint8_t esperando;                        /* hay un sector pedido fuera */
+    uint8_t hecho;                            /* SOMA_1275_OTRO_ARRANQUE: ya ha arrancado un sistema */
     uint8_t post;                             /* por donde va el arranque de la BIOS */
     uint32_t vacias, vacia_u, vacia_h, siestas; uint64_t vacia_t, siesta_t;        /* INT 16h preguntando en balde: la maquina no hace nada */
     uint32_t puerto_raro;                     /* el ultimo puerto que nadie atiende (para el informe) */

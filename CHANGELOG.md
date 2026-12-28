@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1275_OTRO_ARRANQUE -->
+### El teclado de SOMA PC, tras reiniciar desde DOS (1275)
+
+- Los programas que reinician con la INT 19h ya no dejan el PC sin teclado, ni sin D: y S:.
+
 <!-- SOMA_1274_COMO_IBM -->
 ### Los PC de los 80, más fieles (1274)
 
