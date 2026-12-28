@@ -79,6 +79,6 @@ v_k:    xor ah, ah
         int 0x16
         int 0x19
 v_txt:  db 'El disco C: a', 0xA3, 'n no tiene sistema operativo.', 13, 10
-        db 'Pon en A: el primer disquete de MS-DOS y pulsa una tecla.', 13, 10, 0
+        db 'Pon en A: el primer disquete del sistema, o un CD de arranque, y pulsa una tecla.', 13, 10, 0
         times 510 - ($ - vbr) db 0
         dw 0xAA55

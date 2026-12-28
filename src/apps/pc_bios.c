@@ -4,6 +4,7 @@
  *
  * Un servicio que tiene que esperar (una tecla, un sector) devuelve 1 o 2: la CPU se queda en la misma instruccion y la repite. */
 #include "pc_maq.h"
+#include "pc_cd.h"
 #include "pc_letra.h"
 #include "pc_letra8.h"
 
@@ -296,10 +297,11 @@ static int fin13(struct pc_maq *m, int e)
     p8(c, DL & 0x80 ? 0x74 : 0x41, (uint32_t)e);
     return 0;
 }
+static int tor_lee(struct pc_maq *m, uint32_t lba, uint32_t n, uint32_t dir);
 /* lee o escribe n sectores entre el disco y dir (lineal). 0; 1 falta (pedido fuera); si no, el error de la BIOS en -e */
 static int pasa_sectores(struct pc_maq *m, int u, uint32_t lba, uint32_t n, uint32_t dir, int escribe)
 {
-    struct pcc *c = &m->c;
+    struct pcc *c = &m->c; if (m->tor.en && !u) return tor_lee(m, lba, n, dir);
     if (!m->sectores) return -0x80;
     if (escribe && !m->esperando) for (uint32_t i = 0; i < n * 512u; i++) m->sec_buf[i] = pcc_l8(c, dir + i);
     int r = m->sectores(m->ctx, u, lba, n, m->sec_buf, escribe);
@@ -309,11 +311,12 @@ static int pasa_sectores(struct pc_maq *m, int u, uint32_t lba, uint32_t n, uint
     if (!escribe) for (uint32_t i = 0; i < n * 512u; i++) pcc_e8(c, dir + i, m->sec_buf[i]);
     return 0;
 }
+#include "pc_torito.inc"
 static int int13(struct pc_maq *m)
 {
-    struct pcc *c = &m->c;
+    struct pcc *c = &m->c; int t = tor_int13(m); if (t >= 0) return t;
     int u = unidad(m, DL);
-    struct pc_disco *d = u >= 0 ? &m->d[u] : 0;
+    struct pc_disco *d = u >= 0 ? &m->d[u] : 0; m->tor.en = 0; if (m->tor.tipo == 2 && DL < 2) { m->tor.en = !DL; u = 0; d = DL ? &m->d[0] : &m->tor.d; }
     uint8_t f = AH;
     if (f == 0) return fin13(m, u < 0 && DL >= 0x80 ? 1 : 0);
     if (f == 1) { uint8_t e = m->d_err; AH = e; bandera(c, PF_C, e != 0); return 0; }
@@ -671,7 +674,10 @@ static int arranca(struct pc_maq *m)
         if (b16(c, 0x1A) == b16(c, 0x1C)) return 1;
         p16(c, 0x1A, b16(c, 0x1C)); dice(m, "\n", 7); i = 0; m->post = 0x40;
     }
+    if (!i && m->tor.paso == 9) m->tor.paso = 0;
+    m->tor.tipo = m->tor.en = 0;
     for (; i < 4; i++, m->post = (uint8_t)(0x40 | i)) {
+        if (ORDEN[m->arranque & 1][i] == 2 && !(m->arranque & 1) && m->tor.paso != 9) { int r = tor_toca(m); if (r == 3) { m->post = 0x40; return 0; } if (r) return r; }
         int u = ORDEN[m->arranque & 1][i];
         if (!m->d[u].total) continue;
         int r = pasa_sectores(m, u, 0, 1, 0x7C00, 0);
@@ -688,7 +694,7 @@ static int arranca(struct pc_maq *m)
         m->post = 0x40;
         return 0;
     }
-    dice(m, "No hay ning\xA3n disco de arranque.\nInserta un disquete de sistema en A: y pulsa una tecla.\n", 0x0F);
+    dice(m, "No hay ning\xA3n disco de arranque.\nPon un disquete de sistema en A:, o un CD de arranque, y pulsa una tecla.\n", 0x0F);
     c->fl |= PF_I;
     return 1;
 }
