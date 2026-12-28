@@ -992,6 +992,7 @@ static int cmd_brillo(const char *args, char *out_buf, uint32_t max_out)
     kprint(" (consultas "); kprint_dec(ai->ec_queries); kprint(") | HKEY ");
     if (ai->hkey) { kprint("activo, version 0x"); kprint_hex32(ai->hkey_ver); kprint(", teclas 0x"); kprint_hex32(ai->hkey_mask); }
     else kprint("no");
+    kprint(" | F1-F12 en los emuladores: "); kprint(!ai->hkey ? "las del teclado" : ai->fnlock > 0 ? "bloqueo Fn del firmware" : ai->fnlock < 0 ? "traducidas" : "sin probar");
     kprint(" | video "); kprint(ai->video_bcl ? (ai->dos_ok ? "si (_DOS 4)" : "si") : "no"); 
     kprint(" | volumen "); if (hda_ready()) { kprint_dec((uint32_t)hda_get_volume()); kprint(" %"); } else kprint("sin audio"); kprint("\n");
     kprint("  pulsaciones "); kprint_dec(b.key_events); kprint(" | avisos de video "); kprint_dec(b.video_events);

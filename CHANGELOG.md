@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1276_TECLAS_F -->
+### Las teclas F1 a F12, en los emuladores (1276)
+
+- Con SOMA PC, SOMA MAC o un ordenador de la Juegoteca delante, F1-F12, Alt y Alt+F4 son suyos. En el ThinkPad se pone solo el bloqueo Fn y se deja después como estaba.
+
 <!-- SOMA_1275_OTRO_ARRANQUE -->
 ### El teclado de SOMA PC, tras reiniciar desde DOS (1275)
 

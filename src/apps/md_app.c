@@ -376,11 +376,15 @@ static uint32_t botones_ventana(void)
 static volatile int g_teclado_juego;                                  /* SOMA_705: la ventana esta en el juego (las teclas son del juego) */
 static volatile uint32_t g_tecla_num = 15;                             /* SOMA_704: la tecla del teclado numerico (0-9, 10 *, 11 #, 15 ninguna) */
 /* SOMA_705_MSX: las teclas del PC pulsadas (256 bits) para las consolas con teclado; solo con la ventana jugando */
+void teclas_f_emula(uint8_t *k);                /* backlight.c */
 static void teclas_pc(uint8_t *k)
 {
     for (int i = 0; i < 32; i++) k[i] = 0;
     if (!g_teclado_juego) return;
     for (int c = 0; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+#ifdef __x86_64__
+    teclas_f_emula(k);                           /* SOMA_1276_TECLAS_F */
+#endif
 }
 static uint32_t extra_ventana(void) { return (g_paddles ? EX_PADDLES | ((uint32_t)g_paddle_pos & 255u) : 0) | EX_TECLA | (g_tecla_num & 15u) << 16; }
 
@@ -1870,6 +1874,7 @@ void md_app_init(void)
 }
 uint32_t md_app_version(void) { return g_ver; }
 int md_app_sincro(void) { return g_modo == MO_JUEGO && g_jugando && !g_pausa; }   /* SOMA_725 */
+int md_app_teclado(void) { return S && S->teclado && g_teclado_juego; }   /* SOMA_1276_TECLAS_F: se juega en un ordenador con teclado (MSX, C64...) */
 void md_app_retrazo(uint64_t ciclos) { if (g_med.activa) em_retrazo(&g_med, us_de(ciclos)); }   /* SOMA_796_CAMINO */
 void md_app_abre(const char *ruta)
 {

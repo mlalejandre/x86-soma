@@ -56,6 +56,7 @@ extern const uint8_t _binary_pcsvc_elf_start[], _binary_pcsvc_elf_end[];
 #define C_ROJO  0x00F87171u
 #define BAR() __asm__ volatile ("" ::: "memory")
 
+void teclas_f_emula(uint8_t *k);                /* backlight.c */
 int  gui_pc_delante(void);                       /* gui.c: las teclas son para esta ventana */
 void gui_despierta(void);
 int  keyboard_last_mods(void);                    /* console.c: 1 Control, 2 Mayus, 4 tecla especial */
@@ -335,6 +336,9 @@ static void teclas(uint8_t *k)
     }
     if (!gui_pc_delante() || selector_activo(&g_sel) || g_dlg) return;
     for (int c = 1; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+#ifdef __x86_64__
+    teclas_f_emula(k);                           /* SOMA_1276_TECLAS_F */
+#endif
     /* SOMA_1210_PC_COMPLETA: Alt+Intro es de SOMA; ese Intro no llega a DOS */
     { static int ant; int in = k[0x1C >> 3] >> (0x1C & 7) & 1, alt = k[0x38 >> 3] & 1; if (in && alt && !ant) { ant = 1; pide_completa(); } if (!in) ant = 0; if (ant) { k[0x1C >> 3] &= (uint8_t)~(1 << (0x1C & 7)); g_vista_t[0x1C] = timer_get_uptime_ms(); } }
     toques(k);

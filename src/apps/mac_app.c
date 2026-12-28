@@ -43,6 +43,7 @@ extern const uint8_t _binary_macsvc_elf_start[], _binary_macsvc_elf_end[];
 #define ROJO  0x00A3261Bu
 #define VERDE 0x001F6B3Bu
 #define BAR() __asm__ volatile ("" ::: "memory")
+void teclas_f_emula(uint8_t *k);                 /* backlight.c */
 int  gui_mac_delante(void);                       /* gui.c: las teclas son para esta ventana */
 void gui_despierta(void);
 int  keyboard_last_mods(void);                    /* console.c: 1 Control, 2 Mayus, 4 tecla especial */
@@ -360,6 +361,9 @@ static void teclas(uint8_t *o, uint32_t ms)          /* o: 128 bits, los del Mac
         if (++g_tec_f >= 6) { g_tec_f = 0; g_tec_i += 1 + (uint32_t)com; }
     } else if (gui_mac_delante() && !selector_activo(&g_sel) && !g_dlg) {
         for (int c = 1; c < 256; c++) if (teclado_pulsada((uint8_t)c)) ponk(k, (uint32_t)c);
+#ifdef __x86_64__
+        teclas_f_emula(k);                                            /* SOMA_1276_TECLAS_F */
+#endif
         { static int ant; int in = k[0x1C >> 3] >> (0x1C & 7) & 1, alt = k[0x38 >> 3] & 1; if (in && alt && !ant) { ant = 1; pide_completa(); } if (!in) ant = 0; if (ant) { k[0x1C >> 3] &= (uint8_t)~(1 << (0x1C & 7)); g_vista_t[0x1C] = timer_get_uptime_ms(); } }      /* Alt+Intro es de SOMA */
         toques(k);
     }

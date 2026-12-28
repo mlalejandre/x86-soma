@@ -35,8 +35,17 @@ static int vol_before_mute = -1;
 static inline uint32_t rd(uint32_t off) { return regs[(off - 0xC8000u) / 4]; }
 static inline void wr(uint32_t off, uint32_t v) { regs[(off - 0xC8000u) / 4] = v; }
 
+/* SOMA_1276_TECLAS_F: si el firmware no deja poner el bloqueo Fn, el volumen y el silencio (E0 20, 2E y 30) son F1, F2 y F3, y lo que avisa el HKEY, F4 a F9 */
+int gui_emulador_delante(void);
+void teclas_f_emula(uint8_t *k)
+{
+    static const uint8_t V[3] = { 0xA0, 0xAE, 0xB0 }; int t = acpi_teclas_f_faltan();
+    for (int i = 0; i < 3; i++) { if (t && (k[V[i] >> 3] >> (V[i] & 7) & 1)) k[(0x3B + i) >> 3] |= (uint8_t)(1 << ((0x3B + i) & 7)); k[V[i] >> 3] &= (uint8_t)~(1 << (V[i] & 7)); }
+    if (t) for (int n = 4; n < 10; n++) if (acpi_tecla_f_reciente(n)) k[(0x3A + n) >> 3] |= (uint8_t)(1 << ((0x3A + n) & 7));
+}
 static struct despertador hk_desp;                             /* SOMA_561_HILOS_AVISADOS */
-void hotkey_post(int code) { despertador_avisa(&hk_desp); if (code > 0 && code <= HK_OTHER) { __sync_fetch_and_add(&pend[code], 1); if (code != HK_OTHER) __sync_fetch_and_add(&g.key_events, 1); } }
+void hotkey_post(int code) { if ((code == HK_VOL_UP || code == HK_VOL_DOWN || code == HK_MUTE) && acpi_teclas_f_faltan() && gui_emulador_delante()) return;      /* SOMA_1276: es F1, F2 o F3 */
+    despertador_avisa(&hk_desp); if (code > 0 && code <= HK_OTHER) { __sync_fetch_and_add(&pend[code], 1); if (code != HK_OTHER) __sync_fetch_and_add(&g.key_events, 1); } }
 void hotkey_note_source(int kind, uint32_t code)
 {
     uint64_t f; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(f) :: "memory");

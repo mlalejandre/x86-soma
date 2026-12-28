@@ -7,6 +7,7 @@
  * hotkey_post es seguro con las interrupciones cerradas: solo anota; el hilo "teclas" hace el trabajo. */
 enum { HK_BRIGHT_UP = 1, HK_BRIGHT_DOWN, HK_VOL_UP, HK_VOL_DOWN, HK_MUTE, HK_MIC_MUTE, HK_OTHER };
 void hotkey_post(int code);
+void teclas_f_emula(uint8_t *k);  /* SOMA_1276_TECLAS_F: para un emulador: las teclas apretadas (256 bits), con F1-F12 en su sitio aunque el portatil las de como volumen y brillo */
 
 struct backlight_info {
     int ok;                       /* 1 = SOMA controla el brillo */

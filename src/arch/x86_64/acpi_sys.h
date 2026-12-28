@@ -11,6 +11,7 @@ struct acpi_sys_info {
     uint64_t sci_polls, sci_handled, ec_ops, ec_timeouts;
     int ec_node, hkey, video_bcl, dos_ok;               /* SOMA_168: nodo del EC, HKEY del ThinkPad, salida de video con _BCL */
     uint32_t hkey_ver, hkey_mask, ec_queries, lid_actions;
+    int fnlock;                                        /* SOMA_1276_TECLAS_F: 1, el firmware deja poner F1-F12 delante; -1, no; 0, no se ha probado */
 };
 int acpi_sys_init(void);                          /* 0 = interprete en marcha */
 const struct acpi_sys_info *acpi_sys_info(void);
@@ -39,5 +40,9 @@ void acpi_power_refresh_now(void);
 void acpi_power_simula(int pct, int cargador);       /* cargador: 0 desenchufado, 1 cargando, 2 enchufado y llena */
 int  acpi_power_simulada(void);
 /* SOMA_168_T480S: proyecta MMIO (identidad, sin cache) para otros controladores (brillo). NULL si no se puede. */
+/* SOMA_1276_TECLAS_F: con on, F1-F12 son F1-F12 (el «bloqueo Fn» del ThinkPad); con 0, como estaban. Vuelve al momento: lo hace el hilo del ACPI */
+void acpi_teclas_f(int on);
+int  acpi_teclas_f_faltan(void);                     /* 1: es un ThinkPad que no deja: hay que traducirlas */
+int  acpi_tecla_f_reciente(int n);                   /* F4 a F9 traducida: 1 si se acaba de pulsar */
 void *acpi_sys_map_mmio(uint64_t phys, uint64_t len);
 #endif

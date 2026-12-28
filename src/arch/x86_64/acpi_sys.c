@@ -24,6 +24,7 @@
 #include "bateria_aviso.h"  /* SOMA_615_BATERIA */
 #include "reposo.h"         /* SOMA_584_REPOSO */
 #include "console.h"
+#include "idt.h"            /* timer_get_uptime_ms */
 #include "mem.h"
 #include "thread.h"
 #include "vmm.h"
@@ -266,6 +267,8 @@ static void bat_vigila(const struct acpi_power_state *ps);
 static void ec_poll_queries(void);
 static void hkey_drain(void);
 static void lid_check(void);
+static void fnlock_mira(void);
+static void fnlock_suelta(void);
 /* ------------------------------------------------------------------ SCI por sondeo */
 static uacpi_interrupt_handler sci_fn;
 static uacpi_handle sci_ctx;
@@ -294,6 +297,7 @@ static void sci_thread(void *a)
         ec_poll_queries();                                           /* SOMA_168_T480S: teclas Fn, avisos del EC */
         wq_drain();
         hkey_drain();
+        fnlock_mira();
         lid_check();
         pwr_check();
         pwr_refresh(0);
@@ -557,7 +561,7 @@ void acpi_s5_info(char *out, uint32_t cap)
  * SOMA_434_APAGADO: si el interprete no esta o su S5 no apaga, se intenta a mano (acpi_s5_directo). */
 int acpi_poweroff(void)
 {
-    int r = -1;
+    int r = -1; if (g_info.active) fnlock_suelta();
     if (g_info.active) {
         if (uacpi_prepare_for_sleep_state(UACPI_SLEEP_STATE_S5) != UACPI_STATUS_OK) r = -2;
         else {
@@ -575,6 +579,7 @@ int acpi_poweroff(void)
 int acpi_reboot(void)
 {
     if (!g_info.active) return -1;
+    fnlock_suelta();
     return uacpi_reboot() == UACPI_STATUS_OK ? 0 : -2;
 }
 
@@ -718,6 +723,33 @@ static void ec_poll_queries(void)
         uacpi_eval(ec_node, m, 0, 0);
     }
 }
+/* SOMA_1276_TECLAS_F: en los ThinkPad, F1 a F12 salen de fabrica como silencio, volumen, brillo... y hace falta Fn para que sean F1 a F12. Dentro de un ordenador
+ * emulado eso no sirve: alli son las teclas de los programas. El firmware lleva el bloqueo Fn (el de Fn+Esc) en su dispositivo HKEY: GMKS dice como esta (602h, multimedia;
+ * 603h, F1-F12) y SMKS lo pone. Se pone mientras el emulador esta delante y despues se deja como estaba. Fn+F1 sigue siendo el silencio */
+static volatile int fl_quiere; static int fl_puesto, fl_era; static volatile uint64_t fl_pulsada[13];
+void acpi_teclas_f(int on) { on = !!on; if (fl_quiere == on) return; fl_quiere = on; if (hkey_node) despertador_avisa(&sci_desp); }
+int acpi_teclas_f_faltan(void) { return hkey_node && g_info.fnlock < 0; }
+int acpi_tecla_f_reciente(int n) { return n > 0 && n < 13 && fl_pulsada[n] && timer_get_uptime_ms() - fl_pulsada[n] < 90; }
+static int fnlock_lee(void) { uint64_t v = 0; return eval_args(hkey_node, "GMKS", 0, 0, 0, &v) || (v & ~1ull) != 0x602 ? -1 : (int)(v & 1); }
+static void fnlock_pon(int on) { if (eval_args(hkey_node, "SMKS", 1, (uint64_t)on, 0, 0)) g_info.fnlock = -1; }
+static void fnlock_mira(void)
+{
+    int q = fl_quiere; if (!hkey_node || !g_info.hkey || g_info.fnlock < 0 || q == fl_puesto) return;
+    if (q) {
+        fl_era = fnlock_lee(); if (fl_era < 0) { g_info.fnlock = -1; return; }
+        if (!fl_era) { fnlock_pon(1); if (fnlock_lee() != 1) { g_info.fnlock = -1; return; } }
+        g_info.fnlock = 1;
+    } else if (!fl_era) fnlock_pon(0);
+    fl_puesto = q;
+}
+static void fnlock_suelta(void) { if (fl_puesto && !fl_era && hkey_node) fnlock_pon(0); fl_puesto = fl_quiere = 0; }
+static int tecla_f_de(uint64_t ev)                              /* sin bloqueo Fn y con un emulador delante: el aviso del firmware es F4 a F9 */
+{
+    static const uint16_t E[6] = { 0x101B, 0x1011, 0x1010, 0x1007, 0x1005, 0x101D };
+    if (!fl_quiere || g_info.fnlock >= 0) return 0;
+    for (int i = 0; i < 6; i++) if (E[i] == ev) { fl_pulsada[4 + i] = timer_get_uptime_ms(); return 1; }
+    return 0;
+}
 static void hkey_drain(void)
 {
     if (!hkey_pending || !hkey_node) return;
@@ -726,6 +758,7 @@ static void hkey_drain(void)
         uint64_t ev = 0;
         if (eval_args(hkey_node, "MHKP", 0, 0, 0, &ev) || !ev) return;
         hotkey_note_source(2, (uint32_t)ev);
+        if (tecla_f_de(ev)) continue;
         if (ev == 0x1010) hotkey_brightness(2, 1);
         else if (ev == 0x1011) hotkey_brightness(2, 0);
         else if (ev == 0x101B) hotkey_post(HK_MIC_MUTE);

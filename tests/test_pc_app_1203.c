@@ -22,6 +22,7 @@ const char *clip_text(uint32_t *n) { *n = 0; return ""; }
 int clip_set_text(const char *s, uint32_t n) { (void)s; (void)n; return 0; }
 void clip_toast(const char *m) { (void)m; }
 static uint8_t g_tecla[256]; int teclado_pulsada(uint8_t c) { return g_tecla[c]; }
+void teclas_f_emula(uint8_t *k) { (void)k; }
 static int g_delante = 1; int gui_pc_delante(void) { return g_delante && pc_app_encendida(); }
 void gui_despierta(void) { }
 struct tcb *thread_create(const char *n, thread_func_t f, void *a) { if (!strcmp(n, "somapc-disco")) f(a); return (struct tcb *)1; }

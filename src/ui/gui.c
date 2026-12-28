@@ -493,6 +493,7 @@ static void arr_dibuja(void);          /* SOMA_764_ARRASTRAR: la tarjeta de lo q
 #include "gui_iconos.c"          /* catalogo de aplicaciones e iconos vectoriales */
 #include "gui_ventanas.c"        /* arrastre de iconos y gadget */
 #include "gui_agente.c"          /* el agente en su propio hilo y los turnos de pantalla */
+int gui_emulador_delante(void);   /* SOMA_1276_TECLAS_F */
 #include "gui_voz.c"             /* SOMA_245_PTT: dictado para todo el sistema (mantener Alt) */
 #include "gui_medidas.c"         /* SOMA_489_HZ_UNICO: lo que queda de gui_orbe_fx.c y gui_cosmos.c (medidas del fotograma, apartar) */
 /* SOMA_800_ESCRITORIO_MEDIR: escritorio medir (esc_medida.c, puro). g_escm lo escriben el hilo del escritorio y fb_present */
@@ -603,6 +604,8 @@ int gui_pc_delante(void);
 int gui_pc_delante(void) { return current_app == APP_SOMAPC && her_num_windows > 0 && pc_app_encendida() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta; }
 int gui_mac_delante(void);           /* SOMA_1224_MAC_VENTANA: SOMA MAC */
 int gui_mac_delante(void) { return current_app == APP_SOMAMAC && her_num_windows > 0 && mac_app_encendida() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta; }
+/* SOMA_1276_TECLAS_F: hay un ordenador en marcha (o una consola con teclado: MSX, C64...) en la ventana de delante: F1-F12, Alt, Alt+F4 y Control+. son suyas */
+int gui_emulador_delante(void) { return gui_pc_delante() || gui_mac_delante() || (current_app == APP_MEGADRIVE && her_num_windows > 0 && md_app_sincro() && md_app_teclado() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta); }
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
 #include "gui_web_completa.c"    /* SOMA_1037_COMPLETA: el navegador a pantalla completa */
@@ -1469,10 +1472,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             else if (vz == 1) fb_present();
         }
         {   /* SOMA_294_AYUDA: F1 y los consejos (la tarjeta la dibuja fb_present encima de todo; nunca se queda con la entrada) */
+#ifdef __x86_64__
+            acpi_teclas_f(gui_emulador_delante());
+#endif
+            if (gui_emulador_delante()) { (void)console_take_cierra(); (void)console_take_emoji(); }
             if (console_take_cierra() && !gui_bloqueo_activo && !gui_pp_activo && !hzp_abierto && !hz_modal_abierta && her_num_windows > 0 && !her_dragging && !her_resizing) {   /* SOMA_951_USO_DIARIO: como la X de la ventana (con su aviso si hay algo sin guardar) */
                 hz_cierra(her_num_windows - 1); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present();
             }
-            if (console_take_help()) { if (gui_pc_delante() || gui_mac_delante()) { } else if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
+            if (console_take_help()) { if (gui_emulador_delante()) { } else if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
             if (llave_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_954_LLAVE */
             int ay = her_ayuda_tick();
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }

@@ -134,6 +134,9 @@ static int her_voz_tick_ptt(void)
 {
 #if defined(__x86_64__)
     uint64_t now = timer_get_uptime_ms();
+    if (gui_emulador_delante() && her_voz_state != 1 && !her_voz_press_live) {   /* SOMA_1276_TECLAS_F: Alt es del ordenador emulado (los menus de Windows): ni dictado ni panel */
+        int a, b; uint32_t s; console_set_alt_voice(1); console_ptt_state(&a, &b, &s); her_voz_seq_seen = s; return 0;
+    }
     struct micrec_info mi; micrec_info(&mi);
     int avail = usermode_avx2_ok() && mi.available;
     console_set_alt_voice(avail);                 /* sin dictado posible, Alt vuelve a ser solo "abrir el orbe" */

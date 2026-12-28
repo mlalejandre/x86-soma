@@ -16,6 +16,7 @@ int  md_app_render_rapido(uint32_t x, uint32_t y, uint32_t w, uint32_t h);   /* 
 int  md_app_render_parcial(uint32_t x, uint32_t y, uint32_t w, uint32_t h);  /* SOMA_802: la Juegoteca, solo lo que cambio (0 = entera) */
 int  md_app_pintado(int32_t *xywh, int max);   /* SOMA_808: lo que pinto el ultimo trozo o cuadro (-1: no cabe) */
 int  md_app_sincro(void);       /* SOMA_725_CONSOLAS_REVISION: 1 si se esta jugando (la ventana espera al retrazado para copiar el cuadro) */
+int  md_app_teclado(void);      /* SOMA_1276_TECLAS_F: 1 si lo que se juega es un ordenador con teclado: F1-F12 son suyas */
 void md_app_retrazo(uint64_t ciclos);   /* SOMA_796_CAMINO: lo que espero el escritorio al retrazado (para megadrive medir) */
 uint32_t md_app_version(void);
 int  md_app_clip_op(int op);
