@@ -339,6 +339,7 @@ static uint32_t ojea(const struct pcc *c, uint32_t lin, uint32_t n)
     uint32_t v = 0; const struct pcc_tlb *t = &c->tlb[1][lin >> 12 & (PCC_TLB - 1)]; if ((t->r != lin >> 12 && t->w != lin >> 12) || (lin & 0xFFF) > 0x1000 - n) return 0;
     __builtin_memcpy(&v, (const void *)(t->d + lin), n); return v;
 }
+static NOINL void apunta_fallo(struct pcc *c, uint32_t n, uint32_t ip, uint32_t err);
 static NOINL void apunta_hilo(struct pcc *c, uint32_t sp0, uint32_t n)
 {
     struct pcc_llama x, *q = &c->hilo[0]; int g = (c->s[PC_SS].attr & 0x4000) != 0; uint32_t sp = g ? c->r[PC_SP].d : c->r[PC_SP].w;
@@ -380,8 +381,12 @@ static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint
 }
 static NOINL void apunta_fallo(struct pcc *c, uint32_t n, uint32_t ip, uint32_t err)
 {
-    uint32_t k = 0, x = n == PCX_PF ? c->cr2 : 0; for (uint32_t i = 0; i < 24; i++) { if (c->uf[i].veces && c->uf[i].n == n && c->uf[i].cs == c->s[PC_CS].sel && c->uf[i].ip == ip && c->uf[i].cr2 == x) { c->uf[i].veces++; c->uf[i].h = c->hechas; return; } if (c->uf[i].h < c->uf[k].h) k = i; }
+    uint32_t k = 0, x = n == PCX_PF ? c->cr2 : 0; for (uint32_t i = 0; i < 24; i++) { if (c->uf[i].veces && c->uf[i].n == n && c->uf[i].cs == c->s[PC_CS].sel && c->uf[i].ip == ip && c->uf[i].cr2 == x) { c->uf[i].veces++; c->uf[i].h = c->hechas; k = i; goto mas; } if (c->uf[i].h < c->uf[k].h) k = i; }
     c->uf[k].h = c->hechas; c->uf[k].ip = ip; c->uf[k].err = err; c->uf[k].cr2 = x; c->uf[k].veces = 1; c->uf[k].cs = c->s[PC_CS].sel; c->uf[k].n = (uint8_t)n;
+mas:
+    if (n != PCX_GP || c->cpl != 3) return;                                /* SOMA_1292_QUE_ESPERA: que instruccion era y con que: para ver a que puerto llama un controlador de Windows */
+    c->uf[k].dx = c->r[PC_DX].w; c->uf[k].ax = c->r[PC_AX].w; c->uf[k].hilo = (uint16_t)(la_de(c, 0).sp >> 12);      /* el hilo: como en pcm_hilos, por su pila del anillo 0 */ uint32_t sp = c->s[PC_SS].attr & 0x4000 ? c->r[PC_SP].d : c->r[PC_SP].w;
+    for (uint32_t i = 0; i < 6; i++) { c->uf[k].cod[i] = (uint8_t)ojea(c, c->s[PC_CS].base + ip + i, 1); c->uf[k].p[i] = (uint16_t)ojea(c, c->s[PC_SS].base + sp + i * 2, 2); }
 }
 static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint32_t err)
 {

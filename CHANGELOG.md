@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1292_QUE_ESPERA -->
+### SOMA PC: la consulta del monitor en la Cirrus (1292)
+
+- La Cirrus de SOMA PC contesta a la consulta del monitor como una tarjeta sin monitor que conteste, y el informe dice a que puerto llama un controlador de Windows.
+
 <!-- SOMA_1291_COLORES_WINDOWS -->
 ### SOMA PC: un solo puntero en Windows y mas de 16 colores (1291)
 

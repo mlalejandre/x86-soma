@@ -84,7 +84,8 @@ struct pcc {
     int (*servicio)(void *ctx, uint8_t n);
     void (*suelta)(void *ctx);         /* SOMA_1290_VENTANA_DOS: si no es 0, se llama (una vez) antes de entregar una falta: el servicio que estaba a medias deja las cosas como estaban */
     /* SOMA_1259_WINDOWS_95: para el informe: los ultimos INT de los programas y, si se ha saltado a la tabla de vectores (un puntero vacio), la primera vez, desde donde */
-    struct { uint64_t h; uint32_t ip, err, cr2, veces; uint16_t cs; uint8_t n; } uf[24];      /* SOMA_1282_WINDOWS_APM: los ultimos fallos distintos (no los de la maquina virtual), para el informe; SOMA_1285_LAR: con los de pagina del anillo 3 y cuantas veces */
+    struct { uint64_t h; uint32_t ip, err, cr2, veces; uint16_t cs; uint8_t n; uint8_t cod[6]; uint16_t dx, ax, p[6], hilo; } uf[24];      /* SOMA_1292_QUE_ESPERA: con la instruccion, DX, AX y la pila */
+         /* SOMA_1282_WINDOWS_APM: los ultimos fallos distintos (no los de la maquina virtual), para el informe; SOMA_1285_LAR: con los de pagina del anillo 3 y cuantas veces */
     /* SOMA_1284_VUELTA: a que llamo por ultima vez cada hilo al entrar en el nucleo (los distingue su pila del anillo 0), y las ultimas llamadas distintas */
     struct pcc_llama { uint64_t h; uint32_t sp0, ip, ax, p[12]; uint16_t cs, ss; uint8_t n; } hilo[32], ll[24]; uint32_t lln;
     struct { uint16_t cs, ip, ax; uint8_t n; } ui[64]; uint32_t uin; struct { uint16_t cs, ip, a_cs, a_ip, ax; int16_t n; uint8_t hay; uint32_t uin; } perd;

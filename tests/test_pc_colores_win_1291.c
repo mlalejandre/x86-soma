@@ -36,6 +36,9 @@ int main(void)
         quien(2); int10(0, 3, 0, 0, 0); { struct pc_maq *R = M; R->ps2.on = 1; R->k_cfg &= (uint8_t)~0x20; int w, h; OK(!pcr_usa(R) && !pcv_talla(R, &w, &h) && h == 400);
             pcv_out(R, 0x3CE, 6); pcv_out(R, 0x3CF, 5); pcv_out(R, 0x3CE, 5); pcv_out(R, 0x3CF, 0); pcv_out(R, 0x3D4, 0x11); pcv_out(R, 0x3D5, 0x0C); pcv_out(R, 0x3D4, 7); pcv_out(R, 0x3D5, 0x3E); pcv_out(R, 0x3D4, 0x12); pcv_out(R, 0x3D5, 0xDF);
             OK(R->modo == 3 && pcr_usa(R) && pcv_talla(R, &w, &h) && w == 640 && h == 480); }
+        { struct pc_maq *R = &MO[2].m; if (pcir_hay(R)) {      /* SOMA_1292_QUE_ESPERA: los hilos del monitor se leen como se ponen */
+            pcv_out(R, 0x3C4, 6); pcv_out(R, 0x3C5, 0x12); pcv_out(R, 0x3C4, 8); pcv_out(R, 0x3C5, 0x40); OK((pcv_in(R, 0x3C5) & 0x87) == 0); pcv_out(R, 0x3C5, 0x41); OK((pcv_in(R, 0x3C5) & 0x87) == 0x05);
+            pcv_out(R, 0x3C5, 0x43); OK((pcv_in(R, 0x3C5) & 0x87) == 0x87); pcv_out(R, 0x3C5, 0x42); OK((pcv_in(R, 0x3C5) & 0x87) == 0x82); pcv_out(R, 0x3C5, 0); } }
         for (int n = 0; n < 3; n++) free(RAM[n]);
     }
     free(img); free(buf); free(F.vga); if (fallos) return 1;

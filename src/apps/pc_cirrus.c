@@ -202,7 +202,9 @@ int pcir_in(struct pc_maq *m, uint32_t p, uint8_t *v)
     uint32_t i;
     switch (p) {
     case 0x3C5: i = m->seq_i; if ((i & 31) == 0x10 || (i & 31) == 0x11) i &= 31; if (i < 6 || i > 31) return 0;
-        *v = K->sr[i]; return 1;
+        *v = K->sr[i];
+        if (i == 8) *v = (uint8_t)((*v & 0x7B) | (*v & 1) << 2 | (*v & 2) << 6);      /* SOMA_1292_QUE_ESPERA: los dos hilos del monitor (DDC), sin monitor que conteste: se lee lo que se pone */
+        return 1;
     case 0x3C6: if (++K->dac_n < 5) return 0;                    /* a la quinta lectura seguida sale el registro escondido */
         K->dac_n = 0; *v = K->dac; return 1;
     case 0x3C9: if (!(K->sr[0x12] & 2)) return 0;
