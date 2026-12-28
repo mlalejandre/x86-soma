@@ -78,9 +78,9 @@ void pcp_orden(struct pc_maq *m, uint8_t v)
     }
 }
 /* la IRQ 12 con el dato del raton puesto. 1: hay un paquete entero, en 0040:00F4 los cuatro datos y en 00F0 a quien llamar */
-int pcp_irq(struct pc_maq *m)
+int pcp_irq(struct pc_maq *m, uint8_t v)
 {
-    struct pcc *c = &m->c; uint8_t v = (uint8_t)c->ent(m, 0x60, 1); if (!P->c2 || !P->man) return 0;
+    struct pcc *c = &m->c; if (!P->c2 || !P->man) return 0;
     if (!P->pn && !(v & 8) && P->tam == 3) return 0;                     /* a mitad de un paquete: esperar al siguiente */
     P->pk[P->pn++] = v; if (P->pn < P->tam) return 0;
     P->pn = 0; pcc_e16(c, 0x4F0, (uint16_t)P->man); pcc_e16(c, 0x4F2, (uint16_t)(P->man >> 16));
@@ -132,7 +132,7 @@ void pcm_raton(struct pc_maq *m, int fx, int fy, int bot)
         uint16_t *q = b ? r->pul[i] : r->sol[i]; q[0]++; q[1] = (uint16_t)r->x; q[2] = (uint16_t)r->y; ev |= (uint16_t)(2 << (i * 2 + !b));
     }
     r->bot = bot & 7;
-    if (r->man && (ev & r->man_m)) { r->man_ev |= ev & r->man_m; pcm_irq(m, m->perfil->nivel >= PCN_286 ? 12 : 4); }
+    if (r->man && (ev & r->man_m)) { r->man_ev |= ev & r->man_m; if (!m->ps2.on || m->perfil->nivel < PCN_286) pcm_irq(m, m->perfil->nivel >= PCN_286 ? 12 : 4); }      /* SOMA_1288_RATON_WINDOWS: con el PS/2 encendido, el aviso ya lo trae su dato */
 }
 int pcr_usa(const struct pc_maq *m) { const struct pc_raton *r = &m->raton; if (m->ps2.on && !(m->k_cfg & 0x20) && (m->modo > 3 || m->sv.on)) return 1; return r->puesto && (r->ver > 0 || (r->uso && m->t - r->uso < 3ull * PC_HZ)); }
 int pcr_irq(struct pc_maq *m)

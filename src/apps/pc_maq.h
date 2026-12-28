@@ -168,7 +168,7 @@ void pcr_int33(struct pc_maq *m);
 int  pcr_usa(const struct pc_maq *m);          /* el programa de dentro usa el raton */
 int  pcr_irq(struct pc_maq *m);                 /* 1: hay que llamar a la rutina del programa, con los registros ya puestos */
 void pcr_vigila(struct pc_maq *m);              /* pone INT 33h si DOS la ha dejado vacia */
-void pcp_reinicia(struct pc_maq *m); void pcp_orden(struct pc_maq *m, uint8_t v); int pcp_saca(struct pc_maq *m); int pcp_tiene(const struct pc_maq *m); int pcp_c2(struct pc_maq *m); int pcp_irq(struct pc_maq *m);   /* SOMA_1220_PC_IDE: el raton PS/2 */
+void pcp_reinicia(struct pc_maq *m); void pcp_orden(struct pc_maq *m, uint8_t v); int pcp_saca(struct pc_maq *m); int pcp_tiene(const struct pc_maq *m); int pcp_c2(struct pc_maq *m); int pcp_irq(struct pc_maq *m, uint8_t v);   /* SOMA_1220_PC_IDE: el raton PS/2 */
 void pcm_raton_empuja(struct pc_maq *m, int dx, int dy);        /* lo que se mueve contra el borde de la pantalla, en pantallas de 640 x 400 */
 void pcm_raton(struct pc_maq *m, int fx, int fy, int botones);   /* donde esta en la pantalla, de 0 a 65535 */
 /* pc_bios.c */
