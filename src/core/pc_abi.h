@@ -16,7 +16,7 @@
 
 #define PC_SH_VA    0x8020000000ULL
 #define PC_MAGIC    0x43504F53u            /* "SOPC" */
-#define PC_VERSION  6u                     /* SOMA_1219_PC_CD: cd; SOMA_1214_PC_SVGA: la pantalla, de hasta 1280x1024; SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
+#define PC_VERSION  7u                     /* SOMA_1219_PC_CD: cd; SOMA_1214_PC_SVGA: la pantalla, de hasta 1280x1024; SOMA_1205_PC_COMPARTIDA: f_pide, f_hecho; SOMA_1206_PC_VGA: el raton; SOMA_1207_PC_SONIDO: son_n */
 #define PC_ABI_W    1280u                  /* la pantalla mas grande */
 #define PC_ABI_H    1024u
 #define PC_IMG_OFF  4096u
@@ -54,6 +54,7 @@ struct pc_ctl {
     volatile uint32_t w, h;                /* el tamano de la pantalla */
     volatile uint32_t letras;              /* SOMA_1261_UNIDADES: con que letra ve DOS el CD (los 8 bits bajos) y la carpeta compartida (los siguientes): 1, la A:; 0, no la ve */
     volatile uint32_t trab[2];             /* SOMA_1262_VELOCIDAD: ciclos del procesador que ha costado la ultima orden, sin lo que ha esperado por los archivos (0: no se sabe) */
+    volatile uint32_t apaga;               /* SOMA_1270_APAGAR: el sistema de dentro ha pedido apagar el PC */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
 };
 /* PC_C_CORRE      a = {microsegundos}           r = {0 hecho; 1 falta un sector (d_*), y r[1] microsegundos por hacer; r[2] 1 si la

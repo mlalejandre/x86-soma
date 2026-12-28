@@ -90,6 +90,7 @@ struct pc_maq {
     uint8_t sec_buf[PC_SEC_MAX * 512u];
     /* SOMA_1266_ARRANQUE_CD: el CD de arranque (pc_torito.inc). tipo: 0, no se ha arrancado de el; 1, unidad E0h; 2, disquete en el sitio de A: */
     struct { uint8_t tipo, medio, paso, en; uint16_t seg, n; uint32_t lba, part; uint64_t hasta; struct pc_disco d; } tor;
+    uint8_t apm, apagar;                      /* SOMA_1270_APAGAR: como se han presentado al APM (0: nadie) y si han pedido apagar */
     uint8_t arranque;                         /* 0: disquete y despues disco duro; 1: al reves */
     uint8_t esperando;                        /* hay un sector pedido fuera */
     uint8_t post;                             /* por donde va el arranque de la BIOS */

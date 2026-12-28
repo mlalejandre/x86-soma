@@ -113,6 +113,7 @@ void pcmo_orden(struct pc_motor *o, uint32_t cmd)
         c->raton_usa = (uint32_t)pcr_usa(m);
         { uint32_t n = m->son.n < PC_SON_MAX ? m->son.n : PC_SON_MAX; cp(o->son, (const uint8_t *)m->son.buf, n * 4u); c->son_n = n; m->son.n = 0; }
         c->letras = o->red.puesta ? (uint32_t)(o->cd.letra + 1) | (uint32_t)(o->red.unidad + 1) << 8 : 0;
+        c->apaga = m->apagar;
         c->mips = (uint32_t)(m->c.hechas / 1000u);
         break; }
     case PC_C_DISCO: {

@@ -58,6 +58,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t Q[3] = { 0x83, 0x86, 0x87 }; for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, Q[n], 0xCB }; pon(r, 0xF830 + 16 * n, s, sizeof s); } }      /* SOMA_1261_UNIDADES */
+    { static const uint8_t s[] = { 0x0F, 0x3F, 0xA0, 0xCB }; pon(r, 0xF860, s, sizeof s); pon(r, 0xF868, s, sizeof s); }      /* SOMA_1270_APAGAR */
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
     { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
     /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
@@ -526,6 +527,36 @@ static int int70(struct pc_maq *m)
     }
     return (v & 0x20) != 0;
 }
+/* SOMA_1270_APAGAR: la gestion de energia (APM 1.2, desde el 486): lo que usan Windows 95, FreeDOS o KolibriOS para apagar el PC de verdad y para decir que no tienen nada que hacer.
+ * Escrito a partir de la especificacion de Intel y Microsoft. 0, o el error en AH. Se llega por la INT 15h (53h) o por las puertas de F000:F860 (16 bits) y F868 (32) */
+static int apm(struct pc_maq *m, int real)
+{
+    struct pcc *c = &m->c; if (m->perfil->nivel < PCN_486) return 0x86;
+    if (AL > 4 && AL != 0x0E && !m->apm) return 3;                      /* aun no se han presentado */
+    switch (AL) {
+    case 0x00: if (BX) return 9; AX = 0x0102; BX = 0x504D; CX = 3; return 0;          /* 1.2; con puertas de 16 y de 32 bits */
+    case 0x01: case 0x02: case 0x03: {
+        if (BX || !real) return real ? 9 : 2 + 3 * (AL > 1);
+        if (m->apm) return AL == 1 ? 2 : AL == 2 ? 5 : 7;
+        m->apm = AL; if (AL == 1) return 0;
+        uint32_t t = AL == 3; AX = CX = DX = 0xF000; if (t) { c->r[PC_BX].d = 0xF868; c->r[PC_SI].d = 0xFFFFFFFFu; DX = 0x40; } else { BX = 0xF860; CX = 0x40; SI = 0xFFFF; }
+        DI = 0x100; return 0; }
+    case 0x04: if (!m->apm) return 3; m->apm = 0; return 0;
+    case 0x05: m->alarma = pcm_ahora(m) + PC_HZ / 250; c->fl |= PF_I; c->parado = 1; return 0;      /* sin nada que hacer: hasta el proximo aviso, o cuatro milisegundos */
+    case 0x06: return 0;
+    case 0x07: if (BX != 1 && (BX & 0xFF) != 0xFF && !(BX >> 8)) return 9;
+        if (CX > 4) return 0x0A;
+        if (CX == 3 && BX == 1) { m->apagar = 1; c->fl &= ~(uint32_t)PF_I; c->parado = 1; c->pide_salir = 1; }      /* apagar: la ventana se entera en pc_motor.c */
+        return 0;
+    case 0x08: case 0x09: case 0x0D: case 0x0F: return 0;
+    case 0x0A: if (BX != 1) return 9; BX = 0x01FF; CX = 0x80FF; DX = 0xFFFF; return 0;      /* enchufado y sin bateria */
+    case 0x0B: return 0x80;                                              /* no ha pasado nada */
+    case 0x0C: CX = 0; return 0;
+    case 0x0E: AX = 0x0102; return 0;
+    case 0x10: if (BX) return 9; BX = 0; CX = 0; return 0;
+    default: return 0x0C;
+    }
+}
 static int int15(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
@@ -535,6 +566,7 @@ static int int15(struct pc_maq *m)
     case 0x88: if (!at) break; AX = (uint16_t)(ext > 0xFC00 ? 0xFC00 : ext); bandera(c, PF_C, 0); return 0;
     case 0xC0: c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; BX = CONF; AH = 0; bandera(c, PF_C, 0); return 0;
     case 0xC2: { if (!at) break; int e = pcp_c2(m); AH = (uint8_t)e; bandera(c, PF_C, e != 0); return 0; }     /* SOMA_1220_PC_IDE */
+    case 0x53: { int e = apm(m, 1); if (e) AH = (uint8_t)e; bandera(c, PF_C, e != 0); return 0; }      /* SOMA_1270_APAGAR */
     case 0x4F: bandera(c, PF_C, 1); return 0;         /* la tecla, tal cual */
     case 0x84:                                        /* SOMA_1265_BIOS: el joystick, que no hay: botones sin apretar y los cuatro ejes a cero. Sin esto, un juego lo daba por puesto y lo calibraba sin fin */
         if (DX > 1) break;
@@ -728,6 +760,7 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x18: case 0x19: return arranca(m);
     case 0x1A: int1a(m); return 0;
     case S_POST: return post(m);
+    case 0xA0: { int e = apm(m, 0); if (e) AH = (uint8_t)e; pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_C) | (e ? PF_C : 0)); return 0; }      /* SOMA_1270_APAGAR: por las puertas, sin INT: el acarreo, tal cual */
     case 0x80: case 0x81: case 0x82: case 0x83: case 0x86: case 0x87: if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
     default: return 0;
     }

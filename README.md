@@ -1067,6 +1067,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: el puntero casa desde el primer movimiento y el reloj no vuelve atrás al reiniciar ([1267](docs/PARCHE_1267_PUNTERO.md)). <!-- SOMA_1267_PUNTERO -->
 - SOMA PC: sintetizador General MIDI propio en el puerto 330 ([1268](docs/PARCHE_1268_MIDI.md)). <!-- SOMA_1268_MIDI -->
 - SOMA PC: el procesador, un 69 % más deprisa ([1269](docs/PARCHE_1269_MAS_DEPRISA.md)). <!-- SOMA_1269_MAS_DEPRISA -->
+- SOMA PC: apagar desde dentro lo apaga de verdad (APM) ([1270](docs/PARCHE_1270_APAGAR.md)). <!-- SOMA_1270_APAGAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

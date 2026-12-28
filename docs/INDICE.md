@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-991 documentos.
+992 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1270 | [«Apagar el equipo» apaga SOMA PC](PARCHE_1270_APAGAR.md) |
 | 1269 | [El procesador de SOMA PC va un 69 % más deprisa](PARCHE_1269_MAS_DEPRISA.md) |
 | 1268 | [La música General MIDI suena](PARCHE_1268_MIDI.md) |
 | 1267 | [El puntero y el reloj, en su sitio](PARCHE_1267_PUNTERO.md) |

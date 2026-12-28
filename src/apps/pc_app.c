@@ -454,6 +454,7 @@ static int paso(uint32_t us)
         (void)atiende_disco(); g_cerca = 1;
         if (timer_get_uptime_ms() - t0 > 60) break;                       /* un disco lento: el tiempo de la maquina espera */
     }
+    if (g_c->apaga) return 1;                                              /* SOMA_1270_APAGAR: «Apagar el equipo», desde dentro */
     if (g_son) sonido_saca();
     if (g_letras != g_c->letras) {                /* SOMA_1261_UNIDADES: DOS ya las ve; si no son las de siempre, se dice */
         g_letras = g_c->letras; uint32_t k = g_letras; g_ver++; static char t[96]; t[0] = 0; char L[2] = { (char)(64 + (k & 255)), 0 }, S[2] = { (char)(64 + (k >> 8 & 255)), 0 };

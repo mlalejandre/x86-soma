@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1270_APAGAR -->
+### «Apagar el equipo» apaga SOMA PC (1270)
+
+- La BIOS lleva la gestión de energía de los PC de los 90: apagar desde dentro apaga la ventana, y un sistema parado gasta menos.
+
 <!-- SOMA_1269_MAS_DEPRISA -->
 ### SOMA PC va un 69 % más deprisa (1269)
 
