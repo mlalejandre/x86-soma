@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1280_COMO_USUARIO -->
+### SOMA PC y SOMA MAC, usados como la primera vez (1280)
+
+- Cerrar la ventana con el ordenador encendido avisa antes de apagarlo; la caja de C: crea el disco entera; el disco duro no se toca en marcha; el selector recuerda la carpeta; el Turbo vuelve al apagar; y la Sound Blaster 16 ya no chasquea.
+
 <!-- SOMA_1279_FRECUENCIA -->
 ### El portátil, a toda su frecuencia mientras emula (1279)
 

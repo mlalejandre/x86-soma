@@ -122,8 +122,10 @@ static int her_inst_dirty(enum app_mode app, int slot)
     case APP_DOCUMENTO: for (int k = 0; k < DOC_ABIERTOS; ++k) if (doc_doc(k) && doc_cambiado(k)) return 1; return 0;
     case APP_HOJA: for (int k = 0; k < HOJA_LIBROS; ++k) if (hoja_libro(k) && hoja_cambiado(k)) return 1; return 0;
     case APP_PRESENTA: return pres_cambiada(); case APP_PARTITURA: return partitura_gui_cambiada(); case APP_MODELADO: return m3d_gui_cambiada();
+    case APP_SOMAPC: return pc_app_encendida(); case APP_SOMAMAC: return mac_app_encendida();      /* SOMA_1280_COMO_USUARIO: cerrar la ventana lo apaga de golpe, con lo que hubiera dentro */
     default: return 0; }
 }
+static int her_es_maquina(enum app_mode app) { return app == APP_SOMAPC || app == APP_SOMAMAC; }
 static int her_kill_armed_app = -1, her_kill_armed_slot;
 static uint64_t her_kill_armed_until;
 static char her_kill_hint[112];
@@ -137,7 +139,7 @@ static int her_kill_confirmed(int idx)
     const char *nm = her_inst_name(app, slot);
     int n = 0;
     for (const char *t = (nm && *nm) ? nm : her_app_base_title(app); *t && n < 40; ++t) her_kill_hint[n++] = *t;
-    for (const char *t = ": cambios sin guardar. Vuelve a cerrarla antes de 8 s para cerrar sin guardar"; *t && n < (int)sizeof her_kill_hint - 1; ++t) her_kill_hint[n++] = *t;
+    for (const char *t = her_es_maquina(app) ? ": est\303\241 encendido. Vuelve a cerrarla antes de 8 s para apagarlo" : ": cambios sin guardar. Vuelve a cerrarla antes de 8 s para cerrar sin guardar"; *t && n < (int)sizeof her_kill_hint - 1; ++t) her_kill_hint[n++] = *t;
     her_kill_hint[n] = 0;
     her_hint_msg = her_kill_hint; her_hint_until = now + 8000u;
     return 0;

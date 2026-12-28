@@ -2188,7 +2188,7 @@ static void hz_cierra(int idx)
     if (her_inst_dirty(v->app, v->term_slot) && !(armada == v->wid && now < hasta)) {
         static char aviso[128]; char nm[64]; her_win_nombre(v, nm, sizeof nm);
         uint32_t p = 0; for (const char *t = nm; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
-        for (const char *t = ": cambios sin guardar. Repite (\303\227 o Alt+F4) para cerrar sin guardar"; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
+        for (const char *t = her_es_maquina(v->app) ? ": est\303\241 encendido. Si has acabado, pulsa \303\227 otra vez y se apaga" : ": cambios sin guardar. Repite (\303\227 o Alt+F4) para cerrar sin guardar"; *t && p + 1 < sizeof aviso; ++t) aviso[p++] = *t;
         aviso[p] = 0;
         armada = v->wid; hasta = now + 8000u;
         clip_toast_ms(aviso, 8000);
@@ -2412,7 +2412,7 @@ static void hz_estado(uint32_t wid, char *out, uint32_t max)
     else HZE(vi == her_num_windows - 1 ? "delante" : "a la vista");
     if (vi >= 0 && v->max) HZE(" \302\267 maximizada");
     if (vi >= 0 && her_borde_ocupada(v)) HZE(" \302\267 trabajando");
-    if (her_inst_dirty(v->app, v->term_slot)) HZE(" \302\267 sin guardar");
+    if (her_inst_dirty(v->app, v->term_slot)) HZE(her_es_maquina(v->app) ? " \302\267 encendido" : " \302\267 sin guardar");
 #undef HZE
     out[p] = 0;
 }
@@ -2580,7 +2580,7 @@ static void hz_lista_dib(void *ctx, uint32_t W, uint32_t H)
         int armada = L->armada == f->wid;
         hz_estado(f->wid, est, sizeof est);
         int32_t xe = fr.x + fr.w - 48;
-        const char *der = armada ? "sin guardar: pulsa \303\227 otra vez" : est;
+        const char *der = armada ? her_es_maquina(f->app) ? "encendido: pulsa \303\227 otra vez" : "sin guardar: pulsa \303\227 otra vez" : est;
         int32_t dw = si_text_w(der, 12, armada); if (dw > fr.w / 2) dw = fr.w / 2;
         si_text_fit(fr.x + 42, fr.y, fr.h, f->nombre, xe - dw - 16 - (fr.x + 42), 15, f->apartada ? 0x009AA8C2u : 0x00E8EEF8u, i == L->sel);
         si_text_r(xe, fr.y, fr.h, der, 12, armada ? 0x00FB7185u : 0x007F8DAAu, armada);

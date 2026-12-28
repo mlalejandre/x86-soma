@@ -485,7 +485,7 @@ static void apagada(int cayo)
     if (g_jug >= 0) { g_jug = -1; g_vista = 1; }                          /* de vuelta a la lista */
     maq_apaga(); sonido_cierra();
     pcu_quiere(g_u[2].ruta, 0);                   /* SOMA_1204_PC_DISCO: con la maquina apagada, C: se puede escribir desde SOMA */
-    g_on = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
+    g_on = 0; g_lento = 0; g_usa = g_rb = 0; g_iw = g_ih = 0; g_tec_i = g_tec_n = 0; g_ver++;
     { void *v[5] = { g_img[0], g_img[1], g_sec, g_fb, g_son }; g_img[0] = g_img[1] = 0; g_sec = g_fb = 0; g_son = 0; for (int i = 0; i < 5; i++) if (v[i]) kfree(v[i]); }      /* SOMA_1229: apagada, no ocupa: eran unos 6 MB hasta reiniciar */
     if (cayo) avisa("SOMA PC se ha detenido: ese programa ha roto el emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
@@ -687,8 +687,10 @@ static void apaga(void)
     quiere(Q_APAGA);
 #endif
 }
+static char g_carp[RUTA];                        /* el ultimo disquete o CD que se puso: el selector se abre en su carpeta */
 static void elige(int u, const char *ruta)       /* «» la saca */
 {
+    if (u < 2 && ruta[0]) cpy(g_carp, ruta, RUTA);
     struct unidad_pc d; cpy(d.ruta, ruta, RUTA); d.solo = 0; if (disco_mide(&d, u)) return;      /* el que habia sigue puesto */
     g_u[u] = d;
     conf_guarda(); g_ver++;
@@ -791,7 +793,7 @@ static void juegos_pinta(int x, int y, int w, int h)
     if (!g_jn && g_jva) { const char *a = "Mirando los juegos de C:..."; tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_DIM, 1); return; }
     if (!g_jn) {
         const char *a = pcu_montada() ? "No hay juegos todav\303\255a." : "Primero, un disco duro en C: con DOS instalado.";
-        const char *b = pcu_montada() ? "En Archivos, abre SOMA PC (C:) y copia cada juego en su carpeta, dentro de JUEGOS." : "Se crea abajo, a la derecha, y se instala DOS con sus disquetes.";
+        const char *b = pcu_montada() ? "En Archivos, abre SOMA PC (C:) y copia cada juego en su carpeta, dentro de JUEGOS." : "Se crea abajo, en C:, y se instala DOS con sus disquetes.";
         tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_TXT, 1); txc(x + (w - tw(b, 13, 0)) / 2 > x ? x + (w - tw(b, 13, 0)) / 2 : x, y + h / 2, w, 26, b, 13, C_DIM, 0);
         return;
     }
@@ -816,9 +818,9 @@ static const char *base(const char *r) { const char *b = r; for (; *r; r++) if (
 /* ---------------------------------------------------------------- SOMA_1218_PC_ASPECTO: la caja (el dibujo de cada pieza, en pc_aspecto.c) */
 #define PANEL_H 76
 #define UNID_H  64
-static const char *const PER_CPU[N_PER] = { "8086 a 4,77 MHz", "386 DX a 33 MHz", "486 DX2 a 66 MHz", "Pentium a 133 MHz", "286 a 12 MHz", "Pentium MMX a 200 MHz" };
 static const char *const CPU_T[N_VEL] = { "8086 a 4,77 MHz", "8086 a 8 MHz", "286 a 12 MHz", "386 DX a 16 MHz", "386 DX a 33 MHz", "486 DX a 50 MHz", "486 DX2 a 66 MHz", "Pentium a 75 MHz", "Pentium a 133 MHz", "Pentium MMX a 200 MHz" };      /* SOMA_1277 */
-static const char *cpu_t(void) { int v = vel_a(); return per_a() == 4 && v == 1 ? "286 a 8 MHz" : CPU_T[v]; }
+static const char *cpu_v(int p, int v) { return p == 4 && v == 1 ? "286 a 8 MHz" : CPU_T[v]; }
+static const char *cpu_t(void) { return cpu_v(per_a(), vel_a()); }
 static const char *const PER_LLEVA[N_PER] = { "640 KB, VGA, Sound Blaster", "4 MB, SVGA, Sound Blaster Pro", "16 MB, SVGA, Sound Blaster 16", "32 MB, Voodoo, Sound Blaster 16", "2 MB, VGA, Sound Blaster", "64 MB, Voodoo, Sound Blaster 16" };
 static int estado_de(int x, int y, int w, int h, int puesto) { return (en(x, y, w, h) ? PCA_ENCIMA : 0) | (puesto ? PCA_PUESTO : 0); }
 static void rotulo(int cx, int y, const char *s) { tx(cx - tw(s, 10, 0) / 2, y, 14, s, 10, C_DIM, 0); }
@@ -827,7 +829,7 @@ static void panel(int x, int y, int w)
 {
     pca_caja(x, y, w, PANEL_H); int cy = y + 29, ly = y + 55, xe = x + w - 14;
     pca_encender(x + 38, cy, 20, estado_de(x + 16, y + 7, 44, 44, g_on)); zona(x + 14, y + 4, 48, 66, Z_ON, 0); rotulo(x + 38, ly, g_on ? "Apagar" : "Encender");
-    pca_reset(x + 90, cy, 13, estado_de(x + 74, y + 12, 32, 34, 0)); zona(x + 72, y + 8, 36, 60, Z_RESET, 0); rotulo(x + 90, ly, "Reset");
+    pca_reset(x + 90, cy, 13, g_on ? estado_de(x + 74, y + 12, 32, 34, 0) : 0); if (g_on) zona(x + 72, y + 8, 36, 60, Z_RESET, 0); else fb_fill_rrect_aa(x + 74, cy - 16, 32, 32, 16, 0xA0141C2Cu); rotulo(x + 90, ly, "Reset");
     int bx = x + 122; if (turbo_hay()) { pca_turbo(bx, y + 16, 74, 26, estado_de(bx, y + 16, 74, 26, !g_lento)); zona(bx, y + 12, 74, 34, Z_TURBO, 0); rotulo(bx + 37, ly, g_lento ? (per_a() ? "a 8 MHz" : "a 4,77 MHz") : "puesto"); bx += 92; }
     { char m[12]; mhz_texto(m); int W = pca_lcd_ancho(36); pca_lcd(bx, y + 11, 36, m, g_on); rotulo(bx + W / 2, ly, vel_t(per_a(), vel_a())); bx += W + 8; }
     if (!g_on && V_MIN[g_per] < V_MAX[g_per]) { for (int i = 0; i < 2; i++) {                 /* mas y menos velocidad: SOMA_1277, solo apagado */
@@ -839,7 +841,7 @@ static void panel(int x, int y, int w)
     bx += 16;
     if (g_on) { int bw = tw("Pantalla completa", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Pantalla completa", 0, Z_COMPLETA, 0); xe -= 8; }
         bw = tw("Seguir", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, g_pausa ? "Seguir" : "Pausa", g_pausa ? 1 : 0, Z_PAUSA, 0); xe -= 14; } }
-    else { int bw = tw("Juegos", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Juegos", g_vista ? 2 : 0, Z_VISTA, 0); xe -= 8; }
+    else { int bw = tw("Juegos", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Juegos", g_vista && !ficha_a() ? 2 : 0, Z_VISTA, 0); xe -= 8; }
         bw = tw("Historia", 12, 1) + 26; if (xe - bw > bx) { xe -= bw; (void)boton(xe, y + 22, "Historia", ficha_a() ? 2 : 0, Z_FICHA, g_per); xe -= 14; } }
     if (xe - bx > 80) {
         fb_fill_rect_alpha(bx - 10, y + 12, 1, PANEL_H - 24, 0x28FFFFFFu); pca_chip(bx, y + 9, 76, PANEL_H - 18, per_a()); if (!g_on) zona(bx, y + 6, xe - bx, PANEL_H - 12, Z_CHIP, 0);
@@ -859,7 +861,7 @@ static void galeria(int x, int y, int w, int h)
         if (si) fb_fill_rrect_aa(cx - 3, cy - 3, cw + 6, ch + 6, 15, 0x5038BDF8u);
         fb_fill_rrect_aa(cx, cy, cw, ch, 12, FF(si ? 0x00182A45u : e ? 0x001A2536u : 0x00121A28u)); fb_stroke_rrect_aa(cx, cy, cw, ch, 12, FF(si ? 0x0038BDF8u : e ? 0x00425573u : 0x00253044u));
         pca_chip(cx + 12, cy + 10, cw - 24, ch - 18 - letra, p);
-        if (letra) { const char *n = letra > 40 ? PER_CPU[p] : PER_T[p]; int a = tw(n, 13, 1); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - letra - 2, cw - 12, 22, n, 13, si ? 0x00FFFFFFu : C_TXT, 1);
+        if (letra) { const char *n = letra > 40 ? cpu_v(p, g_vels[p]) : PER_T[p]; int a = tw(n, 13, 1); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - letra - 2, cw - 12, 22, n, 13, si ? 0x00FFFFFFu : C_TXT, 1);
             if (letra > 40) { a = tw(PER_LLEVA[p], 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 27 - dis, cw - 12, 18, PER_LLEVA[p], 11, C_DIM, 0); }
             if (dis) { char dn[96]; cpy(dn, "C: ", sizeof dn); if (g_c_de[p][0]) { char q[80]; disco_nombre(g_c_de[p], q, sizeof q); cat(dn, q, sizeof dn); } else cat(dn, "sin disco", sizeof dn); a = tw(dn, 11, 0); txc(a < cw - 12 ? cx + (cw - a) / 2 : cx + 6, cy + ch - 24, cw - 12, 18, dn, 11, g_c_de[p][0] ? C_VERDE : C_DIM, 0); } }
         zona(cx, cy, cw, ch, Z_PER, p);
@@ -882,8 +884,8 @@ static void unidades(int x, int y, int w)
         int u = O[i], cx = x + 8 + i * (g_uw + 8), cy = y + 7, ch = UNID_H - 14, hay = u == 3 || (u == 4 ? g_cd.ruta[0] != 0 : g_u[u].ruta[0] != 0), e = en(cx, cy, g_uw, ch), der = 8, tw0; char d[40], corto[90]; d[0] = 0; g_ux[u] = cx;
         fb_fill_rrect_aa(cx, cy, g_uw, ch, 10, FF(e ? 0x00223048u : 0x00182233u)); fb_stroke_rrect_aa(cx, cy, g_uw, ch, 10, 0x30FFFFFFu); zona(cx, cy, g_uw, ch, u == 3 ? Z_S : Z_DISCO, u);
         pca_unidad(cx + 7, cy + 6, ch - 12, u == 4 ? PCA_CD : u == 3 ? PCA_CARPETA : u == 2 ? PCA_DURO : per_a() == 0 || per_a() == 4 ? PCA_DISQ5 : PCA_DISQ3, hay, (int)(g_luces_v >> u & 1));
-        if (hay && u != 3) { int sx = cx + g_uw - 20, es = en(sx - 12, cy, 32, ch); pca_expulsar(sx, cy + ch / 2, es ? 0xFFFFFFFFu : 0xFF8FA0BBu); zona(sx - 12, cy, 32, ch, Z_SACA, u); der = 34; }
-        int crear = u == 2 && !hay && !g_crea;
+        if (hay && u != 3 && !(g_on && u == 2)) { int sx = cx + g_uw - 20, es = en(sx - 12, cy, 32, ch); pca_expulsar(sx, cy + ch / 2, es ? 0xFFFFFFFFu : 0xFF8FA0BBu); zona(sx - 12, cy, 32, ch, Z_SACA, u); der = 34; }
+        int crear = u == 2 && !hay && !g_crea && !g_on;
         if (u == 3) cat(d, "Arrastra aqu\303\255 archivos", sizeof d); else if (crear) cat(d, "Crear uno", sizeof d); else if (!hay) cat(d, u != 2 ? "Pulsa para poner uno" : "", sizeof d);
         else if (u == 4) { int m = pci_audio(); num(d, (pci_sectores() + 256) / 512, sizeof d); cat(d, " MB", sizeof d); if (m) { cat(d, ", ", sizeof d); num(d, (uint32_t)m, sizeof d); cat(d, " de m\303\272sica", sizeof d); } if (!pci_sectores()) d[0] = 0; }
         else { uint32_t k = g_u[u].sect / 2; if (u == 2) { num(d, (k + 512) / 1024, sizeof d); cat(d, " MB", sizeof d); } else if (k == 1440) cat(d, "1,44 MB", sizeof d); else if (k == 1200) cat(d, "1,2 MB", sizeof d); else { num(d, k, sizeof d); cat(d, " KB", sizeof d); } if (g_u[u].solo) cat(d, ", solo leer", sizeof d); }
@@ -891,7 +893,7 @@ static void unidades(int x, int y, int w)
         tx(lx, cy + (d[0] ? 4 : 0), d[0] ? 22 : ch, N[u], 14, hay ? C_VERDE : C_DIM, 1); tw0 = tw(N[u], 14, 1) + 7;
         txc(lx + tw0, cy + (d[0] ? 4 : 0), lw - tw0, d[0] ? 22 : ch, u == 3 ? "Compartida" : hay ? mba_corta(corto, sizeof corto, base(u == 4 ? g_cd.ruta : g_u[u].ruta), 12, 0, lw - tw0) : u == 4 ? "sin CD" : u < 2 ? (tw("sin disquete", 12, 0) <= lw - tw0 ? "sin disquete" : "vac\303\255a") : "sin disco", 12, hay ? C_TXT : C_DIM, 0);
         if (d[0]) tx(lx, cy + 25, 18, d, crear ? 11 : 10, crear ? 0x0038BDF8u : C_DIM, crear);
-        if (crear) { if (d[0]) zona(lx - 6, cy + 23, tw(d, 11, 1) + 14, ch - 23, Z_CREA, 0); else zona(cx, cy, g_uw, ch, Z_CREA, 0); }
+        if (crear) zona(cx, cy, g_uw, ch, Z_CREA, 0);      /* SOMA_1280_COMO_USUARIO: toda la caja; el que ya tenga un disco lo elige en el recuadro */
     }
 }
 /* soltar archivos: una imagen de disquete en A: o B: (o en cualquier sitio, si A: esta vacia), a su unidad; lo demas, a la carpeta compartida */
@@ -943,13 +945,14 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         if (g_msg[0]) mba_avisa(&g_av, 0, px, pw, py + ph - (ficha_a() ? 72 : 10), g_msg, g_msg_malo, g_mx, g_my);      /* SOMA_1252 */
     }
     if (g_dlg) {                                  /* SOMA_1204_PC_DISCO: de que tamano */
-        int cw = w - 40 < 460 ? w - 40 : 460, cx = x + (w - cw) / 2, cy = y + (h - 170) / 2;
+        int cw = w - 40 < 540 ? w - 40 : 540, cx = x + (w - cw) / 2, cy = y + (h - 170) / 2;
         g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 170, 0, 0);
         fb_fill_rect_alpha(x, y, w, h, 0xA0000000u); fb_fill_rrect_aa(cx, cy, cw, 170, 14, FF(C_CAJA));
         tx(cx + 20, cy + 14, 28, "Un disco duro nuevo para C:", 15, C_TXT, 1);
         txc(cx + 20, cy + 46, cw - 40, 22, "Se guarda en Mi unidad, en la carpeta SOMA PC, ya con formato.", 12, C_DIM, 0);
         txc(cx + 20, cy + 68, cw - 40, 22, "Lo ver\303\241s tambi\303\251n en Archivos, como SOMA PC (C:).", 12, C_DIM, 0);
         int qx = cx + 20; for (int i = 0; i < 3; i++) qx += boton(qx, cy + 116, TAM_T[i], 1, Z_TAM, i) + 8;
+        if (qx + tw("Ya tengo uno", 12, 1) + 26 + 8 + tw("Cancelar", 12, 1) + 26 + 20 <= cx + cw) (void)boton(qx, cy + 116, "Ya tengo uno", 0, Z_DISCO, 2);
         (void)boton(cx + cw - 20 - tw("Cancelar", 12, 1) - 26, cy + 116, "Cancelar", 0, Z_DLG_NO, 0);
     }
     if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_mx, g_my);
@@ -1026,7 +1029,9 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         case Z_TAM: g_dlg = 0; (void)crea(TAM_CIL[id]); break;
         case Z_DLG_NO: g_dlg = 0; break;
         case Z_DISCO: {
-            char c[RUTA]; cpy(c, id == 4 ? g_cd.ruta : g_u[id].ruta, sizeof c); { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
+            g_dlg = 0; if (id == 2 && g_on) { avisa("El disco duro se cambia con el PC apagado, como en uno de verdad.", 0); break; }
+            char c[RUTA]; cpy(c, id == 4 ? g_cd.ruta : g_u[id].ruta, sizeof c); if (!c[0] && id != 2) cpy(c, id != 4 && g_u[0].ruta[0] ? g_u[0].ruta : id != 4 && g_u[1].ruta[0] ? g_u[1].ruta : g_cd.ruta[0] ? g_cd.ruta : g_u[0].ruta[0] ? g_u[0].ruta : g_carp, sizeof c);      /* donde esten los demas */
+            { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
             g_sel_u = id; selector_abre(&g_sel, SEL_ABRIR, id == 4 ? "Elegir un CD (.iso, .cue o .bin)" : id < 2 ? "Elegir un disquete (.img)" : "Elegir un disco duro (.img)", c[0] ? c : "/usuario", 0, id == 4 ? "iso,cue,bin" : "img,ima,vfd,dsk,flp"); break; }
         default: break;
         }

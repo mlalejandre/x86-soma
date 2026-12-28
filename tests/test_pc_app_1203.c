@@ -106,6 +106,9 @@ int main(int argc, char **av)
     OK(pc_app_key(27)); corre(200);                  /* encendida, Esc es de DOS */
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
     OK(strstr(orden("turbo no"), "no tiene")); OK(strstr(orden("velocidad 66"), "ordenador: 4 8 MHz")); OK(strstr(orden("velocidad 8"), "XT a 8")); OK(strstr(g_conf, "VEL 1 4 6 8 2 9")); OK(strstr(orden("turbo no"), "no")); orden("turbo si"); foto(0, ""); pulsa(3, -1); OK(strstr(g_conf, "VEL 0 4")); foto(0, ""); OK(!pc_app_donde(17, 0, &(int){0}, &(int){0}));      /* SOMA_1277: sin eleccion no hay boton */
+    /* SOMA_1280_COMO_USUARIO: con el PC encendido, el disco duro ni se crea ni se cambia ni se expulsa, y no hay Reset apagado; y al apagar vuelve el Turbo */
+    { int q, r; foto(0, ""); OK(pc_app_donde(CREA, 0, &q, &r) && !pc_app_donde(2, 0, &q, &r)); orden("velocidad 8"); orden("turbo no"); orden("enciende"); corre(100); foto(0, ""); OK(!pc_app_donde(CREA, 0, &q, &r) && !pc_app_donde(SACA, 2, &q, &r) && pc_app_donde(2, 0, &q, &r));
+      OK(strstr(orden("turbo no"), "no")); orden("apaga"); foto(0, ""); OK(pc_app_donde(TURBO, 0, &q, &r)); orden("velocidad 4"); }
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
     foto(0, ""); pulsa(CREA, 0); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
     pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 0); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco 8086.img") && !g_pcu_enc); OK(strstr(g_conf, "C0 /usuario/SOMA PC/Disco 8086.img\nC1 \n")); foto(dir, "6_creado");

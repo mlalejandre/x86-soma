@@ -235,6 +235,8 @@ static void muestra(struct pc_maq *m)
         if (s->n < PCS_MAX) s->buf[s->n * 2 + (uint32_t)i] = (int16_t)x;
     }
     if (s->n < PCS_MAX) s->n++;
+    /* SOMA_1280_COMO_USUARIO: la ultima muestra no se queda puesta: vuelve a cero en unas centesimas, como tras el condensador de la salida. Si no, cada sonido acaba en un chasquido */
+    if (!b->modo || b->pausa) { b->dac = (int16_t)(b->dac - b->dac / 512 - (b->dac > 0) + (b->dac < 0)); b->dacd = (int16_t)(b->dacd - b->dacd / 512 - (b->dacd > 0) + (b->dacd < 0)); }
 }
 void pcs_hasta(struct pc_maq *m, uint64_t t)
 {

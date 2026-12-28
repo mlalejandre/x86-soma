@@ -59,6 +59,8 @@ int main(void)
     /* grabar: silencio en la memoria */
     memset(RAM + 0x30000, 7, 100); dma8(0x30000, 50, 0); o(0x0B, 0x45); dsp(0xC8); dsp(0); dsp(49); dsp(0); corre(10000); OK(RAM[0x30000] == 0x80 && RAM[0x30031] == 0x80 && RAM[0x30032] == 7, "grabar");
     { uint32_t R = 7; for (int i = 0; i < 60000; i++) { R ^= R << 13; R ^= R >> 17; R ^= R << 5; static const uint16_t P[] = { 0x22C, 0x22C, 0x22C, 0x226, 0x224, 0x225, 2, 3, 0x0A, 0x0B, 0x83, 0x0F, 0xC4, 0xC6, 0xD4, 0xD6, 0xDE, 0x8B }; o(P[R % 18], (uint8_t)(R >> 9)); (void)in(P[(R >> 5) % 18]); if (!(i % 50)) corre(500); } }
+    /* SOMA_1280_COMO_USUARIO: al acabar, la ultima muestra vuelve a cero: ni un nivel fijo ni un chasquido */
+    enciende(PCP_GOLD); M.son.sb.dac = 20000; M.son.sb.dacd = -20000; corre(20000); OK(M.son.sb.dac < 9000 && M.son.sb.dac > 0 && M.son.sb.dacd > -9000, "vuelve poco a poco: %d %d", M.son.sb.dac, M.son.sb.dacd); corre(80000); OK(!M.son.sb.dac && !M.son.sb.dacd, "y se queda en cero: %d %d", M.son.sb.dac, M.son.sb.dacd);
     if (mal) { printf("test_pc_sb16_1215: %d MAL\n", mal); return 1; }
     puts("test_pc_sb16_1215: OK (Sound Blaster Pro y 16: version, mezclador, estereo, 16 bits, bloques seguidos, lineas y grabacion en silencio, y OPL3)");
     return 0;

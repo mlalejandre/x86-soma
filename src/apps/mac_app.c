@@ -561,8 +561,10 @@ static void apaga(void)
     quiere(Q_APAGA);
 #endif
 }
+static char g_carp[RUTA];                        /* SOMA_1280_COMO_USUARIO: el ultimo disquete: el selector se abre en su carpeta */
 static void elige(int u, const char *ruta)       /* «» lo saca */
 {
+    if (u < 2 && ruta[0]) cpy(g_carp, ruta, RUTA);
     struct disco_mac d; if (((VIEJO && u >= 2) || AP == 1 || (LISA && (u & 1))) && ruta[0]) { avisa(no_duro(), 1); return; }
     if (ruta[0]) for (int k = 0; k < 4; k++) if (k != u && empieza(g_u[k].ruta, ruta) && !g_u[k].ruta[slen(ruta)]) { avisa("Ese disco ya est\303\241 puesto.", 1); return; }
     cpy(d.ruta, ruta, RUTA); if (disco_mide(&d, u)) return;                              /* el que habia sigue puesto */
@@ -723,7 +725,7 @@ static void unidades(int x, int y, int w)
         int crear = i >= 2 && i < 4 && !hay && !g_crea && !no; char d[40], corto[90]; d[0] = 0; if (no) cat(d, i == 4 ? "no la entiende" : LISA ? "no lo lleva" : i < 2 ? "no los lleva" : "no los conoce", sizeof d); else if (i == 4) cat(d, hay ? "puesta en el Mac" : g_on ? "Pulsa para ponerla" : "Arrastra aqu\303\255 archivos", sizeof d); else if (hay) tam_texto(d, &g_u[i]); else cat(d, crear ? "Crear uno" : "Pulsa para poner uno", sizeof d);
         int lx = cx + ch + 2, lw = g_uw - ch - der - 4; if (maa_ancho(d, 11, 0) > lw) d[0] = 0;
         maa_texto_en(lx, cy + (d[0] ? 5 : 0), lw, d[0] ? 22 : ch, hay && i < 4 ? mba_corta(corto, sizeof corto, base(g_u[i].ruta), 12, 1, lw) : LISA && i == 2 ? "ProFile" : T[i], 12, TINTA, 1, 0); if (d[0]) maa_texto_en(lx, cy + 26, lw, 18, d, 11, crear ? 0x001E4FA3u : SUAVE, 0, 0);
-        if (crear) { if (d[0]) zona(lx - 4, cy + 24, maa_ancho(d, 11, 0) + 12, ch - 24, Z_CREA, i); }
+        if (crear) zona(cx, cy, g_uw, ch, Z_CREA, i);      /* SOMA_1280_COMO_USUARIO: toda la caja */
     }
 }
 /* la pantalla, con el punto cuadrado; a ser posible, un numero entero de veces: los dibujos de puntos salen limpios */
@@ -757,10 +759,11 @@ void mac_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focu
         if (g_msg[0]) mba_avisa(&g_av, 1, px, pw, g_on ? py + ph - 12 : ficha_a() ? py + ph - 80 : g_gal_y, g_msg, g_msg_malo, g_mx, g_my);      /* SOMA_1252: sin tapar los botones de la carpeta de las ROM */
     }
     if (g_dlg) {
-        int cw = w - 40 < 520 ? w - 40 : 520, cx = x + (w - cw) / 2, cy = y + (h - 176) / 2; g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 176, 0, 0);
+        int cw = w - 40 < 580 ? w - 40 : 580, cx = x + (w - cw) / 2, cy = y + (h - 176) / 2; g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 176, 0, 0);
         fb_fill_rect_alpha(x, y, w, h, 0x60000000u); maa_ventana(cx, cy, cw, 176, LISA ? "Un ProFile nuevo" : "Un disco duro nuevo", 1);
         maa_texto_en(cx + 20, cy + 36, cw - 40, 22, LISA ? "Se guarda en Mi unidad, en la carpeta SOMA MAC, en blanco." : "Se guarda en Mi unidad, en la carpeta SOMA MAC, ya con formato.", 13, TINTA, 0, 0); maa_texto_en(cx + 20, cy + 60, cw - 40, 22, "Luego se instala el sistema desde sus disquetes.", 13, TINTA, 0, 0);
         int qx = cx + 24; for (int i = 0; i < (LISA ? 2 : 3); i++) qx += boton(qx, cy + 122, LISA ? i ? "10 MB" : "5 MB" : TAM_T[i], 0, i == 1, Z_TAM, i) + 14;
+        if (qx + maa_ancho("Ya tengo uno", 12, 1) + 28 + 14 + maa_ancho("Cancelar", 12, 1) + 28 + 24 <= cx + cw) (void)boton(qx, cy + 122, "Ya tengo uno", 0, 0, Z_DISCO, g_dlg);
         (void)boton(cx + cw - 24 - maa_ancho("Cancelar", 12, 1) - 28, cy + 122, "Cancelar", 0, 0, Z_DLG_NO, 0);
     }
     if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_mx, g_my);
@@ -845,7 +848,8 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_COMP: if (hay_unidad()) { quiere(Q_PON); avisa("Compartida est\303\241 puesta. Cuando acabes, arr\303\241strala a la papelera del Mac: as\303\255 se guarda lo nuevo.", 0); } else avisa("La carpeta compartida est\303\241 en Mi unidad (el pendrive de SOMA).", 1); break;
         case Z_ABRE_COMP: abre(MCO_CARPETA); break;
         case Z_DISCO: {
-            char c[RUTA]; cpy(c, g_u[id].ruta, sizeof c); { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
+            g_dlg = 0; char c[RUTA]; cpy(c, g_u[id].ruta, sizeof c); if (!c[0] && id < 2) cpy(c, g_u[!id].ruta[0] ? g_u[!id].ruta : g_carp, sizeof c);
+            { int n = slen(c); while (n && c[n - 1] != '/') n--; c[n > 1 ? n - 1 : 0] = 0; }
             g_sel_u = id; selector_abre(&g_sel, SEL_ABRIR, id < 2 ? AP ? "Elegir un disquete del Apple II (.dsk, .do, .po, .nib)" : LISA ? "Elegir un disquete del Lisa (.dc42, .image, .img, .dsk)" : "Elegir un disquete (.img, .dsk, .image)" : LISA ? "Elegir un ProFile (.img, .dc42, .image)" : "Elegir un disco duro (.img, .hda, .iso)", c[0] ? c : "/usuario", 0, id < 2 ? AP ? "dsk,do,po,nib" : "img,dsk,image,dc42,ima,hfs" : "img,hda,dsk,image,dc42,hfs,iso,toast,cdr"); break; }
         default: break;
         }
