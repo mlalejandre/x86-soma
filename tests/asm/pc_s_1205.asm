@@ -177,6 +177,6 @@ t_ver   db 'Hace falta DOS 4 o posterior.', 13, 10, '$'
 t_letras db 'No queda ninguna letra libre: pon LASTDRIVE=Z en CONFIG.SYS.', 13, 10, '$'
 t_cd    db 'Lector de CD-ROM: unidad '
 t_cdl   db 'D:', 13, 10, '$'
-t_ya    db 'S.COM ya estaba puesto.', 13, 10, '$'
+t_ya    db '$'                          ; SOMA_1281_INSTALAR: lo normal, desde que la BIOS pone S: sola: no hace falta decirlo
 t_bien  db 'Carpeta compartida con SOMA: unidad '
 t_letra db 'S:', 13, 10, '$'

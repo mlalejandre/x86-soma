@@ -22,7 +22,7 @@ int main(void)
     for (int k = 0; k < 2; k++) {
         static struct pc_req q; memset(&q, 0, sizeof q); q.ipms = 30000; q.perfil = k ? PCP_VGA : PCP_GOLD; memset(ram, 0, 1024 * 1024); OK(pcmo_enciende(&MO, &K, img, buf, SON, ram, pcmo_ram((int)q.perfil), &q, archivo) == 0); M = &MO.m; C = &M->c;
         for (int i = 0; i < 20; i++) (void)pcm_corre(M, 16000);
-        llama(0, 0x5300, 0, 0); if (k) { OK(cf && C->r[PC_AX].b[1] == 0x86); continue; }
+        llama(0, 0x5300, 0, 0); if (k) { OK(cf && C->r[PC_AX].b[1] == 0x86); llama(0, 0x53FF, 0x534F, 0); OK(cf && !M->apagar); llama(0, 0x53FF, 0x534F, 0x4D41); OK(M->apagar && C->parado); continue; }      /* SOMA_1281: C:\SOMA\FIN.COM apaga en todos */
         OK(!cf && C->r[PC_AX].w == 0x0102 && C->r[PC_BX].w == 0x504D && (C->r[PC_CX].w & 3) == 3);
         llama(0, 0x5305, 0, 0); OK(cf && C->r[PC_AX].b[1] == 3);                                   /* sin presentarse, no */
         llama(0, 0x5303, 0, 0); OK(!cf && C->r[PC_AX].w == 0xF000 && C->r[PC_BX].d == 0xF868 && C->r[PC_CX].w == 0xF000 && C->r[PC_DX].w == 0x40); llama(0, 0x5301, 0, 0); OK(cf && C->r[PC_AX].b[1] == 2);

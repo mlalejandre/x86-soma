@@ -567,6 +567,10 @@ static int anade(const char *r, const char *marca, const char *linea)
 static int slen(const char *s);
 #define SONIDO "IF EXIST C:\\SOMA\\SONIDO.BAT CALL C:\\SOMA\\SONIDO.BAT\r\n"
 static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 P330 T4\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n", "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n" }; return B[per_a()]; }
+/* SOMA_1281_INSTALAR: FreeDOS arranca con los suyos: si estan, los otros no los mira */
+static int freedos(void) { return vfs_size(PCU_RUTA "/FDCONFIG.SYS") >= 0 && vfs_size(PCU_RUTA "/FDAUTO.BAT") >= 0; }
+#define AUTOEXEC (freedos() ? PCU_RUTA "/FDAUTO.BAT" : PCU_RUTA "/AUTOEXEC.BAT")
+#define CONFIG_SYS (freedos() ? PCU_RUTA "/FDCONFIG.SYS" : PCU_RUTA "/CONFIG.SYS")
 static int prepara_s(void)
 {
 #ifndef WEB_HOST_TEST
@@ -575,13 +579,14 @@ static int prepara_s(void)
 #endif
     if (!g_u[2].ruta[0] || !pcu_montada()) return 1;
     {   /* SOMA_1211_PC_JUEGOS: AUTOEXEC.BAT llama a este .BAT, que solo existe si se ha pulsado Jugar */
-        static char t[256];
-        if (g_jug >= 0 && anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\JUEGO", "IF EXIST C:\\SOMA\\JUEGO.BAT CALL C:\\SOMA\\JUEGO.BAT\r\n")) {
-            static char u[320]; u[0] = 0; (void)pcj_bat(&g_j[g_jug], t, sizeof t); cat(u, "@", sizeof u); cat(u, blaster(), sizeof u); cat(u, t, sizeof u); uint32_t k = slen(u);
+        static char t[400];
+        if (g_jug >= 0 && anade(AUTOEXEC, "\\SOMA\\JUEGO", "IF EXIST C:\\SOMA\\JUEGO.BAT CALL C:\\SOMA\\JUEGO.BAT\r\n")) {
+            static char u[480]; u[0] = 0; (void)pcj_bat(&g_j[g_jug], t, sizeof t); cat(u, "@", sizeof u); cat(u, blaster(), sizeof u); cat(u, t, sizeof u); uint32_t k = slen(u);
 #ifndef WEB_HOST_TEST
             (void)unid_mkdir(PCU_RUTA "/SOMA", 0);
 #endif
             (void)vfs_write(PCU_RUTA "/SOMA/JUEGO.BAT", u, k);
+            { static const char F[] = "\xB4\x0D\xCD\x21\xB8\xFF\x53\xBB\x4F\x53\xB9\x41\x4D\xCD\x15\xC3"; (void)vfs_write(PCU_RUTA "/SOMA/FIN.COM", F, sizeof F - 1); }      /* escribe lo que quede y apaga (INT 15h, 53FFh) */
         } else if (vfs_size(PCU_RUTA "/SOMA/JUEGO.BAT") >= 0) (void)vfs_write(PCU_RUTA "/SOMA/JUEGO.BAT", "@REM\r\n", 6);
     }
     uint32_t n = 0; char *b = vfs_read_alloc(PCU_RUTA "/SOMA/S.COM", &n);
@@ -594,10 +599,10 @@ static int prepara_s(void)
     (void)igual;
 #endif
     { static char t[48]; t[0] = 0; cat(t, "@", sizeof t); cat(t, blaster(), sizeof t); (void)vfs_write(PCU_RUTA "/SOMA/SONIDO.BAT", t, slen(t)); }
-    if (g_s_hecho == 2 || vfs_size(PCU_RUTA "/AUTOEXEC.BAT") < 0) return 1;
-    if (g_s_hecho == 1) { if (anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); } return 1; }
-    if (anade(PCU_RUTA "/AUTOEXEC.BAT", "\\SOMA\\S\r", "C:\\SOMA\\S\r\n") && anade(PCU_RUTA "/CONFIG.SYS", "LASTDRIVE", "LASTDRIVE=Z\r\n")
-        && anade(PCU_RUTA "/AUTOEXEC.BAT", "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); }
+    if (g_s_hecho == 2 || vfs_size(AUTOEXEC) < 0) return 1;
+    if (g_s_hecho == 1) { if (anade(AUTOEXEC, "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); } return 1; }
+    if (anade(AUTOEXEC, "\\SOMA\\S\r", "C:\\SOMA\\S\r\n") && anade(CONFIG_SYS, "LASTDRIVE", "LASTDRIVE=Z\r\n")
+        && anade(AUTOEXEC, "SOMA\\SONIDO", SONIDO)) { s_marca(2); conf_guarda(); }
     return 1;
 }
 /* SOMA_1229_MAQ_HILOS: lanzar el proceso, medir los discos y preparar S: tarda (un tercio de segundo en QEMU, y con un pendrive ocupado, segundos). Lo hacia el hilo que
@@ -627,10 +632,13 @@ static int arranca(void)
     if (e) { avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
     return 0;
 }
+static volatile int g_jcopia;                    /* SOMA_1281_INSTALAR: se esta anadiendo un juego a C: */
 static int enciende(void)
 {
+    if (g_jcopia) { avisa("Espera un momento: se est\303\241 a\303\261adiendo un juego a C:.", 0); return -1; }
     if (g_on) return 0;
     if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA PC todav\303\255a se est\303\241 apagando.", 1); return -1; }
+    g_toque_i = g_toque_n; g_toque_f = 0; g_tec_i = g_tec_n = 0;      /* SOMA_1281_INSTALAR: la tecla con que se volvio del juego no es para el siguiente */
     g_quiere = 0; g_letras = 0; g_da = 100; g_pausa = 0; g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
     if (!thread_create("somapc", hilo, 0)) { apagada(0); g_hilo = 0; avisa("No se pudo encender SOMA PC (falta memoria).", 1); return -1; }
@@ -688,11 +696,14 @@ static void apaga(void)
 #endif
 }
 static char g_carp[RUTA];                        /* el ultimo disquete o CD que se puso: el selector se abre en su carpeta */
+static char g_sig[2][RUTA];                      /* SOMA_1281_INSTALAR: el que sigue al de A: y al de B: */
+static int esta(const char *r) { int s; return tam_de(r, &s) > 0; }
 static void elige(int u, const char *ruta)       /* «» la saca */
 {
     if (u < 2 && ruta[0]) cpy(g_carp, ruta, RUTA);
+    if (u == 2 && g_jcopia) return;
     struct unidad_pc d; cpy(d.ruta, ruta, RUTA); d.solo = 0; if (disco_mide(&d, u)) return;      /* el que habia sigue puesto */
-    g_u[u] = d;
+    g_u[u] = d; if (u < 2 && ruta[0]) (void)mba_siguiente(g_sig[u], RUTA, ruta, esta);
     conf_guarda(); g_ver++;
     if (u == 2) {                                /* el de este ordenador; si otro ya lo lleva, lo que se le puso sigue puesto */
         int s = 0; for (int i = 0; i < N_PER; i++) if (ruta[0] && igual(g_c_de[i], ruta) && g_s_de[i] > s) s = g_s_de[i];
@@ -706,6 +717,7 @@ static const char *const PER_FICHA[N_PER] = { "8086", "386", "486", "pentium", "
 static const char *const PER_N[N_PER] = { "8086", "386", "486", "Pentium", "286", "Pentium MMX" };
 static void cambia_per(int k)                    /* otro ordenador, con su disco. Solo apagado */
 {
+    if (g_jcopia) return;
     if (g_on || k < 0 || k >= N_PER || k == g_per) return;
     char antes[RUTA]; cpy(antes, g_u[2].ruta, RUTA); g_per = k; g_u[2].sect = 0; g_u[2].solo = 0; cpy(g_u[2].ruta, g_c_de[k], RUTA); g_msg[0] = 0; (void)disco_mira(2);
     pcu_quiere(g_u[2].ruta, 0); conf_guarda(); g_ver++;
@@ -770,7 +782,7 @@ static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t pc_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA, Z_PAUSA };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA, Z_PAUSA, Z_SIG, Z_JNUEVO };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -790,10 +802,15 @@ static struct mba g_jb; static struct mba_aviso g_av;      /* su barra, y el avi
 static void juegos_pinta(int x, int y, int w, int h)
 {
     fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, C_VEN);
+    if (pcu_montada() && h > 160) {              /* SOMA_1281_INSTALAR: como se pone uno, siempre a la vista */
+        const char *a = "Arrastra aqu\303\255 la carpeta o el .zip de un juego.", *b = "A\303\261adir un juego"; int bw = tw(b, 12, 1) + 26; h -= 44;
+        if (!g_jcopia) (void)boton(x + w - bw - 10, y + h + 8, b, g_jn ? 0 : 1, Z_JNUEVO, 0);
+        if (g_jn || g_jcopia) txc(x + 16, y + h + 8, w - bw - 40, 30, g_jcopia ? "A\303\261adiendo el juego a C:..." : a, 13, g_jcopia ? C_TXT : C_DIM, 0);
+    }
     if (!g_jn && g_jva) { const char *a = "Mirando los juegos de C:..."; tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_DIM, 1); return; }
     if (!g_jn) {
         const char *a = pcu_montada() ? "No hay juegos todav\303\255a." : "Primero, un disco duro en C: con DOS instalado.";
-        const char *b = pcu_montada() ? "En Archivos, abre SOMA PC (C:) y copia cada juego en su carpeta, dentro de JUEGOS." : "Se crea abajo, en C:, y se instala DOS con sus disquetes.";
+        const char *b = pcu_montada() ? "Arrastra aqu\303\255 la carpeta del juego, su .zip o su .exe, o pulsa A\303\261adir un juego." : "Se crea abajo, en C:, y se instala DOS con sus disquetes.";
         tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_TXT, 1); txc(x + (w - tw(b, 13, 0)) / 2 > x ? x + (w - tw(b, 13, 0)) / 2 : x, y + h / 2, w, 26, b, 13, C_DIM, 0);
         return;
     }
@@ -889,13 +906,18 @@ static void unidades(int x, int y, int w)
         if (u == 3) cat(d, "Arrastra aqu\303\255 archivos", sizeof d); else if (crear) cat(d, "Crear uno", sizeof d); else if (!hay) cat(d, u != 2 ? "Pulsa para poner uno" : "", sizeof d);
         else if (u == 4) { int m = pci_audio(); num(d, (pci_sectores() + 256) / 512, sizeof d); cat(d, " MB", sizeof d); if (m) { cat(d, ", ", sizeof d); num(d, (uint32_t)m, sizeof d); cat(d, " de m\303\272sica", sizeof d); } if (!pci_sectores()) d[0] = 0; }
         else { uint32_t k = g_u[u].sect / 2; if (u == 2) { num(d, (k + 512) / 1024, sizeof d); cat(d, " MB", sizeof d); } else if (k == 1440) cat(d, "1,44 MB", sizeof d); else if (k == 1200) cat(d, "1,2 MB", sizeof d); else { num(d, k, sizeof d); cat(d, " KB", sizeof d); } if (g_u[u].solo) cat(d, ", solo leer", sizeof d); }
-        int lx = cx + ch + 2, lw = g_uw - ch - der - 2; if (d[0] && tw(d, 10, 0) > lw) d[0] = 0;
+        int lx = cx + ch + 2, lw = g_uw - ch - der - 2, sig = 0;
+        if (u < 2 && g_on && g_sig[u][0]) {          /* SOMA_1281_INSTALAR: un clic por disquete, y no abrir, buscar y elegir */
+            sig = 1; cpy(d, "Poner ", sizeof d); cat(d, base(g_sig[u]), sizeof d); if (tw(d, 11, 1) > lw) cpy(d, "Poner el siguiente", sizeof d); if (tw(d, 11, 1) > lw) cpy(d, "El siguiente", sizeof d); }
+        if (d[0] && tw(d, sig ? 11 : 10, sig) > lw) { d[0] = 0; sig = 0; }
         tx(lx, cy + (d[0] ? 4 : 0), d[0] ? 22 : ch, N[u], 14, hay ? C_VERDE : C_DIM, 1); tw0 = tw(N[u], 14, 1) + 7;
         txc(lx + tw0, cy + (d[0] ? 4 : 0), lw - tw0, d[0] ? 22 : ch, u == 3 ? "Compartida" : hay ? mba_corta(corto, sizeof corto, base(u == 4 ? g_cd.ruta : g_u[u].ruta), 12, 0, lw - tw0) : u == 4 ? "sin CD" : u < 2 ? (tw("sin disquete", 12, 0) <= lw - tw0 ? "sin disquete" : "vac\303\255a") : "sin disco", 12, hay ? C_TXT : C_DIM, 0);
-        if (d[0]) tx(lx, cy + 25, 18, d, crear ? 11 : 10, crear ? 0x0038BDF8u : C_DIM, crear);
+        if (d[0]) tx(lx, cy + 25, 18, d, crear || sig ? 11 : 10, crear || sig ? 0x0038BDF8u : C_DIM, crear || sig);
+        if (sig) zona(lx - 4, cy + 22, tw(d, 11, 1) + 8, ch - 22, Z_SIG, u);
         if (crear) zona(cx, cy, g_uw, ch, Z_CREA, 0);      /* SOMA_1280_COMO_USUARIO: toda la caja; el que ya tenga un disco lo elige en el recuadro */
     }
 }
+#define LISTA (g_vista && !g_on && !ficha_a() && !g_dlg)
 /* soltar archivos: una imagen de disquete en A: o B: (o en cualquier sitio, si A: esta vacia), a su unidad; lo demas, a la carpeta compartida */
 static int es_imagen(const char *r, uint32_t n)
 {
@@ -910,14 +932,18 @@ const char *pc_app_encima(const char *rutas, uint32_t n, int32_t mx, int32_t my)
 {
     uint32_t l = 0; while (l < n && rutas[l] != '\n') l++;
     int u = unidad_en(mx, my), una = l == n || l + 1 == n; if (!n || selector_activo(&g_sel) || g_dlg) return 0;
+    if (LISTA && my >= 0 && my < g_uy && pcu_montada() && !(una && (es_imagen(rutas, l) || es_cd(rutas, l)))) return g_jcopia ? 0 : "A\303\261adir a los juegos";      /* SOMA_1281_INSTALAR */
     if (una && es_imagen(rutas, l) && (u == 0 || u == 1 || u == 2)) return u == 2 ? (g_on ? 0 : "Poner en C:") : u ? "Poner en B:" : "Poner en A:";
     if (una && es_cd(rutas, l) && u == 4) return "Poner en D:";
     return u == 4 ? 0 : "Copiar en S:";
 }
+static void juego_nuevo(const char *m, int mal) { g_jcopia = 0; avisa(m, mal); g_luz[2] = timer_get_uptime_ms(); juegos_pide(); }
+static void juego_pon(const char *r, uint32_t n) { g_jcopia = 1; g_msg[0] = 0; g_ver++; if (pcx_juego(r, n, juego_nuevo)) { g_jcopia = 0; avisa("Espera a que acabe la copia anterior.", 1); } }
 static void suelto(const char *m, int mal) { avisa(m, mal); g_luz[3] = timer_get_uptime_ms(); }
 void pc_app_suelta(const char *rutas, uint32_t n, int32_t mx, int32_t my)
 {
     const char *a = pc_app_encima(rutas, n, mx, my); if (!a) return;
+    if (a[0] == 'A') { juego_pon(rutas, n); return; }
     if (a[0] == 'P') { static char r[RUTA]; uint32_t i = 0; while (i < n && rutas[i] != '\n' && i + 1 < RUTA) { r[i] = rutas[i]; i++; } r[i] = 0; if (a[9] == 'D') elige_cd(r); else elige(a[9] - 'A', r); return; }
 #ifndef WEB_HOST_TEST
     if (!unid_activa(UNID_USUARIO)) { avisa("Para copiar en S: hace falta Mi unidad (el pendrive de SOMA).", 1); return; }
@@ -995,8 +1021,7 @@ static void ficha_haz(int r)
     if (r < 0) avisa("Para guardar las fotos hace falta Mi unidad (el pendrive de SOMA).", 1);
 }
 static int aviso_clic(int mx, int my) { if (!g_msg[0] || g_dlg || !mba_aviso_en(&g_av, mx, my)) return 0; g_msg[0] = 0; return 1; }      /* SOMA_1252: el aviso, pulsandolo, se quita */
-#define LISTA (g_vista && !g_on && !ficha_a() && !g_dlg)
-static void sel_listo(void) { if (g_sel_u == 4) elige_cd(selector_ruta(&g_sel)); else elige(g_sel_u, selector_ruta(&g_sel)); }
+static void sel_listo(void) { if (g_sel_u == 9) { const char *r = selector_ruta(&g_sel); juego_pon(r, (uint32_t)slen(r)); } else if (g_sel_u == 4) elige_cd(selector_ruta(&g_sel)); else elige(g_sel_u, selector_ruta(&g_sel)); }
 int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h;
@@ -1025,6 +1050,8 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         case Z_TURBO: pon_turbo(g_lento); break;
         case Z_S: abre_s(); break;
         case Z_SACA: if (id == 4) elige_cd(""); else elige(id, ""); break;
+        case Z_SIG: { char r[RUTA]; cpy(r, g_sig[id], RUTA); if (r[0]) elige(id, r); break; }
+        case Z_JNUEVO: g_sel_u = 9; selector_abre(&g_sel, SEL_ABRIR, "Elegir un juego (.zip o su programa)", "/usuario/Descargas", 0, "zip,7z,rar,exe,com"); break;
         case Z_CREA: g_dlg = 1; break;
         case Z_TAM: g_dlg = 0; (void)crea(TAM_CIL[id]); break;
         case Z_DLG_NO: g_dlg = 0; break;

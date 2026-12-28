@@ -1078,6 +1078,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: el código de Windows de 16 bits va casi al doble ([1278](docs/PARCHE_1278_VENTANAS.md)). <!-- SOMA_1278_VENTANAS -->
 - Con un ordenador emulado en marcha, el procesador del portátil va a toda su frecuencia ([1279](docs/PARCHE_1279_FRECUENCIA.md)). <!-- SOMA_1279_FRECUENCIA -->
 - Cerrar SOMA PC o SOMA MAC encendidos avisa antes de apagarlos ([1280](docs/PARCHE_1280_COMO_USUARIO.md)). <!-- SOMA_1280_COMO_USUARIO -->
+- SOMA PC: un juego se añade soltando su carpeta o su .zip, y el siguiente disquete se pone con un clic ([1281](docs/PARCHE_1281_INSTALAR.md)). <!-- SOMA_1281_INSTALAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

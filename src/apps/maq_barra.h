@@ -83,4 +83,25 @@ static inline void mba_avisa(struct mba_aviso *v, int mac, int x, int w, int baj
     fb_reset_clip(); { int q = v->x + v->w - 22, r = v->y + v->h / 2; for (int k = -4; k <= 4; k++) { fb_fill_rect_alpha(q + k, r + k, 2, 1, (e ? 0xFF000000u : 0x90000000u) | c); fb_fill_rect_alpha(q + k, r - k, 2, 1, (e ? 0xFF000000u : 0x90000000u) | c); } }
 }
 static inline int mba_aviso_en(const struct mba_aviso *v, int mx, int my) { return v->w > 0 && mx >= v->x && my >= v->y && mx < v->x + v->w && my < v->y + v->h; }
+/* SOMA_1281_INSTALAR: el disquete que sigue a ese: el mismo nombre con un numero mas, si esta en la carpeta («Disk 1.img» y «Disk 2.img», «DSK09» y «DSK10», «Disco 1 de 4»). Se
+ * prueba con cada numero del nombre, empezando por el ultimo. 1 si lo hay, en o */
+static inline int mba_siguiente(char *o, uint32_t cap, const char *r, int (*hay)(const char *))
+{
+    int n = 0, b = 0; for (; r[n]; n++) if (r[n] == '/') b = n + 1;
+    int p = n; while (p > b && r[p - 1] != '.') p--;
+    if (p > b) p--; else p = n;                                                        /* sin la extension */
+    while (p > b) {
+        while (p > b && (r[p - 1] < '0' || r[p - 1] > '9')) p--;
+        int f = p; while (p > b && r[p - 1] >= '0' && r[p - 1] <= '9') p--;
+        if (f == p || f - p > 3) continue;
+        uint32_t v = 0; for (int i = p; i < f; i++) v = v * 10 + (uint32_t)(r[i] - '0');
+        char d[5]; int k = 0; for (v++; v || k < f - p; v /= 10) d[k++] = (char)('0' + v % 10);      /* con los ceros que tuviera */
+        if ((uint32_t)(n - (f - p) + k) >= cap) continue;
+        int q = 0; for (int i = 0; i < p; i++) o[q++] = r[i];
+        while (k) o[q++] = d[--k];
+        for (int i = f; i < n; i++) o[q++] = r[i];
+        o[q] = 0; if (hay(o)) return 1;
+    }
+    o[0] = 0; return 0;
+}
 #endif

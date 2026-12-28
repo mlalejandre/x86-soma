@@ -6,4 +6,6 @@
 int pcx_recibe(const char *rutas, uint32_t n, void (*fin)(const char *msg, int mal));
 /* SOMA_1224_MAC_VENTANA: a otra carpeta (madre, por si no esta, y carpeta: constantes); uno y varios: lo que se dice detras del numero de archivos */
 int pcx_recibe_en(const char *rutas, uint32_t n, const char *madre, const char *carpeta, const char *uno, const char *varios, void (*fin)(const char *msg, int mal));
+/* SOMA_1281_INSTALAR: un juego nuevo para la lista: su carpeta, un comprimido con ella o un programa suelto (rutas separadas por '\n'). Cada uno acaba en su carpeta, dentro de JUEGOS */
+int pcx_juego(const char *rutas, uint32_t n, void (*fin)(const char *msg, int mal));
 #endif

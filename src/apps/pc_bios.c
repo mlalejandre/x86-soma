@@ -537,7 +537,9 @@ static int int70(struct pc_maq *m)
  * Escrito a partir de la especificacion de Intel y Microsoft. 0, o el error en AH. Se llega por la INT 15h (53h) o por las puertas de F000:F860 (16 bits) y F868 (32) */
 static int apm(struct pc_maq *m, int real)
 {
-    struct pcc *c = &m->c; if (m->perfil->nivel < PCN_486) return 0x86;
+    struct pcc *c = &m->c;
+    if (real && AL == 0xFF && BX == 0x534F && CX == 0x4D41) { m->apagar = 1; c->fl &= ~(uint32_t)PF_I; c->parado = 1; c->pide_salir = 1; return 0; }      /* SOMA_1281_INSTALAR: C:\SOMA\FIN.COM, en todos los modelos: se acabo el juego */
+    if (m->perfil->nivel < PCN_486) return 0x86;
     if (AL > 4 && AL != 0x0E && !m->apm) return 3;                      /* aun no se han presentado */
     switch (AL) {
     case 0x00: if (BX) return 9; AX = 0x0102; BX = 0x504D; CX = 3; return 0;          /* 1.2; con puertas de 16 y de 32 bits */

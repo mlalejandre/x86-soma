@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1281_INSTALAR -->
+### Instalar un sistema y poner juegos, sin rodeos (1281)
+
+- SOMA PC ofrece el siguiente disquete con un clic, añade juegos soltando su carpeta o su .zip, vuelve a la lista al salir y también los arranca en discos con FreeDOS.
+
 <!-- SOMA_1280_COMO_USUARIO -->
 ### SOMA PC y SOMA MAC, usados como la primera vez (1280)
 

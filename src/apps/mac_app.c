@@ -544,6 +544,7 @@ static int enciende(int rom_dentro)              /* rom_dentro: arrancar del dis
     if (g_on) return 0;
     if (!g_rom[g_mod].hay) { char m[160]; cpy(m, "Falta la ROM del ", sizeof m); cat(m, MAC_PERFILES[g_mod].largo, sizeof m); cat(m, ". Va en Mi unidad / SOMA MAC / ROM.", sizeof m); avisa(m, 1); return -1; }
     if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA MAC todav\303\255a se est\303\241 apagando.", 1); return -1; }
+    g_toque_i = g_toque_n; g_toque_f = 0;        /* SOMA_1281: sin teclas de la vez anterior */
     g_quiere = 0; g_pausa = 0; g_on = 1; g_ver++;
 #ifndef WEB_HOST_TEST
     if (!thread_create("somamac", hilo, rom_dentro ? (void *)1 : 0)) { g_on = 0; g_hilo = 0; avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
@@ -562,13 +563,16 @@ static void apaga(void)
 #endif
 }
 static char g_carp[RUTA];                        /* SOMA_1280_COMO_USUARIO: el ultimo disquete: el selector se abre en su carpeta */
+static char g_sig[2][RUTA];                      /* SOMA_1281_INSTALAR: el disquete que sigue; un Mac expulsa el que tiene y pide otro */
+static int esta(const char *r) { uint64_t t = 0; int d = 0; return !unid_tam(r, &t, &d) && !d && t; }
 static void elige(int u, const char *ruta)       /* «» lo saca */
 {
     if (u < 2 && ruta[0]) cpy(g_carp, ruta, RUTA);
     struct disco_mac d; if (((VIEJO && u >= 2) || AP == 1 || (LISA && (u & 1))) && ruta[0]) { avisa(no_duro(), 1); return; }
     if (ruta[0]) for (int k = 0; k < 4; k++) if (k != u && empieza(g_u[k].ruta, ruta) && !g_u[k].ruta[slen(ruta)]) { avisa("Ese disco ya est\303\241 puesto.", 1); return; }
     cpy(d.ruta, ruta, RUTA); if (disco_mide(&d, u)) return;                              /* el que habia sigue puesto */
-    g_u[u] = d; if (u == 2 || u == 3) cpy(g_hd[g_mod][u - 2], ruta, RUTA);
+    g_u[u] = d; if (u < 2 && ruta[0]) (void)mba_siguiente(g_sig[u], RUTA, ruta, esta);
+    if (u == 2 || u == 3) cpy(g_hd[g_mod][u - 2], ruta, RUTA);
     if (VIEJO && !AP && u < 2 && d.sect > 800) avisa("Ese disquete es de m\303\241s de 400 KB: ni el 128K ni el 512K saben leerlo.", 0);
     conf_guarda(); g_ver++; if (g_on) quiere((uint32_t)Q_DISCO << u);
 }
@@ -649,7 +653,7 @@ static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la histor
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
 static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t mac_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
-enum { Z_ON = 1, Z_RESET, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA, Z_GAL, Z_PAUSA };
+enum { Z_ON = 1, Z_RESET, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA, Z_GAL, Z_PAUSA, Z_SIG };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -723,8 +727,11 @@ static void unidades(int x, int y, int w)
         maa_unidad(cx + 9, cy + 9, ch - 18, i == 4 ? MAA_CARPETA : i < 2 ? MAA_DISQ : MAA_DURO, hay || (i == 4 && !g_on), luz);
         if (hay) { int sx = cx + g_uw - 18, es = en(sx - 12, cy, 30, ch); maa_expulsar(sx, cy + ch / 2, es ? TINTA : 0x0084827Au); zona(sx - 12, cy, 30, ch, Z_SACA, i); der = 32; }
         int crear = i >= 2 && i < 4 && !hay && !g_crea && !no; char d[40], corto[90]; d[0] = 0; if (no) cat(d, i == 4 ? "no la entiende" : LISA ? "no lo lleva" : i < 2 ? "no los lleva" : "no los conoce", sizeof d); else if (i == 4) cat(d, hay ? "puesta en el Mac" : g_on ? "Pulsa para ponerla" : "Arrastra aqu\303\255 archivos", sizeof d); else if (hay) tam_texto(d, &g_u[i]); else cat(d, crear ? "Crear uno" : "Pulsa para poner uno", sizeof d);
-        int lx = cx + ch + 2, lw = g_uw - ch - der - 4; if (maa_ancho(d, 11, 0) > lw) d[0] = 0;
-        maa_texto_en(lx, cy + (d[0] ? 5 : 0), lw, d[0] ? 22 : ch, hay && i < 4 ? mba_corta(corto, sizeof corto, base(g_u[i].ruta), 12, 1, lw) : LISA && i == 2 ? "ProFile" : T[i], 12, TINTA, 1, 0); if (d[0]) maa_texto_en(lx, cy + 26, lw, 18, d, 11, crear ? 0x001E4FA3u : SUAVE, 0, 0);
+        int lx = cx + ch + 2, lw = g_uw - ch - der - 4, sig = i < 2 && g_on && !hay && !no && g_sig[i][0];
+        if (sig) { cpy(d, "Poner ", sizeof d); cat(d, base(g_sig[i]), sizeof d); if (maa_ancho(d, 11, 0) > lw) cpy(d, "Poner el siguiente", sizeof d); if (maa_ancho(d, 11, 0) > lw) cpy(d, "El siguiente", sizeof d); }
+        if (maa_ancho(d, 11, 0) > lw) { d[0] = 0; sig = 0; }
+        maa_texto_en(lx, cy + (d[0] ? 5 : 0), lw, d[0] ? 22 : ch, hay && i < 4 ? mba_corta(corto, sizeof corto, base(g_u[i].ruta), 12, 1, lw) : LISA && i == 2 ? "ProFile" : T[i], 12, TINTA, 1, 0); if (d[0]) maa_texto_en(lx, cy + 26, lw, 18, d, 11, crear || sig ? 0x001E4FA3u : SUAVE, 0, 0);
+        if (sig) zona(lx - 4, cy + 24, maa_ancho(d, 11, 0) + 8, ch - 24, Z_SIG, i);
         if (crear) zona(cx, cy, g_uw, ch, Z_CREA, i);      /* SOMA_1280_COMO_USUARIO: toda la caja */
     }
 }
@@ -840,6 +847,7 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_MOD: cambia_mod(id); break;
         case Z_GAL: g_gal += id ? 1 : -1; break;
         case Z_SACA: saca(id); break;
+        case Z_SIG: { char r[RUTA]; cpy(r, g_sig[id], RUTA); if (r[0]) elige(id, r); break; }
         case Z_CREA: g_dlg = id; break;
         case Z_TAM: { int u = g_dlg; g_dlg = 0; (void)crea(u, LISA ? id ? 10 : 5 : TAM[id]); break; }
         case Z_DLG_NO: g_dlg = 0; break;

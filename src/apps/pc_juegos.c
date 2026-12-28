@@ -43,7 +43,9 @@ uint32_t pcj_bat(const struct pcj *j, char *o, uint32_t cap)
     const char *p = j->prog[j->cual]; o[0] = 0;
     pon(o, cap, "@ECHO OFF\r\nC:\r\nCD \\JUEGOS\\"); pon(o, cap, j->corto); pon(o, cap, "\r\n");
     if (igual(p + raiz(p), ".BAT", 5)) pon(o, cap, "CALL ");
-    pon(o, cap, p); pon(o, cap, "\r\nCD \\\r\n");
+    pon(o, cap, p);
+    /* SOMA_1281_INSTALAR: al salir del juego, de vuelta a la lista; con una pausa, por si ha dejado escrito por que no arranca */
+    pon(o, cap, "\r\nC:\r\nCD \\\r\nECHO.\r\nECHO Fin del juego. Pulsa una tecla para volver a la lista de juegos,\r\nECHO o Control+C para quedarte en DOS.\r\nPAUSE > NUL\r\nIF EXIST C:\\SOMA\\FIN.COM C:\\SOMA\\FIN\r\n");
     return largo(o);
 }
 uint32_t pcj_guarda(const struct pcj *j, int n, char *o, uint32_t cap)

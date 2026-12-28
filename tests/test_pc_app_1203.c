@@ -29,8 +29,9 @@ struct tcb *thread_create(const char *n, thread_func_t f, void *a) { if (!strcmp
 void thread_sleep(uint32_t ms) { g_ms += ms; (void)pc_app_paso(ms * 1000u); }
 static uint32_t g_creado; static uint8_t g_img[1474560]; static char g_conf[2048]; static int g_leidos;
 /* SOMA_1211_PC_JUEGOS: un C: con DOS y tres juegos */
-static int g_c; static char g_auto[1024] = "PROMPT $P$G\r\n", g_config[256], g_bat[256], g_jconf[256];
-static char *de_c(const char *r) { return !g_c ? 0 : !strcmp(r, "/usb/SOMA_PC/AUTOEXEC.BAT") ? g_auto : !strcmp(r, "/usb/SOMA_PC/CONFIG.SYS") ? g_config : !strcmp(r, "/usb/SOMA_PC/SOMA/JUEGO.BAT") ? g_bat : !strcmp(r, "/etc/somapc_juegos.conf") ? g_jconf : 0; }
+static int g_c; static char g_auto[1024] = "PROMPT $P$G\r\n", g_config[256], g_bat[1024], g_jconf[256];
+static int g_fd; static char g_fdauto[2048] = "@ECHO OFF\r\n:END\r\n", g_fdconf[256] = "!LASTDRIVE=Z\r\n";
+static char *de_c(const char *r) { return !g_c ? 0 : g_fd && !strcmp(r, "/usb/SOMA_PC/FDAUTO.BAT") ? g_fdauto : g_fd && !strcmp(r, "/usb/SOMA_PC/FDCONFIG.SYS") ? g_fdconf : !strcmp(r, "/usb/SOMA_PC/AUTOEXEC.BAT") ? g_auto : !strcmp(r, "/usb/SOMA_PC/CONFIG.SYS") ? g_config : !strcmp(r, "/usb/SOMA_PC/SOMA/JUEGO.BAT") ? g_bat : !strcmp(r, "/etc/somapc_juegos.conf") ? g_jconf : 0; }
 static int g_mas;                                 /* SOMA_1252: y otros tantos, para que no quepan */
 int pcu_juegos(struct pcj *o, int max) { static const char *const N[] = { "DOOM2", "MONKEY", "Prince of Persia" }; if (!g_c || max < 3) return -1; memset(o, 0, 3 * sizeof *o); for (int i = 0; i < 3; i++) { strcpy(o[i].nombre, N[i]); strcpy(o[i].corto, i == 2 ? "PRINCE~1" : N[i]); strcpy(o[i].prog[0], i == 2 ? "PRINCE.EXE" : i ? "MONKEY.EXE" : "DOOM2.EXE"); o[i].n = 1; } strcpy(o[0].prog[1], "SETUP.EXE"); o[0].n = 2; for (int i = 3; i < 3 + g_mas && i < max; i++) { o[i] = o[0]; snprintf(o[i].nombre, sizeof o[i].nombre, "JUEGO%02d", i); snprintf(o[i].corto, sizeof o[i].corto, "JUEGO%02d", i); } return 3 + g_mas < max ? 3 + g_mas : max; }
 int vfs_size(const char *r) { if (g_c && !strcmp(r, "/usb/SOMA_PC/COMMAND.COM")) return 54645; { char *q = de_c(r); if (q) return q == g_bat && !*q ? -1 : (int)strlen(q); } return !strcmp(r, "/usuario/DOS/prueba.img") ? (int)sizeof g_img : !strcmp(r, "/usuario/malo.img") ? 1000 : g_creado && (!strcmp(r, "/usuario/SOMA PC/Disco 8086.img") || (g_creado == 508 && !strcmp(r, "/usuario/SOMA PC/Disco 486.img"))) ? (int)(g_creado * 1008 * 512) : -1; }
@@ -55,6 +56,8 @@ static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_pc_app_1203: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
 #define W 1000
 #define H 760
+static const char *g_hay = ""; static int hay(const char *r) { return !strcmp(r, g_hay); }
+static char g_jue[300]; static void (*g_jfin)(const char *, int); int pcx_juego(const char *r, uint32_t n, void (*f)(const char *, int)) { snprintf(g_jue, sizeof g_jue, "%.*s", (int)n, r); g_jfin = f; return 0; }
 static char g_solt[300]; int pcx_recibe(const char *r, uint32_t n, void (*f)(const char *, int)) { snprintf(g_solt, sizeof g_solt, "%.*s", (int)n, r); f("2 archivos copiados.", 0); return 0; }
 /* pulsar en una zona (los numeros de enum Z_* de pc_app.c) */
 enum { ON = 1, CREA = 4, TAM = 5, PER = 7, SACA = 10, VISTA = 11, TURBO = 17 };
@@ -137,6 +140,13 @@ int main(int argc, char **av)
     OK(strstr(orden("velocidad 66"), "antes")); OK(strstr(orden("turbo no"), "no")); orden("turbo si"); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
     orden("enciende"); OK(!strcmp(g_bat, "@REM\r\n")); OK(!strstr(orden("estado"), "Juego:") && strstr(T, "8086")); orden("apaga");
     { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 386 a 33 MHz)")); }
+    /* SOMA_1281_INSTALAR: en un disco con FreeDOS, las lineas van a los suyos */
+    { char a[1024], c[256]; strcpy(a, g_auto); strcpy(c, g_config); g_fd = 1; OK(strstr(orden("juega DOOM2"), "Jugando")); OK(strstr(g_fdauto, ":END\r\n") && strstr(g_fdauto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(!strcmp(a, g_auto) && !strcmp(c, g_config) && !strcmp(g_fdconf, "!LASTDRIVE=Z\r\n")); orden("apaga"); g_fd = 0; }
+    /* SOMA_1281_INSTALAR: soltar un juego en la lista lo anade a C:; mientras tanto no se enciende */
+    { static const char Z[] = "/usuario/Descargas/keen.zip"; (void)orden("juegos"); foto(dir, "10a_anadir"); OK(!strcmp(pc_app_encima(Z, sizeof Z - 1, W / 2, H / 2), "A\303\261adir a los juegos")); pc_app_suelta(Z, sizeof Z - 1, W / 2, H / 2); OK(!strcmp(g_jue, Z)); foto(0, ""); OK(!pc_app_donde(23, 0, &(int){0}, &(int){0}));
+      orden("enciende"); OK(!pc_app_encendida()); g_jfin("Juego a\303\261adido.", 0); foto(0, ""); OK(pc_app_donde(23, 0, &(int){0}, &(int){0})); }
+    /* y el disquete que sigue: con su numero, con ceros, y sin confundirse con el total */
+    { char o[128]; g_hay = "/d/Disk 2.img"; OK(mba_siguiente(o, 128, "/d/Disk 1.img", hay) && !strcmp(o, g_hay)); g_hay = "/d/DSK10.img"; OK(mba_siguiente(o, 128, "/d/DSK09.img", hay)); g_hay = "/d/Disco 2 de 4.img"; OK(mba_siguiente(o, 128, "/d/Disco 1 de 4.img", hay) && !strcmp(o, g_hay)); g_hay = "/d/Win 3.1 Disk 10.img"; OK(mba_siguiente(o, 128, "/d/Win 3.1 Disk 9.img", hay)); OK(!mba_siguiente(o, 128, "/d5/BOOT.img", hay) && !o[0]); }
     /* SOMA_1252_BARRAS: con cuarenta juegos, la barra se arrastra y se pulsa, y las teclas la mueven; el aviso se quita pulsandolo; con las flechas se elige el ordenador */
     { const struct mba *pc_app_barra(void), *b = pc_app_barra(); int x, y; g_mas = 37; if (strstr(orden("juegos"), "JUEGO39") == 0) { puts("faltan juegos"); fallos++; } foto(dir, "10b_muchos"); OK(b->tope > 10 && b->x + 16 <= W - 5); OK(pc_app_donde(12, 0, &x, &y) && !pc_app_donde(12, 39, &x, &y));
       x = b->x + 8; y = b->by + 10; pc_app_click(x, y, 0, 0, W, H); foto(dir, "10c_agarrada"); OK(b->agarre && !pc_app_encendida()); OK(pc_app_mouse(x - 200, y + 2000, 0, 0, W, H, 0, 1)); foto(dir, "10d_abajo"); OK(pc_app_donde(12, 39, &x, &y) && !pc_app_donde(12, 0, &x, &y)); (void)pc_app_mouse(500, 400, 0, 0, W, H, 0, 0); OK(!b->agarre);
