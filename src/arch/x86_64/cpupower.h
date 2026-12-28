@@ -17,6 +17,8 @@ struct cpupower_sample {
 void cpupower_init(void);                         /* tras smp_init y el sistema de archivos */
 const struct cpupower_info *cpupower_info(void);
 int  cpupower_set_profile(int p, int save);
+void cpupower_empuja(int on);                       /* SOMA_1279_FRECUENCIA: 1, hace falta toda la frecuencia (un ordenador emulado en marcha); 0, ya no. Se cuentan. En ahorro no hace nada */
+int  cpupower_empujando(void);
 const char *cpupower_profile_name(int p);
 int  cpupower_measure(struct cpupower_sample *o, uint32_t ms);     /* espera ms y mide (todos los nucleos) */
 int  cpupower_live(int *temp_c, uint32_t *mhz, uint32_t *pkg_mw);  /* lectura rapida (Monitor) */

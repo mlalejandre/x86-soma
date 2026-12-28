@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1279_FRECUENCIA -->
+### El portátil, a toda su frecuencia mientras emula (1279)
+
+- Con SOMA PC o SOMA MAC en marcha se pide al procesador toda su frecuencia, y los MHz emulados bajan más tarde y menos. «abrir somapc estado» dice a cuánto va el procesador de verdad.
+
 <!-- SOMA_1278_VENTANAS -->
 ### Windows de 16 bits, casi el doble de rápido en SOMA PC (1278)
 

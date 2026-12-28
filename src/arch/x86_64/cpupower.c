@@ -66,6 +66,8 @@ void cpu_idle_ap(volatile uint32_t *seq, uint32_t last)
 }
 
 /* ------------------------------------------------------------------ HWP y perfiles */
+static volatile int32_t g_empuje;                   /* SOMA_1279_FRECUENCIA */
+int cpupower_empujando(void) { return g_empuje > 0 && g.profile != CP_AHORRO; }
 static const char *pname[3] = { "rendimiento", "equilibrado", "ahorro" };
 static void hwp_apply_one(int idx, int n, void *arg)
 {
@@ -73,6 +75,8 @@ static void hwp_apply_one(int idx, int n, void *arg)
     if (!g.hwp_on) return;
     uint32_t lo = g.hwp_lowest, hi = g.profile == CP_AHORRO ? g.hwp_guaranteed : g.hwp_highest;
     uint32_t epp = g.profile == CP_RENDIMIENTO ? 0x00 : g.profile == CP_EQUILIBRADO ? 0x80 : 0xC0;
+    /* un emulador trabaja a golpes, unos milisegundos de cada dieciseis: en equilibrado, el procesador lo toma por poco trabajo y no sube del todo */
+    if (cpupower_empujando()) { epp = 0; if (g.hwp_guaranteed > lo && g.hwp_guaranteed <= hi) lo = g.hwp_guaranteed; }
     uint64_t req = (uint64_t)lo | ((uint64_t)hi << 8) | (0ULL << 16) | ((uint64_t)(g.epp_ok ? epp : 0) << 24);
     (void)msr_write_safe(MSR_HWP_REQUEST, req);
 }
@@ -93,6 +97,11 @@ static void apply_profile(void)
     g_hint_ap = g.profile == CP_RENDIMIENTO ? 0x00 : g.deep_hint;
     __atomic_add_fetch(&g_perfil_gen, 1, __ATOMIC_RELEASE);   /* SOMA_862_NUCLEOS */
     if (g.hwp_on) smp_parallel_n(hwp_apply_one, 0, 64);
+}
+void cpupower_empuja(int on)
+{
+    int32_t v = __atomic_add_fetch(&g_empuje, on ? 1 : -1, __ATOMIC_ACQ_REL); if (v != (on ? 1 : 0) || !g.hwp_on) return;
+    __atomic_add_fetch(&g_perfil_gen, 1, __ATOMIC_RELEASE); smp_parallel_n(hwp_apply_one, 0, 64);
 }
 int cpupower_set_profile(int p, int save)
 {

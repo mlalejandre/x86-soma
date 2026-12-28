@@ -12,6 +12,17 @@ static uint8_t *const SH = (uint8_t *)(uintptr_t)PC_SH_VA;
 /* SOMA_1262_VELOCIDAD: cuanto trabaja de verdad, para el freno de la ventana. Lo que pasa esperando a que la ventana lea del pendrive no cuenta */
 static inline uint64_t ciclos(void) { uint32_t a, d; __asm__ volatile ("rdtsc" : "=a"(a), "=d"(d)); return (uint64_t)d << 32 | a; }
 static uint64_t g_esperado;
+/* SOMA_1279_FRECUENCIA: a cuanto va este nucleo ahora: multiplicaciones que esperan cada una a la anterior (3 ciclos en todos los x86-64 de los ultimos quince anos), medidas con el
+ * contador, que va siempre igual. La mejor de tres, por si una interrupcion cae en medio. Unos 10 us, una vez cada 64 ordenes */
+static uint32_t pulso(void)
+{
+    uint64_t mejor = ~0ull, x = 3;
+    for (int k = 0; k < 3; k++) {
+        uint64_t t = ciclos(); for (int i = 0; i < 256; i++) __asm__ volatile ("imul %0, %0\n imul %0, %0\n imul %0, %0\n imul %0, %0\n imul %0, %0\n imul %0, %0\n imul %0, %0\n imul %0, %0" : "+r"(x) : : "cc");
+        t = ciclos() - t; if (t < mejor) mejor = t;
+    }
+    return mejor ? (uint32_t)(256u * 8u * 3u * 1000ull / mejor) : 0;
+}
 static void espera(long ms)
 {
     long r; register long rsi __asm__("rsi") = 0; long a = ms;
@@ -49,13 +60,14 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     BAR();
     C->estado = e ? PC_E_ERROR : PC_E_LISTO;
     if (e) return 0;
-    for (;;) {
+    for (uint32_t vez = 0;;) {
         BAR();
         uint32_t seq = C->seq;
         if (seq == C->hecho) { espera(10000); continue; }
         uint32_t cmd = C->cmd;
         BAR();
         uint64_t t0 = ciclos(); g_esperado = 0; if (cmd != PC_C_FIN) pcmo_orden(o, cmd);
+        if (cmd == PC_C_CORRE && !(vez++ & 63)) C->nucleo = pulso();
         t0 = ciclos() - t0 - g_esperado; C->trab[0] = (uint32_t)t0; C->trab[1] = (uint32_t)(t0 >> 32);
         BAR();
         C->hecho = seq;

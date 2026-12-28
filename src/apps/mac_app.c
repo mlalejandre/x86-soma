@@ -495,10 +495,16 @@ static void apagada(int cayo)
     if (cayo) avisa("SOMA MAC se ha detenido por un fallo del emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
+#if defined(__x86_64__) && !defined(WEB_HOST_TEST)      /* SOMA_1279_FRECUENCIA */
+void cpupower_empuja(int on);
+#define EMPUJA(x) cpupower_empuja(x)
+#else
+#define EMPUJA(x) ((void)0)
+#endif
 static int arranca(int rom_dentro);
 static void hilo(void *a)
 {
-    int r = arranca(a != 0) ? 1 : 0; uint64_t antes = timer_get_uptime_ms(), debe = 0;
+    EMPUJA(1); int r = arranca(a != 0) ? 1 : 0; uint64_t antes = timer_get_uptime_ms(), debe = 0;
     while (!r) {
         if (g_pausa && !g_quiere) { if (g_pausa == 1) { sonido_cierra(); g_pausa = 2; } antes = timer_get_uptime_ms(); debe = 0; thread_sleep(20); continue; }
         uint64_t t = timer_get_uptime_ms(), d = t - antes; if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
@@ -506,7 +512,7 @@ static void hilo(void *a)
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe; r = paso(k * 1000u); debe -= k; if (debe < 4) debe = 0;
     }
     if (r >= 0) acaba_de_guardar();
-    apagada(r < 0 && !(g_quiere & Q_APAGA)); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
+    apagada(r < 0 && !(g_quiere & Q_APAGA)); EMPUJA(0); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
 static int arranca(int rom_dentro)               /* SOMA_1229_MAQ_HILOS: en el hilo del Mac, no en el del escritorio (ver pc_app.c) */
 {

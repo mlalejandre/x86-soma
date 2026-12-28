@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1000 documentos.
+1001 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1279 | [El portátil, a toda su frecuencia mientras emula](PARCHE_1279_FRECUENCIA.md) |
 | 1278 | [Windows de 16 bits, casi el doble de rápido](PARCHE_1278_VENTANAS.md) |
 | 1277 | [Cada ordenador, a la velocidad que tuvo](PARCHE_1277_VELOCIDAD_DE_VERDAD.md) |
 | 1276 | [Las teclas F1 a F12 son del emulador cuando está delante](PARCHE_1276_TECLAS_F.md) |

@@ -932,7 +932,7 @@ static int cmd_energia(const char *args, char *out_buf, uint32_t max_out)
         cpupower_set_profile(p, 1);
         kprint("energia: perfil "); kprint(cpupower_profile_name(p)); kprint(" (guardado en /etc/energia.conf)\n");
     }
-    kprint("Perfil: "); kprint(cpupower_profile_name(ci->profile));
+    kprint("Perfil: "); kprint(cpupower_profile_name(ci->profile)); if (cpupower_empujando()) kprint(" (con un ordenador emulado en marcha: toda la frecuencia)");
     if (ci->hwp_on) {
         kprint(" | HWP (Speed Shift): de "); kprint_dec(ci->hwp_lowest * 100); kprint(" a "); kprint_dec((ci->profile == CP_AHORRO ? ci->hwp_guaranteed : ci->hwp_highest) * 100);
         kprint(" MHz (base "); kprint_dec(ci->hwp_guaranteed * 100); kprint(", turbo "); kprint_dec(ci->hwp_highest * 100); kprint(")");

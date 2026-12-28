@@ -151,6 +151,9 @@ int main(int argc, char **av)
     /* SOMA_1245_PC_CIRRUS: el freno: con un trabajo que pide T veces lo que hay, baja a lo justo, no cae de golpe por un mal momento y vuelve en un segundo */
     { uint32_t pc_app_ajusta(uint32_t, uint32_t, uint32_t); uint32_t n = 100; for (int i = 0; i < 8; i++) n = pc_app_ajusta(n, 130 * n * 250 / 10000, 250); int bien = n >= 60 && n <= 73; n = pc_app_ajusta(100, 2500, 250); bien &= n == 50; for (int i = 0; i < 4; i++) n = pc_app_ajusta(n, 50 * n * 250 / 10000, 250); bien &= n == 100;
       n = 12; for (int i = 0; i < 8; i++) n = pc_app_ajusta(n, 0, 250); bien &= n == 100; if (!bien) { puts("test_pc_app_1203: FALLO en el freno de la velocidad"); return 1; } }
+    /* SOMA_1279_FRECUENCIA: un apuro de un cuarto de segundo se perdona si no ha dejado deuda; dos seguidos, o con deuda, no. Y con el equipo justo se queda en el 92 % */
+    { uint32_t pc_app_mide(uint32_t, uint32_t, uint32_t); int bien = pc_app_mide(300000, 250000, 10) == 100 && pc_app_mide(100000, 250000, 0) == 100 && pc_app_mide(300000, 250000, 10) == 100; bien &= pc_app_mide(300000, 250000, 10) < 100; for (int i = 0; i < 6; i++) pc_app_mide(50000, 250000, 0);
+      bien &= pc_app_mide(50000, 250000, 0) == 100 && pc_app_mide(300000, 250000, 200) < 100; uint32_t n = 100; for (int i = 0; i < 12; i++) n = pc_app_mide(1250 * n * 2, 250000, 100); bien &= n >= 88 && n <= 97; if (!bien) { puts("test_pc_app_1203: FALLO en el perdon de la velocidad"); return 1; } }
     printf("test_pc_app_1203: OK (%d lecturas del disquete)\n", g_leidos);
     return 0;
 }

@@ -56,6 +56,7 @@ struct pc_ctl {
     volatile uint32_t trab[2];             /* SOMA_1262_VELOCIDAD: ciclos del procesador que ha costado la ultima orden, sin lo que ha esperado por los archivos (0: no se sabe) */
     volatile uint32_t apaga;               /* SOMA_1270_APAGAR: el sistema de dentro ha pedido apagar el PC */
     volatile uint32_t mips;                /* instrucciones hechas desde el arranque, en miles */
+    volatile uint32_t nucleo;              /* SOMA_1279_FRECUENCIA: a que va el nucleo que emula, en milesimas de la frecuencia del contador de ciclos (0: aun no se sabe) */
 };
 /* PC_C_CORRE      a = {microsegundos}           r = {0 hecho; 1 falta un sector (d_*), y r[1] microsegundos por hacer; r[2] 1 si la
  *                                               pantalla ha cambiado (y esta en PC_IMG_OFF)}

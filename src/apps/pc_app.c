@@ -116,7 +116,7 @@ static volatile uint32_t g_quiere, g_letras; static volatile int g_hilo;
 static void quiere(uint32_t q) { __atomic_fetch_or(&g_quiere, q, __ATOMIC_ACQ_REL); }
 /* la pantalla: el hilo escribe en la que no se ve y cambia */
 static uint32_t *g_img[2]; static volatile int g_cual, g_iw, g_ih;
-static volatile uint32_t g_mips_k;
+static volatile uint32_t g_mips_k, g_nucleo;
 static void avisa(const char *s, int malo) { cpy(g_msg, s, sizeof g_msg); g_msg_t = timer_get_uptime_ms(); g_msg_malo = malo; g_ver++; gui_despierta(); }
 /* SOMA_1257_PAUSA: 1, pedida; 2, ya callada. El ordenador se queda como esta; si se le pide algo (otro disco, reiniciar), se atiende */
 static volatile int g_pausa; static void pausa(int si) { g_pausa = si; g_ver++; gui_despierta(); }
@@ -469,7 +469,7 @@ static int paso(uint32_t us)
         g_letras = g_c->letras; uint32_t k = g_letras; g_ver++; static char t[96]; t[0] = 0; char L[2] = { (char)(64 + (k & 255)), 0 }, S[2] = { (char)(64 + (k >> 8 & 255)), 0 };
         if (k && (k >> 8 != 19 || ((k & 255) && (k & 255) != 4))) { cat(t, "En DOS: ", sizeof t); if (k & 255) { cat(t, "el CD es ", sizeof t); cat(t, L, sizeof t); cat(t, ":", sizeof t); } if (k >> 8) { cat(t, k & 255 ? " y Compartida es " : "Compartida es ", sizeof t); cat(t, S, sizeof t); cat(t, ":", sizeof t); } avisa(t, 0); }
     }
-    g_mips_k = g_c->mips; g_usa = g_c->raton_usa != 0;
+    g_mips_k = g_c->mips; g_nucleo = g_c->nucleo; g_usa = g_c->raton_usa != 0;
     if (g_c->r[2]) {
         uint32_t w = g_c->w, h = g_c->h; BAR();
         if (w && h && w <= PC_ABI_W && h <= PC_ABI_H) { int o = !g_cual; pasa(PC_IMG_OFF, (uint8_t *)g_img[o], w * h * 4u, 0); g_iw = (int)w; g_ih = (int)h; BAR(); g_cual = o; g_ver++; gui_despierta(); }
@@ -493,27 +493,40 @@ static void apagada(int cayo)
 /* SOMA_1213_PC_PENTIUM: si el equipo no da para la velocidad pedida, el tiempo de la maquina iria despacio y la musica con el. Mejor un procesador algo mas
  * lento con la hora bien: se mira cuanto se ha tardado (trab) en hacer cuanto (hecho).
  * SOMA_1245_PC_CIRRUS: cuatro veces por segundo y a lo justo. Antes, un momento malo la dejaba en la decima parte, y para volver hacian falta diez segundos con mas de la
- * mitad del equipo libre: en Windows 95 un Pentium a 200 MHz se quedaba en 24. Ahora baja como mucho a la mitad de una vez y sube en cuanto sobra tiempo */
+ * mitad del equipo libre: en Windows 95 un Pentium a 200 MHz se quedaba en 24. Ahora baja como mucho a la mitad de una vez y sube en cuanto sobra tiempo.
+ * SOMA_1279_FRECUENCIA: y solo baja si de verdad falta tiempo: un cuarto de segundo de apuro se recupera despues (el sonido tiene reserva). Se deja un 8 % libre, no un 15 */
 static uint32_t ajusta(uint32_t n, uint32_t trab, uint32_t hecho)
 {
     uint32_t p = trab * 100u / (hecho ? hecho : 1), q = n;
-    if (p > 95) { q = n * 85u / p; if (q < n / 2) q = n / 2; }
-    else if (p < 78 && n < 100) { q = p ? n * 85u / p : n * 2; if (q > n + n / 2 + 1) q = n + n / 2 + 1; }
+    if (p > 97) { q = n * 92u / p; if (q < n / 2) q = n / 2; }
+    else if (p < 86 && n < 100) { q = p ? n * 92u / p : n * 2; if (q > n + n / 2 + 1) q = n + n / 2 + 1; }
     return q > 100 ? 100 : q < 10 ? 10 : q;
 }
-static void mide(uint32_t trab, uint32_t hecho)
+static uint32_t g_ocupa;                         /* que parte del tiempo trabaja, en tanto por ciento */
+/* debe: ms de la maquina sin hacer. Un apuro de una vez se perdona si aun cabe en la reserva del sonido (80 ms) */
+static int perdona(uint32_t p, uint32_t debe, int seguidos) { return p > 97 && p < 180 && debe < 64 && !seguidos; }
+static void mide(uint32_t trab, uint32_t hecho, uint32_t debe)
 {
-    static uint32_t T, H; T += trab; H += hecho; if (H < 250000) return;
-    uint32_t n = ajusta(g_da, T / 1000u, H / 1000u); T = H = 0;
+    static uint32_t T, H; static int seg; T += trab; H += hecho; if (H < 250000) return;
+    uint32_t t = T / 1000u, h = H / 1000u; g_ocupa = t * 100u / h; T = H = 0;
+    if (perdona(g_ocupa, debe, seg)) { seg = 1; return; }
+    seg = 0; uint32_t n = ajusta(g_da, t, h);
     if (n != g_da) { g_da = n; g_ver++; quiere(Q_VEL); }
 }
 #ifdef WEB_HOST_TEST
 uint32_t pc_app_ajusta(uint32_t n, uint32_t trab, uint32_t hecho) { return ajusta(n, trab, hecho); }
+uint32_t pc_app_mide(uint32_t trab, uint32_t hecho, uint32_t debe) { mide(trab, hecho, debe); return g_da; }
+#endif
+#if defined(__x86_64__) && !defined(WEB_HOST_TEST)      /* SOMA_1279_FRECUENCIA: con un ordenador en marcha, toda la frecuencia del procesador */
+void cpupower_empuja(int on);
+#define EMPUJA(x) cpupower_empuja(x)
+#else
+#define EMPUJA(x) ((void)0)
 #endif
 static int arranca(void);
 static void hilo(void *a)
 {
-    (void)a; int r = arranca() ? 1 : 0;           /* SOMA_1229: encender tambien es cosa de este hilo */
+    (void)a; EMPUJA(1); int r = arranca() ? 1 : 0;           /* SOMA_1229: encender tambien es cosa de este hilo */
     uint64_t antes = timer_get_uptime_ms(), debe = 0;                     /* debe: tiempo de la maquina por hacer */
     while (!r) {
         if (g_pausa && !g_quiere) { if (g_pausa == 1) { sonido_cierra(); g_pausa = 2; } antes = timer_get_uptime_ms(); debe = 0; thread_sleep(20); continue; }
@@ -521,9 +534,9 @@ static void hilo(void *a)
         if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;                 /* un paron corto se recupera (si no, el sonido se queda sin reserva y se corta); de uno largo, solo esto */
         uint32_t k = debe > 40 ? 40u : (uint32_t)debe;
-        r = paso(k * 1000u); mide(g_trab, k * 1000u); debe -= k; if (debe < 4) debe = 0;
+        r = paso(k * 1000u); debe -= k; mide(g_trab, k * 1000u, (uint32_t)debe); if (debe < 4) debe = 0;
     }
-    apagada(r < 0 && !(g_quiere & Q_APAGA));
+    apagada(r < 0 && !(g_quiere & Q_APAGA)); EMPUJA(0);
     __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
 }
 /* SOMA_1205_PC_COMPARTIDA: la carpeta compartida y, en C:, el programa que la ensena a DOS (C:\SOMA\S.COM). La primera vez que C: tiene un
@@ -1078,6 +1091,7 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         linea(o, max, "  D: (CD) ", g_cd.ruta[0] ? g_cd.ruta : "vac\303\255o");
         linea(o, max, "  M\303\241quina: ", PER_T[per_a()]); linea(o, max, "  Velocidad: ", vel_t(per_a(), vel_a()));
         if (g_on && g_da < 100) { cat(o, "  Este equipo no da para tanto: va al ", max); num(o, g_da, max); cat(o, " %\n", max); }
+        if (g_on && g_nucleo) { cat(o, "  El procesador de verdad: a ", max); num(o, (uint32_t)((uint64_t)CICLOS_MS * g_nucleo / 1000000u), max); cat(o, " MHz, ocupado al ", max); num(o, g_ocupa, max); cat(o, " %\n", max); }      /* SOMA_1279 */
         { int k = g_jug; if (k >= 0) linea(o, max, "  Juego: ", g_j[k].nombre); }
         return 1;
     }

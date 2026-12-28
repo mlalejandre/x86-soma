@@ -66,6 +66,7 @@ def main():
         ('el disquete del pendrive arranca y ve la maquina', 'HOLA 0280 0061 4F12 0102 0001' in pan),
         ('las teclas llegan (a y Mayus+B)', 'TECLAS 1E61 3042' in pan),
         ('se apaga y su proceso termina', 'SOMA PC: apagado' in fin and 'somapc' not in fin.split('[CMD] ps')[-1].split('[CMD-FIN]')[0]),
+        ('dice a cuanto va el procesador de verdad (SOMA_1279)', re.search(r'procesador de verdad: a \d{2,} MHz, ocupado al \d+ %', s) is not None),
         ('sin fallos del nucleo', 'PANIC' not in s and 'se ha detenido' not in s),
     ]
     if dos:
