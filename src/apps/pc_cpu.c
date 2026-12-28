@@ -523,10 +523,6 @@ static void op_32(struct pcc *c, uint32_t op);
 #define N(x) x##_32
 #include "pc_cpu_op.inc"
 #ifndef PCC_SIN_PRISA
-#undef N
-#define N(x) x##_r32
-#define NG(x) x##_32
-#include "pc_cpu_rap.inc"
 #undef TAM
 #undef UW
 #undef SW
@@ -535,15 +531,107 @@ static void op_32(struct pcc *c, uint32_t op);
 #undef RW
 #undef FW
 #undef N
+/* SOMA_1278_VENTANAS: tras un prefijo: operandos de 32 o 16 bits, con direcciones de 32 o 16 */
+#define UNA
+#define TAM 4
+#define UW uint32_t
+#define SW int32_t
+#define RW(i) c->r[(i) & 7].d
+#define ADR 4
+#define N(x) x##_3232
+#define NG(x) x##_32
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
 #undef NG
+#undef N
+#undef ADR
 #define TAM 2
 #define UW uint16_t
 #define SW int16_t
 #define RW(i) c->r[(i) & 7].w
-#define FW f16(c)
-#define N(x) x##_r16
+#define ADR 4
+#define N(x) x##_1632
 #define NG(x) x##_16
 #include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
+#undef NG
+#undef N
+#undef ADR
+#define TAM 4
+#define UW uint32_t
+#define SW int32_t
+#define RW(i) c->r[(i) & 7].d
+#define ADR 2
+#define N(x) x##_3216
+#define NG(x) x##_32
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
+#undef NG
+#undef N
+#undef ADR
+#define TAM 2
+#define UW uint16_t
+#define SW int16_t
+#define RW(i) c->r[(i) & 7].w
+#define ADR 2
+#define N(x) x##_1616
+#define NG(x) x##_16
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
+#undef NG
+#undef N
+#undef ADR
+#undef UNA
+#define TAM 4
+#define UW uint32_t
+#define SW int32_t
+#define RW(i) c->r[(i) & 7].d
+#define ADR 4
+#define N(x) x##_r32
+#define NG(x) x##_32
+#define NS(x) x##_3232
+#define NT(x) x##_1632
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
+#undef NG
+#undef N
+#undef ADR
+#undef NS
+#undef NT
+#define TAM 2
+#define UW uint16_t
+#define SW int16_t
+#define RW(i) c->r[(i) & 7].w
+#define ADR 2
+#define N(x) x##_r16
+#define NG(x) x##_16
+#define NS(x) x##_1616
+#define NT(x) x##_3216
+#include "pc_cpu_rap.inc"
+#undef TAM
+#undef UW
+#undef SW
+#undef RW
+#undef NG
+#undef N
+#undef ADR
+#undef NS
+#undef NT
 #endif
 
 /* ---------------------------------------------------------------- el bucle */

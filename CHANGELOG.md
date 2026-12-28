@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1278_VENTANAS -->
+### Windows de 16 bits, casi el doble de rápido en SOMA PC (1278)
+
+- El procesador emulado carga segmentos y hace llamadas lejanas sin salir del camino rápido. En código como el de Windows 3.1 y 95 pasa de 104 a 183 millones de instrucciones por segundo.
+
 <!-- SOMA_1277_VELOCIDAD_DE_VERDAD -->
 ### Cada ordenador emulado, a la velocidad que tuvo (1277)
 

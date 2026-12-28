@@ -31,7 +31,8 @@ static struct desc d_286(const struct pcc *c, struct desc d) { if (c->nivel < PC
 static struct desc d_lee(struct pcc *c, uint32_t sel, uint32_t vec) { uint32_t p = d_dir(c, sel, vec); struct desc d; d.a = sis_l(c, p, 4); d.b = sis_l(c, p + 4, 4); return d_286(c, d); }
 static struct pcc_seg d_seg(const struct pcc *c, uint32_t sel, struct desc d)
 {
-    struct pcc_seg s; __builtin_memset(&s, 0, sizeof s); s.sel = (uint16_t)sel; s.base = d_base(c, d); s.lim = d_lim(c, d); s.attr = (uint16_t)((d.b >> 8) & (c->nivel >= PCN_386 ? 0xF0FF : 0xFF));
+    struct pcc_seg s;                                      /* la cabecera, de una vez: a trozos, leerla despues entera hace esperar */
+    s.cab = (uint64_t)d_base(c, d) << 32 | ((d.b >> 8) & (c->nivel >= PCN_386 ? 0xF0FFu : 0xFFu)) << 16 | (sel & 0xFFFF); s.lim = d_lim(c, d); s.nada = 0; s.nr = s.nw = 0;
     return s;
 }
 /* cuanto se puede leer y escribir en el segmento sin mirar mas (0: por el camino lento, que decide) */
@@ -59,14 +60,37 @@ static int permite(const struct pcc *c, const struct pcc_seg *s, uint32_t off, i
 }
 
 /* ---------------------------------------------------------------- cargar un segmento de datos o de pila */
+/* SOMA_1278_VENTANAS: un programa de ventanas de 16 bits carga un segmento cada cuatro o cinco instrucciones, y casi siempre los mismos. Las comprobaciones dependen del
+ * selector, del anillo, de para que es y de los ocho bytes del descriptor: si todo es igual que la ultima vez que valio, vale otra vez. Los ocho bytes se leen siempre */
+enum { DC_DATOS, DC_PILA, DC_CODIGO };
+INL uint32_t dc_clave(uint32_t sel, uint32_t que, uint32_t cpl) { return sel | que << 16 | cpl << 18 | 0x80000000u; }
+#define DC(c, sel) (&(c)->dc[((sel) >> 3 ^ (sel) >> 9) & 63])
+INL const struct pcc_seg *dc_mira(struct pcc *c, uint32_t sel, uint32_t que, uint32_t cpl)
+{
+#ifdef PCC_SIN_PRISA                                                        /* las pruebas: el camino de siempre, para comparar */
+    return 0;
+#endif
+    if (DC(c, sel)->clave != dc_clave(sel, que, cpl)) return 0;
+    uint32_t b = sel & 4 ? c->ldt.base : c->gdt.base, l = sel & 4 ? c->ldt.lim : c->gdt.lim, p = b + (sel & 0xFFF8);
+    const struct pcc_tlb *t = &c->tlb[0][p >> 12 & (PCC_TLB - 1)]; uint64_t v;
+    if ((sel | 7) > l || ((sel & 4) && !c->ldt.sel) || t->r != p >> 12 || (p & 0xFFF) > 0xFF8) return 0;
+    __builtin_memcpy(&v, (const void *)(t->d + p), 8);
+    return v == DC(c, sel)->crudo ? &DC(c, sel)->s : 0;
+}
+static void dc_pon(struct pcc *c, uint32_t sel, uint32_t que, uint32_t cpl, struct desc d, const struct pcc_seg *s)      /* d: como estaba en la tabla, ya usado */
+{
+    if (!(d.b & 0x100) || !PM(c)) return;
+    DC(c, sel)->clave = dc_clave(sel, que, cpl); DC(c, sel)->crudo = (uint64_t)d.b << 32 | d.a; DC(c, sel)->s = *s; derechos(c, &DC(c, sel)->s);
+}
 static struct pcc_seg pila_nueva(struct pcc *c, uint32_t sel, uint32_t cpl, uint32_t vec)
 {
+    { const struct pcc_seg *q = dc_mira(c, sel, DC_PILA, cpl); if (q) return *q; }
     if (!(sel & 0xFFFC)) falta(c, vec, vec == PCX_GP ? 0 : sel & 0xFFFC);
     struct desc d = d_lee(c, sel, vec);
     if ((sel & 3) != cpl || D_DPL(d) != cpl || (D_TIPO(d) & 0x1A) != 0x12) falta(c, vec, sel & 0xFFFC);
     if (!D_P(d)) falta(c, PCX_SS, sel & 0xFFFC);
-    usado(c, sel, d); d.b |= 0x100;
-    return d_seg(c, sel, d);
+    usado(c, sel, d); struct desc o = d; d.b |= 0x100;
+    struct pcc_seg s = d_seg(c, sel, d); dc_pon(c, sel, DC_PILA, cpl, o, &s); return s;
 }
 static void carga_real(struct pcc *c, int s, uint32_t sel)
 {
@@ -82,12 +106,13 @@ static void datos_vec(struct pcc *c, int s, uint32_t sel, uint32_t vec)
     if (!(t & 0x10) || (t & 0x0A) == 8) falta(c, vec, sel & 0xFFFC);                          /* de sistema, o codigo que no se lee */
     if ((t & 0x0C) != 0x0C && (D_DPL(d) < (sel & 3) || D_DPL(d) < c->cpl)) falta(c, vec, sel & 0xFFFC);
     if (!D_P(d)) falta(c, PCX_NP, sel & 0xFFFC);
-    usado(c, sel, d); d.b |= 0x100;
-    pon_seg(c, s, d_seg(c, sel, d));
+    usado(c, sel, d); struct desc o = d; d.b |= 0x100;
+    pon_seg(c, s, d_seg(c, sel, d)); dc_pon(c, sel, DC_DATOS, c->cpl, o, &c->s[s]);
 }
 static void carga_seg(struct pcc *c, int s, uint32_t sel)
 {
     if (!PM(c)) { carga_real(c, s, sel); return; }
+    { const struct pcc_seg *q = dc_mira(c, sel, s == PC_SS ? DC_PILA : DC_DATOS, c->cpl); if (q) { c->s[s] = *q; return; } }
     if (s == PC_SS) pon_seg(c, s, pila_nueva(c, sel, c->cpl, PCX_GP)); else datos_vec(c, s, sel, PCX_GP);
 }
 
@@ -176,13 +201,24 @@ static void tarea_sel(struct pcc *c, uint32_t sel, int modo, uint32_t vuelve, in
 static struct pcc_seg codigo(struct pcc *c, uint32_t sel, struct desc d, uint32_t cpl)
 {
     uint32_t t = D_TIPO(d);
+#ifndef PCC_SIN_PRISA
+    if (DC(c, sel)->clave == dc_clave(sel, DC_CODIGO, cpl) && DC(c, sel)->crudo == ((uint64_t)d.b << 32 | d.a)) return DC(c, sel)->s;
+#endif
     if ((t & 0x18) != 0x18 || (t & 4 ? D_DPL(d) > cpl : D_DPL(d) != cpl)) falta(c, PCX_GP, sel & 0xFFFC);
     if (!D_P(d)) falta(c, PCX_NP, sel & 0xFFFC);
-    usado(c, sel, d); d.b |= 0x100;
-    return d_seg(c, (sel & 0xFFFC) | cpl, d);
+    usado(c, sel, d); struct desc o = d; d.b |= 0x100;
+    struct pcc_seg s = d_seg(c, (sel & 0xFFFC) | cpl, d); dc_pon(c, sel, DC_CODIGO, cpl, o, &s); return s;
 }
 static void lejos_prot(struct pcc *c, uint32_t sel, uint32_t e, int llama, int n)
 {
+    const struct pcc_seg *sa = dc_mira(c, sel, DC_CODIGO, c->cpl);
+    if (sa && e <= sa->lim) {
+        const struct pcc_seg *pi = &c->s[PC_SS]; uint32_t m = pi->attr & 0x4000 ? NADA : 0xFFFFu, sp = c->r[PC_SP].d, a = (sp - (uint32_t)n) & m, b = (sp - 2u * (uint32_t)n) & m;
+        if (!llama || (cabe(pi->nw, a, n) && cabe(pi->nw, b, n))) {
+            if (llama) { en(c, pi->base + a, c->s[PC_CS].sel, n); en(c, pi->base + b, EIP(c), n); sp_pon(c, b); }
+            c->s[PC_CS] = *sa; sin_codigo(c, e); return;
+        }
+    }
     if (!(sel & 0xFFFC)) falta(c, PCX_GP, 0);
     struct desc d = d_lee(c, sel, PCX_GP); uint32_t t = D_TIPO(d), sale = EIP(c);
     if (t & 0x10) {
@@ -246,6 +282,7 @@ static void limpia_segs(struct pcc *c)
 static void vuelve_a(struct pcc *c, uint32_t sel, uint32_t e, uint32_t ya, uint32_t k, int n)
 {
     uint32_t rpl = sel & 3;
+    if (rpl == c->cpl) { const struct pcc_seg *q = dc_mira(c, sel, DC_CODIGO, c->cpl); if (q && e <= q->lim) { sp_pon(c, c->r[PC_SP].d + ya + k); c->s[PC_CS] = *q; sin_codigo(c, e); return; } }
     if (!(sel & 0xFFFC)) falta(c, PCX_GP, 0);
     struct desc d = d_lee(c, sel, PCX_GP);
     if (rpl < c->cpl) falta(c, PCX_GP, sel & 0xFFFC);

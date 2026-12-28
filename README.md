@@ -1075,6 +1075,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: el teclado sigue funcionando después de reiniciar desde un programa de DOS ([1275](docs/PARCHE_1275_OTRO_ARRANQUE.md)). <!-- SOMA_1275_OTRO_ARRANQUE -->
 - Las teclas F1 a F12, Alt y Alt+F4 son del ordenador emulado cuando está delante ([1276](docs/PARCHE_1276_TECLAS_F.md)). <!-- SOMA_1276_TECLAS_F -->
 - SOMA PC y SOMA MAC: cada ordenador a la velocidad que tuvo, y el botón Turbo solo en los que lo llevaban ([1277](docs/PARCHE_1277_VELOCIDAD_DE_VERDAD.md)). <!-- SOMA_1277_VELOCIDAD_DE_VERDAD -->
+- SOMA PC: el código de Windows de 16 bits va casi al doble ([1278](docs/PARCHE_1278_VENTANAS.md)). <!-- SOMA_1278_VENTANAS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -21,7 +21,7 @@ enum { PCX_DE = 0, PCX_DB = 1, PCX_BP = 3, PCX_OF = 4, PCX_BR = 5, PCX_UD = 6, P
        PCX_SS = 12, PCX_GP = 13, PCX_PF = 14, PCX_MF = 16 };
 
 union pcc_reg { uint32_t d; uint16_t w; uint8_t b[4]; };              /* los dos anfitriones son little-endian */
-struct pcc_seg { uint16_t sel, attr; uint32_t base, lim; uint64_t nr, nw; };   /* attr: P DPL S tipo, y arriba G D; nr, nw: bytes que se pueden leer y escribir
+struct pcc_seg { union { struct { uint16_t sel, attr; uint32_t base; }; uint64_t cab; }; uint32_t lim, nada; uint64_t nr, nw; };   /* attr: P DPL S tipo, y arriba G D; nr, nw: bytes que se pueden leer y escribir
                                                                        * desde el principio sin mirar mas (SOMA_1208_PC_PROTEGIDO) */
 /* SOMA_1212_PC_X87: el coprocesador: los registros por su sitio fisico, top aparte y hay, un bit por cada uno ocupado */
 struct pcc_fpu { struct f80 r[8]; uint32_t ip, dp; uint16_t cw, sw, cs, ds, op; uint8_t top, hay; };
@@ -61,6 +61,8 @@ struct pcc {
     uint32_t ex_vec, ex_err;
     uint8_t cbuf[4];                   /* codigo que no esta en memoria directa: de un byte en un byte */
     uint16_t tu[256], tn; uint8_t grande;       /* SOMA_1245_PC_CIRRUS: que huecos de la TLB se han llenado (para vaciar solo esos) y si hay paginas de 4 MB */
+    /* SOMA_1278_VENTANAS: los ultimos descriptores cargados sin faltas: que selector y para que (clave), los ocho bytes que tenia y el segmento que sale */
+    struct { uint64_t crudo; uint32_t clave; struct pcc_seg s; } dc[64];
     struct pcc_tlb tlb[2][PCC_TLB], *t;  /* la del sistema y la del anillo 3; t, la de ahora */
     soma_salto_t salto;
     void *ctx;
