@@ -1119,7 +1119,7 @@ static void linea(char *o, uint32_t max, const char *a, const char *b) { cat(o, 
 static void pide_texto(int cual) { g_txt_que = cual; g_txt_ok = 0; quiere(Q_TEXTO); for (int i = 0; i < 100 && !g_txt_ok && g_on; i++) thread_sleep(10); }
 static void guarda_informe(char *o, uint32_t max)
 {
-    static const char *const L[] = { "BOOTLOG.TXT", "DETLOG.TXT", "DETCRASH.LOG", "SETUPLOG.TXT", "NDISLOG.TXT" }; char r[96], d[96]; int bien = 0;
+    static const char *const L[] = { "BOOTLOG.TXT", "DETLOG.TXT", "DETCRASH.LOG", "SETUPLOG.TXT", "NDISLOG.TXT", "WINDOWS/IOS.LOG" }; char r[96], d[96]; int bien = 0;
 #ifndef WEB_HOST_TEST
     if (!unid_activa(UNID_USUARIO)) { cat(o, "Con Mi unidad (el pendrive de SOMA) se guardar\303\255a como archivo\n", max); return; }
 #endif
@@ -1131,7 +1131,8 @@ static void guarda_informe(char *o, uint32_t max)
     if (vfs_write(INF "/INFORME.TXT", b, slen(b)) >= 0) bien = 1;
     kfree(b);
     for (uint32_t i = 0; i < sizeof L / sizeof *L; i++) {
-        cpy(r, PCU_RUTA "/", sizeof r); cat(r, L[i], sizeof r); cpy(d, INF "/", sizeof d); cat(d, L[i], sizeof d); long t = (long)vfs_size(r); if (t <= 0 || t > (4 << 20)) continue;
+        cpy(r, PCU_RUTA "/", sizeof r); cat(r, L[i], sizeof r); const char *nom = L[i]; for (const char *z = nom; *z; z++) if (*z == '/') nom = z + 1;
+        cpy(d, INF "/", sizeof d); cat(d, nom, sizeof d); long t = (long)vfs_size(r); if (t <= 0 || t > (4 << 20)) continue;
         uint32_t n = 0; char *q = vfs_read_alloc(r, &n); if (q) { (void)vfs_write(d, q, n); kfree(q); }
     }
     cat(o, bien ? "Guardado en Mi unidad, en la carpeta \"SOMA PC informe\"\n" : "No se pudo guardar en Mi unidad\n", max);

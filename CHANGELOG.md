@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1289_DISCO_WINDOWS -->
+### El disco duro de Windows 95, con su propio controlador (1289)
+
+- Windows 95 ya puede reconocer el disco de SOMA PC como suyo, en vez de usarlo por la BIOS en modo de compatibilidad
+
 <!-- SOMA_1288_RATON_WINDOWS -->
 ### El ratón en Windows 3.x (1288)
 

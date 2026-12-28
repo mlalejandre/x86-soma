@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1010 documentos.
+1011 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1289 | [El disco duro de Windows 95, con su propio controlador](PARCHE_1289_DISCO_WINDOWS.md) |
 | 1288 | [El raton en Windows 3.x: se frenaba hasta pararse](PARCHE_1288_RATON_WINDOWS.md) |
 | 1287 | [Las banderas de una division, como en un 386 de verdad](PARCHE_1287_BANDERAS.md) |
 | 1286 | [El teclado de 102 teclas en MS-DOS](PARCHE_1286_QUE_TECLADO.md) |

@@ -95,6 +95,7 @@ void pcc_reinicia(struct pcc *c, int nivel);          /* CS:IP = FFFF:0000 (F000
 int  pcc_corre(struct pcc *c, int n);
 void pcc_tlb_vacia(struct pcc *c);                    /* tras cambiar el mapa de memoria o la linea A20 */
 uint32_t pcc_eip(const struct pcc *c);
+int pcc_vedado(struct pcc *c, uint32_t puerto);       /* SOMA_1289_DISCO_WINDOWS: en modo virtual 8086 y con ese puerto vigilado por el sistema */
 void pcc_salta_a(struct pcc *c, uint16_t cs, uint32_t eip);   /* modo real */
 uint32_t pcc_flags(const struct pcc *c);
 void pcc_flags_pon(struct pcc *c, uint32_t f);

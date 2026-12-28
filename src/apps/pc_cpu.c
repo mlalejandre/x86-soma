@@ -681,6 +681,11 @@ static NOINL void tramo(struct pcc *c)
         if (RARO(tf) && !c->sombra) { c->dr[6] |= 0x4000; interrumpe(c, PCX_DB, EIP(c), I_FALTA, 0); }
     }
 }
+int pcc_vedado(struct pcc *c, uint32_t p)
+{
+    if (!(c->cr0 & 1) || !(c->fl & PF_VM) || !(c->tr.attr & 8) || c->tr.lim < 0x67) return 0;
+    uint32_t o = sis_l(c, c->tr.base + 0x66, 2) + (p >> 3); return o > c->tr.lim || (sis_l(c, c->tr.base + o, 1) >> (p & 7) & 1);
+}
 int NOINL pcc_corre(struct pcc *c, int n)
 {
     c->quedan = n; c->excep = 0; c->pide_salir = 0;

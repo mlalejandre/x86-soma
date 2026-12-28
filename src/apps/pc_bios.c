@@ -7,6 +7,7 @@
 #include "pc_cd.h"
 #include "pc_letra.h"
 #include "pc_letra8.h"
+#include "pc_hd_rom.h"
 
 #define AL c->r[PC_AX].b[0]
 #define AH c->r[PC_AX].b[1]
@@ -32,6 +33,7 @@ enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3, S_RTC = 0x70 
 #define L16   0xB000u         /* SOMA_1206_PC_VGA: las letras: 8x16, 8x14 y 8x8 */
 #define L14   0xC000u
 #define L8    0xD000u
+#define HDROM 0x8400u         /* SOMA_1289_DISCO_WINDOWS: la INT 13h por los puertos */
 #define RAT   0xF980u         /* la IRQ del raton */
 #define I_FD  0xF9E0u         /* SOMA_1220_PC_IDE: la IRQ 6 (disquetes) y la 14 (disco duro) dejan dicho en la memoria de la BIOS que ha pasado */
 #define I_HD  0xFA00u
@@ -61,6 +63,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t Q[3] = { 0x83, 0x86, 0x87 }; for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, Q[n], 0xCB }; pon(r, 0xF830 + 16 * n, s, sizeof s); } }      /* SOMA_1261_UNIDADES */
+    if (m->perfil->nivel >= PCN_386) { static const uint8_t s[] = { 0xE9, 0xCD, 0xA2 }; pon(r, HDROM, PC_HDROM, sizeof PC_HDROM); pon(r, ENT + 0x130, s, sizeof s); }      /* SOMA_1289_DISCO_WINDOWS */
     { static const uint8_t s[] = { 0x0F, 0x3F, 0xA0, 0xCB }; pon(r, 0xF860, s, sizeof s); pon(r, 0xF868, s, sizeof s); }      /* SOMA_1270_APAGAR */
     /* SOMA_1274_COMO_IBM: la INT 1Dh, los valores de la tarjeta de 1981 en cada modo (40 y 80 columnas, graficos y monocromo), lo que ocupa, sus columnas y su registro de modo */
     { static const uint8_t s[88] = { 0x38, 0x28, 0x2D, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x71, 0x50, 0x5A, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x38, 0x28, 0x2D, 0x0A, 0x7F, 6, 0x64, 0x70, 2, 1, 6, 7, 0, 0, 0, 0,
@@ -538,6 +541,27 @@ static int int70(struct pc_maq *m)
     }
     return (v & 0x20) != 0;
 }
+/* SOMA_1289_DISCO_WINDOWS: Windows 95 pide un sector a la BIOS con los puertos del disco vigilados, y si no la ve tocarlos no se fia: «ESDI trap handler not called», y el disco se queda en
+ * modo de compatibilidad. Con ellos vedados, la ROM (tests/asm/pc_hd_1289.asm) hace la orden por los puertos, como las BIOS de verdad. n: 8Ah, por donde se hace; 8Bh, la prepara; 8Ch, acaba */
+static int hd_puertos(struct pc_maq *m, uint8_t n)
+{
+    struct pcc *c = &m->c; uint32_t f = AH, u = DL & 0x7F, k = AL; const struct pc_disco *d = &m->d[2 + (u & 1)];
+    uint32_t cil = CH | (uint32_t)(CL & 0xC0) << 2, s = CL & 63, h = DH;
+    if (n == 0x8A) {
+        int si = (DL & 0x80) && u < 2 && d->total && !m->esperando && !m->tor.tipo && (f == 2 || f == 3 || f == 4 || f == 0x0C || f == 0x10 || f == 0x11) && pcc_vedado(c, 0x1F7);
+        if (si && f <= 4) { uint32_t l = s ? (cil * d->cab + h) * d->sec + s - 1 : 0; si = s && s <= d->sec && h < d->cab && cil < d->cil && k && k < 128 && l < d->total && k <= d->total - l && !(f == 3 && d->solo_lee); }
+        pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_C) | (si ? PF_C : 0)); return si ? 0 : int13(m);
+    }
+    if (n == 0x8B) {
+        const struct pc_ide_c *i = &m->ide.k[0]; uint32_t l = s ? (cil * d->cab + h) * d->sec + s - 1 : 0, o = f == 2 ? 0x20 : f == 3 ? 0x30 : f == 4 ? 0x40 : f == 0x0C ? 0x70 : f == 0x11 ? 0x10 : 0, t = ES(BX);
+        uint32_t dev = 0xA0 | (u & 1) << 4; if (d->cab == i->cab[u & 1] && d->sec == i->spt[u & 1]) dev |= h; else { dev |= 0x40 | (l >> 24 & 15); cil = l >> 8 & 0xFFFF; s = l & 0xFF; }      /* con otra cuenta de cabezas, por numero de sector */
+        SI = (uint16_t)(dev << 8 | o); BX = (uint16_t)(s << 8 | k); CX = (uint16_t)cil; c->r[PC_BP].w = f == 2 ? 1 : f == 3 ? 2 : 0; DI = t & 15; c->s[PC_ES].sel = (uint16_t)(t >> 4); c->s[PC_ES].base = t & ~15u;
+        return 0;
+    }
+    uint32_t p = c->s[PC_SS].base + c->r[PC_SP].w, a = pcc_l16(c, p + 16), e = !AL ? 0 : AH & 0x80 ? 0x80 : AH & 0x40 ? 0x10 : AH & 0x10 ? 4 : AH & 4 ? 1 : 0x20;      /* la pila de la rutina: AX, el ultimo; y luego IP, CS y las banderas */
+    pcc_e16(c, p + 16, (uint16_t)(e << 8 | (e ? 0 : a & 0xFF))); pcc_e16(c, p + 22, (uint16_t)((pcc_l16(c, p + 22) & ~1u) | (e != 0))); m->d_err = (uint8_t)e; p8(c, 0x74, e);
+    return 0;
+}
 /* SOMA_1270_APAGAR: la gestion de energia (APM 1.2, desde el 486): lo que usan Windows 95, FreeDOS o KolibriOS para apagar el PC de verdad y para decir que no tienen nada que hacer.
  * Escrito a partir de la especificacion de Intel y Microsoft. 0, o el error en AH. Se llega por la INT 15h (53h) o por las puertas de F000:F860 (16 bits) y F868 (32) */
 static int apm(struct pc_maq *m, int real)
@@ -790,6 +814,8 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x11: AX = b16(c, 0x10); return 0;
     case 0x12: AX = b16(c, 0x13); return 0;
     case 0x13: pcm_caja_bios(m, 0); return int13(m);
+    case 0x8A: pcm_caja_bios(m, 0); return hd_puertos(m, n);
+    case 0x8B: case 0x8C: return hd_puertos(m, n);
     case 0x14: AH = 0x80; return 0;                   /* sin puerto serie */
     case 0x15: return int15(m);
     case 0x16: return int16(m);

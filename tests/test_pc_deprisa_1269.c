@@ -18,10 +18,12 @@
 #define pcc_l16 g_l16
 #define pcc_e8 g_e8
 #define pcc_e16 g_e16
+#define pcc_vedado g_vedado
 void g_reinicia(struct pcc *c, int nivel); int g_corre(struct pcc *c, int n); void g_tlb_vacia(struct pcc *c); uint32_t g_eip(const struct pcc *c); void g_salta_a(struct pcc *c, uint16_t cs, uint32_t eip); uint32_t g_flags(const struct pcc *c); void g_flags_pon(struct pcc *c, uint32_t f);
-uint8_t g_l8(struct pcc *c, uint32_t lin); uint16_t g_l16(struct pcc *c, uint32_t lin); void g_e8(struct pcc *c, uint32_t lin, uint8_t v); void g_e16(struct pcc *c, uint32_t lin, uint16_t v);
+uint8_t g_l8(struct pcc *c, uint32_t lin); uint16_t g_l16(struct pcc *c, uint32_t lin); void g_e8(struct pcc *c, uint32_t lin, uint8_t v); void g_e16(struct pcc *c, uint32_t lin, uint16_t v); int g_vedado(struct pcc *c, uint32_t p);
 #include "pc_cpu.c"
 #undef PCC_SIN_PRISA
+#undef pcc_vedado
 #undef pcc_reinicia
 #undef pcc_corre
 #undef pcc_eip
