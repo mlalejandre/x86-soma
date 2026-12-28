@@ -513,6 +513,8 @@ static void medidas(uint32_t cil, uint32_t *n, uint32_t *spc, uint32_t *spf)
     uint32_t c = (*n - 1 - 32) / *spc + 2;
     *spf = (c * 2 + 511) / 512;
 }
+/* SOMA_1283_MAS_A_MANO: con mas de 1024 cilindros de 16 cabezas, lo que hacian las BIOS desde 1994: el doble de cabezas y la mitad de cilindros, hasta que quepa. La nuestra lo toma de aqui */
+static uint32_t cabezas(uint32_t cil) { uint32_t h = 16; while (cil * 16 / h > 1024 && h < 128) h *= 2; return h; }
 uint32_t pcf_nuevo_ocupa(uint32_t cil) { uint32_t n, c, f; medidas(cil, &n, &c, &f); return 63 + 1 + 2 * f + 32; }
 int pcf_nuevo(uint32_t cil, uint32_t serie, uint32_t lba, uint8_t *b)
 {
@@ -520,13 +522,13 @@ int pcf_nuevo(uint32_t cil, uint32_t serie, uint32_t lba, uint8_t *b)
     __builtin_memset(b, 0, 512);
     if (!lba) {
         cp(b, PCF_MBR, 446); p32(b + 440, serie);
-        uint8_t *p = b + 446; uint32_t u = cil - 1; if (u > 1023) u = 1023;
-        p[0] = 0x80; p[1] = 1; p[2] = 1; p[3] = 0; p[4] = n < 65536 ? 4 : 6; p[5] = 15; p[6] = (uint8_t)(63 | (u >> 2 & 0xC0)); p[7] = (uint8_t)u; p32(p + 8, 63); p32(p + 12, n);
+        uint8_t *p = b + 446; uint32_t h = cabezas(cil), u = cil * 16 / h - 1; if (u > 1023) u = 1023;
+        p[0] = 0x80; p[1] = 1; p[2] = 1; p[3] = 0; p[4] = n < 65536 ? 4 : 6; p[5] = (uint8_t)(h - 1); p[6] = (uint8_t)(63 | (u >> 2 & 0xC0)); p[7] = (uint8_t)u; p32(p + 8, 63); p32(p + 12, n);
         b[510] = 0x55; b[511] = 0xAA; return 1;
     }
     if (lba == 63) {
         cp(b, PCF_VBR, 512); cp(b + 3, "SOMAPC10", 8);
-        p16(b + 11, 512); b[13] = (uint8_t)spc; p16(b + 14, 1); b[16] = 2; p16(b + 17, 512); p16(b + 19, n < 65536 ? n : 0); b[21] = 0xF8; p16(b + 22, spf); p16(b + 24, 63); p16(b + 26, 16); p32(b + 28, 63);
+        p16(b + 11, 512); b[13] = (uint8_t)spc; p16(b + 14, 1); b[16] = 2; p16(b + 17, 512); p16(b + 19, n < 65536 ? n : 0); b[21] = 0xF8; p16(b + 22, spf); p16(b + 24, 63); p16(b + 26, cabezas(cil)); p32(b + 28, 63);
         p32(b + 32, n < 65536 ? 0 : n); b[36] = 0x80; b[38] = 0x29; p32(b + 39, serie); cp(b + 43, "SOMA PC    ", 11); cp(b + 54, "FAT16   ", 8);
         return 1;
     }

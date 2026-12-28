@@ -1019,7 +1019,7 @@ static void hz_activa(uint32_t wid)
 static void hz_todo_abierto(void);                      /* SOMA_474_HZ_ABIERTO: al final */
 
 /* ---- menu de apagar: Apagar / Reiniciar / Bloquear, con confirmacion (segundo clic en 5 s, como las tarjetas de siempre) ---- */
-struct hz_menu_ap { int n, accion[4], armada; uint64_t hasta; struct hz_rect r; int32_t fila; int ns; int32_t cab; char sg[140]; };   /* SOMA_953_A_SALVO: ns, lo que hay sin guardar */
+struct hz_menu_ap { int n, accion[4], armada; uint64_t hasta; struct hz_rect r; int32_t fila; int ns, maq; int32_t cab; char sg[140]; };   /* SOMA_953_A_SALVO: ns, lo que hay sin guardar */
 static const char *hz_ap_txt(int a, int armada, int ns)
 {
     if (a == 4) return "Guardar todo y apagar";
@@ -1028,7 +1028,7 @@ static const char *hz_ap_txt(int a, int armada, int ns)
 }
 static void hz_ap_geom(struct hz_menu_ap *M, uint32_t W, uint32_t H)
 {
-    M->fila = 40; M->cab = M->ns ? 56 : 0; M->r.w = M->ns ? 330 : 260; M->r.h = M->n * M->fila + 16 + M->cab;
+    M->fila = 40; M->cab = (M->ns ? 56 : 0) + (M->maq ? 56 : 0); M->r.w = M->ns || M->maq ? 330 : 260; M->r.h = M->n * M->fila + 16 + M->cab;
     M->r.x = (int32_t)W - M->r.w - 18; M->r.y = hz_junto_barra_y(H, M->r.h, 0);   /* SOMA_503_CAJONES: pegado a la barra */
 }
 static void hz_ap_dib(void *ctx, uint32_t W, uint32_t H)
@@ -1041,6 +1041,12 @@ static void hz_ap_dib(void *ctx, uint32_t W, uint32_t H)
         si_icon(SI_SAVE, M->r.x + 26, M->r.y + 36, 18, 0x00FBBF24u);
         si_text(M->r.x + 46, M->r.y + 14, 22, M->ns == 1 ? "Hay algo sin guardar" : "Hay trabajo sin guardar", 14, 0x00FBBF24u, 1);
         si_text_fit(M->r.x + 46, M->r.y + 36, 20, M->sg, M->r.w - 62, 12, 0x00B8C4DAu, 0);
+    }
+    if (M->maq) {                                            /* SOMA_1283_MAS_A_MANO: un ordenador emulado en marcha: su Windows se corta de golpe */
+        int32_t y = M->r.y + (M->ns ? 56 : 0);
+        si_icon(SI_POWER, M->r.x + 26, y + 36, 18, 0x00FBBF24u);
+        si_text(M->r.x + 46, y + 14, 22, M->maq == 1 ? "SOMA PC est\303\241 encendido" : M->maq == 2 ? "SOMA MAC est\303\241 encendido" : "SOMA PC y SOMA MAC, encendidos", 14, 0x00FBBF24u, 1);
+        si_text_fit(M->r.x + 46, y + 36, 20, "Mejor ap\303\241galo antes desde dentro", M->r.w - 62, 12, 0x00B8C4DAu, 0);
     }
     for (int i = 0; i < M->n; ++i) {
         struct hz_rect f = { M->r.x + 8, M->r.y + 8 + M->cab + i * M->fila, M->r.w - 16, M->fila - 4 };
@@ -1079,6 +1085,7 @@ static void hz_menu_apagar(void)
     static struct hz_menu_ap M;
     M.n = 0; M.armada = 0;
     M.ns = salvo_frase(M.sg, sizeof M.sg);                   /* SOMA_953_A_SALVO */
+    M.maq = (pc_app_encendida() ? 1 : 0) | (mac_app_encendida() ? 2 : 0);
     if (M.ns) M.accion[M.n++] = 4;
     M.accion[M.n++] = 1; M.accion[M.n++] = 2;
     if (gui_bloqueo_hay_clave()) M.accion[M.n++] = 3;

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1283_MAS_A_MANO -->
+### SOMA PC y SOMA MAC más a mano, y discos de hasta 2 GB (1283)
+
+- los Pentium ofrecen discos duros de 1 y 2 GB; doble clic en un ordenador lo enciende; y al apagar SOMA avisa si hay uno encendido
+
 <!-- SOMA_1282_WINDOWS_APM -->
 ### Windows 95 y la gestión de energía (1282)
 

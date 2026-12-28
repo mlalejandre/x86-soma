@@ -727,8 +727,9 @@ static void cambia_per(int k)                    /* otro ordenador, con su disco
 }
 
 /* ---------------------------------------------------------------- SOMA_1204_PC_DISCO: un disco duro nuevo */
-static const uint32_t TAM_CIL[3] = { 203, 508, 1015 };                   /* 100, 250 y 500 MB */
-static const char *const TAM_T[3] = { "100 MB", "250 MB", "500 MB" };
+static const uint32_t TAM_CIL[5] = { 203, 508, 1015, 2048, 4096 };       /* 100, 250 y 500 MB; SOMA_1283_MAS_A_MANO: en los Pentium, de 500 MB a 2 GB, como los que traian */
+static const char *const TAM_T[5] = { "100 MB", "250 MB", "500 MB", "1 GB", "2 GB" };
+#define TAM_1 (g_per == 3 || g_per == 5 ? 2 : 0)
 static volatile int g_crea; static uint32_t g_crea_cil; static char g_crea_r[RUTA]; static int g_crea_per;      /* para que ordenador: se puede cambiar mientras se hace */
 static int crea_avance(int pc)
 {
@@ -977,7 +978,7 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         tx(cx + 20, cy + 14, 28, "Un disco duro nuevo para C:", 15, C_TXT, 1);
         txc(cx + 20, cy + 46, cw - 40, 22, "Se guarda en Mi unidad, en la carpeta SOMA PC, ya con formato.", 12, C_DIM, 0);
         txc(cx + 20, cy + 68, cw - 40, 22, "Lo ver\303\241s tambi\303\251n en Archivos, como SOMA PC (C:).", 12, C_DIM, 0);
-        int qx = cx + 20; for (int i = 0; i < 3; i++) qx += boton(qx, cy + 116, TAM_T[i], 1, Z_TAM, i) + 8;
+        int qx = cx + 20; for (int i = TAM_1; i < TAM_1 + 3; i++) qx += boton(qx, cy + 116, TAM_T[i], 1, Z_TAM, i) + 8;
         if (qx + tw("Ya tengo uno", 12, 1) + 26 + 8 + tw("Cancelar", 12, 1) + 26 + 20 <= cx + cw) (void)boton(qx, cy + 116, "Ya tengo uno", 0, Z_DISCO, 2);
         (void)boton(cx + cw - 20 - tw("Cancelar", 12, 1) - 26, cy + 116, "Cancelar", 0, Z_DLG_NO, 0);
     }
@@ -1045,7 +1046,7 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
             if (q == Z_JPROG) j->cual = (j->cual + 1) % j->n; else if (q == Z_JPER) { int k = 0; while (k < N_PER && PER_O[k] != j->per) k++; j->per = PER_O[(k + 1) % N_PER]; j->vel = V_SUYA[j->per]; } else j->vel = (uint8_t)vel_vale(j->per, j->vel + (q == Z_JMAS ? 1 : -1));
             juegos_guarda(); } break;
         case Z_VEL: pon_vel(vel_a() + id); break;
-        case Z_PER: cambia_per(id); break;
+        case Z_PER: { static uint64_t ult; static int cual; uint64_t t = timer_get_uptime_ms(); int dos = cual == id && t - ult < 450; ult = t; cual = id; cambia_per(id); if (dos && g_per == id) (void)enciende(); break; }      /* SOMA_1283_MAS_A_MANO: dos clics lo encienden */
         case Z_CHIP: g_vista = 0; g_fic.cual = -1; break;
         case Z_TURBO: pon_turbo(g_lento); break;
         case Z_S: abre_s(); break;
@@ -1200,8 +1201,8 @@ int pc_cmd(const char *a, char *o, uint32_t max)
     }
     if (empieza(a, "crea ")) {                   /* SOMA_1204_PC_DISCO: un disco duro nuevo, en MB */
         uint32_t mb = 0; for (const char *s = a + 5; *s >= '0' && *s <= '9' && mb < 10000; s++) mb = mb * 10 + (uint32_t)(*s - '0');
-        if (mb < 10 || mb > 504) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 504 MB", ""); return 1; }
-        (void)crea((mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT > 1024 ? 1024 : (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT); linea(o, max, g_msg, ""); return 1;
+        if (mb < 10 || mb > 2016) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 2016 MB", ""); return 1; }
+        { uint32_t c = (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT; if (c > 1024) c = (c + 7) & ~7u; (void)crea(c > 4096 ? 4096 : c); } linea(o, max, g_msg, ""); return 1;
     }
     if (empieza(a, "texto") || empieza(a, "informe") || empieza(a, "caja")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), por donde va la maquina, o con quien ha hablado */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }

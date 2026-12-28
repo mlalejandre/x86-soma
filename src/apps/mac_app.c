@@ -844,7 +844,7 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_COMPLETA: pide_completa(); break;
         case Z_PANT: g_pant = (g_pant + 1) % N_PANT; conf_guarda(); break;
         case Z_FICHA: if (ficha_a()) g_fic.cual = -1; else mfi_abre(&g_fic, MFI_MAC, mfi_busca(MOD_C[id])); break;
-        case Z_MOD: cambia_mod(id); break;
+        case Z_MOD: { static uint64_t ult; static int cual; uint64_t t = timer_get_uptime_ms(); int dos = cual == id && t - ult < 450; ult = t; cual = id; cambia_mod(id); if (dos && g_mod == id) (void)enciende(0); break; }      /* SOMA_1283_MAS_A_MANO: dos clics lo encienden */
         case Z_GAL: g_gal += id ? 1 : -1; break;
         case Z_SACA: saca(id); break;
         case Z_SIG: { char r[RUTA]; cpy(r, g_sig[id], RUTA); if (r[0]) elige(id, r); break; }

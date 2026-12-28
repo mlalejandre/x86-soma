@@ -96,7 +96,7 @@ static void juegos(void *a) { struct pide_j *p = (struct pide_j *)a; fresca(); p
 int pcu_juegos(struct pcj *o, int max) { struct pide_j p = { o, max, -1 }; unid_con_cerrojo(juegos, &p); return p.n; }
 int pcu_crea(const char *img, uint32_t cil, int (*avance)(int pc))
 {
-    if (cil < 20 || cil > 1024) return EXFAT_E_ARG;
+    if (cil < 20 || cil > 4096) return EXFAT_E_ARG;
     const uint32_t P = 2048; uint32_t tot = cil * PCF_CIL_SECT, ocupa = pcf_nuevo_ocupa(cil); int e = 0;
     uint8_t *b = (uint8_t *)kmalloc(P * 512u); if (!b) return EXFAT_E_NOMEM;
     uint32_t serie = ahora() ^ (uint32_t)hora_utc_seg();

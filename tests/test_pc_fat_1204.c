@@ -102,6 +102,9 @@ int main(int argc, char **av)
         nuevo(20); memcpy(img, bien, (size_t)400 * 512); free(bien);
     }
     /* en SOMA PC, un disco nuevo dice lo que falta */
+    /* SOMA_1283_MAS_A_MANO: los grandes: menos de 1024 cilindros con mas cabezas, y la BIOS y la particion dicen lo mismo */
+    { static const uint32_t G[4][3] = { { 1024, 16, 1024 }, { 1032, 32, 516 }, { 2048, 32, 1024 }, { 4096, 64, 1024 } };
+      for (int k = 0; k < 4; k++) { uint8_t m[512], v[512]; struct pc_disco d; memset(&d, 0, sizeof d); d.total = G[k][0] * PCF_CIL_SECT; (void)pcf_nuevo(G[k][0], 7, 0, m); (void)pcf_nuevo(G[k][0], 7, 63, v); pcm_geometria(&d, m); OK(d.cab == G[k][1] && d.sec == 63 && d.cil == G[k][2]); OK(v[26] == G[k][1] && v[13] <= 64 && (m[446 + 6] | m[446 + 7]) && m[446 + 5] == G[k][1] - 1); } }
     { nuevo(66); uint8_t *ram = malloc(640 * 1024); M.sectores = sec; pcm_disco(&M, 2, sect, 0); pcm_geometria(&M.d[2], img); pcm_enciende(&M, &PC_PERFILES[0], ram, 640 * 1024); for (int i = 0; i < 200; i++) (void)pcm_corre(&M, 10000); pcm_texto(&M, T, sizeof T); OK(strstr(T, "Disco duro 1: 32 MB")); OK(strstr(T, "no tiene sistema operativo")); free(ram); }
     if (argc > 1) { nuevo(208); OK(pcf_monta(&V, &IO) == 0); azar(400); FILE *f = fopen(av[1], "wb"); if (f) { fwrite(img, 512, sect, f); fclose(f); } }
     free(img); for (int i = 0; i < NF; i++) free(F[i].d);
