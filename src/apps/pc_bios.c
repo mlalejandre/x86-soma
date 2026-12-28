@@ -66,7 +66,7 @@ void pcb_rom(struct pc_maq *m)
     { static const uint8_t s[88] = { 0x38, 0x28, 0x2D, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x71, 0x50, 0x5A, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x38, 0x28, 0x2D, 0x0A, 0x7F, 6, 0x64, 0x70, 2, 1, 6, 7, 0, 0, 0, 0,
         0x61, 0x50, 0x52, 0x0F, 0x19, 6, 0x19, 0x19, 2, 0x0D, 0x0B, 0x0C, 0, 0, 0, 0, 0, 8, 0, 0x10, 0, 0x40, 0, 0x40, 40, 40, 80, 80, 40, 40, 80, 80, 0x2C, 0x28, 0x2D, 0x29, 0x2A, 0x2E, 0x1E, 0x29 }; pon(r, CRTC, s, sizeof s); }
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
-    { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
+    { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), (uint8_t)(m->perfil->nivel >= PCN_386 ? 0x40 : 0), 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
     /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
      * servicio deja el acarreo, llama a la rutina del programa, que esta apuntada en 0040:00F0 */
     for (uint32_t i = 0; i < 256; i++) { pon(r, L16 + i * 16, PC_LETRA[i], 16); pon(r, L14 + i * 14, PC_LETRA[i] + 1, 14); pon(r, L8 + i * 8, PC_LETRA8[i], 8); if (i < 128) pon(r, 0xFA6E + i * 8, PC_LETRA8[i], 8); }
@@ -414,6 +414,9 @@ static int tecla(struct pc_maq *m, uint8_t s)
     struct pcc *c = &m->c;
     uint32_t f = b8(c, 0x17), g = b8(c, 0x18), e = b8(c, 0x96) & 2, x = b8(c, 0x96);
     if (s == 0xFA || s == 0xFE) { p8(c, 0x97, b8(c, 0x97) | (s == 0xFA ? 0x10 : 0x20)); return 0; }      /* el teclado contesta a una orden */
+    /* SOMA_1286_QUE_TECLADO: un programa (el KEYB de MS-DOS) ha pedido al teclado que diga cual es (F2h) y lo avisa en el bit 7. Contesta ABh y 41h: no son teclas, y dicen que es de 102 */
+    if (x & 0x80) { p8(c, 0x96, (x & 0x3F) | (s == 0xAB ? 0x40 : 0)); return 0; }
+    if (x & 0x40) { p8(c, 0x96, (x & 0xBF) | (s == 0x41 || s == 0x54 ? 0x10 : 0)); return 0; }
     if (s == 0xE0) { p8(c, 0x96, x | 2); return 0; }
     if (s == 0xE1) return 0;
     p8(c, 0x96, x & ~2u);
@@ -515,7 +518,9 @@ static int int16(struct pc_maq *m)
         return 0;
     case 0x02: AL = b8(c, 0x17); return 0;
     case 0x12: AL = b8(c, 0x17); AH = (uint8_t)((b8(c, 0x18) & 0x73) | (b8(c, 0x96) & 0x0C)); return 0;
-    case 0x05: cola_mete(c, CX); AL = 0; return 0;
+    case 0x05: { uint32_t n = t + 2; if (n >= b16(c, 0x82)) n = b16(c, 0x80); AL = n == h; if (!AL) cola_mete(c, CX); return 0; }      /* SOMA_1286_QUE_TECLADO: 1, llena */
+    case 0x09: if (m->perfil->nivel >= PCN_386) AL = 0x34; return 0;          /* que se puede pedir: el ritmo de repeticion, que teclado es y las de 102 teclas */
+    case 0x0A: if (m->perfil->nivel >= PCN_386) BX = 0x41AB; return 0;         /* cual es: lo que contesta a F2h */
     case 0x03: return 0;
     default: return 0;
     }

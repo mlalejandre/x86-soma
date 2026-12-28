@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1286_QUE_TECLADO -->
+### El teclado de 102 teclas en MS-DOS (1286)
+
+- el `KEYB` de MS-DOS ya reconoce el teclado de 102 teclas (creía que era uno de 84), y no se cuela una F7
+
 <!-- SOMA_1285_LAR -->
 ### Windows y los bloques de más de 64 KB (1285)
 
