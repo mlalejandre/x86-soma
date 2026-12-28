@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-995 documentos.
+996 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1274 | [Los PC de los 80, más fieles](PARCHE_1274_COMO_IBM.md) |
 | 1273 | [Reiniciar SOMA PC desde dentro](PARCHE_1273_REINICIO.md) |
 | 1272 | [El ratón de SOMA PC, aunque cargues MOUSE.COM](PARCHE_1272_RATON_DOS.md) |
 | 1271 | [Un Unix libre arranca en nueve Mac de SOMA MAC](PARCHE_1271_MAC_LIBRE.md) |

@@ -159,7 +159,7 @@ static NOINL void N(op0f)(struct pcc *c)
         switch (G) {
         case 0: case 1: if (REG) ilegal(c);
             esc(c, c->eas, a, G ? c->idt.lim : c->gdt.lim, 2);
-            esc(c, c->eas, a + 2, (G ? c->idt.base : c->gdt.base) & (TAM == 2 && c->nivel >= PCN_386 ? 0xFFFFFFu : NADA), 4); break;
+            esc(c, c->eas, a + 2, c->nivel == PCN_286 ? (G ? c->idt.base : c->gdt.base) | 0xFF000000u : (G ? c->idt.base : c->gdt.base) & (TAM == 2 ? 0xFFFFFFu : NADA), 4); break;      /* SOMA_1274_COMO_IBM: el 286 deja unos en el ultimo byte, y asi lo reconocen los programas */
         case 2: case 3: { if (REG) ilegal(c);
             uint32_t l = lee(c, c->eas, a, 2), b = lee(c, c->eas, a + 2, 4) & (TAM == 2 ? 0xFFFFFFu : NADA);
             if (G == 2) { c->gdt.lim = (uint16_t)l; c->gdt.base = b; } else { c->idt.lim = (uint16_t)l; c->idt.base = b; }

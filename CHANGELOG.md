@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1274_COMO_IBM -->
+### Los PC de los 80, más fieles (1274)
+
+- La BIOS guarda los registros al avisar del reloj y del teclado, como la de IBM; arranca disquetes sin firma, y los programas reconocen el 286.
+
 <!-- SOMA_1273_REINICIO -->
 ### Reiniciar SOMA PC desde dentro (1273)
 

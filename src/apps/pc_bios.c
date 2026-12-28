@@ -37,6 +37,8 @@ enum { S_POST = 0xF0, S_IRET = 0xF1, S_EOI1 = 0xF2, S_EOI2 = 0xF3, S_RTC = 0x70 
 #define I_HD  0xFA00u
 #define X87   0xF870u         /* SOMA_1212_PC_X87: la IRQ 13, el error del coprocesador */
 #define TECL  0xE987u         /* SOMA_1216_PC_TECLADO: la IRQ 1, donde la tenia el AT */
+#define RELOJ 0xFEA5u         /* la IRQ 0, donde la tenian todos */
+#define CRTC  0xF0A4u         /* tabla del monitor (INT 1Dh) */
 #define DISQ  0xF900u         /* tabla de parametros de los disquetes (INT 1Eh) */
 #define CONF  0xF920u         /* INT 15h, AH=C0h */
 #define HD(u) (0xF940u + 16u * (uint32_t)(u))   /* INT 41h y 46h */
@@ -46,19 +48,23 @@ void pcb_rom(struct pc_maq *m)
     uint8_t *r = m->rom;
     for (uint32_t i = 0; i < sizeof m->rom; i++) r[i] = 0xFF;
     for (uint32_t n = 0; n < 0x80; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)n, 0xCF }; pon(r, ENT + 16 * n, s, sizeof s); }
-    /* IRQ 0: cuenta, INT 1Ch y fin de interrupcion */
-    { static const uint8_t s[] = { 0x0F, 0x3F, 0x08, 0xCD, 0x1C, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0x80, s, sizeof s); }
+    /* IRQ 0: cuenta, INT 1Ch y fin de interrupcion. SOMA_1274_COMO_IBM: guarda DS, AX y DX, y deja DS en 0040h, como la de IBM: hay programas (CP/M-86) que en la
+     * INT 1Ch los gastan sin devolverlos, y le cambiaban los registros a quien estuviera corriendo. Y en su direccion de siempre */
+    { static const uint8_t s[] = { 0xFB, 0x1E, 0x50, 0x52, 0xB8, 0x40, 0x00, 0x8E, 0xD8, 0x0F, 0x3F, 0x08, 0xCD, 0x1C, 0xFA, 0xB0, 0x20, 0xE6, 0x20, 0x5A, 0x58, 0x1F, 0xCF }; pon(r, RELOJ, s, sizeof s); }
     /* IRQ 1: la tecla; si el servicio deja el acarreo puesto, Ctrl+Inter: INT 1Bh */
     /* SOMA_1216_PC_TECLADO: antes pregunta a la INT 15h (AH = 4Fh), que puede cambiar la tecla o quedarsela (sin acarreo) */
-    { static const uint8_t s[] = { 0x50, 0xE4, 0x60, 0xB4, 0x4F, 0xF9, 0xCD, 0x15, 0x0F, 0x3F, 0x09, 0x73, 0x02, 0xCD, 0x1B, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, TECL, s, sizeof s); }
+    { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x56, 0x57, 0x1E, 0x06, 0xE4, 0x60, 0xB4, 0x4F, 0xF9, 0xCD, 0x15, 0x0F, 0x3F, 0x09, 0x73, 0x03, 0xCD, 0x1B, 0xFA, 0xB0, 0x20, 0xE6, 0x20, 0x07, 0x1F, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0x58, 0xCF }; pon(r, TECL, s, sizeof s); }
     { static const uint8_t s[] = { 0xCF }; pon(r, ENT + 16 * S_IRET, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF20, s, sizeof s); }
     { static const uint8_t s[] = { 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 0xF30, s, sizeof s); }
-    { static const uint8_t s[] = { 0x0F, 0x3F, S_RTC, 0x73, 0x02, 0xCD, 0x4A, 0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF }; pon(r, ENT + 16 * S_RTC, s, sizeof s); }   /* con acarreo, la alarma: INT 4Ah */
+    { static const uint8_t s[] = { 0x50, 0x53, 0x51, 0x52, 0x1E, 0x0F, 0x3F, S_RTC, 0x73, 0x03, 0xCD, 0x4A, 0xFA, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x1F, 0x5A, 0x59, 0x5B, 0x58, 0xCF }; pon(r, ENT + 16 * S_RTC, s, sizeof s); }   /* con acarreo, la alarma: INT 4Ah */
     { static const uint8_t s[] = { 0x0F, 0x3F, S_POST, 0xCD, 0x19, 0xF4, 0xEB, 0xFD }; pon(r, ENT + 0xF00, s, sizeof s); }
     for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, (uint8_t)(0x80 + n), 0xCB }; pon(r, 0xF800 + 16 * n, s, sizeof s); }   /* SOMA_1205_PC_COMPARTIDA: las llama S.COM */
     { static const uint8_t Q[3] = { 0x83, 0x86, 0x87 }; for (uint32_t n = 0; n < 3; n++) { const uint8_t s[] = { 0x0F, 0x3F, Q[n], 0xCB }; pon(r, 0xF830 + 16 * n, s, sizeof s); } }      /* SOMA_1261_UNIDADES */
     { static const uint8_t s[] = { 0x0F, 0x3F, 0xA0, 0xCB }; pon(r, 0xF860, s, sizeof s); pon(r, 0xF868, s, sizeof s); }      /* SOMA_1270_APAGAR */
+    /* SOMA_1274_COMO_IBM: la INT 1Dh, los valores de la tarjeta de 1981 en cada modo (40 y 80 columnas, graficos y monocromo), lo que ocupa, sus columnas y su registro de modo */
+    { static const uint8_t s[88] = { 0x38, 0x28, 0x2D, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x71, 0x50, 0x5A, 0x0A, 0x1F, 6, 0x19, 0x1C, 2, 7, 6, 7, 0, 0, 0, 0, 0x38, 0x28, 0x2D, 0x0A, 0x7F, 6, 0x64, 0x70, 2, 1, 6, 7, 0, 0, 0, 0,
+        0x61, 0x50, 0x52, 0x0F, 0x19, 6, 0x19, 0x19, 2, 0x0D, 0x0B, 0x0C, 0, 0, 0, 0, 0, 8, 0, 0x10, 0, 0x40, 0, 0x40, 40, 40, 80, 80, 40, 40, 80, 80, 0x2C, 0x28, 0x2D, 0x29, 0x2A, 0x2E, 0x1E, 0x29 }; pon(r, CRTC, s, sizeof s); }
     { static const uint8_t s[] = { 0xDF, 0x02, 0x25, 0x02, 0x12, 0x1B, 0xFF, 0x54, 0xF6, 0x0F, 0x08 }; pon(r, DISQ, s, sizeof s); }
     { const uint8_t s[] = { 8, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0xFC : 0xFE), 1, 0, (uint8_t)(m->perfil->nivel >= PCN_286 ? 0x70 : 0x20), 0, 0, 0, 0 }; pon(r, CONF, s, sizeof s); }
     /* SOMA_1206_PC_VGA: las letras (la primera mitad de la de 8x8, tambien en su sitio de siempre) y la IRQ del raton: guarda los registros y, si el
@@ -643,7 +649,7 @@ static void vectores(struct pc_maq *m)
     if (c->x87) pcc_e16(c, 0x75 * 4, X87);
     pcc_e16(c, 0x0E * 4, I_FD); pcc_e16(c, 0x76 * 4, I_HD);
     if (m->perfil->nivel >= PCN_286) pcc_e16(c, 0x70 * 4, ENT + 16 * S_RTC);
-    pcc_e16(c, 9 * 4, TECL); pcc_e16(c, 0x1E * 4, DISQ);
+    pcc_e16(c, 8 * 4, RELOJ); pcc_e16(c, 9 * 4, TECL); pcc_e16(c, 0x1D * 4, CRTC); pcc_e16(c, 0x1E * 4, DISQ);
     for (int u = 0; u < 2; u++) {
         const struct pc_disco *d = &m->d[2 + u]; uint8_t *r = m->rom + HD(u);
         for (int i = 0; i < 16; i++) r[i] = 0;
@@ -718,7 +724,7 @@ static int arranca(struct pc_maq *m)
         if (r == 1) return 2;
         if (r) continue;
         const uint8_t *s = m->sec_buf;
-        if (s[510] != 0x55 || s[511] != 0xAA) { if (u >= 2 || (s[0] != 0xEB && s[0] != 0xE9)) continue; }   /* los disquetes de DOS 1.x no llevan la firma */
+        if (s[510] != 0x55 || s[511] != 0xAA) { int k = 1; while (k < 10 && s[2 * k] == s[0] && s[2 * k + 1] == s[1]) k++; if (u >= 2 || s[0] < 6 || k == 10) continue; }   /* los disquetes de los primeros anos (DOS 1, CP/M-86) no llevan la firma: vale lo que no este vacio, como en el AT */
         m->d[u].cambiado = 0;
         c->r[PC_DX].d = (uint32_t)(u < 2 ? u : 0x80 + u - 2);
         c->r[PC_AX].d = 0; c->r[PC_SP].d = 0x7C00;

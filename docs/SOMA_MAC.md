@@ -47,7 +47,7 @@ Da igual el nombre del archivo: se reconocen por sus cuatro primeros bytes, que 
 
 ## Números de parche
 
-Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1274, sea de lo que sea.
+Los de SOMA MAC siguen a los de SOMA PC: el siguiente es el 1275, sea de lo que sea.
 
 ## Fases
 
