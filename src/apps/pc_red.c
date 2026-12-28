@@ -196,10 +196,11 @@ guarda:
 #define ROMS 0xDA00u
 void pcn_vigila(struct pc_red *r, struct pc_maq *m)
 {
-    struct pcc *c = &m->c; if (r->gancho || r->puesta || (c->cr0 & 1) || (!r->archivo && !(r->cd && r->cd->pide))) return;
+    struct pcc *c = &m->c; if (r->gancho || r->puesta || ((c->cr0 & 1) && !(c->fl & PF_VM)) || (!r->archivo && !(r->cd && r->cd->pide))) return;
     uint32_t s20 = l16(c, 0x82), s21 = l16(c, 0x86), s2e = l16(c, 0xBA), v2f = l32(c, 0xBC), v28 = l32(c, 0xA0);
-    uint32_t s23 = l16(c, 0x8E), s24 = l16(c, 0x92); int hay = (s2e && s2e < 0xA000 && s2e != s20) || (s23 && s23 == s24 && s23 < 0x9000 && s23 != s20);      /* FreeCOM no pone la 2Eh, pero si las 23h y 24h */
+    uint32_t s23 = l16(c, 0x8E), s24 = l16(c, 0x92); int hay = (s2e && s2e < 0xF000 && s2e != s20) || (s23 && s23 == s24 && s23 < 0xF000 && s23 != s20);      /* FreeCOM no pone la 2Eh, pero si las 23h y 24h */
     if (!s21 || s21 >= 0xF000 || !hay || !v2f || !v28 || v2f >> 16 >= 0xF000) return;
+    /* SOMA_1263_EMM386: con un gestor de memoria (EMM386, JEMM386), DOS corre en modo virtual y tambien vale. En Windows no: de eso se cuida la ROM (instala) */
     r->gancho = 1; __builtin_memcpy(m->rom + ROMS, PC_SROM, sizeof PC_SROM); __builtin_memcpy(m->rom + ROMS, &v2f, 4); __builtin_memcpy(m->rom + ROMS + 4, &v28, 4);
     e32(c, 0xBC, 0xF0000000u | (ROMS + 0x20)); e32(c, 0xA0, 0xF0000000u | (ROMS + 0x42));
 }

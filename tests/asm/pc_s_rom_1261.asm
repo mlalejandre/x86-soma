@@ -52,6 +52,18 @@ instala:
 toca:   push ax
         push bx
         push cx
+        mov ax, 0x1600                  ; SOMA_1263_EMM386: dentro de Windows no se toca nada
+        int 0x2F
+        test al, 0x7F
+        pop cx
+        pop bx
+        jz toca2
+        pop ax
+        popf
+        ret
+toca2:
+        push bx
+        push cx
         push dx
         push si
         push di

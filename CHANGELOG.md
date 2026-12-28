@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1263_EMM386 -->
+### D: y S: salen también con EMM386 (1263)
+
+- Con un gestor de memoria o con DOS cargado arriba, el CD y la carpeta compartida no aparecían.
+
 <!-- SOMA_1262_VELOCIDAD -->
 ### SOMA PC ya no baja de velocidad por leer el CD (1262)
 
