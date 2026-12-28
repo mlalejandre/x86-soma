@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SOMA_1226_MAC_IICX: el Macintosh IIcx de SOMA MAC en QEMU, en su proceso aislado y con una ROM de prueba propia (tests/mac_rom_1226.dat): se reconoce, enciende, pinta en
-color, se cambia de velocidad, y se apaga y vuelve a encender como un Plus.
+color, y se apaga y vuelve a encender como un Plus.
     make ARCH=x86_64 && python3 tests/prueba_somamac_color_1226.py [CARPETA de capturas]"""
 import os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,7 +24,7 @@ def main():
         l = open(os.path.join(RAIZ, 'tests', 'lisa_rom_1251.dat'), 'rb').read(); l += bytes(16384 - len(l)); u.escribir('/SOMA MAC/ROM/341-0175-h', l[::2]); u.escribir('/SOMA MAC/ROM/341-0176-h', l[1::2])      # SOMA_1251_LISA
         c = bytearray(419284); c[0] = 4; c[0x52] = 1; c[0x41:0x43] = b'\x06\x40'; c[0x46:0x48] = b'\x25\x80'; u.escribir('/lisa.dc42', bytes(c))
     E = 'abrir somamac estado'
-    s = arranca(d, img, ['@15000', 'abrir somamac', 'sleep 3000', 'abrir somamac modelo iicx', 'abrir somamac disquete 1 /usuario/sistema.dsk', E, 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'echo FOTOCOLOR', 'sleep 3000', 'abrir somamac velocidad 2', 'sleep 1500', E,
+    s = arranca(d, img, ['@15000', 'abrir somamac', 'sleep 3000', 'abrir somamac modelo iicx', 'abrir somamac disquete 1 /usuario/sistema.dsk', E, 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'echo FOTOCOLOR', 'sleep 3000', E,
                          'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo plus', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
                          'abrir somamac modelo se30', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'echo FOTOSE', 'sleep 2500', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo 512k', 'abrir somamac enciende', 'sleep 5000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
                          'abrir somamac modelo iici', 'abrir somamac enciende', 'sleep 9000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500',
@@ -32,7 +32,7 @@ def main():
                          'abrir somamac modelo lisa', 'abrir somamac disquete 1 /usuario/lisa.dc42', 'abrir somamac crea 5', 'sleep 8000', 'abrir somamac enciende', 'sleep 14000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo lciii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'abrir somamac modelo lcii', 'abrir somamac enciende', 'sleep 8000', 'abrir somamac informe', 'abrir somamac apaga', 'sleep 1500', 'ps', 'uptime'], 'color', cap)
     ck('Macintosh IIcx: est' in sale(s, E), 'reconoce la ROM del IIcx')
     a = sale(s, 'abrir somamac informe'); ck('Macintosh IIcx' in a and 'PC 408' in a and 'PARADO' not in a and 'Video: modo 3' in a, 'el 68030 corre en su proceso y la tarjeta esta en 256 colores')
-    b = sale(s, E, 1); ck('encendido' in b and ('32 MHz' in b or '16 MHz' in b), 'cambia de velocidad en marcha')
+    b = sale(s, E, 1); ck('encendido' in b and '68030 a 15,7 MHz' in b, 'dice su procesador')
     try:
         from PIL import Image
         im = Image.open(os.path.join(cap, 'fotocolor.png')).convert('RGB'); n = sum(1 for p in zip(*[iter(im.tobytes())] * 3) if p == (0, 0x80, 0xFF)); ck(n > 50000, 'y se ve en color (%d puntos azules)' % n)

@@ -99,12 +99,13 @@ int main(int argc, char **av)
     foto(dir, "3_encendida");
     { int claros = 0; for (int i = 0; i < W * H; i++) claros += (g_fb[i] & 0xFF) > 0x90 && (g_fb[i] >> 16 & 0xFF) > 0x90; OK(claros > 1500); }
     { uint32_t v = pc_app_version(); int c = 0; for (int i = 0; i < 60; i++) { corre(16); if (pc_app_version() != v) { c++; v = pc_app_version(); } } OK(c >= 2 && c <= 8); }   /* en reposo solo late el cursor */
-    OK(strstr(orden("velocidad 6"), "486 a 50")); OK(strstr(g_conf, "VEL 5 4"));
+    OK(strstr(orden("velocidad 8"), "ap\303\241galo antes"));      /* SOMA_1277: encendido, solo el Turbo */
     orden("disco a fuera"); corre(32); OK(strstr(orden("estado"), "A: vac"));
     { int alto = 0, hay = 0; orden("reinicia"); for (int i = 0; i < 90; i++) { corre(16); uint32_t n; const int16_t *s = pc_app_son(&n); hay += n > 700 && n < 900; for (uint32_t k = 0; k < n; k++) if (s[k * 2] > alto) alto = s[k * 2]; } OK(hay > 80); OK(alto > 2000); }   /* SOMA_1207_PC_SONIDO: el pitido de encender llega a la ventana */
     orden("reinicia"); corre(1500); OK(strstr(orden("texto"), "No hay ning\303\272n disco de arranque"));
     OK(pc_app_key(27)); corre(200);                  /* encendida, Esc es de DOS */
     orden("apaga"); OK(!pc_app_encendida()); foto(dir, "4_apagada");
+    OK(strstr(orden("turbo no"), "no tiene")); OK(strstr(orden("velocidad 66"), "ordenador: 4 8 MHz")); OK(strstr(orden("velocidad 8"), "XT a 8")); OK(strstr(g_conf, "VEL 1 4 6 8 2 9")); OK(strstr(orden("turbo no"), "no")); orden("turbo si"); foto(0, ""); pulsa(3, -1); OK(strstr(g_conf, "VEL 0 4")); foto(0, ""); OK(!pc_app_donde(17, 0, &(int){0}, &(int){0}));      /* SOMA_1277: sin eleccion no hay boton */
     /* crear el disco duro: el boton de C:, el tamano, y queda puesto y a la vista de SOMA */
     foto(0, ""); pulsa(CREA, 0); foto(dir, "5_crear"); OK(!g_creado); OK(pc_app_key(27)); foto(0, ""); OK(!g_creado);
     pulsa(CREA, 0); foto(0, ""); pulsa(TAM, 0); OK(g_creado == 203); OK(!strcmp(g_pcu, "/usuario/SOMA PC/Disco 8086.img") && !g_pcu_enc); OK(strstr(g_conf, "C0 /usuario/SOMA PC/Disco 8086.img\nC1 \n")); foto(dir, "6_creado");
@@ -130,9 +131,9 @@ int main(int argc, char **av)
     OK(strstr(orden("juegos"), "MONKEY  (MONKEY.EXE, 386, 4 MB, 386 a 33 MHz)")); foto(0, "");
     OK(strstr(orden("juega NOESTA"), "No est")); OK(strstr(orden("juega DOOM2"), "Jugando a DOOM2")); OK(pc_app_encendida() && strstr(orden("estado"), "Juego: DOOM2") && strstr(T, "386, 4 MB"));
     OK(strstr(g_auto, "C:\\SOMA\\S\r\n") && strstr(g_auto, "SONIDO.BAT CALL") && strstr(g_auto, "IF EXIST C:\\SOMA\\JUEGO.BAT CALL")); OK(strstr(g_config, "LASTDRIVE=Z")); OK(strstr(g_bat, "SET BLASTER=A220 I5 D1")); OK(strstr(g_bat, "CD \\JUEGOS\\DOOM2\r\nDOOM2.EXE"));
-    orden("velocidad 7"); OK(!strcmp(g_jconf, "DOOM2 DOOM2.EXE 1 6\n")); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
+    OK(strstr(orden("velocidad 66"), "antes")); OK(strstr(orden("turbo no"), "no")); orden("turbo si"); OK(strstr(g_conf, "PC 0")); foto(dir, "10_jugando"); orden("apaga"); OK(!pc_app_encendida());
     orden("enciende"); OK(!strcmp(g_bat, "@REM\r\n")); OK(!strstr(orden("estado"), "Juego:") && strstr(T, "8086")); orden("apaga");
-    { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 486 a 66 MHz)")); }
+    { char a[1024]; strcpy(a, g_auto); OK(strstr(orden("juega Prince of Persia"), "Jugando")); OK(!strcmp(a, g_auto)); OK(strstr(g_bat, "PRINCE~1")); orden("apaga"); OK(strstr(orden("juegos"), "DOOM2  (DOOM2.EXE, 386, 4 MB, 386 a 33 MHz)")); }
     /* SOMA_1252_BARRAS: con cuarenta juegos, la barra se arrastra y se pulsa, y las teclas la mueven; el aviso se quita pulsandolo; con las flechas se elige el ordenador */
     { const struct mba *pc_app_barra(void), *b = pc_app_barra(); int x, y; g_mas = 37; if (strstr(orden("juegos"), "JUEGO39") == 0) { puts("faltan juegos"); fallos++; } foto(dir, "10b_muchos"); OK(b->tope > 10 && b->x + 16 <= W - 5); OK(pc_app_donde(12, 0, &x, &y) && !pc_app_donde(12, 39, &x, &y));
       x = b->x + 8; y = b->by + 10; pc_app_click(x, y, 0, 0, W, H); foto(dir, "10c_agarrada"); OK(b->agarre && !pc_app_encendida()); OK(pc_app_mouse(x - 200, y + 2000, 0, 0, W, H, 0, 1)); foto(dir, "10d_abajo"); OK(pc_app_donde(12, 39, &x, &y) && !pc_app_donde(12, 0, &x, &y)); (void)pc_app_mouse(500, 400, 0, 0, W, H, 0, 0); OK(!b->agarre);

@@ -26,6 +26,7 @@ struct pc_perfil {
     int listo;                                /* 0: aun no esta (que fase lo trae, en docs/SOMA_PC.md) */
 };
 extern const struct pc_perfil PC_PERFILES[PCP_N];
+const struct pc_perfil *pcm_perfil(uint32_t cual, uint32_t ipms);      /* SOMA_1277_VELOCIDAD_DE_VERDAD: el mismo ordenador con el procesador de esa velocidad (si se vendio asi) */
 
 struct pc_disco {
     uint32_t total;                           /* sectores de 512; 0 = no hay disco */

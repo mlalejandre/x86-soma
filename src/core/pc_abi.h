@@ -66,7 +66,7 @@ struct pc_req {
     uint32_t perfil, ipms, arranque, compartida;   /* compartida: 1 si hay carpeta para S: */
     int64_t  hora;                         /* la hora local (segundos desde 1970) */
     struct { uint32_t total, solo; } d[PC_UNID];
-    uint32_t cd, nada;                     /* hay un disco en el lector */
+    uint32_t cd, suya;                     /* hay un disco en el lector; suya: la velocidad de su procesador con el Turbo puesto (SOMA_1277) */
     uint8_t  mbr[2][512];                  /* el primer sector de cada disco duro */
 };
 #endif

@@ -11,6 +11,15 @@ const struct pc_perfil PC_PERFILES[PCP_N] = {
     { "mmx", "SOMA PC MMX", "Pentium MMX a 200 MHz", PCN_586M, 200000, 65536, 4096, PCZ_MEM / 1024, 180000, 1 },
 };
 
+static const struct pc_perfil OTROS[] = {                      /* SOMA_1277 */
+    { "classic", "SOMA PC Classic", "8086 a 8 MHz", PCN_186, 8000, 640, 256, 0, 750, 1 },
+    { "vga", "SOMA PC VGA", "386 a 16 MHz", PCN_386, 16000, 4096, 1024, 0, 2700, 1 },
+    { "gold", "SOMA PC Gold", "486 DX a 50 MHz", PCN_486, 50000, 16384, 2048, 0, 20000, 1 },
+    { "turbo", "SOMA PC Turbo", "Pentium a 75 MHz", PCN_586, 75000, 32768, 4096, PCZ_MEM / 1024, 60000, 1 },
+    { "286", "SOMA PC AT", "286 a 8 MHz", PCN_286, 8000, 2048, 256, 0, 750, 1 },
+};
+const struct pc_perfil *pcm_perfil(uint32_t cual, uint32_t ipms) { return cual < sizeof OTROS / sizeof *OTROS && OTROS[cual].ipms == ipms ? &OTROS[cual] : &PC_PERFILES[cual < PCP_N ? cual : 0]; }
+
 #define PZ(p, v, n) do { uint8_t *z_ = (uint8_t *)(p); for (uint32_t i_ = 0; i_ < (uint32_t)(n); i_++) z_[i_] = (uint8_t)(v); } while (0)
 
 /* ---------------------------------------------------------------- el tiempo */

@@ -24,7 +24,7 @@ def main():
         for n, b in coms.items():
             u.escribir('/DOS/' + n, b)
     C = '/usb/SOMA_PC'
-    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc juegos', 'abrir somapc enciende', 'sleep 14000',
+    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc modelo 486', 'abrir somapc crea 32', '@20000', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc juegos', 'abrir somapc enciende', 'sleep 14000',
                          'abrir somapc teclea sys c:~', 'sleep 25000', 'abrir somapc texto', 'abrir somapc apaga', 'sleep 2000',
                          'mkdir %s/JUEGOS' % C, 'mkdir %s/JUEGOS/MEMTOTAL' % C, 'mkdir %s/JUEGOS/MUSICA' % C, 'cp /usuario/DOS/MEMORIA.COM %s/JUEGOS/MEMTOTAL/MEMORIA.COM' % C, 'cp /usuario/DOS/SUENA.COM %s/JUEGOS/MUSICA/SUENA.COM' % C,
                          'abrir somapc juegos', 'sleep 2000', 'echo FOTOLISTA', 'sleep 3000', 'abrir somapc juega MEMTOTAL', 'sleep 14000', 'abrir somapc estado', 'abrir somapc texto', 'echo FOTOJUEGO', 'sleep 3000', 'abrir somapc apaga', 'sleep 2000',

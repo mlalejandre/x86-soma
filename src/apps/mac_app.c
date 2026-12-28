@@ -66,17 +66,16 @@ static const uint8_t MOD_D[MACP_N] = { 0, 1, 2, 3, 0, 0, 4, 4, 1, 3, 5, 6, 7, 7,
 #define N_PANT (LCF && LCF < LC_SONORA ? 2 : 3)
 #define LISA (MAC_PERFILES[g_mod].ap == 3)       /* SOMA_1251_LISA: por fuera es como un Mac, con una disquetera de 400 KB y un disco ProFile */
 #define AP (MAC_PERFILES[g_mod].ap % 3)          /* SOMA_1243_APPLE_1_Y_II: 1, el Apple 1, sin discos; 2, el Apple II, con sus disquetes de 140 KB */
-static const uint8_t VEL[4] = { 1, 2, 4, 8 };
 struct disco_mac { char ruta[RUTA]; uint32_t sect; uint64_t off; int solo, po, cola; };      /* po: un disquete del Apple II en orden de ProDOS; cola: lo que hay en el ultimo sector, si la imagen no acaba justa (las del Lisa llevan etiquetas) */
 static struct disco_mac g_m[4];                  /* SOMA_1229_MAQ_HILOS: los que el Mac tiene puestos; solo los toca su hilo (ver pc_app.c) */
 static struct disco_mac g_u[4];                  /* dos disquetes y dos discos duros. En la maquina, 0 a 3; la carpeta compartida es la 5 */
 #define U_COMP 5u
-static int g_mod = MACP_PLUS, g_vel, g_pan[4]; static volatile int g_ini; static volatile int g_on; static volatile uint32_t g_mitad;       /* g_mitad: cuantas veces se ha bajado la velocidad porque este equipo no da */
+static int g_mod = MACP_PLUS, g_pan[4]; static volatile int g_ini; static volatile int g_on;
 static uint32_t g_ver = 1, g_visto; static uint8_t g_pram[256]; static int g_pram_hay;      /* g_pram_hay: es la del Mac que esta encendido (si no llego a encender, no se guarda nada encima) */
 static char g_msg[200]; static uint64_t g_msg_t; static int g_msg_malo;
 static struct selector g_sel; static int g_sel_u, g_dlg; static int32_t g_mx, g_my;
 static const char *no_duro(void) { return LISA ? "El Lisa lleva una disquetera y un disco ProFile, y nada m\303\241s." : AP == 1 ? "El Apple 1 no lleva discos: los programas se teclean." : AP ? "El Apple II va solo con disquetes." : "El 128K y el 512K no conocen los discos duros: van solo con disquetes."; }
-enum { Q_APAGA = 1, Q_REINICIA = 2, Q_VEL = 4, Q_DISCO = 8, Q_PON = 128, Q_QUITA = 256, Q_INFORME = 512 };      /* Q_DISCO << u */
+enum { Q_APAGA = 1, Q_REINICIA = 2, Q_DISCO = 8, Q_PON = 128, Q_QUITA = 256, Q_INFORME = 512 };      /* Q_DISCO << u */
 /* SOMA_1256_ADELANTO: despues de darle los sectores que pedia, la maquina suele contestar en unas decimas de milisegundo; dormir uno entero cada vez era casi todo lo que
  * tardaban los discos. Unas vueltas cediendo la CPU y, si no llega, a dormir como siempre */
 static int g_cerca;
@@ -110,7 +109,6 @@ static void conf_lee(void)
             else if (p[0] == 'H' && p[1] >= '0' && p[1] < '0' + N_MOD && (p[2] == '1' || p[2] == '2') && p[3] == ' ') cpy(g_hd[p[1] - '0'][p[2] - '1'], p + 4, RUTA);
             else if (empieza(p, "MAC ")) { int k = 0; for (const char *s = p + 4; *s >= '0' && *s <= '9' && k < 100; s++) k = k * 10 + *s - '0'; if (k < N_MOD) g_mod = k; }
             else if (empieza(p, "PANT ") && p[5] >= '0' && p[5] < '3') { g_pan[0] = p[5] - '0'; if (p[6] >= '0' && p[6] < '3') { g_pan[1] = p[6] - '0'; if (p[7] >= '0' && p[7] < '3') { g_pan[2] = p[7] - '0'; if (p[8] >= '0' && p[8] < '3') g_pan[3] = p[8] - '0'; } } }
-            else if (empieza(p, "VEL ") && p[4] >= '0' && p[4] < '4') g_vel = p[4] - '0';
             if (!c) break;
             p = f + 1;
         }
@@ -124,7 +122,7 @@ static void conf_escribe(void)
     for (int i = 0; i < 4; i++) if (g_dq[i / 2][i % 2][0]) { char k[4] = { 'A', (char)('1' + i % 2), ' ', 0 }; cat(b, i < 2 ? k + 1 : k, sizeof b); cat(b, g_dq[i / 2][i % 2], sizeof b); cat(b, "\n", sizeof b); }
     if (g_dq[2][0][0]) { cat(b, "L1 ", sizeof b); cat(b, g_dq[2][0], sizeof b); cat(b, "\n", sizeof b); }
     for (int i = 0; i < N_MOD * 2; i++) { char k[5] = { 'H', (char)('0' + i / 2), (char)('1' + i % 2), ' ', 0 }; cat(b, k, sizeof b); cat(b, g_hd[i / 2][i % 2], sizeof b); cat(b, "\n", sizeof b); }
-    cat(b, "MAC ", sizeof b); num(b, (uint32_t)g_mod, sizeof b); cat(b, "\nVEL ", sizeof b); num(b, (uint32_t)g_vel, sizeof b); cat(b, "\nPANT ", sizeof b); num(b, (uint32_t)g_pan[0], sizeof b); num(b, (uint32_t)g_pan[1], sizeof b); num(b, (uint32_t)g_pan[2], sizeof b); num(b, (uint32_t)g_pan[3], sizeof b); cat(b, "\n", sizeof b);
+    cat(b, "MAC ", sizeof b); num(b, (uint32_t)g_mod, sizeof b); cat(b, "\nPANT ", sizeof b); num(b, (uint32_t)g_pan[0], sizeof b); num(b, (uint32_t)g_pan[1], sizeof b); num(b, (uint32_t)g_pan[2], sizeof b); num(b, (uint32_t)g_pan[3], sizeof b); cat(b, "\n", sizeof b);
     (void)vfs_write(CONF, b, (uint32_t)slen(b));
 }
 static void conf_guarda(void)                    /* SOMA_1229: escribe un solo hilo cada vez, y siempre queda lo ultimo (ver pc_app.c) */
@@ -447,25 +445,29 @@ static void sonido_saca(void)
 #endif
     if (g_son_ab && t - g_son_t > 5000) sonido_cierra();
 }
-static uint32_t mhz_de(uint32_t v) { return MAC_PERFILES[g_mod].mhz * v; }
-static uint32_t vel_ef(void) { uint32_t v = VEL[g_vel] >> g_mitad; return v ? v : 1; }
-static uint32_t g_trab;                          /* ms que ha estado trabajando el procesador, sin los discos */
+/* SOMA_1277_VELOCIDAD_DE_VERDAD: cada uno lleva su procesador a su velocidad, y no se cambia: ningun Mac tuvo selector */
+static void cpu_de(int m, char *o, uint32_t max)
+{
+    const struct mac_perfil *p = &MAC_PERFILES[m]; o[0] = 0;
+    cat(o, p->ap && p->ap < 3 ? "6502" : p->cpu == 40 ? "68040" : p->cpu == 30 ? "68030" : p->cpu == 20 ? "68020" : "68000", max); cat(o, " a ", max);
+    if (p->mhz == 8) cat(o, "7,83", max); else if (p->mhz == 16) cat(o, "15,7", max); else if (p->mhz == 1) cat(o, "1,02", max); else num(o, p->mhz, max);
+    cat(o, " MHz", max);
+}
 static int paso(uint32_t us)
 {
-    g_trab = 0; g_son_n = 0;
+    g_son_n = 0;
     uint32_t q = __atomic_exchange_n(&g_quiere, 0, __ATOMIC_ACQ_REL); if (q & Q_APAGA) return 1;
     if (q & (Q_DISCO * 15u | Q_REINICIA)) acaba_de_guardar();
     for (uint32_t u = 0; u < 4; u++) if ((q >> u) & Q_DISCO) { g_m[u] = g_u[u]; if (pon_disco(u, g_m[u].sect, modo_de(&g_m[u]))) return -1; }
     if (q & Q_QUITA && g_comp) { if (pon_disco(U_COMP, 0, 0)) return -1; comp_guarda(); }
     if (q & Q_PON && !g_comp && !VIEJO) { int s = mco_monta(mac_hora()); if (s < 0) avisa("No se pudo poner la carpeta compartida.", 1); else { g_comp = 1; g_ver++; if (pon_disco(U_COMP, (uint32_t)s, 0)) return -1; } }
-    if (q & Q_VEL) { g_c->a[0] = vel_ef(); if (orden(MAQ_C_VELOCIDAD)) return -1; }
     if (q & Q_REINICIA && orden(MAQ_C_REINICIA)) return -1;
     if (q & Q_INFORME && informe()) return -1;
     uint8_t k[16]; teclas(k, us / 1000u); for (int i = 0; i < 16; i++) g_c->teclas[i] = k[i];
     g_c->raton_x = g_rx; g_c->raton_y = g_ry; g_c->raton_b = selector_activo(&g_sel) || g_dlg ? 0 : (g_rb | (timer_get_uptime_ms() < g_izq ? 1u : 0u));
     uint64_t t0 = timer_get_uptime_ms(); uint32_t fuera = 0, pinta = 0;
     for (;;) {
-        g_c->a[0] = us; { uint64_t t = timer_get_uptime_ms(); if (orden(MAQ_C_CORRE)) return -1; g_trab += (uint32_t)(timer_get_uptime_ms() - t); }
+        g_c->a[0] = us; if (orden(MAQ_C_CORRE)) return -1;
         sonido_junta(); fuera |= g_c->fuera; pinta |= g_c->r[2] != 0; if (!g_c->r[0]) break;
         int32_t f = g_c->r[1]; us = f > 0 && f <= 100000 ? (uint32_t)f : 1; atiende_disco(); g_cerca = 1; if (timer_get_uptime_ms() - t0 > 60) break;
     }
@@ -493,14 +495,6 @@ static void apagada(int cayo)
     if (cayo) avisa("SOMA MAC se ha detenido por un fallo del emulador (SOMA sigue bien). Vuelve a encenderlo.", 1);
     gui_despierta();
 }
-/* si el equipo no da para la velocidad pedida, se baja a la mitad: el tiempo del Mac siempre va bien */
-static void mide(uint32_t trab, uint32_t hecho)
-{
-    static uint32_t T, H, bien; T += trab; H += hecho; if (H < 500) return;
-    uint32_t p = T * 100u / H, m = g_mitad; T = H = 0;
-    if (p > 92 && VEL[g_vel] >> m > 1) { m++; bien = 0; } else if (p < 35 && m) { if (++bien > 6) { m--; bien = 0; } } else bien = 0;
-    if (m != g_mitad) { g_mitad = m; g_ver++; quiere(Q_VEL); }
-}
 static int arranca(int rom_dentro);
 static void hilo(void *a)
 {
@@ -509,7 +503,7 @@ static void hilo(void *a)
         if (g_pausa && !g_quiere) { if (g_pausa == 1) { sonido_cierra(); g_pausa = 2; } antes = timer_get_uptime_ms(); debe = 0; thread_sleep(20); continue; }
         uint64_t t = timer_get_uptime_ms(), d = t - antes; if (!debe && d < 16) { thread_sleep((uint32_t)(16 - d)); continue; }
         antes = t; debe += d; if (debe > 250) debe = 250;
-        uint32_t k = debe > 40 ? 40u : (uint32_t)debe; r = paso(k * 1000u); mide(g_trab, k); debe -= k; if (debe < 4) debe = 0;
+        uint32_t k = debe > 40 ? 40u : (uint32_t)debe; r = paso(k * 1000u); debe -= k; if (debe < 4) debe = 0;
     }
     if (r >= 0) acaba_de_guardar();
     apagada(r < 0 && !(g_quiere & Q_APAGA)); __atomic_store_n(&g_hilo, 0, __ATOMIC_RELEASE);
@@ -532,7 +526,7 @@ static int arranca(int rom_dentro)               /* SOMA_1229_MAQ_HILOS: en el h
     if (rx && unid_leer(ra, 0, (uint8_t *)(q + 1) + rn, rx) != (int)rx) rx = 0;
     for (int u = 0; u < 4; u++) { (void)disco_mira(u); g_m[u] = g_u[u]; q->d[u].sect = g_m[u].sect; q->d[u].solo = (uint32_t)modo_de(&g_m[u]); }
     memset(g_pram, 0, sizeof g_pram); { uint32_t n = 0; char *b = vfs_read_alloc(FPRAM, &n); if (b) { if (n == 256) memcpy(g_pram, b, 256); kfree(b); } }
-    g_mitad = 0; q->pant = (uint32_t)g_pant; q->modelo = (uint32_t)g_mod; q->factor = vel_ef(); q->hora = mac_hora(); q->rom_n = rn + rx; q->ram_kb = MAC_PERFILES[g_mod].ram_kb; memcpy(q->pram, g_pram, 256);
+    q->pant = (uint32_t)g_pant; q->modelo = (uint32_t)g_mod; q->factor = 1; q->hora = mac_hora(); q->rom_n = rn + rx; q->ram_kb = MAC_PERFILES[g_mod].ram_kb; memcpy(q->pram, g_pram, 256);
     int e = maq_enciende(q, LISA ? LISA_RAM : AP ? 65536u : MAC_PERFILES[g_mod].ram_kb * 1024u + (MAC_PERFILES[g_mod].ii ? MAI_MAS : 0)); kfree(q);
     if (e) { avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
     g_disco_rom = rom_dentro ? 20000 : 0; g_pram_hay = !AP;
@@ -548,7 +542,7 @@ static int enciende(int rom_dentro)              /* rom_dentro: arrancar del dis
 #ifndef WEB_HOST_TEST
     if (!thread_create("somamac", hilo, rom_dentro ? (void *)1 : 0)) { g_on = 0; g_hilo = 0; avisa("No se pudo encender SOMA MAC (falta memoria).", 1); return -1; }
 #else
-    (void)hilo; (void)mide; g_hilo = 0; if (arranca(rom_dentro)) { apagada(0); return -1; }
+    (void)hilo; g_hilo = 0; if (arranca(rom_dentro)) { apagada(0); return -1; }
 #endif
     return 0;
 }
@@ -561,7 +555,6 @@ static void apaga(void)
     quiere(Q_APAGA);
 #endif
 }
-static void pon_vel(int v) { g_vel = v; g_mitad = 0; conf_guarda(); g_ver++; if (g_on) quiere(Q_VEL); }
 static void elige(int u, const char *ruta)       /* «» lo saca */
 {
     struct disco_mac d; if (((VIEJO && u >= 2) || AP == 1 || (LISA && (u & 1))) && ruta[0]) { avisa(no_duro(), 1); return; }
@@ -648,7 +641,7 @@ static struct mfi g_fic = { .cual = -1 };         /* SOMA_1227_FICHAS: la histor
 static int ficha_a(void) { return g_fic.cual >= 0 && !g_on; }
 static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t mac_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA, Z_GAL, Z_PAUSA };
+enum { Z_ON = 1, Z_RESET, Z_COMPLETA, Z_MOD, Z_DISCO, Z_SACA, Z_CREA, Z_TAM, Z_DLG_NO, Z_ABRE_ROM, Z_MIRA, Z_COMP, Z_DE_ROM, Z_ABRE_COMP, Z_PANT, Z_FICHA, Z_GAL, Z_PAUSA };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -665,15 +658,9 @@ static void panel(int x, int y, int w)
     if (g_on) { bx += boton(bx, by, "Reiniciar", 0, 0, Z_RESET, 0) + 10; bx += boton(bx, by, g_pausa ? "Seguir" : "Pausa", g_pausa ? MAA_PUESTO : 0, 0, Z_PAUSA, 0) + 18; int bw = maa_ancho("Pantalla completa", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Pantalla completa", 0, 0, Z_COMPLETA, 0); xe -= 16; } }
     if (!g_on) { int bw = maa_ancho("Historia", 12, 1) + 28; if (xe - bw > bx + 200) { xe -= bw; (void)boton(xe, by, "Historia", ficha_a() ? MAA_PUESTO : 0, 0, Z_FICHA, g_mod); xe -= 16; } }
     if (!g_on && g_mod == MACP_CLASSIC && g_rom[g_mod].hay) bx += boton(bx, by, "Arrancar de la ROM", 0, 0, Z_DE_ROM, 0) + 18;
-    static const char *const VT[7][4] = { { "8 MHz", "16", "32", "64" }, { "16 MHz", "32", "64", "128" }, { "25 MHz", "50", "100", "200" }, { "1 MHz", "2", "4", "8" }, { "32 MHz", "64", "128", "256" }, { "33 MHz", "66", "132", "264" }, { "5 MHz", "10", "20", "40" } }; const char *const *V = VT[LISA ? 6 : AP ? 3 : MAC_PERFILES[g_mod].mhz > 32 ? 5 : MAC_PERFILES[g_mod].mhz > 25 ? 4 : MAC_PERFILES[g_mod].mhz / 12]; int vw = 4 * 44 + 24;
-    if (bx + vw + 70 < xe) {
-        maa_texto(bx, by, 28, "Velocidad", 12, SUAVE, 0); bx += maa_ancho("Velocidad", 12, 0) + 8;
-        for (int i = 0; i < 4; i++) { int bw = i ? 40 : 64; maa_boton(bx, by + 2, bw, 24, V[i], (i == g_vel ? MAA_PUESTO : 0) | (en(bx, by, bw, 28) ? MAA_ENCIMA : 0), 0); zona(bx, by, bw, 28, Z_VEL, i); bx += bw + 3; }
-        bx += 12;
-    }
     if (!g_on && (AP || (MAC_PERFILES[g_mod].ii && !MAC_PERFILES[g_mod].mono && LCF != LC_SPICE))) {      /* el monitor de los Mac II; el SE/30, el Classic II y el Color Classic llevan el suyo dentro */
         const char *const *P = PM[QUE_PM]; int a = maa_ancho(P[2], 12, 1) + 24; if (bx + 60 + a < xe) { maa_texto(bx, by, 28, "Monitor", 12, SUAVE, 0); bx += maa_ancho("Monitor", 12, 0) + 8; maa_boton(bx, by + 2, a, 24, P[g_pant], en(bx, by, a, 28) ? MAA_ENCIMA : 0, 0); zona(bx, by, a, 28, Z_PANT, 0); bx += a + 12; } }
-    char t[96]; cpy(t, MAC_PERFILES[g_mod].largo, sizeof t); if (g_on && g_mitad) { cat(t, "  (este equipo da ", sizeof t); num(t, mhz_de(vel_ef()), sizeof t); cat(t, " MHz)", sizeof t); }
+    char t[96], cp[24]; cpu_de(g_mod, cp, sizeof cp); cpy(t, MAC_PERFILES[g_mod].largo, sizeof t); if (maa_ancho(t, 13, 1) + 150 < xe - bx) { cat(t, "  ", sizeof t); cat(t, cp, sizeof t); }
     if (xe - bx > 90) { int a = maa_ancho(t, 13, 1); maa_texto_en(a < xe - bx ? xe - a : bx, by, xe - bx, 28, t, 13, TINTA, 1, 0); }
 }
 /* apagada: los ordenadores, y donde van las ROM */
@@ -839,7 +826,6 @@ int mac_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         case Z_RESET: g_pausa = 0; quiere(Q_REINICIA); break;
         case Z_PAUSA: pausa(!g_pausa); break;
         case Z_COMPLETA: pide_completa(); break;
-        case Z_VEL: pon_vel(id); break;
         case Z_PANT: g_pant = (g_pant + 1) % N_PANT; conf_guarda(); break;
         case Z_FICHA: if (ficha_a()) g_fic.cual = -1; else mfi_abre(&g_fic, MFI_MAC, mfi_busca(MOD_C[id])); break;
         case Z_MOD: cambia_mod(id); break;
@@ -909,7 +895,7 @@ int mac_cmd(const char *a, char *o, uint32_t max)
     mac_app_init(); if (max) o[0] = 0;
     while (*a == ' ') a++;
     if (!*a || empieza(a, "estado") || empieza(a, "roms")) {
-        roms_vigila(); linea(o, max, "SOMA MAC: ", g_on ? "encendido" : "apagado"); linea(o, max, "  M\303\241quina: ", MAC_PERFILES[g_mod].largo); cat(o, "  Velocidad: ", max); num(o, mhz_de(vel_ef()), max); cat(o, " MHz\n", max);
+        roms_vigila(); linea(o, max, "SOMA MAC: ", g_on ? "encendido" : "apagado"); linea(o, max, "  M\303\241quina: ", MAC_PERFILES[g_mod].largo); { char cp[24]; cpu_de(g_mod, cp, sizeof cp); linea(o, max, "  Procesador: ", cp); }
         for (int u = 0; u < 4; u++) linea(o, max, U[u], g_u[u].ruta[0] ? g_u[u].ruta : "vac\303\255o");
         linea(o, max, "  Compartida: ", g_comp ? "puesta en el Mac" : "sin poner");
         linea(o, max, "  Las ROM van en ", MCO_ROM);
@@ -920,7 +906,6 @@ int mac_cmd(const char *a, char *o, uint32_t max)
     if (empieza(a, "enciende")) { roms_vigila(); linea(o, max, enciende(empieza(a, "enciende rom")) ? g_msg : "SOMA MAC: encendido", ""); return 1; }
     if (empieza(a, "apaga")) { apaga(); linea(o, max, "SOMA MAC: apagado", ""); return 1; }
     if (empieza(a, "reinicia")) { if (g_on) quiere(Q_REINICIA); linea(o, max, g_on ? "SOMA MAC: reiniciado" : "SOMA MAC: est\303\241 apagado", ""); return 1; }
-    if (empieza(a, "velocidad ")) { for (int i = 0; i < 4; i++) if (a[10] == '0' + VEL[i] && !a[11]) { pon_vel(i); cat(o, "Velocidad: ", max); num(o, mhz_de(VEL[i]), max); cat(o, " MHz\n", max); return 1; } linea(o, max, "Velocidades: 1, 2, 4 y 8 veces la de verdad", ""); return 1; }
     if (empieza(a, "modelo ")) {
         if (g_on) { linea(o, max, "SOMA MAC: ap\303\241galo antes de cambiar de m\303\241quina", ""); return 1; }
         int k = 0, l; while (k < N_MOD && (!empieza(a + 7, MOD_C[k]) || (l = slen(MOD_C[k]), a[7 + l] && a[7 + l] != ' '))) k++;
@@ -954,6 +939,6 @@ int mac_cmd(const char *a, char *o, uint32_t max)
         mfi_abre(&g_fic, MFI_MAC, mfi_busca(q)); g_ver++; return 1;
     }
     if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
-    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | pausa | modelo apple1|apple2|lisa|128k|512k|plus|se|ii|iix|se30|iicx|iici|classic|lc|classicii|lcii|iivx|colorclassic|lciii|lc475|centris650|quadra650|performa580|performa630 | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | velocidad 1|2|4|8 | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | ficha [ORDENADOR] | fotos | estado]", "");
+    linea(o, max, "Uso: abrir somamac [enciende | enciende rom (el disco que lleva dentro el Classic) | apaga | reinicia | pausa | modelo apple1|apple2|lisa|128k|512k|plus|se|ii|iix|se30|iicx|iici|classic|lc|classicii|lcii|iivx|colorclassic|lciii|lc475|centris650|quadra650|performa580|performa630 | monitor 1|2|3 | disquete 1|2 RUTA|fuera | duro 1|2 RUTA|fuera | crea MB | compartida pon|quita | copia RUTA | completa | teclea TEXTO (~ es Intro; ^, Comando) | informe | roms | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

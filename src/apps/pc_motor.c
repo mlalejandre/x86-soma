@@ -45,7 +45,7 @@ int pcmo_enciende(struct pc_motor *o, struct pc_ctl *c, uint8_t *img, uint8_t *b
     o->c = c; o->img = img; o->buf = buf; o->son = son;
     o->m.ctx = o; o->m.sectores = sectores; o->m.red = red; o->archivo = archivo; o->red.ctx = o->cd.ctx = o; o->red.archivo = q->compartida ? archivo_de : 0; o->cd.pide = archivo_de; o->red.cd = &o->cd; o->m.cd = &o->cd; pcd_reinicia(&o->cd); o->cd.mira = q->cd != 0; o->m.hora0 = q->hora; o->m.arranque = q->arranque != 0;
     for (int i = 0; i < PC_UNIDADES; i++) { pcm_disco(&o->m, i, q->d[i].total, q->d[i].solo != 0); if (i >= 2 && o->m.d[i].total) pcm_geometria(&o->m.d[i], q->mbr[i - 2]); ade_disco(&o->ade, (uint32_t)i, o->m.d[i].total); }
-    pcm_enciende(&o->m, &PC_PERFILES[q->perfil], ram, ram_n);
+    pcm_enciende(&o->m, pcm_perfil(q->perfil, q->suya), ram, ram_n);
     if (q->ipms >= 50 && q->ipms <= 1000000) o->m.ipms = q->ipms;
     return 0;
 }

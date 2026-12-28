@@ -20,7 +20,7 @@ def main():
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n)
         u.mkdirs('/DOS'); u.escribir('/DOS/dos.img', open(dos, 'rb').read())
         for n in ('cd.iso', 'cd.cue', 'cd.bin'): u.escribir('/DOS/' + n, open(os.path.join(d, n), 'rb').read())
-    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc crea 32', '@20000', 'abrir somapc velocidad 6', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc disco d /usuario/DOS/cd.iso',
+    s = arranca(d, img, ['@15000', 'abrir somapc', 'abrir somapc modelo 486', 'abrir somapc crea 32', '@20000', 'abrir somapc disco a /usuario/DOS/dos.img', 'abrir somapc disco d /usuario/DOS/cd.iso',
                          'abrir somapc enciende', 'sleep 14000', 'abrir somapc teclea c:\\soma\\s~', 'sleep 3000', 'abrir somapc teclea cls~dir d:~type d:\\leeme.txt~', 'sleep 5000', 'echo MIRA1', 'abrir somapc texto',
                          'abrir somapc teclea copy d:\\datos\\grande.dat c:\\~', 'sleep 5000', 'abrir somapc disco d /usuario/DOS/cd.cue', 'sleep 1500', 'abrir somapc teclea cls~type d:\\datos\\mas\\fondo.txt~', 'sleep 4000', 'echo FOTOcd', 'sleep 2500',
                          'echo MIRA2', 'abrir somapc texto', 'abrir somapc estado', 'abrir somapc disco d fuera', 'sleep 1000', 'abrir somapc teclea cls~dir d:~f', 'sleep 4000', 'echo MIRA3', 'abrir somapc texto', 'abrir somapc apaga', 'sleep 3000',

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1277_VELOCIDAD_DE_VERDAD -->
+### Cada ordenador emulado, a la velocidad que tuvo (1277)
+
+- SOMA PC deja elegir solo entre los procesadores con los que se vendió cada ordenador y solo apagado; encendido queda el botón Turbo, en los que lo llevaban. SOMA MAC ya no tiene selector de velocidad.
+
 <!-- SOMA_1276_TECLAS_F -->
 ### Las teclas F1 a F12, en los emuladores (1276)
 
