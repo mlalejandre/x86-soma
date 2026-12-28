@@ -1,7 +1,7 @@
 /* SOMA_1234_PC_WINDOWS: el modo protegido de 16 bits (el de Windows 3.x y los programas del 286), contra otro emulador. tests/asm/pc_pm16_1234.asm hace al azar miles de situaciones
  * (descriptores, anillos 1 a 3, puertas del 286 y del 386, faltas, vueltas) y ejecuta en cada una una instruccion: 4.000 de sistema y 4.000 de las que tocan memoria. Lo que queda (vector,
  * codigo de error, pila, registros, segmentos, memoria y tablas) se compara con lo que da Bochs 2.7 con el mismo programa, guardado en tests/pc_pm16_1234.dat (un resumen de cada caso; 0, los
- * 90 que difieren en banderas que Intel deja sin definir, en el orden de dos faltas o en ARPL sobre algo de solo lectura, donde el 386 de verdad es el de test386).    test_pc_pm16_1234 [nivel] */
+ * 97 que difieren en banderas que Intel deja sin definir (siete son DIV, SOMA_1287_BANDERAS: Bochs no las toca y un 386 si), en el orden de dos faltas o en ARPL sobre algo de solo lectura, donde el 386 de verdad es el de test386).    test_pc_pm16_1234 [nivel] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

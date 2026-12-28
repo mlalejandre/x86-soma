@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1287_BANDERAS -->
+### Las banderas de una división, como en un 386 de verdad (1287)
+
+- los programas que miran la marca del procesador ya no toman los de SOMA PC por un NexGen o un Cyrix
+
 <!-- SOMA_1286_QUE_TECLADO -->
 ### El teclado de 102 teclas en MS-DOS (1286)
 

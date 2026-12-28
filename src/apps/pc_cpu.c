@@ -421,7 +421,7 @@ static void op_mul8(struct pcc *c, uint32_t b, int s)
 static void op_div8(struct pcc *c, uint32_t b, int s)
 {
     if (!(b & 0xFF)) falta(c, PCX_DE, 0);
-    if (!s) { uint32_t q = AX / b; if (q > 0xFF) falta(c, PCX_DE, 0); uint32_t m = AX % b; AL = (uint8_t)q; AH = (uint8_t)m; return; }
+    if (!s) { uint32_t q = AX / b; if (q > 0xFF) falta(c, PCX_DE, 0); uint32_t m = AX % b; AL = (uint8_t)q; AH = (uint8_t)m; if (c->nivel >= PCN_386) (void)resta(c, (m + (q & 1 ? b : 0)) & 0xFF, b, 0, 1); return; }      /* SOMA_1287_BANDERAS: ver N(div) */
     int32_t a = (int16_t)AX, d = (int8_t)b, q = a / d, m = a % d;
     if (q > 127 || q < -128 || (q == -128 && c->nivel < PCN_186)) falta(c, PCX_DE, 0);
     AL = (uint8_t)q; AH = (uint8_t)m;

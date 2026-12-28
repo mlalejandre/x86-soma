@@ -21,7 +21,10 @@ static inline void N(div)(struct pcc *c, uint32_t b, int s)
     if (!s) {
         UD q = a / (UW)b;
         if (q >> BITS) falta(c, PCX_DE, 0);
-        RW(PC_DX) = (UW)(a % (UW)b); RW(PC_AX) = (UW)q;
+        UW m = (UW)(a % (UW)b); RW(PC_DX) = m; RW(PC_AX) = (UW)q;
+        /* SOMA_1287_BANDERAS: los manuales las dan por indefinidas, pero un 386 deja las de la ultima resta del divisor (igual en 1.708 divisiones de uno de verdad). Con ellas
+         * distinguian los programas un Intel de un Cyrix o un NexGen, que las dejan como estaban */
+        if (c->nivel >= PCN_386) (void)resta(c, (UW)(m + (q & 1 ? (UW)b : 0)), (UW)b, 0, TAM);
     } else {
         /* con valores absolutos: el minimo entre -1 no cabe en el tipo */
         int na = (int)(a >> (2 * BITS - 1)), nb = (int)((UW)b >> (BITS - 1));
