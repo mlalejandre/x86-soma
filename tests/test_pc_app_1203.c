@@ -57,6 +57,7 @@ static int fallos; static char T[8192];
 #define W 1000
 #define H 760
 static const char *g_hay = ""; static int hay(const char *r) { return !strcmp(r, g_hay); }
+static char g_borra[40]; static void (*g_bfin)(const char *, int); int pcx_borra(const char *c, void (*f)(const char *, int)) { snprintf(g_borra, sizeof g_borra, "%s", c); g_bfin = f; return 0; }
 static char g_jue[300]; static void (*g_jfin)(const char *, int); int pcx_juego(const char *r, uint32_t n, void (*f)(const char *, int)) { snprintf(g_jue, sizeof g_jue, "%.*s", (int)n, r); g_jfin = f; return 0; }
 static char g_solt[300]; int pcx_recibe(const char *r, uint32_t n, void (*f)(const char *, int)) { snprintf(g_solt, sizeof g_solt, "%.*s", (int)n, r); f("2 archivos copiados.", 0); return 0; }
 /* pulsar en una zona (los numeros de enum Z_* de pc_app.c) */
@@ -147,6 +148,11 @@ int main(int argc, char **av)
       orden("enciende"); OK(!pc_app_encendida()); g_jfin("Juego a\303\261adido.", 0); foto(0, ""); OK(pc_app_donde(23, 0, &(int){0}, &(int){0})); }
     /* y el disquete que sigue: con su numero, con ceros, y sin confundirse con el total */
     { char o[128]; g_hay = "/d/Disk 2.img"; OK(mba_siguiente(o, 128, "/d/Disk 1.img", hay) && !strcmp(o, g_hay)); g_hay = "/d/DSK10.img"; OK(mba_siguiente(o, 128, "/d/DSK09.img", hay)); g_hay = "/d/Disco 2 de 4.img"; OK(mba_siguiente(o, 128, "/d/Disco 1 de 4.img", hay) && !strcmp(o, g_hay)); g_hay = "/d/Win 3.1 Disk 10.img"; OK(mba_siguiente(o, 128, "/d/Win 3.1 Disk 9.img", hay)); OK(!mba_siguiente(o, 128, "/d5/BOOT.img", hay) && !o[0]); }
+    /* SOMA_1294_QUITAR_JUEGOS: la papelera de una fila pregunta; quitarlo lo guarda y lo saca; se vuelven a ver; y borrarlo pide borrar su carpeta */
+    { enum { J_QUITA = 24, J_BORRA, J_ESCONDE, J_TODOS, NO = 6 }; int x, y; (void)orden("juegos"); foto(dir, "10c_papelera"); pulsa(J_QUITA, 1); foto(dir, "10d_quitar"); OK(!pc_app_donde(12, 0, &x, &y)); pulsa(NO, 0); foto(0, ""); OK(pc_app_donde(12, 2, &x, &y));
+      pulsa(J_QUITA, 1); foto(0, ""); pulsa(J_ESCONDE, 0); foto(dir, "10e_quitado"); OK(!pc_app_donde(12, 2, &x, &y) && pc_app_donde(J_TODOS, 0, &x, &y) && strstr(g_jconf, "MONKEY") && strstr(g_jconf, " -\n")); OK(!strstr(orden("juegos"), "MONKEY  (") && strstr(orden("juegos"), "1 m\303\241s"));
+      foto(0, ""); pulsa(J_TODOS, 0); foto(0, ""); OK(pc_app_donde(12, 2, &x, &y) && !pc_app_donde(J_TODOS, 0, &x, &y)); OK(strstr(orden("quita MONKEY"), "Quitado")); foto(0, ""); OK(!pc_app_donde(12, 2, &x, &y)); OK(strstr(orden("muestra"), "a la vista") && strstr(orden("juegos"), "MONKEY  ("));
+      foto(0, ""); g_borra[0] = 0; pulsa(J_QUITA, 2); foto(0, ""); pulsa(J_BORRA, 0); foto(0, ""); OK(!strcmp(g_borra, "PRINCE~1") && !pc_app_donde(J_TODOS, 0, &x, &y)); g_bfin("Juego borrado de C:.", 0); foto(0, ""); OK(pc_app_donde(J_QUITA, 0, &x, &y)); }
     /* SOMA_1252_BARRAS: con cuarenta juegos, la barra se arrastra y se pulsa, y las teclas la mueven; el aviso se quita pulsandolo; con las flechas se elige el ordenador */
     { const struct mba *pc_app_barra(void), *b = pc_app_barra(); int x, y; g_mas = 37; if (strstr(orden("juegos"), "JUEGO39") == 0) { puts("faltan juegos"); fallos++; } foto(dir, "10b_muchos"); OK(b->tope > 10 && b->x + 16 <= W - 5); OK(pc_app_donde(12, 0, &x, &y) && !pc_app_donde(12, 39, &x, &y));
       x = b->x + 8; y = b->by + 10; pc_app_click(x, y, 0, 0, W, H); foto(dir, "10c_agarrada"); OK(b->agarre && !pc_app_encendida()); OK(pc_app_mouse(x - 200, y + 2000, 0, 0, W, H, 0, 1)); foto(dir, "10d_abajo"); OK(pc_app_donde(12, 39, &x, &y) && !pc_app_donde(12, 0, &x, &y)); (void)pc_app_mouse(500, 400, 0, 0, W, H, 0, 0); OK(!b->agarre);

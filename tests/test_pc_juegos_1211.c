@@ -31,6 +31,9 @@ int main(void)
     srand(5); for (int v = 0; v < 20000; v++) { int k = rand() % 200; for (int i = 0; i < k; i++) t[i] = "DOOM2 .EXE019\n~\xC3"[rand() % 15]; t[k] = 0; pcj_lee(J, n, t, 2, 8); }
     for (int i = 0; i < n; i++) OK(J[i].cual >= 0 && J[i].cual < J[i].n && J[i].per < 2 && J[i].vel < 8, "basura");
     for (int v = 0; v < 300; v++) { uint32_t p = 63 * 512 + (uint32_t)rand() % (300 * 512); uint8_t a = D[p]; D[p] = (uint8_t)rand(); struct pcf_vol W; if (!pcf_monta(&W, &io)) (void)pcj_escanea(&W, J, 8); D[p] = a; }
+    /* SOMA_1294_QUITAR_JUEGOS: uno quitado va al final, se guarda y se recuerda; los de antes, sin la marca, siguen a la vista */
+    n = pcj_escanea(&V, J, PCJ_MAX); d = de(n, "DOOM2"); d->oculto = d->visto = 1; OK(pcj_aparta(J, n) == n - 1 && !strcmp(J[n - 1].nombre, "DOOM2"), "al final"); for (int i = 1; i < n - 1; i++) OK(strcasecmp(J[i - 1].nombre, J[i].nombre) < 0, "orden de los demas");
+    OK(pcj_guarda(J, n, t, sizeof t) > 10 && strstr(t, " -\n"), "marca: %s", t); n = pcj_escanea(&V, J, PCJ_MAX); pcj_lee(J, n, t, 2, 8); OK(de(n, "DOOM2")->oculto && !de(n, "MONKEY")->oculto && pcj_aparta(J, n) == n - 1, "se recuerda"); pcj_lee(J, n, "DOOM2 DOOM2.EXE 1 1\n", 2, 8); OK(!de(n, "DOOM2")->oculto && pcj_aparta(J, n) == n, "vuelve");
     if (mal) { puts("test_pc_juegos_1211: MAL"); return 1; }
     puts("test_pc_juegos_1211: OK (que programa arranca cada juego, su .BAT y lo que se recuerda)"); return 0;
 }

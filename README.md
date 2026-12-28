@@ -1091,6 +1091,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: un solo puntero en Windows, y sus modos de 256 colores y mas ([1291](docs/PARCHE_1291_COLORES_WINDOWS.md)). <!-- SOMA_1291_COLORES_WINDOWS -->
 - SOMA PC: la consulta del monitor (DDC) de la Cirrus, y un informe con los puertos ([1292](docs/PARCHE_1292_QUE_ESPERA.md)). <!-- SOMA_1292_QUE_ESPERA -->
 - SOMA PC: fichas con el esquema de cada chip, los juegos de su epoca y mas preguntas ([1293](docs/PARCHE_1293_FICHAS_PC.md)). <!-- SOMA_1293_FICHAS_PC -->
+- SOMA PC: quitar o borrar juegos de la lista ([1294](docs/PARCHE_1294_QUITAR_JUEGOS.md)). <!-- SOMA_1294_QUITAR_JUEGOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1015 documentos.
+1016 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1294 | [quitar juegos de la lista de SOMA PC](PARCHE_1294_QUITAR_JUEGOS.md) |
 | 1293 | [las fichas de los PC, con esquema del chip, juegos y mas preguntas](PARCHE_1293_FICHAS_PC.md) |
 | 1292 | [la consulta del monitor en la Cirrus, y un informe que dice a que puerto se llama](PARCHE_1292_QUE_ESPERA.md) |
 | 1291 | [un solo puntero en Windows, y sitio para los 256 colores](PARCHE_1291_COLORES_WINDOWS.md) |

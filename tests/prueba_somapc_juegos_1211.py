@@ -28,13 +28,16 @@ def main():
                          'abrir somapc teclea sys c:~', 'sleep 25000', 'abrir somapc texto', 'abrir somapc apaga', 'sleep 2000',
                          'mkdir %s/JUEGOS' % C, 'mkdir %s/JUEGOS/MEMTOTAL' % C, 'mkdir %s/JUEGOS/MUSICA' % C, 'cp /usuario/DOS/MEMORIA.COM %s/JUEGOS/MEMTOTAL/MEMORIA.COM' % C, 'cp /usuario/DOS/SUENA.COM %s/JUEGOS/MUSICA/SUENA.COM' % C,
                          'abrir somapc juegos', 'sleep 2000', 'echo FOTOLISTA', 'sleep 3000', 'abrir somapc juega MEMTOTAL', 'sleep 14000', 'abrir somapc estado', 'abrir somapc texto', 'echo FOTOJUEGO', 'sleep 3000', 'abrir somapc apaga', 'sleep 2000',
-                         'cat %s/AUTOEXEC.BAT' % C, 'cat %s/SOMA/JUEGO.BAT' % C, 'abrir somapc disco a fuera', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc texto', 'abrir somapc apaga', 'sleep 2000', 'sync', 'uptime'], 'juegos', cap)
+                         'cat %s/AUTOEXEC.BAT' % C, 'cat %s/SOMA/JUEGO.BAT' % C, 'abrir somapc disco a fuera', 'abrir somapc enciende', 'sleep 14000', 'abrir somapc texto', 'abrir somapc apaga', 'sleep 2000',
+                         'abrir somapc borra MUSICA', 'sleep 3000', 'ls %s/JUEGOS' % C, 'abrir somapc quita MEMTOTAL', 'abrir somapc juegos', 'abrir somapc muestra', 'abrir somapc juegos', 'sync', 'uptime'], 'juegos', cap)
     ck('No hay juegos' in sale(s, 'abrir somapc juegos'), 'sin juegos, dice donde se ponen')
     j = sale(s, 'abrir somapc juegos', 1); ck('MEMTOTAL  (MEMORIA.COM, 386' in j and 'MUSICA  (SUENA.COM' in j, 'los dos juegos, con su programa')
     ck('386, 4 MB' in sale(s, 'abrir somapc estado') and 'Juego: MEMTOTAL' in sale(s, 'abrir somapc estado'), 'Jugar enciende su maquina')
     t = sale(s, 'abrir somapc texto', 1); ck('3072 KB' in t and t.count(': bien') >= 4, 'el juego arranca solo')
     ck('JUEGO.BAT' in sale(s, 'cat %s/AUTOEXEC.BAT' % C) and 'SONIDO.BAT' in sale(s, 'cat %s/AUTOEXEC.BAT' % C), 'AUTOEXEC.BAT, con sus lineas')
     t = sale(s, 'abrir somapc texto', 2); ck('3072 KB' not in t and 'C:\\>' in t, 'encender sin mas no arranca el juego'); ck('PANIC' not in s, 'sin fallos del nucleo')
+    l = sale(s, 'ls %s/JUEGOS' % C); ck('MEMTOTAL' in l and 'MUSICA' not in l, 'SOMA_1294: borrar un juego borra su carpeta y ninguna otra')
+    j = sale(s, 'abrir somapc juegos', 2); ck('MEMTOTAL  (' not in j and '1 m' in j and 'quitados' in j, 'quitarlo solo lo saca de la lista'); ck('MEMTOTAL  (' in sale(s, 'abrir somapc juegos', 3), 'y se vuelve a ver')
     print('prueba_somapc_juegos_1211:', 'OK' if not p4.fallos else 'FALLOS')
     return 1 if p4.fallos else 0
 

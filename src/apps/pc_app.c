@@ -89,7 +89,7 @@ static struct { char ruta[RUTA]; volatile int quiere; } g_cd;      /* SOMA_1219_
 static volatile uint32_t g_da = 100;     /* SOMA_1213_PC_PENTIUM: que parte de esa velocidad da este equipo, en tanto por ciento (ver mide) */
 /* SOMA_1211_PC_JUEGOS: la lista de juegos; mientras se juega a uno, la maquina y la velocidad son las suyas */
 #define CONF_J "/etc/somapc_juegos.conf"
-static struct pcj *g_j; static volatile int g_jug = -1; static int g_jn, g_vista, g_jdes, g_jcab;
+static struct pcj *g_j; static volatile int g_jug = -1; static int g_jn, g_vista, g_jdes, g_jcab; static int g_jt; static char g_jq[13];      /* SOMA_1294_QUITAR_JUEGOS: g_jt, contando los quitados, que van detras de los g_jn; g_jq: el que se va a quitar */
 static int per_a(void) { int k = g_jug; return k >= 0 ? g_j[k].per : g_per; }        /* el hilo la pone a -1 al apagarse: se mira una vez */
 static int vel_a(void) { int k = g_jug; return k >= 0 ? g_j[k].vel : g_vels[g_per]; }
 /* SOMA_1277_VELOCIDAD_DE_VERDAD: cada ordenador, a las velocidades a las que se vendio; y el boton Turbo, en los que lo llevaban (los Pentium ya no) */
@@ -635,7 +635,7 @@ static int arranca(void)
 static volatile int g_jcopia;                    /* SOMA_1281_INSTALAR: se esta anadiendo un juego a C: */
 static int enciende(void)
 {
-    if (g_jcopia) { avisa("Espera un momento: se est\303\241 a\303\261adiendo un juego a C:.", 0); return -1; }
+    if (g_jcopia) { avisa("Espera un momento: se est\303\241 cambiando la lista de juegos de C:.", 0); return -1; }
     if (g_on) return 0;
     if (__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL)) { avisa("Un momento: SOMA PC todav\303\255a se est\303\241 apagando.", 1); return -1; }
     g_toque_i = g_toque_n; g_toque_f = 0; g_tec_i = g_tec_n = 0;      /* SOMA_1281_INSTALAR: la tecla con que se volvio del juego no es para el siguiente */
@@ -647,7 +647,7 @@ static int enciende(void)
 #endif
     return 0;
 }
-static void juegos_guarda(void) { static char b[PCJ_MAX * 32]; if (g_j) { uint32_t n = pcj_guarda(g_j, g_jn, b, sizeof b); (void)vfs_write(CONF_J, b, n); } }
+static void juegos_guarda(void) { static char b[PCJ_MAX * 40]; if (g_j) { uint32_t n = pcj_guarda(g_j, g_jt, b, sizeof b); (void)vfs_write(CONF_J, b, n); } }
 static void pon_vel(int v)                       /* SOMA_1277: solo apagado, como cambiar de procesador */
 {
     if (g_on) return;
@@ -665,7 +665,7 @@ static void juegos_mira(void)
         for (int i = 0; i < k; i++) { l[i].per = 1; l[i].vel = 4; }              /* de primeras, un 386 a 33: lo que les va bien a casi todos los de 1990 a 1993 */
         uint32_t n = 0; char *b = vfs_read_alloc(CONF_J, &n); if (b) { pcj_lee(l, k, b, N_PER, N_VEL); kfree(b); }
         for (int i = 0; i < k; i++) l[i].vel = (uint8_t)vel_vale(l[i].per, l[i].vel);
-        if (g_jug < 0) { memcpy(g_j, l, PCJ_MAX * sizeof *l); g_jn = k; }
+        if (g_jug < 0) { int v = pcj_aparta(l, k); memcpy(g_j, l, PCJ_MAX * sizeof *l); g_jn = v; g_jt = k; }
         kfree(l);
     }
     __atomic_store_n(&g_jva, 0, __ATOMIC_RELEASE); g_ver++; gui_despierta();
@@ -783,7 +783,7 @@ static void ficha_cierra(void) { g_fic.cual = -1; mft_libera(); }
 uint32_t pc_app_version(void) { return g_ver + (ficha_a() ? mft_version() : 0u) + (selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u); }
 int  pc_app_clip_op(int op) { (void)op; return 0; }
 
-enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA, Z_PAUSA, Z_SIG, Z_JNUEVO };
+enum { Z_ON = 1, Z_RESET, Z_VEL, Z_CREA, Z_TAM, Z_DLG_NO, Z_PER, Z_COMPLETA, Z_DISCO, Z_SACA, Z_VISTA, Z_J, Z_JPROG, Z_JPER, Z_JVEL, Z_JMAS, Z_TURBO, Z_CHIP, Z_S, Z_FICHA, Z_PAUSA, Z_SIG, Z_JNUEVO, Z_JQUITA, Z_JBORRA, Z_JESCONDE, Z_JTODOS };
 static struct { int x, y, w, h, a, id; } g_z[96]; static int g_nz;
 static void zona(int x, int y, int w, int h, int a, int id) { if (g_nz < 96) { g_z[g_nz].x = x; g_z[g_nz].y = y; g_z[g_nz].w = w; g_z[g_nz].h = h; g_z[g_nz].a = a; g_z[g_nz].id = id; g_nz++; } }
 static int en(int x, int y, int w, int h) { return g_mx >= x && g_my >= y && g_mx < x + w && g_my < y + h; }
@@ -806,7 +806,8 @@ static void juegos_pinta(int x, int y, int w, int h)
     if (pcu_montada() && h > 160) {              /* SOMA_1281_INSTALAR: como se pone uno, siempre a la vista */
         const char *a = "Arrastra aqu\303\255 la carpeta o el .zip de un juego.", *b = "A\303\261adir un juego"; int bw = tw(b, 12, 1) + 26; h -= 44;
         if (!g_jcopia) (void)boton(x + w - bw - 10, y + h + 8, b, g_jn ? 0 : 1, Z_JNUEVO, 0);
-        if (g_jn || g_jcopia) txc(x + 16, y + h + 8, w - bw - 40, 30, g_jcopia ? "A\303\261adiendo el juego a C:..." : a, 13, g_jcopia ? C_TXT : C_DIM, 0);
+        int nq = g_jt - g_jn; if (nq > 0 && !g_jcopia && w > 420) { char t[60]; cpy(t, nq == 1 ? "Mostrar el quitado" : "Mostrar los ", sizeof t); if (nq > 1) { num(t, (uint32_t)nq, sizeof t); cat(t, " quitados", sizeof t); } int tw1 = tw(t, 12, 1) + 26; (void)boton(x + w - bw - 18 - tw1, y + h + 8, t, 0, Z_JTODOS, 0); bw += tw1 + 8; }
+        if (g_jn || g_jcopia) txc(x + 16, y + h + 8, w - bw - 40, 30, g_jcopia == 2 ? "Borrando el juego de C:..." : g_jcopia ? "A\303\261adiendo el juego a C:..." : a, 13, g_jcopia ? C_TXT : C_DIM, 0);
     }
     if (!g_jn && g_jva) { const char *a = "Mirando los juegos de C:..."; tx(x + (w - tw(a, 16, 1)) / 2, y + h / 2 - 34, 26, a, 16, C_DIM, 1); return; }
     if (!g_jn) {
@@ -824,6 +825,7 @@ static void juegos_pinta(int x, int y, int w, int h)
         int i = g_jdes + k, fy = y + k * fh; const struct pcj *j = &g_j[i];
         fb_fill_rrect_aa(x, fy + 2, w - 10, fh - 6, 10, FF(en(x, fy + 2, w - 10, fh - 6) ? C_CAJA2 : C_CAJA));
         int bj = tw("Jugar", 12, 1) + 26, bw = tw("+", 12, 1) + 26, pw = tw(PER_T[5], 12, 1) + 26 + 40, gw = tw("WWWWWWWW.EXE", 12, 1), cx = x + w - 20 - bj, cy = fy + 6, nx = x + 16;
+        if (w > 380) { cx -= 38; int bx = cx + bj + 8, e = en(bx, cy, 30, 30); uint32_t c = e ? 0x00FFFFFFu : 0x008FA0BBu; fb_fill_rrect_aa(bx, cy, 30, 30, 9, FF(e ? 0x00B91C1Cu : C_CAJA2)); fb_fill_rect(bx + 8, cy + 9, 14, 2, c); fb_fill_rect(bx + 12, cy + 7, 6, 2, c); fb_fill_rect(bx + 10, cy + 12, 10, 11, c); for (int q = 0; q < 3; q++) fb_fill_rect(bx + 12 + q * 3 - (q == 2), cy + 14, 1, 7, e ? 0x00B91C1Cu : C_CAJA2); zona(bx, cy, 30, 30, Z_JQUITA, i); }      /* la papelera */
         (void)boton(cx, cy, "Jugar", 1, Z_J, i);
         if (w > 620) { cx -= 14 + 2 * bw + lw + 12; const char *t = vel_t(j->per, j->vel); if (j->vel > V_MIN[j->per]) (void)boton(cx, cy, "-", 0, Z_JVEL, i); tx(cx + bw + 6 + (lw - tw(t, 12, 0)) / 2, cy, 30, t, 12, C_TXT, 0); if (j->vel < V_MAX[j->per]) (void)boton(cx + bw + lw + 12, cy, "+", 0, Z_JMAS, i); }
         if (w > 760) { cx -= 8 + pw; fb_fill_rrect_aa(cx, cy, pw, 30, 9, FF(en(cx, cy, pw, 30) ? 0x002C3E66u : C_CAJA2)); pca_chip(cx + 6, cy + 1, 38, 28, j->per); tx(cx + 52, cy, 30, PER_T[j->per], 12, 0x00FFFFFFu, 1); zona(cx, cy, pw, 30, Z_JPER, i); }
@@ -940,6 +942,15 @@ const char *pc_app_encima(const char *rutas, uint32_t n, int32_t mx, int32_t my)
 }
 static void juego_nuevo(const char *m, int mal) { g_jcopia = 0; avisa(m, mal); g_luz[2] = timer_get_uptime_ms(); juegos_pide(); }
 static void juego_pon(const char *r, uint32_t n) { g_jcopia = 1; g_msg[0] = 0; g_ver++; if (pcx_juego(r, n, juego_nuevo)) { g_jcopia = 0; avisa("Espera a que acabe la copia anterior.", 1); } }
+/* SOMA_1294_QUITAR_JUEGOS */
+static int juego_de(const char *corto) { for (int i = 0; g_j && corto[0] && i < g_jt; i++) if (igual(g_j[i].corto, corto)) return i; return -1; }
+static void juego_quita(int k, int borra)
+{
+    if (k < 0 || g_on || g_jcopia || g_jva) { if (k >= 0) avisa("Espera un momento y prueba otra vez.", 1); return; }
+    if (borra) { char c[13]; int v = g_j[k].visto; cpy(c, g_j[k].corto, sizeof c); g_j[k].visto = 0; juegos_guarda(); g_jcopia = 2; g_msg[0] = 0; g_ver++; if (pcx_borra(c, juego_nuevo)) { g_jcopia = 0; g_j[k].visto = (uint8_t)v; juegos_guarda(); avisa("Espera a que acabe la copia anterior.", 1); } return; }
+    g_j[k].oculto = g_j[k].visto = 1; g_jn = pcj_aparta(g_j, g_jt); juegos_guarda(); g_ver++; avisa("Quitado de la lista. Su carpeta sigue en C:.", 0);
+}
+static void juegos_todos(void) { if (!g_j || g_jva) return; for (int i = 0; i < g_jt; i++) g_j[i].oculto = 0; juegos_guarda(); juegos_pide(); }
 static void suelto(const char *m, int mal) { avisa(m, mal); g_luz[3] = timer_get_uptime_ms(); }
 void pc_app_suelta(const char *rutas, uint32_t n, int32_t mx, int32_t my)
 {
@@ -971,7 +982,19 @@ void pc_app_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, int focus
         else if (!g_on) galeria(px, py, pw, ph);
         if (g_msg[0]) mba_avisa(&g_av, 0, px, pw, py + ph - (ficha_a() ? 72 : 10), g_msg, g_msg_malo, g_mx, g_my);      /* SOMA_1252 */
     }
-    if (g_dlg) {                                  /* SOMA_1204_PC_DISCO: de que tamano */
+    if (g_dlg == 2) {                             /* SOMA_1294_QUITAR_JUEGOS: borrarlo o solo quitarlo de la lista */
+        int k = juego_de(g_jq), cw = w - 40 < 560 ? w - 40 : 560, est = cw < 460, ch = est ? 250 : 196, cx = x + (w - cw) / 2, cy = y + (h - ch) / 2; char t[120], u[120]; if (k < 0) g_dlg = 0;
+        else {
+            g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, ch, 0, 0); fb_fill_rect_alpha(x, y, w, h, 0xA0000000u); fb_fill_rrect_aa(cx, cy, cw, ch, 14, FF(C_CAJA));
+            cpy(t, "\302\277Quitar \302\253", sizeof t); cat(t, g_j[k].nombre, sizeof t); cat(t, "\302\273 de la lista?", sizeof t); txc(cx + 20, cy + 14, cw - 40, 28, mba_corta(u, sizeof u, t, 15, 1, cw - 40), 15, C_TXT, 1);
+            tx(cx + 20, cy + 48, 22, "Borrarlo", 12, C_TXT, 1); txc(cx + 96, cy + 48, cw - 116, 22, "Se borra su carpeta de C:, con las partidas guardadas.", 12, C_DIM, 0); txc(cx + 96, cy + 66, cw - 116, 22, "No se puede deshacer.", 12, C_DIM, 0);
+            tx(cx + 20, cy + 94, 22, "Quitarlo", 12, C_TXT, 1); txc(cx + 96, cy + 94, cw - 116, 22, "Deja de salir aqu\303\255, pero sigue en C:.", 12, C_DIM, 0);
+            int bx = cx + 20, by = cy + 144, bw = tw("Borrarlo de C:", 12, 1) + 26, e = en(bx, by, bw, 30); fb_fill_rrect_aa(bx, by, bw, 30, 9, FF(e ? 0x00DC2626u : 0x00B91C1Cu)); tx(bx + 13, by, 30, "Borrarlo de C:", 12, 0x00FFFFFFu, 1); zona(bx, by, bw, 30, Z_JBORRA, 0);
+            if (est) { by += 40; bx = cx + 20; } else bx += bw + 8;
+            (void)boton(bx, by, "Solo quitarlo", 1, Z_JESCONDE, 0); (void)boton(cx + cw - 20 - tw("Cancelar", 12, 1) - 26, by, "Cancelar", 0, Z_DLG_NO, 0);
+        }
+    }
+    if (g_dlg == 1) {                             /* SOMA_1204_PC_DISCO: de que tamano */
         int cw = w - 40 < 540 ? w - 40 : 540, cx = x + (w - cw) / 2, cy = y + (h - 170) / 2;
         g_nz = 0; zona(x, y, w, h, Z_DLG_NO, 0); zona(cx, cy, cw, 170, 0, 0);
         fb_fill_rect_alpha(x, y, w, h, 0xA0000000u); fb_fill_rrect_aa(cx, cy, cw, 170, 14, FF(C_CAJA));
@@ -1052,6 +1075,9 @@ int pc_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
         case Z_S: abre_s(); break;
         case Z_SACA: if (id == 4) elige_cd(""); else elige(id, ""); break;
         case Z_SIG: { char r[RUTA]; cpy(r, g_sig[id], RUTA); if (r[0]) elige(id, r); break; }
+        case Z_JQUITA: if (id < g_jn && !g_jcopia) { cpy(g_jq, g_j[id].corto, sizeof g_jq); g_dlg = 2; } break;      /* SOMA_1294_QUITAR_JUEGOS */
+        case Z_JBORRA: case Z_JESCONDE: g_dlg = 0; juego_quita(juego_de(g_jq), g_z[i].a == Z_JBORRA); break;
+        case Z_JTODOS: juegos_todos(); break;
         case Z_JNUEVO: g_sel_u = 9; selector_abre(&g_sel, SEL_ABRIR, "Elegir un juego (.zip o su programa)", "/usuario/Descargas", 0, "zip,7z,rar,exe,com"); break;
         case Z_CREA: g_dlg = 1; break;
         case Z_TAM: g_dlg = 0; (void)crea(TAM_CIL[id]); break;
@@ -1176,6 +1202,14 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (!g_on) { juegos_mira(); g_vista = 1; }
         if (!g_jn) linea(o, max, "No hay juegos: copia cada uno en su carpeta, dentro de JUEGOS, en " PCU_RUTA, "");
         for (int i = 0; i < g_jn; i++) { cat(o, g_j[i].nombre, max); cat(o, "  (", max); cat(o, g_j[i].prog[g_j[i].cual], max); cat(o, ", ", max); cat(o, PER_T[g_j[i].per], max); cat(o, ", ", max); cat(o, vel_t(g_j[i].per, g_j[i].vel), max); cat(o, ")\n", max); }
+        if (g_jt > g_jn) { num(o, (uint32_t)(g_jt - g_jn), max); cat(o, " m\303\241s, quitados de la lista: se vuelven a ver con \302\253abrir somapc muestra\302\273\n", max); }
+        return 1;
+    }
+    if (empieza(a, "quita ") || empieza(a, "borra ") || empieza(a, "muestra")) {      /* SOMA_1294_QUITAR_JUEGOS */
+        if (g_on) { linea(o, max, "SOMA PC: ap\303\241galo antes", ""); return 1; }
+        juegos_mira(); if (a[0] == 'm') { for (int i = 0; i < g_jt; i++) g_j[i].oculto = 0; juegos_guarda(); juegos_mira(); linea(o, max, "Todos los juegos, a la vista", ""); return 1; }
+        int i = 0; while (i < g_jn && !(empieza(g_j[i].nombre, a + 6) && !g_j[i].nombre[slen(a + 6)])) i++;
+        if (i == g_jn) linea(o, max, "No est\303\241 ese juego: ", a + 6); else { int b = a[0] == 'b'; juego_quita(i, b); linea(o, max, g_msg[0] ? g_msg : "Borrando de C: ", g_msg[0] ? "" : a + 6); }
         return 1;
     }
     if (empieza(a, "juega ")) {
@@ -1227,6 +1261,6 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         mfi_abre(&g_fic, MFI_PC, mfi_busca(q)); g_ver++; return 1;
     }
     if (empieza(a, "fotos")) { linea(o, max, mfi_todas() ? "Hace falta Mi unidad (el pendrive de SOMA) para guardar las fotos" : "Bajando las fotos de las fichas a Mi unidad / SOMA FICHAS", ""); return 1; }
-    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | pausa | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad MHZ (apagado) | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | teclea TEXTO (~ es Intro) | texto | informe | ficha [ORDENADOR] | fotos | estado]", "");
+    linea(o, max, "Uso: abrir somapc [enciende | apaga | reinicia | pausa | disco a|b|c|d RUTA | disco a|b|c|d fuera | crea MB | modelo classic|286|386|486|pentium|mmx | velocidad MHZ (apagado) | turbo si|no | comparte RUTA | completa | juegos | juega NOMBRE | quita NOMBRE | borra NOMBRE | muestra | teclea TEXTO (~ es Intro) | texto | informe | ficha [ORDENADOR] | fotos | estado]", "");
     return 1;
 }

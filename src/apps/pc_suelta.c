@@ -92,3 +92,11 @@ static void hilo_juego(void *x)
     j->fin(j->msg, mal); kfree(j); __atomic_store_n(&g_en, 0, __ATOMIC_RELEASE);
 }
 int pcx_juego(const char *rutas, uint32_t n, void (*fin)(const char *, int)) { return empieza(rutas, n, fin, hilo_juego, 0, 0, 0, 0); }
+/* SOMA_1294_QUITAR_JUEGOS */
+static void hilo_borra(void *x)
+{
+    struct trabajo *j = (struct trabajo *)x; char r[80]; const char *c = j->f[0]; int mal = !c[0] || c[0] == '.'; r[0] = 0; for (uint32_t i = 0; c[i]; i++) if (c[i] == '/' || c[i] == '\\' || i > 12) mal = 1;
+    if (!mal) { cat(r, JUEGOS "/", sizeof r); cat(r, c, sizeof r); mal = unid_borrar_rec(r, 0) != 0; }
+    cat(j->msg, mal ? "No se pudo borrar entero: mira su carpeta en Archivos, en SOMA PC (C:)." : "Juego borrado de C:.", sizeof j->msg); j->fin(j->msg, mal); kfree(j); __atomic_store_n(&g_en, 0, __ATOMIC_RELEASE);
+}
+int pcx_borra(const char *corto, void (*fin)(const char *, int)) { uint32_t n = 0; while (corto[n]) n++; return empieza(corto, n, fin, hilo_borra, 0, 0, 0, 0); }

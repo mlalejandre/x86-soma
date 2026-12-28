@@ -51,8 +51,13 @@ uint32_t pcj_bat(const struct pcj *j, char *o, uint32_t cap)
 uint32_t pcj_guarda(const struct pcj *j, int n, char *o, uint32_t cap)
 {
     o[0] = 0;
-    for (int i = 0; i < n; i++) if (j[i].visto) { char q[8] = { ' ', (char)('0' + j[i].per), ' ', (char)('0' + j[i].vel), '\n', 0 }; pon(o, cap, j[i].corto); pon(o, cap, " "); pon(o, cap, j[i].prog[j[i].cual]); pon(o, cap, q); }
+    for (int i = 0; i < n; i++) if (j[i].visto) { char q[8] = { ' ', (char)('0' + j[i].per), ' ', (char)('0' + j[i].vel), 0 }; pon(o, cap, j[i].corto); pon(o, cap, " "); pon(o, cap, j[i].prog[j[i].cual]); pon(o, cap, q); pon(o, cap, j[i].oculto ? " -\n" : "\n"); }
     return largo(o);
+}
+int pcj_aparta(struct pcj *j, int n)
+{
+    int v = 0; for (int i = 0; i < n; i++) if (!j[i].oculto) { struct pcj t = j[i]; for (int k = i; k > v; k--) j[k] = j[k - 1]; j[v++] = t; }
+    return v;
 }
 void pcj_lee(struct pcj *j, int n, const char *t, int pers, int vels)
 {
@@ -65,7 +70,7 @@ void pcj_lee(struct pcj *j, int n, const char *t, int pers, int vels)
         if (la > 12 || lb > 12 || t - c < 4 || c[0] != ' ' || c[1] < '0' || c[1] >= '0' + pers || c[2] != ' ' || c[3] < '0' || c[3] >= '0' + vels) continue;
         for (int i = 0; i < n; i++) if (igual(j[i].corto, a, la) && !j[i].corto[la]) {
             for (int k = 0; k < j[i].n; k++) if (igual(j[i].prog[k], b, lb) && !j[i].prog[k][lb]) j[i].cual = k;
-            j[i].per = (uint8_t)(c[1] - '0'); j[i].vel = (uint8_t)(c[3] - '0'); j[i].visto = 1;
+            j[i].per = (uint8_t)(c[1] - '0'); j[i].vel = (uint8_t)(c[3] - '0'); j[i].visto = 1; j[i].oculto = t - c > 6 && c[4] == ' ' && c[5] == '-';
         }
     }
 }
