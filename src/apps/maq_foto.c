@@ -56,19 +56,20 @@ __attribute__((weak)) int mft_baja(const char *u, uint8_t **d, uint32_t *n) { (v
 __attribute__((weak)) int mft_decodifica(const uint8_t *d, uint32_t n, uint32_t **px, int *w, int *h) { (void)d; (void)n; (void)px; (void)w; (void)h; return -1; }
 #endif
 
+static int es_svg(const char *r) { uint32_t n = 0; while (r[n]) n++; return n > 4 && igual(r + n - 4, ".svg"); }      /* SOMA_1293_FICHAS_PC: los esquemas en SVG, Commons los da tambien en PNG */
 void mft_direccion(const char *ruta, int ancho, char *o, uint32_t max)
 {
     if (max) o[0] = 0;
     cat(o, "https://upload.wikimedia.org/wikipedia/commons/", max); if (!ancho) { cat(o, ruta, max); return; }
-    cat(o, "thumb/", max); cat(o, ruta, max); cat(o, ancho == 500 ? "/500px-" : "/960px-", max); cat(o, base(ruta), max);
+    cat(o, "thumb/", max); cat(o, ruta, max); cat(o, ancho == 500 ? "/500px-" : "/960px-", max); cat(o, base(ruta), max); if (es_svg(ruta)) cat(o, ".png", max);
 }
-static void en_disco(const char *ruta, char *o, uint32_t max) { if (max) o[0] = 0; cat(o, MFT_CARPETA "/", max); cat(o, base(ruta), max); }
+static void en_disco(const char *ruta, char *o, uint32_t max) { if (max) o[0] = 0; cat(o, MFT_CARPETA "/", max); cat(o, base(ruta), max); if (es_svg(ruta)) cat(o, ".png", max); }
 /* de Mi unidad; si no, de Internet, y a Mi unidad. guardada: 1 si se quedo (o ya estaba) en Mi unidad */
 static int trae(const char *ruta, int ancho, uint8_t **d, uint32_t *n, int *guardada)
 {
     char r[200], u[400]; en_disco(ruta, r, sizeof r); *guardada = 0; if (!mft_lee(r, d, n)) { *guardada = 1; return 0; }
     const int A[3] = { ancho, 500, 0 }; int e = -1;
-    for (int i = 0; i < 3 && e == -1; i++) { if (i && (A[i] == ancho || !ancho)) continue; mft_direccion(ruta, A[i], u, sizeof u); e = mft_baja(u, d, n); }      /* 960; si el original era mas estrecho, 500; y si no, el original */
+    for (int i = 0; i < 3 && e == -1; i++) { if (i && (A[i] == ancho || !ancho || (!A[i] && es_svg(ruta)))) continue; mft_direccion(ruta, A[i], u, sizeof u); e = mft_baja(u, d, n); }      /* 960; si el original era mas estrecho, 500; y si no, el original */
     if (!e) *guardada = !mft_guarda(r, *d, *n);
     return e;
 }
@@ -93,7 +94,9 @@ void mft_reduce(const uint32_t *s, int sw, int sh, uint32_t *d, int dw, int dh, 
 static int carga(struct mft_foto *f)
 {
     uint8_t *d = 0; uint32_t n = 0, *px = 0; int w = 0, h = 0, gu, e = trae(f->ruta, f->ancho, &d, &n, &gu); if (e) return e == -2 ? MFT_SIN_RED : MFT_MAL;
-    e = mft_decodifica(d, n, &px, &w, &h); kfree(d); if (e) return MFT_MAL;
+    int png = d[0] == 0x89; e = mft_decodifica(d, n, &px, &w, &h); kfree(d); if (e) return MFT_MAL;
+    if (png) for (size_t i = 0, t = (size_t)w * (size_t)h; i < t; i++) {      /* SOMA_1293_FICHAS_PC: los esquemas llevan el fondo transparente: sobre papel blanco */
+        uint32_t v = px[i], al = v >> 24, q = 255 - al; if (al < 255) px[i] = 0xFF000000u | ((v >> 16 & 255) * al / 255 + q) << 16 | ((v >> 8 & 255) * al / 255 + q) << 8 | ((v & 255) * al / 255 + q); if (!(i & 0xFFFF)) CEDE(); }
     if (w > MAX_W || h > MAX_H) {                /* no hace falta mas en la ventana, y la memoria se agradece */
         int dw = MAX_W, dh = (int)((int64_t)h * MAX_W / w); if (dh > MAX_H) { dh = MAX_H; dw = (int)((int64_t)w * MAX_H / h); } if (dw < 1) dw = 1; if (dh < 1) dh = 1;
         uint32_t *q = (uint32_t *)kmalloc((size_t)dw * (size_t)dh * 4u); if (q) { mft_reduce(px, w, h, q, dw, dh, 1); kfree(px); px = q; w = dw; h = dh; }

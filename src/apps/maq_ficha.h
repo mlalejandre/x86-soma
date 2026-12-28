@@ -6,7 +6,8 @@
 #include "maq_barra.h"
 enum { MFI_PC = 0, MFI_MAC = 1 };                                                 /* el aspecto, y de que familia es la ventana */
 enum { MFI_NADA = 0, MFI_SI = 1, MFI_CIERRA = 2, MFI_USA = 3 };                    /* lo que contesta un clic: MFI_USA, que se quiere ese ordenador (mfi_clave) */
-struct mfi { int estilo, cual, hoja, des, resp, foto, grande; int alto, visto; int x, y, w, h; int mx, my; struct { int x, y, w, h, a, id; } z[96]; int nz; struct mba b; };      /* cual: -1, cerrada; z: donde se pulsa */
+enum { MFI_PREG = 8 };                                                             /* SOMA_1293_FICHAS_PC: preguntas por ficha, como mucho */
+struct mfi { int estilo, cual, hoja, des, resp[MFI_PREG], foto, grande, pieza, paso; int alto, visto; int x, y, w, h; int mx, my; struct { int x, y, w, h, a, id; } z[160]; int nz; struct mba b; };      /* cual: -1, cerrada; z: donde se pulsa; pieza y paso: del esquema, desde 1 */
 int  mfi_n(void);
 int  mfi_busca(const char *clave);                                                /* «386», «lcii»...; -1 si no hay */
 const char *mfi_clave(int i, char *o, uint32_t max);

@@ -7,6 +7,11 @@
 #  q pregunta   r respuesta (la buena, con * delante)   x explicacion
 #  f foto de Wikimedia Commons: ruta | ancho que se pide (0: el original, que ya es pequeno) | autor | licencia | pie
 #  z foto del procesador: igual
+# SOMA_1293_FICHAS_PC: una ficha puede llevar varias preguntas: por cada q, tres r y una x, en el mismo orden. Y dos hojas mas, Esquema y Juegos, si tiene estas lineas:
+#  B pieza del esquema: x y ancho alto color, en una rejilla de 24 x 15 (color: 1 exterior, 2 manda, 3 cuentas, 4 guarda, 5 memoria rapida, 6 lo nuevo) | nombre | que hace
+#  U cable: pieza pieza 1 (flecha a la segunda) o 2 (a las dos); se cuentan desde 0 y tienen que estar una enfrente de otra
+#  W paso del viaje de una instruccion: piezas que se encienden, con comas | texto   P patillas en orden, con espacios | texto   w esquema de otro: como f
+#  J como se jugaba   G juego | anno del estreno | genero | que era
 
 [8086]
 n: Intel 8086 y el IBM PC
@@ -48,8 +53,6 @@ g: Lotus 1-2-3 | La hoja de cálculo por la que las empresas compraban un PC.
 g: WordStar | El procesador de textos que se manejaba entero con la tecla Control.
 g: dBASE II | Medio mundo guardó ahí sus clientes y sus facturas.
 g: Turbo Pascal | Un lenguaje completo por 49,95 dólares, cuando otros costaban cientos.
-g: Flight Simulator | Volar con líneas de colores. Servía de prueba para saber si un PC era compatible de verdad.
-g: Alley Cat | El gato que se colaba por las ventanas (1984).
 g: Norton Utilities | Recuperaba el archivo que acababas de borrar. Parecía magia.
 c: El reloj viene de la tele | Los 4,77 MHz no son un capricho: salen de la señal de color de la televisión americana. Con un solo cristal, IBM hacía andar el procesador y la pantalla.
 c: Rápido y sucio | El DOS nació llamándose QDOS: «sistema operativo rápido y sucio», en inglés. Lo escribió Tim Paterson y Microsoft lo compró.
@@ -64,6 +67,81 @@ x: El 8086 era anterior y más rápido, pero obligaba a poner piezas más caras 
 f: 6/69/IBM_PC_5150.jpg | 960 | Boffy b | CC BY-SA 3.0 | Un IBM PC 5150 con su monitor verde
 f: 4/4d/Ibm_5150_inthebox_edit.jpg | 960 | okqubit.net | dominio público | El IBM PC, sin la tapa
 z: 3/3a/Intel_8088_nMOS_microprocessor_in_plastic_DIP40_package.jpg | 500 | Kunszabo | CC BY-SA 4.0 | Un 8088, el hermano del 8086 que eligió IBM
+p: Patillas | 40
+p: Fabricación | 3,2 micras; el silicio mide 33 mm²
+g: Norton Commander | 1986: dos paneles azules para mover archivos sin escribir una orden.
+B: 1 1 6 4 4 | Registros AX BX CX DX SI DI BP SP | Ocho cajones de 16 bits. Es todo lo que el procesador tiene a mano: lo demás hay que ir a buscarlo a la memoria. AX, BX, CX y DX se pueden usar también partidos en dos mitades de 8 bits.
+B: 1 7 6 3 3 | ALU: las cuentas | Suma, resta y compara números de 16 bits. Multiplicar también sabe, pero a base de sumas: puede tardar más de cien golpes de reloj.
+B: 1 12 6 2 4 | Banderas | Nueve interruptores que recuerdan cómo acabó la última cuenta: si dio cero, si salió negativa, si se llevaba una. Con ellos se decide si se salta o no.
+B: 9 4 6 5 2 | Control y microcódigo | Aquí se entiende cada instrucción. Las complicadas son en realidad programitas grabados dentro del chip, en una memoria de 512 pasos.
+B: 9 11 6 3 5 | Cola de 6 bytes | Mientras se hace una instrucción, aquí ya van entrando las siguientes. El 8088 del IBM PC tiene la cola más corta, de 4 bytes.
+B: 17 1 6 4 4 | Segmentos CS DS SS ES, e IP | Dicen en qué trozo de 64 KB está cada cosa: el programa, los datos, la pila y uno de repuesto. IP apunta a la instrucción que toca.
+B: 17 7 6 3 3 | Sumador de direcciones | Corre el segmento cuatro lugares, le suma el desplazamiento y saca una dirección de 20 bits: así se llega a un millón de sitios contando solo hasta 65.536.
+B: 17 12 6 2 1 | Control del bus | La puerta. Todo lo que entra o sale del chip pasa por aquí, y las mismas patillas llevan primero la dirección y luego el dato.
+U: 0 1 2
+U: 1 2 1
+U: 3 1 1
+U: 4 3 1
+U: 0 3 2
+U: 5 6 1
+U: 6 7 1
+U: 7 4 1
+W: 7 | Vamos a hacer «suma a AX lo que hay en la casilla BX de la memoria». El control del bus trae los dos bytes que lo dicen.
+W: 4 | Los bytes esperan su turno en la cola. Seguramente entraron hace un rato, mientras el chip hacía otra cosa.
+W: 3 | El control los lee, entiende «suma» y ve que le falta un dato que está en la memoria.
+W: 5,6 | Se calcula dónde está: el segmento DS corrido cuatro lugares, más lo que vale BX.
+W: 6,7 | La dirección sale por las patillas y, unos golpes de reloj después, vuelve el número.
+W: 0,1 | La ALU lo suma con lo que había en AX y lo deja otra vez en AX.
+W: 1,2 | Y las banderas apuntan cómo ha ido: si ha dado cero, si nos llevamos una... Listo. La siguiente ya está en la cola.
+P: GND AD14 AD13 AD12 AD11 AD10 AD9 AD8 AD7 AD6 AD5 AD4 AD3 AD2 AD1 AD0 NMI INTR CLK GND RESET READY TEST INTA ALE DEN DT/R M/IO WR HLDA HOLD RD MN/MX BHE A19 A18 A17 A16 AD15 VCC | Con solo 40 patillas no había para todo, así que 16 de ellas hacen dos trabajos: primero sacan la dirección y después, el dato. Por eso se llaman AD. En azul, las direcciones y los datos; en rosa, la corriente; en ámbar, las señales de mando.
+J: Aquí se juega con cuatro colores, un altavoz que pita y mucha imaginación. Un aviso: casi todos estos juegos van a la velocidad del ordenador, así que en uno más moderno se vuelven imposibles. En el 8086 de SOMA PC van como tienen que ir.
+G: Microsoft Flight Simulator | 1982 | Simulador | Despegar de Chicago con cuatro rayas por paisaje. Si arrancaba, tu clónico era compatible.
+G: Alley Cat | 1983 | Plataformas | Un gato callejero que se cuela por las ventanas para conquistar a su gata.
+G: Digger | 1983 | Laberinto | Cavar, soltar bolsas de oro y tararear la misma canción todo el día.
+G: Lode Runner | 1983 | Plataformas | Agujeros en el suelo y un editor para hacer tus propias pantallas.
+G: Pac-Man | 1980 | Laberinto | Vino de las máquinas del bar y se quedó.
+G: Zork | 1980 | Aventura de texto | Sin un solo dibujo: «Estás al oeste de una casa blanca». Lo demás lo ponías tú.
+G: King's Quest | 1984 | Aventura gráfica | IBM la encargó para lucir su PCjr. De aquí salieron las aventuras con muñeco.
+G: Sopwith | 1984 | Aviones | Un avión de la Primera Guerra Mundial, y vacas a las que no había que dar.
+G: Tetris | 1984 | Puzle | Nació en Moscú, en un ordenador soviético, y pasó al PC antes que a la Game Boy.
+G: Elite | 1984 | Naves y comercio | Una galaxia entera en menos sitio del que ocupa hoy un icono.
+G: Test Drive | 1987 | Coches | Un Porsche, un acantilado y la policía detrás.
+G: Maniac Mansion | 1987 | Aventura gráfica | El primero de los de apuntar y pulsar de Lucasfilm. Y sí, se podía meter al hámster en el microondas.
+G: Leisure Suit Larry | 1987 | Aventura gráfica | Empezaba con un examen para saber si eras mayor de edad. Medio colegio lo aprobó.
+G: La Abadía del Crimen | 1987 | Aventura | Española y dificilísima: un monje, una abadía y un asesino, con su horario de rezos.
+G: California Games | 1987 | Deportes | Surf, patines y dar toques a una pelotita. El verano, en cuatro colores.
+c: Su número está en todas partes | Los aparatos de un PC se presentan con el número de su fabricante. El de Intel es 8086. También lo dice la placa de los Pentium de SOMA PC.
+c: Empieza por el final | Al encender, el 8086 va a buscar su primera instrucción a 16 bytes del final de su megabyte. Por eso la BIOS vive arriba del todo.
+c: Un PC de casete | El primer IBM PC se vendía hasta sin disquetera: arrancaba en un BASIC grabado en la placa y guardaba los programas en una cinta de música.
+c: 18,2 veces por segundo | Es el tictac del reloj del DOS. Sale de partir otra vez el cristal de la tele: 1.193.182 pulsos entre 65.536.
+c: Regalo de cumpleaños | En junio de 2018, cuando cumplió 40 años, Intel sacó una edición limitada en su honor: el Core i7-8086K.
+q: ¿Cuántos colores a la vez daba la CGA en sus gráficos de siempre?
+r: Dos
+r: *Cuatro
+r: Dieciséis
+x: Cuatro, a elegir entre un par de combinaciones. De ahí tanto juego en cian, magenta y blanco.
+q: ¿Qué hace el 8088 distinto del 8086?
+r: *Saca los datos de 8 en 8 bits
+r: Solo sabe sumar
+r: No tiene coprocesador posible
+x: Por dentro son casi iguales. Por fuera, el 8088 usa un bus de 8 bits y una cola más corta.
+q: ¿Hasta dónde llega contando un registro de 16 bits?
+r: 16.384
+r: *65.535
+r: 1.048.576
+x: De 0 a 65.535: 65.536 números. Para llegar al millón hace falta el truco de los segmentos.
+q: ¿Cómo se llamaba el DOS antes de ser de Microsoft?
+r: CP/M-86
+r: Xenix
+r: *QDOS
+x: «Quick and Dirty Operating System»: rápido y sucio. Lo compró Microsoft y se lo dio a IBM.
+q: ¿Qué guardaban las patillas que se llaman AD?
+r: Solo números impares
+r: La corriente
+r: *Primero la dirección y luego el dato
+x: De «address» y «data». Con 40 patillas había que aprovecharlas dos veces.
+z: a/a8/Intel_8086_CPU_Die.JPG | 0 | Pdesousa359 | CC BY-SA 3.0 | El silicio de un 8086
+w: f/f7/Intel_8086_block_scheme.svg | 960 | Harkonnen2 | CC BY-SA 3.0 | El 8088 por bloques: 1, registros; 2, segmentos; 3, sumador; 5, cola; 6, control
 
 [286]
 n: Intel 80286 y el IBM PC AT
@@ -102,11 +180,6 @@ e: Presentation Manager | Las ventanas de OS/2 (1988).
 e: DeskMate | El de los ordenadores de Tandy, sencillo y muy vendido en Estados Unidos.
 g: WordPerfect 5.1 | Pantalla azul y una plantilla de cartón sobre las teclas de función.
 g: Harvard Graphics | Las presentaciones antes de PowerPoint.
-g: The Secret of Monkey Island | 1990: insultos, piratas y un pollo de goma con una polea.
-g: Prince of Persia | Sus movimientos se sacaron de vídeos del hermano del autor.
-g: SimCity | Tu ciudad, tus impuestos y, si te aburres, un monstruo.
-g: Civilization | 1991: «un turno más», y eran las cuatro de la madrugada.
-g: Wing Commander | El juego que hizo cambiar de ordenador a mucha gente.
 c: El primer trucaje casero | Muchos dueños de un AT le cambiaron el cristal de 6 MHz por otro más rápido. IBM respondió con una BIOS que se negaba a arrancar si iba demasiado deprisa.
 c: Un cerebro lesionado | Bill Gates dijo del 286 que tenía daños en el cerebro: no servía para tener varios MS-DOS a la vez.
 c: Demasiado pronto | Se empezó a diseñar en 1978, el mismo año en que salía el 8086.
@@ -120,6 +193,82 @@ x: Intel no previó que nadie quisiera volver. Los programadores se las arreglar
 f: 9/93/IBM_5170_(PC_AT)_(8861873514).jpg | 960 | htomari | CC BY-SA 2.0 | Un IBM PC AT, el 5170
 f: 0/07/IBM_PC_AT_5170_System_Board.JPG | 960 | Rmyers7 | CC BY-SA 4.0 | La placa del primer AT, de 1984
 z: 8/8d/KL_Intel_i286.jpg | 0 | Konstantin Lanzet | GFDL | Un 286 en su cápsula de cerámica
+p: Patillas | 68
+p: Fabricación | 1,5 micras
+g: Norton Commander | Los dos paneles azules que todo el mundo tenía en el disco.
+g: dBASE III Plus | Clientes, facturas y el inventario del videoclub.
+g: Turbo C | Con él se escribieron muchos de los juegos de la época.
+g: PC Tools | Copiar, arreglar, desfragmentar... la navaja suiza.
+B: 1 1 6 3 4 | Registros | Los mismos ocho cajones del 8086, para que los programas viejos no noten nada.
+B: 9 1 6 3 6 | Tablas del modo protegido | Lo nuevo: unos registros que dicen dónde están las listas con las parcelas de cada programa (GDT, LDT e IDT) y si el modo protegido está puesto.
+B: 17 1 6 3 6 | Descriptores | De cada segmento se guarda aquí, a escondidas, dónde empieza, cuánto mide y quién lo puede tocar. Así no hay que ir a mirarlo a la memoria cada vez.
+B: 1 6 6 3 2 | Control y microcódigo | Recibe instrucciones ya entendidas y las va ejecutando. En el 286 hay bastantes más programitas grabados que en el 8086: cambiar de tarea es uno solo.
+B: 9 6 6 3 2 | Descodificador | Entiende las instrucciones por adelantado y deja hasta tres preparadas en una cola.
+B: 17 6 6 3 3 | Unidad de direcciones | Calcula dónde está cada dato y, a la vez, comprueba que el programa no se sale de su parcela. Si se sale, salta una falta.
+B: 1 11 6 3 3 | ALU: las cuentas | Sigue siendo de 16 bits, pero multiplica varias veces más deprisa que la del 8086.
+B: 9 11 6 3 5 | Cola de 6 bytes | Lo próximo que toca, leído por adelantado.
+B: 17 11 6 3 1 | Unidad del bus | La puerta. Ya no comparte patillas: la dirección, de 24 bits, y el dato van cada uno por las suyas, y puede ir pidiendo lo siguiente antes de acabar.
+U: 8 7 1
+U: 7 4 1
+U: 4 3 1
+U: 3 6 1
+U: 3 0 2
+U: 1 2 1
+U: 2 5 1
+U: 5 8 1
+W: 8,7 | En el 286 trabajan cuatro cuadrillas a la vez. La del bus va trayendo bytes y los deja en la cola.
+W: 7,4 | La segunda los coge, los entiende y prepara la instrucción: «trae el número de esa casilla y súmalo».
+W: 4,3 | La tercera la recibe ya masticada y se pone con ella.
+W: 5,2 | La cuarta calcula la dirección y mira el descriptor: ¿está dentro de su parcela? ¿Tiene permiso?
+W: 5,8 | Si todo está en regla, se pide el dato. Si no, no se toca nada y el sistema recibe una falta 13: el famoso «error de protección general».
+W: 6,0 | Llega el número, la ALU lo suma y se guarda en su registro.
+J: El reino de la EGA, la primera VGA y la AdLib: 16 colores, música de verdad y las primeras aventuras con ratón. Muchos de estos juegos ya miden el tiempo con el reloj, así que van bien también en un 386.
+G: The Secret of Monkey Island | 1990 | Aventura gráfica | Duelos de insultos y un pollo de goma con una polea en medio.
+G: Prince of Persia | 1989 | Plataformas | Una hora para salvar a la princesa. Sus saltos se copiaron de vídeos del hermano del autor.
+G: SimCity | 1989 | Construir | Una ciudad que no se acaba nunca y un monstruo cuando te aburres.
+G: Civilization | 1991 | Estrategia | «Un turno más», y eran las cuatro de la madrugada.
+G: Wing Commander | 1990 | Naves | El juego por el que mucha gente cambió de ordenador.
+G: Indiana Jones y la última cruzada | 1989 | Aventura gráfica | La película, pero resolviéndola tú.
+G: Loom | 1990 | Aventura gráfica | Se jugaba con música: cada hechizo eran cuatro notas.
+G: Commander Keen | 1990 | Plataformas | Un niño con casco de fútbol americano. De sus autores saldría Doom.
+G: Populous | 1989 | Estrategia | Hacer de dios, con volcanes y diluvios.
+G: Golden Axe | 1989 | Lucha | El bárbaro, la amazona y el enano, dos en el mismo teclado.
+G: Lemmings | 1991 | Puzle | Cien bichitos camino del precipicio, y tú de guardia de tráfico.
+G: Another World | 1991 | Aventura de acción | Casi una película, hecha por una sola persona.
+G: Stunts | 1990 | Coches | Rizos, saltos y un editor de circuitos que daba para meses.
+G: F-19 Stealth Fighter | 1988 | Simulador | El avión invisible, con un manual más gordo que el del colegio.
+G: Street Rod | 1989 | Coches | Comprar un coche viejo por el periódico, arreglarlo y jugárselo en una carrera.
+c: Una patilla prestada | Para que los programas viejos no se liaran con la memoria de más, IBM puso un interruptor en la línea A20. ¿Dónde? En el chip del teclado, que tenía una patilla libre.
+c: Intel, contra Intel | En 1989 publicó anuncios con un 286 tachado con una gran X roja. Quería que la gente se comprara un 386.
+c: La instrucción secreta | El 286 tiene una, LOADALL, que cambia todos sus registros de golpe. No salía en los manuales, y aun así algunos programas de Microsoft la usaban.
+c: Discos con mala fama | Muchos de los primeros AT venían con un disco de 20 MB que se estropeaba demasiado. Fue el dolor de cabeza de IBM durante meses.
+q: ¿Cuánta memoria puede ver un 286?
+r: 1 MB
+r: *16 MB
+r: 4 GB
+x: Sus direcciones son de 24 bits: 16 millones de casillas. Eso sí, solo desde el modo protegido.
+q: ¿Dónde puso IBM el interruptor de la línea A20?
+r: En la tarjeta gráfica
+r: En la disquetera
+r: *En el chip del teclado
+x: Tenía una patilla libre. Años después, los PC seguían arrastrando aquel apaño.
+q: ¿Qué hace el 286 si un programa se sale de su parcela?
+r: *Lo para y avisa al sistema
+r: Le da más memoria
+r: Nada, sigue
+x: Es la falta 13, el error de protección general. Windows la hizo famosa.
+q: ¿Qué sistema hicieron juntos Microsoft e IBM para el 286?
+r: Windows 95
+r: *OS/2
+r: Linux
+x: OS/2, en 1987. Acabaron peleados: Microsoft se fue con Windows e IBM siguió sola.
+q: ¿Cuántas instrucciones ya entendidas puede tener esperando?
+r: Ninguna
+r: *Tres
+r: Cien
+x: El descodificador trabaja por adelantado y deja hasta tres listas para ejecutar.
+z: 4/4b/Intel_80286_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un 286 a 8 MHz
+w: 2/27/Intel_i80286_arch.svg | 960 | Appaloosa | GFDL | El 286 completo, con sus cuatro unidades (en inglés)
 
 [386]
 n: Intel 80386
@@ -157,13 +306,9 @@ s: Windows NT 3.1 | 1993: el abuelo directo del Windows de hoy. En un 386, con m
 e: Windows 3.1 | 1992: letras TrueType, el Buscaminas y el Solitario.
 e: X Window | Las ventanas de Unix, en casa.
 e: GeoWorks Ensemble | Precioso y rapidísimo; llegó tarde.
-g: Wolfenstein 3D | 1992: pasillos en primera persona. Aquí empezó la fiebre.
-g: Monkey Island 2 | La música cambiaba según por dónde ibas. En el Amiga eran once disquetes.
-g: Dune II | El padre de los juegos de estrategia en tiempo real.
 g: Excel 4 | En Windows, y con ratón. Lotus 1-2-3 no lo vio venir.
 g: CorelDRAW | El responsable de los carteles de todas las fiestas del barrio.
 g: AutoCAD | Los planos dejaron de hacerse con tinta china.
-g: Lemmings | Cien bichitos camino del precipicio.
 c: Solo para 16 bits | Los primeros 386 fallaban al multiplicar en 32 bits. Intel no los tiró: les grabó «16 BIT S/W ONLY» y los vendió así. A los buenos les puso dos letras sigma.
 c: A plazos | Linus Torvalds se compró un 386 en enero de 1991, pagándolo a plazos. Ese verano empezó Linux en él.
 c: Adiós y buen viaje | En 2012 Linux dejó de funcionar en el 386, el procesador en el que había nacido. A Linus no le dio ninguna pena.
@@ -178,6 +323,81 @@ f: d/d3/Compaq_Deskpro_386_16Mhz.jpg | 960 | Tecnoxarxa | CC0 | El Compaq Deskpr
 f: d/d3/Motherboard_Intel_386.jpg | 960 | Drahtlos | CC BY-SA 4.0 | Una placa de 386 sin marca, como tantas
 z: 1/1b/A80386DX-25_SX218.jpg | 960 | Mister rf | CC BY-SA 4.0 | Un 386 DX a 25 MHz
 z: 2/22/Intel_80386_DX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un 386, al microscopio
+p: Patillas | 132 (100 en el 386 SX)
+p: Fabricación | 1,5 micras, y luego 1; el silicio, unos 104 mm² al principio
+g: Norton Utilities | El que resucitaba discos y archivos.
+g: WordPerfect para Windows | El rey del DOS llegó tarde a las ventanas, y Word le quitó el sitio.
+B: 1 1 7 3 4 | Registros de 32 bits | Los ocho de siempre, estirados: AX pasa a ser EAX. Ahora un solo cajón cuenta hasta cuatro mil millones.
+B: 1 6 7 3 2 | Control y microcódigo | Lleva la instrucción paso a paso. Sigue habiendo programitas grabados, y son los que hacen lo más complicado, como cambiar de tarea.
+B: 1 11 7 3 3 | ALU, multiplicador y desplazador | Cuentas de 32 bits. El desplazador, la novedad, corre un número los lugares que haga falta en un solo golpe.
+B: 10 1 6 3 3 | Segmentación | Suma el principio del segmento, como en el 286. Ahora un segmento puede medir 4 GB, así que muchos sistemas los ponen todos a cero y se olvidan de ellos.
+B: 10 6 6 3 2 | Descodificador | Entiende las instrucciones por adelantado y guarda hasta tres ya preparadas.
+B: 10 11 6 3 5 | Cola de 16 bytes | Las instrucciones que vienen, leídas de cuatro en cuatro bytes.
+B: 18 1 5 3 2 | Protección | Comprueba a la vez que el programa tiene permiso y no se sale de lo suyo.
+B: 18 6 5 3 6 | Paginación | La gran novedad: la memoria se parte en páginas de 4 KB que pueden estar en cualquier sitio, o en el disco. Las 32 últimas traducciones se guardan aquí para no ir a buscarlas.
+B: 18 11 5 3 1 | Unidad del bus | La puerta, ya de 32 bits: cuatro bytes en cada viaje. En el SX, solo dos.
+U: 8 5 1
+U: 5 4 1
+U: 4 1 1
+U: 1 2 1
+U: 1 0 2
+U: 0 3 1
+U: 3 6 1
+U: 6 7 1
+U: 7 8 1
+W: 8,5 | El bus trae cuatro bytes de cada vez y la cola se va llenando.
+W: 5,4 | El descodificador saca la instrucción y la deja lista: «suma a EAX lo que hay en la casilla EBX».
+W: 0,3 | Se coge EBX y se le suma el principio del segmento. Sale la dirección «lineal», la que cree ver el programa.
+W: 3,6 | Mientras tanto se comprueba el permiso. Todo esto pasa a la vez, no una cosa detrás de otra.
+W: 6,7 | La paginación cambia esa dirección por la de verdad. Si la página está en el disco, salta una falta, el sistema la trae y se vuelve a empezar sin que el programa se entere.
+W: 7,8 | Ahora sí: se pide el dato a la memoria.
+W: 1,2,0 | La ALU suma 32 bits de un golpe y EAX se queda con el resultado.
+J: La VGA de 256 colores y la Sound Blaster mandan. Es la época de los disquetes por docenas, del CONFIG.SYS con menú y de pelearse por los últimos 10 KB de memoria convencional.
+G: Wolfenstein 3D | 1992 | Acción | Pasillos en primera persona. Aquí empezó la fiebre.
+G: Monkey Island 2 | 1991 | Aventura gráfica | La música cambiaba según por dónde ibas, sin cortarse.
+G: Dune II | 1992 | Estrategia | El padre de los juegos de estrategia en tiempo real.
+G: Indiana Jones and the Fate of Atlantis | 1992 | Aventura gráfica | La cuarta película que nunca se rodó, con tres caminos para acabarla.
+G: Alone in the Dark | 1992 | Terror | Una mansión, muñecos de pocos polígonos y mucho miedo.
+G: Street Fighter II | 1991 | Lucha | De la máquina del bar al teclado de casa, con más ganas que acierto.
+G: Day of the Tentacle | 1993 | Aventura gráfica | Tres épocas, un váter para viajar en el tiempo y Maniac Mansion entero, dentro.
+G: Ultima Underworld | 1992 | Rol | Un subterráneo en 3D de verdad, meses antes que Wolfenstein.
+G: Star Wars: X-Wing | 1993 | Naves | La trinchera de la Estrella de la Muerte, por fin.
+G: Formula One Grand Prix | 1991 | Coches | El simulador de Geoff Crammond, con todos los circuitos.
+G: Links 386 Pro | 1992 | Golf | Lo pone en el nombre: sin un 386 ni arrancaba.
+G: Comanche | 1992 | Helicópteros | Montañas que parecían de verdad, hechas a base de puntos.
+G: Goblins 2 | 1992 | Aventura | Dos duendes, un lío en cada pantalla y risas para toda la familia.
+G: The Lost Vikings | 1992 | Puzle | Tres vikingos que solo salen de allí si se ayudan. De la futura Blizzard.
+G: Simulador Profesional de Fútbol | 1992 | Fútbol | Español. Al año siguiente se llamaría PC Fútbol.
+c: Un modo que no existe | Los programadores descubrieron que, entrando y saliendo del modo protegido, el modo normal se quedaba con acceso a 4 GB. Lo llamaron «modo irreal», y muchos juegos lo usaron.
+c: Vuela en la Estación Espacial | Muchos de los ordenadores que gobiernan la Estación Espacial Internacional llevan un 386 SX. Es lento, pero aguanta la radiación y no da sorpresas.
+c: Cambio de receta | Fue el primer procesador de esta familia hecho en CMOS, la manera de fabricar chips que hoy usan todos.
+c: El que esperó en el juzgado | AMD tenía listo su 386 y no pudo venderlo hasta 1991, por los pleitos con Intel. Cuando salió, a 40 MHz, arrasó.
+q: ¿Qué es la paginación?
+r: Numerar los manuales
+r: *Partir la memoria en trozos de 4 KB que se pueden mover
+r: Un modo de pantalla
+x: Con ella el sistema puede fingir que hay más memoria y dejar lo que no cabe en el disco.
+q: ¿En qué se queda corto un 386 SX?
+r: *En el bus: saca los datos de 16 en 16 bits
+r: Solo tiene registros de 16 bits
+r: No tiene modo protegido
+x: Por dentro es un 386 entero. Por fuera, medio, y así valían las placas baratas.
+q: ¿Qué sistema nació en un 386 comprado a plazos?
+r: MS-DOS
+r: *Linux
+r: OS/2
+x: Linus Torvalds lo empezó en 1991. En 2012 Linux dejó de funcionar en el 386.
+q: ¿Hasta dónde cuenta un registro de 32 bits?
+r: Hasta 65.535
+r: Hasta un millón
+r: *Hasta unos 4.295 millones
+x: 4.294.967.295, para ser exactos. Por eso un 386 puede ver 4 GB.
+q: ¿Qué hacía EMM386?
+r: Quitar virus
+r: *Usar la memoria extendida como si fuera expandida y rebañar sitio
+r: Acelerar el ratón
+x: Usaba el modo virtual del 386. Era la diferencia entre que un juego arrancara o no.
+w: c/c2/80386DX_arch.png | 960 | Appaloosa | CC BY-SA 3.0 | El 386 DX completo (en inglés)
 
 [486]
 n: Intel 80486
@@ -216,10 +436,6 @@ s: NeXTSTEP | El sistema de Steve Jobs fuera de Apple. Hoy vive dentro de los Ma
 e: Windows 3.11 | El Administrador de programas y sus iconos en grupos.
 e: Windows 95 | Llega el botón Inicio, el 24 de agosto de 1995.
 e: Workplace Shell | El escritorio de OS/2, donde todo era un objeto.
-g: Doom | Diciembre de 1993. Tumbó las redes de media universidad y de muchas empresas.
-g: Myst | El juego que vendió lectores de CD.
-g: UFO: Enemy Unknown | Los marcianos, por turnos y con miedo.
-g: Sam & Max Hit the Road | Un perro detective y un conejo peligroso.
 g: Word 6 | 1993: corrige las erratas mientras las escribes.
 g: Netscape Navigator | 1994: la Web entra en casa.
 g: 3D Studio | Los primeros logotipos que daban vueltas.
@@ -235,6 +451,82 @@ r: Un 387 pintado de otro color
 r: Un trozo de memoria
 x: Pagabas por un segundo procesador, y el primero se quedaba de adorno.
 z: 9/91/Ic-photo-Intel--SB80486DX2-50--(486-CPU).JPG | 960 | ZyMOS | CC BY-SA 4.0 | Un 486 DX2 a 50 MHz
+p: Patillas | 168
+p: Fabricación | 1 micra; el silicio de un DX2 mide 12 x 6,75 mm
+g: WinZip | «Gracias por probar WinZip». Y así, años.
+g: Trumpet Winsock | Lo que hacía falta para meter un Windows 3.1 en Internet.
+B: 1 1 7 3 2 | Control y microcódigo | Lo sencillo ya no necesita programitas: se hace directamente en un golpe de reloj. Los programitas se quedan para lo raro.
+B: 1 6 7 3 3 | Registros y ALU | Los mismos cajones que en el 386, pero casi siempre con el dato ya en la puerta.
+B: 1 11 7 3 6 | Coprocesador | Las cuentas con decimales, por fin dentro del chip. En el 486 SX está, pero anulado, o ya ni está.
+B: 10 1 6 3 2 | Descodificador | Entiende la instrucción en dos pasos, y mientras hace el segundo ya empieza con la siguiente.
+B: 10 6 6 3 1 | Lectura por adelantado | Dos bandejas de 16 bytes con lo que viene después. Se llenan de una vez desde la caché.
+B: 10 11 6 3 5 | Caché de 8 KB | La memoria rápida: guarda lo último que se ha usado, sean instrucciones o datos. Lo que está aquí se lee en un golpe.
+B: 18 1 5 3 6 | Doblador de reloj | Solo en los DX2: por dentro se trabaja al doble que por fuera. La placa va a 33 MHz y el procesador, a 66.
+B: 18 6 5 3 3 | Segmentos y páginas | Las mismas cuentas del 386 para saber dónde está cada cosa, con las 32 últimas páginas a mano.
+B: 18 11 5 3 1 | Unidad del bus | La puerta. Trae 16 bytes de una carrera, en vez de pedirlos de cuatro en cuatro.
+U: 8 5 1
+U: 5 4 1
+U: 4 3 1
+U: 3 0 1
+U: 0 1 1
+U: 5 2 2
+U: 1 2 2
+U: 7 8 1
+W: 8,5 | Se piden 16 bytes de golpe y se quedan en la caché. El primer viaje es el caro.
+W: 5,4 | De ahí pasan a la lectura por adelantado. Si esto es un bucle, a partir de ahora ya no hará falta salir del chip.
+W: 4,3 | Primer paso: qué instrucción es y cuánto mide.
+W: 3,0,7 | Segundo paso: se acaba de entender y se calcula la dirección del dato.
+W: 5,1 | El dato suele estar ya en la caché. Un golpe de reloj.
+W: 1 | La ALU hace la cuenta y se guarda el resultado. Han sido cinco pasos, pero en la cadena hay otras cuatro instrucciones detrás, así que sale casi una por golpe.
+J: El ordenador de los que se quedaban a dormir en casa de un amigo con la torre a cuestas. CD-ROM, Sound Blaster 16 y, si había suerte, un cable para jugar entre dos.
+G: Doom | 1993 | Acción | Tumbó las redes de media universidad y de muchas empresas.
+G: Doom II | 1994 | Acción | Más demonios y la escopeta de dos cañones.
+G: UFO: Enemy Unknown | 1994 | Estrategia | Los marcianos, por turnos y con miedo.
+G: SimCity 2000 | 1993 | Construir | La ciudad, en cuesta, con metro y con periódico.
+G: Myst | 1993 | Aventura | El juego que vendió lectores de CD.
+G: The 7th Guest | 1993 | Aventura | Dos CD, una casa encantada y vídeos con fantasmas.
+G: Sam & Max Hit the Road | 1993 | Aventura gráfica | Un perro detective y un conejo peligroso.
+G: Theme Park | 1994 | Construir | Un parque de atracciones donde se podía echar más sal a las patatas para vender bebidas.
+G: Warcraft | 1994 | Estrategia | Orcos contra humanos: aquí empezó todo eso.
+G: Transport Tycoon | 1994 | Construir | Trenes, autobuses y noches en vela por un cruce de vías.
+G: Syndicate | 1993 | Estrategia | Cuatro agentes con gabardina y nada de remordimientos.
+G: Magic Carpet | 1994 | Acción | Volar en alfombra mágica. Sacaba humo hasta al DX2.
+G: Little Big Adventure | 1994 | Aventura | Twinsen, su túnica y sus cuatro maneras de andar.
+G: Colonization | 1994 | Estrategia | El primo de Civilization, camino de América.
+G: FIFA International Soccer | 1993 | Fútbol | El primero. Si salías corriendo, el árbitro iba detrás con la tarjeta y no te pillaba.
+G: PC Fútbol 3.0 | 1994 | Fútbol | En el quiosco, con Michael Robinson en la portada.
+c: El cuatro que era un tres | El 486 DX4 no iba a cuatro veces la velocidad de la placa, sino a tres. Un DX4-100 funcionaba en una de 33 MHz.
+c: Del 486 al despacho del jefe | Pat Gelsinger dirigió su diseño con menos de treinta años. En 2021 volvió a Intel como director general.
+c: Un 486 con aires de Pentium | AMD vendió uno a 133 MHz con el nombre de 5x86-P75: decía que rendía como un Pentium a 75. Fue el último gran 486.
+c: Las tarjetas kilométricas | Las VESA de bus local iban enganchadas casi directamente al procesador. Eran tan largas que había que sujetar la placa para meterlas.
+q: ¿Para qué servía de verdad el botón Turbo?
+r: Para ir más deprisa
+r: *Para ir más despacio
+r: Para apagar el monitor
+x: Los juegos antiguos iban a la velocidad del ordenador. Quitando el turbo se podían jugar.
+q: ¿A cuántas veces la velocidad de la placa va un DX4?
+r: *A tres
+r: A cuatro
+r: A dos
+x: El nombre despistaba a todo el mundo: un DX4-100 va a 3 x 33 MHz.
+q: ¿Qué estrenó el 486 dentro del chip?
+r: La tarjeta de sonido
+r: El módem
+r: *El coprocesador y la caché
+x: Lo que en un 386 eran tres chips, en el 486 es uno.
+q: ¿Cuánta caché lleva dentro el primer 486?
+r: 640 KB
+r: *8 KB
+r: 8 MB
+x: Solo 8 KB, y aun así casi todo lo que se pide está ahí.
+q: ¿Qué juego de 1993 llenó de tráfico las redes de las oficinas?
+r: *Doom
+r: Myst
+r: SimCity 2000
+x: Hubo empresas y universidades que lo prohibieron.
+z: 0/02/80486dx2-large.jpg | 960 | Matt Britt y Matt Gibbs | CC BY-SA 3.0 | Un 486 DX2 abierto: el silicio, en su cápsula
+z: 8/86/AMD_80486DX2-80_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un 486 DX2 de AMD, a 80 MHz
+w: 4/42/80486DX2_arch.svg | 960 | Appaloosa y Lucid | CC BY-SA 3.0 | El 486 DX2 completo (en inglés)
 
 [pentium]
 n: Intel Pentium
@@ -270,10 +562,6 @@ s: Linux | Ya con distribuciones en CD: Slackware, Debian, Red Hat.
 s: BeOS | Pensado para vídeo y música. Llegó al PC en 1998, y pedía un Pentium.
 e: Windows 95 | Botón Inicio, papelera y la barra de abajo.
 e: KDE y GNOME | En 1996 y 1997 Linux empieza a tener escritorio.
-g: Quake | 1996: por fin, un mundo en 3D de verdad.
-g: Tomb Raider | Lara Croft, en 1996.
-g: Command & Conquer | Tanques, vídeos y partidas por módem.
-g: Duke Nukem 3D | El gamberro de la clase.
 g: Winamp | 1997: el MP3 sale de su escondite.
 g: Encarta | La enciclopedia que cabía en un CD.
 g: Office 95 | Word y Excel, ya de 32 bits.
@@ -289,6 +577,84 @@ r: Que se borraba al apagarlo
 x: A una tabla de la división le faltaban números. Arreglarlo costó 475 millones de dólares.
 z: 8/87/Intel_Pentium_133.jpg | 960 | Appaloosa | CC BY-SA 3.0 | Un Pentium a 133 MHz, como el de SOMA PC
 z: 0/06/Intel_Pentium_OverDrive_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium OverDrive, el que se ponía en placas de 486
+p: Patillas | 273 los primeros
+p: Fabricación | 0,8 micras; el silicio del primero, 294 mm²: casi 17 mm de lado
+g: Photoshop 4 | Capas, ajustes y el ventilador a tope.
+g: Macromedia Director | De aquí salían casi todos los CD interactivos.
+g: Partition Magic | Cambiar el tamaño del disco sin borrar nada. Daba vértigo.
+B: 1 1 7 2 5 | Caché de instrucciones, 8 KB | Solo para instrucciones. En el 486 compartían sitio con los datos y se estorbaban.
+B: 10 1 6 2 6 | Adivinador de saltos | Apunta 256 saltos y lo que hicieron las últimas veces, y apuesta por adónde irá el programa. Si acierta, el salto sale gratis.
+B: 18 1 5 2 2 | Microcódigo | Lo complicado sigue siendo un programita, y aquí usa las dos cadenas a la vez.
+B: 1 4 15 2 2 | Doble descodificador | Mira las dos instrucciones siguientes. Si no se estorban, las manda juntas, una a cada cadena.
+B: 1 7 4 4 3 | Cadena U | La principal: sabe hacerlo todo.
+B: 6 7 4 4 6 | Cadena V | La segunda: solo lo sencillo, pero al mismo tiempo que la U.
+B: 11 7 5 4 4 | Registros | Los ocho de siempre, ahora con puertas para que lean y escriban las dos cadenas a la vez.
+B: 18 5 5 5 3 | Coprocesador | Hecho de nuevo, varias veces más rápido que el del 486. Aquí estaba la tabla de la división con los huecos.
+B: 1 12 15 2 5 | Caché de datos, 8 KB | Las dos cadenas pueden leer de ella a la vez, si no van a la misma parte.
+B: 18 12 5 2 1 | Bus de 64 bits | El doble de ancho que en el 486: ocho bytes en cada viaje, aunque los registros sean de 32 bits.
+U: 0 3 1
+U: 1 3 1
+U: 3 4 1
+U: 3 5 1
+U: 3 7 1
+U: 5 6 2
+U: 4 8 2
+U: 5 8 2
+U: 9 8 2
+W: 0,1 | Se leen instrucciones de su caché. Si hay un salto, el adivinador dice por dónde seguir sin esperar a saberlo.
+W: 3 | El doble descodificador mira dos de golpe: «suma 1 a EAX» y «suma 1 a EBX».
+W: 3,4,5 | No se estorban: una va a la cadena U y otra a la V.
+W: 4,5,6 | Las dos cuentas se hacen en el mismo golpe de reloj.
+W: 4,5,8 | Si hubieran necesitado datos, los dos se habrían leído a la vez de la caché.
+W: 3,4 | Y si la segunda hubiera necesitado el resultado de la primera, habría tenido que esperar. Por eso los programadores las ordenaban por parejas.
+J: Llega el 3D de verdad, Windows 95 y las partidas por módem, con la factura del teléfono a final de mes. En SOMA PC el Pentium lleva una 3dfx Voodoo: los juegos que la usan se notan.
+G: Quake | 1996 | Acción | Por fin, un mundo entero en 3D. Y música de Nine Inch Nails.
+G: Duke Nukem 3D | 1996 | Acción | El gamberro de la clase.
+G: Tomb Raider | 1996 | Aventura | Lara Croft, y un mayordomo al que se podía encerrar en la nevera (eso fue en el segundo).
+G: Command & Conquer | 1995 | Estrategia | Tanques, vídeos entre misiones y partidas por módem.
+G: Red Alert | 1996 | Estrategia | Einstein, bobinas de Tesla y una guerra que no pasó.
+G: Warcraft II | 1995 | Estrategia | Barcos, dragones y ovejas que explotaban si les pulsabas mucho.
+G: Diablo | 1997 | Rol y acción | Bajar un piso más, solo uno más.
+G: Civilization II | 1996 | Estrategia | «Un turno más», ahora en Windows.
+G: PC Fútbol 5.0 | 1997 | Fútbol | El fenómeno de los quioscos españoles. Es la prueba de fuego de SOMA PC.
+G: Full Throttle | 1995 | Aventura gráfica | Moteros, asfalto y un tipo duro que lo arreglaba casi todo a patadas.
+G: Phantasmagoria | 1995 | Terror | Siete CD de vídeo. Cambiar de disco también daba miedo.
+G: Descent | 1995 | Acción | Una nave dentro de una mina, boca arriba, boca abajo y con mareo.
+G: MechWarrior 2 | 1995 | Simulador | Cien toneladas de robot, con su calor y su munición.
+G: Worms | 1995 | Estrategia | Gusanos con bazuca. El rey de jugar varios en un solo ordenador.
+G: The Need for Speed | 1994 | Coches | Deportivos de lujo, tráfico de frente y la policía.
+G: Heroes of Might and Magic II | 1996 | Estrategia | Castillos, dragones y turnos hasta el amanecer.
+c: Cuenta sus propios latidos | Lleva un contador que suma uno en cada golpe de reloj desde que se enciende. Es lo que usan los programas para saber a cuántos MHz va.
+c: Tiene su canción | «Weird Al» Yankovic le dedicó una parodia de rap en 1999, «It's All About the Pentiums», sobre presumir de ordenador.
+c: Un gigante | El primero medía casi 17 mm de lado: era uno de los chips más grandes que se habían fabricado nunca.
+c: De dos en dos | A partir de los de 75 MHz llevan dentro lo necesario para poner dos en la misma placa. Lo usaron sobre todo los servidores.
+c: Ancho por fuera | Su bus lleva 64 bits, pero sus registros siguen siendo de 32. No es un procesador de 64 bits: es uno de 32 con prisa.
+q: ¿Qué quiere decir que el Pentium sea superescalar?
+r: Que es muy grande
+r: *Que puede hacer dos instrucciones a la vez
+r: Que se puede ampliar
+x: Tiene dos cadenas de trabajo, U y V, y las llena a la vez cuando las instrucciones no se estorban.
+q: ¿Por qué no se llamó 586?
+r: Porque daba mala suerte
+r: Porque ya había otro
+r: *Porque un número no se puede registrar como marca
+x: Lo dijo un juez cuando Intel quiso quedarse con el «386».
+q: ¿Quién descubrió el fallo de la división?
+r: *Un profesor que estudiaba números primos
+r: Un ingeniero de IBM
+r: Un jugador de Doom
+x: Thomas Nicely, en 1994, buscando parejas de primos.
+q: ¿Qué hace el adivinador de saltos?
+r: Inventarse los números
+r: *Apostar por dónde seguirá el programa
+r: Elegir el juego
+x: Recuerda qué hizo cada salto las últimas veces. Suele acertar.
+q: ¿Qué tarjeta de 1996 cambió los juegos de PC?
+r: La Sound Blaster
+r: La CGA
+r: *La 3dfx Voodoo
+x: Solo hacía 3D: se ponía al lado de la gráfica normal, con un cable entre las dos.
+w: 1/1a/Intel_Pentium_arch.svg | 960 | Appaloosa | CC BY-SA 3.0 | El Pentium completo (en inglés). Su autor avisa de una errata: la «Y-pipeline» es la V
 
 [mmx]
 n: Intel Pentium MMX
@@ -325,10 +691,6 @@ s: Linux 2.0 | Con Tux, el pingüino, recién estrenado.
 s: BeOS | Varios vídeos a la vez sobre un cubo que daba vueltas.
 e: Windows 98 | El escritorio quería ser una página web.
 e: KDE 1 | 1998: Linux, para gente normal.
-g: Quake II | Con una Voodoo, luces de colores.
-g: Half-Life | 1998: el juego que no te quitaba el mando para contar la historia.
-g: StarCraft | En Corea acabó en los estadios.
-g: Age of Empires | La historia del mundo, a base de talar árboles.
 g: POD | Un juego de carreras que venía de regalo para presumir de MMX.
 g: ICQ | «¡O-ou!»: alguien te ha escrito.
 g: Internet Explorer 4 | La guerra de los navegadores.
@@ -344,6 +706,85 @@ r: *Nada: es solo una marca
 x: Si fueran unas siglas, cualquiera podría usarlas. Intel aprendió la lección con el 386.
 z: f/f0/KL_Intel_Pentium_MMX.jpg | 960 | Konstantin Lanzet | GFDL | Un Pentium MMX de cerámica
 z: 9/97/Intel_Pentium_MMX_die.JPG | 960 | Pauli Rautakorpi | CC BY 3.0 | El silicio de un Pentium MMX
+p: Patillas | las del Pentium de zócalo 7, para poder cambiarlo
+p: Fabricación | 0,35 micras; el silicio, 140 mm²
+g: Napster | 1999: la música de todo el mundo, a la velocidad de un módem.
+g: Dreamweaver | 1997: páginas web sin escribir una etiqueta.
+B: 1 1 7 2 5 | Caché de instrucciones, 16 KB | El doble que en el Pentium normal. Es lo que de verdad lo hacía más rápido.
+B: 10 1 6 2 2 | Adivinador de saltos | Mejorado: usa las ideas del Pentium Pro, su hermano mayor.
+B: 18 1 5 2 2 | Microcódigo | Los programitas para lo complicado.
+B: 1 4 15 2 2 | Doble descodificador, con un paso más | A la cadena se le añadió un paso para entender las instrucciones nuevas. A cambio, equivocarse en un salto cuesta un poco más.
+B: 1 7 4 4 3 | Cadena U | La principal: sabe hacerlo todo.
+B: 6 7 4 4 3 | Cadena V | La segunda: lo sencillo, a la vez que la U. También admite instrucciones MMX.
+B: 11 7 5 4 4 | Registros | Los ocho de 32 bits de siempre.
+B: 18 4 5 3 6 | MMX | Cuentas en paquete: ocho números de 8 bits, cuatro de 16 o dos de 32 de una sola vez. Si uno se pasa del máximo, se queda en el máximo: justo lo que hace falta con los colores.
+B: 18 8 5 3 3 | Coprocesador | El mismo del Pentium. Presta sus ocho cajones a MMX, así que hay que turnarse.
+B: 1 12 15 2 5 | Caché de datos, 16 KB | El doble también, y la leen las dos cadenas a la vez.
+B: 18 12 5 2 1 | Bus de 64 bits | Igual que en el Pentium: ocho bytes por viaje.
+U: 0 3 1
+U: 1 3 1
+U: 3 4 1
+U: 3 5 1
+U: 3 7 1
+U: 5 6 2
+U: 7 8 2
+U: 4 9 2
+U: 5 9 2
+U: 10 9 2
+W: 0,3 | Vamos a aclarar una foto: sumarle 40 al brillo de cada punto. La instrucción sale de la caché.
+W: 9 | De la caché de datos se leen ocho puntos de una vez: 64 bits.
+W: 3,7 | El descodificador ve que es MMX y se la manda a su unidad.
+W: 7 | Ocho sumas a la vez. Un punto que valía 230 no se pasa y vuelve a cero: se queda en 255, blanco. Se llama sumar «con saturación».
+W: 9,10 | Los ocho puntos vuelven a la caché, y de ahí a la memoria. A por los ocho siguientes.
+W: 7,8 | Al acabar hay que recoger la mesa, con la instrucción EMMS, para que el coprocesador pueda volver a usar sus cajones.
+J: Lo mejor de los noventa: Windows, DirectX y una 3dfx Voodoo. Con 200 MHz y 64 MB, este es el ordenador que tenía el primo al que todos querían ir a ver.
+G: Half-Life | 1998 | Acción | El juego que no te quitaba el mando para contar la historia.
+G: StarCraft | 1998 | Estrategia | En Corea acabó llenando estadios.
+G: Age of Empires | 1997 | Estrategia | La historia del mundo, a base de talar árboles. «¡Wololo!»
+G: Quake II | 1997 | Acción | Con una Voodoo, luces de colores en cada disparo.
+G: Unreal | 1998 | Acción | Salir de la nave y ver aquel valle. Pedía bastante más que un MMX.
+G: Commandos | 1998 | Estrategia | Español, y número uno de ventas en varios países.
+G: Fallout | 1997 | Rol | El fin del mundo, con mucho humor negro.
+G: Grand Theft Auto | 1997 | Acción | Visto desde arriba y ya con la misma mala idea.
+G: Carmageddon | 1997 | Coches | Tan bestia que en algunos países hubo que cambiar a los peatones por zombis.
+G: The Curse of Monkey Island | 1997 | Aventura gráfica | Guybrush, en dibujos animados y con voz.
+G: Grim Fandango | 1998 | Aventura gráfica | Cine negro en el país de los muertos.
+G: Blade Runner | 1997 | Aventura | Cada partida, los replicantes eran otros.
+G: Dungeon Keeper | 1997 | Estrategia | Por una vez, el malo eres tú. Y das bofetadas.
+G: Baldur's Gate | 1998 | Rol | Cinco CD de aventuras, y un hámster llamado Boo.
+G: PC Fútbol 7 | 1998 | Fútbol | El que más vendió de la serie: más de 300.000 copias.
+G: Hollywood Monsters | 1997 | Aventura gráfica | Española, en dibujos animados: una fiesta de monstruos del cine.
+c: Pleito por tres letras | En 1997 Intel llevó a los tribunales a AMD y a Cyrix por usar «MMX» en sus procesadores. Con AMD acabó en acuerdo: podía usarlo, diciendo que la marca era de Intel.
+c: Con nombre de queso | La versión para portátiles se llamó en clave Tillamook, como un pueblo de Oregón conocido por sus quesos.
+c: El último cuadrado | Unos meses después salió el Pentium II, que no era un chip con patas sino un cartucho, como los de una consola.
+c: No era para todos | El Pentium Pro, más caro y avanzado, no tenía MMX. Hasta el Pentium II no hubo un procesador con las dos cosas.
+c: La respuesta | En 1998 AMD contestó con 3DNow!, la misma idea pero con decimales, que era lo que de verdad pedían los juegos en 3D.
+q: ¿Qué hace una suma MMX?
+r: Suma números enormes
+r: *Hace varias sumas pequeñas a la vez
+r: Suma sin equivocarse
+x: Hasta ocho de una vez. Perfecto para imágenes y sonido.
+q: ¿Por qué iba más rápido que un Pentium igual, aunque el programa no usara MMX?
+r: Porque gastaba más luz
+r: *Porque tenía el doble de caché
+r: Porque era de otro color
+x: 16 KB para instrucciones y 16 KB para datos. Pero eso no quedaba tan bien en un anuncio.
+q: ¿Con quién comparte MMX sus cajones?
+r: Con la tarjeta de sonido
+r: Con la caché
+r: *Con el coprocesador
+x: Así los sistemas operativos no tuvieron que cambiar nada. El precio: no se pueden mezclar.
+q: ¿Qué forma tenía el Pentium II que le siguió?
+r: *La de un cartucho
+r: La de un disquete
+r: Redonda
+x: Se metía de canto en la placa, como el juego de una consola.
+q: ¿Qué es sumar «con saturación»?
+r: Sumar muy deprisa
+r: *Que, al pasarse del máximo, se queda en el máximo
+r: Sumar dos veces
+x: En una foto, un punto muy claro se queda blanco en vez de volverse negro de golpe.
+w: 6/6b/Intel_Pentium_MMX_arch.svg | 960 | Appaloosa | CC BY-SA 3.0 | El Pentium MMX completo (en inglés)
 
 [apple1]
 n: Apple 1

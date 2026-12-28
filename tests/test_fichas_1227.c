@@ -18,11 +18,11 @@ void thread_sleep(uint32_t ms) { (void)ms; }
 extern uint32_t *g_fb; extern int g_fbw, g_fbh;
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 20, 1 << 20); }
 /* Internet y Mi unidad, de mentira */
-static char g_url[60][400], g_disco[60][200]; static int g_nu, g_nd, g_red, g_unidad = 1, g_soloorig;
+static char g_url[96][400], g_disco[96][200]; static int g_nu, g_nd, g_red, g_unidad = 1, g_soloorig;
 int mft_hay(void) { return g_unidad; }
 int mft_lee(const char *r, uint8_t **d, uint32_t *n) { for (int i = 0; i < g_nd; i++) if (!strcmp(g_disco[i], r)) { *d = malloc(200); memset(*d, 7, 200); *n = 200; return 0; } return -1; }
 int mft_guarda(const char *r, const uint8_t *d, uint32_t n) { (void)d; if (!g_unidad || n != 200) return -1; snprintf(g_disco[g_nd++], 200, "%s", r); return 0; }
-int mft_baja(const char *u, uint8_t **d, uint32_t *n) { snprintf(g_url[g_nu++ % 60], 400, "%s", u); if (!g_red) return -2; if (g_soloorig && strstr(u, "/thumb/")) return -1; *d = malloc(200); memset(*d, 7, 200); *n = 200; return 0; }
+int mft_baja(const char *u, uint8_t **d, uint32_t *n) { snprintf(g_url[g_nu++ % 96], 400, "%s", u); if (!g_red) return -2; if (g_soloorig && strstr(u, "/thumb/")) return -1; *d = malloc(200); memset(*d, 7, 200); *n = 200; return 0; }
 int mft_decodifica(const uint8_t *d, uint32_t n, uint32_t **px, int *w, int *h) { (void)n; if (d[0] != 7) return -1; *w = 1300; *h = 975; *px = malloc(1300u * 975u * 4u); for (int y = 0; y < 975; y++) for (int x = 0; x < 1300; x++) (*px)[y * 1300 + x] = (uint32_t)(120 + x / 12) << 16 | (uint32_t)(100 + y / 9) << 8 | 90u; return 0; }
 static int fallos; static char T[8192];
 #define OK(x) do { if (!(x)) { printf("test_fichas_1227: FALLO linea %d: %s\n%s\n", __LINE__, #x, T); fallos++; } } while (0)
@@ -42,7 +42,7 @@ int main(int argc, char **av)
     OK(mfi_n() == 30); OK(mfi_mal(T, sizeof T) == 0);
     /* cada ficha, sus cuatro hojas, en las dos ventanas y a varios tamanos (sin fotos): nada se sale ni falla, y todas dicen algo */
     static const int TAM[4][2] = { { 1100, 700 }, { 760, 500 }, { 430, 360 }, { 200, 150 } };
-    for (int e = 0; e < 2; e++) for (int f = 0; f < 30; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 4; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
+    for (int e = 0; e < 2; e++) for (int f = 0; f < 30; f++) for (int t = 0; t < 4; t++) { W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&m, e, f); for (int h = 0; h < 6; h++) { (void)mfi_tecla(&m, (char)('1' + h)); pinta(&m, 0); OK(m.alto > 200); (void)mfi_rueda(&m, 1000); pinta(&m, 0); OK(m.des == (m.alto > m.visto ? m.alto - m.visto : 0)); } }
     W = 1100; H = 700; mft_trabaja(); OK(mfi_busca("386") == 2 && mfi_busca("38") == -1 && mfi_busca("lcii") > 5); { char c[24]; OK(!strcmp(mfi_clave(2, c, sizeof c), "386") && strstr(mfi_nombre(2, c, sizeof c), "80386")); }
     /* sin red: lo dice, y no insiste solo */
     mfi_abre(&m, MFI_PC, 2); pinta(&m, 0); mft_trabaja(); g_nu = 0; pinta(&m, "1_386_sin_red"); mft_trabaja(); OK(g_nu == 0 && hay(&m, OTRA, 0) && !hay(&m, GRANDE, 0));
@@ -51,11 +51,11 @@ int main(int argc, char **av)
     OK(pulsa(&m, GRANDE, 0) == MFI_SI && m.grande == 1); pinta(&m, "3_grande"); OK(mfi_tecla(&m, 27) == MFI_SI && !m.grande && m.cual == 2);
     if (hay(&m, FOTO, 1)) { OK(pulsa(&m, FOTO, 1) == MFI_SI && m.foto == 1); } else OK(0);
     OK(pulsa(&m, HOJA, 1) == MFI_SI && m.hoja == 1); pinta(&m, 0); mft_trabaja(); pinta(&m, "4_386_dentro"); OK(pulsa(&m, HOJA, 2) == MFI_SI); pinta(&m, "5_386_programas"); OK(pulsa(&m, HOJA, 3) == MFI_SI); pinta(&m, "6_386_sabias");
-    (void)mfi_rueda(&m, 100); pinta(&m, "7_386_pregunta"); OK(pulsa(&m, RESP, 0) == MFI_SI && m.resp == 0); (void)mfi_rueda(&m, 100); pinta(&m, "8_386_respuesta"); OK(!hay(&m, RESP, 1));
+    (void)mfi_rueda(&m, 100); pinta(&m, "7_386_pregunta"); m.des = 0; while (!(hay(&m, RESP, 0) && hay(&m, RESP, 1)) && mfi_rueda(&m, 2)) { } OK(pulsa(&m, RESP, 0) == MFI_SI && m.resp[0] == 0); pinta(&m, 0); (void)mfi_rueda(&m, 100); pinta(&m, "8_386_respuesta"); OK(!hay(&m, RESP, 1));
     /* la linea del tiempo lleva a otro, tambien de la otra familia, y se queda en la hoja */
-    OK(pulsa(&m, FICHA, mfi_busca("lcii")) == MFI_SI && m.cual == mfi_busca("lcii") && m.hoja == 3 && m.resp == -1); OK(mfi_tecla(&m, '+') == MFI_SI && m.cual == mfi_busca("iivx")); OK(mfi_tecla(&m, '-') == MFI_SI && m.cual == mfi_busca("lcii"));
+    OK(pulsa(&m, FICHA, mfi_busca("lcii")) == MFI_SI && m.cual == mfi_busca("lcii") && m.hoja == 3 && m.resp[0] == -1); OK(mfi_tecla(&m, '+') == MFI_SI && m.cual == mfi_busca("iivx")); OK(mfi_tecla(&m, '-') == MFI_SI && m.cual == mfi_busca("lcii"));
     /* SOMA_1252_BARRAS: la barra de cada ficha, como la usa una persona, en las dos ventanas y a varios tamanos; y lejos del borde, que es para cambiar el tamano */
-    { int vistas = 0; for (int e = 0; e < 2; e++) for (int f = 0; f < 30; f++) for (int t = 0; t < 3; t++) for (int h = 0; h < 4; h++) {
+    { int vistas = 0; for (int e = 0; e < 2; e++) for (int f = 0; f < 30; f++) for (int t = 0; t < 3; t++) for (int h = 0; h < 6; h++) {
         W = TAM[t][0]; H = TAM[t][1]; if (t && f % 5) continue; mfi_abre(&z, e, f); (void)mfi_tecla(&z, (char)('1' + h)); pinta(&z, 0); struct mba *b = &z.b; if (z.alto <= z.visto) { OK(!b->tope && !mba_en(b, W - 12, 200)); continue; }
         vistas++; int x = W - 12, y = b->by + 9; OK(b->tope == z.alto - z.visto && z.des == 0 && b->x + b->w == W); OK(mfi_clic(&z, x, y) == MFI_SI && b->agarre && z.des == 0); OK(mfi_mueve(&z, x - 90, y + (b->h - b->bh) / 2, 1)); pinta(&z, 0); { int d = z.des * 2 - b->tope; OK((d < 0 ? -d : d) <= b->tope / 10 + 2 + 2 * b->tope / (b->h - b->bh)); }
         (void)mfi_mueve(&z, x, 5000, 1); pinta(&z, 0); OK(z.des == b->tope && b->by + b->bh == b->y + b->h); (void)mfi_mueve(&z, x, -5000, 1); pinta(&z, 0); OK(z.des == 0); (void)mfi_mueve(&z, x, 300, 0); OK(!b->agarre); (void)mfi_mueve(&z, x, 5000, 0); OK(z.des == 0);
@@ -69,11 +69,26 @@ int main(int argc, char **av)
     /* si el tamano no esta, el siguiente; el de 0 pide el original, y una en Mi unidad no se vuelve a bajar */
     g_soloorig = 1; g_nu = 0; (void)mft_da("9/9b/Macintosh_LC_III_front.jpg", 960); mft_trabaja(); OK(g_nu == 3 && strstr(g_url[1], "/500px-") && !strcmp(g_url[2], "https://upload.wikimedia.org/wikipedia/commons/9/9b/Macintosh_LC_III_front.jpg")); g_soloorig = 0;
     g_nu = 0; (void)mft_da("d/db/Macintosh_LC.jpg", 0); mft_trabaja(); OK(g_nu == 1 && !strstr(g_url[0], "thumb"));
-    g_nd = 0; g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == b && b > 38 && b < 60 && c == 0 && g_nd == b && g_nu == b); } g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); OK(g_nu == 0); g_unidad = 0; OK(mfi_todas() == -1); g_unidad = 1;
+    g_nd = 0; g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == b && b > 48 && b < 90 && c == 0 && g_nd == b && g_nu == b); } g_nu = 0; OK(mfi_todas() == 0); mft_trabaja(); OK(g_nu == 0); g_unidad = 0; OK(mfi_todas() == -1); g_unidad = 1;
     g_nd = 0; g_red = 0; OK(mfi_todas() == 0); mft_trabaja(); { int a, b, c; OK(!mft_todas_va(&a, &b, &c) && a == 0 && c == 3); }      /* sin red, a la tercera lo deja */
     { uint32_t s[8] = { 0, 0xFFFFFF, 0x100000, 0x300000, 0, 0xFFFFFF, 0x100000, 0x300000 }, d[2]; mft_reduce(s, 4, 2, d, 2, 1, 0); OK(d[0] == 0x7F7F7F && d[1] == 0x200000); }
     { char q[80]; OK(!strcmp(mfi_sistema("486", q, sizeof q), "MS-DOS 6.22 y Windows 3.11") && !strcmp(mfi_sistema("plus", q, sizeof q), "Sistema 6.0.8")); T[0] = 0; OK(mfi_orden("mmx", T, sizeof T) && strstr(T, "instalarle: Windows 95 OSR2")); }      /* SOMA_1237_QUE_INSTALAR */
     T[0] = 0; OK(mfi_orden("pentium", T, sizeof T) && strstr(T, "Intel Pentium") && strstr(T, "475 millones") == 0 && strstr(T, "1993")); OK(!mfi_orden("zx81", T, sizeof T));
+    /* SOMA_1293_FICHAS_PC: el esquema: elegir una pieza, soltarla, el viaje paso a paso y volver; los juegos; las seis preguntas con su nota; y un Mac no tiene esas hojas */
+    enum { PIEZA = 12, PASO, H_ESQ = 4, H_JUE = 5 }; g_unidad = g_red = 1; g_nd = 0; static const char *const PC[6] = { "8086", "286", "386", "486", "pentium", "mmx" };
+    for (int p = 0; p < 6; p++) {
+        char n[40]; W = 1100; H = 700; mfi_abre(&m, MFI_PC, mfi_busca(PC[p])); OK(pulsa(&m, HOJA, H_ESQ) == MFI_SI && m.hoja == H_ESQ); snprintf(n, sizeof n, "20_esquema_%s", PC[p]); pinta(&m, n);
+        OK(pulsa(&m, PIEZA, 5) == MFI_SI && m.pieza == 5); snprintf(n, sizeof n, "21_pieza_%s", PC[p]); pinta(&m, n); OK(pulsa(&m, PIEZA, 5) == MFI_SI && !m.pieza);
+        int k = 0; OK(pulsa(&m, PASO, 1) == MFI_SI && m.paso == 1); snprintf(n, sizeof n, "22_paso_%s", PC[p]); pinta(&m, n); while (hay(&m, PASO, m.paso + 1) && k++ < 12) (void)pulsa(&m, PASO, m.paso + 1); OK(k >= 4 && hay(&m, PASO, m.paso - 1) && hay(&m, PASO, 1)); OK(mfi_tecla(&m, 10) == MFI_SI && !m.paso);
+        (void)mfi_rueda(&m, 1000); pinta(&m, 0); mft_trabaja(); snprintf(n, sizeof n, "23_abajo_%s", PC[p]); pinta(&m, n);
+        OK(pulsa(&m, HOJA, H_JUE) == MFI_SI); snprintf(n, sizeof n, "24_juegos_%s", PC[p]); pinta(&m, n);
+        OK(pulsa(&m, HOJA, 3) == MFI_SI); for (int q = 0; q < 6; q++) { m.des = 0; int v = 0; while (!(hay(&m, RESP, q * 4) && hay(&m, RESP, q * 4 + 2)) && v++ < 60) (void)mfi_rueda(&m, 3); OK(pulsa(&m, RESP, q * 4 + q % 3) == MFI_SI && m.resp[q] == q % 3); } pinta(&m, 0); (void)mfi_rueda(&m, 1000); snprintf(n, sizeof n, "25_nota_%s", PC[p]); pinta(&m, n);
+        W = 430; H = 600; OK(pulsa(&m, HOJA, H_ESQ) == MFI_SI); snprintf(n, sizeof n, "26_estrecha_%s", PC[p]); pinta(&m, n); OK(pulsa(&m, PIEZA, 1) == MFI_SI);
+        T[0] = 0; OK(mfi_orden(PC[p], T, sizeof T) && strstr(T, "Juegos: "));
+    }
+    W = 1100; H = 700; OK(pulsa(&m, HOJA, H_JUE) == MFI_SI && pulsa(&m, FICHA, mfi_busca("lcii")) == MFI_SI && m.hoja == 0 && !hay(&m, HOJA, H_ESQ) && !hay(&m, HOJA, H_JUE)); OK(mfi_tecla(&m, '5') == MFI_NADA);
+    { char u[400]; mft_direccion("4/42/80486DX2_arch.svg", 960, u, sizeof u); OK(!strcmp(u, "https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/80486DX2_arch.svg/960px-80486DX2_arch.svg.png")); }
+    mfi_abre(&z, MFI_MAC, mfi_busca("486")); (void)pulsa(&z, HOJA, H_ESQ); (void)pulsa(&z, PASO, 1); pinta(&z, "27_esquema_mac");
     if (fallos) return 1;
     printf("test_fichas_1227: OK\n");
     return 0;
