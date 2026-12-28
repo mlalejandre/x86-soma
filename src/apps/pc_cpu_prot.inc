@@ -340,7 +340,16 @@ static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, ui
     c->fl &= ~(uint32_t)(PF_I | PF_T | PF_RF | PF_AC);
     carga_real(c, PC_CS, v >> 16); sin_codigo(c, v & 0xFFFF);
 }
-static void int_soft(struct pcc *c, uint32_t n) { uint32_t k = c->uin++ & 63; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
+/* SOMA_1272_RATON_DOS: el controlador de raton de la BIOS pone el puntero justo donde esta el de SOMA. Si al acabar un programa queda puesto otro (MOUSE.COM, CTMOUSE, que
+ * FreeDOS carga solo), los dos punteros se separan: se vuelve a poner el de la BIOS. El que solo lo cambia mientras corre no se toca, ni el que ya estaba al arrancarlo */
+static NOINL void deja_raton(struct pcc *c, uint32_t n)
+{
+    uint32_t a = c->r[PC_AX].w >> 8, v; if (!c->raton || ((c->cr0 & 1) && !(c->fl & PF_VM)) || (n == 0x21 && a != 0x4B && a != 0x4C && a != 0x31 && a)) return;
+    v = ln(c, 0xCC, 4); if (n == 0x21 && a == 0x4B) { if (c->raton_ex || v == c->raton || v >> 16 >= 0xF000) { if (!(c->r[PC_AX].w & 0xFF)) c->raton_ex = v; return; } }      /* el primero de todos: si ya hay otro, viene del CONFIG.SYS */
+    if (v != c->raton && v != c->raton_ex && v >> 16 && v >> 16 < 0xF000) { en(c, 0xCC, c->raton, 4); v = c->raton; }
+    c->raton_ex = v;
+}
+static void int_soft(struct pcc *c, uint32_t n) { if (n - 0x20 < 8 && (n < 0x22 || n == 0x27)) deja_raton(c, n); uint32_t k = c->uin++ & 63; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
 
 /* ---------------------------------------------------------------- lo que esta reservado */
 INL void solo0(struct pcc *c) { if (RARO(c->cpl)) falta(c, PCX_GP, 0); }

@@ -82,6 +82,7 @@ struct pcc {
     int (*servicio)(void *ctx, uint8_t n);
     /* SOMA_1259_WINDOWS_95: para el informe: los ultimos INT de los programas y, si se ha saltado a la tabla de vectores (un puntero vacio), la primera vez, desde donde */
     struct { uint16_t cs, ip, ax; uint8_t n; } ui[64]; uint32_t uin; struct { uint16_t cs, ip, a_cs, a_ip, ax; int16_t n; uint8_t hay; uint32_t uin; } perd;
+    uint32_t raton, raton_ex;                             /* SOMA_1272_RATON_DOS: donde esta la INT 33h de la BIOS (0, no se vigila) y donde estaba cuando arranco el programa */
 };
 
 void pcc_reinicia(struct pcc *c, int nivel);          /* CS:IP = FFFF:0000 (F000:FFF0 desde el 286) */

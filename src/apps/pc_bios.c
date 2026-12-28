@@ -638,6 +638,7 @@ static void vectores(struct pc_maq *m)
     for (uint32_t i = 0; i < sizeof CON; i++) pcc_e16(c, CON[i] * 4u, (uint16_t)(ENT + 16u * CON[i]));
     for (uint32_t i = 0x0A; i <= 0x0F; i++) pcc_e16(c, i * 4, ENT + 0xF20);
     for (uint32_t i = 0x70; i < 0x78; i++) pcc_e16(c, i * 4, ENT + 0xF30);
+    c->raton = 0xF0000000u | (ENT + 16u * 0x33); c->raton_ex = 0;
     pcc_e16(c, 0x0C * 4, RAT); pcc_e16(c, 0x74 * 4, RAT);   /* el raton: IRQ 4 en el XT, 12 en el AT */
     if (c->x87) pcc_e16(c, 0x75 * 4, X87);
     pcc_e16(c, 0x0E * 4, I_FD); pcc_e16(c, 0x76 * 4, I_HD);

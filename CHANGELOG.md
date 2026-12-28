@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1272_RATON_DOS -->
+### El ratón de SOMA PC, aunque cargues MOUSE.COM (1272)
+
+- Cargar MOUSE.COM o CTMOUSE ya no separa el puntero de DOS del de SOMA: al terminar de instalarse, vuelve el controlador de la BIOS.
+
 <!-- SOMA_1271_MAC_LIBRE -->
 ### Un Unix libre arranca en nueve Mac de SOMA MAC (1271)
 
