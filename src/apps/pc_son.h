@@ -5,6 +5,7 @@
 #define SOMA_PC_SON_H
 #include <stdint.h>
 #include "pc_opl.h"
+#include "pc_midi.h"
 #define PCS_HZ 49716u                         /* muestras por segundo */
 #define PCS_TICS 24u                          /* tics del 8253 por muestra */
 #define PCS_MAX 6144u                         /* pares sin recoger, como mucho (0,12 s) */
@@ -22,10 +23,11 @@ struct pc_sb {
     uint8_t canales, signo, b16, graba, tc;   /* del PCM en marcha; tc: la frecuencia se dio con 40h, que cuenta los dos canales */
     uint8_t ida, idx;                         /* SOMA_1245_PC_CIRRUS: la cuenta de la orden E2h */
     uint8_t mpu, mpu_uart, mpu_hay;           /* el MPU-401: lo que tiene por leer y como esta */
+    uint8_t uart;                             /* SOMA_1268_MIDI: ordenes 34h a 37h: hasta el reinicio, todo lo que llega es MIDI */
     uint32_t largo; int32_t gv[2], gf[2], gc[2];     /* ganancias de la voz, de la AdLib y del CD, sobre 256 */
 };
 struct pc_son {
-    struct opl fm; struct pc_sb sb; struct pc_dma dma[8]; uint8_t ff[2];
+    struct opl fm; struct pc_midi gm; struct pc_sb sb; struct pc_dma dma[8]; uint8_t ff[2];
     uint64_t t, tp, fm_t1, fm_t2; uint32_t alt; int32_t dc;   /* t: hasta donde hay muestras; tp, alt: el altavoz, a medio integrar */
     uint32_t n; int16_t buf[PCS_MAX * 2];
 };

@@ -51,6 +51,7 @@ static void dma_out(struct pc_maq *m, uint32_t p, uint8_t v)
 
 /* ---------------------------------------------------------------- la Sound Blaster */
 static void sb_da(struct pc_sb *b, uint8_t v) { if (b->sal_n < sizeof b->sal) b->sal[(b->sal_i + b->sal_n++) % sizeof b->sal] = v; }
+#include "pc_midi.inc"
 static void sb_reinicia(struct pc_sb *b)
 {
     /* el mezclador no se entera del reinicio del DSP */
@@ -114,6 +115,8 @@ static void sb_orden(struct pc_maq *m)
     case 0x2C: case 0x98: sb_empieza(b, 1, b->bloque + 1u, 1, 0); b->graba = 1; break;
     case 0x99: sb_empieza(b, 1, b->bloque + 1u, 0, 0); b->graba = 1; break;
     case 0x41: case 0x42: if (b->tipo == 2) { b->hz = (uint32_t)b->args[0] << 8 | b->args[1]; b->tc = 0; if (b->hz < 4000) b->hz = 4000; if (b->hz > 45454) b->hz = 45454; } break;
+    case 0x38: gm_byte(&S->gm, b->args[0]); break;          /* SOMA_1268_MIDI */
+    case 0x34: case 0x35: case 0x36: case 0x37: b->uart = 1; break;
     case 0x0F: sb_da(b, 0); break;
     case 0xD5: if (b->tipo == 2 && b->b16) b->pausa = 1; break;
     case 0xD6: b->pausa = 0; break;
@@ -226,9 +229,9 @@ static void muestra(struct pc_maq *m)
     int32_t v = (int32_t)s->alt * 400; s->alt = 0;            /* 0 a 9600, sin la continua */
     s->dc += (v * 256 - s->dc) >> 8; v -= s->dc >> 8;
     int32_t cd[2] = { 0, 0 }; if (m->cd) pcd_mezcla(m->cd, &cd[0], &cd[1]);     /* SOMA_1219_PC_CD */
-    int32_t fm[2]; opl_par(&s->fm, fm); int voz = b->altavoz || b->tipo == 2;
+    int32_t fm[2], gm[2]; opl_par(&s->fm, fm); gm_par(&s->gm, gm); int voz = b->altavoz || b->tipo == 2;
     for (int i = 0; i < 2; i++) {
-        int32_t x = v + (cd[i] * b->gc[i] >> 8) + (fm[i] * 2 * b->gf[i] >> 8) + (voz ? (i ? b->dacd : b->dac) * b->gv[i] >> 8 : 0); x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+        int32_t x = v + (cd[i] * b->gc[i] >> 8) + ((fm[i] * 2 + gm[i]) * b->gf[i] >> 8) + (voz ? (i ? b->dacd : b->dac) * b->gv[i] >> 8 : 0); x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
         if (s->n < PCS_MAX) s->buf[s->n * 2 + (uint32_t)i] = (int16_t)x;
     }
     if (s->n < PCS_MAX) s->n++;
@@ -242,7 +245,7 @@ void pcs_hasta(struct pc_maq *m, uint64_t t)
 void pcs_reinicia(struct pc_maq *m)
 {
     struct pc_son *s = S; __builtin_memset(s, 0, sizeof *s);
-    int nv = m->perfil->nivel; s->sb.tipo = nv >= PCN_486 ? 2 : nv >= PCN_386 ? 1 : 0; mez_reinicia(&s->sb); s->fm.tres = s->sb.tipo != 0; opl_reinicia(&s->fm); sb_reinicia(&s->sb); for (int i = 0; i < 8; i++) s->dma[i].masc = 1;
+    int nv = m->perfil->nivel; s->sb.tipo = nv >= PCN_486 ? 2 : nv >= PCN_386 ? 1 : 0; mez_reinicia(&s->sb); s->fm.tres = s->sb.tipo != 0; opl_reinicia(&s->fm); gm_reinicia(&s->gm); sb_reinicia(&s->sb); for (int i = 0; i < 8; i++) s->dma[i].masc = 1;
 }
 
 /* ---------------------------------------------------------------- los puertos */
@@ -283,9 +286,9 @@ int pcs_in(struct pc_maq *m, uint32_t p)
     case 0x225: if (!b->tipo) return 0xFF;
         pcs_hasta(m, pcm_ahora(m)); return mez_l(b);
     case 0x226: return 0xFF;
-    case 0x330: if (b->tipo != 2) return -1;
+    case 0x330: if (!b->tipo) return -1;
         b->mpu_hay = 0; b->aviso &= 3; return b->mpu;
-    case 0x331: return b->tipo != 2 ? -1 : b->mpu_hay ? 0x3F : 0xBF;      /* bit 7, nada que leer; bit 6, sin sitio para otro */
+    case 0x331: return !b->tipo ? -1 : b->mpu_hay ? 0x3F : 0xBF;      /* bit 7, nada que leer; bit 6, sin sitio para otro */
     default: return -1;
     }
 }
@@ -303,12 +306,14 @@ int pcs_out(struct pc_maq *m, uint32_t p, uint8_t v)
     case 0x224: b->mi = v; return 1;
     case 0x225: if (b->tipo) { pcs_hasta(m, pcm_ahora(m)); mez_e(b, v); } return 1;
     case 0x226: pcs_hasta(m, pcm_ahora(m)); if (b->rst && !(v & 1)) { sb_reinicia(b); sb_da(b, 0xAA); } else b->rst = v & 1; return 1;
-    case 0x330: return b->tipo == 2;                          /* las notas, a la toma de MIDI: no hay nada enchufado */
-    case 0x331: if (b->tipo != 2) return 0;                   /* solo el modo UART, como la de verdad; el reinicio desde el no contesta */
+    case 0x330: if (!b->tipo) return 0;                       /* SOMA_1268_MIDI: las notas, al sintetizador */
+        pcs_hasta(m, pcm_ahora(m)); gm_byte(&S->gm, v); return 1;
+    case 0x331: if (!b->tipo) return 0;                   /* solo el modo UART, como la de verdad; el reinicio desde el no contesta */
+        if (v == 0xFF) { pcs_hasta(m, pcm_ahora(m)); gm_calla(&S->gm, -1, 0); }
         if (v == 0xFF || v == 0x3F) { int calla = v == 0xFF && b->mpu_uart; b->mpu_uart = v == 0x3F; b->mpu_hay = 0; if (!calla) { b->mpu = 0xFE; b->mpu_hay = 1; b->aviso |= 4; pcm_irq(m, b->irq); m->c.pide_salir = 1; } }
         return 1;
     case 0x22C:
-        pcs_hasta(m, pcm_ahora(m));
+        pcs_hasta(m, pcm_ahora(m)); if (b->uart) { gm_byte(&S->gm, v); return 1; }
         if (b->faltan) { b->args[b->nargs++ & 3] = v; if (!--b->faltan) sb_orden(m); }
         else { b->cmd = v; b->nargs = 0; b->faltan = (uint8_t)sb_nargs(b, v); if (!b->faltan) sb_orden(m); }
         m->c.pide_salir = 1;                                  /* que se mire cuando acaba el bloque */

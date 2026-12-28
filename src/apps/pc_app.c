@@ -543,7 +543,7 @@ static int anade(const char *r, const char *marca, const char *linea)
 /* SOMA_1215_PC_SB16: cada maquina tiene su Sound Blaster (2.0, Pro 2 y 16): la linea que la describe se escribe al encender en C:\SOMA\SONIDO.BAT */
 static int slen(const char *s);
 #define SONIDO "IF EXIST C:\\SOMA\\SONIDO.BAT CALL C:\\SOMA\\SONIDO.BAT\r\n"
-static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 T4\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n", "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 H5 T6\r\n" }; return B[per_a()]; }
+static const char *blaster(void) { static const char *const B[N_PER] = { "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 P330 T4\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n", "SET BLASTER=A220 I5 D1 T3\r\n", "SET BLASTER=A220 I5 D1 H5 P330 T6\r\n" }; return B[per_a()]; }
 static int prepara_s(void)
 {
 #ifndef WEB_HOST_TEST

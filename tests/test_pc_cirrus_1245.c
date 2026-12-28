@@ -86,6 +86,9 @@ int main(void)
       uint8_t q[4], a = 0xAA, x = 0x96; static const uint8_t E[4] = { 0x3C, 0xC5, 0x00, 0xFF }; for (int i = 0; i < 4; i++) { o8(0x22C, 0xE2); o8(0x22C, E[i]); int s = x; for (int b = 0; b < 8; b++) if (E[i] >> b & 1) s += x >> b & 1 ? -(1 << b) : 1 << b; a = (uint8_t)(a + s); q[i] = a; x = (uint8_t)(x >> 2 | x << 6); }
       OK(!memcmp(RAM + 0x11000, q, 4), "E2h: %02X %02X %02X %02X", RAM[0x11000], RAM[0x11001], RAM[0x11002], RAM[0x11003]); }
     o8(0x331, 0xFF); OK(!(i8(0x331) & 0xC0) && (o8(0x224, 0x82), i8(0x225) & 4) && i8(0x330) == 0xFE && (i8(0x331) & 0x80) && !(i8(0x225) & 4), "MPU-401: el reinicio"); o8(0x331, 0x3F); OK(i8(0x330) == 0xFE, "MPU-401: el modo UART"); o8(0x331, 0xFF); OK(i8(0x331) & 0x80, "MPU-401: desde el UART no contesta");
-    o8(0x22C, 0x08); o8(0x22C, 3); OK(i8(0x22A) == 0x18, "orden 08h"); arranca(PCP_VGA, 0, 0); OK(i8(0x331) == 0xFF, "el 386 no lleva MPU-401");
+    o8(0x22C, 0x08); o8(0x22C, 3); OK(i8(0x22A) == 0x18, "orden 08h"); arranca(PCP_VGA, 0, 0);
+    { static const uint8_t N[] = { 0xC0, 73, 0x90, 69, 100 }; o8(0x331, 0x3F); OK(i8(0x330) == 0xFE, "MPU-401 en el 386"); for (uint32_t i = 0; i < sizeof N; i++) { OK(!(i8(0x331) & 0x40), "sitio para otro"); o8(0x330, N[i]); }      /* SOMA_1268_MIDI: y suena */
+      M.son.n = 0; pcs_hasta(&M, M.son.t + PC_HZ / 10); int alto = 0; for (uint32_t i = 0; i < M.son.n * 2; i++) if (M.son.buf[i] > alto) alto = M.son.buf[i]; OK(alto > 800, "una nota por el MPU-401"); }
+    arranca(PCP_CLASSIC, 0, 0); OK(i8(0x331) == 0xFF, "el 8086 no lleva MPU-401");
     printf("test_pc_cirrus_1245: %s\n", mal ? "MAL" : "OK"); return mal != 0;
 }
