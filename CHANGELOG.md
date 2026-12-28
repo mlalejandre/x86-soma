@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1295_TRASPASO -->
+### Para seguir en otra conversación (1295)
+
+- El estado de SOMA PC y SOMA MAC, cómo se busca un fallo y las herramientas para hacerlo, en el repositorio.
+
 <!-- SOMA_1294_QUITAR_JUEGOS -->
 ### SOMA PC: quitar juegos de la lista (1294)
 

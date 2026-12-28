@@ -1,4 +1,6 @@
-# SOMA PC: el plan y cómo seguir
+# SOMA PC: el plan y cómo está hecho
+
+**Dónde estamos y cómo seguir: [SOMA_PC_SIGUE.md](SOMA_PC_SIGUE.md).** <!-- SOMA_1295_TRASPASO -->
 
 <!-- SOMA_1201_PC_CPU -->
 
@@ -88,6 +90,8 @@ juego), XMS y EMS con HIMEM y EMM386, sonido digital por DMA.
 - [x] 1217 286 a 12 MHz y Pentium MMX a 200 MHz.
 - [x] 1245 Cirrus Logic GD5446 y GD5428, y lo que Windows pide a la Sound Blaster 16; los 16 colores, mucho más rápidos.
 - [x] 1246 El ratón ya no puede dejar mudo al teclado.
+- [x] 1282 a 1292 Windows 3.11 y Windows 95, usados por el autor (28-12), también con 256 colores.
+- [x] 1293 y 1294 fichas con esquemas y juegos, y quitar juegos de la lista.
 
 ## Cómo está hecho
 
@@ -134,7 +138,7 @@ Un disquete de FreeDOS para probar: `KERNEL.SYS` de las versiones de github.com/
 github.com/pbatard/rufus y el sector de arranque de `tests/asm/pc_arranque_1202.asm`:
 `mformat -C -f 1440 -i fd.img -B arranque.bin ::` y `mcopy -i fd.img KERNEL.SYS COMMAND.COM ::` (KERNEL.SYS, el primero).
 
-Si algo se para dentro de la máquina, `abrir somapc informe` dice dónde y por qué espera.
+Si algo se para dentro de la máquina, `abrir somapc informe` dice dónde y por qué espera; las demás órdenes, en [SOMA_PC_SIGUE.md](SOMA_PC_SIGUE.md).
 
 ## Si la conversación se corta
 
@@ -142,6 +146,6 @@ Pega esto en una nueva:
 
 ```
 Trabajamos en SOMA: https://github.com/mlalejandre/x86-soma (rama main).
-Lee CLAUDE.md del repositorio y sigue su apartado «Empezar una sesión de cero». Después lee docs/SOMA_PC.md: es el plan acordado de SOMA PC
-y dice por dónde vamos. Sigue por lo primero que quede sin marcar en «Fases». No hagas git push: publico yo.
+Lee CLAUDE.md del repositorio y sigue su apartado «Empezar una sesión de cero». Después lee docs/SOMA_PC_SIGUE.md: dice por dónde vamos
+y qué sigue. No hagas git push: publico yo.
 ```
