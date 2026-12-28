@@ -184,8 +184,8 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
     m->attr[16] = (uint8_t)(modo == 0x13 ? 0x41 : q->g6 & 1 ? 1 : 0x0C); m->attr[18] = 15; m->attr_i = 0x20; m->dac_m = 0xFF;
     m->cga_modo = (uint8_t)(modo == 4 || modo == 5 ? 0x0A : modo == 6 ? 0x1A : 0x29); m->cga_color = modo == 6 ? 0x3F : 0x30;
     paleta(m, modo);
-    if (limpia) { PZ(m->vga, 0, 262144u); if (q->g6 & 1) PZ(m->vram, 0, sizeof m->vram); else for (uint32_t i = 0; i < sizeof m->vram; i += 2) { m->vram[i] = ' '; m->vram[i + 1] = 7; } }
-    if (!(q->g6 & 1)) pcv_carga(m, q->alto, 0);
+    if (limpia && !m->vig_on) { PZ(m->vga, 0, 262144u); if (q->g6 & 1) PZ(m->vram, 0, sizeof m->vram); else for (uint32_t i = 0; i < sizeof m->vram; i += 2) { m->vram[i] = ' '; m->vram[i + 1] = 7; } }
+    if (!(q->g6 & 1) && !m->vig_on) pcv_carga(m, q->alto, 0);
     pcc_tlb_vacia(&m->c);
     return 1;
 }
@@ -194,9 +194,10 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
 static uint32_t juego(uint32_t b) { b &= 7; return (b & 3) * 0x4000u + (b >> 2) * 0x2000u; }
 void pcv_carga(struct pc_maq *m, int alto, uint32_t b)
 {
+    if (m->vig_on) return;      /* SOMA_1290_VENTANA_DOS: las letras de la pantalla de verdad son de otro */
     for (uint32_t c = 0; c < 256; c++) { const uint8_t *g = pcv_letra(alto, (uint8_t)c); for (uint32_t y = 0; y < 32; y++) m->vga[(juego(b) + c * 32 + y) * 4 + 2] = y < (uint32_t)alto ? g[y] : 0; }
 }
-void pcv_carga_una(struct pc_maq *m, uint32_t b, uint32_t c, uint32_t y, uint8_t v) { m->vga[((juego(b) + (c & 255) * 32 + (y & 31)) * 4 + 2) & 0x3FFFF] = v; }
+void pcv_carga_una(struct pc_maq *m, uint32_t b, uint32_t c, uint32_t y, uint8_t v) { if (!m->vig_on) m->vga[((juego(b) + (c & 255) * 32 + (y & 31)) * 4 + 2) & 0x3FFFF] = v; }
 const uint8_t *pcv_letra(int alto, uint8_t ch)
 {
     static uint8_t t[14];

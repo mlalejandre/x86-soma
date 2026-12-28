@@ -86,6 +86,9 @@ struct pc_maq {
     /* pantalla */
     uint8_t crtc_i, crtc[32], attr_i, attr_ff, attr[32], seq_i, seq[8], gc_i, gc[16], misc, dac_i, dac_l, dac_c, dac_m, dac_lee, dac[768], modo;
     uint8_t col, alto, cga_modo, cga_color;   /* columnas y alto de la letra del modo */
+    /* SOMA_1290_VENTANA_DOS: pc_ventana.inc. Las listas de lo que hay que mandar a la grafica (de quien esta en una ventana de Windows), y lo guardado mientras se calculan */
+    struct pc_vig { uint32_t n, i, o[1400]; } vig[4]; uint8_t vig_k, vig_on, vig_r[1000]; struct pc_svga vig_sv; struct pc_cirrus vig_cir;
+#define VIG_REGS(m) ((uint32_t)(&(m)->cga_color + 1 - &(m)->crtc_i))      /* de crtc_i a cga_color, seguidos */
     struct pc_raton raton; struct pc_ps2 ps2; uint8_t k_aux;             /* k_aux: el dato del 8042 es del raton */
     struct pc_son son; uint64_t pitido_t;     /* SOMA_1207_PC_SONIDO; pitido_t: cuando calla el pitido de la BIOS (0: no hay) */
     /* discos */

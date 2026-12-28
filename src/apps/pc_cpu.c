@@ -15,6 +15,7 @@
 static NOINL __attribute__((noreturn)) void falta(struct pcc *c, uint32_t vec, uint32_t err)
 {
     c->ex_vec = vec; c->ex_err = err | (vec >= PCX_TS && vec <= PCX_GP ? c->ext : 0u); c->ext = 0; c->t = c->tlb[c->cpl == 3];
+    if (c->suelta) { void (*s)(void *) = c->suelta; c->suelta = 0; s(c->ctx); }
     SALTO_VE(c->salto);
 }
 

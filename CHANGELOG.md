@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1290_VENTANA_DOS -->
+### SOMA PC: ventanas de MS-DOS en Windows (1290)
+
+- La BIOS de SOMA PC ya no le cambia la pantalla a Windows cuando la usa un programa de MS-DOS en una ventana: lo pide por los puertos y Windows lo apunta en la suya.
+
 <!-- SOMA_1289_DISCO_WINDOWS -->
 ### El disco duro de Windows 95, con su propio controlador (1289)
 

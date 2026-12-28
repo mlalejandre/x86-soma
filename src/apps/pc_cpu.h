@@ -82,6 +82,7 @@ struct pcc {
     /* 0F 3F n en la ROM de la BIOS (F000): un servicio. 0 hecho; 1 aun no (se repite la instruccion tras la proxima interrupcion);
      * 2 aun no y devuelve el mando ya (falta algo de fuera: un sector) */
     int (*servicio)(void *ctx, uint8_t n);
+    void (*suelta)(void *ctx);         /* SOMA_1290_VENTANA_DOS: si no es 0, se llama (una vez) antes de entregar una falta: el servicio que estaba a medias deja las cosas como estaban */
     /* SOMA_1259_WINDOWS_95: para el informe: los ultimos INT de los programas y, si se ha saltado a la tabla de vectores (un puntero vacio), la primera vez, desde donde */
     struct { uint64_t h; uint32_t ip, err, cr2, veces; uint16_t cs; uint8_t n; } uf[24];      /* SOMA_1282_WINDOWS_APM: los ultimos fallos distintos (no los de la maquina virtual), para el informe; SOMA_1285_LAR: con los de pagina del anillo 3 y cuantas veces */
     /* SOMA_1284_VUELTA: a que llamo por ultima vez cada hilo al entrar en el nucleo (los distingue su pila del anillo 0), y las ultimas llamadas distintas */
