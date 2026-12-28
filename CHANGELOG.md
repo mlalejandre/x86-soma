@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1285_LAR -->
+### Windows y los bloques de más de 64 KB (1285)
+
+- SOMA PC recortaba los bloques de memoria de más de 64 KB de Windows (la instrucción `LAR` no devolvía los bits altos del tamaño, como hace un Intel de verdad)
+
 <!-- SOMA_1284_VUELTA -->
 ### En qué se queda parado un Windows (1284)
 

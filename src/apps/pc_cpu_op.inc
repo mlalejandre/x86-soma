@@ -150,7 +150,7 @@ static NOINL void N(op0f)(struct pcc *c)
         if (!PM(c)) ilegal(c);
         EA; uint32_t s = REG ? R16(m) : lee(c, c->eas, a, 2), t = 0, v = 0; struct desc d; int si = alcanza(c, s, &d);
         if (si) { t = D_TIPO(d); if (!(t & 0x10)) si = (op == 2 ? 0x1A3Eu : 0x0A0Eu) >> t & 1; }      /* cuales de sistema se pueden mirar */
-        if (si) v = op == 3 ? d_lim(c, d) : d.b & 0xF0FF00u;
+        if (si) v = op == 3 ? d_lim(c, d) : d.b & 0xFFFF00u;      /* SOMA_1285_LAR: con los cuatro bits altos del limite. Los manuales los dan por indefinidos, pero un Intel los devuelve, y Windows los vuelve a escribir en el descriptor: a cero, sus bloques de mas de 64 KB se quedaban recortados */
         if (si) RW(G) = (UW)v;
         { uint32_t f = pcc_flags(c); pcc_flags_pon(c, si ? f | PF_Z : f & ~(uint32_t)PF_Z); } break; }
     case 0x01: {

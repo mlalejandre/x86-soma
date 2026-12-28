@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1006 documentos.
+1007 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1285 | [Windows y los bloques de mas de 64 KB](PARCHE_1285_LAR.md) |
 | 1284 | [En que se queda parado un Windows](PARCHE_1284_VUELTA.md) |
 | 1283 | [SOMA PC y SOMA MAC mas a mano, y discos de hasta 2 GB](PARCHE_1283_MAS_A_MANO.md) |
 | 1282 | [Windows 95 y la gestion de energia](PARCHE_1282_WINDOWS_APM.md) |

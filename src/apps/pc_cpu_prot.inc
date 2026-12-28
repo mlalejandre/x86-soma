@@ -378,9 +378,14 @@ static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint
     if (v86) { struct pcc_seg z; __builtin_memset(&z, 0, sizeof z); c->s[PC_ES] = c->s[PC_DS] = c->s[PC_FS] = c->s[PC_GS] = z; }
     pon_seg(c, PC_CS, s); sin_codigo(c, e);
 }
+static NOINL void apunta_fallo(struct pcc *c, uint32_t n, uint32_t ip, uint32_t err)
+{
+    uint32_t k = 0, x = n == PCX_PF ? c->cr2 : 0; for (uint32_t i = 0; i < 24; i++) { if (c->uf[i].veces && c->uf[i].n == n && c->uf[i].cs == c->s[PC_CS].sel && c->uf[i].ip == ip && c->uf[i].cr2 == x) { c->uf[i].veces++; c->uf[i].h = c->hechas; return; } if (c->uf[i].h < c->uf[k].h) k = i; }
+    c->uf[k].h = c->hechas; c->uf[k].ip = ip; c->uf[k].err = err; c->uf[k].cr2 = x; c->uf[k].veces = 1; c->uf[k].cs = c->s[PC_CS].sel; c->uf[k].n = (uint8_t)n;
+}
 static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint32_t err)
 {
-    if (clase >= I_FALTA && n != PCX_PF && !V86(c)) { uint32_t k = c->ufn++ & 7; c->uf[k].n = (uint8_t)n; c->uf[k].cs = c->s[PC_CS].sel; c->uf[k].ip = vuelve; c->uf[k].err = clase == I_FALTA_ERR ? err : 0; }
+    if (clase >= I_FALTA && !V86(c) && (n != PCX_PF || c->cpl == 3)) apunta_fallo(c, n, vuelve, clase == I_FALTA_ERR ? err : 0);
     if (c->cr0 & 1) { c->ext = clase != I_PROG; int_prot(c, n, vuelve, clase, err); c->ext = 0; return; }
     if (n * 4 + 3 > c->idt.lim) falta(c, PCX_DF, 0);
     uint32_t v = ln(c, c->idt.base + n * 4, 4), sp = c->r[PC_SP].d;

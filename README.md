@@ -1082,6 +1082,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Si un sistema se para en SOMA PC: `abrir somapc informe` guarda en Mi unidad la carpeta `SOMA PC informe`; `abrir somapc caja`, lo último que ha hablado con cada aparato; `abrir somapc arranque`, el final de BOOTLOG.TXT ([1282](docs/PARCHE_1282_WINDOWS_APM.md)). <!-- SOMA_1282_WINDOWS_APM -->
 - SOMA PC: discos duros de hasta 2 GB en los Pentium, y doble clic en un ordenador para encenderlo ([1283](docs/PARCHE_1283_MAS_A_MANO.md)). <!-- SOMA_1283_MAS_A_MANO -->
 - SOMA PC, para buscar fallos: `abrir somapc hilos` (en qué se quedó cada programa) y `abrir somapc vuelta` (qué bucle da) ([1284](docs/PARCHE_1284_VUELTA.md)). <!-- SOMA_1284_VUELTA -->
+- SOMA PC: los bloques de memoria de más de 64 KB de Windows ya no se recortan ([1285](docs/PARCHE_1285_LAR.md)). <!-- SOMA_1285_LAR -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

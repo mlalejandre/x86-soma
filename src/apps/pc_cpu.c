@@ -109,7 +109,7 @@ static NOINL uint32_t ln_lento(struct pcc *c, uint32_t lin, int n)
 }
 static NOINL void en_lento(struct pcc *c, uint32_t lin, uint32_t v, int n)
 {
-    if ((lin & 0xFFF) + (uint32_t)n > 0x1000) (void)dir_e(c, lin + (uint32_t)n - 1);   /* que falte antes de escribir la mitad */
+    if ((lin & 0xFFF) + (uint32_t)n > 0x1000) (void)dir_e(c, (lin | 0xFFF) + 1);   /* que falte antes de escribir la mitad */
     else if (c->ancho_n && !dir_e(c, lin)) { uint32_t f = fis_mm(c, lin, 1); if (f - c->ancho_ini < c->ancho_n) { c->esc_n(c->ctx, f, v, n); return; } }
     for (int i = 0; i < n; i++) pcc_e8(c, lin + (uint32_t)i, (uint8_t)(v >> (8 * i)));
 }
@@ -175,7 +175,7 @@ static inline uint32_t leem(struct pcc *c, int s, uint32_t off, int n)
         return fuera_l(c, s, off, n);
     }
     uint32_t lin = c->s[s].base + off;
-    (void)dir_e(c, lin);
+    (void)dir_e(c, lin); if (RARO((lin & 0xFFF) + (uint32_t)n > 0x1000)) (void)dir_e(c, (lin | 0xFFF) + 1);      /* SOMA_1285_LAR: y la pagina de al lado: si no, faltaba con las banderas ya cambiadas, y un ADC se repetia con otro acarreo */
     return ln(c, lin, n);
 }
 
