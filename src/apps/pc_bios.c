@@ -468,6 +468,7 @@ static uint32_t pregunta(struct pc_maq *m)
     struct pcc *c = &m->c; uint32_t n = c->uin - m->vacia_u, h = 0; m->vacia_u = c->uin; if (n > 64) return 0;
     for (int i = 0; i < 8; i++) if (i != PC_AX) h = h * 31 + c->r[i].d;
     h = h * 31 + pcc_l16(c, c->s[PC_SS].base + c->r[PC_SP].w); { uint32_t a = m->vacia_h; m->vacia_h = h; if (n <= 1 && a != h) return 0; }
+    for (uint32_t i = 1; i <= n; i++) { uint32_t k = (c->uin - i) & 63; if (c->ui[k].n == 0x28 || (c->ui[k].n == 0x2F && c->ui[k].ax == 0x1680)) return 64; }      /* SOMA_1265_BIOS: lo dice el mismo: no tiene nada que hacer (GEM, y muchos de los 90) */
     for (uint32_t i = 1; i <= n; i++) {
         uint32_t k = (c->uin - i) & 63, a = c->ui[k].ax >> 8;
         switch (c->ui[k].n) {
@@ -532,6 +533,10 @@ static int int15(struct pc_maq *m)
     case 0xC0: c->s[PC_ES].sel = 0xF000; c->s[PC_ES].base = 0xF0000; BX = CONF; AH = 0; bandera(c, PF_C, 0); return 0;
     case 0xC2: { if (!at) break; int e = pcp_c2(m); AH = (uint8_t)e; bandera(c, PF_C, e != 0); return 0; }     /* SOMA_1220_PC_IDE */
     case 0x4F: bandera(c, PF_C, 1); return 0;         /* la tecla, tal cual */
+    case 0x84:                                        /* SOMA_1265_BIOS: el joystick, que no hay: botones sin apretar y los cuatro ejes a cero. Sin esto, un juego lo daba por puesto y lo calibraba sin fin */
+        if (DX > 1) break;
+        if (DX) AX = BX = CX = DX = 0; else AL = 0xF0;
+        bandera(c, PF_C, 0); return 0;
     case 0x83:                                        /* SOMA_1213_PC_PENTIUM: avisar en ES:BX dentro de CX:DX microsegundos */
         if (!at) break;
         if (AL == 1) { p8(c, 0xA0, 0); cmos_pon(m, 0x0B, 0x40, 0); bandera(c, PF_C, 0); return 0; }

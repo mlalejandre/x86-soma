@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-986 documentos.
+987 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1265 | [Lo que le faltaba a la BIOS de SOMA PC](PARCHE_1265_BIOS.md) |
 | 1264 | [Muchos programas de DOS iban frenados](PARCHE_1264_SIESTA.md) |
 | 1263 | [D: y S:, también con EMM386](PARCHE_1263_EMM386.md) |
 | 1262 | [SOMA PC bajaba de velocidad sin necesidad](PARCHE_1262_VELOCIDAD.md) |

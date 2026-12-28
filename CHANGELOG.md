@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1265_BIOS -->
+### La BIOS de SOMA PC contesta al joystick y a los programas que están parados (1265)
+
+- Un juego se quedaba calibrando un joystick que no había, y GEM gastaba procesador sin hacer nada.
+
 <!-- SOMA_1264_SIESTA -->
 ### Los programas de DOS que miran el teclado ya no van frenados (1264)
 

@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **SOMA MAC, un Macintosh de los primeros dentro de SOMA (lo que está en marcha; parche 1264, 28-12).** El plan, en [`docs/SOMA_MAC.md`](docs/SOMA_MAC.md).  <!-- SOMA_1222_MAC -->
+- **SOMA MAC, un Macintosh de los primeros dentro de SOMA (lo que está en marcha; parche 1265, 28-12).** El plan, en [`docs/SOMA_MAC.md`](docs/SOMA_MAC.md).  <!-- SOMA_1222_MAC -->
 - **SOMA PC, un ordenador con MS-DOS dentro de SOMA (hasta el parche 1221).** El plan, por dónde va, cómo está hecho y cómo se prueba están en
   [`docs/SOMA_PC.md`](docs/SOMA_PC.md). Empezar por ahí. La numeración salta del 1136 al 1201: no falta nada.  <!-- SOMA_1211_PC_JUEGOS -->
   Reglas: una falta del procesador deja la instrucción sin hacer (leer y comprobar todo antes de escribir en un registro); un segmento se cambia solo con `pon_seg` o `carga_real`; antes de cambiar algo que
