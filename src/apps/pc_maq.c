@@ -389,7 +389,7 @@ void pcm_reinicia(struct pc_maq *m)
     m->kq_n = m->kq_i = 0; m->k_lleno = m->k_espera = m->k_param = m->k_orden = 0; m->k_irq = 0; m->k_cfg = 0x45; m->k_t = 0; PZ(m->puls, 0, sizeof m->puls);
     if (m->red) (void)m->red(m->ctx, m, 0xFF);        /* SOMA_1205_PC_COMPARTIDA: S.COM se ha ido con lo demas */
     PZ(&m->sv, 0, sizeof m->sv);
-    m->esperando = 0; m->post = 0; m->vacias = 0; m->vacia_t = 0; m->d_err = 0; m->attr_ff = 0;
+    m->esperando = 0; m->post = 0; m->vacias = m->vacia_u = m->vacia_h = m->siestas = 0; m->vacia_t = m->siesta_t = 0; m->d_err = 0; m->attr_ff = 0;
     struct pcc *c = &m->c;
     c->ctx = m; c->pagina = pagina; c->lee = mem_l; c->esc = mem_e; c->ent = entra; c->sal = sale; c->acepta = pic_acepta; c->ciclos = ciclos; c->servicio = pcb_servicio;
     c->hechas = 0; c->quedan = 0;
@@ -538,6 +538,6 @@ int pcm_informe(struct pc_maq *m, char *o, int cap)
     n = sale_t(o, cap, n, "  seq"); for (uint32_t i = 0; i < 5; i++) n = sale_x(o, cap, n, " ", m->seq[i], 2);
     n = sale_x(o, cap, n, "  crtc 1 ", m->crtc[1], 2); n = sale_x(o, cap, n, " 9 ", m->crtc[9], 2); n = sale_x(o, cap, n, " ini ", (uint32_t)m->crtc[12] << 8 | m->crtc[13], 4); n = sale_x(o, cap, n, " 12 ", m->crtc[0x12], 2); n = sale_x(o, cap, n, " 13 ", m->crtc[0x13], 2); n = sale_x(o, cap, n, " 14 ", m->crtc[0x14], 2); n = sale_x(o, cap, n, " 17 ", m->crtc[0x17], 2); n = sale_x(o, cap, n, "  svga ", m->sv.on, 1);
     if (c->perd.hay) { n = sale_x(o, cap, n, "\nPERDIDO: desde ", c->perd.cs, 4); n = sale_x(o, cap, n, ":", c->perd.ip, 4); if (c->perd.n >= 0) n = sale_x(o, cap, n, " con INT ", (uint32_t)c->perd.n, 2); n = sale_x(o, cap, n, " AX ", c->perd.ax, 4); n = sale_x(o, cap, n, " a ", c->perd.a_cs, 4); n = sale_x(o, cap, n, ":", c->perd.a_ip, 4); }
-    n = sale_t(o, cap, n, "\nINT:"); for (uint32_t i = 0; i < 16; i++) { uint32_t k = (c->uin + i) & 15; n = sale_x(o, cap, n, " ", c->ui[k].n, 2); n = sale_x(o, cap, n, "/", c->ui[k].ax, 4); n = sale_x(o, cap, n, "@", c->ui[k].cs, 4); n = sale_x(o, cap, n, ":", c->ui[k].ip, 4); }
+    n = sale_t(o, cap, n, "\nINT:"); for (uint32_t i = 0; i < 16; i++) { uint32_t k = (c->uin - 16 + i) & 63; n = sale_x(o, cap, n, " ", c->ui[k].n, 2); n = sale_x(o, cap, n, "/", c->ui[k].ax, 4); n = sale_x(o, cap, n, "@", c->ui[k].cs, 4); n = sale_x(o, cap, n, ":", c->ui[k].ip, 4); }
     return sale_t(o, cap, n, "\n");
 }

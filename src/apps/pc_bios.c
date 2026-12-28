@@ -461,6 +461,25 @@ static uint16_t tecla_vieja(uint16_t v)              /* INT 16h, 00h y 01h: sin 
     if (v >> 8 == 0xE0) return (uint16_t)((v & 0xFF) == '/' ? 0x352F : 0x1C00 | (v & 0xFF));
     return v;
 }
+/* SOMA_1264_SIESTA: desde la pregunta anterior, el programa ha hecho algo? Se mira en las ultimas INT: todo lo que no sea preguntar es trabajo. Devuelve cuantas
+ * preguntas ha hecho, o 0 si ha trabajado. Con una sola (la del teclado), los registros tienen que estar como la otra vez: si no, es que esta con sus cuentas */
+static uint32_t pregunta(struct pc_maq *m)
+{
+    struct pcc *c = &m->c; uint32_t n = c->uin - m->vacia_u, h = 0; m->vacia_u = c->uin; if (n > 64) return 0;
+    for (int i = 0; i < 8; i++) if (i != PC_AX) h = h * 31 + c->r[i].d;
+    h = h * 31 + pcc_l16(c, c->s[PC_SS].base + c->r[PC_SP].w); { uint32_t a = m->vacia_h; m->vacia_h = h; if (n <= 1 && a != h) return 0; }
+    for (uint32_t i = 1; i <= n; i++) {
+        uint32_t k = (c->uin - i) & 63, a = c->ui[k].ax >> 8;
+        switch (c->ui[k].n) {
+        case 0x21: if (a == 0x01 || (a >= 0x06 && a <= 0x08) || (a >= 0x0A && a <= 0x0C) || a == 0x19 || a == 0x2A || a == 0x2C || a == 0x30 || a == 0x33 || a == 0x44 || a == 0x50 || a == 0x51 || a == 0x62) break; return 0;
+        case 0x10: if ((a >= 1 && a <= 3) || a == 8 || a == 0x0F || a == 0x1A || a == 0x1B) break; return 0;
+        case 0x2F: if (a != 0x11) break; return 0;
+        case 0x08: case 0x11: case 0x12: case 0x15: case 0x16: case 0x1A: case 0x1C: case 0x28: case 0x2A: case 0x33: case 0x4A: case 0x67: break;
+        default: return 0;
+        }
+    }
+    return n ? n : 1;
+}
 static int int16(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
@@ -474,9 +493,14 @@ static int int16(struct pc_maq *m)
     case 0x01: case 0x11:
         bandera(c, PF_Z, h == t);
         if (h != t) { uint16_t v = b16(c, h); AX = AH == 0x11 ? v : tecla_vieja(v); m->vacias = 0; return 0; }
-        /* quien pregunta sin parar por una tecla no hace nada mas: a la decima pregunta seguida, a descansar hasta la proxima
-         * interrupcion (la tecla o el reloj). El tiempo de la maquina corre igual; la CPU del anfitrion, no */
-        { uint64_t a = pcm_ahora(m); if (a - m->vacia_t < PC_HZ / 1000) { if (++m->vacias > 10) { m->vacias = 0; c->fl |= PF_I; c->parado = 1; } } else m->vacias = 0; m->vacia_t = a; }
+        /* quien pregunta sin parar por una tecla no hace nada mas: a las veinte preguntas seguidas, a descansar. El tiempo de la maquina corre igual; la CPU
+         * del anfitrion, no. SOMA_1264_SIESTA: antes, a las diez y hasta el siguiente aviso del reloj (55 ms), y sin mirar que hacia entre medias: DOS pregunta
+         * por Ctrl+C en cada lectura, y un programa que leia letra a letra (el instalador de FreeDOS) o que calculaba y miraba el teclado iba cien veces mas despacio.
+         * Ahora no cuenta si ha hecho algo o si han pasado mas de 700 instrucciones por cada cosa que pregunta, y la siesta es de un milisegundo (de cuatro,
+         * tras cien seguidas) */
+        { uint64_t a = pcm_ahora(m), d = a > m->vacia_t ? a - m->vacia_t : 0; uint32_t k = pregunta(m); m->vacia_t = a;
+          if (!k || d >= PC_HZ / 1000 || d * m->ipms * 1000u >= 700ull * k * PC_HZ) m->vacias = m->siestas = 0;
+          else if (++m->vacias > 20 && (!m->alarma || m->alarma == m->siesta_t)) { if (m->siestas < 100) m->siestas++; m->vacias = m->siestas < 100 ? 15 : 20; m->vacia_t = m->siesta_t = m->alarma = a + PC_HZ / (m->siestas < 100 ? 1000 : 250); c->fl |= PF_I; c->parado = 1; } }
         return 0;
     case 0x02: AL = b8(c, 0x17); return 0;
     case 0x12: AL = b8(c, 0x17); AH = (uint8_t)((b8(c, 0x18) & 0x73) | (b8(c, 0x96) & 0x0C)); return 0;

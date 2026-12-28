@@ -340,7 +340,7 @@ static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, ui
     c->fl &= ~(uint32_t)(PF_I | PF_T | PF_RF | PF_AC);
     carga_real(c, PC_CS, v >> 16); sin_codigo(c, v & 0xFFFF);
 }
-static void int_soft(struct pcc *c, uint32_t n) { uint32_t k = c->uin++ & 15; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
+static void int_soft(struct pcc *c, uint32_t n) { uint32_t k = c->uin++ & 63; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
 
 /* ---------------------------------------------------------------- lo que esta reservado */
 INL void solo0(struct pcc *c) { if (RARO(c->cpl)) falta(c, PCX_GP, 0); }

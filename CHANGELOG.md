@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1264_SIESTA -->
+### Los programas de DOS que miran el teclado ya no van frenados (1264)
+
+- La máquina se dormía hasta 55 milésimas aunque el programa estuviera trabajando.
+
 <!-- SOMA_1263_EMM386 -->
 ### D: y S: salen también con EMM386 (1263)
 
