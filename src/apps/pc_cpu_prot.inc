@@ -333,6 +333,20 @@ static void iret(struct pcc *c, int n)
     e = pila(c, 0, n); s = pila(c, b, n); f = pila(c, 2 * b, n);
     salta_lejos(c, s, e); sp_pon(c, c->r[PC_SP].d + 3 * b); flags_de_pila(c, f, n, 1, cpl);
 }
+/* SOMA_1284_VUELTA: lo que hay en la pila del que llama, si esta a mano: sin provocar faltas ni marcar paginas */
+static uint32_t ojea(const struct pcc *c, uint32_t lin, uint32_t n)
+{
+    uint32_t v = 0; const struct pcc_tlb *t = &c->tlb[1][lin >> 12 & (PCC_TLB - 1)]; if ((t->r != lin >> 12 && t->w != lin >> 12) || (lin & 0xFFF) > 0x1000 - n) return 0;
+    __builtin_memcpy(&v, (const void *)(t->d + lin), n); return v;
+}
+static NOINL void apunta_hilo(struct pcc *c, uint32_t sp0, uint32_t n)
+{
+    struct pcc_llama x, *q = &c->hilo[0]; int g = (c->s[PC_SS].attr & 0x4000) != 0; uint32_t sp = g ? c->r[PC_SP].d : c->r[PC_SP].w;
+    x.h = c->hechas; x.sp0 = sp0; x.ip = c->eip0; x.ax = c->r[PC_AX].d; x.cs = c->s[PC_CS].sel; x.ss = c->s[PC_SS].sel; x.n = (uint8_t)n; for (uint32_t i = 0; i < 12; i++) x.p[i] = ojea(c, c->s[PC_SS].base + sp + i * (g ? 4 : 2), g ? 4 : 2);
+    for (uint32_t i = 0; i < 32; i++) { if (c->hilo[i].sp0 == sp0) { q = &c->hilo[i]; break; } if (c->hilo[i].h < q->h) q = &c->hilo[i]; }
+    *q = x; q = &c->ll[(c->lln + 23) % 24]; if (c->lln && q->ip == x.ip && q->cs == x.cs && q->ax == x.ax && q->p[0] == x.p[0]) { q->h = x.h; return; }
+    c->ll[c->lln % 24] = x; if (++c->lln >= 48) c->lln -= 24;
+}
 enum { I_PROG, I_FUERA, I_FALTA, I_FALTA_ERR };                    /* INT n; del PIC; excepcion; excepcion con codigo de error */
 static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint32_t err)
 {
@@ -353,7 +367,7 @@ static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint
     struct pcc_seg s = codigo(c, sel, q, dentro); struct pilon p;
     if (e > s.lim) falta(c, PCX_GP, 0);
     if (dentro < c->cpl) {
-        p = la_de(c, dentro);
+        p = la_de(c, dentro); if (clase == I_PROG && !v86) apunta_hilo(c, p.sp, n);
         if (v86) { mete(c, &p, c->s[PC_GS].sel, (int)tam); mete(c, &p, c->s[PC_FS].sel, (int)tam); mete(c, &p, c->s[PC_DS].sel, (int)tam); mete(c, &p, c->s[PC_ES].sel, (int)tam); }
         mete(c, &p, c->s[PC_SS].sel, (int)tam); mete(c, &p, c->r[PC_SP].d, (int)tam);
     } else p = la_mia(c);

@@ -83,13 +83,14 @@ static int pic_da(struct pc_pic *p)
 }
 /* SOMA_1282_WINDOWS_APM: la caja negra: si un sistema se queda esperando, lo ultimo que hablo con cada aparato dice a quien espera. Los accesos seguidos iguales, uno con su cuenta.
  * No entran el reloj, los controladores de avisos ni la grafica, que no paran nunca, ni los datos de los discos */
-enum { CJ_TECLADO, CJ_DISCO, CJ_CD, CJ_DISQ, CJ_SONIDO, CJ_PCI, CJ_OTROS, CJ_AVISOS };
+enum { CJ_TECLADO, CJ_DISCO, CJ_CD, CJ_DISQ, CJ_SONIDO, CJ_PCI, CJ_OTROS, CJ_AVISOS, CJ_INT13, CJ_RED };
 static void apunta(struct pc_maq *m, uint32_t g, uint32_t p, int que, uint32_t v)
 {
     struct pc_caja *q = &m->caja[g][(m->caja_n[g] + 23) % 24];
     if (!m->caja_n[g] || q->p != p || q->que != que || (q->v != v && que) || q->n == 0xFFFF) { q = &m->caja[g][m->caja_n[g]++ % 24]; if (m->caja_n[g] >= 48) m->caja_n[g] -= 24; q->p = (uint16_t)p; q->que = (uint8_t)que; q->n = 0; }
     q->v = v; q->n++; q->ms = (uint32_t)(m->t * 1000 / PC_HZ);
 }
+void pcm_caja_bios(struct pc_maq *m, int red) { struct pcc *c = &m->c; apunta(m, red ? CJ_RED : CJ_INT13, c->r[PC_AX].w, 1, red ? c->r[PC_CX].w : (uint32_t)c->r[PC_CX].w << 16 | c->r[PC_DX].w); }
 static void mira_puerto(struct pc_maq *m, uint32_t p, int que, uint32_t v)
 {
     uint32_t g = CJ_OTROS;
@@ -562,9 +563,9 @@ static int mira(const struct pc_maq *m, uint32_t l)
 static int sale_n(char *o, int cap, int n, uint32_t v) { char b[11]; int i = 10; b[10] = 0; do { b[--i] = (char)('0' + v % 10); v /= 10; } while (v); return sale_t(o, cap, n, b + i); }
 int pcm_caja(struct pc_maq *m, char *o, int cap)
 {
-    static const char *const G[8] = { "Teclado y rat\242n", "Disco", "CD", "Disquetes", "Sonido", "PCI", "Otros", "Avisos" }; int n = 0; uint32_t ya = (uint32_t)(m->t * 1000 / PC_HZ);
+    static const char *const G[10] = { "Teclado y rat\242n", "Disco", "CD", "Disquetes", "Sonido", "PCI", "Otros", "Avisos", "Discos por la BIOS (AX>CXDX)", "D: y S: (AX>CX)" }; int n = 0; uint32_t ya = (uint32_t)(m->t * 1000 / PC_HZ);
     n = sale_t(o, cap, n, "Lo \243ltimo que ha hablado con cada aparato (< lee, > escribe, x veces; entre corchetes, hace cu\240ntos milisegundos)");
-    for (uint32_t g = 0; g < 8; g++) {
+    for (uint32_t g = 0; g < 10; g++) {
         uint32_t k = m->caja_n[g], a = 0xFFFFFFFFu; n = sale_t(o, cap, n, "\n"); n = sale_t(o, cap, n, G[g]); n = sale_t(o, cap, n, ":");
         for (uint32_t i = k > 24 ? k - 24 : 0; i < k; i++) {
             const struct pc_caja *q = &m->caja[g][i % 24]; uint32_t h = ya - q->ms; if (a == 0xFFFFFFFFu || a - h > 50) { n = sale_t(o, cap, n, " ["); n = sale_n(o, cap, n, h); n = sale_t(o, cap, n, "]"); a = h; }
@@ -572,6 +573,52 @@ int pcm_caja(struct pc_maq *m, char *o, int cap)
             if (q->n > 1) { n = sale_t(o, cap, n, "x"); n = sale_n(o, cap, n, q->n); }
         }
     }
+    return sale_t(o, cap, n, "\n");
+}
+/* SOMA_1284_VUELTA: si un sistema no sale de un bucle, que vuelta da: se corre de una en una, se busca el sitio por el que pasa mas a menudo con la pila mas alta y desde ahi
+ * se copia una vuelta entera: donde, los bytes de la instruccion y los registros que cambia. */
+#define VUE_N 1024
+int pcm_vuelta(struct pc_maq *m, char *o, int cap)
+{
+    static const char *const R[8] = { "ax", "cx", "dx", "bx", "sp", "bp", "si", "di" };
+    static struct { uint32_t ip, sp, n; uint16_t cs; } t[VUE_N]; struct pcc *c = &m->c; int n = 0; uint32_t hay = 0, k, q; PZ(t, 0, sizeof t);
+    for (k = 0; k < 60000 && !c->parado && !c->muerto; k++) {
+        uint32_t ip = pcc_eip(c), h = (ip * 2654435761u >> 22) & (VUE_N - 1); for (q = 0; q < 16 && t[h].n && (t[h].ip != ip || t[h].cs != c->s[PC_CS].sel); q++) h = (h + 1) & (VUE_N - 1);
+        if (q < 16) { if (!t[h].n) { t[h].ip = ip; t[h].cs = c->s[PC_CS].sel; hay++; } if (c->r[PC_SP].d > t[h].sp) t[h].sp = c->r[PC_SP].d; t[h].n++; }
+        (void)pcc_corre(c, 1);
+    }
+    n = sale_t(o, cap, n, "Vuelta: "); n = sale_n(o, cap, n, k); n = sale_t(o, cap, n, " pasos, "); n = sale_n(o, cap, n, hay); n = sale_t(o, cap, n, " sitios");
+    uint32_t cual = VUE_N; for (uint32_t i = 0; i < VUE_N; i++) if (t[i].n > 2 && t[i].cs == c->s[PC_CS].sel && (cual == VUE_N || t[i].sp > t[cual].sp || (t[i].sp == t[cual].sp && t[i].n < t[cual].n))) cual = i;
+    if (cual == VUE_N) return sale_t(o, cap, n, ": no da vueltas\n");
+    n = sale_t(o, cap, n, ", empieza en "); n = sale_x(o, cap, n, "", t[cual].cs, 4); n = sale_x(o, cap, n, ":", t[cual].ip, 8); n = sale_t(o, cap, n, " y ha pasado "); n = sale_n(o, cap, n, t[cual].n);
+    for (k = 0; k < 60000 && !c->parado && !c->muerto && (pcc_eip(c) != t[cual].ip || c->s[PC_CS].sel != t[cual].cs); k++) (void)pcc_corre(c, 1);
+    n = sale_t(o, cap, n, " veces\n"); for (int i = 0; i < 8; i++) { n = sale_t(o, cap, n, " "); n = sale_t(o, cap, n, R[i]); n = sale_x(o, cap, n, "=", c->r[i].d, 8); }
+    uint32_t c0 = t[cual].ip, cs0 = t[cual].cs, alto = ~c0, salta = 0; PZ(t, 0, sizeof t);
+    for (k = 0; k < 20000 && n < cap - 160 && !c->parado && !c->muerto; k++) {
+        uint32_t ip = pcc_eip(c), cs = c->s[PC_CS].sel, b = c->s[PC_CS].base, v[8]; if (k && ip == c0 && cs == cs0) break;
+        uint32_t h = (ip * 2654435761u >> 22) & (VUE_N - 1); for (q = 0; q < 16 && t[h].n && t[h].ip != ip; q++) h = (h + 1) & (VUE_N - 1);
+        if (q < 16) { t[h].ip = ip; if (++t[h].n > 3) { salta++; (void)pcc_corre(c, 1); continue; } }      /* de un bucle de dentro, tres veces cada sitio */
+        if (salta) { n = sale_t(o, cap, n, " | ("); n = sale_n(o, cap, n, salta); n = sale_t(o, cap, n, " pasos ya vistos)"); salta = 0; }
+        for (int i = 0; i < 8; i++) v[i] = c->r[i].d;
+        if ((ip ^ alto) >> 16) { n = sale_t(o, cap, n, "\n"); n = sale_x(o, cap, n, "", cs, 4); n = sale_x(o, cap, n, ":", ip >> 16, 4); alto = ip; }
+        (void)pcc_corre(c, 1); uint32_t l = pcc_eip(c) - ip; if (c->s[PC_CS].sel != cs || !l || l > 11) l = 7;
+        n = sale_x(o, cap, n, " | ", ip & 0xFFFF, 4); n = sale_t(o, cap, n, " "); for (uint32_t i = 0; i < l; i++) { int y = mira(m, b + ip + i); if (y >= 0) n = sale_x(o, cap, n, "", (uint32_t)y, 2); }
+        for (int i = 0; i < 8; i++) if (i != PC_SP && c->r[i].d != v[i]) { n = sale_t(o, cap, n, " "); n = sale_t(o, cap, n, R[i]); n = sale_x(o, cap, n, "=", c->r[i].d, c->r[i].d > 0xFFFF ? 8 : 4); }
+    }
+    n = sale_t(o, cap, n, "\nPasos de la vuelta: "); n = sale_n(o, cap, n, k); return sale_t(o, cap, n, "\n");
+}
+/* SOMA_1284_VUELTA: en que se quedo cada hilo de Windows (o de otro sistema con anillos): la ultima vez que llamo al nucleo, desde donde, y su pila, que dice por donde venia */
+static int una_llama(const struct pc_maq *m, char *o, int cap, int n, const struct pcc_llama *q)
+{
+    uint64_t h = m->c.hechas - q->h; n = sale_t(o, cap, n, "\n["); n = sale_n(o, cap, n, (uint32_t)(h / (m->ipms ? m->ipms : 1))); n = sale_x(o, cap, n, "] ", q->sp0, 8); n = sale_x(o, cap, n, " INT ", q->n, 2);
+    n = sale_x(o, cap, n, " ax=", q->ax, 8); n = sale_x(o, cap, n, " ", q->cs, 4); n = sale_x(o, cap, n, ":", q->ip, q->ip > 0xFFFF ? 8 : 4); n = sale_t(o, cap, n, " pila"); for (int i = 0; i < 12; i++) n = sale_x(o, cap, n, " ", q->p[i], q->p[i] > 0xFFFF ? 8 : 4);
+    return n;
+}
+int pcm_hilos(struct pc_maq *m, char *o, int cap)
+{
+    struct pcc *c = &m->c; int n = sale_t(o, cap, 0, "Hilos: su \243ltima llamada al sistema (entre corchetes, hace cu\240ntos milisegundos)"); uint32_t ya = 0;
+    for (int k = 0; k < 32; k++) { int b = -1; for (int i = 0; i < 32; i++) if (!(ya >> i & 1) && c->hilo[i].sp0 && (b < 0 || c->hilo[i].h > c->hilo[b].h)) b = i; if (b < 0) break; ya |= 1u << b; n = una_llama(m, o, cap, n, &c->hilo[b]); }
+    n = sale_t(o, cap, n, "\nLas \243ltimas llamadas:"); for (uint32_t i = c->lln > 24 ? c->lln - 24 : 0; i < c->lln; i++) n = una_llama(m, o, cap, n, &c->ll[i % 24]);
     return sale_t(o, cap, n, "\n");
 }
 int pcm_informe(struct pc_maq *m, char *o, int cap)

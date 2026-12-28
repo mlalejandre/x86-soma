@@ -84,6 +84,8 @@ struct pcc {
     int (*servicio)(void *ctx, uint8_t n);
     /* SOMA_1259_WINDOWS_95: para el informe: los ultimos INT de los programas y, si se ha saltado a la tabla de vectores (un puntero vacio), la primera vez, desde donde */
     struct { uint32_t ip, err; uint16_t cs; uint8_t n; } uf[8]; uint32_t ufn;      /* SOMA_1282_WINDOWS_APM: los ultimos fallos de los que cuentan (no los de pagina ni los de la maquina virtual), para el informe */
+    /* SOMA_1284_VUELTA: a que llamo por ultima vez cada hilo al entrar en el nucleo (los distingue su pila del anillo 0), y las ultimas llamadas distintas */
+    struct pcc_llama { uint64_t h; uint32_t sp0, ip, ax, p[12]; uint16_t cs, ss; uint8_t n; } hilo[32], ll[24]; uint32_t lln;
     struct { uint16_t cs, ip, ax; uint8_t n; } ui[64]; uint32_t uin; struct { uint16_t cs, ip, a_cs, a_ip, ax; int16_t n; uint8_t hay; uint32_t uin; } perd;
     uint32_t raton, raton_ex;                             /* SOMA_1272_RATON_DOS: donde esta la INT 33h de la BIOS (0, no se vigila) y donde estaba cuando arranco el programa */
 };

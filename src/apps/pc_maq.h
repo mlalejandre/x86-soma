@@ -72,7 +72,7 @@ struct pc_maq {
     int32_t tramo;                            /* instrucciones del tramo en curso (0: ninguno) */
     uint32_t ipms;
     struct { uint32_t ip; uint16_t cs; uint8_t v86, hlt; } sit[16]; uint32_t sit_n; uint64_t sit_t; uint32_t apm_u[8], apm_n;      /* SOMA_1282_WINDOWS_APM: por donde ha pasado en el ultimo segundo y las ultimas ordenes de energia (orden << 16 | respuesta) */
-    struct pc_caja { uint32_t v, ms; uint16_t p, n; uint8_t que; } caja[8][24]; uint32_t caja_n[8];      /* la caja negra: lo ultimo que ha hablado con cada aparato (que: 0 lee, 1 escribe, 2 aviso) */
+    struct pc_caja { uint32_t v, ms; uint16_t p, n; uint8_t que; } caja[10][24]; uint32_t caja_n[10];      /* la caja negra: lo ultimo que ha hablado con cada aparato (que: 0 lee, 1 escribe, 2 aviso) */
     uint64_t alarma;                          /* despierta a la CPU de un HLT de la BIOS (0: no) */
     int64_t hora0;                            /* la hora local al encender (segundos desde 1970) */
     struct pc_pic pic[2];
@@ -121,7 +121,10 @@ void pcm_disco(struct pc_maq *m, int unidad, uint32_t total, int solo_lee);   /*
 void pcm_geometria(struct pc_disco *d, const uint8_t *mbr);
 /* la pantalla en XRGB; el tamano en w y h. fase: 0-31, para el parpadeo */
 void pcm_imagen(struct pc_maq *m, uint32_t *px, int *w, int *h, uint32_t fase);
+void pcm_caja_bios(struct pc_maq *m, int red);                         /* SOMA_1284_VUELTA: la BIOS apunta en ella los discos y las unidades D: y S: */
 int  pcm_caja(struct pc_maq *m, char *o, int cap);                     /* SOMA_1282_WINDOWS_APM: la caja negra, en texto */
+int  pcm_hilos(struct pc_maq *m, char *o, int cap);                    /* en que se quedo cada hilo */
+int  pcm_vuelta(struct pc_maq *m, char *o, int cap);                   /* SOMA_1284_VUELTA: la vuelta que esta dando el programa, instruccion a instruccion */
 int  pcm_informe(struct pc_maq *m, char *o, int cap);                  /* SOMA_1216_PC_TECLADO: por donde va la maquina, para buscar fallos */
 int  pcm_texto(struct pc_maq *m, char *o, int cap);                    /* lo que pone, en CP437, 25 lineas (pruebas, copiar) */
 uint64_t pcm_ahora(const struct pc_maq *m);

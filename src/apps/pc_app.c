@@ -371,12 +371,12 @@ static int pon_disco(int u)
     return orden(PC_C_DISCO);
 }
 /* la pantalla en texto, para la orden «texto»: de la pagina 437 a UTF-8 solo las letras del castellano; lo demas, un punto */
-static char g_txt[4200]; static volatile int g_txt_ok, g_txt_que;      /* g_txt_que: 1, el informe (SOMA_1216_PC_TECLADO) */
+static char g_txt[17000]; static volatile int g_txt_ok, g_txt_que;      /* g_txt_que: 1, el informe (SOMA_1216_PC_TECLADO) */
 static int texto(void)
 {
     g_c->a[0] = (uint32_t)g_txt_que; if (orden(PC_C_TEXTO)) return -1;
-    int32_t n = g_c->r[0]; uint32_t j = 0; if (n < 0 || n > 4096) n = 0;
-    pasa(PC_BUF_OFF, g_sec, 4096, 0);
+    int32_t n = g_c->r[0]; uint32_t j = 0; if (n < 0 || n > 16384) n = 0;
+    pasa(PC_BUF_OFF, g_sec, n > 4096 ? 16384 : 4096, 0);
     static const uint8_t L[][2] = { { 0xA0, 0xA1 }, { 0x82, 0xA9 }, { 0xA1, 0xAD }, { 0xA2, 0xB3 }, { 0xA3, 0xBA }, { 0xA4, 0xB1 }, { 0xA5, 0x91 }, { 0x81, 0xBC } };
     for (int32_t i = 0; i < n && j + 3 < sizeof g_txt; i++) {
         uint8_t c = g_sec[i];
@@ -1123,8 +1123,8 @@ static void guarda_informe(char *o, uint32_t max)
 #ifndef WEB_HOST_TEST
     if (!unid_activa(UNID_USUARIO)) { cat(o, "Con Mi unidad (el pendrive de SOMA) se guardar\303\255a como archivo\n", max); return; }
 #endif
-    char *b = (char *)kmalloc(2 * sizeof g_txt + 64); if (!b) return;
-    b[0] = 0; cat(b, PER_N[per_a()], 64); cat(b, "\n", 64); cat(b, g_txt, 2 * sizeof g_txt + 64); pide_texto(2); if (g_txt_ok) cat(b, g_txt, 2 * sizeof g_txt + 64);
+    const uint32_t N = 4 * sizeof g_txt + 64; char *b = (char *)kmalloc(N); if (!b) return;
+    b[0] = 0; cat(b, PER_N[per_a()], N); cat(b, "\n", N); cat(b, g_txt, N); for (int k = 2; k < 5; k++) { pide_texto(k == 2 ? 2 : k == 3 ? 4 : 3); if (g_txt_ok) cat(b, g_txt, N); }
 #ifndef WEB_HOST_TEST
     (void)unid_mkdir(INF, 0);
 #endif
@@ -1204,9 +1204,9 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (mb < 10 || mb > 2016) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 2016 MB", ""); return 1; }
         { uint32_t c = (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT; if (c > 1024) c = (c + 7) & ~7u; (void)crea(c > 4096 ? 4096 : c); } linea(o, max, g_msg, ""); return 1;
     }
-    if (empieza(a, "texto") || empieza(a, "informe") || empieza(a, "caja")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), por donde va la maquina, o con quien ha hablado */
+    if (empieza(a, "texto") || empieza(a, "informe") || empieza(a, "caja") || empieza(a, "vuelta") || empieza(a, "hilos")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), por donde va la maquina, o con quien ha hablado */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
-        pide_texto(a[0] == 'i' ? 1 : a[0] == 'c' ? 2 : 0);
+        pide_texto(a[0] == 'i' ? 1 : a[0] == 'c' ? 2 : a[0] == 'v' ? 3 : a[0] == 'h' ? 4 : 0);
         if (a[0] == 'i') { linea(o, max, "Ventana: ", gui_pc_delante() ? "delante" : "detr\303\241s (las teclas no le llegan)"); cat(o, "Teclas apretadas:", max); for (int k = 1; k < 256; k++) if (teclado_pulsada((uint8_t)k)) { cat(o, " ", max); num(o, (uint32_t)k, max); } cat(o, "\n", max); }
         cat(o, g_txt_ok ? g_txt : "", max);
         if (a[0] == 'i' && g_txt_ok) guarda_informe(o, max);

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1284_VUELTA -->
+### En qué se queda parado un Windows (1284)
+
+- `abrir somapc hilos` dice en qué se quedó cada programa de Windows; `abrir somapc vuelta` copia el bucle en el que está; y la caja negra apunta la BIOS de disco y D: y S:
+
 <!-- SOMA_1283_MAS_A_MANO -->
 ### SOMA PC y SOMA MAC más a mano, y discos de hasta 2 GB (1283)
 

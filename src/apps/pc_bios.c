@@ -784,7 +784,7 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x84: pcg_ventana(m); return 0;
     case 0x11: AX = b16(c, 0x10); return 0;
     case 0x12: AX = b16(c, 0x13); return 0;
-    case 0x13: return int13(m);
+    case 0x13: pcm_caja_bios(m, 0); return int13(m);
     case 0x14: AH = 0x80; return 0;                   /* sin puerto serie */
     case 0x15: return int15(m);
     case 0x16: return int16(m);
@@ -793,7 +793,7 @@ int pcb_servicio(void *x, uint8_t n)
     case 0x1A: int1a(m); return 0;
     case S_POST: return post(m);
     case 0xA0: { int e = apm_n(m, 0); if (e) AH = (uint8_t)e; pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_C) | (e ? PF_C : 0)); return 0; }      /* SOMA_1270_APAGAR: por las puertas, sin INT: el acarreo, tal cual */
-    case 0x80: case 0x81: case 0x82: case 0x83: case 0x86: case 0x87: if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
+    case 0x80: case 0x81: case 0x82: case 0x83: case 0x86: case 0x87: if (n == 0x80) pcm_caja_bios(m, 1); if (m->red) return m->red(m->ctx, m, n); pcc_flags_pon(c, (pcc_flags(c) & ~(uint32_t)PF_Z) | PF_C); return 0;
     default: return 0;
     }
 }
