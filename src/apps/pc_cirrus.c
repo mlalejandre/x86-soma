@@ -258,6 +258,7 @@ void pcir_conf_e(struct pc_maq *m, uint32_t r, uint32_t d) { if (r == 4) K->orde
 static const struct { uint8_t n, bpp; uint16_t w, h; } MOD[] = { { 0x5C, 8, 800, 600 }, { 0x5E, 8, 640, 400 }, { 0x5F, 8, 640, 480 }, { 0x60, 8, 1024, 768 }, { 0x64, 16, 640, 480 }, { 0x65, 16, 800, 600 }, { 0x66, 15, 640, 480 }, { 0x67, 15, 800, 600 }, { 0x68, 15, 1024, 768 },
     { 0x69, 15, 1280, 1024 }, { 0x6D, 8, 1280, 1024 }, { 0x71, 24, 640, 480 }, { 0x74, 16, 1024, 768 }, { 0x75, 16, 1280, 1024 }, { 0x78, 24, 800, 600 }, { 0x79, 24, 1024, 768 } };
 static int cual(const struct pc_maq *m, uint32_t n) { for (uint32_t i = 0; i < sizeof MOD / sizeof *MOD; i++) if (MOD[i].n == n) return (uint32_t)MOD[i].w * ((MOD[i].bpp + 7u) / 8) * MOD[i].h <= m->vga_n ? (int)i : -1; return -1; }
+int pcir_cabe(const struct pc_maq *m, uint32_t modo) { return pcir_hay(m) && cual(m, modo & 127) >= 0; }
 int pcir_modo(struct pc_maq *m, uint32_t modo)                  /* 1: era suyo */
 {
     int k = pcir_hay(m) ? cual(m, modo & 127) : -1; if (k < 0) return 0;
@@ -267,7 +268,7 @@ int pcir_modo(struct pc_maq *m, uint32_t modo)                  /* 1: era suyo *
     r[7] = (uint8_t)(((vt - 2) >> 8 & 1) | ((h - 1) >> 8 & 1) << 1 | (vs >> 8 & 1) << 2 | (h >> 8 & 1) << 3 | 0x10 | ((vt - 2) >> 9 & 1) << 5 | ((h - 1) >> 9 & 1) << 6 | (vs >> 9 & 1) << 7); r[9] = (uint8_t)(0x40 | (h >> 9 & 1) << 5); r[0x10] = (uint8_t)vs; r[0x11] = (uint8_t)(0x20 | ((vs + 6) & 15)); r[0x12] = (uint8_t)(h - 1);
     r[0x13] = (uint8_t)(paso / 8); r[0x14] = 0; r[0x15] = (uint8_t)h; r[0x16] = (uint8_t)(vt - 1); r[0x17] = 0xC3; r[0x18] = 0xFF; m->seq[4] = 0x0E; m->gc[5] = 0x40; m->gc[6] = 5;
     K->cr[3] = (uint8_t)(0x22 | (paso / 8 >> 4 & 0x10)); G(0x0B) = 0; K->dac = b == 8 ? 0 : b == 15 ? 0xF0 : b == 16 ? 0xE1 : 0xE5; K->sr[7] = (uint8_t)((K->sr[7] & 0xF0) | 1 | (b == 8 ? 0 : b == 24 ? 4 : 6)); pcir_mira(m); pcc_tlb_vacia(&m->c);
-    if (!(modo & 0x80)) __builtin_memset(m->vga, 0, m->vga_n);
+    if (!(modo & 0x80) && !m->vig_on) __builtin_memset(m->vga, 0, m->vga_n);
     struct pcc *c = &m->c; pcc_e8(c, 0x449, (uint8_t)(modo & 127)); pcc_e16(c, 0x44A, (uint16_t)(w / 8)); pcc_e16(c, 0x44C, 0); pcc_e16(c, 0x44E, 0); pcc_e16(c, 0x450, 0); pcc_e8(c, 0x462, 0); pcc_e8(c, 0x484, (uint8_t)(h / 16 - 1)); pcc_e16(c, 0x485, 16); pcb_letra(m, 16);
     return 1;
 }

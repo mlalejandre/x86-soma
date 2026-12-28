@@ -1088,6 +1088,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: el ratón en Windows 3.x ya no se frena hasta pararse ([1288](docs/PARCHE_1288_RATON_WINDOWS.md)). <!-- SOMA_1288_RATON_WINDOWS -->
 - SOMA PC: Windows 95 puede usar el disco duro con su propio controlador de 32 bits ([1289](docs/PARCHE_1289_DISCO_WINDOWS.md)). <!-- SOMA_1289_DISCO_WINDOWS -->
 - SOMA PC: un programa de MS-DOS en una ventana ya no le cambia la pantalla a Windows ([1290](docs/PARCHE_1290_VENTANA_DOS.md)). <!-- SOMA_1290_VENTANA_DOS -->
+- SOMA PC: un solo puntero en Windows, y sus modos de 256 colores y mas ([1291](docs/PARCHE_1291_COLORES_WINDOWS.md)). <!-- SOMA_1291_COLORES_WINDOWS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

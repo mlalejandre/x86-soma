@@ -237,4 +237,8 @@ int pcg_vbe(struct pc_maq *m)
     AX = r ? 0x004F : 0x014F; return 0;
 }
 /* la ventana, por la llamada lejana que da 4F01h: como 4F05h, pero sin devolver nada en AX */
-void pcg_ventana(struct pc_maq *m) { struct pcc *c = &m->c; if (BL || !m->sv.on) return; if (BH) DX = (uint16_t)m->sv.banco; else reg_e(m, R_BANCO, DX); }
+void pcg_ventana(struct pc_maq *m)
+{
+    struct pcc *c = &m->c; if (BL || !m->sv.on) return;
+    if (m->sv.cir) { if (BH) DX = m->cir.gr[9] >> 4; else { m->cir.gr[9] = (uint8_t)(DX << 4); pcc_tlb_vacia(c); } return; }      /* SOMA_1291_COLORES_WINDOWS: puesto con los registros de la Cirrus */
+    if (BH) DX = (uint16_t)m->sv.banco; else reg_e(m, R_BANCO, DX); }

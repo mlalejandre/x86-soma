@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1291_COLORES_WINDOWS -->
+### SOMA PC: un solo puntero en Windows y mas de 16 colores (1291)
+
+- SOMA PC vuelve a esconder el puntero de SOMA dentro de Windows (fallo del 1290), y los controladores de Windows de 256 colores ya pueden poner su modo de pantalla.
+
 <!-- SOMA_1290_VENTANA_DOS -->
 ### SOMA PC: ventanas de MS-DOS en Windows (1290)
 

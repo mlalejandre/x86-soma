@@ -143,6 +143,8 @@ void pcv_esc(struct pc_maq *m, uint32_t f, uint8_t v);
 uint8_t pcv_in(struct pc_maq *m, uint32_t p);
 void pcv_out(struct pc_maq *m, uint32_t p, uint8_t v);
 void pcv_cga(struct pc_maq *m);
+int pcv_talla(const struct pc_maq *m, int *w, int *h);     /* SOMA_1291_COLORES_WINDOWS: 1 si lo que se ve son graficos, y cuanto mide */
+void pcv_800(struct pc_maq *m);                            /* 800 x 600 y 16 colores: 6Ah y 58h */
 uint32_t pcv_retrazo(const struct pc_maq *m, uint32_t us);
 int  pcv_modo(struct pc_maq *m, int modo, int limpia);
 const uint8_t *pcv_letra(int alto, uint8_t ch);
@@ -164,7 +166,7 @@ int pcir_hay(const struct pc_maq *m); void pcir_enciende(struct pc_maq *m); void
 uint8_t *pcir_pagina(struct pc_maq *m, uint32_t f); uint8_t *pcir_lineal(struct pc_maq *m, uint32_t f); uint8_t pcir_lee(struct pc_maq *m, uint32_t f); void pcir_esc(struct pc_maq *m, uint32_t f, uint8_t v);
 int pcir_bus_l(struct pc_maq *m, uint32_t f, uint8_t *v); int pcir_bus_e(struct pc_maq *m, uint32_t f, uint8_t v); int pcir_in(struct pc_maq *m, uint32_t p, uint8_t *v); int pcir_out(struct pc_maq *m, uint32_t p, uint8_t v);
 uint32_t pcir_conf(const struct pc_maq *m, uint32_t r); void pcir_conf_e(struct pc_maq *m, uint32_t r, uint32_t d); void pcir_puntero(struct pc_maq *m, uint32_t *px, int W, int H); uint64_t pcir_firma(const struct pc_maq *m);
-int pcir_modo(struct pc_maq *m, uint32_t modo); int pcir_pregunta(struct pc_maq *m);
+int pcir_cabe(const struct pc_maq *m, uint32_t modo); int pcir_modo(struct pc_maq *m, uint32_t modo); int pcir_pregunta(struct pc_maq *m);
 /* pc_raton.c */
 void pcr_reinicia(struct pc_maq *m);
 void pcr_int33(struct pc_maq *m);

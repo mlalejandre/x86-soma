@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1012 documentos.
+1013 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1291 | [un solo puntero en Windows, y sitio para los 256 colores](PARCHE_1291_COLORES_WINDOWS.md) |
 | 1290 | [una ventana de MS-DOS ya no cambia la pantalla de Windows](PARCHE_1290_VENTANA_DOS.md) |
 | 1289 | [El disco duro de Windows 95, con su propio controlador](PARCHE_1289_DISCO_WINDOWS.md) |
 | 1288 | [El raton en Windows 3.x: se frenaba hasta pararse](PARCHE_1288_RATON_WINDOWS.md) |

@@ -56,20 +56,24 @@ static void los_dos(uint32_t ax, uint32_t bx, uint32_t cx, uint32_t dx)
     if (md <= 7) OK(!memcmp(V->vram, R->vram, md <= 3 || md == 7 ? 32768 : 16384)); else if (md == 0x13) OK(!memcmp(V->vga, R->vga, 64000));
     if (md <= 3 || md == 7) { int mal = 0; for (uint32_t i = 0; i < 8192; i++) mal += V->vga[i * 4 + 2] != R->vga[i * 4 + 2]; if (mal) printf("  letras: %d\n", mal); OK(!mal); }
 }
+static void prepara(int n, uint8_t *img, uint8_t *buf)
+{
+    static struct pc_req q; memset(&q, 0, sizeof q); q.ipms = 30000; q.perfil = (uint32_t)p; RAM[n] = calloc(1, pcmo_ram(p)); OK(pcmo_enciende(&MO[n], &K[n], img, buf, SON[n], RAM[n], pcmo_ram(p), &q, archivo) == 0); quien(n);
+    for (int k = 0; k < 20; k++) (void)pcm_corre(M, 16000);
+    M->alarma = 0; M->esperando = 0; C->parado = 0; M->pic[0].imr = M->pic[1].imr = 0xFF;
+    static const uint32_t G[8] = { 0, 0, 0xFFFF, 0xCF9B00, 0xFFFF, 0xCF9300, 0x20002068, 0x8B00 }; memcpy(ram + 0x9000, G, sizeof G); memset(ram + 0x2000, 0, 0x68); e32(0x2004, 0x8000); e32(0x2008, 0x10); ram[0x2066] = 0x68;
+    for (uint32_t k = 0; k < 32; k++) { e32(0x9100 + k * 8, 0x00080000u | 0x7F0); e32(0x9104 + k * 8, 0x8E00); } ram[0x7F0] = 0xF4;
+    for (uint32_t k = 0; k < 1024; k++) e32(0x101000 + k * 4, k << 12 | 7);
+    e32(0x100000, 0x101007); for (uint32_t k = 0; k < 1024; k++) ram[0x30020 + k] = (uint8_t)(k * 37 % 61 + 32);
+    C->gdt.base = 0x9000; C->gdt.lim = 0x1F; C->idt.base = 0x9100; C->idt.lim = 0xFF; C->a20 = 0xFFFFFFFFu; C->cr3 = 0x100000; C->cr0 |= 0x80000001u; C->tr.sel = 0x18; C->tr.base = 0x2000; C->tr.lim = 0x2069; C->tr.attr = 0x8B; pcc_tlb_vacia(C);
+}
 int main(void)
 {
     uint8_t *img = malloc(PC_IMG_MAX), *buf = malloc(PC_BUF_MAX); static const int P[4] = { PCP_VGA, PCP_GOLD, PCP_TURBO, PCP_MMX }; static const uint8_t MD[] = { 3, 0x83, 1, 0, 2, 7, 4, 5, 6, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x93, 3 };
     for (int i = 0; i < 4 && !fallos; i++) {
         p = P[i];
         for (int n = 0; n < 3; n++) {
-            static struct pc_req q; memset(&q, 0, sizeof q); q.ipms = 30000; q.perfil = (uint32_t)p; RAM[n] = calloc(1, pcmo_ram(p)); OK(pcmo_enciende(&MO[n], &K[n], img, buf, SON[n], RAM[n], pcmo_ram(p), &q, archivo) == 0); quien(n);
-            for (int k = 0; k < 20; k++) (void)pcm_corre(M, 16000);
-            M->alarma = 0; M->esperando = 0; C->parado = 0; M->pic[0].imr = M->pic[1].imr = 0xFF;
-            static const uint32_t G[8] = { 0, 0, 0xFFFF, 0xCF9B00, 0xFFFF, 0xCF9300, 0x20002068, 0x8B00 }; memcpy(ram + 0x9000, G, sizeof G); memset(ram + 0x2000, 0, 0x68); e32(0x2004, 0x8000); e32(0x2008, 0x10); ram[0x2066] = 0x68;
-            for (uint32_t k = 0; k < 32; k++) { e32(0x9100 + k * 8, 0x00080000u | 0x7F0); e32(0x9104 + k * 8, 0x8E00); } ram[0x7F0] = 0xF4;
-            for (uint32_t k = 0; k < 1024; k++) e32(0x101000 + k * 4, k << 12 | 7);
-            e32(0x100000, 0x101007); for (uint32_t k = 0; k < 1024; k++) ram[0x30020 + k] = (uint8_t)(k * 37 % 61 + 32);
-            C->gdt.base = 0x9000; C->gdt.lim = 0x1F; C->idt.base = 0x9100; C->idt.lim = 0xFF; C->a20 = 0xFFFFFFFFu; C->cr3 = 0x100000; C->cr0 |= 0x80000001u; C->tr.sel = 0x18; C->tr.base = 0x2000; C->tr.lim = 0x2069; C->tr.attr = 0x8B; pcc_tlb_vacia(C);
+            prepara(n, img, buf);
         }
         V = &MO[1].m; quien(0); PAG = C->pagina; LEE = C->lee; ESC = C->esc;
         int10(0, i ? 0x5F : 0x12, 0, 0, 0); for (uint32_t k = 0; k < M->vga_n; k++) M->vga[k] = (uint8_t)(k * 7 + k / 255); for (uint32_t k = 0; k < 768; k++) M->dac[k] = (uint8_t)(k * 5 & 63);
@@ -90,7 +94,7 @@ int main(void)
             los_dos(MD[z] & 0x7F, 0, 0, 0); los_dos(0x1000, 0x2503, 0, 0); los_dos(MD[z] & 0x7F, 0, 0, 0); los_dos(0x1010, 5, 0x1122, 0x3300); los_dos(MD[z] & 0x7F, 0, 0, 0); los_dos(0x1012, 16, 32, 0x40); los_dos(MD[z] & 0x7F, 0, 0, 0); los_dos(0x1002, 0, 0, 0x20);
             OK(memoria_intacta());
         }
-        quien(0); int10(1, 0x4F02, 0x101, 0, 0); OK(AX_ == 0x014F && intacta()); int10(1, 0x5F, 0, 0, 0); OK(intacta() && memoria_intacta());      /* alta resolucion en una ventana, no */
+        quien(0); int10(1, 0x4F02, 0x10D, 0, 0); OK(AX_ == 0x014F && intacta() && memoria_intacta());      /* un modo que no hay */
         for (int n = 0; n < 3; n++) free(RAM[n]);
     }
     free(img); free(buf); free(F.vga); if (fallos) return 1;

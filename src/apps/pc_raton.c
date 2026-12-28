@@ -25,7 +25,7 @@ void pcr_reinicia(struct pc_maq *m)
 static void da(struct pc_maq *m, uint8_t v) { if (P->qn < sizeof P->q) P->q[(P->qi + P->qn++) % sizeof P->q] = v; }
 void pcp_reinicia(struct pc_maq *m) { P->on = P->remoto = P->eco = P->param = P->escala = 0; P->res = 2; P->rate = 100; P->qn = P->qi = 0; P->pn = 0; P->sal = 0; }
 /* lo que mide la pantalla del programa, en pasos: con Windows, un paso por punto; los controladores de DOS cuentan 640 x 400 */
-static void mide(const struct pc_maq *m, int *w, int *h) { *w = 640; *h = 400; if (m->sv.on) { *w = (int)m->sv.w; *h = (int)m->sv.h; } else if (m->modo == 0x11 || m->modo == 0x12) *h = 480; else if (m->modo == 0x0F || m->modo == 0x10) *h = 350; }
+static void mide(const struct pc_maq *m, int *w, int *h) { (void)pcv_talla(m, w, h); }
 static void pcp_mueve(struct pc_maq *m, int fx, int fy, int bot)
 {
     int w, h; fx = entre(fx, 0, 65535); fy = entre(fy, 0, 65535); if (!P->on) { P->fx = fx; P->fy = fy; return; }
@@ -35,7 +35,7 @@ static void pcp_mueve(struct pc_maq *m, int fx, int fy, int bot)
     if (y != P->ty) { if (!y) P->sy = h; else if (y == h - 1) P->sy = 0; }
     /* SOMA_1267_PUNTERO: con una pantalla recien puesta no se sabe donde ha dejado el sistema su puntero (no siempre en el centro: ReactOS lo sacaba a 370 puntos). Al
      * primer movimiento se lleva a la esquina, donde seguro que para, y de ahi a su sitio: un cuarto de segundo, una vez */
-    if (w != P->w || h != P->h) { P->w = (uint16_t)w; P->h = (uint16_t)h; P->casa = m->sv.on || (m->modo >= 0x0F && m->modo <= 0x12) ? 0xFFFF : 0; if (P->casa) { P->sx = x; P->sy = y; } }
+    if (w != P->w || h != P->h) { P->w = (uint16_t)w; P->h = (uint16_t)h; P->casa = m->sv.on || (h != 400 && !(m->gc[5] & 0x40) && (m->gc[6] & 1)) ? 0xFFFF : 0; if (P->casa) { P->sx = x; P->sy = y; } }
     if (P->quieto && (fx != P->fx || fy != P->fy || bot != P->bot)) P->quieto = 0;      /* recien encendido no manda nada hasta que lo muevan, como uno de verdad: el sistema aun se esta preparando y se descuadraba (ReactOS) */
     if (P->casa == 0xFFFF && (fx != P->fx || fy != P->fy)) P->casa = (uint16_t)((w > h ? w : h) / 5 + 2);
     P->fx = fx; P->fy = fy; P->tx = x; P->ty = y; P->bot = bot & 7;
@@ -134,7 +134,8 @@ void pcm_raton(struct pc_maq *m, int fx, int fy, int bot)
     r->bot = bot & 7;
     if (r->man && (ev & r->man_m)) { r->man_ev |= ev & r->man_m; if (!m->ps2.on || m->perfil->nivel < PCN_286) pcm_irq(m, m->perfil->nivel >= PCN_286 ? 12 : 4); }      /* SOMA_1288_RATON_WINDOWS: con el PS/2 encendido, el aviso ya lo trae su dato */
 }
-int pcr_usa(const struct pc_maq *m) { const struct pc_raton *r = &m->raton; if (m->ps2.on && !(m->k_cfg & 0x20) && (m->modo > 3 || m->sv.on)) return 1; return r->puesto && (r->ver > 0 || (r->uso && m->t - r->uso < 3ull * PC_HZ)); }
+int pcr_usa(const struct pc_maq *m) { const struct pc_raton *r = &m->raton; int w, h; if (m->ps2.on && !(m->k_cfg & 0x20) && pcv_talla(m, &w, &h)) return 1;      /* SOMA_1291_COLORES_WINDOWS */
+    return r->puesto && (r->ver > 0 || (r->uso && m->t - r->uso < 3ull * PC_HZ)); }
 int pcr_irq(struct pc_maq *m)
 {
     struct pc_raton *r = &m->raton; struct pcc *c = &m->c; uint16_t ev = r->man_ev; r->man_ev = 0;

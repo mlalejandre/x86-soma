@@ -200,6 +200,12 @@ static void modo_pon(struct pc_maq *m, uint32_t modo)
     struct pcc *c = &m->c;
     int limpia = !(modo & 0x80); if ((modo & 0x7F) > 0x13 && pcir_modo(m, modo)) return;      /* SOMA_1245_PC_CIRRUS */
     modo &= 0x7F;
+    if (modo == 0x6A || modo == 0x58) {                 /* SOMA_1291_COLORES_WINDOWS: 800 x 600 y 16 colores */
+        if (!pcg_hay(m)) return;
+        pcv_800(m); if (limpia && !m->vig_on) __builtin_memset(m->vga, 0, 262144u);
+        p8(c, 0x49, modo); p16(c, 0x4A, 100); p16(c, 0x4C, 60000); p16(c, 0x4E, 0); for (uint32_t i = 0; i < 8; i++) p16(c, 0x50 + i * 2, 0);
+        p8(c, 0x62, 0); p8(c, 0x84, 36); p16(c, 0x85, 16); letra_v(c, 16); return;
+    }
     if (!pcv_modo(m, (int)modo, limpia)) return;
     uint32_t al = m->alto, pg = modo < 2 ? 2048u : modo <= 3 || modo == 7 ? 4096u : modo <= 6 ? 0x4000u : modo == 0x0D ? 0x2000u : modo == 0x0E ? 0x4000u : modo == 0x0F || modo == 0x10 ? 0x8000u : modo == 0x13 ? 0 : 0xA000u;
     p8(c, 0x49, modo); p16(c, 0x4A, m->col); p16(c, 0x4C, pg); p16(c, 0x4E, 0);

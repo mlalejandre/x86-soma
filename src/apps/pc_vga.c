@@ -189,6 +189,23 @@ int pcv_modo(struct pc_maq *m, int modo, int limpia)
     pcc_tlb_vacia(&m->c);
     return 1;
 }
+/* SOMA_1291_COLORES_WINDOWS: por los registros y no por el numero del modo: Windows los pone sin que la BIOS se entere */
+int pcv_talla(const struct pc_maq *m, int *w, int *h)
+{
+    *w = 640; *h = 400; if (m->sv.on) { *w = (int)m->sv.w; *h = (int)m->sv.h; return 1; }
+    if (!(m->gc[6] & 1)) return 0;
+    int hc = m->crtc[1] + 1, v = (int)((m->crtc[0x12] | (m->crtc[7] & 2u) << 7 | (m->crtc[7] & 0x40u) << 3) + 1u); if ((m->gc[6] & 12) == 12) return 1;      /* la CGA */
+    if (hc > 100) hc = 80;
+    *w = hc * (m->seq[1] & 8 ? 16 : 8); if (*w > 800) *w = 800;
+    if (*w < 64) *w = 640;
+    if (v >= 64) *h = v > 600 ? 600 : v;
+    return 1;
+}
+void pcv_800(struct pc_maq *m)
+{
+    static const uint8_t R[25] = { 0x7F, 0x63, 0x64, 0x82, 0x6B, 0x1B, 0x72, 0xF0, 0, 0x60, 0x20, 0, 0, 0, 0, 0, 0x59, 0x8D, 0x57, 0x32, 0, 0x58, 0x72, 0xE3, 0xFF };
+    (void)pcv_modo(m, 0x12, 0); m->modo = 0x6A; m->col = 100; m->misc = 0xEF; __builtin_memcpy(m->crtc, R, sizeof R); pcc_tlb_vacia(&m->c);
+}
 /* la letra de los modos de texto vive en el plano 2, a 32 bytes por letra, ocho juegos: un programa puede cambiarla (la pagina 850 de
  * MODE CON CP, los marcos de Norton), con la BIOS o escribiendo alli */
 static uint32_t juego(uint32_t b) { b &= 7; return (b & 3) * 0x4000u + (b >> 2) * 0x2000u; }

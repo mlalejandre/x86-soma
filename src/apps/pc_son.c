@@ -121,6 +121,7 @@ static void sb_orden(struct pc_maq *m)
     case 0xD5: if (b->tipo == 2 && b->b16) b->pausa = 1; break;
     case 0xD6: b->pausa = 0; break;
     case 0xD9: if (b->b16) b->parar = 1; break;
+    case 0x45: case 0x47: if (b->tipo == 2 && b->modo == 6 && b->b16 == (b->cmd == 0x47)) { b->seguido = 1; b->parar = 0; } break;      /* SOMA_1291_COLORES_WINDOWS: seguir, tras haber pedido parar al acabar el bloque */
     case 0xE3: if (b->tipo) { static const char K[] = "COPYRIGHT (C) CREATIVE TECHNOLOGY LTD, 1992."; for (uint32_t i = 0; i < sizeof K; i++) sb_da(b, (uint8_t)K[i]); } break;     /* lo miran algunos programas para saber cual es */
     case 0xF3: sb_avisa(m, 1); break;
     case 0x14: sb_empieza(b, 1, dos(b), 0, 0); break;
