@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1282_WINDOWS_APM -->
+### Windows 95 y la gestión de energía (1282)
+
+- la BIOS de SOMA PC contesta también a los sistemas con páginas, que la ven en otra dirección (Windows 95 y Windows 3.1 se paraban al iniciarse en el 486 y los Pentium); y `abrir somapc informe`, `caja` y `arranque` enseñan por qué se para un sistema
+
 <!-- SOMA_1281_INSTALAR -->
 ### Instalar un sistema y poner juegos, sin rodeos (1281)
 

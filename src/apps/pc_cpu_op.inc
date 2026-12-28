@@ -133,7 +133,7 @@ static void N(mete_seg)(struct pcc *c, int s) { uint32_t sp = (c->r[PC_SP].d - T
 static NOINL void N(op0f)(struct pcc *c)
 {
     uint32_t op = f8(c);
-    if (op == 0x3F && c->s[PC_CS].base == 0xF0000 && c->servicio) {        /* un servicio de la BIOS de SOMA PC */
+    if (op == 0x3F && c->servicio && en_bios(c)) {        /* un servicio de la BIOS de SOMA PC */
         uint32_t n = f8(c);
         int r = c->servicio(c->ctx, (uint8_t)n);
         if (r) { sin_codigo(c, c->eip0); c->fl |= PF_I; if (r == 2) c->pide_salir = 1; else c->parado = 1; }

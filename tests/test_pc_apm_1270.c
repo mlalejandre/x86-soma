@@ -27,7 +27,17 @@ int main(void)
         llama(0, 0x5305, 0, 0); OK(cf && C->r[PC_AX].b[1] == 3);                                   /* sin presentarse, no */
         llama(0, 0x5303, 0, 0); OK(!cf && C->r[PC_AX].w == 0xF000 && C->r[PC_BX].d == 0xF868 && C->r[PC_CX].w == 0xF000 && C->r[PC_DX].w == 0x40); llama(0, 0x5301, 0, 0); OK(cf && C->r[PC_AX].b[1] == 2);
         llama(2, 0x530E, 0, 0x0102); OK(!cf && C->r[PC_AX].w == 0x0102 && C->s[PC_CS].sel == 0x60);
+        llama(2, 0x5305, 0, 0); OK(!cf && !C->parado && !(C->fl & PF_I));      /* SOMA_1282: con los avisos cortados, ni para ni los abre */
         llama(2, 0x530B, 0, 0); OK(cf && C->r[PC_AX].b[1] == 0x80);
+        {   /* SOMA_1282_WINDOWS_APM: como Windows 95: en modo protegido, con paginas y la BIOS vista en C00F0000 */
+            uint32_t *pd = (uint32_t *)(ram + 0x3000), *pt = (uint32_t *)(ram + 0x4000); memset(pd, 0, 4096); for (uint32_t i = 0; i < 1024; i++) pt[i] = i << 12 | 7; pd[0] = pd[0x300] = 0x4007;
+            static const uint32_t G[8] = { 0, 0, 0x0000FFFF, 0xC0409B0F, 0x0000FFFF, 0x00CF9B00, 0x0000FFFF, 0x00CF9300 }; memcpy(ram + 0x2000, G, sizeof G); struct pcc era = *C;
+            C->gdt.base = 0x2000; C->gdt.lim = 0x1F; C->cr3 = 0x3000; C->cr0 |= 0x80000001u; pcc_tlb_vacia(C); static const uint8_t p[] = { 0x9A, 0x68, 0xF8, 0, 0, 8, 0, 0xF4 }; memcpy(ram + 0x600, p, sizeof p);
+            for (int s = 0; s < 6; s++) { C->s[s].sel = s == PC_CS ? 0x10 : 0x18; C->s[s].base = 0; C->s[s].lim = 0xFFFFFFFFu; C->s[s].attr = s == PC_CS ? 0xC09B : 0xC093; C->s[s].nr = 1ull << 32; C->s[s].nw = s == PC_CS ? 0 : 1ull << 32; }
+            C->fp = C->fe = C->fw = 0; C->fbias = (uintptr_t)0 - 0x600; C->r[PC_AX].d = 0x530E; C->r[PC_BX].d = 0; C->r[PC_CX].d = 0x0102; C->r[PC_SP].d = 0x7000; C->parado = 0; (void)pcc_corre(C, 4); cf = pcc_flags(C) & 1;
+            OK(!cf && C->r[PC_AX].w == 0x0102 && C->s[PC_CS].sel == 0x10 && pcc_eip(C) == 0x607 + 1 && !C->muerto);
+            static char o[4096]; int n = pcm_informe(M, o, sizeof o); OK(n > 500 && n < 3600 && strstr(o, "9A 68 F8 00 00 08 00 F4 >") && strstr(o, "\nSitios: ") && strstr(o, "530E=00") && strstr(o, "\nFallos:")); C->sal(M, 0x64, 0xAE, 1); C->sal(M, 0x1F6, 0xA0, 1); (void)C->ent(M, 0x1F7, 1); (void)C->ent(M, 0x1F7, 1); (void)C->ent(M, 0x0A21, 1); n = pcm_caja(M, o, sizeof o);
+            OK(n > 200 && n < 4000 && strstr(o, "064>AE") && strstr(o, "1F6>A0 1F7<") && strstr(o, "x2\nCD:") && strstr(o, "A21<FF") && strstr(o, "\nAvisos:")); uint64_t h = C->hechas; *C = era; C->hechas = h; pcc_tlb_vacia(C); C->fp = C->fe = C->fw = 0; }
         llama(0, 0x5304, 0, 0); OK(!cf); llama(0, 0x5302, 0, 0); OK(!cf && C->r[PC_BX].w == 0xF860);
         llama(1, 0x530A, 1, 0); OK(!cf && C->r[PC_BX].w == 0x01FF && C->r[PC_CX].w == 0x80FF);
         llama(1, 0x5307, 1, 9); OK(cf && C->r[PC_AX].b[1] == 0x0A && !M->apagar); llama(1, 0x5307, 1, 2); OK(!cf && !M->apagar);

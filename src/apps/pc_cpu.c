@@ -493,6 +493,12 @@ static void invlpg(struct pcc *c, uint32_t lin)
     for (int i = 0; i < 4; i++) c->mm[i][lin >> 12 & 7].pag = NADA;
     if (((c->fp - c->fbias + c->s[PC_CS].base) ^ lin) >> 12 == 0) sin_codigo(c, EIP(c));
 }
+/* SOMA_1282_WINDOWS_APM: esta instruccion esta en la ROM de la BIOS? En modo real, en F000; un sistema con paginas la ve donde quiere: Windows 95, en C00Fxxxx. Mandan las paginas */
+static NOINL int en_bios(struct pcc *c)
+{
+    uint32_t b = c->s[PC_CS].base; if (b == 0xF0000) return 1;
+    return (c->cr0 & 1) && fisica(c, b + c->eip0, 0) >> 16 == 0xF;
+}
 static void op_16(struct pcc *c, uint32_t op);
 static void op_32(struct pcc *c, uint32_t op);
 

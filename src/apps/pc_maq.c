@@ -81,6 +81,23 @@ static int pic_da(struct pc_pic *p)
     if (!(p->icw4 & 2)) p->isr |= (uint8_t)(1 << i);
     return i;
 }
+/* SOMA_1282_WINDOWS_APM: la caja negra: si un sistema se queda esperando, lo ultimo que hablo con cada aparato dice a quien espera. Los accesos seguidos iguales, uno con su cuenta.
+ * No entran el reloj, los controladores de avisos ni la grafica, que no paran nunca, ni los datos de los discos */
+enum { CJ_TECLADO, CJ_DISCO, CJ_CD, CJ_DISQ, CJ_SONIDO, CJ_PCI, CJ_OTROS, CJ_AVISOS };
+static void apunta(struct pc_maq *m, uint32_t g, uint32_t p, int que, uint32_t v)
+{
+    struct pc_caja *q = &m->caja[g][(m->caja_n[g] + 23) % 24];
+    if (!m->caja_n[g] || q->p != p || q->que != que || (q->v != v && que) || q->n == 0xFFFF) { q = &m->caja[g][m->caja_n[g]++ % 24]; if (m->caja_n[g] >= 48) m->caja_n[g] -= 24; q->p = (uint16_t)p; q->que = (uint8_t)que; q->n = 0; }
+    q->v = v; q->n++; q->ms = (uint32_t)(m->t * 1000 / PC_HZ);
+}
+static void mira_puerto(struct pc_maq *m, uint32_t p, int que, uint32_t v)
+{
+    uint32_t g = CJ_OTROS;
+    if ((p >= 0x20 && p < 0x60) || p == 0x61 || p == 0x70 || p == 0x71 || p == 0xA0 || p == 0xA1 || (p >= 0x3B0 && p <= 0x3DF) || p == 0x1CE || p == 0x1CF || p == 0x1F0 || p == 0x170) return;
+    if (p == 0x60 || p == 0x64) g = CJ_TECLADO; else if ((p > 0x1F0 && p <= 0x1F7) || p == 0x3F6) g = CJ_DISCO; else if ((p > 0x170 && p <= 0x177) || p == 0x376) g = CJ_CD; else if (p >= 0x3F0 && p <= 0x3F7) g = CJ_DISQ;
+    else if (p < 0x20 || (p >= 0x80 && p < 0xE0 && p != 0x92) || (p >= 0x220 && p < 0x230) || (p >= 0x330 && p < 0x332) || (p >= 0x388 && p < 0x38C)) g = CJ_SONIDO; else if (p >= 0xCF8 && p <= 0xCFF) g = CJ_PCI;
+    apunta(m, g, p, que, v);
+}
 static int pic_acepta(void *x)
 {
     struct pc_maq *m = (struct pc_maq *)x;
@@ -88,6 +105,7 @@ static int pic_acepta(void *x)
     if (i == 2) { int j = pic_da(&m->pic[1]); v = m->pic[1].base + (j >= 0 ? j : 7); }      /* SOMA_1234: se retiro a ultima hora: la 7 del segundo, como el de verdad */
     else if (i >= 0) v = m->pic[0].base + i;
     if (i == 1) m->k_irq++;
+    if (i > 0) apunta(m, CJ_AVISOS, i == 2 ? (uint32_t)(v & 7) + 8 : (uint32_t)i, 2, 0);
     pic_mira(m);
     return v;
 }
@@ -355,7 +373,7 @@ static void out8(struct pc_maq *m, uint32_t p, uint8_t v)
 }
 /* un acceso al bus ISA tarda un microsegundo por muy rapido que sea el procesador: de eso viven las esperas de la AdLib y de los juegos */
 static void bus(struct pc_maq *m, int n) { m->c.quedan -= (int)(m->ipms / 1000u) * n; }
-static uint32_t entra(void *x, uint16_t p, int n)
+static uint32_t entra2(void *x, uint16_t p, int n)
 {
     uint32_t v = 0; bus((struct pc_maq *)x, n);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) return pcg_in((struct pc_maq *)x, p);     /* SOMA_1214_PC_SVGA */
@@ -364,9 +382,10 @@ static uint32_t entra(void *x, uint16_t p, int n)
     for (int i = 0; i < n; i++) v |= (uint32_t)in8((struct pc_maq *)x, (uint16_t)(p + i)) << (8 * i);
     return v;
 }
+static uint32_t entra(void *x, uint16_t p, int n) { uint32_t v = entra2(x, p, n); mira_puerto((struct pc_maq *)x, p, 0, v); return v; }
 static void sale(void *x, uint16_t p, uint32_t v, int n)
 {
-    bus((struct pc_maq *)x, n);
+    bus((struct pc_maq *)x, n); mira_puerto((struct pc_maq *)x, p, 1, v);
     if ((p == 0x1CE || p == 0x1CF) && n >= 2 && pcg_hay((struct pc_maq *)x)) { pcg_out((struct pc_maq *)x, p, v & 0xFFFF); return; }
     if (p >= 0xCF8 && p <= 0xCFF && pcz_pci_out((struct pc_maq *)x, p, v, n)) return;
     if ((p == 0x1F0 || p == 0x170) && n >= 2 && pcid_out((struct pc_maq *)x, p, v, n)) return;
@@ -392,7 +411,7 @@ static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC
 void pcm_reinicia(struct pc_maq *m)
 {
     m->hora0 += (int64_t)(m->t / PC_HZ);              /* SOMA_1267_PUNTERO: al reiniciar, el reloj sigue donde iba; antes volvia a la hora de encender */
-    m->t = m->t_resto = 0; m->tramo = 0; m->alarma = 0; m->irq0_t = 0;
+    m->t = m->t_resto = 0; m->tramo = 0; m->alarma = 0; m->irq0_t = 0; m->sit_t = 0; PZ(m->caja_n, 0, sizeof m->caja_n); m->puerto_raro = 0;
     PZ(m->pic, 0, sizeof m->pic); PZ(m->pit, 0, sizeof m->pit);
     m->pic[0].imr = m->pic[1].imr = 0xFF;
     m->p61 = 0; m->p92 = 0; m->cmos_i = 0; PZ(m->cmos, 0, sizeof m->cmos); m->rtc_n = m->rtc_s = m->rtc_t = 0;
@@ -460,6 +479,7 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
         m->tramo = (int32_t)k;
         int n = pcc_corre(c, (int)k);
         m->tramo = 0;
+        if (m->t >= m->sit_t) { uint32_t i = m->sit_n++ & 15; m->sit_t = m->t + PC_HZ / 16; m->sit[i].ip = pcc_eip(c); m->sit[i].cs = c->s[PC_CS].sel; m->sit[i].v86 = (c->fl & PF_VM) != 0; m->sit[i].hlt = c->parado != 0; }      /* SOMA_1282_WINDOWS_APM */
         if (c->ferr) { c->ferr = 0; pcm_irq(m, 13); }      /* SOMA_1212_PC_X87: el error del coprocesador, como en el AT */
         uint64_t r = 0; m->t += tics_de(m, (uint64_t)(uint32_t)n, &r); m->t_resto = r;
         if (m->esperando) { pcs_hasta(m, m->t); return 1; }
@@ -529,14 +549,40 @@ int pcm_texto(struct pc_maq *m, char *o, int cap)
 /* SOMA_1216_PC_TECLADO: por donde va la maquina, para `abrir somapc informe` */
 static int sale_t(char *o, int cap, int n, const char *s) { while (*s && n < cap - 1) o[n++] = *s++; o[n] = 0; return n; }
 static int sale_x(char *o, int cap, int n, const char *s, uint32_t v, int cifras) { char b[10]; n = sale_t(o, cap, n, s); for (int i = 0; i < cifras; i++) b[i] = "0123456789ABCDEF"[v >> (4 * (cifras - 1 - i)) & 15]; b[cifras] = 0; return sale_t(o, cap, n, b); }
+/* SOMA_1282_WINDOWS_APM: un byte de la memoria como la ve el programa, con sus paginas y sin tocar nada (-1: ahi no hay) */
+static int mira8(const struct pc_maq *m, uint32_t f) { return f < 0xA0000 || (f >= 0x100000 && f < m->ram_n) ? m->ram[f] : f >= 0xF0000 && f < 0x100000 ? m->rom[f - 0xF0000] : -1; }
+static uint32_t mira32(const struct pc_maq *m, uint32_t f) { uint32_t v = 0; for (uint32_t i = 0; i < 4; i++) { int b = mira8(m, f + i); if (b < 0) return 0; v |= (uint32_t)b << (8 * i); } return v; }
+static int mira(const struct pc_maq *m, uint32_t l)
+{
+    const struct pcc *c = &m->c; if (!(c->cr0 & 0x80000000u)) return mira8(m, l & c->a20);
+    uint32_t e = mira32(m, (c->cr3 & ~0xFFFu) + (l >> 22) * 4); if (!(e & 1)) return -1;
+    if ((e & 0x80) && (c->cr4 & 16)) return mira8(m, (e & 0xFFC00000u) | (l & 0x3FFFFF));
+    e = mira32(m, (e & ~0xFFFu) + (l >> 12 & 0x3FF) * 4); return e & 1 ? mira8(m, (e & ~0xFFFu) | (l & 0xFFF)) : -1;
+}
+static int sale_n(char *o, int cap, int n, uint32_t v) { char b[11]; int i = 10; b[10] = 0; do { b[--i] = (char)('0' + v % 10); v /= 10; } while (v); return sale_t(o, cap, n, b + i); }
+int pcm_caja(struct pc_maq *m, char *o, int cap)
+{
+    static const char *const G[8] = { "Teclado y rat\242n", "Disco", "CD", "Disquetes", "Sonido", "PCI", "Otros", "Avisos" }; int n = 0; uint32_t ya = (uint32_t)(m->t * 1000 / PC_HZ);
+    n = sale_t(o, cap, n, "Lo \243ltimo que ha hablado con cada aparato (< lee, > escribe, x veces; entre corchetes, hace cu\240ntos milisegundos)");
+    for (uint32_t g = 0; g < 8; g++) {
+        uint32_t k = m->caja_n[g], a = 0xFFFFFFFFu; n = sale_t(o, cap, n, "\n"); n = sale_t(o, cap, n, G[g]); n = sale_t(o, cap, n, ":");
+        for (uint32_t i = k > 24 ? k - 24 : 0; i < k; i++) {
+            const struct pc_caja *q = &m->caja[g][i % 24]; uint32_t h = ya - q->ms; if (a == 0xFFFFFFFFu || a - h > 50) { n = sale_t(o, cap, n, " ["); n = sale_n(o, cap, n, h); n = sale_t(o, cap, n, "]"); a = h; }
+            if (q->que == 2) { n = sale_t(o, cap, n, " "); n = sale_n(o, cap, n, q->p); } else { n = sale_x(o, cap, n, " ", q->p, 3 + (q->p > 0xFFF)); n = sale_x(o, cap, n, q->que ? ">" : "<", q->v, q->v > 0xFFFF ? 8 : q->v > 0xFF ? 4 : 2); }
+            if (q->n > 1) { n = sale_t(o, cap, n, "x"); n = sale_n(o, cap, n, q->n); }
+        }
+    }
+    return sale_t(o, cap, n, "\n");
+}
 int pcm_informe(struct pc_maq *m, char *o, int cap)
 {
     struct pcc *c = &m->c; int n = 0; static const char *const R[8] = { "AX ", " CX ", " DX ", " BX ", " SP ", " BP ", " SI ", " DI " }; uint32_t ip = pcc_eip(c), d = c->s[PC_CS].base + ip;
     n = sale_x(o, cap, n, "CS:IP ", c->s[PC_CS].sel, 4); n = sale_x(o, cap, n, ":", ip, ip > 0xFFFF ? 8 : 4); n = sale_x(o, cap, n, "  FL ", pcc_flags(c), 8); n = sale_x(o, cap, n, "  CR0 ", c->cr0, 8); n = sale_t(o, cap, n, c->parado ? "  parada\n" : "  en marcha\n");
     for (int i = 0; i < 8; i++) n = sale_x(o, cap, n, R[i], c->r[i].d, 8);
     n = sale_x(o, cap, n, "\nDS ", c->s[PC_DS].sel, 4); n = sale_x(o, cap, n, " ES ", c->s[PC_ES].sel, 4); n = sale_x(o, cap, n, " SS ", c->s[PC_SS].sel, 4); n = sale_t(o, cap, n, "\nCodigo:");
-    if (!(c->cr0 & 0x80000000u)) for (uint32_t i = 0; i < 32; i++) { uint32_t f = d - 8 + i; n = sale_x(o, cap, n, i == 8 ? " >" : " ", f < m->ram_n && f < 0xA0000 ? m->ram[f] : f >= 0xF0000 && f < 0x100000 ? m->rom[f - 0xF0000] : 0, 2); }
-    n = sale_t(o, cap, n, "\nPila:"); if (!(c->cr0 & 1)) for (uint32_t i = 0; i < 16; i++) { uint32_t f = c->s[PC_SS].base + (uint16_t)(c->r[PC_SP].w + i * 2); n = sale_x(o, cap, n, " ", f + 1 < 0xA0000 ? m->ram[f] | (uint32_t)m->ram[f + 1] << 8 : 0, 4); }
+    for (uint32_t i = 0; i < 32; i++) { int b = mira(m, d - 8 + i); n = sale_t(o, cap, n, i == 8 ? " >" : " "); n = b < 0 ? sale_t(o, cap, n, "--") : sale_x(o, cap, n, "", (uint32_t)b, 2); }
+    { int g = (c->s[PC_SS].attr & 0x4000) && !(c->fl & PF_VM) && (c->cr0 & 1); uint32_t w = g ? 4 : 2, sp = g ? c->r[PC_SP].d : c->r[PC_SP].w; n = sale_t(o, cap, n, "\nPila:");
+      for (uint32_t i = 0; i < 16; i++) { uint32_t v = 0; int mal = 0; for (uint32_t k = 0; k < w; k++) { uint32_t p = sp + i * w + k; int b = mira(m, c->s[PC_SS].base + (g ? p : (uint16_t)p)); if (b < 0) mal = 1; else v |= (uint32_t)b << (8 * k); } n = mal ? sale_t(o, cap, n, " --") : sale_x(o, cap, n, " ", v, (int)w * 2); } }
     for (int i = 0; i < 2; i++) { n = sale_x(o, cap, n, i ? "  PIC 2 " : "\nPIC 1 (pide, tapa, atiende) ", m->pic[i].irr, 2); n = sale_x(o, cap, n, " ", m->pic[i].imr, 2); n = sale_x(o, cap, n, " ", m->pic[i].isr, 2); }
     n = sale_x(o, cap, n, "\nTeclado: ordenes ", m->k_cfg, 2); n = sale_x(o, cap, n, " lleno ", m->k_lleno, 1); n = sale_x(o, cap, n, " dato ", m->k_dato, 2); n = sale_x(o, cap, n, " cola ", m->kq_n, 2); n = sale_x(o, cap, n, " espera ", m->k_espera, 2); n = sale_x(o, cap, n, " IRQ 1 ", m->k_irq, 4);
     n = sale_t(o, cap, n, "\n0040: "); static const uint8_t B[] = { 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x1D, 0x80, 0x82, 0x96, 0x97 }; for (uint32_t i = 0; i < sizeof B; i++) { n = sale_x(o, cap, n, " ", B[i], 2); n = sale_x(o, cap, n, "=", m->ram[0x400 + B[i]], 2); }
@@ -548,6 +594,9 @@ int pcm_informe(struct pc_maq *m, char *o, int cap)
     n = sale_t(o, cap, n, "  seq"); for (uint32_t i = 0; i < 5; i++) n = sale_x(o, cap, n, " ", m->seq[i], 2);
     n = sale_x(o, cap, n, "  crtc 1 ", m->crtc[1], 2); n = sale_x(o, cap, n, " 9 ", m->crtc[9], 2); n = sale_x(o, cap, n, " ini ", (uint32_t)m->crtc[12] << 8 | m->crtc[13], 4); n = sale_x(o, cap, n, " 12 ", m->crtc[0x12], 2); n = sale_x(o, cap, n, " 13 ", m->crtc[0x13], 2); n = sale_x(o, cap, n, " 14 ", m->crtc[0x14], 2); n = sale_x(o, cap, n, " 17 ", m->crtc[0x17], 2); n = sale_x(o, cap, n, "  svga ", m->sv.on, 1);
     if (c->perd.hay) { n = sale_x(o, cap, n, "\nPERDIDO: desde ", c->perd.cs, 4); n = sale_x(o, cap, n, ":", c->perd.ip, 4); if (c->perd.n >= 0) n = sale_x(o, cap, n, " con INT ", (uint32_t)c->perd.n, 2); n = sale_x(o, cap, n, " AX ", c->perd.ax, 4); n = sale_x(o, cap, n, " a ", c->perd.a_cs, 4); n = sale_x(o, cap, n, ":", c->perd.a_ip, 4); }
-    n = sale_t(o, cap, n, "\nINT:"); for (uint32_t i = 0; i < 16; i++) { uint32_t k = (c->uin - 16 + i) & 63; n = sale_x(o, cap, n, " ", c->ui[k].n, 2); n = sale_x(o, cap, n, "/", c->ui[k].ax, 4); n = sale_x(o, cap, n, "@", c->ui[k].cs, 4); n = sale_x(o, cap, n, ":", c->ui[k].ip, 4); }
+    n = sale_t(o, cap, n, "\nSitios:"); for (uint32_t i = m->sit_n > 16 ? m->sit_n - 16 : 0; i < m->sit_n; i++) { uint32_t k = i & 15; n = sale_x(o, cap, n, m->sit[k].v86 ? " v" : " ", m->sit[k].cs, 4); n = sale_x(o, cap, n, ":", m->sit[k].ip, m->sit[k].ip > 0xFFFF ? 8 : 4); if (m->sit[k].hlt) n = sale_t(o, cap, n, "z"); }
+    n = sale_t(o, cap, n, "\nFallos:"); for (uint32_t i = c->ufn > 8 ? c->ufn - 8 : 0; i < c->ufn; i++) { uint32_t k = i & 7; n = sale_x(o, cap, n, " ", c->uf[k].n, 2); n = sale_x(o, cap, n, "/", c->uf[k].err, 4); n = sale_x(o, cap, n, "@", c->uf[k].cs, 4); n = sale_x(o, cap, n, ":", c->uf[k].ip, 8); }
+    n = sale_x(o, cap, n, "\nEnerg\241a: ", m->apm, 1); for (uint32_t i = m->apm_n > 8 ? m->apm_n - 8 : 0; i < m->apm_n; i++) { n = sale_x(o, cap, n, " ", m->apm_u[i & 7] >> 16, 4); n = sale_x(o, cap, n, "=", m->apm_u[i & 7] & 0xFF, 2); }
+    n = sale_t(o, cap, n, "\nINT:"); for (uint32_t i = c->uin < 16 ? 16 - c->uin : 0; i < 16; i++) { uint32_t k = (c->uin - 16 + i) & 63; n = sale_x(o, cap, n, " ", c->ui[k].n, 2); n = sale_x(o, cap, n, "/", c->ui[k].ax, 4); n = sale_x(o, cap, n, "@", c->ui[k].cs, 4); n = sale_x(o, cap, n, ":", c->ui[k].ip, 4); }
     return sale_t(o, cap, n, "\n");
 }

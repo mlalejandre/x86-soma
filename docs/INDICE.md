@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1003 documentos.
+1004 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1282 | [Windows 95 y la gestion de energia](PARCHE_1282_WINDOWS_APM.md) |
 | 1281 | [Instalar un sistema y poner juegos, sin rodeos](PARCHE_1281_INSTALAR.md) |
 | 1280 | [Lo que se ve usando SOMA PC como la primera vez](PARCHE_1280_COMO_USUARIO.md) |
 | 1279 | [El portátil, a toda su frecuencia mientras emula](PARCHE_1279_FRECUENCIA.md) |

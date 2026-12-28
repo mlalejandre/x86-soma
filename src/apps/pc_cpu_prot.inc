@@ -366,6 +366,7 @@ static void int_prot(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint
 }
 static void interrumpe(struct pcc *c, uint32_t n, uint32_t vuelve, int clase, uint32_t err)
 {
+    if (clase >= I_FALTA && n != PCX_PF && !V86(c)) { uint32_t k = c->ufn++ & 7; c->uf[k].n = (uint8_t)n; c->uf[k].cs = c->s[PC_CS].sel; c->uf[k].ip = vuelve; c->uf[k].err = clase == I_FALTA_ERR ? err : 0; }
     if (c->cr0 & 1) { c->ext = clase != I_PROG; int_prot(c, n, vuelve, clase, err); c->ext = 0; return; }
     if (n * 4 + 3 > c->idt.lim) falta(c, PCX_DF, 0);
     uint32_t v = ln(c, c->idt.base + n * 4, 4), sp = c->r[PC_SP].d;
@@ -386,7 +387,8 @@ static NOINL void deja_raton(struct pcc *c, uint32_t n)
     if (v != c->raton && v != c->raton_ex && v >> 16 && v >> 16 < 0xF000) { en(c, 0xCC, c->raton, 4); v = c->raton; }
     c->raton_ex = v;
 }
-static void int_soft(struct pcc *c, uint32_t n) { if (n - 0x20 < 8 && (n < 0x22 || n == 0x27)) deja_raton(c, n); uint32_t k = c->uin++ & 63; c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
+static void int_soft(struct pcc *c, uint32_t n) { if (n - 0x20 < 8 && (n < 0x22 || n == 0x27)) deja_raton(c, n); uint32_t k = (n == 0x1C || (n == 0x30 && (c->cr0 & 1)) ? c->uin : c->uin++) & 63;      /* el del reloj, y las puertas de Windows, no tapan a los demas */
+    c->ui[k].cs = c->s[PC_CS].sel; c->ui[k].ip = (uint16_t)c->eip0; c->ui[k].ax = c->r[PC_AX].w; c->ui[k].n = (uint8_t)n; interrumpe(c, n, EIP(c), I_PROG, 0); c->sombra = 1; }      /* tras un INT no hay aviso de paso a paso */
 
 /* ---------------------------------------------------------------- lo que esta reservado */
 INL void solo0(struct pcc *c) { if (RARO(c->cpl)) falta(c, PCX_GP, 0); }

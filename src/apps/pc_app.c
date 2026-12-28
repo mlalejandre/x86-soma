@@ -1113,6 +1113,38 @@ int pc_app_tick(void)
 
 /* ---------------------------------------------------------------- las ordenes */
 static void linea(char *o, uint32_t max, const char *a, const char *b) { cat(o, a, max); cat(o, b, max); cat(o, "\n", max); }
+/* SOMA_1282_WINDOWS_APM: el informe entero, en Mi unidad / SOMA PC informe: por donde va la maquina, con que aparatos ha hablado, y lo que Windows 95 apunta en C: al arrancar y al buscar equipos */
+#define INF "/usuario/SOMA PC informe"
+static void pide_texto(int cual) { g_txt_que = cual; g_txt_ok = 0; quiere(Q_TEXTO); for (int i = 0; i < 100 && !g_txt_ok && g_on; i++) thread_sleep(10); }
+static void guarda_informe(char *o, uint32_t max)
+{
+    static const char *const L[] = { "BOOTLOG.TXT", "DETLOG.TXT", "DETCRASH.LOG", "SETUPLOG.TXT", "NDISLOG.TXT" }; char r[96], d[96]; int bien = 0;
+#ifndef WEB_HOST_TEST
+    if (!unid_activa(UNID_USUARIO)) { cat(o, "Con Mi unidad (el pendrive de SOMA) se guardar\303\255a como archivo\n", max); return; }
+#endif
+    char *b = (char *)kmalloc(2 * sizeof g_txt + 64); if (!b) return;
+    b[0] = 0; cat(b, PER_N[per_a()], 64); cat(b, "\n", 64); cat(b, g_txt, 2 * sizeof g_txt + 64); pide_texto(2); if (g_txt_ok) cat(b, g_txt, 2 * sizeof g_txt + 64);
+#ifndef WEB_HOST_TEST
+    (void)unid_mkdir(INF, 0);
+#endif
+    if (vfs_write(INF "/INFORME.TXT", b, slen(b)) >= 0) bien = 1;
+    kfree(b);
+    for (uint32_t i = 0; i < sizeof L / sizeof *L; i++) {
+        cpy(r, PCU_RUTA "/", sizeof r); cat(r, L[i], sizeof r); cpy(d, INF "/", sizeof d); cat(d, L[i], sizeof d); long t = (long)vfs_size(r); if (t <= 0 || t > (4 << 20)) continue;
+        uint32_t n = 0; char *q = vfs_read_alloc(r, &n); if (q) { (void)vfs_write(d, q, n); kfree(q); }
+    }
+    cat(o, bien ? "Guardado en Mi unidad, en la carpeta \"SOMA PC informe\"\n" : "No se pudo guardar en Mi unidad\n", max);
+}
+/* lo ultimo que apunto Windows al arrancar con "Logged" (F8): la ultima linea sin su Success es lo que lo para */
+static void bootlog(char *o, uint32_t max)
+{
+    uint32_t n = 0; char *b = vfs_size(PCU_RUTA "/BOOTLOG.TXT") > 0 ? vfs_read_alloc(PCU_RUTA "/BOOTLOG.TXT", &n) : 0; o[0] = 0;
+    if (!b) { linea(o, max, "En C: no hay BOOTLOG.TXT: al salir \"Starting Windows 95\", pulsa F8 y elige 2 (Logged)", ""); return; }
+    while (n && (b[n - 1] == 0 || b[n - 1] == 26 || b[n - 1] == '\n' || b[n - 1] == '\r')) n--;
+    uint32_t i = n, l = 0; while (i && n - i < 1500) { if (b[i - 1] == '\n' && ++l == 25) break; i--; }
+    char u[2] = { 0, 0 }; for (; i < n; i++) if (b[i] == '\n' || (b[i] >= 32 && b[i] < 127)) { u[0] = b[i]; cat(o, u, max); }
+    cat(o, "\n", max); kfree(b);
+}
 int pc_cmd(const char *a, char *o, uint32_t max)
 {
     pc_app_init(); if (max) o[0] = 0;
@@ -1171,13 +1203,15 @@ int pc_cmd(const char *a, char *o, uint32_t max)
         if (mb < 10 || mb > 504) { linea(o, max, "Un disco duro de SOMA PC mide entre 10 y 504 MB", ""); return 1; }
         (void)crea((mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT > 1024 ? 1024 : (mb * 2048u + PCF_CIL_SECT - 1) / PCF_CIL_SECT); linea(o, max, g_msg, ""); return 1;
     }
-    if (empieza(a, "texto") || empieza(a, "informe")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), o por donde va la maquina */
+    if (empieza(a, "texto") || empieza(a, "informe") || empieza(a, "caja")) {      /* lo que pone la pantalla (el hilo lo deja en g_txt), por donde va la maquina, o con quien ha hablado */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
-        g_txt_que = a[0] == 'i'; g_txt_ok = 0; quiere(Q_TEXTO);
-        for (int i = 0; i < 100 && !g_txt_ok && g_on; i++) thread_sleep(10);
-        if (g_txt_que) { linea(o, max, "Ventana: ", gui_pc_delante() ? "delante" : "detr\303\241s (las teclas no le llegan)"); cat(o, "Teclas apretadas:", max); for (int k = 1; k < 256; k++) if (teclado_pulsada((uint8_t)k)) { cat(o, " ", max); num(o, (uint32_t)k, max); } cat(o, "\n", max); }
-        cat(o, g_txt_ok ? g_txt : "", max); return 1;
+        pide_texto(a[0] == 'i' ? 1 : a[0] == 'c' ? 2 : 0);
+        if (a[0] == 'i') { linea(o, max, "Ventana: ", gui_pc_delante() ? "delante" : "detr\303\241s (las teclas no le llegan)"); cat(o, "Teclas apretadas:", max); for (int k = 1; k < 256; k++) if (teclado_pulsada((uint8_t)k)) { cat(o, " ", max); num(o, (uint32_t)k, max); } cat(o, "\n", max); }
+        cat(o, g_txt_ok ? g_txt : "", max);
+        if (a[0] == 'i' && g_txt_ok) guarda_informe(o, max);
+        return 1;
     }
+    if (empieza(a, "arranque")) { bootlog(o, max); return 1; }      /* SOMA_1282_WINDOWS_APM */
     if (empieza(a, "teclea ")) {                 /* ~ es Intro */
         if (!g_on) { linea(o, max, "SOMA PC: est\303\241 apagado", ""); return 1; }
         if (g_tec_i < g_tec_n) { linea(o, max, "SOMA PC: a\303\272n est\303\241 tecleando", ""); return 1; }
