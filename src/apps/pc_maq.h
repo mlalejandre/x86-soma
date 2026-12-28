@@ -51,6 +51,7 @@ struct pc_raton {
 struct pc_ps2 {
     uint8_t on, remoto, eco, res, rate, escala, param, q[8], qi, qn;       /* eco: devuelve lo que le mandan; param: espera el dato de esa orden */
     int tx, ty, sx, sy, bot, sal;                                         /* donde deberia estar, por donde va, y los botones ya dichos */
+    int fx, fy; uint8_t quieto; uint16_t w, h, casa;                                      /* SOMA_1267_PUNTERO: el puntero de SOMA, la pantalla y si hay que ir a la esquina: FFFFh, en cuanto se mueva; otro, los pasos que faltan */
     uint32_t man; uint8_t tam, c2, pk[8], pn;                             /* la BIOS: la rutina del programa, bytes por paquete, abierto, y el que esta llegando */
 };
 struct pc_maq {

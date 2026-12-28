@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1267_PUNTERO -->
+### El puntero y el reloj de SOMA PC, en su sitio (1267)
+
+- En sistemas con ventanas el puntero podía empezar descolocado; y al reiniciar, el reloj volvía a la hora de encendido.
+
 <!-- SOMA_1266_ARRANQUE_CD -->
 ### SOMA PC arranca desde un CD (1266)
 

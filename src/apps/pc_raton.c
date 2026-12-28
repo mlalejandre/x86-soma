@@ -28,25 +28,32 @@ void pcp_reinicia(struct pc_maq *m) { P->on = P->remoto = P->eco = P->param = P-
 static void mide(const struct pc_maq *m, int *w, int *h) { *w = 640; *h = 400; if (m->sv.on) { *w = (int)m->sv.w; *h = (int)m->sv.h; } else if (m->modo == 0x11 || m->modo == 0x12) *h = 480; else if (m->modo == 0x0F || m->modo == 0x10) *h = 350; }
 static void pcp_mueve(struct pc_maq *m, int fx, int fy, int bot)
 {
-    int w, h; if (!P->on) return;
-    mide(m, &w, &h); fx = entre(fx, 0, 65535); fy = entre(fy, 0, 65535); int x = fx * (w - 1) / 65535, y = fy * (h - 1) / 65535;
+    int w, h; fx = entre(fx, 0, 65535); fy = entre(fy, 0, 65535); if (!P->on) { P->fx = fx; P->fy = fy; return; }
+    mide(m, &w, &h); int x = fx * (w - 1) / 65535, y = fy * (h - 1) / 65535;
     /* al tocar un borde, un empujon mas largo que la pantalla: si los dos punteros se habian separado, ahi se vuelven a juntar */
     if (x != P->tx) { if (!x) P->sx = w; else if (x == w - 1) P->sx = 0; }
     if (y != P->ty) { if (!y) P->sy = h; else if (y == h - 1) P->sy = 0; }
-    P->tx = x; P->ty = y; P->bot = bot & 7;
+    /* SOMA_1267_PUNTERO: con una pantalla recien puesta no se sabe donde ha dejado el sistema su puntero (no siempre en el centro: ReactOS lo sacaba a 370 puntos). Al
+     * primer movimiento se lleva a la esquina, donde seguro que para, y de ahi a su sitio: un cuarto de segundo, una vez */
+    if (w != P->w || h != P->h) { P->w = (uint16_t)w; P->h = (uint16_t)h; P->casa = m->sv.on || (m->modo >= 0x0F && m->modo <= 0x12) ? 0xFFFF : 0; if (P->casa) { P->sx = x; P->sy = y; } }
+    if (P->quieto && (fx != P->fx || fy != P->fy || bot != P->bot)) P->quieto = 0;      /* recien encendido no manda nada hasta que lo muevan, como uno de verdad: el sistema aun se esta preparando y se descuadraba (ReactOS) */
+    if (P->casa == 0xFFFF && (fx != P->fx || fy != P->fy)) P->casa = (uint16_t)((w > h ? w : h) / 5 + 2);
+    P->fx = fx; P->fy = fy; P->tx = x; P->ty = y; P->bot = bot & 7;
 }
 static void paquete(struct pc_maq *m, int dx, int dy)          /* dy, hacia abajo */
 {
     dy = -dy; da(m, (uint8_t)(8 | P->bot | (dx < 0 ? 0x10 : 0) | (dy < 0 ? 0x20 : 0))); da(m, (uint8_t)dx); da(m, (uint8_t)dy); P->sal = P->bot;
 }
-int pcp_tiene(const struct pc_maq *m) { return P->qn || (P->on && !P->remoto && (P->tx != P->sx || P->ty != P->sy || P->bot != P->sal)); }
+int pcp_tiene(const struct pc_maq *m) { return P->qn || (P->on && !P->remoto && !P->quieto && ((P->casa && P->casa != 0xFFFF) || P->tx != P->sx || P->ty != P->sy || P->bot != P->sal)); }
 /* el byte que toca mandar, o -1 */
 int pcp_saca(struct pc_maq *m)
 {
     if (!P->qn) {
         int dx = P->tx - P->sx, dy = P->ty - P->sy; if (!pcp_tiene(m)) return -1;
+        if (P->casa && P->casa != 0xFFFF) { int b = P->bot; P->bot = P->sal; paquete(m, -5, -5); P->bot = (uint8_t)b; if (!--P->casa) P->sx = P->sy = 0; goto ya; }
         dx = entre(dx, -5, 5); dy = entre(dy, -5, 5); P->sx += dx; P->sy += dy; paquete(m, dx, dy);
     }
+ya:;
     uint8_t v = P->q[P->qi]; P->qi = (uint8_t)((P->qi + 1) % sizeof P->q); P->qn--; return v;
 }
 void pcp_orden(struct pc_maq *m, uint8_t v)
@@ -58,7 +65,7 @@ void pcp_orden(struct pc_maq *m, uint8_t v)
     case 0xFF: pcp_reinicia(m); da(m, 0xFA); da(m, 0xAA); da(m, 0); break;
     case 0xF2: da(m, 0xFA); da(m, 0); break;
     case 0xF3: case 0xE8: P->param = v; da(m, 0xFA); break;
-    case 0xF4: { int w, h; mide(m, &w, &h); if (!P->on) { P->sx = w / 2; P->sy = h / 2; P->tx = P->sx; P->ty = P->sy; } P->on = 1; da(m, 0xFA); break; }      /* los sistemas empiezan con el puntero en el centro */
+    case 0xF4: { int w, h; mide(m, &w, &h); if (!P->on) { P->sx = w / 2; P->sy = h / 2; P->tx = P->sx; P->ty = P->sy; P->w = 0; P->quieto = 1; } P->on = 1; da(m, 0xFA); break; }      /* los sistemas empiezan con el puntero en el centro */
     case 0xF5: P->on = 0; da(m, 0xFA); break;
     case 0xF6: P->on = P->remoto = P->escala = 0; P->res = 2; P->rate = 100; da(m, 0xFA); break;
     case 0xE6: case 0xE7: P->escala = v & 1; da(m, 0xFA); break;

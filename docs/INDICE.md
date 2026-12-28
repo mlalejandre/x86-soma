@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-988 documentos.
+989 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1267 | [El puntero y el reloj, en su sitio](PARCHE_1267_PUNTERO.md) |
 | 1266 | [SOMA PC arranca desde un CD](PARCHE_1266_ARRANQUE_CD.md) |
 | 1265 | [Lo que le faltaba a la BIOS de SOMA PC](PARCHE_1265_BIOS.md) |
 | 1264 | [Muchos programas de DOS iban frenados](PARCHE_1264_SIESTA.md) |

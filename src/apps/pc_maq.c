@@ -382,6 +382,7 @@ static void mem_e(void *x, uint32_t f, uint8_t v) { if (f >= 0xA0000u && f < 0xC
 /* ---------------------------------------------------------------- encender y correr */
 void pcm_reinicia(struct pc_maq *m)
 {
+    m->hora0 += (int64_t)(m->t / PC_HZ);              /* SOMA_1267_PUNTERO: al reiniciar, el reloj sigue donde iba; antes volvia a la hora de encender */
     m->t = m->t_resto = 0; m->tramo = 0; m->alarma = 0; m->irq0_t = 0;
     PZ(m->pic, 0, sizeof m->pic); PZ(m->pit, 0, sizeof m->pit);
     m->pic[0].imr = m->pic[1].imr = 0xFF;
@@ -402,7 +403,7 @@ void pcm_reinicia(struct pc_maq *m)
 void pcm_enciende(struct pc_maq *m, const struct pc_perfil *p, uint8_t *ram, uint32_t ram_n)
 {
     m->perfil = p; m->ram = ram; m->ram_n = p->ram_kb * 1024u < ram_n ? p->ram_kb * 1024u : ram_n;
-    m->ipms = p->ipms; m->puerto_raro = 0;
+    m->ipms = p->ipms; m->puerto_raro = 0; m->t = 0;
     m->vga = m->vga0; m->vga_n = sizeof m->vga0;      /* SOMA_1214_PC_SVGA: si dan sitio, la memoria de video va detras de la RAM */
     if (p->video_kb > 256 && ram_n >= (p->ram_kb + p->video_kb) * 1024u) { m->vga = ram + m->ram_n; m->vga_n = p->video_kb * 1024u; PZ(m->vga, 0, m->vga_n); }
     PZ(ram, 0, m->ram_n);

@@ -1064,6 +1064,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: los programas que miran el teclado ya no van frenados ([1264](docs/PARCHE_1264_SIESTA.md)). <!-- SOMA_1264_SIESTA -->
 - SOMA PC: la BIOS contesta al joystick y a los programas parados ([1265](docs/PARCHE_1265_BIOS.md)). <!-- SOMA_1265_BIOS -->
 - SOMA PC: arranca desde un CD, sin disquete ([1266](docs/PARCHE_1266_ARRANQUE_CD.md)). <!-- SOMA_1266_ARRANQUE_CD -->
+- SOMA PC: el puntero casa desde el primer movimiento y el reloj no vuelve atrás al reiniciar ([1267](docs/PARCHE_1267_PUNTERO.md)). <!-- SOMA_1267_PUNTERO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
