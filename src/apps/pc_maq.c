@@ -421,7 +421,7 @@ int pcm_corre(struct pc_maq *m, uint32_t us)
             if (at && (v == 5 || v == 0x0A)) {        /* SOMA_1209_PC_386: asi vuelven del modo protegido los programas del 286: solo el procesador, y sigue donde diga 0040:0067 */
                 m->cmos[0x0F] = 0; if (v == 5) { pic_e(m, &m->pic[1], 0, 0x20); pic_e(m, &m->pic[0], 0, 0x20); }
                 uint32_t q = c->a20; pcc_reinicia(c, m->perfil->nivel); c->a20 = q; pcc_salta_a(c, pcc_l16(c, 0x469), pcc_l16(c, 0x467));
-            } else pcm_reinicia(m);
+            } else { uint64_t q = fin - m->t; pcm_reinicia(m); fin = m->t + q; }      /* SOMA_1273_REINICIO: su reloj vuelve a cero; lo que queda por correr es lo mismo */
         }
         if (m->irq0_t && m->t >= m->irq0_t) {
             uint32_t n = m->pit[0].carga ? m->pit[0].carga : 65536;

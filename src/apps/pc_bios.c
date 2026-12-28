@@ -655,6 +655,7 @@ static int post(struct pc_maq *m)
 {
     struct pcc *c = &m->c;
     int at = m->perfil->nivel >= PCN_286;
+    if (m->post & 0x40) { m->cmos[0x0F] = 0; c->muerto = 1; return 0; }      /* SOMA_1273_REINICIO: ya habia arrancado: un programa ha saltado a FFFF:0000, que es como se reinicia un PC desde DOS */
     if (!(m->post & 0x7F)) {
         int caliente = b16(c, 0x72) == 0x1234;
         for (uint32_t i = 0; i < 256; i++) p8(c, i, 0);

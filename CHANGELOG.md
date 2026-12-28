@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1273_REINICIO -->
+### Reiniciar SOMA PC desde dentro (1273)
+
+- Los programas de DOS que reinician saltando a FFFF:0000 reinician de verdad, y el PC ya no corre de golpe el tiempo que llevaba encendido.
+
 <!-- SOMA_1272_RATON_DOS -->
 ### El ratón de SOMA PC, aunque cargues MOUSE.COM (1272)
 

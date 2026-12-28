@@ -1070,6 +1070,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: apagar desde dentro lo apaga de verdad (APM) ([1270](docs/PARCHE_1270_APAGAR.md)). <!-- SOMA_1270_APAGAR -->
 - SOMA MAC: cinco fallos de los 68030 y 68040 que encontró NetBSD ([1271](docs/PARCHE_1271_MAC_LIBRE.md)). <!-- SOMA_1271_MAC_LIBRE -->
 - SOMA PC: el puntero cae en su sitio aunque DOS cargue otro controlador de ratón ([1272](docs/PARCHE_1272_RATON_DOS.md)). <!-- SOMA_1272_RATON_DOS -->
+- SOMA PC: los reinicios que piden los programas de DOS funcionan en todos los PC ([1273](docs/PARCHE_1273_REINICIO.md)). <!-- SOMA_1273_REINICIO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
