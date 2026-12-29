@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>1299 fotos</title><!-- espera 4000 -->
+<!-- SOMA_1299_IMAGENES: fotos incrustadas (data:) largas y casi iguales, que cambian y se sueltan: cada drawImage tiene que pintar la suya -->
+<canvas id=c width=8 height=8></canvas><img id=fija>
+<script>
+var o=[],x=c.getContext('2d',{willReadFrequently:true});
+function bmp(r,g,b,d){var w=64,h=64,s=[66,77];function p(v,n){while(n--){s.push(v&255);v>>=8}}p(54+w*h*3,4);p(0,4);p(54,4);p(40,4);p(w,4);p(h,4);p(1,2);p(24,2);p(0,24);for(var i=0;i<w*h;i++)s.push(i==d?255:b,g,r);return 'data:image/bmp;base64,'+btoa(String.fromCharCode.apply(null,s))}
+function color(m){x.clearRect(0,0,8,8);x.drawImage(m,0,0,8,8,0,0,8,8);var d=x.getImageData(4,4,1,1).data;return d[0]+','+d[1]+','+d[2]+','+d[3]}
+function punto(m,k){x.clearRect(0,0,8,8);x.drawImage(m,k%64,63-(k/64|0),1,1,0,0,1,1);return x.getImageData(0,0,1,1).data[2]}
+var L=[[200,10,20],[10,200,20],[10,20,200],[90,90,90]].map(function(q){return bmp(q[0],q[1],q[2],-1)}),mal=0;
+(async function(){
+ fija.src=L[3];await fija.decode();
+ for(var k=0;k<24;k++){var m=k%3?new Image():fija;m.src=L[k%4];await m.decode();var v=color(m),e=['200,10,20,255','10,200,20,255','10,20,200,255','90,90,90,255'][k%4];if(v!=e){mal++;o.push(k+' '+v)}for(var j=0;j<5;j++)if(color(m)!=e)mal++;m=null}
+ o.push('que cambian: '+mal+' mal');
+ mal=0;for(k=0;k<16;k++){var a=700+k*37,u=bmp(1,2,3,a);m=new Image();m.src=u;await m.decode();if(punto(m,a)!=255||punto(m,a+1)!=3)mal++;fija.setAttribute('src',u);await fija.decode();if(punto(fija,a)!=255||punto(fija,a-1)!=3)mal++}
+ o.push('un solo punto distinto: '+mal+' mal');
+ var p=document.createElement('div');p.innerHTML='<img src="'+L[1]+'">';document.body.appendChild(p);m=p.firstChild;await m.decode();o.push('de innerHTML: '+color(m));p.innerHTML='';p.innerHTML='<img src="'+L[2]+'">';m=p.firstChild;await m.decode();o.push('otra vez: '+color(m));o.push('fin')
+})();
+</script>

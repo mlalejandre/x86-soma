@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><title>1299 lienzo</title>
+<!-- SOMA_1299_IMAGENES: lo que mide un <canvas> segun el CSS y sus atributos, al lado de Chrome -->
+<style>body{margin:0;width:800px}canvas{background:#c33}.fila{display:flex;width:600px}.rej{display:grid;grid-template-columns:1fr 200px;width:700px;align-items:center}.col{display:flex;flex-direction:column;width:300px}</style>
+<canvas width=400 height=200></canvas><canvas></canvas><canvas width=50></canvas><canvas height=40></canvas>
+<canvas width=400 height=200 style="width:100px"></canvas><canvas width=400 height=200 style="height:50px"></canvas><canvas width=400 height=200 style="width:90px;height:90px"></canvas>
+<canvas width=400 height=200 style="display:block;width:100%;max-width:300px;height:auto"></canvas>
+<canvas width=400 height=400 style="display:block;width:100%;max-height:300px"></canvas>
+<canvas width=1472 height=1472 style="display:block;width:100%;height:auto;max-width:min(100%,300px);margin:auto"></canvas>
+<canvas width=484 height=204 style="width:104px;display:block;margin:8px auto"></canvas>
+<canvas width=2000 height=500 style="max-width:100%"></canvas><canvas width=2000 height=500 style="max-width:100%;height:auto"></canvas>
+<canvas width=100 height=100 style="min-width:250px"></canvas><canvas width=100 height=100 style="max-height:30px"></canvas>
+<canvas width=300 height=100 style="aspect-ratio:1;width:80px"></canvas><canvas width=300 height=100 style="padding:5px;border:2px solid;box-sizing:border-box;width:200px"></canvas>
+<canvas width=0 height=50></canvas><canvas width="50%" height=20></canvas><canvas width=abc height=20></canvas>
+<div class=fila><canvas width=200 height=100></canvas><canvas width=200 height=100 style="width:50%"></canvas><canvas width=300 height=100 style="flex:1;min-width:0"></canvas></div>
+<div class=fila style="align-items:center"><canvas width=200 height=100 style="width:100%"></canvas></div>
+<div class=rej><article><canvas width=1000 height=1000 style="display:block;width:100%"></canvas></article><canvas width=484 height=204 style="width:100%"></canvas></div>
+<div class=col><canvas width=600 height=200 style="width:100%"></canvas><canvas width=600 height=200 style="max-width:100%"></canvas></div>
+<div style="float:left"><canvas width=120 height=60 style="width:60px"></canvas></div><div style="position:relative;width:400px;height:100px"><canvas width=200 height=100 style="position:absolute;inset:0;width:100%;height:100%"></canvas><canvas width=200 height=100 style="position:absolute;width:50px"></canvas></div>
+<script>var o=[].map.call(document.querySelectorAll('canvas'),function(c,i){var r=c.getBoundingClientRect();return i+': '+Math.round(r.width)+'x'+Math.round(r.height)+' '+c.width+'x'+c.height});
+var x=document.querySelectorAll('canvas')[4];x.width=100;x.height=100;var r=x.getBoundingClientRect();o.push('tras cambiarlo '+r.width+'x'+r.height)</script>

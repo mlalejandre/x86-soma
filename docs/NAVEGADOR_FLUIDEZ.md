@@ -29,8 +29,8 @@ Quince webs grabadas, ventana de 1900 x 940, el 29 de diciembre. Desplazarse va 
 |---|---|
 | Medidor de fluidez y ritmo de los cuadros | hecho: [1297](PARCHE_1297_RITMO.md) |
 | Al mover el ratón, pulsar y escribir, solo los estilos que pueden cambiar | hecho: [1298](PARCHE_1298_RATON.md) |
-| Imágenes: no volver a buscar la misma en cada `drawImage`; proporción del `<canvas>` | siguiente |
-| Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | después |
+| Imágenes: no volver a buscar la misma en cada `drawImage`; proporción del `<canvas>` | hecho: [1299](PARCHE_1299_IMAGENES.md) |
+| Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | siguiente |
 | Al pintar la página, de un lienzo solo lo que cambia | |
 | Filtros y sombras de CSS: guardar lo que no cambia | |
 | SSE2 y AVX2 para mover píxeles en el proceso del navegador | |

@@ -229,14 +229,15 @@ static void set_status(struct wpage *p, int kind, const char *msg) { p->status_k
 #define LARGA_MIN (WN_URL_MAX / 2)
 #define LARGA_N 512
 #define LARGA_MEM (64u << 20)
-struct larga { char *s; const char *de; uint32_t n, id, h; uint64_t uso; };
+struct larga { char *s; const char *de; uint32_t n, id, h, vale; uint64_t uso; };      /* SOMA_1299: de vale mientras wd_cad_sueltas sea vale */
 static struct larga *g_lg; static uint32_t g_lg_id, g_lg_mem; static uint64_t g_lg_t;
 static uint32_t larga_h(const char *s, uint32_t n) { uint32_t h = n * 2654435761u, d = n / 61 + 1; for (uint32_t i = 0; i < n; i += d) h = (h ^ (uint8_t)s[i]) * 16777619u; return (h ^ (uint8_t)s[n - 1]) * 16777619u; }      /* a saltos: solo para descartar */
+static int larga_dice(struct larga *e, char *out, uint32_t max);
 static int larga_mete(const char *s, uint32_t n, char *out, uint32_t max)
 {
     if (!g_lg) { g_lg = (struct larga *)kmalloc(sizeof *g_lg * LARGA_N); if (!g_lg) return 0; memset(g_lg, 0, sizeof *g_lg * LARGA_N); }
     uint32_t h = larga_h(s, n); struct larga *e = 0;
-    for (int i = 0; i < LARGA_N && !e; i++) if (g_lg[i].s && g_lg[i].n == n && g_lg[i].h == h && (g_lg[i].de == s || !memcmp(g_lg[i].s, s, n))) e = &g_lg[i];
+    for (int i = 0; i < LARGA_N && !e; i++) if (g_lg[i].s && g_lg[i].n == n && g_lg[i].h == h && !memcmp(g_lg[i].s, s, n)) e = &g_lg[i];
     if (!e) {
         for (;;) { e = &g_lg[0]; for (int i = 1; i < LARGA_N; i++) if (!g_lg[i].s ? e->s != 0 : e->s && g_lg[i].uso < e->uso) e = &g_lg[i];
             if (!e->s && g_lg_mem + n <= LARGA_MEM) break;
@@ -245,9 +246,23 @@ static int larga_mete(const char *s, uint32_t n, char *out, uint32_t max)
         if (!e || !(e->s = (char *)kmalloc(n + 1))) return 0;
         memcpy(e->s, s, n); e->s[n] = 0; e->n = n; e->h = h; e->id = ++g_lg_id; g_lg_mem += n;
     }
-    e->de = s; e->uso = ++g_lg_t;
+    e->de = 0; return larga_dice(e, out, max);
+}
+static int larga_dice(struct larga *e, char *out, uint32_t max)
+{
+    const char *s = e->s; const uint32_t n = e->n; e->uso = ++g_lg_t;
     uint32_t k = 0; while (k < n && s[k] != ',' && s[k] != ';' && k < 80) k++;
     char b[128]; wu_copyn(b, s, k, sizeof b); k = wu_strlen(b); wu_copy(b + k, ";larga=", sizeof b - k); k = wu_strlen(b); k += (uint32_t)wu_itoa((int)e->id, b + k); b[k++] = ','; b[k] = 0; wu_copy(out, b, max); return 1;
+}
+/* SOMA_1299_IMAGENES: el src de una imagen incrustada de 2 MB se recorria entero para encontrarla cada vez que se pintaba o se usaba en un drawImage: 4 ms. La de un atributo
+ * que sigue en su sitio se reconoce por su direccion */
+static int larga_ya(struct wpage *p, const char *s, char *out, uint32_t max)
+{
+    const uint32_t n = wd_cad_largo(p->doc, s); if (n < LARGA_MIN) return 0;
+    if (g_lg) for (int i = 0; i < LARGA_N; i++) if (g_lg[i].s && g_lg[i].de == s && g_lg[i].n == n && g_lg[i].vale == wd_cad_sueltas) return larga_dice(&g_lg[i], out, max);
+    if (!wu_strnieq(s, "data:", 5) || !larga_mete(s, n, out, max)) return 0;
+    for (int i = 0; i < LARGA_N; i++) if (g_lg[i].s && g_lg[i].uso == g_lg_t) { g_lg[i].de = s; g_lg[i].vale = wd_cad_sueltas; }
+    return 1;
 }
 static int larga_pon(const char *s, uint32_t n, char *out, uint32_t max) { return n >= LARGA_MIN && wu_strnieq(s, "data:", 5) ? larga_mete(s, n, out, max) : 0; }     /* 0: no hace falta (o no hay memoria) */
 static const char *larga_ve(const char *u)                                /* la entera; la misma u si no es de estas */
@@ -268,6 +283,7 @@ static void abs_url(struct wpage *p, const char *ref, char *out, uint32_t max)
 {
     if (!ref) { out[0] = 0; return; }
     while (wu_isspace(*ref)) ref++;
+    if ((ref[0] | 32) == 'd' && larga_ya(p, ref, out, max)) return;
     if ((ref[0] | 32) == 'd' && ref[1] && ref[2] && ref[3] && ref[4] == ':' && larga_pon(ref, wu_strlen(ref), out, max)) return;
     if ((ref[0] | 32) == 'b' && wu_starts(ref, "blob:soma/") && blob_url(p, ref, out, max)) return;
     if (p->doc && p->doc->base[0]) { if (wn_url_resolve(p->doc->base, ref, out, max) == 0) return; }
@@ -1865,6 +1881,7 @@ static int src_is_placeholder(const char *s)
 }
 static int ext_unsupported(const char *u)
 {
+    if (wu_starts(u, "data:")) return 0;                                  /* SOMA_1299: no tiene extension, y puede ser larguisima */
     uint32_t n = 0; while (u[n] && u[n] != '?' && u[n] != '#') n++;
     static const char *const bad[] = { ".avif", ".avif", ".heic", ".heic", 0 };   /* SOMA_180: .webp y .svg ya se dibujan aqui */
     int caps = wn_gateway_caps();                         /* SOMA_PARCHE_028_UI: con la pasarela nueva, WebP/AVIF/SVG si se pueden pedir */

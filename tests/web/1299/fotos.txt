@@ -1,0 +1,5 @@
+que cambian: 0 mal
+un solo punto distinto: 0 mal
+de innerHTML: 10,200,20,255
+otra vez: 10,20,200,255
+fin

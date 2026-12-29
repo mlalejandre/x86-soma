@@ -93,6 +93,7 @@ struct wnode {
 /* SOMA_188: recorrido del arbol compuesto: anfitrion, su arbol sombra y despues sus hijos (los asignados a <slot> incluidos) */
 static inline int wd_is_shadow_root(const struct wnode *n) { return n && n->name && n->name[0] == '#' && n->name[1] == 's' && n->parent && n->parent->shadow == n; }
 int wl_select_index(struct wnode *n); void wl_select_pon(struct wnode *n, int i);      /* SOMA_1122: la opcion elegida de un <select> (web_html.c) */
+extern uint32_t wd_cad_sueltas; struct wdoc; uint32_t wd_cad_largo(const struct wdoc *d, const char *s);      /* SOMA_1299 */
 static inline struct wnode *wd_walk_next(struct wnode *n, const struct wnode *stop)
 {
     if (n->type == 1 && n->shadow && n->shadow->first) return n->shadow->first;

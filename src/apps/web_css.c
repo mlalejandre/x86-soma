@@ -3083,7 +3083,8 @@ static void apply_presentational(struct actx *a, struct wnode *n, struct wstyle 
 {
     if (!n->attrs) return;
     const char *v; struct wlen l; int t = n->tag;
-    if (t == WT_TABLE || t == WT_TR || t == WT_TD || t == WT_TH || t == WT_IMG || t == WT_IFRAME || t == WT_CANVAS || t == WT_VIDEO || t == WT_SVG || t == WT_EMBED || t == WT_OBJECT || t == WT_HR || t == WT_COL || t == WT_COLGROUP || t == WT_INPUT) {
+    if (t == WT_TABLE || t == WT_TR || t == WT_TD || t == WT_TH || t == WT_IMG || t == WT_IFRAME || t == WT_VIDEO || t == WT_SVG || t == WT_EMBED || t == WT_OBJECT || t == WT_HR || t == WT_COL || t == WT_COLGROUP || t == WT_INPUT) {
+        /* SOMA_1299: los de <canvas> no son su medida, sino sus puntos: ver repl_size */
         /* SOMA_967: el atributo cuenta salvo que la hoja diga algo de esa medida (aunque sea auto) */
         if (t == WT_SVG && a) {                                              /* SOMA_1098_ENCAJE: <svg width="1em">, como los pone media web: median un punto */
             a->lc.font_px = st->font_px;

@@ -40,6 +40,10 @@ static int tira(struct wdoc *d, int que, const void *p)                  /* 0 te
     if (t->n >= t->cap) { uint32_t c = t->cap ? t->cap * 2 : 256; const void **q = (const void **)kmalloc((size_t)c * sizeof *q); if (!q) return 0; if (t->p) { memcpy(q, t->p, t->n * sizeof *q); kfree(t->p); } t->p = q; t->cap = c; }
     t->p[t->n++] = p; return 1;
 }
+/* SOMA_1299_IMAGENES: si s es el principio de un texto largo guardado aparte (el src de una imagen incrustada), lo que mide, sin recorrerlo; 0 si no lo es. wd_cad_sueltas sube
+ * al devolver uno de esos: hasta entonces, la misma direccion de memoria es el mismo texto */
+uint32_t wd_cad_sueltas = 1;
+uint32_t wd_cad_largo(const struct wdoc *d, const char *s) { const struct wcadb *b = d ? cad_en((struct wdoc *)(uintptr_t)(const void *)d, s) : 0; return b && b->cls < 0 && b->p == s ? b->n - 1 : 0; }
 void wd_cad_tira(struct wdoc *d, const char *s) { if (d && s && cad_en(d, s)) { (void)tira(d, 0, s); d->tira_b += wu_strlen(s); } }
 /* lo escrito en un campo; s = 0: nada */
 void wd_valor(struct wdoc *d, struct wnode *n, const char *s, uint32_t len) { const char *v = s ? wd_cad(d, s, len) : 0; if (s && !v) return; wd_cad_tira(d, n->value); n->value = v; }
@@ -115,14 +119,14 @@ void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud)
     for (uint32_t i = 0; i < d->tira[0].n; i++) {
         char *s = (char *)(uintptr_t)d->tira[0].p[i]; struct wcadb *b = cad_en(d, s); if (!b) continue;
         if (b->cls >= 0) { *(void **)(void *)s = d->cadl[b->cls]; d->cadl[b->cls] = s; VETA(s, CAD_T[b->cls]); continue; }
-        kfree(b->p); d->cad_b -= b->n; for (struct wcadb *q = b, *e = d->cad + --d->ncad; q < e; q++) *q = q[1];
+        wd_cad_sueltas++; kfree(b->p); d->cad_b -= b->n; for (struct wcadb *q = b, *e = d->cad + --d->ncad; q < e; q++) *q = q[1];
     }
     d->tira[0].n = 0; d->tira_b = 0; id_cache_vacia();
 }
 void *wd_estilo_libre(struct wdoc *d) { if (!d->tira[3].n) return 0; void *s = (void *)(uintptr_t)d->tira[3].p[--d->tira[3].n]; ABRE(s, sizeof(struct wstyle)); return s; }
 static void mem_fuera(struct wdoc *d)
 {
-    for (int i = 0; i < d->ncad; i++) kfree(d->cad[i].p);
+    wd_cad_sueltas++; for (int i = 0; i < d->ncad; i++) kfree(d->cad[i].p);
     if (d->cad) kfree(d->cad);
     for (int i = 0; i < 4; i++) if (d->tira[i].p) kfree(d->tira[i].p);
     for (struct wdoc **q = &s_docs; *q; q = &(*q)->sigd) if (*q == d) { *q = d->sigd; break; }

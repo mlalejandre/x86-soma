@@ -732,9 +732,9 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     const struct wstyle *s = b->st; struct wnode *n = b->node; int intr = cbw < 0;
     int w = -1, h = -1, nw = 0, nh = 0, aspect = 0, ip;
     if (s->width.kind == LK_VAL && !(intr && s->width.pct)) w = lenv(&s->width, intr ? 0 : cbw, 0);
-    else if (s->width.kind != LK_VAL && !s->w_hay) { int x = attr_px(n, "width", intr ? -1 : cbw, &ip); if (x >= 0) w = x; }
+    else if (s->width.kind != LK_VAL && !s->w_hay && b->ctl != CTL_CANVAS) { int x = attr_px(n, "width", intr ? -1 : cbw, &ip); if (x >= 0) w = x; }
     if (s->height.kind == LK_VAL && !(s->height.pct && cbh < 0)) h = lenv(&s->height, cbh < 0 ? 0 : cbh, 0);
-    else if (s->height.kind != LK_VAL && !s->h_hay) { int x = attr_px(n, "height", cbh, &ip); if (x >= 0) h = x; }
+    else if (s->height.kind != LK_VAL && !s->h_hay && b->ctl != CTL_CANVAS) { int x = attr_px(n, "height", cbh, &ip); if (x >= 0) h = x; }
     /* SOMA_PARCHE_028_UI: con el ancho puesto por CSS y el alto automatico, los atributos width/height solo dan la proporcion
      * (como en los navegadores actuales): evita fotos estiradas con img{width:100%;height:auto} */
     int ar_w = 0, ar_h = 0;
@@ -760,6 +760,9 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         if (n->tag == WT_SVG && !(ar_w > 0)) { nw = 300; nh = 150; aspect = 0; }      /* SOMA_1126: sin viewBox ni medidas, 300 x 150 */
         if (!aspect && ar_w > 0 && ar_h > 0) { nw = ar_w; nh = ar_h; aspect = 1; if (src && w < 0 && h < 0 && n->tag != WT_SVG) { nw = nh = 0; } }
         break; }
+    /* SOMA_1299_IMAGENES: en un <canvas>, width y height dicen cuantos puntos tiene, no lo que ocupa: si el CSS pone un lado, el otro sale de la proporcion (antes, con
+     * "width: 100%" se quedaba con el alto del atributo y todo lo dibujado salia estirado) */
+    case CTL_CANVAS: { const char *a = wd_attr(n, "width"), *c = wd_attr(n, "height"); nw = a && wu_isdigit(*a) ? wclamp(wu_atoi(a), 0, 32767) : 300; nh = c && wu_isdigit(*c) ? wclamp(wu_atoi(c), 0, 32767) : 150; aspect = nw > 0 && nh > 0; break; }
     case CTL_TEXT: case CTL_PASSWORD: {
         const char *sz = wd_attr(n, "size"); int c = sz ? wclamp(wu_atoi(sz), 1, 200) : 20;
         if (wl181_off()) { nw = c * ((wf_cp_adv64('0', px, fontfl(s)) * 87 / 100 + 32) >> 6); nh = lh; break; }
@@ -803,7 +806,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     const int alto_at = h >= 0 && s->height.kind != LK_VAL && !s->h_hay;      /* el alto lo pone el atributo: no se ajusta a la proporcion */
     if (w < 0 && h < 0) { w = nw; h = nh; }
     else if (w < 0) { w = (aspect && nh > 0) ? (int)((int64_t)h * nw / nh) : nw; }
-    else if (h < 0) { h = (aspect && nw > 0) ? (int)((int64_t)w * nh / nw) : (ar_w > 0 ? (int)((int64_t)w * ar_h / ar_w) : nh); }
+    else if (h < 0) { h = (aspect && nw > 0) ? (int)(((int64_t)w * nh + (b->ctl == CTL_CANVAS ? nw / 2 : 0)) / nw) : (ar_w > 0 ? (int)((int64_t)w * ar_h / ar_w) : nh); }
     const int qw = s->box_sizing ? hextra(b) : 0, qh = s->box_sizing ? b->pt + b->pb + b->bt + b->bb : 0;      /* SOMA_1124: con border-box, min y max cuentan relleno y borde: <input> y <img> salian mas anchos */
     int minw = s->min_w.kind == LK_VAL ? wmax(0, lenv(&s->min_w, intr ? 0 : cbw, 0) - qw) : 0;
     if (s->max_w.kind == LK_VAL && !(intr && s->max_w.pct)) {
