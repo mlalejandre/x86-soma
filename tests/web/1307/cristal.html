@@ -1,0 +1,15 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>1307 cristal</title>
+<style>body{margin:0;font:16px Arial;background:linear-gradient(90deg,#fec,#cef 40%,#ecf)}.c{position:absolute;border:1px solid #fff8;color:#012;padding:8px;box-sizing:border-box}.b{position:absolute;border-radius:8px}main{height:2200px;position:relative}</style>
+<main id=m></main>
+<script>
+var q=+(location.search.match(/s=(\d+)/)||[0,1])[1];function R(n){q=q*16807%2147483647;return q%n}
+var F=['blur(2px)','blur(6px)','blur(12px)','blur(30px)','blur(8px) saturate(180%)','grayscale(1)','brightness(.7) blur(4px)'],B=[],C=[];
+function D(c){var e=document.createElement('div');e.className=c;m.appendChild(e);return e}
+for(var i=0;i<60;i++){var e=D('b');e.style.cssText='left:'+R(900)+'px;top:'+R(2100)+'px;width:'+(20+R(160))+'px;height:'+(8+R(70))+'px;background:hsl('+R(360)+',70%,'+(30+R(40))+'%)';if(i%6==0){e.style.background='none';e.textContent='Texto de debajo '+i}B.push(e)}
+for(i=0;i<14;i++){e=D('c');e.style.cssText='left:'+R(760)+'px;top:'+R(2000)+'px;width:'+(90+R(300))+'px;height:'+(40+R(220))+'px;border-radius:'+R(30)+'px;background:rgba(255,255,255,.'+R(5)+');backdrop-filter:'+F[R(7)];e.innerHTML='<b>0</b> encima del cristal';C.push(e)}
+if(R(2)){e=D('c');e.style.cssText='position:fixed;left:0;top:0;width:100%;height:56px;backdrop-filter:blur(14px);background:#fff5;z-index:9';e.innerHTML='<b>0</b> fija';C.push(e)}
+var n=0;(function g(){n++;if(n>400)return;
+ var k=R(6);if(k<3)C[R(C.length)].firstChild.textContent=n;if(k==3||k==4){e=B[R(B.length)];e.style.left=R(900)+'px'}if(k==5){e=B[R(B.length)];e.style.backgroundColor='hsl('+R(360)+',80%,50%)'}
+ if(R(30)==0){e=C[R(14)];e.style.top=R(2000)+'px'}if(R(40)==0)C[R(14)].style.backdropFilter=F[R(7)];
+ requestAnimationFrame(g)})()
+</script></html>

@@ -163,6 +163,21 @@ static uint32_t mezcla_px(int m, uint32_t d, uint32_t s)
     uint32_t o = (uint32_t)a << 24; for (int i = 0; i < 3; i++) o |= (uint32_t)((S[i] * a + 127) / 255) << (16 - 8 * i);
     return o;
 }
+/* SOMA_1307_CRISTAL: lo que hay pintado en g. Lo que se sale de t (la ventana, o el trozo que se pinta) sale del borde: asi g empieza siempre en el mismo sitio de la caja y un trozo da los
+ * mismos puntos que el total */
+static int fondo_lee(const struct wzona *g, const struct wzona *t, uint32_t *A)
+{
+    const int w = g->x1 - g->x0, h = g->y1 - g->y0, x0 = wmax(g->x0, t->x0), x1 = wmin(g->x1, t->x1), y0 = wmax(g->y0, t->y0), y1 = wmin(g->y1, t->y1); if (x0 >= x1 || y0 >= y1) return 0;
+    for (int y = y0; y < y1; y++) {
+        uint32_t *f = A + (size_t)(y - g->y0) * (size_t)w; const int a = x0 - g->x0, b = x1 - g->x0; if (!fb_read_rect(x0, y, x1 - x0, 1, f + a)) return 0;
+        for (int i = a; i < b; i++) f[i] |= 0xFF000000u;
+        for (int i = 0; i < a; i++) f[i] = f[a];
+        for (int i = b; i < w; i++) f[i] = f[b - 1];
+    }
+    for (int y = 0; y < y0 - g->y0; y++) memcpy(A + (size_t)y * (size_t)w, A + (size_t)(y0 - g->y0) * (size_t)w, (size_t)w * 4);
+    for (int y = y1 - g->y0; y < h; y++) memcpy(A + (size_t)y * (size_t)w, A + (size_t)(y1 - 1 - g->y0) * (size_t)w, (size_t)w * 4);
+    return 1;
+}
 /* ---------------------------------------------------------------- la caja con efectos */
 static struct wbox *s_sin_ef;                                          /* la que ya se esta pintando para ellos */
 static int hay_efecto(const struct wstyle *s) { return s->fil || s->bdf || s->rec || s->mas || s->mezcla; }
@@ -171,12 +186,11 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
     const struct wstyle *s = b->st; static uint8_t C[PF_MAX]; struct wpunt pt[PT_MAX]; int np = s->rec ? cl_puntos(s->rec, b, pt) : 0, par = s->rec && s->rec->tipo == CL_POLIGONO && s->rec->regla; if (s->rec && !np) return;
     if (s->bdf) P->L->con_bdf = 1;                                         /* SOMA_1113 */
     if (s->bdf && b->w > 0 && b->h > 0) {                                  /* lo de detras, solo donde esta la caja */
-        struct wzona r = { x, y, x + b->w, y + b->h }; zona_corta(&r, P->cx0, P->cy0, P->cx1, P->cy1); int m = fil_margen(s->bdf); struct wzona g = { r.x0 - m, r.y0 - m, r.x1 + m, r.y1 + m }; zona_corta(&g, P->tx0, P->ty0, P->tx1, P->ty1);
+        struct wzona r = { x, y, x + b->w, y + b->h }; zona_corta(&r, P->cx0, P->cy0, P->cx1, P->cy1); int m = fil_margen(s->bdf); if (fb_firma && m > 16) m += 16; struct wzona g = { r.x0 - m, r.y0 - m, r.x1 + m, r.y1 + m }; struct wzona t = { P->tx0, P->ty0, P->tx1, P->ty1 }; if (fb_firma) zona_corta(&g, t.x0, t.y0, t.x1, t.y1); else zona_cuadra(&g, x, y);
         int w = g.x1 - g.x0, h = g.y1 - g.y0; uint32_t *A = r.x0 < r.x1 && r.y0 < r.y1 && w > 0 && h > 0 && w <= PF_MAX && h <= PF_MAX ? capa_buf(0, (size_t)w * (size_t)h) : 0;
-        if (fb_firma) { clip_apply(P); struct wlay *L = P->L; if (s_capa_prof || L->nbdf >= 8 || L->marco) L->nbdf = 99; else if (r.x0 < r.x1 && r.y0 < r.y1) { int32_t *z = L->bdf[L->nbdf++]; z[0] = g.x0; z[1] = g.y0; z[2] = g.x1; z[3] = g.y1; }
+        if (fb_firma) { clip_apply(P); struct wlay *L = P->L; if (s_capa_prof || L->nbdf >= 32 || L->marco) L->nbdf = 99; else if (r.x0 < r.x1 && r.y0 < r.y1) { int32_t *z = L->bdf[L->nbdf++]; z[0] = g.x0; z[1] = g.y0; z[2] = g.x1; z[3] = g.y1; z[4] = m; }
             int q[2] = { a2, np }; fb_firma_op(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, fb_firma_de(fb_firma_de(16, s->bdf, sizeof *s->bdf), q, sizeof q)); }      /* SOMA_1132 */
-        else if (A && fb_read_rect(g.x0, g.y0, w, h, A)) {
-            for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) A[i] |= 0xFF000000u;
+        else if (A && fondo_lee(&g, &t, A)) {
             filtra(A, w, h, s->bdf); struct wesq e; esq_pon(&e, s, b->w, b->h); clip_apply(P); int k = r.x1 - r.x0;
             for (int py = r.y0; py < r.y1; py++) {
                 uint32_t *f = A + (size_t)(py - g.y0) * w + (r.x0 - g.x0); if (e.hay) { esq_fila(&e, py - y, r.x0 - x, r.x1 - x, C); for (int i = 0; i < k; i++) if (C[i] < 255) f[i] = pre_por(f[i], C[i]); }

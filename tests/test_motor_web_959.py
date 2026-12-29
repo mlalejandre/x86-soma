@@ -350,6 +350,10 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1307"):                             # SOMA_1307_CRISTAL: backdrop-filter de todos los tamanos, unos encima de otros: repintar solo hasta donde llega el desenfoque da lo mismo que pintarlo entero
+    for k, y in ((1, 0), (2, 700), (3, 0), (5, 700), (7, 700), (12, 300)):
+        r = subprocess.run([str(MOTOR), B + "1307/cristal.html?s=%d" % k, "-q", "-w", "1000", "-h", "700", "-t", "300", "-y", str(y), "-t", "2500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout
+        v = re.search(r"entera (\d+) veces.*?miradas (\d+), mal (\d+);", r); di(v and int(v[1]) < 6 and int(v[2]) > 10 and v[3] == "0", "cristales al azar, semilla %d" % k, r[-600:])
 if toca("1306"):                             # SOMA_1306_FIGURAS: figuras de un <svg> que cambian al azar, y filtros: dibujar solo lo que cambia da lo mismo que dibujarlo entero
     for k in (1, 3, 4, 6, 9):
         r = subprocess.run([str(MOTOR), B + "1306/figuras.html?s=%d" % k, "-q", "-w", "1000", "-h", "700", "-t", "3500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SVG="1", BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout

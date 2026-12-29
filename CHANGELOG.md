@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1307_CRISTAL -->
+### Los fondos de cristal, solo donde cambia (1307)
+
+- con `backdrop-filter`, repintar un cambio se queda en su sitio y lo que alcanza el desenfoque, en vez de rehacer el fondo entero: de 25-32 ms por cuadro a 3,5-5,6
+
 <!-- SOMA_1306_FIGURAS -->
 ### De un SVG que se mueve, solo lo que cambia (1306)
 

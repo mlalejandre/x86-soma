@@ -162,7 +162,7 @@ int wp_fijos_rect(struct wpage *p, const uint32_t *sup, int fw, int32_t (*o)[4],
  * a[0]: la pagina (o la capa de debajo); a[1]: la capa de los fijos (la vista). La pasada va siempre sobre las mismas filas que hay pintadas. */
 int wp_firma_no;                                                         /* pruebas: 1 = siempre entera */
 #ifdef SOMA_WEBSVC
-static struct { uint64_t *a[2], *b[2]; size_t cap[2]; int cols, filas[2], lo, n, fw, vh, capas, vale, nbdf[2]; int32_t bdf[2][8][4]; const struct wpage *p; const struct wlay *lay; } s_fi;
+static struct { uint64_t *a[2], *b[2]; size_t cap[2]; int cols, filas[2], lo, n, fw, vh, capas, vale, nbdf[2]; int32_t bdf[2][32][5]; const struct wpage *p; const struct wlay *lay; } s_fi;
 static int firma_pasa(struct wpage *p, int fw, int lo, int n, int capas)
 {
     struct wlay *L = p->lay; int cols = (fw + FF_W - 1) / FF_W; if (fw <= 0 || n <= 0) return 0;
@@ -208,6 +208,34 @@ static int firma_mira(int k, int (*r)[4], int *cuadros)
     for (int i = 0; i < n; i++) *cuadros += (r[i][2] - r[i][0]) * (r[i][3] - r[i][1]);
     return n;
 }
+/* SOMA_1307_CRISTAL: un backdrop-filter desenfoca lo que tiene debajo, y al cambiar algo encima, debajo o cerca se rehacia entero: con un dialogo de cristal, la ventana entera en cada cuadro.
+ * Lo que cambia solo se nota hasta donde llega el desenfoque: el trozo crece eso, y se pinta aparte con otro tanto de margen (en la superficie ya esta lo de encima del cristal, y no se puede
+ * leer de ahi). Agranda el trozo y da el margen; 0 = no toca ninguno */
+static int cristales(int *x0, int *a, int *x1, int *b, int lo, int fw, int fin)
+{
+    uint32_t ya = 0; int m = 0;
+    for (int j = 0; j < s_fi.nbdf[0]; j++) {
+        const int32_t *z = s_fi.bdf[0][j]; const int za = z[1] + lo, zb = z[3] + lo; if (ya >> j & 1 || z[0] >= *x1 || z[2] <= *x0 || za >= *b || zb <= *a) continue;
+        const int c0 = *x0 - z[4] > z[0] ? *x0 - z[4] : z[0], c1 = *a - z[4] > za ? *a - z[4] : za, c2 = *x1 + z[4] < z[2] ? *x1 + z[4] : z[2], c3 = *b + z[4] < zb ? *b + z[4] : zb;
+        if (c0 < *x0) *x0 = c0 < 0 ? 0 : c0;
+        if (c1 < *a) *a = c1 < lo ? lo : c1;
+        if (c2 > *x1) *x1 = c2 > fw ? fw : c2;
+        if (c3 > *b) *b = c3 > fin ? fin : c3;
+        m += z[4] + 16; ya |= 1u << j; j = -1;                             /* al crecer puede tocar otro */
+    }
+    return m;
+}
+static int trozo_cristal(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int base, int cap, int exacta, int capas, int x0, int a, int x1, int b, int m)
+{
+    struct wlay *L = p->lay; const int e0 = x0 - m > 0 ? x0 - m : 0, e1 = x1 + m < fw ? x1 + m : fw; int f0 = a - m, f1 = b + m; if (f0 < lo) f0 = lo;
+    if (f1 > lo + n) f1 = lo + n;
+    const int de = exacta ? lo : f0, alto = exacta ? n : f1 - f0; uint32_t *t = fijos_papel((size_t)fw * (size_t)alto); if (!t) return 0;
+    if (capas) { L->capa = 1; L->capa_dv = p->sy - de; L->capa_vh = p->vh; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; L->fij_mal = 0; }
+    fb_target_begin(t, (uint32_t)fw, (uint32_t)alto); fb_set_clip(e0, f0 - de, e1 - e0, f1 - f0); fb_fill_rect((uint32_t)e0, (uint32_t)(f0 - de), (uint32_t)(e1 - e0), (uint32_t)(f1 - f0), 0x00FFFFFF);
+    wl_paint(L, 0, 0, fw, alto, p->sx, de); fb_target_end(); L->capa = 0;
+    for (int y = a; y < b; y++) memcpy(sup + (size_t)(exacta ? y - lo : an_fila(base, cap, y)) * (size_t)fw + x0, t + (size_t)(y - de) * (size_t)fw + x0, (size_t)(x1 - x0) * 4);
+    return 1;
+}
 /* la pagina ha cambiado y lo pintado sigue siendo de la misma vista: pinta solo lo distinto. -1 = no se puede (hay que pintarla entera); 0 = no se nota nada;
  * si no, cuantos trozos, las filas en *r0 y *r1 y en *fijos si ha cambiado la capa de los fijos (sup_f). Deja en p->lay lo que se ha visto de los fijos, como al pintarla */
 int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, int n, int base, int cap, int exacta, int capas, int *r0, int *r1, int *fijos)
@@ -217,7 +245,6 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
     if (s_fi.lo != lo || s_fi.n != n) return -1;
     wp_vivos(p, 0); int bien = firma_pasa(p, fw, lo, n, capas); wp_vivos(p, -1); if (!bien || s_fi.nbdf[0] == 99 || s_fi.nbdf[1] == 99) { s_fi.vale = 0; return -1; }
     if (capas) wp_vivos_capas(p, 1);
-    if (!exacta && s_fi.nbdf[0]) for (int j = 0; j < s_fi.nbdf[0]; j++) if (an_tramo(base, cap, s_fi.bdf[0][j][1] + lo, s_fi.bdf[0][j][3] + lo) < s_fi.bdf[0][j][3] - s_fi.bdf[0][j][1]) { s_fi.vale = 0; return -1; }      /* partido por donde da la vuelta el anillo */
     int R[2][FI_R][4], nr[2] = { 0, 0 }, q[2] = { 0, 0 }; for (int k = 0; k <= capas; k++) nr[k] = firma_mira(k, R[k], &q[k]);
     int nfij = L->nfij, mal = L->fij_mal, flo = L->fij_lo, fhi = L->fij_hi; int32_t fij[16][5]; memcpy(fij, L->fij, sizeof fij); const int mg = L->fij_mg, t0 = L->toc_lo, t1 = L->toc_hi;
     int hechos = 0; *r0 = *r1 = 0;
@@ -226,8 +253,16 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
         if (x1 > fw) x1 = fw;
         if (a < y0) a = y0;
         if (b > y0 + alto) b = y0 + alto;
+        if (!k && s_fi.nbdf[0]) {                                         /* SOMA_1307_CRISTAL */
+            const int m = cristales(&x0, &a, &x1, &b, lo, fw, lo + n); if (m) {
+                if (!trozo_cristal(p, sup, fw, lo, n, base, cap, exacta, capas, x0, a, x1, b, m)) { s_fi.vale = 0; return -1; }
+                if (!hechos || a < *r0) *r0 = a;
+                if (!hechos || b > *r1) *r1 = b;
+                hechos++; continue;
+            }
+        }
         /* un backdrop-filter mira lo que tiene alrededor: si se toca algo de eso, se pinta entero con ello */
-        for (int j = 0, v = 0; j < s_fi.nbdf[k] && v < 32; j++, v++) {
+        for (int j = 0, v = 0; k && j < s_fi.nbdf[k] && v < 32; j++, v++) {
             const int32_t *z = s_fi.bdf[k][j]; int za = z[1] + y0, zb = z[3] + y0; if (z[0] >= x1 || z[2] <= x0 || za >= b || zb <= a || (z[0] >= x0 && z[2] <= x1 && za >= a && zb <= b)) continue;
             if (z[0] < x0) x0 = z[0];
             if (z[2] > x1) x1 = z[2];

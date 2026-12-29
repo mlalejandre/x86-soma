@@ -149,7 +149,7 @@ static void pz_mira(struct wlay *L, const struct wbox *b, int x, int y, const in
 static int mira_debajo(const struct wbox *b, int *mg, int prof)
 {
     const struct wstyle *s = b->st; int r = 0; if (prof > 80 || (s && !(b->flags & BF_ANON) && s->display == D_NONE)) return 0;
-    if (s && !(b->flags & BF_ANON) && (s->bdf || s->mezcla)) { r = 1; *mg = wmax(*mg, fil_margen(s->bdf) * 2); }
+    if (s && !(b->flags & BF_ANON) && (s->bdf || s->mezcla)) { r = 1; *mg = wmax(*mg, fil_margen(s->bdf) * 2 + 16); }
     for (const struct wbox *c = b->first; c; c = c->next) r |= !(c->flags & BF_ABS) && mira_debajo(c, mg, prof + 1);
     for (int i = 0; i < b->nitems; i++) if ((b->items[i].type == II_ATOM || b->items[i].type == II_FLOAT) && b->items[i].box) r |= mira_debajo(b->items[i].box, mg, prof + 1);
     for (const struct wbox *c = b->abs_chain; c; c = c->abs_next) r |= mira_debajo(c, mg, prof + 1);
