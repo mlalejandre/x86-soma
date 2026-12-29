@@ -22,6 +22,9 @@ void syn_init(struct syn_state *s, const struct syn_cfg *c)
     if (s->cfg.speed < 1 || s->cfg.speed > 10) s->cfg.speed = 5;
 }
 
+static int32_t iabs(int32_t v);
+/* SOMA_1304_RUEDA: despacio, la mitad de lo que se mueven los dedos (para colocar justo un renglon); deprisa, algo mas. v: unidades por paquete (80 por segundo) */
+static int32_t fina_de(int32_t d) { int32_t v = iabs(d); if (v > 64) v = 64; return d * (115 + v * 3) * (65536 / 256) / SCROLL_STEP; }
 static int32_t iabs(int32_t v) { return v < 0 ? -v : v; }
 
 /* unidades del trackpad -> pixeles, con aceleracion segun la velocidad (en 1/256) */
@@ -48,7 +51,7 @@ static uint8_t cur_buttons(const struct syn_state *s)
  * siguiente (la interfaz necesita ver el flanco). */
 void syn_tick(struct syn_state *s, uint32_t now_ms, struct syn_out *o)
 {
-    o->dx = o->dy = o->wheel = 0; o->changed = 0;
+    o->dx = o->dy = o->wheel = 0; o->changed = 0; o->fina = 0; o->dedos = 0;
     if (s->tap_pending == 1 && now_ms - s->tap_t >= TAP_HOLD_MS) { s->tap_pending = 2; o->changed = 1; }
     else if (s->tap_pending == 2) { s->tap_pending = 0; o->changed = 1; }
     o->buttons = cur_buttons(s);
@@ -56,7 +59,7 @@ void syn_tick(struct syn_state *s, uint32_t now_ms, struct syn_out *o)
 
 void syn_process(struct syn_state *s, const uint8_t p[6], uint32_t now_ms, struct syn_out *o)
 {
-    o->dx = o->dy = o->wheel = 0; o->changed = 0;
+    o->dx = o->dy = o->wheel = 0; o->changed = 0; o->fina = 0; o->dedos = 0;
     if (!syn_packet_ok(p)) { s->bad++; o->buttons = cur_buttons(s); return; }
     s->packets++;
     int w = ((p[0] & 0x30) >> 2) | ((p[0] & 0x04) >> 1) | ((p[3] & 0x04) >> 2);
@@ -70,7 +73,7 @@ void syn_process(struct syn_state *s, const uint8_t p[6], uint32_t now_ms, struc
         if (h & 0x20) dy -= 256;
         s->prev_tp_buttons = h & 7;
         if (h & 0x04) {                                        /* boton central + TrackPoint = desplazamiento (como Linux) */
-            s->scroll_acc += dy * 6;
+            s->scroll_acc += dy * 6; o->fina = dy * 6 * (65536 / SCROLL_STEP);
             while (s->scroll_acc >= SCROLL_STEP) { o->wheel++; s->scroll_acc -= SCROLL_STEP; }
             while (s->scroll_acc <= -SCROLL_STEP) { o->wheel--; s->scroll_acc += SCROLL_STEP; }
         } else { o->dx = dx; o->dy = dy; }                     /* el TrackPoint ya acelera por si mismo */
@@ -99,7 +102,7 @@ void syn_process(struct syn_state *s, const uint8_t p[6], uint32_t now_ms, struc
     if (down) {
         if (!s->touching) {
             s->touching = 1; s->touch_t0 = now_ms; s->fingers_max = fingers; s->travel = 0; s->moved = 0; s->have_last = 0;
-            s->scroll_acc = 0;
+            s->scroll_acc = 0; s->desplaza = 0; o->dedos = 1;
             if (s->tap_pending == 1) s->tap_pending = 0;       /* otro toque enseguida: el primero no era un clic suelto */
         }
         if (fingers > s->fingers_max) s->fingers_max = fingers;
@@ -109,7 +112,7 @@ void syn_process(struct syn_state *s, const uint8_t p[6], uint32_t now_ms, struc
             if (iabs(dx) > 800 || iabs(dy) > 800) { dx = 0; dy = 0; }   /* salto (un dedo que entra o sale): no mover */
             s->travel += iabs(dx) + iabs(dy);
             if (fingers >= 2) {                                /* dos dedos: desplazamiento vertical */
-                s->scroll_acc += s->cfg.natural ? -dy : dy;
+                s->scroll_acc += s->cfg.natural ? -dy : dy; o->fina = fina_de(s->cfg.natural ? -dy : dy); if (dy) s->desplaza = 1;
                 while (s->scroll_acc >= SCROLL_STEP) { o->wheel++; s->scroll_acc -= SCROLL_STEP; s->scrolls++; }
                 while (s->scroll_acc <= -SCROLL_STEP) { o->wheel--; s->scroll_acc += SCROLL_STEP; s->scrolls++; }
             } else if (s->fingers_max < 2) {
@@ -121,7 +124,7 @@ void syn_process(struct syn_state *s, const uint8_t p[6], uint32_t now_ms, struc
         }
         if (x && y) { s->last_x = x; s->last_y = y; s->have_last = 1; }
     } else if (s->touching) {
-        s->touching = 0;
+        s->touching = 0; if (s->desplaza) { o->dedos = 2; s->desplaza = 0; }
         uint32_t dur = now_ms - s->touch_t0;
         if (s->cfg.tap && dur < TAP_MS && !s->moved && !left_phys && !right_phys) {
             if (s->fingers_max >= 2) { s->tap_pending = 1; s->tap_t = now_ms - TAP_HOLD_MS; s->tap_btn = 2; s->rtaps++; }

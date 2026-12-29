@@ -3,6 +3,7 @@
  * "Guardar en memoria". En una ventana estrecha, el resumen va en su propia pestana. "Ajustes" elige categorias, el lugar de las
  * noticias locales y canales RSS propios. Todo lo lento (descargar, leer, resumir, guardar) va en el hilo de noticias.c. */
 #include "noticias_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "noticias.h"
 #include "fb.h"
 #include "web_font.h"
@@ -731,7 +732,7 @@ int noticias_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
     if (g_ajustes) return 0;
     int r = 0, en_res = L.ancho ? (mx >= L.rx) : g_panel;
     if (wheel && my >= L.body_y && my < L.body_y + L.body_h) {
-        if (en_res) g_rscroll -= wheel * 40; else g_scroll -= wheel * 42;   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
+        if (en_res) g_rscroll -= rueda_px(wheel, 40); else g_scroll -= rueda_px(wheel, 42);   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
         r = 1;
     }
     int hv = -1;

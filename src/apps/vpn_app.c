@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "vpn_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "llavero.h"
 #include "vpn.h"
 #include "wg_core.h"
@@ -526,7 +527,7 @@ int vpn_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     if (g_modo != MO_LISTA && g_foco >= 0 && g_foco < NF) {
         if (held && g_tf[g_foco].dragging && tf_drag(&g_tf[g_foco], mx, my, held)) r = 1;
         if (!held && g_held_ant) tf_drag(&g_tf[g_foco], mx, my, 0);
-        if (wheel && g_foco == F_CONF) { g_tf[F_CONF].scroll -= wheel; if (g_tf[F_CONF].scroll < 0) g_tf[F_CONF].scroll = 0; r = 1; }
+        if (wheel && g_foco == F_CONF) { g_tf[F_CONF].scroll -= rueda_filas(wheel, 1); if (g_tf[F_CONF].scroll < 0) g_tf[F_CONF].scroll = 0; r = 1; }
     }
     g_held_ant = held;
     if (r) ++g_ver;

@@ -38,6 +38,8 @@ int  mouse_desliza_take(int32_t *dx, int32_t *dy);   /* 1 si hay algo */
 uint32_t mouse_tactil_deslizes(void);
 extern int mouse_tactil_on;   /* PARCHE 047: raton USB (x86_64) */
 int  mouse_wheel_take(void);        /* muescas acumuladas desde la ultima llamada (positivo = hacia arriba) */
+void mouse_rueda_prueba(int32_t fina, int dedos);   /* como si lo hubieran hecho los dedos (escritorio rueda dedos N) */
+int  mouse_rueda_toma(int *muescas, int32_t *fina, int *dedos);   /* SOMA_1304_RUEDA: las muescas de una rueda; lo de los dedos, en 1/65536 de muesca; dedos: 1 han tocado, 2 se han levantado */
 int  mouse_right_take_click(void);  /* 1 una vez por cada pulsacion del boton derecho */
 void mouse_draw_cursor(int32_t mx, int32_t my);
 void mouse_erase_cursor(void);

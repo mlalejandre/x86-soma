@@ -144,7 +144,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t reply_len;
     uint32_t log_level;                /* aviso para el nucleo (wp_log): 0 = ninguno */
     uint32_t heap_used;
-    int32_t  inner_scroll;             /* SOMA_203: la pagina tiene cajas con desplazamiento propio (la rueda se decide en el motor) */
+    int32_t  inner_scroll;             /* SOMA_203: 1: la pagina tiene cajas con desplazamiento propio (la rueda se decide en el motor); SOMA_1304: 2: un script escucha la rueda */
     uint32_t blob_len; uint64_t blob_va; /* SOMA_203: datos grandes de la ultima respuesta, dentro del monton del proceso */
     int32_t  sel_on; uint32_t copia_seq;   /* SOMA_969: sube cuando la pagina quiere copiar algo (W3C_SEL_TEXT con a[0] = 1 lo da) */          /* SOMA_818_SELECCION: hay texto seleccionado */
     uint32_t baja_seq, baja_n; char baja_url[2048], baja_nom[160];   /* SOMA_1012: la pagina tiene algo que guardar en Descargas (baja_n = 0: solo la direccion) */

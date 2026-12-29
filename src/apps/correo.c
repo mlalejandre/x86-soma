@@ -3,6 +3,7 @@
  * cola. El hilo del agente (el orbe) usa la misma cola y espera a que su trabajo termine. Los resultados se dejan en el estado de
  * la aplicacion de una vez (sin esperar a la red en medio), asi la GUI nunca ve nada a medias. */
 #include "correo.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "correo_core.h"
 #include "correo_red.h"
 #include "correo_sbx.h"   /* SOMA_311_CORREO_AISLADO: los mensajes se leen en el servicio aislado */
@@ -1858,11 +1859,10 @@ int correo_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
     }
     if (held && g_foco && g_foco->dragging && tf_drag(g_foco, mx, my, held)) r = 1;
     if (wheel && dentro && !g_cfg) {
-        int d = -wheel; if (d > 5) d = 5; if (d < -5) d = -5;
-        if (mx >= G.lx && mx < G.lx + G.lw && !(G.estrecho && vista_lectura() && (g_sel_c >= 0 || g_comp))) { g_lscroll += d * FILA_H; if (g_lscroll < 0) g_lscroll = 0; if (g_lscroll > g_lmax) g_lscroll = g_lmax; }
+        if (mx >= G.lx && mx < G.lx + G.lw && !(G.estrecho && vista_lectura() && (g_sel_c >= 0 || g_comp))) { g_lscroll -= rueda_px(wheel, FILA_H); if (g_lscroll < 0) g_lscroll = 0; if (g_lscroll > g_lmax) g_lscroll = g_lmax; }
         else if (mx >= G.rx) {
-            if (g_comp) { f_cuerpo.scroll += d * 3; if (f_cuerpo.scroll < 0) f_cuerpo.scroll = 0; }
-            else { g_bscroll += d * 60; if (g_bscroll < 0) g_bscroll = 0; if (g_bscroll > g_bmax) g_bscroll = g_bmax; }
+            if (g_comp) { f_cuerpo.scroll -= rueda_filas(wheel, 3); if (f_cuerpo.scroll < 0) f_cuerpo.scroll = 0; }
+            else { g_bscroll -= rueda_px(wheel, 60); if (g_bscroll < 0) g_bscroll = 0; if (g_bscroll > g_bmax) g_bscroll = g_bmax; }
         }
         r = 1;
     }

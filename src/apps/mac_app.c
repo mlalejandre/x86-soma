@@ -3,6 +3,7 @@
  * apunta lo que se quiere (g_quiere). */
 #include <stddef.h>
 #include "mac_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "maq_ficha.h"
 #include "maq_foto.h"
 #include "mac_aspecto.h"
@@ -874,9 +875,9 @@ int mac_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     for (int i = 0; i < g_nz; i++) { if (en(g_z[i].x, g_z[i].y, g_z[i].w, g_z[i].h)) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < g_z[i].x + g_z[i].w && my < g_z[i].y + g_z[i].h) b = i; }
     g_mx = mx; g_my = my;
     if (selector_activo(&g_sel)) { int r = selector_arrastra(&g_sel, mx, my, held & 1); if (wheel) { (void)selector_rueda(&g_sel, -wheel); r = 1; } g_ver += (uint32_t)r; return 1; }
-    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my, held & 1); if (wheel) r |= mfi_rueda(&g_fic, -wheel); if (r) g_ver++; }
+    if (ficha_a() && !g_dlg) { int r = mfi_mueve(&g_fic, mx, my, held & 1); if (wheel) r |= mfi_desliza(&g_fic, -rueda_px(wheel, 64)); if (r) g_ver++; }
     if (GALERIA) { static int en_b; int e = mba_en(&g_gb, mx, my), r = mba_mueve(&g_gb, my, held & 1, &g_gal) | (e != en_b); en_b = e; if (r) { g_ver++; if (!wheel) return 1; } }
-    if (wheel && !g_on && !ficha_a() && !g_dlg) { g_gal -= wheel > 0 ? 1 : -1; g_ver++; return 1; }
+    if (wheel && !g_on && !ficha_a() && !g_dlg) { g_gal -= rueda_filas(wheel, 1); g_ver++; return 1; }
     raton_mira(mx, my, held); if (a != b) g_ver++;
     return a != b;
 }

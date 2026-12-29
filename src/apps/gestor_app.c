@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "gestor_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "gestor_desc.h"
 #include "web_net.h"
 #include "fb.h"
@@ -374,7 +375,7 @@ int gestor_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t 
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
     if (g_foco && held && g_tf.dragging && tf_drag(&g_tf, mx, my, held)) r = 1;
-    if (wheel) { g_scroll -= wheel * 60; r = 1; }
+    if (wheel) { g_scroll -= rueda_px(wheel, 60); r = 1; }
     if (mx != g_mx_ || my != g_my_) { g_mx_ = mx; g_my_ = my; r = 1; }
     if (r) g_ver++;
     return r;

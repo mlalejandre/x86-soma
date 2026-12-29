@@ -1102,6 +1102,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1301** quien escriba en `c->px` de un `<canvas>` llama a `toca()` con el rectángulo (o `toca_todo()`): lo que no se marca no se repinta. Se comprueba con `BANCO_VENTANA=3` y `tests/web/1301/lienzo.html`.  <!-- SOMA_1301_LIENZO -->
   **1302** `python3 tools/banco_web/parones.py URL` dice de qué es cada parón. En `wp_tick0`, lo que pueda ejecutar un script cede el turno con `CEDE()` si la tarea anterior ha sido larga. Lo que se haga con fotos en el hilo de la página, con tope `IMG_TURNO`.  <!-- SOMA_1302_PARONES -->
   **1303** quien lea un trozo de HTML aparte para ponerlo luego en otro sitio usa `wd_parse_fragment_en` y dice cuál es ese sitio: dentro de un `<svg>`, `<circle/>` se cierra solo.  <!-- SOMA_1303_TROZOS -->
+  **1304** en la función de ratón de una ventana, `wheel` solo dice el sentido: cuánto se mueve lo dan `rueda_px(wheel, puntos)`, `rueda_filas(wheel, filas)` o, si va de una en una, `rueda_pasos(wheel)` (`src/ui/rueda.h`). Se entrega en cada cuadro mientras quede movimiento.  <!-- SOMA_1304_RUEDA -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

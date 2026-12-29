@@ -8,15 +8,15 @@ import re, sys
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 PERMITIDOS = {   # archivo: (trozo de la linea, por que)
-    ("src/apps/calc_app.c", "g_scroll += wheel > 0 ? 1 : -1"): "el historial cuenta desde abajo (lo ultimo, abajo): arriba = mas antiguo",
-    ("src/apps/ssh_app.c", "g_vt.vista += wheel * 3"): "lineas hacia atras desde el final de la terminal",
+    ("src/apps/calc_app.c", "g_scroll += rueda_filas(wheel, 1)"): "el historial cuenta desde abajo (lo ultimo, abajo): arriba = mas antiguo",
+    ("src/apps/ssh_app.c", "g_vt.vista += rueda_filas(wheel, 3)"): "lineas hacia atras desde el final de la terminal",
 }
-pat = re.compile(r"[A-Za-z_][\w.>\[\]-]*\s*\+=\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(wheel\s*>\s*0")
+pat = re.compile(r"[A-Za-z_][\w.>\[\]-]*\s*\+=\s*rueda_(?:px|filas)\(\s*w(?:heel)?\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*rueda_(?:px|filas)\(\s*w(?:heel)?\b|[A-Za-z_][\w.>\[\]-]*\s*\+=\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(?\s*wheel\b|=\s*[A-Za-z_][\w.\[\]]*\s*\+\s*\(wheel\s*>\s*0")
 fallos = 0; n = 0
 for f in sorted(list((R / "src/apps").glob("*.c")) + list((R / "src/apps").glob("*.inc")) + list((R / "src/ui").glob("*.c"))):
     rel = str(f.relative_to(R))
     for i, l in enumerate(f.read_text(errors="replace").split("\n"), 1):
-        if "wheel" not in l or not pat.search(l): continue
+        if ("wheel" not in l and "rueda_" not in l) or not pat.search(l): continue
         if "zoom" in l: continue                                    # Ctrl + rueda: acercar
         if re.search(r"\+=?\s*\(?\s*wheel\s*<\s*0\s*\?", l): continue      # «+= wheel < 0 ? x : -x» es restar: va bien
         n += 1
@@ -27,6 +27,12 @@ for (a, b), why in PERMITIDOS.items():
     if b not in (R / a).read_text(): fallos += 1; print(f"FALLO: el permitido ya no esta en {a}: {b} ({why})")
 nav = (R / "src/apps/web_visor.c").read_text()
 n += 1
-if "fija_scroll(s_scroll - wheel * 70)" not in nav: fallos += 1; print("FALLO: el navegador (la referencia) ya no baja con la rueda hacia abajo")
+if "fija_scroll(s_scroll - rueda_px(wheel, 70))" not in nav: fallos += 1; print("FALLO: el navegador (la referencia) ya no baja con la rueda hacia abajo")
+# SOMA_1304_RUEDA: nadie multiplica muescas por puntos: con el movimiento repartido en cuadros, wheel es solo el sentido
+for f in sorted(list((R / "src/apps").glob("*.c")) + list((R / "src/apps").glob("*.inc"))):
+    for i, l in enumerate(f.read_text(errors="replace").split("\n"), 1):
+        c = re.sub(r"/\*.*?\*/", "", l)
+        if re.search(r"[-+]?=\s*[^=;]*(?<![\w(])-?wheel\s*\*\s*[\w(]|scroll\s*[-+]=\s*\(?wheel\s*[<>]", c) and not re.search(r"rueda_|zoom", c): fallos += 1; print(f"FALLO: {f.name}:{i}: usa rueda_px, rueda_filas o rueda_pasos: {l.strip()[:110]}")
+n += 1
 print(f"{'FALLO' if fallos else 'ok '} test_rueda_928: {n} comprobaciones, {fallos} fallos")
 sys.exit(1 if fallos else 0)

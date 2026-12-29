@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "arc_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "arc.h"
 #include "fb.h"
 #include "web_font.h"
@@ -917,7 +918,7 @@ int arc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     if (f && held && f->dragging && tf_drag(f, mx, my, held)) r = 1;
     if (f && !held && f->dragging) { tf_drag(f, mx, my, 0); r = 1; }
     if (wheel && !g_dlg && g_a && g_nf) {
-        g_scroll -= wheel > 0 ? 3 : -3;
+        g_scroll -= rueda_filas(wheel, 3);
         if (g_scroll > (int)g_nf - g_vis) g_scroll = (int)g_nf - g_vis;
         if (g_scroll < 0) g_scroll = 0;
         r = 1;

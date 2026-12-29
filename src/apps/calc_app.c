@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "calc_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "mate.h"
 #include "fb.h"
 #include "web_font.h"
@@ -830,7 +831,7 @@ int calc_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
         g_held_ant = held;
         if (wheel && mx >= g_pcx && mx < g_pcx + g_pcw && my >= g_pcy && my < g_pcy + g_pch) {
             int maxsc = g_ph + 40 - g_pch; if (maxsc < 0) maxsc = 0;
-            g_psc -= wheel * 60; if (g_psc < 0) g_psc = 0;
+            g_psc -= rueda_px(wheel, 60); if (g_psc < 0) g_psc = 0;
             g_pauto = g_psc >= maxsc; if (g_psc > maxsc) g_psc = maxsc;
             r = 1;
         }
@@ -856,6 +857,7 @@ int calc_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
             g_garr_x = mx; g_garr_y = my; if (!g_gsucio) g_gsucio = 1; r = 1;
             g_gtoque = timer_get_uptime_ms();                            /* SOMA_404_GRAFICA_FLUIDA */
         }
+        if (wheel && !rueda_pasos(wheel) && dentro_l && g_gfun[0]) wheel = 0;
         if (wheel && dentro_l && g_gfun[0]) {
             f64 fx = f64_div(f64_from_i64(mx - g_lx), f64_from_i64(g_lw)), fy = f64_sub(F64_ONE, f64_div(f64_from_i64(my - g_ly), f64_from_i64(g_lh)));
             graf_zoom(wheel > 0 ? Dv("0.8") : Dv("1.25"), fx, fy); r = 1;
@@ -864,7 +866,7 @@ int calc_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
         if (r) ++g_ver;
         return r;
     }
-    if (wheel) { g_scroll += wheel > 0 ? 1 : -1; if (g_scroll < 0) g_scroll = 0; if (g_scroll > g_nh - 1) g_scroll = g_nh > 0 ? g_nh - 1 : 0; r = 1; }
+    if (wheel) { g_scroll += rueda_filas(wheel, 1); if (g_scroll < 0) g_scroll = 0; if (g_scroll > g_nh - 1) g_scroll = g_nh > 0 ? g_nh - 1 : 0; r = 1; }
     if (r) ++g_ver;
     return r;
 }

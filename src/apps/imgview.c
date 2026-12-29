@@ -3,6 +3,7 @@
  * 16 KiB), por ejemplo los descargados con 'descargar' o guardados desde el navegador. Galeria de la carpeta con
  * miniaturas, zoom con la rueda hacia el puntero, arrastre, ajustar / 1:1, giro, fondo de cuadros para la transparencia, copiar y pegar. */
 #include "imgview.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "image.h"
 #include "fb.h"
 #include "gui_font.h"
@@ -499,8 +500,8 @@ int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
         else { int nx = g_dox + (mx - g_dx), ny = g_doy + (my - g_dy); if (nx != g_ox || ny != g_oy) { g_ox = nx; g_oy = ny; r = 1; } mouse_set_cursor(CURSOR_MOVE); }
     }
     if (wheel) {
-        if (g_strip && g_ng > 1 && in_r(mx, my, L.x, L.sy, L.w, STRIP_H)) { g_strip_scroll -= wheel > 0 ? 2 : -2; if (g_strip_scroll < 0) g_strip_scroll = 0; g_gi = g_gi; return 1; }
-        if (g_px && in_r(mx, my, L.vx, L.vy, L.vw, L.vh)) { zoom_step(wheel > 0 ? 1 : -1, mx - (L.vx + L.vw / 2), my - (L.vy + L.vh / 2)); r = 1; }
+        if (g_strip && g_ng > 1 && in_r(mx, my, L.x, L.sy, L.w, STRIP_H)) { g_strip_scroll -= rueda_filas(wheel, 2); if (g_strip_scroll < 0) g_strip_scroll = 0; g_gi = g_gi; return 1; }
+        if (g_px && rueda_pasos(wheel) && in_r(mx, my, L.vx, L.vy, L.vw, L.vh)) { zoom_step(wheel > 0 ? 1 : -1, mx - (L.vx + L.vw / 2), my - (L.vy + L.vh / 2)); r = 1; }
     }
     return r;
 }

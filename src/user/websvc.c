@@ -258,7 +258,7 @@ static void fill_state(void)
     int fdx, fdy; struct wpage *F = wp_foco(P, &fdx, &fdy);                          /* SOMA_991: la que tiene el teclado puede ser la de un marco */
     S->focus_text = F->focus != 0; S->alert_pending = P->alert_pending;
     if (P->scroll_req) { S->scroll_req += P->scroll_req; P->scroll_req = 0; }   /* SOMA_203: suma acumulada; el nucleo aplica la diferencia (antes se repetia la ultima peticion con cada estado) */
-    S->inner_scroll = !P->lay_busy && ((scan_flags() & 2) != 0 || (P->js && (wjs_escucha(P->js, "wheel") || wjs_escucha(P->js, "mousewheel"))));   /* SOMA_970: si la pagina escucha la rueda, decide ella */
+    S->inner_scroll = P->lay_busy ? 0 : ((scan_flags() & 2) != 0 ? 1 : 0) | (P->js && (wjs_escucha(P->js, "wheel") || wjs_escucha(P->js, "mousewheel")) ? 2 : 0);      /* SOMA_1304_RUEDA: 1, cajas; 2, la escucha un script */   /* SOMA_970: si la pagina escucha la rueda, decide ella */
     S->raton_no = P->rat_no;
     S->sel_on = F->lay && !F->lay_busy && wl_sel_has(F->lay);                        /* SOMA_818_SELECCION */
     S->pest_seq = wp_pag_gen; S->pest_id = P->id;                                    /* SOMA_984 */

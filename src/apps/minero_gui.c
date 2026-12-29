@@ -5,6 +5,7 @@
  * Sobre los discos del equipo no se escribe nada: solo se copia de ellos. En los destinos se puede crear una carpeta. */
 #include <stdint.h>
 #include "minero_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "minero.h"
 #include "minero_core.h"
 #include "unidades.h"
@@ -1504,7 +1505,7 @@ int minero_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t 
     if (!g_ini || g_dlg) return 0;
     int r = 0;
     int dentro = mx >= g_lx && mx < g_lx + g_lw && my >= g_ly && my < g_ly + g_lh;
-    if (wheel && dentro) { g_scroll -= wheel * 3; if (g_scroll < 0) g_scroll = 0; r = 1; }
+    if (wheel && dentro) { g_scroll -= rueda_filas(wheel, 3); if (g_scroll < 0) g_scroll = 0; r = 1; }
     int h = -1;
     if (dentro) { const struct hit *t = busca_hit(mx, my); if (t && t->tipo == H_FILA) h = t->val; }
     if (h != g_hover) { g_hover = h; r = 1; }

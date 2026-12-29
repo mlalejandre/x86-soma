@@ -1,6 +1,7 @@
 /* SOMA_PARCHE_NAVEGADOR: navegador web profesional de SOMA.
  * Hilo GUI: dibuja y encola eventos. Hilo trabajador ("web_worker", pila propia de 1 MiB): red, HTML, CSS, JavaScript, maquetacion y temporizadores. */
 #include "browser.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "web_fault.h"
 #include "mutex.h"
 #include "tcp.h"
@@ -178,7 +179,7 @@ static volatile int s_job_busy, s_inited, s_worker_up;
 static volatile uint64_t s_last_render;
 static volatile int s_move_pending, s_move_x, s_move_y;
 /* SOMA_152_WEB_FLUIDO: estado del desplazamiento suave (ver smooth_wheel152) */
-static int s152_tgt = -1, s152_anim_sy;
+static int s152_tgt = -1, s152_anim_sy; static int64_t s152_f, s152_v; static uint64_t s_ru_ms;   /* SOMA_1304_RUEDA: lo que falta y la velocidad; la ultima vez que llego rueda ya repartida */
 static uint64_t s152_anim_ms;
 static volatile uint64_t s152_scroll_ms;
 static volatile int s152_hover_deferred;
@@ -2373,7 +2374,8 @@ static void smooth_wheel152(struct wpage *p, int dy)
     int base = (s152_tgt >= 0 && p->sy == s152_anim_sy) ? s152_tgt : p->sy;
     int t = soma152_clamp_target(base, dy, max_sy152(p));
     if (t == p->sy) { s152_tgt = -1; return; }
-    if (s152_tgt < 0 || p->sy != s152_anim_sy) { s152_anim_ms = now; s152_anim_sy = p->sy; }
+    if (s152_tgt < 0 || p->sy != s152_anim_sy) { s152_anim_ms = now; s152_anim_sy = p->sy; s152_f = s152_v = 0; base = p->sy; }
+    s152_f += (int64_t)(t - base) * 1024; if ((s152_f < 0) != (s152_v < 0)) s152_v = 0;
     s152_tgt = t;
 #else
     wp_scroll_by(p, 0, dy);
@@ -2382,17 +2384,16 @@ static void smooth_wheel152(struct wpage *p, int dy)
 static void smooth_step152(struct wpage *p)
 {
     int rq = __atomic_exchange_n(&p->scroll_req, 0, __ATOMIC_ACQUIRE);   /* teclado (hilo trabajador) */
-    if (rq) { if (rq > (1 << 23)) rq = 1 << 23; if (rq < -(1 << 23)) rq = -(1 << 23); smooth_wheel152(p, rq); }
+    if (rq) { if (rq > (1 << 23)) rq = 1 << 23; if (rq < -(1 << 23)) rq = -(1 << 23); if (web_now_ms() - s_ru_ms < 250) { s152_tgt = -1; wp_scroll_by(p, 0, rq); s152_scroll_ms = web_now_ms(); } else smooth_wheel152(p, rq); }      /* SOMA_1304: la rueda que devuelve el motor porque ninguna caja la quiere ya viene repartida */
     if (s152_tgt < 0) return;
     if (p->sy != s152_anim_sy) { s152_tgt = -1; return; }           /* alguien mas movio la pagina */
     uint64_t now = web_now_ms(), dt = now - s152_anim_ms;
-    int m = max_sy152(p); if (s152_tgt > m) s152_tgt = m;
-    int d = s152_tgt - p->sy;
-    if (d == 0) { s152_tgt = -1; return; }
+    int m = max_sy152(p); if (s152_tgt > m) { s152_f -= (int64_t)(s152_tgt - m) * 1024; s152_tgt = m; }
     if (dt == 0) return;
-    int step = soma152_smooth_step(d, (uint32_t)(dt > 0xFFFFFFFFull ? 0xFFFFFFFFu : dt));
-    p->sy += step; s152_anim_sy = p->sy; s152_anim_ms = now; s152_scroll_ms = now;
-    if (p->sy == s152_tgt) s152_tgt = -1;
+    /* SOMA_1304_RUEDA: el mismo muelle que la rueda: arranca suave y, con la tecla apretada, no va a pulsos. s152_f lleva la fraccion de punto */
+    int sigue = rueda_muelle(&s152_f, &s152_v, (uint32_t)(dt > 60 ? 60 : dt));
+    p->sy = s152_tgt - (int)((s152_f + (s152_f < 0 ? -512 : 512)) / 1024); s152_anim_sy = p->sy; s152_anim_ms = now; s152_scroll_ms = now;
+    if (!sigue) { p->sy = s152_anim_sy = s152_tgt; s152_tgt = -1; }
 }
 
 /* SOMA_152_WEB_FLUIDO: huella de TODO lo que dibuja browser_render_window (pagina + pestanas, barra, estado, menus).
@@ -3203,6 +3204,15 @@ static void hover_thunk(void *v)
  * barra). browser_tactil_desliza: mueve la pagina (dx, dy) pixeles, pegada al dedo y sin la animacion de la rueda; 0 = que lo haga
  * la rueda (cajas con desplazamiento propio en el proceso aislado, o fuera de la pagina). En horizontal solo donde se sabe el
  * ancho del documento (sin el proceso aislado): ahi no se puede salir de la pagina. */
+/* SOMA_1304_RUEDA: un script de la pagina escucha la rueda (un mapa, un visor): se le dan las muescas enteras, un aviso por cada una */
+int browser_rueda_cruda(void)
+{
+    if (!s_inited || !s_pg || wv_activo()) return 0;
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); return st && (st->inner_scroll & 2); }
+#endif
+    return s_pg->js && !s_pg->lay_busy && (wjs_escucha(s_pg->js, "wheel") || wjs_escucha(s_pg->js, "mousewheel"));
+}
 int browser_tactil_zona(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
     if (!s_inited || !s_pg) return 0;
@@ -3294,10 +3304,12 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         }
     }
     if (s_sb_drag) { if (held) { sb_to(&g, my); s152_input_ms = web_now_ms(); } else s_sb_drag = 0; }
-    if (wheel && s_ia_open && in_r(mx, my, g.vx + g.vw, g.vy, (int)(win_x + win_w) - g.vx - g.vw, g.vh)) { ia_rueda(wheel); s_last_render = web_now_ms(); return; }   /* SOMA_1035: el panel tiene su propia rueda */
+    if (wheel && s_ia_open && in_r(mx, my, g.vx + g.vw, g.vy, (int)(win_x + win_w) - g.vx - g.vw, g.vh)) { ia_rueda(rueda_px(wheel, 54)); s_last_render = web_now_ms(); return; }   /* SOMA_1035: el panel tiene su propia rueda */
     if (wheel && inview && keyboard_ctrl_held()) { browser_zoom(wheel > 0 ? 1 : -1); s_last_render = web_now_ms(); return; }   /* SOMA_532_ZOOM: Ctrl + rueda */
-    if (wheel && inview && p->lay && !p->lay_busy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, -wheel * SOMA_WEB_WHEEL_PX)) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; }   /* SOMA_181: cajas con overflow:auto */
-    else if (wheel && in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) && !s_sb_drag) { smooth_wheel152(p, -wheel * SOMA_WEB_WHEEL_PX); s_last_render = web_now_ms(); s152_input_ms = s_last_render; }
+    /* SOMA_1304_RUEDA: el escritorio ya lo reparte por cuadros: aqui, los puntos que tocan ahora. fina: viene repartido (si no, lo reparte smooth_wheel152, como con las teclas) */
+    const int rpx = wheel ? -rueda_px(wheel, SOMA_WEB_WHEEL_PX) : 0, fina = wheel && gui_rueda_repartida(); if (fina) s_ru_ms = web_now_ms();
+    if (rpx && inview && p->lay && !p->lay_busy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, rpx)) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; }   /* SOMA_181: cajas con overflow:auto */
+    else if (rpx && in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) && !s_sb_drag) { if (fina) { s152_tgt = -1; wp_scroll_by(p, 0, rpx); s152_scroll_ms = web_now_ms(); } else smooth_wheel152(p, rpx); s_last_render = web_now_ms(); s152_input_ms = s_last_render; }
     if (inview && p->lay && !p->lay_busy) {
         s_move_x = mx - g.vx; s_move_y = my - g.vy;
         /* SOMA_152: durante el desplazamiento no se recalcula el hover (cada cambio puede reestilar la pagina) */
@@ -3850,7 +3862,7 @@ static int pk_raton(int mx, int my, int wheel, int wx, int wy, int ww, int wh)
 {
     if (!s_pk_open) return 0;
     struct pk_geo k; pk_geom(&k, wx, wy, ww, wh);
-    if (wheel) { s_pk_top -= wheel * 3; if (s_pk_top > s_pk_n - k.filas) s_pk_top = s_pk_n - k.filas; if (s_pk_top < 0) s_pk_top = 0; s_pk_gen++; }
+    if (wheel) { s_pk_top -= rueda_filas(wheel, 3); if (s_pk_top > s_pk_n - k.filas) s_pk_top = s_pk_n - k.filas; if (s_pk_top < 0) s_pk_top = 0; s_pk_gen++; }
     if (in_r(mx, my, k.x + 8, k.ly, k.w - 16, k.filas * PK_FH)) { int i = s_pk_top + (my - k.ly) / PK_FH; if (i < s_pk_n && i != s_pk_hl) { s_pk_hl = i; s_pk_gen++; } }
     set_cursor(CURSOR_ARROW);
     return 1;
@@ -4353,7 +4365,7 @@ static void ia_envia(void)
     if (s_ag_modo ? ag_escrito(q) : ia_pregunta(q)) tf_set(t, "");
 }
 static int ia_parable(void); static void ia_corta(void);
-static void ia_rueda(int n) { s_ia_desq += n * 54; if (s_ia_desq > s_ia_tope) s_ia_desq = s_ia_tope; if (s_ia_desq < 0) s_ia_desq = 0; s_ia_gen++; }
+static void ia_rueda(int n) { s_ia_desq += n; if (s_ia_desq > s_ia_tope) s_ia_desq = s_ia_tope; if (s_ia_desq < 0) s_ia_desq = 0; s_ia_gen++; }
 /* en cada mirada del escritorio: lo nuevo que ha escrito el modelo (como mucho 25 veces por segundo) y el desplazamiento del panel */
 static void ia_anima(void)
 {

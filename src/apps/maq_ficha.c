@@ -1,6 +1,7 @@
 /* SOMA_1227_FICHAS: ver maq_ficha.h */
 #include <stddef.h>
 #include "maq_ficha.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "maq_foto.h"
 #include "pc_aspecto.h"
 #include "mac_aspecto.h"
@@ -435,7 +436,8 @@ int mfi_mueve(struct mfi *m, int mx, int my, int apretado)
     int s = mba_mueve(&m->b, my, apretado, &m->des) | (mba_en(&m->b, m->mx, m->my) != mba_en(&m->b, mx, my)); M = m; int a = -1, b = -1; for (int i = 0; i < g_nz; i++) { int x1 = g_z[i].x + g_z[i].w, y1 = g_z[i].y + g_z[i].h; if (m->mx >= g_z[i].x && m->my >= g_z[i].y && m->mx < x1 && m->my < y1) a = i; if (mx >= g_z[i].x && my >= g_z[i].y && mx < x1 && my < y1) b = i; }
     m->mx = mx; m->my = my; return a != b || s;
 }
-int mfi_rueda(struct mfi *m, int p) { if (m->grande) return 0; int d = m->des, max = m->alto > m->visto ? m->alto - m->visto : 0; d += p * 64; if (d > max) d = max; if (d < 0) d = 0; if (d == m->des) return 0; m->des = d; return 1; }
+int mfi_rueda(struct mfi *m, int p) { return mfi_desliza(m, p * 64); }
+int mfi_desliza(struct mfi *m, int p) {      /* SOMA_1304_RUEDA: en puntos */ if (m->grande) return 0; int d = m->des, max = m->alto > m->visto ? m->alto - m->visto : 0; d += p; if (d > max) d = max; if (d < 0) d = 0; if (d == m->des) return 0; m->des = d; return 1; }
 int mfi_tecla(struct mfi *m, char c)
 {
     if (c == 27) { if (m->grande) { m->grande = 0; return MFI_SI; } m->cual = -1; return MFI_CIERRA; }

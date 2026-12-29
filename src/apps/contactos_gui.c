@@ -1,6 +1,7 @@
 /* SOMA_357_CONTACTOS: ver contactos_gui.h. Las zonas pulsables se anotan al pintar (g_hit) y el clic las lee.
  * Las fotos se decodifican aisladas (imgdec, ring 3) y se guardan ya reducidas en una cache pequena (miniaturas redondas). */
 #include "medios.h"      /* SOMA_363_ACCESO */
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include <stdint.h>
 #include <stddef.h>
 #include "contactos_gui.h"
@@ -643,9 +644,8 @@ int contactos_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t
         if (g_foco == F_BARRA && g_tbarra.dragging && tf_drag(&g_tbarra, mx, my, held)) r = 1;
     }
     if (wheel && dentro) {
-        int d = -wheel; if (d > 5) d = 5; if (d < -5) d = -5;
-        if (mx < g_lay_dx) { g_lscroll += d * FILA_H; if (g_lscroll < 0) g_lscroll = 0; if (g_lscroll > g_lmax) g_lscroll = g_lmax; }
-        else if (g_pest == 0) { g_dscroll += d * 36; if (g_dscroll < 0) g_dscroll = 0; if (g_dscroll > g_dmax) g_dscroll = g_dmax; }
+        if (mx < g_lay_dx) { g_lscroll -= rueda_px(wheel, FILA_H); if (g_lscroll < 0) g_lscroll = 0; if (g_lscroll > g_lmax) g_lscroll = g_lmax; }
+        else if (g_pest == 0) { g_dscroll -= rueda_px(wheel, 36); if (g_dscroll < 0) g_dscroll = 0; if (g_dscroll > g_dmax) g_dscroll = g_dmax; }
         r = 1;
     }
     if (r) ++g_ver;

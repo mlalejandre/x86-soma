@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "m3d_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "m3d.h"
 #include "m3d_vista.h"
 #include "m3d_ia.h"
@@ -687,8 +688,8 @@ int m3d_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     }
     if (g_foco == 1 && held && g_tf.dragging && tf_drag(&g_tf, mx, my, held)) r = 1;
     if (wheel) {
-        if (mx >= g_lx && mx < g_lx + g_lw && my >= g_ly && my < g_ly + g_lh) g_lista_scroll -= wheel * 52;
-        else if (mx >= g_vx && mx < g_vx + g_vw && my >= g_vy && my < g_vy + g_vh) m3d_cam_acerca(&g_C, wheel);
+        if (mx >= g_lx && mx < g_lx + g_lw && my >= g_ly && my < g_ly + g_lh) g_lista_scroll -= rueda_px(wheel, 52);
+        else if (mx >= g_vx && mx < g_vx + g_vw && my >= g_vy && my < g_vy + g_vh) m3d_cam_acerca(&g_C, rueda_pasos(wheel));
         r = 1;
     }
     if (mx != g_mx || my != g_my) {

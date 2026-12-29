@@ -17,7 +17,7 @@ void mfi_abre(struct mfi *m, int estilo, int cual);
 void mfi_pinta(struct mfi *m, int x, int y, int w, int h, int mx, int my);
 int  mfi_clic(struct mfi *m, int mx, int my);
 int  mfi_mueve(struct mfi *m, int mx, int my, int apretado);                      /* 1 si hay que volver a pintar (SOMA_1252: apretado, para arrastrar la barra) */
-int  mfi_rueda(struct mfi *m, int pasos);                                         /* pasos > 0, hacia abajo */
+int  mfi_desliza(struct mfi *m, int puntos); int  mfi_rueda(struct mfi *m, int pasos);                                         /* pasos > 0, hacia abajo */
 int  mfi_tecla(struct mfi *m, char c);                                            /* como mfi_clic */
 int  mfi_todas(void);                                                             /* bajar todas las fotos; -1 si no hay Mi unidad */
 int  mfi_orden(const char *clave, char *o, uint32_t max);                         /* la ficha, en texto; 0 si no hay de ese */

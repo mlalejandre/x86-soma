@@ -1,5 +1,6 @@
 /* SOMA_289_VISOR: ver web_visor.h */
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "web_visor.h"
 #include "web_tipo.h"
 #include "web_net.h"
@@ -500,7 +501,7 @@ int wv_raton(int mx, int my, int x, int y, int w, int h, int wheel, int held)
         fija_scroll(s_drag_s + (int)((int64_t)(my - s_drag_y) * max_scroll() / span));
         return 1;
     }
-    if (wheel && mx >= x && mx < x + w && my >= ay && my < y + h) { fija_scroll(s_scroll - wheel * 70); return 1; }
+    if (wheel && mx >= x && mx < x + w && my >= ay && my < y + h) { fija_scroll(s_scroll - rueda_px(wheel, 70)); return 1; }
     return 0;
 }
 int wv_tecla(char ch)

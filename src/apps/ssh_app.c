@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "ssh_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "ssh_tun.h"
 #include "vt_core.h"
 #include "ssh_proto.h"
@@ -754,8 +755,9 @@ int ssh_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     g_held_ant = held;
     if (rclick && dentro && g_modo == MO_TERM) { if (g_sel) ssh_app_clip_op(CLIP_OP_COPY); else ssh_app_clip_op(CLIP_OP_PASTE); r = 1; }   /* boton derecho: copiar lo elegido o pegar */
     if (wheel && dentro && g_modo == MO_TERM) {
-        if (g_vt.en_alt) { char k[8]; int n = vt_tecla(&g_vt, wheel > 0 ? 16 : 14, 0, 0, k, sizeof k); for (int i = 0; i < 3; i++) envia(k, (uint32_t)n); }
-        else { g_vt.vista += wheel * 3; if (g_vt.vista < 0) g_vt.vista = 0; if (g_vt.vista > g_vt.hist_n) g_vt.vista = g_vt.hist_n; }
+        if (g_vt.en_alt && !rueda_pasos(wheel)) { }
+        else if (g_vt.en_alt) { char k[8]; int n = vt_tecla(&g_vt, wheel > 0 ? 16 : 14, 0, 0, k, sizeof k); for (int i = 0; i < 3; i++) envia(k, (uint32_t)n); }
+        else { g_vt.vista += rueda_filas(wheel, 3); if (g_vt.vista < 0) g_vt.vista = 0; if (g_vt.vista > g_vt.hist_n) g_vt.vista = g_vt.hist_n; }
         r = 1;
     }
     if (r) ++g_ver;

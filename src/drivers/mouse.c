@@ -158,6 +158,7 @@ static uint8_t mouse_cycle = 0;
 static uint8_t mouse_packet[4];
 static int mouse_intelli = 0;           /* SOMA_PARCHE_024_TERM: IntelliMouse (rueda): paquetes de 4 bytes */
 static int mouse_wheel_acc = 0;
+static int32_t rueda_fina_acc; static int rueda_dedos;   /* SOMA_1304_RUEDA: lo de los dedos y el TrackPoint, sin partir en muescas (1/65536), y si se han levantado o han vuelto a tocar */
 static int mouse_right_prev = 0, mouse_right_down = 0, mouse_right_clicks = 0;
 static int mouse_left_prev = 0;
 static int mouse_left_down = 0;
@@ -289,15 +290,12 @@ void mouse_init(void)
  * en entero): de 1x a ~2,9x, y x1,5 en pantallas de 2400 px o mas. Con el boton central pulsado, el TrackPoint (o el
  * trackpad) desplaza en vez de mover el puntero (lo que hace Linux con el TrackPoint). Solo para el trackpad Synaptics:
  * con un raton normal o en QEMU todo queda como antes. */
-static int32_t acc_rx, acc_ry, mid_acc, mid_prev;
+static int32_t acc_rx, acc_ry, mid_prev;
 static void touchpad_shape(int32_t *dx, int32_t *dy)
 {
     int middle = (mouse_packet[0] & 0x04) ? 1 : 0;
     if (middle) {
-        if (!mid_prev) mid_acc = 0;
-        mid_acc += *dy;
-        while (mid_acc >= 12) { mouse_wheel_acc += 1; mid_acc -= 12; }   /* positivo = hacia arriba */
-        while (mid_acc <= -12) { mouse_wheel_acc -= 1; mid_acc += 12; }
+        rueda_fina_acc += *dy * (65536 / 12);                        /* positivo = hacia arriba */
         *dx = 0; *dy = 0;
         mid_prev = 1;
         return;
@@ -368,13 +366,13 @@ void trackpad_status(int *gestos, int *natural, int *tap, int *speed, const stru
 static int syn_deliver(const struct syn_out *o, int32_t *out_dx, int32_t *out_dy, int *out_left_click)
 {
     *out_dx = o->dx; *out_dy = o->dy;
-    mouse_wheel_acc += o->wheel;
+    rueda_fina_acc += o->fina; if (o->dedos) rueda_dedos = o->dedos;      /* SOMA_1304 */
     int left = o->buttons & 1, right = (o->buttons >> 1) & 1;
     if (left && !mouse_left_prev) *out_left_click = 1;
     mouse_left_prev = left; mouse_left_down = left;
     if (right && !mouse_right_prev) mouse_right_clicks++;
     mouse_right_prev = right; mouse_right_down = right;
-    return o->dx || o->dy || o->wheel || o->changed;
+    return o->dx || o->dy || o->fina || o->changed;
 }
 /* bytes del modo absoluto: paquetes de 6 con cabeceras fijas (b0 = 10xx0xxx, b3 = 11xx0xxx); si no encajan se resincroniza */
 static int syn_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
@@ -429,7 +427,14 @@ static int mouse_finish_packet(int32_t *out_dx, int32_t *out_dy, int *out_left_c
     return 1;
 }
 
-int mouse_wheel_take(void) { int w = mouse_wheel_acc; mouse_wheel_acc = 0; return w; }
+/* las muescas, tambien las que hayan hecho los dedos: para quien va de una en una */
+int mouse_wheel_take(void) { int w = mouse_wheel_acc + rueda_fina_acc / 65536; mouse_wheel_acc = 0; rueda_fina_acc %= 65536; rueda_dedos = 0; return w; }
+void mouse_rueda_prueba(int32_t fina, int dedos) { __atomic_add_fetch(&rueda_fina_acc, fina, __ATOMIC_RELAXED); if (dedos) rueda_dedos = dedos; }
+/* SOMA_1304_RUEDA: por separado, para el motor del desplazamiento (src/ui/gui_rueda.c) */
+int mouse_rueda_toma(int *muescas, int32_t *fina, int *dedos)
+{
+    *muescas = mouse_wheel_acc; *fina = __atomic_exchange_n(&rueda_fina_acc, 0, __ATOMIC_RELAXED); *dedos = rueda_dedos; mouse_wheel_acc = 0; rueda_dedos = 0; return *muescas || *fina || *dedos;
+}
 int mouse_ps2_paquete(void) { return mouse_intelli ? 4 : 3; }   /* SOMA_837: bytes de un paquete del raton PS/2 relativo */
 int mouse_right_take_click(void) { if (mouse_right_clicks > 0) { mouse_right_clicks--; return 1; } return 0; }
 

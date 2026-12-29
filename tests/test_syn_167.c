@@ -24,12 +24,13 @@ static void tp_pkt(uint8_t p[6], int dx, int dy, int buttons)
     p[4] = (uint8_t)dx; p[5] = (uint8_t)dy;
 }
 
-struct run { int32_t dx, dy, wheel; int lpress, rpress, lrel, rrel; uint8_t last; };
+struct run { int32_t dx, dy, wheel, fina; int suben, tocan; int lpress, rpress, lrel, rrel; uint8_t last; };
 static uint32_t T;
 static void feed(struct syn_state *s, const uint8_t p[6], struct run *r)
 {
     struct syn_out o; syn_process(s, p, T, &o); T += 12;
     r->dx += o.dx; r->dy += o.dy; r->wheel += o.wheel;
+    r->fina += o.fina; r->suben += o.dedos == 2; r->tocan += o.dedos == 1;                       /* SOMA_1304_RUEDA */
     if ((o.buttons & 1) && !(r->last & 1)) r->lpress++;
     if (!(o.buttons & 1) && (r->last & 1)) r->lrel++;
     if ((o.buttons & 2) && !(r->last & 2)) r->rpress++;
@@ -89,12 +90,15 @@ int main(int argc, char **argv)
     fresh(&s, 0); memset(&r, 0, sizeof r);
     for (int i = 0; i < 30; i++) { pkt(p, 3000, 2000 + i * 30, 70, 0, 0); feed(&s, p, &r); }
     CHECK(r.wheel >= 10 && r.dx == 0 && r.dy == 0, "desplazar: rueda %d dx %d dy %d", r.wheel, r.dx, r.dy);
+    CHECK(r.fina > r.wheel * 65536 / 3 && r.fina < r.wheel * 65536 * 5 / 4 && r.tocan == 1 && !r.suben, "desplazar fino: %d, tocan %d, suben %d", r.fina, r.tocan, r.suben);   /* SOMA_1304_RUEDA */
     pkt(p, 0, 0, 0, 6, 0); feed(&s, p, &r); idle(&s, 400, &r);
     CHECK(r.lpress == 0 && r.rpress == 0, "desplazar hizo clic");
+    CHECK(r.suben == 1, "al levantar los dedos: %d avisos", r.suben);
     /* natural: al reves */
     fresh(&s, 1); memset(&r, 0, sizeof r);
     for (int i = 0; i < 30; i++) { pkt(p, 3000, 2000 + i * 30, 70, 0, 0); feed(&s, p, &r); }
     CHECK(r.wheel <= -10, "natural: rueda %d", r.wheel);
+    CHECK(r.fina < 0, "natural fino: %d", r.fina);
 
     /* 5. clic fisico del clickpad: un dedo = izquierdo mantenido; dos dedos = derecho */
     fresh(&s, 0); memset(&r, 0, sizeof r);

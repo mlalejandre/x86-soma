@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "doc_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "doc.h"
 #include "doc_core.h"
 #include "doc_ia.h"
@@ -3710,9 +3711,9 @@ int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
         abre_menu(M_CTX, mx, my); r = 1;
     }
     if (wheel && dentro && !g_menu) {
-        if (g_ia_panel && mx > g_ax + g_aw) { g_ia_scroll -= wheel * 40; if (g_ia_scroll < 0) g_ia_scroll = 0; }
+        if (g_ia_panel && mx > g_ax + g_aw) { g_ia_scroll -= rueda_px(wheel, 40); if (g_ia_scroll < 0) g_ia_scroll = 0; }
         else if (keyboard_ctrl_held()) { g_zoom += wheel > 0 ? 10 : -10; if (g_zoom < 50) g_zoom = 50; if (g_zoom > 250) g_zoom = 250; }
-        else g_scroll -= wheel * 60;
+        else g_scroll -= rueda_px(wheel, 60);
         r = 1;
     }
     if (r) ++g_ver;

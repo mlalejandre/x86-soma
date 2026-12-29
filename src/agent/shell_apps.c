@@ -541,7 +541,7 @@ extern volatile int gui_rescue_inject;                            /* SOMA_221_RE
 static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
-    if (args && args[0] == 'r' && !(args[1] == 'a' && args[2] == 't') && !(args[1] == 'e' && args[2] == 's')) {   /* SOMA_816: "rescate" no es reiniciar */ gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
+    if (args && args[0] == 'r' && args[1] != 'u' && !(args[1] == 'a' && args[2] == 't') && !(args[1] == 'e' && args[2] == 's')) {   /* SOMA_816: "rescate" no es reiniciar */ gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
     else if (args && args[0] == 'b' && args[1] == 'o') {     /* SOMA_452_BORDE_VIVO: escritorio borde on|off (SOMA_489: 'ba' es la barra) */
         extern int her_borde_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
@@ -633,6 +633,17 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         int tipo = (q[0] == 'b') ? 1 : 2; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0');
         extern void clip_osd(int tipo, int pct); clip_osd(tipo, v); kprint("escritorio: tarjeta del brillo / volumen\n");
+    }
+    else if (args && args[0] == 'r' && args[1] == 'u') {   /* SOMA_1304_RUEDA: escritorio rueda [on|off|dedos N] */
+        extern int gui_rueda_on; extern uint32_t gui_rueda_cuadros, gui_rueda_peor, gui_rueda_suma; extern void gui_dedos_ve(int32_t muescas);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o') { gui_rueda_on = q[1] == 'n'; kprint(gui_rueda_on ? "escritorio: el desplazamiento, repartido en cuadros\n" : "escritorio: el desplazamiento, de muesca en muesca (hasta reiniciar)\n"); }
+        else if (q[0] == 'd') { while (*q && *q != ' ') q++; while (*q == ' ') q++; int neg = *q == '-', v = 0; if (neg) q++; while (*q >= '0' && *q <= '9' && v < 1000) v = v * 10 + (*q++ - '0'); gui_dedos_ve(neg ? -v : v); }
+        else {
+            const uint32_t n = gui_rueda_cuadros; kprint("desplazamiento: "); kprint(gui_rueda_on ? "repartido en cuadros; " : "de muesca en muesca; "); kprint_dec(n); kprint(" cuadros");
+            if (n) { kprint(", uno cada "); kprint_dec(gui_rueda_suma / n); kprint(" ms, el peor "); kprint_dec(gui_rueda_peor); kprint(" ms"); }
+            kprint("\n"); gui_rueda_cuadros = gui_rueda_peor = gui_rueda_suma = 0;
+        }
     }
     else if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 't') {   /* SOMA_801_LATIDO_JUSTO: escritorio raton X Y [rueda N] */
         extern void gui_raton_ve(int32_t x, int32_t y, int rueda);
@@ -830,7 +841,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                       : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio medir | escritorio raton X Y [rueda N] | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
+    else kprint("uso: escritorio reiniciar | escritorio medir | escritorio raton X Y [rueda N] | escritorio rueda [on|off|dedos N] | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }

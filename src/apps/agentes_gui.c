@@ -6,6 +6,7 @@
  *   - Misiones recientes (hora, como acabaron, cuanto duraron, quien trabajo) y la actividad (ordenes, busquedas, lecturas).
  * Los datos los lleva src/agent/agentes_reg.c. */
 #include "agentes_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "agentes_reg.h"
 #include "fb.h"
 #include "web_font.h"
@@ -261,7 +262,7 @@ int agentes_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
     int r = 0;
     if (wheel) {
         int total = L.bajo_y + 12 * 46 - L.y, max = total - L.h + 60; if (max < 0) max = 0;
-        g_scroll -= wheel * 40; if (g_scroll < 0) g_scroll = 0; if (g_scroll > max) g_scroll = max;   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
+        g_scroll -= rueda_px(wheel, 40); if (g_scroll < 0) g_scroll = 0; if (g_scroll > max) g_scroll = max;   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
         r = 1;
     }
     int hv = prob_de(&L, mx, my);

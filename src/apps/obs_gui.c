@@ -2,6 +2,7 @@
  * centro y cada emisor a su distancia; el elegido ensena su margen de error como una zona. A la derecha, el resumen del lugar o la
  * ficha del elegido. Todo se pulsa por una lista de zonas (g_z) que rehace cada pintado. */
 #include "obs_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "obs_srv.h"
 #include "obs_radar.h"
 #include "fb.h"
@@ -1331,9 +1332,9 @@ int obs_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         }
     } else g_arr = 0;
     if (wheel) {
-        if (g_vista == V_LISTA) g_lscroll -= wheel > 0 ? 1 : -1;
-        else if (g_vista == V_DIARIO) { g_dscroll -= wheel > 0 ? 1 : -1; if (g_dscroll > g_total_d - 5) g_dscroll = g_total_d - 5; if (g_dscroll < 0) g_dscroll = 0; }
-        else if (g_vista == V_RADAR && (a == Z_FONDO_MAPA || a == Z_EMISOR)) { int k = g_zoom; if (!k) for (k = 1; k < NZOOM - 1 && ZOOM[k] < g_r.max_mm; k++) { } k -= wheel > 0 ? 1 : -1; g_zoom = k < 1 ? 1 : k >= NZOOM ? 0 : k; }
+        if (g_vista == V_LISTA) g_lscroll -= rueda_filas(wheel, 1);
+        else if (g_vista == V_DIARIO) { g_dscroll -= rueda_filas(wheel, 1); if (g_dscroll > g_total_d - 5) g_dscroll = g_total_d - 5; if (g_dscroll < 0) g_dscroll = 0; }
+        else if (rueda_pasos(wheel) && g_vista == V_RADAR && (a == Z_FONDO_MAPA || a == Z_EMISOR)) { int k = g_zoom; if (!k) for (k = 1; k < NZOOM - 1 && ZOOM[k] < g_r.max_mm; k++) { } k -= wheel > 0 ? 1 : -1; g_zoom = k < 1 ? 1 : k >= NZOOM ? 0 : k; }
         r = 1;
     }
     if (r) g_gver++;

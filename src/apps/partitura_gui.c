@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "partitura_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "partitura.h"
 #include "partitura_glifos.h"
 #include "sinte.h"

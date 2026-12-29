@@ -7,6 +7,7 @@
  *    vista previa (texto, BMP, WAV, AVI), apertura segun el tipo y portapapeles (SOMA_PARCHE_PORTAPAPELES, incluido aqui).
  */
 #include "fm.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "llavero.h"          /* SOMA_585_CAJA_FUERTE */
 #include "fb.h"
 #include "gui_font.h"
@@ -163,6 +164,7 @@ struct fm_inst {
     int arr_sobre, arr_lado, arr_aqui;
     /* SOMA_767_BUSCAR: la busqueda que se ve (su numero), cuantos resultados se han puesto ya, si ya se ordeno, de que vista venia */
     uint32_t busca_gen; int busca_visto, busca_orden, busca_vista, busca_mira;
+    int fino, fino_de;         /* SOMA_1304_RUEDA: puntos que la primera fila asoma por encima, y con que scroll_offset: si algo lo cambia, ya no valen */
     int side_scroll;           /* SOMA_768: la barra lateral se desplaza con la rueda (favoritos y USB no siempre caben) */
     /* SOMA_770_PESTANAS: las pestanas (se piden al abrir la segunda), la que se ve, la del raton (x2, +1 en su x) y la de soltar */
     struct fm_tab *tabs; int ntabs, tab_act, tab_hover, arr_tab;
@@ -1476,6 +1478,8 @@ static void fm_crumb_go(int i) {
 /* ---- desplazamiento ---- */
 static int fm_total_rows(const struct fl *L) { return (file_count + L->cols - 1) / L->cols; }
 static int fm_first_row(const struct fl *L) { return scroll_offset / L->cols; }
+static int fm_rh(void) { return fm_mode == 1 ? FM_TILE_H : FM_ROW; }
+static int fm_fino(void) { return FMI->fino_de == scroll_offset && FMI->fino > 0 && FMI->fino < fm_rh() ? FMI->fino : 0; }
 static void fm_clamp_scroll(const struct fl *L) {
     int rows = fm_total_rows(L), first = fm_first_row(L), mx = rows - L->rows_vis;
     if (mx < 0) mx = 0;
@@ -1495,7 +1499,7 @@ static int fm_sb_thumb(const struct fl *L, int32_t *ty, int32_t *th) {
     if (mx <= 0 || track < 20) return 0;
     int h = track * L->rows_vis / rows; if (h < 28) h = 28;
     if (h > track) h = track;
-    *th = h; *ty = L->items_y + 4 + (track - h) * fm_first_row(L) / mx;
+    *th = h; *ty = L->items_y + 4 + (int32_t)((int64_t)(track - h) * (fm_first_row(L) * fm_rh() + fm_fino()) / ((int64_t)mx * fm_rh()));
     return track - h;
 }
 static void fm_sb_to(const struct fl *L, int32_t my) {
@@ -1512,10 +1516,10 @@ static int fm_item_at(const struct fl *L, int32_t mx, int32_t my) {
     if (mx < L->main_x || mx >= L->sb_x || my < L->items_y || my >= L->items_y + L->items_h) return -1;
     int idx;
     if (fm_mode == 1) {
-        int c = (mx - (L->main_x + 12)) / FM_TILE_W, r = (my - L->items_y) / FM_TILE_H;
+        int c = (mx - (L->main_x + 12)) / FM_TILE_W, r = (my - L->items_y + fm_fino()) / FM_TILE_H;
         if (c < 0 || c >= L->cols) return -1;
         idx = scroll_offset + r * L->cols + c;
-    } else idx = scroll_offset + (my - L->items_y) / FM_ROW;
+    } else idx = scroll_offset + (my - L->items_y + fm_fino()) / FM_ROW;
     return (idx >= 0 && idx < file_count) ? idx : -1;
 }
 
@@ -2076,10 +2080,10 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         ftx(mx0 + (mw - ftw(a, 15)) / 2, cy + 78, 22, a, 15, KC_TXT, 1);
         ftx(mx0 + (mw - ftw(b, 12)) / 2, cy + 102, 18, b, 12, KC_DIM, 0);
     } else if (fm_mode == 0) {
-        for (int r = 0; r < L.rows_vis + 1; ++r) {
+        for (int r = 0; r < L.rows_vis + 2; ++r) {
             int idx = scroll_offset + r;
             if (idx >= file_count) break;
-            int32_t ry = L.items_y + r * FM_ROW;
+            int32_t ry = L.items_y + r * FM_ROW - fm_fino(); if (ry >= L.items_y + L.items_h) break;
             struct fm_item *it = &file_list[idx];
             int sel = (it->marca & 1) != 0, hov = (idx == fm_hover);   /* SOMA_763: todos los marcados */
             if (arr_aqui && FMI->arr_sobre == idx) { fb_fill_rounded_rect(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, 0x00173A5E); fb_stroke_rrect_aa(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, 0xFF38BDF8u); }   /* SOMA_764 */
@@ -2105,11 +2109,11 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
             ftx(L.col_size, ry, FM_ROW, sb, 12, sel ? 0x00C8D7EA : KC_DIM, 0);
         }
     } else {
-        for (int r = 0; r < L.rows_vis + 1; ++r) for (int c = 0; c < L.cols; ++c) {
+        for (int r = 0; r < L.rows_vis + 2; ++r) for (int c = 0; c < L.cols; ++c) {
             int idx = scroll_offset + r * L.cols + c;
             if (idx >= file_count) break;
             struct fm_item *it = &file_list[idx];
-            int32_t tx0 = mx0 + 12 + c * FM_TILE_W, ty0 = L.items_y + r * FM_TILE_H;
+            int32_t tx0 = mx0 + 12 + c * FM_TILE_W, ty0 = L.items_y + r * FM_TILE_H - fm_fino(); if (ty0 >= L.items_y + L.items_h) break;
             int sel = (it->marca & 1) != 0, hov = (idx == fm_hover);   /* SOMA_763: todos los marcados */
             if (arr_aqui && FMI->arr_sobre == idx) { fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0x00173A5E); fb_stroke_rrect_aa(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0xFF38BDF8u); }   /* SOMA_764 */
             else if (sel) { fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, KC_SELBG); fb_stroke_rrect_aa(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0xFF2F6FB0u); }
@@ -2136,7 +2140,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     if (arr_aqui && FMI->arr_aqui)                                /* SOMA_764_ARRASTRAR: caeria en la carpeta que se ve */
         fb_stroke_rrect_aa(L.main_x + 3, L.items_y + 1, L.sb_x - L.main_x - 4, L.items_h - 3, 8, 0xFF38BDF8u);
     if (FMI->banda) {                                             /* SOMA_763_SELECCION_MULTIPLE: el rectangulo */
-        int32_t off = fm_first_row(&L) * (fm_mode == 1 ? FM_TILE_H : FM_ROW);
+        int32_t off = fm_first_row(&L) * (fm_mode == 1 ? FM_TILE_H : FM_ROW) + fm_fino();
         int32_t x0 = L.main_x + (FMI->bx0 < FMI->bx1 ? FMI->bx0 : FMI->bx1), x1 = L.main_x + (FMI->bx0 < FMI->bx1 ? FMI->bx1 : FMI->bx0);
         int32_t y0 = L.items_y - off + (FMI->by0 < FMI->by1 ? FMI->by0 : FMI->by1), y1 = L.items_y - off + (FMI->by0 < FMI->by1 ? FMI->by1 : FMI->by0);
         if (y0 < L.items_y) y0 = L.items_y;
@@ -2819,7 +2823,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
             int rh = fm_mode == 1 ? FM_TILE_H : FM_ROW;
             FMI->banda = 1; FMI->banda_ctrl = ctrl || shift; FMI->banda_t = 0;
             FMI->bx0 = FMI->bx1 = mx - L.main_x;
-            FMI->by0 = FMI->by1 = my - L.items_y + fm_first_row(&L) * rh;
+            FMI->by0 = FMI->by1 = my - L.items_y + fm_first_row(&L) * rh + fm_fino();
             return 0;
         }
         uint64_t now = timer_get_uptime_ms();
@@ -2854,7 +2858,7 @@ static void fm_banda_mueve(const struct fl *L, int32_t mx, int32_t my) {
         scroll_offset = r * L->cols;
     }
     int32_t cw = L->sb_x - L->main_x, ch = fm_total_rows(L) * rh;
-    int32_t cx = mx - L->main_x, cy = my - L->items_y + fm_first_row(L) * rh;
+    int32_t cx = mx - L->main_x, cy = my - L->items_y + fm_first_row(L) * rh + fm_fino();
     if (cx < 0) cx = 0;
     if (cx > cw) cx = cw;
     if (cy < 0) cy = 0;
@@ -2928,15 +2932,17 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
     if (left_held && fm_sb_drag) { fm_sb_to(&L, my); return 1; }
     if (wheel && inside && mx >= L.x && mx < L.x + L.side_w && my >= L.body_y) {   /* SOMA_768: la barra lateral */
         int total = side_y(&L, SIDE_N - 1) + SIDE_ITEM_H + 8 + FMI->side_scroll - L.body_y, max = total - L.body_h;
-        FMI->side_scroll -= wheel * SIDE_ITEM_H * 2;
+        FMI->side_scroll -= rueda_px(wheel, SIDE_ITEM_H * 2);
         if (FMI->side_scroll > max) FMI->side_scroll = max;
         if (FMI->side_scroll < 0) FMI->side_scroll = 0;
         redraw = 1;
     }
     if (wheel && inside && mx >= L.main_x && mx < L.main_x + L.main_w) {
-        int r = fm_first_row(&L) - wheel * (fm_mode == 1 ? 1 : 3);
-        scroll_offset = (r < 0 ? 0 : r) * L.cols;
-        fm_clamp_scroll(&L);
+        const int rh = fm_rh(), mxr = fm_total_rows(&L) - L.rows_vis; int px = fm_first_row(&L) * rh + fm_fino() - rueda_px(wheel, rh * (fm_mode == 1 ? 1 : 3));      /* SOMA_1304_RUEDA: de punto en punto */
+        if (px > mxr * rh) px = mxr * rh;
+        if (px < 0) px = 0;
+        scroll_offset = px / rh * L.cols; fm_clamp_scroll(&L);
+        FMI->fino = px % rh; FMI->fino_de = scroll_offset;
         redraw = 1;
     }
     int hi = inside && !left_held ? fm_item_at(&L, mx, my) : -1;

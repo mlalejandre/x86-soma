@@ -3,6 +3,7 @@
  * dos minutos de historial. La CPU y la memoria se reparten por "dueno" (acct.h): cada aplicacion de la GUI, RamFS, la pantalla,
  * el nucleo... aunque todas las ventanas compartan el hilo de la GUI. Los hilos llevan su propio tiempo de CPU. */
 #include "sysmon.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "fb.h"
 #include "fs.h"
 #include "mem.h"
@@ -765,7 +766,7 @@ int sysmon_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
 {
     (void)mx; (void)my; (void)x; (void)y; (void)w; (void)h;
     if (!wheel) return 0;
-    if (g_sec == S_PROC || g_sec == S_HW) { g_scroll -= wheel > 0 ? 3 : -3; /* SOMA_928_RUEDA_UNICA */ if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }
-    if (g_sec == S_LOG) { g_scroll += wheel < 0 ? 3 : -3; if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }   /* SOMA_610: hacia arriba, lo anterior */
+    if (g_sec == S_PROC || g_sec == S_HW) { g_scroll -= rueda_filas(wheel, 3); /* SOMA_928_RUEDA_UNICA */ if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }
+    if (g_sec == S_LOG) { g_scroll -= rueda_filas(wheel, 3); if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }   /* SOMA_610: hacia arriba, lo anterior */
     return 0;
 }

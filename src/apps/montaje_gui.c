@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "montaje_gui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "montaje.h"
 #include "montaje_core.h"
 #include "montaje_sonido.h"   /* SOMA_626_MONTAJE_SONIDO */
@@ -1143,10 +1144,10 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
         return r;
     }
     if (wheel) {
-        if (dentro(&R_LISTA, mx, my)) { scroll_bib -= wheel * FILA_H; /* SOMA_928_RUEDA_UNICA (la linea de tiempo, horizontal, como estaba) */ r = 1; }
+        if (dentro(&R_LISTA, mx, my)) { scroll_bib -= rueda_px(wheel, FILA_H); /* SOMA_928_RUEDA_UNICA (la linea de tiempo, horizontal, como estaba) */ r = 1; }
         else if (dentro(&R_TL, mx, my)) {
             if (keyboard_ctrl_held()) { if (wheel > 0) zoom = zoom < 3000 ? zoom * 3 / 2 : zoom; else zoom = zoom > 25 ? zoom * 2 / 3 : zoom; }   /* SOMA_949: hacia arriba acerca, como en el navegador y Documentos */
-            else tl_scroll -= wheel * 90;                          /* SOMA_949: hacia abajo avanza, como en todas las listas (928) */
+            else tl_scroll -= rueda_px(wheel, 90);                          /* SOMA_949: hacia abajo avanza, como en todas las listas (928) */
             r = 1;
         }
         if (r) ver++;

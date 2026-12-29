@@ -75,5 +75,6 @@ static int gui_tactil_rueda(int32_t mx, int32_t my, uint32_t win_x, uint32_t win
         int h = tactil_muescas(&hz_tac_resto_x, dx, 160);
         if (h) { hoja_gui_rueda_horizontal(1); if (hoja_gui_mouse(mx, my, win_x, win_y, win_w, win_h, h, 0, 0)) { her_pinta_app(APP_HOJA); fb_present(); } hoja_gui_rueda_horizontal(0); }
     }
+    if (gui_rueda_on) return gui_tactil_px(current_app, mx, my, win_x, win_y, win_w, win_h) > 0 ? gui_rueda_directa(dy) : 0;      /* SOMA_1304_RUEDA */
     return tactil_muescas(&hz_tac_resto_y, dy, gui_tactil_px(current_app, mx, my, win_x, win_y, win_w, win_h));
 }

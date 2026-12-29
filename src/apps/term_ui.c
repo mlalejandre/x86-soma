@@ -1,5 +1,6 @@
 /* SOMA_PARCHE_024_TERM: ver term_ui.h */
 #include "term_ui.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "term_core.h"
 #include "mem.h" /* SOMA_203_INSTANCIAS */
 #include "fb.h"
@@ -866,7 +867,7 @@ int term_wheel(int notches)
     ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     if (popup) return 0;
-    tc_scroll_by(TC, notches * 3, G.rows > 0 ? G.rows : 10);
+    tc_scroll_by(TC, rueda_filas(notches, 3), G.rows > 0 ? G.rows : 10);
     return 1;
 }
 

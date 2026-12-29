@@ -3,6 +3,7 @@
  * modelo y registra el intercambio); "chat-img" baja las imagenes de la web. El modo Agente usa el hilo del agente de siempre
  * (gui_agent_submit_chat) y recibe la respuesta en chat_agente_fin. Las fases del agente llegan por chat_fase desde su hilo. */
 #include "chat.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "chat_core.h"
 #include "chat_md.h"
 #include "fb.h"
@@ -1627,11 +1628,11 @@ int chat_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint3
         r = 1;
     } else if (!held && g_arrastra) { g_arrastra = 0; r = 1; }
     if (wheel && dentro) {
-        int d = -wheel; if (d > 5) d = 5; if (d < -5) d = -5;      /* SOMA_286_YOUTUBE: positivo = rueda hacia arriba (sube; antes al reves), y cuenta cada paso */
-        if (g_modal == M_ARCH) g_ascroll += d * 68;
+        /* SOMA_286_YOUTUBE: positivo = rueda hacia arriba (sube; antes al reves), y cuenta cada paso */
+        if (g_modal == M_ARCH) g_ascroll -= rueda_px(wheel, 68);
         else if (!g_modal) {
-            if (g_side && w >= 640 && mx < (int32_t)x + SIDE_W) g_sscroll += d * 72;
-            else { g_scroll += d * 90; if (g_scroll < 0) g_scroll = 0; g_pegado = g_scroll >= g_max_scroll; }
+            if (g_side && w >= 640 && mx < (int32_t)x + SIDE_W) g_sscroll -= rueda_px(wheel, 72);
+            else { g_scroll -= rueda_px(wheel, 90); if (g_scroll < 0) g_scroll = 0; g_pegado = g_scroll >= g_max_scroll; }
         }
         r = 1;
     }

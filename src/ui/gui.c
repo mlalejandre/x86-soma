@@ -608,6 +608,7 @@ int gui_mac_delante(void) { return current_app == APP_SOMAMAC && her_num_windows
 int gui_emulador_delante(void) { return gui_pc_delante() || gui_mac_delante() || (current_app == APP_MEGADRIVE && her_num_windows > 0 && md_app_sincro() && md_app_teclado() && !gui_bloqueo_activo && !hzp_abierto && !hz_modal_abierta); }
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
+static int gui_rueda_toca(uint64_t now, int clic); static int gui_rueda_entrega(void); static void gui_rueda_fin(void);      /* SOMA_1304_RUEDA (gui_rueda.c) */
 #include "gui_web_completa.c"    /* SOMA_1037_COMPLETA: el navegador a pantalla completa */
 #include "gui_md_completa.c"     /* SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa */
 #include "gui_pc_completa.c"     /* SOMA_1210_PC_COMPLETA: y SOMA PC */
@@ -622,6 +623,7 @@ int gui_emulador_delante(void) { return gui_pc_delante() || gui_mac_delante() ||
 #include "gui_arrastre.c"        /* SOMA_764_ARRASTRAR: arrastrar y soltar entre ventanas */
 #include "gui_escritorio.c"      /* SOMA_771_ESCRITORIO: archivos en el escritorio y ordenarlos */
 #include "gui_dock.c"            /* SOMA_772_DOCK: el dock de la esquina (Papelera y lanzadores) */
+#include "gui_rueda.c"                                   /* SOMA_1304_RUEDA */
 #include "gui_tactil.c"          /* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo en la pantalla tactil */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
@@ -847,6 +849,13 @@ uint32_t gui_escritorio_medir(char *out, uint32_t max)
 /* SOMA_801_LATIDO_JUSTO: escritorio raton X Y [rueda N] (para las pruebas y make banco-escritorio): lleva el puntero a (X, Y) y gira la
  * rueda N muescas (+ = hacia arriba), entregandolo como un raton USB: pasa por el camino de siempre (resaltados, la rueda de la
  * ventana que esta debajo) */
+/* SOMA_1304_RUEDA: escritorio rueda dedos N: dos dedos que recorren N muescas en medio segundo y se levantan (desde el hilo de la orden) */
+void gui_dedos_ve(int32_t muescas)
+{
+    int32_t van = 0; mouse_rueda_prueba(0, 1);
+    for (int k = 1; k <= 40; k++) { const int32_t h = (int32_t)((int64_t)muescas * 65536 * k / 40); mouse_rueda_prueba(h - van, 0); van = h; gui_despierta(); thread_sleep(12); }
+    mouse_rueda_prueba(0, 2); gui_despierta();
+}
 void gui_raton_ve(int32_t x, int32_t y, int rueda)
 {
     int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
@@ -1732,7 +1741,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         int32_t m_dx = 0, m_dy = 0;
         int m_left_click = 0;
 
-        if (her_mouse_poll_merged(&m_dx, &m_dy, &m_left_click)) {
+        const int m_hay = her_mouse_poll_merged(&m_dx, &m_dy, &m_left_click), m_ru = gui_rueda_toca(timer_get_uptime_ms(), m_left_click);      /* SOMA_1304_RUEDA: o queda desplazamiento por hacer */
+        if (m_hay || m_ru) {
             if (m_left_click) { her_vr_clic = 1; her_vr_clic_app = current_app; }   /* SOMA_815_RESTO_DESDE */
             if (!mouse_left_held()) {
                 if (her_dragging && hz_col_previa && her_num_windows > 0) {   /* SOMA_476_HZ_COLUMNAS: soltar en el hueco ofrecido */
@@ -1851,7 +1861,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (agenda_gui_aviso() && current_app == APP_AGENDA) { her_pinta_app(APP_AGENDA); fb_present(); }   /* SOMA_272_AGENDA: avisos activos, con o sin ventana */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             {   /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
-                int wheel = mouse_wheel_take();
+                int wheel = gui_rueda_entrega();
                 wheel += gui_tactil_rueda(mouse_x, mouse_y, win_x, win_y, win_w, win_h);   /* SOMA_910_TACTIL_DESLIZA: un dedo arrastrado */
                 int rclick = mouse_right_take_click();
                 if (rclick && hz_clic_derecho(mouse_x, mouse_y, cur_w, cur_h)) {   /* SOMA_473_HZ_VENTANAS: menu de la ficha o del icono */
@@ -1860,7 +1870,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_WEB_BROWSER) browser_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held()); /* SOMA_PARCHE_NAVEGADOR */
                 if (current_app == APP_FILE_MANAGER && !her_dragging && !her_resizing) {   /* SOMA_PARCHE_028_UI */
                     if (fm_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick))
-                        her_pinta_app(APP_FILE_MANAGER);
+                        { her_pinta_app(APP_FILE_MANAGER); if (wheel) fb_present(); }
                 }
                 if (current_app == APP_AGENTS && !her_dragging && !her_resizing) {     /* SOMA_338_AGENTES: rueda y resaltado */
                     if (agentes_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { her_pinta_app(APP_AGENTS); fb_present(); }
@@ -1978,11 +1988,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     int redraw = 0;
                     if (wheel && term_wheel(wheel)) redraw = 1;
                     if (rclick && term_mouse_right(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) redraw = 1;
-                    if (redraw) her_pinta_app(APP_TERMINAL_SHELL);
+                    if (redraw) { her_pinta_app(APP_TERMINAL_SHELL); if (wheel) fb_present(); }
                 }
                 if (current_app == APP_WEB_BROWSER && rclick && point_in_rect(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) {   /* PARCHE 085 */
                     if (browser_right_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) her_refresh_all();
                 }
+                gui_rueda_fin();                                    /* SOMA_1304_RUEDA */
             }
 
             if (m_left_click && her_ayuda_clic(mouse_x, mouse_y)) m_left_click = 0;   /* SOMA_294_AYUDA: clic en una tarjeta de la ayuda */
@@ -3012,7 +3023,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
          * a 1 s; entre medias solo se sondean teclado y raton. Dormir 1 ms deja correr a idle. */
         {   /* SOMA_560_ESCRITORIO_ESPERA: hasta el siguiente latido (como mucho 8 ms) o hasta que llegue algo */
             uint32_t s = 1u;
-            if (gui_espera_on && hz_lq_quieto && !her_dragging && !her_resizing && !mouse_left_held() && !kgetc_ready() && !mouse_pendiente() && !mouse_lectura_frecuente()) {
+            if (gui_espera_on && hz_lq_quieto && !gui_rueda_viva() && !her_dragging && !her_resizing && !mouse_left_held() && !kgetc_ready() && !mouse_pendiente() && !mouse_lectura_frecuente()) {
                 uint64_t tn = timer_get_uptime_ms(), d = tn - her_last_anim;
                 s = d < her152_period ? (uint32_t)(her152_period - d) : 1u;
                 /* SOMA_569_REPOSO_VACIO: con el escritorio vacio y SOMA sin trabajo, hasta 50 ms (20 despertares por segundo en vez

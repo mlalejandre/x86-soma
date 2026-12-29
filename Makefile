@@ -1767,6 +1767,7 @@ test:
 	@echo "[prueba] test_selector_926"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_selector_926.c -o build/tests/test_selector_926 && ./build/tests/test_selector_926   # SOMA_926_SELECTOR: la logica del cuadro de abrir y guardar
 	@echo "[prueba] test_tema_barra_927"; python3 tests/test_tema_barra_927.py   # SOMA_927_TEMA_BARRA: la barra y los iconos con el tema claro
 	@echo "[prueba] test_rueda_928"; python3 tests/test_rueda_928.py   # SOMA_928_RUEDA_UNICA: la rueda y el dedo como en el navegador
+	@echo "[prueba] test_rueda_1304"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/ui tests/test_rueda_1304.c -o build/tests/test_rueda_1304 && ./build/tests/test_rueda_1304   # SOMA_1304_RUEDA: el movimiento del desplazamiento
 	@echo "[prueba] test_transicion_929"; python3 tests/test_transicion_929.py   # SOMA_929_TRANSICION: del logo al escritorio, fundido
 	@echo "[prueba] test_grabadora_930"; python3 tests/test_grabadora_930.py   # SOMA_930_GRABADORA: la Grabadora con el cuadro comun, y el cuadro se mueve
 	@echo "[prueba] test_consolas_931"; python3 tests/test_consolas_931.py   # SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa

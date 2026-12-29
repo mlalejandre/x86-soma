@@ -20,14 +20,15 @@ struct syn_state {
     int32_t acc_x, acc_y, scroll_acc;
     int prev_left_phys, prev_tp_buttons, phys_right; uint8_t btn_phys;
     /* toque pendiente (para no confundir un toque con el inicio de un arrastre) */
-    int tap_pending; uint32_t tap_t; int tap_btn;
+    int tap_pending; uint32_t tap_t; int tap_btn; int desplaza;   /* este toque ha desplazado (SOMA_1304) */
     /* estadisticas (orden trackpad) */
     uint32_t packets, bad, tp_packets, taps, rtaps, scrolls, palms;
     int last_w, last_z, last_fingers;
 };
 /* Salida de un paquete: movimiento del puntero en pixeles (dy positivo = hacia arriba, convencion PS/2), rueda (positivo =
  * arriba) y botones (bit 0 izquierdo, bit 1 derecho, bit 2 central) tal como deben quedar despues del paquete. */
-struct syn_out { int32_t dx, dy, wheel; uint8_t buttons; int changed; };
+struct syn_out { int32_t dx, dy, wheel; uint8_t buttons; int changed;
+    int32_t fina; uint8_t dedos; };      /* SOMA_1304_RUEDA: lo mismo que wheel sin partir en muescas, en 1/65536 de muesca; dedos: 1 = se acaba de tocar, 2 = se han levantado tras desplazar */
 
 void syn_init(struct syn_state *s, const struct syn_cfg *c);
 /* 1 = paquete valido (cabecera de modo absoluto: b0 = 10xx0xxx, b3 = 11xx0xxx) */

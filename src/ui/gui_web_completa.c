@@ -26,7 +26,8 @@ static void her_web_completa(uint32_t W, uint32_t H)
             if (dx || dy || clk) { ult_mov = now; cambia = 1; }
             if (clk) (void)browser_handle_click(mouse_x, mouse_y, 0, 0, W, H);
         }
-        browser_mouse(mouse_x, mouse_y, 0, 0, W, H, mouse_wheel_take(), mouse_left_held());
+        (void)gui_rueda_toca(timer_get_uptime_ms(), 0);                       /* SOMA_1304_RUEDA */
+        browser_mouse(mouse_x, mouse_y, 0, 0, W, H, gui_rueda_entrega(), mouse_left_held()); gui_rueda_fin();
         if (mouse_right_take_click()) { (void)browser_right_click(mouse_x, mouse_y, 0, 0, W, H); cambia = 1; }
         while (kgetc_ready()) { char c = kgetc(); if (c == 27) browser_completa_sal(); else browser_handle_key(c); cambia = 1; }
         (void)console_take_super(); (void)console_take_help();

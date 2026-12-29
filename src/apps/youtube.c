@@ -10,6 +10,7 @@
  *   - hilo mediad (media.c): decodifica y sincroniza; aqui solo se le pide el ultimo fotograma (media_frame).
  * Saltar es pedir el video otra vez desde otro segundo: el servicio lo vuelve a emitir desde ahi. */
 #include "youtube.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "yt_proto.h"
 #include "fb.h"
 #include "sysicon.h"
@@ -1515,12 +1516,12 @@ int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     if (tf_ready_ && tf_focus && tf_drag(&tf, mx, my, held_btn)) rd = 1;
     if (tfq_ready && q_focus && tf_drag(&tfq, mx, my, held_btn)) rd = 1;
     if (wheel && inside(mx, my, L.x, L.y, L.w, L.h)) {
-        if (view == V_BROWSE) scroll_px -= wheel * 60;
+        if (view == V_BROWSE) scroll_px -= rueda_px(wheel, 60);
         else if (L.sw && mx >= L.sx - 6) {
-            if (tab == T_NEXT) side_scroll -= wheel * 60;
-            else if (tab == T_INFO) info_scroll -= wheel * 51;
-            else if (tab == T_TEXT) tx_scroll -= wheel * 51;
-            else { chat_follow = 0; if (chat_scroll > (1 << 27)) chat_scroll = ym_ok ? ym_h : wc_chat.n * 17; chat_scroll -= wheel * 51; if (wheel < 0 && yb[YB_CHAT].on && chat_scroll >= yb[YB_CHAT].max) chat_follow = 1; }
+            if (tab == T_NEXT) side_scroll -= rueda_px(wheel, 60);
+            else if (tab == T_INFO) info_scroll -= rueda_px(wheel, 51);
+            else if (tab == T_TEXT) tx_scroll -= rueda_px(wheel, 51);
+            else { chat_follow = 0; if (chat_scroll > (1 << 27)) chat_scroll = ym_ok ? ym_h : wc_chat.n * 17; chat_scroll -= rueda_px(wheel, 51); if (wheel < 0 && yb[YB_CHAT].on && chat_scroll >= yb[YB_CHAT].max) chat_follow = 1; }
         }
         rd = 1;
     }

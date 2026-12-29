@@ -1,4 +1,5 @@
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "notepad.h"
 #include "fb.h"
 #include "gui_font.h"
@@ -1560,7 +1561,7 @@ int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
     if (left_held && np_dragging && moved) { np_clamp_scroll(&g); np_drag_to(&g, mx, my); redraw = 1; }
 
     if (wheel && inside) {
-        np_scroll -= wheel * 3 * NP_LINE_H;
+        np_scroll -= rueda_px(wheel, 3 * NP_LINE_H);
         np_clamp_scroll(&g);
         np_follow = 0;
         if (left_held && np_dragging) np_drag_to(&g, mx, my);

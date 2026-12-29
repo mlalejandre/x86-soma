@@ -204,6 +204,10 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
     if (op == W3C_NAVIGATE) { char u[8]; uint32_t i = 0; for (; i < 7 && i < len; i++) u[i] = ((const char *)data)[i]; u[i] = 0; g_local_ok = url_is_local(u); }
     if (op == W3C_HISTORY) g_local_ok = (na >= 2 && a[1] == 1);          /* a[1] = 1: la interfaz sabe que esa entrada del historial es local */
     struct qcmd *c;
+    /* SOMA_1304_RUEDA: la rueda viene repartida en cuadros: lo que aun no ha recogido el motor se suma (menos si un script la escucha: cada muesca es un aviso) */
+    if (op == W3C_INNER_SCROLL && na >= 5 && q_h != q_t && !(g_st && (g_st->inner_scroll & 2))) {
+        c = &q[(q_t - 1) % Q_N]; if (c->op == W3C_INNER_SCROLL && c->a[0] == a[0] && c->a[1] == a[1] && c->a[4] == a[4]) { int64_t y = (int64_t)c->a[2] + a[2], x = (int64_t)c->a[3] + a[3]; c->a[2] = (int32_t)(y > 100000 ? 100000 : y < -100000 ? -100000 : y); c->a[3] = (int32_t)(x > 100000 ? 100000 : x < -100000 ? -100000 : x); return c->seq; }
+    }
     if (q_h != q_t && (op == W3C_MOVE || op == W3C_SCROLL || op == W3C_VIEWPORT) && q[(q_t - 1) % Q_N].op == (uint32_t)op) c = &q[(q_t - 1) % Q_N];   /* solo cuenta la ultima */
     else {
         if (q_t - q_h >= Q_N) return 0;
@@ -629,7 +633,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
       clampi(&d, -(1 << 20), 1 << 20); g_scroll_pend += d; clampi(&g_scroll_pend, -(1 << 22), 1 << 22); }
     memcpy(g_st, in, ST_HDR);
     g_st->scroll_req = g_scroll_pend;               /* se conserva hasta que la interfaz lo recoge */
-    g_st->inner_scroll = !!g_st->inner_scroll;
+    g_st->inner_scroll &= 3;                        /* SOMA_1304_RUEDA: 1 = cajas con desplazamiento propio; 2 = la pagina escucha la rueda */
     if (g_st->url[0] && !url_is_local(g_st->url)) g_local_ok = 0;      /* la pagina ya es de la red: se acabaron los archivos locales */
     if (in->log_level && g_log_cb) g_log_cb((int)in->log_level, in->log_msg);
     return 0;

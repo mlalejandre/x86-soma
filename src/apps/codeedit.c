@@ -1,5 +1,6 @@
 /* PARCHE 093: editor de codigo profesional para SOMA Studio (Coder). Ver codeedit.h. */
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "codeedit.h"
 #include "fb.h"
 #include "gui_font.h"
@@ -734,7 +735,7 @@ int ce_mouse(int mx, int my, int held, int wheel)
     int rd = 0;
     if (tf_ok && pr_kind) { if (tf_drag(&tfa, mx, my, held)) rd = 1; if (tf_drag(&tfb, mx, my, held)) rd = 1; }
     if (wheel && mx >= g_x && mx < g_x + g_w && my >= g_y && my < g_y + g_h) {
-        top -= wheel * 3; /* SOMA_928_RUEDA_UNICA */ if (top > NL - 1) top = NL - 1; if (top < 0) top = 0; rd = 1;
+        top -= rueda_filas(wheel, 3); /* SOMA_928_RUEDA_UNICA */ if (top > NL - 1) top = NL - 1; if (top < 0) top = 0; rd = 1;
     }
     if (!held) { if (g_drag || g_sbdrag) rd = 1; g_drag = g_sbdrag = 0; return rd; }
     if (g_sbdrag) {

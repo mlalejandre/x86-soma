@@ -8,6 +8,7 @@
  *   Archivos    los archivos de los agentes de siempre (perfil, notas...), que se abren en Notas.
  * Leer y editar es inmediato (cerrojo de la memoria, poco rato); lo que tarda lo hace el hilo de la memoria (memoria_gui_pide). */
 #include "memview.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "fb.h"
 #include "gui_font.h"
 #include "web_font.h"
@@ -1289,15 +1290,15 @@ int memview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     }
     if (held && g_foco && tf_drag(g_foco, mx, my, held)) r = 1;
     if (wheel && dentro && !g_modal) {
-        int d = wheel > 0 ? -1 : 1;                              /* SOMA_286_YOUTUBE: positivo = rueda hacia arriba (mouse.c): sube */
+        const int w = wheel;                              /* SOMA_286_YOUTUBE: positivo = rueda hacia arriba (mouse.c): sube */
         if (g_tab == T_EXP) {
             int lw = g_ww - 32 >= 1000 ? 320 : (g_ww - 32) * 34 / 100;
-            if (mx < g_wx + 16 + lw) g_tscroll += d * 3; else g_cscroll += d * 3 * (CARD_H + CARD_G) / 2;
-        } else if (g_tab == T_BUS) g_rscroll += d * 92;
-        else if (g_tab == T_CAR) g_kscroll += d * 95;
-        else if (g_tab == T_ARC) g_ascroll += d * 58;
+            if (mx < g_wx + 16 + lw) g_tscroll -= rueda_filas(w, 3); else g_cscroll -= rueda_px(w, 3 * (CARD_H + CARD_G) / 2);
+        } else if (g_tab == T_BUS) g_rscroll -= rueda_px(w, 92);
+        else if (g_tab == T_CAR) g_kscroll -= rueda_px(w, 95);
+        else if (g_tab == T_ARC) g_ascroll -= rueda_px(w, 58);
         r = 1;
-    } else if (wheel && g_modal == M_EDIT && g_foco == &f_edit) { f_edit.scroll -= wheel > 0 ? 2 : -2; /* SOMA_928_RUEDA_UNICA */ if (f_edit.scroll < 0) f_edit.scroll = 0; r = 1; }
+    } else if (wheel && g_modal == M_EDIT && g_foco == &f_edit) { f_edit.scroll -= rueda_filas(wheel, 2); /* SOMA_928_RUEDA_UNICA */ if (f_edit.scroll < 0) f_edit.scroll = 0; r = 1; }
     if (r) cambia();
     return r;
 }

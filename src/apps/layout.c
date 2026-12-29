@@ -15,6 +15,7 @@
  *  - Abajo: el subagente "maquetador" escribe documentos LaTeX a partir de una peticion (y se guardan en /workspace/documento.tex).
  *  - Compatibilidad: los documentos #SOMA-LAYOUT v1 de antes se convierten a LaTeX al cargarlos. */
 #include "acceso.h"      /* SOMA_363_ACCESO */
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "layout.h"
 #include "fb.h"
 #include "gui_font.h"
@@ -721,7 +722,7 @@ int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_
     int inside = mx >= L.x && mx < L.x + L.w && my >= L.y && my < L.y + L.h;
     int hv = inside ? hit_button(&L, mx, my) : -1;
     if (hv != ly_hover) { ly_hover = hv; redraw = 1; }
-    if (wheel && mx >= L.area_x && mx < L.x + L.w && my >= L.area_y && my < L.pr_y) ly_scroll -= wheel * 48; /* SOMA_928_RUEDA_UNICA */
+    if (wheel && mx >= L.area_x && mx < L.x + L.w && my >= L.area_y && my < L.pr_y) ly_scroll -= rueda_px(wheel, 48); /* SOMA_928_RUEDA_UNICA */
     if (ly_drag_sb) {
         if (!held) ly_drag_sb = 0;
         else { int track = L.area_h - 8, ch = content_height(&L); if (ch > 0 && track > 0) ly_scroll = ly_drag_s0 + (my - ly_drag_y0) * ch / track; }
@@ -882,7 +883,7 @@ int layout_area_raton(int32_t mx, int32_t my, int x, int y, int w, int h, int wh
         if (th && (my < ty || my >= ty + th)) { int track = L.area_h - 8; ly_scroll = (my - L.area_y - 4 - th / 2) * ms / (track - th > 0 ? track - th : 1); }
         ly_drag_sb = 1; ly_drag_y0 = my; ly_drag_s0 = ly_scroll;
     }
-    if (wheel && dentro) ly_scroll -= wheel * 48; /* SOMA_928_RUEDA_UNICA */
+    if (wheel && dentro) ly_scroll -= rueda_px(wheel, 48); /* SOMA_928_RUEDA_UNICA */
     if (ly_drag_sb && !clic) {
         if (!held) ly_drag_sb = 0;
         else { int track = L.area_h - 8, ch = content_height(&L); if (ch > 0 && track > 0) ly_scroll = ly_drag_s0 + (my - ly_drag_y0) * ch / track; }

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1304_RUEDA -->
+### Desplazarse, sin saltos (1304) (1304)
+
+- La rueda arranca y frena suave, el trackpad mueve las ventanas punto a punto y sigue un poco al levantar los dedos. Vale para el navegador y para todas las demás ventanas.
+
 <!-- SOMA_1303_TROZOS -->
 ### Dibujos que salían vacíos (1303) (1303)
 

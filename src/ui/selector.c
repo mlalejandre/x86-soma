@@ -2,6 +2,7 @@
  * Lee las carpetas como Archivos: Mi unidad y los USB exFAT con unid_listar, los USB FAT (solo lectura) con medios_fat_listar. No
  * sale de lo de la persona: lo mas alto es «Mi unidad» y cada USB. */
 #include "selector.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "fb.h"
 #include "sysicon.h"
 #include "fs.h"
@@ -600,7 +601,7 @@ int selector_rueda(struct selector *s, int pasos)
 {
     ++g_sel_gen;
     if (!s->activo) return SEL_NADA;
-    s->desde += pasos * 3;
+    s->desde -= rueda_filas(-pasos, 3);
     if (s->desde > s->n - s->caben) s->desde = s->n - s->caben;
     if (s->desde < 0) s->desde = 0;
     return SEL_SIGUE;

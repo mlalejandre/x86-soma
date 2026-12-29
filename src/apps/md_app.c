@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "md_app.h"
+#include "rueda.h"   /* SOMA_1304_RUEDA */
 #include "md_core.h"
 #include "emu_sis.h"        /* SOMA_378_MASTER_SYSTEM: varias consolas */
 #include "sms.h"
@@ -2794,12 +2795,12 @@ int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
     if (!held && g_held_ant) { tf_drag(tf, mx, my, 0); inseguro = 1; }
     g_held_ant = held;
     if (g_barra_arr) { if (held) { if (barra_arrastra(my)) { r = 1; if (g_barra_arr != BARRA_REJILLA) inseguro = 1; } } else g_barra_arr = 0; }   /* SOMA_724: arrastrar la barra (SOMA_802: la de la rejilla solo la mueve) */
-    if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= wheel * 30; r = inseguro = 1; }   /* SOMA_703: la lista de consolas */
-    else if (wheel && g_modo == MO_BIBLIO) { g_scroll -= wheel * (g_fila_h / 2); g_cur_vis = 0; r = 1; }   /* SOMA_702: media fila, y se llega deslizando */
-    else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= wheel * 40; r = 1; }
-    else if (wheel && g_modo == MO_COLECCION) { g_col_scroll -= wheel * 40; r = 1; }   /* SOMA_853 */   /* SOMA_724: la ficha de la consola */
-    else if (wheel && g_modo == MO_FICHA) { g_ficha_scroll -= wheel * 40; r = 1; }   /* SOMA_746: y la de un juego */
-    else if (wheel && g_modo == MO_ELIGE) { g_pk.scroll -= wheel * 3; r = 1; }   /* SOMA_732: la lista de imagenes */
+    if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= rueda_px(wheel, 30); r = inseguro = 1; }   /* SOMA_703: la lista de consolas */
+    else if (wheel && g_modo == MO_BIBLIO) { g_scroll -= rueda_px(wheel, g_fila_h / 2); g_cur_vis = 0; r = 1; }   /* SOMA_702: media fila, y se llega deslizando */
+    else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= rueda_px(wheel, 40); r = 1; }
+    else if (wheel && g_modo == MO_COLECCION) { g_col_scroll -= rueda_px(wheel, 40); r = 1; }   /* SOMA_853 */   /* SOMA_724: la ficha de la consola */
+    else if (wheel && g_modo == MO_FICHA) { g_ficha_scroll -= rueda_px(wheel, 40); r = 1; }   /* SOMA_746: y la de un juego */
+    else if (wheel && g_modo == MO_ELIGE) { g_pk.scroll -= rueda_filas(wheel, 3); r = 1; }   /* SOMA_732: la lista de imagenes */
     if (g_modo == MO_BIBLIO && jt_raton(mx, my)) r = 1;                  /* SOMA_702: la tarjeta bajo el raton */
     if (g_modo != MO_BIBLIO) inseguro = 1;                               /* SOMA_802: el repintado por trozos es de la Juegoteca */
     if (g_paddles && g_modo == MO_JUEGO && g_jugando && g_img_w > 0) {  /* SOMA_691_ATARI_MANDOS: el raton es el paddle */
