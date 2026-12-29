@@ -3,6 +3,7 @@
 #include "web_raster_150.h" /* SOMA_150_WEB_RASTER */
 #include "web_font.h"
 #include "fb.h"
+#include "web_px.h"
 /* PARCHE 085: el contenido de las paginas no usa los ajustes de fuente de la interfaz */
 #define wf_draw(x, y, s, n, px, c, fl, a) wf_draw((x), (y), (s), (n), (px), (c), (fl) | WF_RAW | WF_WEB, (a))
 #define wf_width64(s, n, px, fl) wf_width64((s), (n), (px), (fl) | WF_RAW | WF_WEB)
@@ -2395,6 +2396,35 @@ static void rrect(struct wpt *P, int x, int y, int w, int h, int r, uint32_t arg
 struct ic152 { uint32_t serial; int w, h, radius, alpha, opaque_mid; uint32_t *px; uint32_t bytes; uint64_t used; };
 static struct ic152 s_ic152[32];
 static uint32_t s_ic152_bytes; static uint64_t s_ic152_tick;
+/* SOMA_1300_PIXELES: escalar una imagen (la primera vez que se ve cada una, y un <canvas> cada vez que cambia). Por cada punto se hacian de una a nueve divisiones de 64 bits para saber
+ * que columnas mirar, iguales en todas las filas: ahora, una tabla. Y si las muestras son opacas (casi siempre), el promedio sale sin dividir */
+static int *esc_columnas(int iw, int w, int nsx, int px0, int n)
+{
+    int *xt = (int *)kmalloc((size_t)n * (size_t)nsx * sizeof(int)); if (!xt) return 0;
+    for (int i = 0; i < n; i++) for (int si = 0; si < nsx; si++) { int sx = (int)(((int64_t)(px0 + i) * iw * nsx + (int64_t)si * iw + iw / 2) / ((int64_t)w * nsx)); xt[i * nsx + si] = sx >= iw ? iw - 1 : sx; }
+    return xt;
+}
+/* los puntos px0..px0+n de la fila py de la imagen mostrada a w x h; 1 si han salido todos opacos */
+static int esc_fila(const struct wimginfo *ii, int iw, int ih, int w, int h, int nsx, int nsy, int radius, int alpha, const int *xt, int px0, int n, int py, uint32_t *o)
+{
+    const uint32_t *F[3] = { 0, 0, 0 }; const uint32_t cnt = (uint32_t)(nsx * nsy); int todo = 1;
+    for (int sj = 0; sj < nsy; sj++) { int sy = (int)(((int64_t)py * ih * nsy + (int64_t)sj * ih + ih / 2) / ((int64_t)h * nsy)); F[sj] = ii->px + (size_t)(sy >= ih ? ih - 1 : sy) * (size_t)iw; }
+    const int cyp = radius <= 0 ? 0 : py < radius ? radius - py : py >= h - radius ? py - (h - radius - 1) : 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t rb = 0, ag = 0; const int *xq = xt + (size_t)i * (size_t)nsx, px = px0 + i;
+        for (int sj = 0; sj < nsy; sj++) for (int si = 0; si < nsx; si++) { const uint32_t c = F[sj][xq[si]]; rb += c & PX_RB; ag += (c >> 8) & PX_RB; }
+        const int cxp = !cyp ? 0 : px < radius ? radius - px : px >= w - radius ? px - (w - radius - 1) : 0;
+        if (px_todas_opacas(ag, cnt) && !cxp && alpha >= 255) { o[i] = px_promedio(rb, ag, cnt); continue; }
+        if (!(ag >> 16)) { o[i] = 0; todo = 0; continue; }
+        uint32_t r = 0, g = 0, bl = 0; const uint32_t a = ag >> 16;
+        for (int sj = 0; sj < nsy; sj++) for (int si = 0; si < nsx; si++) { const uint32_t c = F[sj][xq[si]], ca = c >> 24; r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; bl += (c & 255) * ca; }
+        uint32_t oa = a / cnt; const uint32_t orr = r / a, og = g / a, ob = bl / a;
+        if (cxp && cyp) { int d2 = cxp * cxp + cyp * cyp, r2 = radius * radius; if (d2 > r2 + radius) oa = 0; else if (d2 > r2 - radius) oa = oa * (uint32_t)(r2 + radius - d2) / (uint32_t)(2 * radius + 1); }
+        oa = oa * (uint32_t)alpha / 255u; if (oa != 255u) todo = 0;
+        o[i] = (oa << 24) | (orr << 16) | (og << 8) | ob;
+    }
+    return todo;
+}
 /* devuelve 1 si todas las filas fuera de las esquinas quedaron opacas (alfa 255): se pueden copiar sin mezclar */
 static int scale_rows152(const struct wimginfo *ii, int w, int h, int radius, int alpha, uint32_t *out)
 {
@@ -2403,31 +2433,9 @@ static int scale_rows152(const struct wimginfo *ii, int w, int h, int radius, in
     int nsx = stepx >= 2 ? wmin(stepx, 3) : 1, nsy = stepy >= 2 ? wmin(stepy, 3) : 1;
     if (radius > w / 2) radius = w / 2;
     if (radius > h / 2) radius = h / 2;
-    for (int py = 0; py < h; py++) {
-        int sys[3];
-        for (int sj = 0; sj < nsy; sj++) { int sy = (int)(((int64_t)py * ih * nsy + (int64_t)sj * ih + ih / 2) / ((int64_t)h * nsy)); sys[sj] = sy >= ih ? ih - 1 : sy; }
-        uint32_t *o = out + (size_t)py * (size_t)w;
-        for (int px = 0; px < w; px++) {
-            uint32_t r = 0, g = 0, bl = 0, a = 0, cnt = 0;
-            for (int sj = 0; sj < nsy; sj++) {
-                const uint32_t *row = ii->px + (size_t)sys[sj] * iw;
-                for (int si = 0; si < nsx; si++) {
-                    int sx = (int)(((int64_t)px * iw * nsx + (int64_t)si * iw + iw / 2) / ((int64_t)w * nsx)); if (sx >= iw) sx = iw - 1;
-                    uint32_t c = row[sx], ca = c >> 24;
-                    r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; bl += (c & 255) * ca; a += ca; cnt++;
-                }
-            }
-            uint32_t oa = cnt ? a / cnt : 0, orr = a ? r / a : 0, og = a ? g / a : 0, ob = a ? bl / a : 0;
-            if (radius > 0) {
-                int cxp = px < radius ? radius - px : (px >= w - radius ? px - (w - radius - 1) : 0), cyp = py < radius ? radius - py : (py >= h - radius ? py - (h - radius - 1) : 0);
-                if (cxp && cyp) { int d2 = cxp * cxp + cyp * cyp, r2 = radius * radius; if (d2 > r2 + radius) oa = 0; else if (d2 > r2 - radius) oa = oa * (uint32_t)(r2 + radius - d2) / (uint32_t)(2 * radius + 1); }
-            }
-            oa = oa * (uint32_t)alpha / 255u;
-            if (oa != 255u && py >= radius && py < h - radius) opaque_mid = 0;
-            o[px] = (oa << 24) | (orr << 16) | (og << 8) | ob;
-        }
-    }
-    return opaque_mid;
+    int *xt = esc_columnas(iw, w, nsx, 0, w); if (!xt) return -1;
+    for (int py = 0; py < h; py++) if (!esc_fila(ii, iw, ih, w, h, nsx, nsy, radius, alpha, xt, 0, w, py, out + (size_t)py * (size_t)w) && py >= radius && py < h - radius) opaque_mid = 0;
+    kfree(xt); return opaque_mid;
 }
 static const struct ic152 *icache_get152(const struct wimginfo *ii, int w, int h, int radius, int alpha)
 {
@@ -2447,7 +2455,7 @@ static const struct ic152 *icache_get152(const struct wimginfo *ii, int w, int h
         if (empty >= 0 && s_ic152_bytes + bytes <= (uint32_t)SOMA_WEB_IMG_CACHE_KB * 1024u) {
             struct ic152 *e = &s_ic152[empty];
             uint32_t *px = (uint32_t *)kmalloc(bytes); if (!px) return 0;
-            e->opaque_mid = scale_rows152(ii, w, h, radius, alpha, px);
+            e->opaque_mid = scale_rows152(ii, w, h, radius, alpha, px); if (e->opaque_mid < 0) { kfree(px); return 0; }
             e->serial = ii->serial; e->w = w; e->h = h; e->radius = radius; e->alpha = alpha; e->px = px; e->bytes = bytes; e->used = s_ic152_tick;
             s_ic152_bytes += bytes;
             return e;
@@ -2508,42 +2516,11 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     int nsx = stepx >= 2 ? wmin(stepx, 3) : 1, nsy = stepy >= 2 ? wmin(stepy, 3) : 1;
     if (radius > w / 2) radius = w / 2;
     if (radius > h / 2) radius = h / 2;
-    /* tabla de columnas de origen (evita divisiones de 64 bits por pixel) */
-    int *xt = (int *)kmalloc((size_t)vw * nsx * sizeof(int)); if (!xt) { kfree(tmp); return; }
-    for (int i = 0; i < vw; i++) for (int si = 0; si < nsx; si++) {
-        int px = x0 + i - x; int sx = (int)(((int64_t)px * iw * nsx + (int64_t)si * iw + iw / 2) / ((int64_t)w * nsx)); if (sx >= iw) sx = iw - 1; xt[i * nsx + si] = sx;
-    }
-    int opaque_fast = (nsx == 1 && nsy == 1 && radius == 0 && alpha >= 255);
+    int *xt = esc_columnas(iw, w, nsx, x0 - x, vw); if (!xt) { kfree(tmp); return; }
     for (int row0 = 0; row0 < vh; row0 += tile_rows) {
-        int nr = vh - row0 < tile_rows ? vh - row0 : tile_rows;
-        for (int j = row0; j < row0 + nr; j++) {
-        int py = y0 + j - y;
-        if (opaque_fast) {
-            int sy = (int)(((int64_t)py * ih + ih / 2) / h); if (sy >= ih) sy = ih - 1;
-            const uint32_t *row = ii->px + (size_t)sy * iw; uint32_t *o = tmp + (size_t)(j - row0) * vw;
-            for (int i = 0; i < vw; i++) o[i] = row[xt[i]];
-            continue;
-        }
-        int sys[3];
-        for (int sj = 0; sj < nsy; sj++) { int sy = (int)(((int64_t)py * ih * nsy + (int64_t)sj * ih + ih / 2) / ((int64_t)h * nsy)); sys[sj] = sy >= ih ? ih - 1 : sy; }
-        for (int i = 0; i < vw; i++) {
-            int px = x0 + i - x; uint32_t r = 0, g = 0, bl = 0, a = 0, cnt = 0;
-            for (int sj = 0; sj < nsy; sj++) {
-                const uint32_t *row = ii->px + (size_t)sys[sj] * iw;
-                for (int si = 0; si < nsx; si++) {
-                    uint32_t c = row[xt[i * nsx + si]], ca = c >> 24;
-                    r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; bl += (c & 255) * ca; a += ca; cnt++;
-                }
-            }
-            uint32_t oa = cnt ? a / cnt : 0, orr = a ? r / a : 0, og = a ? g / a : 0, ob = a ? bl / a : 0;
-            if (radius > 0) {
-                int cxp = px < radius ? radius - px : (px >= w - radius ? px - (w - radius - 1) : 0), cyp = py < radius ? radius - py : (py >= h - radius ? py - (h - radius - 1) : 0);
-                if (cxp && cyp) { int d2 = cxp * cxp + cyp * cyp, r2 = radius * radius; if (d2 > r2 + radius) oa = 0; else if (d2 > r2 - radius) oa = oa * (uint32_t)(r2 + radius - d2) / (uint32_t)(2 * radius + 1); }
-            }
-            oa = oa * (uint32_t)alpha / 255u;
-            tmp[(size_t)(j - row0) * (size_t)vw + (size_t)i] = (oa << 24) | (orr << 16) | (og << 8) | ob;
-        }
-        }
+        int nr = vh - row0 < tile_rows ? vh - row0 : tile_rows, opaca = 1;
+        for (int j = row0; j < row0 + nr; j++) opaca &= esc_fila(ii, iw, ih, w, h, nsx, nsy, radius, alpha, xt, x0 - x, vw, y0 + j - y, tmp + (size_t)(j - row0) * (size_t)vw);
+        if (opaca) fb_blit(x0, y0 + row0, tmp, vw, nr, vw); else
         fb_blit_alpha(x0, y0 + row0, tmp, vw, nr, vw);
     }
     kfree(xt);
@@ -2716,6 +2693,7 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         int iw = 0, ih = 0; const uint32_t *ipx = 0;
         if (wd_canvas.img && wd_canvas.img(n, &iw, &ih, &ipx)) {
             struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1;
+            if (fb_firma && wd_canvas.suyo) { int q[5] = { iw, ih, cw, ch, alpha }; fb_firma_op(cx_, cy_, cw, ch, fb_firma_de((uint64_t)wd_canvas.suyo << 8 | 16, q, sizeof q)); break; }      /* SOMA_1300: para saber si ha cambiado basta su numero: se escalaba entero dos veces por cuadro */
             draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);
         }
         break; }

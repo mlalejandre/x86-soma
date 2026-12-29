@@ -30,8 +30,8 @@ Quince webs grabadas, ventana de 1900 x 940, el 29 de diciembre. Desplazarse va 
 | Medidor de fluidez y ritmo de los cuadros | hecho: [1297](PARCHE_1297_RITMO.md) |
 | Al mover el ratón, pulsar y escribir, solo los estilos que pueden cambiar | hecho: [1298](PARCHE_1298_RATON.md) |
 | Imágenes: no volver a buscar la misma en cada `drawImage`; proporción del `<canvas>` | hecho: [1299](PARCHE_1299_IMAGENES.md) |
-| Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | siguiente |
-| Al pintar la página, de un lienzo solo lo que cambia | |
+| Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | hecho: [1300](PARCHE_1300_PIXELES.md) |
+| Al pintar la página, de un lienzo solo lo que cambia | siguiente (desde el 1300 ya no se escala dos veces por cuadro) |
 | Filtros y sombras de CSS: guardar lo que no cambia | |
 | SSE2 y AVX2 para mover píxeles en el proceso del navegador | |
 | Repartir entre núcleos lo grande | |
@@ -39,3 +39,22 @@ Quince webs grabadas, ventana de 1900 x 940, el 29 de diciembre. Desplazarse va 
 | JavaScript: índices de listas y bucles de cuentas | |
 | Capas guardadas para lo que se anima con `transform` y `opacity` | largo |
 | JavaScript compilado a instrucciones | largo |
+
+## Dónde se está, del 1296 al 1300
+
+Cuadros por segundo en el banco (60 es el tope):
+
+| Página | 1296 | 1300 |
+|---|---|---|
+| Animación de CSS sobre un bloque grande | 37 | 60 |
+| 200 círculos de un SVG que cambian | 35 | 60 |
+| Diálogo sobre un fondo desenfocado | 17 | 49 |
+| Barras con sombra en un lienzo | 32 | 60 |
+| 1500 partículas en un lienzo | 45 | 58 |
+| 400 dibujos girados en un lienzo | 26 | 34 |
+| Foto incrustada, veinte trozos por cuadro | 14 | 55 |
+| Lienzo de 1400 x 1400 con dos imágenes girando | 12 | 19 |
+| Contador mientras llegan 40 fotos | 4 | 31 |
+| Cada punto de una imagen calculado en JavaScript | 11 | 12 |
+
+Lo que sigue por debajo de 60 necesita SSE2 o AVX2 (los dibujos girados) o un JavaScript más rápido (la última).

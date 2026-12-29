@@ -1097,6 +1097,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: animaciones a 60 cuadros por segundo aunque pintarlas cueste, sin frenarse mientras llegan las fotos, y un medidor de fluidez ([1297](docs/PARCHE_1297_RITMO.md)). <!-- SOMA_1297_RITMO -->
 - Navegador: el ratón y, sobre todo, el teclado contestan mucho antes en las webs grandes ([1298](docs/PARCHE_1298_RATON.md)). <!-- SOMA_1298_RATON -->
 - Navegador: las páginas con imágenes incrustadas ya no se frenan al dibujarlas, y los lienzos no salen estirados ([1299](docs/PARCHE_1299_IMAGENES.md)). <!-- SOMA_1299_IMAGENES -->
+- Navegador: fotos, sombras, desenfoques y lienzos, alrededor del doble de rápidos con los mismos puntos ([1300](docs/PARCHE_1300_PIXELES.md)). <!-- SOMA_1300_PIXELES -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

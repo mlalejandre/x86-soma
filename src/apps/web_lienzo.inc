@@ -44,6 +44,7 @@ static int cv_junta(uint32_t *dst, uint32_t *s, int W, int H, const int *z, cons
         for (int x = t.x0; x < t.x1; x++) {
             uint32_t v = f && x >= r.x0 && x < r.x1 ? f[x - r.x0] : 0; int k = q ? q[x] : 255; if (!k || (!v && !todo)) continue;
             if (!v && !o[x]) continue;
+            if (!op && k == 255 && o[x] >> 24 == 255) { o[x] = pre_sobre(o[x], v); continue; }      /* SOMA_1300: sobre algo opaco sale opaco */
             uint32_t a = premul(o[x]), b = cv_op(op, a, v); if (k < 255) b = pre_mez(a, b, (uint32_t)(k + (k >> 7)));
             o[x] = cv_despre(b);
         }

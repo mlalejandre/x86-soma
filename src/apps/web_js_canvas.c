@@ -14,6 +14,7 @@
  *     getImageData, putImageData y createImageData.
  * Todo con enteros (coordenadas en 1/256 de pixel) salvo la transformacion, que va en f64 de software como el resto del motor.
  * El texto y las imagenes de la pagina llegan por wd_canvas (web_html.c): este archivo esta tambien en programas sin maquetador. */
+#include "web_px.h"
 #include "web_js_i.h"
 #include "web_css.h"
 #include "web_font.h"
@@ -57,6 +58,7 @@ struct cvs {
     int32_t *pp2; uint8_t *pf2; uint32_t np2, cap2, sub02; f64 ux2, uy2, sx02, sy02; uint32_t *capa; int suc[4], crudo;   /* SOMA_1011: el lienzo aparte y lo que tiene sucio; crudo: sin el (clearRect) */
     void *gl; int glw, glh;             /* SOMA_1136: su contexto de WebGL (src/user/gl) */
     int has2, aparte;   /* trazado guardado mientras se usa un Path2D */
+    uint32_t gen;                       /* SOMA_1300: el numero de su ultimo dibujo */
 };
 static struct cvs *g_cv; static uint32_t g_cv_bytes;
 void (*wcv_gl_libera)(void *g); void (*wcv_gl_pinta)(void *g, uint32_t *px, int w, int h, int pantalla);   /* SOMA_1136_WEBGL: los pone gljs.c */
@@ -141,12 +143,12 @@ static int cv_size(struct cvs *c)
     uint32_t b = (uint32_t)w * (uint32_t)h * 4u;
     if (g_cv_bytes + b > cv_total()) return 0;
     c->px = (uint32_t *)kmalloc(b); if (!c->px) return 0;
-    memset(c->px, 0, b); g_cv_bytes += b; wd_canvas.serial++;
+    memset(c->px, 0, b); g_cv_bytes += b; c->gen = ++wd_canvas.serial;
     return 1;
 }
 static int cv_img(const struct wnode *n, int *w, int *h, const uint32_t **px)   /* para la maquetacion: el canvas como imagen */
 {
-    for (struct cvs *c = g_cv; c; c = c->next) if (c->n == n && c->px) { if (c->gl) wcv_gl_pinta(c->gl, c->px, c->w, c->h, 1); *w = c->w; *h = c->h; *px = c->px; return 1; }
+    for (struct cvs *c = g_cv; c; c = c->next) if (c->n == n && c->px) { if (c->gl) wcv_gl_pinta(c->gl, c->px, c->w, c->h, 1); *w = c->w; *h = c->h; *px = c->px; wd_canvas.suyo = c->gl ? 0 : c->gen; return 1; }
     return 0;
 }
 static struct cvs *cv_get(struct jrt *rt, jv v)
@@ -359,10 +361,12 @@ static uint32_t pat_px(const struct cvpat *q, int64_t x, int64_t y)
     if (q->rep & 2) { y %= q->h; if (y < 0) y += q->h; } else if (y < 0 || y >= q->h) return 0;
     return q->px[(size_t)y * (size_t)q->w + (size_t)x];
 }
-static uint32_t entre(uint32_t a, uint32_t b, uint32_t c, uint32_t d, int fx8, int fy8)    /* SOMA_1011: cuatro pixeles (alfa sin premultiplicar), entre los cuatro */
+static inline uint32_t entre(uint32_t a, uint32_t b, uint32_t c, uint32_t d, int fx8, int fy8)    /* SOMA_1011: cuatro pixeles (alfa sin premultiplicar), entre los cuatro */
 {
     if (a == b && a == c && a == d) return a;
-    uint32_t w[4] = { (uint32_t)((256 - fx8) * (256 - fy8)), (uint32_t)(fx8 * (256 - fy8)), (uint32_t)((256 - fx8) * fy8), (uint32_t)(fx8 * fy8) }, p[4] = { a, b, c, d }; uint64_t A = 0, q[3] = { 0, 0, 0 };
+    if (!((a | b | c | d) >> 24)) return 0;
+    uint32_t w[4] = { (uint32_t)((256 - fx8) * (256 - fy8)), (uint32_t)(fx8 * (256 - fy8)), (uint32_t)((256 - fx8) * fy8), (uint32_t)(fx8 * fy8) }, p[4] = { a, b, c, d }; if ((a & b & c & d) >> 24 == 255) return px_entre_opacos(a, b, c, d, w);      /* SOMA_1300 */
+    uint64_t A = 0, q[3] = { 0, 0, 0 };
     for (int i = 0; i < 4; i++) { uint64_t k = (uint64_t)w[i] * (p[i] >> 24); A += k; for (int j = 0; j < 3; j++) q[j] += k * ((p[i] >> (8 * j)) & 255); }
     if (!A) return 0;
     uint32_t o = (uint32_t)((A + 32768) >> 16) << 24; for (int j = 0; j < 3; j++) o |= (uint32_t)((q[j] + A / 2) / A) << (8 * j); return o;
@@ -448,12 +452,36 @@ static void comp_row(struct cvs *c, const struct csrc *S, int y, int x0, int x1,
 {
     const struct cvst *st = &c->st; const uint8_t *mk = st->mask ? st->mask->m + (size_t)y * (size_t)c->w : 0;
     uint32_t *row = c->px + (size_t)y * (size_t)c->w; if (c->px == c->capa) ensucia(c, x0, y, x1, y + 1);
+    if (!S->kind && !mk && (st->comp == 0 || st->comp == 3)) {              /* SOMA_1300_PIXELES: un color liso, lo de casi todos los dibujos: por tramos enteros y sin divisiones */
+        const uint32_t s = S->p->col, lleno = (s & 0xFFFFFFu) | 0xFF000000u; const int A = (int)(s >> 24) * st->alpha / 256;
+        for (int x = x0; x < x1;) {
+            const int cv = cov[x - x0], a = cv == 256 ? A : (int)((s >> 24) * (uint32_t)cv / 256u) * st->alpha / 256; int z = x + 1; while (z < x1 && cov[z - x0] == cv) z++;
+            if (a <= 0) { x = z; continue; }
+            if (st->comp == 3) { if (a >= 255) for (; x < z; x++) row[x] &= 0xFFFFFFu; else for (; x < z; x++) row[x] = blend(row[x], s, a, 3); }
+            else if (a >= 255) for (; x < z; x++) row[x] = lleno;
+            else for (; x < z; x++) { const uint32_t d = row[x]; row[x] = d >> 24 == 255 ? px_sobre_opaco(d, s, (uint32_t)a) : !(d >> 24) ? (s & 0xFFFFFFu) | (uint32_t)a << 24 : blend(d, s, a, 0); }
+        }
+        return;
+    }
+    if (S->kind == 1 && S->glen2 > 0 && !st->comp) {                         /* SOMA_1300: un degradado recto: el sitio en la tabla avanza sumando (cociente y resto), sin dividir en cada punto */
+        const int64_t N = (((int64_t)x0 * 256 + 128 - S->gx0) * S->gdx + ((int64_t)y * 256 + 128 - S->gy0) * S->gdy) * 1023, dN = 256 * S->gdx * 1023, G = S->glen2;
+        int64_t q = N / G, rs = N % G, dq = dN / G, dr = dN % G; if (rs < 0) { rs += G; q--; }
+        if (dr < 0) { dr += G; dq--; }
+        for (int x = x0; x < x1; x++, q += dq, rs += dr) {
+            if (rs >= G) { rs -= G; q++; }
+            int cv = cov[x - x0]; if (mk) cv = cv * mk[x] / 255;
+            if (!cv) continue;
+            const uint32_t s = S->lut[q < 0 ? 0 : q > 1023 ? 1023 : q]; const int a = (int)((s >> 24) * (uint32_t)cv / 256u) * st->alpha / 256; if (a <= 0) continue;
+            row[x] = a >= 255 ? (s & 0xFFFFFFu) | 0xFF000000u : row[x] >> 24 == 255 ? px_sobre_opaco(row[x], s, (uint32_t)a) : blend(row[x], s, a, 0);
+        }
+        return;
+    }
     for (int x = x0; x < x1; x++) {
         int cv = cov[x - x0]; if (!cv) continue;
         if (mk) { cv = cv * mk[x] / 255; if (!cv) continue; }
         uint32_t s = src_at(S, x, y); int a = (int)((s >> 24) * (uint32_t)cv / 256u) * st->alpha / 256;
         if (a <= 0 && c->st.comp != 2) continue;
-        row[x] = blend(row[x], s, a, c->st.comp);
+        row[x] = c->st.comp == 0 && row[x] >> 24 == 255 && a < 255 ? px_sobre_opaco(row[x], s, (uint32_t)a) : blend(row[x], s, a, c->st.comp);
     }
 }
 /* mode 0: pinta con S; mode 1: nueva mascara de recorte (out, w*h) */
@@ -474,8 +502,14 @@ static void raster(struct cvs *c, struct crast *R, int evenodd, const struct csr
     uint32_t *act = (uint32_t *)kmalloc((size_t)R->ne * 4u);
     if (!acc || !cov || !xs || !act) goto out;
     int32_t *part = acc + span + 2;
-    uint32_t nact = 0, next = 0;
+    uint32_t nact = 0, next = 0; int glo = 0, ghi = 0, recta = 0;
     for (int y = ya; y < yb; y++) {
+        /* SOMA_1300: si la fila de antes solo tenia lados verticales y ninguno empieza ni acaba en esta, es la misma: un rectangulo se calcula una vez */
+        if (recta && !mout && (next >= R->ne || R->e[next].y0 >= y * 256 + 256)) {
+            uint32_t i = 0; while (i < nact && R->e[act[i]].y1 >= y * 256 + 256) i++;
+            if (i == nact) { if (ghi > glo) comp_row(c, S, y, xa + glo, xa + ghi, cov); continue; }
+        }
+        recta = 0;
         memset(acc, 0, (size_t)(span + 2) * 8u);
         int lo = span, hi = 0;
         for (int sub = 0; sub < 4; sub++) {
@@ -513,6 +547,7 @@ static void raster(struct cvs *c, struct crast *R, int evenodd, const struct csr
             }
         }
         if (hi > span) hi = span;
+        if (!mout) { recta = 1; for (uint32_t i = 0; i < nact && recta; i++) { const struct cedge *E = &R->e[act[i]]; recta = E->x0 == E->x1 && E->y0 <= y * 256 && E->y1 >= y * 256 + 256; } glo = lo; ghi = hi; }
         if (lo >= hi) { if (mout) memset(mout + (size_t)y * W, 0, (size_t)W); continue; }
         int32_t run = 0;
         for (int i = 0; i < lo; i++) run += acc[i];
@@ -771,6 +806,14 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
 }
 
 /* ------------------------------------------------------------ drawImage */
+/* de [x0, x1), los x para los que lo <= paso * x < hi (en 1/65536), con holgura */
+static void img_tramo(int64_t paso, int64_t lo, int64_t hi, int64_t *x0, int64_t *x1)
+{
+    if (!paso) { if (hi < 0 || lo > 65536) *x1 = *x0; return; }
+    if (paso < 0) { const int64_t t = -lo; lo = -hi; hi = t; paso = -paso; }
+    const int64_t a = lo / paso - 2, b = hi / paso + 3; if (a > *x0) *x0 = a; if (b < *x1) *x1 = b;
+    if (*x1 < *x0) *x1 = *x0;
+}
 static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int salpha, f64 sx, f64 sy, f64 sw, f64 sh, f64 dx, f64 dy, f64 dw, f64 dh)
 {
     if (!spx || sw0 <= 0 || sh0 <= 0 || f64_eq(sw, F64_ZERO) || f64_eq(sh, F64_ZERO) || f64_eq(dw, F64_ZERO) || f64_eq(dh, F64_ZERO)) return;
@@ -812,9 +855,12 @@ static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int
     if (c->px == c->capa && bx0 < bx1 && by0 < by1) ensucia(c, (int)bx0, (int)by0, (int)bx1, (int)by1);
     for (int64_t yy = by0; yy < by1; yy++) {
         uint32_t *row = c->px + (size_t)yy * (size_t)c->w; const uint8_t *mk = st->mask ? st->mask->m + (size_t)yy * (size_t)c->w : 0;
-        for (int64_t xx = bx0; xx < bx1; xx++) {
-            int64_t cx = xx * 65536 + 32768, cy = yy * 65536 + 32768;
-            int64_t u = (ia * cx + ib * cy) / 65536 + ie, v = (ic * cx + id * cy) / 65536 + iff;
+        int64_t x0 = bx0, x1 = bx1, nu = ib * (yy * 65536 + 32768) + ia * 32768, nv = id * (yy * 65536 + 32768) + ic * 32768; const int64_t du = ia * 65536, dv = ic * 65536;
+        /* SOMA_1300_PIXELES: el tramo de la fila que cae dentro de la imagen (con dos puntos de mas por lado; lo exacto lo mira cada punto). Con un dibujo girado, la mitad caia fuera */
+        img_tramo(ia, ux0 - ie - nu / 65536, ux1 - ie - nu / 65536, &x0, &x1); img_tramo(ic, vy0 - iff - nv / 65536, vy1 - iff - nv / 65536, &x0, &x1);
+        nu += du * x0; nv += dv * x0;
+        for (int64_t xx = x0; xx < x1; xx++, nu += du, nv += dv) {
+            const int64_t u = nu / 65536 + ie, v = nv / 65536 + iff;
             if (u < ux0 || v < vy0 || u >= ux1 || v >= vy1) continue;
             uint32_t s;
             if (box) {
@@ -833,7 +879,8 @@ static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int
             } else {
                 int iu = (int)(u >> 16), iv = (int)(v >> 16); s = spx[(size_t)iv * (size_t)sw0 + iu]; if (!salpha) s |= 0xFF000000u;
             }
-            int a = (int)(s >> 24) * st->alpha / 256; if (mk) a = a * mk[xx] / 255;
+            int a = (int)(s >> 24) * st->alpha / 256; if (mk && mk[xx] != 255) a = a * mk[xx] / 255;
+            if (!st->comp) { const uint32_t d = row[xx]; if (a >= 255) { row[xx] = (s & 0xFFFFFFu) | 0xFF000000u; continue; } if (a <= 0) continue; if (d >> 24 == 255) { row[xx] = px_sobre_opaco(d, s, (uint32_t)a); continue; } }
             row[xx] = blend(row[xx], s, a, st->comp);
         }
     }
@@ -907,7 +954,7 @@ static void pinta_r(struct cvs *c, struct crast *R, int evenodd, int trazo)     
         int32_t dx = F.fase == 1 ? fx(c->st.sdx) : 0, dy = F.fase == 1 ? fx(c->st.sdy) : 0;
         src_init(S, trazo ? &c->st.stroke : &c->st.fill, &c->st); cr_mueve(R, dx, dy); if (R->ne) raster(c, R, evenodd, S, 0); cr_mueve(R, -dx, -dy);
     }
-    kfree(S); wd_canvas.serial++;
+    kfree(S); c->gen = ++wd_canvas.serial;
 }
 static void fill_path(struct cvs *c, int evenodd, int clip)
 {
@@ -978,7 +1025,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     f64 a[9]; for (int i = 0; i < 9; i++) a[i] = numeric && op != O_GETTF && op != O_RESETTF ? num(rt, ARG(2 + i)) : F64_ZERO;
     switch (op) {
     case O_SIZE:
-        if (js_truthy(ARG(2)) && c->px) { memset(c->px, 0, (size_t)c->w * (size_t)c->h * 4u); cv_reset(c); wd_canvas.serial++; }
+        if (js_truthy(ARG(2)) && c->px) { memset(c->px, 0, (size_t)c->w * (size_t)c->h * 4u); cv_reset(c); c->gen = ++wd_canvas.serial; }
         return jint(c->px ? 1 : 0);
     case O_PPUSH:                                            /* fill/stroke/clip(path2d): el trazado del contexto se aparta */
         if (c->aparte) return jundef();
@@ -1081,7 +1128,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         jstr *s = js_tostr(rt, ARG(2)); f64 x = num(rt, ARG(3)), y = num(rt, ARG(4)), mw = argc > 5 && ARG(5).t != JT_UNDEF ? num(rt, ARG(5)) : F64_NAN;
         if (!ok3(x, y, F64_ZERO) || !c->px) return jundef();
         for (struct cvfase F = aparta(c); sigue(c, &F);) do_text(c, s->d, s->len, x, y, mw, op == O_STROKETEXT);
-        wd_canvas.serial++; return jundef(); }
+        c->gen = ++wd_canvas.serial; return jundef(); }
     case O_MEASURE: {
         jstr *s = js_tostr(rt, ARG(2)); int asc = 0, dsc = 0, w = 0;
         if (wd_canvas.text_w) w = wd_canvas.text_w(s->d, s->len, st->fpx, cv_letra(c, st, st->fpx), &asc, &dsc); else { w = (int)s->len * st->fpx * 32; asc = st->fpx * 8 / 10; dsc = st->fpx / 5; }
@@ -1106,7 +1153,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
             if (nh > 0 && nh != h) { f64 k = f64_div(N(h), N(nh)); v[1] = fmul(v[1], k); v[3] = fmul(v[3], k); }
             do_image(c, px, w, h, al, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
         }
-        wd_canvas.serial++; return jundef(); }
+        c->gen = ++wd_canvas.serial; return jundef(); }
     case O_GETDATA: {
         int64_t x = f64_to_i64(f64_floor(a[0])), y = f64_to_i64(f64_floor(a[1])), w = f64_to_i64(f64_trunc(a[2])), h = f64_to_i64(f64_trunc(a[3]));
         if (w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > 16u * 1024u * 1024u / 4u) return jnull();
@@ -1144,7 +1191,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
                 c->px[(size_t)ty * (size_t)c->w + (size_t)tx] = ((uint32_t)s[3] << 24) | ((uint32_t)s[0] << 16) | ((uint32_t)s[1] << 8) | s[2];
             }
         }
-        wd_canvas.serial++; return jundef(); }
+        c->gen = ++wd_canvas.serial; return jundef(); }
     default: break;
     }
     return jundef();

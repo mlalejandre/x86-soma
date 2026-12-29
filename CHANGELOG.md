@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1300_PIXELES -->
+### El navegador dibuja más deprisa (1300)
+
+- Fotos escaladas, sombras, desenfoques, transparencias y lienzos cuestan alrededor de la mitad, con el mismo resultado punto por punto.
+
 <!-- SOMA_1299_IMAGENES -->
 ### El navegador: fotos incrustadas y lienzos (1299)
 

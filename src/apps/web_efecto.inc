@@ -2,24 +2,6 @@
  * todo lo de dentro, se dibuja aparte (color por alfa) y se le hace lo que toque, en este orden: filtros, recorte, mascara, opacidad y mezcla. */
 /* ---------------------------------------------------------------- desenfoque: tres medias seguidas, casi una gaussiana; de ancho con decimales */
 static uint32_t *s_ef_t; static size_t s_ef_tn;                         /* sitio de trabajo */
-static void media_fila(const uint32_t *s, uint32_t *d, int n, int r, uint32_t e, uint32_t inv)   /* ventana de 2r+1 mas los dos extremos con peso e/256 */
-{
-    uint32_t sm[4] = { 0, 0, 0, 0 };
-#define PX(i) s[(i) < 0 ? 0 : (i) >= n ? n - 1 : (i)]
-    for (int i = -r; i <= r; i++) { uint32_t p = PX(i); sm[0] += p & 255; sm[1] += (p >> 8) & 255; sm[2] += (p >> 16) & 255; sm[3] += p >> 24; }
-    for (int i = 0; i < n; i++) {
-        uint32_t a = PX(i - r - 1), b = PX(i + r + 1), o = 0;
-        for (int k = 0; k < 4; k++) { uint32_t v = (sm[k] << 8) + e * (((a >> (8 * k)) & 255) + ((b >> (8 * k)) & 255)); o |= (uint32_t)(((uint64_t)v * inv + (1u << 23)) >> 24) << (8 * k); }
-        d[i] = o; uint32_t f = PX(i - r);
-        for (int k = 0; k < 4; k++) sm[k] += ((b >> (8 * k)) & 255) - ((f >> (8 * k)) & 255);
-    }
-#undef PX
-}
-static void media_dir(uint32_t *b, uint32_t *o, int w, int h, int r, uint32_t e, uint32_t inv)   /* las filas de b, y se dejan de columnas en o */
-{
-    static uint32_t F[2][PF_MAX];
-    for (int y = 0; y < h; y++) { media_fila(b + (size_t)y * w, F[0], w, r, e, inv); media_fila(F[0], F[1], w, r, e, inv); media_fila(F[1], F[0], w, r, e, inv); for (int x = 0; x < w; x++) o[(size_t)x * h + y] = F[0][x]; }
-}
 static void desenfoca(uint32_t *b, int w, int h, int s16)               /* s16: desviacion en 1/16 de pixel */
 {
     if (s16 <= 2 || w <= 0 || h <= 0 || w > PF_MAX || h > PF_MAX) return;
@@ -29,15 +11,22 @@ static void desenfoca(uint32_t *b, int w, int h, int s16)               /* s16: 
     uint32_t *A = s_ef_t, *B = A + n / 2; if (!A) return;
     int64_t s = s16 / f; if (f > 1) { s = s * s - 16 * 16 * ((int64_t)f * f - 1) / (6 * (int64_t)f * f); s = s > 0 ? (int64_t)raiz32((uint32_t)s) : 0; }   /* reducir y ampliar ya desenfoca un poco */
     uint32_t d = raiz32((uint32_t)(4 * s * s + 256)) * 16; int r = (int)(d >> 8); r = r > 0 ? (r - 1) / 2 : 0; uint32_t e = (d - (uint32_t)(2 * r + 1) * 256) / 2, inv = (1u << 24) / ((uint32_t)(2 * r + 1) * 256 + 2 * e); if (e > 256) e = 256;
-    if (f == 1) { media_dir(b, A, w, h, r, e, inv); media_dir(A, b, h, w, r, e, inv); return; }
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-        uint32_t c[4] = { 0, 0, 0, 0 }, k = 0; for (int j = y * f; j < (y + 1) * f && j < h; j++) for (int i = x * f; i < (x + 1) * f && i < w; i++) { uint32_t p = b[(size_t)j * w + i]; c[0] += p & 255; c[1] += (p >> 8) & 255; c[2] += (p >> 16) & 255; c[3] += p >> 24; k++; }
-        A[(size_t)y * W + x] = (c[0] + k / 2) / k | ((c[1] + k / 2) / k) << 8 | ((c[2] + k / 2) / k) << 16 | ((c[3] + k / 2) / k) << 24; }
-    media_dir(A, B, W, H, r, e, inv); media_dir(B, A, H, W, r, e, inv);
-    for (int y = 0; y < h; y++) {                                         /* ampliar, entre los centros */
-        int v = (2 * y + 1) * 128 / f - 128, y0 = v < 0 ? 0 : v >> 8, y1 = y0 + 1 < H ? y0 + 1 : H - 1; uint32_t t = v < 0 ? 0 : (uint32_t)v & 255; const uint32_t *p = A + (size_t)y0 * W, *q = A + (size_t)y1 * W;
-        for (int x = 0; x < w; x++) { int u = (2 * x + 1) * 128 / f - 128, x0 = u < 0 ? 0 : u >> 8, x1 = x0 + 1 < W ? x0 + 1 : W - 1; uint32_t z = u < 0 ? 0 : (uint32_t)u & 255; b[(size_t)y * w + x] = pre_mez(pre_mez(p[x0], p[x1], z), pre_mez(q[x0], q[x1], z), t); }
+    uint32_t *F = (uint32_t *)kmalloc((size_t)(w > h ? w : h) * 40u); if (!F) return;      /* SOMA_1300_PIXELES: web_px.h */
+    if (f == 1) { px_media_dir(b, A, w, h, r, e, inv, F); px_media_dir(A, b, h, w, r, e, inv, F); kfree(F); return; }
+    px_reduce(b, A, w, h, W, H, f);
+    px_media_dir(A, B, W, H, r, e, inv, F); px_media_dir(B, A, H, W, r, e, inv, F);
+    /* ampliar, entre los centros. SOMA_1300: cada fila pequena se ensancha una vez y vale para las f filas que salen de ella */
+    uint32_t *L[2] = { F, F + w }; int de[2] = { -1, -1 };
+    for (int y = 0; y < h; y++) {
+        int v = (2 * y + 1) * 128 / f - 128, y0 = v < 0 ? 0 : v >> 8, y1 = y0 + 1 < H ? y0 + 1 : H - 1; uint32_t t = v < 0 ? 0 : (uint32_t)v & 255;
+        if (de[0] != y0 && de[1] == y0) { uint32_t *q = L[0]; L[0] = L[1]; L[1] = q; de[0] = y0; de[1] = -1; }
+        for (int k = 0; k < 2; k++) if (de[k] != (k ? y1 : y0)) {
+            const uint32_t *p = A + (size_t)(k ? y1 : y0) * W; uint32_t *o = L[k]; de[k] = k ? y1 : y0;
+            for (int x = 0; x < w; x++) { int u = (2 * x + 1) * 128 / f - 128, x0 = u < 0 ? 0 : u >> 8, x1 = x0 + 1 < W ? x0 + 1 : W - 1; o[x] = p[x0] == p[x1] ? p[x0] : pre_mez(p[x0], p[x1], u < 0 ? 0 : (uint32_t)u & 255); }
+        }
+        uint32_t *o = b + (size_t)y * w; for (int x = 0; x < w; x++) o[x] = L[0][x] == L[1][x] ? L[0][x] : pre_mez(L[0][x], L[1][x], t);
     }
+    kfree(F);
 }
 static void color_matriz(uint32_t *b, size_t n, const int32_t *m)
 {

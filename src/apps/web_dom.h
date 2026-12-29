@@ -180,6 +180,7 @@ int web_feat_off(const char *name);   /* SOMA_188: soma.<name>=off */
  * todos los programas que usan una de las dos partes, y algunas pruebas solo tienen una. */
 struct wd_canvas_hooks {
     uint32_t serial;                                                                     /* cambia con cada dibujo */
+    uint32_t suyo;                                                                       /* SOMA_1300: lo deja img: el numero del ultimo dibujo de ese canvas (0: no se sabe, es de WebGL) */
     int  (*img)(const struct wnode *n, int *w, int *h, const uint32_t **px);             /* pixeles de un canvas */
     void (*doc_free)(struct wdoc *d);
     void (*text)(uint8_t *mask, int mw, int mh, int x, int baseline, const char *s, uint32_t n, int px, int fl);   /* cobertura 0..255 */
