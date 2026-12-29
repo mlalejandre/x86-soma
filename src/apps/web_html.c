@@ -511,6 +511,7 @@ struct ps {
     struct wnode *stk[MAX_DEPTH + 4];
     int sp;
     int body_started, frag, skip_nl, fin_cab;
+    int dib;             /* SOMA_1303_TROZOS: el trozo va dentro de un <svg> o un <math> que ya esta en la pagina */
     int keep_comments;   /* SOMA_188 */
     struct wb txt;
     struct { struct wnode *n; const struct wnode *amb; } af[96]; int naf;      /* SOMA_1127 (web_html_cruces.inc): las letras abiertas y donde se abrio cada una */
@@ -728,9 +729,10 @@ static void sale_de_dibujo(struct ps *s, const char *nombre, const struct wnode 
         const struct wnode *q = s->stk[i]; if (q->tag == WT_SVG || (q->name && wu_streq(q->name, "math"))) k = i;
         else if (q->tag == WT_TITLE || (q->name && (wu_streq(q->name, "foreignobject") || wu_streq(q->name, "desc") || wu_streq(q->name, "mi") || wu_streq(q->name, "mo") || wu_streq(q->name, "mn") || wu_streq(q->name, "ms") || wu_streq(q->name, "mtext") || wu_streq(q->name, "annotation-xml")))) return;
     }
-    if (k < 0) return;
+    if (k < 0 && !s->dib) return;
     int si = wu_streq(nombre, "font") && (wd_attr(el, "color") || wd_attr(el, "face") || wd_attr(el, "size")); for (int i = 0; H[i] && !si; i++) si = wu_streq(H[i], nombre);
     if (!si) return;
+    if (k < 0) { if (s->sp > 1) pop_to(s, 1); return; }                /* SOMA_1303: el <svg> es el sitio donde va el trozo: hasta ahi */
     pop_to(s, k); sale_de_dibujo(s, nombre, el);                       /* un <svg> dentro de otro */
 }
 /* SOMA_1119: 1 = un <!doctype> de ahora; 2 = de los que piden el modo antiguo (la lista de la norma, la que se ve de verdad) */
@@ -869,8 +871,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
         p = q < end ? q + 1 : end;
         sale_de_dibujo(s, lname, el);
         /* SOMA_PARCHE_028_UI: dentro de <svg> (contenido foraneo) el cierre "/>" si cuenta: sin esto <path/><path/> quedaban anidados */
-        int foreign_leaf = 0;
-        if (self_close && tag != WT_SVG) { for (int i = s->sp - 1; i > 0; i--) if (s->stk[i]->tag == WT_SVG) { foreign_leaf = 1; break; } }
+        const int foreign_leaf = self_close && (tag == WT_SVG || (tag == WT_NONE && wu_streq(lname, "math")) || en_dibujo(s));      /* SOMA_1303: tambien en un trozo, y no en el HTML de un <foreignObject> */
 
         /* estructura implicita */
         if (tag == WT_HTML) {
@@ -906,7 +907,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
         if (foreign_leaf) { if (s->sp > 1 && cur(s) == el) s->sp--; continue; }
 
         /* elementos de texto crudo */
-        int in_svg = 0; if (tag == WT_TITLE || tag == WT_STYLE) for (int i = s->sp - 2; i > 0; i--) if (s->stk[i]->tag == WT_SVG || (s->stk[i]->tag == WT_NONE && wu_streq(s->stk[i]->name, "math"))) { in_svg = 1; break; }   /* SOMA_188: <title> de SVG no es el del documento */
+        const int in_svg = tag == WT_TITLE && en_dibujo(s);   /* SOMA_188: <title> de SVG no es el del documento */
         if (in_svg && tag == WT_TITLE) { /* elemento normal dentro de <svg> */ }
         else if (tag == WT_SCRIPT || tag == WT_STYLE || tag == WT_TEXTAREA || tag == WT_TITLE || (tag == WT_NOSCRIPT && !s_sin_sombra) || tag == WT_IFRAME ||      /* SOMA_1127: en DOMParser no hay guiones: <noscript> se lee como lo demas */
             (tag == WT_NONE && (wu_streq(lname, "xmp") || wu_streq(lname, "noembed") || wu_streq(lname, "noframes") || wu_streq(lname, "plaintext")))) {
@@ -958,16 +959,28 @@ void wd_parse(struct wdoc *d, const char *html, uint32_t len)
     wb_free(&s->txt); kfree(s); if (!s_sin_sombra) sombras_declaradas(d);
 }
 
-void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len)
+/* SOMA_1303_TROZOS: lo que se ponga dentro de n se lee como dibujo (los nombres, y <circle/> se cierra solo) */
+static int en_dibujo_de(const struct wnode *n)
+{
+    for (const struct wnode *a = n; a && a->type == WN_ELEM; a = a->parent) {
+        if (a->tag == WT_NONE && a->name && (wu_streq(a->name, "foreignobject") || wu_streq(a->name, "desc"))) return 0;
+        if (a->tag == WT_SVG || (a->f2 & F2_SVG) || (a->tag == WT_NONE && a->name && wu_streq(a->name, "math"))) return 1;
+    }
+    return 0;
+}
+void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len) { wd_parse_fragment_en(d, ctx, ctx, html, len); }
+/* sitio: donde va a ir (outerHTML e insertAdjacentHTML lo leen aparte y luego lo ponen) */
+void wd_parse_fragment_en(struct wdoc *d, struct wnode *ctx, const struct wnode *sitio, const char *html, uint32_t len)
 {
     struct ps *s = (struct ps *)kmalloc(sizeof(struct ps)); if (!s) return;
     memset(s, 0, sizeof(*s));
-    s->d = d; s->stk[0] = ctx; s->sp = 1; s->frag = 1; s->body_started = 1; s->keep_comments = !web_feat_off("htmlparse");
+    s->d = d; s->stk[0] = ctx; s->sp = 1; s->frag = 1; s->dib = en_dibujo_de(sitio); s->body_started = 1; s->keep_comments = !web_feat_off("htmlparse");
     const char *suyo = html; html = wd_sin_cr(html, &len);
     /* SOMA_1004: dentro de estos todo es texto (textarea.innerHTML = '&lt;b&gt;' es la forma corriente de quitar entidades) */
     if (ctx->tag == WT_TEXTAREA || ctx->tag == WT_TITLE) { wd_decode_entities(html, len, &s->txt); flush_text(s); }
     else if (ctx->tag == WT_STYLE || ctx->tag == WT_SCRIPT) { wb_addn(&s->txt, html, len); flush_text(s); }
     else parse_core(s, html, len);
+    if (s->dib && sitio != ctx) for (struct wnode *k = ctx->first; k; k = k->next) if (k->type == WN_ELEM && (k->tag == WT_NONE || k->tag == WT_A || k->tag == WT_TITLE || k->tag == WT_STYLE)) k->f2 |= F2_SVG;      /* aun no cuelga de su <svg> */
     wb_free(&s->txt); kfree(s); if (html != suyo) kfree((void *)html);
 }
 

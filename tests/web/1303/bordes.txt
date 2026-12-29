@@ -1,0 +1,23 @@
+0: 1px solid rgb(18, 52, 86) | 0px solid rgb(9, 9, 9) | 1px solid rgb(18, 52, 86) | 0px solid rgb(9, 9, 9) alto 20
+1: 0px solid rgb(9, 9, 9) | 2px dashed rgb(255, 0, 0) | 0px solid rgb(9, 9, 9) | 2px dashed rgb(255, 0, 0) alto 18
+2: 5px double rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) | 5px double rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) alto 28
+3: 3px solid rgb(9, 9, 9) | 0px solid rgb(9, 9, 9) | 7px solid rgb(9, 9, 9) | 0px solid rgb(9, 9, 9) alto 28
+4: 0px solid rgb(9, 9, 9) | 4px solid rgb(9, 9, 9) | 0px solid rgb(9, 9, 9) | 4px solid rgb(9, 9, 9) alto 18
+5: 0px none rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) | 2px dotted rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) alto 20
+6: 2px solid rgb(1, 2, 3) | 2px solid rgb(0, 0, 255) | 2px solid rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) alto 22
+7: 2px solid rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) | 2px solid rgb(1, 2, 3) alto 22
+8: 0px none rgb(1, 2, 3) | 4px solid rgb(1, 2, 3) | 0px none rgb(1, 2, 3) | 4px solid rgb(1, 2, 3) alto 18
+9: 3px dotted rgb(10, 11, 12) | 0px solid rgb(9, 9, 9) | 3px dotted rgb(10, 11, 12) | 0px solid rgb(9, 9, 9) alto 24
+10: 0px solid rgb(9, 9, 9) | 3px dotted rgb(10, 11, 12) | 0px solid rgb(9, 9, 9) | 3px dotted rgb(10, 11, 12) alto 18
+11: 3px solid rgb(1, 2, 3) | 1px solid rgb(1, 2, 3) | 3px solid rgb(1, 2, 3) | 1px solid rgb(1, 2, 3) alto 24
+12: 4px solid rgb(1, 2, 3) | 0px none rgb(1, 2, 3) | 4px solid rgb(1, 2, 3) | 0px none rgb(1, 2, 3) alto 26
+13: 6px solid rgb(0, 255, 0) | 0px solid rgb(9, 9, 9) | 6px solid rgb(0, 255, 0) | 0px solid rgb(9, 9, 9) alto 30
+14: 9px solid rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) | 1px solid rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) alto 28
+15: 1px solid rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) | 1px solid rgb(1, 2, 3) | 0px solid rgb(9, 9, 9) alto 20
+16: 0px solid rgb(9, 9, 9) | 2px solid rgb(9, 9, 9) | 0px solid rgb(9, 9, 9) | 1px solid rgb(9, 9, 9) alto 18
+desplegable 0: 109 x 21
+desplegable 1: 133 x 21
+desplegable 2: 129 x 29
+desplegable 3: 184 x 37
+desplegable 4: 200 x 30
+desde el script 8px 8px solid rgb(1, 2, 3) 8px solid

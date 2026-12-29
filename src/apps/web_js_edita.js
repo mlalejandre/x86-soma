@@ -2,7 +2,7 @@
 // Las posiciones viven en C (web_html.c las pone al dia cuando cambia el documento); las medidas las da web_sel.inc.
 (function (g) {
   'use strict';
-  var N = g.__rnew, LEE = g.__rget, PON = g.__rset, CMP = g.__rcmp, TX = g.__rtxt, SG = g.__sget, SS = g.__sset, MI = g.__rmide, PU = g.__rpunto, HI = g.__rhijo, CLIP = g.__clip, doc = g.document;
+  var N = g.__rnew, LEE = g.__rget, PON = g.__rset, CMP = g.__rcmp, TX = g.__rtxt, SG = g.__sget, SS = g.__sset, MI = g.__rmide, PU = g.__rpunto, HI = g.__rhijo, CLIP = g.__clip, doc = g.document, PF = g.__parseFrag;   // SOMA_1303
   var hide = function (o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false }); };
   var get = function (o, k, f, s) { Object.defineProperty(o, k, { get: f, set: s, configurable: true, enumerable: true }); };
   var met = function (o, m) { for (var k in m) hide(o, k, m[k]); };
@@ -65,7 +65,7 @@
     cloneContents: function () { return saca(this.cloneRange(), 0); }, extractContents: function () { return saca(this, 2); }, deleteContents: function () { saca(this, 1); },
     insertNode: function (n) { var s = LEE(this, 0), o = LEE(this, 1), junto = this.collapsed, ref, p; if (s.nodeType == 8 || s === n) throw falla('HierarchyRequestError'); if (s.nodeType == 3) { ref = s.splitText(o); p = s.parentNode; } else { ref = HI(s, o); p = s; } if (ref === n) ref = n.nextSibling; var k = n.nodeType == 11 ? largo(n) : 1; if (n.parentNode) n.parentNode.removeChild(n); var i = ref ? sitio(ref) : largo(p); p.insertBefore(n, ref); if (junto) PON(this, 1, p, i + k); },
     surroundContents: function (n) { var c = this.extractContents(); while (n.firstChild) n.removeChild(n.firstChild); this.insertNode(n); n.appendChild(c); this.selectNode(n); },
-    createContextualFragment: function (h) { var d = doc.createElement('template'); d.innerHTML = String(h); return d.content || doc.createRange().cloneContents(); },
+    createContextualFragment: function (h) { var s = LEE(this, 0); if (s.nodeType == 3) s = s.parentNode; if (s && s.nodeType == 1 && /svg$/.test(s.namespaceURI)) return PF(String(h), s); var d = doc.createElement('template'); d.innerHTML = String(h); return d.content || doc.createRange().cloneContents(); },
     toString: function () { var a = LEE(this, 0), ao = LEE(this, 1), b = LEE(this, 2), bo = LEE(this, 3); if (a === b && a.nodeType == 3) return TX(a, 2, ao, bo - ao); var s = ''; recorre(this, function (n, i, j) { if (n.nodeType == 3) s += i || j < largo(n) ? TX(n, 2, i, j - i) : n.data; }); return s; },
     getClientRects: function () { return lista(rects(this)); }, getBoundingClientRect: function () { return union(rects(this)); }
   });

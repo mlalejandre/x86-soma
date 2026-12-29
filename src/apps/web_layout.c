@@ -725,7 +725,7 @@ static int hmargin(const struct wbox *b)
 static __attribute__((noinline)) int ancho_opciones(struct wnode *n, const struct wstyle *s)
 {
     struct wnode *o[1024]; int c = 0, mx = 0; opt_collect(n, o, &c, 1024);
-    for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
+    for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = (textw64(s, l, wu_strlen(l)) + 63) >> 6; if (t > mx) mx = t; }
     return mx;
 }
 static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw, int *ph)
@@ -781,7 +781,8 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_SELECT: {
         int mx = ancho_opciones(n, s);
         if (wl181_off()) { nw = (mx ? mx : 40) + 22; nh = lh; break; }
-        nw = (mx ? mx : 40) + 18; nh = lh + 2; break; }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */
+        { const int a = asc_de(s), d = dsc_de(s); if (s->sin_ap) { nw = mx ? mx : 40; nh = a + d; break; }      /* SOMA_1303: el alto es el de la letra, diga lo que diga line-height; 4 delante, y detras la flecha */
+        nw = (mx ? mx : 40) + 20; nh = a + d + 2; break; } }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */
     case CTL_TEXTAREA: {
         const char *cs = wd_attr(n, "cols"), *rs = wd_attr(n, "rows"); int cols = cs ? wclamp(wu_atoi(cs), 1, 300) : 20, rows = rs ? wclamp(wu_atoi(rs), 1, 100) : 2;
         if (wl181_off()) { nw = cols * ((wf_cp_adv64('0', px, fontfl(s)) * 87 / 100 + 32) >> 6); nh = rows * lh; break; }
@@ -2764,11 +2765,16 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         wf_draw(cx_ + qx, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha); clip_apply(P); break; }
     case CTL_SELECT: {
         char tt[400]; const char *t = ctl_mayus(s, wl_ctl_text(n), tt, sizeof tt); int tl = wu_strlen(t);
-        int sx0 = wl181_off() ? 0 : wmax(0, 4 - b->pl);   /* SOMA_188: margen interno del menu (Chrome) con padding 0 */
-        struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw - 14 + sx0 / 2, ch);
+        /* SOMA_1303: como en Chrome: 4 puntos por delante y 16 por detras, ademas del relleno, y ahi se coloca segun text-align; la flecha va a 5 del borde, este donde este el relleno */
+        int de = s->sin_ap ? 0 : 4, w_ = wmax(0, cw - (s->sin_ap ? 0 : 20)), tw_ = s->text_align == TA_CENTER || s->text_align == TA_RIGHT ? textw(s, t, tl) : 0, so = wmax(0, w_ - tw_);
+        int sx0 = de + (s->text_align == TA_CENTER ? so / 2 : s->text_align == TA_RIGHT ? so : 0);
+        struct wpt Q = *P; clip_isect(&Q, cx_ + de, cy_, w_, ch);
         wf_draw(cx_ + sx0, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha);
         clip_apply(P);
-        if (!s->sin_ap) { int ax = cx_ + cw - 11, ay = cy_ + ch / 2 - 2; for (int i = 0; i < 4; i++) { fillr(P, ax + i, ay + i, 2, 1, col); fillr(P, ax + 7 - i, ay + i, 2, 1, col); } }
+        if (!s->sin_ap) {                                                 /* un angulo de dos puntos de grueso, con los bordes suaves; la otra mitad es igual */
+            static const uint8_t F[7][5] = { { 0, 112, 24, 0, 0 }, { 104, 255, 219, 24, 0 }, { 24, 220, 255, 219, 24 }, { 0, 28, 220, 255, 222 }, { 0, 0, 28, 221, 255 }, { 0, 0, 0, 28, 224 }, { 0, 0, 0, 0, 30 } };
+            const int ax = x + b->w - b->br - 13, ay = cy_ + ch / 2 - 3; for (int j = 0; j < 7; j++) for (int i = 0; i < 5; i++) if (F[j][i]) { const uint32_t c = mul_alpha(col, F[j][i]); fillr(P, ax + i, ay + j, 1, 1, c); fillr(P, ax + 9 - i, ay + j, 1, 1, c); }
+        }
         break; }
     case CTL_RANGE: pinta_rango(P, b, cx_, cy_, cw, ch, disabled, alpha); break;
     case CTL_COLOR: { const char *v = n->value ? n->value : wd_attr(n, "value"); rrect(P, cx_, cy_, cw, ch, 2, mul_alpha(parse_hex_attr(v), alpha)); break; }

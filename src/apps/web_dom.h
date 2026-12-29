@@ -219,7 +219,7 @@ int  wd_is_ancestor(const struct wnode *a, const struct wnode *n);
 
 /* analisis */
 void wd_parse(struct wdoc *d, const char *html, uint32_t len);
-void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len);
+void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len); void wd_parse_fragment_en(struct wdoc *d, struct wnode *ctx, const struct wnode *sitio, const char *html, uint32_t len);   /* SOMA_1303 */
 void wd_decode_entities(const char *s, uint32_t n, struct wb *out);
 uint32_t wd_latin1_to_utf8(const uint8_t *in, uint32_t n, char *out, uint32_t max);
 #endif

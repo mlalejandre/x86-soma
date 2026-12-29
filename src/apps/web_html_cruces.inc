@@ -22,8 +22,8 @@ static int es_especial(const struct wnode *n)                           /* las q
 }
 static int en_dibujo(const struct ps *s)
 {
-    for (int i = s->sp - 1; i > 0; i--) { const struct wnode *q = s->stk[i]; if (q->tag == WT_SVG) return 1; if (q->tag == WT_NONE && q->name) { if (wu_streq(q->name, "math")) return 1; if (wu_streq(q->name, "foreignobject")) return 0; } }
-    return 0;
+    for (int i = s->sp - 1; i > 0; i--) { const struct wnode *q = s->stk[i]; if (q->tag == WT_SVG) return 1; if (q->tag == WT_NONE && q->name) { if (wu_streq(q->name, "math")) return 1; if (wu_streq(q->name, "foreignobject") || wu_streq(q->name, "desc")) return 0; } }
+    return s->dib;
 }
 static const struct wnode *ambito(const struct ps *s)                   /* la celda, el titulo, el object o la plantilla donde se esta */
 {
@@ -119,6 +119,7 @@ static int cierre_cruzado(struct ps *s, int tag, const char *nombre)
     if (en_dibujo(s)) for (int i = s->sp - 1; i > 0; i--) {              /* dentro de un dibujo, por el nombre; si no es de ahi, como si no hubiera dibujo */
         const struct wnode *q = s->stk[i]; if (wu_strieq(q->name, nombre)) { pop_to(s, i); return 1; }
         if (q->tag == WT_SVG || (q->tag == WT_NONE && wu_streq(q->name, "math"))) break;
+        if (s->dib && i == 1) return 1;                                  /* SOMA_1303: un cierre que no es de nada del trozo */
     }
     struct wnode m; m.tag = tag; m.name = nombre;
     if (es_letra(&m, nombre)) { cierra_letra(s, tag, nombre); return 1; }

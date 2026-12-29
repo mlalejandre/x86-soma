@@ -401,7 +401,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(STROKE_LINECAP,"stroke-linecap") X(STROKE_LINEJOIN,"stroke-linejoin") X(STROKE_MITERLIMIT,"stroke-miterlimit") X(STROKE_DASHARRAY,"stroke-dasharray") X(STROKE_DASHOFFSET,"stroke-dashoffset") \
  X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(TEXT_ANCHOR,"text-anchor") X(DOMINANT_BASELINE,"dominant-baseline") X(ALIGNMENT_BASELINE,"alignment-baseline") X(STOP_COLOR,"stop-color") X(STOP_OPACITY,"stop-opacity") X(PAINT_ORDER,"paint-order") \
  X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */ \
- X(SCROLLBAR_WIDTH,"scrollbar-width") X(SCROLLBAR_COLOR,"scrollbar-color") X(SCROLL_SNAP_TYPE,"scroll-snap-type") X(SCROLL_SNAP_ALIGN,"scroll-snap-align") X(SCROLL_PADDING,"scroll-padding") X(SCROLL_PADDING_TOP,"scroll-padding-top") X(SCROLL_PADDING_LEFT,"scroll-padding-left") X(SCROLL_MARGIN,"scroll-margin") X(SCROLL_MARGIN_TOP,"scroll-margin-top") X(SCROLL_MARGIN_LEFT,"scroll-margin-left") X(SCROLL_BEHAVIOR,"scroll-behavior") X(ALL,"all")   /* SOMA_988 */   /* SOMA_534_COLUMNAS */
+ X(SCROLLBAR_WIDTH,"scrollbar-width") X(SCROLLBAR_COLOR,"scrollbar-color") X(SCROLL_SNAP_TYPE,"scroll-snap-type") X(SCROLL_SNAP_ALIGN,"scroll-snap-align") X(SCROLL_PADDING,"scroll-padding") X(SCROLL_PADDING_TOP,"scroll-padding-top") X(SCROLL_PADDING_LEFT,"scroll-padding-left") X(SCROLL_MARGIN,"scroll-margin") X(SCROLL_MARGIN_TOP,"scroll-margin-top") X(SCROLL_MARGIN_LEFT,"scroll-margin-left") X(SCROLL_BEHAVIOR,"scroll-behavior") X(BORDER_BLOCK,"border-block") X(BORDER_INLINE,"border-inline") X(BORDER_BLOCK_WIDTH,"border-block-width") X(BORDER_INLINE_WIDTH,"border-inline-width") X(BORDER_BLOCK_STYLE,"border-block-style") X(BORDER_INLINE_STYLE,"border-inline-style") X(BORDER_BLOCK_COLOR,"border-block-color") X(BORDER_INLINE_COLOR,"border-inline-color") X(ALL,"all")   /* SOMA_988 */   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
 enum { PR_NONE = 0,
 #define X(a, b) PR_##a,
@@ -1292,6 +1292,13 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
     case PR_BORDER_RIGHT: apply_border_one(a, st, 2, v, vl); return;
     case PR_BORDER_BOTTOM: apply_border_one(a, st, 4, v, vl); return;
     case PR_BORDER_LEFT: apply_border_one(a, st, 8, v, vl); return;
+    case PR_BORDER_BLOCK: apply_border_one(a, st, 5, v, vl); return;      /* SOMA_1303: arriba y abajo; a los lados */
+    case PR_BORDER_INLINE: apply_border_one(a, st, 10, v, vl); return;
+    case PR_BORDER_BLOCK_WIDTH: case PR_BORDER_INLINE_WIDTH: case PR_BORDER_BLOCK_STYLE: case PR_BORDER_INLINE_STYLE: case PR_BORDER_BLOCK_COLOR: case PR_BORDER_INLINE_COLOR: {      /* uno para los dos, o cada uno el suyo */
+        const char *p = v, *e = v + vl, *t2 = 0; uint32_t l2 = 0; if (!(p = next_tok(p, e, &ts, &tl))) return;
+        if (!next_tok(p, e, &t2, &l2)) { t2 = ts; l2 = tl; }
+        const int k = prop - PR_BORDER_BLOCK_WIDTH, b = k < 2 ? PR_BORDER_TOP_WIDTH : k < 4 ? PR_BORDER_TOP_STYLE : PR_BORDER_TOP_COLOR;
+        apply_prop0(a, st, b + (k & 1 ? 3 : 0), ts, tl, 0, 0); apply_prop0(a, st, b + (k & 1 ? 1 : 2), t2, l2, 0, 0); return; }
     case PR_BORDER_WIDTH: case PR_BORDER_TOP_WIDTH: case PR_BORDER_RIGHT_WIDTH: case PR_BORDER_BOTTOM_WIDTH: case PR_BORDER_LEFT_WIDTH: {
         struct wlen b4[4]; int w[4]; int n = 0; const char *p = v, *e = v + vl;
         while (n < 4 && (p = next_tok(p, e, &ts, &tl))) { int px = (int)WZ(3); if (is_kw(ts, tl, "thin")) px = (int)WZ(1); else if (is_kw(ts, tl, "medium")) px = (int)WZ(3); else if (is_kw(ts, tl, "thick")) px = (int)WZ(5); else if (parse_len(ts, tl, &a->lc, &b4[0], 0) && b4[0].kind == LK_VAL) px = b4[0].px; w[n++] = px; }

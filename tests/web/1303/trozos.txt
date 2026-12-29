@@ -1,0 +1,14 @@
+innerHTML: <circle r="5"></circle><path d="M0 0"></path><g id="q"><circle r="1"></circle><text>x</text></g><linearGradient id="k"></linearGradient>
+hijos: 4 circle svg,path svg,g svg,linearGradient svg
+foreignObject: <rect width="5"></rect><foreignObject><div><br>a<p>b</p></div></foreignObject><circle r="3"></circle>
+svg nuevo: <svg><circle r="1"></circle><circle r="2"></circle></svg><p>x</p>
+adyacente: <g id="a"><circle r="5"></circle><path d="M0 0"></path><g id="q"><circle r="1"></circle><text>x</text></g><linearGradient id="k"></linearGradient><rect></rect><line></line></g><rect id="r1"></rect><rect id="r2"></rect><g id="b"><a></a><title>t</title><circle r="1"></circle></g><use></use><use></use>
+createContextualFragment: 2 svg path
+suelto: <circle></circle><linearGradient></linearGradient> svg
+outerHTML: <circle r="5"></circle><path d="M0 0"></path><rect id="z"></rect><circle></circle><linearGradient id="k"></linearGradient><rect></rect><line></line>
+style y title: <style>.x{fill:red}</style><title></title><g class="x"></g><script></script><g id="fin"></g>
+cierres de mas: <g><circle></circle></g><rect></rect>
+desc: <b>x</b>
+math: <mi>x</mi><mspace></mspace><mo>+</mo>
+cerrados solos: <svg></svg>y<math></math>z<svg><g></g><svg></svg><g></g></svg>
+en html no: <div><span>t</span></div>

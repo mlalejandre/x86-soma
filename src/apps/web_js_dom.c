@@ -984,7 +984,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             struct wnode *p = n->parent; if (!p) return jundef(); jstr *s = js_tostr(rt, a0);
             struct wnode *tmp = p->type == WN_ELEM && p->tag != WT_NONE ? wd_new_elem(DOC(rt), p->name, wu_strlen(p->name)) : wd_new_elem(DOC(rt), "div", 3);      /* SOMA_1127: el sitio cuenta: un <tr> solo vale dentro de una tabla */
             if (!tmp) js_throw_err(rt, E_RANGE, "memoria agotada");
-            wd_parse_fragment(DOC(rt), tmp, s->d, s->len); mark_fragment_scripts_inert(tmp);
+            wd_parse_fragment_en(DOC(rt), tmp, p, s->d, s->len); mark_fragment_scripts_inert(tmp);
             while (tmp->first) { struct wnode *k = tmp->first; wd_remove(k); wd_insert_before(p, k, n); }
             wd_remove(n); touch_dom(rt); return jundef();
         }
@@ -1562,7 +1562,7 @@ static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 static jv g_parsefrag(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     jstr *h = js_tostr(rt, ARG(0)); struct wnode *f = wd_new_elem(DOC(rt), "#document-fragment", 18);
-    wd_parse_fragment(DOC(rt), f, h->d, h->len); mark_fragment_scripts_inert(f); return W(rt, f);
+    { struct wnode *en = node_or_null(ARG(1)); wd_parse_fragment_en(DOC(rt), f, en ? en : f, h->d, h->len); } mark_fragment_scripts_inert(f); return W(rt, f);
 }
 static jv g_xmlelem(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)t; (void)magic; jstr *k = js_tostr(rt, ARG(0)); struct wnode *n = xml_elem(DOC(rt), k->d, k->len); if (n && !IS_NULLISH(ARG(1))) wd_set_attr(DOC(rt), n, "xmlns", dupn(rt, js_tostr(rt, args[1])->d, js_tostr(rt, args[1])->len)); return W(rt, n); }
 static jv g_docnuevo(struct jrt *rt, jv t, jv *args, int argc, int magic)   /* (texto o null, xml) -> documento, o null si el XML esta mal */

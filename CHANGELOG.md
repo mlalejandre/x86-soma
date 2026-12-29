@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1303_TROZOS -->
+### Dibujos que salían vacíos (1303) (1303)
+
+- Las figuras que una página mete en un SVG con `innerHTML` se ven todas, no solo la primera. También `border-block` y el texto centrado de los desplegables.
+
 <!-- SOMA_1302_PARONES -->
 ### Las webs grandes se paran menos al cargar (1302) (1302)
 
