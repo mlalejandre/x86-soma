@@ -29,6 +29,7 @@ uint32_t web_stack_left(void) { return 1 << 20; }
 static uint64_t g_ms = 100000;
 uint64_t timer_get_uptime_ms(void) { return g_ms; }
 int keyboard_ctrl_held(void) { return 0; }
+void teclas_f_emula(uint8_t *k) { (void)k; }      /* SOMA_1276_TECLAS_F: backlight.c */
 int keyboard_shift_held(void) { return 0; }
 static uint8_t g_teclas[256];
 int teclado_pulsada(uint8_t c) { return g_teclas[c]; }

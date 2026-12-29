@@ -2,7 +2,7 @@
 
 <!-- SOMA_1295_TRASPASO -->
 
-Estado a 29 de diciembre de 2026, tras los parches 1201 a 1295. Para continuar, pega en una conversación nueva el mensaje de
+Estado a 29 de diciembre de 2026, tras los parches 1201 a 1296. Para continuar, pega en una conversación nueva el mensaje de
 [`EMPEZAR_SESION.md`](EMPEZAR_SESION.md) con esta última línea:
 
 ```
@@ -94,7 +94,8 @@ sus archivos, en `SOMA_PC.md`, «Probar». En él van también `MODE.COM`, `KEYB
 2. El cambio, con su marca `SOMA_NNNN_NOMBRE`, y una prueba que **falle con el código de antes**, dada de alta en el `Makefile`.
 3. `alta()` de `tools/entrega.py`: documento, CHANGELOG, README y números.
 4. `python3 tools/entrega.py cierra "SOMA_NNNN_NOMBRE: qué hace"`.
-5. `python3 tools/entrega.py verifica disquete.img` (unos 40 minutos; comprobar el último de varios vale por todos). Sin nada pesado a la vez: la prueba de sonido falla.
+5. `python3 tools/entrega.py verifica disquete.img` (hora y media con dos núcleos; comprobar el último de varios vale por todos). Sin nada pesado a la vez: la prueba de sonido falla.
+   Pasa **todas** las pruebas del proyecto, no solo las de PC y Mac: comprobar solo esas dejó pasar un fallo del 1276 en la prueba de la Mega Drive, que en GitHub sale en rojo (1296).
 6. `python3 tools/entrega.py saca COMMIT NNNN nombre` y mandarle el `.patch`. Él aplica (`python3 aplicarparches.py`) y publica (`python3 publicar.py`).
 
 ## Acuerdos con el autor

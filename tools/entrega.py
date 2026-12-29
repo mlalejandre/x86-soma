@@ -2,7 +2,7 @@
 """SOMA_1295_TRASPASO: lo que se repite en cada parche de SOMA PC y SOMA MAC.
     from entrega import alta                         (desde tools/) el documento, el CHANGELOG, el README y los numeros de un parche nuevo; ver alta()
     python3 tools/entrega.py cierra "SOMA_NNN_ALGO: que hace"     exporta, indice, audit, sintaxis y, si todo esta bien, el commit
-    python3 tools/entrega.py verifica [disquete.img]              github_check, todas las pruebas de PC y Mac, la compilacion y, con un disquete de DOS, las de QEMU. En una copia aparte
+    python3 tools/entrega.py verifica [disquete.img]              github_check, todas las pruebas (make ci-rapido), la compilacion y, con un disquete de DOS, las de QEMU. En una copia aparte
     python3 tools/entrega.py saca COMMIT NNN nombre [carpeta]     parche_NNN_nombre.patch, aplicado en una copia para ver que da lo mismo
 Nunca hace git push."""
 import datetime, os, re, subprocess, sys, tempfile
@@ -55,8 +55,7 @@ def verifica(dos):
     d = tempfile.mkdtemp(prefix='verifica_'); v = d + '/soma'; mal = 0
     corre('git', 'clone', '-q', '--shared', R, v); print(ultima(corre('git', 'log', '-1', '--oneline', cwd=v)), '\n  en', v, flush=True)
     r = corre('python3', 'tools/github_check.py', cwd=v); mal |= r.returncode; print('github_check', r.returncode, ultima(r), flush=True)
-    o = [l for l in corre('make', '-n', 'test', cwd=v).stdout.split('\n') if 'test_pc_' in l or 'test_mac_' in l or 'test_fichas_' in l]
-    t = corre('sh', '-c', '\n'.join(o), cwd=v); t = t.stdout + t.stderr; n, b = len(re.findall(r'^\[prueba\]', t, re.M)), t.count(': OK'); mal |= n != b; open(d + '/pruebas.txt', 'w').write(t); print('pruebas de PC y Mac: %d bien de %d (%s/pruebas.txt)' % (b, n, d), flush=True)
+    r = corre('make', 'ci-rapido', cwd=v); t = r.stdout + r.stderr; open(d + '/pruebas.txt', 'w').write(t); mal |= r.returncode; print('make ci-rapido', r.returncode, (re.findall(r'^pruebas rapidas:.*', t, re.M) or [ultima(r)])[-1], '(%s/pruebas.txt)' % d, flush=True)      # SOMA_1296_GITHUB_VERDE: todas, no solo las de PC y Mac
     r = corre('make', 'ARCH=x86_64', 'WERROR=1', '-j%d' % (os.cpu_count() or 2), cwd=v); mal |= r.returncode; print('x86_64', r.returncode, flush=True)
     q = [('somapc_' + x) for x in ('1203', 'cd_1219', 's_1205', 'disco_1204', 'vga_1206', 'son_1207', 'juegos_1211')] if dos else []
     for x in q + ['somamac_1224', 'somamac_color_1226']:

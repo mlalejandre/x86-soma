@@ -1059,7 +1059,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
-- **SOMA MAC, un Macintosh de los primeros dentro de SOMA (tanda cerrada; parche 1295, 29-12).** El plan, en [`docs/SOMA_MAC.md`](docs/SOMA_MAC.md).  <!-- SOMA_1222_MAC -->
+- **SOMA MAC, un Macintosh de los primeros dentro de SOMA (tanda cerrada; parche 1296, 29-12).** El plan, en [`docs/SOMA_MAC.md`](docs/SOMA_MAC.md).  <!-- SOMA_1222_MAC -->
 - **SOMA PC, un ordenador con MS-DOS dentro de SOMA (tanda cerrada; MS-DOS, Windows 3.11 y Windows 95 funcionan).** Dónde está, qué falta por confirmar, cómo se busca un fallo y qué sigue, en
   [`docs/SOMA_PC_SIGUE.md`](docs/SOMA_PC_SIGUE.md): **empezar por ahí**. Cómo está hecho, en [`docs/SOMA_PC.md`](docs/SOMA_PC.md).  <!-- SOMA_1295_TRASPASO --> La numeración salta del 1136 al 1201: no falta nada.  <!-- SOMA_1211_PC_JUEGOS -->
   Reglas: un servicio de la BIOS que toque un aparato mira `pcc_vedado` y, si el puerto está vedado, lo hace la ROM con `IN` y `OUT` (Windows vigila los puertos); el tamaño de la pantalla, con `pcv_talla`, nunca por `m->modo`; una falta del procesador deja la instrucción sin hacer (leer y comprobar todo antes de escribir en un registro); un segmento se cambia solo con `pon_seg` o `carga_real`; antes de cambiar algo que
