@@ -1106,6 +1106,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Dibujos SVG y cajas con filtros que se mueven: se dibuja solo lo que cambia ([1306](docs/PARCHE_1306_FIGURAS.md)). <!-- SOMA_1306_FIGURAS -->
 - Menús y diálogos de fondo desenfocado: se repinta solo donde cambia algo ([1307](docs/PARCHE_1307_CRISTAL.md)). <!-- SOMA_1307_CRISTAL -->
 - Animaciones de menús, diálogos y tarjetas: lo de dentro se pinta una vez y luego solo se coloca ([1308](docs/PARCHE_1308_GUARDADO.md)). <!-- SOMA_1308_GUARDADO -->
+- Arreglado: franja de página vieja bajo una cabecera que pierde el desenfoque ([1309](docs/PARCHE_1309_FRANJA.md)). <!-- SOMA_1309_FRANJA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

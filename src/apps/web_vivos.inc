@@ -86,8 +86,12 @@ int wp_trozos(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int base, i
  * remiendo: su rectangulo se pinta con lo que tiene debajo cada vez que la pagina se mueve. Es poco, y si el motor va con retraso solo se nota ahi */
 static uint32_t *s_fij_t; static size_t s_fij_tc;
 static uint32_t *fijos_papel(size_t n) { if (n > s_fij_tc) { if (s_fij_t) kfree(s_fij_t); s_fij_t = (uint32_t *)kmalloc(n * 4); s_fij_tc = s_fij_t ? n : 0; } return s_fij_t; }
+/* SOMA_1309_FRANJA: los remiendos que hay puestos en la capa. Al dejar de serlo (una cabecera que pierde el desenfoque), su rectangulo se limpia entero: podia ser mayor que lo que se pinta
+ * de ella (un menu escondido que cuelga), ahi no cambia ninguna firma y se quedaba una franja de pagina vieja */
+static int32_t s_rem[16][5]; static int s_remn;
 int wp_remienda(struct wpage *p, uint32_t *sup, int fw, int x0, int y0, int x1, int y1)
 {
+    if (x0 <= 0 && y0 <= 0 && x1 >= fw && y1 >= p->vh) { s_remn = 0; for (int i = 0; i < p->lay->nfij; i++) if (p->lay->fij[i][4]) memcpy(s_rem[s_remn++], p->lay->fij[i], sizeof s_rem[0]); }
     struct wlay *L = p->lay; int n = 0, m = L->fij_mg > 300 ? 300 : L->fij_mg; const int vh = p->vh, bdf = L->con_bdf; uint32_t *t;
     for (int i = 0; i < L->nfij; i++) {
         const int32_t *q = L->fij[i]; if (!q[4]) continue;
@@ -249,6 +253,13 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
     int R[2][FI_R][4], nr[2] = { 0, 0 }, q[2] = { 0, 0 }; for (int k = 0; k <= capas; k++) nr[k] = firma_mira(k, R[k], &q[k]);
     int nfij = L->nfij, mal = L->fij_mal, flo = L->fij_lo, fhi = L->fij_hi; int32_t fij[16][5]; memcpy(fij, L->fij, sizeof fij); const int mg = L->fij_mg, t0 = L->toc_lo, t1 = L->toc_hi;
     int hechos = 0; *r0 = *r1 = 0; L->guarda = 1;                        /* SOMA_1308: la pasada es de ahora mismo */
+    for (int i = 0; capas && i < s_remn; i++) {                          /* SOMA_1309_FRANJA */
+        int sigue = 0; for (int j = 0; j < nfij && !sigue; j++) sigue = !memcmp(fij[j], s_rem[i], sizeof fij[j]);
+        if (sigue) continue;
+        const int32_t *q = s_rem[i]; const int c0 = q[0] > 0 ? q[0] : 0, c1 = q[1] > 0 ? q[1] : 0, c2 = q[0] + q[2] < fw ? q[0] + q[2] : fw, c3 = q[1] + q[3] < p->vh ? q[1] + q[3] : p->vh;
+        if (!wp_fijos(p, sup_f, fw, c0, c1, c2, c3)) { L->guarda = 0; s_fi.vale = 0; return -1; }
+        *fijos = 1;
+    }
     for (int k = 0; k <= capas; k++) for (int i = 0; i < nr[k]; i++) {
         int y0 = k ? 0 : lo, alto = k ? p->vh : n, f0 = y0 / FF_H, x0 = R[k][i][0] * FF_W, x1 = R[k][i][2] * FF_W, a = (R[k][i][1] + f0) * FF_H, b = (R[k][i][3] + f0) * FF_H;
         if (x1 > fw) x1 = fw;

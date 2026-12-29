@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1309_FRANJA -->
+### Una cabecera que deja de ser de cristal no deja rastro (1309)
+
+- al perder `backdrop-filter` o cambiar de tamaño una cabecera fija, podía quedar debajo una franja con la página de antes (del 1305)
+
 <!-- SOMA_1308_GUARDADO -->
 ### Lo que se anima, guardado pintado (1308)
 

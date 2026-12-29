@@ -30,7 +30,8 @@ with tempfile.TemporaryDirectory() as d:
         for i, n in enumerate((15, 40, -25, 90, -120)): pasos += ["rueda %d" % n, "espera 1500", "foto a%d" % i, "clic 1200 700", "espera 1200", "foto b%d" % i]
         subprocess.run(v + ["hace", "; ".join(pasos)], env=ent, stdin=subprocess.DEVNULL, capture_output=True, timeout=300); vistas = set()
         for i in range(5):
-            A, B = (Image.open(Path(d) / ("%s%d.png" % (c, i))).convert("RGB").crop((622, 252, 1880, 1036)) for c in "ab"); [q.paste(0, (570, 440, 610, 480)) for q in (A, B)]; z = ImageChops.difference(A, B).getbbox(); vistas.add(A.tobytes())
+            A, B = (Image.open(Path(d) / ("%s%d.png" % (c, i))).convert("RGB").crop((622, 252, 1880, 1036)) for c in "ab"); [q.paste(0, (570, 440, 610, 480)) for q in (A, B)]; dif = ImageChops.difference(A, B); z = (dif.point(lambda v: 255 if v > 3 else 0) if que == "cabeceras" else dif).getbbox();      # lo transparente puede variar un nivel o dos, segun se mezcle la capa o se pinte de una vez
+            vistas.add(A.tobytes())
             if z: mal += 1; print("MAL %s, parada %d: las tiras y el repintado difieren en %s" % (que, i, z))
         if len(vistas) < 4: mal += 1; print("MAL %s: la pagina no se ha movido (%d vistas distintas)" % (que, len(vistas)))
         subprocess.run(v + ["para"], env=ent, capture_output=True, timeout=60)
