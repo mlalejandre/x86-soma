@@ -3055,6 +3055,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     if (s && !anon && vis && s->ol_s && !s_solo_texto && b->kind != BK_TROW) pinta_contorno(P, s, x, y, b->w, b->h, a2);
 }
 
+void wl_guarda_pasa(void) { s_gmn = 0; }
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y)
 {
     if (!L || !L->root || sw <= 0 || sh <= 0) return;

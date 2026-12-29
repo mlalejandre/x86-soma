@@ -1,0 +1,17 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>1308 anima</title>
+<style>body{margin:0;font:15px Arial;background:linear-gradient(#def,#fed)}main{position:relative;height:1500px}
+.c{position:absolute;width:220px;padding:10px;background:#fff;border-radius:12px;box-shadow:0 6px 16px #0005}.c p{margin:4px 0}.c i{position:absolute;right:-14px;top:-10px;background:#e33;color:#fff;border-radius:50%;padding:5px 9px}
+@keyframes k0{50%{transform:scale(1.13)}}@keyframes k1{to{transform:rotate(360deg)}}@keyframes k2{0%{opacity:0}50%{opacity:1}100%{opacity:.2}}@keyframes k3{50%{transform:translateX(37px) scale(.8);opacity:.4}}@keyframes k4{50%{transform:skewX(12deg) scaleY(1.2)}}
+.n{display:inline-block;animation:k1 1.7s linear infinite;background:#fd6;padding:3px}</style>
+<main id=m></main>
+<script>
+var q=+(location.search.match(/s=(\d+)/)||[0,1])[1];function R(n){q=q*16807%2147483647;return q%n}
+var C=[];for(var i=0;i<12;i++){var e=document.createElement('div'),k=R(6);e.className='c';e.style.cssText='left:'+R(700)+'px;top:'+R(1300)+'px;'+(k<5?'animation:k'+k+' '+(1+R(20)/10)+'s ease-in-out infinite':'transition:transform .4s,opacity .4s');
+ e.innerHTML='<b>Caja '+i+'</b><p>Lo de dentro casi nunca cambia: <u>texto</u>, sombra y un aviso.</p>'+(R(3)?'':'<span class=n>gira</span>')+(R(2)?'<i>'+i+'</i>':'')+(R(4)?'':'<canvas width=60 height=20></canvas>');e.t=k==5;m.appendChild(e);C.push(e)}
+var n=0;(function g(){n++;if(n>500)return;var e=C[R(12)],w=R(30);
+ if(w==0)e.firstChild.textContent='Cambia '+n;if(w==1)e.style.background='hsl('+R(360)+',70%,85%)';if(w==2)e.style.width=(180+R(80))+'px';
+ var c=e.querySelector('canvas');if(w==3&&c){var x=c.getContext('2d');x.fillStyle='hsl('+R(360)+',80%,50%)';x.fillRect(R(50),R(15),10,8)}
+ C.forEach(function(e){if(e.t&&R(40)==0){e.style.transform=R(2)?'scale('+(8+R(5))/10+') rotate('+(R(30)-15)+'deg)':'';e.style.opacity=R(3)?1:.5}});
+ if(w==4){var s=e.textContent;e.style.zIndex=R(5)}
+ requestAnimationFrame(g)})()
+</script></html>

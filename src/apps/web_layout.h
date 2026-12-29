@@ -62,6 +62,7 @@ struct wlay {
     /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 solo los fijos y los pegajosos pegados (SOMA_1305_SCROLL: antes, todo), y donde quedan */
     uint8_t hecha;      /* SOMA_1034: maquetada entera */
     uint8_t inc; uint32_t ar_base, nreu, nmemo, pasada; int sinmemo;      /* SOMA_1036: recolocando; lo que ocupaba recien hecha; cajas aprovechadas al construir y al colocar */
+    int guarda;                   /* SOMA_1308_GUARDADO: se pinta justo despues de una pasada de firmas: lo guardado vale */
     int capa, nfij, fij_mal, en_fija, fij_mg, toc_lo, toc_hi; int32_t fij[16][5]; int nbdf; int32_t bdf[32][5];      /* SOMA_1132: los backdrop-filter de una pasada sin pintar, con lo de alrededor que miran y cuanto es (SOMA_1307); nbdf = 99: no se sabe */ uint8_t con_bdf;      /* con_bdf: SOMA_1113: se ha pintado un backdrop-filter; en_fija: SOMA_1305: dentro de uno de los de la capa 2; fij[4]: remiendo: se pinta con lo de debajo cada vez que se mueve la pagina, con fij_mg de margen; toc_lo, toc_hi: hasta donde se puede mover sin que nada llegue a pasar por encima de un fijo */
    
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
@@ -86,6 +87,7 @@ void wl_free(struct wlay *L);
 int  wl_recoloca(struct wlay *L); void wl_marca(struct wnode *n, int todo);      /* SOMA_1036 */
 void wl_layout(struct wlay *L, int vw, int vh);
 /* pinta la pagina en el rectangulo de pantalla (sx,sy,sw,sh) con desplazamiento vertical scroll_y */
+void wl_guarda_pasa(void);        /* SOMA_1308: empieza una pasada de firmas */
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y);
 /* busqueda de elemento en coordenadas de pagina */
 struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct wbox **boxout);

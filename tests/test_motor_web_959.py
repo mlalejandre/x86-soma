@@ -350,6 +350,10 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1308"):                             # SOMA_1308_GUARDADO: cajas que giran, crecen y aparecen, con lo de dentro que cambia de vez en cuando: colocar lo guardado da lo mismo que pintarlo
+    for k, y in ((1, 0), (2, 0), (4, 500), (6, 0), (9, 500)):
+        r = subprocess.run([str(MOTOR), B + "1308/anima.html?s=%d" % k, "-q", "-w", "1000", "-h", "700", "-t", "300", "-y", str(y), "-t", "2200"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout
+        v = re.search(r"miradas (\d+), mal (\d+);", r); di(v and int(v[1]) > 8 and v[2] == "0", "cajas animadas, semilla %d" % k, r[-600:])
 if toca("1307"):                             # SOMA_1307_CRISTAL: backdrop-filter de todos los tamanos, unos encima de otros: repintar solo hasta donde llega el desenfoque da lo mismo que pintarlo entero
     for k, y in ((1, 0), (2, 700), (3, 0), (5, 700), (7, 700), (12, 300)):
         r = subprocess.run([str(MOTOR), B + "1307/cristal.html?s=%d" % k, "-q", "-w", "1000", "-h", "700", "-t", "300", "-y", str(y), "-t", "2500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout

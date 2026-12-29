@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1029 documentos.
+1030 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1308 | [lo que se anima, guardado pintado](PARCHE_1308_GUARDADO.md) |
 | 1307 | [los fondos de cristal, solo donde cambia](PARCHE_1307_CRISTAL.md) |
 | 1306 | [de un SVG que se mueve, solo lo que cambia](PARCHE_1306_FIGURAS.md) |
 | 1305 | [desplazarse por las webs sin repintarlas](PARCHE_1305_SCROLL.md) |

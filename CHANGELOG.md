@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1308_GUARDADO -->
+### Lo que se anima, guardado pintado (1308)
+
+- las cajas que se animan con `transform` u `opacity` no vuelven a pintar lo de dentro si no ha cambiado: la mitad de tiempo por cuadro en un bloque grande
+
 <!-- SOMA_1307_CRISTAL -->
 ### Los fondos de cristal, solo donde cambia (1307)
 

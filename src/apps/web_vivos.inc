@@ -166,6 +166,7 @@ static struct { uint64_t *a[2], *b[2]; size_t cap[2]; int cols, filas[2], lo, n,
 static int firma_pasa(struct wpage *p, int fw, int lo, int n, int capas)
 {
     struct wlay *L = p->lay; int cols = (fw + FF_W - 1) / FF_W; if (fw <= 0 || n <= 0) return 0;
+    wl_guarda_pasa();                                                    /* SOMA_1308 */
     for (int k = 0; k <= capas; k++) {
         int y0 = k ? 0 : lo, alto = k ? p->vh : n, filas = (y0 + alto - 1) / FF_H - y0 / FF_H + 1; size_t t = (size_t)cols * (size_t)filas;
         if (s_fi.cap[k] < t) {
@@ -247,7 +248,7 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
     if (capas) wp_vivos_capas(p, 1);
     int R[2][FI_R][4], nr[2] = { 0, 0 }, q[2] = { 0, 0 }; for (int k = 0; k <= capas; k++) nr[k] = firma_mira(k, R[k], &q[k]);
     int nfij = L->nfij, mal = L->fij_mal, flo = L->fij_lo, fhi = L->fij_hi; int32_t fij[16][5]; memcpy(fij, L->fij, sizeof fij); const int mg = L->fij_mg, t0 = L->toc_lo, t1 = L->toc_hi;
-    int hechos = 0; *r0 = *r1 = 0;
+    int hechos = 0; *r0 = *r1 = 0; L->guarda = 1;                        /* SOMA_1308: la pasada es de ahora mismo */
     for (int k = 0; k <= capas; k++) for (int i = 0; i < nr[k]; i++) {
         int y0 = k ? 0 : lo, alto = k ? p->vh : n, f0 = y0 / FF_H, x0 = R[k][i][0] * FF_W, x1 = R[k][i][2] * FF_W, a = (R[k][i][1] + f0) * FF_H, b = (R[k][i][3] + f0) * FF_H;
         if (x1 > fw) x1 = fw;
@@ -255,7 +256,7 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
         if (b > y0 + alto) b = y0 + alto;
         if (!k && s_fi.nbdf[0]) {                                         /* SOMA_1307_CRISTAL */
             const int m = cristales(&x0, &a, &x1, &b, lo, fw, lo + n); if (m) {
-                if (!trozo_cristal(p, sup, fw, lo, n, base, cap, exacta, capas, x0, a, x1, b, m)) { s_fi.vale = 0; return -1; }
+                if (!trozo_cristal(p, sup, fw, lo, n, base, cap, exacta, capas, x0, a, x1, b, m)) { L->guarda = 0; s_fi.vale = 0; return -1; }
                 if (!hechos || a < *r0) *r0 = a;
                 if (!hechos || b > *r1) *r1 = b;
                 hechos++; continue;
@@ -272,12 +273,12 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
         }
         if (!k) { trozo(p, sup, fw, lo, n, base, cap, exacta, capas, x0, a, x1, b); if (!hechos || a < *r0) *r0 = a; if (!hechos || b > *r1) *r1 = b; }
         else {
-            if (!wp_fijos(p, sup_f, fw, x0, a, x1, b)) { s_fi.vale = 0; return -1; }
+            if (!wp_fijos(p, sup_f, fw, x0, a, x1, b)) { L->guarda = 0; s_fi.vale = 0; return -1; }
             *fijos = 1;
         }
         hechos++;
     }
-    L->nfij = nfij; L->fij_mal = mal; L->fij_lo = flo; L->fij_hi = fhi; L->fij_mg = mg; L->toc_lo = t0; L->toc_hi = t1; memcpy(L->fij, fij, sizeof fij); L->scroll_x = p->sx; L->scroll_y = p->sy;
+    L->guarda = 0; L->nfij = nfij; L->fij_mal = mal; L->fij_lo = flo; L->fij_hi = fhi; L->fij_mg = mg; L->toc_lo = t0; L->toc_hi = t1; memcpy(L->fij, fij, sizeof fij); L->scroll_x = p->sx; L->scroll_y = p->sy;
     firma_cambia(capas); return hechos;
 }
 #else                                                                    /* quien pinta sin el proceso del navegador (el visor de documentos, las pruebas sueltas), entera */
