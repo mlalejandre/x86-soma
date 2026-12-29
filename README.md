@@ -1094,6 +1094,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - SOMA PC: quitar o borrar juegos de la lista ([1294](docs/PARCHE_1294_QUITAR_JUEGOS.md)). <!-- SOMA_1294_QUITAR_JUEGOS -->
 - SOMA PC y SOMA MAC: dónde están y cómo seguir, y las herramientas del laboratorio ([1295](docs/PARCHE_1295_TRASPASO.md)). <!-- SOMA_1295_TRASPASO -->
 - corregidas dos comprobaciones de GitHub que salían en rojo ([1296](docs/PARCHE_1296_GITHUB_VERDE.md)). <!-- SOMA_1296_GITHUB_VERDE -->
+- Navegador: animaciones a 60 cuadros por segundo aunque pintarlas cueste, sin frenarse mientras llegan las fotos, y un medidor de fluidez ([1297](docs/PARCHE_1297_RITMO.md)). <!-- SOMA_1297_RITMO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

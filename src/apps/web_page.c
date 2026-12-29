@@ -4229,7 +4229,7 @@ static int cuadro(struct wpage *p, uint64_t now)
     if (now - p->cd_t < 16) return (int)(16 - (now - p->cd_t));
     p->cd_t = now; p->cd_sx = p->sx; p->cd_sy = p->sy; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
     wjs_cuadro(p->js, que);
-    if (!p->dead && !p->nav_pending && p->doc && p->need_style && p->layout_dur < 8) { uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0); }   /* lo que cambio el cuadro se ve en este cuadro */
+    if (!p->dead && !p->nav_pending && p->doc && p->need_style && p->layout_dur < (!p->carga_lim && p->phase == WP_IDLE ? 16u : 8u)) { uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0); }   /* lo que cambio el cuadro se ve en este cuadro */
     if (!p->cd_pedido) return 1;
     const uint64_t d = now_ms() - now; return d < 15 ? (int)(16 - d) : 1;    /* SOMA_1136: 16 ms desde que empezo este, no desde que acaba: una animacion que tarda 13 en dibujarse iba a 34 por segundo */
 }
@@ -4299,7 +4299,8 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     }
     if (!scripting && p->doc && p->styles_pending) { if (css_listas(p)) { p->styles_pending = 0; relayout(p, 1); } else { wdl_pump(); if (next > 4) next = 4; } }
     if (!scripting && p->doc && p->js && !p->in_script && !p->oculta) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
-    uint32_t gap = 16; if (p->layout_dur * 3 > gap) gap = p->layout_dur * 3;
+    /* SOMA_1297_RITMO: mientras carga, tres veces lo que cuesta colocar, para que la carga avance; ya cargada, una; y si es la respuesta a la mano, nada */
+    const int cargada = !p->carga_lim && p->phase == WP_IDLE; uint32_t gap = now - p->t_mano < 400 ? 1 : cargada ? p->layout_dur : p->layout_dur * 3; if (gap < 16 && now - p->t_mano >= 400) gap = 16;
     if (scripting) { }                                            /* SOMA_152B: se maqueta al acabar los scripts */
     else if (p->oculta && p->phase == WP_IDLE && p->lay) { }          /* SOMA_984: lo que no se ve no se maqueta hasta que se vea (o lo pregunte el script) */
     else if (p->doc && p->need_style && now - p->last_layout_ms >= gap) {

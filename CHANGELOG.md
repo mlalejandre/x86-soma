@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1297_RITMO -->
+### El navegador, a su ritmo (1297)
+
+- Las animaciones de las webs van a 60 cuadros por segundo aunque pintarlas cueste, y no se frenan mientras llegan las fotos. `navegador fluidez` mide lo que se nota al usarlo.
+
 <!-- SOMA_1296_GITHUB_VERDE -->
 ### Las comprobaciones de GitHub (1296)
 

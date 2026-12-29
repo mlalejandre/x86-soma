@@ -20,6 +20,9 @@ void web_r3_scroll_req_done(void);
 void web_r3_set_log(void (*cb)(int level, const char *msg));
 uint32_t web_r3_frame_seq(void);
 void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset);   /* SOMA_523_NAVEGADOR */
+/* SOMA_1297_RITMO: [0] mover el raton, [1] clics y teclas: veces, ms en total, el peor, y cuantas de mas de 16 y de 50 ms */
+struct w3_fluidez { uint64_t t0; uint32_t ms, cuadros, pinta, pinta_peor, n[2], suma[2], peor[2], mas16[2], mas50[2]; };
+void web_r3_fluidez(struct w3_fluidez *o, int reset);
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy);
 void web_r3_stats(uint32_t *starts, uint32_t *deaths, int64_t *last_exit, uint32_t *heap_pages, uint32_t *surf_pages);
 /* SOMA_203 */

@@ -321,6 +321,12 @@ static int scan_flags(void)
 #define PINTA_MIN_MS 250
 static uint64_t s_paint_t;
 static int s_paint_due;
+/* SOMA_1297_RITMO: esos 250 ms valian para todo: mientras llegaban las fotos (varios segundos en un periodico), una animacion, lo que se escribia o el boton bajo el raton
+ * iban a cuatro cuadros por segundo. Desde el 1132 casi todo cambio cuesta 1 o 2 ms, asi que se espera segun lo que costo pintar la ultima vez (cuatro veces eso, entre
+ * 32 y 250 ms: como mucho, un quinto del tiempo pintando), y con la mano en el raton o el teclado, un cuadro */
+static uint32_t s_pinta_ms;
+static uint32_t pinta_min(uint64_t now) { uint32_t m = s_pinta_ms * 4; return now - P->t_mano < 400 ? 16 : m < 32 ? 32 : m > PINTA_MIN_MS ? PINTA_MIN_MS : m; }
+static void pinta_costo(uint64_t t0) { s_pinta_ms = (uint32_t)(timer_get_uptime_ms() - t0); }
 static int s_fi_ok;                                                      /* SOMA_1132: 1: esta apuntado como ha quedado lo que hay pintado */
 static void anuncia(int nuevo, int y0, int y1, uint64_t t0, uint32_t fl)
 {
@@ -406,8 +412,8 @@ static void publish(int force)
         int y0 = 0, y1 = 0, t = vh / 4 < 64 ? 64 : vh / 4, plan = vista || !over ? 0 : an_plan(P->sy, vh, doc_h, s_lo, s_n, s_cap, s_dir, t, &y0, &y1);
         int repaint = vista || (k != s_key);
         s_paint_due = 0;
-        if (repaint && !vista && plan != 2 && P->phase == WP_IMAGES && now - s_paint_t < PINTA_MIN_MS) { repaint = 0; plan = 0; s_paint_due = 1; }
-        if (repaint && !vista && capas == s_capas_on && cambios(now, vw, vh, doc_h, fl)) { s_key = k; s_paint_t = now; repaint = 0; }
+        if (repaint && !vista && plan != 2 && P->phase == WP_IMAGES && now - s_paint_t < pinta_min(now)) { repaint = 0; plan = 0; s_paint_due = 1; }
+        if (repaint && !vista && capas == s_capas_on && cambios(now, vw, vh, doc_h, fl)) { s_key = k; s_paint_t = now; repaint = 0; pinta_costo(now); }
         if (repaint) {
             int n = vh, lo = P->sy, cap = vh; s_fi_ok = 0;
             if (over) {
@@ -450,7 +456,7 @@ static void publish(int force)
                 wp_dlg_pinta(P);                                  /* SOMA_983 */
                 fb_target_end();
             }
-            wp_vivos(P, -1); wn_medida.pin_n++; wn_medida.pin_ms += (uint32_t)(timer_get_uptime_ms() - now);
+            wp_vivos(P, -1); wn_medida.pin_n++; wn_medida.pin_ms += (uint32_t)(timer_get_uptime_ms() - now); pinta_costo(now);
             if (!ok_capas) { S->frame_ovh = 0; S->nfix = 0; s_capas_on = 0; }
             s_fw = vw; s_fsx = P->sx; s_over = over; s_cap = cap; s_base = s_lo = lo; s_n = n;
             anuncia(1, lo, lo + n, now, ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0);
@@ -712,9 +718,11 @@ static void ws_main(void)
         if (s_luego) { s_luego = 0; run_cmd(); publish(1); }
         int next = P ? wp_tick(P, timer_get_uptime_ms()) : 200;
         if (P) { int k = wp_pags_late(P, timer_get_uptime_ms()); if (k < next) next = k; }                                    /* SOMA_984 */
+        const uint64_t t_vuelve = timer_get_uptime_ms();         /* SOMA_1297_RITMO: "vuelve en 16 ms" se cuenta desde aqui, no desde que se acaba de pintar */
         wn_keepalive_prune();                                    /* SOMA_343_DESCARGAS: cierra las conexiones guardadas que caducaron */
         publish(0); save_state();
-        if (s_paint_due) { uint64_t t = timer_get_uptime_ms() - s_paint_t; int falta = t < PINTA_MIN_MS ? (int)(PINTA_MIN_MS - t) : 1; if (next > falta) next = falta; }   /* SOMA_342 */
+        { const uint64_t g = timer_get_uptime_ms() - t_vuelve; next = (uint64_t)next > g ? next - (int)g : 1; }      /* SOMA_1297: una animacion que tardaba 10 ms en pintarse iba a 37 por segundo */
+        if (s_paint_due && P) { const uint64_t w = timer_get_uptime_ms(), t = w - s_paint_t; const uint32_t m = pinta_min(w); int falta = t < m ? (int)(m - t) : 1; if (next > falta) next = falta; }   /* SOMA_342 */
         if (s_falta_margen && next > 8) next = now_falta();      /* SOMA_1033: el margen que falta, en este rato */
         if (next < 1) next = 1;
         if (next > 250) next = 250;

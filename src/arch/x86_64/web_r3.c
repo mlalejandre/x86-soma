@@ -315,6 +315,21 @@ uint32_t web_r3_frame_seq(void) { return g_fseq; }
 /* SOMA_523_NAVEGADOR: cuanto tiempo se ve la pagina sin pintar (blanco o fotograma viejo) despues de desplazarla: desde el primer
  * dibujo en que la vista pedida no esta en el fotograma hasta el primero en que si. 'navegador medidas' lo ensena. */
 static uint64_t g_esp_desde; static uint32_t g_esp_max, g_esp_n, g_esp_lentas; static uint64_t g_esp_total;
+/* SOMA_1297_RITMO: 'navegador fluidez': cuanto tarda el motor en quedarse libre tras cada movimiento, clic o tecla (lo hace todo y lo pinta antes de volver a esperar), y
+ * cuantos fotogramas ha dado. Se cuenta aqui, con lo que ya pasa por el nucleo: el motor no sabe que se le mide */
+static struct w3_fluidez g_flu; static uint64_t g_flu_orden; static uint32_t g_flu_op;
+void web_r3_fluidez(struct w3_fluidez *o, int reset)
+{
+    uint64_t now = timer_get_uptime_ms(); if (o) { *o = g_flu; o->ms = g_flu.t0 ? (uint32_t)(now - g_flu.t0) : 0; }
+    if (reset) { memset(&g_flu, 0, sizeof g_flu); g_flu.t0 = now ? now : 1; }
+}
+static void flu_entrega(uint32_t op) { g_flu_op = op; g_flu_orden = g_flu.t0 && (op == W3C_MOVE || op == W3C_CLICK || op == W3C_KEY) ? timer_get_uptime_ms() : 0; }
+static void flu_libre(void)
+{
+    if (!g_flu_orden) return;
+    uint32_t d = (uint32_t)(timer_get_uptime_ms() - g_flu_orden), k = g_flu_op == W3C_MOVE ? 0 : 1; g_flu_orden = 0;
+    g_flu.n[k]++; g_flu.suma[k] += d; if (d > g_flu.peor[k]) g_flu.peor[k] = d; if (d > 16) g_flu.mas16[k]++; if (d > 50) g_flu.mas50[k]++;
+}
 void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset)
 {
     if (max) *max = g_esp_max;
@@ -394,6 +409,7 @@ static int64_t entrega_orden(void)
     static struct w3_cmd hd; static const char zero = 0;
     memset(&hd, 0, sizeof hd);
     hd.magic = W3_MAGIC; hd.seq = c->seq; hd.op = c->op; hd.len = c->len; memcpy(hd.a, c->a, sizeof hd.a);
+    flu_entrega(c->op);
     if (c->op == W3C_INIT) { struct tls_trust_info ti; tls_trust_get_info(&ti); hd.u64 = ti.now; }
     if (c->op == W3C_NAVIGATE || c->op == W3C_HISTORY) { int64_t s = hora_utc_seg(); if (s > 1735689600) hd.u64 = (uint64_t)s; }   /* SOMA_961: la hora de ahora (si el reloj esta puesto) */
     rng_bytes(hd.seed, sizeof hd.seed);
@@ -434,6 +450,7 @@ int64_t web_r3_sys_wait(int proc_idx, int64_t ms)
     }
     if (ms < 0) { if (g_stop_req) { g_stop_req = 0; return 2; } return 0; }
     if (ms > 1000) ms = 1000;
+    flu_libre();                                                     /* SOMA_1297 */
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         if (g_stop_req) { g_stop_req = 0; return 2; }
@@ -564,6 +581,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         if (nuevo || dentro) g_act = otra;
         g_fseq++;
         g_paint_ms = (uint32_t)meta[5] > 60000u ? 60000u : (uint32_t)meta[5]; g_paint_sum += g_paint_ms; g_paint_n++;
+        g_flu.cuadros++; g_flu.pinta += g_paint_ms; if (g_paint_ms > g_flu.pinta_peor) g_flu.pinta_peor = g_paint_ms;      /* SOMA_1297 */
         return 0;
     }
     if ((what & 255) == W3P_MEDIO) return tubo_mete((uint32_t)(what >> 8), a, b);      /* SOMA_1032_VIDEO */

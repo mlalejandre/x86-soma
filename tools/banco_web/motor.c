@@ -368,7 +368,7 @@ static void baja_mira(void)                                               /* SOM
 static struct { uint32_t n, dos, tro, mir, mal, cam, nada; double ms, tms, tick, max, cms, cmax, fms; uint64_t pcam, ptot; } g_ven;
 static double cpu_h(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
 static uint32_t *ven_b, *ven_c, *ven_f; static int ven_lo, ven_n, ven_base, ven_capa;       /* capa: 0 la vista tal cual (o sin fijos), 1 = la de debajo (los fijos van en otra) */
-static int ven_exa;
+static int ven_exa, s_ritmo = 1;
 static void ven_pinta(uint32_t *d, int capa, int lo, int n)
 {
     struct wlay *L = P->lay; L->capa = capa; L->capa_dv = P->sy - lo; L->capa_vh = P->vh; L->nfij = 0; L->nmov = 0; L->fij_mal = 0; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29;
@@ -400,19 +400,20 @@ static void ven_mira(int w, int h, const char *que)
 static void ventana(void)
 {
     static int fi_ok, fi_sy, fi_fl;
-    static uint64_t clave, t_pin, t_no; static uint32_t tick; static int v = -1; if (v < 0) { const char *e = getenv("BANCO_VENTANA"); v = e ? atoi(e) : 0; } if (!v || !P->lay || P->lay_busy) return;
+    static uint64_t clave, t_pin, t_no; static double ult; static uint32_t tick; static int v = -1; if (v < 0) { const char *e = getenv("BANCO_VENTANA"); v = e ? atoi(e) : 0; } if (!v || !P->lay || P->lay_busy) return;
     uint64_t k = 1469598103934665603ull, t = web_now_ms(); int w = P->vw, h = P->vh, H = wp_doc_height(P), fl = wl_scan_flags(P->lay);
 #define MX(x) (k = (k ^ (uint64_t)(x)) * 1099511628211ull)
     MX(P->gen); MX((uintptr_t)P->lay); MX(P->vh); MX(P->sy); MX(P->caret_on); MX((uintptr_t)P->focus); MX(P->img_ok); MX(P->img_fail); MX(P->nimg); MX(P->anim_todo); MX(wl_inner_gen(P->lay));
 #undef MX
     if (!ven_b) { ven_b = malloc((size_t)w * (size_t)(h + 128) * 4u); ven_c = malloc((size_t)w * (size_t)(h + 128) * 4u); ven_f = malloc((size_t)w * (size_t)h * 4u); }
     if (k != clave) {
-        if (P->phase == WP_IMAGES && t - t_pin < 250) return;
+        /* SOMA_1297_RITMO: como pinta_min (websvc.c); BANCO_RITMO=0: como antes del 1297 */
+        if (P->phase == WP_IMAGES && t - t_pin < (!s_ritmo ? 250u : t - P->t_mano < 400 ? 16u : ult < 8 ? 32u : ult > 62 ? 250u : (unsigned)(ult * 4))) return;
         /* SOMA_1132_FIRMA: si la vista es la misma, solo lo que cambia (como cambios(), en websvc.c) */
         if (fi_ok == 1 && fi_sy == P->sy && fi_fl == (fl & 1) && ven_lo + ven_n <= (H > P->sy + h ? H : P->sy + h)) {
             double c = cpu_h(); int a, b, f, q = wp_cambios(P, ven_b, ven_f, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &a, &b, &f);
             if (q >= 0 && ven_capa) { int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3]; if (!(!L->fij_mal && L->nfij > 0 && ar * 2 < (int64_t)w * h && L->fij_lo <= 0 && L->fij_hi >= 0)) q = -1; }
-            c = cpu_h() - c; if (q >= 0) { clave = k; t_pin = t; tick = P->anim_tick; g_ven.cam++; g_ven.nada += !q; g_ven.cms += c; if (c > g_ven.cmax) g_ven.cmax = c; if (v == 2) fprintf(stderr, "CAMBIA %6d gen %u %d trozos %d..%d%s, %.2f ms\n", (int)(mono() - s_t0), (unsigned)P->gen, q, a, b, f ? " fijos" : "", c); if (v == 3) ven_mira(w, h, "CAMBIO"); return; }
+            c = cpu_h() - c; if (q >= 0) { ult = c; clave = k; t_pin = t; tick = P->anim_tick; g_ven.cam++; g_ven.nada += !q; g_ven.cms += c; if (c > g_ven.cmax) g_ven.cmax = c; if (v == 2) fprintf(stderr, "CAMBIA %6d gen %u %d trozos %d..%d%s, %.2f ms\n", (int)(mono() - s_t0), (unsigned)P->gen, q, a, b, f ? " fijos" : "", c); if (v == 3) ven_mira(w, h, "CAMBIO"); return; }
             g_ven.ms += c;
         }
         fi_ok = 0;
@@ -427,7 +428,7 @@ static void ventana(void)
             if (!ven_capa) { memcpy(ven_b, ven_c, (size_t)w * (size_t)h * 4u); lo = P->sy; n = h; t_no = t; }
         }
         wp_vivos(P, -1); ven_lo = lo; ven_n = n; ven_exa = !ven_capa && ((fl & 1) || H <= h); ven_base = lo; if (!ven_exa) ven_gira(); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; tick = P->anim_tick;
-        c = cpu_h() - c; g_ven.n++; g_ven.ms += c; if (c > g_ven.max) g_ven.max = c;
+        ult = c = cpu_h() - c; g_ven.n++; g_ven.ms += c; if (c > g_ven.max) g_ven.max = c;
         { double z = cpu_h(); fi_ok = wp_firma_fin(P, w, ven_lo, ven_n, ven_capa); fi_sy = P->sy; fi_fl = fl & 1; g_ven.fms += cpu_h() - z; }
         if (v == 2) fprintf(stderr, "PINTA %6d gen %u fase %d %.1f ms, %d vivos%s\n", (int)(mono() - s_t0), (unsigned)P->gen, P->phase, c, P->nviv, P->viv_mas ? " y mas" : "");
         return;
@@ -441,7 +442,7 @@ static void corre(uint64_t ms)
     if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
     static int s_pau = -1; if (s_pau < 0) { const char *e = getenv("BANCO_PAUSAS"); s_pau = e ? atoi(e) : 0; }      /* SOMA_1005: cada turno de mas de tantos ms: cuando y cuanto */
-    while (mono() < fin) { baja_mira(); sm_paso(); uint64_t tp = mono(); double tc = cpu_h(); int n = wp_tick(P, web_now_ms()); g_ven.tick += cpu_h() - tc; ventana(); if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+    while (mono() < fin) { baja_mira(); sm_paso(); uint64_t tp = mono(); double tc = cpu_h(); int n = wp_tick(P, web_now_ms()); g_ven.tick += cpu_h() - tc; const uint64_t tv = mono(); ventana(); if (s_ritmo) n = (uint64_t)n > mono() - tv ? n - (int)(mono() - tv) : 1; if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
 /* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
  * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */
@@ -489,6 +490,25 @@ static volatile int g_pfn;
 /* SOMA_1033: BANCO_FLUIDEZ=1: lo que cuesta en ms de procesador (media / peor), lo que se hace al moverse por la pagina ya cargada: pintar el fotograma entero
  * (dos pantallas), una tira de 160 puntos, recolocar, y mover el raton por encima. =2: muchas mas tiras, y =3: mas raton, para mirarlo con BANCO_PERFIL */
 static double cpu_ms(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
+/* SOMA_1297_RITMO: BANCO_RATON=n: el raton se pasea por n sitios de la pagina ya cargada (de arriba abajo, en zigzag) y cada paso hace lo que en la ventana: moverse, el turno
+ * de la pagina y repintar lo que cambie. Media, el 95 % y el peor, en ms de procesador; con BANCO_VENTANA=2, los pasos caros uno a uno */
+static int dcmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+static void paseo(void)
+{
+    extern uint32_t g_inc_n, g_inc_pasadas[2]; int n = atoi(getenv("BANCO_RATON")), w = P->vw, h = P->vh, H = wp_doc_height(P); if (n < 1 || !P->lay) return;
+    double *t = calloc((size_t)n, sizeof *t), s = 0, sm = 0, st = 0, sv = 0; uint32_t nod = 0, ent = 0; int tope = H - h; if (tope > 3 * h) tope = 3 * h; if (tope < 0) tope = 0;
+    P->sy = 0; corre(300); g_pfn = 0;
+    for (int k = 0; k < n; k++) {
+        if (k % 50 == 0) { P->sy = tope * (k / 50) / (n > 50 ? (n - 1) / 50 : 1); int q = g_pfn; corre(60); g_pfn = q; }
+        int f = k % 50 / 10, c = k % 10, mx = w * ((f & 1 ? 9 - c : c) * 2 + 1) / 20, my = P->sy + h * (f * 2 + 1) / 10 + c * 3; uint32_t n0 = g_inc_n, e0 = g_inc_pasadas[0]; uint64_t r0 = P->recolocadas; uint32_t g0 = P->gen;
+        double a = cpu_h(); wp_mouse_move(P, mx, my); double b = cpu_h(); wp_tick(P, web_now_ms()); double d = cpu_h(); ventana(); double e = cpu_h();
+        t[k] = e - a; s += e - a; sm += b - a; st += d - b; sv += e - d; nod += g_inc_n - n0; ent += g_inc_pasadas[0] - e0;
+        if (getenv("BANCO_VENTANA") && getenv("BANCO_VENTANA")[0] == '2' && e - a > 8) fprintf(stderr, "PASO %d,%d: %.1f ms (raton %.1f, turno %.1f, pintar %.1f), %u estilos, %u enteras, recolocadas %d, gen %u\n", mx, my, e - a, b - a, d - b, e - d, g_inc_n - n0, g_inc_pasadas[0] - e0, (int)(P->recolocadas - r0), P->gen - g0);
+        { int q = g_pfn; corre(20); g_pfn = q; }
+    }
+    qsort(t, (size_t)n, sizeof *t, dcmp); int c16 = 0; for (int k = 0; k < n; k++) c16 += t[k] > 16;
+    printf("RATON %d pasos: media %.2f ms (raton %.2f, turno %.2f, pintar %.2f), p95 %.1f, peor %.1f; de mas de 16 ms: %d; estilos por paso %.0f, pasadas enteras %u\n", n, s / n, sm / n, st / n, sv / n, t[(n * 95 - 1) / 100], t[n - 1], c16, (double)nod / n, ent); free(t);
+}
 static void fluidez(void)
 {
     if (!P->lay) return;
@@ -752,6 +772,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_VENTANA")) printf("ventana: entera %u veces, %.0f ms (la peor %.1f; %u probando en dos capas); solo un trozo %u, %.0f ms; %.0f ms en la pagina; miradas %u, mal %u; solo lo que cambia %u (%u sin nada que pintar), %.0f ms (la peor %.1f); apuntar %.0f ms\n", g_ven.n, g_ven.ms, g_ven.max, g_ven.dos, g_ven.tro, g_ven.tms, g_ven.tick, g_ven.mir, g_ven.mal, g_ven.cam, g_ven.nada, g_ven.cms, g_ven.cmax, g_ven.fms);
     if (getenv("BANCO_VENTANA")) for (int i = 0; i < P->nimg; i++) if (P->imgs[i].frames > 1) fprintf(stderr, "animada: %d cuadros, distancia %d, %.150s\n", P->imgs[i].frames, P->imgs[i].dist, P->imgs[i].url);
     if (getenv("BANCO_FLUIDEZ")) fluidez();
+    if (getenv("BANCO_RATON")) paseo();
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
@@ -790,6 +811,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN); perfil(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
+    { const char *e = getenv("BANCO_RITMO"); s_ritmo = !e || *e != '0'; }
     { const char *e = getenv("BANCO_FIRMA"); wp_firma_no = e && *e == '0'; }      /* SOMA_1132: BANCO_FIRMA=0: todo cambio repinta la vista entera, como antes */
     wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
     { extern int web_recoloca_no; const char *e = getenv("BANCO_RECOLOCA"); web_recoloca_no = e && *e == '0'; }      /* SOMA_1036: 0 = siempre entera, como antes */

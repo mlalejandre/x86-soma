@@ -5,7 +5,7 @@ web_js_api.c, web_js_prelude.h, web_font.c, web_img.c y los demas web_*.c. Solo 
   python3 tests/test_motor_web_959.py [filtro] [--chrome]      --chrome: las mismas paginas en Chrome, para saber si la prueba es justa
 SOMA_1116_ESPERAS: casi todo el tiempo es esperar a que las paginas hagan lo suyo, asi que sin filtro cada pagina y cada bloque va en su proceso (con su propio servidor) y
 varios a la vez: SOMA_WEB_J (4 por nucleo). Lo que falla se repite solo antes de darlo por malo. SOMA_WEB_J=1: de uno en uno, como antes."""
-import gzip, zlib, random, tempfile, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
+import gzip, struct, zlib, random, tempfile, http.server, json, time, urllib.parse, os, platform, re, shutil, subprocess, sys, threading, base64, hashlib
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 if platform.system() != "Linux" or platform.machine() != "x86_64" or not shutil.which(os.environ.get("HOST_CC", "gcc").split()[0]):
@@ -127,6 +127,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             if q.get("cors") == "*": cab["Access-Control-Allow-Origin"] = "*"
             if "et" in q and self.headers.get("If-None-Match") == et: n[1] += 1; return self._r(304, b"", **{c: v for c, v in cab.items() if c != "Content_Type"})
             n[0] += 1; return self._r(200, json.dumps({"n": n[0], "ac": self.headers.get("Accept"), "o": o, "relleno": "x" * int(q.get("l", 0))}).encode(), **cab)
+        if u.path.startswith("/lenta_1297/"):                      # SOMA_1297_RITMO: una foto que llega cuando le toca
+            k = int(re.search(r"(\d+)\.bmp", u.path)[1]); time.sleep(k * 0.1); px = bytes((x * 9 + y * 7 + k * 40) & 255 for y in range(8) for x in range(24))
+            return self._r(200, b"BM" + struct.pack("<IIIIiiHHIIIIII", 54 + len(px), 0, 54, 40, 8, 8, 1, 24, 0, len(px), 0, 0, 0, 0) + px, Content_Type="image/bmp")
         if u.path == "/eco1119": return self._r(200, ("<!doctype html><title>eco</title><p id=q>%s %s %s</p>" % (self.command, self.path, b.decode())).encode(), Content_Type="text/html")      # SOMA_1119
         if u.path == "/foto1117":                                # SOMA_1117_FOTOS: un PNG de puntos al azar (no se comprime) con lo de abajo en verde; ms: lo que tarda; corta: cuantas veces se corta a medias
             w, h, ms, corta = (int(q.get(x, 0)) for x in ("w", "h", "ms", "corta")); k = (w, h)
@@ -347,6 +350,11 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1297"):                             # SOMA_1297_RITMO: el tiempo de pintar cuenta en el ritmo, y mientras llegan las fotos lo demas no va a cuatro cuadros por segundo
+    r = subprocess.run([str(MOTOR), B + "1297/fotos.html", "-q", "-w", "900", "-h", "620", "-t", "3000"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
+    v = re.search(r"solo lo que cambia (\d+)", r); di(v and int(v[1]) >= 30, "con fotos llegando, 3 s: al menos 30 cuadros (antes, 12)", r[-400:])
+    s = (R / "src/user/websvc.c").read_text(encoding="utf-8"); di("t_vuelve" in s and s.index("t_vuelve = ") < s.index("publish(0); save_state()") < s.index("- t_vuelve"), "lo que se tarda en pintar se descuenta de la espera")
+    di(s.count("pinta_min(") >= 3 and "pinta_costo(now)" in s, "el tope mientras hay fotos depende de lo que cuesta pintar")
 if toca("1136"):                             # SOMA_1136_WEBGL: WebGL 1 y 2 al lado de Chrome (con dos niveles de margen en los colores), y el mismo dibujo, punto por punto, con uno y con cuatro nucleos
     como_chrome("1136"); r = [subprocess.run([str(MOTOR), B + "1136/reparto.html", "-q", "-t", "500", "-e", "o.join(' ')"], capture_output=True, text=True, timeout=120, env=dict(os.environ, BANCO_HILOS=h, ASAN_OPTIONS="detect_leaks=0")).stdout.strip() for h in "03"]
     di(r[0] == r[1] and r[0].endswith("true 0"), "1136 el mismo dibujo entre varios nucleos", str(r))
