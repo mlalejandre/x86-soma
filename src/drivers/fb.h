@@ -162,12 +162,14 @@ extern int fb_firma;
 void fb_firma_pon(uint64_t *t, int cols, int32_t y0);       /* t: cols por fila, desde la fila y0 / FF_H del documento; la fila 0 del bufer es y0. t = 0: se acabo */
 void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que);      /* algo pintado en ese sitio que depende de `que` */
 uint64_t fb_firma_de(uint64_t h, const void *d, size_t n);  /* un numero de lo que hay en d */
+int fb_firma_rejilla(uint64_t *g, int c0, int f0, int cols, int filas, int32_t dx, int32_t dy, int32_t *y0);      /* SOMA_1306: el grupo que viene, tambien por cuadros */
 uint64_t fb_firma_grupo(void);                               /* de lo que se ha pintado entre el ultimo fb_capa_mete y su fb_capa_saca */
 #else
 #define fb_firma 0
 static inline void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que) { (void)x; (void)y; (void)w; (void)h; (void)que; }
 static inline uint64_t fb_firma_de(uint64_t h, const void *d, size_t n) { (void)d; (void)n; return h; }
 static inline uint64_t fb_firma_grupo(void) { return 0; }
+static inline int fb_firma_rejilla(uint64_t *g, int c0, int f0, int cols, int filas, int32_t dx, int32_t dy, int32_t *y0) { (void)g; (void)c0; (void)f0; (void)cols; (void)filas; (void)dx; (void)dy; (void)y0; return 0; }
 #endif
 int  fb_capa_mete(uint32_t *buf, uint32_t w, uint32_t h);      /* 1 = se dibuja en buf hasta fb_capa_saca */
 void fb_capa_saca(void);

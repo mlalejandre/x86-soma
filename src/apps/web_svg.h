@@ -26,6 +26,10 @@ void svgd_cierra(struct svg *S);
 /* de las unidades del dibujo a una caja de w x h: la matriz y el tamano de la vista en esas unidades. El nodo 0 es el <svg> */
 void svgd_vista(struct svg *S, int w, int h, int64_t m[6], int64_t v[2]);
 int  svgd_pinta(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color);   /* px: ARGB ya multiplicado por su alfa */
+/* SOMA_1306_FIGURAS: una cosa pintada: lo que es (h) y donde (pixeles) */
+struct svgd_dib { uint64_t h; int32_t x0, y0, x1, y1; };
+int svgd_apunta(struct svg *S, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, struct svgd_dib **d, int *n);
+int svgd_pinta_zona(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, const int32_t z[4]);
 int  svgd_toca(struct svg *S, const int64_t m[6], const int64_t v[2], int64_t x, int64_t y);      /* que nodo hay ahi, o -1 */
 int  svgd_mide(struct svg *S, int n, const int64_t v[2], int64_t caja[4]);                        /* x0, y0, x1, y1 en las unidades del nodo */
 void svgd_matriz(struct svg *S, int n, const int64_t v[2], int64_t m[6]);                         /* de las unidades de n a las del <svg> */

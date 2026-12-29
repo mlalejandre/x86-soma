@@ -400,17 +400,35 @@ uint64_t fb_firma_de(uint64_t h, const void *d, size_t n)
 }
 void fb_firma_pon(uint64_t *t, int cols, int32_t y0) { fb_firma = t != 0; ff_t = t; ff_cols = cols; ff_y0 = y0; ff_n = 0; ff_ult = 0; }
 uint64_t fb_firma_grupo(void) { return ff_ult; }
+/* [x0, x1) x [y0, y1) en puntos de la tabla t, que empieza en el cuadro (c0, f0) */
+static void ff_marca(uint64_t *t, int c0, int f0, int cols, int filas, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint64_t que)
+{
+    const int k0 = x0 / FF_W > c0 ? x0 / FF_W : c0, k1 = (x1 - 1) / FF_W, k9 = k1 < c0 + cols ? k1 : c0 + cols - 1, g9 = (y1 - 1) / FF_H < f0 + filas ? (y1 - 1) / FF_H : f0 + filas - 1;
+    for (int f = y0 / FF_H > f0 ? y0 / FF_H : f0; f <= g9; f++) {
+        const int32_t a = y0 > f * FF_H ? y0 - f * FF_H : 0, b = y1 < (f + 1) * FF_H ? y1 - f * FF_H : FF_H; uint64_t *q = t + (size_t)(f - f0) * (size_t)cols;
+        for (int c = k0; c <= k9; c++) { const int32_t i = x0 > c * FF_W ? x0 - c * FF_W : 0, d = x1 < (c + 1) * FF_W ? x1 - c * FF_W : FF_W; q[c - c0] = ff_mez(q[c - c0], que + ((uint64_t)a << 24 | (uint64_t)b << 16 | (uint64_t)i << 8 | (uint64_t)d) * FF_K2); }
+    }
+}
+/* SOMA_1306_FIGURAS: el grupo que se abra ahora se apunta ademas en g, por cuadros: el punto (0, 0) del grupo es el (dx, dy) del bufer de fuera. Asi un filtro sabe en que sitio ha
+ * cambiado lo de dentro, y no solo que ha cambiado algo. Solo desde fuera de todo grupo: 0 = no se puede. Da en *y0 la fila del documento de la fila 0 del bufer */
+static struct { uint64_t *g; int c0, f0, cols, filas; int32_t dx, dy; } ff_rj;
+int fb_firma_rejilla(uint64_t *g, int c0, int f0, int cols, int filas, int32_t dx, int32_t dy, int32_t *y0)
+{
+    if (ff_n) return 0;
+    if (y0) *y0 = ff_y0;
+    ff_rj.g = g; ff_rj.c0 = c0; ff_rj.f0 = f0; ff_rj.cols = cols; ff_rj.filas = filas; ff_rj.dx = dx; ff_rj.dy = dy + ff_y0; return 1;
+}
 void fb_firma_op(int32_t x, int32_t y, int32_t w, int32_t h, uint64_t que)
 {
     int32_t x0 = x > clip_x0 ? x : clip_x0, y0 = y > clip_y0 ? y : clip_y0, x1 = x + w < clip_x1 ? x + w : clip_x1, y1 = y + h < clip_y1 ? y + h : clip_y1;
     if (x0 >= x1 || y0 >= y1) return;
+    if (ff_n == 1 && ff_rj.g) {
+        const int32_t X = x + ff_rj.dx, Y = y + ff_rj.dy, X0 = x0 + ff_rj.dx, Y0 = y0 + ff_rj.dy, X1 = x1 + ff_rj.dx, Y1 = y1 + ff_rj.dy;
+        if (X1 > 0 && Y1 > 0) ff_marca(ff_rj.g, ff_rj.c0, ff_rj.f0, ff_rj.cols, ff_rj.filas, X0 > 0 ? X0 : 0, Y0 > 0 ? Y0 : 0, X1, Y1, ff_mez(ff_mez(que, (uint64_t)(uint32_t)X << 32 | (uint32_t)Y), (uint64_t)(uint32_t)w << 32 | (uint32_t)h));
+    }
     if (ff_n) { uint64_t g = ff_g[ff_n]; g = ff_mez(g, que); g = ff_mez(g, (uint64_t)(uint32_t)x << 32 | (uint32_t)y); g = ff_mez(g, (uint64_t)(uint32_t)w << 32 | (uint32_t)h); g = ff_mez(g, (uint64_t)(uint32_t)x0 << 32 | (uint32_t)y0); ff_g[ff_n] = ff_mez(g, (uint64_t)(uint32_t)x1 << 32 | (uint32_t)y1); return; }
     y += ff_y0; y0 += ff_y0; y1 += ff_y0; que = ff_mez(que, (uint64_t)(uint32_t)x << 32 | (uint32_t)y); que = ff_mez(que, (uint64_t)(uint32_t)w << 32 | (uint32_t)h);
-    const int f0 = ff_y0 / FF_H, c0 = x0 / FF_W, c1 = (x1 - 1) / FF_W; int c9 = c1 < ff_cols ? c1 : ff_cols - 1;
-    for (int f = y0 / FF_H; f <= (y1 - 1) / FF_H; f++) {
-        const int32_t a = y0 > f * FF_H ? y0 - f * FF_H : 0, b = y1 < (f + 1) * FF_H ? y1 - f * FF_H : FF_H; uint64_t *q = ff_t + (size_t)(f - f0) * (size_t)ff_cols;
-        for (int c = c0; c <= c9; c++) { const int32_t i = x0 > c * FF_W ? x0 - c * FF_W : 0, d = x1 < (c + 1) * FF_W ? x1 - c * FF_W : FF_W; q[c] = ff_mez(q[c], que + ((uint64_t)a << 24 | (uint64_t)b << 16 | (uint64_t)i << 8 | (uint64_t)d) * FF_K2); }
-    }
+    ff_marca(ff_t, 0, ff_y0 / FF_H, ff_cols, 1 << 20, x0, y0, x1, y1, que);
 }
 static uint64_t ff_px(uint64_t h, const uint32_t *p, int32_t w, int32_t n, int32_t paso) { if (w == paso) return fb_firma_de(h, p, (size_t)w * (size_t)n * 4u); for (int32_t i = 0; i < n; i++) h = fb_firma_de(h, p + (size_t)i * (size_t)paso, (size_t)w * 4u); return h; }
 #define FIRMA(x, y, w, h, que) do { if (__builtin_expect(fb_firma, 0)) { fb_firma_op((int32_t)(x), (int32_t)(y), (int32_t)(w), (int32_t)(h), (que)); return; } } while (0)
@@ -2660,7 +2678,7 @@ void fb_capa_saca(void)
 {
     if (!cp_n) return;
 #ifdef SOMA_WEBSVC
-    if (fb_firma && ff_n) ff_ult = ff_g[ff_n--];
+    if (fb_firma && ff_n) { ff_ult = ff_g[ff_n--]; if (!ff_n) ff_rj.g = 0; }
 #endif
     cp_n--; int32_t *c = cp_pila[cp_n].c; fb_backbuffer = cp_pila[cp_n].bb; fb_cur_w = cp_pila[cp_n].w; fb_cur_h = cp_pila[cp_n].h; tg_on = cp_pila[cp_n].on;
     dirty_count = cp_pila[cp_n].dc; drawn_count = cp_pila[cp_n].dn;
@@ -2671,7 +2689,18 @@ void fb_mezcla_pre(int32_t x, int32_t y, const uint32_t *src, int32_t w, uint32_
 {
     int32_t cx = x, cy = y, cw = w, ch = 1;
     if (!fb_active || !src || !clip_rect(&cx, &cy, &cw, &ch)) return;
-    FIRMA(x, y, w, 1, fb_firma_de(op + 8, src + (cx - x), (size_t)cw * 4u));
+#ifdef SOMA_WEBSVC
+    if (fb_firma) {                                                      /* SOMA_1306_FIGURAS: por cuadros: una fila de un <svg> que cambia por un lado no cambia por el otro. Lo del todo transparente no pinta */
+        src += cx - x;
+        for (int32_t i = 0; i < cw;) {
+            int32_t n = FF_W - ((cx + i) & (FF_W - 1)); if (n > cw - i) n = cw - i;
+            uint32_t hay = 0; for (int32_t k = 0; k < n; k++) hay |= src[i + k];
+            if (hay) fb_firma_op(cx + i, y, n, 1, fb_firma_de(op + 8, src + i, (size_t)n * 4u));
+            i += n;
+        }
+        return;
+    }
+#endif
     fb_damage(cx, cy, cw, 1);
     uint32_t *d = fb_target() + (uint32_t)cy * fb_cur_w + (uint32_t)cx; src += cx - x; op += op >> 7;
     for (int32_t i = 0; i < cw; i++) {

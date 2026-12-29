@@ -194,9 +194,29 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
     z.x0 = o.x0 - mg; z.y0 = o.y0 - mg; z.x1 = o.x1 + mg; z.y1 = o.y1 + mg; zona_corta(&z, l.x0 - mg, l.y0 - mg, l.x1 + mg, l.y1 + mg); if (mg) zona_cuadra(&z, x, y);
     int w = z.x1 - z.x0, h = z.y1 - z.y0, k = o.x1 - o.x0; if (w <= 0 || h <= 0 || w > PF_MAX || h > PF_MAX || (int64_t)w * h > 12000000) return;
     size_t n = (size_t)w * (size_t)h; uint32_t *N = capa_buf(0, n), *B = capa_buf(1, n); if (!N || !B) return;
+    /* SOMA_1306_FIGURAS: con un filtro, un cambio dentro solo se nota a mg puntos: cada cuadro de fuera depende de los de dentro que tiene a esa distancia. Se apuntaba el efecto entero, y
+     * un contador dentro de una tarjeta con sombra repintaba (y desenfocaba) la tarjeta entera en cada cuadro */
+    static uint64_t *s_rj; static size_t s_rjn; int rc = 0, rf = 0, rcols = 0, rfil = 0, rj = 0; int32_t ry = 0;
+    if (fb_firma && !s->mas && fb_firma_rejilla(0, 0, 0, 0, 0, 0, 0, &ry) && z.y0 + ry >= 0) {
+        const int zx = z.x0 > 0 ? z.x0 : 0; rc = zx / FF_W; rf = (z.y0 + ry) / FF_H; rcols = (z.x1 - 1) / FF_W - rc + 1; rfil = (z.y1 + ry - 1) / FF_H - rf + 1; const size_t q = rcols > 0 && rfil > 0 ? (size_t)rcols * (size_t)rfil : 0;
+        if (q > s_rjn) { if (s_rj) kfree(s_rj); s_rj = (uint64_t *)kmalloc(q * 8); s_rjn = s_rj ? q : 0; }
+        if (q && s_rjn >= q) { memset(s_rj, 0, q * 8); rj = fb_firma_rejilla(s_rj, rc, rf, rcols, rfil, z.x0, z.y0, 0); }
+    }
     struct wbox *a0 = s_sin_ef; s_sin_ef = b; int ok = capa_pinta(P, b, ox, oy, depth, N, &z, 0xFF000000u);
     if (fb_firma) {                                                      /* SOMA_1132_FIRMA */
         s_sin_ef = a0; if (!ok) return;
+        if (rj) {
+            int q[6] = { x, y + ry, par, s->mezcla, a2, mg }; uint64_t f = fb_firma_de(0x1306, q, sizeof q); if (np) f = fb_firma_de(f, pt, (size_t)np * sizeof pt[0]);
+            if (s->fil) f = fb_firma_de(f, s->fil, sizeof *s->fil);
+            const int m = mg ? mg + 16 : 0; clip_apply(P);                /* 16: el desenfoque trabaja por bloques */
+            for (int F = (o.y0 + ry) / FF_H; F <= (o.y1 + ry - 1) / FF_H; F++) for (int C = wmax(o.x0, 0) / FF_W; C <= (o.x1 - 1) / FF_W; C++) {
+                const int X = C * FF_W, Y = F * FF_H, c0 = wmax((X - m) / FF_W, rc), c1 = wmin((X + FF_W - 1 + m) / FF_W, rc + rcols - 1), f0 = wmax((Y - m) / FF_H, rf), f1 = wmin((Y + FF_H - 1 + m) / FF_H, rf + rfil - 1); uint64_t h = f; int hay = 0;
+                for (int i = f0; i <= f1; i++) for (int j = c0; j <= c1; j++) { const uint64_t v = s_rj[(size_t)(i - rf) * (size_t)rcols + (size_t)(j - rc)]; hay |= v != 0; h = (h ^ v) * 0x9E3779B97F4A7C15ull; h ^= h >> 32; }
+                if (!hay) continue;                                       /* no hay nada pintado cerca */
+                const int x0 = wmax(X, o.x0), y0 = wmax(Y - ry, o.y0), x1 = wmin(X + FF_W, o.x1), y1 = wmin(Y - ry + FF_H, o.y1); fb_firma_op(x0, y0, x1 - x0, y1 - y0, h);
+            }
+            return;
+        }
         int q[6] = { z.x0 - x, z.y0 - y, par, s->mezcla, a2, s->mk_op }; uint64_t f = fb_firma_de(fb_firma_grupo(), q, sizeof q); if (np) f = fb_firma_de(f, pt, (size_t)np * sizeof pt[0]);
         if (s->fil) f = fb_firma_de(f, s->fil, sizeof *s->fil);
         if (s->mas) for (int i = (int)s->mas->n - 1; i >= 0; i--) {

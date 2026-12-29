@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1306_FIGURAS -->
+### De un SVG que se mueve, solo lo que cambia (1306)
+
+- al mover una figura de un `<svg>` o algo dentro de una caja con `filter` se dibuja solo esa zona. La página de los anillos de Atlantis, de unos 90 ms por cuadro a 16
+
 <!-- SOMA_1305_SCROLL -->
 ### Desplazarse por las webs sin repintarlas (1305)
 

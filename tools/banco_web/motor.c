@@ -779,6 +779,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_FLUIDEZ")) fluidez();
     if (getenv("BANCO_SCROLL")) { void banco_scroll(struct wpage *, int, int); const char *e = getenv("BANCO_SCROLL"), *d = strchr(e, ','); banco_scroll(P, atoi(e), d ? atoi(d + 1) : 0); }      /* SOMA_1305: velocidad[,avisa de los turnos de mas de tantos ms] */
     if (getenv("BANCO_RATON")) paseo();
+    if (getenv("BANCO_SVG")) { extern uint32_t web_svg_mal, web_svg_partes, web_svg_enteros; printf("SVG a trozos %u, enteros %u, mal %u\n", web_svg_partes, web_svg_enteros, web_svg_mal); }
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
@@ -844,6 +845,7 @@ int main(int argc, char **argv)
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
     { const char *e = getenv("BANCO_RITMO"); s_ritmo = !e || *e != '0'; }
+    { extern int web_svg_mira; web_svg_mira = getenv("BANCO_SVG") != 0; }      /* SOMA_1306: BANCO_SVG=1: cada <svg> dibujado a trozos se compara con el entero */
     { const char *e = getenv("BANCO_FIRMA"); wp_firma_no = e && *e == '0'; }      /* SOMA_1132: BANCO_FIRMA=0: todo cambio repinta la vista entera, como antes */
     wp_medio_manda = sm_manda; if (getenv("BANCO_REPINTA")) web_comprueba_lay = rp_comprueba;
     { extern int web_recoloca_no; const char *e = getenv("BANCO_RECOLOCA"); web_recoloca_no = e && *e == '0'; }      /* SOMA_1036: 0 = siempre entera, como antes */

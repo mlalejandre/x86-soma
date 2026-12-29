@@ -74,7 +74,7 @@ struct svg {
     /* SOMA_979 */
     int cx0, cy0, cx1, cy1;                                         /* recorte, en pixeles */
     int modo; int32_t hx, hy; int hit, hit_de; fx qx0, qy0, qx1, qy1; int hayq;   /* 0 pinta; 1 busca que hay en (hx, hy), 24.8; 2 mide */
-    int capas, enclip, curva; uint8_t *vt; void *ud;                  /* vt: 1 = vertice de verdad (no un punto de una curva) */
+    int capas, enclip, curva; uint8_t *vt; void *ud; struct slista *lis;      /* lis: SOMA_1306_FIGURAS: no se pinta: se apunta */                   /* vt: 1 = vertice de verdad (no un punto de una curva) */
 };
 struct svg_ganchos svg_g;                                            /* letras, imagenes y estilos de la pagina: los pone web_svgdom.inc */
 #define SV_MAX_EDGES 600000

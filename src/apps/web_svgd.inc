@@ -32,9 +32,19 @@ void svgd_vista(struct svg *S, int w, int h, int64_t m[6], int64_t v[2])
     struct smat t = sv_encaja(sv_attr(S, 0, "viewBox"), sv_attr(S, 0, "preserveAspectRatio"), FXI(w), FXI(h), &v[0], &v[1]);
     m[0] = t.a; m[1] = t.b; m[2] = t.c; m[3] = t.d; m[4] = t.e; m[5] = t.f;
 }
-int svgd_pinta(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color)
+int svgd_pinta(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color) { const int32_t z[4] = { 0, 0, W, H }; return svgd_pinta_zona(S, px, W, H, ox, oy, m, v, color, z); }
+/* SOMA_1306_FIGURAS: lo que se pintaria, sin pintarlo. 0 = hay algo que no se sabe acotar. La lista, para kfree */
+int svgd_apunta(struct svg *S, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, struct svgd_dib **d, int *n)
 {
-    struct smat t = sd_m(m); t.e -= FXI(ox); t.f -= FXI(oy); S->px = px; S->W = W; S->H = H; S->cx0 = S->cy0 = 0; S->cx1 = W; S->cy1 = H; S->fail = 0; S->nodes_drawn = 0; S->modo = 0; S->capas = 0;
+    struct slista L; memset(&L, 0, sizeof L); struct smat t = sd_m(m); t.e -= FXI(ox); t.f -= FXI(oy); S->px = 0; S->W = W; S->H = H; S->cx0 = S->cy0 = 0; S->cx1 = W; S->cy1 = H; S->fail = 0; S->nodes_drawn = 0; S->modo = 0; S->capas = 0; S->lis = &L;
+    struct sstyle st; sv_raiz(S, 0, color, v[0], v[1], &st); st.opacity = FX1; sv_children(S, 0, t, &st, 0, v[0], v[1]); S->lis = 0;
+    if (L.raro || S->fail) { if (L.v) kfree(L.v); *d = 0; *n = 0; return 0; }
+    *d = L.v; *n = L.n; return 1;
+}
+/* solo lo que cae en z (x0, y0, x1, y1); lo demas de px no se toca */
+int svgd_pinta_zona(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, const int32_t z[4])
+{
+    struct smat t = sd_m(m); t.e -= FXI(ox); t.f -= FXI(oy); S->px = px; S->W = W; S->H = H; S->cx0 = z[0]; S->cy0 = z[1]; S->cx1 = z[2]; S->cy1 = z[3]; S->fail = 0; S->nodes_drawn = 0; S->modo = 0; S->capas = 0;
     S->part = (int32_t *)kmalloc((size_t)(W + 2) * 4); S->diff = (int32_t *)kmalloc((size_t)(W + 2) * 4); int r = S->part && S->diff;
     if (r) { memset(S->part, 0, (size_t)(W + 2) * 4); memset(S->diff, 0, (size_t)(W + 2) * 4); struct sstyle st; sv_raiz(S, 0, color, v[0], v[1], &st); st.opacity = FX1; sv_children(S, 0, t, &st, 0, v[0], v[1]); }
     if (S->part) kfree(S->part);

@@ -19,6 +19,35 @@ static void sv_union(struct svg *S, int32_t x, int32_t y, fx ux, fx uy, fx vx, f
     if (join == 0 && inv <= fxmul(miter, miter)) { fx mx = (-uy - vy) * g / 2, my = (ux + vx) * g / 2; p[4] = x + (int32_t)(fxmul(mx, inv) * hw / FX1); p[5] = y + (int32_t)(fxmul(my, inv) * hw / FX1); sv_poli(S, p, 4); }
     else { p[4] = p[6]; p[5] = p[7]; sv_poli(S, p, 3); }
 }
+/* SOMA_1306_FIGURAS: que pinta cada figura y donde. Al cambiar algo en un <svg> (una aguja, un anillo, una barra) se dibujaba entero en cada cuadro; ahora se apunta todo lo que se va a
+ * pintar (los bordes ya colocados, y la pintura), se compara con lo de la vez anterior y se dibuja solo la parte en la que hay algo distinto. Con capas (mascaras, recortes, grupos con
+ * opacidad) o imagenes no se intenta (raro) */
+struct slista { struct svgd_dib *v; int n, cap, raro; };
+#define SL(h, x) ((h) = ((h) ^ (uint64_t)(x)) * 0xFF51AFD7ED558CCDull, (h) ^= (h) >> 32)
+static void sl_pon(struct svg *S, uint64_t h, int64_t x0, int64_t y0, int64_t x1, int64_t y1)
+{
+    struct slista *L = S->lis; if (L->raro) return;
+    if (L->n == L->cap) { int c = L->cap ? L->cap * 2 : 64; struct svgd_dib *v = c > 60000 ? 0 : (struct svgd_dib *)kmalloc((size_t)c * sizeof *v); if (!v) { L->raro = 1; return; } if (L->n) memcpy(v, L->v, (size_t)L->n * sizeof *v); if (L->v) kfree(L->v); L->v = v; L->cap = c; }
+#define SLR(v) (int32_t)((v) < -100000 ? -100000 : (v) > 100000 ? 100000 : (v))
+    struct svgd_dib *d = &L->v[L->n++]; d->h = h; d->x0 = SLR(x0); d->y0 = SLR(y0); d->x1 = SLR(x1); d->y1 = SLR(y1);
+}
+/* donde caen los bordes acumulados, en pixeles */
+static int sl_caja(const struct svg *S, int32_t c[4])
+{
+    if (!S->ne) return 0;
+    int32_t x0 = 0x7FFFFFFF, y0 = x0, x1 = -x0, y1 = -x0;
+    for (int i = 0; i < S->ne; i++) { const struct sedge *e = &S->ed[i]; const int32_t a = e->x0 < e->x1 ? e->x0 : e->x1, b = e->x0 < e->x1 ? e->x1 : e->x0; if (a < x0) x0 = a; if (b > x1) x1 = b; if (e->y0 < y0) y0 = e->y0; if (e->y1 > y1) y1 = e->y1; }
+    c[0] = (x0 >> 8) - 1; c[1] = (y0 >> 8) - 1; c[2] = (x1 >> 8) + 2; c[3] = (y1 >> 8) + 2; return 1;
+}
+static uint64_t sl_pintura(uint64_t h, const struct spaint *P, const struct sgrad *G, fx op)
+{
+    SL(h, op); if (!G) { SL(h, (uint64_t)P->rgb << 32 | (uint32_t)P->alpha); return h; }
+    SL(h, (uint64_t)(uint32_t)G->spread << 32 | (uint32_t)(G->radial * 64 + G->ns)); SL(h, G->x1); SL(h, G->y1); SL(h, G->x2); SL(h, G->y2); SL(h, G->r); SL(h, G->len2);
+    SL(h, G->inv.a); SL(h, G->inv.b); SL(h, G->inv.c); SL(h, G->inv.d); SL(h, G->inv.e); SL(h, G->inv.f);
+    if (G->px) { SL(h, (uint64_t)(uint32_t)G->tw << 32 | (uint32_t)G->th); SL(h, G->pw); SL(h, G->ph); for (size_t i = 0, k = (size_t)G->tw * (size_t)G->th; i < k; i++) SL(h, G->px[i]); }
+    else for (int i = 0; i < G->ns; i++) { SL(h, G->st[i].off); SL(h, G->st[i].argb); }
+    return h;
+}
 static fx sv_res(const struct smat *m) { fx det = fxmul(m->a, m->d) - fxmul(m->b, m->c); if (det < 0) det = -det; return fxsqrt(det); }
 static void sv_stroke_edges(struct svg *S, const struct smat *m, const struct sstyle *st, fx sw)
 {
@@ -91,7 +120,7 @@ static void sv_rayas(struct svg *S, int n, const struct sstyle *st, fx rel)
 }
 /* ---------------- capas ---------------- */
 /* lo que venga se pinta aparte; al quitarla se funde con su opacidad y su mascara. 0 = no se pudo */
-static uint32_t *sv_capa(struct svg *S) { if (S->capas > 12) return 0; size_t n = (size_t)S->W * (size_t)S->H * 4; uint32_t *v = S->px, *q = (uint32_t *)kmalloc(n); if (!q) return 0; memset(q, 0, n); S->px = q; S->capas++; return v; }
+static uint32_t *sv_capa(struct svg *S) { if (S->lis) S->lis->raro = 1; if (S->lis || S->capas > 12) return 0; size_t n = (size_t)S->W * (size_t)S->H * 4; uint32_t *v = S->px, *q = (uint32_t *)kmalloc(n); if (!q) return 0; memset(q, 0, n); S->px = q; S->capas++; return v; }
 static void sv_capa_fin(struct svg *S, uint32_t *v, fx op, const uint8_t *masc)
 {
     uint32_t *q = S->px, o = (uint32_t)(op * 256 / FX1); S->px = v; S->capas--; if (o > 256) o = 256;
@@ -167,7 +196,7 @@ static int sv_patron(struct svg *S, int g, const struct smat *ctm, struct sgrad 
     size_t nb = (size_t)tw * (size_t)th * 4; uint32_t *t = (uint32_t *)kmalloc(nb); int32_t *pa = (int32_t *)kmalloc((size_t)(tw + 2) * 4), *di = (int32_t *)kmalloc((size_t)(tw + 2) * 4);
     if (!t || !pa || !di) { if (t) kfree(t); if (pa) kfree(pa); if (di) kfree(di); return 0; }
     memset(t, 0, nb); memset(pa, 0, (size_t)(tw + 2) * 4); memset(di, 0, (size_t)(tw + 2) * 4);
-    struct svg B = *S; S->px = t; S->W = tw; S->H = th; S->part = pa; S->diff = di; S->cx0 = S->cy0 = 0; S->cx1 = tw; S->cy1 = th; S->pts = 0; S->vt = 0; S->sub = 0; S->ed = 0; S->np = S->pcap = S->nsub = S->scap = S->ne = S->ecap = 0; S->capas = 0;
+    struct svg B = *S; S->lis = 0; S->px = t; S->W = tw; S->H = th; S->part = pa; S->diff = di; S->cx0 = S->cy0 = 0; S->cx1 = tw; S->cy1 = th; S->pts = 0; S->vt = 0; S->sub = 0; S->ed = 0; S->np = S->pcap = S->nsub = S->scap = S->ne = S->ecap = 0; S->capas = 0;
     fx ex = fxdiv(FXI(tw), w), ey = fxdiv(FXI(th), h); struct smat c = { ex, 0, 0, ey, -fxmul(x, ex), -fxmul(y, ey) };
     if (vb) { const char *p = vb, *e = vb + sv_strlen(vb); int o1, o2, o3, o4; fx vx = sv_num(&p, e, &o1), vy = sv_num(&p, e, &o2), ww = sv_num(&p, e, &o3), hh = sv_num(&p, e, &o4); if (o1 && o2 && o3 && o4 && ww > 0 && hh > 0) { fx s1 = fxdiv(FXI(tw), ww), s2 = fxdiv(FXI(th), hh); struct smat z = { s1, 0, 0, s2, -fxmul(vx, s1), -fxmul(vy, s2) }; c = z; } }
     else if (cbox) { struct smat z = { bw, 0, 0, bh, bx, by }; c = sm_mul(c, z); }
@@ -206,7 +235,13 @@ static void sv_shape_paint(struct svg *S, int n, const struct smat *m, const str
         struct sgrad G; const struct sgrad *gp; struct spaint sol; S->bx0 = b0; S->by0 = b1; S->bx1 = b2; S->by1 = b3; if (!sv_pintura(S, P, m, st, &G, &sol, &gp, vw, vh, depth)) continue;
         S->ne = 0;
         if (pass) { if (st->dash) sv_rayas(S, n, st, (vw + vh) / 2); sv_stroke_edges(S, m, st, st->sw); } else sv_fill_edges(S, m);
-        sv_raster(S, pass ? 0 : S->enclip ? st->clip_eo : st->evenodd, &sol, gp, op); if (G.px) kfree(G.px);
+        const int eo = pass ? 0 : S->enclip ? st->clip_eo : st->evenodd; int32_t cj[4];
+        if (S->lis) {                                                     /* SOMA_1306 */
+            if (sl_caja(S, cj)) { uint64_t h = 0x9E3779B97F4A7C15ull + (uint64_t)eo; for (int i = 0; i < S->ne; i++) { const struct sedge *e = &S->ed[i]; SL(h, (uint64_t)(uint32_t)e->x0 << 32 | (uint32_t)e->y0); SL(h, (uint64_t)(uint32_t)e->x1 << 32 | (uint32_t)(e->y1 ^ e->dir)); } sl_pon(S, sl_pintura(h, &sol, gp, op), cj[0], cj[1], cj[2], cj[3]); }
+            S->ne = 0;
+        } else if (!sl_caja(S, cj) || cj[0] >= S->cx1 || cj[2] <= S->cx0 || cj[1] >= S->cy1 || cj[3] <= S->cy0) S->ne = 0;      /* fuera de lo que se dibuja ahora */
+        else sv_raster(S, eo, &sol, gp, op);
+        if (G.px) kfree(G.px);
     }
 }
 /* ---------------- textos ---------------- */
@@ -288,7 +323,19 @@ static void sv_letras(struct svg *S, const struct strozo *Z, const struct smat *
     fx ox = fxmul(m->a, Z->x) + fxmul(m->c, Z->y) + m->e, oy = fxmul(m->b, Z->x) + fxmul(m->d, Z->y) + m->f; fx hw = st->stroke.kind && st->sw > 0 ? fxmul(st->sw, sc) / 2 : 0;
     int fl = st->fl; { const struct spaint *q = &st->fill; if (q->kind == 1 && ((q->rgb >> 16) & 255) * 3 + ((q->rgb >> 8) & 255) * 6 + (q->rgb & 255) < 1280) fl |= SVG_OSCURO; }      /* las letras oscuras se dibujan mas finas */
     int bo = (int)((hw + FX1 - 1) / FX1) + 2, asc = px + px / 4, w = (int)((fxmul(Z->w, sc) + FX1) / FX1) + px / 2 + 2 * bo, h = asc + px / 2 + 2 * bo; if (w > 8000 || (int64_t)w * h > 4000000) return;
-    if (recto && (ox / FX1 - bo > S->cx1 || ox / FX1 + w < S->cx0 || oy / FX1 - asc - bo > S->cy1 || oy / FX1 + h < S->cy0)) return;
+    if (recto && !S->lis && (ox / FX1 - bo > S->cx1 || ox / FX1 + w < S->cx0 || oy / FX1 - asc - bo > S->cy1 || oy / FX1 + h < S->cy0)) return;
+    if (S->lis || !recto) {                                               /* SOMA_1306: su sitio, con el giro */
+        const fx c0[4] = { -FXI(bo), fxmul(Z->w, sc) + FXI(px / 2 + bo), -FXI(asc + bo), FXI(px / 2 + bo) }; fx x0 = (fx)1 << 50, y0 = x0, x1 = -x0, y1 = -x0;
+        for (int i = 0; i < 4; i++) { const fx ux = Z->x + fxdiv(c0[i & 1], sc), uy = Z->y + fxdiv(c0[2 + (i >> 1)], sc), X = fxmul(m->a, ux) + fxmul(m->c, uy) + m->e, Y = fxmul(m->b, ux) + fxmul(m->d, uy) + m->f; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+        if (S->lis) {
+            if (st->fill.kind > 1 || st->stroke.kind > 1) { S->lis->raro = 1; return; }
+            uint64_t h = 0xC2B2AE3D27D4EB4Full; for (int i = 0; i < Z->n; i++) SL(h, (uint8_t)Z->t[i]);
+            SL(h, m->a); SL(h, m->b); SL(h, m->c); SL(h, m->d); SL(h, ox); SL(h, oy); SL(h, Z->w); SL(h, st->ls); SL(h, hw); SL(h, (uint64_t)(uint32_t)px << 32 | (uint32_t)fl); SL(h, st->sinp * 4 + (st->fill.kind ? 1 : 0) + (st->stroke.kind ? 2 : 0));
+            h = sl_pintura(h, &st->fill, 0, fxmul(st->opacity, st->fill_op)); h = sl_pintura(h, &st->stroke, 0, fxmul(st->opacity, st->stroke_op));
+            sl_pon(S, h, (x0 >> 16) - 2, (y0 >> 16) - 2, (x1 >> 16) + 3, (y1 >> 16) + 3); return;
+        }
+        if ((x0 >> 16) > S->cx1 + 1 || (x1 >> 16) + 2 < S->cx0 || (y0 >> 16) > S->cy1 + 1 || (y1 >> 16) + 2 < S->cy0) return;
+    }
     uint8_t *M = (uint8_t *)kmalloc((size_t)w * (size_t)h), *T = 0; if (!M) return;
     memset(M, 0, (size_t)w * (size_t)h);
     if (st->ls) { fx x = 0; for (int i = 0; i < Z->n;) { int j = i + 1; while (j < Z->n && (Z->t[j] & 0xC0) == 0x80) j++; svg_g.masc(M, w, h, bo + (int)((fxmul(x, sc) + FX1 / 2) / FX1), bo + asc, Z->t + i, (uint32_t)(j - i), px, fl); x += sv_ancho(st, Z->t + i, j - i); i = j; } }
@@ -352,6 +399,7 @@ static void sv_texto(struct svg *S, int n, const struct smat *m, const struct ss
 /* ---------------- imagen ---------------- */
 static void sv_imagen(struct svg *S, int n, const struct smat *m, const struct sstyle *st, fx vw, fx vh)
 {
+    if (S->lis) { S->lis->raro = 1; return; }
     const char *h = sv_attr(S, n, "href"); fx x = sv_alen(S, n, "x", vw, 0), y = sv_alen(S, n, "y", vh, 0), w = sv_alen(S, n, "width", vw, -1), hh = sv_alen(S, n, "height", vh, -1); const uint32_t *px = 0; int iw = 0, ih = 0, alfa = 0;
     int hay = h && svg_g.imagen && svg_g.imagen(S->ud, h, &px, &iw, &ih, &alfa) && iw > 0 && ih > 0; if (hay && w < 0 && hh < 0) { w = FXI(iw); hh = FXI(ih); } else if (hay && w < 0) w = hh * iw / ih; else if (hay && hh < 0) hh = w * ih / iw;
     if (w <= 0 || hh <= 0) return;

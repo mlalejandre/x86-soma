@@ -350,6 +350,10 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1306"):                             # SOMA_1306_FIGURAS: figuras de un <svg> que cambian al azar, y filtros: dibujar solo lo que cambia da lo mismo que dibujarlo entero
+    for k in (1, 3, 4, 6, 9):
+        r = subprocess.run([str(MOTOR), B + "1306/figuras.html?s=%d" % k, "-q", "-w", "1000", "-h", "700", "-t", "3500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SVG="1", BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout
+        v = re.search(r"miradas (\d+), mal (\d+);", r); q = re.search(r"SVG a trozos (\d+), enteros \d+, mal (\d+)", r); di(v and q and int(v[1]) > 5 and v[2] == "0" and int(q[1]) > 3 and q[2] == "0", "figuras al azar, semilla %d" % k, r[-600:])
 if toca("1305"):                             # SOMA_1305_SCROLL: cabeceras transparentes, redondas, con sombra o desenfoque, pegajosas arriba y abajo, y cosas que les pasan por encima: desplazandose, lo mismo que pintada entera, y sin repintarla
     for w, h in ((1280, 800), (900, 620)):
         r = subprocess.run([str(MOTOR), B + "1305/cabeceras.html", "-q", "-w", str(w), "-h", str(h), "-t", "500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SCROLL="2500", BANCO_SCROLL_MIRA="1", BANCO_SCROLL_VE="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout

@@ -13,6 +13,8 @@ __attribute__((weak)) const void *svgd_dom(const struct svg *S, int n) { (void)S
 __attribute__((weak)) void svgd_cierra(struct svg *S) { (void)S; }
 __attribute__((weak)) void svgd_vista(struct svg *S, int w, int h, int64_t m[6], int64_t v[2]) { (void)S; (void)w; (void)h; (void)m; (void)v; }
 __attribute__((weak)) int svgd_pinta(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color) { (void)S; (void)px; (void)W; (void)H; (void)ox; (void)oy; (void)m; (void)v; (void)color; return 0; }
+__attribute__((weak)) int svgd_apunta(struct svg *S, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, struct svgd_dib **d, int *n) { (void)S; (void)W; (void)H; (void)ox; (void)oy; (void)m; (void)v; (void)color; *d = 0; *n = 0; return 0; }
+__attribute__((weak)) int svgd_pinta_zona(struct svg *S, uint32_t *px, int W, int H, int ox, int oy, const int64_t m[6], const int64_t v[2], uint32_t color, const int32_t z[4]) { (void)S; (void)px; (void)W; (void)H; (void)ox; (void)oy; (void)m; (void)v; (void)color; (void)z; return 0; }
 __attribute__((weak)) int svgd_toca(struct svg *S, const int64_t m[6], const int64_t v[2], int64_t x, int64_t y) { (void)S; (void)m; (void)v; (void)x; (void)y; return -1; }
 __attribute__((weak)) int svgd_mide(struct svg *S, int n, const int64_t v[2], int64_t caja[4]) { (void)S; (void)n; (void)v; (void)caja; return 0; }
 __attribute__((weak)) void svgd_matriz(struct svg *S, int n, const int64_t v[2], int64_t m[6]) { (void)S; (void)n; (void)v; (void)m; }
@@ -22,7 +24,8 @@ __attribute__((weak)) int64_t svgd_medida(struct svg *S, int n, const char *nom,
 __attribute__((weak)) int svgd_dentro(struct svg *S, int n, const int64_t v[2], int64_t x, int64_t y, int trazo) { (void)S; (void)n; (void)v; (void)x; (void)y; (void)trazo; return 0; }
 /* un <svg> de la pagina: su arbol y lo ya dibujado. espera: faltaba alguna imagen */
 static void svg_suelta(struct wlay *L);
-struct wsvgc { int espera; struct wsvgc *sig; struct wnode *n; struct svg *S; uint32_t g1, g2, h, ph, uso; int w, hh, px0, py0, pw, phh; uint32_t *px; int64_t m[6], v[2]; };
+struct wsvgc { struct svgd_dib *lis; int nlis, veces;      /* SOMA_1306: lo que se pinto la ultima vez */
+    int espera; struct wsvgc *sig; struct wnode *n; struct svg *S; uint32_t g1, g2, h, ph, uso; int w, hh, px0, py0, pw, phh; uint32_t *px; int64_t m[6], v[2]; };
 static struct wnode *svg_raiz(struct wnode *n) { struct wnode *r = 0; for (; n && n->type == WN_ELEM; n = n->parent) if (n->tag == WT_SVG && !(n->parent && n->parent->st && n->parent->st->en_svg)) { r = n; break; } return r; }
 struct wnode *wl_svg_raiz(struct wnode *n) { return svg_raiz(n); }
 __attribute__((weak)) const char *wl_smil(const struct wnode *n, int i, const char **nom) { (void)n; (void)i; (void)nom; return 0; }
@@ -184,11 +187,55 @@ static struct wsvgc *svg_de(struct wlay *L, struct wnode *n, int w, int h)
     if (c->w != w || c->hh != h) { c->w = w; c->hh = h; svgd_vista(c->S, w, h, c->m, c->v); }
     return c;
 }
-static void svg_suelta(struct wlay *L) { struct wsvgc *c = L->svgs, *s; L->svgs = 0; for (; c; c = s) { s = c->sig; svgd_cierra(c->S); if (c->px) kfree(c->px); kfree(c); } }
+static void svg_suelta(struct wlay *L) { struct wsvgc *c = L->svgs, *s; L->svgs = 0; for (; c; c = s) { s = c->sig; svgd_cierra(c->S); if (c->px) kfree(c->px); if (c->lis) kfree(c->lis); kfree(c); } }
 static void svg_poda(struct wlay *L)                                    /* que lo dibujado no pase de 24 MB: fuera lo que lleva mas sin verse */
 {
     size_t t = 0; for (struct wsvgc *c = L->svgs; c; c = c->sig) if (c->px) t += (size_t)c->pw * (size_t)c->phh * 4;
     while (t > (24u << 20)) { struct wsvgc *v = 0; for (struct wsvgc *c = L->svgs; c; c = c->sig) if (c->px && (!v || c->uso < v->uso)) v = c; if (!v) return; t -= (size_t)v->pw * (size_t)v->phh * 4; kfree(v->px); v->px = 0; v->pw = v->phh = 0; if (v->uso + 1 > L->svgs->uso + 1000000) return; }
+}
+int web_svg_mira; uint32_t web_svg_mal, web_svg_partes, web_svg_enteros;      /* para el banco: BANCO_SVG=1 compara lo dibujado a trozos con lo entero */
+/* SOMA_1306_FIGURAS: c->px es lo de antes: se dibuja solo donde cambia algo. 0 = hay que dibujarlo entero */
+#define SVG_ZONAS 8
+static int64_t svg_area(const int32_t r[4]) { return (int64_t)(r[2] - r[0]) * (r[3] - r[1]); }
+static void svg_junta(int32_t r[4], const int32_t q[4]) { r[0] = wmin(r[0], q[0]); r[1] = wmin(r[1], q[1]); r[2] = wmax(r[2], q[2]); r[3] = wmax(r[3], q[3]); }
+/* mete r en las zonas: se junta con la que toca, o con la que menos crece si no caben mas. Nunca quedan dos que se pisen */
+static void svg_zona(int32_t z[SVG_ZONAS][4], int *nz, const int32_t q[4])
+{
+    int32_t r[4]; memcpy(r, q, sizeof r);
+    for (;;) {
+        int cual = -1; int64_t menos = (int64_t)1 << 60;
+        for (int j = 0; j < *nz; j++) {
+            int32_t u[4]; memcpy(u, r, sizeof u); svg_junta(u, z[j]); const int64_t cre = svg_area(u) - svg_area(z[j]) - svg_area(r);
+            const int pisa = r[0] < z[j][2] && z[j][0] < r[2] && r[1] < z[j][3] && z[j][1] < r[3];
+            if ((pisa || cre <= 0 || *nz == SVG_ZONAS) && cre < menos) { menos = cre; cual = j; }
+        }
+        if (cual < 0) { memcpy(z[(*nz)++], r, sizeof r); return; }
+        svg_junta(r, z[cual]); --*nz; if (cual != *nz) memcpy(z[cual], z[*nz], sizeof r);
+    }
+}
+static int svg_cambia(struct wsvgc *c, int pw, int ph, int x0, int y0, uint32_t color)
+{
+    struct svgd_dib *d, *va = c->lis; int n; const int nva = c->nlis;
+    if (!svgd_apunta(c->S, pw, ph, x0, y0, c->m, c->v, color, &d, &n)) { if (va) kfree(va); c->lis = 0; c->nlis = 0; c->veces = -40; return 0; }      /* no se puede: no se vuelve a mirar en un rato */
+    c->lis = d; c->nlis = n; int32_t z[SVG_ZONAS][4]; int nz = 0; const int vale = va && nva == n;
+    for (int i = 0; vale && i < n; i++) {
+        if (va[i].h == d[i].h && va[i].x0 == d[i].x0 && va[i].y0 == d[i].y0) continue;
+        for (int k = 0; k < 2; k++) {
+            const struct svgd_dib *q = k ? &d[i] : &va[i]; const int32_t r[4] = { wmax(q->x0, 0), wmax(q->y0, 0), wmin(q->x1, pw), wmin(q->y1, ph) };
+            if (r[0] < r[2] && r[1] < r[3]) svg_zona(z, &nz, r);
+        }
+    }
+    if (va) kfree(va);
+    if (!vale) return 0;
+    int64_t a = 0; for (int j = 0; j < nz; j++) a += svg_area(z[j]);
+    if (a * 4 > (int64_t)pw * ph * 3) { c->veces = -10; return 0; }      /* cambia casi todo: comparar no compensa; se vuelve a probar luego */
+    for (int j = 0; j < nz; j++) {
+        for (int y = z[j][1]; y < z[j][3]; y++) memset(c->px + (size_t)y * (size_t)pw + z[j][0], 0, (size_t)(z[j][2] - z[j][0]) * 4);
+        (void)svgd_pinta_zona(c->S, c->px, pw, ph, x0, y0, c->m, c->v, color, z[j]);
+    }
+    web_svg_partes++;
+    if (web_svg_mira) { uint32_t *t = (uint32_t *)kmalloc((size_t)pw * (size_t)ph * 4); if (t) { memset(t, 0, (size_t)pw * (size_t)ph * 4); (void)svgd_pinta(c->S, t, pw, ph, x0, y0, c->m, c->v, color); web_svg_mal += memcmp(t, c->px, (size_t)pw * (size_t)ph * 4) != 0; kfree(t); } }
+    return 1;
 }
 static void svg_pinta(struct wpt *P, struct wnode *n, int x, int y, int w, int h, int alpha)
 {
@@ -205,9 +252,14 @@ static void svg_pinta(struct wpt *P, struct wnode *n, int x, int y, int w, int h
     if (cx0 >= x1 || cy0 >= y1 || cx1 <= x0 || cy1 <= y0 || x0 >= x1 || y0 >= y1) return;
     int pw = x1 - x0, ph = y1 - y0; uint32_t hh = c->h ^ (uint32_t)w * 2654435761u ^ (uint32_t)h * 40503u; if (!hh) hh = 1;
     if (!c->px || c->ph != hh || c->pw != pw || c->phh != ph || c->px0 != x0 || c->py0 != y0 || c->espera) {
+        const uint32_t color = s ? s->color & 0xFFFFFF : 0; const int mismo = c->px && c->pw == pw && c->phh == ph && c->px0 == x0 && c->py0 == y0 && !c->espera && c->ph;
+        if (!mismo && c->lis) { kfree(c->lis); c->lis = 0; c->nlis = 0; }
+        if (mismo && ++c->veces > 1 && svg_cambia(c, pw, ph, x0, y0, color)) { c->ph = hh; goto hecho; }      /* SOMA_1306: a partir de la segunda vez que cambia */
+        web_svg_enteros++;
         if (c->pw != pw || c->phh != ph || !c->px) { if (c->px) kfree(c->px); c->px = (uint32_t *)kmalloc((size_t)pw * (size_t)ph * 4); c->pw = pw; c->phh = ph; if (!c->px) return; }
-        memset(c->px, 0, (size_t)pw * (size_t)ph * 4); c->px0 = x0; c->py0 = y0; c->ph = hh; P->L->svg_img = 0; (void)svgd_pinta(c->S, c->px, pw, ph, x0, y0, c->m, c->v, s ? s->color & 0xFFFFFF : 0); c->espera = P->L->svg_img; svg_poda(P->L); if (!c->px) return;
+        memset(c->px, 0, (size_t)pw * (size_t)ph * 4); c->px0 = x0; c->py0 = y0; c->ph = hh; P->L->svg_img = 0; (void)svgd_pinta(c->S, c->px, pw, ph, x0, y0, c->m, c->v, color); c->espera = P->L->svg_img; svg_poda(P->L); if (!c->px) return;
     }
+hecho:;
     int f0 = wmax(y0, cy0), f1 = wmin(y1, cy1); for (int j = f0; j < f1; j++) fb_mezcla_pre(x + x0, y + j, c->px + (size_t)(j - y0) * (size_t)pw, pw, (uint32_t)alpha);
 }
 /* la figura que hay en un punto del contenido del <svg>, o el propio <svg> */

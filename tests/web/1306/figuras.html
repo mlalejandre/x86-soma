@@ -1,0 +1,23 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>1306 figuras</title>
+<style>body{margin:0;background:#eef;font:16px Arial}#a{filter:drop-shadow(4px 6px 5px #0008)}#c{filter:blur(2px) hue-rotate(40deg);width:300px;padding:10px;background:#fff;position:relative}#z{position:absolute;width:5px;height:5px;background:#060}.f{fill:#c33}svg text{font:18px Arial}</style>
+<div id=a><svg id=s viewBox="0 0 800 500" width=800 height=500 style="display:block;color:#264"></svg></div><div id=c>Filtro con cuenta <b id=k>0</b><i id=z></i><p>Algo mas de texto que no cambia nunca, para que el filtro tenga donde</p></div>
+<script>
+var q=+(location.search.match(/s=(\d+)/)||[0,1])[1],o=[];function R(n){q=q*16807%2147483647;return q%n}
+var N='http://www.w3.org/2000/svg';function E(t,a,p){var e=document.createElementNS(N,t);for(var k in a)e.setAttribute(k,a[k]);(p||s).appendChild(e);return e}
+var d=E('defs',{});d.innerHTML='<linearGradient id=g1 x1=0 y1=0 x2=1 y2=1><stop offset=0 stop-color="#fd4"/><stop offset=1 stop-color="#a24" stop-opacity=".5"/></linearGradient><radialGradient id=g2 gradientUnits=userSpaceOnUse cx=400 cy=250 r=200><stop offset=".1" stop-color="#4af"/><stop offset=1 stop-color="#124"/></radialGradient><pattern id=p1 width=20 height=20 patternUnits=userSpaceOnUse><rect width=10 height=10 fill="#383"/></pattern><mask id=m1><rect width=800 height=250 fill="#fff"/></mask>';
+var P=['#c33','url(#g1)','url(#g2)','url(#p1)','none','currentColor','rgba(20,90,200,.4)'],F=[];
+E('rect',{x:10,y:10,width:780,height:480,fill:'#fff',stroke:'#000'});
+for(var i=0;i<26;i++){var g=i%5==0?E('g',{transform:'translate('+R(60)+' '+R(40)+') rotate('+R(20)+')'}):F.length&&i%5<3?F[F.length-1].parentNode:s,x=40+R(700),y=40+R(400),t=i%7,a={fill:P[R(7)],stroke:P[R(7)],'stroke-width':1+R(6)};
+ F.push(t==0?E('circle',Object.assign(a,{cx:x,cy:y,r:10+R(40)}),g):t==1?E('rect',Object.assign(a,{x:x,y:y,width:20+R(120),height:10+R(60),rx:R(9)}),g):t==2?E('path',Object.assign(a,{d:'M'+x+' '+y+'q30 -50 60 0t60 0l-20 40z','stroke-linejoin':'round'}),g):t==3?E('line',Object.assign(a,{x1:x,y1:y,x2:x+R(90),y2:y-R(60),'stroke-dasharray':'8 4','stroke-linecap':'round'}),g):t==4?E('ellipse',Object.assign(a,{cx:x,cy:y,rx:30,ry:12,transform:'rotate('+R(90)+' '+x+' '+y+')'}),g):t==5?E('polygon',Object.assign(a,{points:x+','+y+' '+(x+40)+','+(y+9)+' '+(x+5)+','+(y+44)}),g):E('text',{x:x,y:y,fill:P[R(2)*5],transform:'rotate('+(R(3)*15)+' '+x+' '+y+')'},g));if(t==6)F[F.length-1].textContent='Texto '+i}
+var n=0,raro=R(3)==0;
+(function g(){n++;if(n>140){o.push('fin');return}
+ var f=F[R(F.length)],w=R(12);
+ if(w<4){var m=f.getAttribute('transform')||'';f.setAttribute('transform','translate('+(R(9)-4)+' '+(R(9)-4)+') '+(m.length<60?m:''))}
+ else if(w==4)f.setAttribute('fill',P[R(7)]);else if(w==5)f.setAttribute('opacity',R(10)/9+.1);else if(w==6)f.setAttribute('stroke-width',1+R(9));
+ else if(w==7&&f.tagName=='text')f.textContent='Cambia '+n;else if(w==8)f.style.display=f.style.display?'':'none';else if(w==9)f.classList.toggle('f');
+ else if(w==10&&raro)f.toggleAttribute&&(f.getAttribute('mask')?f.removeAttribute('mask'):f.setAttribute('mask','url(#m1)'));else k.textContent=n;
+ if(R(3)==0){z.style.left=(20+n*2)+'px';z.style.top=(40+n%60)+'px'}
+ if(R(9)==0)d.querySelector('stop').setAttribute('stop-color',R(2)?'#0c8':'#fd4');
+ if(R(5)==0)k.textContent=n;if(R(25)==0)f.parentNode.appendChild(f);if(R(40)==0){s.setAttribute('width',760+R(40))}
+ requestAnimationFrame(g)})()
+</script></html>
