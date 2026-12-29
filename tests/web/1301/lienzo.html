@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>1301</title>
+<!-- SOMA_1301_LIENZO: dibujos al azar (?s=SEMILLA) de todas las clases, en lienzos ampliados, reducidos, girados y con filtro: lo que se repinta a trozos tiene que quedar como pintado entero (BANCO_VENTANA=3) -->
+<style>body{margin:8px;background:linear-gradient(120deg,#eef,#fde)}canvas{border:1px solid #888;margin:3px}#a{width:300px}#b{width:420px}#c{transform:rotate(8deg)}#d{filter:drop-shadow(4px 6px 5px #0008);width:200px}#e{border-radius:30px;opacity:.7}#f{width:333px;height:111px}</style>
+<canvas id=a width=900 height=700></canvas><canvas id=b width=200 height=130></canvas><canvas id=c width=260 height=180></canvas><canvas id=d width=300 height=300></canvas><canvas id=e width=333 height=200></canvas><canvas id=f width=500 height=77></canvas>
+<script>
+var s=+(/s=(\d+)/.exec(location.search)||[0,1])[1]*7919+3;function r(n){s=(s*1103515245+12345)%2147483648;return (s>>8)%n}
+var C=[].slice.call(document.querySelectorAll('canvas')),X=C.map(function(c){return c.getContext('2d')}),col=function(){return 'rgba('+r(256)+','+r(256)+','+r(256)+','+(r(3)?1:r(10)/10)+')'},n=0;
+X.forEach(function(x,i){x.fillStyle=['#fff','#cde','#ffd','#dfd','#eee','#000'][i];if(i!=3)x.fillRect(0,0,C[i].width,C[i].height)});
+function dibuja(){for(var k=0;k<1+r(3);k++){var i=r(6),x=X[i],w=C[i].width,h=C[i].height,a=r(w),b=r(h),q=5+r(60);x.save();
+ if(!r(4)){x.translate(a,b);x.rotate(r(60)/10);x.translate(-a,-b)}if(!r(6)){x.shadowColor='#0009';x.shadowBlur=r(14);x.shadowOffsetX=r(9)-4;x.shadowOffsetY=r(9)}if(!r(9)){x.beginPath();x.arc(a,b,q,0,7);x.clip()}if(!r(14))x.filter='blur('+(1+r(3))+'px)';if(!r(8))x.globalCompositeOperation=['destination-over','lighter','destination-out','source-atop','multiply'][r(5)];
+ x.fillStyle=x.strokeStyle=col();x.lineWidth=1+r(8);
+ switch(r(11)){case 0:x.fillRect(a,b,q,q);break;case 1:x.clearRect(a,b,q,q/2);break;case 2:x.beginPath();x.arc(a,b,q/2,0,6.283);x.fill();break;case 3:x.beginPath();x.moveTo(a,b);x.lineTo(r(w),r(h));x.stroke();break;case 4:x.font=(8+r(30))+'px Arial';x.fillText('Hola '+n,a,b);break;case 5:x.drawImage(C[r(6)],a,b,q,q);break;case 6:x.putImageData(x.getImageData(r(w-20),r(h-20),20,17),a-5,b-5);break;case 7:var g=x.createLinearGradient(a,b,a+q,b+q);g.addColorStop(0,col());g.addColorStop(1,col());x.fillStyle=g;x.fillRect(a,b,q,q);break;case 8:x.strokeRect(a,b,q,q);break;case 9:x.strokeText('Eh',a,b);break;case 10:if(!r(9))C[i].width=C[i].width;else x.fillRect(0,0,1,1)}
+ x.restore()}n++}
+(function f(){dibuja();requestAnimationFrame(f)})()</script>

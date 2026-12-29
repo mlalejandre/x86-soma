@@ -7,7 +7,7 @@ navegador sigue en [NAVEGADOR_SIGUE.md](NAVEGADOR_SIGUE.md).
 
 ## Cómo se mide
 
-- `python3 tools/banco_web/fluidez.py`: veintiuna páginas hechas para esto (animaciones de CSS, cambios del documento, dibujos SVG, lienzos, fotos que van llegando, un periódico, una página larga). Con `--guarda` y `--compara`, antes y después.
+- `python3 tools/banco_web/fluidez.py`: veintitrés páginas hechas para esto (animaciones de CSS, cambios del documento, dibujos SVG, lienzos, fotos que van llegando, un periódico, una página larga). Con `--guarda` y `--compara`, antes y después.
 - `python3 tools/banco_web/fluidez.py webs`: lo mismo con las webs que se hayan grabado con `velocidad.py graba`: lo que cuesta cada movimiento del ratón y cada tira al desplazarse. Las grabaciones no van en el repositorio.
 - `BANCO_RATON=200 BANCO_VENTANA=2 build/banco_ent/motor URL`: los movimientos caros, uno a uno, y en qué se van (el script, los estilos, pintar).
 - `BANCO_TECLAS=1 build/banco_ent/motor URL -e "document.querySelector('input').focus()" -k "hola"`: lo que cuesta cada letra.
@@ -31,11 +31,11 @@ Quince webs grabadas, ventana de 1900 x 940, el 29 de diciembre. Desplazarse va 
 | Al mover el ratón, pulsar y escribir, solo los estilos que pueden cambiar | hecho: [1298](PARCHE_1298_RATON.md) |
 | Imágenes: no volver a buscar la misma en cada `drawImage`; proporción del `<canvas>` | hecho: [1299](PARCHE_1299_IMAGENES.md) |
 | Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | hecho: [1300](PARCHE_1300_PIXELES.md) |
-| Al pintar la página, de un lienzo solo lo que cambia | siguiente (desde el 1300 ya no se escala dos veces por cuadro) |
+| Al pintar la página, de un lienzo solo lo que cambia | hecho: [1301](PARCHE_1301_LIENZO.md) |
+| Parones mientras carga: trocear estilos y primeros scripts | siguiente |
 | Filtros y sombras de CSS: guardar lo que no cambia | |
 | SSE2 y AVX2 para mover píxeles en el proceso del navegador | |
 | Repartir entre núcleos lo grande | |
-| Parones mientras carga: trocear estilos y primeros scripts | |
 | JavaScript: índices de listas y bucles de cuentas | |
 | Capas guardadas para lo que se anima con `transform` y `opacity` | largo |
 | JavaScript compilado a instrucciones | largo |

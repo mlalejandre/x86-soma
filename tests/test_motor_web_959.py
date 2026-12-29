@@ -350,6 +350,10 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1301"):                             # SOMA_1301_LIENZO: de un <canvas> se repinta solo lo que cambia: con dibujos al azar de todas las clases, la ventana queda como pintada entera
+    def r1301(q, v, *a): return subprocess.run([str(MOTOR), B + q, "-q", "-w", "1000", "-h", "900", "-t", "2500", *a], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA=v, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
+    for k in range(1, 6): r = r1301("1301/lienzo.html?s=%d" % k, "3"); v = re.search(r"miradas (\d+), mal (\d+); solo lo que cambia (\d+)", r); di(v and v[2] == "0" and int(v[3]) > 20, "lienzos al azar, semilla %d" % k, r[-600:])
+    r = r1301("1301/igual.html", "1"); v = re.search(r"solo lo que cambia (\d+) \((\d+) sin nada que pintar\)", r); di(v and int(v[2]) >= 20 and int(v[1]) - int(v[2]) < 12, "un lienzo que se borra y se dibuja igual no se repinta", r[-400:])
 if toca("1299"): como_chrome("1299")                                    # SOMA_1299_IMAGENES: lo que mide un <canvas>, y fotos incrustadas casi iguales que no se confunden
 if toca("1298"):                             # SOMA_1298_RATON: al pasar el raton, pulsar y escribir, solo los estilos que pueden cambiar; y cada pasada corta, igual que la entera
     def r1298(pag, inc, *a): return subprocess.run([str(MOTOR), B + "1298/" + pag, "-w", "1000", "-h", "800", "-t", "400", *a, "-q"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_RATON="60", BANCO_INC=inc, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))

@@ -182,6 +182,7 @@ struct wd_canvas_hooks {
     uint32_t serial;                                                                     /* cambia con cada dibujo */
     uint32_t suyo;                                                                       /* SOMA_1300: lo deja img: el numero del ultimo dibujo de ese canvas (0: no se sabe, es de WebGL) */
     int  (*img)(const struct wnode *n, int *w, int *h, const uint32_t **px);             /* pixeles de un canvas */
+    const uint64_t *(*teselas)(const struct wnode *n, int *tx, int *ty);                 /* SOMA_1301_LIENZO: un numero por cada cuadro de 64 x 64 puntos, distinto si cambia lo que hay */
     void (*doc_free)(struct wdoc *d);
     void (*text)(uint8_t *mask, int mw, int mh, int x, int baseline, const char *s, uint32_t n, int px, int fl);   /* cobertura 0..255 */
     int  (*cara)(struct wdoc *d, const char *fam, int peso, int cursiva, int px);              /* SOMA_995: la @font-face de la pagina, 0 = no es suya */

@@ -2693,6 +2693,16 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         int iw = 0, ih = 0; const uint32_t *ipx = 0;
         if (wd_canvas.img && wd_canvas.img(n, &iw, &ih, &ipx)) {
             struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1;
+            /* SOMA_1301_LIENZO: cada cuadro del lienzo se apunta donde cae en la pagina (con un punto de margen, por el redondeo), y solo se repinta lo que ha cambiado */
+            int tx = 0, ty = 0; const uint64_t *T = fb_firma && wd_canvas.teselas && cw > 0 && ch > 0 ? wd_canvas.teselas(n, &tx, &ty) : 0;
+            if (T) {
+                const uint64_t base = fb_firma_de(16, (int[3]){ iw, ih, alpha }, sizeof(int) * 3);
+                for (int j = 0; j < ty; j++) {
+                    const int a = wmax(0, (int)((int64_t)j * 64 * ch / ih) - 1), d = wmin(ch, (int)((int64_t)wmin((j + 1) * 64, ih) * ch / ih) + 2);
+                    for (int i = 0; i < tx; i++) { const int e = wmax(0, (int)((int64_t)i * 64 * cw / iw) - 1), f = wmin(cw, (int)((int64_t)wmin((i + 1) * 64, iw) * cw / iw) + 2); fb_firma_op(cx_ + e, cy_ + a, f - e, d - a, base ^ T[j * tx + i]); }
+                }
+                break;
+            }
             if (fb_firma && wd_canvas.suyo) { int q[5] = { iw, ih, cw, ch, alpha }; fb_firma_op(cx_, cy_, cw, ch, fb_firma_de((uint64_t)wd_canvas.suyo << 8 | 16, q, sizeof q)); break; }      /* SOMA_1300: para saber si ha cambiado basta su numero: se escalaba entero dos veces por cuadro */
             draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);
         }

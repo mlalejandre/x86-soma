@@ -59,6 +59,7 @@ struct cvs {
     void *gl; int glw, glh;             /* SOMA_1136: su contexto de WebGL (src/user/gl) */
     int has2, aparte;   /* trazado guardado mientras se usa un Path2D */
     uint32_t gen;                       /* SOMA_1300: el numero de su ultimo dibujo */
+    uint64_t *th; uint8_t *ts; int tx, ty;   /* SOMA_1301_LIENZO: por cuadros de 64 x 64: lo que habia la ultima vez que se miro, y si se ha dibujado encima desde entonces */
 };
 static struct cvs *g_cv; static uint32_t g_cv_bytes;
 void (*wcv_gl_libera)(void *g); void (*wcv_gl_pinta)(void *g, uint32_t *px, int w, int h, int pantalla);   /* SOMA_1136_WEBGL: los pone gljs.c */
@@ -109,6 +110,43 @@ static int attr_dim(struct wnode *n, const char *a, int dflt)
 }
 static void pat_drop(struct cvpat *k) { if (k && --k->ref <= 0) { if (k->px) { kfree(k->px); g_cv_bytes -= (uint32_t)k->w * (uint32_t)k->h * 4u; } kfree(k); } }
 static void st_drop(struct cvst *s) { mask_drop(s->mask); pat_drop(s->fill.pat); pat_drop(s->stroke.pat); s->mask = 0; s->fill.pat = s->stroke.pat = 0; }
+/* SOMA_1301_LIENZO: se acaba de dibujar en [x0, x1) x [y0, y1). Al pintar la pagina se mira que cuadros han cambiado de verdad (muchos dibujos borran y repiten lo mismo) y solo se
+ * vuelve a poner esa parte: antes, por un punto se escalaba y mezclaba el lienzo entero */
+static void toca(struct cvs *c, int64_t x0, int64_t y0, int64_t x1, int64_t y1)
+{
+    if (!c->ts) return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > c->w) x1 = c->w;
+    if (y1 > c->h) y1 = c->h;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int64_t j = y0 >> 6; j <= (y1 - 1) >> 6; j++) memset(c->ts + j * c->tx + (x0 >> 6), 1, (size_t)(((x1 - 1) >> 6) - (x0 >> 6) + 1));
+}
+static void toca_todo(struct cvs *c) { if (c->ts) memset(c->ts, 1, (size_t)c->tx * (size_t)c->ty); }
+static void teselas_fuera(struct cvs *c) { if (c->ts) kfree(c->ts); if (c->th) kfree(c->th); c->ts = 0; c->th = 0; }
+static const uint64_t *cv_teselas(const struct wnode *n, int *tx, int *ty)
+{
+    struct cvs *c = g_cv; while (c && !(c->n == n && c->px)) c = c->next;
+    if (!c) return 0;
+    if (!c->ts) {
+        c->tx = (c->w + 63) >> 6; c->ty = (c->h + 63) >> 6; const size_t k = (size_t)c->tx * (size_t)c->ty;
+        c->ts = (uint8_t *)kmalloc(k); c->th = (uint64_t *)kmalloc(k * 8u); if (!c->ts || !c->th) { teselas_fuera(c); return 0; }
+        memset(c->ts, 1, k);
+    }
+    if (c->gl) toca_todo(c);
+    for (int j = 0; j < c->ty; j++) for (int i = 0; i < c->tx; i++) {
+        uint8_t *s = &c->ts[j * c->tx + i]; if (!*s) continue;
+        const int w = c->w - i * 64 < 64 ? c->w - i * 64 : 64, h = c->h - j * 64 < 64 ? c->h - j * 64 : 64; uint64_t a = 0x9E3779B97F4A7C15ull, b = 0xC2B2AE3D27D4EB4Full;
+        for (int y = 0; y < h; y++) {
+            const uint32_t *p = c->px + (size_t)(j * 64 + y) * (size_t)c->w + (size_t)i * 64; int x = 0;
+            for (; x + 4 <= w; x += 4) { a = (a ^ ((uint64_t)p[x] | (uint64_t)p[x + 1] << 32)) * 0xFF51AFD7ED558CCDull; b = (b ^ ((uint64_t)p[x + 2] | (uint64_t)p[x + 3] << 32)) * 0xC4CEB9FE1A85EC53ull; }
+            for (; x < w; x++) a = (a ^ p[x]) * 0xFF51AFD7ED558CCDull;
+            a ^= a >> 29; b ^= b >> 31;
+        }
+        c->th[j * c->tx + i] = a ^ (b << 1 | b >> 63); *s = 0;
+    }
+    *tx = c->tx; *ty = c->ty; return c->th;
+}
 static void cv_reset(struct cvs *c)
 {
     while (c->sp > 0) st_drop(&c->stk[--c->sp]);
@@ -118,7 +156,7 @@ static void cv_free(struct cvs *c)
 {
     cv_reset(c); if (c->gl && wcv_gl_libera) wcv_gl_libera(c->gl);
     if (c->px) { kfree(c->px); g_cv_bytes -= (uint32_t)c->w * (uint32_t)c->h * 4u; }
-    if (c->capa) kfree(c->capa);
+    teselas_fuera(c); if (c->capa) kfree(c->capa);
     if (c->stk) kfree(c->stk);
     if (c->pp) kfree(c->pp);
     if (c->pf) kfree(c->pf);
@@ -138,7 +176,7 @@ static int cv_size(struct cvs *c)
     if (c->px && w == c->w && h == c->h) return 1;
     if (c->px) { kfree(c->px); g_cv_bytes -= (uint32_t)c->w * (uint32_t)c->h * 4u; c->px = 0; }
     if (c->capa) { kfree(c->capa); c->capa = 0; }
-    cv_reset(c); c->w = w; c->h = h;
+    teselas_fuera(c); cv_reset(c); c->w = w; c->h = h;
     if (w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > CV_MAXPIX) return 0;
     uint32_t b = (uint32_t)w * (uint32_t)h * 4u;
     if (g_cv_bytes + b > cv_total()) return 0;
@@ -161,7 +199,7 @@ static struct cvs *cv_get(struct jrt *rt, jv v)
         c = (struct cvs *)kmalloc(sizeof *c); if (!c) return 0;
         memset(c, 0, sizeof *c); c->n = n; c->d = rt->doc; st_init(&c->st);
         c->next = g_cv; g_cv = c;
-        wd_canvas.img = cv_img; wd_canvas.doc_free = cv_doc_free;
+        wd_canvas.img = cv_img; wd_canvas.teselas = cv_teselas; wd_canvas.doc_free = cv_doc_free;
     }
     cv_size(c); if (c->gl && c->px) wcv_gl_pinta(c->gl, c->px, c->w, c->h, 0);
     return c;
@@ -439,6 +477,7 @@ static int sigue(struct cvs *c, struct cvfase *F)               /* 1 = a dibujar
     struct cvst *s = &c->st; if (F->fase < 0) return !F->n++;
     if (F->n++) {
         c->px = F->px; s->comp = F->comp; s->mask = F->mk; s->m[4] = F->tx; s->m[5] = F->ty;
+        if (s->fil || s->comp == 2 || s->comp > 4) toca_todo(c); else { const int g = F->fase == 1 ? s->sig * 3 / 16 + 4 : 0; toca(c, (int64_t)c->suc[0] - g, (int64_t)c->suc[1] - g, (int64_t)c->suc[2] + g, (int64_t)c->suc[3] + g); }
         (void)wd_canvas.junta(c->px, c->capa, c->w, c->h, c->suc, s->mask ? s->mask->m : 0, s->comp, s->fil, F->fase == 1 ? s->scol : 0, F->fase == 1 ? s->sig : 0);
         for (int y = c->suc[1]; y < c->suc[3]; y++) if (c->suc[2] > c->suc[0]) memset(c->capa + (size_t)y * (size_t)c->w + c->suc[0], 0, (size_t)(c->suc[2] - c->suc[0]) * 4u);
         if (F->fase++ == 2) return 0;
@@ -496,6 +535,7 @@ static void raster(struct cvs *c, struct crast *R, int evenodd, const struct csr
     if (xb > W) xb = W;
     if (ya >= yb || xa >= xb) return;
     sort_edges(R->e, R->ne);
+    if (!mout && c->px != c->capa) toca(c, xa, ya, xb, yb);
     int span = xb - xa;
     int32_t *acc = (int32_t *)kmalloc((size_t)(span + 2) * 8u); uint16_t *cov = (uint16_t *)kmalloc((size_t)(span + 2) * 2u);
     struct { int32_t x; int dir; } *xs = 0; uint32_t xcap = 64; xs = kmalloc(xcap * sizeof *xs);
@@ -781,6 +821,7 @@ static void do_text(struct cvs *c, const char *s, uint32_t n, f64 x, f64 y, f64 
     if (by1 > c->h) by1 = c->h;
     struct csrc *S = (struct csrc *)kmalloc(sizeof *S); uint16_t *cov = (uint16_t *)kmalloc((size_t)(bx1 > bx0 ? bx1 - bx0 : 1) * 2u);
     if (S && cov && bx1 > bx0 && by1 > by0) {
+        if (c->px != c->capa) toca(c, bx0, by0, bx1, by1);
         src_init(S, stroke ? &st->stroke : &st->fill, st);
         for (int64_t yy = by0; yy < by1; yy++) {
             int any = 0;
@@ -852,7 +893,7 @@ static void pon_imagen(struct cvs *c, const uint32_t *spx, int sw0, int sh0, int
     /* reduccion fuerte: se promedia un bloque para no perder detalle */
     int64_t stepx = ia < 0 ? -ia : ia, stepy = id < 0 ? -id : id;
     int box = (stepx > 2 * 65536 || stepy > 2 * 65536) && st->smooth, justo = !st->smooth || (ia == 65536 && id == 65536 && !ib && !ic && !((ie | iff) & 0xFFFF)), ux = (int)((ux1 + 65535) >> 16), vy = (int)((vy1 + 65535) >> 16);
-    if (c->px == c->capa && bx0 < bx1 && by0 < by1) ensucia(c, (int)bx0, (int)by0, (int)bx1, (int)by1);
+    if (c->px == c->capa && bx0 < bx1 && by0 < by1) ensucia(c, (int)bx0, (int)by0, (int)bx1, (int)by1); else toca(c, bx0, by0, bx1, by1);
     for (int64_t yy = by0; yy < by1; yy++) {
         uint32_t *row = c->px + (size_t)yy * (size_t)c->w; const uint8_t *mk = st->mask ? st->mask->m + (size_t)yy * (size_t)c->w : 0;
         int64_t x0 = bx0, x1 = bx1, nu = ib * (yy * 65536 + 32768) + ia * 32768, nv = id * (yy * 65536 + 32768) + ic * 32768; const int64_t du = ia * 65536, dv = ic * 65536;
@@ -1025,7 +1066,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
     f64 a[9]; for (int i = 0; i < 9; i++) a[i] = numeric && op != O_GETTF && op != O_RESETTF ? num(rt, ARG(2 + i)) : F64_ZERO;
     switch (op) {
     case O_SIZE:
-        if (js_truthy(ARG(2)) && c->px) { memset(c->px, 0, (size_t)c->w * (size_t)c->h * 4u); cv_reset(c); c->gen = ++wd_canvas.serial; }
+        if (js_truthy(ARG(2)) && c->px) { memset(c->px, 0, (size_t)c->w * (size_t)c->h * 4u); cv_reset(c); toca_todo(c); c->gen = ++wd_canvas.serial; }
         return jint(c->px ? 1 : 0);
     case O_PPUSH:                                            /* fill/stroke/clip(path2d): el trazado del contexto se aparta */
         if (c->aparte) return jundef();
@@ -1183,6 +1224,7 @@ static jv g_cv_op(struct jrt *rt, jv t, jv *args, int argc, int magic)
         if (ry < 0) { rh += ry; ry = 0; }
         if (rx + rw > iw) rw = iw - rx;
         if (ry + rh > ih) rh = ih - ry;
+        toca(c, dx + rx, dy + ry, dx + rx + rw, dy + ry + rh);
         for (int64_t yy = ry; yy < ry + rh; yy++) {
             int64_t ty = dy + yy; if (ty < 0 || ty >= c->h) continue;
             for (int64_t xx = rx; xx < rx + rw; xx++) {
