@@ -175,8 +175,10 @@ static int red_pump(struct wpage *p, int solo_red)
     wdl_pump();
 #endif
     static uint64_t ultimo; int algo = w > 0; hay = w >= 0;
-    for (int i = 0; i < RED_N; i++) {
-        struct redj *j = s_red[i]; if (!j) continue;
+    static int desde; const uint64_t t0 = now_ms(); const int d0 = desde;      /* SOMA_1302: si han llegado varias respuestas y dar una ya ha costado, las otras en el siguiente turno, empezando por ellas */
+    for (int k = 0; k < RED_N; k++) {
+        const int i = (d0 + k) % RED_N; struct redj *j = s_red[i]; if (!j) continue;
+        if (algo && now_ms() - t0 >= 12) { hay = 1; desde = i; break; }
         if (j->p && j->p != p) continue;                              /* SOMA_984: de otra pestana */
         if (!j->p || !p->js) { if (j->estado != 2) { s_red[i] = 0; redj_free(j); } else { j->aborta = 1; hay = 1; } continue; }   /* de una pagina que ya no esta */
         if (!p->in_script && !solo_red && !(j->js && wjs_ocupado(j->js))) algo |= red_entrega(p, i);

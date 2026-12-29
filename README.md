@@ -1099,6 +1099,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: las páginas con imágenes incrustadas ya no se frenan al dibujarlas, y los lienzos no salen estirados ([1299](docs/PARCHE_1299_IMAGENES.md)). <!-- SOMA_1299_IMAGENES -->
 - Navegador: fotos, sombras, desenfoques y lienzos, alrededor del doble de rápidos con los mismos puntos ([1300](docs/PARCHE_1300_PIXELES.md)). <!-- SOMA_1300_PIXELES -->
 - Navegador: de un `<canvas>` se repinta solo la parte que cambia ([1301](docs/PARCHE_1301_LIENZO.md)). <!-- SOMA_1301_LIENZO -->
+- Navegador: menos parones mientras cargan las webs grandes; `parones.py` dice de qué es cada uno ([1302](docs/PARCHE_1302_PARONES.md)). <!-- SOMA_1302_PARONES -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -11,6 +11,7 @@ navegador sigue en [NAVEGADOR_SIGUE.md](NAVEGADOR_SIGUE.md).
 - `python3 tools/banco_web/fluidez.py webs`: lo mismo con las webs que se hayan grabado con `velocidad.py graba`: lo que cuesta cada movimiento del ratón y cada tira al desplazarse. Las grabaciones no van en el repositorio.
 - `BANCO_RATON=200 BANCO_VENTANA=2 build/banco_ent/motor URL`: los movimientos caros, uno a uno, y en qué se van (el script, los estilos, pintar).
 - `BANCO_TECLAS=1 build/banco_ent/motor URL -e "document.querySelector('input').focus()" -k "hola"`: lo que cuesta cada letra.
+- `python3 tools/banco_web/parones.py URL`: de qué es cada parón mientras carga una web.
 - En SOMA, `navegador fluidez`: la primera vez empieza a medir; la segunda da el informe de lo que se haya usado entre medias.
 
 ## Lo que se ha encontrado en las webs de verdad
@@ -32,7 +33,7 @@ Quince webs grabadas, ventana de 1900 x 940, el 29 de diciembre. Desplazarse va 
 | Imágenes: no volver a buscar la misma en cada `drawImage`; proporción del `<canvas>` | hecho: [1299](PARCHE_1299_IMAGENES.md) |
 | Rellenar, mezclar, escalar y desenfocar sin divisiones por punto | hecho: [1300](PARCHE_1300_PIXELES.md) |
 | Al pintar la página, de un lienzo solo lo que cambia | hecho: [1301](PARCHE_1301_LIENZO.md) |
-| Parones mientras carga: trocear estilos y primeros scripts | siguiente |
+| Parones mientras carga: pintar entre tareas, fotos y hojas de estilo | hecho: [1302](PARCHE_1302_PARONES.md); lo que queda es JavaScript de más de un segundo seguido |
 | Filtros y sombras de CSS: guardar lo que no cambia | |
 | SSE2 y AVX2 para mover píxeles en el proceso del navegador | |
 | Repartir entre núcleos lo grande | |

@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>1302</title><!-- SOMA_1302_PARONES: hojas largas que cambian en una sola letra, estan donde esten, y que se quitan y se ponen: el estilo es siempre el de la que hay -->
+<style id=a></style><p id=p>hola</p><div id=d></div><script>var o=[],mal=0,n=0,rel=' .z{color:#123456}'.repeat(400);
+function mira(q,c){n++;if(getComputedStyle(q).width!=c)mal++}
+for(var i=0;i<40;i++){var k=i*37%rel.length;a.textContent=rel.slice(0,k).replace(/[^}]*$/,'')+'#p{width:'+(100+i)+'px}'+rel;mira(p,(100+i)+'px')}
+for(i=0;i<10;i++){var h=d.attachShadow?document.createElement('div'):d;d.appendChild(h);h.attachShadow({mode:'open'}).innerHTML='<style>'+rel+'b{display:block;width:'+(20+i)+'px}</style><b></b>';mira(h.shadowRoot.querySelector('b'),(20+i)+'px')}
+a.remove();for(i=0;i<10;i++){var x=document.createElement('style');x.textContent=rel+'#p{width:'+(300+i)+'px}';document.head.appendChild(x);mira(p,(300+i)+'px');x.remove()}
+o.push('mal '+mal+' de '+n)</script>

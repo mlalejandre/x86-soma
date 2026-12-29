@@ -471,7 +471,7 @@ int js_pump_timers(struct jrt *rt, int *ran)
         struct jtimer *best = 0; for (struct jtimer *t = rt->timers; t; t = t->next) if (!best || t->due < best->due) best = t;
         if (!best || best->due > now) break;
         run_next_timer(rt, 0); if (ran) (*ran)++;
-        if (rt->halted) break;
+        if (rt->halted || web_now_ms() - rt->task_start >= 12) break;      /* SOMA_1302: los demas que ya tocan, despues de pintar */
     }
     struct jtimer *best = 0; for (struct jtimer *t = rt->timers; t; t = t->next) if (!best || t->due < best->due) best = t;
     if (!best) return -1;

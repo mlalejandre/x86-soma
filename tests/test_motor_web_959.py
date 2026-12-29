@@ -350,6 +350,9 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1302"):                             # SOMA_1302_PARONES: tras una tarea larga se pinta antes de la siguiente; la huella de las hojas, y las reglas de las que se han ido, contadas
+    r = motor("1302/turnos.html", "-t", "1500", "-q", "-e", "o.join(' ')"); v = re.search(r"cuadros entre tareas: (\d+)", r); di(v and int(v[1]) >= 4, "entre tareas largas hay cuadros", r[-300:])
+    r = motor("1302/hojas.html", "-t", "300", "-q", "-e", "o.join(' ')"); di("mal 0 de 60" in r, "hojas que cambian una letra, por el final, y que van y vienen", r[-400:])
 if toca("1301"):                             # SOMA_1301_LIENZO: de un <canvas> se repinta solo lo que cambia: con dibujos al azar de todas las clases, la ventana queda como pintada entera
     def r1301(q, v, *a): return subprocess.run([str(MOTOR), B + q, "-q", "-w", "1000", "-h", "900", "-t", "2500", *a], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA=v, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
     for k in range(1, 6): r = r1301("1301/lienzo.html?s=%d" % k, "3"); v = re.search(r"miradas (\d+), mal (\d+); solo lo que cambia (\d+)", r); di(v and v[2] == "0" and int(v[3]) > 20, "lienzos al azar, semilla %d" % k, r[-600:])

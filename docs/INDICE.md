@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1023 documentos.
+1024 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1302 | [menos parones mientras carga una web](PARCHE_1302_PARONES.md) |
 | 1301 | [de un lienzo se repinta solo lo que cambia](PARCHE_1301_LIENZO.md) |
 | 1300 | [rellenar, mezclar, escalar y desenfocar sin divisiones por punto](PARCHE_1300_PIXELES.md) |
 | 1299 | [las imágenes incrustadas no se vuelven a buscar, y los lienzos guardan su proporción](PARCHE_1299_IMAGENES.md) |

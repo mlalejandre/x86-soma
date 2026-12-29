@@ -456,7 +456,7 @@ struct wmq { const char *s; uint32_t n; int padre; uint8_t ok, cq, hay_cq; };   
 struct wparte;
 struct wcss {
     struct wparte **par; int npar, cpar;   /* SOMA_990 */
-    void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
+    void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t *amb_nr; int amb_visto; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
     int cnt_todos;         /* SOMA_1038: en esta pasada corta se rehacen, en orden, todos los que cuentan o ensenan un contador: la cuenta sale entera */
@@ -2190,6 +2190,7 @@ void wc_free(struct wcss *c)
     if (c->ambs) kfree(c->ambs);
     if (c->par) kfree(c->par);
     if (c->amb_ord) kfree(c->amb_ord);
+    if (c->amb_nr) kfree(c->amb_nr);
     if (c->match) kfree(c->match);
     if (c->mq) kfree(c->mq);
     if (c->capas) kfree(c->capas);

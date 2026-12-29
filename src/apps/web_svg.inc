@@ -15,7 +15,8 @@ typedef int64_t fx;
 static fx fxsat(fx v) { return v > FXSAT ? FXSAT : v < -FXSAT ? -FXSAT : v; }
 static fx fxmul(fx a, fx b) { __int128 r = ((__int128)a * b) >> 16; return r > FXSAT ? FXSAT : r < -FXSAT ? -FXSAT : (fx)r; }
 static fx fxdiv(fx a, fx b) { if (!b) return 0; fx lim = (fx)1 << 46; if (a > lim) a = lim; else if (a < -lim) a = -lim; return fxsat((a * FX1) / b); }
-static uint64_t sv_isqrt(uint64_t v) { uint64_t r = 0, b = 1ull << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
+static uint32_t sv_rz[192];
+static uint64_t sv_isqrt(uint64_t v) { if (!__atomic_load_n(&sv_rz[0], __ATOMIC_ACQUIRE)) { uint32_t T[192]; px_raiz_tabla(T); memcpy(sv_rz + 1, T + 1, sizeof T - sizeof *T); __atomic_store_n(&sv_rz[0], T[0], __ATOMIC_RELEASE); } return px_raiz(v, sv_rz); }      /* SOMA_1302 */
 static fx fxsqrt(fx v) { return v <= 0 ? 0 : (fx)sv_isqrt((uint64_t)v * FX1); }
 static const int32_t sv_atan[16] = { 2949120, 1740967, 919879, 466945, 234379, 117304, 58666, 29335, 14668, 7334, 3667, 1833, 917, 458, 229, 115 };
 /* seno y coseno de un angulo en grados (16.16) por CORDIC */
@@ -515,7 +516,19 @@ static void sv_disc(struct svg *S, int32_t cx, int32_t cy, int32_t r)
     int32_t px = cx + r, py = cy;
     for (int i = 1; i <= n; i++) { fx sn, cs; sv_sincos(FXI(360) * i / n, &sn, &cs); int32_t x = i == n ? cx + r : cx + (int32_t)(((fx)r * cs) / FX1), y = i == n ? cy : cy + (int32_t)(((fx)r * sn) / FX1); sv_edge(S, px, py, x, y); px = x; py = y; }
 }
-struct sgrad { int spread; uint32_t *px; int tw, th; fx pw, ph; int radial; int ns; struct sstop st[24]; struct smat inv; fx x1, y1, x2, y2, r, len2; };
+struct sgrad { uint64_t ri; uint64_t rs[24]; int spread; uint32_t *px; int tw, th; fx pw, ph; int radial; int ns; struct sstop st[24]; struct smat inv; fx x1, y1, x2, y2, r, len2; };
+/* SOMA_1302_PARONES: las divisiones de cada punto de un degradado son siempre entre lo mismo: se dejan hechas. a / d por la inversa y, si hace falta, uno mas: lo mismo que dividiendo */
+static void sv_grad_listo(struct sgrad *G)
+{
+    const fx d = G->radial ? G->r : G->len2; G->ri = d > 0 ? ~0ull / (uint64_t)d : 0;
+    for (int i = 1; i < G->ns; i++) { const fx s = G->st[i].off - G->st[i - 1].off; G->rs[i] = s > 0 ? (1ull << 40) / (uint64_t)s + 1 : 0; }
+}
+static fx sv_grad_div(fx a, fx d, uint64_t ri)                             /* fxdiv(a, d) */
+{
+    const fx lim = (fx)1 << 46; const int neg = a < 0; uint64_t n = (uint64_t)(neg ? -a : a); if (n > (uint64_t)lim) n = (uint64_t)lim;
+    n <<= 16; uint64_t q = (uint64_t)(((unsigned __int128)n * ri) >> 64), r = n - q * (uint64_t)d; while (r >= (uint64_t)d) { r -= (uint64_t)d; q++; }
+    return fxsat(neg ? -(fx)q : (fx)q);
+}
 static uint32_t sv_grad_at(const struct sgrad *G, int px, int py)
 {
     fx X = FXI(px) + FX1 / 2, Y = FXI(py) + FX1 / 2, gx = fxmul(G->inv.a, X) + fxmul(G->inv.c, Y) + G->inv.e, gy = fxmul(G->inv.b, X) + fxmul(G->inv.d, Y) + G->inv.f, t;
@@ -527,17 +540,16 @@ static uint32_t sv_grad_at(const struct sgrad *G, int px, int py)
         uint32_t c = G->px[iy * G->tw + ix], a = c >> 24; if (a == 0 || a == 255) return c;
         uint32_t r = ((c >> 16) & 255) * 255 / a, g = ((c >> 8) & 255) * 255 / a, b = (c & 255) * 255 / a; return a << 24 | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b);
     }
-    if (G->radial) { fx dx = gx - G->x1, dy = gy - G->y1; t = G->r > 0 ? fxdiv(fxsqrt(fxmul(dx, dx) + fxmul(dy, dy)), G->r) : FX1; }
-    else t = G->len2 > 0 ? fxdiv(fxmul(gx - G->x1, G->x2 - G->x1) + fxmul(gy - G->y1, G->y2 - G->y1), G->len2) : FX1;
+    if (G->radial) { fx dx = gx - G->x1, dy = gy - G->y1; t = G->r > 0 ? sv_grad_div(fxsqrt(fxmul(dx, dx) + fxmul(dy, dy)), G->r, G->ri) : FX1; }
+    else t = G->len2 > 0 ? sv_grad_div(fxmul(gx - G->x1, G->x2 - G->x1) + fxmul(gy - G->y1, G->y2 - G->y1), G->len2, G->ri) : FX1;
     if (G->spread) { fx u = t % (2 * FX1); if (u < 0) u += 2 * FX1; if (G->spread == 1) t = u % FX1; else t = u > FX1 ? 2 * FX1 - u : u; }
     if (t > 2 * FX1) t = 2 * FX1;
     if (t <= G->st[0].off) return G->st[0].argb;
     for (int i = 1; i < G->ns; i++) {
         if (t <= G->st[i].off) {
             fx span = G->st[i].off - G->st[i - 1].off; uint32_t a = G->st[i - 1].argb, b = G->st[i].argb; if (span <= 0) return b;
-            uint32_t k = (uint32_t)((t - G->st[i - 1].off) * 256 / span), r = 0;
-            for (int sh = 0; sh < 32; sh += 8) { uint32_t ca = (a >> sh) & 255, cb = (b >> sh) & 255; r |= ((ca * (256 - k) + cb * k) >> 8) << sh; }
-            return r;
+            const uint32_t k = (uint32_t)(((uint64_t)(t - G->st[i - 1].off) * 256 * G->rs[i]) >> 40), z = 256 - k;
+            return (((a & PX_RB) * z + (b & PX_RB) * k) >> 8 & PX_RB) | (((a >> 8 & PX_RB) * z + (b >> 8 & PX_RB) * k) & ~PX_RB);
         }
     }
     return G->st[G->ns - 1].argb;
@@ -642,8 +654,7 @@ static void sv_raster(struct svg *S, int evenodd, const struct spaint *P, const 
             uint32_t a = base_a, r = cr, g = cg, b = cb;
             if (G) { uint32_t c = sv_grad_at(G, x, row); a = (uint32_t)((c >> 24) * opacity / FX1); r = (c >> 16) & 255; g = (c >> 8) & 255; b = c & 255; }
             a = a * (uint32_t)cov / 256; if (!a) continue;
-            uint32_t d = dst[x], da = d >> 24, ia = 255 - a;                                  /* lienzo premultiplicado */
-            dst[x] = ((a + da * ia / 255) << 24) | ((r * a / 255 + ((d >> 16) & 255) * ia / 255) << 16) | ((g * a / 255 + ((d >> 8) & 255) * ia / 255) << 8) | (b * a / 255 + (d & 255) * ia / 255);
+            dst[x] = px_sobre_pre(dst[x], r << 16 | g << 8 | b, a);                         /* lienzo premultiplicado */
         }
         for (int x = lo > 0 ? lo : 0; x <= W; x++) { if (x > hi + 2) break; S->diff[x] = 0; }
     }

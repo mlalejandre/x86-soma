@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>1302</title><!-- SOMA_1302_PARONES: seis tareas de 60 ms que tocan a la vez: entre una y otra tiene que haber cuadros (antes, las seis seguidas) -->
+<h1 id=h>0</h1><script>var o=[],n=0,f=0;function gasta(ms){var t=performance.now();while(performance.now()-t<ms);}
+(function g(){f++;requestAnimationFrame(g)})();
+setTimeout(function(){for(var i=0;i<6;i++)setTimeout(function(){o.push(f);gasta(60);h.textContent=++n;if(n==6)setTimeout(function(){o.push('cuadros entre tareas: '+(f-o[0]))},0)},0)},200)</script>

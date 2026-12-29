@@ -16,6 +16,7 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #include "web_browser_transport.h" /* SOMA_143A_BROWSER_NET */
 #include "web_ua.h"
 #include "web_img.h"
+#include "web_px.h"
 #include "web_font.h"
 #include "web_tipo.h"   /* SOMA_289_VISOR */
 #include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
@@ -622,19 +623,12 @@ static void img_note_fail(struct wpage *p, const char *url, const char *why, int
     m[k] = 0; wlog(1, m);
 }
 /* SOMA_PARCHE_028_UI: reduccion por promedio de bloques f x f (las fotos grandes ocupan 1/f^2 de memoria) */
+static void img_respira(void) { wu_tick(); }
 static uint32_t *img_shrink(const uint32_t *src, int w, int h, int f, int *ow, int *oh)
 {
     int nw = (w + f - 1) / f, nh = (h + f - 1) / f;
     uint32_t *dst = (uint32_t *)kmalloc((size_t)nw * nh * 4); if (!dst) return 0;
-    for (int y = 0; y < nh; y++) {
-        wu_tick();
-        int y0 = y * f, y1 = y0 + f > h ? h : y0 + f;
-        for (int x = 0; x < nw; x++) {
-            int x0 = x * f, x1 = x0 + f > w ? w : x0 + f; uint32_t a = 0, r = 0, g = 0, b = 0, n = 0;
-            for (int yy = y0; yy < y1; yy++) { const uint32_t *row = src + (size_t)yy * w; for (int xx = x0; xx < x1; xx++) { uint32_t c = row[xx]; a += c >> 24; r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++; } }
-            dst[(size_t)y * nw + x] = ((a / n) << 24) | ((r / n) << 16) | ((g / n) << 8) | (b / n);
-        }
-    }
+    px_encoge(src, w, h, f, 0, dst, img_respira);                          /* SOMA_1302 */
     *ow = nw; *oh = nh; return dst;
 }
 #define WP_FAR (1 << 28)
@@ -734,6 +728,8 @@ static void img_medida(const struct wp_img *e, int *pw, int *ph)
     }
     *pw = mw; *ph = mh;
 }
+/* puntos que puede ocupar una animacion con sus fotogramas; 0 = no cabe */
+static uint32_t anima_cabe(const struct wpage *p) { uint32_t m = p->img_bytes < WP_IMG_BUDGET ? (WP_IMG_BUDGET - p->img_bytes) / 8 : 0; if (m > WI_ANIM_MAX_PIXELS) m = WI_ANIM_MAX_PIXELS; return m >= 65536 ? m : 0; }
 static struct wimg *s_ya; static int s_ya_dr;                          /* SOMA_1031: ya la ha decodificado un ayudante */
 static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
 {
@@ -749,9 +745,9 @@ static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *da
         if (dr == -2) { wi_free(&im); img_evict(p, 8u << 20, e); dr = wi_decode_svg(data, len, &im, 0, 0, p->svg_color); }
         if (dr == -2) { wi_free(&im); if (img_aplaza(p, e)) return; e->state = 3; img_note_fail(p, e->url, "sin memoria para decodificarla", 200, len); return; }
     } else if (len > 8 && wi_anim_frames(data, len) > 1) {      /* SOMA_180: GIF/WebP animado: todos los fotogramas si caben */
-        uint32_t left0 = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0, maxpix = left0 / 8; if (maxpix > WI_ANIM_MAX_PIXELS) maxpix = WI_ANIM_MAX_PIXELS;
-        struct wimg an; memset(&an, 0, sizeof an);
-        if (maxpix >= 65536 && wi_decode_anim(data, len, &an, maxpix) == 0 && an.frames > 1 && an.px && an.delay) {
+        const uint32_t left0 = p->img_bytes < WP_IMG_BUDGET ? WP_IMG_BUDGET - p->img_bytes : 0, maxpix = anima_cabe(p);
+        struct wimg an; memset(&an, 0, sizeof an); const int ya = s_ya != 0; if (ya) { an = *s_ya; memset(s_ya, 0, sizeof *s_ya); s_ya = 0; }
+        if (maxpix && (ya || wi_decode_anim(data, len, &an, maxpix) == 0) && an.frames > 1 && an.px && an.delay) {
             uint32_t bytes = (uint32_t)an.w * (uint32_t)an.h * 4u * (uint32_t)an.frames, tot = 0;
             for (int i = 0; i < an.frames; i++) tot += an.delay[i];
             if (bytes <= left0 && tot > 0) {
@@ -1073,6 +1069,7 @@ static void svg_load(struct wpage *p, int idx)
 }
 /* SOMA_PARCHE_028_UI: posicion de cada imagen respecto a la zona visible (con la ultima maquetacion). Se recalcula solo si
  * cambian la maquetacion, el desplazamiento o el numero de imagenes. */
+#define IMG_TURNO 8                                                       /* SOMA_1302_PARONES: ms por turno para poner fotos: si llegaban seis juntas, la pagina se paraba hasta tenerlas todas */
 static void img_scan(struct wpage *p)
 {
     if (!p->lay || p->lay_busy || !p->doc) return;
@@ -1105,11 +1102,13 @@ static void img_scan(struct wpage *p)
      * (size_dep), y entonces se guarda entera para no pixelarla: 990x556 son 2,2 MB aunque se vea a 240 px. Ya maquetada, se sabe su
      * caja de verdad: si se guarda al doble o mas de lo que se ve, se reduce (nunca por debajo de lo que se ve). En una portada de
      * periodico es la diferencia entre 15 fotos y todas. */
+    const uint64_t t0 = now_ms();
     for (int i = 0; i < p->nimg; i++) {
         struct wp_img *x = &p->imgs[i];
         if (x->state != 2 || !x->px || x->is_svg || x->frames > 1 || x->size_dep || x->dw <= 0 || x->dh <= 0) continue;
         int f = x->pw / x->dw, fh = x->ph / x->dh; if (fh < f) f = fh;
         if (f < 2) continue;
+        if (now_ms() - t0 >= IMG_TURNO) { p->img_scan_key = 0; break; }      /* SOMA_1302: las demas, en el siguiente */
         int nw = 0, nh = 0; uint32_t *nx = img_shrink(x->px, x->pw, x->ph, f, &nw, &nh);
         if (!nx) continue;
         uint32_t antes = (uint32_t)x->pw * (uint32_t)x->ph * 4, ahora = (uint32_t)nw * (uint32_t)nh * 4;
@@ -1207,7 +1206,7 @@ static void fvar_txt(const char *v, char *o, uint32_t max, int ras)      /* ras:
 static int url_blocked(const char *u);                           /* SOMA_344_SCRIPTS: definidas mas abajo */
 static int under_template(const struct wnode *n); static int js_modules_on(struct wpage *p);
 struct dlimg { int used, done, kind; struct wpage *p; uint64_t t0; int idx; uint32_t hash; struct wnode *node; char *url, *ref; struct wn_resp rs; int rc;
-    int hilo, dr, mw, mh; struct wimg im; };   /* SOMA_1031_NUCLEOS: hilo: que ayudante la decodifica (+1); im y dr, lo que ha sacado */
+    int hilo, dr, mw, mh; uint32_t anima; struct wimg im; };   /* SOMA_1031_NUCLEOS: hilo: que ayudante la decodifica (+1); im y dr, lo que ha sacado */
 enum { DLK_IMG = 0, DLK_SCRIPT = 1, DLK_FONT = 2 };              /* SOMA_344_SCRIPTS: tambien scripts; SOMA_348: y fuentes web */
 static struct dlimg dl_jobs[WDL_RES];
 /* SOMA_1117_FOTOS: se corto a medias (la red, o el servidor): se pide desde donde iba, hasta tres veces. Si el servidor no sabe seguir y la manda entera, vale esa */
@@ -1330,17 +1329,18 @@ static void fonts_scan(struct wpage *p)
 static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && (!dl_jobs[i].done || dl_jobs[i].hilo) && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
 /* SOMA_1031_NUCLEOS: las fotos se decodifican en otro nucleo mientras la pagina sigue: una grande para la pagina entera decimas de segundo, y al desplazar
- * se notaba. SVG y animaciones, aqui (los SVG usan una estructura comun); las pequenas tambien, que cuesta mas pedir el nucleo */
+ * se notaba. Los SVG, aqui (usan una estructura comun); las pequenas tambien, que cuesta mas pedir el nucleo */
 #define IMG_HILO_MIN 6000
 #if defined(SOMA_HILOS)
-static void img_hilo(void *a) { struct dlimg *j = (struct dlimg *)a; j->dr = wi_decode_fit((const uint8_t *)j->rs.body, j->rs.len, &j->im, j->mw, j->mh); }
+static void img_hilo(void *a) { struct dlimg *j = (struct dlimg *)a; if (j->anima) { j->dr = wi_decode_anim((const uint8_t *)j->rs.body, j->rs.len, &j->im, j->anima); return; } j->dr = wi_decode_fit((const uint8_t *)j->rs.body, j->rs.len, &j->im, j->mw, j->mh); }
 #endif
 /* 1 = esta en ello (o hay otras por delante): no se recoge todavia */
 static int img_reparte(struct dlimg *j, const struct wp_img *e)
 {
 #if defined(SOMA_HILOS)
     const uint8_t *d = (const uint8_t *)j->rs.body; uint32_t n = j->rs.len; 
-    if (j->hilo < 0 || n < IMG_HILO_MIN || fmt180_off() || wi_is_svg(d, n) || wi_anim_frames(d, n) > 1) return 0;
+    if (j->hilo < 0 || n < IMG_HILO_MIN || fmt180_off() || wi_is_svg(d, n)) return 0;
+    j->anima = wi_anim_frames(d, n) > 1 ? anima_cabe(j->p) : 0; if (!j->anima && wi_anim_frames(d, n) > 1) return 0;      /* SOMA_1302: las animaciones tambien: un GIF de publicidad eran dos decimas */
     memset(&j->im, 0, sizeof j->im); img_medida(e, &j->mw, &j->mh);
     int h = wh_lanza(img_hilo, j); if (h >= 0) { j->hilo = h + 1; return 1; }
     int van = 0; for (int i = 0; i < WDL_RES; i++) van += dl_jobs[i].used && dl_jobs[i].hilo > 0;
@@ -1352,10 +1352,11 @@ static int img_reparte(struct dlimg *j, const struct wp_img *e)
 static void prec_barre(void);
 static int dl_collect(struct wpage *p)
 {
-    int did = 0; prec_barre();
+    int did = 0; prec_barre(); const uint64_t t0 = now_ms();
     for (int i = 0; i < WDL_RES; i++) {
         struct dlimg *j = &dl_jobs[i];
         if (!j->used || !j->done) continue;
+        if (did && now_ms() - t0 >= IMG_TURNO) break;                      /* SOMA_1302: lo que queda, en el siguiente turno, que es enseguida */
 #if defined(SOMA_HILOS)
         int ya = 0; if (j->hilo > 0) { int q = wh_sigue(j->hilo - 1); if (q == 1) continue; ya = q == 0; j->hilo = -1; if (q < 0) memset(&j->im, 0, sizeof j->im); }   /* si se ha muerto, se prueba aqui */
         if (ya && (j->p != p || p->load_t0 != j->t0)) { wi_free(&j->im); ya = 0; }
@@ -1369,6 +1370,7 @@ static int dl_collect(struct wpage *p)
             struct wp_img *e = &p->imgs[j->idx]; int bien = j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300;
 #if defined(SOMA_HILOS)
             if (bien && !ya && img_reparte(j, e)) continue;
+            if (ya && j->anima && (j->dr != 0 || j->im.frames < 2)) { wi_free(&j->im); ya = 0; }      /* no ha salido: como siempre */
             if (ya) { s_ya = &j->im; s_ya_dr = j->dr; }
 #endif
             if (p->img_pending > 0) p->img_pending--;
@@ -4297,6 +4299,13 @@ static void mem_protege(void *ud)
     wjs_protege(p->js); wl_protege(p->lay); marcos_protege(p);
 }
 static void memoria(struct wpage *p) { if (p->doc && p->lay && p->js && !p->need_style && !p->in_script && !p->an_maq && !p->styles_pending && wd_por_reciclar(p->doc)) wd_recicla(p->doc, mem_protege, p); }
+/* SOMA_1302: con scripts en cola no se colocaba nada hasta el ultimo: la pagina llevaba segundos cambiada y se seguia viendo la de antes. De vez en cuando, y sin pasar de una sexta parte del tiempo */
+static void ve_viendo(struct wpage *p)
+{
+    if (!p->need_style || !p->lay || !p->doc || p->oculta || p->styles_pending || p->in_script || p->dead) return;
+    const uint64_t t0 = now_ms(), falta = p->layout_dur * 5u > 200 ? p->layout_dur * 5u : 200; if (t0 - p->last_layout_ms < falta) return;
+    relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0);
+}
 static int wp_tick0(struct wpage *p, uint64_t now)
 {
     int next = 120; wn_dueno = p;
@@ -4319,7 +4328,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     if (p->dynq_n > 0 && p->doc && !p->in_script && p->js && !(p->script_phase && !p->stop && !p->script_wait)) {  /* SOMA_152C: scripts insertados por JS, por turnos */
         int r = dyn_scripts_pump(p, 25);
         if (p->nav_pending) { flush_nav(p); return 1; }
-        if (r == 1) return 1;
+        if (r == 1) { ve_viendo(p); return 1; }
         if (r == 2) netwait = 1;                              /* SOMA_152D: en la red: seguir con lo demas */
     }
     if (p->script_phase && p->doc && !p->in_script) {         /* SOMA_152B: scripts por turnos de ~25 ms */
@@ -4339,22 +4348,28 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         }
     }
     if (p->msj && pag_reparte(p)) { next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_984 */
+    /* SOMA_1302_PARONES: respuestas de la red, temporizadores y cuadro iban seguidos en el mismo turno, y tres tareas de un cuarto de segundo eran un paron de tres cuartos. Tras una larga,
+     * la siguiente cede una vez, y entre medias se coloca, se pinta y se atiende a la mano */
+    const uint64_t t_tarea = now_ms();
+#define CEDE(b) (now_ms() - t_tarea >= 12 && !(p->cede & (b)) ? (p->cede |= (b), 1) : (p->cede &= (uint8_t)~(b), 0))
     { int e = red_pump(p, scripting); p->red_viva = e >= 0; if (e >= 0 && e < next) next = e; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_960_FETCH */
     if (!p->in_script && !scripting) { int e = llena_paso(p); if (p->dead) return 1; if (e >= 0 && e < next) next = e; }      /* SOMA_1037 */
     if (p->js && p->doc && !p->in_script && !scripting) { medio_nuevos(p); if (p->dead) return 1; int e = medio_sondas(p); if (e >= 0 && e < next) next = e; if (p->dead) return 1; }   /* SOMA_1032_VIDEO */
     if (p->doc) { int e = dib_gira(p); if (e >= 0 && e < next) next = e; }      /* SOMA_1119 */
     { int e = gua_gira(); if (e >= 0 && e < next) next = e; }                   /* SOMA_1121_GUARDA */
     if (p->js && p->doc && !p->in_script) { int e = medio_bombea(p); if (e >= 0 && e < next) next = e; }
-    if (!scripting && p->js && !p->in_script && p->doc) {
+    if (!scripting && p->js && !p->in_script && p->doc && ((p->cede & 2) || CEDE(1))) next = 1;      /* si el cuadro ha cedido, va el primero */
+    else if (!scripting && p->js && !p->in_script && p->doc) {
         int ran = 0; p->forced = 0; int t = wjs_pump(p->js, now, &ran);
         if (t >= 0 && t < next) next = t;
         if (p->nav_pending) { flush_nav(p); return 1; }
     }
     if (!scripting && p->doc && p->styles_pending) { if (css_listas(p)) { p->styles_pending = 0; relayout(p, 1); } else { wdl_pump(); if (next > 4) next = 4; } }
-    if (!scripting && p->doc && p->js && !p->in_script && !p->oculta) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
+    if (!scripting && p->doc && p->js && !p->in_script && !p->oculta && CEDE(2)) next = 1;
+    else if (!scripting && p->doc && p->js && !p->in_script && !p->oculta) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
     /* SOMA_1297_RITMO: mientras carga, tres veces lo que cuesta colocar, para que la carga avance; ya cargada, una; y si es la respuesta a la mano, nada */
     const int cargada = !p->carga_lim && p->phase == WP_IDLE; uint32_t gap = now - p->t_mano < 400 ? 1 : cargada ? p->layout_dur : p->layout_dur * 3; if (gap < 16 && now - p->t_mano >= 400) gap = 16;
-    if (scripting) { }                                            /* SOMA_152B: se maqueta al acabar los scripts */
+    if (scripting) ve_viendo(p);                                  /* SOMA_152B: se maqueta al acabar los scripts */
     else if (p->oculta && p->phase == WP_IDLE && p->lay) { }          /* SOMA_984: lo que no se ve no se maqueta hasta que se vea (o lo pregunte el script) */
     else if (p->doc && p->need_style && now - p->last_layout_ms >= gap) {
         uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0);

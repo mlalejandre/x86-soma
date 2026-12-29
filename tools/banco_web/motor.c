@@ -788,7 +788,8 @@ static int real(int argc, char **argv)
 #include <pthread.h>
 static int g_ac; static char **g_av; static int g_r;
 /* la pila, como en SOMA (2 MiB; con ASan, 64); BANCO_PILA: otra, en KiB */
-static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA"); long kb = e ? atol(e) : BANCO_PILA_KB; s_lo = &c - kb * 1024 + (kb > 4096 ? 65536 : 2048); g_r = real(g_ac, g_av); return 0; }
+static void hilo_alto(char *c);
+static void *hilo(void *a) { char c; (void)a; hilo_alto(&c); const char *e = getenv("BANCO_PILA"); long kb = e ? atol(e) : BANCO_PILA_KB; s_lo = &c - kb * 1024 + (kb > 4096 ? 65536 : 2048); g_r = real(g_ac, g_av); return 0; }
 #include <signal.h>
 /* SOMA_1007: BANCO_PERFIL=archivo: en que instruccion esta cada milesima de CPU (tools/banco_web/perfil.py archivo dice en que funcion y linea) */
 #if defined(__linux__) && defined(__x86_64__)
@@ -798,6 +799,28 @@ static void *hilo(void *a) { char c; (void)a; const char *e = getenv("BANCO_PILA
 extern char __executable_start; static uint32_t *g_pf; static volatile int g_pfn;
 const char *wjs_donde(struct wjs *js, int d); static const char *(*g_pj)[3];
 static void pf_toma(int s, siginfo_t *si, void *u) { if (g_pj && P && P->js) { int i = g_pfn; if (i < PF_N) for (int k = 0; k < 3; k++) g_pj[i][k] = wjs_donde(P->js, k); } (void)s; (void)si; uint64_t d = (uint64_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uint64_t)&__executable_start; int i = __sync_fetch_and_add(&g_pfn, 1); if (i < PF_N) g_pf[i] = d < 0xFFFFFFFFu ? (uint32_t)d : 0; }
+/* SOMA_1302: BANCO_PILAS=archivo (con el motor compilado con PILAS=1): cada 4 ms, la hora y las veinte llamadas de mas afuera; tools/banco_web/parones.py dice con ellas que hay dentro de cada paron */
+#define PI_F 20
+struct pila { uint32_t t, hoja; uint32_t f[PI_F]; char de[48]; }; static struct pila *g_pi; static volatile int g_pin; static char *s_pi_hi;
+static void pi_toma(int s, siginfo_t *si, void *u)
+{
+    (void)s; (void)si; const int i = g_pin; if (i >= 60000 || !s_pi_hi) return;
+    static uint32_t todas[20000]; int n = 0; uintptr_t *b = (uintptr_t *)((ucontext_t *)u)->uc_mcontext.gregs[10], lo = (uintptr_t)&n;
+    if (lo + (66u << 20) < (uintptr_t)s_pi_hi || lo > (uintptr_t)s_pi_hi) return;                             /* otro hilo */
+    todas[n++] = (uint32_t)((uintptr_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uintptr_t)&__executable_start);
+    while ((uintptr_t)b > lo && (char *)b < s_pi_hi && !((uintptr_t)b & 7) && n < 20000) { todas[n++] = (uint32_t)(b[1] - (uintptr_t)&__executable_start); uintptr_t *c = (uintptr_t *)b[0]; if (c <= b) break; b = c; }
+    struct pila *q = &g_pi[i]; q->t = (uint32_t)(mono() - s_t0); { extern char etext; const uintptr_t pc = (uintptr_t)((ucontext_t *)u)->uc_mcontext.gregs[16]; q->hoja = pc >= (uintptr_t)&__executable_start && pc < (uintptr_t)&etext ? todas[0] : 0xFFFFFFFFu; } for (int k = 0; k < PI_F; k++) q->f[k] = k < n ? todas[n - 1 - k] : 0;
+    const char *d = P && P->js ? wjs_donde(P->js, 2) : 0; int k = 0; while (d && k < 47 && d[k] >= 32) { q->de[k] = d[k]; k++; } q->de[k] = 0; g_pin = i + 1;
+}
+static void pilas(int fin)
+{
+    const char *f = getenv("BANCO_PILAS"); if (!f || !*f) return;
+    struct itimerval t = { { 0, 1000 }, { 0, 1000 } };
+    if (!fin) { struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = pi_toma; a.sa_flags = SA_SIGINFO | SA_RESTART; g_pi = calloc(60000, sizeof *g_pi); sigaction(SIGPROF, &a, 0); setitimer(ITIMER_PROF, &t, 0); return; }
+    memset(&t, 0, sizeof t); setitimer(ITIMER_PROF, &t, 0); FILE *o = fopen(f, "w");
+    for (int i = 0; o && i < g_pin; i++) { fprintf(o, "%u %x", g_pi[i].t, g_pi[i].hoja); for (int k = 0; k < PI_F; k++) fprintf(o, " %x", g_pi[i].f[k]); fprintf(o, "\t%s\n", g_pi[i].de); }
+    if (o) fclose(o);
+}
 static void perfil(int fin)
 {
     const char *f = getenv("BANCO_PERFIL"); if (!f || !*f) return;
@@ -810,10 +833,13 @@ static void perfil(int fin)
 }
 #else
 static void perfil(int fin) { (void)fin; }
+static void pilas(int fin) { (void)fin; }
+static char *s_pi_hi;
 #endif
+static void hilo_alto(char *c) { s_pi_hi = c; }
 int main(int argc, char **argv)
 {
-    signal(SIGPIPE, SIG_IGN); perfil(0);
+    signal(SIGPIPE, SIG_IGN); perfil(0); pilas(0);
     { char b[24]; size_t k = kheap_max_bytes() >> 20; snprintf(b, sizeof b, "%u", (unsigned)(k >= 1536 ? k / 2 : k / 3)); setenv("HL_HEAP_MB", b, 0); }   /* SOMA_1006: lo mismo que web_js_heap_big en el equipo (antes, 384 siempre: recogia el triple de veces) */
     { extern int web_prec_no; const char *e = getenv("BANCO_BOMBEO"), *q = getenv("BANCO_PRECARGA"); s_bombeo = !e || *e != '0'; web_prec_no = q && *q == '0'; }
     { const char *e = getenv("BANCO_RITMO"); s_ritmo = !e || *e != '0'; }
@@ -823,7 +849,7 @@ int main(int argc, char **argv)
     { extern int web_somg_no; const char *e = getenv("BANCO_SOMBRA"); web_somg_no = e && *e == '0'; }      /* SOMA_1114: 0 = las sombras, sin guardar esquinas */
     { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
-    pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);
+    pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1); pilas(1);
     if (getenv("BANCO_INC")) fprintf(stderr, "INC pasadas enteras %u, cortas %u, elementos %u, distintos %u; porque:", g_inc_pasadas[0], g_inc_pasadas[1], g_inc_n, s_malos), ({ for (int i = 0; i < 16; i++) if (g_inc_porque[i]) fprintf(stderr, " %d:%u", i, g_inc_porque[i]); fputc('\n', stderr); });
     if (getenv("BANCO_INC")) { extern uint32_t web_salta_mal; s_malos += web_salta_mal; if (web_salta_mal) fprintf(stderr, "INC hojas: %u veces no habia que saltarselas; distintos %u;\n", web_salta_mal, s_malos); }
     fflush(stdout); _exit(g_r);

@@ -24,6 +24,15 @@ int wc_amb_viva(const struct wcss *c, uint32_t id) { return c && c->amb_ord && i
 int wc_amb_muertas(struct wcss *c, int quita)
 {
     int n = 0, k = 0;
+    /* SOMA_1302_PARONES: cuantas reglas tiene cada hoja, contadas una vez: esto se pregunta en cada pasada, y habia que ir a las ocho o diez mil reglas una a una */
+    if (!quita) {
+        if (!c->amb_nr) { c->amb_nr = (uint32_t *)kmalloc(sizeof(uint32_t) * AMB_N); c->amb_visto = 0; if (c->amb_nr) memset(c->amb_nr, 0, sizeof(uint32_t) * AMB_N); }
+        if (c->amb_nr) {
+            for (; c->amb_visto < c->nrules; c->amb_visto++) { const uint32_t a = c->rules[c->amb_visto]->amb; if (a < AMB_N) c->amb_nr[a]++; }
+            for (uint32_t i = 1; i < AMB_N; i++) if (c->amb_nr[i] && !wc_amb_viva(c, i)) n += (int)c->amb_nr[i];
+            return n;
+        }
+    } else { c->amb_visto = 0; if (c->amb_nr) memset(c->amb_nr, 0, sizeof(uint32_t) * AMB_N); }
     for (int i = 0; i < c->nrules; i++) { struct wrule *r = c->rules[i]; int m = r->amb && !wc_amb_viva(c, r->amb); n += m; if (quita && !m) c->rules[k++] = r; }
     if (quita) { c->nrules = k; c->val_n = 0; c->indice = 0; c->inc_quita = 1; }
     return n;

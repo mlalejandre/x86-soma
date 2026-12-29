@@ -183,7 +183,7 @@ static int sv_patron(struct svg *S, int g, const struct smat *ctm, struct sgrad 
 static int sv_pintura(struct svg *S, const struct spaint *P, const struct smat *m, const struct sstyle *st, struct sgrad *G, struct spaint *sol, const struct sgrad **gp, fx vw, fx vh, int depth)
 {
     *gp = 0; *sol = *P; G->px = 0; if (!P->kind) return 0;
-    if (P->kind == 2) { int r = sv_grad_prep(S, P->node, m, G, st->color); if (r <= 0) return 0; if (G->ns == 1) { sol->kind = 1; sol->rgb = G->st[0].argb & 0xFFFFFF; sol->alpha = (int)(G->st[0].argb >> 24); } else *gp = G; }
+    if (P->kind == 2) { int r = sv_grad_prep(S, P->node, m, G, st->color); if (r <= 0) return 0; if (G->ns == 1) { sol->kind = 1; sol->rgb = G->st[0].argb & 0xFFFFFF; sol->alpha = (int)(G->st[0].argb >> 24); } else { sv_grad_listo(G); *gp = G; } }
     if (P->kind == 3) { if (!sv_patron(S, P->node, m, G, vw, vh, depth)) return 0; *gp = G; }
     return 1;
 }
@@ -278,8 +278,7 @@ static void sv_mezcla(struct svg *S, int x, int y, uint32_t cov, const struct sp
     if (!cov || x < S->cx0 || y < S->cy0 || x >= S->cx1 || y >= S->cy1) return;
     uint32_t c = G ? sv_grad_at(G, x, y) : (uint32_t)P->alpha << 24 | P->rgb, a = (uint32_t)((c >> 24) * op / FX1) * cov / 255; if (!a) return;
     if (a > 255) a = 255;
-    uint32_t *q = S->px + (size_t)y * (size_t)S->W + x, d = *q, ia = 255 - a, r = (a + (d >> 24) * ia / 255) << 24; for (int s = 0; s < 24; s += 8) r |= (((c >> s) & 255) * a / 255 + ((d >> s) & 255) * ia / 255) << s;
-    *q = r;
+    uint32_t *q = S->px + (size_t)y * (size_t)S->W + x; *q = px_sobre_pre(*q, c, a);
 }
 /* un trozo: su dibujo en grises y de ahi al lienzo */
 static void sv_letras(struct svg *S, const struct strozo *Z, const struct smat *m, fx vw, fx vh, int depth)

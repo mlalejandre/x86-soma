@@ -5,6 +5,7 @@
 #include "image.h"
 #include "jpeg.h"
 #include "web_jpeg.h"
+#include "web_px.h"
 #if defined(SOMA_HILOS)
 int wi_oom_[1 + WH_N];
 #else
@@ -157,13 +158,7 @@ static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o) { return png
 static void anim_emit(const uint32_t *canvas, int W, int H, int f, uint32_t *dst)
 {
     if (f <= 1) { memcpy(dst, canvas, (size_t)W * H * 4); return; }
-    int ow = (W + f - 1) / f, oh = (H + f - 1) / f;
-    for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) {
-        uint32_t a = 0, r = 0, g = 0, b = 0, c = 0;
-        for (int yy = y * f; yy < y * f + f && yy < H; yy++) for (int xx = x * f; xx < x * f + f && xx < W; xx++) {
-            uint32_t v = canvas[(size_t)yy * W + xx], al = v >> 24; a += al; r += ((v >> 16) & 255) * al; g += ((v >> 8) & 255) * al; b += (v & 255) * al; c++; }
-        dst[(size_t)y * ow + x] = a ? ((a / c) << 24) | ((r / a) << 16) | ((g / a) << 8) | (b / a) : 0;
-    }
+    px_encoge(canvas, W, H, f, 1, dst, 0);                                 /* SOMA_1302 */
 }
 /* reparte el presupuesto: factor de reduccion y numero de fotogramas que caben */
 static void anim_plan(int W, int H, int total, uint32_t maxpix, int *f, int *nfr)
