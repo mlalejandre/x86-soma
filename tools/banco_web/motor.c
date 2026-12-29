@@ -306,7 +306,7 @@ static void comprueba(struct wpage *p)
             uint32_t x = *(uint32_t *)(a + o), y = *(uint32_t *)(b + o), z = *(uint32_t *)(a + (o & ~(size_t)7) + 4), w = *(uint32_t *)(b + (o & ~(size_t)7) + 4);
             if ((o & ~(size_t)7) == offsetof(struct wstyle, bg_image)) { const struct wstyle *A1 = (const struct wstyle *)a; if (A1->bg_image && n->st->bg_image && !strcmp(A1->bg_image, n->st->bg_image)) continue; }
             else if (!((x ^ y) & 0xFFFF00FFu) || (z >= 0x5000 && z < 0x8000 && w >= 0x5000 && w < 0x8000)) continue;                 /* relleno, o un puntero a lo mismo rehecho */
-            if (s_malos++ < 12) fprintf(stderr, "INC distinto en %zu: <%s id=%s class=%.60s> %08x %08x\n", o, n->name, wd_attr(n, "id") ? wd_attr(n, "id") : "", wd_attr(n, "class") ? wd_attr(n, "class") : "", *(uint32_t *)(a + o), *(uint32_t *)(b + o)); break; }
+            if (s_malos++ < 12) fprintf(stderr, "INC distinto en %zu: <%s id=%s class=%.60s type=%s n=%s> %08x %08x\n", o, n->name, wd_attr(n, "id") ? wd_attr(n, "id") : "", wd_attr(n, "class") ? wd_attr(n, "class") : "", wd_attr(n, "type") ? wd_attr(n, "type") : "", wd_attr(n, "data-n") ? wd_attr(n, "data-n") : "", *(uint32_t *)(a + o), *(uint32_t *)(b + o)); break; }
     }
     free(A);
 }
@@ -449,8 +449,10 @@ static void corre(uint64_t ms)
 static void corre(uint64_t ms);
 static void teclas(const char *s)
 {
+    const int mide = getenv("BANCO_TECLAS") != 0; double tot = 0, peor = 0; int nt = 0;      /* SOMA_1298: BANCO_TECLAS=1: ms de procesador por tecla: la tecla, el turno de la pagina y pintar */
     static const struct { const char *n; int k; } T[] = { { "Enter", 13 }, { "Back", 8 }, { "Del", 4 }, { "Left", 2 }, { "Right", 6 }, { "Up", 16 }, { "Down", 14 }, { "Home", 1 }, { "End", 5 }, { "Tab", 9 }, { 0, 0 } };
     while (*s) {
+        double t0 = cpu_h();
         if (*s == '{') {
             char b[400]; int n = 0, m = 0; s++; while (*s && *s != '}' && n < 399) b[n++] = *s++; b[n] = 0; if (*s) s++;
             if (!strncmp(b, "pega:", 5)) { wp_key(P, WPK_PEGAR, b + 5, 0); corre(20); continue; }
@@ -458,8 +460,10 @@ static void teclas(const char *s)
             int k = 0; for (int i = 0; T[i].n; i++) if (!strcmp(q, T[i].n)) k = T[i].k;
             if ((m & 2) && !strcmp(q, "a")) wp_sel(P, WSEL_ALL, 0, 0); else if (k) wp_key(P, k, "", m); else wp_key(P, (unsigned char)q[0], q, m);
         } else { int l = (unsigned char)*s < 0x80 ? 1 : (unsigned char)*s >= 0xF0 ? 4 : (unsigned char)*s >= 0xE0 ? 3 : 2; char c[5] = { 0 }; memcpy(c, s, (size_t)l); s += l; wp_key(P, l > 1 ? 0x100 : (unsigned char)c[0], c, 0); }
-        corre(8);
+        if (mide) { wp_tick(P, web_now_ms()); ventana(); t0 = cpu_h() - t0; tot += t0; nt++; if (t0 > peor) peor = t0; }
+        corre(mide ? 40 : 8);
     }
+    if (mide && nt) printf("TECLAS %d: media %.2f ms, peor %.1f\n", nt, tot / nt, peor);
 }
 static void pulsa_n(int x, int y, int n)
 {
@@ -502,6 +506,7 @@ static void paseo(void)
         if (k % 50 == 0) { P->sy = tope * (k / 50) / (n > 50 ? (n - 1) / 50 : 1); int q = g_pfn; corre(60); g_pfn = q; }
         int f = k % 50 / 10, c = k % 10, mx = w * ((f & 1 ? 9 - c : c) * 2 + 1) / 20, my = P->sy + h * (f * 2 + 1) / 10 + c * 3; uint32_t n0 = g_inc_n, e0 = g_inc_pasadas[0]; uint64_t r0 = P->recolocadas; uint32_t g0 = P->gen;
         double a = cpu_h(); wp_mouse_move(P, mx, my); double b = cpu_h(); wp_tick(P, web_now_ms()); double d = cpu_h(); ventana(); double e = cpu_h();
+        if (web_comprueba && P->doc) { P->need_style = 2; wp_tick(P, web_now_ms()); }      /* con BANCO_INC=1: si se dijo que no habia nada que rehacer, que se vea */
         t[k] = e - a; s += e - a; sm += b - a; st += d - b; sv += e - d; nod += g_inc_n - n0; ent += g_inc_pasadas[0] - e0;
         if (getenv("BANCO_VENTANA") && getenv("BANCO_VENTANA")[0] == '2' && e - a > 8) fprintf(stderr, "PASO %d,%d: %.1f ms (raton %.1f, turno %.1f, pintar %.1f), %u estilos, %u enteras, recolocadas %d, gen %u\n", mx, my, e - a, b - a, d - b, e - d, g_inc_n - n0, g_inc_pasadas[0] - e0, (int)(P->recolocadas - r0), P->gen - g0);
         { int q = g_pfn; corre(20); g_pfn = q; }
@@ -820,5 +825,6 @@ int main(int argc, char **argv)
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0); perfil(1);
     if (getenv("BANCO_INC")) fprintf(stderr, "INC pasadas enteras %u, cortas %u, elementos %u, distintos %u; porque:", g_inc_pasadas[0], g_inc_pasadas[1], g_inc_n, s_malos), ({ for (int i = 0; i < 16; i++) if (g_inc_porque[i]) fprintf(stderr, " %d:%u", i, g_inc_porque[i]); fputc('\n', stderr); });
+    if (getenv("BANCO_INC")) { extern uint32_t web_salta_mal; s_malos += web_salta_mal; if (web_salta_mal) fprintf(stderr, "INC hojas: %u veces no habia que saltarselas; distintos %u;\n", web_salta_mal, s_malos); }
     fflush(stdout); _exit(g_r);
 }

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1019 documentos.
+1020 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1298 | [mover el ratón, pulsar y escribir rehacen solo los estilos que pueden cambiar](PARCHE_1298_RATON.md) |
 | 1297 | [el ritmo de los cuadros, y un medidor de fluidez para cualquier página](PARCHE_1297_RITMO.md) |
 | 1296 | [dos pruebas que habrían salido en rojo en GitHub](PARCHE_1296_GITHUB_VERDE.md) |
 | 1295 | [todo preparado para seguir en otra conversación](PARCHE_1295_TRASPASO.md) |

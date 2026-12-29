@@ -21,7 +21,7 @@ static int rango_pon(struct wpage *p, struct wnode *n, int64_t v, int64_t lo, in
     v = lo + (v - lo + st / 2) / st * st; if (v > hi) v = lo + (hi - lo) / st * st;
     if (v < lo) v = lo;
     if (v == rango_val(n, lo, hi) && n->value) return 0;
-    int antes = v == rango_val(n, lo, hi); pon_mil(p, n, v); p->need_style = 1; return !antes;
+    int antes = v == rango_val(n, lo, hi); campo_va(p, n); pon_mil(p, n, v); p->gen++; if (!p->need_style) p->need_style = 2; return !antes;
 }
 static void rango_en(struct wpage *p, struct wnode *n, int px)
 {

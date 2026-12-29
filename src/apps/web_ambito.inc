@@ -28,6 +28,7 @@ int wc_amb_muertas(struct wcss *c, int quita)
     if (quita) { c->nrules = k; c->val_n = 0; c->indice = 0; c->inc_quita = 1; }
     return n;
 }
+uint32_t wc_amb_firma(const struct wcss *c) { uint32_t h = c->amb_firma * 31u + (uint32_t)c->nrules; for (int i = 0; i < c->nsec1; i++) h = h * 16777619u ^ (uint32_t)c->sec1[i].id ^ (uint32_t)((uintptr_t)c->sec1[i].raiz >> 4); return h; }      /* SOMA_1298: para que el banco compruebe que no hacia falta volver a mirar las hojas */
 /* tarde: hojas adoptadas, que van detras de las del arbol */
 void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde)
 {

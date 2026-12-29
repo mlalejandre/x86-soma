@@ -654,7 +654,7 @@ static void set_checked(struct jrt *rt, struct wnode *n, int on)
         if (nm && *nm) {
             struct wnode *root = form_of(n); if (!root) root = DOC(rt)->root;
             struct wnode *ctl[512]; int c = 0; collect_controls(root, ctl, &c, 512);
-            for (int i = 0; i < c; i++) if (ctl[i] != n && ctl[i]->tag == WT_INPUT) { const char *t2 = wd_attr(ctl[i], "type"), *n2 = wd_attr(ctl[i], "name"); if (t2 && wu_strieq(t2, "radio") && n2 && wu_streq(n2, nm) && (ctl[i]->flags & WNF_CHECKED)) { estado_de(rt, ctl[i]); ctl[i]->flags &= (uint16_t)~WNF_CHECKED; } }
+            for (int i = 0; i < c; i++) if (ctl[i] != n && ctl[i]->tag == WT_INPUT) { const char *t2 = wd_attr(ctl[i], "type"), *n2 = wd_attr(ctl[i], "name"); if (t2 && wu_strieq(t2, "radio") && n2 && wu_streq(n2, nm)) { estado_de(rt, ctl[i]); ctl[i]->flags &= (uint16_t)~WNF_CHECKED; } }      /* SOMA_1298: a todos los del grupo les puede cambiar el :invalid */
         }
     }
     touch_on(rt, n);
@@ -1602,7 +1602,7 @@ static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
     jstr *css = js_tostr(rt, ARG(1));
-    wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len)); n->sel_anc = 0;   /* SOMA_986 */
+    wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len)); n->sel_anc = 0; DOC(rt)->hojas_mut++;   /* SOMA_986 */
     touch_dom(rt); return jundef();
 }
 static jv g_decl(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct cobl *b = co_lee(js_tostr(rt, ARG(0))->d, 0); struct wb o = {0}; if (b) { co_escribe(b, &o); co_vacia(b); } return jv_wb(rt, &o); }      /* SOMA_1003: un bloque de declaraciones, como lo escribe un navegador */
@@ -1615,7 +1615,7 @@ static jv g_hojar(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
     jv id = jnum(f64_from_i64((int64_t)hoja_num(n))); if (argc < 2) return id;
-    jobj *w = wrap(rt, n); js_def(rt, w, Kc(rt, "\377\376hl"), ARG(1), 0); js_def(rt, w, Kc(rt, "\377\376hi"), id, 0); n->f2 |= F2_HOJA; touch_on(rt, n); return id;
+    jobj *w = wrap(rt, n); js_def(rt, w, Kc(rt, "\377\376hl"), ARG(1), 0); js_def(rt, w, Kc(rt, "\377\376hi"), id, 0); n->f2 |= F2_HOJA; DOC(rt)->hojas_mut++; touch_on(rt, n); return id;
 }
 /* SOMA_1124: __rueda(el, eje, v, como, dir) para web_js_vista.js. como 0: a v y ya; 1: a v, de camino; 2: donde se pararia si va a v */
 static jv g_rueda(struct jrt *rt, jv t, jv *args, int argc, int magic)

@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>1298 grande</title>
+<!-- SOMA_1298_RATON: una caja con 3000 elementos dentro y 3000 reglas con :hover: pasar el raton o escribir no puede rehacer los estilos de todos -->
+<style>body{margin:0}.caja:hover .mas{color:red}.caja:hover>.titulo{color:blue}input:placeholder-shown{color:gray}.pieza:hover b{color:green}</style>
+<input id=q placeholder=buscar><div class=caja><h1 class=titulo>T</h1><div id=d></div><a class=mas>mas</a></div>
+<script>var h='';for(var i=0;i<1000;i++)h+='<div class=pieza style="display:inline-block;width:60px;height:20px"><b>'+i+'</b> <i>x</i></div>';d.innerHTML=h;
+h='';for(i=0;i<3000;i++)h+='.r'+i+':hover .s'+i+'{color:red}';var t=document.createElement('style');t.textContent=h;document.head.appendChild(t);q.focus()</script>

@@ -1943,8 +1943,22 @@ static void ensure_layout(struct wpage *p);
 #include "web_smil.inc"   /* SOMA_987_TRAZOS */
 /* SOMA_1034_REPINTA: los atributos que solo cuentan por las reglas que los miran. Cualquier otro (width, src, colspan, d de un dibujo...) puede mover la pagina */
 static int atributo_de_estilo(const char *a) { return wu_streq(a, "class") || wu_streq(a, "style") || wu_streq(a, "id") || wu_streq(a, "title") || wu_streq(a, "role") || wu_streq(a, "tabindex") || wu_starts(a, "data-") || wu_starts(a, "aria-") || a[0] == '#'; }
-static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (que != 5 && que != 8 && (que != 1 || !atributo_de_estilo(nom))) { d->muta = 1; if (que == 3) wl_marca(n->parent, 0); wl_marca(n, que == 2 || que == 6); } if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
+/* SOMA_1298_RATON: antes de cada pasada de estilos, aunque solo hubiera cambiado que hay bajo el raton, se volvia a leer entero el texto de cada <style> (correos.es: 3 ms) y a elegir la
+ * foto de cada <img>. Aqui se apunta lo que obliga a mirarlo. Al meter o sacar un trozo se busca dentro; si es grande, por si acaso */
+static void cambio_mira(struct wdoc *d, const struct wnode *n, int que, const char *nom)
+{
+    if (que == 1) { if (nom[0] == '#' || n->tag == WT_STYLE || n->tag == WT_LINK) d->hojas_mut++; if (n->tag == WT_IMG || n->tag == WT_SOURCE || n->tag == WT_PICTURE) d->imgs_mut++; return; }
+    if (que == 4) { if (n->parent && n->parent->tag == WT_STYLE) d->hojas_mut++; return; }
+    if (que != 2 && que != 3 && que != 6) return;
+    if (n->type == WN_TEXT) { if (n->parent && n->parent->tag == WT_STYLE) d->hojas_mut++; return; }
+    int k = 0; for (const struct wnode *q = n; q; q = wd_walk_next((struct wnode *)(uintptr_t)(const void *)q, (struct wnode *)(uintptr_t)(const void *)n)) {
+        if (++k > 300 || q->shadow) { d->hojas_mut++; d->imgs_mut++; return; }
+        if (q->tag == WT_STYLE || q->tag == WT_LINK) d->hojas_mut++; else if (q->tag == WT_IMG || q->tag == WT_SOURCE || q->tag == WT_PICTURE) d->imgs_mut++;
+    }
+}
+static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { cambio_mira(d, n, que, nom); if (que != 5 && que != 8 && (que != 1 || !atributo_de_estilo(nom))) { d->muta = 1; if (que == 3) wl_marca(n->parent, 0); wl_marca(n, que == 2 || que == 6); } if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
 #ifdef WEB_HOST_TEST
+uint32_t web_salta_mal;                                                    /* SOMA_1298: veces que si hacia falta mirar las hojas */
 void (*web_comprueba_lay)(struct wpage *p);                               /* SOMA_1034: y la maquetacion que se queda con la que saldria */
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
 static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
@@ -1957,10 +1971,21 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     if (!p->doc || !p->css || p->vw < 16) return;
     if (!wu_startsi(p->url, "about:")) web_fault_point(3);         /* SOMA_198: solo pruebas (panic web 3) */
     (void)lay181_off(); (void)wf182_off();
-    if (!cajas) scan_styles(p, allow_net);
+    if (!cajas) {
+        const int igual = !allow_net && !p->styles_pending && !p->carga_lim && !p->script_phase && wd_cambio && p->hojas_d == p->doc && p->hojas_vis == p->doc->hojas_mut;      /* SOMA_1298 */
+#ifdef WEB_HOST_TEST
+        if (igual && web_comprueba) { uint32_t f = wc_amb_firma(p->css), g; int h = p->nhoja; scan_styles(p, 0); g = wc_amb_firma(p->css); if (f != g || h != p->nhoja) web_salta_mal++; } else
+#endif
+        if (!igual) scan_styles(p, allow_net);
+        p->hojas_d = p->doc; p->hojas_vis = p->doc->hojas_mut;
+    }
     uint64_t t0 = now_ms();
     p->lay_busy = 1;
-    if (!cajas) { prep_dom(p, 1); an_antes(p); }
+    if (!cajas) {
+        const int igual = p->imgs_d == p->doc && p->imgs_vis == p->doc->imgs_mut && p->imgs_lay == p->last_layout_ms && p->imgs_w == p->vw && p->imgs_h == p->vh && p->imgs_z == g_wc_zoom && wd_cambio;      /* SOMA_1298: tambien cuenta lo que mide cada caja */
+        if (!igual) prep_dom(p, 1);
+        p->imgs_d = p->doc; p->imgs_vis = p->doc->imgs_mut; p->imgs_lay = p->last_layout_ms; p->imgs_w = p->vw; p->imgs_h = p->vh; p->imgs_z = g_wc_zoom; an_antes(p);
+    }
 #if SOMA_WEB_PERF_LOG
     uint64_t ta = now_ms();
 #endif
@@ -3682,7 +3707,16 @@ static struct wnode *focusable(struct wnode *n)
 }
 static void blur_focus(struct wpage *p) { (void)p; }
 static void fecha_abre(struct wpage *p, struct wnode *n);
-static void campo_cambia(struct wpage *p) { if (wc_mira_valor(p->css)) p->need_style = 1; }   /* SOMA_972: :invalid, :placeholder-shown, :checked... */
+/* SOMA_1298_RATON: con una sola regla que mirase lo escrito (:placeholder-shown, :invalid...), y Bootstrap las trae, cada letra rehacia los estilos de la pagina entera: de 27 a 134 ms
+ * por tecla en webs de verdad. Ahora se marca a quien le puede importar: campo_va, ANTES del cambio (por los :has()); campo_cambia, despues */
+static void campo_va(struct wpage *p, struct wnode *n)
+{
+    if (!p->css || !n) return;
+    wc_cambio(p->css, n, 7, 0, 0, 0);
+    struct wnode *f = (struct wnode *)(uintptr_t)(const void *)wd_formulario(n), *q = n; while (q && q != f) q = q->parent;
+    if (f && !q) (void)wc_estado(p->css, f, 0, ~0u);                      /* <input form="x"> fuera de su formulario */
+}
+static void campo_cambia(struct wpage *p) { if (wc_mira_valor(p->css) && !p->need_style) p->need_style = 2; }   /* SOMA_972: :invalid, :placeholder-shown, :checked... */
 static void set_focus(struct wpage *p, struct wnode *n)
 {
     if (p->focus == n || (n && wl_inerte(p->doc, n))) return;
@@ -3691,7 +3725,7 @@ static void set_focus(struct wpage *p, struct wnode *n)
     if (p->fdrag && p->fdrag != n) p->fdrag = 0;
     if (old) {
         const char *cur = old->value ? old->value : wd_attr(old, "value");
-        if (is_text_ctl(old) && cur != p->focus_orig && (old->flags & WNF_EDITED) && !(cur && p->focus_orig && wu_streq(cur, p->focus_orig))) { old->f2 |= F2_TOCADO; campo_cambia(p); fire(p, old, "change", 0, 0, 0, 0, 0); }
+        if (is_text_ctl(old) && cur != p->focus_orig && (old->flags & WNF_EDITED) && !(cur && p->focus_orig && wu_streq(cur, p->focus_orig))) { campo_va(p, old); old->f2 |= F2_TOCADO; campo_cambia(p); fire(p, old, "change", 0, 0, 0, 0, 0); }
         wd_foco(p->doc, 0); fire(p, old, "blur", 0, 0, 0, 0, 0); fire(p, old, "focusout", 0, 0, 0, 0, 0);
     }
     p->focus = n; foco_orig(p, 0);
@@ -3718,7 +3752,7 @@ static void scroll_into_view(struct wpage *p, struct wnode *n)
 static int caret_from_click(struct wpage *p, struct wnode *n, int px, int py) { return wl_campo_en(p->lay, n, px, py); }   /* SOMA_972: web_campo.inc */
 static void set_value(struct wpage *p, struct wnode *n, const char *s, uint32_t len, int caret)
 {
-    wd_valor(p->doc, n, s, len); n->flags |= WNF_EDITED; n->sel = caret; n->sel_anc = 0; campo_cambia(p);   /* SOMA_975: al escribir ya no hay seleccion (tras un clic, la primera letra se perdia al llegar la segunda) */
+    campo_va(p, n); wd_valor(p->doc, n, s, len); n->flags |= WNF_EDITED; n->sel = caret; n->sel_anc = 0; p->gen++; campo_cambia(p);   /* SOMA_975: al escribir ya no hay seleccion (tras un clic, la primera letra se perdia al llegar la segunda) */
     wl_campo_ve(n);
     caret_reset(p);
 }
@@ -3726,12 +3760,12 @@ static void radio_select(struct wpage *p, struct wnode *r)
 {
     const char *nm = wd_attr(r, "name"); struct wnode *form = enclosing_form(r);
     if (nm && *nm) for (struct wnode *n = p->doc->root; n; ) {
-        if (n->type == WN_ELEM && n->tag == WT_INPUT && n != r) { const char *t = wd_attr(n, "type"); const char *m = wd_attr(n, "name"); if (t && wu_strieq(t, "radio") && m && wu_streq(m, nm) && enclosing_form(n) == form) n->flags &= (uint16_t)~WNF_CHECKED; }
+        if (n->type == WN_ELEM && n->tag == WT_INPUT && n != r) { const char *t = wd_attr(n, "type"); const char *m = wd_attr(n, "name"); if (t && wu_strieq(t, "radio") && m && wu_streq(m, nm) && enclosing_form(n) == form) { campo_va(p, n); n->flags &= (uint16_t)~WNF_CHECKED; } }
         if (n->first) { n = n->first; continue; }
         while (n && !n->next) n = n->parent;
         if (n) n = n->next;
     }
-    r->flags |= WNF_CHECKED;
+    campo_va(p, r); r->flags |= WNF_CHECKED;
 }
 /* SOMA_972: ensena por que no vale un campo: le da el foco y lo dice */
 static void campo_avisa(struct wpage *p, struct wnode *n)
@@ -3746,6 +3780,7 @@ static int form_vale(struct wpage *p, struct wnode *form)
     int ok = 1; struct wnode *malo = 0;
     for (struct wnode *n = lim->first; n; n = wd_walk_next(n, lim)) {
         if (n->type != WN_ELEM || !wf_candidato(n) || wd_formulario(n) != form) continue;
+        if (!(n->f2 & F2_TOCADO)) campo_va(p, n);
         n->f2 |= F2_TOCADO; if (!wf_validez(n)) continue;
         ok = 0; if (!fire(p, n, "invalid", 0, 0, 0, 0, 0) && !malo) malo = n;
         if (p->dead) return 0;
@@ -3856,15 +3891,16 @@ static void clic_antes(struct wpage *p, struct wnode *n, struct clic_era *e)
 {
     e->n = e->otro = 0; if (!n || n->type != WN_ELEM || n->tag != WT_INPUT || ctl_disabled(n)) return;
     const char *t = wd_attr(n, "type"); int c = t && wu_strieq(t, "checkbox"), r = t && wu_strieq(t, "radio"); if (!c && !r) return;
-    e->n = n; e->fl = n->flags; e->f2 = n->f2;
+    e->n = n; e->fl = n->flags; e->f2 = n->f2; campo_va(p, n);
     if (c) { n->flags ^= WNF_CHECKED; n->f2 &= (uint16_t)~F2_MEDIAS; } else { e->otro = radio_puesto(p, n); radio_select(p, n); }
-    n->flags |= WNF_EDITED; p->need_style = 1;
+    n->flags |= WNF_EDITED; p->gen++; if (!p->need_style) p->need_style = 2;      /* SOMA_1298: marcar una casilla rehacia la pagina entera */
 }
 static void clic_despues(struct wpage *p, struct clic_era *e, int anulado)
 {
     struct wnode *n = e->n; if (!n) return;
-    if (anulado) { n->flags = (uint16_t)((n->flags & ~WNF_CHECKED) | (e->fl & WNF_CHECKED)); n->f2 = (uint16_t)((n->f2 & ~F2_MEDIAS) | (e->f2 & F2_MEDIAS)); if (e->otro) radio_select(p, e->otro); p->need_style = 1; return; }
+    if (anulado) { campo_va(p, n); n->flags = (uint16_t)((n->flags & ~WNF_CHECKED) | (e->fl & WNF_CHECKED)); n->f2 = (uint16_t)((n->f2 & ~F2_MEDIAS) | (e->f2 & F2_MEDIAS)); if (e->otro) radio_select(p, e->otro); p->gen++; if (!p->need_style) p->need_style = 2; return; }
     if ((e->fl & WNF_CHECKED) == (n->flags & WNF_CHECKED) || !(n->flags & WNF_INDOC)) return;
+    if (!(n->f2 & F2_TOCADO)) campo_va(p, n);
     n->f2 |= F2_TOCADO; fire(p, n, "input", 0, 0, 0, 0, 0); fire(p, n, "change", 0, 0, 0, 0, 0);
 }
 static void clic_en(struct wpage *p, struct wnode *n)                    /* un clic que no viene del raton (teclado, etiqueta) */

@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><title>1298</title>
+<!-- SOMA_1298_RATON: un arbol y una hoja al azar (?s=SEMILLA) con :hover, :active, :focus, :checked, :invalid... en todas las posiciones. El banco
+     pasea el raton, pulsa y escribe, y compara cada pasada corta con la entera (BANCO_INC=1) -->
+<style>body{margin:0;font:12px Arial}div,p,span,a,li{outline:1px solid #ddd}.c{padding:2px}</style><div id=z></div>
+<script>
+var s=+(/s=(\d+)/.exec(location.search)||[0,1])[1]+7;function r(n){s=(s*1103515245+12345)%2147483648;return (s>>8)%n}
+var E=['div','form','span','a','li'],C=['a','b','d','e','f','g'],h='';
+function campo(){var q=r(6),e=document.createElement(q<5?'input':'textarea');e.className=C[r(6)];if(q<2){e.placeholder='algo';e.style.width='60px'}else if(q<5){e.type=q<4?'checkbox':'radio';e.name='n'+r(3)}if(!r(2))e.required=true;return e}
+function nodo(t){if(t>1&&!r(5))return campo();var e=document.createElement(E[r(5)]);e.className='c '+C[r(6)]+' '+C[r(6)];if(!r(4))e.setAttribute('data-k',r(3));if(!r(9))e.id='i'+r(6);if(!r(12))e.tabIndex=0;
+ e.style.cssText=t<2?'display:block;min-height:40px':r(2)?'display:inline-block;width:'+(20+r(60))+'px;min-height:16px':'display:block';var n=t<5?r(t?5:9)+1:0;while(n--)e.appendChild(nodo(t+1));if(!e.firstChild)e.textContent='x';return e}
+for(var i=0;i<4;i++)z.appendChild(nodo(0));
+function simple(){var q=r(10);return q<2?E[r(5)]:q<7?'.'+C[r(6)]:q<8?'[data-k="'+r(3)+'"]':q<9?'#i'+r(6):'*'}
+function est(){var q=r(20);if(q>11)return [':checked',':invalid',':valid',':placeholder-shown',':not(:checked)',':focus-visible',':required:invalid',':user-invalid'][q-12];return q<7?':hover':q<8?':active':q<9?':focus':q<10?':focus-within':q<11?':not(:hover)':':is(:hover,.'+C[r(6)]+')'}
+function sel(){var o='',n=1+r(3),k=r(n+1);for(var i=0;i<=n;i++){if(i)o+=[' ','>','+','~',' '][r(5)];var x=r(9)?simple():':is('+simple()+','+simple()+')';if(x=='*'&&i==k)x='';o+=x+(i==k?est():'')+(r(15)?'':':first-child')}return r(12)?o:':is('+o+')'}
+for(i=0;i<140;i++)h+=sel()+(r(25)?'':'::before')+'{'+['color:#'+(100+r(900)),'background:#'+(100+r(900)),'padding-left:'+r(6)+'px','font-weight:bold','border-left:'+r(4)+'px solid red','--v:'+r(9),'content:"y"'][r(7)]+'}\n';
+h+='.g:has(:checked){margin-left:2px}\nform:invalid .b{opacity:.6}\n';
+h+='.a:has(.b:hover){letter-spacing:1px}\n.d:hover:has(>.e){text-decoration:underline}\n';
+document.querySelectorAll('input,textarea').forEach(function(e,i){e.setAttribute('data-n',i)});
+var t=document.createElement('style');t.textContent=h;document.head.appendChild(t);var malas=0;
+</script>

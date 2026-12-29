@@ -46,11 +46,11 @@ static int etiqueta_sombra(struct wpage *p, struct wnode *n)
 static void rat_sobre(struct wpage *p, struct wnode *n)                /* :hover */
 {
     struct wnode *old = p->hover; if (n == old) return;
-    if (p->hover_rules) wc_estado_cadena(p->css, rat_vivo(old) ? old : 0, n, 0);                    /* SOMA_994 */
+    const int va = p->hover_rules ? wc_estado_cadena(p->css, rat_vivo(old) ? old : 0, n, 0) : 0;      /* SOMA_994; SOMA_1298: y dice si hay algo que rehacer: no hay que volver a mirar todas las reglas */
     for (struct wnode *a = old; a; a = a->parent) a->flags &= (uint16_t)~WNF_HOVER;
     for (struct wnode *a = n; a; a = a->parent) a->flags |= WNF_HOVER;
     p->hover = n; if (p->lay) p->lay->hover = n;
-    if (p->hover_rules && wc_hover_affects(p->css, old, n) && !p->need_style) p->need_style = 2;   /* SOMA_152: solo si alguna regla :hover cambia */
+    if (va && !p->need_style && (va > 0 || wc_hover_affects(p->css, old, n))) p->need_style = 2;   /* SOMA_152: solo si alguna regla :hover cambia */
 }
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics)
 {

@@ -350,6 +350,13 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1298"):                             # SOMA_1298_RATON: al pasar el raton, pulsar y escribir, solo los estilos que pueden cambiar; y cada pasada corta, igual que la entera
+    def r1298(pag, inc, *a): return subprocess.run([str(MOTOR), B + "1298/" + pag, "-w", "1000", "-h", "800", "-t", "400", *a, "-q"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_RATON="60", BANCO_INC=inc, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+    for k in (1, 4, 5, 6, 10, 16):
+        a = [x for i in range(24) for x in ("-s", '[data-n="%d"]' % (i * 7 % 24), "-k", ["ab", "{Back}{Back}", " ", "x"][i % 4])]
+        e = r1298("estados.html?s=%d" % k, "1", *a).stderr; v = re.search(r"cortas (\d+), elementos \d+, distintos (\d+);", e); di(v and int(v[1]) > 60 and v[2] == "0" and "INC hojas" not in e, "estados al azar, semilla %d" % k, e[-900:])
+    r = r1298("grande.html", "2"); v = re.search(r"estilos por paso (\d+), pasadas enteras (\d+)", r.stdout); di(v and int(v[1]) < 40 and v[2] == "0", "una caja grande con :hover: pocos estilos por movimiento", r.stdout[-300:])
+    n = [int(re.search(r"elementos (\d+)", r1298("grande.html", "2", *a).stderr)[1]) for a in ([], ["-k", "hola que tal"])]; di(n[1] - n[0] < 200, "escribir no rehace la pagina", str(n))
 if toca("1297"):                             # SOMA_1297_RITMO: el tiempo de pintar cuenta en el ritmo, y mientras llegan las fotos lo demas no va a cuatro cuadros por segundo
     r = subprocess.run([str(MOTOR), B + "1297/fotos.html", "-q", "-w", "900", "-h", "620", "-t", "3000"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")).stdout
     v = re.search(r"solo lo que cambia (\d+)", r); di(v and int(v[1]) >= 30, "con fotos llegando, 3 s: al menos 30 cuadros (antes, 12)", r[-400:])

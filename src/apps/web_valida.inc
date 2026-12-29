@@ -91,7 +91,7 @@ int wf_validez(const struct wnode *n)
     if (n->tag == WT_INPUT && es_tipo(n, "radio")) {                    /* basta con que alguno del grupo lo pida y ninguno este elegido */
         const char *nm = wd_attr(n, "name"); const struct wnode *raiz = n, *f = 0; while (raiz->parent) { raiz = raiz->parent; if (!f && raiz->tag == WT_FORM) f = raiz; }
         int pide = req, hay = (n->flags & WNF_CHECKED) != 0; const struct wnode *top = f ? f : raiz;
-        if (nm && *nm) for (struct wnode *q = (struct wnode *)top; q && !hay; q = wd_walk_next(q, top)) if (q->type == WN_ELEM && q->tag == WT_INPUT && q != n && es_tipo(q, "radio")) { const char *m = wd_attr(q, "name"); if (m && wu_streq(m, nm)) { if (wd_attr(q, "required")) pide = 1; if (q->flags & WNF_CHECKED) hay = 1; } }
+        if (nm && *nm) for (struct wnode *q = (struct wnode *)top; q && !hay; q = wd_walk_next(q, top)) if (q->type == WN_ELEM && q->tag == WT_INPUT && q != n && es_tipo(q, "radio")) { const char *m = wd_attr(q, "name"); if (m && wu_streq(m, nm) && wd_formulario(q) == wd_formulario((struct wnode *)(uintptr_t)(const void *)n)) { if (wd_attr(q, "required")) pide = 1;      /* SOMA_1298: del mismo formulario: los de otro metido dentro no cuentan */ if (q->flags & WNF_CHECKED) hay = 1; } }
         return r | (pide && !hay ? WFV_FALTA : 0);
     }
     if (req && !*v) r |= WFV_FALTA;

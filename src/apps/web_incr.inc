@@ -13,15 +13,17 @@ struct whas { const struct wsimple *s; uint32_t b[4]; uint8_t raro, herm, dentro
 struct wihp { struct wnode *n; uint16_t h; uint8_t antes; };            /* lo que daba el :has() h en n antes del primer cambio */
 static uint32_t inc_otros(const struct wcss *c);
 static struct wambr *amb_en(const struct wcss *c, const struct wnode *raiz);
-struct wies { const struct wsimple *s; uint8_t donde; };                 /* una parte con :hover, :focus, :checked... y a quien llega */
-#define IE_N 1200
+/* una parte con :hover, :focus, :checked... y a quien llega. SOMA_1298_RATON: k: aquello a lo que la regla da estilo (0: no se sabe acotar);
+ * hijo: solo puede ser un hijo directo */
+struct wies { const struct wsimple *s, *k; uint8_t donde, hijo; };
+#define IE_N 24000                                                      /* SOMA_1298: eran 1200, fijas: IKEA y Filmaffinity tienen mas, y sin sitio para una se rehacia todo lo de dentro en cada movimiento. Ahora crece */
 #define IS_N 96
 /* SOMA_1038: lo que depende de los hermanos. r: a quien le puede cambiar; q: el hermano de antes que hace falta (0: es por la posicion). cual: 1 solo el siguiente, 2 todos los
  * siguientes, 4 solo el anterior, 8 todos los anteriores. abajo: r no es lo elegido, sino uno de los de arriba */
 struct whrm { const struct wsimple *q, *r; uint8_t cual, abajo; };
 #define IG_N 700
 struct wincr {
-    struct wies es[IE_N]; int nes; uint8_t es_todo;
+    struct wies *es; int nes, ces; uint8_t es_todo;
     struct whas hs[IH_N]; int nhs; struct wihp pen[IP_N]; int npen; uint16_t tab[IP_N * 2]; uint32_t obra;
     uint32_t desc[IB_W], herm[IB_W], has[IB_W];                          /* nombres de los que depende lo de dentro, los hermanos siguientes y un :has() */
     uint8_t hay_herm, prim, ult, ultn, vacio, hay_has, has_raro;
@@ -32,6 +34,21 @@ static void ib_pon(uint32_t *b, char k, const char *s) { if (!s) return; uint32_
 static int ib_hay(const uint32_t *b, char k, const char *s, uint32_t n) { uint32_t h = (wu_hash(s, n) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) * 2654435761u; h >>= 20; return b[h >> 5] >> (h & 31) & 1; }
 #define PF_ESTADO (PF_LINK | PF_HOVER | PF_FOCUS | PF_CHECKED | PF_DISABLED | PF_ENABLED)
 static void inc_sel(struct wincr *I, const struct wsel *s, int donde, int prof);
+static int es_sitio(struct wincr *I)
+{
+    if (I->nes < I->ces) return 1;
+    int n = I->ces ? I->ces * 2 : 512; if (n > IE_N) return 0;
+    struct wies *q = (struct wies *)kmalloc((size_t)n * sizeof *q); if (!q) return 0;
+    if (I->es) { memcpy(q, I->es, (size_t)I->nes * sizeof *q); kfree(I->es); }
+    I->es = q; I->ces = n; return 1;
+}
+static const struct wsel *s_inc_x;                                       /* SOMA_1298: la regla de la que se esta apuntando */
+static const struct wsimple *inc_sujeto(const struct wsel *x)
+{
+    if (!x) return 0;
+    for (int j = 0; j < x->n; j++) if (x->parts[j].esp) return 0;        /* :host, ::slotted, ::part: lo elegido esta en otro arbol */
+    return &x->parts[0];
+}
 static uint32_t h7(char k, const char *s, uint32_t n) { return ((wu_hash(s, n) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) * 2654435761u) >> 25; }
 static void h7_pon(uint32_t *b, char k, const char *s) { if (s) { uint32_t h = h7(k, s, wu_strlen(s)); b[h >> 5] |= 1u << (h & 31); } }
 static void has_nombres(struct whas *H, const struct wsel *s, int prof)
@@ -60,7 +77,7 @@ static void inc_parte(struct wincr *I, const struct wsimple *s, int donde, int p
         ib_pon(b, '#', s->id); for (int i = 0; i < s->ncls; i++) ib_pon(b, '.', s->cls[i]); for (int i = 0; i < s->nattr; i++) ib_pon(b, '[', s->at[i].n);
         if (s->tag || s->name) { char t[8]; if (s->tag) { t[0] = 't'; int k = wu_itoa(s->tag, t + 1); t[k + 1] = 0; ib_pon(b, 't', t); } else ib_pon(b, 'n', s->name); }
     }
-    if ((s->pseudo & PF_ESTADO) || s->estado) { if (donde == 3) ; else if (I->nes < IE_N) { I->es[I->nes].s = s; I->es[I->nes++].donde = (uint8_t)donde; } else I->es_todo = 1; }
+    if ((s->pseudo & PF_ESTADO) || s->estado) { if (donde == 3) ; else if (es_sitio(I)) { struct wies *e = &I->es[I->nes++]; e->s = s; e->donde = (uint8_t)donde; e->k = donde ? inc_sujeto(s_inc_x) : 0; e->hijo = donde == 1 && s_inc_x && s_inc_x->n > 1 && s == &s_inc_x->parts[1] && s_inc_x->parts[0].comb == '>'; } else I->es_todo = 1; }
     if (prof > 5) { I->has_raro = I->hay_has = 1; return; }
     for (const struct wlist *l = s->lists; l; l = l->next) for (int i = 0; i < l->count; i++) {
         if (l->mode == 3) {
@@ -122,12 +139,15 @@ static void hrm_apunta(struct wincr *I, const struct wsel *s)
         if (otro) for (int j = k - 2; j >= 0; j--) { hrm_pon(I, p, &s->parts[j], 2, j > 0); if (!j || !(s->parts[j - 1].comb == '+' || s->parts[j - 1].comb == '~')) break; }      /* a + b + c: a tambien cuenta para c */
     }
 }
+static void inc_libera(struct wincr *I) { if (I->es) kfree(I->es); kfree(I); }
 static void inc_prepara(struct wcss *c)
 {
+    struct wies *es = c->inc ? c->inc->es : 0; const int ces = c->inc ? c->inc->ces : 0;
     if (!c->inc) c->inc = (struct wincr *)kmalloc(sizeof *c->inc);
     if (!c->inc) return;
-    memset(c->inc, 0, sizeof *c->inc);
-    for (int i = 0; i < c->nrules; i++) if (c->rules[i]->sel) { inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); }
+    memset(c->inc, 0, sizeof *c->inc); c->inc->es = es; c->inc->ces = ces;
+    for (int i = 0; i < c->nrules; i++) if (c->rules[i]->sel) { s_inc_x = c->rules[i]->sel; inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); }
+    s_inc_x = 0;
 }
 static void im(struct wnode *n, int sub) { if (n && n->type == WN_ELEM) n->f2 |= sub ? F2_E_SUB : F2_E_YO; }
 static void im_sigue(struct wnode *n) { for (struct wnode *q = n->next; q; q = q->next) im(q, 1); }
@@ -262,24 +282,52 @@ static void has_filtro(struct wnode *r, uint32_t *b, int *q)              /* los
     }
     for (struct wnode *h = r->first; h; h = h->next) has_filtro(h, b, q);
 }
-/* va a cambiar el estado de n (:hover, :focus...): a quien le importa. Se llama ANTES de cambiarlo, por los :has() */
-void wc_estado(struct wcss *c, struct wnode *n, uint32_t pf, uint32_t es)
+/* SOMA_1298_RATON: los de dentro de n a los que alguna de esas reglas puede dar estilo. Antes, pasar el raton por una caja grande con una regla ".caja:hover .x" rehacia los estilos
+ * de todo lo que tuviera dentro: en Wikipedia, 2500 por movimiento; en IKEA, 4000 (50 ms) */
+#define IK_N 120
+struct wikl { const struct wsimple *k[IK_N]; int n, todo; };
+static void ik_pon(struct wikl *K, const struct wsimple *k) { if (!k || K->n >= IK_N) { K->todo = 1; return; } for (int i = 0; i < K->n; i++) if (K->k[i] == k) return; K->k[K->n++] = k; }
+/* puede ser q lo que dice s? Por lo que no cambia con los estados: etiqueta, id, clases, atributos y las listas de :is(). Si luego le ponen una clase o un atributo, ya se marca por el nombre */
+static int suj_puede(const struct wsimple *s, struct wnode *q, int prof)
 {
-    if (!c || !c->inc || !c->inc_listo || c->inc_todo || !n || n->type != WN_ELEM || !(n->flags & WNF_INDOC)) return;
-    const struct wincr *I = c->inc; if (I->es_todo) { im(n, 1); im_sigue(n); }
+    if (!has_puede(s, q)) return 0;
+    for (int i = 0; i < s->nattr; i++) if (!attr_match(&s->at[i], q)) return 0;
+    for (const struct wlist *l = s->lists; l && prof < 5; l = l->next) if (l->mode == 1 && l->count) { int v = 0; for (int i = 0; i < l->count && !v; i++) v = !l->hsel[i] || suj_puede(&l->hsel[i]->parts[0], q, prof + 1); if (!v) return 0; }
+    return 1;
+}
+/* y encaja n con s sin contar el estado que va a cambiar? ".a[abierto]:hover" no cambia nada si n no tiene [abierto] */
+static int est_puede(const struct wsimple *s, struct wnode *n, uint32_t pf, uint32_t es)
+{
+    if (!has_puede(s, n)) return 0;
+    if (s->esp || s->nth_kind || s->nth_de) return 1;
+    struct wsimple t = *s; t.pseudo &= ~pf; t.estado &= ~es; t.lists = 0; t.arg = 0; return match_simple(&t, n);
+}
+static void ik_mira(const struct wikl *K, struct wnode *q) { if (q->type == WN_ELEM && !(q->f2 & (F2_E_YO | F2_E_SUB))) for (int i = 0; i < K->n; i++) if (suj_puede(K->k[i], q, 0)) { im(q, 0); return; } }
+static void ik_dentro(const struct wikl *K, struct wnode *n) { if (K->n) for (struct wnode *q = n->first; q; q = wd_walk_next(q, n)) ik_mira(K, q); }
+/* va a cambiar el estado de n (:hover, :focus...): a quien le importa. Se llama ANTES de cambiarlo, por los :has(). 1: puede cambiar algo; 0: nada; -1: no se sabe (se hara la pasada entera) */
+int wc_estado(struct wcss *c, struct wnode *n, uint32_t pf, uint32_t es)
+{
+    if (!c || !c->inc || !c->inc_listo || c->inc_todo || !n || n->type != WN_ELEM || !(n->flags & WNF_INDOC)) return -1;
+    const struct wincr *I = c->inc; int algo = 0; if (I->es_todo) { im(n, 1); im_sigue(n); algo = 1; }
     cbloom_new_gen152();
+    struct wikl D, H, S; D.n = D.todo = H.n = H.todo = S.n = S.todo = 0;      /* dentro, hijos, hermanos de detras */
     for (int i = 0; i < I->nes; i++) {
-        const struct wies *e = &I->es[i]; if (!((e->s->pseudo & pf) | (e->s->estado & es)) || !has_puede(e->s, n)) continue;
-        im(n, e->donde == 1); if (e->donde == 2) im_sigue(n);
+        const struct wies *e = &I->es[i]; if (!((e->s->pseudo & pf) | (e->s->estado & es)) || !est_puede(e->s, n, pf, es)) continue;
+        algo = 1; if (!e->donde) im(n, 0); else ik_pon(e->donde == 2 ? &S : e->hijo && e->k ? &H : &D, e->k);
     }
-    if (n->shadow) im(n, 1);
-    if (I->nhs) { uint32_t b[4] = { 0, 0, 0, 0 }; has_mira(c, n, b, 1); }
+    if (D.todo) im(n, 1); else ik_dentro(&D, n);
+    if (H.todo) im(n, 1); else if (H.n) for (struct wnode *q = n->first; q; q = q->next) ik_mira(&H, q);
+    if (S.todo) im_sigue(n); else if (S.n) for (struct wnode *q = n->next; q; q = q->next) { ik_mira(&S, q); ik_dentro(&S, q); }
+    if (n->shadow) { im(n, 1); algo = 1; }
+    if (I->nhs) { uint32_t b[4] = { 0, 0, 0, 0 }; has_mira(c, n, b, 1); if (I->npen || I->obra || c->inc_todo) algo = 1; }
+    return algo;
 }
 #define PS_VALORES (PS_INVALID | PS_VALID | PS_VACIO | PS_FUERA | PS_DENTRO | PS_MEDIAS | PS_UINV | PS_UVAL)
-void wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que)     /* que: 0 :hover, 1 :active, 2 :focus. v: donde estaba; n: donde va a estar */
+int wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que)     /* que: 0 :hover, 1 :active, 2 :focus. v: donde estaba; n: donde va a estar */
 {
-    uint32_t pf = que == 0 ? PF_HOVER : que == 2 ? PF_FOCUS : 0, es = que == 2 ? PS_FOCO_D | PS_FOCO_V : que == 1 ? PS_ACTIVE : 0;
-    for (int k = 0; k < 2; k++) for (struct wnode *a = k ? n : v, *o = k ? v : n; a; a = a->parent) { struct wnode *q = o; while (q && q != a) q = q->parent; if (q && a != v && a != n) break; wc_estado(c, a, pf, es); }
+    uint32_t pf = que == 0 ? PF_HOVER : que == 2 ? PF_FOCUS : 0, es = que == 2 ? PS_FOCO_D | PS_FOCO_V : que == 1 ? PS_ACTIVE : 0; int algo = 0;
+    for (int k = 0; k < 2; k++) for (struct wnode *a = k ? n : v, *o = k ? v : n; a; a = a->parent) { struct wnode *q = o; while (q && q != a) q = q->parent; if (q && a != v && a != n) break; int r = a->type == WN_ELEM ? wc_estado(c, a, pf, es) : 0; if (r) algo = r < 0 || algo < 0 ? -1 : 1; }
+    return algo;
 }
 /* ha llegado una fuente. SOMA_1038: lo unico que cambia en los estilos es con que cara se escribe: se busca otra vez y ya esta (antes se rehacian enteros los de casi toda la pagina, por cada fuente) */
 static void partes_fuentes(struct wcss *c);

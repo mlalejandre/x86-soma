@@ -221,8 +221,9 @@ struct wcfont *wc_fonts(struct wcss *c, int *n);
 void wc_cambio(struct wcss *c, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);
 void wc_inc_no(struct wcss *c);                                          /* la proxima pasada, entera */
 void wc_inc_pide(struct wcss *c);                                        /* la proxima puede ser solo de lo marcado */
-void wc_estado(struct wcss *c, struct wnode *n, uint32_t pf, uint32_t es);
-void wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que);   /* que: 0 :hover, 1 :active, 2 :focus; antes de cambiarlo */
+uint32_t wc_amb_firma(const struct wcss *c);
+int wc_estado(struct wcss *c, struct wnode *n, uint32_t pf, uint32_t es);
+int wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que);   /* que: 0 :hover, 1 :active, 2 :focus; antes de cambiarlo */
 void wc_inc_fuentes(struct wcss *c);
 extern int (*wc_mov_quieto)(void *ud, struct wnode *n);
 void wc_inc_marca(struct wnode *n, int sub);

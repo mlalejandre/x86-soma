@@ -2175,12 +2175,13 @@ struct wcss *wc_new(struct wdoc *d)
     return c;
 }
 static void vcache_clear152(void); static struct wpreg **s_preg;
+static void inc_libera(struct wincr *I);                                 /* web_incr.inc */
 void wc_free(struct wcss *c)
 {
     if (!c) return;
     vcache_clear152();
     if (c->vtab) kfree(c->vtab);
-    if (c->inc) kfree(c->inc);
+    if (c->inc) inc_libera(c->inc);
     if (c->sec0) kfree(c->sec0);
     if (c->sec1) kfree(c->sec1);
     if (c->stab) kfree(c->stab);
@@ -3504,7 +3505,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
     if (puede && !inc && !c->inc_quita && c->nrules >= c->inc_nr && inc_otros(c) == c->inc_ot) inc = mas = inc_solo_mas(c);      /* solo hay reglas de mas */
     if (!inc) g_inc_porque[!c->inc_si ? 0 : !c->inc_listo ? 1 : c->inc_todo ? c->inc_todo : c->inc_reglas != rg ? 4 : 5]++;
     c->inc_si = 0; int root_px = c->root_px;
-    uint32_t rg0 = c->inc_reglas; if (mas) { for (int i = c->inc_nr; i < c->nrules; i++) { inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); } c->inc_reglas = rg; }
+    uint32_t rg0 = c->inc_reglas; if (mas) { for (int i = c->inc_nr; i < c->nrules; i++) { s_inc_x = c->rules[i]->sel; inc_sel(c->inc, c->rules[i]->sel, 0, 0); hrm_apunta(c->inc, c->rules[i]->sel); } s_inc_x = 0; c->inc_reglas = rg; }
     else if (!c->inc || rg != c->inc_reglas) { inc_prepara(c); c->inc_reglas = rg; }
     if (!inc) c->inc_nmq = c->nmq;
 otra:

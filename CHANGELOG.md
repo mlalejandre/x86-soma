@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1298_RATON -->
+### El navegador contesta antes al ratón y al teclado (1298)
+
+- Mover el ratón, pulsar y escribir en una web rehacen solo los estilos que pueden cambiar, no los de media página: escribir una letra en Marca pasa de 90 ms a 4.
+
 <!-- SOMA_1297_RITMO -->
 ### El navegador, a su ritmo (1297)
 
