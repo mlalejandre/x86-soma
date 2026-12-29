@@ -371,7 +371,7 @@ static uint32_t *ven_b, *ven_c, *ven_f; static int ven_lo, ven_n, ven_base, ven_
 static int ven_exa, s_ritmo = 1;
 static void ven_pinta(uint32_t *d, int capa, int lo, int n)
 {
-    struct wlay *L = P->lay; L->capa = capa; L->capa_dv = P->sy - lo; L->capa_vh = P->vh; L->nfij = 0; L->nmov = 0; L->fij_mal = 0; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29;
+    struct wlay *L = P->lay; L->capa = capa; L->capa_dv = P->sy - lo; L->capa_vh = P->vh; L->fij_mal = 0; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29;
     fb_target_begin(d, (uint32_t)P->vw, (uint32_t)n); fb_fill_rect(0, 0, (uint32_t)P->vw, (uint32_t)n, 0xFFFFFF); wl_paint(L, 0, 0, P->vw, n, P->sx, lo); fb_target_end(); L->capa = 0;
 }
 /* la ventana guarda las filas en un anillo (web_anillo.h): aqui, girado un tercio, para que lo que se repinta suelto tambien pase por el corte */
@@ -389,9 +389,9 @@ static void ven_mira(int w, int h, const char *que)
     for (int y = 0; y < ven_n; y++) for (int x = 0; x < w; x++) { uint32_t a = ven_b[(size_t)an_fila(ven_base, ven_n, y + ven_lo) * w + x], b = ven_c[(size_t)y * w + x]; if (((a ^ b) & 0xFFFFFF) && !m++ && g_ven.mal < 5) printf("%s MAL en %d,%d: %06x y %06x\n", que, x, y + ven_lo, a & 0xFFFFFF, b & 0xFFFFFF); }
     if (m) { memcpy(ven_b, ven_c, (size_t)w * (size_t)ven_n * 4u); if (!ven_exa) ven_gira(); }
     if (ven_capa) {
-        ven_pinta(ven_c, 2, P->sy, h); struct wlay *L = P->lay;      /* de la capa de los fijos solo se ensenan sus rectangulos */
+        struct wlay *L = P->lay; (void)wp_fijos(P, ven_c, w, 0, 0, w, h);      /* de la capa de los fijos solo se ensenan sus rectangulos */
         for (int i = 0; i < L->nfij; i++) for (int y = L->fij[i][1] < 0 ? 0 : L->fij[i][1]; y < L->fij[i][1] + L->fij[i][3] && y < h; y++) for (int x = L->fij[i][0] < 0 ? 0 : L->fij[i][0]; x < L->fij[i][0] + L->fij[i][2] && x < w; x++)
-            { uint32_t a = ven_f[(size_t)y * w + x], b = ven_c[(size_t)y * w + x]; if (((a ^ b) & 0xFFFFFF) && !m++ && g_ven.mal < 5) printf("%s MAL en los fijos %d,%d: %06x y %06x\n", que, x, y, a & 0xFFFFFF, b & 0xFFFFFF); }
+            { uint32_t a = ven_f[(size_t)y * w + x], b = ven_c[(size_t)y * w + x]; if ((a ^ b) && !m++ && g_ven.mal < 5) printf("%s MAL en los fijos %d,%d: %06x y %06x\n", que, x, y, a & 0xFFFFFF, b & 0xFFFFFF); }
         memcpy(ven_f, ven_c, (size_t)w * (size_t)h * 4u);
     }
     if (m) g_ven.mal++;
@@ -412,7 +412,7 @@ static void ventana(void)
         /* SOMA_1132_FIRMA: si la vista es la misma, solo lo que cambia (como cambios(), en websvc.c) */
         if (fi_ok == 1 && fi_sy == P->sy && fi_fl == (fl & 1) && ven_lo + ven_n <= (H > P->sy + h ? H : P->sy + h)) {
             double c = cpu_h(); int a, b, f, q = wp_cambios(P, ven_b, ven_f, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &a, &b, &f);
-            if (q >= 0 && ven_capa) { int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3]; if (!(!L->fij_mal && L->nfij > 0 && ar * 2 < (int64_t)w * h && L->fij_lo <= 0 && L->fij_hi >= 0)) q = -1; }
+            if (q >= 0 && ven_capa) { struct wlay *L = P->lay; if (!(!L->fij_mal && L->fij_lo <= 0 && L->fij_hi >= 0)) q = -1; else (void)wp_remienda(P, ven_f, w, 0, 0, w, h); }
             c = cpu_h() - c; if (q >= 0) { ult = c; clave = k; t_pin = t; tick = P->anim_tick; g_ven.cam++; g_ven.nada += !q; g_ven.cms += c; if (c > g_ven.cmax) g_ven.cmax = c; if (v == 2) fprintf(stderr, "CAMBIA %6d gen %u %d trozos %d..%d%s, %.2f ms\n", (int)(mono() - s_t0), (unsigned)P->gen, q, a, b, f ? " fijos" : "", c); if (v == 3) ven_mira(w, h, "CAMBIO"); return; }
             g_ven.ms += c;
         }
@@ -423,9 +423,9 @@ static void ventana(void)
         if (H <= h || ((fl & 1) && t - t_no < 1000)) { lo = P->sy; n = h; ven_pinta(ven_b, 0, lo, n); }
         else if (!(fl & 1)) ven_pinta(ven_b, 0, lo, n);
         else {
-            ven_pinta(ven_b, 1, lo, n); ven_pinta(ven_c, 2, P->sy, h); memcpy(ven_f, ven_c, (size_t)w * (size_t)h * 4u); int64_t ar = 0; struct wlay *L = P->lay; for (int i = 0; i < L->nfij; i++) ar += (int64_t)L->fij[i][2] * L->fij[i][3];
-            ven_capa = !L->fij_mal && L->nfij > 0 && ar * 2 < (int64_t)w * h && L->fij_lo <= 0 && L->fij_hi >= 0; g_ven.dos++; wp_vivos_capas(P, ven_capa);
-            if (!ven_capa) { memcpy(ven_b, ven_c, (size_t)w * (size_t)h * 4u); lo = P->sy; n = h; t_no = t; }
+            struct wlay *L = P->lay; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; ven_capa = wp_fijos(P, ven_f, w, 0, 0, w, h) && L->fij_lo <= 0 && L->fij_hi >= 0; g_ven.dos++;      /* SOMA_1305: como publish() */
+            if (ven_capa) { ven_pinta(ven_b, 1, lo, n); ven_capa = !L->fij_mal && L->fij_lo <= 0 && L->fij_hi >= 0; }
+            if (ven_capa) wp_vivos_capas(P, 1); else { wp_vivos(P, 0); lo = P->sy; n = h; ven_pinta(ven_b, 0, lo, n); t_no = t; }
         }
         wp_vivos(P, -1); ven_lo = lo; ven_n = n; ven_exa = !ven_capa && ((fl & 1) || H <= h); ven_base = lo; if (!ven_exa) ven_gira(); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; tick = P->anim_tick;
         ult = c = cpu_h() - c; g_ven.n++; g_ven.ms += c; if (c > g_ven.max) g_ven.max = c;
@@ -433,7 +433,7 @@ static void ventana(void)
         if (v == 2) fprintf(stderr, "PINTA %6d gen %u fase %d %.1f ms, %d vivos%s\n", (int)(mono() - s_t0), (unsigned)P->gen, P->phase, c, P->nviv, P->viv_mas ? " y mas" : "");
         return;
     }
-    double c = cpu_h(); int r0, r1, r = wp_trozos(P, ven_b, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &r0, &r1); g_ven.tro += (uint32_t)r; g_ven.tms += cpu_h() - c;
+    double c = cpu_h(); int r0, r1, r = wp_trozos(P, ven_b, w, ven_lo, ven_n, ven_base, ven_n, ven_exa, ven_capa, &r0, &r1); if (r && ven_capa) (void)wp_remienda(P, ven_f, w, 0, 0, w, h); g_ven.tro += (uint32_t)r; g_ven.tms += cpu_h() - c;
     if (v == 2 && r) fprintf(stderr, "TROZO %6d %d, %.2f ms\n", (int)(mono() - s_t0), r, cpu_h() - c);
     if (v == 3 && tick != P->anim_tick) { tick = P->anim_tick; ven_mira(w, h, "TROZO"); }
 }
@@ -490,7 +490,7 @@ static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (a
     return 1;
 }
 
-static volatile int g_pfn;
+volatile int g_pfn;
 /* SOMA_1033: BANCO_FLUIDEZ=1: lo que cuesta en ms de procesador (media / peor), lo que se hace al moverse por la pagina ya cargada: pintar el fotograma entero
  * (dos pantallas), una tira de 160 puntos, recolocar, y mover el raton por encima. =2: muchas mas tiras, y =3: mas raton, para mirarlo con BANCO_PERFIL */
 static double cpu_ms(void) { struct timespec c; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c); return c.tv_sec * 1e3 + c.tv_nsec / 1e6; }
@@ -777,6 +777,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_VENTANA")) printf("ventana: entera %u veces, %.0f ms (la peor %.1f; %u probando en dos capas); solo un trozo %u, %.0f ms; %.0f ms en la pagina; miradas %u, mal %u; solo lo que cambia %u (%u sin nada que pintar), %.0f ms (la peor %.1f); apuntar %.0f ms\n", g_ven.n, g_ven.ms, g_ven.max, g_ven.dos, g_ven.tro, g_ven.tms, g_ven.tick, g_ven.mir, g_ven.mal, g_ven.cam, g_ven.nada, g_ven.cms, g_ven.cmax, g_ven.fms);
     if (getenv("BANCO_VENTANA")) for (int i = 0; i < P->nimg; i++) if (P->imgs[i].frames > 1) fprintf(stderr, "animada: %d cuadros, distancia %d, %.150s\n", P->imgs[i].frames, P->imgs[i].dist, P->imgs[i].url);
     if (getenv("BANCO_FLUIDEZ")) fluidez();
+    if (getenv("BANCO_SCROLL")) { void banco_scroll(struct wpage *, int, int); const char *e = getenv("BANCO_SCROLL"), *d = strchr(e, ','); banco_scroll(P, atoi(e), d ? atoi(d + 1) : 0); }      /* SOMA_1305: velocidad[,avisa de los turnos de mas de tantos ms] */
     if (getenv("BANCO_RATON")) paseo();
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
@@ -796,7 +797,7 @@ static void *hilo(void *a) { char c; (void)a; hilo_alto(&c); const char *e = get
 #include <ucontext.h>
 #include <sys/time.h>
 #define PF_N 400000
-extern char __executable_start; static uint32_t *g_pf; static volatile int g_pfn;
+extern char __executable_start; static uint32_t *g_pf; volatile int g_pfn;
 const char *wjs_donde(struct wjs *js, int d); static const char *(*g_pj)[3];
 static void pf_toma(int s, siginfo_t *si, void *u) { if (g_pj && P && P->js) { int i = g_pfn; if (i < PF_N) for (int k = 0; k < 3; k++) g_pj[i][k] = wjs_donde(P->js, k); } (void)s; (void)si; uint64_t d = (uint64_t)((ucontext_t *)u)->uc_mcontext.gregs[16] - (uint64_t)&__executable_start; int i = __sync_fetch_and_add(&g_pfn, 1); if (i < PF_N) g_pf[i] = d < 0xFFFFFFFFu ? (uint32_t)d : 0; }
 /* SOMA_1302: BANCO_PILAS=archivo (con el motor compilado con PILAS=1): cada 4 ms, la hora y las veinte llamadas de mas afuera; tools/banco_web/parones.py dice con ellas que hay dentro de cada paron */

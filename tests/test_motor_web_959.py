@@ -350,6 +350,11 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1305"):                             # SOMA_1305_SCROLL: cabeceras transparentes, redondas, con sombra o desenfoque, pegajosas arriba y abajo, y cosas que les pasan por encima: desplazandose, lo mismo que pintada entera, y sin repintarla
+    for w, h in ((1280, 800), (900, 620)):
+        r = subprocess.run([str(MOTOR), B + "1305/cabeceras.html", "-q", "-w", str(w), "-h", str(h), "-t", "500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SCROLL="2500", BANCO_SCROLL_MIRA="1", BANCO_SCROLL_VE="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout
+        v = re.search(r"contra entera: (\d+) vistas miradas, (\d+) distintas", r); di(v and int(v[1]) > 100 and v[2] == "0", "desplazarse con cabeceras de todo tipo, %d x %d" % (w, h), r[-700:])
+        v = re.search(r"(\d+) cuadros: .*?enteras (\d+) de (\d+) fijos capas", r); di(v and int(v[2]) * 3 < int(v[1]), "y sin repintar la vista en cada cuadro, %d x %d" % (w, h), r[-400:])
 if toca("1303"): como_chrome("1303")                                    # SOMA_1303_TROZOS: figuras puestas en un <svg> con innerHTML y compania; border-block y border-inline; lo que mide un desplegable
 if toca("1302"):                             # SOMA_1302_PARONES: tras una tarea larga se pinta antes de la siguiente; la huella de las hojas, y las reglas de las que se han ido, contadas
     r = motor("1302/turnos.html", "-t", "1500", "-q", "-e", "o.join(' ')"); v = re.search(r"cuadros entre tareas: (\d+)", r); di(v and int(v[1]) >= 4, "entre tareas largas hay cuadros", r[-300:])

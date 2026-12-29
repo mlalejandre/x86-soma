@@ -308,6 +308,8 @@ static uint32_t state_hash(void)
 static int s_fw, s_fsx, s_lo, s_n, s_base, s_cap, s_over, s_falta_margen, s_last_sy, s_dir, s_scan, s_scan_h; static struct wlay *s_scan_lay; static uint32_t s_scan_gen;
 static uint64_t s_scroll_ms;
 static uint32_t s_capas_no_gen; static uint64_t s_capas_no_t; static struct wlay *s_capas_no_lay; static int s_capas_no_sy;   /* SOMA_525_CAPAS: ultimo intento fallido */
+static int s_remi, s_remi_sy, s_ov_sucia, s_toc_min, s_toc_max;          /* SOMA_1305: remiendos que hay en la capa de los fijos, y por donde iba la pagina al pintarlos; la capa ha cambiado y no se ha dicho */
+static int s_val0, s_val1;                                              /* SOMA_1305_SCROLL: lo que esta al dia de lo pintado: al cambiar la pagina se repinta la vista, y el margen, que se queda como estaba, despues */
 static int s_capas_on, s_capas_min, s_capas_max;                                                /* SOMA_525_CAPAS: el fotograma publicado */
 static int scan_flags(void)
 {
@@ -330,19 +332,9 @@ static void pinta_costo(uint64_t t0) { s_pinta_ms = (uint32_t)(timer_get_uptime_
 static int s_fi_ok;                                                      /* SOMA_1132: 1: esta apuntado como ha quedado lo que hay pintado */
 static void anuncia(int nuevo, int y0, int y1, uint64_t t0, uint32_t fl)
 {
-    S->frame_w = s_fw; S->frame_h = s_n; S->frame_sx = s_fsx; S->frame_sy = s_lo; S->frame_base = s_base; S->frame_cap = s_cap; S->frame_y0 = y0; S->frame_y1 = y1; S->frame_nuevo = nuevo;
+    S->frame_w = s_fw; S->frame_h = s_n; S->frame_sx = s_fsx; S->frame_sy = s_lo; S->frame_base = s_base; S->frame_cap = s_cap; S->frame_y0 = y0; S->frame_y1 = y1; S->frame_nuevo = nuevo ? nuevo : s_ov_sucia ? 2 : 0; s_ov_sucia = 0;
     S->frame_flags = fl; S->paint_ms = (uint32_t)(timer_get_uptime_ms() - t0); S->frame_seq++;
     ws3(SYS_WEB_POST, W3P_FRAME, s_fw, s_n);
-}
-/* SOMA_1033: un pegajoso suelto que pasa por encima de uno pegado: la capa de arriba lo llevaria quieto. Lo pintado vale hasta que se toquen; mientras se tocan, solo aqui */
-static void capas_estrecha(void)
-{
-    for (int i = 0; i < P->lay->nmov; i++) for (int j = 0; j < S->nfix; j++) {
-        const int32_t *m = P->lay->mov[i], *f = S->fix[j]; if (m[0] >= f[0] + f[2] || m[0] + m[2] <= f[0]) continue;
-        int a = P->sy + m[1] - (f[1] + f[3]), b = P->sy + m[1] + m[3] - f[1];      /* se tocan con el desplazamiento entre a y b */
-        if (P->sy <= a) { if (a < s_capas_max) s_capas_max = a; } else if (P->sy >= b) { if (b > s_capas_min) s_capas_min = b; } else s_capas_min = s_capas_max = P->sy;
-    }
-    S->fix_symin = s_capas_min; S->fix_symax = s_capas_max;
 }
 /* pinta las filas [y0, y1) del documento en su sitio del anillo; en la capa del fondo si los fijos van aparte */
 static void tira(int y0, int y1)
@@ -350,32 +342,51 @@ static void tira(int y0, int y1)
     uint64_t t0 = timer_get_uptime_ms(); wp_vivos(P, 1);
     for (int y = y0; y < y1;) {
         int m = an_tramo(s_base, s_cap, y, y1); uint32_t *d = (uint32_t *)W3_SURF_VA + (size_t)an_fila(s_base, s_cap, y) * (size_t)s_fw;
-        if (s_capas_on) { P->lay->capa = 1; P->lay->capa_dv = P->sy - y; P->lay->capa_vh = P->vh; P->lay->nfij = 0; P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29; P->lay->fij_mal = 0; P->lay->nmov = 0; }
+        if (s_capas_on) { P->lay->capa = 1; P->lay->capa_dv = P->sy - y; P->lay->capa_vh = P->vh; P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29; P->lay->fij_mal = 0; }
         fb_target_begin(d, (uint32_t)s_fw, (uint32_t)m); fb_fill_rect(0, 0, (uint32_t)s_fw, (uint32_t)m, 0x00FFFFFF); wl_paint(P->lay, 0, 0, s_fw, m, P->sx, y); fb_target_end();
         if (s_capas_on) {                                             /* un pegajoso de esta tira puede estrechar por donde vale lo pintado */
             P->lay->capa = 0; int a = P->sy + P->lay->fij_lo, b = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi);
             if (a > s_capas_min) S->fix_symin = s_capas_min = a;
             if (b < s_capas_max) S->fix_symax = s_capas_max = b;
-            capas_estrecha();
-            if (P->lay->fij_mal) { if (y0 >= s_lo + s_n) { if (y0 - P->vh < s_capas_max) S->fix_symax = s_capas_max = y0 - P->vh; } else if (y1 > s_capas_min) S->fix_symin = s_capas_min = y1; }      /* aqui hay algo que no va por capas: vale hasta que asome */
+            if (P->lay->fij_mal) { if (y0 >= P->sy) { if (y0 - P->vh < s_capas_max) S->fix_symax = s_capas_max = y0 - P->vh; } else if (y1 > s_capas_min) S->fix_symin = s_capas_min = y1; }      /* aqui hay algo que no va por capas: vale hasta que asome */
         }
         y += m;
     }
     s_fi_ok = 0; P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; wp_vivos(P, -1); wn_medida.tro_n++; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - t0);
-    an_pon(y0, y1, s_cap, &s_lo, &s_n); anuncia(0, y0, y1, t0, s_capas_on ? W3F_CAPAS : 0);
+    if (y0 < s_lo || y1 > s_lo + s_n) an_pon(y0, y1, s_cap, &s_lo, &s_n);
+    if (y0 <= s_val1 && y1 >= s_val0) { if (y0 < s_val0) s_val0 = y0; if (y1 > s_val1) s_val1 = y1; }
+    if (s_val0 < s_lo) s_val0 = s_lo;
+    if (s_val1 > s_lo + s_n) s_val1 = s_lo + s_n;
+    anuncia(0, y0, y1, t0, s_capas_on ? W3F_CAPAS : 0);
 }
 /* SOMA_1132_FIRMA: la pagina ha cambiado y la vista no: solo los cuadros distintos. 0 = hay que pintarla entera */
-static int capas_valen(int vw, int vh)                                   /* lo que se ha visto de los fijos permite pintarlos aparte */
+/* SOMA_1305_SCROLL: las filas [lo, lo + n) del documento en su sitio del anillo; con capas, sin los fijos */
+static void pinta_filas(int vw, int lo, int n, int base, int cap, int capas)
 {
-    int64_t area = 0; for (int i = 0; i < P->lay->nfij; i++) area += (int64_t)P->lay->fij[i][2] * P->lay->fij[i][3];
-    return !P->lay->fij_mal && P->lay->nfij > 0 && area * 2 < (int64_t)vw * vh && P->lay->fij_lo <= 0 && P->lay->fij_hi >= 0;
+    for (int y = lo; y < lo + n;) {
+        const int m = an_tramo(base, cap, y, lo + n); uint32_t *d = (uint32_t *)W3_SURF_VA + (size_t)an_fila(base, cap, y) * (size_t)vw;
+        if (capas) { P->lay->capa = 1; P->lay->capa_dv = P->sy - y; P->lay->capa_vh = P->vh; }
+        fb_target_begin(d, (uint32_t)vw, (uint32_t)m); fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)m, 0x00FFFFFF); wl_paint(P->lay, 0, 0, vw, m, P->sx, y); fb_target_end(); P->lay->capa = 0; y += m;
+    }
 }
-static void capas_publica(void)
+static int capas_valen(void) { return !P->lay->fij_mal && P->lay->fij_lo <= 0 && P->lay->fij_hi >= 0; }      /* lo que se ha visto de los fijos permite pintarlos aparte (SOMA_1305: tambien si ahora no hay ninguno a la vista) */
+static void capas_publica(int vw, const uint32_t *ov)
 {
-    S->nfix = P->lay->nfij; S->fix_symin = P->sy + P->lay->fij_lo; S->fix_symax = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi);
-    s_capas_min = S->fix_symin; s_capas_max = S->fix_symax; s_capas_on = 1;
-    for (int i = 0; i < P->lay->nfij; i++) for (int j = 0; j < 4; j++) S->fix[i][j] = P->lay->fij[i][j];
-    capas_estrecha();
+    int32_t r[W3_NFIX][4]; uint32_t alfa; memset(r, 0, sizeof r); S->nfix = wp_fijos_rect(P, ov, vw, r, W3_NFIX, &alfa); S->fix_alfa = alfa; for (int i = 0; i < W3_NFIX; i++) for (int j = 0; j < 4; j++) S->fix[i][j] = r[i][j];
+    S->fix_symin = s_capas_min = P->sy + P->lay->fij_lo; S->fix_symax = s_capas_max = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi); s_capas_on = 1;
+    s_toc_min = P->sy + P->lay->toc_lo; s_toc_max = P->sy + P->lay->toc_hi; s_remi_sy = P->sy; s_remi = 0; for (int i = 0; i < P->lay->nfij; i++) s_remi += P->lay->fij[i][4];
+}
+/* lo que la capa de los fijos necesita cuando la pagina se mueve o cambia algo debajo: los remiendos, o toda si algo va a pasar por encima de un fijo */
+static void capas_sigue(int vw, int vh, int cambio)
+{
+    if (!s_capas_on || P->lay_busy || !P->lay) return;
+    uint32_t *ov = (uint32_t *)W3_SURF_VA + (size_t)s_fw * (size_t)s_cap; struct wlay *L = P->lay;
+    if (P->sy < s_toc_min || P->sy > s_toc_max) {
+        const int c0 = s_capas_min, c1 = s_capas_max; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29;      /* los pegajosos no han cambiado: su margen, el de antes */
+        if (wp_fijos(P, ov, vw, 0, 0, vw, vh)) { capas_publica(vw, ov); s_ov_sucia = 1; S->fix_symin = s_capas_min = c0; S->fix_symax = s_capas_max = c1; }
+        else { s_capas_min = s_capas_max = -1; s_falta_margen = 1; }      /* no se puede: en la vuelta siguiente, la vista entera */
+    } else if (s_remi && (cambio || P->sy != s_remi_sy)) { if (wp_remienda(P, ov, vw, 0, 0, vw, vh)) s_ov_sucia = 1; s_remi_sy = P->sy; }
+    L->scroll_x = P->sx; L->scroll_y = P->sy;
 }
 static int cambios(uint64_t now, int vw, int vh, int doc_h, int fl)
 {
@@ -383,11 +394,12 @@ static int cambios(uint64_t now, int vw, int vh, int doc_h, int fl)
     int a = 0, b = 0, f = 0, k = wp_cambios(P, (uint32_t *)W3_SURF_VA, (uint32_t *)W3_SURF_VA + (size_t)s_fw * (size_t)s_cap, s_fw, s_lo, s_n, s_base, s_cap, !s_over, s_capas_on, &a, &b, &f);
     if (k < 0) { s_fi_ok = 0; return 0; }
     if (s_capas_on) {
-        if (!capas_valen(vw, vh)) { s_fi_ok = 0; return 0; }
-        int32_t antes[W3_NFIX][4]; int na = S->nfix; memcpy(antes, S->fix, sizeof antes); capas_publica(); if (na != S->nfix || memcmp(antes, S->fix, (size_t)na * sizeof antes[0])) f = 1;
+        if (!capas_valen()) { s_fi_ok = 0; return 0; }
+        int32_t antes[W3_NFIX][4]; int na = S->nfix; memcpy(antes, S->fix, sizeof antes); uint32_t *ov = (uint32_t *)W3_SURF_VA + (size_t)s_fw * (size_t)s_cap; if (wp_remienda(P, ov, vw, 0, 0, vw, vh)) f = 1;
+        capas_publica(vw, ov); if (na != S->nfix || memcmp(antes, S->fix, (size_t)na * sizeof antes[0])) f = 1;
     }
     uint32_t w = s_capas_on ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0;
-    if (f) anuncia(1, s_lo, s_lo + s_n, now, w); else if (k) anuncia(0, a, b, now, w);
+    if (f) anuncia(2, a < b ? a : s_lo, a < b ? b : s_lo + 1, now, w); else if (k) anuncia(0, a, b, now, w);
     wn_medida.tro_n += (uint32_t)k; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - now); return 1;
 }
 static void publish(int force)
@@ -408,14 +420,22 @@ static void publish(int force)
             !(s_capas_no_gen == P->gen && s_capas_no_lay == P->lay && P->sy >= s_capas_no_sy - vh && P->sy <= s_capas_no_sy + vh) &&
             !(s_fw == vw && s_capas_no_sy == P->sy && now - s_capas_no_t < 1000)) {      /* SOMA_1113: cargando, la pagina cambia muchas veces por segundo: probarlo en cada una era pintar dos veces */ over = 1; capas = 1; }
         int vista = vw != s_fw || P->sx != s_fsx || over != s_over || vh > s_cap || (over ? P->sy >= s_lo + s_n || P->sy + vh <= s_lo : P->sy != s_lo || s_n != vh);
-        if (!vista && s_capas_on && (P->sy < s_capas_min || P->sy > s_capas_max)) vista = 1;   /* SOMA_525_CAPAS: un pegajoso cambia */
         int y0 = 0, y1 = 0, t = vh / 4 < 64 ? 64 : vh / 4, plan = vista || !over ? 0 : an_plan(P->sy, vh, doc_h, s_lo, s_n, s_cap, s_dir, t, &y0, &y1);
+        const int mismo = !vista && over && now - s_scroll_ms < 1000 && s_cap >= vh + 2 * ORILLA && s_n > vh;      /* SOMA_1305: el anillo sigue valiendo aunque haya que repintar */
+        if (!vista && s_capas_on && (P->sy < s_capas_min || P->sy > s_capas_max)) vista = 1;   /* SOMA_525_CAPAS: un pegajoso cambia */
+        if (!vista && over && (s_val0 > s_lo || s_val1 < s_lo + s_n)) {   /* SOMA_1305: queda margen de antes de cambiar la pagina: primero ese, por el lado hacia el que se va */
+            const int fin = s_lo + s_n, abajo = s_val1 < fin && (s_dir >= 0 || s_val0 <= s_lo);
+            if (plan == 2) { s_lo = s_val0; s_n = s_val1 - s_val0; plan = an_plan(P->sy, vh, doc_h, s_lo, s_n, s_cap, s_dir, t, &y0, &y1); if (plan < 0) vista = 1; }      /* no ha dado tiempo: lo viejo no cuenta */
+            else { plan = 1; if (abajo) { y0 = s_val1; y1 = y0 + t < fin ? y0 + t : fin; } else { y1 = s_val0; y0 = y1 - t > s_lo ? y1 - t : s_lo; } }
+        }
         int repaint = vista || (k != s_key);
         s_paint_due = 0;
         if (repaint && !vista && plan != 2 && P->phase == WP_IMAGES && now - s_paint_t < pinta_min(now)) { repaint = 0; plan = 0; s_paint_due = 1; }
+        /* SOMA_1305_SCROLL: desplazandose, con el anillo valido, lo que cambia (fotos que llegan, un carrusel) se lleva como mucho un cuarto del tiempo: primero, que haya pagina pintada por delante */
+        const int luego = repaint && mismo && !vista && now - s_scroll_ms < 250 && now - s_paint_t < (s_pinta_ms * 4 > 150 ? 150 : s_pinta_ms * 4); if (luego) { repaint = 0; s_paint_due = 1; }
         if (repaint && !vista && capas == s_capas_on && cambios(now, vw, vh, doc_h, fl)) { s_key = k; s_paint_t = now; repaint = 0; pinta_costo(now); }
         if (repaint) {
-            int n = vh, lo = P->sy, cap = vh; s_fi_ok = 0;
+            int n = vh, lo = P->sy, cap = vh, base = -1; s_fi_ok = 0;
             if (over) {
                 cap = vh * 3; if (cap > doc_h) cap = doc_h; if (cap > W3_FRAME_MAX_H) cap = W3_FRAME_MAX_H;
                 int max = (int)(W3_SURF_MAX / 4u / (uint64_t)vw) - (capas ? vh : 0); if (cap > max) cap = max;
@@ -423,53 +443,53 @@ static void publish(int force)
                 lo = P->sy - ORILLA; if (lo < 0) lo = 0;
                 n = P->sy + vh + ORILLA - lo; if (n > doc_h - lo) n = doc_h - lo; if (n < P->sy + vh - lo) n = P->sy + vh - lo;
                 if (n > cap) { n = cap; if (lo + n < P->sy + vh) lo = P->sy + vh - n; }
+                /* SOMA_1305_SCROLL: si lo pintado sigue siendo de aqui, se pinta encima, en su sitio del anillo, y el margen se queda: se tiraba, y si la pagina cambiaba mientras se
+                 * desplazaba (fotos que llegan, una cabecera que encoge) asomaba en blanco lo que ya estaba pintado */
+                if (mismo && cap == s_cap && lo >= s_lo && lo + n <= s_lo + s_n && s_lo + s_n <= doc_h && capas == s_capas_on) base = s_base;
             }
             int otro = k != s_key; s_key = k; if (otro) s_paint_t = now;
             int ok_capas = 0; wp_vivos(P, 0);
-            if (capas) {                                              /* SOMA_525_CAPAS */
-                uint32_t *ov = (uint32_t *)W3_SURF_VA + (size_t)vw * (size_t)cap;
-                P->lay->capa = 1; P->lay->capa_dv = P->sy - lo; P->lay->capa_vh = vh; P->lay->nfij = 0; P->lay->nmov = 0;
-                P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29;
-                fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)n);
-                fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)n, 0x00FFFFFF);
-                wl_paint(P->lay, 0, 0, vw, n, P->sx, lo);
-                fb_target_end();
-                P->lay->capa = 2; P->lay->capa_dv = 0; P->lay->nfij = 0; P->lay->fij_mal = 0;
-                fb_target_begin(ov, (uint32_t)vw, (uint32_t)vh);
-                fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)vh, 0x00FFFFFF);
-                wl_paint(P->lay, 0, 0, vw, vh, P->sx, P->sy);
-                fb_target_end();
-                P->lay->capa = 0; wp_vivos(P, -1);
-                ok_capas = capas_valen(vw, vh);
-                if (ok_capas) { S->frame_ovh = vh; capas_publica(); }
-                else {                                              /* lo pintado como vista exacta es el fotograma de siempre */
-                    memmove((void *)W3_SURF_VA, ov, (size_t)vw * (size_t)vh * 4u);
-                    n = cap = vh; lo = P->sy; over = 0;
-                    s_capas_no_gen = P->gen; s_capas_no_lay = P->lay; s_capas_no_sy = P->sy; s_capas_no_t = now;
+            if (capas) {                                              /* SOMA_525_CAPAS. SOMA_1305_SCROLL: primero los fijos, que es lo barato y lo que casi siempre dice que no */
+                uint32_t *ov = (uint32_t *)W3_SURF_VA + (size_t)vw * (size_t)cap; P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29;
+                ok_capas = wp_fijos(P, ov, vw, 0, 0, vw, vh) && capas_valen();
+                if (ok_capas) {
+                    capas_publica(vw, ov); S->frame_ovh = vh;
+                    pinta_filas(vw, lo, n, base < 0 ? lo : base, cap, 1); ok_capas = capas_valen();
+                    if (ok_capas) { S->fix_symin = s_capas_min = P->sy + P->lay->fij_lo; S->fix_symax = s_capas_max = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi); }
                 }
-                wp_vivos_capas(P, ok_capas);
+                if (!ok_capas) {                                    /* la vista exacta, como siempre */
+                    n = cap = vh; lo = P->sy; over = 0; capas = 0; base = -1; wp_vivos(P, 0);
+                    s_capas_no_gen = P->gen; s_capas_no_lay = P->lay; s_capas_no_sy = P->sy; s_capas_no_t = now;
+                } else wp_vivos_capas(P, 1);
                 P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy;
-            } else {
+            }
+            if (!capas) {
+                if (base >= 0) { pinta_filas(vw, lo, n, base, cap, 0); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; }
+                else {
                 fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)n);
                 fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)n, 0x00FFFFFF);
                 if (P->lay) { wl_paint(P->lay, 0, 0, vw, n, P->sx, lo); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; }
                 wp_dlg_pinta(P);                                  /* SOMA_983 */
-                fb_target_end();
+                fb_target_end(); }
             }
             wp_vivos(P, -1); wn_medida.pin_n++; wn_medida.pin_ms += (uint32_t)(timer_get_uptime_ms() - now); pinta_costo(now);
             if (!ok_capas) { S->frame_ovh = 0; S->nfix = 0; s_capas_on = 0; }
-            s_fw = vw; s_fsx = P->sx; s_over = over; s_cap = cap; s_base = s_lo = lo; s_n = n;
-            anuncia(1, lo, lo + n, now, ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0);
+            s_fw = vw; s_fsx = P->sx; s_over = over; s_cap = cap; if (base < 0) { s_base = s_lo = lo; s_n = n; } s_val0 = lo; s_val1 = lo + n;
+            anuncia(base < 0 ? 1 : ok_capas ? 2 : 0, lo, lo + n, now, ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0);
             if (over) s_falta_margen = 1;
-            { static uint64_t antes; if (now - antes < 1000 && !P->dlg.on && !P->dd_sel) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); antes = now; }      /* SOMA_1132: esta cambiando seguido */
-        } else if (plan > 0) {
+            { static uint64_t antes; if (now - antes < 1000 && base < 0 && !P->dlg.on && !P->dd_sel) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); antes = now; }      /* SOMA_1132: esta cambiando seguido */
+        } else {
+            if (over && s_capas_on && (k == s_key || luego)) capas_sigue(vw, vh, 0);
+            if (plan > 0) {
             /* el margen, solo si no hay prisa: una pagina que cambia sin parar tira lo pintado antes de que se vea */
             if (plan == 2 || now - s_paint_t > 120 || now - s_scroll_ms < 1000) tira(y0, y1);
             s_falta_margen = 1;
+            }
+            if (s_ov_sucia) anuncia(2, s_lo, s_lo + 1, now, W3F_CAPAS);
         }
         if (!repaint && !vista && k == s_key && P->lay && !P->dlg.on && !P->dd_sel) {      /* SOMA_1113_TROZOS: un GIF, un marco: solo su sitio */
             int a = 0, b = 0, t = wp_trozos(P, (uint32_t *)W3_SURF_VA, s_fw, s_lo, s_n, s_base, s_cap, !s_over, s_capas_on, &a, &b);
-            if (t) { anuncia(0, a, b, now, s_capas_on ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0); wn_medida.tro_n += (uint32_t)t; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - now); }
+            if (t) { capas_sigue(vw, vh, 1); anuncia(0, a, b, now, s_capas_on ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0); wn_medida.tro_n += (uint32_t)t; wn_medida.tro_ms += (uint32_t)(timer_get_uptime_ms() - now); }
             /* SOMA_1132: con lo pintado al dia, se apunta como ha quedado, para la proxima vez que algo cambie. Mientras se desplaza, no: ya se hara */
             if (!s_fi_ok && plan <= 0) { if (now - s_scroll_ms > 120) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); else s_falta_margen = 1; }
         }

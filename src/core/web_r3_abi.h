@@ -62,8 +62,8 @@ enum { W3P_MEDIO = 3 /* SOMA_1032_VIDEO: que = 3 | gen << 8; a = direccion en el
 enum { W3P_STATE = 0, W3P_FRAME = 1, W3P_SAVE = 2 /* SOMA_203: a = direccion en el monton, b = longitud */ };
 #define W3F_FIXED 1u         /* frame_flags: la pagina tiene elementos fijos o pegajosos: el fotograma no se puede mostrar corrido */
 /* SOMA_525_CAPAS: el fotograma va en dos capas: el fondo (frame_h filas, sin fijos ni pegajosos), que se muestra corrido, y detras,
- * en la misma superficie, la vista exacta (frame_ovh filas) de la que se copian sin correr los rectangulos fix[] (los fijos y
- * los pegajosos ya pegados, en coordenadas de la vista) */
+ * en la misma superficie, la capa de los fijos y los pegajosos ya pegados (frame_ovh filas, en coordenadas de la vista), de la que se
+ * ponen sin correr los rectangulos fix[]. SOMA_1305_SCROLL: esa capa lleva su transparencia y nada mas que ellos; antes era la vista entera */
 #define W3F_CAPAS 2u
 #define W3_NFIX   16
 
@@ -166,10 +166,11 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t media_seq;                /* SOMA_350_NAVEGADOR_VIDEO: sube con cada clic en un <video> (0 = ninguno) */
     char     media_url[1024];          /* su MP4 (http/https) */
     int32_t  frame_base, frame_cap;    /* SOMA_1033_COMPOSITOR: la superficie es un anillo de frame_cap filas (web_anillo.h); [frame_sy, frame_sy + frame_h) es lo que vale */
-    int32_t  frame_y0, frame_y1, frame_nuevo;   /* las filas recien pintadas; 1 = todo es nuevo: no se mezcla con lo de antes */
-    int32_t  frame_ovh, nfix;          /* SOMA_525_CAPAS: filas de la vista exacta detras del fondo; rectangulos validos */
+    int32_t  frame_y0, frame_y1, frame_nuevo;   /* las filas recien pintadas; 1 = todo es nuevo: no se mezcla con lo de antes; 2 = esas filas y la capa de los fijos (SOMA_1305) */
+    int32_t  frame_ovh, nfix;          /* SOMA_525_CAPAS: filas de la capa de los fijos detras del fondo; rectangulos validos (puede no haber ninguno) */
     int32_t  fix_symin, fix_symax;     /* desplazamientos para los que las capas valen (los pegajosos siguen como estan) */
     int32_t  fix[W3_NFIX][4];          /* x, y, ancho, alto en la vista */
+    uint32_t fix_alfa;                 /* SOMA_1305_SCROLL: un bit por cada uno que hay que mezclar con lo de debajo (ARGB ya multiplicado); los demas tapan */
     uint8_t  reply[W3_REPLY_MAX];
 };
 struct w3_pest { uint32_t id; int32_t quiere; char titulo[64], url[2048]; };   /* SOMA_984: quiere: 1 es nueva, 2 quiere verse, 4 cerrarse */

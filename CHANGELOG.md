@@ -7,8 +7,13 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1305_SCROLL -->
+### Desplazarse por las webs sin repintarlas (1305)
+
+- cabeceras transparentes, redondas, con sombra o desenfoque ya no obligan a repintar la vista en cada cuadro del desplazamiento; el margen pintado se conserva cuando la página cambia. En 14 webs, de un 36-98 % de cuadros a tiempo a un 86-100 %
+
 <!-- SOMA_1304_RUEDA -->
-### Desplazarse, sin saltos (1304) (1304)
+### Desplazarse, sin saltos (1304)
 
 - La rueda arranca y frena suave, el trackpad mueve las ventanas punto a punto y sigue un poco al levantar los dedos. Vale para el navegador y para todas las demás ventanas.
 

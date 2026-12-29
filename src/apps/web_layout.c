@@ -2920,8 +2920,6 @@ static int sticky_lim(const struct wlay *L, const struct wbox *b, int y_cur, int
     if (par) { int oy = y_cur - b->y - b->rdy; *room = oy + fin_dentro(par) - b->mb - (y_cur + b->h); }
     return 1;
 }
-/* SOMA_525_CAPAS: el fijo o pegajoso se copia tal cual sobre el fondo corrido: tiene que tapar del todo su rectangulo */
-static int capa_opaca(const struct wstyle *s) { return s && (s->bg_color >> 24) == 255 && s->opacity >= 255 && s->radius <= 6; }
 /* y_view, y_fin: lo que se ve de lo que se desplaza (la ventana o una caja) */
 static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int y_view, int y_fin)
 {
@@ -2937,6 +2935,21 @@ static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int 
         if (dy < 0 && sube > dy) dy = sube < 0 ? sube : 0;
     }
     return dy;
+}
+/* SOMA_1305_SCROLL: como sticky_dy, y ademas si esta pegado (1) o va con la pagina (0), y cuanto se puede mover la vista (lo..hi) sin que eso cambie. vt, vb: la ventana de verdad */
+static int sticky_est(const struct wlay *L, const struct wbox *b, int y, int vt, int vb, int *dy, int *lo, int *hi)
+{
+    const struct wstyle *s = b->st; int raw, room, e = 0; *dy = 0; *lo = -(1 << 29); *hi = 1 << 29; if (!s || s->position != P_STICKY || (b->flags & BF_ANON) || wl181_off()) return 0;
+    if (sticky_lim(L, b, y, vt, &raw, &room) && room > 0) {
+        if (raw < 0) *hi = -raw; else if (raw > room) { *dy = room; *lo = room - raw; } else { *dy = raw; e = 1; *lo = -raw; *hi = room - raw; }
+    }
+    if (s->bottom.kind == LK_VAL) {                                       /* pegado abajo: al bajar, el hueco (q) crece */
+        const struct wbox *par = b->parent; const int q = vb - lenv(&s->bottom, L->vh, 0) - (y + b->h), sube = par ? y - b->y - b->rdy + par->bt + par->pt + b->mt - y : -(1 << 28);
+        if (sube < 0) {
+            if (q >= 0) *lo = wmax(*lo, -q); else if (q >= sube) { if (!*dy) { *dy = q; e = 1; } *lo = wmax(*lo, sube - q); *hi = wmin(*hi, -q); } else { if (!*dy) *dy = sube; *hi = wmin(*hi, sube - q); }
+        }
+    }
+    return e;
 }
 
 #define SOM_MAX(s) ((s)->som || (s)->ol_s ? 260 : 0)   /* SOMA_965: lo que una sombra o un contorno puede salirse */
@@ -2955,23 +2968,11 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     if (b == s_sin_ais) s_sin_ais = 0;
     else if (s && !anon && b->node && (b->node->f3 & F3_MEZ) && b != L->root && b != s_sin_tf && b != s_sin_ef && !s_solo_texto && es_contexto(b)) { paint_ais(P, b, ox, oy, alpha, depth); return; }      /* SOMA_1107 */
     if (s && s->position == P_STICKY) {
-        int raw, room;
-        if (L->capa && !anon && P->st == P->vy && sticky_lim(L, b, y, P->vy + L->capa_dv, &raw, &room) && room > 0) {
-            /* SOMA_525_CAPAS: segun la vista real. Pegado: va en la capa de arriba (no en el fondo) mientras siga pegado;
-             * suelto o topado con el final de su padre: va en el fondo mientras siga igual */
-            if (raw >= 0 && raw <= room) {
-                if (-raw > L->fij_lo) L->fij_lo = -raw;
-                if (room - raw < L->fij_hi) L->fij_hi = room - raw;
-                if (L->capa == 1) return;
-                int vt = P->vy + L->capa_dv, ys = y + raw;
-                if (b->w > 0 && b->h > 0 && ys < vt + L->capa_vh && ys + b->h > vt) {
-                    if (L->nfij < 16 && capa_opaca(s)) { int32_t *r = L->fij[L->nfij++]; r[0] = x - P->vx; r[1] = ys - vt; r[2] = b->w; r[3] = b->h; } else L->fij_mal = 1;
-                }
-                y = ys;
-            } else if (raw < 0) { if (-raw < L->fij_hi) L->fij_hi = -raw; }
-            else { if (room - raw > L->fij_lo) L->fij_lo = room - raw; y += room; }
-            if ((raw < 0 || raw > room) && L->nmov < 32 && b->w > 0 && b->h > 0) { int vt = P->vy + L->capa_dv; if (y - vt < 4 * L->capa_vh && y + b->h - vt > -4 * L->capa_vh) { int32_t *r = L->mov[L->nmov++]; r[0] = x - P->vx; r[1] = y - vt; r[2] = b->w; r[3] = b->h; } }      /* SOMA_1033: uno que aun se mueve puede pasar por encima de uno pegado */
-        } else { if (L->capa && !anon && s->bottom.kind == LK_VAL) L->fij_mal = 1; y += sticky_dy(L, b, y, P->st, P->sb); }
+        if (L->capa && !anon && P->st == P->vy) {                          /* SOMA_525_CAPAS: segun la vista real. Pegado: va en la capa de arriba; si no, en el fondo, mientras siga igual */
+            int dy, lo, hi, e = sticky_est(L, b, y, P->vy + L->capa_dv, P->vy + L->capa_dv + L->capa_vh, &dy, &lo, &hi); L->fij_lo = wmax(L->fij_lo, lo); L->fij_hi = wmin(L->fij_hi, hi);
+            if (e && L->capa == 1) return;
+            y += dy;
+        } else y += sticky_dy(L, b, y, P->st, P->sb);
         x += sticky_dx(b, x, P->sl, P->sr);
     }
     int a2 = (s && !anon && s->opacity < 255) ? alpha * s->opacity / 255 : alpha;
@@ -3063,6 +3064,9 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
     int cx0 = wmax(P.cx0, ocx0), cy0 = wmax(P.cy0, ocy0), cx1 = wmin(P.cx1, ocx1), cy1 = wmin(P.cy1, ocy1);
     P.cx0 = cx0; P.cy0 = cy0; P.cx1 = cx1; P.cy1 = cy1; P.tx0 = cx0; P.ty0 = cy0; P.tx1 = cx1; P.ty1 = cy1; P.st = sy; L->vista_h = sh; P.sb = sy + (L->capa ? L->capa_vh : sh); if (P.cx1 <= P.cx0 || P.cy1 <= P.cy0) return;
     orden_haz(L); clip_apply(&P); s_viv.ok = 0;
+    if (L->capa == 2) {                                                 /* SOMA_1305_SCROLL: solo los fijos, sobre lo que haya */
+        P.bg = (L->canvas_bg ? L->canvas_bg : 0xFFFFFFu) & 0xFFFFFF; L->en_fija = 0; s_en_grupo = 0; L->painting = 1; pinta_capas(&P, L->root, 1, 255, 0); pinta_capas(&P, L->root, 0, 255, 0); L->painting = 0; fb_set_clip(ocx0, ocy0, ocx1 - ocx0, ocy1 - ocy0); return;
+    }
     uint32_t cbg = L->canvas_bg ? L->canvas_bg : 0xFFFFFFFFu;
     if (!L->marco || L->canvas_bg) fillr(&P, sx, sy, sw, sh, 0xFF000000u | cbg);   /* SOMA_991: un marco sin fondo deja ver lo de detras */
     P.bg = cbg & 0xFFFFFF;

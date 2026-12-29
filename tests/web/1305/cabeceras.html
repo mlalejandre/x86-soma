@@ -1,0 +1,25 @@
+<!doctype html><html lang=es><meta charset=utf-8><title>1305 cabeceras</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px Arial;background:linear-gradient(#eef,#fee);color:#223}
+/* pegajosa, medio transparente, con esquinas redondas y sombra */
+#cab{position:sticky;top:10px;margin:10px 40px;height:64px;padding:18px 24px;background:rgba(20,40,90,.82);color:#fff;border-radius:22px;box-shadow:0 8px 24px #0006;z-index:20}
+#cab b{opacity:.6}
+/* fija abajo a la derecha, redonda; hay contenido con z-index mayor que le pasa por encima */
+#bot{position:fixed;right:30px;bottom:90px;width:60px;height:60px;border-radius:50%;background:#e33;box-shadow:0 4px 12px #0008;z-index:2}
+/* desenfoca lo que tiene debajo */
+#vid{position:fixed;left:0;top:300px;width:180px;height:120px;background:#fff6;backdrop-filter:blur(8px);border:1px solid #0003;padding:10px;z-index:9}
+/* pegajosa por abajo */
+#pie{position:sticky;bottom:0;background:#134;color:#cde;padding:14px 40px;z-index:8}
+/* escondida: movida fuera con transform */
+#cajon{position:fixed;left:0;top:0;bottom:0;width:300px;background:#222;transform:translateX(-110%);z-index:30}#cajon span{position:absolute;top:40px;left:20px;color:#fff}
+main{max-width:1000px;margin:0 auto;padding:20px}.t{position:relative;background:#fff;border-radius:12px;padding:16px 20px;margin:18px 0;box-shadow:0 2px 8px #0002}
+.enc{position:absolute;right:-150px;top:20px;width:120px;padding:10px;background:#fd6;z-index:5}
+.sec h2{position:sticky;top:84px;background:#fff;margin:0;padding:8px 14px;border-left:6px solid #48a}
+.cubre{position:absolute;inset:0;z-index:40}
+</style>
+<div id=cab><b>Medio transparente</b> y redonda <i>con sombra</i></div><div id=bot></div><div id=vid>Desenfoca</div><div id=cajon><span>Menu</span></div>
+<main id=m></main><div id=pie>Pegada abajo hasta que se llega a su sitio</div><div style="height:500px;padding:40px">Final</div>
+<script>
+var s='';for(var i=0;i<14;i++){s+='<section class=sec><h2>Seccion '+i+'</h2>';for(var j=0;j<4;j++)s+='<div class=t style="border-top:4px solid hsl('+(i*40+j*15)+',70%,50%)"><h3>Tarjeta '+i+'.'+j+'</h3><p>El contenido pasa por debajo de la cabecera, y por encima del boton rojo si su z-index es mayor.</p>'+(j==2?'<div class=enc>Por encima '+i+'</div>':'')+(j==1?'<a class=cubre href="#x"></a>':'')+'</div>';s+='</section>'}
+m.innerHTML=s;
+</script></html>

@@ -56,7 +56,7 @@ static void trozo(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int bas
     for (int y = a; y < b;) {
         int m = exacta ? b - y : an_tramo(base, cap, y, b), f = exacta ? y - lo : 0;
         if (exacta) fb_target_begin(sup, (uint32_t)fw, (uint32_t)n); else fb_target_begin(sup + (size_t)an_fila(base, cap, y) * (size_t)fw, (uint32_t)fw, (uint32_t)m);
-        if (capas) { L->capa = 1; L->capa_dv = p->sy - y; L->capa_vh = p->vh; L->nfij = 0; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; L->fij_mal = 0; L->nmov = 0; }
+        if (capas) { L->capa = 1; L->capa_dv = p->sy - y; L->capa_vh = p->vh; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; L->fij_mal = 0; }
         fb_set_clip(x0, f, x1 - x0, m); fb_fill_rect(x0, f, (uint32_t)(x1 - x0), (uint32_t)m, 0x00FFFFFF);
         if (exacta) wl_paint(L, 0, 0, fw, n, p->sx, lo); else wl_paint(L, 0, 0, fw, m, p->sx, y);
         fb_target_end(); L->capa = 0; y += m;
@@ -81,6 +81,81 @@ int wp_trozos(struct wpage *p, uint32_t *sup, int fw, int lo, int n, int base, i
     return hechos;
 }
 
+/* SOMA_1305_SCROLL: los fijos y los pegajosos pegados, solos. Se pintan sobre negro y sobre blanco, y de la diferencia sale cuanto tapa cada punto: valen esquinas redondas,
+ * sombras, fondos medio transparentes y opacidad. Los que miran lo de debajo (backdrop-filter, mix-blend-mode) o tienen algo por encima que se mueve con la pagina van de
+ * remiendo: su rectangulo se pinta con lo que tiene debajo cada vez que la pagina se mueve. Es poco, y si el motor va con retraso solo se nota ahi */
+static uint32_t *s_fij_t; static size_t s_fij_tc;
+static uint32_t *fijos_papel(size_t n) { if (n > s_fij_tc) { if (s_fij_t) kfree(s_fij_t); s_fij_t = (uint32_t *)kmalloc(n * 4); s_fij_tc = s_fij_t ? n : 0; } return s_fij_t; }
+int wp_remienda(struct wpage *p, uint32_t *sup, int fw, int x0, int y0, int x1, int y1)
+{
+    struct wlay *L = p->lay; int n = 0, m = L->fij_mg > 300 ? 300 : L->fij_mg; const int vh = p->vh, bdf = L->con_bdf; uint32_t *t;
+    for (int i = 0; i < L->nfij; i++) {
+        const int32_t *q = L->fij[i]; if (!q[4]) continue;
+        const int a = q[0] > x0 ? q[0] : x0, b = q[1] > y0 ? q[1] : y0, c = q[0] + q[2] < x1 ? q[0] + q[2] : x1, d = q[1] + q[3] < y1 ? q[1] + q[3] : y1; if (a >= c || b >= d || !(t = fijos_papel((size_t)fw * (size_t)vh))) continue;
+        const int e = a - m > 0 ? a - m : 0, f = b - m > 0 ? b - m : 0, g = c + m < fw ? c + m : fw, h = d + m < vh ? d + m : vh; const int lo = L->fij_lo, hi = L->fij_hi;
+        fb_target_begin(t, (uint32_t)fw, (uint32_t)vh); fb_set_clip(e, f, g - e, h - f); fb_fill_rect((uint32_t)e, (uint32_t)f, (uint32_t)(g - e), (uint32_t)(h - f), 0x00FFFFFF); L->capa = 0; wl_paint(L, 0, 0, fw, vh, p->sx, p->sy); fb_target_end(); L->fij_lo = lo; L->fij_hi = hi; n++;
+        for (int y = b; y < d; y++) { uint32_t *o = sup + (size_t)y * (size_t)fw; const uint32_t *r = t + (size_t)y * (size_t)fw; for (int x = a; x < c; x++) o[x] = r[x] | 0xFF000000u; }
+    }
+    L->con_bdf = bdf; return n;
+}
+static int fijo_corta(const int32_t *q, const int *b, int *c) { c[0] = q[0] > b[0] ? q[0] : b[0]; c[1] = q[1] > b[1] ? q[1] : b[1]; c[2] = q[0] + q[2] < b[2] ? q[0] + q[2] : b[2]; c[3] = q[1] + q[3] < b[3] ? q[1] + q[3] : b[3]; return !q[4] && c[0] < c[2] && c[1] < c[3]; }
+int wp_fijos(struct wpage *p, uint32_t *sup, int fw, int x0, int y0, int x1, int y1)
+{
+    struct wlay *L = p->lay; const int vh = p->vh; int b[4] = { fw, vh, 0, 0 }; int64_t area = 0; uint32_t *t; if (x0 >= x1 || y0 >= y1) return 1;
+    for (int k = 0; k < 2; k++) {
+        if (k) {
+            for (int i = 0; i < L->nfij; i++) { const int32_t *q = L->fij[i]; if (q[4]) { area += (int64_t)q[2] * q[3]; continue; } if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] + q[2] > b[2]) b[2] = q[0] + q[2]; if (q[1] + q[3] > b[3]) b[3] = q[1] + q[3]; }
+            if (area * 2 > (int64_t)fw * vh) return 0;                    /* media vista de remiendo: para eso, la vista entera */
+            if (b[0] < x0) b[0] = x0;
+            if (b[1] < y0) b[1] = y0;
+            if (b[2] > x1) b[2] = x1;
+            if (b[3] > y1) b[3] = y1;
+            if (b[0] >= b[2] || b[1] >= b[3]) break;
+            if (!(t = fijos_papel((size_t)fw * (size_t)vh))) return 0;
+            for (int i = 0; i < L->nfij; i++) { int c[4]; if (fijo_corta(L->fij[i], b, c)) for (int y = c[1]; y < c[3]; y++) memset(t + (size_t)y * (size_t)fw + c[0], 255, (size_t)(c[2] - c[0]) * 4); }
+        } else { t = sup; b[0] = x0; b[1] = y0; b[2] = x1; b[3] = y1; for (int y = y0; y < y1; y++) memset(sup + (size_t)y * (size_t)fw + x0, 0, (size_t)(x1 - x0) * 4); }
+        const int lo = L->fij_lo, hi = L->fij_hi, nf = L->nfij, mg = L->fij_mg, t0 = L->toc_lo, t1 = L->toc_hi; int32_t fj[16][5]; memcpy(fj, L->fij, sizeof fj);
+        fb_target_begin(t, (uint32_t)fw, (uint32_t)vh); fb_set_clip(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+        L->capa = 2; L->capa_dv = 0; L->capa_vh = vh; L->nfij = L->fij_mal = L->fij_mg = 0; L->toc_lo = -(1 << 28); L->toc_hi = 1 << 28; wl_paint(L, 0, 0, fw, vh, p->sx, p->sy); L->capa = 0; fb_target_end(); const int mal = L->fij_mal;
+        if (k) { L->fij_lo = lo; L->fij_hi = hi; L->nfij = nf; L->fij_mg = mg; L->toc_lo = t0; L->toc_hi = t1; memcpy(L->fij, fj, sizeof fj); }      /* la segunda pasada solo ve un trozo */
+        if (mal) return 0;
+        if (!k) { b[0] = fw; b[1] = vh; b[2] = b[3] = 0; }
+    }
+    for (int i = 0; i < L->nfij; i++) { int c4[4]; if (fijo_corta(L->fij[i], b, c4)) for (int y = c4[1]; y < c4[3]; y++) {
+        uint32_t *n = sup + (size_t)y * (size_t)fw; const uint32_t *w = s_fij_t + (size_t)y * (size_t)fw;
+        for (int x = c4[0]; x < c4[2]; x++) {
+            const uint32_t c = n[x] & 0xFFFFFF; int a = 255 - ((int)(w[x] >> 8 & 255) - (int)(c >> 8 & 255)); if (a > 255) a = 255;
+            n[x] = a <= 0 ? 0 : c | (uint32_t)a << 24;
+        }
+    } }
+    (void)wp_remienda(p, sup, fw, x0, y0, x1, y1); return 1;
+}
+int wp_fijos_rect(struct wpage *p, const uint32_t *sup, int fw, int32_t (*o)[4], int max, uint32_t *alfa)
+{
+    struct wlay *L = p->lay; int n = 0; *alfa = 0;
+    for (int i = 0; i < L->nfij && n < max; i++) {                        /* a bandas de filas iguales: que tapan del todo, que hay que mezclar, vacias */
+        const int32_t *q = L->fij[i]; const int x0 = q[0] < 0 ? 0 : q[0], x1 = q[0] + q[2] > fw ? fw : q[0] + q[2], y1 = q[1] + q[3] > p->vh ? p->vh : q[1] + q[3]; int ini = n, y = q[1] < 0 ? 0 : q[1]; const int tope = max - (L->nfij - 1 - i);
+        int que = -1, de = y, a0 = x1, a1 = x0;
+        for (;; y++) {
+            int k = -1, u = x1, v = x0;
+            if (y < y1) {
+                const uint32_t *f = sup + (size_t)y * (size_t)fw; int solo = 1; u = x0; v = x1; while (u < v && !f[u]) u++; while (v > u && !f[v - 1]) v--;
+                for (int x = u; x < v && solo; x++) solo = f[x] >> 24 == 255;
+                k = u >= v ? 0 : solo && (que != 2 || (u == a0 && v == a1)) ? 2 : 1;
+            }
+            if (k == que) { if (u < a0) a0 = u; if (v > a1) a1 = v; continue; }
+            if (que > 0) {
+                if (n >= tope || (n > ini && n - ini >= 6)) {             /* demasiadas: la ultima coge lo que queda */
+                    int32_t *z = o[n - 1]; z[0] = x0; z[2] = x1 - x0; z[3] = y1 - z[1]; *alfa |= 1u << (n - 1); que = 0; break; }
+                int32_t *z = o[n]; z[0] = a0; z[1] = de; z[2] = a1 - a0; z[3] = y - de; if (que == 1) *alfa |= 1u << n; n++;
+            }
+            if (k < 0) break;
+            que = k; de = y; a0 = u; a1 = v;
+        }
+    }
+    return n;
+}
+
 /* SOMA_1132_FIRMA: cualquier otro cambio (el raton encima de un enlace, un reloj, un carrusel, el cursor de un campo...) repintaba la vista entera. Ahora se pasa la
  * pagina sin pintarla (fb_firma, en fb.h: cada cosa que se pintaria se apunta en los cuadros de 64 x 32 que toca) y se compara con la vez anterior: solo se pintan los
  * cuadros que cambian. No hay que saber que ha cambiado ni por que: si sale lo mismo, el cuadro tiene los mismos puntos.
@@ -100,7 +175,7 @@ static int firma_pasa(struct wpage *p, int fw, int lo, int n, int capas)
             if (!s_fi.a[k] || !s_fi.b[k]) { if (s_fi.a[k]) kfree(s_fi.a[k]); if (s_fi.b[k]) kfree(s_fi.b[k]); s_fi.a[k] = s_fi.b[k] = 0; s_fi.cap[k] = 0; return 0; }
         }
         memset(s_fi.b[k], 0, t * 8); s_fi.filas[k] = filas; s_fi.cols = cols;
-        L->capa = capas ? k + 1 : 0; L->capa_dv = k ? 0 : p->sy - lo; L->capa_vh = p->vh; L->nbdf = 0; L->nfij = 0; if (!k) { L->nmov = 0; L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; } L->fij_mal = 0;
+        L->capa = capas ? k + 1 : 0; L->capa_dv = k ? 0 : p->sy - lo; L->capa_vh = p->vh; L->nbdf = 0; L->nfij = L->fij_mg = 0; L->toc_lo = -(1 << 28); L->toc_hi = 1 << 28; if (!k) { L->fij_lo = -(1 << 29); L->fij_hi = 1 << 29; } L->fij_mal = 0;
         static uint32_t nada; fb_target_begin(&nada, (uint32_t)fw, (uint32_t)alto); fb_firma_pon(s_fi.b[k], cols, y0);
         wl_paint(L, 0, 0, fw, alto, p->sx, k ? p->sy : lo); fb_firma_pon(0, 0, 0); fb_target_end(); L->capa = 0;
         s_fi.nbdf[k] = L->nbdf; if (!k) s_fi.nbdf[1] = 0; memcpy(s_fi.bdf[k], L->bdf, sizeof L->bdf);
@@ -144,7 +219,7 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
     if (capas) wp_vivos_capas(p, 1);
     if (!exacta && s_fi.nbdf[0]) for (int j = 0; j < s_fi.nbdf[0]; j++) if (an_tramo(base, cap, s_fi.bdf[0][j][1] + lo, s_fi.bdf[0][j][3] + lo) < s_fi.bdf[0][j][3] - s_fi.bdf[0][j][1]) { s_fi.vale = 0; return -1; }      /* partido por donde da la vuelta el anillo */
     int R[2][FI_R][4], nr[2] = { 0, 0 }, q[2] = { 0, 0 }; for (int k = 0; k <= capas; k++) nr[k] = firma_mira(k, R[k], &q[k]);
-    int nfij = L->nfij, mal = L->fij_mal, nmov = L->nmov, flo = L->fij_lo, fhi = L->fij_hi; int32_t fij[16][4], mov[32][4]; memcpy(fij, L->fij, sizeof fij); memcpy(mov, L->mov, sizeof mov);
+    int nfij = L->nfij, mal = L->fij_mal, flo = L->fij_lo, fhi = L->fij_hi; int32_t fij[16][5]; memcpy(fij, L->fij, sizeof fij); const int mg = L->fij_mg, t0 = L->toc_lo, t1 = L->toc_hi;
     int hechos = 0; *r0 = *r1 = 0;
     for (int k = 0; k <= capas; k++) for (int i = 0; i < nr[k]; i++) {
         int y0 = k ? 0 : lo, alto = k ? p->vh : n, f0 = y0 / FF_H, x0 = R[k][i][0] * FF_W, x1 = R[k][i][2] * FF_W, a = (R[k][i][1] + f0) * FF_H, b = (R[k][i][3] + f0) * FF_H;
@@ -162,12 +237,12 @@ int wp_cambios(struct wpage *p, uint32_t *sup, uint32_t *sup_f, int fw, int lo, 
         }
         if (!k) { trozo(p, sup, fw, lo, n, base, cap, exacta, capas, x0, a, x1, b); if (!hechos || a < *r0) *r0 = a; if (!hechos || b > *r1) *r1 = b; }
         else {
-            fb_target_begin(sup_f, (uint32_t)fw, (uint32_t)p->vh); L->capa = 2; L->capa_dv = 0; L->capa_vh = p->vh; L->nfij = 0; L->fij_mal = 0;
-            fb_set_clip(x0, a, x1 - x0, b - a); fb_fill_rect((uint32_t)x0, (uint32_t)a, (uint32_t)(x1 - x0), (uint32_t)(b - a), 0x00FFFFFF); wl_paint(L, 0, 0, fw, p->vh, p->sx, p->sy); fb_target_end(); L->capa = 0; *fijos = 1;
+            if (!wp_fijos(p, sup_f, fw, x0, a, x1, b)) { s_fi.vale = 0; return -1; }
+            *fijos = 1;
         }
         hechos++;
     }
-    L->nfij = nfij; L->fij_mal = mal; L->nmov = nmov; L->fij_lo = flo; L->fij_hi = fhi; memcpy(L->fij, fij, sizeof fij); memcpy(L->mov, mov, sizeof mov); L->scroll_x = p->sx; L->scroll_y = p->sy;
+    L->nfij = nfij; L->fij_mal = mal; L->fij_lo = flo; L->fij_hi = fhi; L->fij_mg = mg; L->toc_lo = t0; L->toc_hi = t1; memcpy(L->fij, fij, sizeof fij); L->scroll_x = p->sx; L->scroll_y = p->sy;
     firma_cambia(capas); return hechos;
 }
 #else                                                                    /* quien pinta sin el proceso del navegador (el visor de documentos, las pruebas sueltas), entera */

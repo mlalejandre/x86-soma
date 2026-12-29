@@ -1102,6 +1102,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - Navegador: menos parones mientras cargan las webs grandes; `parones.py` dice de qué es cada uno ([1302](docs/PARCHE_1302_PARONES.md)). <!-- SOMA_1302_PARONES -->
 - Navegador: las figuras que una página mete en un SVG con `innerHTML`, `border-block` y desplegables centrados ([1303](docs/PARCHE_1303_TROZOS.md)). <!-- SOMA_1303_TROZOS -->
 - Desplazamiento fino en todas las ventanas: la rueda sin tirones y el trackpad punto a punto, con inercia ([1304](docs/PARCHE_1304_RUEDA.md)). <!-- SOMA_1304_RUEDA -->
+- Las webs se desplazan sin tirones también con cabeceras transparentes, redondas, con sombra o desenfocadas ([1305](docs/PARCHE_1305_SCROLL.md)). <!-- SOMA_1305_SCROLL -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
