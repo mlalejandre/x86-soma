@@ -61,7 +61,10 @@ static void her_md_completa(uint32_t W, uint32_t H)
             fb_present();
             if (aviso) mouse_erase_cursor();
             cuadro_pintado = cu; aviso_pintado = aviso; pausa_ant = pausa; todo = 0;
-            if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }
+            if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); int hubo = fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0);
+                                   /* SOMA_1404_COMPLETA_TURNO: la espera vuelve en el acto si ya es el retrazado o si no se puede leer. Con una orden pendiente para el juego
+                                    * hay algo que pintar en cada vuelta: sin ceder aqui, el hilo que la atiende no corria nunca y SOMA se quedaba parado */
+                                   if (hubo) thread_yield(); else thread_sleep(1); }
             else thread_sleep(4);
         } else thread_sleep(2);
     }

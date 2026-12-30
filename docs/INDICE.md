@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1072 documentos.
+1073 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1404 | [guardar o pausar a pantalla completa no congela SOMA](PARCHE_1404_COMPLETA_TURNO.md) |
 | 1403 | [los juegos de Neo Geo más grandes, también en `.zip`](PARCHE_1403_NEOGEO_MONTON.md) |
 | 1402 | [la BIOS de Neo Geo de SOMA](PARCHE_1402_NEOGEO_BIOS.md) |
 | 1401 | [el inspector de Neo Geo](PARCHE_1401_NEOGEO_INSPECTOR.md) |

@@ -45,6 +45,7 @@ for f in ("void md_app_pide_completa(void);", "int  md_app_completa_pedida(void)
     ck(f in mdh, "md_app.h: " + f)
 # el escritorio
 ck('#include "gui_md_completa.c"' in gui, "gui.c incluye el bucle")
+ck("if (hubo) thread_yield(); else thread_sleep(1); }" in gc, "SOMA_1404: tras el retrazado se cede el turno (sin esto, una orden pendiente paraba SOMA)")
 i = gui.find("md_app_completa_pedida()) {   /* SOMA_931_CONSOLAS_COMPLETA */")
 ck(i > 0 and "her_md_completa(cur_w, cur_h);" in gui[i:i + 300] and "her_refresh_all();" in gui[i:i + 300], "lo lanza el bucle del escritorio y repinta todo al salir")
 ck("!gui_bloqueo_activo && md_app_completa_pedida()" in gui, "no con la pantalla bloqueada")
