@@ -393,7 +393,8 @@ int js_delete(struct jrt *rt, jobj *o, jstr *key)
     if (dyn_is(rt, o, key)) return rt->dyn->del(rt, o, key);
     if (o->cls == JC_PROXY) return js_proxy_delete(rt, o, key);   /* SOMA_188 */
     if ((o->cls == JC_ARRAY || o->cls == JC_ARGS) && key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix = wu_atoi(key->d); if (ix >= 0 && (uint32_t)ix < o->alen) { o->el[ix] = jhole(); return 1; } }
-    int i = js_pos(o, key); if (i < 0) return 1;
+    int i = js_pos(o, key); if (FN_CLS(o) && !o->frozen && o->extensible && (key == rt->s_length || key == rt->s_name)) o->extensible |= key == rt->s_length ? 2 : 4;
+    if (i < 0) return 1;
     if (o->frozen || (js_fl(o, i) & JP_NOCONF)) return 0;
     forma_propia(rt, o); struct jtabla *t = o->fo->t; uint32_t q = o->np - (uint32_t)i - 1;
     memmove(&t->k[i], &t->k[i + 1], q * sizeof *t->k); memmove(&t->fl[i], &t->fl[i + 1], q); memmove(&o->pv[i], &o->pv[i + 1], q * sizeof *o->pv);
@@ -482,11 +483,13 @@ jv js_toprim(struct jrt *rt, jv v, int hint_str)
     }
     (void)o; js_throw_err(rt, E_TYPE, "No se puede convertir el objeto a un valor primitivo"); return jundef();
 }
+/* SOMA_1318: el nombre de una propiedad: un simbolo se queda como es. Para un texto, js_tostr, que con un simbolo da error, como manda la norma */
+jstr *js_tokey(struct jrt *rt, jv v) { if (v.t == JT_STR) return v.u.s; if (v.t == JT_OBJ) { v = js_toprim(rt, v, 1); if (v.t == JT_STR) return v.u.s; } return js_tostr(rt, v); }
 jstr *js_tostr(struct jrt *rt, jv v)
 {
     switch (v.t) {
     case JT_UNDEF: return rt->s_undefined; case JT_NULL: return rt->s_null; case JT_BOOL: return v.u.b ? rt->s_true : rt->s_false;
-    case JT_NUM: return js_num_to_str(rt, v.u.n); case JT_STR: return v.u.s;
+    case JT_NUM: return js_num_to_str(rt, v.u.n); case JT_STR: if (ES_SIM(v.u.s)) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string"); return v.u.s;
     default: { jv p = js_toprim(rt, v, 1); if (p.t == JT_STR && p.u.s->len > 2 && p.u.s->d[0] == '\377' && p.u.s->d[1] == '\376') js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string"); return js_tostr(rt, p); }   /* SOMA_1006 */
     }
 }
@@ -511,7 +514,7 @@ f64 js_tonum(struct jrt *rt, jv v)
 {
     switch (v.t) {
     case JT_UNDEF: return F64_NAN; case JT_NULL: return F64_ZERO; case JT_BOOL: return v.u.b ? F64_ONE : F64_ZERO;
-    case JT_NUM: return v.u.n; case JT_STR: return str_to_num(v.u.s->d, v.u.s->len);
+    case JT_NUM: return v.u.n; case JT_STR: if (ES_SIM(v.u.s)) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a number"); return str_to_num(v.u.s->d, v.u.s->len);
     default: return js_tonum(rt, js_toprim(rt, v, 0));
     }
 }
@@ -558,6 +561,7 @@ int js_loose_eq(struct jrt *rt, jv a, jv b)
 {
     if (js_is_big(a) || js_is_big(b)) return js_big_eq(rt, a, b);   /* SOMA 188B */
     if (a.t == b.t) return js_strict_eq(a, b);
+    if ((a.t == JT_STR && ES_SIM(a.u.s) && b.t != JT_OBJ) || (b.t == JT_STR && ES_SIM(b.u.s) && a.t != JT_OBJ)) return 0;
     if (IS_NULLISH(a) && IS_NULLISH(b)) return 1;
     if (IS_NULLISH(a) || IS_NULLISH(b)) return 0;
     if (a.t == JT_OBJ && b.t != JT_OBJ) return js_loose_eq(rt, js_toprim(rt, a, 2), b);
@@ -609,7 +613,7 @@ static jv get_from(struct jrt *rt, jobj *start, jv self, jstr *key)
             if (js_fl(o, i) & JP_ACC) { jv g = js_acc(o, i)->get; if (g.t != JT_OBJ) return jundef(); return js_call(rt, g, self, 0, 0); }
             return o->pv[i];
         }
-        if (o->cls == JC_FUNC || o->cls == JC_NATIVE || o->cls == JC_BOUND) {
+        if (FN_CLS(o) && !((o->extensible & 6) && (key == rt->s_length || key == rt->s_name) && !FN_SUYA(rt, o, key))) {
             if (key == rt->s_prototype && o->cls == JC_FUNC && o->u.fn.node && !(o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER))) {
                 int gen = o->u.fn.node->fl & NF_GEN; jobj *pr = js_obj_new(rt, !gen ? rt->p_object : (o->u.fn.node->fl & NF_ASYNC) ? rt->p_asyncgen : rt->p_generator); if (!gen) js_def(rt, pr, rt->s_constructor, jobjv(o), 0); js_def(rt, o, rt->s_prototype, jobjv(pr), JP_NOCONF); return jobjv(pr);
             }
@@ -679,7 +683,7 @@ jv js_getv(struct jrt *rt, jv obj, jv key)
         if (o->cls == JC_TYPED) { int64_t ix; if (js_to_index(rt, key, &ix)) return (uint64_t)ix < js_ta_length(o) ? js_ta_get(o, (uint32_t)ix) : jundef(); }   /* SOMA_186 */
     }
     if (obj.t == JT_STR && key.t == JT_NUM) { int64_t ix; if (js_to_index(rt, key, &ix)) { jstr *c = (uint64_t)ix < js_u16len(obj.u.s) ? js_u16_char(rt, obj.u.s, (uint32_t)ix) : 0; return c ? jstrv(c) : jundef(); } }
-    if (key.t != JT_STR) key = jstrv(js_tostr(rt, key.t == JT_OBJ ? js_toprim(rt, key, 1) : key));
+    if (key.t != JT_STR) key = jstrv(js_tokey(rt, key.t == JT_OBJ ? js_toprim(rt, key, 1) : key));
     return js_get(rt, obj, key.u.s);
 }
 static void arr_set_len(struct jrt *rt, jobj *a, uint32_t n)
@@ -722,6 +726,7 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
         if ((fl & JP_RO) || o->frozen) return;
         o->pv[i] = val; return;
     }
+    if (FN_CLS(o) && FN_SUYA(rt, o, key)) return;                       /* f.name = 'x': no se escribe (con defineProperty, si) */
     for (jobj *q = o->proto; q; q = q->proto) {
         while (q->cls == JC_PROXY) { jobj *t = js_proxy_sin_set(rt, q); if (!t) { js_proxy_set(rt, q, key, val, obj); return; } q = t; }      /* SOMA_1038: Object.create(proxy).x = v pasa por su set; si no tiene, se queda en el objeto */
         int k = js_pos(q, key);
@@ -741,7 +746,7 @@ void js_putv(struct jrt *rt, jv obj, jv key, jv val)
         }
     }
     if (obj.t == JT_OBJ && key.t == JT_NUM && obj.u.o->cls == JC_TYPED && !obj.u.o->frozen) { int64_t ix; if (js_to_index(rt, key, &ix)) { js_ta_set(rt, obj.u.o, (uint32_t)(ix > 0xFFFFFFFFll ? 0xFFFFFFFFu : ix), val); return; } }   /* SOMA_186 */
-    if (key.t != JT_STR) key = jstrv(js_tostr(rt, key.t == JT_OBJ ? js_toprim(rt, key, 1) : key));
+    if (key.t != JT_STR) key = jstrv(js_tokey(rt, key.t == JT_OBJ ? js_toprim(rt, key, 1) : key));
     js_put(rt, obj, key.u.s, val);
 }
 int js_has(struct jrt *rt, jobj *o, jstr *key)
@@ -772,7 +777,8 @@ int js_instancia(struct jrt *rt, jv v, jv ctor)                              /* 
     if (!js_is_callable(ctor)) js_throw_err(rt, E_TYPE, "El lado derecho de instanceof no es invocable");
     if (ctor.u.o->cls == JC_BOUND) return js_instanceof(rt, v, ctor.u.o->el[0]);
     if (v.t != JT_OBJ) return 0;
-    jv pr = js_get(rt, ctor, rt->s_prototype); if (pr.t != JT_OBJ) return 0;
+    jv pr = js_get(rt, ctor, rt->s_prototype); if (pr.t == JT_UNDEF) return 0;
+    if (pr.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Function has non-object prototype in instanceof check");
     for (jobj *o = v.u.o->proto; o; o = o->proto) if (o == pr.u.o) return 1;
     return 0;
 }
@@ -1116,6 +1122,7 @@ static int cmp_lt(struct jrt *rt, jv a, jv b, int *undef)
 {
     *undef = 0; a = js_toprim(rt, a, 0); b = js_toprim(rt, b, 0);
     if (a.t == JT_STR && b.t == JT_STR) {
+        if (ES_SIM(a.u.s) || ES_SIM(b.u.s)) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a number");
         uint32_t n = a.u.s->len < b.u.s->len ? a.u.s->len : b.u.s->len; int c = memcmp(a.u.s->d, b.u.s->d, n);
         if (c) return c < 0;
         return a.u.s->len < b.u.s->len;
@@ -1273,7 +1280,7 @@ static __attribute__((noinline)) jv bin_op(struct jrt *rt, int op, jv a, jv b)
     case B_LE: { int u; int r = cmp_lt(rt, b, a, &u); return jbool(!u && !r); }
     case B_GE: { int u; int r = cmp_lt(rt, a, b, &u); return jbool(!u && !r); }
     case B_INSTANCEOF: return jbool(js_instanceof(rt, a, b));
-    case B_IN: { if (b.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El operando derecho de 'in' no es un objeto"); jstr *k = js_tostr(rt, a); return jbool(k->len && k->d[0] == '#' && priv_es(k) ? priv_en(b.u.o, k) : js_has(rt, b.u.o, k)); }
+    case B_IN: { if (b.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El operando derecho de 'in' no es un objeto"); jstr *k = js_tokey(rt, a); return jbool(k->len && k->d[0] == '#' && priv_es(k) ? priv_en(b.u.o, k) : js_has(rt, b.u.o, k)); }
     }
     return jundef();
 }
@@ -1390,7 +1397,7 @@ lento:
 static int args_sigue(struct scope *sc) { struct scope *f = fn_scope(sc); return f && f->callee && f->callee->cls == JC_FUNC && f->callee->u.fn.node && !((struct jfi *)f->callee->u.fn.node->p)->strict; }   /* en modo estricto, arguments y los parametros van cada uno por su lado */
 static void ref_put(struct jrt *rt, struct jn *t, struct scope *sc, jv o, jstr *ks, jv key, jv v)
 {
-    if (t->a->t == N_SUPER) { super_put(rt, sc, ks ? ks : js_tostr(rt, key), v); return; }
+    if (t->a->t == N_SUPER) { super_put(rt, sc, ks ? ks : js_tokey(rt, key), v); return; }
     if (ks) ic_put(rt, JIC(t), o, ks, v); else js_putv(rt, o, key, v);
     if (t->a->t == N_ARGS && !ks && o.t == JT_OBJ && o.u.o->cls == JC_ARGS && args_sigue(sc)) {       /* arguments[i] = v cambia tambien el parametro i (modo no estricto) */
         struct scope *f = fn_scope(sc); int64_t ix;
@@ -1401,7 +1408,7 @@ static void ref_put(struct jrt *rt, struct jn *t, struct scope *sc, jv o, jstr *
 }
 static jv ref_get(struct jrt *rt, struct jn *t, struct scope *sc, jv o, jstr *ks, jv key)
 {
-    if (t->a->t == N_SUPER) return super_get(rt, sc, js_intern(rt, ks ? ks : js_tostr(rt, key)));
+    if (t->a->t == N_SUPER) return super_get(rt, sc, js_intern(rt, ks ? ks : js_tokey(rt, key)));
     return ks ? ic_get(rt, JIC(t), o, ks) : js_getv(rt, o, key);
 }
 static jv eval_member_obj(struct jrt *rt, struct jn *m, struct scope *sc, jv *keyout, jstr **keystr)
@@ -1462,7 +1469,7 @@ static __attribute__((noinline)) jv eval_call_raro(struct jrt *rt, struct jn *n,
             struct scope *cs = f->callee->u.fn.env;
             for (struct jn *m = f->callee->u.fn.cls->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
                 struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->arrow = 0; fs->this_v = r; fs->home = f->callee->u.fn.home;
-                jstr *key = (m->fl & NF_COMPUTED) ? js_tostr(rt, eval(rt, m->a, cs)) : m->a->str;
+                jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
                 js_def(rt, r.u.o, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
             }
         }
@@ -1470,7 +1477,7 @@ static __attribute__((noinline)) jv eval_call_raro(struct jrt *rt, struct jn *n,
     }
     if (callee->t == N_MEMBER) {
         if (callee->a->t == N_SUPER) {
-            struct scope *f = fn_scope(sc); jstr *k = (callee->fl & NF_SHORT) ? callee->b->str : js_tostr(rt, eval(rt, callee->b, sc));
+            struct scope *f = fn_scope(sc); jstr *k = (callee->fl & NF_SHORT) ? callee->b->str : js_tokey(rt, eval(rt, callee->b, sc));
             fn = super_get(rt, sc, js_intern(rt, k)); thisv = f ? f->this_v : jundef();
         } else {
             rt->sc_flag = 0;
@@ -1644,7 +1651,7 @@ static __attribute__((noinline)) jv eval_unary(struct jrt *rt, struct jn *n, str
         struct jn *t = n->a;
         if (t->t == N_MEMBER) {
             jv key; jstr *ks; jv o = eval_member_obj(rt, t, sc, &key, &ks); if (o.t != JT_OBJ) return jbool(1);
-            if (!ks) ks = js_tostr(rt, key);
+            if (!ks) ks = js_tokey(rt, key);
             return jbool(js_delete(rt, o.u.o, ks));
         }
         return jbool(1);
@@ -1681,7 +1688,7 @@ static __attribute__((noinline)) jv eval_object(struct jrt *rt, struct jn *n, st
             obj_mete_todo(rt, o, eval(rt, p->a, sc));
             continue;
         }
-        jstr *key = (p->fl & NF_COMPUTED) ? js_tostr(rt, eval(rt, p->a, sc)) : p->a->str; key = js_intern(rt, key);
+        jstr *key = (p->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, p->a, sc)) : p->a->str; key = js_intern(rt, key);
         if (p->fl & (NF_GETTER | NF_SETTER)) {
             jv f = make_closure(rt, p->b, sc, o);
             js_def_acc(rt, o, key, (p->fl & NF_GETTER) ? f : jundef(), (p->fl & NF_SETTER) ? f : jundef(), JP_ENUM);
@@ -1723,7 +1730,7 @@ APARTE jv ev_no(struct jrt *rt, struct jn *n, struct scope *sc) { return jbool(!
 APARTE jv ev_seq(struct jrt *rt, struct jn *n, struct scope *sc) { struct jn *e = n->a; if (!e) return jundef(); for (; e->next; e = e->next) eval(rt, e, sc); return eval(rt, e, sc); }
 APARTE jv ev_miembro_raro(struct jrt *rt, struct jn *n, struct scope *sc)
 {
-    if (n->a->t == N_SUPER) { jstr *k = (n->fl & NF_SHORT) ? n->b->str : js_tostr(rt, eval(rt, n->b, sc)); return super_get(rt, sc, js_intern(rt, k)); }
+    if (n->a->t == N_SUPER) { jstr *k = (n->fl & NF_SHORT) ? n->b->str : js_tokey(rt, eval(rt, n->b, sc)); return super_get(rt, sc, js_intern(rt, k)); }
     rt->sc_flag = 0;
     jv o = eval(rt, n->a, sc), key = jundef(); jstr *ks = 0; if (n->fl & NF_SHORT) ks = n->b->str;
     if (rt->sc_flag && ES_CADENA(n->a)) return jundef();
@@ -1731,7 +1738,7 @@ APARTE jv ev_miembro_raro(struct jrt *rt, struct jn *n, struct scope *sc)
     rt->sc_flag = 0;
     if (o.t <= JT_NULL) {
         if (n->fl & NF_OPT) { rt->sc_flag = 1; return jundef(); }
-        js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", ks ? ks->d : js_tostr(rt, key)->d);
+        js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", ks ? ks->d : js_tokey(rt, key)->d);
     }
     return ks ? ic_get(rt, JIC(n), o, ks) : js_getv(rt, o, key);
 }
@@ -1742,7 +1749,7 @@ APARTE jv ev_miembro(struct jrt *rt, struct jn *n, struct scope *sc)        /* S
     if (n->a->t == N_ARGS) { jv r; if (args_mira(rt, n, sc, &r)) return r; }
     jv o = EVAL_HOJA(rt, n->a, sc);
     if (n->fl & NF_SHORT) return ic_get(rt, JIC(n), o, n->b->str);
-    if (o.t <= JT_NULL) { jv k = EVAL_HOJA(rt, n->b, sc); js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", js_tostr(rt, k)->d); }
+    if (o.t <= JT_NULL) { jv k = EVAL_HOJA(rt, n->b, sc); js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", js_tokey(rt, k)->d); }
     jv k = EVAL_HOJA(rt, n->b, sc); return getv_ya(rt, o, k);
 }
 /* arguments.length y arguments[i] sin crear arguments. 0: que se cree */
@@ -1871,10 +1878,10 @@ static void bind_pattern(struct jrt *rt, struct jn *pat, jv val, struct scope *s
                 jobj *rest = js_obj_new(rt, rt->p_object);
                 if (val.t == JT_OBJ && (val.u.o->cls == JC_OBJECT || val.u.o->cls == JC_FUNC)) {
                     for (uint32_t i = 0; i < val.u.o->np; i++) { struct jprop pv, *pp = js_ver(val.u.o, (int)i, &pv); if ((pp->flags & JP_ENUM) && js_pos(used, pp->key) < 0) js_def(rt, rest, pp->key, (pp->flags & JP_ACC) ? js_get(rt, val, pp->key) : pp->val, JP_ENUM); }
-                } else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tostr(rt, ks->el[i])); if (js_pos(used, k) < 0) js_def(rt, rest, k, js_get(rt, val, k), JP_ENUM); } }
+                } else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tokey(rt, ks->el[i])); if (js_pos(used, k) < 0) js_def(rt, rest, k, js_get(rt, val, k), JP_ENUM); } }
                 bind_target(rt, p->a, jobjv(rest), sc, mode); continue;
             }
-            jstr *key = (p->fl & NF_COMPUTED) ? js_intern(rt, js_tostr(rt, eval(rt, p->a, sc))) : p->a->str; if (used) js_def(rt, used, key, jundef(), 0);
+            jstr *key = (p->fl & NF_COMPUTED) ? js_intern(rt, js_tokey(rt, eval(rt, p->a, sc))) : p->a->str; if (used) js_def(rt, used, key, jundef(), 0);
             jv v = js_get(rt, val, key);
             bind_pattern(rt, p->b, v, sc, mode);
         }
@@ -1925,7 +1932,7 @@ static void init_fields(struct jrt *rt, jobj *ctor, jv self)
     struct scope *cs = ctor->u.fn.env;
     for (struct jn *m = ctor->u.fn.cls->b; m; m = m->next) if ((m->fl & NF_FIELD) && !(m->fl & NF_STATIC)) {
         struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = self; fs->home = ctor->u.fn.home;
-        jstr *key = (m->fl & NF_COMPUTED) ? js_tostr(rt, eval(rt, m->a, cs)) : m->a->str;
+        jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
         js_def(rt, self.u.o, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
     }
 }
@@ -2146,7 +2153,7 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
     for (struct jn *m = n->b; m; m = m->next) {
         if (m->fl & (NF_CTOR | NF_FIELD)) continue;
         int st = (m->fl & NF_STATIC) != 0; jobj *target = st ? ctor : proto;
-        jstr *key = (m->fl & NF_COMPUTED) ? js_intern(rt, js_tostr(rt, eval(rt, m->a, cs))) : m->a->str;
+        jstr *key = (m->fl & NF_COMPUTED) ? js_intern(rt, js_tokey(rt, eval(rt, m->a, cs))) : m->a->str;
         jv f = make_closure(rt, m->b, cs, target);
         if (m->fl & (NF_GETTER | NF_SETTER)) js_def_acc(rt, target, key, (m->fl & NF_GETTER) ? f : jundef(), (m->fl & NF_SETTER) ? f : jundef(), 0);
         else js_def(rt, target, key, f, 0);
@@ -2155,7 +2162,7 @@ static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc)
         if (!(m->fl & NF_FIELD) || !(m->fl & NF_STATIC)) continue;
         if (!m->a) { jv f = make_closure(rt, m->b, cs, ctor); js_call(rt, f, jobjv(ctor), 0, 0); continue; }   /* static { ... } */
         struct scope *fs = new_scope(rt, cs, 0, 0); fs->is_fn = 1; fs->this_v = jobjv(ctor); fs->home = ctor;
-        jstr *key = (m->fl & NF_COMPUTED) ? js_tostr(rt, eval(rt, m->a, cs)) : m->a->str;
+        jstr *key = (m->fl & NF_COMPUTED) ? js_tokey(rt, eval(rt, m->a, cs)) : m->a->str;
         js_def(rt, ctor, js_intern(rt, key), m->b ? eval(rt, m->b, fs) : jundef(), CAMPO_FL(m, key));
     }
     return jobjv(ctor);

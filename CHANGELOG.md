@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1318_NORMA -->
+### JavaScript más cerca de la norma (1318)
+
+- Los nombres con escapes, los símbolos y las propiedades de las funciones se comportan como en Chrome.
+
 <!-- SOMA_1317_RECORRIDOS -->
 ### Páginas con mucha actividad (1317)
 

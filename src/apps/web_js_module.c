@@ -326,7 +326,7 @@ static jv n_modtransform(struct jrt *rt, jv thisv, jv *args, int argc, int magic
     jv r = jstrv(js_str_new(rt, o.p ? o.p : "", o.len)); wb_free(&o); return r;
 }
 jv js_enlace(struct jrt *rt, jobj *ns, jstr *key);                       /* web_js_run.c */
-static jv n_enlace(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { (void)thisv; (void)magic; if (ARG(0).t != JT_OBJ) return jundef(); jstr *k = js_intern(rt, js_tostr(rt, ARG(1))); return js_enlace(rt, args[0].u.o, k); }
+static jv n_enlace(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { (void)thisv; (void)magic; if (ARG(0).t != JT_OBJ) return jundef(); jstr *k = js_intern(rt, js_tokey(rt, ARG(1))); return js_enlace(rt, args[0].u.o, k); }
 /* SOMA_858_CHATGPT: __evalNombre(fuente, url): eval indirecto que apunta de que archivo es el texto (las trazas de los modulos) */
 static jv n_evalnombre(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {

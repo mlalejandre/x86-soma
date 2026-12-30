@@ -352,7 +352,10 @@ jobj *js_native(struct jrt *rt, const char *name, jnative f, int nargs, int magi
 void  js_method(struct jrt *rt, jobj *o, const char *name, jnative f, int nargs, int magic);
 void  js_getter(struct jrt *rt, jobj *o, const char *name, jnative get, jnative set, int magic);
 /* conversion */
-jstr *js_tostr(struct jrt *rt, jv v);
+jstr *js_tostr(struct jrt *rt, jv v); jstr *js_tokey(struct jrt *rt, jv v);
+/* SOMA_1318: name y length de una funcion: salen de ella sin guardarse; no se escriben, pero se pueden borrar: se apunta en extensible (2: length, 4: name) */
+#define FN_CLS(o) ((o)->cls == JC_FUNC || (o)->cls == JC_NATIVE || (o)->cls == JC_BOUND)
+#define FN_SUYA(rt, o, k) (((k) == (rt)->s_length && !((o)->extensible & 2)) || ((k) == (rt)->s_name && !((o)->extensible & 4)))
 f64   js_tonum(struct jrt *rt, jv v);
 int   js_truthy(jv v);
 jv    js_toprim(struct jrt *rt, jv v, int hint_str);

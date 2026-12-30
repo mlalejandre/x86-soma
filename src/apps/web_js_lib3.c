@@ -459,7 +459,7 @@ static jv date_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (argc == 1) {
         jv a = args[0]; if (a.t == JT_OBJ && a.u.o->cls == JC_DATE) return date_new(rt, tv(a), proto);
         a = js_toprim(rt, a, 0);
-        if (a.t == JT_STR) { int64_t t; if (parse_date(a.u.s->d, &t)) return date_new(rt, f64_from_i64(t), proto); return date_new(rt, F64_NAN, proto); }
+        if (a.t == JT_STR && !ES_SIM(a.u.s)) { int64_t t; if (parse_date(a.u.s->d, &t)) return date_new(rt, f64_from_i64(t), proto); return date_new(rt, F64_NAN, proto); }
         return date_new(rt, time_clip(js_tonum(rt, a)), proto);
     }
     f64 v[7] = { 0, 0, F64_ONE, 0, 0, 0, 0 }; for (int i = 0; i < 7 && i < argc; i++) v[i] = js_tonum(rt, args[i]);

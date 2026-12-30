@@ -163,6 +163,13 @@ static jv builtin_exec(struct jrt *rt, jobj *re, jstr *s)
     if (use) set_li_b(rt, re, s, (uint32_t)caps[1]);
     return build_result(rt, re, s, caps, s0);
 }
+static jobj *this_re(struct jrt *rt, jv t, const char *q);
+static jv re_compile(struct jrt *rt, jv thisv, jv *args, int argc, int magic)      /* SOMA_1318: de antes de ES5, y sigue en uso */
+{
+    (void)magic; jobj *re = this_re(rt, thisv, "RegExp.prototype.compile"), *n; if (re->proto != rt->p_regexp) js_throw_err(rt, E_TYPE, "RegExp.prototype.compile called on incompatible receiver");
+    if (ARG(0).t == JT_OBJ && args[0].u.o->cls == JC_REGEXP) n = js_regex_new(rt, args[0].u.o->u.re.src, args[0].u.o->u.re.flags); else n = js_regex_new(rt, IS_UNDEF(ARG(0)) ? rt->s_empty : js_tostr(rt, args[0]), IS_UNDEF(ARG(1)) ? rt->s_empty : js_tostr(rt, args[1]));
+    re->u.re = n->u.re; js_put(rt, thisv, js_intern_c(rt, "lastIndex"), jnum(0)); return thisv;
+}
 static jv re_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jobj *re = this_re(rt, thisv, "RegExp.prototype.exec"); jstr *s = js_tostr(rt, ARG(0)); (void)magic;
@@ -284,7 +291,7 @@ void js_regex_init(struct jrt *rt)
         static const char *const A[] = { "$&", 0, 0, 0, 0, 0, 0, 0, 0, 0, "$+", "$`", "$'", "$_" };
         for (int i = 0; i < 14; i++) { js_getter(rt, c, N[i], re_estatica, 0, i); if (A[i]) js_getter(rt, c, A[i], re_estatica, 0, i); }
     }
-    js_method(rt, proto, "exec", re_exec, 1, 0); js_method(rt, proto, "test", re_test, 1, 0); js_method(rt, proto, "toString", re_tostring, 0, 0);
+    js_method(rt, proto, "compile", re_compile, 2, 0); js_method(rt, proto, "exec", re_exec, 1, 0); js_method(rt, proto, "test", re_test, 1, 0); js_method(rt, proto, "toString", re_tostring, 0, 0);
     js_getter(rt, proto, "source", re_getter, 0, -1); js_getter(rt, proto, "flags", re_getter, 0, -2);
     js_getter(rt, proto, "global", re_getter, 0, WRE_G); js_getter(rt, proto, "ignoreCase", re_getter, 0, WRE_I); js_getter(rt, proto, "multiline", re_getter, 0, WRE_M);
     js_getter(rt, proto, "dotAll", re_getter, 0, WRE_S); js_getter(rt, proto, "unicode", re_getter, 0, WRE_U); js_getter(rt, proto, "sticky", re_getter, 0, WRE_Y);

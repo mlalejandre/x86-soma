@@ -12,7 +12,7 @@ static void exc_text(struct jrt *rt, jv exc, const char *pre, char *buf, uint32_
         while (*p && k + 1 < cap) { if (*p == '\n' && ++lines >= 3) break; buf[k++] = *p == '\n' ? ' ' : *p; p++; }
         buf[k < cap ? k : cap - 1] = 0; return;
     }
-    jstr *s = exc.t == JT_OBJ ? js_inspect(rt, exc, 1) : js_tostr(rt, exc); wu_copy(buf + k, s->d, cap - k);
+    jstr *s = exc.t == JT_OBJ ? js_inspect(rt, exc, 1) : js_tokey(rt, exc); wu_copy(buf + k, s->d, cap - k);
 }
 #define ARG(i) ((i) < argc ? args[i] : jundef())
 static jobj *mkctor4(struct jrt *rt, const char *name, jnative f, int nargs, int magic, jobj *proto)
@@ -367,14 +367,19 @@ static void map_mete(struct jrt *rt, jobj *m, jv k, jv v, int st)
 }
 jv js_make_iterator(struct jrt *rt, jv src, int kind);
 struct mapinit { jobj *m; int is_map; };
+/* SOMA_1318: en un WeakMap o WeakSet valen los objetos y los simbolos propios (los de Symbol.for no) */
+static void clave_debil(struct jrt *rt, jobj *m, jv k)
+{
+    if (m->flag && k.t != JT_OBJ && !(k.t == JT_STR && ES_SIM(k.u.s) && memcmp(k.u.s->d + 2, "for:", 4))) js_throw_err(rt, E_TYPE, "Clave de %s no valida", m->cls == JC_MAP ? "WeakMap" : "WeakSet");
+}
 static int mapinit_cb(struct jrt *rt, jv item, void *ud)
 {
     struct mapinit *mi = (struct mapinit *)ud;
     if (mi->is_map) {
         if (item.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El elemento del iterable no es un par clave-valor");
-        jv k = js_getv(rt, item, jint(0)), v = js_getv(rt, item, jint(1)); int ix = find_key(rt, mi->m, k, 2);
+        jv k = js_getv(rt, item, jint(0)), v = js_getv(rt, item, jint(1)); clave_debil(rt, mi->m, k); int ix = find_key(rt, mi->m, k, 2);
         if (ix >= 0) mi->m->el[ix + 1] = v; else map_mete(rt, mi->m, k, v, 2);
-    } else if (find_key(rt, mi->m, item, 1) < 0) map_mete(rt, mi->m, item, item, 1);
+    } else { clave_debil(rt, mi->m, item); if (find_key(rt, mi->m, item, 1) < 0) map_mete(rt, mi->m, item, item, 1); }
     return 1;
 }
 static jv mapset_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)   /* 0 Map, 1 Set, 2 WeakMap, 3 WeakSet */
@@ -391,8 +396,8 @@ static jv mapset_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jobj *m = thisv.u.o; int is_map = m->cls == JC_MAP; int st = is_map ? 2 : 1;
     switch (magic) {
     case MP_GET: { int i = find_key(rt, m, ARG(0), st); return i >= 0 ? m->el[i + 1] : jundef(); }
-    case MP_SET: { if (m->flag && ARG(0).t != JT_OBJ) js_throw_err(rt, E_TYPE, "Clave de WeakMap no valida"); int i = find_key(rt, m, ARG(0), 2); if (i >= 0) m->el[i + 1] = ARG(1); else map_mete(rt, m, ARG(0), ARG(1), 2); return thisv; }
-    case SP_ADD: if (find_key(rt, m, ARG(0), 1) < 0) map_mete(rt, m, ARG(0), ARG(0), 1); return thisv;
+    case MP_SET: { clave_debil(rt, m, ARG(0)); int i = find_key(rt, m, ARG(0), 2); if (i >= 0) m->el[i + 1] = ARG(1); else map_mete(rt, m, ARG(0), ARG(1), 2); return thisv; }
+    case SP_ADD: clave_debil(rt, m, ARG(0)); if (find_key(rt, m, ARG(0), 1) < 0) map_mete(rt, m, ARG(0), ARG(0), 1); return thisv;
     case MP_HAS: return jbool(find_key(rt, m, ARG(0), st) >= 0);
     case MP_DELETE: {
         int i = find_key(rt, m, ARG(0), st); if (i < 0) return jbool(0);

@@ -17,7 +17,7 @@ void __asan_handle_no_return(void);
 #endif
 
 struct pjmp { struct pjmp *up; void *jb[5]; };
-struct tok { int type; char op[5]; jstr *str; f64 num; int nl; const char *start; int line; int kw; int big; };
+struct tok { int type; char op[5]; jstr *str; f64 num; int nl; const char *start; int line; int kw; int big; int esc; };      /* esc: una palabra reservada escrita con escapes: solo vale de nombre de propiedad */
 enum { TK_EOF = 0, TK_NUM, TK_STR, TK_TPL, TK_ID, TK_PUNCT, TK_REGEX };
 struct jfc { struct jfc *up; struct jfi *fi; int is_arrow; struct jlx *top; };   /* top: el contador (bcap) del cuerpo de la funcion; otro distinto = dentro de un bloque */
 struct ps {
@@ -76,6 +76,14 @@ static int is_kw(const char *s, uint32_t n)
 }
 /* SOMA_1126: tambien acaban un renglon los separadores U+2028 y U+2029 (E2 80 A8 y A9); los retornos de carro sueltos ya vienen cambiados (js_parse) */
 #define FIN_LIN(c, e) (*(c) == '\n' || ((uint8_t)*(c) == 0xE2 && (c) + 2 < (e) && (uint8_t)(c)[1] == 0x80 && ((uint8_t)(c)[2] | 1) == 0xA9))
+/* SOMA_1318: los blancos de fuera de ASCII (NBSP, los de imprenta, el chino): lo que ocupan, o 0. Dentro de un nombre lo acaban */
+static uint32_t blanco_u(const char *c, const char *e)
+{
+    const uint8_t *q = (const uint8_t *)c; if (q[0] == 0xC2) return c + 1 < e && q[1] == 0xA0 ? 2 : 0;
+    if ((q[0] < 0xE1 || q[0] > 0xE3) && q[0] != 0xEF) return 0;
+    if (c + 2 >= e) return 0;
+    return (q[0] == 0xE2 && ((q[1] == 0x80 && (q[2] <= 0x8A || q[2] == 0xAF || (q[2] | 1) == 0xA9)) || (q[1] == 0x81 && q[2] == 0x9F))) || (q[0] == 0xE1 && q[1] == 0x9A && q[2] == 0x80) || (q[0] == 0xE3 && q[1] == 0x80 && q[2] == 0x80) || (q[0] == 0xEF && q[1] == 0xBB && q[2] == 0xBF) ? 3 : 0;
+}
 static void skip_ws(struct ps *p)
 {
     for (;;) {
@@ -83,8 +91,7 @@ static void skip_ws(struct ps *p)
         if (c == '\n') { p->tok.nl = 1; p->line++; p->cur++; }
         else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v') p->cur++;
         else if ((uint8_t)c == 0xE2 && FIN_LIN(p->cur, p->e)) { p->tok.nl = 1; p->line++; p->cur += 3; }
-        else if ((uint8_t)c == 0xC2 && p->cur + 1 < p->e && (uint8_t)p->cur[1] == 0xA0) p->cur += 2;
-        else if ((uint8_t)c == 0xEF && p->cur + 2 < p->e && (uint8_t)p->cur[1] == 0xBB && (uint8_t)p->cur[2] == 0xBF) p->cur += 3;   /* SOMA_973: la marca del principio de un archivo cuenta como un blanco */
+        else if ((uint8_t)c >= 0xC2 && blanco_u(p->cur, p->e)) p->cur += blanco_u(p->cur, p->e);   /* SOMA_973: la marca del principio de un archivo cuenta como un blanco */
         else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '/') { while (p->cur < p->e && !FIN_LIN(p->cur, p->e)) p->cur++; }
         else if (c == '/' && p->cur + 1 < p->e && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (FIN_LIN(p->cur, p->e)) { p->tok.nl = 1; p->line++; } p->cur++; } p->cur += 2; }
         else if (c == '<' && p->cur + 3 < p->e && !memcmp(p->cur, "<!--", 4)) { while (p->cur < p->e && *p->cur != '\n') p->cur++; }
@@ -176,26 +183,31 @@ static void lex(struct ps *p)
     if (!lx_ok) lx_init();
     if ((++p->ntok & 255) == 0) wu_tick();   /* SOMA 189: analizar un script de megas tarda segundos en un equipo lento; hay que ceder la CPU (la GUI se congelaba y saltaba el vigilante) */
     skip_ws(p);
-    t->start = p->cur; t->line = p->line; t->kw = 0; t->str = 0; t->op[0] = 0; t->big = 0;
+    t->start = p->cur; t->line = p->line; t->kw = 0; t->str = 0; t->op[0] = 0; t->big = 0; t->esc = 0;
     if (p->cur >= p->e) { t->type = TK_EOF; return; }
     unsigned char c = (unsigned char)*p->cur;
     if (idstart(c) || c == '\\') {
         const char *s = p->cur; int esc = 0;
         if (c == '#') p->cur++;
-        while (p->cur < p->e && (idpart((unsigned char)*p->cur) || (*p->cur == '\\' && p->cur + 1 < p->e && p->cur[1] == 'u'))) { if (*p->cur == '\\') esc = 1; p->cur++; }
+        while (p->cur < p->e && (idpart((unsigned char)*p->cur) || (*p->cur == '\\' && p->cur + 1 < p->e && p->cur[1] == 'u'))) {
+            if ((uint8_t)*p->cur >= 0xC2 && blanco_u(p->cur, p->e)) break;
+            if (*p->cur == '\\') { esc = 1; if (p->cur + 2 < p->e && p->cur[2] == '{') while (p->cur < p->e && *p->cur != '}') p->cur++; }      /* \u{6F} */
+            p->cur++;
+        }
         if (esc) {   /* SOMA_188: escapes \uXXXX y \u{...} en identificadores (Angular: \u0275prov) */
             char b[256]; uint32_t k = 0;
             for (const char *q = s; q < p->cur && k + 5 < sizeof b; ) {
                 if (*q == '\\' && q + 1 < p->cur && q[1] == 'u') {
                     q += 2; uint32_t cp = 0;
-                    if (q < p->cur && *q == '{') { q++; while (q < p->cur && *q != '}') { char d = *q++; cp = cp * 16 + (uint32_t)(d <= '9' ? d - '0' : (d | 32) - 'a' + 10); } q++; }
-                    else for (int h = 0; h < 4 && q < p->cur; h++) { char d = *q++; cp = cp * 16 + (uint32_t)(d <= '9' ? d - '0' : (d | 32) - 'a' + 10); }
+                    if (q < p->cur && *q == '{') { q++; while (q < p->cur && *q != '}') { char d = *q++; if (hexd(d) < 0) perr(p, "nombre con un escape que no vale"); cp = cp * 16 + (uint32_t)(d <= '9' ? d - '0' : (d | 32) - 'a' + 10); } q++; }
+                    else for (int h = 0; h < 4; h++) { if (q >= p->cur) perr(p, "nombre con un escape que no vale"); char d = *q++; if (hexd(d) < 0) perr(p, "nombre con un escape que no vale"); cp = cp * 16 + (uint32_t)(d <= '9' ? d - '0' : (d | 32) - 'a' + 10); }
                     if (cp < 0x80) b[k++] = (char)cp; else if (cp < 0x800) { b[k++] = (char)(0xC0 | (cp >> 6)); b[k++] = (char)(0x80 | (cp & 63)); }
                     else if (cp < 0x10000) { b[k++] = (char)(0xE0 | (cp >> 12)); b[k++] = (char)(0x80 | ((cp >> 6) & 63)); b[k++] = (char)(0x80 | (cp & 63)); }
                     else { b[k++] = (char)(0xF0 | (cp >> 18)); b[k++] = (char)(0x80 | ((cp >> 12) & 63)); b[k++] = (char)(0x80 | ((cp >> 6) & 63)); b[k++] = (char)(0x80 | (cp & 63)); }
                 } else b[k++] = *q++;
             }
-            t->type = TK_ID; t->str = js_intern_n(p->rt, b, k); t->kw = 0;   /* un nombre con escapes nunca es palabra reservada */
+            for (uint32_t z = b[0] == '#', z0 = z; z < k; z++) if (!(z == z0 ? idstart(b[z]) && b[z] != '#' : idpart(b[z]))) perr(p, "nombre con un escape que no vale");
+            t->type = TK_ID; t->str = js_intern_n(p->rt, b, k); t->kw = 0; t->esc = is_kw(b, k);   /* un nombre con escapes nunca es palabra reservada */
         } else { t->type = TK_ID; t->str = js_intern_n(p->rt, s, (uint32_t)(p->cur - s)); t->kw = is_kw(s, (uint32_t)(p->cur - s)); }
         if (c == '#') { int ya = 0; for (struct jprv *q = p->prv; q && !ya; q = q->up) for (int i = 0; i < q->n && !ya; i++) if (q->nom[i] == t->str) { t->str = q->real[i]; ya = 1; } }
         p->prev_regex_ok = t->kw && !(wu_streq(t->str->d, "this") || wu_streq(t->str->d, "null") || wu_streq(t->str->d, "true") || wu_streq(t->str->d, "false") || wu_streq(t->str->d, "super"));
@@ -282,7 +294,7 @@ static void lex(struct ps *p)
 }
 static void next(struct ps *p) { p->prev2_start = p->prev_start; p->prev_start = p->tok.start; p->prev_end = p->cur; lex(p); }
 static int isp(struct ps *p, const char *op) { return p->tok.type == TK_PUNCT && p->tok.op[0] == op[0] && wu_streq(p->tok.op, op); }
-static int isid(struct ps *p, const char *name) { return p->tok.type == TK_ID && p->tok.str->d[0] == name[0] && wu_streq(p->tok.str->d, name); }
+static int isid(struct ps *p, const char *name) { return p->tok.type == TK_ID && !p->tok.esc && p->tok.str->d[0] == name[0] && wu_streq(p->tok.str->d, name); }
 static int eatp(struct ps *p, const char *op) { if (isp(p, op)) { next(p); return 1; } return 0; }
 static void expectp(struct ps *p, const char *op) { if (!eatp(p, op)) { char m[80]; wu_copy(m, "se esperaba '", sizeof m); uint32_t n = wu_strlen(m); wu_copy(m + n, op, sizeof m - n); n = wu_strlen(m); m[n++] = '\''; m[n] = 0; perr(p, m); } }
 static int eatid(struct ps *p, const char *name) { if (isid(p, name)) { next(p); return 1; } return 0; }
@@ -355,9 +367,12 @@ static void collect_names(struct ps *p, struct jn *pat, int isvar)
     default: break;
     }
 }
+/* SOMA_1318: una palabra reservada no sirve de nombre (let y yield, si no es modo estricto, si) */
+static int mal_id(struct ps *p, jstr *s) { return p->strict || !(wu_streq(s->d, "let") || (wu_streq(s->d, "yield") && !p->in_gen)); }
+static int mal_nombre(struct ps *p) { return mal_id(p, p->tok.str); }
 static jstr *ident_name(struct ps *p)
 {
-    if (p->tok.type != TK_ID) perr(p, "se esperaba un identificador");
+    if (p->tok.type != TK_ID || ((p->tok.kw || p->tok.esc) && mal_nombre(p))) perr(p, "se esperaba un identificador");
     jstr *s = p->tok.str; next(p); return s;
 }
 /* SOMA_523_NAVEGADOR: desde el principio de una expresion ${...} (tras "${"), hasta su "}": salta cadenas, plantillas anidadas,
@@ -486,6 +501,7 @@ static struct jn *parse_object_lit_in(struct ps *p)
         else if (eatp(p, ":")) { pr->b = parse_assign(p); if (!computed) pon_nombre(pr->b, pr->a->str); }
         else {
             if (pr->a->t != N_STR || computed) perr(p, "se esperaba ':'");
+            if (is_kw(pr->a->str->d, pr->a->str->len) && mal_id(p, pr->a->str)) perr(p, "se esperaba ':'");
             struct jn *id = mk(p, N_IDENT); id->str = pr->a->str; pr->b = id; fl |= NF_SHORT;
             if (p->fc && wu_streq(id->str->d, "arguments")) for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args |= 2; if (!f->is_arrow) break; }      /* { arguments } puede acabar siendo un sitio donde se escribe */
             if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->op = 0; as->a = id; as->b = parse_assign(p); pon_nombre(as->b, id->str); pr->b = as; }
@@ -559,7 +575,7 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
     } else if ((flags & NF_METHOD) && p->prev_start && p->prev_start < src0) { unsigned char c0 = (unsigned char)*p->prev_start; if (c0 == '_' || c0 == '$' || c0 == '#' || c0 >= 128 || (c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) src0 = p->prev_start; }
     if (!(flags & NF_METHOD) && !(flags & NF_ARROW)) {
         if (eatp(p, "*")) f->fl |= NF_GEN;   /* SOMA_183: generador */
-        if (p->tok.type == TK_ID && !isp(p, "(")) { f->str = p->tok.str; next(p); }
+        if (p->tok.type == TK_ID && !isp(p, "(")) { const int g0 = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0; if ((p->tok.kw || p->tok.esc) && mal_nombre(p)) perr(p, "se esperaba un identificador"); p->in_gen = g0; f->str = p->tok.str; next(p); }
     }
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->name = f->str; fi->src = src0; fi->casa = p->rt->de_casa;
     struct jfc fc; begin_fn(p, &fc, fi, 0);
@@ -657,8 +673,8 @@ static struct jn *parse_primary(struct ps *p)
     case TK_TPL: next(p); return parse_template(p, t.str, 0);
     case TK_REGEX: n = mk(p, N_REGEX); n->str = t.str; n->p = (void *)t.start; next(p); return n;
     case TK_ID: {
-        const char *s = t.str->d;
-        if (t.kw) {
+        const char *s = t.str->d; if (t.esc && mal_nombre(p)) perr(p, "palabra reservada con escapes");
+        if (t.kw && mal_nombre(p)) {
             if (wu_streq(s, "this")) { next(p); return mk(p, N_THIS); }
             if (wu_streq(s, "import")) {   /* SOMA_188: import() dinamico en scripts clasicos e import.meta (fuera de modulos: objeto vacio) */
                 next(p);
@@ -913,7 +929,7 @@ static struct jn *parse_stmt(struct ps *p)
         if (eatp(p, ";")) return mk(p, N_EMPTY);
     }
     if (t.type == TK_ID) {
-        const char *s = t.str->d;
+        const char *s = t.str->d; if (t.esc && mal_nombre(p)) perr(p, "palabra reservada con escapes");
         if (t.kw) {
             if (wu_streq(s, "var") || wu_streq(s, "const") || (wu_streq(s, "let"))) {
                 next(p); n = parse_var(p, s[0] == 'v' ? 0 : s[0] == 'l' ? 1 : 2, 1); asi(p); return n;

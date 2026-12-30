@@ -1,0 +1,99 @@
+var \u{61}b=3;ab = 3
+class A{#\u{6F}=1;g(){return this.#o}};new A().g() = 1
+class B{#\u6F=1;g(){return this.#o}};new B().g() = EXC SyntaxError
+class C1{#<2118>=2;static #\u2118x=3;g(){return this.#\u2118+C1.# = 5
+var x1<2003>=<3000> 4<205f>;x1<a0>+<202f>1 = 5
+({\u{6d}ov:1}).mov = 1
+var <4e2d><6587>=7;<4e2d><6587> = 7
+""+Symbol() = EXC TypeError
+`${Symbol()}` = EXC TypeError
+String(Symbol("a")) = Symbol(a)
+Symbol("a").toString() = Symbol(a)
++Symbol() = EXC TypeError
+Symbol()+1 = EXC TypeError
+[Symbol()].join() = EXC TypeError
+"a".concat(Symbol()) = EXC TypeError
+"a".indexOf(Symbol()) = EXC TypeError
+new String(Symbol()) = EXC TypeError
+parseInt(Symbol()) = EXC TypeError
+isNaN(Symbol()) = EXC TypeError
+Number(Symbol()) = EXC TypeError
+"abc".padEnd(5,Symbol()) = EXC TypeError
+"a".repeat(Symbol()) = EXC TypeError
+({})[Symbol()] = undefined
+new Date(Symbol()) = EXC TypeError
+Math.max(Symbol()) = EXC TypeError
+JSON.stringify(Symbol()) = undefined
+encodeURIComponent(Symbol()) = EXC TypeError
+new Error(Symbol()) = EXC TypeError
+[1].at(Symbol()) = EXC TypeError
+"x".split(Symbol()) = EXC TypeError
+new RegExp(Symbol()) = EXC TypeError
+Symbol()==1 = false
+`a`+{[Symbol.toPrimitive](){return Symbol()}} = EXC TypeError
+"a"<Symbol() = EXC TypeError
+new Array(Symbol()).length = 1
+Array.from({length:Symbol()}) = EXC TypeError
+[].concat(Symbol()).length = 1
+Object(Symbol())+"" = EXC TypeError
+1n+Symbol() = EXC TypeError
+1 = 1
+(function(a,b){}).length=5 = 5
+(function(){var f=function(a){};return [delete f.length,f.le = true,0,false
+(function(){var f=function g(){};return [delete f.name,f.nam = true,,false
+(function(){var f=function g(){};f.name="z";return f.name})( = g
+(function(){var f=function g(){};Object.defineProperty(f,"na = z
+(function(){var f=Math.max;return [f.length,f.name,delete f. = 2,max,true,0
+(function(){class A{static name(){}};return typeof A.name})( = function
+(function(){class A{static length=9};return A.length})() = 9
+Object.getOwnPropertyNames(function(a){}).sort().join() = length,name,prototype
+Object.getOwnPropertyNames(()=>1).sort().join() = length,name
+Object.getOwnPropertyNames(class{}).sort().join() = length,name,prototype
+(function(){var f=function(){};f.x=1;var r="";for(var k in f = x
+var rr=/a/g;rr.compile("b","i");rr.flags+rr.source+rr.lastIn = ib0
+Number.prototype.toString() = 0
+Number.prototype.toFixed(1) = 0.0
+String.prototype.length = 0
+Boolean.prototype.valueOf() = false
+new WeakMap([[Symbol(),1]]) instanceof WeakMap = true
+new WeakSet([Symbol.iterator]).has(Symbol.iterator) = true
+new WeakRef(Symbol()) instanceof WeakRef = true
+(function(){var w=new WeakMap(),s=Symbol();w.set(s,3);return = 3
+new WeakMap().get(Symbol()) = undefined
+new WeakMap().set(1,1) = EXC TypeError
+new WeakMap().set(Symbol.for("a"),1) = EXC TypeError
+[..."a\u{1F600}b"].length = 3
+Array.prototype.length = 0
+Object.prototype.toString.call(Number.prototype) = [object Number]
+(5).constructor.prototype.constructor===Number = true
+new BigInt64Array(2).fill(3n).copyWithin(0,1).join() = 3,3
+new BigInt64Array([3n,1n,2n]).sort().join() = 1,2,3
+new BigUint64Array([1n,2n]).map(x=>x*2n).join() = 2,4
+Object.prototype.toString.call(new BigInt64Array(1)) = [object BigInt64Array]
+new BigInt64Array(new ArrayBuffer(16),8).length = 1
+new Uint8Array(new BigInt64Array([258n]).buffer).slice(0,2). = 2,1
+BigInt64Array.from([1n]).at(0)+1n = 2
+new BigInt64Array([5n]).with(0,6n)[0] = 6
+new BigInt64Array([5n]) instanceof Object.getPrototypeOf(Uin = true
+BigInt64Array.BYTES_PER_ELEMENT = 8
+var def\u{61}ult=1 = EXC SyntaxError
+v\u0061r=1 = EXC SyntaxError
+({def\u0061ult:3}).default = 3
+({cl\u0061ss(){return 4}}).class() = 4
+var class=1 = EXC SyntaxError
+var yield=5;yield = 5
+(function(){"use strict";var yield=1}) = EXC SyntaxError
+function enum(){} = EXC SyntaxError
+(function(a,case){}) = EXC SyntaxError
+(class{static def\u0061ult=6}).default = 6
+var \u{20}a=1 = EXC SyntaxError
+var a\u{2d}b=1 = EXC SyntaxError
+cl\u0061ss Q{} = EXC SyntaxError
+[{if:1}.if,{new:2}.new] = 1,2
+(()=>{var {if:a}={if:8};return a})() = 8
+(()=>{var {if}={if:8}})() = EXC SyntaxError
+(()=>{let s=Symbol(),m=new WeakMap([[s,1]]),w=new WeakSet([s = 1,true,true,false
+new WeakMap([[Symbol.for("x"),1]]) = EXC TypeError
+new WeakSet().add(1) = EXC TypeError
+(()=>{var r=/a/g;r.compile("b","i");return [r.source,r.flags = b,i,true
+(()=>{var b=new BigInt64Array([1n,2n,3n]);return [b.with(0,9 = 9,2,3|2,3,3|2,3,3|3,3,2|true|

@@ -409,7 +409,7 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 | **11** | CSS que falta, por este orden: `color-scheme`, `::first-letter`, `CSS.supports('selector(&)')`, `@scope`, `overscroll-behavior`, `content-visibility` | Lo que más webs usan de lo que falta | Bajo cada uno |
 | **12** | Seguridad: ver la lista de abajo | | Medio |
 | **13** | VP9 y Opus en `MediaSource` | Más calidades en YouTube | Alto (descodificadores) |
-| **14** | La norma: nombres privados con escapes (438 pruebas, un fallo), campos de clase, `TypedArray`, `Promise.allSettled` y `any` | Con A1 hecho, cada grupo es un parche pequeño | Bajo cada uno |
+| **14** | **Empezado en el [1314](PARCHE_1314_INSTRUCCIONES.md) y el [1318](PARCHE_1318_NORMA.md)** (72,8 %; quedan sobre todo los errores de sintaxis que se deben dar al leer). La norma: nombres privados con escapes (438 pruebas, un fallo), campos de clase, `TypedArray`, `Promise.allSettled` y `any` | Con A1 hecho, cada grupo es un parche pequeño | Bajo cada uno |
 | **15** | Lo que quedó de la fluidez: fondos fijos al desplazarse, SSE2 y AVX2 para mover puntos, repartir entre núcleos | `docs/NAVEGADOR_FLUIDEZ.md` | Medio |
 
 **Seguridad y privacidad.** He buscado en el código y esto es lo que no he encontrado; hay que confirmarlo con una página de prueba antes de darlo por cierto:

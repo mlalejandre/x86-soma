@@ -104,7 +104,7 @@ static void rep_fn(struct jrt *rt, void *u)
             if (!named && lines < 2) k = k0;   /* un unico "at script:1" no aporta nada a (l:N); SOMA_1109: con dos o mas, aunque sean funciones sin nombre, si */
             tmp[k] = 0; }
     } else if (IS_UNDEF(e) && rt->errbuf[0]) wu_copy(tmp, rt->errbuf, sizeof tmp);
-    else { jstr *s = e.t == JT_OBJ ? js_inspect(rt, e, 1) : js_tostr(rt, e); wu_copy(tmp, s->d, sizeof tmp); }
+    else { jstr *s = e.t == JT_OBJ ? js_inspect(rt, e, 1) : js_tokey(rt, e); wu_copy(tmp, s->d, sizeof tmp); }
     uint32_t k = wu_copy(r->out, "Uncaught ", r->max); k += wu_copy(r->out + k, tmp, r->max - k);
     if (rt->cur_line > 0 && k + 16 < r->max) { r->out[k++] = ' '; r->out[k++] = '('; r->out[k++] = 'l'; r->out[k++] = ':'; k += (uint32_t)wu_itoa(rt->cur_line, r->out + k);
 #ifdef WJS_DEBUG_COL

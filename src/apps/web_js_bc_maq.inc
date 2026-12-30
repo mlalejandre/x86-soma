@@ -160,7 +160,7 @@ static __attribute__((noinline)) void bc_stfv(struct jrt *rt, struct bcvar *e, s
 static __attribute__((noinline)) void bc_odef(struct jrt *rt, jobj *o, jv *v, struct jn *p, struct scope *sc)
 {
     if (p->t == N_SPREAD) { obj_mete_todo(rt, o, v[0]); return; }
-    jstr *key = (p->fl & NF_COMPUTED) ? js_tostr(rt, v[1]) : p->a->str; key = js_intern(rt, key);
+    jstr *key = (p->fl & NF_COMPUTED) ? js_tokey(rt, v[1]) : p->a->str; key = js_intern(rt, key);
     if (p->fl & (NF_GETTER | NF_SETTER)) { jv f = make_closure(rt, p->b, sc, o); js_def_acc(rt, o, key, (p->fl & NF_GETTER) ? f : jundef(), (p->fl & NF_SETTER) ? f : jundef(), JP_ENUM); }
     else if (p->fl & NF_METHOD) js_def(rt, o, key, make_closure(rt, p->b, sc, o), JP_ENUM);
     else if (key == rt->s_proto && !(p->fl & (NF_SHORT | NF_COMPUTED))) { if (v[0].t == JT_OBJ) o->proto = v[0].u.o; else if (v[0].t == JT_NULL) o->proto = 0; }
@@ -176,7 +176,7 @@ static __attribute__((noinline)) jv bc_objl(struct jrt *rt, struct bclit *l, jv 
 }
 static __attribute__((noinline)) void bc_tostr(struct jrt *rt, jv *v, int clave)
 {
-    if (clave) { if (v->t == JT_OBJ) *v = js_toprim(rt, *v, 1); if (v->t != JT_STR && v->t != JT_NUM) *v = jstrv(js_tostr(rt, *v)); return; }
+    if (clave) { if (v->t == JT_OBJ) *v = js_toprim(rt, *v, 1); if (v->t != JT_STR && v->t != JT_NUM) *v = jstrv(js_tokey(rt, *v)); return; }
     if (v->t == JT_OBJ) *v = js_toprim(rt, *v, 1);
     if (v->t == JT_STR) { if (ES_SIM(v->u.s)) js_throw_err(rt, E_TYPE, "Cannot convert a Symbol value to a string"); return; }
     *v = jstrv(js_tostr(rt, *v));
@@ -242,9 +242,9 @@ static __attribute__((noinline)) jv bc_arrp(struct jrt *rt, jv v, uint32_t n)
 }
 static __attribute__((noinline)) jv bc_oresto(struct jrt *rt, jv val, jobj *us)
 {
-    jobj *resto = js_obj_new(rt, rt->p_object), *used = js_obj_new(rt, 0); for (uint32_t i = 0; i < us->alen; i++) js_def(rt, used, js_intern(rt, js_tostr(rt, us->el[i])), jundef(), 0);
+    jobj *resto = js_obj_new(rt, rt->p_object), *used = js_obj_new(rt, 0); for (uint32_t i = 0; i < us->alen; i++) js_def(rt, used, js_intern(rt, js_tokey(rt, us->el[i])), jundef(), 0);
     if (val.t == JT_OBJ && (val.u.o->cls == JC_OBJECT || val.u.o->cls == JC_FUNC)) { for (uint32_t i = 0; i < val.u.o->np; i++) { struct jprop pv, *pp = js_ver(val.u.o, (int)i, &pv); if ((pp->flags & JP_ENUM) && js_pos(used, pp->key) < 0) js_def(rt, resto, pp->key, (pp->flags & JP_ACC) ? js_get(rt, val, pp->key) : pp->val, JP_ENUM); } }
-    else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tostr(rt, ks->el[i])); if (js_pos(used, k) < 0) js_def(rt, resto, k, js_get(rt, val, k), JP_ENUM); } }
+    else { jobj *ks = js_own_keys(rt, val, 0); for (uint32_t i = 0; i < ks->alen; i++) { jstr *k = js_intern(rt, js_tokey(rt, ks->el[i])); if (js_pos(used, k) < 0) js_def(rt, resto, k, js_get(rt, val, k), JP_ENUM); } }
     return jobjv(resto);
 }
 static __attribute__((noinline)) void bc_copia_ambito(struct jrt *rt, struct bcf *fr)      /* cada vuelta de un for con let tiene su propia copia */
@@ -419,7 +419,7 @@ static __attribute__((noinline)) int bc_corre(struct jrt *rt, int armado, jv *sa
     OP(GETI) {
         jv o = B, q = C; uint32_t n;
         if (o.t == JT_OBJ && q.t == JT_NUM && indice(q, &n)) { if (o.u.o->cls == JC_ARRAY) { if (n < o.u.o->alen) { jv v = o.u.o->el[n]; if (v.t != JT_UNDEF) { A = v; SIGUE; } } } else if (o.u.o->cls == JC_TYPED && n < js_ta_length(o.u.o)) { A = js_ta_get(o.u.o, n); SIGUE; } }
-        GUARDA(); if (o.t <= JT_NULL) js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", js_tostr(rt, q)->d);
+        GUARDA(); if (o.t <= JT_NULL) js_throw_err(rt, E_TYPE, "No se pueden leer propiedades de %s (leyendo '%s')", o.t == JT_NULL ? "null" : "undefined", js_tokey(rt, q)->d);
         A = js_getv(rt, o, q); SIGUE;
     }
     OP(SETI) {
@@ -429,7 +429,7 @@ static __attribute__((noinline)) int bc_corre(struct jrt *rt, int armado, jv *sa
     }
     OP(LEN) { jv v = B; if (v.t == JT_OBJ && v.u.o->cls == JC_ARRAY) { A = jint(v.u.o->alen); SIGUE; } if (v.t == JT_STR) { A = jint(js_u16len(v.u.s)); SIGUE; } GUARDA(); A = bc_len(rt, v); SIGUE; }
     OP(DELP) GUARDA(); A = bc_del(rt, B, f->ic[i->c].key); SIGUE;
-    OP(DELI) GUARDA(); A = bc_del(rt, B, js_tostr(rt, C)); SIGUE;
+    OP(DELI) GUARDA(); A = bc_del(rt, B, js_tokey(rt, C)); SIGUE;
     OP(CALL0) r[i->b + 1] = jundef();
     OP(CALL) {
         jv *b = &B; const jv q = b[0]; const int n = i->c; GUARDA();

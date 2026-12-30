@@ -533,7 +533,7 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 static jv string_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    jv v = argc ? (args[0].t == JT_STR && args[0].u.s->len > 2 && args[0].u.s->d[0] == '\377' && args[0].u.s->d[1] == '\376' ? jstrv(js_tostr(rt, js_call(rt, js_get(rt, jobjv(rt->p_symbol), js_intern_c(rt, "toString")), args[0], 0, 0))) : jstrv(js_tostr(rt, args[0]))) : jstrv(rt->s_empty);
+    jv v = argc ? (!rt->new_target && args[0].t == JT_STR && args[0].u.s->len > 2 && args[0].u.s->d[0] == '\377' && args[0].u.s->d[1] == '\376' ? jstrv(js_tostr(rt, js_call(rt, js_get(rt, jobjv(rt->p_symbol), js_intern_c(rt, "toString")), args[0], 0, 0))) : jstrv(js_tostr(rt, args[0]))) : jstrv(rt->s_empty);
     if (rt->new_target) { rt->new_target = 0; return jobjv(js_toobj(rt, v)); } return v;
 }
 static jv string_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
