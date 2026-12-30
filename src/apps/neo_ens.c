@@ -90,7 +90,7 @@ static struct ssim *anade(struct nens *e, const char *n)
     e->sim[i].nom = copia(n, dl(n)); if (!e->sim[i].nom) { e->memoria = 1; return 0; }
     e->sim_n++; return &e->sim[i];
 }
-static const char *const FUNCIONES[] = { "banco", "alto", "bajo", "definido", "color", "ancho", "altura", "casillas", "tamano", 0 };
+static const char *const FUNCIONES[] = { "banco", "alto", "bajo", "definido", "color", "ancho", "altura", "casillas", "tamano", "existe", 0 };
 static const char *const REGISTROS[] = { "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "sp", "pc", "sr", "ccr", "usp", 0 };
 static const char *const REG_Z[] = { "a", "b", "c", "d", "e", "h", "l", "i", "r", "af", "bc", "de", "hl", "ix", "iy", "sp", "ixh", "ixl", "iyh", "iyl", "nz", "z", "nc", "po", "pe", "p", "m", 0 };
 static int en_lista(const char *const *L, const char *s, uint32_t n) { for (int i = 0; L[i]; i++) if (igual_i(s, n, L[i])) return i + 1; return 0; }
@@ -141,12 +141,13 @@ static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t
 static const struct mmed *mide(struct nens *e, const char *ruta)
 {
     for (uint32_t i = 0; i < e->med_n; i++) if (dig(e->med[i].ruta, ruta)) return &e->med[i];
-    uint8_t *d = 0; int n = e->es->lee(e->es->ctx, ruta, &d);
+    uint8_t *d = 0, cab[24]; int n, k; uint32_t tot = 0;
+    if (e->es->trozo) { k = e->es->trozo(e->es->ctx, ruta, 0, cab, sizeof cab, &tot); n = k < 0 || tot > 0x7FFFFFFFu ? -1 : (int)tot; }   /* SOMA_1408 */
+    else { n = e->es->lee(e->es->ctx, ruta, &d); k = n < 24 ? n : 24; if (n >= 0) { dmov(cab, d, (uint32_t)k); deco_free(d); } }
     if (n < 0) { error2(e, "no encuentro el archivo ", ruta, 0); return 0; }
-    struct mmed *v = (struct mmed *)crece(e->med, &e->med_cap, e->med_n, sizeof *v); if (!v) { deco_free(d); e->memoria = 1; return 0; }
+    struct mmed *v = (struct mmed *)crece(e->med, &e->med_cap, e->med_n, sizeof *v); if (!v) { e->memoria = 1; return 0; }
     e->med = v; v += e->med_n; v->n = n; v->w = v->h = 0;
-    if (n >= 24 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') { v->w = be32(d + 16); v->h = be32(d + 20); }
-    deco_free(d);
+    if (k == 24 && cab[0] == 0x89 && cab[1] == 'P' && cab[2] == 'N' && cab[3] == 'G') { v->w = be32(cab + 16); v->h = be32(cab + 20); }
     v->ruta = copia(ruta, dl(ruta)); if (!v->ruta) { e->memoria = 1; return 0; }
     e->med_n++; return v;
 }
@@ -249,10 +250,11 @@ static int64_t e_uno_(struct nens *e, const char **ps, int *mal)
     int fn = *q != '.' && *s == '(' ? en_lista(FUNCIONES, n, dl(n)) : 0;
     if (fn) {
         s++;
-        if (fn >= 6) {                                                     /* ancho, altura, casillas, tamano("archivo") */
+        if (fn >= 6) {                                                     /* ancho, altura, casillas, tamano, existe("archivo") */
             char ru[128]; if (ruta_(e, &s, ru, sizeof ru)) { *mal = 2; return 0; }
             s = sal(s); if (*s != ')') { *mal = 1; return 0; }
             *ps = s + 1;
+            if (fn == 10) { uint8_t *d = 0; int k = e->es->lee(e->es->ctx, ru, &d); if (k >= 0) deco_free(d); return k >= 0; }
             const struct mmed *m = fn == 9 ? mide(e, ru) : mide_png(e, ru); if (!m) { *mal = 2; return 0; }
             return fn == 6 ? m->w : fn == 7 ? m->h : fn == 8 ? (int64_t)((m->w + 15) / 16) * ((m->h + 15) / 16) : m->n;
         }
@@ -412,6 +414,14 @@ static APARTE void incbin(struct nens *e, const char *r)
     if (n < 0) n = m->n - des;
     if (des < 0 || n < 0 || des + n > m->n) { error2(e, "incbin: ", ru, " es m\303\241s corto que eso"); return; }
     uint8_t *o = hueco(e, (uint32_t)n); if (!o || !n) return;
+    if (e->es->trozo) {                                                    /* SOMA_1408: directo a su sitio, sin otra copia en memoria */
+        for (uint32_t h = 0; h < (uint32_t)n; ) {
+            uint32_t tot = 0; int k = e->es->trozo(e->es->ctx, ru, (uint32_t)des + h, o + h, (uint32_t)n - h, &tot);
+            if (k <= 0 || tot != (uint32_t)m->n) { error2(e, ru, " ha cambiado mientras se montaba", 0); return; }
+            h += (uint32_t)k;
+        }
+        return;
+    }
     uint8_t *d = 0; int k = e->es->lee(e->es->ctx, ru, &d);
     if (k != m->n) { if (k >= 0) deco_free(d); error2(e, ru, " ha cambiado mientras se montaba", 0); return; }
     dmov(o, d + des, (uint32_t)n); deco_free(d);

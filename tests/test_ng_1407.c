@@ -15,7 +15,7 @@ static struct { const char *r; uint8_t *d; int n; int mio; } F[16]; static int N
 static void pon(const char *r, const void *d, int n) { for (int i = 0; i < NF; i++) if (!strcmp(F[i].r, r)) { if (F[i].mio) free(F[i].d); F[i].d = malloc((size_t)n + 1); memcpy(F[i].d, d, (size_t)n); F[i].n = n; F[i].mio = 1; return; }
     F[NF].r = r; F[NF].d = malloc((size_t)n + 1); memcpy(F[NF].d, d, (size_t)n); F[NF].n = n; F[NF++].mio = 1; }
 static int lee(void *c, const char *r, uint8_t **d) { (void)c; for (int i = 0; i < NF; i++) if (!strcmp(F[i].r, r)) { *d = malloc((size_t)F[i].n + 1); memcpy(*d, F[i].d, (size_t)F[i].n); return F[i].n; } return -1; }
-static const struct deco_es ES = { 0, 0, lee, 0, 0 };
+static const struct deco_es ES = { 0, 0, lee, 0, 0, 0 };
 static struct nens_res r; static int x;
 static void monta(const char *t) { static const struct nens_def D[] = { { "PROYECTO_NGH", 0x1407 } }; nens_libera(&r); pon("a.asm", t, (int)strlen(t)); x = nens_monta(&ES, "a.asm", D, 1, &r); }
 /* los bytes de P desde off, en hexadecimal */
@@ -59,7 +59,7 @@ int main(void)
     DA("A = 2\n if A==1\n dc.b 1\n elseif A==2\n dc.b 2\n if 0\n dc.b 9\n else\n dc.b 3\n endif\n else\n dc.b 4\n endif\n ifdef A\n dc.b 5\n endif\n ifndef A\n esto no se mira\n endif", "020305");
     DA("macro fila n\n if \\n\n dc.b \\n\n fila \\n-1\n endif\nendm\n fila 3\n dc.b 0", "03020100"); DA("rsreset\nx rs.b 1\ny rs.w 1\nz rs.l 2\nT rs.b 0\n dc.b x,y,z,T", "0002040c");
     DA("* comentario\n dc.b 1 ; otro \"\n dc.b ';',\"; no\" ; si", "013b3b206e6f"); DA(" dc.b 1\n even\n dc.b 2\n align 8\n dc.b 3\n org $10\n dc.b 4", "01000200000000000" "3ffffffffffffff04");
-    pon("cod/b.asm", "Bb: dc.w 7\n", 11); DA(" include \"cod/b.asm\"\n dc.w Bb", "00070000"); pon("d.bin", "0123456789", 10); DA(" incbin \"d.bin\"\n incbin \"d.bin\",8\n incbin \"d.bin\",2,3\n dc.b tamano(\"d.bin\")", "3031323334353637383938393233340a");
+    pon("cod/b.asm", "Bb: dc.w 7\n", 11); DA(" include \"cod/b.asm\"\n dc.w Bb", "00070000"); pon("d.bin", "0123456789", 10); DA(" incbin \"d.bin\"\n incbin \"d.bin\",8\n incbin \"d.bin\",2,3\n dc.b tamano(\"d.bin\"),existe(\"d.bin\"),existe(\"e.bin\")", "3031323334353637383938393233340a0100");
     /* graficos */
     {   static uint32_t px[32 * 32]; for (int i = 0; i < 32 * 32; i++) { int cx = i % 32 / 16, cy = i / 32 / 16; px[i] = i % 32 % 16 == 0 ? 0xFFFF00FFu : 0xFF000000u | (uint32_t)(cx * 0x800000 + cy * 0x8000 + 0x10); }
         uint32_t n; uint8_t *d = deco_png_hace(px, 32, 32, &n); pon("g.png", d, (int)n); deco_free(d);

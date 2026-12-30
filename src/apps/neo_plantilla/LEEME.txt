@@ -1,0 +1,19 @@
+%NOMBRE%
+
+Un juego de Neo Geo hecho con SOMA. Ya funciona: se mueve al personaje con la palanca y A salta.
+
+Para montarlo y jugarlo, en la Terminal:
+
+  megadrive neogeo juega %NOMBRE%
+
+proyecto.txt         el nombre del juego, el autor y su numero
+codigo/principal.asm el juego: empieza por aqui
+codigo/graficos.asm  que dibujos lleva y con que nombre se usan
+codigo/cabecera.asm  lo que la consola busca al principio del cartucho
+codigo/neogeo.asm    los nombres de las direcciones de la consola
+sonido/principal.asm el programa del sonido (el otro procesador, un Z80)
+graficos/            los dibujos, en PNG: cambialos y vuelve a montar
+salida/              lo que sale: juego.neo, y en informe.txt cuanto ocupa
+
+En los PNG, lo transparente (o el magenta puro) no se pinta, y caben 15 colores.
+El lenguaje se explica en docs/NEOGEO_ENSAMBLADOR.md.

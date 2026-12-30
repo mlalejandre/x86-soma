@@ -2946,6 +2946,7 @@ static const char *salta(const char *s) { while (*s == ' ') s++; return s; }
 static const char *palabra(const char *s, const char *w) { s = salta(s); uint32_t n = sl(w); for (uint32_t i = 0; i < n; i++) if (baja(s[i]) != w[i]) return 0; if (s[n] && s[n] != ' ') return 0; return salta(s + n); }
 #include "md_jugador.inc"                                              /* SOMA_726_JUGADOR */
 #include "md_deco.inc"                                                 /* SOMA_731_DECONSTRUCTOR */
+#include "md_proyecto.inc"   /* SOMA_1408_NEOGEO_PROYECTO: los proyectos de Neo Geo */
 /* el jugador desde el agente (orquesta.c): en el turno de la ventana (toca la biblioteca y la Juegoteca) */
 int md_app_jugador_agente(const char *frase, char *out, uint32_t max)
 {
@@ -3172,6 +3173,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
     }
     if ((r = palabra(args, "neogeo"))) {                                 /* SOMA_724_BARRAS_NEOGEO: megadrive neogeo [auto|aes|mvs] */
         conf_carga();                                                   /* SOMA_913_CONF_GUARDA: sin la ventana abierta, no pisar lo guardado */
+        if (py_ordenes(r, out, max, &p)) return 1;                      /* SOMA_1408_NEOGEO_PROYECTO */
         if (palabra(r, "auto")) ng_modo_pon(0); else if (palabra(r, "aes")) ng_modo_pon(1); else if (palabra(r, "mvs")) ng_modo_pon(2);
         else if (palabra(r, "bios")) {                                  /* SOMA_1402_NEOGEO_BIOS */
             const char *q = palabra(r, "bios");
@@ -3185,7 +3187,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
             else { put(out, max, &p, "Uso: megadrive neogeo cartucho 1|2   (Garou y Metal Slug 3 salieron con dos chips distintos: si uno no arranca, prueba el otro)\n"); return 1; }
             conf_guarda();
         }
-        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs | megadrive neogeo bios soma|mia | megadrive neogeo cartucho 1|2\n"); return 1; }
+        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs | megadrive neogeo bios soma|mia | megadrive neogeo cartucho 1|2\nPara crear juegos: megadrive neogeo nuevo <nombre> | juega | monta | exporta | informe | proyectos\n"); return 1; }
         static const char *const T[3] = { "autom\303\241tico (seg\303\272n la BIOS)", "AES (consola)", "MVS (recreativa)" };
         put(out, max, &p, "Neo Geo: "); put(out, max, &p, T[g_ng_modo % 3]);
         put(out, max, &p, g_ng_soma ? ", con la BIOS de SOMA. Cuenta al abrir el juego.\n" : ", con tu BIOS (si no tienes, la de SOMA).\n");

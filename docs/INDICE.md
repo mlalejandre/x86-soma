@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1076 documentos.
+1077 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1408 | [crear un juego de Neo Geo desde SOMA](PARCHE_1408_NEOGEO_PROYECTO.md) |
 | 1407 | [un ensamblador para crear juegos de Neo Geo](PARCHE_1407_NEOGEO_ENSAMBLADOR.md) |
 | 1406 | [los cartuchos de Neo Geo con chips propios](PARCHE_1406_NEOGEO_CHIPS.md) |
 | 1405 | [los `.zip` de Neo Geo, montados como en la placa](PARCHE_1405_NEOGEO_ZIP.md) |

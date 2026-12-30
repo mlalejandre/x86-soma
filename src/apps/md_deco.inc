@@ -8,6 +8,7 @@
  * En x86_64 el trabajo lo hace el proceso aislado decosvc (ring 3): aqui solo se escriben y se leen los archivos que pide, con la
  * ruta comprobada. En AArch64 (y en las pruebas del anfitrion), aqui mismo. */
 #include "deco.h"
+#include "neo_proy.h"                                                  /* SOMA_1408_NEOGEO_PROYECTO: op 3 nuevo, 4 monta, 5 exporta */
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
 #define DECO_REMOTO 1
 #include "deco_abi.h"
@@ -30,6 +31,7 @@ struct dc {
     char rom_nombre[64];
     char carpeta[200], titulo[96], rom[224];
     uint32_t partidas;                  /* SOMA_907_DECO_RECORRIDO: tus partidas que se copiaron a la carpeta */
+    int jugar;                           /* SOMA_1408: al acabar de montar el proyecto, abrirlo */
     int hecho;                           /* la carpeta existe (de antes o recien hecha) */
     int rehecha, rehecha_r, rehecha_id; uint32_t rehecha_cambios; char rehecha_err[300];
     uint32_t *prev; int pw, ph;
@@ -76,10 +78,10 @@ static const char *dc_base(void)
     return vfs_write(DC_BASE "/LEEME.txt", L, sizeof L - 1) >= 0 ? DC_BASE : "/tmp/deconstruidos";
 }
 /* el nombre de la carpeta: el del juego, solo con letras, cifras y poco mas */
-static void dc_carpeta_de(const char *titulo, char *o, uint32_t cap)
+static void dc_nombre_de(const char *titulo, char *b, uint32_t bc)
 {
-    char b[80]; uint32_t k = 0; int esp = 0;
-    for (const unsigned char *s = (const unsigned char *)titulo; *s && k + 1 < sizeof b; s++) {
+    uint32_t k = 0; int esp = 0;
+    for (const unsigned char *s = (const unsigned char *)titulo; *s && k + 1 < bc; s++) {
         unsigned char c = *s;
         if (c == 0xC3 && s[1]) { unsigned char d = s[1] | 0x20; s++; c = d == 0xA1 || d == 0xA0 ? 'a' : d == 0xA9 || d == 0xA8 ? 'e' : d == 0xAD ? 'i' : d == 0xB3 || d == 0xB6 ? 'o' : d == 0xBA || d == 0xBC ? 'u' : d == 0xB1 ? 'n' : '_'; }
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') { b[k++] = (char)c; esp = 0; }
@@ -87,7 +89,11 @@ static void dc_carpeta_de(const char *titulo, char *o, uint32_t cap)
     }
     while (k && b[k - 1] == ' ') k--;
     b[k] = 0;
-    cpy(o, dc_base(), cap); cat(o, "/", cap); cat(o, k ? b : "juego", cap);
+}
+static void dc_carpeta_de(const char *titulo, char *o, uint32_t cap)
+{
+    char b[80]; dc_nombre_de(titulo, b, sizeof b);
+    cpy(o, dc_base(), cap); cat(o, "/", cap); cat(o, b[0] ? b : "juego", cap);
 }
 /* el resumen de una carpeta ya hecha (la linea "resumen:" de mapa.txt) */
 static int dc_lee_resumen(void)
@@ -176,7 +182,7 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     if (rn) memcpy(buf + sizeof *q, rom, rn);
     if (fn) memcpy(buf + sizeof *q + rn, ficha, fn);
     if (bn) memcpy(buf + sizeof *q + rn + fn, g_dc_bios, bn);           /* SOMA_785 */
-    sbx_prepare(&x->c, 0, buf, len, DECO_HEAP);
+    sbx_prepare(&x->c, 0, buf, len, g_dc.op >= DECO_OP_NEO_NUEVO ? SBX_HEAP_TOPE : DECO_HEAP);   /* SOMA_1408 */
     x->idx = sbx_lanza_ex(&x->c, "deconstructor", _binary_decosvc_elf_start, (size_t)(_binary_decosvc_elf_end - _binary_decosvc_elf_start),
                           0x7FFFFFFFu, 1u << SYS_SLEEP, &x->sh, DECO_SH_VA, DECO_SH_PAGES, SBX_L_AVISO);
     kfree(buf);
@@ -202,11 +208,11 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     if (C->estado == DECO_EST_ACABADO && C->magic == DECO_MAGIC && !roto) {
         r = C->resultado; if (r > 0 || r < DECO_E_BIOS) r = DECO_E_FORMATO;
         char t[sizeof C->err]; memcpy(t, C->err, sizeof t); t[sizeof t - 1] = 0; cpy(g_dc.err, t, sizeof g_dc.err);
-        if (g_dc.op == 1) for (int i = 0; i < 16; i++) g_dc.cuenta[i] = C->cuenta[i];   /* al reconstruir, el resumen es el de la carpeta */
+        if (g_dc.op != 2) for (int i = 0; i < 16; i++) g_dc.cuenta[i] = C->cuenta[i];   /* al reconstruir, el resumen es el de la carpeta */
         g_dc.identica = C->identica != 0; g_dc.cambios = C->cambios; g_dc.archivos = C->archivos; g_dc.bytes = C->bytes;
         char rn2[64]; memcpy(rn2, C->rom_nombre, sizeof rn2); rn2[63] = 0; cpy(g_dc.rom_nombre, rn2, sizeof g_dc.rom_nombre);
     } else if (g_dc.cancelar) r = DECO_E_CANCELA;
-    else { r = DECO_E_FORMATO; cpy(g_dc.err, "Esta ROM ha roto el Deconstructor aislado (el resto del sistema sigue bien).", sizeof g_dc.err); }
+    else { r = DECO_E_FORMATO; cpy(g_dc.err, g_dc.op > 2 ? "El montaje se ha roto en su proceso aislado (el resto del sistema sigue bien)." : "Esta ROM ha roto el Deconstructor aislado (el resto del sistema sigue bien).", sizeof g_dc.err); }
     sbx_termina(&x->c, x->idx, &x->sh);
     if (x->arch) kfree(x->arch);
     kfree(x);
@@ -222,6 +228,13 @@ static int dc_es_lee(void *ctx, const char *ruta, uint8_t **d)
     if (!t) return -1;
     *d = (uint8_t *)t; return (int)n;
 }
+static int dc_es_trozo(void *c, const char *ruta, uint32_t off, uint8_t *b, uint32_t n, uint32_t *total)   /* SOMA_1408_NEOGEO_PROYECTO */
+{
+    (void)c; if (!dc_ruta_ok(ruta)) return -1;
+    char full[320]; dc_completa(full, sizeof full, ruta); int t = vfs_size(full); if (t < 0 || off > (uint32_t)t) return -1;
+    *total = (uint32_t)t; if (n > (uint32_t)t - off) n = (uint32_t)t - off;
+    return !n ? 0 : vfs_read_at(full, off, b, n) == (int)n ? (int)n : -1;
+}
 static void dc_es_fase(void *ctx, int f, int p) { (void)ctx; g_dc.fase = f; g_dc.pct = p; }
 static int dc_es_cancela(void *ctx) { (void)ctx; return g_dc.cancelar; }
 static const uint8_t *dc_pide_bios(const char *nombre, uint32_t *n)   /* SOMA_784: C-BIOS para el MSX; SOMA_785: la del jugador */
@@ -233,12 +246,13 @@ static const uint8_t *dc_pide_bios(const char *nombre, uint32_t *n)   /* SOMA_78
 }
 static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
 {
-    struct deco_es es = { 0, dc_es_escribe, dc_es_lee, dc_es_fase, dc_es_cancela };
+    struct deco_es es = { 0, dc_es_escribe, dc_es_lee, dc_es_fase, dc_es_cancela, dc_es_trozo };
     struct deco_res r; memset(&r, 0, sizeof r);
     deco_pide_bios = dc_pide_bios;
-    int x = g_dc.op == 1 ? deco_deshace(g_dc.sis, rom, rn, g_dc.titulo, ficha, &es, &r, g_dc.err, sizeof g_dc.err) : deco_rehace(&es, &r, g_dc.err, sizeof g_dc.err);
+    int x = g_dc.op == 3 ? neo_proy_nuevo(&es, g_dc.titulo, &r, g_dc.err, sizeof g_dc.err) : g_dc.op > 3 ? neo_proy_monta(&es, g_dc.op == 5, &r, g_dc.err, sizeof g_dc.err)   /* SOMA_1408 */
+          : g_dc.op == 1 ? deco_deshace(g_dc.sis, rom, rn, g_dc.titulo, ficha, &es, &r, g_dc.err, sizeof g_dc.err) : deco_rehace(&es, &r, g_dc.err, sizeof g_dc.err);
     uint32_t v[] = { r.codigo_archivos, r.instrucciones, r.datos, r.graficos, r.tiles_rom, r.tiles_vistos, r.tiles_fuera, r.sprites, r.fondos, r.paletas, r.musicas, r.ondas, r.ejecutado, r.rom_tam };
-    if (g_dc.op == 1) for (uint32_t i = 0; i < 14; i++) g_dc.cuenta[i] = v[i];
+    if (g_dc.op != 2) for (uint32_t i = 0; i < 14; i++) g_dc.cuenta[i] = v[i];
     g_dc.identica = r.identica; g_dc.cambios = r.cambios; g_dc.archivos = r.archivos; g_dc.bytes = r.bytes; cpy(g_dc.rom_nombre, r.rom_nombre, sizeof g_dc.rom_nombre);
     deco_res_libera(&r);
     return x;
@@ -310,6 +324,9 @@ static void dc_trabaja(void)
         if (g_dc_bios) { kfree(g_dc_bios); g_dc_bios = 0; g_dc_bios_n = 0; }
         kfree(rom);
         if (!g_dc.r) { g_dc.hecho = 1; g_dc.rehecha = 0; dc_lee_previa(); }
+    } else if (g_dc.op > 2) {                                           /* SOMA_1408_NEOGEO_PROYECTO */
+        (void)vfs_unid_mkdir(g_dc.carpeta);
+        g_dc.r = dc_corre(0, 0, 0);
     } else {
         g_dc.fase = DECO_F_MONTA; g_dc.pct = 0;
         int x = dc_corre(0, 0, 0);
@@ -358,7 +375,11 @@ static int dc_tick(void)
     if (g_dc.fase != g_dc.visto_fase || g_dc.pct != g_dc.visto_pct) { g_dc.visto_fase = g_dc.fase; g_dc.visto_pct = g_dc.pct; r = g_modo == MO_DECO; }
     if (__atomic_load_n(&g_dc.estado, __ATOMIC_ACQUIRE) == 2) {
         g_dc.estado = 3; r = 1;
-        if (g_dc.op == 1) {
+        if (g_dc.op > 2) {                                              /* SOMA_1408 */
+            if (g_dc.r) avisa_t(g_dc.err[0] ? g_dc.err : "No se pudo montar.", 1);
+            else if (g_dc.jugar) { char ru[320]; dc_completa(ru, sizeof ru, NEO_PROY_NEO); md_app_abre(ru); }
+            else avisa("Montado.");
+        } else if (g_dc.op == 1) {
             if (!g_dc.r) avisa("Deconstruido: la carpeta vuelve a dar la misma ROM.");
             else if (g_dc.r == DECO_E_CANCELA) avisa("Deconstrucci\303\263n cancelada.");
             else avisa_t(g_dc.err[0] ? g_dc.err : "No se pudo deconstruir.", 1);
@@ -518,7 +539,7 @@ static int dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     }
     if (palabra(args, "deconstructor")) {
         if (g_dc.estado == 1) { char m[160]; m[0] = 0; cat(m, "Trabajando: ", sizeof m); cat(m, DC_FASES[g_dc.fase > 0 && g_dc.fase < DECO_F_N ? g_dc.fase : 1], sizeof m); cat(m, " (", sizeof m); num(m, sizeof m, g_dc.pct); cat(m, " %)\n", sizeof m); put(out, max, pp, m); return 1; }
-        if (!g_dc.titulo[0]) { put(out, max, pp, "El Deconstructor no ha hecho nada todav\303\255a. Uso: megadrive deconstruye <juego> | reconstruye [juego]\n"); return 1; }
+        if (!g_dc.titulo[0] || g_dc.op > 2) { put(out, max, pp, "El Deconstructor no ha hecho nada todav\303\255a. Uso: megadrive deconstruye <juego> | reconstruye [juego]\n"); return 1; }
         char m[400]; m[0] = 0;
         cat(m, g_dc.titulo, sizeof m); cat(m, ": ", sizeof m);
         if (g_dc.op == 1 && g_dc.r) { cat(m, "error: ", sizeof m); cat(m, g_dc.err, sizeof m); }

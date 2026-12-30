@@ -57,6 +57,9 @@ struct deco_es {
     int  (*lee)(void *ctx, const char *ruta, uint8_t **d);
     void (*fase)(void *ctx, int fase, int pct);                       /* puede ser 0 */
     int  (*cancela)(void *ctx);                                       /* puede ser 0; 1 = que lo deje */
+    /* SOMA_1408_NEOGEO_PROYECTO: un trozo de un archivo, directo a d (hasta n bytes desde off); en *total, lo que mide entero. Bytes, o <0 si no esta.
+     * Puede ser 0. Los archivos de 128 MiB no caben dos veces en la memoria del proceso */
+    int  (*trozo)(void *ctx, const char *ruta, uint32_t off, uint8_t *d, uint32_t n, uint32_t *total);
 };
 
 struct deco_res {

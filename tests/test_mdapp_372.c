@@ -1165,7 +1165,25 @@ int main(int argc, char **argv)
               o[0] = 0; md_cmd("neogeo cartucho 2", o, sizeof o); CK(strstr(o, "cartucho 2") && (ng_pref(&EMU_NG) & EMU_NG_CART2), "SOMA_1406: megadrive neogeo cartucho 2");
               g_ng_cart2 = g_ng_modo = 0; g_conf_listo = 0; conf_carga(); CK(g_ng_cart2 == 1 && !g_ng_soma && g_ng_modo == 2, "SOMA_1406: y se guarda");
               o[0] = 0; md_cmd("neogeo cartucho 1", o, sizeof o); CK(!g_ng_cart2 && !strstr(o, "cartucho 2"), "SOMA_1406: y el corriente");
-              o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); }
+              o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); 
+              /* SOMA_1408_NEOGEO_PROYECTO: nuevo, monta, juega, exporta, informe y los errores, desde la Terminal */
+              { char *g = malloc(8000); __typeof__(S) s0 = S; int m0 = g_modo;
+                #define PY(x) (g[0] = 0, md_cmd(x, g, 8000), g)
+                CK(strstr(PY("neogeo nuevo"), "Dale un nombre") != 0, "SOMA_1408: nuevo, sin nombre");
+                CK(strstr(PY("neogeo juega"), "Cu\303\241l?") != 0 && strstr(PY("neogeo monta nada"), "No hay ning") != 0, "SOMA_1408: sin proyecto");
+                CK(strstr(PY("neogeo nuevo Mi Juego"), "Ya funciona") && busca_f("/usuario/neogeo/Mi-Juego/proyecto.txt") >= 0 && busca_f("/usuario/neogeo/Mi-Juego/graficos/heroe.png") >= 0, g);
+                CK(strstr(PY("neogeo nuevo Mi Juego"), "Ya hay un proyecto") && g_dc.r, g);
+                CK(strstr(PY("neogeo informe"), "Todav") != 0, g);
+                CK(strstr(PY("neogeo monta Mi Juego"), "Montado: /usuario/neogeo/Mi-Juego/salida/juego.neo") && busca_f("/usuario/neogeo/Mi-Juego/salida/juego.neo") >= 0, g);
+                CK(strlen(PY("neogeo informe")) > 200, g);
+                CK(strstr(PY("neogeo exporta"), "salida/chips") && busca_f("/usuario/neogeo/Mi-Juego/salida/chips/8001-p1.p1") >= 0, g);
+                CK(strstr(PY("neogeo proyecto"), "Montado") && strstr(PY("deconstructor"), "no ha hecho nada"), g);
+                CK(strstr(PY("neogeo juega"), "A jugar") != 0, g);
+                { int fa = busca_f("/usuario/neogeo/Mi-Juego/codigo/principal.asm"); char *b = malloc(F[fa].n + 32); uint32_t bn = F[fa].n; memcpy(b, F[fa].d, bn); memcpy(b + bn, "\n        muve.w  d0,d1\n", 23);
+                  vfs_write("/usuario/neogeo/Mi-Juego/codigo/principal.asm", b, bn + 23); free(b); }
+                CK(strstr(PY("neogeo juega Mi Juego"), "codigo/principal.asm, l") && !strstr(g, "A jugar") && busca_f("/usuario/neogeo/Mi-Juego/salida/errores.txt") >= 0, g);
+                (void)PY("neogeo proyectos");
+                vfs_unid_borrar_rec("/usuario/neogeo"); S = s0; g_modo = m0; free(g); } }
             g_ng_modo = 0; { const char *b = "IMAGEN 0\nNEOGEO 2\n"; vfs_write(CONF_IMG, b, (uint32_t)strlen(b)); }
             g_init = 0; g_conf_listo = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");   /* SOMA_913: como al arrancar otra vez */
             ng_modo_pon(0);

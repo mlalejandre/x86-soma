@@ -77,7 +77,8 @@ Operaciones: `+ - * / %`, `<< >>`, `& | ^ ~`, `== != < > <= >=`, `&& || !` y par
 | `color(r, g, b)` | Un color de la consola; cada uno, de 0 a 31 |
 | `casillas("x.png")`, `ancho("x.png")`, `altura("x.png")` | Lo que mide un PNG |
 | `tamano("x.bin")` | Los bytes de un archivo |
-| `definido(x)` | 1 si `x` ya existe |
+| `existe("x.bin")` | 1 si está ese archivo |
+| `definido(x)` | 1 si `x` ya está definido |
 
 `P_TAM` y `C_TAM` son los tamaños de esas ROM. `nombre = valor` (o `equ`) hace una constante; `nombre set valor`, una que puede cambiar.
 

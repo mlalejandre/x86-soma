@@ -13,16 +13,18 @@
 #define SOMA_DECO_ABI_H
 #include <stdint.h>
 
-#define DECO_SH_VA     0x8020000000ULL
+#define DECO_SH_VA     0x8030000000ULL      /* SOMA_1408_NEOGEO_PROYECTO: tras SBX_HEAP_TOPE, como el de las consolas */
 #define DECO_MAGIC     0x4F434544u          /* "DECO" */
-#define DECO_VERSION   2u                    /* SOMA_785: bios_n */
+#define DECO_VERSION   3u                    /* SOMA_785: bios_n */
 #define DECO_BUF_OFF   4096u
 #define DECO_BUF_MAX   (1024u * 1024u)
 #define DECO_SH_PAGES  ((DECO_BUF_OFF + DECO_BUF_MAX) / 4096u)
 #define DECO_HEAP      (192u << 20)         /* la ROM, el emulador, la carpeta entera en memoria (codigo, PNG, WAV) */
-#define DECO_ARCH_MAX  (64u << 20)          /* un archivo de la carpeta, como mucho */
+#define DECO_ARCH_MAX  (192u << 20)          /* un archivo de la carpeta, como mucho */
 
-enum { DECO_OP_DESHACE = 1, DECO_OP_REHACE = 2 };
+enum { DECO_OP_DESHACE = 1, DECO_OP_REHACE = 2,
+       DECO_OP_NEO_NUEVO = 3, DECO_OP_NEO_MONTA = 4, DECO_OP_NEO_EXPORTA = 5 };   /* SOMA_1408: los proyectos de Neo Geo (neo_proy.h); estos, con
+                                                                                  * SBX_HEAP_TOPE de memoria: el cartucho entero y lo que lleva */
 enum { DECO_EST_ARRANCANDO = 0, DECO_EST_TRABAJANDO = 1, DECO_EST_ACABADO = 2 };
 /* lo que pide el proceso */
 enum { DECO_P_ESCRIBE = 1,    /* ruta, off, len (en BUF), total: un trozo de un archivo; se escribe al llegar el ultimo. res = 0 o <0 */

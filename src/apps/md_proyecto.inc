@@ -1,0 +1,79 @@
+/* SOMA_1408_NEOGEO_PROYECTO: crear juegos de Neo Geo, desde la Terminal (incluido en md_app.c, tras md_deco.inc). El trabajo lo hace el mismo
+ * proceso aislado que el Deconstructor (neo_proy.c), asi que va uno cada vez.
+ *   megadrive neogeo nuevo <nombre>      la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
+ *   megadrive neogeo juega [nombre]      lo monta y lo abre (sin nombre, el ultimo)
+ *   megadrive neogeo monta [nombre]      solo lo monta;  exporta: y ademas, un archivo por chip
+ *   megadrive neogeo informe [nombre]    lo que ocupa;  proyectos: los que hay */
+#define PY_BASE "/usuario/neogeo"
+static char g_py_ultimo[96];
+static const char *py_base(void)                                         /* sin la unidad del usuario (un SOMA sin disco), en /tmp */
+{
+    static const char L[] = "Aqu\303\255 est\303\241n tus juegos de Neo Geo, una carpeta por juego. Cada una tiene su LEEME.txt.\n";
+    (void)vfs_unid_mkdir("/usuario"); (void)vfs_unid_mkdir(PY_BASE);
+    if (vfs_size(PY_BASE "/LEEME.txt") > 0 || vfs_write(PY_BASE "/LEEME.txt", L, sizeof L - 1) >= 0) return PY_BASE;
+    (void)vfs_unid_mkdir("/tmp/neogeo"); return "/tmp/neogeo";
+}
+static void py_resultado(char *out, uint32_t max, uint32_t *pp)
+{
+    char m[700]; m[0] = 0;
+    if (g_dc.estado == 1) { cat(m, "Trabajando en ", sizeof m); cat(m, g_dc.titulo, sizeof m); cat(m, " (", sizeof m); num(m, sizeof m, g_dc.pct); cat(m, " %). M\303\255ralo con: megadrive neogeo proyecto\n", sizeof m); }
+    else if (g_dc.r) { cat(m, g_dc.err[0] ? g_dc.err : "No se pudo.", sizeof m); cat(m, "\n", sizeof m); }
+    else if (g_dc.op == 3) {
+        cat(m, "Hecho: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "\nYa funciona. Para verlo: megadrive neogeo juega ", sizeof m); cat(m, g_py_ultimo, sizeof m);
+        cat(m, "\nEl juego est\303\241 en codigo/principal.asm y los dibujos en graficos (LEEME.txt lo explica).\n", sizeof m);
+    } else {
+        cat(m, "Montado: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "/" NEO_PROY_NEO " (", sizeof m); num(m, sizeof m, (int)((g_dc.cuenta[13] + 1023) >> 10)); cat(m, " KB, ", sizeof m);
+        num(m, sizeof m, (int)g_dc.cuenta[1]); cat(m, " instrucciones)", sizeof m);
+        if (g_dc.op == 5) cat(m, ", y los chips en salida/chips", sizeof m);
+        if (g_dc.cambios) { cat(m, ". Hay ", sizeof m); num(m, sizeof m, (int)g_dc.cambios); cat(m, g_dc.cambios == 1 ? " aviso" : " avisos", sizeof m); cat(m, " en salida/informe.txt", sizeof m); }
+        cat(m, g_dc.jugar ? ". A jugar.\n" : ".\n", sizeof m);
+    }
+    put(out, max, pp, m);
+}
+static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
+{
+    const char *r = 0; int op = 0, jugar = 0;
+    if ((r = palabra(args, "nuevo"))) op = 3; else if ((r = palabra(args, "monta"))) op = 4; else if ((r = palabra(args, "juega"))) { op = 4; jugar = 1; } else if ((r = palabra(args, "exporta"))) op = 5; else if ((r = palabra(args, "informe"))) op = 9;
+    else if (palabra(args, "proyectos")) {
+        const char *b = py_base(); int tot = 0, k = 0;
+        if (b[1] == 't') { if (g_py_ultimo[0]) { put(out, max, pp, "  "); put(out, max, pp, g_py_ultimo); put(out, max, pp, "\n"); } put(out, max, pp, "Sin la unidad del usuario, los proyectos van a /tmp/neogeo y se pierden al apagar.\n"); return 1; }
+        (void)unid_listar(b, 0, 0, &tot); if (tot > 512) tot = 512;
+        struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((uint32_t)(tot + 1) * sizeof *d); if (!d) return 1;
+        int n = tot > 0 ? unid_listar(b, d, tot, &tot) : 0;
+        for (int i = 0; i < n; i++) if (d[i].is_dir) { put(out, max, pp, "  "); put(out, max, pp, d[i].name); put(out, max, pp, "\n"); k++; }
+        if (!k) put(out, max, pp, "A\303\272n no hay ninguno. Empieza uno con: megadrive neogeo nuevo <nombre>\n");
+        kfree(d); return 1;
+    } else if (palabra(args, "proyecto")) {
+        if (g_dc.op < 3 || !g_dc.estado) put(out, max, pp, "No hay ning\303\272n proyecto en marcha. megadrive neogeo proyectos: los que hay.\n"); else py_resultado(out, max, pp);
+        return 1;
+    } else return 0;
+    char nom[96]; if (*r) dc_nombre_de(r, nom, sizeof nom); else cpy(nom, op == 3 ? "" : g_py_ultimo, sizeof nom);
+    if (!nom[0]) { put(out, max, pp, op == 3 ? "Dale un nombre: megadrive neogeo nuevo <nombre>\n" : "\302\277Cu\303\241l? megadrive neogeo proyectos: los que hay.\n"); return 1; }
+    char car[200]; cpy(car, py_base(), sizeof car); cat(car, "/", sizeof car);
+    char dir[96]; cpy(dir, nom, sizeof dir); for (char *c = dir; *c; c++) if (*c == ' ') *c = '-';   /* sin espacios: en la Terminal se parten las rutas */
+    cat(car, dir, sizeof car);
+    char pt[240]; cpy(pt, car, sizeof pt); cat(pt, "/proyecto.txt", sizeof pt);
+    if (op != 3 && vfs_size(pt) < 0) { put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, nom); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
+    cpy(g_py_ultimo, dir, sizeof g_py_ultimo);
+    if (op == 9) {
+        cpy(pt, car, sizeof pt); cat(pt, "/salida/informe.txt", sizeof pt); uint32_t n = 0; char *t = vfs_read_alloc(pt, &n);
+        if (!t) { put(out, max, pp, "Todav\303\255a no se ha montado: megadrive neogeo monta "); put(out, max, pp, nom); put(out, max, pp, "\n"); return 1; }
+        char *z = (char *)kmalloc(n + 1); if (z) { memcpy(z, t, n); z[n] = 0; put(out, max, pp, z); kfree(z); }
+        kfree(t); return 1;
+    }
+    if (g_dc.estado == 1) { put(out, max, pp, "Espera a que acabe lo que est\303\241 en marcha (el Deconstructor u otro proyecto).\n"); return 1; }
+    if (g_dc.prev) kfree(g_dc.prev);
+    memset(&g_dc, 0, sizeof g_dc);
+    cpy(g_dc.titulo, nom, sizeof g_dc.titulo); cpy(g_dc.carpeta, car, sizeof g_dc.carpeta); g_dc.consola = JT_NG; g_dc.sis = DECO_NG; g_dc.cat = g_dc.lib = -1; g_dc.jugar = jugar;
+    if (g_modo == MO_DECO) g_modo = MO_BIBLIO;                           /* la vista del Deconstructor ya no tiene de que hablar */
+    if (!dc_empieza(op)) { put(out, max, pp, "No se pudo empezar.\n"); return 1; }
+#ifndef WEB_HOST_TEST
+    for (int i = 0; i < 600 && __atomic_load_n(&g_dc.estado, __ATOMIC_ACQUIRE) == 1; i++) thread_sleep(5);   /* lo normal es que acabe enseguida; si es grande, no se espera mas de 3 s */
+#endif
+    if (g_dc.estado == 2) {
+        g_dc.estado = 3; py_resultado(out, max, pp);
+        if (jugar && !g_dc.r) { char ru[320]; dc_completa(ru, sizeof ru, NEO_PROY_NEO); extern void gui_open_megadrive(const char *rom); gui_open_megadrive(ru); }
+        ++g_ver;
+    } else py_resultado(out, max, pp);
+    return 1;
+}

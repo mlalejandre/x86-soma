@@ -887,6 +887,7 @@ Guardar o pausar un juego a pantalla completa ya no congela SOMA (1404); ver `do
 Los `.zip` de Neo Geo se montan como en la placa de cada juego (1405); ver `docs/PARCHE_1405_NEOGEO_ZIP.md`.  <!-- SOMA_1405_NEOGEO_ZIP -->
 La Neo Geo imita los chips propios de los cartuchos: NEO-SMA, NEO-PVC, NEO-CMC y otros (1406); ver `docs/PARCHE_1406_NEOGEO_CHIPS.md`.  <!-- SOMA_1406_NEOGEO_CHIPS -->
 SOMA lleva un ensamblador propio para crear juegos de Neo Geo (1407); se explica en `docs/NEOGEO_ENSAMBLADOR.md`.  <!-- SOMA_1407_NEOGEO_ENSAMBLADOR -->
+Para empezar un juego propio de Neo Geo, `megadrive neogeo nuevo <nombre>`, y para montarlo y jugarlo, `megadrive neogeo juega <nombre>` (1408).  <!-- SOMA_1408_NEOGEO_PROYECTO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

@@ -4,6 +4,7 @@
 #include "sbxrt.h"
 #include "../core/deco_abi.h"
 #include "../apps/deco.h"
+#include "../apps/neo_proy.h"
 #include "../apps/emu_bios_libres.h"
 #include "../arch/x86_64/usermode.h"
 
@@ -71,6 +72,13 @@ static int k_lee(void *ctx, const char *ruta, uint8_t **d)
     b[total] = 0; *d = b;
     return (int)total;
 }
+static int k_trozo(void *ctx, const char *ruta, uint32_t off, uint8_t *d, uint32_t n, uint32_t *total)   /* SOMA_1408_NEOGEO_PROYECTO */
+{
+    (void)ctx; pon_ruta(ruta);
+    int32_t r = pide(DECO_P_LEE, off, 0, 0); if (r < 0) return r;
+    uint32_t k = (uint32_t)r < n ? (uint32_t)r : n; if (k > DECO_BUF_MAX) return DECO_E_LEE;
+    memcpy(d, BUF, k); *total = C->total; return (int)k;
+}
 static void k_fase(void *ctx, int fase, int pct) { (void)ctx; (void)pide(DECO_P_FASE, (uint32_t)fase, (uint32_t)pct, 0); }
 static int k_cancela(void *ctx) { (void)ctx; BAR(); return C->cancelar != 0; }
 
@@ -92,7 +100,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     deco_pide_bios = pide_bios;                                         /* SOMA_784_DECO_MSX: las BIOS libres de SOMA (C-BIOS); SOMA_785: y la del jugador */
     const struct deco_req *q = (const struct deco_req *)(const void *)data;
     int r = DECO_E_FORMATO;
-    struct deco_es es = { 0, k_escribe, k_lee, k_fase, k_cancela };
+    struct deco_es es = { 0, k_escribe, k_lee, k_fase, k_cancela, k_trozo };
     struct deco_res res; memset(&res, 0, sizeof res);
     if (in->len >= sizeof *q && (uint64_t)sizeof *q + q->rom_n + q->ficha_n + q->bios_n == in->len) {
         g_bios = data + sizeof *q + q->rom_n + q->ficha_n; g_bios_n = q->bios_n;
@@ -111,7 +119,8 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
             }
         } else if (q->op == DECO_OP_REHACE) {
             r = deco_rehace(&es, &res, C->err, sizeof C->err);
-        }
+        } else if (q->op == DECO_OP_NEO_NUEVO) r = neo_proy_nuevo(&es, nombre, &res, C->err, sizeof C->err);   /* SOMA_1408 */
+        else if (q->op == DECO_OP_NEO_MONTA || q->op == DECO_OP_NEO_EXPORTA) r = neo_proy_monta(&es, q->op == DECO_OP_NEO_EXPORTA, &res, C->err, sizeof C->err);
     }
     uint32_t v[] = { res.codigo_archivos, res.instrucciones, res.datos, res.graficos, res.tiles_rom, res.tiles_vistos, res.tiles_fuera,
                      res.sprites, res.fondos, res.paletas, res.musicas, res.ondas, res.ejecutado, res.rom_tam };
