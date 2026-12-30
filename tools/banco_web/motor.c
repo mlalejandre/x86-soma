@@ -806,6 +806,7 @@ static int real(int argc, char **argv)
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
         else if (k == 'M') printf("memoria: documento %u KB, textos %u KB, nodos %u, sueltos %u, estilos libres %u, maquetacion %u KB\n", (unsigned)(P->doc->ar.total >> 10), P->doc->cad_b >> 10, P->doc->nodes, P->doc->tira[2].n, P->doc->tira[3].n, P->lay ? (unsigned)(P->lay->ar.total >> 10) : 0);   /* SOMA_980 */
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
+        else if (k == 'Z') { int z = 200, ax = 0, ay = 0; sscanf(v, "%d,%d,%d", &z, &ax, &ay); wp_zoom(P, 100, z, 0, ax, ay); corre(250); }      /* SOMA_1334: -Z por ciento,x,y: la pinza, con ese punto de la ventana quieto */
         else if (k == 'E') { static char el[48 * 1024]; (void)wp_elementos(P, el, sizeof el); fputs(el, stdout); }   /* SOMA_1023_ELEMENTOS: lo que se puede pulsar de lo que se ve */
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }

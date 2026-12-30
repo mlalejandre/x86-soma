@@ -364,6 +364,16 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1334"):                                                        # SOMA_1334_PINZA: ampliar con dos dedos no recoloca nada: todo mide lo mismo por el factor, el punto de los dedos no se mueve, y ni las consultas de medios ni la ventana que ve la pagina cambian
+    def pin(*z): return (motor("1334/pinza.html", "-w", "1200", "-h", "800", "-t", "300", "-q", *z, "-e", "mide()").strip().split("\n") or [""])[-1].replace("rgb(204, 34, 34)", "rojo").split(" ")
+    b = pin(); di(b[:5] == ["1200", "800", "600", "500", "100"] and b[6:9] == ["0", "0", "false"], "pinza: sin ampliar", str(b))
+    for z in (200, 350, 500):
+        r = pin("-Z", "%d,650,525" % z); f = z / 100
+        try: v = [float(x) for x in r[:8]]; ok = v[0] == 1200 and v[1] == 800 and float(r[11]) == 1200 * f and abs(v[2] + v[6] - 600 * f) <= 1 and abs(v[3] + v[7] - 500 * f) <= 1 and v[4] == 100 * f and abs(v[5] - float(b[5]) * f) <= float(b[5]) * f * .06 and abs(v[6] - 650 * (f - 1)) <= 1 and abs(v[7] - 525 * (f - 1)) <= 1 and r[8] == "false" and r[9:11] == ["1200", "rojo"]
+        except (ValueError, IndexError): ok = False
+        di(ok, "pinza: al %d %%" % z, str(r))
+    di(pin("-Z", "300,650,525", "-Z", "100,650,525") == b, "pinza: ampliar y volver deja la pagina como estaba")
+    r = pin("-Z", "250,0,0", "-Z", "400,1100,700"); di(r[11:] == ["4800"] and r[4] == "400", "pinza: dos seguidas", str(r))
 if toca("1333"):                                                        # SOMA_1333_DESGASTE: la letra de una pagina guardada; y 720 letras en 24 paginas seguidas con otra pestana abierta: ninguna se queda sin la suya
     como_chrome("1333")
     with tempfile.TemporaryDirectory() as d:

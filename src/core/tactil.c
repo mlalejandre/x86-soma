@@ -206,7 +206,10 @@ int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uin
 #define V_MAX     (6000 * 16)   /* px/s * 16: tope de la inercia */
 #define V_PARA    (25 * 16)     /* px/s * 16: la inercia se acaba */
 #define T_QUIETO  90u           /* ms: si el dedo llevaba esto parado al soltar, no hay inercia */
-enum { G_NADA = 0, G_ESPERA, G_ARRASTRE, G_LARGO, G_DOS, G_FIN, G_DESLIZA, G_LARGO_DES, G_INERCIA };
+enum { G_NADA = 0, G_ESPERA, G_ARRASTRE, G_LARGO, G_DOS, G_FIN, G_DESLIZA, G_LARGO_DES, G_INERCIA, G_PINZA };
+/* SOMA_1334_PINZA: dos dedos son una pinza cuando lo que los separa cambia PINZA_MIN px y mas de lo que se han movido los dos juntos; o el doble, si a la vez se
+ * llevan la pagina (entonces vale con que cambie la mitad de lo que se han movido). Por debajo es el temblor de un toque o de un desplazamiento con dos dedos */
+#define PINZA_MIN 16
 
 void tactil_gesto_init(struct tactil_gesto *g, uint32_t ancho, uint32_t alto)
 {
@@ -230,15 +233,26 @@ static void pon_d(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t bt, int8
     if (dy > 32767) dy = 32767;
     if (dy < -32767) dy = -32767;
     g->cola[g->fin].x = x; g->cola[g->fin].y = y; g->cola[g->fin].botones = bt; g->cola[g->fin].rueda = rueda;
-    g->cola[g->fin].desx = (int16_t)dx; g->cola[g->fin].desy = (int16_t)dy; g->fin = f;
+    g->cola[g->fin].desx = (int16_t)dx; g->cola[g->fin].desy = (int16_t)dy; g->cola[g->fin].pin = 0; g->cola[g->fin].zoom = 0; g->fin = f;
 }
 static void pon(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t bt, int8_t rueda) { pon_d(g, x, y, bt, rueda, 0, 0); }
+/* SOMA_1334_PINZA: un aviso de pinza. Si la cola esta llena, el ultimo "sigue" se cambia por este (lo que cuenta es donde van los dedos ahora); el final no se pierde nunca */
+static void pon_pin(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t pin, int32_t zoom)
+{
+    uint32_t f = (g->fin + 1) % TAC_COLA, u = (g->fin + TAC_COLA - 1) % TAC_COLA;
+    if (g->ini != g->fin && g->cola[u].pin == 2 && pin >= 2) { g->cola[u].x = x; g->cola[u].y = y; g->cola[u].pin = pin; g->cola[u].zoom = zoom; return; }
+    if (f == g->ini) { if (pin != 3) return; g->ini = (g->ini + 1) % TAC_COLA; }
+    cero(&g->cola[g->fin], sizeof g->cola[0]); g->cola[g->fin].x = x; g->cola[g->fin].y = y; g->cola[g->fin].pin = pin; g->cola[g->fin].zoom = zoom; g->fin = f;
+}
+static int32_t raiz(int64_t v) { int64_t r = 0, b = (int64_t)1 << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (int32_t)r; }
+
 int tactil_gesto_saca(struct tactil_gesto *g, struct tactil_ev *e)
 {
     if (g->ini == g->fin) return 0;
     *e = g->cola[g->ini]; g->ini = (g->ini + 1) % TAC_COLA;
     return 1;
 }
+int tactil_gesto_pinza(const struct tactil_gesto *g) { return g->estado == G_PINZA; }
 int tactil_gesto_activo(const struct tactil_gesto *g) { return g->estado != G_NADA; }
 static int32_t px(const struct tactil_gesto *g, uint16_t v, int eje) { uint32_t t = eje ? g->alto : g->ancho; return (int32_t)(((uint32_t)v * (t - 1) + 32767u) / 65535u); }
 static int32_t ab(int32_t v) { return v < 0 ? -v : v; }
@@ -282,23 +296,24 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
     }
     int32_t cy = 0, cx = 0; for (int i = 0; i < n; i++) { cy += px(g, f->c[i].y, 1); cx += px(g, f->c[i].x, 0); }
     if (n) { cy /= n; cx /= n; }
+    int32_t sep = 0; if (n >= 2) { const int64_t ex = px(g, f->c[0].x, 0) - px(g, f->c[1].x, 0), ey = px(g, f->c[0].y, 1) - px(g, f->c[1].y, 1); sep = raiz(ex * ex + ey * ey); if (sep < 1) sep = 1; }      /* SOMA_1334 */
     switch (g->estado) {
     case G_INERCIA:                                                       /* SOMA_910_TACTIL_DESLIZA: un dedo la para */
         if (n == 0) break;
         g->estado = G_NADA;
         if (n == 1) { empieza(g, px(g, f->c[0].x, 0), px(g, f->c[0].y, 1), f->c[0].id, ms, 1); break; }
-        g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 1; g->x0 = cx; g->y0 = cy;   /* sin clic derecho */
+        g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 1; g->x0 = cx; g->y0 = cy; g->sep0 = sep; g->rodado = 0;   /* sin clic derecho */
         break;
     case G_NADA:
         if (n == 1) empieza(g, x, y, f->c[0].id, ms, 0);
-        else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; }
+        else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; g->sep0 = sep; g->rodado = 0; }
         break;
     case G_ESPERA:
         if (n == 0) {
             if (!g->parar) { pon(g, g->x0, g->y0, 1, 0); pon(g, g->x0, g->y0, 0, 0); g->toques++; }   /* SOMA_910: el toque que paro la inercia no es un clic */
             g->estado = G_NADA;
         }
-        else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; }
+        else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; g->sep0 = sep; g->rodado = 0; }
         else if (dist(x, y, g->x0, g->y0) > MUEVE) {
             if (g->zdes) {                                                /* SOMA_910_TACTIL_DESLIZA: desplazar; si va claramente en un eje, solo en ese */
                 int32_t ax = ab(x - g->x0), ay = ab(y - g->y0);
@@ -317,7 +332,7 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
             int32_t v = ab(g->vx) > ab(g->vy) ? ab(g->vx) : ab(g->vy);
             if (v >= V_MIN) { g->estado = G_INERCIA; g->ti = ms; g->frx = g->fry = 0; }
             else g->estado = G_NADA;
-        } else g->estado = G_FIN;                                         /* otro dedo: se acaba el desplazamiento */
+        } else { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 1; g->x0 = cx; g->y0 = cy; g->sep0 = sep; g->rodado = 0; }      /* otro dedo: se acaba el desplazamiento con uno; SOMA_1334: y puede empezar una pinza */
         break;
     case G_LARGO_DES:                                                     /* SOMA_910: mantenido en zona que desplaza */
         if (n == 0) { pon(g, g->x0, g->y0, 2, 0); pon(g, g->x0, g->y0, 0, 0); g->derechos++; g->estado = G_NADA; }
@@ -335,14 +350,25 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
         break;
     case G_DOS:
         if (n >= 2) {
+            /* SOMA_1334_PINZA: se separan o se juntan mas de lo que se mueven juntos, y aun no se ha desplazado nada: es una pinza hasta que se levanten */
+            const int32_t ds = ab(sep - g->sep0), dc = dist(cx, cy, g->x0, g->y0);
+            if (!g->rodado && ((ds >= PINZA_MIN && ds > dc) || (ds >= PINZA_MIN * 2 && ds * 2 > dc))) {
+                /* desde aqui: lo que hay ahora entre los dedos se queda entre ellos, y la ampliacion empieza en lo que hay (sin salto al reconocerla) */
+                g->estado = G_PINZA; g->movido = 1; g->pinzas++; g->sep0 = g->sep_u = sep; pon_pin(g, cx, cy, 1, 65536); g->ux = cx; g->uy = cy;
+                break;
+            }
             int32_t d = cy - g->cuy; g->cuy = cy; g->acc += d;
             if (dist(cx, cy, g->x0, g->y0) > MUEVE) g->movido = 1;
-            while (g->acc >= PASO) { pon(g, g->x0, g->y0, 0, 1); g->acc -= PASO; g->ruedas++; }    /* los dedos bajan: se sube (como en un movil) */
-            while (g->acc <= -PASO) { pon(g, g->x0, g->y0, 0, -1); g->acc += PASO; g->ruedas++; }
+            while (g->acc >= PASO) { pon(g, g->x0, g->y0, 0, 1); g->acc -= PASO; g->ruedas++; g->rodado = 1; }    /* los dedos bajan: se sube (como en un movil) */
+            while (g->acc <= -PASO) { pon(g, g->x0, g->y0, 0, -1); g->acc += PASO; g->ruedas++; g->rodado = 1; }
         } else {
             if (!g->movido && ms - g->t0 <= T_DOS) { pon(g, g->x0, g->y0, 0, 0); pon(g, g->x0, g->y0, 2, 0); pon(g, g->x0, g->y0, 0, 0); g->derechos++; }
             g->estado = n ? G_FIN : G_NADA;
         }
+        break;
+    case G_PINZA:                                                         /* SOMA_1334_PINZA */
+        if (n >= 2) { if (sep != g->sep_u || cx != g->ux || cy != g->uy) { g->sep_u = sep; g->ux = cx; g->uy = cy; pon_pin(g, cx, cy, 2, (int32_t)((int64_t)sep * 65536 / g->sep0)); } }
+        else { pon_pin(g, g->ux, g->uy, 3, (int32_t)((int64_t)g->sep_u * 65536 / g->sep0)); g->estado = n ? G_FIN : G_NADA; }
         break;
     case G_FIN:
         if (n == 0) g->estado = G_NADA;

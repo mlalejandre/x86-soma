@@ -263,11 +263,15 @@ static uint64_t page_key(void)
     #undef MIX
     return k;
 }
+/* SOMA_1334_PINZA: la ampliacion con dos dedos es de lo que se esta viendo: con otro documento u otra pestana se vuelve al 100 % */
+static struct wpage *s_pin_pag; static uint32_t s_pin_doc;
+static void pin_apunta(void) { s_pin_pag = P; s_pin_doc = P ? P->doc_n : 0; }
+static void pin_mira(void) { if (wp_pinza_pc != 100 && P && (P != s_pin_pag || P->doc_n != s_pin_doc)) { wp_zoom(P, 0, 100, 0, 0, 0); pin_apunta(); } }
 static int scan_flags(void);
 static void fill_state(void)
 {
     S->phase = P->phase; S->status_kind = P->status_kind; S->progress = P->progress;
-    S->vw = P->vw; S->vh = P->vh; S->sx = P->sx; S->sy = P->sy; S->doc_h = wp_doc_height(P);
+    S->vw = P->vw; S->vh = P->vh; S->sx = P->sx; S->sy = P->sy; S->doc_h = wp_doc_height(P); S->doc_w = wp_doc_width(P); S->pinza = wp_pinza_pc;
     S->hn = P->hn; S->hpos = P->hpos; S->can_back = wp_can_back(P); S->can_fwd = wp_can_fwd(P);
     int fdx, fdy; struct wpage *F = wp_foco(P, &fdx, &fdy);                          /* SOMA_991: la que tiene el teclado puede ser la de un marco */
     S->focus_text = F->focus != 0; S->alert_pending = P->alert_pending;
@@ -344,8 +348,10 @@ static uint32_t s_pinta_ms;
 static uint32_t pinta_min(uint64_t now) { uint32_t m = s_pinta_ms * 4; return now - P->t_mano < 400 ? 16 : m < 32 ? 32 : m > PINTA_MIN_MS ? PINTA_MIN_MS : m; }
 static void pinta_costo(uint64_t t0) { s_pinta_ms = (uint32_t)(timer_get_uptime_ms() - t0); }
 static int s_fi_ok;                                                      /* SOMA_1132: 1: esta apuntado como ha quedado lo que hay pintado */
+static int s_pin_fr = 100;                                               /* SOMA_1334_PINZA: la ampliacion con la que se pinto lo que hay en el anillo */
 static void anuncia(int nuevo, int y0, int y1, uint64_t t0, uint32_t fl)
 {
+    S->frame_pinza = s_pin_fr;
     S->frame_w = s_fw; S->frame_h = s_n; S->frame_sx = s_fsx; S->frame_sy = s_lo; S->frame_base = s_base; S->frame_cap = s_cap; S->frame_y0 = y0; S->frame_y1 = y1; S->frame_nuevo = nuevo ? nuevo : s_ov_sucia ? 2 : 0; s_ov_sucia = 0;
     S->frame_flags = fl; S->paint_ms = (uint32_t)(timer_get_uptime_ms() - t0); S->frame_seq++;
     ws3(SYS_WEB_POST, W3P_FRAME, s_fw, s_n);
@@ -419,6 +425,7 @@ static int cambios(uint64_t now, int vw, int vh, int doc_h, int fl)
 static void publish(int force)
 {
     if (!P) return;
+    pin_mira();
     s_falta_margen = 0;
     if (P->vw > 0 && P->vh > 0 && !P->lay_busy) {
         uint64_t k = page_key(), now = timer_get_uptime_ms();
@@ -433,7 +440,7 @@ static void publish(int force)
         if (!quieta && (fl & 1) && base_over && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
             !(s_capas_no_gen == P->gen && s_capas_no_lay == P->lay && P->sy >= s_capas_no_sy - vh && P->sy <= s_capas_no_sy + vh) &&
             !(s_fw == vw && s_capas_no_sy == P->sy && now - s_capas_no_t < 1000)) {      /* SOMA_1113: cargando, la pagina cambia muchas veces por segundo: probarlo en cada una era pintar dos veces */ over = 1; capas = 1; }
-        int vista = vw != s_fw || P->sx != s_fsx || over != s_over || vh > s_cap || (over ? P->sy >= s_lo + s_n || P->sy + vh <= s_lo : P->sy != s_lo || s_n != vh);
+        int vista = vw != s_fw || P->sx != s_fsx || wp_pinza_pc != s_pin_fr || over != s_over || vh > s_cap || (over ? P->sy >= s_lo + s_n || P->sy + vh <= s_lo : P->sy != s_lo || s_n != vh);
         int y0 = 0, y1 = 0, t = vh / 4 < 64 ? 64 : vh / 4, plan = vista || !over ? 0 : an_plan(P->sy, vh, doc_h, s_lo, s_n, s_cap, s_dir, t, &y0, &y1);
         const int mismo = !vista && over && now - s_scroll_ms < 1000 && s_cap >= vh + 2 * ORILLA && s_n > vh;      /* SOMA_1305: el anillo sigue valiendo aunque haya que repintar */
         if (!vista && s_capas_on && (P->sy < s_capas_min || P->sy > s_capas_max)) vista = 1;   /* SOMA_525_CAPAS: un pegajoso cambia */
@@ -488,7 +495,7 @@ static void publish(int force)
             }
             wp_vivos(P, -1); wn_medida.pin_n++; wn_medida.pin_ms += (uint32_t)(timer_get_uptime_ms() - now); pinta_costo(now);
             if (!ok_capas) { S->frame_ovh = 0; S->nfix = 0; s_capas_on = 0; }
-            s_fw = vw; s_fsx = P->sx; s_over = over; s_cap = cap; if (base < 0) { s_base = s_lo = lo; s_n = n; } s_val0 = lo; s_val1 = lo + n;
+            s_fw = vw; s_fsx = P->sx; s_pin_fr = wp_pinza_pc; s_over = over; s_cap = cap; if (base < 0) { s_base = s_lo = lo; s_n = n; } s_val0 = lo; s_val1 = lo + n;
             anuncia(base < 0 ? 1 : ok_capas ? 2 : 0, lo, lo + n, now, ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0);
             if (over) s_falta_margen = 1;
             { static uint64_t antes; if (now - antes < 1000 && base < 0 && !P->dlg.on && !P->dd_sel) s_fi_ok = wp_firma_fin(P, s_fw, s_lo, s_n, s_capas_on); antes = now; }      /* SOMA_1132: esta cambiando seguido */
@@ -658,7 +665,7 @@ static void run_cmd(void)
     case W3C_SELECT: { struct wpage *F = wp_foco(P, 0, 0); if (F->dd_sel) { if (a[0] >= 0) wp_select_choose(F, F->dd_sel, a[0]); else F->dd_sel = 0; } break; }
     case W3C_EVAL: { char o[64]; wp_eval_js(P, d, o, sizeof o); break; }
     case W3C_FIND: wp_find_scroll(P, d); break;
-    case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
+    case W3C_ZOOM: wp_zoom(P, a[0], a[1], a[4], a[2], a[3]); pin_apunta(); break;   /* SOMA_532_ZOOM; SOMA_1334_PINZA: a = {zoom de la pagina, pinza (0 = 100), x, y del punto que no se mueve} */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
     case W3C_BUSCA: { static char q[128]; uint32_t l = C->len < sizeof q - 1 ? C->len : sizeof q - 1; memcpy(q, d, l); q[l] = 0;   /* SOMA_830 */

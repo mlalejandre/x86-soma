@@ -1272,7 +1272,7 @@ static const struct command_entry cmd_table[] = {
     { "cortafuegos",  cmd_cortafuegos,  CMD_F_NORMAL, "Cortafuegos de entrada y conexiones: cortafuegos [estado] | <web|ping> todos|local|nadie | cierra | abre | sigilo si|no" },   /* SOMA_611_CORTAFUEGOS */
     { "emoji",        cmd_emoji,        CMD_F_NORMAL, "Abre el selector de emoji (tambien Control+.)" },   /* SOMA_620_EMOJI */
     { "huella",       cmd_huella,       CMD_F_SAFE,   "Lector de huellas: cual es, que le falta y si la pantalla de bloqueo puede usarlo" },   /* SOMA_619_HUELLA */
-    { "tactil",       cmd_tactil,       CMD_F_SAFE,   "Pantalla tactil: estado y gestos | tactil on|off" },   /* SOMA_617_TACTIL */
+    { "tactil",       cmd_tactil,       CMD_F_SAFE,   "Pantalla tactil: estado y gestos | tactil on|off | tactil pinza X Y DE A" },   /* SOMA_617_TACTIL */
     { "smb",          cmd_smb,          CMD_F_NORMAL, "Carpetas compartidas de la red (Windows, Samba, NAS): smb lista|baja|sube|guarda ..." },   /* SOMA_613_SMB */
     { "buscar",       cmd_buscar,       CMD_F_SAFE,   "Busqueda global en Mi unidad (nombre y contenido) y el correo: buscar <palabras> | buscar rehace | buscar estado" },   /* SOMA_612_BUSQUEDA */
     { "registro",     cmd_registro,     CMD_F_SAFE,   "Registro del sistema (persistente): registro [anterior] [errores|avisos] [N | todo] [texto]" },   /* SOMA_610_REGISTRO */

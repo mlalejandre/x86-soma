@@ -54,6 +54,7 @@ static void dedos(int n, const int *id, const int *x, const int *y, uint64_t ms)
 static void suelta(uint64_t ms) { uint8_t r[16]; int z[2] = { 0, 0 }; uint32_t l = inf(r, 0, z, z, z, z, 0); struct tactil_marco f; if (tactil_informe(&M, &A, r, l, &f)) tactil_gesto_marco(&G, &f, ms); }
 static int saca(struct tactil_ev *e, int max) { int n = 0; while (n < max && tactil_gesto_saca(&G, &e[n])) n++; return n; }
 
+static int zona_si(int32_t x, int32_t y) { (void)x; (void)y; return 1; }
 int main(void)
 {
     CK(tactil_mapa(TS, sizeof TS, &M) && M.tipo == TAC_MULTI && M.id == 1 && M.n == 2 && M.cuenta.ok && M.xmax == 32767, "mapa multitactil (tipo %d id %d n %d)", M.tipo, M.id, M.n);
@@ -114,6 +115,42 @@ int main(void)
     {   int id[2] = { 8, 9 }, x[2] = { 700, 760 }, y[2] = { 400, 420 };
         dedos(2, id, x, y, 6000); suelta(6600); n = saca(e, 32);
         CK(n == 0, "dos dedos mucho rato sin moverse: nada (%d)", n);
+    }
+    {   /* SOMA_1334_PINZA: dos dedos que se separan de 100 a 300 px alrededor de (960, 540) */
+        int id[2] = { 10, 11 }, x[2] = { 910, 1010 }, y[2] = { 540, 540 }; struct tactil_ev q[64]; int m = 0, ini = 0, fin = 0, rueda = 0, clics = 0; int32_t z = 0, cx = 0, cy = 0;
+        dedos(2, id, x, y, 7000); m += saca(q + m, 64 - m);
+        for (int k = 1; k <= 20; k++) { x[0] = 910 - k * 5; x[1] = 1010 + k * 5; dedos(2, id, x, y, 7000 + (uint64_t)k * 16); m += saca(q + m, 64 - m); }
+        suelta(7400); m += saca(q + m, 64 - m);
+        for (int i = 0; i < m; i++) { ini += q[i].pin == 1; fin += q[i].pin == 3; rueda += q[i].rueda != 0; clics += q[i].botones != 0; if (q[i].pin) { z = q[i].zoom; cx = q[i].x; cy = q[i].y; } }
+        CK(ini == 1 && fin == 1 && !rueda && !clics, "pinza: empieza una vez y acaba una vez, sin rueda ni clics (%d %d %d %d)", ini, fin, rueda, clics);
+        CK(z > 163840 - 2000 && z < 163840 + 2000, "pinza: se reconoce a los 120 px; de ahi a 300 es 2,5 veces (%d)", (int)z);
+        CK(cx >= 958 && cx <= 962 && cy >= 538 && cy <= 542, "pinza: entre los dos dedos (%d, %d)", (int)cx, (int)cy);
+    }
+    {   /* juntarlos de 400 a 100 px, en diagonal */
+        int id[2] = { 12, 13 }, x[2] = { 600, 883 }, y[2] = { 300, 583 }; struct tactil_ev q[64]; int m = 0; int32_t z = 0;
+        dedos(2, id, x, y, 8000);
+        for (int k = 1; k <= 15; k++) { x[0] = 600 + k * 7; y[0] = 300 + k * 7; x[1] = 883 - k * 7; y[1] = 583 - k * 7; dedos(2, id, x, y, 8000 + (uint64_t)k * 16); m += saca(q + m, 64 - m); }
+        suelta(8400); m += saca(q + m, 64 - m);
+        for (int i = 0; i < m; i++) if (q[i].pin) z = q[i].zoom;
+        CK(m > 2 && q[m - 1].pin == 3 && z > 17000 && z < 18500, "pinza al reves: se reconoce a los 380 px; de ahi a 103, poco mas de la cuarta parte (%d)", (int)z);
+    }
+    {   /* dos dedos que bajan juntos, con la separacion bailando un poco: sigue siendo desplazar */
+        int id[2] = { 14, 15 }, x[2] = { 900, 1000 }, y[2] = { 300, 300 }; struct tactil_ev q[64]; int m = 0, pin = 0, r = 0;
+        dedos(2, id, x, y, 9000);
+        for (int k = 1; k <= 12; k++) { y[0] = 300 + k * 20; y[1] = 300 + k * 20 + (k % 3) * 4; x[1] = 1000 + (k % 2) * 9; dedos(2, id, x, y, 9000 + (uint64_t)k * 16); m += saca(q + m, 64 - m); }
+        for (int k = 1; k <= 6; k++) { x[1] = 1000 + k * 15; dedos(2, id, x, y, 9300 + (uint64_t)k * 16); m += saca(q + m, 64 - m); }      /* y luego se separan: ya no cambia de gesto */
+        suelta(9500); m += saca(q + m, 64 - m);
+        for (int i = 0; i < m; i++) { pin += q[i].pin != 0; r += q[i].rueda; }
+        CK(!pin && r >= 5, "dos dedos bajando no son una pinza (pinza %d, rueda %d)", pin, r);
+    }
+    {   /* un dedo desplazando y luego otro: pinza, como en una tableta */
+        tactil_zona_fn antes = G.zona; G.zona = zona_si;
+        int id[2] = { 16, 17 }, x[2] = { 800, 1000 }, y[2] = { 500, 500 }; struct tactil_ev q[96]; int m = 0, ini = 0, fin = 0;
+        dedos(1, id, x, y, 10000); for (int k = 1; k <= 5; k++) { y[0] = 500 + k * 10; dedos(1, id, x, y, 10000 + (uint64_t)k * 16); m += saca(q + m, 96 - m); }
+        dedos(2, id, x, y, 10100); for (int k = 1; k <= 10; k++) { x[1] = 1000 + k * 12; dedos(2, id, x, y, 10100 + (uint64_t)k * 16); m += saca(q + m, 96 - m); }
+        suelta(10400); m += saca(q + m, 96 - m);
+        for (int i = 0; i < m; i++) { ini += q[i].pin == 1; fin += q[i].pin == 3; }
+        CK(ini == 1 && fin == 1, "un dedo desplazando y despues otro: pinza (%d %d)", ini, fin); G.zona = antes;
     }
     {   /* tableta: tal cual */
         struct tactil_gesto g2; tactil_gesto_init(&g2, 1000, 500); struct tactil_marco f; memset(&f, 0, sizeof f);

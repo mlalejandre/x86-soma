@@ -1862,6 +1862,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             {   /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
                 int wheel = gui_rueda_entrega();
+                gui_tactil_pinza(win_x, win_y, win_w, win_h);                              /* SOMA_1334_PINZA: dos dedos que se separan o se juntan */
                 wheel += gui_tactil_rueda(mouse_x, mouse_y, win_x, win_y, win_w, win_h);   /* SOMA_910_TACTIL_DESLIZA: un dedo arrastrado */
                 int rclick = mouse_right_take_click();
                 if (rclick && hz_clic_derecho(mouse_x, mouse_y, cur_w, cur_h)) {   /* SOMA_473_HZ_VENTANAS: menu de la ficha o del icono */

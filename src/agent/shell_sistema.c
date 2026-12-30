@@ -653,6 +653,22 @@ static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
             return 1;
         }
     }
+    if (args && args[0] == 'd' && args[1] == 'e' && args[2] == 'd') {     /* SOMA_1334_PINZA: «tactil dedo X0 Y0 X1 Y1 [pasos]»: un dedo que se arrastra (para probar) */
+        extern void mouse_tactil_prueba_dedo(int x0, int y0, int x1, int y1, int pasos);
+        int v[5] = { 0, 0, 0, 0, 20 }, n = 0; const char *q = args; while (*q && *q != ' ') q++;
+        while (n < 5) { while (*q == ' ') q++; if (*q < '0' || *q > '9') break; int k = 0; while (*q >= '0' && *q <= '9') k = k * 10 + (*q++ - '0'); v[n++] = k; }
+        if (n < 4) { kprint("uso: tactil dedo X0 Y0 X1 Y1 [pasos]\n"); return 1; }
+        mouse_tactil_prueba_dedo(v[0], v[1], v[2], v[3], v[4]); kprint("tactil: dedo hecho\n"); return 1;
+    }
+    if (args && args[0] == 'p' && args[1] == 'i') {                       /* SOMA_1334_PINZA: «tactil pinza X Y DE A [pasos [dx dy]]»: el gesto, sin pantalla tactil (para probarlo) */
+        extern void mouse_tactil_prueba_pinza(int x, int y, int sep0, int sep1, int pasos, int dx, int dy); extern uint32_t mouse_tactil_pinzas(void); extern int browser_pinza_actual(void);
+        int v[7] = { 0, 0, 100, 300, 20, 0, 0 }, n = 0; const char *q = args; while (*q && *q != ' ') q++;
+        while (n < 7) { while (*q == ' ') q++; if (!*q) break; int neg = *q == '-', k = 0; if (neg) q++; if (*q < '0' || *q > '9') break; while (*q >= '0' && *q <= '9') k = k * 10 + (*q++ - '0'); v[n++] = neg ? -k : k; }
+        if (n < 4) { kprint("uso: tactil pinza X Y DE A [pasos [dx dy]]   dos dedos alrededor de (X, Y) que pasan de DE px a A px de separacion\n"); return 1; }
+        mouse_tactil_prueba_pinza(v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+        kprint("tactil: pinza hecha; van "); kprint_dec(mouse_tactil_pinzas()); kprint("; el navegador queda al "); kprint_dec((uint32_t)browser_pinza_actual()); kprint(" %\n");
+        return 1;
+    }
     if (args && args[0] == 'o' && args[1] == 'n') { mouse_tactil_on = 1; kprint("tactil: activada\n"); return 1; }
     if (args && args[0] == 'o' && args[1] == 'f') { mouse_tactil_on = 0; kprint("tactil: desactivada (no se hace caso a la pantalla tactil)\n"); return 1; }
     uint32_t m, t, a, d, r; mouse_tactil_estad(&m, &t, &a, &d, &r);
@@ -666,7 +682,7 @@ static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
     kprint(" | clics derechos "); kprint_dec(d); kprint(" | muescas de rueda "); kprint_dec(r);
     kprint(" | deslizamientos "); kprint_dec(mouse_tactil_deslizes()); kprint("\n");   /* SOMA_910_TACTIL_DESLIZA */
     if (!des) kprint("Si algo no va: toca la pantalla, escribe «tactil descriptor» y manda lo que sale.\n");
-    kprint("Gestos: tocar = clic; tocar y arrastrar = arrastrar; mantener 0,6 s o tocar con dos dedos = clic derecho; dos dedos arriba/abajo = desplazar.\n");
+    kprint("Gestos: tocar = clic; tocar y arrastrar = arrastrar; mantener 0,6 s o tocar con dos dedos = clic derecho; dos dedos arriba/abajo = desplazar;\n        separar o juntar dos dedos = ampliar o reducir (en el navegador).\n");
     {   extern int gui_tactil_desliza_on(void);                          /* SOMA_910_TACTIL_DESLIZA */
         if (gui_tactil_desliza_on())
             kprint("Dentro de Archivos, el navegador, Consolas y demas listas: arrastrar un dedo desplaza (tambien a los lados) y sigue solo al soltar;\n"

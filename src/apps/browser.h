@@ -24,6 +24,8 @@ int  browser_hot(void);
 int  browser_loading(void);   /* SOMA_190 */
 void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held);
 int  browser_tactil_zona(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);   /* SOMA_910_TACTIL_DESLIZA */
+int  browser_pinza(int fase, int32_t mx, int32_t my, int32_t zoom, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);   /* SOMA_1334_PINZA: 1 = hecho */
+int  browser_pinza_actual(void);   /* por ciento */
 int  browser_tactil_desliza(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int32_t dx, int32_t dy);
 
 #endif

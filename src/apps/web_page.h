@@ -58,6 +58,7 @@ struct wpage {
     char last_form_url[WN_URL_MAX];
     struct wjs_host host; uint64_t nav_at;
     int resized; uint32_t layout_dur; int refresh_rel;
+    uint32_t doc_n;                               /* SOMA_1334_PINZA: sube con cada documento nuevo de la pagina */
     volatile int lay_busy; volatile uint32_t gen;  /* lay_busy: hay una maquetacion en curso (el GUI no debe tocar p->lay) */
     volatile int scroll_req;                      /* SOMA_152: desplazamiento pedido por teclado (lo anima el hilo de la GUI) */
     int script_phase, script_guard, script_status; /* SOMA_152B: scripts repartidos en turnos (la pagina se usa mientras) */
@@ -113,6 +114,11 @@ int  wp_can_fwd(const struct wpage *p);
 uint32_t wp_store_gen(void);                                   /* SOMA_203 */
 void wp_store_export(const struct wpage *p, struct wb *o);
 int  wp_store_import(struct wpage *p, const void *data, uint32_t len);
+/* SOMA_1334_PINZA: el zoom de la pagina (base, 30..300 %: Ctrl + y Ctrl -) y la ampliacion con dos dedos (pinza, 100..500 %). 0 = como este.
+ * La pinza amplia lo que hay sin recolocarlo: los renglones no cambian, la pagina se hace mas ancha que la ventana y se recorre con el dedo.
+ * modo 0: el punto (x, y) de la ventana se queda quieto; modo 1: (x, y) es a donde va el desplazamiento */
+extern int wp_pinza_pc; void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y);
+int wp_doc_width(const struct wpage *p);
 int  wp_medidas(struct wpage *p, int modo, char *t, uint32_t cap);   /* SOMA_1326 */
 int  wp_img_get(struct wpage *p, const char *src, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax);   /* PARCHE 085 */
 /* devuelve ms hasta que conviene volver a llamar */

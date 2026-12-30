@@ -60,6 +60,18 @@ static int gui_tactil_zona(int32_t x, int32_t y)
     return gui_tactil_px(w->app, x, y, cx, cy, cw, ch) > 0;
 }
 
+/* SOMA_1334_PINZA: dos dedos que se separan o se juntan amplian o reducen lo que hay entre ellos. De momento lo entiende el navegador;
+ * en las demas ventanas no hace nada (los avisos se recogen igual, para que no se queden guardados) */
+static void gui_tactil_pinza(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
+{
+    static int en_nav;                                        /* el navegador ha cogido esta pinza: el final le llega pase lo que pase */
+    int fase; int32_t x, y, zoom, hubo = 0;
+    while (mouse_pinza_take(&fase, &x, &y, &zoom)) {
+        if (fase == 1) en_nav = current_app == APP_WEB_BROWSER && !her_dragging && !her_resizing && browser_pinza(1, x, y, zoom, win_x, win_y, win_w, win_h);
+        else if (en_nav) { if (current_app != APP_WEB_BROWSER) fase = 3; hubo |= browser_pinza(fase, x, y, zoom, win_x, win_y, win_w, win_h); if (fase == 3) en_nav = 0; }
+    }
+    if (hubo && current_app == APP_WEB_BROWSER) { her_pinta_app(APP_WEB_BROWSER); fb_present(); }
+}
 /* lo que sobra de cada eje (pixeles que aun no llegan a una muesca) y de que aplicacion era */
 static int32_t hz_tac_resto_x, hz_tac_resto_y; static int hz_tac_resto_app = -1;
 /* los pixeles que movio el dedo -> muescas verticales para la rueda de siempre (positivo = hacia arriba, como el dedo bajando);

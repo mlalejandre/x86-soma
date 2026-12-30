@@ -32,7 +32,7 @@ Mientras dura una tarea la página no atiende al ratón ni al teclado. Un cuadro
 | 5 | **Mitad de memoria en JavaScript**: valores de 8 bytes (paso D1 de [NAVEGADOR_JAVASCRIPT.md](NAVEGADOR_JAVASCRIPT.md)) | |
 | 6 | **Un proceso por pestaña**: una pestaña atascada o caída no toca a las demás, las de fondo ejecutan sus scripts y cerrar una devuelve su memoria | |
 
-Aparte, a petición del autor: pinza de dos dedos para ampliar y reducir (1334).
+Aparte, a petición del autor: pinza de dos dedos en la pantalla táctil para ampliar y reducir: hecha en el [1334](PARCHE_1334_PINZA.md). Le quedan dos cosas, apuntadas allí: lo que la página deja fijo en la ventana (cabeceras) se amplía pegado a la esquina, y los scripts que colocan cosas con medidas en píxeles se equivocan con la página ampliada (igual que ya pasaba con Ctrl +).
 
 ## Cómo se busca un fallo de «a veces»
 

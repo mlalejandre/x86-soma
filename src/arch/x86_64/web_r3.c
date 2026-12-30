@@ -42,7 +42,7 @@ static struct w3_state *g_st;                       /* copia validada del estado
 static uint8_t *g_reply; static uint32_t g_reply_len; static int g_reply_status; static uint32_t g_reply_seq;
 /* SOMA_1033_COMPOSITOR: lo pintado, en un anillo de filas (web_anillo.h). Hay dos: una tira nueva va al que se esta viendo, a filas que no se ven; si todo es nuevo
  * va al otro y se cambia de golpe. Antes se escribia encima del que la ventana estaba dibujando: medio fotograma de cada, y con el desplazamiento del otro */
-struct lienzo { volatile uint32_t ver; uint32_t *px; uint32_t cap_px; int w, n, sx, lo, base, cap; uint32_t fl; int ovh, nfix; uint32_t alfa; int32_t fix[W3_NFIX][4]; int igual, f0, f1, fij; };
+struct lienzo { volatile uint32_t ver; uint32_t *px; uint32_t cap_px; int w, n, sx, lo, base, cap; uint32_t fl; int ovh, nfix; uint32_t alfa; int32_t fix[W3_NFIX][4]; int igual, f0, f1, fij; int pin; /* SOMA_1334_PINZA: la ampliacion con la que se pinto */ };
 /* igual, f0, f1: SOMA_1113_TROZOS: del que no se ve: 1 = es como el que se ve salvo las filas [f0, f1) del documento, que cambiaron despues; 0 = no se sabe. fij: SOMA_1305: le falta ademas la capa de los fijos */
 static struct lienzo g_L[2]; static volatile int g_act, g_lee = -1; static volatile uint32_t g_fseq;
 /* lo que hay, en una copia que no cambia mientras se dibuja (ver: impar mientras se escribe la cabecera) */
@@ -243,7 +243,7 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
     if (op == W3C_INNER_SCROLL && na >= 5 && q_h != q_t && !(g_st && (g_st->inner_scroll & 2))) {
         c = &q[(q_t - 1) % Q_N]; if (c->op == W3C_INNER_SCROLL && c->a[0] == a[0] && c->a[1] == a[1] && c->a[4] == a[4]) { int64_t y = (int64_t)c->a[2] + a[2], x = (int64_t)c->a[3] + a[3]; c->a[2] = (int32_t)(y > 100000 ? 100000 : y < -100000 ? -100000 : y); c->a[3] = (int32_t)(x > 100000 ? 100000 : x < -100000 ? -100000 : x); return c->seq; }
     }
-    if (q_h != q_t && (op == W3C_MOVE || op == W3C_SCROLL || op == W3C_VIEWPORT) && q[(q_t - 1) % Q_N].op == (uint32_t)op) c = &q[(q_t - 1) % Q_N];   /* solo cuenta la ultima */
+    if (q_h != q_t && (op == W3C_MOVE || op == W3C_SCROLL || op == W3C_VIEWPORT || (op == W3C_ZOOM && na >= 5 && a[4] == 1 && q[(q_t - 1) % Q_N].a[4] == 1)) && q[(q_t - 1) % Q_N].op == (uint32_t)op) c = &q[(q_t - 1) % Q_N];   /* solo cuenta la ultima (SOMA_1334: tambien de la pinza, que dice a donde va) */
     else {
         if (q_t - q_h >= Q_N) return 0;
         c = &q[q_t % Q_N]; c->data = 0; c->len = 0; c->t = timer_get_uptime_ms(); c->seq = ++g_seq; if (!c->seq) c->seq = ++g_seq;
@@ -444,6 +444,45 @@ void web_r3_blit(int x, int y, int w, int h, int sx, int sy)
     fb_set_clip(c0, c1, c2 - c0, c3 - c1); lienzo_deja();
 }
 
+/* SOMA_1334_PINZA: lo mismo, con la pagina ampliada a t16 (65536 = 100 %; sx, sy: el desplazamiento a esa escala). Mientras el motor
+ * no entrega el fotograma a esa ampliacion, se estira el que hay: los dedos mandan en cada cuadro y la pagina nitida llega cuando
+ * llega. Lo que el fotograma no tiene se ve en blanco hasta entonces */
+int web_r3_frame_pinza(void) { const struct lienzo *L = lienzo_lee(); int p = L && L->pin ? L->pin : 100; lienzo_deja(); return p; }
+void web_r3_blit_pinza(int x, int y, int w, int h, int sx, int sy, uint32_t t16)
+{
+    const struct lienzo *L = lienzo_lee(); const uint32_t p16 = L ? (uint32_t)(L->pin ? L->pin : 100) * 65536u / 100u : 0;
+    if (!L || t16 < 65536u / 8 || p16 == t16) { lienzo_deja(); web_r3_blit(x, y, w, h, sx, sy); return; }
+    static uint32_t fila[W3_MAX_W];
+    int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
+    if (w > W3_MAX_W) w = W3_MAX_W;
+    const int ny0 = y > c1 ? y : c1, ny1 = y + h < c3 ? y + h : c3, capas = modo_de(L) == 0 && (L->fl & W3F_CAPAS) && L->ovh > 0;
+    const int64_t q = (int64_t)(((uint64_t)p16 << 16) / t16);            /* puntos del fotograma por punto de pantalla, en 1/65536 */
+    const uint32_t *ov = L->px + (size_t)L->w * (size_t)L->cap;
+    for (int j = ny0 - y; j < ny1 - y; j++) {
+        const int64_t ys = ((int64_t)(sy + j) * q) >> 16, vy = ((int64_t)j * q) >> 16;
+        const uint32_t *f = ys >= L->lo && ys < (int64_t)L->lo + L->n ? L->px + (size_t)an_fila(L->base, L->cap, (int)ys) * (size_t)L->w : 0;
+        int64_t xf = (int64_t)sx * q - ((int64_t)L->sx << 16);
+        if (!f) for (int i = 0; i < w; i++) fila[i] = 0x00FFFFFF;
+        else for (int i = 0; i < w; i++, xf += q) { const int64_t c = xf >> 16; fila[i] = c >= 0 && c < L->w ? f[c] : 0x00FFFFFF; }
+        if (capas && vy < L->ovh) for (int k = 0; k < L->nfix; k++) {     /* lo fijo, estirado desde la esquina de la ventana, que es donde lo deja el motor */
+            const int rx = L->fix[k][0] < 0 ? 0 : L->fix[k][0], ry = L->fix[k][1], rx1 = L->fix[k][0] + L->fix[k][2] > L->w ? L->w : L->fix[k][0] + L->fix[k][2];
+            if (vy < ry || vy >= ry + L->fix[k][3] || rx1 <= rx) continue;
+            const uint32_t *o = ov + (size_t)vy * (size_t)L->w; const int mezcla = L->alfa >> k & 1;
+            int i = (int)((((int64_t)rx << 16) + q - 1) / q); int64_t vf = (int64_t)i * q;
+            for (; i < w; i++, vf += q) {
+                const int64_t c = vf >> 16; if (c >= rx1) break;
+                if (c < rx) continue;
+                const uint32_t s = o[c];
+                if (!mezcla) { fila[i] = s; continue; }
+                const uint32_t na = 255 - (s >> 24), d = fila[i];        /* ARGB ya multiplicado, como fb_mezcla_pre */
+                fila[i] = ((s & 0xFF00FF) + ((((d & 0xFF00FF) * na + 0x800080) >> 8) & 0xFF00FF)) | ((s & 0x00FF00) + ((((d & 0x00FF00) * na + 0x8000) >> 8) & 0x00FF00));
+            }
+        }
+        fb_blit(x, y + j, fila, w, 1, w);
+    }
+    lienzo_deja();
+}
+
 /* ---------------------------------------------------------------- llamadas al sistema del proceso */
 static int mine(int proc_idx)
 {
@@ -605,12 +644,13 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         if (a == 0 || b == 0 || a > W3_MAX_W || b > W3_FRAME_MAX_H || (int)a > vw_ok) return -1;      /* mas ancho que la vista que pidio el nucleo */
         int32_t meta[6], an[5], capas[2]; reg_read(&r_out, offsetof(struct w3_state, frame_w), meta, sizeof meta); reg_read(&r_out, offsetof(struct w3_state, frame_base), an, sizeof an);
         reg_read(&r_out, offsetof(struct w3_state, frame_ovh), capas, sizeof capas);   /* SOMA_525_CAPAS: ovh, nfix */
+        int32_t pin = 100; reg_read(&r_out, offsetof(struct w3_state, frame_pinza), &pin, sizeof pin); clampi(&pin, 100, 500);      /* SOMA_1334_PINZA */
         clampi(&meta[2], 0, 0x3FFFFFFF); clampi(&meta[3], 0, 0x3FFFFFFF); clampi(&an[0], 0, 0x3FFFFFFF);
         int fw = (int)a, n = (int)b, lo = meta[3], base = an[0], cap = an[1], y0 = an[2], y1 = an[3], fij = an[4] == 2, nuevo = an[4] != 0 && !fij, ovh = 0;
         if (cap < n || cap > W3_FRAME_MAX_H || cap > 3 * vh_ok || (uint64_t)fw * (uint64_t)cap * 4u > W3_SURF_MAX) return -1;      /* SOMA_1033: el anillo, hasta tres vistas */
         if (((uint32_t)meta[4] & W3F_CAPAS) && capas[0] > 0 && capas[0] <= vh_ok && capas[1] >= 0 && capas[1] <= W3_NFIX && (uint64_t)fw * ((uint64_t)cap + (uint64_t)capas[0]) * 4u <= W3_SURF_MAX) ovh = capas[0];
         struct lienzo *L = &g_L[g_act]; uint32_t need = (uint32_t)fw * ((uint32_t)cap + (uint32_t)ovh);
-        if (!L->px || !L->n || L->w != fw || L->cap != cap || L->base != base || L->sx != meta[2] || L->ovh != ovh || L->cap_px < need) nuevo = 1;
+        if (!L->px || !L->n || L->w != fw || L->cap != cap || L->base != base || L->sx != meta[2] || L->ovh != ovh || L->pin != pin || L->cap_px < need) nuevo = 1;
         /* SOMA_1113_TROZOS: un trozo de lo que ya se ve (un GIF): va al otro lienzo, con las filas en que ese se quedo atras (o entero, si no se sabe), y se cambia de golpe.
          * Escribirlo en su sitio dejaba la ventana sin esas filas mientras tanto */
         int dentro = !nuevo && y0 < y1 && lo == L->lo && n == L->n && y0 >= lo && y1 <= lo + n, otra = 1 - g_act;
@@ -647,7 +687,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
                    if (nuevo || fij) for (int i = 0; i < capas[1]; i++) {         /* SOMA_1305: de la capa de los fijos, solo sus filas. Con una tira van en su sitio (dentro == 0): es lo de debajo de una cabecera desenfocada */
                        const int f0 = L->fix[i][1] < 0 ? 0 : L->fix[i][1], f1 = L->fix[i][1] + L->fix[i][3] > ovh ? ovh : L->fix[i][1] + L->fix[i][3];
                        if (f0 < f1) reg_read(&r_surf, ((uint64_t)cap + (uint64_t)f0) * (uint64_t)fw * 4u, L->px + ((size_t)cap + (size_t)f0) * (size_t)fw, (uint64_t)(f1 - f0) * (uint64_t)fw * 4u); } }
-        L->w = fw; L->sx = meta[2]; L->base = base; L->cap = cap; L->fl = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); L->ovh = ovh; L->nfix = ovh ? capas[1] : 0; L->lo = lo; L->n = n;
+        L->w = fw; L->sx = meta[2]; L->pin = pin; L->base = base; L->cap = cap; L->fl = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); L->ovh = ovh; L->nfix = ovh ? capas[1] : 0; L->lo = lo; L->n = n;
         __sync_synchronize(); L->ver++; __sync_synchronize();
         if (nuevo || dentro) g_act = otra;
         g_fseq++;
@@ -680,6 +720,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
     in->url[sizeof in->url - 1] = 0; in->title[sizeof in->title - 1] = 0; in->status[sizeof in->status - 1] = 0; in->hover_href[sizeof in->hover_href - 1] = 0;
     in->alert_msg[sizeof in->alert_msg - 1] = 0; in->log_msg[sizeof in->log_msg - 1] = 0; in->fs_path[sizeof in->fs_path - 1] = 0;
     clampi(&in->dd_count, 0, W3_DD_MAX); clampi(&in->vw, 0, W3_MAX_W); clampi(&in->vh, 0, W3_MAX_H); clampi(&in->hn, 0, 64); clampi(&in->hpos, -1, 63);
+    clampi(&in->pinza, 100, 500); clampi(&in->doc_w, 0, 0x3FFFFFFF);      /* SOMA_1334_PINZA */
     clampi(&in->doc_h, 0, 0x3FFFFFFF); clampi(&in->sx, 0, 0x3FFFFFFF); clampi(&in->sy, 0, 0x3FFFFFFF); clampi(&in->phase, 0, 16); clampi(&in->progress, 0, 100);
     for (int i = 0; i < W3_DD_MAX; i++) in->dd_opt[i][sizeof in->dd_opt[i] - 1] = 0;
     if (in->reply_len > W3_REPLY_MAX) in->reply_len = W3_REPLY_MAX;

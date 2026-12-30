@@ -28,6 +28,8 @@ void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *
 struct w3_fluidez { uint64_t t0; uint32_t ms, cuadros, pinta, pinta_peor, n[2], suma[2], peor[2], mas16[2], mas50[2]; };
 void web_r3_fluidez(struct w3_fluidez *o, int reset);
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy);
+void web_r3_blit_pinza(int x, int y, int w, int h, int sx, int sy, uint32_t t16);   /* SOMA_1334_PINZA: con la pagina ampliada a t16/65536 */
+int web_r3_frame_pinza(void);
 void web_r3_stats(uint32_t *starts, uint32_t *deaths, int64_t *last_exit, uint32_t *heap_pages, uint32_t *surf_pages);
 /* SOMA_203 */
 int  web_r3_get_image(const char *src, int want_px, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax);   /* 1 = la imagen esta */

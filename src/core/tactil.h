@@ -11,6 +11,7 @@
  *      mantener pulsado 0,6 s -> clic derecho (menus)
  *      dos dedos arriba/abajo -> rueda (desplazar)
  *      toque con dos dedos    -> clic derecho
+ *      dos dedos que se separan o se juntan -> pinza (SOMA_1334): ampliar o reducir lo que hay entre ellos
  * Puro (sin estado global ni dependencias): tests/test_tactil_617.c lo prueba entero.
  *
  * SOMA_910_TACTIL_DESLIZA: con un dedo, como en un iPad. Si el escritorio dice (zona) que donde se pone el dedo hay contenido
@@ -55,7 +56,8 @@ struct tactil_acum { struct tactil_marco f; uint8_t esperados; };            /* 
 int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uint8_t *r, uint32_t len, struct tactil_marco *f);
 
 /* ---- gestos -> puntero ---- */
-struct tactil_ev { int32_t x, y; uint8_t botones; int8_t rueda; int16_t desx, desy; };   /* pixeles de pantalla; botones: 1 izq, 2 der;
+struct tactil_ev { int32_t x, y; uint8_t botones; int8_t rueda; int16_t desx, desy;
+    uint8_t pin; int32_t zoom; };          /* SOMA_1334_PINZA: pin: 1 empieza, 2 sigue, 3 acaba una pinza; (x, y): entre los dos dedos; zoom: cuanto se han separado desde que empezo, en 1/65536 (65536 = igual; el doble = el doble de lejos) */   /* pixeles de pantalla; botones: 1 izq, 2 der;
                                                                            * SOMA_910_TACTIL_DESLIZA: desx/desy = cuanto se mueve el contenido
                                                                            * (positivo: a la derecha / hacia abajo, con el dedo) */
 /* SOMA_910_TACTIL_DESLIZA: 1 si en (x, y) arrastrar un dedo desplaza el contenido (lo decide el escritorio) */
@@ -64,6 +66,7 @@ typedef int (*tactil_zona_fn)(int32_t x, int32_t y);
 struct tactil_gesto {
     uint32_t ancho, alto;
     int estado; uint64_t t0; int32_t x0, y0, ux, uy; int32_t cy0, cuy, acc; int movido; uint16_t idp;
+    int32_t sep0, sep_u; uint8_t rodado; uint32_t pinzas;      /* SOMA_1334_PINZA: lo que separaba a los dos dedos al ponerlos y en el ultimo aviso; este gesto ya ha desplazado */
     struct tactil_ev cola[TAC_COLA]; uint32_t ini, fin;
     uint32_t toques, arrastres, derechos, ruedas;  /* para la orden tactil */
     /* SOMA_910_TACTIL_DESLIZA */
@@ -82,4 +85,5 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
 void tactil_gesto_reloj(struct tactil_gesto *g, uint64_t ms);          /* pulsacion larga sin informes nuevos */
 int  tactil_gesto_saca(struct tactil_gesto *g, struct tactil_ev *e);    /* 1 = un evento */
 int  tactil_gesto_activo(const struct tactil_gesto *g);                 /* hay un dedo puesto (el reloj importa) */
+int  tactil_gesto_pinza(const struct tactil_gesto *g);                  /* SOMA_1334_PINZA: hay una pinza a medias */
 #endif

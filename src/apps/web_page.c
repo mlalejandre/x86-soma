@@ -338,6 +338,12 @@ static int load_data_url(const char *url, struct wn_resp *rs)
     }
     o[k] = 0; rs->body = o; rs->len = k; rs->status = 200; wu_copy(rs->final_url, url, 64); return 0;
 }
+/* SOMA_1334_PINZA: ampliar con dos dedos, como en una tableta: la pagina queda igual de colocada, mas grande, y se recorre desplazandola. Se consigue colocandola como si la
+ * ventana midiera wp_pinza_pc por ciento de lo que mide, con el zoom subido lo mismo: en puntos de CSS la ventana no cambia (ni las consultas de medios, ni innerWidth), todo
+ * sale wp_pinza_pc / 100 veces mayor y lo que no cabe se alcanza con el desplazamiento de siempre, a lo ancho y a lo alto. Es de todo el proceso, como el zoom. */
+int wp_pinza_pc = 100; static int s_zoom_base = 100;
+#define LVW(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vw : (int)((int64_t)(p)->vw * wp_pinza_pc / 100))
+#define LVH(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vh : (int)((int64_t)(p)->vh * wp_pinza_pc / 100))
 static int load_file_url(const char *url, struct wn_resp *rs)
 {
     const char *p = url; if (wu_startsi(p, "file:")) p += 5;
@@ -1976,11 +1982,11 @@ static void elige_img(struct wpage *p, struct wnode *n)
     const char *src = wd_attr(n, "src"), *ss = wd_attr(n, "srcset"); int dens = 0, pic = n->parent && n->parent->tag == WT_PICTURE;
     if (!pic && !ss && src && !src_is_placeholder(src) && !ext_unsupported(src)) { n->isrc = 0; n->idens = 0; return; }
     char pick[WN_URL_MAX];
-#define ANCHO(e) (wd_attr(e, "sizes") && !wu_startsi(wd_attr(e, "sizes"), "auto") ? wc_sizes(wd_attr(e, "sizes"), p->vw, p->vh) : n->box && (n->flags & WNF_INDOC) && n->box->w > 1 && wd_attr(e, "sizes") ? n->box->w : p->vw)
+#define ANCHO(e) (wd_attr(e, "sizes") && !wu_startsi(wd_attr(e, "sizes"), "auto") ? wc_sizes(wd_attr(e, "sizes"), LVW(p), LVH(p)) : n->box && (n->flags & WNF_INDOC) && n->box->w > 1 && wd_attr(e, "sizes") ? n->box->w : p->vw)
     if (pic) for (struct wnode *s = n->parent->first; s && s != n; s = s->next) {
         if (s->type != WN_ELEM || s->tag != WT_SOURCE) continue;
         const char *ty = wd_attr(s, "type"), *me = wd_attr(s, "media"); if (ty && (wu_findi(ty, "avif") || wu_findi(ty, "heic") || wu_findi(ty, "jxl"))) continue;   /* SOMA_180: webp y svg si */
-        if (me && *me && !wc_media(me, wu_strlen(me), p->vw, p->vh)) continue;
+        if (me && *me && !wc_media(me, wu_strlen(me), LVW(p), LVH(p))) continue;
         const char *q = wd_attr(s, "srcset"); if (!q || !*q) q = wd_attr(s, "data-srcset");
         if (q && srcset_pick(q, ANCHO(s), 0, pick, sizeof pick, &dens) && !ext_unsupported(pick)) { isrc_pon(p, n, pick, dens); return; }
     }
@@ -2050,10 +2056,10 @@ static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, co
 uint32_t web_salta_mal;                                                    /* SOMA_1298: veces que si hacia falta mirar las hojas */
 void (*web_comprueba_lay)(struct wpage *p);                               /* SOMA_1034: y la maquetacion que se queda con la que saldria */
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, LVW(p), LVH(p)); if (web_comprueba) web_comprueba(p); }
 #else
 static void (*web_comprueba_lay)(struct wpage *p);
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, p->vw, p->vh); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_opcion = wl_opt_elegida; wc_compute(p->css, LVW(p), LVH(p)); }
 #endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
@@ -2078,8 +2084,8 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #if SOMA_WEB_PERF_LOG
     uint64_t ta = now_ms();
 #endif
-    int corta = !cajas && p->need_style == 2 && !p->recoloca && !p->doc->muta && !p->img_relayout_due && p->lay && p->lay->d == p->doc && p->lay->vw == p->vw && p->lay->vh == p->vh && p->lay->hecha;      /* SOMA_1034: puede que baste con pintar */
-    int trozo = p->lay && p->lay->d == p->doc && p->lay->vw == p->vw && p->lay->vh == p->vh && p->lay->hecha && !p->entera && !web_recoloca_no;      /* SOMA_1036: se puede recolocar solo lo que cambie */
+    int corta = !cajas && p->need_style == 2 && !p->recoloca && !p->doc->muta && !p->img_relayout_due && p->lay && p->lay->d == p->doc && p->lay->vw == LVW(p) && p->lay->vh == LVH(p) && p->lay->hecha;      /* SOMA_1034: puede que baste con pintar */
+    int trozo = p->lay && p->lay->d == p->doc && p->lay->vw == LVW(p) && p->lay->vh == LVH(p) && p->lay->hecha && !p->entera && !web_recoloca_no;      /* SOMA_1036: se puede recolocar solo lo que cambie */
     wc_retoca = corta || trozo ? wl_retoca : 0; wc_mueve = mueve;
     if (!cajas) { if (p->need_style != 1) wc_inc_pide(p->css); calcula(p); an_despues(p); }
     wc_retoca = 0;
@@ -2099,7 +2105,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     if (!nl) { p->lay_busy = 0; return; }
     { size_t m = kheap_max_bytes() / 8; nl->ar.limit = !web_big_mem() ? (14u << 20) : m < (48u << 20) ? (48u << 20) : m > (384u << 20) ? (384u << 20) : (uint32_t)m; }   /* SOMA_1004 */ if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
     nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
-    wl_layout(nl, p->vw, p->vh); nl->hecha = 1;
+    wl_layout(nl, LVW(p), LVH(p)); nl->hecha = 1;
 #if SOMA_WEB_PERF_LOG
     { uint64_t tc = now_ms(); kprint("[web152] maquetacion: estilos="); kprint_dec((uint32_t)(tb - ta)); kprint("ms cajas="); kprint_dec((uint32_t)(tc - tb)); kprint("ms\n"); }
 #endif
@@ -2127,7 +2133,7 @@ struct wlay *wp_otra_prueba(struct wpage *p)                             /* SOMA
 {
     struct wlay *o = p->lay, *n = wl_new(p->doc, p->css, img_cb, p); if (!n) return 0;
     n->ar.limit = o->ar.limit; n->fecha_n = o->fecha_n; memcpy(n->fecha, o->fecha, sizeof n->fecha); n->fecha_parte = o->fecha_parte; n->pop = o->pop; n->focus = p->focus; n->hover = p->hover; n->caret_on = p->caret_on;
-    wl_layout(n, p->vw, p->vh); n->hecha = 1; return n;
+    wl_layout(n, LVW(p), LVH(p)); n->hecha = 1; return n;
 }
 #endif
 static void ensure_layout(struct wpage *p)
@@ -2973,7 +2979,9 @@ static int host_copia(void *ud, const char *t, uint32_t n)
 }
 static void host_captura(void *ud, struct wnode *n);
 static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
-static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), p->vw, p->vh); }
+static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), LVW(p), LVH(p)); }
+/* SOMA_1334_PINZA: la ventana de verdad, no la de colocar: con la pagina ampliada con los dedos, innerWidth e innerHeight siguen siendo lo que se ve (como en una tableta), no hay aviso de
+ * cambio de tamano, y «esta a la vista» sigue queriendo decir a la vista */
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
 /* SOMA_346_NAVEGADOR_RENDER: load/error de las imagenes. Antes no se disparaban nunca: ni en las de la pagina (las webs que las tienen
  * transparentes hasta su onload, o que las marcan "cargada" ahi, no las mostraban) ni en las de new Image() (deteccion de WebP de EWWW
@@ -3110,6 +3118,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
 {
     reset_doc(p);
     p->doc = wd_new(); if (!p->doc) return -1;
+    p->doc_n++;                                                           /* SOMA_1334_PINZA: otro documento (la direccion puede ser la del anterior) */
     { size_t m = kheap_max_bytes() / 4; p->doc->ar.limit = !web_big_mem() ? (16u << 20) : m < (64u << 20) ? (64u << 20) : m > (768u << 20) ? (768u << 20) : (uint32_t)m; }   /* SOMA_188; SOMA_1004: eran 64 MiB fijos, y una web con mucho CSS los llenaba */
     wu_copy(p->doc->base, url, sizeof p->doc->base);
     wd_parse(p->doc, html, len);
@@ -3121,7 +3130,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
     }
     p->css = wc_new(p->doc); if (!p->css) return -1;
     wc_letra(p->css, wu_startsi(url, "http") || wu_startsi(url, "file:") || wu_startsi(url, "about:") || wu_startsi(url, "blob:") || wu_startsi(url, "data:"));      /* SOMA_1324 */
-    wc_vista(p->css, p->vw, p->vh);                                     /* SOMA_962_VISTA */
+    wc_vista(p->css, LVW(p), LVH(p));                                   /* SOMA_962_VISTA */
     wc_add_sheet(p->css, web_ua_css, (uint32_t)(sizeof web_ua_css - 1), 0);
     (void)wf182_off();
     if (lay181_off()) wc_add_sheet(p->css, web_ua_css_legacy, (uint32_t)(sizeof web_ua_css_legacy - 1), 0);   /* SOMA_181 */
@@ -3715,6 +3724,29 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 #include "web_dibujos.inc"   /* SOMA_1119 */
 static int gua_gira(void);      /* web_guarda.inc */
 /* ------------------------------------------------------------ ciclo de vida */
+/* base: el zoom de la pagina (Ctrl + y Ctrl -), en %; pinza: 100 a 500; (ax, ay): el punto de la ventana que se queda en su sitio */
+void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y)
+{
+    if (!base) base = s_zoom_base;
+    if (!pinza) pinza = wp_pinza_pc;
+    base = base < 30 ? 30 : base > 300 ? 300 : base; pinza = pinza < 100 ? 100 : pinza > 500 ? 500 : pinza;
+    const int antes = wp_pinza_pc, z = (int)((int64_t)base * pinza / 100), igual = z == g_wc_zoom && pinza == antes;
+    int64_t sx = modo == 1 ? x : ((int64_t)p->sx + x) * pinza / antes - x, sy = modo == 1 ? y : ((int64_t)p->sy + y) * pinza / antes - y;      /* modo 0: el punto (x, y) de la ventana no se mueve */
+    if (!igual) {
+        s_zoom_base = base; g_wc_zoom = z; wp_pinza_pc = pinza;
+        for (int i = 0; i < PAG_N; i++) {
+            struct wpage *q = s_pags[i]; if (!q) continue;
+            q->need_style = 1; if (q->css) wc_vista(q->css, LVW(q), LVH(q));
+            if (q != p && pinza != antes) { q->sx = (int)((int64_t)q->sx * pinza / antes); q->sy = (int)((int64_t)q->sy * pinza / antes); }      /* las que no se ven: en el mismo sitio de su pagina cuando se vuelvan a ver */
+        }
+        if (pinza == antes && modo != 1) return;                          /* solo el zoom de la pagina: se recoloca en la vuelta siguiente, como siempre */
+        if (pinza != antes && p->doc && p->css && !p->lay_busy) relayout(p, 0);
+    } else if (modo != 1) return;
+    int mx = p->lay ? p->lay->doc_w - p->vw : 0x3FFFFFFF, my = p->lay ? p->lay->doc_h - p->vh : 0x3FFFFFFF;
+    if (mx < 0) mx = 0;
+    if (my < 0) my = 0;
+    p->sx = (int)(sx < 0 ? 0 : sx > mx ? mx : sx); p->sy = (int)(sy < 0 ? 0 : sy > my ? my : sy); p->gen++;
+}
 /* SOMA_1333_DESGASTE: las letras que tiene puestas alguna pagina abierta o alguno de sus marcos (para wf_web_poda) */
 static void fuentes_usadas(uint8_t *u)
 {
@@ -3770,6 +3802,7 @@ void wp_set_viewport(struct wpage *p, int vw, int vh)
 const char *wp_status(const struct wpage *p) { return p->status; }
 void wp_paint(struct wpage *p, int sx, int sy, int sw, int sh) { if (p->lay) wl_paint(p->lay, sx, sy, sw, sh, p->sx, p->sy); }
 int wp_doc_height(const struct wpage *p) { return p->lay ? p->lay->doc_h : 0; }
+int wp_doc_width(const struct wpage *p) { return p->lay ? p->lay->doc_w : 0; }      /* SOMA_1334_PINZA */
 void wp_scroll_by(struct wpage *p, int dx, int dy)
 { p->t_mano = now_ms();
     int mx = p->lay ? p->lay->doc_h - p->vh : 0, mxx = p->lay ? p->lay->doc_w - p->vw : 0; if (mx < 0) mx = 0; if (mxx < 0) mxx = 0;

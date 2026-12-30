@@ -36,6 +36,11 @@ void mouse_tactil_estad(uint32_t *marcos, uint32_t *toques, uint32_t *arrastres,
 void mouse_tactil_zona_pon(int (*zona)(int32_t x, int32_t y));
 int  mouse_desliza_take(int32_t *dx, int32_t *dy);   /* 1 si hay algo */
 uint32_t mouse_tactil_deslizes(void);
+int  mouse_pinza_take(int *fase, int32_t *x, int32_t *y, int32_t *zoom);   /* SOMA_1334_PINZA: 1 si hay un aviso: fase 1 empieza, 2 sigue, 3 acaba; (x, y) entre los dedos; zoom en 1/65536 */
+uint32_t mouse_tactil_pinzas(void);
+int  mouse_pinza_viva(void);
+void mouse_tactil_prueba_pinza(int x, int y, int sep0, int sep1, int pasos, int dx, int dy);
+void mouse_tactil_prueba_dedo(int x0, int y0, int x1, int y1, int pasos);
 extern int mouse_tactil_on;   /* PARCHE 047: raton USB (x86_64) */
 int  mouse_wheel_take(void);        /* muescas acumuladas desde la ultima llamada (positivo = hacia arriba) */
 void mouse_rueda_prueba(int32_t fina, int dedos);   /* como si lo hubieran hecho los dedos (escritorio rueda dedos N) */

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1334_PINZA -->
+### Ampliar la web con dos dedos (1334)
+
+- En la pantalla táctil, separar dos dedos sobre una web la amplía y juntarlos la reduce, como en una tableta. Lo que hay entre los dedos se queda entre ellos, el texto sale nítido y, ampliada, un dedo recorre la página también de lado. Ctrl 0 la devuelve a su tamaño.
+
 <!-- SOMA_1333_DESGASTE -->
 ### El bloqueo total del navegador, encontrado y arreglado (1333)
 

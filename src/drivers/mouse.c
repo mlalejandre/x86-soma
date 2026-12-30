@@ -474,6 +474,58 @@ static struct tactil_gesto tac_g; static int tac_g_ok;
 static int tac_abs;                                    /* lo ultimo entregado era absoluto: sin la velocidad del puntero */
 void mouse_tactil_zona_pon(tactil_zona_fn f) { tac_zona = f; tac_g.zona = f; }
 int mouse_desliza_take(int32_t *dx, int32_t *dy) { *dx = tac_desx; *dy = tac_desy; tac_desx = tac_desy = 0; return *dx || *dy; }
+/* SOMA_1334_PINZA: los avisos de la pinza de dos dedos, en orden (1 empieza, 2 sigue, 3 acaba); de los «sigue» seguidos solo cuenta el ultimo */
+#define TAC_PINES 8
+static struct { uint8_t fase; int32_t x, y, zoom; } tac_pin[TAC_PINES]; static uint32_t tac_pin_i, tac_pin_f;
+static void tac_pin_mete(const struct tactil_ev *e)
+{
+    uint32_t u = (tac_pin_f + TAC_PINES - 1) % TAC_PINES, n = (tac_pin_f + 1) % TAC_PINES;
+    if (tac_pin_i != tac_pin_f && tac_pin[u].fase == 2 && e->pin >= 2) { }                /* el ultimo «sigue» se cambia por este */
+    else if (n == tac_pin_i) { if (e->pin != 3) return; }                                 /* llena: el final no se pierde, pisa al ultimo */
+    else { u = tac_pin_f; tac_pin_f = n; }
+    tac_pin[u].fase = e->pin; tac_pin[u].x = e->x; tac_pin[u].y = e->y; tac_pin[u].zoom = e->zoom;
+}
+int mouse_pinza_take(int *fase, int32_t *x, int32_t *y, int32_t *zoom)
+{
+    if (tac_pin_i == tac_pin_f) return 0;
+    *fase = tac_pin[tac_pin_i].fase; *x = tac_pin[tac_pin_i].x; *y = tac_pin[tac_pin_i].y; *zoom = tac_pin[tac_pin_i].zoom; tac_pin_i = (tac_pin_i + 1) % TAC_PINES;
+    return 1;
+}
+uint32_t mouse_tactil_pinzas(void) { return tac_g.pinzas; }
+int mouse_pinza_viva(void) { return (tac_g_ok && tactil_gesto_pinza(&tac_g)) || tac_pin_i != tac_pin_f || tac_g.ini != tac_g.fin || tac_qi != tac_qf; }      /* hay una pinza a medias, o avisos suyos sin recoger */
+/* y un dedo que va de (x0, y0) a (x1, y1) y se para antes de levantarse, para que no siga solo («tactil dedo») */
+void mouse_tactil_prueba_dedo(int x0, int y0, int x1, int y1, int pasos)
+{
+    extern void thread_sleep(uint32_t ms);
+    uint32_t W = fb_get_width(), H = fb_get_height(); if (W < 2 || H < 2) return;
+    if (pasos < 2) pasos = 2;
+    for (int k = 0; k <= pasos + 21; k++) {
+        struct tactil_marco f; for (uint32_t z = 0; z < sizeof f; z++) ((uint8_t *)&f)[z] = 0;
+        if (k <= pasos + 20) {
+            int j = k > pasos ? pasos : k, px = x0 + (x1 - x0) * j / pasos, py = y0 + (y1 - y0) * j / pasos;
+            px = px < 0 ? 0 : px > (int)W - 1 ? (int)W - 1 : px; py = py < 0 ? 0 : py > (int)H - 1 ? (int)H - 1 : py;
+            f.n = 1; f.c[0].id = 50; f.c[0].toca = 1; f.c[0].x = (uint16_t)((uint32_t)px * 65535u / (W - 1)); f.c[0].y = (uint16_t)((uint32_t)py * 65535u / (H - 1));
+        }
+        mouse_tactil_marco(&f); thread_sleep(16);
+    }
+}
+/* para probarla sin pantalla tactil («tactil pinza»): dos dedos alrededor de (x, y) que pasan de estar a sep0 px a estar a sep1, en `pasos` fotogramas */
+void mouse_tactil_prueba_pinza(int x, int y, int sep0, int sep1, int pasos, int al_final_dx, int al_final_dy)
+{
+    extern void thread_sleep(uint32_t ms);
+    uint32_t W = fb_get_width(), H = fb_get_height(); if (W < 2 || H < 2) return;
+    if (pasos < 2) pasos = 2;
+    for (int k = 0; k <= pasos + 1; k++) {
+        struct tactil_marco f; for (uint32_t z = 0; z < sizeof f; z++) ((uint8_t *)&f)[z] = 0;
+        if (k <= pasos) {
+            int s = sep0 + (sep1 - sep0) * k / pasos, cx = x + al_final_dx * k / pasos, cy = y + al_final_dy * k / pasos;
+            f.n = 2;
+            for (int d = 0; d < 2; d++) { int px = cx + (d ? s - s / 2 : -(s / 2)); if (px < 0) px = 0; if (px > (int)W - 1) px = (int)W - 1; int py = cy < 0 ? 0 : cy > (int)H - 1 ? (int)H - 1 : cy;
+                f.c[d].id = (uint16_t)(40 + d); f.c[d].toca = 1; f.c[d].x = (uint16_t)((uint32_t)px * 65535u / (W - 1)); f.c[d].y = (uint16_t)((uint32_t)py * 65535u / (H - 1)); }
+        }
+        mouse_tactil_marco(&f); thread_sleep(16);
+    }
+}
 uint32_t mouse_tactil_deslizes(void) { return tac_g.deslizes; }
 int mouse_tactil_on = 1;
 uint32_t mouse_tactil_marcos;
@@ -497,9 +549,9 @@ static int tac_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
     if (!tac_g_ok && tac_qi == tac_qf) return 0;
     uint32_t W = fb_get_width(), H = fb_get_height();
     if (!tac_g_ok || tac_g.ancho != W || tac_g.alto != H) { uint32_t t[4] = { tac_g.toques, tac_g.arrastres, tac_g.derechos, tac_g.ruedas };
-        uint32_t d910 = tac_g.deslizes;
+        uint32_t d910 = tac_g.deslizes, p1334 = tac_g.pinzas;
         tactil_gesto_init(&tac_g, W, H); tac_g.toques = t[0]; tac_g.arrastres = t[1]; tac_g.derechos = t[2]; tac_g.ruedas = t[3]; tac_g_ok = 1;
-        tac_g.deslizes = d910; tac_g.zona = tac_zona; }                /* SOMA_910_TACTIL_DESLIZA */
+        tac_g.deslizes = d910; tac_g.pinzas = p1334; tac_g.zona = tac_zona; }                /* SOMA_910_TACTIL_DESLIZA */
     uint64_t now = timer_get_uptime_ms();
     for (;;) {
         struct tactil_marco f; int hay = 0; unsigned long fl;
@@ -513,6 +565,7 @@ static int tac_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
     tactil_gesto_reloj(&tac_g, now);
     struct tactil_ev e;
     if (!tactil_gesto_saca(&tac_g, &e)) return 0;
+    if (e.pin) { tac_pin_mete(&e); *out_dx = 0; *out_dy = 0; tac_abs = 1; return 1; }      /* SOMA_1334_PINZA: el puntero se queda donde esta */
     *out_dx = e.x - tac_px; *out_dy = tac_py - e.y;     /* el escritorio hace x += dx, y -= dy */
     int left = e.botones & 1, right = (e.botones >> 1) & 1;
     if (left && !mouse_left_prev) *out_left_click = 1;
