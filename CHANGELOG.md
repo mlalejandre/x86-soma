@@ -121,6 +121,12 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1407_NEOGEO_ENSAMBLADOR -->
+### Un ensamblador para crear juegos de Neo Geo (1407)
+
+- Para el 68000 y el Z80, con macros, condiciones, bancos y una sección para cada ROM. Los errores dicen dónde y qué hacer.
+- La guía está en `docs/NEOGEO_ENSAMBLADOR.md`. Se usa desde el parche 1408.
+
 <!-- SOMA_1406_NEOGEO_CHIPS -->
 ### Los cartuchos de Neo Geo con chips propios (1406)
 
