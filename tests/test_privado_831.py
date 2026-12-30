@@ -48,7 +48,7 @@ ck("if (!priv_motor(p, 1)) {" in br and "return m == on;" in br and "return wp_p
 i_e = br.find("static void priv_entra(")
 ck(0 <= br.find("if (!priv_motor(p, 1))", i_e) < br.find("s_priv_tabs[i] = s_tabs[i]", i_e), "943: se comprueba antes de apartar las pestanas")
 ck("if (s_priv) { int32_t a1[1] = { 1 }" in br, "si el proceso del motor se reinicia, se vuelve a apartar lo normal")
-ck("keyboard_ctrl_held() && keyboard_shift_held()) { q_push(J_PRIVADO, !s_priv" in br, "Ctrl+Mayus+N")
+ck("tec_ctrl() && tec_mayus()) { q_push(J_PRIVADO, !s_priv" in br, "Ctrl+Mayus+N")
 ck('"Abrir enlace en modo privado"' in br and '"Salir del modo privado"' in br, "en el menu del boton derecho")
 ck("if (s_priv) ww -= PRIV_W + 8;" in br, "las pestanas dejan sitio a la pastilla")
 print("test_privado_831: %d bien, %d fallos" % (ok, fallos))

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1049 documentos.
+1050 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1328 | [las pestañas responden a lo que se hace en ellas](PARCHE_1328_INTERACCION.md) |
 | 1327 | [una web que se bloquea ya no bloquea el navegador](PARCHE_1327_ATASCOS.md) |
 | 1326 | [la mitad de memoria para el JavaScript de las webs grandes, y un informe que dice en qué se va](PARCHE_1326_MEMORIA_JS.md) |
 | 1325 | [las fotos se descodifican al tamaño al que se ven, y solo las que están cerca](PARCHE_1325_FOTOS.md) |

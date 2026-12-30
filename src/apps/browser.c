@@ -229,7 +229,7 @@ static char s_find[80]; static int s_find_len, s_find_open;
 static volatile int s_find_total = -1, s_find_actual; static volatile uint32_t s_find_gen;   /* SOMA_830_BUSCAR: -1 = aun sin buscar */
 static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOOM: zoom de la pagina (Ctrl + / Ctrl - / Ctrl 0) */
 static char s_hover_href[300]; static char s_jserr[140]; static uint64_t s_jserr_t;
-static int s_dd_hl = -1; static int s_sb_drag, s_sb_grab;
+static int s_dd_hl = -1; static int s_sb_drag, s_sb_grab; static volatile int s_cm_cierra, s_va_a = -1;      /* SOMA_1328: cerrar el menu (ha cambiado la pestana); la pestana a la que se esta yendo */
 static uint8_t s_u8[4]; static int s_u8n, s_u8need;
 static uint64_t s_last_click_t; static int s_last_cx, s_last_cy;
 static int s_cursor_cur = -1;
@@ -279,7 +279,7 @@ static int s_r3;                                  /* 1 = esta sesion usa el moto
 static struct wlay r3_lay; static struct wdoc r3_doc;
 static struct wnode r3_n_dd, r3_n_link, r3_n_hit, r3_n_focus, r3_n_id, r3_n_opt[W3_DD_MAX];
 static char r3_id[128];
-static int r3_sy_sent = -1, r3_sx_sent = -1, r3_sy_seen = -1, r3_alert_shown, r3_dd_shown, r3_hist_dirty, r3_force_hist; static uint32_t r3_hist_key;
+static uint32_t r3_sc_seq; static int r3_sy_sent = -1, r3_sx_sent = -1, r3_sy_seen = -1, r3_sx_seen = -1, r3_alert_shown, r3_dd_shown, r3_hist_dirty, r3_force_hist; static uint32_t r3_hist_key;
 static void r3_log(int level, const char *msg) { wp_log(level, msg); }
 int browser_r3_wanted(void)
 {
@@ -295,7 +295,7 @@ static int r3_ensure(struct wpage *p)
     if (web_r3_alive()) return 1;
     web_r3_set_log(r3_log);
     if (web_r3_start(p->vw > 0 ? p->vw : 1024, p->vh > 0 ? p->vh : 700) != 0) return 0;
-    r3_sy_sent = r3_sx_sent = r3_sy_seen = -1; r3_alert_shown = r3_dd_shown = 0;
+    r3_sy_sent = r3_sx_sent = r3_sy_seen = r3_sx_seen = -1; r3_sc_seq = 0; r3_alert_shown = r3_dd_shown = 0;
     if (s_zoom != 100) { int32_t z[1] = { s_zoom }; (void)web_r3_send(W3C_ZOOM, z, 1, 0, 0); }   /* SOMA_532_ZOOM: el proceso nuevo, con el zoom de antes */
     if (s_priv) { int32_t a1[1] = { 1 }, m = -1; (void)web_r3_call(W3C_PRIVADO, a1, 1, 0, 0, &m, 4, 3000); }   /* SOMA_831_PRIVADO: el proceso nuevo trae lo normal: se aparta otra vez */
     return 1;
@@ -339,8 +339,13 @@ static void r3_sync(struct wpage *p)
     if (st->dd_open) { if (r3_dd_shown == 0) { p->dd_sel = &r3_n_dd; r3_dd_shown = 1; } } else { r3_dd_shown = 0; p->dd_sel = 0; }
     if (st->scroll_req) { p->scroll_req = st->scroll_req; web_r3_scroll_req_done(); }
     /* desplazamiento: manda la interfaz; si lo movio el motor (ancla, historial, script), se adopta */
-    if (st->sy != r3_sy_seen) { r3_sy_seen = st->sy; if (st->sy != r3_sy_sent && !web_r3_pending()) { p->sy = st->sy; p->sx = st->sx; r3_sy_sent = st->sy; r3_sx_sent = st->sx; } }
-    if (p->sy != r3_sy_sent || p->sx != r3_sx_sent) { int32_t a[2] = { p->sx, p->sy }; if (web_r3_send(W3C_SCROLL, a, 2, 0, 0)) { r3_sy_sent = p->sy; r3_sx_sent = p->sx; } }
+    /* SOMA_1328_INTERACCION: antes se miraba si quedaba CUALQUIER orden por atender, y si la habia (mover el raton ya es una) el desplazamiento de la pagina se daba por visto sin hacerle caso, para siempre:
+     * la pagina creia estar en un sitio y la ventana ensenaba otro, y los clics iban a donde no eran. Al cambiar de pestana, la nueva se iba a donde estaba la otra. Ahora solo se espera a que acabe el
+     * ultimo desplazamiento mandado desde aqui */
+    if (!r3_sc_seq || (int32_t)(st->seq_done - r3_sc_seq) >= 0) {
+        if (st->sy != r3_sy_seen || st->sx != r3_sx_seen) { r3_sy_seen = st->sy; r3_sx_seen = st->sx; if (st->sy != r3_sy_sent || st->sx != r3_sx_sent) { p->sy = st->sy; p->sx = st->sx; r3_sy_sent = st->sy; r3_sx_sent = st->sx; } }
+    }
+    if (p->sy != r3_sy_sent || p->sx != r3_sx_sent) { int32_t a[2] = { p->sx, p->sy }; uint32_t q = web_r3_send(W3C_SCROLL, a, 2, 0, 0); if (q) { r3_sc_seq = q; r3_sy_sent = p->sy; r3_sx_sent = p->sx; } }
 }
 /* SOMA_350_NAVEGADOR_VIDEO: un clic en un <video> de la pagina lo abre en el reproductor nativo (el de "youtube mp4"). La URL viene del
  * motor de ring 3: aqui solo se acepta http(s) sin espacios ni controles, y solo si la pagina la acaba de pedir (sube media_seq). */
@@ -418,7 +423,8 @@ static int r3_pestana(struct wpage *p)
     if (r3_pest_vista == t->id) return 1;
     int32_t a[2] = { 1, (int32_t)t->id }, viva = 0;
     uint32_t s2 = web_r3_send(W3C_PESTANA, a, 2, 0, 0); if (!s2 || r3_espera(p, s2, 20000) != 1 || web_r3_respuesta(s2, &viva, sizeof viva) != (int)sizeof viva) return -1;
-    r3_pest_vista = t->id; r3_hist_key = 0; r3_hist_dirty = viva; r3_sy_sent = r3_sx_sent = r3_sy_seen = -1; r3_alert_shown = r3_dd_shown = 0; p->dd_sel = 0; p->alert_pending = 0; p->media_seq = web_r3_state() ? web_r3_state()->media_seq : 0;
+    r3_pest_vista = t->id; r3_hist_key = 0; r3_hist_dirty = viva; r3_sy_sent = r3_sx_sent = r3_sy_seen = r3_sx_seen = -1; r3_sc_seq = 0; r3_alert_shown = r3_dd_shown = 0; p->dd_sel = 0; p->alert_pending = 0; p->media_seq = web_r3_state() ? web_r3_state()->media_seq : 0;
+    s152_tgt = -1; s_hover_href[0] = 0; s_dd_hl = -1; s_cm_cierra = 1; s_move_pending = 1;      /* SOMA_1328: la rueda a medias, el enlace bajo el raton y el menu eran de la otra; y la nueva tiene que saber donde esta el raton */
     if (!viva) r3_force_hist = 1;
     return viva;
 }
@@ -646,6 +652,11 @@ static void r3_pull_hist(struct wpage *p) { (void)p; }
 static volatile int s_sel_arm, s_sel_drag, s_sel_ext, s_sel_ex, s_sel_ey;   /* el boton sigue pulsado; ya se arrastra; extension pendiente */
 static int s_sel_mx0, s_sel_my0, s_clicks;
 static volatile int s_rat_pulsado, s_rat_dentro;                  /* SOMA_970_RATON */
+/* SOMA_1328_INTERACCION: Control y Mayus tal como estaban AL PULSAR la tecla que se esta atendiendo. Con el escritorio cargado, la tecla se atiende cuando ya se han soltado: Ctrl+Tab llegaba a la
+ * pagina como un tabulador. Para el raton, los de ahora (keyboard_ctrl_held) */
+int keyboard_last_mods(void);
+static int tec_ctrl(void) { return keyboard_last_mods() & 1; }
+static int tec_mayus(void) { return keyboard_last_mods() >> 1 & 1; }
 static int rat_mods(void) { return (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0); }
 static int rat_de_la_pagina(void)                                 /* la pagina se ha quedado con el arrastre */
 {
@@ -873,6 +884,19 @@ static int q_mete(int type, int a, int b, int c, const char *s)
     s_qt = nt; return 1;
 }
 static int q_push(int type, int a, int b, int c, const char *s) { ag_persona(type, c); return q_mete(type, a, b, c, s); }   /* SOMA_1025: lo que hace la persona */
+/* SOMA_1328: la pestana que se vera cuando acabe todo lo pedido, y cuantas habra */
+static int pest_ira(int *cuantas)
+{
+    int d = s_va_a >= 0 && s_va_a < s_ntabs ? s_va_a : s_cur, n = s_ntabs;
+    for (uint32_t i = s_qh; i != s_qt; i = (i + 1) % JQ) {
+        const int a = s_q[i].a;
+        if (s_q[i].type == J_SWITCH && a >= 0 && a < n) d = a;
+        else if (s_q[i].type == J_NEWTAB && n < MAX_TABS) d = n++;
+        else if (s_q[i].type == J_CLOSE && a >= 0 && a < n && n > 1) { n--; if (a < d || d >= n) d--; }
+    }
+    if (cuantas) *cuantas = n;
+    return d;
+}
 static int q_pop(struct job *out)
 {
     if (s_qh == s_qt) return 0;
@@ -1720,7 +1744,8 @@ static void run_job(struct job *j)
     case J_PESTS: if (s_r3) pests_mira(); break;                              /* SOMA_984 */
 #endif
     case J_SWITCH:
-        if (j->a >= 0 && j->a < s_ntabs && j->a != s_cur) { s_job_busy = 1; tab_save(); tab_load(j->a); s_job_busy = 0; }
+        if (s_qh != s_qt && s_q[s_qh].type == J_SWITCH) break;                /* SOMA_1328: ya se ha pedido otra */
+        if (j->a >= 0 && j->a < s_ntabs && j->a != s_cur) { s_va_a = j->a; s_job_busy = 1; tab_save(); tab_load(j->a); s_job_busy = 0; s_va_a = -1; }
         break;
     case J_NEWTAB:
         if (s_ntabs < MAX_TABS) {
@@ -3021,7 +3046,7 @@ static void find_key(int k, const char *u, int un)
 {
     /* SOMA_830_BUSCAR: se busca al escribir; Intro, la siguiente; Mayus+Intro, la anterior; Esc borra los colores y cierra */
     if (k == 27) { s_find_open = 0; s_find_total = -1; q_push(J_BUSCA, 0, 0, 0, ""); return; }
-    if (k == 10 || k == 13) { if (s_find_len) q_push(J_BUSCA, keyboard_shift_held() ? -1 : 1, 0, 0, s_find); return; }
+    if (k == 10 || k == 13) { if (s_find_len) q_push(J_BUSCA, tec_mayus() ? -1 : 1, 0, 0, s_find); return; }
     if (k == 8 || k == 127) { if (s_find_len > 0) { s_find_len--; while (s_find_len > 0 && ((uint8_t)s_find[s_find_len] & 0xC0) == 0x80) s_find_len--; s_find[s_find_len] = 0; q_push(J_BUSCA, 0, 0, 0, s_find); } return; }
     if (un > 0 && (uint8_t)u[0] >= 32 && s_find_len + un < (int)sizeof s_find - 1) { memcpy(s_find + s_find_len, u, (uint32_t)un); s_find_len += un; s_find[s_find_len] = 0; q_push(J_BUSCA, 0, 0, 0, s_find); }
 }
@@ -3042,7 +3067,6 @@ void browser_zoom(int dir)
 #endif
 }
 int browser_zoom_actual(void) { return s_zoom; }
-extern int keyboard_last_mods(void);                            /* bit 4: era una flecha, Inicio, Fin, Supr o Re/AvPag */
 void browser_handle_key(char c)
 {
     ensure_init(); if (!s_pg) return;
@@ -3064,7 +3088,7 @@ void browser_handle_key(char c)
     } else if (k >= 32 && k != 127) { u[0] = c; u[1] = 0; un = 1; }
     else u[0] = 0;
     if (s_ia_open && s_ia_foco && !s_cm_open) {                           /* SOMA_1026_PANEL: en el campo del panel, las flechas, Inicio, Fin y Supr son suyas (antes la flecha derecha abria Buscar) */
-        int md = keyboard_last_mods(), esp = md & 4, ctrl = keyboard_ctrl_held(), sh = keyboard_shift_held();
+        int md = keyboard_last_mods(), esp = md & 4, ctrl = tec_ctrl(), sh = tec_mayus();
         int suya = esp || k == 27 || k == 127 || ((k >= 32 || k == 8 || k == 10 || k == 13) && !ctrl) || (k == 1 && ctrl && !sh);
         if (suya && ia_tecla(k, u, un)) return;
     }
@@ -3073,31 +3097,33 @@ void browser_handle_key(char c)
         int ad = 0, ao = 0; uint32_t aq = 0; console_ptt_state(&ad, &ao, &aq);
         if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
     }
-    if (k == 12 && !keyboard_shift_held()) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }   /* SOMA_829: Ctrl+Mayus+L es el modo lectura */
+    if (k == 12 && !tec_mayus()) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }   /* SOMA_829: Ctrl+Mayus+L es el modo lectura */
     if (k == 6 && !(keyboard_last_mods() & 4)) { if (!s_find_open) { s_find_len = 0; s_find[0] = 0; s_find_total = -1; } s_find_open = 1; s_url_focus = 0; return; }   /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo); SOMA_830: empieza vacia; SOMA_1026: la flecha derecha tambien da 6 y abria Buscar */
     if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
-    if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
-    if (k == 20 && keyboard_shift_held()) { q_push(J_REABRE, 0, 0, 0, 0); return; }   /* SOMA_822: Ctrl+Mayus+T */
+    if (k == '0' && tec_ctrl()) { browser_zoom(0); return; }
+    if (k == 20 && tec_mayus()) { q_push(J_REABRE, 0, 0, 0, 0); return; }   /* SOMA_822: Ctrl+Mayus+T */
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
-    if (keyboard_ctrl_held() && s_ntabs > 1) {                          /* SOMA_822: Ctrl+Tab, Ctrl+AvPag/RePag, Ctrl+1..9 */
+    if (k == 9 && tec_ctrl() && pest_ira(0) == 0 && s_ntabs < 2 && s_qh == s_qt) return;                    /* SOMA_1328: con una sola pestana no es un tabulador para la pagina */
+    int nt; const int aqui = pest_ira(&nt);                             /* SOMA_1328: tres Ctrl+Tab seguidos son tres pestanas, aunque la primera aun no haya cambiado */
+    if (tec_ctrl() && nt > 1) {                          /* SOMA_822: Ctrl+Tab, Ctrl+AvPag/RePag, Ctrl+1..9 */
         int dest = -1;
-        if (k == 9) dest = keyboard_shift_held() ? (s_cur + s_ntabs - 1) % s_ntabs : (s_cur + 1) % s_ntabs;
-        else if (k == 29) dest = (s_cur + 1) % s_ntabs; else if (k == 28) dest = (s_cur + s_ntabs - 1) % s_ntabs;
-        else if (k >= '1' && k <= '8') dest = k - '1' < s_ntabs ? k - '1' : -1; else if (k == '9') dest = s_ntabs - 1;
-        if (dest >= 0) { if (dest != s_cur) q_push(J_SWITCH, dest, 0, 0, 0); s_url_focus = 0; s_url_all = 0; sug_cierra(); return; }
+        if (k == 9) dest = tec_mayus() ? (aqui + nt - 1) % nt : (aqui + 1) % nt;
+        else if (k == 29) dest = (aqui + 1) % nt; else if (k == 28) dest = (aqui + nt - 1) % nt;
+        else if (k >= '1' && k <= '8') dest = k - '1' < nt ? k - '1' : -1; else if (k == '9') dest = nt - 1;
+        if (dest >= 0) { if (dest != aqui) q_push(J_SWITCH, dest, 0, 0, 0); s_url_focus = 0; s_url_all = 0; sug_cierra(); return; }
     }
-    if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
+    if (k == 23) { q_push(J_CLOSE, aqui, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
-    if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
-    if ((k == 4 || k == 'd' || k == 'D') && keyboard_ctrl_held()) { q_push(J_MARC, 0, 0, 0, 0); return; }   /* SOMA_821: Ctrl+D */
-    if ((k == 16 || k == 'p' || k == 'P') && keyboard_ctrl_held() && !s_url_focus) { q_push(J_IMPRIME, 0, 0, 0, 0); return; }   /* SOMA_826: Ctrl+P */
-    if ((k == 10 || k == 'j' || k == 'J') && keyboard_ctrl_held() && keyboard_shift_held()) { con_alterna(); return; }   /* SOMA_827: Ctrl+Mayus+J */
-    if ((k == 1 || k == 'a' || k == 'A') && keyboard_ctrl_held() && keyboard_shift_held()) { ia_alterna(); return; }   /* SOMA_828: Ctrl+Mayus+A */
-    if ((k == 12 || k == 'l' || k == 'L') && keyboard_ctrl_held() && keyboard_shift_held()) { lec_alterna(); return; }   /* SOMA_829: Ctrl+Mayus+L */
+    if ((k == 8 || k == 'h' || k == 'H') && tec_ctrl()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
+    if ((k == 4 || k == 'd' || k == 'D') && tec_ctrl()) { q_push(J_MARC, 0, 0, 0, 0); return; }   /* SOMA_821: Ctrl+D */
+    if ((k == 16 || k == 'p' || k == 'P') && tec_ctrl() && !s_url_focus) { q_push(J_IMPRIME, 0, 0, 0, 0); return; }   /* SOMA_826: Ctrl+P */
+    if ((k == 10 || k == 'j' || k == 'J') && tec_ctrl() && tec_mayus()) { con_alterna(); return; }   /* SOMA_827: Ctrl+Mayus+J */
+    if ((k == 1 || k == 'a' || k == 'A') && tec_ctrl() && tec_mayus()) { ia_alterna(); return; }   /* SOMA_828: Ctrl+Mayus+A */
+    if ((k == 12 || k == 'l' || k == 'L') && tec_ctrl() && tec_mayus()) { lec_alterna(); return; }   /* SOMA_829: Ctrl+Mayus+L */
     if (s_con_open && s_con_foco && con_tecla(k, u, un)) return;
-    if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
-    if ((k == 14 || k == 'n' || k == 'N') && keyboard_ctrl_held() && keyboard_shift_held()) { q_push(J_PRIVADO, !s_priv, 0, 0, 0); return; }   /* SOMA_831_PRIVADO: Ctrl+Mayus+N */
-    if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
+    if ((k == 15 || k == 'o' || k == 'O') && tec_ctrl() && tec_mayus()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
+    if ((k == 14 || k == 'n' || k == 'N') && tec_ctrl() && tec_mayus()) { q_push(J_PRIVADO, !s_priv, 0, 0, 0); return; }   /* SOMA_831_PRIVADO: Ctrl+Mayus+N */
+    if (((k == 1 && tec_ctrl()) || ((k == 'a' || k == 'A') && tec_ctrl())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
         if (s_find_open) return;
         q_push(J_SEL, WSEL_ALL, 0, 0, 0); return;                         /* el campo con el foco o, si no, la pagina */
@@ -3113,13 +3139,13 @@ void browser_handle_key(char c)
     }
     if (wv_activo()) { if (k < 0x80) (void)wv_tecla(c); return; }        /* SOMA_289_VISOR: el teclado es del visor */
     {   /* SOMA_818_SELECCION: Ctrl+C copia lo seleccionado y Ctrl+A lo selecciona todo (salvo en un campo de texto, que son suyos) */
-        int ctrl = keyboard_ctrl_held();
+        int ctrl = tec_ctrl();
         if ((k == 3 || ((k == 'c' || k == 'C') && ctrl)) && !campo_activo(s_pg)) { if (sel_hay(s_pg)) q_push(J_COPY, 0, 0, 0, 0); return; }
 
     }
     if (k == '/' && !s_pg->focus) { s_find_len = 0; s_find[0] = 0; s_find_total = -1; s_find_open = 1; return; }
     {   /* SOMA_819_CAMPOS: Mayus (bit 0) y Ctrl (bit 1), como los recibe wp_key: Mayus + flechas selecciona en el campo */
-        int mods = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0);
+        int mods = (tec_mayus() ? 1 : 0) | (tec_ctrl() ? 2 : 0);
         /* SOMA_969_EDITAR: Ctrl+B llega como 2, igual que la flecha izquierda; keyboard_last_mods dice si era una flecha. A la pagina le llega la letra */
         if ((mods & 2) && k >= 1 && k <= 26 && k != 8 && k != 9 && k != 10 && k != 13 && !(keyboard_last_mods() & 4)) { u[0] = (char)('a' + k - 1); u[1] = 0; k = u[0]; }
         if (k == 0x100) { q_push(J_KEY, 0x100, 0, mods, u); return; }
@@ -3169,7 +3195,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         int tabw = tab_width(ww);
         for (int i = 0; i < s_ntabs; i++) {
             int x = wx + 10 + i * tabw;
-            if (in_r(mx, my, x, g.tab_y, tabw - 2, TAB_H)) { if (mx >= x + tabw - 30) q_push(J_CLOSE, i, 0, 0, 0); else if (i != s_cur) q_push(J_SWITCH, i, 0, 0, 0); return 0; }
+            if (in_r(mx, my, x, g.tab_y, tabw - 2, TAB_H)) { if (mx >= x + tabw - 30) q_push(J_CLOSE, i, 0, 0, 0); else if (i != pest_ira(0)) q_push(J_SWITCH, i, 0, 0, 0); return 0; }
         }
         if (s_ntabs < MAX_TABS && in_r(mx, my, wx + 10 + s_ntabs * tabw, g.tab_y, 30, TAB_H)) q_push(J_NEWTAB, 0, 0, 0, 0);
         if (s_priv && in_r(mx, my, wx + ww - 10 - PRIV_W, g.tab_y, PRIV_W, TAB_H)) q_push(J_PRIVADO, 0, 0, 0, 0);   /* SOMA_831_PRIVADO */
@@ -3312,6 +3338,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         int f = sug_fila(&g, mx, my);                                     /* SOMA_820_HISTORIAL: resalte en la lista de la barra */
         if (f >= 0) { if (f != s_sug_hl) { s_sug_hl = f; s_sug_gen++; } set_cursor(CURSOR_HAND); return; }
     }
+    if (s_cm_cierra) { s_cm_cierra = 0; s_cm_open = 0; }                   /* SOMA_1328 */
     if (s_cm_open) {                                                      /* PARCHE 085: resalte en el menu */
         int x, y, h; cm_geom(&x, &y, &h, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
         s_cm_hl = in_r(mx, my, x, y, CM_W, h) ? (my - y - 6) / CM_IH : -1;
@@ -4287,7 +4314,7 @@ static int con_tecla(int k, const char *u, int un)
         s_con_len = 0; s_con_in[0] = 0; return 1;
     }
     if (k == 8 || k == 127) { if (s_con_len > 0) { s_con_len--; while (s_con_len > 0 && ((uint8_t)s_con_in[s_con_len] & 0xC0) == 0x80) s_con_len--; s_con_in[s_con_len] = 0; s_con_gen++; } return 1; }
-    if (k == 12 && keyboard_ctrl_held()) { hist_toma(); s_con_n = 0; s_con_gen++; hist_suelta(); return 1; }   /* Ctrl+L: limpiar */
+    if (k == 12 && tec_ctrl()) { hist_toma(); s_con_n = 0; s_con_gen++; hist_suelta(); return 1; }   /* Ctrl+L: limpiar */
     if (un > 0 && (uint8_t)u[0] >= 32 && s_con_len + un < (int)sizeof s_con_in - 1) { memcpy(s_con_in + s_con_len, u, (uint32_t)un); s_con_len += un; s_con_in[s_con_len] = 0; s_con_gen++; return 1; }
     return 0;
 }
@@ -4430,11 +4457,11 @@ static void ia_anima(void)
 static int ia_mide13(const char *s, int n) { return tx_w(s, n, 13, 0); }
 static int ia_tecla(int k, const char *u, int un)
 {
-    struct tfield *t = ia_campo(); int sh = keyboard_shift_held();
+    struct tfield *t = ia_campo(); int sh = tec_mayus();
     if (k == 27) { if (gui_dictado_estado() == 1) return 0; if (ia_parable()) ia_corta(); else s_ia_foco = 0; s_ia_gen++; return 1; }
     if ((k == 10 || k == 13) && !sh) { ia_envia(); s_ia_gen++; return 1; }
     if (k == 0x100) { if (un > 0) tf_insert(t, u, (uint32_t)un); s_ia_gen++; return 1; }
-    if (tf_key(t, (char)(k == 13 ? 10 : k), keyboard_ctrl_held(), sh) == TF_NONE) return 0;
+    if (tf_key(t, (char)(k == 13 ? 10 : k), tec_ctrl(), sh) == TF_NONE) return 0;
     s_ia_gen++; return 1;
 }
 static void ia_raton(int mx, int my, int held)

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1328_INTERACCION -->
+### Las pestañas responden a lo que se hace en ellas (1328)
+
+- Los clics caen donde se pulsa aunque la página se haya desplazado sola, cada pestaña sigue por donde iba, y Ctrl+Tab, Ctrl+W y los demás atajos funcionan también con el equipo cargado.
+
 <!-- SOMA_1327_ATASCOS -->
 ### Una web bloqueada ya no bloquea el navegador (1327)
 

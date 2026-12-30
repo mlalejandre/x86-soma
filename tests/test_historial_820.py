@@ -49,7 +49,7 @@ ck("MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp)
 ck("sug_render(&gs);" in br and br.find("sug_render(&gs);") < br.rfind("cm_render(wx, wy, ww, wh);"), "la lista se pinta encima de la pagina")
 ck("int f = sug_fila(&g, mx, my);" in br, "clic y resalte con el raton")
 ck("s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra();" in br, "un clic fuera de la barra la cierra")
-ck("(k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()" in br, "Ctrl+H")
+ck("(k == 8 || k == 'h' || k == 'H') && tec_ctrl()" in br, "Ctrl+H")
 # SOMA_821: hist_abre pasa por pag_abre (la misma para los marcadores)
 m = re.search(r"static void pag_abre\(int job, const char \*url, const char \*nombre\)[^\n]*\n\{(.*?)\n\}\n", br, re.S)
 c = m.group(1) if m else ""

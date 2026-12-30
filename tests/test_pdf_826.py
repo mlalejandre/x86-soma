@@ -36,7 +36,7 @@ ck("#define PDF_W 794" in br and "#define PDF_H 1123" in br and "595, 842" in br
 ck("for (int i = 0; i < 60 && ok; i++)" in br, "como mucho 60 hojas")
 ck("if (vfs_size(o) < 0) return;" in br, "sin pisar otro archivo (Nombre (2).pdf)")
 ck("case J_IMPRIME: s_job_busy = 1; pdf_guarda(p);" in br, "lo hace el hilo trabajador")
-ck("(k == 16 || k == 'p' || k == 'P') && keyboard_ctrl_held() && !s_url_focus" in br, "Ctrl+P")
+ck("(k == 16 || k == 'p' || k == 'P') && tec_ctrl() && !s_url_focus" in br, "Ctrl+P")
 ck("CM_PDF" in br and "Guardar como PDF" in br, "y en el menu del boton derecho")
 print("test_pdf_826: %d bien, %d fallos" % (ok, fallos))
 sys.exit(1 if fallos else 0)

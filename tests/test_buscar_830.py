@@ -33,7 +33,7 @@ ck("#define BUS_MAX 500" in lay, "como mucho 500")
 m = re.search(r"static void find_key\(int k, const char \*u, int un\)\n\{(.*?)\n\}\n", br, re.S)
 c = m.group(1) if m else ""
 ck(c.count("q_push(J_BUSCA") >= 4, "se busca al escribir y al borrar; Intro y Esc tambien")
-ck("keyboard_shift_held() ? -1 : 1" in c, "Mayus+Intro: la anterior")
+ck("tec_mayus() ? -1 : 1" in c, "Mayus+Intro: la anterior")
 ck('"Sin resultados"' in br and '" de "' in br, "'3 de 12' o 'Sin resultados'")
 ck("if (!s_find_open) { s_find_len = 0;" in br, "Ctrl+F empieza vacia")
 ck("MIX(s_find_gen);" in br, "entra en la huella del dibujo")

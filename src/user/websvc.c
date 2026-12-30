@@ -605,7 +605,7 @@ static void cambia_vista(struct wpage *q)
 static void pestana(int que, uint32_t id)
 {
     if (que == 1 && id) {
-        int viva = 0; struct wpage *q;
+        int viva = 0; struct wpage *q; if (P && P->id != id) P->dd_sel = 0;      /* SOMA_1328: un desplegable abierto se cierra al irse, y no se queda para el clic siguiente */
         if (P && !P->doc && !P->hn && !wp_pag_id(id)) { P->id = id; q = P; }      /* la que se creo al arrancar: aun sin usar */
         else { while (h_used > (h_end - W3_HEAP_VA) / 5 * 3 && wp_pags_desaloja(P)) { } q = wp_pag_ve(id, P->vw, P->vh, &viva); }
         if (q && q != P) cambia_vista(q);
