@@ -60,7 +60,7 @@ static void pinta_izq(int x, int y, int w, int h)
     for (int i = 0; i < g_nno; i++) {
         struct nodo *q = &g_no[i]; int a = q->tipo == N_TIT ? 34 : q->tipo == N_PERS || q->tipo == N_DIB ? 34 : fh, es = q->tipo != N_TIT && igual(q->ruta, g_sel.ruta); if (es) sel = yy + g_izq_desp - y;
         if (yy + a > y && yy < y + h) {
-            if (q->tipo == N_TIT) { tx(x + 14, yy + 8, 24, q->n, 11, K_DIM, WF_BOLD); if (q->mini) { int b = bajo(A_ANADE, q->i); ico(x + w - 32, yy + 11, 18, I_MAS, b ? K_ACC : K_DIM); zona(x + w - 40, yy + 4, 34, 30, A_ANADE, q->i); if (b) g_ayuda = q->i == N_NIVEL ? "A\303\261adir un nivel" : q->i == N_PERS ? "A\303\261adir un personaje, un enemigo o una cosa" : q->i == N_CANCION ? "A\303\261adir una canci\303\263n" : q->i == N_DIB ? "A\303\261adir un dibujo" : "A\303\261adir un archivo de c\303\263digo"; } }
+            if (q->tipo == N_TIT) { tx(x + 14, yy + 8, 24, q->n, 11, K_DIM, WF_BOLD); if (q->mini) { int b = bajo(A_ANADE, q->i); ico(x + w - 32, yy + 11, 18, I_MAS, b ? K_ACC : K_DIM); zona(x + w - 40, yy + 4, 34, 30, A_ANADE, q->i); if (b) g_ayuda = q->i == N_NIVEL ? "A\303\261adir un nivel" : q->i == N_PERS ? "A\303\261adir un personaje, un enemigo o una cosa" : q->i == N_CANCION ? "A\303\261adir una canci\303\263n" : q->i == N_ESCENA ? "A\303\261adir una escena" : q->i == N_DIB ? "A\303\261adir un dibujo" : "A\303\261adir un archivo de c\303\263digo"; } }
             else {
                 if (es || bajo(A_NODO, i)) rr(x + 6, yy + 1, w - 13, a - 2, 7, es ? K_CAJA2 : K_CAJA);
                 if (es) rr(x + 6, yy + 6, 3, a - 12, 1, K_ACC);
@@ -77,6 +77,7 @@ static void pinta_izq(int x, int y, int w, int h)
     if (g_izq_alto > h) { int t = h * h / g_izq_alto; rr(x + w - 6, y + (int)((int64_t)g_izq_desp * h / g_izq_alto), 3, t, 1, 0x003A475Fu); }
 }
 #define MB(m) (1u << (m))
+#define MB_COSA (MB(17) | MB(18) | MB(19) | MB(20) | MB(21) | MB(22))     /* control, muelle, plataforma, arma, llave y puerta */
 static int ins_celdas(int x, int y, int w, int pinta)                     /* las del elegido; devuelve lo alto que son */
 {
     int nc = w / 200; if (nc < 2) nc = 2;
@@ -85,23 +86,30 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
     if (g_sel.tipo == N_PERS) {
         struct persj *p = pers_lee(g_sel.n); int m = p ? p->modo : 14; uint32_t b = MB(m);
         C(c_elige(cx, cy, cw, "Qu\303\251 hace", r, "comportamiento", Q_MODO, "decorado", MODOS_QUE[m]));
-        if (b & (MB(0) | MB(1) | MB(2) | MB(3) | MB(4) | MB(5) | MB(7) | MB(13) | MB(15) | MB(16))) C(c_num(cx, cy, cw, "Velocidad", r, "velocidad", 0, 800, 10, 100, "Puntos que avanza en cada cuadro (hay 60 por segundo)"));
-        if (b & (MB(0) | MB(3) | MB(4) | MB(13))) C(c_num(cx, cy, cw, m == 4 ? "Tama\303\261o de la onda" : "Salto", r, "salto", 0, 1200, 10, 0, m == 4 ? "Lo que sube y baja al volar" : "La fuerza con la que salta"));
-        if (b & ~(MB(7) | MB(8) | MB(9) | MB(10) | MB(11) | MB(14))) C(c_num(cx, cy, cw, "Vida", r, "vida", 100, m == 13 ? 6000 : 2000, 100, 100, m <= 1 ? "Los golpes que aguanta (salen como corazones)" : "Los golpes que aguanta"));
+        if (b & (MB(0) | MB(1) | MB(2) | MB(3) | MB(4) | MB(5) | MB(7) | MB(13) | MB(15) | MB(16) | MB(19))) C(c_num(cx, cy, cw, "Velocidad", r, "velocidad", 0, 800, 10, 100, "Puntos que avanza en cada cuadro (hay 60 por segundo)"));
+        if (b & (MB(0) | MB(3) | MB(4) | MB(13) | MB(18))) C(c_num(cx, cy, cw, m == 18 ? "Fuerza" : m == 4 ? "Tama\303\261o de la onda" : "Salto", r, "salto", 0, 1200, 10, 0, m == 4 ? "Lo que sube y baja al volar" : "La fuerza con la que salta"));
+        if (b & ~(MB(7) | MB(8) | MB(9) | MB(10) | MB(11) | MB(14) | MB_COSA)) C(c_num(cx, cy, cw, "Vida", r, "vida", 100, m == 13 ? 6000 : 2000, 100, 100, m <= 1 ? "Los golpes que aguanta (salen como corazones)" : "Los golpes que aguanta"));
         if (b & (MB(0) | MB(2) | MB(3) | MB(4) | MB(5) | MB(6) | MB(7) | MB(13) | MB(15) | MB(16))) C(c_num(cx, cy, cw, "Da\303\261o", r, "dano", 0, 1000, 100, 100, "La vida que quita al tocar"));
-        if (b & ~(MB(0) | MB(1) | MB(7) | MB(9) | MB(11) | MB(14))) C(c_num(cx, cy, cw, "Puntos", r, "puntos", 0, m == 13 ? 2000000 : 200000, 1000, 0, "Los que da al cogerlo o vencerlo"));
-        if (b & (MB(0) | MB(1) | MB(2) | MB(4) | MB(6) | MB(13) | MB(16))) C(c_elige(cx, cy, cw, "Dispara", r, "dispara", Q_BALA, "nada", "Qu\303\251 personaje es la bala"));
+        if (b & ~(MB(0) | MB(1) | MB(7) | MB(9) | MB(11) | MB(14) | MB(17) | MB(18) | MB(19))) C(c_num(cx, cy, cw, "Puntos", r, "puntos", 0, m == 13 ? 2000000 : 200000, 1000, 0, "Los que da al cogerlo o vencerlo"));
+        if (b & (MB(0) | MB(1) | MB(2) | MB(4) | MB(6) | MB(13) | MB(16) | MB(20))) C(c_elige(cx, cy, cw, m == 20 ? "Da para disparar" : "Dispara", r, "dispara", Q_BALA, "nada", "Qu\303\251 personaje es la bala"));
         if (b & (MB(0) | MB(1) | MB(2) | MB(3) | MB(4) | MB(6) | MB(13))) C(c_num(cx, cy, cw, m == 3 ? "Espera entre saltos" : "Espera entre disparos", r, "cadencia", 100, 18000, 100, 2000, "En cuadros: 60 son un segundo"));
+        /* SOMA_1416_NEOGEO_HISTORIA: lo del 1415 */
+        if (b & (MB(2) | MB(4) | MB(6) | MB(13))) C(c_elige(cx, cy, cw, "Ataque", r, "ataque", Q_ATAQUE, "suyo", "C\303\263mo dispara, o si embiste"));
+        if (b & (MB(2) | MB(3) | MB(4) | MB(5) | MB(6) | MB(12) | MB(13) | MB(16))) C(c_elige(cx, cy, cw, "Suelta", r, "suelta", Q_SUELTA, "nada", "Lo que deja al vencerlo o romperlo"));
+        if (b & MB(14)) C(c_elige(cx, cy, cw, "Dice", r, "dice", Q_ESCENA, "nada", "La escena que cuenta si el jugador se acerca y pulsa arriba"));
+        if (b & MB(19)) { C(c_num(cx, cy, cw, "Recorrido", r, "recorrido", 1600, 80000, 800, 6400, "Los cuadros que tarda en dar la vuelta")); C(c_sino(cx, cy, cw, "De arriba abajo", r, "vertical", 0, "Si no, va de lado a lado")); }
         if (b & MB(0)) C(c_sino(cx, cy, cw, "Mata al pisar", r, "pisa", 1, "Cayendo encima de un enemigo, lo vence"));
         if (b & (MB(2) | MB(5) | MB(7) | MB(13) | MB(16))) C(c_sino(cx, cy, cw, "Vuela", r, "vuela", modo_def(m, 1), "No se cae"));
-        if (b & MB(0)) C(c_elige(cx, cy, cw, "Suena al saltar", r, "suena salta", Q_EFECTO, "nada", "Un efecto de Efectos"));
+        if (b & (MB(0) | MB(18))) C(c_elige(cx, cy, cw, m == 18 ? "Suena" : "Suena al saltar", r, "suena salta", Q_EFECTO, "nada", "Un efecto de Efectos"));
         if (b & (MB(0) | MB(1) | MB(2) | MB(4) | MB(6) | MB(13))) C(c_elige(cx, cy, cw, "Suena al atacar", r, "suena ataca", Q_EFECTO, "nada", "Un efecto de Efectos"));
-        if (b & ~(MB(7) | MB(8) | MB(9) | MB(10) | MB(11) | MB(14))) C(c_elige(cx, cy, cw, "Suena al herirlo", r, "suena herido", Q_EFECTO, "nada", "Un efecto de Efectos"));
-        if (b & ~(MB(7) | MB(14))) C(c_elige(cx, cy, cw, m >= 8 && m <= 11 ? "Suena al cogerlo" : "Suena al morir", r, "suena muere", Q_EFECTO, "nada", "Un efecto de Efectos"));
+        if (b & ~(MB(7) | MB(8) | MB(9) | MB(10) | MB(11) | MB(14) | MB_COSA)) C(c_elige(cx, cy, cw, "Suena al herirlo", r, "suena herido", Q_EFECTO, "nada", "Un efecto de Efectos"));
+        if (b & ~(MB(7) | MB(14) | MB(18) | MB(19))) C(c_elige(cx, cy, cw, m >= 17 ? "Suena al tocarlo" : m >= 8 && m <= 11 ? "Suena al cogerlo" : "Suena al morir", r, "suena muere", Q_EFECTO, "nada", "Un efecto de Efectos"));
     } else if (g_sel.tipo == N_NIVEL) {
         char q[40]; (void)dt(r, "camara#0", q, sizeof q);
         C(c_elige(cx, cy, cw, "T\303\255tulo", r, "titulo", Q_TEXTO, g_sel.n, "Sale al empezar el nivel"));
+        idi_lee(); for (int i = 1; i < g_nidi; i++) { char cl[16] = "titulo ", nm[40] = "En "; cat(cl, IDI[g_idi[i]], sizeof cl); cat(nm, IDI_N[g_idi[i]], sizeof nm); C(c_elige(cx, cy, cw, nm, r, cl, Q_TEXTO, "falta", "El t\303\255tulo en ese idioma")); }
         C(c_elige(cx, cy, cw, "M\303\272sica", r, "musica", Q_MUSICA, "nada", "La canci\303\263n que suena"));
+        C(c_elige(cx, cy, cw, "Antes de empezar", r, "escena", Q_ESCENA, "nada", "La escena que se cuenta antes"));
         C(c_elige(cx, cy, cw, "Suelo", r, "casillas", Q_DIBUJO, "", "El dibujo con las casillas de 16x16 con las que se hace"));
         C(c_elige(cx, cy, cw, "Fondo", r, "fondo", Q_DIBUJO, "nada", "El dibujo de detr\303\241s: se repite, y se mueve m\303\241s despacio"));
         C(c_num(cx, cy, cw, "Velocidad del fondo", r, "fondo_velocidad", 0, 200, 5, 50, "Lo que se mueve respecto a lo de delante: 0 quieto, 1 igual"));
@@ -116,6 +124,17 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
         C(c_elige(cx, cy, cw, "N\303\272mero de juego", r, "numero", Q_NUMERO, "8001", "De una a cuatro cifras. Los de los juegos de siempre van del 1 al 300"));
         C(c_elige(cx, cy, cw, "G\303\251nero", r, "genero", Q_GENERO, "otro", "Lo usan las fichas de los emuladores"));
         C(c_elige(cx, cy, cw, "M\303\272sica del t\303\255tulo", r, "musica_titulo", Q_MUSICA, "nada", "La que suena en la pantalla del t\303\255tulo"));
+        /* SOMA_1416 */
+        char q[20]; int dos = dt(r, "jugadores", q, sizeof q) && q[0] == '2';
+        C(c_num(cx, cy, cw, "Jugadores", r, "jugadores", 100, 200, 100, 100, "Dos a la vez: el segundo entra con su Start"));
+        if (dos) C(c_elige(cx, cy, cw, "El segundo es", r, "segundo", Q_SEGUNDO, "el mismo, otros colores", "El personaje del segundo jugador"));
+        C(c_num(cx, cy, cw, "Vidas", r, "vidas", 100, 900, 100, 300, "Con cu\303\241ntas se empieza")); C(c_num(cx, cy, cw, "Se puede continuar", r, "continuar", 0, 900, 100, 0, "Cu\303\241ntas veces, al acabarse las vidas"));
+        C(c_elige(cx, cy, cw, "Al perder una vida", r, "al_morir", Q_MORIR, "vuelve al control", "De d\303\263nde se sigue")); C(c_num(cx, cy, cw, "Vida extra cada", r, "vida_extra", 0, 10000000, 500000, 2000000, "Puntos. Con 0, nunca"));
+        C(c_sino(cx, cy, cw, "Men\303\272 al empezar", r, "menu", 0, "Jugar, seguir, opciones, r\303\251cords y cr\303\251ditos. En la recreativa no sale")); C(c_elige(cx, cy, cw, "Imagen del t\303\255tulo", r, "imagen_titulo", Q_FONDO, "nada", "De 320x224 por lo menos, con el nombre del juego dibujado"));
+        C(c_elige(cx, cy, cw, "Escena del principio", r, "escena_inicio", Q_ESCENA, "nada", "Se cuenta al empezar la partida")); C(c_elige(cx, cy, cw, "Escena del final", r, "escena_final", Q_ESCENA, "nada", "Se cuenta al acabar el juego"));
+        C(c_elige(cx, cy, cw, "M\303\272sica de los cr\303\251ditos", r, "musica_creditos", Q_MUSICA, "nada", "La que suena con los cr\303\251ditos"));
+    } else if (g_sel.tipo == N_ESCENA) {
+        C(c_elige(cx, cy, cw, "M\303\272sica", r, "musica", Q_MUSICA, "nada", "La canci\303\263n que suena"));
     }
 #undef C
     return k ? (k + nc - 1) / nc * CEL_H : 0;
@@ -198,6 +217,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_pix.inc"
 #include "neo_est_son.inc"
 #include "neo_est_sac.inc"
+#include "neo_est_his.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
@@ -207,7 +227,7 @@ static void pinta_centro(int x, int y, int w, int h)
 {
     int p[6]; const char *t[6]; int n = pestanas(g_sel.tipo, p, t), m = 16; rect(x, y, w, h, K_WIN); int xx = x + m; char ti[60]; cpy(ti, g_sel.n, sizeof ti); int an = tw(ti, 17, WF_BOLD); if (an > w / 3) an = w / 3; txc(xx, y + 8, an + 2, 34, ti, 17, K_TXT, WF_BOLD); xx += an + 18;
     if (n > 1) for (int i = 0; i < n; i++) { int on = p[i] == g_pest, q = tw(t[i], 13, on ? WF_BOLD : 0) + 22; tx(xx + 11, y + 8, 34, t[i], 13, on ? K_TXT : bajo(A_PEST, p[i]) ? 0x00C3CBDAu : K_DIM, on ? WF_BOLD : 0); if (on) rr(xx + 8, y + 40, q - 16, 3, 1, K_ACC); zona(xx, y + 6, q, 38, A_PEST, p[i]); xx += q; }
-    int xd = x + w - m, bh = 30; if (g_sel.tipo != N_JUEGO && g_sel.tipo != N_EFECTOS && g_sel.tipo != N_INSTR && !(g_sel.tipo == N_COD && g_sel.i >= 100)) {
+    int xd = x + w - m, bh = 30; if (g_sel.tipo != N_JUEGO && g_sel.tipo != N_EFECTOS && g_sel.tipo != N_INSTR && g_sel.tipo != N_TEXTOS && g_sel.tipo != N_CRED && !(g_sel.tipo == N_COD && g_sel.i >= 100)) {
         xd -= bh; (void)boton(xd, y + 10, bh, bh, I_BORRA, 0, 0, A_BORRA, 0, "Quitarlo del juego"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_COPIA, 0, 0, A_COPIA, 0, "Hacer otro igual"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_LAPIZ, 0, 0, A_RENOM, 0, "Cambiarle el nombre");
         if (g_sel.tipo == N_NIVEL) { xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_ABAJO, 0, g_sel.i + 1 < g_lni.k ? 0 : -1, A_BAJA_N, 0, "Que vaya despu\303\251s"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_ARRIBA, 0, g_sel.i > 0 ? 0 : -1, A_SUBE, 0, "Que vaya antes"); }
     }
@@ -220,6 +240,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_MAPA: pinta_mapa(x, cy, w, ch); break;
     case PE_DIB: pinta_dibujo(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_SON: if (g_sel.tipo == N_CANCION) pinta_cancion(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_EFECTOS) pinta_efectos(x + m, cy, w - 2 * m, ch - 8); else pinta_instrumentos(x + m, cy, w - 2 * m, ch - 8); break;
+    case PE_HIS: if (g_sel.tipo == N_ESCENA) pinta_escena_ed(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_TEXTOS) pinta_textos(x + m, cy, w - 2 * m, ch - 8); else pinta_creditos(x + m, cy, w - 2 * m, ch - 8); break;
     default: break;
     }
 }
@@ -271,7 +292,7 @@ static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int f
             if (g_pest == PE_TEXTO || g_pest == PE_GEN || g_pest == PE_DIB) ih = 0;
             if (ih > ch / 2) ih = ch / 2 / CEL_H * CEL_H;
             int ch1 = ih ? ch - ih - 20 : ch; pinta_centro(x + iz, cy, cw, ch1);
-            if (ih) { int iy = cy + ch1; rect(x + iz, iy, cw, ih + 20, K_PANEL); rect(x + iz, iy, cw, 1, K_LINE); g_rins.x = x + iz; g_rins.y = iy; g_rins.w = cw; g_rins.h = ih + 20; corta(x + iz, iy + 1, cw, ih + 19); (void)ins_celdas(x + iz + 16, iy + 12, cw - 32, 1); corta_no(); }
+            if (ih) { int iy = cy + ch1; rect(x + iz, iy, cw, ih + 20, K_PANEL); rect(x + iz, iy, cw, 1, K_LINE); g_rins.x = x + iz; g_rins.y = iy; g_rins.w = cw; g_rins.h = ih + 20; corta(x + iz, iy + 1, cw, ih + 19); int real = ins_celdas(0, 0, cw - 32, 0); if (g_ins_desp > real - ih) g_ins_desp = real - ih; if (g_ins_desp < 0) g_ins_desp = 0; (void)ins_celdas(x + iz + 16, iy + 12 - g_ins_desp, cw - 32, 1); corta_no(); if (real > ih) { int t = ih * ih / real; rr(x + iz + cw - 7, iy + 10 + g_ins_desp * ih / real, 3, t, 1, 0x003A475Fu); } }
             pinta_izq(x, cy, iz, ch); pinta_der(x + iz + cw, cy, de, ch);
         }
         if (!g_ayuda && (bajo(A_NODO, g_bajo_v) || g_grande)) g_ayuda = 0;

@@ -33,7 +33,7 @@ def _menu(fila: u16, n: u8, cual: u8) -> u8:
     while t < 3600:
         for i in range(n):
             borra_fila(fila + i * 2)
-            escribe_centro(fila + i * 2, texto(_menu_tx[i]), 2 if i == cual else 3)
+            escribe_centro(fila + i * 2, texto(_menu_tx[i]), 2 if i == cual else 3 if CUADRO_TITULO == 255 else 0)
         while t < 3600:
             espera_cuadro()
             t += 1
@@ -155,8 +155,8 @@ def pantalla_titulo() -> u8:
     _fondo_titulo()
     calla()
     if CUADRO_TITULO == 255: escribe_centro(8, NOMBRE)
-    escribe_centro(25, AUTOR, 3)
-    escribe_centro(2, texto(TX_RECORD), 3)
+    escribe_centro(25, AUTOR, 3 if CUADRO_TITULO == 255 else 0)
+    escribe_centro(2, texto(TX_RECORD), 3 if CUADRO_TITULO == 255 else 0)
     escribe_num(17, 3, guardado.records[0], 7)
     if MUSICA_TITULO: musica(MUSICA_TITULO)
     for t in range(1800):

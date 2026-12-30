@@ -1,6 +1,7 @@
 /* SOMA_1410_NEOGEO_MOTOR: ver neo_dat.h */
 #include "neo_dat.h"
 #include "neo_ens.h"
+#include "neo_textos.h"
 
 #define MAX_COSAS 64                      /* personajes o niveles */
 #define MAX_OBJ 250
@@ -268,11 +269,11 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     creditos(d); d->arch = "proyecto.txt";
     if (nec) { tx_pon(t, "enum:\n"); for (int i = 0; i < nec; i++) { tx_pon(t, "    E_"); nombre_c(ec[i].n, t); tx_c(t, '\n'); } }
     {   /* SOMA_1411_NEOGEO_ESTUDIO: probar un nivel, desde un sitio */
-        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0;
+        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0, esc_ = 255;
         if (k >= 0) { char z[128]; uint32_t j = 0, m = (uint32_t)k < sizeof z - 1 ? (uint32_t)k : (uint32_t)sizeof z - 1; dmov(z, b, m); z[m] = 0; deco_free(b);
             /* SOMA_1414_NEOGEO_MUSICA: "sonido" es la sala de sonido; lo que siga a "cancion" lo lee neo_son.c */
-            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "cancion")) break; else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
-        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
+            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "escena")) { pal(&s, q, sizeof q); esc_ = busca(ec, nec, q); if (esc_ < 0) esc_ = 255; } else if (dig(q, "cancion")) break; else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
+        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_ESCENA = "); tx_num(t, vivo ? esc_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
     }
     if (npe) { tx_pon(t, "enum:\n"); for (int i = 0; i < npe; i++) { tx_pon(t, "    P_"); nombre_c(pe[i].n, t); tx_c(t, '\n'); } }
     for (int i = 0; i < npe && !d->memoria; i++) {

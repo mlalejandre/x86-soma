@@ -133,7 +133,7 @@ static void texto_pon(const char *ruta, const char *t, uint32_t n, uint32_t etq)
 
 /* ---------------------------------------------------------------- las listas de proyecto.txt */
 struct lista { char n[64][32]; int k; };
-static struct lista g_lpe, g_lni, g_lca, g_lef;                           /* personajes, niveles, canciones y efectos */
+static struct lista g_lpe, g_lni, g_lca, g_lef, g_les;                           /* personajes, niveles, canciones, efectos y escenas */
 static void lee_lista(const char *clave, struct lista *l)
 {
     struct fich *f = fi("proyecto.txt"); l->k = 0; const char *v; if (!f || !dt_linea((const char *)f->d, clave, sl(clave), &v)) return;

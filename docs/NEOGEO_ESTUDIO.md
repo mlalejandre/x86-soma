@@ -96,6 +96,24 @@ Una canción es una tabla: cada columna es un canal y cada fila, un instante. To
 - **Sencillos**: tono o ruido, con el volumen dibujado a mano, paso a paso.
 - **Voces**: grabaciones. «Traer un WAV…» acepta los de tus carpetas; SOMA los pasa a la velocidad y el formato de la consola.
 
+## La historia
+
+Las escenas se añaden con el + de «Historia y textos». La primera que hagas sale al empezar la partida.
+
+- Una escena son páginas. En cada una eliges la imagen, quién habla y el texto. Se ve como saldrá en la consola, con sus letras.
+- **Verla en el juego** la enseña con su música y el texto escribiéndose. Si la cambias, sale lo nuevo.
+- Una escena puede ir antes de un nivel («Antes de empezar»), al final del juego o en boca de un personaje: ponle «decorado» y elige qué **Dice**.
+
+## Los textos y los idiomas
+
+En «Textos e idiomas» se elige en qué idiomas va el juego. Los textos del motor ya vienen traducidos y se pueden cambiar; los que falten se
+marcan. Los tuyos, con «Un texto tuyo», se usan en el código como `texto(TX_NOMBRE)`.
+
+## Cómo es la partida
+
+En «El juego»: uno o dos jugadores, vidas, cuántas veces se puede continuar, desde dónde se sigue al perder una vida, el menú, la imagen del
+título y las escenas del principio y del final.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

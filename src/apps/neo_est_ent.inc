@@ -1,9 +1,9 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: el raton, el teclado, el mando y el paso del tiempo (incluido en neo_est.c) */
 static void nuevo_pide(int tipo)
 {
-    g_dlg_tipo = tipo; const char *q = tipo == N_NIVEL ? "Un nivel nuevo" : tipo == N_PERS ? "Un personaje o una cosa" : tipo == N_CANCION ? "Una canci\303\263n nueva" : tipo == N_DIB ? "Un dibujo nuevo" : "Un archivo de c\303\263digo";
-    const char *t = tipo == N_PERS ? "Un enemigo, una moneda, una bala... Empieza con un monigote; luego dices qu\303\251 hace." : tipo == N_NIVEL ? "Con el suelo puesto y el jugador en su sitio." : "Ponle un nombre corto.";
-    dlg_abre(D_NUEVO, q, t, "A\303\261adir", tipo == N_NIVEL ? "nivel" : tipo == N_PERS ? "enemigo" : tipo == N_CANCION ? "cancion" : tipo == N_DIB ? "dibujo" : "mio", 0);
+    g_dlg_tipo = tipo; const char *q = tipo == N_NIVEL ? "Un nivel nuevo" : tipo == N_PERS ? "Un personaje o una cosa" : tipo == N_CANCION ? "Una canci\303\263n nueva" : tipo == N_DIB ? "Un dibujo nuevo" : tipo == N_ESCENA ? "Una escena nueva" : "Un archivo de c\303\263digo";
+    const char *t = tipo == N_PERS ? "Un enemigo, una moneda, una bala... Empieza con un monigote; luego dices qu\303\251 hace." : tipo == N_NIVEL ? "Con el suelo puesto y el jugador en su sitio." : tipo == N_ESCENA ? "Im\303\241genes y texto, para contar la historia. La primera sale al empezar." : "Ponle un nombre corto.";
+    dlg_abre(D_NUEVO, q, t, "A\303\261adir", tipo == N_NIVEL ? "nivel" : tipo == N_PERS ? "enemigo" : tipo == N_CANCION ? "cancion" : tipo == N_DIB ? "dibujo" : tipo == N_ESCENA ? "escena" : "mio", 0);
 }
 static void nombre_corto(char *o, uint32_t cap) { cpy(o, g_sel.n, cap); for (uint32_t i = sl(o); i; i--) if (o[i - 1] == '.') { o[i - 1] = 0; break; } }
 static void valor_pide(const char *ruta, const char *clave, const char *txt)
@@ -12,13 +12,14 @@ static void valor_pide(const char *ruta, const char *clave, const char *txt)
 }
 static void dlg_acepta(void)
 {
-    char t[160]; cpy(t, g_dbuf, sizeof t); int a = g_dlg.a; g_dlg.si = 0; char arg[96]; cpy(arg, g_dlg.arg, sizeof arg);
+    char t[420]; cpy(t, g_dbuf, sizeof t); int a = g_dlg.a; g_dlg.si = 0; char arg[96]; cpy(arg, g_dlg.arg, sizeof arg);
     switch (a) {
     case D_VALOR: for (char *p = t; *p; p++) if (*p == '\n') *p = ' '; dt_pon(arg, g_pop.clave, t); break;
     case D_NUEVO: anade(g_dlg_tipo, t, 0); break;
     case D_RENOMBRA: { char v[48]; if (g_dlg_tipo == N_DIB || g_dlg_tipo == N_COD) cpy(v, g_sel.n, sizeof v); else cpy(v, arg, sizeof v); renombra(g_dlg_tipo, v, t); break; }
     case D_BORRA: quita_nodo(); break;
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
+    case D_HTXT: case D_HCLAVE: his_acepta(a, t); break;
     case D_EFN: efe_nombre(arg, t); break;
     case D_INN: if (g_isel < g_nin) ins_nombre(g_isel, t); break;
     case D_PTAM: { const char *p = t; int w, h; if (entero(&p, &w) && *(p = salta(p)) && (p++, entero(&p, &h))) pix_tam(w, h); else avisa_("As\303\255: 32x32", "", 1); break; }
@@ -39,15 +40,22 @@ static void menu_abre(int k, int x, int y, int w)
     case Q_DIBUJO: if (igual(g_cam[k].clave, "fondo")) pop_mas("nada"); for (int i = 0; i < g_ndib; i++) pop_mas(g_dib[i]); break;
     case Q_CAMARA: pop_mas("sigue|al jugador"); pop_mas("avanza|sola, como en los de naves"); break;
     case Q_GENERO: { static const char *const G[] = { "otro", "accion", "plataformas", "naves", "lucha", "puzles", "deportes", "coches", "rol", 0 }; for (int i = 0; G[i]; i++) pop_mas(G[i]); break; }
+    /* SOMA_1416 */
+    case Q_ESCENA: pop_mas("nada"); for (int i = 0; i < g_les.k; i++) pop_mas(g_les.n[i]); break;
+    case Q_ATAQUE: for (int i = 0; ATAQUES[i]; i++) { cpy(t, ATAQUES[i], sizeof t); cat(t, "|", sizeof t); cat(t, ATAQUES_QUE[i], sizeof t); pop_mas(t); } break;
+    case Q_SUELTA: pop_mas("nada"); for (int i = 0; i < g_lpe.k; i++) { struct persj *p = pers_lee(g_lpe.n[i]); if (p && p->modo > 1 && p->modo != 7) pop_mas(g_lpe.n[i]); } break;
+    case Q_SEGUNDO: pop_mas("nada|el mismo, en otros colores"); for (int i = 0; i < g_lpe.k; i++) { struct persj *p = pers_lee(g_lpe.n[i]); if (p && p->modo <= 1) pop_mas(g_lpe.n[i]); } break;
+    case Q_MORIR: pop_mas("nivel|se vuelve al punto de control"); pop_mas("sitio|sigue donde estaba"); break;
+    case Q_FONDO: pop_mas("nada"); for (int i = 0; i < g_ndib; i++) { char r[96] = "graficos/"; cat(r, g_dib[i], sizeof r); struct img *m = im(r); if (m && m->w >= 320 && m->h >= 224) pop_mas(g_dib[i]); } break;
     default: break;
     }
 }
 static void menu_elige(int k)
 {
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
-    if (son_pop(g_pop.a, t)) return;
+    if (son_pop(g_pop.a, t) || his_pop(t)) return;
     if (g_pop.a != A_MENU) return;
-    if (g_pop.quiere == Q_DIBUJO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
+    if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
     else if (g_pop.quiere == Q_CAMARA) dt_pon(g_pop.ruta, "camara", igual(t, "avanza") ? "avanza 60" : 0);
     else dt_pon(g_pop.ruta, g_pop.clave, igual(t, "nada") ? 0 : t);
 }
@@ -68,8 +76,8 @@ static void accion(int a, int v, int mx, int my)
     case A_ANADE: nuevo_pide(v); break;
     case A_VISTA: g_vista = v; arbol(); ajustes_guarda(); if ((g_pest == PE_TEXTO && v == 0) || (g_pest == PE_GEN && v < 2)) elige(&g_sel, PE_MAPA, 0); if (g_sel.tipo == N_NADA || ((g_sel.tipo == N_DIB || g_sel.tipo == N_COD) && !v)) elige(&g_no[0], PE_VER, 0); break;
     case A_PEST: elige_pest(v, 0); break;
-    case A_JUGAR: g_prueba_n[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
-    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
+    case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
+    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
     case A_JUEGO: if (g_j.pausa) nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; break;
     case A_PAUSA: if (!g_j.jugando) { accion(A_JUGAR, 0, 0, 0); break; } if (g_j.pausa) { nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; } else { nj_orden(NJ_PAUSA, 0); g_foco_juego = 0; } break;
     case A_PASO: nj_orden(NJ_PASO, 0); g_foco_juego = 0; break;
@@ -104,7 +112,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my)) (void)son_accion(a, v, mx, my); break;
+    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) (void)his_accion(a, v); break;
     }
 }
 
@@ -137,7 +145,8 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     if (g_pop.si) { if (wheel) { g_pop.desp -= rueda_pasos(wheel) * 2; g_ver++; } return g_ver != v0; }
     if (wheel && !hay_proy()) { g_pr_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rizq, mx, my)) { g_izq_desp -= rueda_px(wheel, 60); g_ver++; }
-    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
+    else if (wheel && en(&g_rins, mx, my)) { g_ins_desp -= rueda_px(wheel, CEL_H); g_ver++; }
+    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
     if ((g_pest == PE_TEXTO || g_pest == PE_GEN) && hay_proy() && !g_grande && (en(&g_red, mx, my) || g_ce_arr) && ce_mouse(mx, my, held && g_ce_arr, en(&g_red, mx, my) ? wheel : 0)) g_ver++;
     return g_ver != v0;
 }

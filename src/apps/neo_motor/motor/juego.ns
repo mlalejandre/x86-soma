@@ -1128,6 +1128,10 @@ def _sala_de_sonido():
 def juego_completo():
     if VIVO and PRUEBA_SONIDO:                                          # el estudio: solo tocar lo que pida
         _sala_de_sonido()
+    if VIVO and PRUEBA_ESCENA < 255:                                    # el estudio: solo esta escena
+        while True:
+            cuenta_escena(PRUEBA_ESCENA)
+            espera(40)
     if VIVO and PRUEBA_NIVEL < 255:                                     # el estudio: solo este nivel, una vez y otra
         while True:
             _empieza(0)

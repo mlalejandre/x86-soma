@@ -4,6 +4,8 @@
 #include "neo_est.h"
 #include "neo_juego.h"
 #include "neo_proy.h"
+#include "neo_textos.h"
+#include "neo_textos.h"
 #include "rueda.h"
 #include "fb.h"
 #include "web_font.h"
@@ -63,7 +65,7 @@ static uint32_t suma_h(uint32_t h, const uint8_t *p, uint32_t n) { while (n--) {
 
 /* ---------------------------------------------------------------- el estado */
 enum { P_INICIO, P_PROY };
-enum { N_NADA, N_TIT, N_JUEGO, N_NIVEL, N_PERS, N_EFECTOS, N_INSTR, N_CANCION, N_DIB, N_COD };
+enum { N_NADA, N_TIT, N_JUEGO, N_NIVEL, N_PERS, N_EFECTOS, N_INSTR, N_CANCION, N_DIB, N_COD, N_ESCENA, N_TEXTOS, N_CRED };   /* las tres ultimas, SOMA_1416_NEOGEO_HISTORIA */
 struct nodo { uint8_t tipo; uint8_t mini; int16_t i; char n[48], ruta[96]; };
 static int g_init, g_pant, g_vista = 1, g_foco_juego, g_grande;
 static uint32_t g_ver = 1;
@@ -108,7 +110,7 @@ static int parrafo(int x, int y, int w, int lh, const char *s, int px, uint32_t 
     return l;
 }
 static void lin(int x0, int y0, int x1, int y1, int w16, uint32_t c) { fb_line_aa(x0, y0, x1, y1, w16, 0xFF000000u | c); }
-enum { I_NADA, I_PLAY, I_PAUSA, I_REPITE, I_ATRAS, I_PASO, I_REINI, I_SON, I_MUDO, I_MAS, I_DES, I_REH, I_BORRA, I_COPIA, I_CASA, I_GRANDE, I_NIVEL, I_PERS, I_NOTA, I_IMG, I_COD, I_OJO, I_AVISO, I_BIEN, I_CIERRA, I_ENGR, I_LAPIZ, I_GOMA, I_CUBO, I_CUENTA, I_SELEC, I_ABAJO, I_CART, I_IA, I_FLECHA, I_ARRIBA, I_MANO, I_LINEA, I_RECT, I_CAJA, I_REJ, I_ZMAS, I_ZMENOS, I_ESPH, I_ESPV, I_SIM, I_CAPAS };
+enum { I_NADA, I_PLAY, I_PAUSA, I_REPITE, I_ATRAS, I_PASO, I_REINI, I_SON, I_MUDO, I_MAS, I_DES, I_REH, I_BORRA, I_COPIA, I_CASA, I_GRANDE, I_NIVEL, I_PERS, I_NOTA, I_IMG, I_COD, I_OJO, I_AVISO, I_BIEN, I_CIERRA, I_ENGR, I_LAPIZ, I_GOMA, I_CUBO, I_CUENTA, I_SELEC, I_ABAJO, I_CART, I_IA, I_FLECHA, I_ARRIBA, I_MANO, I_LINEA, I_RECT, I_CAJA, I_REJ, I_ZMAS, I_ZMENOS, I_ESC, I_LETRA, I_LISTA, I_ESPH, I_ESPV, I_SIM, I_CAPAS };
 static void ico(int x, int y, int t, int id, uint32_t c)                  /* en un cuadrado de t puntos; dibujados sobre 24 */
 {
 #define P(v) ((v) * t * 16 / 24)
@@ -159,6 +161,9 @@ static void ico(int x, int y, int t, int id, uint32_t c)                  /* en 
     case I_SIM: L(12, 3, 12, 6); L(12, 9, 12, 12); L(12, 15, 12, 18); L(9, 7, 4, 12); L(4, 12, 9, 17); L(15, 7, 20, 12); L(20, 12, 15, 17); break;
     case I_CAPAS: L(4, 9, 14, 9); L(14, 9, 14, 20); L(14, 20, 4, 20); L(4, 20, 4, 9); L(9, 5, 19, 5); L(19, 5, 19, 16); L(8, 13, 10, 13); L(8, 16, 10, 16); break;
     case I_ZMAS: case I_ZMENOS: L(10, 4, 5, 7); L(5, 7, 5, 13); L(5, 13, 10, 16); L(10, 16, 15, 13); L(15, 13, 15, 7); L(15, 7, 10, 4); L(14, 14, 20, 20); L(8, 10, 12, 10); if (id == I_ZMAS) L(10, 8, 10, 12); break;
+    case I_ESC: L(3, 5, 21, 5); L(21, 5, 21, 19); L(21, 19, 3, 19); L(3, 19, 3, 5); L(6, 14, 18, 14); L(6, 16, 14, 16); break;   /* SOMA_1416 */
+    case I_LETRA: L(5, 19, 11, 5); L(11, 5, 13, 5); L(13, 5, 19, 19); L(8, 14, 16, 14); break;
+    case I_LISTA: L(9, 6, 20, 6); L(9, 12, 20, 12); L(9, 18, 20, 18); RE(4, 5, 2, 2); RE(4, 11, 2, 2); RE(4, 17, 2, 2); break;
     default: break;
     }
 #undef L
@@ -205,9 +210,12 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N,
        A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA,   /* SOMA_1412_NEOGEO_NIVELES */
        A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
-       A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP };   /* SOMA_1414_NEOGEO_MUSICA */
+       A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
+       A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA };   /* SOMA_1416_NEOGEO_HISTORIA */
+         /* SOMA_1414_NEOGEO_MUSICA */
 enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL, M_SONIDO };                         /* para que se monta */
 static int g_monta, g_monta_luego, g_listo; static uint32_t g_monta_ms, g_monta_tam, g_monta_ins, g_monta_avi;
+static char g_prueba_e[32]; static int g_hidi, g_hsel, g_hdesp, g_idi[MAX_IDI], g_nidi; static void idi_lee(void); static int z_de(int a, int v); static int limpio(const char *t, char *o, uint32_t cap);                             /* SOMA_1416: la escena que se esta probando; y el idioma que se ve */
 static char g_prueba_n[32]; static int g_prueba_x = -1, g_prueba_y;        /* el nivel en el que empieza lo que esta en marcha */
 static uint32_t g_sim; static char g_err_t[8][220]; static int g_nerr;     /* los simbolos del programa en marcha; los errores del ultimo montaje */
 static uint8_t *g_ram; static uint32_t g_dir_nivel, g_dir_jug, g_dir_rehaz, g_dir_sala, g_dir_pide, g_dir_npide;
@@ -231,6 +239,7 @@ static void son_montado(void); static void son_antes_de_montar(void);
 static void prueba_escribe(void)                                          /* salida/prueba.txt: lo lee neo_dat.c al montar */
 {
     char t[120] = "vivo\n", r[320]; if (g_prueba_n[0]) { cat(t, "nivel ", sizeof t); cat(t, g_prueba_n, sizeof t); cat(t, "\n", sizeof t); if (g_prueba_x >= 0) { cat(t, "sitio ", sizeof t); num(t, sizeof t, g_prueba_x); cat(t, " ", sizeof t); num(t, sizeof t, g_prueba_y); cat(t, "\n", sizeof t); } }
+    if (g_prueba_e[0]) { cat(t, "escena ", sizeof t); cat(t, g_prueba_e, sizeof t); cat(t, "\n", sizeof t); }
     if (g_sala) { cat(t, "sonido\n", sizeof t); if (g_toca && g_can_n[0]) { cat(t, "cancion ", sizeof t); cat(t, g_can_n, sizeof t); cat(t, " ", sizeof t); num(t, sizeof t, g_can_de); cat(t, " ", sizeof t); num(t, sizeof t, (int64_t)g_can_mudos); cat(t, "\n", sizeof t); } }
     completa(r, sizeof r, "salida"); (void)vfs_unid_mkdir(r); completa(r, sizeof r, "salida/prueba.txt"); (void)vfs_write(r, t, sl(t));
 }
@@ -281,6 +290,7 @@ static void monta_acaba(const struct nj_res *r)
     nj_estado(&g_j); int marcha = g_j.puesto && (g_j.jugando || g_j.cargando);
     if (para == M_VIVO && marcha && g_sala && h != g_sim) { if (t) kfree(t); g_sim = 0; g_tocar_al_montar |= g_toca; monta(M_SONIDO); return; }
     if (para == M_VIVO && marcha && h == g_sim) { nj_abre(neo, son ? 2 : 1); g_sim_son = hs; if (g_sala) son_montado(); else nj_ram_pon(g_dir_rehaz, son ? 3 : 1, 1); }
+    else if (para == M_VIVO && marcha && g_prueba_e[0]) { if (t) kfree(t); g_sim = 0; monta(M_NIVEL); return; }   /* la escena, desde el principio */
     else if (para == M_VIVO && marcha) {
         /* otro programa u otras medidas: no vale la partida que habia. Si solo han cambiado los datos, vuelve al mismo sitio */
         char niv[32]; int x, y; if (g_cambio_cod || !donde_va(niv, sizeof niv, &x, &y)) { g_listo = 1; g_cambio_cod = 0; }
@@ -295,13 +305,13 @@ static struct pop g_pop;
 static void pop_abre(int x, int y, int w, int a, const char *ruta, const char *clave) { g_pop.si = 1; g_pop.x = x; g_pop.y = y; g_pop.w = w; g_pop.n = 0; g_pop.desp = 0; g_pop.a = a; cpy(g_pop.ruta, ruta ? ruta : "", sizeof g_pop.ruta); cpy(g_pop.clave, clave ? clave : "", sizeof g_pop.clave); g_foco_z = -1; }
 static void pop_mas(const char *t) { if (g_pop.n < 90) cpy(g_pop.it[g_pop.n++], t, 48); }
 struct dlg { int si, a, campo; char tit[80], txt[300], ok[24], arg[96]; };
-static struct dlg g_dlg; static struct tfield g_dtf; static char g_dbuf[160];
+static struct dlg g_dlg; static struct tfield g_dtf; static char g_dbuf[420];
 static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, const char *campo, const char *arg)
 {
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE };
 enum { SQ_NADA, SQ_DIBUJO, SQ_WAV };
 static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
@@ -309,6 +319,7 @@ static int g_dlg_tipo;                                                    /* de 
 /* ---------------------------------------------------------------- las barras del inspector */
 struct barra { int x, w; char ruta[96], clave[32]; int min, max, paso; };
 static struct barra g_bar[64]; static int g_nbar, g_arrastra = -1;        /* la que se arrastra */
+static int g_ins_desp;                                                    /* lo que se ha bajado el inspector con la rueda */
 static void barra_pon(const struct barra *b, int v) { if (v < b->min) v = b->min; if (v > b->max) v = b->max; char t[24]; t[0] = 0; pon_cent(t, sizeof t, v); g_junta = 1; dt_pon(b->ruta, b->clave, t); g_junta = 0; }
 static void barra_mueve(const struct barra *b, int mx) { int v = b->min + (int)((int64_t)(mx - b->x) * (b->max - b->min) / (b->w > 0 ? b->w : 1)); v = (v + (v >= 0 ? b->paso / 2 : -b->paso / 2)) / b->paso * b->paso; barra_pon(b, v); }
 #define CEL_H 50
@@ -326,7 +337,7 @@ static void c_num(int x, int y, int w, const char *nom, const char *ruta, const 
     g_nbar++;
 }
 static struct { char ruta[96], clave[32]; int que; } g_cam[64]; static int g_ncam;
-enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO };
+enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO, Q_ESCENA, Q_ATAQUE, Q_SUELTA, Q_SEGUNDO, Q_MORIR, Q_FONDO };
 static int campo_(const char *ruta, const char *clave, int que) { if (g_ncam >= 64) return 63; cpy(g_cam[g_ncam].ruta, ruta, 96); cpy(g_cam[g_ncam].clave, clave, 32); g_cam[g_ncam].que = que; return g_ncam++; }
 /* un texto, o algo que se elige de una lista */
 static void c_elige(int x, int y, int w, const char *nom, const char *ruta, const char *clave, int que, const char *def, const char *ayuda)
@@ -343,26 +354,28 @@ static void c_sino(int x, int y, int w, const char *nom, const char *ruta, const
     int k = campo_(ruta, clave, Q_SINO), s = bajo(A_SINO, k * 2 + v); rr(x, y, w, CEL_H - 6, 8, s ? K_CAJA2 : K_CAJA); txc(x + 10, y, w - 66, CEL_H - 6, nom, 13, K_TXT, 0);
     rr(x + w - 50, y + 12, 38, 20, 10, v ? K_ACC : 0x00364257u); rr(x + w - (v ? 30 : 48), y + 14, 16, 16, 8, 0x00FFFFFFu); zona(x, y, w, CEL_H - 6, A_SINO, k * 2 + v); if (s) g_ayuda = ayuda;
 }
-static int modo_def(int m, int que) { return que == 0 ? m == 0 : m == 1 || m == 4 || m == 6 || m == 7; }   /* pisa y vuela, si no se dice */
+static int modo_def(int m, int que) { return que == 0 ? m == 0 : m == 1 || m == 4 || m == 6 || m == 7 || m == 19; }   /* pisa y vuela, si no se dice */
 #include "neo_est_niv.inc"
 
 /* ---------------------------------------------------------------- lo que hay en el proyecto */
 static void nodo_pon(int tipo, int i, const char *n, const char *ruta, int mini) { if (g_nno >= (int)(sizeof g_no / sizeof g_no[0])) return; struct nodo *q = &g_no[g_nno++]; q->tipo = (uint8_t)tipo; q->i = (int16_t)i; q->mini = (uint8_t)mini; cpy(q->n, n, sizeof q->n); cpy(q->ruta, ruta, sizeof q->ruta); }
 static void arbol(void)
 {
-    g_nno = 0; g_arbol_mal = 0; char r[96]; lee_lista("personajes", &g_lpe); lee_lista("niveles", &g_lni); lee_lista("canciones", &g_lca); lee_efectos();
+    g_nno = 0; g_arbol_mal = 0; char r[96]; lee_lista("personajes", &g_lpe); lee_lista("niveles", &g_lni); lee_lista("canciones", &g_lca); lee_lista("escenas", &g_les); lee_efectos();
     nodo_pon(N_JUEGO, 0, "El juego", "proyecto.txt", I_CART);
     nodo_pon(N_TIT, N_NIVEL, "NIVELES", "", 1); for (int i = 0; i < g_lni.k; i++) { ruta_de(r, sizeof r, "niveles", g_lni.n[i]); nodo_pon(N_NIVEL, i, g_lni.n[i], r, I_NIVEL); }
     nodo_pon(N_TIT, N_PERS, "PERSONAJES Y COSAS", "", 1); for (int i = 0; i < g_lpe.k; i++) { ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); nodo_pon(N_PERS, i, g_lpe.n[i], r, I_PERS); }
     nodo_pon(N_TIT, N_CANCION, "SONIDO", "", 1); nodo_pon(N_EFECTOS, 0, "Efectos", "sonido/efectos.txt", I_SON); nodo_pon(N_INSTR, 0, "Instrumentos", "sonido/instrumentos.txt", I_ENGR);
     for (int i = 0; i < g_lca.k; i++) { ruta_de(r, sizeof r, "sonido", g_lca.n[i]); nodo_pon(N_CANCION, i, g_lca.n[i], r, I_NOTA); }
+    nodo_pon(N_TIT, N_ESCENA, "HISTORIA Y TEXTOS", "", 1); for (int i = 0; i < g_les.k; i++) { ruta_de(r, sizeof r, "escenas", g_les.n[i]); nodo_pon(N_ESCENA, i, g_les.n[i], r, I_ESC); }
+    nodo_pon(N_TEXTOS, 0, "Textos e idiomas", "textos.txt", I_LETRA); nodo_pon(N_CRED, 0, "Cr\303\251ditos", "creditos.txt", I_LISTA);
     if (g_vista >= 1) {
         nodo_pon(N_TIT, N_DIB, "DIBUJOS", "", 1); for (int i = 0; i < g_ndib; i++) { cpy(r, "graficos/", sizeof r); cat(r, g_dib[i], sizeof r); nodo_pon(N_DIB, i, g_dib[i], r, I_IMG); }
         nodo_pon(N_TIT, N_COD, "C\303\223DIGO", "", 1); for (int i = 0; i < g_ncod; i++) { cpy(r, "codigo/", sizeof r); cat(r, g_cod[i], sizeof r); nodo_pon(N_COD, i, g_cod[i], r, I_COD); }
         if (g_vista == 2) { nodo_pon(N_TIT, N_NADA, "MOTOR", "", 0); for (int i = 0; i < g_nmot; i++) { cpy(r, "motor/", sizeof r); cat(r, g_mot[i], sizeof r); nodo_pon(N_COD, 100 + i, g_mot[i], r, I_COD); } }
     }
 }
-enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN };
+enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN, PE_HIS };
 static int pestanas(int tipo, int *p, const char **t)                     /* las del centro, segun lo elegido */
 {
     int n = 0;
@@ -373,6 +386,9 @@ static int pestanas(int tipo, int *p, const char **t)                     /* las
     case N_NIVEL: PES(PE_MAPA, "Mapa"); break;
     case N_EFECTOS: case N_INSTR: case N_CANCION: PES(PE_SON, tipo == N_CANCION ? "M\303\272sica" : tipo == N_EFECTOS ? "Efectos" : "Instrumentos"); break;
     case N_DIB: PES(PE_DIB, "Dibujo"); break;
+    case N_ESCENA: PES(PE_HIS, "Escena"); break;
+    case N_TEXTOS: PES(PE_HIS, "Idiomas"); break;
+    case N_CRED: PES(PE_HIS, "C\303\263mo salen"); if (!g_vista) PES(PE_TEXTO, "Texto"); break;
     default: break;
     }
     if (tipo == N_COD) { PES(PE_TEXTO, "C\303\263digo"); if (g_vista == 2) PES(PE_GEN, "Ensamblador generado"); } else if (g_vista >= 1 && tipo != N_DIB) PES(PE_TEXTO, "Texto");
