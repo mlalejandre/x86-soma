@@ -302,6 +302,7 @@ int wjs_heap_used(struct wjs *js) { uint32_t t = js_heap_total(&js->rt); return 
 int wjs_halted(struct wjs *js) { return js->rt.halted; }
 uint32_t wjs_formas(struct wjs *js) { return js->rt.nformas; }
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) { if (collections) *collections = js_gc_count(&js->rt); if (live_bytes) *live_bytes = js_gc_live(&js->rt); }   /* SOMA 189 */
+void wjs_gc_pausas(struct wjs *js, uint32_t o[6]) { js_gc_pausas(&js->rt, o); }   /* SOMA_1311 */
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }
 void wjs_set_script(struct wjs *js, struct wnode *n) { if (js->rt.doc) js_dom_set_script(&js->rt, n); }
 struct blobd { const char *u; struct wb *o; int ok; };

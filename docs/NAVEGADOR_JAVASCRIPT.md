@@ -10,13 +10,13 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 | **A1** | test262 como prueba | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
 | **A2** | los medidores, en el repositorio | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
 | **A3** | poder ejecutar de las dos maneras | |
-| **B1** | memoria nueva sin tocarla antes de usarla | |
+| **B1** | memoria nueva sin tocarla antes de usarla | hecho: [1311](PARCHE_1311_MEMORIA.md) |
 | **B2** | `JSON.stringify` y `JSON.parse` | |
 | **B3** | arranque del JavaScript de cada documento | |
 | **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | |
 | **B5** | `apply`, `arguments` y `...` | |
 | **B6** | crear elementos desde JavaScript | |
-| **B7** | medir las pausas del recolector | |
+| **B7** | medir las pausas del recolector | hecho en el banco: [1311](PARCHE_1311_MEMORIA.md); en `navegador fluidez` hace falta permiso para `web_r3_abi.h` y `websvc.c` |
 | **C** | compilar cada función a instrucciones | |
 | **D** | valores de 8 bytes, enteros, caché en disco, recolector | |
 

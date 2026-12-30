@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1311_MEMORIA -->
+### Memoria nueva para JavaScript sin tocarla antes de usarla (1311)
+
+- un trozo nuevo se reparte de principio a fin, sin enlazar antes sus huecos; el banco dice cuánto para el recolector
+
 <!-- SOMA_1310_MEDIDORES -->
 ### test262 y los medidores del JavaScript (1310)
 

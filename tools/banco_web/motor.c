@@ -784,6 +784,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_TIRAS")) tiras();
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         if (P->js) fprintf(stderr, "formas %u\n", wjs_formas(P->js));
+        if (P->js) { uint32_t q[6]; wjs_gc_pausas(P->js, q); fprintf(stderr, "recolector: la peor pausa %u ms; %u de menos de 5 ms, %u de 5 a 15, %u de 16 a 49, %u de 50 o mas\n", q[1], q[2], q[3], q[4], q[5]); }   /* SOMA_1311 */
         fprintf(stderr, "medida: %llu ms de procesador, %u recogidas de memoria, %u KB vivos de JavaScript, %llu ms de reloj; recogiendo %u ms, repartidas %u (distintas de en serie: %u), ayudantes llamados %u veces\n", (unsigned long long)c.tv_sec * 1000 + c.tv_nsec / 1000000, ng, vivo >> 10, (unsigned long long)(mono() - s_t0), g_gc_ms, g_gc_repartidas, g_gc_distintas, s_wh_veces); }
     fflush(stdout); return 0;
 }

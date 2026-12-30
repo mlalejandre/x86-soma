@@ -261,6 +261,7 @@ uint32_t js_heap_uso(struct jrt *rt);
 void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
 uint32_t js_gc_live(struct jrt *rt);
+void     js_gc_pausas(struct jrt *rt, uint32_t o[6]);   /* SOMA_1311 */
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);
 int      js_is_big(jv v);
 jv       js_big_binop(struct jrt *rt, int op, jv a, jv b);

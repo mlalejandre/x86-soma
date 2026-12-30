@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1032 documentos.
+1033 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1311 | [memoria nueva para JavaScript sin tocarla antes de usarla, y las pausas del recolector](PARCHE_1311_MEMORIA.md) |
 | 1310 | [test262 y los medidores del JavaScript](PARCHE_1310_MEDIDORES.md) |
 | 1309 | [una cabecera que deja de ser de cristal no deja rastro](PARCHE_1309_FRANJA.md) |
 | 1308 | [lo que se anima, guardado pintado](PARCHE_1308_GUARDADO.md) |

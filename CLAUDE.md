@@ -1109,6 +1109,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1308** `gu_trae` solo da lo guardado con `L->guarda` a 1, y eso solo se pone entre `firma_pasa` y pintar los cuadros que cambian. Todo lo que cambie lo que se ve dentro de una caja tiene que llegar a la firma (1132). Se comprueba con `BANCO_VENTANA=3` y `tests/web/1308/anima.html`.  <!-- SOMA_1308_GUARDADO -->
   **1309** en la capa de los fijos, lo que se pinta de remiendo ocupa su rectángulo entero, no solo lo que se ve de él: quien lo quite o lo mueva limpia el rectángulo (`s_rem`).  <!-- SOMA_1309_FRANJA -->
   **1310** Tras cada parche de JavaScript, `python3 tools/banco_web/t262.py` (medio minuto) y, una vez por tanda, con `--de 1` (diez): nada que no esté en `tests/t262_fallan.txt` puede fallar. Si pasan más, `--de 1 --apunta` rehace la lista. La velocidad, con `ritmos.py --compara`; el plan y su estado, en `docs/NAVEGADOR_JAVASCRIPT.md`.  <!-- SOMA_1310_MEDIDORES -->
+  **1311** En `web_js_gc.c`, los bloques de un trozo por detrás de `nblocks` no se han dado nunca: nadie los mira al marcar. `avanza_cierra` va siempre justo antes de `sweep`.  <!-- SOMA_1311_MEMORIA -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen
