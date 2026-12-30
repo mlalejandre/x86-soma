@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>1322 marco</title>
+<!-- SOMA_1322: puertos que cruzan a un marco -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+var f=document.createElement('iframe');f.srcdoc="<script>onmessage=function(e){var p=e.ports[0];p.onmessage=function(m){p.postMessage('eco '+m.data)};p.postMessage('listo '+(p instanceof MessagePort))}<\/script>";
+var c=new MessageChannel();c.port1.onmessage=function(e){o.push(e.data);if(e.data.indexOf('listo')==0)c.port1.postMessage('hola')};
+f.onload=function(){f.contentWindow.postMessage('x','*',[c.port2])};document.body.appendChild(f);
+</script>

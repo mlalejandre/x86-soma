@@ -255,7 +255,7 @@ static const char WK_GLOBAL[] =
     "  g.WorkerGlobalScope = WorkerGlobalScope; g.DedicatedWorkerGlobalScope = DedicatedWorkerGlobalScope;\n"
     "  g.self = g; g.name = g.__wkNombre || ''; try { delete g.__wkNombre; } catch (e) {}\n"
     "  g.onmessage = null; g.onmessageerror = null; g.onerror = null;\n"
-    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, g.__clonado.conPuertos(m), m.b, m.s); g.__clonado.separa(m); };   /* SOMA_858 */\n"
+    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, g.__clonado.conPuertos(m, 0), m.b, m.s); g.__clonado.separa(m); g.__clonado.tras(); };   /* SOMA_858 */\n"
     "  g.close = function () { W.cerrar(0); };\n"
     "  g.importScripts = function () {\n"
     "    for (var i = 0; i < arguments.length; i++) {\n"

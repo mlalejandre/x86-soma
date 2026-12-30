@@ -1,0 +1,12 @@
+w a recibe pong 0
+w a recibe pong 1
+w a recibe pong 2
+w a recibe pong 3
+w fin
+separado 0
+d antes
+d buf 3 7
+vuelve 9
+neutro sin error
+otra vez DataCloneError
+ya

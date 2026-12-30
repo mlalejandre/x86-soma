@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>1322 hilos</title>
+<!-- SOMA_1322: puertos que cruzan entre pagina y workers -->
+<script>
+var o=[];function W(s){return new Worker(URL.createObjectURL(new Blob([s])))}
+var fin=[];function pon(k,v){fin.push(k+' '+v)}
+// dos workers unidos por un canal: la pagina solo reparte los puertos
+var a=W("onmessage=function(e){var p=e.data.p;p.onmessage=function(m){postMessage('a recibe '+m.data);if(m.data=='pong 3')postMessage('fin')};p.postMessage('ping 1');p.postMessage('ping 2');p.postMessage('ping 3')}"),
+    b=W("onmessage=function(e){var p=e.ports[0];p.addEventListener('message',function(m){p.postMessage(m.data.replace('ping','pong'))});p.start()}");
+a.onmessage=function(e){pon('w',e.data);if(e.data=='fin')sigue()};
+var c=new MessageChannel();c.port1.postMessage('ping 0');a.postMessage({p:c.port1},[c.port1]);b.postMessage('x',[c.port2]);
+// memoria que se transfiere por un puerto, y lo que se mando antes de cruzar
+function sigue(){var d=new MessageChannel(),w=W("onmessage=function(e){var p=e.ports[0];p.onmessage=function(m){var v=m.data instanceof ArrayBuffer?new Uint8Array(m.data):null;p.postMessage(v?'buf '+v.length+' '+v[1]:String(m.data));if(v){v[1]=9;p.postMessage(v.buffer,[v.buffer])}}}");
+ d.port2.onmessage=function(e){if(e.data instanceof ArrayBuffer){pon('vuelve',new Uint8Array(e.data)[1]);try{d.port1.postMessage('muerto');pon('neutro','sin error')}catch(x){pon('neutro',x.name)}try{w.postMessage(1,[d.port1]);pon('otra vez','sin error')}catch(x){pon('otra vez',x.name)}acaba()}else pon('d',e.data)};
+ d.port2.postMessage('antes');w.postMessage(0,[d.port1]);var u=new Uint8Array([1,7,3]);d.port2.postMessage(u.buffer,[u.buffer]);pon('separado',u.length)}
+function acaba(){o=fin.concat(['ya'])}
+</script>
