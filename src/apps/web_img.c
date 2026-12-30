@@ -1,5 +1,6 @@
 /* SOMA_PARCHE_NAVEGADOR: decodificadores PNG / GIF / BMP (+ enlace con el JPEG del sistema). Solo enteros. */
 #include "web_img.h"
+#include "web_gira.h"      /* SOMA_1325 */
 #include "web_inflate.h"
 #include "web_util.h"
 #include "image.h"
@@ -411,10 +412,33 @@ static int jpeg_to_img(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
 }
 
 static int wi_decode_s(const uint8_t *d, uint32_t n, struct wimg *o, int scale);
-int wi_decode_local(const uint8_t *d, uint32_t n, struct wimg *o) { return wi_decode_s(d, n, o, 1); }
+static int wi_gira(struct wimg *o, int g);
+int wi_decode_local(const uint8_t *d, uint32_t n, struct wimg *o) { const int r = wi_decode_s(d, n, o, 1); return r ? r : wi_gira(o, wi_jpeg_gira(d, n)); }
+static int wi_gira(struct wimg *o, int g)
+{
+    if (g < 2 || !o->px || o->w <= 0 || o->h <= 0) return 0;
+    const int w = o->w, h = o->h, lado = g >= 5, W = lado ? h : w, H = lado ? w : h; uint32_t *q = (uint32_t *)kmalloc((size_t)w * (size_t)h * 4u); if (!q) { wi_free(o); return -2; }
+    for (int y = 0; y < H; y++) {
+        uint32_t *f = q + (size_t)y * (size_t)W; int sx, sy, dx = 0, dy = 0;                /* de donde sale el primer punto de la fila, y hacia donde sigue */
+        switch (g) {
+        case 2: sx = w - 1; sy = y; dx = -1; break;
+        case 3: sx = w - 1; sy = h - 1 - y; dx = -1; break;
+        case 4: sx = 0; sy = h - 1 - y; dx = 1; break;
+        case 5: sx = y; sy = 0; dy = 1; break;
+        case 6: sx = y; sy = h - 1; dy = -1; break;
+        case 7: sx = w - 1 - y; sy = h - 1; dy = -1; break;
+        default: sx = w - 1 - y; sy = 0; dy = 1; break;
+        }
+        const uint32_t *s = o->px + (size_t)sy * (size_t)w + sx; const intptr_t p = dx + (intptr_t)dy * w;
+        for (int x = 0; x < W; x++, s += p) f[x] = *s;
+    }
+    kfree(o->px); o->px = q; o->w = W; o->h = H; if (lado) { const int t = o->nw; o->nw = o->nh; o->nh = t; }
+    return 0;
+}
 int wi_decode_fit_local(const uint8_t *d, uint32_t n, struct wimg *o, int maxw, int maxh)
 {
     int scale = 1, w, h;
+    const int gira = wi_jpeg_gira(d, n); if (gira >= 5) { w = maxw; maxw = maxh; maxh = w; }
     if (n >= 26 && !memcmp(d, "\x89PNG\r\n\x1a\n", 8) && maxw > 0 && maxh > 0) {      /* SOMA_1117: un PNG enorme, reducido segun sale; los demas, enteros, como siempre */
         w = (int)be32(d + 16); h = (int)be32(d + 20); int f = 1;
         if (w > 0 && h > 0 && (uint64_t)w * (uint64_t)h > 8u << 20) while (f < 16 && (((w / (f + 1)) >= maxw && (h / (f + 1)) >= maxh) || (uint64_t)(w / f) * (uint64_t)(h / f) > 16u << 20)) f++;
@@ -426,7 +450,7 @@ int wi_decode_fit_local(const uint8_t *d, uint32_t n, struct wimg *o, int maxw, 
     wi_oom = 0;
     int r = wi_decode_s(d, n, o, scale);
     if (r != 0 && wi_oom) return -2;
-    return r;
+    return r ? r : wi_gira(o, gira);
 }
 #ifndef WI_NO_WEB_FORMATS
 static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o);

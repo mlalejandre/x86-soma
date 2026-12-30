@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1325_FOTOS -->
+### Las fotos gastan menos memoria y las de móvil salen derechas (1325)
+
+- Las webs con muchas fotos usan bastante menos memoria (Filmaffinity, un 40 % menos) y tardan menos, porque cada foto se descodifica al tamaño al que se ve. Las fotos hechas con el móvil ya no salen tumbadas.
+
 <!-- SOMA_1324_NOMBRE -->
 ### RTVE con su menú y errores que las webs entienden (1324)
 

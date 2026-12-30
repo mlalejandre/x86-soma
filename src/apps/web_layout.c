@@ -2270,7 +2270,8 @@ static int cv526_page_img(struct wdoc *d, struct wnode *img, const uint32_t **px
     for (int i = 0; i < CV526_NL; i++) {
         struct wlay *L = g_cv526_lay[i]; if (!L || L->d != d) continue;
         struct wimginfo ii; const char *src = wl_img_src(img);
-        if (!src || !img_info(L, src, &ii) || ii.state != 2 || !ii.px) return 0;
+        if (!src || !L->img_cb) return 0;
+        memset(&ii, 0, sizeof ii); ii.ahora = 1; if (!L->img_cb(L->img_ud, src, &ii) || ii.state != 2 || !ii.px) return 0;
         *px = ii.px; *w = ii.pw > 0 ? ii.pw : ii.w; *h = ii.ph > 0 ? ii.ph : ii.h; *alpha = ii.has_alpha; *nw = ii.w > 0 ? ii.w : *w; *nh = ii.h > 0 ? ii.h : *h; return *w > 0 && *h > 0;
     }
     return 0;
@@ -2571,7 +2572,7 @@ static void draw_border(struct wpt *P, int x, int y, int w, int h, const struct 
 static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int w, int h, int alpha)
 {
     const struct wstyle *s = b->st; struct wimginfo ii;
-    if (!s->bg_image || !img_info(P->L, s->bg_image, &ii) || ii.state != 2 || ii.w <= 0 || ii.h <= 0) return;
+    if (!s->bg_image || !img_info(P->L, s->bg_image, &ii) || ii.state != 2 || !ii.px || ii.w <= 0 || ii.h <= 0) return;
     int px = x + b->bl, py = y + b->bt, pw = w - b->bl - b->br, ph = h - b->bt - b->bb;
     int dw = ii.w, dh = ii.h;
     int mode = s->bg_size_mode;

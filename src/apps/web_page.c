@@ -515,9 +515,9 @@ static void to_utf8(struct wpage *p, struct wn_resp *rs, int is_html)
 /* ------------------------------------------------------------ cache de imagenes */
 static void img_free_all(struct wpage *p)
 {
-    for (int i = 0; i < p->nimg; i++) { if (p->imgs[i].px) kfree(p->imgs[i].px); if (p->imgs[i].delay) kfree(p->imgs[i].delay); if (p->imgs[i].url) kfree(p->imgs[i].url); }
+    for (int i = 0; i < p->nimg; i++) { if (p->imgs[i].px) kfree(p->imgs[i].px); if (p->imgs[i].crudo) kfree(p->imgs[i].crudo); if (p->imgs[i].delay) kfree(p->imgs[i].delay); if (p->imgs[i].url) kfree(p->imgs[i].url); }
     if (p->imgs) kfree(p->imgs);
-    p->imgs = 0; p->nimg = p->capimg = 0; p->img_bytes = 0; p->img_pending = 0;
+    p->imgs = 0; p->nimg = p->capimg = 0; p->img_bytes = 0; p->img_pending = 0; p->crudas = 0; p->crudas_b = 0;
     for (int i = 0; i < p->nsvg; i++) if (p->svgs[i].markup) kfree(p->svgs[i].markup);
     if (p->svgs) kfree(p->svgs);
     p->svgs = 0; p->nsvg = 0;
@@ -558,6 +558,7 @@ static int svg_ratio_only(const char *d, uint32_t n)
 }
 #include "../core/web_anillo.h"
 #include "web_vivos.inc"   /* SOMA_1113_TROZOS */
+static void foto_ya(struct wpage *p, struct wp_img *e); static void foto_ahora(struct wpage *p, struct wp_img *e);
 static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *u)
 {
     if (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:")) { o->state = 3; return 0; }
@@ -570,7 +571,14 @@ static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *
     if (o->ve_w > e->bw && o->ve_w <= 2048) { e->bw = o->ve_w; p->img_scan_key = 0; }     /* SOMA_981: fondos y mascaras en SVG */
     if (o->ve_h > e->bh && o->ve_h <= 2048) { e->bh = o->ve_h; p->img_scan_key = 0; }
     if (o->painting && !g_wl181_off) e->painted = 1;   /* SOMA_188: imagen de fondo a la vista: se carga como cercana */
+    if (o->ahora && !e->px && (e->crudo || e->sacando)) foto_ahora(p, e);
     o->state = e->state;
+    /* SOMA_1325: se sabe lo que mide aunque no tenga puntos (guardada como vino, soltada por estar lejos) o tenga los de antes (se ha pedido mas grande): el hueco no cambia */
+    if (e->state != 3 && e->w > 0 && e->h > 0 && (e->px ? e->state != 2 : !o->painting)) {
+        o->state = 2; o->w = e->w; o->h = e->h; o->ratio_only = e->ratio_only; o->has_alpha = 1; if (!e->px) return 1;
+        o->px = e->px; o->has_alpha = e->has_alpha; o->pw = e->pw; o->ph = e->ph; o->serial = e->serial; return 1;
+    }
+    if (!e->px && e->state == 2) { if (o->painting && e->crudo) e->ya = 1; o->state = 1; return 0; }
     if (o->need_size && e->state != 2 && e->state != 3) e->size_dep = 1;   /* SOMA_152B: la maquetacion uso un hueco provisional */
     o->ratio_only = 0;
     if (e->state == 2) { o->w = e->w; o->h = e->h; o->px = e->px; o->has_alpha = e->has_alpha; o->pw = e->pw; o->ph = e->ph; o->serial = e->serial; o->ratio_only = e->ratio_only;
@@ -592,6 +600,7 @@ int wp_img_get(struct wpage *p, const char *src, const uint32_t **px, int *w, in
     abs_url(p, src, u, sizeof u);
     if (abs) { uint32_t i = 0; for (; u[i] && i + 1 < absmax; i++) abs[i] = u[i]; abs[i] = 0; }
     struct wp_img *e = img_find(p, u, wu_hash(u, wu_strlen(u)));
+    if (e && e->crudo) foto_ya(p, e);
     if (!e || e->state != 2 || !e->px) return 0;
     *px = e->px; *w = e->pw ? e->pw : e->w; *h = e->ph ? e->ph : e->h;
     return 1;
@@ -730,7 +739,8 @@ static void img_medida(const struct wp_img *e, int *pw, int *ph)
 /* puntos que puede ocupar una animacion con sus fotogramas; 0 = no cabe */
 static uint32_t anima_cabe(const struct wpage *p) { uint32_t m = p->img_bytes < WP_IMG_BUDGET ? (WP_IMG_BUDGET - p->img_bytes) / 8 : 0; if (m > WI_ANIM_MAX_PIXELS) m = WI_ANIM_MAX_PIXELS; return m >= 65536 ? m : 0; }
 static struct wimg *s_ya; static int s_ya_dr;                          /* SOMA_1031: ya la ha decodificado un ayudante */
-static void img_decode_into(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
+#include "web_fotos.inc"      /* SOMA_1325 */
+static void img_decode_ya(struct wpage *p, struct wp_img *e, const uint8_t *data, uint32_t len)
 {
     struct wimg im; memset(&im, 0, sizeof im); int mw, mh, dr = -1; img_medida(e, &mw, &mh);
     if (len > 8 && fmt180_off()) {
@@ -1125,6 +1135,12 @@ static void img_scan(struct wpage *p)
         kfree(x->px); x->px = 0; x->state = 1; x->redraws++; p->img_pending++; if (p->img_ok > 0) p->img_ok--;
         p->img_bytes = p->img_bytes > by ? p->img_bytes - by : 0;
     }
+    /* SOMA_1325: una foto que ahora se ve bastante mas grande de lo que se guardo (la ventana ha crecido, se ha abierto) se pide otra vez; mientras, se ve la que hay */
+    for (int i = 0; i < p->nimg; i++) {
+        struct wp_img *x = &p->imgs[i];
+        if (x->is_svg || x->state != 2 || !x->px || x->frames > 1 || x->sacando || x->redraws >= 3 || x->dist > foto_lim(p) || x->dw <= x->pw + x->pw / 8 || x->pw >= x->w || x->dw > 4096 || wu_strnieq(x->url, "data:", 5)) continue;
+        x->state = 1; x->redraws++; p->img_pending++; if (p->img_ok > 0) p->img_ok--;
+    }
 }
 /* carga en sincrono la imagen i (lo que hacia img_load_one con la elegida) */
 static int img_load_index(struct wpage *p, int i)
@@ -1337,7 +1353,8 @@ static void img_hilo(void *a) { struct dlimg *j = (struct dlimg *)a; if (j->anim
 static int img_reparte(struct dlimg *j, const struct wp_img *e)
 {
 #if defined(SOMA_HILOS)
-    const uint8_t *d = (const uint8_t *)j->rs.body; uint32_t n = j->rs.len; 
+    const uint8_t *d = (const uint8_t *)j->rs.body; uint32_t n = j->rs.len; int w1325, h1325;
+    if (!e->sacando && !e->px && (e->size_dep || e->js_want) && !e->painted && foto_mide(d, n, &w1325, &h1325)) return 0;      /* SOMA_1325: se guarda como viene */
     if (j->hilo < 0 || n < IMG_HILO_MIN || fmt180_off() || wi_is_svg(d, n)) return 0;
     j->anima = wi_anim_frames(d, n) > 1 ? anima_cabe(j->p) : 0; if (!j->anima && wi_anim_frames(d, n) > 1) return 0;      /* SOMA_1302: las animaciones tambien: un GIF de publicidad eran dos decimas */
     memset(&j->im, 0, sizeof j->im); img_medida(e, &j->mw, &j->mh);
@@ -1363,7 +1380,7 @@ static int dl_collect(struct wpage *p)
         if (j->p != p && pag_viva(j->p)) continue;                    /* SOMA_984: de otra pestana: la recoge ella */
         if (j->kind == DLK_SCRIPT) { if (j->p != p || j->t0 != p->load_t0) dl_job_free(j); continue; }   /* script de otra pagina: fuera; de esta, lo recoge su turno */
         if (j->kind == DLK_FONT) { font_done(p, j); dl_job_free(j); did = 1; continue; }   /* SOMA_348 */
-        int valid = j->p == p && p->load_t0 == j->t0 && j->idx >= 0 && j->idx < p->nimg && p->imgs[j->idx].state == 4 &&
+        int valid = j->p == p && p->load_t0 == j->t0 && j->idx >= 0 && j->idx < p->nimg && (p->imgs[j->idx].state == 4 || p->imgs[j->idx].sacando) &&
                     p->imgs[j->idx].hash == j->hash && wu_streq(p->imgs[j->idx].url, j->url);
         if (valid) {
             struct wp_img *e = &p->imgs[j->idx]; int bien = j->rc == 0 && j->rs.body && j->rs.status >= 200 && j->rs.status < 300;
@@ -1388,6 +1405,20 @@ static int dl_collect(struct wpage *p)
         j->url = j->ref = 0; j->used = j->done = j->hilo = 0;
     }
     return did;
+}
+/* SOMA_1325: descodifica las guardadas que ya se sabe a que tamano se ven y estan cerca (por el mismo camino que las que acaban de bajar: en otro nucleo) */
+static void foto_saca(struct wpage *p)
+{
+    img_scan(p); const int lim = foto_lim(p); int libres = 0; for (int i = 0; i < WDL_RES; i++) libres += !dl_jobs[i].used;
+    while (libres-- > 0) {
+        struct wp_img *e = 0; for (int i = 0; i < p->nimg; i++) { struct wp_img *x = &p->imgs[i]; if (x->crudo && (x->ya || (p->lay && !x->size_dep && x->dw > 0 && x->dh > 0 && x->dist <= lim)) && (!e || x->dist < e->dist)) e = x; }
+        if (!e) return;
+        struct dlimg *j = 0; for (int i = 0; i < WDL_RES; i++) if (!dl_jobs[i].used) { j = &dl_jobs[i]; break; }
+        if (!j) return;
+        memset(j, 0, sizeof *j); j->kind = DLK_IMG; j->url = sdup(e->url); j->ref = sdup(p->url); if (!j->url || !j->ref) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; return; }
+        j->rs.body = (char *)e->crudo; j->rs.len = e->crudo_n; j->rs.status = 200; j->p = p; j->t0 = p->load_t0; j->idx = (int)(e - p->imgs); j->hash = e->hash; j->used = j->done = 1;
+        p->crudas--; p->crudas_b -= e->crudo_n; e->crudo = 0; e->crudo_n = 0; e->sacando = 1; p->img_pending++;
+    }
 }
 static int dl_submit(struct wpage *p, int idx)
 {
@@ -1496,6 +1527,22 @@ static int img_load_dl(struct wpage *p)
     if (got || started) return 1;
     if (sync_best >= 0) return img_load_index(p, sync_best);
     return 0;
+}
+#endif
+/* hacen falta los puntos en este momento: si la tiene un ayudante, se le espera */
+static void foto_ahora(struct wpage *p, struct wp_img *e)
+{
+    const int i = (int)(e - p->imgs); foto_ya(p, e);
+#if defined(SOMA_DL)
+    for (const uint64_t t0 = now_ms(); p->imgs[i].sacando && now_ms() - t0 < 3000;) if (!dl_collect(p)) web_yield();
+#endif
+    (void)i;
+}
+#if !defined(SOMA_DL)
+static void foto_saca(struct wpage *p)                                   /* SOMA_1325: sin descargas a la vez: aqui, por turnos */
+{
+    img_scan(p); const int lim = foto_lim(p); const uint64_t t0 = now_ms();
+    for (int i = 0; i < p->nimg && now_ms() - t0 < IMG_TURNO; i++) { struct wp_img *x = &p->imgs[i]; if (x->crudo && (x->ya || (p->lay && !x->size_dep && x->dw > 0 && x->dh > 0 && x->dist <= lim))) foto_ya(p, x); }
 }
 #endif
 /* carga la imagen pendiente mas cercana a la pantalla; devuelve 1 si hizo algo (0 = no queda ninguna cerca) */
@@ -4388,6 +4435,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         fonts_scan(p); if (dl_font_inflight(p)) { wdl_pump(); (void)dl_collect(p); if (next > 2) next = 2; }
     }
 #endif
+    if (p->crudas > 0 && p->doc && !p->stop && !p->lay_busy) foto_saca(p);      /* SOMA_1325 */
     if (p->doc && p->img_pending > 0 && !p->stop) {
         int did = 0;
         for (int k = 0; k < SOMA_WEB_IMAGES_PER_TICK && p->img_pending > 0; k++) did |= img_load_one(p);

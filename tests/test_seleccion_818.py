@@ -39,7 +39,7 @@ ck(abi.find("W3C_ZOOM,") < abi.find("W3C_SEL,"), "al final de la lista (no se mu
 st = abi[abi.find("struct w3_state {"):]
 ck(st.find("sel_on") < st.find("char     url[4096]"), "sel_on va antes de url (dentro de lo que cuenta state_hash)")
 ck("case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]);" in ws, "el motor aplica la orden")
-ck("wp_sel_text(F, t, sizeof t)" in ws, "y contesta con el texto")
+ck("wp_sel_text(F, t, W3_REPLY_MAX)" in ws, "y contesta con el texto")
 ck("S->sel_on = F->lay && !F->lay_busy && wl_sel_has(F->lay);" in ws, "y publica si hay seleccion")
 
 # el motor

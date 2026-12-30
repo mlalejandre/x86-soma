@@ -48,6 +48,7 @@ static int gs_imagen(void *ud, const char *url, const uint32_t **px, int *w, int
 {
     struct wlay *L = (struct wlay *)ud; struct wimginfo ii; if (!L) return 0;
     if (!img_info(L, url, &ii)) { if (ii.state != 3) L->svg_img = 1; return 0; }
+    if (ii.state == 2 && !ii.px) { memset(&ii, 0, sizeof ii); ii.painting = 1; (void)L->img_cb(L->img_ud, url, &ii); L->svg_img = 1; return 0; }      /* SOMA_1325: guardada como vino: que se descodifique */
     *w = ii.w; *h = ii.h; *px = ii.state == 2 ? ii.px : 0; *alfa = ii.has_alpha; if (ii.pw > 0 && ii.ph > 0 && *px) { *w = ii.pw; *h = ii.ph; } return ii.state == 2 && ii.w > 0;
 }
 static void gs_letra(const void *dom, int *fs, int *fl, int *ls, int *pre)

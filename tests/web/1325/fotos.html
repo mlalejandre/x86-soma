@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>1325 fotos</title>
+<!-- espera 2500: fotos que se descodifican a su tamano: lo que miden, lo que ocupan, lo que se ve y lo que lee drawImage -->
+<style>body{margin:0}img{display:block;margin:0 0 4px}.e{width:90px}.f{width:120px;height:120px;object-fit:cover}</style>
+<div id=a><img src=grande.jpg style="width:150px"><img src=grande.png style="width:25%"><img src=grande.webp style="height:60px"><img src=plano.webp class=f><img src=prog.jpg style="max-width:200px"></div>
+<div id=b style="position:absolute;left:400px;top:0"></div>
+<div style="height:3000px"></div><img id=lejos src=grande.jpg?lejos style="width:240px"><img id=nunca style="display:none" src=grande.png?oculta>
+<script>
+for(var k=1;k<9;k++)b.insertAdjacentHTML('beforeend','<img class=e src=g'+k+'.jpg>');
+var o=[],fin=false;function c(i){var r=i.getBoundingClientRect();return i.src.split('/').pop()+' '+[i.naturalWidth,i.naturalHeight,Math.round(r.width),Math.round(r.height),i.complete].join()}
+function p(i,x,y){var v=document.createElement('canvas');v.width=v.height=40;var t=v.getContext('2d');t.drawImage(i,0,0,40,40);return [[5,5],[35,5],[5,35],[35,35]].map(function(q){var d=t.getImageData(q[0],q[1],1,1).data;return [0,1,2].map(function(j){return Math.round(d[j]/32)}).join('')}).join(' ')}
+var n=new Image();n.onload=function(){o.push('suelta '+n.naturalWidth+' '+p(n))};n.src='grande.webp?js';
+onload=function(){setTimeout(function(){
+  document.querySelectorAll('#a img,#b img').forEach(function(i){o.push(c(i)+' '+p(i))});
+  var g=document.querySelector('#a img');g.style.width='600px';setTimeout(function(){o.push(c(g));scrollTo(0,3000);setTimeout(function(){o.push(c(lejos)+' '+p(lejos));o.sort();fin=true;scrollTo(0,0);g.style.width='150px'},500)},300)},300)};
+</script>

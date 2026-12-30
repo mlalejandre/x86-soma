@@ -20,6 +20,7 @@ struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int
                 int dist, dw, dh; int bw, bh; uint8_t ratio_only, is_svg, redraws, painted;
                 uint8_t aplazada;
                 int fw, fh; uint8_t sin_fijo;
+                uint8_t *crudo; uint32_t crudo_n; int pide_w; uint8_t sacando, ya; /* SOMA_1325_FOTOS (web_fotos.inc) */
                 uint32_t retry_at; uint8_t js_want; };   /* SOMA_346: js_want = la pidio el JS (new Image()): se carga aunque no se dibuje */   /* SOMA_345_NAVEGADOR_REAL: tras un fallo de red no se repite antes de este instante (ms, 32 bits bajos) */   /* SOMA_342_NAVEGADOR_AGIL: el mayor ancho/alto fijo con que se muestra (CSS o atributos;
                                                     * 0 = no se sabe); sin_fijo = en algun sitio se muestra a su tamano natural */   /* SOMA_341_NAVEGADOR_MEMORIA: no cupo lejos de la vista: se carga al acercarse (no antes de maquetar) */   /* SOMA_188: painted = pedida al pintar (fondo CSS a la vista) */             /* SOMA_PARCHE_028_UI: distancia a la zona visible y tamano mostrado (0 = desconocido) */
 struct wp_store;
@@ -45,7 +46,7 @@ struct wpage {
     uint32_t forced_ms; int need_style, forced, hover_rules, styles_pending;
     uint64_t last_layout_ms, load_t0, caret_t, last_img_layout;
     struct wp_hist hist[WP_HIST]; int hn, hpos;
-    struct wp_img *imgs; int nimg, capimg; uint32_t img_bytes; int img_pending; int falta_i;   /* SOMA_995: signos sin letra ya mirados */
+    struct wp_img *imgs; int nimg, capimg; uint32_t img_bytes, crudas_b; int img_pending, crudas; int falta_i;   /* SOMA_995: signos sin letra ya mirados */
     struct wnode *focus, *hover; const char *focus_orig;
     char nav_url[WN_URL_MAX]; int nav_mode, nav_pending, nav_delta; char *nav_post; uint32_t nav_plen; char nav_ctype[64];
     char alert_msg[200]; int alert_pending;

@@ -1123,6 +1123,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1322** los mensajes entre documentos pasan por `ser`/`conPuertos` al salir y por `recibe` al llegar (preludio); quien añada otro camino entre documentos usa esos dos.  <!-- SOMA_1322_PUERTOS -->
   **1323** una cuenta de CSS que compara o redondea porcentajes se rehace al colocar (`wexpr_texto`); quien lea un `wlen` mira antes `ex`. Lo que se pruebe a leer y se deshaga en el analizador se apunta, o el tiempo se dobla en cada nivel (`nf_no`).  <!-- SOMA_1323_AL_DETALLE -->
   **1324** un error nuevo que pueda ver una página web se escribe en castellano en el código y su texto de Chrome va en la tabla de `web_js_ingles.inc`; los del documento empiezan por su nombre (`NotFoundError: ...`) y salen como `DOMException`. El nombre del navegador, solo en `web_nombre.h`.  <!-- SOMA_1324_NOMBRE -->
+  **1325** una imagen de página con `state == 2` puede no tener puntos todavía (`px == 0`, guardada en `crudo`): quien los necesite al momento pide con `ahora` en `struct wimginfo`, y quien pinte mira `px` antes.  <!-- SOMA_1325_FOTOS -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

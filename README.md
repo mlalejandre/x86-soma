@@ -1122,6 +1122,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **Un `MessagePort` cruza de verdad** a un worker o a un marco ([1322](docs/PARCHE_1322_PUERTOS.md)). <!-- SOMA_1322_PUERTOS -->
 - **Treinta webs comparadas con Chrome**: Spotify ya no se queda parada; arreglos en variables de CSS, `round()` con porcentajes, cristal, botones y desplegables ([1323](docs/PARCHE_1323_AL_DETALLE.md)). <!-- SOMA_1323_AL_DETALLE -->
 - **Nombre, letra y errores como los de Chrome**: RTVE con su menú, WhatsApp Web hasta el código QR y jQuery con sus búsquedas propias ([1324](docs/PARCHE_1324_NOMBRE.md)). <!-- SOMA_1324_NOMBRE -->
+- **Fotos al tamaño al que se ven**: Filmaffinity con un 40 % menos de memoria y menos de la mitad de trabajo; las fotos de móvil salen derechas ([1325](docs/PARCHE_1325_FOTOS.md)). <!-- SOMA_1325_FOTOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
