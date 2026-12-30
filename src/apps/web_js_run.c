@@ -397,6 +397,18 @@ void js_def(struct jrt *rt, jobj *o, jstr *key, jv val, int flags)
     int i = js_pos(o, key); if (i < 0) i = add_prop(rt, o, key, (uint8_t)flags); else js_flags(rt, o, i, flags);
     o->pv[i] = val;
 }
+/* SOMA_1312_JSON: los objetos de una lista suelen ser todos iguales: si el nombre que toca es el que siguio la ultima vez a esta forma, se sabe sin buscarlo */
+jstr *js_sig_clave(struct jrt *rt, const jobj *o, const char *s, uint32_t n)
+{
+    const struct jforma *f = o->fo ? o->fo : rt->fo0; return f && f->sk && f->sk->len == n && !memcmp(f->sk->d, s, n) ? f->sk : 0;
+}
+void js_def_sig(struct jrt *rt, jobj *o, jstr *k, jv v)
+{
+    struct jforma *f = o->fo ? o->fo : rt->fo0;
+    if (!f || f->sk != k || f->sf != JP_ENUM || f->propia) { js_def(rt, o, k, v, JP_ENUM); return; }
+    struct jforma *nf = FO_SIG(f); if (o->np >= o->cap) pv_crece(rt, o, nf->t->usado);
+    o->fo = nf; o->pv[o->np++] = v;
+}
 void js_def_acc(struct jrt *rt, jobj *o, jstr *key, jv getter, jv setter, int flags)
 {
     if (!key->interned) key = js_intern(rt, key);
@@ -1121,7 +1133,7 @@ static inline int f64_es_int53(f64 a, int64_t *o)
     int64_t v = (int64_t)(m >> sh);
     *o = (a >> 63) ? -v : v; return 1;
 }
-#define CAMPO_FL(m, k) (!((m)->fl & NF_COMPUTED) && (k)->d[0] == '#' ? 0 : JP_ENUM)   /* SOMA_1010: los #privados no se enumeran */
+#define CAMPO_FL(m, k) (!((m)->fl & NF_COMPUTED) && priv_es(k) ? 0 : JP_ENUM)   /* SOMA_1010: los #privados no se enumeran */
 static int priv_es(const jstr *k); static int priv_en(jobj *o, jstr *k);
 /* SOMA_1131: las cuentas y comparaciones de dos numeros, sin salir de quien las pide. 0: que lo haga bin_op */
 SIEMPRE int num_ya(int op, jv a, jv b, jv *r)

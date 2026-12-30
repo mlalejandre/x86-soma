@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><title>1312 json</title>
+<!-- SOMA_1312_JSON: JSON.stringify y JSON.parse con todo lo raro (toJSON, get que cambia el objeto, medias parejas, sangria) y objetos al azar -->
+<script>
+var o=[];function t(f){try{o.push(f())}catch(e){o.push(e.name)}}
+t(()=>JSON.stringify({a:1,b:"x\n\"q\\ \u0001é😀\ud800z",c:[1,,undefined,null,()=>1,Symbol()],d:undefined,e:-0,f:1e21,g:0.1,h:NaN,i:new Date(0),2:3,1:4}));
+t(()=>JSON.stringify([{a:1,b:[1,{c:2}],e:[],f:{}}],null,2));
+t(()=>JSON.stringify({a:{toJSON(k){return k+'!'}},b:[{toJSON(k){return typeof k+k}}]}));
+t(()=>JSON.stringify({a:1,b:{c:[1,2]}},function(k,v){return typeof k=='string'&&this&&k=='1'?'uno':v}));
+t(()=>JSON.stringify({a:1,b:2,c:{a:3,z:1}},['a','c']));
+t(()=>{var x={get a(){delete this.b;this.n=1;return 1},b:2,c:3};return JSON.stringify(x)});
+t(()=>{var x={a:{toJSON(){x.z=1;x.b=7;return 0}},b:2,c:3};return JSON.stringify(x)});
+t(()=>{var x={};x.x=x;return JSON.stringify(x)});
+t(()=>JSON.stringify(Object.create({h:1},{a:{value:1,enumerable:true},b:{value:2}})));
+t(()=>{class A{#p=1;q=2;'#r'=3};return JSON.stringify(new A)});
+t(()=>JSON.stringify("\u2028\ud83d\ude00\udc00"));
+t(()=>JSON.stringify(123456789012345678)+JSON.stringify(4503599627370497)+JSON.stringify(-5)+JSON.stringify(1048577)+JSON.stringify(new Number(3))+JSON.stringify(new String('s')));
+for(const s of ['{"a":1,"a":2,"__proto__":3,"1":2}','[1,-1,0,-0,1.5,1e3,123456789012345,1234567890123456,12345678901234567890]','"a\\u0041\\n\\ud83d\\ude00é"','[01]','[1.]','1-','12+','"a\tb"','"abc','{"a":"b\\"c"}',' [ 1 , 2 ] ','10','9e','-','1 2','{"":1}','["\\q"]'])t(()=>{var v=JSON.parse(s);return JSON.stringify(v)+(Object.is(Array.isArray(v)&&v[3],-0)?'-0':'')});
+t(()=>JSON.stringify(JSON.parse('{"a":[1,{"b":2.50}]}',function(k,v,c){return typeof v=='number'?v+'|'+c.source+k:v})));
+// objetos al azar: ida y vuelta, con y sin sangria
+var sem=7;function az(n){sem=(sem*1103515245+12345)&0x7fffffff;return sem%n}
+function val(p){var k=az(p>3?6:9);if(k==0)return az(1000);if(k==1)return (az(2000)-1000)/8;if(k==2)return ['','a','\u00f1and\u00fa','x"y','\\','\n\t','\u0007','\ud83d\ude00','\ud83d'][az(9)];if(k==3)return [true,false,null,undefined][az(4)];if(k==4)return -az(1e9)*1e6;if(k==5)return 'clave'+az(5);
+if(k==6){var a=[];for(var i=az(5);i>0;i--)a.push(val(p+1));return a}var b={};for(var i=az(6);i>0;i--)b[['a','b','c','largo nombre','7','3','\u00e1'][az(7)]]=val(p+1);return b}
+for(var i=0;i<40;i++)t(()=>{var v=[val(0),val(0)],a=JSON.stringify(v),b=JSON.stringify(v,null,i%3?' ':3),c=JSON.stringify(JSON.parse(a)),d=JSON.stringify(JSON.parse(b));return a+(a===c&&c===d)+b.length});
+</script>

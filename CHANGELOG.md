@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1312_JSON -->
+### `JSON.stringify` y `JSON.parse`, más rápidos (1312)
+
+- escribir una lista de objetos en JSON cuesta la quinta parte, y leerla un tercio menos
+
 <!-- SOMA_1311_MEMORIA -->
 ### Memoria nueva para JavaScript sin tocarla antes de usarla (1311)
 

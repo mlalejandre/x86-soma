@@ -1110,6 +1110,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1309** en la capa de los fijos, lo que se pinta de remiendo ocupa su rectángulo entero, no solo lo que se ve de él: quien lo quite o lo mueva limpia el rectángulo (`s_rem`).  <!-- SOMA_1309_FRANJA -->
   **1310** Tras cada parche de JavaScript, `python3 tools/banco_web/t262.py` (medio minuto) y, una vez por tanda, con `--de 1` (diez): nada que no esté en `tests/t262_fallan.txt` puede fallar. Si pasan más, `--de 1 --apunta` rehace la lista. La velocidad, con `ritmos.py --compara`; el plan y su estado, en `docs/NAVEGADOR_JAVASCRIPT.md`.  <!-- SOMA_1310_MEDIDORES -->
   **1311** En `web_js_gc.c`, los bloques de un trozo por detrás de `nblocks` no se han dado nunca: nadie los mira al marcar. `avanza_cierra` va siempre justo antes de `sweep`.  <!-- SOMA_1311_MEMORIA -->
+  **1312** `jser` (web_js_lib3.c) recorre los objetos por su forma: todo lo que pueda ejecutar código de la página dentro de un `stringify` tiene que poner `c->limpio = 0`.  <!-- SOMA_1312_JSON -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

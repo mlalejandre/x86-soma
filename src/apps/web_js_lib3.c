@@ -154,15 +154,21 @@ static int jnum_vale(const char *s, const char *e)
 }
 static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->e - p->s)); }
 static jv jval1(struct jp *p);
+/* SOMA_1312: lo que no se puede copiar tal cual dentro de unas comillas: lo que va escapado y 0xED, que puede ser media pareja suelta */
+static const uint8_t JSON_RARO[256] = { [0 ... 0x1F] = 1, ['"'] = 1, ['\\'] = 1, [0xED] = 2 };
 static jv jval(struct jp *p)
 {
     if (!p->txt) return jval1(p);
     jskip(p); const char *a = p->s; jv v = jval1(p); if (v.t == JT_OBJ) return v;
     jv t[2] = { v, jstrv(js_str_new(p->rt, a, (uint32_t)(p->s - a))) }; jobj *o = js_array_from(p->rt, t, 2); o->cls = JC_OBJECT; o->magic = JSON_TXT; return jobjv(o);
 }
-static jstr *jstring(struct jp *p)
+/* SOMA_1312_JSON: casi todos los textos van sin nada escapado: se busca el final y se copia de una vez (un nombre que ya se conoce, ni eso) */
+static jstr *jstring(struct jp *p, int nombre)
 {
     struct wb b = {0}; p->s++;
+    { const char *a = p->s, *q = a; while (q < p->e && !JSON_RARO[(uint8_t)*q]) q++;
+      if (q < p->e && *q == '"') { p->s = q + 1; return nombre ? js_intern_n(p->rt, a, (uint32_t)(q - a)) : js_str_new(p->rt, a, (uint32_t)(q - a)); }
+      if (q > a) { wb_addn(&b, a, (uint32_t)(q - a)); p->s = q; } }
     while (p->s < p->e && *p->s != '"') {
         if (*p->s == '\\') {
             p->s++; char c = p->s < p->e ? *p->s++ : 0;
@@ -185,8 +191,11 @@ static jv jval1(struct jp *p)
         p->s++; jobj *o = js_obj_new(p->rt, p->rt->p_object); jskip(p);
         if (p->s < p->e && *p->s == '}') { p->s++; return jobjv(o); }
         for (;;) {
-            jskip(p); if (p->s >= p->e || *p->s != '"') jerr(p); jstr *k = jstring(p); jskip(p); if (p->s >= p->e || *p->s != ':') jerr(p); p->s++;
-            jv v = jval(p); if (js_intern(p->rt, k) == p->rt->s_proto) js_def(p->rt, o, p->rt->s_proto, v, JP_ENUM); else js_def(p->rt, o, js_intern(p->rt, k), v, JP_ENUM);
+            jskip(p); if (p->s >= p->e || *p->s != '"') jerr(p); jstr *k = 0;
+            { const char *q = p->s + 1; while (q < p->e && !JSON_RARO[(uint8_t)*q]) q++; if (q < p->e && *q == '"' && (k = js_sig_clave(p->rt, o, p->s + 1, (uint32_t)(q - p->s - 1)))) p->s = q + 1; }      /* SOMA_1312 */
+            if (!k) k = jstring(p, 1);
+            jskip(p); if (p->s >= p->e || *p->s != ':') jerr(p); p->s++;
+            jv v = jval(p); js_def_sig(p->rt, o, js_intern(p->rt, k), v);
             jskip(p); if (p->s < p->e && *p->s == ',') { p->s++; continue; } if (p->s < p->e && *p->s == '}') { p->s++; break; } jerr(p);
         }
         return jobjv(o);
@@ -196,10 +205,14 @@ static jv jval1(struct jp *p)
         for (;;) { js_arr_push(p->rt, a, jval(p)); jskip(p); if (p->s < p->e && *p->s == ',') { p->s++; continue; } if (p->s < p->e && *p->s == ']') { p->s++; break; } jerr(p); }
         return jobjv(a);
     }
-    if (c == '"') return jstrv(jstring(p));
+    if (c == '"') return jstrv(jstring(p, 0));
     if (p->e - p->s >= 4 && !memcmp(p->s, "true", 4)) { p->s += 4; return jbool(1); }
     if (p->e - p->s >= 5 && !memcmp(p->s, "false", 5)) { p->s += 5; return jbool(0); }
     if (p->e - p->s >= 4 && !memcmp(p->s, "null", 4)) { p->s += 4; return jnull(); }
+    if (c >= '1' && c <= '9') {                                           /* SOMA_1312: un entero corriente, sin pasar por el analizador de numeros */
+        const char *q = p->s; int64_t x = 0; while (q < p->e && wu_isdigit(*q) && q - p->s < 15) x = x * 10 + (*q++ - '0');
+        if (q >= p->e || (*q != '.' && *q != 'e' && *q != 'E' && !wu_isdigit(*q) && *q != '-' && *q != '+')) { p->s = q; return jint(x); }
+    }
     if ((c == '-' || wu_isdigit(c)) && jnum_vale(p->s, p->e)) { const char *end; char tmp[64]; uint32_t n = 0; while (p->s + n < p->e && n < 63 && (wu_isdigit(p->s[n]) || p->s[n] == '-' || p->s[n] == '+' || p->s[n] == '.' || p->s[n] == 'e' || p->s[n] == 'E')) { tmp[n] = p->s[n]; n++; } tmp[n] = 0; f64 v = f64_parse(tmp, &end); if (!end || end == tmp) jerr(p); p->s += end - tmp; return jnum(v); }
     jerr(p); return jundef();
 }
@@ -209,8 +222,10 @@ jv js_json_parse(struct jrt *rt, const char *s, uint32_t n)
 }
 static void jquote(struct wb *b, jstr *s)
 {
-    wb_addc(b, '"');
+    if (!wb_reserve(b, s->len + 2)) return;
+    b->p[b->len++] = '"';
     for (uint32_t i = 0; i < s->len; i++) {
+        { uint32_t q = i; while (q < s->len && !JSON_RARO[(uint8_t)s->d[q]]) q++; if (q > i) { wb_addn(b, s->d + i, q - i); i = q; if (i >= s->len) break; } }      /* SOMA_1312: de una vez hasta lo primero que haya que escapar */
         unsigned char c = (unsigned char)s->d[i];
         switch (c) { case '"': wb_add(b, "\\\""); break; case '\\': wb_add(b, "\\\\"); break; case '\n': wb_add(b, "\\n"); break; case '\r': wb_add(b, "\\r"); break; case '\t': wb_add(b, "\\t"); break; case '\b': wb_add(b, "\\b"); break; case '\f': wb_add(b, "\\f"); break;
         default: if (c == 0xED && i + 2 < s->len && ((uint8_t)s->d[i + 1] & 0xE0) == 0xA0) { static const char hx[] = "0123456789abcdef"; uint32_t cu = 0xD000u | ((uint32_t)((uint8_t)s->d[i + 1] & 0x3F) << 6) | ((uint8_t)s->d[i + 2] & 0x3Fu); char t[6] = { '\\', 'u', 'd', hx[(cu >> 8) & 15], hx[(cu >> 4) & 15], hx[cu & 15] }; wb_addn(b, t, 6); i += 2; }   /* SOMA_968: media pareja suelta */
@@ -218,49 +233,72 @@ static void jquote(struct wb *b, jstr *s)
     }
     wb_addc(b, '"');
 }
-struct js_ctx { struct jrt *rt; struct wb b; jv replacer; jstr *gap; jobj **stack; int depth, cab; jobj *allow; };
-static int jser(struct js_ctx *c, jv holder, jstr *key, jv v, jstr *indent)
+struct js_ctx { struct jrt *rt; struct wb b; jv replacer; jstr *gap; jobj **stack; int depth, cab, fun, limpio; jobj *allow; jstr *s_tojson; };      /* limpio: ni Object.prototype ni Array.prototype tienen toJSON y nadie ha podido ponerselo desde que se miro */
+/* SOMA_1312: el nombre de un hueco de una lista solo hace falta si hay alguien a quien decirselo (toJSON o la funcion): key = 0 e ix = cual */
+static jv jser_clave(struct jrt *rt, jstr *key, uint32_t ix) { if (key) return jstrv(key); char t[16]; int l = wu_itoa(ix, t); return jstrv(js_str_new(rt, t, (uint32_t)l)); }
+static void jser_renglon(struct js_ctx *c, jstr *indent) { wb_addc(&c->b, '\n'); wb_addn(&c->b, indent->d, indent->len); }
+static int jser(struct js_ctx *c, jv holder, jstr *key, uint32_t ix, jv v, jstr *indent)
 {
-    struct jrt *rt = c->rt; js_check_stack(rt);
-    if (v.t == JT_OBJ) { jv tj = js_get_c(rt, v, "toJSON"); if (js_is_callable(tj)) { jv a1[1] = { jstrv(key) }; v = js_call(rt, tj, v, a1, 1); } }
-    if (js_is_callable(c->replacer)) { jv a2[2] = { jstrv(key), v }; v = js_call(rt, c->replacer, holder, a2, 2); }
+    struct jrt *rt = c->rt;
+    if (v.t == JT_OBJ && !(c->limpio && (v.u.o->cls == JC_OBJECT || v.u.o->cls == JC_ARRAY) && (v.u.o->proto == rt->p_object || v.u.o->proto == rt->p_array) && js_pos(v.u.o, c->s_tojson) < 0)) {
+        js_check_stack(rt); c->limpio = 0; jv tj = js_get(rt, v, c->s_tojson); if (js_is_callable(tj)) { jv a1[1] = { jser_clave(rt, key, ix) }; v = js_call(rt, tj, v, a1, 1); } }
+    if (c->fun) { jv a2[2] = { jser_clave(rt, key, ix), v }; v = js_call(rt, c->replacer, holder, a2, 2); }
     if (v.t == JT_OBJ && v.u.o->cls == JC_STRING && ES_SIM(v.u.o->el[0].u.s)) { wb_add(&c->b, "{}"); return 1; }
     if (v.t == JT_OBJ && v.u.o->cls == JC_OBJECT && v.u.o->magic == JSON_CRUDO) { jstr *s = js_tostr(rt, js_get_c(rt, v, "rawJSON")); wb_addn(&c->b, s->d, s->len); return 1; }   /* SOMA_1006 */
     if (v.t == JT_OBJ && (v.u.o->cls == JC_NUMBER || v.u.o->cls == JC_STRING || v.u.o->cls == JC_BOOL)) v = v.u.o->el[0];
     switch (v.t) {
-    case JT_NULL: wb_add(&c->b, "null"); return 1;
-    case JT_BOOL: wb_add(&c->b, v.u.b ? "true" : "false"); return 1;
-    case JT_NUM: if (f64_is_finite(v.u.n)) { jstr *s = js_num_to_str(rt, v.u.n); wb_addn(&c->b, s->d, s->len); } else wb_add(&c->b, "null"); return 1;
-    case JT_STR: if (v.u.s->len > 1 && v.u.s->d[0] == '\377' && v.u.s->d[1] == '\376') return 0; jquote(&c->b, v.u.s); return 1;
+    case JT_NULL: wb_addn(&c->b, "null", 4); return 1;
+    case JT_BOOL: if (v.u.b) wb_addn(&c->b, "true", 4); else wb_addn(&c->b, "false", 5); return 1;
+    case JT_NUM: {
+        if (!f64_is_finite(v.u.n)) { wb_addn(&c->b, "null", 4); return 1; }
+        if (f64_is_int(v.u.n) && f64_lt(f64_abs(v.u.n), 0x4330000000000000ULL /* 2^52 */)) { if (wb_reserve(&c->b, 24)) c->b.len += (uint32_t)wu_itoa(f64_to_i64(v.u.n), c->b.p + c->b.len); return 1; }      /* SOMA_1312 */
+        jstr *s = js_num_to_str(rt, v.u.n); wb_addn(&c->b, s->d, s->len); return 1;
+    }
+    case JT_STR: if (ES_SIM(v.u.s) || (v.u.s->len > 1 && v.u.s->d[0] == '\377' && v.u.s->d[1] == '\376')) return 0; jquote(&c->b, v.u.s); return 1;
     case JT_OBJ: break;
     default: return 0;
     }
     if (js_is_callable(v)) return 0;
-    jobj *o = v.u.o;
+    jobj *o = v.u.o; const int gap = c->gap->len != 0;
     for (int i = 0; i < c->depth; i++) if (c->stack[i] == o) js_throw_err(rt, E_TYPE, "Conversion de estructura circular a JSON");
     js_check_stack(rt);                                                /* SOMA_968: sin mas limite que la pila (antes, 60 niveles) */
     if (c->depth == c->cab) { int nc = c->cab ? c->cab * 2 : 32; jobj **ns = (jobj **)js_alloc(rt, (uint32_t)nc * (uint32_t)sizeof(jobj *)); if (c->depth) memcpy(ns, c->stack, (size_t)c->depth * sizeof(jobj *)); c->stack = ns; c->cab = nc; }
     c->stack[c->depth++] = o;
-    jstr *ni = c->gap->len ? js_str_concat(rt, indent, c->gap) : indent;
+    jstr *ni = gap ? js_str_concat(rt, indent, c->gap) : indent;
     if (o->cls == JC_ARRAY) {
         wb_addc(&c->b, '[');
         for (uint32_t i = 0; i < o->alen; i++) {
             if (i) wb_addc(&c->b, ',');
-            if (c->gap->len) { wb_addc(&c->b, '\n'); wb_addn(&c->b, ni->d, ni->len); }
-            char t[16]; int l = wu_itoa(i, t); if (!jser(c, v, js_str_new(rt, t, (uint32_t)l), o->el[i], ni)) wb_add(&c->b, "null");
+            if (gap) jser_renglon(c, ni);
+            if (!jser(c, v, 0, i, o->el[i], ni)) wb_addn(&c->b, "null", 4);
         }
-        if (o->alen && c->gap->len) { wb_addc(&c->b, '\n'); wb_addn(&c->b, indent->d, indent->len); }
+        if (o->alen && gap) jser_renglon(c, indent);
         wb_addc(&c->b, ']');
     } else {
-        wb_addc(&c->b, '{'); int first = 1; jobj *ks = c->allow ? c->allow : js_own_keys(rt, v, 0);
-        for (uint32_t i = 0; i < ks->alen; i++) {
-            jstr *k = js_tostr(rt, ks->el[i]); jv pv = js_get(rt, v, js_intern(rt, k)); size_t mark = c->b.len;
+        wb_addc(&c->b, '{'); int first = 1; uint32_t n = 0; const struct jforma *f = o->fo;
+        /* SOMA_1312: un objeto corriente se escribe segun su forma, sin montar antes la lista de sus claves. Una forma compartida no cambia: si a media lista alguien
+         * (un toJSON, un get) cambia el objeto, se sigue con las claves de entonces, preguntando por cada una */
+        int directo = !c->allow && o->cls == JC_OBJECT && f && !f->propia && f->n == o->np;
+        if (directo) { n = o->np; for (uint32_t i = 0; i < n; i++) if (wu_isdigit(f->t->k[i]->d[0])) directo = 0; }
+        jobj *ks = directo ? 0 : c->allow ? c->allow : js_own_keys(rt, v, 0); if (ks) n = ks->alen;
+        for (uint32_t i = 0; i < (ks ? ks->alen : n); i++) {
+            jstr *k; jv pv;
+            if (directo) {
+                k = f->t->k[i]; if (!(f->t->fl[i] & JP_ENUM) || (k->d[0] == '\377' && k->d[1] == '\376') || k->d[0] == '#') { if (k->d[0] != '#' || !(f->t->fl[i] & JP_ENUM) || (k->len > 3 && wu_strchr(k->d, '~'))) continue; }
+                if (o->fo == f && !(f->t->fl[i] & JP_ACC)) pv = o->pv[i]; else { c->limpio = 0; pv = js_get(rt, v, k); }
+            } else { c->limpio = 0; k = js_tostr(rt, ks->el[i]); pv = js_get(rt, v, js_intern(rt, k)); }
+            uint32_t mark = c->b.len;
+            if (!gap && k->len < 64 && wb_reserve(&c->b, k->len + 4)) {      /* ,"nombre": de una vez, si no hay nada que escapar */
+                char *d = c->b.p + mark; if (!first) *d++ = ','; *d++ = '"'; uint32_t q = 0; for (; q < k->len && !JSON_RARO[(uint8_t)k->d[q]]; q++) *d++ = k->d[q];
+                if (q == k->len) { *d++ = '"'; *d++ = ':'; *d = 0; c->b.len = (uint32_t)(d - c->b.p); goto valor; }
+            }
             if (!first) wb_addc(&c->b, ',');
-            if (c->gap->len) { wb_addc(&c->b, '\n'); wb_addn(&c->b, ni->d, ni->len); }
-            jquote(&c->b, k); wb_addc(&c->b, ':'); if (c->gap->len) wb_addc(&c->b, ' ');
-            if (!jser(c, v, k, pv, ni)) { c->b.len = (uint32_t)mark; c->b.p[mark] = 0; } else first = 0;
+            if (gap) jser_renglon(c, ni);
+            jquote(&c->b, k); wb_addc(&c->b, ':'); if (gap) wb_addc(&c->b, ' ');
+        valor:
+            if (!jser(c, v, k, 0, pv, ni)) { c->b.len = mark; if (c->b.p) c->b.p[mark] = 0; } else first = 0;
         }
-        if (!first && c->gap->len) { wb_addc(&c->b, '\n'); wb_addn(&c->b, indent->d, indent->len); }
+        if (!first && gap) jser_renglon(c, indent);
         wb_addc(&c->b, '}');
     }
     c->depth--; return 1;
@@ -271,8 +309,9 @@ jstr *js_json_stringify(struct jrt *rt, jv v, jv replacer, jv indent)
     if (indent.t == JT_NUM) { int n = (int)f64_to_i64(indent.u.n); if (n > 10) n = 10; if (n > 0) { char sp[12]; memset(sp, ' ', (size_t)n); c.gap = js_str_new(rt, sp, (uint32_t)n); } }
     else if (indent.t == JT_STR) c.gap = js_str_new(rt, indent.u.s->d, indent.u.s->len > 10 ? 10 : indent.u.s->len);
     if (replacer.t == JT_OBJ && replacer.u.o->cls == JC_ARRAY) c.allow = replacer.u.o;
+    c.fun = js_is_callable(replacer); c.limpio = !c.fun; c.s_tojson = js_intern_n(rt, "toJSON", 6); if (js_pos(rt->p_object, c.s_tojson) >= 0 || js_pos(rt->p_array, c.s_tojson) >= 0 || rt->p_object->proto || rt->p_array->proto != rt->p_object) c.limpio = 0;
     jobj *h = js_obj_new(rt, rt->p_object); js_def(rt, h, rt->s_empty, v, JP_ENUM);
-    int ok = jser(&c, jobjv(h), rt->s_empty, v, rt->s_empty);
+    int ok = jser(&c, jobjv(h), rt->s_empty, 0, v, rt->s_empty);
     jstr *r = ok ? js_str_new(rt, c.b.p ? c.b.p : "", c.b.len) : 0; wb_free(&c.b); return r;
 }
 static jv revive(struct jrt *rt, jv reviver, jv holder, jstr *key, jv tx)

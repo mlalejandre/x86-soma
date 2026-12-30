@@ -336,6 +336,7 @@ void  js_put(struct jrt *rt, jv obj, jstr *key, jv val);
 void  js_putv(struct jrt *rt, jv obj, jv key, jv val);
 void  js_set_c(struct jrt *rt, jobj *o, const char *key, jv val);
 void  js_def(struct jrt *rt, jobj *o, jstr *key, jv val, int flags);
+jstr *js_sig_clave(struct jrt *rt, const jobj *o, const char *s, uint32_t n); void js_def_sig(struct jrt *rt, jobj *o, jstr *k, jv v);      /* SOMA_1312 */
 void  js_def_acc(struct jrt *rt, jobj *o, jstr *key, jv getter, jv setter, int flags);
 int   js_has(struct jrt *rt, jobj *o, jstr *key);
 int   js_delete(struct jrt *rt, jobj *o, jstr *key);

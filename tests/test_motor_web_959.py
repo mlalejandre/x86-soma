@@ -350,6 +350,7 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1312"): como_chrome("1312")                                    # SOMA_1312_JSON: JSON.stringify y JSON.parse
 if toca("1309"):                             # SOMA_1309_FRANJA: una cabecera de cristal que deja de serlo, crece y encoge: no queda debajo una franja de pagina vieja
     for k in (1, 2, 5):
         r = subprocess.run([str(MOTOR), B + "1309/quita.html?s=%d" % k, "-q", "-w", "900", "-h", "600", "-t", "200", "-y", "500", "-t", "2500"], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_VENTANA="3", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); r = r.stderr + r.stdout

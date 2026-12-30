@@ -11,7 +11,7 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 | **A2** | los medidores, en el repositorio | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
 | **A3** | poder ejecutar de las dos maneras | |
 | **B1** | memoria nueva sin tocarla antes de usarla | hecho: [1311](PARCHE_1311_MEMORIA.md) |
-| **B2** | `JSON.stringify` y `JSON.parse` | |
+| **B2** | `JSON.stringify` y `JSON.parse` | hecho: [1312](PARCHE_1312_JSON.md); escribir, a 1,5 veces de Chrome sin compilador; leer, a 2,2 (lo que falta es memoria: paso D) |
 | **B3** | arranque del JavaScript de cada documento | |
 | **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | |
 | **B5** | `apply`, `arguments` y `...` | |
