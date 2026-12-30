@@ -1,0 +1,69 @@
+undefined.x => TypeError: Cannot read properties of undefined (reading 'x')
+null.foo => TypeError: Cannot read properties of null (reading 'foo')
+var a={};a.b.c => TypeError: Cannot read properties of undefined (reading 'c')
+var a={};a.b.c() => TypeError: Cannot read properties of undefined (reading 'c')
+var a={};a.b() => TypeError: a.b is not a function
+var a={b:{}};a.b.c() => TypeError: a.b.c is not a function
+var a;a.x=1 => (nada)
+noExiste => ReferenceError: noExiste is not defined
+noExiste() => ReferenceError: noExiste is not defined
+var f=5;f() => TypeError: f is not a function
+new (5) => TypeError: 5 is not a constructor
+var K={};new K => TypeError: K is not a constructor
+var K={};new K.L => TypeError: K.L is not a constructor
+const c1=1;c1=2 => TypeError: Assignment to constant variable.
+var [a]=1 => TypeError: 1 is not iterable
+var [a]=undefined => TypeError: undefined is not iterable
+for(var q of 5); => TypeError: 5 is not iterable
+class A{};A() => TypeError: Class constructor A cannot be invoked without 'new'
+class A{};class B extends A{constructor(){}};new B => ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor
+class B extends Object{constructor(){this.x=1}};ne => ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor
+Object.defineProperty(1,"a",{}) => TypeError: Object.defineProperty called on non-object
+var z=Object.defineProperty({},"a",{value:1});Obje => TypeError: Cannot redefine property: a
+[].reduce((a,b)=>a) => TypeError: Reduce of empty array with no initial value
+new Array(-1) => RangeError: Invalid array length
+(1).toFixed(200) => RangeError: toFixed() digits argument must be between 0 and 100
+(1).toString(99) => RangeError: toString() radix argument must be between 2 and 36
+new Date(NaN).toISOString() => RangeError: Invalid time value
+JSON.parse("") => SyntaxError: Unexpected end of JSON input
+JSON.parse("<!doctype html>") => SyntaxError: Unexpected token '<', "<!doctype html>" is not valid JSON
+JSON.parse(undefined) => SyntaxError: "undefined" is not valid JSON
+JSON.parse({}) => SyntaxError: "[object Object]" is not valid JSON
+JSON.parse('{"abcdefghijklmnopqrstuvwxyz":<div>}') => SyntaxError: Unexpected token '<', ..."stuvwxyz":<div>}" is not valid JSON
+JSON.parse("[1,2,3,4,5,6,7,8,9,10,x,12,13,14,15,16 => SyntaxError: Unexpected token 'x', ...",7,8,9,10,x,12,13,14"... is not valid JSON
+1n+1 => TypeError: Cannot mix BigInt and other types, use explicit conversions
+1n/0n => RangeError: Division by zero
+BigInt("x") => SyntaxError: Cannot convert x to a BigInt
+Symbol()+"" => TypeError: Cannot convert a Symbol value to a string
++Symbol() => TypeError: Cannot convert a Symbol value to a number
+new Symbol => TypeError: Symbol is not a constructor
+"a" in "b" => TypeError: Cannot use 'in' operator to search for 'a' in b
+({}) instanceof ({}) => TypeError: Right-hand side of 'instanceof' is not callable
+new RegExp("(") => SyntaxError: Invalid regular expression: /(/: Unterminated group
+new RegExp("a","zz") => SyntaxError: Invalid flags supplied to RegExp constructor 'zz'
+decodeURIComponent("%") => URIError: URI malformed
+new Proxy(1,{}) => TypeError: Cannot create proxy with a non-object as target or handler
+new Promise => TypeError: Promise resolver undefined is not a function
+Promise() => TypeError: Promise constructor cannot be invoked without 'new'
+new Uint16Array(new ArrayBuffer(3)) => RangeError: byte length of Uint16Array should be a multiple of 2
+new Uint16Array(new ArrayBuffer(4),1) => RangeError: start offset of Uint16Array should be a multiple of 2
+new DataView(new ArrayBuffer(1)).getInt16(0) => RangeError: Offset is outside the bounds of the DataView
+var s="x";s.foo.bar => TypeError: Cannot read properties of undefined (reading 'bar')
+(function f(){f()})() => RangeError: Maximum call stack size exceeded
+new WeakMap().set(1,1) => TypeError: Invalid value used as weak map key
+var o1={get a(){return 1}};"use strict";o1.a.b.c => TypeError: Cannot read properties of undefined (reading 'c')
+if( => SyntaxError: Unexpected end of input
+a b => SyntaxError: Unexpected identifier 'b'
+"abc => SyntaxError: Invalid or unexpected token
+({a:1 => SyntaxError: Unexpected end of input
+5=1 => SyntaxError: Invalid left-hand side in assignment
+for(;; => SyntaxError: Unexpected end of input
+/abc => SyntaxError: Invalid regular expression: missing /
+const k9 => SyntaxError: Missing initializer in const declaration
+let [ => SyntaxError: Unexpected end of input
+x=>{}() => SyntaxError: Unexpected token '('
+atob("*") => InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.
+document.createElement("1") => InvalidCharacterError: Failed to execute 'createElement' on 'Document': The tag name provided ('1') is not a valid name.
+document.querySelector("[") => SyntaxError: Failed to execute 'querySelector' on 'Document': '[' is not a valid selector.
+new URL("x") => TypeError: Failed to construct 'URL': Invalid URL
+fetch() => (nada)

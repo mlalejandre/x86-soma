@@ -152,7 +152,19 @@ static int jnum_vale(const char *s, const char *e)
     if (s < e && (*s == 'e' || *s == 'E')) { s++; if (s < e && (*s == '+' || *s == '-')) s++; if (s >= e || !wu_isdigit(*s)) return 0; while (s < e && wu_isdigit(*s)) s++; }
     return s >= e || !(wu_isdigit(*s) || *s == '.' || *s == '-' || *s == '+');
 }
-static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->s - p->ini)); }
+static uint32_t cp_n(const char *s, const char *e) { const uint8_t c = (uint8_t)*s; const uint32_t n = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2; return n > (uint32_t)(e - s) ? (uint32_t)(e - s) : n; }
+static void jerr(struct jp *p)
+{
+    if (!p->rt->ingles) js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->s - p->ini));
+    if (p->s >= p->e) js_throw_err(p->rt, E_SYNTAX, "Unexpected end of JSON input");          /* SOMA_1324: como lo dice Chrome */
+    const char *a = p->s, *z = p->e; const uint32_t n = (uint32_t)(p->e - p->ini); char t[8], c[64]; uint32_t k = cp_n(p->s, p->e); memcpy(t, p->s, k); t[k] = 0;
+    if ((n == 9 && !memcmp(p->ini, "undefined", 9)) || (n == 15 && !memcmp(p->ini, "[object Object]", 15))) js_throw_err(p->rt, E_SYNTAX, "\"%s\" is not valid JSON", n == 9 ? "undefined" : "[object Object]");
+    for (int i = 0; i < 10 && a > p->ini; i++) { a--; while (a > p->ini && ((uint8_t)*a & 0xC0) == 0x80) a--; }
+    { const char *q = p->s; for (int i = 0; i < 10 && q < p->e; i++) q += cp_n(q, p->e); z = q; }
+    if (n <= 20) { a = p->ini; z = p->e; }
+    k = (uint32_t)(z - a) < sizeof c - 1 ? (uint32_t)(z - a) : (uint32_t)sizeof c - 1; memcpy(c, a, k); c[k] = 0;
+    js_throw_err(p->rt, E_SYNTAX, "Unexpected token '%s', %s\"%s\"%s is not valid JSON", t, a > p->ini ? "..." : "", c, z < p->e ? "..." : "");
+}
 static jv jval1(struct jp *p);
 /* SOMA_1312: lo que no se puede copiar tal cual dentro de unas comillas: lo que va escapado y 0xED, que puede ser media pareja suelta */
 static const uint8_t JSON_RARO[256] = { [0 ... 0x1F] = 1, ['"'] = 1, ['\\'] = 1, [0xED] = 2 };

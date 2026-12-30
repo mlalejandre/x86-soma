@@ -582,6 +582,7 @@ static void restore_state(void)
 
 /* ------------------------------------------------------------ ordenes */
 static void reply(int status, const void *d, uint32_t n);
+static char *texto_grande(void) { static char *t; if (!t) t = (char *)kmalloc(W3_REPLY_MAX); return t; }      /* SOMA_1324: 160 KB: en el monton; el programa no puede pasar de 12 MiB con sus datos vacios */
 /* SOMA_984_PESTANAS: otra pagina pasa a ser la que se ve: lo guardado de la anterior no vale */
 static void cambia_vista(struct wpage *q)
 {
@@ -654,7 +655,7 @@ static void run_cmd(void)
     case W3C_GUARDA: { uint32_t l = 0; while (l < C->len && d[l]) l++; int r = l < C->len ? wp_guarda(P, a[0], a[1], d, d + l + 1, a[2]) : 0; reply(r, "", 0); break; }   /* SOMA_1121_GUARDA */
     case W3C_GUARDA_VA: { char t[200]; t[0] = (char)('0' + wp_guarda_va(t + 1, sizeof t - 1)); uint32_t l = 1; while (t[l]) l++; reply(1, t, l); break; }
     case W3C_ELEMS: { static char t[48 * 1024]; int n = wp_elementos(P, t, sizeof t); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_1023_ELEMENTOS */
-    case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = a[2] > a[1] ? wp_texto_tramo(P, t, sizeof t, a[1], a[2]) : wp_texto(P, t, sizeof t, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
+    case W3C_TEXTO: { char *t = texto_grande(); if (!t) { reply(0, "", 0); break; } int n = a[2] > a[1] ? wp_texto_tramo(P, t, W3_REPLY_MAX, a[1], a[2]) : wp_texto(P, t, W3_REPLY_MAX, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
     case W3C_CONSOLA: { static char t[24 * 1024]; uint32_t h = 0; uint32_t n = wp_consola((uint32_t)a[0], t + 4, sizeof t - 4, &h); memcpy(t, &h, 4); reply(1, t, n + 4); break; }   /* SOMA_827 */
     case W3C_EVAL_RES: { static char o[4096]; o[0] = 0; wp_eval_js(P, d, o, sizeof o); uint32_t ol = 0; while (ol < sizeof o && o[ol]) ol++; reply(1, o, ol); break; }
     case W3C_IMPRIME: {                                                                  /* SOMA_826_PDF */
@@ -673,8 +674,8 @@ static void run_cmd(void)
     case W3C_SET_FILES: { static char r[2048]; uint32_t l = C->len < sizeof r - 1 ? C->len : sizeof r - 1; memcpy(r, d, l); r[l] = 0;   /* SOMA_823_SUBIR */
         int32_t n = wp_set_files(P, r); reply(1, &n, sizeof n); break; }
     case W3C_SEL_TEXT: {
-        static char t[W3_REPLY_MAX];
-        struct wpage *F = wp_foco(P, 0, 0); int n = a[0] == 1 ? (int)wu_copy(t, P->copia ? P->copia : "", sizeof t) : a[0] == 2 ? wp_sel_text(F, t, sizeof t) : wp_copia(F, t, sizeof t);   /* SOMA_969 */
+        char *t = texto_grande(); if (!t) { reply(0, "", 0); break; }
+        struct wpage *F = wp_foco(P, 0, 0); int n = a[0] == 1 ? (int)wu_copy(t, P->copia ? P->copia : "", W3_REPLY_MAX) : a[0] == 2 ? wp_sel_text(F, t, W3_REPLY_MAX) : wp_copia(F, t, W3_REPLY_MAX);   /* SOMA_969 */
         reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break;
     }
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */

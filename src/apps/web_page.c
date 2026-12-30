@@ -21,7 +21,6 @@ static int pag_viva(const struct wpage *p);                        /* web_ventan
 #include "web_tipo.h"   /* SOMA_289_VISOR */
 #include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 
-#define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15"
 #define WP_MAX_HTML (web_big_mem() ? (16u << 20) : (3u << 20))   /* SOMA_1117: eran 3 MB: de lo que pasara, la pagina se quedaba a medias */
 #define WP_MAX_ADJ (3u << 20)
 #define WP_MAX_FOTO (web_big_mem() ? (96u << 20) : (16u << 20))   /* SOMA_1117_FOTOS: eran 8 MB y 10 segundos en total: de una foto grande se veia solo la franja que habia llegado */
@@ -2996,7 +2995,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info; h->img_mira = host_img_mira;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->engancha = host_engancha; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WEB_NOMBRE;      /* SOMA_1324: a la pagina, siempre el nuestro */ h->red = host_red; h->caja = host_caja; h->engancha = host_engancha; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -3049,6 +3048,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
         if (n->type == WN_ELEM && n->tag == WT_BASE && wd_attr(n, "href")) { char b[WN_URL_MAX]; if (wn_url_resolve(url, wd_attr(n, "href"), b, sizeof b) == 0) wu_copy(p->doc->base, b, sizeof p->doc->base); break; }
     }
     p->css = wc_new(p->doc); if (!p->css) return -1;
+    wc_letra(p->css, wu_startsi(url, "http") || wu_startsi(url, "file:") || wu_startsi(url, "about:") || wu_startsi(url, "blob:") || wu_startsi(url, "data:"));      /* SOMA_1324 */
     wc_vista(p->css, p->vw, p->vh);                                     /* SOMA_962_VISTA */
     wc_add_sheet(p->css, web_ua_css, (uint32_t)(sizeof web_ua_css - 1), 0);
     (void)wf182_off();

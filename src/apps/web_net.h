@@ -1,5 +1,6 @@
 #ifndef SOMA_WEB_NET_H
 #define SOMA_WEB_NET_H
+#include "web_nombre.h"   /* SOMA_1324 */
 #include "web_util.h"
 
 /* SOMA 188B: 8192 (era 1024): el script principal de Google tiene una URL de casi 4000 caracteres y se truncaba (404).

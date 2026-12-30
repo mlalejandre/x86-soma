@@ -17,7 +17,7 @@ struct bcvar { jstr *name; int32_t h; uint32_t i, gn; };   /* una variable de fu
 struct bcblq { uint32_t n, cap; uint8_t pila; struct jvar v[]; };     /* lo que declara un bloque y usa alguna funcion de dentro */
 struct bcexc { uint32_t de, a, sal; uint16_t rsc, rx; uint8_t cat; };             /* de la instruccion de a la a: si falla algo se sigue en sal, con el fallo en rx y el ambito que se guardo en rsc */
 struct bclin { uint32_t pc; int32_t line; };
-struct bcnom { uint32_t pc; jstr *n; };
+struct bcnom { uint32_t pc; struct jn *n; };                              /* SOMA_1324: lo que se llama, para decirlo si no es una funcion (js_texto) */
 struct bclit { uint32_t n; struct jforma *fo; uint8_t met; struct { jstr *k; uint8_t met; } p[]; };        /* { a: 1, b: f }: sus claves y la forma que sale */
 struct bctab { int32_t min; uint32_t n; int32_t def; int32_t sal[]; };                    /* switch de enteros seguidos */
 struct bcfn {
@@ -84,7 +84,7 @@ static int bc_ic(struct bcc *c, jstr *k)
     struct bcfn *o = c->o; o->ic = (struct bcprop *)bc_mas(c, o->ic, (int)o->nic, &c->cic, sizeof *o->ic, 0); struct bcprop *p = &o->ic[o->nic]; p->key = k; p->ic.p = 0; p->ic.num = (uint64_t)IC_NO | (uint64_t)IC_NO << 32; return (int)o->nic++;
 }
 static int bc_nod(struct bcc *c, void *n) { struct bcfn *o = c->o; o->nod = (void **)bc_mas(c, o->nod, (int)o->nnod, &c->cnod, sizeof *o->nod, 0); o->nod[o->nnod] = n; return (int)o->nnod++; }
-static void bc_nom(struct bcc *c, jstr *n) { struct bcfn *o = c->o; if (!n) return; o->nom = (struct bcnom *)bc_mas(c, o->nom, (int)o->nnom, &c->cnom, sizeof *o->nom, 0); o->nom[o->nnom].pc = o->ncode; o->nom[o->nnom++].n = n; }
+static void bc_nom(struct bcc *c, struct jn *n) { struct bcfn *o = c->o; if (!n) return; o->nom = (struct bcnom *)bc_mas(c, o->nom, (int)o->nnom, &c->cnom, sizeof *o->nom, 0); o->nom[o->nnom].pc = o->ncode; o->nom[o->nnom++].n = n; }
 static int bc_reg(struct bcc *c, int n) { int r = c->nreg; c->nreg += n; if (c->nreg > c->maxreg) c->maxreg = c->nreg; if (c->nreg > 60000) { BC_MAL(c); c->nreg = 0; r = 0; } return r; }
 #define BC_ET { -1, -1 }
 static int bc_corto(int op) { return op >= O_JT_LT_RR; }               /* salta con 16 bits (en c) */
@@ -365,7 +365,7 @@ static void bc_clave(struct bcc *c, struct jn *m, int dst, int o)     /* dst = o
 }
 /* a?.b.c(d): corto es a donde se va si algo es null o undefined. this_a: donde dejar el objeto (para llamar), o -1 */
 static void bc_cadena(struct bcc *c, struct jn *n, int dst, int this_a, struct bcet *corto);
-static jstr *bc_nombre_de(struct jn *f) { return f->t == N_IDENT ? f->str : f->t == N_MEMBER && (f->fl & NF_SHORT) ? f->b->str : 0; }
+static struct jn *bc_nombre_de(struct jn *f) { return f->t == N_IDENT || f->t == N_MEMBER || f->t == N_CALL || f->t == N_NUM ? f : 0; }
 static int bc_arglista(struct bcc *c, struct jn *n, int base, int *v)     /* detras de la funcion y el this. *v: van en una lista */
 {
     int k = 0; if ((*v = bc_con_spread(n->b))) { int r = bc_reg(c, 1); bc_lista(c, n->b, r); return 1; }

@@ -712,7 +712,7 @@ static void cl_edit(struct jrt *rt, struct wnode *n, const char *tok, uint32_t t
 }
 static void check_token(struct jrt *rt, jstr *t)
 {
-    if (!t->len) js_throw_err(rt, E_SYNTAX, "SyntaxError: el token no puede estar vacio");
+    if (!t->len) js_throw_err(rt, E_ERROR, "SyntaxError: el token no puede estar vacio");
     for (uint32_t i = 0; i < t->len; i++) if (wu_isspace(t->d[i])) js_throw_err(rt, E_ERROR, "InvalidCharacterError: el token contiene espacios");
 }
 
@@ -1240,6 +1240,21 @@ static void vacia_plantillas(struct jrt *rt, struct wnode *c)
 }
 static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
 static jv estilo_i(struct jrt *rt, jobj *o, jstr *k) { jv ix = jstrv(k); return node_method(rt, jobjv(o), &ix, 1, M_STYLE_ITEM); }
+/* SOMA_1324: lo que no se entiende como selector es un error, no una busqueda sin resultados */
+static void mira_sel(struct jrt *rt, struct wnode *n, const char *s, const char *que)
+{
+    if (!css(rt) || wc_sel_vale(s)) return;
+    js_throw_err(rt, E_ERROR, *s ? "SyntaxError: Failed to execute '%s' on '%s': '%s' is not a valid selector." : "SyntaxError: Failed to execute '%s' on '%s': The provided selector is empty.", que, n->type == WN_ELEM ? "Element" : n->type == WN_DOC ? "Document" : "DocumentFragment", s);
+}
+/* los nombres de etiqueta que admite createElement (los de Chrome desde 2025) */
+static int nombre_etq(const char *s)
+{
+    if (!*s) return 0;
+    if (wu_isalpha(*s)) { for (; *s; s++) if (wu_isspace(*s) || *s == '/' || *s == '>') return 0; return 1; }
+    if (*s != ':' && *s != '_' && !((uint8_t)*s & 0x80)) return 0;
+    for (s++; *s; s++) if (!wu_isalnum(*s) && *s != '-' && *s != '.' && *s != ':' && *s != '_' && !((uint8_t)*s & 0x80)) return 0;
+    return 1;
+}
 #define NOMBRE_ATR(d, l, o, m) do { if (n->flags & WNF_XML) wu_copy((o), (d), (m)); else lower_copy((d), (l), (o), (m)); } while (0)   /* SOMA_971 */
 static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -1285,13 +1300,13 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_HASATTRS: return jbool(n->attrs != 0);
     case M_ATTRNAMES: { jobj *a = js_arr_new(rt, 8); for (struct wattr *t = n->attrs; t; t = t->next) js_arr_push(rt, a, S(rt, t->name)); return jobjv(a); }
     case M_QS: case M_QSA: {
-        jstr *s = js_tostr(rt, ARG(0));
+        jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, magic == M_QS ? "querySelector" : "querySelectorAll");
         if (magic == M_QS) { struct wnode *one[1]; int c1 = wc_query(css(rt), n, s->d, one, 1, 1); return c1 ? W(rt, one[0]) : jnull(); }
         int cap; struct wnode **buf = nbuf(rt, &cap); int c = wc_query(css(rt), n, s->d, buf, cap, 0);
         return nodelist_free(rt, buf, c);
     }
-    case M_MATCHES: return jbool(is_elem(n) && wc_matches(css(rt), n, js_tostr(rt, ARG(0))->d));
-    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); for (struct wnode *p = n; is_elem(p); p = p->parent) if (wc_matches(css(rt), p, s->d)) return W(rt, p); return jnull(); }
+    case M_MATCHES: { jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, "matches"); return jbool(is_elem(n) && wc_matches(css(rt), n, s->d)); }
+    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, "closest"); for (struct wnode *p = n; is_elem(p); p = p->parent) if (wc_matches(css(rt), p, s->d)) return W(rt, p); return jnull(); }
     case M_BYTAG: { jstr *s = js_tostr(rt, ARG(0)); NOMBRE_ATR(s->d, s->len, low, sizeof low); return lista_viva(rt, n, HK_L_TAG, js_str_new(rt, low, wu_strlen(low)), 0); }
     case M_BYCLASS: return lista_viva(rt, n, HK_L_CLASE, js_tostr(rt, ARG(0)), 0);
     case M_BYNAME: return lista_viva(rt, n, HK_L_NOMBRE, js_tostr(rt, ARG(0)), 0);
@@ -1302,7 +1317,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     { int x, y, w, h, vw, vh, sx, sy; node_rect(rt, n, &x, &y, &w, &h); view_info(rt, &vw, &vh, &sx, &sy); return make_rect(rt, x - sx, y - sy, w, h); }
     case M_BYID: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *r = wd_by_id(n, s->d);   /* SOMA_971: en este arbol (un fragmento, otro documento) */
         return W(rt, r); }
-    case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); if (e && e->tag == WT_SCRIPT) e->f2 |= F2_DIN; return W(rt, e); }
+    case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); if (!nombre_etq(s->d)) js_throw_err(rt, E_ERROR, "InvalidCharacterError: Failed to execute 'createElement' on 'Document': The tag name provided ('%s') is not a valid name.", s->d); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); if (e && e->tag == WT_SCRIPT) e->f2 |= F2_DIN; return W(rt, e); }
     case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), s->d, s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
     case M_CREATEFRAG: return W(rt, wd_new_elem(DOC(rt), "#document-fragment", 18));
     case M_HASFOCUS: return jbool(1);
@@ -1612,7 +1627,7 @@ static jv g_attachshadow(struct jrt *rt, jv t, jv *args, int argc, int magic)
         while (h->shadow->first) wd_remove(h->shadow->first);
         wd_set_attr(DOC(rt), h->shadow, "#decl", ""); touch_on(rt, h); return W(rt, h->shadow);
     }
-    if (h->shadow) js_throw_err(rt, E_TYPE, "NotSupportedError: el elemento ya tiene una raiz sombra");
+    if (h->shadow) js_throw_err(rt, E_ERROR, "NotSupportedError: el elemento ya tiene una raiz sombra");
     struct wnode *sr = wd_new_elem(DOC(rt), "#shadow-root", 12); if (!sr) js_throw_err(rt, E_RANGE, "memoria agotada");
     sr->parent = h; h->shadow = sr; if (h->flags & WNF_INDOC) sr->flags |= WNF_INDOC;
     wd_set_attr(DOC(rt), sr, "mode", dupn(rt, mode->d, mode->len));

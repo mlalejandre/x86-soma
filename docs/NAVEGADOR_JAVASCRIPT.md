@@ -425,8 +425,8 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 
 1. **Si se hace la etapa C.** Es el trabajo más largo que ha tenido el navegador. La alternativa es quedarse en la etapa B, que da quizá un 5 %.
 2. **Si algún día se quiere D6** (código de máquina): hay que dejar que el proceso del navegador tenga memoria ejecutable.
-3. **El nombre con que se presenta SOMA** (pendiente desde el 26 de diciembre) y si se añade `navigator.userAgentData`.
-4. **Los mensajes de error, en inglés o en castellano.**
+3. **El nombre con que se presenta SOMA**: decidido y hecho en el 1324, con `navigator.userAgentData`.
+4. **Los mensajes de error**: en inglés en las páginas web, en castellano en lo de SOMA (1324).
 5. **Si test262 entra como herramienta**: baja 277 MB de GitHub la primera vez.
 6. **El analizador de HTML** (punto 5 del apartado 6): es el cambio con más riesgo de esta lista.
 

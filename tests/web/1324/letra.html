@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>1324 letra</title>
+<!-- la letra de una pagina que no dice ninguna -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+document.body.innerHTML='<span id=a>Texto de prueba</span><br><span id=b style="font-family:Inventada">Texto de prueba</span><br><span id=c style="font-family:Inventada,sans-serif">Texto de prueba</span><br><span id=d style="font-family:serif">Texto de prueba</span><br><button>Texto de prueba</button><input value=xx><br><code id=g>Texto</code><h1 id=h style="display:inline">Titulo</h1><br><select id=i><option>Texto</select><table><td id=j>Texto de prueba</table><span id=k style="font-family:Arial;font-family:initial">Texto de prueba</span><br><span style="font-family:Arial"><span id=l style="font:initial">Texto de prueba</span></span><textarea id=m></textarea>';
+'abcdghijkl'.split('').forEach(function(k){var r=document.getElementById(k).getBoundingClientRect();o.push(k+' '+Math.round(r.width)+' '+Math.round(r.height))});
+o=o.map(String);
+</script>

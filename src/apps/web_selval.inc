@@ -12,8 +12,42 @@ static int sv_nth(const char *p, const char *e, int de)
     for (const char *q = p; de && q + 4 <= e; q++) if (wu_isspace(q[0]) && wu_strnieq(q + 1, "of", 2) && wu_isspace(q[3])) { e = q; break; }
     if (p == e) return 0;
     if (k_en("odd even", p, (uint32_t)(e - p)) >= 0) return 1;
+    if (!wu_isdigit(e[-1]) && e[-1] != 'n' && e[-1] != 'N') return 0;                 /* SOMA_1324: 2n+ */
     int n = 0, dig = 0; for (; p < e; p++) { char c = *p; if (c == 'n' || c == 'N') { if (n++) return 0; } else if (wu_isdigit(c)) dig = 1; else if (c != '+' && c != '-' && !wu_isspace(c)) return 0; }
     return n || dig;
+}
+/* SOMA_1324: pasa una letra o un escape entero (\\31 y el espacio que lo cierra) */
+static const char *sv_pasa(const char *p, const char *e)
+{
+    if (*p != '\\') return p + 1;
+    int n = 0; for (p++; p < e && n < 6 && (wu_isdigit(*p) || (wu_lower(*p) >= 'a' && wu_lower(*p) <= 'f')); n++) p++;
+    if (!n) return p + 1;
+    return p < e && wu_isspace(*p) ? p + 1 : p;
+}
+/* SOMA_1324: el principio de un nombre sin comillas: ni una cifra ni un guion con una cifra detras */
+static int sv_nom(const char *p, const char *e)
+{
+    if (p >= e) return 0;
+    if (*p == '-') return p + 1 < e && (p[1] == '-' || p[1] == '\\' || (is_ident_ch(p[1]) && !wu_isdigit(p[1])));
+    return is_ident_ch(*p) && !wu_isdigit(*p);
+}
+/* lo de entre corchetes: nombre, y si acaso operador, valor (entre comillas o un nombre) y la letra i o s */
+static int sv_atr(const char *p, const char *e)
+{
+#define BL while (p < e && wu_isspace(*p)) p++
+    BL; if (p + 1 < e && *p == '*' && p[1] == '|') p += 2; else if (p < e && *p == '|') p++;
+    if (!sv_nom(p, e)) return 0;
+    while (p < e && is_ident_ch(*p)) p = sv_pasa(p, e);
+    if (p + 1 < e && *p == '|' && p[1] != '=') { p++; if (!sv_nom(p, e)) return 0; while (p < e && is_ident_ch(*p)) p = sv_pasa(p, e); }
+    BL; if (p >= e) return 1;
+    if (*p != '=') { if (*p != '~' && *p != '|' && *p != '^' && *p != '$' && *p != '*') return 0; p++; if (p >= e || *p != '=') return 0; }
+    p++; BL; if (p >= e) return 0;
+    if (*p == '"' || *p == '\'') { const char k = *p++; while (p < e && *p != k) p = sv_pasa(p, e); p++; }
+    else { if (!sv_nom(p, e)) return 0; while (p < e && is_ident_ch(*p)) p = sv_pasa(p, e); }
+    BL; if (p >= e) return 1;
+    if (wu_lower(*p) != 'i' && wu_lower(*p) != 's') return 0;
+    p++; BL; return p >= e;
+#undef BL
 }
 /* 1 = vale. Lo que aqui no se conoce pero no lleva dos puntos se da por bueno: solo importa lo que un navegador rechaza seguro */
 static int sv_uno(const char *p, const char *e, int prof)
@@ -24,10 +58,10 @@ static int sv_uno(const char *p, const char *e, int prof)
     if (prof && p < e && (*p == '>' || *p == '+' || *p == '~')) p++;         /* :has(> a) y lo de dentro de otra regla */
     while (p < e) {
         char c = *p;
-        if (c == '\\') { p += 2; algo = 1; comb = 0; continue; }
+        if (c == '\\') { p = sv_pasa(p, e); algo = 1; comb = 0; continue; }
         if (wu_isspace(c)) { p++; elem = 0; continue; }
         if (c == '>' || c == '+' || c == '~') { if (!algo || comb) return 0; comb = 1; elem = 0; p++; continue; }
-        if (c == '[') { const char *q = p + 1; char k = 0; while (q < e && (k || *q != ']')) { if (*q == '\\') q++; else if (k) { if (*q == k) k = 0; } else if (*q == '"' || *q == '\'') k = *q; q++; } if (q >= e) return 0; p = q + 1; algo = 1; comb = 0; continue; }
+        if (c == '[') { const char *q = p + 1; char k = 0; while (q < e && (k || *q != ']')) { if (*q == '\\') q++; else if (k) { if (*q == k) k = 0; } else if (*q == '"' || *q == '\'') k = *q; q++; } if (!sv_atr(p + 1, q > e ? e : q)) return 0; p = q >= e ? e : q + 1; algo = 1; comb = 0; continue; }
         if (c == ':') {
             int dos = p + 1 < e && p[1] == ':'; const char *a = p + 1 + dos, *b = a; while (b < e && is_ident_ch(*b)) b++;
             uint32_t n = (uint32_t)(b - a); if (!n) return 0;
@@ -42,7 +76,8 @@ static int sv_uno(const char *p, const char *e, int prof)
             }
             p = b; algo = 1; comb = 0; continue;
         }
-        if (c == '.' || c == '#') { p++; if (p >= e || !(is_ident_ch(*p) || *p == '\\') || (c == '.' && wu_isdigit(*p))) return 0; algo = 1; comb = 0; while (p < e && (is_ident_ch(*p) || *p == '\\')) p += *p == '\\' ? 2 : 1; continue; }
+        if (c == '.' || c == '#') { p++; if (!sv_nom(p, e)) return 0; algo = 1; comb = 0; while (p < e && (is_ident_ch(*p) || *p == '\\')) p = sv_pasa(p, e); continue; }
+        if (wu_isdigit(c) && (comb || !algo || wu_isspace(p[-1]))) { const char *q = p; while (q < e && *q != '%') q++; if (q == e) return 0; }      /* SOMA_1324 */
         if (is_ident_ch(c) || c == '*' || c == '&' || c == '|' || c == '%') { p++; algo = 1; comb = 0; continue; }
         return 0;
     }

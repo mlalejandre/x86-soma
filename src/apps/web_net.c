@@ -793,10 +793,7 @@ static int do_hop_ck(const struct wn_req *rq, const char *url_in, const char *me
     wb_add(&req, method); wb_add(&req, " "); wb_add(&req, path); wb_add(&req, " HTTP/1.1\r\n");
     char hostv[160]; if (gateway) wu_copy(hostv, "10.0.2.2", sizeof hostv); else { wu_copy(hostv, u.host, sizeof hostv); if (u.port != (direct_tls ? 443 : 80)) { uint32_t n = wu_strlen(hostv); hostv[n++] = ':'; wu_itoa(u.port, hostv + n); } }
     append_hdr(&req, "Host", hostv);
-    /* SOMA_1119: Google Fonts elige el formato por este nombre y no mira Accept: al nuestro le daba el TTF entero (unos 124 KB por grosor) y a los que sabe que leen
-     * WOFF2 con unicode-range, solo el trozo que hace falta (unos 40, y vale para todos los grosores). SOMA los lee: ahi se dice, sin dejar de decir quien es */
-    append_hdr(&req, "User-Agent", wu_strieq(u.host, "fonts.googleapis.com") ? "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 SOMA-Browser/2.0 Safari/537.36"
-                                                                             : "Mozilla/5.0 (X11; SOMA) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 SOMA-Browser/2.0 Safari/605.1.15");
+    append_hdr(&req, "User-Agent", web_nombre(u.host));      /* SOMA_1324. SOMA_1119: Google Fonts elige el formato por este nombre: a un parecido a Chrome le da el WOFF2 por trozos */
     if (!cab_tiene(rq->cab_pagina, "accept:")) append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
     if (!cab_tiene(rq->cab_pagina, "accept-language:")) append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
 #ifdef WN_BROTLI

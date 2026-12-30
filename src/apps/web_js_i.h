@@ -146,7 +146,7 @@ struct jrt {
     struct wa_arena ar; uint32_t heap_cap;
     char *sstack, *stop, *send;
     jv *rp, *rp_fin; struct jfi *bc_en; struct bcf *frs, *fr, *fr_lanza, *ses_fr; uint32_t ses, ses_n; int ses_cu;      /* SOMA_1314: registros y marcos de las funciones traducidas; ses: la reanudacion de corrutina en marcha (0: ninguna); ses_fr: hasta que marco llega lo de fuera de ella (ses_cu: ese ya es el del cuerpo de la corrutina) */
-    struct jtry *try_top; int depth; uint32_t steps; uint32_t step_limit; int halted; char errbuf[256];
+    struct jtry *try_top; int depth; uint32_t steps; uint32_t step_limit; int halted; char errbuf[256]; char sint[72]; jobj *sint_e;
     struct wkr *wk_list, *wk_yo; uint32_t wk_next;            /* SOMA_840_WEB_WORKERS: los workers que creo este motor; wk_yo si es uno */
     struct wshared **sab; uint32_t nsab, csab;                  /* SOMA_841_HILOS: bloques compartidos que este motor tiene retenidos */
     uint32_t wa_next; int wk_bombeo; uint64_t wk_asiste;        /* SOMA_841: ids de waitAsync, profundidad del bombeo, ultima ayuda */
@@ -155,6 +155,7 @@ struct jrt {
     jobj *p_errs[8];
     jobj *limpio;                                             /* SOMA_1009: las funciones del navegador tal como eran antes de los scripts de la pagina: las que usa su propio JavaScript */
     uint32_t nprv;                                            /* SOMA_1010: clases con nombres privados que se llevan leidas */
+    uint8_t ingles;                                           /* SOMA_1324: es una pagina web: los errores, con las palabras de Chrome */
     uint8_t de_casa;                                          /* SOMA_1008: lo que se analiza ahora es del navegador (web_js_*.js): sus funciones se presentan como [native code] */
     jobj *re_nat[6]; jv re_gen; struct jforma *re_fo; int re_ix[6];   /* SOMA_1006: exec y Symbol.replace, match... de fabrica, y donde estan */
     jstr **itab; uint32_t itab_cap, itab_n;
@@ -375,6 +376,10 @@ enum { E_ERROR = 0, E_TYPE, E_REFERENCE, E_RANGE, E_SYNTAX, E_EVAL, E_URI };
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b);   /* SOMA_188 */
 int js_instancia(struct jrt *rt, jv v, jv ctor);
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg);
+jobj *js_err_sintaxis(struct jrt *rt, const char *msg, const char *name, int line);
+const char *js_corto(struct jrt *rt, jv v, char *o, uint32_t m); void js_no_iterable(struct jrt *rt, jv v); void js_no_desestr(struct jrt *rt, jv v);
+const char *js_texto(struct jrt *rt, const struct jn *n, char *o, uint32_t m);
+const char *js_ingles(const struct jrt *rt, const char *s);   /* SOMA_1324 (web_js_ingles.inc) */
 int   js_instanceof(struct jrt *rt, jv v, jv ctor);
 /* iteracion */
 uint32_t js_map_sitio(struct jrt *rt, jobj *m, struct jhueco **c, uint32_t i);   /* SOMA_968: la entrada viva desde i (o el final), al dia de los cambios */

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1045 documentos.
+1046 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1324 | [nombre del navegador, letra por defecto y errores como los de Chrome](PARCHE_1324_NOMBRE.md) |
 | 1323 | [lo que salió al comparar treinta webs con Chrome, una al lado de otra](PARCHE_1323_AL_DETALLE.md) |
 | 1322 | [un MessagePort cruza de verdad a otro hilo o a otro marco](PARCHE_1322_PUERTOS.md) |
 | 1321 | [cada marco arranca su JavaScript en una cuarta parte menos de tiempo](PARCHE_1321_ARRANQUE.md) |

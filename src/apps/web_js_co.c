@@ -428,7 +428,7 @@ jv js_co_yield_star(struct jrt *rt, jv it)
 {
     struct jco *co = rt->cur_co; if (!co) js_throw_err(rt, E_SYNTAX, "yield fuera de un generador");
     int async = co->kind == 2; jv m = jundef(), itv = it.t == JT_STR ? jobjv(js_toobj(rt, it)) : it;
-    if (itv.t != JT_OBJ) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    if (itv.t != JT_OBJ) js_no_iterable(rt, itv);
     if (async) m = js_get(rt, itv, js_intern_c(rt, "\377\376asyncIterator"));
     if (!js_is_callable(m)) m = js_get(rt, itv, js_intern_c(rt, "\377\376iterator"));
     if (!js_is_callable(m)) js_throw_err(rt, E_TYPE, "el valor no es iterable");

@@ -101,11 +101,12 @@ static void rep_fn(struct jrt *rt, void *u)
         jv st = js_get_c(rt, e, "stack");   /* SOMA_347: y donde (las 2 primeras llamadas de la pila) */
         if (st.t == JT_STR) { const char *p = st.u.s->d; int lines = 0, named = 0; uint32_t k0 = k; while (*p && *p != '\n') p++;
             while (*p && k + 1 < sizeof tmp) { if (*p == '\n' && ++lines > 2) break; if (p[0] == ' ' && p[1] == '(') named = 1; tmp[k++] = *p == '\n' ? ' ' : *p; p++; }
-            if (!named && lines < 2) k = k0;   /* un unico "at script:1" no aporta nada a (l:N); SOMA_1109: con dos o mas, aunque sean funciones sin nombre, si */
+            if ((!named && lines < 2) || (rt->sint[0] && e.u.o == rt->sint_e)) k = k0;   /* un unico "at script:1" no aporta nada a (l:N); SOMA_1109: con dos o mas, aunque sean funciones sin nombre, si */
             tmp[k] = 0; }
     } else if (IS_UNDEF(e) && rt->errbuf[0]) wu_copy(tmp, rt->errbuf, sizeof tmp);
     else { jstr *s = e.t == JT_OBJ ? js_inspect(rt, e, 1) : js_tokey(rt, e); wu_copy(tmp, s->d, sizeof tmp); }
     uint32_t k = wu_copy(r->out, "Uncaught ", r->max); k += wu_copy(r->out + k, tmp, r->max - k);
+    if (rt->sint[0] && e.t == JT_OBJ && e.u.o == rt->sint_e) { k += wu_copy(r->out + k, rt->sint, r->max - k); rt->sint[0] = 0; }      /* SOMA_1324: la columna y el trozo, que el mensaje ya no lleva */
     if (rt->cur_line > 0 && k + 16 < r->max) { r->out[k++] = ' '; r->out[k++] = '('; r->out[k++] = 'l'; r->out[k++] = ':'; k += (uint32_t)wu_itoa(rt->cur_line, r->out + k);
 #ifdef WJS_DEBUG_COL
         if (k + 12 < r->max) { r->out[k++] = ':'; k += (uint32_t)wu_itoa(rt->cur_col, r->out + k); }
@@ -152,7 +153,7 @@ jv js_eval_string(struct jrt *rt, const char *src, uint32_t len, int *ok)
 {
     int line = 0; char msg[160]; if (!rt->fija) src = js_fuente(rt, src, len);
     struct jn *prog = js_parse(rt, src, len, &line, msg, sizeof msg);
-    if (!prog) { *ok = 0; char m2[200]; uint32_t k = wu_copy(m2, msg, sizeof m2); if (k + 12 < sizeof m2) { wu_copy(m2 + k, " (linea ", sizeof m2 - k); k += 8; k += (uint32_t)wu_itoa(line, m2 + k); m2[k++] = ')'; m2[k] = 0; } return jobjv(js_make_error(rt, E_SYNTAX, m2)); }
+    if (!prog) { *ok = 0; return jobjv(js_err_sintaxis(rt, msg, 0, line)); }
     *ok = 1; return js_run_program(rt, prog);
 }
 struct evargs { const char *src; uint32_t len; const char *name; char *out; uint32_t max; };
@@ -168,7 +169,7 @@ static void do_eval(struct jrt *rt, void *u)
     e->src = js_fuente(rt, e->src, e->len);   /* SOMA_973: quien llama devuelve su memoria al volver y las funciones siguen mirando su texto */
     js_fuente_apunta(rt, e->src, e->len, e->name ? e->name : "script");   /* SOMA_858 */
     struct jn *prog = js_parse(rt, e->src, e->len, &line, msg, sizeof msg);
-    if (!prog) js_throw_err(rt, E_SYNTAX, "%s (%s, linea %d)", msg, e->name ? e->name : "script", line);
+    if (!prog) js_throw(rt, jobjv(js_err_sintaxis(rt, msg, e->name ? e->name : "script", line)));
     wu_copy(rt->srcname188, e->name ? e->name : "script", sizeof rt->srcname188); rt->cur_src = rt->srcname188;   /* SOMA_188 */
     rt->guion = e->src; rt->guion_prof = rt->depth;          /* SOMA_1109 */
     jv v = js_run_program(rt, prog);
@@ -184,7 +185,7 @@ struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host)
     if (!js) return 0;
     memset(js, 0, sizeof *js);
     struct jrt *rt = &js->rt;
-    rt->js = js; rt->host = host; rt->doc = doc; rt->heap_cap = web_js_heap_big();   /* SOMA 188B: proporcional al monton tambien en equipos pequenos */
+    rt->js = js; rt->host = host; rt->doc = doc; rt->ingles = host && host->ua && wu_startsi(host->ua, "Mozilla"); rt->heap_cap = web_js_heap_big();   /* SOMA 188B: proporcional al monton tambien en equipos pequenos */
 #if defined(WEB_HOST_TEST)
     { extern char *getenv(const char *); const char *hc = getenv("HL_HEAP_MB"); if (hc) rt->heap_cap = (uint32_t)wu_atoi(hc) << 20; }
 #endif

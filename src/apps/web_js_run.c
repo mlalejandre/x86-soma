@@ -208,8 +208,46 @@ void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)
     if (g && gp == 0 && shown && shown < 10) traza_guion(rt, g, src0, line, b);
     if (!shown || rt->depth == 0) { wb_add(b, "\n    at "); wb_add(b, src); if (line > 0) { wb_addc(b, ':'); wb_addint(b, line); } }
 }
+#include "web_js_ingles.inc"
+/* SOMA_1324: el texto de lo que se llama, como lo escribe Chrome: a.b.c, a(...).b, (intermediate value).c */
+static uint32_t texto_n(struct jrt *rt, const struct jn *n, char *o, uint32_t m, int prof)
+{
+    uint32_t k = 0; const char *nada = "(intermediate value)";
+    if (!n || prof > 8 || m < 32) return wu_copy(o, nada, m);
+    if (n->t == N_IDENT && n->str) return wu_copy(o, n->str->d, m);
+    if (n->t == N_THIS) return wu_copy(o, "this", m);
+    if (n->t == N_NUM) return wu_copy(o, js_num_to_str(rt, n->num)->d, m);
+    if (n->t == N_CALL) { k = texto_n(rt, n->a, o, m - 8, prof + 1); return k + wu_copy(o + k, "(...)", m - k); }
+    if (n->t != N_MEMBER) return wu_copy(o, nada, m);
+    k = texto_n(rt, n->a, o, m / 2, prof + 1);
+    if (n->fl & NF_SHORT) { o[k++] = '.'; return k + wu_copy(o + k, n->b->str ? n->b->str->d : "?", m - k); }
+    if (n->b->t == N_IDENT || n->b->t == N_NUM) { o[k++] = '['; k += texto_n(rt, n->b, o + k, m - k - 2, prof + 1); o[k++] = ']'; o[k] = 0; return k; }
+    return wu_copy(o, nada, m);
+}
+/* un valor en pocas letras, para los mensajes */
+const char *js_corto(struct jrt *rt, jv v, char *o, uint32_t m)
+{
+    if (v.t == JT_OBJ) return js_is_callable(v) ? "function" : v.u.o->cls == JC_ARRAY ? "[object Array]" : "#<Object>";
+    if (v.t == JT_STR && ES_SIM(v.u.s)) return "Symbol()";
+    wu_copy(o, js_tostr(rt, v)->d, m); return o;
+}
+void js_no_iterable(struct jrt *rt, jv v)
+{
+    char t[80]; if (!rt->ingles) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    js_throw_err(rt, E_TYPE, "%s is not iterable", js_corto(rt, v, t, sizeof t));
+}
+void js_no_desestr(struct jrt *rt, jv v)
+{
+    const char *q = v.t == JT_NULL ? "null" : "undefined"; js_throw_err(rt, E_TYPE, rt->ingles ? "Cannot destructure '%s' as it is %s." : "No se puede desestructurar '%s'", q, q);
+}
+const char *js_texto(struct jrt *rt, const struct jn *n, char *o, uint32_t m)
+{
+    if (!rt->ingles) { const struct jstr *s = !n ? 0 : n->t == N_IDENT ? n->str : n->t == N_MEMBER && (n->fl & NF_SHORT) ? n->b->str : 0; return s ? s->d : "la expresion"; }
+    texto_n(rt, n, o, m, 0); return o;
+}
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg)
 {
+    msg = js_ingles(rt, msg);
     jobj *e = js_obj_new(rt, rt->p_errs[kind]); e->cls = JC_ERROR;
     js_def(rt, e, rt->s_message, jstrv(js_str_cstr(rt, msg)), 0);
     static const char *EN[] = { "Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "EvalError", "URIError" };
@@ -219,17 +257,46 @@ jobj *js_make_error(struct jrt *rt, int kind, const char *msg)
     wb_free(&b);
     return e;
 }
+/* SOMA_1324: el error de leer un programa. En una pagina, el mensaje es el de Chrome y el sitio va en la pila; la columna y el trozo quedan para la consola */
+jobj *js_err_sintaxis(struct jrt *rt, const char *msg, const char *name, int line)
+{
+    char m[260]; uint32_t k = wu_copy(m, msg, sizeof m);
+    if (!rt->ingles) {
+        if (name && k + 4 < sizeof m) { k += wu_copy(m + k, " (", sizeof m - k); k += wu_copy(m + k, name, sizeof m - k - 24); k += wu_copy(m + k, ", linea ", sizeof m - k); }
+        else k += wu_copy(m + k, " (linea ", sizeof m - k);
+        if (k + 14 < sizeof m) { k += (uint32_t)wu_itoa(line, m + k); m[k++] = ')'; m[k] = 0; }
+        return js_make_error(rt, E_SYNTAX, m);
+    }
+    const char *c = wu_find(m, " (col "); int col = 1; char s[72]; s[0] = 0;
+    if (c) { wu_copy(s, c, sizeof s); m[c - m] = 0; col = (int)wu_atoi(s + 6); }
+    jobj *e = js_make_error(rt, E_SYNTAX, m); jv st = js_get_c(rt, jobjv(e), "stack");
+    if (name && rt->s_stack) {
+        struct wb b = {0}; const char *t = st.t == JT_STR ? st.u.s->d : ""; const char *f = t; while (*f && *f != '\n') f++;
+        wb_addn(&b, t, (uint32_t)(f - t)); wb_add(&b, "\n    at "); wb_add(&b, name); wb_addc(&b, ':'); wb_addint(&b, line); wb_addc(&b, ':'); wb_addint(&b, col); wb_add(&b, f);
+        if (b.p) js_def(rt, e, rt->s_stack, jstrv(js_str_new(rt, b.p, b.len)), 0);
+        wb_free(&b);
+    }
+    wu_copy(rt->sint, s, sizeof rt->sint); rt->sint_e = e;
+    return e;
+}
 void js_throw_err(struct jrt *rt, int kind, const char *fmt, ...)
 {
-    char buf[200]; va_list ap; va_start(ap, fmt); uint32_t o = 0;
+    char buf[300]; va_list ap; va_start(ap, fmt); uint32_t o = 0; fmt = js_ingles(rt, fmt);
     for (const char *f = fmt; *f && o + 2 < sizeof buf; f++) {
         if (*f != '%') { buf[o++] = *f; continue; }
         f++;
-        if (*f == 's') { const char *s = va_arg(ap, const char *); if (!s) s = "?"; while (*s && o + 2 < sizeof buf) buf[o++] = *s++; }
-        else if (*f == 'd') { int v = va_arg(ap, int); char t[16]; wu_itoa(v, t); for (char *q = t; *q && o + 2 < sizeof buf; q++) buf[o++] = *q; }
+        if (*f == 's') { const char *s = va_arg(ap, const char *); if (!s) s = "?"; s = js_ingles(rt, s); while (*s && o + 2 < sizeof buf) buf[o++] = *s++; }
+        else if (*f == 'd' || *f == 'u') { int64_t v = *f == 'u' ? (int64_t)va_arg(ap, unsigned) : va_arg(ap, int); char t[16]; wu_itoa(v, t); for (char *q = t; *q && o + 2 < sizeof buf; q++) buf[o++] = *q; }
         else buf[o++] = *f;
     }
     buf[o] = 0; va_end(ap);
+    if (kind == E_ERROR && rt->doc && buf[0] >= 'A' && buf[0] <= 'Z') {      /* SOMA_1324: "NotFoundError: ..." es un DOMException con ese nombre, que es lo que miran las paginas (e.name, e.code) */
+        uint32_t k = 0; while (buf[k] && wu_isalnum(buf[k])) k++;
+        if (k > 5 && buf[k] == ':' && buf[k + 1] == ' ' && wu_strneq(buf + k - 5, "Error", 5)) {
+            jv f = js_get_c(rt, jobjv(rt->global), "DOMException");
+            if (js_is_callable(f)) { jv a[2]; a[0] = jstrv(js_str_cstr(rt, js_ingles(rt, buf + k + 2))); a[1] = jstrv(js_str_new(rt, buf, k)); js_throw(rt, js_construct(rt, f, a, 2, 0)); }
+        }
+    }
     jobj *e = rt->p_errs[kind] ? js_make_error(rt, kind, buf) : 0;
     if (!e) { rt->halted = 1; }
     js_throw(rt, e ? jobjv(e) : jundef());
@@ -802,7 +869,7 @@ int js_iterate(struct jrt *rt, jv it, int (*cb)(struct jrt *, jv, void *), void 
         while (i < s->len) { uint32_t adv; wu_utf8_next(s->d + i, &adv); if (!adv) adv = 1; if (i + adv > s->len) adv = s->len - i; if (!cb(rt, jstrv(js_str_new(rt, s->d + i, adv)), ud)) return 0; i += adv; }
         return 1;
     }
-    if (it.t != JT_OBJ) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    if (it.t != JT_OBJ) js_no_iterable(rt, it);
     jobj *o = it.u.o;
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) { for (uint32_t i = 0; ; i++) { LISTA_AL_DIA(rt, o); if (i >= o->alen) break; if (!cb(rt, o->el[i], ud)) return 0; } return 1; }
     if (o->cls == JC_SET || o->cls == JC_MAP) {                       /* SOMA_968: se puede borrar y anadir mientras se recorre */
@@ -1280,7 +1347,7 @@ static __attribute__((noinline)) jv bin_op(struct jrt *rt, int op, jv a, jv b)
     case B_LE: { int u; int r = cmp_lt(rt, b, a, &u); return jbool(!u && !r); }
     case B_GE: { int u; int r = cmp_lt(rt, a, b, &u); return jbool(!u && !r); }
     case B_INSTANCEOF: return jbool(js_instanceof(rt, a, b));
-    case B_IN: { if (b.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El operando derecho de 'in' no es un objeto"); jstr *k = js_tokey(rt, a); return jbool(k->len && k->d[0] == '#' && priv_es(k) ? priv_en(b.u.o, k) : js_has(rt, b.u.o, k)); }
+    case B_IN: { if (b.t != JT_OBJ) { char t1[80], t2[80]; js_throw_err(rt, E_TYPE, rt->ingles ? "Cannot use 'in' operator to search for '%s' in %s" : "El operando derecho de 'in' no es un objeto", js_corto(rt, a, t1, sizeof t1), js_corto(rt, b, t2, sizeof t2)); } jstr *k = js_tokey(rt, a); return jbool(k->len && k->d[0] == '#' && priv_es(k) ? priv_en(b.u.o, k) : js_has(rt, b.u.o, k)); }
     }
     return jundef();
 }
@@ -1439,7 +1506,7 @@ static jv eval_direct(struct jrt *rt, const char *src, uint32_t len, struct scop
 {
     int line = 0; char msg[160];
     struct jn *prog = js_parse(rt, src, len, &line, msg, sizeof msg);
-    if (!prog) js_throw_err(rt, E_SYNTAX, "%s (eval, linea %d)", msg, line);
+    if (!prog) js_throw(rt, jobjv(js_err_sintaxis(rt, msg, "eval", line)));
     struct jfi *fi = (struct jfi *)prog->p;
     struct scope *f = sc; while (f && !f->is_fn && !f->arrow && f->parent) f = f->parent;
     int global = !f || (!f->parent && !f->is_fn && !f->arrow);
@@ -1488,7 +1555,7 @@ static __attribute__((noinline)) jv eval_call_raro(struct jrt *rt, struct jn *n,
             thisv = o; fn = ks ? ic_get(rt, JIC(callee), o, ks) : js_getv(rt, o, key);
             if (!js_is_callable(fn)) {
                 if ((n->fl & NF_OPT) && IS_NULLISH(fn)) { rt->sc_flag = 1; return jundef(); }
-                js_throw_err(rt, E_TYPE, "%s no es una funcion", ks ? ks->d : "la expresion");
+                { char tx[180]; js_throw_err(rt, E_TYPE, "%s no es una funcion", js_texto(rt, callee, tx, sizeof tx)); }
             }
         }
     } else {
@@ -1502,7 +1569,7 @@ static __attribute__((noinline)) jv eval_call_raro(struct jrt *rt, struct jn *n,
     }
 llamada:
     if ((n->fl & NF_OPT) && IS_NULLISH(fn)) { rt->sc_flag = 1; return jundef(); }
-    if (!js_is_callable(fn)) js_throw_err(rt, E_TYPE, "%s no es una funcion", callee->t == N_IDENT ? callee->str->d : "la expresion");
+    if (!js_is_callable(fn)) { char tx[180]; js_throw_err(rt, E_TYPE, "%s no es una funcion", js_texto(rt, callee, tx, sizeof tx)); }
     jv *args = eval_args(rt, n->b, sc, &argc, small, 6);
     if (callee->t == N_IDENT && callee->str == rt->s_eval188 && fn.t == JT_OBJ && fn.u.o == rt->eval_fn && rt->eval_fn && !web_feat_off("jsdeval")) {   /* SOMA_188: eval directo */
         if (argc < 1 || args[0].t != JT_STR) return argc ? args[0] : jundef();
@@ -1528,7 +1595,7 @@ static __attribute__((noinline)) jv eval_call(struct jrt *rt, struct jn *n, stru
     else return eval_call_raro(rt, n, sc);
     if ((n->fl & NF_OPT) && IS_NULLISH(fn)) { rt->sc_flag = 1; return jundef(); }
     jv *args = eval_args(rt, n->b, sc, &argc, small, 6), r; jobj *f = fn.u.o;
-    if (!js_is_callable(fn)) js_throw_err(rt, E_TYPE, "%s no es una funcion", c->t == N_IDENT ? c->str->d : c->fl & NF_SHORT ? c->b->str->d : "la expresion");      /* SOMA_1314: despues de los argumentos, como manda la norma */
+    if (!js_is_callable(fn)) { char tx[180]; js_throw_err(rt, E_TYPE, "%s no es una funcion", js_texto(rt, c, tx, sizeof tx)); }      /* SOMA_1314: despues de los argumentos, como manda la norma */
     rt->cur_line = n->line;
 #ifdef WJS_DEBUG_COL
     rt->cur_col = n->col;
@@ -1805,7 +1872,7 @@ APARTE jv eval_resto(struct jrt *rt, struct jn *n, struct scope *sc)
     case N_CLASS: return eval_class(rt, n, sc);
     case N_NEW: {
         jv fn = eval(rt, n->a, sc); jv small[6]; int argc; jv *args = eval_args(rt, n->b, sc, &argc, small, 6);
-        if (!js_is_callable(fn)) js_throw_err(rt, E_TYPE, "%s no es un constructor", n->a->t == N_IDENT ? n->a->str->d : "la expresion");
+        if (!js_is_callable(fn)) { char tx[180]; js_throw_err(rt, E_TYPE, "%s no es un constructor", js_texto(rt, n->a, tx, sizeof tx)); }
         rt->cur_line = n->line;
 #ifdef WJS_DEBUG_COL
     rt->cur_col = n->col;
@@ -1871,7 +1938,7 @@ static void bind_pattern(struct jrt *rt, struct jn *pat, jv val, struct scope *s
         return;
     }
     if (pat->t == N_OBJECT) {
-        if (IS_NULLISH(val)) js_throw_err(rt, E_TYPE, "No se puede desestructurar '%s'", val.t == JT_NULL ? "null" : "undefined");
+        if (IS_NULLISH(val)) js_no_desestr(rt, val);
         jobj *used = 0; for (struct jn *p = pat->a; p; p = p->next) if (p->t == N_SPREAD) used = js_obj_new(rt, 0);
         for (struct jn *p = pat->a; p; p = p->next) {
             if (p->t == N_SPREAD) {
@@ -2037,7 +2104,7 @@ static __attribute__((noinline)) jv call_facil(struct jrt *rt, jobj *fo, struct 
 static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, jobj *newtarget)
 {
     struct jn *fn = fo->u.fn.node;
-    if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase no puede llamarse sin 'new'"); }
+    if (!fn) { if (newtarget) return construct_obj(rt, jobjv(fo), args, argc, newtarget); js_throw_err(rt, E_TYPE, "El constructor de clase %s no puede llamarse sin 'new'", fo->u.fn.cls && fo->u.fn.cls->str ? fo->u.fn.cls->str->d : ""); }
     struct jfi *fi = (struct jfi *)fn->p; if (fi->pz) js_analiza(rt, fn);   /* SOMA_973 */
     if (!fi->bc) bc_de(rt, fn, fi, fo);                                 /* SOMA_1314_INSTRUCCIONES */
     if ((uintptr_t)fi->bc > 1) {

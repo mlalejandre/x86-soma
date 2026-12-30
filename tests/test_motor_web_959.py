@@ -357,6 +357,7 @@ if toca("1319"): como_chrome("1319")                                    # SOMA_1
 if toca("1320"): puntos("1320", "fotos", "437,129,959de3 289,69,d9b5ea 49,197,a7b5ea 290,243,c085dc 210,41,a585dc 130,16,8885dc 189,241,9685dc 309,142,c085dc 407,127,7f9de3 310,105,d9b5ea 350,241,e1b5ea 330,244,ce85dc 236,209,e97272 30,81,9fb5ea 109,126,7b85dc 276,81,f3b5b5 244,206,f1aaaa 129,17,b8b5ea 310,40,d9b5ea 130,86,8885dc 230,30,c9b5ea 110,165,afb5ea 349,24,ce85dc 130,148,dd747f 89,243,afb5ea 248,205,dc6b7d 50,221,6d85dc 350,208,e1b5ea 230,229,c9b5ea 289,71,d9b5ea 262,194,ba2960 109,54,7b85dc 110,27,afb5ea 290,72,c085dc 55,419,59b77f 89,118,afb5ea 294,336,14a03c 334,366,14a03c 328,343,14a03c", "-w", "1000", "-h", "600")      # SOMA_1320_FOTOS
 if toca("1322"): como_chrome("1322")                                    # SOMA_1322_PUERTOS: MessagePort a otro hilo o a otro marco
 if toca("1323"): como_chrome("1323"); puntos("1323", "cristal", "179,57,000000 194,63,000000 188,94,000000 194,82,000000 167,42,000000 159,90,000000 131,82,000000 106,98,000000 121,178,7e3e58 148,201,a3aca1 132,195,8c6875 170,177,6c5986 174,186,604981 102,217,81334a 128,197,845468 136,182,947e83 150,181,a2aca3 198,222,4a3381 110,179,7f334c 180,210,553b7e 387,109,cecece 347,101,e9e9e9 442,101,e9e9e9 357,150,000000 358,111,c2c2c2 442,111,c2c2c2 368,121,737373 356,135,181818 443,144,030303 411,114,acacac 354,145,030303 356,158,000000 380,120,7b7b7b 333,124,5b5b5b", "-w", "540", "-h", "260")      # SOMA_1323_AL_DETALLE
+if toca("1324"): como_chrome("1324")                                     # SOMA_1324_NOMBRE: mensajes de error de Chrome, selectores que no valen, errores del DOM, la letra sin decir
 if toca("1316"): como_chrome("1316")                                    # SOMA_1316_VIVO: lo que fallaba en webs de verdad
 if toca("1315"): como_chrome("1315")                                    # SOMA_1315_NODOS: 70.000 nodos y muchos hermanos
 if toca("1314"):                                                        # SOMA_1314_INSTRUCCIONES: lo que da Chrome, con las funciones traducidas a instrucciones y, lo mismo, por el arbol
@@ -576,7 +577,7 @@ if toca("1027") or SOLO == "1024":                             # SOMA_1027_PESTA
 if toca("959"):
     d = motor("959_diagnostico.html", "-q", "-D")
     di("propiedad-inventada (x2)" in d, "css desconocido con las veces", d); di("-moz-cosa" not in d and "quotes" not in d and "user-select" not in d, "ni prefijos ajenos ni la hoja del navegador", d)
-    di("CosaQueNoHay" in d and "OtraQueNoHay" in d, "apis que faltan", d); di("404 " + B + "no_existe_959.js" in d, "descargas", d); di("noExiste959 no esta definido" in d, "errores", d)
+    di("CosaQueNoHay" in d and "OtraQueNoHay" in d, "apis que faltan", d); di("404 " + B + "no_existe_959.js" in d, "descargas", d); di("noExiste959 is not defined" in d, "errores", d)
     s = (R / "src/apps/browser.c").read_text(encoding="utf-8"); di('"__diag("' in s, "el informe llega al nucleo por W3C_EVAL_RES")
     s = (R / "src/agent/shell_apps.c").read_text(encoding="utf-8"); di('"diagnostico"' in s, "la orden navegador diagnostico")
 print("test_motor_web_959: %d bien, %d mal" % (bien, mal)); sys.exit(1 if mal else 0)

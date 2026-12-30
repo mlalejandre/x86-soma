@@ -1,0 +1,120 @@
+Selector [ => SyntaxError 12 true
+SelectorAll [ => SyntaxError 12 true
+matches [ => SyntaxError
+Selector div:visible => SyntaxError 12 true
+SelectorAll div:visible => SyntaxError 12 true
+matches div:visible => SyntaxError
+Selector a[href=#x] => SyntaxError 12 true
+SelectorAll a[href=#x] => SyntaxError 12 true
+matches a[href=#x] => SyntaxError
+Selector div:contains(x) => SyntaxError 12 true
+SelectorAll div:contains(x) => SyntaxError 12 true
+matches div:contains(x) => SyntaxError
+Selector a,,b => SyntaxError 12 true
+SelectorAll a,,b => SyntaxError 12 true
+matches a,,b => SyntaxError
+Selector :not( => SyntaxError 12 true
+SelectorAll :not( => SyntaxError 12 true
+matches :not( => SyntaxError
+Selector li:eq(0) => SyntaxError 12 true
+SelectorAll li:eq(0) => SyntaxError 12 true
+matches li:eq(0) => SyntaxError
+Selector a[href="x" => null
+SelectorAll a[href="x" => 0
+matches a[href="x" => false
+Selector ::before => null
+SelectorAll ::before => 0
+matches ::before => false
+Selector div > => SyntaxError 12 true
+SelectorAll div > => SyntaxError 12 true
+matches div > => SyntaxError
+Selector > div => SyntaxError 12 true
+SelectorAll > div => SyntaxError 12 true
+matches > div => SyntaxError
+Selector  => SyntaxError 12 true
+SelectorAll  => SyntaxError 12 true
+matches  => SyntaxError
+Selector   => SyntaxError 12 true
+SelectorAll   => SyntaxError 12 true
+matches   => SyntaxError
+Selector #1a => SyntaxError 12 true
+SelectorAll #1a => SyntaxError 12 true
+matches #1a => SyntaxError
+Selector .1 => SyntaxError 12 true
+SelectorAll .1 => SyntaxError 12 true
+matches .1 => SyntaxError
+Selector a:hover::after => null
+SelectorAll a:hover::after => 0
+matches a:hover::after => false
+Selector input:checked => null
+SelectorAll input:checked => 0
+matches input:checked => false
+Selector :is() => null
+SelectorAll :is() => 0
+matches :is() => false
+Selector :has(> a) => null
+SelectorAll :has(> a) => 0
+matches :has(> a) => false
+Selector [data-x=a b] => SyntaxError 12 true
+SelectorAll [data-x=a b] => SyntaxError 12 true
+matches [data-x=a b] => SyntaxError
+Selector *|a => null
+SelectorAll *|a => 0
+matches *|a => false
+Selector a:first => SyntaxError 12 true
+SelectorAll a:first => SyntaxError 12 true
+matches a:first => SyntaxError
+Selector div:nth-child(2n+) => SyntaxError 12 true
+SelectorAll div:nth-child(2n+) => SyntaxError 12 true
+matches div:nth-child(2n+) => SyntaxError
+Selector a:not(:visible) => SyntaxError 12 true
+SelectorAll a:not(:visible) => SyntaxError 12 true
+matches a:not(:visible) => SyntaxError
+Selector @media => SyntaxError 12 true
+SelectorAll @media => SyntaxError 12 true
+matches @media => SyntaxError
+Selector p:FIRST-CHILD => null
+SelectorAll p:FIRST-CHILD => 0
+matches p:FIRST-CHILD => false
+Selector [a="b" i] => null
+SelectorAll [a="b" i] => 0
+matches [a="b" i] => false
+Selector [a=b x] => SyntaxError 12 true
+SelectorAll [a=b x] => SyntaxError 12 true
+matches [a=b x] => SyntaxError
+Selector :host => null
+SelectorAll :host => 0
+matches :host => false
+Selector ::slotted(a) => null
+SelectorAll ::slotted(a) => 0
+matches ::slotted(a) => false
+Selector :focus-visible => null
+SelectorAll :focus-visible => 0
+matches :focus-visible => false
+Selector :unknown => SyntaxError 12 true
+SelectorAll :unknown => SyntaxError 12 true
+matches :unknown => SyntaxError
+Selector a[title='x\'] => null
+SelectorAll a[title='x\'] => 0
+matches a[title='x\'] => false
+crea <div> InvalidCharacterError 5
+crea div a="1" InvalidCharacterError 5
+crea  InvalidCharacterError 5
+crea a b InvalidCharacterError 5
+crea é é
+crea _x _X
+crea a< A<
+crea x-y X-Y
+crea x/y InvalidCharacterError 5
+crea 1a InvalidCharacterError 5
+crea :a :A
+crea a:b A:B
+()=>document.body.removeChild(document.createElement('a')) NotFoundError,8,true,true
+()=>document.body.insertBefore(document.createElement('a'),document.createElement('a')) NotFoundError,8,true,true
+()=>document.body.appendChild(document.documentElement) HierarchyRequestError,3,true,true
+()=>document.body.classList.add('') SyntaxError,12,true,true
+()=>document.body.classList.add('a b') InvalidCharacterError,5,true,true
+()=>{var d=document.createElement('div');d.attachShadow({mode:'open'});d.attachShadow({mode:'open'})} NotSupportedError,9,true,true
+()=>document.createTextNode('a').appendChild(document.createElement('a')) HierarchyRequestError,3,true,true
+()=>document.createElement('div').insertAdjacentHTML('x','') SyntaxError,12,true,true
+()=>structuredClone(document.body||document.createElement('b')) DataCloneError,25,true,true

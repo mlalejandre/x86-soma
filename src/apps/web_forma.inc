@@ -5,7 +5,7 @@
 struct fo_g { uint16_t g; int16_t ax, dx, dy; uint8_t b; };              /* dibujo, avance y desplazamiento en unidades de la letra; bytes del texto */
 struct wf_run { uint64_t h; uint16_t nb; uint8_t ng, face; struct fo_g q[FO_N]; };
 #define FO_CACHE 512
-static struct wf_run fo_c[FO_CACHE];
+static struct wf_run *fo_c;                                             /* SOMA_1324: 254 KB: en el monton */
 /* ---- los rasgos pedidos (font-feature-settings, font-variant-numeric...): juegos numerados de 1 a 127; 0 = los de siempre */
 struct fo_ras { int n; uint32_t tag[12]; uint8_t v[12]; };
 static struct fo_ras fo_r[128]; static int fo_nr = 1;
@@ -218,7 +218,8 @@ static const struct wf_run *wf_forma(const char *s, uint32_t n, int fl)
     if (!(fl & WF_WEB) || !n || (uint8_t)*s <= ' ') return 0;
     uint32_t e = 0; int c = 0; uint64_t h = (1469598103934665603ull ^ (uint32_t)(fl & ~(WF_RAW | WF_ITALIC)) ^ (uint64_t)wf_trozos << 32 ^ (uint64_t)(g_wf182_on != 0) << 63) * 1099511628211ull; h ^= h >> 31;
     while (e < n && (uint8_t)s[e] > ' ' && (c < FO_N || ((uint8_t)s[e] & 0xC0) == 0x80)) { if (((uint8_t)s[e] & 0xC0) != 0x80) c++; h = (h ^ (uint8_t)s[e++]) * 1099511628211ull; }
-    h ^= h >> 29; h = h * 0x9E3779B97F4A7C15ull | 1; struct wf_run *r = &fo_c[h >> 55 & (FO_CACHE - 1)];
+    h ^= h >> 29; h = h * 0x9E3779B97F4A7C15ull | 1; if (!fo_c) { fo_c = (struct wf_run *)kmalloc(FO_CACHE * sizeof *fo_c); if (!fo_c) return 0; memset(fo_c, 0, FO_CACHE * sizeof *fo_c); }
+    struct wf_run *r = &fo_c[h >> 55 & (FO_CACHE - 1)];
     if (r->h == h) { if (!r->ng) return 0; wf_use(r->face); return r; }      /* SOMA_1107: quien mide usa la escala (vf.upem) de la cara puesta: sin ponerla, un icono de una fuente de 300 unidades media 3 px en vez de 20 si lo ultimo habia sido texto (openstreetmap.org) */
     r->h = h; r->ng = 0; r->nb = 0; r->face = 0; uint32_t i = 0; int nq = 0;
     while (i < e && nq < FO_N) {

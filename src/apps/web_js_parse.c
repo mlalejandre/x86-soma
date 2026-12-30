@@ -33,9 +33,23 @@ struct ps {
 };
 
 static void *pal(struct ps *p, uint32_t n) { void *m = js_alloc(p->rt, n); if (!m) { p->rt->halted = 1; } return m; }
+/* SOMA_1324: "se esperaba X" se dice como Chrome: por lo que hay, no por lo que falta */
+static const char *perr_ingles(struct ps *p, const char *msg, char *o, uint32_t m)
+{
+    const char *r = js_ingles(p->rt, msg); const struct tok *t = &p->tok; uint32_t k;
+    if (!wu_startsi(r, "Unexpected token") && !wu_strneq(msg, "token inesperado", 16)) return r;
+    if (t->type == TK_EOF) return "Unexpected end of input";
+    if (t->type == TK_NUM) return "Unexpected number";
+    if (t->type == TK_STR) return "Unexpected string";
+    if (t->type == TK_TPL) return "Unexpected template string";
+    if (t->type != TK_ID && t->type != TK_PUNCT) return "Invalid or unexpected token";
+    k = wu_copy(o, t->type == TK_ID && !t->kw ? "Unexpected identifier '" : "Unexpected token '", m); k += wu_copy(o + k, t->type == TK_ID && t->str ? t->str->d : t->op, m - k - 2); o[k++] = '\''; o[k] = 0;
+    return o;
+}
 static void perr(struct ps *p, const char *msg)
 {
     if (!p->err[0]) {
+        char tm[120]; if (p->rt->ingles && !p->spec) msg = perr_ingles(p, msg, tm, sizeof tm);
         wu_copy(p->err, msg, sizeof p->err); p->err_line = p->tok.line ? p->tok.line : p->line;
         const char *at = p->tok.start ? p->tok.start : p->cur;   /* SOMA_188: columna y fragmento (lineas minificadas de miles de caracteres) */
         /* SOMA_352_MENOS_MAQUETAR: en un analisis de prueba ("(" que podria ser una flecha) el error se tira: buscar el principio de

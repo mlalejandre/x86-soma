@@ -195,6 +195,7 @@ static inline int wl_inerte(const struct wdoc *d, const struct wnode *n)
 extern int g_wl181_off;   /* SOMA_181 */
 extern int g_wc_zoom;     /* SOMA_248_DOC: escala de las unidades absolutas en % (100 = normal) */
 extern int (*g_wc_zoom_owner)(void);   /* SOMA_248_DOC: 1 si el hilo actual es el que pidio la escala */
+void wc_letra(struct wcss *c, int remates);   /* SOMA_1324 */
 extern int g_wf182_on;    /* SOMA_182 */
 extern int g_wc351_off;   /* SOMA_351_ESTILOS_RAPIDOS: 1 = sin filtro de antepasados (solo pruebas) */
 struct wcss;                                   /* contexto de estilos del documento */
@@ -263,6 +264,7 @@ void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct 
 int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_t max);   /* SOMA_188 */
 /* devuelve la primera coincidencia / llena un array. */
 int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only);
+int wc_sel_vale(const char *sel);      /* SOMA_1324: 0 = no es un selector */
 int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 /* SOMA_152: 1 si cambiar el elemento bajo el puntero de old a new puede cambiar algun estilo (reglas :hover) */
 int wc_hover_affects(struct wcss *c, struct wnode *old_hover, struct wnode *new_hover);

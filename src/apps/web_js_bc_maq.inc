@@ -59,9 +59,9 @@ void js_bc_lineas(struct jrt *rt)
 }
 static __attribute__((noinline, noreturn)) void bc_no_fun(struct jrt *rt, jv f, const char *que)
 {
-    (void)f; struct bcf *fr = rt->fr; uint32_t pc = (uint32_t)(fr->pc - fr->f->code) - 1; jstr *n = 0;
+    (void)f; struct bcf *fr = rt->fr; uint32_t pc = (uint32_t)(fr->pc - fr->f->code) - 1; struct jn *n = 0; char t[180];
     for (uint32_t i = 0; i < fr->f->nnom; i++) if (fr->f->nom[i].pc == pc) n = fr->f->nom[i].n;
-    js_throw_err(rt, E_TYPE, que, n ? n->d : "la expresion"); __builtin_unreachable();
+    js_throw_err(rt, E_TYPE, que, js_texto(rt, n, t, sizeof t)); __builtin_unreachable();
 }
 static __attribute__((noinline)) void bc_ambito(struct jrt *rt, struct bcf *n)
 {
@@ -202,7 +202,7 @@ static __attribute__((noinline)) void bc_iter(struct jrt *rt, struct bcit *I, jv
     if (en) { if (IS_NULLISH(v)) return; jobj *ks = js_arr_new(rt, 8); collect_keys(rt, v, ks, 0); I->tipo = 6; I->it = v; I->o = ks; if (v.t == JT_OBJ) { I->fo = v.u.o->fo; I->np = v.u.o->np; } return; }
     I->it = v;
     if (v.t == JT_STR && !ES_SIM(v.u.s)) { I->tipo = 2; return; }
-    if (v.t != JT_OBJ) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    if (v.t != JT_OBJ) js_no_iterable(rt, v);
     jobj *o = I->o = v.u.o;
     if (o->cls == JC_ARRAY || o->cls == JC_ARGS) { I->tipo = 1; return; }
     if (o->cls == JC_SET || o->cls == JC_MAP) { I->tipo = 3; I->p = js_map_mira(rt, o); return; }
@@ -504,7 +504,7 @@ vuelta:
     OP(PATN) { jobj *o = B.u.o; jv v = i->c < o->alen ? o->el[i->c] : jundef(); if (v.t == JT_UNDEF) v.u.n = 0; A = v; SIGUE; }
     OP(ARRSL) { GUARDA(); jobj *o = B.u.o, *a = js_arr_new(rt, 4); for (uint32_t q = i->c; q < o->alen; q++) js_arr_push(rt, a, o->el[q]); A = jobjv(a); SIGUE; }
     OP(ORESTO) { GUARDA(); jv v = bc_oresto(rt, B, C.u.o); A = v; SIGUE; }
-    OP(OBJCO) if (IS_NULLISH(A)) { GUARDA(); js_throw_err(rt, E_TYPE, "No se puede desestructurar '%s'", A.t == JT_NULL ? "null" : "undefined"); } SIGUE;
+    OP(OBJCO) if (IS_NULLISH(A)) { GUARDA(); js_no_desestr(rt, A); } SIGUE;
 #undef A
 #undef B
 #undef C

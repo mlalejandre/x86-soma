@@ -16,7 +16,7 @@ Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto esta
 **La tanda del navegador está cerrada con el parche 1136**, a petición del autor. No hay nada a medias: todo lo empezado está entregado, y lo que queda está en «Por dónde seguir». Al volver:
 
 1. Pedirle al autor un informe nuevo (la orden está más abajo) y comparar con la tabla de medidas.
-2. Preguntarle por las dos decisiones pendientes: con qué nombre se presenta SOMA y la letra por defecto.
+2. El nombre con que se presenta SOMA y la letra por defecto ya están decididos (parche 1324).
 3. Preguntarle qué quiere primero de «Por dónde seguir»; si no lo dice, en ese orden.
 
 **Lo que pidió el autor en esta tanda:** que las webs carguen más rápido, encargos con el modo autónomo en webs sin probar, las fotos muy grandes (1117), más agilidad al saltar en los vídeos (1118) y WebGL (1136). Dio permiso para
@@ -65,11 +65,7 @@ y coreano, y los renglones partidos como en Chrome.
 **La noche del 25 al 26:** webs de todo tipo al lado de Chrome y encargos con el modo autónomo, y lo que fallaba, arreglado del 1119 al 1129. Los últimos salen de webs de otro estilo (wikis, documentación, webs
 antiguas): tablas con todas sus rayas, la imagen de fondo de la página (no se pedía nunca), iconos en su tamaño y un analizador de HTML que da el mismo árbol que Chrome en 40 portadas y en miles de sopas de etiquetas. El 1128 arregla lo que más webs tocaba sin verse la causa: de un elemento con más de 18 clases (Tailwind) solo se miraban las primeras para lo que dependía de él.
 
-**Pendiente de que decida el autor:**
-
-- **Con qué nombre se presenta SOMA.** `Mozilla/5.0 (X11; SOMA) ...` hace que algunas webs lo tomen por un teléfono: la biblioteca Detectizr (rtve.es) solo da por ordenador a quien dice Windows, Macintosh, `linux` con
-  `x11` o BSD. RTVE cambia su menú por el del móvil y lo deja vacío. Con `(X11; SOMA; like Linux)` no pasaría. No se ha tocado porque es lo que ven todas las webs.
-- **La letra de una web que no pide ninguna:** SOMA usa una sin remates y Chrome, Times. Se ve en webs antiguas (lwn.net, berkshirehathaway.com).
+**Decidido en el 1324:** el nombre con que se presenta SOMA (parecido a Chrome y «SOMA-Browser» detrás) y la letra de una web que no pide ninguna (con remates).
 
 **Sin comprobar en el T480s:** el 1136. Para verlo: `navegador get.webgl.org`, `navegador https://threejs.org/examples/webgl_geometry_cube.html` y `navegador https://maplibre.org/maplibre-gl-js/docs/examples/display-a-map/`.
 

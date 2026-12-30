@@ -508,6 +508,7 @@ struct wcss {
     struct wrule **match; int match_cap;
     char *scratch;                 /* expansion de var() */
     struct wlen cur_tmp;
+    uint8_t remates;                 /* SOMA_1324: la letra de quien no pide ninguna: 1 con remates (wc_letra) */
     int pe_seen; const char *lim; uint32_t lim_n; int en_scope;      /* lim: SOMA_1319: lo que quita el limite de un @scope */
     /* SOMA_188: generado por ::before/::after y contadores CSS */
     char pc[512]; int pc_len;      /* ultimo valor de content aplicado (-1 = no hay) */
@@ -763,7 +764,7 @@ static int family_kind(const char *v, uint32_t vl)
             wu_find(b, "charter") || wu_find(b, "book antiqua") || wu_find(b, "minion") || wu_find(b, "caslon") || wu_find(b, "slab") || wu_find(b, "tiempos") ||
             wu_find(b, "majrit") || wu_find(b, "marat")) return 2;
     }
-    return 0;
+    return 3;                                                            /* ninguna conocida: la letra de siempre de la pagina (wc_letra) */
 }
 /* SOMA_348_FUENTES_WEB: la primera familia de la lista que sea de un @font-face de la pagina (antes de cualquier familia conocida) */
 static int web_family(struct wcss *c, const char *v, uint32_t vl)
@@ -793,7 +794,7 @@ static void set_family_c(struct wcss *c, struct wstyle *st, const char *v, uint3
     st->fmono = is_kw(v, vl, "monospace"); st->ffam = 0;
     const uint32_t h = wu_hash(v, vl); int k = 0; while (k < c->nffam && !(c->ffd[k].h == h && !strncmp_(c->ffams[k], v, vl))) k++;
     if (k == c->nffam && (k >= 400 || vl >= 600 || !(c->ffams[k] = wa_strndup(&c->d->ar, v, vl)))) { set_family(st, v, vl); st->wfam = (uint8_t)web_family(c, v, vl); return; }
-    if (k == c->nffam) { c->nffam++; c->ffd[k].h = h; c->ffd[k].tipo = (uint8_t)family_kind(v, vl); c->ffd[k].nfam = -1; }
+    if (k == c->nffam) { c->nffam++; c->ffd[k].h = h; c->ffd[k].tipo = (uint8_t)family_kind(v, vl); if (c->ffd[k].tipo == 3) c->ffd[k].tipo = c->remates ? 2 : 0; c->ffd[k].nfam = -1; }
     if (c->ffd[k].nfam != c->nfam) { c->ffd[k].web = (uint8_t)web_family(c, v, vl); c->ffd[k].nfam = c->nfam; }
     st->mono = c->ffd[k].tipo == 1; st->serif = c->ffd[k].tipo == 2; st->wfam = c->ffd[k].web; st->ffam = (int16_t)(k + 1);
 }
@@ -1199,6 +1200,9 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
         if (prop == PR_BOX_SIZING) { st->box_sizing = 0; return; }   /* SOMA_347: valores iniciales que faltaban */
         if (prop == PR_FONT_STYLE) { st->italic = 0; return; }
         if (prop == PR_FONT_WEIGHT) { peso_pon(st, 400); return; }
+        if (prop == PR_FONT_FAMILY || prop == PR_FONT) {                  /* SOMA_1324 */
+            st->mono = st->fmono = 0; st->wfam = 0; st->ffam = 0; st->serif = a->c ? a->c->remates : 0; if (prop == PR_FONT_FAMILY) return;
+            st->font_px = (int)WZ(16); st->fs_zero = 0; st->fs_abs = 0; peso_pon(st, 400); st->italic = 0; st->fvar = 0; st->fancho = 1000; st->fr_num = st->fr_lig = st->fr_caps = 0; st->fr_kern = 0; st->frasg = 0; st->lh_mode = 0; a->lc.font_px = st->font_px; return; }
         if (prop == PR_FONT_VARIATION_SETTINGS) { st->fvar = 0; return; }
         if (prop == PR_FONT_STRETCH) { st->fancho = 1000; return; }
         if (prop == PR_FONT_FEATURE_SETTINGS) { st->frasg = 0; return; }
@@ -2252,6 +2256,8 @@ static uint32_t diag_lee(char *o, uint32_t cap)
 }
 static int s_diag_ya;
 void wc_diag_vacia(void) { s_ndiag = 0; s_diag_mas = 0; s_diag_ya = 1; web_diag_hook = diag_nota; web_diag_lee = diag_lee; }   /* SOMA_1030: al empezar a cargar: lo que falle antes de tener el documento es de la pagina nueva */
+/* SOMA_1324_NOMBRE: una web que no pide letra sale con la de Chrome (Times); los documentos y las paginas de SOMA, con la suya */
+void wc_letra(struct wcss *c, int remates) { c->remates = (uint8_t)(remates != 0); }
 struct wcss *wc_new(struct wdoc *d)
 {
     if (!s_diag_ya) { s_ndiag = 0; s_diag_mas = 0; } s_diag_ya = 0; web_diag_hook = diag_nota; web_diag_lee = diag_lee;
@@ -3676,7 +3682,7 @@ otra:
     c->abl = g_wc351_off ? 0 : (uint16_t *)kmalloc(sizeof(uint16_t) * ABL_N351); c->ast = (struct wnode **)kmalloc(sizeof(struct wnode *) * (size_t)c->cast);
     if (!c->abl || !c->ast) { if (c->abl) kfree(c->abl); c->abl = 0; }
     else memset(c->abl, 0, sizeof(uint16_t) * ABL_N351);
-    memset(root, 0, sizeof(*root)); root->font_px = (int)WZ(16); root->peso = 400; root->fancho = 1000; root->tab_n = 8; root->color = 0xFF000000u; root->spacing_h = root->spacing_v = g_wl181_off ? 2 : 0;   /* SOMA_181: border-spacing inicial 0 (la hoja base lo pone a 2px en <table>) */
+    memset(root, 0, sizeof(*root)); root->font_px = (int)WZ(16); root->peso = 400; root->fancho = 1000; root->tab_n = 8; root->serif = c->remates; root->color = 0xFF000000u; root->spacing_h = root->spacing_v = g_wl181_off ? 2 : 0;   /* SOMA_181: border-spacing inicial 0 (la hoja base lo pone a 2px en <table>) */
     struct wnode *docn = c->d->root; ti_abre();
     for (struct wnode *n = docn->first; n; ) {
         if (n->type == WN_ELEM && !(inc && inc_salta(c, n))) {
@@ -3740,19 +3746,40 @@ static struct wsel *cached_sel(struct wcss *c, const char *sel, uint32_t n)
     return r;
 }
 
+/* SOMA_1324: 0 = no es un selector (querySelector y compania dan SyntaxError: jQuery busca entonces a su manera "div:visible" o "li:eq(0)", que
+ * antes salian sin nada). Los de letras, cifras, guiones, puntos, almohadillas y espacios se miran de una pasada; del resto se recuerdan 64. */
+int wc_sel_vale(const char *s)
+{
+    static uint64_t vistos[64]; const char *p = s; int algo = 0;
+    for (;; p++) {
+        char ch = *p; if (!ch) { if (algo) return 1; break; }
+        if (wu_isalpha(ch) || ch == '_') { algo = 1; continue; }
+        if (ch == ' ') continue;
+        if ((ch == '.' || ch == '#') && (wu_isalpha(p[1]) || p[1] == '_')) continue;
+        if (algo && (wu_isdigit(ch) || ch == '-') && p > s && (wu_isalnum(p[-1]) || p[-1] == '-' || p[-1] == '_')) continue;
+        break;
+    }
+    uint64_t h = 1469598103934665603ull; uint32_t n = 0; for (; s[n]; n++) { h ^= (uint8_t)s[n]; h *= 1099511628211ull; }
+    uint64_t *v = &vistos[(h ^ (h >> 29)) & 63u]; if (*v == h) return 1;
+    if (!sv_lista(s, s + n, 0)) return 0;
+    *v = h; return 1;
+}
+/* 1 = acaba en un pseudoelemento (::slotted(a), ::part(x)): ninguna busqueda da nada */
+static int sel_seudo(const char *p, const char *e) { int d = 0; for (; p + 1 < e; p++) { if (*p == '\\') { p++; continue; } if (*p == '[' || *p == '(') d++; else if (*p == ']' || *p == ')') d--; else if (!d && *p == ':' && p[1] == ':') return 1; } return 0; }
 static int query_one(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only, int *count)
 {
     const char *p = sel, *e = sel + wu_strlen(sel);
     struct wsel *list[64]; int nl = 0; s_anfi = 0; s_ambito = root->type == WN_ELEM && root->tag != WT_HTML && !wd_is_shadow_root(root) && root->parent ? root : 0;   /* SOMA_986 */
     while (p < e && nl < 64) {
         const char *r = p; int d = 0; while (r < e && !(*r == ',' && !d)) { if (*r == '(' || *r == '[') d++; else if (*r == ')' || *r == ']') d--; r++; }
+        if (sel_seudo(p, r)) { p = r + 1; continue; }
         struct wsel *s = cached_sel(c, p, (uint32_t)(r - p));
         if (!s) return 0;
         list[nl++] = s; p = r + 1;
     }
     for (struct wnode *n = root->first; n; ) {
         if (n->type == WN_ELEM) {
-            for (int i = 0; i < nl; i++) if (match_from(list[i], 0, n)) { if (*count < max && out) out[*count] = n; (*count)++; if (first_only) return 1; break; }
+            for (int i = 0; i < nl; i++) if (!list[i]->pe && match_from(list[i], 0, n)) { if (*count < max && out) out[*count] = n; (*count)++; if (first_only) return 1; break; }
         }
         if (n->type == WN_ELEM && n->first) { n = n->first; continue; }
         while (n && n != root && !n->next) n = n->parent;
@@ -3778,8 +3805,8 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel)
     const char *p = sel, *e = sel + wu_strlen(sel);
     while (p < e) {
         const char *r = p; int d = 0; while (r < e && !(*r == ',' && !d)) { if (*r == '(' || *r == '[') d++; else if (*r == ')' || *r == ']') d--; r++; }
-        struct wsel *s = cached_sel(c, p, (uint32_t)(r - p));
-        if (s && match_from(s, 0, n)) return 1;
+        struct wsel *s = sel_seudo(p, r) ? 0 : cached_sel(c, p, (uint32_t)(r - p));
+        if (s && !s->pe && match_from(s, 0, n)) return 1;                    /* SOMA_1324: a:hover::after no es ningun elemento */
         p = r + 1;
     }
     return 0;

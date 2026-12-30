@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>1324 selectores</title>
+<!-- lo que no es un selector ni un nombre de etiqueta es un error; errores del DOM -->
+<script>
+if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+var o=[];['[','div:visible','a[href=#x]','div:contains(x)','a,,b',':not(','li:eq(0)','a[href="x"','::before','div >','> div','',' ','#1a','.1','a:hover::after','input:checked',':is()',':has(> a)','[data-x=a b]','*|a','a:first','div:nth-child(2n+)','a:not(:visible)','@media','p:FIRST-CHILD','[a="b" i]','[a=b x]',':host','::slotted(a)',':focus-visible',':unknown',"a[title='x\\']"].forEach(function(s){['querySelector','querySelectorAll'].forEach(function(m){var r;try{r=document[m](s);r=r&&r.length!==undefined&&!r.tagName?r.length:String(r)}catch(e){r=e.name+' '+e.code+' '+(e instanceof DOMException)}o.push(m.slice(5)+' '+s+' => '+r)});var q;try{q=document.documentElement.matches(s)}catch(e){q=e.name}o.push('matches '+s+' => '+q)});
+o=o.map(String);
+['<div>','div a="1"','','a b','é','_x','a<','x-y','x/y','1a',':a','a:b'].forEach(function(s){var r;try{r=document.createElement(s).nodeName}catch(e){r=e.name+' '+e.code}o.push('crea '+s+' '+r)});
+[()=>document.body.removeChild(document.createElement('a')),()=>document.body.insertBefore(document.createElement('a'),document.createElement('a')),()=>document.body.appendChild(document.documentElement),()=>document.body.classList.add(''),()=>document.body.classList.add('a b'),()=>{var d=document.createElement('div');d.attachShadow({mode:'open'});d.attachShadow({mode:'open'})},()=>document.createTextNode('a').appendChild(document.createElement('a')),()=>document.createElement('div').insertAdjacentHTML('x',''),()=>structuredClone(document.body||document.createElement('b'))].forEach(function(f){var r;try{r=String(f())}catch(e){r=[e.name,e.code,e instanceof DOMException,e instanceof Error].join()}o.push(String(f)+' '+r)});
+</script>
