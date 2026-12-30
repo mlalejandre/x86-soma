@@ -242,6 +242,7 @@ static uint32_t c181_hwb(int32_t h, int32_t w, int32_t bk, int alpha)       /* w
 static uint32_t wc_parse_color_ex(const char *s, int *ok);
 /* una expresion de color dentro de color-mix()/light-dark(): llega hasta la coma o el parentesis de cierre de nivel 0 */
 static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wlen *o, int allow_num_as_px);
+static int c181_oscuro;                                                  /* SOMA_1319: color-scheme del elemento, para light-dark() */
 static const char *c181_sub(const char *p, uint32_t *col, int *pctv, int *okk)
 {
     while (wu_isspace(*p)) p++;
@@ -303,7 +304,7 @@ static int c181_func(const char *s, uint32_t *out)
     if (*p != '(') return 0;
     p++;
     if (wu_startsi(s, "color-mix(")) { int ok = 0; uint32_t c = c181_mix(p, &ok); if (ok) { *out = c; return 1; } return 0; }
-    if (wu_startsi(s, "light-dark(")) { int pv, ok = 0; uint32_t c = 0; c181_sub(p, &c, &pv, &ok); if (ok) { *out = c; return 1; } return 0; }
+    if (wu_startsi(s, "light-dark(")) { int pv, ok = 0; uint32_t c = 0; const char *q = c181_sub(p, &c, &pv, &ok); if (ok && c181_oscuro) { while (wu_isspace(*q)) q++; if (*q == ',') { ok = 0; c181_sub(q + 1, &c, &pv, &ok); } } if (ok) { *out = c; return 1; } return 0; }
     if ((k = c181_args(p, v, pct, &none)) < 3) {
         if (wu_startsi(s, "color(")) { /* color(srgb r g b) */ } else return 0;
     }

@@ -104,7 +104,7 @@ struct wstyle {
     uint8_t sin_barra, barra_fina, snap_t, snap_al, ov_clip, ov_scr, suave; uint32_t barra_c; struct wlen snap_pt, snap_pl, snap_mt, snap_ml;   /* SOMA_988: scrollbar-width y -color (heredado); scroll-snap-type (1 x, 2 y, 4 mandatory) y -align (2 bits por eje); scroll-padding y scroll-margin; overflow: clip */
     uint8_t no_sel;               /* SOMA_970: user-select:none (heredado) */
     uint8_t no_ptr;               /* SOMA_188: pointer-events:none (heredado): el elemento no recibe clics; sus hijos con auto si */
-    struct wnode *pse[2]; const char *cont_u;   /* SOMA_1100_PAGINA: content: url(...): la imagen que hace de contenido */
+    struct wnode *pse[3]; const char *cont_u;   /* SOMA_1319: pse[2]: ::first-letter */    /* SOMA_1100_PAGINA: content: url(...): la imagen que hace de contenido */
     uint32_t svg_fill, svg_stroke;   /* SOMA_188: fill/stroke de CSS (heredados) para SVG en linea: 0 = no fijado, 1 = none, 2 = currentColor, si no 0xFF000000|rgb */
     int16_t svg_sw;                  /* stroke-width x100 (0 = no fijado) */
     const struct wtf *tf, *tfi[3];   /* SOMA_963: transform; y translate, rotate y scale sueltas */
@@ -116,6 +116,7 @@ struct wstyle {
     int16_t border_w[4];          /* top right bottom left */
     struct wsvgp *svp; uint64_t svp_hay; uint8_t en_svg;      /* SOMA_979: dentro de un <svg>: lo que dice el CSS de sus propiedades, como texto (SVP_) */
     uint8_t z_hay, inerte; uint16_t aisla; uint32_t bd_col;   /* SOMA_978: z-index que no es auto; inert (heredado); lo que hace contexto de apilamiento (AISLA_); color de ::backdrop */
+    int32_t word_sp; uint8_t ult_al, tab_n, esquema, pixelado;   /* SOMA_1319: word-spacing como letter_sp (heredado); text-align-last (0 auto, 1 + TA_; heredado); tab-size (heredado); color-scheme (1 claro, 2 oscuro; heredado); image-rendering: pixelated (heredado) */
     int32_t z_index, letter_sp; int16_t radius, order, spacing_h, spacing_v;
     int32_t flex_grow, flex_shrink;   /* x100; SOMA_1098_ENCAJE: eran de 16 bits y "flex: 0 1000 34px" (o flex-grow: 9999) se daba la vuelta */
     int16_t grid_cols, col_span, bg_pos_x, bg_pos_y;

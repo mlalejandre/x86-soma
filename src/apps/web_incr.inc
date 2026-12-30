@@ -345,7 +345,7 @@ void wc_inc_fuentes(struct wcss *c)
 {
     if (!c) return;
     memset(c->fcache, 0, sizeof c->fcache); if (!c->inc_listo) return;
-    for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) { font_resolve(c, n->st); for (int k = 0; k < 2; k++) if (n->st->pse[k] && n->st->pse[k]->st) font_resolve(c, n->st->pse[k]->st); }
+    for (struct wnode *n = c->d->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) { font_resolve(c, n->st); for (int k = 0; k < 3; k++) if (n->st->pse[k] && n->st->pse[k]->st) font_resolve(c, n->st->pse[k]->st); }
     partes_fuentes(c);
 }
 /* ---- hojas nuevas: si lo de antes sigue igual y solo hay reglas de mas, basta con los elementos a los que tocan */

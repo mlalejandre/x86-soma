@@ -1,0 +1,43 @@
+ws 0,0,108,17
+ws dos 41,0,26
+ws neg 0,0,131,17
+ws tres 57,0,27
+ws parte 0,0,200,54
+ws normal 0,0,62,17
+ws inherit 77,0,32,17
+ws intr 0,0,108,18
+tab 8 17
+tab 4 9
+tab 2 5
+tab 0 2
+last c 214,18,9
+last r 283,0,17,17
+last l 0,0,17,17
+last j 292,0,8
+fl 0,0,600,54
+fl resto 33,0,36
+g 0,0,600,37
+g que 49,15,27
+g ola 23,15,21
+g signos 58,15,21
+g dentro 0,0,600,37
+g dentro tal 84,15,17
+h que 79,0,17
+i 1 0,0,600,55
+i 2 0,65,600,18
+gp 1 0,0,600,37
+gp 2 0,47,600,18
+g img 0,0,600,24
+g vacios 0,0,600,18
+g cambia 0,0,600,18
+g sin 0,0,600,18
+g con 0,0,600,18
+rgb(0, 255, 0)
+rgb(255, 0, 0)
+true
+true
+true
+true
+true
+true
+true

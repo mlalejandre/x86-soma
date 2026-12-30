@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>1319 scope</title>
+<!-- SOMA_1319: @scope -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+document.body.innerHTML='<style>@scope (.c) { :scope { color:rgb(1,1,1) } p { color:rgb(2,2,2) } p.x, b { color:rgb(3,3,3) } @media all { i { color:rgb(4,4,4) } } }\n@scope (.d) to (.fin, .otro) { p { color:rgb(5,5,5) } .fin { color:rgb(6,6,6) } }\n@scope (.e, .g) { :scope > p { color:rgb(7,7,7) } }\np{color:rgb(9,9,9)}</style><p id=p0>x</p><div class=c id=c><p id=p1>a</p><p class=x id=p2>b</p><b id=b>c</b><i id=i>d</i></div><div class=d><p id=p3>a</p><div class=fin id=f><p id=p4>b</p></div><section class=otro><div><p id=p5>c</p></div></section></div><div class=g><p id=p6>a</p><div><p id=p7>b</p></div></div>';
+['p0','c','p1','p2','b','i','p3','f','p4','p5','p6','p7'].forEach(function(k){o.push(k+' '+getComputedStyle(document.getElementById(k)).color)});
+</script>

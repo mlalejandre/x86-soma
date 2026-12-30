@@ -1,0 +1,39 @@
+<!doctype html><meta charset=utf-8><title>1319 texto</title>
+<!-- SOMA_1319: word-spacing, tab-size, text-align-last, ::first-letter y color-scheme -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+document.head.insertAdjacentHTML('beforeend','<style>body{margin:0;font:16px "Liberation Sans",Arial,sans-serif;width:600px}div,p,pre{margin:0 0 10px}pre{font:16px "Liberation Mono",monospace}span{display:inline}'+
+'.f p::first-letter{float:left;font-size:48px;line-height:40px;padding-right:6px}.g::first-letter{font-size:200%;color:red;font-weight:bold}.h:first-letter{text-transform:uppercase;margin-right:10px}.i>p:first-child::first-letter{font-size:3em}</style>');
+function P(h){var d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d);return d.firstElementChild}
+function R(n,e){var r=e.getBoundingClientRect();o.push(n+' '+[r.left,r.top-e.parentNode.getBoundingClientRect().top,r.width,r.height].map(Math.round).join(','))}
+function T(n,e,a,b,q){var r=document.createRange();r.setStart(e,a);r.setEnd(e,b);var x=r.getBoundingClientRect(),y=(q||e.parentNode).getBoundingClientRect();o.push(n+' '+[x.left-y.left,x.top-y.top,x.width].map(Math.round).join(','))}
+var e;
+e=P('<p style="word-spacing:10px"><span>uno dos tres</span></p>');R('ws',e.firstChild);T('ws dos',e.firstChild.firstChild,4,7);
+e=P('<p style="word-spacing:-2px"><span>uno dos tres cuatro</span></p>');R('ws neg',e.firstChild);T('ws tres',e.firstChild.firstChild,8,12);
+e=P('<p style="word-spacing:.5em;width:200px"><span>uno dos tres cuatro cinco seis siete ocho nueve diez once doce</span></p>');R('ws parte',e);
+e=P('<p style="word-spacing:10px"><b style="word-spacing:normal"><span>uno dos</span></b> <i style="word-spacing:inherit"><span>a b</span></i></p>');R('ws normal',e.firstChild.firstChild);R('ws inherit',e.lastChild.firstChild);
+e=P('<p style="display:inline-block;word-spacing:20px">a b c d</p>');R('ws intr',e);
+e=P('<pre style="display:inline-block">a\tb\n1234567\tx\n12345678\ty</pre>');o.push('tab 8 '+Math.round(e.getBoundingClientRect().width/9.6));
+e=P('<pre style="display:inline-block;tab-size:4">a\tb\tc\n123\t4</pre>');o.push('tab 4 '+Math.round(e.getBoundingClientRect().width/9.6));
+e=P('<pre style="display:inline-block;tab-size:2">\t\ta</pre>');o.push('tab 2 '+Math.round(e.getBoundingClientRect().width/9.6));
+e=P('<pre style="display:inline-block;-moz-tab-size:3;tab-size:0">a\tb</pre>');o.push('tab 0 '+Math.round(e.getBoundingClientRect().width/9.6));
+e=P('<p style="width:300px;text-align:justify;text-align-last:center"><span>unas cuantas palabras que ocupan mas de una linea para verlo</span></p>');T('last c',e.firstChild.firstChild,57,59,e);
+e=P('<p style="width:300px;text-align-last:right"><span>fin</span></p>');R('last r',e.firstChild);
+e=P('<p style="width:300px;text-align:center;text-align-last:left"><span>fin</span></p>');R('last l',e.firstChild);
+e=P('<p style="width:300px;text-align-last:justify"><span>a b c</span></p>');T('last j',e.firstChild.firstChild,4,5,e);
+e=P('<div class=f><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco.</p></div>');R('fl',e.firstChild);T('fl resto',e.firstChild.firstChild,1,5,e);
+e=P('<p class=g>Hola que tal</p>');R('g',e);T('g que',e.firstChild,5,8);T('g ola',e.firstChild,1,4);
+e=P('<p class=g>  "¿Hola? que tal</p>');T('g signos',e.firstChild,5,8);
+e=P('<p class=g><b><i>Hola</i> que</b> tal</p>');R('g dentro',e);T('g dentro tal',e.lastChild,1,4,e);
+e=P('<p class=h>hola que tal</p>');T('h que',e.firstChild,9,12);
+e=P('<div class=i><p>Primero</p><p>Segundo</p></div>');R('i 1',e.firstChild);R('i 2',e.lastChild);
+e=P('<div class=g><p>Dentro del parrafo</p><p>Otro</p></div>');R('gp 1',e.firstChild);R('gp 2',e.lastChild);
+e=P('<p class=g><img width=20 height=20>Hola</p>');R('g img',e);
+e=P('<div class=g><div></div><p></p><p>Hola</p></div>');R('g vacios',e.lastChild);
+e.lastChild.firstChild.data='Adios a todos';R('g cambia',e.lastChild);
+e.className='';R('g sin',e.lastChild);e.className='g';R('g con',e.lastChild);
+e=P('<div style="color-scheme:dark"><p style="color:light-dark(red,lime)">x</p></div>');o.push(getComputedStyle(e.firstChild).color);
+e=P('<div style="color-scheme:light"><p style="color:light-dark(red,lime)">x</p></div>');o.push(getComputedStyle(e.firstChild).color);
+o.push(CSS.supports('selector(&)'),CSS.supports('word-spacing','2px'),CSS.supports('text-align-last','center'),CSS.supports('tab-size','4'),CSS.supports('color-scheme','light dark'),CSS.supports('image-rendering','pixelated'),CSS.supports('selector(p::first-letter)'));
+o=o.map(String);
+</script>

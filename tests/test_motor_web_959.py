@@ -353,6 +353,7 @@ def puntos(n, pag, pun, *a):                                             # el co
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
 if toca("1317"): como_chrome("1317")                                    # SOMA_1317_RECORRIDOS: las listas vivas
 if toca("1318"): como_chrome("1318")                                    # SOMA_1318_NORMA: nombres, simbolos, name y length
+if toca("1319"): como_chrome("1319")                                    # SOMA_1319_CSS: ::first-letter, word-spacing, tab-size...
 if toca("1316"): como_chrome("1316")                                    # SOMA_1316_VIVO: lo que fallaba en webs de verdad
 if toca("1315"): como_chrome("1315")                                    # SOMA_1315_NODOS: 70.000 nodos y muchos hermanos
 if toca("1314"):                                                        # SOMA_1314_INSTRUCCIONES: lo que da Chrome, con las funciones traducidas a instrucciones y, lo mismo, por el arbol

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1319_CSS -->
+### Más CSS (1319)
+
+- Letra capital (`::first-letter`), `word-spacing`, `tab-size`, `text-align-last`, `@scope` y `color-scheme: dark`.
+
 <!-- SOMA_1318_NORMA -->
 ### JavaScript más cerca de la norma (1318)
 

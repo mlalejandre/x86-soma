@@ -356,7 +356,7 @@ void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct 
             fo_fija(&a, s); ef_fija(&a, s); }
         int x0 = p ? p->pct : 0, x1 = q ? q->pct : Q1; int64_t t = x1 > x0 ? (x - x0) * Q1 / (x1 - x0) : x >= x1 ? Q1 : 0;
         if (g & AB(AG_OTRA)) { /* lo que no se mezcla (display, background-image...): el estilo entero del fotograma mas cercano, y encima lo demas */
-            struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; o->svp = s.svp; if (o->svp && w->svp) *o->svp = *w->svp; else o->svp_hay = 0; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }
+            struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; o->pse[2] = s.pse[2]; o->svp = s.svp; if (o->svp && w->svp) *o->svp = *w->svp; else o->svp_hay = 0; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }
         const char *cu = p && p->cv ? p->cv : cv; uint32_t cl = p && p->cv ? p->cn : cn;
         wc_mezcla(c, o, &A, &B, fuera ? t : wc_curva(cu, cl, t), g & ~AB(AG_OTRA));
     }

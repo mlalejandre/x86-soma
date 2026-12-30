@@ -7,6 +7,8 @@
 static uint32_t cp_bytes(const char *s, uint32_t n) { uint8_t c = (uint8_t)s[0]; uint32_t k = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1; return k > n ? n : k; }
 static uint32_t u16_a_byte(const char *s, uint32_t n, uint32_t u) { uint32_t i = 0; while (i < n && u > 0) { uint32_t k = cp_bytes(s + i, n - i), w = k == 4 ? 2 : 1; if (w > u) break; u -= w; i += k; } return i; }
 static uint32_t byte_a_u16(const char *s, uint32_t n, uint32_t b) { uint32_t i = 0, u = 0; while (i < n && i < b) { uint32_t k = cp_bytes(s + i, n - i); u += k == 4 ? 2 : 1; i += k; } return u; }
+#define IT_T(i) ((i)->todo ? (i)->todo : (i)->txt)                      /* SOMA_1319: el texto entero, aunque vaya en trozos */
+#define IT_N(i) ((i)->todo ? (i)->ntodo : (i)->len)
 static int blanco_c(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f'; }
 static int guarda_blancos(const struct wstyle *s) { return s && (s->white_space == WS_PRE || s->white_space == WS_PRE_WRAP); }
 /* posicion en el texto del nodo <-> posicion en el texto maquetado. Se recorren a la vez: una tanda de blancos es un espacio o nada */
@@ -33,7 +35,7 @@ static int frag_x(const struct wfrag *f, uint32_t off)              /* px desde 
 {
     if (off > f->len) off = f->len;
     int x = off ? off == f->len ? f->w : textw(f->st, f->txt, off) : 0;
-    if (f->jsp > 0 && off && off < f->len) { int c = 0; for (uint32_t i = 0; i < off; i++) c += f->txt[i] == ' '; x += (int)(((int64_t)c * f->jsp) >> 6); }
+    if (f->jsp && off && off < f->len) { int c = 0; for (uint32_t i = 0; i < off; i++) c += f->txt[i] == ' '; x += (int)(((int64_t)c * (f->jsp - (f->st->word_sp >> 4))) >> 6); }
     return x;
 }
 static int es_br(const struct wfrag *f) { return f->node && f->node->type == WN_ELEM && f->node->tag == WT_BR; }
@@ -68,7 +70,7 @@ static struct gtx *glis_busca(const struct glis *l, const struct wnode *n) { int
 static void glis_norma(struct gtx *g, const struct wii *it)              /* a..b pasan a ser del texto maquetado (una vez) */
 {
     if (g->i & 0x80000000u) return;
-    int pre = guarda_blancos(it->st); g->a = crudo_a_puesto(g->n->name, g->n->tlen, it->txt, it->len, g->a, pre); g->b = crudo_a_puesto(g->n->name, g->n->tlen, it->txt, it->len, g->b, pre); g->i |= 0x80000000u;
+    int pre = guarda_blancos(it->st); g->a = crudo_a_puesto(g->n->name, g->n->tlen, IT_T(it), IT_N(it), g->a, pre); g->b = crudo_a_puesto(g->n->name, g->n->tlen, IT_T(it), IT_N(it), g->b, pre); g->i |= 0x80000000u;
 }
 
 /* ---- rectangulos ---- */
@@ -77,7 +79,7 @@ static int grec_fn(void *ud, const struct sw_frag *q)
 {
     struct grec *R = (struct grec *)ud; const struct wfrag *f = q->f; struct gtx *g = glis_busca(R->l, f->node); if (!g || !q->it) return 0;
     glis_norma(g, q->it); uint32_t a = g->a > q->fo ? g->a - q->fo : 0, b = g->b > q->fo ? g->b - q->fo : 0; if (b > f->len) b = f->len;
-    const int izq = f->delante && q->fo && g->a < q->fo && g->b >= q->fo, der = f->cola && g->a <= q->fo + f->len && g->b > q->fo + f->len, es = izq || der ? (spacew64(f->st) + f->jsp + 32) >> 6 : 0;      /* SOMA_1134: el blanco de los extremos tambien cuenta */
+    const int izq = f->delante && q->fo && g->a < q->fo && g->b >= q->fo, der = f->cola && g->a <= q->fo + f->len && g->b > q->fo + f->len, es = izq || der ? (spacew64(f->st) + f->jsp - (f->st->word_sp >> 4) + 32) >> 6 : 0;      /* SOMA_1134: el blanco de los extremos tambien cuenta */
     if ((a >= b && !izq && !der) || R->n >= R->max) return 0;
     int x0 = izq ? -es : a >= b ? f->w : frag_x(f, a), x1 = der ? f->w + es : a >= b ? 0 : frag_x(f, b), *o = R->o + R->n * 4; o[0] = q->x + x0; o[1] = q->y - f->asc; o[2] = x1 - x0; o[3] = f->asc + f->dsc; R->n++;
     return 0;
@@ -98,7 +100,7 @@ static int gcur_fn(void *ud, const struct sw_frag *q)
     struct gcur *c = (struct gcur *)ud; const struct wfrag *f = q->f; if (f->node != c->n) return 0;
     int x = 0;
     if (q->it) {
-        if (!c->norma) { c->off = crudo_a_puesto(c->n->name, c->n->tlen, q->it->txt, q->it->len, c->fin ? c->n->tlen : u16_a_byte(c->n->name, c->n->tlen, c->off), guarda_blancos(q->it->st)); c->norma = 1; }
+        if (!c->norma) { c->off = crudo_a_puesto(c->n->name, c->n->tlen, IT_T(q->it), IT_N(q->it), c->fin ? c->n->tlen : u16_a_byte(c->n->name, c->n->tlen, c->off), guarda_blancos(q->it->st)); c->norma = 1; }
         if (c->hay && c->off < q->fo) return 1;
         x = frag_x(f, c->off > q->fo ? c->off - q->fo : 0);
     }
@@ -202,7 +204,7 @@ void wl_sel_del_dom(struct wlay *L)
 }
 /* el raton ha cambiado la seleccion (wl_sel): se apunta como posiciones del DOM. 1 si es otra */
 struct gcru { struct wnode *n; uint32_t off, r; int hay; };
-static int gcru_fn(void *ud, const struct sw_frag *q) { struct gcru *c = (struct gcru *)ud; if (q->f->node != c->n || !q->it) return 0; c->r = byte_a_u16(c->n->name, c->n->tlen, puesto_a_crudo(c->n->name, c->n->tlen, q->it->txt, q->it->len, c->off, guarda_blancos(q->it->st))); c->hay = 1; return 1; }
+static int gcru_fn(void *ud, const struct sw_frag *q) { struct gcru *c = (struct gcru *)ud; if (q->f->node != c->n || !q->it) return 0; c->r = byte_a_u16(c->n->name, c->n->tlen, puesto_a_crudo(c->n->name, c->n->tlen, IT_T(q->it), IT_N(q->it), c->off, guarda_blancos(q->it->st))); c->hay = 1; return 1; }
 static uint32_t cruda(struct wlay *L, struct wnode *n, uint32_t off) { struct gcru c = { n, off, 0, 0 }; sw_walk(L, gcru_fn, &c); return c.r; }
 int wl_sel_al_dom(struct wlay *L)
 {

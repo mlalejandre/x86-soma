@@ -406,7 +406,7 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 | **8** | Estilos: 10,9 % en general; 33 % en Correos, 25 % en IKEA, 24 % en Xataka | Perfil con `reparto_perfil.py` en esas tres antes de decidir | Medio |
 | **9** | Volcar la imagen a la pantalla sin cortes | Al desplazarse deprisa puede verse un corte horizontal | **Necesita el T480s** |
 | **10** | Mensajes de error en inglés hacia la página (y en castellano para la persona) | Compatibilidad (5.2, punto 3) | Bajo, pero cambia textos que comprueban muchas pruebas. Decisión del autor |
-| **11** | CSS que falta, por este orden: `color-scheme`, `::first-letter`, `CSS.supports('selector(&)')`, `@scope`, `overscroll-behavior`, `content-visibility` | Lo que más webs usan de lo que falta | Bajo cada uno |
+| **11** | **Hecho casi todo en el [1319](PARCHE_1319_CSS.md)**; faltan `writing-mode` vertical y `zoom`. CSS que falta, por este orden: `color-scheme`, `::first-letter`, `CSS.supports('selector(&)')`, `@scope`, `overscroll-behavior`, `content-visibility` | Lo que más webs usan de lo que falta | Bajo cada uno |
 | **12** | Seguridad: ver la lista de abajo | | Medio |
 | **13** | VP9 y Opus en `MediaSource` | Más calidades en YouTube | Alto (descodificadores) |
 | **14** | **Empezado en el [1314](PARCHE_1314_INSTRUCCIONES.md) y el [1318](PARCHE_1318_NORMA.md)** (72,8 %; quedan sobre todo los errores de sintaxis que se deben dar al leer). La norma: nombres privados con escapes (438 pruebas, un fallo), campos de clase, `TypedArray`, `Promise.allSettled` y `any` | Con A1 hecho, cada grupo es un parche pequeño | Bajo cada uno |

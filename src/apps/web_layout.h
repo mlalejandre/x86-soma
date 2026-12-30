@@ -12,7 +12,7 @@ enum { CTL_NONE = 0, CTL_IMG, CTL_TEXT, CTL_PASSWORD, CTL_CHECK, CTL_RADIO, CTL_
 enum { BF_FLOAT = 1, BF_ABS = 2, BF_FIXED = 4, BF_BFC = 8, BF_ANON = 16, BF_REL = 32, BF_INLINE = 64, BF_BLOCKIFIED = 128 };
 
 enum { II_TEXT = 1, II_OPEN, II_CLOSE, II_BR, II_ATOM, II_FLOAT, II_ABS };
-struct wii { uint8_t type; const struct wstyle *st; struct wnode *node; struct wnode *link; const char *txt; uint32_t len; struct wbox *box; };
+struct wii { uint8_t type; const struct wstyle *st; struct wnode *node; struct wnode *link; const char *txt; uint32_t len, base; struct wbox *box; const char *todo; uint32_t ntodo; };      /* SOMA_1319: con ::first-letter el texto va en trozos: todo es el entero, y base lo que hay delante de txt */
 
 struct wfrag { int32_t x, y, w; int16_t asc, dsc, rx, ry; uint8_t va, esp; int16_t sh; const char *txt; uint16_t len; uint8_t cola, delante; const struct wstyle *st; struct wnode *node; struct wnode *link; int32_t jsp; };   /* SOMA_1134: esp: cuantos blancos hay delante que no van en txt; cola y delante: se ve el blanco que sigue o precede a txt en su propio texto. SOMA_248_DOC: jsp = espacio extra por blanco (1/64 px, text-align: justify) */
 struct wdeco { int32_t x0, y0, x1, y1; const struct wstyle *st; struct wnode *node; struct wnode *link; uint8_t first, last; };
