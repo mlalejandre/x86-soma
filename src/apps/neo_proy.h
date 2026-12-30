@@ -10,7 +10,7 @@
 #include "deco.h"
 #define NEO_PROY_NEO "salida/juego.neo"
 /* una plantilla (la primera, si es 0 o ""), en una carpeta que aun no tenga proyecto */
-static inline const char *neo_proy_plantilla(int i) { static const char *const P[] = { "plataformas", "naves", "vacio", "ensamblador", "aventura" }; return i >= 0 && i < 5 ? P[i] : 0; }   /* SOMA_1420_NEOGEO_AVENTURA */
+static inline const char *neo_proy_plantilla(int i) { static const char *const P[] = { "plataformas", "naves", "vacio", "ensamblador", "aventura", "calibra" }; return i >= 0 && i < 6 ? P[i] : 0; }   /* SOMA_1420_NEOGEO_AVENTURA. La ultima, SOMA_1421_NEOGEO_CALIBRA, no sale en la ventana */
 int neo_proy_nuevo(const struct deco_es *es, const char *nombre, const char *plantilla, struct deco_res *r, char *err, uint32_t cap);
 /* monta; con chips, tambien salida/chips. 0 bien o DECO_E_* (err: el primer error). En r: instrucciones, rom_tam (el .neo), bytes (de el, los
  * usados), rom_nombre (NEO_PROY_NEO) y cambios (cuantos avisos) */

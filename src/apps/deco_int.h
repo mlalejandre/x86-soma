@@ -108,6 +108,7 @@ int  m816_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *
 int  deco_pce_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap, int intento, void **captura);
 void deco_pce_suelta(void *captura);
+void deco_ng_al_reves(uint8_t *rom, uint32_t n);                                 /* SOMA_1421: los bytes de cada palabra de la ROM P de un .neo */
 void deco_pce_al_reves(uint8_t *rom, uint32_t n);                                /* los bits de cada byte, al reves (sin la cabecera de copiadora) */
 int  huc_largo(const uint8_t *b, uint32_t n);
 int  huc_dis(const uint8_t *b, uint32_t n, uint16_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint16_t), void *ctx, uint16_t *destino, int *flujo);

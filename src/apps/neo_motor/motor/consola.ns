@@ -3,7 +3,7 @@
 VRAM_DIR: u16 at 0x3C0000
 VRAM_DATO: u16 at 0x3C0002
 VRAM_PASO: u16 at 0x3C0004
-VRAM_MODO: u16 at 0x3C0006          # bits 8-15: cada cuantos cuadros cambian las casillas animadas
+VRAM_MODO: u16 at 0x3C0006          # al escribir, bits 8-15: cada cuantos cuadros cambian las casillas animadas. Al leer es otra cosa: la linea y la cuenta
 PALETAS = 0x400000                  # 256 paletas de 16 colores
 COLOR_FONDO: u16 at 0x401FFE        # el color que hay detras de todo
 PERRO: u8 at 0x300001               # hay que tocarlo en cada cuadro (lo hace el motor)
@@ -58,15 +58,21 @@ LINEA_BAJO: u16 at 0x3C000A
 al_linea: func()                    # lo que se hace al llegar; tiene que ser corto
 
 # Llamar a f cuando el haz llegue a la linea y (de 0 a 223), en cada cuadro
+_animadas: u16 = 0x0700             # lo que se escribio en los bits 8-15 de VRAM_MODO: no se puede leer (SOMA_1421_NEOGEO_CALIBRA)
 def en_linea(y: u16, f: func()):
     sin_interrupciones()
     al_linea = f
     t = (u32(y) + 40) * 384 - 200
     LINEA_ALTO = alto(t)
     LINEA_BAJO = bajo(t)
-    VRAM_MODO = VRAM_MODO & 0xFF00 | 0x50
+    VRAM_MODO = _animadas | 0x50
     con_interrupciones()
 
+# Cada cuantos cuadros cambian las casillas animadas (de 1 a 256)
+def anima_cada(n: u16):
+    _animadas = (n - 1) << 8
+    VRAM_MODO = _animadas | (0x50 if al_linea else 0)
+
 def sin_linea():
-    VRAM_MODO = VRAM_MODO & 0xFF00
+    VRAM_MODO = _animadas
     al_linea = None

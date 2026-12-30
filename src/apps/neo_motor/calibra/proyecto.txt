@@ -1,0 +1,6 @@
+nombre: %NOMBRE%
+autor: SOMA
+anio: 2026
+numero: 8009
+genero: otro
+codigo: codigo/principal.ns

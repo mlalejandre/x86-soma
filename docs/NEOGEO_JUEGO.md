@@ -12,6 +12,7 @@ marcador y récord. Detrás del nombre se puede elegir otra plantilla:
 | `aventura` | «El faro dormido»: un juego terminado, con cinco niveles, jefe, historia, dos jugadores, español e inglés |
 | `vacio` | El motor y un dibujo que se mueve con el mando |
 | `ensamblador` | Sin motor: todo en ensamblador |
+| `calibra` | No es un juego: mide la consola en la que se ejecuta (`docs/PARCHE_1421_NEOGEO_CALIBRA.md`) |
 
 ## Sin programar
 

@@ -277,7 +277,7 @@ static uint16_t lspc_lee(struct ng *n, uint32_t a)
     switch (a & 0xE) {
     case 0: case 2: return n->vram[n->vram_dir];
     case 4: return n->vram_mod;
-    case 6: return (uint16_t)((uint32_t)(0xF8 + n->linea) << 7 | (uint32_t)(n->anim_cuadro & 7));
+    case 6: { uint32_t l = 0x100u + (uint32_t)n->linea; if (l >= 0x200u) l -= LINEAS; return (uint16_t)(l << 7 | (uint32_t)(n->anim_cuadro & 7)); }   /* SOMA_1421_NEOGEO_CALIBRA: la primera linea que se ve es la $110, y tras la $1FF viene la $F8 */
     default: return 0xFFFF;
     }
 }

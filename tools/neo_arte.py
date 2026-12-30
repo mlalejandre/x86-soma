@@ -255,6 +255,9 @@ png('motor/letras.png', letras()); png('ensamblador/graficos/letras.png', letras
 png('ensamblador/graficos/heroe.png', junta(cabe(H[0]), cabe(H[1])))
 sl = suelo(); png('ensamblador/graficos/suelo.png', [sl[y][:16] for y in range(16)] + [sl[y][16:32] for y in range(16)])
 png('vacio/graficos/heroe.png', junta(cabe(H[0]), cabe(H[1])))
+# SOMA_1421_NEOGEO_CALIBRA: las barras y la rejilla de la ROM de calibracion
+png('calibra/graficos/barra.png', lienzo(16, 64, (120, 200, 255)))
+png('calibra/graficos/rejilla.png', [[(255, 255, 255) if x in (0, 15) or y in (0, 63) else (255, 226, 110) if y % 16 == 0 else (255, 120, 60) if (x // 2 + y // 2) % 2 else (60, 70, 110) for x in range(16)] for y in range(64)])
 # ---------------------------------------------------------------- las voces: WAV de 16 bits a 18518 Hz
 def wav(ruta, m):
     HZ = 18518; b = b''.join(struct.pack('<h', max(-32000, min(32000, int(x * 32000)))) for x in m); ruta = os.path.join(D, ruta); os.makedirs(os.path.dirname(ruta), exist_ok=True)

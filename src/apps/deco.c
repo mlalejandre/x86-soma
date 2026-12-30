@@ -893,6 +893,7 @@ int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_
     if ((sis == DECO_SMS || sis == DECO_GG) && sumas) deco_sms_sumas(e.rom, tam);   /* SOMA_778 */
     if (sis == DECO_SNES && sumas) deco_snes_sumas(e.rom, tam);          /* SOMA_779 */
     if (sis == DECO_PCE && reves) deco_pce_al_reves(e.rom, tam);         /* SOMA_780: la carpeta va derecha; la ROM, como estaba */
+    if (sis == DECO_NG && reves) deco_ng_al_reves(e.rom, tam);           /* SOMA_1421_NEOGEO_CALIBRA: como en MAME */
     if (sis == DECO_GBA && sumas) deco_gba_sumas(e.rom, tam);            /* SOMA_781 */
     if (sis == DECO_WS && sumas) deco_ws_sumas(e.rom, tam);              /* SOMA_788 */
     /* es la original? */

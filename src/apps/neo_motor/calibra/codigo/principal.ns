@@ -1,0 +1,296 @@
+# SOMA_1421_NEOGEO_CALIBRA: la consola se mide a si misma. En la columna SOMA esta lo que da el emulador de SOMA; en AQUI, lo que da la maquina en la que
+# se esta ejecutando. Si algo no coincide en una consola de verdad, el que se equivoca es SOMA: con una foto de la pantalla se arregla.
+#   A: la pagina siguiente
+import motor
+
+barra = imagen("graficos/barra.png")
+cuadro_ = imagen("graficos/rejilla.png")
+
+struct Prueba:
+    nombre: ptr[u8]
+    rutina: func()                  # 16 veces la instruccion, y otra vez hasta que d7 llega a cero
+    dato: u32
+    vueltas: u16
+    soma: u16                       # las lineas que tarda en SOMA
+
+extern def _cal_nada()
+extern def _cal_lee()
+extern def _cal_pone()
+extern def _cal_lee8()
+extern def _cal_mult()
+extern def _cal_divi()
+extern def _cal_llama()
+extern def _cal_muchos()
+extern def _cal_gira()
+extern def _cal_mide(que: u32, dato: u32, n: u16) -> u16
+extern def _cal_un_cuadro_() -> u32
+extern def _cal_lineas() -> u32
+
+PRUEBAS: const Prueba[] = [
+    Prueba("Nada (nop)", _cal_nada, 0, 2075, 200),
+    Prueba("Leer el cartucho", _cal_lee, 0x000200, 1113, 200),
+    Prueba("Leer la memoria", _cal_lee, 0x10E000, 1113, 200),
+    Prueba("Escribir la memoria", _cal_pone, 0x10E000, 1113, 200),
+    Prueba("Leer la BIOS", _cal_lee, 0xC00000, 1113, 200),
+    Prueba("Leer el video", _cal_lee, 0x3C0002, 1113, 200),
+    Prueba("Escribir el video", _cal_pone, 0x3C0002, 1113, 200),
+    Prueba("Leer las paletas", _cal_lee, 0x401F00, 1113, 200),
+    Prueba("Escribir las paletas", _cal_pone, 0x401F00, 1113, 200),
+    Prueba("Leer el mando", _cal_lee8, 0x300000, 1113, 200),
+    Prueba("Multiplicar", _cal_mult, 0, 175, 199),
+    Prueba("Dividir", _cal_divi, 0, 66, 193),
+    Prueba("Llamar y volver", _cal_llama, 0, 277, 199),
+    Prueba("Ocho registros", _cal_muchos, 0x10E000, 125, 199),
+    Prueba("Mover ocho bits", _cal_gira, 0, 389, 199),
+]
+OTRAS: const ptr[u8][] = ["Vueltas en un cuadro", "Lineas en un cuadro", "La primera linea", "La ultima linea", "Aviso en la linea 100", "Ocho dibujos animados"]
+OTRAS_SOMA: const u16[] = [3270, 264, 248, 511, 371, 64]
+CUANTAS = len(PRUEBAS)
+medidas: u16[CUANTAS + 6]
+hecho: u8
+_aviso: u16
+
+def _al_aviso():
+    _aviso = VRAM_MODO >> 7
+
+def pon_fila(y: u16, nombre: ptr[u8], aqui: u16, soma: u16):
+    mal = 1 if aqui != soma else 0
+    escribe(2, y, nombre, mal)
+    escribe_num(25, y, aqui, 5, mal)
+    escribe_num(32, y, soma, 5, mal)
+    escribe(38, y, "<" if mal else " ", 1)
+
+def mide_todo():
+    escribe_centro(14, "Midiendo...")
+    espera(30)
+    VRAM_PASO = 0
+    for i in range(CUANTAS):
+        p = PRUEBAS[i]
+        VRAM_DIR = 0x8700           # un sitio que no se ve
+        medidas[i] = _cal_mide(u32(p.rutina), p.dato, p.vueltas)
+        VRAM_PASO = 1
+        espera(2)
+        VRAM_PASO = 0
+    VRAM_PASO = 1
+    medidas[CUANTAS] = u16(_cal_un_cuadro_())
+    espera(2)
+    l = _cal_lineas()
+    medidas[CUANTAS + 1] = bajo(l) - alto(l) + 1
+    medidas[CUANTAS + 2] = alto(l)
+    medidas[CUANTAS + 3] = bajo(l)
+    espera(2)
+    en_linea(100, _al_aviso)
+    espera(3)
+    medidas[CUANTAS + 4] = _aviso
+    sin_linea()
+    # las casillas animadas: cuantos cuadros tarda la cuenta en dar la vuelta
+    while VRAM_MODO & 7: espera_cuadro()
+    while not (VRAM_MODO & 7): espera_cuadro()
+    while VRAM_MODO & 7: espera_cuadro()
+    n: u16 = 0
+    while not (VRAM_MODO & 7):
+        n += 1
+        espera_cuadro()
+    while VRAM_MODO & 7:
+        n += 1
+        espera_cuadro()
+    medidas[CUANTAS + 5] = n
+    borra_fila(14)
+
+def pagina_numeros():
+    escribe_centro(2, "CALIBRACION DE LA CONSOLA")
+    escribe(25, 4, " AQUI")
+    escribe(32, 4, " SOMA")
+    mal = 0
+    for i in range(CUANTAS):
+        pon_fila(5 + i, PRUEBAS[i].nombre, medidas[i], PRUEBAS[i].soma)
+        if medidas[i] != PRUEBAS[i].soma: mal += 1
+    for i in range(6):
+        pon_fila(5 + CUANTAS + i, OTRAS[i], medidas[CUANTAS + i], OTRAS_SOMA[i])
+        if medidas[CUANTAS + i] != OTRAS_SOMA[i]: mal += 1
+    if mal: escribe_centro(27, "Lo rojo no coincide: haz una foto", 1)
+    else: escribe_centro(27, "Todo igual que en SOMA. A: sigue")
+
+def pagina_sprites():
+    escribe_centro(2, "SPRITES EN UNA LINEA")
+    escribe(2, 5, "Hay cien barras pintadas. En SOMA")
+    escribe(2, 7, "salen 96: de flecha a flecha.")
+    escribe(1, 11, "\x19")
+    escribe(37, 11, "\x19")
+    escribe_centro(27, "A: sigue")
+
+def pagina_encoger():
+    escribe_centro(2, "ENCOGER")
+    escribe(2, 5, "De izquierda a derecha, de 1 a 16")
+    escribe(2, 6, "puntos de ancho. Debajo, el alto.")
+    escribe_centro(27, "A: a medir otra vez")
+
+def principal():
+    colores: u16[4]
+    pon_paleta(0, paleta("motor/letras.png"))
+    pon_paleta(1, _ROJO)
+    pon_paleta(16, paleta("graficos/barra.png"))
+    pon_paleta(17, paleta("graficos/rejilla.png"))
+    COLOR_FONDO = color(3, 5, 10)
+    while True:
+        hecho = 0
+        borra_texto()
+        mide_todo()
+        pagina_numeros()
+        hecho = 1
+        while not (mando_nuevo & BOTON_A): espera_cuadro()
+        borra_texto()
+        pagina_sprites()
+        espera_cuadro()
+        while not (mando_nuevo & BOTON_A):
+            for i in range(100): pinta_encogido(barra, 10 + i * 3, 104, 1, 4, 16, 0, 0x1FF)
+            espera_cuadro()
+        borra_texto()
+        pagina_encoger()
+        espera_cuadro()
+        while not (mando_nuevo & BOTON_A):
+            x: i16 = 8
+            for i in range(16):
+                pinta_encogido(cuadro_, x, 64, 1, 1, 17, 0, i << 8 | 0xFF)
+                pinta_encogido(cuadro_, 8 + i * 19, 104, 1, 4, 17, 0, 0xF00 | i * 16 + 15)
+                x += i + 4
+            espera_cuadro()
+
+_ROJO: const u16[16] = [0x8000, 0x5F66, 0x8200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+# ---------------------------------------------------------------- lo que se mide. Con las interrupciones fuera, desde el principio de una linea
+asm:
+    _cal_mide:                                      ; d0: la rutina, d1: el dato, d2: las vueltas
+        movem.l d3-d7/a2-a6,-(sp)
+        move.l  d0,a0
+        move.l  d1,a1
+        move.w  d2,d7
+        subq.w  #1,d7
+        move.l  #$00010000,d3
+        move.w  #$AAAA,d1
+        move    #$2700,sr
+        move.b  d0,$300001
+    .a: move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$100,d0
+        bne     .a
+    .b: move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$101,d0
+        bne     .b
+        jsr     (a0)
+        move.w  $3C0006,d0
+        lsr.w   #7,d0
+        sub.w   #$101,d0
+        bpl     .c
+        add.w   #264,d0
+    .c: move.b  d0,$300001
+        move    #$2000,sr
+        ext.l   d0
+        movem.l (sp)+,d3-d7/a2-a6
+        rts
+    _cal_nada:
+        rept    16
+        nop
+        endr
+        dbra    d7,_cal_nada
+        rts
+    _cal_lee:
+        rept    16
+        move.w  (a1),d2
+        endr
+        dbra    d7,_cal_lee
+        rts
+    _cal_pone:
+        rept    16
+        move.w  d2,(a1)
+        endr
+        dbra    d7,_cal_pone
+        rts
+    _cal_lee8:
+        rept    16
+        move.b  (a1),d2
+        endr
+        dbra    d7,_cal_lee8
+        rts
+    _cal_mult:
+        rept    16
+        mulu.w  d1,d2
+        endr
+        dbra    d7,_cal_mult
+        rts
+    _cal_divi:
+        rept    16
+        move.l  d3,d2
+        divu.w  d1,d2
+        endr
+        dbra    d7,_cal_divi
+        rts
+    _cal_llama:
+        rept    16
+        bsr     _cal_vuelve
+        endr
+        dbra    d7,_cal_llama
+    _cal_vuelve:
+        rts
+    _cal_muchos:
+        rept    16
+        movem.l (a1),d0/d2/d4-d6/a2-a4
+        endr
+        dbra    d7,_cal_muchos
+        rts
+    _cal_gira:
+        rept    16
+        lsl.l   #8,d2
+        endr
+        dbra    d7,_cal_gira
+        rts
+    _cal_un_cuadro_:                                ; cuantas vueltas da esto mientras pasa un cuadro entero
+        move    #$2700,sr
+        move.b  d0,$300001
+        moveq   #0,d1
+    .a: move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$100,d0
+        bne     .a
+    .b: move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$101,d0
+        bne     .b
+    .c: addq.l  #1,d1
+        move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$100,d0
+        bne     .c
+    .d: addq.l  #1,d1
+        move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   #$101,d0
+        bne     .d
+        move.b  d0,$300001
+        move    #$2000,sr
+        move.l  d1,d0
+        rts
+    _cal_lineas:                                    ; la mas baja, y en los bits bajos, la mas alta
+        move.l  d3,-(sp)
+        move    #$2700,sr
+        move.b  d0,$300001
+        moveq   #-1,d1
+        moveq   #0,d2
+        move.w  #20000,d3
+    .a: move.w  $3C0006,d0
+        lsr.w   #7,d0
+        cmp.w   d1,d0
+        bcc     .b
+        move.w  d0,d1
+    .b: cmp.w   d2,d0
+        bls     .c
+        move.w  d0,d2
+    .c: dbra    d3,.a
+        move.b  d0,$300001
+        move    #$2000,sr
+        move.w  d1,d0
+        swap    d0
+        move.w  d2,d0
+        move.l  (sp)+,d3
+        rts

@@ -40,6 +40,7 @@ struct cap {
     uint32_t nejec, ejec_base, nzejec, cuadros_expl, tramos, tramos_nuevos, ramas;
     uint32_t estaticos, vectores, tablas, entradas, zestaticos;
     struct tabla *tab; uint32_t ntab, tab_cap; uint8_t *tabmap;
+    uint8_t *der;                                                     /* SOMA_1421_NEOGEO_CALIBRA: el .neo con la P derecha, si la trae como MAME (los bytes de cada palabra cambiados) */
     uint8_t *bios;                                                    /* SOMA_1402: se jugo con la de SOMA (0: con la del jugador) */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
@@ -141,7 +142,6 @@ static int juega(struct cap *c, const struct deco_es *es)
     }
     const uint8_t *pz[NGP_N] = { bios, 0, 0, 0 }; uint32_t ptam[NGP_N] = { bn, 0, 0, 0 };
     if (ng_carga(s, c->todo, c->todo_n, pz, ptam, 0)) return DECO_E_ROM;
-    if (s->p_swap) return DECO_E_ROM;                                  /* una ROM P con los bytes de cada palabra cambiados: no se desmonta */
     ng_son_pon_salida(&s->son, 44100);
     s->deco_traza = traza68; s->deco_ztraza = trazaz; s->deco_ctx = c;
     int16_t tmp[4096];
@@ -624,6 +624,7 @@ static const char *const LEEME =
 static void libera_cap(struct cap *c)
 {
     if (c->s) deco_free(c->s);
+    if (c->der) deco_free(c->der);
     if (c->v) deco_free(c->v);
     if (c->ini) deco_free(c->ini);
     if (c->zini) deco_free(c->zini);
@@ -642,17 +643,26 @@ static int mfs_pon_copia(struct mfs *m, const char *ruta, const uint8_t *d, uint
     return mfs_pon(m, ruta, x, n);
 }
 
+/* SOMA_1421_NEOGEO_CALIBRA: la ROM P trae los bytes de cada palabra cambiados (asi las guarda MAME) */
+static int ng_reves(const uint8_t *rom, uint32_t n) { return n > CAB + 0x108u && rom[CAB + 0x100] == 'E' && rom[CAB + 0x101] == 'N'; }
+void deco_ng_al_reves(uint8_t *rom, uint32_t n)
+{
+    struct ng_neo h; if (ng_neo_cabecera(rom, n, &h)) return;
+    for (uint32_t i = CAB; i + 1 < CAB + h.p && i + 1 < n; i += 2) { uint8_t t = rom[i]; rom[i] = rom[i + 1]; rom[i + 1] = t; }
+}
 int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura)
 {
     struct ng_neo h;
     if (n > NG_ROM_MAX || ng_neo_cabecera(rom, n, &h)) { derr(err, cap_err, "Esto no es un juego de Neo Geo (.neo).", "", ""); return DECO_E_ROM; }
     uint32_t total = CAB + h.p + h.s + h.m + h.v1 + h.v2 + h.c;
-    struct cap *c = (struct cap *)*captura;
+    struct cap *c = (struct cap *)*captura; const uint8_t *orig = rom;
+    if (c && c->der) rom = c->der;
     if (!c) {
         c = (struct cap *)deco_alloc((uint32_t)sizeof *c);
         if (!c) return DECO_E_MEMORIA;
         dzero(c, sizeof *c);
+        if (ng_reves(rom, n)) { if (!(c->der = (uint8_t *)deco_alloc(n))) { deco_free(c); return DECO_E_MEMORIA; } dmov(c->der, rom, n); deco_ng_al_reves(c->der, n); rom = c->der; }   /* la carpeta va derecha; el .neo se monta como estaba */
         c->todo = rom; c->todo_n = n; c->h = h; c->p_tam = h.p;
         c->p_dir2 = h.p > 0x100000u ? (h.p - 0x100000u > 0x100000u ? 0x100000u : h.p - 0x100000u) : 0;
         c->n = c->p_dir2 ? 0x200000u + c->p_dir2 : h.p;
@@ -667,7 +677,7 @@ int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         c->rom = c->v;
         int x = juega(c, es);
         if (x) {
-            if (x == DECO_E_ROM) derr(err, cap_err, "La Neo Geo no arranca con este juego (o su ROM P tiene los bytes cambiados de orden).", "", "");
+            if (x == DECO_E_ROM) derr(err, cap_err, "La Neo Geo no arranca con este juego.", "", "");
             libera_cap(c); deco_free(c); return x;
         }
         *captura = c;
@@ -679,7 +689,7 @@ int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     const uint32_t *G = grises16();
     struct tx mapa; dzero(&mapa, sizeof mapa);
     tx_pon(&mapa, "# mapa.txt: lo que lee el Deconstructor de SOMA para volver a montar el juego. No lo cambies.\n");
-    tx_pon(&mapa, "formato: 1\nconsola: ng\nrom: "); tx_num(&mapa, n); tx_pon(&mapa, "\ncpu: 68000\n");
+    tx_pon(&mapa, "formato: 1\nconsola: ng\nrom: "); tx_num(&mapa, n); tx_pon(&mapa, "\ncpu: 68000\n"); if (c->der) tx_pon(&mapa, "bits: al reves   (la ROM P viene como en MAME, con los bytes de cada palabra cambiados: la carpeta va derecha y el .neo se monta como estaba)\n");
     struct tx cod; dzero(&cod, sizeof cod);
     /* la cabecera del .neo */
     { struct tx t; dzero(&t, sizeof t);
@@ -774,7 +784,7 @@ int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         struct tx t; dzero(&t, sizeof t);
         tx_pon(&t, "# juego.txt: hecho por el Deconstructor de SOMA (formato 1)\n");
         tx_pon(&t, "titulo: "); tx_pon(&t, nombre); tx_pon(&t, "\nconsola: Neo Geo\n");
-        tx_pon(&t, "tama\303\261o: "); tx_num(&t, n); tx_pon(&t, " bytes\ncrc32: "); tx_hex(&t, deco_crc32(rom, n), 8); tx_pon(&t, "\nsha256: "); tx_sha(&t, rom, n); tx_c(&t, '\n');
+        tx_pon(&t, "tama\303\261o: "); tx_num(&t, n); tx_pon(&t, " bytes\ncrc32: "); tx_hex(&t, deco_crc32(orig, n), 8); tx_pon(&t, "\nsha256: "); tx_sha(&t, orig, n); tx_c(&t, '\n');
         tx_pon(&t, "nombre en el .neo: "); tx_pon(&t, h.nombre); tx_pon(&t, "\nfabricante: "); tx_pon(&t, h.fabricante); tx_pon(&t, "\na\303\261o: "); tx_num(&t, h.anio);
         tx_pon(&t, "\nNGH: "); tx_hex(&t, h.ngh, 4); tx_pon(&t, "\nROM: P "); tx_num(&t, h.p); tx_pon(&t, ", S "); tx_num(&t, h.s); tx_pon(&t, ", M "); tx_num(&t, h.m);
         tx_pon(&t, ", V1 "); tx_num(&t, h.v1); tx_pon(&t, ", V2 "); tx_num(&t, h.v2); tx_pon(&t, ", C "); tx_num(&t, h.c); tx_pon(&t, " bytes\n");

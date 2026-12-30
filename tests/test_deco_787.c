@@ -137,6 +137,14 @@ int main(int argc, char **argv)
     if (x) printf("   rehace: %d %s\n", x, err);
     CHECK(!x && r.identica && r.rom_hecha && r.rom_tam == N && !memcmp(r.rom_hecha, neo, N) && !strcmp(r.rom_nombre, "reconstruida.neo"));
     deco_res_libera(&r);
+    /* SOMA_1421_NEOGEO_CALIBRA: la ROM P como la guarda MAME, con los bytes de cada palabra cambiados: la misma carpeta, y el .neo sale como estaba */
+    { static uint8_t rev[sizeof neo]; memcpy(rev, neo, N); for (uint32_t i = 4096; i < 4096 + P; i += 2) { rev[i] = neo[i + 1]; rev[i + 1] = neo[i]; }
+      char *antes = strdup(p0); struct deco_res q; for (int i = 0; i < nA; i++) free(A[i].d);
+      nA = 0; x = deco_deshace(DECO_NG, rev, N, "Prueba de Neo Geo", 0, &ES, &q, err, sizeof err); if (x) printf("   al reves: %d %s\n", x, err);
+      CHECK(!x && q.identica && !strcmp(antes, texto("codigo/p_00.asm")) && strstr(texto("mapa.txt"), "bits: al reves")); if (!x) deco_res_libera(&q);
+      x = deco_rehace(&ES, &q, err, sizeof err); CHECK(!x && q.identica && q.rom_tam == N && !memcmp(q.rom_hecha, rev, N)); if (!x) deco_res_libera(&q);
+      free(antes); for (int i = 0; i < nA; i++) free(A[i].d);
+      nA = 0; x = deco_deshace(DECO_NG, neo, N, "Prueba de Neo Geo", 0, &ES, &q, err, sizeof err); CHECK(!x); if (!x) deco_res_libera(&q); p0 = texto("codigo/p_00.asm"); }
     /* un pixel de un sprite va a la ROM C */
     { int k = busca("tiles/sprites_000.png");
       uint32_t w, h; const char *e = 0; uint32_t *px = k >= 0 ? deco_png_lee(A[k].d, A[k].n, &w, &h, &e) : 0;
