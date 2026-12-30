@@ -637,6 +637,7 @@ def pon_paletas_personajes():
 _rehaz: u8
 nivel_actual: u8
 def _refresca():
+    if _rehaz & 2: manda(_son_mus)                                      # con otro sonido, el Z80 empieza de cero
     _rehaz = 0
     n = nivel
     for p in planos:
@@ -756,8 +757,24 @@ def una_partida():
     acaba_partida()
     pantalla_fin()
 
+_est_pide: u8[8]                        # lo escribe el estudio: las ordenes, y cuantas son
+_est_n: u8
+# SOMA_1414_NEOGEO_MUSICA: la sala de sonido del estudio
+_est_sala: u8
+def _sala_de_sonido():
+    _pantalla_negra()
+    escribe_centro(12, "SALA DE SONIDO")
+    _est_sala = 0xA5
+    while True:
+        for i in range(_est_n):
+            manda(_est_pide[i])
+        _est_n = 0
+        espera_cuadro()
+
 # El juego entero
 def juego_completo():
+    if VIVO and PRUEBA_SONIDO:                                          # el estudio: solo tocar lo que pida
+        _sala_de_sonido()
     if VIVO and PRUEBA_NIVEL < 255:                                     # el estudio: solo este nivel, una vez y otra
         while True:
             puntos = 0

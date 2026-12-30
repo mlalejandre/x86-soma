@@ -25,7 +25,7 @@ int  nj_pinta(int x, int y, int w, int h, int r[4]);
 
 enum { NJ_PAUSA = 1, NJ_SIGUE, NJ_PASO, NJ_REINICIA, NJ_PARA, NJ_IR, NJ_REPITE, NJ_SONIDO, NJ_MIDE };
 void nj_orden(int o, uint32_t v);         /* NJ_IR: a ese cuadro, y en pausa; NJ_SONIDO y NJ_MIDE: 0 o 1 */
-void nj_abre(const char *neo, int vivo);  /* vivo: el mismo programa con otros datos; sigue por donde iba */
+void nj_abre(const char *neo, int vivo);  /* vivo: el mismo programa con otros datos; sigue por donde iba. Con 2, tambien es otro el sonido (SOMA_1414_NEOGEO_MUSICA) */
 /* la memoria del 68000 ($100000-$10FFFF) como estaba la ultima vez que se miro (nj_mira: que se mire). 0 si aun no hay */
 void nj_mira(int si);
 int  nj_ram(uint8_t *o);

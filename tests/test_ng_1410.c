@@ -129,7 +129,7 @@ int main(void)
         for (int v = 0; v < V; v++) {
             int i = busca(Q[azar(&s) % 8]); uint8_t *era = F[i].d; uint32_t n0 = F[i].n, n = n0; uint8_t *b = malloc(n + 200); memcpy(b, era, n);
             for (int k = 1 + (int)(azar(&s) % 5); k-- && n > 30; ) { uint32_t p = azar(&s) * 7 % (n - 20), l = 1 + azar(&s) % 15; switch (azar(&s) % 4) { case 0: b[p] = (uint8_t)"0123456789*/.:=@ -()x\n#abc"[azar(&s) % 27]; break; case 1: memmove(b + p, b + p + l, n - p - l); n -= l; break; case 2: { uint32_t q = azar(&s) * 5 % (n - 20); uint8_t c[16]; memcpy(c, b + q, l); if (n + l < n0 + 180) { memmove(b + p + l, b + p, n - p); memcpy(b + p, c, l); n += l; } break; } default: b[p] = (uint8_t)azar(&s); } }
-            b[n] = 0; F[i].d = b; F[i].n = n; struct nson_res so; struct ndat_res da; int x = nson_hace(&ES, F[ip].d, F[ip].n, &so); if (!x) { x = ndat_hace(&ES, F[ip].d, F[ip].n, &so, 1, &da); CK((x == 0) == (da.nerr == 0), "errores: %d, %d", x, da.nerr); ndat_libera(&da); } else CK(so.nerr > 0, "errores: %d", so.nerr);
+            b[n] = 0; F[i].d = b; F[i].n = n; struct nson_res so; struct ndat_res da; int x = nson_hace(&ES, F[ip].d, F[ip].n, 1, &so); if (!x) { x = ndat_hace(&ES, F[ip].d, F[ip].n, &so, 1, &da); CK((x == 0) == (da.nerr == 0), "errores: %d, %d", x, da.nerr); ndat_libera(&da); } else CK(so.nerr > 0, "errores: %d", so.nerr);
             bien += !x; nson_libera(&so); free(b); F[i].d = era; F[i].n = n0;
         }
         printf("   %d carpetas estropeadas; %d siguen valiendo\n", V, bien);

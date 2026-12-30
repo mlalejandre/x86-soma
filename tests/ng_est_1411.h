@@ -87,7 +87,7 @@ void wi_free(struct wimg *o) { free(o->px); o->px = 0; }
 /* ---- la consola y los trabajos, como md_estudio.inc y md_atras.inc pero en el acto */
 static struct ng *N; static uint8_t t_bios[NG_BIOS_TAM], t_sfix[NG_SFIX_TAM]; static uint8_t *t_rom;
 static struct nj_estado J; static uint8_t *t_est[60]; static uint32_t t_est_c[60], t_ent[3700]; static uint32_t t_rep; static int t_mira, t_viva;
-static int t_trab, t_op; static struct nj_res t_res; static uint8_t t_ram[65536]; static int t_hay_ram; static uint32_t t_abiertas, t_vivas, t_boton;
+static int t_trab, t_op; static struct nj_res t_res; static uint8_t t_ram[65536]; static int t_hay_ram; static uint32_t t_abiertas, t_vivas, t_boton, t_ruido;
 static char t_carp[200];
 static int es_e(void *c, const char *r, const uint8_t *d, uint32_t n) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); return vfs_write(b, (const char *)d, n) < 0 ? -1 : 0; }
 static int es_l(void *c, const char *r, uint8_t **d) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); uint32_t n; char *t = vfs_read_alloc(b, &n); if (!t) return -1; *d = (uint8_t *)t; return (int)n; }
@@ -104,7 +104,7 @@ static void t_cuadro(uint32_t b)
 {
     uint32_t c = J.cuadro; if (c % 60 == 0) { int i = c / 60 % 60; if (!t_est[i]) t_est[i] = malloc(ng_estado_tam()); ng_estado_guarda(N, t_est[i], ng_estado_tam()); t_est_c[i] = c + 1; }
     if (c < t_rep) b = t_ent[c % 3600]; else { t_rep = 0; t_ent[c % 3600] = b; J.ultimo = c + 1; }
-    static int16_t s[8192]; N->mandos[0] = (uint16_t)b; ng_cuadro(N); ng_son_saca(&N->son, s, 4096); J.cuadro = c + 1; J.seq++; J.repite = t_rep > J.cuadro; if (t_mira && c % 10 == 5) { memcpy(t_ram, N->ram, 65536); t_hay_ram = 1; }
+    static int16_t s[8192]; N->mandos[0] = (uint16_t)b; ng_cuadro(N); { int k = ng_son_saca(&N->son, s, 4096); for (int i = 0; i < k * 2; i++) t_ruido += (uint32_t)abs(s[i]) > 300; } J.cuadro = c + 1; J.seq++; J.repite = t_rep > J.cuadro; if (t_mira && c % 10 == 5) { memcpy(t_ram, N->ram, 65536); t_hay_ram = 1; }
 }
 static int t_carga(const char *neo) { int i = busca(neo); if (i < 0) return 0; free(t_rom); t_rom = malloc(F[i].n); memcpy(t_rom, F[i].d, F[i].n); const uint8_t *pz[NGP_N] = { t_bios, t_sfix, 0, 0 }; uint32_t pt[NGP_N] = { NG_BIOS_TAM, NG_SFIX_TAM, 0, 0 }; int x = ng_carga(N, t_rom, F[i].n, pz, pt, 0); ng_son_pon_salida(&N->son, 48000); N->destino = N->pantalla; ng_mide(N, 1); return !x; }
 void nj_estado(struct nj_estado *e) { *e = J; if (N && J.puesto) { e->med = N->med; e->medida = 1; e->hay_cpu = t_hay_ram; e->pc = N->cpu.pc; for (int i = 0; i < 8; i++) { e->d[i] = N->cpu.d[i]; e->a[i] = N->cpu.a[i]; } } }
@@ -127,7 +127,7 @@ void nj_orden(int o, uint32_t v)
 }
 void nj_abre(const char *neo, int vivo)
 {
-    uint8_t *e = 0; if (vivo && J.jugando) { e = malloc(ng_estado_tam()); ng_estado_guarda(N, e, ng_estado_tam()); t_vivas++; } else { J.cuadro = J.ultimo = 0; J.pausa = 0; memset(t_est_c, 0, sizeof t_est_c); t_hay_ram = 0; }
+    uint8_t *e = 0; if (vivo && J.jugando) { e = malloc(ng_estado_tam()); ng_estado_guarda(N, e, ng_estado_tam()); if (vivo > 1) { ng_estado_z80_nuevo(e, ng_estado_tam()); J.cuadro = J.ultimo = 0; memset(t_est_c, 0, sizeof t_est_c); } t_vivas++; } else { J.cuadro = J.ultimo = 0; J.pausa = 0; memset(t_est_c, 0, sizeof t_est_c); t_hay_ram = 0; }
     J.puesto = 1; J.jugando = t_carga(neo); J.fps = 60; t_abiertas++; if (e) { CK(!ng_estado_carga(N, e, ng_estado_tam()), "la partida vale en el cartucho cambiado"); free(e); }
 }
 void nj_mira(int si) { t_mira = si; }

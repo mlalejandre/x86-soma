@@ -204,12 +204,13 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_BARRA, A_MENU, A_POP, A_POP_CIERRA, A_SINO, A_TEXTO, A_DLG_OK, A_DLG_NO, A_DLG_NADA, A_ERROR, A_PROY, A_PROY_MENU, A_PLANT, A_NUEVO_NOM, A_NUEVO, A_BORRA, A_COPIA, A_RENOM, A_EDITOR,
        A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N,
        A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA,   /* SOMA_1412_NEOGEO_NIVELES */
-       A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA };   /* SOMA_1413_NEOGEO_DIBUJO */
-enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL };                         /* para que se monta */
+       A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
+       A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP };   /* SOMA_1414_NEOGEO_MUSICA */
+enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL, M_SONIDO };                         /* para que se monta */
 static int g_monta, g_monta_luego, g_listo; static uint32_t g_monta_ms, g_monta_tam, g_monta_ins, g_monta_avi;
 static char g_prueba_n[32]; static int g_prueba_x = -1, g_prueba_y;        /* el nivel en el que empieza lo que esta en marcha */
 static uint32_t g_sim; static char g_err_t[8][220]; static int g_nerr;     /* los simbolos del programa en marcha; los errores del ultimo montaje */
-static uint8_t *g_ram; static uint32_t g_dir_nivel, g_dir_jug, g_dir_rehaz;
+static uint8_t *g_ram; static uint32_t g_dir_nivel, g_dir_jug, g_dir_rehaz, g_dir_sala, g_dir_pide, g_dir_npide;
 static int g_anim; static uint64_t g_t0;                                   /* la animacion que se ve */
 
 static int hay_proy(void) { return g_pant == P_PROY; }
@@ -225,9 +226,12 @@ static uint32_t simbolo(const char *t, const char *n)
     return 0;
 }
 static char *lee_salida(const char *rel, uint32_t *n) { char r[320]; completa(r, sizeof r, rel); uint32_t k = 0; char *t = vfs_size(r) > 0 ? vfs_read_alloc(r, &k) : 0; if (!t) return 0; char *o = (char *)kmalloc(k + 1); if (o) { memcpy(o, t, k); o[k] = 0; } kfree(t); if (n) *n = k; return o; }
+static int g_sala, g_toca, g_can_de, g_tocar_al_montar; static uint32_t g_can_mudos; static char g_can_n[32];   /* SOMA_1414: neo_est_son.inc */
+static void son_montado(void); static void son_antes_de_montar(void);
 static void prueba_escribe(void)                                          /* salida/prueba.txt: lo lee neo_dat.c al montar */
 {
     char t[120] = "vivo\n", r[320]; if (g_prueba_n[0]) { cat(t, "nivel ", sizeof t); cat(t, g_prueba_n, sizeof t); cat(t, "\n", sizeof t); if (g_prueba_x >= 0) { cat(t, "sitio ", sizeof t); num(t, sizeof t, g_prueba_x); cat(t, " ", sizeof t); num(t, sizeof t, g_prueba_y); cat(t, "\n", sizeof t); } }
+    if (g_sala) { cat(t, "sonido\n", sizeof t); if (g_toca && g_can_n[0]) { cat(t, "cancion ", sizeof t); cat(t, g_can_n, sizeof t); cat(t, " ", sizeof t); num(t, sizeof t, g_can_de); cat(t, " ", sizeof t); num(t, sizeof t, (int64_t)g_can_mudos); cat(t, "\n", sizeof t); } }
     completa(r, sizeof r, "salida"); (void)vfs_unid_mkdir(r); completa(r, sizeof r, "salida/prueba.txt"); (void)vfs_write(r, t, sl(t));
 }
 static void texto_cierra(void); static uint32_t g_ce_ver;                  /* del archivo que tiene el editor de textos */
@@ -235,11 +239,11 @@ static void monta(int para)
 {
     if (!hay_proy()) return;
     if (g_monta) { if (!g_monta_luego || para == M_JUGAR || para == M_NIVEL) g_monta_luego = para; return; }
-    texto_cierra(); vuelca(1); if (para != M_EXPORTA) prueba_escribe();
+    texto_cierra(); vuelca(1); if (para != M_EXPORTA) { son_antes_de_montar(); prueba_escribe(); }
     if (!nj_trabaja(para == M_EXPORTA ? 5 : 4, g_carpeta, g_nombre, 0)) { g_monta_luego = para; return; }
     g_monta = para; g_cambio = 0; g_ver++;
 }
-static void empieza_a_jugar(int para) { g_foco_juego = 1; g_listo = 0; monta(para); }
+static void empieza_a_jugar(int para) { g_sala = 0; g_toca = 0; g_foco_juego = 1; g_listo = 0; monta(para); }
 /* por donde va la partida: que nivel y donde esta el jugador */
 static int donde_va(char *niv, uint32_t cap, int *x, int *y)
 {
@@ -257,22 +261,32 @@ static void lee_errores(void)
     for (char *p = t; *p && g_nerr < 8; ) { char *e = p; while (*e && *e != '\n') e++; char c = *e; *e = 0; if (*p) cpy(g_err_t[g_nerr++], p, sizeof g_err_t[0]); p = c ? e + 1 : e; }
     kfree(t);
 }
+/* si cambian de sitio las cosas del programa y de la memoria, la partida no vale. Los nombres del Z80 y de las voces no cuentan: con otro sonido, se reinicia */
+static uint32_t suma_sim(const char *t)
+{
+    uint32_t h = 2166136261u;
+    for (const char *p = t; *p; ) { const char *e = p; while (*e && *e != '\n') e++; const char *s = p; while (s < e && *s != ' ') s++; if (!(e - s > 2 && (s[1] == 'm' || s[1] == 'v'))) h = suma_h(h, (const uint8_t *)p, (uint32_t)(e - p)); p = *e ? e + 1 : e; }
+    return h;
+}
+static uint32_t g_sim_son;
 static void monta_acaba(const struct nj_res *r)
 {
     int para = g_monta; g_monta = 0; g_ver++; fi_olvida("salida/informe.txt"); fi_olvida("salida/errores.txt"); fi_olvida("salida/indice.txt"); fi_olvida("salida/generado.asm");
     if (r->r) { lee_errores(); if (!g_nerr) { cpy(g_err_t[0], r->err[0] ? r->err : "No se pudo montar.", sizeof g_err_t[0]); g_nerr = 1; } if (para != M_VIVO) g_foco_juego = 0; g_monta_luego = 0; return; }
     g_nerr = 0; g_monta_ms = r->ms; g_monta_tam = r->tam; g_monta_ins = r->instrucciones; g_monta_avi = r->avisos;
     if (para == M_EXPORTA) { avisa("Exportado: salida/juego.neo y, en salida/chips, un archivo por chip."); return; }
-    char neo[320]; completa(neo, sizeof neo, NEO_PROY_NEO); uint32_t n = 0; char *t = lee_salida("salida/simbolos.txt", &n); uint32_t h = t ? suma_h(2166136261u, (const uint8_t *)t, n) : 0;
+    char neo[320]; completa(neo, sizeof neo, NEO_PROY_NEO); uint32_t n = 0; char *t = lee_salida("salida/simbolos.txt", &n); uint32_t h = t ? suma_sim(t) : 0;
+    char *sa = lee_salida("salida/sonido.asm", &n); uint32_t hs = sa ? suma_h(2166136261u, (const uint8_t *)sa, n) : 0; int son = hs != g_sim_son; if (sa) kfree(sa);
     uint32_t jn = 0; char *ju = 0; (void)jn; (void)ju;
     nj_estado(&g_j); int marcha = g_j.puesto && (g_j.jugando || g_j.cargando);
-    if (para == M_VIVO && marcha && h == g_sim) { nj_abre(neo, 1); nj_ram_pon(g_dir_rehaz, 1, 1); }
+    if (para == M_VIVO && marcha && g_sala && h != g_sim) { if (t) kfree(t); g_sim = 0; g_tocar_al_montar |= g_toca; monta(M_SONIDO); return; }
+    if (para == M_VIVO && marcha && h == g_sim) { nj_abre(neo, son ? 2 : 1); g_sim_son = hs; if (g_sala) son_montado(); else nj_ram_pon(g_dir_rehaz, son ? 3 : 1, 1); }
     else if (para == M_VIVO && marcha) {
         /* otro programa u otras medidas: no vale la partida que habia. Si solo han cambiado los datos, vuelve al mismo sitio */
         char niv[32]; int x, y; if (g_cambio_cod || !donde_va(niv, sizeof niv, &x, &y)) { g_listo = 1; g_cambio_cod = 0; }
         else { cpy(g_prueba_n, niv, sizeof g_prueba_n); g_prueba_x = x; g_prueba_y = y; g_sim = 0; kfree(t); g_monta_luego = 0; monta(M_NIVEL); return; }
-    } else if (para != M_VIVO) { g_sim = h; g_cambio_cod = 0; g_listo = 0; nj_abre(neo, 0); nj_orden(NJ_MIDE, 1); nj_mira(1); }
-    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); } kfree(t); }
+    } else if (para != M_VIVO) { g_sim = h; g_sim_son = hs; g_cambio_cod = 0; g_listo = 0; nj_abre(neo, 0); nj_orden(NJ_MIDE, 1); nj_mira(1); if (g_sala) son_montado(); }
+    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); g_dir_sala = simbolo(t, "_est_sala"); g_dir_pide = simbolo(t, "_est_pide"); g_dir_npide = simbolo(t, "_est_n"); } kfree(t); }
 }
 
 /* ---------------------------------------------------------------- menus y cuadros */
@@ -287,8 +301,8 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM };
-enum { SQ_NADA, SQ_DIBUJO };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN };
+enum { SQ_NADA, SQ_DIBUJO, SQ_WAV };
 static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
 

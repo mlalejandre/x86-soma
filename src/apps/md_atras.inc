@@ -88,7 +88,8 @@ static void nj_ordena(int o)
     case O_NJ_PON: nj_aplica_pon(); break;
     case O_NJ_VIVO: {                                                    /* otro cartucho, la misma partida */
         uint32_t k = 0; uint8_t *b = g_jugando && S == &EMU_NG ? estado_saca(&k) : 0;
-        int pa = g_pausa; carga_rom(); g_pausa = pa;
+        int pa = g_pausa, son = (int)g_nj_arg; carga_rom(); g_pausa = pa;
+        if (b && son) { ng_estado_z80_nuevo(b, k); nj_olvida(); }          /* SOMA_1414: con otro sonido, lo de antes ya no se puede repetir */
         if (b) { if (g_jugando && !estado_mete(b, k)) { g_nj_vivo = 1; if (g_pausa) nj_ve_a(g_nj_cua); } else nj_olvida(); kfree(b); }
         else nj_olvida();
         break; }

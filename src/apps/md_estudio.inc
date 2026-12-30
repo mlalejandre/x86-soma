@@ -59,7 +59,7 @@ void nj_abre(const char *neo, int vivo)
     md_app_init();
     if (g_jugando && !g_nj_on) vivo = 0;
     if (!g_njb) { g_njb = (uint32_t (*)[2])kmalloc(NJ_ENT * sizeof *g_njb); if (g_njb) memset(g_njb, 0, NJ_ENT * sizeof *g_njb); }
-    if (vivo && g_jugando) { cpy(g_ruta_pedida, neo, sizeof g_ruta_pedida); g_ult_tick = timer_get_uptime_ms(); g_orden = O_NJ_VIVO; ++g_ver; return; }
+    if (vivo && g_jugando) { cpy(g_ruta_pedida, neo, sizeof g_ruta_pedida); g_ult_tick = timer_get_uptime_ms(); g_nj_arg = vivo > 1; /* SOMA_1414_NEOGEO_MUSICA */ g_orden = O_NJ_VIVO; ++g_ver; return; }
     nj_olvida(); g_nj_hay_ram = 0; g_nj_vivo = 0;
     md_app_abre(neo); g_nj_on = 1; g_pausa = 0; g_guia_t = 0;
 }

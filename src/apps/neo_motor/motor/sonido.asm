@@ -1,5 +1,5 @@
 ; El programa del sonido, para el Z80. Toca una cancion (hasta 4 canales FM, 3 sencillos y 6 de voces) y encima, hasta 4 efectos a la vez.
-; Ordenes: 1 callar todo y 3 empezar de cero (las dos son de la BIOS); 4 parar la musica; de $20 a $7F, un efecto; de $80 en adelante, una cancion.
+; Ordenes: 1 callar todo y 3 empezar de cero (las dos son de la BIOS); 4 parar la musica; 5 una nota suelta; de $20 a $7F, un efecto; de $80 en adelante, una cancion.
 ; Los datos los hace SOMA en salida/sonido.asm. Cada voz es una lista de bytes:
 ;   0-95 una nota (dura lo que diga la ultima duracion)   96 callar   97 n duracion   98 n instrumento   99 n volumen (0-15)
 ;   100 n lados (1 derecha, 2 izquierda, 3 los dos)   101 dir seguir en otro sitio   102 fin   103 n deslizar   104 seguir igual
@@ -19,7 +19,13 @@ V_BANCO = 14
 V_SUENA = 15                            ; 1: hay una nota puesta
 
         seccion ramz
-z_orden: ds.b 1
+; SOMA_1414_NEOGEO_MUSICA: la cola y la nota suelta
+z_cola:  ds.b 16                        ; las ordenes que han llegado y aun no se han hecho. Va lo primero, para que empiece en $xx00
+z_llega: ds.b 2                         ; donde va la siguiente
+z_toca_: ds.b 2                         ; cual es la que toca
+z_falta: ds.b 1                         ; cuantos datos faltan de la orden 5
+z_datos: ds.b 5
+z_nota_: ds.b 8                         ; la nota de prueba, como una voz
 z_tic:   ds.b 1
 z_voces: ds.b Z_VOCES*16
 z_robado: ds.b 13                       ; por canal: 1, lo tiene un efecto
@@ -39,20 +45,29 @@ z_efecto: ds.b 1                        ; a que voz de efecto le toca
 
         org     $66                     ; ha llegado una orden
         push    af
+        push    hl
         in      a,($00)
-        ld      (z_orden),a
+        ld      hl,(z_llega)
+        ld      (hl),a
+        inc     l
+        res     4,l
+        ld      (z_llega),hl
         out     ($0C),a
+        pop     hl
         pop     af
         retn
 
 z_inicio:
         ld      sp,$FFFC
         im      1
-        ld      hl,z_orden              ; la memoria, a cero
-        ld      de,z_orden+1
+        ld      hl,z_cola               ; la memoria, a cero
+        ld      de,z_cola+1
         ld      bc,$07E0
         ld      (hl),0
         ldir
+        ld      hl,z_cola
+        ld      (z_llega),hl
+        ld      (z_toca_),hl
         call    z_calla
         ld      d,$26                   ; el temporizador B: 116 pasos de 144 millonesimas
         ld      e,140
@@ -63,9 +78,17 @@ z_inicio:
         out     ($08),a                 ; ya se pueden recibir ordenes
         ei
 z_bucle:
-        ld      a,(z_orden)
-        or      a
-        call    nz,z_ordena
+        ld      hl,(z_toca_)
+        ld      a,(z_llega)
+        cp      l
+        jr      z,.nada
+        ld      a,(hl)
+        inc     l
+        res     4,l
+        ld      (z_toca_),hl
+        call    z_ordena
+        jr      z_bucle
+.nada:
         ld      a,(z_tic)
         or      a
         jr      z,z_bucle
@@ -81,8 +104,9 @@ z_bucle:
 ; ---------------------------------------------------------------- las ordenes
 z_ordena:
         ld      c,a
-        xor     a
-        ld      (z_orden),a
+        ld      a,(z_falta)             ; es un dato de la orden 5?
+        or      a
+        jr      nz,z_dato
         ld      a,c
         cp      3
         jp      z,z_inicio
@@ -90,10 +114,50 @@ z_ordena:
         jp      z,z_calla
         cp      4
         jp      z,z_para
+        cp      5
+        jr      z,.cinco
         cp      $20
         ret     c
         cp      $80
-        jr      c,z_ef
+        jp      c,z_ef
+        jr      z_cancion
+.cinco: ld      (z_falta),a
+        ret
+
+z_dato: dec     a                       ; canal, instrumento, volumen, lo que dura y la nota: una nota suelta, para oirla en el estudio
+        ld      (z_falta),a
+        ld      e,a
+        ld      d,0
+        ld      hl,z_datos
+        add     hl,de
+        ld      (hl),c
+        or      a
+        ret     nz
+        ld      hl,z_nota_
+        ld      (hl),98
+        inc     hl
+        ld      a,(z_datos+3)
+        ld      (hl),a
+        inc     hl
+        ld      (hl),99
+        inc     hl
+        ld      a,(z_datos+2)
+        ld      (hl),a
+        inc     hl
+        ld      (hl),97
+        inc     hl
+        ld      a,(z_datos+1)
+        ld      (hl),a
+        inc     hl
+        ld      a,(z_datos)
+        ld      (hl),a
+        inc     hl
+        ld      (hl),102
+        ld      a,(z_datos+4)
+        ld      b,a
+        ld      c,0
+        ld      de,z_nota_
+        jr      z_ef_pon
 
 z_cancion:                              ; una cancion
         sub     $80
@@ -167,6 +231,7 @@ z_ef:   sub     $20                     ; un efecto
         ld      e,(hl)
         inc     hl
         ld      d,(hl)
+z_ef_pon:                               ; c el banco, b el canal, de los datos
         push    de
         ld      ix,z_voces+13*16        ; si otro efecto usa ese canal, se queda con su sitio
         ld      e,4

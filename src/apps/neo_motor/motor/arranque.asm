@@ -92,7 +92,23 @@ _fin_de_cuadro:
 .tarde: addq    #1,perdidos
         jsr     $C0044A
         jsr     _apunta_mandos
-.fin:   move.l  al_cuadro,d0
+; SOMA_1414_NEOGEO_MUSICA
+.fin:   lea     _sonidos,a0                        ; las ordenes del sonido: hasta seis en cada cuadro
+        moveq   #0,d0
+        move.b  _son_s,d0
+        moveq   #5,d1
+.son:   cmp.b   _son_e,d0
+        beq     .callado
+        move.b  0(a0,d0.w),$320000
+        addq.b  #1,d0
+        and.b   #15,d0
+        moveq   #70,d2                          ; que al Z80 le de tiempo a cogerla
+.espera:
+        dbra    d2,.espera
+        dbra    d1,.son
+.callado:
+        move.b  d0,_son_s
+        move.l  al_cuadro,d0
         beq     .no
         move.l  d0,a0
         jsr     (a0)

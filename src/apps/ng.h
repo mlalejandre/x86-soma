@@ -12,6 +12,7 @@
 #ifndef SOMA_NG_H
 #define SOMA_NG_H
 #include <stdint.h>
+#include <stddef.h>
 #include "md_m68k.h"
 #include "md_z80.h"
 #include "ng_son.h"
@@ -123,6 +124,20 @@ void ng_cuadro(struct ng *n);
 uint32_t ng_estado_tam(void);
 uint32_t ng_estado_guarda(const struct ng *n, uint8_t *b, uint32_t cap);
 int  ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len);
+/* SOMA_1414_NEOGEO_MUSICA: en un estado guardado, el procesador del sonido recien encendido: el cartucho que viene lleva otro sonido y
+ * lo que tuviera a medias ya no esta donde estaba */
+static inline void ng_estado_z80_nuevo(uint8_t *b, uint32_t len)
+{
+    static const uint8_t ZB[4] = { 0x1E, 0x0E, 0x06, 0x02 };
+    if (len < 8 + offsetof(struct ng, zb) + 4 || len < 8 + offsetof(struct ng, z) + sizeof(struct z80) || len < 8 + offsetof(struct ng, zram) + 2048) return;
+    for (int i = 0; i < 2048; i++) b[8 + offsetof(struct ng, zram) + i] = 0;
+    for (int i = 0; i < 4; i++) b[8 + offsetof(struct ng, zb) + i] = ZB[i];
+    b[8 + offsetof(struct ng, cmd)] = 0; b[8 + offsetof(struct ng, resp)] = 0;
+    for (unsigned i = 0; i < sizeof(int); i++) b[8 + offsetof(struct ng, nmi_on) + i] = b[8 + offsetof(struct ng, nmi_pend) + i] = 0;
+    uint8_t *z = b + 8 + offsetof(struct ng, z);
+    z[offsetof(struct z80, pc)] = z[offsetof(struct z80, pc) + 1] = 0; z[offsetof(struct z80, sp)] = z[offsetof(struct z80, sp) + 1] = 0xFF;
+    z[offsetof(struct z80, im)] = z[offsetof(struct z80, iff1)] = z[offsetof(struct z80, iff2)] = z[offsetof(struct z80, halt)] = z[offsetof(struct z80, ei)] = 0;
+}
 /* SOMA_1402_NEOGEO_BIOS: la BIOS de SOMA (ng_bios.s; NG_BIOS_TAM bytes) y su capa fija (letra de 8x8 en la pagina 437; 128 KB, o 0 si no
  * se quiere), para jugar y crear sin la de la consola. El modo, AES o MVS, lo mira ella en la placa (struct ng.mvs) */
 void ng_bios_soma(uint8_t *bios, uint8_t *sfix);

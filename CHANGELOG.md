@@ -121,6 +121,14 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1414_NEOGEO_MUSICA -->
+### Música, efectos e instrumentos en «Crear juegos» (1414)
+
+- Canciones en tabla con piano, teclas, trozos y orden; se cambian mientras suenan, en el chip de la consola.
+- Efectos con notas que se arrastran y «Sorpréndeme»; instrumentos FM, sencillos y voces, con WAV propios.
+- El motor guarda los sonidos en una cola: ya no se pierde ninguno al pedir varios en el mismo cuadro.
+- Al cambiar el sonido la partida sigue; antes podía empezar de cero sin hacer falta.
+
 <!-- SOMA_1413_NEOGEO_DIBUJO -->
 ### Dibujar y animar en «Crear juegos» (1413)
 

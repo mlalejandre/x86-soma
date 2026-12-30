@@ -970,6 +970,8 @@ static void mide_todo(struct nens *e)                                      /* lo
     r->s = r->u_s <= 0x20000 ? 0x20000 : 0x80000; r->m = pot2(r->u_m, 0x20000);
     r->v1 = chips(r->u_v1, MB / 2, 4 * MB); r->v2 = chips(r->u_v2, MB / 2, 4 * MB); r->c = chips(r->u_c ? r->u_c : 1, MB, 16 * MB);
 }
+/* SOMA_1414_NEOGEO_MUSICA: a igual sitio, por el nombre: que el listado no dependa de cuantos nombres haya (el estudio lo compara) */
+static int nom_mayor(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (uint8_t)*a > (uint8_t)*b; }
 static void escribe_simbolos(struct nens *e)
 {
     /* por seccion y valor, para leerlo de corrido (o que lo lea un depurador) */
@@ -977,7 +979,7 @@ static void escribe_simbolos(struct nens *e)
     for (uint32_t i = 0; i < e->sim_cap; i++) if (e->sim[i].nom) ix[n++] = i;
 #define CLAVE(a) ((uint64_t)(e->sim[a].es_dir ? e->sim[a].sec : 15) << 40 | (uint64_t)(uint8_t)(e->sim[a].banco + 1) << 32 | (uint32_t)e->sim[a].v)
     for (uint32_t h = n / 2; h; h = h == 2 ? 1 : h * 5 / 11) for (uint32_t i = h; i < n; i++) {   /* Shell */
-        uint32_t x = ix[i], j = i; while (j >= h && CLAVE(ix[j - h]) > CLAVE(x)) { ix[j] = ix[j - h]; j -= h; }
+        uint32_t x = ix[i], j = i; while (j >= h && (CLAVE(ix[j - h]) > CLAVE(x) || (CLAVE(ix[j - h]) == CLAVE(x) && nom_mayor(e->sim[ix[j - h]].nom, e->sim[x].nom)))) { ix[j] = ix[j - h]; j -= h; }
         ix[j] = x;
     }
     struct tx *t = &e->r->sim;

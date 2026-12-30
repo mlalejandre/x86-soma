@@ -73,6 +73,29 @@ cambiarlo de sitio o su borde derecho para que dure más. Los números son cuadr
 
 La caja verde es el cuerpo, con lo que choca. La roja es donde pega o por donde salen las balas. Arrástralas, y estíralas por la esquina.
 
+## La música
+
+Una canción es una tabla: cada columna es un canal y cada fila, un instante. Todo suena en el chip de la consola, no en una imitación.
+
+- **Tocar** la oye entera y **Desde aquí**, desde el trozo elegido. Mientras suena se pueden cambiar notas, instrumentos y volúmenes: sigue por donde iba.
+- Para escribir, pulsa una casilla y toca el piano o las letras (Z S X D C… una octava, Q 2 W 3 E… la siguiente). `1` calla la nota, Supr la borra,
+  `+` y `-` le cambian el volumen y `<` y `>` la bajan y la suben medio tono. Con Mayús y las flechas se elige un trozo para copiarlo y pegarlo.
+- En lo alto de cada canal, el instrumento, el volumen, por qué lado suena y **M**, que lo calla mientras pruebas (en el juego suena igual).
+- **Orden** es la lista de trozos. «Copia» hace otro igual para cambiarle algo; «Nuevo», uno en blanco.
+- Caben 4 canales FM, 3 sencillos y 6 voces a la vez, que son todos los que tiene la consola para esto.
+
+## Los efectos
+
+- Pulsa en uno para oírlo. **Sorpréndeme** hace uno al azar de cada clase: salto, moneda, disparo, explosión, golpe o premio. Pulsa hasta que salga uno que te guste.
+- Las notas se arrastran para subirlas o bajarlas, y por el borde derecho, para que duren más. «Desliza la nota» la hace subir o bajar mientras suena.
+- Cambiar el nombre de un efecto lo cambia también en los personajes que lo usan.
+
+## Los instrumentos
+
+- **FM**: cuatro osciladores que se modulan unos a otros. Elige uno, mueve sus barras y toca el piano a la vez.
+- **Sencillos**: tono o ruido, con el volumen dibujado a mano, paso a paso.
+- **Voces**: grabaciones. «Traer un WAV…» acepta los de tus carpetas; SOMA los pasa a la velocidad y el formato de la consola.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

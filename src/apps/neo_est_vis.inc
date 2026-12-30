@@ -167,14 +167,14 @@ static void pinta_der(int x, int y, int w, int h)
         for (int i = 0; i < 8; i += 2) { t[0] = 0; for (int k = 0; k < 2; k++) { cat(t, k ? "  D" : "D", sizeof t); num(t, sizeof t, i + k); cat(t, " ", sizeof t); hex(t, sizeof t, g_j.d[i + k], 8); } tx(x + m, yy, 16, t, 11, K_DIM, 0); t[0] = 0; for (int k = 0; k < 2; k++) { cat(t, k ? "  A" : "A", sizeof t); num(t, sizeof t, i + k); cat(t, " ", sizeof t); hex(t, sizeof t, g_j.a[i + k], 6); } tx(x + m + jw * 11 / 20, yy, 16, t, 11, K_DIM, 0); yy += 17; }
         yy += 8;
     }
-    if (yy + 60 < y + h && !g_nerr) { const char *t = g_foco_juego ? "Flechas: mover  \302\267  A: saltar  \302\267  S: disparar  \302\267  Intro: Start. Esc: volver a los editores." : "Pulsa en la imagen para jugar. Lo que cambies se ve en la partida, sin empezar de nuevo."; (void)parrafo(x + m, yy, jw, 18, t, 12, K_DIM, 3); }
+    if (yy + 60 < y + h && !g_nerr) { const char *t = g_foco_juego ? "Flechas: mover  \302\267  A: saltar  \302\267  S: disparar  \302\267  Intro: Start. Esc: volver a los editores." : g_sala ? "Aqu\303\255 suena lo que tocas en los editores, con el sonido de la consola. Para volver al juego, pulsa Jugar." : "Pulsa en la imagen para jugar. Lo que cambies se ve en la partida, sin empezar de nuevo."; (void)parrafo(x + m, yy, jw, 18, t, 12, K_DIM, 3); }
 }
 
 /* ---------------------------------------------------------------- en medio */
 static int g_cx, g_cy, g_zoom = 8, g_txt_desp;                            /* el nivel: donde se mira y a que tamano (en cuartos) */
 #include "neo_est_map.inc"
-static void ed_cambia_dib(void);
-static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; ed_cambia_dib(); }
+static void ed_cambia_dib(void); static void ed_cambia_son(void);
+static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; ed_cambia_dib(); ed_cambia_son(); }
 static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
 {
     corta(x, y, w, h); int l = 0, yy = y - g_txt_desp; for (const char *p = t; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (yy > y - 22 && yy < y + h) txn(x, yy, 20, p, (uint32_t)(e - p), 13, *p == ' ' ? 0x00B9C3D4u : K_TXT, 0); yy += 20; l++; p = *e ? e + 1 : e; }
@@ -196,6 +196,8 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 }
 #include "neo_est_ani.inc"
 #include "neo_est_pix.inc"
+#include "neo_est_son.inc"
+#include "neo_est_sac.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
@@ -217,6 +219,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_ANIM: pinta_animaciones(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_MAPA: pinta_mapa(x, cy, w, ch); break;
     case PE_DIB: pinta_dibujo(x + m, cy, w - 2 * m, ch - 8); break;
+    case PE_SON: if (g_sel.tipo == N_CANCION) pinta_cancion(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_EFECTOS) pinta_efectos(x + m, cy, w - 2 * m, ch - 8); else pinta_instrumentos(x + m, cy, w - 2 * m, ch - 8); break;
     default: break;
     }
 }
@@ -255,7 +258,7 @@ static int est_render_rapido(int x, int y, int w, int h, int32_t *o)
 static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int focused)
 {
     neo_est_init(); (void)focused; int x = (int)x_, y = (int)y_, w = (int)w_, h = (int)h_; g_x = x; g_y = y; g_w = w; g_h = h; nj_estado(&g_j); if (g_arbol_mal && hay_proy()) arbol();
-    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = g_rlien.w = g_rtira.w = g_ravis.w = 0;
+    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = g_rlien.w = g_rtira.w = g_ravis.w = g_rgrid.w = g_rroll.w = g_renv.w = 0;
     if (!hay_proy()) { rect(x, y, w, h, K_WIN); pinta_inicio(x, y, w, h); if (g_msg[0]) { int a = tw(g_msg, 14, 0) + 40; if (a > w - 40) a = w - 40; rr(x + (w - a) / 2, y + h - 54, a, 36, 10, g_msg_mal ? 0x004A1A26u : K_CAJA2); txcen(x + (w - a) / 2 + 10, y + h - 54, a - 20, 36, g_msg, 14, K_TXT, 0); } }
     else {
         int cy = y + ALTO_BAR, ch = h - ALTO_BAR;

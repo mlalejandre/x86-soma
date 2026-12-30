@@ -3,7 +3,7 @@
 #include "neo_ens.h"
 
 struct inst { char n[32]; uint8_t clase; };                              /* 0 FM, 1 sencillo, 2 voz */
-struct son { const struct deco_es *es; struct nson_res *r; const char *arch; uint32_t lin; int memoria; struct inst in[NSON_MAX * 3]; int nin, nfm, nssg, nvoz; struct tx fm, ssg, voz, rom, efe, dat, can; };
+struct son { char pnom[32]; int pde; uint32_t pcalla;  const struct deco_es *es; struct nson_res *r; const char *arch; uint32_t lin; int memoria; struct inst in[NSON_MAX * 3]; int nin, nfm, nssg, nvoz; struct tx fm, ssg, voz, rom, efe, dat, can; };
 static void mal(struct son *d, const char *a, const char *b, const char *c)
 {
     if (d->r->nerr++ >= NENS_ERR_MAX) return;
@@ -164,6 +164,9 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
     d->lin = 0; { const char *z = ord; while (pal(&z, q, sizeof q) && no < 256) { int k = 0; while (k < np && !dig(P[k].n, q)) k++; if (k == np) { mal(d, "orden: no hay ning\303\272n patr\303\263n ", q, 0); continue; } orden[no++] = (uint8_t)k; } if (!no) { for (int i = 0; i < np; i++) orden[no++] = (uint8_t)i; } }
     if (!no) mal(d, "esta canci\303\263n no tiene ning\303\272n patr\303\263n", 0, 0);
     if (vuelve >= no) vuelve = 0;
+    if (d->pnom[0] && dig(d->pnom, nom) && d->pde > 0 && d->pde < no) {      /* SOMA_1414_NEOGEO_MUSICA: el estudio la quiere oir desde ahi: hasta el final, y luego como siempre */
+        uint8_t o2[256]; int k = 0, z = no - d->pde; for (int i = d->pde; i < no && k < 256; i++) o2[k++] = orden[i]; for (int i = vuelve; i < no && k < 256; i++) o2[k++] = orden[i]; for (int i = 0; i < k; i++) orden[i] = o2[i]; no = k; vuelve = z < no ? z : 0;
+    }
     int mal_ = d->r->nerr != e0 || d->memoria; uint32_t vu[13], tot = 26;
     for (int c = 0; c < nc && !mal_; c++) {
         struct flujo *f = &F[c]; f->dura = -1; int cola = 96, lleva = 0, vol = -1, inst = -1; vu[c] = 0; if (C[c].clase != 1) { mete(d, f, 100); mete(d, f, C[c].lados); }
@@ -171,7 +174,7 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
             if (o == vuelve) { if (lleva) dura(d, f, cola, lleva); lleva = 0; cola = 104; vu[c] = f->n; f->dura = -1; vol = inst = -1; if (!o) cola = 96; }   /* al volver, todo dicho otra vez */
             struct patron *w = &P[orden[o]];
             for (int r = 0; r < w->filas; r++, lleva += tempo) {
-                struct celda *e = &w->c[r * nc + c]; if (!e->que) continue;
+                struct celda *e = &w->c[r * nc + c]; if (!e->que || (d->pnom[0] && (d->pcalla >> c & 1) && dig(d->pnom, nom))) continue;
                 if (lleva) dura(d, f, cola, lleva);
                 lleva = 0; int nv = e->vol ? e->vol - 1 : C[c].vol, ni = e->inst ? e->inst - 1 : C[c].inst;
                 if (e->que == 97) { cola = 96; continue; }
@@ -196,9 +199,10 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
 }
 
 void nson_libera(struct nson_res *r) { tx_libera(&r->err); }
-int nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, struct nson_res *r)
+int nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, int prueba, struct nson_res *r)
 {
     dzero(r, sizeof *r); struct son *d = (struct son *)deco_alloc(sizeof *d); char *v = (char *)deco_alloc(4096); if (!d || !v) { if (d) deco_free(d); if (v) deco_free(v); return DECO_E_MEMORIA; } dzero(d, sizeof *d); d->es = es; d->r = r; int x = 0; uint32_t us = 0;
+    if (prueba) { uint8_t *b = 0; int k = es->lee(es->ctx, "salida/prueba.txt", &b); if (k >= 0) { char z[200]; uint32_t m = (uint32_t)k < sizeof z - 1 ? (uint32_t)k : (uint32_t)sizeof z - 1; dmov(z, b, m); z[m] = 0; deco_free(b); for (const char *q = z; *q; ) { char w[32]; int n = 0, c = 0; if (q[0] == 'c' && q[1] == 'a' && q[2] == 'n') { pal(&q, w, sizeof w); pal(&q, d->pnom, sizeof d->pnom); (void)num(&q, &n); (void)num(&q, &c); d->pde = n; d->pcalla = (uint32_t)c; } while (*q && *q != '\n') q++; if (*q) q++; } } }   /* SOMA_1414: "cancion NOMBRE desde canales-callados" */
     char *t = trae(d, "sonido/instrumentos.txt"); if (t) { instrumentos(d, t); deco_free(t); }
     t = trae(d, "sonido/efectos.txt"); if (t) { efectos(d, t); deco_free(t); }
     d->arch = "proyecto.txt"; d->lin = 0; if (texto_valor(pt, pn, "canciones", v, 4096)) {

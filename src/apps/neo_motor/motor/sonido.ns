@@ -1,11 +1,23 @@
+# SOMA_1414_NEOGEO_MUSICA: la cola de sonidos.
 # El sonido lo lleva el otro procesador, un Z80: se le mandan ordenes. Los numeros de los efectos y de las canciones estan en datos.ns.
+# Van a una cola, que se vacia al acabar cada cuadro: se pueden pedir varios sonidos a la vez sin que se pierda ninguno.
+_sonidos: u8[16]
+_son_e: u8
+_son_s: u8
 
+def manda(orden: u8):               # una orden cualquiera para el Z80
+    sig = (_son_e + 1) & 15
+    if sig != _son_s:
+        _sonidos[_son_e] = orden
+        _son_e = sig
 
 def suena(efecto: u8):
-    ORDEN_SONIDO = efecto
+    manda(efecto)
 
+_son_mus: u8
 def musica(cancion: u8):
-    ORDEN_SONIDO = cancion
+    _son_mus = cancion
+    manda(cancion)
 
 def calla():
-    ORDEN_SONIDO = 1
+    musica(1)

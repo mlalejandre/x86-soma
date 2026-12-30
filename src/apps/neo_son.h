@@ -8,7 +8,7 @@
 struct nson_nom { char n[32]; };
 struct nson_res { struct tx err; int nerr; struct nson_nom ef[NSON_MAX], mu[NSON_MAX]; int nef, nmu; };
 /* 0 bien; DECO_E_ENSAMBLA, DECO_E_MEMORIA o DECO_E_ESCRIBE. En ef y mu, los nombres, en el orden de sus numeros ($20... y $80...) */
-int  nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, struct nson_res *r);
+int  nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, int prueba, struct nson_res *r);   /* prueba: como en ndat_hace */
 void nson_libera(struct nson_res *r);
 /* piezas. Un WAV (PCM de 8 o 16 bits) a ADPCM-A: paginas de 256 bytes en *o (de deco_alloc). Las paginas, o <0 y el motivo en *err */
 int  nson_wav(const uint8_t *w, uint32_t n, uint8_t **o, const char **err);

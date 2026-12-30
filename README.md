@@ -893,6 +893,7 @@ Los juegos de plataformas y de naves se hacen sin programar, con archivos de tex
 La aplicación «Crear juegos» reúne el proyecto, los editores y el juego en marcha, que se cambia sin pararlo: `docs/NEOGEO_ESTUDIO.md` (1411).  <!-- SOMA_1411_NEOGEO_ESTUDIO -->
 Los niveles se pintan con el ratón o el mando, con aviso de lo que la consola no puede pintar (1412).  <!-- SOMA_1412_NEOGEO_NIVELES -->
 Los personajes se dibujan y se animan dentro de la ventana, con los colores que tiene la consola (1413).  <!-- SOMA_1413_NEOGEO_DIBUJO -->
+La música, los efectos y los instrumentos se componen dentro de la ventana y se oyen en el chip de la consola (1414).  <!-- SOMA_1414_NEOGEO_MUSICA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

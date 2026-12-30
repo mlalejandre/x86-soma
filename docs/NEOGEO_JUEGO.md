@@ -36,7 +36,7 @@ Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.
 | `paletas.ns` | `pon_paleta(n, colores)`, `pon_luz(0 a 32)`, `funde_a_negro()` |
 | `mandos.ns` | `mando`, `mando_nuevo`, `mando2`, `quien_empieza()`, `acaba_partida()` |
 | `cuentas.ns` | `seno(a)`, `coseno(a)`, `azar_hasta(n)`, `tocan(...)` |
-| `sonido.ns` | `suena(S_SALTO)`, `musica(M_CAMPO)`, `calla()` |
+| `sonido.ns` | `suena(S_SALTO)`, `musica(M_CAMPO)`, `calla()`. Se pueden pedir hasta 15 en un cuadro: esperan su turno |
 
 Un personaje con `comportamiento: propio 0` llama en cada cuadro a la función que se guarde en `propios[0]`:
 
