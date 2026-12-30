@@ -1,0 +1,8 @@
+nombre: %NOMBRE%
+autor: 
+anio: 2026
+numero: 8005
+genero: lucha
+codigo: codigo/principal.ns
+niveles: muelle
+canciones: duelo

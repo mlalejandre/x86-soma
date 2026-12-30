@@ -9,6 +9,8 @@ marcador y récord. Detrás del nombre se puede elegir otra plantilla:
 |---|---|
 | `plataformas` | Anda, salta y dispara. Es la que sale si no se dice nada |
 | `naves` | La pantalla avanza sola y hay una nave nodriza al final |
+| `lucha` | «Duelo en el muelle»: dos luchadores, contra la máquina o contra otro. En NeoScript |
+| `puzle` | «Marea»: juntar piezas iguales antes de que se acabe el tiempo. En NeoScript |
 | `aventura` | «El faro dormido»: un juego terminado, con cinco niveles, jefe, historia, dos jugadores, español e inglés |
 | `vacio` | El motor y un dibujo que se mueve con el mando |
 | `ensamblador` | Sin motor: todo en ensamblador |

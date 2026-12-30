@@ -337,6 +337,7 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     if (!d->memoria && juego) hace_textos(d, T);
     if (juego) { tx_pon(t, "ESCENAS: const Escena[] = [\n"); tx_pon(t, ed.d ? ed.d : "    Escena(n=0),\n"); tx_pon(t, "]\n"); }
     if (npe) { tx_pon(t, "PALETA_DE: const u16["); tx_num(t, npe); tx_pon(t, "][16] = [\n"); if (pp.d) tx_pon(t, pp.d); tx_pon(t, "]\nPALETA2_DE: const u16["); tx_num(t, npe); tx_pon(t, "][16] = [\n"); if (p2.d) tx_pon(t, p2.d); tx_pon(t, "]\nPERSONAJES: const Personaje[] = [\n"); if (def.d) tx_pon(t, def.d); tx_pon(t, "]\n"); }
+    else if (nni) tx_pon(t, "PALETA_DE: const u16[1][16] = [[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]\nPALETA2_DE: const u16[1][16] = [[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]\nPERSONAJES: const Personaje[] = [Personaje(modo=0)]\n");   /* SOMA_1423_NEOGEO_GENEROS: niveles sin personajes, para el codigo de uno */
     if (nni) { tx_pon(t, "NIVELES: const Nivel[] = [\n"); if (nv.d) tx_pon(t, nv.d); tx_pon(t, "]\n"); }
     if (d->memoria || t->err || def.err || nv.err || pp.err || p2.err || ed.err || T->b.err || r->err.err) x = DECO_E_MEMORIA; else if (r->nerr) x = DECO_E_ENSAMBLA; else if (es_->escribe(es_->ctx, "salida/datos.ns", (const uint8_t *)t->d, t->n)) x = DECO_E_ESCRIBE;
 fin:

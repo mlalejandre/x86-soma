@@ -1,0 +1,295 @@
+# SOMA_1423_NEOGEO_GENEROS: Marea, un puzle. Se cambian dos piezas vecinas; tres o mas iguales en linea se van, y caen otras. El tiempo se acaba, y juntar
+# piezas lo devuelve. Todo el juego esta en este archivo: es un buen sitio para ver como se hace uno sin personajes ni niveles.
+import motor, datos, partida
+
+COLS = 7
+FILAS = 6
+CLASES = 6
+X0 = 8                              # donde empieza el tablero
+Y0 = 16
+LADO = 32
+TIEMPO = 3600                       # un minuto
+
+FICHAS: const u32[CLASES] = [imagen("graficos/ficha0.png"), imagen("graficos/ficha1.png"), imagen("graficos/ficha2.png"), imagen("graficos/ficha3.png"), imagen("graficos/ficha4.png"), imagen("graficos/ficha5.png")]
+COLORES: const ptr[u16][CLASES] = [paleta("graficos/ficha0.png"), paleta("graficos/ficha1.png"), paleta("graficos/ficha2.png"), paleta("graficos/ficha3.png"), paleta("graficos/ficha4.png"), paleta("graficos/ficha5.png")]
+fondo = imagen("graficos/mar.png")
+brillo = imagen("graficos/brillo.png")
+marca = imagen("graficos/cursor.png")
+
+struct Pieza:
+    clase: u8                       # de 1 a CLASES; 0: no hay
+    se_va: u8
+    dx: i8, dy: i16                 # lo que le falta para llegar a su sitio, en puntos
+
+tablero: Pieza[FILAS][COLS]
+cur_x: i16
+cur_y: i16
+puntos: u32
+nivel: u16
+juntadas: u16
+queda: u16
+cadena: u16
+mirando: i16                        # el tablero ha cambiado y se mira si queda alguna jugada: una fila en cada cuadro, para no ir tarde. 99: ya se sabe que si
+
+def pinta_todo():
+    pinta(fondo, 0, 0, 20, 14, 16)
+    for f in range(FILAS):
+        for c in range(COLS):
+            p = tablero[f][c]
+            if not p.clase: continue
+            x: i16 = X0 + c * LADO + p.dx
+            y: i16 = Y0 + f * LADO + p.dy
+            if y < -31: continue
+            if p.se_va: pinta(brillo + (2 - min(p.se_va >> 2, 2)) * 4, x, y, 2, 2, 23)
+            else: pinta(FICHAS[p.clase - 1] + (4 if c == cur_x and f == cur_y and cuadros & 16 else 0), x, y, 2, 2, 16 + p.clase)
+    pinta(marca + (4 if mando & BOTON_A else 0), X0 + cur_x * LADO, Y0 + cur_y * LADO, 2, 2, 24)
+
+def pinta_panel():
+    escribe(31, 3, "PUNTOS", 1)
+    escribe_num(31, 5, puntos, 7)
+    escribe(31, 8, "NIVEL", 1)
+    escribe_num(31, 10, nivel, 2)
+    escribe(31, 13, "RECORD", 1)
+    escribe_num(31, 15, max(guardado.records[0], puntos), 7)
+    escribe(31, 18, "TIEMPO", 1)
+    n = queda * 7 // TIEMPO + 1 if queda else 0
+    for i in range(7): pon_letra(31 + i, 20, letra + (219 if i < n else 176), 2 if n < 3 and cuadros & 16 else 0)
+    if cadena > 1:
+        escribe(31, 23, "CADENA", 2)
+        escribe_num(34, 25, cadena, 1, 2)
+    else:
+        for i in range(23, 26): escribe(31, i, "       ")
+
+# En el centro del tablero
+def escribe_centro_(fila: u16, t: ptr[u8], pal: u16 = 0):
+    n = 0
+    while t[n]: n += 1
+    escribe(15 - n // 2, fila, t, pal)
+
+def cuadro_():
+    pinta_todo()
+    pinta_panel()
+    espera_cuadro()
+
+@inline
+def clase_en(f: i16, c: i16) -> u8:
+    if f < 0 or c < 0 or f >= FILAS or c >= COLS: return 0
+    return tablero[f][c].clase
+
+# Cuantas iguales hay seguidas desde ahi, en esa direccion
+def seguidas(f: i16, c: i16, df: i16, dc: i16) -> i16:
+    k = clase_en(f, c)
+    n = 1
+    while clase_en(f + df * n, c + dc * n) == k: n += 1
+    return n
+
+# Marca las que se van. Devuelve cuantas
+def busca() -> u16:
+    n: u16 = 0
+    for f in range(FILAS):
+        for c in range(COLS): tablero[f][c].se_va = 0
+    for f in range(FILAS):
+        for c in range(COLS):
+            if not tablero[f][c].clase: continue
+            for d in range(2):
+                df = d
+                dc = 1 - d
+                if clase_en(f - df, c - dc) == tablero[f][c].clase: continue     # ya se ha contado desde la primera
+                k = seguidas(f, c, df, dc)
+                if k >= 3:
+                    for i in range(k):
+                        p = tablero[f + df * i][c + dc * i]
+                        if not p.se_va: n += 1
+                        p.se_va = 11
+    return n
+
+# Las de arriba bajan a los huecos, y entran otras
+def caen():
+    for c in range(COLS):
+        faltan = 0
+        for f in range(FILAS - 1, -1, -1):
+            p = tablero[f][c]
+            if not p.clase or p.se_va: faltan += 1
+            elif faltan:
+                q = tablero[f + faltan][c]
+                q.clase = p.clase
+                q.se_va = 0
+                q.dy = -faltan * LADO
+                p.clase = 0
+        for f in range(faltan):
+            q = tablero[f][c]
+            q.clase = 1 + azar_hasta(CLASES)
+            q.se_va = 0
+            q.dy = -faltan * LADO
+    mueve = 1
+    while mueve:
+        mueve = 0
+        for f in range(FILAS):
+            for c in range(COLS):
+                p = tablero[f][c]
+                if p.dy:
+                    p.dy = min(p.dy + 8, 0)
+                    mueve = 1
+        cuadro_()
+    suena(S_CAE)
+
+# Todo lo que se va y lo que cae, hasta que se queda quieto
+def resuelve():
+    cadena = 0
+    while True:
+        n = busca()
+        if not n: break
+        cadena += 1
+        suena(S_CADENA if cadena > 1 else S_JUNTA)
+        puntos += u32(n) * 10 * cadena
+        juntadas += n
+        queda = min(queda + n * 40, TIEMPO)
+        for i in range(11, 0, -1):
+            for f in range(FILAS):
+                for c in range(COLS):
+                    if tablero[f][c].se_va: tablero[f][c].se_va = i
+            cuadro_()
+        caen()
+    if juntadas >= nivel * 30:
+        juntadas = 0
+        nivel += 1
+        suena(S_NIVEL)
+
+def cambia_dos(a: Pieza, b: Pieza):
+    k = a.clase
+    a.clase = b.clase
+    b.clase = k
+
+def intenta(df: i16, dc: i16):
+    f = cur_y + df
+    c = cur_x + dc
+    if f < 0 or c < 0 or f >= FILAS or c >= COLS: return
+    a = tablero[cur_y][cur_x]
+    b = tablero[f][c]
+    suena(S_CAMBIA)
+    for vez in range(2):
+        cambia_dos(a, b)
+        for i in range(24, -1, -8):
+            a.dx = dc * i
+            a.dy = df * i
+            b.dx = -dc * i
+            b.dy = -df * i
+            cuadro_()
+        if vez or busca():
+            break
+        suena(S_MAL)                # no junta nada: cada una a su sitio
+    if tablero[cur_y][cur_x].clase: resuelve()
+    mirando = 0
+    cur_x = c
+    cur_y = f
+
+# Se puede hacer algo en esa fila, cambiando con la de al lado o con la de abajo?
+def jugada_en(f: i16) -> bool:
+    for c in range(COLS):
+        for d in range(2):
+            if f + d >= FILAS or c + 1 - d >= COLS: continue
+            a = tablero[f][c]
+            b = tablero[f + d][c + 1 - d]
+            cambia_dos(a, b)
+            n = 0
+            for z in range(2):
+                y = f + d * z
+                x = c + (1 - d) * z
+                if seguidas(y, x, 0, 1) + seguidas(y, x, 0, -1) > 3 or seguidas(y, x, 1, 0) + seguidas(y, x, -1, 0) > 3: n = 1
+            cambia_dos(a, b)
+            if n: return True
+    return False
+
+def hay_jugada() -> bool:
+    for f in range(FILAS):
+        if jugada_en(f): return True
+    return False
+
+def reparte():
+    while True:
+        for f in range(FILAS):
+            for c in range(COLS):
+                p = tablero[f][c]
+                p.se_va = 0
+                p.dx = 0
+                p.dy = (f - FILAS) * LADO
+                while True:
+                    p.clase = 1 + azar_hasta(CLASES)
+                    if seguidas(f, c, 0, -1) < 3 and seguidas(f, c, -1, 0) < 3: break
+        if hay_jugada(): break
+
+def partida_():
+    puntos = 0
+    nivel = 1
+    juntadas = 0
+    queda = TIEMPO
+    cur_x = 3
+    cur_y = 3
+    mirando = 99
+    borra_texto()
+    reparte()
+    caen()
+    musica(M_MAREA)
+    while queda:
+        queda = max(queda - min(nivel, 6), 0) if queda > min(nivel, 6) else 0
+        d = mando_nuevo & 15
+        if d:
+            df = 1 if d & ABAJO else -1 if d & ARRIBA else 0
+            dc = 0 if df else 1 if d & DERECHA else -1
+            if mando & BOTON_A: intenta(df, dc)
+            else:
+                cur_x = max(0, min(cur_x + dc, COLS - 1))
+                cur_y = max(0, min(cur_y + df, FILAS - 1))
+                suena(S_MUEVE)
+        if mirando < FILAS:
+            if jugada_en(mirando): mirando = 99
+            else: mirando += 1
+        elif mirando == FILAS:
+            escribe(9, 13, " NO HAY JUGADAS ", 1)
+            for i in range(60): cuadro_()
+            borra_texto()
+            reparte()
+            caen()
+            mirando = 99
+        cadena = 0
+        cuadro_()
+    calla()
+    suena(S_FIN)
+    if puntos > guardado.records[0]:
+        guardado.records[0] = puntos
+        guarda()
+    escribe(9, 13, " SE ACABO LA MAREA ", 2)
+    for i in range(240): cuadro_()
+
+def principal():
+    pon_paleta(0, paleta("motor/letras.png"))
+    pon_paleta(1, _AMARILLO)
+    pon_paleta(2, _ROJO)
+    pon_paleta(16, paleta("graficos/mar.png"))
+    for i in range(CLASES): pon_paleta(17 + i, COLORES[i])
+    pon_paleta(23, paleta("graficos/brillo.png"))
+    pon_paleta(24, paleta("graficos/cursor.png"))
+    COLOR_FONDO = 0x8000
+    recuerda()
+    while True:
+        cadena = 0
+        puntos = 0
+        nivel = 1
+        queda = TIEMPO
+        borra_texto()
+        han_pulsado = 0
+        while not quien_empieza():
+            azar()                  # segun lo que tarden en empezar, sale un tablero u otro
+            pinta(fondo, 0, 0, 20, 14, 16)
+            for i in range(CLASES): pinta(FICHAS[i], 24 + i * 32, 40 + (seno(u8(cuadros * 3 + i * 40)) >> 5), 2, 2, 17 + i)
+            pinta_panel()
+            escribe_centro_(11, "M A R E A", 1)
+            escribe_centro_(15, "A y una direccion:")
+            escribe_centro_(17, "cambia dos piezas")
+            escribe_centro_(21, "PULSA START" if cuadros & 32 else "           ", 2)
+            espera_cuadro()
+        partida_()
+        acaba_partida()
+
+_AMARILLO: const u16[16] = [0x8000, 0x7FD5, 0x8421, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+_ROJO: const u16[16] = [0x8000, 0x7F65, 0x8200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]

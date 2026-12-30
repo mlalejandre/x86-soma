@@ -1,6 +1,6 @@
 /* SOMA_1408_NEOGEO_PROYECTO: crear juegos de Neo Geo, desde la Terminal (incluido en md_app.c, tras md_deco.inc). El trabajo lo hace el mismo
  * proceso aislado que el Deconstructor (neo_proy.c), asi que va uno cada vez.
- *   megadrive neogeo nuevo <nombre> [plataformas|naves|aventura|vacio|ensamblador|calibra]   la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
+ *   megadrive neogeo nuevo <nombre> [plataformas|naves|lucha|puzle|aventura|vacio|ensamblador|calibra]   la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
  *   megadrive neogeo juega [nombre]      lo monta y lo abre (sin nombre, el ultimo)
  *   megadrive neogeo monta [nombre]      solo lo monta;  exporta: y ademas, un archivo por chip
  *   megadrive neogeo estudio [nombre]    lo abre en la ventana del estudio (SOMA_1411: neo_est.c)
@@ -68,7 +68,7 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     char pide[96], pl[16]; pl[0] = 0; cpy(pide, r, sizeof pide); r = pide;     /* SOMA_1410_NEOGEO_MOTOR: nuevo Mi Juego naves */
     if (op == 3) for (int i = 0; neo_proy_plantilla(i); i++) { const char *t = neo_proy_plantilla(i); uint32_t n = (uint32_t)sl(pide), k = (uint32_t)sl(t); if (n > k + 1 && pide[n - k - 1] == ' ' && iguales(pide + n - k, t)) { cpy(pl, t, sizeof pl); pide[n - k - 1] = 0; break; } }
     char nom[96]; if (*r) dc_nombre_de(r, nom, sizeof nom); else cpy(nom, op == 3 ? "" : g_py_ultimo, sizeof nom);
-    if (!nom[0]) { put(out, max, pp, op == 3 ? "Dale un nombre, y si quieres una plantilla (plataformas, naves, aventura, vacio o ensamblador): megadrive neogeo nuevo <nombre> [plantilla]\n" : "\302\277Cu\303\241l? megadrive neogeo proyectos: los que hay.\n"); return 1; }
+    if (!nom[0]) { put(out, max, pp, op == 3 ? "Dale un nombre, y si quieres una plantilla (plataformas, naves, lucha, puzle, aventura, vacio o ensamblador): megadrive neogeo nuevo <nombre> [plantilla]\n" : "\302\277Cu\303\241l? megadrive neogeo proyectos: los que hay.\n"); return 1; }
     char car[200]; cpy(car, py_base(), sizeof car); cat(car, "/", sizeof car);
     char dir[96]; cpy(dir, nom, sizeof dir); for (char *c = dir; *c; c++) if (*c == ' ') *c = '-';   /* sin espacios: en la Terminal se parten las rutas */
     cat(car, dir, sizeof car);

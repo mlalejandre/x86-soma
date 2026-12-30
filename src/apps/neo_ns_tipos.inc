@@ -691,7 +691,7 @@ static struct nodo *integra(struct ns *e, struct sim *f, struct nodo *args_, con
         else { struct sim *p = local(e, a->sim->nom, a->t); p->asignada = 1; q->s = p; z = cuelga(z, asigna(e, nvar(e, p), a->a)); }
         mio = q;
     }
-    e->amb = mio; e->ret = f->t; e->retv = 0; e->integrando = (int)++e->etq; e->retorna = 0; if (f->t->k != K_VOID) { e->retv = oculta(e, f->t); e->retv->asignada = 1; }
+    e->a = f->arch; e->amb = mio; e->ret = f->t; e->retv = 0; e->integrando = (int)++e->etq; e->retorna = 0; if (f->t->k != K_VOID) { e->retv = oculta(e, f->t); e->retv->asignada = 1; }
     struct nodo *r = nn(e, N_INTEGRA, 0, 0); r->t = f->t; r->sim = e->retv; r->v = e->integrando; if (r->sim) r->sim->usado = 2;
     cuelga(z, st(e, f->cuerpo)); r->a = l;
     e->amb = amb; e->retv = rv; e->ret = rt; e->integrando = ri; e->retorna = rr; e->bloque = bl; e->a = ar; e->lin = li; e->prof = pr; hondo--;

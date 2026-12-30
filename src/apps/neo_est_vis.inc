@@ -1,6 +1,6 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: lo que se ve (incluido en neo_est.c) */
-static const char *const PLANT_T[] = { "Plataformas", "Naves", "Vac\303\255o", "Ensamblador", "Aventura: El faro dormido" };
-static const char *const PLANT_Q[] = { "Un h\303\251roe que salta y dispara, enemigos y un jefe. Todo se cambia sin programar.", "Una nave, oleadas de enemigos y el fondo que avanza solo.", "Un mu\303\261eco que se mueve y nada m\303\241s. Para hacerlo todo en NeoScript.", "Sin motor: el programa entero en ensamblador del 68000, si quieres controlarlo todo.", "Un juego terminado: cinco niveles, jefe, historia, m\303\272sica, dos jugadores y dos idiomas. Para jugarlo, abrirlo por dentro y copiar lo que te sirva." };   /* SOMA_1420_NEOGEO_AVENTURA */
+static const char *const PLANT_T[] = { "Plataformas", "Naves", "Vac\303\255o", "Ensamblador", "Aventura: El faro dormido", "Lucha", "Puzle" };
+static const char *const PLANT_Q[] = { "Un h\303\251roe que salta y dispara, enemigos y un jefe. Todo se cambia sin programar.", "Una nave, oleadas de enemigos y el fondo que avanza solo.", "Un mu\303\261eco que se mueve y nada m\303\241s. Para hacerlo todo en NeoScript.", "Sin motor: el programa entero en ensamblador del 68000, si quieres controlarlo todo.", "Un juego terminado: cinco niveles, jefe, historia, m\303\272sica, dos jugadores y dos idiomas. Para jugarlo, abrirlo por dentro y copiar lo que te sirva.", "Dos luchadores, contra la m\303\241quina o contra otro. Los golpes son una tabla de principal.ns.", "Juntar piezas iguales antes de que se acabe el tiempo. Todo en un archivo de NeoScript." };   /* SOMA_1420_NEOGEO_AVENTURA */
 static void escena(int k, int x, int y, int w, int h)                     /* el dibujo de cada plantilla */
 {
     int u = h / 12; if (u < 2) u = 2;
@@ -12,6 +12,14 @@ static void escena(int k, int x, int y, int w, int h)                     /* el 
         for (int i = 0; i < w * 6 / 10; i += 2) { int q = u / 3 + i * 2 * u / (w * 6 / 10); rect(fx - l - i, fb - fh - u / 2 - q, 2, 2 * q, 0x006A6A78u); }
         rr(fx - 4 * u, fb - u, 8 * u, 2 * u, u, 0x004A5178u); for (int i = 0; i < 5; i++) { int a = l * (10 + i) / 10; rect(fx - a / 2, fb - fh + i * fh / 5, a, fh / 5 + 1, i & 1 ? 0x00ECE8F0u : 0x00C6424Au); } rect(fx - u / 2 - 2, fb - fh - u, u + 4, u, 0x00FFE896u); rect(fx - u, fb - fh - 2 * u, 2 * u, u, 0x00C6424Au);
         int px = x + w / 5, py = fb + u; rr(px, py - 4 * u, 2 * u, 2 * u, u, 0x00F4BE94u); rect(px, py - 4 * u, 2 * u, u * 2 / 3, 0x0070302Cu); rect(px + u / 4, py - 2 * u, u * 3 / 2, 2 * u, 0x00248E94u); rect(px + 2 * u, py - u - u / 2, u, u, K_ACC);
+    }
+    else if (k == 5) {                                                    /* SOMA_1423_NEOGEO_GENEROS */
+        rr(x, y, w, h, 8, 0x00B8627Au); rect(x, y + h - 3 * u, w, 3 * u, 0x00865648u); fb_fill_circle(x + w * 6 / 10, y + h / 2, 2 * u, 0x00FFDE98u);
+        for (int i = 0; i < 2; i++) { int s = i ? -1 : 1, cx = x + w / 2 - s * 4 * u, py = y + h - 2 * u; uint32_t c = i ? 0x00BA3E3Au : 0x003A76BEu, c2 = i ? 0x004A4E60u : 0x00ECECF4u; rect(cx - u, py - 4 * u, 2 * u, 2 * u + u / 2, c); rect(cx - u, py - 2 * u, u, 2 * u, c2); rect(cx + u / 4, py - 2 * u, u, 2 * u, c2); rr(cx - u * 3 / 4, py - 6 * u, u * 3 / 2, 2 * u, u / 2, 0x00EEB88Eu); rect(s > 0 ? cx + u : cx - 3 * u, py - 4 * u + 2, 2 * u, u * 2 / 3, c); }
+        for (int i = 0; i < 2; i++) rect(x + w / 2 + (i ? u : -w * 3 / 8 - u), y + u, w * 3 / 8, u * 2 / 3, K_ACC);
+    }
+    else if (k == 6) {
+        rr(x, y, w, h, 8, 0x000C1E40u); static const uint32_t PI[] = { 0x00FA9646u, 0x004696ECu, 0x00EC6EA0u, 0x00E2E2F0u, 0x004AB060u, 0x00DE463Eu }; int q = (h - 8) / 4, n = (w - 8) / q; for (int j = 0; j < 4; j++) for (int i = 0; i < n; i++) { int a = x + 4 + i * q, b = y + 4 + j * q; if ((i + j) & 1) rect(a, b, q, q, 0x0010264Eu); fb_fill_circle(a + q / 2, b + q / 2, q * 2 / 5, PI[(i * 5 + j * 3 + i * j) % 6]); }
     }
     else { rr(x, y, w, h, 8, 0x000B101Au); static const uint8_t L[] = { 5, 9, 7, 11, 4, 8 }; for (int i = 0; i < 6; i++) { rect(x + u, y + u + i * (h - 2 * u) / 6, 2 * u, 3, K_AZUL); rect(x + 4 * u, y + u + i * (h - 2 * u) / 6, L[i] * u / 2, 3, 0x0094A3B8u); } }
 }
@@ -33,14 +41,14 @@ static void pinta_inicio(int x, int y, int w, int h)
     corta_no();
     int x1 = x0 + iz + 36; yy = y + 104; tx(x1, yy, 26, "Juego nuevo", 17, K_TXT, WF_BOLD); yy += 36; rr(x1, yy, de, y + h - yy - 16, 12, K_PANEL);
     tx(x1 + 18, yy + 12, 20, "C\303\263mo se llama", 13, K_DIM, 0); tf_render(&g_ntf, x1 + 18, yy + 36, de - 36, 34, g_nfoco && !g_dlg.si, "Mi juego", K_TXT); zona(x1 + 18, yy + 36, de - 36, 34, A_NUEVO_NOM, 0);
-    tx(x1 + 18, yy + 84, 20, "Con qu\303\251 empieza", 13, K_DIM, 0); int ty = yy + 108, th = (y + h - ty - 96) / 3, pw = (de - 48) / 2, pl = pw; if (th > 170) th = 170;
+    tx(x1 + 18, yy + 84, 20, "Con qu\303\251 empieza", 13, K_DIM, 0); int ty = yy + 108, th = (y + h - ty - 106) / 4, pw = (de - 48) / 2, pl = pw; if (th > 170) th = 170;
     if (th < 84) th = 84;
-    for (int k = 0; k < 5; k++) {                                          /* la primera, a lo ancho: el juego terminado */
-        int i = k ? k - 1 : 4; pw = k ? pl : de - 36; int px = x1 + 18 + (k ? (i & 1) * (pw + 12) : 0), py = ty + (k ? 1 + (i >> 1) : 0) * (th + 10), b = bajo(A_PLANT, i), eh = th - 72; rr(px, py, pw, th, 10, b || g_plant == i ? K_CAJA2 : K_CAJA); if (g_plant == i) borde(px, py, pw, th, 10, K_ACC);
+    static const uint8_t ORD[] = { 4, 0, 1, 5, 6, 2, 3 }; for (int k = 0; k < 7; k++) {                                          /* la primera, a lo ancho: el juego terminado */
+        int i = ORD[k]; pw = k ? pl : de - 36; int px = x1 + 18 + (k ? ((k - 1) & 1) * (pw + 12) : 0), py = ty + (k ? 1 + ((k - 1) >> 1) : 0) * (th + 10), b = bajo(A_PLANT, i), eh = th - 72; rr(px, py, pw, th, 10, b || g_plant == i ? K_CAJA2 : K_CAJA); if (g_plant == i) borde(px, py, pw, th, 10, K_ACC);
         if (eh > 24) escena(i, px + 8, py + 8, pw - 16, eh - 6); else eh = 0;
         tx(px + 12, py + eh + 4, 24, PLANT_T[i], 14, K_TXT, WF_BOLD); (void)parrafo(px + 12, py + eh + 28, pw - 24, 17, PLANT_Q[i], 12, K_DIM, 2); zona(px, py, pw, th, A_PLANT, i);
     }
-    int by = ty + 3 * th + 32; if (g_creando) tx(x1 + 18, by, 36, "Cre\303\241ndolo\342\200\246", 15, K_ACC, WF_BOLD); else (void)boton(x1 + 18, by, 200, 36, I_MAS, "Crear y abrir", 2, A_NUEVO, 0, "Crea la carpeta con un juego que ya funciona, y lo abre");
+    int by = ty + 4 * th + 42; if (g_creando) tx(x1 + 18, by, 36, "Cre\303\241ndolo\342\200\246", 15, K_ACC, WF_BOLD); else (void)boton(x1 + 18, by, 200, 36, I_MAS, "Crear y abrir", 2, A_NUEVO, 0, "Crea la carpeta con un juego que ya funciona, y lo abre");
 }
 
 /* ---------------------------------------------------------------- arriba, a la izquierda y abajo */

@@ -363,10 +363,15 @@ static struct nodo *bloque(struct ns *e)                                        
 
 /* ---------------------------------------------------------------- lo de fuera */
 static uint32_t hdir(const char *s) { return (uint32_t)(((uintptr_t)s >> 3) * 2654435761u) % HASH; }
-static struct sim *global(struct ns *e, const char *n) { for (struct sim *s = e->glob[hdir(n)]; s; s = s->hsig) if (s->nom == n) return s; return 0; }
+static struct sim *global_de(struct ns *e, const char *n, int todo);
+static struct sim *global(struct ns *e, const char *n) { return global_de(e, n, 0); }
+/* SOMA_1423_NEOGEO_GENEROS: el motor no ve los nombres del codigo de uno. Si no, llamar "marca" a una variable tuya cambiaba lo que hacia el motor con las suyas */
+static int del_motor(const struct ns *e, uint16_t a) { const char *r = a < e->arc_n ? e->arc[a].ruta : 0; static const char M[] = "motor/"; if (!r) return 0; for (int i = 0; i < 6; i++) if (r[i] != M[i]) return 0; return 1; }
+static int del_autor(const struct ns *e, uint16_t a) { const char *r = a < e->arc_n ? e->arc[a].ruta : 0; static const char M[] = "salida/"; if (!r || del_motor(e, a)) return 0; for (int i = 0; i < 7; i++) if (r[i] != M[i]) return 1; return 0; }
+static struct sim *global_de(struct ns *e, const char *n, int todo) { for (struct sim *s = e->glob[hdir(n)]; s; s = s->hsig) if (s->nom == n) return !todo && e->fun && !s->fijo && del_autor(e, s->arch) && del_motor(e, e->a) ? 0 : s; return 0; }
 static struct sim *declara(struct ns *e, const char *n, int clase, uint32_t lin)
 {
-    struct sim *s = global(e, n);
+    struct sim *s = global_de(e, n, 1);
     if (s) { char b[24]; struct tx t; dzero(&t, sizeof t); tx_num(&t, s->lin); dcp(b, t.d ? t.d : "", sizeof b); tx_libera(&t); if (!s->fijo || s->lin) err4(e, e->a, lin, "ese nombre ya est\303\241 usado: ", n, ", en la l\303\255nea ", b); }
     if (basico(n) && !e->mal) err3(e, "ese nombre es el de un tipo: ", n, 0);
     s = (struct sim *)nuevo(e, sizeof *s); s->nom = n; s->clase = (uint8_t)clase; s->lin = lin; s->arch = e->a; s->banco = -1; s->reg = -1;

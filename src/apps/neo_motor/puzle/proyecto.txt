@@ -1,0 +1,7 @@
+nombre: %NOMBRE%
+autor: 
+anio: 2026
+numero: 8004
+genero: puzle
+codigo: codigo/principal.ns
+canciones: marea

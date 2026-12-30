@@ -30,7 +30,7 @@ int neo_proy_nuevo(const struct deco_es *es, const char *nombre, const char *pla
     dzero(r, sizeof *r); if (cap) err[0] = 0;
     uint8_t *hay = 0; int k = 0; if (!plantilla || !plantilla[0]) plantilla = neo_proy_plantilla(0);
     while (neo_proy_plantilla(k) && !dig(neo_proy_plantilla(k), plantilla)) k++;
-    if (!neo_proy_plantilla(k)) { derr(err, cap, "No hay ninguna plantilla ", plantilla, ". Hay plataformas, naves, aventura, vacio y ensamblador."); return DECO_E_FORMATO; }
+    if (!neo_proy_plantilla(k)) { derr(err, cap, "No hay ninguna plantilla ", plantilla, ". Hay plataformas, naves, lucha, puzle, aventura, vacio y ensamblador."); return DECO_E_FORMATO; }
     if (es->lee(es->ctx, "proyecto.txt", &hay) >= 0) { deco_free(hay); derr(err, cap, "Ya hay un proyecto con ese nombre.", "", ""); return DECO_E_ESCRIBE; }
     const uint8_t *t = desempaqueta(); if (!t) { derr(err, cap, "No hay memoria bastante.", "", ""); return DECO_E_MEMORIA; }
     int x = 0, i = 0;

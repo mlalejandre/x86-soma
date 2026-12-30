@@ -902,6 +902,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **El faro dormido** (1420): un juego de Neo Geo terminado, para jugarlo y ver cómo está hecho, y la lista de comprobación del cartucho.  <!-- SOMA_1420_NEOGEO_AVENTURA -->
 - **ROM de calibración** (1421): mide la consola y la compara con SOMA. El Deconstructor abre también los `.neo` de MAME.  <!-- SOMA_1421_NEOGEO_CALIBRA -->
 - **El cielo y el agua** (1422): efectos línea a línea en los niveles, copias del proyecto y un paso a paso.  <!-- SOMA_1422_NEOGEO_LINEAS -->
+- **Lucha y puzle** (1423): dos plantillas más para hacer juegos de Neo Geo, las dos en NeoScript.  <!-- SOMA_1423_NEOGEO_GENEROS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

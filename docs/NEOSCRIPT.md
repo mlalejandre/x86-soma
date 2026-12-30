@@ -58,7 +58,8 @@ colores: const u16[16] = paleta("graficos/heroe.png")
 VRAM_DIR: u16 at 0x3C0000                       # una dirección de la consola, como variable
 ```
 
-Dentro de una función, dar valor a un nombre que ya existe fuera cambia el de fuera.
+Dentro de una función, dar valor a un nombre que ya existe fuera cambia el de fuera. El motor no ve tus nombres: puedes llamar `fila` o `marca` a una
+variable tuya aunque él use esos nombres por dentro.
 
 ```
 struct Bala:
