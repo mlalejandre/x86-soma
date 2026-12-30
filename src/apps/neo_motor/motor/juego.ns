@@ -1,6 +1,7 @@
-# Un juego entero hecho con lo que hay en personajes/ y en niveles/: titulo, niveles, marcador, vidas, final y records.
-# Se puede usar tal cual, cambiar cualquier parte o no usarlo. Las tablas las hace SOMA en salida/datos.ns.
-import motor, datos
+# Un juego entero hecho con lo que hay en personajes/, en niveles/ y en escenas/: titulo, menu, niveles para uno o dos jugadores,
+# marcador, vidas, continuar, final y records. Se puede usar tal cual, cambiar cualquier parte o no usarlo. Las tablas las hace SOMA en
+# salida/datos.ns. Las pantallas estan en menus.ns, las escenas en escenas.ns y lo que se guarda en partida.ns.
+import motor, partida, escenas, menus, datos
 
 enum: A_QUIETO, A_ANDA, A_SALTA, A_CAE, A_ATACA, A_HERIDO, A_MUERE, A_OTRA
 enum:
@@ -21,6 +22,15 @@ enum:
     C_DECORADO                      # solo se ve
     C_CAIDA                         # quieto hasta que pasas por debajo; entonces cae
     C_PROPIO                        # lo que hagas tu: propios[0], propios[1]...
+    C_CONTROL                       # al tocarlo, si te matan se sigue desde ahi
+    C_MUELLE                        # te lanza hacia arriba
+    C_PLATAFORMA                    # va y viene; se puede ir encima
+    C_ARMA                          # al cogerla, el jugador dispara lo que ella diga
+    C_LLAVE                         # abre una puerta
+    C_PUERTA                        # no deja pasar sin llave
+# De que bando es cada uno: 0 del jugador, 1 enemigo, 2 ninguno
+_BANDO: const u8[] = [0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 2, 1, 1, 2, 2, 2, 2, 2, 2]
+enum: AT_SUYO, AT_APUNTA, AT_RECTO, AT_ABANICO, AT_LLUVIA, AT_CIRCULO, AT_EMBISTE       # como ataca un enemigo
 
 enum: T_AIRE, T_SOLIDO, T_TABLON, T_PINCHO      # los tipos de casilla. Un tablon solo se pisa desde arriba
 
@@ -48,6 +58,11 @@ struct Personaje:
     vuela: u8                       # 1: no le afecta la gravedad
     s_salta: u8, s_ataca: u8, s_herido: u8, s_muere: u8
     propio: u8
+    ataque: u8                      # AT_...
+    suelta: u8                      # que personaje deja al morir; 255: nada
+    dice: u8                        # que escena cuenta al acercarse y pulsar arriba; 255: ninguna
+    recorrido: u16                  # una plataforma: cuantos puntos va antes de volver
+    vertical: u8                    # y si es de arriba abajo
     anims: Anim[8]
 
 struct Objeto:                      # algo puesto en un nivel
@@ -55,7 +70,7 @@ struct Objeto:                      # algo puesto en un nivel
     tipo: u8, dato: u8
 
 struct Nivel:
-    titulo: ptr[u8]
+    titulo: u16                     # TX_...
     mapa: ptr[u16]
     ancho: u16, alto: u16
     casillas: u32
@@ -73,6 +88,7 @@ struct Nivel:
     color: u16
     objetos: ptr[Objeto]
     nobjetos: u16
+    escena: u8                      # la que se cuenta antes de empezarlo; 255: ninguna
 
 struct Actor:
     vivo: u8
@@ -91,8 +107,12 @@ struct Actor:
     bando: u8                       # 0 del jugador, 1 enemigo, 2 ninguno
     t: u16
     p: ptr[Personaje]
+    j: u8                           # que jugador es, o de quien es la bala: 0 o 1
+    paleta: u8
+    bala: u8                        # lo que dispara ahora; 255: nada
+    carga: u8                       # los cuadros que le quedan embistiendo
 
-ACTORES = 40
+ACTORES = 40                        # los dos primeros son siempre los jugadores
 PAL_CASILLAS = 16
 PAL_FONDO = 32
 PAL_PERSONAJES = 48
@@ -100,17 +120,30 @@ GRAVEDAD = 0.3
 
 actores: Actor[ACTORES]
 propios: func(ptr[Actor])[8]
-jugador: ptr[Actor]
+jugador: ptr[Actor]                 # el que hay; si son dos, el que le pilla mas cerca al enemigo al que le toca
+activo: u8[2]                       # quien esta jugando
+_pad: u8[2]                         # con que mando
 nivel: ptr[Nivel]
 cam_x: i16
 cam_y: i16
 _estado: u8[256]                    # de cada objeto del nivel: 0 sin salir, 1 fuera, 2 ya no vuelve
-puntos: u32
-vidas: u8
-_resultado: u8                      # 0 jugando, 1 pasado, 2 muerto
+puntos: u32[2]
+vidas: u8[2]
+llaves: u8
+_resultado: u8                      # 0 jugando, 1 pasado, 2 muerto, 3 sin vidas
+_tipo_jug: u8                       # que personaje es el jugador en este nivel
+_nivel_x: i16                       # por donde se empieza
+_nivel_y: i16
+_hay_control: u8                    # si se ha tocado un punto de control, y donde
+_control_x: i16
+_control_y: i16
+_firme_x: i16[2]                    # donde piso cada uno por ultima vez: ahi vuelve
+_firme_y: i16[2]
+_jefe: ptr[Actor]                   # el que se ve, para su barra de vida
+_barra: u8
+_hablado: ptr[Actor]
 _temblor: u8
 _avance: fix
-extern guardado: u32                # el record: la recreativa lo guarda al apagar
 
 # ---------------------------------------------------------------- el mapa
 def que_hay(x: i16, y: i16) -> u8:  # el tipo de casilla que hay en un punto del nivel
@@ -182,32 +215,54 @@ def anima(a: Actor, cual: u8):      # pone una animacion, si no era ya la que te
         a.cuadro = 0
         a.reloj = 0
 
+def _estrena(a: Actor, tipo: u8, x: i16, y: i16):
+    p = &PERSONAJES[tipo]
+    a.vivo = 1
+    a.tipo = tipo
+    a.p = p
+    a.x = x
+    a.y = y
+    a.vx = 0
+    a.vy = 0
+    a.espejo = 0
+    a.anim = A_QUIETO
+    a.cuadro = 0
+    a.reloj = 0
+    a.inmune = 0
+    a.suelo = 0
+    a.vida = p.vida
+    a.espera = p.cadencia
+    a.objeto = 255
+    a.t = 0
+    a.j = 0
+    a.paleta = p.paleta
+    a.bala = p.dispara
+    a.carga = 0
+    a.bando = _BANDO[p.modo]
+    if a.bando == 1 and p.modo != C_CAJA:
+        if dificultad == 2: a.vida += p.vida >> 1
+        elif dificultad == 0: a.vida -= p.vida >> 2
+
 def crea(tipo: u8, x: i16, y: i16) -> ptr[Actor]:
-    for a in actores:
+    a = &actores[2]
+    for i in range(ACTORES - 2):
         if not a.vivo:
-            p = &PERSONAJES[tipo]
-            a.vivo = 1
-            a.tipo = tipo
-            a.p = p
-            a.x = x
-            a.y = y
-            a.vx = 0
-            a.vy = 0
-            a.espejo = 0
-            a.anim = A_QUIETO
-            a.cuadro = 0
-            a.reloj = 0
-            a.inmune = 0
-            a.suelo = 0
-            a.vida = p.vida
-            a.espera = p.cadencia
-            a.objeto = 255
-            a.t = 0
-            a.bando = 1 if p.modo != C_BALA and p.modo < C_PREMIO or p.modo >= C_JEFE and p.modo != C_DECORADO else 2
-            if p.modo <= C_NAVE:
-                a.bando = 0
+            _estrena(a, tipo, x, y)
             return a
+        a += 1
     return None
+
+# Un jugador entra en el nivel, o vuelve
+def _entra(j: u8, x: i16, y: i16):
+    a = &actores[j]
+    tipo = _tipo_jug
+    if j and SEGUNDO != 255: tipo = SEGUNDO
+    _estrena(a, tipo, x, y)
+    a.j = j
+    if j and SEGUNDO == 255: a.paleta = PAL_SEGUNDO
+    _firme_x[j] = x
+    _firme_y[j] = y
+    jugador = a
 
 def quita(a: Actor):                # se va, y si salio del nivel, no vuelve
     a.vivo = 0
@@ -225,13 +280,18 @@ def _golpea(a: Actor, b: Actor) -> bool:                                # la zon
     x = int(a.x) + (p.cols * 16 - p.gx - p.gw if a.espejo else p.gx)
     return tocan(x, int(a.y) + p.gy, p.gw, p.gh, int(b.x) + q.cx, int(b.y) + q.cy, q.cw, q.ch)
 
-def suma_puntos(n: u16):
-    antes = puntos // 20000
-    puntos += n
-    if puntos // 20000 != antes:    # cada 20000 puntos, una vida
-        vidas = min(vidas + 1, 9)
+def suma_puntos(n: u16, j: u8 = 0):
+    antes = puntos[j]
+    puntos[j] = antes + n
+    if VIDA_EXTRA:                  # cada tantos puntos, una vida
+        if puntos[j] // max(VIDA_EXTRA, 1) != antes // max(VIDA_EXTRA, 1):
+            _una_vida(j)
 
-def hiere(a: Actor, dano: u8):
+def _una_vida(j: u8):
+    vidas[j] = min(vidas[j] + 1, 9)
+    if S_VIDA_EXTRA: suena(S_VIDA_EXTRA)
+
+def hiere(a: Actor, dano: u8, quien: u8 = 0):       # quien: el jugador que se lleva los puntos
     if a.inmune or a.anim == A_MUERE:
         return
     p = a.p
@@ -245,7 +305,11 @@ def hiere(a: Actor, dano: u8):
         return
     if p.s_muere: suena(p.s_muere)
     if a.bando:
-        suma_puntos(p.puntos)
+        suma_puntos(p.puntos, quien)
+        if p.suelta != 255:
+            q = &PERSONAJES[p.suelta]
+            b = crea(p.suelta, int(a.x) + (p.cols - q.cols) * 8, int(a.y) + (p.filas - q.filas) * 16)
+            if b: b.bando = _BANDO[q.modo]
     a.vx = 0
     a.t = 0
     if p.anims[A_MUERE].n:
@@ -260,20 +324,52 @@ def hiere(a: Actor, dano: u8):
 
 def dispara(a: Actor, vx: fix, vy: fix):
     p = a.p
-    if p.dispara == 255:
+    if a.bala == 255:
         return
     x = int(a.x) + (p.cols * 16 - p.gx - p.gw if a.espejo else p.gx)
-    b = crea(p.dispara, x, int(a.y) + p.gy)
+    b = crea(a.bala, x, int(a.y) + p.gy)
     if b:
         b.vx = vx
         b.vy = vy
         b.bando = a.bando
+        b.j = a.j
         b.espejo = 1 if vx < 0 else 0
         if p.s_ataca: suena(p.s_ataca)
 
+# Lo que se pisa y no es del suelo: plataformas y cajas
+def _apoya(a: Actor):
+    if a.vy < 0: return
+    p = a.p
+    x = int(a.x) + p.cx
+    y = int(a.y) + p.cy + p.ch
+    b = &actores[2]
+    for i in range(ACTORES - 2):
+        if b.vivo:
+            q = b.p
+            if (q.modo == C_PLATAFORMA or q.modo == C_CAJA and b.anim != A_MUERE) and b != a:
+                tope = int(b.y) + q.cy
+                if y >= tope and y - tope < 10 + int(a.vy) and x < int(b.x) + q.cx + q.cw and x + p.cw > int(b.x) + q.cx:
+                    a.y = fix(tope - p.ch - p.cy)
+                    a.vy = 0
+                    a.suelo = 1
+                    if q.modo == C_PLATAFORMA:
+                        a.x += b.vx
+                        if b.vy > 0: a.y += b.vy
+                    return
+        b += 1
+
+@inline
+def _mando_de(j: u8) -> u8:
+    return mando2 if _pad[j] else mando
+
+@inline
+def _nuevo_de(j: u8) -> u8:
+    return mando2_nuevo if _pad[j] else mando_nuevo
+
 def _jugador(a: Actor):
     p = a.p
-    m = mando
+    m = _mando_de(a.j)
+    nuevo = _nuevo_de(a.j)
     if a.anim == A_HERIDO and a.inmune > 70:
         a.vx = 0
     else:
@@ -284,17 +380,18 @@ def _jugador(a: Actor):
         elif m & IZQUIERDA:
             a.vx = -p.velocidad
             a.espejo = 1
-        if mando_nuevo & BOTON_A and a.suelo:
+        if nuevo & BOTON_A and a.suelo:
             a.vy = -p.salto
             a.suelo = 0
             if p.s_salta: suena(p.s_salta)
-        if a.vy < -2.0 and not m & BOTON_A and a.inmune < 60:           # soltar el boton corta el salto
+        if a.carga: a.carga -= 1                                        # lanzado por un muelle
+        elif a.vy < -2.0 and not m & BOTON_A and a.anim != A_HERIDO:    # soltar el boton corta el salto
             a.vy = -2.0
     if a.espera: a.espera -= 1
-    if mando_nuevo & BOTON_B and not a.espera:
+    if nuevo & BOTON_B and not a.espera:
         a.espera = p.cadencia
-        if p.dispara != 255:
-            v = PERSONAJES[p.dispara].velocidad
+        if a.bala != 255:
+            v = PERSONAJES[a.bala].velocidad
             dispara(a, -v if a.espejo else v, 0)
         elif p.s_ataca: suena(p.s_ataca)
         if p.anims[A_ATACA].n:
@@ -302,16 +399,22 @@ def _jugador(a: Actor):
             a.cuadro = 0
             a.reloj = 0
     mueve(a)
+    _apoya(a)
     if a.anim == A_ATACA:
         pass
-    elif a.inmune > 60: anima(a, A_HERIDO)
+    elif a.anim == A_HERIDO and a.inmune > 60:
+        pass
     elif not a.suelo: anima(a, A_CAE if a.vy > 0 and p.anims[A_CAE].n else A_SALTA)
     elif a.vx != 0: anima(a, A_ANDA)
     else: anima(a, A_QUIETO)
     cx = int(a.x) + p.cx + p.cw // 2
     pies = int(a.y) + p.cy + p.ch - 1
-    if que_hay(cx, pies) == T_PINCHO or que_hay(cx, pies + 2) == T_PINCHO:
+    bajo_ = que_hay(cx, pies + 2)
+    if que_hay(cx, pies) == T_PINCHO or bajo_ == T_PINCHO:
         hiere(a, 1)
+    elif a.suelo and (bajo_ == T_SOLIDO or bajo_ == T_TABLON) and not a.inmune:
+        _firme_x[a.j] = int(a.x)
+        _firme_y[a.j] = int(a.y)
     if int(a.y) > nivel.alto * 16 + 16 and a.anim != A_MUERE:           # se ha caido
         a.vida = 0
         a.inmune = 0
@@ -319,7 +422,7 @@ def _jugador(a: Actor):
 
 def _nave(a: Actor):
     p = a.p
-    m = mando
+    m = _mando_de(a.j)
     a.vx = 0
     a.vy = 0
     if m & DERECHA: a.vx = p.velocidad
@@ -336,8 +439,8 @@ def _nave(a: Actor):
     if a.espera: a.espera -= 1
     if m & (BOTON_A | BOTON_B) and not a.espera:
         a.espera = p.cadencia
-        if p.dispara != 255:
-            dispara(a, PERSONAJES[p.dispara].velocidad + _avance, 0)
+        if a.bala != 255:
+            dispara(a, PERSONAJES[a.bala].velocidad + _avance, 0)
     if _pared(a, int(a.x) + p.cx + p.cw - 1, int(a.y) + p.cy) or _pared(a, int(a.x) + p.cx, int(a.y) + p.cy):
         hiere(a, 1)
 
@@ -345,10 +448,9 @@ def _hacia_jugador(a: Actor) -> i16:
     return int(jugador.x) - int(a.x)
 
 def _apunta(a: Actor):              # dispara hacia el jugador
-    p = a.p
-    if p.dispara == 255:
+    if a.bala == 255:
         return
-    v = PERSONAJES[p.dispara].velocidad
+    v = PERSONAJES[a.bala].velocidad
     dx = _hacia_jugador(a)
     dy = int(jugador.y) - int(a.y)
     n = max(abs(dx), abs(dy))
@@ -356,6 +458,50 @@ def _apunta(a: Actor):              # dispara hacia el jugador
         n = 8
     a.espejo = 1 if dx < 0 else 0
     dispara(a, v * dx / n, v * dy / n)
+
+def _ataca(a: Actor, suyo: u8):     # segun lo que diga su ficha; si no dice nada, como le es natural
+    como = a.p.ataque if a.p.ataque else suyo
+    if como == AT_EMBISTE:
+        a.carga = 40
+        a.espejo = 1 if _hacia_jugador(a) < 0 else 0
+        return
+    if a.bala == 255:
+        return
+    v = PERSONAJES[a.bala].velocidad
+    match como:
+        case AT_APUNTA:
+            _apunta(a)
+        case AT_RECTO:
+            dispara(a, -v if a.espejo else v, 0)
+        case AT_ABANICO:
+            for k in range(-2, 3):
+                dispara(a, -v if a.espejo else v, v * k / 3)
+        case AT_CIRCULO:
+            for k in range(0, 256, 32):
+                dispara(a, v * coseno(k) / 256, v * seno(k) / 256)
+        case AT_LLUVIA:
+            for k in range(4):
+                b = crea(a.bala, cam_x + azar_hasta(304), cam_y - 16)
+                if b:
+                    b.vy = v
+                    b.bando = 1
+
+def _cada(p: Personaje) -> u8:      # cada cuanto ataca, segun la dificultad
+    c: u16 = p.cadencia
+    if dificultad == 2: c -= c >> 2
+    elif dificultad == 0: c += c >> 1
+    return min(c, 255)
+
+def _alcanza(a: Actor, b: Actor) -> bool:                               # a toca a un jugador que esta en juego
+    return b.vivo and b.anim != A_MUERE and _se_tocan(a, b)
+
+def _cercano(a: Actor):             # deja en jugador el que esta mas cerca
+    if JUGADORES > 1:
+        b = &actores[0]
+        c = &actores[1]
+        if not b.vivo or b.anim == A_MUERE: jugador = c if c.vivo else b
+        elif not c.vivo or c.anim == A_MUERE: jugador = b
+        else: jugador = b if abs(int(b.x) - int(a.x)) <= abs(int(c.x) - int(a.x)) else c
 
 def _enemigo(a: Actor):
     p = a.p
@@ -380,23 +526,26 @@ def _enemigo(a: Actor):
                         a.vy = -p.salto
                         a.espera = p.cadencia
             anima(a, A_ANDA if a.suelo else A_SALTA)
-            if p.dispara != 255 and p.modo == C_PATRULLA:
-                if a.espera: a.espera -= 1
+            if (a.bala != 255 or p.ataque == AT_EMBISTE) and p.modo == C_PATRULLA:
+                if a.carga:
+                    a.carga -= 1
+                    a.vx = a.vx * 2
+                    mueve(a)
+                elif a.espera: a.espera -= 1
                 elif abs(_hacia_jugador(a)) < 160:
-                    a.espera = p.cadencia
-                    v = PERSONAJES[p.dispara].velocidad
-                    dispara(a, -v if a.espejo else v, 0)
+                    a.espera = _cada(p)
+                    _ataca(a, AT_RECTO)
                     anima(a, A_ATACA)
         case C_VOLADOR:
             a.espejo = 1
             a.x -= p.velocidad
             a.y += seno(a.t * 3) * p.salto / 256
             anima(a, A_ANDA)
-            if p.dispara != 255:
+            if a.bala != 255:
                 if a.espera: a.espera -= 1
                 else:
-                    a.espera = p.cadencia
-                    _apunta(a)
+                    a.espera = _cada(p)
+                    _ataca(a, AT_APUNTA)
         case C_PERSIGUE:
             d = _hacia_jugador(a)
             if abs(d) < 200:
@@ -417,8 +566,9 @@ def _enemigo(a: Actor):
         case C_TORRETA:
             if a.espera: a.espera -= 1
             elif abs(_hacia_jugador(a)) < 220:
-                a.espera = p.cadencia
-                _apunta(a)
+                a.espera = _cada(p)
+                a.espejo = 1 if _hacia_jugador(a) < 0 else 0
+                _ataca(a, AT_APUNTA)
                 anima(a, A_ATACA)
         case C_CAIDA:
             if a.t == 1 and abs(_hacia_jugador(a)) > 24:
@@ -429,9 +579,15 @@ def _enemigo(a: Actor):
                     a.vida = 0
                     quita(a)
         case C_JEFE:
+            _jefe = a
             d = _hacia_jugador(a)
-            a.espejo = 1 if d < 0 else 0
-            if a.t & 255 < 160:
+            if a.carga:
+                a.carga -= 1
+                a.vx = p.velocidad * 4
+                if a.espejo: a.vx = -a.vx
+                anima(a, A_ATACA)
+            elif a.t & 255 < 160:
+                a.espejo = 1 if d < 0 else 0
                 a.vx = -p.velocidad if a.espejo else p.velocidad
                 anima(a, A_ANDA)
             else:
@@ -444,31 +600,90 @@ def _enemigo(a: Actor):
             mueve(a)
             if a.espera: a.espera -= 1
             else:
-                a.espera = p.cadencia >> 1 if a.vida * 2 < p.vida else p.cadencia   # con media vida se enfada
-                _apunta(a)
+                a.espera = _cada(p)
+                if a.vida * 2 < p.vida: a.espera >>= 1                  # con media vida se enfada
+                _ataca(a, AT_APUNTA)
+        case C_CAJA:
+            mueve(a)
+            return
         case C_PROPIO:
             f = propios[p.propio]
             if f:
                 f(a)
-    if jugador.anim != A_MUERE and p.modo != C_CAJA and _se_tocan(a, jugador):
-        if jugador.p.pisa and jugador.vy > 1.0 and int(jugador.y) + jugador.p.cy + jugador.p.ch < int(a.y) + p.cy + 12 and p.modo != C_JEFE:
-            jugador.vy = -4.5
-            hiere(a, 1)
-        elif p.dano:
-            hiere(jugador, p.dano)
+    j = &actores[0]
+    for i in range(JUGADORES):
+        if _alcanza(a, j):
+            if j.p.pisa and j.vy > 1.0 and int(j.y) + j.p.cy + j.p.ch < int(a.y) + p.cy + 12 and p.modo != C_JEFE:
+                j.vy = -4.5
+                hiere(a, 1, i)
+            elif p.dano:
+                hiere(j, p.dano)
+        j += 1
 
-def _cosa(a: Actor):                # lo que se coge
-    m = a.p.modo
-    if m == C_DECORADO or jugador.anim == A_MUERE or not _se_tocan(a, jugador):
+def _cosa(a: Actor):                # lo que se coge, y lo que hace algo al tocarlo
+    p = a.p
+    m = p.modo
+    if m == C_PLATAFORMA:
+        a.t += 1
+        v = p.velocidad
+        if a.t > max(p.recorrido, 1):
+            a.t = 1
+            a.espejo ^= 1
+        a.vx = 0
+        a.vy = 0
+        if a.espejo: v = -v
+        if p.vertical: a.vy = v
+        else: a.vx = v
+        a.x += a.vx
+        a.y += a.vy
         return
-    if a.p.s_muere: suena(a.p.s_muere)
-    suma_puntos(a.p.puntos)
-    if m == C_VIDA: vidas = min(vidas + 1, 9)
-    if m == C_CURA: jugador.vida = jugador.p.vida
-    if m == C_META:
-        _resultado = 1
-        return
-    quita(a)
+    j = &actores[0]
+    for i in range(JUGADORES):
+        if j.vivo and j.anim != A_MUERE and _se_tocan(a, j):
+            _toca(a, j, i)
+            if not a.vivo: return
+        j += 1
+
+def _toca(a: Actor, j: Actor, i: u8):
+    p = a.p
+    match p.modo:
+        case C_DECORADO:
+            if p.dice != 255:
+                _hablado = a
+                if _nuevo_de(i) & ARRIBA: habla(p.dice)
+            return
+        case C_MUELLE:
+            if j.vy >= 0:
+                j.vy = -max(p.salto, 4.0)
+                j.suelo = 0
+                j.carga = 60
+                if p.s_salta: suena(p.s_salta)
+                a.anim = A_ATACA
+                a.cuadro = 0
+                a.reloj = 0
+            return
+        case C_CONTROL:
+            if a.anim == A_QUIETO:
+                if p.s_muere: suena(p.s_muere)
+                anima(a, A_OTRA)
+                _hay_control = 1
+                _control_x = int(a.x) + p.cols * 8 - j.p.cols * 8
+                _control_y = int(a.y) + p.filas * 16 - j.p.filas * 16
+            return
+        case C_PUERTA:
+            if not llaves:
+                if int(j.x) + j.p.cx * 2 < int(a.x) + p.cx * 2: j.x = fix(int(a.x) + p.cx - j.p.cx - j.p.cw)
+                else: j.x = fix(int(a.x) + p.cx + p.cw - j.p.cx)
+                return
+            llaves -= 1
+        case C_LLAVE: llaves += 1
+        case C_VIDA: _una_vida(i)
+        case C_CURA: j.vida = j.p.vida
+        case C_ARMA: j.bala = p.dispara
+        case C_META: _resultado = 1
+    if p.s_muere: suena(p.s_muere)
+    suma_puntos(p.puntos, i)
+    if p.modo != C_META: quita(a)
 
 def _bala(a: Actor):
     a.t += 1
@@ -481,19 +696,24 @@ def _bala(a: Actor):
         a.vivo = 0
         return
     if a.bando:
-        if jugador.anim != A_MUERE and _se_tocan(a, jugador):
-            hiere(jugador, p.dano)
-            a.vivo = 0
+        j = &actores[0]
+        for i in range(JUGADORES):
+            if _alcanza(a, j):
+                hiere(j, p.dano)
+                a.vivo = 0
+                return
+            j += 1
     else:
         for b in actores:
             if b.vivo and b.bando == 1 and b.p.modo != C_BALA and b.anim != A_MUERE and _se_tocan(a, b):
-                hiere(b, p.dano)
+                hiere(b, p.dano, a.j)
                 a.vivo = 0
                 return
 
 def _pasa_cuadro(a: Actor):         # la animacion
     n = a.p.anims[a.anim]
     if not n.n:
+        if a.anim == A_MUERE: return                                    # sin animacion para eso: desaparece
         a.anim = A_QUIETO
         a.cuadro = 0
         n = a.p.anims[0]
@@ -515,7 +735,7 @@ def _pinta_actor(a: Actor):
     y = int(a.y) - cam_y
     if y > -(p.filas * 16):
         d = p.cuadros[(p.anims[a.anim].desde + a.cuadro) * 2]
-        pinta(p.imagen + u16(d) * p.cols * p.filas, int(a.x) - cam_x, y, p.cols, p.filas, p.paleta, a.espejo)
+        pinta(p.imagen + u16(d) * p.cols * p.filas, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
 
 def _salen():                       # los objetos del nivel aparecen al acercarse, y se guardan al alejarse
     n = nivel.nobjetos
@@ -530,14 +750,98 @@ def _salen():                       # los objetos del nivel aparecen al acercars
                     _estado[i] = 1
         o += 1
 
+def _marcador(j: u8, col: u16):
+    escribe_num(col, 1, puntos[j], 7)
+    escribe_num(col + 8, 1, vidas[j], 1, 1)
+    a = &actores[j]
+    v = a.vida if a.vivo else 0
+    n = min(a.p.vida, 8)
+    if a.p.vida <= 8:
+        for i in range(n):
+            pon_letra(col + i, 2, letra + (0x03 if i < v else 0xF9), 1)
+    else: escribe_num(col, 2, max(v, 0), 3, 1)
+
 def pinta_marcador():
-    escribe_num(1, 1, puntos, 7)
-    escribe_num(37, 1, vidas, 2)
-    v = jugador.vida
-    for i in range(jugador.p.vida):
-        pon_letra(18 + i, 1, letra + (0x03 if i < v else 0x2E), 1)
+    if activo[0]: _marcador(0, 1)
+    if JUGADORES > 1:
+        if activo[1]: _marcador(1, 29)
+        elif cuadros & 63 == 0:
+            borra_trozo(26, 1, 13)
+            if cuadros & 64: escribe(27, 1, texto(TX_PULSA_START), 3)
+    if llaves:
+        pon_letra(19, 1, letra + 0x0C, 2)
+        escribe_num(20, 1, llaves, 1, 2)
+    else: borra_trozo(19, 1, 2)
+    if _jefe:                       # la barra de vida del jefe
+        v = max(i16(_jefe.vida), 0) * 24 // i16(max(_jefe.p.vida + (_jefe.p.vida >> 1 if dificultad == 2 else 0), 1))
+        if not _jefe.vivo: v = 0
+        v = min(v, 24)
+        if v != _barra:
+            _barra = v
+            for i in range(24):
+                pon_letra(8 + i, 26, letra + (0xDB if i < v else 0xB1), 1)
+
+def borra_trozo(col: u16, fila: u16, n: u16):
+    VRAM_PASO = 32
+    VRAM_DIR = FIJA + 2 + fila + col * 32
+    for i in range(n):
+        VRAM_DATO = 32
+    VRAM_PASO = 1
+
+# Un jugador ha acabado de morirse
+def _cae(a: Actor):
+    j = a.j
+    a.vivo = 0
+    if vidas[j]: vidas[j] -= 1
+    otro = JUGADORES > 1 and activo[1 - j]
+    if vidas[j]:
+        if otro or MUERE_AHI:
+            if a.p.modo == C_NAVE: _entra(j, cam_x + 24, cam_y + 100)
+            else: _entra(j, max(_firme_x[j], cam_x + 8), _firme_y[j])
+            actores[j].inmune = 150
+        else: _resultado = 2
+        return
+    activo[j] = 0
+    if not otro: _resultado = 3
+
+# Alguien se apunta con la partida empezada, o para el juego
+def _start():
+    if JUGADORES > 1:
+        q = quien_empieza()
+        if q and not activo[q - 1]:
+            j = q - 1
+            activo[j] = 1
+            _pad[j] = j
+            borra_trozo(26, 1, 13)
+            vidas[j] = VIDAS
+            puntos[j] = 0
+            k = actores[1 - j]
+            _entra(j, max(int(k.x) - 16, cam_x + 8), int(k.y))
+            actores[j].inmune = 150
+            return
+        if not q: return
+    han_pulsado = 0
+    if not ES_RECREATIVA: _resultado = 3 if _pausa() else _resultado
+
+def _pausa() -> bool:
+    sigue: u8 = 1
+    while True:
+        escribe_centro(11, texto(TX_PAUSA), 1)
+        escribe_centro(14, texto(TX_SEGUIR), 2 if sigue else 0)
+        escribe_centro(16, texto(TX_SALIR), 0 if sigue else 2)
+        _planos_y_actores()
+        espera_cuadro()
+        if (mando_nuevo | mando2_nuevo) & (ARRIBA | ABAJO): sigue ^= 1
+        if (mando_nuevo | mando2_nuevo) & BOTON_A or han_pulsado:
+            han_pulsado = 0
+            for i in range(11, 17): borra_fila(i)
+            if not sigue:
+                activo[0] = 0
+                activo[1] = 0
+            return not sigue
 
 def _un_cuadro():
+    _hablado = None
     for a in actores:
         if not a.vivo:
             continue
@@ -547,7 +851,7 @@ def _un_cuadro():
             if a.bando == 0:
                 a.vy += GRAVEDAD
                 a.y += a.vy
-                if a.t > 100: _resultado = 2
+                if a.t > 100: _cae(a)
             elif a.t > 24:
                 if a.p.modo == C_JEFE: _resultado = 1
                 quita(a)
@@ -556,19 +860,28 @@ def _un_cuadro():
         if m == C_JUGADOR: _jugador(a)
         elif m == C_NAVE: _nave(a)
         elif m == C_BALA: _bala(a)
-        elif a.bando == 2: _cosa(a)
+        elif a.bando == 2:
+            _cosa(a)
+            _lejos(a, m)
         else:
+            _cercano(a)
             _enemigo(a)
-            d = int(a.x) - cam_x
-            if m != C_JEFE and (d < -96 or d > 400) or int(a.y) > nivel.alto * 16 + 32:
-                a.vivo = 0
-                if a.objeto != 255:
-                    _estado[a.objeto] = 0 if d < -96 or d > 400 else 2
-    j = jugador
-    if j.anim == A_ATACA and j.p.gw and j.p.dispara == 255:             # golpes cuerpo a cuerpo
-        for b in actores:
-            if b.vivo and b.bando == 1 and b.p.modo != C_BALA and b.anim != A_MUERE and _golpea(j, b):
-                hiere(b, j.p.dano)
+            _lejos(a, m)
+    j = &actores[0]
+    for i in range(JUGADORES):
+        if j.vivo and j.anim == A_ATACA and j.p.gw and j.bala == 255:   # golpes cuerpo a cuerpo
+            for b in actores:
+                if b.vivo and b.bando == 1 and b.p.modo != C_BALA and b.anim != A_MUERE and _golpea(j, b):
+                    hiere(b, j.p.dano, i)
+        j += 1
+
+def _lejos(a: Actor, m: u8):        # lo que se aleja, se guarda; vuelve a salir al acercarse
+    d = int(a.x) - cam_x
+    fuera = m != C_JEFE and m != C_PLATAFORMA and (d < -96 or d > 400)
+    if fuera or int(a.y) > nivel.alto * 16 + 32 and m != C_PLATAFORMA:
+        a.vivo = 0
+        if a.objeto != 255:
+            _estado[a.objeto] = 0 if fuera else 2
 
 def _camara():
     n = nivel
@@ -578,13 +891,30 @@ def _camara():
         _cam_f += _avance
         cam_x = int(_cam_f)
     else:
-        x = int(jugador.x) + jugador.p.cols * 8 - 160
-        if jugador.anim != A_MUERE:
-            cam_x += max(-8, min(x - cam_x, 8))
-            y = int(jugador.y) + jugador.p.filas * 8 - 130
-            cam_y += max(-6, min(y - cam_y, 6))
+        a = &actores[0]
+        n_: i16 = 0
+        x: i16 = 0
+        y: i16 = 0
+        for i in range(JUGADORES):  # si son dos, el centro de los dos
+            if a.vivo and a.anim != A_MUERE:
+                n_ += 1
+                x += int(a.x) + a.p.cols * 8
+                y += int(a.y) + a.p.filas * 8
+            a += 1
+        if n_:
+            if n_ > 1:
+                x >>= 1
+                y >>= 1
+            cam_x += max(-8, min(x - 160 - cam_x, 8))
+            cam_y += max(-6, min(y - 130 - cam_y, 6))
     cam_x = max(0, min(cam_x, n.ancho * 16 - 320))
     cam_y = max(0, min(cam_y, n.alto * 16 - 224))
+    if JUGADORES > 1 and activo[0] and activo[1]:                       # que ninguno se quede fuera
+        for i in range(2):
+            b = &actores[i]
+            if b.vivo and b.p.modo == C_JUGADOR and b.anim != A_MUERE:
+                b.x = max(b.x, fix(cam_x - b.p.cx))
+                b.x = min(b.x, fix(cam_x + 320 - b.p.cx - b.p.cw))
 
 _cam_f: fix
 
@@ -609,21 +939,36 @@ def _pon_nivel(i: u16):
         _estado[k] = 0
     o = n.objetos
     jugador = None
+    _jefe = None
+    _barra = 255
+    llaves = 0
+    _tipo_jug = 255
     for k in range(n.nobjetos):
-        if PERSONAJES[o.tipo].modo <= C_NAVE and not jugador:
-            jugador = crea(o.tipo, o.x, o.y)
+        if PERSONAJES[o.tipo].modo <= C_NAVE:
+            if _tipo_jug == 255:
+                _tipo_jug = o.tipo
+                _nivel_x = o.x
+                _nivel_y = o.y
             _estado[k] = 2
         o += 1
+    if _hay_control:
+        _nivel_x = _control_x
+        _nivel_y = _control_y
     cam_x = 0
     cam_y = 0
     _cam_f = 0
     _avance = 0
+    if _tipo_jug != 255:
+        for k in range(JUGADORES):
+            q = JUGADORES - 1 - k
+            if activo[q]: _entra(q, _nivel_x + q * 20, _nivel_y)
     if VIVO and PRUEBA_X >= 0 and i == PRUEBA_NIVEL and jugador:         # el estudio: jugar desde aqui
-        jugador.x = PRUEBA_X
-        jugador.y = PRUEBA_Y
-        if n.camara:
-            _cam_f = max(0, min(PRUEBA_X - 60, n.ancho * 16 - 320))
-            cam_x = int(_cam_f)
+        if not _hay_control:
+            jugador.x = PRUEBA_X
+            jugador.y = PRUEBA_Y
+    if n.camara and jugador and (_hay_control or VIVO and PRUEBA_X >= 0):
+        _cam_f = max(0, min(int(jugador.x) - 60, n.ancho * 16 - 320))
+        cam_x = int(_cam_f)
     if jugador and not n.camara:
         cam_x = max(0, min(int(jugador.x) - 144, n.ancho * 16 - 320))
         cam_y = max(0, min(int(jugador.y) - 114, n.alto * 16 - 224))
@@ -632,6 +977,7 @@ def _pon_nivel(i: u16):
 def pon_paletas_personajes():
     for p in PERSONAJES:
         pon_paleta(p.paleta, PALETA_DE[p.paleta - PAL_PERSONAJES])
+    if JUGADORES > 1 and SEGUNDO == 255 and _tipo_jug != 255: pon_paleta(PAL_SEGUNDO, PALETA2_DE[_tipo_jug])
 
 # El estudio cambia el cartucho con el juego en marcha y pone _rehaz a 1: lo que ya esta en la memoria de video, otra vez
 _rehaz: u8
@@ -660,17 +1006,17 @@ def _planos_y_actores():
     for a in actores:
         if a.vivo and (a.bando == 0 or a.p.modo == C_BALA): _pinta_actor(a)
 
-# Juega un nivel. Devuelve 1 si se ha pasado, o 2 si el jugador ha muerto
+# Juega un nivel. Devuelve 1 si se ha pasado, 2 si hay que repetirlo o 3 si ya no queda nadie
 def juega_nivel(i: u16) -> u8:
     nivel_actual = i
     pon_luz(0)
     _pon_nivel(i)
     if not jugador:
-        escribe_centro(12, "ESTE NIVEL NO TIENE JUGADOR")
+        escribe_centro(12, texto(TX_SIN_JUGADOR))
         pon_luz(32)
         espera(180)
         return 1
-    escribe_centro(12, nivel.titulo)
+    escribe_centro(12, texto(nivel.titulo))
     _planos_y_actores()
     pinta_marcador()
     espera_cuadro()
@@ -684,6 +1030,7 @@ def juega_nivel(i: u16) -> u8:
         t += 1
         if t == 90: borra_fila(12)
         if VIVO and _rehaz: _refresca()
+        if han_pulsado: _start()
         _salen()
         _un_cuadro()
         _camara()
@@ -691,71 +1038,77 @@ def juega_nivel(i: u16) -> u8:
         pinta_marcador()
         espera_cuadro()
     if _resultado == 1:
-        escribe_centro(12, "NIVEL SUPERADO")
+        escribe_centro(12, texto(TX_NIVEL_SUPERADO))
         for k in range(100):
             _planos_y_actores()
             espera_cuadro()
     funde_a_negro()
     return _resultado
 
-def _pantalla_negra():
-    quita_planos()
-    borra_texto()
-    COLOR_FONDO = 0x8000
-    pon_paleta(0, paleta("motor/letras.png"))
-    pon_paleta(1, &COLORES_MARCADOR)
-    pon_luz(32)
-
-COLORES_MARCADOR: const u16[16] = [0x8000, color(31, 8, 8), color(6, 2, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-
-# El titulo: espera a que alguien pulse Start. Devuelve 0 si en medio minuto no lo ha hecho nadie
-def pantalla_titulo() -> u8:
-    _pantalla_negra()
-    calla()
-    escribe_centro(8, NOMBRE)
-    escribe_centro(22, AUTOR)
-    escribe(14, 2, "RECORD")
-    escribe_num(21, 2, guardado, 7)
-    if MUSICA_TITULO: musica(MUSICA_TITULO)
-    for t in range(1800):
-        escribe_centro(16, "PULSA START" if t & 32 else "           ")
-        if quien_empieza():
-            return 1
-        espera_cuadro()
-    return 0
-
 def pantalla_final():
     _pantalla_negra()
-    escribe_centro(10, "HAS LLEGADO AL FINAL")
-    escribe_centro(13, "PUNTOS")
-    escribe_num(17, 15, puntos, 7)
-    espera(400)
+    if ESCENA_FINAL != 255: cuenta_escena(ESCENA_FINAL)
+    else:
+        escribe_centro(10, texto(TX_FINAL), 2)
+        escribe_centro(13, texto(TX_PUNTOS))
+        for j in range(JUGADORES):
+            if activo[j]: escribe_num(17, 15 + j * 2, puntos[j], 7)
+        espera(400)
+    if len(CREDITOS) > 1: pantalla_creditos()
 
 def pantalla_fin():
     _pantalla_negra()
     calla()
-    escribe_centro(12, "FIN DE LA PARTIDA")
-    escribe_num(17, 15, puntos, 7)
-    if puntos > guardado:
-        guardado = puntos
-        escribe_centro(18, "NUEVO RECORD")
+    escribe_centro(12, texto(TX_FIN))
+    for j in range(JUGADORES):
+        if puntos[j] or not j: escribe_num(17, 15 + j * 2, puntos[j], 7)
     espera(200)
+    for j in range(JUGADORES):
+        i = apunta_record(puntos[j])
+        if i < 5: pide_nombre(i, _pad[j])
 
-def una_partida():
-    puntos = 0
-    vidas = 3
-    i = 0
+def _empieza(quien: u8):     # quien ha pulsado Start: 0 o 1
+    activo[0] = 0
+    activo[1] = 0
+    j = quien if JUGADORES > 1 else 0
+    activo[j] = 1
+    _pad[j] = quien
+    for k in range(2):
+        puntos[k] = 0
+        vidas[k] = VIDAS if k == j else 0
+
+def una_partida(quien: u8 = 0, i: u16 = 0):
+    _empieza(quien)
+    quedan: u8 = CONTINUA
+    if not i: cuenta_escena(ESCENA_INICIO)
+    contada: u16 = 0xFFFF
+    _hay_control = 0
     while i < len(NIVELES):
-        if juega_nivel(i) == 1:
+        if contada != i:
+            contada = i
+            cuenta_escena(NIVELES[i].escena)
+        r = juega_nivel(i)
+        if r == 1:
             i += 1
-        else:
-            vidas -= 1
-            if not vidas:
-                break
-    if vidas:
+            _hay_control = 0
+            if i > guardado.nivel and i < len(NIVELES):
+                guardado.nivel = i
+                guarda()
+        elif r == 3:
+            if not quedan or _salido(): break
+            acaba_partida()
+            q = pantalla_continuar()
+            if not q: break
+            quedan -= 1
+            _empieza(q - 1)
+    if activo[0] or activo[1]:
+        guardado.nivel = 0
         pantalla_final()
     acaba_partida()
     pantalla_fin()
+
+def _salido() -> bool:              # se ha ido con la pausa: le quedaban vidas
+    return vidas[0] or vidas[1]
 
 _est_pide: u8[8]                        # lo escribe el estudio: las ordenes, y cuantas son
 _est_n: u8
@@ -777,9 +1130,14 @@ def juego_completo():
         _sala_de_sonido()
     if VIVO and PRUEBA_NIVEL < 255:                                     # el estudio: solo este nivel, una vez y otra
         while True:
-            puntos = 0
-            vidas = 3
+            _empieza(0)
             _pantalla_negra()
-            juega_nivel(PRUEBA_NIVEL)
-    while pantalla_titulo():
-        una_partida()
+            if juega_nivel(PRUEBA_NIVEL) != 2: _hay_control = 0
+    recuerda()
+    while True:
+        q = pantalla_titulo()
+        if not q:                   # nadie ha pulsado: los records, y vuelta a empezar
+            if not guardado.records[0] or not pantalla_records(): break
+            continue
+        i = menu_principal()
+        if i != 255: una_partida(q - 1, i)

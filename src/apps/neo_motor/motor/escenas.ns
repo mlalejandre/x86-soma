@@ -1,0 +1,128 @@
+# SOMA_1415_NEOGEO_PARTIDA: las escenas y lo que dicen los personajes: una imagen o el nivel detras, y el texto que se va escribiendo.
+import motor, partida, datos
+
+struct Cuadro:                      # una imagen de fondo
+    mapa: ptr[u16]
+    ancho: u16, alto: u16
+    casillas: u32
+    paletas: ptr[u16]
+    npaletas: u8
+
+struct Pagina:
+    texto: u16                      # TX_...
+    imagen: u8                      # cual de CUADROS; 254 la misma, 255 ninguna
+    quien: u8                       # el personaje que habla: sale su cara. 255: nadie
+
+struct Escena:
+    paginas: ptr[Pagina]
+    n: u8
+    musica: u8
+
+PAL_ESCENA = 32
+PAL_CAJA = 8                        # la de las letras de la caja
+_caja_dib = imagen("motor/caja.png")
+_caja_col: const u16[16] = paleta("motor/caja.png")
+_esc_fondo: u8                      # 1: detras sigue el nivel
+
+# Un texto, en el idioma puesto
+def texto(cual: u16) -> ptr[u8]:
+    return TEXTOS[cual + u16(idioma) * TX_CUANTOS]
+
+def _hay_boton() -> bool:
+    return (mando_nuevo | mando2_nuevo) & (BOTON_A | BOTON_B | BOTON_C | BOTON_D) != 0
+
+def _pinta_escena(quien: u8, caja: bool):
+    if _esc_fondo: _planos_y_actores()
+    if caja: pinta(_caja_dib, 8, 152, 19, 4, 15)
+    if quien != 255:
+        p = &PERSONAJES[quien]
+        c = min(p.cols, 3)
+        f = min(p.filas, 3)
+        if p.cols <= 3 and p.filas <= 3:
+            pinta(p.imagen + u16(p.cuadros[0]) * p.cols * p.filas, 40 - c * 8, 184 - f * 8, p.cols, p.filas, p.paleta)
+
+# Escribe una pagina letra a letra y espera al boton. Con el boton tambien se acaba de golpe. Devuelve 1 si se pulsa Start: saltarselo todo
+def dice(t: ptr[u8], quien: u8 = 255, caja: bool = True) -> u8:
+    col0 = 8 if quien != 255 else 3
+    fila0 = 21 if caja else 9
+    lineas = 3 if caja else 8
+    while t[0]:
+        for i in range(lineas * 2):
+            borra_fila(fila0 + i)
+        col = col0
+        fila = fila0
+        prisa = 0
+        while t[0]:
+            c = t[0]
+            t += 1
+            if c == 10:
+                fila += 2
+                col = col0
+                if fila >= fila0 + lineas * 2: break
+                continue
+            pon_letra(col, fila, letra + c)
+            col += 1
+            if not prisa:
+                _pinta_escena(quien, caja)
+                espera_cuadro()
+                if _hay_boton(): prisa = 1
+                if han_pulsado & 3 and not ES_RECREATIVA:
+                    han_pulsado = 0
+                    return 1
+        k: u16 = 0
+        while not _hay_boton() or not k:
+            k += 1
+            if ES_RECREATIVA and k > 300: break                         # en la recreativa no se espera a nadie
+            pon_letra(36, fila0 + lineas * 2 - 1, letra + (0x1F if k & 16 else 32), 1)
+            _pinta_escena(quien, caja)
+            espera_cuadro()
+            if han_pulsado & 3 and not ES_RECREATIVA:
+                han_pulsado = 0
+                return 1
+    return 0
+
+def _limpia_caja():
+    for i in range(18, 28):
+        borra_fila(i)
+
+# Una escena entera, a pantalla completa
+def cuenta_escena(cual: u8):
+    if cual == 255: return
+    e = &ESCENAS[cual]
+    _pantalla_negra()
+    pon_paleta(15, &_caja_col)
+    pon_paletas_personajes()
+    _esc_fondo = 0
+    if e.musica: musica(e.musica)
+    antes: u8 = 255
+    p = e.paginas
+    for i in range(e.n):
+        if p.imagen != 254 and p.imagen != antes:
+            if i: funde_a_negro()
+            antes = p.imagen
+            borra_texto()
+            quita_planos()
+            if antes != 255:
+                c = &CUADROS[antes]
+                pon_plano(0, c.mapa, c.ancho, c.alto, c.casillas, PAL_ESCENA)
+                pon_paletas(PAL_ESCENA, c.paletas, c.npaletas)
+            espera_cuadro()
+            funde_de_negro()
+        if dice(texto(p.texto), p.quien, antes != 255 or p.quien != 255): break
+        p += 1
+    funde_a_negro()
+    borra_texto()
+    quita_planos()
+
+# Lo que dice un personaje, con el nivel parado detras
+def habla(cual: u8):
+    if cual == 255: return
+    e = &ESCENAS[cual]
+    pon_paleta(15, &_caja_col)
+    _esc_fondo = 1
+    p = e.paginas
+    for i in range(e.n):
+        if dice(texto(p.texto), p.quien): break
+        p += 1
+    _limpia_caja()
+    _esc_fondo = 0

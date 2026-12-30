@@ -1,0 +1,246 @@
+# SOMA_1415_NEOGEO_PARTIDA: el titulo, el menu, las opciones, los records, los creditos y la pantalla de continuar.
+import motor, partida, escenas, datos
+
+COLORES_MARCADOR: const u16[16] = [0x8000, color(31, 8, 8), color(6, 2, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+COLORES_ELEGIDO: const u16[16] = [0x8000, color(31, 26, 6), color(8, 4, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+COLORES_APAGADO: const u16[16] = [0x8000, color(17, 19, 24), color(3, 3, 6), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+def _pantalla_negra():
+    quita_planos()
+    borra_texto()
+    COLOR_FONDO = 0x8000
+    pon_paleta(0, paleta("motor/letras.png"))
+    pon_paleta(1, &COLORES_MARCADOR)
+    pon_paleta(2, &COLORES_ELEGIDO)
+    pon_paleta(3, &COLORES_APAGADO)
+    pon_luz(32)
+
+def _fondo_titulo():
+    _pantalla_negra()
+    if CUADRO_TITULO != 255:
+        c = &CUADROS[CUADRO_TITULO]
+        pon_plano(0, c.mapa, c.ancho, c.alto, c.casillas, PAL_ESCENA)
+        pon_paletas(PAL_ESCENA, c.paletas, c.npaletas)
+
+def _mandos_menu() -> u8:           # de los dos mandos
+    return mando_nuevo | mando2_nuevo
+
+# Un menu: unos textos, uno debajo de otro. Devuelve cual se ha elegido, o 255 si se vuelve atras (o nadie hace nada en un minuto)
+_menu_tx: u16[8]
+def _menu(fila: u16, n: u8, cual: u8) -> u8:
+    t: u16 = 0
+    han_pulsado = 0
+    while t < 3600:
+        for i in range(n):
+            borra_fila(fila + i * 2)
+            escribe_centro(fila + i * 2, texto(_menu_tx[i]), 2 if i == cual else 3)
+        while t < 3600:
+            espera_cuadro()
+            t += 1
+            m = _mandos_menu()
+            if m & (ARRIBA | ABAJO):
+                if m & ABAJO: cual = 0 if cual + 1 == n else cual + 1
+                else: cual = n - 1 if cual == 0 else cual - 1
+                if S_MENU: suena(S_MENU)
+                t = 0
+                break
+            if m & BOTON_A or han_pulsado:
+                han_pulsado = 0
+                if S_MENU: suena(S_MENU)
+                return cual
+            if m & BOTON_B: return 255
+    return 255
+
+def _muestra_records():
+    _pantalla_negra()
+    escribe_centro(5, texto(TX_RECORDS), 2)
+    for i in range(5):
+        f = 9 + i * 3
+        escribe_num(9, f, i + 1, 1, 3)
+        for k in range(3):
+            pon_letra(13 + k, f, letra + guardado.nombres[i * 3 + k], 2 if i == 0 else 0)
+        escribe_num(23, f, guardado.records[i], 7, 2 if i == 0 else 0)
+
+def pantalla_records(espera_: u16 = 420) -> u8:                         # 1: alguien ha pulsado
+    _muestra_records()
+    for t in range(espera_):
+        espera_cuadro()
+        if han_pulsado or _mandos_menu() & 0xF0: return 1
+    return 0
+
+# Los creditos, de grupo en grupo
+def pantalla_creditos():
+    _pantalla_negra()
+    if MUSICA_CREDITOS: musica(MUSICA_CREDITOS)
+    i: u16 = 0
+    while i < len(CREDITOS):
+        n: u16 = 0
+        while i + n < len(CREDITOS) and CREDITOS[i + n][0]:
+            n += 1
+        borra_texto()
+        pon_luz(0)
+        f = 14 - min(n, 13)
+        for k in range(min(n, 13)):
+            escribe_centro(f, CREDITOS[i + k], 2 if k == 0 else 0)
+            f += 2
+        funde_de_negro()
+        for t in range(60 + n * 35):
+            espera_cuadro()
+            if _mandos_menu() & BOTON_A: break
+            if han_pulsado or _mandos_menu() & BOTON_B: i = 30000
+            if i == 30000: break
+        funde_a_negro()
+        i += n + 1
+    borra_texto()
+    pon_luz(32)
+    han_pulsado = 0
+
+_DIFICIL: const u16[3] = [TX_FACIL, TX_NORMAL, TX_DIFICIL]
+def pantalla_opciones():
+    cual: u8 = 0
+    cancion: u8 = 0
+    while True:
+        _pantalla_negra()
+        escribe_centro(5, texto(TX_OPCIONES), 2)
+        n: u8 = 0
+        dif = n
+        n += 1
+        idi: u8 = 255
+        if IDIOMAS > 1:
+            idi = n
+            n += 1
+        mus: u8 = 255
+        if CANCIONES:
+            mus = n
+            n += 1
+        while True:
+            for i in range(n + 1):
+                pal = 2 if i == cual else 3
+                f = 10 + i * 3
+                borra_fila(f)
+                if i == n: escribe(8, f, texto(TX_VOLVER), pal)
+                elif i == dif:
+                    escribe(8, f, texto(TX_DIFICULTAD), pal)
+                    escribe(24, f, texto(_DIFICIL[dificultad]), pal)
+                elif i == idi:
+                    escribe(8, f, texto(TX_IDIOMA), pal)
+                    escribe(24, f, IDIOMA_DE[idioma], pal)
+                else:
+                    escribe(8, f, texto(TX_MUSICA), pal)
+                    escribe_num(24, f, cancion + 1, 2, pal)
+            m: u8 = 0
+            while not m and not han_pulsado:
+                espera_cuadro()
+                m = _mandos_menu()
+            if han_pulsado or m & BOTON_B or m & BOTON_A and cual == n:
+                han_pulsado = 0
+                guarda()
+                return
+            if S_MENU and m & 15: suena(S_MENU)
+            if m & ABAJO: cual = 0 if cual == n else cual + 1
+            if m & ARRIBA: cual = n if cual == 0 else cual - 1
+            if m & (DERECHA | BOTON_A):
+                if cual == dif: dificultad = 0 if dificultad == 2 else dificultad + 1
+                if cual == mus and m & DERECHA: cancion = 0 if cancion + 1 == CANCIONES else cancion + 1
+                if cual == mus and m & BOTON_A: musica(0x80 + cancion)
+                if cual == idi: idioma = 0 if idioma + 1 == IDIOMAS else idioma + 1
+            if m & IZQUIERDA:
+                if cual == dif: dificultad = 2 if dificultad == 0 else dificultad - 1
+                if cual == mus: cancion = CANCIONES - 1 if cancion == 0 else cancion - 1
+                if cual == idi: idioma = IDIOMAS - 1 if idioma == 0 else idioma - 1
+            if cual == idi and m & (DERECHA | IZQUIERDA | BOTON_A): break       # todo, en el otro idioma
+
+# El titulo: espera a que alguien pulse Start. Devuelve quien, o 0 si no lo ha hecho nadie en un rato
+def pantalla_titulo() -> u8:
+    _fondo_titulo()
+    calla()
+    if CUADRO_TITULO == 255: escribe_centro(8, NOMBRE)
+    escribe_centro(25, AUTOR, 3)
+    escribe_centro(2, texto(TX_RECORD), 3)
+    escribe_num(17, 3, guardado.records[0], 7)
+    if MUSICA_TITULO: musica(MUSICA_TITULO)
+    for t in range(1800):
+        if CUADRO_TITULO != 255: mueve_plano(0, 0, 0)
+        if not t & 31:
+            borra_fila(17)
+            if not t & 32: escribe_centro(17, texto(TX_PULSA_START))
+        q = quien_empieza()
+        if q:
+            return q
+        espera_cuadro()
+    return 0
+
+# Lo que se elige despues del titulo. Devuelve el nivel por el que se empieza, o 255 si se vuelve al titulo
+def menu_principal() -> u8:
+    if not MENU or ES_RECREATIVA:
+        return 0
+    cual: u8 = 0
+    while True:
+        _fondo_titulo()
+        if CUADRO_TITULO == 255: escribe_centro(6, NOMBRE)
+        n: u8 = 0
+        _menu_tx[n] = TX_JUGAR
+        n += 1
+        if guardado.nivel:
+            _menu_tx[n] = TX_CONTINUAR
+            n += 1
+        _menu_tx[n] = TX_OPCIONES
+        _menu_tx[n + 1] = TX_RECORDS
+        n += 2
+        if len(CREDITOS) > 1:
+            _menu_tx[n] = TX_CREDITOS
+            n += 1
+        cual = _menu(23 - n * 2, n, cual)
+        if cual == 255: return 255
+        q = _menu_tx[cual]
+        if q == TX_JUGAR: return 0
+        elif q == TX_CONTINUAR: return min(guardado.nivel, len(NIVELES) - 1)
+        elif q == TX_OPCIONES: pantalla_opciones()
+        elif q == TX_RECORDS: pantalla_records(3600)
+        else:
+            pantalla_creditos()
+            if MUSICA_TITULO: musica(MUSICA_TITULO)
+
+# Se han acabado las vidas: diez segundos para seguir. Devuelve quien sigue, o 0
+def pantalla_continuar() -> u8:
+    _pantalla_negra()
+    calla()
+    han_pulsado = 0
+    escribe_centro(10, texto(TX_CONTINUA), 2)
+    escribe_centro(18, texto(TX_PULSA_START), 3)
+    for s in range(9, -1, -1):
+        escribe_num(19, 14, s, 1)
+        for t in range(60):
+            espera_cuadro()
+            q = quien_empieza()
+            if q: return q
+            if t > 10 and _mandos_menu() & BOTON_A: break               # el boton corre la cuenta
+    return 0
+
+# Las tres letras de un record
+def pide_nombre(puesto: u8, quien: u8):
+    _muestra_records()
+    escribe_centro(3, texto(TX_TU_NOMBRE), 1)
+    f = 9 + puesto * 3
+    k: u8 = 0
+    t: u16 = 0
+    while k < 3 and t < 1500:
+        q = &guardado.nombres[puesto * 3 + k]
+        pon_letra(13 + k, f, letra + (q[0] if t & 8 else 95), 1)
+        espera_cuadro()
+        t += 1
+        m = mando2_nuevo if quien else mando_nuevo
+        if not t % 10 and (mando2 if quien else mando) & 3: m |= (mando2 if quien else mando) & 3
+        c = q[0]
+        if m & ARRIBA: c = 65 if c == 90 else 90 if c == 46 else c + 1
+        if m & ABAJO: c = 46 if c == 65 else 90 if c == 46 else c - 1
+        q[0] = c
+        if m & (BOTON_A | DERECHA) or han_pulsado:
+            han_pulsado = 0
+            pon_letra(13 + k, f, letra + c, 1)
+            k += 1
+        elif m & (BOTON_B | IZQUIERDA) and k:
+            pon_letra(13 + k, f, letra + c, 0)
+            k -= 1
+    guarda()
+    espera(60)

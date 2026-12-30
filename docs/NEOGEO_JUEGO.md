@@ -22,6 +22,17 @@ parecidos si no caben. Cada personaje usa una. Cuando ha tenido que juntar color
 
 Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
 
+### Un juego entero
+
+En `proyecto.txt` se dice cómo es la partida: uno o dos jugadores, vidas, cuántas veces se puede continuar, si al morir se sigue en el sitio, el
+menú, los idiomas y las escenas. En la consola, el nivel al que se ha llegado, los récords y las opciones se guardan en la tarjeta de
+memoria; en la recreativa, en la suya. Start hace pausa en la consola.
+
+Un personaje puede ser también un punto de control, un muelle, una plataforma que va y viene, una caja que se rompe y suelta algo, un arma, una
+llave, una puerta o alguien que habla. Los enemigos y los jefes atacan de seis maneras.
+
+La historia va en `escenas/`: páginas con una imagen, quién habla y el texto en cada idioma. Las letras llevan tildes, eñes y signos de apertura.
+
 ## Con código
 
 `motor/juego.ns` es el juego hecho con esos archivos. Está escrito en NeoScript y se puede cambiar. También se puede no usar: con
@@ -36,6 +47,9 @@ Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.
 | `paletas.ns` | `pon_paleta(n, colores)`, `pon_luz(0 a 32)`, `funde_a_negro()` |
 | `mandos.ns` | `mando`, `mando_nuevo`, `mando2`, `quien_empieza()`, `acaba_partida()` |
 | `cuentas.ns` | `seno(a)`, `coseno(a)`, `azar_hasta(n)`, `tocan(...)` |
+| `partida.ns` | `guardado`, `guarda()`, `idioma`, `dificultad`, `apunta_record(puntos)` |
+| `escenas.ns` | `texto(TX_MIO)`, `cuenta_escena(E_INICIO)`, `habla(E_ABUELA)` |
+| `menus.ns` | `pantalla_titulo()`, `menu_principal()`, `pantalla_opciones()`, `pantalla_creditos()` |
 | `sonido.ns` | `suena(S_SALTO)`, `musica(M_CAMPO)`, `calla()`. Se pueden pedir hasta 15 en un cuadro: esperan su turno |
 
 Un personaje con `comportamiento: propio 0` llama en cada cuadro a la función que se guarde en `propios[0]`:

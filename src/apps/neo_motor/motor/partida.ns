@@ -1,0 +1,84 @@
+# SOMA_1415_NEOGEO_PARTIDA: lo que se recuerda de una partida a otra: los records, hasta que nivel se ha llegado y las opciones.
+# En la recreativa lo guarda ella al apagar. En la consola, va a la tarjeta de memoria, si hay una puesta.
+import motor
+
+struct Guardado:                    # 64 bytes como mucho: es lo que guarda la recreativa
+    records: u32[5]
+    nombres: u8[15]                 # de tres en tres letras
+    nivel: u8                       # hasta donde se ha llegado
+    idioma: u8
+    dificultad: u8                  # 0 facil, 1 normal, 2 dificil
+    marca: u16
+    sobra: u8[22]
+extern guardado: Guardado
+_MARCA = 0x534F
+
+idioma: u8
+dificultad: u8 = 1
+
+# La tarjeta de memoria: la lleva la BIOS
+_t_orden: u8 at 0x10FDC4
+_t_dice: u8 at 0x10FDC6             # 0 si ha ido bien; si no, por que no
+_t_donde: u32 at 0x10FDC8
+_t_cuanto: u16 at 0x10FDCC
+_t_juego: u16 at 0x10FDCE
+_t_cual: u16 at 0x10FDD0
+_t_numero: u16 at 0x000108          # el numero del juego, en la cabecera
+
+def _tarjeta(orden: u8) -> bool:
+    _t_orden = orden
+    _t_juego = _t_numero
+    _t_cual = 0
+    _t_donde = u32(&guardado)
+    _t_cuanto = 64
+    asm:
+        movem.l d2-d7/a2-a6,-(sp)
+        jsr     $C00468
+        movem.l (sp)+,d2-d7/a2-a6
+    return _t_dice == 0
+
+hay_tarjeta: u8
+def recuerda():                     # al empezar
+    if not ES_RECREATIVA and guardado.marca != _MARCA:
+        hay_tarjeta = 1 if _tarjeta(2) else 0
+    if guardado.marca != _MARCA:
+        for i in range(5):
+            guardado.records[i] = 0
+        for i in range(15):
+            guardado.nombres[i] = 46
+        guardado.nivel = 0
+        guardado.idioma = 0
+        guardado.dificultad = 1
+        guardado.marca = _MARCA
+    idioma = guardado.idioma
+    dificultad = min(guardado.dificultad, 2)
+
+def guarda():
+    guardado.idioma = idioma
+    guardado.dificultad = dificultad
+    guardado.marca = _MARCA
+    if not ES_RECREATIVA:
+        hay_tarjeta = 1 if _tarjeta(3) else 0
+
+# En que puesto entra una puntuacion: de 0 a 4, o 5 si no llega
+def que_puesto(n: u32) -> u8:
+    if not n:
+        return 5
+    i: u8 = 0
+    while i < 5 and guardado.records[i] >= n:
+        i += 1
+    return i
+
+def apunta_record(n: u32) -> u8:    # le hace sitio y dice cual es
+    i = que_puesto(n)
+    if i < 5:
+        j: i16 = 4
+        while j > i:
+            guardado.records[j] = guardado.records[j - 1]
+            for k in range(3):
+                guardado.nombres[j * 3 + k] = guardado.nombres[j * 3 - 3 + k]
+            j -= 1
+        guardado.records[i] = n
+        for k in range(3):
+            guardado.nombres[i * 3 + k] = 65
+    return i
