@@ -77,6 +77,7 @@ static const char WEB_RED[] =
 "        if (e.tagName == 'SELECT') { for (var o = 0; o < e.options.length; o++) if (e.options[o].selected && !e.options[o].disabled) this._l.push([n, e.options[o].value]); continue; }\n"
 "        this._l.push([n, String(e.value === undefined || e.value === null ? '' : e.value)]);\n"
 "      }\n"
+"      if (form.dispatchEvent && g.FormDataEvent) form.dispatchEvent(new g.FormDataEvent('formdata', { bubbles: true, formData: this }));      // SOMA_1316: la pagina puede anadir lo suyo\n"
 "    }\n"
 "    append(k, v, f) { this._l.push(par(k, v, f)); }\n"
 "    set(k, v, f) { k = String(k); var p = par(k, v, f), i = this._l.findIndex(function (x) { return x[0] === k; }); if (i < 0) { this._l.push(p); return; } this._l[i] = p; hide(this, '_l', this._l.filter(function (x, j) { return j <= i || x[0] !== k; })); }\n"
@@ -379,4 +380,6 @@ static const char WEB_RED[] =
 "  lee(WebSocket, ['url', 'readyState', 'bufferedAmount', 'extensions', 'protocol']); evento(WebSocket, ['open', 'message', 'error', 'close']);\n"
 "  ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k, i) { [WebSocket, WebSocket.prototype].forEach(function (o) { Object.defineProperty(o, k, { value: i, enumerable: true }); }); });\n"
 "  nombre(WebSocket, 'WebSocket');\n"
+"\n"
+"  [g.Response, g.Request].forEach(function (C) { var q = Object.getPrototypeOf(C.prototype); if (q !== Object.prototype) Object.getOwnPropertyNames(q).forEach(function (k) { if (k != 'constructor' && k[0] != '_' && !Object.prototype.hasOwnProperty.call(C.prototype, k)) Object.defineProperty(C.prototype, k, Object.getOwnPropertyDescriptor(q, k)); }); });\n"
 "})(this);\n";

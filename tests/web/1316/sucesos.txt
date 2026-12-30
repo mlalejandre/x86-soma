@@ -1,0 +1,23 @@
+src = [true,true,false,2]
+ret = [false,true]
+cancelBubble = 0
+wheel = [100,100,-50,0]
+float = ["left","left","left"]
+from = [true,true]
+fd = [true,"a,1|b,2"]
+map = 2
+mediaM = [true,false,"function"]
+stitem = ["function","function"]
+hr = ["<hr noshade=\"\" color=\"red\">","<td nowrap=\"\" valign=\"top\"></td>","<br clear=\"all\">","<ul compact=\"\"></ul>","<font color=\"#f00\" face=\"A\"></font>","<img hspace=\"3\" lowsrc=\"x\">","<table summary=\"s\" rules=\"all\" frame=\"box\"></table>"]
+xml = [null,false,null]
+tpl = [""]
+imgd = srgb
+blob = 1
+rate = number
+style = [1,"float","float: left;"]
+ds = [1,"string","text/plain","a"]
+ctor = [{"a":1},"a",true,"k",4,3,null,"insertText",null]
+kcode = [65,65,0,0,false]
+sel = ["hola mundo","Range",true,"forward"]
+insadj = <b>1</b>x
+checkv = [true,false,-1,false,false,true,true,"","","","",null]

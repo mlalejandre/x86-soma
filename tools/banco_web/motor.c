@@ -276,8 +276,10 @@ static int gr_repite(const char *d, const struct wn_req *q, struct wn_resp *r)
 int __real_wn_fetch(const struct wn_req *q, struct wn_resp *r);
 int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
 {
-    { const char *rp = getenv("BANCO_REPITE"), *gr = getenv("BANCO_GRABA");
-      if (rp && *rp) { uint64_t t0 = mono(); int rc = gr_repite(rp, q, r); if (!rc && getenv("BANCO_RED")) fprintf(stderr, "RED %6d +%5d ms %3d %7u %s %s\n", (int)(t0 - s_t0), (int)(mono() - t0), r->status, r->len, q->method ? q->method : "GET", q->url); return rc; }
+    { const char *rp = getenv("BANCO_REPITE"), *gr = getenv("BANCO_GRABA"), *ca = getenv("BANCO_CAMBIA"), *cb = strrchr(q->url, '/'); char cf[900];
+      int cambiado = ca && cb && cb[1] && snprintf(cf, sizeof cf, "%s/%.*s", ca, (int)strcspn(cb + 1, "?#"), cb + 1) < (int)sizeof cf && !access(cf, R_OK);
+      if (rp && *rp && cambiado && !q->vivo) { int rc = gr_repite(rp, q, r); FILE *a = fopen(cf, "rb"); fseek(a, 0, SEEK_END); long n = ftell(a); rewind(a); char *m = kmalloc((size_t)n + 1); n = (long)fread(m, 1, (size_t)n, a); m[n] = 0; fclose(a); if (!rc) { kfree(r->body); r->body = m; r->len = (uint32_t)n; } return rc; }
+      if (rp && *rp && !cambiado) { uint64_t t0 = mono(); int rc = gr_repite(rp, q, r); if (!rc && getenv("BANCO_RED")) fprintf(stderr, "RED %6d +%5d ms %3d %7u %s %s\n", (int)(t0 - s_t0), (int)(mono() - t0), r->status, r->len, q->method ? q->method : "GET", q->url); return rc; }
       if (gr && *gr) { struct gr_vivo g; struct wn_vivo v; struct wn_req q2 = *q; memset(&g, 0, sizeof g); if (q->vivo) { g.de = q->vivo; v.ud = &g; v.cab = gr_cab; v.datos = gr_datos; q2.vivo = &v; }
                        int rc = __real_wn_fetch(&q2, r); if (!rc) gr_guarda(gr, q, r, q->vivo ? &g : 0); free(g.cab); free(g.url); free(g.d); return rc; } }
     const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; static uint64_t s_t00; uint64_t t0 = mono(); if (!s_t00) s_t00 = t0;

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1037 documentos.
+1038 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1316 | [lo que fallaba en webs de verdad](PARCHE_1316_VIVO.md) |
 | 1315 | [páginas con muchos elementos](PARCHE_1315_NODOS.md) |
 | 1314 | [el JavaScript, traducido a instrucciones](PARCHE_1314_INSTRUCCIONES.md) |
 | 1313 | [las claves de un objeto, apuntadas en su forma](PARCHE_1313_CLAVES.md) |

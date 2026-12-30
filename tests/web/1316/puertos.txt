@@ -1,0 +1,14 @@
+true [object MessagePort] function true null []
+en cola ["pronto",{"a":[1,2]}]
+cerrado ["pronto",{"a":[1,2]}]
+sin start []
+con start [1]
+transfiere [8,0,true,"message","",true] 0
+puerto [1,"por el otro hola"]
+TypeError
+orden ["s","p","m"]
+onformdata 9
+[true,true,true]
+returnValue 
+wheel 3
+fin

@@ -140,7 +140,7 @@ static jv math_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
  * objeto con el valor y su texto */
 #define JSON_CRUDO 0x4A53
 #define JSON_TXT 0x4A54
-struct jp { struct jrt *rt; const char *s, *e; int depth, txt; };
+struct jp { struct jrt *rt; const char *s, *e; int depth, txt; const char *ini; };
 static void jskip(struct jp *p) { while (p->s < p->e && (*p->s == ' ' || *p->s == '\t' || *p->s == '\n' || *p->s == '\r')) p->s++; }
 /* SOMA_998: un numero de JSON: -? (0 | 1-9 cifras) (. cifras)? (e +-? cifras)?; ni 01 ni 1. (hay bibliotecas que lo comprueban y, si no, ponen su propio JSON) */
 static int jnum_vale(const char *s, const char *e)
@@ -152,7 +152,7 @@ static int jnum_vale(const char *s, const char *e)
     if (s < e && (*s == 'e' || *s == 'E')) { s++; if (s < e && (*s == '+' || *s == '-')) s++; if (s >= e || !wu_isdigit(*s)) return 0; while (s < e && wu_isdigit(*s)) s++; }
     return s >= e || !(wu_isdigit(*s) || *s == '.' || *s == '-' || *s == '+');
 }
-static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->e - p->s)); }
+static void jerr(struct jp *p) { js_throw_err(p->rt, E_SYNTAX, "JSON no valido en la posicion %d", (int)(p->s - p->ini)); }
 static jv jval1(struct jp *p);
 /* SOMA_1312: lo que no se puede copiar tal cual dentro de unas comillas: lo que va escapado y 0xED, que puede ser media pareja suelta */
 static const uint8_t JSON_RARO[256] = { [0 ... 0x1F] = 1, ['"'] = 1, ['\\'] = 1, [0xED] = 2 };
@@ -218,7 +218,7 @@ static jv jval1(struct jp *p)
 }
 jv js_json_parse(struct jrt *rt, const char *s, uint32_t n)
 {
-    struct jp p = { rt, s, s + n, 0, 0 }; jv v = jval(&p); jskip(&p); if (p.s < p.e) jerr(&p); return v;
+    struct jp p = { rt, s, s + n, 0, 0, s }; jv v = jval(&p); jskip(&p); if (p.s < p.e) jerr(&p); return v;
 }
 static void jquote(struct wb *b, jstr *s)
 {
@@ -333,7 +333,7 @@ static jv json_parse_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     jv v = js_json_parse(rt, s->d, s->len);
     if (js_is_callable(ARG(1))) {
-        struct jp p = { rt, s->d, s->d + s->len, 0, 1 }; jv tx = jval(&p); jobj *h = js_obj_new(rt, rt->p_object); js_def(rt, h, rt->s_empty, v, JP_ENUM); return revive(rt, args[1], jobjv(h), rt->s_empty, tx); }
+        struct jp p = { rt, s->d, s->d + s->len, 0, 1, s->d }; jv tx = jval(&p); jobj *h = js_obj_new(rt, rt->p_object); js_def(rt, h, rt->s_empty, v, JP_ENUM); return revive(rt, args[1], jobjv(h), rt->s_empty, tx); }
     return v;
 }
 static jv json_str_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)

@@ -1190,7 +1190,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 
 /* ------------------------------------------------------------ metodos de nodo */
 enum {
-    M_APPEND = 1, M_INSBEFORE, M_REMOVECHILD, M_REPLACECHILD, M_CLONE, M_CONTAINS, M_HASCHILD, M_GETROOT, M_ISSAME,
+    M_APPEND = 1, M_INSBEFORE, M_REMOVECHILD, M_REPLACECHILD, M_CLONE, M_CONTAINS, M_HASCHILD, M_GETROOT, M_ISSAME, M_ORDEN,
     M_GETATTR, M_SETATTR, M_REMOVEATTR, M_HASATTR, M_ATTRNS, M_ATTRNS1, M_ATTRNS2, M_ATTRNS3, M_HASATTRS, M_ATTRNAMES, M_QS, M_QSA, M_MATCHES, M_CLOSEST,
     M_BYTAG, M_BYCLASS, M_BYNAME, M_RESET, M_SUBMIT, M_SELECT, M_RECT, M_BYID, M_CREATEELEM, M_CREATETEXT, M_CREATECOMMENT,
     M_CREATEFRAG, M_IMPORT, M_HASFOCUS, M_WRITE, M_NOP, M_FALSE, M_ELEMFROMPOINT, M_TOSTRING_ELEM, M_NAMEDITEM, M_ITEM,
@@ -1237,6 +1237,18 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_CLONE: case M_IMPORT: { struct wnode *src = magic == M_CLONE ? n : tonode(rt, ARG(0)); s_pl_rt = rt; s_pl_n = 0; struct wnode *c = wd_clone(DOC(rt), src, magic == M_CLONE ? js_truthy(ARG(0)) : js_truthy(ARG(1))); s_pl_rt = 0; if (!c) return jnull(); clear_js(c); vacia_plantillas(rt, c); return W(rt, c); }
     case M_CONTAINS: { struct wnode *o = node_or_null(ARG(0)); return jbool(o && (o == n || wd_is_ancestor(n, o))); }
     case M_HASCHILD: return jbool(n->first != 0);
+    case M_ORDEN: {                                                      /* SOMA_1316: cual va antes. Era JavaScript, recorria el documento entero por pregunta y con textos se equivocaba */
+        struct wnode *o = node_or_null(ARG(0)); if (!o) js_throw_err(rt, E_TYPE, "Failed to execute 'compareDocumentPosition' on 'Node': parameter 1 is not of type 'Node'.");
+        if (o == n) return jint(0);
+        int pn = 0, po = 0; struct wnode *a = n, *b = o; for (struct wnode *q = n; q->parent && !wd_is_shadow_root(q); q = q->parent) pn++;
+        for (struct wnode *q = o; q->parent && !wd_is_shadow_root(q); q = q->parent) po++;
+        const int dn = pn, dd = po; for (; pn > po; pn--) a = a->parent; for (; po > pn; po--) b = b->parent;
+        if (a == b) return jint(dn > dd ? 10 : 20);                      /* uno esta dentro del otro */
+        while (pn > 0 && a->parent != b->parent) { a = a->parent; b = b->parent; pn--; }
+        if (!pn) return jint(33 | (n->uid < o->uid ? 4 : 2));            /* de arboles distintos: un orden cualquiera, pero siempre el mismo */
+        for (const struct wnode *x = a->next, *y = a->prev; x || y; x = x ? x->next : 0, y = y ? y->prev : 0) { if (x == b) return jint(4); if (y == b) return jint(2); }
+        return jint(4);
+    }
     case M_GETROOT: { struct wnode *r = n; while (r->parent) r = r->parent; return W(rt, r); }
     case M_ISSAME: return jbool(node_or_null(ARG(0)) == n);
     case M_ATTRNS: case M_ATTRNS1: case M_ATTRNS2: case M_ATTRNS3: {       /* SOMA_1120: (espacio, nombre...): antes se tomaba el espacio por el nombre: setAttributeNS(null, "d", ...) ponia un atributo "null" */
@@ -1771,7 +1783,7 @@ static const struct pdef DOC_P[] = {
 };
 struct mdef { const char *name; int id; int nargs; };
 static const struct mdef NODE_M[] = {
-    { "appendChild", M_APPEND, 1 }, { "insertBefore", M_INSBEFORE, 2 }, { "removeChild", M_REMOVECHILD, 1 }, { "replaceChild", M_REPLACECHILD, 2 }, { "cloneNode", M_CLONE, 1 }, { "contains", M_CONTAINS, 1 },
+    { "appendChild", M_APPEND, 1 }, { "insertBefore", M_INSBEFORE, 2 }, { "removeChild", M_REMOVECHILD, 1 }, { "replaceChild", M_REPLACECHILD, 2 }, { "cloneNode", M_CLONE, 1 }, { "contains", M_CONTAINS, 1 }, { "compareDocumentPosition", M_ORDEN, 1 },
     { "hasChildNodes", M_HASCHILD, 0 }, { "getRootNode", M_GETROOT, 0 }, { "isSameNode", M_ISSAME, 1 }, { "normalize", M_NOP, 0 }, { 0, 0, 0 }
 };
 static const struct mdef ELEM_M[] = {

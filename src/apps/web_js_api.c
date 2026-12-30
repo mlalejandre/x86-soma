@@ -131,10 +131,10 @@ struct pcall { struct jrt *rt; void (*fn)(struct jrt *, void *); void *ud; int r
 static void pcall_body(void *p)
 {
     struct pcall *c = (struct pcall *)p; jv exc;
-    const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g;
+    const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g; const int nido = c->rt->nido; c->rt->nido = c->nested;
     if (!c->nested) { c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
     if (try_call(c->rt, c->fn, c->ud, &exc) != 0) { report(c->rt, exc); c->rc = -1; }
-    c->rt->guion = g; c->rt->guion_prof = gp;
+    c->rt->guion = g; c->rt->guion_prof = gp; c->rt->nido = nido;
 }
 static int pcall(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud)
 {

@@ -1942,6 +1942,7 @@ static jv construct_obj(struct jrt *rt, jv fnv, jv *args, int argc, jobj *nt)
         return construct_obj(rt, f->el[0], all, (int)nb + argc, nt == f ? 0 : nt);
     }
     if (!nt) nt = f;
+    if (f == rt->p_function) js_throw_err(rt, E_TYPE, "Function.prototype no es un constructor");
     if (f->cls == JC_NATIVE) { rt->new_target = nt; rt->cur_native = f; jv r = f->u.nat.f(rt, jundef(), args, argc, f->magic); rt->new_target = 0; return r; }
     if (f->cls != JC_FUNC) js_throw_err(rt, E_TYPE, "no es un constructor");
     struct jn *node = f->u.fn.node;

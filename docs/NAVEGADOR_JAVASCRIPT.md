@@ -397,9 +397,9 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 | N.º | Qué | Por qué | Coste |
 |---|---|---|---|
 | **1** | **Hecho en el 1315** (salvo recuperar nodos dentro de una tarea). Quitar el tope de 60.000 nodos (que dependa de la memoria) y recuperar los nodos tirados también dentro de una tarea | Rompe páginas sin avisar (5.2, punto 1) | Bajo o medio. Mirar `web_mem.inc` (parche 980) |
-| **2** | `navigator.serviceWorker` de mentira: existe, `register()` devuelve una promesa rechazada como en una página sin permiso, `ready` no se cumple | GeoGebra se queda a medias y Squoosh da error | Bajo |
-| **3** | Investigar los errores de mezcla de React y Vue (Notion, DeepL, JustWatch) | Son los dos armazones más usados. Empezar comparando `Intl` y `toLocaleString` con Chrome en 200 casos | Medio |
-| **4** | Los fallos sueltos del 5.1: Google Maps, vscode.dev, Twitch, CodeSandbox, el orden de jQuery | Cada uno puede ser una línea, y Google Maps está en miles de webs | Bajo cada uno |
+| **2** **Hecho en el 1316**. | `navigator.serviceWorker` de mentira: existe, `register()` devuelve una promesa rechazada como en una página sin permiso, `ready` no se cumple | GeoGebra se queda a medias y Squoosh da error | Bajo |
+| **3** **Hecho en el 1316** (falta JustWatch). | Investigar los errores de mezcla de React y Vue (Notion, DeepL, JustWatch) | Son los dos armazones más usados. Empezar comparando `Intl` y `toLocaleString` con Chrome en 200 casos | Medio |
+| **4** **Hecho en el 1316** (faltan diagrams.net y los puertos entre página y worker). | Los fallos sueltos del 5.1: Google Maps, vscode.dev, Twitch, CodeSandbox, el orden de jQuery | Cada uno puede ser una línea, y Google Maps está en miles de webs | Bajo cada uno |
 | **5** | Que el analizador de HTML se pare en cada script, y `document.write` en su sitio | Fidelidad con Chrome (5.2, punto 2) | Medio o alto, y con riesgo: cambia el orden de carga de todas las webs. Medir antes cuántas de las 101 cambian |
 | **6** | Memoria de JavaScript | Cinco veces la de Chrome. Llega con C5 (soltar el árbol) y D1 (valores de 8 bytes) | Va en el plan |
 | **7** | Imágenes: 12,7 % del tiempo en general y más del 40 % en Filmaffinity (WebP y JPEG) | Descodificar al tamaño al que se van a ver, repartir entre núcleos, SSE2 | Medio |

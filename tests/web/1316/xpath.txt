@@ -1,0 +1,81 @@
+//p -> 4 P=uno dos ; P=tres ; 
+//p[1] -> 4 P=uno dos ; 
+(//p)[2] -> 4 P=tres ; 
+//li[last()] -> 4 LI=4 ; 
+//li[position()<3] -> 4 LI=1 ; LI=2 ; 
+//*[@id="q"] -> 4 LI#q=3 ; 
+//*[@id="q"]/following-sibling::* -> 4 LI=4 ; 
+//*[@id="q"]/preceding-sibling::*[1] -> 4 LI=2 ; 
+//li[@id]/.. -> 4 UL=1234 ; 
+//div/@class -> 4 @class=x y ; 
+//@href -> 4 @href=/x?a=1 ; 
+count(//li) -> 1 4
+string(//p) -> 2 "uno dos"
+//p/text() -> 4 #text:uno  ; #text:tres ; 
+//comment() -> 4 #comment: document.ev ; #comment:c ; 
+//a[contains(text(),"más")] -> 4 A=Leer más ; 
+//a[contains(.,"Otro")] -> 4 A=Otro ; 
+//a[starts-with(@href,"/x")] -> 4 A=Leer más ; 
+//div[@id="a"]//li[2] -> 4 LI=2 ; 
+/html/body/div[2]/a[1] -> 4 A=Leer más ; 
+//LI -> 4 LI=1 ; LI=2 ; LI#q=3 ; LI=4 ; 
+boolean(//table) -> 3 false
+not(//table) -> 3 true
+1+2*3-4 div 2 -> 1 5
+7 mod 3 -> 1 1
+-3 + 1 -> 1 -2
+"a"="a" -> 3 true
+//li=3 -> 3 true
+//li[.>2] -> 4 LI#q=3 ; LI=4 ; 
+//li[.=2 or .=4] -> 4 LI=2 ; LI=4 ; 
+//li[not(@id) and .!=1] -> 4 LI=2 ; LI=4 ; 
+sum(//li) -> 1 10
+concat("a",1,true()) -> 2 "a1true"
+substring("12345",2,3) -> 2 "234"
+substring("12345",1.5,2.6) -> 2 "234"
+substring-before("a-b","-") -> 2 "a"
+substring-after("a-b","-") -> 2 "b"
+normalize-space("  a   b ") -> 2 "a b"
+translate("bar","abc","AB") -> 2 "BAr"
+string-length("ñu") -> 1 2
+round(2.5) -> 1 3
+floor(-1.5) -> 1 -2
+ceiling(1.2) -> 1 2
+name(//ul) -> 2 "ul"
+local-name(//@title) -> 2 "title"
+ancestor::div -> 4 DIV#a=uno dostres1 ; 
+//b/ancestor-or-self::p -> 4 P=uno dos ; 
+id("a")/ul/li[1] -> 4 LI=1 ; 
+//*[name()="svg"] -> 4 svg= ; 
+//*[local-name()="path"]/@d -> 4 @d=M0 ; 
+//svg -> 4 
+//div[.//b] -> 4 DIV#a=uno dostres1 ; 
+//p[b] -> 4 P=uno dos ; 
+//div[p[@title]] -> 4 DIV#a=uno dostres1 ; 
+.//li -> 4 LI=1 ; LI=2 ; LI#q=3 ; LI=4 ; 
+//node()[self::ul] -> 4 UL=1234 ; 
+//input[@type="text" and @value>4] -> 4 INPUT= ; 
+//div[@class="x y"]/*[2] -> 4 P=tres ; 
+//p[ -> EXC SyntaxError
+foo( -> EXC SyntaxError
+ -> EXC SyntaxError
+//a[@href]/@* -> 4 @href=/x?a=1 ; 
+//li[1]/following::a -> 4 A=Leer más ; A=Otro ; 
+//ul/child::li[position()=2] -> 4 LI=2 ; 
+//div[2]/descendant::* -> 4 A=Leer más ; A=Otro ; INPUT= ; svg= ; path= ; 
+//li[count(preceding-sibling::li)=2] -> 4 LI#q=3 ; 
+number("abc") -> 1 NaN
+number("12.5") -> 1 12.5
+string(1 div 0) -> 2 "Infinity"
+string(0.1) -> 2 "0.1"
+//text()[normalize-space()="tres"] -> 4 #text:tres ; 
+//li[position() mod 2 = 0] -> 4 LI=2 ; LI=4 ; 
+//li -> 7 4 LI=1 LI=2 LI#q=3 LI=4
+//li -> 9 LI=1
+//li -> 3 true
+//li -> 2 "1"
+//li -> 1 1
+//table -> 9 null
+1 -> EXC TypeError
+function9 2 2
+true,true,false,true,false,false,true,function,function,background

@@ -1,0 +1,6 @@
+function undefined undefined 0 [object Function]
+apply,bind,call,constructor,length,name,toString
+function true false
+true false true 0 function () { [native code] }
+TypeError
+true 0 A

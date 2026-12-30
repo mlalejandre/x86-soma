@@ -179,7 +179,7 @@ struct jrt {
 #ifdef WJS_DEBUG_COL
     int cur_col;
 #endif
-    jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
+    jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; int nido;   /* SOMA_1316_VIVO: se ha entrado con otra tarea a medias: las microtareas esperan a que acabe la de fuera */ uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
     struct jforma **formas; uint32_t cformas;   /* SOMA_1125: todas las compartidas */
     struct jforma *fo0, *fo_args[2]; jv args_iter; uint32_t nformas;   /* SOMA_1004: la forma vacia; cuantas hay */
     jobj *g_console; struct jv *tmp_roots; jobj *cur_native; jobj *unhandled; int timer_depth;

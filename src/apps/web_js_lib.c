@@ -183,6 +183,9 @@ static int sigue_ahi(jv v, jstr *k)
     if (v.t != JT_OBJ || (v.u.o->cls != JC_OBJECT && v.u.o->cls != JC_FUNC) || (k->d[0] >= '0' && k->d[0] <= '9')) return 1;
     int i = js_pos(v.u.o, k); return i >= 0 && (js_fl(v.u.o, i) & JP_ENUM);
 }
+/* SOMA_1316: en window, estas son propiedades con get, y hay quien coge ese get para usarlo con otras ventanas (los avisos de cookies de Transcend: Notion). Aqui son valores: solo se cuenta como si lo fueran */
+static const char *const WIN_GET[] = { "document", "window", "top", "closed", "self", "parent", "frames", "navigator", "history", "screen", "opener", "length", "name", "frameElement", "customElements", "innerWidth", "innerHeight", "origin", "isSecureContext", "localStorage", "sessionStorage", "performance", "crypto", "indexedDB", 0 };
+static jv win_get(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { (void)args; (void)argc; return js_get(rt, thisv.t == JT_OBJ ? thisv : jobjv(rt->global), js_intern_c(rt, WIN_GET[magic])); }
 static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jv a = ARG(0);
@@ -237,6 +240,10 @@ static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         }
         jstr *k = js_intern(rt, js_tostr(rt, ARG(1)));
         struct jprop pv, *p = js_ve(a.u.o, k, &pv);
+        if (p && a.u.o == rt->global && rt->doc && !rt->fija && !(p->flags & JP_ACC)) for (int i = p->flags & JP_NOCONF ? 0 : 3; WIN_GET[i]; i++) if (wu_streq(WIN_GET[i], k->d)) {      /* SOMA_1316 */
+            jobj *d = js_obj_new(rt, rt->p_object); char n[32]; uint32_t l = wu_copy(n, "get ", sizeof n); wu_copy(n + l, k->d, sizeof n - l);
+            js_set_c(rt, d, "get", jobjv(js_native(rt, n, win_get, 0, i))); js_set_c(rt, d, "set", jundef()); js_set_c(rt, d, "enumerable", jbool(1)); js_set_c(rt, d, "configurable", jbool(i > 2)); return jobjv(d);
+        }
         if (!p) {
             if (a.u.o->cls == JC_ARRAY) { jv v = js_get(rt, a, k); if (!IS_UNDEF(v) || k == rt->s_length) { jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", v); js_set_c(rt, d, "writable", jbool(!a.u.o->frozen && !(k == rt->s_length && a.u.o->magic))); js_set_c(rt, d, "enumerable", jbool(k != rt->s_length)); js_set_c(rt, d, "configurable", jbool(k != rt->s_length)); return jobjv(d); } }
             if ((a.u.o->cls == JC_FUNC || a.u.o->cls == JC_NATIVE || a.u.o->cls == JC_BOUND) && (k == rt->s_name || k == rt->s_length)) {
@@ -279,14 +286,15 @@ static jv obj_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (thisv.t != JT_OBJ) return jbool(0);
         struct jprop pv, *p = js_ve(thisv.u.o, k, &pv); if (p) return jbool(p->flags & JP_ENUM); return jbool(js_has(rt, thisv.u.o, k) && thisv.u.o->cls == JC_ARRAY); }
     case OP_TOLOCALE: return jstrv(js_tostr(rt, thisv));
-    case OP_PROTOGET: return thisv.t == JT_OBJ && thisv.u.o->proto ? jobjv(thisv.u.o->proto) : jnull();
-    case OP_PROTOSET: if (thisv.t == JT_OBJ) { if (ARG(0).t == JT_OBJ) thisv.u.o->proto = args[0].u.o; else if (ARG(0).t == JT_NULL) thisv.u.o->proto = 0; } return jundef();
+    case OP_PROTOGET: return obj_static(rt, thisv, &thisv, 1, O_GETPROTO);                     /* SOMA_1316: tambien (5).__proto__ y el de un Proxy */
+    case OP_PROTOSET: if (thisv.t == JT_OBJ && (ARG(0).t == JT_OBJ || ARG(0).t == JT_NULL)) { jv a[2] = { thisv, args[0] }; (void)obj_static(rt, thisv, a, 2, O_SETPROTO); } return jundef();
     }
     return jundef();
 }
 
 /* ------------------------------ Function ------------------------------ */
 enum { F_CALL, F_APPLY, F_BIND, F_TOSTRING, F_HASINST };
+static jv func_nada(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { (void)rt; (void)thisv; (void)args; (void)argc; (void)magic; return jundef(); }
 static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (!js_is_callable(thisv)) js_throw_err(rt, E_TYPE, "Function.prototype.%s llamado sobre algo que no es una funcion", magic == F_CALL ? "call" : magic == F_APPLY ? "apply" : "bind");
@@ -678,8 +686,7 @@ void js_lib_init(struct jrt *rt)
     rt->s_number = js_intern_c(rt, "number"); rt->s_string = js_intern_c(rt, "string"); rt->s_boolean = js_intern_c(rt, "boolean"); rt->s_nan = js_intern_c(rt, "NaN");
     rt->s_stack = js_intern_c(rt, "stack"); rt->s_then = js_intern_c(rt, "then"); rt->s_value = js_intern_c(rt, "value"); rt->s_done = js_intern_c(rt, "done"); rt->s_next = js_intern_c(rt, "next");
     rt->s_index = js_intern_c(rt, "index"); rt->s_input = js_intern_c(rt, "input"); rt->s_get = js_intern_c(rt, "get"); rt->s_set = js_intern_c(rt, "set"); rt->s_iter = js_intern_c(rt, "\377\376iterator"); rt->s_arguments = js_intern_c(rt, "arguments"); rt->s_callee = js_intern_c(rt, "callee");
-    rt->p_object = js_obj_new(rt, 0); rt->p_function = js_obj_new(rt, rt->p_object); rt->p_function->cls = JC_NATIVE; rt->p_function->u.nat.f = 0;
-    rt->p_function->cls = JC_OBJECT;
+    rt->p_object = js_obj_new(rt, 0); rt->p_function = js_obj_new(rt, rt->p_object); rt->p_function->cls = JC_NATIVE; rt->p_function->u.nat.f = func_nada;      /* SOMA_1316_VIVO: es una funcion que no hace nada, y hay quien la usa asi (Google Maps, vscode.dev) */
     rt->p_array = js_obj_new(rt, rt->p_object); rt->p_array->cls = JC_ARRAY;
     rt->p_string = js_obj_new(rt, rt->p_object); rt->p_number = js_obj_new(rt, rt->p_object); rt->p_boolean = js_obj_new(rt, rt->p_object);
     rt->p_error = js_obj_new(rt, rt->p_object); rt->p_date = js_obj_new(rt, rt->p_object); rt->p_regexp = js_obj_new(rt, rt->p_object);

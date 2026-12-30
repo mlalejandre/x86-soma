@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>1316 reentra</title>
+<!-- un script metido desde otro, un XMLHttpRequest sincrono o click() no pueden hacer correr las promesas a medias -->
+<script>
+var o=[];function p(n,f){var hecho=false;Promise.resolve().then(function(){hecho=true});f();o.push(n+' '+hecho)}
+p('script',function(){var s=document.createElement('script');s.textContent='var zz=1';document.documentElement.appendChild(s)});
+p('click',function(){var b=document.createElement('b');b.onclick=function(){};b.click()});
+p('estilo',function(){var s=document.createElement('style');s.textContent='i{color:red}';document.documentElement.appendChild(s);s.sheet.cssRules.length});
+p('suceso',function(){document.dispatchEvent(new Event('x'))});
+p('eval',function(){(0,eval)('1')});
+Promise.resolve().then(function(){o.push('despues '+zz)});
+</script>

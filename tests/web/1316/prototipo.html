@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>1316 prototipo</title>
+<!-- Function.prototype es una funcion -->
+<script>
+var o=[];var L=function(){o.push([].slice.call(arguments).map(String).join(' '))};
+L(typeof Function.prototype,Function.prototype(),Function.prototype.apply(1),Function.prototype.length,Object.prototype.toString.call(Function.prototype));
+L(Object.getOwnPropertyNames(Function.prototype).filter(function(k){return /^(length|name|call|apply|bind|toString|constructor)$/.test(k)}).sort());
+L(typeof Function.prototype.bind(1),(function(){}).hasOwnProperty('prototype'),Function.prototype.hasOwnProperty('prototype'));
+L(Object.getPrototypeOf(Function.prototype)===Object.prototype,Function.prototype instanceof Function,(class{}).name==='',(()=>1).length,Function.prototype.toString().replace(/\s+/g,' '));
+try{new Function.prototype();L('no')}catch(e){L(e.name)}
+class A{}L(Object.getPrototypeOf(A)===Function.prototype,A.length,A.name);
+</script>

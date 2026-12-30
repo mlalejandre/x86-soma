@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf-8><title>1316 puertos</title>
+<!-- MessageChannel y formdata -->
+<script>
+var o=[];var L=function(){o.push([].slice.call(arguments).map(function(x){return typeof x=='string'?x:JSON.stringify(x)}).join(' '))};
+(async function(){
+var esp=function(n){return new Promise(function(s){setTimeout(s,n||30)})};
+var c=new MessageChannel(),r=[];L(c.port1 instanceof MessagePort,Object.prototype.toString.call(c.port1),typeof MessagePort.prototype.postMessage,'onmessage' in c.port1,c.port1.onmessage,Object.keys(c.port1));
+c.port1.postMessage('pronto');c.port1.postMessage({a:[1,2]});await esp();c.port2.onmessage=function(e){r.push(e.data)};await esp();L('en cola',r);
+c.port1.postMessage(3);c.port2.close();await esp();L('cerrado',r);
+c=new MessageChannel();r=[];c.port1.addEventListener('message',function(e){r.push(e.data)});c.port2.postMessage(1);await esp();L('sin start',r);c.port1.start();await esp();L('con start',r);
+c=new MessageChannel();r=[];c.port1.onmessage=function(e){r.push(e.data.byteLength,e.ports.length,e.target===c.port1,e.type,e.origin,e.isTrusted!==undefined)};var b=new ArrayBuffer(8);c.port2.postMessage(b,[b]);await esp();L('transfiere',r,b.byteLength);
+var d=new MessageChannel();r=[];c.port1.onmessage=function(e){e.data.p.onmessage=function(m){r.push('por el otro '+m.data)};r.push(e.ports.length)};c.port2.postMessage({p:d.port2},[d.port2]);await esp();d.port1.postMessage('hola');await esp();L('puerto',r);
+try{new MessagePort()}catch(e){L(e.name)}
+var ev=[];var q=new MessageChannel();q.port1.onmessage=function(){ev.push('m')};q.port2.postMessage(0);Promise.resolve().then(function(){ev.push('p')});ev.push('s');await esp();L('orden',ev);
+var D=document.createElement('div');document.documentElement.appendChild(D);
+var f=document.createElement('form');f.innerHTML='<input name=x value=1>';D.appendChild(f);f.onformdata=function(e){e.formData.set('x','9')};L('onformdata',new FormData(f).get('x'));
+var n=0;D.onmouseover=function(e){n=[e.fromElement===f,e.toElement===D,e.srcElement===D]};D.dispatchEvent(new MouseEvent('mouseover',{relatedTarget:f}));L(n);
+var a=document.createElement('a');a.href='#zz';D.appendChild(a);a.onclick=function(e){e.returnValue=false};a.click();L('returnValue',location.hash);
+D.addEventListener('wheel',function(e){n=e.wheelDelta},{passive:true});D.dispatchEvent(new WheelEvent('wheel',{deltaY:3}));L('wheel',n);
+D.remove();L('fin');
+})();
+</script>

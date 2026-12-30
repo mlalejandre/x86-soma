@@ -1,0 +1,6 @@
+script false
+click false
+estilo false
+suceso false
+eval false
+despues 1

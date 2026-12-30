@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>1316 prim</title>
+<!-- __proto__ de numeros y textos -->
+<script>
+var o=[];var L=function(){o.push([].slice.call(arguments).map(String).join(' '))};
+var n=5,s='a',b=true,y=Symbol(),g=3n;
+L(n.__proto__===Number.prototype,s.__proto__===String.prototype,b.__proto__===Boolean.prototype,y.__proto__===Symbol.prototype,g.__proto__===BigInt.prototype,[].__proto__===Array.prototype,(function(){}).__proto__===Function.prototype);
+L(n.constructor===Number,s.constructor===String,g.constructor===BigInt,Date.now().__proto__===Number.prototype,Object.getPrototypeOf(5)===Number.prototype,Object.getPrototypeOf('a')===String.prototype);
+L(n['__proto__']===Number.prototype,'__proto__' in Object(5),Object.create(null).__proto__,Reflect.getPrototypeOf(Object(5))===Number.prototype);
+</script>

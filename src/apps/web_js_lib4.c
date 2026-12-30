@@ -94,6 +94,7 @@ static int run_one_micro(struct jrt *rt)
 }
 void js_run_micro(struct jrt *rt)
 {
+    if (rt->nido) return;                                                /* un <script> metido desde otro, un XMLHttpRequest sincrono, click(): hay codigo a medias, y no puede ver promesas ya cumplidas */
     uint32_t guard = 0; rt->ntarea++;
     while (run_one_micro(rt)) { if (++guard > 5000000) { rt->halted = 1; break; } }
     report_unhandled(rt);
@@ -420,7 +421,7 @@ static jv mapset_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 
 /* ------------------------------ temporizadores ------------------------------ */
-enum { T_TIMEOUT, T_INTERVAL, T_CLEAR, T_RAF, T_IDLE };
+enum { T_TIMEOUT, T_INTERVAL, T_CLEAR, T_RAF, T_IDLE, T_TAREA };      /* SOMA_1316: T_TAREA: un mensaje de un puerto o de postMessage: en cuanto se pueda, sin el milisegundo de setTimeout */
 static void timer_unlink(struct jrt *rt, int id)
 {
     struct jtimer *prev = 0;
@@ -435,7 +436,7 @@ static jv timer_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (magic == T_CLEAR) { if (IS_NUM(ARG(0))) timer_unlink(rt, (int)f64_to_i64(args[0].u.n)); return jundef(); }
     jv fn = ARG(0);
     if (!js_is_callable(fn) && fn.t != JT_STR) js_throw_err(rt, E_TYPE, "El callback del temporizador no es una funcion");
-    int64_t d = (magic == T_RAF) ? 16 : (magic == T_IDLE ? 1 : f64_to_i64(js_tonum(rt, ARG(1)))); if (d < 0 || d > 0x7fffffff) d = 0; if (magic <= T_INTERVAL && d < 1) d = 1;
+    int64_t d = magic == T_TAREA ? 0 : (magic == T_RAF) ? 16 : (magic == T_IDLE ? 1 : f64_to_i64(js_tonum(rt, ARG(1)))); if (d < 0 || d > 0x7fffffff) d = 0; if (magic <= T_INTERVAL && d < 1) d = 1;
     struct jtimer *t = (struct jtimer *)js_alloc(rt, sizeof *t); t->id = ++rt->next_timer; t->due = web_now_ms() + (uint64_t)d; t->repeat = magic == T_INTERVAL; t->interval = (uint32_t)(d < 4 ? 4 : d); t->fn = fn;
     if (magic <= T_INTERVAL && argc > 2) { t->nargs = argc - 2; t->args = (jv *)js_alloc(rt, (uint32_t)t->nargs * (uint32_t)sizeof(jv)); for (int i = 0; i < t->nargs; i++) t->args[i] = args[2 + i]; }
     if (magic == T_RAF || magic == T_IDLE) { t->nargs = 1; t->args = (jv *)js_alloc(rt, sizeof(jv)); t->args[0] = jnum(f64_from_i64((int64_t)web_now_ms())); }
@@ -467,7 +468,7 @@ int js_pump_timers(struct jrt *rt, int *ran)
     uint64_t now = web_now_ms(); int guard = 0;
     rt->task_start = web_now_ms();
     js_run_micro(rt);
-    while (guard++ < 200) {
+    while (guard++ < 2000) {
         struct jtimer *best = 0; for (struct jtimer *t = rt->timers; t; t = t->next) if (!best || t->due < best->due) best = t;
         if (!best || best->due > now) break;
         run_next_timer(rt, 0); if (ran) (*ran)++;
@@ -495,6 +496,6 @@ void js_lib_async_init(struct jrt *rt)
     js_getter(rt, rt->p_set, "size", mapset_proto, 0, MP_SIZE); js_def(rt, rt->p_set, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(rt->p_set), "values"), 0);
     js_method(rt, wm, "get", mapset_proto, 1, MP_GET); js_method(rt, wm, "set", mapset_proto, 2, MP_SET); js_method(rt, wm, "has", mapset_proto, 1, MP_HAS); js_method(rt, wm, "delete", mapset_proto, 1, MP_DELETE);
     js_method(rt, ws, "add", mapset_proto, 1, SP_ADD); js_method(rt, ws, "has", mapset_proto, 1, MP_HAS); js_method(rt, ws, "delete", mapset_proto, 1, MP_DELETE);
-    static const struct { const char *n; int m; } TS[] = { { "setTimeout", T_TIMEOUT }, { "setInterval", T_INTERVAL }, { "clearTimeout", T_CLEAR }, { "clearInterval", T_CLEAR }, { "requestAnimationFrame", T_RAF }, { "cancelAnimationFrame", T_CLEAR }, { "requestIdleCallback", T_IDLE }, { "cancelIdleCallback", T_CLEAR }, { 0, 0 } };
+    static const struct { const char *n; int m; } TS[] = { { "setTimeout", T_TIMEOUT }, { "setInterval", T_INTERVAL }, { "clearTimeout", T_CLEAR }, { "clearInterval", T_CLEAR }, { "requestAnimationFrame", T_RAF }, { "__tarea", T_TAREA }, { "cancelAnimationFrame", T_CLEAR }, { "requestIdleCallback", T_IDLE }, { "cancelIdleCallback", T_CLEAR }, { 0, 0 } };
     for (int i = 0; TS[i].n; i++) js_method(rt, rt->global, TS[i].n, timer_fn, 2, TS[i].m);
 }

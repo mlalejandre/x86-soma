@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1316_VIVO -->
+### Webs de verdad que fallaban (1316)
+
+- VS Code para la web se abre entero; Notion, DeepL, Google Maps, CodeSandbox y El Confidencial ya no dan sus errores. Los mensajes entre partes de una página van mucho más deprisa y los scripts antiguos encuentran los nombres que esperan.
+
 <!-- SOMA_1315_NODOS -->
 ### Páginas con muchos elementos (1315)
 

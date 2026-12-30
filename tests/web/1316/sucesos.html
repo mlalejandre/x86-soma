@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><title>1316 sucesos</title>
+<!-- nombres antiguos de los sucesos y atributos de HTML 4 -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement('body'));var B=document.body;
+function T(n,f){var r;try{r=f();r=typeof r=='string'?r:JSON.stringify(r)}catch(e){r='EXC '+e.name}o.push(n+' = '+r)}
+var d=document.createElement('div');B.appendChild(d);
+T('src',function(){var r;d.onclick=function(e){r=[e.srcElement===d,e.returnValue,e.cancelBubble,e.eventPhase]};d.click();return r});
+T('ret',function(){var r;d.onclick=function(e){e.returnValue=false;r=[e.returnValue,e.defaultPrevented]};d.click();return r});
+T('cancelBubble',function(){var n=0;B.onclick=function(){n++};d.onclick=function(e){e.cancelBubble=true};d.click();B.onclick=null;return n});
+T('wheel',function(){var e=new WheelEvent('wheel',{deltaY:100,deltaX:-50});return [e.wheelDelta,e.wheelDeltaY,e.wheelDeltaX,e.deltaMode]});
+T('float',function(){d.style.cssFloat='left';return [d.style.cssFloat,d.style.float,getComputedStyle(d).cssFloat]});
+T('from',function(){var e=new MouseEvent('mouseover',{relatedTarget:B});return [e.fromElement===B,e.toElement===null]});
+T('fd',function(){var f=document.createElement('form'),r;f.innerHTML='<input name=a value=1>';B.appendChild(f);f.addEventListener('formdata',function(e){r=e.formData instanceof FormData;e.formData.append('b',2)});var q=new FormData(f);return [r,[...q].join('|')]});
+T('map',function(){d.innerHTML='<map name=m><area href=x><area></map>';return d.firstChild.areas.length});
+T('mediaM',function(){var v=document.createElement('video');v.setAttribute('muted','');return [v.defaultMuted,v.disablePictureInPicture,typeof v.requestPictureInPicture]});
+T('stitem',function(){return [typeof document.styleSheets.item,typeof StyleSheetList]});
+T('hr',function(){var h=document.createElement('hr');h.noShade=true;h.color='red';var t=document.createElement('td');t.noWrap=true;t.vAlign='top';var b=document.createElement('br');b.clear='all';var u=document.createElement('ul');u.compact=true;var f=document.createElement('font');f.color='#f00';f.face='A';var i=document.createElement('img');i.hspace=3;i.lowsrc='x';var tb=document.createElement('table');tb.summary='s';tb.rules='all';tb.frame='box';return [h,t,b,u,f,i,tb].map(function(x){return x.outerHTML})});
+T('xml',function(){return [document.xmlVersion,document.xmlStandalone,document.xmlEncoding]});
+T('tpl',function(){var t=document.createElement('template');return [t.shadowRootMode]});
+T('imgd',function(){return new ImageData(2,2).colorSpace});
+T('blob',function(){return new BlobEvent('x',{data:new Blob(['a'])}).data.size});
+T('rate',function(){var c=document.createElement('canvas').getContext('2d').measureText('a');return typeof c.fontBoundingBoxAscent});
+T('style',function(){return [d.style.length,d.style.item(0),d.style.cssText]});
+T('ds',function(){var x=new DataTransfer();x.setData('text/plain','a');return [x.items.length,x.items[0].kind,x.types.join(),x.getData('text')]});
+T('ctor',function(){return [new PopStateEvent('p',{state:{a:1}}).state,new HashChangeEvent('h',{oldURL:'a'}).oldURL,new PageTransitionEvent('x',{persisted:true}).persisted,new StorageEvent('s',{key:'k'}).key,new CloseEvent('c',{code:4}).code,new ProgressEvent('p',{loaded:3}).loaded,new SubmitEvent('s').submitter,new InputEvent('i',{data:'a',inputType:'insertText'}).inputType,new ClipboardEvent('c').clipboardData]});
+T('kcode',function(){var e=new KeyboardEvent('keydown',{key:'a',code:'KeyA',keyCode:65,which:65});return [e.keyCode,e.which,e.charCode,e.location,e.repeat]});
+T('sel',function(){d.textContent='hola mundo';var s=getSelection();s.selectAllChildren(d);return [s.toString(),s.type,s.anchorNode===d,s.direction]});
+T('insadj',function(){d.innerHTML='<b>1</b>';d.firstChild.insertAdjacentText('afterend','x');return d.innerHTML});
+T('checkv',function(){return [d.checkVisibility(),d.isContentEditable,d.tabIndex,d.draggable,d.hidden,d.translate,d.spellcheck,d.inputMode,d.enterKeyHint,d.autocapitalize,d.nonce,d.popover]});
+</script>
