@@ -364,6 +364,19 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1335"):                                                        # SOMA_1335_FIJOS: ampliada con los dedos, lo fijo y lo pegajoso van con la ventana de colocar: se quedan atras al bajar y vuelven al empujarla; lo que se pinta, donde dice la pagina
+    with tempfile.TemporaryDirectory() as d:
+        r = motor("1335/fijos.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-e", "va(0,1000)", "-Z", "200,0,0", "-e", "va(0,0)", "-e", "va(0,300)", "-e", "va(0,2000)", "-o", d + "/a.ppm", "-e", "va(0,1500)", "-e", "va(0,1000)", "-o", d + "/b.ppm",
+                  "-e", "va(700,1000)", "-e", "va(1300,1000)", "-Z", "100,0,0", "-e", "va(0,1000)")
+        l = [x for x in r.split("\n") if x.startswith("cab ")]
+        bien_ = ["cab 0,0,1200,40 pie 0,770,1200,30 peg 0,0,1200,20 en peg pie s 0,1000", "cab 0,0,2400,80 pie 0,1540,2400,60 peg 0,1200,2400,40 en cab DIV s 0,0", "cab 0,-300,2400,80 pie 0,1240,2400,60 peg 0,900,2400,40 en DIV DIV s 0,300",
+                 "cab 0,-800,2400,80 pie 0,740,2400,60 peg 0,-800,2400,40 en largo pie s 0,2000", "cab 0,-300,2400,80 pie 0,1240,2400,60 peg 0,-300,2400,40 en largo largo s 0,1500", "cab 0,0,2400,80 pie 0,1540,2400,60 peg 0,200,2400,40 en cab largo s 0,1000",
+                 "cab -700,0,2400,80 pie -700,1540,2400,60 peg -700,200,2400,40 en cab largo s 700,1000", "cab -1200,0,2400,80 pie -1200,1540,2400,60 peg -1200,200,2400,40 en cab largo s 1200,1000", "cab 0,0,1200,40 pie 0,770,1200,30 peg 0,0,1200,20 en peg pie s 0,1000"]
+        di(l == bien_, "lo fijo con la pagina ampliada", str([(a, b) for a, b in zip(l, bien_) if a != b][:2]) + " %d lineas" % len(l))
+        def punto(f, x, y): b = Path(d, f).read_bytes(); m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+(\d+)\s", b); w = int(m.group(1)); i = m.end() + (y * w + x) * 3; return tuple(b[i:i + 3])
+        try: v = [punto("a.ppm", 10, 10), punto("a.ppm", 10, 770), punto("b.ppm", 10, 10), punto("b.ppm", 10, 770)]
+        except (OSError, IndexError, ValueError, AttributeError) as e: v = [str(e)[:80]]
+        di(v == [(255, 255, 255), (34, 102, 34), (34, 68, 102), (255, 255, 255)], "lo fijo se pinta donde dice la pagina", str(v))
 if toca("1334"):                                                        # SOMA_1334_PINZA: ampliar con dos dedos no recoloca nada: todo mide lo mismo por el factor, el punto de los dedos no se mueve, y ni las consultas de medios ni la ventana que ve la pagina cambian
     def pin(*z): return (motor("1334/pinza.html", "-w", "1200", "-h", "800", "-t", "300", "-q", *z, "-e", "mide()").strip().split("\n") or [""])[-1].replace("rgb(204, 34, 34)", "rojo").split(" ")
     b = pin(); di(b[:5] == ["1200", "800", "600", "500", "100"] and b[6:9] == ["0", "0", "false"], "pinza: sin ampliar", str(b))

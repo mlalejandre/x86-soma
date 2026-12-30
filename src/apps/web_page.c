@@ -344,6 +344,14 @@ static int load_data_url(const char *url, struct wn_resp *rs)
 int wp_pinza_pc = 100; static int s_zoom_base = 100;
 #define LVW(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vw : (int)((int64_t)(p)->vw * wp_pinza_pc / 100))
 #define LVH(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vh : (int)((int64_t)(p)->vh * wp_pinza_pc / 100))
+/* SOMA_1335_FIJOS: una colocacion nueva hereda de la anterior donde estaba la ventana de colocar (lo fijo va con ella: ver web_layout.h) */
+static void lv_pon(struct wpage *p, struct wlay *n, const struct wlay *vieja)
+{
+    n->fijo_on = !p->marco_de && wp_pinza_pc != 100; n->vis_w = p->vw; n->vis_h = p->vh;
+    if (!n->fijo_on) return;
+    n->scroll_x = p->sx; n->scroll_y = p->sy;
+    if (vieja && vieja->fijo_on) { n->lvx = vieja->lvx; n->lvy = vieja->lvy; } else { n->lvx = p->sx; n->lvy = p->sy; }
+}
 static int load_file_url(const char *url, struct wn_resp *rs)
 {
     const char *p = url; if (wu_startsi(p, "file:")) p += 5;
@@ -2105,7 +2113,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     if (!nl) { p->lay_busy = 0; return; }
     { size_t m = kheap_max_bytes() / 8; nl->ar.limit = !web_big_mem() ? (14u << 20) : m < (48u << 20) ? (48u << 20) : m > (384u << 20) ? (384u << 20) : (uint32_t)m; }   /* SOMA_1004 */ if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
     nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
-    wl_layout(nl, LVW(p), LVH(p)); nl->hecha = 1;
+    lv_pon(p, nl, p->lay); wl_layout(nl, LVW(p), LVH(p)); nl->hecha = 1;
 #if SOMA_WEB_PERF_LOG
     { uint64_t tc = now_ms(); kprint("[web152] maquetacion: estilos="); kprint_dec((uint32_t)(tb - ta)); kprint("ms cajas="); kprint_dec((uint32_t)(tc - tb)); kprint("ms\n"); }
 #endif
@@ -2133,7 +2141,7 @@ struct wlay *wp_otra_prueba(struct wpage *p)                             /* SOMA
 {
     struct wlay *o = p->lay, *n = wl_new(p->doc, p->css, img_cb, p); if (!n) return 0;
     n->ar.limit = o->ar.limit; n->fecha_n = o->fecha_n; memcpy(n->fecha, o->fecha, sizeof n->fecha); n->fecha_parte = o->fecha_parte; n->pop = o->pop; n->focus = p->focus; n->hover = p->hover; n->caret_on = p->caret_on;
-    wl_layout(n, LVW(p), LVH(p)); n->hecha = 1; return n;
+    lv_pon(p, n, o); wl_layout(n, LVW(p), LVH(p)); n->hecha = 1; return n;
 }
 #endif
 static void ensure_layout(struct wpage *p)
@@ -3740,7 +3748,11 @@ void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y)
             if (q != p && pinza != antes) { q->sx = (int)((int64_t)q->sx * pinza / antes); q->sy = (int)((int64_t)q->sy * pinza / antes); }      /* las que no se ven: en el mismo sitio de su pagina cuando se vuelvan a ver */
         }
         if (pinza == antes && modo != 1) return;                          /* solo el zoom de la pagina: se recoloca en la vuelta siguiente, como siempre */
-        if (pinza != antes && p->doc && p->css && !p->lay_busy) relayout(p, 0);
+        if (pinza != antes && p->doc && p->css && !p->lay_busy) {
+            int lx = p->sx, ly = p->sy; if (p->lay && p->lay->fijo_on) { p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy; wl_vent_col(p->lay, &lx, &ly); }
+            relayout(p, 0);
+            if (p->lay && p->lay->fijo_on) { p->lay->lvx = (int)((int64_t)lx * pinza / antes); p->lay->lvy = (int)((int64_t)ly * pinza / antes); }      /* SOMA_1335_FIJOS: la ventana de colocar, en el mismo sitio de la pagina */
+        }
     } else if (modo != 1) return;
     int mx = p->lay ? p->lay->doc_w - p->vw : 0x3FFFFFFF, my = p->lay ? p->lay->doc_h - p->vh : 0x3FFFFFFF;
     if (mx < 0) mx = 0;

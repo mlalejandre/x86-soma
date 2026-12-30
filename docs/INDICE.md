@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1056 documentos.
+1057 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1335 | [con la web ampliada con los dedos, las cabeceras fijas ya no tapan la pantalla](PARCHE_1335_FIJOS.md) |
 | 1334 | [ampliar y reducir la web con dos dedos en la pantalla táctil](PARCHE_1334_PINZA.md) |
 | 1333 | [el bloqueo total del navegador, encontrado; y las letras que se agotaban tras una tarde de uso](PARCHE_1333_DESGASTE.md) |
 | 1332 | [las pestañas que no se ven también se cargan](PARCHE_1332_FONDO.md) |

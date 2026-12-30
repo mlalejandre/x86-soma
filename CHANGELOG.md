@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1335_FIJOS -->
+### Con la web ampliada, las cabeceras ya no tapan (1335)
+
+- Al ampliar una web con dos dedos, la cabecera que la página deja fija arriba se quedaba pegada y enorme, tapando lo que se quería ver. Ahora se queda atrás al bajar y vuelve al llegar arriba, como en una tableta.
+
 <!-- SOMA_1334_PINZA -->
 ### Ampliar la web con dos dedos (1334)
 

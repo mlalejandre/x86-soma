@@ -32,7 +32,7 @@ La orden `W3C_ZOOM` lleva ahora la pinza y a dónde va el desplazamiento. El est
 
 ## Lo que queda
 
-- **Lo que la página deja fijo en la ventana** (una cabecera, un aviso) se amplía pegado a la esquina de arriba a la izquierda, así que con mucha ampliación tapa más pantalla. En una tableta se queda atrás al moverse por la página. Es lo siguiente que hay que hacer.
+- **Lo que la página deja fijo en la ventana** (una cabecera, un aviso) se amplía pegado a la esquina de arriba a la izquierda, así que con mucha ampliación tapa más pantalla. En una tableta se queda atrás al moverse por la página. Arreglado en el [1335](PARCHE_1335_FIJOS.md).
 - **Los scripts que colocan cosas con medidas en píxeles** se equivocan con la página ampliada, porque leen las medidas en puntos de pantalla. Ya pasaba con Ctrl +. Arreglarlo es dar a los scripts todas las medidas en píxeles de la página.
 - Al recorrer de lado una página ampliada puede verse un instante una franja en blanco en el borde, hasta que llega el fotograma nuevo. Al reducir pasa lo mismo en los bordes mientras los dedos se mueven.
 - Las demás aplicaciones (el visor de imágenes, el PDF) no hacen caso de la pinza. El aviso ya les llega al escritorio (`gui_tactil_pinza`).

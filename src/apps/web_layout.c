@@ -2933,6 +2933,29 @@ static int sticky_lim(const struct wlay *L, const struct wbox *b, int y_cur, int
     return 1;
 }
 /* y_view, y_fin: lo que se ve de lo que se desplaza (la ventana o una caja) */
+/* SOMA_1335_FIJOS: donde empieza la ventana de colocar, en la pagina (y la pone al dia con el desplazamiento de ahora). Sin ampliar con los dedos es la que se ve */
+static void vent_col(struct wlay *L, int *x, int *y)
+{
+    if (!L->fijo_on) { *x = L->scroll_x; *y = L->scroll_y; return; }
+    int a = L->scroll_x + L->vis_w - L->vw, m = L->doc_w - L->vw;
+    if (L->lvx < a) L->lvx = a;
+    if (L->lvx > L->scroll_x) L->lvx = L->scroll_x;
+    if (L->lvx > m) L->lvx = m;
+    if (L->lvx < 0) L->lvx = 0;
+    a = L->scroll_y + L->vis_h - L->vh; m = L->doc_h - L->vh;
+    if (L->lvy < a) L->lvy = a;
+    if (L->lvy > L->scroll_y) L->lvy = L->scroll_y;
+    if (L->lvy > m) L->lvy = m;
+    if (L->lvy < 0) L->lvy = 0;
+    *x = L->lvx; *y = L->lvy;
+}
+void wl_vent_col(struct wlay *L, int *x, int *y) { vent_col(L, x, y); }
+/* entre que alturas se pega lo pegajoso de la pagina: las de la ventana de colocar. t: el borde de arriba de la ventana que se ve, en las coordenadas de quien llama */
+static void vent_pega(struct wlay *L, int t, int *vt, int *vb)
+{
+    if (!L->fijo_on) { *vt = t; *vb = t + (L->vista_h ? L->vista_h : L->vh); return; }
+    int lx, ly; vent_col(L, &lx, &ly); *vt = t + ly - L->scroll_y; *vb = *vt + L->vh;
+}
 static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int y_view, int y_fin)
 {
     const struct wstyle *s = b->st; int dy = 0, arr = s && s->top.kind == LK_VAL, ab = s && s->bottom.kind == LK_VAL;
@@ -3075,7 +3098,7 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
     struct wpt P; memset(&P, 0, sizeof P); P.L = L; P.cx0 = sx; P.cy0 = sy; P.cx1 = sx + sw; P.cy1 = sy + sh; P.vx = sx; P.vy = sy; P.scx = scroll_x; P.scy = scroll_y; P.bg = 0xFFFFFF;
     int32_t ocx0, ocy0, ocx1, ocy1; fb_get_clip(&ocx0, &ocy0, &ocx1, &ocy1);
     int cx0 = wmax(P.cx0, ocx0), cy0 = wmax(P.cy0, ocy0), cx1 = wmin(P.cx1, ocx1), cy1 = wmin(P.cy1, ocy1);
-    P.cx0 = cx0; P.cy0 = cy0; P.cx1 = cx1; P.cy1 = cy1; P.tx0 = cx0; P.ty0 = cy0; P.tx1 = cx1; P.ty1 = cy1; P.st = sy; L->vista_h = sh; P.sb = sy + (L->capa ? L->capa_vh : sh); if (P.cx1 <= P.cx0 || P.cy1 <= P.cy0) return;
+    P.cx0 = cx0; P.cy0 = cy0; P.cx1 = cx1; P.cy1 = cy1; P.tx0 = cx0; P.ty0 = cy0; P.tx1 = cx1; P.ty1 = cy1; P.st = sy; L->vista_h = sh; P.sb = sy + (L->capa ? L->capa_vh : sh); if (L->fijo_on) vent_pega(L, sy, &P.st, &P.sb);   /* SOMA_1335_FIJOS */ if (P.cx1 <= P.cx0 || P.cy1 <= P.cy0) return;
     orden_haz(L); clip_apply(&P); s_viv.ok = 0;
     if (L->capa == 2) {                                                 /* SOMA_1305_SCROLL: solo los fijos, sobre lo que haya */
         P.bg = (L->canvas_bg ? L->canvas_bg : 0xFFFFFFu) & 0xFFFFFF; L->en_fija = 0; s_en_grupo = 0; L->painting = 1; pinta_capas(&P, L->root, 1, 255, 0); pinta_capas(&P, L->root, 0, 255, 0); L->painting = 0; fb_set_clip(ocx0, ocy0, ocx1 - ocx0, ocy1 - ocy0); return;
@@ -3197,7 +3220,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
     if (link) *link = 0;
     if (boxout) *boxout = 0;
     if (!L || !L->root) return 0;
-    orden_haz(L); L->hit_vt = L->scroll_y; L->hit_vb = L->scroll_y + (L->vista_h ? L->vista_h : L->vh);
+    orden_haz(L); vent_pega(L, L->scroll_y, &L->hit_vt, &L->hit_vb);
     struct wnode *n = hit_box(L, L->root, px, py, 0, 0, boxout, 0);
     while (n && (n->flags & WNF_PSEUDO)) n = n->parent;   /* SOMA_188: clic en ::before/::after = clic en el elemento */
     if (n && link) { for (struct wnode *p = n; p; p = wc_padre(p)) if (p->type == WN_ELEM && p->tag == WT_A && wd_attr(p, "href")) { *link = p; break; } }
@@ -3333,7 +3356,7 @@ static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_
     const struct wstyle *s = b->st; int anon = (b->flags & BF_ANON) != 0;
     if (s && !anon && s->display == D_NONE) return 0;
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
-    if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->scroll_y, L->scroll_y + (L->vista_h ? L->vista_h : L->vh));
+    if (s && !anon && s->position == P_STICKY) { int vt, vb; vent_pega(L, L->scroll_y, &vt, &vb); y += sticky_dy(L, b, y, vt, vb); }
     y -= box_scroll(b); x -= box_scrollx(b);
     if (s_sw_dom && b->kind == BK_REPL && b->ctl == CTL_IMG) return sw_dibujo(b, x, y, ud);
     if (b->kind == BK_REPL || b->ctl) return 0;                 /* imagenes y controles de formulario: lo suyo lo llevan ellos */
@@ -3344,7 +3367,8 @@ static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_
         struct wbox *loc[32], **arr = loc; int n = 0, r = 0; for (struct wbox *a = b->abs_chain; a; a = a->abs_next) n++;
         if (n > 32 && !(arr = (struct wbox **)kmalloc((size_t)n * sizeof(void *)))) return 0;
         n = 0; for (struct wbox *a = b->abs_chain; a; a = a->abs_next) arr[n++] = a;
-        for (int i = n - 1; i >= 0 && !r; i--) { int fx = (arr[i]->flags & BF_FIXED) != 0; r = sw_box(L, arr[i], fx ? L->scroll_x : x, fx ? L->scroll_y : y, depth + 1, fn, ud); }
+        int lx, ly; vent_col(L, &lx, &ly);                                /* SOMA_1335_FIJOS */
+        for (int i = n - 1; i >= 0 && !r; i--) { int fx = (arr[i]->flags & BF_FIXED) != 0; r = sw_box(L, arr[i], fx ? lx : x, fx ? ly : y, depth + 1, fn, ud); }
         if (arr != loc) kfree(arr);
         if (r) return 1;
     }
@@ -3762,14 +3786,14 @@ static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
 static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int *fijo, int prof)
 {
     if (!b || b == L->root || prof > 600) { *x = b ? b->x : 0; *y = b ? b->y : 0; return; }
-    if (b->flags & BF_FIXED) { *x = b->x + b->rdx; *y = b->y + b->rdy; *fijo = 1; return; }
+    if (b->flags & BF_FIXED) { int lx, ly; vent_col(L, &lx, &ly); *x = b->x + b->rdx + lx - L->scroll_x; *y = b->y + b->rdy + ly - L->scroll_y; *fijo = 1; return; }      /* SOMA_1335_FIJOS: en la ventana que se ve */
     struct wbox *p = (b->flags & BF_ABS) ? (b->abs_cb ? b->abs_cb : L->root) : b->parent;
     if (!p) { *x = b->x; *y = b->y; return; }
     caja_pos(L, p, sy, x, y, fijo, prof + 1);
     *x += b->x + b->rdx - (p == L->root ? 0 : box_scrollx(p)); *y += b->y + b->rdy - (p == L->root ? 0 : box_scroll(p));
     if (b->st && b->st->position == P_STICKY && !(b->flags & BF_ANON)) {
         struct wbox *s = p; int vy = *fijo ? 0 : sy; while (s && s != L->root && !box_scroll_max(s)) s = (s->flags & BF_ABS) ? s->abs_cb : s->parent;
-        int vb = vy + (L->vista_h ? L->vista_h : L->vh); if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); vy = ay + s->bt; vb = ay + s->h - s->bb; }
+        int vb; vent_pega(L, vy, &vy, &vb); if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); vy = ay + s->bt; vb = ay + s->h - s->bb; }
         *y += sticky_dy(L, b, *y, vy, vb);
         for (s = p; s && s != L->root && !box_scrollx_max(s);) s = (s->flags & BF_ABS) ? s->abs_cb : s->parent;
         if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); *x += sticky_dx(b, *x, ax + s->bl, ax + s->w - s->br); }
@@ -3777,6 +3801,7 @@ static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int
 }
 int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
 {
+    if (L && L->fijo_on) { L->scroll_x = sx; L->scroll_y = sy; }      /* SOMA_1335_FIJOS: lo fijo, segun el desplazamiento de ahora (un script acaba de moverlo) */
     memset(c, 0, sizeof *c);
     int x, y, w, h; if (!wl_node_rect(L, n, &x, &y, &w, &h)) return 0;
     struct wnode *e = n; while (e && !e->box) { if (e->st && e->st->display == D_NONE) return 0; e = e->parent; }   /* SOMA_1000: ni lo que cuelga de algo escondido */

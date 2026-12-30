@@ -437,7 +437,7 @@ static void publish(int force)
          * que aun se mueve con la pagina, demasiados fijos, uno que tapa media vista, la superficie no da para tanto), no se vuelve a
          * probar hasta que cambie la pagina o la vista se aleje */
         int capas = 0, quieta = s_fi_ok == 1 && !s_over && (fl & 1) && vw == s_fw && P->sx == s_fsx && P->sy == s_lo && vh == s_n;      /* SOMA_1132: ya se sabe que en dos capas no va: con pintar lo que cambia basta */
-        if (!quieta && (fl & 1) && base_over && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
+        if (!quieta && (fl & 1) && base_over && wp_pinza_pc == 100 /* SOMA_1335_FIJOS: ampliada con los dedos, lo fijo se mueve con la pagina hasta que se le empuja: la vista exacta */ && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
             !(s_capas_no_gen == P->gen && s_capas_no_lay == P->lay && P->sy >= s_capas_no_sy - vh && P->sy <= s_capas_no_sy + vh) &&
             !(s_fw == vw && s_capas_no_sy == P->sy && now - s_capas_no_t < 1000)) {      /* SOMA_1113: cargando, la pagina cambia muchas veces por segundo: probarlo en cada una era pintar dos veces */ over = 1; capas = 1; }
         int vista = vw != s_fw || P->sx != s_fsx || wp_pinza_pc != s_pin_fr || over != s_over || vh > s_cap || (over ? P->sy >= s_lo + s_n || P->sy + vh <= s_lo : P->sy != s_lo || s_n != vh);

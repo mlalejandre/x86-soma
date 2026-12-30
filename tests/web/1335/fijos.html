@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><title>fijos ampliados</title><style>body{margin:0;font:16px Arial}
+#cab{position:fixed;top:0;left:0;right:0;height:40px;background:#246;color:#fff}
+#pie{position:fixed;bottom:0;left:0;right:0;height:30px;background:#262;color:#fff}
+#peg{position:sticky;top:0;height:20px;background:#c80}
+p{margin:0;height:50px}</style>
+<div id=cab>cabecera fija</div><div id=pie>pie fijo</div><div style="height:600px">arriba</div><div id=peg>pegajoso</div><div style="height:4000px" id=largo>largo</div>
+<script>function t(e){var r=e.getBoundingClientRect();return Math.round(r.left)+','+Math.round(r.top)+','+Math.round(r.width)+','+Math.round(r.height)}
+function en(x,y){var e=document.elementFromPoint(x,y);return e?(e.id||e.tagName):'-'}
+function mide(){return 'cab '+t(cab)+' pie '+t(pie)+' peg '+t(peg)+' en '+en(10,10)+' '+en(10,790)+' s '+scrollX+','+scrollY}
+function va(x,y){scrollTo(x,y);return mide()}</script>

@@ -69,6 +69,9 @@ struct wlay {
     struct wbox **deferred; int ndef, capdef;
     struct wsvgc *svgs; int svg_img;                       /* SOMA_979 (web_svgdom.inc): los <svg> de la pagina, con lo ya dibujado */
     struct wbox *todas, *ultima, **ord; struct wcapa *ordt; int nord, ordcap, ord_ok, vista_h, hit_vt, hit_vb, hit_vl, hit_vr; uint32_t ord_est;   /* SOMA_978 */
+    /* SOMA_1335_FIJOS: con la pagina ampliada con los dedos (fijo_on), la ventana de colocar (vw x vh) es mas grande que la que se ve (vis_w x vis_h) y lo fijo va con ella:
+     * (lvx, lvy) es donde empieza en la pagina, y solo se mueve cuando la que se ve la empuja por un borde. Como en una tableta: una cabecera fija se queda atras al bajar */
+    int fijo_on, vis_w, vis_h, lvx, lvy;
     int link_color_ok;
     int op_linea;                                       /* SOMA_976: hay elementos de linea con opacity */
     struct wnode *hover;
@@ -86,6 +89,7 @@ struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud);
 void wl_free(struct wlay *L);
 int  wl_recoloca(struct wlay *L); void wl_marca(struct wnode *n, int todo);      /* SOMA_1036 */
 void wl_layout(struct wlay *L, int vw, int vh);
+void wl_vent_col(struct wlay *L, int *x, int *y);      /* SOMA_1335_FIJOS: donde empieza la ventana de colocar, en la pagina */
 /* pinta la pagina en el rectangulo de pantalla (sx,sy,sw,sh) con desplazamiento vertical scroll_y */
 void wl_guarda_pasa(void);        /* SOMA_1308: empieza una pasada de firmas */
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y);

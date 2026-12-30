@@ -83,10 +83,11 @@ static struct wbox *contenedor(struct wlay *L, const struct wbox *b) { return b-
 struct wsitio { int x, y, vt, vb, vl, vr, corte[4], nred; struct wbox *red[6]; int rx[6], ry[6]; };
 static int capa_sitio(struct wlay *L, const struct wbox *S, struct wbox *a, int px, int py, int vx, int vy, struct wsitio *w)
 {
-    struct wbox *ch[160]; int n = 0, r = 0, dentro = 1, fuera = 0; w->nred = 0; w->vt = vy; w->vb = vy + (L->vista_h ? L->vista_h : L->vh);
-    if (a->flags & BF_FIXED) { w->x = vx; w->y = vy; return 1; }
+    struct wbox *ch[160]; int n = 0, r = 0, dentro = 1, fuera = 0; w->nred = 0; vent_pega(L, vy, &w->vt, &w->vb);
+    int fx = vx, fy = vy; if (L->fijo_on) { vent_col(L, &fx, &fy); fx += px; fy += py; }      /* SOMA_1335_FIJOS: lo fijo, en la ventana de colocar */
+    if (a->flags & BF_FIXED) { w->x = fx; w->y = fy; return 1; }
     for (struct wbox *p = contenedor(L, a); p && p != L->root && n < 160; p = contenedor(L, p)) { ch[n++] = p; fuera |= p == s_tf_raiz; if (p == S) dentro = 0; if (p->flags & BF_FIXED) { r = 1; break; } }
-    int x = vx, y = vy; if (!r) { x = px + L->root->x + L->root->rdx; y = py + L->root->y + L->root->rdy; }
+    int x = fx, y = fy; if (!r) { x = px + L->root->x + L->root->rdx; y = py + L->root->y + L->root->rdy; }
     while (n-- > 0) {
         struct wbox *p = ch[n]; const struct wstyle *s = p->st; int anon = (p->flags & BF_ANON) != 0; if (p == s_tf_raiz) fuera = 0;      /* SOMA_1125: dentro de algo girado o movido con matrix(), lo que recorta por fuera ya se ha contado al volcarlo: aqui estaria en otro sitio (los mapas de Google, con trozos en blanco) */
         x += p->x + p->rdx; y += p->y + p->rdy;
