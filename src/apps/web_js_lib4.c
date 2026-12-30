@@ -96,7 +96,10 @@ void js_run_micro(struct jrt *rt)
 {
     if (rt->nido) return;                                                /* un <script> metido desde otro, un XMLHttpRequest sincrono, click(): hay codigo a medias, y no puede ver promesas ya cumplidas */
     uint32_t guard = 0; rt->ntarea++;
-    while (run_one_micro(rt)) { if (++guard > 5000000) { rt->halted = 1; break; } }
+    while (run_one_micro(rt)) {
+        if (++guard > 5000000) { rt->halted = 1; break; }
+        if (!(guard & 63)) js_step(rt);                              /* SOMA_1327: una cadena de promesas sin fin no pasaba por aqui: ni limite de tiempo ni forma de pararla */
+    }
     report_unhandled(rt);
 }
 

@@ -30,7 +30,7 @@ uint64_t timer_get_uptime_ms(void);
 PROGZ_DECL(websvc);                                         /* SOMA_314_PROGZ: websvc.elf va comprimido en la imagen */
 
 #define Q_N 64
-struct qcmd { uint32_t seq, op, len; int32_t a[8]; char *data; };
+struct qcmd { uint32_t seq, op, len; int32_t a[8]; char *data; uint64_t t; };
 static struct qcmd q[Q_N]; static volatile uint32_t q_h, q_t;
 static uint32_t g_seq;
 static struct uregion r_in, r_out, r_heap, r_surf;
@@ -55,6 +55,7 @@ static const struct lienzo *lienzo_lee(void)
 static void lienzo_deja(void) { __sync_synchronize(); g_lee = -1; }
 static void lienzos_fuera(void) { for (int i = 0; i < 2; i++) { if (g_L[i].px) kfree(g_L[i].px); memset(&g_L[i], 0, sizeof g_L[i]); } }
 /* SOMA_525_CAPAS: la capa de los fijos (ovh filas, detras del anillo) y sus rectangulos; alfa: los que se mezclan (SOMA_1305) */
+static int espera_que(uint32_t *ms); static uint32_t g_echados;
 static uint32_t g_starts, g_deaths; static int64_t g_last_exit;
 static void (*g_log_cb)(int level, const char *msg);
 static volatile uint64_t g_last_sys; static volatile int g_in_wait;   /* perro guardian: el proceso sano llama al nucleo varias veces por segundo */
@@ -135,6 +136,9 @@ int web_r3_alive(void)
         kprint("[WEB-R3] el proceso del navegador no responde (bucle sin fin?): se termina\n");
         uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid);
     }
+    /* SOMA_1327_ATASCOS: la persona se ha ido y el motor, avisado, sigue sin soltar lo que hace (no es un script: colocar, un dibujo, la red): otro proceso. Las demas pestanas se cargan otra vez al verlas */
+    { uint32_t m = 0; int k = usermode_proc_alive(g_idx) && !g_in_wait ? espera_que(&m) : 0; if ((k == 3 && m > 4000) || (k == 4 && m > 7000)) {
+        kprint("[WEB-R3] la pagina no suelta el navegador: se termina su proceso y se sigue con otro\n"); uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid); g_echados++; } }
     if (usermode_proc_alive(g_idx)) return 1;
     g_last_exit = usermode_wait(g_idx);             /* murio: fallo, memoria agotada o llamada no permitida */
     g_deaths++;
@@ -210,7 +214,7 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
     if (q_h != q_t && (op == W3C_MOVE || op == W3C_SCROLL || op == W3C_VIEWPORT) && q[(q_t - 1) % Q_N].op == (uint32_t)op) c = &q[(q_t - 1) % Q_N];   /* solo cuenta la ultima */
     else {
         if (q_t - q_h >= Q_N) return 0;
-        c = &q[q_t % Q_N]; c->data = 0; c->len = 0; c->seq = ++g_seq; if (!c->seq) c->seq = ++g_seq;
+        c = &q[q_t % Q_N]; c->data = 0; c->len = 0; c->t = timer_get_uptime_ms(); c->seq = ++g_seq; if (!c->seq) c->seq = ++g_seq;
         c->op = (uint32_t)op;
         if (len) { c->data = (char *)kmalloc(len); if (!c->data) return 0; memcpy(c->data, data, len); c->len = len; }
         memset(c->a, 0, sizeof c->a);
@@ -234,6 +238,14 @@ int web_r3_wait(uint32_t seq, uint32_t timeout_ms)
         if (timer_get_uptime_ms() - t0 >= timeout_ms) return 0;
         thread_sleep(2);
     }
+}
+/* SOMA_1327: lo que ha contestado a la orden s (ya terminada); -1 = nada */
+int web_r3_respuesta(uint32_t s, void *out, uint32_t max)
+{
+    if (!s || g_reply_seq != s) return -1;
+    uint32_t n = g_reply_len < max ? g_reply_len : max;
+    if (out && n) memcpy(out, g_reply, n);
+    return g_reply_status ? (int)n : -1;
 }
 int web_r3_call(int op, const int32_t *a, int na, const void *data, uint32_t len, void *out, uint32_t max, uint32_t timeout_ms)
 {
@@ -410,6 +422,20 @@ static int mine(int proc_idx)
 }
 int web_r3_rapido = 1;                                                /* SOMA_523_NAVEGADOR */
 /* entrega al proceso la orden de la cabeza de la cola */
+/* SOMA_1327_ATASCOS: cuanto lleva esperando la persona a que el motor le haga caso, y a que: 3 se va a otra pagina, 4 cambia de pestana o la cierra, 5 lo demas; 0 nada */
+static int espera_que(uint32_t *ms)
+{
+    int que = 0; uint64_t t = timer_get_uptime_ms(), m = 0;
+    for (uint32_t i = q_h; i != q_t; i++) {
+        const struct qcmd *c = &q[i % Q_N]; const uint64_t e = t > c->t ? t - c->t : 0; int k = c->op == W3C_NAVIGATE || c->op == W3C_HISTORY ? 3 : (c->op == W3C_PESTANA && c->a[0] == 1) || c->op == W3C_PRIVADO ? 4 : 5;
+        if (!que || k < que) { que = k; m = e; } else if (k == que && e > m) m = e;
+    }
+    if (ms) *ms = (uint32_t)(m > 0xFFFFFFu ? 0xFFFFFFu : m);
+    return que;
+}
+uint32_t web_r3_espera(void) { uint32_t m = 0; return g_up && !g_in_wait && espera_que(&m) ? m : 0; }
+static uint32_t g_entregada;                        /* la ultima orden que ha recogido el proceso */
+int web_r3_recogida(uint32_t seq) { return (int32_t)(g_entregada - seq) >= 0; }
 static int64_t entrega_orden(void)
 {
     struct qcmd *c = &q[q_h % Q_N];
@@ -422,7 +448,7 @@ static int64_t entrega_orden(void)
     rng_bytes(hd.seed, sizeof hd.seed);
     int bad = in_write(0, &hd, sizeof hd) || (c->len && in_write(sizeof hd, c->data, c->len)) || in_write(sizeof hd + c->len, &zero, 1);
     if (c->data) kfree(c->data);
-    c->data = 0; q_h++;
+    c->data = 0; g_entregada = c->seq; q_h++;
     if (bad) return -1;                    /* sin memoria para la orden: el proceso la vera como "sin orden" y seguira */
     return 1;
 }
@@ -435,6 +461,7 @@ int64_t web_r3_sys_wait(int proc_idx, int64_t ms)
          * usuario ha desplazado la pagina. Solo se le entrega un W3C_SCROLL que este en la cabeza de la cola (varios seguidos: solo
          * el ultimo, que es la posicion buena); cualquier otra orden espera a que el motor acabe, como siempre. */
         if (g_stop_req) { g_stop_req = 0; return 2; }
+        { uint32_t m = 0; int k = espera_que(&m); if ((k == 3 && m > 250) || (k == 4 && m > 1200) || (k == 5 && m > 700)) { if (k != 5) return k; if (q[q_h % Q_N].op != W3C_SCROLL) return 5; } }      /* SOMA_1327 */
         /* delante del desplazamiento suele haber movimientos del raton (W3C_MOVE: el puntero paso por la pagina camino de la rueda).
          * Esos se quedan en la cola, en su orden; los W3C_SCROLL de ese tramo se quitan y se entrega el ultimo. */
         uint32_t fin = q_h, ult = q_t;

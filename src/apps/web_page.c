@@ -477,7 +477,7 @@ static int load_res_c(struct wpage *p, const char *url, const char *method, cons
     if (wu_startsi(url, "file:") || url[0] == '/') return load_file_url(url, rs);
     if (!wu_startsi(url, "http://") && !wu_startsi(url, "https://")) { wu_copy(rs->err, "protocolo no soportado", sizeof rs->err); return -11; }
     struct wn_req rq; memset(&rq, 0, sizeof rq);
-    rq.url = url; rq.method = method; rq.body = body; rq.body_len = blen; rq.ctype = ctype; rq.referer = p->url; rq.timeout_ms = tmo; rq.sigue = 1; rq.max_body = maxb; rq.want_binary = binary;
+    rq.url = url; rq.method = method; rq.body = body; rq.body_len = blen; rq.ctype = ctype; rq.referer = p->url; rq.timeout_ms = tmo; rq.sigue = 1; rq.max_body = maxb; rq.want_binary = binary; rq.aborta = &p->stop;      /* SOMA_1327 */
     if (binary) rq.accept = img_accept347();
     char org[160]; org[0] = 0;                                                     /* SOMA_390_NAVEGADOR_ORIGEN */
     rq.top_level = (cached & WPF_NAV) != 0;

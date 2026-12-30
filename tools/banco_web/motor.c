@@ -60,7 +60,9 @@ uint64_t timer_get_uptime_ms(void) { return mono(); }
 uint64_t web_now_ms(void) { return wh_quien() ? 0 : mono() - s_t0 + 1000; }
 void wdl_pump(void);
 static int s_bombeo = 1;
-void web_yield(void) { if (!wh_quien() && s_bombeo) wdl_pump(); }                      /* SOMA_1030: como websvc.c: las descargas avanzan aunque la pagina este trabajando (BANCO_BOMBEO=0: como antes) */
+extern volatile int js_corta; extern struct wpage *g_corta_p; struct wpage *g_corta_p;
+static void corta_mira(void) { static int n = -2; if (n == -2) { const char *e = getenv("BANCO_CORTA"); n = e ? atoi(e) : 0; } if (n && !(rand() % n)) { js_corta = 1; if (g_corta_p && !(rand() % 4)) g_corta_p->stop = 1; } }      /* SOMA_1327: BANCO_CORTA=n: una de cada n veces que el motor cede, la persona "se va" */
+void web_yield(void) { if (!wh_quien() && s_bombeo) wdl_pump(); if (!wh_quien()) corta_mira(); }                      /* SOMA_1030: como websvc.c: las descargas avanzan aunque la pagina este trabajando (BANCO_BOMBEO=0: como antes) */
 extern char *g_co_lo, *g_co_hi;
 /* SOMA_1031_NUCLEOS: los ayudantes, con hilos de Linux en las pilas de siempre (wh_quien los reconoce por ellas). BANCO_HILOS=0: sin ellos; =n: cuantos */
 #include <pthread.h>
@@ -444,7 +446,7 @@ static void corre(uint64_t ms)
     if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
     static int s_pau = -1; if (s_pau < 0) { const char *e = getenv("BANCO_PAUSAS"); s_pau = e ? atoi(e) : 0; }      /* SOMA_1005: cada turno de mas de tantos ms: cuando y cuanto */
-    while (mono() < fin) { baja_mira(); sm_paso(); uint64_t tp = mono(); double tc = cpu_h(); int n = wp_tick(P, web_now_ms()); g_ven.tick += cpu_h() - tc; const uint64_t tv = mono(); ventana(); if (s_ritmo) n = (uint64_t)n > mono() - tv ? n - (int)(mono() - tv) : 1; if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
+    while (mono() < fin) { baja_mira(); sm_paso(); uint64_t tp = mono(); double tc = cpu_h(); js_corta = 0; g_corta_p = P; int n = wp_tick(P, web_now_ms()); js_corta = 0; g_ven.tick += cpu_h() - tc; const uint64_t tv = mono(); ventana(); if (s_ritmo) n = (uint64_t)n > mono() - tv ? n - (int)(mono() - tv) : 1; if (s_pau && mono() - tp >= (uint64_t)s_pau) fprintf(stderr, "PAUSA %6d + %4d ms\n", (int)(tp - s_t0), (int)(mono() - tp)); { int k = wp_pags_late(P, web_now_ms()); if (k < n) n = k; struct wpage *L[24]; k = wp_pags(L, 24); while (k-- > 0) if (L[k] != P && (L[k]->quiere & WPQ_CERRAR)) wp_free(L[k]); } consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
 /* SOMA_969: el raton y el teclado como los manda la interfaz. Teclas: texto corrido y {Enter} {Back} {Del} {Left} {Right} {Up} {Down} {Home} {End} {Tab},
  * con S+ (Mayus) y C+ (Control) delante; {C+b}; {pega:texto} */

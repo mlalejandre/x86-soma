@@ -82,7 +82,7 @@ static int try_call(struct jrt *rt, void (*fn)(struct jrt *, void *), void *ud, 
     if (root) rt->base_try = &tb;
     rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
-        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0; rt->fr = fr0; rt->ses = ses0; rt->ses_fr = sfr0; rt->ses_cu = cu0;
+        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0; rt->fr = fr0 ? fr0 : rt->frs; rt->ses = ses0; rt->ses_fr = sfr0; rt->ses_cu = cu0;
         if (co0 && rt->cur_co == co0) { rt->gen_unwind = 0; rt->co_body = 0; rt->co_sync = sinc0; } else js_co_reset(rt);   /* SOMA_183. SOMA_968: un fallo en un evento que lanza una funcion async no la da por terminada */
         if (root) rt->base_try = 0;
         *exc = tb.exc; return -1;
@@ -152,7 +152,7 @@ static int pcall(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud)
     if (rt->halted) return -1;
     struct pcall c; c.rt = rt; c.fn = fn; c.ud = ud; c.rc = 0; c.nested = rt->in_task != 0;
     js_run_big(rt, pcall_body, &c);
-    if (!c.nested) { if (rt->timed_out) js->strikes++; rt->task_start = 0; }
+    if (!c.nested) { if (rt->timed_out && !rt->cortada) js->strikes++; rt->cortada = 0; rt->task_start = 0; }
     return c.rc;
 }
 

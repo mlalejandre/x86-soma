@@ -18,6 +18,8 @@ static inline long us3(long nr, long a, long b, long c)
 
 uint64_t timer_get_uptime_ms(void) { return (uint64_t)us3(SYS_UPTIME_MS, 0, 0, 0); }
 __attribute__((weak)) void unet_idle(void) { us3(SYS_SLEEP, 1, 0, 0); }
+/* SOMA_1327_ATASCOS: 1 = quien espera ya no lo quiere (el navegador: la persona se ha ido a otra pagina) */
+__attribute__((weak)) int unet_corta(void) { return 0; }
 void net_client_lock(void) { }
 void net_client_unlock(void) { }
 
@@ -34,7 +36,7 @@ int dns_resolve(const char *name, uint8_t *ip_out, uint32_t timeout_ms)
     for (;;) {
         long r = us3(SYS_NET_DNS, (long)nm, (long)n | USER_DNS_YA, (long)ip);
         if (r == 0) { for (int i = 0; i < 4; ++i) ip_out[i] = ip[i]; return 1; }
-        if (r != -11 || timer_get_uptime_ms() - t0 >= (timeout_ms < 1000 ? 1000 : timeout_ms)) return 0;
+        if (r != -11 || timer_get_uptime_ms() - t0 >= (timeout_ms < 1000 ? 1000 : timeout_ms) || unet_corta()) return 0;
         unet_idle();
         for (n = 0; name[n] && n < 253; n++) nm[n] = name[n];
         nm[n] = 0;
@@ -51,7 +53,7 @@ int tcp_connect(const uint8_t *ip, uint16_t port, uint32_t timeout_ms)
         long r = us3(SYS_TCP_POLL, h, 0, 0);
         if (r == 1) return (int)h;
         if (r < 0) return -1;
-        if (timer_get_uptime_ms() - t0 >= timeout_ms) { us3(SYS_TCP_CLOSE, h, 0, 0); return -1; }
+        if (timer_get_uptime_ms() - t0 >= timeout_ms || unet_corta()) { us3(SYS_TCP_CLOSE, h, 0, 0); return -1; }
         unet_idle();
     }
 }
@@ -83,7 +85,7 @@ int tcp_recv(int h, void *buf, uint16_t max, uint32_t timeout_ms)
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         uint32_t m = max < sizeof bounce ? max : (uint32_t)sizeof bounce;
-        if (!hay_algo(h)) { if (timer_get_uptime_ms() - t0 >= timeout_ms) return 0; unet_idle(); continue; }
+        if (!hay_algo(h)) { if (timer_get_uptime_ms() - t0 >= timeout_ms || unet_corta()) return 0; unet_idle(); continue; }
         long r = us3(SYS_TCP_RECV, h, (long)bounce, m);
         if (r > 0) { uint8_t *o = (uint8_t *)buf; for (long i = 0; i < r; ++i) o[i] = bounce[i]; return (int)r; }
         if (r == -1) return TCP_EOF;

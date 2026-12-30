@@ -168,7 +168,7 @@ void js_throw(struct jrt *rt, jv exc)
 {
     struct jtry *t = rt->try_top;
     if (!t) { rt->last_exc = exc; rt->exc_pending = 1; rt->halted = 1; for (;;) web_yield(); }
-    rt->fr_lanza = rt->fr; rt->fr = t->ses == rt->ses || rt->halted ? t->fr : rt->ses_fr;      /* SOMA_1314: dentro de una corrutina, un try puesto en otra reanudacion: las llamadas que habia al reanudarla ahora */
+    rt->fr_lanza = rt->fr; rt->fr = t->ses == rt->ses || rt->halted ? t->fr : rt->ses_fr; if (!rt->fr) rt->fr = rt->frs;      /* SOMA_1327: el try es de antes de que hubiera marcos: con 0, la llamada siguiente tiraba el proceso */      /* SOMA_1314: dentro de una corrutina, un try puesto en otra reanudacion: las llamadas que habia al reanudarla ahora */
     t->exc = exc; rt->try_top = t->up; JS_ANTES_DE_SALTAR(); __builtin_longjmp(t->jb, 1);
 }
 /* SOMA_188: traza al estilo de V8: "Nombre: mensaje\n    at f (script:linea)" con las funciones activas */
@@ -314,12 +314,15 @@ void js_throw_err(struct jrt *rt, int kind, const char *fmt, ...)
     js_throw(rt, e ? jobjv(e) : jundef());
 }
 void js_check_stack(struct jrt *rt) { if ((char *)__builtin_frame_address(0) < rt->stack_lo) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded"); }
+volatile int js_corta;                   /* SOMA_1327: lo pone el proceso del navegador (websvc.c) y lo quita al acabar la vuelta */
 void js_step(struct jrt *rt)
 {
     static uint64_t last_yield;          /* SOMA_PARCHE_028_UI: cesion por tiempo (los scripts no congelan la GUI) */
     rt->steps = 0;
     { uint64_t t = web_now_ms(); if (t - last_yield >= 4) { last_yield = t; web_yield(); } }
     if (!rt->halted && rt->task_start && web_now_ms() > rt->task_start && web_now_ms() - rt->task_start > (rt->task_ms ? rt->task_ms : 30000u)) { rt->halted = 1; rt->timed_out = 1; wu_copy(rt->errbuf, "tiempo de ejecucion del script excedido", sizeof rt->errbuf); }   /* SOMA_274_JS: limite configurable. SOMA_858: task_start puede ir por delante (plazo alargado) */
+    /* SOMA_1327_ATASCOS: la persona quiere irse (otra pagina, otra pestana, parar): se deja la tarea en marcha, sin que cuente como una de las que pasan del tiempo */
+    if (js_corta && !rt->halted && rt->task_start && !rt->fija) { rt->halted = 1; rt->timed_out = 1; rt->cortada = js_corta == 1; wu_copy(rt->errbuf, "script detenido", sizeof rt->errbuf); }
     if (rt->halted) {                               /* script detenido: salta al marco externo saltandose los try/catch del script */
         if (rt->base_try) rt->try_top = rt->base_try;
         js_throw_err(rt, E_ERROR, "%s", rt->errbuf[0] ? rt->errbuf : "script detenido");

@@ -4,6 +4,7 @@
 struct pk { const struct rnode *n; int32_t kind; uint32_t up; int32_t cnt; uint32_t start; };
 enum { CH_ALT, CH_SIGUE, CH_VUELTA, CH_MENOS, CH_MAS, CH_CAP };
 struct pc { const struct rnode *n; uint32_t i, k, t; int32_t a, b; uint32_t nk; };
+extern volatile int js_corta __attribute__((weak));
 struct pila { struct mc *m; struct pk *k; struct pc *c; uint32_t nk, ck, nc, cc; };
 #define PILA_TOPE 1600000u                                               /* de cada una: unos 100 MB entre las dos */
 #define STEP_LIMIT_PILA 80000000u
@@ -34,6 +35,7 @@ static int pila_run(struct pila *q, const struct rnode *n, uint32_t i, uint32_t 
     for (;;) {
         if (c->overflow) return 0;
         if (++c->steps > STEP_LIMIT_PILA) { c->overflow = 1; return 0; }
+        if (!(c->steps & 0x3FFF)) { wu_tick(); if (&js_corta && js_corta) { c->overflow = 1; return 0; } }      /* SOMA_1327: hasta dos segundos sin ceder, y sin poder pararla */
         if (!n) {
             struct pk f = q->k[k];
             if (f.kind == K_ACC) { c->end = i; return 1; }

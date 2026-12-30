@@ -189,6 +189,7 @@ struct jrt {
     const struct jdyn *dyn;       /* ganchos de propiedades dinamicas para objetos host (style, dataset, storage) */
     uint32_t task_ms;             /* SOMA_274_JS: limite de una tarea en ms (0 = 12000, el del navegador); jsrun lo sube: un bucle de juego dura minutos */
     uint32_t ntarea, ncuadro;     /* SOMA_1136: cuantas tareas y cuantos cuadros van */
+    int cortada;                  /* SOMA_1327: la ultima parada la pidio la persona */
     int timed_out;                /* halted por tiempo (se puede reanudar con la siguiente tarea) */
     int heap_over;                /* SOMA 188B: ya se supero una vez el tope de memoria (queda la reserva para los manejadores) */
     /* SOMA 189: recolector de basura (web_js_gc.c) */
@@ -269,7 +270,7 @@ uint32_t js_heap_total(struct jrt *rt);
 uint32_t js_heap_uso(struct jrt *rt);
 void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
-int js_modo(int m); extern uint32_t js_med[6]; uint32_t js_gc_live(struct jrt *rt);
+int js_modo(int m); extern uint32_t js_med[6]; extern volatile int js_corta; uint32_t js_gc_live(struct jrt *rt);
 void     js_gc_pausas(struct jrt *rt, uint32_t o[6]);   /* SOMA_1311 */
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);
 int      js_is_big(jv v);

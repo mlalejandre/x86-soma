@@ -24,9 +24,10 @@ static void gui_open_browser__impl(const char *url)
         }
         local_url[p + 1] = '\0'; url = local_url;
     }
+    int estaba = browser_arrancado();
     if (gui_win_open(APP_WEB_BROWSER)) {
         /* browser_init() lanza la demo en segundo plano: esperar antes de cargar la URL */
-        for (int i = 0; i < 300 && browser_is_loading(); ++i) gui_turno_respira(10);   /* SOMA_810: sin tener la pantalla */
+        for (int i = 0; i < 300 && !estaba && browser_is_loading(); ++i) gui_turno_respira(10);   /* SOMA_810: sin tener la pantalla. SOMA_1327: solo si acaba de arrancar; con una pagina atascada eran tres segundos de mas */
         browser_load_url(url);
         for (int i = 0; i < 30 && browser_is_loading(); ++i) gui_turno_respira(10);
         gui_live_paint();

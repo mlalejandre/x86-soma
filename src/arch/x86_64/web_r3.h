@@ -14,7 +14,10 @@ int  web_r3_imprime(int ancho, int alto, int i, const uint32_t **px);   /* SOMA_
 void web_r3_permite(const char *ruta);   /* SOMA_823_SUBIR: el proceso podra leer ese archivo (lo eligio la persona) */
 int  web_r3_call(int op, const int32_t *a, int na, const void *data, uint32_t len, void *out, uint32_t max, uint32_t timeout_ms);   /* bytes de respuesta o -1 */
 void web_r3_request_stop(void);                    /* parar la carga en curso */
+int  web_r3_respuesta(uint32_t s, void *out, uint32_t max);   /* SOMA_1327 */
 int  web_r3_pending(void);
+uint32_t web_r3_espera(void);                      /* SOMA_1327: ms que lleva esperando lo mas urgente que ha pedido la persona; 0 = nada */
+int  web_r3_recogida(uint32_t seq);                /* SOMA_1327: 1 = el proceso ya habia recogido esa orden */
 const struct w3_state *web_r3_state(void);         /* ultimo estado publicado por el motor, ya validado */
 void web_r3_scroll_req_done(void);
 void web_r3_set_log(void (*cb)(int level, const char *msg));

@@ -45,6 +45,8 @@ static uint64_t h_brk = W3_HEAP_VA, h_end = W3_HEAP_VA + W3_HEAP_MIN, h_used;
 /* SOMA_1031_NUCLEOS: con ayudantes en marcha, el monton es de varios nucleos: cerrojo de espera activa (lo de dentro son decenas de instrucciones). Sin ellos,
  * nada: el hilo principal los lanza y los recoge, asi que wh_vivos no puede dejar de ser 0 a medias de un kmalloc suyo */
 #include "../apps/web_hilos.h"
+extern volatile int js_corta;                        /* SOMA_1327 (web_js_run.c) */
+extern const void *wn_dueno;
 static volatile int wh_vivos, h_cerrojo;                 /* h_cerrojo: 0, o 1 + quien lo tiene */
 static inline int h_toma(void) { if (!wh_vivos) return 0; int yo = 1 + wh_quien(), no = 0; while (!__atomic_compare_exchange_n(&h_cerrojo, &no, yo, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) { no = 0; __asm__ volatile ("pause"); } return 1; }
 static inline void h_deja(int t) { if (t) __atomic_store_n(&h_cerrojo, 0, __ATOMIC_RELEASE); }
@@ -149,6 +151,17 @@ int wh_sigue(int h)
 }
 static int medio_manda(uint32_t gen, const void *d, uint32_t n) { return (int)ws3(SYS_WEB_POST, (long)(W3P_MEDIO | (uint64_t)gen << 8), (long)(uintptr_t)d, n); }   /* SOMA_1032_VIDEO: al tubo del reproductor (web_r3.c) */
 static void desplaza_ya(void);
+/* SOMA_1327_ATASCOS: en mitad de un trabajo largo, la persona espera. 2: ha pulsado Parar; 3: se va a otra pagina; 4: cambia de pestana o la cierra; 5: espera cualquier otra cosa.
+ * Se deja el script en marcha (js_corta: hasta que acabe la vuelta de ws_main) y, si se va, tambien lo que se esperaba de la red. Si lo que corre es de una pestana que no se ve, basta con
+ * que alguien espere */
+static uint64_t s_vuelta;
+static void atasco(long r)
+{
+    const uint64_t t = timer_get_uptime_ms();
+    if (r == 5) { if (P && wn_dueno && wn_dueno != (const void *)P && t - s_vuelta > 500) js_corta = 2; return; }      /* 2: esta si cuenta: a la tercera, los scripts de esa pestana se quedan parados */
+    if (r <= 3 && P) P->stop = 1;
+    if (r != 2 || t - s_vuelta > 200) js_corta = 1;
+}
 void web_yield(void)
 {
     if (wh_quien()) return;
@@ -156,12 +169,13 @@ void web_yield(void)
     uint64_t now = timer_get_uptime_ms();
     /* SOMA_523_NAVEGADOR: cada 30 ms se mira si el usuario pulso parar o si desplazo la pagina (-2: el nucleo solo entrega un
      * W3C_SCROLL). Antes la rueda esperaba a que acabase el script o la hoja de estilo en curso: segundos en una pagina pesada. */
-    if (now - s_poll_at >= 30) { s_poll_at = now; long r = ws3(SYS_WEB_WAIT, -2, 0, 0); if (r == 2 && P) P->stop = 1; else if (r == 1) desplaza_ya(); }
+    if (now - s_poll_at >= 30) { s_poll_at = now; long r = ws3(SYS_WEB_WAIT, -2, 0, 0); if (r == 1) desplaza_ya(); else if (r >= 2) atasco(r); }
     wdl_pump();                                          /* SOMA_1030_PRECARGA: la red avanza aunque la pagina este ejecutando o colocando: antes, un script de medio segundo la paraba entera medio segundo */
     ws3(SYS_YIELD, 0, 0, 0);
 }
 /* SOMA_343_DESCARGAS: dentro de una descarga, esperar a la red es ceder el turno; fuera (una hoja de estilo, un script, la pagina),
  * mientras se espera tambien avanzan las descargas de imagenes */
+int unet_corta(void) { return !wdl_inside() && P && P->stop && (const void *)P == wn_dueno; }      /* SOMA_1327 */
 void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); web_yield(); uint64_t t = timer_get_uptime_ms(); ws3(SYS_SLEEP, 1, 0, 0); wn_medida.ocio += (uint32_t)(timer_get_uptime_ms() - t); }
 static char *s_pstk_lo, *s_pstk_hi;                  /* SOMA_523_NAVEGADOR: pila del pintado rapido (ver desplaza_ya) */
 uint32_t web_stack_left(void)
@@ -533,15 +547,15 @@ static void dialogo_gira(struct wpage *p)
     if (!s_pstk_lo) { s_pstk_lo = (char *)kmalloc(512u << 10); if (s_pstk_lo) s_pstk_hi = s_pstk_lo + (512u << 10); }
     if (!s_dentro_ya && s_pstk_lo) { s_dentro_ya = 1; en_pila_propia(publica_ya); s_dentro_ya = 0; }
     long r = ws3(SYS_WEB_WAIT, 120, 0, 0); const int32_t *a = C->a; const char *d = (const char *)(W3_IN_VA + sizeof(struct w3_cmd));
-    if (r == 2) { p->stop = 1; return; }
+    if (r == 2) { p->stop = 1; js_corta = 1; return; }                    /* SOMA_1327: y el script, que puede volver a preguntar sin fin */
     if (r != 1 || C->magic != W3_MAGIC || C->len > W3_CMD_DATA_MAX) return;
     switch (C->op) {
-    case W3C_NAVIGATE: case W3C_HISTORY: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; return;
+    case W3C_NAVIGATE: case W3C_HISTORY: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; p->stop = 1; js_corta = 1; return;
     case W3C_MOVE: wp_dlg_raton(p, 0, a[0], a[1]); break;
     case W3C_CLICK: wp_dlg_raton(p, a[5] ? a[5] == 2 : 1, a[0], a[1]); break;
     case W3C_KEY: wp_dlg_tecla(p, a[0], d, a[1]); break;
     case W3C_VIEWPORT: if (a[0] > 0 && a[1] > 0 && a[0] <= W3_MAX_W && a[1] <= W3_MAX_H) { p->vw = a[0]; p->vh = a[1]; p->need_style = 1; } break;
-    case W3C_PESTANA: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; return;
+    case W3C_PESTANA: s_luego = 1; p->dlg.on = 0; p->dlg.si = 0; js_corta = 1; return;
     case W3C_HIT: case W3C_GET_HIST: case W3C_CONSOLA: case W3C_SEL_TEXT: case W3C_GET_IMG: run_cmd(); return;
     default: S->reply_len = 0; S->reply_status = 0; break;
     }
@@ -738,7 +752,9 @@ static void ws_main(void)
     { int web_aes_pon(void); (void)web_aes_pon(); }                      /* SOMA_1002_CIFRADO */
     for (;;) {
         if (s_luego) { s_luego = 0; run_cmd(); publish(1); }
+        s_vuelta = timer_get_uptime_ms(); js_corta = 0;
         int next = P ? wp_tick(P, timer_get_uptime_ms()) : 200;
+        s_vuelta = timer_get_uptime_ms(); js_corta = 0;
         if (P) { int k = wp_pags_late(P, timer_get_uptime_ms()); if (k < next) next = k; }                                    /* SOMA_984 */
         const uint64_t t_vuelve = timer_get_uptime_ms();         /* SOMA_1297_RITMO: "vuelve en 16 ms" se cuenta desde aqui, no desde que se acaba de pintar */
         wn_keepalive_prune();                                    /* SOMA_343_DESCARGAS: cierra las conexiones guardadas que caducaron */
@@ -749,6 +765,7 @@ static void ws_main(void)
         if (next < 1) next = 1;
         if (next > 250) next = 250;
         uint64_t t_w = timer_get_uptime_ms(); long r = ws3(SYS_WEB_WAIT, next, 0, 0); wn_medida.ocio += (uint32_t)(timer_get_uptime_ms() - t_w);     /* SOMA_1104_TIEMPOS */
+        s_vuelta = timer_get_uptime_ms(); js_corta = 0;
         if (r == 1) { run_cmd(); publish(1); }
         else if (r == 2 && P) P->stop = 1;
     }

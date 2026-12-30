@@ -1124,6 +1124,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **Nombre, letra y errores como los de Chrome**: RTVE con su menú, WhatsApp Web hasta el código QR y jQuery con sus búsquedas propias ([1324](docs/PARCHE_1324_NOMBRE.md)). <!-- SOMA_1324_NOMBRE -->
 - **Fotos al tamaño al que se ven**: Filmaffinity con un 40 % menos de memoria y menos de la mitad de trabajo; las fotos de móvil salen derechas ([1325](docs/PARCHE_1325_FOTOS.md)). <!-- SOMA_1325_FOTOS -->
 - **La mitad de memoria para el JavaScript** (YouTube, de 384 a 165 MB); `navegador fluidez` dice qué para la página y en qué se va la memoria; `navegador js arbol` cambia de motor sin reiniciar ([1326](docs/PARCHE_1326_MEMORIA_JS.md)). <!-- SOMA_1326_MEMORIA_JS -->
+- **Una web bloqueada ya no bloquea el navegador**: ir a otra, cambiar de pestaña o cerrar corta lo que estuviera haciendo la página, y si no suelta se sigue con otro proceso ([1327](docs/PARCHE_1327_ATASCOS.md)). <!-- SOMA_1327_ATASCOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
