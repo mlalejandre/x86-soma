@@ -362,6 +362,8 @@ if toca("1325"): como_chrome("1325")                                     # SOMA_
 if toca("1330"):                                                                # SOMA_1330_BANCO_AUTONOMO: window.location = url, <script async>, setTimeout sin funcion; y el banco de navegacion autonoma con sus paginas
     como_chrome("1330"); r = subprocess.run([sys.executable, str(R / "tools/banco_web/autonomo.py"), "--local"], capture_output=True, text=True); di(r.returncode == 0, "los encargos del banco autonomo", "\n".join(l for l in r.stdout.split("\n") if not l.startswith("bien"))[:900])
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
+if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
+    os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
 if toca("1326"):                                                        # SOMA_1326_MEMORIA_JS: soltando lo analizado y traducido en cada recogida, lo mismo; y el informe de navegador fluidez
     os.environ["HL_SUELTA"] = "1"; os.environ["HL_GC_STRESS"] = "2000"; como_chrome("1314", *[f.stem for f in (R / "tests/web/1314").glob("*.html") if f.stem not in ("azar", "enormes")]); como_chrome("1324"); del os.environ["HL_SUELTA"], os.environ["HL_GC_STRESS"]
     os.environ["BANCO_MIDE"] = "1"; r = motor("1324/mensajes.html", "-q", "-t", "300"); del os.environ["BANCO_MIDE"]; di("recoger memoria: " in r and "por instrucciones" in r and "MB, fotos" in r, "wp_medidas", r[-300:])

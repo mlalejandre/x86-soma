@@ -165,7 +165,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 static uint32_t s_ag_ctx;                                          /* SOMA_1329_DE_CERO: a que tanda de encargos pertenece cada pestana: SOMA solo ve las de la suya */
-struct tab { uint32_t ctx; uint8_t soma; char pide[2048];      /* SOMA_1327: lo que se estaba abriendo cuando se dejo la pestana: al volver, se abre otra vez */ uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
+struct tab { uint32_t ctx; uint8_t soma; char pide[2048];      /* SOMA_1327: lo que se estaba abriendo cuando se dejo la pestana: al volver, se abre otra vez. SOMA_1332: o la de una de fondo; pide_va: ya se le ha mandado al motor que la cargue por detras */ uint8_t pide_va; int pide_fl; uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
     char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
 enum { J_LOAD = 1, J_PESTS, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON, J_BAJA, J_AGENTE };   /* SOMA_1025: J_AGENTE */   /* SOMA_1012: J_BAJA */   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
@@ -393,7 +393,9 @@ static int r3_espera(struct wpage *p, uint32_t s2, uint32_t timeout_ms)
         if (p && p->stop) { p->stop = 0; web_r3_request_stop(); }
         int h = hay_prisa(); if (!h) { t_prisa = 0; continue; }
         uint64_t t = web_now_ms(); if (!t_prisa) t_prisa = t;
-        if (!parado && (h == 2 || t - t_prisa > 1500)) { parado = s_dejada = 1; web_r3_request_stop(); t_prisa = t; }
+        /* SOMA_1332: si solo se espera al documento, no hay nada que dejar a medias: se corta enseguida y la pestana lo baja por detras */
+        const struct w3_state *se = web_r3_state(); const uint32_t gracia = se && se->phase == WP_FETCH ? 200 : 1500;
+        if (!parado && (h == 2 || t - t_prisa > gracia)) { parado = s_dejada = 1; web_r3_request_stop(); t_prisa = t; }
         else if (parado && t - t_prisa > 4000) { kprint("[WEB] la pagina no se deja parar: otro proceso\n"); web_r3_stop(); return -1; }
     }
     return r;
@@ -417,6 +419,16 @@ otra:
 /* SOMA_984_PESTANAS: el proceso guarda viva la pagina de cada pestana. Antes de mandarle nada de una pestana hay que ponerla delante. 1 = seguia
  * viva (no hay que cargarla); 0 = vacia; -1 = no contesta */
 static struct tab *s_tabs[MAX_TABS]; static int s_cur;
+/* SOMA_1332_FONDO: lo que tienen por abrir las pestanas que no se ven, que lo vaya cargando el motor. Una vez: si con ello se cae el proceso, no se repite solo */
+static void r3_fondos(void)
+{
+    if (!web_r3_alive()) return;
+    for (int i = 0; i < s_ntabs; i++) {
+        struct tab *t = s_tabs[i]; if (i == s_cur || !t || !t->pide[0] || t->pide_va || wu_startsi(t->pide, "file:") || wu_startsi(t->pide, "about:") || wu_startsi(t->pide, "data:") || wu_startsi(t->pide, "javascript:")) continue;
+        int32_t a[3] = { 5, (int32_t)t->id, t->pide_fl }; if (!web_r3_send(W3C_PESTANA, a, 3, t->pide, wu_strlen(t->pide))) return;      /* la cola esta llena: a la siguiente */
+        t->pide_va = 1;
+    }
+}
 static int r3_pestana(struct wpage *p)
 {
     struct tab *t = s_tabs[s_cur]; if (!t || !r3_ensure(p)) return -1;
@@ -427,6 +439,7 @@ static int r3_pestana(struct wpage *p)
     r3_pest_vista = t->id; r3_hist_key = 0; r3_hist_dirty = viva; r3_sy_sent = r3_sx_sent = r3_sy_seen = r3_sx_seen = -1; r3_sc_seq = 0; r3_alert_shown = r3_dd_shown = 0; p->dd_sel = 0; p->alert_pending = 0; p->media_seq = web_r3_state() ? web_r3_state()->media_seq : 0;
     s152_tgt = -1; s_hover_href[0] = 0; s_dd_hl = -1; s_cm_cierra = 1; s_move_pending = 1;      /* SOMA_1328: la rueda a medias, el enlace bajo el raton y el menu eran de la otra; y la nueva tiene que saber donde esta el raton */
     if (!viva) r3_force_hist = 1;
+    r3_fondos();
     return viva;
 }
 static void r3_pest_olvida(uint32_t id) { if (web_r3_alive()) { int32_t a[2] = { 2, (int32_t)id }; (void)web_r3_send(W3C_PESTANA, a, 2, 0, 0); } }
@@ -455,9 +468,9 @@ static int bx_navigate(struct wpage *p, const char *url, int flags)
     (void)r3_pestana(p); st = web_r3_state();                      /* SOMA_984 */
     if (r3_force_hist || (st && (p->hn != st->hn || p->hpos != st->hpos))) { r3_force_hist = 0; r3_push_hist(p); }   /* la interfaz cambio el historial (pestana nueva o restaurada) */
     int32_t a[1] = { flags };
-    struct tab *tc = s_tabs[s_cur]; if (tc) tc->pide[0] = 0;
+    struct tab *tc = s_tabs[s_cur]; if (tc) { tc->pide[0] = 0; tc->pide_va = 0; }
     int r = r3_run(p, W3C_NAVIGATE, a, 1, url, 180000);
-    if (s_dejada && tc && hay_prisa() == 1) wu_copy(tc->pide, url, sizeof tc->pide);
+    if (s_dejada && tc && hay_prisa() == 1) { wu_copy(tc->pide, url, sizeof tc->pide); tc->pide_fl = flags & (WPN_NOHIST | WPN_REPLACE | WPN_RELOAD); }
     r3_hist_dirty = 1;
     return r;
 }
@@ -922,8 +935,11 @@ static void tab_load(int i)
     struct tab *t = s_tabs[i]; if (!t || !s_pg) return;
     s_cur = i;
 #if defined(__x86_64__)
-    if (s_r3 && web_r3_alive() && r3_pestana(s_pg) == 1) {      /* SOMA_984: sigue viva: tal como estaba */
-        r3_sync(s_pg); r3_pull_hist(s_pg); if (t->pide[0]) { char *u = (char *)kmalloc(sizeof t->pide); if (u) { wu_copy(u, t->pide, sizeof t->pide); wp_navigate(s_pg, u, 0); kfree(u); } }
+    const int viva = s_r3 && web_r3_alive() ? r3_pestana(s_pg) : 0;
+    if (viva > 0) {                                                       /* SOMA_984: sigue viva: tal como estaba */
+        r3_sync(s_pg); r3_pull_hist(s_pg);
+        if (viva == 2 && t->pide_va) { t->pide[0] = 0; t->pide_va = 0; r3_hist_dirty = 1; }      /* SOMA_1332: cargada, o cargandose, por detras */
+        if (t->pide[0]) { char *u = (char *)kmalloc(sizeof t->pide); if (u) { wu_copy(u, t->pide, sizeof t->pide); wp_navigate(s_pg, u, 0); kfree(u); } }
         return;
     }
 #endif
@@ -931,6 +947,7 @@ static void tab_load(int i)
 #if defined(__x86_64__)
     r3_force_hist = 1;                                                      /* SOMA_202 */
 #endif
+    if (t->pide[0]) { char *u = (char *)kmalloc(sizeof t->pide); if (u) { wu_copy(u, t->pide, sizeof t->pide); wp_navigate(s_pg, u, t->pide_fl); kfree(u); return; } }      /* SOMA_1332: lo que se iba a ver, y no lo de antes */
     if (t->url[0] && t->hpos >= 0) { s_pg->hist[t->hpos].scroll_y = t->scroll; wp_navigate(s_pg, t->url, WPN_NOHIST); }
     else if (t->url[0]) wp_navigate(s_pg, t->url, 0);              /* SOMA_822_PESTANAS: de fondo o de la sesion anterior: aun sin historial */
     else wp_navigate(s_pg, HOME_URL, 0);
@@ -1690,12 +1707,15 @@ static void run_job(struct job *j)
             tab_inserta(s_cur + 1, t); tab_load(s_cur + 1); s_job_busy = 0;
         }
         break;
-    case J_FONDO:                                                             /* Ctrl+clic: pestana nueva detras de esta, sin cargarla */
+    case J_FONDO:                                                             /* Ctrl+clic: pestana nueva detras de esta */
         if (j->s && s_ntabs < MAX_TABS) {
             struct tab *t = tab_new(); if (!t) break;
             wu_copy(t->url, j->s, sizeof t->url); wu_copy(t->title, j->s, sizeof t->title);
             int pos = s_cur + 1; while (pos < s_ntabs && s_tabs[pos] && s_tabs[pos]->hpos == -1 && s_tabs[pos]->hn == 0 && s_tabs[pos]->url[0]) pos++;   /* tras las otras de fondo */
             tab_inserta(pos, t);
+#if defined(__x86_64__)
+            if (s_r3) { wu_copy(t->pide, j->s, sizeof t->pide); t->pide_fl = 0; r3_fondos(); }      /* SOMA_1332: y se va cargando */
+#endif
         }
         break;
     case J_SESION: ses_guarda(); break;

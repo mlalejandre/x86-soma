@@ -618,6 +618,7 @@ static const char *img_kind(const uint8_t *d, uint32_t n)
 }
 static void img_note_fail(struct wpage *p, const char *url, const char *why, int status, uint32_t len)
 {
+    if (status >= 200 && status < 300 && !len && (wu_streq(why, "estado HTTP") || wu_streq(why, "vacia"))) return;      /* SOMA_1332: un contador de visitas, que contesta sin foto: no falta ninguna */
     p->img_fail++;
     if (!p->img_why[0]) { uint32_t k = 0; for (const char *s = why; *s && k < 30; s++) p->img_why[k++] = *s; if (status > 0) { p->img_why[k++] = ' '; k += (uint32_t)wu_itoa(status, p->img_why + k); } p->img_why[k] = 0; }   /* SOMA_345: sin el "0" de un fallo de conexion */
     if (p->img_logged >= 24) return;
@@ -3518,6 +3519,7 @@ static void url_barra(char *u, uint32_t max)
     uint32_t n = wu_strlen(u); if (u[k] == '/' || n + 2 > max) return;
     memmove(u + k + 1, u + k, n - (uint32_t)k + 1); u[k] = '/';
 }
+static void mtrae_deja(struct wpage *c);
 static int nav_core(struct wpage *p, const char *url_in, int flags, const char *post, uint32_t plen, const char *pctype)
 {
     char url[WN_URL_MAX]; int implicit = 0; norm_url(url_in, url, sizeof url, &implicit); url_barra(url, sizeof url);
@@ -3570,6 +3572,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
     soma151_generation++;
 #endif
     if (!post && wu_startsi(url, "file:")) { int vt = wt_tipo_url(url); if (vt) { if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy; return visor_page(p, url, vt, flags); } }   /* SOMA_289_VISOR: un archivo local no se lee dos veces */
+    if (!p->marco_de && p->trae) mtrae_deja(p);      /* SOMA_1332: se va a otro sitio */
     p->stop = 0; p->load_t0 = now_ms(); p->t_pinta = p->nav_t1 = p->nav_tc = 0; p->tp_oye = p->tp_p = 0; p->carga_lim = 0; p->nav_n = 0; wn_dueno = p; p->falta_i = 0; p->phase = WP_FETCH; p->progress = 5;
     user_blocklist_load();                                   /* SOMA_152D */
     if (!(flags & WPN_NOHIST) && p->hpos >= 0 && p->hpos < p->hn) p->hist[p->hpos].scroll_y = p->sy;
@@ -3685,12 +3688,13 @@ void wp_history_go(struct wpage *p, int delta)
 }
 int wp_can_back(const struct wpage *p) { return p->hpos > 0; }
 int wp_can_fwd(const struct wpage *p) { return p->hpos >= 0 && p->hpos + 1 < p->hn; }
-static int marco_trae(struct wpage *c, const char *url, int modo);
+static int marco_trae(struct wpage *c, const char *url, int modo); static int fondo_gira(struct wpage *p);
 static void flush_nav(struct wpage *p)
 {
     if (!p->nav_pending) return;
     p->nav_pending = 0; char u[WN_URL_MAX]; wu_copy(u, p->nav_url, sizeof u); int mode = p->nav_mode;
     if (p->marco_de && mode != 5 && mode != 6 && marco_trae(p, u, mode)) return;   /* SOMA_991 */
+    if (!p->marco_de && p->oculta && mode != 5 && mode != 6 && marco_trae(p, u, mode == 1 ? WPN_REPLACE : mode == 4 ? WPN_RELOAD : 0)) return;      /* SOMA_1332: sin parar a la que se ve */
     if (mode == 5) { wp_history_go(p, p->nav_delta); return; }
     if (mode == 6) { char *post = p->nav_post; uint32_t pl = p->nav_plen; p->nav_post = 0; char ct[64]; wu_copy(ct, p->nav_ctype, sizeof ct); if (post) { nav_core(p, u, 0, post, pl, ct); kfree(post); } return; }
     nav_core(p, u, mode == 1 ? WPN_REPLACE : mode == 4 ? WPN_RELOAD : 0, 0, 0, 0);
@@ -3718,7 +3722,7 @@ struct wpage *wp_new(void)
 void wp_free(struct wpage *p)
 {
     if (!p) return;
-    marcos_fuera(p); if (p->trae) { p->trae->huerfano = 1; if (p->trae->hecho) mtrae_suelta(p->trae); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = p->trae; break; } p->trae = 0; }   /* SOMA_991 */
+    marcos_fuera(p); mtrae_deja(p);   /* SOMA_991 */
     pag_baja(p); red_olvida(p); medio_olvida(p);                  /* SOMA_984 */
     if (p->copia) kfree(p->copia);
     if (p->nombre) kfree(p->nombre);
@@ -4392,6 +4396,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         p->an_nueva = 0; int t = p->oculta ? -1 : an_paso(p, now); if (t >= 0 && t < next) next = t;
         if (p->nanev) { an_dispara(p); next = 1; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }
     }
+    if (p->trae && !p->marco_de) { const int f = fondo_gira(p); if (f == 1) return 1; if (f && next > 8) next = 8; }      /* SOMA_1332 */
     int scripting = 0;
     int netwait = 0;
     /* SOMA_993: mientras a la pagina le queden scripts suyos listos, van ellos primero (los insertados llegan por la red; Bing contaba con ello) */
@@ -4401,7 +4406,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
         if (r == 1) { ve_viendo(p); return 1; }
         if (r == 2) netwait = 1;                              /* SOMA_152D: en la red: seguir con lo demas */
     }
-    if (p->script_phase && p->doc && !p->in_script) {         /* SOMA_152B: scripts por turnos de ~25 ms */
+    if (p->script_phase && p->doc && !p->in_script && !(p->fondo && p->oculta)) {         /* SOMA_1332: los de una abierta por detras, cuando se vea. SOMA_152B: scripts por turnos de ~25 ms */
         if (!p->stop && run_scripts_budget(p, 25)) {
             if (p->nav_pending) { flush_nav(p); return 1; }
             scripting = !p->script_wait && !p->mod_esp;           /* quedan: las imagenes siguen cargando en paralelo. SOMA_999: si solo se espera a la red, lo demas sigue (temporizadores, respuestas y pintado) */

@@ -53,11 +53,10 @@ Con guiones, sin modelo. **En las páginas de prueba, 22 de 22** en el banco de 
 
 | Qué | Dónde | Cuánto importa |
 |---|---|---|
-| Una pestaña que se deja cargando se corta y vuelve a empezar | cualquier web lenta | Bastante |
 | Los service workers se rechazan | milanuncios, marca | Poco: la web lo dice en la consola y sigue |
 | Las fotos AVIF sueltas no se ven | las webs que no dan otra | Poco: casi todas dan otra |
-| El aviso de cookies de Didomi falla al arrancar | milanuncios | Poco; sin saber aún por qué |
-| Los píxeles de seguimiento vacíos cuentan como fotos que faltan | casi todas | Solo ensucia el informe |
+
+El error de Didomi en milanuncios no es de SOMA: la web da por hecho que se aplica la ley europea de cookies, y la máquina de la sesión sale por Estados Unidos.
 
 Lo que este banco **no** dice es qué tal lo hace un modelo de verdad: para eso está `navegador banco` en el equipo del autor.
 

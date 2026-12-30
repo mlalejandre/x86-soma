@@ -35,7 +35,7 @@ struct wp_medio_st { uint32_t gen, salto; int tipo, pausa, vol, salto_ms, gesto,
 struct wpage {
     struct wdlg dlg;
     /* SOMA_984_PESTANAS (web_ventanas.inc): numero de pestana, quien la abrio, lo que pide a la interfaz (WPQ_), mensajes de otras, cuando le toca */
-    uint32_t id, abridor, msj_n, tit_h; int oculta, quiere, red_viva; char *nombre, abre_origen[164];      /* SOMA_1039: nombre: window.name, sin limite: los reproductores y los anuncios lo usan para pasar su configuracion a un marco (con 63 letras se quedaba a medias) */
+    uint32_t id, abridor, msj_n, tit_h; uint8_t fondo; /* SOMA_1332: se ha abierto por detras y aun no se ha visto: sus scripts esperan */ int oculta, quiere, red_viva; char *nombre, abre_origen[164];      /* SOMA_1039: nombre: window.name, sin limite: los reproductores y los anuncios lo usan para pasar su configuracion a un marco (con 63 letras se quedaba a medias) */
     struct wpmsj *msj; uint64_t t_visto, late_en;
     struct wdoc *doc; struct wcss *css; struct wlay *lay; struct wjs *js;
     char url[WN_URL_MAX]; char title[160];
@@ -157,6 +157,7 @@ int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK;
 void wp_log(int level, const char *msg);
 extern void (*wp_dlg_gira)(struct wpage *p); void wp_dlg_pinta(struct wpage *p); void wp_dlg_raton(struct wpage *p, int clic, int mx, int my); void wp_dlg_tecla(struct wpage *p, int k, const char *t, int mods); uint32_t wp_dlg_huella(const struct wpage *p);   /* SOMA_983 */
 extern uint32_t wp_pag_gen; struct wpage *wp_pag_id(uint32_t id); struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva); int wp_pags(struct wpage **o, int max); int wp_pags_late(struct wpage *vista, uint64_t ahora); int wp_pags_desaloja(const struct wpage *vista);   /* SOMA_984 */
+int wp_abre_fondo(struct wpage *vista, uint32_t id, const char *url, int flags);      /* SOMA_1332: la pestana id (se crea si no esta) va a url sin que se vea ni pare a nadie */
 struct wn_resp;
 struct wpage *wp_bajo(struct wpage *p, int *x, int *y); struct wpage *wp_foco(struct wpage *p, int *dx, int *dy);   /* SOMA_991 */
 /* SOMA_1032_VIDEO */

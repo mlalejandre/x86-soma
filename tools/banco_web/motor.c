@@ -754,7 +754,13 @@ static int real(int argc, char **argv)
     wp_dlg_gira = dlg_gira; for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "-A")) s_resp = argv[i + 1];
     fb_offscreen_enable(); P = wp_new(); if (!P) return 3;
     wp_set_viewport(P, w, h);
-    uint64_t t0 = mono(); wp_navigate(P, u, WPN_NORMAL); consola();
+    uint64_t t0 = mono();
+    if (getenv("BANCO_FONDO")) {                                          /* SOMA_1332: se carga por detras de otra y luego se va a ella */
+        struct wpage *otra = P; int viva = 0; const uint32_t id = 77; wp_navigate(otra, "about:blank", 0); if (!wp_abre_fondo(otra, id, u, 0)) return 4;
+        const uint64_t f = mono() + 1500; struct wpage *q = 0; for (int calma = 0; mono() < f && calma < 60;) { js_corta = 0; wp_tick(P, web_now_ms()); int n = wp_pags_late(P, web_now_ms()); usleep((unsigned)(n < 5 ? n < 1 ? 1 : n : 5) * 1000u); q = wp_pag_id(id); calma = q && q->phase != WP_FETCH && !q->nav_pending ? calma + 1 : 0; }
+        P = wp_pag_ve(id, w, h, &viva); if (!P || viva != 2) { printf("fondo: viva %d\n", viva); return 4; }
+    } else wp_navigate(P, u, WPN_NORMAL);
+    consola();
     uint64_t t1 = mono(); int corrido = 0; static char r[1 << 20];
     for (int i = 1; i < argc; i++) {
         if (argv[i][0] != '-' || !argv[i][1]) continue;

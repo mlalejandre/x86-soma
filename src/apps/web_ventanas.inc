@@ -95,9 +95,10 @@ static void pag_visible(struct wpage *p, int si) { if (p->oculta == !si) return;
 /* la pestana id pasa a ser la que se ve. *viva: 1 = seguia aqui; 0 = es nueva y vacia (o no hay memoria: 0) */
 struct wpage *wp_pag_ve(uint32_t id, int vw, int vh, int *viva)
 {
-    struct wpage *p = pag_de(id); *viva = p != 0; if (!p) { p = wp_new(); if (!p) return 0; p->id = id; }
+    struct wpage *p = pag_de(id); *viva = p ? p->fondo ? 2 : 1 : 0; if (!p) { p = wp_new(); if (!p) return 0; p->id = id; }
     for (int i = 0; i < PAG_N; i++) if (s_pags[i] && s_pags[i] != p && !s_pags[i]->marco_de) pag_visible(s_pags[i], 0);   /* los marcos siguen a su pagina */
     p->quiere &= WPQ_CERRAR; if (p->vw != vw || p->vh != vh) wp_set_viewport(p, vw, vh);
+    if (p->fondo) { p->fondo = 0; if (!p->trae) p->load_t0 = now_ms(); }      /* SOMA_1332: el tiempo de sus scripts empieza ahora */
     pag_visible(p, 1); return p;
 }
 #ifdef WEB_HOST_TEST
@@ -110,9 +111,9 @@ int wp_pags_late(struct wpage *vista, uint64_t ahora)
     int r = 1000;
     for (int i = 0; i < PAG_N; i++) {
         struct wpage *q = s_pags[i]; if (!q || q == vista || q->dead || q->dlg.on || q->marco_de) continue;
-        if (ahora >= q->late_en) { int n = wp_tick(q, ahora), carga = q->script_phase || q->nav_pending || q->phase != WP_IDLE; if (s_pags[i] != q) continue;
+        if (ahora >= q->late_en) { int n = wp_tick(q, ahora), carga = q->script_phase || q->nav_pending || q->phase != WP_IDLE, calma = q->trae || (q->fondo && q->script_phase); if (s_pags[i] != q) continue;
             if (!q->dead && q->doc) update_title(q);
-            uint32_t g = wu_hash(q->title, wu_strlen(q->title)); q->late_en = ahora + (uint64_t)(carga ? 1 : q->red_viva ? (n < 30 ? 30 : n > 250 ? 250 : n) : 1000); if (g != q->tit_h) { q->tit_h = g; wp_pag_gen++; } }
+            uint32_t g = wu_hash(q->title, wu_strlen(q->title)); q->late_en = ahora + (uint64_t)(calma ? (n < 8 ? 8 : n > 100 ? 100 : n) : carga ? 1 : q->red_viva ? (n < 30 ? 30 : n > 250 ? 250 : n) : 1000); if (g != q->tit_h) { q->tit_h = g; wp_pag_gen++; } }
         int f = q->late_en > ahora ? (int)(q->late_en - ahora) : 1; if (f < r) r = f;
     }
     return r;

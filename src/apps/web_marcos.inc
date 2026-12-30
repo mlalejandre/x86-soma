@@ -3,10 +3,15 @@
  * (web_ventanas.inc). Lo que baja de la red va en una corrutina, para que la pagina de fuera no se pare. */
 #define MARCO_N 16                                                       /* en toda la pagina */
 #define MARCO_HONDO 3
-struct mtrae { int hecho, rc, huerfano, usado, modo; char *url, *ref; struct wn_resp rs; };
+struct mtrae { int hecho, rc, huerfano, usado, modo, fl; char *url, *ref; struct wn_resp rs; };
 static struct mtrae *s_mhuer[8];                                         /* las que ya no quiere nadie: se sueltan al acabar */
 static int wmax_i(int a, int b) { return a > b ? a : b; }
 static void mtrae_suelta(struct mtrae *t) { wn_free(&t->rs); if (t->url) kfree(t->url); if (t->ref) kfree(t->ref); kfree(t); }
+static void mtrae_deja(struct wpage *c)                                  /* ya no hace falta: se suelta cuando acabe */
+{
+    struct mtrae *t = c->trae; c->trae = 0; if (!t) return;
+    t->huerfano = t->usado = 1; if (t->hecho) mtrae_suelta(t); else for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = t; break; }
+}
 static int marco_vivo(const struct wpage *p) { return p && pag_viva(p); }
 static struct wpage *marco_de(const struct wnode *n) { for (int i = 0; n && i < PAG_N; i++) if (s_pags[i] && s_pags[i]->marco_de && s_pags[i]->marco_n == n) return s_pags[i]; return 0; }
 static void marco_suelta(struct wpage *c)
@@ -20,7 +25,7 @@ static struct wpage *marco_raiz(struct wpage *p) { for (int g = 0; p->marco_de &
 #if defined(SOMA_DL)
 static void mtrae_fn(void *a)
 {
-    struct mtrae *t = (struct mtrae *)a; struct wn_req rq; memset(&rq, 0, sizeof rq); rq.url = t->url; rq.referer = t->ref; rq.timeout_ms = 20000; rq.sigue = 1; rq.max_body = WP_MAX_HTML; rq.quiere_cab = 1; rq.sec_dest = "iframe";
+    struct mtrae *t = (struct mtrae *)a; struct wn_req rq; memset(&rq, 0, sizeof rq); rq.url = t->url; rq.referer = t->ref; rq.timeout_ms = 20000; rq.sigue = 1; rq.max_body = WP_MAX_HTML; rq.quiere_cab = 1; rq.sec_dest = t->fl < 0 ? "iframe" : "document"; rq.top_level = t->fl >= 0;
     t->rc = wb_network_fetch(&rq, &t->rs); t->hecho = 1;
 }
 #endif
@@ -54,13 +59,14 @@ static int marco_deja(struct wpage *c, const struct wn_resp *rs)
 static int marco_trae(struct wpage *c, const char *url, int modo)
 {
 #if defined(SOMA_DL)
-    if (!c->marco_de || (!wu_startsi(url, "http://") && !wu_startsi(url, "https://"))) return 0;
+    if ((!c->marco_de && !c->oculta) || (!wu_startsi(url, "http://") && !wu_startsi(url, "https://"))) return 0;
     if (c->doc && wu_strchr(url, '#')) { uint32_t la = 0, lb = 0; while (c->url[la] && c->url[la] != '#') la++; while (url[lb] && url[lb] != '#') lb++; if (la == lb && wu_strneq(c->url, url, la)) return 0; }
-    if (c->trae) { c->trae->huerfano = 1; if (c->trae->hecho) mtrae_suelta(c->trae); else { struct mtrae *t = c->trae; t->usado = 1; for (int i = 0; i < 8; i++) if (!s_mhuer[i]) { s_mhuer[i] = t; break; } } c->trae = 0; }
+    mtrae_deja(c);
     struct mtrae *t = (struct mtrae *)kmalloc(sizeof *t); if (!t) return 0;
-    memset(t, 0, sizeof *t); struct wpage *p = pag_de(c->marco_de); t->url = sdup(url); t->ref = sdup(c->doc && wu_startsi(c->url, "http") ? c->url : p ? p->url : ""); t->modo = modo;
+    memset(t, 0, sizeof *t); struct wpage *p = pag_de(c->marco_de); t->url = sdup(url); t->ref = sdup(c->doc && wu_startsi(c->url, "http") ? c->url : p ? p->url : ""); t->modo = modo; t->fl = c->marco_de ? -1 : modo;
     if (!t->url || !t->ref || wdl_start(mtrae_fn, t) != 0) { mtrae_suelta(t); return 0; }
-    c->trae = t; return 1;
+    c->trae = t; if (!c->marco_de) { c->stop = 0; c->phase = WP_FETCH; c->progress = 5; set_status(c, WPS_BUSY, "Conectando..."); }
+    return 1;
 #else
     (void)c; (void)url; (void)modo; return 0;
 #endif
@@ -69,9 +75,36 @@ static int marco_trae(struct wpage *c, const char *url, int modo)
 static void marco_monta(struct wpage *c)
 {
     struct mtrae *t = c->trae; c->trae = 0; if (!t) return;
-    if (t->rc == 0 && !marco_deja(c, &t->rs)) { wn_free(&t->rs); memset(&t->rs, 0, sizeof t->rs); t->rs.status = 200; t->rs.body = sdup("<!DOCTYPE html><body style=\"font:14px sans-serif;color:#666;background:#f6f6f6;padding:16px\">Este sitio no permite verse dentro de otra p\303\241gina."); t->rs.len = t->rs.body ? wu_strlen(t->rs.body) : 0; wu_copy(t->rs.ctype, "text/html; charset=utf-8", sizeof t->rs.ctype); wu_copy(t->rs.final_url, t->url, sizeof t->rs.final_url); wlog(1, "iframe: el sitio no deja que lo metan en otra pagina"); }
-    c->traido = &t->rs; c->traido_rc = t->rc; char *u = sdup(t->url); if (u) { nav_core(c, u, t->modo == 1 || !c->doc ? WPN_REPLACE : 0, 0, 0, 0); kfree(u); }
+    if (t->fl < 0 && t->rc == 0 && !marco_deja(c, &t->rs)) { wn_free(&t->rs); memset(&t->rs, 0, sizeof t->rs); t->rs.status = 200; t->rs.body = sdup("<!DOCTYPE html><body style=\"font:14px sans-serif;color:#666;background:#f6f6f6;padding:16px\">Este sitio no permite verse dentro de otra p\303\241gina."); t->rs.len = t->rs.body ? wu_strlen(t->rs.body) : 0; wu_copy(t->rs.ctype, "text/html; charset=utf-8", sizeof t->rs.ctype); wu_copy(t->rs.final_url, t->url, sizeof t->rs.final_url); wlog(1, "iframe: el sitio no deja que lo metan en otra pagina"); }
+    c->traido = &t->rs; c->traido_rc = t->rc; char *u = sdup(t->url); if (u) { nav_core(c, u, t->fl >= 0 ? t->fl : t->modo == 1 || !c->doc ? WPN_REPLACE : 0, 0, 0, 0); kfree(u); }
     c->traido = 0; mtrae_suelta(t);
+}
+/* SOMA_1332_FONDO: una pestana que no se ve va a una direccion sin parar a la que se ve: el documento baja como el de un marco (en una corrutina) y se monta al llegar. Sus scripts esperan a que
+ * se mire (p->fondo): todo va en el mismo proceso, y arrancar una web pesada por detras se notaria en la de delante. Estilos, fotos y lo que se puede adelantar, si bajan. 1 = en ello */
+#define FL_PRUEBA_HTTP 0x4000                                            /* escrita sin http ni https: si https no va, http */
+int wp_abre_fondo(struct wpage *vista, uint32_t id, const char *u0, int flags)
+{
+    struct wpage *p = pag_de(id); if (p == vista) return 0;
+    char url[WN_URL_MAX]; int implicita = 0; norm_url(u0, url, sizeof url, &implicita); url_barra(url, sizeof url); if (implicita) flags |= FL_PRUEBA_HTTP;
+    if (!p) { int n = 0; for (int i = 0; i < PAG_N; i++) n += s_pags[i] && !s_pags[i]->marco_de; if (n >= 24 || !(p = wp_new())) return 0; p->id = id; p->oculta = 1; if (vista) wp_set_viewport(p, vista->vw, vista->vh); }
+    if (p->in_script) return 0;
+    p->fondo = 1; if (!p->doc) wu_copy(p->url, url, sizeof p->url);
+    if (p->hpos >= 0 && p->hpos < p->hn && wu_streq(p->hist[p->hpos].url, url)) flags |= WPN_REPLACE;      /* se corto a medias: ya esta en el historial */
+    if (!marco_trae(p, url, flags)) queue_nav(p, url, 0);
+    p->late_en = 0; return 1;
+}
+/* la bajada de una pestana. 0 = nada; 1 = se acaba de montar (o ha fallado); 2 = sigue */
+static int fondo_gira(struct wpage *p)
+{
+    if (!p->trae || p->marco_de) return 0;
+    if (p->stop) { mtrae_deja(p); p->stop = 0; p->phase = WP_IDLE; p->progress = 100; set_status(p, WPS_OK, "Detenido"); return 1; }
+    if (!p->trae->hecho) { marco_red(); if (!p->trae->hecho) return 2; }
+    if (p->trae->rc != 0 && (p->trae->fl & FL_PRUEBA_HTTP) && wu_startsi(p->trae->url, "https://")) {
+        char alt[WN_URL_MAX]; const int fl = p->trae->fl & ~FL_PRUEBA_HTTP; wu_copy(alt, "http://", sizeof alt); wu_copy(alt + 7, p->trae->url + 8, sizeof alt - 7);
+        const int o = p->oculta; p->oculta = 1; const int r = marco_trae(p, alt, fl); p->oculta = o; if (r) return 2;
+    }
+    if (p->trae) p->trae->fl &= ~FL_PRUEBA_HTTP;
+    marco_monta(p); return 1;
 }
 static uint32_t marco_huella(const char *src, const char *sd) { return sd ? wu_hash(sd, wu_strlen(sd)) ^ 0x5dc0u : wu_hash(src, wu_strlen(src)); }
 static void marco_ve_a(struct wpage *p, struct wpage *c, const char *src, const char *sd)

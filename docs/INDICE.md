@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1053 documentos.
+1054 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1332 | [las pestañas que no se ven también se cargan](PARCHE_1332_FONDO.md) |
 | 1331 | [document.write escribe donde está el script](PARCHE_1331_ESCRIBE.md) |
 | 1330 | [un banco de pruebas de la navegación autónoma, y los fallos que ha encontrado](PARCHE_1330_BANCO_AUTONOMO.md) |
 | 1329 | [la navegación asistida y autónoma puede empezar de cero, y se le puede pedir a SOMA con una frase](PARCHE_1329_DE_CERO.md) |

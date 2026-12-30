@@ -101,7 +101,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_EVAL_RES,          /* SOMA_827_CONSOLA: datos = codigo JS -> respuesta: el resultado como texto */
     W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */
     W3C_AUTOLLENA,         /* SOMA_824_CLAVES: datos = usuario \0 contrasena: rellena el formulario de entrada de la pagina */         /* SOMA_823_SUBIR: datos = rutas elegidas, separadas por "\n" (vacio = cancelado) -> respuesta a[0] cuantas */
-    W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve */
+    W3C_PESTANA,           /* SOMA_984_PESTANAS: a = {que, id}: 1 ver la pestana id (se crea si no esta) -> {estaba viva}; 2 cerrarla; 3 -> struct w3_pest[] de todas; 4 olvidar todas menos la que se ve; 5 (SOMA_1332) a[2] = flags, datos = direccion: cargarla por detras. La respuesta de 1 es 2 si se ha cargado asi */
     W3C_BAJA,              /* SOMA_1012: respuesta: uint32 n; los n bytes de lo que hay que guardar, via blob_va */
     W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
     W3C_MEDIO,             /* SOMA_1032_VIDEO: a = {gen, VPS_*, pos ms, dur ms, banderas (1 en pausa, 2 esperando datos, 4 con sonido), ancho, alto, orden (0; 1 seguir o parar; 2 saltar a a[2])}; datos = el error */
