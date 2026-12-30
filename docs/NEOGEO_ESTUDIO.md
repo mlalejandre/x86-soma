@@ -128,6 +128,19 @@ En «El juego», pestaña **Pruebas**, SOMA juega cada nivel a toda velocidad, m
 
 Sabe jugar a los juegos hechos con `juego_completo()`. No encuentra los fallos que se ven: eso hay que mirarlo.
 
+## El ayudante
+
+El botón de la estrella, arriba, abre el ayudante. Usa la IA que tengas puesta en Ajustes; si no lo abres, no se usa ninguna.
+
+- **Una cosa**: le pides un cambio con tus palabras («que el baboso vaya más deprisa»). Te enseña lo que cambiaría, línea a línea, y no toca nada hasta que
+  pulses **Adelante**.
+- **Un trabajo**: algo más largo («hazme un nivel de nieve y que se pueda pasar»). Va por pasos: cambia, monta, mira los errores, juega el nivel solo y corrige.
+  Puedes pedir que te pregunte antes de cada paso, y pararlo cuando quieras.
+- **Deshacer lo de la IA** quita de una vez todo lo de la última petición.
+- Si algo no se monta, **Que lo arregle la IA** le cuenta el error.
+
+Solo puede tocar los archivos del juego: ni el motor ni nada de fuera del proyecto. Se equivoca a veces; por eso te lo enseña y lo prueba.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

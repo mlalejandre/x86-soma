@@ -30,7 +30,7 @@ static void cierra_proy(void)
 {
     if (hay_proy()) { texto_cierra(); vuelca(1); nj_estado(&g_j); if (g_j.puesto) nj_orden(NJ_PARA, 0); }
     fi_todos_fuera(); im_todas_fuera(); niv_suelta(); des_libera(g_des, &g_ndes); des_libera(g_reh, &g_nreh); g_nerr = 0; g_sim = 0; g_monta_luego = 0; g_cambio = 0; g_cambio_cod = 0; g_listo = 0; g_pj_ver = 0; g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; g_dir_nivel = g_dir_jug = 0; g_monta_tam = 0; g_sala = g_toca = 0; g_can_mudos = 0;
-    memset(&g_sel, 0, sizeof g_sel); g_foco_juego = 0; g_grande = 0; g_izq_desp = 0; g_pop.si = 0; g_dlg.si = 0;
+    ia_cierra(); memset(&g_sel, 0, sizeof g_sel); g_foco_juego = 0; g_grande = 0; g_izq_desp = 0; g_pop.si = 0; g_dlg.si = 0;
 }
 static int abre_proy(const char *nom)
 {

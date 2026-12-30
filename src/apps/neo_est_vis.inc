@@ -46,6 +46,7 @@ static void pinta_barra(int x, int y, int w)
     xx += boton(xx, by, bh, bh, I_DES, 0, g_ndes ? 0 : -1, A_DES, 0, "Deshacer (Ctrl+Z)") + 4; xx += boton(xx, by, bh, bh, I_REH, 0, g_nreh ? 0 : -1, A_REH, 0, "Rehacer (Ctrl+Y)") + 14;
     int xd = x + w - 10; const char *jt = g_monta == M_JUGAR || g_monta == M_NIVEL ? "Montando\342\200\246" : "Jugar"; int jw = 116; xd -= jw; (void)boton(xd, by, jw, bh, I_PLAY, jt, 2, A_JUGAR, 0, "Montarlo y jugar desde el principio (F9)"); xd -= 8;
     if (g_sel.tipo == N_NIVEL) { int q = tw("Este nivel", 13, 0) + 46; xd -= q; (void)boton(xd, by, q, bh, I_PLAY, "Este nivel", 0, A_JUGAR_NIVEL, 0, "Jugar empezando por este nivel (F10)"); xd -= 14; } else xd -= 6;
+    xd -= bh; (void)boton(xd, by, bh, bh, I_IA, 0, g_ia_ver, A_IA, 0, "El ayudante: le pides algo y lo hace. Usa la IA que tengas puesta en Ajustes"); xd -= 12;   /* SOMA_1418 */
     static const char *const V[] = { "Sencilla", "Completa", "Experta" }; static const char *const VQ[] = { "Solo lo que hace falta para hacer un juego", "Tambi\303\251n los dibujos, el c\303\263digo y lo que gasta de la consola", "Todo: el motor, el ensamblador y el procesador por dentro" };
     for (int i = 2; i >= 0; i--) { int q = tw(V[i], 12, 0) + 20; xd -= q; int on = g_vista == i, b = bajo(A_VISTA, i); rr(xd, by + 3, q - 2, bh - 6, 6, on ? K_CAJA2 : b ? K_CAJA : K_BAR); tx(xd + 9, by, bh, V[i], 12, on ? K_ACC : K_DIM, 0); zona(xd, by, q, bh, A_VISTA, i); if (b) g_ayuda = VQ[i]; }
     xd -= 10;
@@ -174,6 +175,7 @@ static const char *funcion_de(uint32_t pc) { static char o[48]; static uint32_t 
 static void pinta_der(int x, int y, int w, int h)
 {
     rect(x, y, w, h, K_PANEL); rect(x, y, 1, h, K_LINE); int m = 12, jw = w - 2 * m, jh = jw * 3 / 4; pinta_juego_en(x + m, y + m, jw, jh, 0); int yy = y + m + jh + 10; pinta_mandos_(x + m, yy, jw); yy += 88;
+    if (g_ia_ver && yy + 150 < y + h) { rect(x + m, yy - 6, jw, 1, K_LINE); pinta_ia(x + m, yy, jw, y + h - yy - 10); return; }   /* SOMA_1418 */
     if (g_vista >= 1 && yy + 100 < y + h) {
         const struct ng_medida *q = &g_j.med; char t[40]; tx(x + m, yy, 20, "LO QUE GASTA DE LA CONSOLA", 11, K_DIM, WF_BOLD); yy += 24; int bw = (jw - 16) / 2;
         t[0] = 0; num(t, sizeof t, q->peor_n); cat(t, " de 96", sizeof t); barrita(x + m, yy, bw, "Sprites en una l\303\255nea", (int)q->peor_n, 96, t, "La l\303\255nea con m\303\241s. A partir de 96, la consola no los pinta");
@@ -219,9 +221,11 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_sac.inc"
 #include "neo_est_his.inc"
 #include "neo_est_pru.inc"
+#include "neo_est_ia.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
-    rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
+    rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
+    ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
     for (int i = 0; i < n; i++) { int b = bajo(A_ERROR, i); txc(x + 38, y + 30 + i * 24, w - 50, 24, g_err_t[i], 13, b ? K_ACC : 0x00F3C6CDu, 0); zona(x, y + 30 + i * 24, w, 24, A_ERROR, i); if (b) g_ayuda = "Ir a ese sitio"; }
 }
 static void pinta_centro(int x, int y, int w, int h)
