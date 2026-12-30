@@ -2,10 +2,17 @@
  * SOMA_233_SHELL_PARTIDO: NO se compila por separado. Lo incluye src/agent/shell.c en su sitio (una sola unidad de
  * compilacion: usa las funciones auxiliares y la tabla de ordenes de shell.c, y el nucleo compilado sale identico). */
 int md_app_jugador_crea(const char *frase, char *out, uint32_t max);   /* SOMA_726_JUGADOR: md_app.c */
+/* SOMA_1329_DE_CERO: una frase para SOMA desde la consola. Si pide usar el navegador, lo hace el navegador en autonomo, como desde el panel de SOMA (gui_agente.c) */
+int browser_haz_soma(const char *encargo, char *out, uint32_t max);
+static void soma_frase(const char *m)
+{
+    if (!ar_navega(m) || !fb_is_active()) { agent_run("soma", m); return; }
+    static char r[2800]; (void)browser_haz_soma(m, r, sizeof r); kprint(r); kprint("\n");
+}
 static int cmd_soma(const char *args, char *out_buf, uint32_t max_out)
 {
     if (args && md_app_jugador_crea(args, out_buf, max_out)) return 1;   /* "hazme un juego de Mega Drive...": el Programador en su lenguaje */
-    agent_run("soma", args);
+    soma_frase(args);
     return 1;
 }
 

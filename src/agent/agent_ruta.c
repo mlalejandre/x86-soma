@@ -169,12 +169,20 @@ static int ar_dominio(const char *m)                                 /* hay algo
 int ar_navega(const char *m)
 {
     if (!m || !*m) return 0;
+    /* SOMA_1329_DE_CERO: "quiero que uses el navegador web para..." (o utilices, abras, con el...): dicho asi, es un encargo del navegador aunque hable de archivos */
+    static const char *const con[] = { "uses", "use", "usar", "usa", "usando", "utilices", "utilice", "utilizar", "utiliza", "utilizando", "emplea", "emplees", "abras", 0 };
+    static const char *const fuera[] = { "navegador de archivos", "como se usa", "como uso", "como usar", "como puedo", "como se puede", "un programa", "el programa", "una app", "una aplicacion", "codigo", "script", 0 };
+    if (ar_word(m, "navegador") && ar_any(m, fuera)) return 0;
+    int pal0 = 1; for (const char *p = m; *p; p++) if (*p == ' ' && p[1] && p[1] != ' ') pal0++;
+    if (pal0 >= 5 && ar_word(m, "navegador") && ar_any(m, con)) return 1;
+    static const char *const cero[] = { "reinicia la navegacion", "reinicia el navegador", "reinicia el contexto del navegador", "de cero en el navegador", "de cero la navegacion", "de cero con el navegador", 0 };
+    if (ar_any(m, cero)) return 1;
     static const char *const no[] = { "archivo", "archivos", "fichero", "carpeta", "carpetas", "terminal", "ajustes", "mi unidad", "pendrive", "el documento", "la hoja", "codigo fuente", 0 };
     if (ar_any(m, no)) return 0;
     int pal = 1; for (const char *p = m; *p; p++) if (*p == ' ' && p[1] && p[1] != ' ') pal++;
     if (pal < 4) return 0;                                              /* "abre el navegador", "navega a marca.com": ordenes, no encargos */
     static const char *const si[] = { "navega", "navegar", "navegue", "navegues", "navegando", "con el navegador", "en el navegador", "desde el navegador", "por el navegador",
-        "usa el navegador", "usando el navegador", "utiliza el navegador", "utilizando el navegador", "usar el navegador", "abre el navegador y", "abre el navegador para",
+        "con el navegador web", "con tu navegador", "en tu navegador", "usa el navegador", "usando el navegador", "utiliza el navegador", "utilizando el navegador", "usar el navegador", "abre el navegador y", "abre el navegador para",
         "compara precios", "comparame precios", "comparar precios", "compara los precios", "comparame los precios", "compara el precio", "busca el mejor precio", "buscame el mejor precio",
         "abre pestanas", "abre varias pestanas", "en pestanas", "en otra pestana", "en una pestana", "en varias pestanas", "pestana nueva", "nueva pestana", 0 };
     if (ar_any(m, si)) return 1;

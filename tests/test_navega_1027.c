@@ -32,6 +32,17 @@ int main(void)
     ck("\302\277qu\303\251 tiempo hace en Lugo?", 0);
     ck("escribe un correo a Ana", 0);
     ck("cu\303\241nto es 2.5 por 4 y para qu\303\251 sirve", 0);
+    /* SOMA_1329_DE_CERO: "quiero que uses el navegador web para..." iba al agente general */
+    ck("quiero que uses el navegador web para buscar un hotel en Oviedo", 1);
+    ck("Quiero que utilices el navegador para comparar tres port\303\241tiles", 1);
+    ck("\302\277puedes usar el navegador web para ver el horario del museo del Prado?", 1);
+    ck("necesito que abras el navegador y busques una receta de pulpo", 1);
+    ck("usa tu navegador web para descargar un archivo pdf del BOE", 1);
+    ck("empieza de cero en el navegador", 1);
+    ck("reinicia el contexto del navegador", 1);
+    ck("c\303\263mo se usa el navegador para guardar una foto", 0);
+    ck("escribe un programa que use el navegador para bajar fotos", 0);
+    ck("usa el navegador de archivos para mover las fotos", 0);
     ck("", 0); ck(0, 0);
     printf("test_navega_1027: %d comprobaciones, %d fallos\n", n, fallos);
     return fallos ? 1 : 0;

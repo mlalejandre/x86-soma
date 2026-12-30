@@ -118,11 +118,13 @@ static int ag_pulsa_cosa(struct wpage *p, struct ag *g)            /* 1 = pulsad
     const struct na_elem *e = 0; int r = ag_sigue_ahi(p, g, &e); if (r != 1) return r;
     s_pu_clic = web_now_ms(); ag_pulsa(p, e->x + g->w.sx, e->y + g->w.sy); return 1;
 }
+static void ag_hueco(void);
 static int ag_nueva(const char *s)                                 /* SOMA_1027_PESTANAS: como Ctrl+T con esa direccion; la de antes se queda abierta */
 {
+    if (s_ntabs >= MAX_TABS) ag_hueco();
     if (s_ntabs >= MAX_TABS) return 0;
     struct tab *t = tab_new(); if (!t) return 0;
-    s_job_busy = 1; tab_save(); s_tabs[s_ntabs] = t; s_cur = s_ntabs++; s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, s, 0); s_job_busy = 0; s_pu_x = -1; return 1;
+    t->soma = 1; s_job_busy = 1; tab_save(); s_tabs[s_ntabs] = t; s_cur = s_ntabs++; s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, s, 0); s_job_busy = 0; s_pu_x = -1; return 1;
 }
 /* SOMA_1090_NAVEGA: en una lista que no cabe entera en la peticion, la opcion que dice el modelo (sin mirar mayusculas ni tildes); -1 = no esta */
 static int ag_opcion(struct wnode *sel, const char *s)
@@ -134,6 +136,18 @@ static int ag_opcion(struct wnode *sel, const char *s)
         wb_free(&b);
     }
     return r;
+}
+/* SOMA_1027_PESTANAS. SOMA_1329_DE_CERO: solo las de esta tanda de encargos (y la que se ve): las de antes ni las sabe ni puede ir a ellas */
+static void ag_pestanas(struct wpage *p, struct ag *g)
+{
+    int mias = 0; g->pest[0] = 0; g->v.npest = s_ntabs; g->v.pest = s_cur + 1;
+    for (int i = 0; i < s_ntabs; i++) mias += i == s_cur || s_tabs[i]->ctx == s_ag_ctx;
+    if (mias > 1) for (int i = 0; i < s_ntabs; i++) if (i == s_cur || s_tabs[i]->ctx == s_ag_ctx) na_pestana_pon(g->pest, sizeof g->pest, i + 1, i == s_cur ? p->title : s_tabs[i]->title, i == s_cur ? p->url : s_tabs[i]->url, i == s_cur);
+}
+/* no caben mas pestanas: se cierra la mas vieja de las que abrio SOMA en otra tanda. Las de la persona no se tocan */
+static void ag_hueco(void)
+{
+    for (int i = 0; i < s_ntabs; i++) if (i != s_cur && s_tabs[i]->soma && s_tabs[i]->ctx != s_ag_ctx) { struct job j = { J_CLOSE, i, 0, 0, 0 }; run_job(&j); return; }
 }
 static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, const char *s)
 {
@@ -148,8 +162,7 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
             { static uint32_t vid; uint32_t d = wv_descarga_id(); if (d && d != vid) { s_baja.ok = 2; s_baja.id = d; s_baja.n++; } vid = d; }
             if (!wv_descarga_id()) (void)wv_texto(g->pag, g->texto + k, AG_TEXTO - k, &g->np);
             g->v.sy = g->pag * g->v.vh; g->v.alto = (g->np > 0 ? g->np : 1) * g->v.vh;
-            wu_copy(g->url, p->url, sizeof g->url); wu_copy(g->tit, wv_titulo(), sizeof g->tit); g->pest[0] = 0; g->v.npest = s_ntabs; g->v.pest = s_cur + 1;
-            if (s_ntabs > 1) for (int i = 0; i < s_ntabs; i++) na_pestana_pon(g->pest, sizeof g->pest, i + 1, i == s_cur ? p->title : s_tabs[i]->title, i == s_cur ? p->url : s_tabs[i]->url, i == s_cur);
+            wu_copy(g->url, p->url, sizeof g->url); wu_copy(g->tit, wv_titulo(), sizeof g->tit); ag_pestanas(p, g);
             return 1;
         }
         if (!ag_mira(p, &g->v, g->lista)) return 0;
@@ -159,8 +172,7 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
 #endif
         (void)wp_texto_tramo(p, g->texto, AG_TEXTO, g->v.sy, g->v.sy + g->v.vh * 3);
         r3_sync(p); wu_copy(g->url, p->url, sizeof g->url); wu_copy(g->tit, p->title, sizeof g->tit);      /* SOMA_1099_REALES: despues de mirar: antes salian los de la pagina anterior */
-        g->pest[0] = 0; g->v.npest = s_ntabs; g->v.pest = s_cur + 1;       /* SOMA_1027_PESTANAS */
-        if (s_ntabs > 1) for (int i = 0; i < s_ntabs; i++) na_pestana_pon(g->pest, sizeof g->pest, i + 1, i == s_cur ? p->title : s_tabs[i]->title, i == s_cur ? p->url : s_tabs[i]->url, i == s_cur);
+        ag_pestanas(p, g);
         return 1;
     }
     case AGO_CLIC: return ag_pulsa_cosa(p, g);
@@ -194,7 +206,7 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
     case AGO_NUEVA_DE: {                                                /* SOMA_1090_NAVEGA: el enlace que ve la pagina ahi, entero */
         const struct na_elem *e = 0; int r = ag_sigue_ahi(p, g, &e); if (r != 1) return r;
         static char u[WH_URL]; if (!enlace_en(p, e->x + g->w.sx, e->y + g->w.sy, u, sizeof u) || !na_url_vale(u)) return 0;
-        s_pu_clic = web_now_ms(); return s_ntabs >= MAX_TABS ? -2 : ag_nueva(u);
+        s_pu_clic = web_now_ms(); return ag_nueva(u) ? 1 : -2;
     }
     case AGO_PASA: { const struct na_elem *e = 0; int r = ag_sigue_ahi(p, g, &e); if (r != 1) return r; ag_pasa(p, e->x + g->w.sx, e->y + g->w.sy); return 1; }   /* SOMA_1091_MENUS */
     case AGO_LADO:
@@ -204,7 +216,7 @@ static int ag_orden(struct wpage *p, struct ag *g, int op, int x, int y, int n, 
 #endif
         (void)wp_rueda(p, x + g->v.sx, y + g->v.sy, n, 0, 0); return 1;
     case AGO_RUEDA_EN: s152_tgt = -1; (void)wl_inner_scroll(p->lay, x + g->v.sx, y + g->v.sy, n); r3_sync(p); return 1;   /* SOMA_1090_NAVEGA */
-    case AGO_PESTANA: if (n < 1 || n > s_ntabs) return 0; if (n - 1 != s_cur) { s_job_busy = 1; tab_save(); tab_load(n - 1); s_job_busy = 0; s_pu_x = -1; } return 1;
+    case AGO_PESTANA: if (n < 1 || n > s_ntabs || (n - 1 != s_cur && s_tabs[n - 1]->ctx != s_ag_ctx)) return 0; if (n - 1 != s_cur) { s_job_busy = 1; tab_save(); tab_load(n - 1); s_job_busy = 0; s_pu_x = -1; } return 1;
     case AGO_LEE: return ag_mira(p, &g->w, g->lista);
     case AGO_CAMPO: return ag_mira(p, &g->w, g->lista) && na_foco_bien(&g->w);
     default: (void)y; return 0;
@@ -459,7 +471,26 @@ static void ag_hilo(void *arg)
     int r = ag_navega(g), i = g->i; if (s_ag_ojo) { s_ag_ojo = 2; while (s_ag_ojo) thread_sleep(10); }
     if (!r) ag_anota(g, "Parado.");
     hist_toma(); s_ia[i].estado = r < 0 ? 2 : 1; s_ag_on = AG_NO; s_ag_txt[0] = s_ag_mot[0] = 0; s_ag_paso = 0; s_ia_ocupado = 0; s_ia_gen++; hist_suelta();
-    kfree(g); if (r) clip_toast_ms(r > 0 ? "SOMA ha terminado en el navegador" : "SOMA no ha podido seguir en el navegador", 4000);
+    kfree(g); if (__atomic_exchange_n(&s_ag_cero, 0, __ATOMIC_ACQ_REL)) ag_olvida(1);
+    if (r) clip_toast_ms(r > 0 ? "SOMA ha terminado en el navegador" : "SOMA no ha podido seguir en el navegador", 4000);
+}
+/* SOMA_1329_DE_CERO: que lo de antes no se arrastre. SOMA no recuerda un encargo en el siguiente, pero empezaba en la pagina del anterior y con sus pestanas a la vista: seguia por ahi. Empezar de
+ * cero es otra tanda (s_ag_ctx): una pestana nueva y, de las que ya habia, ni la lista. No se cierra nada: lo que encontro sigue ahi para la persona. charla: tambien lo hablado en el panel */
+static char s_ag_ult[160]; static uint32_t s_ag_ultctx;            /* el encargo anterior de esta tanda */
+static void ag_olvida(int charla)
+{
+    __atomic_store_n(&s_ag_cero, 0, __ATOMIC_RELEASE);
+    hist_toma(); s_ag_ctx++; s_ag_ult[0] = 0; s_ag_dice[0] = 0;
+    if (charla) { s_ia_n = 0; s_ia_viva = -1; s_ia_des = s_ia_desq = s_ia_alto = 0; tf_set(ia_campo(), ""); }
+    s_ia_gen++; hist_suelta();
+    if (!s_pg || !s_inited || s_ag_modo == NA_MANUAL) return;       /* preguntando sobre la pagina: la pagina se queda */
+    const char *u = s_pg->url; if ((!u[0] || wu_startsi(u, "about:") || wu_streq(u, HOME_URL)) && s_qh == s_qt) { s_tabs[s_cur]->ctx = s_ag_ctx; return; }
+    (void)q_mete(J_NEWTAB, 0, 1, 0, 0);
+}
+static void ag_de_cero(void)                                       /* si esta con algo, se para y se empieza de cero al acabar (ia_anima, ag_hilo) */
+{
+    if (s_ag_on || s_ia_ocupado) { s_ag_cero = 1; if (s_ag_on) ag_parar(); else { s_ia_para = 1; s_ia_gen++; } return; }
+    ag_olvida(1); s_ia_foco = s_ia_open;
 }
 static int ag_empieza(const char *encargo)                         /* 1 = en marcha */
 {
@@ -471,6 +502,8 @@ static int ag_empieza(const char *encargo)                         /* 1 = en mar
     s_pu_x = -1; start_worker(); s_ia_ocupado = 1; s_ag_para = 0; s_ag_dice[0] = 0;
     hist_toma();
     g->i = ia_nueva(encargo, 1); s_ag_on = AG_PIENSA;
+    if (s_ag_ult[0] && s_ag_ultctx == s_ag_ctx) { wu_copy(g->lin, "0. Lo que hay abierto es de un encargo anterior, ya acabado (", sizeof g->lin); uint32_t l = wu_strlen(g->lin); wu_copy(g->lin + l, s_ag_ult, 120); l = wu_strlen(g->lin); wu_copy(g->lin + l, "). Si el de ahora no habla de eso, no sigas por ahi: BUSCA o IR a donde toque.", (uint32_t)sizeof g->lin - l); na_historia_pon(g->hist, sizeof g->hist, g->lin); }
+    wu_copy(s_ag_ult, encargo, sizeof s_ag_ult); s_ag_ultctx = s_ag_ctx;
     hist_suelta();
     if (thread_create("navegador_agente", ag_hilo, g)) return 1;
     kfree(g); hist_toma(); s_ag_on = AG_NO; s_ia_ocupado = 0; wu_copy(s_ia[s_ia_n - 1].r, "No se pudo empezar (sin hilos libres)", sizeof s_ia[0].r); s_ia[s_ia_n - 1].estado = 2; s_ia_gen++; hist_suelta(); return 0;
@@ -481,28 +514,36 @@ static void ag_parar(void) { if (s_ag_on) { s_ag_para = 1; s_ia_gen++; } }
 static int ag_escrito(const char *t)
 {
     if (s_ag_on == AG_PREGUNTA) { if (!t[0]) return 0; hist_toma(); wu_copy(s_ag_dice, t, sizeof s_ag_dice); hist_suelta(); ag_contesta(1); return 1; }
-    return s_ag_on ? 0 : ag_empieza(t);
+    if (s_ag_on) return 0;
+    static char o[600]; int k = na_orden(t, o, sizeof o);           /* SOMA_1329 */
+    if (k == NA_O_CERO) { ag_de_cero(); return 1; }
+    if (k == NA_O_DE_CERO) ag_olvida(0);
+    return ag_empieza(o[0] ? o : t);
 }
 static void ag_modo_pon(int m) { if (s_ag_on || m < NA_MANUAL || m > NA_AUTONOMO) return; s_ag_modo = m; s_ia_gen++; }
 
 /* SOMA_1025_MODOS: 'navegador haz <encargo>'. SOMA_1027_PESTANAS: en autonomo, como pidio el autor: lo que se le encarga a SOMA desde fuera del navegador se
  * hace igual que si se escribiera en su panel en ese modo. Lo que no cambia: ninguna orden puede dar un permiso. Lo critico lo aprueba la
- * persona con el raton, en la tarjeta. 1 = en marcha, 2 = parando, 0 = no se puede */
+ * persona con el raton, en la tarjeta. 1 = en marcha, 2 = parando, 3 = empieza de cero, 0 = no se puede */
 int browser_haz(const char *encargo)
 {
     if (wu_streq(encargo, "para")) { if (!s_ag_on) return 0; ag_parar(); return 2; }
+    static char o[600]; int k = na_orden(encargo, o, sizeof o);     /* SOMA_1329: "quiero que uses el navegador web para X" es lo mismo que escribir X en el panel; y desde fuera se empieza siempre de cero, si no habla de lo que hay abierto */
+    if (k == NA_O_CERO) { ag_modo_pon(NA_AUTONOMO); ag_de_cero(); if (!s_ia_open) ia_alterna(); return 3; }
     if (s_ag_on || s_ia_ocupado) return 0;
     ag_modo_pon(NA_AUTONOMO);
     if (!s_ia_open) ia_alterna();
-    return ag_empieza(encargo);
+    if (k != NA_O_SIGUE) ag_olvida(0);
+    return ag_empieza(o);
 }
 /* SOMA_1027_PESTANAS: lo mismo desde el hilo del agente de SOMA (panel, orbe, Terminal): abre el navegador, espera a que acabe y devuelve lo que cuenta */
 int browser_haz_soma(const char *encargo, char *out, uint32_t max)
 {
     if (!out || !max) return 0;
     gui_open_web(); for (int k = 0; k < 100 && (!s_inited || !s_pg || !s_worker_up); k++) thread_sleep(50);
-    if (!browser_haz(encargo)) { wu_copy(out, s_ag_on || s_ia_ocupado ? "El navegador ya est\303\241 con otro encargo: espera a que acabe o p\303\241ralo en su panel." : "No he podido empezar en el navegador.", max); return 1; }
-    s_ag_fin[0] = 0; while (s_ag_on) thread_sleep(150);
+    s_ag_fin[0] = 0; int h = browser_haz(encargo); if (h == 3) { wu_copy(out, "Hecho: el navegador empieza de cero. Lo que hab\303\255a abierto sigue en sus pesta\303\261as.", max); return 1; }
+    if (!h) { wu_copy(out, s_ag_on || s_ia_ocupado ? "El navegador ya est\303\241 con otro encargo: espera a que acabe o p\303\241ralo en su panel." : "No he podido empezar en el navegador.", max); return 1; }
+    while (s_ag_on) thread_sleep(150);
     hist_toma(); wu_copy(out, s_ag_fin[0] ? s_ag_fin : "Hecho.", max); hist_suelta(); return 1;
 }
 

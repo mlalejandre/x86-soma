@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1329_DE_CERO -->
+### «Empezar de cero» en la navegación de SOMA, y pedírsela con una frase (1329)
+
+- Un botón para que SOMA olvide las búsquedas anteriores y navegue desde una pestaña limpia. Y «quiero que uses el navegador web para…», dicho a SOMA en cualquier sitio, lo hace el navegador solo.
+
 <!-- SOMA_1328_INTERACCION -->
 ### Las pestañas responden a lo que se hace en ellas (1328)
 

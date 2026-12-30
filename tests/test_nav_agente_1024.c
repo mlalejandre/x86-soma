@@ -17,6 +17,19 @@ static int uno(int tipo, int fl, const char *nombre, const char *destino) { char
 static int ir(const char *u, const char *encargo) { struct na_accion a; memset(&a, 0, sizeof a); a.que = NA_IR; snprintf(a.texto, sizeof a.texto, "%s", u); return na_riesgo(&a, &V, "https://www.marca.com/futbol", encargo, M, sizeof M); }
 static int intro(const char *filas) { vista(filas); struct na_accion a = { NA_TECLA, 0, NA_T_INTRO, -1, "", "" }; return na_riesgo(&a, &V, "https://a.es/", "", M, sizeof M); }
 
+/* SOMA_1329_DE_CERO: lo que se le dice a SOMA, sin "quiero que uses el navegador web para", y si pide empezar de cero o seguir con lo abierto */
+static void prueba_orden(void)
+{
+    static const struct { int k; const char *q, *o; } T[] = {
+        { NA_O_HAZ, "quiero que uses el navegador web para buscar un hotel en Oviedo", "buscar un hotel en Oviedo" }, { NA_O_HAZ, "\302\277puedes usar el navegador para ver el horario del Prado?", "ver el horario del Prado?" },
+        { NA_O_HAZ, "abre el navegador web y entra en marca.com", "entra en marca.com" }, { NA_O_HAZ, "Con el navegador, mira qu\303\251 tiempo hace en Lugo", "mira qu\303\251 tiempo hace en Lugo" },
+        { NA_O_HAZ, "por favor, usa tu navegador para que compares dos m\303\263viles", "compares dos m\303\263viles" }, { NA_O_HAZ, "en renfe.com mira los trenes a Lugo", "en renfe.com mira los trenes a Lugo" },
+        { NA_O_HAZ, "navega a idealista y busca pisos", "navega a idealista y busca pisos" }, { NA_O_HAZ, "abre el navegador", "abre el navegador" }, { NA_O_HAZ, "mira fotos de cero grados", "mira fotos de cero grados" },
+        { NA_O_CERO, "Empieza de cero", 0 }, { NA_O_CERO, "empieza de cero en el navegador", 0 }, { NA_O_CERO, "reinicia el contexto del navegador", 0 }, { NA_O_CERO, "de cero", 0 },
+        { NA_O_DE_CERO, "empieza de cero y busca un hotel en Oviedo", 0 }, { NA_O_SIGUE, "en esta p\303\241gina busca el tel\303\251fono", 0 }, { NA_O_SIGUE, "sigue con el m\303\241s barato", 0 }, { NA_O_HAZ, "", "" } };
+    char o[300]; for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) { int k = na_orden(T[i].q, o, sizeof o); CK(k == T[i].k && (!T[i].o || !strcmp(o, T[i].o)), "%s: %d «%s»", T[i].q, k, o); }
+    char p[12]; na_orden("busca un hotel en Oviedo", p, sizeof p); CK(strlen(p) < sizeof p, "cabe"); CK(na_orden(0, o, sizeof o) == NA_O_HAZ && !o[0], "nada");
+}
 static void prueba_vista(void)
 {
     vista("a\t0\t10\t20\t50\t20\tUno\t\t/uno\t\nc\t516\t10\t50\t50\t20\tClave\tsecreto\t\t\ns\t0\t10\t80\t50\t20\tPais\tFrancia\t\tEspa\303\261a|Francia\n");
@@ -284,6 +297,6 @@ static void prueba_azar(void)
 }
 int main(void)
 {
-    prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_navega(); prueba_guarda(); prueba_azar();
+    prueba_orden(); prueba_vista(); prueba_respuesta(); prueba_riesgo(); prueba_hacer(); prueba_peticion(); prueba_navega(); prueba_guarda(); prueba_azar();
     printf("test_nav_agente_1024: %d bien, %d mal\n", bien, mal); return mal ? 1 : 0;
 }

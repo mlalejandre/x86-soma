@@ -106,6 +106,12 @@ struct na_manos {
     int  (*campo_bien)(void *ud);                                    /* tras pulsar un campo: 1 = el foco esta en un campo donde SOMA puede escribir */
     void (*guarda)(void *ud, int x, int y, const char *url, const char *nombre, int enlace);   /* SOMA_1121_GUARDA: lo que hay en x, y (x < 0: esa direccion; vacia: la pagina misma) */
 };
+/* SOMA_1329_DE_CERO: lo que se le ha dicho a SOMA. o: el encargo sin "quiero que uses el navegador web para..." (queda lo que hay que hacer) */
+enum { NA_O_HAZ = 0,                                               /* un encargo */
+       NA_O_CERO,                                                  /* solo empezar de cero: "empieza de cero", "reinicia el contexto del navegador" */
+       NA_O_SIGUE,                                                 /* un encargo sobre lo que ya hay abierto: "en esta pagina...", "sigue con..." */
+       NA_O_DE_CERO };                                             /* un encargo, y dice que de cero */
+int  na_orden(const char *q, char *o, uint32_t cap);
 int  na_foco_bien(const struct na_vista *v);                        /* lo que mira campo_bien, con la lista recien pedida */
 int  na_haz(const struct na_accion *a, const struct na_vista *v, const struct na_manos *m);   /* 0 = se ha dejado a medias (el foco no quedo donde debia) */
 #endif

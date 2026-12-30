@@ -1129,3 +1129,39 @@ int na_sin_ver(const struct na_vistos *w, const char *t, char *o, uint32_t cap)
     }
     return n;
 }
+
+/* SOMA_1329_DE_CERO: ver nav_agente.h */
+#define NA_PAL 14
+static int na_es(const char *w, const char *const *l) { for (; *l; l++) if (na_igual(w, *l)) return 1; return 0; }
+int na_orden(const char *q, char *o, uint32_t cap)
+{
+    static const char *const RELLENO[] = { "soma", "oye", "hola", "por", "favor", "porfa", "quiero", "quisiera", "necesito", "me", "gustaria", "podrias", "puedes", "puede", "que", "te", "pido", "a", "ver", 0 },
+        *const CON[] = { "usa", "uses", "usar", "usando", "utiliza", "utilices", "utilizar", "utilizando", "emplea", "emplees", "abre", "abras", "abrir", "con", "desde", "en", 0 },
+        *const ART[] = { "el", "tu", "mi", 0 }, *const COLA[] = { "web", "de", "internet", "soma", 0 }, *const NEXO[] = { "para", "y", "que", 0 },
+        *const CERO[] = { "empieza de cero", "empezar de cero", "empieces de cero", "comienza de cero", "de cero y", "desde cero", "partiendo de cero", "de cero en", "reinicia*", "olvida lo anterior", "olvida todo", "olvida las busquedas*", "contexto nuevo", "nuevo contexto", "borra el contexto", "limpia el contexto", 0 },
+        *const SIGUE[] = { "esta pagina", "esta web", "esta tienda", "esta pestana", "estas pestanas", "la pagina abierta", "la pestana abierta", "las pestanas abiertas", "lo que hay abierto", "lo que tengo abierto", "aqui", "sigue", "seguir", "continua", "continuar", "lo anterior", "los anteriores", "las anteriores", 0 };
+    static char t[1300]; if (!o || !cap) return NA_O_HAZ;
+    o[0] = 0; if (!q) return NA_O_HAZ;
+    while (*q == ' ') q++;
+    na_pliega(q, t, sizeof t);
+    const int cero = na_igual(t, "de cero") || na_alguna(t, CERO) != 0, sigue = !cero && na_alguna(t, SIGUE) != 0; int pal = 0;
+    const char *s = q, *corte = q; int fase = 0;                       /* 0 cortesias; 1 "usa"; 2 "el navegador"; 3 el nexo */
+    for (int i = 0; i < NA_PAL && *s && fase < 4; i++) {
+        while (*s == ' ' || *s == ',' || *s == ':' || ((unsigned char)s[0] == 0xC2 && ((unsigned char)s[1] == 0xBF || (unsigned char)s[1] == 0xA1))) s += (unsigned char)s[0] == 0xC2 ? 2 : 1;
+        const char *e = s; while (*e && *e != ' ' && *e != ',' && *e != ':') e++;
+        char crudo[40], w[44]; uint32_t n = (uint32_t)(e - s); if (n >= sizeof crudo) break;
+        for (uint32_t k = 0; k < n; k++) crudo[k] = s[k];
+        crudo[n] = 0; na_pliega(crudo, w, sizeof w);
+        if (fase == 0) { if (na_es(w, CON)) fase = 1; else if (!na_es(w, RELLENO)) break; }
+        else if (fase == 1) { if (na_igual(w, "navegador")) fase = 2; else if (!na_es(w, ART)) break; }
+        else if (fase == 2) { if (na_es(w, NEXO)) fase = 3; else if (!na_es(w, COLA)) { corte = s; break; } }
+        else { if (!na_igual(w, "que")) { corte = s; break; } }
+        s = e;
+    }
+    for (const char *z = corte; *z; z++) if (*z != ' ' && (z == corte || z[-1] == ' ')) pal++;
+    if (pal < 2) corte = q;
+    na_copia(o, cap, corte);
+    pal = 0; for (const char *z = q; *z; z++) if (*z != ' ' && (z == q || z[-1] == ' ')) pal++;
+    { static const char *const HACE[] = { "busca*", "mira*", "entra*", "compara*", "compra*", "abre", "ve", "encuentra*", "descarga*", "guarda*", "reserva*", "rellena*", 0 }; if (cero && pal <= 12 && !na_alguna(t, HACE)) return NA_O_CERO; }
+    return cero ? NA_O_DE_CERO : sigue ? NA_O_SIGUE : NA_O_HAZ;
+}

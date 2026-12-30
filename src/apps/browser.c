@@ -164,7 +164,8 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 }
 
 /* ------------------------------------------------------------ estado */
-struct tab { char pide[2048];      /* SOMA_1327: lo que se estaba abriendo cuando se dejo la pestana: al volver, se abre otra vez */ uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
+static uint32_t s_ag_ctx;                                          /* SOMA_1329_DE_CERO: a que tanda de encargos pertenece cada pestana: SOMA solo ve las de la suya */
+struct tab { uint32_t ctx; uint8_t soma; char pide[2048];      /* SOMA_1327: lo que se estaba abriendo cuando se dejo la pestana: al volver, se abre otra vez */ uint32_t id;            /* SOMA_984: el numero de su pagina en el proceso del navegador */
     char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
 enum { J_LOAD = 1, J_PESTS, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON, J_BAJA, J_AGENTE };   /* SOMA_1025: J_AGENTE */   /* SOMA_1012: J_BAJA */   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
@@ -874,7 +875,7 @@ static void hist_apunta(struct wpage *p)                         /* hilo trabaja
 
 /* ------------------------------------------------------------ cola de trabajos */
 static void start_worker(void);
-static void ag_persona(int tipo, int c); static int ag_lleva(void); static void ag_trabaja(struct wpage *p, uint32_t seq); static void ag_parar(void); static int ag_escrito(const char *t); static int s_ag_modo; static int ag_activo(void); static int ag_pide(void);   /* SOMA_1025_MODOS */
+static void ag_persona(int tipo, int c); static int ag_lleva(void); static void ag_trabaja(struct wpage *p, uint32_t seq); static void ag_parar(void); static int ag_escrito(const char *t); static int s_ag_modo; static int ag_activo(void); static int ag_pide(void); static void ag_hueco(void); static void ag_de_cero(void); static volatile int s_ag_cero; static void ag_olvida(int charla);   /* SOMA_1025_MODOS */
 static int q_mete(int type, int a, int b, int c, const char *s)
 {
     start_worker();
@@ -914,7 +915,7 @@ static void tab_save(void)
 }
 static struct tab *tab_new(void)
 {
-    struct tab *t = (struct tab *)kmalloc(sizeof *t); if (!t) return 0; memset(t, 0, sizeof *t); t->hpos = -1; static uint32_t sig; t->id = ++sig; return t;
+    struct tab *t = (struct tab *)kmalloc(sizeof *t); if (!t) return 0; memset(t, 0, sizeof *t); t->hpos = -1; static uint32_t sig; t->id = ++sig; t->ctx = s_ag_ctx; return t;
 }
 static void tab_load(int i)
 {
@@ -1748,9 +1749,10 @@ static void run_job(struct job *j)
         if (j->a >= 0 && j->a < s_ntabs && j->a != s_cur) { s_va_a = j->a; s_job_busy = 1; tab_save(); tab_load(j->a); s_job_busy = 0; s_va_a = -1; }
         break;
     case J_NEWTAB:
+        if (j->b && s_ntabs >= MAX_TABS) ag_hueco();                          /* SOMA_1329 */
         if (s_ntabs < MAX_TABS) {
             struct tab *t = tab_new(); if (!t) break;
-            s_job_busy = 1; tab_save(); s_tabs[s_ntabs] = t; s_cur = s_ntabs++;
+            t->soma = j->b != 0; s_job_busy = 1; tab_save(); s_tabs[s_ntabs] = t; s_cur = s_ntabs++;
             s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, j->s && j->s[0] ? j->s : HOME_URL, 0); s_job_busy = 0;
         }
         break;
@@ -4439,11 +4441,13 @@ static void ia_envia(void)
     static char q[sizeof s_ia_in]; memcpy(q, s_ia_in, n); q[n] = 0; for (uint32_t i = 0; i < n; i++) if (q[i] == '\n') q[i] = ' ';
     if (s_ag_modo ? ag_escrito(q) : ia_pregunta(q)) tf_set(t, "");
 }
+static const char IA_CERO[] = "Empezar de cero";                       /* SOMA_1329 */
 static int ia_parable(void); static void ia_corta(void);
 static void ia_rueda(int n) { s_ia_desq += n; if (s_ia_desq > s_ia_tope) s_ia_desq = s_ia_tope; if (s_ia_desq < 0) s_ia_desq = 0; s_ia_gen++; }
 /* en cada mirada del escritorio: lo nuevo que ha escrito el modelo (como mucho 25 veces por segundo) y el desplazamiento del panel */
 static void ia_anima(void)
 {
+    if (s_ag_cero && !s_ia_ocupado && !ag_activo()) ag_olvida(1);        /* SOMA_1329: se pidio mientras hacia algo */
     uint64_t t = web_now_ms(); int i = s_ia_viva;
     if (i >= 0 && s_ia_v.ver != s_ia_ver && t - s_ia_ms >= 40) {
         s_ia_ver = s_ia_v.ver; s_ia_ms = t; hist_toma(); if (s_ia_viva == i && i < s_ia_n && s_ia[i].estado == 0 && s_ia_v.n) { ia_escribe(i, s_ia_vt); s_ia_gen++; } hist_suelta();
@@ -4525,6 +4529,7 @@ static void ia_render(const struct geo *g, int wx, int ww)
     fb_fill_rect((uint32_t)x, (uint32_t)y, 1, (uint32_t)h, 0x002A3446);
     { const char *t = s_ag_modo == NA_MANUAL ? "Preguntar a SOMA" : "SOMA navega por ti"; tx(x + 16, y + 12, t, (int)wu_strlen(t), 15, C_TXT, 1); }
     ag_tira(x, y + 40, w);                                         /* SOMA_1025_MODOS */
+    { int bw = tx_w(IA_CERO, (int)wu_strlen(IA_CERO), 12, 0) + 20, bx = x + w - 44 - bw; fb_fill_rounded_rect(bx, y + 9, bw, 26, 13, s_ag_cero ? 0x00161D2B : 0x00222B3D); tx(bx + 10, y + 14, IA_CERO, (int)wu_strlen(IA_CERO), 12, s_ag_cero ? C_DIM : C_TXT, 0); }      /* SOMA_1329 */
     { int cx = x + w - 22, cy = y + 22; fb_line_aa((cx - 5) * 16, (cy - 5) * 16, (cx + 5) * 16, (cy + 5) * 16, 22, 0xFF8A97ADu); fb_line_aa((cx - 5) * 16, (cy + 5) * 16, (cx + 5) * 16, (cy - 5) * 16, 22, 0xFF8A97ADu); }
     int cx = x + 14;
     if (s_ag_modo == NA_MANUAL) for (int k = 0; k < 3; k++) { int bw = tx_w(IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, 0) + 20; fb_fill_rounded_rect(cx, y + 78, bw, 26, 13, s_ia_ocupado ? 0x00161D2B : 0x00222B3D); tx(cx + 10, y + 83, IA_RAPIDAS[k][0], (int)wu_strlen(IA_RAPIDAS[k][0]), 12, s_ia_ocupado ? C_DIM : C_TXT, 0); cx += bw + 6; }
@@ -4585,6 +4590,7 @@ static int ia_clic(const struct geo *g, int mx, int my, int wx, int ww)
     s_ia_foco = 1; s_url_focus = 0; s_url_all = 0; s_con_foco = 0; s_ia_gen++;
     if (in_r(mx, my, x + w - 34, y + 10, 26, 26)) { ia_alterna(); return 1; }
     if (ag_tira_clic(x, y + 40, w, mx, my)) return 1;                      /* SOMA_1025_MODOS */
+    { int bw = tx_w(IA_CERO, (int)wu_strlen(IA_CERO), 12, 0) + 20; if (in_r(mx, my, x + w - 44 - bw, y + 9, bw, 26)) { ag_de_cero(); return 1; } }      /* SOMA_1329 */
     { struct tfield *t = ia_campo();                                       /* SOMA_1026_PANEL: el campo, el microfono y enviar */
       if (tf_hit(t, mx, my)) { tf_press(t, mx, my, keyboard_shift_held()); return 1; }
       if (in_r(mx, my, s_ia_bx[0][0], s_ia_bx[0][1], 28, 28)) { (void)gui_dictado_alterna(); return 1; }
@@ -4635,10 +4641,11 @@ int browser_ia_prueba(char *o, uint32_t cap)
 
 /* SOMA_1025_MODOS: 'navegador modos': los tres modos con un guion en lugar del modelo (ni red ni clave). Las mismas paginas que en el banco
  * (tests/web/agente_1024.html): una tienda con aviso de cookies y una cesta que intenta dar ordenes al modelo. */
-static const char *const *s_guion; static volatile int s_guion_n; static int s_guion_mal;
+static const char *const *s_guion; static volatile int s_guion_n; static int s_guion_mal, s_guion_pest;
 static int guion_falso(const char *sistema, const char *pet, char *resp, uint32_t cap)
 {
     if (!wu_find(sistema, "ACCION: una sola accion") || !wu_find(pet, "ENCARGO DE LA PERSONA: compra una hogaza") || wu_find(pet, "secreto1025")) s_guion_mal++;
+    if (wu_find(pet, "PESTANAS ABIERTAS")) s_guion_pest++;                 /* SOMA_1329 */
     const char *r = s_guion[s_guion_n]; if (!r) { wu_copy(resp, "ACCION: FIN se acabo el guion", cap); return 1; }
     s_guion_n++; wu_copy(resp, r, cap); return 1;
 }
@@ -4685,7 +4692,15 @@ int browser_modos_prueba(char *o, uint32_t cap)
         MO(mo_espera(AG_NO, 60000) && s_guion_n == 3 && wu_find(s_ia[s_ia_n - 1].r, "dos opciones"), "el encargo con pestanas acaba");
         MO(s_ntabs == n0 + 1 && s_cur == c0 && wu_find(s_pg->url, "m1025a") && wu_find(s_tabs[n0]->url, "10.0.2.2:1/cesta"), "queda una pestana nueva abierta y se vuelve a la primera");
         MO(s_ag_toca == t0 && s_ia[s_ia_n - 1].estado == 1, "abrir y cambiar de pestana el modelo no cuenta como que la persona toca");
-        q_push(J_CLOSE, n0, 0, 0, 0); sp_cola();
+        /* SOMA_1329_DE_CERO: el siguiente encargo de fuera va en una pestana nueva y no ve las de antes; uno que habla de lo abierto, si; y el boton lo borra todo */
+        MO(wu_find(s_ag_ult, "hogaza") != 0, "se acuerda de que habia un encargo antes");
+        static const char *const G5[] = { "ACCION: PESTANA 1", "ACCION: FIN nada de antes", 0 }; s_guion = G5; s_guion_n = 0; s_guion_mal = 0; s_guion_pest = 0; int n1 = s_ntabs;
+        MO(browser_haz("quiero que uses el navegador web para que compra una hogaza") == 1 && mo_espera(AG_NO, 60000) && s_guion_n == 2, "pedido con una frase, sin el principio");
+        MO(!s_guion_mal && !s_guion_pest && s_ntabs == n1 + 1 && s_cur == n1 && !wu_find(s_pg->url, "m1025a"), "de cero: pestana nueva, sin lista de pestanas y sin poder volver a las de antes");
+        s_guion = G5 + 1; s_guion_n = 0; { static char L[60]; wu_copy(L, "compra una hogaza en esta pagina", sizeof L); MO(browser_haz(L) == 1 && mo_espera(AG_NO, 60000) && s_ntabs == n1 + 1, "si habla de lo que hay abierto, sigue ahi"); }
+        MO(browser_haz("empieza de cero en el navegador") == 3 && !s_ia_n, "empezar de cero borra lo hablado"); sp_cola();
+        while (s_ntabs > n0) { q_push(J_CLOSE, s_ntabs - 1, 0, 0, 0); sp_cola(); }
+        (void)n1; browser_load_url("file:///tmp/m1025a.html"); sp_espera_url("m1025a", 15000);
     }
     {   /* SOMA_1026_PANEL: el campo del panel: escribir con tildes, mover el cursor, seleccionar, cortar y pegar */
         struct tfield *t = ia_campo(); tf_set(t, ""); s_ia_foco = 1; console_inject_text("cami\303\263n rojo");

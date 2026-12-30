@@ -1230,10 +1230,10 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
     }
     if (args && soma_empieza(args, "haz") && (args[3] == 0 || args[3] == ' ')) {   /* SOMA_1025_MODOS: "navegador haz <encargo>" | "navegador haz para" */
         int browser_haz(const char *encargo); const char *q = args + 3; while (*q == ' ') q++;
-        if (!*q) { soma_str_put(out_buf, max_out, &p, "Uso: navegador haz <lo que quieras hacer> | navegador haz para"); return 1; }
+        if (!*q) { soma_str_put(out_buf, max_out, &p, "Uso: navegador haz <lo que quieras hacer> (empieza de cero; con \"sigue\" o \"en esta pagina\", con lo que hay abierto) | navegador haz de cero | navegador haz para"); return 1; }
         if (!str_eq(q, "para")) gui_open_web();
         int r = browser_haz(q);
-        soma_str_put(out_buf, max_out, &p, r == 1 ? "En marcha: lo ver\303\241s en el navegador. Los permisos se dan all\303\255." : r == 2 ? "Parando." : "SOMA ya est\303\241 ocupado en el navegador (o no hay nada que parar).");
+        soma_str_put(out_buf, max_out, &p, r == 1 ? "En marcha: lo ver\303\241s en el navegador. Los permisos se dan all\303\255." : r == 2 ? "Parando." : r == 3 ? "Hecho: el navegador empieza de cero. Lo que hab\303\255a abierto sigue en sus pesta\303\261as." : "SOMA ya est\303\241 ocupado en el navegador (o no hay nada que parar).");
         return 1;
     }
 #if defined(__x86_64__)

@@ -14,6 +14,8 @@ Diseño acordado con el autor el 23 de diciembre de 2026. Cada paso es un parche
 
 Mirar la página, desplazarla y esperar no pregunta en ningún modo.
 
+Un encargo no recuerda los anteriores. En el panel empieza en la página que se ve; con «Empezar de cero», o pedido desde fuera del navegador, en una pestaña limpia y sin saber de las demás.
+
 ## Un turno
 
 1. SOMA espera a que la página esté quieta.
@@ -62,6 +64,7 @@ Lo decide SOMA con lo que el **motor** dice del campo, del formulario y del bot�
 | 1027 | pestañas para enseñar varias opciones; lo que se le pide a SOMA en el sistema va al modo autónomo |
 | 1090 | fallos encontrados pidiéndole vuelos, ofertas, un hotel y una mesa |
 | 1121 | `GUARDA`: fotos, PDF, música y vídeos a Descargas, y leer un PDF <!-- SOMA_1121_GUARDA --> |
+| 1329 | «Empezar de cero», y pedirlo con una frase («quiero que uses el navegador web para…») <!-- SOMA_1329_DE_CERO --> |
 
 ## Qué falta
 
