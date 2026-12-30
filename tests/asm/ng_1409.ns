@@ -1,0 +1,148 @@
+# SOMA_1409_NEOSCRIPT: un programa que pasa por todo el lenguaje. Lo que escribe en OUT, y en que orden, esta en ng_1409_hace.py (TODO)
+OUT: i32 at 0xF00000
+enum Estado:
+    QUIETO
+    ANDA, SALTA
+    CAE = 10
+    FIN
+enum: ROJO, VERDE = 5, AZUL
+struct Punto:
+    x: i16
+    y: i16
+struct Obj:
+    p: Punto
+    color: u8
+    nombre: u8[5]
+    sig: ptr[Obj]
+    accion: func(ptr[Obj], i16) -> i16
+NIVEL = 3
+TAM = NIVEL * 4 + 2
+const tabla: i16[4] = [1, -2, 300, TAM]
+mapa: const u8[3][4] = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]
+senos: const fix[4] = [sen(i * 32) for i in range(4)]
+SALUDO: const u8[] = "HOLA"
+pts: const Punto[2] = [[1, 2], Punto(y=7, x=9)]
+objs: Obj[4]
+vida = 100
+puntos: u32 = 123456
+nota: fix = 2.75
+bolsa: u8[6] = [9, 8, 7]
+def suma2(o: Obj, n: i16) -> i16:
+    o.p.x += n
+    return o.p.x
+def resta2(o: ptr[Obj], n: i16) -> i16:
+    return o.p.x - n
+def largo(s: ptr[u8]) -> u16:
+    n = 0
+    while s[n]:
+        n += 1
+    return n
+def muchos(a: i16, b: i16, c: i16, d: i16, e: ptr[u8], f: ptr[u8], g: ptr[u8], h: u8 = 7) -> i32:
+    return i32(a) + b * 2 + c * 3 + d * 4 + e[0] + f[0] + g[0] + h
+@inline
+def limita(v: i16, a: i16, b: i16) -> i16:
+    if v < a:
+        return a
+    if v > b:
+        return b
+    return v
+def clase(n: i16) -> i16:
+    match n:
+        case 0:
+            return 100
+        case 1 | 2:
+            return 200
+        case ANDA + 5:
+            return 300
+        case _:
+            return 400
+def fact(n: u16) -> u32:
+    return 1 if n < 2 else fact(n - 1) * n
+def con_asm(a: i16, b: i16) -> i16:
+    r = 0
+    asm:
+        move.w  {a},d0
+        muls    {b},d0          ; comentario
+        move.w  d0,{r}
+        add.w   vida,{r}
+    return r
+asm:
+    externa: move.w #77,d0
+        rts
+extern def externa() -> i16
+def busca() -> i16:
+    for i in range(3):
+        for j in range(4):
+            if mapa[i][j] == 7:
+                return i * 10 + j
+    return -1
+def _tres(p: ptr[u8], a: i16, b: i16, c: i16) -> i32:
+    return i32(p[0]) * 1000 + a * 100 + b * 10 + c
+def mezcla(y: i16, alto: u16) -> bool:
+    return y > alto * 16 + 16
+def principal():
+    OUT = QUIETO + ANDA * 10 + SALTA * 100 + Estado.FIN * 1000
+    OUT = VERDE + AZUL
+    OUT = tabla[3] + tabla[1]
+    OUT = mapa[2][1]
+    OUT = bits(senos[1])
+    OUT = SALUDO[1]
+    OUT = pts[1].x * 10 + pts[1].y
+    OUT = vida
+    OUT = puntos
+    OUT = bits(nota)
+    OUT = bolsa[1] + bolsa[4]
+    a = objs[1]
+    a.p.x = 5
+    a.accion = suma2
+    OUT = a.accion(a, 3)
+    a.accion = resta2
+    OUT = a.accion(a, 3)
+    OUT = a.suma2(1)
+    objs[2] = objs[1]
+    objs[2].sig = a
+    OUT = objs[2].sig.p.x + objs[2].p.x
+    OUT = largo("CUATRO") + largo(&SALUDO)
+    OUT = muchos(1, 2, 3, 4, "A", "B", "C")
+    OUT = muchos(1, 2, 3, 4, "A", "B", "C", h=0)
+    OUT = limita(50, 0, 20) + limita(-4, 0, 20) * 2 + limita(7, 0, 20)
+    OUT = clase(0) + clase(2) + clase(6) + clase(50)
+    OUT = fact(10)
+    OUT = con_asm(6, 7)
+    OUT = externa()
+    OUT = busca()
+    local: i16[4]
+    for i in range(4):
+        local[i] = i * i
+    t = 0
+    for v in local:
+        if v == 1:
+            continue
+        if v == 9:
+            break
+        t += v
+    OUT = t
+    OUT = 1 if 0 <= vida < 101 and not vida == 50 else 2
+    k: u8 = 250
+    k += 10
+    OUT = k
+    p = ptr[u16](&objs)
+    OUT = p[14] if p else -1
+    OUT = alto(puntos) * 2 + bajo(puntos)
+    OUT = len(mapa) * 10 + len(mapa[0]) + sizeof(Obj)
+    x = 7.5
+    x = x * x / 2 - 1
+    OUT = int(x)
+    OUT = int(raiz(2) * 1000)
+    OUT = min(3, vida) + max(vida, 200) + abs(-5)
+    OUT = color(31, 0, 0)
+    n = 0
+    while True:
+        n += 1
+        if n > 5: break
+    OUT = n
+    s = 0
+    for i in range(3):
+        s += _tres("A", i, 2, 3)
+    OUT = s
+    OUT = 1 if mezcla(-5, 14) else 0

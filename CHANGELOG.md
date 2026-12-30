@@ -121,6 +121,13 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1409_NEOSCRIPT -->
+### NeoScript, el lenguaje de los juegos de Neo Geo (1409)
+
+- Se escribe como Python y se compila a código del 68000, sin intérprete. Cuesta de media un 118 % de lo que cuesta lo mismo escrito a mano.
+- Se puede meter ensamblador dentro de cualquier función y usar los registros de la consola como variables.
+- Los errores dicen el archivo, la línea, qué pasa y, si hay un nombre parecido, cuál. La guía está en `docs/NEOSCRIPT.md`.
+
 <!-- SOMA_1408_NEOGEO_PROYECTO -->
 ### Crear un juego de Neo Geo desde SOMA (1408)
 

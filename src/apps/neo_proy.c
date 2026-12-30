@@ -1,6 +1,7 @@
 /* SOMA_1408_NEOGEO_PROYECTO: ver neo_proy.h */
 #include "neo_proy.h"
 #include "neo_ens.h"
+#include "neo_ns.h"
 #include "neo_plantilla.h"
 
 #define KB 1024u
@@ -98,12 +99,20 @@ static int genero(const char *g)
     for (int i = 0; i < 10; i++) if (dig(g, G[i])) return i + 1;
     return 0;
 }
+/* los errores de compilar o de montar: el primero, para ensenarlo, y todos en salida/errores.txt */
+static void cuenta_err(const struct deco_es *es, struct deco_res *r, struct tx *q, int nerr, char *err, uint32_t cap)
+{
+    uint32_t k = 0; char l[300], mas[60], e2[100]; while (q->d[k] && q->d[k] != '\n' && k + 1 < sizeof l) { l[k] = q->d[k]; k++; }
+    l[k] = 0; mas[0] = 0;
+    if (nerr > 1) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, " (y "); tx_num(&t, nerr - 1); tx_pon(&t, " m\303\241s, en salida/errores.txt)"); dcp(mas, t.d ? t.d : "", sizeof mas); tx_libera(&t); }
+    derr(err, cap, l, mas, ""); (void)escribe_tx(es, r, "salida/errores.txt", q, e2, sizeof e2);
+}
 int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, char *err, uint32_t cap)
 {
     dzero(r, sizeof *r); if (cap) err[0] = 0;
     uint8_t *pt = 0; int pn = es->lee(es->ctx, "proyecto.txt", &pt);
     if (pn < 0) { derr(err, cap, "En esa carpeta no hay ning\303\272n proyecto (falta proyecto.txt).", "", ""); return DECO_E_FORMATO; }
-    char nom[64], aut[64], v[96], prin[96]; uint32_t anio = 0, ngh = 0; int gen = 0;
+    char nom[64], aut[64], aut2[8], v[96], prin[96]; uint32_t anio = 0, ngh = 0; int gen = 0;
     if (!texto_valor(pt, (uint32_t)pn, "nombre", nom, sizeof nom) || !nom[0]) dcp(nom, "Sin nombre", sizeof nom);
     if (!texto_valor(pt, (uint32_t)pn, "autor", aut, sizeof aut)) aut[0] = 0;
     if (!texto_valor(pt, (uint32_t)pn, "codigo", prin, sizeof prin) || !prin[0]) dcp(prin, "codigo/principal.asm", sizeof prin);
@@ -111,20 +120,24 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
     if (texto_valor(pt, (uint32_t)pn, "genero", v, sizeof v)) gen = genero(v);
     int hay = texto_valor(pt, (uint32_t)pn, "numero", v, sizeof v), cif = 0; const char *p = v; if (hay && *p == '$') p++;
     for (; hay && *p; p++, cif++) { int c = *p | 32, h = *p >= '0' && *p <= '9' ? *p - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (h < 0) break; ngh = ngh << 4 | (uint32_t)h; }
+    int depura = texto_valor(pt, (uint32_t)pn, "depura", aut2, sizeof aut2) && (aut2[0] | 32) == 's';
     deco_free(pt);
     if (!hay || !cif || cif > 4 || (*p && *p != ' ')) { derr(err, cap, "proyecto.txt: \"numero\" es el n\303\272mero de juego, de una a cuatro cifras (por ejemplo, 8001).", "", ""); return DECO_E_FORMATO; }
     for (const char *q = prin; *q; q++) if (*q == '"' || (*q == '.' && q[1] == '.')) { derr(err, cap, "proyecto.txt: \"codigo\" tiene que ser un archivo de la carpeta.", "", ""); return DECO_E_FORMATO; }
 
     struct nens_res n; const struct nens_def D[] = { { "PROYECTO_NUMERO", (int32_t)ngh }, { "PROYECTO_ANIO", (int32_t)anio } };
     if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 0);
-    int x = nens_monta(es, prin, D, 2, &n);
+    int x; { uint32_t k = dl(prin); if (k > 3 && dig(prin + k - 3, ".ns")) {     /* SOMA_1409_NEOSCRIPT: antes, a ensamblador */
+        struct ns_res q; x = ns_compila(es, prin, depura, D, 2, &q); int e_ = 0;
+        if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x == DECO_E_MEMORIA) derr(err, cap, "No hay memoria para compilar.", "", "");
+        else if (!x) { e_ = escribe_tx(es, r, "salida/generado.asm", &q.sal, err, cap); if (!e_) e_ = escribe_tx(es, r, "salida/indice.txt", &q.idx, err, cap); }
+        r->cambios = (uint32_t)q.nerr; ns_libera(&q); if (x || e_) return x ? x : e_;
+        dcp(prin, "salida/generado.asm", sizeof prin); if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 5);
+    } }
+    x = nens_monta(es, prin, D, 2, &n);
     if (x) {
         if (x == DECO_E_ENSAMBLA && n.err.d) {
-            uint32_t k = 0; char l[300]; while (n.err.d[k] && n.err.d[k] != '\n' && k + 1 < sizeof l) { l[k] = n.err.d[k]; k++; }
-            l[k] = 0; char mas[60]; mas[0] = 0;
-            if (n.nerr > 1) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, " (y "); tx_num(&t, n.nerr - 1); tx_pon(&t, " m\303\241s, en salida/errores.txt)"); dcp(mas, t.d ? t.d : "", sizeof mas); tx_libera(&t); }
-            derr(err, cap, l, mas, "");
-            char e2[100]; (void)escribe_tx(es, r, "salida/errores.txt", &n.err, e2, sizeof e2);
+            cuenta_err(es, r, &n.err, n.nerr, err, cap);
         } else if (x == DECO_E_MEMORIA) derr(err, cap, "No hay memoria para montar un cartucho tan grande.", "", "");
         r->cambios = (uint32_t)n.nerr; nens_libera(&n); return x;
     }

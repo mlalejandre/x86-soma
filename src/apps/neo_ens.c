@@ -29,7 +29,7 @@ struct nens {
     char global[NOM_MAX]; uint32_t rs, macro_id; int prof;
     const struct fte *f;
     int hondo, sin, adelante; char falta[NOM_MAX];                               /* la expresion: un simbolo que no existe, o que aun no ha salido en esta pasada */
-    int nerr_pas;
+    int nerr_pas; char *alias[256]; int alias_n;                                 /* SOMA_1409_NEOSCRIPT: los archivos que nombra la directiva linea */
 };
 
 /* ================================================================ utiles */
@@ -924,6 +924,13 @@ static void texto(struct nens *e, const char *t, uint32_t n, struct fte *f, cons
         }
         if (niv && pal(s, "endif", &r)) { niv--; continue; }
         if (salta_) continue;
+        if (pal(s, "linea", &r) && *sal(r) == '"') {                      /* SOMA_1409: linea "codigo/x.ns",12: lo que sigue viene de ahi (lo pone el compilador) */
+            char x[128]; if (cadena_((r = sal(r), &r), x, sizeof x) < 0 || *(r = sal(r)) != ',') { error1(e, "linea \"archivo\", numero"); continue; }
+            r++; if (fijo(e, &r, &v)) continue;
+            int k = 0; while (k < e->alias_n && !dig(e->alias[k], x)) k++;
+            if (k == e->alias_n) { if (k >= 256) continue; if (!(e->alias[k] = copia(x, dl(x)))) { e->memoria = 1; break; } e->alias_n++; }
+            f->archivo = e->alias[k]; f->linea = (uint32_t)v - 1; continue;
+        }
         /* macro nombre a, b ... endm (o "nombre macro a, b") */
         const char *nm = 0; uint32_t nn = 0; const char *par = 0;
         if (pal(s, "macro", &r)) { nm = sal(r); while (ident(nm[nn])) nn++; par = nm + nn; }
@@ -1026,7 +1033,7 @@ int nens_monta(const struct deco_es *es, const char *principal, const struct nen
     for (uint32_t i = 0; i < e->sim_cap; i++) if (e->sim[i].nom) deco_free(e->sim[i].nom);
     if (e->sim) deco_free(e->sim);
     for (uint32_t i = 0; i < e->arc_n; i++) { deco_free(e->arc[i].ruta); if (e->arc[i].d) deco_free(e->arc[i].d); }
-    deco_free(e->arc);
+    deco_free(e->arc); for (int i = 0; i < e->alias_n; i++) deco_free(e->alias[i]);
     for (uint32_t i = 0; i < e->med_n; i++) deco_free(e->med[i].ruta);
     if (e->med) deco_free(e->med);
     for (uint32_t i = 0; i < e->mac_n; i++) { deco_free(e->mac[i].nom); if (e->mac[i].par) deco_free(e->mac[i].par); }
