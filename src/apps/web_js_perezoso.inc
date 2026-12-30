@@ -111,11 +111,24 @@ static int pz_apunta(struct ps *p, struct jfi *fi, int fl, const char *src0)
     fi->pz = p->tok.start; fi->pz_fin = f + 1; fi->pz_lin = p->tok.line; fi->pz_fl = (uint16_t)fl; fi->pz_strict = (uint8_t)(p->strict != 0); fi->prv = p->prv;
     p->nperez++; p->cur = f; p->line += lin; lex(p); next(p); return 1;
 }
+static void desp_mete(struct jrt *rt, struct jn *f)
+{
+    if (rt->ndesp == rt->cdesp) { uint32_t c = rt->cdesp ? rt->cdesp * 2 : 1024; struct jn **q = (struct jn **)kmalloc((size_t)c * sizeof *q); if (q) { if (rt->ndesp) memcpy(q, rt->desp, (size_t)rt->ndesp * sizeof *q); if (rt->desp) kfree(rt->desp); rt->desp = q; rt->cdesp = c; } }
+    if (rt->ndesp < rt->cdesp) rt->desp[rt->ndesp++] = f;
+}
+/* se analiza ya. SOMA_1326: si es larga, se apunta tambien como volver a hacerlo, para poder soltarla despues: el guion principal de YouTube es una sola funcion de 10 MB que se llama
+ * una vez, y su analisis (60 MB) se quedaba para siempre */
+static void pz_entera(struct ps *p, struct jn *f, struct jfi *fi)
+{
+    const char *z = p->tok.start; const int l = p->tok.line, v = fi->nvn, c = fi->ncap; const uint8_t e = (uint8_t)(p->strict != 0);
+    f->b = parse_fn_body(p); fi->strict = p->strict;
+    if (p->spec || p->rt->de_casa || p->prev_end - z < 4000) return;
+    fi->pz0 = z; fi->pz_fin = p->prev_end; fi->pz_lin = l; fi->pz_fl = f->fl; fi->pz_strict = e; fi->prv = p->prv; fi->nvn0 = v; fi->ncap0 = c; fi->uso = p->rt->epoca; desp_mete(p->rt, f);
+}
 /* la primera llamada: ahora si */
 void js_analiza(struct jrt *rt, struct jn *f)
 {
     struct jfi *fi = (struct jfi *)f->p; if (!fi->pz) return;
-    if (rt->ndesp == rt->cdesp) { uint32_t c = rt->cdesp ? rt->cdesp * 2 : 1024; struct jn **q = (struct jn **)kmalloc((size_t)c * sizeof *q); if (q) { if (rt->ndesp) memcpy(q, rt->desp, (size_t)rt->ndesp * sizeof *q); if (rt->desp) kfree(rt->desp); rt->desp = q; rt->cdesp = c; } }
     if ((char *)__builtin_frame_address(0) < rt->stack_lo + 24 * 1024) js_throw_err(rt, E_RANGE, "Maximum call stack size exceeded");
     struct ps *p = (struct ps *)js_alloc(rt, sizeof *p); __builtin_memset(p, 0, sizeof *p);
     p->rt = rt; p->s = p->cur = p->fsrc = fi->pz; p->e = fi->pz_fin; p->line = fi->pz_lin; p->prev_regex_ok = 1; p->pereza = 1; p->strict = fi->pz_strict; p->prv = fi->prv;
@@ -125,7 +138,7 @@ void js_analiza(struct jrt *rt, struct jn *f)
     if (__builtin_setjmp(jb.jb)) { vrt->de_casa = casa; vfi->nvn = v1; vfi->ncap = v2; vfi->vh = 0; js_throw(vrt, jobjv(js_err_sintaxis(vrt, vp->err, 0, vp->err_line))); }
     p->tok.type = TK_PUNCT; next(p); struct jlx *lx = lx_nuevo(p); p->bcap = fc.top = fi->lx = lx;
     struct jn *b = parse_fn_body(p); f->b = b; fi->strict = p->strict; fi->ncap += lx->cuenta; rt->de_casa = casa;
-    fi->pz0 = fi->pz; fi->pz = 0; fi->nvn0 = v1; fi->ncap0 = v2; fi->uso = rt->epoca; if (rt->ndesp < rt->cdesp && !fi->fijo && !fi->dinamico) rt->desp[rt->ndesp++] = f;
+    fi->pz0 = fi->pz; fi->pz = 0; fi->nvn0 = v1; fi->ncap0 = v2; fi->uso = rt->epoca; if (!fi->fijo && !fi->dinamico) desp_mete(rt, f);
 }
 /* SOMA_1123_MEMORIA: lo analizado de una funcion que no se ha llamado en un rato se suelta, y si se la vuelve a llamar se analiza otra vez, como hace Chrome con su codigo. Una web
  * grande ejecuta una sola vez la mitad de lo que trae (cada modulo, su preparacion): en trivago.es eran 150 MB de analisis guardado. Se llama al empezar una recogida. Lo que

@@ -86,7 +86,7 @@ struct jprv { struct jprv *up; int n, tope; jstr **nom, **real; };   /* SOMA_101
 struct bcfn; struct bcf;      /* SOMA_1314_INSTRUCCIONES: web_js_bc_comp.inc y web_js_bc_maq.inc */
 struct jic { void *p; uint64_t num; };      /* donde estaba una propiedad la ultima vez (son los dos ultimos campos de struct jn) */
 #define JIC(n) ((struct jic *)(void *)&(n)->p)
-struct jfi { struct bcfn *bc, *bcc;      /* bc: 0 sin decidir, 1 por el arbol; bcc: el cuerpo de un generador o una async, que no se puede llamar sin mas */
+struct jfi { struct jn *solo; struct bcfn *bc, *bcc;      /* bc: 0 sin decidir, 1 por el arbol; bcc: el cuerpo de un generador o una async, que no se puede llamar sin mas */
     struct jlx *lx; uint8_t dinamico, casa, facil;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
     uint8_t uso, fijo; int nvn0, ncap0; const char *pz0;    /* SOMA_1123: cuando se llamo por ultima vez (rt->epoca); 1 = su analisis no se puede soltar; como estaba antes de analizarla (web_js_perezoso.inc) */
@@ -242,7 +242,7 @@ static inline jv jobjv(jobj *o) { jv v; v.t = JT_OBJ; v.u.n = 0; v.u.o = o; retu
 #define IS_NULLISH(v) ((v).t <= JT_NULL)
 
 /* memoria */
-void *js_alloc(struct jrt *rt, uint32_t n);
+void *js_alloc(struct jrt *rt, uint32_t n); void *js_alloc_nodo(struct jrt *rt, uint32_t n);
 /* cadenas */
 jstr *js_str_new(struct jrt *rt, const char *s, uint32_t n);
 /* SOMA_186 */
@@ -269,7 +269,7 @@ uint32_t js_heap_total(struct jrt *rt);
 uint32_t js_heap_uso(struct jrt *rt);
 void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
-uint32_t js_gc_live(struct jrt *rt);
+int js_modo(int m); extern uint32_t js_med[6]; uint32_t js_gc_live(struct jrt *rt);
 void     js_gc_pausas(struct jrt *rt, uint32_t o[6]);   /* SOMA_1311 */
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);
 int      js_is_big(jv v);
@@ -378,7 +378,7 @@ int js_instancia(struct jrt *rt, jv v, jv ctor);
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg);
 jobj *js_err_sintaxis(struct jrt *rt, const char *msg, const char *name, int line);
 const char *js_corto(struct jrt *rt, jv v, char *o, uint32_t m); void js_no_iterable(struct jrt *rt, jv v); void js_no_desestr(struct jrt *rt, jv v);
-const char *js_texto(struct jrt *rt, const struct jn *n, char *o, uint32_t m);
+const char *js_texto(struct jrt *rt, const struct jn *n, char *o, uint32_t m); const char *js_texto_de(struct jrt *rt, const char *p, uint32_t n, char *o, uint32_t m);
 const char *js_ingles(const struct jrt *rt, const char *s);   /* SOMA_1324 (web_js_ingles.inc) */
 int   js_instanceof(struct jrt *rt, jv v, jv ctor);
 /* iteracion */

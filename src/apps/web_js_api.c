@@ -128,13 +128,21 @@ static void report(struct jrt *rt, jv exc)
     if (try_call(rt, rep_fn, &r, &e2) != 0) wu_copy(buf, "Uncaught (excepcion no representable)", sizeof buf);
     js_log(rt, 2, buf);
 }
+/* SOMA_1326_MEMORIA_JS: o[0..5] = js_med, o[6] = KB que usa el JavaScript de esta pagina, o[7] = 1 si va por instrucciones; y se empieza de nuevo. modo: 0 nada, 1 las paginas que se abran desde ahora
+ * van por el arbol, 2 por instrucciones */
+void wjs_medidas(struct wjs *js, uint32_t o[8], int modo)
+{
+    memcpy(o, js_med, sizeof js_med); memset(js_med, 0, sizeof js_med); o[6] = js ? js_gc_live(&js->rt) >> 10 : 0; o[7] = (uint32_t)js_modo(modo);
+}
 struct pcall { struct jrt *rt; void (*fn)(struct jrt *, void *); void *ud; int rc; int nested; };
 static void pcall_body(void *p)
 {
     struct pcall *c = (struct pcall *)p; jv exc;
     const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g; const int nido = c->rt->nido; c->rt->nido = c->nested;
     if (!c->nested) { c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
+    const uint64_t t0 = c->nested ? 0 : web_now_ms();
     if (try_call(c->rt, c->fn, c->ud, &exc) != 0) { report(c->rt, exc); c->rc = -1; }
+    if (!c->nested) { const uint32_t ms = (uint32_t)(web_now_ms() - t0); if (ms > 16) js_med[0]++; if (ms > js_med[1]) js_med[1] = ms; }      /* SOMA_1326 */
     c->rt->guion = g; c->rt->guion_prof = gp; c->rt->nido = nido;
 }
 static int pcall(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud)
@@ -302,6 +310,10 @@ void wjs_set_ready(struct wjs *js, const char *st) { pcall(js, do_ready, (void *
 int wjs_heap_used(struct wjs *js) { uint32_t t = js_heap_total(&js->rt); return t > 0x7FFFFFFFu ? 0x7FFFFFFF : (int)t; }
 int wjs_halted(struct wjs *js) { return js->rt.halted; }
 uint32_t wjs_formas(struct wjs *js) { return js->rt.nformas; }
+#if defined(BANCO_PILAS)
+static void censo_fn(struct jrt *rt, void *u) { extern void js_gc_censo(struct jrt *); (void)u; js_gc_censo(rt); }
+void wjs_censo(struct wjs *js) { pcall(js, censo_fn, 0); }
+#endif
 void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes) { if (collections) *collections = js_gc_count(&js->rt); if (live_bytes) *live_bytes = js_gc_live(&js->rt); }   /* SOMA 189 */
 void wjs_gc_pausas(struct wjs *js, uint32_t o[6]) { js_gc_pausas(&js->rt, o); }   /* SOMA_1311 */
 void wjs_set_url(struct wjs *js, const char *url) { if (js->rt.doc && js->rt.dom) js_dom_set_url(&js->rt, url); }

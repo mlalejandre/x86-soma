@@ -108,6 +108,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_ELEMS,             /* SOMA_1023_ELEMENTOS: respuesta: lo que se puede pulsar de lo que se ve, como texto (web_elems.inc) */
     W3C_GUARDA,            /* SOMA_1121_GUARDA: a = {x, y, perm}; datos = direccion \0 nombre: empieza a guardar lo que hay ahi (wp_guarda) */
     W3C_GUARDA_VA,         /* SOMA_1121_GUARDA: respuesta: como va: un octeto ('0' + wp_guarda_va) y lo que dice */
+    W3C_MEDIDAS,           /* SOMA_1326_MEMORIA_JS: a = {modo}: 0 -> respuesta: que ha parado la pagina y en que se va la memoria, como texto (wp_medidas), y vuelta a empezar; 1 y 2: el JavaScript de las paginas que se abran, por el arbol o por instrucciones */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */

@@ -58,6 +58,7 @@ static void *alloc2(struct jrt *rt, uint32_t n, int atomic)
 }
 void *js_alloc(struct jrt *rt, uint32_t n) { return alloc2(rt, n, 0); }
 static void *js_alloc_raw(struct jrt *rt, uint32_t n) { return alloc2(rt, n, 2); }
+void *js_alloc_nodo(struct jrt *rt, uint32_t n) { return alloc2(rt, n, 3); }      /* SOMA_1326: el analisis de un programa, que se suelta en cuanto esta traducido */
 void *js_alloc_atomic(struct jrt *rt, uint32_t n) { return alloc2(rt, n, 1); }   /* bloque sin punteros (texto): el recolector no lo recorre */
 /* SOMA_344_JS: las cadenas. Construir una cadena con += en un bucle (lo que hacen las paginas para montar HTML) era cuadratico y con
  * una constante enorme: cada concatenacion calculaba la huella de la cadena ENTERA byte a byte, ponia a cero la memoria que iba a
@@ -218,8 +219,10 @@ static uint32_t texto_n(struct jrt *rt, const struct jn *n, char *o, uint32_t m,
     if (n->t == N_THIS) return wu_copy(o, "this", m);
     if (n->t == N_NUM) return wu_copy(o, js_num_to_str(rt, n->num)->d, m);
     if (n->t == N_CALL) { k = texto_n(rt, n->a, o, m - 8, prof + 1); return k + wu_copy(o + k, "(...)", m - k); }
+    if ((n->t == N_ARRAY || n->t == N_OBJECT) && !n->a) return wu_copy(o, n->t == N_ARRAY ? "[]" : "{}", m);
+    if (n->t == N_STR && n->str && !ES_SIM(n->str)) { o[k++] = '"'; k += wu_copy(o + k, n->str->d, m - 3); o[k++] = '"'; o[k] = 0; return k; }
     if (n->t != N_MEMBER) return wu_copy(o, nada, m);
-    k = texto_n(rt, n->a, o, m / 2, prof + 1);
+    k = texto_n(rt, n->a, o, m - 16, prof + 1);
     if (n->fl & NF_SHORT) { o[k++] = '.'; return k + wu_copy(o + k, n->b->str ? n->b->str->d : "?", m - k); }
     if (n->b->t == N_IDENT || n->b->t == N_NUM) { o[k++] = '['; k += texto_n(rt, n->b, o + k, m - k - 2, prof + 1); o[k++] = ']'; o[k] = 0; return k; }
     return wu_copy(o, nada, m);
@@ -244,6 +247,15 @@ const char *js_texto(struct jrt *rt, const struct jn *n, char *o, uint32_t m)
 {
     if (!rt->ingles) { const struct jstr *s = !n ? 0 : n->t == N_IDENT ? n->str : n->t == N_MEMBER && (n->fl & NF_SHORT) ? n->b->str : 0; return s ? s->d : "la expresion"; }
     texto_n(rt, n, o, m, 0); return o;
+}
+/* lo mismo, desde el programa como esta escrito (de una funcion ya traducida no queda el arbol) */
+const char *js_texto_de(struct jrt *rt, const char *p, uint32_t n, char *o, uint32_t m)
+{
+    if (!p || !n) return js_texto(rt, 0, o, m);
+    uint32_t i = 0; while (i < n && (wu_isalnum(p[i]) || p[i] == '_' || p[i] == '$' || p[i] == '.' || p[i] == '#')) i++;
+    if (i == n) { if (!rt->ingles) while (i > 0 && p[i - 1] != '.') i--; else i = 0; const uint32_t k = n - i < m - 1 ? n - i : m - 1; memcpy(o, p + i, k); o[k] = 0; return o; }
+    int l = 0; char e[160]; struct jn *g = js_parse(rt, p, n, &l, e, sizeof e), *x = g ? g->b : 0; if (x && x->t == N_EXPR) x = x->a;
+    return js_texto(rt, x, o, m);
 }
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg)
 {
@@ -1967,6 +1979,9 @@ uint32_t g_bc_llamadas, g_bc_arbol, g_bc_funs, g_bc_nofuns; uint64_t g_bc_bytes;
 static __attribute__((noinline)) jv make_closure(struct jrt *rt, struct jn *fn, struct scope *sc, jobj *home)
 {
     jobj *f = js_obj_new(rt, (fn->fl & NF_GEN) && rt->p_genfn ? ((fn->fl & NF_ASYNC) ? rt->p_agenfn : rt->p_genfn) : ((fn->fl & NF_ASYNC) && rt->p_asyncfn) ? rt->p_asyncfn : rt->p_function);   /* SOMA_531: AsyncFunction */
+    if (fn->next) {                                                      /* SOMA_1326: una funcion hecha recorriendo el arbol llevaba detras el resto de el: la suya, suelta */
+        struct jfi *fi = (struct jfi *)fn->p; if (!fi->solo) { fi->solo = (struct jn *)js_alloc(rt, sizeof *fn); *fi->solo = *fn; fi->solo->next = 0; } fn = fi->solo;
+    }
     f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home; scope_capta(sc);   /* SOMA_1028_AMBITOS */
     return jobjv(f);
 }

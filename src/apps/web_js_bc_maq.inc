@@ -24,9 +24,10 @@ struct bcts { char *stop; struct scope *sc; };                        /* lo que 
 struct bcit { jv it, nx; void *p; jobj *o; const struct jforma *fo; uint32_t i, np; uint8_t tipo, asinc; };        /* un for-of o un for-in, en 5 registros */
 _Static_assert(sizeof(struct bcts) <= sizeof(jv) && sizeof(struct bcit) <= 5 * sizeof(jv), "registros");
 
+static int bc_modo = -1;                                               /* SOMA_1326: lo que se haya pedido con 'navegador js' */
 static int bc_si(void)                                                 /* soma.jsinstr=off: todo por el arbol. En el banco, BANCO_JS=arbol */
 {
-    static int v = -1; if (v >= 0) return v;
+    static int v = -1; if (bc_modo >= 0) return bc_modo; if (v >= 0) return v;
 #if defined(WEB_HOST_TEST)
     extern char *getenv(const char *); const char *e = getenv("BANCO_JS"); v = !(e && e[0] == 'a') && !web_feat_off("jsinstr");
 #else
@@ -34,6 +35,7 @@ static int bc_si(void)                                                 /* soma.j
 #endif
     return v;
 }
+int js_modo(int m) { if (m == 1 || m == 2) bc_modo = m - 1; return bc_si(); }
 static int bc_prepara(struct jrt *rt)
 {
     if (rt->rp) return 1;
@@ -59,9 +61,9 @@ void js_bc_lineas(struct jrt *rt)
 }
 static __attribute__((noinline, noreturn)) void bc_no_fun(struct jrt *rt, jv f, const char *que)
 {
-    (void)f; struct bcf *fr = rt->fr; uint32_t pc = (uint32_t)(fr->pc - fr->f->code) - 1; struct jn *n = 0; char t[180];
-    for (uint32_t i = 0; i < fr->f->nnom; i++) if (fr->f->nom[i].pc == pc) n = fr->f->nom[i].n;
-    js_throw_err(rt, E_TYPE, que, js_texto(rt, n, t, sizeof t)); __builtin_unreachable();
+    (void)f; struct bcf *fr = rt->fr; uint32_t pc = (uint32_t)(fr->pc - fr->f->code) - 1; const struct bcnom *n = 0; char t[180];
+    for (uint32_t i = 0; i < fr->f->nnom; i++) if (fr->f->nom[i].pc == pc) n = &fr->f->nom[i];
+    js_throw_err(rt, E_TYPE, que, js_texto_de(rt, n ? n->p : 0, n ? n->n : 0, t, sizeof t)); __builtin_unreachable();
 }
 static __attribute__((noinline)) void bc_ambito(struct jrt *rt, struct bcf *n)
 {

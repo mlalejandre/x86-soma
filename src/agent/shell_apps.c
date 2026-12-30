@@ -1267,16 +1267,23 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
     }
+    if (args && (soma_empieza(args, "js arbol") || soma_empieza(args, "js instrucciones"))) {      /* SOMA_1326_MEMORIA_JS: para saber si un fallo es de las instrucciones, sin reiniciar */
+        static char mt[600]; int browser_medidas(int modo, char *o, uint32_t cap);
+        if (browser_medidas(args[3] == 'a' ? 1 : 2, mt, sizeof mt) <= 0) soma_str_put(out_buf, max_out, &p, "El navegador no est\303\241 abierto."); else soma_str_put(out_buf, max_out, &p, mt);
+        return 1;
+    }
     if (args && soma_empieza(args, "fluidez")) {                    /* SOMA_1297_RITMO: "navegador fluidez": empieza a medir; la segunda vez, el informe */
         void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset);
         struct w3_fluidez f; web_r3_fluidez(&f, 1); uint32_t mx = 0, n = 0, le = 0, me = 0; web_r3_rueda_stats(&mx, &n, &le, &me, 1);
+        static char mt[1200]; int browser_medidas(int modo, char *o, uint32_t cap); const int hay = browser_medidas(0, mt, sizeof mt);      /* SOMA_1326: lo que cuenta el motor; tambien empieza de nuevo */
         if (!f.t0 || f.ms > 600000u) { soma_str_put(out_buf, max_out, &p, "Midiendo el navegador. \303\232salo con normalidad (mueve el rat\303\263n, pulsa, escribe, desplaza) y vuelve a escribir navegador fluidez."); return 1; }
-        static char o[900]; uint32_t k = 0; static const char *const Q[2] = { "\n  mover el rat\303\263n: ", "\n  clics y teclas: " };
+        static char o[2000]; uint32_t k = 0; static const char *const Q[2] = { "\n  mover el rat\303\263n: ", "\n  clics y teclas: " };
         #define FL_T(t) soma_str_put(o, sizeof o, &k, t)
         #define FL_N(v) do { char d_[12]; int i_ = 11; uint32_t v_ = (v); d_[i_] = 0; do d_[--i_] = (char)('0' + v_ % 10); while (v_ /= 10); FL_T(&d_[i_]); } while (0)
         FL_T("Fluidez del navegador: "); FL_N(f.ms / 1000); FL_T(" s"); FL_T("\n  fotogramas: "); FL_N(f.cuadros); FL_T(" ("); FL_N(f.ms ? (uint32_t)((uint64_t)f.cuadros * 1000u / f.ms) : 0); FL_T(" por segundo); pintar cada uno: media "); FL_N(f.cuadros ? f.pinta / f.cuadros : 0); FL_T(" ms, el peor "); FL_N(f.pinta_peor); FL_T(" ms");
         for (int i = 0; i < 2; i++) { FL_T(Q[i]); FL_N(f.n[i]); FL_T(" veces; el motor tarda de media "); FL_N(f.n[i] ? f.suma[i] / f.n[i] : 0); FL_T(" ms, el peor "); FL_N(f.peor[i]); FL_T(" ms; de m\303\241s de 16 ms: "); FL_N(f.mas16[i]); FL_T("; de m\303\241s de 50: "); FL_N(f.mas50[i]); }
         FL_T("\n  desplazarse: sin pintar a tiempo "); FL_N(n); FL_T(" veces, la peor "); FL_N(mx); FL_T(" ms\n");
+        if (hay > 0) FL_T(mt);
         #undef FL_T
         #undef FL_N
         soma_str_put(out_buf, max_out, &p, o); return 1;

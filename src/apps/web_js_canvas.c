@@ -749,9 +749,9 @@ static void parse_font(struct cvst *st, const char *f)
             /* familia: el resto */
             const char *fam = p; fz = p; int serif = 0, mono = 0;
             for (const char *z = fam; *z; z++) {
-                if ((z[0] == 's' || z[0] == 'S') && !memcmp(z + 1, "erif", 4) && !(z >= fam + 5 && !memcmp(z - 5, "sans-", 5))) serif = 1;
-                if (!memcmp(z, "Times", 5) || !memcmp(z, "Georgia", 7)) serif = 1;
-                if (!memcmp(z, "mono", 4) || !memcmp(z, "Courier", 7) || !memcmp(z, "Consolas", 8)) mono = 1;
+                if ((z[0] == 's' || z[0] == 'S') && wu_strneq(z + 1, "erif", 4) && !(z >= fam + 5 && !memcmp(z - 5, "sans-", 5))) serif = 1;
+                if (wu_strneq(z, "Times", 5) || wu_strneq(z, "Georgia", 7)) serif = 1;
+                if (wu_strneq(z, "mono", 4) || wu_strneq(z, "Courier", 7) || wu_strneq(z, "Consolas", 8)) mono = 1;
             }
             if (mono) fl |= WF_MONO; else if (serif) fl |= WF_SERIF;
             break;

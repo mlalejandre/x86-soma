@@ -19,6 +19,7 @@
 #define GC_CHUNK   (64u << 10)
 #define GC_HDR     576u                       /* cabecera del trozo (mapa de 4096 bits) alineada a 64 */
 #define GC_NCLS    28
+#define GC_SITIOS  3                          /* SOMA_1326: 0 lo normal, 1 textos (no se recorren), 2 el analisis de los programas: vive poco, y en trozos aparte se devuelven enteros */
 #define GC_MAXSMALL 2048u
 #define GC_COLA 16                            /* potencia de 2 */
 #define GC_KEEP_EMPTY 32                      /* trozos vacios que se conservan tras un barrido */
@@ -27,22 +28,22 @@
 #define GC_QUAR 1                             /* pruebas con ASan: HL_GC_QUAR=1 no reutiliza lo liberado (cuarentena) para cazar el primer acceso */
 #undef GC_HDR
 #define GC_HDR 1088u
-struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint16_t tope; uint64_t mark[64]; uint64_t dead[64]; };
+struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint16_t tope; uint8_t sitio; uint64_t mark[64]; uint64_t dead[64]; };
 #else
 /* SOMA_1311_MEMORIA: nblocks: los bloques que ya se han dado alguna vez; tope: los que caben. Los de detras de nblocks no se han tocado */
-struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint16_t tope; uint64_t mark[64]; };
+struct gchunk { uint32_t bsize, nblocks, nmarked, inv; uint8_t atomic, cls; uint16_t tope; uint8_t sitio; uint64_t mark[64]; };
 #endif
 struct glarge { uint32_t size; uint8_t mark, atomic; uint16_t pad; uint64_t pad2; };   /* 16 bytes: los datos quedan alineados */
 struct gment { char *p; uint32_t n; };
 struct jgc {
     struct gchunk **chunks; uint32_t nchunks, capchunks;
     struct glarge **large; uint32_t nlarge, caplarge; int large_sorted;
-    void *freel[2][GC_NCLS]; struct gchunk *avanza[2][GC_NCLS];     /* SOMA_1311: el trozo nuevo que se va repartiendo de principio a fin, sin enlazar antes sus bloques */
+    void *freel[GC_SITIOS][GC_NCLS]; struct gchunk *avanza[GC_SITIOS][GC_NCLS];     /* SOMA_1311: el trozo nuevo que se va repartiendo de principio a fin, sin enlazar antes sus bloques */
     uint64_t committed, large_bytes, free_bytes;
     uint64_t alloc_since, threshold, live_last;
     uintptr_t lo, hi;
     struct gment *ms; uint32_t msp, mcap; int overflow;
-    int running, disabled, quar; uint32_t stress, stress_n, collections;
+    int running, disabled, quar, quieto; uint32_t stress, stress_n, collections;
     uint32_t ms_tot, ms_peor, mide[4];     /* SOMA_1311: lo que han durado las recogidas: en total, la peor, y cuantas de menos de 5 ms, de 16, de 50 y de mas */
     struct gpar *par;                      /* SOMA_1031_NUCLEOS: durante una recogida repartida */
     struct gchunk **mapa; uintptr_t mapa0; uint32_t mapan;       /* SOMA_1004: durante una recogida: por cada 64 KiB de memoria, el trozo que empieza ahi */
@@ -91,6 +92,7 @@ static int gc_enabled_cfg(void)
     return 1;
 #endif
 }
+uint32_t js_med[6];      /* SOMA_1326_MEMORIA_JS: tareas de JavaScript de mas de 16 ms, la mas larga; recogidas, ms en total, la peor y cuantas de 16 ms o mas: de todas las paginas, hasta que se pregunta */
 static struct jgc *gc_get(struct jrt *rt)
 {
     if (rt->gc) return (struct jgc *)rt->gc;
@@ -202,7 +204,7 @@ static uint32_t gp_min(void) { extern char *getenv(const char *); static int v =
 #endif
 struct gpar {
     struct jgc *g; struct gment *fondo; volatile uint32_t nf; volatile int cerrojo, activos, fin, desborda, fase, turno; int na, h[WH_N];
-    volatile uint32_t sig; struct glib { void *cab[2][GC_NCLS], *cola[2][GC_NCLS]; uint64_t libre; } l[1 + WH_N]; struct gment *pila[1 + WH_N];
+    volatile uint32_t sig; struct glib { void *cab[GC_SITIOS][GC_NCLS], *cola[GC_SITIOS][GC_NCLS]; uint64_t libre; } l[1 + WH_N]; struct gment *pila[1 + WH_N];
 };
 static inline void gp_toma(struct gpar *P) { while (__atomic_exchange_n(&P->cerrojo, 1, __ATOMIC_ACQUIRE)) while (P->cerrojo) __asm__ volatile ("pause"); }
 static inline void gp_deja(struct gpar *P) { __atomic_store_n(&P->cerrojo, 0, __ATOMIC_RELEASE); }
@@ -364,12 +366,12 @@ static void gp_barre(struct gpar *P, int yo)
     struct jgc *g = P->g; struct glib *l = &P->l[yo];
     for (uint32_t i; (i = __atomic_fetch_add(&P->sig, 16, __ATOMIC_RELAXED)) < g->nchunks; ) for (uint32_t f = i + 16 < g->nchunks ? i + 16 : g->nchunks; i < f; i++) {
         struct gchunk *c = g->chunks[i]; if (!c->nmarked) continue;
-        char *d = gc_data(c); void *h = l->cab[c->atomic][c->cls], *cola = l->cola[c->atomic][c->cls]; uint32_t n = 0;
+        char *d = gc_data(c); void *h = l->cab[c->sitio][c->cls], *cola = l->cola[c->sitio][c->cls]; uint32_t n = 0;
         for (uint32_t k = c->nblocks; k-- > 0; ) {
             if (c->mark[k >> 6] & (1ull << (k & 63))) continue;
             char *b = d + (size_t)k * c->bsize; GC_UNPOISON(b, c->bsize); lib_pon(b, h); if (!h) cola = b; h = b; n++; GC_POISON(b + sizeof(void *), c->bsize - sizeof(void *));
         }
-        l->cab[c->atomic][c->cls] = h; l->cola[c->atomic][c->cls] = cola; l->libre += (uint64_t)n * c->bsize; memset(c->mark, 0, sizeof c->mark);
+        l->cab[c->sitio][c->cls] = h; l->cola[c->sitio][c->cls] = cola; l->libre += (uint64_t)n * c->bsize; memset(c->mark, 0, sizeof c->mark);
     }
 }
 static void gp_barrido(struct jgc *g)
@@ -377,13 +379,19 @@ static void gp_barrido(struct jgc *g)
     struct gpar *P = g->par; __atomic_store_n(&P->fase, 1, __ATOMIC_RELEASE); gp_barre(P, 0); int mal = 0;
     for (int i = 0; i < P->na; i++) if (P->h[i] >= 0) { int q; while ((q = wh_sigue(P->h[i])) == 1) __asm__ volatile ("pause"); if (q < 0) mal = 1; }
     if (mal) { for (int i = 0; i <= WH_N; i++) memset(&P->l[i], 0, sizeof P->l[i]); }     /* se murio barriendo: sus listas pueden estar a medias. Se pierden los huecos hasta la siguiente recogida, nada mas */
-    for (int i = 0; i <= WH_N; i++) for (int a = 0; a < 2; a++) for (int c = 0; c < GC_NCLS; c++) if (P->l[i].cab[a][c]) { GC_UNPOISON(P->l[i].cola[a][c], sizeof(void *)); lib_pon(P->l[i].cola[a][c], g->freel[a][c]); g->freel[a][c] = P->l[i].cab[a][c]; }
+    for (int i = 0; i <= WH_N; i++) for (int a = 0; a < GC_SITIOS; a++) for (int c = 0; c < GC_NCLS; c++) if (P->l[i].cab[a][c]) { GC_UNPOISON(P->l[i].cola[a][c], sizeof(void *)); lib_pon(P->l[i].cola[a][c], g->freel[a][c]); g->freel[a][c] = P->l[i].cab[a][c]; }
     for (int i = 0; i <= WH_N; i++) g->free_bytes += P->l[i].libre;
 }
 #endif
+#if defined(BANCO_PILAS)
+static struct { const void *p; struct jrt *rt; uint32_t n; void *de[16]; } *s_censo; static uint32_t s_ncenso, s_ccenso;
+static void censo_quita(struct jrt *rt) { uint32_t w = 0; for (uint32_t i = 0; i < s_ncenso; i++) if (s_censo[i].rt != rt || js_gc_marcado(rt, s_censo[i].p)) s_censo[w++] = s_censo[i]; s_ncenso = w; }
+#else
+#define censo_quita(rt) ((void)0)
+#endif
 static void sweep(struct jgc *g)
 {
-    for (int a = 0; a < 2; a++) for (int c = 0; c < GC_NCLS; c++) g->freel[a][c] = 0;
+    for (int a = 0; a < GC_SITIOS; a++) for (int c = 0; c < GC_NCLS; c++) g->freel[a][c] = 0;
     g->free_bytes = 0; uint32_t w = 0, empty = 0; int ya = 0;
 #if defined(SOMA_HILOS)
     if (g->par) { gp_barrido(g); kfree(g->par); g->par = 0; ya = 1; }
@@ -393,7 +401,7 @@ static void sweep(struct jgc *g)
         if ((i & 63) == 63) wu_tick();
         if (!c->nmarked && ++empty > GC_KEEP_EMPTY) { GC_UNPOISON(c, GC_CHUNK); g->committed -= GC_CHUNK; kfree(c); continue; }
         if (ya && c->nmarked) { c->nmarked = 0; g->chunks[w++] = c; continue; }      /* SOMA_1031: este ya esta barrido */
-        char *d = gc_data(c); void **head = &g->freel[c->atomic][c->cls]; void *h = *head;
+        char *d = gc_data(c); void **head = &g->freel[c->sitio][c->cls]; void *h = *head;
         for (uint32_t k = c->nblocks; k-- > 0; ) {
             if (c->mark[k >> 6] & (1ull << (k & 63))) continue;
             char *b = d + (size_t)k * c->bsize;
@@ -451,7 +459,7 @@ static void mapa_quita(struct jgc *g) { if (g->mapa) kfree(g->mapa); g->mapa = 0
 /* SOMA_1311: antes de barrer: lo que quede sin dar de los trozos nuevos pasa por el barrido como cualquier hueco (y el trozo puede devolverse) */
 static void avanza_cierra(struct jgc *g)
 {
-    for (int a = 0; a < 2; a++) for (int c = 0; c < GC_NCLS; c++) if (g->avanza[a][c]) { g->avanza[a][c]->nblocks = g->avanza[a][c]->tope; g->avanza[a][c] = 0; }
+    for (int a = 0; a < GC_SITIOS; a++) for (int c = 0; c < GC_NCLS; c++) if (g->avanza[a][c]) { g->avanza[a][c]->nblocks = g->avanza[a][c]->tope; g->avanza[a][c] = 0; }
 }
 void js_gc_collect(struct jrt *rt)
 {
@@ -478,7 +486,7 @@ void js_gc_collect(struct jrt *rt)
     }
     (void)js_co_gc_vivas(rt, 1);
     if (rt->al_podar) rt->al_podar(rt);
-    js_codigo_poda(rt); js_formas_poda(rt);
+    js_codigo_poda(rt); js_formas_poda(rt); censo_quita(rt);
     mapa_quita(g); avanza_cierra(g); sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;
@@ -486,6 +494,7 @@ void js_gc_collect(struct jrt *rt)
     if (g->mcap > (1u << 20)) { kfree(g->ms); g->ms = 0; g->mcap = 0; }
     g->running = 0;
     { uint32_t ms = (uint32_t)(web_now_ms() - t0); g->ms_tot += ms; if (ms > g->ms_peor) g->ms_peor = ms; g->mide[ms < 5 ? 0 : ms < 16 ? 1 : ms < 50 ? 2 : 3]++;
+      js_med[2]++; js_med[3] += ms; if (ms > js_med[4]) js_med[4] = ms; if (ms >= 16) js_med[5]++;      /* SOMA_1326 */
 #if defined(WEB_HOST_TEST) && defined(SOMA_HILOS)
       g_gc_ms += ms;
 #endif
@@ -508,9 +517,13 @@ void js_gc_ocio(struct jrt *rt)
 {
     struct jgc *g = (struct jgc *)rt->gc; if (!g || g->running || g->disabled) return;
     uint64_t m = g->live_last / 3; if (m < (12u << 20)) m = 12u << 20;
-    if (g->alloc_since >= m) js_gc_collect(rt);
+    /* SOMA_1326: y si la pagina lleva tres ratos libres sin hacer casi nada, una vez, para soltar lo analizado y traducido que ya no se usa: lo de arrancar */
+    const uint64_t t = web_now_ms(); if (t - rt->epoca_t >= 3000u) { rt->epoca_t = t; rt->epoca++; }
+    if (g->alloc_since >= m) { js_gc_collect(rt); g->quieto = 0; return; }
+    if (g->alloc_since >= (8u << 20)) g->quieto = 0;
+    if (g->quieto < 3 && ++g->quieto == 3 && g->live_last > (24u << 20)) js_gc_collect(rt);
 }
-static int add_chunk(struct jgc *g, int cls, int atomic)
+static int add_chunk(struct jgc *g, int cls, int sitio)
 {
     if (g->nchunks == g->capchunks) {
         uint32_t nc = g->capchunks ? g->capchunks * 2 : 256; struct gchunk **na = (struct gchunk **)kmalloc((size_t)nc * sizeof *na); if (!na) return 0;
@@ -519,22 +532,26 @@ static int add_chunk(struct jgc *g, int cls, int atomic)
         g->chunks = na; g->capchunks = nc;
     }
     struct gchunk *c = (struct gchunk *)kmalloc(GC_CHUNK); if (!c) return 0;
-    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->atomic = (uint8_t)atomic; c->tope = (uint16_t)((GC_CHUNK - GC_HDR - 63) / c->bsize); c->inv = 0xFFFFFFFFu / c->bsize + 1;
+    memset(c, 0, GC_HDR); c->bsize = gc_cls_size(cls); c->cls = (uint8_t)cls; c->sitio = (uint8_t)sitio; c->atomic = sitio == 1; c->tope = (uint16_t)((GC_CHUNK - GC_HDR - 63) / c->bsize); c->inv = 0xFFFFFFFFu / c->bsize + 1;
     uint32_t i = g->nchunks; while (i > 0 && (uintptr_t)g->chunks[i - 1] > (uintptr_t)c) { g->chunks[i] = g->chunks[i - 1]; i--; }
     g->chunks[i] = c; g->nchunks++; g->committed += GC_CHUNK;
     if ((uintptr_t)c < g->lo) g->lo = (uintptr_t)c;
     if ((uintptr_t)c + GC_CHUNK > g->hi) g->hi = (uintptr_t)c + GC_CHUNK;
     /* SOMA_1311: enlazar aqui todos sus bloques tocaba los 64 KiB enteros antes de usar el primero */
-    GC_POISON(gc_data(c), (size_t)c->tope * c->bsize); g->avanza[atomic][cls] = c; g->free_bytes += (uint64_t)c->tope * c->bsize;
+    GC_POISON(gc_data(c), (size_t)c->tope * c->bsize); g->avanza[sitio][cls] = c; g->free_bytes += (uint64_t)c->tope * c->bsize;
     return 1;
 }
 
 /* Reserva n bytes puestos a cero (0 = sin memoria en el nucleo). atomic: el bloque no contiene punteros. */
+#if defined(BANCO_PILAS)
+#define js_gc_alloc js_gc_alloc_x
+static
+#endif
 void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
 {
     struct jgc *g = gc_get(rt); if (!g) return 0;
     int nozero = atomic == 2;                         /* SOMA_344_JS: 2 = sin punteros y sin poner a cero (cadenas: se rellenan enteras) */
-    atomic = atomic ? 1 : 0;
+    const int sitio = atomic == 3 ? 2 : atomic ? 1 : 0; atomic = sitio == 1;
     if (g->stress && rt->in_task && !g->running && ++g->stress_n >= g->stress) { g->stress_n = 0; js_gc_collect(rt); }
     if (!n) n = 1;
     if (n > GC_MAXSMALL) {
@@ -556,15 +573,15 @@ void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
         if ((uintptr_t)(L + 1) + sz > g->hi) g->hi = (uintptr_t)(L + 1) + sz;
         return L + 1;
     }
-    int cls = gc_cls(n); void **head = &g->freel[atomic][cls]; uint32_t bs = gc_cls_size(cls);
+    int cls = gc_cls(n); void **head = &g->freel[sitio][cls]; uint32_t bs = gc_cls_size(cls);
     if (!*head) {
-        if (!g->avanza[atomic][cls]) {
+        if (!g->avanza[sitio][cls]) {
             if (gc_should(rt, g, GC_CHUNK)) js_gc_collect(rt);
-            if (!*head && !add_chunk(g, cls, atomic)) { js_gc_collect(rt); if (!*head && !add_chunk(g, cls, atomic)) return 0; }
+            if (!*head && !add_chunk(g, cls, sitio)) { js_gc_collect(rt); if (!*head && !add_chunk(g, cls, sitio)) return 0; }
         }
-        struct gchunk *c = g->avanza[atomic][cls];
+        struct gchunk *c = g->avanza[sitio][cls];
         if (!*head && c) {
-            char *b = gc_data(c) + (size_t)c->nblocks * bs; GC_UNPOISON(b, bs); if (++c->nblocks == c->tope) g->avanza[atomic][cls] = 0;
+            char *b = gc_data(c) + (size_t)c->nblocks * bs; GC_UNPOISON(b, bs); if (++c->nblocks == c->tope) g->avanza[sitio][cls] = 0;
             if (!nozero) memset(b, 0, bs); else *(void **)b = 0;
             g->free_bytes -= bs; g->alloc_since += bs; return b;
         }
@@ -576,6 +593,26 @@ void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
     g->free_bytes -= bs; g->alloc_since += bs;
     return b;
 }
+#if defined(BANCO_PILAS)
+/* SOMA_1326: quien ha pedido la memoria que sigue viva (tools/banco_web/memoria_js.py). Se apunta una reserva de cada 32 KB, con las llamadas que habia debajo */
+#undef js_gc_alloc
+static int64_t s_falta;
+extern int printf(const char *, ...); extern void *realloc(void *, size_t);
+void *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic)
+{
+    void *p = js_gc_alloc_x(rt, n, atomic); const uint32_t t = n > GC_MAXSMALL ? n : gc_cls_size(gc_cls(n ? n : 1)); s_falta -= t; if (!p || s_falta > 0) return p;
+    uint32_t v = 0; while (s_falta <= 0) { s_falta += 32768; v += 32768; }
+    if (s_ncenso == s_ccenso) { s_ccenso = s_ccenso ? s_ccenso * 2 : 65536; s_censo = realloc(s_censo, s_ccenso * sizeof *s_censo); }
+    void **f = (void **)__builtin_frame_address(0); s_censo[s_ncenso].rt = rt; s_censo[s_ncenso].p = p; s_censo[s_ncenso].n = v;
+    for (int i = 0; i < 16; i++) { s_censo[s_ncenso].de[i] = f ? f[1] : 0; if (f) { void **g = (void **)f[0]; f = g > f && (char *)g < (char *)f + (1 << 20) ? g : 0; } }
+    s_ncenso++; return p;
+}
+void js_gc_censo(struct jrt *rt)
+{
+    struct jgc *g = (struct jgc *)rt->gc; js_gc_collect(rt); (void)g; printf("CENSO vivo %u KB\n", js_gc_live(rt) >> 10);
+    for (uint32_t i = 0; i < s_ncenso; i++) if (s_censo[i].rt == rt) { printf("CENSO %u", s_censo[i].n); for (int k = 0; k < 16; k++) printf(" %lx", (unsigned long)s_censo[i].de[k]); printf("\n"); }
+}
+#endif
 /* SOMA_1028_AMBITOS: devolver ya un bloque pequeno que nadie mas tiene (el ambito de una llamada que no se ha quedado ninguna funcion):
  * vuelve a la lista de libres de su tamano y no cuenta para la siguiente recogida. No hace nada con los grandes ni durante una recogida.
  * Un puntero viejo en la pila de C que aun lo senale solo lo marca (el marcado es conservador): el barrido rehace las listas de libres. */

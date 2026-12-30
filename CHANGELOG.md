@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1326_MEMORIA_JS -->
+### El JavaScript de las webs grandes usa la mitad de memoria (1326)
+
+- YouTube pasa de 384 a 165 MB de JavaScript cuando la página lleva un rato abierta, y Xataka de 45 a 24. «navegador fluidez» dice ahora qué para la página y en qué se va la memoria.
+
 <!-- SOMA_1325_FOTOS -->
 ### Las fotos gastan menos memoria y las de móvil salen derechas (1325)
 

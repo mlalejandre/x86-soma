@@ -1143,6 +1143,18 @@ static void con_pon(int lv, const char *t)                       /* con la llave
 static char s_dg_t[48 * 1024]; static volatile int s_dg_n; static char s_dg_webs[600]; static volatile int s_dg_vivo;
 static uint32_t s_dg_desde; static volatile int s_dg_mira;       /* SOMA_1110: 1 = solo decir si la pagina ha acabado de cargar */
 /* lo que dijo la consola desde `desde` (y por donde va): los avisos del propio navegador (descargas, imagenes) no pasan por __diag */
+/* SOMA_1326_MEMORIA_JS: lo que cuenta el motor (wp_medidas): modo 0, las pausas y la memoria; 1 y 2, como va el JavaScript de lo que se abra */
+int browser_medidas(int modo, char *o, uint32_t cap)
+{
+    int n = 0; if (!cap) return 0;
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[1] = { modo }; n = web_r3_call(W3C_MEDIDAS, a, 1, 0, 0, o, cap - 1, 3000); }
+    else
+#endif
+    if (s_pg) n = wp_medidas(s_pg, modo, o, cap - 1);
+    if (n < 0) n = 0;
+    o[n] = 0; return n;
+}
 static int diag_consola(uint32_t desde, char *b, uint32_t cap, uint32_t *hasta)
 {
 #if defined(__x86_64__)

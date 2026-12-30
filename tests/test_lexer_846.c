@@ -29,11 +29,12 @@ static void hs(jstr *s) { if (!s) { hu(0xABCD); return; } uint32_t n = s->len; i
 /* SOMA_1004: en struct jn, c y p comparten sitio, y d y num tambien: c, en if, for, try, ?: y campos de clase; d, en for y try */
 #define USA_C(n) ((n)->t == N_IF || (n)->t == N_FOR || (n)->t == N_FORIN || (n)->t == N_FOROF || (n)->t == N_TRY || (n)->t == N_COND)
 #define USA_D(n) ((n)->t == N_FOR || (n)->t == N_TRY)
+#define ES_LLAMA(n) ((n)->t == N_CALL || (n)->t == N_NEW)      /* SOMA_1326: p y d, donde esta escrito lo que se llama: no es del arbol */
 static void nodo(struct jn *n, int prof)
 {
     if (prof > 2000) { hu(0xDEAD); return; }
     for (; n; n = n->next) {
-        hu(n->t); hu(n->op); hu(n->fl); hu((uint64_t)n->line); hs(n->str); hu(USA_D(n) ? 0 : n->num); hu((uint64_t)n->ival);
+        hu(n->t); hu(n->op); hu(n->fl); hu((uint64_t)n->line); hs(n->str); hu(USA_D(n) || ES_LLAMA(n) ? 0 : n->num); hu((uint64_t)n->ival);
         if (n->t == N_REGEX) hs((jstr *)n->p);
         else if (n->p && (n->t == N_FUNC || n->t == N_PROGRAM || n->t == N_CLASS || n->t == N_FUNCDECL || n->t == N_CLASSDECL)) {
             struct jfi *f = (struct jfi *)n->p; hu((uint64_t)f->nvn); for (int i = 0; i < f->nvn; i++) hs(f->vn[i]);

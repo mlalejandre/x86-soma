@@ -17,7 +17,7 @@ struct bcvar { jstr *name; int32_t h; uint32_t i, gn; };   /* una variable de fu
 struct bcblq { uint32_t n, cap; uint8_t pila; struct jvar v[]; };     /* lo que declara un bloque y usa alguna funcion de dentro */
 struct bcexc { uint32_t de, a, sal; uint16_t rsc, rx; uint8_t cat; };             /* de la instruccion de a la a: si falla algo se sigue en sal, con el fallo en rx y el ambito que se guardo en rsc */
 struct bclin { uint32_t pc; int32_t line; };
-struct bcnom { uint32_t pc; struct jn *n; };                              /* SOMA_1324: lo que se llama, para decirlo si no es una funcion (js_texto) */
+struct bcnom { uint32_t pc, n; const char *p; };                         /* SOMA_1326: donde esta escrito lo que se llama, para decirlo si no es una funcion: guardar su arbol sujetaba medio programa */
 struct bclit { uint32_t n; struct jforma *fo; uint8_t met; struct { jstr *k; uint8_t met; } p[]; };        /* { a: 1, b: f }: sus claves y la forma que sale */
 struct bctab { int32_t min; uint32_t n; int32_t def; int32_t sal[]; };                    /* switch de enteros seguidos */
 struct bcfn {
@@ -56,7 +56,7 @@ struct bcd { struct bcd *up; int t; jstr *etq; struct bcet *sal, *sig; int r; st
 struct bcfin { struct bcet ini; int rk, n; struct { int t; jstr *etq; } s[24]; };                     /* un finally: por donde se ha salido de su try */
 struct bcc {
     struct jrt *rt; struct jn *fn; struct jfi *fi; struct bcfn *o; struct bcs *sc; struct bcd *d; struct scope *env;
-    int nreg, maxreg, mal, largo, nmira, nvarr; int ccode, ck, cic, cvc, cnod, cex, clin, cnom; struct { int pc, sig; } *ps; int nps, cps;
+    int nreg, maxreg, mal, largo, nmira, nvarr; int ccode, ck, cic, cvc, cnod, cex, clin, cnom; struct jn **nj; int nnj, cnj; struct { int pc, sig; } *ps; int nps, cps;
     uint32_t *vi, vih; jstr **nm; uint8_t *nmc; uint32_t nmh; int nnm; int hay_this, hay_amb, todo, sigue; int linea; uint8_t casa, thisdin;
 };
 #define BC_MAL(c) do { (c)->mal = 1; } while (0)
@@ -84,7 +84,8 @@ static int bc_ic(struct bcc *c, jstr *k)
     struct bcfn *o = c->o; o->ic = (struct bcprop *)bc_mas(c, o->ic, (int)o->nic, &c->cic, sizeof *o->ic, 0); struct bcprop *p = &o->ic[o->nic]; p->key = k; p->ic.p = 0; p->ic.num = (uint64_t)IC_NO | (uint64_t)IC_NO << 32; return (int)o->nic++;
 }
 static int bc_nod(struct bcc *c, void *n) { struct bcfn *o = c->o; o->nod = (void **)bc_mas(c, o->nod, (int)o->nnod, &c->cnod, sizeof *o->nod, 0); o->nod[o->nnod] = n; return (int)o->nnod++; }
-static void bc_nom(struct bcc *c, struct jn *n) { struct bcfn *o = c->o; if (!n) return; o->nom = (struct bcnom *)bc_mas(c, o->nom, (int)o->nnom, &c->cnom, sizeof *o->nom, 0); o->nom[o->nnom].pc = o->ncode; o->nom[o->nnom++].n = n; }
+static int bc_nj(struct bcc *c, struct jn *n) { c->nj = (struct jn **)bc_mas(c, c->nj, c->nnj, &c->cnj, sizeof *c->nj, 0); c->nj[c->nnj++] = n; return bc_nod(c, n); }      /* SOMA_1326: un nodo del programa (y no una tabla): al acabar se le quita el que lo sigue */
+static void bc_nom(struct bcc *c, struct jn *n) { struct bcfn *o = c->o; const char *de = (const char *)n->p, *a = (const char *)n->d; if (!de || a <= de || a - de > 400) return; o->nom = (struct bcnom *)bc_mas(c, o->nom, (int)o->nnom, &c->cnom, sizeof *o->nom, 0); o->nom[o->nnom].pc = o->ncode; o->nom[o->nnom].p = de; o->nom[o->nnom++].n = (uint32_t)(a - de); }
 static int bc_reg(struct bcc *c, int n) { int r = c->nreg; c->nreg += n; if (c->nreg > c->maxreg) c->maxreg = c->nreg; if (c->nreg > 60000) { BC_MAL(c); c->nreg = 0; r = 0; } return r; }
 #define BC_ET { -1, -1 }
 static int bc_corto(int op) { return op >= O_JT_LT_RR; }               /* salta con 16 bits (en c) */
@@ -365,7 +366,6 @@ static void bc_clave(struct bcc *c, struct jn *m, int dst, int o)     /* dst = o
 }
 /* a?.b.c(d): corto es a donde se va si algo es null o undefined. this_a: donde dejar el objeto (para llamar), o -1 */
 static void bc_cadena(struct bcc *c, struct jn *n, int dst, int this_a, struct bcet *corto);
-static struct jn *bc_nombre_de(struct jn *f) { return f->t == N_IDENT || f->t == N_MEMBER || f->t == N_CALL || f->t == N_NUM ? f : 0; }
 static int bc_arglista(struct bcc *c, struct jn *n, int base, int *v)     /* detras de la funcion y el this. *v: van en una lista */
 {
     int k = 0; if ((*v = bc_con_spread(n->b))) { int r = bc_reg(c, 1); bc_lista(c, n->b, r); return 1; }
@@ -375,14 +375,14 @@ static int bc_arglista(struct bcc *c, struct jn *n, int base, int *v)     /* det
 static void bc_llama(struct bcc *c, struct jn *n, int dst, int base, int sin_this)
 {
     int v, k = bc_arglista(c, n, base, &v); int l = c->linea; c->linea = n->line; if (sin_this && v) bc_pon(c, O_LDU, base + 1, 0, 0);
-    bc_nom(c, bc_nombre_de(n->a)); bc_pon(c, v ? O_CALLV : sin_this ? O_CALL0 : O_CALL, dst, base, k); c->linea = l;
+    bc_nom(c, n); bc_pon(c, v ? O_CALLV : sin_this ? O_CALL0 : O_CALL, dst, base, k); c->linea = l;
 }
 static void bc_cadena(struct bcc *c, struct jn *n, int dst, int this_a, struct bcet *corto)
 {
     js_check_stack(c->rt);
     if (n->t == N_CALL) {
         int r0 = c->nreg, base = bc_reg(c, 2); struct jn *f = n->a; int sin = 0;
-        if (bc_para_arbol(f)) { bc_pon32(c, O_EVAL, base, (uint32_t)bc_nod(c, f)); sin = 1; }
+        if (bc_para_arbol(f)) { bc_pon32(c, O_EVAL, base, (uint32_t)bc_nj(c, f)); sin = 1; }
         else if (f->t == N_MEMBER && !(f->fl & NF_PAREN && 0)) { struct bcet otro = BC_ET; int mismo = ES_CADENA(f); bc_cadena(c, f, base, base + 1, mismo ? corto : &otro); if (!mismo && otro.lista >= 0) { struct bcet y = BC_ET; bc_ve(c, &y); bc_aqui(c, &otro); bc_pon(c, O_LDU, base, 0, 0); bc_pon(c, O_LDU, base + 1, 0, 0); bc_aqui(c, &y); } }
         else { if (ES_CADENA(f)) bc_cadena(c, f, base, -1, corto); else bc_a(c, f, base); sin = 1; }
         if (n->fl & NF_OPT) bc_salta(c, bc_pon(c, O_JNUL, base, 0, 0), corto);
@@ -495,7 +495,7 @@ static int bc_objeto(struct bcc *c, struct jn *n, int dst)
     if (np > 48) facil = 0;
     if (facil) {
         struct bclit *l = (struct bclit *)js_alloc(c->rt, (uint32_t)sizeof *l + (uint32_t)np * (uint32_t)sizeof l->p[0]); l->n = (uint32_t)np; l->met = (uint8_t)met; int i = 0;
-        for (struct jn *p = n->a; p; p = p->next, i++) { l->p[i].k = js_intern(c->rt, p->a->str); l->p[i].met = (p->fl & NF_METHOD) != 0; int r = bc_reg(c, 1); if (l->p[i].met) bc_pon32(c, O_CLOS, r, (uint32_t)bc_nod(c, p->b)); else bc_a(c, p->b, r); c->nreg = r + 1; }
+        for (struct jn *p = n->a; p; p = p->next, i++) { l->p[i].k = js_intern(c->rt, p->a->str); l->p[i].met = (p->fl & NF_METHOD) != 0; int r = bc_reg(c, 1); if (l->p[i].met) bc_pon32(c, O_CLOS, r, (uint32_t)bc_nj(c, p->b)); else bc_a(c, p->b, r); c->nreg = r + 1; }
         bc_pon(c, O_OBJL, t, r0, bc_nod(c, l)); c->nreg = r0; return t;
     }
     int o = dst >= 0 ? bc_reg(c, 1) : t, r1 = c->nreg; bc_pon(c, O_OBJN, o, 0, 0);
@@ -503,7 +503,7 @@ static int bc_objeto(struct bcc *c, struct jn *n, int dst)
         int v = bc_reg(c, 2);
         if (p->t == N_SPREAD) bc_a(c, p->a, v);
         else { if (p->fl & NF_COMPUTED) { bc_a(c, p->a, v + 1); bc_pon(c, O_TOSTR, v + 1, 1, 0); } if (!(p->fl & (NF_GETTER | NF_SETTER | NF_METHOD))) bc_a(c, p->b, v); }
-        bc_pon(c, O_ODEF, o, v, bc_nod(c, p)); c->nreg = r1;
+        bc_pon(c, O_ODEF, o, v, bc_nj(c, p)); c->nreg = r1;
     }
     if (o != t) bc_pon(c, O_MOVE, t, o, 0);
     c->nreg = r0; return t;
@@ -565,9 +565,9 @@ static int bc_expr(struct bcc *c, struct jn *n, int dst)
 {
     if (c->mal) return dst >= 0 ? dst : 0;
     js_check_stack(c->rt); int r0 = c->nreg, t;
-    if (bc_para_arbol(n)) { t = bc_dst(c, dst); int l = c->linea; c->linea = n->line; bc_pon32(c, O_EVAL, t, (uint32_t)bc_nod(c, n)); c->linea = l; return t; }
+    if (bc_para_arbol(n)) { t = bc_dst(c, dst); int l = c->linea; c->linea = n->line; bc_pon32(c, O_EVAL, t, (uint32_t)bc_nj(c, n)); c->linea = l; return t; }
     switch (n->t) {
-    case N_NUM: t = bc_dst(c, dst); if (n->ival == 0x42) bc_pon32(c, O_EVAL, t, (uint32_t)bc_nod(c, n)); else bc_pon32(c, O_LDK, t, bc_k(c, jnum(n->num))); return t;
+    case N_NUM: t = bc_dst(c, dst); if (n->ival == 0x42) bc_pon32(c, O_EVAL, t, (uint32_t)bc_nj(c, n)); else bc_pon32(c, O_LDK, t, bc_k(c, jnum(n->num))); return t;
     case N_STR: t = bc_dst(c, dst); bc_pon32(c, O_LDK, t, bc_k(c, jstrv(n->str))); return t;
     case N_NULL: t = bc_dst(c, dst); bc_pon(c, O_LDNULL, t, 0, 0); return t;
     case N_TRUE: t = bc_dst(c, dst); bc_pon(c, O_LDT, t, 0, 0); return t;
@@ -584,11 +584,11 @@ static int bc_expr(struct bcc *c, struct jn *n, int dst)
         if (c->thisdin) { t = bc_dst(c, dst); bc_pon(c, O_THISA, t, 0, 0); return t; }
         if (dst < 0) return c->o->rthis;
         bc_pon(c, O_MOVE, dst, c->o->rthis, 0); return dst;
-    case N_ARGS: if (c->fn->fl & NF_ARROW) { t = bc_dst(c, dst); bc_pon32(c, O_EVAL, t, (uint32_t)bc_nod(c, n)); return t; } { struct bcq q = bc_busca(c, c->rt->s_arguments); t = bc_dst(c, dst); if (q.v && q.v->amb) bc_var_lee(c, q, n->str, t); else { bc_pon(c, O_ARGSO, t, 0, 0); bc_sigue_args(c, t); } return t; }
+    case N_ARGS: if (c->fn->fl & NF_ARROW) { t = bc_dst(c, dst); bc_pon32(c, O_EVAL, t, (uint32_t)bc_nj(c, n)); return t; } { struct bcq q = bc_busca(c, c->rt->s_arguments); t = bc_dst(c, dst); if (q.v && q.v->amb) bc_var_lee(c, q, n->str, t); else { bc_pon(c, O_ARGSO, t, 0, 0); bc_sigue_args(c, t); } return t; }
     case N_NEWTARGET: t = bc_dst(c, dst); bc_pon(c, O_NEWT, t, 0, 0); return t;
-    case N_FUNC: t = bc_dst(c, dst); bc_pon32(c, O_CLOS, t, (uint32_t)bc_nod(c, n)); return t;
-    case N_CLASS: t = bc_dst(c, dst); bc_pon32(c, O_CLASS, t, (uint32_t)bc_nod(c, n)); return t;
-    case N_REGEX: t = bc_dst(c, dst); bc_pon32(c, O_REGEX, t, (uint32_t)bc_nod(c, n)); return t;
+    case N_FUNC: t = bc_dst(c, dst); bc_pon32(c, O_CLOS, t, (uint32_t)bc_nj(c, n)); return t;
+    case N_CLASS: t = bc_dst(c, dst); bc_pon32(c, O_CLASS, t, (uint32_t)bc_nj(c, n)); return t;
+    case N_REGEX: t = bc_dst(c, dst); bc_pon32(c, O_REGEX, t, (uint32_t)bc_nj(c, n)); return t;
     case N_OBJECT: return bc_objeto(c, n, dst);
     case N_ARRAY: { t = bc_dst(c, dst); r0 = c->nreg; int q = dst >= 0 && bc_con_spread(n->a) ? bc_reg(c, 1) : t; if (dst >= 0 && q == t) { int m = 0; for (struct jn *a = n->a; a; a = a->next) m++; if (m >= 64) q = bc_reg(c, 1); } bc_lista(c, n->a, q); if (q != t) bc_pon(c, O_MOVE, t, q, 0); c->nreg = r0; return t; }
     case N_TPL: {
@@ -634,7 +634,7 @@ static int bc_expr(struct bcc *c, struct jn *n, int dst)
     case N_ASSIGN: return bc_asigna(c, n, dst);
     case N_MEMBER: return bc_miembro(c, n, dst);
     case N_CALL: return bc_miembro(c, n, dst);
-    case N_NEW: { t = bc_dst(c, dst); int r1 = c->nreg, base = bc_reg(c, 2), v; bc_a(c, n->a, base); int k = bc_arglista(c, n, base, &v), l = c->linea; c->linea = n->line; bc_nom(c, bc_nombre_de(n->a)); bc_pon(c, v ? O_NEWV : O_NEW, t, base, k); c->linea = l; c->nreg = r1; return t; }
+    case N_NEW: { t = bc_dst(c, dst); int r1 = c->nreg, base = bc_reg(c, 2), v; bc_a(c, n->a, base); int k = bc_arglista(c, n, base, &v), l = c->linea; c->linea = n->line; bc_nom(c, n); bc_pon(c, v ? O_NEWV : O_NEW, t, base, k); c->linea = l; c->nreg = r1; return t; }
     default: BC_MAL(c); return dst >= 0 ? dst : 0;
     }
 }
@@ -644,7 +644,7 @@ static void bc_sent(struct bcc *c, struct jn *n, jstr *etq);
 static void bc_sents(struct bcc *c, struct jn *n) { int r0 = c->nreg; for (; n && !c->mal; n = n->next) { bc_sent(c, n, 0); c->nreg = r0; } }
 static void bc_funcs(struct bcc *c, struct jn *s)                      /* las funciones declaradas en esta lista, al entrar */
 {
-    for (; s; s = s->next) if (s->t == N_FUNCDECL && s->str) { int r0 = c->nreg; struct bcq q = bc_busca(c, s->str); int r = q.v && !q.v->amb ? q.v->r : bc_reg(c, 1); bc_pon32(c, O_CLOS, r, (uint32_t)bc_nod(c, s)); if (q.v && q.v->amb) bc_pon(c, O_INISC, r, q.h, q.v->r); else if (!q.v) BC_MAL(c); c->nreg = r0; }
+    for (; s; s = s->next) if (s->t == N_FUNCDECL && s->str) { int r0 = c->nreg; struct bcq q = bc_busca(c, s->str); int r = q.v && !q.v->amb ? q.v->r : bc_reg(c, 1); bc_pon32(c, O_CLOS, r, (uint32_t)bc_nj(c, s)); if (q.v && q.v->amb) bc_pon(c, O_INISC, r, q.h, q.v->r); else if (!q.v) BC_MAL(c); c->nreg = r0; }
 }
 static void bc_lex(struct bcc *c, struct bcs *s, const struct jlx *lx) { for (int i = 0; lx && i < lx->nv; i++) bc_declara(c, s, lx->v[i].name, lx->v[i].kind); }
 static void bc_lex_pat(struct bcc *c, struct bcs *s, struct jn *p, int kind)
@@ -796,7 +796,7 @@ static void bc_sent(struct bcc *c, struct jn *n, jstr *etq)
             int r = q.v->r; if (q.v->amb) { r = bc_reg(c, 1); bc_pon(c, O_LDSC, r, q.h, q.v->r); } if (w.v->amb) bc_pon(c, O_STSC, r, w.h, w.v->r); else bc_pon(c, O_MOVE, w.v->r, r, 0);
         }
         break;
-    case N_CLASSDECL: { int r = bc_reg(c, 1); bc_pon32(c, O_CLASS, r, (uint32_t)bc_nod(c, n)); if (n->str) { struct bcq q = bc_busca(c, n->str); if (!q.v) { BC_MAL(c); return; } if (q.v->amb) bc_pon(c, O_INISC, r, q.h, q.v->r); else bc_pon(c, O_MOVE, q.v->r, r, 0); if (!q.s->sw) q.v->ini = 1; } break; }
+    case N_CLASSDECL: { int r = bc_reg(c, 1); bc_pon32(c, O_CLASS, r, (uint32_t)bc_nj(c, n)); if (n->str) { struct bcq q = bc_busca(c, n->str); if (!q.v) { BC_MAL(c); return; } if (q.v->amb) bc_pon(c, O_INISC, r, q.h, q.v->r); else bc_pon(c, O_MOVE, q.v->r, r, 0); if (!q.s->sw) q.v->ini = 1; } break; }
     case N_WHILE: { struct bcet ini = BC_ET, sal = BC_ET, sig = BC_ET; struct bcd *D = bd_mete(c, BD_BUCLE, etq, &sal, &sig); if (n->a->t != N_TRUE && !(n->a->t == N_NUM && js_truthy(jnum(n->a->num)))) bc_cond(c, n->a, 0, &sal); bc_aqui(c, &ini); bc_sent(c, n->b, 0); c->nreg = r0; bc_aqui(c, &sig); if (n->a->line) c->linea = n->a->line; bc_cond(c, n->a, 1, &ini); c->d = D->up; bc_aqui(c, &sal); break; }
     case N_DO: { struct bcet ini = BC_ET, sal = BC_ET, sig = BC_ET; struct bcd *D = bd_mete(c, BD_BUCLE, etq, &sal, &sig); bc_aqui(c, &ini); bc_sent(c, n->b, 0); c->nreg = r0; bc_aqui(c, &sig); bc_cond(c, n->a, 1, &ini); c->d = D->up; bc_aqui(c, &sal); break; }
     case N_FOR: {
@@ -847,7 +847,9 @@ static int bc_puede(struct jrt *rt, const struct jn *fn, const struct jfi *fi)  
 }
 /* el analisis ya no hace falta: las instrucciones guardan lo que usan de el (las funciones de dentro). Si es de las que se analizan al llamarlas, se puede rehacer; las cortas se
  * quedan (los import miran si la funcion que da un export es un simple return: enlace_lee) */
-static void bc_sin_arbol(struct jn *fn, struct jfi *fi) { if (fi->srclen > 80 && !fi->fijo) { fn->b = 0; fi->lx = 0; fi->vh = 0; fi->vhcap = 0; } }
+/* SOMA_1326: tampoco la sujetan las funciones de dentro (cada una llevaba detras el resto de sus hermanas) ni hace falta quedarse con ella porque dentro haya una plantilla etiquetada: su nodo esta en la lista */
+static void bc_suelta_nodos(struct bcc *c) { if (c->fi->srclen > 80 || c->fi->pz0) for (int i = 0; i < c->nnj; i++) c->nj[i]->next = 0; }
+static void bc_sin_arbol(struct jn *fn, struct jfi *fi) { if (fi->srclen > 80 || fi->pz0) { fn->b = 0; fi->lx = 0; fi->vh = 0; fi->vhcap = 0; } }
 static struct bcfn *bc_traduce(struct jrt *rt, struct jn *fn, struct jfi *fi, struct scope *env)
 {
     if (!bc_puede(rt, fn, fi) || (env && env->has_with)) return BC_NO;
@@ -905,5 +907,5 @@ otra:;
     if (s->vacio != ~0u && c->o->code[s->vacio].c == 0) c->o->code[s->vacio].op = O_NOP;
     if (!c->mal && c->largo == 2 && !largo) { largo = 1; goto otra; }
     if (c->mal) return BC_NO;
-    bc_compacta(c); o->nregs = (uint32_t)c->maxreg + 1; return o;
+    bc_compacta(c); bc_suelta_nodos(c); o->nregs = (uint32_t)c->maxreg + 1; return o;
 }

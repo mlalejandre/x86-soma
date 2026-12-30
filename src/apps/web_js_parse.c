@@ -29,6 +29,7 @@ struct ps {
     int pereza, nperez;   /* SOMA_973 */
     struct jprv *prv, *prv_col;   /* SOMA_1010 */
     uint32_t tanda;   /* SOMA_1323 (try_arrow) */
+    int dura;   /* SOMA_1326 */
     int spec;   /* SOMA_352: > 0 = analisis de prueba (try_arrow): el error se descarta, no se formatea */
 };
 
@@ -65,7 +66,8 @@ static void perr(struct ps *p, const char *msg)
     struct pjmp *j = p->jmp; if (!j) return;
     p->jmp = j->up; JS_ANTES_DE_SALTAR(); __builtin_longjmp(j->jb, 1);
 }
-static struct jn *mk(struct ps *p, int t) { struct jn *n = (struct jn *)pal(p, sizeof *n); if (!n) perr(p, "memoria agotada"); n->t = (uint8_t)t; n->line = p->tok.line;
+/* SOMA_1326: lo que se queda (las funciones, las clases y sus parametros) y lo que se suelta al traducir, en sitios distintos */
+static struct jn *mk(struct ps *p, int t) { struct jn *n = (struct jn *)(p->dura || t == N_FUNC || t == N_CLASS || t == N_REGEX ? js_alloc(p->rt, sizeof *n) : js_alloc_nodo(p->rt, sizeof *n)); if (!n) perr(p, "memoria agotada"); n->t = (uint8_t)t; n->line = p->tok.line;
 #ifdef WJS_DEBUG_COL
     { const char *a = p->tok.start ? p->tok.start : p->cur, *ls = a; while (ls > p->s && ls[-1] != '\n') ls--; n->col = (int)(a - ls) + 1; }
 #endif
@@ -595,20 +597,25 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->name = f->str; fi->src = src0; fi->casa = p->rt->de_casa;
     struct jfc fc; begin_fn(p, &fc, fi, 0);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_inf = p->in_fn; p->in_fn = 1; int save_gen = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0;
-    int cnt = 0; f->a = parse_params(p, &cnt); fi->nparams = cnt; declare_params(p, f->a);
+    int cnt = 0; p->dura++; f->a = parse_params(p, &cnt); p->dura--; fi->nparams = cnt; declare_params(p, f->a);
     struct jlx *sb = p->bcap, *lx = lx_nuevo(p); p->bcap = fc.top = fi->lx = lx; int save_strict = p->strict;
-    if (!pz_apunta(p, fi, f->fl, src0)) { f->b = parse_fn_body(p); fi->strict = p->strict; }
+    if (!pz_apunta(p, fi, f->fl, src0)) pz_entera(p, f, fi);
     p->strict = save_strict;
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lx->cuenta;
     p->bcap = sb; p->in_async = save_async; p->in_fn = save_inf; p->in_gen = save_gen; p->fc = fc.up;
     (void)is_decl; return f;
 }
+static struct jn *dura_lista(struct ps *p, struct jn *l)
+{
+    struct jn *h = 0, **q = &h; for (; l; l = l->next) { struct jn *n = l; if (l->t == N_IDENT) { n = (struct jn *)pal(p, sizeof *n); *n = *l; } *q = n; q = &n->next; }
+    *q = 0; return h;
+}
 static struct jn *make_arrow(struct ps *p, struct jn *params, int cnt, int flags, struct jfc *fc, struct jfi *fi, const char *src0)
 {
-    struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = params; f->p = fi; fi->nparams = cnt; fi->src = src0; fi->casa = p->rt->de_casa;
+    struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = dura_lista(p, params); f->p = fi; fi->nparams = cnt; fi->src = src0; fi->casa = p->rt->de_casa;
     declare_params(p, params);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_gen = p->in_gen; p->in_gen = 0; struct jlx *sb = p->bcap, *lx = lx_nuevo(p); p->bcap = fc->top = fi->lx = lx;
-    if (isp(p, "{")) { int ss = p->strict; if (!pz_apunta(p, fi, f->fl, src0)) { f->b = parse_fn_body(p); fi->strict = p->strict; } p->strict = ss; }
+    if (isp(p, "{")) { int ss = p->strict; if (!pz_apunta(p, fi, f->fl, src0)) pz_entera(p, f, fi); p->strict = ss; }
     else { f->fl |= NF_EXPRBODY; int sn = p->no_in; f->b = parse_assign(p); p->no_in = sn; }
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lx->cuenta;
     p->bcap = sb; p->in_async = save_async; p->in_gen = save_gen; p->fc = fc->up; return f;
@@ -735,30 +742,30 @@ static struct jn *parse_new(struct ps *p)
 {
     next(p);   /* new */
     if (isp(p, ".")) { next(p); if (!isid(p, "target")) perr(p, "new.target"); next(p); return mk(p, N_NEWTARGET); }
-    struct jn *n = mk(p, N_NEW), *callee;
+    struct jn *n = mk(p, N_NEW), *callee; const char *ini = p->tok.start;
     if (isid(p, "new")) callee = parse_new(p); else callee = parse_primary(p);
     for (;;) {
         if (isp(p, ".")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = callee; struct jn *k = mk(p, N_STR); k->str = p->tok.str; if (p->tok.type != TK_ID) perr(p, "propiedad invalida"); next(p); m->b = k; m->fl = NF_SHORT; callee = m; }
         else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = callee; m->b = parse_expr(p); expectp(p, "]"); m_corto(p, m); callee = m; }
         else break;
     }
-    n->a = callee; if (isp(p, "(")) n->b = parse_args(p);
+    n->a = callee; n->p = (void *)(uintptr_t)ini; n->d = (struct jn *)(uintptr_t)p->prev_end; if (isp(p, "(")) n->b = parse_args(p);      /* SOMA_1326: donde esta escrito lo que se llama, para decirlo si no es una funcion */
     return n;
 }
 static struct jn *parse_postfix_chain(struct ps *p)
 {
-    struct jn *e = isid(p, "new") ? parse_new(p) : parse_primary(p);
+    const char *ini = p->tok.start; struct jn *e = isid(p, "new") ? parse_new(p) : parse_primary(p);
     for (;;) {
         if (isp(p, ".")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = e; if (p->tok.type != TK_ID) perr(p, "propiedad invalida"); struct jn *k = mk(p, N_STR); k->str = p->tok.str; next(p); m->b = k; m->fl = NF_SHORT; e = m; }
         else if (isp(p, "?.")) {
             next(p); struct jn *m;
-            if (isp(p, "(")) { m = mk(p, N_CALL); m->a = e; m->b = parse_args(p); m->fl = NF_OPT; }
+            if (isp(p, "(")) { m = mk(p, N_CALL); m->a = e; m->p = (void *)(uintptr_t)ini; m->d = (struct jn *)(uintptr_t)p->prev_start; m->b = parse_args(p); m->fl = NF_OPT; }
             else if (isp(p, "[")) { next(p); m = mk(p, N_MEMBER); m->a = e; m->b = parse_expr(p); expectp(p, "]"); m->fl = NF_OPT; m_corto(p, m); }
             else { m = mk(p, N_MEMBER); m->a = e; if (p->tok.type != TK_ID) perr(p, "propiedad invalida"); struct jn *k = mk(p, N_STR); k->str = p->tok.str; next(p); m->b = k; m->fl = NF_SHORT | NF_OPT; }
             e = m;
         }
         else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = e; int sn = p->no_in; p->no_in = 0; m->b = parse_expr(p); p->no_in = sn; expectp(p, "]"); m_corto(p, m); e = m; }
-        else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e;
+        else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e; c->p = (void *)(uintptr_t)ini; c->d = (struct jn *)(uintptr_t)p->prev_end;
             if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) { p->nfunc++; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args |= 1; f->fi->dinamico = 1; } }   /* SOMA_188: eval directo: ambitos en el monton */
             c->b = parse_args(p); e = c; }
         else if (p->tok.type == TK_TPL) { for (struct jfc *f = p->fc; f; f = f->up) f->fi->fijo = 1;      /* SOMA_1123: la lista de textos de una plantilla es siempre la misma (lit la usa de clave): su analisis se queda */
@@ -843,10 +850,10 @@ static struct jn *try_arrow(struct ps *p, int flags, const char *src0)
     struct lstate ls; save(p, &ls); struct pjmp jb; jb.up = p->jmp; p->jmp = &jb;
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); struct jfc fc; int cnt = 0; struct jn *params = 0;
     char saveerr[160]; memcpy(saveerr, p->err, sizeof saveerr); int saveel = p->err_line;
-    struct jprv *old_prv = p->prv; struct jfc *old_fc = p->fc; int old_nf = p->nfunc; int old_in_async = p->in_async; int old_in_gen = p->in_gen; int old_spec = p->spec;
+    struct jprv *old_prv = p->prv; struct jfc *old_fc = p->fc; int old_nf = p->nfunc; int old_in_async = p->in_async; int old_in_gen = p->in_gen; int old_spec = p->spec; const int old_dura = p->dura;
     if (__builtin_setjmp(jb.jb)) {
         /* fallo: se restaura todo */
-        p->jmp = jb.up; restore(p, &ls); p->prv = old_prv; p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; nf_no[ix].en = en; nf_no[ix].tanda = p->tanda; return 0;
+        p->jmp = jb.up; restore(p, &ls); p->prv = old_prv; p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; p->dura = old_dura; nf_no[ix].en = en; nf_no[ix].tanda = p->tanda; return 0;
     }
     p->spec = old_spec + 1;
     begin_fn(p, &fc, fi, 1);

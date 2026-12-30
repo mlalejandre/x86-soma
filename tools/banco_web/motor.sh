@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 D=build/banco; F="-O2 -g -fno-stack-protector"; L=; P="-DBANCO_PILA_KB=2048"
 [ -n "$SAN" ] && { D=build/banco_san; P="-DBANCO_PILA_KB=65536 -DWDL_STACK=1048576u"; L=-Wl,--wrap=__asan_handle_no_return; F="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute"; }
 [ -n "$ENTEROS" ] && { D=build/banco_ent; F="$F -DBANCO_ENT"; }    # ENTEROS=1 (SOMA_1113): lo que en el equipo va sin SSE, sin SSE (pintar, imagenes)
-[ -n "$PILAS" ] && { D=build/banco_pila; F="$F -fno-omit-frame-pointer -fno-optimize-sibling-calls"; }    # PILAS=1 (SOMA_1302): para tools/banco_web/parones.py: que hay dentro de cada paron
+[ -n "$PILAS" ] && { D=build/banco_pila; F="$F -fno-omit-frame-pointer -fno-optimize-sibling-calls -DBANCO_PILAS"; }    # PILAS=1 (SOMA_1302): para tools/banco_web/parones.py: que hay dentro de cada paron
 mkdir -p $D
 L="$L -Wl,--wrap=wn_fetch"   # BANCO_CAMBIA=carpeta: lo que se llame igual que un archivo de ella sale de ella
 CC=${HOST_CC:-gcc}

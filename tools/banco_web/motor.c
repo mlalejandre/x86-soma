@@ -784,6 +784,10 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_SVG")) { extern uint32_t web_svg_mal, web_svg_partes, web_svg_enteros; printf("SVG a trozos %u, enteros %u, mal %u\n", web_svg_partes, web_svg_enteros, web_svg_mal); }
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
+#if defined(BANCO_PILAS)
+    if (getenv("BANCO_CENSO") && P->js) { extern void wjs_censo(struct wjs *); wjs_censo(P->js); }      /* SOMA_1326: tools/banco_web/memoria_js.py */
+#endif
+    if (getenv("BANCO_MIDE")) { static char t[1200]; if (wp_medidas(P, 0, t, sizeof t) > 0) fputs(t, stdout); }      /* SOMA_1326: lo mismo que 'navegador fluidez' */
     if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         if (P->js) fprintf(stderr, "formas %u\n", wjs_formas(P->js));
 #if defined(BC_PARES)

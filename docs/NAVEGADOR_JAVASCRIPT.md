@@ -9,14 +9,14 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 |---|---|---|
 | **A1** | test262 como prueba | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
 | **A2** | los medidores, en el repositorio | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
-| **A3** | poder ejecutar de las dos maneras | hecho: [1314](PARCHE_1314_INSTRUCCIONES.md): `BANCO_JS=arbol` en el banco y `soma.jsinstr=off` al arrancar; una orden de la consola pide permiso para `websvc.c` |
+| **A3** | poder ejecutar de las dos maneras | hecho: [1314](PARCHE_1314_INSTRUCCIONES.md) y [1326](PARCHE_1326_MEMORIA_JS.md): `navegador js arbol` y `navegador js instrucciones`; `BANCO_JS=arbol` en el banco |
 | **B1** | memoria nueva sin tocarla antes de usarla | hecho: [1311](PARCHE_1311_MEMORIA.md) |
 | **B2** | `JSON.stringify` y `JSON.parse` | hecho: [1312](PARCHE_1312_JSON.md); escribir, a 1,5 veces de Chrome sin compilador; leer, a 2,2 (lo que falta es memoria: paso D) |
 | **B3** | arranque del JavaScript de cada documento | hecho en parte: [1321](PARCHE_1321_ARRANQUE.md): 30 ms la página vacía y 21 ms cada marco (el objetivo eran 15) |
 | **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | hecho: [1313](PARCHE_1313_CLAVES.md); lo que falta es el bucle (paso C) |
 | **B5** | `apply`, `arguments` y `...` | hecho con el paso C |
 | **B6** | crear elementos desde JavaScript | hecho en parte: [1316](PARCHE_1316_VIVO.md) y [1317](PARCHE_1317_RECORRIDOS.md); crear elementos queda a 1,7 veces de Chrome sin compilador |
-| **B7** | medir las pausas del recolector | hecho en el banco: [1311](PARCHE_1311_MEMORIA.md); en `navegador fluidez` hace falta permiso para `web_r3_abi.h` y `websvc.c` |
+| **B7** | medir las pausas del recolector | hecho: [1311](PARCHE_1311_MEMORIA.md) y [1326](PARCHE_1326_MEMORIA_JS.md): `navegador fluidez` y `BANCO_MIDE` |
 | **C** | compilar cada función a instrucciones | C0 a C5 hechos: [1314](PARCHE_1314_INSTRUCCIONES.md) |
 | **D** | valores de 8 bytes, enteros, caché en disco, recolector | |
 

@@ -1577,6 +1577,23 @@ static int img_load_one(struct wpage *p)
     }
     return 0;
 }
+static uint32_t s_med_col[2];                                           /* SOMA_1326: colocaciones de mas de 16 ms y la mas larga (con sus estilos) */
+/* SOMA_1326_MEMORIA_JS: que para la pagina y en que se va la memoria, como texto; y se empieza a contar otra vez (navegador fluidez, navegador js) */
+int wp_medidas(struct wpage *p, int modo, char *t, uint32_t cap)
+{
+    uint32_t m[8], k = 0; wjs_medidas(p->js, m, modo);
+#define MD_T(x) k += wu_copy(t + k, x, cap - k)
+#define MD_N(x) do { char n_[24]; wu_itoa((int64_t)(x), n_); MD_T(n_); } while (0)
+    if (cap < 500) return 0;
+    if (modo) { MD_T(m[7] ? "JavaScript por instrucciones" : "JavaScript por el \303\241rbol"); MD_T(", en las p\303\241ginas que se abran desde ahora."); return (int)k; }
+    MD_T("  JavaScript ("); MD_T(m[7] ? "por instrucciones" : "por el \303\241rbol"); MD_T("): la tarea m\303\241s larga "); MD_N(m[1]); MD_T(" ms; de m\303\241s de 16 ms: "); MD_N(m[0]);
+    MD_T("\n  recoger memoria: "); MD_N(m[2]); MD_T(" veces, "); MD_N(m[3]); MD_T(" ms en total, la peor "); MD_N(m[4]); MD_T(" ms; de 16 ms o m\303\241s: "); MD_N(m[5]);
+    MD_T("\n  estilos y colocar: la vez m\303\241s larga "); MD_N(s_med_col[1]); MD_T(" ms; de m\303\241s de 16 ms: "); MD_N(s_med_col[0]);
+    MD_T("\n  memoria: JavaScript "); MD_N(m[6] >> 10); MD_T(" MB, fotos "); MD_N(p->img_bytes >> 20); MD_T(" MB y "); MD_N(p->crudas_b >> 10); MD_T(" KB sin descodificar (de "); MD_N(p->crudas); MD_T(")\n");
+#undef MD_T
+#undef MD_N
+    s_med_col[0] = s_med_col[1] = 0; return (int)k;
+}
 static void img_seed(struct wpage *p, const char *url, const char *data, uint32_t len)
 {
     uint32_t h = wu_hash(url, wu_strlen(url)); struct wp_img *e = img_find(p, url, h); if (!e) e = img_add(p, url, h);
@@ -2081,7 +2098,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #endif
     { struct wlay *old = p->lay; p->lay = nl; if (old) wl_free(old); }
 puesta:
-    p->lay_busy = 0; p->gen++; p->layout_dur = (uint32_t)(now_ms() - t0);
+    p->lay_busy = 0; p->gen++; p->layout_dur = (uint32_t)(now_ms() - t0); if (p->layout_dur > s_med_col[1]) s_med_col[1] = p->layout_dur; if (p->layout_dur > 16) s_med_col[0]++;      /* SOMA_1326 */
     p->img_relayout_due = 0;
     p->need_style = 0; p->last_layout_ms = now_ms();
     if (p->doc->rsel_hay || p->doc->sel_on) wl_sel_del_dom(nl);       /* SOMA_969: la seleccion y el cursor, en su sitio nuevo */

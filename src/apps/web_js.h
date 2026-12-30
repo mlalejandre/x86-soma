@@ -88,6 +88,7 @@ int wjs_ocupado(struct wjs *js);                                              /*
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);
+void wjs_medidas(struct wjs *js, uint32_t o[8], int modo);      /* SOMA_1326 */
 void wjs_free(struct wjs *js);
 /* Ejecuta codigo de nivel superior. 0 = OK, -1 = excepcion/error (mensaje enviado a host->log). */
 int  wjs_eval(struct wjs *js, const char *src, uint32_t len, const char *name);
