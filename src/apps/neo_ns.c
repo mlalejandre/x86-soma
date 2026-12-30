@@ -1,5 +1,7 @@
 /* SOMA_1409_NEOSCRIPT: ver neo_ns.h. Aqui, leer y entender (piezas, arbol, tipos, constantes); el codigo del 68000 sale de neo_ns_gen.inc */
 #include "neo_ns.h"
+#include "neo_textos.h"                 /* SOMA_1424: en437 y utf8 */
+static inline void ns_sin_usar(void) { (void)parte437; (void)TEX_DEF; (void)IDI; (void)IDI_N; }
 
 #define APARTE __attribute__((noinline))
 #define ANIDA_MAX 32                      /* parentesis y operaciones unas dentro de otras */
@@ -121,10 +123,11 @@ static APARTE void piezas(struct ns *e, const char *p, struct lista_t *l)
                 continue;
             }
             if (c == '"' || c == '\'') {
-                struct tx t; dzero(&t, sizeof t); int q = c; p++;
-                while (*p && *p != q && *p != '\n') { int h = (uint8_t)*p++; if (h == '\\') { int m = *p ? *p++ : 0; if (m == 'n') h = 10; else if (m == 'x') { int a = hexa(p[0]), b = a >= 0 ? hexa(p[1]) : -1; if (b < 0) { err1(e, "\\x lleva dos cifras hexadecimales"); a = b = 0; } else p += 2; h = a * 16 + b; if (!h) { err1(e, "un texto no puede llevar un 0 dentro: usa una lista de n\303\272meros"); h = ' '; } } else h = m; } tx_c(&t, (char)h); }
+                struct tx t, t2; dzero(&t, sizeof t); dzero(&t2, sizeof t2); int q = c; p++;
+                while (*p && *p != q && *p != '\n') { int h = (uint8_t)*p++; if (h == '\\') { int m = *p ? *p++ : 0; if (m == 'n') h = 10; else if (m == 'x') { int a = hexa(p[0]), b = a >= 0 ? hexa(p[1]) : -1; if (b < 0) { err1(e, "\\x lleva dos cifras hexadecimales"); a = b = 0; } else p += 2; h = a * 16 + b; if (!h) { err1(e, "un texto no puede llevar un 0 dentro: usa una lista de n\303\272meros"); h = ' '; } } else h = m; } else if (h >= 0x80) { const char *z = p - 1; uint32_t u = utf8(&z); if (z > p - 1 && u >= 0x80) { tx_c(&t2, (char)h); while (p < z) tx_c(&t2, *p++); h = en437(u); tx_c(&t, (char)h); continue; } } tx_c(&t, (char)h); tx_c(&t2, (char)h); }
                 if (*p != q) err1(e, "a ese texto le faltan las comillas del final"); else p++;
-                char *d = (char *)nuevo(e, t.n + 1); if (d && t.d) dmov(d, t.d, t.n); mete(e, l, T_CAD, 0, lin, t.n, d); if (t.err) e->memoria = 1; tx_libera(&t); continue;
+                /* SOMA_1424_NEOGEO_RAPIDO: las letras con tilde del fuente (UTF-8) pasan a las de la consola. Detras del texto, tras su cero, va tal como se escribio: para los nombres de archivo */
+                char *d = (char *)nuevo(e, t.n + t2.n + 2); if (d) { if (t.d) dmov(d, t.d, t.n); d[t.n] = 0; if (t2.d) dmov(d + t.n + 1, t2.d, t2.n); d[t.n + 1 + t2.n] = 0; } if (t2.err) e->memoria = 1; tx_libera(&t2); mete(e, l, T_CAD, 0, lin, t.n, d); if (t.err) e->memoria = 1; tx_libera(&t); continue;
             }
             static const char *const D[] = { "==", "!=", "<=", ">=", "<<", ">>", "//", "**", "->", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", 0 };
             int k = 0; for (; D[k]; k++) if (p[0] == D[k][0] && p[1] == D[k][1]) break;
@@ -212,7 +215,7 @@ static struct nodo *uno(struct ns *e)
     struct nodo *n; uint32_t lin = e->lin;
     if (e->t->k == T_NUM) { n = nnum(e, e->t->v, &TLIT); avanza(e); }
     else if (e->t->k == T_FIX) { n = nnum(e, e->t->v, &TFIX); avanza(e); }
-    else if (e->t->k == T_CAD) { n = nn(e, N_CAD, 0, 0); n->s = e->t->s; n->v = e->t->v; avanza(e); while (e->t->k == T_CAD) { char *d = (char *)nuevo(e, (uint32_t)(n->v + e->t->v) + 1); if (!d) break; dmov(d, n->s, (uint32_t)n->v); dmov(d + n->v, e->t->s, (uint32_t)e->t->v); n->s = d; n->v += e->t->v; avanza(e); } }
+    else if (e->t->k == T_CAD) { n = nn(e, N_CAD, 0, 0); n->s = e->t->s; n->v = e->t->v; avanza(e); while (e->t->k == T_CAD) { const char *c1 = n->s + n->v + 1, *c2 = e->t->s + e->t->v + 1; uint32_t l1 = dl(c1), l2 = dl(c2); char *d = (char *)nuevo(e, (uint32_t)(n->v + e->t->v) + l1 + l2 + 2); if (!d) break; dmov(d, n->s, (uint32_t)n->v); dmov(d + n->v, e->t->s, (uint32_t)e->t->v); d[n->v + e->t->v] = 0; dmov(d + n->v + e->t->v + 1, c1, l1); dmov(d + n->v + e->t->v + 1 + l1, c2, l2 + 1); n->s = d; n->v += e->t->v; avanza(e); } }
     else if (si_pal(e, "True")) n = nnum(e, 1, &TB);
     else if (si_pal(e, "False")) n = nnum(e, 0, &TB);
     else if (si_pal(e, "None")) n = nnum(e, 0, ptr_a(e, &TV));
@@ -400,7 +403,7 @@ static APARTE void importa(struct ns *e)
 {
     int de = es_pal(e, "from"); avanza(e);
     do {
-        if (e->t->k == T_CAD) { const char *r = e->t->s; avanza(e); if (trae(e, r, 1) < 0) return; }
+        if (e->t->k == T_CAD) { const char *r = e->t->s + e->t->v + 1; avanza(e); if (trae(e, r, 1) < 0) return; }
         else {
             const char *n = pide_nombre(e, "el nombre de un archivo de c\303\263digo, sin .ns"); if (!n) return;
             static const char *const D[] = { "", "codigo/", "motor/", "salida/", 0 }; int bien = 0; char ru[128];
@@ -494,7 +497,7 @@ static APARTE void fuera(struct ns *e)                                          
         }
         if (e->mal) { a_otra(e); continue; }
         if (es_pal(e, "import") || es_pal(e, "from")) { importa(e); if (!fin_linea(e)) a_otra(e); }
-        else if (si_pal(e, "include")) { if (e->t->k != T_CAD) { err1(e, "detr\303\241s de include va un archivo de ensamblador, entre comillas"); a_otra(e); } else { tx_pon(&e->pre, "        include \""); tx_pon(&e->pre, e->t->s); tx_pon(&e->pre, "\"\n"); avanza(e); if (!fin_linea(e)) a_otra(e); } }
+        else if (si_pal(e, "include")) { if (e->t->k != T_CAD) { err1(e, "detr\303\241s de include va un archivo de ensamblador, entre comillas"); a_otra(e); } else { tx_pon(&e->pre, "        include \""); tx_pon(&e->pre, e->t->s + e->t->v + 1); tx_pon(&e->pre, "\"\n"); avanza(e); if (!fin_linea(e)) a_otra(e); } }
         else if (si_pal(e, "def")) { una_fun(e, integra, interr, banco, 0); if (e->mal) a_otra(e); }
         else if (si_pal(e, "struct")) { una_struct(e); if (e->mal) a_otra(e); }
         else if (si_pal(e, "enum")) { una_enum(e); if (e->mal) a_otra(e); }

@@ -44,6 +44,11 @@ En las cuentas:
 - `/` es para `fix`. Pasar un entero a `fix` se hace solo; al revés, con `int(x)`.
 - Guardar un número en un tipo más pequeño se queda con sus bits bajos. `u8(x)`, `i16(x)` y los demás lo hacen a mano.
 
+## Los textos
+
+`"Puñetazo"` se escribe tal cual, con sus tildes y su eñe: el compilador las pasa a las letras de la consola (las de la página 437: las minúsculas con tilde,
+`ñ`, `Ñ`, `É`, `ü`, `¿` y `¡`; las mayúsculas que no tiene salen sin tilde). `"\xDB"` es la letra número 219, y `"\n"` un salto.
+
 ## Variables, tablas y constantes
 
 ```

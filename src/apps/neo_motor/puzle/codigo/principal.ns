@@ -49,7 +49,7 @@ def pinta_panel():
     escribe_num(31, 5, puntos, 7)
     escribe(31, 8, "NIVEL", 1)
     escribe_num(31, 10, nivel, 2)
-    escribe(31, 13, "RECORD", 1)
+    escribe(31, 13, "RÉCORD", 1)
     escribe_num(31, 15, max(guardado.records[0], puntos), 7)
     escribe(31, 18, "TIEMPO", 1)
     n = queda * 7 // TIEMPO + 1 if queda else 0
@@ -258,7 +258,7 @@ def partida_():
     if puntos > guardado.records[0]:
         guardado.records[0] = puntos
         guarda()
-    escribe(9, 13, " SE ACABO LA MAREA ", 2)
+    escribe(9, 13, " Se acabó la marea ", 2)
     for i in range(240): cuadro_()
 
 def principal():
@@ -284,7 +284,7 @@ def principal():
             for i in range(CLASES): pinta(FICHAS[i], 24 + i * 32, 40 + (seno(u8(cuadros * 3 + i * 40)) >> 5), 2, 2, 17 + i)
             pinta_panel()
             escribe_centro_(11, "M A R E A", 1)
-            escribe_centro_(15, "A y una direccion:")
+            escribe_centro_(15, "A y una dirección:")
             escribe_centro_(17, "cambia dos piezas")
             escribe_centro_(21, "PULSA START" if cuadros & 32 else "           ", 2)
             espera_cuadro()

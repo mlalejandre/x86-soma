@@ -84,7 +84,7 @@ _fin_de_cuadro:
         move.b  d0,$300001
         tst.w   _lin_on                         ; los avisos por linea: el contador ya se ha cargado para llegar arriba; despues, cada cuatro lineas
         beq     .sin_avisos
-        clr.w   _lin_n
+        move.w  _lin_ini,_lin_n
         move.w  #0,$3C0008
         move.w  #1535,$3C000A
 .sin_avisos:

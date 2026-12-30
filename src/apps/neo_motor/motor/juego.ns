@@ -43,6 +43,7 @@ struct Personaje:
     imagen: u32
     cuadros: ptr[u8]                # de dos en dos: que dibujo y cuanto dura
     cols: u8, filas: u8             # en casillas de 16
+    cf: u16                         # cols * filas: las casillas de cada dibujo
     paleta: u8
     modo: u8                        # C_...
     cx: i8, cy: i8, cw: i8, ch: i8  # el cuerpo, dentro del dibujo
@@ -279,7 +280,12 @@ def quita(a: Actor):                # se va, y si salio del nivel, no vuelve
 def _se_tocan(a: Actor, b: Actor) -> bool:
     p = a.p
     q = b.p
-    return tocan(int(a.x) + p.cx, int(a.y) + p.cy, p.cw, p.ch, int(b.x) + q.cx, int(b.y) + q.cy, q.cw, q.ch)
+    ax = int(a.x) + p.cx            # SOMA_1424: aqui mismo, sin llamar a tocan() con sus ocho numeros
+    bx = int(b.x) + q.cx
+    if ax >= bx + q.cw or bx >= ax + p.cw: return False
+    ay = int(a.y) + p.cy
+    by = int(b.y) + q.cy
+    return ay < by + q.ch and by < ay + p.ch
 
 def _golpea(a: Actor, b: Actor) -> bool:                                # la zona de golpe de a, en el cuerpo de b
     p = a.p
@@ -359,9 +365,11 @@ def _apoya(a: Actor):
                     a.y = fix(tope - p.ch - p.cy)
                     a.vy = 0
                     a.suelo = 1
-                    if q.modo == C_PLATAFORMA:
-                        a.x += b.vx
-                        if b.vy > 0: a.y += b.vy
+                    if q.modo == C_PLATAFORMA:                          # lo que se va a mover ella en este cuadro (si le toca dar la vuelta, al reves): asi no resbala
+                        gira = b.t >= max(q.recorrido, 1)
+                        a.x += -b.vx if gira else b.vx
+                        vy = -b.vy if gira else b.vy
+                        if vy > 0: a.y += vy
                     return
         b += 1
 
@@ -743,45 +751,69 @@ def _pinta_actor(a: Actor):
     y = int(a.y) - cam_y
     if y > -(p.filas * 16):
         d = p.cuadros[(p.anims[a.anim].desde + a.cuadro) * 2]
-        pinta(p.imagen + u16(d) * p.cols * p.filas, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
+        pinta(p.imagen + u16(d) * p.cf, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
 
 def _salen():                       # los objetos del nivel aparecen al acercarse, y se guardan al alejarse
     n = nivel.nobjetos
-    o = nivel.objetos
-    for i in range(n):
-        if not _estado[i]:
+    i: u16 = cuadros & 3            # SOMA_1424: en cada cuadro se mira una de cada cuatro, y con mas margen
+    o = nivel.objetos + i
+    e = &_estado[i]
+    while i < n:
+        if not e[0]:
             d = o.x - cam_x
-            if d > -64 and d < 336:
+            if d > -96 and d < 368:
                 d = o.y - cam_y                                         # y a lo alto: un nivel que sube puede tener muchas cosas (SOMA_1420)
-                if d > -128 and d < 304:
+                if d > -144 and d < 320:
                     a = crea(o.tipo, o.x, o.y)
                     if not a: return                                    # no cabe nadie mas
                     a.objeto = i
-                    _estado[i] = 1
-        o += 1
+                    e[0] = 1
+        o += 4
+        e += 4
+        i += 4
 
-def _marcador(j: u8, col: u16):
-    escribe_num(col, 1, puntos[j], 7)
-    escribe_num(col + 8, 1, vidas[j], 1, 1)
+# SOMA_1424_NEOGEO_RAPIDO: solo se escribe lo que ha cambiado. Si alguien ha borrado las letras (_borrados), todo
+_m_gen: u16 = 0xFFFF
+_m_p: u32[2]
+_m_v: u8[2]
+_m_h: i8[2]
+_m_ll: u8 = 255
+def _marcador(j: u8, col: u16, todo: bool):
     a = &actores[j]
-    v = a.vida if a.vivo else 0
-    n = min(a.p.vida, 8)
-    if a.p.vida <= 8:
-        for i in range(n):
-            pon_letra(col + i, 2, letra + (0x03 if i < v else 0xF9), 1)
-    else: escribe_num(col, 2, max(v, 0), 3, 1)
+    v: i8 = a.vida if a.vivo else 0
+    if v < 0: v = 0
+    if todo or puntos[j] != _m_p[j]:
+        _m_p[j] = puntos[j]
+        escribe_num(col, 1, puntos[j], 7)
+    if todo or vidas[j] != _m_v[j]:
+        _m_v[j] = vidas[j]
+        escribe_num(col + 8, 1, vidas[j], 1, 1)
+    if todo or v != _m_h[j]:
+        _m_h[j] = v
+        n = min(a.p.vida, 8)
+        if a.p.vida <= 8:
+            for i in range(n):
+                pon_letra(col + i, 2, letra + (0x03 if i < v else 0xF9), 1)
+        else: escribe_num(col, 2, v, 3, 1)
 
 def pinta_marcador():
-    if activo[0]: _marcador(0, 1)
+    todo = _m_gen != _borrados
+    _m_gen = _borrados
+    if activo[0]: _marcador(0, 1, todo)
     if JUGADORES > 1:
-        if activo[1]: _marcador(1, 29)
-        elif cuadros & 63 == 0:
-            borra_trozo(26, 1, 13)
-            if cuadros & 64: escribe(27, 1, texto(TX_PULSA_START), 3)
-    if llaves:
-        pon_letra(19, 1, letra + 0x0C, 2)
-        escribe_num(20, 1, llaves, 1, 2)
-    else: borra_trozo(19, 1, 2)
+        if activo[1]: _marcador(1, 29, todo or _m_v[1] == 255)
+        else:
+            _m_v[1] = 255
+            if cuadros & 63 == 0:
+                borra_trozo(26, 1, 13)
+                if cuadros & 64: escribe(27, 1, texto(TX_PULSA_START), 3)
+    if todo or llaves != _m_ll:
+        _m_ll = llaves
+        if llaves:
+            pon_letra(19, 1, letra + 0x0C, 2)
+            escribe_num(20, 1, llaves, 1, 2)
+        else: borra_trozo(19, 1, 2)
+    if todo: _barra = 255
     if _jefe:                       # la barra de vida del jefe
         v = max(i16(_jefe.vida), 0) * 24 // i16(max(_jefe.p.vida + (_jefe.p.vida >> 1 if dificultad == 2 else 0), 1))
         if not _jefe.vivo: v = 0
@@ -854,7 +886,9 @@ def _pausa() -> bool:
 
 def _un_cuadro():
     _hablado = None
+    k: u8 = cuadros
     for a in actores:
+        k += 1
         if not a.vivo:
             continue
         _pasa_cuadro(a)
@@ -874,11 +908,11 @@ def _un_cuadro():
         elif m == C_BALA: _bala(a)
         elif a.bando == 2:
             _cosa(a)
-            _lejos(a, m)
+            if k & 7 == 0: _lejos(a, m)                                 # SOMA_1424: si se ha ido lejos se mira de vez en cuando, y no todos a la vez
         else:
             _cercano(a)
             _enemigo(a)
-            _lejos(a, m)
+            if k & 7 == 0: _lejos(a, m)
     j = &actores[0]
     for i in range(JUGADORES):
         if j.vivo and j.anim == A_ATACA and j.p.gw and j.bala == 255:   # golpes cuerpo a cuerpo
@@ -1007,18 +1041,28 @@ def _refresca():
     COLOR_FONDO = n.color
     pon_lineas(n.cielo, n.ondas, n.ondas_y)
 
+_orden1: ptr[Actor][ACTORES]
+_orden2: ptr[Actor][ACTORES]
 def _planos_y_actores():
     if nivel.fondo:
         mueve_plano(0, i32(cam_x) * nivel.fvelocidad >> 8, max(0, min(cam_y, nivel.falto * 16 - 224)))
         mueve_plano(1, cam_x, cam_y)
     else:
         mueve_plano(0, cam_x, cam_y)
+    # SOMA_1424: de atras adelante: las cosas, los enemigos y, delante, los jugadores y las balas. Las cosas se pintan al pasar; lo demas se apunta
+    n1 = 0
+    n2 = 0
     for a in actores:
-        if a.vivo and a.bando == 2: _pinta_actor(a)
-    for a in actores:
-        if a.vivo and a.bando == 1 and a.p.modo != C_BALA: _pinta_actor(a)
-    for a in actores:
-        if a.vivo and (a.bando == 0 or a.p.modo == C_BALA): _pinta_actor(a)
+        if not a.vivo: continue
+        if a.bando == 2: _pinta_actor(a)
+        elif a.bando == 1 and a.p.modo != C_BALA:
+            _orden1[n1] = a
+            n1 += 1
+        else:
+            _orden2[n2] = a
+            n2 += 1
+    for i in range(n1): _pinta_actor(_orden1[i])
+    for i in range(n2): _pinta_actor(_orden2[i])
 
 # Juega un nivel. Devuelve 1 si se ha pasado, 2 si hay que repetirlo o 3 si ya no queda nadie
 def juega_nivel(i: u16) -> u8:

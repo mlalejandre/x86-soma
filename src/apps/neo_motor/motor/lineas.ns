@@ -8,6 +8,9 @@ _lin_olas: u16[64]                  # lo que se mueve el fondo en cada paso, ya 
 _lin_desde: u16                     # desde que paso hay olas (de dos en dos; 200: no hay)
 _lin_n: u16
 _lin_on: u16
+_lin_ini: u16                       # SOMA_1424: el primer paso con algo que hacer, y lo que tarda el contador en llegar a el desde el fin de cuadro
+_lin_alto: u16
+_lin_bajo: u16
 _lin_fase: u16
 _lin_col: u16[21]                   # donde esta cada tira del fondo en el cuadro que se ve: _columnas ya es lo del siguiente
 
@@ -24,11 +27,15 @@ def pon_lineas(cielo: ptr[u16], ondas: u16 = 0, y: u16 = 0):
     luz_lineas(_luz)
     _lin_desde = (y >> 2) * 2 if ondas else 200
     _lin_n = 112                    # hasta el primer fin de cuadro, nada
+    _lin_ini = 0 if cielo else _lin_desde
+    t = 15160 + u32(_lin_ini) * 768
+    _lin_alto = alto(t)
+    _lin_bajo = bajo(t)
     _lin_on = 1
     sin_interrupciones()
     al_linea = _lin_irq
-    LINEA_ALTO = 0
-    LINEA_BAJO = 40 * 384 - 200     # del fin de cuadro a la primera linea que se ve
+    LINEA_ALTO = _lin_alto
+    LINEA_BAJO = _lin_bajo
     VRAM_MODO = _animadas | 0xD0    # avisa, y se carga en cada fin de cuadro y al llegar a cero
     con_interrupciones()
 
@@ -83,8 +90,8 @@ asm:
         cmp.w   #112,d0
         bcs     .otro
         addq.w  #2,_lin_fase
-        move.w  #0,$3C0008                      ; el ultimo: para el fin de cuadro, lo que falta hasta la primera linea
-        move.w  #15160,$3C000A
+        move.w  _lin_alto,$3C0008               ; el ultimo: para el fin de cuadro, lo que falta hasta el primero
+        move.w  _lin_bajo,$3C000A
     .otro:
         move.w  d0,_lin_n
     .fuera:

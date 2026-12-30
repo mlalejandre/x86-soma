@@ -55,51 +55,155 @@ def cierra_pantalla():              # las que sobran del cuadro anterior, sin al
     _total = max(n, a)
 
 # Pinta un grafico de cols x filas casillas de 16x16 con su esquina en x, y. paleta: de 0 a 255
-def pinta(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8 = 0):
-    pinta_encogido(casilla, x, y, cols, filas, paleta, modo, 0x0FFF)
-
-# tamano: 0x0FFF es el normal. La cifra de la izquierda, de 0 a F, es el ancho; las otras dos, de 00 a FF, el alto
-def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16):
-    s = _sig
-    if s + cols > 381 or y >= 224:
-        return
-    paso: i16 = (tamano >> 8) + 1
-    c: i16 = cols
-    salto: i32 = filas
-    k = casilla
-    if modo & ESPEJO:               # en espejo se empieza por la ultima columna
-        k += (cols - 1) * filas
-        salto = -i32(filas)
-    while c > 0 and x <= -paso:     # lo que queda fuera por la izquierda no gasta tiras
-        x += paso
-        k += salto
-        c -= 1
-    alt: u16 = u16(496 - y) << 7 | filas
-    marca = u32(filas) << 20 | u32(modo) << 26
-    while c > 0 and x < 320:
-        _encoge[s] = tamano
-        _alturas[s] = alt
-        _columnas[s] = u16(x) << 7
-        if _que[s] != k | marca or _pal[s] != paleta:
-            _que[s] = k | marca
-            _pal[s] = paleta
-            t = _cola[_ncola]
-            _ncola += 1
-            t.dir = s << 6
-            t.filas = filas
-            t.suma = 1
-            t.casilla = k
-            if modo & BOCA_ABAJO:
-                t.casilla += filas - 1
-                t.suma = -1
-            t.atributos = u16(paleta) << 8 | alto(k) << 4 | modo & 1 | modo & 12
-            if modo & BOCA_ABAJO:
-                t.atributos |= 2
-        s += 1
-        x += paso
-        k += salto
-        c -= 1
-    _sig = s
+# pinta_encogido: tamano 0x0FFF es el normal. La cifra de la izquierda, de 0 a F, es el ancho; las otras dos, de 00 a FF, el alto
+# SOMA_1424_NEOGEO_RAPIDO: las dos estan en ensamblador, que es lo que mas se llama en un juego. Hacen esto:
+#   si no caben cols tiras mas o y >= 224, nada. En espejo se empieza por la ultima columna. Lo que queda fuera por la izquierda no gasta tiras.
+#   De cada tira: cuanto encoge, a que altura y en que columna; y si su casilla, sus filas, su modo o su paleta no son los que tenia, a la cola
+extern def pinta(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8 = 0)
+extern def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16)
+asm:
+    pinta:
+        movem.l d3-d7/a2-a6,-(sp)
+        move.w  #$0FFF,d7
+        lea     -12(sp),sp
+        bra     _pinta_las_dos
+    pinta_encogido:                             ; d0 casilla, d1 x, d2 y; en la pila: cols, filas, paleta, modo y tamano
+        movem.l d3-d7/a2-a6,-(sp)
+        lea     -12(sp),sp                      ; (sp) lo que distingue a la tira; 4 la altura; 6 el paso; 8 lo que avanza la casilla
+        move.w  74(sp),d7
+    _pinta_las_dos:
+        cmp.w   #224,d2
+        bge     .sale
+        move.w  58(sp),d3                       ; cols
+        move.w  _sig,d4
+        add.w   d3,d4
+        cmp.w   #381,d4
+        bhi     .sale
+        move.w  _sig,a6
+        move.w  62(sp),d4                       ; filas
+        moveq   #0,d5
+        move.b  67(sp),d5                       ; paleta
+        moveq   #0,d6
+        move.b  71(sp),d6                       ; modo
+        neg.w   d2
+        add.w   #496,d2
+        lsl.w   #7,d2
+        or.w    d4,d2
+        move.w  d2,4(sp)
+        move.w  d7,d2
+        lsr.w   #8,d2
+        addq.w  #1,d2
+        move.w  d2,6(sp)
+        moveq   #0,d2
+        move.w  d4,d2
+        btst    #0,d6
+        beq     .derecho
+        move.w  d3,d2
+        subq.w  #1,d2
+        mulu.w  d4,d2
+        add.l   d2,d0
+        moveq   #0,d2
+        move.w  d4,d2
+        neg.l   d2
+    .derecho:
+        move.l  d2,8(sp)
+        moveq   #0,d2
+        move.w  d4,d2
+        swap    d2
+        lsl.l   #4,d2
+        move.l  d2,(sp)
+        moveq   #0,d2
+        move.b  d6,d2
+        swap    d2
+        lsl.l   #8,d2
+        lsl.l   #2,d2
+        or.l    d2,(sp)
+        move.w  6(sp),d2
+        neg.w   d2
+    .recorta:
+        tst.w   d3
+        ble     .sale
+        cmp.w   d2,d1
+        bgt     .dentro
+        add.w   6(sp),d1
+        add.l   8(sp),d0
+        subq.w  #1,d3
+        bra     .recorta
+    .dentro:
+        cmp.w   #320,d1
+        bge     .sale
+        move.w  a6,d2
+        add.w   d2,d2
+        lea     _encoge,a0
+        add.w   d2,a0
+        lea     _alturas,a1
+        add.w   d2,a1
+        lea     _columnas,a2
+        add.w   d2,a2
+        lea     _que,a3
+        add.w   d2,a3
+        add.w   d2,a3
+        lea     _pal,a4
+        add.w   a6,a4
+    .tira:
+        move.w  d7,(a0)+
+        move.w  4(sp),(a1)+
+        move.w  d1,d2
+        lsl.w   #7,d2
+        move.w  d2,(a2)+
+        move.l  d0,d2
+        or.l    (sp),d2
+        cmp.l   (a3),d2
+        bne     .cambia
+        cmp.b   (a4),d5
+        beq     .igual
+    .cambia:
+        move.l  d2,(a3)
+        move.b  d5,(a4)
+        move.w  _ncola,d2
+        addq.w  #1,_ncola
+        mulu.w  #10,d2
+        lea     _cola,a5
+        add.l   d2,a5
+        move.w  a6,d2
+        lsl.w   #6,d2
+        move.w  d2,(a5)+                        ; donde empieza
+        move.w  d4,(a5)+                        ; filas
+        move.w  d0,d2
+        btst    #1,d6
+        beq     .de_pie
+        add.w   d4,d2                           ; boca abajo: desde la ultima casilla, hacia atras
+        subq.w  #1,d2
+    .de_pie:
+        move.w  d2,(a5)+                        ; casilla
+        move.b  d5,(a5)+                        ; atributos: la paleta...
+        move.l  d0,d2
+        swap    d2
+        lsl.w   #4,d2
+        move.b  d2,(a5)                         ; ...los bits altos de la casilla...
+        move.b  d6,d2
+        and.b   #15,d2
+        or.b    d2,(a5)+                        ; ...y el modo
+        move.w  #1,(a5)
+        btst    #1,d6
+        beq     .igual
+        move.w  #-1,(a5)
+    .igual:
+        addq.l  #4,a3
+        addq.l  #1,a4
+        addq.w  #1,a6
+        add.w   6(sp),d1
+        add.l   8(sp),d0
+        subq.w  #1,d3
+        ble     .fin
+        cmp.w   #320,d1
+        blt     .tira
+    .fin:
+        move.w  a6,_sig
+    .sale:
+        lea     12(sp),sp
+        movem.l (sp)+,d3-d7/a2-a6
+        rts
 
 # Cuantas tiras se pueden pintar aun en este cuadro
 def tiras_libres() -> u16:

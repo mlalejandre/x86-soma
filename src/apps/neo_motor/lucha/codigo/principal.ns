@@ -398,8 +398,8 @@ def elige() -> u8:
             escribe(9 + i * 16, 10, NOMBRES[i], 2 if i == cual else 0)
             pon_letra(11 + i * 16, 11, letra + (25 if i == cual else 32), 2)
         escribe_centro(6, "Elige, y Start")
-        escribe(4, 24, "A punetazo   B patada   C la ola")
-        escribe_centro(26, "Atras: cubrirse")
+        escribe(4, 24, "A puñetazo   B patada   C la ola")
+        escribe_centro(26, "Atrás: cubrirse")
         espera_cuadro()
 
 def principal():

@@ -41,7 +41,9 @@ def pon_letra(col: u16, fila: u16, casilla: u16, paleta: u16 = 0):
     VRAM_DATO = paleta << 12 | casilla
     deja_interrupciones(q_)
 
+_borrados: u16                      # cuantas veces se han borrado letras: quien las tenga puestas sabe que ha de escribirlas otra vez
 def borra_fila(fila: u16):
+    _borrados += 1
     q_ = guarda_interrupciones()
     VRAM_PASO = 32
     VRAM_DIR = FIJA + 2 + fila
@@ -51,6 +53,7 @@ def borra_fila(fila: u16):
     deja_interrupciones(q_)
 
 def borra_texto():
+    _borrados += 1
     q_ = guarda_interrupciones()
     VRAM_DIR = FIJA
     for i in range(40 * 32):

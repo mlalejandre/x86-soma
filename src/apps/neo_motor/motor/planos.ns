@@ -46,6 +46,10 @@ def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, palet
     _sig = max(_sig, _base)
     _antes = max(_antes, _base)
     p.col = -1000                   # lo de antes no vale: se escribe entero
+    q = &_encoge[1 + n * TIRAS_PLANO]
+    for i in range(TIRAS_PLANO):
+        q[0] = 0x0FFF
+        q += 1
     mueve_plano(n, 0, 0)
 
 def quita_planos():
@@ -60,6 +64,11 @@ def quita_planos():
 def mueve_plano(n: u16, x: i16, y: i16):
     p = planos[n]
     if not p.puesto:
+        return
+    nuevo = p.col == -1000
+    x0 = p.x
+    y0 = p.y
+    if not nuevo and x == x0 and y == y0:
         return
     p.x = x
     p.y = y
@@ -82,21 +91,26 @@ def mueve_plano(n: u16, x: i16, y: i16):
                 _pide_fila(p, s, i, col)
         p.col = col
         p.fila = fila
-    alt: u16
-    if p.alto <= 32:
-        alt = u16(496 + y) << 7 | p.filas
-    else:
-        alt = u16(496 + (y & 511)) << 7 | 33                            # 33: la tira entera, dando la vuelta
-    k = u16(i16(col % TIRAS_PLANO))
-    px: i16 = -(x & 15)
-    for i in range(TIRAS_PLANO):
-        _encoge[s + k] = 0x0FFF
-        _alturas[s + k] = alt
-        _columnas[s + k] = u16(px) << 7
-        px += 16
-        k += 1
-        if k == TIRAS_PLANO:
-            k = 0
+    # SOMA_1424_NEOGEO_RAPIDO: la altura, solo si ha cambiado; las columnas, solo si se ha movido de lado
+    if nuevo or y != y0:
+        alt: u16
+        if p.alto <= 32:
+            alt = u16(496 + y) << 7 | p.filas
+        else:
+            alt = u16(496 + (y & 511)) << 7 | 33                        # 33: la tira entera, dando la vuelta
+        q = &_alturas[s]
+        for i in range(TIRAS_PLANO):
+            q[0] = alt
+            q += 1
+    if nuevo or x != x0:
+        q = &_columnas[s + u16(i16(col % TIRAS_PLANO))]
+        fin = &_columnas[s + TIRAS_PLANO]
+        v: u16 = u16(-(x & 15)) << 7
+        for i in range(TIRAS_PLANO):
+            q[0] = v
+            q += 1
+            v += 0x800
+            if q == fin: q = &_columnas[s]
 
 # SOMA_1417_NEOGEO_PRUEBAS: lo que estaba pedido de un plano que se va a escribir entero ya no hace falta (y no cabria)
 def _olvida(p: Plano):

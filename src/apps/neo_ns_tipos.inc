@@ -341,8 +341,9 @@ static int nargs(const struct nodo *l) { int n = 0; for (; l; l = l->sig) n++; r
 static APARTE const char *ruta_arg(struct ns *e, struct nodo *l, const char *f)
 {
     if (!l || !l->a || l->a->op != N_CAD) { errn(e, l, f, " lleva el nombre de un archivo, entre comillas", 0); return 0; }
-    for (const char *q = l->a->s; *q; q++) if (*q == '"' || *q == '\n') { errn(e, l, "ese nombre de archivo no vale", 0, 0); return 0; }
-    return l->a->s;
+    const char *r = l->a->s + l->a->v + 1;                                /* como se escribio */
+    for (const char *q = r; *q; q++) if (*q == '"' || *q == '\n') { errn(e, l, "ese nombre de archivo no vale", 0, 0); return 0; }
+    return r;
 }
 /* algo que se trae de un archivo: se apunta una vez y sale al final. k: g sprites, l letras, p paleta, b bytes, 1 y 2 voces */
 struct recurso { const char *txt, *eti; char k; uint16_t arch; uint32_t lin; struct recurso *sig; };
