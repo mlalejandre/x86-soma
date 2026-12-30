@@ -953,6 +953,7 @@ static APARTE void globales(struct ns *e, struct tx *rom, struct tx *ram, struct
         }
         if (alin(s->t) == 2 || s->t->tam > 1) tx_pon(ram, "        even\n");
         tx_pon(ram, s->eti); tx_pon(ram, ": ds.b "); tx_num(ram, s->t->tam); tx_c(ram, '\n');
+        { struct tx *q = &e->r->var; tx_pon(q, "v "); tx_pon(q, s->eti); tx_c(q, ' '); tx_tipo(e, q, s->t, 0); tx_c(q, '\n'); }   /* SOMA_1419_NEOGEO_DEPURADOR */
         if (!s->ini || (s->ini->op == N_NUM && a_cero(s->ini))) continue;
         struct tx v; dzero(&v, sizeof v); struct dat d = { &v, 0, 0 }; valores(e, &d, s->t, s->ini); corta(&d); if (v.err) e->memoria = 1;
         tx_pon(rom, "        seccion p\n        even\n_ini_"); bk = -1; tx_pon(rom, s->eti); tx_pon(rom, ":\n"); if (v.d) tx_pon(rom, v.d); tx_libera(&v);
@@ -973,7 +974,7 @@ static APARTE void rastrea(struct ns *e, const char *t, int hondo)              
         struct sim *s = global(e, unico(e, q, n)); if (s && (s->clase == C_FUN || s->clase == C_VAR)) { if (s->clase == C_VAR) mira_var(e, s); if (!s->usado) s->usado = 1; }
     }
 }
-void ns_libera(struct ns_res *r) { tx_libera(&r->sal); tx_libera(&r->err); tx_libera(&r->idx); }
+void ns_libera(struct ns_res *r) { tx_libera(&r->sal); tx_libera(&r->err); tx_libera(&r->idx); tx_libera(&r->var); }
 int ns_compila(const struct deco_es *es, const char *principal, int depura, const struct nens_def *def, int ndef, struct ns_res *r)
 {
     dzero(r, sizeof *r); struct ns *e = (struct ns *)deco_alloc(sizeof *e); if (!e) return DECO_E_MEMORIA; dzero(e, sizeof *e);
@@ -1016,6 +1017,7 @@ int ns_compila(const struct deco_es *es, const char *principal, int depura, cons
         for (int k = 0; k < 7; k++) { int hay = 0; for (struct recurso *q = recursos; q; q = q->sig) if (q->k == K[k]) { if (!hay++) { tx_pon(t, S[k]); if (K[k] == 'g' || K[k] == 'c') tx_pon(t, "        if * == 0\n        ds.b    128                     ; la casilla 0, vacia\n        endif\n"); } if (K[k] == 'b') tx_pon(t, "        even\n"); tx_pon(t, "        linea \""); tx_pon(t, e->arc[q->arch].ruta); tx_pon(t, "\","); tx_num(t, q->lin); tx_c(t, '\n'); tx_pon(t, q->eti); tx_pon(t, K[k] == 'p' ? ": incpal  " : K[k] == 'g' || K[k] == 'l' ? ": incpng  " : ": incbin  "); tx_pon(t, q->txt); tx_c(t, '\n'); } }
         tx_pon(t, "        seccion ram\n        even\n_ram_ini:\n"); if (ram.d) tx_pon(t, ram.d); tx_pon(t, "_ram_fin:\n        seccion p\n        even\n");
     }
+    for (struct sim *s = e->orden; s; s = s->sig) if (s->clase == C_TIPO && s->t && s->t->k == K_STR && s->t->listo) { struct tx *q = &r->var; tx_pon(q, "s "); tx_pon(q, s->nom); tx_c(q, ' '); tx_num(q, s->t->tam); tx_c(q, '\n'); for (struct sim *c = s->campos; c; c = c->sig) { tx_pon(q, "c "); tx_pon(q, c->nom); tx_c(q, ' '); tx_num(q, c->dir); tx_c(q, ' '); if (c->t) tx_tipo(e, q, c->t, 0); tx_c(q, '\n'); } }
 fin:
     r->nerr = e->nerr; int x = e->memoria || r->sal.err || rom.err || ram.err || ini.err || e->cue.err || r->err.err ? DECO_E_MEMORIA : e->nerr ? DECO_E_ENSAMBLA : 0;
     tx_libera(&rom); tx_libera(&ram); tx_libera(&ini); tx_libera(&e->cue); tx_libera(&e->pre); if (e->g) { if (e->g->i) deco_free(e->g->i); if (e->g->lla) deco_free(e->g->lla); if (e->g->bfin) deco_free(e->g->bfin); deco_free(e->g); }

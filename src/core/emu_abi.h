@@ -45,7 +45,8 @@
 
 enum { EMU_C_NADA = 0, EMU_C_CUADRO, EMU_C_REINICIA, EMU_C_SALIDA, EMU_C_GUARDA, EMU_C_CARGA_EST, EMU_C_SRAM_LEE, EMU_C_SRAM_PON,
        EMU_C_SRAM_LIMPIA, EMU_C_FIN,
-       EMU_C_PIEZA, EMU_C_ARRANCA };      /* SOMA_692_NEOGEO: la ROM y la BIOS a trozos */
+       EMU_C_PIEZA, EMU_C_ARRANCA,
+       EMU_C_DEPURA };      /* SOMA_692_NEOGEO: la ROM y la BIOS a trozos */
 enum { EMU_E_ARRANCANDO = 0, EMU_E_LISTO = 1, EMU_E_PIDE = 2, EMU_E_ERROR = -1 };
 /* SOMA_692_NEOGEO: las ROM grandes (la Neo Geo: hasta 174 MiB, SOMA_1400) no pasan por la entrada del proceso (48 MiB como mucho) ni por la
  * memoria del nucleo: con EMU_R_TROZOS en emu_req.res, el proceso reserva n bytes, se pone en EMU_E_PIDE y recibe la ROM y las
@@ -81,6 +82,7 @@ struct emu_ctl {
     volatile uint32_t t_emu, t_fil;        /* SOMA_759_BANCO_SNES: en EMU_C_CUADRO, ciclos del contador del procesador (rdtsc) que
                                             * tardo emularlo y aplicarle el modo de imagen (0 = no se aplico) */
     volatile uint32_t fil_partes;          /* SOMA_797_CRT: en EMU_C_CUADRO, en cuantos nucleos se aplico el modo de imagen (0, 1 o 2) */
+    volatile uint32_t depura;              /* SOMA_1419_NEOGEO_DEPURADOR: 1, se ha pasado por un punto de parada y hay foto */
 };
 _Static_assert(sizeof(struct emu_ctl) <= EMU_MED_OFF && EMU_MED_OFF + sizeof(struct ng_medida) <= EMU_IMG_OFF, "las medidas caben en la pagina de ordenes");
 /* EMU_C_CUADRO   a = {b0, b1, seis, dibuja, flags, extra} r = {w, h, ancho_tv, pares de sonido, pal, 1 si fue en un nucleo secundario, cual,
@@ -91,7 +93,11 @@ _Static_assert(sizeof(struct emu_ctl) <= EMU_MED_OFF && EMU_MED_OFF + sizeof(str
  * EMU_C_CARGA_EST a = {bytes en BUF, desplazamiento, bytes del estado entero}   r = {0 bien}
  *                (SOMA_715: se juntan los trozos y se carga al llegar el ultimo)
  * EMU_C_SRAM_LEE r = {tamano (0 = no tiene), sucia}       BUF = la SRAM
- * EMU_C_SRAM_PON a = {bytes en BUF, rellenar con FF}     (copia en la SRAM; la deja limpia) */
+ * EMU_C_SRAM_PON a = {bytes en BUF, rellenar con FF}     (copia en la SRAM; la deja limpia)
+ * EMU_C_DEPURA   (SOMA_1419, solo la Neo Geo; ng_depura.h)
+ *                a = {1, trozos, puntos}   BUF = donde empieza cada trozo y el final, y los puntos de parada (palabras de 32 bits)
+ *                a = {2}                   r = {trozos, cuadros medidos}   BUF = ciclos y veces de cada uno (y dos mas), y vuelve a empezar
+ *                a = {3}                   r = {1 si la hay}   BUF = la foto (struct ngd_foto) y la RAM; se borra */
 
 struct emu_req {
     uint32_t sis;                          /* indice en EMU_SISTEMAS */

@@ -20,6 +20,7 @@ static void dlg_acepta(void)
     case D_BORRA: quita_nodo(); break;
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
     case D_PRUN: pru_guarda(t); break;
+    case D_DEPV: dep_escribe(g_dlg_tipo, t); break;
     case D_HTXT: case D_HCLAVE: his_acepta(a, t); break;
     case D_EFN: efe_nombre(arg, t); break;
     case D_INN: if (g_isel < g_nin) ins_nombre(g_isel, t); break;
@@ -71,11 +72,11 @@ static void error_ir(int i)
 static int z_de(int a, int v) { for (int i = g_nz - 1; i >= 0; i--) if (g_z[i].a == a && g_z[i].v == v) return i; return -1; }
 static void accion(int a, int v, int mx, int my)
 {
-    g_ver++; if (a != A_JUEGO && a != A_NADA) { g_nfoco = a == A_NUEVO_NOM; g_ia_foco = 0; }
+    g_ver++; if (a != A_JUEGO && a != A_NADA) { g_nfoco = a == A_NUEVO_NOM; g_ia_foco = 0; g_dep_foco = 0; }
     switch (a) {
     case A_NODO: if (v < g_nno) { g_foco_juego = 0; elige(&g_no[v], g_pest, 0); } break;
     case A_ANADE: nuevo_pide(v); break;
-    case A_VISTA: g_vista = v; arbol(); ajustes_guarda(); if ((g_pest == PE_TEXTO && v == 0) || (g_pest == PE_GEN && v < 2)) elige(&g_sel, PE_MAPA, 0); if (g_sel.tipo == N_NADA || ((g_sel.tipo == N_DIB || g_sel.tipo == N_COD) && !v)) elige(&g_no[0], PE_VER, 0); break;
+    case A_VISTA: g_vista = v; arbol(); ajustes_guarda(); if (((g_pest == PE_TEXTO || g_pest == PE_DEP) && v == 0) || (g_pest == PE_GEN && v < 2)) elige(&g_sel, PE_MAPA, 0); if (g_sel.tipo == N_NADA || ((g_sel.tipo == N_DIB || g_sel.tipo == N_COD) && !v)) elige(&g_no[0], PE_VER, 0); break;
     case A_PEST: elige_pest(v, 0); break;
     case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
     case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
@@ -113,7 +114,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v)) (void)ia_accion(a, v, mx, my); break;
+    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) (void)dep_accion(a, v, mx, my); break;
     }
 }
 
@@ -149,7 +150,7 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     if (wheel && !hay_proy()) { g_pr_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rizq, mx, my)) { g_izq_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rins, mx, my)) { g_ins_desp -= rueda_px(wheel, CEL_H); g_ver++; }
-    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
+    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_DEP) { if (mx < g_rcen.x + g_rcen.w / 2) g_dep_desf -= rueda_px(wheel, 60); else g_dep_desp -= rueda_px(wheel, 60); } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
     if ((g_pest == PE_TEXTO || g_pest == PE_GEN) && hay_proy() && !g_grande && (en(&g_red, mx, my) || g_ce_arr) && ce_mouse(mx, my, held && g_ce_arr, en(&g_red, mx, my) ? wheel : 0)) g_ver++;
     return g_ver != v0;
 }
@@ -187,6 +188,7 @@ static int est_key(char ch)
         if (c == 13 || c == 10) { if (g_foco_z >= 0 && g_foco_z < g_nz) accion(g_z[g_foco_z].a, g_z[g_foco_z].v, 0, 0); else if (g_npr) (void)abre_proy(g_pr[0].n); return 1; }
     }
     if (hay_proy() && g_ia_ver && g_ia_foco && !g_grande) { if (c == 27) g_ia_foco = 0; else if (tf_key(&g_iatf, ch, ctrl, shift) == TF_ENTER) (void)ia_accion(A_IA, 6, 0, 0); return 1; }   /* SOMA_1418 */
+    if (hay_proy() && g_pest == PE_DEP && g_dep_foco && !g_grande) { if (c == 27) { g_dep_foco = 0; tf_set(&g_dtfb, ""); } else (void)tf_key(&g_dtfb, ch, ctrl, shift); return 1; }   /* SOMA_1419 */
     if (g_foco_juego) { if (c == 27) { g_foco_juego = 0; if (g_grande) g_grande = 0; else nj_orden(NJ_PAUSA, 0); } return 1; }
     if (c == 27 && g_grande) { g_grande = 0; return 1; }
     if (hay_proy() && atajo(c)) return 1;
@@ -241,7 +243,7 @@ static int est_tick(void)
     static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
     if (hay_proy()) {
-        ia_tick(); pru_mira(); son_tick(); if (g_toca && g_pest == PE_SON && !(g_j.seq & 1)) g_ver++;
+        dep_tick(); ia_tick(); pru_mira(); son_tick(); if (g_toca && g_pest == PE_SON && !(g_j.seq & 1)) g_ver++;
         vuelca(0);
         if (g_monta_luego && !g_monta) { int p = g_monta_luego; g_monta_luego = 0; monta(p); }
         /* lo que se cambia, a la partida: cuando se suelta la barra o se para de escribir */
@@ -251,7 +253,7 @@ static int est_tick(void)
         if (g_pest == PE_ANIM && g_sel.tipo == N_PERS && !g_grande) { static uint64_t ta; if (t - ta >= 33) { ta = t; g_ver++; } }
         if (g_j.jugando && g_vista == 2) { static uint64_t tb; if (t - tb > 200) { tb = t; g_ver++; } }
     }
-    if (g_nfoco || g_ia_foco || (g_dlg.si && g_dlg.campo)) { static uint64_t tc; if (t - tc > 500) { tc = t; g_ver++; } }
+    if (g_nfoco || g_ia_foco || g_dep_foco || (g_dlg.si && g_dlg.campo)) { static uint64_t tc; if (t - tc > 500) { tc = t; g_ver++; } }
     if (g_msg[0] && t - g_msg_t > (g_msg_mal ? 6000u : 2600u)) { g_msg[0] = 0; g_ver++; }
     if (g_j.aviso_mal && g_j.aviso[0] && !g_msg[0]) avisa_(g_j.aviso, "", 1);
     return g_ver != v0 ? 1 : rap ? 2 : 0;

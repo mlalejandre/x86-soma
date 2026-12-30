@@ -45,6 +45,7 @@
 #include "emu_abi.h"
 extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
 #endif
+#include "ng_depura.h"      /* SOMA_1419_NEOGEO_DEPURADOR */
 #include "ng.h"             /* SOMA_1401_NEOGEO_INSPECTOR: sin el proceso (AArch64), se mide aqui; SOMA_1411: y para saber que hay en una partida (md_atras.inc) */
 #include "emu_medida.h"     /* SOMA_759_BANCO_SNES: megadrive medir */
 #include "emu_ritmo.h"      /* SOMA_795_RITMO: el ritmo con sonido */
@@ -292,6 +293,7 @@ static int ng_pref(const struct emu_sis *s) { return s != &EMU_NG ? 0 : (g_ng_mo
 
 /* ---------------------------------------------------------------- el estado compartido con el hilo de la consola */
 enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA, O_NJ_IR, O_NJ_PASO, O_NJ_PON, O_NJ_VIVO };   /* SOMA_1411: las O_NJ_*, del estudio (md_estudio.inc) */
+static struct { volatile int pide, on, hay, foto; uint32_t nc, np, *cor, para[NGD_PARA]; uint32_t *cic, *vec, cua; struct ngd_foto f; uint8_t *ram; uint32_t cont; } g_nd;   /* SOMA_1419_NEOGEO_DEPURADOR: md_atras.inc */
 static volatile int g_nj_on;                                              /* SOMA_1411_NEOGEO_ESTUDIO: lo que se juega lo ha abierto el estudio */
 static struct md *M;                 /* la Mega Drive si es lo que se juega (las pruebas lo miran) */
 static const struct emu_sis *S;      /* SOMA_378: la consola que se juega y su estado */
@@ -1129,7 +1131,7 @@ static void orden(void)
 {
     int o = g_orden; g_orden = O_NADA;
     switch (o) {
-    case O_CARGA: carga_rom();
+    case O_CARGA: carga_rom(); g_nd.pide = g_nd.nc || g_nd.np;       /* SOMA_1419 */
         if (g_jugando && g_seguir) {                                   /* SOMA_726: donde lo dejaste */
             char n[64]; nombre_guardado(n, sizeof n, ".e9");
             if (tam_archivo(n) > 0) { g_orden_arg = 9; g_orden = O_CARGA_EST; }
@@ -1390,7 +1392,7 @@ static void emu_hilo(void *arg)
         if (g_med.activa && atado) em_atado(&g_med, esp_cruce);
         int pinta = !saltar;
         uint64_t c0 = MED_CICLOS();                              /* SOMA_759_BANCO_SNES */
-        int n = x_cuadro(pinta);                                         /* SOMA_577: en su proceso */
+        int n = x_cuadro(pinta); nd_tras_cuadro();                                         /* SOMA_577: en su proceso */
         if (n < 0) continue;
         uint64_t c1 = MED_CICLOS();
         er_apunta(&g_ritmo, n);

@@ -63,6 +63,23 @@ void nj_abre(const char *neo, int vivo)
     nj_olvida(); g_nj_hay_ram = 0; g_nj_vivo = 0;
     md_app_abre(neo); g_nj_on = 1; g_pausa = 0; g_guia_t = 0;
 }
+/* SOMA_1419_NEOGEO_DEPURADOR */
+void nj_depura(const uint32_t *cor, uint32_t nc, const uint32_t *para, uint32_t np)
+{
+    if (nc > NGD_MAX) nc = NGD_MAX;
+    if (np > NGD_PARA) np = NGD_PARA;
+    if (g_nd.pide) for (int i = 0; i < 40 && g_nd.pide; i++) thread_sleep(1);
+    if (!g_nd.cor) { g_nd.cor = (uint32_t *)kmalloc((NGD_MAX + 1) * 4u); g_nd.cic = (uint32_t *)kmalloc((NGD_MAX + 2) * 4u); g_nd.vec = (uint32_t *)kmalloc((NGD_MAX + 2) * 4u); if (!g_nd.cor || !g_nd.cic || !g_nd.vec) return; }
+    g_nd.on = 0; g_nd.nc = nc; g_nd.np = np; if (nc) memcpy(g_nd.cor, cor, (nc + 1) * 4u);
+    for (uint32_t i = 0; i < np; i++) g_nd.para[i] = para[i];
+    g_nd.hay = 0; g_nd.foto = 0; __atomic_store_n(&g_nd.pide, 1, __ATOMIC_RELEASE); if (g_pausa && !g_orden) g_orden = O_NJ_PON;
+}
+int nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros)
+{
+    if (!__atomic_load_n(&g_nd.hay, __ATOMIC_ACQUIRE) || nc != g_nd.nc) return 0;
+    memcpy(cic, g_nd.cic, (nc + 2) * 4u); memcpy(vec, g_nd.vec, (nc + 2) * 4u); *cuadros = g_nd.cua; g_nd.hay = 0; return 1;
+}
+int nj_foto(struct ngd_foto *f, uint8_t *ram) { if (!__atomic_load_n(&g_nd.foto, __ATOMIC_ACQUIRE) || !g_nd.ram) return 0; *f = g_nd.f; memcpy(ram, g_nd.ram, 65536); g_nd.foto = 0; return 1; }
 void nj_mira(int si) { g_nj_mira = si; }
 int nj_ram(uint8_t *o) { if (!g_nj_hay_ram || !g_nj_ram) return 0; memcpy(o, g_nj_ram, 65536); return 1; }
 void nj_ram_pon(uint32_t dir, uint32_t v, int bytes)

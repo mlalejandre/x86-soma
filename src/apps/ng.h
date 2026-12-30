@@ -92,7 +92,7 @@ struct ng {
     /* SOMA_787_DECO_NG: el Deconstructor ve cada instruccion del 68000 y del Z80 (antes de hacerla); ng_carga los pone a cero */
     void (*deco_traza)(void *ctx, uint32_t pc);
     void (*deco_ztraza)(void *ctx, uint16_t pc);
-    void *deco_ctx;
+    void *deco_ctx, *deco_ctx2;           /* SOMA_1419: el segundo, del depurador (ng_depura.h) */
     /* SOMA_1401_NEOGEO_INSPECTOR: las medidas (ng_mide las empieza y las para; ng_carga las deja paradas) */
     int med_on;
     struct ng_medida med;

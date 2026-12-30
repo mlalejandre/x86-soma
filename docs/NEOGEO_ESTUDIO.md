@@ -151,6 +151,20 @@ La barra de debajo del juego guarda el último minuto. Arrástrala para volver a
 
 **F11** pone el juego en grande.
 
+## Por dentro
+
+En **El juego**, la pestaña **Por dentro** (vistas Completa y Experta) enseña, mientras juegas:
+
+- **En qué se va el tiempo**: lo que tarda cada función del programa en cada cuadro, de la que más a la que menos. «3×» es que se llama tres veces por cuadro.
+  Si el total pasa del 90 %, el juego empezará a ir a saltos. Pulsa en una para ir a su código.
+- **Las variables**: lo que vale cada una ahora. Las que llevan una flecha se abren (el jugador, los puntos de cada uno). Pulsa en una para cambiarla en la
+  partida: quinientas vidas, o el jugador en otro sitio.
+
+En la vista Experta, debajo del código sale lo que cuesta la línea en la que estás, y **Pararse aquí**: cuando el juego pase por esa línea se para, se abre el
+código en su sitio y las variables son las de ese momento. **F6** sigue, hasta la próxima vez que pase.
+
+Medir frena un poco el emulador. Solo se mide con esas páginas a la vista o con alguna parada puesta.
+
 ## Si algo está mal
 
 Sale un recuadro rojo con lo que hay que arreglar. Pulsa en cada línea para ir a su sitio. La partida que hubiera sigue en marcha. **Ctrl+Z**

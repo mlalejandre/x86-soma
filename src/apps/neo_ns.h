@@ -10,6 +10,7 @@ struct ns_res {
     struct tx sal;                        /* el ensamblador, para neo_ens */
     struct tx err; int nerr;              /* los errores, uno por linea: "codigo/x.ns, linea 12: ..." */
     struct tx idx;                        /* lo que hay declarado, para el editor: "f codigo/x.ns 12 def mueve(b: Bala)" */
+    struct tx var;                        /* SOMA_1419: las variables y las estructuras, para el depurador: "v vidas u8[2]", "s Actor 38", "c x 8 fix" */
     uint32_t funciones, globales, lineas; /* funciones y variables que van al cartucho, y lineas leidas */
 };
 /* compila principal y lo que importe. depura: con comprobaciones en marcha. 0 bien; DECO_E_ENSAMBLA (r->err), DECO_E_MEMORIA. Luego, ns_libera */

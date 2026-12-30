@@ -102,11 +102,12 @@ int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plan
     t_res.r = op == 3 ? neo_proy_nuevo(&T_ES, nombre, plantilla, &r, t_res.err, sizeof t_res.err) : neo_proy_hace(op, &T_ES, &r, t_res.err, sizeof t_res.err); t_res.instrucciones = r.instrucciones; t_res.tam = r.rom_tam; t_res.avisos = r.cambios; t_trab = 3; t_op = op; return 1;
 }
 int nj_trabajo(int *pct, struct nj_res *r) { if (pct) *pct = 50; if (!t_trab) return 0; if (--t_trab) return 1; *r = t_res; return 2; }
+static void t_dep_mira(void);
 static void t_cuadro(uint32_t b)
 {
     uint32_t c = J.cuadro; if (c % 60 == 0) { int i = c / 60 % 60; if (!t_est[i]) t_est[i] = malloc(ng_estado_tam()); ng_estado_guarda(N, t_est[i], ng_estado_tam()); t_est_c[i] = c + 1; }
     if (c < t_rep) b = t_ent[c % 3600]; else { t_rep = 0; t_ent[c % 3600] = b; J.ultimo = c + 1; }
-    static int16_t s[8192]; N->mandos[0] = (uint16_t)b; ng_cuadro(N); { int k = ng_son_saca(&N->son, s, 4096); for (int i = 0; i < k * 2; i++) t_ruido += (uint32_t)abs(s[i]) > 300; } J.cuadro = c + 1; J.seq++; J.repite = t_rep > J.cuadro; if (t_mira && c % 10 == 5) { memcpy(t_ram, N->ram, 65536); t_hay_ram = 1; }
+    static int16_t s[8192]; N->mandos[0] = (uint16_t)b; ng_cuadro(N); { int k = ng_son_saca(&N->son, s, 4096); for (int i = 0; i < k * 2; i++) t_ruido += (uint32_t)abs(s[i]) > 300; } J.cuadro = c + 1; J.seq++; J.repite = t_rep > J.cuadro; t_dep_mira(); if (t_mira && c % 10 == 5) { memcpy(t_ram, N->ram, 65536); t_hay_ram = 1; }
 }
 static int t_carga(const char *neo) { int i = busca(neo); if (i < 0) return 0; free(t_rom); t_rom = malloc(F[i].n); memcpy(t_rom, F[i].d, F[i].n); const uint8_t *pz[NGP_N] = { t_bios, t_sfix, 0, 0 }; uint32_t pt[NGP_N] = { NG_BIOS_TAM, NG_SFIX_TAM, 0, 0 }; int x = ng_carga(N, t_rom, F[i].n, pz, pt, 0); ng_son_pon_salida(&N->son, 48000); N->destino = N->pantalla; ng_mide(N, 1); return !x; }
 void nj_estado(struct nj_estado *e) { *e = J; if (N && J.puesto) { e->med = N->med; e->medida = 1; e->hay_cpu = t_hay_ram; e->pc = N->cpu.pc; for (int i = 0; i < 8; i++) { e->d[i] = N->cpu.d[i]; e->a[i] = N->cpu.a[i]; } } }
@@ -132,10 +133,16 @@ void nj_abre(const char *neo, int vivo)
     uint8_t *e = 0; if (vivo && J.jugando) { e = malloc(ng_estado_tam()); ng_estado_guarda(N, e, ng_estado_tam()); if (vivo > 1) { ng_estado_z80_nuevo(e, ng_estado_tam()); J.cuadro = J.ultimo = 0; memset(t_est_c, 0, sizeof t_est_c); } t_vivas++; } else { J.cuadro = J.ultimo = 0; J.pausa = 0; memset(t_est_c, 0, sizeof t_est_c); t_hay_ram = 0; }
     J.puesto = 1; J.jugando = t_carga(neo); J.fps = 60; t_abiertas++; if (e) { CK(!ng_estado_carga(N, e, ng_estado_tam()), "la partida vale en el cartucho cambiado"); free(e); }
 }
+/* SOMA_1419_NEOGEO_DEPURADOR: lo mismo que hace md_app.c, aqui de una vez */
+static struct ng_dep t_dep; static uint32_t t_dn, t_dp, t_dcor[NGD_MAX + 1], t_dpar[NGD_PARA]; static int t_dhay; static struct ngd_foto t_df; static uint8_t t_dram[65536]; static uint32_t t_dpide;
+void nj_depura(const uint32_t *cor, uint32_t nc, const uint32_t *para, uint32_t np) { t_dn = nc; t_dp = np; if (nc) memcpy(t_dcor, cor, (nc + 1) * 4); if (np) memcpy(t_dpar, para, np * 4); ngd_pon(N, &t_dep, t_dcor, nc, t_dpar, np); t_dhay = 0; t_dpide++; }
+int nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros) { if (N->deco_traza != ngd_traza || nc != t_dep.nc || (uint32_t)N->cuadros - t_dep.cua0 < 30) return 0; memcpy(cic, t_dep.cic, (nc + 2) * 4); memcpy(vec, t_dep.vec, (nc + 2) * 4); *cuadros = (uint32_t)N->cuadros - t_dep.cua0; ngd_cero(N, &t_dep); return 1; }
+int nj_foto(struct ngd_foto *f, uint8_t *ram) { if (!t_dhay) return 0; *f = t_df; memcpy(ram, t_dram, 65536); t_dhay = 0; return 1; }
 void nj_mira(int si) { t_mira = si; }
 int nj_ram(uint8_t *o) { if (!t_hay_ram) return 0; memcpy(o, t_ram, 65536); return 1; }
 void nj_ram_pon(uint32_t d, uint32_t v, int n) { while (n--) N->ram[(d + (uint32_t)n) & 0xFFFF] = (uint8_t)v, v >>= 8; }
 
+static void t_dep_mira(void) { if (N->deco_traza == ngd_traza && t_dep.hay && !t_dhay) { t_df = t_dep.f; memcpy(t_dram, t_dep.ram, 65536); t_dep.hay = 0; t_dhay = 1; J.pausa = 1; } }
 #include "../src/apps/neo_est.c"
 
 /* ---- manejar la ventana */

@@ -154,7 +154,7 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
       if (ns) {                                                             /* SOMA_1409_NEOSCRIPT: antes, a ensamblador */
         struct ns_res q; x = ns_compila(es, prin, depura, D, 2, &q); int e_ = 0;
         if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x == DECO_E_MEMORIA) derr(err, cap, "No hay memoria para compilar.", "", "");
-        else if (!x) { e_ = escribe_tx(es, r, "salida/generado.asm", &q.sal, err, cap); if (!e_) e_ = escribe_tx(es, r, "salida/indice.txt", &q.idx, err, cap); }
+        else if (!x) { e_ = escribe_tx(es, r, "salida/generado.asm", &q.sal, err, cap); if (!e_) e_ = escribe_tx(es, r, "salida/indice.txt", &q.idx, err, cap); if (!e_) e_ = escribe_tx(es, r, "salida/variables.txt", &q.var, err, cap); }
         r->cambios = (uint32_t)q.nerr; ns_libera(&q); if (x || e_) { tx_libera(&mas); return x ? x : e_; }
         dcp(prin, "salida/generado.asm", sizeof prin); if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 5);
     } }

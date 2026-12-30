@@ -898,6 +898,7 @@ El motor lleva la partida entera: dos jugadores, menú, escenas, idiomas, récor
 Las escenas, los textos en cada idioma y los créditos se hacen también en la ventana (1416).  <!-- SOMA_1416_NEOGEO_HISTORIA -->
 SOMA juega solo cada nivel para ver si se puede pasar, y guarda la partida (1417).  <!-- SOMA_1417_NEOGEO_PRUEBAS -->
 Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los enseña antes (1418).  <!-- SOMA_1418_NEOGEO_IA -->
+- **El juego por dentro** (1419): lo que tarda cada parte del programa, las variables en vivo y paradas en el código.  <!-- SOMA_1419_NEOGEO_DEPURADOR -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

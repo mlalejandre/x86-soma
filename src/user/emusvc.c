@@ -6,6 +6,7 @@
  * devuelve este proceso, despues de comprobarlo. */
 #include "sbxrt.h"
 #include "../core/emu_abi.h"
+#include "../apps/ng_depura.h"
 #include "../apps/emu_sis.h"
 #include "../apps/ng.h"   /* SOMA_1401_NEOGEO_INSPECTOR */
 #include "../apps/emu_filtro.h"       /* SOMA_695_FILTROS */
@@ -117,6 +118,7 @@ static void cuadro_entero(uint32_t seq, int nucleo)
     uint64_t t0 = ciclos();                                                  /* SOMA_759_BANCO_SNES: lo que tarda cada parte */
     S->cuadro(E, dibuja);
     uint64_t t1 = ciclos();
+    if (S == &EMU_NG && ((struct ng *)E)->deco_traza == ngd_traza) C->depura = (uint32_t)((struct ng_dep *)((struct ng *)E)->deco_ctx2)->hay;   /* SOMA_1419 */
     if (mide) memcpy(SH + EMU_MED_OFF, &((struct ng *)E)->med, sizeof(struct ng_medida));
     C->t_emu = t1 - t0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(t1 - t0); C->t_fil = 0; C->fil_partes = 0;
     int w = 0, h = 0, st = 0;
@@ -369,6 +371,13 @@ static void orden(uint32_t cmd)
         }
         S->sram_limpia(E); break; }
     case EMU_C_SRAM_LIMPIA: S->sram_limpia(E); break;
+    case EMU_C_DEPURA: {                                                     /* SOMA_1419_NEOGEO_DEPURADOR */
+        static struct ng_dep *dep; uint32_t op = C->a[0], nc = C->a[1], np = C->a[2]; r[0] = r[1] = 0; if (S != &EMU_NG) break;
+        struct ng *n = (struct ng *)E; uint32_t *b = (uint32_t *)(void *)(SH + EMU_BUF_OFF); if (!dep && !(dep = (struct ng_dep *)kmalloc(sizeof *dep))) break;
+        if (op == 1) { if (nc > NGD_MAX || np > NGD_PARA) break; ngd_pon(n, dep, b, nc, b + (nc ? nc + 1 : 0), np); C->depura = 0; r[0] = 1; }
+        else if (op == 2 && n->deco_traza) { uint32_t k = dep->nc + 2; memcpy(b, dep->cic, k * 4u); memcpy(b + k, dep->vec, k * 4u); r[0] = (int32_t)dep->nc; r[1] = (int32_t)((uint32_t)n->cuadros - dep->cua0); ngd_cero(n, dep); }
+        else if (op == 3 && n->deco_traza && dep->hay) { memcpy(b, &dep->f, sizeof dep->f); memcpy((uint8_t *)b + sizeof dep->f, dep->ram, sizeof dep->ram); dep->hay = 0; C->depura = 0; r[0] = 1; }
+        break; }
     default: break;
     }
 }

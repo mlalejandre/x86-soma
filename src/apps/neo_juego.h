@@ -5,6 +5,7 @@
 #define SOMA_NEO_JUEGO_H
 #include <stdint.h>
 #include "ng_medida.h"
+#include "ng_depura.h"
 
 struct nj_estado {
     int puesto;                           /* lo que hay en marcha es del estudio */
@@ -30,6 +31,14 @@ void nj_abre(const char *neo, int vivo);  /* vivo: el mismo programa con otros d
 void nj_mira(int si);
 int  nj_ram(uint8_t *o);
 void nj_ram_pon(uint32_t dir, uint32_t v, int bytes);   /* dir desde $100000 */
+
+/* SOMA_1419_NEOGEO_DEPURADOR. cor: donde empieza cada trozo de programa que se quiere medir y, detras, donde acaba el ultimo (nc + 1 numeros, por
+ * orden); para: las direcciones en las que pararse. Con nc y np a 0, nada. Hay que volver a decirlo al abrir otro cartucho */
+void nj_depura(const uint32_t *cor, uint32_t nc, const uint32_t *para, uint32_t np);
+/* lo que han costado desde la ultima vez, en ciclos (NGM_CUADRO, 202752, son un cuadro) y en veces; [nc], la BIOS, y [nc + 1], lo demas. 0 si aun no hay nada nuevo */
+int  nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros);
+/* 1 si se ha parado al pasar por un punto (una sola vez): los registros y la RAM de ese momento */
+int  nj_foto(struct ngd_foto *f, uint8_t *ram);
 
 /* los trabajos, uno cada vez. op 3: proyecto nuevo (nombre, plantilla); 4: montar; 5: y exportar los chips; 6: probarlo solo (neo_prue.h). 1 si empieza */
 int  nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla);
