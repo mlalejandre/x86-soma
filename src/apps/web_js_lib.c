@@ -54,9 +54,26 @@ static int tiene_propia(struct jrt *rt, jv v, jstr *k)
     if (o->cls == JC_FUNC || o->cls == JC_NATIVE || o->cls == JC_BOUND) return k == rt->s_length || k == rt->s_name;
     return 0;
 }
+/* SOMA_1313_CLAVES: Object.keys, for-in y compania miraban una a una las propiedades de cada objeto y las ordenaban. Una forma compartida no cambia nunca: la segunda vez que
+ * se le piden las claves se quedan apuntadas. 0: que se haga como siempre (formas de un solo objeto, funciones) */
+int js_claves_mete(struct jrt *rt, const jobj *o, jobj *out)
+{
+    struct jforma *f = o->fo; if (!o->np) return 1;
+    if (f->propia || f->n != o->np || o->cls == JC_FUNC) return 0;
+    if (!f->cl) {
+        if (!f->pide) { f->pide = 1; return 0; }
+        jobj *t = js_arr_new(rt, f->n);
+        for (uint32_t i = 0; i < f->n; i++) { jstr *k = f->t->k[i]; if (!(f->t->fl[i] & JP_ENUM) || (k->d[0] == '\377' && k->d[1] == '\376') || (k->d[0] == '#' && k->len > 3 && wu_strchr(k->d, '~'))) continue; js_arr_push(rt, t, jstrv(k)); }
+        js_ordena_indices(t, 0); struct jclaves *c = (struct jclaves *)js_alloc(rt, (uint32_t)sizeof *c + t->alen * (uint32_t)sizeof(jv)); c->n = t->alen; if (t->alen) memcpy(c->k, t->el, t->alen * sizeof(jv)); f->cl = c;
+    }
+    const struct jclaves *c = f->cl; if (!c->n) return 1;
+    if (out->alen + c->n > out->acap) { uint32_t nc = out->alen + c->n; jv *e = (jv *)js_alloc(rt, nc * (uint32_t)sizeof(jv)); if (out->alen) memcpy(e, out->el, out->alen * sizeof(jv)); out->el = e; out->acap = nc; }
+    memcpy(out->el + out->alen, c->k, c->n * sizeof(jv)); out->alen += c->n; return 1;
+}
 static jobj *own_keys(struct jrt *rt, jv v, int all)
 {
     js_fn_proto_ensure(rt, v);   /* SOMA_345 */
+    if (!all && v.t == JT_OBJ && v.u.o->cls == JC_OBJECT) { jobj *q = js_arr_new(rt, 0); if (js_claves_mete(rt, v.u.o, q)) return q; }      /* SOMA_1313 */
     jobj *out = js_arr_new(rt, 8);
     if (v.t == JT_STR) { uint32_t n16 = js_u16len(v.u.s); for (uint32_t i = 0; i < n16; i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); } return out; }
     if (v.t != JT_OBJ) return out;

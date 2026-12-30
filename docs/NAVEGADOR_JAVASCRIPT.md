@@ -13,7 +13,7 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 | **B1** | memoria nueva sin tocarla antes de usarla | hecho: [1311](PARCHE_1311_MEMORIA.md) |
 | **B2** | `JSON.stringify` y `JSON.parse` | hecho: [1312](PARCHE_1312_JSON.md); escribir, a 1,5 veces de Chrome sin compilador; leer, a 2,2 (lo que falta es memoria: paso D) |
 | **B3** | arranque del JavaScript de cada documento | |
-| **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | |
+| **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | hecho: [1313](PARCHE_1313_CLAVES.md); lo que falta es el bucle (paso C) |
 | **B5** | `apply`, `arguments` y `...` | |
 | **B6** | crear elementos desde JavaScript | |
 | **B7** | medir las pausas del recolector | hecho en el banco: [1311](PARCHE_1311_MEMORIA.md); en `navegador fluidez` hace falta permiso para `web_r3_abi.h` y `websvc.c` |

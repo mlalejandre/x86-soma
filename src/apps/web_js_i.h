@@ -22,7 +22,8 @@ enum { JP_ENUM = 1, JP_ACC = 2, JP_RO = 4, JP_NOCONF = 8 };
  * han llenado igual (como en los demas motores). tabla: los nombres de una rama, compartidos por sus formas (cada una usa los n primeros).
  * propia: de un solo objeto (se borraron o cambiaron propiedades, o tiene muchas). Un accesor guarda en su valor un struct jacc. */
 struct jtabla { jstr **k; uint8_t *fl; uint32_t *ix; uint32_t usado, cap, icap; };
-struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf; jstr *sk; uintptr_t sig; struct jforma *de; struct jforma **mas; uint32_t nmas, cmas; };      /* SOMA_1125: sig (con los bits del reves) y mas (de las que no se miran) no sujetan a nadie: js_formas_poda */
+struct jclaves { uint32_t n; jv k[]; };      /* SOMA_1313_CLAVES: las claves que se ven al recorrer un objeto con esta forma, ya en orden */
+struct jforma { struct jtabla *t; uint32_t n; uint8_t propia, sf, pide; jstr *sk; uintptr_t sig; struct jforma *de; struct jforma **mas; uint32_t nmas, cmas; struct jclaves *cl; };      /* SOMA_1125: sig (con los bits del reves) y mas (de las que no se miran) no sujetan a nadie: js_formas_poda */
 #define FO_SIG(f) ((struct jforma *)~(f)->sig)      /* sk, sf -> sig: la siguiente mas corriente; mas: las demas; de: de cual sale (SOMA_1038) */
 struct jacc { jv get, set; };
 #define ES_SIM(s) ((s)->d[0] == '\377' && (s)->len > 2 && (s)->d[1] == '\376')   /* los simbolos son textos con esta marca */
@@ -243,7 +244,7 @@ void     js_module_init(struct jrt *rt);
 int      js_module_transform(const char *src, uint32_t len, struct wb *out, int async_wrap);
 void     js_ordena_indices(jobj *ks, uint32_t desde);
 char    *js_blob_texto(struct jrt *rt, const char *u, uint32_t *n);
-jobj    *js_own_keys(struct jrt *rt, jv v, int all);
+jobj    *js_own_keys(struct jrt *rt, jv v, int all); int js_claves_mete(struct jrt *rt, const jobj *o, jobj *out);      /* SOMA_1313 */
 int      js_user_sym(const jstr *k);
 void     js_fn_proto_ensure(struct jrt *rt, jv v);   /* SOMA_345_NAVEGADOR_REAL: crea el "prototype" de una funcion si aun no se habia leido */   /* SOMA_345_NAVEGADOR_REAL: clave "@@..." que es un simbolo de verdad (no una ranura interna) */
 int      js_proxy_on(void);

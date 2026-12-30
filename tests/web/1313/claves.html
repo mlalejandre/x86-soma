@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf-8><title>1313 claves</title>
+<!-- SOMA_1313_CLAVES: for-in, Object.keys, values, entries y assign: orden, prototipos, borrar mientras se recorre -->
+<script>
+var o=[];function t(f){try{o.push(String(f()))}catch(e){o.push(e.name)}}
+for(var vez=0;vez<3;vez++){
+t(()=>{var r=[];for(var k in {b:1,2:1,a:1,1:1})r.push(k);return r});
+t(()=>Object.keys({b:1,2:1,a:1,1:1}));
+t(()=>{var x={a:1,b:2,c:3},r=[];for(var k in x){r.push(k);delete x.b;x.d=1}return r});
+t(()=>{var x=Object.create({p:1,a:2});x.a=1;x.z=1;var r=[];for(let k in x)r.push(k);return r+'|'+Object.keys(x)});
+t(()=>{var r=[];for(var k in [5,,6])r.push(k);for(k in 'ab')r.push(k);for(k in null)r.push('no');return r});
+t(()=>{var x={a:1},k,r=[];for(k in x)r.push(k);for(x.q in {m:1})r.push(x.q);return r+k});
+t(()=>{var x={get a(){return 1},[Symbol('s')]:1};Object.defineProperty(x,'h',{value:1});return Object.keys(x)+Object.entries({a:1,b:[2]})+Object.values({z:1,y:2})});
+t(()=>{var f=function(){};f.x=1;var r=[];for(var k in f)r.push(k);return r+Object.keys(f)});
+t(()=>{var x={a:1,b:2,c:3};var ks=Object.keys(x);ks.push('q');return Object.keys({a:1,b:2,c:3})+ks});
+t(()=>{var a=[];for(var k in {x:1,y:2})a.push(()=>k);return a.map(f=>f())});
+t(()=>{var a=[];for(let k in {x:1,y:2})a.push(()=>k);return a.map(f=>f())});
+t(()=>{class A{#p=1;q=2;m(){}};var r=[];for(var k in new A)r.push(k);return r});
+t(()=>{var x={};for(var i=0;i<300;i++)x['k'+i]=i;delete x.k5;var n=0;for(var k in x)n+=x[k];return n+Object.keys(x).length});
+t(()=>JSON.stringify(Object.assign({},{b:1,1:2},{c:3})));
+t(()=>{for(var [k] in {ab:1});return k});
+}
+</script>

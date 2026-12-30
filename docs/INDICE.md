@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1034 documentos.
+1035 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1313 | [las claves de un objeto, apuntadas en su forma](PARCHE_1313_CLAVES.md) |
 | 1312 | [`JSON.stringify` y `JSON.parse`, más rápidos](PARCHE_1312_JSON.md) |
 | 1311 | [memoria nueva para JavaScript sin tocarla antes de usarla, y las pausas del recolector](PARCHE_1311_MEMORIA.md) |
 | 1310 | [test262 y los medidores del JavaScript](PARCHE_1310_MEDIDORES.md) |

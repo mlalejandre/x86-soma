@@ -2162,6 +2162,8 @@ static void collect_keys(struct jrt *rt, jv v, jobj *out, int own_only)
         }
         LISTA_AL_DIA(rt, o); if (o->cls == JC_ARRAY || o->cls == JC_ARGS) for (uint32_t i = 0; i < o->alen; i++) { if (IS_HOLE(o->el[i])) continue; char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }
         if (o->cls == JC_TYPED) for (uint32_t i = 0; i < js_ta_length(o); i++) { char t[16]; int l = wu_itoa(i, t); js_arr_push(rt, out, jstrv(js_str_new(rt, t, (uint32_t)l))); }   /* SOMA_186 */
+        if (o == v.u.o && js_claves_mete(rt, o, out)) { if (own_only) break; continue; }      /* SOMA_1313 */
+        if (o != v.u.o) { uint32_t i = 0; while (i < o->np && !(o->fo->t->fl[i] & JP_ENUM)) i++; if (i == o->np) { if (own_only) break; continue; } }      /* un prototipo sin nada que se vea, que son casi todos */
         uint32_t desde = out->alen;
         for (uint32_t i = 0; i < o->np; i++) {
             struct jprop pv, *p = js_ver(o, (int)i, &pv); if (!(p->flags & JP_ENUM) || (p->key->d[0] == '\377' && p->key->d[1] == '\376')) continue;
@@ -2283,6 +2285,12 @@ static inline int exec(struct jrt *rt, struct jn *n, struct scope *sc)
     if (__builtin_expect(++rt->steps > rt->step_limit, 0)) return ex_paso(rt, n, sc);
     return EX[n->t](rt, n, sc);
 }
+/* SOMA_1313: sigue el objeto teniendo k? Sin cambios desde que se empezo (la misma forma, los mismos valores), no hay que mirar nada */
+static inline int forin_queda(struct jrt *rt, jobj *o, const struct jforma *fo, uint32_t np, jstr *k)
+{
+    if (o->cls == JC_OBJECT && o->fo == fo && o->np == np && (!fo || !fo->propia)) return 1;
+    return o->cls == JC_PROXY || js_has(rt, o, k);
+}
 APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
 {
     switch (n->t) {
@@ -2343,10 +2351,11 @@ APARTE int exec_resto(struct jrt *rt, struct jn *n, struct scope *sc)
     }
     case N_FORIN: {
         jv obj = eval(rt, n->b, sc); if (IS_NULLISH(obj)) return C_NORMAL;
-        jobj *keys = js_arr_new(rt, 8); collect_keys(rt, obj, keys, 0);
+        jobj *keys = js_arr_new(rt, 8); collect_keys(rt, obj, keys, 0); const struct jforma *fo = obj.t == JT_OBJ ? obj.u.o->fo : 0; const uint32_t np0 = obj.t == JT_OBJ ? obj.u.o->np : 0;
         for (uint32_t i = 0; i < keys->alen; i++) {
+            if (obj.t == JT_OBJ && !forin_queda(rt, obj.u.o, fo, np0, keys->el[i].u.s)) continue;      /* SOMA_1313: lo que se ha borrado antes de que le toque no sale */
             char *tope = rt->stop; struct scope *is = new_scope(rt, sc, n->ival + 1, n->fl & NB_PILA); struct jn *decl = n->a;
-            if (decl->t == N_VAR) bind_pattern(rt, decl->a->a, keys->el[i], is, decl->op); else bind_pattern(rt, decl, keys->el[i], is, -1);
+            if (decl->t == N_VAR) { if (decl->op) bind_pattern(rt, decl->a->a, keys->el[i], is, decl->op); else pon_var(rt, decl->a->a, keys->el[i], sc, 0); } else if (decl->t == N_IDENT) ident_set(rt, decl, keys->el[i], sc); else bind_pattern(rt, decl, keys->el[i], is, -1);
             int brk; int c = exec_loop_body(rt, n->c, is, n->str, &brk); rt->stop = tope; scope_suelta(rt, is); if (brk) { if (c == C_NORMAL) break; return c; }
         }
         return C_NORMAL;
