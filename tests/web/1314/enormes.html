@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>1314 enormes</title>
+<!-- SOMA_1314_INSTRUCCIONES: funciones con decenas de miles de variables -->
+<script>
+var o=[];function m(n,r){var s='';for(var i=0;i<n;i++)s+='var v'+i+'='+i+';function f'+i+'(){return v'+i+'}';try{return String(new Function(s+'return '+r)())}catch(e){return e.message}}
+[32700,32767,32768,32769,33000].forEach(function(n){o.push(n+' '+m(n,'f'+(n-1)+'()')+' '+m(n,'f5()')+' '+m(n,'v77')+' '+m(n,'v'+(n-1))+' '+m(n,'typeof f'+(n-1)))});
+</script>

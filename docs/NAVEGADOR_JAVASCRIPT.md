@@ -9,15 +9,15 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 |---|---|---|
 | **A1** | test262 como prueba | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
 | **A2** | los medidores, en el repositorio | hecho: [1310](PARCHE_1310_MEDIDORES.md) |
-| **A3** | poder ejecutar de las dos maneras | |
+| **A3** | poder ejecutar de las dos maneras | hecho: [1314](PARCHE_1314_INSTRUCCIONES.md): `BANCO_JS=arbol` en el banco y `soma.jsinstr=off` al arrancar; una orden de la consola pide permiso para `websvc.c` |
 | **B1** | memoria nueva sin tocarla antes de usarla | hecho: [1311](PARCHE_1311_MEMORIA.md) |
 | **B2** | `JSON.stringify` y `JSON.parse` | hecho: [1312](PARCHE_1312_JSON.md); escribir, a 1,5 veces de Chrome sin compilador; leer, a 2,2 (lo que falta es memoria: paso D) |
 | **B3** | arranque del JavaScript de cada documento | |
 | **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | hecho: [1313](PARCHE_1313_CLAVES.md); lo que falta es el bucle (paso C) |
-| **B5** | `apply`, `arguments` y `...` | |
+| **B5** | `apply`, `arguments` y `...` | hecho con el paso C |
 | **B6** | crear elementos desde JavaScript | |
 | **B7** | medir las pausas del recolector | hecho en el banco: [1311](PARCHE_1311_MEMORIA.md); en `navegador fluidez` hace falta permiso para `web_r3_abi.h` y `websvc.c` |
-| **C** | compilar cada función a instrucciones | |
+| **C** | compilar cada función a instrucciones | C0 a C5 hechos: [1314](PARCHE_1314_INSTRUCCIONES.md) |
 | **D** | valores de 8 bytes, enteros, caché en disco, recolector | |
 
 | En el informe | En el repositorio |

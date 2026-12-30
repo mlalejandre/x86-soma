@@ -96,7 +96,7 @@ static int pz_apunta(struct ps *p, struct jfi *fi, int fl, const char *src0)
 #ifdef PZ_COMPRUEBA                                                     /* prueba del anfitrion: lo que dice pz_cierre contra lo que dice el analisis de verdad */
     { int l0 = p->tok.line; (void)parse_fn_body(p); const char *r = p->prev_end - 1; extern int printf(const char *, ...); pz_n++; if (r != f) printf("PZ_MAL %d linea %d lineas %d: %.60s\n", (int)(f - r), l0, lin, f - 30); return 2; }
 #endif
-    if (args && p->fc->is_arrow) for (struct jfc *q = p->fc->up; q; q = q->up) { q->fi->uses_args = 1; if (!q->is_arrow) break; }
+    if (args && p->fc->is_arrow) for (struct jfc *q = p->fc->up; q; q = q->up) { q->fi->uses_args |= 1; if (!q->is_arrow) break; }
     fi->pz = p->tok.start; fi->pz_fin = f + 1; fi->pz_lin = p->tok.line; fi->pz_fl = (uint16_t)fl; fi->pz_strict = (uint8_t)(p->strict != 0); fi->prv = p->prv;
     p->nperez++; p->cur = f; p->line += lin; lex(p); next(p); return 1;
 }
@@ -129,8 +129,9 @@ void js_codigo_suelta(struct jrt *rt)
     uint32_t w = 0; for (uint32_t i = 0; i < rt->ndesp; i++) {
         struct jn *f = rt->desp[i]; struct jfi *fi = (struct jfi *)f->p;
         if (fi->fijo || fi->dinamico) continue;
+        if (fi == rt->bc_en) { rt->desp[w++] = f; continue; }            /* SOMA_1314: la que se esta traduciendo */
         if ((uint8_t)(rt->epoca - fi->uso) < viejo) { rt->desp[w++] = f; continue; }
-        f->b = 0; fi->lx = 0; fi->vh = 0; fi->vhcap = 0; fi->nvn = fi->nvn0; fi->ncap = fi->ncap0; fi->pz = fi->pz0;
+        f->b = 0; fi->lx = 0; fi->bc = fi->bcc = 0; fi->vh = 0; fi->vhcap = 0; fi->nvn = fi->nvn0; fi->ncap = fi->ncap0; fi->pz = fi->pz0;
     }
     rt->ndesp = w;
 }

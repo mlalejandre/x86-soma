@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><title>1314 iterar</title>
+<!-- iteradores, indices con get y arguments -->
+<script>
+var o=[];var L=function(){o.push([].slice.call(arguments).map(String).join(' '))};
+var g=function(){return 1};
+(function(){var arr=[];Object.defineProperty(arr,'0',{get:g,enumerable:true,configurable:true});var k='';for(var x in arr)k+=x+'|';L(k,Object.keys(arr).join(),'0' in arr)})();
+(function(){Array.prototype[4]='p';var a=[1,2];L(4 in a,3 in a,a.hasOwnProperty(4));delete Array.prototype[4];L(4 in a)})();
+(function(){return function(){L([{arguments}].length,{arguments}.arguments.length)}})()(1,2,3);
+var eval_=0;(function(a){({arguments=4}={});L(typeof arguments,arguments)})(1);
+
+(function(a){[arguments]=[7];L(arguments,a)})(1);(function(){for(arguments of [1,2]);L(arguments)})(5);
+var f=0;
+(async function(){
+ function* ci(){try{yield Promise.reject(1)}finally{f++}}
+ function fuente(v){return {[Symbol.asyncIterator]:undefined,[Symbol.iterator](){var n=0;return {next(){return n<v.length?{value:v[n++],done:false}:{done:true}},return(){f++;return{}}}}}}
+ var s='';for await(var x of fuente([1,Promise.resolve(2),3]))s+=x;L(s,f);
+ f=0;for await(var x of fuente([1,2,3])){if(x==2)break}L('corta',f);
+ f=0;try{for await(var x of fuente([1,2,3])){if(x==2)throw 'yo'}}catch(e){L('lanza',e,f)}
+ f=0;s='';ext:for(var i=0;i<3;i++)for await(var x of [i,Promise.resolve(10)]){if(i==1)continue ext;s+=x+','}L(s);
+ try{for await(var x of [Promise.reject('r')])L('no')}catch(e){L('lista',e)}
+ L('fin');
+})();
+</script>

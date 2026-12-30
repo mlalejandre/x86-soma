@@ -45,7 +45,7 @@ int js_error_event(struct jrt *rt, jv exc, int promesa, jv prom)
 {
     if (rt->en_errhook || !rt->global) return 0;
     jv h = js_get_c(rt, jobjv(rt->global), "__errHook"); if (!js_is_callable(h)) return 0;
-    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
     rt->en_errhook = 1;
     volatile int linea = rt->cur_line; const char *volatile fuente = rt->cur_src;   /* el aviso de la consola sigue diciendo donde fue */
     if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; rt->sc_flag = 0; rt->en_errhook = 0; rt->cur_line = linea; rt->cur_src = fuente; return 0; }
@@ -56,7 +56,7 @@ int js_error_event(struct jrt *rt, jv exc, int promesa, jv prom)
 }
 static void run_job(struct jrt *rt, struct jmicro *m)
 {
-    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
         rt->depth = tb.depth; rt->stop = tb.sstop;
         if (m->kind == 1 && m->prom) js_promise_reject(rt, m->prom, tb.exc);
@@ -117,7 +117,7 @@ void js_promise_resolve(struct jrt *rt, jobj *p, jv v)
     if (p->u.prom.state) return;
     if (v.t == JT_OBJ) {
         if (v.u.o == p) { settle(rt, p, 2, jobjv(js_make_error(rt, E_TYPE, "Una promesa no puede resolverse consigo misma"))); return; }
-        jv th; struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+        jv th; struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
         if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; settle(rt, p, 2, tb.exc); return; }
         th = js_get(rt, v, rt->s_then); rt->try_top = tb.up;
         if (js_is_callable(th)) { js_micro_enqueue(rt, th, v, jundef(), 2, p); return; }
@@ -151,7 +151,7 @@ static jv promise_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jobj *proto = rt->p_promise; { jv pr = js_get(rt, jobjv(rt->new_target), rt->s_prototype); if (pr.t == JT_OBJ) proto = pr.u.o; rt->new_target = 0; }
     if (!js_is_callable(ARG(0))) js_throw_err(rt, E_TYPE, "El ejecutor de Promise no es una funcion");
     jobj *p = js_promise_new(rt); p->proto = proto; jv res, rej; make_resolvers(rt, p, &res, &rej);
-    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; jv a1[1] = { tb.exc }; js_call(rt, rej, jundef(), a1, 1); return jobjv(p); }
     jv a2[2] = { res, rej }; js_call(rt, args[0], jundef(), a2, 2); rt->try_top = tb.up;
     return jobjv(p);
@@ -444,7 +444,7 @@ static jv timer_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 static void fire_timer(struct jrt *rt, struct jtimer *t)
 {
-    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
         rt->depth = tb.depth; rt->stop = tb.sstop; if (js_error_event(rt, tb.exc, 0, jundef())) return; char buf[300]; exc_text(rt, tb.exc, "Uncaught ", buf, sizeof buf); js_log(rt, 2, buf); return;
     }

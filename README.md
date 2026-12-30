@@ -1111,6 +1111,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - JavaScript: la memoria nueva no se toca hasta que se usa, y se mide cuánto para el recolector ([1311](docs/PARCHE_1311_MEMORIA.md)). <!-- SOMA_1311_MEMORIA -->
 - JavaScript: escribir JSON cuesta la quinta parte ([1312](docs/PARCHE_1312_JSON.md)). <!-- SOMA_1312_JSON -->
 - JavaScript: recorrer las propiedades de un objeto, más rápido ([1313](docs/PARCHE_1313_CLAVES.md)). <!-- SOMA_1313_CLAVES -->
+- JavaScript: cada función se traduce a instrucciones; las webs pesadas trabajan entre un 20 y un 33 % menos ([1314](docs/PARCHE_1314_INSTRUCCIONES.md)). <!-- SOMA_1314_INSTRUCCIONES -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1314_INSTRUCCIONES -->
+### El JavaScript, traducido a instrucciones (1314)
+
+- cada función se traduce la primera vez que se la llama a instrucciones de una máquina de registros en vez de recorrer su árbol: en las webs pesadas, entre un 20 y un 33 % menos de trabajo. `soma.jsinstr=off` lo apaga
+
 <!-- SOMA_1313_CLAVES -->
 ### Las claves de un objeto, apuntadas en su forma (1313)
 

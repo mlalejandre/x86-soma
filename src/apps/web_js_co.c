@@ -41,6 +41,7 @@ struct jco {
     jv out; int out_kind;               /* lo que entrega al ceder o terminar */
     jv ret_val;                         /* valor de return() mientras se desenrolla */
     jobj *self, *prom, *queue;
+    void *marco;                        /* SOMA_1314: el marco del cuerpo, si esta traducido, mientras espera */
 };
 
 char *g_co_lo, *g_co_hi;                /* pila de la corrutina en curso (web_stack_left() de browser.c) */
@@ -254,7 +255,7 @@ static struct jco *co_new(struct jrt *rt, int kind, jobj *fn, jv thisv, jv *args
 void soma_co_main(struct jco *co)
 {
     struct jrt *rt = co->rt;
-    struct jtry tb; tb.up = 0; tb.depth = 0; tb.sstop = rt->stop; tb.scope = 0; tb.exc = jundef();
+    struct jtry tb; tb.up = 0; tb.depth = 0; tb.sstop = rt->stop; JTRY_BC(rt, tb); tb.scope = 0; tb.exc = jundef();
     rt->try_top = &tb;
     jv result = jundef(); int kind = RES_DONE;
     if (__builtin_setjmp(tb.jb)) {
@@ -277,11 +278,13 @@ static void co_enter(struct jrt *rt, struct jco *co, int mode, jv val)
     struct jtry *s_try = rt->try_top; int s_depth = rt->depth; char *s_stop = rt->stop, *s_send = rt->send, *s_lo = rt->stack_lo;
     jv s_ret = rt->retval; jstr *s_brk = rt->brk_label; int s_scf = rt->sc_flag, s_gu = rt->gen_unwind, s_body = rt->co_body;
     jobj *s_nt = rt->new_target, *s_nat = rt->cur_native; int s_sync = rt->co_sync; struct jco *s_cur = rt->cur_co; char *s_glo = g_co_lo, *s_ghi = g_co_hi;
+    struct bcf *s_fr = rt->fr, *s_sfr = rt->ses_fr; const uint32_t s_ses = rt->ses; const int s_cu = rt->ses_cu; rt->ses = ++rt->ses_n; rt->ses_fr = s_fr; rt->ses_cu = 0; if (co->marco) js_bc_vuelve(rt, co->marco);      /* SOMA_1314 */
     co->xmode = mode; co->xfer = val;
     rt->cur_co = co; rt->try_top = co->try_top; rt->depth = co->depth; rt->stop = co->stop; rt->send = co->send;
     rt->stack_lo = co->stack + CO_SLACK; rt->gen_unwind = co->unwinding; rt->co_body = 0; rt->co_sync = 0;
     g_co_lo = co->stack; g_co_hi = co->stack + CO_STACK;
     int bien = co_salta(rt, co, s_cur);
+    rt->fr = s_fr; rt->ses = s_ses; rt->ses_fr = s_sfr; rt->ses_cu = s_cu;
     rt->cur_co = s_cur; rt->try_top = s_try; rt->depth = s_depth; rt->stop = s_stop; rt->send = s_send; rt->stack_lo = s_lo;
     rt->retval = s_ret; rt->brk_label = s_brk; rt->sc_flag = s_scf; rt->gen_unwind = s_gu; rt->co_body = s_body; rt->co_sync = s_sync;
     rt->new_target = s_nt; rt->cur_native = s_nat; g_co_lo = s_glo; g_co_hi = s_ghi;
@@ -295,7 +298,7 @@ static jv co_suspend(struct jrt *rt, struct jco *co, int kind, jv val)
 {
     co->out = val; co->out_kind = kind;
     co->try_top = rt->try_top; co->depth = rt->depth; co->stop = rt->stop; co->send = rt->send; co->unwinding = (uint8_t)rt->gen_unwind;
-    co->state = CS_SUSP;
+    co->state = CS_SUSP; co->marco = js_bc_saca(rt);
 #if SOMA_CO
     soma_co_switch(&co->sp, co->caller_sp);
 #endif
@@ -434,7 +437,7 @@ jv js_co_yield_star(struct jrt *rt, jv it)
         JS_STEP(rt);
         if (js_truthy(js_get(rt, r, rt->s_done))) return js_get(rt, r, rt->s_value);
         jv v = js_get(rt, r, rt->s_value), env = jundef(); int modo = 0;
-        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); rt->try_top = &tb;
         if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; modo = rt->gen_unwind ? 2 : 1; env = tb.exc; }
         else { env = co_suspend(rt, co, RES_YIELD, v); rt->try_top = tb.up; }
         if (!modo) { r = estrella_llama(rt, nx, iter, env, async); continue; }

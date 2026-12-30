@@ -1,0 +1,88 @@
+<!doctype html><meta charset=utf-8><title>1314 azar</title>
+<!-- SOMA_1314_INSTRUCCIONES: 800 programas al azar (siempre los mismos): lo que deja cada uno, como en Chrome -->
+<script>
+// programas al azar: los hace siempre iguales esta misma pagina, se ejecutan y se mira lo que dejan
+var o=[];
+function hace(sem){
+  var S=sem*7919+13;function R(n){S=(S*1103515245+12345)&0x7fffffff;return (S>>8)%n}
+  function de(){return arguments[R(arguments.length)]}
+  var V=['a','b','c','d'],prof=0,et=0,enb=0,enf=0,enFun=0,nl=0,ets=[],enG=0;
+  function sinG(f){var g=enG;enG=0;var x=f();enG=g;return x}
+  function v(){return de.apply(null,V)}
+  function num(){return de('0','1','2','3','-1','7','0.5','10','255','1e9','-2147483648')}
+  function E(p){
+    p=p||0;if(enG&&R(7)==0)return '(yield'+(R(5)?' '+E(p+1):R(2)?'* [1,2]':'* H(2)')+')';if(p>3)return de(v(),num(),v(),"'x'",'L.length');
+    switch(R(34)){
+    case 0:case 1:case 2:return v();
+    case 3:return num();
+    case 4:return de("'s'","'t1'","true","false","null","undefined","''","'5'");
+    case 5:case 6:return '('+E(p+1)+de('+','-','*','%','&','|','^','<<','>>','>>>','+','+')+E(p+1)+')';
+    case 7:case 8:return '('+E(p+1)+de('<','>','<=','>=','==','!=','===','!==')+E(p+1)+')';
+    case 9:return '('+E(p+1)+de('&&','||','??')+E(p+1).replace(/^/,'(')+'))';
+    case 10:return '('+E(p+1)+'?'+E(p+1)+':'+E(p+1)+')';
+    case 11:return '('+v()+de('=','+=','-=','*=','|=','=','&&=','||=','??=')+E(p+1)+')';
+    case 12:return de(v()+'++','++'+v(),v()+'--','--'+v());
+    case 13:return de('O','L')+'['+E(p+1)+']';
+    case 14:return 'O.'+de('p','q','r');
+    case 15:return '(O.'+de('p','q','r')+de('=','+=','-=','||=')+E(p+1)+')';
+    case 16:return de('O.p++','++O.q','--O.r','L[0]++','--L[1]','O["p"]--');
+    case 17:return '['+E(p+1)+','+de('...L.slice(0,3),','','')+E(p+1)+']';
+    case 18:return '({p:'+E(p+1)+de(',['+E(p+1)+']:1','',',...O',',q(){return this.p}')+'})';
+    case 19:return '`<${'+E(p+1)+'}|${'+E(p+1)+'}>`';
+    case 20:return de('!','-','+','~','typeof ','void ')+'('+E(p+1)+')';
+    case 21:return 'F('+E(p+1)+','+E(p+1)+')';
+    case 22:return 'G('+de('...L.slice(0,2)',E(p+1))+de('',','+E(p+1))+')';
+    case 23:return '(function(){'+(R(2)?v()+'='+num()+';':'')+'return '+sinG(function(){return E(p+2)})+'})()';
+    case 24:return '((x,y='+sinG(function(){return E(p+2)})+')=>'+de('x+y','[x,y].join()','y')+')('+E(p+1)+')';
+    case 25:return '(O?.'+de('p','zz?.q','q?.toString()','zz?.(1)','["r"]','zz.q')+')';
+    case 26:return '('+E(p+1)+','+E(p+1)+')';
+    case 27:return '(delete O.'+de('p','q','r','s')+')';
+    case 28:return "('"+de('p','q','zz')+"' in O)";
+    case 29:return '('+E(p+1)+' instanceof '+de('Object','Array','K')+')';
+    case 30:return 'new K('+E(p+1)+').'+de('g()','x','h');
+    case 31:return 'L.'+de('map(x=>x+'+v()+').join()','indexOf('+E(p+1)+')','push('+E(p+1)+')','length','pop()','reduce((x,y)=>x+y,'+v()+')');
+    case 32:return 'M('+E(p+1)+')';
+    default:return '('+de('[a,b]=[b,a]','{p:c,q:d=3}=O','[a,...b]=L','{length:a}=L','[a=5,b=a]=[]')+')'}
+  }
+  function B(p){var s='';for(var i=1+R(3);i>0;i--)s+=T(p+1);return '{'+(R(4)?'':de('let','const')+' w'+(++nl)+'='+E(1)+';log(w'+nl+');')+s+'}'}
+  function T(p){
+    if(p>4)return 'log('+E(2)+');';
+    switch(R(29)){
+    case 0:case 1:case 2:case 3:return E()+';';
+    case 26:case 27:if(!enG&&p<3){var g='g'+(++nl),b0=enb,e0=ets;enb=0;ets=[];enG=1;var s='function*'+g+'(z){'+T(p+1)+T(p+1)+T(p+1)+'}';enG=0;enb=b0;ets=e0;return s+'{let q='+g+'('+E(2)+');for(let i=0;i<5;i++)try{log(q.'+de('next(i)','next(i)','next(i)','next(i)',"throw('T'+i)",'return(i)')+')}catch(x){log(x.name||x)}'+de('for(let v of q)log(v);','log(q.return(9));','')+'}'}
+    case 28:return de('try'+B(p)+'finally'+B(p),T(p+1));
+    case 4:case 5:case 6:return 'log('+E()+');';
+    case 7:case 8:return 'if('+E(1)+')'+B(p)+(R(2)?'else '+B(p):'');
+    case 9:{var i='i'+(++nl);enb++;var s=de('var ','let ')+i+'=0;'+i+'<'+(1+R(4))+';'+i+'++)';s='for('+s+B(p);enb--;return s}
+    case 10:{var k='k'+(++nl);enb++;var s='{let '+k+'='+(1+R(4))+';while('+k+'-->0)'+B(p)+'}';enb--;return s}
+    case 11:{var k='k'+(++nl);enb++;var s='{let '+k+'=0;do'+B(p)+'while(++'+k+'<'+R(4)+')}';enb--;return s}
+    case 12:{enb++;var s='for('+de('const x of L.slice(0,3)','let [x,y] of [[1,2],[3,4]]','var x of "añb"','a of [4,5]','const x of new Set(L.slice(0,3))','const x of H(3)')+')'+B(p);enb--;return s}
+    case 13:{enb++;var s='for('+de('const x in O','var x in {p:1,q:2}','b in L.slice(0,2)')+')'+B(p);enb--;return s}
+    case 14:case 15:return enb?de('break','continue')+';':'log('+v()+');';
+    case 16:{var e='e'+(++et);ets.push(e);enb++;var s=e+':for(var j'+et+'=0;j'+et+'<3;j'+et+'++)'+B(p);enb--;ets.pop();return s}
+    case 17:return ets.length?de('break ','continue ')+de.apply(null,ets)+';':'log(1);';
+    case 18:{var e=enb;var s='try'+B(p)+'catch(x){log(x.name||x);'+T(p+1)+'}';return s}
+    case 19:return 'try'+B(p)+'finally'+de(B(p),'{log("f")}');
+    case 20:return 'try'+B(p)+'catch{'+T(p+1)+'}finally{log("g");'+(R(3)?'':T(p+1))+'}';
+    case 21:return de('throw '+E(1)+';','null.x;','log(1);','if('+E(1)+')return '+E(1)+';','return '+E(1)+';');
+    case 22:return 'switch('+E(1)+'){case 0:'+T(p+1)+de('break;','')+'case 1:'+T(p+1)+'case "s":case 2:'+T(p+1)+de('break;','')+'default:'+T(p+1)+'case 7:'+T(p+1)+'}';
+    case 23:{var f='f'+(++nl);return 'function '+f+'(n,...r){'+de(v()+'+=n;','log(r.length);','')+'return n>0?'+f+'(n-1,...r):'+sinG(function(){return E(2)})+'}log('+f+'(2,'+E(1)+'));'}
+    case 24:{var i='i'+(++nl);return '{let q=[];for(let '+i+'=0;'+i+'<3;'+i+'++){q.push(()=>'+i+'+'+de('0','1')+');'+(R(2)?i+'+=0;':'')+'}log(q.map(f=>f()))}'}
+    default:return '{let {p,q:z='+E(2)+',...m}=O;log([p,z,m]);const [s,,t=1]=L;log([s,t])}'}
+  }
+  var c='';for(var i=0;i<6;i++)c+=T(0)+'\n';
+  var cap=R(3);
+  return '"'+(R(2)?'use strict':'x')+'";var a=1,b=2;let c=3,d="s";var O={p:1,q:"q",r:[1],s:null},L=[3,1,2,5];\n'+
+   'function F(x,y){return x===y?x:[x,typeof y]}function G(){return arguments.length+"/"+arguments[0]}function M(x){'+(cap==1?'a=x;':'')+'return x}\n'+
+   'function*H(n){try{while(n--)yield n}finally{log("cierra")}}class K{constructor(x){this.x=x;this.h=typeof x}g(){return this.x+1}}\n'+
+   (cap==2?'function ver(){return [a,b,c,d]}':'')+c+'return [a,b,c,d,O,L]';
+}
+function pinta(x,n){n=n||0;if(typeof x=='string')return JSON.stringify(x);if(typeof x=='function')return 'fn';if(x===null||typeof x!='object')return Object.is(x,-0)?'-0':String(x);if(n>4)return '..';
+  if(Array.isArray(x)){var r=[];for(var i=0;i<x.length&&i<60;i++)r.push(i in x?pinta(x[i],n+1):'_');return '['+r+']'}return '{'+Object.keys(x).slice(0,60).map(function(k){return k+':'+pinta(x[k],n+1)})+'}'}
+function corre(sem){var L=[],n=0;function log(x){if(++n>400)throw 'mucho';L.push(pinta(x))}
+  var src=hace(sem),r;try{r='='+pinta(new Function('log',src)(log))}catch(e){r='!'+(e&&e.name||pinta(e))}return L.join(' ')+' '+r}
+function huella(s){var h=5381;for(var i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+':'+s.length}
+// las que estan bien escritas
+var BUENAS='1 3 4 6 7 8 10 11 12 13 14 15 16 17 18 19 20 21 22 24 25 26 27 28 30 32 33 34 35 36 37 38 39 40 41 42 43 46 47 48 49 50 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 79 80 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 101 102 103 105 106 107 109 110 111 112 113 114 116 117 118 119 120 121 122 123 124 125 126 129 130 131 132 133 135 137 138 139 140 141 142 143 144 145 147 148 149 150 151 152 153 154 155 157 158 159 160 161 162 163 164 165 166 168 169 170 172 174 175 176 177 178 180 182 183 184 185 186 187 188 189 191 193 194 195 196 197 198 200 201 202 203 204 206 207 209 210 211 212 213 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 244 245 246 247 248 249 250 251 253 257 258 259 260 261 262 263 264 265 266 267 270 271 273 274 275 276 278 279 282 283 284 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 305 306 307 308 309 311 312 314 315 316 317 320 321 322 324 325 327 328 329 330 331 332 334 335 336 337 338 340 342 343 345 346 347 348 349 350 351 352 354 355 358 359 360 361 362 363 364 365 366 368 369 370 371 372 373 374 376 378 379 380 382 383 384 385 386 387 388 389 392 393 394 395 396 397 398 399 400 402 405 406 407 408 409 410 411 413 414 415 417 418 420 421 422 423 424 426 427 428 429 430 431 432 433 435 437 438 439 440 441 442 443 444 445 449 450 451 453 455 456 457 458 459 460 462 463 464 465 467 468 469 470 471 472 473 474 477 478 479 480 483 484 485 488 489 490 492 493 494 495 496 497 498 499 500 501 502 503 505 506 507 508 509 511 512 513 515 517 518 519 520 521 522 523 524 525 527 529 530 531 532 534 535 536 537 538 539 540 541 542 543 544 545 546 549 553 554 555 556 557 558 559 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 581 582 583 584 585 586 587 588 589 591 592 593 594 595 596 597 598 599 600 603 606 607 608 609 610 612 613 614 615 616 617 618 619 620 621 623 625 626 628 629 630 631 632 633 635 637 638 639 640 642 643 644 645 646 647 649 650 651 652 654 655 656 657 659 660 661 662 663 664 665 666 667 668 669 671 673 674 675 676 678 679 680 681 682 683 684 686 687 688 691 692 693 694 695 696 697 698 699 700 701 702 703 704 705 706 707 708 709 710 711 716 717 718 719 720 721 722 723 724 726 727 729 730 732 733 734 736 738 739 740 741 742 743 744 746 747 748 749 750 751 752 754 755 756 757 758 759 761 762 763 764 765 766 767 768 769 770 771 772 773 774 775 776 778 779 780 781 782 783 785 787 788 789 791 792 794 795 797 798 799 800 801 804 806 807 808 809 810 811 812 813 814 816 817 818 819 820 821 822 823 824 825 826 827 829 830 831 832 833 835 836 837 838 839 840 841 842 843 844 845 846 847 848 849 850 852 854 855 856 857 858 859 860 861 862 863 864 865 866 867 869 870 871 872 873 874 875 876 877 878 879 880 881 882 884 885 887 888 890 891 893 894 895 896 897 898 899 901 902 903 904 905 906 907 908 909 910 911 912 913 915 916 917 918 919 920 921 922 923 924 925 927 928 929 930 931 932 933 934 935 936 937 938 939 940 941 943 944 945 946 947 948 950 951 952 953 955 956 957 958 959 960'.split(' ');
+for(var s=0;s<BUENAS.length;s+=20)o.push(BUENAS[s]+' '+BUENAS.slice(s,s+20).map(function(x){return huella(corre(+x))}).join(' '));
+</script>

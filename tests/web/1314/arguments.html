@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>1314 arguments</title>
+<!-- SOMA_1314_INSTRUCCIONES: arguments y los parametros que se cambian -->
+<script>
+var o=[];function t(f){try{o.push(JSON.stringify(f(1,2)))}catch(e){o.push(e.name)}}
+t(function(a,b){a=5;return [arguments[0],arguments[1],arguments.length,a]});
+t(function(a,b,c){c=7;b++;return [arguments[1],arguments[2],arguments.length,[].slice.call(arguments)]});
+t(function(a,b){a=9;function g(){return b}b=3;return [arguments[0],arguments[1],g()]});
+t(function(a,b){a=a||4;var x=arguments;a=6;return [x===arguments,x[0]]});
+t(function(a,b){return (function(){a=4;return arguments.length})()+a});
+t(function(a,b){for(let i=0;i<2;i++){let f=()=>i;a+=f();o.push('v'+arguments[0])}return a});
+t(function(a,b){'use strict';a=5;return arguments[0]});
+</script>

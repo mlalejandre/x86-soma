@@ -487,6 +487,7 @@ static struct jn *parse_object_lit_in(struct ps *p)
         else {
             if (pr->a->t != N_STR || computed) perr(p, "se esperaba ':'");
             struct jn *id = mk(p, N_IDENT); id->str = pr->a->str; pr->b = id; fl |= NF_SHORT;
+            if (p->fc && wu_streq(id->str->d, "arguments")) for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args |= 2; if (!f->is_arrow) break; }      /* { arguments } puede acabar siendo un sitio donde se escribe */
             if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->op = 0; as->a = id; as->b = parse_assign(p); pon_nombre(as->b, id->str); pr->b = as; }
         }
         pr->fl = (uint16_t)fl;
@@ -504,7 +505,12 @@ static struct jn *parse_binding(struct ps *p)
 }
 static struct jn *cambia(struct ps *p, struct jn *t)                    /* SOMA_971: destino de = o de ++ */
 {
-    if (t->t == N_ARGS) { t->t = N_IDENT; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args = 2; if (!f->is_arrow) break; } }   /* arguments = x (SOMA_1131: 2: hay que crearlo al entrar) */
+    if (t->t == N_ARGS) { t->t = N_IDENT; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->uses_args |= 2; if (!f->is_arrow) break; } }   /* arguments = x (SOMA_1131: 2: hay que crearlo al entrar) */
+    if (t->t == N_ARRAY || t->t == N_OBJECT) for (struct jn *e = t->a; e; e = e->next) {      /* [a, b] = ...: lo mismo para cada sitio de dentro */
+        struct jn *q = t->t == N_OBJECT && e->t == N_PROP ? e->b : e; if (q && q->t == N_SPREAD) q = q->a;
+        if (q && q->t == N_ASSIGN && !q->op) q = q->a;
+        if (q && (q->t == N_ARGS || q->t == N_IDENT || q->t == N_ARRAY || q->t == N_OBJECT)) (void)cambia(p, q);
+    }
     if (t->t == N_IDENT && p->fc) for (int i = 0; i < p->fc->fi->nvp; i++) if (p->fc->fi->vn[i] == t->str) p->fc->fi->prm_set = 1;
     return t;
 }
@@ -722,7 +728,7 @@ static struct jn *parse_postfix_chain(struct ps *p)
         }
         else if (isp(p, "[")) { next(p); struct jn *m = mk(p, N_MEMBER); m->a = e; int sn = p->no_in; p->no_in = 0; m->b = parse_expr(p); p->no_in = sn; expectp(p, "]"); m_corto(p, m); e = m; }
         else if (isp(p, "(")) { struct jn *c = mk(p, N_CALL); c->a = e;
-            if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) { p->nfunc++; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args = 1; f->fi->dinamico = 1; } }   /* SOMA_188: eval directo: ambitos en el monton */
+            if (e->t == N_IDENT && e->str && wu_streq(e->str->d, "eval")) { p->nfunc++; for (struct jfc *f = p->fc; f; f = f->up) { f->fi->has_closure = 1; f->fi->uses_args |= 1; f->fi->dinamico = 1; } }   /* SOMA_188: eval directo: ambitos en el monton */
             c->b = parse_args(p); e = c; }
         else if (p->tok.type == TK_TPL) { for (struct jfc *f = p->fc; f; f = f->up) f->fi->fijo = 1;      /* SOMA_1123: la lista de textos de una plantilla es siempre la misma (lit la usa de clave): su analisis se queda */
             struct jn *c = mk(p, N_TAGGED); c->a = e; c->b = parse_template(p, p->tok.str, 1); next(p); e = c; }
@@ -938,7 +944,7 @@ static struct jn *parse_stmt(struct ps *p)
                     p->no_in = 0;
                 }
                 if (isid(p, "of") || isid(p, "in")) {
-                    int isof = isid(p, "of"); next(p); n->t = isof ? N_FOROF : N_FORIN; n->a = init; if (isof && is_await) n->op = 1;
+                    int isof = isid(p, "of"); next(p); n->t = isof ? N_FOROF : N_FORIN; n->a = init && init->t != N_VAR ? cambia(p, init) : init; if (isof && is_await) n->op = 1;
                     n->b = isof ? parse_assign(p) : parse_expr(p); cierra_cabecera(p); n->c = parse_stmt(p);
                 } else {
                     n->a = init; expectp(p, ";"); if (!isp(p, ";")) n->b = parse_expr(p); expectp(p, ";"); if (!isp(p, ")")) n->c = parse_expr(p); cierra_cabecera(p); n->d = parse_stmt(p);

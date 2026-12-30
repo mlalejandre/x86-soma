@@ -128,7 +128,7 @@ static const struct tc CASES[] = {
     { "this no estricto", "(function(){return [1].map(function(){return this===globalThis})[0]})()", 0, "true" },
     { "this no estricto", "class K0{m(){return (function(){return this})()}}; new K0().m()===undefined", 0, "true" },
     { "this no estricto", "(function(){return function(){return this}.call(null)===globalThis})()", 0, "true" },
-    { "this no estricto", "(function(){return function(){return this}.call(5)})()", 0, "5" },
+    { "this no estricto", "(function(){return function(){return this}.call(5)})()", 0, "[Number: 5]" },
     { "this no estricto", "(()=>{'use strict';return (()=>typeof this)()})()", 0, "object" },
     { "huecos de array", "Array(3).concat('a','b').map(function(x){return x.length}).join()", 0, ",,,1,1" },
     { "huecos de array", "[...Array(3)].map(function(_,i){return i}).join()", 0, "0,1,2" },

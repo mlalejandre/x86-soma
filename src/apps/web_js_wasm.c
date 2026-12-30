@@ -1314,7 +1314,7 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
     volatile uint32_t pc = f->code; const int d_mio = x->depth;
     if (!f->con_try) wrun(x, in, f, t, base, floor, lbase, pc);
     else for (;;) {                                                     /* SOMA_838: la funcion tiene try: se atrapan aqui */
-        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
+        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); tb.scope = 0; rt->try_top = &tb;
         if (__builtin_setjmp(tb.jb)) {
             rt->depth = tb.depth; rt->stop = tb.sstop; rt->try_top = tb.up;
             x->depth = d_mio;                                           /* las llamadas de dentro que no acabaron */
@@ -1372,7 +1372,7 @@ static jv run_export(struct jrt *rt, struct winst *in, uint32_t fi, jv *args, in
     struct wex *x = in->ex; struct wtype *t = &in->m->types[in->m->funcs[fi].type];
     if (x->depth == 0) { x->sp = x->lp = 0; x->nexn = 0; }       /* SOMA_838: nada en marcha: lo que quedo de un script parado se tira */
     volatile uint32_t sp0 = x->sp, lp0 = x->lp; volatile int d0 = x->depth;
-    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); tb.scope = 0; rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; x->sp = sp0; x->lp = lp0; x->depth = d0; js_throw(rt, tb.exc); }
     ex_room(x, t->np + 1);
     for (uint32_t i = 0; i < t->np; i++) { uint64_t q = from_js(rt, t->p[i], (int)i < argc ? args[i] : jundef()); x->hi[x->sp] = 0; x->st[x->sp++] = q; }
@@ -1523,7 +1523,7 @@ static jv wasm_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         const uint8_t *p; uint32_t n;
         if (!js_bin_bytes(ARG(0), &p, &n)) js_throw_err(rt, E_TYPE, "WebAssembly: se esperaba un ArrayBuffer o un array tipado");
         if (magic == W_COMPILE) return hnew(rt, HW_MOD, decode(rt, p, n));
-        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
+        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; JTRY_BC(rt, tb); tb.scope = 0; rt->try_top = &tb;
         if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; return jbool(0); }
         (void)decode(rt, p, n); rt->try_top = tb.up; return jbool(1);
     }

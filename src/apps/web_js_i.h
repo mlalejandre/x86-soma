@@ -83,7 +83,11 @@ struct jvar { jstr *name; jv v; uint8_t kind, solo; };       /* kind: 0 var, 1 l
  * (sin valor todavia: leerlo antes de su linea es un error). Asi cada variable esta siempre en el mismo sitio y no hay que buscarla */
 struct jlx { int cuenta, nv, cap, fn; struct jvar *v; };
 struct jprv { struct jprv *up; int n, tope; jstr **nom, **real; };   /* SOMA_1010: los de una clase: como se escriben y como se guardan (#x de dos clases son dos cosas distintas) */
-struct jfi { struct jlx *lx; uint8_t dinamico, casa, facil;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
+struct bcfn; struct bcf;      /* SOMA_1314_INSTRUCCIONES: web_js_bc_comp.inc y web_js_bc_maq.inc */
+struct jic { void *p; uint64_t num; };      /* donde estaba una propiedad la ultima vez (son los dos ultimos campos de struct jn) */
+#define JIC(n) ((struct jic *)(void *)&(n)->p)
+struct jfi { struct bcfn *bc, *bcc;      /* bc: 0 sin decidir, 1 por el arbol; bcc: el cuerpo de un generador o una async, que no se puede llamar sin mas */
+    struct jlx *lx; uint8_t dinamico, casa, facil;   /* dinamico: tiene un eval directo: pueden aparecer variables en cualquier momento */
     jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
     uint8_t uso, fijo; int nvn0, ncap0; const char *pz0;    /* SOMA_1123: cuando se llamo por ultima vez (rt->epoca); 1 = su analisis no se puede soltar; como estaba antes de analizarla (web_js_perezoso.inc) */
     struct jprv *prv;                                      /* SOMA_1010: los nombres #privados que valen en su cuerpo, si aun no se ha analizado */
@@ -120,7 +124,8 @@ struct jtimer { struct jtimer *next; int id; uint64_t due; uint32_t interval; in
 struct jmicro { struct jmicro *next; jv fn; jv a, b; int kind; jobj *prom; };
 
 /* interrupcion estructurada */
-struct jtry { struct jtry *up; void *jb[5]; jv exc; int depth; char *sstop; struct scope *scope; };
+struct jtry { struct jtry *up; void *jb[5]; jv exc; int depth; char *sstop; struct scope *scope; struct bcf *fr; uint32_t ses; };      /* fr, ses (SOMA_1314): que llamadas traducidas habia al ponerlo, y en que reanudacion de corrutina */
+#define JTRY_BC(rt, tb) ((tb).fr = (rt)->fr, (tb).ses = (rt)->ses)
 
 /* SOMA_968_CORRUTINAS: cuantas pilas (CO_REPARTE; hasta CO_HUECOS si estan todas en marcha a la vez) de corrutina hay de verdad. Se reparten: la que no cabe espera con su parte usada guardada aparte */
 #if defined(__has_feature)
@@ -140,6 +145,7 @@ struct jrt {
     struct wjs *js;
     struct wa_arena ar; uint32_t heap_cap;
     char *sstack, *stop, *send;
+    jv *rp, *rp_fin; struct jfi *bc_en; struct bcf *frs, *fr, *fr_lanza, *ses_fr; uint32_t ses, ses_n; int ses_cu;      /* SOMA_1314: registros y marcos de las funciones traducidas; ses: la reanudacion de corrutina en marcha (0: ninguna); ses_fr: hasta que marco llega lo de fuera de ella (ses_cu: ese ya es el del cuerpo de la corrutina) */
     struct jtry *try_top; int depth; uint32_t steps; uint32_t step_limit; int halted; char errbuf[256];
     struct wkr *wk_list, *wk_yo; uint32_t wk_next;            /* SOMA_840_WEB_WORKERS: los workers que creo este motor; wk_yo si es uno */
     struct wshared **sab; uint32_t nsab, csab;                  /* SOMA_841_HILOS: bloques compartidos que este motor tiene retenidos */
@@ -257,6 +263,7 @@ void     js_gc_free(struct jrt *rt, void *p, uint32_t n);   /* SOMA_1028_AMBITOS
 void     js_gc_collect(struct jrt *rt);
 void     js_gc_free_all(struct jrt *rt);
 void     js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi);
+void     js_bc_suelta(struct jrt *rt); void js_bc_raices(struct jrt *rt, void (*f)(struct jrt *, const char *, const char *)); void js_bc_lineas(struct jrt *rt); void *js_bc_saca(struct jrt *rt); void js_bc_vuelve(struct jrt *rt, void *m);      /* SOMA_1314 */
 uint32_t js_heap_total(struct jrt *rt);
 uint32_t js_heap_uso(struct jrt *rt);
 void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */

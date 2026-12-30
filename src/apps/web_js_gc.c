@@ -429,6 +429,7 @@ __attribute__((noinline)) GC_NOSAN static void gc_mark_roots(struct jrt *rt, str
     __builtin_unwind_init();                                   /* vuelca a la pila los registros que conserva la llamada */
     if (rt->gc_root_lo) scan_range(g, rt->gc_root_lo, rt->gc_root_hi, 0);
     if (rt->sstack) scan_range(g, rt->sstack, rt->sstack + rt->gc_sstack_size, 0);   /* pila de ambitos */
+    js_bc_raices(rt, js_gc_scan_stack);                        /* SOMA_1314: los registros de las funciones traducidas */
     if (!js_co_gc_roots(rt, sp)) g->overflow = 2;              /* pila en curso y pilas suspendidas; 2 = no se reconoce la pila: no barrer */
     if (rt->gc_outer_sp) {                                     /* marcos de quien entro en el interprete (otra pila en el nucleo) */
 #if !defined(WEB_HOST_TEST) && (defined(__x86_64__) || defined(__aarch64__))

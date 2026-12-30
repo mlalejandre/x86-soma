@@ -1,0 +1,54 @@
+indice y valor: [[1,2,6],3]
+compuesta con objeto que cambia: [{"v":10},{"v":11}]
+variable cambiada en medio: [11,16,4,50]
+argumentos: [1,1,2,9,9]
+objeto, clave, valor: a k v b k w c d|undefined
+get y set: ga sa2 ga sa3 ga sa1 ga sa7 ga sa5 ga sa2|2
+no es una funcion: despues de los argumentos: arg TypeError TypeError n TypeError|undefined
+for con let y cierres: ["0,5","3,3"]
+for con let que se cambia dentro del cierre: [1,3,5]
+while con let: [0,1,2,4]
+bloque que tapa: 3 2 1|1
+antes de su linea: ReferenceError ReferenceError ReferenceError|[1,2]
+const: TypeError TypeError TypeError|[1,2]
+switch con let: [1,"ReferenceError","ReferenceError"]
+finally manda: c f 0 1 2 ga h1|[2,3,1,1,3,"g",2,7]
+finally anidados: i0 o0 i0 o0 i0 o0 i1 o1 i0 x o0 i1 x o1 i0 o0|["r","n","n","c","n"]
+fallo dentro de una nativa: [[0,1],[1,1],"RangeError","RangeError"]
+iterador que se cierra: n0 n1 ret n0 ret n0 ret n0 ret e1 n0 ret n0 n1 n0 n1 ret|[0,1]
+return que falla: r R r T|undefined
+generador dentro:  g q g TypeError|[1,2]
+fallos y generadores mezclados: [0,"hondo",0,"hondo",0,"hondo",0,"hondo",0,"hondo",0,"hondo"]
+arguments: [[1,1,null,null,"object"],[true,[2,3],3],9,1,7,5,3,3]
+valores por defecto: c|[[[1,2,"c",4,7,[]],[1,2,null,1,2,[5,6]]],"function2",1,0]
+patrones: k d2|[1,3,{"r":{"y":2,"z":[3]},"p":"a","q":["c","d"]},3,5,{"j":6},null,"d2"]
+patron con null: ["TypeError","TypeError","TypeError","TypeError"]
+cadenas opcionales: [true,true,true,null,null,null,true,0,true,true,"undefined","nada","TypeError","TypeError"]
+clases: B C|["A5B","A6B",20,20,1,1,3,3,true,1]
+constructor sin super: ["ReferenceError",1,"ReferenceError"]
+new con funciones: [1,1,3,7,4,"TypeError","TypeError"]
+this: ["object","undefined","object","object","object","object",true,"object","number","undefined","object"]
+nombre propio de una funcion: ["function111",1,4,"function"]
+funciones en bloques: ["undefined",1,1,2]
+enteros y bits: 0,0,-1,0,0,0,1,0,0,0,Infinity,0,0,-1,0,0,0,1,0,0,0,-Infinity,1,1,-2,2,0,1,0,1,-1,1,Infinity,-1,4294967295,0,-2,-1,255,-2,-1,1,-1,-Infinity,2147483647,2147483647,-2147483648,-2,1073741823,255,2147483646,1,-2147483647,2147483647,Infinity,-2147483648,2147483648,2147483647,0,-1073741824,0,-2147483647,-2,2147483648,-2147483648,-Infinity,-1,4294967295,0,-2,-1,255,-2,0,-4294967295,4294967295,Infinity,0,0,-1,0,0,0,1,1,-4294967296,4294967296,Infinity,-559939584,3735027712,559939583,-1119879168,-279969792,0,-559939583,1,-1e+21,1e+21,Infinity,0,0,-1,0,0,0,1,NaN,NaN,NaN,NaN,0,0,-1,0,0,0,1,NaN,-Infinity,Infinity,NaN,0,0,-1,0,0,0,1,0.5,-0.5,0.5,Infinity,-1,4294967295,0,-2,-1,255,-2,-1.9,1.9,-1.9,-Infinity,7,7,-8,14,3,7,6,1,-7,7,Infinity,0,0,-1,0,0,0,1,0,0,0,Infinity,1,1,-2,2,0,1,0,1,-1,1,Infinity
+comparar: 60be28bd0bcd0bcd10bcd0bcd0bcd28bd28bd0bcd10bcd28bd60be5acd5acd10bcd0bcd0bcd28bd28bd5acd10bcd0bcd10bcd60be5acd0bcd0bcd0bcd0bcd10bcd10bcd10bcd0bcd10bcd10bcd60be0bcd0bcd0bcd0bcd10bcd10bcd10bcd5acd5acd0bcd0bcd60be16bd0bcd5acd5acd0bcd12bcd0bcd0bcd0bcd0bcd16bd48be0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd0bcd28bd28bd0bcd0bcd10bcd0bcd0bcd60be28bd0bcd10bcd28bd28bd5acd5acd10bcd0bcd0bcd28bd60be5acd10bcd0bcd10bcd5acd5acd0bcd0bcd0bcd0bcd10bcd60be10bcd5acd5acd5acd5acd12bcd0bcd0bcd5acd5acd5acd60be
+texto que crece: [791,[1,92,193,343,493,643],"99100X","991","992"]
+literales grandes: [51,9,73,false,null,true]
+literales raros: k|[{"0":"h","1":"i","5":4,"a":8,"b c":3,"k1":5,"g":8,"q":7},1,["0","1","5","a","b c","k1","g","q","f","h"],8,"function",[1]]
+switch de muchos: siete|["tres","cc","cc","d","ocho","ocho","menos","d","d","d","d","d"]
+switch de textos: [1,1,2,3,4,5,5]
+hondo: [3000,"RangeError",100,"x"]
+hondo por una nativa: [200,"RangeError"]
+traza: b,a
+with y eval directo: ["5undefined",15,1]
+eval que mete variables en la de fuera: ["undefined3","number3"]
+for-in con cambios: ["a","b","0","1","0","1"]
+Map y Set: [3,7,18,1,3,5]
+taggeadas: ["x|\\ty|2,3true",true,"1,2[object Object]null"]
+ambitos de los parametros: [[5,5],[5,5],3]
+coma, void y vacios: v|[10,true]
+exponente y resto: [9,0.5,-8,2,-2,null,1.5,5,0,"NaN"]
+BigInt: ["16","10","-16","1180591620717411303424","bigint",true,true,"3","TypeError"]
+simbolos: [2,true,["b"],"symbol","TypeError","TypeError","Symbol(q)",true,false]
+async: 1,f,TypeError,f,1,f,1,1
+all: 2,4

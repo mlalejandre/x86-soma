@@ -77,12 +77,12 @@ void js_run_big(struct jrt *rt, void (*fn)(void *), void *arg)
 /* ------------------------------------------------------------ excepciones */
 static int try_call(struct jrt *rt, void (*fn)(struct jrt *, void *), void *ud, jv *exc)
 {
-    struct jtry tb; int depth = rt->depth; char *stop = rt->stop; int root = rt->try_top == 0; struct jco *co0 = rt->cur_co; int sinc0 = rt->co_sync;
-    tb.up = rt->try_top; tb.depth = depth; tb.sstop = stop; tb.scope = 0; tb.exc = jundef();
+    struct jtry tb; int depth = rt->depth; char *stop = rt->stop; int root = rt->try_top == 0; struct jco *co0 = rt->cur_co; int sinc0 = rt->co_sync; struct bcf *fr0 = rt->fr, *sfr0 = rt->ses_fr; const uint32_t ses0 = rt->ses; const int cu0 = rt->ses_cu;
+    tb.up = rt->try_top; tb.depth = depth; tb.sstop = stop; JTRY_BC(rt, tb); tb.scope = 0; tb.exc = jundef();
     if (root) rt->base_try = &tb;
     rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
-        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0;
+        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0; rt->fr = fr0; rt->ses = ses0; rt->ses_fr = sfr0; rt->ses_cu = cu0;
         if (co0 && rt->cur_co == co0) { rt->gen_unwind = 0; rt->co_body = 0; rt->co_sync = sinc0; } else js_co_reset(rt);   /* SOMA_183. SOMA_968: un fallo en un evento que lanza una funcion async no la da por terminada */
         if (root) rt->base_try = 0;
         *exc = tb.exc; return -1;
@@ -221,7 +221,7 @@ void wjs_free(struct wjs *js)
     wa_free_all(&rt->ar); js_gc_free_all(rt);
     if (rt->sstack) kfree(rt->sstack);
     if (rt->big_stack) kfree(rt->big_stack);
-    kfree(js);
+    js_bc_suelta(rt); kfree(js);
 }
 char *js_dom_script_utf8(struct jrt *rt, const char *s, uint32_t n, uint32_t *k);
 int wjs_eval(struct wjs *js, const char *src, uint32_t len, const char *name)

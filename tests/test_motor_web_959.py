@@ -339,8 +339,9 @@ if toca("1114"):                             # SOMA_1114_SOMBRAS: con las esquin
         for e in ("0", "1"):
             t = tempfile.mktemp(suffix=".ppm"); r = subprocess.run([str(MOTOR), B + "sombras_1114.html?s=%d" % s, "-q", "-w", "1200", "-h", "1600", "-t", "700", "-o", t, "-o", t], capture_output=True, text=True, errors="replace", timeout=300, env=dict(os.environ, BANCO_SOMBRA=e, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0")); f.append(Path(t).read_bytes()); os.unlink(t)
         di(f[0] == f[1] and len(set(f[0][-300000:])) > 60, "sombras guardadas y calculadas, semilla %d" % s, r.stderr[-300:])
-def como_chrome(n):                                                      # cada pagina de tests/web/<n> deja sus lineas en `o`, y su .txt son las que da Chrome (menos las que SOMA aun no iguala)
+def como_chrome(n, *solo):                                                      # cada pagina de tests/web/<n> deja sus lineas en `o`, y su .txt son las que da Chrome (menos las que SOMA aun no iguala)
     for f in sorted((R / "tests/web" / n).glob("*.html")):
+        if solo and f.stem not in solo: continue
         r = motor(n + "/" + f.name, "-t", (re.search(r"<!-- espera (\d+)", f.read_text(encoding="utf-8")) or [0, "900"])[1], "-q", *[x for i in range(0, max(112, f.with_suffix(".txt").read_text(encoding="utf-8").count("\n") + 40), 8) for x in ("-e", "o.slice(%d,%d).join(String.fromCharCode(10))" % (i, i + 8))]).split("\n")
         falta = [l for l in f.with_suffix(".txt").read_text(encoding="utf-8").split("\n") if l and l not in r]; di(not falta, "lo mismo que Chrome: " + f.stem, str(falta[:4])[:700])
 def puntos(n, pag, pun, *a):                                             # el color de unos puntos de tests/web/<n>/<pag>.htm, como en Chrome
@@ -350,6 +351,8 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1314"):                                                        # SOMA_1314_INSTRUCCIONES: lo que da Chrome, con las funciones traducidas a instrucciones y, lo mismo, por el arbol
+    como_chrome("1314"); os.environ["BANCO_JS"] = "arbol"; como_chrome("1314", "azar", "arguments", "iterar"); del os.environ["BANCO_JS"]
 if toca("1313"): como_chrome("1313")                                    # SOMA_1313_CLAVES: for-in, Object.keys y compania
 if toca("1312"): como_chrome("1312")                                    # SOMA_1312_JSON: JSON.stringify y JSON.parse
 if toca("1309"):                             # SOMA_1309_FRANJA: una cabecera de cristal que deja de serlo, crece y encoge: no queda debajo una franja de pagina vieja
