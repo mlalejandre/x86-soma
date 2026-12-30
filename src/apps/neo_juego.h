@@ -40,6 +40,15 @@ int  nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros);
 /* 1 si se ha parado al pasar por un punto (una sola vez): los registros y la RAM de ese momento */
 int  nj_foto(struct ngd_foto *f, uint8_t *ram);
 
+/* SOMA_1426_NEOGEO_PASOS. Un paso desde donde se paro (NGD_SIGUE: hasta la proxima parada; NGD_INSTR: una instruccion; NGD_LINEA: hasta el siguiente trozo,
+ * entrando en lo que llame; NGD_SOBRE: sin entrar; NGD_SALE: hasta salir de la funcion). Si acaba parado, llega otra foto por nj_foto */
+void nj_paso(int modo);
+/* pararse cuando cambien esos bytes de la RAM (dir desde $100000; 1, 2 o 4 bytes; 0: dejar de vigilar). La foto dice quien la cambio (antes) y lo que valia */
+void nj_vigila(uint32_t dir, int bytes);
+/* la memoria de video como estaba la ultima vez que se miro (nj_mira(3): la RAM y el video): 0x8800 palabras de VRAM, las 4096 de colores del banco
+ * puesto, y reg[0] el banco, reg[1] si la capa fija es la del cartucho, reg[2] el control del LSPC. 0 si aun no hay */
+int  nj_video(uint16_t *vram, uint16_t *pal, uint32_t *reg);
+
 /* los trabajos, uno cada vez. op 3: proyecto nuevo (nombre, plantilla); 4: montar; 5: y exportar los chips; 6: probarlo solo (neo_prue.h). 1 si empieza */
 int  nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla);
 struct nj_res { int op, r; char err[300]; uint32_t instrucciones, avisos, tam, ms; };

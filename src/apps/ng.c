@@ -602,6 +602,7 @@ static void temporizador(struct ng *n)                             /* el tempori
 }
 void ng_cuadro(struct ng *n)
 {
+    if (n->deco_cuadro) n->deco_cuadro(n->deco_ctx);                     /* SOMA_1426_NEOGEO_PASOS */
     for (int l = 0; l < LINEAS; l++) {
         n->linea = l;
         int64_t ini = n->ciclos68 - (n->ciclos68 % C68_LINEA), fin = ini + C68_LINEA;

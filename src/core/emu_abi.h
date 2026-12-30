@@ -94,7 +94,7 @@ _Static_assert(sizeof(struct emu_ctl) <= EMU_MED_OFF && EMU_MED_OFF + sizeof(str
  *                (SOMA_715: se juntan los trozos y se carga al llegar el ultimo)
  * EMU_C_SRAM_LEE r = {tamano (0 = no tiene), sucia}       BUF = la SRAM
  * EMU_C_SRAM_PON a = {bytes en BUF, rellenar con FF}     (copia en la SRAM; la deja limpia)
- * EMU_C_DEPURA   (SOMA_1419, solo la Neo Geo; ng_depura.h)
+ * EMU_C_DEPURA   (SOMA_1419, solo la Neo Geo; ng_depura.h; SOMA_1426_NEOGEO_PASOS: a[0] 4, un paso con el modo a[1]; 5, vigilar a[2] bytes en a[1]; 6, dejar de ir paso a paso)
  *                a = {1, trozos, puntos}   BUF = donde empieza cada trozo y el final, y los puntos de parada (palabras de 32 bits)
  *                a = {2}                   r = {trozos, cuadros medidos}   BUF = ciclos y veces de cada uno (y dos mas), y vuelve a empezar
  *                a = {3}                   r = {1 si la hay}   BUF = la foto (struct ngd_foto) y la RAM; se borra */

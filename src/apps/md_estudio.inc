@@ -80,6 +80,10 @@ int nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros)
     memcpy(cic, g_nd.cic, (nc + 2) * 4u); memcpy(vec, g_nd.vec, (nc + 2) * 4u); *cuadros = g_nd.cua; g_nd.hay = 0; return 1;
 }
 int nj_foto(struct ngd_foto *f, uint8_t *ram) { if (!__atomic_load_n(&g_nd.foto, __ATOMIC_ACQUIRE) || !g_nd.ram) return 0; *f = g_nd.f; memcpy(ram, g_nd.ram, 65536); g_nd.foto = 0; return 1; }
+/* SOMA_1426_NEOGEO_PASOS */
+void nj_paso(int modo) { if (!g_nj_on || !g_jugando) return; g_nd.modo = (uint32_t)modo; g_nd.foto = 0; g_pausa = 1; g_orden = O_NJ_DPASO; }
+void nj_vigila(uint32_t dir, int bytes) { g_nd.v_dir = dir & 0xFFFFu; g_nd.v_n = bytes == 1 || bytes == 2 || bytes == 4 ? (uint32_t)bytes : 0; __atomic_store_n(&g_nd.vig, 1, __ATOMIC_RELEASE); if (g_pausa && !g_orden) g_orden = O_NJ_PON; }
+int nj_video(uint16_t *vram, uint16_t *pal, uint32_t *reg) { if (!__atomic_load_n(&g_nj_hay_video, __ATOMIC_ACQUIRE) || !g_nj_vram) return 0; memcpy(vram, g_nj_vram, 0x8800 * 2); memcpy(pal, g_nj_pal, 8192); if (reg) { reg[0] = g_nj_vreg[0]; reg[1] = g_nj_vreg[1]; reg[2] = g_nj_vreg[2]; } return 1; }
 void nj_mira(int si) { g_nj_mira = si; }
 int nj_ram(uint8_t *o) { if (!g_nj_hay_ram || !g_nj_ram) return 0; memcpy(o, g_nj_ram, 65536); return 1; }
 void nj_ram_pon(uint32_t dir, uint32_t v, int bytes)

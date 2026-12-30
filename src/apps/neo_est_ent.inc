@@ -86,7 +86,7 @@ static void accion(int a, int v, int mx, int my)
     case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
     case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
     case A_JUEGO: if (g_j.pausa) nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; break;
-    case A_PAUSA: if (!g_j.jugando) { accion(A_JUGAR, 0, 0, 0); break; } if (g_j.pausa) { nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; } else { nj_orden(NJ_PAUSA, 0); g_foco_juego = 0; } break;
+    case A_PAUSA: if (!g_j.jugando) { accion(A_JUGAR, 0, 0, 0); break; } if (g_j.pausa && g_dep_foto) { dep_paso(NGD_SIGUE); break; } if (g_j.pausa) { nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; } else { nj_orden(NJ_PAUSA, 0); g_foco_juego = 0; } break;
     case A_PASO: nj_orden(NJ_PASO, 0); g_foco_juego = 0; break;
     case A_REPITE: nj_orden(NJ_REPITE, 0); break;
     case A_REINI: nj_orden(NJ_REINICIA, 0); g_foco_juego = 1; break;
@@ -155,7 +155,7 @@ static int est_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w,
     if (wheel && !hay_proy()) { g_pr_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rizq, mx, my)) { g_izq_desp -= rueda_px(wheel, 60); g_ver++; }
     else if (wheel && en(&g_rins, mx, my)) { g_ins_desp -= rueda_px(wheel, CEL_H); g_ver++; }
-    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_COP) g_cop_desp -= rueda_px(wheel, 60); else if (g_pest == PE_DEP) { if (mx < g_rcen.x + g_rcen.w / 2) g_dep_desf -= rueda_px(wheel, 60); else g_dep_desp -= rueda_px(wheel, 60); } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
+    else if (wheel && en(&g_rcen, mx, my) && g_pest != PE_TEXTO && g_pest != PE_GEN) { if (g_pest == PE_HIS && his_rueda(wheel, mx)) { } else if (g_pest == PE_COP) g_cop_desp -= rueda_px(wheel, 60); else if (g_pest == PE_DEP) { if (g_dep_que == 1) g_vdesp -= rueda_px(wheel, 60); else if (mx < g_rcen.x + g_rcen.w / 2) g_dep_desf -= rueda_px(wheel, 60); else g_dep_desp -= rueda_px(wheel, 60); } else if (g_pest == PE_SON) (void)son_rueda(wheel, mx, my); else if (g_pest == PE_DIB) (void)pix_rueda(wheel, mx, my); else if (g_pest == PE_ANIM) { if (en(&g_rlin, mx, my)) g_ldesp -= rueda_px(wheel, 60); else g_tdesp -= rueda_px(wheel, 60); } else if (g_pest != PE_MAPA || !mapa_rueda(wheel, mx, my)) g_txt_desp -= rueda_px(wheel, 60); g_ver++; }
     if ((g_pest == PE_TEXTO || g_pest == PE_GEN) && hay_proy() && !g_grande && (en(&g_red, mx, my) || g_ce_arr) && ce_mouse(mx, my, held && g_ce_arr, en(&g_red, mx, my) ? wheel : 0)) g_ver++;
     return g_ver != v0;
 }
@@ -244,7 +244,7 @@ static int est_tick(void)
     if (g_j.jugando && !g_j.pausa) { static uint64_t tj; if (t - tj > 250) { tj = t; g_ver++; } }   /* el tiempo y lo que gasta */
     { static int pa; int q = g_j.jugando | g_j.pausa << 1 | g_j.repite << 2 | g_j.cargando << 3; if (q != pa) { pa = q; g_ver++; } if (rap && g_j.pausa) g_ver++; }
     mando(f);
-    if (hay_proy() && !g_dlg.si) { if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) accion(A_PAUSA, 0, 0, 0); if (recien_(0x41)) accion(A_PASO, 0, 0, 0); if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
+    if (hay_proy() && !g_dlg.si) { if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
     static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
     if (hay_proy()) {

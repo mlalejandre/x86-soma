@@ -292,8 +292,8 @@ static int busca_bios(const struct emu_sis *s, uint32_t id, const char *ruta, ch
 static int ng_pref(const struct emu_sis *s) { return s != &EMU_NG ? 0 : (g_ng_modo == 1 ? EMU_NG_AES : g_ng_modo == 2 ? EMU_NG_MVS : 0) | (g_ng_soma ? EMU_NG_SOMA : 0) | (g_ng_cart2 ? EMU_NG_CART2 : 0); }
 
 /* ---------------------------------------------------------------- el estado compartido con el hilo de la consola */
-enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA, O_NJ_IR, O_NJ_PASO, O_NJ_PON, O_NJ_VIVO };   /* SOMA_1411: las O_NJ_*, del estudio (md_estudio.inc) */
-static struct { volatile int pide, on, hay, foto; uint32_t nc, np, *cor, para[NGD_PARA]; uint32_t *cic, *vec, cua; struct ngd_foto f; uint8_t *ram; uint32_t cont; } g_nd;   /* SOMA_1419_NEOGEO_DEPURADOR: md_atras.inc */
+enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA, O_NJ_IR, O_NJ_PASO, O_NJ_PON, O_NJ_VIVO, O_NJ_DPASO };   /* SOMA_1411: las O_NJ_*, del estudio (md_estudio.inc) */
+static struct { volatile int pide, on, hay, foto; uint32_t nc, np, *cor, para[NGD_PARA]; uint32_t *cic, *vec, cua; struct ngd_foto f; uint8_t *ram; uint32_t cont; uint32_t modo, v_dir, v_n; volatile int vig, pasando; } g_nd;   /* SOMA_1419_NEOGEO_DEPURADOR: md_atras.inc; SOMA_1426_NEOGEO_PASOS: modo, el paso pedido; v_*, la variable vigilada */
 static volatile int g_nj_on;                                              /* SOMA_1411_NEOGEO_ESTUDIO: lo que se juega lo ha abierto el estudio */
 static struct md *M;                 /* la Mega Drive si es lo que se juega (las pruebas lo miran) */
 static const struct emu_sis *S;      /* SOMA_378: la consola que se juega y su estado */

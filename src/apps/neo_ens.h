@@ -20,6 +20,7 @@ struct nens_res {
     uint32_t instrucciones, simbolos, lineas; int pasadas;
     struct tx sim;                        /* los simbolos, uno por linea: "00000200 p  USER" */
     struct tx lin;                        /* de que linea sale cada instruccion: "p 000200 codigo/principal.asm:12" */
+    struct tx lis;                        /* SOMA_1426_NEOGEO_PASOS: cada instruccion del 68000 como se escribio: "000200 move.w d0,(a1)+" */
     struct tx err; int nerr;              /* los errores, uno por linea (el primero, el que mas importa) */
 };
 /* 0 bien; DECO_E_ENSAMBLA (r->err dice que), DECO_E_MEMORIA o DECO_E_CANCELA. Siempre hay que llamar luego a nens_libera */

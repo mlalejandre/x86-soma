@@ -167,7 +167,30 @@ En **El juego**, la pestaña **Por dentro** (vistas Completa y Experta) enseña,
 En la vista Experta, debajo del código sale lo que cuesta la línea en la que estás, y **Pararse aquí**: cuando el juego pase por esa línea se para, se abre el
 código en su sitio y las variables son las de ese momento. **F6** sigue, hasta la próxima vez que pase.
 
-Medir frena un poco el emulador. Solo se mide con esas páginas a la vista o con alguna parada puesta.
+Una vez parado, debajo del código salen los botones para ir despacio:
+
+| Botón | Tecla | Qué hace |
+|---|---|---|
+| Seguir | F6 | hasta la próxima parada, aunque sea en el mismo cuadro |
+| Línea | F7 | la línea siguiente, sin entrar en las funciones que llame |
+| Entrar | Mayús+F7 | la línea siguiente, entrando en la función |
+| Salir | | hasta que acabe esta función |
+| Instrucción | Ctrl+F7 | una sola instrucción del procesador |
+
+En **Por dentro** salen entonces los registros del procesador y la instrucción en la que está. Con el juego en pausa y sin parada, «Línea» lleva a la
+primera línea del cuadro siguiente.
+
+**Vigilar una variable**: en la lista de variables, el ojo de la derecha. El juego se para en cuanto cambia, dice lo que valía y lo que vale, y abre la línea
+que la ha cambiado. Sirve para lo que más cuesta encontrar: quién me está tocando esto.
+
+**Vídeo** (arriba a la derecha) enseña lo que la consola tiene puesto en la pantalla:
+
+- **Sprites**: las tiras que hay puestas, con su sitio, su alto, su casilla y su paleta. Pulsa en una, o en la imagen, para verla sola.
+- **Paletas**: las 256, con sus 16 colores.
+- **Capa fija**: las letras del marcador y de los textos.
+- **Casillas**: los gráficos del cartucho, con la paleta que se elija.
+
+Medir frena un poco el emulador. Solo se mide con esas páginas a la vista, con alguna parada puesta o con una variable vigilada.
 
 ## Paso a paso
 

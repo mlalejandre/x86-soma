@@ -905,6 +905,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Lucha y puzle** (1423): dos plantillas más para hacer juegos de Neo Geo, las dos en NeoScript.  <!-- SOMA_1423_NEOGEO_GENEROS -->
 - **Motor más rápido** (1424): un tercio menos de procesador en los juegos de Neo Geo, y tildes en los textos de NeoScript.  <!-- SOMA_1424_NEOGEO_RAPIDO -->
 - **Cajas por dibujo** (1425): en los juegos de Neo Geo, cada dibujo de una animación lleva sus cajas de cuerpo y de golpe, y los personajes pueden tener más de 15 colores.  <!-- SOMA_1425_NEOGEO_CAJAS -->
+- **Paso a paso** (1426): los juegos de Neo Geo se depuran línea a línea, con variables vigiladas y un visor de sprites, paletas y capa fija.  <!-- SOMA_1426_NEOGEO_PASOS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

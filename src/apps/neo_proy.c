@@ -193,6 +193,7 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
     if (!x) x = escribe_tx(es, r, "salida/informe.txt", &t, err, cap);
     if (!x) x = escribe_tx(es, r, "salida/simbolos.txt", &n.sim, err, cap);
     if (!x) x = escribe_tx(es, r, "salida/lineas.txt", &n.lin, err, cap);
+    if (!x) x = escribe_tx(es, r, "salida/listado.txt", &n.lis, err, cap);   /* SOMA_1426_NEOGEO_PASOS */
     if (!x && con_chips) x = chips(es, &n, ngh, r, err, cap);
     if (x == DECO_E_MEMORIA && !err[0]) derr(err, cap, "No hay memoria bastante.", "", "");
     if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 100);

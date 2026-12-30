@@ -7,7 +7,8 @@
 static uint8_t *g_nje[NJ_EST]; static uint32_t g_nje_n[NJ_EST], g_nje_c[NJ_EST];   /* las partidas: sus bytes y su cuadro + 1 (0: nada) */
 static uint32_t (*g_njb)[2];                                              /* los botones de cada cuadro */
 static volatile uint32_t g_nj_cua, g_nj_ult, g_nj_rep, g_nj_ini, g_nj_arg;
-static volatile int g_nj_mira, g_nj_hay_ram, g_nj_vivo;
+static volatile int g_nj_mira, g_nj_hay_ram, g_nj_vivo, g_nj_hay_video;
+static uint16_t *g_nj_vram, *g_nj_pal; static uint32_t g_nj_vreg[4];      /* SOMA_1426_NEOGEO_PASOS: la memoria de video, para verla (nj_video) */
 static uint8_t *g_nj_ram; static struct { uint32_t pc, sr, d[8], a[8]; } g_nj_cpu;
 struct nj_pon { uint32_t dir, v; int n; }; static struct nj_pon g_nj_pon[8]; static volatile uint32_t g_nj_pon_e, g_nj_pon_s;
 
@@ -36,6 +37,11 @@ static void nj_saca_ram(const uint8_t *b, uint32_t k)
     struct m68k c; memcpy(&c, b + 8 + offsetof(struct ng, cpu), sizeof c); memcpy(g_nj_ram, b + 8 + offsetof(struct ng, ram), 65536);
     g_nj_cpu.pc = c.pc; g_nj_cpu.sr = c.sr; for (int i = 0; i < 8; i++) { g_nj_cpu.d[i] = c.d[i]; g_nj_cpu.a[i] = c.a[i]; }
     g_nj_hay_ram = 1;
+    if (!(g_nj_mira & 2) || k < 8 + offsetof(struct ng, zram)) return;   /* SOMA_1426_NEOGEO_PASOS */
+    if (!g_nj_vram) { g_nj_vram = (uint16_t *)kmalloc(0x8800 * 2); g_nj_pal = (uint16_t *)kmalloc(4096 * 2); if (!g_nj_vram || !g_nj_pal) { if (g_nj_vram) kfree(g_nj_vram); if (g_nj_pal) kfree(g_nj_pal); g_nj_vram = 0; g_nj_pal = 0; return; } }
+    int ban = 0, fij = 0; uint16_t ctl = 0; memcpy(&ban, b + 8 + offsetof(struct ng, pal_banco), sizeof ban); memcpy(&fij, b + 8 + offsetof(struct ng, fix_cart), sizeof fij); memcpy(&ctl, b + 8 + offsetof(struct ng, lspc_ctrl), sizeof ctl);
+    __atomic_store_n(&g_nj_hay_video, 0, __ATOMIC_RELEASE); memcpy(g_nj_vram, b + 8 + offsetof(struct ng, vram), 0x8800 * 2); memcpy(g_nj_pal, b + 8 + offsetof(struct ng, pal) + (ban & 1) * 8192, 8192); g_nj_vreg[0] = (uint32_t)ban; g_nj_vreg[1] = (uint32_t)fij; g_nj_vreg[2] = ctl;
+    __atomic_store_n(&g_nj_hay_video, 1, __ATOMIC_RELEASE);
 }
 static void nj_mira_ahora(void) { uint32_t k = 0; uint8_t *b = estado_saca(&k); if (b) { nj_saca_ram(b, k); kfree(b); } }
 static void nj_aplica_pon(void)
@@ -59,10 +65,48 @@ static void nd_pon(void)
     if (g_nd.np) r_cp(EMU_BUF_OFF + (g_nd.nc ? g_nd.nc + 1 : 0) * 4u, (uint8_t *)g_nd.para, g_nd.np * 4u, 1);
     if (r_orden(EMU_C_DEPURA, 1, g_nd.nc, g_nd.np, 0, 0) || !g_rctl->r[0]) return;
 #else
-    if (!g_nd_l && !(g_nd_l = (struct ng_dep *)kmalloc(sizeof *g_nd_l))) return;
+    if (!g_nd_l) { if (!(g_nd_l = (struct ng_dep *)kmalloc(sizeof *g_nd_l))) return; memset(g_nd_l, 0, sizeof *g_nd_l); g_nd_l->est0_cap = ng_estado_tam(); g_nd_l->est0 = (uint8_t *)kmalloc(g_nd_l->est0_cap); }
     ngd_pon((struct ng *)E, g_nd_l, g_nd.cor, g_nd.nc, g_nd.para, g_nd.np);
 #endif
-    g_nd.on = g_nd.nc || g_nd.np; g_nd.cont = 0;
+    g_nd.on = g_nd.nc || g_nd.np; g_nd.cont = 0; g_nd.pasando = 0; if (g_nd.v_n) g_nd.vig = 1;   /* SOMA_1426: en otro cartucho, la variable vigilada se vuelve a decir */
+}
+/* SOMA_1426_NEOGEO_PASOS: la variable vigilada, un paso, y dejar de ir paso a paso */
+static void nd_vigila(void)
+{
+    g_nd.vig = 0; if (!g_jugando || S != &EMU_NG) return;
+#ifdef EMU_REMOTO
+    (void)r_orden(EMU_C_DEPURA, 5, g_nd.v_dir, g_nd.v_n, 0, 0);
+#else
+    if (g_nd_l) ngd_vigila((struct ng *)E, g_nd_l, g_nd.v_dir, g_nd.v_n);
+#endif
+}
+static void nd_suelta(void)
+{
+    g_nd.pasando = 0;
+#ifdef EMU_REMOTO
+    (void)r_orden(EMU_C_DEPURA, 6, 0, 0, 0, 0);
+#else
+    if (g_nd_l) { g_nd_l->modo = 0; ngd_engancha((struct ng *)E, g_nd_l); }
+#endif
+}
+static void nd_tras_cuadro(void);
+static void nd_paso(void)
+{
+    uint32_t modo = g_nd.modo; int r = -1; if (!g_jugando || S != &EMU_NG || !g_nd.on) return;
+    g_pausa = 1; if (!g_nd.ram && !(g_nd.ram = (uint8_t *)kmalloc(65536))) return;
+#ifdef EMU_REMOTO
+    if (r_orden(EMU_C_DEPURA, 4, modo, 0, 0, 0)) return;
+    r = (int)g_rctl->r[0]; if (r == 1) { r_cp(EMU_BUF_OFF, (uint8_t *)&g_nd.f, sizeof g_nd.f, 0); r_cp(EMU_BUF_OFF + sizeof g_nd.f, g_nd.ram, 65536, 0); }
+#else
+    if (!g_nd_l) return;
+    r = ngd_repite((struct ng *)E, g_nd_l, modo); if (r == 1) { g_nd.f = g_nd_l->f; memcpy(g_nd.ram, g_nd_l->ram, 65536); g_nd_l->hay = 0; }
+#endif
+    if (r == 1) { __atomic_store_n(&g_nd.foto, 1, __ATOMIC_RELEASE); nj_mira_ahora(); return; }
+    if (modo == NGD_SIGUE) { g_pausa = 0; return; }                      /* no habia mas paradas en ese cuadro: el juego sigue */
+    g_nd.pasando = 1;                                                    /* el paso acaba en un cuadro de mas adelante */
+    for (int i = 0; i < 180 && !g_nd.foto; i++) { if (g_nj_cua < g_nj_ult) g_nj_rep = g_nj_ult; if (x_cuadro(1) < 0) break; nd_tras_cuadro(); }
+    g_nj_rep = g_nj_cua; g_pausa = 1; if (!g_nd.foto) nd_suelta();
+    g_nd.pasando = 0; nj_mira_ahora();
 }
 static void nd_lee(void)
 {
@@ -80,9 +124,10 @@ static void nd_tras_cuadro(void)                                          /* tra
 {
     if (!g_nj_on) return;
     if (g_nd.pide) nd_pon();
+    if (g_nd.vig) nd_vigila();
     if (!g_nd.on) return;
     if (g_nd.nc && ++g_nd.cont >= 30u) { g_nd.cont = 0; nd_lee(); }
-    if (!g_nd.np || g_nd.foto) return;
+    if ((!g_nd.np && !g_nd.v_n && !g_nd.pasando) || g_nd.foto) return;
 #ifdef EMU_REMOTO
     if (!g_rctl->depura) return;
     if (!g_nd.ram && !(g_nd.ram = (uint8_t *)kmalloc(65536))) return;
@@ -132,7 +177,8 @@ static void nj_ordena(int o)
     switch (o) {
     case O_NJ_IR: if (g_jugando) { g_pausa = 1; nj_ve_a(g_nj_arg); } break;
     case O_NJ_PASO: if (g_jugando) { g_pausa = 1; if (g_nj_cua < g_nj_ult) g_nj_rep = g_nj_ult; (void)x_cuadro(1); nd_tras_cuadro(); g_nj_rep = g_nj_cua; nj_mira_ahora(); } break;
-    case O_NJ_PON: nj_aplica_pon(); if (g_nd.pide) nd_pon(); break;
+    case O_NJ_PON: nj_aplica_pon(); if (g_nd.pide) nd_pon(); if (g_nd.vig) nd_vigila(); break;
+    case O_NJ_DPASO: nd_paso(); break;                                   /* SOMA_1426_NEOGEO_PASOS */
     case O_NJ_VIVO: {                                                    /* otro cartucho, la misma partida */
         uint32_t k = 0; uint8_t *b = g_jugando && S == &EMU_NG ? estado_saca(&k) : 0;
         int pa = g_pausa, son = (int)g_nj_arg; carga_rom(); g_nd.pide = g_nd.nc || g_nd.np; g_pausa = pa;

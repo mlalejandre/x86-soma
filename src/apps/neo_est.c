@@ -6,6 +6,7 @@
 #include "neo_proy.h"
 #include "neo_textos.h"
 #include "neo_textos.h"
+#include "pc_letra8.h"                                                    /* SOMA_1426_NEOGEO_PASOS: las letras de la capa fija de la consola, para el visor */
 #include "rueda.h"
 #include "fb.h"
 #include "web_font.h"
@@ -213,7 +214,7 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
        A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
        A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA,
-       A_PRU, A_PRC, A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO };   /* SOMA_1417_NEOGEO_PRUEBAS */
+       A_PRU, A_PRC, A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_DEPS, A_DEPW, A_DEPQ, A_VIDQ, A_VIDS, A_VIDI, A_VIDP, /* SOMA_1426_NEOGEO_PASOS */ A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO };   /* SOMA_1417_NEOGEO_PRUEBAS */
          /* SOMA_1416_NEOGEO_HISTORIA */
          /* SOMA_1414_NEOGEO_MUSICA */
 enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL, M_SONIDO, M_PRUEBA };                         /* para que se monta */
@@ -309,7 +310,7 @@ static void monta_acaba(const struct nj_res *r)
         char niv[32]; int x, y; if (g_cambio_cod || !donde_va(niv, sizeof niv, &x, &y)) { g_listo = 1; g_cambio_cod = 0; }
         else { cpy(g_prueba_n, niv, sizeof g_prueba_n); g_prueba_x = x; g_prueba_y = y; g_sim = 0; kfree(t); g_monta_luego = 0; monta(M_NIVEL); return; }
     } else if (para != M_VIVO) { g_sim = h; g_sim_son = hs; g_cambio_cod = 0; g_listo = 0; nj_abre(neo, 0); nj_orden(NJ_MIDE, 1); nj_mira(1); if (g_sala) son_montado(); }
-    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); g_dir_sala = simbolo(t, "_est_sala"); g_dir_pide = simbolo(t, "_est_pide"); g_dir_npide = simbolo(t, "_est_n"); g_dir_graba = simbolo(t, "_graba"); g_dir_grabn = simbolo(t, "_graba_n"); g_dir_grabsi = simbolo(t, "_graba_si"); fi_olvida("salida/lineas.txt"); fi_olvida("salida/simbolos.txt"); fi_olvida("salida/variables.txt"); dep_otra(); if (para == M_JUGAR || para == M_NIVEL) cur_hecho(0); } kfree(t); }
+    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); g_dir_sala = simbolo(t, "_est_sala"); g_dir_pide = simbolo(t, "_est_pide"); g_dir_npide = simbolo(t, "_est_n"); g_dir_graba = simbolo(t, "_graba"); g_dir_grabn = simbolo(t, "_graba_n"); g_dir_grabsi = simbolo(t, "_graba_si"); fi_olvida("salida/lineas.txt"); fi_olvida("salida/listado.txt"); fi_olvida("salida/simbolos.txt"); fi_olvida("salida/variables.txt"); dep_otra(); if (para == M_JUGAR || para == M_NIVEL) cur_hecho(0); } kfree(t); }
 }
 
 /* ---------------------------------------------------------------- menus y cuadros */

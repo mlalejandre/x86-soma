@@ -651,7 +651,7 @@ static struct nodo *st(struct ns *e, struct nodo *l)                            
         case S_NADA: break;
         case S_EXPR: { struct nodo *x = ex(e, n->a); if (x->t->k == K_MAL) break; if (x->op != N_LLAMA && x->op != N_INTEGRA) { if (!cte(x) || x->op != N_NUM) errn(e, n, "esta l\303\255nea calcula algo y no lo guarda en ning\303\272n sitio", 0, 0); break; } m = nn(e, S_EXPR, x, 0); break; }
         case S_ASIG: case S_ASIGOP: case S_DECL: m = st_asig(e, n); break;
-        case S_SI: { struct nodo *c = cond(e, ex(e, n->a)); if (c->op == N_NUM && c->t->k != K_MAL) { m = st(e, c->v ? n->b : n->c); break; } m = nn(e, S_SI, c, st(e, n->b)); m->c = st(e, n->c); if (c->t->k == K_MAL) m = 0; break; }
+        case S_SI: { struct nodo *c = cond(e, ex(e, n->a)); if (c->op == N_NUM && c->t->k != K_MAL) { m = st(e, c->v ? n->b : n->c); break; } m = nn(e, S_SI, c, st(e, n->b)); m->lin = n->lin; m->arch = n->arch; /* SOMA_1426_NEOGEO_PASOS: la linea del if, no la ultima de su bloque (al ir paso a paso se veia) */ m->c = st(e, n->c); if (c->t->k == K_MAL) m = 0; break; }
         case S_MIENTRAS: { struct nodo *c = cond(e, ex(e, n->a)); if (c->t->k == K_MAL) { st(e, n->b); break; } if (c->op == N_NUM && !c->v) break; m = nn(e, S_MIENTRAS, c, 0); e->retorna++; m->b = st(e, n->b); e->retorna--; break; }
         case S_PARA: e->retorna++; m = st_para(e, n); e->retorna--; break;
         case S_CASO: m = st_caso(e, n); break;

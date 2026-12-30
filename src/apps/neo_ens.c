@@ -15,7 +15,7 @@ struct ssim { char *nom; int64_t v; int16_t pas; uint8_t sec, es_dir, cambia; in
 struct marc { char *ruta; uint8_t *d; int n; };                          /* un fuente, en memoria hasta el final */
 struct mmed { char *ruta; int n; uint32_t w, h; };                       /* lo que mide un archivo (no cambia entre pasadas) */
 struct mac { char *nom; char *par; const char *t; uint32_t n, linea; const char *archivo; int pas; };   /* par: los parametros, separados por comas */
-struct fte { const char *archivo; uint32_t linea; const char *macro; const struct fte *padre; };
+struct fte { const char *archivo; uint32_t linea; const char *macro; const struct fte *padre; int fija; };   /* SOMA_1426_NEOGEO_PASOS: fija, tras la directiva linea: todo lo que siga es de esa linea */
 struct mlla { const struct mac *m; const char *arg; uint32_t id; };      /* una llamada: los argumentos, separados por \1 */
 
 struct nens {
@@ -531,10 +531,13 @@ static int cc_de(const char *m, uint32_t n, char *o)                       /* la
     int k = en_lista(CC_, m, n); if (!k) return 0;
     dcp(o, k == 17 ? "cc" : k == 18 ? "cs" : k == 19 ? "ra" : CC_[k - 1], 4); return 1;
 }
-static void anota_linea(struct nens *e, uint32_t dir)
+static void anota_linea(struct nens *e, uint32_t dir, const char *txt)
 {
     if (!e->ultima) return;
     e->r->instrucciones++;
+    if (txt && e->sec == S_P) {                                           /* SOMA_1426_NEOGEO_PASOS: el listado, para ver la instruccion al ir paso a paso */
+        struct tx *q = &e->r->lis; tx_hex(q, dir, 6); tx_c(q, ' '); int esp = 0, n = 0; for (const char *p = txt; *p && *p != ';' && *p != '\n' && n < 72; p++) { if (*p == ' ' || *p == '\t') { esp = n > 0; continue; } if (esp) { tx_c(q, ' '); esp = 0; n++; } tx_c(q, *p); n++; } tx_c(q, '\n');
+    }
     struct tx *t = &e->r->lin; const struct fte *f = e->f; while (f->macro && f->padre) f = f->padre;   /* la linea de quien llamo a la macro */
     tx_pon(t, S_NOM[e->sec]); if (e->sec == S_P && e->banco >= 0) tx_num(t, e->banco); tx_c(t, ' '); tx_hex(t, dir, 6); tx_c(t, ' '); tx_pon(t, f->archivo); tx_c(t, ':'); tx_num(t, f->linea); tx_c(t, '\n');
 }
@@ -639,7 +642,7 @@ static APARTE void inst68(struct nens *e, const char *s)
         (void)hueco(e, 2); return;
     }
     if (ee && e->ultima) { error1(e, ee); return; }
-    anota_linea(e, pc);
+    anota_linea(e, pc, s);
     uint8_t *d = hueco(e, (uint32_t)n); if (d) dmov(d, b, (uint32_t)n);
 }
 
@@ -678,7 +681,7 @@ static APARTE void instz(struct nens *e, const char *s)
     int n = l.d ? z80_ensambla(l.d, (uint16_t)pc, no_sim, 0, b, &ee) : 0; tx_libera(&l);
     if (n <= 0) { error2(e, "el Z80 no tiene esta instrucci\303\263n (o esos operandos): ", s, 0); return; }
     if (ee && e->ultima && !sin) { error1(e, ee); return; }
-    anota_linea(e, pc);
+    anota_linea(e, pc, 0);
     uint8_t *d = hueco(e, (uint32_t)n); if (d) dmov(d, b, (uint32_t)n);
 }
 
@@ -707,7 +710,7 @@ static APARTE void incluye(struct nens *e, const char *r)
         a = &e->arc[e->arc_n]; a->d = d; a->n = k; a->ruta = copia(ru, dl(ru)); if (!a->ruta) { deco_free(d); e->memoria = 1; return; }
         e->arc_n++;
     }
-    struct fte f = { a->ruta, 0, 0, e->f };
+    struct fte f = { a->ruta, 0, 0, e->f, 0 };
     e->prof++; texto(e, (const char *)a->d, (uint32_t)a->n, &f, 0); e->prof--;
 }
 static APARTE void datos(struct nens *e, const char *r, int ancho)
@@ -769,7 +772,7 @@ static APARTE void llama(struct nens *e, const struct mac *m0, const char *r)
     for (int i = 0; i < 16; i++) { if (i < n) { uint32_t k = dl(t[i]); while (k && (t[i][k - 1] == ' ' || t[i][k - 1] == '\t')) t[i][--k] = 0; tx_pon(&a, t[i]); } tx_c(&a, 1); }
     deco_free(t);
     struct mlla ll = { m, a.d ? a.d : "", ++e->macro_id };
-    struct fte f = { m->archivo, m->linea, m->nom, e->f };
+    struct fte f = { m->archivo, m->linea, m->nom, e->f, 0 };
     e->prof++; texto(e, m->t, m->n, &f, &ll); e->prof--;
     tx_libera(&a);
 }
@@ -904,7 +907,8 @@ static void texto(struct nens *e, const char *t, uint32_t n, struct fte *f, cons
     for (uint32_t i = 0; i < n && !e->memoria; ) {
         uint32_t a = i; while (i < n && t[i] != '\n') i++;
         uint32_t b = i; if (i < n) i++;
-        f->linea++; if (e->ultima) e->r->lineas++;
+        if (!f->fija) f->linea++;
+        if (e->ultima) e->r->lineas++;
         if (!(f->linea & 1023) && e->es->cancela && e->es->cancela(e->es->ctx)) { e->cancelado = 1; break; }
         if (e->nerr_pas >= NENS_ERR_MAX) break;
         if (prepara(e, t + a, t + b, l, m)) continue;
@@ -924,12 +928,15 @@ static void texto(struct nens *e, const char *t, uint32_t n, struct fte *f, cons
         }
         if (niv && pal(s, "endif", &r)) { niv--; continue; }
         if (salta_) continue;
-        if (pal(s, "linea", &r) && *sal(r) == '"') {                      /* SOMA_1409: linea "codigo/x.ns",12: lo que sigue viene de ahi (lo pone el compilador) */
+        /* SOMA_1426_NEOGEO_PASOS: con "linea", todas las instrucciones que siguen son de esa linea (una linea de NeoScript da varias); con "lineas", cada
+         * renglon es de la siguiente (un bloque de ensamblador copiado tal cual). Antes las dos contaban renglones, y un punto de parada caia una instruccion antes */
+        int varias = pal(s, "lineas", &r) && *sal(r) == '"';
+        if (varias || (pal(s, "linea", &r) && *sal(r) == '"')) {          /* SOMA_1409: linea "codigo/x.ns",12: lo que sigue viene de ahi (lo pone el compilador) */
             char x[128]; if (cadena_((r = sal(r), &r), x, sizeof x) < 0 || *(r = sal(r)) != ',') { error1(e, "linea \"archivo\", numero"); continue; }
             r++; if (fijo(e, &r, &v)) continue;
             int k = 0; while (k < e->alias_n && !dig(e->alias[k], x)) k++;
             if (k == e->alias_n) { if (k >= 256) continue; if (!(e->alias[k] = copia(x, dl(x)))) { e->memoria = 1; break; } e->alias_n++; }
-            f->archivo = e->alias[k]; f->linea = (uint32_t)v - 1; continue;
+            f->archivo = e->alias[k]; f->fija = !varias; f->linea = (uint32_t)v - (varias ? 1u : 0u); continue;
         }
         /* macro nombre a, b ... endm (o "nombre macro a, b") */
         const char *nm = 0; uint32_t nn = 0; const char *par = 0;
@@ -939,7 +946,8 @@ static void texto(struct nens *e, const char *t, uint32_t n, struct fte *f, cons
             uint32_t fi, sg; int nl = cierra(t, i, n, "macro", "endm", &fi, &sg);
             if (nl < 0) { error1(e, "a esta macro le falta el endm"); break; }
             if (!nn || !letra(*nm)) error1(e, "macro: falta el nombre"); else pon_macro(e, nm, nn, par, t + i, fi - i, f->linea);
-            f->linea += (uint32_t)nl; i = sg; continue;
+            if (!f->fija) f->linea += (uint32_t)nl;
+            i = sg; continue;
         }
         if (pal(s, "rept", &r)) {
             uint32_t fi, sg; int nl = cierra(t, i, n, "rept", "endr", &fi, &sg);
@@ -949,7 +957,8 @@ static void texto(struct nens *e, const char *t, uint32_t n, struct fte *f, cons
                 else if (v < 0 || v > 65536) error1(e, "rept: ese n\303\272mero no vale (0 a 65536)");
                 else for (int64_t z = 0; z < v && !e->memoria && e->nerr_pas < NENS_ERR_MAX; z++) { struct fte g = *f; e->prof++; texto(e, t + i, fi - i, &g, m); e->prof--; e->f = f; }
             }
-            f->linea += (uint32_t)nl; i = sg; continue;
+            if (!f->fija) f->linea += (uint32_t)nl;
+            i = sg; continue;
         }
         linea(e, l);
     }
@@ -990,7 +999,7 @@ static void escribe_simbolos(struct nens *e)
     }
     e->r->simbolos = n; deco_free(ix);
 }
-void nens_libera(struct nens_res *r) { if (r->neo) deco_free(r->neo); r->neo = 0; tx_libera(&r->sim); tx_libera(&r->lin); tx_libera(&r->err); }
+void nens_libera(struct nens_res *r) { if (r->neo) deco_free(r->neo); r->neo = 0; tx_libera(&r->sim); tx_libera(&r->lin); tx_libera(&r->lis); tx_libera(&r->err); }
 int nens_monta(const struct deco_es *es, const char *principal, const struct nens_def *def, int ndef, struct nens_res *r)
 {
     dzero(r, sizeof *r);
@@ -998,7 +1007,7 @@ int nens_monta(const struct deco_es *es, const char *principal, const struct nen
     dzero(e, sizeof *e); e->es = es; e->r = r;
     e->arc = (struct marc *)deco_alloc(256 * (uint32_t)sizeof *e->arc); if (!e->arc) { deco_free(e); return DECO_E_MEMORIA; }
     char inc[160]; { struct tx t; dzero(&t, sizeof t); tx_c(&t, '"'); tx_pon(&t, principal); tx_c(&t, '"'); dcp(inc, t.d ? t.d : "", sizeof inc); tx_libera(&t); }
-    struct fte raiz = { "proyecto.txt", 1, 0, 0 };
+    struct fte raiz = { "proyecto.txt", 1, 0, 0, 0 };
     int x = 0;
     for (int p = 1; ; p++) {
         e->pasada = p; e->cambio = 0; e->nerr_pas = 0; e->sitio = 0; e->sec = S_P; e->banco = -1; e->global[0] = 0; e->rs = 0; e->macro_id = 0; e->prof = 0;

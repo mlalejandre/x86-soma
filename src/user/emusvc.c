@@ -373,10 +373,13 @@ static void orden(uint32_t cmd)
     case EMU_C_SRAM_LIMPIA: S->sram_limpia(E); break;
     case EMU_C_DEPURA: {                                                     /* SOMA_1419_NEOGEO_DEPURADOR */
         static struct ng_dep *dep; uint32_t op = C->a[0], nc = C->a[1], np = C->a[2]; r[0] = r[1] = 0; if (S != &EMU_NG) break;
-        struct ng *n = (struct ng *)E; uint32_t *b = (uint32_t *)(void *)(SH + EMU_BUF_OFF); if (!dep && !(dep = (struct ng_dep *)kmalloc(sizeof *dep))) break;
+        struct ng *n = (struct ng *)E; uint32_t *b = (uint32_t *)(void *)(SH + EMU_BUF_OFF); if (!dep) { if (!(dep = (struct ng_dep *)kmalloc(sizeof *dep))) break; memset(dep, 0, sizeof *dep); dep->est0_cap = ng_estado_tam(); dep->est0 = (uint8_t *)kmalloc(dep->est0_cap); }   /* SOMA_1426_NEOGEO_PASOS: est0, para repetir el cuadro */
         if (op == 1) { if (nc > NGD_MAX || np > NGD_PARA) break; ngd_pon(n, dep, b, nc, b + (nc ? nc + 1 : 0), np); C->depura = 0; r[0] = 1; }
         else if (op == 2 && n->deco_traza) { uint32_t k = dep->nc + 2; memcpy(b, dep->cic, k * 4u); memcpy(b + k, dep->vec, k * 4u); r[0] = (int32_t)dep->nc; r[1] = (int32_t)((uint32_t)n->cuadros - dep->cua0); ngd_cero(n, dep); }
         else if (op == 3 && n->deco_traza && dep->hay) { memcpy(b, &dep->f, sizeof dep->f); memcpy((uint8_t *)b + sizeof dep->f, dep->ram, sizeof dep->ram); dep->hay = 0; C->depura = 0; r[0] = 1; }
+        else if (op == 4) { r[0] = ngd_repite(n, dep, nc); if (r[0] == 1) { memcpy(b, &dep->f, sizeof dep->f); memcpy((uint8_t *)b + sizeof dep->f, dep->ram, sizeof dep->ram); dep->hay = 0; } C->depura = 0; }   /* SOMA_1426_NEOGEO_PASOS: un paso; nc es el modo */
+        else if (op == 5) { ngd_vigila(n, dep, nc, np); r[0] = 1; }
+        else if (op == 6) { dep->modo = 0; ngd_engancha(n, dep); r[0] = 1; }
         break; }
     default: break;
     }

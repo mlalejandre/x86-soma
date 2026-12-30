@@ -7,6 +7,12 @@ struct fundep { char n[48]; uint32_t d, fin, cic, vec; int a, l; }; static struc
 struct parada { char r[64]; int l; }; static struct parada g_par[16]; static int g_npar;
 static int g_dep_foto; static struct ngd_foto g_df; static uint8_t *g_df_ram; static char g_dep_busca[40]; static struct tfield g_dtfb; static int g_dep_desp, g_dep_desf; static char g_dep_abre[8][40]; static int g_ndab;
 static int dep_ver_n;
+/* SOMA_1426_NEOGEO_PASOS: el paso que se ha pedido y de que linea salio; la variable vigilada; y que se ve en "Por dentro" (0 tiempo y variables, 1 el video) */
+static int g_dep_modo, g_dep_a0, g_dep_l0, g_dep_rep, g_dep_que; static uint64_t g_dep_t;
+static char g_vig_n[56], g_vig_t[32]; static uint32_t g_vig_d, g_vig_base; static uint32_t g_vneo_ver = 1;
+static int dep_tam(const char *t) { return empieza(t, "u8") || empieza(t, "i8") || empieza(t, "bool") ? 1 : empieza(t, "u16") || empieza(t, "i16") ? 2 : 4; }
+static int dep_trozo(uint32_t pc) { if (!g_ntr || pc < g_tr[0].d || pc >= g_tr_fin) return -1; uint32_t a = 0, b = g_ntr; while (b - a > 1) { uint32_t m = (a + b) >> 1; if (g_tr[m].d <= pc) a = m; else b = m; } return (int)a; }
+static uint32_t dep_base(const char *n) { struct fich *s = fi("salida/simbolos.txt"); char b[56]; cpy(b, n, sizeof b); for (char *p = b; *p; p++) if (*p == '.' || *p == '[') { *p = 0; break; } return s ? simbolo((const char *)s->d, b) : 0; }
 static void dep_lee(void)                                                 /* salida/lineas.txt y salida/simbolos.txt del ultimo montaje */
 {
     struct fich *f = fi("salida/lineas.txt"), *s = fi("salida/simbolos.txt"); if (!f || !s) { g_ntr = 0; g_nfd = 0; return; }
@@ -38,15 +44,40 @@ static int dep_dir(const char *r, int l, uint32_t *d)                     /* la 
 {
     int a = dep_arch(r), m = -1; if (a < 0) return 0; for (uint32_t i = 0; i < g_ntr; i++) if (g_tr[i].a == a && g_tr[i].l >= l && (m < 0 || g_tr[i].l < g_tr[m].l)) m = (int)i; if (m < 0) return 0; *d = g_tr[m].d; return m + 1;
 }
-static int dep_quiere(void) { return hay_proy() && (g_npar || (g_pest == PE_DEP) || (g_vista == 2 && g_pest == PE_TEXTO && g_sel.tipo == N_COD)); }
+static int dep_quiere(void) { return hay_proy() && (g_npar || g_vig_n[0] || g_dep_foto || g_dep_modo || (g_pest == PE_DEP) || (g_vista == 2 && g_pest == PE_TEXTO && g_sel.tipo == N_COD)); }
 static void dep_pide(void)                                                /* que se mida (o que no), con lo que hay montado ahora */
 {
     int q = dep_quiere() && g_j.jugando && !g_monta; if (!q) { if (g_dep_on && g_j.jugando) nj_depura(0, 0, 0, 0); g_dep_on = 0; return; }
     dep_lee(); if (!g_ntr) return;
     uint32_t p[NGD_PARA], np = 0; for (int i = 0; i < g_npar; i++) { uint32_t d; int k = dep_dir(g_par[i].r, g_par[i].l, &d); if (k) for (uint32_t t = 0; t < g_ntr && np < NGD_PARA; t++) if (g_tr[t].a == g_tr[k - 1].a && g_tr[t].l == g_tr[k - 1].l) p[np++] = g_tr[t].d; }
     nj_depura(g_tcor, g_ntr, p, np); g_dep_on = 1; dep_ver_n = 0;
+    if (g_vig_n[0]) { uint32_t b = dep_base(g_vig_n); if (!b) { g_vig_n[0] = 0; nj_vigila(0, 0); } else { g_vig_d += b - g_vig_base; g_vig_base = b; nj_vigila(g_vig_d, dep_tam(g_vig_t)); } }   /* en otro cartucho puede estar en otro sitio */
 }
-static void dep_otra(void) { g_dep_on = 0; }                              /* hay otro cartucho puesto: se vuelve a pedir */
+static void dep_val(char *o, uint32_t cap, const char *t, uint32_t v)   /* un valor suelto, escrito segun su tipo */
+{
+    o[0] = 0; if (empieza(t, "i8")) num(o, cap, (int8_t)v); else if (empieza(t, "i16")) num(o, cap, (int16_t)v); else if (empieza(t, "i32")) num(o, cap, (int32_t)v);
+    else if (empieza(t, "fix")) { int32_t q = (int32_t)v; int64_t c = ((int64_t)q * 100 + 32768) >> 16; if (c < 0) { cat(o, "-", cap); c = -c; } num(o, cap, c / 100); cat(o, ",", cap); if (c % 100 < 10) cat(o, "0", cap); num(o, cap, c % 100); }
+    else if (empieza(t, "bool")) cat(o, v ? "True" : "False", cap); else if (empieza(t, "ptr") || empieza(t, "func")) { if (!v) cat(o, "None", cap); else { cat(o, "$", cap); hex(o, cap, v, 6); } } else num(o, cap, v);
+}
+/* un paso: desde donde esta parado (o, si solo estaba en pausa, hasta la primera linea del cuadro siguiente) */
+static void dep_paso(int modo)
+{
+    if (g_j.jugando && !g_dep_on) dep_pide();
+    if (!g_j.jugando || !g_dep_on) { avisa_("Pulsa Jugar primero.", "", 1); return; }
+    int ti = g_dep_foto ? dep_trozo(g_df.pc) : -1; g_dep_a0 = ti >= 0 ? g_tr[ti].a : -1; g_dep_l0 = ti >= 0 ? g_tr[ti].l : 0; g_dep_rep = 0; g_dep_modo = modo; g_dep_t = ahora();
+    if (modo == NGD_SIGUE) { g_dep_modo = 0; g_dep_foto = 0; ce_set_error(0, 0); g_foco_juego = 1; }
+    nj_paso(modo); g_ver++;
+}
+static int dep_botones(int x, int y, int h)                               /* los de ir paso a paso; devuelve lo que ocupan */
+{
+    int x0 = x, on = g_j.jugando && g_j.pausa ? 0 : -1; x += boton(x, y, 0, h, I_PLAY, "Seguir", on, A_DEPS, NGD_SIGUE, "Sigue hasta la pr\303\263xima parada (F6)") + 4;
+    x += boton(x, y, 0, h, I_PASO, "L\303\255nea", on, A_DEPS, NGD_SOBRE, "La l\303\255nea siguiente, sin entrar en las funciones que llame (F7)") + 4;
+    x += boton(x, y, 0, h, 0, "Entrar", on, A_DEPS, NGD_LINEA, "La l\303\255nea siguiente, entrando en la funci\303\263n que llame (May\303\272s+F7)") + 4;
+    x += boton(x, y, 0, h, 0, "Salir", on, A_DEPS, NGD_SALE, "Hasta que acabe esta funci\303\263n") + 4;
+    x += boton(x, y, 0, h, 0, "Instrucci\303\263n", on, A_DEPS, NGD_INSTR, "Una sola instrucci\303\263n del procesador (Ctrl+F7)");
+    return x - x0;
+}
+static void dep_otra(void) { g_dep_on = 0; g_vneo_ver++; }                              /* hay otro cartucho puesto: se vuelve a pedir */
 static void dep_tick(void)
 {
     static int tenia; int q = dep_quiere(); if (q != tenia || (q && !g_dep_on && g_j.jugando && !g_monta && !g_j.cargando)) { tenia = q; dep_pide(); }
@@ -58,10 +89,21 @@ static void dep_tick(void)
     }
     if (!g_df_ram) g_df_ram = (uint8_t *)kmalloc(65536);
     if (g_df_ram && nj_foto(&g_df, g_df_ram)) {
-        g_dep_foto = 1; g_foco_juego = 0; g_grande = 0; uint32_t a = 0, b = g_ntr; while (b - a > 1) { uint32_t m = (a + b) >> 1; if (g_tr[m].d <= g_df.pc) a = m; else b = m; }
-        if (g_ntr) { char r[64]; cpy(r, g_ta[g_tr[a].a], sizeof r); int l = g_tr[a].l; if (elige_ruta(r, PE_TEXTO, l)) { if (g_pest != PE_TEXTO) elige_pest(PE_TEXTO, l); char t[60] = "Aqu\303\255 se ha parado (l\303\255nea "; num(t, sizeof t, l); cat(t, ")", sizeof t); ce_set_error(l, t); } char t[120] = "Parado en "; cat(t, r, sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, l); cat(t, ". F6 para seguir.", sizeof t); avisa(t); }
+        /* SOMA_1426_NEOGEO_PASOS: por un punto, por un paso o porque ha cambiado la variable vigilada (entonces se ensena quien la cambio) */
+        uint32_t pc = g_df.por == NGD_POR_CAMBIO ? g_df.antes : g_df.pc; int ti = dep_trozo(pc), a = ti >= 0 ? g_tr[ti].a : -1, l = ti >= 0 ? g_tr[ti].l : 0;
+        if (g_df.por == NGD_POR_PASO && (g_dep_modo == NGD_SOBRE || g_dep_modo == NGD_LINEA) && a >= 0 && a == g_dep_a0 && l == g_dep_l0 && g_dep_rep < 40) { g_dep_rep++; g_dep_t = ahora(); nj_paso(g_dep_modo); return; }   /* una linea puede tener varios trozos */
+        int era = g_dep_modo; g_dep_modo = 0; g_dep_foto = 1; g_foco_juego = 0; g_grande = 0;
+        if (a >= 0) {
+            char r[64]; cpy(r, g_ta[a], sizeof r); char t[200]; t[0] = 0;
+            if (g_df.por == NGD_POR_CAMBIO) { char v0[40], v1[40]; dep_val(v0, sizeof v0, g_vig_t, g_df.v_antes); dep_val(v1, sizeof v1, g_vig_t, g_df.v_ahora); cat(t, g_vig_n, sizeof t); cat(t, " ha pasado de ", sizeof t); cat(t, v0, sizeof t); cat(t, " a ", sizeof t); cat(t, v1, sizeof t); cat(t, ": lo ha hecho ", sizeof t); cat(t, r, sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, l); cat(t, ".", sizeof t); }
+            else if (g_df.por == NGD_POR_PASO && era) { cat(t, r, sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, l); cat(t, ".", sizeof t); }
+            else { cat(t, "Parado en ", sizeof t); cat(t, r, sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, l); cat(t, ". F6 sigue; F7, l\303\255nea a l\303\255nea.", sizeof t); }
+            if (!empieza(r, "salida/") && elige_ruta(r, PE_TEXTO, l)) { if (g_pest != PE_TEXTO) elige_pest(PE_TEXTO, l); else ce_goto_line(l); char m[80]; m[0] = 0; cat(m, g_df.por == NGD_POR_CAMBIO ? "Aqu\303\255 ha cambiado (l\303\255nea " : "Aqu\303\255 est\303\241 parado (l\303\255nea ", sizeof m); num(m, sizeof m, l); cat(m, ")", sizeof m); ce_set_error(l, m); }
+            if (t[0]) avisa(t);
+        } else { char t[80] = "Parado fuera de tu programa, en $"; hex(t, sizeof t, g_df.pc, 6); cat(t, pc >= 0xC00000u ? " (la BIOS)." : ".", sizeof t); avisa(t); }
         g_ver++;
     }
+    if (g_dep_modo && ahora() - g_dep_t > 4000) { g_dep_modo = 0; avisa("En tres segundos de juego no ha pasado por ah\303\255."); }
     if (g_dep_foto && g_j.jugando && !g_j.pausa) { g_dep_foto = 0; g_ver++; }
 }
 static int dep_hay_parada(const char *r, int l) { for (int i = 0; i < g_npar; i++) if (g_par[i].l == l && igual(g_par[i].r, r)) return i; return -1; }
@@ -74,7 +116,6 @@ static void dep_para(const char *r, int l)
 
 /* ---------------------------------------------------------------- las variables */
 static uint32_t dep_ram(uint32_t a, int n) { const uint8_t *m = g_dep_foto ? g_df_ram : g_ram; uint32_t v = 0; if (!m) return 0; while (n--) v = v << 8 | m[a++ & 0xFFFF]; return v; }
-static int dep_tam(const char *t) { return empieza(t, "u8") || empieza(t, "i8") || empieza(t, "bool") ? 1 : empieza(t, "u16") || empieza(t, "i16") ? 2 : 4; }
 static void dep_valor(char *o, uint32_t cap, const char *t, uint32_t a)   /* lo que vale, escrito como se escribiria */
 {
     uint32_t v = dep_ram(a, dep_tam(t)); o[0] = 0;
@@ -120,10 +161,32 @@ static void dep_escribe(int i, const char *t)                             /* cam
 
 /* ---------------------------------------------------------------- lo que se ve */
 static void por_ciento(char *o, uint32_t cap, uint32_t cic) { uint32_t m = (uint32_t)((uint64_t)cic * 1000 / NGM_CUADRO); num(o, cap, m / 10); cat(o, ",", cap); num(o, cap, m % 10); cat(o, " %", cap); }
+static void dep_ins(char *o, uint32_t cap)                               /* la instruccion en la que esta parado */
+{
+    /* tal como la escribio el ensamblador (salida/listado.txt: "002770 jsr _pasa_cuadro"); si no esta ahi, sus bytes */
+    char k[8]; k[0] = 0; hex(k, sizeof k, g_df.pc, 6); o[0] = 0; cat(o, "$", cap); cat(o, k, cap); cat(o, "  ", cap); struct fich *f = fi("salida/listado.txt");
+    if (f) for (const char *p = (const char *)f->d; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (e - p > 7 && p[6] == ' ' && !memcmp(p, k, 6)) { uint32_t n = sl(o), j = 7; while (p + j < e && n + 1 < cap) o[n++] = p[j++]; o[n] = 0; return; } p = *e ? e + 1 : e; }
+    for (int i = 0; i < 6; i += 2) { hex(o, cap, (uint32_t)g_df.cod[i] << 8 | g_df.cod[i + 1], 4); cat(o, " ", cap); }
+}
+static int pinta_registros(int x, int y, int w)                         /* como estaba el procesador al pararse; devuelve el alto */
+{
+    int h = 268; rr(x, y, w, h, 8, K_CAJA); char t[140]; dep_ins(t, sizeof t); txc(x + 12, y + 6, w - 24, 22, t, 13, K_ACC, WF_FAM_MONO);
+    int ti = dep_trozo(g_df.pc); t[0] = 0; if (ti >= 0) { cat(t, g_ta[g_tr[ti].a], sizeof t); cat(t, ", l\303\255nea ", sizeof t); num(t, sizeof t, g_tr[ti].l); } else cat(t, "fuera de tu programa", sizeof t);
+    txc(x + 12, y + 26, w - 24, 18, t, 12, K_DIM, 0); int cw = (w - 24) / 2;
+    for (int i = 0; i < 16; i++) { int cx = x + 12 + (i >> 3) * cw, cy = y + 50 + (i & 7) * 18; char n[4] = { i < 8 ? 'D' : 'A', (char)('0' + (i & 7)), 0, 0 }; tx(cx, cy, 18, n, 11, K_DIM, 0); t[0] = 0; cat(t, "$", sizeof t); hex(t, sizeof t, i < 8 ? g_df.d[i] : g_df.a[i - 8], 8); tx(cx + 26, cy, 18, t, 12, K_TXT, WF_FAM_MONO); }
+    t[0] = 0; cat(t, "SR $", sizeof t); hex(t, sizeof t, g_df.sr, 4); cat(t, "  ", sizeof t); static const char FL[] = "XNZVC"; for (int i = 0; i < 5; i++) { char c[2] = { g_df.sr >> (4 - i) & 1 ? FL[i] : '-', 0 }; cat(t, c, sizeof t); } cat(t, "  nivel ", sizeof t); num(t, sizeof t, g_df.sr >> 8 & 7);
+    txc(x + 12, y + 200, w - 24, 18, t, 12, K_TXT, WF_FAM_MONO); (void)dep_botones(x + 8, y + 230, 28);
+    return h + 8;
+}
+#include "neo_est_vid.inc"
 static void pinta_dentro(int x, int y, int w, int h)
 {
     if (!g_dtfb.buf) { tf_init(&g_dtfb, g_dep_busca, sizeof g_dep_busca, 0); g_dtfb.prop = 1; }
-    int iw = (w - 16) / 2, x2 = x + iw + 16; tx(x, y, 24, "En qu\303\251 se va el tiempo", 14, K_TXT, WF_BOLD); tx(x2, y, 24, g_dep_foto ? "Las variables, al pararse" : "Las variables", 14, g_dep_foto ? K_ACC : K_TXT, WF_BOLD); int yy = y + 30, al = h - 30;
+    { int bx = x + w; static const char *const Q[] = { "Tiempo y variables", "V\303\255deo" }; for (int i = 1; i >= 0; i--) { int bw = tw(Q[i], 12, 0) + 22; bx -= bw + 4; rr(bx, y - 2, bw, 24, 12, g_dep_que == i ? K_ACC : bajo(A_DEPQ, i) ? K_CAJA2 : K_CAJA); txcen(bx, y - 2, bw, 24, Q[i], 12, g_dep_que == i ? 0x00141414u : K_TXT, g_dep_que == i ? WF_BOLD : 0); zona(bx, y - 2, bw, 24, A_DEPQ, i); if (bajo(A_DEPQ, i)) g_ayuda = i ? "Los sprites, las paletas, la capa fija y las casillas, como est\303\241n ahora en la consola" : "Lo que tarda cada funci\303\263n, y lo que vale cada variable"; } }
+    if (g_dep_que == 1) { pinta_video(x, y, w, h); return; }
+    y += 30; h -= 30;
+    int iw = (w - 16) / 2, x2 = x + iw + 16; tx(x, y, 24, g_dep_foto ? "Parado" : "En qu\303\251 se va el tiempo", 14, g_dep_foto ? K_ACC : K_TXT, WF_BOLD); tx(x2, y, 24, g_dep_foto ? "Las variables, al pararse" : "Las variables", 14, g_dep_foto ? K_ACC : K_TXT, WF_BOLD); int yy = y + 30, al = h - 30;
+    if (g_dep_foto && g_j.jugando) yy += pinta_registros(x, yy, iw);
     if (!g_j.jugando) (void)parrafo(x, yy, iw, 20, "Pulsa Jugar. Aqu\303\255 sale, mientras juegas, lo que tarda cada parte del programa.", 13, K_DIM, 3);
     else if (!g_dep_hay) tx(x, yy, 20, "Midiendo\342\200\246", 13, K_DIM, 0);
     else {
@@ -137,7 +200,8 @@ static void pinta_dentro(int x, int y, int w, int h)
     yy = y + 30; tf_render(&g_dtfb, x2, yy, iw, 30, g_dep_foco && !g_dlg.si, "Buscar una variable\342\200\246", K_TXT); zona(x2, yy, iw, 30, A_DEPB, 0); yy += 38; al = y + h - yy; if (!g_ram) g_ram = (uint8_t *)kmalloc(65536); if (g_ram && !g_dep_foto) (void)nj_ram(g_ram);
     dep_filas(); int fh = 23; if (g_dep_desp > g_ndfi * fh - al) g_dep_desp = g_ndfi * fh - al; if (g_dep_desp < 0) g_dep_desp = 0;
     if (!g_ndfi) (void)parrafo(x2, yy, iw, 20, "No hay ninguna con ese nombre.", 13, K_DIM, 2);
-    corta(x2, yy, iw, al); for (int i = 0; i < g_ndfi; i++) { int f = yy + i * fh - g_dep_desp; if (f < yy - fh || f > yy + al) continue; struct dfila *q = &g_dfi[i]; int b = bajo(A_DEPV, i), in = 8 + q->niv * 16; if (!(i & 1)) rect(x2, f, iw, fh, 0x000F1522u); if (b) rr(x2, f, iw, fh, 5, K_CAJA2); if (q->mas) ico(x2 + in - 2, f + 4, 14, q->mas == 2 ? I_ABAJO : I_PLAY, K_DIM); const char *nn = q->n; if (q->niv) { for (const char *z = q->n; *z; z++) if (*z == '.' || (*z == '[' && q->niv)) nn = *z == '.' ? z + 1 : z; } txc(x2 + in + 16, f, iw * 5 / 10 - in, fh, nn, 12, q->niv ? 0x00B4BED0u : K_TXT, 0); if (q->mas != 1 && q->mas != 2) { char t[40]; dep_valor(t, sizeof t, q->t, q->d); txc(x2 + iw * 11 / 20 + 14, f, iw * 5 / 20, fh, t, 12, K_ACC, WF_FAM_MONO); } tx(x2 + iw - 6 - tw(q->t, 10, 0), f, fh, q->t, 10, 0x00566379u, 0); zona(x2, f, iw, fh, A_DEPV, i); if (b) g_ayuda = q->mas ? "Ver lo que lleva dentro" : "Cambiarla en la partida"; }
+    corta(x2, yy, iw, al); for (int i = 0; i < g_ndfi; i++) { int f = yy + i * fh - g_dep_desp; if (f < yy - fh || f > yy + al) continue; struct dfila *q = &g_dfi[i]; int b = bajo(A_DEPV, i), in = 8 + q->niv * 16; if (!(i & 1)) rect(x2, f, iw, fh, 0x000F1522u); if (b) rr(x2, f, iw, fh, 5, K_CAJA2); if (q->mas) ico(x2 + in - 2, f + 4, 14, q->mas == 2 ? I_ABAJO : I_PLAY, K_DIM); const char *nn = q->n; if (q->niv) { for (const char *z = q->n; *z; z++) if (*z == '.' || (*z == '[' && q->niv)) nn = *z == '.' ? z + 1 : z; } txc(x2 + in + 16, f, iw * 5 / 10 - in, fh, nn, 12, q->niv ? 0x00B4BED0u : K_TXT, 0); if (q->mas != 1 && q->mas != 2) { char t[40]; dep_valor(t, sizeof t, q->t, q->d); txc(x2 + iw * 11 / 20 + 14, f, iw * 5 / 20, fh, t, 12, K_ACC, WF_FAM_MONO); } int vg = igual(q->n, g_vig_n), hoja = q->mas != 1 && q->mas != 2; tx(x2 + iw - (hoja ? 30 : 6) - tw(q->t, 10, 0), f, fh, q->t, 10, 0x00566379u, 0); zona(x2, f, iw, fh, A_DEPV, i); if (b) g_ayuda = q->mas ? "Ver lo que lleva dentro" : "Cambiarla en la partida";
+        if (hoja) { int bo = bajo(A_DEPW, i); if (vg || b || bo) ico(x2 + iw - 24, f + 3, 17, I_OJO, vg ? K_ACC : bo ? K_TXT : K_DIM); zona(x2 + iw - 28, f, 28, fh, A_DEPW, i); if (bo) g_ayuda = vg ? "Dejar de vigilarla" : "Pararse cuando cambie, y ver qui\303\251n la cambia"; } }
     corta_no();
 }
 /* debajo del codigo: lo que cuesta la linea del cursor, y pararse en ella */
@@ -145,7 +209,7 @@ static void pinta_dep_linea(int x, int y, int w)
 {
     int l, c, n, s; ce_status(&l, &c, &n, &s); (void)c; (void)n; (void)s; const char *r = g_sel.ruta; rect(x, y, w, 34, K_PANEL); rect(x, y, w, 1, K_LINE); char t[120] = "L\303\255nea "; num(t, sizeof t, l); int hay = dep_hay_parada(r, l) >= 0, a = g_ntr ? dep_arch(r) : -1; uint32_t cic = 0, ve = 0, ta = 0; if (a >= 0 && g_dep_hay) for (uint32_t i = 0; i < g_ntr; i++) if (g_tr[i].a == a) { ta += g_tsum[i]; if (g_tr[i].l == l) { cic += g_tsum[i]; if (g_tvec[i] > ve) ve = g_tvec[i]; } }
     if (g_dep_hay && g_j.jugando) { cat(t, ": ", sizeof t); por_ciento(t, sizeof t, cic); cat(t, " del cuadro", sizeof t); if (g_tcua && ve) { cat(t, ", ", sizeof t); num(t, sizeof t, (ve + g_tcua / 2) / g_tcua); cat(t, " veces", sizeof t); } cat(t, ".  Todo el archivo: ", sizeof t); por_ciento(t, sizeof t, ta); } else if (!g_j.jugando) cat(t, ".  Mientras juegas, aqu\303\255 sale lo que cuesta", sizeof t);
-    int q = tw("Pararse aqu\303\255", 13, 0) + 40; txc(x + 14, y, w - q - 30, 34, t, 12, K_DIM, 0); (void)boton(x + w - q - 8, y + 4, q, 27, I_PAUSA, "Pararse aqu\303\255", hay, A_DEPP, l, hay ? "Ya no pararse en esta l\303\255nea" : "Cuando el juego pase por esta l\303\255nea, se para y se ve c\303\263mo estaba todo");
+    int q = tw("Pararse aqu\303\255", 13, 0) + 40; if (g_j.jugando && g_j.pausa && g_dep_on) { int bw = dep_botones(x + 10, y + 4, 27); if (g_dep_foto) { char z[120]; dep_ins(z, sizeof z); txc(x + 20 + bw, y, w - q - 36 - bw, 34, z, 12, K_ACC, WF_FAM_MONO); } } else txc(x + 14, y, w - q - 30, 34, t, 12, K_DIM, 0); (void)boton(x + w - q - 8, y + 4, q, 27, I_PAUSA, "Pararse aqu\303\255", hay, A_DEPP, l, hay ? "Ya no pararse en esta l\303\255nea" : "Cuando el juego pase por esta l\303\255nea, se para y se ve c\303\263mo estaba todo");
 }
 static int dep_accion(int a, int v, int mx, int my)
 {
@@ -154,6 +218,10 @@ static int dep_accion(int a, int v, int mx, int my)
     case A_DEPB: g_dep_foco = 1; tf_press(&g_dtfb, mx, my, keyboard_shift_held()); return 1;
     case A_DEPV: if (v < g_ndfi) { struct dfila *q = &g_dfi[v]; if (q->mas) { int i = dep_abierta(q->n); if (i >= 0) { for (; i + 1 < g_ndab; i++) cpy(g_dep_abre[i], g_dep_abre[i + 1], 40); g_ndab--; } else { if (g_ndab == 8) { for (i = 0; i < 7; i++) cpy(g_dep_abre[i], g_dep_abre[i + 1], 40); g_ndab--; } cpy(g_dep_abre[g_ndab++], q->n, 40); } } else { char t[40]; dep_valor(t, sizeof t, q->t, q->d); for (char *p = t; *p; p++) if (*p == ' ') { *p = 0; break; } g_dlg_tipo = v; dlg_abre(D_DEPV, q->n, "Cambia lo que vale ahora, en la partida. El juego sigue siendo el mismo.", "Cambiarla", t, 0); } } return 1;
     case A_DEPP: dep_para(g_sel.ruta, v); return 1;
+    case A_DEPS: dep_paso(v); return 1;                                  /* SOMA_1426_NEOGEO_PASOS */
+    case A_DEPW: if (v < g_ndfi) { struct dfila *q = &g_dfi[v]; if (igual(q->n, g_vig_n)) { g_vig_n[0] = 0; nj_vigila(0, 0); avisa("Ya no se vigila."); } else { cpy(g_vig_n, q->n, sizeof g_vig_n); cpy(g_vig_t, q->t, sizeof g_vig_t); g_vig_d = q->d; g_vig_base = dep_base(q->n); nj_vigila(q->d, dep_tam(q->t)); avisa_("El juego se parar\303\241 cuando cambie ", q->n, 0); } dep_pide(); } return 1;
+    case A_DEPQ: g_dep_que = v; nj_mira(v ? 3 : 1); return 1;
+    case A_VIDQ: case A_VIDS: case A_VIDI: case A_VIDP: return vid_accion(a, v, mx, my);
     default: return 0;
     }
 }

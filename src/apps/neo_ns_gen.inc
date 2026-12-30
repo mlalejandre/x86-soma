@@ -1010,7 +1010,7 @@ int ns_compila(const struct deco_es *es, const char *principal, int depura, cons
         tx_pon(t, "        even\n_inicia:                                ; la memoria del juego, a cero, y los valores del principio\n        lea     _ram_ini,a0\n        move.l  #_ram_fin,d0\n        sub.l   a0,d0\n        beq     .hecho\n        subq.l  #1,d0\n.cero:  clr.b   (a0)+\n        dbra    d0,.cero\n.hecho:\n");
         if (ini.d) for (const char *p = ini.d; *p; p++) { if (*p == '\\' && p[1] == '@') { p++; continue; } tx_c(t, *p); }
         tx_pon(t, "        rts\n");
-        for (struct sim *s = e->orden; s; s = s->sig) if (s->clase == 255) { tx_pon(t, "        linea \""); tx_pon(t, e->arc[s->arch].ruta); tx_pon(t, "\","); tx_num(t, s->cuerpo->v); tx_c(t, '\n'); tx_pon(t, s->cuerpo->s); tx_pon(t, "\n        seccion p\n"); }
+        for (struct sim *s = e->orden; s; s = s->sig) if (s->clase == 255) { tx_pon(t, "        lineas \""); /* SOMA_1426_NEOGEO_PASOS: un bloque de ensamblador tal cual: cada renglon, su linea */ tx_pon(t, e->arc[s->arch].ruta); tx_pon(t, "\","); tx_num(t, s->cuerpo->v); tx_c(t, '\n'); tx_pon(t, s->cuerpo->s); tx_pon(t, "\n        seccion p\n"); }
         if (rom.d) tx_pon(t, rom.d);
         for (struct cads *c = e->cads; c; c = c->sig) { tx_pon(t, "_texto"); tx_num(t, c->id); tx_pon(t, ":\n"); struct dat d = { t, 0, 0 }; for (uint32_t i = 0; i < c->n; i++) dato_n(&d, 1, (uint8_t)c->s[i]); dato_n(&d, 1, 0); corta(&d); }
         static const char K[] = "pbgcl12"; static const char *const S[] = { "        seccion p\n        even\n", "        seccion p\n        even\n", "        seccion c\n", "        seccion c\n", "        seccion s\n", "        seccion v1\n", "        seccion v2\n" };

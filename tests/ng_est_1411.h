@@ -135,7 +135,7 @@ void nj_abre(const char *neo, int vivo)
 }
 /* SOMA_1419_NEOGEO_DEPURADOR: lo mismo que hace md_app.c, aqui de una vez */
 static struct ng_dep t_dep; static uint32_t t_dn, t_dp, t_dcor[NGD_MAX + 1], t_dpar[NGD_PARA]; static int t_dhay; static struct ngd_foto t_df; static uint8_t t_dram[65536]; static uint32_t t_dpide;
-void nj_depura(const uint32_t *cor, uint32_t nc, const uint32_t *para, uint32_t np) { t_dn = nc; t_dp = np; if (nc) memcpy(t_dcor, cor, (nc + 1) * 4); if (np) memcpy(t_dpar, para, np * 4); ngd_pon(N, &t_dep, t_dcor, nc, t_dpar, np); t_dhay = 0; t_dpide++; }
+void nj_depura(const uint32_t *cor, uint32_t nc, const uint32_t *para, uint32_t np) { if (!t_dep.est0) { t_dep.est0_cap = ng_estado_tam(); t_dep.est0 = malloc(t_dep.est0_cap); } t_dn = nc; t_dp = np; if (nc) memcpy(t_dcor, cor, (nc + 1) * 4); if (np) memcpy(t_dpar, para, np * 4); ngd_pon(N, &t_dep, t_dcor, nc, t_dpar, np); t_dhay = 0; t_dpide++; }
 int nj_perfil(uint32_t *cic, uint32_t *vec, uint32_t nc, uint32_t *cuadros) { if (N->deco_traza != ngd_traza || nc != t_dep.nc || (uint32_t)N->cuadros - t_dep.cua0 < 30) return 0; memcpy(cic, t_dep.cic, (nc + 2) * 4); memcpy(vec, t_dep.vec, (nc + 2) * 4); *cuadros = (uint32_t)N->cuadros - t_dep.cua0; ngd_cero(N, &t_dep); return 1; }
 int nj_foto(struct ngd_foto *f, uint8_t *ram) { if (!t_dhay) return 0; *f = t_df; memcpy(ram, t_dram, 65536); t_dhay = 0; return 1; }
 void nj_mira(int si) { t_mira = si; }
@@ -143,6 +143,18 @@ int nj_ram(uint8_t *o) { if (!t_hay_ram) return 0; memcpy(o, t_ram, 65536); retu
 void nj_ram_pon(uint32_t d, uint32_t v, int n) { while (n--) N->ram[(d + (uint32_t)n) & 0xFFFF] = (uint8_t)v, v >>= 8; }
 
 static void t_dep_mira(void) { if (N->deco_traza == ngd_traza && t_dep.hay && !t_dhay) { t_df = t_dep.f; memcpy(t_dram, t_dep.ram, 65536); t_dep.hay = 0; t_dhay = 1; J.pausa = 1; } }
+/* SOMA_1426_NEOGEO_PASOS: como nd_paso de md_atras.inc */
+static uint32_t t_pasos, t_pasos_cuadro;
+void nj_paso(int modo)
+{
+    if (!J.jugando) return;
+    J.pausa = 1; t_dhay = 0; t_pasos++; int r = ngd_repite(N, &t_dep, (uint32_t)modo); if (r == 1) { t_dep_mira(); memcpy(t_ram, N->ram, 65536); return; }
+    if (modo == NGD_SIGUE) { J.pausa = 0; return; }
+    for (int i = 0; i < 180 && !t_dhay; i++) { t_rep = J.cuadro < J.ultimo ? J.ultimo : 0; t_cuadro(0); t_pasos_cuadro++; }
+    t_rep = J.cuadro; J.pausa = 1; if (!t_dhay) { t_dep.modo = 0; ngd_engancha(N, &t_dep); }
+}
+void nj_vigila(uint32_t dir, int bytes) { if (!t_dep.est0) { t_dep.est0_cap = ng_estado_tam(); t_dep.est0 = malloc(t_dep.est0_cap); } ngd_vigila(N, &t_dep, dir, (uint32_t)bytes); }
+int nj_video(uint16_t *vram, uint16_t *pal, uint32_t *reg) { if (!J.jugando || !(t_mira & 2)) return 0; memcpy(vram, N->vram, 0x8800 * 2); memcpy(pal, N->pal[N->pal_banco & 1], 8192); if (reg) { reg[0] = (uint32_t)N->pal_banco; reg[1] = (uint32_t)N->fix_cart; reg[2] = N->lspc_ctrl; } return 1; }
 #include "hora.h"
 static int t_seg; void hora_local(struct rtc_time *t) { memset(t, 0, sizeof *t); t->year = 2026; t->month = 12; t->day = 30; t->hour = 18; t->min = (uint8_t)(t_seg / 60 % 60); t->sec = (uint8_t)(t_seg % 60); t_seg += 7; }   /* SOMA_1422 */
 #include "../src/apps/neo_est.c"
