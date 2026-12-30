@@ -125,6 +125,7 @@ struct wdoc {
     /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */
     struct wcadb *cad; int ncad, capcad; void *cadl[14]; void *atomos[256]; struct wtira tira[4]; uint32_t cad_b, tira_b, sue_antes, vuelta; struct wnode *libres; struct wattr *atrs; struct wdoc *sigd;
     struct wnode *root, *html, *head, *body;
+    uint8_t sin_escribir;          /* SOMA_1330: corre un script async o puesto por otro: document.write no hace nada, como en Chrome */
     struct wnode *analiza;         /* SOMA_1124: mientras se ejecutan los guiones de la pagina, el de ahora: lo que hay detras aun no ha llegado para innerHTML (0 = ya esta todo) */
     const char *title;
     char base[4096];               /* URL base del documento */

@@ -1645,7 +1645,8 @@ static void pests_mira(void)
         struct w3_pest *w = &L[i]; w->titulo[sizeof w->titulo - 1] = 0; w->url[sizeof w->url - 1] = 0; int k = 0; while (k < s_ntabs && s_tabs[k]->id != w->id) k++;
         if (k == s_ntabs) {
             if (!(w->quiere & 1)) continue;
-            struct tab *t = s_ntabs < MAX_TABS ? tab_new() : 0; if (!t) { r3_pest_olvida(w->id); clip_toast("Demasiadas pesta\303\261as abiertas"); continue; }
+            if (s_ntabs >= MAX_TABS) ag_hueco();                       /* SOMA_1330 */
+            struct tab *t = s_ntabs < MAX_TABS ? tab_new() : 0; if (t) t->soma = ag_activo() != 0; if (!t) { r3_pest_olvida(w->id); clip_toast("Demasiadas pesta\303\261as abiertas"); continue; }
             t->id = w->id; wu_copy(t->url, w->url, sizeof t->url); wu_copy(t->title, w->titulo[0] ? w->titulo : w->url, sizeof t->title); k = s_cur + 1; tab_inserta(k, t);
         }
         if (w->quiere & 4) { cierra = w->id; continue; }
@@ -4518,6 +4519,7 @@ static int ia_renglones(const char *t, int w, int px, const char **ini, int *len
     return n;
 }
 #include "browser_modos.inc"   /* SOMA_1025_MODOS */
+#include "browser_banco.inc"   /* SOMA_1330_BANCO */
 /* SOMA_1035_CONVERSA: parar lo que este haciendo: la respuesta (se queda lo escrito) o el encargo */
 static int ia_parable(void) { return s_ag_on ? s_ag_on != AG_PREGUNTA && !s_ag_para : s_ia_ocupado && !s_ia_para && s_ia_n && s_ia[s_ia_n - 1].estado == 0; }
 static void ia_corta(void) { if (s_ag_on) ag_parar(); else { s_ia_para = 1; s_ia_gen++; } }

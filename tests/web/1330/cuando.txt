@@ -1,0 +1,11 @@
+setTimeout(undefined) = number
+setTimeout(null) = number
+setTimeout(7) = number
+setInterval(undefined) = number
+requestIdleCallback(null) = TypeError: Failed to execute 'requestIdleCallback' on 'Window': parameter 1 is not of type 'Function'.
+queueMicrotask(3) = TypeError: Failed to execute 'queueMicrotask' on 'Window': parameter 1 is not of type 'Function'.
+lo que se deja debajo: object
+antes del load: en linea > corriente > en linea 2 > DCL
+async antes del load: true
+document.write de un async: nada
+un objeto que da texto se ejecuta: 1

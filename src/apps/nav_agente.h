@@ -22,10 +22,11 @@ enum { NA_F_MARCADO = 1, NA_F_QUIETO = 2, NA_F_CLAVE = 4, NA_F_PAGO = 8, NA_F_DA
 #define NA_FOTO_MAX 40
 struct na_elem { char tipo; uint32_t fl; int32_t x, y, w, h; char nombre[100]; char valor[84]; char destino[204]; char opciones[400];
     char donde[96]; };                                             /* SOMA_1090_NAVEGA: de que ficha, fila o mes es (web_elems.inc) */
-struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest;   /* SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
+struct na_vista { int32_t sx, sy, vw, vh, alto; int n; int npest, pest, mias;   /* mias (SOMA_1330): cuantas de ellas son de esta tanda, que son las que cuentan para no abrir mas; 0 = todas. SOMA_1027_PESTANAS: cuantas pestanas hay y cual se ve (desde 1); las pone quien mira */
     int32_t ancho, ax, ay, apos, amax;                             /* SOMA_1091_MENUS: el ancho del documento; la caja que se desplaza a lo ancho */
     int32_t lx, ly, lpos, lmax;                                    /* SOMA_1090_NAVEGA: la caja con desplazamiento propio: un punto suyo, por donde va y su tope (0 = no hay) */
     char marcos[3000];                                             /* SOMA_1090_NAVEGA: lo que se lee dentro de los marcos */
+    int vivo;                                                      /* SOMA_1330: 1 = la pagina espera algo (red, scripts, temporizadores): puede cambiar sola; -1 = no se sabe */
     int nf; struct na_elem f[NA_FOTO_MAX];                         /* SOMA_1121_GUARDA: las fotos, los videos y los sonidos que se ven: se numeran detras de e (de n + 1 a n + nf) y solo valen para GUARDA */
     struct na_elem e[NA_ELEM_MAX]; };
 #define NA_PEST_MAX 12                                            /* con mas pestanas abiertas, el modelo no abre otra */

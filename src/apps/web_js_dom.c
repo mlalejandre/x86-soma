@@ -1321,7 +1321,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), s->d, s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
     case M_CREATEFRAG: return W(rt, wd_new_elem(DOC(rt), "#document-fragment", 18));
     case M_HASFOCUS: return jbool(1);
-    case M_WRITE: { jstr *s = js_tostr(rt, ARG(0)); if (DOC(rt)->body) { wd_parse_fragment(DOC(rt), DOC(rt)->body, s->d, s->len); touch(rt); } return jundef(); }
+    case M_WRITE: { jstr *s = js_tostr(rt, ARG(0)); if (DOC(rt)->body && !DOC(rt)->sin_escribir) { wd_parse_fragment(DOC(rt), DOC(rt)->body, s->d, s->len); touch(rt); } return jundef(); }
     case M_NOP: return jundef();
     case M_FALSE: return jbool(0);
     case M_ELEMFROMPOINT:                                            /* SOMA_963: el que hay de verdad en ese punto (antes, siempre body) */
@@ -2129,4 +2129,14 @@ char *js_dom_script_utf8(struct jrt *rt, const char *s, uint32_t n, uint32_t *k)
     char *o = (char *)kmalloc(n * 2 + 2); if (!o) return 0;
     *k = wd_latin1_to_utf8((const uint8_t *)s, n, o, n * 2 + 1); o[*k] = 0; return o;
 }
-void js_dom_set_url(struct jrt *rt, const char *url) { if (rt->dom) wu_copy(DOM(rt)->url, url, sizeof DOM(rt)->url); }
+/* SOMA_1330: location y document.URL dan la direccion como la escribiria Chrome: en la consulta, el apostrofo, las comillas, < y > van con % */
+void js_dom_set_url(struct jrt *rt, const char *url)
+{
+    if (!rt->dom) return;
+    char *o = DOM(rt)->url; const uint32_t max = sizeof DOM(rt)->url; uint32_t n = 0; int q = 0; const int web = wu_startsi(url, "http") || wu_startsi(url, "file:");
+    for (; *url && n + 4 < max; url++) {
+        const char c = *url; if (c == '#') q = 2; else if (c == '?' && !q) q = 1;
+        if (web && q == 1 && (c == '\'' || c == '"' || c == '<' || c == '>')) { o[n++] = '%'; o[n++] = c == '\'' || c == '"' ? '2' : '3'; o[n++] = c == '\'' ? '7' : c == '"' ? '2' : c == '<' ? 'C' : 'E'; } else o[n++] = c;
+    }
+    o[n] = 0;
+}

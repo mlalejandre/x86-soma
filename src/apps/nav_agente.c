@@ -122,7 +122,7 @@ static int na_num(const char *s, uint32_t n, int32_t *v)
 int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
 {
     if (!v) return 0;
-    v->sx = v->sy = v->vw = v->vh = v->alto = 0; v->n = 0; v->lx = v->ly = v->lpos = v->lmax = 0; v->ancho = v->ax = v->ay = v->apos = v->amax = 0; v->marcos[0] = 0; v->nf = 0;
+    v->sx = v->sy = v->vw = v->vh = v->alto = 0; v->n = 0; v->lx = v->ly = v->lpos = v->lmax = 0; v->ancho = v->ax = v->ay = v->apos = v->amax = 0; v->marcos[0] = 0; v->nf = 0; v->vivo = -1;
     if (!txt) return 0;
     uint32_t i = 0; int linea = 0;
     while (i < n && txt[i]) {
@@ -139,6 +139,7 @@ int na_lee_vista(const char *txt, uint32_t n, struct na_vista *v)
               if (si && r[0] < v->vw && r[1] < v->vh) { v->lx = r[0]; v->ly = r[1]; v->lpos = r[2]; v->lmax = r[3]; }
               int32_t t[5]; si = nc >= 15; for (int k = 0; si && k < 5; k++) si = na_num(c[k + 10], l[k + 10], &t[k]) && t[k] >= 0;   /* SOMA_1091_MENUS */
               if (si) { v->ancho = t[0]; if (t[1] < v->vw && t[2] < v->vh) { v->ax = t[1]; v->ay = t[2]; v->apos = t[3]; v->amax = t[4]; } } }
+            { int32_t u; if (nc >= 16 && na_num(c[15], l[15], &u)) v->vivo = u != 0; }      /* SOMA_1330 */
         } else if (nc == 2 && l[0] == 1 && c[0][0] == 'x') {               /* SOMA_1090_NAVEGA: con lo de los marcos no se fia tampoco: sin las marcas de la peticion */
             uint32_t q = na_len(v->marcos); if (q + 40 < sizeof v->marcos) { na_limpia(v->marcos + q, (uint32_t)sizeof v->marcos - q - 1, c[1], l[1]); q = na_len(v->marcos); v->marcos[q] = '\n'; v->marcos[q + 1] = 0; }
         } else if ((nc == 10 || nc == 11) && l[0] == 1 && (c[0][0] == 'i' ? v->nf < NA_FOTO_MAX : v->n < NA_ELEM_MAX)) {
@@ -449,7 +450,7 @@ int na_valida(struct na_accion *a, const struct na_vista *v, char *err, uint32_t
         if (a->texto[0] && !na_url_vale(a->texto)) { na_copia(err, cap, "la direccion de lo que se guarda no vale: usa GUARDA n con el numero de la lista"); return 0; }
         return 1;
     }
-    if (a->que == NA_NUEVA && v->npest >= NA_PEST_MAX) { na_copia(err, cap, "ya hay muchas pestanas abiertas: usa una de las que hay (PESTANA n) o IR"); return 0; }
+    if (a->que == NA_NUEVA && (v->mias ? v->mias : v->npest) >= NA_PEST_MAX) { na_copia(err, cap, "ya hay muchas pestanas abiertas: usa una de las que hay (PESTANA n) o IR"); return 0; }
     if (a->que == NA_PESTANA) {
         if (a->opcion < 1 || a->opcion > v->npest) { na_copia(err, cap, "esa pestana no esta en la lista de pestanas"); return 0; }
         if (a->opcion == v->pest) { na_copia(err, cap, "ya estas en esa pestana"); return 0; }

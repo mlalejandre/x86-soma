@@ -242,6 +242,12 @@ static void el_recorta(struct wb *o, uint32_t l0) { while (o->len > l0 && o->p[o
 static const struct wnode *el_salta(const struct wnode *q, const struct wnode *n) { while (q && q != n && !q->next) q = q->parent; return !q || q == n ? 0 : q->next; }
 static const struct wcss *s_el_css;
 static int s_el_sinbot;      /* SOMA_1099_REALES: 1 = sin los botones de dentro: la ficha entera se llamaba "Guardar en favoritos Nintendo..." */
+/* SOMA_1330: entre un trozo de texto y el siguiente, un hueco; menos junto a un parentesis o ante un signo: "Cesta (<span>3</span>)" es "Cesta (3)" */
+static void el_hueco(struct wb *o, uint32_t l0, const char *t, uint32_t n)
+{
+    if (o->len <= l0 || !n || o->p[o->len - 1] == ' ' || o->p[o->len - 1] == '(' || o->p[o->len - 1] == '[' || t[0] == ')' || t[0] == ']' || t[0] == '%' || ((t[0] == ',' || t[0] == '.' || t[0] == ':') && (n == 1 || t[1] == ' '))) return;
+    wb_addc(o, ' ');
+}
 static void el_texto(struct wb *o, uint32_t l0, const struct wnode *n, uint32_t max);
 /* SOMA_1099_REALES: <a><slot></slot></a>: lo que se lee es lo que la pagina ha puesto en esa ranura, aunque sea otra ranura (los enlaces de renfe.com salian "sin nombre") */
 static void el_ranura(struct wb *o, uint32_t l0, const struct wnode *sl, uint32_t max, int prof)
@@ -268,7 +274,7 @@ static void el_texto(struct wb *o, uint32_t l0, const struct wnode *n, uint32_t 
             if (o->len > l0 && o->p[o->len - 1] != ' ' && v[0] != ',') wb_addc(o, ' ');
             el_pon(o, l0, v, wu_strlen(v), max); q = el_salta(q, n); continue;
         }
-        if (q->type == WN_TEXT && q->name && !(q->parent && q->parent->st && (q->parent->st->visibility || (s_el_css && wc_letra_dibujo(s_el_css, q->parent->st))))) { if (o->len > l0 && o->p[o->len - 1] != ' ') wb_addc(o, ' '); el_pon(o, l0, q->name, q->tlen, max); }
+        if (q->type == WN_TEXT && q->name && !(q->parent && q->parent->st && (q->parent->st->visibility || (s_el_css && wc_letra_dibujo(s_el_css, q->parent->st))))) { el_hueco(o, l0, q->name, q->tlen); el_pon(o, l0, q->name, q->tlen, max); }
         q = wd_walk_next((struct wnode *)(uintptr_t)q, n);
     }
     el_recorta(o, l0); if (o->len > l0) return;
@@ -277,7 +283,7 @@ static void el_texto(struct wb *o, uint32_t l0, const struct wnode *n, uint32_t 
         if (q->type != WN_TEXT || !q->name) continue;
         const struct wnode *e = q->parent; if (e && e->type == WN_ELEM && (e->tag == WT_SCRIPT || e->tag == WT_STYLE || (e->st && (e->st->display == D_NONE || e->st->visibility)))) continue;
         { int no = 0; for (const struct wnode *a = e; a && a != n && !no; a = a->parent) no = a->type == WN_ELEM && ((a->st && a->st->display == D_NONE) || (s_el_sinbot && a->tag == WT_BUTTON)); if (no) continue; }   /* SOMA_1091_MENUS: tampoco lo de un submenu cerrado */
-        if (o->len > l0 && o->p[o->len - 1] != ' ') wb_addc(o, ' ');
+        el_hueco(o, l0, q->name, q->tlen);
         el_pon(o, l0, q->name, q->tlen, max);
     }
     el_recorta(o, l0);
@@ -303,11 +309,28 @@ static void el_nombrado(struct wb *o, uint32_t l0, const struct wnode *n)
     }
     el_recorta(o, l0);
 }
+static int el_letras(const char *s, uint32_t n);
+static int el_repetida(const struct wnode *n, const char *v)          /* cerca hay otra cosa con el mismo aria-label */
+{
+    const struct wnode *p = n; for (int k = 0; k < 5 && p->parent && p->parent->type == WN_ELEM; k++) p = p->parent;
+    int g = 0; for (struct wnode *q = p->first; q && g < 500; q = wd_walk_next(q, p), g++) { const char *w = q != n && q->type == WN_ELEM ? wd_attr(q, "aria-label") : 0; if (w && wu_streq(w, v)) return 1; }
+    return 0;
+}
+static int el_dice(const char *a, uint32_t n, const char *b, uint32_t m)   /* a ya dice b, sin mirar mayusculas (o su primera palabra) */
+{
+    uint32_t w = 0; while (w < m && b[w] != ' ') w++;
+    for (uint32_t i = 0; w && i + w <= n; i++) { uint32_t k = 0; while (k < w && wu_lower((unsigned char)a[i + k]) == wu_lower((unsigned char)b[k])) k++; if (k == w) return 1; }
+    return 0;
+}
 static void el_nombre(const struct el_ctx *c, struct wb *o, const struct wnode *n, int tipo)
 {
     uint32_t l0 = o->len; const char *v;
     el_nombrado(o, l0, n);
-    if (o->len == l0 && (v = wd_attr(n, "aria-label")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
+    if (o->len == l0 && (v = wd_attr(n, "aria-label")) && *v) {
+        el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
+        /* SOMA_1330: una fila de enlaces que se llaman todos "Navigation subcategory" y ponen Laptops, Tablets...: tambien lo que pone, si es corto y no lo dice ya */
+        if ((tipo == 'a' || tipo == 'b') && el_repetida(n, v)) { const uint32_t l1 = o->len; if (l1 - l0 < 60) { wb_add(o, ": "); el_texto(o, l1 + 2, n, 40); const uint32_t k = o->len > l1 + 2 ? o->len - l1 - 2 : 0; if (!k || k > 36 || !el_letras(o->p + l1 + 2, k) || el_dice(o->p + l0, l1 - l0, o->p + l1 + 2, k)) { o->len = l1; o->p[l1] = 0; } } }
+    }
     if (o->len == l0 && n->tag == WT_INPUT && tipo == 'e' && (v = wd_attr(n, "alt")) && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE);
     if (o->len == l0 && n->tag == WT_INPUT) {
         if (tipo == 'e' || tipo == 'b') { v = n->value ? n->value : wd_attr(n, "value"); if (v && *v) el_pon(o, l0, v, wu_strlen(v), EL_NOMBRE); else if (tipo == 'e') el_pon(o, l0, "Enviar", 6, EL_NOMBRE); }
@@ -562,6 +585,7 @@ int wp_elementos(struct wpage *p, char *out, uint32_t max)
     wb_addc(&b, 'P'); wb_addc(&b, '\t'); wb_addint(&b, p->sx); wb_addc(&b, '\t'); wb_addint(&b, p->sy); wb_addc(&b, '\t'); wb_addint(&b, p->vw); wb_addc(&b, '\t'); wb_addint(&b, p->vh); wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_h);
     { int q[4]; (void)el_caja_rueda(p, 0, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); }
       wb_addc(&b, '\t'); wb_addint(&b, p->lay->doc_w); (void)el_caja_rueda(p, 1, q); for (int i = 0; i < 4; i++) { wb_addc(&b, '\t'); wb_addint(&b, q[i]); } }   /* SOMA_1090_NAVEGA */
+    wb_addc(&b, '\t'); wb_addint(&b, p->phase != WP_IDLE || p->red_viva || p->dynq_n || p->script_phase || p->nav_pending || wjs_espera(p->js, 1500));      /* SOMA_1330: la pagina aun espera algo (la red, un script, un setTimeout): puede cambiar sola */
     wb_addc(&b, '\n');
     el_pagina(&c, p, 0, 0, 0, 0, p->vw, p->vh, 0, 0); s_el_css = p->css; gua_lista(&c, p);      /* SOMA_1121_GUARDA */
     uint32_t n = b.len; if (n > max - 1) { n = max - 1; while (n && b.p[n - 1] != '\n') n--; }   /* nunca media linea */

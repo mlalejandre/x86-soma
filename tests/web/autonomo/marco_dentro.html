@@ -1,0 +1,2 @@
+<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Formulario</title><style>body{font:16px sans-serif;margin:16px;max-width:1000px}button,input,select{font:inherit;padding:4px 8px}img{background:#ddd}</style>
+<label>Asunto <input id=a></label><p><label><input type=radio name=t value=duda> Duda</label> <label><input type=radio name=t value=queja> Queja</label><p><button onclick="parent.postMessage(a.value+' ('+(document.querySelector(':checked')||{}).value+')','*')">Mandar</button>

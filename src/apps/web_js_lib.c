@@ -505,7 +505,7 @@ static jv glob_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case G_EVAL: { if (ARG(0).t != JT_STR) return ARG(0); int ok; jv r = js_eval_string(rt, args[0].u.s->d, args[0].u.s->len, &ok); if (!ok) js_throw(rt, r); return r; }
     case G_STRUCTCLONE: { if (ARG(0).t == JT_OBJ && (args[0].u.o->cls == JC_ABUF || args[0].u.o->cls == JC_TYPED || args[0].u.o->cls == JC_DVIEW)) return js_bin_clone(rt, args[0]);   /* SOMA_186 */
         jstr *j = js_json_stringify(rt, ARG(0), jundef(), jundef()); if (!j) return jundef(); return js_json_parse(rt, j->d, j->len); }
-    case G_QUEUEMICRO: js_micro_enqueue(rt, ARG(0), jundef(), jundef(), 0, 0); return jundef();
+    case G_QUEUEMICRO: if (!js_is_callable(ARG(0))) js_throw_err(rt, E_TYPE, "Failed to execute 'queueMicrotask' on 'Window': parameter 1 is not of type 'Function'."); js_micro_enqueue(rt, ARG(0), jundef(), jundef(), 0, 0); return jundef();
     }
     return jundef();
 }

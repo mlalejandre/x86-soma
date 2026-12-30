@@ -1,0 +1,9 @@
+<!doctype html><!-- espera 2600 --><meta charset=utf-8><title>1330 navega</title>
+<!-- ir a otra pagina dando valor a location, de catorce maneras -->
+<script>
+var o = [], L = ['window.location', 'location', 'self.location', 'globalThis.location', 'document.location', "window['location']", 'otro nombre', 'coma', 'Reflect.set', 'href', 'assign', 'replace', 'objeto', 'tarde'], v = {};
+addEventListener('message', function (e) { v[e.data] = 1; if (Object.keys(v).length == L.length) o.push('llegan ' + L.length); });
+document.addEventListener('DOMContentLoaded', function () { L.forEach(function (f) { var i = document.createElement('iframe'); i.src = 'sale.htm?' + encodeURIComponent(f); document.body.appendChild(i); }); });
+setTimeout(function () { L.forEach(function (f) { o.push(f + ': ' + (v['llega ' + encodeURIComponent(f)] ? 'llega' : 'NO')); }); }, 2000);
+(function () { var d = Object.getOwnPropertyDescriptor(window, 'location'); o.push([d.configurable, d.enumerable, typeof d.get, typeof d.set, typeof d.value].join()); try { delete window.location; } catch (e) { o.push(e.name); } o.push(typeof location.href, String(window.location === location)); })();
+</script>

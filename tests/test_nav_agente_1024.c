@@ -20,6 +20,7 @@ static int intro(const char *filas) { vista(filas); struct na_accion a = { NA_TE
 /* SOMA_1329_DE_CERO: lo que se le dice a SOMA, sin "quiero que uses el navegador web para", y si pide empezar de cero o seguir con lo abierto */
 static void prueba_orden(void)
 {
+    { vista("a\t0\t10\t20\t50\t20\tUno\t\t/uno\t\n"); struct na_accion a; memset(&a, 0, sizeof a); a.que = NA_NUEVA; a.elem = 1; char e[200]; V.npest = 15; V.pest = 15; V.mias = 2; CK(na_valida(&a, &V, e, sizeof e), "con quince pestanas de la persona, SOMA puede abrir otra: %s", e); V.mias = 12; CK(!na_valida(&a, &V, e, sizeof e), "con doce suyas, no"); V.npest = V.mias = V.pest = 0; }
     static const struct { int k; const char *q, *o; } T[] = {
         { NA_O_HAZ, "quiero que uses el navegador web para buscar un hotel en Oviedo", "buscar un hotel en Oviedo" }, { NA_O_HAZ, "\302\277puedes usar el navegador para ver el horario del Prado?", "ver el horario del Prado?" },
         { NA_O_HAZ, "abre el navegador web y entra en marca.com", "entra en marca.com" }, { NA_O_HAZ, "Con el navegador, mira qu\303\251 tiempo hace en Lugo", "mira qu\303\251 tiempo hace en Lugo" },

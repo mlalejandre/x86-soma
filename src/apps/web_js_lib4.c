@@ -439,10 +439,12 @@ static void timer_unlink(struct jrt *rt, int id)
         return;
     }
 }
+int wjs_espera(struct wjs *js, uint32_t ms) { if (!js) return 0; const uint64_t t = web_now_ms() + ms; for (const struct jtimer *k = ((struct jrt *)js)->timers; k; k = k->next) if (!k->repeat && k->interval > 16 && k->due <= t && k->fn.t != JT_STR) return 1; return 0; }
 static jv timer_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (magic == T_CLEAR) { if (IS_NUM(ARG(0))) timer_unlink(rt, (int)f64_to_i64(args[0].u.n)); return jundef(); }
     jv fn = ARG(0);
+    if (!js_is_callable(fn) && magic <= T_INTERVAL && argc > 0) fn = jstrv(js_tostr(rt, fn));      /* SOMA_1330: setTimeout(f(), 0) es corriente (aemet.es): lo que no es una funcion es un texto que se ejecuta, y "undefined" no hace nada */
     if (!js_is_callable(fn) && fn.t != JT_STR) js_throw_err(rt, E_TYPE, "El callback del temporizador no es una funcion");
     int64_t d = magic == T_TAREA ? 0 : (magic == T_RAF) ? 16 : (magic == T_IDLE ? 1 : f64_to_i64(js_tonum(rt, ARG(1)))); if (d < 0 || d > 0x7fffffff) d = 0; if (magic <= T_INTERVAL && d < 1) d = 1;
     struct jtimer *t = (struct jtimer *)js_alloc(rt, sizeof *t); t->id = ++rt->next_timer; t->due = web_now_ms() + (uint64_t)d; t->repeat = magic == T_INTERVAL; t->interval = (uint32_t)(d < 4 ? 4 : d); t->fn = fn;

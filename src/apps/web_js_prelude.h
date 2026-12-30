@@ -578,7 +578,8 @@ const char WEB_PRELUDE[] =
 "    assign: function (u) { g.__nav(g.__resolve(g.__url(), String(u)), 0); }, replace: function (u) { g.__nav(g.__resolve(g.__url(), String(u)), 1); },\n"
 "    reload: function () { g.__nav(g.__url(), 4); }, toString: function () { return g.__url(); }, ancestorOrigins: []\n"
 "  });\n"
-"  if (g.document) Object.defineProperty(g.document, 'location', { get: function () { return g.location; }, set: function (v) { g.location.href = v; }, configurable: true });\n"
+"  { let L = g.location; Object.defineProperty(g, 'location', { get: function location() { return L; }, set: function location(v) { L.href = v; }, enumerable: true, configurable: true }); }\n"      /* SOMA_1330: window.location = '/otra' cambiaba la propiedad y no iba a ningun sitio */
+    "  if (g.document) Object.defineProperty(g.document, 'location', { get: function () { return g.location; }, set: function (v) { g.location.href = v; }, configurable: true });\n"
 "  var hstate = null, hlen = 1;\n"
 "  g.history = {\n"
 "    get length() { return hlen; }, get state() { return hstate; }, scrollRestoration: 'auto',\n"
@@ -2503,7 +2504,7 @@ const char WEB_PRELUDE[] =
 "  ['window', 'self', 'top', 'parent', 'frames'].forEach(function (k) { Object.defineProperty(g, k, { value: g, writable: true, configurable: true, enumerable: false }); });\n"
 "  g.opener = null; g.name = ''; g.closed = false; g.length = 0; g.origin = g.location.origin; g.isSecureContext = /^(https:|file:|https?:\\/\\/(localhost|127\\.\\d+\\.\\d+\\.\\d+|\\[::1\\])([:\\/]|$))/.test(g.location.href); g.frameElement = null;\n"
 "  g.external = {}; g.visualViewport = { width: g.innerWidth, height: g.innerHeight, scale: 1, offsetLeft: 0, offsetTop: 0, pageLeft: 0, pageTop: 0, addEventListener: function () {}, removeEventListener: function () {} };\n"
-"  g.requestIdleCallback = function (f) { return setTimeout(function () { f({ didTimeout: false, timeRemaining: function () { return 10; } }); }, 1); };\n"
+"  g.requestIdleCallback = function (f) { if (typeof f != 'function') throw new TypeError(\"Failed to execute 'requestIdleCallback' on 'Window': parameter 1 is not of type 'Function'.\"); return setTimeout(function () { f({ didTimeout: false, timeRemaining: function () { return 10; } }); }, 1); };\n"
 "  g.cancelIdleCallback = g.clearTimeout;\n"
 "  g.queueMicrotask = g.queueMicrotask || function (f) { Promise.resolve().then(f); };\n"
 "\n"

@@ -2834,7 +2834,7 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
     if (af == 0) return 0;
     if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs);   /* SOMA_191 */
     if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300 && !script_cortado(&rs, u)) {
-        to_utf8(p, &rs, 0); if (es_modulo(s)) run_module(p, s, u, rs.body, rs.len); else { wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); } ok = 1;
+        to_utf8(p, &rs, 0); if (es_modulo(s)) run_module(p, s, u, rs.body, rs.len); else { if (p->doc) p->doc->sin_escribir = 1; wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); if (p->doc) p->doc->sin_escribir = 0; } ok = 1;
     }
     wn_free(&rs);
     wjs_dispatch(p->js, s, ok ? "load" : "error", 0, 0, 0, 0, 0);
@@ -3030,6 +3030,7 @@ static int img_events(struct wpage *p, uint64_t now)
         p->img_ev_done = done; p->img_ev_gen = p->gen; p->img_ev_t = now;
         for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) {
             if (n->type != WN_ELEM || n->tag != WT_IMG || (n->flags & WNF_IMGEV)) continue;
+            if (!wd_attr(n, "src") && !wd_attr(n, "srcset") && !(n->parent && n->parent->tag == WT_PICTURE)) continue;      /* SOMA_1330: la foto de un data-src, que la pagina aun no ha pedido: se adelanta, pero sin avisar */
             struct wp_img *e = img_of_node(p, n, 0); if (!e || e->state == 1) e = img_mirada(p, n);
             if (e && (e->state == 2 || e->state == 3)) { n->flags |= WNF_IMGEV; if (e->js_want == 2) e->js_want = 0;
                 wjs_dispatch(p->js, n, e->state == 2 ? "load" : "error", 0, 0, 0, 0, 0); fired = 1; }
@@ -3273,7 +3274,11 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             if (!resumed && now_ms() - p->load_t0 > WP_LOAD_BUDGET_MS) { wlog(1, "script omitido: presupuesto de carga agotado"); continue; }
             char u[WN_URL_MAX]; abs_url(p, src, u, sizeof u);
             if (url_blocked(u)) continue;
-            if (wd_attr(s, "nomodule") && 0) continue;
+#if SOMA_WEB_ASYNC_DYN_SCRIPTS
+            /* SOMA_1330: <script async src>: cuando llegue, sin parar a los de detras (antes iba en su sitio, como uno corriente: la publicidad y las estadisticas retrasaban la pagina, y corrian antes que lo que
+             * el documento prepara para ellas unos renglones mas abajo: googletag en tiempo.com) */
+            if (budget_ms && !module && wd_attr(s, "async") && p->dynq_n < (int)(sizeof p->dynq / sizeof p->dynq[0])) { host_load_script(p, s); continue; }
+#endif
             if (module && mods && budget_ms) {                           /* SOMA_999: cuando este todo lo que importa */
                 if (wd_attr(s, "async")) { p->mod_async = 1; mod_llama(p, s, "__modDin", u, 0, 0, ",undefined,document.currentScript"); continue; }      /* cada uno cuando llegue, sin parar a los demas */
                 p->phase = WP_SCRIPT; if (!mod_listo(p, s, u, 0, 0)) { p->script_wait = s; more = 1; break; }

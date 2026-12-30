@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><script>
+var f = decodeURIComponent(location.search.slice(1)), u = 'llega.htm?' + location.search.slice(1);
+({ 'window.location': function () { window.location = u; }, 'location': function () { location = u; }, 'self.location': function () { self.location = u; }, 'globalThis.location': function () { globalThis.location = u; },
+   'document.location': function () { document.location = u; }, "window['location']": function () { window['location'] = u; }, 'otro nombre': function () { var w = window; w.location = u; }, 'coma': function () { var z = u; [1].forEach(function () { z += ''; }), window.location = z; },
+   'Reflect.set': function () { Reflect.set(window, 'location', u); }, 'href': function () { location.href = u; }, 'assign': function () { location.assign(u); }, 'replace': function () { location.replace(u); }, 'objeto': function () { window.location = { toString: function () { return u; } }; },
+   'tarde': function () { setTimeout(function () { window.location = u; }, 50); } })[f]();
+</script>

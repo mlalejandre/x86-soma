@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>1330 cuando</title>
+<!-- script async y temporizadores -->
+<script>
+var o = [], ord = [];
+function dec(s) { return 'data:text/javascript,' + encodeURIComponent(s); }
+document.write('<script async src="' + dec("ord.push('async');var x=typeof dejado;o.push('lo que se deja debajo: '+x);document.write('<i id=mal></i>')") + '"><\/script><script>ord.push("en linea");var dejado = { cola: [] }<\/script><script src="' + dec("ord.push('corriente')") + '"><\/script><script>ord.push("en linea 2")<\/script>');
+document.addEventListener('DOMContentLoaded', function () { ord.push('DCL'); });
+addEventListener('load', function () { o.push('antes del load: ' + ord.filter(function (x) { return x != 'async' }).join(' > ')); o.push('async antes del load: ' + (ord.indexOf('async') >= 0)); setTimeout(function () { o.push('document.write de un async: ' + (document.getElementById('mal') ? 'escribe' : 'nada')); }, 50); });
+function T(n, f) { try { var r = f(); o.push(n + ' = ' + String(r)); } catch (e) { o.push(n + ' = ' + e.name + ': ' + e.message); } }
+T('setTimeout(undefined)', function () { return typeof setTimeout(undefined, 0); }); T('setTimeout(null)', function () { return typeof setTimeout(null); }); T('setTimeout(7)', function () { return typeof setTimeout(7, 1); }); T('setInterval(undefined)', function () { var i = setInterval(undefined, 5); clearInterval(i); return typeof i; });
+setTimeout({ toString: function () { return 'window.deTexto = 1'; } }, 0); setTimeout(function () { o.push('un objeto que da texto se ejecuta: ' + window.deTexto); }, 60); T('requestIdleCallback(null)', function () { return requestIdleCallback(null); }); T('queueMicrotask(3)', function () { return queueMicrotask(3); });
+</script>

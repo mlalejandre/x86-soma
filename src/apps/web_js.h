@@ -76,6 +76,7 @@ void wjs_cuadro(struct wjs *js, int que);
 int  wjs_blob(struct wjs *js, const char *url, struct wb *o);             /* SOMA_1011: lo que hay detras de un blob:, como data: */
 void wjs_medio_ev(struct wjs *js, struct wnode *n, int que, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, const char *txt);   /* SOMA_1032: a __medioEv de web_js_medios.js */
 int  wjs_hoja(struct wjs *js, struct wnode *n, struct wb *o);             /* SOMA_1003: las reglas que un script ha puesto en un <style>; 0 = vale su texto */
+int wjs_espera(struct wjs *js, uint32_t ms);                             /* SOMA_1330: 1 = hay algo puesto para dentro de ms o menos (una vez, no un reloj) */
 void wjs_ocio(struct wjs *js);                                            /* SOMA_1004: recoge memoria si hay bastante que recoger */
 void wjs_protege(struct wjs *js);                                         /* SOMA_980: los nodos que tienen los scripts */
 void wjs_envia(struct wjs *js, struct wnode *boton);                     /* SOMA_972: el submitter del proximo submit */

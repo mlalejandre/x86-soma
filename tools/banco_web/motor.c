@@ -319,7 +319,7 @@ static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)
 {
     static char b[1 << 16]; uint32_t h = s_con;
-    while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } }
+    while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } else if (getenv("BANCO_AG_CONSOLA")) { char *l = b; while (*l) { char *f = strchr(l, '\n'); if (f) *f = 0; fprintf(stderr, "CON %s\n", l); if (!f) break; l = f + 1; } } }      /* SOMA_1330: con -q, la consola por stderr */
 }
 static void pinta_nada(void);
 /* SOMA_1032_VIDEO: el banco hace de reproductor: sigue lo que dice wp_medio como browser.c y vplay, con el reloj de verdad y sin decodificar. El flujo (MediaSource)
@@ -677,7 +677,8 @@ static int agente(const char *encargo, int w, int h)
     const char *md = getenv("BANCO_AGENTE_MODO"), *fo = getenv("BANCO_AGENTE_FOTOS"); int modo = md && !strcmp(md, "asistido") ? NA_ASISTIDO : NA_AUTONOMO, max = 40, fallos = 0;
     hist[0] = 0; aviso[0] = 0; g_pest[0] = P; g_npest = 1; g_pest_w = w; g_pest_h = h; static char pest[2400], apu[1600]; char hoy[40]; uint32_t hu = 0; int toca = 0; { const char *f = getenv("BANCO_HOY"); int a = 0, m = 0, d = 0; time_t t = time(0); struct tm *q = localtime(&t); a = q->tm_year + 1900; m = q->tm_mon + 1; d = q->tm_mday; if (f) sscanf(f, "%d-%d-%d", &a, &m, &d); na_hoy(hoy, sizeof hoy, a, m, d); }
     for (int paso = 1; paso <= max; paso++) {
-        ag_quieta(); pinta_nada();
+        uint64_t tq = mono(); ag_quieta(); pinta_nada();
+        if (getenv("BANCO_AG_MEDIDA")) printf("=== MEDIDA %d: quieta en %llu ms; fase %d; imagenes %u bien, %u mal, %u en total; alto %d; %s ===\n", paso, (unsigned long long)(mono() - tq), P->phase, P->img_ok, P->img_fail, P->nimg, P->lay ? wp_doc_height(P) : 0, P->url);      /* SOMA_1330_BANCO */
         if (P->baja_seq && P->baja_seq != g_bseq) { int r = ag_bajado(); na_historia_mas(hist, sizeof hist, r ? "; " : "; ojo: ", g_gfin); printf("=== BAJADO: %s ===\n", g_gfin); }      /* SOMA_1121_GUARDA: lo ha bajado un boton de la pagina */
         (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V); (void)wp_texto_tramo(P, tx, sizeof tx, V.sy, V.sy + V.vh * 3);
         pest[0] = 0; V.npest = g_npest; for (int i = 0; i < g_npest; i++) { if (g_pest[i] == P) V.pest = i + 1; if (g_npest > 1) na_pestana_pon(pest, sizeof pest, i + 1, g_pest[i]->title, g_pest[i]->url, g_pest[i] == P); }
@@ -718,7 +719,10 @@ static int agente(const char *encargo, int w, int h)
         }
         int bien; g_mal = 0; toca = A.que != NA_ESPERA; char u0[300]; snprintf(u0, sizeof u0, "%s", P->url);
         /* se vuelve a mirar: lo aprobado tiene que seguir ahi */
-        if (A.elem) { (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V2); int k = na_busca(&V2, na_cual(&V, A.elem)); if (!k) { snprintf(lin, sizeof lin, "%d. %s -> ya no estaba en la pagina", paso, des); na_historia_pon(hist, sizeof hist, lin); printf("=== YA NO ESTA ===\n"); continue; } A.elem = k; if (na_riesgo(&A, &V2, P->url, encargo, mot, sizeof mot) > r) { printf("=== HA CAMBIADO: %s ===\n", mot); snprintf(lin, sizeof lin, "%d. %s -> la pagina cambio mientras tanto: mira otra vez", paso, des); na_historia_pon(hist, sizeof hist, lin); continue; } bien = na_haz(&A, &V2, &M); }
+        if (A.elem) { (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V2); int k = na_busca(&V2, na_cual(&V, A.elem)); if (!k) { snprintf(lin, sizeof lin, "%d. %s -> ya no estaba en la pagina", paso, des); na_historia_pon(hist, sizeof hist, lin); printf("=== YA NO ESTA ===\n"); continue; }
+            for (int z = 0, x = na_cual(&V2, k)->x, y = na_cual(&V2, k)->y; z < 9 && k; z++) { corre(55); (void)wp_elementos(P, el, sizeof el); na_lee_vista(el, (uint32_t)strlen(el), &V2); if (!(k = na_busca(&V2, na_cual(&V, A.elem)))) break; const struct na_elem *q = na_cual(&V2, k); if (q->x == x && q->y == y) break; x = q->x; y = q->y; }      /* SOMA_1330: como en la ventana: si se mueve, se espera a que pare */
+            if (!k) { printf("=== YA NO ESTA ===\n"); continue; }
+            A.elem = k; if (na_riesgo(&A, &V2, P->url, encargo, mot, sizeof mot) > r) { printf("=== HA CAMBIADO: %s ===\n", mot); snprintf(lin, sizeof lin, "%d. %s -> la pagina cambio mientras tanto: mira otra vez", paso, des); na_historia_pon(hist, sizeof hist, lin); continue; } bien = na_haz(&A, &V2, &M); }
         else bien = na_haz(&A, &V, &M);
         g_perm = 0; ag_quieta(); consola();
         if (A.que == NA_GUARDA && g_gfin[0] && !g_mal) { snprintf(lin, sizeof lin, "%d. %s -> %s", paso, des, g_gfin); na_historia_pon(hist, sizeof hist, lin); printf("=== HECHO: %s -> %s ===\n", des, g_gfin); fflush(stdout); toca = 0; continue; }

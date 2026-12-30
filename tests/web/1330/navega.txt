@@ -1,0 +1,18 @@
+false,true,function,function,undefined
+string
+true
+llegan 14
+window.location: llega
+location: llega
+self.location: llega
+globalThis.location: llega
+document.location: llega
+window['location']: NO
+otro nombre: llega
+coma: llega
+Reflect.set: llega
+href: llega
+assign: llega
+replace: llega
+objeto: llega
+tarde: llega

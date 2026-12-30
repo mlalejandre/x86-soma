@@ -1228,6 +1228,11 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
             : "Abriendo 16 webs conocidas (unos 8 minutos); el informe quedar\303\241 en Descargas (diagnostico_web.txt).") : r == 0 ? "Ya hay un diagn\303\263stico en marcha." : "No se pudo empezar (sin hilos libres).");
         return 1;
     }
+    if (args && soma_empieza(args, "banco") && (args[5] == 0 || args[5] == ' ')) {   /* SOMA_1330_BANCO: "navegador banco [1-6] [lista]" | "navegador banco para" */
+        int browser_banco(const char *args); int r = browser_banco(args + 5);
+        soma_str_put(out_buf, max_out, &p, r == 1 ? "En marcha: SOMA hace los encargos uno detr\303\241s de otro en el navegador (sin tocarlo). El informe se va guardando en Descargas (banco_navegador.txt)." : r == 2 ? "Parando." : r == 0 ? "El navegador ya est\303\241 con un encargo (o no hay banco que parar)." : "No se pudo empezar (sin hilos libres).");
+        return 1;
+    }
     if (args && soma_empieza(args, "haz") && (args[3] == 0 || args[3] == ' ')) {   /* SOMA_1025_MODOS: "navegador haz <encargo>" | "navegador haz para" */
         int browser_haz(const char *encargo); const char *q = args + 3; while (*q == ' ') q++;
         if (!*q) { soma_str_put(out_buf, max_out, &p, "Uso: navegador haz <lo que quieras hacer> (empieza de cero; con \"sigue\" o \"en esta pagina\", con lo que hay abierto) | navegador haz de cero | navegador haz para"); return 1; }
