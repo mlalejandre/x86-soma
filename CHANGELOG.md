@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1310_MEDIDORES -->
+### test262 y los medidores del JavaScript (1310)
+
+- las pruebas oficiales de JavaScript se pasan con `tools/banco_web/t262.py`; medidores nuevos de velocidad, reparto del tiempo y comparación con Chrome, y el plan del JavaScript (`docs/NAVEGADOR_JAVASCRIPT.md`)
+
 <!-- SOMA_1309_FRANJA -->
 ### Una cabecera que deja de ser de cristal no deja rastro (1309)
 

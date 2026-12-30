@@ -1,0 +1,31 @@
+<!doctype html><!-- SOMA_1310_MEDIDORES: mas pruebas de velocidad (ritmos.py) --><body><script>
+var R=[];function M(n,f){f();var t=performance.now(),k=0;do{f();k++}while(performance.now()-t<300);R.push(n+' '+((performance.now()-t)/k).toFixed(3))}
+M('prop.a',function(){var o={a:1,b:2},s=0;for(var i=0;i<50000;i++){s+=o.a;o.b=i}return s});
+M('prop["a"]',function(){var o={a:1,b:2},s=0;for(var i=0;i<50000;i++){s+=o["a"];o["b"]=i}return s});
+M('prop[k] variable',function(){var o={a:1,b:2},s=0,k='a',q='b';for(var i=0;i<50000;i++){s+=o[k];o[q]=i}return s});
+M('this["x"] en metodos',function(){function P(){this["JKB"]=7;this.ppv=f1}function f1(){this["JKB"]=(this["JKB"]&0xffff)*3+1;this.ppv=f2}function f2(){this["JKB"]=this["JKB"]>>>1;this.ppv=f1}var p=new P();for(var i=0;i<20000;i++)p.ppv();return p.JKB});
+M('murmur (enteros de 32 bits)',function(){var h=0x9747b28c;for(var i=0;i<20000;i++){var k=i*0x5bd1e995;k=((k&0xffff)*0xcc9e2d51+(((k>>>16)*0xcc9e2d51&0xffff)<<16))&0xffffffff;k=(k<<15)|(k>>>17);h^=k;h=(h<<13)|(h>>>19);h=(h*5+0xe6546b64)|0}return h>>>0});
+M('switch de 40 casos en while (maquina de estados)',function(){var s=0,e=0,n=0;while(n<30000){switch(e){case 0:s+=1;e=7;break;case 1:s+=2;e=13;break;case 2:e=3;break;case 3:e=22;break;case 4:e=5;break;case 5:e=31;break;case 6:e=0;break;case 7:s^=3;e=1;break;case 8:e=9;break;case 9:e=10;break;case 10:e=11;break;case 11:e=12;break;case 12:e=6;break;case 13:s+=5;e=2;break;case 14:e=15;break;case 15:e=16;break;case 16:e=17;break;case 17:e=18;break;case 18:e=19;break;case 19:e=20;break;case 20:e=21;break;case 21:e=4;break;case 22:s-=1;e=14;break;case 23:e=24;break;case 24:e=25;break;case 25:e=26;break;case 26:e=27;break;case 27:e=28;break;case 28:e=29;break;case 29:e=30;break;case 30:e=8;break;case 31:s+=9;e=23;break;default:e=0}n++}return s});
+M('pila: push, pop y length',function(){var p=[],s=0;for(var i=0;i<30000;i++){p.push(i);p.push(i+1);s+=p[p.length-1]+p.length;p.pop();if(p.length>50)p.length=0}return s});
+M('try/finally y throw',function(){var s=0;for(var i=0;i<5000;i++){try{try{if(i%7==0)throw i;s++}finally{s+=2}}catch(e){s+=e}}return s});
+M('apply, arguments y spread',function(){function f(a,b,c){return a+b+c}function g(){return f.apply(null,arguments)}function h(...r){return f(...r)}var s=0;for(var i=0;i<10000;i++)s+=g(i,1,2)+h(i,3,4);return s});
+M('llamar a traves de una tabla de funciones',function(){var T=[function(a){return a+1},function(a){return a*2},function(a){return a-3},function(a){return a^5}],s=0;for(var i=0;i<40000;i++)s=T[i&3](s)&0xffff;return s});
+M('cadenas: charCodeAt, fromCharCode, +=',function(){var s='abcdefghijklmnopqrstuvwxyz0123456789',o='';for(var i=0;i<8000;i++)o+=String.fromCharCode(s.charCodeAt(i%36)^(i&15));return o.length});
+M('cadenas: split, join, slice, indexOf',function(){var s='uno,dos,tres,cuatro,cinco,seis,siete,ocho',n=0;for(var i=0;i<3000;i++){var a=s.split(',');n+=a.join('-').slice(2,20).indexOf('tres')+a.length}return n});
+M('objetos como diccionario (claves nuevas)',function(){var d={},n=0;for(var i=0;i<8000;i++){d['k'+(i%500)]=i;if('k'+(i%300) in d)n++}return n+Object.keys(d).length});
+M('Object.keys, for-in y hasOwnProperty',function(){var o={a:1,b:2,c:3,d:4,e:5,f:6},n=0;for(var i=0;i<5000;i++){for(var k in o)if(o.hasOwnProperty(k))n+=o[k];n+=Object.keys(o).length}return n});
+M('desestructurar y valores por defecto',function(){function f({a,b=2,...r},[x,y]=[1,2]){return a+b+x+y+(r.c||0)}var s=0;for(var i=0;i<8000;i++)s+=f({a:i,c:1},[i,2]);return s});
+M('generador (for-of)',function(){function*g(n){for(var i=0;i<n;i++)yield i}var s=0;for(var v of g(5000))s+=v;return s});
+M('crear y soltar objetos pequenos (recolector)',function(){var s=0;for(var i=0;i<40000;i++){var o={x:i,y:[i,i+1],z:{w:i}};s+=o.y[1]+o.z.w}return s});
+M('cierres: contador y bind',function(){function mk(){var c=0;return function(){return ++c}}var f=mk(),g=mk().bind(null),s=0;for(var i=0;i<20000;i++)s+=f()+g();return s});
+M('Array: forEach, map, filter, indexOf, sort numerico',function(){var a=[];for(var i=0;i<3000;i++)a.push((i*7919)%1000);var n=0;a.forEach(function(v){n+=v});return n+a.map(function(v){return v*2}).filter(function(v){return v&1^1}).indexOf(998)+a.slice().sort(function(x,y){return x-y})[10]});
+M('typed arrays y bucle numerico (coma flotante)',function(){var a=new Float64Array(4000),s=0;for(var i=0;i<4000;i++)a[i]=Math.sin(i)*i;for(var j=0;j<5;j++)for(i=1;i<4000;i++)s+=a[i]*a[i-1]/(1+j);return s});
+M('DOM: crear, poner clases, leer medidas',function(){var d=document.createElement('div');document.body.appendChild(d);for(var i=0;i<300;i++){var e=document.createElement('span');e.className='a b'+i;e.textContent='x'+i;e.setAttribute('data-i',i);d.appendChild(e)}var n=d.querySelectorAll('.a').length+d.children.length+d.offsetHeight;d.remove();return n});
+M('DOM: innerHTML grande y querySelectorAll',function(){var d=document.createElement('div'),h='';for(var i=0;i<400;i++)h+='<p class="p'+(i%5)+'"><b>'+i+'</b> texto <a href="#">x</a></p>';d.innerHTML=h;return d.querySelectorAll('p.p3 > b').length+d.getElementsByTagName('a').length});
+M('JSON.stringify',function(){var a=[];for(var i=0;i<1000;i++)a.push({id:i,n:'nombre '+i,l:[1,2,3]});return JSON.stringify(a).length});
+var JS=(function(){var a=[];for(var i=0;i<1000;i++)a.push({id:i,n:'nombre '+i,l:[1,2,3]});return JSON.stringify(a)})();
+M('JSON.parse',function(){return JSON.parse(JS).length});
+M('new Function / eval de 2 KB',function(){var c='var s=0;';for(var i=0;i<60;i++)c+='s+=(function(a){return a*'+i+'})('+i+');';return new Function(c+'return s')()});
+M('regex: test y replace con funcion',function(){var s='El veloz murcielago hindu comia feliz cardillo y kiwi 12345 veces'.repeat(20),n=0;for(var i=0;i<30;i++){n+=/\d{3,}/.test(s)?1:0;n+=s.replace(/[aeiou]/g,function(m){return m.toUpperCase()}).length}return n});
+window.FIN=1;
+</script>

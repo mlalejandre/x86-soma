@@ -1,0 +1,12 @@
+<!doctype html><!-- SOMA_1310_MEDIDORES: las que tocan la pagina, de una en una: ritmo_dom.html?0 a ?5 (ritmos.py) --><body><script>
+var R=[];function M(n,f){f();var t=performance.now(),k=0;do{f();k++}while(performance.now()-t<120);R.push(n+' '+((performance.now()-t)/k).toFixed(3))}
+var Q=+(location.search.slice(1)||0);
+var JS=(function(){var a=[];for(var i=0;i<1000;i++)a.push({id:i,n:'nombre '+i,l:[1,2,3]});return JSON.stringify(a)})();
+if(Q==0)M('DOM: crear, poner clases, leer medidas',function(){var d=document.createElement('div');document.body.appendChild(d);for(var i=0;i<300;i++){var e=document.createElement('span');e.className='a b'+i;e.textContent='x'+i;e.setAttribute('data-i',i);d.appendChild(e)}var n=d.querySelectorAll('.a').length+d.children.length+d.offsetHeight;d.remove();return n});
+if(Q==1)M('DOM: innerHTML grande y querySelectorAll',function(){var d=document.createElement('div'),h='';for(var i=0;i<400;i++)h+='<p class="p'+(i%5)+'"><b>'+i+'</b> texto <a href="#">x</a></p>';d.innerHTML=h;return d.querySelectorAll('p.p3 > b').length+d.getElementsByTagName('a').length});
+if(Q==2)M('JSON.stringify',function(){var a=[];for(var i=0;i<1000;i++)a.push({id:i,n:'nombre '+i,l:[1,2,3]});return JSON.stringify(a).length});
+if(Q==3)M('JSON.parse',function(){return JSON.parse(JS).length});
+if(Q==4)M('new Function / eval de 2 KB',function(){var c='var s=0;';for(var i=0;i<60;i++)c+='s+=(function(a){return a*'+i+'})('+i+');';return new Function(c+'return s')()});
+if(Q==5)M('regex: test y replace con funcion',function(){var s='El veloz murcielago hindu comia feliz cardillo y kiwi 12345 veces'.repeat(20),n=0;for(var i=0;i<30;i++){n+=/\d{3,}/.test(s)?1:0;n+=s.replace(/[aeiou]/g,function(m){return m.toUpperCase()}).length}return n});
+window.FIN=1;
+</script>
