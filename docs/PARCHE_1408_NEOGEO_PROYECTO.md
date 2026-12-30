@@ -31,7 +31,8 @@ falte, el informe lo avisa.
 - `src/apps/neo_proy.c` crea y monta. Corre en el proceso aislado del Deconstructor (`decosvc`), con hasta 384 MiB de memoria.
 - Los archivos grandes van directos del disco a su sitio del cartucho (`trozo`, en `struct deco_es`). Antes se cargaban aparte, y uno de 128 MiB
   no cabía junto al cartucho.
-- La plantilla está en `src/apps/neo_plantilla`. `tools/neo_plantilla_hace.py` dibuja los PNG y lo mete todo en `neo_plantilla.h`.
+- La plantilla está en `src/apps/neo_plantilla` (desde el 1410, en `src/apps/neo_motor/ensamblador`). `tools/neo_plantilla_hace.py` lo mete todo en
+  `neo_plantilla.h`.
 - El ensamblador gana `existe("archivo")`.
 
 ## Pruebas

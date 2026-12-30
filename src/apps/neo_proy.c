@@ -2,7 +2,9 @@
 #include "neo_proy.h"
 #include "neo_ens.h"
 #include "neo_ns.h"
+#include "neo_dat.h"
 #include "neo_plantilla.h"
+#include "arc_inflate.h"
 
 #define KB 1024u
 #define MB 0x100000u
@@ -14,23 +16,36 @@ static int escribe(const struct deco_es *es, struct deco_res *r, const char *rut
 }
 static int escribe_tx(const struct deco_es *es, struct deco_res *r, const char *ruta, struct tx *t, char *err, uint32_t cap) { return t->err ? DECO_E_MEMORIA : escribe(es, r, ruta, t->d ? t->d : "", t->n, err, cap); }
 
-int neo_proy_nuevo(const struct deco_es *es, const char *nombre, struct deco_res *r, char *err, uint32_t cap)
+/* SOMA_1410_NEOGEO_MOTOR: el motor va en todos (menos en el de ensamblador) y, ademas, lo de la plantilla */
+static const uint8_t *desempaqueta(void)                                  /* neo_plantilla.h, en memoria (de deco_alloc) */
+{
+    uint8_t *o = (uint8_t *)deco_alloc(NEO_PL_TAM); struct ainf *z = (struct ainf *)deco_alloc(sizeof *z); uint32_t u = 0, h = 0; int x = 0;
+    if (o && z) { dzero(z, sizeof *z); ainf_ini(z); while (x == 0) { uint32_t a = 0, b = 0; x = ainf_paso(z, NEO_PLZ + u, (uint32_t)sizeof NEO_PLZ - u, 1, o + h, NEO_PL_TAM - h, &a, &b); u += a; h += b; if (!a && !b) break; } }
+    if (z) deco_free(z);
+    if (o && h != NEO_PL_TAM) { deco_free(o); o = 0; }
+    return o;
+}
+int neo_proy_nuevo(const struct deco_es *es, const char *nombre, const char *plantilla, struct deco_res *r, char *err, uint32_t cap)
 {
     dzero(r, sizeof *r); if (cap) err[0] = 0;
-    uint8_t *hay = 0;
+    uint8_t *hay = 0; int k = 0; if (!plantilla || !plantilla[0]) plantilla = neo_proy_plantilla(0);
+    while (neo_proy_plantilla(k) && !dig(neo_proy_plantilla(k), plantilla)) k++;
+    if (!neo_proy_plantilla(k)) { derr(err, cap, "No hay ninguna plantilla ", plantilla, ". Hay plataformas, naves, vacio y ensamblador."); return DECO_E_FORMATO; }
     if (es->lee(es->ctx, "proyecto.txt", &hay) >= 0) { deco_free(hay); derr(err, cap, "Ya hay un proyecto con ese nombre.", "", ""); return DECO_E_ESCRIBE; }
-    for (int i = 0; i < NEO_PL_N; i++) {
-        static const char M[] = "%NOMBRE%"; const uint8_t *d = NEO_PL[i].d; uint32_t n = NEO_PL[i].n;
-        int texto = d[0] != 0x89, x;
-        if (texto) {
-            struct tx t; dzero(&t, sizeof t);
-            for (uint32_t k = 0; k < n; ) { uint32_t j = 0; while (j < 8 && k + j < n && d[k + j] == (uint8_t)M[j]) j++; if (j == 8) { tx_pon(&t, nombre && nombre[0] ? nombre : "Mi juego"); k += 8; } else tx_c(&t, (char)d[k++]); }
-            x = escribe_tx(es, r, NEO_PL[i].ruta, &t, err, cap); tx_libera(&t);
-        } else x = escribe(es, r, NEO_PL[i].ruta, d, n, err, cap);
-        if (x) return x;
+    const uint8_t *t = desempaqueta(); if (!t) { derr(err, cap, "No hay memoria bastante.", "", ""); return DECO_E_MEMORIA; }
+    int x = 0, i = 0;
+    for (uint32_t o = 0; o < NEO_PL_TAM && !x; i++) {
+        static const char M[] = "%NOMBRE%"; const char *ru = (const char *)t + o, *q = ru; o += dl(ru) + 1; uint32_t n = (uint32_t)t[o] | (uint32_t)t[o + 1] << 8 | (uint32_t)t[o + 2] << 16 | (uint32_t)t[o + 3] << 24; const uint8_t *d = t + o + 4; o += 4 + n;
+        uint32_t c = 0; while (ru[c] != '/') c++;
+        int motor = c == 5 && ru[0] == 'm'; if (motor) { if (k == 3) continue; } else { uint32_t j = 0; while (j < c && plantilla[j] == ru[j]) j++; if (j < c || plantilla[c]) continue; q = ru + c + 1; }
+        if (n && d[0] != 0x89 && d[0] != 'R') {                             /* texto: con el nombre puesto */
+            struct tx y; dzero(&y, sizeof y);
+            for (uint32_t z = 0; z < n; ) { uint32_t j = 0; while (j < 8 && z + j < n && d[z + j] == (uint8_t)M[j]) j++; if (j == 8) { tx_pon(&y, nombre && nombre[0] ? nombre : "Mi juego"); z += 8; } else tx_c(&y, (char)d[z++]); }
+            x = escribe_tx(es, r, q, &y, err, cap); tx_libera(&y);
+        } else x = escribe(es, r, q, d, n, err, cap);
         if (es->fase) es->fase(es->ctx, DECO_F_GUARDA, (i + 1) * 100 / NEO_PL_N);
     }
-    return 0;
+    deco_free((void *)(uintptr_t)t); return x;
 }
 
 /* ---------------------------------------------------------------- lo que sale */
@@ -121,17 +136,26 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
     int hay = texto_valor(pt, (uint32_t)pn, "numero", v, sizeof v), cif = 0; const char *p = v; if (hay && *p == '$') p++;
     for (; hay && *p; p++, cif++) { int c = *p | 32, h = *p >= '0' && *p <= '9' ? *p - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (h < 0) break; ngh = ngh << 4 | (uint32_t)h; }
     int depura = texto_valor(pt, (uint32_t)pn, "depura", aut2, sizeof aut2) && (aut2[0] | 32) == 's';
-    deco_free(pt);
-    if (!hay || !cif || cif > 4 || (*p && *p != ' ')) { derr(err, cap, "proyecto.txt: \"numero\" es el n\303\272mero de juego, de una a cuatro cifras (por ejemplo, 8001).", "", ""); return DECO_E_FORMATO; }
-    for (const char *q = prin; *q; q++) if (*q == '"' || (*q == '.' && q[1] == '.')) { derr(err, cap, "proyecto.txt: \"codigo\" tiene que ser un archivo de la carpeta.", "", ""); return DECO_E_FORMATO; }
+    if (!hay || !cif || cif > 4 || (*p && *p != ' ')) { deco_free(pt); derr(err, cap, "proyecto.txt: \"numero\" es el n\303\272mero de juego, de una a cuatro cifras (por ejemplo, 8001).", "", ""); return DECO_E_FORMATO; }
+    for (const char *q = prin; *q; q++) if (*q == '"' || (*q == '.' && q[1] == '.')) { deco_free(pt); derr(err, cap, "proyecto.txt: \"codigo\" tiene que ser un archivo de la carpeta.", "", ""); return DECO_E_FORMATO; }
 
     struct nens_res n; const struct nens_def D[] = { { "PROYECTO_NUMERO", (int32_t)ngh }, { "PROYECTO_ANIO", (int32_t)anio } };
     if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 0);
-    int x; { uint32_t k = dl(prin); if (k > 3 && dig(prin + k - 3, ".ns")) {     /* SOMA_1409_NEOSCRIPT: antes, a ensamblador */
+    struct tx mas; dzero(&mas, sizeof mas); int nmas = 0;
+    int x; { uint32_t k = dl(prin); int ns = k > 3 && dig(prin + k - 3, ".ns");
+      if (ns) {                                                             /* SOMA_1410_NEOGEO_MOTOR: los personajes y los niveles, a datos */
+        struct nson_res *so = (struct nson_res *)deco_alloc(sizeof *so); if (!so) { deco_free(pt); return DECO_E_MEMORIA; }
+        x = nson_hace(es, pt, (uint32_t)pn, so); if (x == DECO_E_ENSAMBLA && so->err.d) cuenta_err(es, r, &so->err, so->nerr, err, cap); else if (x) derr(err, cap, x == DECO_E_MEMORIA ? "No hay memoria para preparar el sonido." : "No se pudo escribir el sonido.", "", "");
+        if (x) { r->cambios = (uint32_t)so->nerr; nson_libera(so); deco_free(so); deco_free(pt); return x; }
+        struct ndat_res q; x = ndat_hace(es, pt, (uint32_t)pn, so, &q); nson_libera(so); deco_free(so); if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x) derr(err, cap, x == DECO_E_MEMORIA ? "No hay memoria para preparar los datos." : "No se pudieron escribir los datos.", "", "");
+        r->cambios = (uint32_t)q.nerr; if (q.inf.d) tx_pon(&mas, q.inf.d); nmas = q.avisos; ndat_libera(&q); if (x) { deco_free(pt); tx_libera(&mas); return x; }
+      }
+      deco_free(pt);
+      if (ns) {                                                             /* SOMA_1409_NEOSCRIPT: antes, a ensamblador */
         struct ns_res q; x = ns_compila(es, prin, depura, D, 2, &q); int e_ = 0;
         if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x == DECO_E_MEMORIA) derr(err, cap, "No hay memoria para compilar.", "", "");
         else if (!x) { e_ = escribe_tx(es, r, "salida/generado.asm", &q.sal, err, cap); if (!e_) e_ = escribe_tx(es, r, "salida/indice.txt", &q.idx, err, cap); }
-        r->cambios = (uint32_t)q.nerr; ns_libera(&q); if (x || e_) return x ? x : e_;
+        r->cambios = (uint32_t)q.nerr; ns_libera(&q); if (x || e_) { tx_libera(&mas); return x ? x : e_; }
         dcp(prin, "salida/generado.asm", sizeof prin); if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 5);
     } }
     x = nens_monta(es, prin, D, 2, &n);
@@ -139,11 +163,11 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
         if (x == DECO_E_ENSAMBLA && n.err.d) {
             cuenta_err(es, r, &n.err, n.nerr, err, cap);
         } else if (x == DECO_E_MEMORIA) derr(err, cap, "No hay memoria para montar un cartucho tan grande.", "", "");
-        r->cambios = (uint32_t)n.nerr; nens_libera(&n); return x;
+        r->cambios = (uint32_t)n.nerr; nens_libera(&n); tx_libera(&mas); return x;
     }
     /* el informe */
     struct tx t, a; dzero(&t, sizeof t); dzero(&a, sizeof a); int na = 0;
-    revisa(&n, ngh, &a, &na);
+    revisa(&n, ngh, &a, &na); if (mas.d) tx_pon(&a, mas.d); na += nmas; tx_libera(&mas);
     tx_pon(&t, nom); tx_pon(&t, "\n\nLo que ocupa\n");
     renglon(&t, "Programa, el mega fijo", n.u_p, MB, n.p);
     for (int i = 0; i < n.bancos; i++) { char q[] = "Programa, banco 0"; q[16] = (char)('0' + i); renglon(&t, q, n.u_banco[i], MB, 0); }

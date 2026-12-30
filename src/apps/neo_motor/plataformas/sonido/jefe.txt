@@ -1,0 +1,146 @@
+# El jefe
+titulo: El jefe
+tempo: 5
+orden: A A B
+
+canal fm bajo vol 13
+canal fm metal vol 13
+canal fm cuerda vol 8 izquierda
+canal fm cuerda vol 8 derecha
+canal ssg pulso vol 10
+canal voz vol 14
+canal voz vol 9
+
+patron A 64
+#bajo lead    cuerda cuerda arpegio  bateria plato
+a-1   a-4     c-4    e-4    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   a-4     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   c-5     ...    ...    e-5      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   a-4     ...    ...    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   e-5     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+e-2   d-5     ...    ...    a-4      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   c-5     ...    ...    e-5      caja    plato
+...   ...     ...    ...    a-5      caja    plato/5
+a-1   a-4     c-4    e-4    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   a-4     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   c-5     ...    ...    e-5      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   a-4     ...    ...    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   e-5     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+e-2   d-5     ...    ...    a-4      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   c-5     ...    ...    e-5      caja    plato
+...   ...     ...    ...    a-5      caja    plato/5
+b-1   b-4     d-4    f-4    b-4      bombo   plato
+...   ...     ...    ...    d-5      ...     plato/5
+b-1   b-4     ...    ...    f-5      bombo   plato
+...   ...     ...    ...    b-5      ...     plato/5
+b-1   d-5     ...    ...    f-5      caja    plato
+...   ...     ...    ...    d-5      ...     plato/5
+b-2   b-4     ...    ...    b-4      bombo   plato
+...   ...     ...    ...    d-5      ...     plato/5
+b-1   f-5     ...    ...    f-5      bombo   plato
+...   ...     ...    ...    b-5      ...     plato/5
+b-1   ...     ...    ...    f-5      bombo   plato
+...   ...     ...    ...    d-5      ...     plato/5
+f-2   e-5     ...    ...    b-4      caja    plato
+...   ...     ...    ...    d-5      ...     plato/5
+b-2   d-5     ...    ...    f-5      caja    plato
+...   ...     ...    ...    b-5      caja    plato/5
+a-1   e-5     c-4    e-4    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   ...     ...    ...    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   ===     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+e-2   ...     ...    ...    a-4      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   ...     ...    ...    e-5      caja    plato
+...   ...     ...    ...    a-5      caja    plato/5
+
+patron B 64
+#bajo lead    cuerda cuerda arpegio  bateria plato
+f-2   f-5     a-4    c-5    f-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+f-2   ...     ...    ...    c-6      bombo   plato
+...   ...     ...    ...    f-6      ...     plato/5
+f-2   e-5     ...    ...    c-6      caja    plato
+...   ...     ...    ...    a-5      ...     plato/5
+f-3   ...     ...    ...    f-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+f-2   f-5     ...    ...    c-6      bombo   plato
+...   ...     ...    ...    f-6      ...     plato/5
+f-2   ...     ...    ...    c-6      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+c-3   a-5     ...    ...    f-5      caja    plato
+...   ...     ...    ...    a-5      ...     plato/5
+f-3   ...     ...    ...    c-6      caja    plato
+...   ...     ...    ...    f-6      caja    plato/5
+g-2   g-5     b-4    d-5    g-5      bombo   plato
+...   ...     ...    ...    b-5      ...     plato/5
+g-2   ...     ...    ...    d-6      bombo   plato
+...   ...     ...    ...    g-6      ...     plato/5
+g-2   f-5     ...    ...    d-6      caja    plato
+...   ...     ...    ...    b-5      ...     plato/5
+g-3   ...     ...    ...    g-5      bombo   plato
+...   ...     ...    ...    b-5      ...     plato/5
+g-2   g-5     ...    ...    d-6      bombo   plato
+...   ...     ...    ...    g-6      ...     plato/5
+g-2   ...     ...    ...    d-6      bombo   plato
+...   ...     ...    ...    b-5      ...     plato/5
+d-3   b-5     ...    ...    g-5      caja    plato
+...   ...     ...    ...    b-5      ...     plato/5
+g-3   ...     ...    ...    d-6      caja    plato
+...   ...     ...    ...    g-6      caja    plato/5
+a-1   a-5     c-4    e-4    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   ...     ...    ...    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+e-2   ===     ...    ...    a-4      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   ...     ...    ...    e-5      caja    plato
+...   ...     ...    ...    a-5      caja    plato/5
+a-1   a-5     c-4    e-4    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   g-5     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   e-5     ...    ...    e-5      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   c-5     ...    ...    a-4      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-1   a-4     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    a-5      ...     plato/5
+a-1   ...     ...    ...    e-5      bombo   plato
+...   ...     ...    ...    c-5      ...     plato/5
+e-2   ...     ...    ...    a-4      caja    plato
+...   ...     ...    ...    c-5      ...     plato/5
+a-2   ...     ...    ...    e-5      caja    plato
+...   ...     ...    ...    a-5      caja    plato/5

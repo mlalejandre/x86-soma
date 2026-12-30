@@ -31,6 +31,7 @@ struct dc {
     char rom_nombre[64];
     char carpeta[200], titulo[96], rom[224];
     uint32_t partidas;                  /* SOMA_907_DECO_RECORRIDO: tus partidas que se copiaron a la carpeta */
+    char plantilla[16];                  /* SOMA_1410_NEOGEO_MOTOR: la del proyecto nuevo */
     int jugar;                           /* SOMA_1408: al acabar de montar el proyecto, abrirlo */
     int hecho;                           /* la carpeta existe (de antes o recien hecha) */
     int rehecha, rehecha_r, rehecha_id; uint32_t rehecha_cambios; char rehecha_err[300];
@@ -249,7 +250,7 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     struct deco_es es = { 0, dc_es_escribe, dc_es_lee, dc_es_fase, dc_es_cancela, dc_es_trozo };
     struct deco_res r; memset(&r, 0, sizeof r);
     deco_pide_bios = dc_pide_bios;
-    int x = g_dc.op == 3 ? neo_proy_nuevo(&es, g_dc.titulo, &r, g_dc.err, sizeof g_dc.err) : g_dc.op > 3 ? neo_proy_monta(&es, g_dc.op == 5, &r, g_dc.err, sizeof g_dc.err)   /* SOMA_1408 */
+    int x = g_dc.op == 3 ? neo_proy_nuevo(&es, g_dc.titulo, ficha, &r, g_dc.err, sizeof g_dc.err) : g_dc.op > 3 ? neo_proy_monta(&es, g_dc.op == 5, &r, g_dc.err, sizeof g_dc.err)   /* SOMA_1408 */
           : g_dc.op == 1 ? deco_deshace(g_dc.sis, rom, rn, g_dc.titulo, ficha, &es, &r, g_dc.err, sizeof g_dc.err) : deco_rehace(&es, &r, g_dc.err, sizeof g_dc.err);
     uint32_t v[] = { r.codigo_archivos, r.instrucciones, r.datos, r.graficos, r.tiles_rom, r.tiles_vistos, r.tiles_fuera, r.sprites, r.fondos, r.paletas, r.musicas, r.ondas, r.ejecutado, r.rom_tam };
     if (g_dc.op != 2) for (uint32_t i = 0; i < 14; i++) g_dc.cuenta[i] = v[i];
@@ -326,7 +327,7 @@ static void dc_trabaja(void)
         if (!g_dc.r) { g_dc.hecho = 1; g_dc.rehecha = 0; dc_lee_previa(); }
     } else if (g_dc.op > 2) {                                           /* SOMA_1408_NEOGEO_PROYECTO */
         (void)vfs_unid_mkdir(g_dc.carpeta);
-        g_dc.r = dc_corre(0, 0, 0);
+        g_dc.r = dc_corre(0, 0, g_dc.op == 3 && g_dc.plantilla[0] ? g_dc.plantilla : 0);
     } else {
         g_dc.fase = DECO_F_MONTA; g_dc.pct = 0;
         int x = dc_corre(0, 0, 0);

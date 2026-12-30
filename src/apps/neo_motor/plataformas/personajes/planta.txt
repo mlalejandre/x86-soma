@@ -1,0 +1,15 @@
+imagen: graficos/planta.png
+cuadro: 32x32
+comportamiento: torreta
+vida: 2
+puntos: 300
+dispara: semilla
+cadencia: 100
+cuerpo: 4 4 24 28
+golpe: 8 8 16 8
+suena ataca: disparo
+suena herido: golpe
+suena muere: estallido
+anim quieto: 1*40
+anim ataca: 0*24
+anim muere: 1*20

@@ -121,6 +121,14 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1410_NEOGEO_MOTOR -->
+### Juegos de Neo Geo sin programar (1410)
+
+- `megadrive neogeo nuevo Mi Juego` da un juego de plataformas entero, con niveles, enemigos, jefe, música y récord. También hay plantilla de
+  `naves`, `vacio` y `ensamblador`.
+- Los personajes, los niveles, los efectos y las canciones son archivos de texto; los dibujos, PNG de cualquier número de colores; las voces, WAV.
+- El motor va dentro del proyecto, en NeoScript, para cambiar lo que se quiera.
+
 <!-- SOMA_1409_NEOSCRIPT -->
 ### NeoScript, el lenguaje de los juegos de Neo Geo (1409)
 

@@ -1,0 +1,6 @@
+nombre: %NOMBRE%
+autor: 
+anio: 2026
+numero: 8001
+genero: accion
+codigo: codigo/principal.ns

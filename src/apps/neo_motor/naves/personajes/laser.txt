@@ -1,0 +1,6 @@
+imagen: graficos/laser.png
+cuadro: 16x16
+comportamiento: bala
+velocidad: 7
+dano: 1
+cuerpo: 0 5 15 6

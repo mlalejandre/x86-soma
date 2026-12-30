@@ -1,0 +1,56 @@
+# Los mandos. mando: lo que esta pulsado; mando_nuevo: lo que se acaba de pulsar en este cuadro.
+ARRIBA = 1
+ABAJO = 2
+IZQUIERDA = 4
+DERECHA = 8
+BOTON_A = 16
+BOTON_B = 32
+BOTON_C = 64
+BOTON_D = 128
+
+mando: u8
+mando_nuevo: u8
+mando2: u8
+mando2_nuevo: u8
+han_pulsado: u8                     # Start: el bit 0, el jugador 1; el bit 1, el 2
+_nuevo1: u8
+_nuevo2: u8
+_bios_p1: u8 at 0x10FD96
+_bios_n1: u8 at 0x10FD97
+_bios_p2: u8 at 0x10FD9C
+_bios_n2: u8 at 0x10FD9D
+_bios_juego: u8 at 0x10FDAF
+_bios_j1: u8 at 0x10FDB6
+_bios_j2: u8 at 0x10FDB7
+
+def _apunta_mandos():               # si el juego va tarde, lo pulsado no se pierde
+    _nuevo1 |= _bios_n1
+    _nuevo2 |= _bios_n2
+
+def _lee_mandos():
+    mando = _bios_p1
+    mando_nuevo = _bios_n1 | _nuevo1
+    mando2 = _bios_p2
+    mando2_nuevo = _bios_n2 | _nuevo2
+    _nuevo1 = 0
+    _nuevo2 = 0
+
+# Si alguien ha pulsado Start (en la recreativa, con monedas), empieza su partida y dice quien: 1 o 2. Si no, 0
+def quien_empieza() -> u8:
+    h = han_pulsado
+    if h & 1:
+        han_pulsado = h & 0xFE
+        _bios_juego = 2
+        _bios_j1 = 1
+        return 1
+    if h & 2:
+        han_pulsado = h & 0xFD
+        _bios_juego = 2
+        _bios_j2 = 1
+        return 2
+    return 0
+
+def acaba_partida():                # y la BIOS vuelve a pedir monedas
+    _bios_j1 = 3
+    _bios_j2 = 3
+    _bios_juego = 1

@@ -1,0 +1,162 @@
+# Los sprites. La consola tiene 380 tiras de 16 puntos de ancho y hasta 32 casillas de alto, y ensena 96 como mucho en cada linea.
+# Se pinta de nuevo en cada cuadro, de atras hacia delante; el motor solo manda a la consola lo que ha cambiado.
+NORMAL = 0
+ESPEJO = 1                          # de izquierda a derecha
+BOCA_ABAJO = 2
+ANIMA_4 = 4                         # las casillas cambian solas, de 4 en 4 o de 8 en 8
+ANIMA_8 = 8
+
+struct Tira:                        # una tira que hay que volver a escribir
+    dir: u16                        # donde empieza en la memoria de video
+    filas: u16
+    casilla: u16
+    atributos: u16
+    suma: i16                       # 1, o -1 boca abajo
+
+_encoge: u16[384]                   # lo que se manda en cada fin de cuadro, tal cual
+_alturas: u16[384]
+_columnas: u16[384]
+_que: u32[384]                      # lo que ya tiene cada tira: casilla, filas y modo...
+_pal: u8[384]                       # ...y paleta
+_cola: Tira[384]
+_ncola: u16
+_sig: u16                           # la siguiente libre
+_base: u16 = 1                      # la primera que no es de un plano
+_antes: u16                         # hasta donde llego el cuadro anterior
+_total: u16
+
+def prepara_pantalla():
+    VRAM_PASO = 1
+    VRAM_DIR = SCB1
+    for i in range(0x7000):
+        VRAM_DATO = 0
+    VRAM_DIR = FIJA
+    for i in range(0x500):
+        VRAM_DATO = 32
+    VRAM_DIR = SCB2
+    for i in range(0x600):
+        VRAM_DATO = 0
+    COLOR_FONDO = 0x8000
+    VRAM_MODO = 0x0700
+    _base = 1
+    _antes = 1
+    abre_pantalla()
+
+def abre_pantalla():
+    _sig = _base
+    _ncola = 0
+
+def cierra_pantalla():              # las que sobran del cuadro anterior, sin altura: no salen
+    n = _sig
+    a = _antes
+    for i in range(n, a):
+        _alturas[i] = 0
+    _antes = n
+    _total = max(n, a)
+
+# Pinta un grafico de cols x filas casillas de 16x16 con su esquina en x, y. paleta: de 0 a 255
+def pinta(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8 = 0):
+    pinta_encogido(casilla, x, y, cols, filas, paleta, modo, 0x0FFF)
+
+# tamano: 0x0FFF es el normal. La cifra de la izquierda, de 0 a F, es el ancho; las otras dos, de 00 a FF, el alto
+def pinta_encogido(casilla: u32, x: i16, y: i16, cols: u16, filas: u16, paleta: u8, modo: u8, tamano: u16):
+    s = _sig
+    if s + cols > 381 or y >= 224:
+        return
+    paso: i16 = (tamano >> 8) + 1
+    c: i16 = cols
+    salto: i32 = filas
+    k = casilla
+    if modo & ESPEJO:               # en espejo se empieza por la ultima columna
+        k += (cols - 1) * filas
+        salto = -i32(filas)
+    while c > 0 and x <= -paso:     # lo que queda fuera por la izquierda no gasta tiras
+        x += paso
+        k += salto
+        c -= 1
+    alt: u16 = u16(496 - y) << 7 | filas
+    marca = u32(filas) << 20 | u32(modo) << 26
+    while c > 0 and x < 320:
+        _encoge[s] = tamano
+        _alturas[s] = alt
+        _columnas[s] = u16(x) << 7
+        if _que[s] != k | marca or _pal[s] != paleta:
+            _que[s] = k | marca
+            _pal[s] = paleta
+            t = _cola[_ncola]
+            _ncola += 1
+            t.dir = s << 6
+            t.filas = filas
+            t.suma = 1
+            t.casilla = k
+            if modo & BOCA_ABAJO:
+                t.casilla += filas - 1
+                t.suma = -1
+            t.atributos = u16(paleta) << 8 | alto(k) << 4 | modo & 1 | modo & 12
+            if modo & BOCA_ABAJO:
+                t.atributos |= 2
+        s += 1
+        x += paso
+        k += salto
+        c -= 1
+    _sig = s
+
+# Cuantas tiras se pueden pintar aun en este cuadro
+def tiras_libres() -> u16:
+    return 381 - _sig
+
+# ---------------------------------------------------------------- el volcado: en el fin de cuadro, cuando la pantalla esta en negro
+extern def _vuelca()
+asm:
+    _vuelca:
+        lea     $3C0000,a6
+        lea     $3C0002,a5
+        move    #1,$3C0004
+        move    _ncola,d7                       ; las tiras que han cambiado
+        beq     .planos
+        subq    #1,d7
+        lea     _cola,a0
+    .tira:
+        movem.w (a0)+,d0-d4                     ; direccion, filas, casilla, atributos, suma
+        move    d0,(a6)
+        subq    #1,d1
+    .fila:
+        move    d2,(a5)
+        move    d3,(a5)
+        add     d4,d2
+        dbra    d1,.fila
+        dbra    d7,.tira
+        clr     _ncola
+    .planos:
+        jsr     _vuelca_planos
+        move    _total,d7                       ; donde esta cada una
+        cmp     #1,d7
+        bls     .colores
+        lea     _encoge+2,a0
+        move    #$8001,d0
+        bsr     .tabla
+        lea     _alturas+2,a0
+        move    #$8201,d0
+        bsr     .tabla
+        lea     _columnas+2,a0
+        move    #$8401,d0
+        bsr     .tabla
+    .colores:
+        jmp     _vuelca_paletas
+    .tabla:
+        move    d0,(a6)
+        move    d7,d1
+        subq    #1,d1
+        move    d1,d2
+        and     #7,d1
+        lsr     #3,d2
+        bra     .t2
+    .t1:
+        rept    8
+        move    (a0)+,(a5)
+        endr
+    .t2: dbra   d2,.t1
+        bra     .t4
+    .t3: move   (a0)+,(a5)
+    .t4: dbra   d1,.t3
+        rts

@@ -1,0 +1,56 @@
+COMO SE HACE UN JUEGO CON ESTA CARPETA
+
+  megadrive neogeo juega NOMBRE     lo monta y lo abre
+  megadrive neogeo estudio NOMBRE   lo abre en el estudio, para cambiarlo sin escribir codigo
+
+proyecto.txt     el nombre, el autor y que personajes, niveles y canciones lleva (y en que orden)
+personajes/      un archivo por personaje, enemigo, bala o cosa que se coge
+niveles/         un archivo por nivel: el mapa y donde esta cada cosa
+graficos/        los dibujos, en PNG. Lo transparente (o el magenta puro) no se pinta
+sonido/          los instrumentos, los efectos y las canciones
+codigo/          el programa. principal.ns es lo primero que se ejecuta
+motor/           lo que SOMA pone hecho. Tambien se puede cambiar
+salida/          lo que sale: juego.neo y, en informe.txt, cuanto ocupa
+
+UN PERSONAJE
+  imagen: graficos/heroe.png       todos sus dibujos, en una hoja
+  cuadro: 32x32                    lo que mide cada uno (de 16 en 16, hasta 256). El 0 es el de arriba a la izquierda
+  comportamiento: patrulla         jugador nave patrulla saltador volador persigue torreta bala premio vida cura meta caja jefe decorado caida propio
+  velocidad: 1.5                   puntos por cuadro (hay 60 cuadros por segundo)
+  salto: 6                         la fuerza del salto; en un volador, lo ancha que es la onda
+  vida: 3        dano: 1           lo que aguanta y lo que quita
+  puntos: 100                      los que da
+  dispara: bola  cadencia: 20      que personaje es la bala, y cada cuantos cuadros
+  cuerpo: 9 4 14 28                x y ancho alto: con lo que choca, dentro del dibujo
+  golpe: 24 12 8 8                 por donde sale la bala o donde pega
+  pisa: si                         mata cayendo encima        vuela: si     no se cae
+  suena salta: salto               tambien suena ataca, suena herido y suena muere. Los sonidos son los de sonido/efectos.txt
+  anim anda: 2*6 3*6 2*6 4*6       dibujo*cuadros que dura. Hay quieto anda salta cae ataca herido muere otra. Con "una" al final, no se repite
+
+UN NIVEL
+  titulo: El campo
+  casillas: graficos/suelo.png     los trozos de 16x16 con los que se hace. El 1 es el primero
+  tipos: 1-5=solido 6=tablon 7=pincho     un tablon solo se pisa desde arriba
+  fondo: graficos/campo.png        una imagen de 336x224 por lo menos; se repite al acabar
+  fondo_velocidad: 0.25            lo que se mueve respecto a lo de delante
+  color: 6 10 18                   el color de detras: rojo verde azul, de 0 a 31
+  musica: campo
+  camara: sigue                    o "avanza 60": sola, a 60 puntos por segundo
+  mapa: 112x14                     y debajo, una fila en cada linea: el numero de cada casilla, o . si no hay nada
+  objeto heroe 32 160              quien, y donde (en puntos). El jugador es el primero que pueda serlo
+
+UN EFECTO, en sonido/efectos.txt
+  salto: ssg largo vol 13 desliza 6 g4*12
+  estallido: voz estallido
+La clase (ssg, fm o voz), el instrumento y las notas: c4 es el do central, c#4 el do sostenido, r*8 un silencio, y *8 lo que dura.
+
+UNA CANCION
+  tempo: 6                         los pasos que dura cada fila (60 son un segundo)
+  orden: A A B                     como se tocan los patrones
+  canal fm bajo vol 13             hasta 4 fm, 3 ssg y 6 voz
+  patron A 64                      y debajo, 64 filas con una columna por canal: c-4, ... para nada, === para callar, bombo en las voces.
+                                   c-4/8 la toca con volumen 8 y c-4@metal con otro instrumento
+
+CODIGO
+Se escribe en NeoScript, que se parece a Python. En codigo/principal.ns se pueden cambiar las reglas, hacer enemigos propios (comportamiento:
+propio 0 llama a propios[0]) o escribir el juego entero sin usar juego.ns.

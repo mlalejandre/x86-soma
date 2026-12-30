@@ -1,0 +1,20 @@
+# Lo minimo con el motor: un dibujo que se mueve con el mando.
+import motor
+
+heroe = imagen("graficos/heroe.png")
+
+def principal():
+    pon_paleta(0, paleta("motor/letras.png"))
+    pon_paleta(16, paleta("graficos/heroe.png"))
+    COLOR_FONDO = color(6, 10, 18)
+    escribe_centro(4, "HOLA, NEO GEO")
+    x = 144
+    y = 96
+    while True:
+        if mando & DERECHA: x += 2
+        if mando & IZQUIERDA: x -= 2
+        if mando & ARRIBA: y -= 2
+        if mando & ABAJO: y += 2
+        paso = cuadros >> 3 & 1 if mando & 15 else 0
+        pinta(heroe + paso * 4, x, y, 2, 2, 16, ESPEJO if mando & IZQUIERDA else NORMAL)
+        espera_cuadro()

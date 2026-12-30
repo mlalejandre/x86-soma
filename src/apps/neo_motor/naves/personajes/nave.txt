@@ -1,0 +1,16 @@
+imagen: graficos/nave.png
+cuadro: 32x32
+comportamiento: nave
+velocidad: 2.25
+vida: 3
+dispara: laser
+cadencia: 9
+cuerpo: 6 9 20 10
+golpe: 26 8 6 8
+suena ataca: disparo
+suena herido: herido
+suena muere: muere
+anim quieto: 0*4 1*4
+anim salta: 2*4
+anim cae: 3*4
+anim muere: 1*6 0*6

@@ -119,7 +119,10 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
             }
         } else if (q->op == DECO_OP_REHACE) {
             r = deco_rehace(&es, &res, C->err, sizeof C->err);
-        } else if (q->op == DECO_OP_NEO_NUEVO) r = neo_proy_nuevo(&es, nombre, &res, C->err, sizeof C->err);   /* SOMA_1408 */
+        } else if (q->op == DECO_OP_NEO_NUEVO) {
+            char pl[16]; uint32_t k = 0; for (; k < q->ficha_n && k + 1 < sizeof pl; k++) pl[k] = (char)data[sizeof *q + q->rom_n + k];   /* SOMA_1410: que plantilla */
+            pl[k] = 0; r = neo_proy_nuevo(&es, nombre, pl, &res, C->err, sizeof C->err);
+        }   /* SOMA_1408 */
         else if (q->op == DECO_OP_NEO_MONTA || q->op == DECO_OP_NEO_EXPORTA) r = neo_proy_monta(&es, q->op == DECO_OP_NEO_EXPORTA, &res, C->err, sizeof C->err);
     }
     uint32_t v[] = { res.codigo_archivos, res.instrucciones, res.datos, res.graficos, res.tiles_rom, res.tiles_vistos, res.tiles_fuera,

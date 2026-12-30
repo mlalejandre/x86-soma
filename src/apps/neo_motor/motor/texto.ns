@@ -1,0 +1,48 @@
+# La capa fija: 40 columnas por 28 filas de letras de 8x8, siempre delante de todo.
+letra = letras("motor/letras.png")
+
+# Escribe en la columna y la fila que se diga. paleta: de 0 a 15
+def escribe(col: u16, fila: u16, texto: ptr[u8], paleta: u16 = 0):
+    VRAM_PASO = 32
+    VRAM_DIR = FIJA + 2 + fila + col * 32
+    atr = (paleta << 12) + letra
+    while texto[0]:
+        VRAM_DATO = atr + texto[0]
+        texto += 1
+    VRAM_PASO = 1
+
+# Escribe en el centro de la pantalla
+def escribe_centro(fila: u16, texto: ptr[u8], paleta: u16 = 0):
+    n = 0
+    while texto[n]:
+        n += 1
+    escribe((40 - n) // 2, fila, texto, paleta)
+
+# Escribe un numero con ceros delante
+def escribe_num(col: u16, fila: u16, n: u32, cifras: u16, paleta: u16 = 0):
+    VRAM_PASO = 0
+    col += cifras
+    for i in range(cifras):
+        col -= 1
+        r = n // 10
+        VRAM_DIR = FIJA + 2 + fila + col * 32
+        VRAM_DATO = (paleta << 12) + letra + 48 + bajo(n - r * 10)
+        n = r
+    VRAM_PASO = 1
+
+# Una letra o una casilla cualquiera de la capa fija
+def pon_letra(col: u16, fila: u16, casilla: u16, paleta: u16 = 0):
+    VRAM_DIR = FIJA + 2 + fila + col * 32
+    VRAM_DATO = paleta << 12 | casilla
+
+def borra_fila(fila: u16):
+    VRAM_PASO = 32
+    VRAM_DIR = FIJA + 2 + fila
+    for i in range(40):
+        VRAM_DATO = 32
+    VRAM_PASO = 1
+
+def borra_texto():
+    VRAM_DIR = FIJA
+    for i in range(40 * 32):
+        VRAM_DATO = 32

@@ -1,0 +1,17 @@
+imagen: graficos/nodriza.png
+cuadro: 128x96
+comportamiento: jefe
+vuela: si
+velocidad: 0
+salto: 1
+vida: 60
+puntos: 10000
+dispara: bala
+cadencia: 40
+cuerpo: 12 12 110 72
+golpe: 8 44 8 8
+suena herido: golpe
+suena muere: estallido
+anim quieto: 0*16 1*16
+anim anda: 0*16 1*16
+anim muere: 1*6 0*6

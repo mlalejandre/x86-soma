@@ -1,0 +1,10 @@
+nombre: %NOMBRE%
+autor: 
+anio: 2026
+numero: 8001
+genero: plataformas
+codigo: codigo/principal.ns
+personajes: heroe bola baboso murcielago planta semilla jefe moneda corazon vida meta
+niveles: campo cueva jefe
+canciones: portada campo cueva jefe
+musica_titulo: portada

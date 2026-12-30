@@ -1,6 +1,6 @@
 /* SOMA_1408_NEOGEO_PROYECTO: crear juegos de Neo Geo, desde la Terminal (incluido en md_app.c, tras md_deco.inc). El trabajo lo hace el mismo
  * proceso aislado que el Deconstructor (neo_proy.c), asi que va uno cada vez.
- *   megadrive neogeo nuevo <nombre>      la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
+ *   megadrive neogeo nuevo <nombre> [plataformas|naves|vacio|ensamblador]   la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
  *   megadrive neogeo juega [nombre]      lo monta y lo abre (sin nombre, el ultimo)
  *   megadrive neogeo monta [nombre]      solo lo monta;  exporta: y ademas, un archivo por chip
  *   megadrive neogeo informe [nombre]    lo que ocupa;  proyectos: los que hay */
@@ -13,6 +13,13 @@ static const char *py_base(void)                                         /* sin 
     if (vfs_size(PY_BASE "/LEEME.txt") > 0 || vfs_write(PY_BASE "/LEEME.txt", L, sizeof L - 1) >= 0) return PY_BASE;
     (void)vfs_unid_mkdir("/tmp/neogeo"); return "/tmp/neogeo";
 }
+/* SOMA_1410_NEOGEO_MOTOR: sin la unidad del usuario, los archivos van a la memoria de SOMA, que tiene FS_MAX_FILES sitios para todo. 1 si no cabe */
+static int py_no_cabe(const char *base, const char *pl)
+{
+    if (base[1] != 't') return 0;
+    uint32_t f = 0, by = 0, d = 0; vfs_get_stats(&f, &by, &d);
+    return f + (iguales(pl, "vacio") || iguales(pl, "ensamblador") ? 40u : 110u) > (uint32_t)FS_MAX_FILES;
+}
 static void py_resultado(char *out, uint32_t max, uint32_t *pp)
 {
     char m[700]; m[0] = 0;
@@ -20,7 +27,7 @@ static void py_resultado(char *out, uint32_t max, uint32_t *pp)
     else if (g_dc.r) { cat(m, g_dc.err[0] ? g_dc.err : "No se pudo.", sizeof m); cat(m, "\n", sizeof m); }
     else if (g_dc.op == 3) {
         cat(m, "Hecho: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "\nYa funciona. Para verlo: megadrive neogeo juega ", sizeof m); cat(m, g_py_ultimo, sizeof m);
-        cat(m, "\nEl juego est\303\241 en codigo/principal.asm y los dibujos en graficos (LEEME.txt lo explica).\n", sizeof m);
+        cat(m, "\nLos personajes est\303\241n en personajes, los niveles en niveles y los dibujos en graficos; ", sizeof m); cat(m, iguales(g_dc.plantilla, "ensamblador") ? "LEEME.txt" : "motor/LEEME.txt", sizeof m); cat(m, " lo explica.\n", sizeof m);
     } else {
         cat(m, "Montado: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "/" NEO_PROY_NEO " (", sizeof m); num(m, sizeof m, (int)((g_dc.cuenta[13] + 1023) >> 10)); cat(m, " KB, ", sizeof m);
         num(m, sizeof m, (int)g_dc.cuenta[1]); cat(m, " instrucciones)", sizeof m);
@@ -47,13 +54,16 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
         if (g_dc.op < 3 || !g_dc.estado) put(out, max, pp, "No hay ning\303\272n proyecto en marcha. megadrive neogeo proyectos: los que hay.\n"); else py_resultado(out, max, pp);
         return 1;
     } else return 0;
+    char pide[96], pl[16]; pl[0] = 0; cpy(pide, r, sizeof pide); r = pide;     /* SOMA_1410_NEOGEO_MOTOR: nuevo Mi Juego naves */
+    if (op == 3) for (int i = 0; neo_proy_plantilla(i); i++) { const char *t = neo_proy_plantilla(i); uint32_t n = (uint32_t)sl(pide), k = (uint32_t)sl(t); if (n > k + 1 && pide[n - k - 1] == ' ' && iguales(pide + n - k, t)) { cpy(pl, t, sizeof pl); pide[n - k - 1] = 0; break; } }
     char nom[96]; if (*r) dc_nombre_de(r, nom, sizeof nom); else cpy(nom, op == 3 ? "" : g_py_ultimo, sizeof nom);
-    if (!nom[0]) { put(out, max, pp, op == 3 ? "Dale un nombre: megadrive neogeo nuevo <nombre>\n" : "\302\277Cu\303\241l? megadrive neogeo proyectos: los que hay.\n"); return 1; }
+    if (!nom[0]) { put(out, max, pp, op == 3 ? "Dale un nombre, y si quieres una plantilla (plataformas, naves, vacio o ensamblador): megadrive neogeo nuevo <nombre> [plantilla]\n" : "\302\277Cu\303\241l? megadrive neogeo proyectos: los que hay.\n"); return 1; }
     char car[200]; cpy(car, py_base(), sizeof car); cat(car, "/", sizeof car);
     char dir[96]; cpy(dir, nom, sizeof dir); for (char *c = dir; *c; c++) if (*c == ' ') *c = '-';   /* sin espacios: en la Terminal se parten las rutas */
     cat(car, dir, sizeof car);
     char pt[240]; cpy(pt, car, sizeof pt); cat(pt, "/proyecto.txt", sizeof pt);
     if (op != 3 && vfs_size(pt) < 0) { put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, nom); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
+    if (op == 3 && py_no_cabe(car, pl)) { put(out, max, pp, "Sin tu unidad de SOMA no hay sitio para los archivos de esta plantilla. Arranca con el pendrive o el disco en el que se pueda guardar, o empieza con la vacia: megadrive neogeo nuevo <nombre> vacio\n"); return 1; }
     cpy(g_py_ultimo, dir, sizeof g_py_ultimo);
     if (op == 9) {
         cpy(pt, car, sizeof pt); cat(pt, "/salida/informe.txt", sizeof pt); uint32_t n = 0; char *t = vfs_read_alloc(pt, &n);
@@ -64,7 +74,7 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     if (g_dc.estado == 1) { put(out, max, pp, "Espera a que acabe lo que est\303\241 en marcha (el Deconstructor u otro proyecto).\n"); return 1; }
     if (g_dc.prev) kfree(g_dc.prev);
     memset(&g_dc, 0, sizeof g_dc);
-    cpy(g_dc.titulo, nom, sizeof g_dc.titulo); cpy(g_dc.carpeta, car, sizeof g_dc.carpeta); g_dc.consola = JT_NG; g_dc.sis = DECO_NG; g_dc.cat = g_dc.lib = -1; g_dc.jugar = jugar;
+    cpy(g_dc.titulo, nom, sizeof g_dc.titulo); cpy(g_dc.carpeta, car, sizeof g_dc.carpeta); g_dc.consola = JT_NG; g_dc.sis = DECO_NG; g_dc.cat = g_dc.lib = -1; g_dc.jugar = jugar; cpy(g_dc.plantilla, pl, sizeof g_dc.plantilla);
     if (g_modo == MO_DECO) g_modo = MO_BIBLIO;                           /* la vista del Deconstructor ya no tiene de que hablar */
     if (!dc_empieza(op)) { put(out, max, pp, "No se pudo empezar.\n"); return 1; }
 #ifndef WEB_HOST_TEST

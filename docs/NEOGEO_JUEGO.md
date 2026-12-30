@@ -1,0 +1,60 @@
+# Hacer un juego de Neo Geo en SOMA
+
+<!-- SOMA_1410_NEOGEO_MOTOR -->
+
+`megadrive neogeo nuevo Mi Juego` crea la carpeta con un juego de plataformas entero: título, tres niveles, enemigos, un jefe, música, efectos,
+marcador y récord. Detrás del nombre se puede elegir otra plantilla:
+
+| Plantilla | Qué trae |
+|---|---|
+| `plataformas` | Anda, salta y dispara. Es la que sale si no se dice nada |
+| `naves` | La pantalla avanza sola y hay una nave nodriza al final |
+| `vacio` | El motor y un dibujo que se mueve con el mando |
+| `ensamblador` | Sin motor: todo en ensamblador |
+
+## Sin programar
+
+Los formatos de los personajes, los niveles, los efectos y las canciones están en `motor/LEEME.txt`, dentro de cada proyecto
+(`src/apps/neo_motor/motor/LEEME.txt` en las fuentes). Son archivos de texto y PNG.
+
+Los PNG pueden llevar los colores que se quiera. SOMA reparte los de los niveles y los fondos en hasta 16 paletas de 15 colores, y junta los más
+parecidos si no caben. Cada personaje usa una. Cuando ha tenido que juntar colores, lo dice en `salida/informe.txt`.
+
+Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
+
+## Con código
+
+`motor/juego.ns` es el juego hecho con esos archivos. Está escrito en NeoScript y se puede cambiar. También se puede no usar: con
+`import motor` quedan solo las piezas.
+
+| Pieza | Lo principal |
+|---|---|
+| `consola.ns` | `espera_cuadro()`, `espera(n)`, `cuadros`, `en_linea(y, f)` para efectos a mitad de la pantalla |
+| `pantalla.ns` | `pinta(casilla, x, y, cols, filas, paleta, modo)`, `pinta_encogido(...)`, `tiras_libres()` |
+| `planos.ns` | `pon_plano(n, mapa, ancho, alto, casilla, paleta, repite)`, `mueve_plano(n, x, y)` |
+| `texto.ns` | `escribe(col, fila, texto, paleta)`, `escribe_centro`, `escribe_num`, `borra_texto()` |
+| `paletas.ns` | `pon_paleta(n, colores)`, `pon_luz(0 a 32)`, `funde_a_negro()` |
+| `mandos.ns` | `mando`, `mando_nuevo`, `mando2`, `quien_empieza()`, `acaba_partida()` |
+| `cuentas.ns` | `seno(a)`, `coseno(a)`, `azar_hasta(n)`, `tocan(...)` |
+| `sonido.ns` | `suena(S_SALTO)`, `musica(M_CAMPO)`, `calla()` |
+
+Un personaje con `comportamiento: propio 0` llama en cada cuadro a la función que se guarde en `propios[0]`:
+
+```
+import juego
+
+def mi_enemigo(a: Actor):
+    a.x -= 1.5
+    a.y = 100 + seno(a.t * 4) / 8
+
+def principal():
+    propios[0] = mi_enemigo
+    juego_completo()
+```
+
+El lenguaje se explica en `docs/NEOSCRIPT.md`.
+
+## Lo que gasta
+
+El motor pinta en cada cuadro las tiras que se le piden y solo escribe en el vídeo las que han cambiado. Cada fondo gasta 21 tiras por línea de
+las 96 que hay. `megadrive inspector` mide el juego en marcha.

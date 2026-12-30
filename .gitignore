@@ -57,6 +57,8 @@ voces/
 .soma_parches/
 /llm.conf
 *.wav
+# SOMA_1410_NEOGEO_MOTOR: las voces de las plantillas si van en el repositorio
+!src/apps/neo_motor/**/*.wav
 *.pdf
 !tests/web/1121/informe.pdf
 !tests/web/autonomo/horario.pdf

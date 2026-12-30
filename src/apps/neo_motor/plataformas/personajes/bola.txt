@@ -1,0 +1,7 @@
+imagen: graficos/bola.png
+cuadro: 16x16
+comportamiento: bala
+velocidad: 4.5
+dano: 1
+cuerpo: 3 3 10 10
+anim quieto: 0*4 1*4

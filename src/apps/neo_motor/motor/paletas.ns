@@ -1,0 +1,71 @@
+# Los colores: 256 paletas de 16. Se cambian en el fin de cuadro, que es cuando no se nota.
+struct _Cambio:
+    n: u16
+    colores: ptr[u16]
+
+_cambios: _Cambio[64]
+_ncambios: u16
+_puestas: ptr[u16][256]             # de donde salio cada paleta, para poder oscurecerla
+_luz: u16 = 32
+_luz_de: u16                        # por donde va el fundido
+
+def pon_paleta(n: u16, colores: ptr[u16]):
+    _puestas[n] = colores
+    if _ncambios < 64:
+        c = _cambios[_ncambios]
+        c.n = n
+        c.colores = colores
+        _ncambios += 1
+
+def pon_paletas(n: u16, colores: ptr[u16], cuantas: u16):
+    for i in range(cuantas):
+        pon_paleta(n, colores)
+        n += 1
+        colores += 16
+
+# Oscurece toda la pantalla: 32 es la luz normal y 0, en negro
+def pon_luz(nivel: u16):
+    if nivel == _luz:
+        return
+    _luz = nivel
+    n = 0
+    for p in _puestas:
+        if p:
+            d = ptr[u16](PALETAS + n * 32)
+            for j in range(16):
+                d[j] = _oscuro(p[j], nivel)
+        n += 1
+
+def _oscuro(c: u16, nivel: u16) -> u16:
+    if nivel >= 32:
+        return c
+    n: u8 = nivel
+    r = (u8(c >> 8) & 15) * n >> 5
+    g = (u8(c >> 4) & 15) * n >> 5
+    b = (u8(c) & 15) * n >> 5
+    return r << 8 | g << 4 | b
+
+def funde_a_negro():
+    for i in range(28, -1, -4):
+        pon_luz(i)
+        espera_cuadro()
+
+def funde_de_negro():
+    for i in range(4, 33, 4):
+        pon_luz(i)
+        espera_cuadro()
+
+def _vuelca_paletas():
+    for i in range(_ncambios):
+        c = _cambios[i]
+        d = ptr[u16](PALETAS + u32(c.n) * 32)
+        s = c.colores
+        if _luz >= 32:
+            for j in range(16):
+                d[0] = s[0]
+                d += 1
+                s += 1
+        else:
+            for j in range(16):
+                d[j] = _oscuro(s[j], _luz)
+    _ncambios = 0

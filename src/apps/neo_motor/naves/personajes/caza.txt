@@ -1,0 +1,15 @@
+imagen: graficos/caza.png
+cuadro: 32x32
+comportamiento: volador
+velocidad: 1.5
+salto: 0.5
+vida: 2
+puntos: 250
+dispara: bala
+cadencia: 80
+cuerpo: 2 4 26 18
+golpe: 0 10 6 4
+suena muere: estallido
+anim quieto: 0*4 1*4
+anim anda: 0*4 1*4
+anim muere: 1*12

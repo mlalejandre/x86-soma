@@ -1171,7 +1171,7 @@ int main(int argc, char **argv)
                 #define PY(x) (g[0] = 0, md_cmd(x, g, 8000), g)
                 CK(strstr(PY("neogeo nuevo"), "Dale un nombre") != 0, "SOMA_1408: nuevo, sin nombre");
                 CK(strstr(PY("neogeo juega"), "Cu\303\241l?") != 0 && strstr(PY("neogeo monta nada"), "No hay ning") != 0, "SOMA_1408: sin proyecto");
-                CK(strstr(PY("neogeo nuevo Mi Juego"), "Ya funciona") && busca_f("/usuario/neogeo/Mi-Juego/proyecto.txt") >= 0 && busca_f("/usuario/neogeo/Mi-Juego/graficos/heroe.png") >= 0, g);
+                CK(strstr(PY("neogeo nuevo Mi Juego ensamblador"), "Ya funciona") && busca_f("/usuario/neogeo/Mi-Juego/proyecto.txt") >= 0 && busca_f("/usuario/neogeo/Mi-Juego/graficos/heroe.png") >= 0, g);
                 CK(strstr(PY("neogeo nuevo Mi Juego"), "Ya hay un proyecto") && g_dc.r, g);
                 CK(strstr(PY("neogeo informe"), "Todav") != 0, g);
                 CK(strstr(PY("neogeo monta Mi Juego"), "Montado: /usuario/neogeo/Mi-Juego/salida/juego.neo") && busca_f("/usuario/neogeo/Mi-Juego/salida/juego.neo") >= 0, g);

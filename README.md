@@ -889,6 +889,7 @@ La Neo Geo imita los chips propios de los cartuchos: NEO-SMA, NEO-PVC, NEO-CMC y
 SOMA lleva un ensamblador propio para crear juegos de Neo Geo (1407); se explica en `docs/NEOGEO_ENSAMBLADOR.md`.  <!-- SOMA_1407_NEOGEO_ENSAMBLADOR -->
 Para empezar un juego propio de Neo Geo, `megadrive neogeo nuevo <nombre>`, y para montarlo y jugarlo, `megadrive neogeo juega <nombre>` (1408).  <!-- SOMA_1408_NEOGEO_PROYECTO -->
 El código de esos juegos se escribe en NeoScript, parecido a Python, o en ensamblador; NeoScript se explica en `docs/NEOSCRIPT.md` (1409).  <!-- SOMA_1409_NEOSCRIPT -->
+Los juegos de plataformas y de naves se hacen sin programar, con archivos de texto, PNG y WAV: `docs/NEOGEO_JUEGO.md` (1410).  <!-- SOMA_1410_NEOGEO_MOTOR -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

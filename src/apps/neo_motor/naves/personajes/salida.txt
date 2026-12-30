@@ -1,0 +1,5 @@
+imagen: graficos/energia.png
+cuadro: 32x16
+comportamiento: meta
+cuerpo: -100 -96 127 127
+suena muere: premio

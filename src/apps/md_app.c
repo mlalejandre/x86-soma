@@ -3187,7 +3187,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
             else { put(out, max, &p, "Uso: megadrive neogeo cartucho 1|2   (Garou y Metal Slug 3 salieron con dos chips distintos: si uno no arranca, prueba el otro)\n"); return 1; }
             conf_guarda();
         }
-        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs | megadrive neogeo bios soma|mia | megadrive neogeo cartucho 1|2\nPara crear juegos: megadrive neogeo nuevo <nombre> | juega | monta | exporta | informe | proyectos\n"); return 1; }
+        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs | megadrive neogeo bios soma|mia | megadrive neogeo cartucho 1|2\nPara crear juegos: megadrive neogeo nuevo <nombre> [plantilla] | juega | monta | exporta | informe | proyectos\n"); return 1; }
         static const char *const T[3] = { "autom\303\241tico (seg\303\272n la BIOS)", "AES (consola)", "MVS (recreativa)" };
         put(out, max, &p, "Neo Geo: "); put(out, max, &p, T[g_ng_modo % 3]);
         put(out, max, &p, g_ng_soma ? ", con la BIOS de SOMA. Cuenta al abrir el juego.\n" : ", con tu BIOS (si no tienes, la de SOMA).\n");

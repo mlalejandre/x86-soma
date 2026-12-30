@@ -22,7 +22,7 @@ def verdes(p):                                                           # la hi
 
 def pendrive(d):                                                         # uno de SOMA, con el proyecto Grande dentro: los dibujos, al maximo de la consola
     img, pl = os.path.join(d, 'h.img'), os.path.join(d, 'pl')
-    subprocess.run([sys.executable, os.path.join(RAIZ, 'tools', 'neo_plantilla_hace.py'), '--saca', pl], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, os.path.join(RAIZ, 'tools', 'neo_plantilla_hace.py'), '--saca', 'ensamblador', pl, 'Grande'], check=True, stdout=subprocess.DEVNULL)
     open(img, 'wb').truncate(sd.IMAGEN_SECT * 512)
     with open(img, 'r+b') as f:
         sd.grabar(sd.Disco(f, sd.IMAGEN_SECT), b'E' * 1000, b'', b'\n' * 1024, log=lambda *a: None, imagen=True)
@@ -39,7 +39,7 @@ def una(disco):
     base = '/usuario/neogeo' if disco else '/tmp/neogeo'
     with tempfile.TemporaryDirectory() as d:
         raw, mon, ppm = os.path.join(d, 's.txt'), os.path.join(d, 'm'), os.path.join(d, 'f.ppm')
-        o = ['@9000', 'megadrive neogeo juega', 'megadrive neogeo nuevo Mi Juego', 'megadrive neogeo juega', '@30000', 'megadrive', 'megadrive inspector', '@4000', 'megadrive inspector',
+        o = ['@9000', 'megadrive neogeo juega', 'megadrive neogeo nuevo Mi Juego ensamblador', 'megadrive neogeo juega', '@30000', 'megadrive', 'megadrive inspector', '@4000', 'megadrive inspector',
              'echo FOTO', '@6000', 'megadrive para', '@1500', 'megadrive neogeo exporta', 'megadrive neogeo informe', 'megadrive neogeo proyectos',
              'echo nada > ' + base + '/Mi-Juego/codigo/principal.asm', 'megadrive neogeo monta Mi Juego'] + (['megadrive neogeo juega Grande', '@120000', 'megadrive neogeo proyecto', 'megadrive', 'megadrive neogeo informe'] if disco else []) + ['echo FIN']
         q = ['qemu-system-x86_64', '-machine', 'q35', '-m', '2G', '-smp', '2', '-cdrom', ISO, '-boot', 'd', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(o).replace(',', ',,'),

@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "neo_proy.h"
-#include "../src/apps/neo_plantilla.h"
 #include "neo_ens.h"
 #include "ng.h"
 #include "ng_zip.h"
@@ -50,15 +49,11 @@ static int columna_heroe(void) { for (int x = 0; x < NG_ANCHO; x++) if (hay(HERO
 
 int main(int argc, char **argv)
 {
-    for (uint32_t i = 0; i < NEO_PL_N; i++) if (strncmp(NEO_PL[i].ruta, "graficos/", 9)) {   /* lo generado, al dia (los PNG, no: cada zlib comprime a su manera) */
-        char ru[200]; snprintf(ru, sizeof ru, "src/apps/neo_plantilla/%s", NEO_PL[i].ruta); FILE *f = fopen(ru, "rb"); static uint8_t b[65536]; size_t n = f ? fread(b, 1, sizeof b, f) : 0; if (f) fclose(f);
-        CK(n == NEO_PL[i].n && !memcmp(b, NEO_PL[i].d, n), "%s no esta al dia: python3 tools/neo_plantilla_hace.py", ru);
-    }
     setvbuf(stdout, 0, _IONBF, 0);
     struct deco_res r; char e[300]; N = calloc(1, sizeof *N); ng_bios_soma(bios, sfix);
     CK(neo_proy_monta(&ES, 0, &r, e, sizeof e) == DECO_E_FORMATO && strstr(e, "falta proyecto.txt"), "sin proyecto: %s", e);
-    CK(neo_proy_nuevo(&ES, "Aventura", &r, e, sizeof e) == 0 && r.archivos == 10 && strstr(T("proyecto.txt"), "nombre: Aventura\n") && strstr(T("LEEME.txt"), "juega Aventura"), "la plantilla: %s", e);
-    CK(neo_proy_nuevo(&ES, "Otra", &r, e, sizeof e) != 0 && strstr(e, "Ya hay") && strstr(T("proyecto.txt"), "Aventura"), "no pisa uno que ya esta");
+    CK(neo_proy_nuevo(&ES, "Aventura", "ensamblador", &r, e, sizeof e) == 0 && r.archivos == 10 && strstr(T("proyecto.txt"), "nombre: Aventura\n") && strstr(T("LEEME.txt"), "juega Aventura"), "la plantilla: %s", e);
+    CK(neo_proy_nuevo(&ES, "Otra", 0, &r, e, sizeof e) != 0 && strstr(e, "Ya hay") && strstr(T("proyecto.txt"), "Aventura"), "no pisa uno que ya esta");
     CK(neo_proy_monta(&ES, 1, &r, e, sizeof e) == 0, "se monta: %s", e); if (fallos) return 1;
     if (argc > 1) { FILE *f = fopen(argv[1], "wb"); if (f) { fwrite(F[busca(NEO_PROY_NEO)].d, 1, r.rom_tam, f); fclose(f); } }
     CK(!strcmp(r.rom_nombre, NEO_PROY_NEO) && r.instrucciones > 200 && r.cambios == 1 && strstr(T("salida/informe.txt"), "digo de seguridad") && strstr(T("salida/informe.txt"), "Memoria de trabajo") && strstr(T("salida/lineas.txt"), "codigo/principal.asm:"), "el informe (%u avisos):\n%s", r.cambios, T("salida/informe.txt"));

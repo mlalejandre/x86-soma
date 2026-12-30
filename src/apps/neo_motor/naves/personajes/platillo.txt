@@ -1,0 +1,12 @@
+imagen: graficos/platillo.png
+cuadro: 32x32
+comportamiento: volador
+velocidad: 1
+salto: 1.75
+vida: 1
+puntos: 100
+cuerpo: 2 4 28 18
+suena muere: golpe
+anim quieto: 0*6 1*6
+anim anda: 0*6 1*6
+anim muere: 1*12

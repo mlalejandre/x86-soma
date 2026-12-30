@@ -1,0 +1,28 @@
+# Azar, senos y choques.
+_senos: const i16[256] = [int(sen(i) * 256) for i in range(256)]
+_azar: u32 = 0x2F6E2B1
+
+# El seno y el coseno, por 256. La vuelta entera son 256
+@inline
+def seno(a: u8) -> i16:
+    return _senos[a]
+
+@inline
+def coseno(a: u8) -> i16:
+    return _senos[u8(a + 64)]
+
+def azar() -> u16:                  # de 0 a 65535
+    a = _azar
+    a ^= a << 13
+    a ^= a >> 17
+    a ^= a << 5
+    _azar = a
+    return a
+
+def azar_hasta(n: u16) -> u16:      # de 0 a n - 1
+    return alto(u32(azar()) * n)
+
+# Dos rectangulos se tocan
+@inline
+def tocan(x1: i16, y1: i16, w1: i16, h1: i16, x2: i16, y2: i16, w2: i16, h2: i16) -> bool:
+    return x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1

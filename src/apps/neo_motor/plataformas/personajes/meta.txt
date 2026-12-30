@@ -1,0 +1,7 @@
+imagen: graficos/meta.png
+cuadro: 32x64
+comportamiento: meta
+puntos: 1000
+cuerpo: 4 0 24 64
+suena muere: meta
+anim quieto: 0*6 1*6 2*6 3*6

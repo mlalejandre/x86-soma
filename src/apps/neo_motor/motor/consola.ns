@@ -1,0 +1,72 @@
+# La consola: sus registros, como variables, y el paso de los cuadros.
+# Escribir en la memoria de video: se pone la direccion y luego los datos; la direccion avanza sola lo que diga VRAM_PASO.
+VRAM_DIR: u16 at 0x3C0000
+VRAM_DATO: u16 at 0x3C0002
+VRAM_PASO: u16 at 0x3C0004
+VRAM_MODO: u16 at 0x3C0006          # bits 8-15: cada cuantos cuadros cambian las casillas animadas
+PALETAS = 0x400000                  # 256 paletas de 16 colores
+COLOR_FONDO: u16 at 0x401FFE        # el color que hay detras de todo
+PERRO: u8 at 0x300001               # hay que tocarlo en cada cuadro (lo hace el motor)
+ORDEN_SONIDO: u8 at 0x320000
+ES_RECREATIVA: u8 at 0x10FD82       # 0 en la consola
+PAIS: u8 at 0x10FD83                # 0 Japon, 1 America, 2 Europa
+
+SCB1 = 0x0000                       # de cada sprite, 64 palabras: sus casillas
+FIJA = 0x7000                       # la capa fija: 40 columnas de 32 casillas
+SCB2 = 0x8000                       # cuanto encoge
+SCB3 = 0x8200                       # a que altura esta
+SCB4 = 0x8400                       # en que columna
+
+cuadros: u16                        # los que han pasado desde el principio
+perdidos: u16                       # los que han pasado sin que el juego acabara a tiempo
+al_cuadro: func()                   # una funcion tuya, para llamarla en cada fin de cuadro (None: ninguna)
+_listo: u8
+
+# Espera a que acabe el cuadro y ensena todo lo que se ha pintado desde la ultima vez
+def espera_cuadro():
+    cierra_pantalla()
+    _listo = 1
+    while _listo:
+        pass
+    abre_pantalla()
+
+def espera(n: u16):
+    for i in range(n):
+        espera_cuadro()
+
+# Las interrupciones, fuera y dentro. Hace falta alrededor de lo que escriba en el video si el juego usa efectos por linea
+@inline
+def sin_interrupciones():
+    asm:
+        move    #$2700,sr
+
+@inline
+def con_interrupciones():
+    asm:
+        move    #$2000,sr
+
+def copia(a: ptr[u8], de: ptr[u8], n: u16):
+    for i in range(n):
+        a[0] = de[0]
+        a += 1
+        de += 1
+
+# ---------------------------------------------------------------- efectos por linea
+# El temporizador de la consola puede avisar a mitad de la pantalla: cambiar un color, mover un plano...
+LINEA_ALTO: u16 at 0x3C0008
+LINEA_BAJO: u16 at 0x3C000A
+al_linea: func()                    # lo que se hace al llegar; tiene que ser corto
+
+# Llamar a f cuando el haz llegue a la linea y (de 0 a 223), en cada cuadro
+def en_linea(y: u16, f: func()):
+    sin_interrupciones()
+    al_linea = f
+    t = (u32(y) + 40) * 384 - 200
+    LINEA_ALTO = alto(t)
+    LINEA_BAJO = bajo(t)
+    VRAM_MODO = VRAM_MODO & 0xFF00 | 0x50
+    con_interrupciones()
+
+def sin_linea():
+    VRAM_MODO = VRAM_MODO & 0xFF00
+    al_linea = None

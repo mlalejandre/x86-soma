@@ -1,0 +1,10 @@
+# Los efectos: nombre: clase instrumento, y las notas con lo que dura cada una (60 son un segundo). desliza sube o baja la nota en cada paso.
+salto: ssg largo vol 13 desliza 6 g4*12
+moneda: fm campana vol 14 e5*4 b5*16
+disparo: ssg soplido vol 13 c5*10
+golpe: ssg golpe vol 15 desliza -20 c4*12
+herido: ssg temblor vol 15 desliza -9 a4*22
+muere: ssg temblor vol 15 c5*6 a4*6 f4*6 d4*16
+estallido: voz estallido vol 15
+vida: fm campana vol 15 c5*5 e5*5 g5*5 c6*20
+meta: fm metal vol 15 c5*7 c5*7 c5*7 g5*28

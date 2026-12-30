@@ -1,0 +1,6 @@
+imagen: graficos/energia.png
+cuadro: 16x16
+comportamiento: cura
+puntos: 500
+suena muere: premio
+anim quieto: 0*8 1*8

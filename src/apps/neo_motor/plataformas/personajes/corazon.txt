@@ -1,0 +1,5 @@
+imagen: graficos/corazon.png
+cuadro: 16x16
+comportamiento: cura
+puntos: 100
+suena muere: vida

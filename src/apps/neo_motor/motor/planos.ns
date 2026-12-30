@@ -1,0 +1,166 @@
+# Los fondos que se desplazan. La consola no los tiene: se hacen con 21 tiras cada uno, que dan la vuelta segun avanza la camara.
+# En una linea caben 96 tiras: un plano deja 75 para lo demas; dos, 54; tres, 33.
+# Un mapa es una tabla de casillas, por filas. En cada una: los 12 bits de abajo, que casilla; los 4 de arriba, que paleta (desde la primera
+# del plano).
+PLANOS = 3
+TIRAS_PLANO = 21
+
+struct Plano:
+    mapa: ptr[u16]
+    ancho: u16                      # en casillas
+    alto: u16
+    casilla: u32                    # la primera de su grafico
+    paleta: u8
+    puesto: u8
+    repite: u8                      # 1: al llegar al final, vuelve a empezar
+    filas: u8                       # las de cada tira
+    x: i16                          # donde esta la camara
+    y: i16
+    col: i16                        # la primera columna y la primera fila que hay ya puestas
+    fila: i16
+
+struct Columna:                     # una columna o una fila que hay que volver a escribir
+    plano: ptr[Plano]
+    tira: u16
+    cual: i16                       # que columna del mapa; o que fila, con 0x4000 sumado
+    otra: i16
+
+planos: Plano[PLANOS]
+_ccol: Columna[72]
+_nccol: u16
+
+# Pone un plano. n: 0 es el de detras. Los tres se ponen en orden, antes de pintar nada
+def pon_plano(n: u16, mapa: ptr[u16], ancho: u16, alto: u16, casilla: u32, paleta: u8, repite: u8 = 0):
+    p = planos[n]
+    p.mapa = mapa
+    p.ancho = ancho
+    p.alto = alto
+    p.casilla = casilla
+    p.paleta = paleta
+    p.repite = repite
+    p.filas = min(alto, 32)
+    p.puesto = 1
+    p.x = 0
+    p.y = 0
+    _base = max(_base, 1 + (n + 1) * TIRAS_PLANO)
+    _sig = max(_sig, _base)
+    _antes = max(_antes, _base)
+    p.col = -1000                   # lo de antes no vale: se escribe entero
+    mueve_plano(n, 0, 0)
+
+def quita_planos():
+    for p in planos:
+        p.puesto = 0
+    for i in range(1, _base):
+        _alturas[i] = 0
+    _antes = max(_antes, _base)
+    _base = 1
+
+# Lleva la camara de un plano a x, y (en puntos del mapa)
+def mueve_plano(n: u16, x: i16, y: i16):
+    p = planos[n]
+    if not p.puesto:
+        return
+    p.x = x
+    p.y = y
+    s = 1 + n * TIRAS_PLANO
+    col = x >> 4
+    fila = y >> 4 if p.alto > 32 else 0
+    if col != p.col or fila != p.fila:
+        if abs(col - p.col) >= TIRAS_PLANO or abs(fila - p.fila) >= 16:
+            for i in range(TIRAS_PLANO):
+                _pide(p, s, col + i, fila)
+        else:
+            for i in range(p.col + TIRAS_PLANO, col + TIRAS_PLANO):     # las que entran por la derecha
+                _pide(p, s, i, fila)
+            for i in range(col, min(p.col, col + TIRAS_PLANO)):         # o por la izquierda
+                _pide(p, s, i, fila)
+            for i in range(p.fila + 16, fila + 16):                     # por abajo
+                _pide_fila(p, s, i, col)
+            for i in range(fila, p.fila):                               # o por arriba
+                _pide_fila(p, s, i, col)
+        p.col = col
+        p.fila = fila
+    alt: u16
+    if p.alto <= 32:
+        alt = u16(496 + y) << 7 | p.filas
+    else:
+        alt = u16(496 + (y & 511)) << 7 | 33                            # 33: la tira entera, dando la vuelta
+    k = u16(i16(col % TIRAS_PLANO))
+    px: i16 = -(x & 15)
+    for i in range(TIRAS_PLANO):
+        _encoge[s + k] = 0x0FFF
+        _alturas[s + k] = alt
+        _columnas[s + k] = u16(px) << 7
+        px += 16
+        k += 1
+        if k == TIRAS_PLANO:
+            k = 0
+
+def _pide(p: Plano, s: u16, col: i16, fila: i16):
+    if _nccol >= 72:
+        return
+    c = _ccol[_nccol]
+    _nccol += 1
+    c.plano = p
+    c.tira = s + col % TIRAS_PLANO
+    if p.repite:
+        col = col % i16(p.ancho)
+    c.cual = col
+    c.otra = fila
+
+def _pide_fila(p: Plano, s: u16, fila: i16, col: i16):
+    if _nccol >= 72 or fila < 0 or fila >= p.alto:
+        return
+    c = _ccol[_nccol]
+    _nccol += 1
+    c.plano = p
+    c.tira = s
+    c.cual = fila | 0x4000
+    c.otra = col
+
+def _vuelca_planos():
+    for i in range(_nccol):
+        c = _ccol[i]
+        p = c.plano
+        base = bajo(p.casilla)
+        pal: u16 = u16(p.paleta) << 8 | alto(p.casilla) << 4
+        if c.cual & 0x4000 and c.cual > 0:                              # una fila: una casilla en cada tira
+            fila = c.cual & 0x3FFF
+            m = p.mapa + u32(fila) * p.ancho
+            col = c.otra
+            for j in range(TIRAS_PLANO):
+                v: u16 = 0
+                if 0 <= col < p.ancho:
+                    v = m[col]
+                VRAM_DIR = (c.tira + col % TIRAS_PLANO) << 6 | (fila & 31) << 1
+                _celda(v, base, pal)
+                col += 1
+        else:
+            n = p.filas
+            VRAM_DIR = c.tira << 6
+            if c.cual < 0 or c.cual >= p.ancho:
+                for j in range(n):
+                    VRAM_DATO = 0
+                    VRAM_DATO = 0
+            elif p.alto <= 32:
+                m = p.mapa + c.cual
+                an = p.ancho
+                for j in range(n):
+                    _celda(m[0], base, pal)
+                    m += an
+            else:
+                f = c.otra
+                for j in range(17):
+                    v = 0
+                    if 0 <= f < p.alto:
+                        v = p.mapa[u32(f) * p.ancho + c.cual]
+                    VRAM_DIR = c.tira << 6 | (f & 31) << 1
+                    _celda(v, base, pal)
+                    f += 1
+    _nccol = 0
+
+@inline
+def _celda(v: u16, base: u16, pal: u16):
+    VRAM_DATO = base + (v & 0x0FFF)
+    VRAM_DATO = pal + ((v & 0xF000) >> 4)

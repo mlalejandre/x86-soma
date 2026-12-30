@@ -1,0 +1,5 @@
+# El juego. Con lo que hay en personajes/ y en niveles/ ya esta hecho; aqui se le puede anadir lo que quieras.
+import juego
+
+def principal():
+    juego_completo()

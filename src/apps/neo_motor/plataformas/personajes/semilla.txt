@@ -1,0 +1,7 @@
+imagen: graficos/semilla.png
+cuadro: 16x16
+comportamiento: bala
+velocidad: 2
+dano: 1
+cuerpo: 4 4 8 8
+anim quieto: 0*5 1*5
