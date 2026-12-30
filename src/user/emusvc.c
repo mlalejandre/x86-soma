@@ -27,6 +27,7 @@ static inline long sc2(long nr, long a, long b)
 static void duerme(long ms) { (void)sc2(SYS_SLEEP, ms, 0); }
 static void espera(long ms) { (void)sc2(SYS_SOMA_ESPERA, ms, 0); }
 
+_Static_assert(SBX_HEAP_VA + SBX_HEAP_TOPE <= EMU_SH_VA, "el monton pisa la region compartida");   /* SOMA_1403_NEOGEO_MONTON */
 static struct emu_ctl *const C = (struct emu_ctl *)(uintptr_t)EMU_SH_VA;
 static uint8_t *const SH = (uint8_t *)(uintptr_t)EMU_SH_VA;
 static const struct emu_sis *S;

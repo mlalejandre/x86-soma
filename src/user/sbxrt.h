@@ -20,7 +20,7 @@ static uint64_t sbx_brk, sbx_end;
 
 void *kmalloc(size_t n)
 {
-    if (n == 0 || n > SBX_HEAP_MAX) return 0;
+    if (n == 0 || n > SBX_HEAP_TOPE) return 0;                /* SOMA_1403: el tope de verdad es in->heap_bytes, que pone el nucleo */
     uint64_t need = ((uint64_t)n + 16u + 15u) & ~15ULL;
     struct sbx_blk **pp = &sbx_free_list;
     for (struct sbx_blk *b = sbx_free_list; b; pp = &b->next, b = b->next) {
@@ -64,14 +64,14 @@ __attribute__((section(".text._start"), used)) void _start(void)
     if (in->magic != SBX_IN_MAGIC) {                         /* la entrada no esta escrita: modo servicio (sandbox.c, svc_start) */
         long prev = 0;
         while (sbx_svc_next(prev) == 0) {
-            if (in->magic != SBX_IN_MAGIC || in->heap_bytes > SBX_HEAP_MAX) sbx_exit(-78);
+            if (in->magic != SBX_IN_MAGIC || in->heap_bytes > SBX_HEAP_TOPE) sbx_exit(-78);
             sbx_brk = SBX_HEAP_VA; sbx_end = SBX_HEAP_VA + in->heap_bytes; sbx_free_list = 0;
             prev = sbx_main(in, (const uint8_t *)SBX_IN_VA + 64, out);
             out->magic = SBX_OUT_MAGIC;
         }
         sbx_exit(0);
     }
-    if (in->heap_bytes > SBX_HEAP_MAX) sbx_exit(-78);         /* llamada unica (sbx_run) */
+    if (in->heap_bytes > SBX_HEAP_TOPE) sbx_exit(-78);         /* llamada unica (sbx_run) */
     sbx_brk = SBX_HEAP_VA; sbx_end = SBX_HEAP_VA + in->heap_bytes; sbx_free_list = 0;
     int r = sbx_main(in, (const uint8_t *)SBX_IN_VA + 64, out);
     out->magic = SBX_OUT_MAGIC;

@@ -24,10 +24,12 @@ def juego(d):
     neo = bytes(cab) + p.ljust(9 << 20, b'\0') + q.ljust(512 << 10, b'\0') + m.ljust(4 << 20, b'\0') + bytes(32 << 20) + c[:128 << 20]
     assert len(neo) == 4096 + (173 << 20) + (512 << 10)
     swap = lambda q: b''.join(q[i + 1:i + 2] + q[i:i + 1] for i in range(0, len(q), 2))
-    zp = os.path.join(d, 'j.zip')                                  # el .zip: C de 64 MiB que casi no comprimen
+    zp = os.path.join(d, 'j.zip')                                  # SOMA_1403_NEOGEO_MONTON: el .zip, tambien al maximo y sin comprimir apenas (eran 64 MiB)
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-        z.writestr('692-c1.c1', c[0:64 << 20:2]); z.writestr('692-c2.c2', c[1:64 << 20:2]); z.writestr('692-m1.m1', m)
-        z.writestr('692-p1.p1', swap(p)); z.writestr('692-s1.s1', q); z.writestr('692-v1.v1', bytes(0x4000))
+        for i in range(4):                                         # 8 chips C de 16 MiB; V: 2 de 16
+            par = c[i << 25:(i + 1) << 25]; z.writestr('692-c%d.bin' % (2 * i + 1), par[0::2]); z.writestr('692-c%d.bin' % (2 * i + 2), par[1::2])
+        z.writestr('692-m1.m1', m.ljust(4 << 20, b'\0')); z.writestr('692-p1.p1', swap(p.ljust(9 << 20, b'\0'))); z.writestr('692-s1.s1', q.ljust(512 << 10, b'\0'))
+        for i in (1, 2): z.writestr('692-v%d.v%d' % (i, i), os.urandom(16 << 20))
     return neo, open(zp, 'rb').read(), open(b, 'rb').read()
 
 def main():

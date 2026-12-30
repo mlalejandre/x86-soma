@@ -19,6 +19,7 @@
 #define SBX_HEAP_VA  0x8010000000ULL        /* USER_BASE + 256 MiB: monton bajo demanda, hasta SBX_HEAP_MAX */
 #define SBX_IN_MAX   (48u * 1024u * 1024u)
 #define SBX_HEAP_MAX (192u * 1024u * 1024u)
+#define SBX_HEAP_TOPE (384u * 1024u * 1024u)   /* SOMA_1403_NEOGEO_MONTON: hasta aqui, solo quien lo pida al lanzar (sbx_lanza_ex): las consolas */
 #define SBX_IN_MAGIC  0x4E495853u           /* "SXIN" */
 #define SBX_OUT_MAGIC 0x54554F53u           /* "SOUT" */
 #define SBX_OUT_INLINE (4096u - 64u)

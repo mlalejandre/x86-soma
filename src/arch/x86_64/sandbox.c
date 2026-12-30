@@ -182,7 +182,7 @@ int sbx_lanza_ex(struct sbx_call *c, const char *nombre, const void *elf, size_t
 {
     st.runs++;
     sh->frames = 0; sh->npages = 0;
-    if (!c || !elf || !sh || (c->len && !c->data) || c->len > SBX_IN_MAX || c->in.heap_bytes == 0 || c->in.heap_bytes > SBX_HEAP_MAX) return SBX_E_ARGS;
+    if (!c || !elf || !sh || (c->len && !c->data) || c->len > SBX_IN_MAX || c->in.heap_bytes == 0 || c->in.heap_bytes > SBX_HEAP_TOPE) return SBX_E_ARGS;   /* SOMA_1403_NEOGEO_MONTON: si pisara la region compartida, usermode_exec_ex no lo lanza */
     const uint64_t NXR = VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_NX, NXW = NXR | VMM_FLAG_WRITABLE;
     uint32_t in_pages = (uint32_t)((64u + c->len + 4095u) / 4096u);
     if (region_init(&c->r_in, SBX_IN_VA, in_pages, NXR, 0) || region_init(&c->r_out, SBX_OUT_VA, 1, NXW, 0) ||

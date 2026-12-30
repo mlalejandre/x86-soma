@@ -16,7 +16,7 @@
 #include <stdint.h>
 #include "../apps/ng_medida.h"
 
-#define EMU_SH_VA     0x8020000000ULL
+#define EMU_SH_VA     0x8030000000ULL      /* SOMA_1403_NEOGEO_MONTON: 512 MiB despues del monton, que aqui llega a SBX_HEAP_TOPE */
 #define EMU_MAGIC     0x534F554Du          /* "MUOS" */
 #define EMU_VERSION   9u                   /* SOMA_1401_NEOGEO_INSPECTOR: EMU_F_MIDE y las medidas en EMU_MED_OFF;
                                             * SOMA_797_CRT: fil_partes, en cuantos nucleos se aplico el modo de imagen;

@@ -882,6 +882,7 @@ Los juegos de Neo Geo en .zip se reconocen por todos sus archivos (884); ver `do
 La Neo Geo reduce los sprites con la tabla de la placa, tiene modo sombra y admite cartuchos de hasta 174 MiB, el máximo de la máquina (1400); ver `docs/PARCHE_1400_NEOGEO_VIDEO.md`.  <!-- SOMA_1400_NEOGEO_VIDEO -->
 `megadrive inspector` mide lo que un juego de Neo Geo gasta de la consola (1401); ver `docs/PARCHE_1401_NEOGEO_INSPECTOR.md`.  <!-- SOMA_1401_NEOGEO_INSPECTOR -->
 La Neo Geo trae una BIOS propia de SOMA, que se usa si no tienes la tuya (1402); ver `docs/PARCHE_1402_NEOGEO_BIOS.md`.  <!-- SOMA_1402_NEOGEO_BIOS -->
+Los cartuchos de Neo Geo de 174 MiB también se juegan desde un `.zip` (1403); ver `docs/PARCHE_1403_NEOGEO_MONTON.md`.  <!-- SOMA_1403_NEOGEO_MONTON -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
