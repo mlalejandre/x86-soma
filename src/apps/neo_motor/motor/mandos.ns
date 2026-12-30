@@ -1,3 +1,4 @@
+import datos
 # Los mandos. mando: lo que esta pulsado; mando_nuevo: lo que se acaba de pulsar en este cuadro.
 ARRIBA = 1
 ABAJO = 2
@@ -27,13 +28,50 @@ def _apunta_mandos():               # si el juego va tarde, lo pulsado no se pie
     _nuevo1 |= _bios_n1
     _nuevo2 |= _bios_n2
 
+# SOMA_1417_NEOGEO_PRUEBAS: una partida grabada, para la demostracion del titulo y para repetirla en el estudio. De dos en dos bytes: cuantos cuadros
+# y que botones; se acaba con un cero
+_guion: ptr[u8]
+_guion_pide: ptr[u8]                # la que hay que empezar con el nivel
+_guion_n: u8
+_guion_corta: u8                    # 1: alguien ha tocado el mando
+_GRABA = 4096 if VIVO else 2
+_graba: u8[_GRABA]                  # y al reves: en el estudio se va apuntando lo que se juega
+_graba_n: u16                       # cuantos bytes hay
+_graba_si: u8
+
+def _toca_guion():
+    m = _guion[1] if _guion[0] else 0
+    if _bios_n1 & 0xF0: _guion_corta = 1
+    mando_nuevo = m & ~mando
+    mando = m
+    if not _guion[0]:
+        _guion_corta = 1
+        return
+    _guion_n += 1
+    if _guion_n >= _guion[0]:
+        _guion_n = 0
+        _guion += 2
+
+def _apunta_lo_jugado():
+    n = _graba_n
+    if n and _graba[n - 1] == mando and _graba[n - 2] < 255 and not mando_nuevo & ~_graba[n - 1]:
+        _graba[n - 2] += 1
+    elif n < _GRABA - 2:
+        _graba[n] = 1
+        _graba[n + 1] = mando
+        _graba_n = n + 2
+
 def _lee_mandos():
+    if _guion:
+        _toca_guion()
+        return
     mando = _bios_p1
     mando_nuevo = _bios_n1 | _nuevo1
     mando2 = _bios_p2
     mando2_nuevo = _bios_n2 | _nuevo2
     _nuevo1 = 0
     _nuevo2 = 0
+    if VIVO and _graba_si: _apunta_lo_jugado()
 
 # Si alguien ha pulsado Start (en la recreativa, con monedas), empieza su partida y dice quien: 1 o 2. Si no, 0
 def quien_empieza() -> u8:

@@ -896,6 +896,7 @@ Los personajes se dibujan y se animan dentro de la ventana, con los colores que 
 La música, los efectos y los instrumentos se componen dentro de la ventana y se oyen en el chip de la consola (1414).  <!-- SOMA_1414_NEOGEO_MUSICA -->
 El motor lleva la partida entera: dos jugadores, menú, escenas, idiomas, récords y tarjeta de memoria (1415).  <!-- SOMA_1415_NEOGEO_PARTIDA -->
 Las escenas, los textos en cada idioma y los créditos se hacen también en la ventana (1416).  <!-- SOMA_1416_NEOGEO_HISTORIA -->
+SOMA juega solo cada nivel para ver si se puede pasar, y guarda la partida (1417).  <!-- SOMA_1417_NEOGEO_PRUEBAS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

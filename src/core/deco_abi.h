@@ -23,7 +23,7 @@
 #define DECO_ARCH_MAX  (192u << 20)          /* un archivo de la carpeta, como mucho */
 
 enum { DECO_OP_DESHACE = 1, DECO_OP_REHACE = 2,
-       DECO_OP_NEO_NUEVO = 3, DECO_OP_NEO_MONTA = 4, DECO_OP_NEO_EXPORTA = 5 };   /* SOMA_1408: los proyectos de Neo Geo (neo_proy.h); estos, con
+       DECO_OP_NEO_NUEVO = 3, DECO_OP_NEO_MONTA = 4, DECO_OP_NEO_EXPORTA = 5, DECO_OP_NEO_PRUEBA = 6 };   /* SOMA_1408: los proyectos de Neo Geo (neo_proy.h); SOMA_1417: probarlos (neo_prue.h); estos, con
                                                                                   * SBX_HEAP_TOPE de memoria: el cartucho entero y lo que lleva */
 enum { DECO_EST_ARRANCANDO = 0, DECO_EST_TRABAJANDO = 1, DECO_EST_ACABADO = 2 };
 /* lo que pide el proceso */

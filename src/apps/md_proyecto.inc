@@ -29,6 +29,8 @@ static void py_resultado(char *out, uint32_t max, uint32_t *pp)
     else if (g_dc.op == 3) {
         cat(m, "Hecho: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "\nYa funciona. Para verlo: megadrive neogeo juega ", sizeof m); cat(m, g_py_ultimo, sizeof m);
         cat(m, "\nLos personajes est\303\241n en personajes, los niveles en niveles y los dibujos en graficos; ", sizeof m); cat(m, iguales(g_dc.plantilla, "ensamblador") ? "LEEME.txt" : "motor/LEEME.txt", sizeof m); cat(m, " lo explica.\n", sizeof m);
+    } else if (g_dc.op == 6) {                                              /* SOMA_1417_NEOGEO_PRUEBAS */
+        num(m, sizeof m, (int)g_dc.cambios); cat(m, " de ", sizeof m); num(m, sizeof m, (int)g_dc.cuenta[2]); cat(m, " niveles se pueden pasar. Lo dem\303\241s, en ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "/salida/pruebas.txt\n", sizeof m);
     } else {
         cat(m, "Montado: ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, "/" NEO_PROY_NEO " (", sizeof m); num(m, sizeof m, (int)((g_dc.cuenta[13] + 1023) >> 10)); cat(m, " KB, ", sizeof m);
         num(m, sizeof m, (int)g_dc.cuenta[1]); cat(m, " instrucciones)", sizeof m);
@@ -41,7 +43,8 @@ static void py_resultado(char *out, uint32_t max, uint32_t *pp)
 static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
 {
     const char *r = 0; int op = 0, jugar = 0;
-    if ((r = palabra(args, "nuevo"))) op = 3; else if ((r = palabra(args, "monta"))) op = 4; else if ((r = palabra(args, "juega"))) { op = 4; jugar = 1; } else if ((r = palabra(args, "exporta"))) op = 5; else if ((r = palabra(args, "informe"))) op = 9;
+    if ((r = palabra(args, "nuevo"))) op = 3; else if ((r = palabra(args, "monta"))) op = 4; else if ((r = palabra(args, "juega"))) { op = 4; jugar = 1; } else if ((r = palabra(args, "exporta"))) op = 5; else if ((r = palabra(args, "prueba"))) op = 6;   /* SOMA_1417 */
+    else if ((r = palabra(args, "informe"))) op = 9;
     else if ((r = palabra(args, "estudio"))) {                             /* SOMA_1411_NEOGEO_ESTUDIO */
         char n[96], d[240]; dc_nombre_de(r, n, sizeof n); for (char *c = n; *c; c++) if (*c == ' ') *c = '-';
         cpy(d, py_base(), sizeof d); cat(d, "/", sizeof d); cat(d, n, sizeof d); cat(d, "/proyecto.txt", sizeof d);

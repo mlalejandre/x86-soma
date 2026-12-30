@@ -90,6 +90,10 @@ struct Nivel:
     nobjetos: u16
     escena: u8                      # la que se cuenta antes de empezarlo; 255: ninguna
 
+struct Guion:                       # una partida grabada
+    nivel: u8
+    datos: ptr[u8]
+
 struct Actor:
     vivo: u8
     tipo: u8
@@ -1026,17 +1030,31 @@ def juega_nivel(i: u16) -> u8:
         pon_luz(k)
         espera_cuadro()
     t: u16 = 0
+    _azar = 0x2F6E2B1               # siempre igual: una partida grabada sale siempre lo mismo
+    mando = 0
+    if _guion_pide:                 # la partida grabada empieza justo aqui, como cuando se grabo
+        _guion = _guion_pide
+        _guion_pide = None
+        _guion_n = 0
+        _guion_corta = 0
+    if VIVO:
+        _graba_n = 0
+        _graba_si = 1
     while not _resultado:
         t += 1
+        if _guion:
+            escribe_centro(26, texto(TX_PULSA_START) if t & 32 else "                    ", 2)
+            if _guion_corta or han_pulsado: _resultado = 4
         if t == 90: borra_fila(12)
         if VIVO and _rehaz: _refresca()
-        if han_pulsado: _start()
+        if han_pulsado and not _guion: _start()
         _salen()
         _un_cuadro()
         _camara()
         _planos_y_actores()
         pinta_marcador()
         espera_cuadro()
+    if VIVO: _graba_si = 0
     if _resultado == 1:
         escribe_centro(12, texto(TX_NIVEL_SUPERADO))
         for k in range(100):
@@ -1107,6 +1125,10 @@ def una_partida(quien: u8 = 0, i: u16 = 0):
     acaba_partida()
     pantalla_fin()
 
+_demo_toca: u8
+def _seguir_demo() -> bool:         # han tocado algo: al titulo, y en la recreativa el Start ya vale
+    return han_pulsado or _guion_corta
+
 def _salido() -> bool:              # se ha ido con la pausa: le quedaban vidas
     return vidas[0] or vidas[1]
 
@@ -1124,8 +1146,64 @@ def _sala_de_sonido():
         _est_n = 0
         espera_cuadro()
 
+# SOMA_1417_NEOGEO_PRUEBAS: una partida grabada: en el titulo, de demostracion; en el estudio, para verla
+def juega_guion(i: u8) -> u8:
+    g = &GUIONES[i]
+    _empieza(0)
+    _hay_control = 0
+    han_pulsado = 0
+    _guion_nivel = g.nivel
+    _guion_pide = g.datos
+    r = juega_nivel(g.nivel)
+    _guion = None
+    mando = 0
+    mando_nuevo = 0
+    calla()
+    _pantalla_negra()
+    return r
+_guion_nivel: u8
+
+# El explorador del estudio: juega los niveles que se le piden, uno a uno
+_robot_pide: u8                     # el nivel, mas uno
+_robot_dice: u8                     # 1 espera; 2 jugando; 3 ha acabado
+_robot_res: u8
+_robot_x: i16                       # la meta: la busca el mismo motor
+_robot_y: i16
+_robot_nave: u8                     # 1: el jugador es una nave
+def _robot():
+    dificultad = 1
+    while True:
+        _robot_dice = 1
+        while not _robot_pide:
+            espera_cuadro()
+        i = _robot_pide - 1
+        _robot_pide = 0
+        _pantalla_negra()
+        _hay_control = 0
+        _empieza(0)
+        o = NIVELES[i].objetos
+        _robot_x = -1
+        _robot_nave = 0
+        for k in range(NIVELES[i].nobjetos):
+            m = PERSONAJES[o.tipo].modo
+            if m == C_NAVE: _robot_nave = 1
+            if m == C_META or m == C_JEFE and _robot_x < 0:
+                _robot_x = o.x
+                _robot_y = o.y
+            o += 1
+        _robot_dice = 2
+        _robot_res = juega_nivel(i)
+        _robot_dice = 3
+        espera(2)
+
 # El juego entero
 def juego_completo():
+    if VIVO and PRUEBA_ROBOT: _robot()
+    if VIVO and PRUEBA_GUION < 255:
+        while True:
+            _pantalla_negra()
+            juega_guion(PRUEBA_GUION)
+            espera(30)
     if VIVO and PRUEBA_SONIDO:                                          # el estudio: solo tocar lo que pida
         _sala_de_sonido()
     if VIVO and PRUEBA_ESCENA < 255:                                    # el estudio: solo esta escena
@@ -1141,6 +1219,12 @@ def juego_completo():
     while True:
         q = pantalla_titulo()
         if not q:                   # nadie ha pulsado: los records, y vuelta a empezar
+            if DEMOS:               # y una partida grabada
+                han_pulsado = 0
+                n = _demo_toca
+                _demo_toca = 0 if n + 1 >= DEMOS else n + 1
+                juega_guion(n)
+                if _guion_corta and _seguir_demo(): continue
             if not guardado.records[0] or not pantalla_records(): break
             continue
         i = menu_principal()

@@ -243,6 +243,21 @@ static uint16_t segundo(uint16_t c)
     return nens_color(0xFF000000u | (uint32_t)(v[1] * 255 / 31) << 16 | (uint32_t)(v[2] * 255 / 31) << 8 | (uint32_t)(v[0] * 255 / 31));
 }
 
+/* SOMA_1417_NEOGEO_PRUEBAS: las partidas grabadas (pruebas/NOMBRE.txt) que van en el cartucho: las de "demos:" y la que se quiera ver en el estudio */
+static void guiones(struct dat *d, const uint8_t *pt, uint32_t pn, const struct cosa *ni, int nni, const char *ver)
+{
+    struct cosa *c = (struct cosa *)deco_alloc((MAX_COSAS + 1) * (uint32_t)sizeof *c); struct tx *t = &d->t, g; dzero(&g, sizeof g); if (!c) { d->memoria = 1; return; } int n = lista(d, pt, pn, "demos", c), nd = n, k = 255; char r[96];
+    if (ver[0]) { k = busca(c, n, ver); if (k < 0) { k = n; dcp(c[n++].n, ver, 32); } }
+    tx_c(t, '\n');
+    for (int i = 0; i < n; i++) {
+        char *q = trae(d, "pruebas/", c[i].n, r, sizeof r); int niv = -1; if (!q) continue;
+        tx_pon(t, "_gu_"); tx_pon(t, c[i].n); tx_pon(t, ": const u8[] = ["); int tot = 0;
+        for (const char *l = q; *l; ) { char b[64]; const char *v; const char *s = sal(l); d->lin++; if (es(s, "nivel", &v)) { pal(&v, b, sizeof b); niv = busca(ni, nni, b); if (niv < 0) mal(d, "no hay ning\303\272n nivel que se llame ", b, 0); } else if (es(s, "mando", &v)) { int a, m; while (num(&v, &a) && *v == '*' && (v++, num(&v, &m)) && tot < 20000) for (; a > 0; a -= 255) { tx_num(t, a > 255 ? 255 : a); tx_c(t, ','); tx_num(t, m & 255); tx_c(t, ','); tot++; } } while (*l && *l != '\n') l++; if (*l) l++; }
+        tx_pon(t, "0,0]\n"); deco_free(q); tx_pon(&g, "    Guion(nivel="); tx_num(&g, niv < 0 ? 0 : niv); tx_pon(&g, ", datos=_gu_"); tx_pon(&g, c[i].n); tx_pon(&g, "),\n");
+    }
+    tx_pon(t, "const DEMOS = "); tx_num(t, nd); tx_pon(t, "\nconst PRUEBA_GUION = "); tx_num(t, k); tx_pon(t, "\nGUIONES: const Guion[] = [\n"); tx_pon(t, n && g.d ? g.d : "    Guion(nivel=0),\n"); tx_pon(t, "]\n"); if (g.err) d->memoria = 1; tx_libera(&g); deco_free(c); d->arch = "proyecto.txt"; d->lin = 0;
+}
+
 /* ---------------------------------------------------------------- todo */
 void ndat_libera(struct ndat_res *r) { tx_libera(&r->err); tx_libera(&r->inf); }
 int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const struct nson_res *so, int prueba, struct ndat_res *r)
@@ -250,10 +265,10 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     dzero(r, sizeof *r); struct dat *d = (struct dat *)deco_alloc(sizeof *d); struct cosa *L = (struct cosa *)deco_alloc(5 * MAX_COSAS * (uint32_t)sizeof *L); struct pers *p = (struct pers *)deco_alloc(sizeof *p); struct textos *T = (struct textos *)deco_alloc(sizeof *T); struct cuadros *C = (struct cuadros *)deco_alloc(sizeof *C); struct tx def, nv, pp, p2, ed; dzero(&p2, sizeof p2); dzero(&ed, sizeof ed); dzero(&def, sizeof def); dzero(&nv, sizeof nv); dzero(&pp, sizeof pp); int x = 0; if (T) dzero(T, sizeof *T); if (C) C->n = 0;
     if (!d || !L || !p || !T || !C) { x = DECO_E_MEMORIA; goto fin; } dzero(d, sizeof *d); d->es = es_; d->r = r; d->arch = "proyecto.txt";
     struct cosa *pe = L, *ni = L + MAX_COSAS, *ec = L + 4 * MAX_COSAS; const struct cosa *ef = (const struct cosa *)(const void *)so->ef, *mu = (const struct cosa *)(const void *)so->mu;   /* las dos, 32 letras */
-    int npe = lista(d, pt, pn, "personajes", pe), nni = lista(d, pt, pn, "niveles", ni), nec = lista(d, pt, pn, "escenas", ec), nef = so->nef, nmu = so->nmu;
+    int npe = lista(d, pt, pn, "personajes", pe), nni = lista(d, pt, pn, "niveles", ni), nec = lista(d, pt, pn, "escenas", ec), nef = so->nef, nmu = so->nmu, juego = npe || nni;   /* sin personajes ni niveles, el juego es solo codigo: no usa juego.ns */
     struct tx *t = &d->t; char ruta[96], v[96]; tx_pon(t, "# Lo hace SOMA con lo que hay en personajes/ y en niveles/. No lo cambies: se vuelve a hacer cada vez.\n");
     if (!texto_valor(pt, pn, "nombre", v, sizeof v)) dcp(v, "Mi juego", sizeof v);
-    tx_pon(t, "import juego\nconst NOMBRE = "); cadena(t, v, 0); if (!texto_valor(pt, pn, "autor", v, sizeof v)) v[0] = 0;
+    tx_pon(t, "const NOMBRE = "); cadena(t, v, 0); if (!texto_valor(pt, pn, "autor", v, sizeof v)) v[0] = 0;
     tx_pon(t, "\nconst AUTOR = "); cadena(t, v, 0); tx_c(t, '\n');
     if (nef) { tx_pon(t, "enum:\n"); for (int i = 0; i < nef; i++) { tx_pon(t, "    S_"); nombre_c(ef[i].n, t); if (!i) tx_pon(t, " = 0x20"); tx_c(t, '\n'); } }
     if (nmu) { tx_pon(t, "enum:\n"); for (int i = 0; i < nmu; i++) { tx_pon(t, "    M_"); nombre_c(mu[i].n, t); if (!i) tx_pon(t, " = 0x80"); tx_c(t, '\n'); } }
@@ -263,17 +278,18 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     idiomas(d, T, pt, pn); lee_textos(d, T); una_de(d, pt, pn, "musica_titulo", "MUSICA_TITULO", "M_", mu, nmu, "0"); una_de(d, pt, pn, "musica_creditos", "MUSICA_CREDITOS", "M_", mu, nmu, "0"); tx_pon(t, "const CANCIONES = "); tx_num(t, nmu); tx_c(t, '\n');
     num_de(d, pt, pn, "jugadores", "JUGADORES", 1, 1, 2); num_de(d, pt, pn, "vidas", "VIDAS", 3, 1, 9); num_de(d, pt, pn, "continuar", "CONTINUA", 0, 0, 99); num_de(d, pt, pn, "vida_extra", "VIDA_EXTRA", 20000, 0, 9999999); num_de(d, pt, pn, "menu", "MENU", 0, 0, 1);
     { v[0] = 0; int ahi = texto_valor(pt, pn, "al_morir", v, sizeof v) && dig(v, "sitio"); if (v[0] && !ahi && !dig(v, "nivel")) mal(d, "al_morir: nivel (se vuelve a empezar) o sitio (sigue donde estaba): ", v, 0); tx_pon(t, "const MUERE_AHI = "); tx_num(t, ahi); tx_c(t, '\n'); }
-    una_de(d, pt, pn, "segundo", "SEGUNDO", "P_", pe, npe, "255"); tx_pon(t, "const PAL_SEGUNDO = PAL_PERSONAJES + "); tx_num(t, npe); tx_c(t, '\n');
+    una_de(d, pt, pn, "segundo", "SEGUNDO", "P_", pe, npe, "255"); tx_pon(t, "const PAL_SEGUNDO = 48 + "); tx_num(t, npe); tx_c(t, '\n');
     una_de(d, pt, pn, "escena_inicio", "ESCENA_INICIO", "E_", ec, nec, "255"); una_de(d, pt, pn, "escena_final", "ESCENA_FINAL", "E_", ec, nec, "255");
     tx_pon(t, "const CUADRO_TITULO = "); tx_num(t, texto_valor(pt, pn, "imagen_titulo", v, sizeof v) && v[0] && !dig(v, "no") ? cuadro_de(d, C, v) : 255); tx_c(t, '\n');
-    creditos(d); d->arch = "proyecto.txt";
+    if (juego) creditos(d);
+    d->arch = "proyecto.txt";
     if (nec) { tx_pon(t, "enum:\n"); for (int i = 0; i < nec; i++) { tx_pon(t, "    E_"); nombre_c(ec[i].n, t); tx_c(t, '\n'); } }
     {   /* SOMA_1411_NEOGEO_ESTUDIO: probar un nivel, desde un sitio */
-        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0, esc_ = 255;
+        uint8_t *b = 0; int k = prueba ? es_->lee(es_->ctx, "salida/prueba.txt", &b) : -1, vivo = 0, ni_ = 255, px_ = -1, py_ = 0, sala = 0, esc_ = 255, robot = 0; char gui_[40] = "";
         if (k >= 0) { char z[128]; uint32_t j = 0, m = (uint32_t)k < sizeof z - 1 ? (uint32_t)k : (uint32_t)sizeof z - 1; dmov(z, b, m); z[m] = 0; deco_free(b);
             /* SOMA_1414_NEOGEO_MUSICA: "sonido" es la sala de sonido; lo que siga a "cancion" lo lee neo_son.c */
-            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "escena")) { pal(&s, q, sizeof q); esc_ = busca(ec, nec, q); if (esc_ < 0) esc_ = 255; } else if (dig(q, "cancion")) break; else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
-        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_ESCENA = "); tx_num(t, vivo ? esc_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
+            for (const char *s = z; *s; ) { char q[40]; pal(&s, q, sizeof q); if (dig(q, "vivo")) vivo = 1; else if (dig(q, "sonido")) sala = 1; else if (dig(q, "escena")) { pal(&s, q, sizeof q); esc_ = busca(ec, nec, q); if (esc_ < 0) esc_ = 255; } else if (dig(q, "cancion")) break; else if (dig(q, "robot")) robot = 1; else if (dig(q, "guion")) pal(&s, gui_, sizeof gui_); else if (dig(q, "nivel")) { pal(&s, q, sizeof q); ni_ = busca(ni, nni, q); if (ni_ < 0) ni_ = 255; } else if (dig(q, "sitio") && (!num(&s, &px_) || !num(&s, &py_))) px_ = -1; while (*s == '\n' || *s == '\r') s++; if (++j > 20) break; } }
+        tx_pon(t, "const VIVO = "); tx_num(t, vivo); tx_pon(t, "\nconst PRUEBA_SONIDO = "); tx_num(t, sala); tx_pon(t, "\nconst PRUEBA_NIVEL = "); tx_num(t, vivo ? ni_ : 255); tx_pon(t, "\nconst PRUEBA_ROBOT = "); tx_num(t, vivo && robot); if (juego) guiones(d, pt, pn, ni, nni, vivo ? gui_ : ""); else tx_c(t, '\n'); tx_pon(t, "const PRUEBA_ESCENA = "); tx_num(t, vivo ? esc_ : 255); tx_pon(t, "\nconst PRUEBA_X = "); tx_num(t, px_ > 16000 ? 16000 : px_); tx_pon(t, "\nconst PRUEBA_Y = "); tx_num(t, py_ < -200 || py_ > 4096 ? 0 : py_); tx_c(t, '\n');
     }
     if (npe) { tx_pon(t, "enum:\n"); for (int i = 0; i < npe; i++) { tx_pon(t, "    P_"); nombre_c(pe[i].n, t); tx_c(t, '\n'); } }
     for (int i = 0; i < npe && !d->memoria; i++) {
@@ -310,9 +326,9 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     }
     for (int i = 0; i < nni && !d->memoria; i++) { char *q = trae(d, "niveles/", ni[i].n, ruta, sizeof ruta); if (!q) continue; nivel(d, ni[i].n, q, pe, npe, mu, nmu, ec, nec, T, &nv); deco_free(q); }
     for (int i = 0; i < nec && !d->memoria; i++) { char *q = trae(d, "escenas/", ec[i].n, ruta, sizeof ruta); if (!q) continue; escena(d, T, C, ec[i].n, q, pe, npe, mu, nmu, &ed); deco_free(q); }
-    if (!d->memoria) hace_cuadros(d, C);
-    if (!d->memoria) hace_textos(d, T);
-    tx_pon(t, "ESCENAS: const Escena[] = [\n"); tx_pon(t, ed.d ? ed.d : "    Escena(n=0),\n"); tx_pon(t, "]\n");
+    if (!d->memoria && juego) hace_cuadros(d, C);
+    if (!d->memoria && juego) hace_textos(d, T);
+    if (juego) { tx_pon(t, "ESCENAS: const Escena[] = [\n"); tx_pon(t, ed.d ? ed.d : "    Escena(n=0),\n"); tx_pon(t, "]\n"); }
     if (npe) { tx_pon(t, "PALETA_DE: const u16["); tx_num(t, npe); tx_pon(t, "][16] = [\n"); if (pp.d) tx_pon(t, pp.d); tx_pon(t, "]\nPALETA2_DE: const u16["); tx_num(t, npe); tx_pon(t, "][16] = [\n"); if (p2.d) tx_pon(t, p2.d); tx_pon(t, "]\nPERSONAJES: const Personaje[] = [\n"); if (def.d) tx_pon(t, def.d); tx_pon(t, "]\n"); }
     if (nni) { tx_pon(t, "NIVELES: const Nivel[] = [\n"); if (nv.d) tx_pon(t, nv.d); tx_pon(t, "]\n"); }
     if (d->memoria || t->err || def.err || nv.err || pp.err || p2.err || ed.err || T->b.err || r->err.err) x = DECO_E_MEMORIA; else if (r->nerr) x = DECO_E_ENSAMBLA; else if (es_->escribe(es_->ctx, "salida/datos.ns", (const uint8_t *)t->d, t->n)) x = DECO_E_ESCRIBE;

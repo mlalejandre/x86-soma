@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "neo_proy.h"
+#include "neo_prue.h"
 #include "neo_ens.h"
 #include "ng.h"
 #include "mandos.h"
@@ -93,11 +94,12 @@ static int es_e(void *c, const char *r, const uint8_t *d, uint32_t n) { (void)c;
 static int es_l(void *c, const char *r, uint8_t **d) { (void)c; char b[300]; snprintf(b, sizeof b, "%s/%s", t_carp, r); uint32_t n; char *t = vfs_read_alloc(b, &n); if (!t) return -1; *d = (uint8_t *)t; return (int)n; }
 static const struct deco_es T_ES = { 0, es_e, es_l, 0, 0, 0 };
 const char *nj_base(void) { return "/usuario/neogeo"; }
+static int t_cancela; void nj_cancela(void) { t_cancela = 1; }
 int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla)
 {
     if (t_trab) return 0;
     struct deco_res r; snprintf(t_carp, sizeof t_carp, "%s", carpeta); memset(&t_res, 0, sizeof t_res); t_res.op = op;
-    t_res.r = op == 3 ? neo_proy_nuevo(&T_ES, nombre, plantilla, &r, t_res.err, sizeof t_res.err) : neo_proy_monta(&T_ES, op == 5, &r, t_res.err, sizeof t_res.err); t_res.instrucciones = r.instrucciones; t_res.tam = r.rom_tam; t_res.avisos = r.cambios; t_trab = 3; t_op = op; return 1;
+    t_res.r = op == 3 ? neo_proy_nuevo(&T_ES, nombre, plantilla, &r, t_res.err, sizeof t_res.err) : neo_proy_hace(op, &T_ES, &r, t_res.err, sizeof t_res.err); t_res.instrucciones = r.instrucciones; t_res.tam = r.rom_tam; t_res.avisos = r.cambios; t_trab = 3; t_op = op; return 1;
 }
 int nj_trabajo(int *pct, struct nj_res *r) { if (pct) *pct = 50; if (!t_trab) return 0; if (--t_trab) return 1; *r = t_res; return 2; }
 static void t_cuadro(uint32_t b)

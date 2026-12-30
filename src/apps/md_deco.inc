@@ -9,6 +9,7 @@
  * ruta comprobada. En AArch64 (y en las pruebas del anfitrion), aqui mismo. */
 #include "deco.h"
 #include "neo_proy.h"                                                  /* SOMA_1408_NEOGEO_PROYECTO: op 3 nuevo, 4 monta, 5 exporta */
+#include "neo_prue.h"                                                  /* SOMA_1417_NEOGEO_PRUEBAS: 6, probarlo */
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
 #define DECO_REMOTO 1
 #include "deco_abi.h"
@@ -251,7 +252,7 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     struct deco_es es = { 0, dc_es_escribe, dc_es_lee, dc_es_fase, dc_es_cancela, dc_es_trozo };
     struct deco_res r; memset(&r, 0, sizeof r);
     deco_pide_bios = dc_pide_bios;
-    int x = g_dc.op == 3 ? neo_proy_nuevo(&es, g_dc.titulo, ficha, &r, g_dc.err, sizeof g_dc.err) : g_dc.op > 3 ? neo_proy_monta(&es, g_dc.op == 5, &r, g_dc.err, sizeof g_dc.err)   /* SOMA_1408 */
+    int x = g_dc.op == 3 ? neo_proy_nuevo(&es, g_dc.titulo, ficha, &r, g_dc.err, sizeof g_dc.err) : g_dc.op > 3 ? neo_proy_hace(g_dc.op, &es, &r, g_dc.err, sizeof g_dc.err)   /* SOMA_1408 */
           : g_dc.op == 1 ? deco_deshace(g_dc.sis, rom, rn, g_dc.titulo, ficha, &es, &r, g_dc.err, sizeof g_dc.err) : deco_rehace(&es, &r, g_dc.err, sizeof g_dc.err);
     uint32_t v[] = { r.codigo_archivos, r.instrucciones, r.datos, r.graficos, r.tiles_rom, r.tiles_vistos, r.tiles_fuera, r.sprites, r.fondos, r.paletas, r.musicas, r.ondas, r.ejecutado, r.rom_tam };
     if (g_dc.op != 2) for (uint32_t i = 0; i < 14; i++) g_dc.cuenta[i] = v[i];

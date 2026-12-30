@@ -19,6 +19,7 @@ static void dlg_acepta(void)
     case D_RENOMBRA: { char v[48]; if (g_dlg_tipo == N_DIB || g_dlg_tipo == N_COD) cpy(v, g_sel.n, sizeof v); else cpy(v, arg, sizeof v); renombra(g_dlg_tipo, v, t); break; }
     case D_BORRA: quita_nodo(); break;
     case D_FILAS: { const char *p = t; int v; if (entero(&p, &v)) can_filas(v); break; }
+    case D_PRUN: pru_guarda(t); break;
     case D_HTXT: case D_HCLAVE: his_acepta(a, t); break;
     case D_EFN: efe_nombre(arg, t); break;
     case D_INN: if (g_isel < g_nin) ins_nombre(g_isel, t); break;
@@ -76,8 +77,8 @@ static void accion(int a, int v, int mx, int my)
     case A_ANADE: nuevo_pide(v); break;
     case A_VISTA: g_vista = v; arbol(); ajustes_guarda(); if ((g_pest == PE_TEXTO && v == 0) || (g_pest == PE_GEN && v < 2)) elige(&g_sel, PE_MAPA, 0); if (g_sel.tipo == N_NADA || ((g_sel.tipo == N_DIB || g_sel.tipo == N_COD) && !v)) elige(&g_no[0], PE_VER, 0); break;
     case A_PEST: elige_pest(v, 0); break;
-    case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
-    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
+    case A_JUGAR: g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_JUGAR); break;
+    case A_JUGAR_NIVEL: if (g_sel.tipo == N_NIVEL) { cpy(g_prueba_n, g_sel.n, sizeof g_prueba_n); g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); } break;
     case A_JUEGO: if (g_j.pausa) nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; break;
     case A_PAUSA: if (!g_j.jugando) { accion(A_JUGAR, 0, 0, 0); break; } if (g_j.pausa) { nj_orden(NJ_SIGUE, 0); g_foco_juego = 1; } else { nj_orden(NJ_PAUSA, 0); g_foco_juego = 0; } break;
     case A_PASO: nj_orden(NJ_PASO, 0); g_foco_juego = 0; break;
@@ -112,7 +113,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) (void)his_accion(a, v); break;
+    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v)) (void)pru_accion(a, v); break;
     }
 }
 
@@ -232,10 +233,10 @@ static int est_tick(void)
     { static int pa; int q = g_j.jugando | g_j.pausa << 1 | g_j.repite << 2 | g_j.cargando << 3; if (q != pa) { pa = q; g_ver++; } if (rap && g_j.pausa) g_ver++; }
     mando(f);
     if (hay_proy() && !g_dlg.si) { if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) accion(A_PAUSA, 0, 0, 0); if (recien_(0x41)) accion(A_PASO, 0, 0, 0); if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
-    static struct nj_res r; int e = nj_trabajo(&pct, &r);
+    static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
     if (hay_proy()) {
-        son_tick(); if (g_toca && g_pest == PE_SON && !(g_j.seq & 1)) g_ver++;
+        pru_mira(); son_tick(); if (g_toca && g_pest == PE_SON && !(g_j.seq & 1)) g_ver++;
         vuelca(0);
         if (g_monta_luego && !g_monta) { int p = g_monta_luego; g_monta_luego = 0; monta(p); }
         /* lo que se cambia, a la partida: cuando se suelta la barra o se para de escribir */

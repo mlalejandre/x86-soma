@@ -114,6 +114,20 @@ marcan. Los tuyos, con «Un texto tuyo», se usan en el código como `texto(TX_N
 En «El juego»: uno o dos jugadores, vidas, cuántas veces se puede continuar, desde dónde se sigue al perder una vida, el menú, la imagen del
 título y las escenas del principio y del final.
 
+## Que SOMA lo juegue solo
+
+En «El juego», pestaña **Pruebas**, SOMA juega cada nivel a toda velocidad, miles de veces, hasta que lo pasa o se le acaba el tiempo.
+
+- En verde, los niveles que se pueden pasar, y en cuánto. **Ver** enseña esa partida en el juego.
+- En rojo, los que no ha conseguido. El dibujo de abajo marca por dónde ha andado y dónde lo matan: si todo acaba en el mismo foso, es que no
+  se puede saltar. También puede ser que el nivel sea difícil: prueba «A fondo».
+- Dice si algún cuadro no ha dado tiempo a hacerse.
+- **Demo** pone esa partida en el título, para cuando no juega nadie, como en las recreativas.
+- **Guardar lo jugado** guarda tu propia partida desde que empezó el nivel. Cada vez que pruebes, se repite: si cambias algo y ya no se puede pasar
+  igual, te lo dice.
+
+Sabe jugar a los juegos hechos con `juego_completo()`. No encuentra los fallos que se ven: eso hay que mirarlo.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:

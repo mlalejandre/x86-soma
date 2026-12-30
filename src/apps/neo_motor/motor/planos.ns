@@ -68,6 +68,7 @@ def mueve_plano(n: u16, x: i16, y: i16):
     fila = y >> 4 if p.alto > 32 else 0
     if col != p.col or fila != p.fila:
         if abs(col - p.col) >= TIRAS_PLANO or abs(fila - p.fila) >= 16:
+            _olvida(p)
             for i in range(TIRAS_PLANO):
                 _pide(p, s, col + i, fila)
         else:
@@ -96,6 +97,15 @@ def mueve_plano(n: u16, x: i16, y: i16):
         k += 1
         if k == TIRAS_PLANO:
             k = 0
+
+# SOMA_1417_NEOGEO_PRUEBAS: lo que estaba pedido de un plano que se va a escribir entero ya no hace falta (y no cabria)
+def _olvida(p: Plano):
+    j: u16 = 0
+    for i in range(_nccol):
+        if _ccol[i].plano != p:
+            if i != j: _ccol[j] = _ccol[i]
+            j += 1
+    _nccol = j
 
 def _pide(p: Plano, s: u16, col: i16, fila: i16):
     if _nccol >= 72:

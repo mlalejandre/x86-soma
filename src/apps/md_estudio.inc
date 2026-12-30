@@ -77,7 +77,7 @@ const char *nj_base(void) { return py_base(); }
 int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla)
 {
     md_app_init();
-    if (g_dc.estado == 1 || op < 3 || op > 5) return 0;
+    if (g_dc.estado == 1 || op < 3 || op > 6) return 0;
     if (g_dc.prev) kfree(g_dc.prev);
     memset(&g_dc, 0, sizeof g_dc);
     cpy(g_dc.titulo, nombre, sizeof g_dc.titulo); cpy(g_dc.carpeta, carpeta, sizeof g_dc.carpeta); g_dc.consola = JT_NG; g_dc.sis = DECO_NG; g_dc.cat = g_dc.lib = -1; g_dc.estudio = 1;
@@ -86,6 +86,7 @@ int nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plan
     g_nj_t0 = timer_get_uptime_ms();
     return dc_empieza(op);
 }
+void nj_cancela(void) { if (g_dc.estudio && g_dc.estado == 1) g_dc.cancelar = 1; }   /* SOMA_1417 */
 int nj_trabajo(int *pct, struct nj_res *r)
 {
     if (!g_dc.estudio) return 0;

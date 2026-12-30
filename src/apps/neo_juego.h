@@ -31,9 +31,10 @@ void nj_mira(int si);
 int  nj_ram(uint8_t *o);
 void nj_ram_pon(uint32_t dir, uint32_t v, int bytes);   /* dir desde $100000 */
 
-/* los trabajos, uno cada vez. op 3: proyecto nuevo (nombre, plantilla); 4: montar; 5: y exportar los chips. 1 si empieza */
+/* los trabajos, uno cada vez. op 3: proyecto nuevo (nombre, plantilla); 4: montar; 5: y exportar los chips; 6: probarlo solo (neo_prue.h). 1 si empieza */
 int  nj_trabaja(int op, const char *carpeta, const char *nombre, const char *plantilla);
 struct nj_res { int op, r; char err[300]; uint32_t instrucciones, avisos, tam, ms; };
+void nj_cancela(void);
 int  nj_trabajo(int *pct, struct nj_res *r);   /* 0 nada; 1 en marcha; 2 acaba de acabar (una sola vez) */
 const char *nj_base(void);                /* donde van los proyectos: /usuario/neogeo, o /tmp/neogeo sin la unidad del usuario */
 #endif

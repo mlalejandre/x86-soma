@@ -47,7 +47,7 @@ static uint8_t g_sp[48]; static int g_nsp, g_sp_espera, g_can_pend; static uint3
 static struct { int x, w, min, max; } g_ed[64];                           /* las barras de efectos e instrumentos */
 static void son_mete(const uint8_t *o, int n) { if (g_nsp + n > (int)sizeof g_sp) g_nsp = 0; for (int i = 0; i < n; i++) g_sp[g_nsp++] = o[i]; }
 static int sala_lista(void) { if (!g_sala || !g_j.puesto || !g_j.jugando || !g_dir_sala) return 0; if (!g_ram) g_ram = (uint8_t *)kmalloc(65536); return g_ram && nj_ram(g_ram) && g_ram[g_dir_sala & 0xFFFF] == 0xA5; }
-static void sala_abre(void) { if (g_j.puesto && g_j.jugando && g_sala) { if (g_j.pausa) nj_orden(NJ_SIGUE, 0); return; } g_sala = 1; g_prueba_n[0] = g_prueba_e[0] = 0; g_prueba_x = -1; g_foco_juego = 0; monta(M_SONIDO); }
+static void sala_abre(void) { if (g_j.puesto && g_j.jugando && g_sala) { if (g_j.pausa) nj_orden(NJ_SIGUE, 0); return; } g_sala = 1; g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_prueba_x = -1; g_foco_juego = 0; monta(M_SONIDO); }
 static void son_nota(int cl, int inst, int nota, int vol, int dura)       /* una nota suelta; en las voces, inst dice cual */
 {
     uint8_t o[6] = { 5, (uint8_t)(cl == 0 ? 3 : cl == 1 ? 6 : 12), (uint8_t)(cl == 2 ? 0 : inst), (uint8_t)vol, (uint8_t)dura, (uint8_t)(cl == 2 ? inst : nota) }; g_nsp = 0; son_mete(o, 6); sala_abre();
@@ -55,7 +55,7 @@ static void son_nota(int cl, int inst, int nota, int vol, int dura)       /* una
 static void son_para(void) { g_toca = 0; uint8_t o = 1; g_nsp = 0; if (g_sala && g_j.jugando) son_mete(&o, 1); }
 static void cancion_toca(const char *n, int desde)
 {
-    cpy(g_can_n, n, sizeof g_can_n); g_can_de = desde; g_toca = 1; g_can_i = en_lista(&g_lca, n); g_nsp = 0; g_tocar_al_montar = 1; if (g_sala && g_j.jugando) { if (g_j.pausa) nj_orden(NJ_SIGUE, 0); monta(M_VIVO); } else { g_sala = 1; g_prueba_n[0] = g_prueba_e[0] = 0; g_foco_juego = 0; monta(M_SONIDO); }
+    cpy(g_can_n, n, sizeof g_can_n); g_can_de = desde; g_toca = 1; g_can_i = en_lista(&g_lca, n); g_nsp = 0; g_tocar_al_montar = 1; if (g_sala && g_j.jugando) { if (g_j.pausa) nj_orden(NJ_SIGUE, 0); monta(M_VIVO); } else { g_sala = 1; g_prueba_n[0] = g_prueba_e[0] = g_prueba_g[0] = 0; g_foco_juego = 0; monta(M_SONIDO); }
 }
 static void efecto_toca(int i) { uint8_t o = (uint8_t)(0x20 + i); g_nsp = 0; son_mete(&o, 1); sala_abre(); }
 static int can_donde(int *ord, int *fila);

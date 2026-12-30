@@ -174,7 +174,7 @@ static void trazo_acaba(void)
     if ((q == 1 || q == 2 || q == 3) && g_trazo_n) niv_escribe(0);
     g_trazo_n = 0;
 }
-static void desde_aqui(int px, int py) { cpy(g_prueba_n, g_n.n, sizeof g_prueba_n); int h = 32; for (int i = 0; i < g_n.no; i++) { struct persj *p = pers_lee(g_n.o[i].q); if (p && p->modo <= 1) { h = p->fh; break; } } g_prueba_x = px / 16 * 16; g_prueba_y = (py / 16 + 1) * 16 - h; if (g_prueba_y < 0) g_prueba_y = 0; empieza_a_jugar(M_NIVEL); }
+static void desde_aqui(int px, int py) { g_prueba_e[0] = g_prueba_g[0] = 0; cpy(g_prueba_n, g_n.n, sizeof g_prueba_n); int h = 32; for (int i = 0; i < g_n.no; i++) { struct persj *p = pers_lee(g_n.o[i].q); if (p && p->modo <= 1) { h = p->fh; break; } } g_prueba_x = px / 16 * 16; g_prueba_y = (py / 16 + 1) * 16 - h; if (g_prueba_y < 0) g_prueba_y = 0; empieza_a_jugar(M_NIVEL); }
 static int mapa_clic(int mx, int my)
 {
     if (!g_n.m || !igual(g_n.n, g_sel.n)) return 0;

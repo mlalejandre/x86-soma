@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1085 documentos.
+1086 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1417 | [SOMA prueba el juego solo](PARCHE_1417_NEOGEO_PRUEBAS.md) |
 | 1416 | [la historia, los textos y la partida en el estudio](PARCHE_1416_NEOGEO_HISTORIA.md) |
 | 1415 | [la partida entera](PARCHE_1415_NEOGEO_PARTIDA.md) |
 | 1414 | [música, efectos e instrumentos](PARCHE_1414_NEOGEO_MUSICA.md) |

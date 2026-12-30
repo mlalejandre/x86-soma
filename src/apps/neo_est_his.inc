@@ -85,7 +85,7 @@ static int pinta_pagina(int x, int y, int w, int i, int idi)              /* w x
     static uint8_t b[600]; int n = parte437(t, ANCHO_ESCENA(p->quien[0] != 0), b, (int)sizeof b), a = 0, f = 0, max = caja ? 3 : 8; while (a <= n) { int e = a; while (e < n && b[e] != 10) e++; if (f < max) letras_en(x, y, w, p->quien[0] ? 8 : 3, (caja ? 21 : 9) + f * 2, b + a, e - a); else sobra++; f++; a = e + 1; }
     return sobra;
 }
-static void escena_prueba(void) { cpy(g_prueba_e, g_sel.n, sizeof g_prueba_e); g_prueba_n[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); }
+static void escena_prueba(void) { cpy(g_prueba_e, g_sel.n, sizeof g_prueba_e); g_prueba_n[0] = g_prueba_g[0] = 0; g_prueba_x = -1; empieza_a_jugar(M_NIVEL); }
 static void pinta_escena_ed(int x, int y, int w, int h)
 {
     idi_lee(); if (!esc_lee(g_sel.n)) return; if (g_hsel < 0) g_hsel = 0;
