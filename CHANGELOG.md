@@ -121,6 +121,12 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1402_NEOGEO_BIOS -->
+### La Neo Geo juega sin la BIOS de SNK (1402)
+
+- SOMA trae una BIOS de Neo Geo propia, escrita desde cero. Se usa sola si no tienes otra, y siempre con `megadrive neogeo bios soma`.
+- Si un juego hace algo imposible, esa BIOS enseña el motivo, los registros y la pila en vez de colgarse.
+
 <!-- SOMA_1401_NEOGEO_INSPECTOR -->
 ### El inspector de Neo Geo (1401)
 

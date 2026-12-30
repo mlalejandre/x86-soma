@@ -413,6 +413,7 @@ static const char *const NG_PIEZAS[] = {
 static int ng_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)e; (void)rom; (void)tam; (void)region; (void)ruta; return -2; }
 /* SOMA_694_NEOGEO_ZIP: lo que se monta a partir de los .zip (vive lo que dure el juego; se suelta al cargar otro) */
 static uint8_t *g_ng_juego, *g_ng_bios[NGP_N];
+static int g_ng_soma;                                                  /* SOMA_1402: se juega con la BIOS de SOMA */
 static void ng_suelta(void)
 {
     if (!emu_libera) return;
@@ -467,6 +468,16 @@ static int ng_e_carga_piezas(void *e, uint8_t *rom, uint32_t tam, const uint8_t 
         pz[NGP_BIOS] = 0; pt[NGP_BIOS] = 0;
         if (!emu_reserva || ng_bios_zip(z, nz, pz, pt, &mvs, pref)) return -2;
     }
+    g_ng_soma = 0;
+    if (emu_reserva && ((region >= 0 && (region & EMU_NG_SOMA)) || !ng_pieza_valida(NGP_BIOS, pz[NGP_BIOS], pt[NGP_BIOS]))) {   /* SOMA_1402_NEOGEO_BIOS */
+        uint8_t *b = (uint8_t *)emu_reserva(NG_BIOS_TAM), *fx = (uint8_t *)emu_reserva(NG_SFIX_TAM);
+        if (!b || !fx) { if (b) emu_libera(b); if (fx) emu_libera(fx); return -2; }
+        ng_bios_soma(b, fx);
+        for (int i = 0; i < 2; i++) if (g_ng_bios[i]) emu_libera(g_ng_bios[i]);
+        g_ng_bios[NGP_BIOS] = b; g_ng_bios[NGP_SFIX] = fx;
+        pz[NGP_BIOS] = b; pt[NGP_BIOS] = NG_BIOS_TAM; pz[NGP_SFIX] = fx; pt[NGP_SFIX] = NG_SFIX_TAM;
+        mvs = pref == EMU_NG_MVS; g_ng_soma = 1;
+    }
     if (ngz_es_zip(rom, tam)) {                                         /* el juego, como lo guarda MAME */
         static struct ngz_ent x[NGZ_MAX];
         int nx = ngz_lista(rom, tam, x, NGZ_MAX);
@@ -510,7 +521,12 @@ static void ng_e_salida(void *e, int frec) { ng_son_pon_salida(&((struct ng *)e)
 static int ng_e_saca(void *e, int16_t *o, int max) { return ng_son_saca(&((struct ng *)e)->son, o, max); }
 static int ng_e_pal(void *e) { (void)e; return 0; }
 static const char *ng_e_titulo(void *e) { return ((struct ng *)e)->titulo; }
-static const char *ng_e_region(void *e) { return ((struct ng *)e)->mvs ? "MVS (recreativa), 59 Hz" : "AES (consola), 59 Hz"; }
+static const char *ng_e_region(void *e)
+{
+    int m = ((struct ng *)e)->mvs;
+    if (g_ng_soma) return m ? "MVS (recreativa), BIOS de SOMA, 59 Hz" : "AES (consola), BIOS de SOMA, 59 Hz";   /* SOMA_1402 */
+    return m ? "MVS (recreativa), 59 Hz" : "AES (consola), 59 Hz";
+}
 static uint32_t ng_e_est_tam(void) { return ng_estado_tam(); }
 static uint32_t ng_e_est_guarda(void *e, uint8_t *b, uint32_t cap) { return ng_estado_guarda((const struct ng *)e, b, cap); }
 static int ng_e_est_carga(void *e, const uint8_t *b, uint32_t n) { return ng_estado_carga((struct ng *)e, b, n); }
@@ -528,10 +544,10 @@ static const char *ng_no_juega(const uint8_t *rom, uint32_t tam)
         static struct ngz_ent x[NGZ_MAX]; int nx = ngz_lista(rom, tam, x, NGZ_MAX);
         if (nx <= 0) return "El .zip est\303\241 da\303\261ado.";
         if (!ngz_tam_neo(x, nx)) return "En ese .zip no est\303\241n todos los chips de un juego de Neo Geo (o est\303\241n cifrados).";
-        return "Falta la BIOS de la Neo Geo (neogeo.zip, neo-epo.bin, sp-s2.sp1, uni-bios...) en la carpeta roms/neogeo, o un chip del .zip no cuadra con su CRC.";
+        return "Un chip del .zip no cuadra con su CRC, o no cabe.";   /* SOMA_1402: la BIOS ya no falta nunca */
     }
     if (ng_neo_cabecera(rom, tam, &h)) return "No es un archivo .neo completo.";
-    return "Falta la BIOS de la Neo Geo: copia la tuya (neo-epo.bin, sp-s2.sp1, uni-bios...) en la carpeta roms/neogeo.";
+    return "La Neo Geo no ha podido arrancar este juego, ni con la BIOS de SOMA.";
 }
 #endif
 static const char *const NG_CTRL[][2] = {

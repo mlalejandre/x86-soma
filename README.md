@@ -25,7 +25,7 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > descargan solas, más de 60 juegos libres que se bajan y se juegan con un clic, y una bienvenida que guía paso a paso. Lee
 > carpetas con miles de ROM sin pararse, también dentro de `.zip`. Además: pídele a SOMA «quiero jugar al Sonic»; crea juegos de
 > Mega Drive en Python con la IA; y el **Deconstructor** desmonta un juego de Game Boy o Mega Drive en código, gráficos y música,
-> y lo vuelve a montar. El MSX trae la BIOS libre C-BIOS; las demás BIOS (ColecoVision, Neo Geo, CPC, C64) las pones tú, y SOMA
+> y lo vuelve a montar. El MSX trae la BIOS libre C-BIOS; la Neo Geo, una propia de SOMA; las demás BIOS (ColecoVision, CPC, C64) las pones tú, y SOMA
 > te dice cuál falta. Detalle en *Consolas* (más abajo) y en [CHANGELOG.md](CHANGELOG.md).
 
 <!-- SOMA_650_CI_MAC -->
@@ -710,7 +710,7 @@ En x86_64 cada partida se emula en su propio proceso aislado de ring 3: una ROM 
 | **NES / Famicom** | `.nes` | 6502 con todas sus instrucciones, PPU punto a punto, los 5 canales de sonido, mapeadores 0, 1, 2, 3, 4, 7, 11, 66 y 71 | **nestest**, **instr_test**, **ppu_vbl_nmi**, **apu_test**, **mmc3_test**, **sprite_hit** (pruebas públicas de la comunidad) |
 | **Super Nintendo / Super Famicom** | `.sfc` `.smc` `.swc` `.fig` | 65C816, SPC700, DMA y HDMA, PPU con los modos 0 a 7 (modo 7, mosaico, ventanas, suma de colores, alta resolución, entrelazado), DSP de 8 voces con eco; LoROM, HiROM y ExHiROM | **5,3 millones** de pruebas de **SingleStepTests** (las dos CPU, ciclo a ciclo), las demos de PeterLemon contra sus capturas, el DSP contra el de blargg |
 | **Atari 2600 (VCS)** | `.a26` `.bin` | 6507, TIA por relojes de color (jugadores, misiles, bola, campo de juego, HMOVE, colisiones) y su sonido, RIOT; cartuchos 1K/2K/4K, F8, F6, F4 (+SuperChip), FA, E0, E7 y 3F; NTSC, PAL y SECAM | ROM de prueba propia (F8 con temporizador, píxel a píxel); juegos caseros libres (Atomchess, 2048, Snake)  <!-- SOMA_690_ATARI2600 --> |
-| **Neo Geo (AES y MVS)** | `.neo` `.zip` (MAME)  <!-- SOMA_694_NEOGEO_ZIP --> | 68000, Z80, LSPC (381 sprites con contracción y encadenado, capa fija, paletas, temporizador de línea), YM2610 (FM, SSG, ADPCM-A y B)  <!-- SOMA_693_NEOGEO_SONIDO -->; **con tu BIOS** (`neogeo.zip`, `neo-epo.bin`, `sp-s2.sp1`, `uni-bios`...) en `roms/neogeo`; los cifrados (CMC) aún no | ROM y BIOS de prueba propias en código máquina (píxel a píxel, interrupciones, Z80, tonos y muestras del YM2610)  <!-- SOMA_692_NEOGEO --> |
+| **Neo Geo (AES y MVS)** | `.neo` `.zip` (MAME)  <!-- SOMA_694_NEOGEO_ZIP --> | 68000, Z80, LSPC (381 sprites con contracción y encadenado, capa fija, paletas, temporizador de línea), YM2610 (FM, SSG, ADPCM-A y B)  <!-- SOMA_693_NEOGEO_SONIDO -->; con la BIOS de SOMA o **con la tuya** (`neogeo.zip`, `neo-epo.bin`, `sp-s2.sp1`, `uni-bios`...) en `roms/neogeo`; los cifrados (CMC) aún no | ROM y BIOS de prueba propias en código máquina (píxel a píxel, interrupciones, Z80, tonos y muestras del YM2610)  <!-- SOMA_692_NEOGEO --> |
 | **SG-1000 / SC-3000** | `.sg` `.sc` | Z80, TMS9918A (los cuatro modos, 32 sprites con el límite de 4 por línea, colisión), SN76489AN, mapeador de Sega y RAM de cartucho; pausa | ROM de prueba propia en Z80 (píxel a píxel); un programa hecho con devkitSMS/SGlib  <!-- SOMA_703_SG1000 --> |
 | **ColecoVision** | `.col` `.cv` | Z80, TMS9928A, SN76489AN, mandos con teclado numérico (cifras, * y #), MegaCart; **con tu BIOS** (`colecovision.rom`, 8 KB) en `roms/bios` | Cartucho y BIOS mínima de prueba en Z80; un programa hecho con devkitSMS/SGlib para ColecoVision  <!-- SOMA_704_COLECOVISION --> |
 | **MSX** | `.rom` (con cabecera AB) `.mx1` | Z80 (con la espera del M1), TMS9918A, AY-3-8910, PPI y slots, teclado entero (el del PC) y joysticks; cartuchos sin mapeador y MegaROM Konami, Konami SCC (con el SCC), ASCII 8 y ASCII 16; con la BIOS libre **C-BIOS**, que viene con SOMA (o la tuya, `MSX.ROM`, en `roms/bios`)  <!-- SOMA_741_CBIOS --> | Cartucho y BIOS mínima de prueba en Z80; arranca con C-BIOS (su logotipo y su pantalla de texto)  <!-- SOMA_705_MSX --> |
@@ -881,6 +881,7 @@ El núcleo propio respeta el filtro de llamadas del proceso (883); ver `docs/PAR
 Los juegos de Neo Geo en .zip se reconocen por todos sus archivos (884); ver `docs/PARCHE_884_NEOGEO_ZIP.md`.  <!-- SOMA_884_NEOGEO_ZIP -->
 La Neo Geo reduce los sprites con la tabla de la placa, tiene modo sombra y admite cartuchos de hasta 174 MiB, el máximo de la máquina (1400); ver `docs/PARCHE_1400_NEOGEO_VIDEO.md`.  <!-- SOMA_1400_NEOGEO_VIDEO -->
 `megadrive inspector` mide lo que un juego de Neo Geo gasta de la consola (1401); ver `docs/PARCHE_1401_NEOGEO_INSPECTOR.md`.  <!-- SOMA_1401_NEOGEO_INSPECTOR -->
+La Neo Geo trae una BIOS propia de SOMA, que se usa si no tienes la tuya (1402); ver `docs/PARCHE_1402_NEOGEO_BIOS.md`.  <!-- SOMA_1402_NEOGEO_BIOS -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
@@ -1314,9 +1315,9 @@ viñeta), LCD o píxel art (Scale2x/3x); se calcula en el proceso aislado de cad
 Con el **Atari 2600**, encima del juego aparecen los interruptores de la consola (Reset, Select, las dos dificultades y
 color o blanco y negro), los **paddles** se juegan con el ratón y se puede elegir NTSC, PAL o SECAM.  <!-- SOMA_691_ATARI_MANDOS -->
 
-Las consolas que necesitan la BIOS de la máquina de verdad (ColecoVision, Neo Geo, Amstrad CPC y Commodore 64) lo dicen **antes**
+Las consolas que necesitan la BIOS de la máquina de verdad (ColecoVision, Amstrad CPC y Commodore 64) lo dicen **antes**
 de jugar: un punto ámbar en su icono y, en su ficha, qué archivo falta y dónde ponerlo. SOMA no las trae porque tienen derechos de
-autor. La Game Boy Advance, la Neo Geo Pocket, el Neo Geo CD y el Mega-CD funcionan con una BIOS propia de SOMA.  <!-- SOMA_747_GUIA -->
+autor. La Game Boy Advance, la Neo Geo, la Neo Geo Pocket, el Neo Geo CD y el Mega-CD funcionan con una BIOS propia de SOMA.  <!-- SOMA_747_GUIA -->
 
 Lo que aún no: los cartuchos de Super Nintendo con chips especiales (Super FX, SA-1, DSP-1...), que al abrirlos dicen qué chip
 llevan, los mapeadores de NES menos comunes (MMC5, VRC...) y las recreativas.

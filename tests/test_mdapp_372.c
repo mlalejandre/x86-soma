@@ -1159,6 +1159,9 @@ int main(int argc, char **argv)
             { char o[300]; o[0] = 0; md_cmd("neogeo mvs", o, sizeof o); CK(g_ng_modo == 2 && strstr(o, "MVS"), "SOMA_724: megadrive neogeo mvs");
               o[0] = 0; md_cmd("neogeo", o, sizeof o); CK(strstr(o, "recreativa") != 0, "SOMA_724: megadrive neogeo lo dice");
               o[0] = 0; md_cmd("inspector", o, sizeof o); CK(strstr(o, "mide juegos de Neo Geo") && !g_insp, "SOMA_1401: megadrive inspector sin un juego de Neo Geo lo explica");
+              o[0] = 0; md_cmd("neogeo bios soma", o, sizeof o); CK(strstr(o, "BIOS de SOMA") && ng_pref(&EMU_NG) == (EMU_NG_MVS | EMU_NG_SOMA) && ng_pref(&EMU_MD) == 0, "SOMA_1402: megadrive neogeo bios soma");
+              g_ng_soma = g_ng_modo = 0; g_conf_listo = 0; conf_carga(); CK(g_ng_soma == 1 && g_ng_modo == 2, "SOMA_1402: y se guarda");
+              o[0] = 0; md_cmd("neogeo bios mia", o, sizeof o); CK(!g_ng_soma && strstr(o, "tu BIOS"), "SOMA_1402: y la del jugador");
               o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); }
             g_ng_modo = 0; { const char *b = "IMAGEN 0\nNEOGEO 2\n"; vfs_write(CONF_IMG, b, (uint32_t)strlen(b)); }
             g_init = 0; g_conf_listo = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");   /* SOMA_913: como al arrancar otra vez */
@@ -1761,7 +1764,7 @@ int main(int argc, char **argv)
           g_cur = g_sep - 1; g_cur_vis = 1; jt_tecla(14); CK(g_cur >= g_sep, "SOMA_747: con la flecha abajo se pasa a los del catalogo");
           jt_tecla(16); CK(g_cur < g_sep, "SOMA_747: y con la de arriba se vuelve"); g_scroll = g_scroll_v = 0; }
         borra_f("/usuario/roms/bios/colecovision.rom"); borra_f("/modelos/roms/bios/colecovision.rom"); memset(g_bios_t, 0, sizeof g_bios_t);
-        CK(bios_falta(JT_CV) && bios_falta(JT_C64) && !bios_falta(JT_MSX) && !bios_falta(JT_GBA) && !bios_falta(JT_MD), "SOMA_747: falta la BIOS de la ColecoVision y la del C64 (la del MSX la trae SOMA)");
+        CK(bios_falta(JT_CV) && bios_falta(JT_C64) && !bios_falta(JT_MSX) && !bios_falta(JT_GBA) && !bios_falta(JT_MD) && !bios_falta(JT_NG), "SOMA_747: falta la BIOS de la ColecoVision y la del C64 (la del MSX la trae SOMA)");
         g_jv = JT_CV; g_modo = MO_CONSOLA; g_cons_scroll = 0;
         CK(hay_texto("hace falta su BIOS") && hay_texto("colecovision.rom"), "SOMA_747: la ficha de la consola dice que BIOS falta y donde va");
         foto("747_falta_bios");

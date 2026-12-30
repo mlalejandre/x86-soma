@@ -403,7 +403,7 @@ static int g_cuenta[JT_N + 1][2]; static int g_cuenta_ok;               /* SOMA_
 static const struct emu_sis *sis_de(int consola) { for (int k = 0; EMU_SISTEMAS[k]; k++) if (jt_consola_por_nombre(EMU_SISTEMAS[k]->nombre) == consola) return EMU_SISTEMAS[k]; return 0; }
 static int bios_obligada(const struct emu_sis *s)
 {
-    if (!s || !s->piezas || !s->piezas[0] || s == &EMU_GBA) return 0;    /* la Game Boy Advance: SOMA hace de BIOS */
+    if (!s || !s->piezas || !s->piezas[0] || s == &EMU_GBA || s == &EMU_NG) return 0;    /* la Game Boy Advance: SOMA hace de BIOS; SOMA_1402: y la Neo Geo, con la suya */
     for (const char *p = s->piezas[0]; *p; ) {                           /* el MSX: trae C-BIOS, que es libre */
         if (*p == '*') p++;
         char nom[64]; uint32_t k = 0; while (*p && *p != '|' && k + 1 < sizeof nom) nom[k++] = *p++;

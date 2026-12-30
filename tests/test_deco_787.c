@@ -111,7 +111,8 @@ int main(int argc, char **argv)
     nA = 0;
     struct deco_res r; char err[256] = "";
     { uint32_t g = g_bn; g_bn = 0; int x0 = deco_deshace(DECO_NG, neo, N, "Prueba", 0, &ES, &r, err, sizeof err);
-      CHECK(x0 == DECO_E_BIOS && strstr(err, "BIOS de la Neo Geo")); g_bn = g; for (int i = 0; i < nA; i++) free(A[i].d); nA = 0; err[0] = 0; }
+      CHECK(!x0 && r.identica && texto("cobertura.txt") && strstr(texto("cobertura.txt"), "con la BIOS de SOMA")); if (!x0) deco_res_libera(&r); g_bn = g;   /* SOMA_1402_NEOGEO_BIOS */
+      for (int i = 0; i < nA; i++) free(A[i].d); nA = 0; err[0] = 0; }
     int x = deco_deshace(DECO_NG, neo, N, "Prueba de Neo Geo", 0, &ES, &r, err, sizeof err);
     if (x) printf("   deshace: %d %s\n", x, err);
     printf("   %u archivos de codigo, %u instrucciones, %u datos; %u hojas (%u letras, %u sprites), %u fotos, %u musicas\n",

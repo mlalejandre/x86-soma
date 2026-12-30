@@ -1,7 +1,7 @@
 /* SOMA_787_DECO_NG: la Neo Geo en el Deconstructor (ver deco.h). Un juego de Neo Geo es un .neo: una cabecera de 4 KB y detras sus
  * ROM: P (el programa del 68000), S (la capa fija), M (el programa del Z80, el del sonido), V1 y V2 (las muestras ADPCM) y C (los
  * sprites). Como en la Mega Drive (deco_md.c, de donde sale lo del 68000) y la Master System (el Z80):
- *  1. Se juega con la BIOS del jugador (deco_pide_bios; SOMA no trae ninguna), 30 segundos con el mando a ratos (Start, A, B, C, D)
+ *  1. Se juega con la BIOS del jugador (deco_pide_bios; SOMA_1402: si no hay, con la de SOMA), 30 segundos con el mando a ratos (Start, A, B, C, D)
  *     y luego por ramas. ng.c avisa de cada instruccion del 68000 y del Z80.
  *  2. P: un archivo por cada 64 KB (codigo/p_XX.asm), con la direccion en que se ve: el primer mega en $000000 y el segundo en
  *     $200000 (los demas megas, los bancos que se cambian, como datos en un archivo aparte). Lo ejecutado y lo que se sigue de ahi
@@ -40,6 +40,7 @@ struct cap {
     uint32_t nejec, ejec_base, nzejec, cuadros_expl, tramos, tramos_nuevos, ramas;
     uint32_t estaticos, vectores, tablas, entradas, zestaticos;
     struct tabla *tab; uint32_t ntab, tab_cap; uint8_t *tabmap;
+    uint8_t *bios;                                                    /* SOMA_1402: se jugo con la de SOMA (0: con la del jugador) */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -134,7 +135,10 @@ static int juega(struct cap *c, const struct deco_es *es)
     struct ng *s = c->s;
     uint32_t bn = 0;
     const uint8_t *bios = deco_pide_bios ? deco_pide_bios("neo-geo.rom", &bn) : 0;
-    if (!bios || !ng_pieza_valida(NGP_BIOS, bios, bn)) return DECO_E_BIOS;
+    if (!bios || !ng_pieza_valida(NGP_BIOS, bios, bn)) {                /* SOMA_1402_NEOGEO_BIOS: la de SOMA */
+        if (!(c->bios = (uint8_t *)deco_alloc(NG_BIOS_TAM))) return DECO_E_MEMORIA;
+        ng_bios_soma(c->bios, 0); bios = c->bios; bn = NG_BIOS_TAM;
+    }
     const uint8_t *pz[NGP_N] = { bios, 0, 0, 0 }; uint32_t ptam[NGP_N] = { bn, 0, 0, 0 };
     if (ng_carga(s, c->todo, c->todo_n, pz, ptam, 0)) return DECO_E_ROM;
     if (s->p_swap) return DECO_E_ROM;                                  /* una ROM P con los bytes de cada palabra cambiados: no se desmonta */
@@ -536,7 +540,7 @@ static int cobertura(struct cap *c, struct mfs *m, const uint32_t *cob, const ui
     for (uint32_t i = 0; i < c->n; i++) if (bit(c->ini, i)) ej++;
     tx_pon(&t, "# cobertura.txt: cu\303\241nto del juego ha entendido el Deconstructor de SOMA\n\n");
     tx_pon(&t, "c\303\263mo se jug\303\263:\n");
-    tx_pon(&t, "  con tu BIOS, 30 segundos con el mando a ratos (1.800 cuadros)\n");
+    tx_pon(&t, c->bios ? "  con la BIOS de SOMA" : "  con tu BIOS"); tx_pon(&t, ", 30 segundos con el mando a ratos (1.800 cuadros)\n");
     tx_pon(&t, "  y despu\303\251s, explorando por ramas: "); tx_num(&t, c->cuadros_expl); tx_pon(&t, " cuadros en "); tx_num(&t, c->tramos);
     tx_pon(&t, " tramos de 4 s; "); tx_num(&t, c->tramos_nuevos); tx_pon(&t, " dieron c\303\263digo nuevo y de ellos salieron "); tx_num(&t, c->ramas);
     tx_pon(&t, " ramas (partidas guardadas)\n");
@@ -615,7 +619,7 @@ static const char *const LEEME =
     "musica/        lo que son\303\263, por escenas, en WAV.\n"
     "cobertura.txt  cu\303\241nto del programa es c\303\263digo, tablas o datos, y c\303\263mo se explor\303\263.\n"
     "vista_previa.png  un vistazo.\n\n"
-    "La BIOS de la Neo Geo no est\303\241 en esta carpeta: hace falta la tuya para jugar, no para montar el juego.\n"
+    "La BIOS de la Neo Geo no est\303\241 en esta carpeta: se juega con la tuya o, si no tienes, con la de SOMA.\n"
     "Solo con juegos que tengas derecho a desmontar: los libres, o los tuyos.\n";
 static void libera_cap(struct cap *c)
 {
@@ -626,6 +630,7 @@ static void libera_cap(struct cap *c)
     if (c->wav) deco_free(c->wav);
     if (c->tab) deco_free(c->tab);
     if (c->tabmap) deco_free(c->tabmap);
+    if (c->bios) deco_free(c->bios);
     for (uint32_t i = 0; i < c->nfotos; i++) deco_free(c->foto[i].px);
 }
 void deco_ng_suelta(void *cap) { struct cap *c = (struct cap *)cap; if (c) { libera_cap(c); deco_free(c); } }
@@ -663,7 +668,6 @@ int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         int x = juega(c, es);
         if (x) {
             if (x == DECO_E_ROM) derr(err, cap_err, "La Neo Geo no arranca con este juego (o su ROM P tiene los bytes cambiados de orden).", "", "");
-            else if (x == DECO_E_BIOS) derr(err, cap_err, "Falta la BIOS de la Neo Geo: copia la tuya en la carpeta roms/bios.", "", "");
             libera_cap(c); deco_free(c); return x;
         }
         *captura = c;
@@ -774,7 +778,7 @@ int deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_pon(&t, "nombre en el .neo: "); tx_pon(&t, h.nombre); tx_pon(&t, "\nfabricante: "); tx_pon(&t, h.fabricante); tx_pon(&t, "\na\303\261o: "); tx_num(&t, h.anio);
         tx_pon(&t, "\nNGH: "); tx_hex(&t, h.ngh, 4); tx_pon(&t, "\nROM: P "); tx_num(&t, h.p); tx_pon(&t, ", S "); tx_num(&t, h.s); tx_pon(&t, ", M "); tx_num(&t, h.m);
         tx_pon(&t, ", V1 "); tx_num(&t, h.v1); tx_pon(&t, ", V2 "); tx_num(&t, h.v2); tx_pon(&t, ", C "); tx_num(&t, h.c); tx_pon(&t, " bytes\n");
-        tx_pon(&t, "\n# c\303\263mo se hizo\njugado: con tu BIOS, "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con el mando a ratos, y ");
+        tx_pon(&t, "\n# c\303\263mo se hizo\njugado: con "); tx_pon(&t, c->bios ? "la BIOS de SOMA, " : "tu BIOS, "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con el mando a ratos, y ");
         tx_num(&t, c->cuadros_expl); tx_pon(&t, " explorando por ramas ("); tx_num(&t, c->ramas); tx_pon(&t, " partidas guardadas); ver cobertura.txt\n");
         tx_pon(&t, "instrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, " (del 68000 y del Z80)\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
         tx_pon(&t, "graficos: "); tx_num(&t, r->graficos); tx_pon(&t, " hojas ("); tx_num(&t, r->tiles_rom); tx_pon(&t, " letras de la capa fija y "); tx_num(&t, r->sprites); tx_pon(&t, " trozos de sprite)\nfotos: ");

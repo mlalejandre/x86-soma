@@ -108,6 +108,10 @@ void ng_cuadro(struct ng *n);
 uint32_t ng_estado_tam(void);
 uint32_t ng_estado_guarda(const struct ng *n, uint8_t *b, uint32_t cap);
 int  ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len);
+/* SOMA_1402_NEOGEO_BIOS: la BIOS de SOMA (ng_bios.s; NG_BIOS_TAM bytes) y su capa fija (letra de 8x8 en la pagina 437; 128 KB, o 0 si no
+ * se quiere), para jugar y crear sin la de la consola. El modo, AES o MVS, lo mira ella en la placa (struct ng.mvs) */
+void ng_bios_soma(uint8_t *bios, uint8_t *sfix);
+#define NG_SFIX_TAM 0x20000u
 /* SOMA_1401: empieza (1) o para (0) las medidas de n->med */
 void ng_mide(struct ng *n, int si);
 /* SOMA_1400: que casilla (0..31) y que linea de ella (0..15) salen en la linea sl de un sprite contraido a zy y de `alto` casillas;

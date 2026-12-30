@@ -1,6 +1,8 @@
 /* SOMA_692_NEOGEO: ver ng.h */
 #include <stddef.h>
 #include "ng.h"
+#include "ng_bios.h"            /* SOMA_1402_NEOGEO_BIOS */
+#include "pc_letra8.h"
 
 #define EST_MAGIA 0x31474E53u             /* "SNG1" */
 #define LINEAS 264
@@ -532,6 +534,19 @@ int ng_carga(struct ng *n, const uint8_t *rom, uint32_t tam, const uint8_t *cons
     for (uint32_t i = 0; i < sizeof n->tarjeta; i++) n->tarjeta[i] = 0xFF;
     ng_reinicia(n);
     return 0;
+}
+
+/* SOMA_1402_NEOGEO_BIOS */
+void ng_bios_soma(uint8_t *b, uint8_t *fx)
+{
+    for (uint32_t i = 0; i < NG_BIOS_TAM; i++) b[i] = i < NG_BIOS_SOMA_TAM ? NG_BIOS_SOMA[i] : 0xFF;
+    if (!fx) return;
+    cero(fx, NG_SFIX_TAM);
+    static const uint8_t COL[4] = { 0x10, 0x18, 0x00, 0x08 };             /* donde esta cada par de columnas de una casilla (ver ng_linea) */
+    for (uint32_t c = 0; c < 256; c++) for (uint32_t y = 0; y < 8; y++) for (uint32_t k = 0; k < 4; k++) {
+        uint8_t l = PC_LETRA8[c][y];
+        fx[c * 32 + COL[k] + y] = (uint8_t)(((l >> (7 - k * 2)) & 1) | ((l >> (6 - k * 2)) & 1) << 4);
+    }
 }
 
 /* ================================================================ un cuadro */

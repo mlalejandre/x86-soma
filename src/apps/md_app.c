@@ -218,6 +218,7 @@ static int lee_trozo(const char *ruta, uint64_t off, uint8_t *b, uint32_t n)
     if (g_dv.activo && iguales(ruta, g_dv.ruta)) return dv_lee(&g_dv, off, b, n);
     return lee_arch(ruta, off, b, n);
 }
+static volatile int g_ng_soma;      /* SOMA_1402_NEOGEO_BIOS: la BIOS de SOMA aunque haya otra (megadrive neogeo bios soma) */
 static volatile int g_ng_modo;      /* SOMA_724_BARRAS_NEOGEO: la Neo Geo: 0 auto (segun la BIOS), 1 AES (consola), 2 MVS (recreativa) */
 /* la pieza de la BIOS: el primero de sus nombres ("a|b|*c") que exista junto al juego o en las carpetas de las ROM.
  * *variante = 1 si el encontrado lleva * (en la Neo Geo: BIOS de recreativa) */
@@ -287,7 +288,7 @@ static int busca_bios(const struct emu_sis *s, uint32_t id, const char *ruta, ch
     return 0;
 }
 /* lo que se le dice al nucleo de la Neo Geo (para neogeo.zip, que trae varias BIOS: elige alli) */
-static int ng_pref(const struct emu_sis *s) { return s == &EMU_NG && g_ng_modo == 1 ? EMU_NG_AES : s == &EMU_NG && g_ng_modo == 2 ? EMU_NG_MVS : 0; }
+static int ng_pref(const struct emu_sis *s) { return s != &EMU_NG ? 0 : (g_ng_modo == 1 ? EMU_NG_AES : g_ng_modo == 2 ? EMU_NG_MVS : 0) | (g_ng_soma ? EMU_NG_SOMA : 0); }
 
 /* ---------------------------------------------------------------- el estado compartido con el hilo de la consola */
 enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA };
@@ -330,7 +331,7 @@ static void conf_carga(void)
     uint32_t n = 0; char *b = vfs_read_alloc(CONF_IMG, &n);             /* SOMA_695_FILTROS: el modo de imagen de la otra vez */
     if (!b) return;
     if (n >= 8 && b[0] == 'I' && b[6] == ' ' && b[7] >= '0' && b[7] < '0' + EF_N) g_filtro = b[7] - '0';
-    for (uint32_t i = 0; i + 8 < n; i++) if ((i == 0 || b[i - 1] == '\n') && b[i] == 'N' && b[i + 1] == 'E' && b[i + 6] == ' ' && b[i + 7] >= '0' && b[i + 7] <= '2') g_ng_modo = b[i + 7] - '0';   /* SOMA_724: NEOGEO n */
+    for (uint32_t i = 0; i + 8 < n; i++) if ((i == 0 || b[i - 1] == '\n') && b[i] == 'N' && b[i + 1] == 'E' && b[i + 6] == ' ' && b[i + 7] >= '0' && b[i + 7] <= '2') { g_ng_modo = b[i + 7] - '0'; g_ng_soma = b[i + 8] == 'S'; }   /* SOMA_724: NEOGEO n; SOMA_1402: y S, con la BIOS de SOMA */
     for (uint32_t i = 0; i < n; i++) {                                  /* SOMA_913: «ATAR 0|1», «RECORRIDO 0|1» */
         if (i && b[i - 1] != '\n') continue;
         if (i + 6 < n && b[i] == 'A' && b[i + 1] == 'T' && b[i + 2] == 'A' && b[i + 3] == 'R' && b[i + 4] == ' ' && (b[i + 5] == '0' || b[i + 5] == '1')) g_atar = b[i + 5] - '0';
@@ -340,7 +341,7 @@ static void conf_carga(void)
 }
 static void conf_guarda(void)                                           /* SOMA_724: el modo de imagen y el de la Neo Geo */
 {                                                                       /* (quien cambie algo sin la ventana abierta llama antes a conf_carga) */
-    char t[80]; t[0] = 0; cat(t, "IMAGEN ", sizeof t); num(t, sizeof t, g_filtro); cat(t, "\nNEOGEO ", sizeof t); num(t, sizeof t, g_ng_modo);
+    char t[80]; t[0] = 0; cat(t, "IMAGEN ", sizeof t); num(t, sizeof t, g_filtro); cat(t, "\nNEOGEO ", sizeof t); num(t, sizeof t, g_ng_modo); if (g_ng_soma) cat(t, "S", sizeof t);
     cat(t, "\nATAR ", sizeof t); num(t, sizeof t, g_atar ? 1 : 0); cat(t, "\nRECORRIDO ", sizeof t); num(t, sizeof t, g_rec_on ? 1 : 0); cat(t, "\n", sizeof t);   /* SOMA_913 */
     (void)vfs_write(CONF_IMG, t, sl(t));
 }
@@ -3170,10 +3171,16 @@ int md_cmd(const char *args, char *out, uint32_t max)
     if ((r = palabra(args, "neogeo"))) {                                 /* SOMA_724_BARRAS_NEOGEO: megadrive neogeo [auto|aes|mvs] */
         conf_carga();                                                   /* SOMA_913_CONF_GUARDA: sin la ventana abierta, no pisar lo guardado */
         if (palabra(r, "auto")) ng_modo_pon(0); else if (palabra(r, "aes")) ng_modo_pon(1); else if (palabra(r, "mvs")) ng_modo_pon(2);
-        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs\n"); return 1; }
+        else if (palabra(r, "bios")) {                                  /* SOMA_1402_NEOGEO_BIOS */
+            const char *q = palabra(r, "bios");
+            if (palabra(q, "soma")) g_ng_soma = 1; else if (palabra(q, "mia") || palabra(q, "m\303\255a")) g_ng_soma = 0;
+            else { put(out, max, &p, "Uso: megadrive neogeo bios soma|mia   (soma: la que trae SOMA, siempre; mia: la tuya y, si no tienes, la de SOMA)\n"); return 1; }
+            conf_guarda();
+        }
+        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs | megadrive neogeo bios soma|mia\n"); return 1; }
         static const char *const T[3] = { "autom\303\241tico (seg\303\272n la BIOS)", "AES (consola)", "MVS (recreativa)" };
         put(out, max, &p, "Neo Geo: "); put(out, max, &p, T[g_ng_modo % 3]);
-        put(out, max, &p, "\n"); ++g_ver; return 1;
+        put(out, max, &p, g_ng_soma ? ", con la BIOS de SOMA. Cuenta al abrir el juego.\n" : ", con tu BIOS (si no tienes, la de SOMA).\n"); ++g_ver; return 1;
     }
     if ((r = palabra(args, "imagen"))) {                     /* SOMA_695_FILTROS: megadrive imagen [nitida|suave|lineas|crt|lcd|pixel] */
         conf_carga();                                                   /* SOMA_913_CONF_GUARDA */

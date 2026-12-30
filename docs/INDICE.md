@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1070 documentos.
+1071 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1402 | [la BIOS de Neo Geo de SOMA](PARCHE_1402_NEOGEO_BIOS.md) |
 | 1401 | [el inspector de Neo Geo](PARCHE_1401_NEOGEO_INSPECTOR.md) |
 | 1400 | [la Neo Geo dibuja como la consola al reducir y al oscurecer](PARCHE_1400_NEOGEO_VIDEO.md) |
 | 1346 | [cierre de la tanda del navegador y punto de partida de la siguiente](PARCHE_1346_CIERRE.md) |

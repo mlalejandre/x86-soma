@@ -28,6 +28,13 @@ def rom_md_zip(ruta):   # SOMA_738_ZIP: la ROM de la Mega Drive dentro de un .zi
     rom_md(ruta + '.md')
     with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z: z.write(ruta + '.md', 'carpeta/Prueba Zip.md')
 
+def cart_1402(ruta):   # SOMA_1402_NEOGEO_BIOS: el cartucho de tests/asm/ng_1402.s, en un .neo
+    import struct
+    t = open(os.path.join(RAIZ, 'tests', 'ng_cart_1402.h')).read().split('CART[', 1)[1]
+    p = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})', t)).ljust(0x1000, b'\xff')
+    cab = bytearray(4096); cab[:4] = b'NEO\x01'; struct.pack_into('<I', cab, 4, len(p)); cab[44:55] = b'PRUEBA 1402'
+    open(ruta, 'wb').write(bytes(cab) + p)
+
 CONSOLAS = [('md', 'md', rom_md), ('mdzip', 'zip', rom_md_zip), ('md718', 'md', rom_gen('md_rom_718.py')),   # SOMA_718_MD_FLUIDEZ: 80 sprites y DMA en cada cuadro
             ('sms', 'sms', rom_gen('sms_rom_378.py')), ('nes', 'nes', rom_gen('nes_rom_379.py')),
             ('snes', 'sfc', rom_gen('snes_rom_380.py')), ('a26', 'a26', rom_gen('a26_rom_690.py')),   # SOMA_690_ATARI2600
@@ -54,6 +61,7 @@ CONSOLAS = [('md', 'md', rom_md), ('mdzip', 'zip', rom_md_zip), ('md718', 'md', 
                                             shutil.copyfile(os.path.join(ruta + '.d', 'prueba_716.iso'), ruta))),   # SOMA_716_MEGACD: un .iso, con la BIOS de SOMA
             ('mdpy', 'py', juego_py),   # SOMA_723_CREADOR_MD: un juego en Python
             ('neogeo', 'neo', lambda ruta: subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'ng_rom_692.py'), ruta, ruta + '.bios'], check=True)),   # SOMA_692_NEOGEO: y su BIOS de prueba
+            ('neosoma', 'neo', cart_1402),   # SOMA_1402_NEOGEO_BIOS: sin BIOS: la de SOMA
             ('neozip', 'zip', lambda ruta: (subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'ng_rom_692.py'), ruta + '.neo', ruta + '.bios'], check=True),
                                             subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'ng_zip_694.py'), ruta + '.neo', ruta + '.bios', ruta, ruta + '.bz'], check=True)))]   # SOMA_694: el .zip de MAME
 
@@ -96,7 +104,7 @@ def una(c):
         ordenes += ['megadrive deconstruye /tmp/qemu.col', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     if nombre == 'a78':                  # SOMA_786_DECO_A78: el Deconstructor del Atari 7800, en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.a78', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
-    if nombre in ('neogeo', 'neozip'):   # SOMA_1401_NEOGEO_INSPECTOR: medir lo que gasta el juego (antes del Deconstructor, que lo deja en pausa)
+    if nombre in ('neogeo', 'neozip', 'neosoma'):   # SOMA_1401_NEOGEO_INSPECTOR: medir lo que gasta el juego (antes del Deconstructor, que lo deja en pausa)
         ordenes += ['megadrive inspector', '@6000', 'megadrive inspector']
     if nombre == 'neogeo':               # SOMA_787_DECO_NG: el Deconstructor de la Neo Geo (con la BIOS de prueba), en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.neo', '@150000', 'megadrive deconstructor', 'megadrive reconstruye', '@15000', 'megadrive deconstructor']
@@ -201,6 +209,9 @@ def una(c):
         i1, i2 = bloque('megadrive inspector'), bloque('megadrive inspector', 2)
         pruebas += [('%s: el inspector (%s)' % (nombre, ' / '.join(l.strip() for l in i2.strip().splitlines()[:2])),
                      'Midiendo' in i1 and '1 de 96 en la l\u00ednea' in i2 and 'Procesador: ' in i2 and 'Perro guardi\u00e1n: ATENCI\u00d3N' in i2)]   # la ROM de prueba tiene un sprite y nunca toca $300001
+    if nombre == 'neosoma':              # SOMA_1402
+        i2 = bloque('megadrive inspector', 2)
+        pruebas += [('neosoma: juega con la BIOS de SOMA (%s)' % ' / '.join(l.strip() for l in i2.strip().splitlines()[-3:]), 'Procesador: ' in i2 and 'guardi\u00e1n: bien' in i2)]
     if nombre == 'snes':
         pruebas += [('snes: imagen CRT filtrada en ring 3 (%s)' % bloque('megadrive imagen').strip(), 'CRT (' in bloque('megadrive imagen') and 'filtrada en el proceso' in bloque('megadrive imagen'))]
     if nombre == 'snesbanco':            # SOMA_759_BANCO_SNES
