@@ -3809,6 +3809,7 @@ static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int
         if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); *x += sticky_dx(b, *x, ax + s->bl, ax + s->w - s->br); }
     }
 }
+int wl_es_fijo(struct wlay *L, struct wnode *n) { int x, y, f = 0; if (!L || !n || !n->box) return 0; caja_pos(L, n->box, L->scroll_y, &x, &y, &f, 0); return f; }
 int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
 {
     if (L && L->fijo_on) { L->scroll_x = sx; L->scroll_y = sy; }      /* SOMA_1335_FIJOS: lo fijo, segun el desplazamiento de ahora (un script acaba de moverlo) */

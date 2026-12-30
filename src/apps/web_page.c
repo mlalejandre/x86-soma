@@ -344,6 +344,7 @@ static int load_data_url(const char *url, struct wn_resp *rs)
 int wp_pinza_pc = 100; static int s_zoom_base = 100;
 #define LVW(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vw : (int)((int64_t)(p)->vw * wp_pinza_pc / 100))
 #define LVH(p) ((p)->marco_de || wp_pinza_pc == 100 ? (p)->vh : (int)((int64_t)(p)->vh * wp_pinza_pc / 100))
+static void ancla_sigue(struct wpage *p, uint64_t now);      /* SOMA_1337_ANCLA */
 /* SOMA_1335_FIJOS: una colocacion nueva hereda de la anterior donde estaba la ventana de colocar (lo fijo va con ella: ver web_layout.h) */
 static void lv_pon(struct wpage *p, struct wlay *n, const struct wlay *vieja)
 {
@@ -3743,6 +3744,56 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 static int gua_gira(void);      /* web_guarda.inc */
 /* ------------------------------------------------------------ ciclo de vida */
 /* base: el zoom de la pagina (Ctrl + y Ctrl -), en %; pinza: 100 a 500; (ax, ay): el punto de la ventana que se queda en su sitio */
+void wp_ancla(struct wpage *p, int x, int y, uint32_t serie)
+{
+    p->anc_serie = serie ? serie : 1; p->anc_n = 0; p->anc_doc = p->doc_n; p->anc_x = p->sx + x; p->anc_y = p->sy + y; p->anc_pin = p->anc_pin0 = wp_pinza_pc; p->anc_ox = p->anc_oy = 0;
+    if (!p->lay || p->lay_busy || !p->doc) return;
+    p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy;
+    const int px = p->anc_x, py = p->anc_y; int ox = 0, oy = 0, ow = 0, oh = 0; struct wnode *h = wl_hit(p->lay, px, py, 0, 0);
+    for (; h && h != p->doc->root; h = h->parent) {                      /* el mas pequeno que tenga caja y contenga el punto */
+        if (h->type != WN_ELEM || !h->box || !wl_node_rect(p->lay, h, &ox, &oy, &ow, &oh) || ow <= 0 || oh <= 0) continue;
+        if (px >= ox && py >= oy && px < ox + ow && py < oy + oh) break;
+    }
+    if (!h || h == p->doc->root || wl_es_fijo(p->lay, h)) return;        /* lo fijo va con la ventana: no dice donde se esta en la pagina */
+    /* si es grande (una columna entera, la lista de noticias), por dentro se recoloca a su manera: mejor el hijo que queda a esa altura, o el mas cercano por arriba o por abajo */
+    for (int v = 0; v < 16 && oh > 160; v++) {
+        struct wnode *m = 0; int dm = 1 << 30, mx = 0, my = 0, mw = 0, mh = 0;
+        for (struct wnode *c = h->first; c; c = c->next) {
+            int cx, cy, cw, ch; if (c->type != WN_ELEM || !c->box || !wl_node_rect(p->lay, c, &cx, &cy, &cw, &ch) || cw <= 0 || ch <= 0 || px < cx || px >= cx + cw) continue;
+            const int d = py < cy ? cy - py : py >= cy + ch ? py - (cy + ch) + 1 : 0;
+            if (d < dm && !wl_es_fijo(p->lay, c)) { dm = d; m = c; mx = cx; my = cy; mw = cw; mh = ch; }
+        }
+        if (!m || dm > 160) break;
+        h = m; ox = mx; oy = my; ow = mw; oh = mh;
+        if (dm) break;
+    }
+    const int qx = px < ox ? ox : px >= ox + ow ? ox + ow : px, qy = py < oy ? oy : py >= oy + oh ? oy + oh : py;      /* el punto de su caja mas cercano, y lo que falta hasta el de los dedos */
+    p->anc_n = h; p->anc_fx = (int32_t)(((int64_t)(qx - ox) << 16) / ow); p->anc_fy = (int32_t)(((int64_t)(qy - oy) << 16) / oh); p->anc_ox = px - qx; p->anc_oy = py - qy;
+}
+uint32_t wp_ancla_donde(struct wpage *p, int *x, int *y)
+{
+    if (!p->anc_serie || p->anc_doc != p->doc_n) { p->anc_serie = 0; return 0; }
+    struct wnode *h = p->anc_n; int ox, oy, ow, oh;
+    if (h && p->lay && !p->lay_busy && (h->flags & WNF_INDOC) && h->type == WN_ELEM && h->box && wl_node_rect(p->lay, h, &ox, &oy, &ow, &oh) && ow > 0 && oh > 0 && p->anc_pin0 > 0) {
+        p->anc_x = ox + (int)(((int64_t)p->anc_fx * ow) >> 16) + (int)((int64_t)p->anc_ox * wp_pinza_pc / p->anc_pin0);
+        p->anc_y = oy + (int)(((int64_t)p->anc_fy * oh) >> 16) + (int)((int64_t)p->anc_oy * wp_pinza_pc / p->anc_pin0); p->anc_pin = wp_pinza_pc;
+    } else if (p->anc_pin != wp_pinza_pc && p->anc_pin > 0) {            /* ya no esta: lo que saldria de multiplicar, desde donde se supo */
+        p->anc_n = 0; p->anc_x = (int)((int64_t)p->anc_x * wp_pinza_pc / p->anc_pin); p->anc_y = (int)((int64_t)p->anc_y * wp_pinza_pc / p->anc_pin); p->anc_pin = wp_pinza_pc;
+    }
+    *x = p->anc_x; *y = p->anc_y; return p->anc_serie;
+}
+/* Tras ampliar, la pagina aun se mueve un poco sola (llegan las fotos a su tamano nuevo, se parte un renglon): durante un momento, lo que se cogio se mantiene donde lo dejaron los
+ * dedos. Se deja en cuanto alguien desplaza la pagina (la persona o un script) */
+static void ancla_sigue(struct wpage *p, uint64_t now)
+{
+    if (now > p->anc_hasta || p->sx != p->anc_sx || p->sy != p->anc_sy || !p->anc_serie) { p->anc_hasta = 0; return; }
+    if (!p->lay || p->lay_busy) return;
+    int ax, ay; if (!wp_ancla_donde(p, &ax, &ay) || !p->anc_n) return;
+    int mx = p->lay->doc_w - p->vw, my = p->lay->doc_h - p->vh, sx = ax - p->anc_vx, sy = ay - p->anc_vy;
+    sx = sx > mx ? mx : sx; sx = sx < 0 ? 0 : sx; sy = sy > my ? my : sy; sy = sy < 0 ? 0 : sy;
+    if (sx != p->sx || sy != p->sy) { p->sx = sx; p->sy = sy; p->gen++; }
+    p->anc_sx = p->sx; p->anc_sy = p->sy;
+}
 void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y)
 {
     if (!base) base = s_zoom_base;
@@ -3757,17 +3808,19 @@ void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y)
             q->need_style = 1; if (q->css) wc_vista(q->css, LVW(q), LVH(q));
             if (q != p && pinza != antes) { q->sx = (int)((int64_t)q->sx * pinza / antes); q->sy = (int)((int64_t)q->sy * pinza / antes); }      /* las que no se ven: en el mismo sitio de su pagina cuando se vuelvan a ver */
         }
-        if (pinza == antes && modo != 1) return;                          /* solo el zoom de la pagina: se recoloca en la vuelta siguiente, como siempre */
+        if (pinza == antes && modo != 1 && modo != 4) return;             /* solo el zoom de la pagina: se recoloca en la vuelta siguiente, como siempre */
         if (pinza != antes && p->doc && p->css && !p->lay_busy) {
             int lx = p->sx, ly = p->sy; if (p->lay && p->lay->fijo_on) { p->lay->scroll_x = p->sx; p->lay->scroll_y = p->sy; wl_vent_col(p->lay, &lx, &ly); }
             relayout(p, 0);
             if (p->lay && p->lay->fijo_on) { p->lay->lvx = (int)((int64_t)lx * pinza / antes); p->lay->lvy = (int)((int64_t)ly * pinza / antes); }      /* SOMA_1335_FIJOS: la ventana de colocar, en el mismo sitio de la pagina */
         }
-    } else if (modo != 1) return;
+    } else if (modo != 1 && modo != 4) return;
+    if (modo == 4) { int ax, ay; if (wp_ancla_donde(p, &ax, &ay)) { sx = (int64_t)ax - x; sy = (int64_t)ay - y; } }      /* SOMA_1337_ANCLA: lo que se cogio, bajo los dedos */
     int mx = p->lay ? p->lay->doc_w - p->vw : 0x3FFFFFFF, my = p->lay ? p->lay->doc_h - p->vh : 0x3FFFFFFF;
     if (mx < 0) mx = 0;
     if (my < 0) my = 0;
     p->sx = (int)(sx < 0 ? 0 : sx > mx ? mx : sx); p->sy = (int)(sy < 0 ? 0 : sy > my ? my : sy); p->gen++;
+    if (modo == 4) { p->anc_vx = x; p->anc_vy = y; p->anc_sx = p->sx; p->anc_sy = p->sy; p->anc_hasta = now_ms() + 1500; }
 }
 /* SOMA_1333_DESGASTE: las letras que tiene puestas alguna pagina abierta o alguno de sus marcos (para wf_web_poda) */
 static void fuentes_usadas(uint8_t *u)

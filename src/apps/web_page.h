@@ -59,6 +59,8 @@ struct wpage {
     struct wjs_host host; uint64_t nav_at;
     int resized; uint32_t layout_dur; int refresh_rel;
     uint32_t doc_n;                               /* SOMA_1334_PINZA: sube con cada documento nuevo de la pagina */
+    /* SOMA_1337_ANCLA: lo que habia bajo los dedos al empezar una pinza: un elemento y en que parte de el (16.16); donde estaba la ultima vez que se supo, y con que ampliacion */
+    struct wnode *anc_n; uint32_t anc_doc, anc_serie; int32_t anc_fx, anc_fy, anc_ox, anc_oy, anc_pin0, anc_x, anc_y, anc_pin, anc_vx, anc_vy, anc_sx, anc_sy; uint64_t anc_hasta;      /* (ox, oy): lo que falta desde su caja hasta el punto, a la ampliacion pin0 */
     volatile int lay_busy; volatile uint32_t gen;  /* lay_busy: hay una maquetacion en curso (el GUI no debe tocar p->lay) */
     volatile int scroll_req;                      /* SOMA_152: desplazamiento pedido por teclado (lo anima el hilo de la GUI) */
     int script_phase, script_guard, script_status; /* SOMA_152B: scripts repartidos en turnos (la pagina se usa mientras) */
@@ -119,6 +121,11 @@ int  wp_store_import(struct wpage *p, const void *data, uint32_t len);
  * modo 0: el punto (x, y) de la ventana se queda quieto; modo 1: (x, y) es a donde va el desplazamiento */
 extern int wp_pinza_pc; void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y);
 int wp_doc_width(const struct wpage *p);
+/* SOMA_1337_ANCLA: ampliar no es exacto (las medidas son puntos enteros y los renglones se parten por otro sitio), asi que el sitio en que se estaba no se puede
+ * calcular multiplicando. wp_ancla apunta que hay bajo el punto (x, y) de la ventana; wp_zoom con modo 4 lo deja despues en el punto (x, y) que se le diga;
+ * wp_ancla_donde dice donde esta ahora en la pagina (devuelve la serie, 0 = no hay) */
+void wp_ancla(struct wpage *p, int x, int y, uint32_t serie);
+uint32_t wp_ancla_donde(struct wpage *p, int *x, int *y);
 int  wp_medidas(struct wpage *p, int modo, char *t, uint32_t cap);   /* SOMA_1326 */
 int  wp_img_get(struct wpage *p, const char *src, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax);   /* PARCHE 085 */
 /* devuelve ms hasta que conviene volver a llamar */

@@ -233,9 +233,11 @@ static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOO
  * desplazamiento de la pagina (sx, sy) va siempre a esa escala. Mientras los dedos se mueven la ventana estira el fotograma que
  * hay (web_r3_blit_pinza) y al motor se le va pidiendo la pagina a la ampliacion nueva cuando acaba con la anterior; al soltar se
  * redondea al tanto por ciento y se le pide la definitiva. r3_pin_env, r3_pin_seq: la ultima que se le pidio y con que orden */
-static uint32_t s_pin_t = 65536;
+static uint32_t s_pin_t = 65536; static int s_pin_cx, s_pin_cy;
 #if defined(__x86_64__)
-static uint32_t s_pin_t0 = 65536, r3_pin_seq; static int s_pin_gesto, s_pin_pend, s_pin_dx, s_pin_dy, r3_pin_env = 100;      /* (dx, dy): el punto de la pagina que cogieron los dedos, a la ampliacion t0 */
+static uint32_t s_pin_t0 = 65536, r3_pin_seq, s_pin_serie; static int s_pin_gesto, s_pin_pend, s_pin_asienta, s_pin_dx, s_pin_dy, s_pin_ex, s_pin_ey, r3_pin_env = 100; static uint64_t s_pin_ms;
+/* SOMA_1337_ANCLA: ampliar no es exacto, asi que la pagina se coloca por lo que se cogio con los dedos: al empezar se le dice al motor que apunte lo que hay bajo ellos (serie:
+ * cual de las pinzas), y cada fotograma trae donde esta eso. (cx, cy): donde estan los dedos ahora; (ex, ey): donde estaban al pedir la definitiva; asienta: se espera a que llegue */      /* (dx, dy): el punto de la pagina que cogieron los dedos, a la ampliacion t0 */
 #endif
 static int pin_pc(uint32_t t) { int p = (int)(((uint64_t)t * 100 + 32768) >> 16); return p < 100 ? 100 : p > 500 ? 500 : p; }
 #if defined(__x86_64__)
@@ -309,7 +311,7 @@ static int r3_ensure(struct wpage *p)
     web_r3_set_log(r3_log);
     if (web_r3_start(p->vw > 0 ? p->vw : 1024, p->vh > 0 ? p->vh : 700) != 0) return 0;
     r3_sy_sent = r3_sx_sent = r3_sy_seen = r3_sx_seen = -1; r3_sc_seq = 0; r3_alert_shown = r3_dd_shown = 0;
-    s_pin_t = 65536; s_pin_gesto = s_pin_pend = 0; r3_pin_env = 100; r3_pin_seq = 0;      /* SOMA_1334_PINZA: el proceso nuevo empieza sin ampliar */
+    s_pin_t = 65536; s_pin_gesto = s_pin_pend = s_pin_asienta = 0; r3_pin_env = 100; r3_pin_seq = 0;      /* SOMA_1334_PINZA: el proceso nuevo empieza sin ampliar */
     if (s_zoom != 100) { int32_t z[1] = { s_zoom }; (void)web_r3_send(W3C_ZOOM, z, 1, 0, 0); }   /* SOMA_532_ZOOM: el proceso nuevo, con el zoom de antes */
     if (s_priv) { int32_t a1[1] = { 1 }, m = -1; (void)web_r3_call(W3C_PRIVADO, a1, 1, 0, 0, &m, 4, 3000); }   /* SOMA_831_PRIVADO: el proceso nuevo trae lo normal: se aparta otra vez */
     return 1;
@@ -359,12 +361,18 @@ static void r3_sync(struct wpage *p)
         if (s_pin_gesto || s_pin_pend) {
             const int pn = pin_pc(s_pin_t), fin = !s_pin_gesto;
             if (fin || (hecho && pn != r3_pin_env)) {                 /* de camino, solo cuando el motor ha acabado con la anterior: no se le amontonan */
-                const uint32_t tn = pin_t16(pn);
-                int32_t a[5] = { s_zoom, pn, (int32_t)((int64_t)p->sx * tn / s_pin_t), (int32_t)((int64_t)p->sy * tn / s_pin_t), 1 };
-                uint32_t q = web_r3_send(W3C_ZOOM, a, 5, 0, 0);
-                if (q) { r3_pin_env = pn; r3_pin_seq = q; if (fin) { s_pin_pend = 0; r3_sc_seq = q; r3_sx_sent = p->sx; r3_sy_sent = p->sy; } }
+                int32_t a[6] = { s_zoom, pn, s_pin_cx, s_pin_cy, 4, (int32_t)s_pin_serie };      /* SOMA_1337_ANCLA: lo que se cogio, bajo los dedos */
+                uint32_t q = web_r3_send(W3C_ZOOM, a, 6, 0, 0);
+                if (q) { r3_pin_env = pn; r3_pin_seq = q; if (fin) { s_pin_pend = 0; s_pin_asienta = 1; s_pin_ex = s_pin_cx; s_pin_ey = s_pin_cy; s_pin_ms = web_now_ms(); } }
             }
             return;                                                   /* el desplazamiento va con la pinza: suelto iria a otra escala */
+        }
+        if (s_pin_asienta) {                                          /* la definitiva esta pedida: cuando llega, el sitio lo dice el motor (y lo que se haya movido el dedo desde entonces) */
+            const int llego = hecho && pin_t16(st->pinza) == s_pin_t && web_r3_frame_pinza() == st->pinza;
+            if (!llego && web_now_ms() - s_pin_ms < 4000) return;
+            s_pin_asienta = 0; s_pin_t = pin_t16(st->pinza); r3_pin_env = st->pinza;
+            p->sx = st->sx + s_pin_ex - s_pin_cx; p->sy = st->sy + s_pin_ey - s_pin_cy; if (p->sx < 0) p->sx = 0; if (p->sy < 0) p->sy = 0;
+            r3_sx_sent = r3_sx_seen = st->sx; r3_sy_sent = r3_sy_seen = st->sy;
         }
         if (hecho && pin_t16(st->pinza) != s_pin_t) {                 /* la ha cambiado el motor (otra pagina, otra pestana): se adopta, con su sitio */
             s_pin_t = pin_t16(st->pinza); r3_pin_env = st->pinza; p->sx = st->sx; p->sy = st->sy; r3_sx_sent = r3_sx_seen = st->sx; r3_sy_sent = r3_sy_seen = st->sy; s_zoom_ms = web_now_ms();
@@ -532,6 +540,16 @@ static int bx_can_fwd(const struct wpage *p) { if (!s_r3) return wp_can_fwd(p); 
 /* SOMA_1334_PINZA: el motor da el tamano a su ampliacion; aqui, a la que se ve */
 static int bx_a_la_vista(const struct w3_state *st, int v) { const uint32_t e = pin_t16(st->pinza); return e == s_pin_t ? v : (int)((int64_t)v * s_pin_t / e); }
 static int bx_doc_height(const struct wpage *p) { if (!s_r3) return wp_doc_height(p); const struct w3_state *st = web_r3_state(); return st ? bx_a_la_vista(st, st->doc_h) : 0; }
+static int bx_doc_width(const struct wpage *p);
+/* SOMA_1337_ANCLA: a media pinza (o esperando la definitiva) la pagina se pinta con lo que se cogio bajo los dedos; el desplazamiento sale de ahi */
+static int pin_pinta(struct wpage *p, int x, int y, int w, int h)
+{
+    if (!s_pin_gesto && !s_pin_pend && !s_pin_asienta) return 0;
+    const struct w3_state *st = web_r3_state(); if (!st) return 0;
+    int mx = bx_a_la_vista(st, st->doc_w ? st->doc_w : st->vw) - p->vw, my = bx_a_la_vista(st, st->doc_h) - p->vh;
+    struct w3_ancla q = { s_pin_cx, s_pin_cy, s_pin_t, s_pin_serie, s_pin_dx, s_pin_dy, s_pin_t0, mx > 0 ? mx : 0, my > 0 ? my : 0 };
+    web_r3_blit_ancla(x, y, w, h, &q, &p->sx, &p->sy); return 1;
+}
 static int bx_doc_width(const struct wpage *p) { if (!s_r3) return p->lay ? p->lay->doc_w : 0; const struct w3_state *st = web_r3_state(); return st ? bx_a_la_vista(st, st->doc_w) : 0; }
 static void bx_scroll_by(struct wpage *p, int dx, int dy)
 {
@@ -562,7 +580,7 @@ static void bx_set_viewport(struct wpage *p, int vw, int vh)
     if (web_r3_alive()) { int32_t a[2] = { vw, vh }; (void)web_r3_send(W3C_VIEWPORT, a, 2, 0, 0); }
 }
 static void bx_select_choose(struct wpage *p, struct wnode *sel, int index) { if (!s_r3) { wp_select_choose(p, sel, index); return; } int32_t a[1] = { index }; (void)web_r3_send(W3C_SELECT, a, 1, 0, 0); r3_dd_shown = 2; p->dd_sel = 0; }
-static void bx_paint(struct wpage *p, int sx, int sy, int sw, int sh) { if (!s_r3) { wp_paint(p, sx, sy, sw, sh); return; } web_r3_blit_pinza(sx, sy, sw, sh, p->sx, p->sy, s_pin_t); }
+static void bx_paint(struct wpage *p, int sx, int sy, int sw, int sh) { if (!s_r3) { wp_paint(p, sx, sy, sw, sh); return; } if (!pin_pinta(p, sx, sy, sw, sh)) web_r3_blit_pinza(sx, sy, sw, sh, p->sx, p->sy, s_pin_t); }
 static void bx_mouse_move(struct wpage *p, int px, int py) { int m = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0); if (!s_r3) { (void)wp_raton(p, 0, px, py, 0, m, 0); return; } int32_t a[3] = { px, py, m }; (void)web_r3_send(W3C_MOVE, a, 3, 0, 0); }
 static void bx_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl) { if (!s_r3) { wp_mouse_click(p, px, py, button, mods, dbl); return; } int32_t a[5] = { px, py, button, mods, dbl }; (void)web_r3_send(W3C_CLICK, a, 5, 0, 0); }
 /* SOMA_970_RATON: fase 1 pulsar, 2 soltar, 4 salir de la vista, 5 menu (espera la respuesta: 1 = la pagina pone el suyo) */
@@ -2547,7 +2565,7 @@ static uint64_t browser152_key(int ww, int wh)
     int busy = s_job_busy || p->phase != WP_IDLE;
     MIX(ww); MIX(wh); MIX(p->lay_busy); MIX(busy); MIX(p->progress); MIX(p->status_kind); MIX(s_hover_ui);
     MIX(s_ntabs); MIX(s_cur); MIX(wp_can_back(p)); MIX(wp_can_fwd(p)); MIX(s_url_focus); MIX(s_url_all); MIX(s_url_len); MIX(s_url_cur);
-    MIX(s_find_open); MIX(s_find_len); MIX(s_find_gen); MIX(s_zoom); MIX(s_pin_t); if (web_now_ms() - s_zoom_ms < 1600) MIX((web_now_ms() - s_zoom_ms) / 1500); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
+    MIX(s_find_open); MIX(s_find_len); MIX(s_find_gen); MIX(s_zoom); MIX(s_pin_t); MIX(s_pin_cx); MIX(s_pin_cy); if (web_now_ms() - s_zoom_ms < 1600) MIX((web_now_ms() - s_zoom_ms) / 1500); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
     MIX(wp_doc_height(p)); MIX(p->vh); MIX(s_dd_hl); MIX(wv_huella());   /* SOMA_289_VISOR */
     MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);   /* SOMA_820_HISTORIAL */
     MIX(s_marc.gen); MIX(s_marc.n);                                 /* SOMA_821_MARCADORES */
@@ -3110,23 +3128,30 @@ static void find_key(int k, const char *u, int un)
 }
 
 #if defined(__x86_64__)
-/* SOMA_1334_PINZA: la pagina pasa a verse a t (65536 = 100 %), con el punto (dx, dy) de la pagina a la ampliacion t0 en (cx, cy) de la vista.
- * Siempre desde donde se cogio: paso a paso se iba perdiendo un punto en cada uno. fin: se redondea al tanto por ciento y se le pide al motor la definitiva */
-static void pin_pon_de(struct wpage *p, uint32_t t, uint32_t t0, int dx, int dy, int cx, int cy, int fin)
+/* SOMA_1334_PINZA, SOMA_1337_ANCLA. pin_empieza: se coge lo que hay en (cx, cy) de la vista. pin_mueve: la pagina pasa a verse a t (65536 = 100 %) con eso en (cx, cy);
+ * fin: se redondea al tanto por ciento y se le pide al motor la definitiva. El desplazamiento que queda aqui es una cuenta para lo que pregunte por el antes de pintar:
+ * el bueno lo pone pin_pinta con el fotograma que haya */
+static void pin_empieza(struct wpage *p, int cx, int cy)
+{
+    if (p->sy != r3_sy_sent || p->sx != r3_sx_sent) { int32_t a[2] = { p->sx, p->sy }; uint32_t q = web_r3_send(W3C_SCROLL, a, 2, 0, 0); if (q) { r3_sc_seq = q; r3_sy_sent = p->sy; r3_sx_sent = p->sx; } }      /* el motor, donde se ve */
+    if (!++s_pin_serie) s_pin_serie = 1;
+    s_pin_t0 = s_pin_t; s_pin_dx = p->sx + cx; s_pin_dy = p->sy + cy; s_pin_cx = cx; s_pin_cy = cy; s_pin_gesto = 1; s_pin_pend = s_pin_asienta = 0;
+    int32_t a[6] = { 0, 0, cx, cy, 3, (int32_t)s_pin_serie }; (void)web_r3_send(W3C_ZOOM, a, 6, 0, 0);
+}
+static void pin_mueve(struct wpage *p, uint32_t t, int cx, int cy, int fin)
 {
     if (t < 65536) t = 65536;
     if (t > 5 * 65536) t = 5 * 65536;
     if (fin) t = pin_t16(pin_pc(t));
-    int64_t sx = ((int64_t)dx * t + t0 / 2) / t0 - cx, sy = ((int64_t)dy * t + t0 / 2) / t0 - cy;
+    int64_t sx = ((int64_t)s_pin_dx * t + s_pin_t0 / 2) / s_pin_t0 - cx, sy = ((int64_t)s_pin_dy * t + s_pin_t0 / 2) / s_pin_t0 - cy;
     const struct w3_state *st = web_r3_state(); const uint32_t e = st ? pin_t16(st->pinza) : 65536;
     int64_t mx = st && st->doc_w ? (int64_t)st->doc_w * t / e - p->vw : (int64_t)p->vw * t / 65536 - p->vw, my = st ? (int64_t)st->doc_h * t / e - p->vh : 0;
     if (mx < 0) mx = 0;
     if (my < 0) my = 0;
-    p->sx = (int)(sx < 0 ? 0 : sx > mx ? mx : sx); p->sy = (int)(sy < 0 ? 0 : sy > my ? my : sy); s_pin_t = t;
+    p->sx = (int)(sx < 0 ? 0 : sx > mx ? mx : sx); p->sy = (int)(sy < 0 ? 0 : sy > my ? my : sy); s_pin_t = t; s_pin_cx = cx; s_pin_cy = cy;
     if (fin) { s_pin_gesto = 0; s_pin_pend = 1; }
     s152_tgt = -1; s_zoom_ms = s_last_render = web_now_ms(); s152_input_ms = s_last_render; s152_scroll_ms = s_last_render;
 }
-static void pin_pon(struct wpage *p, uint32_t t, int cx, int cy, int fin) { pin_pon_de(p, t, s_pin_t, p->sx + cx, p->sy + cy, cx, cy, fin); }
 #endif
 int browser_pinza_actual(void) { return pin_pc(s_pin_t); }
 /* fase 1: dos dedos empiezan a separarse o a juntarse en (mx, my); 2: siguen, y van zoom/65536 veces mas separados que al empezar (y puede que en otro sitio:
@@ -3139,12 +3164,12 @@ int browser_pinza(int fase, int32_t mx, int32_t my, int32_t zoom, uint32_t win_x
     const int cx = mx - g.vx, cy = my - g.vy;
     if (fase == 1) {
         if (!in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) || s_sb_drag || p->dd_sel || p->alert_pending) { s_pin_gesto = 0; return 0; }
-        s_pin_gesto = 1; s_pin_t0 = s_pin_t; s_pin_dx = p->sx + cx; s_pin_dy = p->sy + cy; return 1;
+        pin_empieza(p, cx, cy); return 1;
     }
     if (!s_pin_gesto) return 0;
     if (zoom < 1) zoom = 1;
     uint64_t t = ((uint64_t)s_pin_t0 * (uint32_t)zoom) >> 16;
-    pin_pon_de(p, (uint32_t)(t > 0x7FFFFFFFu ? 0x7FFFFFFFu : t), s_pin_t0, s_pin_dx, s_pin_dy, cx, cy, fase == 3);
+    pin_mueve(p, (uint32_t)(t > 0x7FFFFFFFu ? 0x7FFFFFFFu : t), cx, cy, fase == 3);
     return 1;
 #else
     (void)fase; (void)mx; (void)my; (void)zoom; (void)win_x; (void)win_y; (void)win_w; (void)win_h; return 0;
@@ -3159,7 +3184,7 @@ void browser_zoom(int dir)
     else if (dir < 0) { z = Z[0]; for (int i = n - 1; i >= 0; i--) if (Z[i] < s_zoom) { z = Z[i]; break; } }
 #if defined(__x86_64__)
     if (!s_r3) return;
-    if (!dir && s_pin_t != 65536 && s_pg) pin_pon(s_pg, 65536, s_pg->vw / 2, s_pg->vh / 2, 1);      /* SOMA_1334_PINZA: Ctrl 0 quita tambien la ampliacion de los dedos */
+    if (!dir && s_pin_t != 65536 && s_pg) { pin_empieza(s_pg, s_pg->vw / 2, s_pg->vh / 2); pin_mueve(s_pg, 65536, s_pg->vw / 2, s_pg->vh / 2, 1); }      /* SOMA_1334_PINZA: Ctrl 0 quita tambien la ampliacion de los dedos */
     s_zoom = z; s_zoom_ms = web_now_ms();
     int32_t a[1] = { z }; (void)web_r3_send(W3C_ZOOM, a, 1, 0, 0);
 #else
@@ -3400,6 +3425,7 @@ int browser_tactil_desliza(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_
 #if defined(__x86_64__)
     if (s_r3) {
         const struct w3_state *st = web_r3_state(); const int ancha = bx_doc_width(p) > p->vw;      /* SOMA_1334_PINZA: ampliada, la pagina se recorre tambien de lado */
+        if (s_pin_gesto || s_pin_pend || s_pin_asienta) { s_pin_cx += dx; s_pin_cy += dy; s152_tgt = -1; s_last_render = web_now_ms(); s152_input_ms = s_last_render; s152_scroll_ms = s_last_render; return 1; }      /* SOMA_1337_ANCLA: a media pinza, el dedo lleva lo que se cogio */
         if (st && st->inner_scroll) { if (ancha && dx) { wp_scroll_by(p, -dx, 0); s152_tgt = -1; s_last_render = web_now_ms(); s152_input_ms = s_last_render; s152_scroll_ms = s_last_render; } return 0; }
         if (!ancha) dx = 0;
     }

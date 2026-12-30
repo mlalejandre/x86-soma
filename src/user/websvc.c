@@ -351,7 +351,7 @@ static int s_fi_ok;                                                      /* SOMA
 static int s_pin_fr = 100;                                               /* SOMA_1334_PINZA: la ampliacion con la que se pinto lo que hay en el anillo */
 static void anuncia(int nuevo, int y0, int y1, uint64_t t0, uint32_t fl)
 {
-    S->frame_pinza = s_pin_fr;
+    S->frame_pinza = s_pin_fr; { int ax = 0, ay = 0; S->frame_anc = wp_ancla_donde(P, &ax, &ay); S->frame_anc_x = ax; S->frame_anc_y = ay; }      /* SOMA_1337_ANCLA */
     S->frame_w = s_fw; S->frame_h = s_n; S->frame_sx = s_fsx; S->frame_sy = s_lo; S->frame_base = s_base; S->frame_cap = s_cap; S->frame_y0 = y0; S->frame_y1 = y1; S->frame_nuevo = nuevo ? nuevo : s_ov_sucia ? 2 : 0; s_ov_sucia = 0;
     S->frame_flags = fl; S->paint_ms = (uint32_t)(timer_get_uptime_ms() - t0); S->frame_seq++;
     ws3(SYS_WEB_POST, W3P_FRAME, s_fw, s_n);
@@ -665,7 +665,7 @@ static void run_cmd(void)
     case W3C_SELECT: { struct wpage *F = wp_foco(P, 0, 0); if (F->dd_sel) { if (a[0] >= 0) wp_select_choose(F, F->dd_sel, a[0]); else F->dd_sel = 0; } break; }
     case W3C_EVAL: { char o[64]; wp_eval_js(P, d, o, sizeof o); break; }
     case W3C_FIND: wp_find_scroll(P, d); break;
-    case W3C_ZOOM: wp_zoom(P, a[0], a[1], a[4], a[2], a[3]); pin_apunta(); break;   /* SOMA_532_ZOOM; SOMA_1334_PINZA: a = {zoom de la pagina, pinza (0 = 100), x, y del punto que no se mueve} */
+    case W3C_ZOOM: if (a[4] == 3) wp_ancla(P, a[2], a[3], (uint32_t)a[5]); else { wp_zoom(P, a[0], a[1], a[4], a[2], a[3]); pin_apunta(); } break;   /* SOMA_532_ZOOM; SOMA_1334_PINZA: a = {zoom de la pagina, pinza (0 = 100), x, y del punto que no se mueve} */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
     case W3C_BUSCA: { static char q[128]; uint32_t l = C->len < sizeof q - 1 ? C->len : sizeof q - 1; memcpy(q, d, l); q[l] = 0;   /* SOMA_830 */

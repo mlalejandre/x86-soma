@@ -187,7 +187,7 @@ static int marcos_gira(struct wpage *p, uint64_t ahora, int r)
     }
     return r;
 }
-int wp_tick(struct wpage *p, uint64_t now) { int r = wp_tick0(p, now); return pag_viva(p) ? marcos_gira(p, now, r) : r; }
+int wp_tick(struct wpage *p, uint64_t now) { int r = wp_tick0(p, now); if (pag_viva(p) && p->anc_hasta) ancla_sigue(p, now); return pag_viva(p) ? marcos_gira(p, now, r) : r; }
 /* pintar: lo llama web_layout.c. 1 = pintado */
 int wl_marco_pinta(const struct wnode *n, int x, int y, int w, int h)
 {

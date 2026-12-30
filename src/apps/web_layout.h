@@ -89,7 +89,8 @@ struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud);
 void wl_free(struct wlay *L);
 int  wl_recoloca(struct wlay *L); void wl_marca(struct wnode *n, int todo);      /* SOMA_1036 */
 void wl_layout(struct wlay *L, int vw, int vh);
-void wl_vent_col(struct wlay *L, int *x, int *y);      /* SOMA_1335_FIJOS: donde empieza la ventana de colocar, en la pagina */
+void wl_vent_col(struct wlay *L, int *x, int *y);
+int wl_es_fijo(struct wlay *L, struct wnode *n);         /* SOMA_1337_ANCLA: la caja de n va con la ventana (es fija o esta dentro de algo fijo) */      /* SOMA_1335_FIJOS: donde empieza la ventana de colocar, en la pagina */
 /* pinta la pagina en el rectangulo de pantalla (sx,sy,sw,sh) con desplazamiento vertical scroll_y */
 void wl_guarda_pasa(void);        /* SOMA_1308: empieza una pasada de firmas */
 void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int scroll_y);

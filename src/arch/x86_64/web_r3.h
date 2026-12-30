@@ -30,6 +30,9 @@ void web_r3_fluidez(struct w3_fluidez *o, int reset);
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy);
 void web_r3_blit_pinza(int x, int y, int w, int h, int sx, int sy, uint32_t t16);   /* SOMA_1334_PINZA: con la pagina ampliada a t16/65536 */
 int web_r3_frame_pinza(void);
+/* SOMA_1337_ANCLA: a media pinza: lo que se cogio con los dedos, en (cx, cy) de la ventana, a la ampliacion t16. serie: la de esa pinza; (d0x, d0y) a t0: donde estaba al cogerlo; mx, my: topes del desplazamiento */
+struct w3_ancla { int32_t cx, cy; uint32_t t16, serie; int32_t d0x, d0y; uint32_t t0; int32_t mx, my; };
+void web_r3_blit_ancla(int x, int y, int w, int h, const struct w3_ancla *q, int *sx, int *sy);
 void web_r3_stats(uint32_t *starts, uint32_t *deaths, int64_t *last_exit, uint32_t *heap_pages, uint32_t *surf_pages);
 /* SOMA_203 */
 int  web_r3_get_image(const char *src, int want_px, const uint32_t **px, int *w, int *h, char *abs, uint32_t absmax);   /* 1 = la imagen esta */

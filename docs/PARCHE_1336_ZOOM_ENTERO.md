@@ -37,7 +37,7 @@ Con las 151 páginas de `tests/web`, lo único que no coincide es ese redondeo.
 
 ## Lo que queda
 
-- **Ampliar no es exacto.** Las medidas son puntos enteros, así que una letra de 16 al 172 % mide 28 y no 27,52. En una página larga eso se acumula: la de Wikipedia del lince queda un 3,7 % más corta al 172 %, y la de rtve un 6,8 %. Al 200 % casi no pasa. Importa para la pinza: muy abajo en una página larga, lo que había bajo los dedos se va de sitio. Es lo siguiente.
+- **Ampliar no es exacto.** Las medidas son puntos enteros, así que una letra de 16 al 172 % mide 28 y no 27,52. En una página larga eso se acumula: la de Wikipedia del lince queda un 3,7 % más corta al 172 %, y la de rtve un 6,8 %. Al 200 % casi no pasa. Importaba para la pinza: muy abajo en una página larga, lo que había bajo los dedos se iba de sitio. Arreglado en el [1337](PARCHE_1337_ANCLA.md).
 - **Los scripts que colocan cosas con medidas en píxeles** (elmundo: el carrusel de juegos) se equivocan con la página ampliada, porque leen las medidas en puntos de pantalla. Ya estaba apuntado en el 1334.
 
 ## Por dentro

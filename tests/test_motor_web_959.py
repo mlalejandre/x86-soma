@@ -364,6 +364,14 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1337"):                                                        # SOMA_1337_ANCLA: muy abajo en una pagina larga que al ampliar no crece exacta, lo que habia bajo los dedos sigue bajo los dedos
+    r = [x for x in motor("1337/larga.html", "-w", "1200", "-h", "800", "-t", "400", "-q", "-e", "pon()", "-e", "mide()", "-Z", "172,600,400", "-e", "mide()", "-Z", "337,600,400", "-e", "mide()", "-Z", "200,300,200", "-e", "mide()", "-Z", "100,300,200", "-e", "mide()").split("\n") if x.startswith("marca ")]
+    try:
+        v = [[int(n) for n in re.findall(r"-?\d+", x)] for x in r]; cerca = lambda a, x, y: abs(a[0] - x) <= 2 and abs(a[1] - y) <= 2
+        di(len(v) == 5 and cerca(v[0], 600, 400) and cerca(v[1], 600, 400) and cerca(v[2], 600, 400) and cerca(v[3], 479, 319) and abs(v[4][1] - 260) <= 3 and v[4][3] == 0, "la marca sigue bajo los dedos", str(r))
+        di(len(v) == 5 and abs(v[1][4] - ((v[0][4] + 400) * 172 // 100 - 400)) > 8 and abs(v[2][4] - ((v[0][4] + 400) * 337 // 100 - 400)) > 60, "y no es lo que sale de multiplicar (la pagina no crece exacta)", str(r))
+        di(len(v) == 5 and v[4][5] == v[0][5] and abs(v[4][4] - v[0][4] - 140) <= 4, "de vuelta al 100 %, la pagina mide lo mismo", str(r))
+    except (ValueError, IndexError): di(0, "la marca sigue bajo los dedos", str(r))
 if toca("1336"):                                                        # SOMA_1336_ZOOM_ENTERO: con zoom (o ampliando con los dedos) todo crece lo mismo, nada se anima por eso, y cada foto sigue con su archivo
     r = [x for x in motor("1336/quieto.html", "-w", "1200", "-h", "800", "-t", "500", "-q", "-e", "mide()", "-Z", "200,0,0", "-e", "mide()", "-e", "document.getElementById('b').className='x';mide()", "-t", "500", "-e", "mide()").split("\n") if x.startswith("a ")]
     di(r[:3] == ["a 400x100 b 200 f a.png 30 g a.png", "a 800x200 b 400 f a.png 60 g a.png", "a 800x200 b 400 f a.png 60 g a.png"], "cambiar el zoom no pone en marcha las transiciones ni cambia de foto", str(r[:3]))

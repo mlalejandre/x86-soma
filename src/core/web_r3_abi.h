@@ -92,7 +92,8 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_GET_IMG,           /* SOMA_203: a = {1 = con pixels}; datos = src -> respuesta: struct w3_img_reply (+ pixels via blob_va/blob_len) */
     W3C_CRASH,             /* solo pruebas (`panic web`): a = {0 puntero nulo | 1 instruccion no valida | 2 bucle sin fin | 3 agotar la memoria} */
     W3C_ZOOM,              /* SOMA_532_ZOOM: a = {porcentaje 30..300}: las unidades absolutas del CSS y las imagenes, como el zoom de Chrome.
-                            * SOMA_1334_PINZA: a = {zoom (0 = el que hay), pinza 100..500 (0 = la que hay), x, y, modo}: modo 0, el punto (x, y) de la ventana no se mueve; 1, (x, y) es el desplazamiento */
+                            * SOMA_1334_PINZA: a = {zoom (0 = el que hay), pinza 100..500 (0 = la que hay), x, y, modo}: modo 0, el punto (x, y) de la ventana no se mueve; 1, (x, y) es el desplazamiento.
+                            * SOMA_1337_ANCLA: modo 3: no cambia nada: apunta lo que hay bajo (x, y) (a[5]: la serie de esa pinza); 4: lo apuntado queda en (x, y) */
     W3C_SEL,               /* SOMA_818_SELECCION: a = {WSEL_*, x, y} (coordenadas de documento) */
     W3C_SEL_TEXT,          /* SOMA_818_SELECCION: respuesta: el texto seleccionado (UTF-8, sin 0 final) */
     W3C_SET_FILES,
@@ -173,6 +174,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     int32_t  fix_symin, fix_symax;     /* desplazamientos para los que las capas valen (los pegajosos siguen como estan) */
     int32_t  fix[W3_NFIX][4];          /* x, y, ancho, alto en la vista */
     uint32_t fix_alfa;                 /* SOMA_1305_SCROLL: un bit por cada uno que hay que mezclar con lo de debajo (ARGB ya multiplicado); los demas tapan */
+    uint32_t frame_anc; int32_t frame_anc_x, frame_anc_y;   /* SOMA_1337_ANCLA: en el ultimo fotograma, donde esta en la pagina lo apuntado con W3C_ZOOM modo 3, y la serie (0 = nada) */
     int32_t  pinza, frame_pinza, doc_w; /* SOMA_1334_PINZA: la ampliacion con dos dedos (100..500 %) con la que estan sx, sy, doc_h y doc_w, y la del ultimo fotograma */
     uint8_t  reply[W3_REPLY_MAX];
 };

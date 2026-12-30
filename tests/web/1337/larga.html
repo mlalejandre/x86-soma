@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>la pinza, muy abajo en una pagina larga</title>
+<style>body{margin:0;background:#fff;font:15px/1.37 serif;color:#333}p{margin:11px 23px}#m{width:20px;height:20px;background:#f00;margin-left:590px}</style>
+<div id=antes></div><div id=m></div><div id=despues></div>
+<script>function par(d,n){var s='';for(var i=0;i<n;i++){var t='parrafo '+i+': texto de relleno que se parte en varios renglones segun lo ancha que quede la letra, que al ampliar no crece exacta; ';for(var k=0;k<1+i%4;k++)t+='y mas palabras para que haya donde partir, ';s+='<p>'+t+'</p>'}d.innerHTML=s}
+par(document.getElementById('antes'),120);par(document.getElementById('despues'),120);
+function pon(){var m=document.getElementById('m');scrollTo(0,Math.round(m.getBoundingClientRect().top+scrollY)+10-400);return 'en '+scrollY}
+function mide(){var r=document.getElementById('m').getBoundingClientRect();return 'marca '+Math.round(r.left+r.width/2)+','+Math.round(r.top+r.height/2)+' lado '+Math.round(r.width)+' s '+scrollX+','+scrollY+' alto '+document.documentElement.scrollHeight}</script>
