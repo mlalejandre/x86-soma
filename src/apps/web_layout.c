@@ -2431,50 +2431,18 @@ static void rrect(struct wpt *P, int x, int y, int w, int h, int r, uint32_t arg
 #ifndef SOMA_WEB_IMG_CACHE_KB
 #define SOMA_WEB_IMG_CACHE_KB 12288
 #endif
-struct ic152 { uint32_t serial; int w, h, radius, alpha, opaque_mid; uint32_t *px; uint32_t bytes; uint64_t used; };
+struct ic152 { uint32_t serial; int w, h, radius, alpha, cerca, opaque_mid; uint32_t *px; uint32_t bytes; uint64_t used; };
 static struct ic152 s_ic152[32];
 static uint32_t s_ic152_bytes; static uint64_t s_ic152_tick;
-/* SOMA_1300_PIXELES: escalar una imagen (la primera vez que se ve cada una, y un <canvas> cada vez que cambia). Por cada punto se hacian de una a nueve divisiones de 64 bits para saber
- * que columnas mirar, iguales en todas las filas: ahora, una tabla. Y si las muestras son opacas (casi siempre), el promedio sale sin dividir */
-static int *esc_columnas(int iw, int w, int nsx, int px0, int n)
-{
-    int *xt = (int *)kmalloc((size_t)n * (size_t)nsx * sizeof(int)); if (!xt) return 0;
-    for (int i = 0; i < n; i++) for (int si = 0; si < nsx; si++) { int sx = (int)(((int64_t)(px0 + i) * iw * nsx + (int64_t)si * iw + iw / 2) / ((int64_t)w * nsx)); xt[i * nsx + si] = sx >= iw ? iw - 1 : sx; }
-    return xt;
-}
-/* los puntos px0..px0+n de la fila py de la imagen mostrada a w x h; 1 si han salido todos opacos */
-static int esc_fila(const struct wimginfo *ii, int iw, int ih, int w, int h, int nsx, int nsy, int radius, int alpha, const int *xt, int px0, int n, int py, uint32_t *o)
-{
-    const uint32_t *F[3] = { 0, 0, 0 }; const uint32_t cnt = (uint32_t)(nsx * nsy); int todo = 1;
-    for (int sj = 0; sj < nsy; sj++) { int sy = (int)(((int64_t)py * ih * nsy + (int64_t)sj * ih + ih / 2) / ((int64_t)h * nsy)); F[sj] = ii->px + (size_t)(sy >= ih ? ih - 1 : sy) * (size_t)iw; }
-    const int cyp = radius <= 0 ? 0 : py < radius ? radius - py : py >= h - radius ? py - (h - radius - 1) : 0;
-    for (int i = 0; i < n; i++) {
-        uint32_t rb = 0, ag = 0; const int *xq = xt + (size_t)i * (size_t)nsx, px = px0 + i;
-        for (int sj = 0; sj < nsy; sj++) for (int si = 0; si < nsx; si++) { const uint32_t c = F[sj][xq[si]]; rb += c & PX_RB; ag += (c >> 8) & PX_RB; }
-        const int cxp = !cyp ? 0 : px < radius ? radius - px : px >= w - radius ? px - (w - radius - 1) : 0;
-        if (px_todas_opacas(ag, cnt) && !cxp && alpha >= 255) { o[i] = px_promedio(rb, ag, cnt); continue; }
-        if (!(ag >> 16)) { o[i] = 0; todo = 0; continue; }
-        uint32_t r = 0, g = 0, bl = 0; const uint32_t a = ag >> 16;
-        for (int sj = 0; sj < nsy; sj++) for (int si = 0; si < nsx; si++) { const uint32_t c = F[sj][xq[si]], ca = c >> 24; r += ((c >> 16) & 255) * ca; g += ((c >> 8) & 255) * ca; bl += (c & 255) * ca; }
-        uint32_t oa = a / cnt; const uint32_t orr = r / a, og = g / a, ob = bl / a;
-        if (cxp && cyp) { int d2 = cxp * cxp + cyp * cyp, r2 = radius * radius; if (d2 > r2 + radius) oa = 0; else if (d2 > r2 - radius) oa = oa * (uint32_t)(r2 + radius - d2) / (uint32_t)(2 * radius + 1); }
-        oa = oa * (uint32_t)alpha / 255u; if (oa != 255u) todo = 0;
-        o[i] = (oa << 24) | (orr << 16) | (og << 8) | ob;
-    }
-    return todo;
-}
+#include "web_escala.inc"   /* SOMA_1320_FOTOS */
 /* devuelve 1 si todas las filas fuera de las esquinas quedaron opacas (alfa 255): se pueden copiar sin mezclar */
-static int scale_rows152(const struct wimginfo *ii, int w, int h, int radius, int alpha, uint32_t *out)
+static int scale_rows152(const struct wimginfo *ii, int w, int h, int radius, int alpha, int cerca, uint32_t *out)
 {
-    int opaque_mid = 1;
-    int iw = ii->pw > 0 ? ii->pw : ii->w, ih = ii->ph > 0 ? ii->ph : ii->h; int stepx = iw / w, stepy = ih / h;
-    int nsx = stepx >= 2 ? wmin(stepx, 3) : 1, nsy = stepy >= 2 ? wmin(stepy, 3) : 1;
-    if (radius > w / 2) radius = w / 2;
-    if (radius > h / 2) radius = h / 2;
-    int *xt = esc_columnas(iw, w, nsx, 0, w); if (!xt) return -1;
-    for (int py = 0; py < h; py++) if (!esc_fila(ii, iw, ih, w, h, nsx, nsy, radius, alpha, xt, 0, w, py, out + (size_t)py * (size_t)w) && py >= radius && py < h - radius) opaque_mid = 0;
-    kfree(xt); return opaque_mid;
+    struct esc S; int opaque_mid = 1; if (!esc_haz(&S, ii, w, h, radius, alpha, cerca, 0, w, 0, h)) return -1;
+    for (int py = 0; py < h; py++) if (!esc_fila(&S, py, py, 0, out + (size_t)py * (size_t)w) && py >= S.radio && py < h - S.radio) opaque_mid = 0;
+    esc_fuera(&S); return opaque_mid;
 }
+static int s_cerca;                                                      /* image-rendering: pixelated de lo que se pinta */
 static const struct ic152 *icache_get152(const struct wimginfo *ii, int w, int h, int radius, int alpha)
 {
     if (!ii->serial || w <= 0 || h <= 0) return 0;
@@ -2484,7 +2452,7 @@ static const struct ic152 *icache_get152(const struct wimginfo *ii, int w, int h
     s_ic152_tick++;
     for (int i = 0; i < 32; i++) {
         struct ic152 *e = &s_ic152[i];
-        if (e->px && e->serial == ii->serial && e->w == w && e->h == h && e->radius == radius && e->alpha == alpha) { e->used = s_ic152_tick; return e; }
+        if (e->px && e->serial == ii->serial && e->w == w && e->h == h && e->radius == radius && e->alpha == alpha && e->cerca == s_cerca) { e->used = s_ic152_tick; return e; }
     }
     /* hueco: la entrada menos usada, liberando hasta caber en el presupuesto */
     for (;;) {
@@ -2493,8 +2461,8 @@ static const struct ic152 *icache_get152(const struct wimginfo *ii, int w, int h
         if (empty >= 0 && s_ic152_bytes + bytes <= (uint32_t)SOMA_WEB_IMG_CACHE_KB * 1024u) {
             struct ic152 *e = &s_ic152[empty];
             uint32_t *px = (uint32_t *)kmalloc(bytes); if (!px) return 0;
-            e->opaque_mid = scale_rows152(ii, w, h, radius, alpha, px); if (e->opaque_mid < 0) { kfree(px); return 0; }
-            e->serial = ii->serial; e->w = w; e->h = h; e->radius = radius; e->alpha = alpha; e->px = px; e->bytes = bytes; e->used = s_ic152_tick;
+            e->opaque_mid = scale_rows152(ii, w, h, radius, alpha, s_cerca, px); if (e->opaque_mid < 0) { kfree(px); return 0; }
+            e->serial = ii->serial; e->w = w; e->h = h; e->radius = radius; e->alpha = alpha; e->cerca = s_cerca; e->px = px; e->bytes = bytes; e->used = s_ic152_tick;
             s_ic152_bytes += bytes;
             return e;
         }
@@ -2511,7 +2479,7 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     if (x1 <= x0 || y1 <= y0) return;
     if (fb_firma && ii->serial) { int q[7] = { radius, alpha, ii->pw, ii->ph, ii->w, ii->h, ii->has_alpha }; fb_firma_op(x, y, w, h, fb_firma_de((uint64_t)ii->serial << 8 | 15, q, sizeof q)); return; }      /* SOMA_1132 */
     int vw = x1 - x0, vh = y1 - y0;
-    int iw = ii->pw > 0 ? ii->pw : ii->w, ih = ii->ph > 0 ? ii->ph : ii->h; int stepx = iw / w, stepy = ih / h;      /* >=1 al reducir */
+    int iw = ii->pw > 0 ? ii->pw : ii->w, ih = ii->ph > 0 ? ii->ph : ii->h;
     if (!soma150_direct_image(w, h, iw, ih, radius, alpha)) {                    /* SOMA_152: cache de la imagen escalada */
         const struct ic152 *c = icache_get152(ii, w, h, radius, alpha);
         if (c) {
@@ -2551,17 +2519,14 @@ static void draw_image(struct wpt *P, int x, int y, int w, int h, const struct w
     if (!tmp && tile_rows == 1) tmp = (uint32_t *)kmalloc((size_t)vw * 4u);
 #endif
     if (!tmp) return;
-    int nsx = stepx >= 2 ? wmin(stepx, 3) : 1, nsy = stepy >= 2 ? wmin(stepy, 3) : 1;
-    if (radius > w / 2) radius = w / 2;
-    if (radius > h / 2) radius = h / 2;
-    int *xt = esc_columnas(iw, w, nsx, x0 - x, vw); if (!xt) { kfree(tmp); return; }
+    struct esc S; if (!esc_haz(&S, ii, w, h, radius, alpha, s_cerca, x0 - x, vw, y0 - y, vh)) { kfree(tmp); return; }
     for (int row0 = 0; row0 < vh; row0 += tile_rows) {
         int nr = vh - row0 < tile_rows ? vh - row0 : tile_rows, opaca = 1;
-        for (int j = row0; j < row0 + nr; j++) opaca &= esc_fila(ii, iw, ih, w, h, nsx, nsy, radius, alpha, xt, x0 - x, vw, y0 + j - y, tmp + (size_t)(j - row0) * (size_t)vw);
+        for (int j = row0; j < row0 + nr; j++) opaca &= esc_fila(&S, j, y0 + j - y, x0 - x, tmp + (size_t)(j - row0) * (size_t)vw);
         if (opaca) fb_blit(x0, y0 + row0, tmp, vw, nr, vw); else
         fb_blit_alpha(x0, y0 + row0, tmp, vw, nr, vw);
     }
-    kfree(xt);
+    esc_fuera(&S);
     kfree(tmp);
 }
 static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, int depth);
@@ -2606,8 +2571,8 @@ static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int 
      * una esquina transparente (iconos de reloj y autor de 20minutos). */
     if (ii.ratio_only && (mode == 0 || (mode == 3 && s->bg_w.kind != LK_VAL && s->bg_h.kind != LK_VAL)) && pw > 0 && ph > 0) mode = 2;
     switch (mode) {
-    case 1: { int64_t sx = (int64_t)pw * 1000 / ii.w, sy = (int64_t)ph * 1000 / ii.h, sc = sx > sy ? sx : sy; dw = (int)(ii.w * sc / 1000); dh = (int)(ii.h * sc / 1000); break; }
-    case 2: { int64_t sx = (int64_t)pw * 1000 / ii.w, sy = (int64_t)ph * 1000 / ii.h, sc = sx < sy ? sx : sy; dw = (int)(ii.w * sc / 1000); dh = (int)(ii.h * sc / 1000); break; }
+    case 1: { int64_t sx = (int64_t)pw * 1048576 / ii.w, sy = (int64_t)ph * 1048576 / ii.h, sc = sx > sy ? sx : sy; dw = (int)((ii.w * sc + 524288) >> 20); dh = (int)((ii.h * sc + 524288) >> 20); break; }
+    case 2: { int64_t sx = (int64_t)pw * 1048576 / ii.w, sy = (int64_t)ph * 1048576 / ii.h, sc = sx < sy ? sx : sy; dw = (int)((ii.w * sc + 524288) >> 20); dh = (int)((ii.h * sc + 524288) >> 20); break; }
     case 3: { if (s->bg_w.kind == LK_VAL) dw = lenv(&s->bg_w, pw, ii.w); if (s->bg_h.kind == LK_VAL) { dh = lenv(&s->bg_h, ph, ii.h); if (s->bg_w.kind != LK_VAL) dw = (int)(((int64_t)ii.w * dh + ii.h / 2) / ii.h); } else if (s->bg_w.kind == LK_VAL) dh = (int)((int64_t)ii.h * dw / ii.w); break; }      /* SOMA_1119: "auto 13px" (boe.es): el ancho, en proporcion */
     default: break;
     }
@@ -2621,7 +2586,7 @@ static void draw_bgimage(struct wpt *P, const struct wbox *b, int x, int y, int 
     if (repx) { while (tx0 > px) tx0 -= dw; tx1 = px + pw; }
     if (repy) { while (ty0 > py) ty0 -= dh; ty1 = py + ph; }
     int count = 0;
-    for (int ty = ty0; ty < ty1 && count < 400; ty += dh) for (int tx = tx0; tx < tx1 && count < 400; tx += dw) { draw_image(&Q, tx, ty, dw, dh, &ii, 0, alpha); count++; }
+    for (int ty = ty0; ty < ty1 && count < 400; ty += dh) for (int tx = tx0; tx < tx1 && count < 400; tx += dw) { s_cerca = s->pixelado; draw_image(&Q, tx, ty, dw, dh, &ii, 0, alpha); count++; }
     P->cx0 = Q.cx0 * 0 + P->cx0; clip_apply(P);
 }
 
@@ -2703,14 +2668,14 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     int asc, dsc; txt_metrics(s, &asc, &dsc); (void)dsc;
     int disabled = (n->flags & WNF_DISABLED) != 0 || wd_attr(n, "disabled") != 0;
     switch (b->ctl) {
-    case CTL_IMG: {
+    case CTL_IMG: { s_cerca = s->pixelado;
         if (n->tag == WT_SVG && s->en_svg && !wd_attr(n, "data-soma-svg")) { svg_pinta(P, n, cx_, cy_, cw, ch, alpha); break; }   /* SOMA_979 */
         struct wimginfo ii; const char *src = wl_img_src(n);
         if (src && img_info(L, src, &ii) && ii.state == 2) {
             if (s->obj_fit && !wl181_off() && ii.w > 0 && ii.h > 0 && cw > 0 && ch > 0) {   /* SOMA_181: object-fit / object-position */
-                int64_t sx = (int64_t)cw * 1000 / ii.w, sy = (int64_t)ch * 1000 / ii.h, sc = 1000;
-                switch (s->obj_fit) { case 1: sc = sx < sy ? sx : sy; break; case 2: sc = sx > sy ? sx : sy; break; case 4: sc = (sx < sy ? sx : sy); if (sc > 1000) sc = 1000; break; default: sc = 1000; break; }
-                int dw = (int)(ii.w * sc / 1000), dh = (int)(ii.h * sc / 1000); if (dw < 1) dw = 1; if (dh < 1) dh = 1;
+                int64_t sx = (int64_t)cw * 1048576 / ii.w, sy = (int64_t)ch * 1048576 / ii.h, sc = 1048576;
+                switch (s->obj_fit) { case 1: sc = sx < sy ? sx : sy; break; case 2: sc = sx > sy ? sx : sy; break; case 4: sc = (sx < sy ? sx : sy); if (sc > 1048576) sc = 1048576; break; default: sc = 1048576; break; }
+                int dw = (int)((ii.w * sc + 524288) >> 20), dh = (int)((ii.h * sc + 524288) >> 20); if (dw < 1) dw = 1; if (dh < 1) dh = 1;
                 int ox = cx_ + (int)((int64_t)(cw - dw) * s->obj_pos_x / 100), oy = cy_ + (int)((int64_t)(ch - dh) * s->obj_pos_y / 100);
                 struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, ch); draw_image(&Q, ox, oy, dw, dh, &ii, 0, alpha); clip_apply(P);
             } else draw_image(P, cx_, cy_, cw, ch, &ii, 0, alpha);
@@ -2730,14 +2695,14 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     case CTL_CANVAS: {                              /* SOMA_526_CANVAS: el mapa de pixeles del canvas, escalado a su caja */
         int iw = 0, ih = 0; const uint32_t *ipx = 0;
         if (wd_canvas.img && wd_canvas.img(n, &iw, &ih, &ipx)) {
-            struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1;
+            struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1; s_cerca = s->pixelado;
             /* SOMA_1301_LIENZO: cada cuadro del lienzo se apunta donde cae en la pagina (con un punto de margen, por el redondeo), y solo se repinta lo que ha cambiado */
             int tx = 0, ty = 0; const uint64_t *T = fb_firma && wd_canvas.teselas && cw > 0 && ch > 0 ? wd_canvas.teselas(n, &tx, &ty) : 0;
             if (T) {
                 const uint64_t base = fb_firma_de(16, (int[3]){ iw, ih, alpha }, sizeof(int) * 3);
                 for (int j = 0; j < ty; j++) {
-                    const int a = wmax(0, (int)((int64_t)j * 64 * ch / ih) - 1), d = wmin(ch, (int)((int64_t)wmin((j + 1) * 64, ih) * ch / ih) + 2);
-                    for (int i = 0; i < tx; i++) { const int e = wmax(0, (int)((int64_t)i * 64 * cw / iw) - 1), f = wmin(cw, (int)((int64_t)wmin((i + 1) * 64, iw) * cw / iw) + 2); fb_firma_op(cx_ + e, cy_ + a, f - e, d - a, base ^ T[j * tx + i]); }
+                    const int a = wmax(0, (int)((int64_t)j * 64 * ch / ih) - 1 - ch / ih), d = wmin(ch, (int)((int64_t)wmin((j + 1) * 64, ih) * ch / ih) + 2 + ch / ih);      /* al agrandar, un punto llega hasta sus vecinos */
+                    for (int i = 0; i < tx; i++) { const int e = wmax(0, (int)((int64_t)i * 64 * cw / iw) - 1 - cw / iw), f = wmin(cw, (int)((int64_t)wmin((i + 1) * 64, iw) * cw / iw) + 2 + cw / iw); fb_firma_op(cx_ + e, cy_ + a, f - e, d - a, base ^ T[j * tx + i]); }
                 }
                 break;
             }
@@ -2836,9 +2801,9 @@ static void paint_ctl0(struct wpt *P, struct wbox *b, int x, int y, int alpha)
              * Antes solo un rectangulo negro con el triangulo. */
             const char *poster = n->tag == WT_VIDEO && !(n->f2 & F2_V_YA) ? wd_attr(n, "poster") : 0; struct wimginfo pi;
             if (poster && *poster && cw > 0 && ch > 0 && img_info(P->L, poster, &pi) && pi.state == 2 && pi.w > 0 && pi.h > 0) {
-                int64_t sx = (int64_t)cw * 1000 / pi.w, sy = (int64_t)ch * 1000 / pi.h, sc = sx < sy ? sx : sy;
-                int dw = (int)(pi.w * sc / 1000), dh = (int)(pi.h * sc / 1000);
-                if (dw > 0 && dh > 0) draw_image(P, cx_ + (cw - dw) / 2, cy_ + (ch - dh) / 2, dw, dh, &pi, 0, alpha);
+                int64_t sx = (int64_t)cw * 1048576 / pi.w, sy = (int64_t)ch * 1048576 / pi.h, sc = sx < sy ? sx : sy;
+                int dw = (int)((pi.w * sc + 524288) >> 20), dh = (int)((pi.h * sc + 524288) >> 20);
+                s_cerca = 0; if (dw > 0 && dh > 0) draw_image(P, cx_ + (cw - dw) / 2, cy_ + (ch - dh) / 2, dw, dh, &pi, 0, alpha);
             }
             if (n->tag != WT_AUDIO && mandos && cw > 40 && ch > 30) {      /* SOMA_1032_VIDEO: el boton de reproducir: un circulo y su triangulo, de borde suave */
                 int r = wmin(wmin(cw, ch) / 4, 30), cxm = cx_ + cw / 2, cym = cy_ + ch / 2, a = r * 9 / 10; rrect(P, cxm - r, cym - r, 2 * r, 2 * r, r, mul_alpha(0xB0000000u, alpha));

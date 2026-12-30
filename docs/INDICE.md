@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1041 documentos.
+1042 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1320 | [las fotos a otro tamaño se ven como en Chrome, sin escalones](PARCHE_1320_FOTOS.md) |
 | 1319 | [CSS que faltaba: letra inicial, espacio entre palabras, tabuladores, @scope y páginas oscuras](PARCHE_1319_CSS.md) |
 | 1318 | [JavaScript más cerca de la norma: nombres, símbolos y funciones](PARCHE_1318_NORMA.md) |
 | 1317 | [menos recorridos de la página entera, y fotos JPEG más deprisa](PARCHE_1317_RECORRIDOS.md) |

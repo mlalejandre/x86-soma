@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1320_FOTOS -->
+### Fotos más nítidas (1320)
+
+- Las fotos que se enseñan más grandes o más pequeñas que su tamaño ya no salen con escalones: se ven como en Chrome.
+
 <!-- SOMA_1319_CSS -->
 ### Más CSS (1319)
 

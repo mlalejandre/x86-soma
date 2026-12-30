@@ -354,6 +354,7 @@ if toca("1129"): como_chrome("1129")                                    # SOMA_1
 if toca("1317"): como_chrome("1317")                                    # SOMA_1317_RECORRIDOS: las listas vivas
 if toca("1318"): como_chrome("1318")                                    # SOMA_1318_NORMA: nombres, simbolos, name y length
 if toca("1319"): como_chrome("1319")                                    # SOMA_1319_CSS: ::first-letter, word-spacing, tab-size...
+if toca("1320"): puntos("1320", "fotos", "437,129,959de3 289,69,d9b5ea 49,197,a7b5ea 290,243,c085dc 210,41,a585dc 130,16,8885dc 189,241,9685dc 309,142,c085dc 407,127,7f9de3 310,105,d9b5ea 350,241,e1b5ea 330,244,ce85dc 236,209,e97272 30,81,9fb5ea 109,126,7b85dc 276,81,f3b5b5 244,206,f1aaaa 129,17,b8b5ea 310,40,d9b5ea 130,86,8885dc 230,30,c9b5ea 110,165,afb5ea 349,24,ce85dc 130,148,dd747f 89,243,afb5ea 248,205,dc6b7d 50,221,6d85dc 350,208,e1b5ea 230,229,c9b5ea 289,71,d9b5ea 262,194,ba2960 109,54,7b85dc 110,27,afb5ea 290,72,c085dc 55,419,59b77f 89,118,afb5ea 294,336,14a03c 334,366,14a03c 328,343,14a03c", "-w", "1000", "-h", "600")      # SOMA_1320_FOTOS
 if toca("1316"): como_chrome("1316")                                    # SOMA_1316_VIVO: lo que fallaba en webs de verdad
 if toca("1315"): como_chrome("1315")                                    # SOMA_1315_NODOS: 70.000 nodos y muchos hermanos
 if toca("1314"):                                                        # SOMA_1314_INSTRUCCIONES: lo que da Chrome, con las funciones traducidas a instrucciones y, lo mismo, por el arbol
