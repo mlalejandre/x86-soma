@@ -37,6 +37,9 @@ En `proyecto.txt` se dice cómo es la partida: uno o dos jugadores, vidas, cuán
 menú, los idiomas y las escenas. En la consola, el nivel al que se ha llegado, los récords y las opciones se guardan en la tarjeta de
 memoria; en la recreativa, en la suya. Start hace pausa en la consola.
 
+En un nivel se pueden marcar **zonas**: `zona x y ancho alto: lo que pasa`. Cuando el jugador entra, se cuenta una escena, cambia la música, aparece
+alguien, la cámara se queda quieta, se va a otro nivel... Con `avisa 3` llama a tu función `al_zona(3)`, si la has puesto con `al_zona = mi_funcion`.
+
 Un personaje puede ser también un punto de control, un muelle, una plataforma que va y viene, una caja que se rompe y suelta algo, un arma, una
 llave, una puerta o alguien que habla. Los enemigos y los jefes atacan de seis maneras.
 

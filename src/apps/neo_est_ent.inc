@@ -59,7 +59,7 @@ static void menu_abre(int k, int x, int y, int w)
 static void menu_elige(int k)
 {
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
-    if (son_pop(g_pop.a, t) || his_pop(t)) return;
+    if (son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
     if (g_pop.a != A_MENU) return;
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
     else if (g_pop.quiere == Q_CIELO) { const char *v = 0; for (int i = 0; i < N_CIELOS; i++) if (igual(t, CIELOS[i][0])) v = CIELOS[i][1]; dt_pon(g_pop.ruta, "cielo", v); }

@@ -42,9 +42,15 @@ Abajo está la hoja con las casillas del suelo. Elige una, o arrastra para coger
 | V | cosas: colocar, arrastrar y quitar (Supr) personajes |
 | H | mover la vista |
 | P | jugar desde donde pulses |
+| Z | zonas: sitios en los que pasa algo |
 
 El botón derecho coge la casilla que hay debajo. La rueda mueve el mapa, con Mayús de arriba abajo y con Ctrl lo acerca. A la derecha de la hoja se
 dice qué es cada casilla: aire, sólida, tablón (solo se pisa desde arriba) o pincho.
+
+**Zonas**: con Z, arrastra en el mapa para marcar un sitio y elige qué pasa cuando el jugador entra en él: se cuenta una escena, cambia la música,
+suena algo, aparece alguien (un jefe, un premio), la cámara se queda quieta, se va a otro nivel o a otro sitio, hay un punto de control, le hace daño
+o lo mata. Pueden pasar varias cosas en la misma zona, una vez o cada vez que se entra. La zona se mueve arrastrándola y se estira por la esquina.
+En las vistas Completa y Experta también puede avisar a tu código.
 
 La raya de debajo del mapa es el nivel entero. Si algún sitio sale en rojo, ahí hay demasiadas cosas en la misma línea y la consola dejaría de pintar
 algunas: sepáralas.

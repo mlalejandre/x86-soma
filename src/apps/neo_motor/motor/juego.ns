@@ -77,6 +77,16 @@ struct Objeto:                      # algo puesto en un nivel
     x: i16, y: i16
     tipo: u8, dato: u8
 
+# SOMA_1427_NEOGEO_ZONAS: un trozo del nivel en el que, al entrar el jugador, pasa algo. Las pone el editor de niveles (zona ..., en niveles/x.txt)
+enum: Z_ESCENA, Z_MUSICA, Z_SONIDO, Z_APARECE, Z_CAMARA, Z_NIVEL, Z_LLEVA, Z_DANO, Z_GUARDA, Z_AVISA
+struct Zona:
+    x: i16, y: i16, w: i16, h: i16
+    que: u8                         # Z_...
+    modo: u8                        # 0: una vez; 1: cada vez que se entra
+    a: u8                           # cual: la escena, la cancion, el efecto, el personaje, el nivel, cuanto dano o el numero del aviso
+    r: u8
+    px: i16, py: i16                # para Z_APARECE y Z_LLEVA: donde
+
 struct Nivel:
     titulo: u16                     # TX_...
     mapa: ptr[u16]
@@ -100,6 +110,8 @@ struct Nivel:
     ondas: u8                       # SOMA_1422_NEOGEO_LINEAS: cuantos puntos se mueve el fondo, y desde que linea
     ondas_y: u8
     cielo: ptr[u16]                 # 56 colores, de arriba abajo
+    zonas: ptr[Zona]                # SOMA_1427_NEOGEO_ZONAS
+    nzonas: u8
 
 struct Guion:                       # una partida grabada
     nivel: u8
@@ -155,6 +167,10 @@ _tipo_jug: u8                       # que personaje es el jugador en este nivel
 _nivel_x: i16                       # por donde se empieza
 _nivel_y: i16
 _hay_control: u8                    # si se ha tocado un punto de control, y donde
+_z_est: u8[64]                      # SOMA_1427_NEOGEO_ZONAS: de cada zona, 1 hay alguien dentro, 2 ya ha pasado lo suyo
+_cam_quieta: u8                     # la camara no sigue a nadie (la pone y la quita una zona)
+_ir_nivel: u8 = 255                 # al acabar este nivel, a cual se va (255: al siguiente)
+al_zona: func(u8)                   # una funcion tuya: la llaman las zonas que dicen "avisa N", con ese numero
 _control_x: i16
 _control_y: i16
 _firme_x: i16[2]                    # donde piso cada uno por ultima vez: ahi vuelve
@@ -991,7 +1007,7 @@ def _camara():
         if cam_x >= n.ancho * 16 - 320: _avance = 0
         _cam_f += _avance
         cam_x = int(_cam_f)
-    else:
+    elif not _cam_quieta:
         a = &actores[0]
         n_: i16 = 0
         x: i16 = 0
@@ -1010,8 +1026,8 @@ def _camara():
             cam_y += max(-6, min(y - 130 - cam_y, 6))
     cam_x = max(0, min(cam_x, n.ancho * 16 - 320))
     cam_y = max(0, min(cam_y, n.alto * 16 - 224))
-    if JUGADORES > 1 and activo[0] and activo[1]:                       # que ninguno se quede fuera
-        for i in range(2):
+    if _cam_quieta or JUGADORES > 1 and activo[0] and activo[1]:       # que ninguno se quede fuera
+        for i in range(JUGADORES):
             b = &actores[i]
             if b.vivo and b.p.modo == C_JUGADOR and b.anim != A_MUERE:
                 b.x = max(b.x, fix(cam_x - b.p.cx))
@@ -1019,9 +1035,67 @@ def _camara():
 
 _cam_f: fix
 
+# SOMA_1427_NEOGEO_ZONAS: lo que pasa al entrar en una zona. j: el jugador que ha entrado
+def _zona_pasa(z: Zona, j: Actor):
+    match z.que:
+        case Z_ESCENA: habla(z.a)
+        case Z_MUSICA:
+            if z.a: musica(z.a)
+            else: calla()
+        case Z_SONIDO: suena(z.a)
+        case Z_APARECE: crea(z.a, z.px, z.py)
+        case Z_CAMARA: _cam_quieta = z.a
+        case Z_NIVEL:
+            _ir_nivel = z.a
+            _resultado = 5
+        case Z_LLEVA:
+            j.x = fix(z.px)
+            j.y = fix(z.py)
+            j.vx = 0
+            j.vy = 0
+            if not nivel.camara and not _cam_quieta:
+                cam_x = z.px - 160
+                cam_y = z.py - 130
+        case Z_DANO: hiere(j, z.a)
+        case Z_GUARDA:
+            _hay_control = 1
+            _control_x = z.x + (z.w >> 1) - j.p.cols * 8
+            _control_y = z.y + z.h - j.p.filas * 16
+        case Z_AVISA:
+            if al_zona: al_zona(z.a)
+
+def _zonas():
+    k: u8 = nivel.nzonas
+    if not k: return
+    z = nivel.zonas
+    e = &_z_est[0]
+    while k:
+        dentro: u8 = 0
+        quien: ptr[Actor] = None
+        j = &actores[0]
+        for i in range(JUGADORES):
+            if j.vivo and j.anim != A_MUERE and j.p.modo <= C_NAVE:
+                p = j.p
+                x = int(j.x) + p.cx
+                y = int(j.y) + p.cy
+                if x < z.x + z.w and z.x < x + p.cw and y < z.y + z.h and z.y < y + p.ch:
+                    dentro = 1
+                    quien = j
+            j += 1
+        v = e[0]
+        e[0] = (v & 2) | dentro
+        if dentro and not v & 1 and (z.modo or not v & 2):
+            e[0] |= 2
+            _zona_pasa(z, quien)
+        z += 1
+        e += 1
+        k -= 1
+
 def _pon_nivel(i: u16):
     n = &NIVELES[i]
     nivel = n
+    _cam_quieta = 0                 # SOMA_1427_NEOGEO_ZONAS
+    for k in range(64): _z_est[k] = 0
     quita_planos()
     calla()
     borra_texto()
@@ -1161,16 +1235,20 @@ def juega_nivel(i: u16) -> u8:
         if han_pulsado and not _guion: _start()
         _salen()
         _un_cuadro()
+        _zonas()
         _camara()
         _planos_y_actores()
         pinta_marcador()
         espera_cuadro()
     if VIVO: _graba_si = 0
     if _resultado == 1:
+        _ir_nivel = 255
         escribe_centro(12, texto(TX_NIVEL_SUPERADO))
         for k in range(100):
             _planos_y_actores()
             espera_cuadro()
+    elif _resultado == 5: _resultado = 1                               # SOMA_1427: una zona lleva a otro nivel, sin mas
+    else: _ir_nivel = 255
     funde_a_negro()
     sin_lineas()
     return _resultado
@@ -1199,6 +1277,7 @@ def pantalla_fin():
 
 def _empieza(quien: u8):     # quien ha pulsado Start: 0 o 1
     _robot_tam = sizeof(Actor)
+    _ir_nivel = 255
     activo[0] = 0
     activo[1] = 0
     j = quien if JUGADORES > 1 else 0
@@ -1221,6 +1300,8 @@ def una_partida(quien: u8 = 0, i: u16 = 0):
         r = juega_nivel(i)
         if r == 1:
             i += 1
+            if _ir_nivel != 255: i = _ir_nivel                          # SOMA_1427_NEOGEO_ZONAS
+            _ir_nivel = 255
             _hay_control = 0
             if i > guardado.nivel and i < len(NIVELES):
                 guardado.nivel = i
@@ -1333,10 +1414,13 @@ def juego_completo():
             cuenta_escena(PRUEBA_ESCENA)
             espera(40)
     if VIVO and PRUEBA_NIVEL < 255:                                     # el estudio: solo este nivel, una vez y otra
+        pn: u8 = PRUEBA_NIVEL
         while True:
             _empieza(0)
             _pantalla_negra()
-            if juega_nivel(PRUEBA_NIVEL) != 2: _hay_control = 0
+            if juega_nivel(pn) != 2: _hay_control = 0
+            if _ir_nivel != 255: pn = _ir_nivel                         # SOMA_1427_NEOGEO_ZONAS: una zona que lleva a otro nivel, tambien al probar
+            _ir_nivel = 255
     recuerda()
     while True:
         q = pantalla_titulo()

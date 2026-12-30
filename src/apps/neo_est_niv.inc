@@ -1,7 +1,16 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: los niveles (incluido en neo_est.c): leer el mapa y pintarlo */
 #define MAX_OBJ 250
 struct objn { char q[32]; int x, y, d; };
-struct niv { char n[32]; uint32_t ver; int w, h; uint16_t *m; struct objn o[MAX_OBJ]; int no; uint8_t tipo[4096]; char cas[96], fon[96]; uint32_t color; };
+/* SOMA_1427_NEOGEO_ZONAS: un sitio del nivel en el que, al entrar, pasa algo. a: lo que pasa, como va escrito ("escena aviso; musica jefe") */
+#define MAX_ZON 32
+struct zonan { int x, y, w, h, siempre; char a[200]; };
+struct niv { char n[32]; uint32_t ver; int w, h; uint16_t *m; struct objn o[MAX_OBJ]; int no; uint8_t tipo[4096]; char cas[96], fon[96]; uint32_t color; struct zonan z[MAX_ZON]; int nz; };
+static int zona_lee(const char *s, struct zonan *q)                       /* s: detras de "zona ". 1 si se entiende */
+{
+    if (!entero(&s, &q->x) || !entero(&s, &q->y) || !entero(&s, &q->w) || !entero(&s, &q->h) || q->w < 1 || q->h < 1) return 0;
+    s = salta(s); q->siempre = empieza(s, "siempre"); while (*s && *s != ':' && *s != '\n') s++; if (*s != ':') return 0;
+    s = salta(s + 1); uint32_t k = 0; while (*s && *s != '\n' && *s != '\r' && k + 1 < sizeof q->a) q->a[k++] = *s++; while (k && q->a[k - 1] == ' ') k--; q->a[k] = 0; return 1;
+}
 static struct niv g_n;
 static void niv_suelta(void) { if (g_n.m) kfree(g_n.m); memset(&g_n, 0, sizeof g_n); }
 static uint32_t color31(const char *t, const char *k) { char b[40]; int c[3] = { 6, 10, 18 }; if (dt_de(t, k, b, sizeof b)) { const char *p = b; for (int i = 0; i < 3; i++) if (!entero(&p, &c[i])) break; } uint32_t o = 0; for (int i = 0; i < 3; i++) o = o << 8 | (uint32_t)((c[i] < 0 ? 0 : c[i] > 31 ? 31 : c[i]) * 255 / 31); return o; }
@@ -23,6 +32,7 @@ static struct niv *niv_lee(const char *nom)
             memset(n->m, 0, (uint32_t)(w * h) * 2); n->w = w; n->h = h;
             for (int y = 0; y < h && *p; y++) { int x = 0; while (*p && *p != '\n') { if (*p == '.') { x++; p++; } else if (cifra(*p)) { int v = 0; while (cifra(*p)) { if (v < 10000) v = v * 10 + (*p - '0'); p++; } if (x < w) n->m[y * w + x] = (uint16_t)(v & 4095); x++; } else p++; } if (*p) p++; }
         } else if (empieza(s, "objeto ") && n->no < MAX_OBJ) { struct objn *o = &n->o[n->no]; s = salta(s + 7); uint32_t k = 0; while (*s && *s != ' ' && *s != '\n' && k < 31) o->q[k++] = *s++; o->q[k] = 0; o->d = 0; if (entero(&s, &o->x) && entero(&s, &o->y)) { (void)entero(&s, &o->d); n->no++; } }
+        else if (empieza(s, "zona ") && n->nz < MAX_ZON) { if (zona_lee(s + 5, &n->z[n->nz])) n->nz++; }
     }
     return n->m ? n : 0;
 }

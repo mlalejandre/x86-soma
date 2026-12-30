@@ -52,6 +52,12 @@ UN NIVEL
   camara: sigue                    o "avanza 60": sola, a 60 puntos por segundo
   mapa: 112x14                     y debajo, una fila en cada linea: el numero de cada casilla, o . si no hay nada
   objeto heroe 32 160              quien, y donde (en puntos). El jugador es el primero que pueda serlo
+  zona 640 96 32 96: escena aviso  un sitio (x, y, ancho, alto): cuando el jugador entra, pasa lo que dice. Varias cosas, con punto y coma:
+  zona 800 0 16 224: aparece jefe 900 120; musica jefe; camara quieta
+  zona 1200 208 64 16 siempre: lleva 64 100     "siempre": cada vez que entra, no solo la primera
+                                   Puede pasar: escena N, musica N (o "no"), sonido N, aparece PERSONAJE X Y, camara quieta, camara libre,
+                                   nivel N (va a ese nivel), lleva X Y, guarda (punto de control), dano N, mata, y avisa N, que llama a
+                                   al_zona(n) si en tu codigo pones al_zona = tu_funcion
 
 LA PARTIDA, en proyecto.txt
   jugadores: 2                     el segundo entra con su Start, cuando quiera. "segundo: nora" si es otro personaje; si no, cambia de color

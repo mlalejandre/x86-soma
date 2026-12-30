@@ -5,7 +5,7 @@
 
 #define MAX_COSAS 64                      /* personajes o niveles */
 #define MAX_OBJ 250
-struct dat { const struct deco_es *es; struct ndat_res *r; const char *arch; uint32_t lin; int memoria; struct tx t; };
+struct dat { const struct deco_es *es; struct ndat_res *r; const char *arch; uint32_t lin; int memoria; struct tx t; const void *ni, *ef; int nni, nef; /* SOMA_1427_NEOGEO_ZONAS: los niveles y los efectos, para las zonas */ };
 static void mal(struct dat *d, const char *a, const char *b, const char *c)
 {
     if (d->r->nerr++ >= NENS_ERR_MAX) return;
@@ -180,8 +180,47 @@ static void son(struct dat *d, struct tx *t, const char *n, const struct cosa *e
 
 #include "neo_tex.inc"
 /* ---------------------------------------------------------------- un nivel */
+/* SOMA_1427_NEOGEO_ZONAS: "zona X Y ANCHO ALTO [siempre]: accion; accion...". Cada accion sale como una Zona; devuelve cuantas van */
+static int zona(struct dat *d, const char *s, struct tx *o, int nz, const struct cosa *pe, int npe, const struct cosa *mu, int nmu, const struct cosa *ec, int nec)
+{
+    static const char *const QUE[] = { "escena", "musica", "sonido", "aparece", "camara", "nivel", "lleva", "dano", "guarda", "avisa", "mata", 0 };
+    static const char *const ZQ[] = { "Z_ESCENA", "Z_MUSICA", "Z_SONIDO", "Z_APARECE", "Z_CAMARA", "Z_NIVEL", "Z_LLEVA", "Z_DANO", "Z_GUARDA", "Z_AVISA", "Z_DANO" };
+    const struct cosa *ni = (const struct cosa *)d->ni, *ef = (const struct cosa *)d->ef; const char *z = s; int r[4], modo = 0; char q[96];
+    for (int i = 0; i < 4; i++) if (!num(&z, &r[i])) { mal(d, "zona lleva x, y, ancho y alto, en puntos, y despu\303\251s de los dos puntos lo que pasa (por ejemplo, zona 320 96 32 64: escena aviso): ", s, 0); return nz; }
+    if (r[0] < -512 || r[0] > 16383 || r[1] < -512 || r[1] > 4095 || r[2] < 1 || r[2] > 16383 || r[3] < 1 || r[3] > 4095) { mal(d, "esa zona no cabe en un nivel: ", s, 0); return nz; }
+    z = sal(z); for (int v = 0; v < 2 && *z != ':'; v++) { uint32_t k = 0; while (*z && *z != ':' && *z != ' ' && k + 1 < sizeof q) q[k++] = *z++; q[k] = 0; z = sal(z); if (!v && dig(q, "siempre")) modo = 1; else if (!(!v && dig(q, "una")) && !(v && dig(q, "vez"))) { mal(d, "detr\303\241s del tama\303\261o de la zona va siempre (cada vez que se entra) o nada (una sola vez), y los dos puntos: ", s, 0); return nz; } if (modo) break; }
+    if (*z != ':') { mal(d, "a la zona le faltan los dos puntos y lo que pasa: ", s, 0); return nz; }
+    z++; int hay = 0;
+    while (*sal(z)) {
+        z = sal(z); if (*z == ';') { z++; continue; }
+        char ac[120]; uint32_t k = 0; while (*z && *z != ';' && k + 1 < sizeof ac) ac[k++] = *z++; ac[k] = 0; const char *p = ac; pal(&p, q, sizeof q); int que = cual(QUE, q), a = 0, px = 0, py = 0, x; char an[64]; an[0] = 0; char w[96]; w[0] = 0;
+        if (que < 0) { opciones(d, "en una zona no puede pasar ", q, QUE); return nz; }
+        if (que != 6 && que != 8 && que != 10) pal(&p, w, sizeof w);
+        switch (que) {
+        case 0: if (busca(ec, nec, w) < 0) { mal(d, "zona: no hay ninguna escena que se llame ", w, " (las dice escenas:, en proyecto.txt)"); return nz; } dcp(an, "E_", sizeof an); break;
+        case 1: if (dig(w, "no") || dig(w, "nada")) break; if (busca(mu, nmu, w) < 0) { mal(d, "zona: no hay ninguna canci\303\263n que se llame ", w, 0); return nz; } dcp(an, "M_", sizeof an); break;
+        case 2: if (busca(ef, d->nef, w) < 0) { mal(d, "zona: no hay ning\303\272n efecto que se llame ", w, " (est\303\241n en sonido/efectos.txt)"); return nz; } dcp(an, "S_", sizeof an); break;
+        case 3: if (busca(pe, npe, w) < 0) { mal(d, "zona: no hay ning\303\272n personaje que se llame ", w, 0); return nz; } dcp(an, "P_", sizeof an); if (!num(&p, &px) || !num(&p, &py) || px < -512 || px > 16383 || py < -512 || py > 4095) { mal(d, "zona: aparece lleva el personaje y d\303\263nde sale, x e y en puntos: ", ac, 0); return nz; } break;
+        case 4: if (dig(w, "quieta")) a = 1; else if (!dig(w, "libre")) { mal(d, "zona: camara quieta (deja de seguir al jugador) o camara libre: ", ac, 0); return nz; } break;
+        case 5: a = busca(ni, d->nni, w); if (a < 0) { mal(d, "zona: no hay ning\303\272n nivel que se llame ", w, 0); return nz; } break;
+        case 6: if (!num(&p, &px) || !num(&p, &py) || px < -512 || px > 16383 || py < -512 || py > 4095) { mal(d, "zona: lleva va con el sitio, x e y en puntos: ", ac, 0); return nz; } break;
+        case 7: { const char *e = w; if (!num(&e, &a) || a < 1 || a > 99) { mal(d, "zona: dano lleva cu\303\241nta vida quita, de 1 a 99: ", ac, 0); return nz; } break; }
+        case 9: { const char *e = w; if (!num(&e, &a) || a < 0 || a > 255) { mal(d, "zona: avisa lleva un n\303\272mero de 0 a 255, el que recibe tu funci\303\263n: ", ac, 0); return nz; } break; }
+        case 10: a = 99; break;
+        default: break;
+        }
+        if (*sal(p)) { mal(d, "zona: aqu\303\255 sobra algo (las acciones se separan con punto y coma): ", ac, 0); return nz; }
+        if (nz >= 64) { mal(d, "caben 64 cosas que pasan en las zonas de un nivel", 0, 0); return nz; }
+        tx_pon(o, nz ? ", Zona(x=" : "Zona(x="); tx_num(o, r[0]); tx_pon(o, ",y="); tx_num(o, r[1]); tx_pon(o, ",w="); tx_num(o, r[2]); tx_pon(o, ",h="); tx_num(o, r[3]); tx_pon(o, ",que="); tx_pon(o, ZQ[que]); tx_pon(o, ",modo="); tx_num(o, modo); tx_pon(o, ",a=");
+        if (an[0]) { tx_pon(o, an); nombre_c(w, o); } else tx_num(o, a);
+        tx_pon(o, ",px="); tx_num(o, px); tx_pon(o, ",py="); tx_num(o, py); tx_c(o, ')'); nz++; hay = 1; (void)x;
+    }
+    if (!hay) { struct tx *i = &d->r->inf; tx_pon(i, "  - "); tx_pon(i, d->arch); tx_pon(i, ": hay una zona en la que no pasa nada (zona "); tx_pon(i, s); tx_pon(i, ").\n"); d->r->avisos++; }   /* el editor las deja asi mientras se elige que pasa */
+    return nz;
+}
 static void nivel(struct dat *d, const char *n, const char *t, const struct cosa *pe, int npe, const struct cosa *mu, int nmu, const struct cosa *ec, int nec, struct textos *T, struct tx *def)
 {
+    struct tx zt; dzero(&zt, sizeof zt); int nz = 0;
     char esc_[32] = ""; char tcl[40]; dcp(tcl, "N_", sizeof tcl); dcp(tcl + 2, n, sizeof tcl - 2); int ti = tex_nuevo(T, tcl);
     char cas[96], fon[96], mus[32]; cas[0] = fon[0] = mus[0] = 0; int ci[6] = { 0, 0, 0, 0, 0, 0 }, hay_ci = 0, ond[2] = { 0, 0 }, color[3] = { 6, 10, 18 }, vel = 0x8000, cam = 0, w = 0, h = 0, y = 0, no = 0, hay = 0; uint16_t *m = 0; uint8_t *tip = (uint8_t *)deco_alloc(4096); struct { int x, y, t; } *ob = deco_alloc(MAX_OBJ * 12); struct ndat_casillas c, f; dzero(&c, sizeof c); dzero(&f, sizeof f); uint32_t *px = 0;
     if (!tip || !ob) { d->memoria = 1; goto fin; } dzero(tip, 4096); d->lin = 0;
@@ -210,6 +249,7 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
             }
             if (y < h) mal(d, "al mapa le faltan filas", 0, 0);
         } else if (s[0] == 'o' && s[1] == 'b' && s[2] == 'j' && s[3] == 'e' && s[4] == 't' && s[5] == 'o' && s[6] == ' ') { z = s + 7; int a, e; pal(&z, q, sizeof q); x = busca(pe, npe, q); if (x < 0) { mal(d, "no hay ning\303\272n personaje que se llame ", q, 0); continue; } if (!num(&z, &a) || !num(&z, &e) || a < -512 || a > 16383 || e < -512 || e > 4095) { mal(d, "objeto lleva el personaje y d\303\263nde est\303\241, x e y en puntos: ", s, 0); continue; } if (no >= MAX_OBJ) { mal(d, "demasiados objetos: caben 250 por nivel", 0, 0); goto fin; } ob[no].x = a; ob[no].y = e; ob[no++].t = x; }
+        else if (s[0] == 'z' && s[1] == 'o' && s[2] == 'n' && s[3] == 'a' && s[4] == ' ') nz = zona(d, s + 5, &zt, nz, pe, npe, mu, nmu, ec, nec);   /* SOMA_1427_NEOGEO_ZONAS */
         else { (void)ini; mal(d, "no entiendo esta l\303\255nea: ", s, 0); }
     }
     d->lin = 0; if (!hay) { mal(d, "falta el mapa", 0, 0); goto fin; } if (!cas[0]) { mal(d, "falta casillas: el PNG con los dibujos del suelo", 0, 0); goto fin; }
@@ -231,6 +271,7 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
             dcp(a, "salida/datos/f_", sizeof a); if (guarda(d, a, n, f.tejas, f.n * 128)) goto fin;
             tx_pon(o, "_fc_"); tx_pon(o, n); tx_pon(o, " = imagen(\"salida/datos/f_"); tx_pon(o, n); tx_pon(o, ".bin\")\n_fm_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, f.mapa, f.w * f.h); tx_pon(o, "\n_fp_"); tx_pon(o, n); tx_pon(o, ": const u16[] = "); lista_w(o, f.pal[0], (uint32_t)f.npal * 16); tx_c(o, '\n');
         }
+        if (nz && zt.d) { tx_pon(o, "_nz_"); tx_pon(o, n); tx_pon(o, ": const Zona[] = ["); tx_pon(o, zt.d); tx_pon(o, "]\n"); }
         if (no) { tx_pon(o, "_no_"); tx_pon(o, n); tx_pon(o, ": const Objeto[] = ["); for (int i = 0; i < no; i++) { if (i) tx_pon(o, ", "); tx_c(o, '['); tx_num(o, ob[i].x); tx_c(o, ','); tx_num(o, ob[i].y); tx_c(o, ','); tx_num(o, ob[i].t); tx_pon(o, ",0]"); } tx_pon(o, "]\n"); }
         if (hay_ci) { tx_pon(o, "_cl_"); tx_pon(o, n); tx_pon(o, ": const u16[] = ["); for (int i = 0; i < 56; i++) { if (i) tx_c(o, ','); tx_pon(o, "color("); for (int j = 0; j < 3; j++) { if (j) tx_c(o, ','); tx_num(o, (ci[j] * (55 - i) + ci[j + 3] * i + 27) / 55); } tx_c(o, ')'); } tx_pon(o, "]\n"); }
         if (ond[0] && !fon[0]) { d->lin = 0; mal(d, "ondas mueve el fondo, y este nivel no tiene (fondo: graficos/...)", 0, 0); }
@@ -241,7 +282,7 @@ static void nivel(struct dat *d, const char *n, const char *t, const struct cosa
         if (fon[0]) { tx_pon(o, ", fondo=_fm_"); tx_pon(o, n); tx_pon(o, ", fancho="); tx_num(o, f.w); tx_pon(o, ", falto="); tx_num(o, f.h); tx_pon(o, ", fcasillas=_fc_"); tx_pon(o, n); tx_pon(o, ", fpaletas=_fp_"); tx_pon(o, n); tx_pon(o, ", fnpaletas="); tx_num(o, f.npal); tx_pon(o, ", fvelocidad="); tx_num(o, vel >> 8); }
         if (hay_ci) { tx_pon(o, ", cielo=_cl_"); tx_pon(o, n); }
         if (ond[0]) { tx_pon(o, ", ondas="); tx_num(o, ond[0]); tx_pon(o, ", ondas_y="); tx_num(o, ond[1]); }
-        tx_pon(o, ", camara="); tx_num(o, cam); tx_pon(o, ", color=color("); for (int i = 0; i < 3; i++) { if (i) tx_c(o, ','); tx_num(o, color[i]); } tx_c(o, ')'); if (no) { tx_pon(o, ", objetos=_no_"); tx_pon(o, n); } tx_pon(o, ", nobjetos="); tx_num(o, no); tx_pon(o, "),\n");
+        tx_pon(o, ", camara="); tx_num(o, cam); tx_pon(o, ", color=color("); for (int i = 0; i < 3; i++) { if (i) tx_c(o, ','); tx_num(o, color[i]); } tx_c(o, ')'); if (no) { tx_pon(o, ", objetos=_no_"); tx_pon(o, n); } if (nz && zt.d) { tx_pon(o, ", zonas=_nz_"); tx_pon(o, n); tx_pon(o, ", nzonas="); tx_num(o, nz); } tx_pon(o, ", nobjetos="); tx_num(o, no); tx_pon(o, "),\n");
         struct tx *i = &d->r->inf; (void)i;
     }
 fin:
@@ -249,6 +290,7 @@ fin:
     if (m) deco_free(m);
     if (tip) deco_free(tip);
     if (ob) deco_free(ob);
+    tx_libera(&zt);
     ndat_suelta(&c); ndat_suelta(&f);
 }
 
@@ -283,7 +325,8 @@ int ndat_hace(const struct deco_es *es_, const uint8_t *pt, uint32_t pn, const s
     dzero(r, sizeof *r); struct dat *d = (struct dat *)deco_alloc(sizeof *d); struct cosa *L = (struct cosa *)deco_alloc(5 * MAX_COSAS * (uint32_t)sizeof *L); struct pers *p = (struct pers *)deco_alloc(sizeof *p); struct textos *T = (struct textos *)deco_alloc(sizeof *T); struct cuadros *C = (struct cuadros *)deco_alloc(sizeof *C); struct tx def, nv, pp, p2, ed; dzero(&p2, sizeof p2); dzero(&ed, sizeof ed); dzero(&def, sizeof def); dzero(&nv, sizeof nv); dzero(&pp, sizeof pp); int x = 0; if (T) dzero(T, sizeof *T); if (C) C->n = 0;
     if (!d || !L || !p || !T || !C) { x = DECO_E_MEMORIA; goto fin; } dzero(d, sizeof *d); d->es = es_; d->r = r; d->arch = "proyecto.txt";
     struct cosa *pe = L, *ni = L + MAX_COSAS, *ec = L + 4 * MAX_COSAS; const struct cosa *ef = (const struct cosa *)(const void *)so->ef, *mu = (const struct cosa *)(const void *)so->mu;   /* las dos, 32 letras */
-    int npe = lista(d, pt, pn, "personajes", pe), nni = lista(d, pt, pn, "niveles", ni), nec = lista(d, pt, pn, "escenas", ec), nef = so->nef, nmu = so->nmu, juego = npe || nni;   /* sin personajes ni niveles, el juego es solo codigo: no usa juego.ns */
+    int npe = lista(d, pt, pn, "personajes", pe), nni = lista(d, pt, pn, "niveles", ni), nec = lista(d, pt, pn, "escenas", ec), nef = so->nef, nmu = so->nmu, juego = npe || nni;
+    d->ni = ni; d->nni = nni; d->ef = ef; d->nef = nef;                    /* SOMA_1427_NEOGEO_ZONAS */   /* sin personajes ni niveles, el juego es solo codigo: no usa juego.ns */
     int tpal = 0;                                                         /* SOMA_1425: las paletas de personaje que van dadas */
     struct tx *t = &d->t; char ruta[96], v[96]; tx_pon(t, "# Lo hace SOMA con lo que hay en personajes/ y en niveles/. No lo cambies: se vuelve a hacer cada vez.\n");
     if (!texto_valor(pt, pn, "nombre", v, sizeof v)) dcp(v, "Mi juego", sizeof v);
