@@ -789,8 +789,12 @@ static int r_lanza_trozos(const struct emu_sis *s, const char *ruta, uint32_t ta
     cpy(q.ruta, ruta, sizeof q.ruta);
     uint64_t piezas = 0;                                                 /* SOMA_704: el monton justo para las piezas que hay */
     for (uint32_t id = 1; s->piezas && id < EMU_PIEZAS && s->piezas[id - 1]; id++) { char rp[220]; int var = 0; int pt = busca_bios(s, id, ruta, rp, sizeof rp, &var); if (pt > 0) piezas += (uint64_t)pt + 4096; }
-    sbx_prepare(&g_rc, 0, &q, sizeof q, EMU_HEAP + tam + g_zip_extra + (s == &EMU_NG ? EMU_PIEZAS * EMU_PIEZA_MAX : (uint32_t)(2 * piezas) + (8u << 20))
-                + (s->tam > (4u << 20) ? 2u * s->tam : 0u));                 /* SOMA_715: la consola y su estado, si son grandes */   /* la Neo Geo, como antes (sus .zip se descomprimen alli) */
+    uint64_t monton = (uint64_t)EMU_HEAP + tam + g_zip_extra + (uint32_t)(2 * piezas) + (8u << 20)
+                + (s->tam > (4u << 20) ? 2u * s->tam : 0u);              /* SOMA_715: la consola y su estado, si son grandes */
+    if (s == &EMU_NG) monton = SBX_HEAP_MAX;                             /* SOMA_1400: es bajo demanda (solo gasta lo que usa). Un .neo de 174 MiB
+                                                                         * deja 18 para la BIOS y la consola, y un .zip grande cabe descomprimido */
+    if (monton > SBX_HEAP_MAX) return -1;
+    sbx_prepare(&g_rc, 0, &q, sizeof q, (uint32_t)monton);
     const uint32_t caps = (1u << SYS_SLEEP);
     g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
                           0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);

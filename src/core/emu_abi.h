@@ -45,7 +45,7 @@ enum { EMU_C_NADA = 0, EMU_C_CUADRO, EMU_C_REINICIA, EMU_C_SALIDA, EMU_C_GUARDA,
        EMU_C_SRAM_LIMPIA, EMU_C_FIN,
        EMU_C_PIEZA, EMU_C_ARRANCA };      /* SOMA_692_NEOGEO: la ROM y la BIOS a trozos */
 enum { EMU_E_ARRANCANDO = 0, EMU_E_LISTO = 1, EMU_E_PIDE = 2, EMU_E_ERROR = -1 };
-/* SOMA_692_NEOGEO: las ROM grandes (la Neo Geo: hasta 96 MiB) no pasan por la entrada del proceso (48 MiB como mucho) ni por la
+/* SOMA_692_NEOGEO: las ROM grandes (la Neo Geo: hasta 174 MiB, SOMA_1400) no pasan por la entrada del proceso (48 MiB como mucho) ni por la
  * memoria del nucleo: con EMU_R_TROZOS en emu_req.res, el proceso reserva n bytes, se pone en EMU_E_PIDE y recibe la ROM y las
  * piezas de la BIOS por EMU_BUF en trozos de hasta EMU_BUF_MAX; con EMU_C_ARRANCA la carga y responde como al arrancar
  * (estado EMU_E_LISTO o EMU_E_ERROR, r[7] y err).

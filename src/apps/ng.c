@@ -29,7 +29,7 @@ int ng_neo_cabecera(const uint8_t *r, uint32_t tam, struct ng_neo *h)
     h->p = le32(r + 4); h->s = le32(r + 8); h->m = le32(r + 12); h->v1 = le32(r + 16); h->v2 = le32(r + 20); h->c = le32(r + 24);
     h->anio = le32(r + 28); h->genero = le32(r + 32); h->ngh = le32(r + 40);
     uint64_t total = 4096ull + h->p + h->s + h->m + h->v1 + h->v2 + h->c;
-    if (!h->p || h->p > (16u << 20) || h->s > (2u << 20) || h->m > (1u << 20) || total > tam) return -1;
+    if (!h->p || h->p > (16u << 20) || h->s > (2u << 20) || h->m > (4u << 20) || total > tam) return -1;
     for (int i = 0; i < 33; i++) { char c = (char)r[44 + i]; h->nombre[i] = c >= 32 && c < 127 ? c : 0; }
     h->nombre[33] = 0;
     for (int i = 0; i < 17; i++) { char c = (char)r[77 + i]; h->fabricante[i] = c >= 32 && c < 127 ? c : 0; }
@@ -44,7 +44,10 @@ int ng_pieza_valida(int id, const uint8_t *d, uint32_t tam)
         return tam == NG_BIOS_TAM && ((d[4] == 0x00 && d[5] == 0xC0) || (d[4] == 0xC0 && d[5] == 0x00));
     case NGP_SFIX: return tam == 0x20000;
     case NGP_SM1: return tam >= 0x10000 && tam <= 0x20000;
-    case NGP_LO: return tam >= 0x10000;
+    case NGP_LO:                                                   /* SOMA_1400: ahora se usa; sin contraer (tabla 255), cada linea es la suya */
+        if (tam < 0x10000) return 0;
+        for (uint32_t i = 0; i < 256; i++) if (d[0xFF00 + i] != i) return 0;
+        return 1;
     default: return 0;
     }
 }
@@ -76,6 +79,24 @@ static int pix_sprite(const struct ng *n, uint32_t base, int ly, int x)
     if (n->c_cd) return ((s[1] >> b) & 1) | ((s[0] >> b) & 1) << 1 | ((s[3] >> b) & 1) << 2 | ((s[2] >> b) & 1) << 3;   /* SOMA_715: la RAM de sprites del CD */
     return ((s[0] >> b) & 1) | ((s[2] >> b) & 1) << 1 | ((s[1] >> b) & 1) << 2 | ((s[3] >> b) & 1) << 3;
 }
+/* SOMA_1400_NEOGEO_VIDEO: contraccion vertical como la hace el LSPC. La tabla de la placa (000-lo.lo: 256 tablas de 256 bytes, una
+ * por valor de contraccion) dice, para cada linea del sprite, que casilla (4 bits altos) y que linea de ella (4 bajos) se leen.
+ * Pasado el dibujo contraido, la tabla da $FF: se repite la ultima linea de la casilla 15 mientras dure la ventana del sprite. La
+ * segunda mitad (lineas 256-511) se lee al reves. Con 33 casillas de alto, el dibujo contraido se repite en bucle hasta llenar la
+ * pantalla. Sin la tabla (no hay una libre), se calcula: el tamano es exacto, pero no siempre se salta la misma linea. */
+void ng_encoge(const uint8_t *lo, int sl, int zy, int alto, int *tile, int *ly)
+{
+    int inv;
+    zy &= 0xFF; sl &= 0x1FF;
+    if (alto > 0x20) { int per = 2 * (zy + 1); sl %= per; inv = sl > zy; if (inv) sl = per - 1 - sl; }
+    else { inv = sl >> 8; sl &= 0xFF; if (inv) sl = 0xFF - sl; }
+    int b = lo ? lo[zy << 8 | sl] : sl > zy ? 0xFF : sl * 256 / (zy + 1);
+    *tile = b >> 4; *ly = b & 15;
+    if (inv) { *tile = 31 - *tile; *ly = 15 - *ly; }
+}
+/* SOMA_1400: la sombra ($3A0011) mete una resistencia de 150 ohmios a masa en cada color, junto a las cinco del valor (220, 470,
+ * 1000, 2200 y 3900): toda la imagen baja al 56 % (143/256) */
+static uint32_t en_sombra(uint32_t c) { return (((c & 0xFF00FFu) * 143u >> 8) & 0xFF00FFu) | (((c & 0xFF00u) * 143u >> 8) & 0xFF00u); }
 void ng_linea(struct ng *n, int y)
 {
     if (!n->destino || y < 0 || y >= NG_ALTO) return;
@@ -96,13 +117,7 @@ void ng_linea(struct ng *n, int y)
         int sl = (scan - sy) & 0x1FF;
         int lim = alto > 0x20 ? 0x200 : alto * 16;
         if (sl >= lim) continue;
-        int mitad = sl >> 8, zl = sl & 0xFF;
-        if (mitad) zl = 255 - zl;                                    /* la segunda mitad (sprites de mas de 256 lineas) se lee al reves */
-        if (zl > zy) continue;                                       /* contraido: esta linea queda vacia */
-        int src = zy == 255 ? zl : zl * 256 / (zy + 1);
-        int tile = src >> 4, ly = src & 15;
-        if (mitad) { tile = 31 - tile; ly = 15 - ly; }
-        if (tile >= 32) continue;
+        int tile, ly; ng_encoge(n->lo, sl, zy, alto, &tile, &ly);     /* SOMA_1400 */
         if (++cuantos > 96) break;                                    /* el LSPC no saca mas de 96 por linea */
         uint16_t attr = n->vram[(uint32_t)i * 64u + (uint32_t)tile * 2u + 1u];
         uint32_t code = n->vram[(uint32_t)i * 64u + (uint32_t)tile * 2u] | (uint32_t)(attr & 0xF0) << 12;
@@ -143,6 +158,7 @@ void ng_linea(struct ng *n, int y)
             }
         }
     }
+    if (n->sombra) for (int k = 0; k < NG_ANCHO; k++) fila[k] = en_sombra(fila[k]);   /* SOMA_1400: linea a linea: vale para efectos de raster */
 }
 
 /* ================================================================ el bus del 68000 */

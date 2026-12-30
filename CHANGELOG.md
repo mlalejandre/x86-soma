@@ -122,6 +122,11 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
 
+<!-- SOMA_1400_NEOGEO_VIDEO -->
+### La Neo Geo dibuja como la consola al reducir y al oscurecer (1400)
+
+- Los sprites reducidos usan la tabla de la placa, repiten su última línea como la consola y, con 33 casillas, se repiten en bucle. El modo sombra oscurece la pantalla.
+- Caben cartuchos de hasta 174 MiB (eran 96): el máximo de la AES y la MVS, unos 1.390 megas de los de entonces. Los `.zip` grandes tienen sitio para descomprimirse.
 <!-- SOMA_1323_AL_DETALLE -->
 ### Webs que se quedaban paradas o torcidas (1323)
 

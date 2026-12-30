@@ -879,6 +879,7 @@ La CI prueba el núcleo propio con 4 núcleos, `make sbx-check-np` (880); ver `d
 Escribir en el disco del sistema ya no para el escritorio: los drivers y el VFS ceden la CPU (882); ver `docs/PARCHE_882_DISCO_FLUIDO.md`.  <!-- SOMA_882_DISCO_FLUIDO -->
 El núcleo propio respeta el filtro de llamadas del proceso (883); ver `docs/PARCHE_883_NP_FILTRO.md`.  <!-- SOMA_883_NP_LOCAL -->
 Los juegos de Neo Geo en .zip se reconocen por todos sus archivos (884); ver `docs/PARCHE_884_NEOGEO_ZIP.md`.  <!-- SOMA_884_NEOGEO_ZIP -->
+La Neo Geo reduce los sprites con la tabla de la placa, tiene modo sombra y admite cartuchos de hasta 174 MiB, el máximo de la máquina (1400); ver `docs/PARCHE_1400_NEOGEO_VIDEO.md`.  <!-- SOMA_1400_NEOGEO_VIDEO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

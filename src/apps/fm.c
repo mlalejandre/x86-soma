@@ -2303,7 +2303,7 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
         if (!rom && (fm_has_ext(it->name, "sms") || fm_has_ext(it->name, "gg") || fm_has_ext(it->name, "nes")) && it->size >= 0x2000 && it->size <= (4u << 20) + 528) rom = 1;   /* SOMA_378: Master System y Game Gear (SOMA_379: y NES) */
         if (!rom && (fm_has_ext(it->name, "sfc") || fm_has_ext(it->name, "smc")) && it->size >= 0x8000 && it->size <= (8u << 20)) rom = 1;   /* SOMA_380: Super Nintendo */
         if (!rom && fm_has_ext(it->name, "a26") && it->size >= 1024 && it->size <= (512u << 10)) rom = 1;   /* SOMA_694: Atari 2600 (690) */
-        if (!rom && fm_has_ext(it->name, "neo") && it->size > 4096 && it->size <= (96u << 20)) rom = 1;      /* y Neo Geo (692) */
+        if (!rom && fm_has_ext(it->name, "neo") && it->size > 4096 && it->size <= (174u << 20)) rom = 1;      /* y Neo Geo (692); SOMA_1400: NG_ROM_MAX */
         if (rom) { extern void gui_open_megadrive(const char *rom); gui_open_megadrive(it->full_path); return FM_ACT_EXT; }
     }
     if (fm_has_ext(it->name, "conf") && it->size > 40 && it->size < 8192) {          /* SOMA_371_VPN: un .conf de WireGuard abre la VPN */

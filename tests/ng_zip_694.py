@@ -22,7 +22,7 @@ def main(neo, bios, salida, salida_bios):
         z.writestr('692-s1.s1', S)
         z.writestr('692-v1.v1', V[:0x2000]); z.writestr('692-v2.v2', V[0x2000:])
     with zipfile.ZipFile(salida_bios, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('000-lo.lo', bytes(0x10000))
+        z.writestr('000-lo.lo', bytes(0xFF00) + bytes(range(256)))   # SOMA_1400: la tabla 255 (sin contraer) tiene que ser la identidad
         z.writestr('neo-epo.bin', open(bios, 'rb').read())
         z.writestr('sp-s2.sp1', open(bios, 'rb').read())   # SOMA_724_BARRAS_NEOGEO: y la del MVS, como el neogeo.zip de MAME
         z.writestr('sfix.sfix', bytes(0x20000))

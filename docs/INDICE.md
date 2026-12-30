@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1068 documentos.
+1069 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1400 | [la Neo Geo dibuja como la consola al reducir y al oscurecer](PARCHE_1400_NEOGEO_VIDEO.md) |
 | 1346 | [cierre de la tanda del navegador y punto de partida de la siguiente](PARCHE_1346_CIERRE.md) |
 | 1345 | [cerrar una pestaña devuelve su memoria al sistema](PARCHE_1345_DEVUELVE.md) |
 | 1344 | [los objetos de JavaScript ocupan lo que necesitan](PARCHE_1344_MENOS_MEMORIA.md) |

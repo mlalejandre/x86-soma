@@ -18,7 +18,9 @@
 
 #define NG_ANCHO 320
 #define NG_ALTO  224
-#define NG_ROM_MAX (96u << 20)            /* un .neo de hasta 96 MiB */
+#define NG_ROM_MAX (174u << 20)           /* SOMA_1400_NEOGEO_VIDEO: el cartucho mas grande que admite la maquina (AES y MVS): C 128 MiB (20 bits de
+                                           * casilla), V 16 + 16 (ADPCM-A y B, 24 bits cada una), P 9 (1 fijo y 8 bancos), M 4 (bancos de 8
+                                           * bits de 16 KB) y S 512 KB: 173,5 MiB (eran 96) */
 #define NG_BIOS_TAM 0x20000u
 
 /* mandos: los de los dos jugadores; A B C D, Start y Select (en el MVS, Select mete una moneda) */
@@ -94,6 +96,9 @@ void ng_cuadro(struct ng *n);
 uint32_t ng_estado_tam(void);
 uint32_t ng_estado_guarda(const struct ng *n, uint8_t *b, uint32_t cap);
 int  ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len);
+/* SOMA_1400: que casilla (0..31) y que linea de ella (0..15) salen en la linea sl de un sprite contraido a zy y de `alto` casillas;
+ * lo: la tabla de la placa (0 = se calcula) */
+void ng_encoge(const uint8_t *lo, int sl, int zy, int alto, int *tile, int *ly);
 /* piezas puras (pruebas) */
 uint16_t ng_lee16(struct ng *n, uint32_t a);
 uint8_t  ng_lee8(struct ng *n, uint32_t a);
