@@ -82,6 +82,8 @@ La caja verde es el cuerpo, con lo que choca. La roja es donde pega o por donde 
 
 Con **Solo este dibujo**, las cajas que muevas valen para el dibujo que se ve y no para los demás: así un puñetazo pega solo cuando el brazo
 está estirado, y a quien se agacha no le dan en la cabeza. «Sin golpe» hace que en ese dibujo no pegue, y «Como los demás» le quita sus cajas.
+Con «Solo este dibujo» puesto, pulsar un dibujo de la tira de abajo lo enseña, sin añadirlo a la animación: así se llega a las cajas de cualquiera. Los
+que tienen cajas suyas llevan una marca.
 
 ## La música
 

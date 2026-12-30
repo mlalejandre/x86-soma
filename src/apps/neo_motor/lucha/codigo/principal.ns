@@ -1,4 +1,6 @@
 # SOMA_1423_NEOGEO_GENEROS: Duelo en el muelle, uno contra uno. Todo el juego esta aqui: los golpes son la tabla GOLPES; lo que hace la maquina, piensa().
+# SOMA_1428_NEOGEO_LUCHA: los luchadores son personajes (personajes/marina.txt y roque.txt): sus dibujos, por donde se les da y donde pega cada golpe se
+#   cambian en Animaciones, con las cajas de cada dibujo. Aqui queda lo que no se dibuja: cuanto tarda y cuanto quita cada golpe.
 #   Cruceta: andar, saltar y agacharse. Hacia atras, cuando te atacan: cubrirse.   A: punetazo.   B: patada (agachado, por abajo).   C: la ola, con la fuerza
 #   de la barra de abajo, que se llena al pegar.   En el aire, A o B.   El segundo jugador entra con su Start.
 import motor, datos, juego
@@ -12,8 +14,7 @@ enum Estado: LIBRE, SALTA, AGACHA, PEGA, HERIDO, SE_CUBRE, VUELA, TIRADO, CELEBR
 struct Golpe:
     prepara: u8, pega: u8, vuelve: u8       # cuadros
     dibujo: u8, dibujo2: u8                 # al preparar y al volver, y al pegar
-    dano: u8
-    x: i8, y: i8, w: i8, h: i8              # donde pega, dentro del dibujo de 96x96
+    dano: u8                                # donde pega lo dice la caja de golpe de dibujo2 (en Animaciones)
     empuja: u8, aturde: u8
     tira: u8                                # 1: lo tumba
     abajo: u8                               # 1: solo se para agachado
@@ -24,11 +25,11 @@ BAJA = 2
 AIRE = 3
 OLA = 4
 GOLPES: const Golpe[] = [
-    Golpe(4, 4, 8, 8, 9, 6, 60, 18, 34, 14, 3, 14, 0, 0),
-    Golpe(7, 5, 12, 10, 11, 10, 58, 32, 36, 16, 5, 18, 0, 0),
-    Golpe(5, 5, 12, 7, 12, 7, 56, 68, 34, 18, 3, 16, 1, 1),
-    Golpe(3, 24, 1, 6, 13, 8, 54, 24, 36, 26, 4, 18, 0, 0),
-    Golpe(12, 6, 16, 14, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    Golpe(4, 4, 8, 8, 9, 6, 3, 14, 0, 0),
+    Golpe(7, 5, 12, 10, 11, 10, 5, 18, 0, 0),
+    Golpe(5, 5, 12, 7, 12, 7, 3, 16, 1, 1),
+    Golpe(3, 24, 1, 6, 13, 8, 4, 18, 0, 0),
+    Golpe(12, 6, 16, 14, 15, 0, 0, 0, 0, 0),
 ]
 
 struct Luchador:
@@ -58,7 +59,7 @@ tiembla: u8
 habla_: u8                          # 1: los mandos mandan
 nivel_: u8                          # los combates ganados a la maquina: cada vez pega mas
 
-DIBUJO: const u32[2] = [imagen("graficos/marina.png"), imagen("graficos/roque.png")]
+DIBUJO: u32[2]                      # los dibujos de cada uno: los de su personaje (se ponen en principal)
 NOMBRES: const ptr[u8][2] = ["MARINA", "ROQUE"]
 ola = imagen("graficos/ola.png")
 chispas = imagen("graficos/golpe.png")
@@ -125,11 +126,15 @@ def pinta_todo():
         destello -= 1
 
 # ---------------------------------------------------------------- pegarse
+# Las cajas del dibujo que tiene puesto: por donde se le da y, si pega, donde
+def cajas_de(l: Luchador) -> ptr[Caja]: return PERSONAJES[P_MARINA + l.cual].cajas + dibujo_de(l)
+
 def tocan_(ax: i16, ay: i16, aw: i16, ah: i16, o: Luchador) -> bool:
-    arriba = 40 if o.est == AGACHA or o.est == PEGA and o.golpe == BAJA else 12
     if o.est >= VUELA: return False
-    ox = int(o.x) + 32
-    return ax < ox + 32 and ox < ax + aw and ay < int(o.y) + 92 and int(o.y) + arriba < ay + ah
+    c = cajas_de(o)
+    ox = int(o.x) + (c.cx if o.mira > 0 else 96 - c.cx - c.cw)
+    oy = int(o.y) + c.cy
+    return ax < ox + c.cw and ox < ax + aw and ay < oy + c.ch and oy < ay + ah
 
 def recibe(o: Luchador, de: i16, dano: u8, empuja: u8, aturde: u8, tira: u8, abajo: u8) -> bool:
     # cubrirse: hacia atras, en el suelo y sin estar pegando
@@ -201,8 +206,9 @@ def mueve_luchador(l: Luchador, o: Luchador):
                     l.ola_y = int(l.y) + 18
                     suena(S_LANZA)
             elif not l.dado and g.prepara <= l.t < g.prepara + g.pega:
-                gx = int(l.x) + (g.x if l.mira > 0 else 96 - g.x - g.w)
-                if tocan_(gx, int(l.y) + g.y, g.w, g.h, o):
+                c = cajas_de(l)                                             # SOMA_1428: la caja de golpe del dibujo que tiene puesto
+                gx = int(l.x) + (c.gx if l.mira > 0 else 96 - c.gx - c.gw)
+                if c.gw and tocan_(gx, int(l.y) + c.gy, c.gw, c.gh, o):
                     l.dado = 1
                     dano = g.dano
                     if l.cual == 1: dano += dano >> 2                       # Roque pega mas y anda menos
@@ -409,8 +415,10 @@ def principal():
     pon_paleta(2, _ROJO)
     pon_paleta(3, _AZUL)
     pon_paleta(4, _GRIS)
-    pon_paleta(16, paleta("graficos/marina.png"))
-    pon_paleta(17, paleta("graficos/roque.png"))
+    for i in range(2):
+        p = &PERSONAJES[P_MARINA + i]
+        DIBUJO[i] = p.imagen
+        pon_paleta(16 + i, PALETA_DE[p.paleta - PAL_PERSONAJES])
     pon_paleta(18, paleta("graficos/ola.png"))
     pon_paleta(19, paleta("graficos/golpe.png"))
     pon_paletas(32, n.fpaletas, n.fnpaletas)

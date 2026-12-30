@@ -907,6 +907,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Cajas por dibujo** (1425): en los juegos de Neo Geo, cada dibujo de una animación lleva sus cajas de cuerpo y de golpe, y los personajes pueden tener más de 15 colores.  <!-- SOMA_1425_NEOGEO_CAJAS -->
 - **Paso a paso** (1426): los juegos de Neo Geo se depuran línea a línea, con variables vigiladas y un visor de sprites, paletas y capa fija.  <!-- SOMA_1426_NEOGEO_PASOS -->
 - **Zonas** (1427): en los niveles de Neo Geo se marcan sitios en los que, al entrar el jugador, pasa algo, sin programar.  <!-- SOMA_1427_NEOGEO_ZONAS -->
+- **Lucha con los editores** (1428): en la plantilla de lucha de Neo Geo, los golpes y las cajas de los luchadores se editan sobre sus dibujos.  <!-- SOMA_1428_NEOGEO_LUCHA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
