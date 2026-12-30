@@ -15,6 +15,7 @@
 #include "md_m68k.h"
 #include "md_z80.h"
 #include "ng_son.h"
+#include "ng_medida.h"
 
 #define NG_ANCHO 320
 #define NG_ALTO  224
@@ -79,6 +80,17 @@ struct ng {
     void (*deco_traza)(void *ctx, uint32_t pc);
     void (*deco_ztraza)(void *ctx, uint16_t pc);
     void *deco_ctx;
+    /* SOMA_1401_NEOGEO_INSPECTOR: las medidas (ng_mide las empieza y las para; ng_carga las deja paradas) */
+    int med_on;
+    struct ng_medida med;
+    struct {
+        uint32_t cuadro_n;                /* sprites de la peor linea del cuadro en curso */
+        uint8_t spr[48], pals[32];        /* que sprites y que paletas se han visto en el cuadro en curso */
+        int empezado;                     /* ya paso la primera VBL: lo que se cuenta es un cuadro entero */
+        uint32_t perro;                   /* cuadros desde que se toco $300001 */
+        uint32_t cic, ocio, vuelta;       /* ciclos del cuadro; de ellos, esperando; y los de la vuelta de bucle en curso */
+        uint32_t escr, a_escr, a_pc, a_r[16]; uint16_t a_sr;   /* escrituras del 68000, y como estaba todo al empezar la vuelta */
+    } medt;
     uint32_t *destino;
     uint32_t rgb[2][4096];                /* las paletas ya en XRGB (se rehacen al escribirlas y al cargar un estado) */
     uint32_t pantalla[NG_ANCHO * NG_ALTO];
@@ -96,6 +108,8 @@ void ng_cuadro(struct ng *n);
 uint32_t ng_estado_tam(void);
 uint32_t ng_estado_guarda(const struct ng *n, uint8_t *b, uint32_t cap);
 int  ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len);
+/* SOMA_1401: empieza (1) o para (0) las medidas de n->med */
+void ng_mide(struct ng *n, int si);
 /* SOMA_1400: que casilla (0..31) y que linea de ella (0..15) salen en la linea sl de un sprite contraido a zy y de `alto` casillas;
  * lo: la tabla de la placa (0 = se calcula) */
 void ng_encoge(const uint8_t *lo, int sl, int zy, int alto, int *tile, int *ly);

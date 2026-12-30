@@ -14,10 +14,12 @@
 #ifndef SOMA_EMU_ABI_H
 #define SOMA_EMU_ABI_H
 #include <stdint.h>
+#include "../apps/ng_medida.h"
 
 #define EMU_SH_VA     0x8020000000ULL
 #define EMU_MAGIC     0x534F554Du          /* "MUOS" */
-#define EMU_VERSION   8u                   /* SOMA_797_CRT: fil_partes, en cuantos nucleos se aplico el modo de imagen;
+#define EMU_VERSION   9u                   /* SOMA_1401_NEOGEO_INSPECTOR: EMU_F_MIDE y las medidas en EMU_MED_OFF;
+                                            * SOMA_797_CRT: fil_partes, en cuantos nucleos se aplico el modo de imagen;
                                             * SOMA_759_BANCO_SNES: t_emu y t_fil, lo que tardo el cuadro;
                                             * SOMA_691_ATARI_MANDOS: a[5] y r[7] en EMU_C_CUADRO; SOMA_695_FILTROS: la imagen filtrada;
                                             * SOMA_705_MSX: las teclas del PC; SOMA_710_GBA: el bufer de 1 MiB;
@@ -61,6 +63,8 @@ enum { EMU_E_ARRANCANDO = 0, EMU_E_LISTO = 1, EMU_E_PIDE = 2, EMU_E_ERROR = -1 }
 #define EMU_F_MODO(f)  (((f) >> 1) & 15u)
 #define EMU_F_ANCHO(f) (((f) >> 5) & 2047u)
 #define EMU_F_ALTO(f)  (((f) >> 16) & 2047u)
+#define EMU_F_MIDE (1u << 27)               /* SOMA_1401: medir lo que gasta el juego (solo la Neo Geo): struct ng_medida en EMU_MED_OFF */
+#define EMU_MED_OFF 2048u                  /* en la pagina de struct emu_ctl, detras */
 #define EMU_F_PON(modo, w, h) ((((uint32_t)(modo) & 15u) << 1) | (((uint32_t)(w) & 2047u) << 5) | (((uint32_t)(h) & 2047u) << 16))
 
 struct emu_ctl {
@@ -78,6 +82,7 @@ struct emu_ctl {
                                             * tardo emularlo y aplicarle el modo de imagen (0 = no se aplico) */
     volatile uint32_t fil_partes;          /* SOMA_797_CRT: en EMU_C_CUADRO, en cuantos nucleos se aplico el modo de imagen (0, 1 o 2) */
 };
+_Static_assert(sizeof(struct emu_ctl) <= EMU_MED_OFF && EMU_MED_OFF + sizeof(struct ng_medida) <= EMU_IMG_OFF, "las medidas caben en la pagina de ordenes");
 /* EMU_C_CUADRO   a = {b0, b1, seis, dibuja, flags, extra} r = {w, h, ancho_tv, pares de sonido, pal, 1 si fue en un nucleo secundario, cual,
  *                interruptores}  (SOMA_691: extra y interruptores, los de emu_sis: paddles e interruptores del Atari 2600)
  * EMU_C_SALIDA   a = {frecuencia}

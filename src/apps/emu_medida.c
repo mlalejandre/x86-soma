@@ -1,4 +1,5 @@
 /* SOMA_759_BANCO_SNES: ver emu_medida.h */
+#include "ng_medida.h"
 #include "emu_medida.h"
 
 void em_reinicia(struct emu_med *m)
@@ -252,4 +253,44 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
         }
     }
     return p;
+}
+
+/* ================================================================ SOMA_1401_NEOGEO_INSPECTOR: el informe del inspector (ng_medida.h) */
+struct ngi { char *o; uint32_t p, cap; };
+static void ngt(struct ngi *s, const char *x) { while (*x && s->p + 1 < s->cap) s->o[s->p++] = *x++; if (s->p < s->cap) s->o[s->p] = 0; }
+static void ngn(struct ngi *s, uint64_t v) { char b[24]; int k = 23; b[k] = 0; do { b[--k] = (char)('0' + v % 10); v /= 10; } while (v); ngt(s, &b[k]); }
+static uint32_t ng_pct(uint64_t v) { return (uint32_t)((v * 100u + NGM_CUADRO / 2) / NGM_CUADRO); }
+
+uint32_t ng_informe(const struct ng_medida *m, char *o, uint32_t cap)
+{
+    struct ngi s = { o, 0, cap };
+    if (!cap) return 0;
+    o[0] = 0;
+    if (!m->cuadros) { ngt(&s, "Todav\303\255a no hay ning\303\272n cuadro medido: juega un poco y vuelve a pedirlo.\n"); return s.p; }
+    ngt(&s, "Inspector de Neo Geo: "); ngn(&s, m->cuadros); ngt(&s, " cuadros ("); ngn(&s, (uint64_t)m->cuadros * 100u / 5919u); ngt(&s, " s de juego)\n");
+
+    ngt(&s, "  Sprites por l\303\255nea: "); ngn(&s, m->peor_n); ngt(&s, " de 96 en la l\303\255nea "); ngn(&s, m->peor_linea); ngt(&s, " (cuadro "); ngn(&s, m->peor_cuadro); ngt(&s, "). ");
+    if (m->peor_n > NGM_TOPE) {
+        ngt(&s, "PASA del l\303\255mite: ah\303\255 la consola deja "); ngn(&s, m->peor_n - NGM_TOPE); ngt(&s, " sin dibujar.\n    Ocurre en "); ngn(&s, m->cuadros_mal); ngt(&s, " cuadros, en las l\303\255neas ");
+        int k = 0;
+        for (int a = 0; a < NGM_LINEAS; a++) {
+            if (m->lineas[a] <= NGM_TOPE) continue;
+            int b = a; while (b + 1 < NGM_LINEAS && m->lineas[b + 1] > NGM_TOPE) b++;
+            if (k == 6) { ngt(&s, " y otras"); break; }
+            if (k++) ngt(&s, ", ");
+            ngn(&s, (uint64_t)a); if (b > a) { ngt(&s, "-"); ngn(&s, (uint64_t)b); }
+            a = b;
+        }
+        ngt(&s, ". Para bajarlo: menos planos de fondo ah\303\255, o menos objetos a la misma altura.\n");
+    } else { ngt(&s, "Quedan "); ngn(&s, NGM_TOPE - m->peor_n); ngt(&s, " libres.\n"); }
+
+    ngt(&s, "  Sprites en pantalla: "); ngn(&s, m->sprites_max); ngt(&s, " de 381 como mucho.\n");
+    ngt(&s, "  Procesador: "); ngn(&s, ng_pct(m->cpu_suma / m->cuadros)); ngt(&s, " % de cada cuadro de media y "); ngn(&s, ng_pct(m->cpu_max)); ngt(&s, " % en el peor. ");
+    if (m->cuadros_llenos) { ngn(&s, m->cuadros_llenos); ngt(&s, " cuadros sin tiempo libre: ah\303\255 el juego puede ir m\303\241s lento.\n"); }
+    else ngt(&s, "Siempre sobra tiempo.\n");
+    ngt(&s, "  Paletas: "); ngn(&s, m->paletas_max); ngt(&s, " de 256 a la vez.\n");
+    ngt(&s, "  Perro guardi\303\241n: ");
+    if (m->perro_max > NGM_PERRO) { ngt(&s, "ATENCI\303\223N, "); ngn(&s, m->perro_max); ngt(&s, " cuadros sin escribir en $300001. La consola se reinicia sola a los 8 (unos 135 ms).\n"); }
+    else { ngt(&s, "bien (como mucho "); ngn(&s, m->perro_max); ngt(&s, m->perro_max == 1 ? " cuadro seguido sin tocarlo).\n" : " cuadros seguidos sin tocarlo).\n"); }
+    return s.p;
 }

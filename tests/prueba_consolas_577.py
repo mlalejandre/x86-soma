@@ -96,6 +96,8 @@ def una(c):
         ordenes += ['megadrive deconstruye /tmp/qemu.col', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     if nombre == 'a78':                  # SOMA_786_DECO_A78: el Deconstructor del Atari 7800, en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.a78', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
+    if nombre in ('neogeo', 'neozip'):   # SOMA_1401_NEOGEO_INSPECTOR: medir lo que gasta el juego (antes del Deconstructor, que lo deja en pausa)
+        ordenes += ['megadrive inspector', '@6000', 'megadrive inspector']
     if nombre == 'neogeo':               # SOMA_787_DECO_NG: el Deconstructor de la Neo Geo (con la BIOS de prueba), en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.neo', '@150000', 'megadrive deconstructor', 'megadrive reconstruye', '@15000', 'megadrive deconstructor']
     if nombre == 'ngpc':                 # SOMA_793_DECO_NGP: el Deconstructor de la Neo Geo Pocket, en el proceso decosvc
@@ -195,6 +197,10 @@ def una(c):
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('%s: deconstruido en ring 3 (%s)' % (nombre, d1.strip()[:90]), 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('%s: reconstruida identica (%s)' % (nombre, d2.strip()[-60:]), 'reconstruida: id\u00e9ntica a la original' in d2)]
+    if nombre in ('neogeo', 'neozip'):   # SOMA_1401
+        i1, i2 = bloque('megadrive inspector'), bloque('megadrive inspector', 2)
+        pruebas += [('%s: el inspector (%s)' % (nombre, ' / '.join(l.strip() for l in i2.strip().splitlines()[:2])),
+                     'Midiendo' in i1 and '1 de 96 en la l\u00ednea' in i2 and 'Procesador: ' in i2 and 'Perro guardi\u00e1n: ATENCI\u00d3N' in i2)]   # la ROM de prueba tiene un sprite y nunca toca $300001
     if nombre == 'snes':
         pruebas += [('snes: imagen CRT filtrada en ring 3 (%s)' % bloque('megadrive imagen').strip(), 'CRT (' in bloque('megadrive imagen') and 'filtrada en el proceso' in bloque('megadrive imagen'))]
     if nombre == 'snesbanco':            # SOMA_759_BANCO_SNES

@@ -412,11 +412,74 @@ static void z_sal(void *x, uint16_t puerto, uint8_t v)
     else if ((p & 0x0F) == 0x0C) n->resp = v;
 }
 
+/* ================================================================ SOMA_1401_NEOGEO_INSPECTOR: medir lo que gasta el juego */
+void ng_mide(struct ng *n, int si) { cero(&n->med, sizeof n->med); cero(&n->medt, sizeof n->medt); n->med_on = si != 0; }
+/* los sprites que pide una linea, los dibuje el LSPC o no (ng_linea se para en el 96), y las paletas que usan */
+static void mide_linea(struct ng *n, int y)
+{
+    int scan = y + PRIMERA, sy = 0, alto = 0, zy = 0xFF, x = 0, xz = 15; uint32_t cuantos = 0;
+    for (int i = 1; i <= 381; i++) {
+        uint16_t yc = n->vram[0x8200 + i], zc = n->vram[0x8000 + i];
+        if (yc & 0x40) x = (x + xz + 1) & 0x1FF;
+        else { sy = (0x200 - (yc >> 7)) & 0x1FF; alto = yc & 0x3F; zy = zc & 0xFF; x = n->vram[0x8400 + i] >> 7; }
+        xz = (zc >> 8) & 15;
+        int sl = (scan - sy) & 0x1FF;
+        if (!alto || sl >= (alto > 0x20 ? 0x200 : alto * 16)) continue;
+        cuantos++;                                                   /* fuera de la pantalla por los lados tambien cuenta */
+        if (x >= NG_ANCHO && x + xz < 0x200) continue;
+        int tile, ly; ng_encoge(n->lo, sl, zy, alto, &tile, &ly);
+        uint32_t pal = n->vram[(uint32_t)i * 64u + (uint32_t)tile * 2u + 1u] >> 8;
+        n->medt.spr[i >> 3] |= (uint8_t)(1u << (i & 7)); n->medt.pals[pal >> 3] |= (uint8_t)(1u << (pal & 7));
+    }
+    if (!(scan & 7)) for (int c = 0; c < 40; c++) { uint32_t pal = n->vram[0x7000 + c * 32 + (scan >> 3)] >> 12; n->medt.pals[pal >> 3] |= (uint8_t)(1u << (pal & 7)); }
+    if (cuantos > n->med.lineas[y]) n->med.lineas[y] = (uint16_t)cuantos;
+    if (cuantos > n->medt.cuadro_n) n->medt.cuadro_n = cuantos;
+    if (cuantos > n->med.peor_n) { n->med.peor_n = cuantos; n->med.peor_linea = (uint32_t)y; n->med.peor_cuadro = n->med.cuadros + 1; }
+}
+static uint32_t bits(const uint8_t *b, int k) { uint32_t s = 0; for (int i = 0; i < k; i++) for (uint8_t v = b[i]; v; v &= (uint8_t)(v - 1)) s++; return s; }
+/* en cada VBL se cierra un cuadro: es donde empieza a trabajar el juego */
+static void mide_vbl(struct ng *n)
+{
+    struct ng_medida *m = &n->med;
+    if (n->medt.empezado) {
+        uint32_t u = n->medt.cic - n->medt.ocio, s = bits(n->medt.spr, 48), p = bits(n->medt.pals, 32);
+        m->cuadros++; m->cpu_ult = u; m->cpu_suma += u;
+        if (u > m->cpu_max) m->cpu_max = u;
+        if (n->medt.ocio < NGM_CUADRO / 100) m->cuadros_llenos++;
+        if (n->medt.cuadro_n > NGM_TOPE) m->cuadros_mal++;
+        if (s > m->sprites_max) m->sprites_max = s;
+        if (p > m->paletas_max) m->paletas_max = p;
+    } else { cero(m, sizeof *m); n->medt.empezado = 1; }
+    if (++n->medt.perro > m->perro_max) m->perro_max = n->medt.perro;
+    n->medt.cic = n->medt.ocio = n->medt.cuadro_n = 0; cero(n->medt.spr, 48); cero(n->medt.pals, 32);
+}
+static void mide_escribe(struct ng *n, uint32_t a)               /* el perro guardian no cuenta como trabajo: muchos juegos lo tocan mientras esperan */
+{
+    if ((a & 0xFE0000) == 0x300000) n->medt.perro = 0; else n->medt.escr++;
+}
+/* el 68000 espera cuando esta en STOP o cuando una vuelta de un bucle corto acaba con todos los registros como empezo y sin escribir nada:
+ * la siguiente hara lo mismo hasta que una interrupcion cambie algo */
+static void mide_paso(struct ng *n, uint32_t pc0, int c)
+{
+    const struct m68k *k = &n->cpu;
+    n->medt.cic += (uint32_t)c;
+    if (k->parado) { n->medt.ocio += (uint32_t)c; return; }
+    n->medt.vuelta += (uint32_t)c;
+    if (k->pc > pc0 || pc0 - k->pc > 128) return;
+    int igual = n->medt.a_pc == k->pc && n->medt.a_escr == n->medt.escr && n->medt.a_sr == k->sr;
+    for (int i = 0; i < 8; i++) {
+        if (n->medt.a_r[i] != k->d[i] || n->medt.a_r[8 + i] != k->a[i]) igual = 0;
+        n->medt.a_r[i] = k->d[i]; n->medt.a_r[8 + i] = k->a[i];
+    }
+    if (igual) n->medt.ocio += n->medt.vuelta < n->medt.cic ? n->medt.vuelta : n->medt.cic;   /* una vuelta a caballo de dos cuadros */
+    n->medt.a_pc = k->pc; n->medt.a_escr = n->medt.escr; n->medt.a_sr = k->sr; n->medt.vuelta = 0;
+}
+
 /* ================================================================ enganches del 68000 */
 static uint8_t c_lee8(void *x, uint32_t a) { return ng_lee8((struct ng *)x, a); }
 static uint16_t c_lee16(void *x, uint32_t a) { return ng_lee16((struct ng *)x, a); }
-static void c_esc8(void *x, uint32_t a, uint8_t v) { ng_esc8((struct ng *)x, a, v); }
-static void c_esc16(void *x, uint32_t a, uint16_t v) { ng_esc16((struct ng *)x, a, v); }
+static void c_esc8(void *x, uint32_t a, uint8_t v) { struct ng *n = (struct ng *)x; if (n->med_on) mide_escribe(n, a); ng_esc8(n, a, v); }
+static void c_esc16(void *x, uint32_t a, uint16_t v) { struct ng *n = (struct ng *)x; if (n->med_on) mide_escribe(n, a); ng_esc16(n, a, v); }
 void ng_enlaza(struct ng *n)
 {
     n->cpu.ctx = n; n->cpu.lee8 = c_lee8; n->cpu.lee16 = c_lee16; n->cpu.esc8 = c_esc8; n->cpu.esc16 = c_esc16; n->cpu.ack = 0; n->cpu.reset_ext = 0;
@@ -479,7 +542,9 @@ static void corre_68k(struct ng *n, int64_t hasta)
     while (n->ciclos68 < hasta && guarda++ < 4096) {
         n->cpu.ipl = nivel(n);
         if (n->deco_traza) n->deco_traza(n->deco_ctx, n->cpu.pc);       /* SOMA_787 */
-        n->ciclos68 += m68k_paso(&n->cpu);
+        uint32_t pc0 = n->cpu.pc; int c = m68k_paso(&n->cpu);
+        n->ciclos68 += c;
+        if (n->med_on) mide_paso(n, pc0, c);                            /* SOMA_1401 */
     }
     if (n->ciclos68 < hasta) n->ciclos68 = hasta;                  /* la CPU parada (STOP) o atascada: el tiempo sigue */
 }
@@ -507,6 +572,7 @@ void ng_cuadro(struct ng *n)
         n->linea = l;
         int64_t ini = n->ciclos68 - (n->ciclos68 % C68_LINEA), fin = ini + C68_LINEA;
         if (l == VBL) {
+            if (n->med_on) mide_vbl(n);                              /* SOMA_1401 */
             n->irq_vbl = 1;
             if (n->lspc_ctrl & 0x40) n->tim_cont = n->tim_carga + 1;
             if (++n->anim_cont > (n->lspc_ctrl >> 8)) { n->anim_cont = 0; n->anim_cuadro++; }
@@ -521,7 +587,7 @@ void ng_cuadro(struct ng *n)
         if (n->tim_cont >= 0) n->tim_cont -= 384 - px;
         corre_68k(n, fin);
         corre_z80(n, (int64_t)(l + 1) * CZ_LINEA + (int64_t)n->cuadros * LINEAS * CZ_LINEA);
-        if (l >= PRIMERA && l < PRIMERA + NG_ALTO) ng_linea(n, l - PRIMERA);
+        if (l >= PRIMERA && l < PRIMERA + NG_ALTO) { if (n->med_on) mide_linea(n, l - PRIMERA); ng_linea(n, l - PRIMERA); }
     }
     n->rtc_cont++;
     n->rtc.us += 16896;                                                  /* SOMA_724: un cuadro de la Neo Geo (59,19 Hz) */

@@ -44,6 +44,8 @@
 #include "usermode.h"
 #include "emu_abi.h"
 extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
+#else
+#include "ng.h"             /* SOMA_1401_NEOGEO_INSPECTOR: sin el proceso (AArch64), se mide aqui */
 #endif
 #include "emu_medida.h"     /* SOMA_759_BANCO_SNES: megadrive medir */
 #include "emu_ritmo.h"      /* SOMA_795_RITMO: el ritmo con sonido */
@@ -1269,6 +1271,7 @@ static int x_pal(void)
 static struct emu_med g_med;
 static volatile int g_med_pide;                                          /* 1 = empezar de cero */
 static uint32_t g_med_emu, g_med_fil;                                    /* lo que dijo el ultimo cuadro (us) */
+static int g_insp; static struct ng_medida g_insp_m;                     /* SOMA_1401_NEOGEO_INSPECTOR: megadrive inspector (lo ultimo que midio el proceso) */
 static int g_fil_partes;                                                 /* SOMA_797_CRT: en cuantos nucleos se aplico el ultimo modo de imagen */
 static uint32_t us_de(uint64_t ciclos) { uint64_t t = MED_POR_MS ? ciclos * 1000u / MED_POR_MS : 0; return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t; }
 static uint64_t ahora_us(void) { return MED_POR_MS ? MED_CICLOS() * 1000u / MED_POR_MS : timer_get_uptime_ms() * 1000u; }
@@ -1280,7 +1283,9 @@ static int x_cuadro(int dibuja)
     if (S->teclado) { uint8_t k[32]; teclas_pc(k); for (int i = 0; i < 32; i++) g_rctl->teclas[i] = k[i]; }   /* SOMA_705_MSX */
     uint32_t fl = g_multinucleo ? 0 : EMU_F_SIN_HILOS;                 /* SOMA_695_FILTROS: el modo y el tamano */
     if (g_filtro && g_dest_w > 0 && g_dest_h > 0 && g_dest_w <= (int)EMU_FIL_W && g_dest_h <= (int)EMU_FIL_H) fl |= EMU_F_PON(g_filtro, g_dest_w, g_dest_h);
+    int insp = g_insp && S == &EMU_NG; if (insp) fl |= EMU_F_MIDE;        /* SOMA_1401 */
     if (r_orden(EMU_C_CUADRO, g_botones | g_pad[0] | botones_ventana(), g_pad[1], (uint32_t)g_seis, (uint32_t)dibuja, fl)) return -1;
+    if (insp) r_cp(EMU_MED_OFF, (uint8_t *)&g_insp_m, sizeof g_insp_m, 0);
     int n = g_rctl->r[3], pal = g_rctl->r[4], nu = g_rctl->r[5] ? g_rctl->r[6] : 0;
     g_interr = (uint32_t)g_rctl->r[7];
     g_r_pal = pal != 0; g_r_nucleo = nu > 0 && nu < 256 ? nu : 0;
@@ -1294,8 +1299,10 @@ static int x_cuadro(int dibuja)
     S->mandos(E, g_botones | g_pad[0] | botones_ventana(), g_pad[1], g_seis);
     if (S->extra) S->extra(E, extra_ventana());                          /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; teclas_pc(k); S->teclado(E, k); }   /* SOMA_705_MSX */
+    if (S == &EMU_NG && ((struct ng *)E)->med_on != g_insp) ng_mide((struct ng *)E, g_insp);   /* SOMA_1401 */
     uint64_t c0 = MED_CICLOS();                                  /* SOMA_759_BANCO_SNES */
     emu_cuadro(dibuja);
+    if (S == &EMU_NG && g_insp) g_insp_m = ((struct ng *)E)->med;
     uint64_t c1 = MED_CICLOS();
     g_interr = S->interruptores ? S->interruptores(E) : 0;                                                  /* SOMA_449_CONSOLAS */
     if (dibuja) copia_frente();
@@ -2982,7 +2989,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         }
         if (!g_nlib) { put(out, max, &p, "No he encontrado juegos en "); put(out, max, &p, roms_dir()); put(out, max, &p, ", /usuario, /usb ni /tmp.\n"); }
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
-        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive medir | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color, GBA, Mega Drive, NES, Master System, Game Gear, Super Nintendo, PC Engine, Atari 2600, Atari 7800, SG-1000, MSX, ColecoVision, Neo Geo, WonderSwan, Lynx, 32X, Commodore 64, Amstrad CPC y Neo Geo Pocket): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
+        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive medir | megadrive inspector | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color, GBA, Mega Drive, NES, Master System, Game Gear, Super Nintendo, PC Engine, Atari 2600, Atari 7800, SG-1000, MSX, ColecoVision, Neo Geo, WonderSwan, Lynx, 32X, Commodore 64, Amstrad CPC y Neo Geo Pocket): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
         return 1;
     }
     if (palabra(args, "completa")) {                                    /* SOMA_931_CONSOLAS_COMPLETA */
@@ -3008,6 +3015,19 @@ int md_cmd(const char *args, char *out, uint32_t max)
         uint32_t n = em_informe(&m, out, max);
         if (n && vfs_write("/usuario/medida_consolas.txt", out, n) == (int)n)
             { p = n; put(out, max, &p, "(Guardado tambi\303\251n en /usuario/medida_consolas.txt)\n"); }
+        return 1;
+    }
+    if (palabra(args, "inspector")) {                                   /* SOMA_1401_NEOGEO_INSPECTOR: como medir: la primera vez empieza, la segunda informa */
+        if (!g_jugando || S != &EMU_NG) { g_insp = 0; put(out, max, &p, "El inspector mide juegos de Neo Geo (.neo o .zip): abre uno y vuelve a escribir megadrive inspector.\n"); return 1; }
+        if (!g_insp) {
+            memset(&g_insp_m, 0, sizeof g_insp_m); g_insp = 1;
+            put(out, max, &p, "Midiendo. Juega la parte que quieras comprobar y vuelve a escribir megadrive inspector: dir\303\251 cu\303\241ntos sprites "
+                              "pide cada l\303\255nea, cu\303\241nto trabaja el procesador y si algo no ir\303\255a igual en la consola.\n");
+            return 1;
+        }
+        static struct ng_medida m; m = g_insp_m; g_insp = !m.cuadros;   /* una copia: el hilo de la partida sigue; sin nada medido (en pausa), se sigue midiendo */
+        p = ng_informe(&m, out, max);
+        if (m.cuadros && vfs_write("/usuario/inspector_neogeo.txt", out, p) == (int)p) put(out, max, &p, "(Guardado tambi\303\251n en /usuario/inspector_neogeo.txt)\n");
         return 1;
     }
     if ((r = palabra(args, "pide"))) {                                   /* SOMA_726_JUGADOR: megadrive pide quiero jugar al sonic */

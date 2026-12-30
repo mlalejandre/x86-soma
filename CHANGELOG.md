@@ -121,6 +121,10 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1401_NEOGEO_INSPECTOR -->
+### El inspector de Neo Geo (1401)
+
+- `megadrive inspector`, con un juego de Neo Geo abierto, mide lo que gasta de la consola: sprites por línea y en qué líneas pasa de 96, tiempo del procesador, paletas y si se reiniciaría por el perro guardián.
 
 <!-- SOMA_1400_NEOGEO_VIDEO -->
 ### La Neo Geo dibuja como la consola al reducir y al oscurecer (1400)

@@ -1158,6 +1158,7 @@ int main(int argc, char **argv)
               S = s0; }
             { char o[300]; o[0] = 0; md_cmd("neogeo mvs", o, sizeof o); CK(g_ng_modo == 2 && strstr(o, "MVS"), "SOMA_724: megadrive neogeo mvs");
               o[0] = 0; md_cmd("neogeo", o, sizeof o); CK(strstr(o, "recreativa") != 0, "SOMA_724: megadrive neogeo lo dice");
+              o[0] = 0; md_cmd("inspector", o, sizeof o); CK(strstr(o, "mide juegos de Neo Geo") && !g_insp, "SOMA_1401: megadrive inspector sin un juego de Neo Geo lo explica");
               o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); }
             g_ng_modo = 0; { const char *b = "IMAGEN 0\nNEOGEO 2\n"; vfs_write(CONF_IMG, b, (uint32_t)strlen(b)); }
             g_init = 0; g_conf_listo = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");   /* SOMA_913: como al arrancar otra vez */

@@ -7,6 +7,7 @@
 #include "sbxrt.h"
 #include "../core/emu_abi.h"
 #include "../apps/emu_sis.h"
+#include "../apps/ng.h"   /* SOMA_1401_NEOGEO_INSPECTOR */
 #include "../apps/emu_filtro.h"       /* SOMA_695_FILTROS */
 #include "../apps/ng_zip.h"           /* SOMA_738_ZIP */
 #include "../arch/x86_64/usermode.h"
@@ -109,9 +110,13 @@ static void cuadro_entero(uint32_t seq, int nucleo)
     if (S->extra) S->extra(E, C->a[5]);                                      /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; for (int i = 0; i < 32; i++) k[i] = C->teclas[i]; S->teclado(E, k); }   /* SOMA_705_MSX */
     int dibuja = C->a[3] != 0;
+    static int mide;                                                         /* SOMA_1401_NEOGEO_INSPECTOR */
+    int quiere = S == &EMU_NG && (C->a[4] & EMU_F_MIDE);
+    if (quiere != mide) { mide = quiere; ng_mide((struct ng *)E, mide); }
     uint64_t t0 = ciclos();                                                  /* SOMA_759_BANCO_SNES: lo que tarda cada parte */
     S->cuadro(E, dibuja);
     uint64_t t1 = ciclos();
+    if (mide) memcpy(SH + EMU_MED_OFF, &((struct ng *)E)->med, sizeof(struct ng_medida));
     C->t_emu = t1 - t0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(t1 - t0); C->t_fil = 0; C->fil_partes = 0;
     int w = 0, h = 0, st = 0;
     if (dibuja) {
