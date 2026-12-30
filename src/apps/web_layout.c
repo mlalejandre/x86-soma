@@ -2101,6 +2101,7 @@ static void lay_abs(struct wlay *L, struct wbox *cb, struct wbox *a)    /* SOMA_
 /* ----------------------------- contenido ----------------------------- */
 /* el alto que tendra por dentro un <button>: el suyo o, desde SOMA_1013, el minimo; -1 = el de lo que lleva */
 static int alto_boton(const struct wbox *b) { int mn, mx; if (b->def_h >= 0) return b->def_h; lim_v(b, b->cbh, &mn, &mx); return mn > 0 ? mn : -1; }
+static uint32_t s_maq_n;                                               /* SOMA_1317: sube cada vez que se coloca algo */
 #include "web_recoloca.inc"   /* SOMA_1036_RECOLOCA */
 /* SOMA_1039: las primeras *q lineas de b y de los bloques de dentro. 1 si hay mas: *y1 es donde acaba la ultima que se ve (desde el borde del que recorta) y
  * la caja que la lleva se queda con cuantas ensena (rec). u: la ultima con lineas; oy: donde empieza b */
@@ -2308,6 +2309,7 @@ static void coloca_todo(struct wlay *L, int vw, int vh)          /* SOMA_1036: c
 }
 void wl_layout(struct wlay *L, int vw, int vh)
 {
+    s_maq_n++;
     if (!L || !L->d) return;
     if (vw < 16) vw = 16;
     if (vh < 16) vh = 16;
@@ -3161,10 +3163,14 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy) { return wl_inner_sc
 uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial + (L->d ? L->d->sel_gen : 0) : 0; }   /* SOMA_818_SELECCION: y la seleccion */   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
 /* SOMA_203: lo que el navegador aislado necesita saber de la pagina para desplazarla sin repintar: bit 0 = hay elementos fijos o
  * pegajosos (un fotograma corrido los moveria de sitio); bit 1 = hay cajas con desplazamiento propio (la rueda puede ser suya). */
+/* SOMA_1317_DOM: se pregunta en cada fotograma y recorria la pagina entera (rtve.es: la cuarta parte del tiempo). La respuesta solo puede cambiar si se coloca algo, se rehace algun estilo
+ * o se escribe en un campo */
 int wl_scan_flags(struct wlay *L)
 {
+    extern uint32_t g_inc_n; static struct { const struct wlay *L; uint32_t maq, est, val; int f; } M;
     int f = 0;
     if (!L || !L->d || !L->d->root) return 0;
+    if (M.L == L && M.maq == s_maq_n && M.est == g_inc_n && M.val == wd_valor_n) return M.f;
     for (struct wnode *n = L->d->root; n && f != 3;) {
         if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY || n->st->bdf || n->st->mezcla || (n->st->fo[FO_ATT] && wu_find(n->st->fo[FO_ATT], "fixed")))) f |= 1;      /* SOMA_1033: y los fondos fijos, que no se pueden correr con la pagina */
         if ((n->flags & WNF_INDOC) && n->box && n->st && ((n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) ? box_scroll_max(n->box) > 0 || (n->st->overflow_x == 2 && box_scrollx_max(n->box) > 0) : 0)) f |= 2;
@@ -3172,7 +3178,7 @@ int wl_scan_flags(struct wlay *L)
         while (n && !n->next) n = n->parent;
         if (n) n = n->next;
     }
-    return f;
+    M.L = L; M.maq = s_maq_n; M.est = g_inc_n; M.val = wd_valor_n; M.f = f; return f;
 }
 int wl_node_scroll_max(struct wlay *L, struct wnode *n) { (void)L; return n && (n->flags & WNF_INDOC) && n->box ? box_scroll_max(n->box) : 0; }
 

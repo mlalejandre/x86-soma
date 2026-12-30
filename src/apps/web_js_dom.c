@@ -230,6 +230,8 @@ static void collect_name(struct wnode *root, const char *nm, struct wnode **out,
 static void collect_controls(struct wnode *root, struct wnode **out, int *n, int max);
 static void controles_de(struct wnode *f, struct wnode **out, int *n, int max); static int op_elegida(const struct wnode *sel, const struct wnode *o);
 static int sel_index(struct wnode *n);
+/* SOMA_1317_DOM: children, childNodes y getElementsByTagName solo dependen del arbol: cambiar un atributo no los rehace */
+static uint32_t lista_gen(int kind) { return kind == HK_L_NODOS || kind == HK_L_HIJOS || kind == HK_L_TAG ? wd_gen_a : wd_gen; }
 static void lista_rehace(struct jrt *rt, jobj *a)
 {
     struct wnode *n = (struct wnode *)a->u.host.p; int kind = a->u.host.kind, cap, c = 0; struct wnode **b = nbuf(rt, &cap); const char *q = 0;
@@ -246,16 +248,16 @@ static void lista_rehace(struct jrt *rt, jobj *a)
     default: break;
     }
     a->alen = 0; for (int i = 0; i < c; i++) js_arr_push(rt, a, W(rt, b[i]));
-    a->u.host.gen = wd_gen; kfree(b);
+    a->u.host.gen = lista_gen(kind); kfree(b);
 }
-static void lista_fresca(struct jrt *rt, jobj *a) { if (a->u.host.kind && (a->u.host.gen != wd_gen || a->u.host.kind == HK_L_ELEGIDAS)) lista_rehace(rt, a); }
+static void lista_fresca(struct jrt *rt, jobj *a) { if (a->u.host.kind && (a->u.host.gen != lista_gen(a->u.host.kind) || a->u.host.kind == HK_L_ELEGIDAS)) lista_rehace(rt, a); }
 static jv lista_viva(struct jrt *rt, struct wnode *n, int kind, jstr *q, const char *donde)   /* donde: propiedad oculta del nodo que la guarda (la misma lista cada vez) */
 {
     jobj *w = donde ? wrap(rt, n) : 0;
     if (w) { struct jprop pv, *p = js_ve(w, Kc(rt, donde), &pv); if (p && p->val.t == JT_OBJ) return p->val; }
     jv v = nodelist(rt, 0, 0); jobj *a = v.u.o; if (kind != HK_L_NODOS && kind != HK_L_NOMBRE) a->proto = DOM(rt)->p_coleccion;
     js_def(rt, a, Kc(rt, "\377\376raiz"), W(rt, n), 0); if (q) js_def(rt, a, Kc(rt, "\377\376q"), jstrv(q), 0);
-    a->u.host.p = n; a->u.host.kind = kind; a->u.host.gen = wd_gen - 1; env_mete(rt, a);
+    a->u.host.p = n; a->u.host.kind = kind; a->u.host.gen = lista_gen(kind) - 1; env_mete(rt, a);
     if (w) js_def(rt, w, Kc(rt, donde), v, 0);
     return v;
 }
@@ -522,13 +524,27 @@ static struct wnode *first_elem(struct wnode *n) { for (n = n->first; n; n = n->
 static struct wnode *last_elem(struct wnode *n) { struct wnode *r = 0; for (n = n->first; n; n = n->next) if (n->type == WN_ELEM) r = n; return r; }
 static struct wnode *next_elem(struct wnode *n) { for (n = n->next; n; n = n->next) if (n->type == WN_ELEM) return n; return 0; }
 static struct wnode *prev_elem(struct wnode *n) { for (n = n->prev; n; n = n->prev) if (n->type == WN_ELEM) return n; return 0; }
+static struct mtag { const struct wnode *root; struct wnode **v; uint32_t uid, gen; int n, cap; char tag[24]; } s_mtag[16];
 static void collect_tag(struct wnode *root, const char *tag, int all, struct wnode **out, int *n, int max)
 {
-    for (struct wnode *c = root->first; c && *n < max; c = c->next) {
-        if (c->type != WN_ELEM) continue;
-        if (all || wu_streq(c->name, tag)) out[(*n)++] = c;
-        collect_tag(c, tag, all, out, n, max);
+    const uint32_t l = all ? 0 : wu_strlen(tag); struct mtag *m = 0; const int n0 = *n;
+    /* SOMA_1317: rtve.es pregunta por los <video> en cada temporizador: mientras no cambie el arbol, lo mismo que la ultima vez */
+    if (!n0 && l < sizeof s_mtag[0].tag && root->uid) {
+        m = &s_mtag[(root->uid * 31u + (all ? 7u : wu_hash(tag, l))) & 15u];
+        if (m->root == root && m->uid == root->uid && m->gen == wd_gen_a && m->n <= max && !memcmp(m->tag, all ? "" : tag, l + 1)) { if (m->n) memcpy(out, m->v, (size_t)m->n * sizeof *out); *n = m->n; return; }
     }
+    for (struct wnode *c = root->first; c && *n < max;) {
+        if (c->type == WN_ELEM) {
+            if (all || (c->tlen == l && wu_streq(c->name, tag))) out[(*n)++] = c;
+            if (c->first) { c = c->first; continue; }
+        }
+        while (c && !c->next) { c = c->parent; if (c == root) c = 0; }
+        if (c) c = c->next;
+    }
+    if (!m || *n >= max || *n > 4096) return;
+    if (m->cap < *n) { if (m->v) kfree(m->v); m->v = (struct wnode **)kmalloc((size_t)*n * sizeof *m->v); m->cap = m->v ? *n : 0; if (!m->v) { m->root = 0; return; } }
+    if (*n) memcpy(m->v, out, (size_t)*n * sizeof *out);
+    m->root = root; m->uid = root->uid; m->gen = wd_gen_a; m->n = *n; memcpy(m->tag, all ? "" : tag, l + 1);
 }
 static int has_all_classes(const struct wnode *n, const char *list)
 {

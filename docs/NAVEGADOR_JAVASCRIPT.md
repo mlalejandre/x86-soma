@@ -15,7 +15,7 @@ son los del día del informe, y a la derecha de esta tabla están los de ahora.
 | **B3** | arranque del JavaScript de cada documento | |
 | **B4** | `Object.keys`, `for-in`, `hasOwnProperty` | hecho: [1313](PARCHE_1313_CLAVES.md); lo que falta es el bucle (paso C) |
 | **B5** | `apply`, `arguments` y `...` | hecho con el paso C |
-| **B6** | crear elementos desde JavaScript | |
+| **B6** | crear elementos desde JavaScript | hecho en parte: [1316](PARCHE_1316_VIVO.md) y [1317](PARCHE_1317_RECORRIDOS.md); crear elementos queda a 1,7 veces de Chrome sin compilador |
 | **B7** | medir las pausas del recolector | hecho en el banco: [1311](PARCHE_1311_MEMORIA.md); en `navegador fluidez` hace falta permiso para `web_r3_abi.h` y `websvc.c` |
 | **C** | compilar cada función a instrucciones | C0 a C5 hechos: [1314](PARCHE_1314_INSTRUCCIONES.md) |
 | **D** | valores de 8 bytes, enteros, caché en disco, recolector | |
@@ -402,7 +402,7 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 | **4** **Hecho en el 1316** (faltan diagrams.net y los puertos entre página y worker). | Los fallos sueltos del 5.1: Google Maps, vscode.dev, Twitch, CodeSandbox, el orden de jQuery | Cada uno puede ser una línea, y Google Maps está en miles de webs | Bajo cada uno |
 | **5** | Que el analizador de HTML se pare en cada script, y `document.write` en su sitio | Fidelidad con Chrome (5.2, punto 2) | Medio o alto, y con riesgo: cambia el orden de carga de todas las webs. Medir antes cuántas de las 101 cambian |
 | **6** | Memoria de JavaScript | Cinco veces la de Chrome. Llega con C5 (soltar el árbol) y D1 (valores de 8 bytes) | Va en el plan |
-| **7** | Imágenes: 12,7 % del tiempo en general y más del 40 % en Filmaffinity (WebP y JPEG) | Descodificar al tamaño al que se van a ver, repartir entre núcleos, SSE2 | Medio |
+| **7** | **Empezado en el 1317** (un 16 % menos en JPEG; a tamaño reducido necesita `web_page.c`, protegido). Imágenes: 12,7 % del tiempo en general y más del 40 % en Filmaffinity (WebP y JPEG) | Descodificar al tamaño al que se van a ver, repartir entre núcleos, SSE2 | Medio |
 | **8** | Estilos: 10,9 % en general; 33 % en Correos, 25 % en IKEA, 24 % en Xataka | Perfil con `reparto_perfil.py` en esas tres antes de decidir | Medio |
 | **9** | Volcar la imagen a la pantalla sin cortes | Al desplazarse deprisa puede verse un corte horizontal | **Necesita el T480s** |
 | **10** | Mensajes de error en inglés hacia la página (y en castellano para la persona) | Compatibilidad (5.2, punto 3) | Bajo, pero cambia textos que comprueban muchas pruebas. Decisión del autor |

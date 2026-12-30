@@ -204,6 +204,7 @@ const char *wd_cad(struct wdoc *d, const char *s, uint32_t n); void wd_cad_tira(
 void wd_protege(struct wdoc *d, const struct wnode *n); int wd_por_reciclar(const struct wdoc *d); void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud);
 int wd_es_svg(const struct wnode *n); const char *wd_nombre(const struct wnode *n); const char *wd_nombre_atr(const struct wnode *n, const char *a);   /* SOMA_979 */
 extern void (*wd_cambio)(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);   /* SOMA_994: 1 atributo, 2 entra, 3 sale, 4 texto */
+extern uint32_t wd_valor_n, wd_gen_a;                                   /* SOMA_1317: wd_gen_a sube solo si cambia el arbol (no con un atributo) */
 extern uint32_t wd_gen;                                                /* SOMA_971 */
 struct wnode *wd_by_id(struct wnode *root, const char *id);
 int  wd_has_class(const struct wnode *n, const char *cls);

@@ -72,6 +72,7 @@ static uint32_t repl_huella(struct wlay *L, const struct wbox *b)  /* de que dep
 static void coloca_todo(struct wlay *L, int vw, int vh);
 int wl_recoloca(struct wlay *L)                                    /* 1 = hecho; 0 = no se puede: hay que hacer wl_layout en una maquetacion nueva */
 {
+    s_maq_n++;
     struct wnode *h = L->d ? L->d->html : 0; if (!h || !h->st || !L->root || L->ar.fail || !L->hecha || h->lm & LM_SUB) return 0;
     if (L->ar.total > L->ar_base * 2 + (2u << 20)) return 0;       /* las cajas rehechas dejan hueco: de vez en cuando, de nuevas */
     for (struct wbox *b = L->todas; b; b = b->sigb) if (b->kind == BK_REPL && b->ctl == CTL_IMG && b->node && b->node->box == b && b->huella != repl_huella(L, b)) wl_marca(b->node, 0);

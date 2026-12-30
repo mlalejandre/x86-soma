@@ -46,7 +46,8 @@ uint32_t wd_cad_sueltas = 1;
 uint32_t wd_cad_largo(const struct wdoc *d, const char *s) { const struct wcadb *b = d ? cad_en((struct wdoc *)(uintptr_t)(const void *)d, s) : 0; return b && b->cls < 0 && b->p == s ? b->n - 1 : 0; }
 void wd_cad_tira(struct wdoc *d, const char *s) { if (d && s && cad_en(d, s)) { (void)tira(d, 0, s); d->tira_b += wu_strlen(s); } }
 /* lo escrito en un campo; s = 0: nada */
-void wd_valor(struct wdoc *d, struct wnode *n, const char *s, uint32_t len) { const char *v = s ? wd_cad(d, s, len) : 0; if (s && !v) return; wd_cad_tira(d, n->value); n->value = v; }
+uint32_t wd_valor_n;                                                     /* SOMA_1317: cuantas veces se ha escrito en un campo */
+void wd_valor(struct wdoc *d, struct wnode *n, const char *s, uint32_t len) { wd_valor_n++; const char *v = s ? wd_cad(d, s, len) : 0; if (s && !v) return; wd_cad_tira(d, n->value); n->value = v; }
 /* nombres de elementos y atributos: siempre el mismo texto */
 static const char *atomo(struct wdoc *d, const char *s, uint32_t n)
 {

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1317_RECORRIDOS -->
+### Páginas con mucha actividad (1317)
+
+- rtve.es gasta un tercio menos de procesador, y las webs con muchas fotos, una sexta parte menos: el navegador ya no recorre la página entera en cada fotograma.
+
 <!-- SOMA_1316_VIVO -->
 ### Webs de verdad que fallaban (1316)
 

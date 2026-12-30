@@ -6,7 +6,7 @@ __attribute__((weak)) int wi_grande(void) { return 0; }              /* SOMA_111
 static void *wj_alloc(size_t n) { void *p = kmalloc(n); if (!p) wi_oom = 1; return p; }
 #define kmalloc(n) wj_alloc(n)
 
-struct jh { uint8_t bits[17]; uint8_t vals[256]; int16_t look[512]; int32_t maxcode[18]; int32_t valptr[17]; int32_t mincode[17]; int ok; };
+struct jh { uint8_t bits[17]; uint8_t vals[256]; int16_t look[512]; int32_t maxcode[18]; int32_t valptr[17]; int32_t mincode[17]; int ok;  int16_t ca[512]; };
 struct jc { int id, h, v, tq, bw, bh, w, hh; int16_t *coef; uint8_t *pl; int pw; int dcpred; int td, ta; };
 struct jd {
     const uint8_t *d; uint32_t n, pos;
@@ -28,9 +28,18 @@ static void jh_build(struct jh *h)
         h->maxcode[l] = h->bits[l] ? code - 1 : -1; code <<= 1;
     }
     h->maxcode[17] = 0x7fffffff; h->ok = 1;
+    /* SOMA_1317: de una mirada, el codigo y los bits del valor que lleva detras, si entre los dos no pasan de 9: (valor << 8) | (ceros << 4) | bits. 0 = por el camino de siempre */
+    for (int i = 0; i < 512; i++) {
+        h->ca[i] = 0; int f = h->look[i]; if (f < 0) continue; int l = f & 15, rs = f >> 4, t = rs & 15; if (!t || l + t > 9) continue;
+        int v = (i >> (9 - l - t)) & ((1 << t) - 1); if (v < (1 << (t - 1))) v = v - (1 << t) + 1; if (v >= -128 && v <= 127) h->ca[i] = (int16_t)(v * 256 + ((rs >> 4) << 4) + l + t);
+    }
 }
 static void fill(struct jd *J)
 {
+    if (!J->marker_hit && J->n - J->pos >= 4 && J->bitcnt <= 24) {       /* cuatro bytes de una vez si no hay ningun FF */
+        uint32_t w; memcpy(&w, J->d + J->pos, 4); w = __builtin_bswap32(w);
+        if (!(((w & 0x7F7F7F7Fu) + 0x01010101u) & w & 0x80808080u)) { int nb = (32 - J->bitcnt) >> 3; if (nb < 4) w &= ~0u << (32 - 8 * nb); J->bitbuf |= w >> J->bitcnt; J->bitcnt += 8 * nb; J->pos += (uint32_t)nb; return; }
+    }
     while (J->bitcnt <= 24) {
         int b = 0;
         if (J->marker_hit || J->pos >= J->n) { J->marker_hit = 1; b = 0; }
@@ -68,7 +77,7 @@ static void decode_block(struct jd *J, struct jc *c, int16_t *blk, int Ss, int S
 {
     if (!J->prog) {
         int t = hdec(J, &J->dc[c->td]); int diff = t ? rcvx(J, t & 15) : 0; c->dcpred += diff; blk[0] = (int16_t)c->dcpred;
-        for (int k = 1; k < 64; ) { int rs = hdec(J, &J->ac[c->ta]), r = rs >> 4, s = rs & 15; if (!s) { if (r == 15) { k += 16; continue; } break; } k += r; if (k > 63) break; blk[zz[k++]] = (int16_t)rcvx(J, s); }
+        for (int k = 1; k < 64; ) { if (J->bitcnt < 16) fill(J); int f = J->ac[c->ta].ca[J->bitbuf >> 23]; if (f && k + (f >> 4 & 15) <= 63) { k += f >> 4 & 15; int l = f & 15; J->bitbuf <<= l; J->bitcnt -= l; blk[zz[k++]] = (int16_t)(f >> 8); continue; } int rs = hdec(J, &J->ac[c->ta]), r = rs >> 4, s = rs & 15; if (!s) { if (r == 15) { k += 16; continue; } break; } k += r; if (k > 63) break; blk[zz[k++]] = (int16_t)rcvx(J, s); }
         return;
     }
     if (Ss == 0) {
@@ -172,6 +181,9 @@ static int scan(struct jd *J, int *cs, int ncs, int Ss, int Se, int Ah, int Al)
 static inline int32_t DQ(int16_t c, uint16_t q) { int32_t v = (int32_t)c * (int32_t)q; return v > 16383 ? 16383 : (v < -16383 ? -16383 : v); }
 static void idct(const int16_t *in, const uint16_t *q, uint8_t *out, int stride)
 {
+    /* SOMA_1317_DOM: un bloque liso (casi todos los del color, y los cielos) es un solo valor; y una fila con solo el primero, tambien. Las cuentas son las mismas: los puntos salen iguales */
+    { uint64_t w0, w1, w2, w3, z; memcpy(&w0, in, 8); memcpy(&w1, in + 4, 8); z = w1; for (int i = 8; i < 64; i += 8) { memcpy(&w2, in + i, 8); memcpy(&w3, in + i + 4, 8); z |= w2 | w3; }
+      if (!z && !in[1] && !in[2] && !in[3]) { int32_t w = DQ(in[0], q[0]) * 4; if (w > 16383) w = 16383; else if (w < -16383) w = -16383; int x = DESC(w * 8192, 18) + 128; x = x < 0 ? 0 : x > 255 ? 255 : x; for (int i = 0; i < 8; i++) memset(out + (size_t)i * (size_t)stride, x, 8); return; } }
     int32_t ws[64], t0, t1, t2, t3, t10, t11, t12, t13, z1, z2, z3, z4, z5;
     for (int c = 0; c < 8; c++) {
         const int16_t *p = in + c; const uint16_t *qq = q + c; int32_t *w = ws + c;
@@ -188,9 +200,10 @@ static void idct(const int16_t *in, const uint16_t *q, uint8_t *out, int stride)
     }
     /* PARCHE 029: con coeficientes corruptos el segundo paso desbordaba int32 (comportamiento indefinido). Los datos validos
        nunca se acercan a este limite, asi que no cambia ninguna imagen buena. */
-    for (int i = 0; i < 64; i++) { if (ws[i] > 16383) ws[i] = 16383; else if (ws[i] < -16383) ws[i] = -16383; }
+    { uint32_t fuera = 0; for (int i = 0; i < 64; i++) fuera |= (uint32_t)(ws[i] + 16383); if (fuera & ~32767u || fuera == 32767u) for (int i = 0; i < 64; i++) { if (ws[i] > 16383) ws[i] = 16383; else if (ws[i] < -16383) ws[i] = -16383; } }
     for (int r = 0; r < 8; r++) {
         const int32_t *w = ws + r * 8; uint8_t *o = out + r * stride;
+        if (!(w[1] | w[2] | w[3] | w[4] | w[5] | w[6] | w[7])) { int x = DESC(w[0] * 8192, 18) + 128; memset(o, x < 0 ? 0 : x > 255 ? 255 : x, 8); continue; }
         z2 = w[2]; z3 = w[6]; z1 = (z2 + z3) * 4433; t2 = z1 + z3 * -15137; t3 = z1 + z2 * 6270;
         t0 = (w[0] + w[4]) * 8192; t1 = (w[0] - w[4]) * 8192; t10 = t0 + t3; t13 = t0 - t3; t11 = t1 + t2; t12 = t1 - t2;
         t0 = w[7]; t1 = w[5]; t2 = w[3]; t3 = w[1];
@@ -313,7 +326,7 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
          * del espacio de color fuera del bucle. Los pixeles salen identicos (tests/test_jpeg_rapido_844.c). */
         {
             int nc = J->ncomp, ycc = nc == 3 ? (J->adobe != 0) : (J->adobe == 2);
-            int *tx0[4] = { 0 }, *tax[4] = { 0 }, *fila[4] = { 0 }; int lleno[4] = { 0 }, malo = 0;
+            int *tx0[4] = { 0 }, *tax[4] = { 0 }, *fila[4] = { 0 }; int lleno[4] = { 0 }, malo = 0, *alto; { int m = 0; for (int i = 0; i < nc; i++) if (cw_[i] > m) m = cw_[i]; alto = (int *)kmalloc((size_t)(m + 2) * sizeof(int)); if (!alto) malo = 1; }
             for (int i = 0; i < nc; i++) {
                 struct jc *c = &J->c[i];
                 fila[i] = (int *)kmalloc((size_t)OW * sizeof(int)); if (!fila[i]) malo = 1;
@@ -327,7 +340,7 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                     tx0[i][x] = x0; tax[i][x] = ax;
                 }
             }
-            if (malo) { for (int i = 0; i < 4; i++) { if (tx0[i]) kfree(tx0[i]); if (tax[i]) kfree(tax[i]); if (fila[i]) kfree(fila[i]); } goto out2; }
+            if (malo) { for (int i = 0; i < 4; i++) { if (tx0[i]) kfree(tx0[i]); if (tax[i]) kfree(tax[i]); if (fila[i]) kfree(fila[i]); } if (alto) kfree(alto); goto out2; }
             for (int y = 0; y < OH; y++) {
                 if ((y & 31) == 0) wu_tick();
                 for (int i = 0; i < nc; i++) {
@@ -336,12 +349,16 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                     int fy = ((2 * y + 1) * c->v * 128) / J->vmax - 128; if (fy < 0) fy = 0;
                     int y0 = fy >> 8, ay = fy & 255; if (y0 >= ch_[i] - 1) { y0 = ch_[i] - 1; ay = 0; }
                     const uint8_t *r0 = pl + (size_t)y0 * pw, *r1 = ay ? r0 + pw : r0;
-                    const int *X0 = tx0[i], *AX = tax[i];
-                    for (int x = 0; x < OW; x++) {
-                        int x0 = X0[x], ax = AX[x], x1 = ax ? x0 + 1 : x0;
-                        int top = r0[x0] * (256 - ax) + r0[x1] * ax, bot = r1[x0] * (256 - ax) + r1[x1] * ax;
-                        f[x] = (top * (256 - ay) + bot * ay + 32768) >> 16;
+                    const int *X0 = tx0[i], *AX = tax[i]; int *al = alto;      /* SOMA_1317: primero a lo alto (una vez por muestra) y luego a lo ancho: la misma suma con la tercera parte de productos */
+                    if (ay) for (int x = 0; x < cw_[i]; x++) al[x] = (r0[x] << 8) + (r1[x] - r0[x]) * ay; else for (int x = 0; x < cw_[i]; x++) al[x] = r0[x] << 8;
+                    al[cw_[i]] = 0;
+                    if (c->h * 2 == J->hmax && OW > 2) {                      /* lo de siempre: la mitad de ancho. Los pesos se alternan: 192 y 64 */
+                        f[0] = (al[0] * 256 + 32768) >> 16; int x = 1, n = cw_[i] - 1;
+                        for (int k = 0; k < n && x + 1 < OW; k++, x += 2) { int a = al[k], b = al[k + 1]; f[x] = (a * 192 + b * 64 + 32768) >> 16; f[x + 1] = (a * 64 + b * 192 + 32768) >> 16; }
+                        for (; x < OW; x++) { int a = al[X0[x]], ax = AX[x]; f[x] = ((a << 8) + (al[X0[x] + 1] - a) * ax + 32768) >> 16; }
+                        continue;
                     }
+                    for (int x = 0; x < OW; x++) { int a = al[X0[x]], ax = AX[x]; f[x] = ((a << 8) + (al[X0[x] + 1] - a) * ax + 32768) >> 16; }
                 }
                 uint32_t *dst = o->px + (size_t)y * OW;
                 if (nc == 1) { const int *f0 = fila[0]; for (int x = 0; x < OW; x++) { uint32_t v = (uint32_t)f0[x]; dst[x] = 0xFF000000u | (v << 16) | (v << 8) | v; } continue; }
@@ -371,6 +388,7 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                 }
             }
             for (int i = 0; i < 4; i++) { if (tx0[i]) kfree(tx0[i]); if (tax[i]) kfree(tax[i]); if (fila[i]) kfree(fila[i]); }
+            kfree(alto);
         }
         o->w = OW; o->h = OH; o->nw = J->W; o->nh = J->H; rc = 0;
     }

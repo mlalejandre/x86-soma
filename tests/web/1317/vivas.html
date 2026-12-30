@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>1317 vivas</title>
+<!-- listas vivas mientras cambia el arbol -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement('body'));var B=document.body,d=document.createElement('div');B.appendChild(d);d.innerHTML='<p><b>1</b></p><P>2</P><svg><g/></svg>';
+var p=d.getElementsByTagName('p'),t=document.getElementsByTagName('*'),n0=t.length,c=d.children,k=d.childNodes,q=d.getElementsByClassName('x'),b=document.getElementsByTagName('B');
+function L(){o.push([].slice.call(arguments).join(' '))}
+L(p.length,c.length,k.length,q.length,b.length);
+p[0].className='x';L(p.length,q.length,q[0]===p[0]);p[0].setAttribute('a','1');L(p.length,c.length);
+d.appendChild(document.createElement('p'));L(p.length,c.length,k.length,t.length-n0);d.firstChild.textContent='';L(b.length,p.length,t.length-n0);
+var f=document.createElement('div');f.innerHTML='<i></i><i></i>';L(f.getElementsByTagName('i').length);f.removeChild(f.firstChild);L(f.getElementsByTagName('i').length,f.getElementsByTagName('u').length);
+d.insertBefore(f,d.firstChild);L(d.getElementsByTagName('i').length,d.getElementsByTagName('*').length,[].map.call(d.getElementsByTagName('*'),function(e){return e.tagName}).join());
+d.removeChild(f);L(d.getElementsByTagName('i').length,f.getElementsByTagName('i').length);d.innerHTML='';L(p.length,c.length,k.length,q.length);
+var x=document.implementation.createHTMLDocument('z');x.body.innerHTML='<p>a<p>b';L(x.getElementsByTagName('p').length);d.appendChild(x.body.firstChild);L(p.length,x.getElementsByTagName('p').length);
+for(var i=0;i<30;i++){var e=document.createElement(i%2?'em':'q');d.appendChild(e)}L(d.getElementsByTagName('em').length,d.getElementsByTagName('q').length,d.getElementsByTagName('EM').length);
+var w=0;for(var i=0;i<20;i++){d.lastChild.remove();w+=d.getElementsByTagName('em').length*100+d.getElementsByTagName('q').length}L(w);d.remove();
+</script>

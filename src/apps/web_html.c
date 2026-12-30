@@ -245,6 +245,7 @@ int wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32
     for (const struct wnode *k = hx->next; k; k = k->next) if (k == hy) return -1;
     return 1;
 }
+uint32_t wd_gen_a;
 uint32_t wd_gen;                                                       /* SOMA_971: sube con cada cambio del arbol o de un atributo (listas vivas) */
 void wd_texto_cambia(struct wnode *n, uint32_t desde, uint32_t quita, uint32_t pone)
 {
@@ -275,7 +276,7 @@ static void avisa(struct wnode *n, int que, const char *nom, const char *v0, con
 void wd_remove(struct wnode *c)
 {
     if (!c || !c->parent) return;
-    wd_gen++; avisa(c, 3, 0, 0, 0);
+    wd_gen++; wd_gen_a++; avisa(c, 3, 0, 0, 0);
     if (s_nrg) rangos_quita(c);
     struct wnode *p = c->parent;
     if (c->prev) c->prev->next = c->next; else p->first = c->next;
@@ -290,7 +291,7 @@ void wd_remove(struct wnode *c)
 static uint32_t s_id_gen;   /* SOMA_959_POR_ID: sube al insertar un nodo y al cambiar un id */
 void wd_insert_before(struct wnode *p, struct wnode *c, struct wnode *ref)
 {
-    s_id_gen++; wd_gen++;
+    s_id_gen++; wd_gen++; wd_gen_a++;
     if (!p || !c || c == ref) return;
     if (c->parent) wd_remove(c);
     avisa(p, 5, 0, (const char *)c, 0);

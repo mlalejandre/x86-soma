@@ -1114,6 +1114,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - JavaScript: cada función se traduce a instrucciones; las webs pesadas trabajan entre un 20 y un 33 % menos ([1314](docs/PARCHE_1314_INSTRUCCIONES.md)). <!-- SOMA_1314_INSTRUCCIONES -->
 - **Páginas con muchos elementos**: ya no hay un tope de 60.000 nodos, y las listas larguísimas no se atascan ([1315](docs/PARCHE_1315_NODOS.md)). <!-- SOMA_1315_NODOS -->
 - **Webs de verdad que fallaban**: VS Code para la web, Notion, DeepL, mapas de Google… ([1316](docs/PARCHE_1316_VIVO.md)). <!-- SOMA_1316_VIVO -->
+- **Menos recorridos de la página entera**: rtve.es, un tercio menos de procesador; fotos JPEG más deprisa ([1317](docs/PARCHE_1317_RECORRIDOS.md)). <!-- SOMA_1317_RECORRIDOS -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
