@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1315_NODOS -->
+### Páginas con muchos elementos (1315)
+
+- Una página ya no se rompe al pasar de 60.000 nodos: el tope lo pone la memoria. Los selectores que miran a los hermanos (`:nth-child`, `~`) y meter elementos en listas muy largas ya no se atascan.
+
 <!-- SOMA_1314_INSTRUCCIONES -->
 ### El JavaScript, traducido a instrucciones (1314)
 

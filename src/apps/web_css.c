@@ -1918,6 +1918,25 @@ static int attr_da(const struct wattrsel *a, const char *v)              /* v: l
     return 0;
 }
 
+/* SOMA_1315_NODOS: que numero hace un elemento entre sus hermanos (de los de su nombre, con tipo = 1), y cuantos hay. Se contaba desde el principio por cada uno: con 100.000 hermanos,
+ * minutos. Se recuerda el ultimo de cada padre: al ir en orden, el siguiente esta al lado. wd_gen sube con cada cambio del arbol */
+static struct { const struct wnode *p, *u; const char *nm; uint32_t gen; int ix, tot; } s_ord[64];
+static int mismo_tipo(const struct wnode *q, const struct wnode *n, int tipo) { return q->type == WN_ELEM && (!tipo || q->name == n->name || (q->tag == n->tag && wu_streq(q->name, n->name))); }
+static int orden_de(const struct wnode *n, int tipo, int *tot)
+{
+    unsigned h = (unsigned)(((uintptr_t)n->parent >> 4) ^ ((uintptr_t)n->parent >> 12) ^ (tipo ? (uintptr_t)n->name >> 3 : 0)) & 63u;
+    int buena = s_ord[h].p == n->parent && s_ord[h].gen == wd_gen && (tipo ? s_ord[h].nm && (s_ord[h].nm == n->name || wu_streq(s_ord[h].nm, n->name)) : !s_ord[h].nm), ix = 0;
+    const struct wnode *u = buena ? s_ord[h].u : 0, *q, *w = u ? n->next : 0; int det = 0;      /* w, det: tambien hacia delante, por si se pregunta de atras a delante (a ~ b) */
+    for (q = n; q; q = q->prev) {
+        if (q == u) { ix += s_ord[h].ix; break; }
+        if (mismo_tipo(q, n, tipo)) ix++;
+        if (w) { if (mismo_tipo(w, n, tipo)) det++; if (w == u) { ix = s_ord[h].ix - det; break; } w = w->next; }
+    }
+    if (!buena) { s_ord[h].p = n->parent; s_ord[h].gen = wd_gen; s_ord[h].nm = tipo ? n->name : 0; s_ord[h].tot = 0; }
+    s_ord[h].u = n; s_ord[h].ix = ix;
+    if (tot) { if (!s_ord[h].tot) { int t = ix; for (q = n->next; q; q = q->next) if (mismo_tipo(q, n, tipo)) t++; s_ord[h].tot = t; } *tot = s_ord[h].tot; }
+    return ix;
+}
 static int nth_ok(int idx, int a, int b) { if (a == 0) return idx == b; int d = idx - b; return d % a == 0 && d / a >= 0; }
 
 /* SOMA_152_WEB_FLUIDO: filtro de Bloom de clases. Cada elemento resume sus clases en 64 bits (2 bits por clase) y cada
@@ -1995,9 +2014,7 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
         if ((pf & PF_LAST) && next_elem(n)) return 0;
         if ((pf & PF_ONLY) && (prev_elem(n) || next_elem(n))) return 0;
         if (pf & (PF_FIRST_T | PF_LAST_T | PF_ONLY_T)) {
-            int before = 0, after = 0;
-            for (struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && q->tag == n->tag && wu_streq(q->name, n->name)) before = 1;
-            for (struct wnode *q = n->next; q; q = q->next) if (q->type == WN_ELEM && q->tag == n->tag && wu_streq(q->name, n->name)) after = 1;
+            int tot = 0, ix = orden_de(n, 1, pf & (PF_LAST_T | PF_ONLY_T) ? &tot : 0), before = ix > 1, after = tot > ix;
             if ((pf & PF_FIRST_T) && before) return 0;
             if ((pf & PF_LAST_T) && after) return 0;
             if ((pf & PF_ONLY_T) && (before || after)) return 0;
@@ -2018,8 +2035,8 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
             int idx = 1, k = s->nth_kind;
             if (s->nth_de) { if (!match_from(s->nth_de, 0, n)) return 0; for (struct wnode *q = k == 1 ? n->prev : n->next; q; q = k == 1 ? q->prev : q->next) if (q->type == WN_ELEM && match_from(s->nth_de, 0, q)) idx++; }
             else
-            if (k == 1 || k == 3) { for (struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && (k == 1 || (q->tag == n->tag && wu_streq(q->name, n->name)))) idx++; }
-            else { for (struct wnode *q = n->next; q; q = q->next) if (q->type == WN_ELEM && (k == 2 || (q->tag == n->tag && wu_streq(q->name, n->name)))) idx++; }
+            if (k == 1 || k == 3) idx = orden_de(n, k == 3, 0);
+            else { int tot = 0; idx = orden_de(n, k == 4, &tot); idx = tot - idx + 1; }
             if (!nth_ok(idx, s->nth_a, s->nth_b)) return 0;
         }
     }
@@ -2046,6 +2063,20 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
     return 1;
 }
 
+/* SOMA_1315_NODOS: a ~ b: hay algun hermano de antes que cumpla? Con listas largas se recuerda la respuesta del ultimo por el que se pregunto, solo dentro de una pasada (s_ti_vez: mientras dura,
+ * ni el arbol ni los estados cambian): yendo en orden, basta mirar los que hay entre uno y otro */
+static uint32_t s_ti_vez, s_ti_n;
+static struct { const struct wsimple *s; const struct wnode *p, *u, *amb, *anf; uint32_t vez; int si; } s_ti[32];
+static void ti_abre(void) { if (!++s_ti_n) s_ti_n = 1; s_ti_vez = s_ti_n; }
+static int detras_de(const struct wsel *sel, int i, struct wnode *n)
+{
+    const struct wsimple *s = &sel->parts[i]; unsigned h = (unsigned)(((uintptr_t)s >> 4) ^ ((uintptr_t)n->parent >> 5)) & 31u; int k = 0, si = 0;
+    int vale = s_ti_vez && s_ti[h].vez == s_ti_vez && s_ti[h].s == s && s_ti[h].p == n->parent && s_ti[h].amb == s_ambito && s_ti[h].anf == s_anfi;
+    const struct wnode *u = vale ? s_ti[h].u : 0; int u_si = vale && s_ti[h].si;      /* mirar mas adentro puede escribir en el mismo sitio */
+    for (struct wnode *q = prev_elem(n); q; q = prev_elem(q), k++) { if (match_from(sel, i, q)) { si = 1; break; } if (q == u) { si = u_si; break; } }
+    if (s_ti_vez && k > 16) { s_ti[h].s = s; s_ti[h].p = n->parent; s_ti[h].u = n; s_ti[h].amb = s_ambito; s_ti[h].anf = s_anfi; s_ti[h].vez = s_ti_vez; s_ti[h].si = si; }
+    return si;
+}
 static int match_from(const struct wsel *sel, int i, struct wnode *n)
 {
     if (!match_simple(&sel->parts[i], n)) return 0;
@@ -2058,7 +2089,7 @@ static int match_from(const struct wsel *sel, int i, struct wnode *n)
     case '>': q = n->parent; if (q && wd_is_shadow_root(q)) SALE(q);
               return q && q->type == WN_ELEM && match_from(sel, i + 1, q);
     case '+': q = prev_elem(n); return q && match_from(sel, i + 1, q);
-    case '~': for (q = prev_elem(n); q; q = prev_elem(q)) if (match_from(sel, i + 1, q)) return 1; return 0;
+    case '~': return detras_de(sel, i + 1, n);
     default: for (q = n->parent; q && q->type == WN_ELEM; q = q->parent) { if (wd_is_shadow_root(q)) SALE(q); if (match_from(sel, i + 1, q)) return 1; } return 0;
 #undef SALE
     }
@@ -3508,6 +3539,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
 {
     if (!c) return;
     c->vw = vw; c->vh = vh; mq_repasa(c);
+    if (c->inc) memset(c->inc->her, 0, sizeof c->inc->her);
     if (c->inc_listo && !c->inc_todo) has_acaba(c); else if (c->inc) { c->inc->npen = 0; c->inc->obra = 0; memset(c->inc->tab, 0, sizeof c->inc->tab); }
     uint32_t fr = inc_firma(c), rg = (uint32_t)c->nrules * 31u + (uint32_t)c->order;
     int puede = c->inc_si && c->inc && c->inc_listo && !c->inc_todo && !g_inc_no && c->npar < 800, inc = puede && fr == c->inc_firma, mas = 0;
@@ -3535,7 +3567,7 @@ otra:
     if (!c->abl || !c->ast) { if (c->abl) kfree(c->abl); c->abl = 0; }
     else memset(c->abl, 0, sizeof(uint16_t) * ABL_N351);
     memset(root, 0, sizeof(*root)); root->font_px = (int)WZ(16); root->peso = 400; root->fancho = 1000; root->color = 0xFF000000u; root->spacing_h = root->spacing_v = g_wl181_off ? 2 : 0;   /* SOMA_181: border-spacing inicial 0 (la hoja base lo pone a 2px en <table>) */
-    struct wnode *docn = c->d->root;
+    struct wnode *docn = c->d->root; ti_abre();
     for (struct wnode *n = docn->first; n; ) {
         if (n->type == WN_ELEM && !(inc && inc_salta(c, n))) {
             const struct wnode *pn = n->parent; if (wd_is_shadow_root(pn)) pn = pn->parent;   /* SOMA_188: el arbol sombra hereda del anfitrion */
@@ -3568,6 +3600,7 @@ otra:
         n = wd_walk_next(n, docn);
     }
     if (0) { rehaz: if (c->abl) kfree(c->abl); if (c->ast) kfree(c->ast); c->abl = 0; c->ast = 0; c->nast = c->cast = 0; kfree(root); kfree(tmpd); goto otra; }
+    s_ti_vez = 0;
     c->inc_nmq = c->nmq; c->inc_firma = fr; inc_guarda(c); c->inc_quita = 0; c->inc_listo = c->inc != 0; c->inc_todo = 0; g_inc_pasadas[inc]++;
     kfree(root); kfree(tmpd);
     if (c->abl) kfree(c->abl);
@@ -3624,7 +3657,7 @@ int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode *
     if (!c || !root || !sel) return 0;
     cbloom_new_gen152();
     size_t mark = 0; (void)mark;
-    query_one(c, root, sel, out, max, first_only, &count);
+    ti_abre(); query_one(c, root, sel, out, max, first_only, &count); s_ti_vez = 0;
     return count > max ? max : count;
 }
 

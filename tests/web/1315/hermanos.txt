@@ -1,0 +1,25 @@
+creados 70000 nulos 0 puestos 1400
+hijos 65000 elementos 59935
+i:nth-child(3n) = 16884
+i:nth-child(2n+1) = 25326
+i:nth-last-child(5n+2) = 10128
+b:nth-of-type(4n) = 2321
+i:nth-last-of-type(3n+1) = 16883
+i:first-of-type = 1
+b:last-of-type = 1
+i:only-of-type = 0
+b ~ i = 50646
+b ~ b + i = 9285
+i ~ .no = 0
+b:nth-child(4) ~ i:nth-child(odd) = 25324
+i:first-child = 1
+i:last-child = 1
+:scope > i:nth-child(-n+9) = 8
+i:not(:nth-child(2n)) = 25326
+sin el primero 16882 2321 50646
+con otro delante 16884 2321 50648
+uno a uno 6 2 1 2 1 2 1 2 1 2 4 3
+muchos 6 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n
+clase 6 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2nrgb(5, 5, 5)rgb(5, 5, 5)
+quitados 6 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 4 3
+movidos 6 2 1 0n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 1n 2n 4n 0n

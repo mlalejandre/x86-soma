@@ -28,6 +28,7 @@ struct wincr {
     uint32_t desc[IB_W], herm[IB_W], has[IB_W];                          /* nombres de los que depende lo de dentro, los hermanos siguientes y un :has() */
     uint8_t hay_herm, prim, ult, ultn, vacio, hay_has, has_raro;
     struct wisuj { uint32_t h; int nr, n; const struct wsimple *q[IS_N]; } suj[8]; int isuj;
+    struct { const struct wnode *p; uint32_t obra; } her[16];                /* SOMA_1315_NODOS */
     struct whrm hrm[IG_N]; int nhrm; uint8_t hrm_todo;      /* SOMA_1038: un nombre y a que elementos llega desde un antepasado (n < 0: a cualquiera) */
 };
 static void ib_pon(uint32_t *b, char k, const char *s) { if (!s) return; uint32_t h = (wu_hash(s, wu_strlen(s)) ^ (uint32_t)(unsigned char)k * 0x9E3779B1u) * 2654435761u; h >>= 20; b[h >> 5] |= 1u << (h & 31); }
@@ -171,28 +172,37 @@ static void has_apunta(struct wcss *c, struct wincr *I, int h, struct wnode *n)
 }
 /* SOMA_1038: n acaba de entrar o va a salir. Antes se rehacian enteros todos sus hermanos: un <script> metido al principio de <body> era la pagina entera */
 static int parte_nombra(const struct wsimple *q, char k, const char *s, uint32_t l, int dentro, int prof);
-static void hrm_marca(struct wnode *n, const struct whrm **E, int ne, int atras)
+/* SOMA_1315_NODOS: meter 60.000 elementos de uno en uno en el mismo sitio miraba, por cada uno, a todos sus hermanos. Pasado un tope de miradas en esa tanda se marcan todos los hijos de una
+ * vez y no se vuelve a mirar hasta que se rehagan los estilos (los que entren despues ya entran marcados). 0 = ya estan todos marcados */
+static uint32_t *her_obra(struct wincr *I, const struct wnode *p) { unsigned h = (unsigned)(((uintptr_t)p >> 4) ^ ((uintptr_t)p >> 10)) & 15u; if (I->her[h].p != p) { I->her[h].p = p; I->her[h].obra = 0; } return &I->her[h].obra; }
+#define HER_TOPE 200000u
+static int her_todos(struct wincr *I, const struct wnode *p) { return p && *her_obra(I, p) > HER_TOPE; }
+static void her_cuenta(struct wincr *I, const struct wnode *p, uint32_t n) { if (!p) return; uint32_t *o = her_obra(I, p); if ((*o += n) > HER_TOPE) for (struct wnode *q = p->first; q; q = q->next) im(q, 1); }
+static uint32_t hrm_marca(struct wnode *n, const struct whrm **E, int ne, int atras)
 {
-    int cerca = 1, gasto = 0;
+    int cerca = 1, gasto = 0; uint32_t vis = 0;
     for (struct wnode *f = atras ? n->prev : n->next; f; f = atras ? f->prev : f->next) {
-        if (f->type != WN_ELEM) continue;
+        vis++; if (f->type != WN_ELEM) continue;
         if (!(f->f2 & F2_E_SUB)) { if ((gasto += ne) > 6000) im(f, 1); else for (int i = 0; i < ne; i++) if ((E[i]->cual & (atras ? (cerca ? 12 : 8) : (cerca ? 3 : 2))) && has_puede(E[i]->r, f)) { im(f, E[i]->abajo); if (E[i]->abajo) break; } }
         cerca = 0;
     }
+    return vis;
 }
 static void hermanos(struct wcss *c, struct wnode *n)
 {
-    const struct wincr *I = c->inc; if (I->hrm_todo) { im_sigue(n); for (struct wnode *q = n->prev; q; q = q->prev) im(q, 1); return; }
+    struct wincr *I = c->inc; if (her_todos(I, n->parent)) return;
+    if (I->hrm_todo) { uint32_t v = 0; im_sigue(n); for (struct wnode *q = n->prev; q; q = q->prev, v++) im(q, 1); her_cuenta(I, n->parent, v); return; }
     const struct whrm *E[IG_N]; int ne = 0; cbloom_new_gen152();
     struct wnode *a = n->prev; while (a && a->type != WN_ELEM) a = a->prev;
     for (int i = 0; i < I->nhrm; i++) { const struct whrm *h = &I->hrm[i]; if (!h->q || has_puede(h->q, n) || (a && has_puede(h->q, a))) E[ne++] = h; }
-    if (ne) { hrm_marca(n, E, ne, 0); hrm_marca(n, E, ne, 1); }
+    if (ne) { uint32_t v = hrm_marca(n, E, ne, 0); her_cuenta(I, n->parent, v + hrm_marca(n, E, ne, 1)); }
 }
 static void hermanos_nombre(struct wcss *c, struct wnode *n, char k, const char *s, uint32_t l)      /* n gana o pierde un nombre: a quien, de los que van detras */
 {
-    const struct wincr *I = c->inc; if (I->hrm_todo) { im_sigue(n); return; }
+    struct wincr *I = c->inc; if (her_todos(I, n->parent)) return;
+    if (I->hrm_todo) { im_sigue(n); return; }
     const struct whrm *E[IG_N]; int ne = 0; for (int i = 0; i < I->nhrm; i++) { const struct whrm *h = &I->hrm[i]; if (h->q ? parte_nombra(h->q, k, s, l, 1, 0) != 0 : h->cual == 15) E[ne++] = h; }
-    cbloom_new_gen152(); if (ne) hrm_marca(n, E, ne, 0);
+    cbloom_new_gen152(); if (ne) her_cuenta(I, n->parent, hrm_marca(n, E, ne, 0));
 }
 /* un cambio en lo que hay en n (o en n) que tiene que ver con los nombres b: que :has() puede cambiar? Se apunta lo que daban */
 static void has_mira(struct wcss *c, struct wnode *n, const uint32_t *b, int raro)

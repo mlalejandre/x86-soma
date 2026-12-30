@@ -351,6 +351,7 @@ def puntos(n, pag, pun, *a):                                             # el co
         if max(abs(q[k] - int(c[k * 2:k * 2 + 2], 16)) for k in range(3)) > 7: m.append("%s,%s: %s en vez de %s" % (x, y, q.hex(), c))
     di(not m, n + " puntos: " + pag, "; ".join(m))
 if toca("1129"): como_chrome("1129")                                    # SOMA_1129_MARCOS: un load por cada carga de un marco
+if toca("1315"): como_chrome("1315")                                    # SOMA_1315_NODOS: 70.000 nodos y muchos hermanos
 if toca("1314"):                                                        # SOMA_1314_INSTRUCCIONES: lo que da Chrome, con las funciones traducidas a instrucciones y, lo mismo, por el arbol
     como_chrome("1314"); os.environ["BANCO_JS"] = "arbol"; como_chrome("1314", "azar", "arguments", "iterar"); del os.environ["BANCO_JS"]
 if toca("1313"): como_chrome("1313")                                    # SOMA_1313_CLAVES: for-in, Object.keys y compania

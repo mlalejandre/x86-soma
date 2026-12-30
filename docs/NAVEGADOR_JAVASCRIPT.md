@@ -396,7 +396,7 @@ Lo que dan frente a lo que cuestan. Los de JavaScript están en el apartado 4.
 
 | N.º | Qué | Por qué | Coste |
 |---|---|---|---|
-| **1** | Quitar el tope de 60.000 nodos (que dependa de la memoria) y recuperar los nodos tirados también dentro de una tarea | Rompe páginas sin avisar (5.2, punto 1) | Bajo o medio. Mirar `web_mem.inc` (parche 980) |
+| **1** | **Hecho en el 1315** (salvo recuperar nodos dentro de una tarea). Quitar el tope de 60.000 nodos (que dependa de la memoria) y recuperar los nodos tirados también dentro de una tarea | Rompe páginas sin avisar (5.2, punto 1) | Bajo o medio. Mirar `web_mem.inc` (parche 980) |
 | **2** | `navigator.serviceWorker` de mentira: existe, `register()` devuelve una promesa rechazada como en una página sin permiso, `ready` no se cumple | GeoGebra se queda a medias y Squoosh da error | Bajo |
 | **3** | Investigar los errores de mezcla de React y Vue (Notion, DeepL, JustWatch) | Son los dos armazones más usados. Empezar comparando `Intl` y `toLocaleString` con Chrome en 200 casos | Medio |
 | **4** | Los fallos sueltos del 5.1: Google Maps, vscode.dev, Twitch, CodeSandbox, el orden de jQuery | Cada uno puede ser una línea, y Google Maps está en miles de webs | Bajo cada uno |

@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><title>1315 hermanos</title>
+<!-- muchos nodos y muchos hermanos -->
+<script>
+var o=[];
+function q(d,s){try{return d.querySelectorAll(s).length}catch(e){return e.name}}
+var D=document.createElement('div');document.documentElement.appendChild(D);
+(function(){var n=0,nulo=0;for(var i=0;i<70000;i++){var e=document.createElement('u');if(!e){nulo++;break}n++;if(i%50==0)D.appendChild(e)}o.push('creados '+n+' nulos '+nulo+' puestos '+D.children.length)})();
+D.textContent='';
+var h='';for(var i=0;i<65000;i++)h+=i%7==3?'<b></b>':i%11==5?'texto':'<i></i>';D.innerHTML=h;o.push('hijos '+D.childNodes.length+' elementos '+D.children.length);
+['i:nth-child(3n)','i:nth-child(2n+1)','i:nth-last-child(5n+2)','b:nth-of-type(4n)','i:nth-last-of-type(3n+1)','i:first-of-type','b:last-of-type','i:only-of-type','b ~ i','b ~ b + i','i ~ .no','b:nth-child(4) ~ i:nth-child(odd)','i:first-child','i:last-child',':scope > i:nth-child(-n+9)','i:nth-child(3n of b + i)'.slice(0,0)||'i:not(:nth-child(2n))'].forEach(function(s){o.push(s+' = '+q(D,s))});
+D.removeChild(D.firstChild);o.push('sin el primero '+q(D,'i:nth-child(3n)')+' '+q(D,'b:nth-of-type(4n)')+' '+q(D,'b ~ i'));
+D.insertBefore(document.createElement('b'),D.firstChild);o.push('con otro delante '+q(D,'i:nth-child(3n)')+' '+q(D,'b:nth-of-type(4n)')+' '+q(D,'b ~ i'));
+D.textContent='';
+/* poco a poco, con reglas que miran a los hermanos: lo que se ve ha de ser lo mismo */
+var S=document.createElement('style');S.textContent='.l>i{color:rgb(1,1,1)} .l>i:nth-child(even){color:rgb(2,2,2)} .l>i:last-child{color:rgb(3,3,3)} .l>b~i{font-weight:700} .l>i:nth-last-child(2){color:rgb(4,4,4)} .l>.x+i{color:rgb(5,5,5)} .l>i:first-of-type{color:rgb(6,6,6)}';document.head.appendChild(S);
+D.className='l';
+function ve(){var r='',k=D.children;for(var i=0;i<k.length;i+=(k.length>40?97:1)){var c=getComputedStyle(k[i]);r+=c.color.replace(/rgb\((\d+).*/,'$1')+(c.fontWeight=='700'?'n':'')+' '}return r.trim()}
+for(var i=0;i<12;i++){D.appendChild(document.createElement('i'));D.offsetHeight}o.push('uno a uno '+ve());
+for(var i=0;i<3000;i++)D.appendChild(document.createElement(i==1500?'b':'i'));o.push('muchos '+ve());
+D.children[7].className='x';D.children[2000].className='x';o.push('clase '+ve()+getComputedStyle(D.children[2001]).color+getComputedStyle(D.children[8]).color);
+for(var i=0;i<2990;i++)D.removeChild(D.children[(i*7)%D.children.length]);o.push('quitados '+ve());
+D.insertBefore(D.lastChild,D.firstChild);D.appendChild(document.createElement('b'));D.insertBefore(document.createElement('b'),D.children[3]);o.push('movidos '+ve());
+D.textContent='';S.remove();
+</script>

@@ -172,9 +172,13 @@ static void id_cache_vacia(void);
 static void rango_olvida(const struct wrango *r);
 void wd_free(struct wdoc *d) { if (!d) return; rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); mem_fuera(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
 
+/* SOMA_1315_NODOS: cuantos nodos caben. Eran 60.000 en total: a partir de ahi createElement daba null y la pagina se rompia sin avisar. Con memoria grande lo que manda es la memoria del
+ * documento (ar.limit); este tope solo es una red. Al abrir una pagina se leen como mucho TOPE_LEER: con mas de 90.000, web_page.c le quita el JavaScript */
+#define TOPE_NODOS (web_big_mem() ? 2000000u : 60000u)
+#define TOPE_LEER (web_big_mem() ? 88000u : 60000u)
 static struct wnode *new_node(struct wdoc *d, int type)
 {
-    if (d->nodes > 60000) return 0;
+    if ((uint32_t)d->nodes > TOPE_NODOS) return 0;
     struct wnode *n = d->libres; if (n) { ABRE(n, sizeof *n); d->libres = n->next; n->next = 0; } else n = (struct wnode *)wa_zalloc(&d->ar, sizeof(struct wnode));
     if (!n) return 0;
     n->type = (uint8_t)type; n->uid = ++d->next_uid; d->nodes++; n->f2 = F2_SUELTO; (void)tira(d, 2, n);
@@ -764,7 +768,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
     const char *p = html, *end = html + len;
     while (p < end) {
         wu_tick();
-        if (s->d->ar.fail || s->d->nodes > 60000) break;
+        if (s->d->ar.fail || (uint32_t)s->d->nodes > (s->frag ? TOPE_NODOS : TOPE_LEER)) break;
         if (*p != '<') {
             const char *q = p; while (q < end && *q != '<') q++;
             if (s->skip_nl && *p == '\n') { p++; }
