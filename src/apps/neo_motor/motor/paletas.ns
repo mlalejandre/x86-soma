@@ -1,21 +1,23 @@
 # Los colores: 256 paletas de 16. Se cambian en el fin de cuadro, que es cuando no se nota.
-struct _Cambio:
-    n: u16
-    colores: ptr[u16]
-
-_cambios: _Cambio[64]
-_ncambios: u16
+# SOMA_1425_NEOGEO_CAJAS: las que hay que cambiar hacen cola (antes se perdian a partir de la 64), y en cada fin de cuadro van 64 como mucho; las demas, en el
+# siguiente. Una paleta que ya esta en la cola no se apunta otra vez: cuando le toque, se pone como este entonces
+_cambios: u8[256]
+_cam_e: u8
+_cam_s: u8
+_cam_n: u16                         # cuantas hay en la cola
+_pend: u8[256]                      # 1: esa ya esta en la cola
 _puestas: ptr[u16][256]             # de donde salio cada paleta, para poder oscurecerla
 _luz: u16 = 32
 _luz_de: u16                        # por donde va el fundido
 
 def pon_paleta(n: u16, colores: ptr[u16]):
-    _puestas[n] = colores
-    if _ncambios < 64:
-        c = _cambios[_ncambios]
-        c.n = n
-        c.colores = colores
-        _ncambios += 1
+    i: u8 = n
+    _puestas[i] = colores
+    if not _pend[i]:
+        _pend[i] = 1
+        _cambios[_cam_e] = i
+        _cam_e += 1
+        _cam_n += 1
 
 def pon_paletas(n: u16, colores: ptr[u16], cuantas: u16):
     for i in range(cuantas):
@@ -57,10 +59,15 @@ def funde_de_negro():
         espera_cuadro()
 
 def _vuelca_paletas():
-    for i in range(_ncambios):
-        c = _cambios[i]
-        d = ptr[u16](PALETAS + u32(c.n) * 32)
-        s = c.colores
+    k = 64
+    while _cam_n and k:
+        n = _cambios[_cam_s]
+        _cam_s += 1
+        _cam_n -= 1
+        _pend[n] = 0
+        k -= 1
+        d = ptr[u16](PALETAS + u32(n) * 32)
+        s = _puestas[n]
         if _luz >= 32:
             for j in range(16):
                 d[0] = s[0]
@@ -69,4 +76,3 @@ def _vuelca_paletas():
         else:
             for j in range(16):
                 d[j] = _oscuro(s[j], _luz)
-    _ncambios = 0

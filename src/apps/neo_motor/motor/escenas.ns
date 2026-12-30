@@ -39,7 +39,10 @@ def _pinta_escena(quien: u8, caja: bool):
         c = min(p.cols, 3)
         f = min(p.filas, 3)
         if p.cols <= 3 and p.filas <= 3:
-            pinta(p.imagen + u16(p.cuadros[0]) * p.cols * p.filas, 40 - c * 8, 184 - f * 8, p.cols, p.filas, p.paleta)
+            _pinta_tabla = p.ptiles                             # SOMA_1425_NEOGEO_CAJAS: con sus paletas, si usa varias
+            _pinta_base = p.imagen
+            pinta(p.imagen + u16(p.cuadros[0]) * p.cf, 40 - c * 8, 184 - f * 8, p.cols, p.filas, p.paleta)
+            _pinta_tabla = None
 
 # Escribe una pagina letra a letra y espera al boton. Con el boton tambien se acaba de golpe. Devuelve 1 si se pulsa Start: saltarselo todo
 def dice(t: ptr[u8], quien: u8 = 255, caja: bool = True) -> u8:

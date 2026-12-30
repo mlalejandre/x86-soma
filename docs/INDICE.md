@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1093 documentos.
+1094 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1425 | [cajas por dibujo y personajes de más de 15 colores](PARCHE_1425_NEOGEO_CAJAS.md) |
 | 1424 | [el motor gasta un tercio menos, y las tildes](PARCHE_1424_NEOGEO_RAPIDO.md) |
 | 1423 | [lucha y puzle](PARCHE_1423_NEOGEO_GENEROS.md) |
 | 1422 | [el cielo y el agua, copias y un paso a paso](PARCHE_1422_NEOGEO_LINEAS.md) |

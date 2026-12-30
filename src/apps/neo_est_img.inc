@@ -80,7 +80,7 @@ static const char *const ATAQUES_QUE[] = { "como le es natural", "hacia el jugad
 static const char *const ANIMS[] = { "quieto", "anda", "salta", "cae", "ataca", "herido", "muere", "otra", 0 };
 static const char *const ANIMS_QUE[] = { "Quieto", "Anda", "Salta", "Cae", "Ataca", "Herido", "Muere", "Otra", 0 };
 struct paso { uint8_t d, t; };
-struct persj { char img[96]; int fw, fh, modo; struct paso p[8][48]; int np[8], una[8]; int c[4], g[4], hayc, hayg; };
+struct persj { char img[96]; int fw, fh, modo; struct paso p[8][48]; int np[8], una[8]; int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ };
 static struct persj g_pj; static char g_pj_n[32]; static uint32_t g_pj_ver;
 static int cual(const char *const *L, const char *q) { for (int i = 0; L[i]; i++) if (igual(L[i], q)) return i; return -1; }
 static void ruta_de(char *o, uint32_t cap, const char *dir, const char *n) { cpy(o, dir, cap); cat(o, "/", cap); cat(o, n, cap); cat(o, ".txt", cap); }
@@ -100,6 +100,11 @@ static struct persj *pers_lee(const char *n)
         char k[24] = "anim "; cat(k, ANIMS[a], sizeof k); p->una[a] = a == 6; if (!dt_de(t, k, b, sizeof b)) continue;
         const char *q = b; int d, u; while (entero(&q, &d)) { u = 8; if (*q == '*') { q++; if (!entero(&q, &u)) u = 8; } if (p->np[a] < 48) { p->p[a][p->np[a]].d = (uint8_t)d; p->p[a][p->np[a]++].t = (uint8_t)(u < 1 ? 1 : u > 255 ? 255 : u); } }
         if (empieza(salta(q), "una")) p->una[a] = 1;
+    }
+    for (const char *l = t; *l; ) {                                      /* SOMA_1425_NEOGEO_CAJAS: "cuerpo 3: x y w h", "golpe 3: x y w h" o "golpe 3: no" */
+        const char *s = salta(l); int g = empieza(s, "golpe "), d, v[4] = { 0, 0, 0, 0 }, n = 0; if (g || empieza(s, "cuerpo ")) { s += g ? 6 : 7; if (entero(&s, &d) && d >= 0 && d < 256 && *(s = salta(s)) == ':') { s++; if (g && empieza(salta(s), "no")) n = 4; else while (n < 4 && entero(&s, &v[n])) n++; if (n == 4) { for (int k = 0; k < 4; k++) p->cj[d][g * 4 + k] = (uint8_t)(v[k] < 0 ? 0 : v[k] > 255 ? 255 : v[k]); p->hcj[d] |= (uint8_t)(1 << g); } } }
+        while (*l && *l != '\n') l++;
+        if (*l) l++;
     }
     return p;
 }

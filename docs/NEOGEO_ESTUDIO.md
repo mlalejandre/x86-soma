@@ -64,7 +64,8 @@ En un personaje, la pestaña **Dibujo** enseña un cuadro cada vez, y abajo est�
 | M | elegir un trozo: arrástralo para moverlo, con Mayús para copiarlo |
 | H | mover la vista |
 
-La consola pinta como mucho 15 colores en un personaje y 15 en cada casilla de 16x16. Si hay más, «Dejar 15» junta los parecidos.
+La consola pinta 15 colores en cada casilla de 16x16. Un personaje con más de 15 usa varias paletas, una por casilla, y el editor dice
+cuántas. «Dejar 15» junta los parecidos para que le baste una.
 
 ## Las animaciones
 
@@ -72,6 +73,9 @@ En la pestaña **Animaciones**, elige cuál arriba y pulsa abajo en los dibujos,
 cambiarlo de sitio o su borde derecho para que dure más. Los números son cuadros: 60 son un segundo.
 
 La caja verde es el cuerpo, con lo que choca. La roja es donde pega o por donde salen las balas. Arrástralas, y estíralas por la esquina.
+
+Con **Solo este dibujo**, las cajas que muevas valen para el dibujo que se ve y no para los demás: así un puñetazo pega solo cuando el brazo
+está estirado, y a quien se agacha no le dan en la cabeza. «Sin golpe» hace que en ese dibujo no pegue, y «Como los demás» le quita sus cajas.
 
 ## La música
 

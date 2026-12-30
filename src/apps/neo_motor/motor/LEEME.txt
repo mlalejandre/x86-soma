@@ -25,6 +25,10 @@ UN PERSONAJE
   dispara: bola  cadencia: 20      que personaje es la bala, y cada cuantos cuadros
   cuerpo: 9 4 14 28                x y ancho alto: con lo que choca, dentro del dibujo
   golpe: 24 12 8 8                 por donde sale la bala o donde pega
+  cuerpo 5: 12 2 10 20             en el dibujo 5, le pueden dar por aqui (los demas dibujos, por "cuerpo")
+  golpe 6: 24 12 14 6              en el dibujo 6 pega por aqui; "golpe 5: no": en el 5 no pega
+                                   Un enemigo sin balas tambien pega con su caja de golpe, en "anim ataca".
+                                   El PNG puede tener mas de 15 colores: cada casilla de 16x16 lleva su paleta (hasta 8).
   pisa: si                         mata cayendo encima        vuela: si     no se cae
   ataque: abanico                  como dispara un enemigo: suyo apunta recto abanico lluvia circulo embiste
   suelta: moneda                   que personaje deja al morir o al romperse

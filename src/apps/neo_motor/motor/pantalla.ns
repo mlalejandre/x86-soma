@@ -12,6 +12,7 @@ struct Tira:                        # una tira que hay que volver a escribir
     casilla: u16
     atributos: u16
     suma: i16                       # 1, o -1 boca abajo
+    tabla: ptr[u8]                  # SOMA_1425_NEOGEO_CAJAS: None, o la paleta de mas que lleva cada casilla (la de la primera de esta tira)
 
 _encoge: u16[384]                   # lo que se manda en cada fin de cuadro, tal cual
 _alturas: u16[384]
@@ -24,6 +25,8 @@ _sig: u16                           # la siguiente libre
 _base: u16 = 1                      # la primera que no es de un plano
 _antes: u16                         # hasta donde llego el cuadro anterior
 _total: u16
+_pinta_tabla: ptr[u8]               # para un dibujo de varias paletas: una por casilla, desde la casilla _pinta_base. Se pone antes de pinta() y se quita despues
+_pinta_base: u32
 
 def prepara_pantalla():
     VRAM_PASO = 1
@@ -162,7 +165,7 @@ asm:
         move.b  d5,(a4)
         move.w  _ncola,d2
         addq.w  #1,_ncola
-        mulu.w  #10,d2
+        mulu.w  #14,d2
         lea     _cola,a5
         add.l   d2,a5
         move.w  a6,d2
@@ -184,10 +187,28 @@ asm:
         move.b  d6,d2
         and.b   #15,d2
         or.b    d2,(a5)+                        ; ...y el modo
-        move.w  #1,(a5)
+        move.l  _pinta_tabla,d2                 ; la paleta de cada casilla, si es un dibujo de varias
+        beq     .una
+        add.l   d0,d2
+        sub.l   _pinta_base,d2
+    .una:
         btst    #1,d6
-        beq     .igual
-        move.w  #-1,(a5)
+        bne     .al_reves
+        move.w  #1,(a5)+
+        move.l  d2,(a5)
+        bra     .igual
+    .al_reves:
+        move.w  #-1,(a5)+
+        tst.l   d2
+        beq     .sin_tabla
+        move.w  d7,-(sp)                        ; boca abajo se empieza por la ultima casilla
+        moveq   #0,d7
+        move.w  d4,d7
+        subq.l  #1,d7
+        add.l   d7,d2
+        move.w  (sp)+,d7
+    .sin_tabla:
+        move.l  d2,(a5)
     .igual:
         addq.l  #4,a3
         addq.l  #1,a4
@@ -222,14 +243,32 @@ asm:
         lea     _cola,a0
     .tira:
         movem.w (a0)+,d0-d4                     ; direccion, filas, casilla, atributos, suma
+        move.l  (a0)+,d5                        ; y la tabla de paletas, si la lleva
         move    d0,(a6)
         subq    #1,d1
+        tst.l   d5
+        bne     .varias
     .fila:
         move    d2,(a5)
         move    d3,(a5)
         add     d4,d2
         dbra    d1,.fila
         dbra    d7,.tira
+        bra     .hechas
+    .varias:
+        move.l  d5,a1
+    .fila_v:
+        move    d2,(a5)
+        moveq   #0,d5
+        move.b  (a1),d5
+        lsl.w   #8,d5
+        add.w   d3,d5
+        move    d5,(a5)
+        add     d4,d2
+        add.w   d4,a1
+        dbra    d1,.fila_v
+        dbra    d7,.tira
+    .hechas:
         clr     _ncola
     .planos:
         jsr     _vuelca_planos

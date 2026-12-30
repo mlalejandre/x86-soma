@@ -39,15 +39,22 @@ struct Anim:
     n: u8                           # cuantos cuadros
     una: u8                         # 1: no se repite
 
+struct Caja:                        # SOMA_1425_NEOGEO_CAJAS: de cada dibujo, dentro de el
+    cx: u8, cy: u8, cw: u8, ch: u8  # por donde le pueden dar
+    gx: u8, gy: u8, gw: u8, gh: u8  # por donde pega (sin ancho: en ese dibujo no pega)
+
 struct Personaje:
     imagen: u32
     cuadros: ptr[u8]                # de dos en dos: que dibujo y cuanto dura
+    cajas: ptr[Caja]                # una por dibujo
+    npal: u8                        # cuantas paletas usa, desde la suya
+    ptiles: ptr[u8]                 # si usa mas de una: cual lleva cada casilla (None: todas la primera)
     cols: u8, filas: u8             # en casillas de 16
     cf: u16                         # cols * filas: las casillas de cada dibujo
     paleta: u8
     modo: u8                        # C_...
-    cx: i8, cy: i8, cw: i8, ch: i8  # el cuerpo, dentro del dibujo
-    gx: i8, gy: i8, gw: i8, gh: i8  # donde pega (sin ancho: no pega)
+    cx: i8, cy: i8, cw: i8, ch: i8  # el cuerpo: con lo que choca con el suelo y las paredes
+    gx: i8, gy: i8, gw: i8, gh: i8  # por donde salen sus balas
     velocidad: fix
     salto: fix
     vida: i8
@@ -119,6 +126,11 @@ struct Actor:
     paleta: u8
     bala: u8                        # lo que dispara ahora; 255: nada
     carga: u8                       # los cuadros que le quedan embistiendo
+    caja: ptr[Caja]                 # SOMA_1425_NEOGEO_CAJAS: las del dibujo que tiene ahora...
+    casilla: u16                    # ...la primera casilla de ese dibujo, contando desde la del personaje...
+    ox: i16                         # ...donde empieza, desde su x, la caja por la que le dan (segun mire a un lado o a otro)...
+    ka: u8, kc: u8, ke: u8          # ...y de que animacion, de que paso y mirando adonde se saco todo (255: de ninguno)
+    _r: u8
 
 ACTORES = 40                        # los dos primeros son siempre los jugadores
 PAL_CASILLAS = 16
@@ -217,11 +229,33 @@ def mueve(a: Actor) -> u8:
     return choca
 
 # ---------------------------------------------------------------- los actores
+# El dibujo que le toca segun su animacion: se mira antes de pintarlo y antes de ver con quien choca
+def _al_dia_(a: Actor):
+    p = a.p
+    a.ka = a.anim
+    a.kc = a.cuadro
+    a.ke = a.espejo
+    d = p.cuadros[u16(p.anims[a.anim].desde + a.cuadro) * 2]
+    a.casilla = u16(d) * p.cf
+    c = p.cajas + d
+    a.caja = c
+    x: i16 = c.cx
+    if a.espejo:                    # en espejo, tambien la caja
+        x = p.cols
+        x = (x << 4) - c.cx - c.cw
+    a.ox = x
+
+@inline
+def _al_dia(a: Actor):
+    if a.anim != a.ka or a.cuadro != a.kc or a.espejo != a.ke:
+        _al_dia_(a)
+
 def anima(a: Actor, cual: u8):      # pone una animacion, si no era ya la que tenia
     if a.anim != cual and a.p.anims[cual].n:
         a.anim = cual
         a.cuadro = 0
         a.reloj = 0
+        _al_dia(a)
 
 def _estrena(a: Actor, tipo: u8, x: i16, y: i16):
     p = &PERSONAJES[tipo]
@@ -246,6 +280,8 @@ def _estrena(a: Actor, tipo: u8, x: i16, y: i16):
     a.paleta = p.paleta
     a.bala = p.dispara
     a.carga = 0
+    a.ka = 255
+    _al_dia(a)
     a.bando = _BANDO[p.modo]
     if a.bando == 1 and p.modo != C_CAJA:
         if dificultad == 2: a.vida += p.vida >> 1
@@ -278,20 +314,29 @@ def quita(a: Actor):                # se va, y si salio del nivel, no vuelve
         _estado[a.objeto] = 2
 
 def _se_tocan(a: Actor, b: Actor) -> bool:
-    p = a.p
-    q = b.p
-    ax = int(a.x) + p.cx            # SOMA_1424: aqui mismo, sin llamar a tocan() con sus ocho numeros
-    bx = int(b.x) + q.cx
-    if ax >= bx + q.cw or bx >= ax + p.cw: return False
-    ay = int(a.y) + p.cy
+    c = a.caja
+    q = b.caja
+    ax = int(a.x) + a.ox
+    bx = int(b.x) + b.ox
+    if ax >= bx + q.cw or bx >= ax + c.cw: return False
+    ay = int(a.y) + c.cy
     by = int(b.y) + q.cy
-    return ay < by + q.ch and by < ay + p.ch
+    return ay < by + q.ch and by < ay + c.ch
 
-def _golpea(a: Actor, b: Actor) -> bool:                                # la zona de golpe de a, en el cuerpo de b
-    p = a.p
-    q = b.p
-    x = int(a.x) + (p.cols * 16 - p.gx - p.gw if a.espejo else p.gx)
-    return tocan(x, int(a.y) + p.gy, p.gw, p.gh, int(b.x) + q.cx, int(b.y) + q.cy, q.cw, q.ch)
+def _golpea(a: Actor, b: Actor) -> bool:                                # donde pega a en este dibujo, con donde le pueden dar a b
+    c = a.caja
+    if not c.gw: return False
+    q = b.caja
+    x: i16 = c.gx                                                       # con signo: una caja de golpe puede salirse del dibujo
+    if a.espejo:
+        x = a.p.cols
+        x = (x << 4) - c.gx - c.gw
+    x += int(a.x)
+    bx = int(b.x) + b.ox
+    if x >= bx + q.cw or bx >= x + c.gw: return False
+    y = int(a.y) + c.gy
+    by = int(b.y) + q.cy
+    return y < by + q.ch and by < y + c.gh
 
 def suma_puntos(n: u16, j: u8 = 0):
     antes = puntos[j]
@@ -413,6 +458,7 @@ def _jugador(a: Actor):
             a.anim = A_ATACA
             a.cuadro = 0
             a.reloj = 0
+            _al_dia(a)
     mueve(a)
     _apoya(a)
     if a.anim == A_ATACA:
@@ -633,6 +679,8 @@ def _enemigo(a: Actor):
                 hiere(a, 1, i)
             elif p.dano:
                 hiere(j, p.dano)
+        elif p.dano and a.anim == A_ATACA and a.bala == 255 and j.vivo and j.anim != A_MUERE and _golpea(a, j):   # SOMA_1425: un enemigo que pega con su caja de golpe
+            hiere(j, p.dano)
         j += 1
 
 def _cosa(a: Actor):                # lo que se coge, y lo que hace algo al tocarlo
@@ -741,6 +789,7 @@ def _pasa_cuadro(a: Actor):         # la animacion
             a.cuadro = n.n - 1 if n.una and a.anim != A_ATACA else 0
             if a.anim == A_ATACA:
                 a.anim = A_QUIETO
+    _al_dia(a)
 
 def _pinta_actor(a: Actor):
     if a.inmune:
@@ -750,8 +799,13 @@ def _pinta_actor(a: Actor):
     p = a.p
     y = int(a.y) - cam_y
     if y > -(p.filas * 16):
-        d = p.cuadros[(p.anims[a.anim].desde + a.cuadro) * 2]
-        pinta(p.imagen + u16(d) * p.cf, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
+        _al_dia(a)
+        if p.ptiles:                                                    # de varias paletas: cada casilla dice la suya
+            _pinta_tabla = p.ptiles
+            _pinta_base = p.imagen
+            pinta(p.imagen + a.casilla, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
+            _pinta_tabla = None
+        else: pinta(p.imagen + a.casilla, int(a.x) - cam_x, y, p.cols, p.filas, a.paleta, a.espejo)
 
 def _salen():                       # los objetos del nivel aparecen al acercarse, y se guardan al alejarse
     n = nivel.nobjetos
@@ -915,7 +969,7 @@ def _un_cuadro():
             if k & 7 == 0: _lejos(a, m)
     j = &actores[0]
     for i in range(JUGADORES):
-        if j.vivo and j.anim == A_ATACA and j.p.gw and j.bala == 255:   # golpes cuerpo a cuerpo
+        if j.vivo and j.anim == A_ATACA and j.caja.gw and j.bala == 255:        # golpes cuerpo a cuerpo: solo en los dibujos que tengan caja de golpe
             for b in actores:
                 if b.vivo and b.bando == 1 and b.p.modo != C_BALA and b.anim != A_MUERE and _golpea(j, b):
                     hiere(b, j.p.dano, i)
@@ -1023,8 +1077,10 @@ def _pon_nivel(i: u16):
 
 def pon_paletas_personajes():
     for p in PERSONAJES:
-        pon_paleta(p.paleta, PALETA_DE[p.paleta - PAL_PERSONAJES])
-    if JUGADORES > 1 and SEGUNDO == 255 and _tipo_jug != 255: pon_paleta(PAL_SEGUNDO, PALETA2_DE[_tipo_jug])
+        pon_paletas(p.paleta, PALETA_DE[p.paleta - PAL_PERSONAJES], p.npal)
+    if JUGADORES > 1 and SEGUNDO == 255 and _tipo_jug != 255:
+        q = &PERSONAJES[_tipo_jug]
+        pon_paletas(PAL_SEGUNDO, PALETA2_DE[q.paleta - PAL_PERSONAJES], q.npal)
 
 # El estudio cambia el cartucho con el juego en marcha y pone _rehaz a 1: lo que ya esta en la memoria de video, otra vez
 _rehaz: u8
@@ -1142,6 +1198,7 @@ def pantalla_fin():
         if i < 5: pide_nombre(i, _pad[j])
 
 def _empieza(quien: u8):     # quien ha pulsado Start: 0 o 1
+    _robot_tam = sizeof(Actor)
     activo[0] = 0
     activo[1] = 0
     j = quien if JUGADORES > 1 else 0
@@ -1225,6 +1282,7 @@ _robot_dice: u8                     # 1 espera; 2 jugando; 3 ha acabado
 _robot_res: u8
 _robot_x: i16                       # la meta: la busca el mismo motor
 _robot_y: i16
+_robot_tam: u16                     # SOMA_1425: para el explorador, lo que ocupa un actor
 _robot_lx: i16                      # SOMA_1420_NEOGEO_AVENTURA: donde esta la primera llave (-1: no hay)
 _robot_ly: i16
 _robot_abre: u8                     # 1: ya se ha abierto una puerta

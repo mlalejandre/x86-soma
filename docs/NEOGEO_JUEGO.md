@@ -22,7 +22,12 @@ Los formatos de los personajes, los niveles, los efectos y las canciones están 
 (`src/apps/neo_motor/motor/LEEME.txt` en las fuentes). Son archivos de texto y PNG.
 
 Los PNG pueden llevar los colores que se quiera. SOMA reparte los de los niveles y los fondos en hasta 16 paletas de 15 colores, y junta los más
-parecidos si no caben. Cada personaje usa una. Cuando ha tenido que juntar colores, lo dice en `salida/informe.txt`.
+parecidos si no caben. Un personaje de hasta 15 colores usa una paleta; con más, una por casilla de 16x16, hasta ocho, y lo que ha hecho lo
+dice en `salida/informe.txt`.
+
+Las cajas de un personaje pueden cambiar con el dibujo: `cuerpo 5: x y ancho alto` es por donde le pueden dar en el dibujo 5, y
+`golpe 6: x y ancho alto`, por donde pega en el 6 (`golpe 5: no`: en ese no pega). Los dibujos que no dicen nada usan `cuerpo:` y `golpe:`. Con
+el suelo y las paredes choca siempre la de `cuerpo:`.
 
 Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
 

@@ -53,8 +53,10 @@ _aviso: u16
 def _al_aviso():
     _aviso = VRAM_MODO >> 7
 
-def pon_fila(y: u16, nombre: ptr[u8], aqui: u16, soma: u16):
-    mal = 1 if aqui != soma else 0
+# SOMA_1425_NEOGEO_CAJAS: de: lo que puede bailar sin que sea distinto. Las vueltas de un cuadro se cuentan mirando la linea, y segun en que punto de la
+# linea se empiece sale una mas o una menos
+def pon_fila(y: u16, nombre: ptr[u8], aqui: u16, soma: u16, de: u16 = 0):
+    mal = 1 if aqui > soma + de or soma > aqui + de else 0
     escribe(2, y, nombre, mal)
     escribe_num(25, y, aqui, 5, mal)
     escribe_num(32, y, soma, 5, mal)
@@ -106,8 +108,9 @@ def pagina_numeros():
         pon_fila(5 + i, PRUEBAS[i].nombre, medidas[i], PRUEBAS[i].soma)
         if medidas[i] != PRUEBAS[i].soma: mal += 1
     for i in range(6):
-        pon_fila(5 + CUANTAS + i, OTRAS[i], medidas[CUANTAS + i], OTRAS_SOMA[i])
-        if medidas[CUANTAS + i] != OTRAS_SOMA[i]: mal += 1
+        de = 0 if i else 1
+        pon_fila(5 + CUANTAS + i, OTRAS[i], medidas[CUANTAS + i], OTRAS_SOMA[i], de)
+        if medidas[CUANTAS + i] > OTRAS_SOMA[i] + de or OTRAS_SOMA[i] > medidas[CUANTAS + i] + de: mal += 1
     if mal: escribe_centro(27, "Lo rojo no coincide: haz una foto", 1)
     else: escribe_centro(27, "Todo igual que en SOMA. A: sigue")
 

@@ -9,7 +9,7 @@
 #define NCEL 8192
 struct nudo { int32_t de; uint8_t n, b; };
 struct sitio { uint8_t *e; int32_t nudo; int64_t vale; uint32_t cua, usos, clave; int x, y; };
-struct sim_ { uint32_t dice, pide, res, rx, ry, act, graba, gn, perd, puntos, llaves, jefe, tipo, lx, ly, abre; };   /* SOMA_1420_NEOGEO_AVENTURA: lx y ly, donde esta la llave; abre, las puertas abiertas */
+struct sim_ { uint32_t dice, pide, res, rx, ry, act, graba, gn, perd, puntos, llaves, jefe, tipo, lx, ly, abre, tam; };   /* SOMA_1420_NEOGEO_AVENTURA: lx y ly, donde esta la llave; abre, las puertas abiertas */
 struct pru {
     const struct deco_es *es; struct ng *n; uint8_t *neo, *bios; uint32_t neo_n, et; char *sim; uint8_t *ini, *arr;
     struct sitio s[NEST]; int ns; struct nudo *no; int nno; uint32_t *cel; struct sim_ d; uint32_t azar; uint32_t cuadros, tope; int nmue; struct { int16_t x, y; uint16_t n; } mue[24];
@@ -63,7 +63,8 @@ static int enemigo(struct pru *p, int *dy)
 {
     int x = (int16_t)l16(p, p->d.act + 8), y = (int16_t)l16(p, p->d.act + 12), m = 9999; *dy = 0; uint32_t bj = l32(p, p->d.jefe);
     if (bj >= 0x100000 && bj < 0x110000 && l8(p, bj)) { *dy = (int16_t)l16(p, bj + 12) - y; return (int16_t)l16(p, bj + 8) + 24 - x; }
-    for (uint32_t i = 2; i < 40; i++) { uint32_t a = p->d.act + i * 38; if (!l8(p, a) || l8(p, a + 27) != 1) continue; int d = (int16_t)l16(p, a + 8) - x, e = (int16_t)l16(p, a + 12) - y; if ((d < 0 ? -d : d) + (e < 0 ? -e : e) < (m < 0 ? -m : m)) { m = d; *dy = e; } }
+    uint32_t ta = p->d.tam ? l16(p, p->d.tam) : 38; if (ta < 38 || ta > 128) ta = 38;   /* SOMA_1425_NEOGEO_CAJAS: lo que ocupa un actor lo dice el motor */
+    for (uint32_t i = 2; i < 40; i++) { uint32_t a = p->d.act + i * ta; if (!l8(p, a) || l8(p, a + 27) != 1) continue; int d = (int16_t)l16(p, a + 8) - x, e = (int16_t)l16(p, a + 12) - y; if ((d < 0 ? -d : d) + (e < 0 ? -e : e) < (m < 0 ? -m : m)) { m = d; *dy = e; } }
     return m;
 }
 /* lo que hace un jugador: correr, saltar mas o menos, disparar, apartarse, esperar... */
@@ -185,8 +186,8 @@ int neo_prueba(const struct deco_es *es, struct deco_res *r, char *err, uint32_t
     p->neo_n = (uint32_t)k; p->sim = (char *)deco_alloc((uint32_t)sn + 1); if (p->sim) { dmov(p->sim, si, (uint32_t)sn); p->sim[sn] = 0; } deco_free(si);
     p->n = (struct ng *)deco_alloc(sizeof *p->n); p->bios = (uint8_t *)deco_alloc(NG_BIOS_TAM + NG_SFIX_TAM); p->et = ng_estado_tam(); p->arr = (uint8_t *)deco_alloc(p->et); p->no = (struct nudo *)deco_alloc(NNOD * (uint32_t)sizeof *p->no); p->cel = (uint32_t *)deco_alloc(NCEL * 4); if (!p->sim || !p->n || !p->bios || !p->arr || !p->no || !p->cel) goto fin;
     for (int i = 0; i < NEST; i++) if (!(p->s[i].e = (uint8_t *)deco_alloc(p->et))) goto fin;
-    static const struct { const char *n; uint32_t o; } S[] = { { "_robot_dice", offsetof(struct sim_, dice) }, { "_robot_pide", offsetof(struct sim_, pide) }, { "_robot_res", offsetof(struct sim_, res) }, { "_robot_x", offsetof(struct sim_, rx) }, { "_robot_y", offsetof(struct sim_, ry) }, { "_robot_lx", offsetof(struct sim_, lx) }, { "_robot_ly", offsetof(struct sim_, ly) }, { "_robot_abre", offsetof(struct sim_, abre) }, { "actores", offsetof(struct sim_, act) }, { "_graba_si", offsetof(struct sim_, graba) }, { "_graba_n", offsetof(struct sim_, gn) }, { "perdidos", offsetof(struct sim_, perd) }, { "puntos", offsetof(struct sim_, puntos) }, { "llaves", offsetof(struct sim_, llaves) }, { "_jefe", offsetof(struct sim_, jefe) }, { "_robot_nave", offsetof(struct sim_, tipo) } };
-    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v && (S[i].o == offsetof(struct sim_, lx) || S[i].o == offsetof(struct sim_, ly) || S[i].o == offsetof(struct sim_, abre))) continue; if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); x = DECO_E_FORMATO; goto fin; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
+    static const struct { const char *n; uint32_t o; } S[] = { { "_robot_dice", offsetof(struct sim_, dice) }, { "_robot_pide", offsetof(struct sim_, pide) }, { "_robot_res", offsetof(struct sim_, res) }, { "_robot_x", offsetof(struct sim_, rx) }, { "_robot_y", offsetof(struct sim_, ry) }, { "_robot_lx", offsetof(struct sim_, lx) }, { "_robot_ly", offsetof(struct sim_, ly) }, { "_robot_abre", offsetof(struct sim_, abre) }, { "actores", offsetof(struct sim_, act) }, { "_graba_si", offsetof(struct sim_, graba) }, { "_graba_n", offsetof(struct sim_, gn) }, { "perdidos", offsetof(struct sim_, perd) }, { "puntos", offsetof(struct sim_, puntos) }, { "llaves", offsetof(struct sim_, llaves) }, { "_jefe", offsetof(struct sim_, jefe) }, { "_robot_nave", offsetof(struct sim_, tipo) }, { "_robot_tam", offsetof(struct sim_, tam) } };
+    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v && (S[i].o == offsetof(struct sim_, tam) || S[i].o == offsetof(struct sim_, lx) || S[i].o == offsetof(struct sim_, ly) || S[i].o == offsetof(struct sim_, abre))) continue; if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); x = DECO_E_FORMATO; goto fin; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
     dzero(p->n, sizeof *p->n); ng_bios_soma(p->bios, p->bios + NG_BIOS_TAM); const uint8_t *pz[NGP_N] = { p->bios, p->bios + NG_BIOS_TAM, 0, 0 }; const uint32_t ptam[NGP_N] = { NG_BIOS_TAM, NG_SFIX_TAM, 0, 0 };
     if (ng_carga(p->n, p->neo, p->neo_n, pz, ptam, 0)) { derr(err, cap, "El cartucho montado no se puede jugar.", "", ""); x = DECO_E_FORMATO; goto fin; } ng_son_pon_salida(&p->n->son, 8000); p->n->destino = 0;
     if (!hasta(p, 1, 900)) { derr(err, cap, "El juego no llega a empezar.", "", ""); x = DECO_E_FORMATO; goto fin; } (void)ng_estado_guarda(p->n, p->arr, p->et);

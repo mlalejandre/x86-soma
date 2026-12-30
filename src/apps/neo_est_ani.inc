@@ -11,7 +11,11 @@ static void anim_escribe(const char *ruta, const struct persj *p, int a)
     struct fich *f = fi(ruta); const char *q; if (p->np[a] && f && !dt_linea((const char *)f->d, k, sl(k), &q)) { uint32_t n = f->n, L = sl(k) + sl(v) + 4; uint8_t *d = (uint8_t *)kmalloc(n + L + 2); if (!d) return; memcpy(d, f->d, n); if (n && d[n - 1] != '\n') d[n++] = '\n'; d[n] = 0; char *o = (char *)d; uint32_t cap = n + L + 2; cat(o, k, cap); cat(o, ": ", cap); cat(o, v, cap); cat(o, "\n", cap); fi_pon(ruta, d, sl(o), 0); return; }
     dt_pon(ruta, k, p->np[a] ? v : 0);
 }
-static void caja_escribe(const char *ruta, const char *clave, const int *c) { char v[60]; v[0] = 0; for (int i = 0; i < 4; i++) { int q = c[i]; if (q > 127) q = 127; if (q < (i < 2 ? -128 : 0)) q = i < 2 ? -128 : 0; if (i) cat(v, " ", sizeof v); num(v, sizeof v, q); } dt_pon(ruta, clave, v); }
+/* SOMA_1425_NEOGEO_CAJAS: g_csolo, las cajas que se mueven valen solo para el dibujo que se ve (g_cdib; g_ck, su paso): por donde le dan y por donde pega en ese dibujo */
+static int g_csolo, g_cdib, g_ck, g_ac0[4];
+static void caja_clave(char *k, uint32_t cap, int golpe, int d) { cpy(k, golpe ? "golpe" : "cuerpo", cap); if (d >= 0) { cat(k, " ", cap); num(k, cap, d); } }
+static const int *caja_de(const struct persj *p, int golpe, int d, int *o) { if (d >= 0 && d < 256 && p->hcj[d] & (1 << golpe)) { for (int k = 0; k < 4; k++) o[k] = p->cj[d][golpe * 4 + k]; return o; } return golpe ? p->g : p->c; }
+static void caja_escribe(const char *ruta, const char *clave, const int *c) { int uno = clave[0] == 'c' ? clave[6] == ' ' : clave[5] == ' ', mx = uno ? 255 : 127, mn = uno ? 0 : -128; char v[60]; v[0] = 0; for (int i = 0; i < 4; i++) { int q = c[i]; if (q > mx) q = mx; if (q < (i < 2 ? mn : 0)) q = i < 2 ? mn : 0; if (i) cat(v, " ", sizeof v); num(v, sizeof v, q); } dt_pon(ruta, clave, v); }
 static int an_total(const struct persj *p, int a) { int t = 0; for (int i = 0; i < p->np[a]; i++) t += p->p[a][i].t; return t; }
 static void pinta_animaciones(int x, int y, int w, int h)
 {
@@ -23,8 +27,11 @@ static void pinta_animaciones(int x, int y, int w, int h)
     int k = g_apara && g_paso >= 0 ? g_paso : paso_de(p, a, (ahora() - g_t0) * 60 / 1000), d = k >= 0 ? p->p[a][k].d : p->np[0] ? p->p[0][0].d : 0, sx, sy; cuadro_xy(p, m, d < nf ? d : 0, &sx, &sy); int z = (w - 60) / p->fw < (hh - 24) / p->fh ? (w - 60) / p->fw : (hh - 24) / p->fh; if (z < 1) z = 1;
     if (z > 10) z = 10;
     corta(x, yy, w, hh); int dx = x + (w - p->fw * z) / 2, dy = yy + (hh - p->fh * z) / 2; g_ravis.x = x; g_ravis.y = yy; g_ravis.w = w; g_ravis.h = hh; g_azoom = z; g_aox = dx; g_aoy = dy; pinta_im(m, sx, sy, p->fw, p->fh, dx, dy, p->fw * z, p->fh * z, 0); borde(dx, dy, p->fw * z, p->fh * z, 0, 0x00364257u);
-    for (int i = 0; i < 2; i++) { const int *c = g_atraz && g_acaja == i ? g_ac : i ? p->g : p->c; if (i && c[2] <= 0) continue; uint32_t col = i ? K_ERR : K_OK; int bx = dx + c[0] * z, by = dy + c[1] * z, bw = c[2] * z, bh = c[3] * z; fb_fill_rect_alpha(bx, by, bw, bh, 0x20000000u | col); borde(bx, by, bw, bh, 0, col); borde(bx + 1, by + 1, bw - 2, bh - 2, 0, col); rect(bx + bw - 5, by + bh - 5, 10, 10, col); }
-    corta_no(); int xb = x + 10; rr(xb, yy + 8, 10, 10, 2, K_OK); tx(xb + 16, yy + 4, 18, "Cuerpo: con lo que choca", 11, K_DIM, 0); xb += 190; rr(xb, yy + 8, 10, 10, 2, K_ERR); tx(xb + 16, yy + 4, 18, p->g[2] > 0 ? "Golpe: donde pega o por donde dispara" : "", 11, K_DIM, 0); if (p->g[2] <= 0) (void)boton(xb - 2, yy + 3, 0, 22, 0, "+ Golpe", 0, A_ACAJA, 0, "A\303\261ade la caja de donde pega o por donde dispara"); else if (w > 560) (void)boton(x + w - 100, yy + 3, 90, 22, 0, "Sin golpe", 0, A_ACAJA, 1, "Quita la caja roja");
+    g_cdib = d < nf ? d : 0; g_ck = k; int sd = g_csolo ? g_cdib : -1, tmp[2][4], hg = 0, suyas = g_cdib < 256 && p->hcj[g_cdib];
+    for (int i = 0; i < 2; i++) { const int *c = g_atraz && g_acaja == i ? g_ac : caja_de(p, i, g_cdib, tmp[i]); if (i && c[2] <= 0) continue; hg |= i; uint32_t col = i ? K_ERR : K_OK; int bx = dx + c[0] * z, by = dy + c[1] * z, bw = c[2] * z, bh = c[3] * z, suya = g_cdib < 256 && p->hcj[g_cdib] & (1 << i); fb_fill_rect_alpha(bx, by, bw, bh, (suya ? 0x38000000u : 0x20000000u) | col); borde(bx, by, bw, bh, 0, col); borde(bx + 1, by + 1, bw - 2, bh - 2, 0, col); if (suya) borde(bx + 2, by + 2, bw - 4, bh - 4, 0, col); rect(bx + bw - 5, by + bh - 5, 10, 10, col); }
+    corta_no(); int xb = x + 10; rr(xb, yy + 8, 10, 10, 2, K_OK); tx(xb + 16, yy + 4, 18, g_csolo ? "Cuerpo: por donde le dan" : "Cuerpo: con lo que choca", 11, K_DIM, 0); xb += 190; rr(xb, yy + 8, 10, 10, 2, K_ERR); tx(xb + 16, yy + 4, 18, hg ? g_csolo ? "Golpe: donde pega en este dibujo" : "Golpe: donde pega o por donde dispara" : "", 11, K_DIM, 0); if (!hg) (void)boton(xb - 2, yy + 3, 0, 22, 0, "+ Golpe", 0, A_ACAJA, 0, g_csolo ? "En este dibujo, pega: a\303\261ade la caja" : "A\303\261ade la caja de donde pega o por donde dispara"); else if (w > 560) (void)boton(x + w - 100, yy + 3, 90, 22, 0, "Sin golpe", 0, A_ACAJA, 1, g_csolo ? "En este dibujo no pega" : "Quita la caja roja");
+    { int by = yy + hh - 30, bw = boton(x + 8, by, 0, 24, 0, "Solo este dibujo", g_csolo, A_ACAJA, 2, g_csolo ? "Las cajas que muevas valen solo para el dibujo que se ve. Pulsa para mover las de todos" : "Para que un dibujo tenga sus cajas: un pu\303\261etazo pega solo con el brazo estirado"); (void)sd;
+      if (suyas) (void)boton(x + 14 + bw, by, 0, 24, 0, "Como los dem\303\241s", 0, A_ACAJA, 3, "Este dibujo deja sus cajas y usa las del personaje"); }
     /* la linea de tiempo */
     int ly = yy + hh + 6; rr(x, ly, w, lh, 10, K_PANEL); (void)boton(x + 8, ly + 8, 34, 34, g_apara ? I_PLAY : I_PAUSA, 0, 0, A_APARA, 0, g_apara ? "Verla en marcha" : "Pararla"); (void)boton(x + 8, ly + 48, 34, 34, I_REPITE, 0, !p->una[a], A_AUNA, 0, p->una[a] ? "Se hace una vez. Pulsa para que se repita" : "Se repite. Pulsa para que se haga una sola vez");
     int lx = x + 50, lw = w - 58 - 96; g_rlin.x = lx; g_rlin.y = ly + 6; g_rlin.w = lw; g_rlin.h = lh - 12; int esc = tot ? lw * 100 / tot : 300, fijo = g_atraz == 1 || g_atraz == 2;   /* al arrastrar no cambia la escala */ if (esc > 500) esc = 500;
@@ -54,25 +61,29 @@ static int ani_accion(int a, int v, int mx, int my)
     case A_AMAS: if (g_paso >= 0 && g_paso < c.np[n]) { int t = c.p[n][g_paso].t + v; if (t < 1) t = 1; if (t > 255) t = 255; c.p[n][g_paso].t = (uint8_t)t; anim_escribe(r, &c, n); } return 1;
     case A_ADIBUJO: { if (c.np[n] >= 48) { avisa_("Caben 48 pasos en una animaci\303\263n.", "", 1); return 1; } int k = g_paso >= 0 && g_paso < c.np[n] ? g_paso + 1 : c.np[n]; for (int i = c.np[n]; i > k; i--) c.p[n][i] = c.p[n][i - 1]; c.p[n][k].d = (uint8_t)v; c.p[n][k].t = k ? c.p[n][k - 1].t : 8; c.np[n]++; anim_escribe(r, &c, n); g_paso = k; return 1; }
     case A_ADIB: g_cuadro = v; elige_pest(PE_DIB, 0); return 1;
-    case A_ACAJA: if (v) dt_pon(r, "golpe", 0); else { int q[4] = { p->fw - 16 > 0 ? p->fw - 16 : 0, p->fh / 3, 16, 12 }; caja_escribe(r, "golpe", q); } return 1;
+    case A_ACAJA: { char ck[24]; int sd = g_csolo ? g_cdib : -1;
+        if (v == 2) { g_csolo = !g_csolo; if (g_csolo && !g_apara) { g_apara = 1; g_paso = g_ck; } return 1; }
+        if (v == 3) { g_junta = 1; caja_clave(ck, sizeof ck, 0, g_cdib); dt_pon(r, ck, 0); g_junta = 0; caja_clave(ck, sizeof ck, 1, g_cdib); dt_pon(r, ck, 0); return 1; }
+        caja_clave(ck, sizeof ck, 1, sd);
+        if (v) dt_pon(r, ck, sd >= 0 ? "no" : 0); else { int q[4] = { p->fw - 16 > 0 ? p->fw - 16 : 0, p->fh / 3, 16, 12 }; if (p->g[2] > 0) for (int i = 0; i < 4; i++) q[i] = p->g[i] < 0 ? 0 : p->g[i]; caja_escribe(r, ck, q); } return 1; }
     default: return 0;
     }
 }
 static int ani_clic(int mx, int my)                                       /* las cajas */
 {
     struct persj *p = pers_lee(g_sel.n); if (!p || !en(&g_ravis, mx, my) || !g_azoom) return 0;
-    int z = g_azoom; for (int i = 1; i >= 0; i--) { const int *c = i ? p->g : p->c; if (i && c[2] <= 0) continue; int bx = g_aox + c[0] * z, by = g_aoy + c[1] * z, bw = c[2] * z, bh = c[3] * z; int esq = mx > bx + bw - 10 && my > by + bh - 10 && mx < bx + bw + 10 && my < by + bh + 10; if (!esq && !(mx >= bx && my >= by && mx < bx + bw && my < by + bh)) continue; g_acaja = i; g_atraz = esq ? 4 : 3; g_amx = mx; g_amy = my; for (int k = 0; k < 4; k++) g_ac[k] = c[k]; g_arrastra = -3; return 1; }
+    int z = g_azoom, tmp[4]; for (int i = 1; i >= 0; i--) { const int *c = caja_de(p, i, g_cdib, tmp); if (i && c[2] <= 0) continue; int bx = g_aox + c[0] * z, by = g_aoy + c[1] * z, bw = c[2] * z, bh = c[3] * z; int esq = mx > bx + bw - 10 && my > by + bh - 10 && mx < bx + bw + 10 && my < by + bh + 10; if (!esq && !(mx >= bx && my >= by && mx < bx + bw && my < by + bh)) continue; g_acaja = i; g_atraz = esq ? 4 : 3; g_amx = mx; g_amy = my; for (int k = 0; k < 4; k++) g_ac[k] = g_ac0[k] = c[k]; if (g_csolo && !g_apara) { g_apara = 1; g_paso = g_ck; } g_arrastra = -3; return 1; }
     return 1;
 }
 static void ani_raton(int mx, int my, int held)
 {
     struct persj *p = g_sel.tipo == N_PERS ? pers_lee(g_sel.n) : 0; if (!p || !g_atraz) return;
     char r[96]; cpy(r, g_sel.ruta, sizeof r); struct persj c = *p; int n = g_anim;
-    if (!held) { int t = g_atraz; g_atraz = 0; if (g_arrastra == -3) g_arrastra = -1; if (t >= 3) caja_escribe(r, g_acaja ? "golpe" : "cuerpo", g_ac); g_ver++; return; }
+    if (!held) { int t = g_atraz; g_atraz = 0; if (g_arrastra == -3) g_arrastra = -1; if (t >= 3) { char ck[24]; int suya = g_cdib < 256 && p->hcj[g_cdib] & (1 << g_acaja); caja_clave(ck, sizeof ck, g_acaja, g_csolo || suya ? g_cdib : -1); caja_escribe(r, ck, g_ac); } g_ver++; return; }
     g_ver++;
     if (g_atraz == 1 && g_paso >= 0 && g_paso < c.np[n]) { int t = g_av0 + (mx - g_amx) * 100 / (int)(g_atam ? g_atam : 100); if (t < 1) t = 1; if (t > 255) t = 255; if (t != c.p[n][g_paso].t) { c.p[n][g_paso].t = (uint8_t)t; g_junta = 1; anim_escribe(r, &c, n); g_junta = 0; } }
     else if (g_atraz == 2 && g_paso >= 0 && g_paso < c.np[n] && (mx - g_amx > 12 || g_amx - mx > 12)) { int x = g_rlin.x - g_ldesp, k = 0; while (k + 1 < c.np[n] && mx > x + c.p[n][k].t * (int)g_atam / 100) x += c.p[n][k++].t * (int)g_atam / 100; if (k != g_paso) { struct paso q = c.p[n][g_paso]; if (k > g_paso) for (int i = g_paso; i < k; i++) c.p[n][i] = c.p[n][i + 1]; else for (int i = g_paso; i > k; i--) c.p[n][i] = c.p[n][i - 1]; c.p[n][k] = q; g_paso = k; g_amx = mx; g_junta = 1; anim_escribe(r, &c, n); g_junta = 0; } }
-    else if (g_atraz >= 3) { const int *o = g_acaja ? p->g : p->c; int dx = (mx - g_amx) / g_azoom, dy = (my - g_amy) / g_azoom; if (g_atraz == 3) { g_ac[0] = o[0] + dx; g_ac[1] = o[1] + dy; } else { g_ac[2] = o[2] + dx < 1 ? 1 : o[2] + dx; g_ac[3] = o[3] + dy < 1 ? 1 : o[3] + dy; } for (int i = 0; i < 4; i++) { if (g_ac[i] > 127) g_ac[i] = 127; if (g_ac[i] < -64) g_ac[i] = -64; } }
+    else if (g_atraz >= 3) { const int *o = g_ac0; int dx = (mx - g_amx) / g_azoom, dy = (my - g_amy) / g_azoom; if (g_atraz == 3) { g_ac[0] = o[0] + dx; g_ac[1] = o[1] + dy; } else { g_ac[2] = o[2] + dx < 1 ? 1 : o[2] + dx; g_ac[3] = o[3] + dy < 1 ? 1 : o[3] + dy; } for (int i = 0; i < 4; i++) { if (g_ac[i] > 127) g_ac[i] = 127; if (g_ac[i] < -64) g_ac[i] = -64; } }
 }
 static int ani_tecla(int c)
 {

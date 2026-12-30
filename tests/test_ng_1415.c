@@ -10,7 +10,7 @@ static void llano(const char *nom, const char *cab, const char *obj)
     snprintf(b + k, sizeof b - (size_t)k, "%s", obj); char r[80]; snprintf(r, sizeof r, "niveles/%s.txt", nom); pon(r, b);
 }
 static int monta_(int mvs) { E[0] = 0; int x = neo_proy_monta(&ES, 0, &R, E, sizeof E); CK(!x, "no se monta: %s\n%s", E, T("salida/errores.txt")); return !x && arranca(mvs); }
-static uint32_t ac(int i) { return sim("actores") + (uint32_t)i * 38u; }
+static uint32_t ac(int i) { const char *z = strstr(T("salida/variables.txt"), "s Actor "); return sim("actores") + (uint32_t)i * (z ? (uint32_t)atoi(z + 8) : 38u); }   /* SOMA_1425_NEOGEO_CAJAS: lo que ocupa un actor lo dice el compilador */
 #define AX(i) ((int)(int16_t)pv(ac(i) + 8, 2))
 #define AY(i) ((int)(int16_t)pv(ac(i) + 12, 2))
 #define VIVE(i) ((int)pv(ac(i), 1))

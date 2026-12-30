@@ -3,7 +3,7 @@
 enum { HP_LAPIZ, HP_GOMA, HP_CUBO, HP_CUENTA, HP_LINEA, HP_RECT, HP_SELEC, HP_MANO, HP_N };
 static uint32_t *g_px, *g_px0; static int g_pw, g_ph; static char g_pruta[96]; static uint32_t g_pver;   /* g_px0: como estaba al empezar el trazo (lineas y rectangulos) */
 static int g_hp, g_grosor = 1, g_simetria, g_cebolla = 1, g_pz, g_pcx, g_pcy, g_ptraz, g_ppx, g_ppy, g_pqx, g_pqy, g_ptocado, g_pzauto = 1;
-static uint32_t g_color = 0xFF000000u; static uint32_t g_pal[96]; static int g_npal, g_ncol, g_paldesp;
+static uint32_t g_color = 0xFF000000u; static uint32_t g_pal[96]; static int g_npal, g_ncol, g_paldesp, g_npaletas; /* SOMA_1425_NEOGEO_CAJAS: g_npaletas, las paletas que le hacen falta con mas de 15 colores (0: no caben) */
 static struct rc g_rlien;                                                 /* donde se pinta */
 static int g_ssi, g_sel0x, g_sel0y, g_sel1x, g_sel1y;                      /* lo elegido (dentro del cuadro) */
 static uint32_t *g_porta; static int g_porw, g_porh;                       /* lo copiado */
@@ -13,11 +13,28 @@ static int c5(int v) { return (v * 31 + 127) / 255; }
 static uint32_t de5(int r, int g, int b) { return 0xFF000000u | (uint32_t)(r * 255 / 31) << 16 | (uint32_t)(g * 255 / 31) << 8 | (uint32_t)(b * 255 / 31); }
 static struct persj *pix_pers(void) { return g_sel.tipo == N_PERS ? pers_lee(g_sel.n) : 0; }
 static void pix_ruta(char *o, uint32_t cap) { struct persj *p = pix_pers(); cpy(o, g_sel.tipo == N_PERS ? (p ? p->img : "") : g_sel.ruta, cap); }
+/* SOMA_1425_NEOGEO_CAJAS: las paletas que le hacen falta a un dibujo de mas de 15 colores, repartidas como lo hace el montaje (ndat_casillas, que en x86_64 corre
+ * fuera del nucleo): cada casilla de 16x16, de la que mas colores tiene a la que menos, a la paleta en la que menos haya que anadir. 0: no caben en 8, o una casilla pasa de 15 */
+static int pix_paletas(void)
+{
+    if ((g_pw & 15) || (g_ph & 15) || g_pw > 1024 || g_ph > 1024) return 0;
+    int tw_ = g_pw / 16, nt = tw_ * (g_ph / 16), np = 0, mal = 0; if (nt < 1 || nt > 4096) return 0;
+    uint32_t (*tc)[15] = (uint32_t (*)[15])kmalloc((uint32_t)nt * 60u); uint8_t *nc = (uint8_t *)kmalloc((uint32_t)nt); static uint32_t pal[16][15]; int pn[16];
+    if (!tc || !nc) { if (tc) kfree(tc); if (nc) kfree(nc); return 0; }
+    for (int t = 0; t < nt && !mal; t++) { int k = 0, x0 = t % tw_ * 16, y0 = t / tw_ * 16; for (int y = y0; y < y0 + 16 && !mal; y++) for (int x = x0; x < x0 + 16; x++) { uint32_t p = g_px[y * g_pw + x]; if (!p) continue; int j = 0; while (j < k && tc[t][j] != p) j++; if (j == k) { if (k == 15) { mal = 1; break; } tc[t][k++] = p; } } nc[t] = (uint8_t)k; }
+    for (int k = 15; k >= 1 && !mal; k--) for (int t = 0; t < nt && !mal; t++) if (nc[t] == k) {
+        int mejor = -1, menos = 99; for (int p = 0; p < np; p++) { int f = 0; for (int j = 0; j < k; j++) { int q = 0; while (q < pn[p] && pal[p][q] != tc[t][j]) q++; f += q == pn[p]; } if (pn[p] + f <= 15 && f < menos) { menos = f; mejor = p; } }
+        if (mejor < 0) { if (np >= 16) { mal = 1; break; } mejor = np; pn[np++] = 0; }
+        for (int j = 0; j < k; j++) { int q = 0; while (q < pn[mejor] && pal[mejor][q] != tc[t][j]) q++; if (q == pn[mejor]) pal[mejor][pn[mejor]++] = tc[t][j]; }
+    }
+    kfree(tc); kfree(nc); return mal || np > 8 ? 0 : np < 1 ? 1 : np;
+}
 static void pix_colores(void)
 {
     static uint32_t c[512]; int n = 0; for (int i = 0; i < g_pw * g_ph; i++) { uint32_t p = g_px[i]; if (!p) continue; if (i && g_px[i - 1] == p) continue; int k = 0; while (k < n && c[k] != p) k++; if (k == n && n < 512) c[n++] = p; }
     g_ncol = n; int m = 0; for (int i = 0; i < g_npal; i++) { int hay = 0; for (int k = 0; k < n; k++) hay |= c[k] == g_pal[i]; if (hay || g_pal[i] == g_color) g_pal[m++] = g_pal[i]; } g_npal = m;   /* los que ya estaban, en su sitio */
     for (int k = 0; k < n && g_npal < 96; k++) { int hay = 0; for (int i = 0; i < g_npal; i++) hay |= g_pal[i] == c[k]; if (!hay) g_pal[g_npal++] = c[k]; }
+    g_npaletas = n > 15 ? pix_paletas() : 1;                              /* SOMA_1425_NEOGEO_CAJAS: como lo repartira el montaje */
 }
 static int pix_lee(void)                                                  /* 1 si g_px tiene el dibujo elegido */
 {
@@ -139,7 +156,7 @@ static void pinta_dibujo(int x, int y, int w, int h)
     if (hx >= 0 && hy >= 0 && hx < vw && hy < vh && !g_flota) { if (g_hp == HP_LAPIZ && !g_ptraz) rect_c(ox + hx * z, oy + hy * z, z, z, g_color); int o = (g_grosor - 1) / 2, g = g_hp == HP_LAPIZ || g_hp == HP_GOMA || g_hp == HP_LINEA ? g_grosor : 1; if (g_hp != HP_MANO) { borde(ox + (hx - o) * z, oy + (hy - o) * z, g * z, g * z, 0, 0x00FFFFFFu); if (g_pcur) borde(ox + hx * z - 2, oy + hy * z - 2, z + 4, z + 4, 0, K_AZUL); } char t[40]; t[0] = 0; num(t, sizeof t, hx); cat(t, ", ", sizeof t); num(t, sizeof t, hy); fb_fill_rrect_aa(x + 8, cy + ch - 24, tw(t, 11, 0) + 14, 18, 5, 0xB0101624u); tx(x + 15, cy + ch - 24, 18, t, 11, K_TXT, 0); }
     corta_no(); if (g_hp == HP_SELEC && ch > 100) { int bx = x + cw - 10; if (g_porta) { bx -= 70; (void)boton(bx, cy + ch - 36, 70, 28, 0, "Pegar", 0, A_PIX, OP_PEGA, "Pegar lo copiado (Ctrl+V)"); bx -= 6; } if (g_ssi) { bx -= 74; (void)boton(bx, cy + ch - 36, 74, 28, 0, "Copiar", 0, A_PIX, OP_COPIA, "Copiar lo elegido (Ctrl+C)"); } }
     /* los colores */
-    int rx = x + w - dw, ry = cy; rr(rx, ry, dw, ch, 10, K_PANEL); damero(rx + 12, ry + 12, 44, 44, 8); rect_c(rx + 12, ry + 12, 44, 44, g_color); borde(rx + 11, ry + 11, 46, 46, 3, K_LINE); { char t[40]; t[0] = 0; num(t, sizeof t, g_ncol); cat(t, p ? " de 15 colores" : " colores", sizeof t); tx(rx + 66, ry + 12, 20, t, 12, p && g_ncol > 15 ? K_ERR : K_DIM, 0); if (p && g_ncol > 15) { (void)boton(rx + 66, ry + 32, dw - 78, 24, 0, "Dejar 15", 0, A_PIX, OP_15, "Junta los colores m\303\241s parecidos hasta que quepan"); } else txc(rx + 66, ry + 34, dw - 74, 20, p ? "por personaje" : "15 por casilla", 11, K_DIM, 0); }
+    int rx = x + w - dw, ry = cy; rr(rx, ry, dw, ch, 10, K_PANEL); damero(rx + 12, ry + 12, 44, 44, 8); rect_c(rx + 12, ry + 12, 44, 44, g_color); borde(rx + 11, ry + 11, 46, 46, 3, K_LINE); { char t[40]; t[0] = 0; num(t, sizeof t, g_ncol); int var = p && g_ncol > 15 && g_npaletas > 1; if (var) { cat(t, " colores, ", sizeof t); num(t, sizeof t, g_npaletas); cat(t, " paletas", sizeof t); } else cat(t, p ? " de 15 colores" : " colores", sizeof t); tx(rx + 66, ry + 12, 20, t, 12, p && g_ncol > 15 ? var ? K_ACC : K_ERR : K_DIM, 0); if (p && g_ncol > 15) { (void)boton(rx + 66, ry + 32, dw - 78, 24, 0, "Dejar 15", 0, A_PIX, OP_15, var ? "Con m\303\241s de 15 colores usa una paleta por casilla de 16x16. Esto junta los m\303\241s parecidos para que le baste una" : "Hay casillas de 16x16 con m\303\241s de 15 colores, o hacen falta m\303\241s de 8 paletas. Esto junta los m\303\241s parecidos"); } else txc(rx + 66, ry + 34, dw - 74, 20, p ? "por personaje" : "15 por casilla", 11, K_DIM, 0); }
     static const char *const RGB[] = { "Rojo", "Verde", "Azul" }; static const uint32_t RK[] = { 0x00F87171u, 0x0034D399u, 0x0060A5FAu }; int v[3] = { c5((int)(g_color >> 16 & 255)), c5((int)(g_color >> 8 & 255)), c5((int)(g_color & 255)) };
     for (int i = 0; i < 3; i++) { int yy = ry + 66 + i * 26, bx = rx + 56, bw = dw - 92; tx(rx + 12, yy, 20, RGB[i], 11, K_DIM, 0); rr(bx, yy + 8, bw, 5, 2, K_CAJA2); int q = v[i] * bw / 31; rr(bx, yy + 8, q < 4 ? 4 : q, 5, 2, RK[i]); rr(bx + q - 6, yy + 4, 12, 12, 6, RK[i]); char t[8]; t[0] = 0; num(t, sizeof t, v[i]); tx(rx + dw - 26, yy, 20, t, 12, K_TXT, 0); zona(bx - 6, yy, bw + 12, 22, A_PRGB, i); if (bajo(A_PRGB, i)) g_ayuda = "Cambia este color en todo el dibujo"; g_rgbx = bx; g_rgbw = bw; }
     int py = ry + 150, s = 26, nc = (dw - 24 + 4) / (s + 4); tx(rx + 12, py - 4, 18, "Colores", 11, K_DIM, 0); (void)boton(rx + dw - 38, py - 8, 26, 24, I_MAS, 0, 0, A_PCOLOR, -1, "Otro color, a partir de este"); py += 20; int ph = ry + ch - py - 78; if (ph < s) ph = s;
@@ -251,5 +268,5 @@ static void pix_trae(const char *ruta)
     uint32_t n = 0; char *t = vfs_read_alloc(ruta, &n); struct wimg o; memset(&o, 0, sizeof o); if (!t || !pix_lee()) { if (t) kfree(t); avisa_("No se puede leer ", ruta, 1); return; }
     if (wi_decode_fit((const uint8_t *)t, n, &o, 4096, 4096) || !o.px || o.w <= 0 || o.h <= 0) { kfree(t); wi_free(&o); avisa_("Ese archivo no es una imagen que sepa leer.", "", 1); return; }
     kfree(t); struct persj *p = pix_pers(); int w = o.w, h = o.h; if (p) { w = (o.w + p->fw - 1) / p->fw * p->fw; h = (o.h + p->fh - 1) / p->fh * p->fh; } uint32_t *z = (uint32_t *)kmalloc((uint32_t)(w * h) * 4u); if (z) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { uint32_t c = x < o.w && y < o.h ? o.px[y * o.w + x] : 0; z[y * w + x] = nada(c) ? 0 : c | 0xFF000000u; } g_npal = 0; im_guarda(g_pruta, z, w, h, 0); kfree(z); g_pzauto = 1; (void)pix_lee(); }
-    wi_free(&o); avisa(p && g_ncol > 15 ? "Tra\303\255do. Tiene m\303\241s de 15 colores: pulsa \302\253Dejar 15\302\273." : "Tra\303\255do.");
+    wi_free(&o); avisa(p && g_ncol > 15 ? g_npaletas > 1 ? "Tra\303\255do. Con m\303\241s de 15 colores, usa una paleta por casilla de 16x16." : "Tra\303\255do. Tiene demasiados colores juntos: pulsa \302\253Dejar 15\302\273." : "Tra\303\255do.");
 }

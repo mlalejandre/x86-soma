@@ -11,7 +11,7 @@ int main(void)
     prepara(); CK(nuevo_proy("plataformas"), "nuevo"); (void)pulsa(A_VISTA, 0); pinta(); CK(abre_nodo("proyecto.txt") && !pulsa(A_PEST, PE_DEP), "en la vista sencilla no esta"); (void)pulsa(A_VISTA, 2); pinta();
     (void)pulsa(A_JUGAR, 0); (void)espera_monta(); pasa(60); CK(N->deco_traza == 0, "sin mirarlo, no se mide nada");
     /* el compilador cuenta que hay */
-    const char *v = TX("salida/variables.txt"); CK(strstr(v, "v actores Actor[") && strstr(v, "v puntos u32[2]\n") && strstr(v, "s Actor 38\n") && strstr(v, "\nc x 8 fix\n"), "%.300s", v);
+    const char *v = TX("salida/variables.txt"); CK(strstr(v, "v actores Actor[") && strstr(v, "v puntos u32[2]\n") && strstr(v, "s Actor 50\n") && strstr(v, "\nc x 8 fix\n"), "%.300s", v);
     (void)neo_est_key(27); CK(abre_nodo("niveles/campo.txt") && pulsa(A_JUGAR_NIVEL, 0), "el campo"); (void)espera_monta(); pasa(200); (void)neo_est_key(27); CK(abre_nodo("proyecto.txt") && pulsa(A_PEST, PE_DEP), "la pagina"); nj_orden(NJ_SIGUE, 0); pasa(80); foto("150_dentro");
     CK(N->deco_traza == ngd_traza && g_dep_hay && g_ntr > 1000 && g_nfd > 100, "se mide: %u trozos, %d funciones, %d", g_ntr, g_nfd, g_dep_hay);
     { uint64_t s = 0; for (uint32_t i = 0; i < g_ntr + 2; i++) s += g_tsum[i]; CK(s > 180000 && s <= NGM_CUADRO + 2000, "un cuadro son 202752 ciclos: %llu", (unsigned long long)s); }
