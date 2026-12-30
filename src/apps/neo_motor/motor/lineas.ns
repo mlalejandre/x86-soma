@@ -1,0 +1,102 @@
+# SOMA_1422_NEOGEO_LINEAS: efectos linea a linea. El temporizador de la consola avisa cada cuatro lineas, y entonces se cambia el color de detras (un cielo
+# en degradado: 56 colores que no gastan paletas) o se mueve un poco el fondo (olas, calor). Todo va en ensamblador: son unos 100 ciclos cada vez, y unos 700
+# si ademas se mueven las 21 tiras del fondo. En un nivel se piden con "cielo:" y "ondas:"; por codigo, con pon_lineas().
+_lin_cielo: ptr[u16]                # 56 colores, o None: los de su sitio, o los oscurecidos de _lin_osc
+_lin_de: ptr[u16]
+_lin_osc: u16[56]
+_lin_olas: u16[64]                  # lo que se mueve el fondo en cada paso, ya en las unidades del registro
+_lin_desde: u16                     # desde que paso hay olas (de dos en dos; 200: no hay)
+_lin_n: u16
+_lin_on: u16
+_lin_fase: u16
+_lin_col: u16[21]                   # donde esta cada tira del fondo en el cuadro que se ve: _columnas ya es lo del siguiente
+
+extern def _lin_irq()
+
+# cielo: 56 colores de arriba abajo, o None. ondas: cuantos puntos se mueve el fondo (0: nada), desde la linea y
+def pon_lineas(cielo: ptr[u16], ondas: u16 = 0, y: u16 = 0):
+    sin_lineas()
+    if not cielo and not ondas:
+        return
+    for i in range(64):
+        _lin_olas[i] = u16(seno(u8(i * 4)) * i16(ondas) >> 8) << 7
+    _lin_de = cielo
+    luz_lineas(_luz)
+    _lin_desde = (y >> 2) * 2 if ondas else 200
+    _lin_n = 112                    # hasta el primer fin de cuadro, nada
+    _lin_on = 1
+    sin_interrupciones()
+    al_linea = _lin_irq
+    LINEA_ALTO = 0
+    LINEA_BAJO = 40 * 384 - 200     # del fin de cuadro a la primera linea que se ve
+    VRAM_MODO = _animadas | 0xD0    # avisa, y se carga en cada fin de cuadro y al llegar a cero
+    con_interrupciones()
+
+# El cielo, mas oscuro (lo llama pon_luz)
+def luz_lineas(nivel: u16):
+    if not _lin_de or nivel >= 32:
+        _lin_cielo = _lin_de
+        return
+    for i in range(56):
+        _lin_osc[i] = _oscuro(_lin_de[i], nivel)
+    _lin_cielo = _lin_osc
+
+def sin_lineas():
+    _lin_de = None
+    _lin_on = 0
+    if al_linea:
+        sin_linea()
+
+asm:
+    _lin_irq:                                   ; d0-d2 y a0-a1 ya estan guardados
+        move.w  _lin_n,d0
+        cmp.w   #112,d0                         ; el que cae ya abajo del todo
+        bcc     .fuera
+        move.l  _lin_cielo,d1
+        beq     .olas
+        move.l  d1,a0
+        move.w  0(a0,d0.w),$401FFE
+    .olas:
+        cmp.w   _lin_desde,d0
+        bcs     .sigue
+        move.w  _lin_fase,d1
+        add.w   d0,d1
+        add.w   d0,d1
+        and.w   #126,d1
+        lea     _lin_olas,a0
+        move.w  0(a0,d1.w),d2
+        cmp.w   #110,d0                         ; al acabar, todo en su sitio
+        bne     .mueve
+        moveq   #0,d2
+    .mueve:
+        move.w  #1,$3C0004
+        move.w  #$8401,$3C0000
+        lea     _lin_col,a0
+        lea     $3C0002,a1
+        rept    21
+        move.w  (a0)+,d1
+        add.w   d2,d1
+        move.w  d1,(a1)
+        endr
+    .sigue:
+        addq.w  #2,d0
+        cmp.w   #112,d0
+        bcs     .otro
+        addq.w  #2,_lin_fase
+        move.w  #0,$3C0008                      ; el ultimo: para el fin de cuadro, lo que falta hasta la primera linea
+        move.w  #15160,$3C000A
+    .otro:
+        move.w  d0,_lin_n
+    .fuera:
+        rts
+    _lin_copia:                                 ; al acabar de volcar un cuadro
+        tst.l   al_linea
+        beq     .nada
+        lea     _columnas+2,a0
+        lea     _lin_col,a1
+        moveq   #20,d0
+    .copia:
+        move.w  (a0)+,(a1)+
+        dbra    d0,.copia
+    .nada:
+        rts

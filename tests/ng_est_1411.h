@@ -143,6 +143,8 @@ int nj_ram(uint8_t *o) { if (!t_hay_ram) return 0; memcpy(o, t_ram, 65536); retu
 void nj_ram_pon(uint32_t d, uint32_t v, int n) { while (n--) N->ram[(d + (uint32_t)n) & 0xFFFF] = (uint8_t)v, v >>= 8; }
 
 static void t_dep_mira(void) { if (N->deco_traza == ngd_traza && t_dep.hay && !t_dhay) { t_df = t_dep.f; memcpy(t_dram, t_dep.ram, 65536); t_dep.hay = 0; t_dhay = 1; J.pausa = 1; } }
+#include "hora.h"
+static int t_seg; void hora_local(struct rtc_time *t) { memset(t, 0, sizeof *t); t->year = 2026; t->month = 12; t->day = 30; t->hour = 18; t->min = (uint8_t)(t_seg / 60 % 60); t->sec = (uint8_t)(t_seg % 60); t_seg += 7; }   /* SOMA_1422 */
 #include "../src/apps/neo_est.c"
 
 /* ---- manejar la ventana */

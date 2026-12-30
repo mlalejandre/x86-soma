@@ -89,6 +89,9 @@ struct Nivel:
     objetos: ptr[Objeto]
     nobjetos: u16
     escena: u8                      # la que se cuenta antes de empezarlo; 255: ninguna
+    ondas: u8                       # SOMA_1422_NEOGEO_LINEAS: cuantos puntos se mueve el fondo, y desde que linea
+    ondas_y: u8
+    cielo: ptr[u16]                 # 56 colores, de arriba abajo
 
 struct Guion:                       # una partida grabada
     nivel: u8
@@ -789,11 +792,13 @@ def pinta_marcador():
                 pon_letra(8 + i, 26, letra + (0xDB if i < v else 0xB1), 1)
 
 def borra_trozo(col: u16, fila: u16, n: u16):
+    q_ = guarda_interrupciones()
     VRAM_PASO = 32
     VRAM_DIR = FIJA + 2 + fila + col * 32
     for i in range(n):
         VRAM_DATO = 32
     VRAM_PASO = 1
+    deja_interrupciones(q_)
 
 # Un jugador ha acabado de morirse
 def _cae(a: Actor):
@@ -1000,6 +1005,7 @@ def _refresca():
     pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
     pon_paletas_personajes()
     COLOR_FONDO = n.color
+    pon_lineas(n.cielo, n.ondas, n.ondas_y)
 
 def _planos_y_actores():
     if nivel.fondo:
@@ -1019,6 +1025,7 @@ def juega_nivel(i: u16) -> u8:
     nivel_actual = i
     pon_luz(0)
     _pon_nivel(i)
+    pon_lineas(nivel.cielo, nivel.ondas, nivel.ondas_y)
     if not jugador:
         escribe_centro(12, texto(TX_SIN_JUGADOR))
         pon_luz(32)
@@ -1065,6 +1072,7 @@ def juega_nivel(i: u16) -> u8:
             _planos_y_actores()
             espera_cuadro()
     funde_a_negro()
+    sin_lineas()
     return _resultado
 
 def pantalla_final():

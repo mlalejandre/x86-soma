@@ -18,6 +18,7 @@
 #include "mem.h"
 #include "fs.h"
 #include "exfat.h"
+#include "hora.h"
 #include "mandos.h"
 
 extern int keyboard_shift_held(void);
@@ -212,7 +213,7 @@ enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA
        A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA,   /* SOMA_1413_NEOGEO_DIBUJO */
        A_SONID, A_CTEMPO, A_COCT, A_CORD, A_CPAT, A_CMUDO, A_CVOL, A_CINS, A_CCANAL, A_TECLA, A_ESEL, A_ETOCA, A_ECLASE, A_EINS, A_ESOR, A_EVAL, A_EOP, A_ISEL, A_IOPER, A_IOP,
        A_HPAG, A_HOP, A_HIMG, A_HTXT, A_IDI, A_HCEL, A_HQUITA,
-       A_PRU, A_PRC, A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_LISTA };   /* SOMA_1417_NEOGEO_PRUEBAS */
+       A_PRU, A_PRC, A_PRSEL, A_PR1, A_PRV, A_PRD, A_PRQ, A_IA, A_DEPF, A_DEPB, A_DEPV, A_DEPP, A_LISTA, A_COPG, A_COPV, A_COPB, A_CURSO };   /* SOMA_1417_NEOGEO_PRUEBAS */
          /* SOMA_1416_NEOGEO_HISTORIA */
          /* SOMA_1414_NEOGEO_MUSICA */
 enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL, M_SONIDO, M_PRUEBA };                         /* para que se monta */
@@ -239,7 +240,11 @@ static uint32_t simbolo(const char *t, const char *n)
     return 0;
 }
 static char *lee_salida(const char *rel, uint32_t *n) { char r[320]; completa(r, sizeof r, rel); uint32_t k = 0; char *t = vfs_size(r) > 0 ? vfs_read_alloc(r, &k) : 0; if (!t) return 0; char *o = (char *)kmalloc(k + 1); if (o) { memcpy(o, t, k); o[k] = 0; } kfree(t); if (n) *n = k; return o; }
+/* SOMA_1422_NEOGEO_LINEAS: cielos hechos */
+static const char *const CIELOS[][2] = { { "mediodia", "6 14 28 22 28 31" }, { "atardecer", "8 6 18 31 18 10" }, { "amanecer", "10 12 24 31 22 22" }, { "noche", "0 0 6 6 10 20" }, { "tormenta", "6 7 9 14 15 18" }, { "espacio", "0 0 2 8 2 14" }, { "bajo el mar", "4 16 24 0 3 12" }, { "infierno", "6 0 2 28 8 2" } };
+#define N_CIELOS ((int)(sizeof CIELOS / sizeof CIELOS[0]))
 static int g_sala, g_toca, g_can_de, g_tocar_al_montar; static uint32_t g_can_mudos; static char g_can_n[32];   /* SOMA_1414: neo_est_son.inc */
+static void cur_hecho(int i); static int g_cur_leido, g_cop_leidas;       /* SOMA_1422: neo_est_cop.inc */
 static void son_montado(void); static void son_antes_de_montar(void);
 static void prueba_escribe(void)                                          /* salida/prueba.txt: lo lee neo_dat.c al montar */
 {
@@ -288,10 +293,10 @@ static uint32_t g_sim_son;
 static void pru_acaba(const struct nj_res *r);
 static void monta_acaba(const struct nj_res *r)
 {
-    int para = g_monta; g_monta = 0; g_ver++; if (para == M_PRUEBA) { pru_acaba(r); return; } fi_olvida("salida/informe.txt"); fi_olvida("salida/errores.txt"); fi_olvida("salida/indice.txt"); fi_olvida("salida/generado.asm");
+    int para = g_monta; g_monta = 0; g_ver++; if (para == M_PRUEBA) { if (!r->r) cur_hecho(7); pru_acaba(r); return; } fi_olvida("salida/informe.txt"); fi_olvida("salida/errores.txt"); fi_olvida("salida/indice.txt"); fi_olvida("salida/generado.asm");
     if (r->r) { lee_errores(); if (!g_nerr) { cpy(g_err_t[0], r->err[0] ? r->err : "No se pudo montar.", sizeof g_err_t[0]); g_nerr = 1; } if (para != M_VIVO) g_foco_juego = 0; g_monta_luego = 0; return; }
     g_nerr = 0; g_monta_ms = r->ms; g_monta_tam = r->tam; g_monta_ins = r->instrucciones; g_monta_avi = r->avisos;
-    if (para == M_EXPORTA) { avisa("Exportado: salida/juego.neo y, en salida/chips, un archivo por chip."); return; }
+    if (para == M_EXPORTA) { cur_hecho(9); avisa("Exportado: salida/juego.neo y, en salida/chips, un archivo por chip."); return; }
     char neo[320]; completa(neo, sizeof neo, NEO_PROY_NEO); uint32_t n = 0; char *t = lee_salida("salida/simbolos.txt", &n); uint32_t h = t ? suma_sim(t) : 0;
     char *sa = lee_salida("salida/sonido.asm", &n); uint32_t hs = sa ? suma_h(2166136261u, (const uint8_t *)sa, n) : 0; int son = hs != g_sim_son; if (sa) kfree(sa);
     uint32_t jn = 0; char *ju = 0; (void)jn; (void)ju;
@@ -304,7 +309,7 @@ static void monta_acaba(const struct nj_res *r)
         char niv[32]; int x, y; if (g_cambio_cod || !donde_va(niv, sizeof niv, &x, &y)) { g_listo = 1; g_cambio_cod = 0; }
         else { cpy(g_prueba_n, niv, sizeof g_prueba_n); g_prueba_x = x; g_prueba_y = y; g_sim = 0; kfree(t); g_monta_luego = 0; monta(M_NIVEL); return; }
     } else if (para != M_VIVO) { g_sim = h; g_sim_son = hs; g_cambio_cod = 0; g_listo = 0; nj_abre(neo, 0); nj_orden(NJ_MIDE, 1); nj_mira(1); if (g_sala) son_montado(); }
-    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); g_dir_sala = simbolo(t, "_est_sala"); g_dir_pide = simbolo(t, "_est_pide"); g_dir_npide = simbolo(t, "_est_n"); g_dir_graba = simbolo(t, "_graba"); g_dir_grabn = simbolo(t, "_graba_n"); g_dir_grabsi = simbolo(t, "_graba_si"); fi_olvida("salida/lineas.txt"); fi_olvida("salida/simbolos.txt"); fi_olvida("salida/variables.txt"); dep_otra(); } kfree(t); }
+    if (t) { if (h == g_sim) { g_dir_nivel = simbolo(t, "nivel_actual"); g_dir_jug = simbolo(t, "jugador"); g_dir_rehaz = simbolo(t, "_rehaz"); g_dir_sala = simbolo(t, "_est_sala"); g_dir_pide = simbolo(t, "_est_pide"); g_dir_npide = simbolo(t, "_est_n"); g_dir_graba = simbolo(t, "_graba"); g_dir_grabn = simbolo(t, "_graba_n"); g_dir_grabsi = simbolo(t, "_graba_si"); fi_olvida("salida/lineas.txt"); fi_olvida("salida/simbolos.txt"); fi_olvida("salida/variables.txt"); dep_otra(); if (para == M_JUGAR || para == M_NIVEL) cur_hecho(0); } kfree(t); }
 }
 
 /* ---------------------------------------------------------------- menus y cuadros */
@@ -319,7 +324,7 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE, D_PRUN, D_DEPV };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE, D_PRUN, D_DEPV, D_COPIA, D_COPV, D_COPB };
 enum { SQ_NADA, SQ_DIBUJO, SQ_WAV };
 static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
@@ -345,7 +350,7 @@ static void c_num(int x, int y, int w, const char *nom, const char *ruta, const 
     g_nbar++;
 }
 static struct { char ruta[96], clave[32]; int que; } g_cam[64]; static int g_ncam;
-enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO, Q_ESCENA, Q_ATAQUE, Q_SUELTA, Q_SEGUNDO, Q_MORIR, Q_FONDO };
+enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO, Q_ESCENA, Q_ATAQUE, Q_SUELTA, Q_SEGUNDO, Q_MORIR, Q_FONDO, Q_CIELO };
 static int campo_(const char *ruta, const char *clave, int que) { if (g_ncam >= 64) return 63; cpy(g_cam[g_ncam].ruta, ruta, 96); cpy(g_cam[g_ncam].clave, clave, 32); g_cam[g_ncam].que = que; return g_ncam++; }
 /* un texto, o algo que se elige de una lista */
 static void c_elige(int x, int y, int w, const char *nom, const char *ruta, const char *clave, int que, const char *def, const char *ayuda)
@@ -383,13 +388,13 @@ static void arbol(void)
         if (g_vista == 2) { nodo_pon(N_TIT, N_NADA, "MOTOR", "", 0); for (int i = 0; i < g_nmot; i++) { cpy(r, "motor/", sizeof r); cat(r, g_mot[i], sizeof r); nodo_pon(N_COD, 100 + i, g_mot[i], r, I_COD); } }
     }
 }
-enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN, PE_HIS, PE_PRU, PE_DEP };
+enum { PE_VER, PE_ANIM, PE_DIB, PE_TEXTO, PE_MAPA, PE_SON, PE_CART, PE_GEN, PE_HIS, PE_PRU, PE_DEP, PE_COP };
 static int pestanas(int tipo, int *p, const char **t)                     /* las del centro, segun lo elegido */
 {
     int n = 0;
 #define PES(a, b) p[n] = a, t[n++] = b
     switch (tipo) {
-    case N_JUEGO: PES(PE_VER, "Resumen"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); break;
+    case N_JUEGO: PES(PE_VER, "Resumen"); PES(PE_PRU, "Pruebas"); if (g_vista >= 1) PES(PE_DEP, "Por dentro"); PES(PE_CART, "Cartucho"); PES(PE_COP, "Copias"); break;
     case N_PERS: PES(PE_ANIM, "Animaciones"); PES(PE_DIB, "Dibujo"); break;
     case N_NIVEL: PES(PE_MAPA, "Mapa"); break;
     case N_EFECTOS: case N_INSTR: case N_CANCION: PES(PE_SON, tipo == N_CANCION ? "M\303\272sica" : tipo == N_EFECTOS ? "Efectos" : "Instrumentos"); break;
@@ -422,7 +427,7 @@ static void ed_cambia(void);                                              /* los
 static void elige(const struct nodo *q, int pest, int linea)
 {
     if (g_arbol_mal) arbol();
-    struct nodo c = *q; texto_cierra(); g_sel = c; int p[6]; const char *t[6]; int n = pestanas(c.tipo, p, t), hay = 0; for (int i = 0; i < n; i++) hay |= p[i] == pest;
+    struct nodo c = *q; texto_cierra(); g_sel = c; int p[8]; const char *t[8]; int n = pestanas(c.tipo, p, t), hay = 0; for (int i = 0; i < n; i++) hay |= p[i] == pest;
     ed_cambia(); if (n) elige_pest(hay ? pest : p[0], linea);
     if (c.tipo == N_PERS) { g_t0 = ahora(); struct persj *z = pers_lee(c.n); g_anim = 0; if (z) { if (z->np[1]) g_anim = 1; else for (int i = 0; i < 8; i++) if (z->np[i]) { g_anim = i; break; } } }
     g_izq_ver = 1; g_ver++;

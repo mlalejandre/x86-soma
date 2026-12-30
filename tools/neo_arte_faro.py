@@ -578,7 +578,7 @@ class Niv(A.Nivel):
     def conchas(s, *l):
         for x, y, k in l:
             for i in range(k): s.pon('concha', (x + i) * 16, y * 16)
-n = Niv(150, 14, 'La playa', 'The beach', 't_playa', 'f_playa', 'playa', '0.25', 'escena: inicio2\n')
+n = Niv(150, 14, 'La playa', 'The beach', 't_playa', 'f_playa', 'playa', '0.25', 'escena: inicio2\nondas: 2 140\n')
 for x, w in ((0, 34), (37, 22), (62, 14), (80, 25), (108, 42)): n.suelo(x, w)
 n.caja(34, 13, 3, 1, 7); n.caja(59, 13, 3, 1, 7); n.caja(76, 13, 4, 1, 7); n.caja(105, 13, 3, 1, 7)
 n.bloque(20, 10, 3, 2); n.bloque(48, 10, 2, 2); n.bloque(50, 8, 3, 4); n.bloque(92, 9, 4, 3); n.bloque(120, 10, 3, 2); n.bloque(123, 8, 3, 4)
@@ -634,7 +634,7 @@ for x, y in ((18, 60), (18, 24)): n.pon('murcielago', x * 16, y * 16)
 n.p('farolillo', 15, 51, 48); n.p('farolillo', 5, 35, 48); n.p('farolillo', 16, 19, 48); n.p('barril', 8, 65, 32); n.p('barril_vida', 7, 51, 32); n.p('barril_vida', 14, 19, 32); n.p('vida', 1, 26, 32); n.tabl(1, 26, 2)
 n.ad((8, 64, (15, 17)), (9, 64, (5,)), (8, 50, (17,)), (9, 34, (7,)), (14, 61, (16,)), (14, 46, (5,)), (14, 30, (6,)), (14, 23, (13,)), (8, 18, (2,)), (9, 6, (10,)))
 n.conchas((3, 61, 5), (10, 58, 5), (2, 53, 4), (8, 47, 4), (14, 44, 4), (8, 41, 4), (13, 28, 5), (8, 25, 4), (9, 21, 3), (3, 15, 4), (12, 11, 3)); n.guarda(T + 'niveles/faro.txt')
-n = Niv(26, 14, 'Tenazón', 'Clawdon', 't_faro', 'f_noche', 'tenazon', '0.5', 'escena: cima\ncolor: 1 2 8\n')
+n = Niv(26, 14, 'Tenazón', 'Clawdon', 't_faro', 'f_noche', 'tenazon', '0.5', 'escena: cima\ncolor: 1 2 8\nondas: 3 150\n')
 n.suelo(0, 26); n.caja(0, 0, 1, 12, 5); n.caja(25, 0, 1, 12, 5); n.tabl(3, 9, 4); n.tabl(19, 9, 4); n.tabl(11, 7, 4); n.p('nora', 2, 12, 48); n.p('tenazon', 16, 12, 96); n.p('corazon', 12, 7, 18); n.p('barril_vida', 4, 9, 32); n.guarda(T + 'niveles/cima.txt')
 # ---------------------------------------------------------------- lo que se cuenta
 def escena(n, mus, *pag):

@@ -79,12 +79,20 @@ _fin_de_cuadro:
         bne     .juego
         jmp     $C00438
 .juego: movem.l d0-d7/a0-a6,-(sp)
+        move    #$2200,sr                       ; que los avisos por linea esperen: aqui se escribe en el video (SOMA_1422)
         move    #4,$3C000C
         move.b  d0,$300001
+        tst.w   _lin_on                         ; los avisos por linea: el contador ya se ha cargado para llegar arriba; despues, cada cuatro lineas
+        beq     .sin_avisos
+        clr.w   _lin_n
+        move.w  #0,$3C0008
+        move.w  #1535,$3C000A
+.sin_avisos:
         addq    #1,cuadros
         tst.b   _listo
         beq     .tarde
         jsr     _vuelca
+        jsr     _lin_copia
         jsr     $C0044A                         ; la BIOS lee los mandos
         jsr     _lee_mandos
         clr.b   _listo

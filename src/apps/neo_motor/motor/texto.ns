@@ -3,6 +3,7 @@ letra = letras("motor/letras.png")
 
 # Escribe en la columna y la fila que se diga. paleta: de 0 a 15
 def escribe(col: u16, fila: u16, texto: ptr[u8], paleta: u16 = 0):
+    q_ = guarda_interrupciones()
     VRAM_PASO = 32
     VRAM_DIR = FIJA + 2 + fila + col * 32
     atr = (paleta << 12) + letra
@@ -10,6 +11,7 @@ def escribe(col: u16, fila: u16, texto: ptr[u8], paleta: u16 = 0):
         VRAM_DATO = atr + texto[0]
         texto += 1
     VRAM_PASO = 1
+    deja_interrupciones(q_)
 
 # Escribe en el centro de la pantalla
 def escribe_centro(fila: u16, texto: ptr[u8], paleta: u16 = 0):
@@ -20,29 +22,37 @@ def escribe_centro(fila: u16, texto: ptr[u8], paleta: u16 = 0):
 
 # Escribe un numero con ceros delante
 def escribe_num(col: u16, fila: u16, n: u32, cifras: u16, paleta: u16 = 0):
-    VRAM_PASO = 0
     col += cifras
+    d: u16 = FIJA + 2 + fila + col * 32
     for i in range(cifras):
-        col -= 1
+        d -= 32
         r = n // 10
-        VRAM_DIR = FIJA + 2 + fila + col * 32
-        VRAM_DATO = (paleta << 12) + letra + 48 + bajo(n - r * 10)
+        k: u16 = (paleta << 12) + letra + 48 + bajo(n - r * 10)
+        q_ = guarda_interrupciones()            # poco cada vez: los efectos por linea no esperan
+        VRAM_DIR = d
+        VRAM_DATO = k
+        deja_interrupciones(q_)
         n = r
-    VRAM_PASO = 1
 
 # Una letra o una casilla cualquiera de la capa fija
 def pon_letra(col: u16, fila: u16, casilla: u16, paleta: u16 = 0):
+    q_ = guarda_interrupciones()
     VRAM_DIR = FIJA + 2 + fila + col * 32
     VRAM_DATO = paleta << 12 | casilla
+    deja_interrupciones(q_)
 
 def borra_fila(fila: u16):
+    q_ = guarda_interrupciones()
     VRAM_PASO = 32
     VRAM_DIR = FIJA + 2 + fila
     for i in range(40):
         VRAM_DATO = 32
     VRAM_PASO = 1
+    deja_interrupciones(q_)
 
 def borra_texto():
+    q_ = guarda_interrupciones()
     VRAM_DIR = FIJA
     for i in range(40 * 32):
         VRAM_DATO = 32
+    deja_interrupciones(q_)

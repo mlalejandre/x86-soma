@@ -1,0 +1,35 @@
+/* SOMA_1422_NEOGEO_LINEAS: los efectos por linea (el cielo en degradado y las ondas del fondo) en la consola, las copias del proyecto y el curso. FOTO=carpeta */
+#include "ng_est_1411.h"
+static const char *TX(const char *r) { struct fich *f = fi(r); return f ? (const char *)f->d : ""; }
+static uint32_t pt(int x, int y) { return N->pantalla[y * NG_ANCHO + x] & 0xFFFFFFu; }
+static int copias(void) { int n = 0; for (int i = 0; i < NF; i++) n += strstr(F[i].nom, "/copias/") != 0; return n; }
+static uint32_t suma_proy(void) { uint32_t s = 0; for (int i = 0; i < NF; i++) if (strstr(F[i].nom, g_carpeta) && !strstr(F[i].nom, "/copias/") && !strstr(F[i].nom, "/salida/")) { uint32_t h = 5381; for (const char *p = F[i].nom; *p; p++) h = h * 33 + (uint8_t)*p; for (uint32_t k = 0; k < F[i].n; k++) h = h * 33 + F[i].d[k]; s += h; } return s; }
+int main(void)
+{
+    prepara(); CK(nuevo_proy("plataformas"), "nuevo"); (void)pulsa(A_VISTA, 1); CK(abre_nodo("niveles/campo.txt") && pulsa(A_JUGAR_NIVEL, 0), "el campo"); (void)espera_monta(); pasa(60); (void)neo_est_key(27); CK(N->deco_traza == 0 && !(N->lspc_ctrl & 0x10), "sin pedirlos, no hay avisos por linea");
+    /* un cielo, con el juego en marcha: sin fondo, para que se vea */
+    dt_pon("niveles/campo.txt", "fondo", "no"); dt_pon("niveles/campo.txt", "cielo", "0 0 31 31 0 0"); monta(M_VIVO); (void)espera_monta(); CK(!g_nerr, "%s", g_err_t[0]); pasa(20); nj_orden(NJ_SIGUE, 0); pasa(150); foto("180_cielo");
+    { int dis = 0, mal = 0; uint32_t a = pt(14, 40); for (int y = 41; y < 150; y++) { uint32_t b = pt(14, y); if (b != a) { dis++; if ((b >> 16) < (a >> 16) || (b & 255) > (a & 255)) mal++; } a = b; } CK(dis >= 14 && !mal, "de azul a rojo, en %d pasos (%d al reves)", dis, mal); CK((pt(14, 2) & 255) > 220 && (pt(14, 2) >> 16) < 40, "arriba, azul: %06X", pt(14, 2)); }
+    /* y no se mueve de un cuadro a otro */
+    { uint32_t b[224]; for (int y = 0; y < 224; y++) b[y] = pt(14, y); int d = 0; for (int k = 0; k < 40; k++) { pasa(1); for (int y = 20; y < 150; y++) d += pt(14, y) != b[y]; } CK(!d, "quieto: %d", d); }
+    /* las ondas: el fondo se mueve por debajo de la linea y no por encima */
+    dt_pon("niveles/campo.txt", "cielo", 0); dt_pon("niveles/campo.txt", "fondo", "graficos/campo.png"); dt_pon("niveles/campo.txt", "ondas", "6 100"); monta(M_VIVO); (void)espera_monta(); CK(!g_nerr, "%s", g_err_t[0]); pasa(150);
+    { static uint32_t c[320 * 224]; memcpy(c, N->pantalla, sizeof c); int ar = 0, ab = 0; for (int k = 0; k < 20; k++) { pasa(1); for (int y = 40; y < 96; y++) for (int x = 200; x < 310; x++) ar += (N->pantalla[y * 320 + x] ^ c[y * 320 + x]) != 0; for (int y = 104; y < 180; y++) for (int x = 200; x < 310; x++) ab += (N->pantalla[y * 320 + x] ^ c[y * 320 + x]) != 0; } CK(!ar && ab > 500, "arriba %d, abajo %d", ar, ab); } foto("181_ondas");
+    /* corriendo, sin perder cuadros, y las letras en su sitio */
+    { uint32_t p0 = rv("perdidos", 0, 2); CK(pulsa(A_JUGAR_NIVEL, 0), "otra vez"); (void)espera_monta(); pasa(60); p0 = rv("perdidos", 0, 2); t_boton = NG_DCHA; pasa(200); t_boton = 0; CK(rv("perdidos", 0, 2) - p0 < 3, "perdidos %u", rv("perdidos", 0, 2) - p0); int mal = 0; for (int f = 3; f < 28; f++) for (int x = 0; x < 40; x++) { int q = N->vram[0x7000 + 2 + f + x * 32] & 0xFF; mal += q != 32 && q != 0; } CK(!mal, "%d letras donde no van", mal); (void)neo_est_key(27); }
+    /* lo que no vale */
+    dt_pon("niveles/campo.txt", "ondas", "20"); monta(M_VIVO); (void)espera_monta(); CK(g_nerr && strstr(g_err_t[0], "ondas"), "%s", g_err_t[0]); dt_pon("niveles/campo.txt", "ondas", 0); dt_pon("niveles/campo.txt", "cielo", "1 2 3"); monta(M_VIVO); (void)espera_monta(); CK(g_nerr && strstr(g_err_t[0], "cielo"), "%s", g_err_t[0]); dt_pon("niveles/campo.txt", "cielo", 0);
+    /* desde el inspector */
+    CK(abre_nodo("niveles/campo.txt"), "el nivel"); { int c = campo_de("cielo"); CK(c >= 0 && pulsa(A_MENU, c), "la lista"); int k = pop_de("atardecer"); CK(k >= 0 && pulsa(A_POP, k) && strstr(TX("niveles/campo.txt"), "cielo: 8 6 18 31 18 10\n"), "atardecer"); CK(barra_de("cielo#3") >= 0 && barra_de("ondas#0") >= 0, "y se ajusta"); foto("182_inspector"); }
+    /* las copias */
+    CK(abre_nodo("proyecto.txt") && pulsa(A_PEST, PE_COP), "Copias"); foto("183_sin"); CK(pulsa(A_COPG, 0), "guardar"); escribe_("con cielo"); (void)neo_est_key(13); CK(copias() == 1 && g_ncop == 1 && strstr(g_cop[0], "2026-12-30 18.") && strstr(g_cop[0], "con cielo.copia"), "una: %s", g_ncop ? g_cop[0] : "-"); uint32_t s0 = suma_proy();
+    dt_pon("personajes/heroe.txt", "vida", "9"); dt_pon("niveles/campo.txt", "cielo", 0); { char q[] = "x"; uint8_t *d = kmalloc(2); memcpy(d, q, 2); fi_pon("codigo/nuevo.ns", d, 1, 0); } vuelca(1); lee_carpetas(); (void)abre_nodo("proyecto.txt"); (void)pulsa(A_PEST, PE_COP); CK(suma_proy() != s0, "ha cambiado");
+    CK(pulsa(A_COPV, 0) && g_dlg.si && pulsa(A_DLG_OK, 0), "volver"); CK(suma_proy() == s0 && !fi("codigo/nuevo.ns") && strstr(TX("niveles/campo.txt"), "cielo: 8 6 18") && copias() == 2 && strstr(g_cop[1], "antes de volver"), "esta igual, y lo de antes tambien esta: %d", copias()); foto("184_copias"); monta(M_JUGAR); (void)espera_monta(); CK(!g_nerr, "se monta: %s", g_err_t[0]); (void)neo_est_key(27);
+    (void)abre_nodo("proyecto.txt"); (void)pulsa(A_PEST, PE_COP); CK(pulsa(A_COPV, 1) && pulsa(A_DLG_OK, 0) && fi("codigo/nuevo.ns") && strstr(TX("personajes/heroe.txt"), "vida: 9"), "y volver a lo de antes");
+    /* copias estropeadas: no tocan nada */
+    { char r[200]; snprintf(r, sizeof r, "%s/copias/2099-01-01 00.00.00 mala.copia", g_carpeta); uint32_t s = suma_proy(); int k = 0; static uint8_t b[400]; for (int v = 0; v < 6; v++) { static const char *const M[] = { "../../x.txt", "salida/x.txt", "/x.txt", "codigo/x.exe", "codigo/../../x.txt", "graficos/a.png" }; uint32_t n = 0; memset(b, 0, sizeof b); strcpy((char *)b, "proyecto.txt"); n = 13; b[n] = 2; n += 4; b[n++] = 'a'; b[n++] = 'b'; strcpy((char *)b + n, M[v]); n += (uint32_t)strlen(M[v]) + 1; b[n] = v == 5 ? 200 : 1; n += 4; b[n++] = 'z'; vfs_write(r, (const char *)b, (int)n); int c0 = copias(); cop_lee(); cop_vuelve("2099-01-01 00.00.00 mala.copia"); k += copias() == c0 && suma_proy() == s; } CK(k == 6, "ninguna cuela: %d", k); vfs_delete(r); cop_lee(); }
+    { int k = g_ncop; pinta(); CK(pulsa(A_COPB, k - 1) && pulsa(A_DLG_OK, 0) && g_ncop == k - 1, "borrar una"); }
+    /* el curso */
+    (void)pulsa(A_PEST, PE_VER); foto("185_curso"); CK((g_curso & 7) == 7 && !(g_curso >> 9 & 1), "lo hecho: %X", g_curso); CK(pulsa(A_CURSO, 3) && g_sel.tipo == N_DIB, "lleva a un dibujo"); (void)abre_nodo("proyecto.txt"); (void)pulsa(A_PEST, PE_CART); (void)pulsa(A_EXPORTA, 0); (void)espera_monta(); CK(g_curso >> 9 & 1, "exportado"); { char q[64]; cpy(q, g_nombre, sizeof q); (void)abre_proy(q); }; (void)abre_nodo("proyecto.txt"); (void)pulsa(A_PEST, PE_VER); CK(g_curso >> 9 & 1, "se acuerda");
+    printf("%s Neo Geo, lineas, copias y curso (1422): %d comprobaciones, %d fallos\n", fallos ? "MAL" : "ok ", n_ck, fallos); return fallos != 0;
+}

@@ -42,6 +42,7 @@ La historia va en `escenas/`: páginas con una imagen, quién habla y el texto e
 
 | Pieza | Lo principal |
 |---|---|
+| `lineas.ns` | `pon_lineas(cielo, ondas, y)`: el cielo en degradado y las ondas del fondo; `sin_lineas()` |
 | `consola.ns` | `espera_cuadro()`, `espera(n)`, `cuadros`, `en_linea(y, f)` para efectos a mitad de la pantalla |
 | `pantalla.ns` | `pinta(casilla, x, y, cols, filas, paleta, modo)`, `pinta_encogido(...)`, `tiras_libres()` |
 | `planos.ns` | `pon_plano(n, mapa, ancho, alto, casilla, paleta, repite)`, `mueve_plano(n, x, y)` |

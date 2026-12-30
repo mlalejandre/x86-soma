@@ -36,7 +36,7 @@ static int abre_proy(const char *nom)
 {
     char r[320]; cpy(r, nj_base(), sizeof r); cat(r, "/", sizeof r); cat(r, nom, sizeof r); cat(r, "/proyecto.txt", sizeof r);
     if (vfs_size(r) <= 0) { avisa_("No encuentro ese proyecto: ", nom, 1); return 0; }
-    cierra_proy(); cpy(g_carpeta, nj_base(), sizeof g_carpeta); cat(g_carpeta, "/", sizeof g_carpeta); cat(g_carpeta, nom, sizeof g_carpeta); cpy(g_nombre, nom, sizeof g_nombre); g_pant = P_PROY; cpy(g_ultimo, nom, sizeof g_ultimo); ajustes_guarda();
+    cierra_proy(); cpy(g_carpeta, nj_base(), sizeof g_carpeta); cat(g_carpeta, "/", sizeof g_carpeta); cat(g_carpeta, nom, sizeof g_carpeta); cpy(g_nombre, nom, sizeof g_nombre); g_pant = P_PROY; g_cur_leido = g_cop_leidas = 0; cpy(g_ultimo, nom, sizeof g_ultimo); ajustes_guarda();
     lee_carpetas(); arbol(); int k = 0; for (int i = g_nno - 1; i >= 0; i--) if (g_no[i].tipo == N_NIVEL) k = i;
     elige(&g_no[k], PE_MAPA, 0); g_ver++; return 1;
 }

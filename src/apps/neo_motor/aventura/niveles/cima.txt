@@ -6,6 +6,7 @@ fondo_velocidad: 0.5
 musica: tenazon
 escena: cima
 color: 1 2 8
+ondas: 3 150
 tipos: 1-5=solido 6=tablon 7=pincho 10-13=solido
 mapa: 26x14
  5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5

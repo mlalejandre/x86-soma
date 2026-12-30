@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1090 documentos.
+1091 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1422 | [el cielo y el agua, copias y un paso a paso](PARCHE_1422_NEOGEO_LINEAS.md) |
 | 1421 | [la ROM de calibración, y desmontar los .neo de MAME](PARCHE_1421_NEOGEO_CALIBRA.md) |
 | 1420 | [El faro dormido, un juego entero](PARCHE_1420_NEOGEO_AVENTURA.md) |
 | 1419 | [el juego por dentro](PARCHE_1419_NEOGEO_DEPURADOR.md) |

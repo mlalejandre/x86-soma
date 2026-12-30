@@ -35,6 +35,7 @@ def pon_luz(nivel: u16):
             for j in range(16):
                 d[j] = _oscuro(p[j], nivel)
         n += 1
+    luz_lineas(nivel)               # SOMA_1422_NEOGEO_LINEAS
 
 def _oscuro(c: u16, nivel: u16) -> u16:
     if nivel >= 32:

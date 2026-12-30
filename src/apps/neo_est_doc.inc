@@ -44,9 +44,11 @@ static int fi_escribe(struct fich *f)
 }
 static void vuelca(int todo) { uint64_t t = ahora(); for (int i = 0; i < g_nf; i++) if (g_f[i].sucio && (todo || t - g_f[i].t > 500)) (void)fi_escribe(&g_f[i]); }
 static int es_codigo(const char *r) { return empieza(r, "codigo/") || empieza(r, "motor/"); }
+static void cur_toca(const char *r);
 static void fi_cambia(struct fich *f, uint8_t *d, uint32_t n, int hay)     /* sin apuntar nada para deshacer */
 {
     f->d = d; f->n = n; f->hay = (uint8_t)(hay ? 1 : 0); f->sucio = 1; f->t = g_cambio = ahora(); f->ver = ++g_fver; if (es_codigo(f->ruta)) g_cambio_cod = 1;
+    cur_toca(f->ruta);                                                     /* SOMA_1422: el curso */
     if (igual(f->ruta, "proyecto.txt")) g_arbol_mal = 1;
     g_ver++;
 }

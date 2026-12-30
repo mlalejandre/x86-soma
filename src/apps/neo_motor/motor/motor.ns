@@ -1,4 +1,4 @@
 # El motor: es parte de tu juego y se puede cambiar. Lo que no uses no va al cartucho.
 include "motor/arranque.asm"
 include "motor/sonido.asm"
-import consola, pantalla, planos, texto, paletas, mandos, cuentas, sonido
+import consola, pantalla, planos, texto, paletas, mandos, cuentas, sonido, lineas

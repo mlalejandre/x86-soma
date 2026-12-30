@@ -45,6 +45,22 @@ def con_interrupciones():
     asm:
         move    #$2000,sr
 
+# Lo mismo, pero dejandolas despues como estaban. Alrededor de lo que escriba en el video: s = guarda_interrupciones() ... deja_interrupciones(s)
+@inline
+def guarda_interrupciones() -> u16:         # SOMA_1422_NEOGEO_LINEAS
+    s: u16 = 0
+    asm:
+        move    sr,d0
+        move    #$2700,sr
+        move.w  d0,{s}
+    return s
+
+@inline
+def deja_interrupciones(s: u16):
+    asm:
+        move.w  {s},d0
+        move    d0,sr
+
 def copia(a: ptr[u8], de: ptr[u8], n: u16):
     for i in range(n):
         a[0] = de[0]

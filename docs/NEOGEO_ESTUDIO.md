@@ -165,6 +165,25 @@ código en su sitio y las variables son las de ese momento. **F6** sigue, hasta 
 
 Medir frena un poco el emulador. Solo se mide con esas páginas a la vista o con alguna parada puesta.
 
+## Paso a paso
+
+En **El juego**, **Resumen** lleva diez pasos para conocerlo todo: jugar, cambiar al protagonista, hacer un trozo de nivel, dibujar, animar, la música, contar
+algo, que lo juegue SOMA, el código y sacar el cartucho. Pulsa en uno y te lleva. Se marcan solos al hacerlos, en el orden que quieras.
+
+## Copias
+
+La pestaña **Copias** guarda el juego entero como está. Para volver, pulsa **Volver** en la que quieras: lo que tengas en ese momento se guarda antes en otra. Hay
+sitio para 40; al pasar, se va la más vieja. Son archivos de `copias/`, dentro del proyecto, y no entran en el cartucho.
+
+## El cielo y el agua
+
+Un nivel puede llevar, en sus ajustes:
+
+- **Cielo en degradado**: un color distinto cada cuatro líneas, detrás de todo. Elige uno hecho (mediodía, atardecer, noche…) y ajusta el de arriba y el de abajo.
+  No gasta paletas ni sprites.
+- **Ondas en el fondo**: el fondo se mueve como el agua, desde la línea que digas. Cuesta un 10 % del procesador si ocupa la mitad de la pantalla. Por los bordes
+  puede asomar el color de detrás: pon uno parecido.
+
 ## El juego de muestra
 
 **Aventura: El faro dormido** es un juego terminado, hecho solo con lo que hay en «Crear juegos». Sirve para jugarlo y para ver cómo está hecho cada cosa:

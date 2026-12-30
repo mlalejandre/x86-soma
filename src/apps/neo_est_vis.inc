@@ -123,6 +123,10 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
         C(c_elige(cx, cy, cw, "C\303\241mara", r, "camara", Q_CAMARA, "sigue al jugador", "Sigue al jugador o avanza sola"));
         if (igual(q, "avanza")) C(c_num(cx, cy, cw, "Puntos por segundo", r, "camara#1", 500, 25500, 500, 6000, "Lo que avanza la c\303\241mara"));
         static const char *const CO[] = { "Color de detr\303\241s: rojo", "Verde", "Azul" }; static const char *const CC[] = { "color#0", "color#1", "color#2" };
+        /* SOMA_1422_NEOGEO_LINEAS */
+        char ci[60]; int hci = dt(r, "cielo", ci, sizeof ci) && ci[0] && !igual(ci, "no"); C(c_elige(cx, cy, cw, "Cielo en degradado", r, "cielo", Q_CIELO, "nada", "Un color distinto cada cuatro l\303\255neas, detr\303\241s de todo. No gasta paletas"));
+        if (hci && g_vista >= 1) { static const char *const A_[] = { "Arriba: rojo", "Arriba: verde", "Arriba: azul", "Abajo: rojo", "Abajo: verde", "Abajo: azul" }; static const char *const K_[] = { "cielo#0", "cielo#1", "cielo#2", "cielo#3", "cielo#4", "cielo#5" }; for (int i = 0; i < 6; i++) C(c_num(cx, cy, cw, A_[i], r, K_[i], 0, 3100, 100, 0, "De 0 a 31")); }
+        C(c_num(cx, cy, cw, "Ondas en el fondo", r, "ondas#0", 0, 800, 100, 0, "El fondo se mueve como el agua: cu\303\241ntos puntos")); if (dt(r, "ondas#0", ci, sizeof ci) && ci[0] && !igual(ci, "0")) C(c_num(cx, cy, cw, "Ondas desde la l\303\255nea", r, "ondas#1", 0, 22000, 400, 0, "Lo de encima se queda quieto"));
         for (int i = 0; i < 3; i++) C(c_num(cx, cy, cw, CO[i], r, CC[i], 0, 3100, 100, i == 0 ? 600 : i == 1 ? 1000 : 1800, "Lo que se ve donde no hay nada dibujado"));
     } else if (g_sel.tipo == N_JUEGO) {
         C(c_elige(cx, cy, cw, "Nombre", r, "nombre", Q_TEXTO, "Mi juego", "Sale en el t\303\255tulo y en el cartucho"));
@@ -209,14 +213,13 @@ static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
     if (g_txt_desp < 0) g_txt_desp = 0;
 }
 static int pinta_lista(int x, int y, int w, int h);
+static void pinta_curso(int x, int y, int w, int h);
 static void pinta_resumen(int x, int y, int w, int h, int cart)
 {
     int yy = y + 6;
     if (!cart) {
         static const char *const Q[] = { "Niveles", "Personajes", "Canciones", "Efectos" }; int v[4] = { g_lni.k, g_lpe.k, g_lca.k, g_lef.k }, cw = (w - 36) / 4; for (int i = 0; i < 4; i++) { char t[12]; t[0] = 0; num(t, sizeof t, v[i]); rr(x + i * (cw + 12), yy, cw, 66, 10, K_CAJA); tx(x + i * (cw + 12) + 14, yy + 6, 34, t, 24, K_ACC, WF_BOLD); tx(x + i * (cw + 12) + 14, yy + 38, 20, Q[i], 13, K_DIM, 0); }
-        yy += 82; tx(x, yy, 24, "Por d\303\263nde seguir", 15, K_TXT, WF_BOLD); yy += 30;
-        static const char *const P[] = { "Pulsa Jugar: ya funciona.", "En la izquierda, elige un personaje y mueve sus barras: cambia en la partida, sin empezar de nuevo.", "En Niveles, pinta el suelo y coloca enemigos y monedas.", "En Personajes, a\303\261ade el tuyo con el +. Empieza con un monigote: dib\303\272jalo encima.", "Si algo sale mal, Ctrl+Z. Todo se guarda solo." };
-        for (int i = 0; i < 5; i++) { char t[4] = { (char)('1' + i), 0, 0, 0 }; rr(x, yy + 2, 22, 22, 11, K_CAJA2); txcen(x, yy + 2, 22, 22, t, 12, K_ACC, WF_BOLD); int l = parrafo(x + 34, yy + 2, w - 40, 20, P[i], 14, 0x00C3CBDAu, 2); yy += l * 20 + 10; }
+        yy += 82; pinta_curso(x, yy, w, y + h - yy);
     } else {
         int bw = boton(x, yy, 0, 36, I_CART, "Exportar el cartucho", 2, A_EXPORTA, 0, "Lo monta sin nada de pruebas y guarda juego.neo y un archivo por chip"); (void)boton(x + bw + 10, yy, 0, 36, I_ABAJO, "Abrir su carpeta", 0, A_ABRE_CARPETA, 0, "En Archivos"); yy += 50;
         yy += pinta_lista(x, yy, w, y + h - yy) + 10;
@@ -232,6 +235,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_lis.inc"
 #include "neo_est_ia.inc"
 #include "neo_est_dep.inc"
+#include "neo_est_cop.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); { int q = tw("Que lo arregle la IA", 12, 0) + 40; (void)boton(x + w - 42 - q, y + 5, q, 26, I_IA, "Que lo arregle la IA", 0, A_IA, 11, "Se lo pide al ayudante, y te ense\303\261a el cambio antes de hacerlo"); }
@@ -240,7 +244,7 @@ static void pinta_errores(int x, int y, int w, int n)
 }
 static void pinta_centro(int x, int y, int w, int h)
 {
-    int p[6]; const char *t[6]; int n = pestanas(g_sel.tipo, p, t), m = 16; rect(x, y, w, h, K_WIN); int xx = x + m; char ti[60]; cpy(ti, g_sel.n, sizeof ti); int an = tw(ti, 17, WF_BOLD); if (an > w / 3) an = w / 3; txc(xx, y + 8, an + 2, 34, ti, 17, K_TXT, WF_BOLD); xx += an + 18;
+    int p[8]; const char *t[8]; int n = pestanas(g_sel.tipo, p, t), m = 16; rect(x, y, w, h, K_WIN); int xx = x + m; char ti[60]; cpy(ti, g_sel.n, sizeof ti); int an = tw(ti, 17, WF_BOLD); if (an > w / 3) an = w / 3; txc(xx, y + 8, an + 2, 34, ti, 17, K_TXT, WF_BOLD); xx += an + 18;
     if (n > 1) for (int i = 0; i < n; i++) { int on = p[i] == g_pest, q = tw(t[i], 13, on ? WF_BOLD : 0) + 22; tx(xx + 11, y + 8, 34, t[i], 13, on ? K_TXT : bajo(A_PEST, p[i]) ? 0x00C3CBDAu : K_DIM, on ? WF_BOLD : 0); if (on) rr(xx + 8, y + 40, q - 16, 3, 1, K_ACC); zona(xx, y + 6, q, 38, A_PEST, p[i]); xx += q; }
     int xd = x + w - m, bh = 30; if (g_sel.tipo != N_JUEGO && g_sel.tipo != N_EFECTOS && g_sel.tipo != N_INSTR && g_sel.tipo != N_TEXTOS && g_sel.tipo != N_CRED && !(g_sel.tipo == N_COD && g_sel.i >= 100)) {
         xd -= bh; (void)boton(xd, y + 10, bh, bh, I_BORRA, 0, 0, A_BORRA, 0, "Quitarlo del juego"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_COPIA, 0, 0, A_COPIA, 0, "Hacer otro igual"); xd -= bh + 5; (void)boton(xd, y + 10, bh, bh, I_LAPIZ, 0, 0, A_RENOM, 0, "Cambiarle el nombre");
@@ -256,6 +260,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_MAPA: pinta_mapa(x, cy, w, ch); break;
     case PE_DIB: pinta_dibujo(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_SON: if (g_sel.tipo == N_CANCION) pinta_cancion(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_EFECTOS) pinta_efectos(x + m, cy, w - 2 * m, ch - 8); else pinta_instrumentos(x + m, cy, w - 2 * m, ch - 8); break;
+    case PE_COP: pinta_copias(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_DEP: pinta_dentro(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_PRU: pinta_pruebas(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_HIS: if (g_sel.tipo == N_ESCENA) pinta_escena_ed(x + m, cy, w - 2 * m, ch - 8); else if (g_sel.tipo == N_TEXTOS) pinta_textos(x + m, cy, w - 2 * m, ch - 8); else pinta_creditos(x + m, cy, w - 2 * m, ch - 8); break;
@@ -307,7 +312,7 @@ static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int f
             if (de > 480) de = 480;
             if (g_pest == PE_TEXTO || g_pest == PE_GEN) de = de * 85 / 100;
             int cw = w - iz - de, ih = ins_celdas(0, 0, cw - 32, 0); g_rizq.x = x; g_rizq.y = cy; g_rizq.w = iz; g_rizq.h = ch; g_rcen.x = x + iz; g_rcen.y = cy; g_rcen.w = cw; g_rcen.h = ch; g_rder.x = x + iz + cw; g_rder.y = cy; g_rder.w = de; g_rder.h = ch;
-            if (g_pest == PE_TEXTO || g_pest == PE_GEN || g_pest == PE_DIB || g_pest == PE_PRU || g_pest == PE_CART || g_pest == PE_DEP) ih = 0;
+            if (g_pest == PE_TEXTO || g_pest == PE_GEN || g_pest == PE_DIB || g_pest == PE_PRU || g_pest == PE_CART || g_pest == PE_DEP || g_pest == PE_COP) ih = 0;
             if (ih > ch / 2) ih = ch / 2 / CEL_H * CEL_H;
             int ch1 = ih ? ch - ih - 20 : ch; pinta_centro(x + iz, cy, cw, ch1);
             if (ih) { int iy = cy + ch1; rect(x + iz, iy, cw, ih + 20, K_PANEL); rect(x + iz, iy, cw, 1, K_LINE); g_rins.x = x + iz; g_rins.y = iy; g_rins.w = cw; g_rins.h = ih + 20; corta(x + iz, iy + 1, cw, ih + 19); int real = ins_celdas(0, 0, cw - 32, 0); if (g_ins_desp > real - ih) g_ins_desp = real - ih; if (g_ins_desp < 0) g_ins_desp = 0; (void)ins_celdas(x + iz + 16, iy + 12 - g_ins_desp, cw - 32, 1); corta_no(); if (real > ih) { int t = ih * ih / real; rr(x + iz + cw - 7, iy + 10 + g_ins_desp * ih / real, 3, t, 1, 0x003A475Fu); } }
