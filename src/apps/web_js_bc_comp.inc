@@ -155,7 +155,8 @@ static void bc_arbol_lista(struct bcc *c, struct jn *n) { for (; n; n = n->next)
 static void bc_dentro(struct bcc *c, struct jn *n)
 {
     struct jfi *fi = (struct jfi *)n->p;
-    if (!fi || !fi->src || !fi->srclen) { c->todo = c->hay_amb = c->hay_this = 1; return; }
+    if (c->todo) { c->hay_amb = c->hay_this = 1; return; }
+    if (!fi || !fi->src || !fi->srclen || (fi->casa && fi->srclen > 1500)) { c->todo = c->hay_amb = c->hay_this = 1; return; }      /* SOMA_1321: en los scripts del navegador, sin leer las funciones largas: todo en el ambito, que es donde acababa casi todo */
     /* sus parametros tapan a los de fuera que se llamen igual (en el codigo comprimido, casi todos) */
     const int f = n->t != N_CLASS && n->t != N_CLASSDECL; int np = f ? fi->nvp : 0; if (np > 64) np = 0;
     int si[64]; for (int i = 0; i < np; i++) { si[i] = nm_sitio(c, fi->vn[i]->d, fi->vn[i]->len, js_str_hash(fi->vn[i])); if (si[i] >= 0) c->nmc[si[i]] |= 2; }

@@ -75,6 +75,17 @@ static const char *pz_cierre(struct ps *p, int *lineas, int *args)
     }
     return 0;
 }
+/* SOMA_1321: el texto de los scripts del navegador (web_js_*.h) es una constante y se analiza entero en cada pagina y en cada marco: donde cierra cada funcion se apunta la primera vez */
+#define PZ_NC 16384u
+static struct { const char *de; uint32_t n; uint16_t lin; uint16_t args; } pz_c[PZ_NC];
+static const char *pz_casa(struct ps *p, int *lin, int *args)
+{
+    if (!p->rt->de_casa || p->prv_col || js_gc_suya(p->rt, p->cur)) return pz_cierre(p, lin, args);
+    const char *c = p->cur; const uint32_t i = ((uint32_t)(uintptr_t)c * 2654435761u) >> 18;
+    if (pz_c[i].de == c) { *lin = pz_c[i].lin; *args = pz_c[i].args; return c + pz_c[i].n; }
+    const char *f = pz_cierre(p, lin, args); if (f && *lin < 65536) { pz_c[i].de = c; pz_c[i].n = (uint32_t)(f - c); pz_c[i].lin = (uint16_t)*lin; pz_c[i].args = (uint16_t)*args; }
+    return f;
+}
 /* en el sitio: "(function" o "!function": se va a llamar enseguida */
 static int pz_ya(struct ps *p, const char *src0)
 {
@@ -92,7 +103,7 @@ static struct jn *parse_fn_body(struct ps *p); int pz_n;
 static int pz_apunta(struct ps *p, struct jfi *fi, int fl, const char *src0)
 {
     if (!p->pereza || p->spec || !isp(p, "{") || pz_ya(p, src0)) return 0;
-    int lin = 0, args = 0; const char *f = pz_cierre(p, &lin, &args); if (!f || f - p->cur < PZ_MIN_CUERPO) return 0;
+    int lin = 0, args = 0; const char *f = pz_casa(p, &lin, &args); if (!f || f - p->cur < PZ_MIN_CUERPO) return 0;
 #ifdef PZ_COMPRUEBA                                                     /* prueba del anfitrion: lo que dice pz_cierre contra lo que dice el analisis de verdad */
     { int l0 = p->tok.line; (void)parse_fn_body(p); const char *r = p->prev_end - 1; extern int printf(const char *, ...); pz_n++; if (r != f) printf("PZ_MAL %d linea %d lineas %d: %.60s\n", (int)(f - r), l0, lin, f - 30); return 2; }
 #endif

@@ -1118,6 +1118,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **JavaScript más cerca de la norma**: nombres con escapes, símbolos que no se convierten en texto, `name` y `length` de las funciones ([1318](docs/PARCHE_1318_NORMA.md)). <!-- SOMA_1318_NORMA -->
 - **CSS que faltaba**: `::first-letter`, `word-spacing`, `tab-size`, `text-align-last`, `@scope` y `color-scheme: dark` ([1319](docs/PARCHE_1319_CSS.md)). <!-- SOMA_1319_CSS -->
 - **Fotos sin escalones**: al agrandar y al encoger se mezclan los puntos como en Chrome, y `image-rendering: pixelated` ([1320](docs/PARCHE_1320_FOTOS.md)). <!-- SOMA_1320_FOTOS -->
+- **Cada marco arranca en una cuarta parte menos de tiempo**: lo que se sabe de los scripts del navegador se apunta una vez ([1321](docs/PARCHE_1321_ARRANQUE.md)). <!-- SOMA_1321_ARRANQUE -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

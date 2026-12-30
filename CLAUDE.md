@@ -1119,6 +1119,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   **1318** una clave de propiedad se saca con `js_tokey` (deja pasar los símbolos); `js_tostr` es para texto de verdad y lanza con un símbolo.  <!-- SOMA_1318_NORMA -->
   **1319** un texto puede ir en varios trozos (`wii.todo`, `ntodo`, `base`): para pasar de posición en el nodo a posición en pantalla se usan `IT_T` e `IT_N`, no `it->txt`.  <!-- SOMA_1319_CSS -->
   **1320** las fotos se escalan en `web_escala.inc` (primero a lo ancho, luego a lo alto); la caché de fotos escaladas distingue también `pixelated` (`s_cerca`).  <!-- SOMA_1320_FOTOS -->
+  **1321** el texto de `web_js_*.h` es constante y se puede recordar por su dirección (`pz_casa`); el de las páginas, no: lo mueve y lo suelta el recolector.  <!-- SOMA_1321_ARRANQUE -->
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen

@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1321_ARRANQUE -->
+### Marcos más rápidos (1321)
+
+- Cada marco de una página (los anuncios, los vídeos puestos) arranca en una cuarta parte menos de tiempo.
+
 <!-- SOMA_1320_FOTOS -->
 ### Fotos más nítidas (1320)
 

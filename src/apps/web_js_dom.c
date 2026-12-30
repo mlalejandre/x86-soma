@@ -22,7 +22,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 #include "web_js_gl.h"
 #include "web_js_glya.h"
 void wgl_js_register(struct jrt *rt);      /* src/user/gl/gljs.c */
-static jv g_gl_carga(struct jrt *rt, jv t, jv *a, int n, int m) { (void)t; (void)a; (void)n; (void)m; int ok = 1, casa = rt->de_casa; wgl_js_register(rt); rt->de_casa = 1; jv r = js_eval_string(rt, WEB_GL, (uint32_t)wu_strlen(WEB_GL), &ok); rt->de_casa = (uint8_t)casa; if (!ok) js_throw(rt, r); return jundef(); }
+static jv g_gl_carga(struct jrt *rt, jv t, jv *a, int n, int m) { (void)t; (void)a; (void)n; (void)m; int ok = 1, casa = rt->de_casa; wgl_js_register(rt); rt->de_casa = 1; jv r = js_eval_string(rt, WEB_GL, (uint32_t)sizeof WEB_GL - 1, &ok); rt->de_casa = (uint8_t)casa; if (!ok) js_throw(rt, r); return jundef(); }
 #endif
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
@@ -1930,44 +1930,44 @@ void js_dom_init(struct jrt *rt)
     reg_g(rt, "__diag", g_diag, 1); reg_g(rt, "__hojaR", g_hojar, 2); reg_g(rt, "__rueda", g_rueda, 5); reg_g(rt, "__parteCss", g_parte_css, 1); reg_g(rt, "__ceBusca", g_ce_busca, 2); reg_g2(rt, "__ceHay", g_ce_busca, 1, 1); reg_g(rt, "__decl", g_decl, 1); reg_g2(rt, "__t0", g_tiempo, 0, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net3"), jobjv(js_native(rt, "__net3", g_net, 6, 2)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     rt->de_casa = 1;
-    int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
-    if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
+    int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)sizeof WEB_BASE - 1, &ok);   /* SOMA_968: src/apps/web_js_base.js */
+    if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)sizeof WEB_PRELUDE - 1, &ok);
     { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
-    if (ok) r = js_eval_string(rt, WEB_URL, (uint32_t)wu_strlen(WEB_URL), &ok);             /* SOMA_982: src/apps/web_js_url.js */
+    if (ok) r = js_eval_string(rt, WEB_URL, (uint32_t)sizeof WEB_URL - 1, &ok);             /* SOMA_982: src/apps/web_js_url.js */
     if (HOST(rt) && HOST(rt)->ventana) js_def(rt, rt->global, js_intern_c(rt, "__win"), jobjv(js_native(rt, "__win", g_win, 4, 0)), 0);
-    if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
-    if (ok) r = js_eval_string(rt, WEB_VENTANA, (uint32_t)wu_strlen(WEB_VENTANA), &ok);             /* SOMA_984: src/apps/web_js_ventana.js */
-    { void js_cripto_init(struct jrt *rt); js_cripto_init(rt); if (ok) r = js_eval_string(rt, WEB_CRIPTO, (uint32_t)wu_strlen(WEB_CRIPTO), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__cri")); }   /* SOMA_977_CRIPTO: src/apps/web_js_cripto.js */
+    if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)sizeof WEB_RED - 1, &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
+    if (ok) r = js_eval_string(rt, WEB_VENTANA, (uint32_t)sizeof WEB_VENTANA - 1, &ok);             /* SOMA_984: src/apps/web_js_ventana.js */
+    { void js_cripto_init(struct jrt *rt); js_cripto_init(rt); if (ok) r = js_eval_string(rt, WEB_CRIPTO, (uint32_t)sizeof WEB_CRIPTO - 1, &ok); (void)js_delete(rt, rt->global, Kc(rt, "__cri")); }   /* SOMA_977_CRIPTO: src/apps/web_js_cripto.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
-        if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
-        if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)wu_strlen(WEB_ANIMA), &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
+        if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)sizeof WEB_VISTA - 1, &ok);
+        if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)sizeof WEB_ANIMA - 1, &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
         {   /* SOMA_969: src/apps/web_js_edita.js */
             static const char *const SN[] = { "__rnew", "__rget", "__rset", "__rcmp", "__rtxt", "__sget", "__sset", "__rmide", "__rpunto", "__rhijo", "__clip", "__captura" };
             for (int i = 0; i < 12; i++) reg_g2(rt, SN[i], g_sel, 2, i);
-            if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)wu_strlen(WEB_EDITA), &ok);
-            if (ok) r = js_eval_string(rt, WEB_RATON, (uint32_t)wu_strlen(WEB_RATON), &ok);
+            if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)sizeof WEB_EDITA - 1, &ok);
+            if (ok) r = js_eval_string(rt, WEB_RATON, (uint32_t)sizeof WEB_RATON - 1, &ok);
             for (int i = 0; i < 12; i++) (void)js_delete(rt, rt->global, Kc(rt, SN[i]));
             jv e = js_get_c(rt, jobjv(rt->global), "__editaEv"); if (js_is_callable(e)) js_def(rt, rt->global, Kc(rt, "\377\376edita"), e, 0);
             (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
         }
-        if (HOST(rt)->tiempo) { reg_g2(rt, "__tpo", g_tiempo, 2, 0); if (ok) r = js_eval_string(rt, WEB_TIEMPOS, (uint32_t)wu_strlen(WEB_TIEMPOS), &ok); }   /* SOMA_1001: src/apps/web_js_tiempos.js */
+        if (HOST(rt)->tiempo) { reg_g2(rt, "__tpo", g_tiempo, 2, 0); if (ok) r = js_eval_string(rt, WEB_TIEMPOS, (uint32_t)sizeof WEB_TIEMPOS - 1, &ok); }   /* SOMA_1001: src/apps/web_js_tiempos.js */
         jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
     if (HOST(rt) && HOST(rt)->fuente) reg_g(rt, "__fte", g_fuente, 3);
-    if (ok) r = js_eval_string(rt, WEB_LETRAS, (uint32_t)wu_strlen(WEB_LETRAS), &ok);      /* SOMA_1010: src/apps/web_js_letras.js; SOMA_1014: tambien sin maquetador */
-    if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)wu_strlen(WEB_APIS), &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
-    if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)wu_strlen(WEB_SVG), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
-    if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
-    reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)wu_strlen(WEB_MAS), &ok);      /* SOMA_985: src/apps/web_js_mas.js */
-    if (ok) r = js_eval_string(rt, WEB_INTL, (uint32_t)wu_strlen(WEB_INTL), &ok);          /* SOMA_1098_ENCAJE: src/apps/web_js_intl.js */
-    if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)wu_strlen(WEB_LIENZO), &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
+    if (ok) r = js_eval_string(rt, WEB_LETRAS, (uint32_t)sizeof WEB_LETRAS - 1, &ok);      /* SOMA_1010: src/apps/web_js_letras.js; SOMA_1014: tambien sin maquetador */
+    if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)sizeof WEB_APIS - 1, &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
+    if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)sizeof WEB_SVG - 1, &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
+    if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)sizeof WEB_FORMAS - 1, &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
+    reg_g(rt, "__zip", g_zip, 5); if (ok) r = js_eval_string(rt, WEB_MAS, (uint32_t)sizeof WEB_MAS - 1, &ok);      /* SOMA_985: src/apps/web_js_mas.js */
+    if (ok) r = js_eval_string(rt, WEB_INTL, (uint32_t)sizeof WEB_INTL - 1, &ok);          /* SOMA_1098_ENCAJE: src/apps/web_js_intl.js */
+    if (ok) r = js_eval_string(rt, WEB_LIENZO, (uint32_t)sizeof WEB_LIENZO - 1, &ok);      /* SOMA_1011: src/apps/web_js_lienzo.js */
 #ifdef SOMA_GL
-    reg_g(rt, "__glCarga", g_gl_carga, 0); if (ok) r = js_eval_string(rt, WEB_GLYA, (uint32_t)wu_strlen(WEB_GLYA), &ok);      /* SOMA_1136: src/apps/web_js_glya.js y web_js_gl.js */
+    reg_g(rt, "__glCarga", g_gl_carga, 0); if (ok) r = js_eval_string(rt, WEB_GLYA, (uint32_t)sizeof WEB_GLYA - 1, &ok);      /* SOMA_1136: src/apps/web_js_glya.js y web_js_gl.js */
 #endif
-    if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)wu_strlen(WEB_MEDIOS), &ok); if (ok) r = js_eval_string(rt, WEB_SUBTITULOS, (uint32_t)wu_strlen(WEB_SUBTITULOS), &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
-    if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)wu_strlen(WEB_CLASES), &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
+    if (HOST(rt) && HOST(rt)->medio) { reg_g(rt, "__medio", g_medio, 9); if (ok) r = js_eval_string(rt, WEB_MEDIOS, (uint32_t)sizeof WEB_MEDIOS - 1, &ok); if (ok) r = js_eval_string(rt, WEB_SUBTITULOS, (uint32_t)sizeof WEB_SUBTITULOS - 1, &ok); { jv f = js_get_c(rt, jobjv(rt->global), "__medioEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376medio"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__medioEv")); } }   /* SOMA_1032_VIDEO */
+    if (ok) r = js_eval_string(rt, WEB_CLASES, (uint32_t)sizeof WEB_CLASES - 1, &ok);      /* SOMA_985_CLASES: src/apps/web_js_clases.js, la ultima */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */

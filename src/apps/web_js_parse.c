@@ -1047,8 +1047,8 @@ static const char *sin_retornos(struct jrt *rt, const char *s, uint32_t *n)
 }
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
 {
-    src = sin_retornos(rt, src, &len);
-    if (!js_fuente_nombre(rt, src) && wu_find(src, "import")) { const char *q = js_quien_llama(rt); if (q) { char u[256]; wu_copy(u, q, sizeof u); js_fuente_apunta(rt, src, len, u); } }   /* SOMA_1008: import() dentro de new Function(): desde el script que la hizo (Stencil: correos.es) */
+    if (!rt->de_casa) src = sin_retornos(rt, src, &len);
+    if (!rt->de_casa && !js_fuente_nombre(rt, src) && wu_find(src, "import")) { const char *q = js_quien_llama(rt); if (q) { char u[256]; wu_copy(u, q, sizeof u); js_fuente_apunta(rt, src, len, u); } }   /* SOMA_1008: import() dentro de new Function(): desde el script que la hizo (Stencil: correos.es) */
     int n = 0; struct jn *r = analiza_todo(rt, src, len, err_line, errmsg, errmax, len >= PZ_MIN_SCRIPT, &n);
     return r || !n ? r : analiza_todo(rt, src, len, err_line, errmsg, errmax, 0, &n);
 }
