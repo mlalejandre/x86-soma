@@ -480,6 +480,24 @@ static void run_script_node(struct jrt *rt, struct wnode *n)
     if (b.len) { struct wnode *prev = DOM(rt)->cur_script; DOM(rt)->cur_script = n; wjs_eval(rt->js, b.p, b.len, "script"); DOM(rt)->cur_script = prev; }
     wb_free(&b);
 }
+/* SOMA_1331_ESCRIBE: document.write. Mientras el analizador esta parado en un script, en su sitio; despues, al final (Chrome vaciaria la pagina) */
+static void escribe(struct jrt *rt, struct wb *b)
+{
+    struct wnode *g = 0, *aq = DOC(rt)->analiza;
+    for (int k = 0; k < 2000 && b->len && !b->err && DOC(rt)->body; k++) {
+        struct wb r = {0}; const int n = aq ? wd_escribe(DOC(rt), aq, b->p, b->len, &g, &r) : -1;
+        if (n < 0) wd_parse_fragment(DOC(rt), DOC(rt)->body, b->p, b->len);
+        touch(rt); wb_free(b); *b = r;
+        if (n < 1) break;
+        run_script_node(rt, g);                                             /* escrito y en linea: corre ya, y lo que escriba va antes que lo que queda */
+    }
+}
+/* el script en el que estaba parado el analizador ha acabado (o no se ejecuta): se lee lo que se escribio detras de el */
+void js_escribe_tras(struct jrt *rt, void *nodo)
+{
+    struct wdoc *d = DOC(rt); struct wnode *s = (struct wnode *)nodo;
+    if (d->tras == s) { struct wb b = d->tras_t; memset(&d->tras_t, 0, sizeof b); d->tras = 0; struct wnode *a = d->analiza; d->analiza = s; escribe(rt, &b); wb_free(&b); if (d->analiza == s) d->analiza = a; }
+}
 static void run_scripts(struct jrt *rt, struct wnode *n)
 {
     if (!(n->flags & WNF_INDOC)) return;
@@ -1209,7 +1227,7 @@ enum {
     M_APPEND = 1, M_INSBEFORE, M_REMOVECHILD, M_REPLACECHILD, M_CLONE, M_CONTAINS, M_HASCHILD, M_GETROOT, M_ISSAME, M_ORDEN,
     M_GETATTR, M_SETATTR, M_REMOVEATTR, M_HASATTR, M_ATTRNS, M_ATTRNS1, M_ATTRNS2, M_ATTRNS3, M_HASATTRS, M_ATTRNAMES, M_QS, M_QSA, M_MATCHES, M_CLOSEST,
     M_BYTAG, M_BYCLASS, M_BYNAME, M_RESET, M_SUBMIT, M_SELECT, M_RECT, M_BYID, M_CREATEELEM, M_CREATETEXT, M_CREATECOMMENT,
-    M_CREATEFRAG, M_IMPORT, M_HASFOCUS, M_WRITE, M_NOP, M_FALSE, M_ELEMFROMPOINT, M_TOSTRING_ELEM, M_NAMEDITEM, M_ITEM,
+    M_CREATEFRAG, M_IMPORT, M_HASFOCUS, M_WRITE, M_WRITELN, M_NOP, M_FALSE, M_ELEMFROMPOINT, M_TOSTRING_ELEM, M_NAMEDITEM, M_ITEM,
     M_STYLE_GET, M_STYLE_SET, M_STYLE_REMOVE, M_CL_ADD, M_CL_REMOVE, M_CL_TOGGLE, M_CL_CONTAINS, M_CL_REPLACE, M_CL_ITEM, M_CL_STR, M_CL_FOREACH, M_CL_ITER,
     M_ST_GETITEM, M_ST_SETITEM, M_ST_REMOVEITEM, M_ST_CLEAR, M_ST_KEY, M_CSSTEXT, M_CL_LENGTH, M_ST_LENGTH, M_STYLE_LENGTH, M_STYLE_ITEM, M_CL_VALUE
 };
@@ -1321,7 +1339,11 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), s->d, s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
     case M_CREATEFRAG: return W(rt, wd_new_elem(DOC(rt), "#document-fragment", 18));
     case M_HASFOCUS: return jbool(1);
-    case M_WRITE: { jstr *s = js_tostr(rt, ARG(0)); if (DOC(rt)->body && !DOC(rt)->sin_escribir) { wd_parse_fragment(DOC(rt), DOC(rt)->body, s->d, s->len); touch(rt); } return jundef(); }
+    case M_WRITELN: case M_WRITE: {
+        struct wb b = {0}; for (int i = 0; i < argc; i++) { jstr *s = js_tostr(rt, args[i]); wb_addn(&b, s->d, s->len); }
+        if (magic == M_WRITELN) wb_addc(&b, '\n');
+        if (!DOC(rt)->sin_escribir) escribe(rt, &b);
+        wb_free(&b); return jundef(); }
     case M_NOP: return jundef();
     case M_FALSE: return jbool(0);
     case M_ELEMFROMPOINT:                                            /* SOMA_963: el que hay de verdad en ese punto (antes, siempre body) */
@@ -1826,7 +1848,7 @@ static const struct mdef ELEM_M[] = {
 };
 static const struct mdef DOC_M[] = {
     { "getElementById", M_BYID, 1 }, { "getElementsByName", M_BYNAME, 1 }, { "createElement", M_CREATEELEM, 1 }, { "createTextNode", M_CREATETEXT, 1 }, { "createComment", M_CREATECOMMENT, 1 },
-    { "createDocumentFragment", M_CREATEFRAG, 0 }, { "importNode", M_IMPORT, 2 }, { "adoptNode", M_NOP, 1 }, { "hasFocus", M_HASFOCUS, 0 }, { "write", M_WRITE, 1 }, { "writeln", M_WRITE, 1 },
+    { "createDocumentFragment", M_CREATEFRAG, 0 }, { "importNode", M_IMPORT, 2 }, { "adoptNode", M_NOP, 1 }, { "hasFocus", M_HASFOCUS, 0 }, { "write", M_WRITE, 1 }, { "writeln", M_WRITELN, 1 },
     { "open", M_NOP, 0 }, { "close", M_NOP, 0 }, { "execCommand", M_FALSE, 1 }, { "elementFromPoint", M_ELEMFROMPOINT, 2 }, { 0, 0, 0 }
 };
 static jobj *mkclass(struct jrt *rt, const char *name, jobj *parent_proto)

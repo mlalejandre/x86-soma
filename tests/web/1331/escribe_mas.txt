@@ -1,0 +1,16 @@
+uno de fuera que escribe otro: <html><head>§§§</head><body>234c</body></html>
+uno de fuera para lo de detras: <html><head>§§§</head><body><i>tras</i>0§0,1,2</body></html>
+dos de fuera y el resto: <html><head>§§</head><body>1a§2b§1,2c</body></html>
+uno que no se ejecuta: <html><head>§§</head><body>a<b>b</b>c</body></html>
+elemento de lista: <html><head></head><body><ul><li>1§</li><li>2</li><li>3</li></ul></body></html>
+desde la cabecera, un estilo: <html><head>§<style>p{color:red}</style><meta name="x"></head><body><p>c</p></body></html>
+desde la cabecera, un div: <html><head>§</head><body class="k"><div>cuerpo</div><meta name="x"><p>c</p></body></html>
+writeln y varios: <html><head></head><body><pre>§ab⏎c⏎</pre></body></html>
+lo ve enseguida: <html><head>§</head><body><b id="q">x</b>sino<p id="z">c</p></body></html>
+comentario: <html><head></head><body>a§<!-- hola -->b</body></html>
+comentario partido: <html><head></head><body>a§<!-- hola -->xb</body></html>
+entidad: <html><head>§</head><body>a &amp; b &lt;c&gt;d</body></html>
+atributo con >: <html><head>§</head><body><a title="a&gt;b" href="#">x</a>d</body></html>
+textarea: <html><head>§</head><body><textarea>&lt;b&gt;</textarea>d</body></html>
+en orden: <html><head>§§§§</head><body>1,2,3</body></html>
+innerHTML despues: <html><head></head><body><div id="d">§<b>x</b></div>§document.write("&lt;b&gt;x&lt;\/b&gt;")&lt;/script&gt;&lt;b&gt;x&lt;/b&gt;</body></html>

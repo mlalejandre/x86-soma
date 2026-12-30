@@ -125,6 +125,8 @@ struct wdoc {
     /* SOMA_980_MEMORIA (web_mem.inc): bloques de textos, lo que hay que soltar (0 textos, 1 estilos, 2 nodos sueltos, 3 estilos libres), nodos y atributos libres */
     struct wcadb *cad; int ncad, capcad; void *cadl[14]; void *atomos[256]; struct wtira tira[4]; uint32_t cad_b, tira_b, sue_antes, vuelta; struct wnode *libres; struct wattr *atrs; struct wdoc *sigd;
     struct wnode *root, *html, *head, *body;
+    struct wescribe *esc;          /* SOMA_1331: el script de ahora ha usado document.write (web_escribe.inc) */
+    struct wnode *tras; struct wb tras_t;      /* SOMA_1331: un <script src> escrito que aun no ha corrido, y lo que se ha escrito detras de el, que no se lee hasta entonces */
     uint8_t sin_escribir;          /* SOMA_1330: corre un script async o puesto por otro: document.write no hace nada, como en Chrome */
     struct wnode *analiza;         /* SOMA_1124: mientras se ejecutan los guiones de la pagina, el de ahora: lo que hay detras aun no ha llegado para innerHTML (0 = ya esta todo) */
     const char *title;
@@ -221,6 +223,9 @@ int  wd_is_ancestor(const struct wnode *a, const struct wnode *n);
 
 /* analisis */
 void wd_parse(struct wdoc *d, const char *html, uint32_t len);
+/* SOMA_1331_ESCRIBE: document.write desde el script s, que aun no ha acabado. Si lo escrito trae un script en linea, se para en el (*guion): hay que ejecutarlo y seguir con lo que quede (en resto).
+ * 1 = se ha parado, 0 = todo leido, -1 = ese script no esta en la pagina. wd_escribe_fin: el script ha acabado */
+int wd_escribe(struct wdoc *d, struct wnode *s, const char *html, uint32_t len, struct wnode **guion, struct wb *resto); void wd_escribe_fin(struct wdoc *d);
 void wd_parse_fragment(struct wdoc *d, struct wnode *ctx, const char *html, uint32_t len); void wd_parse_fragment_en(struct wdoc *d, struct wnode *ctx, const struct wnode *sitio, const char *html, uint32_t len);   /* SOMA_1303 */
 void wd_decode_entities(const char *s, uint32_t n, struct wb *out);
 uint32_t wd_latin1_to_utf8(const uint8_t *in, uint32_t n, char *out, uint32_t max);

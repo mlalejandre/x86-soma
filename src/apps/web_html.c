@@ -170,7 +170,7 @@ int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *t
 void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR: quien guarde punteros a nodos de un documento se entera de que se va */
 static void id_cache_vacia(void);
 static void rango_olvida(const struct wrango *r);
-void wd_free(struct wdoc *d) { if (!d) return; rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); mem_fuera(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
+void wd_free(struct wdoc *d) { if (!d) return; if (d->esc) wd_escribe_fin(d); wb_free(&d->tras_t); rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); mem_fuera(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
 
 /* SOMA_1315_NODOS: cuantos nodos caben. Eran 60.000 en total: a partir de ahi createElement daba null y la pagina se rompia sin avisar. Con memoria grande lo que manda es la memoria del
  * documento (ar.limit); este tope solo es una red. Al abrir una pagina se leen como mucho TOPE_LEER: con mas de 90.000, web_page.c le quita el JavaScript */
@@ -518,6 +518,7 @@ struct ps {
     int body_started, frag, skip_nl, fin_cab;
     int dib;             /* SOMA_1303_TROZOS: el trozo va dentro de un <svg> o un <math> que ya esta en la pagina */
     int keep_comments;   /* SOMA_188 */
+    int trozo, escribe; const char *resto; struct wnode *guion;      /* SOMA_1331 (web_escribe.inc): puede venir mas texto: lo que quede a medias, desde resto; el script en el que se ha parado */
     struct wb txt;
     struct { struct wnode *n; const struct wnode *amb; } af[96]; int naf;      /* SOMA_1127 (web_html_cruces.inc): las letras abiertas y donde se abrio cada una */
 };
@@ -563,6 +564,7 @@ static void ensure_head(struct ps *s)
 static void ensure_body(struct ps *s)
 {
     if (s->frag || s->body_started) return;
+    if (s->escribe && s->d->body) { s->body_started = 1; while (s->sp > 2) s->sp--; s->stk[s->sp++] = s->d->body; return; }      /* SOMA_1331: escrito desde la cabecera: el cuerpo ya esta leido */
     ensure_html(s);
     if (!s->d->head && !web_feat_off("htmlparse")) ensure_head(s);   /* SOMA_188: <head> implicito (vacio) antes del cuerpo, como el algoritmo HTML */
     s->body_started = 1;
@@ -764,6 +766,20 @@ const char *wd_sin_cr(const char *h, uint32_t *n)
     d[k] = 0; *n = k; return d;
 }
 static int s_sin_sombra;                                                 /* se lee para DOMParser o createHTMLDocument */
+/* SOMA_1331: la etiqueta que empieza en p (y, si es de texto crudo, su cierre) esta entera */
+static int entera(const char *p, const char *end)
+{
+    if (end - p < 2) return 0;
+    if (end - p >= 4 && p[1] == '!' && p[2] == '-' && p[3] == '-') { for (const char *q = p + 4; q + 2 < end; q++) if (q[0] == '-' && q[1] == '-' && q[2] == '>') return 1; return 0; }
+    const char *q = p + 1 + (p[1] == '/'), *n = q; if (q < end && !wu_isalpha(*q) && *q != '!' && *q != '?') return q < end;
+    while (q < end && !wu_isspace(*q) && *q != '>' && *q != '/') q++;
+    const uint32_t l = (uint32_t)(q - n); char c = 0;
+    for (; q < end && (c || *q != '>'); q++) if (c) { if (*q == c) c = 0; } else if ((*q == '"' || *q == '\'') && q[-1] == '=') c = *q;
+    if (q >= end) return 0;
+    static const char *const CRUDO[] = { "script", "style", "textarea", "title", "noscript", "iframe", "xmp", "noembed", "noframes", 0 };
+    if (p[1] != '/') for (int i = 0; CRUDO[i]; i++) if (wu_strlen(CRUDO[i]) == l && wu_strnieq(n, CRUDO[i], l)) return find_close(q + 1, end, CRUDO[i], l) < end;
+    return 1;
+}
 static void parse_core(struct ps *s, const char *html, uint32_t len)
 {
     const char *p = html, *end = html + len;
@@ -777,6 +793,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             wd_decode_entities(p, (uint32_t)(q - p), &s->txt);
             p = q; continue;
         }
+        if (s->trozo && !entera(p, end)) { s->resto = p; break; }         /* SOMA_1331 */
         /* comentarios / doctype / basura */
         if (end - p >= 4 && p[1] == '!' && p[2] == '-' && p[3] == '-') {
             flush_text(s);
@@ -928,6 +945,7 @@ static void parse_core(struct ps *s, const char *html, uint32_t len)
             p = close;
             if (p < end) { while (p < end && *p != '>') p++; if (p < end) p++; }
             if (s->sp > 1) s->sp--;
+            if (tag == WT_SCRIPT && s->escribe && (!wd_attr(el, "src") || !(wd_attr(el, "async") || wd_attr(el, "defer") || wu_strieq(wd_attr(el, "type") ? wd_attr(el, "type") : "", "module")))) { s->guion = el; s->resto = p; break; }      /* SOMA_1331 */
             continue;
         }
         if (tag == WT_PRE || tag == WT_TEXTAREA) s->skip_nl = 1;
@@ -989,6 +1007,7 @@ void wd_parse_fragment_en(struct wdoc *d, struct wnode *ctx, const struct wnode 
     wb_free(&s->txt); kfree(s); if (html != suyo) kfree((void *)html);
 }
 
+#include "web_escribe.inc"
 /* SOMA_971_DOCUMENTOS: DOMParser y createHTMLDocument dan un documento de verdad (otro nodo WN_DOC, fuera de la pagina: sin WNF_INDOC) */
 struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l)
 {

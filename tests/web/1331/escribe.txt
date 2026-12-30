@@ -1,0 +1,13 @@
+sencillo: <html><head></head><body><p>a</p>§<b>x</b><p>c</p></body></html>
+dos veces: <html><head></head><body><p>a</p>§<b>x</b><i>y</i><p>c</p></body></html>
+dentro de un div: <html><head></head><body><div id="d">uno §dos tres</div>cuatro</body></html>
+sin cerrar: <html><head></head><body><p>a</p>§<div class="n"><p>b</p><p>c</p></div></body></html>
+abre uno y cierra otro: <html><head></head><body><p>a</p>§<div class="n"><p>b</p>§</div><p>c</p></body></html>
+cierra el de fuera: <html><head></head><body><div id="d">uno§</div>fueradostres</body></html>
+etiqueta partida: <html><head></head><body><p>a</p>§<b class="k">x</b><p>c</p></body></html>
+texto suelto: <html><head></head><body><p>a§ b c</p></body></html>
+un script en linea: <html><head></head><body><p>a</p>§§<u>2</u><p>c</p></body></html>
+un script que escribe: <html><head></head><body><p>a</p>§§<em>dentro</em><i>tras</i><p>c</p></body></html>
+un script de fuera: <html><head></head><body><p>a</p>§§<em>fuera</em><i>tras</i>§<u>1</u><p>c</p></body></html>
+fila de una tabla: <html><head></head><body><table><tbody><tr><td>1</td></tr>§<tr><td>2</td></tr><tr><td>3</td></tr></tbody></table></body></html>
+celda: <html><head></head><body><table><tbody><tr><td>1</td>§<td>2</td><td>3</td></tr></tbody></table></body></html>

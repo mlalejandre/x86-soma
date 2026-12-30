@@ -3247,6 +3247,7 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
     if (budget_ms && !p->mod_visto && js_modules_on(p)) { p->mod_visto = 1; int k = 0; for (struct wnode *n = p->doc->root; n && k < 600; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && ((n->tag == WT_LINK && rel_has(wd_attr(n, "rel"), "modulepreload")) || (n->tag == WT_SCRIPT && es_modulo(n) && wd_attr(n, "src")))) { mod_pre(p, n); k++; } }
     for (; p->script_guard < 400 && !p->stop; p->script_guard++) {
         if (budget_ms && now_ms() - t_start >= budget_ms) { more = 1; break; }
+        if (p->doc->tras && p->doc->tras != p->script_wait && (p->doc->tras->sel || !(p->doc->tras->flags & WNF_INDOC))) wjs_escribe_fin(p->js, p->doc, p->doc->tras);      /* SOMA_1331: uno escrito que no ha llegado a correr (404, otro lenguaje) */
         struct wnode *s = p->script_wait ? p->script_wait : next_script(p->doc->root, p->defer_ph347 ? 0 : (js_modules_on(p) ? 1 : 2));
         if (!s && !p->defer_ph347) {   /* SOMA_347: fin del analisis: readyState "interactive" y luego los diferidos */
             p->defer_ph347 = 1; wjs_set_ready(p->js, "interactive");
@@ -3294,7 +3295,7 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
                 to_utf8(p, &rs, 0);
                 if (module && mods) { set_status(p, WPS_BUSY, "Ejecutando modulos..."); run_module(p, s, u, rs.body, rs.len); wjs_dispatch(p->js, s, "load", 0, 0, 0, 0, 0); wn_free(&rs); continue; }   /* SOMA_188 */
                 if (module && has_module_syntax(rs.body, rs.len)) { wn_free(&rs); wjs_dispatch(p->js, s, "error", 0, 0, 0, 0, 0); continue; }
-                set_status(p, WPS_BUSY, "Ejecutando scripts..."); wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0);
+                set_status(p, WPS_BUSY, "Ejecutando scripts..."); wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); if (p->doc) wjs_escribe_fin(p->js, p->doc, s);      /* SOMA_1331 */
                 wjs_dispatch(p->js, s, "load", 0, 0, 0, 0, 0);
             } else wjs_dispatch(p->js, s, "error", 0, 0, 0, 0, 0);
             wn_free(&rs);
@@ -3307,7 +3308,7 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             }
             if (module) continue;
             struct wb b = {0}; wd_text_content(s, &b);
-            if (b.len && !(b.len > 20 && has_module_syntax(b.p, b.len) && module)) { wjs_set_script(p->js, s); wjs_eval(p->js, b.p, b.len, p->url[0] ? p->url : "script"); wjs_set_script(p->js, 0); }
+            if (b.len && !(b.len > 20 && has_module_syntax(b.p, b.len) && module)) { wjs_set_script(p->js, s); wjs_eval(p->js, b.p, b.len, p->url[0] ? p->url : "script"); wjs_set_script(p->js, 0); if (p->doc) wjs_escribe_fin(p->js, p->doc, s); }
             wb_free(&b);
         }
 #if SOMA_WEB_PERF_LOG

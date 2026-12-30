@@ -458,7 +458,7 @@ void  js_worker_init(struct jrt *rt);
 int   js_worker_pump(struct jrt *rt, uint64_t now, int next, int *ran);
 int   js_worker_hay(struct jrt *rt);
 void  js_worker_free_all(struct jrt *rt);
-struct jrt *wjs_rt(struct wjs *js);
+struct jrt *wjs_rt(struct wjs *js); void js_escribe_tras(struct jrt *rt, void *nodo);      /* SOMA_1331 */
 int   wjs_call_in(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud);
 /* SOMA_841_HILOS (web_js_bin.c, web_js_atomics.c) */
 struct wshared *js_sab_nuevo(struct jrt *rt, uint32_t cap);

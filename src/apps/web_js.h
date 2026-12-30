@@ -109,4 +109,5 @@ void wjs_gc_stats(struct wjs *js, uint32_t *collections, uint32_t *live_bytes); 
 void wjs_gc_pausas(struct wjs *js, uint32_t o[6]);   /* SOMA_1311: ms parados por el recolector: en total, la peor vez, y cuantas de menos de 5 ms, de 16, de 50 y mas */
 void wjs_set_url(struct wjs *js, const char *url);                 /* location tras un cambio de URL sin recarga (hash, pushState) */
 void wjs_set_script(struct wjs *js, struct wnode *n);   /* document.currentScript durante la ejecucion de un <script src> */
+void wjs_escribe_fin(struct wjs *js, struct wdoc *d, struct wnode *s);      /* SOMA_1331: el script s ha acabado: lo que ha escrito con document.write queda en su sitio */
 #endif

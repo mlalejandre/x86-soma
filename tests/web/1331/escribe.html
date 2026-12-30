@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf-8><title>1331 escribe</title>
+<!-- document.write en su sitio -->
+<script>
+var o = [], S = '<scr' + 'ipt>', F = '</scr' + 'ipt>', W = function (t) { return S + 'document.write(' + JSON.stringify(t).replace(/<\//g, '<\\/') + ')' + F; };
+var C = {
+  sencillo: '<p>a</p>' + W('<b>x</b>') + '<p>c</p>',
+  'dos veces': '<p>a</p>' + S + "document.write('<b>x</b>');document.write('<i>y</i>')" + F + '<p>c</p>',
+  'dentro de un div': '<div id=d>uno ' + W('dos') + ' tres</div>cuatro',
+  'sin cerrar': '<p>a</p>' + W('<div class=n>') + '<p>b</p><p>c</p>',
+  'abre uno y cierra otro': '<p>a</p>' + W('<div class=n>') + '<p>b</p>' + W('</div>') + '<p>c</p>',
+  'cierra el de fuera': '<div id=d>uno' + W('</div>fuera') + 'dos</div>tres',
+  'etiqueta partida': '<p>a</p>' + S + "document.write('<b cla');document.write('ss=k>x</');document.write('b>')" + F + '<p>c</p>',
+  'texto suelto': '<p>a' + W(' b ') + 'c</p>',
+  'un script en linea': '<p>a</p>' + S + "window.v=1;document.write('" + S + "window.v=2<\\/scr'+'ipt>');document.write('<u>'+window.v+'</u>')" + F + '<p>c</p>',
+  'un script que escribe': '<p>a</p>' + S + "document.write('" + S + 'document.write("<em>dentro</em>")' + "<\\/scr'+'ipt><i>tras</i>')" + F + '<p>c</p>',
+  'un script de fuera': '<p>a</p>' + S + "document.write('<scr'+'ipt src=\"data:text/javascript,document.write(%22%3Cem%3Efuera%3C/em%3E%22)\"></scr'+'ipt><i>tras</i>')" + F + S + "document.write('<u>'+document.querySelectorAll('em').length+'</u>')" + F + '<p>c</p>',
+  'fila de una tabla': '<table><tr><td>1</td></tr>' + W('<tr><td>2</td></tr>') + '<tr><td>3</td></tr></table>',
+  'celda': '<table><tr><td>1</td>' + W('<td>2</td>') + '<td>3</td></tr></table>'
+};
+document.addEventListener('DOMContentLoaded', function () { for (var k in C) { var i = document.createElement('iframe'); i.name = k; i.srcdoc = C[k]; document.body.appendChild(i); } });
+setTimeout(function () { document.querySelectorAll('iframe').forEach(function (i) { o.push(i.name + ': ' + i.contentDocument.documentElement.outerHTML.replace(/<script[^]*?<\/script>/g, '§').replace(/\n/g, '⏎')); }); }, 700);
+</script>

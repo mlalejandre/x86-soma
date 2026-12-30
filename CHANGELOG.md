@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1331_ESCRIBE -->
+### Lo que escriben los scripts sale en su sitio (1331)
+
+- Los anuncios, contadores y piezas antiguas que se escriben con document.write ya no aparecen al final de la página.
+
 <!-- SOMA_1330_BANCO_AUTONOMO -->
 ### Un banco de pruebas para la navegación autónoma, y lo que ha encontrado (1330)
 

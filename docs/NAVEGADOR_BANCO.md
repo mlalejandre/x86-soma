@@ -53,7 +53,6 @@ Con guiones, sin modelo. **En las páginas de prueba, 22 de 22** en el banco de 
 
 | Qué | Dónde | Cuánto importa |
 |---|---|---|
-| `document.write` escribe al final de la página y no donde está el script | publicidad y piezas antiguas | Mucho: descoloca. Es el punto 5 del guion de JavaScript |
 | Una pestaña que se deja cargando se corta y vuelve a empezar | cualquier web lenta | Bastante |
 | Los service workers se rechazan | milanuncios, marca | Poco: la web lo dice en la consola y sigue |
 | Las fotos AVIF sueltas no se ven | las webs que no dan otra | Poco: casi todas dan otra |

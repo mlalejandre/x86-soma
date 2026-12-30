@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>1331 escribe_mas</title>
+<!-- document.write en su sitio: cabecera, trozos, texto crudo -->
+<script>
+var o = [], S = '<scr' + 'ipt>', F = '</scr' + 'ipt>', W = function (t) { return S + 'document.write(' + JSON.stringify(t).replace(/<\//g, '<\\/') + ')' + F; };
+function E(c) { return S.replace('>', ' src="data:text/javascript,' + encodeURIComponent(c).replace(/'/g, '%27') + '">') + F; }
+var C = {
+  'uno de fuera que escribe otro': W(E('document.write(' + JSON.stringify(E('document.write(2)') + '3') + ')') + '4') + 'c',
+  'uno de fuera para lo de detras': S + "window.ord=[];document.write('<scr'+'ipt src=\"data:text/javascript,ord.push(1)\"></scr'+'ipt><scr'+'ipt>ord.push(2)</scr'+'ipt><i>tras</i>');ord.push(0);document.write(document.querySelectorAll('i').length)" + F + S + "document.write(ord.join())" + F,
+  'dos de fuera y el resto': S + "window.ord=[];document.write('<scr'+'ipt src=\"data:text/javascript,ord.push(1);document.write(1)\"></scr'+'ipt>a<scr'+'ipt src=\"data:text/javascript,ord.push(2);document.write(2)\"></scr'+'ipt>b')" + F + S + "document.write(ord.join())" + F + 'c',
+  'uno que no se ejecuta': S + "document.write('<scr'+'ipt type=text/plantilla src=x></scr'+'ipt>a<b>b</b>')" + F + 'c',
+  'elemento de lista': '<ul><li>1' + W('<li>2') + '<li>3</ul>',
+  'desde la cabecera, un estilo': '<!doctype html><head>' + W('<style>p{color:red}</style>') + '<meta name=x></head><body><p>c</p></body>',
+  'desde la cabecera, un div': '<!doctype html><head>' + W('<div>cuerpo</div>') + '<meta name=x></head><body class=k><p>c</p></body>',
+  'writeln y varios': '<pre>' + S + "document.writeln('a','b');document.writeln('c')" + F + '</pre>',
+  'lo ve enseguida': S + "document.write('<b id=q>x</b>');document.write(document.getElementById('q')?'si':'no');document.write(document.getElementById('z')?'si':'no')" + F + '<p id=z>c</p>',
+  'comentario': 'a' + W('<!-- hola -->') + 'b',
+  'comentario partido': 'a' + S + "document.write('<!-- ho');document.write('la -->x')" + F + 'b',
+  'entidad': W('a &amp; b &lt;c&gt;') + 'd',
+  'atributo con >': W('<a title="a>b" href=#>x</a>') + 'd',
+  'textarea': W('<textarea><b></textarea>') + 'd',
+  'en orden': S + 'window.ord=[];ord.push(1)' + F + W(S + 'ord.push(2)' + F) + S + "ord.push(3);document.write(ord.join())" + F,
+  'innerHTML despues': '<div id=d>' + W('<b>x</b>') + '</div>' + S + "document.write(d.innerHTML.replace(/<scr[^]*?ipt>/g,'').replace(/</g,'&lt;'))" + F
+};
+document.addEventListener('DOMContentLoaded', function () { for (var k in C) { var i = document.createElement('iframe'); i.name = k; i.srcdoc = C[k]; document.body.appendChild(i); } });
+setTimeout(function () { document.querySelectorAll('iframe').forEach(function (i) { o.push(i.name + ': ' + i.contentDocument.documentElement.outerHTML.replace(/<script[^]*?<\/script>/g, '§').replace(/\n/g, '⏎')); }); }, 700);
+</script>
