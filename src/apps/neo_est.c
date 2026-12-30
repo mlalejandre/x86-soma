@@ -9,6 +9,7 @@
 #include "web_font.h"
 #include "web_img.h"
 #include "textfield.h"
+#include "selector.h"
 #include "clipboard.h"
 #include "codeedit.h"
 #include "png_enc.h"
@@ -107,7 +108,7 @@ static int parrafo(int x, int y, int w, int lh, const char *s, int px, uint32_t 
     return l;
 }
 static void lin(int x0, int y0, int x1, int y1, int w16, uint32_t c) { fb_line_aa(x0, y0, x1, y1, w16, 0xFF000000u | c); }
-enum { I_NADA, I_PLAY, I_PAUSA, I_REPITE, I_ATRAS, I_PASO, I_REINI, I_SON, I_MUDO, I_MAS, I_DES, I_REH, I_BORRA, I_COPIA, I_CASA, I_GRANDE, I_NIVEL, I_PERS, I_NOTA, I_IMG, I_COD, I_OJO, I_AVISO, I_BIEN, I_CIERRA, I_ENGR, I_LAPIZ, I_GOMA, I_CUBO, I_CUENTA, I_SELEC, I_ABAJO, I_CART, I_IA, I_FLECHA, I_ARRIBA, I_MANO, I_LINEA, I_RECT, I_CAJA, I_REJ, I_ZMAS, I_ZMENOS };
+enum { I_NADA, I_PLAY, I_PAUSA, I_REPITE, I_ATRAS, I_PASO, I_REINI, I_SON, I_MUDO, I_MAS, I_DES, I_REH, I_BORRA, I_COPIA, I_CASA, I_GRANDE, I_NIVEL, I_PERS, I_NOTA, I_IMG, I_COD, I_OJO, I_AVISO, I_BIEN, I_CIERRA, I_ENGR, I_LAPIZ, I_GOMA, I_CUBO, I_CUENTA, I_SELEC, I_ABAJO, I_CART, I_IA, I_FLECHA, I_ARRIBA, I_MANO, I_LINEA, I_RECT, I_CAJA, I_REJ, I_ZMAS, I_ZMENOS, I_ESPH, I_ESPV, I_SIM, I_CAPAS };
 static void ico(int x, int y, int t, int id, uint32_t c)                  /* en un cuadrado de t puntos; dibujados sobre 24 */
 {
 #define P(v) ((v) * t * 16 / 24)
@@ -153,6 +154,10 @@ static void ico(int x, int y, int t, int id, uint32_t c)                  /* en 
     case I_RECT: L(4, 6, 20, 6); L(20, 6, 20, 18); L(20, 18, 4, 18); L(4, 18, 4, 6); break;
     case I_CAJA: L(4, 6, 20, 6); L(20, 6, 20, 18); L(20, 18, 4, 18); L(4, 18, 4, 6); RE(2, 4, 4, 4); RE(18, 4, 4, 4); RE(2, 16, 4, 4); RE(18, 16, 4, 4); break;
     case I_REJ: L(4, 9, 20, 9); L(4, 15, 20, 15); L(9, 4, 9, 20); L(15, 4, 15, 20); break;
+    case I_ESPH: L(12, 3, 12, 21); L(9, 6, 9, 18); L(9, 18, 3, 18); L(3, 18, 9, 6); L(15, 6, 15, 18); L(15, 18, 21, 18); L(21, 18, 15, 6); break;   /* SOMA_1413 */
+    case I_ESPV: L(3, 12, 21, 12); L(6, 9, 18, 9); L(18, 9, 18, 3); L(18, 3, 6, 9); L(6, 15, 18, 15); L(18, 15, 18, 21); L(18, 21, 6, 15); break;
+    case I_SIM: L(12, 3, 12, 6); L(12, 9, 12, 12); L(12, 15, 12, 18); L(9, 7, 4, 12); L(4, 12, 9, 17); L(15, 7, 20, 12); L(20, 12, 15, 17); break;
+    case I_CAPAS: L(4, 9, 14, 9); L(14, 9, 14, 20); L(14, 20, 4, 20); L(4, 20, 4, 9); L(9, 5, 19, 5); L(19, 5, 19, 16); L(8, 13, 10, 13); L(8, 16, 10, 16); break;
     case I_ZMAS: case I_ZMENOS: L(10, 4, 5, 7); L(5, 7, 5, 13); L(5, 13, 10, 16); L(10, 16, 15, 13); L(15, 13, 15, 7); L(15, 7, 10, 4); L(14, 14, 20, 20); L(8, 10, 12, 10); if (id == I_ZMAS) L(10, 8, 10, 12); break;
     default: break;
     }
@@ -198,7 +203,8 @@ static int boton(int x, int y, int w, int h, int ic, const char *t, int on, int 
 enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA, A_PASO, A_REPITE, A_REINI, A_SONIDO, A_GRANDE, A_TIEMPO, A_JUEGO, A_DES, A_REH, A_CASA,
        A_BARRA, A_MENU, A_POP, A_POP_CIERRA, A_SINO, A_TEXTO, A_DLG_OK, A_DLG_NO, A_DLG_NADA, A_ERROR, A_PROY, A_PROY_MENU, A_PLANT, A_NUEVO_NOM, A_NUEVO, A_BORRA, A_COPIA, A_RENOM, A_EDITOR,
        A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N,
-       A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA };   /* SOMA_1412_NEOGEO_NIVELES */
+       A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA,   /* SOMA_1412_NEOGEO_NIVELES */
+       A_HPIX, A_PIX, A_PCOLOR, A_PRGB, A_CUADRO, A_APARA, A_AUNA, A_APASO, A_ATIEMPO, A_AQUITA, A_AMAS, A_ADIBUJO, A_ADIB, A_ACAJA };   /* SOMA_1413_NEOGEO_DIBUJO */
 enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL };                         /* para que se monta */
 static int g_monta, g_monta_luego, g_listo; static uint32_t g_monta_ms, g_monta_tam, g_monta_ins, g_monta_avi;
 static char g_prueba_n[32]; static int g_prueba_x = -1, g_prueba_y;        /* el nivel en el que empieza lo que esta en marcha */
@@ -281,7 +287,9 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM };
+enum { SQ_NADA, SQ_DIBUJO };
+static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
 
 /* ---------------------------------------------------------------- las barras del inspector */

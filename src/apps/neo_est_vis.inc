@@ -173,7 +173,8 @@ static void pinta_der(int x, int y, int w, int h)
 /* ---------------------------------------------------------------- en medio */
 static int g_cx, g_cy, g_zoom = 8, g_txt_desp;                            /* el nivel: donde se mira y a que tamano (en cuartos) */
 #include "neo_est_map.inc"
-static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; }
+static void ed_cambia_dib(void);
+static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; ed_cambia_dib(); }
 static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
 {
     corta(x, y, w, h); int l = 0, yy = y - g_txt_desp; for (const char *p = t; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (yy > y - 22 && yy < y + h) txn(x, yy, 20, p, (uint32_t)(e - p), 13, *p == ' ' ? 0x00B9C3D4u : K_TXT, 0); yy += 20; l++; p = *e ? e + 1 : e; }
@@ -193,18 +194,8 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
         struct fich *f = fi("salida/informe.txt"); if (f) pinta_texto_largo(x, yy, w, y + h - yy, (const char *)f->d); else (void)parrafo(x, yy, w, 20, "Aqu\303\255 sale lo que ocupa cada cosa cuando se monta el juego.", 14, K_DIM, 2);
     }
 }
-static void pinta_animaciones(int x, int y, int w, int h)
-{
-    struct persj *p = pers_lee(g_sel.n); struct img *m = p ? im(p->img) : 0; int yy = y; int xx = x;
-    for (int i = 0; i < 8; i++) if (p && (p->np[i] || i == 0)) { int q = tw(ANIMS_QUE[i], 13, 0) + 24, on = g_anim == i; rr(xx, yy, q, 28, 14, on ? K_ACC : bajo(A_ANIM, i) ? K_CAJA2 : K_CAJA); txcen(xx, yy, q, 28, ANIMS_QUE[i], 13, on ? 0x00141414u : K_TXT, on ? WF_BOLD : 0); zona(xx, yy, q, 28, A_ANIM, i); xx += q + 6; }
-    yy += 38; int hh = y + h - yy; if (hh < 60) return;
-    damero(x, yy, w, hh, 16); if (!m) { txcen(x, yy, w, hh, "No encuentro su dibujo, o no es un PNG", 15, K_ERR, 0); return; }
-    int k = paso_de(p, g_anim, (ahora() - g_t0) * 60 / 1000), d = k >= 0 ? p->p[g_anim][k].d : 0, sx, sy; cuadro_xy(p, m, d, &sx, &sy); int z = (w - 60) / p->fw < (hh - 40) / p->fh ? (w - 60) / p->fw : (hh - 40) / p->fh; if (z < 1) z = 1;
-    if (z > 10) z = 10;
-    corta(x, yy, w, hh); int dx = x + (w - p->fw * z) / 2, dy = yy + (hh - p->fh * z) / 2; pinta_im(m, sx, sy, p->fw, p->fh, dx, dy, p->fw * z, p->fh * z, 0); borde(dx + p->c[0] * z, dy + p->c[1] * z, p->c[2] * z, p->c[3] * z, 0, K_OK); if (p->g[2] > 0) borde(dx + p->g[0] * z, dy + p->g[1] * z, p->g[2] * z, p->g[3] * z, 0, K_ERR); corta_no();
-    tx(x + 12, yy + 6, 20, "Verde: el cuerpo. Rojo: por donde pega o dispara.", 12, K_DIM, 0);
-}
-static void pinta_dibujo(int x, int y, int w, int h, const char *ruta) { damero(x, y, w, h, 16); struct img *m = im(ruta); if (!m) { txcen(x, y, w, h, "No es un PNG que sepa leer", 15, K_ERR, 0); return; } corta(x, y, w, h); pinta_caja(m, 0, 0, m->w, m->h, x + 10, y + 10, w - 20, h - 20); corta_no(); }
+#include "neo_est_ani.inc"
+#include "neo_est_pix.inc"
 static void pinta_errores(int x, int y, int w, int n)
 {
     rr(x, y, w, 34 + n * 24, 10, 0x003A1620u); ico(x + 12, y + 9, 18, I_AVISO, K_ERR); tx(x + 38, y + 5, 26, g_nerr == 1 ? "Hay una cosa que arreglar" : "Hay cosas que arreglar", 14, K_TXT, WF_BOLD); ico(x + w - 28, y + 10, 16, I_CIERRA, K_DIM); zona(x + w - 36, y, 36, 34, A_ERR_CIERRA, 0);
@@ -225,7 +216,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_VER: case PE_CART: pinta_resumen(x + m, cy, w - 2 * m, ch - 8, g_pest == PE_CART); break;
     case PE_ANIM: pinta_animaciones(x + m, cy, w - 2 * m, ch - 8); break;
     case PE_MAPA: pinta_mapa(x, cy, w, ch); break;
-    case PE_DIB: { char q[96]; cpy(q, g_sel.ruta, sizeof q); if (g_sel.tipo == N_PERS) { struct persj *z = pers_lee(g_sel.n); cpy(q, z ? z->img : "", sizeof q); } pinta_dibujo(x + m, cy, w - 2 * m, ch - 8, q); break; }
+    case PE_DIB: pinta_dibujo(x + m, cy, w - 2 * m, ch - 8); break;
     default: break;
     }
 }
@@ -256,7 +247,7 @@ static void busca_bajo(void)                                              /* que
 static uint32_t g_pint_ver; static int g_pint[5];                          /* lo ultimo que se pinto entero: para repintar solo el juego */
 static int est_render_rapido(int x, int y, int w, int h, int32_t *o)
 {
-    if (!hay_proy() || g_pint_ver != g_ver || g_pint[0] != x || g_pint[1] != y || g_pint[2] != w || g_pint[3] != h || g_pop.si || g_dlg.si || g_foco_z >= 0 || !g_rjuego.w || !g_pint[4]) return 0;
+    if (!hay_proy() || g_pint_ver != g_ver || g_pint[0] != x || g_pint[1] != y || g_pint[2] != w || g_pint[3] != h || g_pop.si || g_dlg.si || selector_activo(&g_selc) || g_foco_z >= 0 || !g_rjuego.w || !g_pint[4]) return 0;
     nj_estado(&g_j); if (!g_j.jugando || g_j.pausa || g_j.repite) return 0;
     int r[4]; if (!nj_pinta(g_rjuego.x + 2, g_rjuego.y + 2, g_rjuego.w - 4, g_rjuego.h - 4, r)) return 0;
     o[0] = g_rjuego.x; o[1] = g_rjuego.y; o[2] = g_rjuego.w; o[3] = g_rjuego.h; return 1;
@@ -264,7 +255,7 @@ static int est_render_rapido(int x, int y, int w, int h, int32_t *o)
 static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int focused)
 {
     neo_est_init(); (void)focused; int x = (int)x_, y = (int)y_, w = (int)w_, h = (int)h_; g_x = x; g_y = y; g_w = w; g_h = h; nj_estado(&g_j); if (g_arbol_mal && hay_proy()) arbol();
-    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = 0;
+    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = g_rlien.w = g_rtira.w = g_ravis.w = 0;
     if (!hay_proy()) { rect(x, y, w, h, K_WIN); pinta_inicio(x, y, w, h); if (g_msg[0]) { int a = tw(g_msg, 14, 0) + 40; if (a > w - 40) a = w - 40; rr(x + (w - a) / 2, y + h - 54, a, 36, 10, g_msg_mal ? 0x004A1A26u : K_CAJA2); txcen(x + (w - a) / 2 + 10, y + h - 54, a - 20, 36, g_msg, 14, K_TXT, 0); } }
     else {
         int cy = y + ALTO_BAR, ch = h - ALTO_BAR;
@@ -285,7 +276,7 @@ static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int f
         pinta_barra(x, y, w);
     }
     g_pint_ver = g_ver; g_pint[0] = x; g_pint[1] = y; g_pint[2] = w; g_pint[3] = h; g_pint[4] = g_j.jugando;
-    g_nz_pop = g_nz; if (g_pop.si) pinta_pop(); if (g_dlg.si) pinta_dlg();
+    g_nz_pop = g_nz; if (g_pop.si) pinta_pop(); if (g_dlg.si) pinta_dlg(); if (selector_activo(&g_selc)) selector_dibuja(&g_selc, x, y, w, h, g_mx, g_my);
     if (g_foco_z >= g_nz) g_foco_z = -1;
     if (g_foco_z >= 0) { struct zona *z = &g_z[g_foco_z]; borde(z->x - 2, z->y - 2, z->w + 4, z->h + 4, 8, K_AZUL); borde(z->x - 3, z->y - 3, z->w + 6, z->h + 6, 9, K_AZUL); }
 }

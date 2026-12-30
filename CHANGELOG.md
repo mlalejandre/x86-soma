@@ -121,6 +121,13 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1413_NEOGEO_DIBUJO -->
+### Dibujar y animar en «Crear juegos» (1413)
+
+- Un editor punto a punto con los colores de la consola, que reduce a 15 lo que haga falta y trae imágenes de tus carpetas.
+- Las animaciones se hacen pulsando en los dibujos, y las cajas de choque y de golpe se arrastran encima del personaje.
+- Añadir, quitar o agrandar cuadros arregla solo las animaciones de todos los personajes que usan esa imagen.
+
 <!-- SOMA_1412_NEOGEO_NIVELES -->
 ### El editor de niveles de «Crear juegos» (1412)
 

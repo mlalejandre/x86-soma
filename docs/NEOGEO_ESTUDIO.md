@@ -49,6 +49,30 @@ dice qué es cada casilla: aire, sólida, tablón (solo se pisa desde arriba) o 
 La raya de debajo del mapa es el nivel entero. Si algún sitio sale en rojo, ahí hay demasiadas cosas en la misma línea y la consola dejaría de pintar
 algunas: sepáralas.
 
+## Los dibujos
+
+En un personaje, la pestaña **Dibujo** enseña un cuadro cada vez, y abajo están todos. En una hoja de casillas o un fondo se ve la imagen entera.
+
+| Tecla | Herramienta |
+|---|---|
+| B | lápiz |
+| E | goma |
+| G | rellenar |
+| I | coger un color (también con el botón derecho) |
+| L | línea |
+| R | rectángulo (relleno con Mayús) |
+| M | elegir un trozo: arrástralo para moverlo, con Mayús para copiarlo |
+| H | mover la vista |
+
+La consola pinta como mucho 15 colores en un personaje y 15 en cada casilla de 16x16. Si hay más, «Dejar 15» junta los parecidos.
+
+## Las animaciones
+
+En la pestaña **Animaciones**, elige cuál arriba y pulsa abajo en los dibujos, en el orden en que salen. En la línea de en medio, arrastra un paso para
+cambiarlo de sitio o su borde derecho para que dure más. Los números son cuadros: 60 son un segundo.
+
+La caja verde es el cuerpo, con lo que choca. La roja es donde pega o por donde salen las balas. Arrástralas, y estíralas por la esquina.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:
