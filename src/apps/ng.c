@@ -25,6 +25,7 @@ static uint16_t rom16(const uint8_t *r, uint32_t tam, uint32_t off, int swap)
 static uint16_t p16(struct ng *n, uint32_t off) { return rom16(n->p, n->p_tam, off, n->p_swap); }
 static uint16_t bios16(struct ng *n, uint32_t off) { return rom16(n->bios, NG_BIOS_TAM, off & 0x1FFFF, n->bios_swap); }
 
+#include "ng_chip.inc"                     /* SOMA_1406_NEOGEO_CHIPS */
 int ng_neo_cabecera(const uint8_t *r, uint32_t tam, struct ng_neo *h)
 {
     if (tam < 4096 || r[0] != 'N' || r[1] != 'E' || r[2] != 'O' || r[3] != 1) return -1;
@@ -147,10 +148,13 @@ void ng_linea(struct ng *n, int y)
     if (fx && fxt) {
         int fil = scan >> 3, fy = scan & 7;
         static const uint8_t COL[4] = { 0x10, 0x18, 0x00, 0x08 };
+        int tipo = cart && fxt > 0x20000u ? n->fija_tipo : 0;        /* SOMA_1406: la capa fija de 512 KB (NEO-CMC) */
+        uint32_t fb = tipo == 1 ? fija_banco1(n, fil) : 0;
         for (int col = 0; col < 40; col++) {
             uint16_t e = n->vram[0x7000 + col * 32 + fil];
+            if (tipo == 2) fb = fija_banco2(n, fil, col);
             const uint32_t *pp = pal + ((e >> 12) << 4);
-            uint32_t o = ((uint32_t)(e & 0xFFF) << 5) | (uint32_t)fy;
+            uint32_t o = (((e & 0xFFFu) + fb) << 5) | (uint32_t)fy;
             for (int k = 0; k < 4; k++) {
                 uint32_t q = o + COL[k];
                 if (q >= fxt) continue;
@@ -281,9 +285,13 @@ uint16_t ng_lee16(struct ng *n, uint32_t a)
 {
     a &= 0xFFFFFE;
     switch (a >> 20) {
-    case 0x0: return a < 0x80 && !n->vec_cart ? bios16(n, a) : p16(n, a);
+    case 0x0:
+        if (n->chip == NGC_KOF98 && (a & 0xFFFFC) == 0x100) return kof98_cabecera(n, a);   /* SOMA_1406 */
+        return a < 0x80 && !n->vec_cart ? bios16(n, a) : p16(n, a);
     case 0x1: return (uint16_t)(n->ram[a & 0xFFFF] << 8 | n->ram[(a & 0xFFFF) + 1]);
-    case 0x2: return p16(n, (n->p_tam > 0x200000 ? 0x100000u + n->p_banco * 0x100000u : 0x100000u) + (a & 0xFFFFF));
+    case 0x2:
+        if (n->chip) return chip_lee(n, a);                          /* SOMA_1406 */
+        return p16(n, (n->p_tam > 0x200000 ? 0x100000u + n->p_banco * 0x100000u : 0x100000u) + (a & 0xFFFFF));
     case 0x3:
         switch (a & 0xFE0000) {
         case 0x300000: return (uint16_t)(entradas_p(n, 0) << 8 | 0xFF);
@@ -340,7 +348,9 @@ void ng_esc16(struct ng *n, uint32_t a, uint16_t v)
     a &= 0xFFFFFE;
     switch (a >> 20) {
     case 0x1: n->ram[a & 0xFFFF] = (uint8_t)(v >> 8); n->ram[(a & 0xFFFF) + 1] = (uint8_t)v; return;
-    case 0x2: if (a >= 0x2FFFF0) n->p_banco = v & 7u; return;
+    case 0x2: if (n->chip && chip_escribe(n, a, v, 0xFFFF)) return;   /* SOMA_1406 */
+        if (a >= 0x2FFFF0) n->p_banco = v & 7u;
+        return;
     case 0x3:
         switch (a & 0xFE0000) {
         case 0x320000: orden_sonido(n, (uint8_t)(v >> 8)); return;
@@ -360,6 +370,10 @@ void ng_esc8(struct ng *n, uint32_t a, uint8_t v)
     a &= 0xFFFFFF;
     switch (a >> 20) {
     case 0x1: n->ram[a & 0xFFFF] = v; return;
+    case 0x2:                                                        /* SOMA_1406: al chip, el byte y en que mitad va */
+        if (n->chip && chip_escribe(n, a & ~1u, (uint16_t)(v << 8 | v), a & 1 ? 0x00FF : 0xFF00)) return;
+        if (a >= 0x2FFFF0) n->p_banco = v & 7u;
+        return;
     case 0x3:
         if ((a & 0xFE0000) == 0x320000) { if (!(a & 1)) orden_sonido(n, v); return; }
         if ((a & 0xFE0000) == 0x3A0000) { if (a & 1) sistema(n, a); return; }
@@ -496,6 +510,7 @@ void ng_reinicia(struct ng *n)
     n->tim_carga = 0; n->tim_cont = TIM_PARADO;
     n->irq_vbl = n->irq_tim = 0; n->irq_ini = 1;                     /* la IRQ3 del arranque */
     n->vec_cart = 0; n->fix_cart = 0; n->pal_banco = 0; n->sombra = 0; n->p_banco = 0; n->sram_bloq = 1;
+    chip_reinicia(n);                                                /* SOMA_1406 */
     n->cmd = 0; n->resp = 0; n->nmi_on = 0; n->nmi_pend = 0;
     n->zb[0] = 0x1E; n->zb[1] = 0x0E; n->zb[2] = 0x06; n->zb[3] = 0x02;
     ng_son_reinicia(&n->son);
@@ -524,6 +539,7 @@ int ng_carga(struct ng *n, const uint8_t *rom, uint32_t tam, const uint8_t *cons
     n->lo = ng_pieza_valida(NGP_LO, pz[NGP_LO], ptam[NGP_LO]) ? pz[NGP_LO] : 0;
     /* la ROM P: la cabecera de los cartuchos dice "NEO-GEO" en $100 (al reves si los bytes estan cambiados) */
     n->p_swap = h.p > 0x108 && n->p[0x100] == 'E' && n->p[0x101] == 'N';
+    chip_elige(n, 0);                                                /* SOMA_1406_NEOGEO_CHIPS */
     n->mvs = mvs;
     ng_rtc_pon(n, 0);                                                /* SOMA_724: el reloj (la hora de verdad la pone quien carga) */
     int k = 0;
@@ -535,6 +551,9 @@ int ng_carga(struct ng *n, const uint8_t *rom, uint32_t tam, const uint8_t *cons
     ng_reinicia(n);
     return 0;
 }
+
+void ng_cartucho(struct ng *n, int v) { chip_elige(n, v != 0); chip_reinicia(n); }   /* SOMA_1406 */
+int ng_cartucho_dos(const struct ng *n) { return n->sma && (n->sma->ngh == 0x253 || n->sma->ngh == 0x256); }
 
 /* SOMA_1402_NEOGEO_BIOS */
 void ng_bios_soma(uint8_t *b, uint8_t *fx)
@@ -612,12 +631,14 @@ void ng_cuadro(struct ng *n)
 
 /* ================================================================ partidas guardadas */
 #define EST_HASTA ((uint32_t)offsetof(struct ng, p))
-uint32_t ng_estado_tam(void) { return 8 + EST_HASTA; }
+/* SOMA_1406: detras va lo del chip del cartucho. Las partidas de antes, sin esa parte, valen si el juego no lleva chip */
+#define EST_VIEJA (8 + EST_HASTA)
+uint32_t ng_estado_tam(void) { return EST_VIEJA + (uint32_t)sizeof(struct ng_chip_est); }
 uint32_t ng_estado_guarda(const struct ng *n, uint8_t *b, uint32_t cap)
 {
     uint32_t t = ng_estado_tam();
     if (cap < t) return 0;
-    uint32_t m = EST_MAGIA; cp(b, &m, 4); cp(b + 4, &t, 4); cp(b + 8, n, EST_HASTA);
+    uint32_t m = EST_MAGIA; cp(b, &m, 4); cp(b + 4, &t, 4); cp(b + 8, n, EST_HASTA); cp(b + EST_VIEJA, &n->ce, sizeof n->ce);
     return t;
 }
 int ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len)
@@ -625,11 +646,13 @@ int ng_estado_carga(struct ng *n, const uint8_t *b, uint32_t len)
     uint32_t m, t;
     if (len < 8) return -1;
     cp(&m, b, 4); cp(&t, b + 4, 4);
-    if (m != EST_MAGIA || t != ng_estado_tam() || len < t) return -1;
+    if (m != EST_MAGIA || len < t || (t != ng_estado_tam() && (t != EST_VIEJA || n->chip))) return -1;
     char tit[40]; cp(tit, b + 8 + offsetof(struct ng, titulo), sizeof tit);   /* que sea del mismo juego */
     for (int i = 0; i < 40; i++) { if (tit[i] != n->titulo[i]) return -1; if (!tit[i]) break; }
     uint16_t man[2] = { n->mandos[0], n->mandos[1] }; int mvs = n->mvs, frec = n->son.frec_salida;
     cp(n, b + 8, EST_HASTA);
+    if (t != EST_VIEJA) cp(&n->ce, b + EST_VIEJA, sizeof n->ce);
+    n->ce.base &= 0xFFFFFEu;                                         /* SOMA_1406: p16 no lee fuera de la ROM; lo demas vale cualquier cosa */
     ng_enlaza(n);
     n->mandos[0] = man[0]; n->mandos[1] = man[1]; n->mvs = mvs;
     n->titulo[sizeof n->titulo - 1] = 0;

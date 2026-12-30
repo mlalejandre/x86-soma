@@ -121,6 +121,14 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1406_NEOGEO_CHIPS -->
+### Los cartuchos de Neo Geo con chips propios (1406)
+
+- KOF 98, 99, 2000 y 2003, Garou, Metal Slug 3, 5 y X, SVC Chaos, Fatal Fury 2 y Jockey Grand Prix: SOMA imita el chip que lleva su cartucho. Los
+  cifrados, en `.neo`.
+- La capa fija puede medir 512 KB, con cambio de banco.
+- `megadrive neogeo cartucho 1|2`, para las dos versiones de Garou y de Metal Slug 3.
+
 <!-- SOMA_1405_NEOGEO_ZIP -->
 ### Los `.zip` de Neo Geo se montan como en la placa (1405)
 

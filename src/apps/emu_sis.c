@@ -493,6 +493,7 @@ static int ng_e_carga_piezas(void *e, uint8_t *rom, uint32_t tam, const uint8_t 
         rom = g_ng_juego; tam = t;
     }
     int r = ng_carga((struct ng *)e, rom, tam, pz, pt, mvs);
+    if (!r && region >= 0 && (region & EMU_NG_CART2)) ng_cartucho((struct ng *)e, 1);   /* SOMA_1406 */
     if (!r) ng_rtc_pon((struct ng *)e, emu_hora_s);                    /* SOMA_724: el reloj de la placa, en hora */
     return r;
 }

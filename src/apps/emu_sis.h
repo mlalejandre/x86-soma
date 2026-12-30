@@ -65,6 +65,7 @@ extern void (*emu_libera)(void *p);
 #define EMU_NG_AES 0x200     /* SOMA_724_BARRAS_NEOGEO: en la region de la Neo Geo: el usuario quiere AES (consola) */
 #define EMU_NG_MVS 0x400     /* o MVS (recreativa); sin ninguna, el modo es el de la BIOS que se encontro */
 #define EMU_NG_SOMA 0x800    /* SOMA_1402_NEOGEO_BIOS: la BIOS de SOMA aunque haya otra (sin ninguna, se usa siempre) */
+#define EMU_NG_CART2 0x1000  /* SOMA_1406_NEOGEO_CHIPS: el otro cartucho de Garou o Metal Slug 3 (ng_cartucho) */
 enum { EI_DIF1 = 1, EI_DIF2 = 2, EI_BN = 4, EI_PADDLES = 8, EI_HAY = 16 };     /* EI_HAY: la consola tiene interruptores */
 #define EX_PADDLES 0x100u                                    /* extra del 2600: paddles en el puerto 1; bits 0-7, su posicion */
 #define EX_TECLA   0x200u                                    /* SOMA_704: bits 16-19, la tecla del teclado numerico (0-9, 10 *, 11 #, 15 nada) */

@@ -35,6 +35,15 @@ struct ng_neo {                           /* la cabecera de un .neo, ya leida */
     char nombre[34], fabricante[18];
 };
 
+/* SOMA_1406_NEOGEO_CHIPS: lo que recuerda el chip del cartucho (va en las partidas, detras de lo demas: ng_chip.inc) */
+struct ng_chip_est {
+    uint32_t base;                        /* SMA y PVC: donde empieza el banco en la ROM P */
+    uint32_t cuenta, ct0;                 /* Metal Slug X: el bit por el que va; Fatal Fury 2: el PRO-CT0 */
+    uint16_t azar, orden, tapa, resto;    /* SMA: el generador; Metal Slug X: la orden; KOF 98: que se ve en $100 */
+    uint16_t ram[0x1000];                 /* PVC y Jockey GP */
+};
+struct ng_sma;
+
 struct ng {
     struct m68k cpu;
     struct z80 z;
@@ -66,6 +75,9 @@ struct ng {
     const uint8_t *p, *s, *m, *c, *bios, *sfix, *sm1, *lo;
     uint32_t p_tam, s_tam, m_tam, c_tam;
     int p_swap, bios_swap;                /* ROM con los bytes de cada palabra cambiados (como las da MAME) */
+    int chip, fija_tipo;                  /* SOMA_1406: el chip del cartucho y como cambia de banco la capa fija (0: no cambia) */
+    const struct ng_sma *sma;
+    struct ng_chip_est ce;
     int c_cd;                             /* SOMA_715_NEOGEO_CD: los sprites en el orden de la RAM del CD (y la capa fija, la de RAM) */
     struct ng_neo neo;
     struct ng_rom_v v;                    /* SOMA_693: la ROM de las muestras ADPCM */
@@ -101,6 +113,9 @@ int  ng_neo_cabecera(const uint8_t *r, uint32_t tam, struct ng_neo *h);
 /* rom: el .neo entero; piezas[NGP_*] y su tam: la BIOS (las que falten, 0). 0 si se puede jugar; -1 no es un .neo;
  * -2 falta la BIOS. */
 int  ng_carga(struct ng *n, const uint8_t *rom, uint32_t tam, const uint8_t *const *piezas, const uint32_t *ptam, int mvs);
+/* SOMA_1406: hay dos NEO-SMA distintos de Garou y de Metal Slug 3 con el mismo numero de juego: v = 0 (el corriente) o 1. Tras ng_carga */
+void ng_cartucho(struct ng *n, int v);
+int  ng_cartucho_dos(const struct ng *n);   /* 1 si este juego tiene los dos */
 void ng_reinicia(struct ng *n);
 /* SOMA_724: pone el reloj de la placa (segundos desde 1970 en hora local; 0 = 1/1/2026) */
 void ng_rtc_pon(struct ng *n, int64_t seg);

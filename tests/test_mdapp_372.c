@@ -1162,6 +1162,9 @@ int main(int argc, char **argv)
               o[0] = 0; md_cmd("neogeo bios soma", o, sizeof o); CK(strstr(o, "BIOS de SOMA") && ng_pref(&EMU_NG) == (EMU_NG_MVS | EMU_NG_SOMA) && ng_pref(&EMU_MD) == 0, "SOMA_1402: megadrive neogeo bios soma");
               g_ng_soma = g_ng_modo = 0; g_conf_listo = 0; conf_carga(); CK(g_ng_soma == 1 && g_ng_modo == 2, "SOMA_1402: y se guarda");
               o[0] = 0; md_cmd("neogeo bios mia", o, sizeof o); CK(!g_ng_soma && strstr(o, "tu BIOS"), "SOMA_1402: y la del jugador");
+              o[0] = 0; md_cmd("neogeo cartucho 2", o, sizeof o); CK(strstr(o, "cartucho 2") && (ng_pref(&EMU_NG) & EMU_NG_CART2), "SOMA_1406: megadrive neogeo cartucho 2");
+              g_ng_cart2 = g_ng_modo = 0; g_conf_listo = 0; conf_carga(); CK(g_ng_cart2 == 1 && !g_ng_soma && g_ng_modo == 2, "SOMA_1406: y se guarda");
+              o[0] = 0; md_cmd("neogeo cartucho 1", o, sizeof o); CK(!g_ng_cart2 && !strstr(o, "cartucho 2"), "SOMA_1406: y el corriente");
               o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); }
             g_ng_modo = 0; { const char *b = "IMAGEN 0\nNEOGEO 2\n"; vfs_write(CONF_IMG, b, (uint32_t)strlen(b)); }
             g_init = 0; g_conf_listo = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");   /* SOMA_913: como al arrancar otra vez */
