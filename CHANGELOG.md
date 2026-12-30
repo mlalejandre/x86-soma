@@ -121,6 +121,12 @@ servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 ### RTVE con su menú y errores que las webs entienden (1324)
 
 - SOMA se presenta como un navegador parecido a Chrome: RTVE muestra su menú y WhatsApp Web se abre hasta el código QR. Las páginas sin letra propia salen como en Chrome, y las webs hechas con jQuery encuentran lo que buscan.
+<!-- SOMA_1405_NEOGEO_ZIP -->
+### Los `.zip` de Neo Geo se montan como en la placa (1405)
+
+- 71 juegos que se montaban mal desde el `.zip` ya quedan bien: Metal Slug, KOF 94 y 95, Samurai Shodown II y III, Art of Fighting...
+- Si el juego viene cifrado, SOMA lo dice en vez de abrirlo con los gráficos estropeados.
+
 <!-- SOMA_1404_COMPLETA_TURNO -->
 ### Guardar o pausar a pantalla completa no congela SOMA (1404)
 

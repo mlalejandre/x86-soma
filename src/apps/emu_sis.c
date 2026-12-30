@@ -482,7 +482,7 @@ static int ng_e_carga_piezas(void *e, uint8_t *rom, uint32_t tam, const uint8_t 
         static struct ngz_ent x[NGZ_MAX];
         int nx = ngz_lista(rom, tam, x, NGZ_MAX);
         uint32_t t = nx > 0 ? ngz_tam_neo(x, nx) : 0, ta = nx > 0 ? ngz_tam_aux(x, nx) : 0;
-        if (!t || t > NG_ROM_MAX || !emu_reserva) return -1;
+        if (!t || t > NG_ROM_MAX || ngz_cifrado(x, nx) || !emu_reserva) return -1;   /* SOMA_1405: cifrado: antes se abria con los graficos hechos ruido */
         g_ng_juego = (uint8_t *)emu_reserva(t);
         uint8_t *aux = (uint8_t *)emu_reserva(ta ? ta : 1);
         char nombre[33]; { const char *b = ruta ? ruta : ""; for (const char *q = b; *q; q++) if (*q == '/') b = q + 1;
@@ -544,6 +544,7 @@ static const char *ng_no_juega(const uint8_t *rom, uint32_t tam)
         static struct ngz_ent x[NGZ_MAX]; int nx = ngz_lista(rom, tam, x, NGZ_MAX);
         if (nx <= 0) return "El .zip est\303\241 da\303\261ado.";
         if (!ngz_tam_neo(x, nx)) return "En ese .zip no est\303\241n todos los chips de un juego de Neo Geo (o est\303\241n cifrados).";
+        if (ngz_cifrado(x, nx)) return "Este juego trae los chips cifrados en el .zip y SOMA no los descifra. Conv\303\255rtelo a .neo y se podr\303\241 abrir.";   /* SOMA_1405 */
         return "Un chip del .zip no cuadra con su CRC, o no cabe.";   /* SOMA_1402: la BIOS ya no falta nunca */
     }
     if (ng_neo_cabecera(rom, tam, &h)) return "No es un archivo .neo completo.";

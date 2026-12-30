@@ -36,7 +36,7 @@ int main(int argc, char **argv)
     CK(ngz_es_zip(zip, nz) && ngz_parece_juego(zip, nz) && !ngz_parece_juego(bzip, nbz), "el juego parece de Neo Geo y neogeo.zip no");
     CK(ngz_busca(e, ne, "692-P1.P1") && !ngz_busca(e, ne, "692-p3.p3"), "buscar sin distinguir mayusculas");
     uint32_t t = ngz_tam_neo(e, ne);
-    CK(t == 4096u + 0x180000u + 0x20000u + 0x10000u + 0x4000u + 0x1000u, "tamano montado %u", t);
+    CK(t == 4096u + 0x100000u + 0x20000u + 0x10000u + 0x4000u + 0x1000u, "tamano montado %u", t);
     uint8_t *m = malloc(t), *aux = malloc(ngz_tam_aux(e, ne));
     CK(ngz_arma_neo(zip, nz, e, ne, m, t, aux, ngz_tam_aux(e, ne), "prueba") == 0, "se monta");
     /* la C entrelazada otra vez y la S tal cual: iguales a las del .neo */
@@ -44,6 +44,8 @@ int main(int argc, char **argv)
     const uint8_t *c1 = neo + 4096 + h1.p + h1.s + h1.m + h1.v1 + h1.v2, *c2 = m + 4096 + h2.p + h2.s + h2.m + h2.v1 + h2.v2;
     CK(h2.c == h1.c && !memcmp(c1, c2, h1.c), "la ROM C, entrelazada igual");
     CK(!memcmp(neo + 4096 + h1.p, m + 4096 + h2.p, h1.s), "la ROM S igual");
+    int pmal = h1.p != h2.p; for (uint32_t i = 0; !pmal && i < h1.p; i++) pmal = neo[4096 + i] != m[4096 + (i ^ 1u)];
+    CK(!pmal, "la ROM P, con p2 detras de p1, igual que la del .neo");   /* SOMA_1405_NEOGEO_ZIP: antes p2 iba al mega siguiente */
     CK(h2.v1 == 0x4000 && h2.v2 == 0, "V1 con v1 y v2 seguidos");
     CK(m[4096 + 0x200] == 0xFC && m[4096 + 0x201] == 0x33, "la P sigue con los bytes cambiados (la detecta ng_carga)");
 
