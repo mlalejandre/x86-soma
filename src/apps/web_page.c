@@ -573,6 +573,12 @@ static int svg_ratio_only(const char *d, uint32_t n)
 #include "../core/web_anillo.h"
 #include "web_vivos.inc"   /* SOMA_1113_TROZOS */
 static void foto_ya(struct wpage *p, struct wp_img *e); static void foto_ahora(struct wpage *p, struct wp_img *e);
+/* SOMA_1336_ZOOM_QUIETO: una foto que ya se veia y se ha vuelto a pedir para verla mas grande (SOMA_1325) no se pierde si esta vez la red falla: se queda la que habia */
+static int foto_se_queda(struct wpage *p, struct wp_img *e)
+{
+    if (!e->px || e->w <= 0 || e->h <= 0) return 0;
+    e->state = 2; e->redraws = 9; p->img_ok++; return 1;
+}
 static int img_cb_u(struct wpage *p, const char *src, struct wimginfo *o, char *u)
 {
     if (!src || !*src || wu_startsi(src, "about:") || wu_startsi(src, "javascript:")) { o->state = 3; return 0; }
@@ -965,7 +971,7 @@ static int soma151_collect(struct wpage *p)
         else {
             char why[64]; const char *w = rc == -13 ? "cancelada" : (rs.err[0] ? rs.err : (rc ? "error de red" : "estado HTTP"));
             if (rc && rc != -13 && !rs.err[0]) { uint32_t k = wu_copy(why, "error de red rc=", sizeof why); k += (uint32_t)wu_itoa(rc, why + k); why[k] = 0; w = why; }
-            e->state = 3; img_note_fail(p, e->url, w, rs.status, rs.len);
+            if (!foto_se_queda(p, e)) { e->state = 3; img_note_fail(p, e->url, w, rs.status, rs.len); }
         }
     }
     wn_free(&rs);
@@ -1173,7 +1179,7 @@ static int img_load_index(struct wpage *p, int i)
         else wn_free(&r2);
     }
     if (lr == 0 && rs.body && rs.status >= 200 && rs.status < 300) img_decode_into(p, &p->imgs[i], (const uint8_t *)rs.body, rs.len);
-    else { p->imgs[i].state = 3; img_note_fail(p, e->url, rs.err[0] ? rs.err : (lr ? "error de red" : "estado HTTP"), rs.status, rs.len); }
+    else if (!foto_se_queda(p, e)) { p->imgs[i].state = 3; img_note_fail(p, e->url, rs.err[0] ? rs.err : (lr ? "error de red" : "estado HTTP"), rs.status, rs.len); }
     wn_free(&rs);
     return 1;
 }
@@ -1416,7 +1422,7 @@ static int dl_collect(struct wpage *p)
                 e->state = 1; p->img_pending++;
                 e->retry_at = (uint32_t)web_now_ms() + (e->tries < 2 ? 400u : 1500u); if (!e->retry_at) e->retry_at = 1;   /* SOMA_345: con espera */
             }
-            else { e->state = 3; img_note_fail(p, e->url, j->rs.err[0] ? j->rs.err : (j->rc ? "error de red" : "estado HTTP"), j->rs.status, j->rs.len); }
+            else if (!foto_se_queda(p, e)) { e->state = 3; img_note_fail(p, e->url, j->rs.err[0] ? j->rs.err : (j->rc ? "error de red" : "estado HTTP"), j->rs.status, j->rs.len); }
             did = 1;
         }
 #if defined(SOMA_HILOS)
@@ -1990,7 +1996,10 @@ static void elige_img(struct wpage *p, struct wnode *n)
     const char *src = wd_attr(n, "src"), *ss = wd_attr(n, "srcset"); int dens = 0, pic = n->parent && n->parent->tag == WT_PICTURE;
     if (!pic && !ss && src && !src_is_placeholder(src) && !ext_unsupported(src)) { n->isrc = 0; n->idens = 0; return; }
     char pick[WN_URL_MAX];
-#define ANCHO(e) (wd_attr(e, "sizes") && !wu_startsi(wd_attr(e, "sizes"), "auto") ? wc_sizes(wd_attr(e, "sizes"), LVW(p), LVH(p)) : n->box && (n->flags & WNF_INDOC) && n->box->w > 1 && wd_attr(e, "sizes") ? n->box->w : p->vw)
+    /* SOMA_1336_ZOOM_ENTERO: en medidas de la pagina, sin el zoom. Con el zoom dentro, cada paso de la pinza elegia otro archivo (la foto desaparecia mientras llegaba el nuevo y todo
+     * se movia), y la que tocaba salia sin ampliar. El zoom se le pone despues, como a todas (img_zoom, en web_layout.c) */
+#define SINZ(v) (g_wc_zoom == 100 ? (v) : (int)((int64_t)(v) * 100 / g_wc_zoom))
+#define ANCHO(e) (wd_attr(e, "sizes") && !wu_startsi(wd_attr(e, "sizes"), "auto") ? SINZ(wc_sizes(wd_attr(e, "sizes"), LVW(p), LVH(p))) : n->box && (n->flags & WNF_INDOC) && n->box->w > 1 && wd_attr(e, "sizes") ? SINZ(n->box->w) : SINZ(LVW(p)))
     if (pic) for (struct wnode *s = n->parent->first; s && s != n; s = s->next) {
         if (s->type != WN_ELEM || s->tag != WT_SOURCE) continue;
         const char *ty = wd_attr(s, "type"), *me = wd_attr(s, "media"); if (ty && (wu_findi(ty, "avif") || wu_findi(ty, "heic") || wu_findi(ty, "jxl"))) continue;   /* SOMA_180: webp y svg si */
@@ -2005,6 +2014,7 @@ static void elige_img(struct wpage *p, struct wnode *n)
     }
     isrc_pon(p, n, 0, 0);
 #undef ANCHO
+#undef SINZ
 }
 static void radio_select(struct wpage *p, struct wnode *r);
 static void prep_dom(struct wpage *p, int imgs_only)

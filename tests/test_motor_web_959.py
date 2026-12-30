@@ -364,6 +364,22 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1336"):                                                        # SOMA_1336_ZOOM_ENTERO: con zoom (o ampliando con los dedos) todo crece lo mismo, nada se anima por eso, y cada foto sigue con su archivo
+    r = [x for x in motor("1336/quieto.html", "-w", "1200", "-h", "800", "-t", "500", "-q", "-e", "mide()", "-Z", "200,0,0", "-e", "mide()", "-e", "document.getElementById('b').className='x';mide()", "-t", "500", "-e", "mide()").split("\n") if x.startswith("a ")]
+    di(r[:3] == ["a 400x100 b 200 f a.png 30 g a.png", "a 800x200 b 400 f a.png 60 g a.png", "a 800x200 b 400 f a.png 60 g a.png"], "cambiar el zoom no pone en marcha las transiciones ni cambia de foto", str(r[:3]))
+    try: v = int(r[3].split()[3]); di(480 < v < 800, "las transiciones de la pagina siguen yendo", r[3])
+    except (IndexError, ValueError): di(0, "las transiciones de la pagina siguen yendo", str(r))
+    def med(*z): return dict((x.split("=")[0], tuple(int(v) for v in x.split("=")[1].split("x"))) for x in (motor("1336/medidas.html", "-w", "1200", "-h", "800", "-t", "700", "-q", *z, "-e", "m()").strip().split("\n") or [""])[-1].split() if "=" in x)
+    a1 = med(); a2 = med("-Z", "200,0,0"); mal_ = [(k, a1[k], a2.get(k)) for k in a1 if k not in a2 or abs(a2[k][0] - 2 * a1[k][0]) > max(2, a1[k][0] // 12) or abs(a2[k][1] - 2 * a1[k][1]) > max(2, a1[k][1] // 12)]
+    di(len(a1) >= 45 and not mal_, "al 200 %, cada cosa mide el doble", "%d cosas; %s" % (len(a1), mal_[:5]))
+    with tempfile.TemporaryDirectory() as d:
+        def punto(f, x, y): b = Path(d, f).read_bytes(); m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+(\d+)\s", b); w = int(m.group(1)); i = m.end() + (y * w + x) * 3; return tuple(b[i:i + 3])
+        for z, k in (((), 1), (("-Z", "200,0,0"), 2), (("-Z", "350,0,0"), 3.5)):
+            f = d + "/f.ppm"; motor("1336/fondos.html", "-w", "1200", "-h", "800", "-t", "500", "-q", *z, "-o", f, "-t", "900", "-o", f, "-t", "500", "-o", f)
+            try: v = [punto("f.ppm", int(x * k), int(y * k)) for x, y in ((10, 10), (90, 40), (10, 60), (150, 60), (10, 130), (150, 130), (10, 160), (70, 160), (150, 160))]
+            except (OSError, AttributeError, IndexError, ValueError) as e: v = [str(e)[:60]]
+            am, ro, ve, az, bl = (200, 200, 0), (255, 0, 0), (0, 160, 0), (0, 0, 255), (255, 255, 255)
+            di(v == [am, am, ro, ve, az, am, ro, ve, bl], "los fondos y los iconos recortados de una lamina, al %d %%" % (k * 100), str(v))
 if toca("1335"):                                                        # SOMA_1335_FIJOS: ampliada con los dedos, lo fijo y lo pegajoso van con la ventana de colocar: se quedan atras al bajar y vuelven al empujarla; lo que se pinta, donde dice la pagina
     with tempfile.TemporaryDirectory() as d:
         r = motor("1335/fijos.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-e", "va(0,1000)", "-Z", "200,0,0", "-e", "va(0,0)", "-e", "va(0,300)", "-e", "va(0,2000)", "-o", d + "/a.ppm", "-e", "va(0,1500)", "-e", "va(0,1000)", "-o", d + "/b.ppm",

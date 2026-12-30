@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>al ampliar, nada se mueve solo</title>
+<style>body{margin:0}#a{width:400px;height:100px;min-height:50px;background:#c22;transition:all 3s}#b{width:200px;height:40px;background:#22c;transition:width 2s linear}#b.x{width:600px}img{display:block}</style>
+<div id=a></div><div id=b></div>
+<img id=f srcset="a.png 300w, b.png 600w" sizes="300px" src="a.png"><picture><source srcset="a.png 1x, b.png 2x"><img id=g src="a.png"></picture>
+<script>function w(i){return Math.round(document.getElementById(i).getBoundingClientRect().width)}
+function cual(i){var e=document.getElementById(i);return String(e.currentSrc||e.src).slice(-5)+(e.complete&&e.naturalWidth?'':' SIN CARGAR')}
+function mide(){return 'a '+w('a')+'x'+Math.round(document.getElementById('a').getBoundingClientRect().height)+' b '+w('b')+' f '+cual('f')+' '+w('f')+' g '+cual('g')}</script>

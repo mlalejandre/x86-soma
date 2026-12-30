@@ -1133,6 +1133,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **El bloqueo total del navegador, arreglado** (dos hilos recogían a la vez el proceso terminado); las letras de las webs ya no se agotan tras una tarde de uso; herramientas de desgaste ([1333](docs/PARCHE_1333_DESGASTE.md)). <!-- SOMA_1333_DESGASTE -->
 - **Pinza de dos dedos en la pantalla táctil** para ampliar y reducir la web (100 a 500 %), con la página siguiendo a los dedos en cada cuadro ([1334](docs/PARCHE_1334_PINZA.md)). <!-- SOMA_1334_PINZA -->
 - Con la web ampliada con los dedos, **lo fijo y lo pegajoso se quedan atrás** al moverse por la página y vuelven al llegar al borde ([1335](docs/PARCHE_1335_FIJOS.md)). <!-- SOMA_1335_FIJOS -->
+- Con zoom **todo crece igual** (fotos, fondos, iconos de lámina, lienzos, formularios) y nada se anima por ampliar; `tools/banco_web/pinza.py` compara cada web al 100 % y ampliada ([1336](docs/PARCHE_1336_ZOOM_ENTERO.md)). <!-- SOMA_1336_ZOOM_ENTERO -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

@@ -91,7 +91,7 @@ struct wpage {
     struct wpage *marco_sobre, *marco_foco, *marco_cap;                 /* de los suyos: el que tiene el raton, el teclado y el boton pulsado */
     struct wnode *bar_n; int bar_toma; uint8_t bar_eje;   /* SOMA_988: la barra de una caja que se esta moviendo */
     int smil_n; uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
-    uint32_t hojas_vis, imgs_vis; const void *hojas_d, *imgs_d; uint64_t imgs_lay; int imgs_w, imgs_h, imgs_z;      /* SOMA_1298_RATON: con que se miraron la ultima vez */
+    uint32_t hojas_vis, imgs_vis; const void *hojas_d, *imgs_d; uint64_t imgs_lay; int imgs_w, imgs_h, imgs_z, an_zoom, an_salta /* SOMA_1336: el zoom con el que se miraron las transiciones; 1: acaba de cambiar */;      /* SOMA_1298_RATON: con que se miraron la ultima vez */
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t; int tp_oye; uint32_t tp_n; int tp_p; uint64_t t_pinta, nav_tc, nav_t1; uint32_t nav_n; int nav_h2, nav_estado;   uint64_t carga_lim, t_mano, t_ocio;   /* t_mano: la ultima vez que la persona movio, pulso o rodo; t_ocio: la ultima recogida en un rato libre (SOMA_1004) */   /* SOMA_1001_TIEMPOS; carga_lim: el load esta por avisar y, como mucho, entonces */
     uint8_t cede;                       /* SOMA_1302: que tareas han cedido el turno anterior */
       /* SOMA_962_VISTA: ver cuadro() */

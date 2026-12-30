@@ -88,6 +88,8 @@ static void an_lee(struct wtramo *t, const struct wstyle *st, int i, int64_t now
     s = wc_an_de(st, 7, i, &n); int q = s && n == 6 && (*s == 'p' || *s == 'P');
     if (q && !t->quieto) { t->local = t->nuevo ? 0 : now - t->t0; t->quieto = 1; } else if (!q && t->quieto) { t->t0 = now - t->local; t->quieto = 0; }
 }
+/* SOMA_1336_ZOOM_QUIETO: al cambiar el zoom o ampliar con los dedos todas las medidas cambian a la vez, pero para la pagina no ha cambiado nada: no es motivo para
+ * una transicion (con «transition: all» los bloques se iban estirando poco a poco hasta su tamano nuevo). Las que estaban a medias se dan por acabadas (an_salta, en an_antes) */
 static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini)
 {
     struct wpage *p = (struct wpage *)ud; struct wmov *m = n->mov; int64_t now = p->an_ahora; int na = wc_an_n(st), tr = wc_tr_hay(st);
@@ -98,6 +100,7 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
     m->vuelta = p->an_vuelta;
     static struct wstyle V; static struct wsvgp VS; int antes = m->visto; wc_svp_atributos(p->css, n, st); uint64_t g = antes ? wc_difiere(&m->base, st) : ini ? wc_difiere(ini, st) : 0;
     p->an_nueva = 1;
+    if (p->an_salta && antes) { g = 0; for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 1) tr_quita(p, m, t, 1); } }      /* SOMA_1336_ZOOM_QUIETO */
     if (g) {                                                             /* algo ha cambiado: lo que tenga transicion va desde lo que se ve ahora */
         wc_est_copia(&V, &VS, antes ? &m->base : ini); uint64_t van = wc_mezclable(&V, st, g); struct wtramo *ult = 0; for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 1) ult = t;
         for (struct wtramo *t = m->t; t && t->clase == 1; t = t->sig) if (t->g & g) (void)tr_pone(p, m, t, now, &V, par, 0);
@@ -141,7 +144,7 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
 static void pide_col(struct wpage *p, struct wnode *n, int sub);
 static void pide_est(struct wpage *p, struct wnode *n, int sub) { wc_inc_marca(n, sub); if (!p->need_style) p->need_style = 2; }   /* SOMA_994: basta con el (y con lo que hereden de el) */
 static int an_quieto(void *ud, struct wnode *n) { struct wmov *m = n->mov; if (m->t) return 0; m->vuelta = ((struct wpage *)ud)->an_vuelta; return 1; }
-static void an_antes(struct wpage *p) { wc_mov_quieto = an_quieto; p->an_vuelta++; p->an_ahora = (int64_t)now_ms(); wc_anima(p->css, an_nodo, p); }
+static void an_antes(struct wpage *p) { wc_mov_quieto = an_quieto; p->an_vuelta++; p->an_ahora = (int64_t)now_ms(); p->an_salta = p->an_zoom && p->an_zoom != g_wc_zoom; p->an_zoom = g_wc_zoom; wc_anima(p->css, an_nodo, p); }
 static void an_despues(struct wpage *p)
 {
     for (struct wmov *m = p->movs, *s; m; m = s) { s = m->sig; if (m->vuelta != p->an_vuelta) { struct wnode *n = m->n; if (!(n->flags & WNF_INDOC)) { for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 3) { m->visto = 0; n = 0; break; } } if (n) mov_quita(p, m, 1); } }   /* ya no esta, o ya no tiene nada */

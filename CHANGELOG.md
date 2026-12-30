@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1336_ZOOM_ENTERO -->
+### Con zoom, todo crece igual (1336)
+
+- Al ampliar una web (con los dedos o con Ctrl +) había cosas que se quedaban pequeñas: fotos sin tamaño puesto, fondos, iconos, gráficas, casillas. Y otras se movían solas: bloques que se estiraban poco a poco y fotos que desaparecían un momento. Ahora la página ampliada es la misma, más grande.
+
 <!-- SOMA_1335_FIJOS -->
 ### Con la web ampliada, las cabeceras ya no tapan (1335)
 

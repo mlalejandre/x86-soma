@@ -227,16 +227,26 @@ static const char *norm_text(struct wlay *L, const char *s, uint32_t n, const st
 }
 
 /* ---- enlace con el cargador: lectura de imagen ---- */
+/* SOMA_1336_ZOOM_ENTERO: lo que mide una imagen por si misma (w, h) tambien va con el zoom, como todas las medidas de la pagina: una foto sin tamano puesto, o un fondo, se quedaban
+ * como eran mientras lo de alrededor crecia (y los iconos recortados de una lamina salian vacios). Los puntos que tiene de verdad siguen en pw, ph */
+static int zpx(int v) { const int z = g_wc_zoom != 100 && (!g_wc_zoom_owner || g_wc_zoom_owner()) ? g_wc_zoom : 100; return z == 100 ? v : (int)((int64_t)v * z / 100); }      /* una medida fija de la pagina, con el zoom */
+static int img_zoom(struct wimginfo *o, int r)
+{
+    if (o->w <= 0 || o->h <= 0) return r;
+    if (o->px && (o->pw <= 0 || o->ph <= 0)) { o->pw = o->w; o->ph = o->h; }
+    o->w = wmax(1, zpx(o->w)); o->h = wmax(1, zpx(o->h));
+    return r;
+}
 static int img_info_need(struct wlay *L, const char *url, struct wimginfo *o, int need, int fw, int fh)
 {
     memset(o, 0, sizeof(*o)); o->need_size = need; o->fixed_w = fw > 0 ? fw : -1; o->fixed_h = fh > 0 ? fh : -1; if (!L->img_cb || !url || !*url) return 0;
-    return L->img_cb(L->img_ud, url, o);
+    return img_zoom(o, L->img_cb(L->img_ud, url, o));
 }
 static int img_info(struct wlay *L, const char *url, struct wimginfo *o)
 {
     memset(o, 0, sizeof(*o)); if (!L->img_cb || !url || !*url) return 0;
     o->painting = L->painting;
-    return L->img_cb(L->img_ud, url, o);
+    return img_zoom(o, L->img_cb(L->img_ud, url, o));
 }
 
 struct wcont { const struct wnode *hueco;
@@ -798,45 +808,45 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         if (src && img_info_need(L, src, &ii, w < 0 || h < 0, w, h) && ii.state == 2 && ii.w > 0 && ii.h > 0) { nw = ii.w; nh = ii.h; aspect = 1; if (n->idens > 0) { nw = wmax(1, (int)((int64_t)nw * 1000 / n->idens)); nh = wmax(1, (int)((int64_t)nh * 1000 / n->idens)); }
             if (ii.ratio_only && w < 0 && h < 0 && !wl181_off()) w = intr ? 0 : wmax(0, cbw - hextra(b));   /* SOMA_188: SVG solo con proporcion: ancho disponible; SOMA_1126: lo que se ajusta a su contenido no cuenta con el (antes, 300: los iconos salian enormes) */
         }
-        else if (src && ii.state == 3 && n->tag != WT_SVG) { const char *alt = wd_attr(n, "alt"); nw = alt ? textw(s, alt, wu_strlen(alt)) + 4 : 0; nh = alt && *alt ? lh + 2 : 0; if (w < 0 && h < 0 && !alt) { nw = 16; nh = 16; } }
+        else if (src && ii.state == 3 && n->tag != WT_SVG) { const char *alt = wd_attr(n, "alt"); nw = alt ? textw(s, alt, wu_strlen(alt)) + 4 : 0; nh = alt && *alt ? lh + 2 : 0; if (w < 0 && h < 0 && !alt) { nw = zpx(16); nh = zpx(16); } }
         else if (w < 0 && h < 0) { nw = 0; nh = 0; }
-        if (n->tag == WT_SVG && !(ar_w > 0)) { nw = 300; nh = 150; aspect = 0; }      /* SOMA_1126: sin viewBox ni medidas, 300 x 150 */
+        if (n->tag == WT_SVG && !(ar_w > 0)) { nw = zpx(300); nh = zpx(150); aspect = 0; }      /* SOMA_1126: sin viewBox ni medidas, 300 x 150 */
         if (!aspect && ar_w > 0 && ar_h > 0) { nw = ar_w; nh = ar_h; aspect = 1; if (src && w < 0 && h < 0 && n->tag != WT_SVG) { nw = nh = 0; } }
         break; }
     /* SOMA_1299_IMAGENES: en un <canvas>, width y height dicen cuantos puntos tiene, no lo que ocupa: si el CSS pone un lado, el otro sale de la proporcion (antes, con
      * "width: 100%" se quedaba con el alto del atributo y todo lo dibujado salia estirado) */
-    case CTL_CANVAS: { const char *a = wd_attr(n, "width"), *c = wd_attr(n, "height"); nw = a && wu_isdigit(*a) ? wclamp(wu_atoi(a), 0, 32767) : 300; nh = c && wu_isdigit(*c) ? wclamp(wu_atoi(c), 0, 32767) : 150; aspect = nw > 0 && nh > 0; break; }
+    case CTL_CANVAS: { const char *a = wd_attr(n, "width"), *c = wd_attr(n, "height"); nw = zpx(a && wu_isdigit(*a) ? wclamp(wu_atoi(a), 0, 32767) : 300); nh = zpx(c && wu_isdigit(*c) ? wclamp(wu_atoi(c), 0, 32767) : 150); aspect = nw > 0 && nh > 0; break; }      /* SOMA_1336: lo que ocupa va con el zoom; sus puntos, no */
     case CTL_TEXT: case CTL_PASSWORD: {
         const char *sz = wd_attr(n, "size"); int c = sz ? wclamp(wu_atoi(sz), 1, 200) : 20;
         if (wl181_off()) { nw = c * ((wf_cp_adv64('0', px, fontfl(s)) * 87 / 100 + 32) >> 6); nh = lh; break; }
         /* SOMA_188: como Chrome (LayoutTextControlSingleLine): size x ancho medio + (ancho maximo - ancho medio), medido con Liberation Sans */
         if (s->mono) nw = ((c - 1) * px * 602 + px * 1700 + 500) / 1000; else nw = ((c - 1) * px * 574 + px * 2190 + 500) / 1000;
         nh = lh; break; }
-    case CTL_CHECK: case CTL_RADIO: nw = nh = s->sin_ap ? 0 : 13; break;
+    case CTL_CHECK: case CTL_RADIO: nw = nh = s->sin_ap ? 0 : zpx(13); break;
     case CTL_LISTA: lista_mide(n, s, &nw, &nh); break;
     case CTL_FECHA: nw = fecha_ancho(wl_tipo_fecha(n), s); nh = lh + 2; break;
     case CTL_BARRA: nw = n->tag == WT_PROGRESS ? px * 10 : px * 5; nh = px; break;
     case CTL_BTN_INPUT: { char tt[400]; const char *t = ctl_mayus(s, wl_ctl_text(n), tt, sizeof tt); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
-    case CTL_RANGE: nw = 129; nh = 16; break;
-    case CTL_COLOR: nw = 38; nh = 15; break;
-    case CTL_FILE: { const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); nw = 260; nh = lh; if (k) { int a, d; txt_metrics(k, &a, &d); int q = a + d + lenv(&k->padding[0], 0, 0) + lenv(&k->padding[2], 0, 0) + k->border_w[0] + k->border_w[2] + lenv(&k->margin[0], 0, 0) + lenv(&k->margin[2], 0, 0); if (q > nh) nh = q; nw = textw(k, wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", wd_attr(n, "multiple") ? 15 : 14) + lenv(&k->padding[1], 0, 0) + lenv(&k->padding[3], 0, 0) + k->border_w[1] + k->border_w[3] + lenv(&k->margin[1], 0, 0) + lenv(&k->margin[3], 0, 0) + textw(s, "Ning\303\272n archivo seleccionado", 28) + 2; } break; }                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
+    case CTL_RANGE: nw = zpx(129); nh = zpx(16); break;
+    case CTL_COLOR: nw = zpx(38); nh = zpx(15); break;
+    case CTL_FILE: { const struct wstyle *k = wc_parte(L->css, s, PT_ARCHIVO); nw = zpx(260); nh = lh; if (k) { int a, d; txt_metrics(k, &a, &d); int q = a + d + lenv(&k->padding[0], 0, 0) + lenv(&k->padding[2], 0, 0) + k->border_w[0] + k->border_w[2] + lenv(&k->margin[0], 0, 0) + lenv(&k->margin[2], 0, 0); if (q > nh) nh = q; nw = textw(k, wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo", wd_attr(n, "multiple") ? 15 : 14) + lenv(&k->padding[1], 0, 0) + lenv(&k->padding[3], 0, 0) + k->border_w[1] + k->border_w[3] + lenv(&k->margin[1], 0, 0) + lenv(&k->margin[3], 0, 0) + textw(s, "Ning\303\272n archivo seleccionado", 28) + 2; } break; }                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
     case CTL_SELECT: {
         int mx = ancho_opciones(n, s);
         if (wl181_off()) { nw = (mx ? mx : 40) + 22; nh = lh; break; }
-        { const int a = asc_de(s), d = dsc_de(s); if (s->sin_ap) { nw = mx ? mx : 40; nh = a + d; break; }      /* SOMA_1303: el alto es el de la letra, diga lo que diga line-height; 4 delante, y detras la flecha */
-        nw = (mx ? mx : 40) + 20; nh = a + d + 2; break; } }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */
+        { const int a = asc_de(s), d = dsc_de(s); if (s->sin_ap) { nw = mx ? mx : zpx(40); nh = a + d; break; }      /* SOMA_1303: el alto es el de la letra, diga lo que diga line-height; 4 delante, y detras la flecha */
+        nw = (mx ? mx : zpx(40)) + zpx(20); nh = a + d + zpx(2); break; } }   /* SOMA_188: sin relleno de UA (como Chrome): hueco de la flecha y margen interno */
     case CTL_TEXTAREA: {
         const char *cs = wd_attr(n, "cols"), *rs = wd_attr(n, "rows"); int cols = cs ? wclamp(wu_atoi(cs), 1, 300) : 20, rows = rs ? wclamp(wu_atoi(rs), 1, 100) : 2;
         if (wl181_off()) { nw = cols * ((wf_cp_adv64('0', px, fontfl(s)) * 87 / 100 + 32) >> 6); nh = rows * lh; break; }
-        nw = cols * (s->mono ? (px * 602 + 500) / 1000 : (px * 574 + 500) / 1000) + 15; nh = rows * lh;
+        nw = cols * (s->mono ? (px * 602 + 500) / 1000 : (px * 574 + 500) / 1000) + zpx(15); nh = rows * lh;
         if (s->campo_auto) { const char *t = wl_ctl_text(n); if (!*t && wd_attr(n, "placeholder")) t = wd_attr(n, "placeholder"); int k = campo_filas(n, t, wmax(8, w >= 0 ? w : cbw > 0 ? cbw - b->pl - b->pr - b->bl - b->br : nw)); nh = wmax(1, rs ? wmax(rows, k) : k) * lh; }
         break; }   /* SOMA_188: cols x ancho medio (entero) + barra de 15px (como Chrome) */
     default:
-        nw = 300; nh = n->tag == WT_AUDIO ? 54 : 150;
+        nw = zpx(300); nh = zpx(n->tag == WT_AUDIO ? 54 : 150);
         if (n->tag == WT_VIDEO) {                                         /* SOMA_1032_VIDEO: lo que mide el video, o su portada mientras no se haya visto nada de el */
             struct wimginfo ii; const char *po = n->f2 & F2_V_YA ? 0 : wd_attr(n, "poster");
             if (po && *po && img_info_need(L, po, &ii, w < 0 || h < 0, w, h) && ii.state == 2 && ii.w > 0 && ii.h > 0) { nw = ii.w; nh = ii.h; aspect = 1; }
-            else if (n->idens) { nw = n->idens >> 16; nh = n->idens & 0xFFFF; aspect = 1; }
+            else if (n->idens) { nw = zpx(n->idens >> 16); nh = zpx(n->idens & 0xFFFF); aspect = 1; }
             else if (ar_w > 0 && ar_h > 0) { nw = ar_w; nh = ar_h; aspect = 1; }
         }
         if (n->tag == WT_EMBED || n->tag == WT_OBJECT) { nw = 0; nh = 0; }

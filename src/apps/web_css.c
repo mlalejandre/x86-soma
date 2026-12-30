@@ -3157,7 +3157,8 @@ struct ph { char *b; uint32_t n, max; };
 static void ph_s(struct ph *h, const char *t) { while (*t && h->n + 1 < h->max) h->b[h->n++] = *t++; h->b[h->n] = 0; }
 static void ph_n(struct ph *h, int v) { char t[16]; int k = wu_itoa(v, t); t[k] = 0; ph_s(h, t); }
 static void ph_col(struct ph *h, const char *prop, const char *v) { uint32_t c = v ? attr_color(v) : 0; if (!c) return; char t[10]; for (int i = 0; i < 6; i++) t[i] = "0123456789abcdef"[c >> (20 - 4 * i) & 15]; t[6] = ';'; t[7] = 0; ph_s(h, prop); ph_s(h, ":#"); ph_s(h, t); }
-static int ph_len(struct ph *h, const char *prop, const char *v) { struct wlen l; if (!v || !attr_len(v, &l)) return 0; ph_s(h, prop); ph_s(h, ":"); ph_n(h, l.pct ? l.pct / 100 : l.px); ph_s(h, l.pct ? "%;" : "px;"); return 1; }
+/* SOMA_1336_ZOOM_ENTERO: el numero como esta escrito: attr_len ya lo da con el zoom, y al leer la declaracion se le ponia otra vez (cellpadding y cellspacing crecian el doble) */
+static int ph_len(struct ph *h, const char *prop, const char *v) { struct wlen l; if (!v || !attr_len(v, &l)) return 0; int crudo = 0; { const char *q = v; while (wu_isspace(*q)) q++; while (wu_isdigit(*q)) { if (crudo < 100000) crudo = crudo * 10 + (*q - '0'); q++; } } ph_s(h, prop); ph_s(h, ":"); ph_n(h, crudo); ph_s(h, l.pct ? "%;" : "px;"); return 1; }
 static void ph_uno(struct ph *h, const char *prop, const char *v, const char *lista) { if (v && *v) { uint32_t n = 0; while (v[n]) n++; if (k_en(lista, v, n) >= 0) { ph_s(h, prop); ph_s(h, ":"); for (uint32_t i = 0; i < n && i < 20; i++) { char t[2] = { (char)wu_lower(v[i]), 0 }; ph_s(h, t); } ph_s(h, ";"); } } }
 /* SOMA_1126: frame y rules de <table> (los exporta Org, LibreOffice, Doxygen...). t: para quien: la tabla, una celda o un grupo de filas o de columnas. bordercolor no se hereda a la celda */
 static void borde_marco(struct ph *h, struct wnode *tb, int t)

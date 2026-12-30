@@ -176,7 +176,7 @@ static void fill_info(struct dg_doc *d, struct dg_img *m, int idx, struct wimgin
 {
     out->state = m->state;
     if (m->state != 2) return;
-    out->w = m->w * d->zoom / 100; out->h = m->h * d->zoom / 100; out->px = m->px; out->serial = (uint32_t)idx + 1;
+    (void)d; out->w = m->w; out->h = m->h; out->px = m->px; out->serial = (uint32_t)idx + 1;      /* SOMA_1336_ZOOM_ENTERO: la escala del documento se la pone ya la maquetacion (img_zoom), como en el navegador */
     out->pw = m->pxw; out->ph = m->pxh;
 }
 static int img_cb(void *ud, const char *url, struct wimginfo *out)
