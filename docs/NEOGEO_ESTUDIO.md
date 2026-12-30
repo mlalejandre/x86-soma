@@ -1,0 +1,54 @@
+# Crear juegos de Neo Geo: el estudio
+
+Se abre desde Inicio («Crear juegos»), con el botón **Crear** de la Juegoteca cuando se mira Neo Geo, o en la Terminal con
+`megadrive neogeo estudio Mi Juego`.
+
+## Empezar
+
+Ponle un nombre, elige con qué empieza y pulsa **Crear y abrir**. Plataformas y Naves son juegos enteros que se cambian sin programar. Vacío trae
+un muñeco que se mueve, para hacerlo todo en NeoScript. Ensamblador no lleva motor.
+
+## La ventana
+
+- **A la izquierda**, lo que lleva el juego. El **+** de cada apartado añade algo.
+- **En medio**, el editor de lo elegido. Arriba están sus pestañas y los botones para cambiarle el nombre, copiarlo o quitarlo.
+- **Abajo**, sus números, en barras. Pulsa en la cifra para escribirla.
+- **A la derecha**, el juego en marcha.
+
+Hay tres vistas: **Sencilla** (solo lo que hace falta), **Completa** (también los dibujos, el código y lo que gasta de la consola) y **Experta**
+(también el motor, el ensamblador que sale de tu código y el procesador por dentro).
+
+## Jugar y cambiar a la vez
+
+**Jugar** (F9) monta el juego y lo empieza. **Este nivel** (F10) empieza por el que estás mirando. Mientras se juega, las teclas y el mando son del
+juego; Esc lo para y vuelve a los editores.
+
+Lo que cambies se guarda solo y pasa a la partida en marcha:
+
+- Si solo cambian números (velocidad, salto, vida, colores...), la partida sigue exactamente donde estaba.
+- Si cambian las medidas de algo (un nivel más largo, un personaje nuevo), el nivel empieza otra vez, contigo en el mismo sitio.
+- Si cambia el código, la partida sigue con el de antes y la barra de arriba avisa: pulsa Jugar para verlo.
+
+## Volver atrás en el tiempo
+
+La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:
+
+- **F6** sigue jugando desde ese punto.
+- **F7** avanza un cuadro y para.
+- **F8** repite lo que habías jugado, con los cambios que hayas hecho. Sirve para ajustar un salto: juega, cambia la fuerza y míralo otra vez.
+
+**F11** pone el juego en grande.
+
+## Si algo está mal
+
+Sale un recuadro rojo con lo que hay que arreglar. Pulsa en cada línea para ir a su sitio. La partida que hubiera sigue en marcha. **Ctrl+Z**
+deshace cualquier cambio, también quitar un nivel o cambiar un nombre.
+
+## Con el mando
+
+La cruceta va de un botón a otro, A pulsa, y en una barra izquierda y derecha la mueven. Start juega. El botón central pasa del juego a los editores.
+
+## Dónde está todo
+
+En `neogeo/<nombre>`, en tu unidad de SOMA. Son archivos de texto, PNG y WAV: se pueden cambiar también a mano (`docs/NEOGEO_JUEGO.md`). El
+cartucho sale en `salida/juego.neo`; con **Exportar el cartucho**, en la pestaña Cartucho de El juego, también un archivo por chip.

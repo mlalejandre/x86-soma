@@ -5,7 +5,7 @@
  * SOMA_491_LIMPIEZA: fuera lo del escritorio clasico (iconos en orbita y su rejilla, arrastrarlos, los botones de apagar, el cuadro
  * de estado arrastrable y la orbita de las ventanas apartadas). El orden de her_dock_items no cambia: su etiqueta es la clave que
  * usa el catalogo de Horizonte (horizonte_catalogo.h). */
-#define HER_DOCK_ITEM_COUNT 43     /* cada aplicacion nueva va al final (SOMA_1224_MAC_VENTANA fue la ultima) */
+#define HER_DOCK_ITEM_COUNT 44     /* cada aplicacion nueva va al final (SOMA_1411_NEOGEO_ESTUDIO fue la ultima) */
 
 struct her_dock_item {
     int icon;
@@ -58,6 +58,7 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_OBSERVATORIO, 0x0038BDF8, "OBSERVA", APP_OBSERVATORIO },   /* SOMA_1065_OBS_APP: el Observatorio */
     { ICON_SOMAPC, 0x0034D399, "SOMAPC", APP_SOMAPC },   /* SOMA_1203_PC_VENTANA: SOMA PC */
     { ICON_SOMAMAC, 0x00E8DFC4, "SOMAMAC", APP_SOMAMAC },   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    { ICON_NEOEST, 0x00F5B83D, "CREAJUEGOS", APP_NEOEST },   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
 };
 
 /* SOMA_491_LIMPIEZA: el tamano con que nace una ventana sigue la medida de siempre (antes, el radio de la orbita de los iconos);
@@ -282,6 +283,11 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
     case ICON_SOMAMAC:                                   /* SOMA_1224_MAC_VENTANA: SOMA MAC: un ordenador de una pieza, con su pantalla y su ranura */
         IC_M(ic_seg(X, Y, 15, 8, 49, 8, 20)); IC_M(ic_seg(X, Y, 49, 8, 49, 52, 20)); IC_M(ic_seg(X, Y, 49, 52, 15, 52, 20)); IC_M(ic_seg(X, Y, 15, 52, 15, 8, 20)); IC_M(ic_seg(X, Y, 20, 57, 44, 57, 20));
         IC_A(ic_seg(X, Y, 21, 15, 43, 15, 18)); IC_A(ic_seg(X, Y, 43, 15, 43, 32, 18)); IC_A(ic_seg(X, Y, 43, 32, 21, 32, 18)); IC_A(ic_seg(X, Y, 21, 32, 21, 15, 18)); IC_A(ic_seg(X, Y, 32, 43, 43, 43, 18));
+        break;
+    case ICON_NEOEST:                                    /* SOMA_1411_NEOGEO_ESTUDIO: un mando de cruceta y botones, con un lapiz encima */
+        IC_M(ic_seg(X, Y, 10, 26, 54, 26, 20)); IC_M(ic_seg(X, Y, 54, 26, 58, 48, 20)); IC_M(ic_seg(X, Y, 58, 48, 44, 44, 20)); IC_M(ic_seg(X, Y, 44, 44, 20, 44, 20)); IC_M(ic_seg(X, Y, 20, 44, 6, 48, 20)); IC_M(ic_seg(X, Y, 6, 48, 10, 26, 20));
+        IC_M(ic_seg(X, Y, 20, 30, 20, 39, 16)); IC_M(ic_seg(X, Y, 15, 35, 25, 35, 16)); IC_A(ic_circ(X, Y, 42, 37, 3)); IC_A(ic_circ(X, Y, 49, 33, 3));
+        IC_A(ic_seg(X, Y, 27, 20, 41, 6, 26)); IC_A(ic_seg(X, Y, 24, 23, 27, 20, 14));
         break;
     case ICON_OBSERVATORIO:                              /* SOMA_1065_OBS_APP: un radar: dos anillos, el barrido y dos emisores */
         IC_M(ic_circ(X, Y, 32, 32, 22)); IC_M(ic_circ(X, Y, 32, 32, 11));

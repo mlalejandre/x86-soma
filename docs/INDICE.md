@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-1079 documentos.
+1080 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 1411 | [la ventana para crear juegos de Neo Geo](PARCHE_1411_NEOGEO_ESTUDIO.md) |
 | 1410 | [el motor de los juegos de Neo Geo, y juegos sin programar](PARCHE_1410_NEOGEO_MOTOR.md) |
 | 1409 | [NeoScript, el lenguaje de los juegos de Neo Geo](PARCHE_1409_NEOSCRIPT.md) |
 | 1408 | [crear un juego de Neo Geo desde SOMA](PARCHE_1408_NEOGEO_PROYECTO.md) |

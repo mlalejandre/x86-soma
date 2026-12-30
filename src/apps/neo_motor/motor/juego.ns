@@ -618,6 +618,12 @@ def _pon_nivel(i: u16):
     cam_y = 0
     _cam_f = 0
     _avance = 0
+    if VIVO and PRUEBA_X >= 0 and i == PRUEBA_NIVEL and jugador:         # el estudio: jugar desde aqui
+        jugador.x = PRUEBA_X
+        jugador.y = PRUEBA_Y
+        if n.camara:
+            _cam_f = max(0, min(PRUEBA_X - 60, n.ancho * 16 - 320))
+            cam_x = int(_cam_f)
     if jugador and not n.camara:
         cam_x = max(0, min(int(jugador.x) - 144, n.ancho * 16 - 320))
         cam_y = max(0, min(int(jugador.y) - 114, n.alto * 16 - 224))
@@ -626,6 +632,19 @@ def _pon_nivel(i: u16):
 def pon_paletas_personajes():
     for p in PERSONAJES:
         pon_paleta(p.paleta, PALETA_DE[p.paleta - PAL_PERSONAJES])
+
+# El estudio cambia el cartucho con el juego en marcha y pone _rehaz a 1: lo que ya esta en la memoria de video, otra vez
+_rehaz: u8
+nivel_actual: u8
+def _refresca():
+    _rehaz = 0
+    n = nivel
+    for p in planos:
+        p.col = -1000
+    if n.fondo: pon_paletas(PAL_FONDO, n.fpaletas, n.fnpaletas)
+    pon_paletas(PAL_CASILLAS, n.paletas, n.npaletas)
+    pon_paletas_personajes()
+    COLOR_FONDO = n.color
 
 def _planos_y_actores():
     if nivel.fondo:
@@ -642,6 +661,7 @@ def _planos_y_actores():
 
 # Juega un nivel. Devuelve 1 si se ha pasado, o 2 si el jugador ha muerto
 def juega_nivel(i: u16) -> u8:
+    nivel_actual = i
     pon_luz(0)
     _pon_nivel(i)
     if not jugador:
@@ -662,6 +682,7 @@ def juega_nivel(i: u16) -> u8:
     while not _resultado:
         t += 1
         if t == 90: borra_fila(12)
+        if VIVO and _rehaz: _refresca()
         _salen()
         _un_cuadro()
         _camara()
@@ -737,5 +758,11 @@ def una_partida():
 
 # El juego entero
 def juego_completo():
+    if VIVO and PRUEBA_NIVEL < 255:                                     # el estudio: solo este nivel, una vez y otra
+        while True:
+            puntos = 0
+            vidas = 3
+            _pantalla_negra()
+            juega_nivel(PRUEBA_NIVEL)
     while pantalla_titulo():
         una_partida()

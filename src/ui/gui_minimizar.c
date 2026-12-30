@@ -62,6 +62,7 @@ static void her_kill_minimized(int idx)
     if (dead.app == APP_YOUTUBE) youtube_close();             /* SOMA_250_YOUTUBE */
     if (dead.app == APP_SOMAPC) pc_app_close();   /* SOMA_1203_PC_VENTANA: SOMA PC */
     if (dead.app == APP_SOMAMAC) mac_app_close();   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    if (dead.app == APP_NEOEST) neo_est_cierra();   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     if (dead.app == APP_OBSERVATORIO) obs_gui_close();   /* SOMA_1065_OBS_APP: el Observatorio */
     if (dead.app == APP_WEB_BROWSER) browser_close();         /* SOMA_527_MEMORIA */
     if (dead.app == APP_SOMA_APP) gui_soma_win_on_close();
@@ -88,6 +89,7 @@ static void her_close_window(int win_idx)
     if (closing_app == APP_YOUTUBE) youtube_close();   /* SOMA_250_YOUTUBE: corta el video y la descarga al momento */
     if (closing_app == APP_SOMAPC) pc_app_close();   /* SOMA_1203_PC_VENTANA: SOMA PC */
     if (closing_app == APP_SOMAMAC) mac_app_close();   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    if (closing_app == APP_NEOEST) neo_est_cierra();   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     if (closing_app == APP_OBSERVATORIO) obs_gui_close();   /* SOMA_1065_OBS_APP: el Observatorio */
     if (closing_app == APP_WEB_BROWSER) browser_close();   /* SOMA_527_MEMORIA: suelta el motor y la pagina */
 

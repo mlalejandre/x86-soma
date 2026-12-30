@@ -63,7 +63,8 @@ struct ce_inst {
 };
 #define CE_INST_MAX 6
 static struct ce_inst ce_inst1 = { .NL = 1, .want_col = -1, .pr_focus = 1, .path_ = "/workspace/nuevo.soma" };
-static struct ce_inst *ce_insts[CE_INST_MAX + 1] = { 0, &ce_inst1 };
+#define CE_APARTE (CE_INST_MAX + 1)
+static struct ce_inst *ce_insts[CE_INST_MAX + 2] = { 0, &ce_inst1 };
 static int ce_iused[CE_INST_MAX + 1];
 static struct ce_inst *CE = &ce_inst1;
 static void ce_ilibera(struct ce_inst *q) { if (q->Bp) kfree(q->Bp); if (q->LSp) kfree(q->LSp); q->Bp = 0; q->LSp = 0; q->bcap = q->lcap = 0; }
@@ -446,18 +447,20 @@ static void block_lines(int *l0, int *l1)
     if (*l1 > *l0 && b == lstart(*l1)) (*l1)--;
 }
 /* reescribe las lineas l0..l1 aplicando fn a cada una; un solo paso de deshacer */
+static int lengua(void);                                                  /* SOMA_1411 */
+static const char *comenta(void);
 static void rewrite_lines(int l0, int l1, int mode, int arg)
 {
     uint32_t s = lstart(l0), e = lend(l1);
     uint64_t need = (uint64_t)(e - s) + (uint64_t)(l1 - l0 + 1) * (uint32_t)(arg > 3 ? arg : 3) + 64u;   /* SOMA_599 */
     char *const tmp = need < CE_MAX ? ce_tmp_n((uint32_t)need) : 0; uint32_t o = 0;
     if (!tmp) return;
-    int all_com = 1, minind = 1 << 30;
+    int all_com = 1, minind = 1 << 30; const char *cm = comenta(); uint32_t cn = (uint32_t)slen(cm);   /* SOMA_1411 */
     for (int l = l0; l <= l1; l++) {
         uint32_t ls = lstart(l), le = lend(l), ind = indent_of(l);
         if (ls + ind == le) continue;
         if ((int)ind < minind) minind = (int)ind;
-        if (!(ls + ind + 1 < le && B[ls + ind] == '/' && B[ls + ind + 1] == '/')) all_com = 0;
+        if (!(ls + ind + cn <= le && B[ls + ind] == cm[0] && (cn < 2 || B[ls + ind + 1] == cm[1]))) all_com = 0;
     }
     if (minind == 1 << 30) { minind = 0; all_com = 0; }
     for (int l = l0; l <= l1; l++) {
@@ -468,8 +471,8 @@ static void rewrite_lines(int l0, int l1, int mode, int arg)
             uint32_t k = ind < (uint32_t)arg ? ind : (uint32_t)arg; p += k;
         } else if (mode == 2) {                 /* comentar / descomentar */
             if (ls + ind == le) { /* vacia */ }
-            else if (all_com) { memcpy(tmp + o, B + ls, ind); o += ind; p = ls + ind + 2; if (p < le && B[p] == ' ') p++; }
-            else { memcpy(tmp + o, B + ls, (uint32_t)minind); o += (uint32_t)minind; tmp[o++] = '/'; tmp[o++] = '/'; tmp[o++] = ' '; p = ls + (uint32_t)minind; }
+            else if (all_com) { memcpy(tmp + o, B + ls, ind); o += ind; p = ls + ind + cn; if (p < le && B[p] == ' ') p++; }
+            else { memcpy(tmp + o, B + ls, (uint32_t)minind); o += (uint32_t)minind; for (uint32_t k = 0; k < cn; k++) tmp[o++] = cm[k]; tmp[o++] = ' '; p = ls + (uint32_t)minind; }
         }
         while (p < le) tmp[o++] = B[p++];
         if (l < l1) tmp[o++] = '\n';
@@ -587,7 +590,7 @@ static void do_enter(void)
     int l = line_of(a); uint32_t ls = lstart(l), ind = indent_of(l);
     if (ind > a - ls) ind = a - ls;
     uint32_t q = a; while (q > ls && B[q - 1] == ' ') q--;
-    int open = (q > ls && (B[q - 1] == '{' || B[q - 1] == '(' || B[q - 1] == '['));
+    int open = (q > ls && (B[q - 1] == '{' || B[q - 1] == '(' || B[q - 1] == '[' || (B[q - 1] == ':' && lengua() == 1)));   /* SOMA_1411: y tras los dos puntos de NeoScript */
     int close = (b < N && (B[b] == '}' || B[b] == ')' || B[b] == ']'));
     char t[512]; uint32_t n = 0; t[n++] = '\n';
     for (uint32_t k = 0; k < ind && n < 200; k++) t[n++] = ' ';
@@ -768,14 +771,37 @@ static int in_set(const char *s, int n, const char *const *set)
     for (int i = 0; set[i]; i++) { int k = 0; while (k < n && set[i][k] == s[k]) k++; if (k == n && !set[i][k]) return 1; }
     return 0;
 }
+/* SOMA_1411_NEOGEO_ESTUDIO: por la extension: 0 SOMA-LANG, 1 NeoScript (.ns), 2 ensamblador (.asm), 3 un texto de "clave: valor" (.txt) */
+static int lengua(void)
+{
+    int n = slen(path_); const char *p = path_ + n;
+    if (n > 3 && p[-3] == '.' && p[-2] == 'n' && p[-1] == 's') return 1;
+    if (n > 4 && p[-4] == '.' && p[-3] == 'a' && p[-2] == 's' && p[-1] == 'm') return 2;
+    return n > 4 && p[-4] == '.' && p[-3] == 't' && p[-2] == 'x' && p[-1] == 't' ? 3 : 0;
+}
+static const char *comenta(void) { int l = lengua(); return l == 1 || l == 3 ? "#" : l == 2 ? ";" : "//"; }
+static const char *const NK[] = { "if", "elif", "else", "while", "for", "in", "break", "continue", "return", "match", "case", "pass", "and", "or", "not", "is", "asm", 0 };
+static const char *const ND[] = { "def", "struct", "enum", "const", "extern", "import", "from", 0 };
+static const char *const NT[] = { "i8", "u8", "i16", "u16", "i32", "u32", "fix", "bool", "ptr", "func", "str", 0 };
+static const char *const NC[] = { "True", "False", "None", 0 };
+static int ini_linea(uint32_t p) { while (p > 0 && (B[p - 1] == ' ' || B[p - 1] == '\t')) p--; return p == 0 || B[p - 1] == '\n'; }
 static uint32_t word_color(uint32_t p, int n)
 {
-    const char *s = B + p;
+    const char *s = B + p; int L = lengua();
+    if (L == 1) {
+        if (in_set(s, n, NK)) return K_KW;
+        if (in_set(s, n, ND)) return K_DECL;
+        if (in_set(s, n, NT)) return K_NS;
+        if (in_set(s, n, NC)) return K_CONST;
+    } else if (L == 2) { if (p > 0 && B[p - 1] == '\n') return K_CALL; if (ini_linea(p)) return K_KW; return in_set(s, n, NT) ? K_NS : K_TXT; }
+    else if (L == 3) { uint32_t q = p; while (q > 0 && B[q - 1] != '\n' && B[q - 1] != ':') q--; return q > 0 && B[q - 1] == ':' ? K_TXT : K_NS; }
+    else {
     if (in_set(s, n, KW)) return K_KW;
     if (in_set(s, n, DECL)) return K_DECL;
     if (in_set(s, n, NS)) return K_NS;
     if (in_set(s, n, BUILT)) return K_BUILT;
     if (in_set(s, n, CONST)) return K_CONST;
+    }
     uint32_t q = p + (uint32_t)n; while (q < N && B[q] == ' ') q++;
     if (q < N && B[q] == '(') return K_CALL;
     if (p > 0 && B[p - 1] == '.') return K_CALL;
@@ -794,11 +820,11 @@ static void draw_span(int y, uint32_t a, uint32_t b, int c0, uint32_t col)
 }
 static void draw_line(int l, int y)
 {
-    uint32_t s = lstart(l), e = lend(l), p = s; int c = 0;
+    uint32_t s = lstart(l), e = lend(l), p = s; int c = 0; const int L = lengua();
     while (p < e) {
         uint8_t ch = (uint8_t)B[p];
         uint32_t q = p; uint32_t col;
-        if ((ch == '/' && p + 1 < e && B[p + 1] == '/') || ch == '#') { q = e; col = K_COM; }
+        if (((ch == '/' && p + 1 < e && B[p + 1] == '/' && !L) || (ch == '#' && L != 2) || (ch == ';' && L == 2) || (ch == '*' && L == 2 && p == s))) { q = e; col = K_COM; }
         else if (ch == '"' || ch == '\'') { q = p + 1; while (q < e && (uint8_t)B[q] != ch) { if (B[q] == '\\' && q + 1 < e) q++; q++; } if (q < e) q++; col = K_STR; }
         else if (ch >= '0' && ch <= '9') { while (q < e && (is_word((uint8_t)B[q]) || B[q] == '.')) q++; col = K_NUM; }
         else if (is_word(ch)) { while (q < e && is_word((uint8_t)B[q])) q++; col = word_color(p, (int)(q - p)); }
@@ -988,6 +1014,12 @@ void ce_render(int x, int y, int w, int h, int focused)
 #undef find_s
 
 /* SOMA_216_STUDIO: instancias del editor */
+/* SOMA_1411_NEOGEO_ESTUDIO: el editor del estudio, aparte de los de las ventanas del Programador. Lo elige (y lo crea la primera vez); 0 sin memoria */
+int ce_inst_aparte(void)
+{
+    if (!ce_insts[CE_APARTE]) { ce_insts[CE_APARTE] = (struct ce_inst *)kmalloc(sizeof(struct ce_inst)); if (!ce_insts[CE_APARTE]) return 0; ce_idefaults(ce_insts[CE_APARTE]); }
+    CE = ce_insts[CE_APARTE]; return 1;
+}
 int ce_inst_new(void)
 {
     for (int k = 1; k <= CE_INST_MAX; ++k) {
@@ -1000,7 +1032,8 @@ int ce_inst_new(void)
     }
     return 0;
 }
-void ce_select(int slot) { if (slot >= 1 && slot <= CE_INST_MAX && ce_insts[slot]) CE = ce_insts[slot]; }
+void ce_select(int slot) { if (slot >= 1 && slot <= CE_APARTE && ce_insts[slot]) CE = ce_insts[slot]; }
+int ce_inst_elegido(void) { for (int k = 1; k <= CE_APARTE; k++) if (ce_insts[k] == CE) return k; return 1; }
 void ce_inst_drop(int slot)
 {
     if (slot < 1 || slot > CE_INST_MAX || !ce_iused[slot]) return;

@@ -59,6 +59,7 @@ enum soma_icon_id {
     ICON_MODELADO = 39,    /* SOMA_813_MODELADO_3D: un cubo en perspectiva (vectorial) */
     ICON_SOMAPC = 41,   /* SOMA_1203_PC_VENTANA: SOMA PC */
     ICON_SOMAMAC = 42,  /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    ICON_NEOEST = 43,   /* SOMA_1411_NEOGEO_ESTUDIO: un mando con un lapiz (vectorial) */
     ICON_OBSERVATORIO = 40,   /* SOMA_1065_OBS_APP: un radar (vectorial) */
     ICON_COUNT = 33
 };

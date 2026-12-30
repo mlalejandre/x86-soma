@@ -6,8 +6,9 @@
 #include "deco_int.h"
 #include "neo_son.h"
 struct ndat_res { struct tx err; int nerr; struct tx inf; int avisos; };   /* los errores, uno por linea; inf: lo que ocupa cada cosa */
-/* pt, pn: proyecto.txt; so: los nombres de los efectos y las canciones (nson_hace). 0 bien; DECO_E_ENSAMBLA (hay errores), DECO_E_MEMORIA o DECO_E_ESCRIBE. Luego, ndat_libera */
-int  ndat_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, const struct nson_res *so, struct ndat_res *r);
+/* pt, pn: proyecto.txt; so: los nombres de los efectos y las canciones (nson_hace). 0 bien; DECO_E_ENSAMBLA (hay errores), DECO_E_MEMORIA o DECO_E_ESCRIBE. Luego, ndat_libera.
+ * prueba: 1 si se puede hacer caso a salida/prueba.txt, que lo escribe el estudio (SOMA_1411): "vivo" y, si se quiere, "nivel NOMBRE" y "sitio X Y" */
+int  ndat_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, const struct nson_res *so, int prueba, struct ndat_res *r);
 void ndat_libera(struct ndat_res *r);
 /* piezas, para los editores y las pruebas */
 #define NDAT_PALETAS 16

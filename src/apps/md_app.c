@@ -44,9 +44,8 @@
 #include "usermode.h"
 #include "emu_abi.h"
 extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
-#else
-#include "ng.h"             /* SOMA_1401_NEOGEO_INSPECTOR: sin el proceso (AArch64), se mide aqui */
 #endif
+#include "ng.h"             /* SOMA_1401_NEOGEO_INSPECTOR: sin el proceso (AArch64), se mide aqui; SOMA_1411: y para saber que hay en una partida (md_atras.inc) */
 #include "emu_medida.h"     /* SOMA_759_BANCO_SNES: megadrive medir */
 #include "emu_ritmo.h"      /* SOMA_795_RITMO: el ritmo con sonido */
 #ifndef WEB_HOST_TEST
@@ -292,7 +291,8 @@ static int busca_bios(const struct emu_sis *s, uint32_t id, const char *ruta, ch
 static int ng_pref(const struct emu_sis *s) { return s != &EMU_NG ? 0 : (g_ng_modo == 1 ? EMU_NG_AES : g_ng_modo == 2 ? EMU_NG_MVS : 0) | (g_ng_soma ? EMU_NG_SOMA : 0) | (g_ng_cart2 ? EMU_NG_CART2 : 0); }
 
 /* ---------------------------------------------------------------- el estado compartido con el hilo de la consola */
-enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA };
+enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA, O_NJ_IR, O_NJ_PASO, O_NJ_PON, O_NJ_VIVO };   /* SOMA_1411: las O_NJ_*, del estudio (md_estudio.inc) */
+static volatile int g_nj_on;                                              /* SOMA_1411_NEOGEO_ESTUDIO: lo que se juega lo ha abierto el estudio */
 static struct md *M;                 /* la Mega Drive si es lo que se juega (las pruebas lo miran) */
 static const struct emu_sis *S;      /* SOMA_378: la consola que se juega y su estado */
 static void *E; static uint32_t g_e_tam;
@@ -761,7 +761,7 @@ static void r_arrancado(const struct emu_sis *s, const char *ruta)
     if (g_ridx < 0) return;
     g_pal = g_r_pal;
     g_pausa = 0; g_jugando = 1;
-    rec_pon(ruta);
+    if (!g_nj_on) rec_pon(ruta);
     char rg[48]; r_texto(rg, sizeof rg, g_rctl->region, sizeof g_rctl->region);
     char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, rg, sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
     avisa(m);
@@ -895,7 +895,7 @@ static void carga_trozos(const struct emu_sis *s, const char *ruta, int64_t tam)
     S->salida(E, 0);
     g_pal = S->pal(E);
     g_pausa = 0; g_jugando = 1;
-    rec_pon(ruta);
+    if (!g_nj_on) rec_pon(ruta);
     char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, S->region_txt(E), sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
     avisa(m);
     guia_pon();                                                          /* SOMA_747_GUIA */
@@ -905,7 +905,7 @@ static void carga_trozos(const struct emu_sis *s, const char *ruta, int64_t tam)
 static void carga_rom(void)
 {
     char ruta[220]; cpy(ruta, g_ruta_pedida, sizeof ruta);
-    if (g_jugando) { guarda_al_salir(); guarda_sram(); g_jugando = 0; }   /* SOMA_726: y donde ibas, en la ranura 9 */
+    if (g_jugando) { if (!g_nj_on) guarda_al_salir(); guarda_sram(); g_jugando = 0; }   /* SOMA_726: y donde ibas, en la ranura 9 (SOMA_1411: lo del estudio, no) */
     if (!g_rom) g_rom = (uint8_t *)kmalloc(MD_ROM_MAX);
     if (!g_frente) g_frente = (uint32_t *)kmalloc(sizeof(uint32_t) * EF_MAX_W * EF_MAX_H);   /* SOMA_695: cabe la imagen filtrada */
     if (!g_rom || !g_frente) { error("No hay memoria para la consola."); return; }
@@ -985,7 +985,7 @@ static void carga_rom(void)
     S->salida(E, 0);
     g_pal = S->pal(E);
     g_pausa = 0; g_jugando = 1;
-    rec_pon(ruta);
+    if (!g_nj_on) rec_pon(ruta);
     char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, S->region_txt(E), sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
     avisa(m);
     guia_pon();                                                          /* SOMA_747_GUIA */
@@ -1124,6 +1124,7 @@ static void rec_guarda(void)
 }
 static volatile int g_seguir;                                         /* SOMA_726: al cargar, volver a donde se dejo (ranura 9) */
 static void guarda_al_salir(void) { if (g_jugando && S) (void)estado_guarda_en(9); }
+static void nj_ordena(int o);                                         /* SOMA_1411: md_atras.inc */
 static void orden(void)
 {
     int o = g_orden; g_orden = O_NADA;
@@ -1173,7 +1174,7 @@ static void orden(void)
         r_termina();                                                   /* SOMA_577: el proceso y su memoria se van con el juego */
 #endif
         break;
-    default: break;
+    default: nj_ordena(o); break;                                    /* SOMA_1411_NEOGEO_ESTUDIO */
     }
 }
 /* SOMA_718_MD_FLUIDEZ: el hilo de la consola escribia la imagen mientras la ventana la pintaba: a veces salia media imagen de un cuadro
@@ -1278,6 +1279,7 @@ static int g_insp; static struct ng_medida g_insp_m;                     /* SOMA
 static int g_fil_partes;                                                 /* SOMA_797_CRT: en cuantos nucleos se aplico el ultimo modo de imagen */
 static uint32_t us_de(uint64_t ciclos) { uint64_t t = MED_POR_MS ? ciclos * 1000u / MED_POR_MS : 0; return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t; }
 static uint64_t ahora_us(void) { return MED_POR_MS ? MED_CICLOS() * 1000u / MED_POR_MS : timer_get_uptime_ms() * 1000u; }
+#include "md_atras.inc"                                               /* SOMA_1411_NEOGEO_ESTUDIO: volver atras y repetir */
 /* mandos, un cuadro (dibujado o no) y su sonido: devuelve los pares de muestras en g_audio_buf (<0 si la consola se paro) */
 static int x_cuadro(int dibuja)
 {
@@ -1287,7 +1289,8 @@ static int x_cuadro(int dibuja)
     uint32_t fl = g_multinucleo ? 0 : EMU_F_SIN_HILOS;                 /* SOMA_695_FILTROS: el modo y el tamano */
     if (g_filtro && g_dest_w > 0 && g_dest_h > 0 && g_dest_w <= (int)EMU_FIL_W && g_dest_h <= (int)EMU_FIL_H) fl |= EMU_F_PON(g_filtro, g_dest_w, g_dest_h);
     int insp = g_insp && S == &EMU_NG; if (insp) fl |= EMU_F_MIDE;        /* SOMA_1401 */
-    if (r_orden(EMU_C_CUADRO, g_botones | g_pad[0] | botones_ventana(), g_pad[1], (uint32_t)g_seis, (uint32_t)dibuja, fl)) return -1;
+    uint32_t b0 = g_botones | g_pad[0] | botones_ventana(), b1 = g_pad[1]; nj_antes(&b0, &b1);   /* SOMA_1411_NEOGEO_ESTUDIO: se apuntan, para volver atras */
+    if (r_orden(EMU_C_CUADRO, b0, b1, (uint32_t)g_seis, (uint32_t)dibuja, fl)) return -1;
     if (insp) r_cp(EMU_MED_OFF, (uint8_t *)&g_insp_m, sizeof g_insp_m, 0);
     int n = g_rctl->r[3], pal = g_rctl->r[4], nu = g_rctl->r[5] ? g_rctl->r[6] : 0;
     g_interr = (uint32_t)g_rctl->r[7];
@@ -1299,7 +1302,8 @@ static int x_cuadro(int dibuja)
     if (n) r_cp(EMU_AUD_OFF, (uint8_t *)g_audio_buf, (uint32_t)n * 4u, 0);
     return n;
 #else
-    S->mandos(E, g_botones | g_pad[0] | botones_ventana(), g_pad[1], g_seis);
+    uint32_t b0 = g_botones | g_pad[0] | botones_ventana(), b1 = g_pad[1]; nj_antes(&b0, &b1);   /* SOMA_1411 */
+    S->mandos(E, b0, b1, g_seis);
     if (S->extra) S->extra(E, extra_ventana());                          /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; teclas_pc(k); S->teclado(E, k); }   /* SOMA_705_MSX */
     if (S == &EMU_NG && ((struct ng *)E)->med_on != g_insp) ng_mide((struct ng *)E, g_insp);   /* SOMA_1401 */
@@ -1691,9 +1695,13 @@ static int roms_ordena(int *mal)
 #ifdef WEB_HOST_TEST
 char g_fm_abierta[200];                                                  /* las pruebas miran que carpeta se abrio */
 static void abre_archivos(const char *d) { cpy(g_fm_abierta, d, sizeof g_fm_abierta); }
+static char g_est_abierto[96];
+static void abre_estudio(const char *p) { cpy(g_est_abierto, p && p[0] ? p : "-", sizeof g_est_abierto); }   /* SOMA_1411_NEOGEO_ESTUDIO */
 #else
 void gui_open_file_manager(const char *folder);
 static void abre_archivos(const char *d) { gui_open_file_manager(d); }
+extern void gui_open_neoest(const char *proyecto);
+static void abre_estudio(const char *p) { gui_open_neoest(p); }              /* SOMA_1411_NEOGEO_ESTUDIO */
 #endif
 
 /* ---------------------------------------------------------------- la ventana */
@@ -1895,7 +1903,7 @@ void md_app_abre(const char *ruta)
 {
     md_app_init();
     if (!ruta || !*ruta) { g_modo = g_jugando ? MO_JUEGO : MO_BIBLIO; ++g_ver; return; }
-    cpy(g_ruta_pedida, ruta, sizeof g_ruta_pedida);
+    cpy(g_ruta_pedida, ruta, sizeof g_ruta_pedida); g_nj_on = 0;
     g_ficha_pend = -1;                                                  /* SOMA_726: una ficha pedida antes ya no hace falta */
     g_orden = O_CARGA;
     g_modo = MO_JUEGO;
@@ -2743,7 +2751,8 @@ static void accion(int a)
     case A_BIBLIO: g_modo = MO_BIBLIO; if (g_jugando) g_pausa = 1; break;
     case A_ROMS: { char d[120]; roms_prepara(); roms_carpeta(g_modo == MO_BIBLIO && g_jv >= 0 ? g_jv : -1, d, sizeof d); abre_archivos(d);   /* SOMA_720 */
                    char m[160]; m[0] = 0; cat(m, "Abierta ", sizeof m); cat(m, d, sizeof m); cat(m, " en Archivos: deja ah\303\255 tus ROM.", sizeof m); avisa(m); } break;
-    case A_CREA: abre_creador();                                       /* SOMA_723 (SOMA_725: en Crear con IA, con Mega Drive) */
+    case A_CREA: if (g_modo == MO_BIBLIO && g_jv == JT_NG) { abre_estudio(0); break; }   /* SOMA_1411_NEOGEO_ESTUDIO */
+                 abre_creador();                                       /* SOMA_723 (SOMA_725: en Crear con IA, con Mega Drive) */
                  avisa("Programador: describe el juego de Mega Drive que quieres y pulsa Generar con IA. Luego lo juegas aqu\303\255 o lo cambias en el editor."); break;
     case A_EDITA: if (g_sel >= 0 && g_sel < g_nit && g_it[g_sel].lib >= 0) abre_programador(g_lib[g_it[g_sel].lib].ruta); break;
     case A_ROMS_ORDENA: { int mal = 0, n = roms_ordena(&mal); char m[160]; m[0] = 0;
@@ -2947,6 +2956,7 @@ static const char *palabra(const char *s, const char *w) { s = salta(s); uint32_
 #include "md_jugador.inc"                                              /* SOMA_726_JUGADOR */
 #include "md_deco.inc"                                                 /* SOMA_731_DECONSTRUCTOR */
 #include "md_proyecto.inc"   /* SOMA_1408_NEOGEO_PROYECTO: los proyectos de Neo Geo */
+#include "md_estudio.inc"    /* SOMA_1411_NEOGEO_ESTUDIO */
 /* el jugador desde el agente (orquesta.c): en el turno de la ventana (toca la biblioteca y la Juegoteca) */
 int md_app_jugador_agente(const char *frase, char *out, uint32_t max)
 {

@@ -50,6 +50,7 @@ void gui_open_wiki(const char *titulo);         /* SOMA_438_WIKIPEDIA: la Wikipe
 void gui_open_montaje(void);                    /* SOMA_624_MONTAJE_APP: el editor de video */
 void gui_open_presenta(void);                   /* SOMA_633_PRES_VENTANA: Presentaciones */
 void gui_open_partitura(const char *ruta);      /* SOMA_451_PARTITURAS: el editor de partituras (y ese archivo .spt, .mid o .musicxml) */
+void gui_open_neoest(const char *proyecto);    /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos (y ese proyecto, si se dice) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
 extern const int gui_app_contactos;             /* SOMA_357_CONTACTOS */
 /* PARCHE 091: el agente corre en su hilo; para tocar la pantalla pide turno (0 = no hacia falta) */

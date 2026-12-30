@@ -52,6 +52,8 @@ void ce_toggle_comment(void);
 /* SOMA_216_STUDIO: un editor por ventana */
 int  ce_inst_new(void);
 void ce_select(int slot);
+int  ce_inst_aparte(void);                        /* SOMA_1411_NEOGEO_ESTUDIO: el del estudio de Neo Geo; queda elegido */
+int  ce_inst_elegido(void);                       /* cual esta elegido, para volver a el con ce_select */
 void ce_inst_drop(int slot);
 const char *ce_inst_path(int slot);
 int  ce_inst_salva(int slot, const char *ruta);  /* SOMA_953_A_SALVO */

@@ -62,6 +62,7 @@ static const struct hz_cat hz_catalogo[] = {
     { "OBSERVA", "Observatorio", "observatorio radar electromagnetico senales wifi bluetooth emisores mapa de senales ondas antenas canales", "detectar escuchar vigilar rastrear", "", HZC_EQUIPO | HZC_APRENDER },   /* SOMA_1065_OBS_APP: el Observatorio */
     { "SOMAPC", "SOMA PC", "soma pc somapc ms-dos msdos dos ordenador antiguo emulador x86 pc 8086 386 486 disquete", "juegos retro doom monkey island dosbox", "", HZC_EQUIPO | HZC_MUSICA },   /* SOMA_1203_PC_VENTANA: SOMA PC */
     { "SOMAMAC", "SOMA MAC", "soma mac somamac macintosh apple ordenador antiguo emulador 68000 plus se classic system finder disquete", "juegos retro hypercard macpaint macwrite", "", HZC_EQUIPO | HZC_MUSICA },   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    { "CREAJUEGOS", "Crear juegos", "crear juegos videojuegos juego neo geo neogeo estudio motor sprites niveles personajes cartucho programar juegos", "crear hacer disenar programar un juego", "", HZC_CREAR },   /* SOMA_1411_NEOGEO_ESTUDIO */
 };
 #define HZ_CATALOGO_N ((int)(sizeof hz_catalogo / sizeof hz_catalogo[0]))
 /* SOMA_644_LANZADORES: filas de una lista de Inicio (una categoria o lo encontrado). Antes eran 10 contando «Volver»: en «Crear»

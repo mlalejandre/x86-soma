@@ -262,6 +262,7 @@ int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quit
 static const char *lee(const char *n) { int i = busca_f(n); return i < 0 ? "" : F[i].d; }
 
 static int fails, checks;
+#define CKF(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)   /* SOMA_1411 */
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
 static const char *g_cap; static int g_shots;
 static int g_ww = 1100, g_hh = 760;                                    /* SOMA_746_SIN_SOLAPES: el tamano de la ventana cambia */
@@ -1176,6 +1177,22 @@ int main(int argc, char **argv)
                 CK(strstr(PY("neogeo informe"), "Todav") != 0, g);
                 CK(strstr(PY("neogeo monta Mi Juego"), "Montado: /usuario/neogeo/Mi-Juego/salida/juego.neo") && busca_f("/usuario/neogeo/Mi-Juego/salida/juego.neo") >= 0, g);
                 CK(strlen(PY("neogeo informe")) > 200, g);
+                {   /* SOMA_1411_NEOGEO_ESTUDIO: el juego dentro del estudio: volver atras, repetir y cambiar el cartucho con la partida en marcha */
+                    const char *J = "/usuario/neogeo/Mi-Juego/salida/juego.neo"; struct nj_estado e; struct nj_res r; int pc;
+                    CKF(nj_trabaja(4, "/usuario/neogeo/Mi-Juego", "Mi Juego", 0) && nj_trabajo(&pc, &r) == 2 && !r.r && r.instrucciones > 100 && nj_trabajo(&pc, &r) == 0, "SOMA_1411: montar desde el estudio: %s", r.err);
+                    nj_abre(J, 0); nj_orden(NJ_MIDE, 1); nj_mira(1); orden(); nj_estado(&e); CKF(e.puesto && e.jugando && !e.cargando && S == &EMU_NG, "SOMA_1411: abierto: %s", g_msg);
+                    static uint8_t ra[65536], rb[65536], rc[65536]; uint32_t x = 5;
+                    for (int i = 0; i < 400; i++) { if (i % 20 == 0) { x = x * 1103515245u + 12345u; g_botones = (uint16_t)(x >> 16 & (EB_DCHA | EB_IZQ | EB_A | EB_B)); } if (i == 137) memcpy(ra, ((struct ng *)E)->ram, 65536); (void)x_cuadro(i % 3 != 0); }
+                    memcpy(rb, ((struct ng *)E)->ram, 65536); nj_estado(&e); CKF(e.cuadro == 400 && e.ultimo == 400 && e.primero == 0 && e.medida && e.med.cuadros > 300 && e.hay_cpu && nj_ram(rc), "SOMA_1411: 400 cuadros apuntados: %u de %u", e.cuadro, e.ultimo);
+                    g_botones = 0; nj_orden(NJ_IR, 137); orden(); nj_estado(&e); CKF(e.cuadro == 137 && e.pausa && !memcmp(ra, ((struct ng *)E)->ram, 65536), "SOMA_1411: atras, al cuadro 137, igual que estaba: %u", e.cuadro);
+                    nj_orden(NJ_PASO, 0); orden(); nj_estado(&e); CKF(e.cuadro == 138 && e.pausa, "SOMA_1411: un cuadro"); nj_orden(NJ_REPITE, 0); nj_estado(&e); CKF(e.repite && !e.pausa, "SOMA_1411: repite"); while (g_nj_cua < 400) (void)x_cuadro(1);
+                    CKF(!memcmp(rb, ((struct ng *)E)->ram, 65536), "SOMA_1411: lo repetido acaba igual"); nj_orden(NJ_IR, 200); orden(); nj_orden(NJ_SIGUE, 0); (void)x_cuadro(1); nj_estado(&e); CKF(e.ultimo == 201 && !e.repite, "SOMA_1411: seguir desde ahi: lo de despues se olvida: %u", e.ultimo);
+                    nj_ram_pon(0x9000, 0xABCD, 2); (void)x_cuadro(1); (void)nj_ram(rc); CKF(((struct ng *)E)->ram[0x9000] == 0xAB && ((struct ng *)E)->ram[0x9001] == 0xCD, "SOMA_1411: poner un valor en la memoria");
+                    memcpy(ra, ((struct ng *)E)->ram, 65536); nj_abre(J, 1); orden(); nj_estado(&e); CKF(e.jugando && e.cuadro == 202 && !memcmp(ra, ((struct ng *)E)->ram, 65536), "SOMA_1411: otro cartucho, la misma partida: %u", e.cuadro); nj_orden(NJ_IR, 100); orden(); nj_estado(&e); CKF(e.cuadro == 100, "SOMA_1411: y se sigue pudiendo volver atras");
+                    for (int i = 0; i < 4200; i++) { g_pausa = 0; (void)x_cuadro(0); } nj_estado(&e); CKF(e.ultimo == 4300 && e.primero > 600 && e.primero < 800, "SOMA_1411: el ultimo minuto: de %u a %u", e.primero, e.ultimo); nj_orden(NJ_IR, 5); orden(); nj_estado(&e); CKF(e.cuadro == e.primero + 1, "SOMA_1411: antes no: %u", e.cuadro);
+                    CKF(nj_tick(1) == 0 && nj_tick(0) == 0, "SOMA_1411: los mandos"); int q[4]; CKF(nj_pinta(10, 10, 400, 400, q) && q[2] == 400 && q[3] == 300 && q[1] == 60, "SOMA_1411: la imagen, de 4:3"); md_app_abre(J); nj_estado(&e); CKF(!e.puesto, "SOMA_1411: abierto desde la Juegoteca ya no es del estudio"); orden(); nj_orden(NJ_PARA, 0); g_orden = O_PARA; orden(); g_modo = MO_BIBLIO; nj_orden(NJ_MIDE, 0);
+                    CK(strstr(PY("neogeo estudio Mi Juego"), "Abierto en el estudio") && iguales(g_est_abierto, "Mi-Juego"), g); CK(strstr(PY("neogeo estudio nada"), "No hay ning") != 0, g);
+                }
                 CK(strstr(PY("neogeo exporta"), "salida/chips") && busca_f("/usuario/neogeo/Mi-Juego/salida/chips/8001-p1.p1") >= 0, g);
                 CK(strstr(PY("neogeo proyecto"), "Montado") && strstr(PY("deconstructor"), "no ha hecho nada"), g);
                 CK(strstr(PY("neogeo juega"), "A jugar") != 0, g);

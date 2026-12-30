@@ -147,7 +147,7 @@ int neo_proy_monta(const struct deco_es *es, int con_chips, struct deco_res *r, 
         struct nson_res *so = (struct nson_res *)deco_alloc(sizeof *so); if (!so) { deco_free(pt); return DECO_E_MEMORIA; }
         x = nson_hace(es, pt, (uint32_t)pn, so); if (x == DECO_E_ENSAMBLA && so->err.d) cuenta_err(es, r, &so->err, so->nerr, err, cap); else if (x) derr(err, cap, x == DECO_E_MEMORIA ? "No hay memoria para preparar el sonido." : "No se pudo escribir el sonido.", "", "");
         if (x) { r->cambios = (uint32_t)so->nerr; nson_libera(so); deco_free(so); deco_free(pt); return x; }
-        struct ndat_res q; x = ndat_hace(es, pt, (uint32_t)pn, so, &q); nson_libera(so); deco_free(so); if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x) derr(err, cap, x == DECO_E_MEMORIA ? "No hay memoria para preparar los datos." : "No se pudieron escribir los datos.", "", "");
+        struct ndat_res q; x = ndat_hace(es, pt, (uint32_t)pn, so, !con_chips, &q); nson_libera(so); deco_free(so); if (x == DECO_E_ENSAMBLA && q.err.d) cuenta_err(es, r, &q.err, q.nerr, err, cap); else if (x) derr(err, cap, x == DECO_E_MEMORIA ? "No hay memoria para preparar los datos." : "No se pudieron escribir los datos.", "", "");
         r->cambios = (uint32_t)q.nerr; if (q.inf.d) tx_pon(&mas, q.inf.d); nmas = q.avisos; ndat_libera(&q); if (x) { deco_free(pt); tx_libera(&mas); return x; }
       }
       deco_free(pt);

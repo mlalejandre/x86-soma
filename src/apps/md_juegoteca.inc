@@ -922,6 +922,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
         clip_saca(rc_);
         barra_v(BARRA_LADO, x + sw - 8, top, alto, g_lado_scroll, g_lado_tope, alto_total, alto - 30);   /* SOMA_724: la barra de la lista */
     }
+    const char *CREA_TIP = g_jv == JT_NG ? "Crear un juego de Neo Geo: dibujos, niveles, m\303\272sica y todo lo dem\303\241s" : "Crear un juego de Mega Drive en Python, con la IA del Programador (de Neo Geo: elige Neo Geo antes)";   /* SOMA_1411_NEOGEO_ESTUDIO */
     int hechas, total, bien; jtc_descarga_estado(&hechas, &total, &bien);
     int bajando = total && hechas < total;
     if (g_alto_fijo >= 700) {
@@ -936,7 +937,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
         } else ibtn(x + 14, y + h - 72, sw - 28, I_FOTO, "Car\303\241tulas", "Descargar las car\303\241tulas que faltan (libretro-thumbnails)", 0, A_JT_DESCARGA, 0);
     }
     {   int bw2 = (sw - 34) / 2;                                         /* SOMA_853: crear y tu coleccion, a medias */
-        ibtn(x + 14, y + h - 106, bw2, I_CREA, "Crear", "Crear un juego de Mega Drive en Python, con la IA del Programador", 0, A_CREA, 0x0086EFACu);   /* SOMA_723 */
+        ibtn(x + 14, y + h - 106, bw2, I_CREA, "Crear", CREA_TIP, 0, A_CREA, 0x0086EFACu);   /* SOMA_723 */
         ibtn(x + 20 + bw2, y + h - 106, bw2, I_COLECCION, "Colecci\303\263n", "Tu colecci\303\263n: ROM repetidas", 0, A_COL_ABRE, 0); }
     {   /* SOMA_720_CARPETA_ROMS: la carpeta roms (la de la consola que se ve) y buscar otra vez */
         int bw = (sw - 34) / 2;
@@ -946,7 +947,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
     } else {   /* SOMA_746_SIN_SOLAPES: ventana baja: los cuatro, solo con su icono (y su nombre en el globo); la descarga, una raya */
         int bw = (sw - 28 - 4 * 6) / 5, bx = x + 14, by = y + h - 40;   /* SOMA_853: cinco */
         if (bajando) { fb_fill_rect_alpha(x + 14, by - 8, sw - 28, 3, 0xFF1A2333u); fb_fill_rect_alpha(x + 14, by - 8, (sw - 28) * hechas / total, 3, 0xFF3B82F6u); }
-        ibtn(bx, by, bw, I_CREA, 0, "Crear un juego de Mega Drive en Python, con la IA del Programador", 0, A_CREA, 0x0086EFACu); bx += bw + 6;
+        ibtn(bx, by, bw, I_CREA, 0, CREA_TIP, 0, A_CREA, 0x0086EFACu); bx += bw + 6;
         if (bajando) ibtn(bx, by, bw, I_CERRAR, 0, "Parar la descarga de car\303\241tulas", 0, A_JT_DESC_PARA, 0);
         else ibtn(bx, by, bw, I_FOTO, 0, "Descargar las car\303\241tulas que faltan (libretro-thumbnails)", 0, A_JT_DESCARGA, 0);
         bx += bw + 6;

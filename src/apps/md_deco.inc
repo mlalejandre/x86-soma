@@ -32,6 +32,7 @@ struct dc {
     char carpeta[200], titulo[96], rom[224];
     uint32_t partidas;                  /* SOMA_907_DECO_RECORRIDO: tus partidas que se copiaron a la carpeta */
     char plantilla[16];                  /* SOMA_1410_NEOGEO_MOTOR: la del proyecto nuevo */
+    int estudio;                         /* SOMA_1411: lo ha pedido el estudio, que recoge el resultado */
     int jugar;                           /* SOMA_1408: al acabar de montar el proyecto, abrirlo */
     int hecho;                           /* la carpeta existe (de antes o recien hecha) */
     int rehecha, rehecha_r, rehecha_id; uint32_t rehecha_cambios; char rehecha_err[300];
@@ -374,7 +375,7 @@ static int dc_tick(void)
 {
     int r = 0;
     if (g_dc.fase != g_dc.visto_fase || g_dc.pct != g_dc.visto_pct) { g_dc.visto_fase = g_dc.fase; g_dc.visto_pct = g_dc.pct; r = g_modo == MO_DECO; }
-    if (__atomic_load_n(&g_dc.estado, __ATOMIC_ACQUIRE) == 2) {
+    if (!g_dc.estudio && __atomic_load_n(&g_dc.estado, __ATOMIC_ACQUIRE) == 2) {
         g_dc.estado = 3; r = 1;
         if (g_dc.op > 2) {                                              /* SOMA_1408 */
             if (g_dc.r) avisa_t(g_dc.err[0] ? g_dc.err : "No se pudo montar.", 1);

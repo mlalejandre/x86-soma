@@ -78,6 +78,8 @@
 #include "pc_app.h"   /* SOMA_1203_PC_VENTANA: SOMA PC */
 #include "mac_app.h"   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
 #include "obs_gui.h"   /* SOMA_1065_OBS_APP: el Observatorio */
+#include "neo_est.h"   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
+static int g_neoest_delante;                                               /* SOMA_1411_NEOGEO_ESTUDIO: el estudio estaba delante en la vuelta anterior */
 #include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
 #include "doc.h"
@@ -160,6 +162,7 @@ enum app_mode {
     , APP_OBSERVATORIO   /* SOMA_1065_OBS_APP: el Observatorio */
     , APP_SOMAPC   /* SOMA_1203_PC_VENTANA: SOMA PC */
     , APP_SOMAMAC   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    , APP_NEOEST    /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos (de Neo Geo) */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -177,6 +180,7 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_OBSERVATORIO) return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     if (a == APP_SOMAPC) return 1;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     if (a == APP_SOMAMAC) return 1;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    if (a == APP_NEOEST) return 1;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -464,6 +468,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_OBSERVATORIO:   return 900u;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_SOMAPC:         return 760u;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     case APP_SOMAMAC:        return 1080u;  /* SOMA_1224_MAC_VENTANA: SOMA MAC: la pantalla, al doble */
+    case APP_NEOEST:         return 1100u;  /* SOMA_1411_NEOGEO_ESTUDIO: el proyecto, el editor y el juego */
     case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_RED:            return 980u;   /* SOMA_437_RED: mapa + ficha */
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
@@ -919,6 +924,7 @@ static int soma_clip_apply(int op)
     case APP_OBSERVATORIO: if (obs_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_SOMAPC: if (pc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     case APP_SOMAMAC: (void)op; return 1;   /* SOMA_1224_MAC_VENTANA: SOMA MAC: el portapapeles es el del Mac */
+    case APP_NEOEST: if (neo_est_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_RED:          if (red_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;    /* SOMA_437_RED */
@@ -1243,6 +1249,18 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_SOMAMAC && !her_dragging && !her_resizing && mac_app_tick()) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
             HER_SYNC_WIN(); her_pinta_app(APP_SOMAMAC); fb_present();
         }
+        if (current_app == APP_NEOEST && !her_dragging && !her_resizing) {   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
+            g_neoest_delante = 1;
+            int e = neo_est_tick();
+            if (e) {
+                int32_t q[4]; HER_SYNC_WIN();
+                if (e == 2 && her_es_arriba(APP_NEOEST, win_x, win_y, win_w, win_h) && !dock_pisa(&her_windows[her_num_windows - 1]) && !hz_barra_pisa(&her_windows[her_num_windows - 1]) && HER_MIDE(APP_NEOEST, neo_est_render_rapido(win_x, win_y, win_w, win_h, q))) {   /* solo la imagen del juego */
+                    (void)fb_tr_fuerza(q[0], q[1], q[2], q[3]); hz_lq_arriba_pintada(timer_get_uptime_ms()); her_ca_sigue(&her_windows[her_num_windows - 1]);
+                } else her_pinta_app(APP_NEOEST);
+                if (neo_est_jugando()) (void)fb_espera_retrazo();
+                fb_present();
+            }
+        } else if (g_neoest_delante && current_app != APP_NEOEST) { g_neoest_delante = 0; neo_est_fuera(); }   /* otra ventana delante: guarda y para */
         if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing && obs_gui_tick()) {   /* SOMA_1065_OBS_APP: el Observatorio */
             HER_SYNC_WIN(); her_pinta_app(APP_OBSERVATORIO); fb_present();
         }
@@ -1910,6 +1928,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (mac_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held() ? 1 : 0)) { her_pinta_app(APP_SOMAMAC); fb_present(); }
                 }
                 mouse_oculta(!her_dragging && !her_resizing && ((gui_pc_delante() && pc_app_tapa(mouse_x, mouse_y)) || (gui_mac_delante() && mac_app_tapa(mouse_x, mouse_y))));   /* SOMA_1206_PC_VGA: dos punteros, no */
+                if (current_app == APP_NEOEST && !her_dragging && !her_resizing) {   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
+                    if (neo_est_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_NEOEST); fb_present(); }
+                }
                 if (current_app == APP_OBSERVATORIO && !her_dragging && !her_resizing) {   /* SOMA_1065_OBS_APP: el Observatorio */
                     if (obs_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_OBSERVATORIO); fb_present(); }
                 }
@@ -2185,6 +2206,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_SOMAMAC) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
                         (void)mac_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         her_pinta_app(APP_SOMAMAC);
+                    } else
+                    if (current_app == APP_NEOEST) {   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
+                        (void)neo_est_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        her_pinta_app(APP_NEOEST);
                     } else
                     if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
                         (void)obs_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -2523,6 +2548,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_SOMAMAC) {   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
                 if (!mac_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 her_pinta_app(APP_SOMAMAC); fb_present(); continue;
+            }
+            if (current_app == APP_NEOEST) {   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
+                if (!neo_est_key(c) && c == 27) { her_aparta_activa(); continue; }
+                her_pinta_app(APP_NEOEST); fb_present(); continue;
             }
             if (current_app == APP_OBSERVATORIO) {   /* SOMA_1065_OBS_APP: el Observatorio */
                 if (!obs_gui_key(c) && c == 27) { her_aparta_activa(); continue; }

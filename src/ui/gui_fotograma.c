@@ -148,6 +148,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_MODELADO:      m3d_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_813_MODELADO_3D */
     case APP_SOMAPC:        pc_app_render(wx, wy, ww, wh, is_focused); break;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     case APP_SOMAMAC:       mac_app_render(wx, wy, ww, wh, is_focused); break;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    case APP_NEOEST:        neo_est_render(wx, wy, ww, wh, is_focused); break;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     case APP_OBSERVATORIO:  obs_gui_render(wx, wy, ww, wh, is_focused); break;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_CORREO:        correo_render_window(wx, wy, ww, wh, is_focused); break;       /* SOMA_295_CORREO */
     case APP_RECORDER:      recorder_render_window(wx, wy, ww, wh, is_focused); break;  /* SOMA_177_T480S */
@@ -276,6 +277,7 @@ static int her_app_version(enum app_mode a, uint32_t *v)
     if (a == APP_MODELADO) { *v = m3d_gui_version(); return 1; }       /* SOMA_813_MODELADO_3D */
     if (a == APP_SOMAPC) { *v = pc_app_version(); return 1; }   /* SOMA_1203_PC_VENTANA: SOMA PC */
     if (a == APP_SOMAMAC) { *v = mac_app_version(); return 1; }   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    if (a == APP_NEOEST) { *v = neo_est_version(); return 1; }   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     if (a == APP_OBSERVATORIO) { *v = obs_gui_version(); return 1; }   /* SOMA_1065_OBS_APP: el Observatorio */
     if (a == APP_PAINT) { *v = paint_version(); return 1; }   /* SOMA_546_APPS_QUIETAS */
     if (a == APP_IMAGE_VIEWER) { *v = imgview_version(); return 1; }   /* SOMA_548_IMAGENES_QUIETAS */
@@ -306,6 +308,7 @@ static int her_bc_app_ok(enum app_mode a)
     if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR || a == APP_MONTAJE || a == APP_PRESENTA || a == APP_DESCARGAS || a == APP_MODELADO) return 1;   /* SOMA_813_MODELADO_3D; SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR; SOMA_624_MONTAJE_APP */
     if (a == APP_SOMAPC) return 1;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     if (a == APP_SOMAMAC) return 1;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    if (a == APP_NEOEST) return 1;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     if (a == APP_OBSERVATORIO) return 1;   /* SOMA_1065_OBS_APP: el Observatorio */
     if (a == APP_PAINT) return 1;                                /* SOMA_546_APPS_QUIETAS: Dibujar tiene version */
     /* SOMA_554_TRES_QUIETAS: Wikipedia, Discos y Noticias (en la lista de abajo) ya tenian version; ahora recoge tambien lo que
@@ -798,6 +801,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
         if (app == APP_MODELADO) mh = 660u;    /* SOMA_813_MODELADO_3D */
         if (app == APP_SOMAPC) mh = 600u;   /* SOMA_1203_PC_VENTANA: SOMA PC */
         if (app == APP_SOMAMAC) mh = 840u;   /* SOMA_1224_MAC_VENTANA: SOMA MAC: que quepa la pantalla al doble */
+        if (app == APP_NEOEST) mh = 720u;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
         if (app == APP_OBSERVATORIO) mh = 660u;   /* SOMA_1065_OBS_APP: el Observatorio */
         if (cur_w > 64u && mw > cur_w - 32u) mw = cur_w - 32u;
         if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE || app == APP_PARTITURA) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
@@ -805,7 +809,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
         if (app == APP_COMPRESOR && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_460_COMPRESOR */
         if (her_windows[idx].w < mw) her_windows[idx].w = mw;
         if (cur_h > 96u && mh <= cur_h - 48u && her_windows[idx].h < mh) her_windows[idx].h = mh;
-        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA || app == APP_SOMAPC || app == APP_SOMAMAC || app == APP_OBSERVATORIO || app == APP_WIKI || app == APP_MODELADO) && cur_w > 400u && cur_h > 300u) {   /* SOMA_813_MODELADO_3D: grande, como el Navegador */   /* SOMA_513_WIKI: la Wikipedia tambien abre grande */   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
+        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA || app == APP_SOMAPC || app == APP_SOMAMAC || app == APP_OBSERVATORIO || app == APP_WIKI || app == APP_MODELADO || app == APP_NEOEST) && cur_w > 400u && cur_h > 300u) {   /* SOMA_813_MODELADO_3D: grande, como el Navegador */   /* SOMA_513_WIKI: la Wikipedia tambien abre grande */   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
             uint32_t bw = cur_w * 2u / 3u, bh = cur_h * 85u / 100u;
             if (bw > 1400u) bw = 1400u;
             if (bw < mw) bw = mw;
@@ -896,6 +900,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     case APP_MODELADO:     m3d_gui_init(); break;           /* SOMA_813_MODELADO_3D */
     case APP_SOMAPC: pc_app_init(); break;   /* SOMA_1203_PC_VENTANA: SOMA PC */
     case APP_SOMAMAC: mac_app_init(); break;   /* SOMA_1224_MAC_VENTANA: SOMA MAC */
+    case APP_NEOEST: neo_est_init(); break;   /* SOMA_1411_NEOGEO_ESTUDIO: Crear juegos */
     case APP_OBSERVATORIO: obs_gui_init(); break;   /* SOMA_1065_OBS_APP: el Observatorio */
     case APP_CORREO:       correo_init(); break;            /* SOMA_295_CORREO */
     case APP_RECORDER:     recorder_init(); break;          /* SOMA_177_T480S */

@@ -3,6 +3,7 @@
  *   megadrive neogeo nuevo <nombre> [plataformas|naves|vacio|ensamblador]   la carpeta /usuario/neogeo/<nombre> (los espacios, guiones), con un juego que ya funciona
  *   megadrive neogeo juega [nombre]      lo monta y lo abre (sin nombre, el ultimo)
  *   megadrive neogeo monta [nombre]      solo lo monta;  exporta: y ademas, un archivo por chip
+ *   megadrive neogeo estudio [nombre]    lo abre en la ventana del estudio (SOMA_1411: neo_est.c)
  *   megadrive neogeo informe [nombre]    lo que ocupa;  proyectos: los que hay */
 #define PY_BASE "/usuario/neogeo"
 static char g_py_ultimo[96];
@@ -41,6 +42,13 @@ static int py_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
 {
     const char *r = 0; int op = 0, jugar = 0;
     if ((r = palabra(args, "nuevo"))) op = 3; else if ((r = palabra(args, "monta"))) op = 4; else if ((r = palabra(args, "juega"))) { op = 4; jugar = 1; } else if ((r = palabra(args, "exporta"))) op = 5; else if ((r = palabra(args, "informe"))) op = 9;
+    else if ((r = palabra(args, "estudio"))) {                             /* SOMA_1411_NEOGEO_ESTUDIO */
+        char n[96], d[240]; dc_nombre_de(r, n, sizeof n); for (char *c = n; *c; c++) if (*c == ' ') *c = '-';
+        cpy(d, py_base(), sizeof d); cat(d, "/", sizeof d); cat(d, n, sizeof d); cat(d, "/proyecto.txt", sizeof d);
+        if (n[0] && vfs_size(d) < 0) { put(out, max, pp, "No hay ning\303\272n proyecto que se llame "); put(out, max, pp, n); put(out, max, pp, ". megadrive neogeo proyectos: los que hay.\n"); return 1; }
+        if (n[0]) cpy(g_py_ultimo, n, sizeof g_py_ultimo);
+        abre_estudio(n); put(out, max, pp, n[0] ? "Abierto en el estudio.\n" : "El estudio de juegos de Neo Geo est\303\241 abierto.\n"); return 1;
+    }
     else if (palabra(args, "proyectos")) {
         const char *b = py_base(); int tot = 0, k = 0;
         if (b[1] == 't') { if (g_py_ultimo[0]) { put(out, max, pp, "  "); put(out, max, pp, g_py_ultimo); put(out, max, pp, "\n"); } put(out, max, pp, "Sin la unidad del usuario, los proyectos van a /tmp/neogeo y se pierden al apagar.\n"); return 1; }
