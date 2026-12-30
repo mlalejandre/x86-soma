@@ -1,0 +1,6 @@
+imagen: graficos/vida.png
+cuadro: 32x32
+comportamiento: vida
+puntos: 1000
+suena muere: vida
+anim quieto: 0*30

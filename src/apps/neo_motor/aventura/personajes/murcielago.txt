@@ -1,0 +1,12 @@
+imagen: graficos/murcielago.png
+cuadro: 32x32
+comportamiento: volador
+velocidad: 1.5
+salto: 1.5
+vida: 1
+puntos: 200
+cuerpo: 8 6 16 16
+suena muere: golpe
+anim quieto: 0*6 1*6 2*6 1*6
+anim anda: 0*5 1*5 2*5 1*5
+anim muere: 2*20

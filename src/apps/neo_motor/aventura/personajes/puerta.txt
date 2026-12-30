@@ -1,0 +1,6 @@
+imagen: graficos/puerta.png
+cuadro: 32x64
+comportamiento: puerta
+cuerpo: 6 0 20 64
+suena muere: puerta
+anim quieto: 0*30

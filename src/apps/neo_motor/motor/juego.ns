@@ -680,6 +680,7 @@ def _toca(a: Actor, j: Actor, i: u8):
                 else: j.x = fix(int(a.x) + p.cx + p.cw - j.p.cx)
                 return
             llaves -= 1
+            if VIVO: _robot_abre = 1
         case C_LLAVE: llaves += 1
         case C_VIDA: _una_vida(i)
         case C_CURA: j.vida = j.p.vida
@@ -748,8 +749,10 @@ def _salen():                       # los objetos del nivel aparecen al acercars
         if not _estado[i]:
             d = o.x - cam_x
             if d > -64 and d < 336:
-                a = crea(o.tipo, o.x, o.y)
-                if a:
+                d = o.y - cam_y                                         # y a lo alto: un nivel que sube puede tener muchas cosas (SOMA_1420)
+                if d > -128 and d < 304:
+                    a = crea(o.tipo, o.x, o.y)
+                    if not a: return                                    # no cabe nadie mas
                     a.objeto = i
                     _estado[i] = 1
         o += 1
@@ -881,7 +884,8 @@ def _un_cuadro():
 
 def _lejos(a: Actor, m: u8):        # lo que se aleja, se guarda; vuelve a salir al acercarse
     d = int(a.x) - cam_x
-    fuera = m != C_JEFE and m != C_PLATAFORMA and (d < -96 or d > 400)
+    e = int(a.y) - cam_y
+    fuera = m != C_JEFE and m != C_PLATAFORMA and (d < -96 or d > 400 or e < -192 or e > 368)
     if fuera or int(a.y) > nivel.alto * 16 + 32 and m != C_PLATAFORMA:
         a.vivo = 0
         if a.objeto != 255:
@@ -1169,6 +1173,9 @@ _robot_dice: u8                     # 1 espera; 2 jugando; 3 ha acabado
 _robot_res: u8
 _robot_x: i16                       # la meta: la busca el mismo motor
 _robot_y: i16
+_robot_lx: i16                      # SOMA_1420_NEOGEO_AVENTURA: donde esta la primera llave (-1: no hay)
+_robot_ly: i16
+_robot_abre: u8                     # 1: ya se ha abierto una puerta
 _robot_nave: u8                     # 1: el jugador es una nave
 def _robot():
     dificultad = 1
@@ -1184,9 +1191,14 @@ def _robot():
         o = NIVELES[i].objetos
         _robot_x = -1
         _robot_nave = 0
+        _robot_lx = -1
+        _robot_abre = 0
         for k in range(NIVELES[i].nobjetos):
             m = PERSONAJES[o.tipo].modo
             if m == C_NAVE: _robot_nave = 1
+            if m == C_LLAVE and _robot_lx < 0:
+                _robot_lx = o.x
+                _robot_ly = o.y
             if m == C_META or m == C_JEFE and _robot_x < 0:
                 _robot_x = o.x
                 _robot_y = o.y

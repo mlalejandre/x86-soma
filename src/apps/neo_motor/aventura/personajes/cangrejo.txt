@@ -1,0 +1,11 @@
+imagen: graficos/cangrejo.png
+cuadro: 48x32
+comportamiento: patrulla
+velocidad: 0.5
+vida: 1
+puntos: 100
+cuerpo: 10 12 28 20
+suena muere: golpe
+anim quieto: 0*30
+anim anda: 0*8 1*8 2*8 3*8
+anim muere: 2*20

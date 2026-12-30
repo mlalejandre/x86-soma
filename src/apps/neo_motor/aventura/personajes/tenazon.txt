@@ -1,0 +1,19 @@
+imagen: graficos/tenazon.png
+cuadro: 128x96
+comportamiento: jefe
+velocidad: 0.5
+salto: 4
+vida: 28
+puntos: 10000
+dispara: tinta
+ataque: abanico
+cadencia: 120
+cuerpo: 20 26 88 68
+golpe: 92 40 16 8
+suena ataca: estallido
+suena herido: golpe
+suena muere: estallido
+anim quieto: 0*20 1*20
+anim anda: 0*10 1*10
+anim ataca: 2*20 3*14
+anim muere: 2*8 3*8

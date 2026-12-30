@@ -1,0 +1,8 @@
+imagen: graficos/tabla.png
+cuadro: 48x16
+comportamiento: plataforma
+velocidad: 1
+recorrido: 96
+vertical: si
+cuerpo: 0 1 48 9
+anim quieto: 0*30

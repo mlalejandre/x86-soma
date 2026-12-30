@@ -1,0 +1,12 @@
+imagen: graficos/polilla.png
+cuadro: 32x32
+comportamiento: persigue
+velocidad: 0.75
+vuela: si
+vida: 1
+puntos: 200
+cuerpo: 8 6 16 18
+suena muere: golpe
+anim quieto: 0*5 1*5 2*5 3*5
+anim anda: 0*4 1*4 2*4 3*4
+anim muere: 2*20

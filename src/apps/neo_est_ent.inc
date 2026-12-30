@@ -114,7 +114,7 @@ static void accion(int a, int v, int mx, int my)
     case A_EXPORTA: monta(M_EXPORTA); break;
     case A_ABRE_CARPETA: { extern void gui_open_file_manager(const char *folder); char r[220]; completa(r, sizeof r, "salida"); gui_open_file_manager(r); break; }
     case A_ANIM: g_anim = v; g_t0 = ahora(); g_paso = -1; g_apara = 0; g_ldesp = 0; break;
-    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) (void)dep_accion(a, v, mx, my); break;
+    default: if (!mapa_accion(a, v) && !pix_accion(a, v, mx) && !ani_accion(a, v, mx, my) && !son_accion(a, v, mx, my)) if (!his_accion(a, v) && !pru_accion(a, v) && !ia_accion(a, v, mx, my)) { if (!lista_accion(a, v)) (void)dep_accion(a, v, mx, my); } break;
     }
 }
 

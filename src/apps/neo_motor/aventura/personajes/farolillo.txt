@@ -1,0 +1,7 @@
+imagen: graficos/farolillo.png
+cuadro: 32x48
+comportamiento: control
+cuerpo: 4 0 24 48
+suena muere: farol
+anim quieto: 0*30
+anim otra: 1*8 2*8

@@ -1,0 +1,10 @@
+imagen: graficos/barril.png
+cuadro: 32x32
+comportamiento: caja
+vida: 1
+suelta: corazon
+puntos: 20
+cuerpo: 3 1 26 31
+suena muere: madera
+anim quieto: 0*30
+anim muere: 1*16

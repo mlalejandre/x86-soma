@@ -1,0 +1,8 @@
+pagina: graficos/l_oscuro.png
+  habla: nora
+  es: La abuela Brisa es la farera. Vamos a ver qué sabe.
+  en: Grandma Brisa is the keeper. Let us ask her what she knows.
+pagina: igual
+  habla: teo
+  es: Voy contigo. Si pulsas Start en el otro mando, claro.
+  en: I am coming too. If you press Start on the other pad, that is.

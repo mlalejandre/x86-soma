@@ -165,6 +165,24 @@ código en su sitio y las variables son las de ese momento. **F6** sigue, hasta 
 
 Medir frena un poco el emulador. Solo se mide con esas páginas a la vista o con alguna parada puesta.
 
+## El juego de muestra
+
+**Aventura: El faro dormido** es un juego terminado, hecho solo con lo que hay en «Crear juegos». Sirve para jugarlo y para ver cómo está hecho cada cosa:
+
+| Dónde | Qué enseña |
+| --- | --- |
+| La playa | Carteles y personajes que hablan, barriles que se rompen y sueltan algo, tres clases de enemigo |
+| El pinar | Muelles, plataformas que van y vienen, enemigos que persiguen |
+| La cueva de sal | Una llave y su puerta, carámbanos que caen, un arma mejor, un enemigo escrito en NeoScript (`codigo/principal.ns`) |
+| El faro | Un nivel que sube, con puntos de control |
+| Tenazón | Un jefe |
+
+## Antes de darlo por terminado
+
+En **El juego**, la pestaña **Cartucho** lleva una lista de lo que hay que mirar: que se monta sin avisos, que los niveles se pueden pasar, que va a 60 cuadros,
+que no pasa de 96 sprites por línea, los textos sin traducir, el autor, el número de juego y el código de seguridad. Pulsa en cada línea para ir a su sitio. Lo que
+gasta sale de la partida que tengas abierta: juega un rato por lo más cargado antes de mirarlo.
+
 ## Si algo está mal
 
 Sale un recuadro rojo con lo que hay que arreglar. Pulsa en cada línea para ir a su sitio. La partida que hubiera sigue en marcha. **Ctrl+Z**

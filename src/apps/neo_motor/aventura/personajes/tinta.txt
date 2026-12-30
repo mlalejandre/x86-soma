@@ -1,0 +1,7 @@
+imagen: graficos/tinta.png
+cuadro: 16x16
+comportamiento: bala
+velocidad: 1.75
+dano: 1
+cuerpo: 4 4 8 8
+anim quieto: 0*6 1*6

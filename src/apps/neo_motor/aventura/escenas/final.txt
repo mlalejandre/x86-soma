@@ -1,0 +1,12 @@
+musica: amanecer
+pagina: graficos/l_luz.png
+  es: La luz ha vuelto a su sitio|justo a tiempo.
+  en: The light is back where it belongs,|just in time.
+pagina: graficos/l_alba.png
+  habla: abuela
+  es: Le he encontrado un barril estupendo. Dice que es más abrigado.
+  en: I found him a splendid barrel. He says it is much cosier.
+pagina: igual
+  habla: nora
+  es: ¿Y mañana qué hacemos?
+  en: So what shall we do tomorrow?

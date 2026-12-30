@@ -1,0 +1,25 @@
+nombre: %NOMBRE%
+autor: 
+anio: 2026
+numero: 8003
+genero: plataformas
+codigo: codigo/principal.ns
+jugadores: 2
+segundo: teo
+vidas: 3
+continuar: 3
+al_morir: nivel
+vida_extra: 20000
+menu: si
+idiomas: es en
+escenas: inicio inicio2 abuela cartel aviso cima final
+escena_inicio: inicio
+escena_final: final
+imagen_titulo: graficos/l_titulo.png
+musica_titulo: portada
+musica_creditos: amanecer
+personajes: nora teo chispa rayo tinta cangrejo gaviota pulpo medusa seta polilla murcielago sombra carambano tenazon concha corazon vida lente llave puerta farolillo muelle tabla montacargas barril barril_vida farol abuela cartel cartel_llave
+niveles: playa pinar cueva faro cima
+canciones: portada playa pinar cueva faro tenazon amanecer
+pruebas: playa pinar cueva faro cima
+demos: playa pinar faro

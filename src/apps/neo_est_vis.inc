@@ -1,12 +1,18 @@
 /* SOMA_1411_NEOGEO_ESTUDIO: lo que se ve (incluido en neo_est.c) */
-static const char *const PLANT_T[] = { "Plataformas", "Naves", "Vac\303\255o", "Ensamblador" };
-static const char *const PLANT_Q[] = { "Un h\303\251roe que salta y dispara, enemigos y un jefe. Todo se cambia sin programar.", "Una nave, oleadas de enemigos y el fondo que avanza solo.", "Un mu\303\261eco que se mueve y nada m\303\241s. Para hacerlo todo en NeoScript.", "Sin motor: el programa entero en ensamblador del 68000, si quieres controlarlo todo." };
+static const char *const PLANT_T[] = { "Plataformas", "Naves", "Vac\303\255o", "Ensamblador", "Aventura: El faro dormido" };
+static const char *const PLANT_Q[] = { "Un h\303\251roe que salta y dispara, enemigos y un jefe. Todo se cambia sin programar.", "Una nave, oleadas de enemigos y el fondo que avanza solo.", "Un mu\303\261eco que se mueve y nada m\303\241s. Para hacerlo todo en NeoScript.", "Sin motor: el programa entero en ensamblador del 68000, si quieres controlarlo todo.", "Un juego terminado: cinco niveles, jefe, historia, m\303\272sica, dos jugadores y dos idiomas. Para jugarlo, abrirlo por dentro y copiar lo que te sirva." };   /* SOMA_1420_NEOGEO_AVENTURA */
 static void escena(int k, int x, int y, int w, int h)                     /* el dibujo de cada plantilla */
 {
     int u = h / 12; if (u < 2) u = 2;
     if (k == 0) { rr(x, y, w, h, 8, 0x003E7CB8u); rect(x, y + h - 3 * u, w, u, 0x005CB852u); rect(x, y + h - 2 * u, w, 2 * u, 0x008A5A34u); rect(x + w / 2, y + h - 6 * u, 5 * u, u, 0x00C98B4Bu); rr(x + 2 * u, y + h - 6 * u, 2 * u, 3 * u, 3, 0x00F0C8A0u); rect(x + 2 * u, y + h - 5 * u + u / 2, 2 * u, 3 * u / 2, 0x008E5BD0u); fb_fill_circle(x + w / 2 + 2 * u, y + h - 8 * u, u, K_ACC); rr(x + w - 5 * u, y + h - 5 * u, 3 * u, 2 * u, u, 0x005CC46Au); }
     else if (k == 1) { rr(x, y, w, h, 8, 0x00121433u); for (int i = 0; i < 22; i++) rect(x + (i * 47) % (w - 2), y + (i * 29) % (h - 2), 2, 2, i % 3 ? 0x005A6390u : 0x00D8DEF5u); rr(x + 2 * u, y + h / 2 - u, 5 * u, 2 * u, u, 0x00CBD5E1u); rect(x + 2 * u, y + h / 2 - u / 3, u, u, 0x00F97316u); for (int i = 0; i < 3; i++) rect(x + 8 * u + i * 3 * u, y + h / 2 - 1, u + 2, 3, K_ACC); rr(x + w - 4 * u, y + 2 * u, 3 * u, 2 * u, u, 0x00E0526Eu); rr(x + w - 5 * u, y + h - 4 * u, 3 * u, 2 * u, u, 0x00E0526Eu); }
     else if (k == 2) { rr(x, y, w, h, 8, 0x002B4C8Cu); rr(x + w / 2 - u, y + h / 2 - 2 * u, 2 * u, 4 * u, 3, 0x00F0C8A0u); rect(x + w / 2 - u, y + h / 2 - u / 2, 2 * u, 2 * u, 0x008E5BD0u); }
+    else if (k == 4) {                                                    /* el faro, de noche */
+        rr(x, y, w, h, 8, 0x001A2450u); for (int i = 0; i < 30; i++) rect(x + 4 + (i * 61) % (w - 8), y + 3 + (i * 17) % (h * 6 / 10), 2, 2, i % 3 ? 0x006E7FB8u : 0x00E6ECFFu); rect(x, y + h - 3 * u, w, 3 * u, 0x00233A72u); int fx = x + w * 7 / 10, fb = y + h - 3 * u, fh = 7 * u, l = 2 * u;
+        for (int i = 0; i < w * 6 / 10; i += 2) { int q = u / 3 + i * 2 * u / (w * 6 / 10); rect(fx - l - i, fb - fh - u / 2 - q, 2, 2 * q, 0x006A6A78u); }
+        rr(fx - 4 * u, fb - u, 8 * u, 2 * u, u, 0x004A5178u); for (int i = 0; i < 5; i++) { int a = l * (10 + i) / 10; rect(fx - a / 2, fb - fh + i * fh / 5, a, fh / 5 + 1, i & 1 ? 0x00ECE8F0u : 0x00C6424Au); } rect(fx - u / 2 - 2, fb - fh - u, u + 4, u, 0x00FFE896u); rect(fx - u, fb - fh - 2 * u, 2 * u, u, 0x00C6424Au);
+        int px = x + w / 5, py = fb + u; rr(px, py - 4 * u, 2 * u, 2 * u, u, 0x00F4BE94u); rect(px, py - 4 * u, 2 * u, u * 2 / 3, 0x0070302Cu); rect(px + u / 4, py - 2 * u, u * 3 / 2, 2 * u, 0x00248E94u); rect(px + 2 * u, py - u - u / 2, u, u, K_ACC);
+    }
     else { rr(x, y, w, h, 8, 0x000B101Au); static const uint8_t L[] = { 5, 9, 7, 11, 4, 8 }; for (int i = 0; i < 6; i++) { rect(x + u, y + u + i * (h - 2 * u) / 6, 2 * u, 3, K_AZUL); rect(x + 4 * u, y + u + i * (h - 2 * u) / 6, L[i] * u / 2, 3, 0x0094A3B8u); } }
 }
 static void pinta_inicio(int x, int y, int w, int h)
@@ -27,14 +33,14 @@ static void pinta_inicio(int x, int y, int w, int h)
     corta_no();
     int x1 = x0 + iz + 36; yy = y + 104; tx(x1, yy, 26, "Juego nuevo", 17, K_TXT, WF_BOLD); yy += 36; rr(x1, yy, de, y + h - yy - 16, 12, K_PANEL);
     tx(x1 + 18, yy + 12, 20, "C\303\263mo se llama", 13, K_DIM, 0); tf_render(&g_ntf, x1 + 18, yy + 36, de - 36, 34, g_nfoco && !g_dlg.si, "Mi juego", K_TXT); zona(x1 + 18, yy + 36, de - 36, 34, A_NUEVO_NOM, 0);
-    tx(x1 + 18, yy + 84, 20, "Con qu\303\251 empieza", 13, K_DIM, 0); int ty = yy + 108, th = (y + h - ty - 86) / 2, pw = (de - 48) / 2; if (th > 190) th = 190;
-    if (th < 90) th = 90;
-    for (int i = 0; i < 4; i++) {
-        int px = x1 + 18 + (i & 1) * (pw + 12), py = ty + (i >> 1) * (th + 10), b = bajo(A_PLANT, i), eh = th - 72; rr(px, py, pw, th, 10, b || g_plant == i ? K_CAJA2 : K_CAJA); if (g_plant == i) borde(px, py, pw, th, 10, K_ACC);
+    tx(x1 + 18, yy + 84, 20, "Con qu\303\251 empieza", 13, K_DIM, 0); int ty = yy + 108, th = (y + h - ty - 96) / 3, pw = (de - 48) / 2, pl = pw; if (th > 170) th = 170;
+    if (th < 84) th = 84;
+    for (int k = 0; k < 5; k++) {                                          /* la primera, a lo ancho: el juego terminado */
+        int i = k ? k - 1 : 4; pw = k ? pl : de - 36; int px = x1 + 18 + (k ? (i & 1) * (pw + 12) : 0), py = ty + (k ? 1 + (i >> 1) : 0) * (th + 10), b = bajo(A_PLANT, i), eh = th - 72; rr(px, py, pw, th, 10, b || g_plant == i ? K_CAJA2 : K_CAJA); if (g_plant == i) borde(px, py, pw, th, 10, K_ACC);
         if (eh > 24) escena(i, px + 8, py + 8, pw - 16, eh - 6); else eh = 0;
         tx(px + 12, py + eh + 4, 24, PLANT_T[i], 14, K_TXT, WF_BOLD); (void)parrafo(px + 12, py + eh + 28, pw - 24, 17, PLANT_Q[i], 12, K_DIM, 2); zona(px, py, pw, th, A_PLANT, i);
     }
-    int by = ty + 2 * th + 22; if (g_creando) tx(x1 + 18, by, 36, "Cre\303\241ndolo\342\200\246", 15, K_ACC, WF_BOLD); else (void)boton(x1 + 18, by, 200, 36, I_MAS, "Crear y abrir", 2, A_NUEVO, 0, "Crea la carpeta con un juego que ya funciona, y lo abre");
+    int by = ty + 3 * th + 32; if (g_creando) tx(x1 + 18, by, 36, "Cre\303\241ndolo\342\200\246", 15, K_ACC, WF_BOLD); else (void)boton(x1 + 18, by, 200, 36, I_MAS, "Crear y abrir", 2, A_NUEVO, 0, "Crea la carpeta con un juego que ya funciona, y lo abre");
 }
 
 /* ---------------------------------------------------------------- arriba, a la izquierda y abajo */
@@ -202,6 +208,7 @@ static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
     corta_no(); int tot = l * 20 + 20; if (g_txt_desp > tot - h) g_txt_desp = tot - h;
     if (g_txt_desp < 0) g_txt_desp = 0;
 }
+static int pinta_lista(int x, int y, int w, int h);
 static void pinta_resumen(int x, int y, int w, int h, int cart)
 {
     int yy = y + 6;
@@ -212,6 +219,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
         for (int i = 0; i < 5; i++) { char t[4] = { (char)('1' + i), 0, 0, 0 }; rr(x, yy + 2, 22, 22, 11, K_CAJA2); txcen(x, yy + 2, 22, 22, t, 12, K_ACC, WF_BOLD); int l = parrafo(x + 34, yy + 2, w - 40, 20, P[i], 14, 0x00C3CBDAu, 2); yy += l * 20 + 10; }
     } else {
         int bw = boton(x, yy, 0, 36, I_CART, "Exportar el cartucho", 2, A_EXPORTA, 0, "Lo monta sin nada de pruebas y guarda juego.neo y un archivo por chip"); (void)boton(x + bw + 10, yy, 0, 36, I_ABAJO, "Abrir su carpeta", 0, A_ABRE_CARPETA, 0, "En Archivos"); yy += 50;
+        yy += pinta_lista(x, yy, w, y + h - yy) + 10;
         struct fich *f = fi("salida/informe.txt"); if (f) pinta_texto_largo(x, yy, w, y + h - yy, (const char *)f->d); else (void)parrafo(x, yy, w, 20, "Aqu\303\255 sale lo que ocupa cada cosa cuando se monta el juego.", 14, K_DIM, 2);
     }
 }
@@ -221,6 +229,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_sac.inc"
 #include "neo_est_his.inc"
 #include "neo_est_pru.inc"
+#include "neo_est_lis.inc"
 #include "neo_est_ia.inc"
 #include "neo_est_dep.inc"
 static void pinta_errores(int x, int y, int w, int n)

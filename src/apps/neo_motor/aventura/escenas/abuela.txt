@@ -1,0 +1,12 @@
+pagina: igual
+  habla: abuela
+  es: ¡Nora! Ha sido Tenazón, el ermitaño. Quería una concha más grande.
+  en: Nora! It was Clawdon, the hermit crab. He wanted a bigger shell.
+pagina: igual
+  habla: abuela
+  es: Llévate mi farolillo: la luz espanta a todo lo que no la quiere.
+  en: Take my lantern: light scares off everything that does not like it.
+pagina: igual
+  habla: nora
+  es: Vuelvo antes de que amanezca.
+  en: I will be back before dawn.

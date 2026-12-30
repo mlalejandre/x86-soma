@@ -1,0 +1,6 @@
+pagina: igual
+  es: A: saltar. Si lo aguantas, más alto|B: la luz del farolillo
+  en: A: jump. Hold it to go higher|B: the light of the lantern
+pagina: igual
+  es: Los barriles se rompen. Y a muchos bichos se les puede pisar.
+  en: Barrels can be broken. And you can jump on most creatures.

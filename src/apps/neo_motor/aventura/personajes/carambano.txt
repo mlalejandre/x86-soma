@@ -1,0 +1,9 @@
+imagen: graficos/carambano.png
+cuadro: 16x32
+comportamiento: caida
+vida: 1
+puntos: 50
+cuerpo: 3 2 10 28
+suena muere: golpe
+anim quieto: 0*30
+anim muere: 1*20

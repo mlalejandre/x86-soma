@@ -1,0 +1,7 @@
+imagen: graficos/lente.png
+cuadro: 32x32
+comportamiento: arma
+dispara: rayo
+puntos: 500
+suena muere: llave
+anim quieto: 0*20 1*20

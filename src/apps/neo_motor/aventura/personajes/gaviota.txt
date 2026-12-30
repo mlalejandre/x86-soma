@@ -1,0 +1,12 @@
+imagen: graficos/gaviota.png
+cuadro: 48x32
+comportamiento: volador
+velocidad: 1.25
+salto: 1.25
+vida: 1
+puntos: 200
+cuerpo: 9 9 30 14
+suena muere: golpe
+anim quieto: 0*8
+anim anda: 0*7 1*7 2*7 3*7
+anim muere: 1*20

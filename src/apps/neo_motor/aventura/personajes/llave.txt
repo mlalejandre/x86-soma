@@ -1,0 +1,6 @@
+imagen: graficos/llave.png
+cuadro: 32x32
+comportamiento: llave
+puntos: 500
+suena muere: llave
+anim quieto: 0*16 1*16

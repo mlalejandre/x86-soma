@@ -1,0 +1,7 @@
+imagen: graficos/farol.png
+cuadro: 48x64
+comportamiento: meta
+puntos: 1000
+cuerpo: 14 6 20 58
+suena muere: meta
+anim quieto: 0*10 1*8 2*10 3*8

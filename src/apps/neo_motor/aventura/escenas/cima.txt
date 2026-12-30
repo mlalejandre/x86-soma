@@ -1,0 +1,8 @@
+musica: tenazon
+pagina: graficos/f_noche.png
+  habla: nora
+  es: ¡Devuelve la linterna, Tenazón!
+  en: Give the lamp back, Clawdon!
+pagina: igual
+  es: ¿Esta? Es la mejor concha|que he tenido.
+  en: This one? It is the best shell|I have ever had.

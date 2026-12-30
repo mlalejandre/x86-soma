@@ -1,0 +1,34 @@
+/* SOMA_1420_NEOGEO_AVENTURA: la lista de lo que hay que mirar antes de dar un cartucho por terminado (incluido en neo_est_vis.inc, pestana Cartucho). Cada
+ * linea sale de algo medido: el montaje, el explorador, lo que ha gastado la partida y los archivos del proyecto. Pulsar lleva al sitio donde se arregla */
+enum { LI_BIEN, LI_MIRA, LI_MAL, LI_FALTA };                              /* LI_FALTA: aun no se sabe */
+struct lin_ { int e, va; char t[60], d[150]; }; static struct lin_ g_li[14]; static int g_nli;
+static struct lin_ *li(int e, int va, const char *t, const char *d) { struct lin_ *q = &g_li[g_nli < 13 ? g_nli++ : 13]; q->e = e; q->va = va; cpy(q->t, t, sizeof q->t); cpy(q->d, d, sizeof q->d); return q; }
+static void li_num(struct lin_ *q, const char *a, int n, const char *b) { cat(q->d, a, sizeof q->d); num(q->d, sizeof q->d, n); cat(q->d, b, sizeof q->d); }
+static void li_pct(struct lin_ *q, const char *a, uint32_t c, const char *b) { li_num(q, a, (int)((uint64_t)c * 100 / NGM_CUADRO), b); }
+static void lista_hace(void)
+{
+    g_nli = 0; struct fich *p = fi("proyecto.txt"), *f = fi("salida/informe.txt"); const char *t = p ? (const char *)p->d : "", *s = f ? (const char *)f->d : ""; char v[80]; struct lin_ *q;
+    if (g_nerr) li(LI_MAL, -1, "Se monta", "Hay errores: est\303\241n en el recuadro rojo de abajo"); else if (!f) li(LI_FALTA, -2, "Se monta", "A\303\272n no se ha montado: pulsa Jugar o Exportar"); else { int n = 0, va = 0; const char *cual = 0; for (const char *z = s; *z; ) { if (empieza(z, "Avisos")) va = 1; else if (va && empieza(z, "  - ") && !empieza(z, "  - Sin c\303\263digo de seguridad") && !empieza(z, "  - Faltan ")) { if (!n) cual = z + 4; n++; } while (*z && *z != '\n') z++; if (*z) z++; } q = li(n ? LI_MIRA : LI_BIEN, -1, "Se monta", n ? "" : "Sin errores ni avisos"); if (n) { uint32_t k = 0; for (; cual[k] && cual[k] != '\n' && k < sizeof q->d - 24; k++) q->d[k] = cual[k]; while (k && ((uint8_t)cual[k] & 0xC0) == 0x80) k--; q->d[k] = 0; if (n > 1) li_num(q, " (y ", n - 1, " m\303\241s)"); } }
+    { int si = 0, no = 0, sin = 0; uint32_t len = 0; const char *peor = 0; for (int i = 0; i < g_lni.k; i++) { struct prue r; if (!pru_lee("nivel ", g_lni.n[i], &r, 0) && !pru_lee("partida ", g_lni.n[i], &r, 0)) { sin++; continue; } if (!r.pasa && !pru_lee("partida ", g_lni.n[i], &r, 0)) { no++; if (!peor) peor = g_lni.n[i]; continue; } if (!r.pasa) { no++; if (!peor) peor = g_lni.n[i]; continue; } si++; if ((uint32_t)r.lento > len) len = (uint32_t)r.lento; }
+      if (!g_lni.k) li(LI_MIRA, PE_VER, "Los niveles", "No hay ninguno en proyecto.txt"); else if (no) { q = li(LI_MAL, PE_PRU, "Se pueden pasar", "SOMA no ha podido pasar "); cat(q->d, peor, sizeof q->d); if (no > 1) li_num(q, " (y ", no - 1, " m\303\241s)"); } else if (sin) { q = li(LI_FALTA, PE_PRU, "Se pueden pasar", ""); li_num(q, "Sin probar: ", sin, sin == 1 ? " nivel. En Pruebas, que los juegue SOMA" : " niveles. En Pruebas, que los juegue SOMA"); } else { q = li(LI_BIEN, PE_PRU, "Se pueden pasar", ""); li_num(q, "SOMA ha pasado los ", si, " niveles"); if (si == 1) cpy(q->d, "SOMA ha pasado el nivel", sizeof q->d); }
+      if (si) { q = li(len > 60 ? LI_MIRA : LI_BIEN, PE_DEP, "Va a 60 cuadros", ""); if (len > 60) li_num(q, "En un nivel ha perdido ", (int)len, " cuadros. Mira en qu\303\251 se va el tiempo"); else cpy(q->d, "En las pruebas no se ha quedado corto", sizeof q->d); } }
+    if (g_j.puesto && g_j.medida && g_j.med.cuadros > 60) {
+        const struct ng_medida *m = &g_j.med; q = li(m->peor_n > NGM_TOPE ? LI_MAL : LI_BIEN, PE_VER, "Sprites por l\303\255nea", ""); li_num(q, "Lo m\303\241s, jugando ahora: ", (int)m->peor_n, " de 96"); if (m->peor_n > NGM_TOPE) cat(q->d, ". Lo que pasa de 96 no se ve", sizeof q->d);
+        q = li(m->perro_max >= NGM_PERRO ? LI_MAL : LI_BIEN, PE_VER, "Perro guardi\303\241n", ""); li_num(q, "Como mucho, ", (int)m->perro_max, " cuadros sin tocarlo (a los 8 la consola se reinicia)"); q = li(m->cpu_max > NGM_CUADRO * 99 / 100 && m->cuadros_llenos > 60 ? LI_MIRA : LI_BIEN, PE_DEP, "Procesador", ""); li_pct(q, "De media, ", (uint32_t)(m->cpu_suma / m->cuadros), " % de cada cuadro");
+    } else li(LI_FALTA, -2, "Lo que gasta", "Juega un rato: aqu\303\255 saldr\303\241n los sprites por l\303\255nea, el procesador y el perro guardi\303\241n");
+    { const char *z = s; int fa = 0; for (; *z; z++) if (empieza(z, "  - Faltan ")) { z += 11; (void)entero(&z, &fa); break; } q = li(fa ? LI_MIRA : LI_BIEN, -3, "Los textos", fa ? "" : "Est\303\241n en todos los idiomas del juego"); if (fa) li_num(q, "Faltan ", fa, " en alg\303\272n idioma"); }
+    { int au = dt_de(t, "autor", v, sizeof v) && v[0]; li(au ? LI_BIEN : LI_MIRA, PE_VER, "Quien lo firma", au ? v : "Falta el autor"); int nu = 0; const char *z = v; (void)(dt_de(t, "numero", v, sizeof v) && entero(&z, &nu)); q = li(nu >= 8000 && nu <= 8010 ? LI_MIRA : nu ? LI_BIEN : LI_MIRA, PE_VER, "N\303\272mero de juego", ""); li_num(q, "", nu, nu >= 8000 && nu <= 8010 ? ". Es el de la plantilla: pon otro si lo vas a repartir, que las partidas guardadas van con \303\251l" : ""); }
+    { int si = fi("datos/seguridad.bin") != 0; li(si ? LI_BIEN : LI_MIRA, -1, "C\303\263digo de seguridad", si ? "Est\303\241 en datos/seguridad.bin" : "En SOMA no hace falta. La consola con su BIOS original no arranca sin \303\251l: va en datos/seguridad.bin y lo pones t\303\272"); }
+}
+static int pinta_lista(int x, int y, int w, int h)
+{
+    static const uint32_t C[] = { K_OK, K_AVI, K_ERR, K_DIM }; static const int IC[] = { I_BIEN, I_AVISO, I_CIERRA, I_OJO }; lista_hace(); int ma = 0, mi = 0; for (int i = 0; i < g_nli; i++) { ma += g_li[i].e == LI_MAL; mi += g_li[i].e != LI_MAL && g_li[i].e != LI_BIEN; }
+    tx(x, y, 26, ma ? "Hay cosas que arreglar" : mi ? "Casi: esto es lo que queda por mirar" : "Listo para el cartucho", 15, K_TXT, WF_BOLD); int y0 = y + 34, col = w > 560 ? 2 : 1, lw = (w - (col - 1) * 10) / col, x0 = x; corta(x, y0, w, h - 34); for (int i = 0; i < g_nli; i++) { struct lin_ *q = &g_li[i]; int fh = 46, b = bajo(A_LISTA, i), yy = y0 + i / col * fh; if (yy > y + h) break; x = x0 + i % col * (lw + 10); w = lw; rr(x, yy, w, fh - 4, 8, b && q->va != -1 ? K_CAJA2 : K_CAJA); ico(x + 11, yy + 12, 18, IC[q->e], C[q->e]); tx(x + 40, yy + 3, 20, q->t, 13, K_TXT, WF_BOLD); (void)txc(x + 40, yy + 21, w - 50, 18, q->d, 12, K_DIM, 0); if (q->va != -1) zona(x, yy, w, fh - 4, A_LISTA, i); if (b) g_ayuda = q->d; }
+    corta_no(); return 34 + (g_nli + col - 1) / col * 46;
+}
+static int lista_accion(int a, int v)
+{
+    if (a != A_LISTA) return 0;
+    if (v < 0 || v >= g_nli) return 1;
+    int va = g_li[v].va; if (va == -2) monta(M_JUGAR); else if (va == -3) { if (!elige_ruta("textos.txt", PE_HIS, 0)) (void)elige_ruta("proyecto.txt", PE_VER, 0); } else if (va >= 0) { if (va == PE_DEP && !g_vista) { g_vista = 1; arbol(); } elige_pest(va, 0); } return 1;
+}

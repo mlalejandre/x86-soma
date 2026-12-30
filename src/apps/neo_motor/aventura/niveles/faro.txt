@@ -1,0 +1,139 @@
+titulo: El faro
+titulo en: The lighthouse
+casillas: graficos/t_faro.png
+fondo: graficos/f_faro.png
+fondo_velocidad: 0.5
+musica: faro
+color: 3 2 6
+tipos: 1-5=solido 6=tablon 7=pincho 10-13=solido
+mapa: 20x67
+ 5  5  5  5  5  5  5  5  5  5  5  5  5  5  5  5  5  5  5  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  9  .  .  .  .  .  .  .  .  5
+ 5  5  5  5  5  5  5  5  5  5  5  5  5  6  6  6  6  6  5  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  6  6  6  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  6  6  6  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  6  6  6  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  6  6  6  6  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  8  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  5  5  5  5  5  5  5  6  6  6  6  6  5  5  5  5  5  5  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  6  6  6  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  . 14  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  6  6  6  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  6  6  .  .  .  .  .  6  6  6  6  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  6  6  6  6  6  .  5
+ 5  .  .  .  .  . 14  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  6  6  6  6  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  9  .  .  7  7  .  .  .  .  .  .  .  5
+ 5  5  5  5  5  5  5  5  5  5  5  5  5  6  6  6  6  6  5  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  6  6  6  6  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  6  6  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  6  6  6  6  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  6  6  6  6  .  5
+ 5  .  .  .  . 14  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  6  6  6  6  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  7  7  .  .  .  .  .  .  8  .  5
+ 5  5  6  6  6  6  5  5  5  5  5  5  5  5  5  5  5  5  5  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  6  6  6  6  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  6  6  6  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  6  6  6  6  6  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . 14  .  .  5
+ 5  .  .  6  6  6  6  6  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  5
+ 5  .  .  .  .  9  .  .  .  .  .  .  .  .  .  8  .  8  .  5
+ 5  1  1  1  1  1  1  1  1  1  1  1  1  1  1  1  1  1  1  5
+ 5  2  2  2  2  2  2  2  2  2  2  2  2  2  2  2  2  2  2  5
+
+objeto nora 32 992
+objeto farol 48 48
+objeto cangrejo 176 1008
+objeto cangrejo 224 784
+objeto cangrejo 64 272
+objeto sombra 48 616
+objeto sombra 48 392
+objeto sombra 48 152
+objeto murcielago 288 960
+objeto murcielago 288 384
+objeto farolillo 240 768
+objeto farolillo 80 512
+objeto farolillo 256 256
+objeto barril 128 1008
+objeto barril_vida 112 784
+objeto barril_vida 224 272
+objeto vida 16 384
+objeto concha 48 976
+objeto concha 64 976
+objeto concha 80 976
+objeto concha 96 976
+objeto concha 112 976
+objeto concha 160 928
+objeto concha 176 928
+objeto concha 192 928
+objeto concha 208 928
+objeto concha 224 928
+objeto concha 32 848
+objeto concha 48 848
+objeto concha 64 848
+objeto concha 80 848
+objeto concha 128 752
+objeto concha 144 752
+objeto concha 160 752
+objeto concha 176 752
+objeto concha 224 704
+objeto concha 240 704
+objeto concha 256 704
+objeto concha 272 704
+objeto concha 128 656
+objeto concha 144 656
+objeto concha 160 656
+objeto concha 176 656
+objeto concha 208 448
+objeto concha 224 448
+objeto concha 240 448
+objeto concha 256 448
+objeto concha 272 448
+objeto concha 128 400
+objeto concha 144 400
+objeto concha 160 400
+objeto concha 176 400
+objeto concha 144 336
+objeto concha 160 336
+objeto concha 176 336
+objeto concha 48 240
+objeto concha 64 240
+objeto concha 80 240
+objeto concha 96 240
+objeto concha 192 176
+objeto concha 208 176
+objeto concha 224 176

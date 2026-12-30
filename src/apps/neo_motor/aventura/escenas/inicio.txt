@@ -1,0 +1,10 @@
+musica: portada
+pagina: graficos/l_luz.png
+  es: En el cabo de Sal, el faro|no se ha apagado nunca.
+  en: On Salt Cape, the lighthouse|has never gone out.
+pagina: graficos/l_robo.png
+  es: Hasta anoche. Alguien ha subido|y se ha llevado la linterna.
+  en: Until last night. Someone climbed up|and took the lamp away.
+pagina: graficos/l_oscuro.png
+  es: Y los barcos vuelven mañana.
+  en: And the boats come back tomorrow.

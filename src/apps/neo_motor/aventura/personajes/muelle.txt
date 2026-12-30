@@ -1,0 +1,8 @@
+imagen: graficos/muelle.png
+cuadro: 32x32
+comportamiento: muelle
+salto: 9
+cuerpo: 3 6 26 12
+suena salta: muelle
+anim quieto: 0*30
+anim ataca: 1*4 2*8 0*4

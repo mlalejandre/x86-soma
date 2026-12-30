@@ -1,0 +1,22 @@
+imagen: graficos/nora.png
+cuadro: 48x48
+comportamiento: jugador
+velocidad: 2
+salto: 6
+vida: 4
+dispara: chispa
+cadencia: 14
+cuerpo: 17 17 14 31
+golpe: 32 24 8 8
+pisa: si
+suena salta: salto
+suena ataca: chispa
+suena herido: herido
+suena muere: muere
+anim quieto: 0*70 1*20 0*40 1*20 2*6
+anim anda: 3*5 4*5 5*5 6*5 7*5 8*5
+anim salta: 9*8
+anim cae: 10*8
+anim ataca: 11*6 12*5
+anim herido: 13*10
+anim muere: 13*20 14*60 una

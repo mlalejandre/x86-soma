@@ -9,11 +9,11 @@
 #define NCEL 8192
 struct nudo { int32_t de; uint8_t n, b; };
 struct sitio { uint8_t *e; int32_t nudo; int64_t vale; uint32_t cua, usos, clave; int x, y; };
-struct sim_ { uint32_t dice, pide, res, rx, ry, act, graba, gn, perd, puntos, llaves, jefe, tipo; };
+struct sim_ { uint32_t dice, pide, res, rx, ry, act, graba, gn, perd, puntos, llaves, jefe, tipo, lx, ly, abre; };   /* SOMA_1420_NEOGEO_AVENTURA: lx y ly, donde esta la llave; abre, las puertas abiertas */
 struct pru {
     const struct deco_es *es; struct ng *n; uint8_t *neo, *bios; uint32_t neo_n, et; char *sim; uint8_t *ini, *arr;
     struct sitio s[NEST]; int ns; struct nudo *no; int nno; uint32_t *cel; struct sim_ d; uint32_t azar; uint32_t cuadros, tope; int nmue; struct { int16_t x, y; uint16_t n; } mue[24];
-    uint8_t zona[128 * 1024 / 8 / 4]; int nx, ny, nave; struct tx o; int bien, tot;
+    uint8_t zona[128 * 1024 / 8 / 4]; int nx, ny, nave, alta; struct tx o; int bien, tot;
 };
 static uint32_t az(struct pru *p, uint32_t n) { uint32_t a = p->azar; a ^= a << 13; a ^= a >> 17; a ^= a << 5; p->azar = a; return (uint32_t)(((uint64_t)a * n) >> 32); }
 static uint32_t l8(struct pru *p, uint32_t a) { return p->n->ram[a & 0xFFFF]; }
@@ -38,12 +38,14 @@ static int empieza(struct pru *p, int niv)                                /* dej
 static int como_va(struct pru *p) { if (l8(p, p->d.dice) == 3) return l8(p, p->d.res) == 1 ? 1 : -1; if (l8(p, p->d.act) == 0 || l8(p, p->d.act + 3) == 6) return -1; return 0; }
 static void visto(struct pru *p, int x, int y) { x >>= 5; y >>= 5; if (x < 0 || y < 0 || x >= 512 || y >= 128) return; uint32_t i = (uint32_t)(y * 512 + x); p->zona[i >> 3] |= (uint8_t)(1u << (i & 7)); if (x >= p->nx) p->nx = x + 1; if (y >= p->ny) p->ny = y + 1; }
 static int nudo(struct pru *p, int32_t de, uint32_t b, int n) { if (p->nno >= NNOD) return -1; struct nudo *q = &p->no[p->nno]; q->de = de; q->b = (uint8_t)b; q->n = (uint8_t)n; return p->nno++; }
+/* SOMA_1420_NEOGEO_AVENTURA: a donde hay que ir: a por la llave si aun no se ha tenido ninguna, y si no a la meta */
+static int destino(struct pru *p, int *y) { int lx = p->d.lx ? (int16_t)l16(p, p->d.lx) : -1; if (lx >= 0 && !l8(p, p->d.llaves) && !l8(p, p->d.abre)) { *y = (int16_t)l16(p, p->d.ly); return lx; } *y = (int16_t)l16(p, p->d.ry); return (int16_t)l16(p, p->d.rx); }
 static uint32_t clave(struct pru *p) { int x = (int16_t)l16(p, p->d.act + 8), y = (int16_t)l16(p, p->d.act + 12), j = 0; uint32_t bj = l32(p, p->d.jefe); if (bj >= 0x100000 && bj < 0x110000) j = (int8_t)l8(p, bj + 24); return ((uint32_t)(x >> 4) & 2047) | ((uint32_t)(y >> 4) & 511) << 11 | (l8(p, p->d.llaves) & 7) << 20 | ((uint32_t)(j > 0 ? j : 0) & 127) << 23 | 1u << 31; }
 /* cuanto vale un sitio: cerca de la meta, con vida y sin haber tardado. Si hay jefe, lo que se le ha quitado */
 static int64_t vale(struct pru *p, uint32_t cua)
 {
-    int x = (int16_t)l16(p, p->d.act + 8), y = (int16_t)l16(p, p->d.act + 12), mx = (int16_t)l16(p, p->d.rx), my = (int16_t)l16(p, p->d.ry); int64_t v; int dx = mx - x, dy = my - y; if (dx < 0) dx = -dx; if (dy < 0) dy = -dy;
-    uint32_t bj = l32(p, p->d.jefe); int je = bj >= 0x100000 && bj < 0x110000; v = je ? 0 : mx >= 0 ? -(int64_t)(dx * 10 + dy * 3) : (int64_t)x * 10; v += (int64_t)(int8_t)l8(p, p->d.act + 24) * 60 + (int64_t)l8(p, p->d.llaves) * 900; v -= cua / 3;
+    int x = (int16_t)l16(p, p->d.act + 8), y = (int16_t)l16(p, p->d.act + 12), my, mx = destino(p, &my); int64_t v; int dx = mx - x, dy = my - y; if (dx < 0) dx = -dx; if (dy < 0) dy = -dy;
+    uint32_t bj = l32(p, p->d.jefe); int je = bj >= 0x100000 && bj < 0x110000; v = je ? 0 : mx >= 0 ? -(int64_t)(p->alta ? dx * 3 + dy * 10 : dx * 10 + dy * 3) : (int64_t)x * 10; if (p->d.lx && (int16_t)l16(p, p->d.lx) >= 0 && (l8(p, p->d.llaves) || l8(p, p->d.abre))) v += 40000; v += (int64_t)(int8_t)l8(p, p->d.act + 24) * 160 + (int64_t)l8(p, p->d.llaves) * 900; v -= cua / 3;
     if (je) v += 100000 - (int64_t)(int8_t)l8(p, bj + 24) * 400;             /* con el jefe delante, lo que se le ha quitado */
     return v;
 }
@@ -67,7 +69,7 @@ static int enemigo(struct pru *p, int *dy)
 /* lo que hace un jugador: correr, saltar mas o menos, disparar, apartarse, esperar... */
 static int jugada(struct pru *p, uint8_t (*o)[2])
 {
-    int n = 0, mx = (int16_t)l16(p, p->d.rx), x = (int16_t)l16(p, p->d.act + 8), dy, e = enemigo(p, &dy), ea = e < 0 ? -e : e; uint32_t hacia = mx < 0 || mx > x ? NG_DCHA : NG_IZQ, d = az(p, 100) < 72 ? hacia : hacia ^ (NG_DCHA | NG_IZQ);
+    int my, n = 0, mx = destino(p, &my), x = (int16_t)l16(p, p->d.act + 8), dy, e = enemigo(p, &dy), ea = e < 0 ? -e : e; uint32_t hacia = p->alta ? (az(p, 2) ? NG_DCHA : NG_IZQ) : mx < 0 || mx > x ? NG_DCHA : NG_IZQ, d = az(p, 100) < 72 ? hacia : hacia ^ (NG_DCHA | NG_IZQ);
 #define P_(b, k) do { o[n][0] = (uint8_t)(b); o[n++][1] = (uint8_t)(k); } while (0)
     if (p->nave) {                                                         /* a los ocho lados, casi siempre disparando y a la altura del que venga */
         static const uint8_t D[9] = { 0, NG_ARRIBA, NG_ABAJO, NG_IZQ, NG_DCHA, NG_ARRIBA | NG_DCHA, NG_ABAJO | NG_DCHA, NG_ARRIBA | NG_IZQ, NG_ABAJO | NG_IZQ }; uint32_t b = az(p, 10) ? NG_A : 0; int k = dy < 0 ? -dy : dy;
@@ -118,7 +120,7 @@ static int explora(struct pru *p, int niv, const char *nom, uint32_t cuadros_max
     dzero(p->zona, sizeof p->zona); p->ns = p->nno = p->nmue = 0; p->nx = p->ny = 0; p->azar = 0x1234567u + (uint32_t)niv * 7919u; p->cuadros = 0; p->tot++;
     struct tx *o = &p->o; tx_pon(o, "nivel "); tx_pon(o, nom); tx_c(o, '\n');
     if (!empieza(p, niv)) { tx_pon(o, "  no empieza\n"); return 0; }
-    p->nave = l8(p, p->d.tipo) != 0; guarda_sitio(p, -1, 0); int32_t fin = -1; uint32_t muertes = 0, mejor = 0; int lejos = -32768; if (!p->ns) return 0;
+    p->nave = l8(p, p->d.tipo) != 0; { int dx = (int16_t)l16(p, p->d.rx) - (int16_t)l16(p, p->d.act + 8), dy = (int16_t)l16(p, p->d.ry) - (int16_t)l16(p, p->d.act + 12); p->alta = (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx) * 2; } guarda_sitio(p, -1, 0); int32_t fin = -1; uint32_t muertes = 0, mejor = 0; int lejos = -32768; if (!p->ns) return 0;
     while (p->cuadros < cuadros_max && p->tope && fin < 0) {
         int k = 0; uint32_t como = az(p, 100); if (como < 45) { int64_t m = -(1ll << 60); for (int i = 0; i < p->ns; i++) { int64_t v = p->s[i].vale - (int64_t)p->s[i].usos * 90; if (v > m) { m = v; k = i; } } } else if (como < 85) { uint32_t m = 0xFFFFFFFFu; k = 0; int d = (int)az(p, (uint32_t)p->ns); for (int j = 0; j < p->ns; j++) { int i = (j + d) % p->ns; if (p->s[i].usos < m) { m = p->s[i].usos; k = i; } } } else k = (int)az(p, (uint32_t)p->ns);   /* el que mas vale, el que menos se ha probado, o cualquiera */
         struct sitio *s = &p->s[k]; s->usos++; int32_t nu = s->nudo; uint32_t cu = s->cua; if (ng_estado_carga(p->n, s->e, p->et)) break;
@@ -183,8 +185,8 @@ int neo_prueba(const struct deco_es *es, struct deco_res *r, char *err, uint32_t
     p->neo_n = (uint32_t)k; p->sim = (char *)deco_alloc((uint32_t)sn + 1); if (p->sim) { dmov(p->sim, si, (uint32_t)sn); p->sim[sn] = 0; } deco_free(si);
     p->n = (struct ng *)deco_alloc(sizeof *p->n); p->bios = (uint8_t *)deco_alloc(NG_BIOS_TAM + NG_SFIX_TAM); p->et = ng_estado_tam(); p->arr = (uint8_t *)deco_alloc(p->et); p->no = (struct nudo *)deco_alloc(NNOD * (uint32_t)sizeof *p->no); p->cel = (uint32_t *)deco_alloc(NCEL * 4); if (!p->sim || !p->n || !p->bios || !p->arr || !p->no || !p->cel) goto fin;
     for (int i = 0; i < NEST; i++) if (!(p->s[i].e = (uint8_t *)deco_alloc(p->et))) goto fin;
-    static const struct { const char *n; uint32_t o; } S[] = { { "_robot_dice", offsetof(struct sim_, dice) }, { "_robot_pide", offsetof(struct sim_, pide) }, { "_robot_res", offsetof(struct sim_, res) }, { "_robot_x", offsetof(struct sim_, rx) }, { "_robot_y", offsetof(struct sim_, ry) }, { "actores", offsetof(struct sim_, act) }, { "_graba_si", offsetof(struct sim_, graba) }, { "_graba_n", offsetof(struct sim_, gn) }, { "perdidos", offsetof(struct sim_, perd) }, { "puntos", offsetof(struct sim_, puntos) }, { "llaves", offsetof(struct sim_, llaves) }, { "_jefe", offsetof(struct sim_, jefe) }, { "_robot_nave", offsetof(struct sim_, tipo) } };
-    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); x = DECO_E_FORMATO; goto fin; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
+    static const struct { const char *n; uint32_t o; } S[] = { { "_robot_dice", offsetof(struct sim_, dice) }, { "_robot_pide", offsetof(struct sim_, pide) }, { "_robot_res", offsetof(struct sim_, res) }, { "_robot_x", offsetof(struct sim_, rx) }, { "_robot_y", offsetof(struct sim_, ry) }, { "_robot_lx", offsetof(struct sim_, lx) }, { "_robot_ly", offsetof(struct sim_, ly) }, { "_robot_abre", offsetof(struct sim_, abre) }, { "actores", offsetof(struct sim_, act) }, { "_graba_si", offsetof(struct sim_, graba) }, { "_graba_n", offsetof(struct sim_, gn) }, { "perdidos", offsetof(struct sim_, perd) }, { "puntos", offsetof(struct sim_, puntos) }, { "llaves", offsetof(struct sim_, llaves) }, { "_jefe", offsetof(struct sim_, jefe) }, { "_robot_nave", offsetof(struct sim_, tipo) } };
+    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v && (S[i].o == offsetof(struct sim_, lx) || S[i].o == offsetof(struct sim_, ly) || S[i].o == offsetof(struct sim_, abre))) continue; if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); x = DECO_E_FORMATO; goto fin; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
     dzero(p->n, sizeof *p->n); ng_bios_soma(p->bios, p->bios + NG_BIOS_TAM); const uint8_t *pz[NGP_N] = { p->bios, p->bios + NG_BIOS_TAM, 0, 0 }; const uint32_t ptam[NGP_N] = { NG_BIOS_TAM, NG_SFIX_TAM, 0, 0 };
     if (ng_carga(p->n, p->neo, p->neo_n, pz, ptam, 0)) { derr(err, cap, "El cartucho montado no se puede jugar.", "", ""); x = DECO_E_FORMATO; goto fin; } ng_son_pon_salida(&p->n->son, 8000); p->n->destino = 0;
     if (!hasta(p, 1, 900)) { derr(err, cap, "El juego no llega a empezar.", "", ""); x = DECO_E_FORMATO; goto fin; } (void)ng_estado_guarda(p->n, p->arr, p->et);

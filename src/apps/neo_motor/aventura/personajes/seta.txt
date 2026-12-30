@@ -1,0 +1,14 @@
+imagen: graficos/seta.png
+cuadro: 32x32
+comportamiento: saltador
+velocidad: 0.75
+salto: 4
+cadencia: 40
+vida: 1
+puntos: 200
+cuerpo: 4 6 24 26
+suena muere: golpe
+anim quieto: 0*30
+anim anda: 0*14 1*6
+anim salta: 2*8
+anim muere: 1*20

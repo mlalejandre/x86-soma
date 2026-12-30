@@ -1,0 +1,13 @@
+imagen: graficos/sombra.png
+cuadro: 32x48
+comportamiento: persigue
+velocidad: 0.5
+vuela: si
+vida: 1
+puntos: 400
+cuerpo: 6 8 20 32
+suena herido: golpe
+suena muere: estallido
+anim quieto: 0*12 1*12 2*12 3*12
+anim anda: 0*7 1*7 2*7 3*7
+anim muere: 1*20

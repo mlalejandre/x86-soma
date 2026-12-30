@@ -1,0 +1,3 @@
+pagina: igual
+  es: La puerta del faro tiene cerrojo. La llave está arriba, a la izquierda.
+  en: The lighthouse door is locked. The key is up high, on the left.

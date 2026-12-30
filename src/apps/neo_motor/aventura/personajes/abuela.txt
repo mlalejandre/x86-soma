@@ -1,0 +1,5 @@
+imagen: graficos/abuela.png
+cuadro: 48x48
+comportamiento: decorado
+dice: abuela
+anim quieto: 0*30 1*20

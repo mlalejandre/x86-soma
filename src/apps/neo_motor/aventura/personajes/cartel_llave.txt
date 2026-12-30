@@ -1,0 +1,5 @@
+imagen: graficos/cartel.png
+cuadro: 32x32
+comportamiento: decorado
+dice: aviso
+anim quieto: 0*30

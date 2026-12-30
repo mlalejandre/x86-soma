@@ -1,0 +1,16 @@
+imagen: graficos/medusa.png
+cuadro: 32x32
+comportamiento: propio 0
+velocidad: 1.25
+salto: 1.5
+vuela: si
+vida: 2
+puntos: 400
+dispara: tinta
+cuerpo: 6 5 20 20
+golpe: 8 10 16 8
+suena ataca: chispa
+suena herido: golpe
+suena muere: estallido
+anim quieto: 0*10 1*10 2*10 3*10
+anim muere: 1*20

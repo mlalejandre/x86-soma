@@ -1,0 +1,6 @@
+imagen: graficos/concha.png
+cuadro: 16x16
+comportamiento: premio
+puntos: 50
+suena muere: concha
+anim quieto: 0*10 1*6 2*6 3*6

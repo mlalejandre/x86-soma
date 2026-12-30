@@ -1,0 +1,13 @@
+# El faro dormido, el juego de muestra. Casi todo esta en personajes/, niveles/ y escenas/. Aqui, lo que ellos no saben hacer.
+import juego
+
+def medusa(a: Actor):               # personajes/medusa.txt dice "comportamiento: propio 0": cada cuadro se llama a esto
+    a.y += seno(a.t * 2) * a.p.salto / 256
+    if a.t % 160 == 0 and abs(int(jugador.x) - int(a.x)) < 180:
+        v = PERSONAJES[a.bala].velocidad
+        for k in range(32, 256, 64):                    # cuatro gotas, en aspa
+            dispara(a, v * coseno(k) / 256, v * seno(k) / 256)
+
+def principal():
+    propios[0] = medusa
+    juego_completo()
