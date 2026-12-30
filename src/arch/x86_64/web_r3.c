@@ -123,6 +123,17 @@ static int in_write(uint64_t off, const void *src, uint64_t n)
 }
 
 /* ---------------------------------------------------------------- vida del proceso */
+/* SOMA_1333_DESGASTE: recoger al proceso muerto, pararlo y lanzar otro lo hacen varios hilos (el que lleva las pestanas, el que dibuja la ventana, la consola). Sin turno, dos
+ * lo recogian a la vez: uno se lo llevaba y el otro se quedaba esperando para siempre a un proceso que ya no estaba. Si ese era el hilo de las pestanas, el navegador no
+ * volvia a contestar, se cerrase o se abriese la ventana las veces que fuera. Ahora, de uno en uno (el mismo hilo puede volver a entrar). */
+static volatile int g_turno; static struct tcb *volatile g_turno_de; static int g_turno_n;
+static int turno(int espera)
+{
+    struct tcb *yo = thread_current(); if (yo && g_turno_de == yo) { g_turno_n++; return 1; }
+    while (__sync_lock_test_and_set(&g_turno, 1)) { if (!espera) return 0; thread_sleep(1); }
+    g_turno_de = yo; g_turno_n = 1; return 1;
+}
+static void turno_fuera(void) { if (--g_turno_n > 0) return; g_turno_de = 0; __sync_lock_release(&g_turno); }
 static void q_clear(void) { while (q_h != q_t) { struct qcmd *c = &q[q_h % Q_N]; if (c->data) kfree(c->data); c->data = 0; q_h++; } }
 static void teardown(void)
 {
@@ -140,18 +151,26 @@ int web_r3_alive(void)
     { uint32_t m = 0; int k = usermode_proc_alive(g_idx) && !g_in_wait ? espera_que(&m) : 0; if ((k == 3 && m > 4000) || (k == 4 && m > 7000)) {
         kprint("[WEB-R3] la pagina no suelta el navegador: se termina su proceso y se sigue con otro\n"); uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid); g_echados++; } }
     if (usermode_proc_alive(g_idx)) return 1;
-    g_last_exit = usermode_wait(g_idx);             /* murio: fallo, memoria agotada o llamada no permitida */
-    g_deaths++;
-    kprint("[WEB-R3] el proceso del navegador ha terminado (codigo "); if (g_last_exit < 0) { kprint("-"); kprint_dec((uint32_t)(-g_last_exit)); } else kprint_dec((uint32_t)g_last_exit); kprint(")\n");
-    teardown();
-    return 0;
+    if (!turno(0)) return 0;                        /* SOMA_1333: otro hilo lo esta recogiendo, parando o lanzando */
+    if (g_up && !usermode_proc_alive(g_idx)) {
+        g_last_exit = usermode_wait(g_idx);         /* murio: fallo, memoria agotada o llamada no permitida */
+        g_deaths++;
+        kprint("[WEB-R3] el proceso del navegador ha terminado (codigo "); if (g_last_exit < 0) { kprint("-"); kprint_dec((uint32_t)(-g_last_exit)); } else kprint_dec((uint32_t)g_last_exit); kprint(")\n");
+        teardown();
+    }
+    const int r = g_up && usermode_proc_alive(g_idx);
+    turno_fuera(); return r;
 }
 void web_r3_stop(void)
 {
     if (!g_up) return;
-    if (usermode_proc_alive(g_idx)) { uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid); }
-    (void)usermode_wait(g_idx);
-    teardown();
+    (void)turno(1);
+    if (g_up) {
+        if (usermode_proc_alive(g_idx)) { uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid); }
+        g_last_exit = usermode_wait(g_idx);
+        teardown();
+    }
+    turno_fuera();
 }
 /* SOMA_527_MEMORIA: cerrar la ventana del navegador paraba solo la pagina: el proceso del motor (su monton y su superficie, decenas
  * de MiB) y la copia del fotograma en el nucleo se quedaban hasta apagar. Ahora se sueltan; al volver a abrirlo se lanza otro. */
@@ -162,7 +181,7 @@ void web_r3_liberar(void)
     web_r3_image_free();
     if (g_st) memset(g_st, 0, ST_HDR);              /* sin magic: el navegador no lo toma por una caida y no relanza el proceso */
 }
-int web_r3_start(int vw, int vh)
+static int r3_start(int vw, int vh)
 {
     if (web_r3_alive()) return 0;
     const uint64_t NXR = VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_NX, NXW = NXR | VMM_FLAG_WRITABLE;
@@ -196,6 +215,19 @@ int web_r3_start(int vw, int vh)
     uint32_t s = web_r3_send(W3C_INIT, a, 7, 0, 0);
     if (!s || web_r3_wait(s, 5000) != 1) { kprint("[WEB-R3] el proceso del navegador no arranca\n"); web_r3_stop(); return -1; }
     return 0;
+}
+int web_r3_start(int vw, int vh) { (void)turno(1); const int r = r3_start(vw, vh); turno_fuera(); return r; }      /* SOMA_1333 */
+/* SOMA_1333: autoprueba ('navegador turnos', con el navegador cerrado): lanzar y parar el proceso doce veces mientras otro hilo pregunta sin descanso si sigue vivo, que es lo que
+ * hace la ventana al dibujarse. Sin el turno, a la primera o a la segunda el que paraba se quedaba esperando para siempre. Devuelve las veces que ha ido bien (12) o un numero negativo */
+static volatile int pt_va;
+static void pt_hilo(void *a) { (void)a; while (pt_va == 1) { (void)web_r3_alive(); thread_yield(); } pt_va = 2; }
+int web_r3_prueba_turnos(void)
+{
+    if (g_up) return -1;
+    int bien = 0; pt_va = 1; if (!thread_create("r3-turnos", pt_hilo, 0)) { pt_va = 0; return -2; }
+    for (int i = 0; i < 12; i++) { if (web_r3_start(800, 600) != 0) break; thread_sleep(2u + (uint32_t)(i % 3) * 7u); web_r3_stop(); bien++; }
+    pt_va = 0; for (int i = 0; i < 2000 && pt_va != 2; i++) thread_sleep(1);
+    web_r3_liberar(); return bien;
 }
 
 /* ---------------------------------------------------------------- ordenes */

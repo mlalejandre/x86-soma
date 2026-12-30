@@ -1342,6 +1342,14 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
     }
+    if (args && soma_empieza(args, "turnos")) {                   /* SOMA_1333_DESGASTE: "navegador turnos" (prueba): parar y lanzar el proceso mientras otro hilo pregunta por el */
+#if defined(__x86_64__)
+        int web_r3_prueba_turnos(void); const int r = web_r3_prueba_turnos(); const char *t = r == 12 ? "navegador turnos: bien, 12 de 12" : r == -1 ? "navegador turnos: cierra antes el navegador" : "navegador turnos: MAL";
+#else
+        const char *t = "navegador turnos: solo en x86_64";
+#endif
+        kprint(t); kprint("\n"); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
     if (args && soma_empieza(args, "modos")) {                    /* SOMA_1025_MODOS: "navegador modos" (prueba) */
         int browser_modos_prueba(char *o, uint32_t cap); char r[200];
         browser_modos_prueba(r, sizeof r);

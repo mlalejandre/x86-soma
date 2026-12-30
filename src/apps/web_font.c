@@ -101,15 +101,50 @@ static uint32_t wf_web_key[WF_NFACE]; static uint8_t wf_web_bold[WF_NFACE]; stat
 struct wf_ej { int n; uint32_t tag[16]; int32_t mn[16], df[16], mx[16], v[16], c[16]; };      /* SOMA_995: ejes de cada cara; v: donde esta; c: lo mismo, de -1 a 1 en 2.14 */
 static struct wf_ej wf_ejs[WF_NFACE]; static uint8_t wf_web_ital[WF_NFACE], wf_base[WF_NFACE], wf_sig_c[WF_NFACE];
 int wf_web_find(uint32_t key) { for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (wf_web_key[i] == key && wf_faces[i].ok) return i; return 0; }
+/* SOMA_1333_DESGASTE: las letras de las webs se quedaban para siempre: a las 218 (unas treinta webs en una tarde, sin cerrar la ventana) no cabia ninguna mas y las webs siguientes
+ * salian sin las suyas, con cuadros en vez de iconos. Ahora, cuando no caben, se sueltan las que ya no usa ninguna pagina abierta. wf_web_marca la pone quien lleva las paginas:
+ * usada[cara] = 1 por cada una puesta en una hoja de estilos viva. Una cara suelta deja su sitio (y su numero) para otra: por eso se olvida todo lo guardado con el. */
+void (*wf_web_marca)(uint8_t *usada);
+uint32_t wf_falta[512]; int wf_nfalta; static uint32_t wf_trozos;         /* wf_trozos: cambia al unir (lo guardado con fuentes de respaldo ya no vale) */
+static int wf_web_vivas(void) { int n = 0; for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) n += wf_faces[i].ok != 0; return n; }
+int wf_web_poda(void)
+{
+    static uint8_t u[256]; int n = 0; if (!wf_web_marca || !wf_nweb) return 0;
+    memset(u, 0, sizeof u); wf_web_marca(u);
+    for (int cambia = 1, g = 0; cambia && g < 8; g++) {                    /* con una van las hechas a partir de ella (un grosor de una variable), su original y sus otros trozos */
+        cambia = 0;
+        for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (wf_faces[i].ok) {
+            const int b = wf_base[i]; if (u[i] != u[b]) { u[i] = u[b] = 1; cambia = 1; }
+            if (u[i]) for (int j = wf_sig_c[i], k = 0; j && j != i && k < 256; j = wf_sig_c[j], k++) if (!u[j]) { u[j] = 1; cambia = 1; }
+        }
+    }
+    for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (wf_faces[i].ok && !u[i]) {
+        const uint32_t l = wf_faces[i].f.len; if (wf_faces[i].f.d) kfree((void *)(uintptr_t)wf_faces[i].f.d);
+        memset(&wf_faces[i], 0, sizeof wf_faces[i]); wf_web_key[i] = 0; wf_web_bold[i] = wf_web_ital[i] = 0; wf_base[i] = (uint8_t)i; wf_sig_c[i] = 0; wf_ejs[i].n = 0;
+        wf_web_bytes = wf_web_bytes > l ? wf_web_bytes - l : 0; n++;
+    }
+    while (wf_nweb > 0 && !wf_faces[WF_WEB0 + wf_nweb - 1].ok) wf_nweb--;
+    if (n) { wf_cur = -1; wf_nfalta = 0; wf_trozos++; vf_cache_flush(); }
+    return n;
+}
+uint32_t wf_web_ocupa(void) { return wf_web_bytes; }
+/* donde poner otra de n octetos; 0 = no cabe ni soltando */
+static int wf_web_hueco(uint32_t n)
+{
+    for (int vez = 0; vez < 2; vez++) {
+        if (wf_web_bytes + n <= WF_WEB_BYTES) { for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (!wf_faces[i].ok) return i; if (wf_nweb < WF_MAXWEB) return WF_WEB0 + wf_nweb; }
+        if (vez || !wf_web_poda()) break;
+    }
+    return 0;
+}
 int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold)
 {
     int f = wf_web_find(key); if (f) return f;
-    if (!sfnt || wf_nweb >= WF_MAXWEB || wf_web_bytes + n > WF_WEB_BYTES || !wf_init()) return 0;
-    f = WF_WEB0 + wf_nweb;
+    if (!sfnt || !wf_init() || !(f = wf_web_hueco(n))) return 0;
     wf_face_load(f, sfnt, n);
     if (!wf_faces[f].ok) { wf_cur = -1; return 0; }
     wf_cur = -1;                                   /* la cara activa la vuelve a elegir quien dibuje */
-    wf_web_key[f] = key; wf_web_bold[f] = (uint8_t)(bold & 1); wf_web_ital[f] = (uint8_t)(bold >> 1 & 1); wf_base[f] = (uint8_t)f; wf_sig_c[f] = 0; wf_nweb++; wf_web_bytes += n;
+    wf_web_key[f] = key; wf_web_bold[f] = (uint8_t)(bold & 1); wf_web_ital[f] = (uint8_t)(bold >> 1 & 1); wf_base[f] = (uint8_t)f; wf_sig_c[f] = 0; if (f == WF_WEB0 + wf_nweb) wf_nweb++; wf_web_bytes += n;
     for (uint32_t i = 0, k = n > 12 ? (uint32_t)sfnt[4] << 8 | sfnt[5] : 0; i < k && 28 + i * 16 <= n; i++) {      /* SOMA_1122: la que ya es negrita (OS/2, usWeightClass) no se engorda, diga lo que diga la hoja: el titulo de mercadona.es */
         const uint8_t *t = sfnt + 12 + i * 16; uint32_t o = (uint32_t)t[8] << 24 | (uint32_t)t[9] << 16 | (uint32_t)t[10] << 8 | t[11]; if (!memcmp(t, "OS/2", 4) && o < n && n - o >= 6 && ((uint32_t)sfnt[o + 4] << 8 | sfnt[o + 5]) >= 600) wf_web_bold[f] = 1; }
     struct wf_ej *e = &wf_ejs[f]; e->n = wff_ejes(sfnt, n, e->tag, e->mn, e->df, e->mx, 16); memcpy(e->v, e->df, sizeof e->v);
@@ -125,7 +160,7 @@ int wf_web_eje(int f, uint32_t tag, int *mn, int *mx)
 int wf_web_inst(int f, const uint32_t *tag, const int32_t *val, int n)
 {
     if (f < WF_WEB0 || f >= WF_WEB0 + wf_nweb || !wf_ejs[f].n) return f;
-    const struct wf_ej *e = &wf_ejs[f]; int32_t v[16]; int igual = 1, peso = -1, llena = wf_nweb > WF_MAXWEB * 3 / 4;
+    const struct wf_ej *e = &wf_ejs[f]; int32_t v[16]; int igual = 1, peso = -1, llena = wf_nweb > WF_MAXWEB * 3 / 4 && wf_web_vivas() > WF_MAXWEB * 3 / 4;
     for (int i = 0; i < e->n; i++) {
         v[i] = e->df[i]; for (int k = 0; k < n; k++) if (tag[k] == e->tag[i]) v[i] = val[k];
         if (llena && e->mx[i] - e->mn[i] > 400 << 16) v[i] = (v[i] / (50 << 16)) * (50 << 16);      /* quedan pocas: de 50 en 50 */
@@ -143,12 +178,12 @@ int wf_web_inst(int f, const uint32_t *tag, const int32_t *val, int n)
         if (!c || q < lejos) { c = i; lejos = q; }
     }
     uint8_t *o; uint32_t on; int g;
-    if (wf_nweb >= WF_MAXWEB || wff_instancia(wf_faces[f].f.d, wf_faces[f].f.len, e->tag, v, e->n, &o, &on) != 0) return c ? c : f;
+    if (wff_instancia(wf_faces[f].f.d, wf_faces[f].f.len, e->tag, v, e->n, &o, &on) != 0) return c ? c : f;
     if (!(g = wf_web_add(o, on, key, (peso >= 0 ? v[peso] >= 600 << 16 : wf_web_bold[f]) | wf_web_ital[f] << 1))) { kfree(o); return c ? c : f; }
     wf_base[g] = (uint8_t)f; memcpy(wf_ejs[g].v, v, sizeof v); wff_norma(wf_faces[f].f.d, wf_faces[f].f.len, v, wf_ejs[g].c); return g;
 }
 /* los trozos de una letra hacen un anillo entre las caras de partida */
-uint32_t wf_falta[512]; int wf_nfalta; static uint32_t wf_trozos;         /* wf_trozos: cambia al unir (lo guardado con fuentes de respaldo ya no vale) */
+/* (wf_falta, wf_nfalta y wf_trozos: mas arriba, SOMA_1333) */         /* wf_trozos: cambia al unir (lo guardado con fuentes de respaldo ya no vale) */
 void wf_web_une(int a, int b)
 {
     if (a < WF_WEB0 || b < WF_WEB0 || a == b || a >= WF_WEB0 + wf_nweb || b >= WF_WEB0 + wf_nweb) return;

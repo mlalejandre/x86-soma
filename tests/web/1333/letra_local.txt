@@ -1,0 +1,5 @@
+una true
+otra true
+iguales true
+la que falta, como la de respaldo true
+check una true

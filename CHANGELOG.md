@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1333_DESGASTE -->
+### El bloqueo total del navegador, encontrado y arreglado (1333)
+
+- Era lo de «se bloquea todo y da igual cerrarlo y abrirlo»: al terminar un proceso atascado, dos partes del sistema lo recogían a la vez y una se quedaba esperando para siempre. Además, tras unas treinta webs sin cerrar la ventana, las siguientes salían sin sus letras y con cuadros en vez de iconos.
+
 <!-- SOMA_1332_FONDO -->
 ### Las pestañas se cargan aunque no se miren (1332)
 

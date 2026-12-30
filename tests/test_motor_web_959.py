@@ -364,6 +364,15 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1333"):                                                        # SOMA_1333_DESGASTE: la letra de una pagina guardada; y 720 letras en 24 paginas seguidas con otra pestana abierta: ninguna se queda sin la suya
+    como_chrome("1333")
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copy(R / "tests/web/ancha.ttf", d); u = []
+        for k in range(12):
+            f = "".join("@font-face{font-family:f%d;src:url(ancha.ttf?p=%d&n=%d)}" % (i, k, i) for i in range(30)); t = "".join("<span style='font-family:f%d'>abc</span> " % i for i in range(30))
+            Path(d, "p%d.html" % k).write_text("<!doctype html><style>%s</style><body>%s<p><span id=m style='font-family:f29;font-size:20px'>abcabcabc</span> <span id=m0 style='font-family:f0;font-size:20px'>abcabcabc</span></p><script>function mide(){return (m.offsetWidth>200)+' '+(m0.offsetWidth>200)}onload=function(){setTimeout(function(){console.log('PAG',mide())},300)}</script>" % (f, t)); u.append("file://%s/p%d.html" % (d, k))
+        Path(d, "s.txt").write_text("\n".join(u) + "\n"); r = subprocess.run([str(MOTOR), "about:blank", "-w", "1280", "-h", "800"], env=dict(os.environ, BANCO_SITIOS=d + "/s.txt", BANCO_DESGASTE="24,1,orden,vuelve"), capture_output=True, text=True, timeout=300).stdout
+        di(r.count("PAG true true") >= 24 and "VUELVE true true" in r and "no cabe" not in r, "720 letras web seguidas", "%d paginas bien; %s" % (r.count("PAG true true"), [l for l in r.split("\n") if "VUELVE" in l or "no cabe" in l][:2]))
 if toca("1326"):                                                        # SOMA_1326_MEMORIA_JS: soltando lo analizado y traducido en cada recogida, lo mismo; y el informe de navegador fluidez
     os.environ["HL_SUELTA"] = "1"; os.environ["HL_GC_STRESS"] = "2000"; como_chrome("1314", *[f.stem for f in (R / "tests/web/1314").glob("*.html") if f.stem not in ("azar", "enormes")]); como_chrome("1324"); del os.environ["HL_SUELTA"], os.environ["HL_GC_STRESS"]
     os.environ["BANCO_MIDE"] = "1"; r = motor("1324/mensajes.html", "-q", "-t", "300"); del os.environ["BANCO_MIDE"]; di("recoger memoria: " in r and "por instrucciones" in r and "MB, fotos" in r, "wp_medidas", r[-300:])

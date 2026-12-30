@@ -9,6 +9,8 @@ Estado a 26 de diciembre de 2026, tras los parches 959 a 1136. <!-- SOMA_1136_WE
 Lo que quiero ahora: sigue con el navegador por el apartado «En qué punto estamos» de docs/NAVEGADOR_SIGUE.md.
 ```
 
+**Desde el 30 de diciembre (parche 1333)** la línea es que el navegador responda siempre: [NAVEGADOR_RESPONDE.md](NAVEGADOR_RESPONDE.md). <!-- SOMA_1333_DESGASTE -->
+
 **Desde el 29 de diciembre (parche 1297)** se trabaja en la fluidez en cualquier página: plan, medidas y siguiente paso en [NAVEGADOR_FLUIDEZ.md](NAVEGADOR_FLUIDEZ.md). <!-- SOMA_1297_RITMO -->
 
 ## En qué punto estamos (26 de diciembre de 2026, por la tarde)

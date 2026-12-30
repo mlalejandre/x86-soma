@@ -90,8 +90,37 @@ uint32_t web_stack_left(void)
     size_t q = (size_t)(sp - s_lo); return q > 60000000 ? 60000000 : (uint32_t)q;
 }
 /* SOMA_1004: con basura dentro, como el de verdad (antes, a ceros: un dato sin iniciar no se notaba aqui y en SOMA cerraba el navegador) */
+#if defined(BANCO_PILAS)
+/* SOMA_1333_DESGASTE: BANCO_QUEDA=1 (motor compilado con PILAS=1): de cada trozo de memoria pedido, quien lo pidio; al acabar, qd_vuelca dice lo que sigue sin devolver, por
+ * quien (tools/banco_web/desgaste.py --queda). Vale para lo que se queda con todo cerrado: lo que nadie suelta y lo guardado adrede. */
+#define QD_N (1u << 23)
+#define QD_F 7
+extern char __executable_start;
+struct qd { void *p; uint32_t n, f[QD_F]; }; static struct qd *qd_t; static int qd_on = -1; static volatile int qd_c;
+static void qd_cierra(void) { while (__sync_lock_test_and_set(&qd_c, 1)) { } }
+static void qd_mete(void *p, size_t n, void **fp)
+{
+    if (qd_on < 0) { qd_on = getenv("BANCO_QUEDA") != 0; if (qd_on) qd_t = calloc(QD_N, sizeof *qd_t); }
+    if (!qd_on || !qd_t || !p) return;
+    qd_cierra(); uint32_t i = (uint32_t)(((uintptr_t)p >> 4) * 2654435761u) & (QD_N - 1); while (qd_t[i].p && qd_t[i].p != (void *)1) i = (i + 1) & (QD_N - 1);
+    qd_t[i].p = p; qd_t[i].n = (uint32_t)n; void **f = fp;
+    for (int k = 0; k < QD_F; k++) { qd_t[i].f[k] = f ? (uint32_t)((uintptr_t)f[1] - (uintptr_t)&__executable_start) : 0; if (f) { void **g = (void **)f[0]; f = g > f && (char *)g < (char *)f + (1 << 20) ? g : 0; } }
+    __sync_lock_release(&qd_c);
+}
+static void qd_saca(void *p)
+{
+    if (qd_on <= 0 || !qd_t || !p) return;
+    qd_cierra(); for (uint32_t i = (uint32_t)(((uintptr_t)p >> 4) * 2654435761u) & (QD_N - 1); qd_t[i].p; i = (i + 1) & (QD_N - 1)) if (qd_t[i].p == p) { qd_t[i].p = (void *)1; break; }
+    __sync_lock_release(&qd_c);
+}
+void qd_vuelca(void) { if (qd_on <= 0 || !qd_t) return; for (uint32_t i = 0; i < QD_N; i++) if (qd_t[i].p > (void *)1) { printf("QUEDA %u", qd_t[i].n); for (int k = 0; k < QD_F; k++) printf(" %x", qd_t[i].f[k]); printf("\n"); } }
+void *kmalloc(size_t n) { if (!n || n > (3072u << 20)) return 0; void *p = malloc(n); if (p) memset(p, 0xA5, n > 4096 ? 4096 : n); qd_mete(p, n, (void **)__builtin_frame_address(0)); return p; }
+void kfree(void *p) { qd_saca(p); free(p); }
+#else
 void *kmalloc(size_t n) { if (!n || n > (3072u << 20)) return 0; void *p = malloc(n); if (p) memset(p, 0xA5, n > 4096 ? 4096 : n); return p; }
 void kfree(void *p) { free(p); }
+static void qd_vuelca(void) { }
+#endif
 int wp_fs_read(const char *path, char **out, uint32_t *len)
 {
     FILE *f = fopen(path, "rb"); *out = 0; *len = 0; if (!f) return -1;
@@ -742,12 +771,13 @@ static void dlg_gira(struct wpage *p)
     if (o[0] == 't') for (char *c = o + 2; *c;) { char u[5] = { 0 }; int k = 1; while ((c[k] & 0xC0) == 0x80) k++; memcpy(u, c, (size_t)k); wp_dlg_tecla(p, (unsigned char)u[0], u, 0); c += k; }
     wp_dlg_tecla(p, o[0] == 'n' ? 27 : 13, "", 0);
 }
+#include "desgaste.inc"      /* SOMA_1333 */
 static int real(int argc, char **argv)
 {
     int w = 1280, h = 800; uint64_t ms = 1500; const char *url = 0;
     for (int i = 1; i < argc; i++) { if (argv[i][0] != '-') url = argv[i]; else if (!strcmp(argv[i], "-w")) w = atoi(argv[++i]); else if (!strcmp(argv[i], "-h")) h = atoi(argv[++i]); else if (!strcmp(argv[i], "-q")) s_q = 1; else if (!strcmp(argv[i], "-D") || !strcmp(argv[i], "-E")) ; else i++; }
     if (!url) uso();
-    char u[4096]; if (strstr(url, "://")) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
+    char u[4096]; if (strstr(url, "://") || !strncmp(url, "about:", 6)) snprintf(u, sizeof u, "%s", url); else { char *r = realpath(url, 0); if (!r) { perror(url); return 2; } snprintf(u, sizeof u, "file://%s", r); }
     g_fbw = w; g_fbh = h; g_fb = malloc((size_t)w * h * 4);
     wjs_zona_pon(1, 0);        /* Europe/Madrid */
     wf_para_webs();
@@ -760,6 +790,7 @@ static int real(int argc, char **argv)
         const uint64_t f = mono() + 1500; struct wpage *q = 0; for (int calma = 0; mono() < f && calma < 60;) { js_corta = 0; wp_tick(P, web_now_ms()); int n = wp_pags_late(P, web_now_ms()); usleep((unsigned)(n < 5 ? n < 1 ? 1 : n : 5) * 1000u); q = wp_pag_id(id); calma = q && q->phase != WP_FETCH && !q->nav_pending ? calma + 1 : 0; }
         P = wp_pag_ve(id, w, h, &viva); if (!P || viva != 2) { printf("fondo: viva %d\n", viva); return 4; }
     } else wp_navigate(P, u, WPN_NORMAL);
+    if (getenv("BANCO_DESGASTE")) { desgaste(w, h); consola(); fflush(stdout); return 0; }
     consola();
     uint64_t t1 = mono(); int corrido = 0; static char r[1 << 20];
     for (int i = 1; i < argc; i++) {

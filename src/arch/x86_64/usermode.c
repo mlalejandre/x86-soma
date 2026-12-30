@@ -1535,7 +1535,7 @@ int64_t usermode_wait(int idx)
 {
     if (idx < 0 || idx >= USER_MAX_PROCS || procs[idx].state == 0) return -3000;
     struct uproc *up = &procs[idx];
-    while (up->state != 2) thread_sleep(1);
+    while (up->state != 2) { if (up->state == 0) return -3000; thread_sleep(1); }      /* SOMA_1333: otro hilo se lo ha llevado: antes, a esperar para siempre */
     int64_t code = up->exit_code;
     up->state = 0;
     return code;

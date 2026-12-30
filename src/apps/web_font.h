@@ -25,6 +25,7 @@ extern uint32_t wf_falta[512]; extern int wf_nfalta;                   /* signos
 /* SOMA_996_PARES: rasgos de la letra (font-feature-settings...): un juego numerado (1 a 127), que va en los bits 3 a 5 y 12 a 15 */
 #define WF_RAS(k) (((int)(k) & 7) << 3 | ((int)(k) >> 3 & 15) << 12)
 int wf_rasgos(const uint32_t *tag, const uint8_t *v, int n);
+extern void (*wf_web_marca)(uint8_t *usada); int wf_web_poda(void); uint32_t wf_web_ocupa(void);      /* SOMA_1333: soltar las que no usa ninguna pagina; cuantas suelta */
 int wf_web_find(uint32_t key);                                       /* cara ya cargada con esa clave (hash de la URL) o 0 */
 extern int g_wf182_on;   /* SOMA_182: definido en web_css.c; lo fija web_page.c segun soma.webfont=off */
 int  wf_init(void);                                             /* 1 si hay fuente */

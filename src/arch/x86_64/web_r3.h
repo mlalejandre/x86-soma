@@ -5,6 +5,7 @@
 #include "web_r3_abi.h"
 int  web_r3_start(int vw, int vh);                 /* lanza el proceso del motor; 0 = en marcha */
 void web_r3_stop(void);
+int  web_r3_prueba_turnos(void);                   /* SOMA_1333: autoprueba: 12 = bien */
 void web_r3_liberar(void);                         /* SOMA_527_MEMORIA: al cerrar el navegador: para el proceso y suelta el fotograma */
 int  web_r3_alive(void);                           /* 0 = no hay proceso (nunca lanzado, o ha muerto y ya esta recogido) */
 uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_t len);   /* encola una orden; devuelve su numero (0 = no se pudo) */

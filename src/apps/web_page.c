@@ -1327,6 +1327,12 @@ static void fonts_scan(struct wpage *p)
         char u[WN_URL_MAX]; abs_url(p, f[i].url, u, sizeof u);
         int face = wf_web_find(wu_hash(u, wu_strlen(u)));
         if (face) { fuente_puesta(f, n, i, face); changed = 1; continue; }
+        if (wp_url_is_local(u) && wp_doc_is_local(p)) {                  /* SOMA_1333: la letra de una pagina guardada en el equipo, que esta a su lado: no se cargaba nunca */
+            struct wn_resp rs; memset(&rs, 0, sizeof rs); uint8_t *sf = 0; uint32_t sn = 0; face = 0;
+            if (load_file_url(u, &rs) == 0 && wff_to_sfnt((const uint8_t *)rs.body, rs.len, &sf, &sn) == 0 && !(face = wf_web_add(sf, sn, wu_hash(u, wu_strlen(u)), (f[i].w1 >= 600) | f[i].italic << 1))) kfree(sf);
+            wn_free(&rs); if (face) { fuente_puesta(f, n, i, face); changed = 1; } else f[i].state = 3;
+            continue;
+        }
         if ((!wu_startsi(u, "http://") && !wu_startsi(u, "https://")) || url_blocked(u) || pedidas >= 60) { f[i].state = 3; continue; }
         int dup = 0; for (int k = 0; k < n; k++) if (k != i && f[k].state == 1) { char u2[WN_URL_MAX]; abs_url(p, f[k].url, u2, sizeof u2); if (wu_streq(u, u2)) { dup = 1; break; } }
         if (dup) { f[i].state = 1; continue; }                           /* la misma fuente (variable) para varios pesos: una descarga */
@@ -3709,10 +3715,15 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 #include "web_dibujos.inc"   /* SOMA_1119 */
 static int gua_gira(void);      /* web_guarda.inc */
 /* ------------------------------------------------------------ ciclo de vida */
+/* SOMA_1333_DESGASTE: las letras que tiene puestas alguna pagina abierta o alguno de sus marcos (para wf_web_poda) */
+static void fuentes_usadas(uint8_t *u)
+{
+    for (int i = 0; i < PAG_N; i++) { struct wpage *q = s_pags[i]; int n = 0; if (!q || !q->css) continue; const struct wcfont *f = wc_fonts(q->css, &n); for (int k = 0; k < n; k++) if (f[k].state == 2 && f[k].face) u[f[k].face] = 1; }
+}
 struct wpage *wp_new(void)
 {
     struct wpage *p = (struct wpage *)kmalloc(sizeof *p); if (!p) return 0;
-    memset(p, 0, sizeof *p); host_init(p); p->hpos = -1; p->vw = 800; p->vh = 560; pag_alta(p); p->id = ++s_pag_sig; p->t_visto = now_ms();
+    memset(p, 0, sizeof *p); host_init(p); p->hpos = -1; p->vw = 800; p->vh = 560; pag_alta(p); wf_web_marca = fuentes_usadas; p->id = ++s_pag_sig; p->t_visto = now_ms();
     wd_archivo = sub_hook;                                         /* SOMA_823_SUBIR */
 #if SOMA_WEB_ASYNC_IMAGES
     wn_http_lock_init(); /* registrar mutex de cookies+HTTP ANTES de iniciar web_img_io */
@@ -3748,6 +3759,7 @@ void wp_free(struct wpage *p)
     if (p->nav_post) kfree(p->nav_post);
     if (p->ss) { store_clear(p->ss); kfree(p->ss); }
     kfree(p);
+    if (wf_web_ocupa() > (24u << 20)) (void)wf_web_poda();      /* SOMA_1333: con ella se van las letras que solo usaba ella, si ya son muchas */
 }
 void wp_set_viewport(struct wpage *p, int vw, int vh)
 {

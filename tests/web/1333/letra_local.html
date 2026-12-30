@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>1333 letra local</title>
+<!-- espera 700: la letra de una pagina guardada en el equipo (un archivo a su lado, con y sin pregunta detras) se carga, y document.fonts lo sabe -->
+<style>@font-face{font-family:una;src:url(ancha.ttf)}@font-face{font-family:otra;src:url(ancha.ttf?v=2) format("truetype")}@font-face{font-family:falta;src:url(no_esta.ttf)}
+span{font-size:20px}</style>
+<body><span id=a style="font-family:una">abcabcabc</span><br><span id=b style="font-family:otra">abcabcabc</span><br><span id=c style="font-family:falta,monospace">abcabcabc</span><br><span id=d style="font-family:monospace">abcabcabc</span>
+<script>var o=[];onload=function(){setTimeout(function(){o.push('una '+(a.offsetWidth>200),'otra '+(b.offsetWidth>200),'iguales '+(a.offsetWidth==b.offsetWidth),'la que falta, como la de respaldo '+(c.offsetWidth==d.offsetWidth),'check una '+document.fonts.check('20px una'))},400)}</script>
