@@ -1,0 +1,46 @@
+/* SOMA_1412_NEOGEO_NIVELES: el editor de niveles, manejado con el raton y con las teclas, con la partida en marcha detras. FOTO=carpeta guarda capturas. */
+#include "ng_est_1411.h"
+static int mx_(int c) { return g_red.x + (c * 16 + 8 - g_cx) * g_zoom / 4; }
+static int my_(int f) { return g_red.y + (f * 16 + 8 - g_cy) * g_zoom / 4; }
+static void clic_(int x, int y) { arrastra(x, y, x, y); }
+static void clic_d(int x, int y) { (void)neo_est_mouse(x, y, 0, 0, (uint32_t)t_w, (uint32_t)t_h, 0, 0, 0); (void)neo_est_mouse(x, y, 0, 0, (uint32_t)t_w, (uint32_t)t_h, 0, 0, 1); }
+static int cas(int x, int y) { struct niv *n = niv_lee(g_sel.n); return n ? n->m[y * n->w + x] : -1; }
+static void sello_(int a, int b, int w, int h) { pinta(); arrastra(g_rpal.x + a * g_pt + g_pt / 2, g_rpal.y + b * g_pt + g_pt / 2 - g_pdesp, g_rpal.x + (a + w - 1) * g_pt + g_pt / 2, g_rpal.y + (b + h - 1) * g_pt + g_pt / 2 - g_pdesp); }
+int main(void)
+{
+    prepara(); CK(nuevo_proy("plataformas") && g_pest == PE_MAPA, "el mapa"); pinta(); CK(g_red.w > 300 && g_rpal.w > 60 && g_rmini.w > 100, "con su paleta y el nivel entero debajo"); foto("30_mapa");
+    char antes[20000]; snprintf(antes, sizeof antes, "%s", P("niveles/campo.txt")); struct niv *n = niv_lee("campo"); int no0 = n->no, w0 = n->w; CK(n->w == 112 && n->h == 14 && n->no > 20 && n->tipo[1] == 1 && n->tipo[6] == 2 && n->tipo[7] == 3, "leido: %dx%d, %d cosas", n->w, n->h, n->no);
+    /* leer y escribir sin cambiar nada da el mismo nivel */
+    niv_escribe(0); { static struct niv a; a = g_n; uint16_t *m = malloc((size_t)(a.w * a.h) * 2); memcpy(m, a.m, (size_t)(a.w * a.h) * 2); g_n.ver = 0; n = niv_lee("campo"); CK(n && n->w == a.w && !memcmp(n->m, m, (size_t)(a.w * a.h) * 2) && n->no == a.no && !memcmp(n->o, a.o, sizeof a.o[0] * (size_t)a.no) && !memcmp(n->tipo, a.tipo, 4096), "ida y vuelta"); free(m); }
+    /* jugar, y pintar con la partida en marcha */
+    CK(pulsa(A_JUGAR_NIVEL, 0), "este nivel"); (void)espera_monta(); pasa(100); CK(J.jugando && !g_nerr, "se juega"); uint32_t vi = t_vivas; (void)neo_est_key(27);
+    sello_(1, 0, 1, 1); CK(g_sx == 1 && g_sy == 0 && g_sw == 1, "se elige una casilla"); int f = 6, v = sello(0, 0); arrastra(mx_(2), my_(f), mx_(8), my_(f)); int bien = 1; for (int i = 2; i <= 8; i++) bien &= cas(i, f) == v; CK(bien && cas(9, f) != v, "el pincel, arrastrando"); foto("31_pinta");
+    nj_orden(NJ_SIGUE, 0); (void)espera_monta(); pasa(20); CK(t_vivas == vi + 1, "pasa a la partida sin empezar otra vez: %u", t_vivas - vi); { uint32_t m = rv("nivel", 0, 4); CK(m, "hay nivel"); } foto("32_en_vivo");
+    { int hay = 0; for (int y = 96; y < 112; y++) for (int x = 40; x < 130; x++) { uint32_t c = N->pantalla[y * NG_ANCHO + x] & 0xFFFFFF; hay += (c >> 16) > 0x60 && (c >> 16 & 255) > (c & 255) + 20; } CK(hay > 300, "y se ve en el juego: %d puntos de tierra", hay); }
+    t_ms += 100; ctrl(26); CK(cas(3, f) == 0, "Ctrl+Z quita el trazo entero"); ctrl(25); CK(cas(3, f) == v && cas(8, f) == v, "Ctrl+Y lo pone");
+    CK(pulsa(A_HMAPA, HM_GOMA), "la goma"); pinta(); clic_(mx_(4), my_(f)); CK(cas(4, f) == 0 && cas(5, f) == v, "borra una"); (void)neo_est_key('g'); CK(g_hm == HM_CUBO, "la G, el cubo"); pinta(); clic_(mx_(4), my_(2)); CK(cas(0, 0) == v && cas(20, 3) == v, "rellena el cielo"); ctrl(26); CK(cas(0, 0) == 0, "y se deshace");
+    (void)neo_est_key('r'); { struct img *q = im("graficos/suelo.png"); CK(q && q->w == 256 && q->h == 16, "la hoja"); uint32_t *p = malloc(256 * 32 * 4); memcpy(p, q->px, 256 * 16 * 4); memcpy(p + 256 * 16, q->px, 256 * 16 * 4); im_guarda("graficos/suelo.png", p, 256, 32, 0); free(p); }   /* la hoja, con dos filas */
+    sello_(0, 0, 3, 2); CK(g_sw == 3 && g_sh == 2, "un sello de 3x2: %dx%d", g_sw, g_sh); arrastra(mx_(10), my_(1), mx_(15), my_(4)); CK(cas(10, 1) == sello(0, 0) && cas(11, 2) == sello(1, 1) && cas(13, 3) == sello(0, 0) && cas(15, 4) == sello(2, 1), "el rectangulo, repitiendo el sello"); foto("33_rectangulo"); (void)neo_est_key('b'); CK(g_hm == HM_PINCEL, "la B"); pinta(); arrastra(mx_(2), my_(2), mx_(8), my_(2)); CK(cas(2, 2) == sello(0, 0) && cas(5, 2) == sello(0, 0) && cas(8, 3) == sello(0, 1) && cas(7, 2) == sello(2, 0), "el pincel de 3x2 no se pisa: %d %d", cas(5, 2), cas(7, 2));
+    pinta(); clic_d(mx_(3), my_(2)); CK(g_sw == 1 && sello(0, 0) == cas(3, 2), "el derecho coge lo que hay"); clic_d(mx_(19), my_(0)); CK(g_hm == HM_GOMA, "y del aire, la goma");
+    /* que es cada casilla */
+    sello_(0, 0, 1, 1); CK(pulsa(A_MTIPO, 3) && niv_lee("campo")->tipo[1] == 3 && strstr((char *)fi("niveles/campo.txt")->d, "tipos: 1=pincho 2-5=solido 6=tablon 7=pincho"), "pincho: %.300s", strstr((char *)fi("niveles/campo.txt")->d, "tipos")); CK(pulsa(A_MVER, 2) && pulsa(A_MVER, 1), "ver tipos y rejilla"); foto("34_tipos"); ctrl(26); CK(niv_lee("campo")->tipo[1] == 1, "otra vez solida"); (void)pulsa(A_MVER, 2); (void)pulsa(A_MVER, 1);
+    /* cosas */
+    CK(pulsa(A_HMAPA, HM_COSAS), "las cosas"); int bab = en_lista(&g_lpe, "baboso"); CK(pulsa(A_MCOSA, bab), "un baboso"); foto("35_cosas"); pinta(); int k = niv_lee("campo")->no; clic_(mx_(12), my_(11)); n = niv_lee("campo"); CK(n->no == k + 1 && igual(n->o[k].q, "baboso") && n->o[k].y + pers_lee("baboso")->fh == 12 * 16, "colocado con los pies en el suelo: %d", n->o[k].y); CK(g_osel == k, "y elegido");
+    pinta(); arrastra(mx_(12), my_(11), mx_(16), my_(9)); n = niv_lee("campo"); CK(n->o[k].x + 16 == 16 * 16 + 8 && n->o[k].y + 32 == 10 * 16, "movido: %d %d", n->o[k].x, n->o[k].y); (void)neo_est_key(6); CK(niv_lee("campo")->o[k].x + 16 == 16 * 16 + 9, "con las flechas, de punto en punto"); foto("36_elegido"); CK(pulsa(A_MEDITA, 0) && igual(g_sel.n, "baboso"), "editarlo"); CK(abre_nodo("niveles/campo.txt"), "volver");
+    (void)neo_est_key('v'); pinta(); clic_d(mx_(16), my_(9)); CK(niv_lee("campo")->no == k, "el derecho la quita"); pinta(); clic_(mx_(12), my_(11)); (void)neo_est_key(4); CK(niv_lee("campo")->no == k, "y Supr tambien");
+    int xj = (int)(int16_t)rv("cam_x", 0, 2); (void)xj; pinta(); clic_(mx_(14), my_(11)); (void)espera_monta(); pasa(60); CK(!g_nerr && J.jugando, "con uno mas, el juego sigue: %s", g_err_t[0]);
+    /* jugar desde un sitio */
+    CK(pulsa(A_HMAPA, HM_DESDE), "desde aqui"); pinta(); clic_(mx_(20), my_(9)); (void)espera_monta(); pasa(70); { uint32_t p = rv("jugador", 0, 4), x = (uint32_t)ng_lee16(N, p + 8); CK(x == 320, "empieza donde se ha pulsado: %u", x); } foto("37_desde"); (void)neo_est_key(27);
+    /* el tamano, la vista y el mapa pequeno */
+    CK(pulsa(A_MTAM, 0) && g_dlg.si, "el tamano"); ctrl(1); escribe_("130x20"); (void)neo_est_key(13); n = niv_lee("campo"); CK(n->w == 130 && n->h == 20 && cas(0, 19) == 2 && strstr((char *)fi("niveles/campo.txt")->d, "mapa: 130x20\n"), "130x20, con el suelo abajo: %d", cas(0, 19)); foto("38_grande"); (void)espera_monta(); pasa(3); CK(!g_nerr, "y se monta: %s", g_err_t[0]); ctrl(26); CK(niv_lee("campo")->w == w0, "Ctrl+Z");
+    pinta(); clic_(g_rmini.x + g_rmini.w - 3, g_rmini.y + 5); pinta(); CK(g_cx > 1000, "el mapa pequeno lleva al final: %d", g_cx); int z = g_zoom; (void)neo_est_key('-'); CK(g_zoom < z, "menos"); g_ctrl = 1; (void)neo_est_mouse(mx_(80), my_(5), 0, 0, (uint32_t)t_w, (uint32_t)t_h, 1, 0, 0); g_ctrl = 0; CK(g_zoom >= z - 1, "Ctrl y rueda");
+    /* el aviso de las 96 tiras */
+    carga_mide(); int peor = 0; for (int i = 0; i < niv_lee("campo")->w; i++) if (g_car[i] > peor) peor = g_car[i]; CK(peor >= 42 && peor < 70, "el campo no llega: %d", peor); int jf = en_lista(&g_lpe, "jefe"); g_cosa = jf; for (int i = 0; i < 10; i++) (void)cosa_pon(300 + i * 16, 180); niv_escribe(0); g_car_ver = 0; carga_mide(); peor = 0; for (int i = 0; i < g_n.w; i++) if (g_car[i] > peor) peor = g_car[i]; CK(peor > 96, "con diez jefes, si: %d", peor); g_zauto = 1; foto("39_limite"); ctrl(26);
+    /* con el mando: casilla a casilla */
+    pinta(); g_foco_z = zona_de(A_HMAPA, HM_PINCEL); t_pad = 1u << MF_SUR; pasa(1); t_pad = 0; pasa(1); CK(g_cur, "el mando entra en el mapa"); int cx = g_curx, cy = g_cury; t_pad = 1u << MF_DCHA; pasa(1); t_pad = 0; pasa(1); t_pad = 1u << MF_SUR; pasa(1); t_pad = 0; pasa(1); CK(g_curx == cx + 1 && cas(cx + 1, cy) == sello(0, 0), "pinta"); foto("40_mando"); t_pad = 1u << MF_ESTE; pasa(1); t_pad = 0; pasa(1); CK(!g_cur, "y sale");
+    /* todo deshecho, como al principio */
+    for (int i = 0; i < 300 && g_ndes; i++) { t_ms += 100; ctrl(26); } vuelca(1); n = niv_lee("campo"); CK(n->no == no0 && n->w == w0, "deshacer todo"); { g_n.ver = 0; int igu = !strcmp(P("niveles/campo.txt"), antes); CK(igu, "el archivo queda como al principio"); }
+    /* estropeado al azar */
+    static uint32_t s = 3; for (int t = 0; t < 400; t++) { size_t L = strlen(antes); char *b = malloc(L + 1); memcpy(b, antes, L + 1); for (int i = 0; i < 1 + t % 12; i++) { s = s * 1103515245u + 12345u; b[(s >> 8) % L] = (char)(s >> 24 & 1 ? 32 + (s >> 16) % 95 : "\n0123456789x:"[(s >> 16) % 13]); } texto_pon("niveles/campo.txt", b, (uint32_t)strlen(b), 9); g_zauto = 1; t_ms += 1; if (niv_lee("campo")) { pinta(); if (t % 4 == 0) { clic_(mx_(3), my_(3)); (void)niv_lee("campo"); } } free(b); }
+    printf("%s Neo Geo, los niveles (1412): %d comprobaciones, %d fallos\n", fallos ? "MAL" : "ok ", n_ck, fallos); return fallos != 0;
+}

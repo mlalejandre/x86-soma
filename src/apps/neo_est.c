@@ -197,7 +197,8 @@ static int boton(int x, int y, int w, int h, int ic, const char *t, int on, int 
 /* ---------------------------------------------------------------- lo que se elige */
 enum { A_NADA, A_NODO, A_ANADE, A_VISTA, A_PEST, A_JUGAR, A_JUGAR_NIVEL, A_PAUSA, A_PASO, A_REPITE, A_REINI, A_SONIDO, A_GRANDE, A_TIEMPO, A_JUEGO, A_DES, A_REH, A_CASA,
        A_BARRA, A_MENU, A_POP, A_POP_CIERRA, A_SINO, A_TEXTO, A_DLG_OK, A_DLG_NO, A_DLG_NADA, A_ERROR, A_PROY, A_PROY_MENU, A_PLANT, A_NUEVO_NOM, A_NUEVO, A_BORRA, A_COPIA, A_RENOM, A_EDITOR,
-       A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N, A_RECORRE, A_ULT };
+       A_CARTUCHO, A_EXPORTA, A_ERR_CIERRA, A_ANIM, A_ABRE_CARPETA, A_SUBE, A_BAJA_N,
+       A_HMAPA, A_MVER, A_MZOOM, A_MCOSA, A_MTIPO, A_MTAM, A_MEDITA };   /* SOMA_1412_NEOGEO_NIVELES */
 enum { M_JUGAR = 1, M_VIVO, M_EXPORTA, M_NIVEL };                         /* para que se monta */
 static int g_monta, g_monta_luego, g_listo; static uint32_t g_monta_ms, g_monta_tam, g_monta_ins, g_monta_avi;
 static char g_prueba_n[32]; static int g_prueba_x = -1, g_prueba_y;        /* el nivel en el que empieza lo que esta en marcha */
@@ -280,7 +281,7 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     memset(&g_dlg, 0, sizeof g_dlg); g_dlg.si = 1; g_dlg.a = a; g_dlg.campo = campo != 0; cpy(g_dlg.tit, tit, sizeof g_dlg.tit); cpy(g_dlg.txt, txt, sizeof g_dlg.txt); cpy(g_dlg.ok, ok, sizeof g_dlg.ok); cpy(g_dlg.arg, arg ? arg : "", sizeof g_dlg.arg);
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
-enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY };
+enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM };
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
 
 /* ---------------------------------------------------------------- las barras del inspector */

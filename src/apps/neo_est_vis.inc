@@ -172,7 +172,8 @@ static void pinta_der(int x, int y, int w, int h)
 
 /* ---------------------------------------------------------------- en medio */
 static int g_cx, g_cy, g_zoom = 8, g_txt_desp;                            /* el nivel: donde se mira y a que tamano (en cuartos) */
-static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; }
+#include "neo_est_map.inc"
+static void ed_cambia(void) { g_cx = g_cy = 0; g_txt_desp = 0; g_zauto = 1; g_osel = -1; g_cur = 0; g_traz = 0; }
 static void pinta_texto_largo(int x, int y, int w, int h, const char *t)
 {
     corta(x, y, w, h); int l = 0, yy = y - g_txt_desp; for (const char *p = t; *p; ) { const char *e = p; while (*e && *e != '\n') e++; if (yy > y - 22 && yy < y + h) txn(x, yy, 20, p, (uint32_t)(e - p), 13, *p == ' ' ? 0x00B9C3D4u : K_TXT, 0); yy += 20; l++; p = *e ? e + 1 : e; }
@@ -203,15 +204,6 @@ static void pinta_animaciones(int x, int y, int w, int h)
     corta(x, yy, w, hh); int dx = x + (w - p->fw * z) / 2, dy = yy + (hh - p->fh * z) / 2; pinta_im(m, sx, sy, p->fw, p->fh, dx, dy, p->fw * z, p->fh * z, 0); borde(dx + p->c[0] * z, dy + p->c[1] * z, p->c[2] * z, p->c[3] * z, 0, K_OK); if (p->g[2] > 0) borde(dx + p->g[0] * z, dy + p->g[1] * z, p->g[2] * z, p->g[3] * z, 0, K_ERR); corta_no();
     tx(x + 12, yy + 6, 20, "Verde: el cuerpo. Rojo: por donde pega o dispara.", 12, K_DIM, 0);
 }
-static void pinta_mapa(int x, int y, int w, int h)
-{
-    struct niv *n = niv_lee(g_sel.n); if (!n) { txcen(x, y, w, h, "Este nivel no tiene mapa: m\303\255ralo en Texto", 15, K_ERR, 0); return; }
-    int mx = n->w * 16 - w * 4 / g_zoom, my = n->h * 16 - h * 4 / g_zoom; if (g_cx > mx) g_cx = mx;
-    if (g_cx < 0) g_cx = 0;
-    if (g_cy > my) g_cy = my;
-    if (g_cy < 0) g_cy = 0;
-    corta(x, y, w, h); pinta_nivel(n, g_cx, g_cy, g_zoom, x, y, w, h, 1, 1, 1); corta_no();
-}
 static void pinta_dibujo(int x, int y, int w, int h, const char *ruta) { damero(x, y, w, h, 16); struct img *m = im(ruta); if (!m) { txcen(x, y, w, h, "No es un PNG que sepa leer", 15, K_ERR, 0); return; } corta(x, y, w, h); pinta_caja(m, 0, 0, m->w, m->h, x + 10, y + 10, w - 20, h - 20); corta_no(); }
 static void pinta_errores(int x, int y, int w, int n)
 {
@@ -232,7 +224,7 @@ static void pinta_centro(int x, int y, int w, int h)
     case PE_TEXTO: case PE_GEN: ce_render(x, cy, w, ch, !g_foco_juego && !g_dlg.si); g_red.x = x; g_red.y = cy; g_red.w = w; g_red.h = ch; break;
     case PE_VER: case PE_CART: pinta_resumen(x + m, cy, w - 2 * m, ch - 8, g_pest == PE_CART); break;
     case PE_ANIM: pinta_animaciones(x + m, cy, w - 2 * m, ch - 8); break;
-    case PE_MAPA: pinta_mapa(x, cy, w, ch); g_red.x = x; g_red.y = cy; g_red.w = w; g_red.h = ch; break;
+    case PE_MAPA: pinta_mapa(x, cy, w, ch); break;
     case PE_DIB: { char q[96]; cpy(q, g_sel.ruta, sizeof q); if (g_sel.tipo == N_PERS) { struct persj *z = pers_lee(g_sel.n); cpy(q, z ? z->img : "", sizeof q); } pinta_dibujo(x + m, cy, w - 2 * m, ch - 8, q); break; }
     default: break;
     }
@@ -272,7 +264,7 @@ static int est_render_rapido(int x, int y, int w, int h, int32_t *o)
 static void est_render(uint32_t x_, uint32_t y_, uint32_t w_, uint32_t h_, int focused)
 {
     neo_est_init(); (void)focused; int x = (int)x_, y = (int)y_, w = (int)w_, h = (int)h_; g_x = x; g_y = y; g_w = w; g_h = h; nj_estado(&g_j); if (g_arbol_mal && hay_proy()) arbol();
-    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = 0;
+    const char *ay = g_ayuda; g_nz = 0; g_nbar = 0; g_ncam = 0; g_corte.w = 0; g_ayuda = 0; g_rcen.w = g_rizq.w = g_rder.w = g_rins.w = g_rjuego.w = g_red.w = g_rtiempo.w = g_rmini.w = g_rpal.w = 0;
     if (!hay_proy()) { rect(x, y, w, h, K_WIN); pinta_inicio(x, y, w, h); if (g_msg[0]) { int a = tw(g_msg, 14, 0) + 40; if (a > w - 40) a = w - 40; rr(x + (w - a) / 2, y + h - 54, a, 36, 10, g_msg_mal ? 0x004A1A26u : K_CAJA2); txcen(x + (w - a) / 2 + 10, y + h - 54, a - 20, 36, g_msg, 14, K_TXT, 0); } }
     else {
         int cy = y + ALTO_BAR, ch = h - ALTO_BAR;

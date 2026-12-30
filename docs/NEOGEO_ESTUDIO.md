@@ -29,6 +29,26 @@ Lo que cambies se guarda solo y pasa a la partida en marcha:
 - Si cambian las medidas de algo (un nivel más largo, un personaje nuevo), el nivel empieza otra vez, contigo en el mismo sitio.
 - Si cambia el código, la partida sigue con el de antes y la barra de arriba avisa: pulsa Jugar para verlo.
 
+## Los niveles
+
+Abajo está la hoja con las casillas del suelo. Elige una, o arrastra para coger varias, y pinta en el mapa.
+
+| Tecla | Herramienta |
+|---|---|
+| B | pincel |
+| E | goma |
+| G | rellenar |
+| R | rectángulo |
+| V | cosas: colocar, arrastrar y quitar (Supr) personajes |
+| H | mover la vista |
+| P | jugar desde donde pulses |
+
+El botón derecho coge la casilla que hay debajo. La rueda mueve el mapa, con Mayús de arriba abajo y con Ctrl lo acerca. A la derecha de la hoja se
+dice qué es cada casilla: aire, sólida, tablón (solo se pisa desde arriba) o pincho.
+
+La raya de debajo del mapa es el nivel entero. Si algún sitio sale en rojo, ahí hay demasiadas cosas en la misma línea y la consola dejaría de pintar
+algunas: sepáralas.
+
 ## Volver atrás en el tiempo
 
 La barra de debajo del juego guarda el último minuto. Arrástrala para volver a un momento, y desde ahí:
