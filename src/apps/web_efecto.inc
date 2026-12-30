@@ -181,6 +181,19 @@ static int fondo_lee(const struct wzona *g, const struct wzona *t, uint32_t *A)
 /* ---------------------------------------------------------------- la caja con efectos */
 static struct wbox *s_sin_ef;                                          /* la que ya se esta pintando para ellos */
 static int hay_efecto(const struct wstyle *s) { return s->fil || s->bdf || s->rec || s->mas || s->mezcla; }
+/* SOMA_1323: el cristal solo ve lo que tiene debajo: mas alla de su borde se repite, del reves, lo de dentro (como en Chrome). Antes un boton de cristal cogia el blanco del de al lado */
+static int cristal_ref(int v, int a, int n) { int k = (v - a) % (2 * n); if (k < 0) k += 2 * n; return a + (k < n ? k : 2 * n - 1 - k); }
+static void cristal_borde(uint32_t *A, const struct wzona *g, int x, int y, int bw, int bh)
+{
+    const int w = g->x1 - g->x0, h = g->y1 - g->y0, x0 = wclamp(x - g->x0, 0, w), x1 = wclamp(x + bw - g->x0, 0, w), y0 = wclamp(y - g->y0, 0, h), y1 = wclamp(y + bh - g->y0, 0, h);
+    if (x0 >= x1 || y0 >= y1) return;
+    if (x0 > 0 || x1 < w) for (int j = y0; j < y1; j++) {
+        uint32_t *f = A + (size_t)j * (size_t)w;
+        for (int i = 0; i < x0; i++) f[i] = f[wclamp(cristal_ref(g->x0 + i, x, bw) - g->x0, x0, x1 - 1)];
+        for (int i = x1; i < w; i++) f[i] = f[wclamp(cristal_ref(g->x0 + i, x, bw) - g->x0, x0, x1 - 1)];
+    }
+    for (int j = 0; j < h; j++) if (j < y0 || j >= y1) memcpy(A + (size_t)j * (size_t)w, A + (size_t)wclamp(cristal_ref(g->y0 + j, y, bh) - g->y0, y0, y1 - 1) * (size_t)w, (size_t)w * 4u);
+}
 static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, int y, int alpha, int a2, int depth)
 {
     const struct wstyle *s = b->st; static uint8_t C[PF_MAX]; struct wpunt pt[PT_MAX]; int np = s->rec ? cl_puntos(s->rec, b, pt) : 0, par = s->rec && s->rec->tipo == CL_POLIGONO && s->rec->regla; if (s->rec && !np) return;
@@ -191,7 +204,7 @@ static void paint_efecto(struct wpt *P, struct wbox *b, int ox, int oy, int x, i
         if (fb_firma) { clip_apply(P); struct wlay *L = P->L; if (s_capa_prof || L->nbdf >= 32 || L->marco) L->nbdf = 99; else if (r.x0 < r.x1 && r.y0 < r.y1) { int32_t *z = L->bdf[L->nbdf++]; z[0] = g.x0; z[1] = g.y0; z[2] = g.x1; z[3] = g.y1; z[4] = m; }
             int q[2] = { a2, np }; fb_firma_op(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, fb_firma_de(fb_firma_de(16, s->bdf, sizeof *s->bdf), q, sizeof q)); }      /* SOMA_1132 */
         else if (A && fondo_lee(&g, &t, A)) {
-            filtra(A, w, h, s->bdf); struct wesq e; esq_pon(&e, s, b->w, b->h); clip_apply(P); int k = r.x1 - r.x0;
+            cristal_borde(A, &g, x, y, b->w, b->h); filtra(A, w, h, s->bdf); struct wesq e; esq_pon(&e, s, b->w, b->h); clip_apply(P); int k = r.x1 - r.x0;
             for (int py = r.y0; py < r.y1; py++) {
                 uint32_t *f = A + (size_t)(py - g.y0) * w + (r.x0 - g.x0); if (e.hay) { esq_fila(&e, py - y, r.x0 - x, r.x1 - x, C); for (int i = 0; i < k; i++) if (C[i] < 255) f[i] = pre_por(f[i], C[i]); }
                 if (np) { cl_fila(pt, np, par, py - y, r.x0 - x, k, C); for (int i = 0; i < k; i++) if (C[i] < 255) f[i] = pre_por(f[i], C[i]); }

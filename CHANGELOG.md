@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1323_AL_DETALLE -->
+### Webs que se quedaban paradas o torcidas (1323)
+
+- Spotify ya no se queda parada al abrirse; los iconos de microsoft.com, las categorías de lidl.es, los botones de GitHub y los carruseles y desplegables del SEPE salen como en Chrome.
+
 <!-- SOMA_1322_PUERTOS -->
 ### Puertos entre hilos y marcos (1322)
 

@@ -1120,6 +1120,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - **Fotos sin escalones**: al agrandar y al encoger se mezclan los puntos como en Chrome, y `image-rendering: pixelated` ([1320](docs/PARCHE_1320_FOTOS.md)). <!-- SOMA_1320_FOTOS -->
 - **Cada marco arranca en una cuarta parte menos de tiempo**: lo que se sabe de los scripts del navegador se apunta una vez ([1321](docs/PARCHE_1321_ARRANQUE.md)). <!-- SOMA_1321_ARRANQUE -->
 - **Un `MessagePort` cruza de verdad** a un worker o a un marco ([1322](docs/PARCHE_1322_PUERTOS.md)). <!-- SOMA_1322_PUERTOS -->
+- **Treinta webs comparadas con Chrome**: Spotify ya no se queda parada; arreglos en variables de CSS, `round()` con porcentajes, cristal, botones y desplegables ([1323](docs/PARCHE_1323_AL_DETALLE.md)). <!-- SOMA_1323_AL_DETALLE -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

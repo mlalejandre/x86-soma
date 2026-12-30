@@ -124,7 +124,7 @@ static int is_abs(const struct wstyle *s) { return s->position == P_ABSOLUTE || 
 static int edisp(const struct wnode *n)
 {
     const struct wstyle *s = n->st; if (!s) return D_NONE;
-    int d = s->display;
+    int d = s->display; if (d == D_INLINE && n->tag == WT_BUTTON) d = D_INLINE_BLOCK;      /* SOMA_1323: un <button> en linea sigue siendo una caja (all: unset) */
     if (is_float(s) || is_abs(s)) { if (d == D_INLINE || d == D_INLINE_BLOCK) d = D_BLOCK; else if (d == D_INLINE_FLEX) d = D_FLEX; else if (d == D_INLINE_TABLE) d = D_TABLE; else if (d == D_INLINE_GRID) d = D_GRID; }
     return d;
 }
@@ -688,7 +688,15 @@ struct wnode *wl_select_option(struct wnode *n, int i) { struct wnode *o[1024]; 
 static const char *opt_label(struct wnode *o)
 {
     const char *l = wd_attr(o, "label"); if (l && *l) return l;
-    for (struct wnode *t = o->first; t; t = t->next) if (t->type == WN_TEXT && t->tlen) return t->name;
+    for (struct wnode *t = o->first; t; t = t->next) if (t->type == WN_TEXT && t->tlen) {       /* SOMA_1323: sin los blancos de los extremos y con los de en medio en uno: "\n     Espanol\n" salia corrido a la derecha, o no salia */
+        const char *q = t->name; int raro = wu_isspace(*q) != 0; for (; *q && !raro; q++) if (wu_isspace(*q) && (*q != ' ' || !q[1] || wu_isspace(q[1]))) raro = 1;
+        if (!raro) return t->name;
+        static char B[16][400]; static int k; char *b = B[k = (k + 1) & 15]; uint32_t m = 0;
+        for (q = t->name; *q && m < sizeof B[0] - 1; q++) if (!wu_isspace(*q)) b[m++] = *q; else if (m && b[m - 1] != ' ') b[m++] = ' ';
+        while (m && b[m - 1] == ' ') m--;
+        while (m == sizeof B[0] - 1 && m && ((uint8_t)b[m - 1] & 0xC0) == 0x80) m--;
+        b[m] = 0; return b;
+    }
     l = wd_attr(o, "value"); return l ? l : "";
 }
 const char *wl_ctl_text(struct wnode *n)
@@ -1142,7 +1150,7 @@ static void first_margin(struct wbox *b, int cw, int depth)
 
 static int ancho_prop(const struct wbox *c, int h); static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx); static void rel_pon(struct wbox *b, int cbw, int cbh); static void desplaza(struct wbox *b);   /* web_flex.inc */
 /* SOMA_1098_ENCAJE: un elemento en linea que lleva bloques dentro hace de caja, pero sigue sin tener ancho ni alto: <li style="display:inline;width:max-content"><a style="display:block"> */
-static int en_linea_con_bloques(const struct wbox *b) { return b->kind == BK_BLOCK && b->st && b->st->display == D_INLINE && !(b->flags & (BF_ANON | BF_ABS | BF_FLOAT)) && b->node && !(b->node->flags & WNF_PSEUDO); }
+static int en_linea_con_bloques(const struct wbox *b) { return b->kind == BK_BLOCK && b->st && b->st->display == D_INLINE && !(b->node && b->node->tag == WT_BUTTON) && !(b->flags & (BF_ANON | BF_ABS | BF_FLOAT)) && b->node && !(b->node->flags & WNF_PSEUDO); }
 /* SOMA_1134_DECIMALES: otro ancho exacto con los mismos puntos: lo ya colocado dentro no vale */
 static void cq_pon(struct wbox *b, int q) { if (q != b->cq) { b->cq = (int8_t)q; b->mw = b->lw = -1; b->memo.ok = 0; } }
 static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int fit)
@@ -1494,7 +1502,8 @@ static void il_word(struct wil *S, const struct wii *it, uint32_t s, uint32_t n,
         }
         if (S->lhas) { il_flush_seg(S); il_finish_line(S, 0, it->st); continue; }
         if (il_avoid_floats(S)) continue;
-        if (w > todo && it->st->word_break) { il_break_word(S, it, s, n); return; }
+        if (w > todo + 32 && it->st->word_break) {                       /* SOMA_1323: los anchos se redondean a puntos: por medio no se parte una palabra ("informacio-n", en el SEPE) */
+            il_break_word(S, it, s, n); return; }
         S->seg_open = 1; S->seg_s = s; S->seg_x = il_x(S, 0); S->seg_it = it; S->seg_e = s + n; S->seg_q = w; S->seg_w = ceil64(w); il_av(S, w); S->lhas = 1; S->pend_sp = S->sp_ya = 0; return;
     }
 }
@@ -1542,7 +1551,7 @@ static void il_atom(struct wil *S, const struct wii *it)
             int a, d; txt_metrics(x->st, &a, &d); x->baseline = x->bt + x->pt + a + (x->cont_h - (a + d)) / 2;
         } else x->baseline = x->ctl == CTL_CHECK || x->ctl == CTL_RADIO || x->ctl == CTL_RANGE ? x->h : x->h + x->mb;
         desplaza(x);                                               /* SOMA_1036: transform: translate en una foto o un dibujo que va en la linea */
-    } else { lay_bfc(L, x); if (x->kind == BK_BLOCK && x->st->dis0 == D_INLINE_BLOCK && x->st->overflow_y && !x->st->ov_clip && x->node && x->node->tag != WT_BUTTON) x->baseline = -1; }      /* SOMA_1039: si recorta lo suyo, se apoya en su borde de abajo */
+    } else { lay_bfc(L, x); if (x->kind == BK_BLOCK && x->st->dis0 == D_INLINE_BLOCK && x->st->overflow_y && !x->st->ov_clip && x->node && x->node->tag != WT_BUTTON) x->baseline = -1; if (x->baseline < 0 && x->kind == BK_BLOCK && x->node && x->node->tag == WT_BUTTON) x->baseline = x->h - x->bb - x->pb; }      /* SOMA_1039: si recorta lo suyo, se apoya en su borde de abajo */
     int outer = x->ml + x->w + x->mr, nowrap = il_nowrap(S), pega = il_pega(S, S->ix, 1); if (outer + pega > S->right0 - S->left0) pega = 0;
     for (int guard = 0; guard < 2000; guard++) {
         int sp = S->lhas ? S->pend_sp : 0;

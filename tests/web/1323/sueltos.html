@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>1323 sueltos</title>
+<!-- SOMA_1323: palabras_botones_opciones_y_descriptores -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+document.head.insertAdjacentHTML('beforeend','<style>body{margin:0;font:16px "Liberation Sans"}.f{display:flex;width:10px}.f>div{overflow-wrap:break-word;padding:6px 8px}.d button{all:unset;width:15px;height:15px;margin:5px}.d li{display:inline-block}.e button{padding:7px;border:0}.e li{display:inline-block}ul{margin:0;padding:0}</style>');
+function P(h){var d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d);return d.firstElementChild}
+var mal=[];'Más información|Observatorio de las Ocupaciones|Formación en el trabajo|Encontrar trabajo|Prestaciones|Autónomos|Empresas|Atención al cliente|Accesibilidad|Transparencia|Wikipedia|Universidad|Biblioteca|Investigación|Administración'.split('|').forEach(function(t){[13,14,15,16,17,18,19].forEach(function(s){var e=P('<div class=f><div style="font-size:'+s+'px">'+t+'</div></div>'),n=Math.round((e.firstChild.offsetHeight-12)/(s*1.149));if(n!=t.split(' ').length)mal.push(t+s+':'+n)})});
+o.push('lineas '+mal.join(','));
+function R(e){var r=e.getBoundingClientRect(),q=e.closest('ul').getBoundingClientRect();return [r.left-q.left,r.top-q.top,r.width,r.height].map(Math.round)}
+var d=P('<ul class=d><li><button></button></li><li><button></button></li></ul>');[].forEach.call(d.querySelectorAll('*'),function(e){o.push('d '+e.tagName+' '+R(e))});
+d=P('<ul class=e><li><button></button></li><li><button>x</button></li></ul>');[].forEach.call(d.querySelectorAll('*'),function(e){o.push('e '+e.tagName+' '+R(e))});
+d=P('<ul class=e><li><button style="height:30px"></button></li>texto</ul>');[].forEach.call(d.querySelectorAll('*'),function(e){o.push('h '+e.tagName+' '+R(e))});
+var s=P('<select><option>\n   Espa\u00f1ol  de \n Espa\u00f1a\n </option></select>'),z=P('<select><option>Espa\u00f1ol de Espa\u00f1a</option></select>');o.push('sel '+(s.offsetWidth==z.offsetWidth));
+var g=function(x,k){return JSON.stringify(Object.getOwnPropertyDescriptor(x,k))};
+o.push(g(new String('ab'),0),g(new String('ab'),'length'),g(new Uint8Array([7]),0),g(function(){return arguments}(5),0),g([undefined],0),g([,1],0),g(Object.freeze([1]),0));
+o.push(JSON.stringify(Object.getOwnPropertyDescriptor(document.querySelectorAll('select'),0),function(k,v){return v&&v.tagName||v}));
+o=o.map(String);
+</script>

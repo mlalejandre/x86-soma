@@ -50,6 +50,9 @@ static uint32_t hsl_to_rgb(int h, int s, int l)   /* h 0..359, s,l 0..1000 */
 }
 
 struct lctx { int font_px, root_px, vw, vh, cqw, cqh; };
+/* SOMA_1323: lo que mide el 100 % al comparar o redondear dentro de una cuenta: 800 a falta de otra cosa (y se apunta que es aproximado), o lo que mide de verdad al colocar (g_calc_de) */
+static int g_calc_de, g_calc_base, g_calc_aprox;
+static int64_t calc_pct(int64_t pct) { if (!pct) return 0; if (g_calc_de) return pct * g_calc_base / 100000; g_calc_aprox = 1; return pct / 125; }
 #include "web_color.inc"
 static uint32_t wc_parse_color_ex(const char *s, int *ok)
 {
@@ -158,7 +161,7 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
     if (wu_startsi(p, "min(") || wu_startsi(p, "max(") || wu_startsi(p, "clamp(")) {
         int isclamp = wu_lower(p[1]) == 'l', ismin = wu_lower(p[1]) == 'i'; p += isclamp ? 6 : 4;
         struct lin a[3]; int n = 0;
-        #define CMV(q) ((q).scalar ? (q).sc : (q).px + (q).pct / 125)      /* SOMA_1122: tambien entre numeros sueltos, y con mas de tres */
+        #define CMV(q) ((q).scalar ? (q).sc : (q).px + calc_pct((q).pct))      /* SOMA_1122: tambien entre numeros sueltos, y con mas de tres */
         for (;;) { if (!calc_val(&p, end, cx, &a[n], depth + 1)) return 0; n++; if (n == 3 && !isclamp) { if (ismin ? CMV(a[1]) < CMV(a[0]) : CMV(a[1]) > CMV(a[0])) a[0] = a[1]; a[1] = a[2]; n = 2; } while (p < end && wu_isspace(*p)) p++; if (p < end && *p == ',') { if (n >= 3) return 0; p++; continue; } break; }
         if (p < end && *p == ')') p++;
         /* sin contenedor conocido: se elige por el valor en px (aprox. 800 px para %) */
@@ -167,7 +170,7 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
         int pick = 0;
         if (isclamp && n == 3) { pick = k[1] < k[0] ? 0 : (k[1] > k[2] ? 2 : 1); }
         else for (int i = 1; i < n; i++) if (ismin ? k[i] < k[pick] : k[i] > k[pick]) pick = i;
-        *o = a[pick]; *pp = p; return 1;
+        *o = a[pick]; if (g_calc_de && o->pct) { o->px += calc_pct(o->pct); o->pct = 0; } *pp = p; return 1;
     }
     int32_t v; const char *p0 = p; memset(o, 0, sizeof *o);
     if (p < end && wu_isalpha(*p)) { int r = calc_funcion(&p, end, cx, o, depth); if (r) *pp = p; return r; }   /* SOMA_992: round(), mod(), abs(), sin(), pow()... */
@@ -264,10 +267,34 @@ static uint16_t wexpr_pon(int op, int n, const struct lin *a)
     if (g_nwexpr >= WEXPR_N) return 0;
     g_wexpr[g_nwexpr] = x; return (uint16_t)g_nwexpr++;
 }
+/* SOMA_1323: las demas (round(12% - 1rem, 1px), calc(100% - max(10%, 20px) * 2)): el texto de la cuenta, que se rehace al colocar */
+#define WTEX_N 1024
+static struct { struct lctx cx; uint32_t en; uint16_t n; } g_wtex[WTEX_N]; static uint32_t g_nwtex, g_wtexp; static char g_wtexs[49152];
+static uint16_t wexpr_texto(const char *b, uint32_t n, const struct lctx *cx)
+{
+    uint32_t k = 0; while (k < g_nwtex && !(g_wtex[k].n == n && !memcmp(&g_wtex[k].cx, cx, sizeof *cx) && !memcmp(g_wtexs + g_wtex[k].en, b, n))) k++;
+    if (k == g_nwtex) {
+        if (k >= WTEX_N || g_wtexp + n + 1 > sizeof g_wtexs) return 0;
+        g_wtex[k].cx = *cx; g_wtex[k].en = g_wtexp; g_wtex[k].n = (uint16_t)n; memcpy(g_wtexs + g_wtexp, b, n); g_wtexs[g_wtexp + n] = 0; g_wtexp += n + 1; g_nwtex++;
+    }
+    struct wexpr x; memset(&x, 0, sizeof x); x.op = 9; x.px[0] = (int32_t)k;
+    for (uint32_t i = 1; i < g_nwexpr; i++) if (!memcmp(&g_wexpr[i], &x, sizeof x)) return (uint16_t)i;
+    if (g_nwexpr >= WEXPR_N) return 0;
+    g_wexpr[g_nwexpr] = x; return (uint16_t)g_nwexpr++;
+}
+static int wtex_eval(uint32_t k, int base)
+{
+    static struct { uint32_t k; int base, r, z; } K[64]; const uint32_t i = (k * 7u + (uint32_t)base) & 63u;
+    if (K[i].k == k + 1 && K[i].base == base && K[i].z == g_wc_zoom) return K[i].r;
+    const char *p = g_wtexs + g_wtex[k].en; struct lin l; g_calc_de = 1; g_calc_base = base; const int bien = calc_val(&p, p + g_wtex[k].n, &g_wtex[k].cx, &l, 0); g_calc_de = 0;
+    const int64_t v = bien && !l.scalar ? l.px + l.pct * base / 100000 : 0; const int r = (int)((v + (v >= 0 ? 500 : -499)) / 1000);
+    K[i].k = k + 1; K[i].z = g_wc_zoom; K[i].base = base; K[i].r = r; return r;
+}
 int wc_expr_eval(uint16_t ex, int base)
 {
     if (!ex || ex >= g_nwexpr) return 0;
     const struct wexpr *x = &g_wexpr[ex]; int v[3] = { 0, 0, 0 };
+    if (x->op == 9) return wtex_eval((uint32_t)x->px[0], base);
     for (int i = 0; i < x->n; i++) v[i] = x->px[i] + (int)(((int64_t)base * x->pct[i]) / 10000);
     if (x->op == 3 && x->n == 3) { int m = v[1] < v[2] ? v[1] : v[2]; return v[0] > m ? v[0] : m; }   /* clamp(a, b, c) = max(a, min(b, c)) */
     int r = v[0];
@@ -311,9 +338,9 @@ static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wl
     if (wu_strieq(b, "none") || wu_strieq(b, "normal")) { o->kind = LK_NONE; return 1; }
     if (wu_strieq(b, "max-content") || wu_strieq(b, "fit-content") || wu_strieq(b, "min-content") || wu_strieq(b, "-webkit-fill-available") || wu_strieq(b, "stretch")) { o->kind = LK_AUTO; return 1; }
     {
-        const char *p = b; struct lin l;
+        const char *p = b; struct lin l; g_calc_aprox = 0;
         if (!calc_val(&p, b + n, cx, &l, 0)) return 0;
-        if (l.cuad) return 0;
+        const int aprox = g_calc_aprox; if (l.cuad) return 0;
         while (wu_isspace(*p)) p++;
         if (*p && *p != ')') {
             /* fr */
@@ -326,7 +353,7 @@ static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wl
         o->px = (int32_t)((l.scalar ? l.sc : l.px + (l.px >= 0 ? 500 : -500)) / 1000);
         if (l.scalar) o->px = (int32_t)WZ(l.sc / 1000);
         o->pct = (int32_t)(l.pct / 10000); { int64_t q = l.pct % 10000; o->pf = (uint8_t)((q < 0 ? -q : q) * 128 / 10000); }
-        if (!g_wl181_off) o->ex = wexpr_de(b, n, cx);                  /* SOMA_530_CSS */
+        if (!g_wl181_off) { o->ex = wexpr_de(b, n, cx); if (!o->ex && aprox && !l.scalar) o->ex = wexpr_texto(b, n, cx); }                  /* SOMA_530_CSS */
     }
     return 1;
 }
@@ -2868,7 +2895,8 @@ static const struct wvar *find_var_slow(const struct wvar *v, const char *name, 
 #define VC152 2048
 struct vc152 { const struct wvar *head, *res; uint64_t h; uint32_t nl; };
 static struct vc152 s_vc152[VC152];
-static void vcache_clear152(void) { memset(s_vc152, 0, sizeof s_vc152); }
+static struct { const struct wvar *en, *base, *r; } s_vde[256];          /* SOMA_1323 (vars_de) */
+static void vcache_clear152(void) { memset(s_vc152, 0, sizeof s_vc152); memset(s_vde, 0, sizeof s_vde); }
 /* SOMA_1038: un elemento con variables suyas las pone delante de las de su padre, y con eso cada uno tenia una lista distinta y volvia a recorrer entera la de la
  * raiz (en github.com, unas 1.500). Donde empieza la del padre (tope) se pregunta otra vez a la cache, que ya lo sabe por sus otros hijos */
 static const struct wvar *find_var_en(const struct wvar *v, const char *name, uint32_t nl, uint64_t h, uint32_t nh, int prof)
@@ -2893,6 +2921,30 @@ static const struct wvar *find_var(const struct wvar *v, const char *name, uint3
 
 /* SOMA_1122: lo que vale una variable no se pega a lo de al lado: "var(--b)solid var(--c)" (asi lo dejan los que comprimen las hojas) es "1px solid red" y no "1pxsolid red" */
 static int va_pegado(char a, char b) { return (wu_isalnum(a) || a == '_' || a == '-' || a == '%' || a == '.' || a == ')' || (uint8_t)a > 127) && (wu_isalnum(b) || b == '_' || b == '-' || b == '.' || b == '#' || (uint8_t)b > 127); }
+/* SOMA_1323: las que se estan desplegando ahora. --x: var(--x, 9px), o dos que se piden una a otra, no valen nada, y lo de detras de la coma no las salva (lo escriben Microsoft y otros
+ * sistemas de diseno). vx_c: la primera del ciclo; hasta llegar a ella, todas las de en medio tampoco valen */
+#define VX_N 24
+static const struct wvar *vx_p[VX_N]; static int vx_n, vx_c = VX_N;
+static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, uint32_t n, char *out, uint32_t max, int depth);
+/* lo que una variable pide se busca desde el elemento que la declara, no desde el que la usa: con :root{--boton: var(--color)}, cambiar --color mas abajo no cambia --boton */
+static const struct wvar *vars_de(const struct wvar *vars, const struct wvar *v)
+{
+    if (!vars || vars->base == v->base || !wu_find(v->val, "var(")) return vars;
+    const uint32_t i = (uint32_t)(((uintptr_t)vars >> 5) ^ ((uintptr_t)v->base >> 4) ^ ((uintptr_t)vars >> 13)) & 255u;
+    if (s_vde[i].en == vars && s_vde[i].base == v->base && s_vde[i].r->base == v->base) return s_vde[i].r;
+    const struct wvar *q = vars; while (q && q->base != v->base) q = q->next;
+    if (!q) return vars;
+    s_vde[i].en = vars; s_vde[i].base = v->base; s_vde[i].r = q; return q;
+}
+static int expand_una(struct wcss *c, const struct wvar *vars, const struct wvar *v, char *out, uint32_t max, int depth)
+{
+    vars = vars_de(vars, v);
+    for (int i = vx_n - 1; i >= 0; i--) if (vx_p[i] == v) { if (i < vx_c) vx_c = i; return 0; }
+    if (vx_n >= VX_N) return 0;
+    const int yo = vx_n; vx_p[vx_n++] = v; int r = expand_vars(c, vars, v->val, wu_strlen(v->val), out, max, depth); vx_n = yo;
+    if (vx_c == yo) { vx_c = VX_N; r = 0; }
+    return r;
+}
 static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, uint32_t n, char *out, uint32_t max, int depth)
 {
     uint32_t o = 0;
@@ -2908,7 +2960,7 @@ static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, 
             if (depth > 20) return 0;   /* SOMA_188: antes 6 (los sistemas de diseno encadenan muchas variables) */
             uint32_t o0 = o; if (o + 3 >= max) return 0;
             if (o) out[o++] = 1;      /* sitio para la separacion, si hace falta */
-            int r0 = v && !wu_strieq(v->val, "initial") ? expand_vars(c, vars, v->val, wu_strlen(v->val), out + o, max - o, depth + 1) : 0;   /* SOMA_979: --x: initial, o que no se puede resolver: vale lo de detras de la coma (tablas de Bootstrap) */
+            int r0 = v && !wu_strieq(v->val, "initial") ? expand_una(c, vars, v, out + o, max - o, depth + 1) : 0; if (vx_c < vx_n) return 0;   /* SOMA_979: --x: initial, o que no se puede resolver: vale lo de detras de la coma (tablas de Bootstrap) */
             if (r0) o += (uint32_t)r0 - 1;
             else if (fb) { int r = expand_vars(c, vars, fb, fl, out + o, max - o, depth + 1); if (!r) return 0; o += (uint32_t)r - 1; }
             else return 0;
@@ -2928,8 +2980,8 @@ int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_
     out[0] = 0; if (!st || max < 2) return -1;
     uint32_t nl = wu_strlen(name); const struct wvar *v = find_var_slow(st->vars, name, nl); if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); if (q && q->hay) v = &q->v; }
     if (!v || !v->val || wu_strieq(v->val, "initial")) return -1;
-    int r = expand_vars(0, st->vars, v->val, wu_strlen(v->val), out, max, 0);
-    if (!r) { wu_copy(out, v->val, max); }
+    int r = expand_una(0, st->vars, v, out, max, 0);
+    if (!r) out[0] = 0;                                                 /* lo que no se puede resolver, vacio, como en Chrome */
     /* recorta espacios como Chrome */
     uint32_t a = 0, z = wu_strlen(out); while (a < z && wu_isspace(out[a])) a++; while (z > a && wu_isspace(out[z - 1])) z--;
     if (a) for (uint32_t i = a; i < z; i++) out[i - a] = out[i];
@@ -2972,6 +3024,7 @@ static const char *findn(const char *h, uint32_t hl, const char *n)
     for (uint32_t i = 0; i + nl <= hl; i++) if (h[i] == n[0] && !memcmp(h + i, n, nl)) return h + i;
     return 0;
 }
+static const struct wvar *s_vbase;
 static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const struct wdecl *d)
 {
     const char *v = d->val; uint32_t vl = d->vlen;
@@ -2989,17 +3042,18 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
         uint32_t h = 2166136261u;
         for (uint32_t i = 0; i < d->nlen; i++) { h ^= (uint8_t)d->name[i]; h *= 16777619u; }
         for (uint32_t i = s; i < vl; i++) { h ^= (uint8_t)v[i]; h *= 16777619u; }
-        h ^= (uint32_t)((uintptr_t)st->vars >> 3); h *= 16777619u; h ^= h >> 15;
+        const struct wvar *base = a && a->par ? a->par->vars_h : s_vbase;
+        h ^= (uint32_t)((uintptr_t)st->vars >> 3); h *= 16777619u; h ^= (uint32_t)((uintptr_t)base >> 4); h *= 16777619u; h ^= h >> 15;
         if (!c->vtab) { c->vtab = (struct wvar **)kmalloc(sizeof(struct wvar *) * 16384u); if (c->vtab) memset(c->vtab, 0, sizeof(struct wvar *) * 16384u); }
         struct wvar **slot = c->vtab ? &c->vtab[h & 16383u] : 0;
         for (struct wvar *e = slot ? *slot : 0; e; e = e->hsig)          /* SOMA_979: en cadena: al chocar dos se rehacian las dos para siempre */
-            if (e->next == st->vars && wu_strneq(e->name, d->name, d->nlen) && e->name[d->nlen] == 0 &&
+            if (e->next == st->vars && e->base == base && wu_strneq(e->name, d->name, d->nlen) && e->name[d->nlen] == 0 &&
                 wu_strneq(e->val, v + s, vl - s) && e->val[vl - s] == 0) { st->vars = e; return; }
         struct wvar *nv = (struct wvar *)wa_alloc(&c->d->ar, sizeof(*nv)); if (!nv) return;
         nv->name = wa_strndup(&c->d->ar, d->name, d->nlen);
         nv->val = wa_strndup(&c->d->ar, v + s, vl - s);
         if (!nv->name || !nv->val) return;
-        nv->nh = wu_hash(d->name, d->nlen); nv->tope = 0;
+        nv->nh = wu_hash(d->name, d->nlen); nv->tope = 0; nv->base = base;
         nv->next = st->vars; st->vars = nv;
         nv->hsig = 0; if (slot) { nv->hsig = *slot; *slot = nv; }
         return;
@@ -3067,7 +3121,7 @@ void wc_anima(struct wcss *c, void (*f)(void *, struct wnode *, struct wstyle *,
 static void vars_hijos(struct wcss *c, struct wstyle *st, const struct wstyle *par)
 {
     st->vars_h = st->vars; if (!st->vni) return;
-    const struct wvar *l[256]; int n = 0; struct wstyle t; t.vars = par->vars_h; t.vni = 1;
+    const struct wvar *l[256]; int n = 0; struct wstyle t; t.vars = par->vars_h; t.vni = 1; s_vbase = par->vars_h;
     for (const struct wvar *v = st->vars; v && v != par->vars_h; v = v->next) { if (n >= 256) return; const struct wpreg *q = preg_de(s_preg, v->name, wu_strlen(v->name)); if (!q || q->hereda) l[n++] = v; }
     while (n > 0) { struct wdecl d; memset(&d, 0, sizeof d); d.prop = PR_CUSTOM; n--; d.name = l[n]->name; d.nlen = (uint16_t)wu_strlen(d.name); d.val = l[n]->val; d.vlen = (uint16_t)wu_strlen(d.val); apply_decl(c, &t, 0, &d); }
     st->vars_h = t.vars;

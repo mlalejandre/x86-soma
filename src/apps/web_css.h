@@ -25,7 +25,7 @@ enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMA
 enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY, JC_INI, JC_FIN };   /* SOMA_1019: JC_INI y JC_FIN: start y end, que no dependen de *-reverse */
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
 
-struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; uint32_t nh; uint8_t tope; };      /* SOMA_1038: nh: wu_hash del nombre; tope: aqui empieza lo que heredan los hijos de alguien */
+struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; uint32_t nh; uint8_t tope; const struct wvar *base; };      /* base: SOMA_1323: la lista que heredo el elemento que la declara */      /* SOMA_1038: nh: wu_hash del nombre; tope: aqui empieza lo que heredan los hijos de alguien */
 
 #define GRID_MAX_TRACKS 12   /* SOMA_181 (antes 8) */
 #define GRID_MAX_ROWS 10

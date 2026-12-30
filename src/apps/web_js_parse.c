@@ -28,6 +28,7 @@ struct ps {
     int tpl, esc_mal;   /* SOMA_971: escapes de una plantilla: los malos se apuntan (en una etiquetada valen: String.raw`\\u...`) */
     int pereza, nperez;   /* SOMA_973 */
     struct jprv *prv, *prv_col;   /* SOMA_1010 */
+    uint32_t tanda;   /* SOMA_1323 (try_arrow) */
     int spec;   /* SOMA_352: > 0 = analisis de prueba (try_arrow): el error se descarta, no se formatea */
 };
 
@@ -575,7 +576,7 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
     } else if ((flags & NF_METHOD) && p->prev_start && p->prev_start < src0) { unsigned char c0 = (unsigned char)*p->prev_start; if (c0 == '_' || c0 == '$' || c0 == '#' || c0 >= 128 || (c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) src0 = p->prev_start; }
     if (!(flags & NF_METHOD) && !(flags & NF_ARROW)) {
         if (eatp(p, "*")) f->fl |= NF_GEN;   /* SOMA_183: generador */
-        if (p->tok.type == TK_ID && !isp(p, "(")) { const int g0 = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0; if ((p->tok.kw || p->tok.esc) && mal_nombre(p)) perr(p, "se esperaba un identificador"); p->in_gen = g0; f->str = p->tok.str; next(p); }
+        if (p->tok.type == TK_ID && !isp(p, "(")) { const int g0 = p->in_gen; if (!is_decl) p->in_gen = (f->fl & NF_GEN) != 0; if ((p->tok.kw || p->tok.esc) && mal_nombre(p)) perr(p, "se esperaba un identificador"); p->in_gen = g0; f->str = p->tok.str; next(p); }
     }
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->name = f->str; fi->src = src0; fi->casa = p->rt->de_casa;
     struct jfc fc; begin_fn(p, &fc, fi, 0);
@@ -815,16 +816,23 @@ static int assign_code(struct ps *p)
     for (int i = 0; AO[i]; i++) if (AO[i][0] == p->tok.op[0] && wu_streq(p->tok.op, AO[i])) return AC[i];
     return -1;
 }
+/* SOMA_1323: los "(" que ya se sabe que no empiezan una flecha. Sin esto, cada parentesis se analizaba dos veces (por si acaso, y de verdad), y con "(a=(b=(c=..." uno dentro de otro el
+ * tiempo se doblaba en cada nivel: con treinta, la pagina se quedaba parada para siempre (Spotify). La vez (tanda) distingue un analisis de otro: el texto se mueve y se suelta */
+#define NF_NO 1024u
+static struct { const char *en; uint32_t tanda; } nf_no[NF_NO]; static uint32_t nf_tanda;
+static inline uint32_t nf_ix(const char *c) { return ((uint32_t)(uintptr_t)c * 2654435761u) >> 22; }
 /* intenta analizar "(params) =>" */
 static struct jn *try_arrow(struct ps *p, int flags, const char *src0)
 {
+    const char *const en = p->tok.start; const uint32_t ix = nf_ix(en); if (!p->tanda) p->tanda = ++nf_tanda ? nf_tanda : ++nf_tanda;
+    if (nf_no[ix].en == en && nf_no[ix].tanda == p->tanda) return 0;
     struct lstate ls; save(p, &ls); struct pjmp jb; jb.up = p->jmp; p->jmp = &jb;
     struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); struct jfc fc; int cnt = 0; struct jn *params = 0;
     char saveerr[160]; memcpy(saveerr, p->err, sizeof saveerr); int saveel = p->err_line;
     struct jprv *old_prv = p->prv; struct jfc *old_fc = p->fc; int old_nf = p->nfunc; int old_in_async = p->in_async; int old_in_gen = p->in_gen; int old_spec = p->spec;
     if (__builtin_setjmp(jb.jb)) {
         /* fallo: se restaura todo */
-        p->jmp = jb.up; restore(p, &ls); p->prv = old_prv; p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; return 0;
+        p->jmp = jb.up; restore(p, &ls); p->prv = old_prv; p->fc = old_fc; p->nfunc = old_nf; p->in_async = old_in_async; p->in_gen = old_in_gen; memcpy(p->err, saveerr, sizeof saveerr); p->err_line = saveel; p->spec = old_spec; nf_no[ix].en = en; nf_no[ix].tanda = p->tanda; return 0;
     }
     p->spec = old_spec + 1;
     begin_fn(p, &fc, fi, 1);

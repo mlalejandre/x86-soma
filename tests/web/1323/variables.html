@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>1323 variables</title>
+<!-- SOMA_1323: variables_que_se_piden_a_si_mismas -->
+<script>
+var o=[];if(!document.body)document.documentElement.appendChild(document.createElement("body"));
+document.body.innerHTML='<style>#p{--h:7px;--g:3px;font-size:20px}'+
+'#a{--x:var(--x,9px);width:var(--x);height:var(--x,5px)}#b{--y:var(--z,1px);--z:var(--y,2px);width:var(--y,30px);height:var(--z,31px)}'+
+'#c{--h:var(--h,8px);width:var(--h,12px);height:var(--h)}#d{--k:var(--no,6px);width:var(--k)}#e{--q:calc(var(--q,1px) + 2px);width:var(--q,40px)}'+
+'#f{--g:var(--otra,var(--g));width:var(--g,17px)}#g{--otra:4px;--g:var(--otra,var(--g));width:var(--g,17px)}#h{--v:var(--w);--w:11px;width:var(--v)}#i{--m:var(--n,var(--m,3px));width:var(--m,13px)}'+
+'#j{--b:2px;width:var(--a)}#p{--a:var(--b);--b:21px}#l{width:var(--a)}</style><div id=p><div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div><div id=i></div><div id=j></div><div id=l></div></div>';
+'abcdefghijl'.split('').forEach(function(k){var e=document.getElementById(k),c=getComputedStyle(e);o.push(k+' '+e.offsetWidth+' '+e.offsetHeight+' ['+['--x','--y','--z','--h','--k','--q','--g','--v','--m'].map(function(n){return c.getPropertyValue(n)}).join('|')+']')});
+</script>

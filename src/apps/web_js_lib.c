@@ -245,9 +245,13 @@ static jv obj_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             js_set_c(rt, d, "get", jobjv(js_native(rt, n, win_get, 0, i))); js_set_c(rt, d, "set", jundef()); js_set_c(rt, d, "enumerable", jbool(1)); js_set_c(rt, d, "configurable", jbool(i > 2)); return jobjv(d);
         }
         if (!p) {
-            if (a.u.o->cls == JC_ARRAY) { jv v = js_get(rt, a, k); if (!IS_UNDEF(v) || k == rt->s_length) { jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", v); js_set_c(rt, d, "writable", jbool(!a.u.o->frozen && !(k == rt->s_length && a.u.o->magic))); js_set_c(rt, d, "enumerable", jbool(k != rt->s_length)); js_set_c(rt, d, "configurable", jbool(k != rt->s_length)); return jobjv(d); } }
+            if (a.u.o->cls == JC_ARRAY) { jv v = js_get(rt, a, k); if (tiene_propia(rt, a, k)) { jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", v); js_set_c(rt, d, "writable", jbool(!a.u.o->frozen && !(k == rt->s_length && a.u.o->magic))); js_set_c(rt, d, "enumerable", jbool(k != rt->s_length)); js_set_c(rt, d, "configurable", jbool(k != rt->s_length && !a.u.o->frozen)); return jobjv(d); } }
             if (FN_CLS(a.u.o) && FN_SUYA(rt, a.u.o, k)) {
                 jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", js_get(rt, a, k)); js_set_c(rt, d, "writable", jbool(0)); js_set_c(rt, d, "enumerable", jbool(0)); js_set_c(rt, d, "configurable", jbool(1)); return jobjv(d);
+            }
+            if (tiene_propia(rt, a, k)) {                                /* SOMA_1323: los indices de un String, de un Uint8Array, de arguments o de una lista del documento */
+                const int cl = a.u.o->cls, lar = k == rt->s_length, lista = cl == JC_ARGS && (a.u.o->flag & 4);
+                jobj *d = js_obj_new(rt, rt->p_object); js_set_c(rt, d, "value", js_get(rt, a, k)); js_set_c(rt, d, "writable", jbool(cl != JC_STRING && !lista && !a.u.o->frozen)); js_set_c(rt, d, "enumerable", jbool(!lar)); js_set_c(rt, d, "configurable", jbool(cl != JC_STRING && !a.u.o->frozen)); return jobjv(d);
             }
             return jundef();
         }

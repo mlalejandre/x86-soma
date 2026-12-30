@@ -1,0 +1,20 @@
+lineas Observatorio de las Ocupaciones13:3,Observatorio de las Ocupaciones14:3,Observatorio de las Ocupaciones15:3,Observatorio de las Ocupaciones16:3,Observatorio de las Ocupaciones17:3,Observatorio de las Ocupaciones18:3,Observatorio de las Ocupaciones19:3,Formación en el trabajo13:3,Formación en el trabajo14:3,Formación en el trabajo15:3,Formación en el trabajo16:3,Formación en el trabajo17:3,Formación en el trabajo18:3,Formación en el trabajo19:3
+d LI 0,0,25,25
+d BUTTON 5,5,15,15
+d LI 25,0,25,25
+d BUTTON 30,5,15,15
+e LI 0,5,14,21
+e BUTTON 0,12,14,14
+e LI 14,0,21,29
+e BUTTON 14,0,21,29
+h LI 0,0,14,30
+h BUTTON 0,0,14,30
+sel true
+{"value":"a","writable":false,"enumerable":true,"configurable":false}
+{"value":2,"writable":false,"enumerable":false,"configurable":false}
+{"value":7,"writable":true,"enumerable":true,"configurable":true}
+{"value":5,"writable":true,"enumerable":true,"configurable":true}
+{"writable":true,"enumerable":true,"configurable":true}
+undefined
+{"value":1,"writable":false,"enumerable":true,"configurable":false}
+{"value":"SELECT","writable":false,"enumerable":true,"configurable":true}
