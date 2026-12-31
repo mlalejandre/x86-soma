@@ -2,13 +2,14 @@
 """SOMA_1333_DESGASTE: en QEMU, el navegador de verdad con webs grabadas (tools/banco_web/pasarela_grabada.py las sirve) y uso al azar durante un rato largo: ir a otra web a
 medias, pestanas, atras, recargar, clics, rueda y teclas. Cada pocos pasos se abre una pagina de control y se mira que el navegador contesta; al acabar se cuentan las veces
 que su proceso se ha caido o se ha tenido que terminar, y lo que dice 'navegador medidas'.
-    make ARCH=x86_64 && python3 tests/prueba_desgaste_1333.py [semilla [pasos]]          (SOMA_VELOCIDAD=carpeta de las webs grabadas; por defecto /tmp/velocidad)"""
+    make ARCH=x86_64 && python3 tests/prueba_desgaste_1333.py [semilla [pasos]]          (SOMA_VELOCIDAD=carpeta de las webs grabadas; por defecto /tmp/velocidad; SOMA_WEBS=archivo: otras direcciones que las de siempre)"""
 import os, random, re, subprocess, sys, time
 import nav_qemu as q
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sem = int(sys.argv[1]) if len(sys.argv) > 1 else 1; N = int(sys.argv[2]) if len(sys.argv) > 2 else 60; random.seed(sem)
 WEBS = ["es.wikipedia.org/wiki/Lince_ib%C3%A9rico", "www.rtve.es/", "www.elmundo.es/", "www.xataka.com/", "www.marca.com/", "www.filmaffinity.com/es/main.html", "developer.mozilla.org/es/docs/Web/JavaScript", "www.booking.com/", "www.rtve.es/noticias/"]
 D = os.environ.get("SOMA_VELOCIDAD", "/tmp/velocidad")
+if os.environ.get("SOMA_WEBS"): WEBS = [x.split()[0].split("://")[-1] for x in open(os.environ["SOMA_WEBS"]) if x.strip()]      # SOMA_1341: otra lista: un renglon por direccion
 if not os.path.isdir(D): print("faltan las webs grabadas en", D, "(tools/banco_web/velocidad.py)"); sys.exit(2)
 pas = subprocess.Popen([sys.executable, os.path.join(R, "tools/banco_web/pasarela_grabada.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 SALUD = "<!doctype html><title>salud</title><body><h1>salud</h1>" + q.MANDO

@@ -33,11 +33,11 @@ int tls13_verify = 1;
 const char *tls13_err_name(int e) { (void)e; return "tls"; }
 
 /* el servidor: junta lo que le llega, contesta a cada peticion con su camino como cuerpo repetido */
-static struct wb s_ent, s_sal; static struct hp_tab s_te, s_ts; static uint32_t s_pos; static int s_ini, s_roto, s_subida, s_malas; static uint32_t s_cuerpo = 40000;
+static struct wb s_ent, s_sal; static struct hp_tab s_te, s_ts; static uint32_t s_pos; static int s_ini, s_roto, s_subida, s_malas, s_html; static uint32_t s_cuerpo = 40000;
 static void s_trama(int tipo, int mar, uint32_t id, const char *d, uint32_t n) { h2_cab(&s_sal, n, tipo, mar, id); wb_addn(&s_sal, d, n); }
 static void s_contesta(uint32_t id, const char *cam)
 {
-    struct wb b = {0}; char v[64]; hp_pon(&s_ts, &b, ":status", 7, "200", 3, 1); hp_pon(&s_ts, &b, "content-type", 12, "text/plain", 10, 1);
+    struct wb b = {0}; char v[64]; hp_pon(&s_ts, &b, ":status", 7, "200", 3, 1); hp_pon(&s_ts, &b, "content-type", 12, s_html ? "text/html" : "text/plain", s_html ? 9 : 10, 1);
     for (int i = 0; i < 12; i++) { snprintf(v, sizeof v, "x-%u", rn(40)); char w[64]; snprintf(w, sizeof w, "valor %u", rn(9)); hp_pon(&s_ts, &b, v, (uint32_t)strlen(v), w, (uint32_t)strlen(w), (int)rn(2)); }
     uint32_t c = rn(b.len); s_trama(1, 0, id, b.p, c); s_trama(9, 4, id, b.p + c, b.len - c); wb_free(&b);
     uint32_t cl = (uint32_t)strlen(cam); char t[3000]; for (uint32_t i = 0; i < s_cuerpo;) { uint32_t n = 1 + rn(2999); if (n > s_cuerpo - i) n = s_cuerpo - i; for (uint32_t k = 0; k < n; k++) t[k] = cam[(i + k) % cl]; i += n; if (rn(5) == 0) s_trama(6, 0, 0, "12345678", 8); s_trama(0, i >= s_cuerpo && rn(2) ? 1 : 0, id, t, n); if (s_sal.p[s_sal.len - n - 5] & 1) return; }
@@ -96,9 +96,18 @@ static void vuelta(void)
     }
     hp_vacia(&a); hp_vacia(&b);
 }
+/* SOMA_1341_AMEDIAS: mientras se mira una pagina a medio bajar se cede el turno, y otra descarga lee de la misma conexion: le llega mas a esta. Lo que se mira no puede cambiar ni irse */
+static int s_ojeadas;
+static uint32_t suma(const char *t, uint32_t n) { uint32_t h = n; for (uint32_t i = 0; i < n; i++) h = h * 31 + (uint8_t)t[i]; return h; }
+static void ojea(void *ud, const char *t, uint32_t n, const char *url)
+{
+    (void)ud; (void)url; const uint32_t h = suma(t, n); s_ojeadas++;
+    for (int i = 0; i < H2_CON; i++) if (s_h2[i].uso && !s_h2[i].leyendo) for (int k = 0; k < 6; k++) h2_lee(&s_h2[i], 1);
+    ve(suma(t, n) == h, "lo que se mira de una pagina a medias no cambia");
+}
 static int pide(uint32_t bn, int *hl, struct wb *o)
 {
-    static const uint8_t ip[4] = { 1, 2, 3, 4 }; static char cuerpo[200000]; struct wn_curso C; memset(&C, 0, sizeof C);
+    static const uint8_t ip[4] = { 1, 2, 3, 4 }; static char cuerpo[200000]; struct wn_curso C; memset(&C, 0, sizeof C); if (s_html) C.ojea = ojea;
     char req[400]; int n = snprintf(req, sizeof req, "%s /a%u HTTP/1.1\r\nHost: h2.test\r\nUser-Agent: prueba\r\nCookie: a=%u\r\nConnection: keep-alive\r\n%s\r\n", bn ? "POST" : "GET", rn(5), rn(3), bn ? "Content-Type: text/plain\r\n" : "");
     int r = http_exchange(ip, 443, req, (uint32_t)n, bn ? cuerpo : 0, bn, o, 8u << 20, 8000, hl, 0, "h2.test", &C); return r ? r : C.corte ? 100 + C.corte : 0;
 }
@@ -107,6 +116,8 @@ int main(int argc, char **argv)
     int it = argc > 1 ? atoi(argv[1]) : 3000; rs = argc > 2 ? (uint32_t)atoi(argv[2]) * 2654435761u | 1 : 1;
     rfc(); for (int i = 0; i < 60; i++) vuelta();
     for (int i = 0; i < 40; i++) { int hl = 0; struct wb o = {0}; uint32_t bn = i % 4 == 3 ? 1 + rn(190000) : 0; s_subida = 0; int r = pide(bn, &hl, &o); ve(!r && hl > 0 && o.len == (uint32_t)hl + s_cuerpo && !strncmp(o.p, "HTTP/1.1 200 \r\n", 15) && !strncmp(o.p + hl, bn ? "subido;" : "/camino-", 7) && s_subida == (int)bn, "peticion entera"); wb_free(&o); }
+    s_html = 1; s_cuerpo = 400000; for (int i = 0; i < 20; i++) { int hl = 0; struct wb o = {0}; int r = pide(0, &hl, &o); ve(!r && hl > 0 && o.len == (uint32_t)hl + s_cuerpo, "peticion que se mira a medias"); wb_free(&o); }
+    ve(s_ojeadas > 40, "se mira varias veces"); s_html = 0;
     ve(!s_malas, "lo que se manda se entiende"); s_roto = 1; s_cuerpo = 3000;
     int bien = 0; for (int i = 0; i < it; i++) { int hl = 0; struct wb o = {0}; if (!pide(rn(4) ? 0 : rn(40000), &hl, &o)) bien++; wb_free(&o); if (!rn(20)) g_now += 70000, wn_keepalive_prune(); }
     printf("fuzz_h2_1000: %d iteraciones, %d enteras, %d mal\n", it, bien, mal); return mal != 0;

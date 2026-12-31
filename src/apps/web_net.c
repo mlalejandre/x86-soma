@@ -355,9 +355,17 @@ static void cab_viva(struct wn_curso *C, const char *hp, int hl, int trozos)
 static int dechunk(const char *p, uint32_t n, struct wb *out);
 /* SOMA_1030_PRECARGA: deja leer lo que ha llegado de una pagina. Cada vez se descomprime desde el principio, pero solo cuando hay el doble que la anterior:
  * en total, como mucho otra vez lo que cuesta la pagina (unos milisegundos), y a cambio lo que pide sale una o dos idas y vueltas antes */
-static void curso_ojea(struct wn_curso *C, const char *p, uint32_t len, int hl)
+static void curso_mira(struct wn_curso *C, const char *p, uint32_t len, int hl);
+/* SOMA_1341_AMEDIAS: se mira una copia. Descomprimir y analizar ceden el turno, y entonces otra descarga que lee de la misma conexion HTTP/2 puede traer mas de esta pagina: `out` cambiaba
+ * de sitio a mitad y se seguia leyendo de donde ya no estaba. Entre reservar y copiar no se cede. */
+static void curso_ojea(struct wn_curso *C, const struct wb *out, int hl)
 {
-    if (!C->ojea || hl <= 0 || len < (uint32_t)hl + (C->oj_sig ? C->oj_sig : 1500)) return;
+    const uint32_t len = out->len; if (!C->ojea || hl <= 0 || len < (uint32_t)hl + (C->oj_sig ? C->oj_sig : 1500)) return;
+    char *q = (char *)kmalloc((size_t)len + 1); if (!q) return;
+    memcpy(q, out->p, len); q[len] = 0; curso_mira(C, q, len, hl); kfree(q);
+}
+static void curso_mira(struct wn_curso *C, const char *p, uint32_t len, int hl)
+{
     const char *he = p + hl, *ct = wu_findi(p, "\ncontent-type:"), *ce = wu_findi(p, "\ncontent-encoding:"), *te = wu_findi(p, "\ntransfer-encoding:");
     if (wu_atoi(p + 9) != 200 || !ct || ct >= he || !wu_startsi(ct + 14 + (ct[14] == ' '), "text/html")) { C->ojea = 0; return; }
     const char *b = he; uint32_t n = len - (uint32_t)hl; struct wb d = {0}, u = {0}; C->oj_sig = n * 2;
@@ -494,7 +502,7 @@ conectada:;
                 }
             }
             if (hl > 0) {
-                curso_entrega(C, out->p, out->len); curso_ojea(C, out->p, out->len, hl);
+                curso_entrega(C, out->p, out->len); curso_ojea(C, out, hl);
                 if (clen >= 0 && out->len >= (uint32_t)hl + (uint32_t)clen) { fin_ok = out->len == (uint32_t)hl + (uint32_t)clen; break; }
                 if (chunked && out->len >= 5 && out->len > (uint32_t)hl && !memcmp(out->p + out->len - 5, "0\r\n\r\n", 5)) { fin_ok = 1; break; }
             }

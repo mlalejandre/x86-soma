@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1341_AMEDIAS -->
+### Una caída al recargar páginas (1341)
+
+- Al recargar una página de un servidor moderno, el navegador podía leer memoria que ya había soltado, y caerse. Ya no.
+
 <!-- SOMA_1340_ENCIMA -->
 ### Webs que se veían mal (1340)
 
