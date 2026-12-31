@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px sans-serif"><p id=o>marco</p>
+<script>
+/* otro monton, en la misma zona de memoria, que tambien recoge */
+var L = [], n = 0; for (var i = 0; i < 20000; i++) L.push({ i: i, t: "m" + i }); window.R = "a medias";
+(function vuelta() {
+  for (var j = 0; j < 300; j++) { var a = (j * 7919 + n * 31) % 20000, b = (j * 104729 + n) % 20000, x = L[a]; L[a] = L[b]; L[b] = { i: x.i, t: "m" + x.i }; }
+  if (++n < 300) return setTimeout(vuelta, 0);
+  var s = 0, mal = 0; L.forEach(x => { s += x.i; if (x.t !== "m" + x.i) mal++; }); window.R = s == 199990000 && !mal ? "bien" : "MAL " + s + " " + mal; document.getElementById("o").textContent = R; parent.postMessage(R, "*");
+})();
+</script>

@@ -107,11 +107,29 @@ static void test_destruir_el_activo(void)
     CHECK(g_cr3_actual == vmm_kernel_as());                     /* CR3 ya no apunta a tablas liberadas */
     CHECK_EQ_INT(g_live, 0);
 }
+/* SOMA_1343_A_LA_VEZ: las paginas escritas, con el bit D puesto a mano (aqui no hay procesador que lo ponga) */
+static void test_sucias(void)
+{
+    uint64_t as = vmm_as_create(); static uint8_t b[256]; const uint64_t D = VMM_FLAG_SUCIA;
+    CHECK_EQ_INT(vmm_as_sucias(as, UB, 1000, b), 0);                                   /* sin nada */
+    for (int i = 0; i < 1500; ++i) if (i < 600 || i >= 1200) CHECK_EQ_INT(vmm_as_map(as, UB + (uint64_t)i * 4096, 0x5000 + (uint64_t)i * 4096, RW | ((i % 7) == 3 ? D : 0)), 0);    /* 1024..1199: tabla sin entradas; dos cortes de tabla */
+    memset(b, 0, sizeof b); int n = 0; for (int i = 5; i < 1505; ++i) n += i < 1500 && (i < 600 || i >= 1200) && (i % 7) == 3;
+    CHECK_EQ_INT(vmm_as_sucias(as, UB + 5 * 4096, 1500, b), n);                        /* desde la mitad de una tabla, y pasandose de lo que hay */
+    for (int i = 5; i < 1505; ++i) CHECK_EQ_INT(b[(i - 5) >> 3] >> ((i - 5) & 7) & 1, i < 1500 && (i < 600 || i >= 1200) && (i % 7) == 3);
+    CHECK(vmm_as_get_pte(as, UB + 3 * 4096) & D);                                      /* la de antes del rango no se toca */
+    CHECK_EQ_INT(vmm_as_get_pte(as, UB + 10 * 4096), (0x5000 + 10 * 4096) | RW | VMM_FLAG_USER);   /* y las demas pierden solo ese bit */
+    memset(b, 0, sizeof b); CHECK_EQ_INT(vmm_as_sucias(as, UB + 5 * 4096, 1500, b), 0); for (int i = 0; i < 188; i++) CHECK_EQ_INT(b[i], 0);
+    CHECK_EQ_INT(vmm_as_sucias(as, UB, 4, 0), 1); CHECK_EQ_INT(vmm_as_sucias(as, UB, 4, 0), 0);      /* sin sitio para los bits: solo borrar */
+    vmm_load_as(as); (void)vmm_as_map(as, UB, 0x5000, RW | D); g_cr3_actual = 0; CHECK_EQ_INT(vmm_as_sucias(as, UB, 1, b), 1); CHECK(g_cr3_actual == as);     /* el cargado: se vacia la TLB */
+    vmm_load_as(vmm_kernel_as());
+    CHECK_EQ_INT(vmm_as_sucias(as, UB + 1, 1, b), -1); CHECK_EQ_INT(vmm_as_sucias(as, 0x1000, 1, b), -1); CHECK_EQ_INT(vmm_as_sucias(as, UB + (1ULL << 39) - 4096, 2, b), -1); CHECK_EQ_INT(vmm_as_sucias(0, UB, 1, b), -1);
+    vmm_as_destroy(as);
+}
 int main(void)
 {
     void *k = 0; posix_memalign(&k, 4096, 4096); memset(k, 0, 4096); g_kpml4 = (uint64_t *)k;
     for (int i = 0; i < 512; ++i) if (i != VMM_USER_PML4_INDEX) g_kpml4[i] = 0x1000ULL * (uint64_t)(i + 1) | RW;   /* entradas de kernel simuladas */
-    test_ciclo_sin_fugas(); test_pte_y_rechazos(); test_kernel_intacto(); test_fallos_inyectados(); test_destruir_el_activo();
+    test_ciclo_sin_fugas(); test_pte_y_rechazos(); test_kernel_intacto(); test_fallos_inyectados(); test_destruir_el_activo(); test_sucias();
     CHECK_EQ_INT(g_live, 0);
     TEST_MAIN_END("vmm");
 }

@@ -91,7 +91,7 @@ int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);
 extern uint32_t js_tareas;      /* SOMA_1340: dentro de una misma tarea el reloj de las animaciones no avanza */
-void wjs_medidas(struct wjs *js, uint32_t o[8], int modo);      /* SOMA_1326 */
+void wjs_medidas(struct wjs *js, uint32_t o[10], int modo);      /* SOMA_1326 */
 void wjs_free(struct wjs *js);
 /* Ejecuta codigo de nivel superior. 0 = OK, -1 = excepcion/error (mensaje enviado a host->log). */
 int  wjs_eval(struct wjs *js, const char *src, uint32_t len, const char *name);

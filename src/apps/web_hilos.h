@@ -14,6 +14,8 @@ int wh_libres(void);                                                     /* a cu
 int wh_lanza(void (*fn)(void *), void *arg);                             /* cual; -1 = no hay nucleo: hazlo aqui */
 int wh_sigue(int h);                                                     /* 1 = sigue; 0 = ha acabado; -1 = ha muerto a medias. Si acabo y le han dado otra cosa, sigue diciendo 1 hasta que acabe
                                                                           * esa: se espera un poco mas, nunca se da por acabado antes de tiempo. Llamarla muchas veces es barato */
+/* SOMA_1343: que paginas de 4 KB de [lo, hi) se han escrito desde la ultima vez (un bit cada una; 0: solo empezar a contar). -1 = no se sabe */
+int wh_paginas(uintptr_t lo, uintptr_t hi, uint8_t *bits);
 #else
 static inline int wh_quien(void) { return 0; }
 #endif

@@ -82,6 +82,58 @@ int wh_lanza(void (*fn)(void *), void *arg)
     WH[i].uso = 1; s_wh_veces++; return i;
 }
 int wh_sigue(int h) { return !__atomic_load_n(&WH[h].fin, __ATOMIC_ACQUIRE); }
+/* SOMA_1343_A_LA_VEZ: el monton de JavaScript en una zona aparte, y que paginas de ella se han escrito: lo dice Linux (userfaultfd en modo asincrono y PAGEMAP_SCAN, desde el 6.7). Sin eso,
+ * BANCO_ALAVEZ=0 o con ASan (que se queda sin ver los desbordes en los bloques grandes; BANCO_ALAVEZ=1 lo pide igual), de kmalloc, y se recoge todo de una vez */
+#include <sys/mman.h>
+#include <sys/ioctl.h>
+#include <sys/syscall.h>
+#include <fcntl.h>
+#include <linux/userfaultfd.h>
+#include <linux/fs.h>
+#define GCM_ZONA (24ull << 30)
+static char *gcm_b, *gcm_f; static int gcm_uf = -1, gcm_pm = -1; static struct gcml { struct gcml *sig; uint64_t bin; } *gcm_l[160];
+static int gcm_hay(void)
+{
+    static int v = -1; if (v >= 0) return v;
+    v = 0; const char *e = getenv("BANCO_ALAVEZ"); if (e && !atoi(e)) return 0;
+#if defined(__SANITIZE_ADDRESS__)
+    if (!e) return 0;
+#endif
+#if defined(PAGEMAP_SCAN) && defined(UFFD_FEATURE_WP_ASYNC)
+    gcm_b = mmap(0, GCM_ZONA, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); if (gcm_b == MAP_FAILED) { gcm_b = 0; return 0; }
+    gcm_uf = (int)syscall(SYS_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY); gcm_pm = open("/proc/self/pagemap", O_RDONLY);
+    struct uffdio_api a = { .api = UFFD_API, .features = UFFD_FEATURE_WP_ASYNC | UFFD_FEATURE_WP_UNPOPULATED }; struct uffdio_register r = { .range = { (uintptr_t)gcm_b, GCM_ZONA }, .mode = UFFDIO_REGISTER_MODE_WP };
+    if (gcm_uf < 0 || gcm_pm < 0 || ioctl(gcm_uf, UFFDIO_API, &a) || ioctl(gcm_uf, UFFDIO_REGISTER, &r)) { munmap(gcm_b, GCM_ZONA); gcm_b = 0; return 0; }
+    gcm_f = gcm_b; v = 1;
+#endif
+    return v;
+}
+void *gcm_pide(size_t n)
+{
+    if (!gcm_hay()) return kmalloc(n);
+    n += 16; int k = 0; size_t t = 64; while (t < n) { k++; t = (size_t)(4 + (k & 3)) << (4 + (k >> 2)); }
+    struct gcml *p = gcm_l[k]; if (p) gcm_l[k] = p->sig; else { if ((size_t)(gcm_b + GCM_ZONA - gcm_f) < t) return 0; p = (struct gcml *)gcm_f; gcm_f += t; }
+    p->bin = (uint64_t)k; memset(p + 1, 0xA5, n > 4096 ? 4096 : n - 16); return p + 1;
+}
+void gcm_suelta(void *q) { if (!q) return; if (!gcm_hay()) { kfree(q); return; } struct gcml *p = (struct gcml *)q - 1; p->sig = gcm_l[p->bin]; gcm_l[p->bin] = p; }
+int wh_paginas(uintptr_t lo, uintptr_t hi, uint8_t *bits)
+{
+    if (!gcm_hay()) return -1;
+#if defined(PAGEMAP_SCAN) && defined(UFFD_FEATURE_WP_ASYNC)
+    if (lo < (uintptr_t)gcm_b || hi > (uintptr_t)gcm_b + GCM_ZONA) return -1;
+    static struct page_region v[2048]; int n = 0;
+    for (uintptr_t a = lo; a < hi;) {
+        struct pm_scan_arg s = { .size = sizeof s, .flags = PM_SCAN_WP_MATCHING | PM_SCAN_CHECK_WPASYNC, .start = a, .end = hi, .vec = (uintptr_t)v, .vec_len = 2048, .category_mask = PAGE_IS_WRITTEN, .return_mask = PAGE_IS_WRITTEN };
+        long k = ioctl(gcm_pm, PAGEMAP_SCAN, &s); if (k < 0) return -1;
+        for (long i = 0; i < k; i++) for (uintptr_t p = v[i].start; p < v[i].end; p += 4096, n++) if (bits) bits[(p - lo) >> 15] |= (uint8_t)(1u << ((p - lo) >> 12 & 7));
+        if (s.walk_end <= a) break;
+        a = s.walk_end;
+    }
+    return n;
+#else
+    (void)lo; (void)hi; (void)bits; return -1;
+#endif
+}
 uint32_t web_stack_left(void)
 {
     char c, *sp = &c; { int w = wh_quien(); if (w) return (uint32_t)(sp - (wh_base + (w - 1) * WH_PILA)); }
@@ -834,7 +886,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_CENSO") && P->js) { extern void wjs_censo(struct wjs *); wjs_censo(P->js); }      /* SOMA_1326: tools/banco_web/memoria_js.py */
 #endif
     if (getenv("BANCO_MIDE")) { static char t[1200]; if (wp_medidas(P, 0, t, sizeof t) > 0) fputs(t, stdout); }      /* SOMA_1326: lo mismo que 'navegador fluidez' */
-    if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas; struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
+    if (getenv("BANCO_MIDE")) { extern uint32_t g_gc_ms, g_gc_repartidas, g_gc_distintas, g_gc_falta, g_gc_alavez, g_gc_rondas; printf("recogidas a la vez %u, rondas %u, falta %u\n", g_gc_alavez, g_gc_rondas, g_gc_falta); struct timespec c; uint32_t ng = 0, vivo = 0; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); if (P->js) wjs_gc_stats(P->js, &ng, &vivo);   /* SOMA_1028: lo que ha costado */
         if (P->js) fprintf(stderr, "formas %u\n", wjs_formas(P->js));
 #if defined(BC_PARES)
         { void bc_pares_escribe(void); bc_pares_escribe(); }

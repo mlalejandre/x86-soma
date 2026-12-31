@@ -10,6 +10,7 @@
 #define VMM_FLAG_PRESENT  (1ULL << 0)
 #define VMM_FLAG_WRITABLE (1ULL << 1)
 #define VMM_FLAG_USER     (1ULL << 2)
+#define VMM_FLAG_SUCIA    (1ULL << 6)       /* SOMA_1343: la pone el procesador al escribir en la pagina */
 #define VMM_FLAG_NX       (1ULL << 63)
 
 /* Inicializa el VMM enlazando con el CR3 activo */
@@ -38,6 +39,7 @@ int      vmm_as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_
 int      vmm_as_map_nucleo(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags);   /* SOMA_876: la hoja sin bit U (solo el supervisor) */
 uint64_t vmm_as_get_pte(uint64_t as, uint64_t virt_addr);
 extern volatile uint64_t vmm_tablas_nucleo;               /* SOMA_640_GITHUB: tablas del nucleo pedidas (para las pruebas de fugas) */
+int      vmm_as_sucias(uint64_t as, uint64_t va, uint32_t n, uint8_t *bits);   /* SOMA_1343: paginas escritas desde la ultima vez */
 void     vmm_as_destroy(uint64_t as);                   /* libera sus tablas (NO las paginas hoja: son del proceso) */
 void     vmm_load_as(uint64_t as);                      /* carga CR3 (solo si cambia) */
 uint64_t vmm_kernel_as(void);

@@ -128,18 +128,18 @@ static void report(struct jrt *rt, jv exc)
     if (try_call(rt, rep_fn, &r, &e2) != 0) wu_copy(buf, "Uncaught (excepcion no representable)", sizeof buf);
     js_log(rt, 2, buf);
 }
-/* SOMA_1326_MEMORIA_JS: o[0..5] = js_med, o[6] = KB que usa el JavaScript de esta pagina, o[7] = 1 si va por instrucciones; y se empieza de nuevo. modo: 0 nada, 1 las paginas que se abran desde ahora
+/* SOMA_1326_MEMORIA_JS: o[0..7] = js_med, o[8] = KB que usa el JavaScript de esta pagina, o[9] = 1 si va por instrucciones; y se empieza de nuevo. modo: 0 nada, 1 las paginas que se abran desde ahora
  * van por el arbol, 2 por instrucciones */
-void wjs_medidas(struct wjs *js, uint32_t o[8], int modo)
+void wjs_medidas(struct wjs *js, uint32_t o[10], int modo)
 {
-    memcpy(o, js_med, sizeof js_med); memset(js_med, 0, sizeof js_med); o[6] = js ? js_gc_live(&js->rt) >> 10 : 0; o[7] = (uint32_t)js_modo(modo);
+    memcpy(o, js_med, sizeof js_med); memset(js_med, 0, sizeof js_med); o[8] = js ? js_gc_live(&js->rt) >> 10 : 0; o[9] = (uint32_t)js_modo(modo);
 }
 struct pcall { struct jrt *rt; void (*fn)(struct jrt *, void *); void *ud; int rc; int nested; };
 static void pcall_body(void *p)
 {
     struct pcall *c = (struct pcall *)p; jv exc;
     const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g; const int nido = c->rt->nido; c->rt->nido = c->nested;
-    if (!c->nested) { js_tareas++; c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
+    if (!c->nested) { js_gc_paso(c->rt); js_tareas++; c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
     const uint64_t t0 = c->nested ? 0 : web_now_ms();
     if (try_call(c->rt, c->fn, c->ud, &exc) != 0) { report(c->rt, exc); c->rc = -1; }
     if (!c->nested) { const uint32_t ms = (uint32_t)(web_now_ms() - t0); if (ms > 16) js_med[0]++; if (ms > js_med[1]) js_med[1] = ms; }      /* SOMA_1326 */

@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>1343 recoger a la vez</title>
+<style>body{font:16px sans-serif;margin:20px}</style>
+<!-- SOMA_1343_A_LA_VEZ: mientras se recoge la memoria, la pagina no deja de mover objetos de unos cajones viejos a otros (lo que perderia un recogedor que no se enterase), de hacer basura y de
+     guardar cosas donde ya se habia mirado. Al final tiene que estar todo, y con lo suyo dentro -->
+<h1>Recoger a la vez</h1><p id=o>...</p><iframe src="marco.html" width=300 height=60></iframe>
+<script>
+var N = parseInt(location.hash.slice(1)) || 60000, VUELTAS = 400, C = [], suma = 0, i, basura = 0, mal = 0, peor = 0;
+class Cosa { constructor(k) { this.k = k; this.t = "cosa " + k; this.d = { k: k, h: [k, k + 1] }; this.f = () => k * 2; } }
+for (i = 0; i < 64; i++) C.push({ a: [], m: new Map(), s: new Set(), o: {} });
+for (i = 0; i < N; i++) { var c = C[i % 64], x = new Cosa(i); if (i % 4 == 0) c.a.push(x); else if (i % 4 == 1) c.m.set("k" + i, x); else if (i % 4 == 2) c.s.add(x); else c.o["p" + i] = x; suma += i; }
+var bien = x => x && x.t === "cosa " + x.k && x.d.k === x.k && x.d.h[1] === x.k + 1 && x.f() === x.k * 2;
+var r = 7, azar = n => (r = (r * 1103515245 + 12345) & 0x7fffffff) % n, v = 0;
+function mueve() {
+  var A = C[azar(64)], B = C[azar(64)], x, k, j;
+  for (j = 0; j < 40 && (x = A.a.pop()); j++) B.m.set("k" + x.k, x);                 /* de lo que quiza no se ha mirado a lo que ya, y al reves */
+  j = 0; for ([k, x] of A.m) { if (j++ == 40) break; A.m.delete(k); B.s.add(x); }
+  j = 0; for (x of A.s) { if (j++ == 40) break; A.s.delete(x); B.o["p" + x.k] = x; }
+  j = 0; for (k in A.o) { if (j++ == 40) break; x = A.o[k]; delete A.o[k]; x.d = { k: x.k, h: [x.k, x.k + 1] }; B.a.push(x); }
+}
+function vuelta() {
+  var t = performance.now();
+  for (var q = 0; q < 6; q++) mueve();
+  for (q = 0; q < 3000; q++) basura += [q, { q: q }, "b" + q].length;
+  t = performance.now() - t; if (t > peor) peor = t;
+  if (++v < VUELTAS) return setTimeout(vuelta, 0);
+  var n = 0, s = 0, ve = x => { n++; s += x.k; if (!bien(x)) mal++; };
+  C.forEach(c => { c.a.forEach(ve); c.m.forEach(ve); c.s.forEach(ve); Object.values(c.o).forEach(ve); });
+  window.R = n == N && s == suma && !mal ? "bien" : "MAL " + n + " " + s + " " + mal; document.getElementById("o").textContent = R + "; la vuelta mas larga " + peor.toFixed(1) + " ms";
+}
+onmessage = e => { window.M = e.data; };                     /* lo que dice el marco al acabar */
+setTimeout(vuelta, 0);
+</script>

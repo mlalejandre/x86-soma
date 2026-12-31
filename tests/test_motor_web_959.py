@@ -364,6 +364,15 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1343"):                                                        # SOMA_1343_A_LA_VEZ: recoger la memoria de JavaScript con la pagina en marcha; cada recogida se repite parada y lo que falte por marcar se cuenta (HL_GC_FALTA)
+    def vez(pag, espera, expr, **e):
+        os.environ.update(e, BANCO_MIDE="1"); r = motor(pag, "-w", "900", "-h", "400", "-t", espera, "-q", "-e", expr); [os.environ.pop(k) for k in list(e) + ["BANCO_MIDE"]]
+        m = re.search(r"recogidas a la vez (\d+), rondas (\d+), falta (\d+)", r); return r, [int(x) for x in m.groups()] if m else [0, 0, -1]
+    A = dict(HL_GC_FALTA="1", HL_GC_ALAVEZ="1", HL_GC_MIN="0", HL_GC_POCO="50", HL_GC_STRESS="40000", BANCO_ALAVEZ="1")
+    r, n = vez("1343/vivo.html#8000", "9000", "R + ' ' + M", **A); di("bien bien" in r, "todo sigue en su sitio, y en el marco tambien", r[-300:])
+    if n[0]: di(n[2] == 0 and n[1] > n[0], "nada en uso se queda sin marcar", str(n))
+    else: print("  (este Linux no dice que paginas se escriben: se ha recogido todo parado)")
+    for pg in ("1008_firme.html", "1023_elementos.html"): r, n = vez(pg, "1500", "1", **dict(A, HL_GC_STRESS="3000", HL_GC_POCO="0")); di(n[2] == 0, "con varios montones a la vez, " + pg, str(n))
 if toca("1342"):                                                        # SOMA_1342_DETRAS: lo que tenia parada la pagina sin ser JavaScript: expresiones que miran hacia atras, y dibujos SVG a su medida para verlos a 30 puntos
     r = motor("1342/escudos.html", "-w", "1000", "-h", "700", "-t", "300", "-q", "-e", "limpia(60)").strip().split("\n")[-1]; m = re.fullmatch(r"60 (\d+) (\d+)", r); di(m and m.group(1) == "240" and int(m.group(2)) < 1500, "limpiar 60 direcciones largas con (?<=...) (eran 50 s)", r)
     r = motor("1342/escudos.html", "-w", "1000", "-h", "700", "-t", "1500", "-q", "-o", "/tmp/s1342.ppm", "-e", "mide()").strip().split("\n")[-1].split(); di(r[:3] == ["40x40x1200x1200", "60x60x1200x1200", "50x50x1200x1200"] and r[18] == "40x40x192x96" and len(r) == 31, "lo que mide un SVG se sabe sin dibujarlo", str(r))

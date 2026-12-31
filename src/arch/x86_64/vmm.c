@@ -289,6 +289,41 @@ uint64_t vmm_as_unmap(uint64_t as, uint64_t virt_addr) { return as_unmap(as, vir
  * secundario la ha podido traducir, y avisarles en cada pagina servida costaria un IPI por fallo */
 uint64_t vmm_as_unmap_nucleo(uint64_t as, uint64_t virt_addr) { return as_unmap(as, virt_addr, 0); }
 
+/* SOMA_1343_A_LA_VEZ: que paginas de [va, va + n paginas) ha escrito el proceso desde la ultima vez: el bit D de cada entrada lo pone el procesador en la primera escritura, y aqui se
+ * lee y se borra. Un bit por pagina en `bits` (se suman a lo que haya; 0 = solo borrar). Devuelve cuantas. Al borrar hay que olvidar las traducciones en todos los nucleos que lo usan:
+ * con la entrada vieja en la TLB el procesador no volveria a avisar. Quien llama garantiza que nadie escribe en esas paginas mientras tanto (el proceso esta dentro de esta llamada) */
+int vmm_as_sucias(uint64_t as, uint64_t va, uint32_t n, uint8_t *bits)
+{
+    if (!as || (va & 4095) || !n || PML4_INDEX(va) != VMM_USER_PML4_INDEX || PML4_INDEX(va + (uint64_t)n * 4096 - 1) != VMM_USER_PML4_INDEX) return -1;
+    uint64_t *pml4 = (uint64_t *)(uintptr_t)as; int hay = 0;
+    if (!(pml4[VMM_USER_PML4_INDEX] & VMM_FLAG_PRESENT)) return 0;
+    uint64_t *pdpt = (uint64_t *)(uintptr_t)(pml4[VMM_USER_PML4_INDEX] & PAGE_MASK);
+    for (uint32_t i = 0; i < n;) {
+        uint64_t v = va + (uint64_t)i * 4096, e = pdpt[PDPT_INDEX(v)]; uint32_t k = (uint32_t)PT_INDEX(v), m = 512 - k; if (m > n - i) m = n - i;
+        if ((e & VMM_FLAG_PRESENT) && !(e & 0x80)) {
+            e = ((uint64_t *)(uintptr_t)(e & PAGE_MASK))[PD_INDEX(v)];
+            if ((e & VMM_FLAG_PRESENT) && !(e & 0x80)) {
+                uint64_t *pt = (uint64_t *)(uintptr_t)(e & PAGE_MASK);
+                for (uint32_t j = 0; j < m; j++) if ((pt[k + j] & (VMM_FLAG_PRESENT | VMM_FLAG_SUCIA)) == (VMM_FLAG_PRESENT | VMM_FLAG_SUCIA)) {
+                    __atomic_fetch_and(&pt[k + j], ~(uint64_t)VMM_FLAG_SUCIA, __ATOMIC_SEQ_CST); hay++;
+                    if (bits) bits[(i + j) >> 3] |= (uint8_t)(1u << ((i + j) & 7));
+                }
+            }
+        }
+        i += m;
+    }
+    if (!hay) return 0;
+    if (as == cur_cr3_cache) {
+#ifndef VMM_HOST_TEST
+        __asm__ volatile ("mov %0, %%cr3" : : "r"(as) : "memory");      /* las paginas del proceso no son globales */
+#else
+        vmm_host_loaded(as);
+#endif
+    }
+    smp_tlb_proceso(as);
+    return hay;
+}
+
 void vmm_as_destroy(uint64_t as)
 {
     if (!as) return;

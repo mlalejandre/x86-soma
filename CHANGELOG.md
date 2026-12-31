@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1343_A_LA_VEZ -->
+### Menos tirones en las webs pesadas (1343)
+
+- El navegador ya no para la página para recoger memoria: lo hacen otros núcleos mientras tanto. Las pausas de más de un cuadro pasan de 146 a 13 en 98 webs.
+
 <!-- SOMA_1342_DETRAS -->
 ### Webs que se quedaban paradas un par de segundos (1342)
 

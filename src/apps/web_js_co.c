@@ -213,6 +213,7 @@ int js_co_gc_vivas(struct jrt *rt, int fin)
 #if SOMA_CO
     for (struct jco *c = rt->co_lista ? CO_P(rt->co_lista) : 0, *sg; c; c = sg) {
         sg = c->sig ? CO_P(c->sig) : 0; if (c->state == CS_RUN) continue;
+        if (fin == 2) { c->visto = 0; continue; }                      /* SOMA_1343: otra ronda: las pilas han podido cambiar */
         if (fin) { if (!c->visto) { c->state = CS_DONE; co_suelta(rt, c); } c->visto = 0; continue; }
         if (c->visto || !js_gc_marcado(rt, c->self)) continue;
         c->visto = 1; n++; js_gc_scan_stack(rt, (const char *)&c, (const char *)(&c + 1));

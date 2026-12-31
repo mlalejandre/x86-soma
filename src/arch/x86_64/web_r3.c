@@ -650,6 +650,18 @@ void web_r3_video(int x, int y, int w, int h, int sx, int sy, int vx, int vy, in
     if (modo == 0) pinta_fijos(L, x, y, x0, y0, x1, y1);               /* SOMA_1305: la cabecera, por encima del video */
     fb_set_clip(c0, c1, c2 - c0, c3 - c1); lienzo_deja();
 }
+/* SOMA_1343_A_LA_VEZ: que paginas de su monton ha escrito el navegador desde la ultima vez que lo pregunto. Solo las suyas, y solo eso: con ello recoge la memoria de JavaScript con la
+ * pagina en marcha, y al final repasa unicamente lo que ha cambiado (web_js_gc.c) */
+static int64_t paginas_escritas(int solo_borrar, uint64_t a, uint64_t n)
+{
+    if ((a & 4095) || a < W3_HEAP_VA || !n || n > r_heap.npages || (a - W3_HEAP_VA) / 4096u > r_heap.npages - n) return -1;
+    static uint8_t *b; static uint32_t cap; const uint32_t oct = ((uint32_t)n + 7) / 8;
+    uint64_t as = usermode_proc_as(g_idx); if (!as) return -1;
+    if (solo_borrar) return vmm_as_sucias(as, a, (uint32_t)n, 0);
+    if (cap < oct) { if (b) kfree(b); cap = (oct + 4095) & ~4095u; b = (uint8_t *)kmalloc(cap); if (!b) { cap = 0; return -1; } }
+    memset(b, 0, oct); int r = vmm_as_sucias(as, a, (uint32_t)n, b);
+    return r >= 0 && in_write(W3_FILE_OFF, b, oct) == 0 ? r : -1;
+}
 int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
 {
     if (!mine(proc_idx)) return -1;
@@ -712,6 +724,7 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         g_flu.cuadros++; g_flu.pinta += g_paint_ms; if (g_paint_ms > g_flu.pinta_peor) g_flu.pinta_peor = g_paint_ms;      /* SOMA_1297 */
         return 0;
     }
+    if ((what & 255) == W3P_PAGINAS) return paginas_escritas(what >> 8 != 0, a, b);      /* SOMA_1343 */
     if ((what & 255) == W3P_MEDIO) return tubo_mete((uint32_t)(what >> 8), a, b);      /* SOMA_1032_VIDEO */
     if (what == W3P_SAVE) {                         /* SOMA_203: copia de cookies y almacenamiento; el nucleo la guarda sin mirarla */
         uint64_t now = timer_get_uptime_ms();

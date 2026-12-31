@@ -262,7 +262,7 @@ void     js_big_init(struct jrt *rt);
 /* SOMA 189: recolector de basura */
 void    *js_gc_alloc(struct jrt *rt, uint32_t n, int atomic);
 void     js_gc_free(struct jrt *rt, void *p, uint32_t n);   /* SOMA_1028_AMBITOS: un bloque pequeno que nadie mas tiene, de vuelta ya */
-void     js_gc_collect(struct jrt *rt);
+void     js_gc_collect(struct jrt *rt); void js_gc_paso(struct jrt *rt);      /* SOMA_1343 */
 void     js_gc_free_all(struct jrt *rt);
 void     js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi);
 void     js_bc_suelta(struct jrt *rt); void js_bc_raices(struct jrt *rt, void (*f)(struct jrt *, const char *, const char *)); void js_bc_lineas(struct jrt *rt); void *js_bc_saca(struct jrt *rt); void js_bc_vuelve(struct jrt *rt, void *m);      /* SOMA_1314 */
@@ -270,7 +270,7 @@ uint32_t js_heap_total(struct jrt *rt);
 uint32_t js_heap_uso(struct jrt *rt);
 void js_formas_poda(struct jrt *rt); void js_codigo_suelta(struct jrt *rt); void js_codigo_poda(struct jrt *rt);      /* SOMA_1123: web_js_perezoso.inc */
 uint32_t js_gc_count(struct jrt *rt);
-int js_modo(int m); extern uint32_t js_med[6]; extern volatile int js_corta; uint32_t js_gc_live(struct jrt *rt);
+int js_modo(int m); extern uint32_t js_med[8]; extern volatile int js_corta; uint32_t js_gc_live(struct jrt *rt);
 void     js_gc_pausas(struct jrt *rt, uint32_t o[6]);   /* SOMA_1311 */
 void    *js_alloc_atomic(struct jrt *rt, uint32_t n);
 int      js_is_big(jv v);

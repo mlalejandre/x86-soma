@@ -149,6 +149,13 @@ int wh_sigue(int h)
     if (++WH[h].v & 63 || ws3(SYS_SOMA_THR, 3, WH[h].nucleo, 0) == 1 || WH[h].e != 1) return 1;       /* de vez en cuando se mira si vive */
     WH[h].e = 0; wh_no = 1; if (h_cerrojo == 2 + h) h_cerrojo = 0; wh_vivos--; return -1;              /* se ha muerto trabajando: que no se lleve el cerrojo */
 }
+/* SOMA_1343_A_LA_VEZ (web_js_gc.c): lo dice el procesador, por medio del nucleo (vmm_as_sucias) */
+int wh_paginas(uintptr_t lo, uintptr_t hi, uint8_t *bits)
+{
+    const uint64_t n = (hi - lo + 4095) >> 12; long r = ws3(SYS_WEB_POST, W3P_PAGINAS | (bits ? 0 : 256), (long)lo, (long)n); if (r <= 0 || !bits) return (int)r;
+    const uint8_t *d = (const uint8_t *)(W3_IN_VA + W3_FILE_OFF); for (uint64_t i = 0; i < (n + 7) / 8; i++) bits[i] |= d[i];
+    return (int)r;
+}
 static int medio_manda(uint32_t gen, const void *d, uint32_t n) { return (int)ws3(SYS_WEB_POST, (long)(W3P_MEDIO | (uint64_t)gen << 8), (long)(uintptr_t)d, n); }   /* SOMA_1032_VIDEO: al tubo del reproductor (web_r3.c) */
 static void desplaza_ya(void);
 /* SOMA_1327_ATASCOS: en mitad de un trabajo largo, la persona espera. 2: ha pulsado Parar; 3: se va a otra pagina; 4: cambia de pestana o la cierra; 5: espera cualquier otra cosa.
