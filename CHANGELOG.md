@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1602_CAMBIO_BUFER -->
+### Cambio de búfer y primer controlador de pantalla (1602)
+
+- La pantalla puede tener un controlador con capacidades, además de la memoria en la que se copia (`pantalla_ctl.h`). La primera es el cambio de búfer: cada cuadro se vuelca en una memoria que no se ve y se enseña entero, sin esperar al barrido.
+- Primer controlador: la tarjeta de QEMU (`-vga std`). Es el mecanismo que usará la gráfica Intel del portátil; aquí se prueba punto a punto. En el portátil no cambia nada todavía.
+- Órdenes nuevas: `pantalla controlador` (qué sabe hacer la pantalla), `pantalla cambio on|off` y `pantalla cambio comprueba`. Interruptor de arranque: `soma.cambio=off`.
+- En QEMU cuesta entre 0,2 y 0,5 ms más por cuadro cuando algo se mueve; la imagen es la misma punto a punto. Ver [docs/PARCHE_1602_CAMBIO_BUFER.md](docs/PARCHE_1602_CAMBIO_BUFER.md).
+
 <!-- SOMA_1601_BANCO -->
 ### El banco del escritorio (1601)
 

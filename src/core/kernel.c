@@ -35,6 +35,7 @@
 #include "xhci.h"
 #include "gui.h"                                     /* SOMA_152 */
 #include "bootfb.h"                                   /* SOMA_154_T480S */
+#include "pc_bochs.h"                                 /* SOMA_1602_CAMBIO_BUFER */
 #include "i8042.h"                                     /* SOMA_155_T480S */
 #include "apic.h"                                      /* SOMA_158_T480S */
 #include "fwcfg.h"                                   /* PARCHE 138 */
@@ -456,6 +457,9 @@ static void step_power(void)
     {   /* SOMA_885_SIN_DESGARRO: la linea que barre la pantalla, para volcar sin desgarro (fb_sincro) */
         if (barrido_activa_fb() != 0) { kprint("Pantalla: sin la linea del barrido ("); kprint(barrido_estado()->why); kprint("): se vuelca sin esperar (se vuelve a probar al jugar)\n"); }
         fb_barrido_reintenta = barrido_activa_fb;                  /* SOMA_904_LEER_BARRIDO */
+    }
+    {   /* SOMA_1602_CAMBIO_BUFER: en la tarjeta de QEMU, cada cuadro se vuelca en la memoria que no se ve y se ensena entero */
+        if (pc_bochs_activa() == 0) kprint("Pantalla: cambio de bufer disponible (tarjeta Bochs; soma.cambio=off lo quita)\n");
     }
     {   /* SOMA_168_T480S: brillo del panel y teclas Fn */
         int r = backlight_init();

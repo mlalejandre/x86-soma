@@ -117,6 +117,7 @@ OBJS_ARCH += $(BUILD)/syn_gest.o    # SOMA_167_T480S: gestos del trackpad Synapt
 OBJS_ARCH += $(BUILD)/backlight.o   # SOMA_168_T480S: brillo del panel (PWM del chipset) y teclas del ThinkPad
 OBJS_ARCH += $(BUILD)/barrido.o     # SOMA_885_SIN_DESGARRO: la linea que barre la pantalla (grafica Intel)
 OBJS_ARCH += $(BUILD)/gpu_sonda.o   # SOMA_1600_GPU_SONDA: sonda de la grafica Intel, solo lectura (pantalla grafica)
+OBJS_ARCH += $(BUILD)/pc_bochs.o    # SOMA_1602_CAMBIO_BUFER: controlador de la tarjeta de QEMU (cambio de bufer)
 OBJS_ARCH += $(BUILD)/e1000e.o $(BUILD)/netmgr.o   # SOMA_170_T480S: Ethernet Intel (I219) y gestor de red (DHCP automatico)
 OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel 8265 (firmware como modulo de GRUB)
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
@@ -1455,6 +1456,7 @@ test:
 	@echo "[prueba] test_atar_905"; if [ "$$(uname -m)" = x86_64 ]; then $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DBARRIDO_PRUEBA -Isrc/arch/x86_64 -Isrc/core -Isrc -Isrc/ui -Itests -Itests/host_inc -Isrc/drivers -Isrc/apps tests/test_atar_905.c src/arch/x86_64/barrido.c -o build/tests/test_atar_905 && ./build/tests/test_atar_905; else echo "== test_atar_905: solo en x86_64 (barrido.c): SE OMITE"; fi   # SOMA_905_ATAR_RETRAZADO
 	@echo "[prueba] test_gpu_sonda_1600"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DGPU_SONDA_PRUEBA -Isrc/arch/x86_64 tests/test_gpu_sonda_1600.c src/arch/x86_64/gpu_sonda.c -o build/tests/test_gpu_sonda_1600 && ./build/tests/test_gpu_sonda_1600   # SOMA_1600_GPU_SONDA
 	@echo "[prueba] test_banco_1601"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/core tests/test_banco_1601.c -o build/tests/test_banco_1601 && ./build/tests/test_banco_1601   # SOMA_1601_BANCO
+	@echo "[prueba] test_cambio_1602"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/drivers -Isrc/arch/x86_64 tests/test_cambio_1602.c -o build/tests/test_cambio_1602 && ./build/tests/test_cambio_1602   # SOMA_1602_CAMBIO_BUFER
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	@echo "[prueba] test_emu_ritmo_795"; $(HOST_CC) $(TEST_CFLAGS) tests/test_emu_ritmo_795.c -o build/tests/test_emu_ritmo_795 && ./build/tests/test_emu_ritmo_795   # SOMA_795_RITMO: el ritmo con sonido
 	@echo "[prueba] test_esc_medida_800"; $(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST -Isrc/ui -Isrc/core tests/test_esc_medida_800.c src/ui/esc_medida.c src/core/medidas.c -o build/tests/test_esc_medida_800 && ./build/tests/test_esc_medida_800   # SOMA_800_ESCRITORIO_MEDIR: escritorio medir

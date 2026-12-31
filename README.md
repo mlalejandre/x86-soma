@@ -925,6 +925,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Editor del marcador** (1443): los puntos, las vidas y la energía, donde y como se quiera.  <!-- SOMA_1443_NEOGEO_MARCADOR -->
 - **La gráfica, a la vista**: `pantalla grafica` cuenta cómo la deja el firmware, sin escribir en ella; primer paso del [plan del escritorio y la gráfica](docs/GRAFICA_PLAN.md) ([1600](docs/PARCHE_1600_GPU_SONDA.md)). <!-- SOMA_1600_GPU_SONDA -->
 - **El escritorio se mide solo**: `escritorio banco` pasa siete escenas fijas y deja en un archivo fotogramas por segundo, vatios y memoria, para comparar antes y después de cada cambio ([1601](docs/PARCHE_1601_BANCO.md)). <!-- SOMA_1601_BANCO -->
+- **Cambio de búfer**: la pantalla admite controladores con capacidades; el primero, para la tarjeta de QEMU, vuelca cada cuadro en una memoria que no se ve y lo enseña entero. `pantalla controlador` dice qué sabe hacer la pantalla ([1602](docs/PARCHE_1602_CAMBIO_BUFER.md)). <!-- SOMA_1602_CAMBIO_BUFER -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

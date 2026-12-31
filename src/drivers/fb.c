@@ -202,7 +202,7 @@ int fb_init(void)
 #endif
     fb_phys_base = pci_find_vga_lfb();
 
-    for (uint64_t i = 0; i < 4096; ++i) {
+    for (uint64_t i = 0; i < FB_BGA_PAGINAS; ++i) {
         uint64_t va = FB_VIRT_ADDR + i * 4096;
         uint64_t pa = (uint64_t)fb_phys_base + i * 4096;
         if (vmm_map_page(va, pa, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX) != 0) {
@@ -1374,6 +1374,114 @@ void fb_present(void)
     uint64_t d = fb_ciclos() - t0;
     fb_vol_ciclos += d; fb_vol_n++; if (d > fb_vol_max) fb_vol_max = d;
 }
+#ifndef SOMA_WEBSVC
+/* ---------------------------------------------------------------- SOMA_1602_CAMBIO_BUFER
+ * Cambio de bufer: si el controlador de la pantalla lo ofrece (pantalla_ctl.h; hoy la tarjeta Bochs de QEMU, pc_bochs.c), cada cuadro
+ * se copia a la memoria de ATRAS y, cuando esta entero, se pide ensenarla. Nunca se ve un cuadro a medias, sin esperar al barrido.
+ * El volcado es el de siempre con fb_vram apuntando a la de atras mientras dura; fb_cambio.h dice que mas hay que copiarle (lo del
+ * cuadro anterior y lo que tenia pintado encima). Entre cuadros fb_vram es la que SE VE: el rescate del puntero (816) y las
+ * comprobaciones que leen la pantalla siguen valiendo. Los cuadros que no pasan por el volcado normal (escala de Ajustes, filtros y
+ * lupa de accesibilidad, un programa con la pantalla en exclusiva, el logo del arranque, pantallas que no son de 32 bits) van
+ * directamente a la que se ve, como antes, y la otra se rehace entera cuando vuelva a hacer falta. */
+#include "fb_cambio.h"
+#include "pantalla_ctl.h"
+static const struct pantalla_cambio *cb_ctl;
+static int cb_quiere = 1, cb_modo, cb_motivo;                         /* cb_modo: 0 sin probar con esta resolucion, 1 en uso, -1 no se pudo (cb_motivo) */
+static volatile uint32_t *cb_mem[2];
+static struct cb_estado cb_e;
+static int cb_ipunt[2] = { -1, -1 };                                  /* donde esta el puntero en lo pintado encima de cada memoria */
+static uint32_t cb_cambios, cb_directos, cb_esperas;
+void fb_cambio_pon(const struct pantalla_cambio *c) { cb_ctl = c; cb_modo = 0; }
+static void cb_dano(void *ctx, int32_t x, int32_t y, int32_t w, int32_t h) { (void)ctx; vg_calla++; fb_damage(x, y, w, h); vg_calla--; }
+/* este cuadro puede ir a la memoria de atras */
+static int cb_puede(void)
+{
+    if (!cb_ctl || !cb_quiere || cb_modo < 0 || !fb_backbuffer || fb_sc_on || fb_user_owned || fb_acc_filtro || fb_acc_lupa || fb_tr_espera || !FB_HW_NATIVE()) return 0;
+    if (!cb_modo) {
+        volatile uint32_t *a = 0, *b = 0;
+        int r = cb_ctl->prepara ? cb_ctl->prepara(fb_cur_w, fb_cur_h, &a, &b) : -1;
+        if (r == 0 && (a != fb_vram || !b || !cb_ctl->ensena)) { if (cb_ctl->deja) cb_ctl->deja(); r = -90; }
+        if (r != 0) { cb_modo = -1; cb_motivo = r; return 0; }
+        cb_mem[0] = a; cb_mem[1] = b; cb_inicia(&cb_e); cb_ipunt[0] = cb_ipunt[1] = -1; cb_modo = 1;
+    }
+    return 1;
+}
+/* antes de cambiar de resolucion o de dejar la pantalla: se vuelve a la primera memoria */
+static void cb_suelta(void)
+{
+    if (cb_modo > 0) { if (cb_ctl && cb_ctl->deja) cb_ctl->deja(); fb_vram = cb_mem[0]; }
+    cb_modo = 0;
+}
+/* pantalla cambio [on|off]: 0 o 1 lo apaga o lo enciende; otro valor solo consulta. Devuelve 1 si esta en uso */
+int fb_cambio_orden(int on)
+{
+    if (on == 0 || on == 1) { cb_quiere = on; if (on && cb_modo < 0) cb_modo = 0; }
+    return cb_quiere && cb_modo > 0;
+}
+/* pantalla cambio comprueba: vuelca lo pendiente y cuenta los puntos en los que la memoria QUE SE VE no es el bufer de dibujo, sin
+ * contar lo que se pinta encima (el puntero y los destellos). Tiene que dar 0 con el cambio de bufer y sin el. Leer la pantalla es lento */
+uint32_t fb_cambio_comprueba(void)
+{
+    if (!fb_mapped || !fb_backbuffer || !FB_HW_NATIVE() || fb_sc_on || fb_acc_filtro || fb_acc_lupa) return 0;
+    fb_present();
+    uint32_t mal = 0;
+    struct cb_rect ex[1 + 4 * FB_HALOS]; int nex = 0;
+    vram_toma();
+    if (cursor_drawn_visible) { ex[nex].x0 = cursor_drawn_x; ex[nex].y0 = cursor_drawn_y; ex[nex].x1 = cursor_drawn_x + cursor_overlay_w; ex[nex].y1 = cursor_drawn_y + cursor_overlay_h; nex++; }
+    for (int i = 0; i < FB_HALOS; i++) {
+        if (!fb_halo_ant[i].on) continue;
+        const int32_t x = fb_halo_ant[i].x - FB_HALO_FUERA - 2, y = fb_halo_ant[i].y - FB_HALO_FUERA - 2, w = fb_halo_ant[i].w + 2 * FB_HALO_FUERA + 4, h = fb_halo_ant[i].h + 2 * FB_HALO_FUERA + 4, b = FB_HALO_FUERA + FB_HALO_DENTRO + 4;
+        ex[nex].x0 = x; ex[nex].y0 = y; ex[nex].x1 = x + w; ex[nex].y1 = y + b; nex++;
+        ex[nex].x0 = x; ex[nex].y0 = y + h - b; ex[nex].x1 = x + w; ex[nex].y1 = y + h; nex++;
+        ex[nex].x0 = x; ex[nex].y0 = y + b; ex[nex].x1 = x + b; ex[nex].y1 = y + h - b; nex++;
+        ex[nex].x0 = x + w - b; ex[nex].y0 = y + b; ex[nex].x1 = x + w; ex[nex].y1 = y + h - b; nex++;
+    }
+    for (int32_t y = 0; y < (int32_t)fb_cur_h; y++) {
+        const volatile uint32_t *v = fb_vram + (uint32_t)y * fb_cur_w; const uint32_t *d = fb_backbuffer + (uint32_t)y * fb_cur_w;
+        for (int32_t x = 0; x < (int32_t)fb_cur_w; x++) {
+            if (!((v[x] ^ d[x]) & 0x00FFFFFFu)) continue;
+            int fuera = 1;
+            for (int k = 0; k < nex && fuera; k++) if (x >= ex[k].x0 && x < ex[k].x1 && y >= ex[k].y0 && y < ex[k].y1) fuera = 0;
+            mal += (uint32_t)fuera;
+        }
+    }
+    vram_suelta();
+    return mal;
+}
+static void ct_s(char *o, uint32_t cap, uint32_t *p, const char *t) { while (*t && *p + 1u < cap) o[(*p)++] = *t++; }
+static void ct_n(char *o, uint32_t cap, uint32_t *p, int64_t v)
+{
+    char t[24]; int n = 0; uint64_t u = v < 0 ? (uint64_t)-v : (uint64_t)v;
+    if (v < 0) ct_s(o, cap, p, "-");
+    do { t[n++] = (char)('0' + u % 10u); u /= 10u; } while (u && n < 23);
+    while (n && *p + 1u < cap) o[(*p)++] = t[--n];
+}
+/* pantalla controlador: que controlador lleva la pantalla y que sabe hacer de lo que usa el plan (docs/GRAFICA_PLAN.md) */
+uint32_t fb_ctl_texto(char *o, uint32_t cap)
+{
+    static const char *const nom[PC_N] = { "volcar zonas por CPU", "esperar al barrido", "cambio de bufer", "puntero por hardware", "aviso de retrazado",
+                                           "planos con escala", "escala de salida", "ahorro con la pantalla quieta", "componer superficies" };
+    uint32_t p = 0, caps = PC_VOLCAR | (fb_barrido_espera ? PC_RETRAZADO : 0u) | (cb_ctl ? PC_CAMBIO : 0u);
+    struct fb_info fi; fb_get_info(&fi);
+    if (!cap) return 0;
+    ct_s(o, cap, &p, "pantalla controlador: "); ct_s(o, cap, &p, fi.driver ? fi.driver : "?"); ct_s(o, cap, &p, ", "); ct_n(o, cap, &p, fi.w); ct_s(o, cap, &p, "x"); ct_n(o, cap, &p, fi.h); ct_s(o, cap, &p, "\n");
+    for (int i = 0; i < PC_N; i++) {
+        ct_s(o, cap, &p, "  "); ct_s(o, cap, &p, nom[i]); ct_s(o, cap, &p, caps & (1u << i) ? ": si" : ": no");
+        if ((1u << i) == PC_CAMBIO && cb_ctl) {
+            ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, cb_ctl->nombre ? cb_ctl->nombre : "?"); ct_s(o, cap, &p, "): ");
+            if (!cb_quiere) ct_s(o, cap, &p, "apagado (pantalla cambio on)");
+            else if (cb_modo > 0) ct_s(o, cap, &p, fb_sc_on ? "en espera (con la escala de Ajustes se vuelca en la que se ve)" : "en uso");
+            else if (cb_modo < 0) { ct_s(o, cap, &p, "no se pudo con esta resolucion (motivo "); ct_n(o, cap, &p, cb_motivo); ct_s(o, cap, &p, ")"); }
+            else ct_s(o, cap, &p, "aun sin usar");
+            ct_s(o, cap, &p, "; "); ct_n(o, cap, &p, cb_cambios); ct_s(o, cap, &p, " cuadros cambiados, "); ct_n(o, cap, &p, cb_directos); ct_s(o, cap, &p, " directos a la que se ve, ");
+            ct_n(o, cap, &p, cb_esperas); ct_s(o, cap, &p, " esperas");
+        }
+        ct_s(o, cap, &p, "\n");
+    }
+    o[p < cap ? p : cap - 1u] = 0;
+    return p;
+}
+#endif
 static void fb_present_real(void)
 {
     fb_presents++;
@@ -1407,6 +1515,9 @@ static void fb_present_real(void)
     int halos = !fb_sin_capas() && fb_backbuffer;   /* SOMA_452_BORDE_VIVO */
     if (halos) halo_repone();
 #if defined(__x86_64__)
+#ifndef SOMA_WEBSVC
+    if (fb_backbuffer && fb_sc_on && cb_modo > 0) { cb_directo(&cb_e); cb_directos++; }   /* SOMA_1602_CAMBIO_BUFER: la escala va a la que se ve */
+#endif
     if (fb_backbuffer && fb_sc_on) { fb_present_scaled(); if (halos) halo_pinta_todos(1); return; }   /* SOMA_225_AJUSTES */
 #endif
     if (fb_backbuffer) {
@@ -1414,6 +1525,17 @@ static void fb_present_real(void)
         if (cursor_drawn_visible && (cursor_drawn_x != cursor_pos_x || cursor_drawn_y != cursor_pos_y || !cursor_visible)) {
             vg_calla++; fb_damage(cursor_drawn_x, cursor_drawn_y, cursor_overlay_w, cursor_overlay_h); vg_calla--;   /* SOMA_804 */
         }
+#ifndef SOMA_WEBSVC
+        int cb_atras = -1;                                            /* SOMA_1602_CAMBIO_BUFER: este cuadro, a la memoria de atras */
+        if (cb_puede()) {
+            if (cb_ctl->listo) for (int i = 0; i < 4000 && !cb_ctl->listo(); i++) { cb_esperas++; thread_yield(); }   /* la de atras aun se esta viendo */
+            struct cb_rect suyos[FB_MAX_DIRTY_RECTS];
+            for (int i = 0; i < dirty_count; i++) { suyos[i].x0 = dirty_rects[i].x0; suyos[i].y0 = dirty_rects[i].y0; suyos[i].x1 = dirty_rects[i].x1; suyos[i].y1 = dirty_rects[i].y1; }
+            cb_atras = cb_empieza(&cb_e, suyos, dirty_count, (int32_t)fb_cur_w, (int32_t)fb_cur_h, cb_dano, 0);
+            cb_ipunt[cb_atras] = -1;
+            fb_vram = cb_mem[cb_atras];
+        } else if (cb_modo > 0) { cb_directo(&cb_e); cb_directos++; }
+#endif
 
         /* 1. Volcar sólo los rectángulos sucios */
         if (dirty_count > 0) {
@@ -1481,6 +1603,23 @@ static void fb_present_real(void)
         } else {
             cursor_drawn_visible = 0;
         }
+#ifndef SOMA_WEBSVC
+        if (cb_atras >= 0) {                                          /* SOMA_1602_CAMBIO_BUFER: lo pintado encima queda apuntado, y se pide ensenar el cuadro */
+            for (int i = 0; i < FB_HALOS; i++) {                      /* las cuatro tiras de cada destello (las de halo_repone) */
+                if (!fb_halo_ant[i].on) continue;
+                int32_t x = fb_halo_ant[i].x - FB_HALO_FUERA - 2, y = fb_halo_ant[i].y - FB_HALO_FUERA - 2, w = fb_halo_ant[i].w + 2 * FB_HALO_FUERA + 4, h = fb_halo_ant[i].h + 2 * FB_HALO_FUERA + 4, b = FB_HALO_FUERA + FB_HALO_DENTRO + 4;
+                cb_sobre(&cb_e, cb_atras, x, y, w, b); cb_sobre(&cb_e, cb_atras, x, y + h - b, w, b); cb_sobre(&cb_e, cb_atras, x, y + b, b, h - 2 * b); cb_sobre(&cb_e, cb_atras, x + w - b, y + b, b, h - 2 * b);
+            }
+            if (cursor_drawn_visible) {
+                const int n = cb_e.nsobre[cb_atras];
+                cb_sobre(&cb_e, cb_atras, cursor_drawn_x, cursor_drawn_y, cursor_overlay_w, cursor_overlay_h);
+                cb_ipunt[cb_atras] = cb_e.nsobre[cb_atras] > n ? n : -1;   /* para que el rescate lo mueva en vez de apuntar otro */
+            }
+            cb_ctl->ensena(cb_atras);
+            cb_acaba(&cb_e, cb_atras);
+            cb_cambios++;
+        }
+#endif
     }
 }
 
@@ -1598,6 +1737,13 @@ int fb_cursor_rescate(int32_t x, int32_t y)
         }
     }
     cursor_pos_x = cursor_drawn_x = nx; cursor_pos_y = cursor_drawn_y = ny; cursor_drawn_visible = 1;
+#ifndef SOMA_WEBSVC
+    if (cb_modo > 0) {                                                /* SOMA_1602_CAMBIO_BUFER: el puntero de la que se ve ha cambiado de sitio */
+        const int f = cb_e.frente, i = cb_ipunt[f];
+        if (i >= 0 && i < cb_e.nsobre[f]) { cb_e.sobre[f][i].x0 = nx; cb_e.sobre[f][i].y0 = ny; cb_e.sobre[f][i].x1 = nx + cursor_overlay_w; cb_e.sobre[f][i].y1 = ny + cursor_overlay_h; }
+        else { const int n = cb_e.nsobre[f]; cb_sobre(&cb_e, f, nx, ny, cursor_overlay_w, cursor_overlay_h); cb_ipunt[f] = cb_e.nsobre[f] > n ? n : -1; }
+    }
+#endif
     fb_rescates++;
     vram_suelta();
     return 1;
@@ -1641,6 +1787,9 @@ void fb_cursor_pintado(int32_t *x, int32_t *y) { *x = cursor_drawn_x + cursor_ho
 
 int fb_set_mode(uint32_t width, uint32_t height)
 {
+#ifndef SOMA_WEBSVC
+    cb_suelta();                                                      /* SOMA_1602_CAMBIO_BUFER: se vuelve a probar con la resolucion nueva */
+#endif
 #if defined(__x86_64__) || defined(__aarch64__)
 #ifdef __aarch64__
     {                                                /* PARCHE 063: framebuffer del VideoCore (puede dar menos de lo pedido) */
@@ -1802,6 +1951,9 @@ static void vga_hardware_restore_mode3(void)
 void fb_restore_text_mode(void)
 {
 #ifdef __x86_64__
+#ifndef SOMA_WEBSVC
+    cb_suelta();                                                      /* SOMA_1602_CAMBIO_BUFER */
+#endif
     if (fb_fw_mode) { fb_active = 0; bootfb_console_resume(); return; }   /* SOMA_154: no hay modo texto VGA en UEFI */
     bga_write(BGA_REG_ENABLE, BGA_DISABLED);
     vga_hardware_restore_mode3();

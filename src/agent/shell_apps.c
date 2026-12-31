@@ -379,6 +379,26 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
         static char d[1200]; (void)barrido_diag(d, sizeof d);
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
+    if (args && args[0] == 'c' && args[1] == 'o' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla controlador" */
+        static char d[900]; (void)fb_ctl_texto(d, sizeof d);
+        kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
+    }
+    if (args && args[0] == 'c' && args[1] == 'a' && args[2] == 'm' && args[3] == 'b') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla cambio [on|off]" */
+        const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (studio_pal(q, "comprueba")) {                               /* la memoria que se ve, contra el bufer de dibujo */
+            static char d[120]; uint32_t k = 0; const uint32_t mal = fb_cambio_comprueba();
+            soma_str_put(d, sizeof d, &k, "pantalla cambio comprueba: "); soma_str_put_dec(d, sizeof d, &k, mal);
+            soma_str_put(d, sizeof d, &k, fb_cambio_orden(-1) ? " puntos distintos (con cambio de bufer)\n" : " puntos distintos (sin cambio de bufer)\n");
+            kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
+        }
+        const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
+        (void)fb_cambio_orden(pide);
+        if (pide == 1) fb_present_full();                                         /* que se pruebe ya, y no al primer cambio de la pantalla */
+        const char *t = fb_cambio_orden(-1) ? "pantalla cambio: en uso (cada cuadro se vuelca en la memoria que no se ve)\n"
+                      : pide == 0 ? "pantalla cambio: apagado (se vuelca en la memoria que se ve, como siempre)\n"
+                      : "pantalla cambio: no esta en uso (pantalla controlador dice por que)\n";
+        kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
+    }
     if (args && args[0] == 'g' && args[1] == 'r' && args[2] == 'a' && args[3] == 'f') {   /* SOMA_1600_GPU_SONDA: "pantalla grafica [lee DESPL [N]]", solo lectura */
         const char *q = args + 4; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         const uint32_t cap = 24u * 1024u; char *b = (char *)kmalloc(cap);

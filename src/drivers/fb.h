@@ -16,6 +16,7 @@
 #define FB_RES_SVGA_H    600
 
 #define FB_VIRT_ADDR     0x00000000E0000000ULL
+#define FB_BGA_PAGINAS   4096u                 /* SOMA_1602_CAMBIO_BUFER: lo que fb_init proyecta de la tarjeta Bochs (16 MB) */
 
 /* Paleta de colores TrueColor (0x00RRGGBB / 0xAARRGGBB) */
 #define COLOR_DEEP_NAVY  0x000F172A
@@ -188,6 +189,12 @@ void fb_sincro(int on);
 extern const struct barrido_med_ops *fb_barrido_med;
 extern const char *fb_barrido_why;                 /* por que no hay barrido (lo pone el arranque) */
 extern int (*fb_barrido_reintenta)(void);          /* SOMA_904_LEER_BARRIDO: 0 = ya se puede; fb_sincro lo llama al empezar a jugar si aun no hay barrido */
+/* SOMA_1602_CAMBIO_BUFER: el controlador de la pantalla ofrece cambio de bufer (pantalla_ctl.h); 0 lo retira. No en el proceso del navegador */
+struct pantalla_cambio;
+void fb_cambio_pon(const struct pantalla_cambio *c);
+int  fb_cambio_orden(int on);                      /* 0 o 1: lo apaga o lo enciende; otro valor: solo consulta. Devuelve 1 si esta en uso */
+uint32_t fb_ctl_texto(char *o, uint32_t cap);      /* pantalla controlador */
+uint32_t fb_cambio_comprueba(void);                /* puntos de la memoria que se ve distintos del bufer de dibujo (sin puntero ni destellos) */
 void fb_juego_cuadro(void);
 int32_t fb_linea_fisica(int32_t y);                /* SOMA_905_ATAR_RETRAZADO: y del escritorio -> linea del panel (si Ajustes lo estira) */
 void fb_medida_cero(void);
