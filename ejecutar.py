@@ -381,6 +381,7 @@ SRCFS_LOW_PRIORITY += ("apps/obs_", "core/obs_")
 SRCFS_LOW_PRIORITY += ("apps/neo_",)         # SOMA_1410_NEOGEO_MOTOR: y las de crear juegos de Neo Geo (con sus plantillas, 442 KB): core/mem.c se quedaba fuera
 SRCFS_LOW_PRIORITY += ("apps/pc_",)          # SOMA_1201_PC_CPU: las de SOMA PC tambien ceden antes
 SRCFS_LOW_PRIORITY += ("apps/mac_", "apps/maq_", "apps/lisa_", "apps/ap_", "apps/ap1_")      # SOMA_1296_GITHUB_VERDE: y las de SOMA MAC y las fichas: con el 1293, core/mem.c se quedaba fuera
+SRCFS_LOW_PRIORITY += ("arch/x86_64/gpu_sonda", "arch/x86_64/pc_", "arch/x86_64/virtio_gpu", "arch/x86_64/vg_")   # SOMA_1614_INTEL_CAMBIO: y los controladores de pantalla (1600 a 1614), que tambien van delante de core/
 # SOMA_1126_TABLAS: tambien ceden lo que se genera con una herramienta: el JavaScript del navegador pasado a .h (tools/js_a_h.py; el
 # original es el .js de al lado) y las tablas de letras de las expresiones regulares. Con lo que ha crecido el navegador (1117 a
 # 1125), core/mem.c se habia quedado fuera del respaldo.

@@ -57,7 +57,32 @@ static int ctl_prepara(uint32_t ancho, uint32_t alto, volatile uint32_t **a, vol
 static void ctl_ensena(int cual) { if (pb_alto) pb_ensena(&pt, pb_alto, cual); }
 static void ctl_deja(void) { if (pb_alto) pb_ensena(&pt, pb_alto, 0); pb_alto = 0; }
 /* sin `listo`: en esta tarjeta lo pedido se ve en cuanto se escribe el registro (no hay retrazado que esperar en la maquina virtual) */
-static const struct pantalla_cambio ctl = { "tarjeta Bochs, dos memorias con Y_OFFSET", ctl_prepara, ctl_ensena, 0, ctl_deja };
+static const struct pantalla_cambio ctl = { "tarjeta Bochs, dos memorias con Y_OFFSET", ctl_prepara, ctl_ensena, 0, ctl_deja, 0, 0, 0 };
+
+/* SOMA_1614_INTEL_CAMBIO: para probar en QEMU las tres memorias de la Intel (-fw_cfg name=opt/soma/cambio_tres,string=1; hace falta una
+ * tarjeta con 32 MB: -vga none -device VGA,vgamem_mb=32). `visible` contesta como un panel de 60 Hz: lo pedido no se ve hasta el retrazado */
+#include "sysinfo.h"
+#include "vmm.h"
+static int t3_antes, t3_pedida; static uint64_t t3_cuadro;
+static uint64_t t3_ahora(void) { return __builtin_ia32_rdtsc() / ((tsc_freq_mhz ? tsc_freq_mhz : 2000u) * 16670ull); }
+static int t3_visible(void) { if (t3_ahora() != t3_cuadro) t3_antes = t3_pedida; return t3_antes; }
+static void t3_ensena(int cual)
+{
+    const int v = t3_visible();
+    t3_antes = v; t3_pedida = cual; t3_cuadro = t3_ahora();
+    if (pb_alto) pt_escribe(0, PB_Y_OFF, (uint16_t)((uint32_t)cual * pb_alto));
+}
+static volatile uint32_t *t3_tercera(void)
+{
+    const uint64_t una = (uint64_t)pt_lee(0, PB_XRES) * pb_alto * 4u;
+    if (3u * una > 32ull * 1048576u || 3u * una > (uint64_t)pt_lee(0, PB_MEM_64K) * 65536ull) return 0;
+    struct fb_info fi; fb_get_info(&fi);
+    for (uint64_t i = FB_BGA_PAGINAS; i * 4096u < 3u * una; i++)      /* lo que fb_init no proyecta, con la misma cache */
+        if (vmm_map_page(FB_VIRT_ADDR + i * 4096u, fi.phys + i * 4096u, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX | (1ull << 3)) != 0) return 0;
+    return (volatile uint32_t *)(uintptr_t)(FB_VIRT_ADDR + 2u * una);
+}
+static int t3_prueba(void) { t3_antes = t3_pedida = 0; t3_cuadro = 0; return 0; }
+static const struct pantalla_cambio ctl3 = { "tarjeta Bochs, tres memorias que cambian en el retrazado (de prueba)", ctl_prepara, t3_ensena, 0, ctl_deja, t3_tercera, t3_visible, t3_prueba };
 
 int pc_bochs_activa(void)
 {
@@ -65,7 +90,7 @@ int pc_bochs_activa(void)
     if (bootfb_use_firmware() || bootinfo_disabled("cambio")) return 1;
     if (fwcfg_read_file("opt/soma/sin_cambio", fx, sizeof fx)) return 1;   /* lo mismo que soma.cambio=off, para las pruebas en QEMU (como opt/soma/x2apic) */
     if ((pt_lee(0, PB_ID) & 0xFFF0u) != 0xB0C0u) return 1;
-    fb_cambio_pon(&ctl);
+    fb_cambio_pon(fwcfg_read_file("opt/soma/cambio_tres", fx, sizeof fx) ? &ctl3 : &ctl);
     return 0;
 }
 #endif

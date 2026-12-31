@@ -201,6 +201,8 @@ extern int (*fb_barrido_reintenta)(void);          /* SOMA_904_LEER_BARRIDO: 0 =
 /* SOMA_1602_CAMBIO_BUFER: el controlador de la pantalla ofrece cambio de bufer (pantalla_ctl.h); 0 lo retira. No en el proceso del navegador */
 struct pantalla_cambio;
 void fb_cambio_pon(const struct pantalla_cambio *c);
+void fb_cambio_apagado(void);          /* SOMA_1614_INTEL_CAMBIO */
+void fb_cambio_prueba(uint32_t ms); int fb_cambio_probando(void); void fb_cambio_corta(void);
 int  fb_cambio_orden(int on);                      /* 0 o 1: lo apaga o lo enciende; otro valor: solo consulta. Devuelve 1 si esta en uso */
 uint32_t fb_ctl_texto(char *o, uint32_t cap);      /* pantalla controlador */
 uint32_t fb_cambio_comprueba(void);                /* puntos de la memoria que se ve distintos del bufer de dibujo (sin puntero ni destellos) */

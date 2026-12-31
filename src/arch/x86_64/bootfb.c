@@ -405,9 +405,11 @@ void bootfb_console_start(void)
     early_len = 0;
 }
 void bootfb_console_stop(void) { con_on = 0; con_stopped = 1; }
-void bootfb_console_resume(void) { if (con_started) { con_on = 1; if (con_splash) { con_splash = 0; pinta_negro(); } con_redraw(); } }
+void (*bootfb_vuelve)(void);                                   /* SOMA_1614_INTEL_CAMBIO: antes de escribir en la memoria del firmware, que sea la que se ve */
+void bootfb_console_resume(void) { if (bootfb_vuelve) bootfb_vuelve(); if (con_started) { con_on = 1; if (con_splash) { con_splash = 0; pinta_negro(); } con_redraw(); } }
 void bootfb_console_panic(void)
 {
+    if (bootfb_vuelve) bootfb_vuelve();                          /* SOMA_1614 */
     if (!con_started) { bootfb_console_start(); bootfb_splash_quita(); return; }
     if (con_splash) { con_splash = 0; con_on = 1; con_attr = 15; pinta_negro(); con_redraw(); return; }   /* SOMA_923_SPLASH: lo de antes del panico, a la vista */
     if (!con_on) { con_on = 1; con_attr = 15; con_clear(); }

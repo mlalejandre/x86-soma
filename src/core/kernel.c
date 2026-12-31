@@ -35,6 +35,7 @@
 #include "xhci.h"
 #include "gui.h"                                     /* SOMA_152 */
 #include "bootfb.h"                                   /* SOMA_154_T480S */
+#include "pc_intel.h"                                 /* SOMA_1614_INTEL_CAMBIO */
 #include "pc_bochs.h"                                 /* SOMA_1602_CAMBIO_BUFER */
 #include "virtio_gpu.h"                               /* SOMA_1603_VIRTIO_GPU */
 #include "i8042.h"                                     /* SOMA_155_T480S */
@@ -461,6 +462,11 @@ static void step_power(void)
     }
     {   /* SOMA_1602_CAMBIO_BUFER: en la tarjeta de QEMU, cada cuadro se vuelca en la memoria que no se ve y se ensena entero */
         if (pc_bochs_activa() == 0) kprint("Pantalla: cambio de bufer disponible (tarjeta Bochs; soma.cambio=off lo quita)\n");
+    }
+    {   /* SOMA_1614_INTEL_CAMBIO: en las Intel de generacion 9, lo mismo pero en el retrazado. Se enciende a mano */
+        int r = pc_intel_activa();
+        if (r == 0) kprint("Pantalla: cambio de bufer disponible en la grafica Intel (apagado; pantalla cambio prueba lo prueba 20 segundos)\n");
+        else if (r < -1) { kprint("Pantalla: grafica Intel sin cambio de bufer: "); kprint(pi_motivo(r)); kprint("\n"); }
     }
     {   /* SOMA_1603_VIRTIO_GPU: si hay virtio-gpu, SOMA lleva la pantalla con su controlador (modo, memoria y envio por zonas) */
         if (virtio_gpu_activa() < 0) { kprint("Pantalla: hay virtio-gpu pero no arranca ("); kprint(virtio_gpu_por_que()); kprint("): se sigue sin el\n"); }

@@ -1295,8 +1295,13 @@ int fb_medida_lee(struct barrido_medida *o)
     return o->hay != 0;
 }
 /* la copia de la zona acabo: se mide y, si era un cuadro nuevo del juego, se cuenta */
+static int fb_cb_cuadro;                                              /* SOMA_1614_INTEL_CAMBIO: este cuadro va a una memoria que no se ve */
 static void fb_barrido_despues(void)
 {
+    if (fb_cb_cuadro) {                                               /* no se cruza con el barrido: se apunta cuando ha quedado listo (la copia no se mide) */
+        if (fb_sincro_n > 0 && fb_barrido_med && fb_cuadro_pend) { fb_cuadro_pend = 0; fb_barrido_med->ini(0, 1); fb_barrido_med->fin(); fb_barrido_med->cuadro(); }
+        return;
+    }
     if (!fb_zona_ok) return;
     fb_zona_ok = 0;
     if (!fb_barrido_med) return;
@@ -1306,7 +1311,7 @@ static void fb_barrido_despues(void)
 static void fb_barrido_antes(void)
 {
     fb_zona_ok = 0;
-    if (fb_sincro_n <= 0 || !fb_barrido_espera || dirty_count <= 0) return;
+    if (fb_sincro_n <= 0 || !fb_barrido_espera || dirty_count <= 0 || fb_cb_cuadro) return;   /* SOMA_1614: con cambio de bufer no hay nada que esperar */
     int32_t y0 = 0x7FFFFFFF, y1 = -1;
     for (int i = 0; i < dirty_count; ++i) { if (dirty_rects[i].y0 < y0) y0 = dirty_rects[i].y0; if (dirty_rects[i].y1 > y1) y1 = dirty_rects[i].y1; }
     if (y1 <= y0) return;
@@ -1418,11 +1423,12 @@ void fb_present(void)
 #include "pantalla_ctl.h"
 static const struct pantalla_cambio *cb_ctl;
 static int cb_quiere = 1, cb_modo, cb_motivo;                         /* cb_modo: 0 sin probar con esta resolucion, 1 en uso, -1 no se pudo (cb_motivo) */
-static volatile uint32_t *cb_mem[2];
+static volatile uint32_t *cb_mem[CB_MEMS]; static int cb_fin; static uint64_t cb_hasta;   /* SOMA_1614: cb_fin = volver a la primera y dejarlo; cb_hasta = la prueba acaba sola (ms) */
 static struct cb_estado cb_e;
-static int cb_ipunt[2] = { -1, -1 };                                  /* donde esta el puntero en lo pintado encima de cada memoria */
+static int cb_ipunt[CB_MEMS] = { -1, -1, -1 };                                  /* donde esta el puntero en lo pintado encima de cada memoria */
 static uint32_t cb_cambios, cb_directos, cb_esperas;
 void fb_cambio_pon(const struct pantalla_cambio *c) { cb_ctl = c; cb_modo = 0; }
+void fb_cambio_apagado(void) { cb_quiere = 0; }                       /* SOMA_1614: ofrecido, pero hasta que se pida (pantalla cambio prueba | on) no se usa */
 static int fb_liso_sobra(void) { return cb_modo > 0 && cb_quiere; }   /* SOMA_1610 */
 /* SOMA_1603_VIRTIO_GPU: salida propia (pantalla_ctl.h). sal_on = el modo puesto es el suyo: fb_vram es su memoria y tras cada volcado
  * se le dice que zonas han cambiado (las del cuadro y lo que se pinta encima). */
@@ -1470,7 +1476,14 @@ static int cb_puede(void)
         int r = cb_ctl->prepara ? cb_ctl->prepara(fb_cur_w, fb_cur_h, &a, &b) : -1;
         if (r == 0 && (a != fb_vram || !b || !cb_ctl->ensena)) { if (cb_ctl->deja) cb_ctl->deja(); r = -90; }
         if (r != 0) { cb_modo = -1; cb_motivo = r; return 0; }
-        cb_mem[0] = a; cb_mem[1] = b; cb_inicia(&cb_e); cb_ipunt[0] = cb_ipunt[1] = -1; cb_modo = 1;
+        cb_mem[0] = a; cb_mem[1] = b; cb_mem[2] = cb_ctl->tercera && cb_ctl->visible ? cb_ctl->tercera() : 0;
+        if (cb_ctl->prueba) {                                         /* SOMA_1614: la misma imagen en todas, y que el panel las ensene una a una */
+            for (int k = 1; k < CB_MEMS; k++) if (cb_mem[k]) for (uint32_t y = 0; y < fb_cur_h; y++) fast_copy_span(cb_mem[k] + y * fb_cur_w, fb_backbuffer + y * fb_cur_w, (int32_t)fb_cur_w);
+            r = cb_ctl->prueba();
+            if (r != 0) { if (cb_ctl->deja) cb_ctl->deja(); cb_modo = -1; cb_motivo = r; cb_hasta = 0; return 0; }
+        }
+        cb_inicia_n(&cb_e, cb_mem[2] ? 3 : 2); for (int k = 0; k < CB_MEMS; k++) cb_ipunt[k] = -1;
+        cb_modo = 1;
     }
     return 1;
 }
@@ -1478,11 +1491,43 @@ static int cb_puede(void)
 static void cb_suelta(void)
 {
     if (cb_modo > 0) { if (cb_ctl && cb_ctl->deja) cb_ctl->deja(); fb_vram = cb_mem[0]; }
-    cb_modo = 0;
+    cb_modo = 0; cb_fin = 0;
 }
+/* SOMA_1614_INTEL_CAMBIO: a que memoria va este cuadro. Con dos, a la otra. Con tres, a una que ni se ve ni esta pedida. Para dejarlo, a la
+ * primera (esperando, como mucho dos cuadros, a que el panel la suelte) */
+static int cb_elige(void)
+{
+    if (cb_e.n == 2) return 1 - cb_e.frente;
+    if (cb_fin) {
+        const uint64_t t0 = timer_get_uptime_ms();
+        while (cb_ctl->visible() == 0 && timer_get_uptime_ms() - t0 < 40u) { cb_esperas++; thread_yield(); }
+        return 0;
+    }
+    return cb_libre(&cb_e, cb_ctl->visible());
+}
+/* dejarlo sin pasar por un cuadro normal: se vuelve a la primera y se repinta entera. Con la llave de la pantalla puesta */
+static void cb_corta(void)
+{
+    if (cb_modo > 0) { if (cb_ctl && cb_ctl->deja) cb_ctl->deja(); fb_vram = cb_mem[0]; cursor_drawn_visible = 0; vg_calla++; fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h); vg_calla--; }
+    cb_modo = 0; cb_quiere = 0; cb_fin = 0; cb_hasta = 0;
+}
+/* al empezar cada volcado: si se ha acabado la prueba o se ha pedido dejarlo. Lo normal es que el cuadro siguiente vaya a la primera
+ * (cb_elige); si ya esta en ella, o si ahora mismo no se vuelca asi (la escala de Ajustes, la lupa...), se corta aqui */
+static void cb_plazo(void)
+{
+    if (cb_hasta && timer_get_uptime_ms() >= cb_hasta) { cb_hasta = 0; if (cb_modo > 0) cb_fin = 1; else cb_quiere = 0; }
+    if (cb_modo > 0 && cb_fin && (cb_e.frente == 0 || !cb_puede())) cb_corta();
+}
+/* el hilo de la prueba, si el escritorio ha dejado de volcar */
+void fb_cambio_corta(void) { vram_toma(); cb_corta(); vram_suelta(); }
+/* pantalla cambio prueba: encendido solo durante ms; despues se apaga y se vuelve a la primera memoria. pantalla cambio on lo deja puesto */
+int fb_cambio_probando(void) { return cb_hasta != 0; }
+void fb_cambio_prueba(uint32_t ms) { if (cb_modo < 0) cb_modo = 0; cb_quiere = 1; cb_fin = 0; cb_hasta = timer_get_uptime_ms() + ms; }
 /* pantalla cambio [on|off]: 0 o 1 lo apaga o lo enciende; otro valor solo consulta. Devuelve 1 si esta en uso */
 int fb_cambio_orden(int on)
 {
+    if (on == 0 || on == 1) cb_hasta = 0;
+    if (on == 0 && cb_quiere && cb_modo > 0 && cb_e.n == 3) { cb_fin = 1; fb_present_full(); }   /* SOMA_1614: el ultimo cuadro, a la primera memoria */
     if (on == 0 || on == 1) { cb_quiere = on; if (on && cb_modo < 0) cb_modo = 0; }
     return cb_quiere && cb_modo > 0;
 }
@@ -1543,7 +1588,7 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
         if ((1u << i) == PC_CAMBIO && cb_ctl && !sal_on) {
             ct_s(o, cap, &p, " ("); ct_s(o, cap, &p, cb_ctl->nombre ? cb_ctl->nombre : "?"); ct_s(o, cap, &p, "): ");
             if (!cb_quiere) ct_s(o, cap, &p, "apagado (pantalla cambio on)");
-            else if (cb_modo > 0) ct_s(o, cap, &p, fb_sc_on ? "en espera (con la escala de Ajustes se vuelca en la que se ve)" : "en uso");
+            else if (cb_modo > 0) ct_s(o, cap, &p, fb_sc_on ? "en espera (con la escala de Ajustes se vuelca en la que se ve)" : cb_e.n == 3 ? "en uso, con tres memorias" : "en uso");
             else if (cb_modo < 0) { ct_s(o, cap, &p, "no se pudo con esta resolucion (motivo "); ct_n(o, cap, &p, cb_motivo); ct_s(o, cap, &p, ")"); }
             else ct_s(o, cap, &p, "aun sin usar");
             ct_s(o, cap, &p, "; "); ct_n(o, cap, &p, cb_cambios); ct_s(o, cap, &p, " cuadros cambiados, "); ct_n(o, cap, &p, cb_directos); ct_s(o, cap, &p, " directos a la que se ve, ");
@@ -1558,6 +1603,9 @@ uint32_t fb_ctl_texto(char *o, uint32_t cap)
 static void fb_present_real(void)
 {
     fb_presents++;
+#ifndef SOMA_WEBSVC
+    cb_plazo();                                                       /* SOMA_1614_INTEL_CAMBIO */
+#endif
 #ifndef SOMA_WEBSVC
     med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */
 #endif
@@ -1611,10 +1659,12 @@ static void fb_present_real(void)
             if (cb_ctl->listo) for (int i = 0; i < 4000 && !cb_ctl->listo(); i++) { cb_esperas++; thread_yield(); }   /* la de atras aun se esta viendo */
             struct cb_rect suyos[FB_MAX_DIRTY_RECTS];
             for (int i = 0; i < dirty_count; i++) { suyos[i].x0 = dirty_rects[i].x0; suyos[i].y0 = dirty_rects[i].y0; suyos[i].x1 = dirty_rects[i].x1; suyos[i].y1 = dirty_rects[i].y1; }
-            cb_atras = cb_empieza(&cb_e, suyos, dirty_count, (int32_t)fb_cur_w, (int32_t)fb_cur_h, cb_dano, 0);
+            cb_atras = cb_elige();                                   /* SOMA_1614 */
+            cb_empieza_en(&cb_e, cb_atras, suyos, dirty_count, (int32_t)fb_cur_w, (int32_t)fb_cur_h, cb_dano, 0);
             cb_ipunt[cb_atras] = -1;
             fb_vram = cb_mem[cb_atras];
         } else if (cb_modo > 0) { cb_directo(&cb_e); cb_directos++; }
+        fb_cb_cuadro = cb_atras >= 0;
         sal_n = 0;                                                    /* SOMA_1603_VIRTIO_GPU: las zonas que se van a copiar */
         if (sal_on) for (int i = 0; i < dirty_count; i++) sal_mas(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1 - dirty_rects[i].x0, dirty_rects[i].y1 - dirty_rects[i].y0);
 #endif
@@ -1700,7 +1750,8 @@ static void fb_present_real(void)
             }
             cb_ctl->ensena(cb_atras);
             cb_acaba(&cb_e, cb_atras);
-            cb_cambios++;
+            cb_cambios++; fb_cb_cuadro = 0;
+            if (cb_fin && cb_atras == 0) { cb_modo = 0; cb_quiere = 0; cb_fin = 0; }   /* SOMA_1614: ya esta todo en la primera: como si nunca se hubiera usado */
         }
         if (sal_on) {                                                 /* SOMA_1603_VIRTIO_GPU: lo copiado y lo pintado encima, al controlador */
             for (int i = 0; i < FB_HALOS; i++) {

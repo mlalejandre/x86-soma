@@ -118,6 +118,7 @@ OBJS_ARCH += $(BUILD)/backlight.o   # SOMA_168_T480S: brillo del panel (PWM del 
 OBJS_ARCH += $(BUILD)/barrido.o     # SOMA_885_SIN_DESGARRO: la linea que barre la pantalla (grafica Intel)
 OBJS_ARCH += $(BUILD)/gpu_sonda.o   # SOMA_1600_GPU_SONDA: sonda de la grafica Intel, solo lectura (pantalla grafica)
 OBJS_ARCH += $(BUILD)/pc_bochs.o    # SOMA_1602_CAMBIO_BUFER: controlador de la tarjeta de QEMU (cambio de bufer)
+OBJS_ARCH += $(BUILD)/pc_intel.o    # SOMA_1614_INTEL_CAMBIO: cambio de bufer en las graficas Intel de generacion 9
 OBJS_ARCH += $(BUILD)/virtio_pci.o $(BUILD)/virtio_gpu.o   # SOMA_1603_VIRTIO_GPU: transporte virtio moderno y controlador de pantalla virtio-gpu
 OBJS_ARCH += $(BUILD)/e1000e.o $(BUILD)/netmgr.o   # SOMA_170_T480S: Ethernet Intel (I219) y gestor de red (DHCP automatico)
 OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel 8265 (firmware como modulo de GRUB)
@@ -1467,6 +1468,7 @@ test:
 	@echo "[prueba] test_sin_cable_1609"; if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then $(HOST_CC) $(TEST_CFLAGS) -Wno-unused-function -DPLATFORM_X86 -Isrc -Isrc/core -Isrc/drivers -Isrc/net -Isrc/arch/x86_64 -Isrc/ui -Isrc/fs -Itests tests/test_sin_cable_1609.c -o build/tests/test_sin_cable_1609 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sin_cable_1609; else echo "== test_sin_cable_1609: solo en x86_64: SE OMITE"; fi   # SOMA_1609_SIN_CABLE: sin enlace y con la cola llena, enviar falla en el acto
 	@echo "[prueba] test_liso_1610"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/drivers tests/test_liso_1610.c -o build/tests/test_liso_1610 && ./build/tests/test_liso_1610   # SOMA_1610_ARRASTRE_LISO: la copia no se cruza con el barrido
 	@echo "[prueba] test_raton_quieto_1613"; python3 tests/test_raton_quieto_1613.py   # SOMA_1613_RATON_QUIETO: pasear el puntero no repinta la ventana
+	@echo "[prueba] test_intel_cambio_1614"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/arch/x86_64 -Isrc/drivers tests/test_intel_cambio_1614.c -o build/tests/test_intel_cambio_1614 && ./build/tests/test_intel_cambio_1614   # SOMA_1614_INTEL_CAMBIO: el controlador de la Intel con una grafica simulada
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	@echo "[prueba] test_emu_ritmo_795"; $(HOST_CC) $(TEST_CFLAGS) tests/test_emu_ritmo_795.c -o build/tests/test_emu_ritmo_795 && ./build/tests/test_emu_ritmo_795   # SOMA_795_RITMO: el ritmo con sonido
 	@echo "[prueba] test_esc_medida_800"; $(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST -Isrc/ui -Isrc/core tests/test_esc_medida_800.c src/ui/esc_medida.c src/core/medidas.c -o build/tests/test_esc_medida_800 && ./build/tests/test_esc_medida_800   # SOMA_800_ESCRITORIO_MEDIR: escritorio medir

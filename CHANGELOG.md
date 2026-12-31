@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1614_INTEL_CAMBIO -->
+### Cambio de búfer en la gráfica Intel, apagado hasta probarlo (1614)
+
+- La gráfica del T480s puede enseñar cada fotograma entero, en el refresco del panel, con tres memorias: sin cortes en el escritorio, los juegos ni el vídeo, y sin esperas.
+- Viene apagado. `pantalla cambio prueba` lo enciende 20 segundos y vuelve solo; `pantalla cambio on` lo deja puesto. Falta probarlo en el T480s.
+- Comprueba la gráfica antes de tocar nada y, si el panel no obedece, vuelve a como estaba.
+- Ver [docs/PARCHE_1614_INTEL_CAMBIO.md](docs/PARCHE_1614_INTEL_CAMBIO.md).
+
 <!-- SOMA_1613_RATON_QUIETO -->
 ### Pasear el puntero no repinta la ventana (1613)
 

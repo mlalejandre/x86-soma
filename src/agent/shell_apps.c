@@ -364,6 +364,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 
 #if defined(__x86_64__)
 #include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
+#include "pc_intel.h"                                                /* SOMA_1614_INTEL_CAMBIO */
 #include "gpu_sonda.h"                                               /* SOMA_1600_GPU_SONDA */
 #include "virtio_gpu.h"                                              /* SOMA_1603_VIRTIO_GPU */
 /* SOMA_154_T480S: "pantalla" */
@@ -382,7 +383,8 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
     }
     if (args && args[0] == 'c' && args[1] == 'o' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1602_CAMBIO_BUFER: "pantalla controlador" */
         static char d[1300]; uint32_t n = fb_ctl_texto(d, sizeof d);
-        if (n < sizeof d) (void)virtio_gpu_texto(d + n, (uint32_t)sizeof d - n);   /* SOMA_1603_VIRTIO_GPU */
+        if (n < sizeof d) n += virtio_gpu_texto(d + n, (uint32_t)sizeof d - n);   /* SOMA_1603_VIRTIO_GPU */
+        if (n < sizeof d) (void)pc_intel_texto(d + n, (uint32_t)sizeof d - n);    /* SOMA_1614_INTEL_CAMBIO */
         kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     if (args && args[0] == 'p' && args[1] == 'u' && args[2] == 'n' && args[3] == 't') {   /* SOMA_1604_PUNTERO: "pantalla puntero [on|off]" */
@@ -402,6 +404,12 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
             soma_str_put(d, sizeof d, &k, "pantalla cambio comprueba: "); soma_str_put_dec(d, sizeof d, &k, mal);
             soma_str_put(d, sizeof d, &k, fb_cambio_orden(-1) ? " puntos distintos (con cambio de bufer)\n" : " puntos distintos (sin cambio de bufer)\n");
             kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
+        }
+        if (studio_pal(q, "prueba")) {                                  /* SOMA_1614_INTEL_CAMBIO: 20 segundos y vuelve solo */
+            pc_cambio_prueba_async(); fb_present_full();
+            const char *t = fb_cambio_orden(-1) ? "pantalla cambio prueba: en uso durante 20 segundos; despues vuelve solo (pantalla cambio on lo deja puesto)\n"
+                                                : "pantalla cambio prueba: no se ha podido (pantalla controlador dice por que); la pantalla sigue como estaba\n";
+            kprint(t); soma_str_put(out_buf, max_out, &p, t); return 1;
         }
         const int pide = studio_pal(q, "on") ? 1 : studio_pal(q, "off") ? 0 : -1;
         (void)fb_cambio_orden(pide);

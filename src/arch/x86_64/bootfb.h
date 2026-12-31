@@ -35,6 +35,7 @@ int  bootinfo_mmap_next(uint32_t *it, uint64_t *base, uint64_t *len, uint32_t *t
 
 const struct bootfb_info *bootfb_get(void);
 int  bootfb_use_firmware(void);                     /* 1 = usar la pantalla del firmware (y no BGA) */
+extern void (*bootfb_vuelve)(void);                /* SOMA_1614_INTEL_CAMBIO: con cambio de bufer, vuelve a ensenar la memoria del firmware (panico) */
 int  bootfb_map(void);                              /* proyecta el framebuffer en FB_VIRT_ADDR (combinacion de escritura) */
 int  bootfb_swap_rb(void);                          /* 1 si el rojo esta en los bits bajos (RGBX) */
 

@@ -54,6 +54,7 @@ def arranca(td, nombre, ordenes, fin, fotos=(), extra=()):
         p.kill(); p.wait()
     return t, hechas
 
+AVISO = (600, 940, 1320, 1040)                                         # SOMA_1614: el aviso de "Medida acabada" del banco (1608), que sigue en las tres ultimas fotos: su borde suavizado se repinta sobre si mismo
 LOGO = (0, 0, 64, 48)                                                 # el logotipo de la barra gira siempre: esa esquina no se compara
 def distintos(a, b):
     """puntos distintos entre dos fotos PPM (P6) del mismo tamano, sin contar la esquina del logotipo; -1 si no se pueden comparar"""
@@ -67,7 +68,7 @@ def distintos(a, b):
         u, v = x[1][f * 3 * w:(f + 1) * 3 * w], y[1][f * 3 * w:(f + 1) * 3 * w]
         if u == v: continue
         for i in range(w):
-            if u[3 * i:3 * i + 3] != v[3 * i:3 * i + 3] and not (LOGO[0] <= i < LOGO[2] and LOGO[1] <= f < LOGO[3]): n += 1
+            if u[3 * i:3 * i + 3] != v[3 * i:3 * i + 3] and not any(z[0] <= i < z[2] and z[1] <= f < z[3] for z in (LOGO, AVISO)): n += 1
     return n
 
 def bloques(t, orden):

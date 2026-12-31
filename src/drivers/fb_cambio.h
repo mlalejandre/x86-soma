@@ -16,58 +16,87 @@ struct cb_rect { int32_t x0, y0, x1, y1; };
 #define CB_PEND  64                 /* lo que cambio en el cuadro anterior (fb.c junta como mucho 48 rectangulos) */
 #define CB_SOBRE 32                 /* lo pintado encima de cada memoria: el puntero y cuatro tiras por destello */
 
+/* SOMA_1614_INTEL_CAMBIO: hasta TRES memorias. Con dos, si el cambio no se ve hasta el retrazado (una grafica de verdad), un segundo cuadro
+ * en el mismo refresco tendria que esperar. Con tres nunca: una se ve, otra esta pedida y la tercera esta libre; el panel ensena la ultima
+ * pedida. Por eso cada memoria lleva su propia lista de lo que le falta (`pend`), y no solo lo del cuadro anterior. */
+#define CB_MEMS 3
 struct cb_estado {
-    int frente;                     /* cual de las dos se ve: 0 o 1 */
-    int al_dia;                     /* 1 = a la de atras solo le falta `pend`; 0 = hay que rehacerla entera */
-    int al_dia_sig;                 /* como quedara la que ahora se ve cuando pase a ser la de atras */
-    int npend, nsig;
-    struct cb_rect pend[CB_PEND], sig[CB_PEND];
-    int nsobre[2], lleno[2];        /* lleno: `sobre` se quedo corta en esa memoria: se rehace entera */
-    struct cb_rect sobre[2][CB_SOBRE];
+    int n;                          /* cuantas memorias: 2 o 3 */
+    int frente;                     /* la ultima que se ha pedido ensenar */
+    int al_dia[CB_MEMS];            /* 1 = a esa solo le falta su `pend`; 0 = hay que rehacerla entera */
+    int npend[CB_MEMS];
+    struct cb_rect pend[CB_MEMS][CB_PEND];
+    int nsobre[CB_MEMS], lleno[CB_MEMS];        /* lleno: `sobre` se quedo corta en esa memoria: se rehace entera */
+    struct cb_rect sobre[CB_MEMS][CB_SOBRE];
 };
 typedef void (*cb_dano_fn)(void *ctx, int32_t x, int32_t y, int32_t w, int32_t h);
 
-static inline void cb_inicia(struct cb_estado *e)
+static inline void cb_inicia_n(struct cb_estado *e, int n)
 {
-    e->frente = 0; e->al_dia = 0; e->al_dia_sig = 0; e->npend = 0; e->nsig = 0;
-    e->nsobre[0] = e->nsobre[1] = 0;
-    e->lleno[0] = e->lleno[1] = 1;                  /* de lo pintado encima hasta ahora no hay cuenta: las dos se rehacen enteras la primera vez */
+    e->n = n < 2 ? 2 : n > CB_MEMS ? CB_MEMS : n; e->frente = 0;
+    for (int i = 0; i < CB_MEMS; i++) { e->al_dia[i] = 0; e->npend[i] = 0; e->nsobre[i] = 0; e->lleno[i] = 1; }   /* de lo pintado encima hasta ahora no hay cuenta: se rehacen enteras la primera vez */
 }
-
-/* Empieza un cuadro que va a la memoria de atras. `suyos` (n): lo que ha cambiado en el dibujo desde el cuadro anterior. Llama a
- * `dano` con lo que hay que copiar ADEMAS para que la de atras quede igual que el dibujo. Devuelve cual es la de atras (0 o 1). */
+static inline void cb_inicia(struct cb_estado *e) { cb_inicia_n(e, 2); }
+static inline int cb_dentro(const struct cb_rect *a, const struct cb_rect *b) { return a->x0 >= b->x0 && a->y0 >= b->y0 && a->x1 <= b->x1 && a->y1 <= b->y1; }   /* a cabe en b */
+static inline void cb_falta(struct cb_estado *e, int m, const struct cb_rect *r)
+{
+    if (!e->al_dia[m]) return;
+    for (int i = 0; i < e->npend[m]; i++) {
+        if (cb_dentro(r, &e->pend[m][i])) return;
+        if (cb_dentro(&e->pend[m][i], r)) { e->pend[m][i] = *r; return; }
+    }
+    if (e->npend[m] >= CB_PEND) { e->al_dia[m] = 0; e->npend[m] = 0; return; }
+    e->pend[m][e->npend[m]++] = *r;
+}
+/* en cual se escribe el cuadro siguiente. vivo: la que el panel esta ensenando ahora (-1 = no se sabe). Nunca la pedida ni la que se ve; si
+ * hay dos libres, la que menos trabajo da */
+static inline int cb_libre(const struct cb_estado *e, int vivo)
+{
+    int k = -1;
+    if (e->n == 2) return 1 - e->frente;
+    for (int i = 0; i < e->n; i++) {
+        if (i == e->frente || i == vivo) continue;
+        if (k < 0 || (e->al_dia[i] && (!e->al_dia[k] || e->npend[i] < e->npend[k]))) k = i;
+    }
+    return k;
+}
+/* Empieza un cuadro que va a la memoria `atras`. `suyos` (n): lo que ha cambiado en el dibujo desde el cuadro anterior (n < 0: no se sabe).
+ * Llama a `dano` con lo que hay que copiar ADEMAS para que esa memoria quede igual que el dibujo, y apunta lo de este cuadro a las demas */
+static inline void cb_empieza_en(struct cb_estado *e, int atras, const struct cb_rect *suyos, int n, int32_t ancho, int32_t alto, cb_dano_fn dano, void *ctx)
+{
+    for (int m = 0; m < e->n; m++) {
+        if (m == atras) continue;
+        if (n < 0 || n > CB_PEND) { e->al_dia[m] = 0; e->npend[m] = 0; continue; }
+        for (int i = 0; i < n; i++) cb_falta(e, m, &suyos[i]);
+    }
+    if (!e->al_dia[atras] || e->lleno[atras]) dano(ctx, 0, 0, ancho, alto);
+    else {
+        for (int i = 0; i < e->npend[atras]; i++) { const struct cb_rect *r = &e->pend[atras][i]; dano(ctx, r->x0, r->y0, r->x1 - r->x0, r->y1 - r->y0); }
+        for (int i = 0; i < e->nsobre[atras]; i++) { const struct cb_rect *r = &e->sobre[atras][i]; dano(ctx, r->x0, r->y0, r->x1 - r->x0, r->y1 - r->y0); }
+    }
+    e->npend[atras] = 0; e->nsobre[atras] = 0; e->lleno[atras] = 0;      /* al copiarle todo eso queda limpia: lo de encima se apunta otra vez al pintarlo */
+}
+/* con dos memorias: la de atras es la otra. Devuelve cual es */
 static inline int cb_empieza(struct cb_estado *e, const struct cb_rect *suyos, int n, int32_t ancho, int32_t alto, cb_dano_fn dano, void *ctx)
 {
     const int atras = 1 - e->frente;
-    /* lo de este cuadro se guarda ANTES de mezclarlo con lo pendiente: es lo que le faltara a la que ahora se ve */
-    if (n >= 0 && n <= CB_PEND) { for (int i = 0; i < n; i++) e->sig[i] = suyos[i]; e->nsig = n; e->al_dia_sig = 1; }
-    else { e->nsig = 0; e->al_dia_sig = 0; }
-    if (!e->al_dia || e->lleno[atras]) dano(ctx, 0, 0, ancho, alto);
-    else {
-        for (int i = 0; i < e->npend; i++) dano(ctx, e->pend[i].x0, e->pend[i].y0, e->pend[i].x1 - e->pend[i].x0, e->pend[i].y1 - e->pend[i].y0);
-        for (int i = 0; i < e->nsobre[atras]; i++) {
-            const struct cb_rect *r = &e->sobre[atras][i];
-            dano(ctx, r->x0, r->y0, r->x1 - r->x0, r->y1 - r->y0);
-        }
-    }
-    e->nsobre[atras] = 0; e->lleno[atras] = 0;      /* al copiarle todo eso queda limpia: lo de encima se apunta otra vez al pintarlo */
+    cb_empieza_en(e, atras, suyos, n, ancho, alto, dano, ctx);
     return atras;
 }
 /* se ha pintado algo encima de esa memoria sin tocar el dibujo (el puntero, un destello) */
 static inline void cb_sobre(struct cb_estado *e, int cual, int32_t x, int32_t y, int32_t w, int32_t h)
 {
-    if (w <= 0 || h <= 0 || cual < 0 || cual > 1) return;
+    if (w <= 0 || h <= 0 || cual < 0 || cual >= e->n) return;
     if (e->nsobre[cual] >= CB_SOBRE) { e->lleno[cual] = 1; return; }
     struct cb_rect *r = &e->sobre[cual][e->nsobre[cual]++];
     r->x0 = x; r->y0 = y; r->x1 = x + w; r->y1 = y + h;
 }
 /* el cuadro esta entero en la de atras y se ha pedido ensenarla: pasa a ser la que se ve */
-static inline void cb_acaba(struct cb_estado *e, int atras)
+static inline void cb_acaba(struct cb_estado *e, int atras) { e->frente = atras; e->al_dia[atras] = 1; }
+/* un cuadro se ha volcado directamente a la que se ve (escala, accesibilidad, un programa a pantalla completa): las otras pierden la cuenta */
+static inline void cb_directo(struct cb_estado *e)
 {
-    e->frente = atras;
-    e->npend = e->nsig; for (int i = 0; i < e->nsig; i++) e->pend[i] = e->sig[i];
-    e->al_dia = e->al_dia_sig;
+    for (int m = 0; m < e->n; m++) if (m != e->frente) { e->al_dia[m] = 0; e->npend[m] = 0; }
+    e->lleno[e->frente] = 1;                                          /* y lo pintado encima de la que se ve, tampoco se apunta */
 }
-/* un cuadro se ha volcado directamente a la que se ve (escala, accesibilidad, un programa a pantalla completa): la otra pierde la cuenta */
-static inline void cb_directo(struct cb_estado *e) { e->al_dia = 0; e->lleno[e->frente] = 1; }   /* y lo pintado encima de la que se ve, tampoco se apunta */
 #endif

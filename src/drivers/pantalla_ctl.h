@@ -31,6 +31,11 @@ struct pantalla_cambio {
     void (*ensena)(int cual);       /* pide ensenar la 0 o la 1 (puede no verse hasta el retrazado siguiente) */
     int  (*listo)(void);            /* 1 = lo ultimo pedido ya se ve: se puede escribir en la otra. 0 = aun no. Sin funcion: siempre */
     void (*deja)(void);             /* vuelve a ensenar la primera */
+    /* SOMA_1614_INTEL_CAMBIO: opcionales, para las graficas que cambian en el retrazado. Con `tercera` y `visible` se usan tres memorias y
+     * no se espera nunca: siempre hay una que ni se ve ni esta pedida */
+    volatile uint32_t *(*tercera)(void);   /* tras prepara: la tercera memoria, o 0 */
+    int  (*visible)(void);          /* cual ensena el panel ahora mismo (-1 = no se sabe) */
+    int  (*prueba)(void);           /* tras prepara, con la misma imagen en todas: las ensena una a una y comprueba que el panel obedece. 0 = bien */
 };
 
 /* SOMA_1603_VIRTIO_GPU: salida propia. El controlador pone el modo y la memoria de la pantalla (no la del firmware ni la de la tarjeta
