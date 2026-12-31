@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1338_MEDIDAS -->
+### Con zoom, las webs se colocan bien (1338)
+
+- Al ampliar una web (con los dedos o con Ctrl +), los carruseles, menús y ventanas emergentes que se colocan con JavaScript salían fuera de sitio o el doble de grandes. Ahora se colocan igual que sin ampliar.
+
 <!-- SOMA_1337_ANCLA -->
 ### La pinza ya no se va de sitio (1337)
 

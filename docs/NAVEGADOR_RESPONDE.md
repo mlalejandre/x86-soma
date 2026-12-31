@@ -32,7 +32,7 @@ Mientras dura una tarea la página no atiende al ratón ni al teclado. Un cuadro
 | 5 | **Mitad de memoria en JavaScript**: valores de 8 bytes (paso D1 de [NAVEGADOR_JAVASCRIPT.md](NAVEGADOR_JAVASCRIPT.md)) | |
 | 6 | **Un proceso por pestaña**: una pestaña atascada o caída no toca a las demás, las de fondo ejecutan sus scripts y cerrar una devuelve su memoria | |
 
-Aparte, a petición del autor: pinza de dos dedos en la pantalla táctil para ampliar y reducir: hecha en el [1334](PARCHE_1334_PINZA.md). Las cabeceras fijas, que se ampliaban pegadas a la esquina, se quedan atrás desde el [1335](PARCHE_1335_FIJOS.md). Con zoom todo crece igual desde el [1336](PARCHE_1336_ZOOM_ENTERO.md), y en las páginas largas la pinza ya no se va de sitio desde el [1337](PARCHE_1337_ANCLA.md). Queda una cosa: los scripts que colocan cosas con medidas en píxeles se equivocan con la página ampliada (igual que ya pasaba con Ctrl +).
+Aparte, a petición del autor: pinza de dos dedos en la pantalla táctil para ampliar y reducir: hecha en el [1334](PARCHE_1334_PINZA.md). Las cabeceras fijas, que se ampliaban pegadas a la esquina, se quedan atrás desde el [1335](PARCHE_1335_FIJOS.md). Con zoom todo crece igual desde el [1336](PARCHE_1336_ZOOM_ENTERO.md), y en las páginas largas la pinza ya no se va de sitio desde el [1337](PARCHE_1337_ANCLA.md). Los scripts miden y colocan bien con la página ampliada desde el [1338](PARCHE_1338_MEDIDAS.md).
 
 ## Cómo se busca un fallo de «a veces»
 

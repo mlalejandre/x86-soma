@@ -144,6 +144,16 @@ struct lin { int64_t px, pct; int scalar; int64_t sc; int8_t cuad, ang; };   /* 
  * se pintan a 150 % para imprimir y exportar a PDF con nitidez: todo el CSS escala igual, como el zoom de un navegador. */
 int g_wc_zoom = 100;
 int (*g_wc_zoom_owner)(void);            /* si esta puesto, la escala solo vale en el hilo que la pidio (el navegador sigue a 100 %) */
+int wc_js_crudo;
+int wc_medida(void) { return g_wc_zoom == 100 || (g_wc_zoom_owner && !g_wc_zoom_owner()) ? 100 : g_wc_zoom; }
+int wc_de_css(int v) { const int z = wc_medida(); if (z == 100 || wc_js_crudo) return v; const int64_t a = v < 0 ? -(int64_t)v : v, r = (a * z + 50) / 100; return (int)(v < 0 ? -r : r); }
+/* el numero entero de pixeles que da esos puntos; si no lo da ninguno, el siguiente (lo que mide y se pone a si mismo no encoge) */
+int wc_a_css(int v)
+{
+    const int z = wc_medida(); if (z == 100 || wc_js_crudo) return v;
+    const int64_t a = v < 0 ? -(int64_t)v : v; int64_t c = (a * 100 + z / 2) / z; if ((c * z + 50) / 100 != a) c = (a * 100 + z - 1) / z;
+    return (int)(v < 0 ? -c : c);
+}
 #define WZ(v) ((g_wc_zoom == 100 || (g_wc_zoom_owner && !g_wc_zoom_owner())) ? (int64_t)(v) : (int64_t)(v) * g_wc_zoom / 100)
 static int unit_len(const char *p, uint32_t n)
 {
@@ -1078,7 +1088,7 @@ static void apply_espacio(struct actx *a, const char *v, uint32_t vl, int32_t *o
         memcpy(b, v, vl); b[vl] = 0; const char *c = b; if (is_kw(v, vl, "normal")) *o = 0;
         else if (vl > 2 && vl < 24 && (wu_strieq(b + vl - 2, "em") || wu_strieq(b + vl - 2, "px")) && b[vl - 3] <= '9' && b[vl - 3] >= '0') {   /* -0.0125em: con todos sus decimales */
             const char *z = 0; f64 x = f64_parse(b, &z); if (z != b + vl - 2) return;
-            x = f64_mul(x, f64_from_i64(1024 * (int64_t)(wu_lower(b[vl - 2]) == 'e' ? a->lc.font_px : WZ(1)))); int64_t m = f64_to_i64(f64_floor(f64_add(x, 0x3FE0000000000000ULL))); *o = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
+            x = f64_mul(x, f64_from_i64(wu_lower(b[vl - 2]) == 'e' ? 1024 * (int64_t)a->lc.font_px : WZ(1024) /* SOMA_1338: WZ(1) no crecia hasta el 200 % */)); int64_t m = f64_to_i64(f64_floor(f64_add(x, 0x3FE0000000000000ULL))); *o = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
         else if (calc_val(&c, b + vl, &a->lc, &q, 0) && !(q.scalar && q.sc)) { int64_t m = (q.px + q.pct * a->lc.font_px / 100000) * 1024; m = (m + (m < 0 ? -500 : 500)) / 1000; *o = (int32_t)(m > 1024000 ? 1024000 : m < -1024000 ? -1024000 : m); }
 }
 /* SOMA_1319: color-scheme: normal es 0; con los dos, el que quiera el usuario (g_wc_oscuro) */

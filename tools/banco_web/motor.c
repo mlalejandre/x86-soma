@@ -806,13 +806,15 @@ static int real(int argc, char **argv)
         if (k == 'D') { char q[40]; unsigned d = 0; for (;;) { snprintf(q, sizeof q, "__diag(%u)", d); r[0] = 0; wp_eval_js(P, q, r, sizeof r); if (!r[0]) break; fputs(r, stdout); d += (unsigned)strlen(r); } }
         else if (k == 'M') printf("memoria: documento %u KB, textos %u KB, nodos %u, sueltos %u, estilos libres %u, maquetacion %u KB\n", (unsigned)(P->doc->ar.total >> 10), P->doc->cad_b >> 10, P->doc->nodes, P->doc->tira[2].n, P->doc->tira[3].n, P->lay ? (unsigned)(P->lay->ar.total >> 10) : 0);   /* SOMA_980 */
         else if (k == 'y') { wp_scroll_by(P, 0, atoi(v)); corre(50); }
+        else if (k == 'B') { wp_zoom(P, atoi(v), 0, 0, 0, 0); corre(250); }      /* SOMA_1338: -B por ciento: el zoom de Ctrl + */
+        else if (k == 'C') wc_js_crudo = atoi(v);                     /* SOMA_1338: -C 1: los scripts leen puntos de pantalla, sin el zoom (para medir lo que hay de verdad) */
         else if (k == 'Z') { int z = 200, ax = 0, ay = 0; sscanf(v, "%d,%d,%d", &z, &ax, &ay); wp_ancla(P, ax, ay, 1); wp_zoom(P, 100, z, 4, ax, ay); corre(250); }      /* SOMA_1334: -Z por ciento,x,y: la pinza, con ese punto de la ventana quieto */
         else if (k == 'E') { static char el[48 * 1024]; (void)wp_elementos(P, el, sizeof el); fputs(el, stdout); }   /* SOMA_1023_ELEMENTOS: lo que se puede pulsar de lo que se ve */
         else if (k == 'o') captura(v, w, h);
         else if (k == 'e') { r[0] = 0; wp_eval_js(P, v, r, sizeof r); consola(); printf("%s\n", r); }
         else if (k == 'F') { extern int wp_marcos(struct wpage **o, int max); struct wpage *q[24]; int n = wp_marcos(q, 24); for (int j = 0; j < n; j++) { char u[160]; u[0] = 0; wp_eval_js(q[j], "location.href.slice(0,150)", u, sizeof u); r[0] = 0; wp_eval_js(q[j], v, r, sizeof r); printf("MARCO %d %s\n%s\n", j, u, r); } }   /* SOMA_1039: lo mismo que -e, dentro de cada marco */
         else if (k == 'c') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); pulsa(x, y); corre(200); }
-        else if (k == 's') { char q[600]; snprintf(q, sizeof q, "(function(){var r=document.querySelector('%s').getBoundingClientRect();return Math.round(r.x+4+scrollX)+' '+Math.round(r.y+r.height/2+scrollY)})()", v); r[0] = 0; wp_eval_js(P, q, r, sizeof r); int x = 0, y = 0; if (sscanf(r, "%d %d", &x, &y) == 2) pulsa(x, y); corre(100); }
+        else if (k == 's') { char q[600]; snprintf(q, sizeof q, "(function(){var r=document.querySelector('%s').getBoundingClientRect();return Math.round(r.x+4+scrollX)+' '+Math.round(r.y+r.height/2+scrollY)})()", v); r[0] = 0; wp_eval_js(P, q, r, sizeof r); int x = 0, y = 0; if (sscanf(r, "%d %d", &x, &y) == 2) pulsa(wc_de_css(x), wc_de_css(y)); corre(100); }
         else if (k == 'm') { int x = 0, y = 0; sscanf(v, "%d %d", &x, &y); wp_mouse_move(P, x, y); corre(50); }
         else if (k == 'k') { teclas(v); corre(100); }
         else if (k == 'G') { int r = agente(v, w, h); fflush(stdout); return r; }   /* SOMA_1024_AGENTE */

@@ -30,7 +30,7 @@ def marca(nombre):
             if fila[x * 3] > 200 and fila[x * 3 + 1] < 70 and fila[x * 3 + 2] < 70:
                 x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
     return (x0, y0, x1 + 1, y1 + 1) if x1 >= 0 else None
-def estado(): return n.js("p", "var r=document.getElementById('m').getBoundingClientRect();[document.documentElement.scrollWidth,Math.round(scrollX),Math.round(scrollY),Math.round(r.top+scrollY),document.documentElement.scrollHeight]", 30)
+def estado(): return n.js("p", "var v=visualViewport,z=v.scale,D=document.documentElement,r=document.getElementById('m').getBoundingClientRect();[Math.round(D.scrollWidth*z),Math.round(v.pageLeft*z),Math.round(v.pageTop*z),Math.round((r.top+scrollY)*z),Math.round(D.scrollHeight*z)]", 30)
 def gesto(pc0, sep0, sep1, pasos=30, dx=0):
     for k in range(pasos + 1):
         sp = sep0 + int((sep1 - sep0) * k / pasos); c = int(dx * k / pasos); ds = abs(sp - sep0)

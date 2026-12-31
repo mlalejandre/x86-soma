@@ -149,14 +149,17 @@
   }
 
   // ------------------------------------------------------------ visualViewport y el cuadro
-  var vv = new g.EventTarget(); ['width', 'height', 'pageLeft', 'pageTop'].forEach(function (k, i) { Object.defineProperty(vv, k, { configurable: true, enumerable: true, get: function () { return [g.innerWidth, g.innerHeight, g.scrollX, g.scrollY][i]; } }); });
-  vv.offsetLeft = 0; vv.offsetTop = 0; vv.scale = 1; vv.onresize = null; vv.onscroll = null; Object.defineProperty(g, 'visualViewport', { value: vv, configurable: true, enumerable: true });
+  // SOMA_1338: la ventana que se ve dentro de la de colocar, con la pagina ampliada con los dedos
+  var leeV = g.__vv, vv = new g.EventTarget(); delete g.__vv; ['width', 'height', 'pageLeft', 'pageTop', 'offsetLeft', 'offsetTop'].forEach(function (k, i) { Object.defineProperty(vv, k, { configurable: true, enumerable: true, get: function () { return leeV()[[4, 5, 2, 3, 0, 1][i]]; } }); });
+  Object.defineProperty(vv, 'scale', { configurable: true, enumerable: true, get: function () { return leeV()[6] / 100; } });
+  vv.onresize = null; vv.onscroll = null; Object.defineProperty(g, 'visualViewport', { value: vv, configurable: true, enumerable: true });
   var finD = 0, quietos = new Set(), manda = function (q, t, b) { try { q.dispatchEvent(new g.Event(t, { bubbles: !!b })); } catch (e) { falla(e); } };
   function avisaFin(q) { quietos.add(q); if (finD) clearTimeout(finD); finD = setTimeout(function () { finD = 0; var l = Array.from(quietos); quietos.clear(); l.forEach(function (x) { manda(x, 'scrollend', x === doc); }); }, 120); }
   g.__cuadroEv = function (que) {
     var t = ahora();
     if (que & 2) { manda(g, 'resize'); manda(vv, 'resize'); repasaMedios(); }
     if (suave.size) suave.forEach(function (s, q) { var k = Math.min(1, (t - s.t0) / s.d), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; s.pon(Math.round(s.de + (s.a - s.de) * e), k < 1); if (k >= 1) suave.delete(q); else pide(1); });
+    if (que & 32) { manda(vv, 'resize'); manda(vv, 'scroll'); }
     if (que & 1) { manda(doc, 'scroll', true); avisaFin(doc); }
     if (que & 8) rodo().forEach(function (e) { manda(e, 'scroll'); avisaFin(e); });
     if (cola.size) { curso = cola; cola = new Map(); curso.forEach(function (f) { try { f(t); } catch (e) { falla(e); } }); curso = null; }

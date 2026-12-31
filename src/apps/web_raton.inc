@@ -12,7 +12,7 @@ static int rat_ev(struct wpage *p, struct wnode *n, const char *tipo, int boton,
 {
     if (!p->js || p->in_script || !n || p->dead) return 0;
     if (wu_streq(tipo, "click") || wu_streq(tipo, "dblclick") || wu_streq(tipo, "mousedown") || wu_streq(tipo, "mouseup")) for (const struct wnode *a = n; a; a = a->parent) if (a->type == WN_ELEM && (a->tag == WT_BUTTON || a->tag == WT_INPUT || a->tag == WT_SELECT || a->tag == WT_TEXTAREA) && ctl_disabled(a)) return 0;
-    wjs_raton(p->js, rel, p->rat_bot, detalle, p->rat_x - p->rat_xa, p->rat_y - p->rat_ya, p->rat_dx, p->rat_dy);
+    wjs_raton(p->js, rel, p->rat_bot, detalle, wc_a_css(p->rat_x) - wc_a_css(p->rat_xa), wc_a_css(p->rat_y) - wc_a_css(p->rat_ya), wc_a_css(p->rat_dx), wc_a_css(p->rat_dy));
     return fire(p, n, tipo, p->rat_x, p->rat_y, boton, 0, mods);
 }
 static int contiene(const struct wnode *a, const struct wnode *n) { for (; n; n = n->parent) if (n == a) return 1; return 0; }

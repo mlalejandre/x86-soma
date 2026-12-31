@@ -100,7 +100,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
 /* SOMA_962_VISTA: lo que el JavaScript pregunta de una caja, ya con el desplazamiento de la pagina y de las cajas de dentro, y con lo
  * pegajoso en su sitio. x, y: respecto a la ventana. cw, ch: por dentro del borde; sw, sh: el contenido entero; cx..cy1: lo que se ve de el
  * tras recortarlo sus antepasados; padre, px, py: offsetParent, offsetLeft y offsetTop. */
-struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
+struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; int fx, fy; /* SOMA_1338: hasta donde se desplaza por dentro, en puntos de pantalla (solo con zoom) */ };
 void wl_protege(struct wlay *L);                                            /* SOMA_980 */
 int  wl_svg(struct wlay *L, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r);   /* SOMA_979 */
 int  wl_hay_texto(struct wlay *L);                                       /* SOMA_1001: hay algo escrito que se vea */

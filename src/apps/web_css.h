@@ -194,6 +194,8 @@ static inline int wl_inerte(const struct wdoc *d, const struct wnode *n)
 }
 extern int g_wl181_off;   /* SOMA_181 */
 extern int g_wc_zoom;     /* SOMA_248_DOC: escala de las unidades absolutas en % (100 = normal) */
+/* SOMA_1338_MEDIDAS: de puntos de pantalla a pixeles de la pagina, y al reves (ver web_medida.inc). wc_js_crudo: solo para los bancos: los scripts leen los puntos tal cual */
+extern int wc_js_crudo; int wc_medida(void); int wc_a_css(int v); int wc_de_css(int v);
 extern int (*g_wc_zoom_owner)(void);   /* SOMA_248_DOC: 1 si el hilo actual es el que pidio la escala */
 void wc_letra(struct wcss *c, int remates);   /* SOMA_1324 */
 extern int g_wf182_on;    /* SOMA_182 */

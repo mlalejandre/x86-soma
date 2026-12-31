@@ -2443,7 +2443,7 @@ static int borde1019(struct wpage *p, struct wnode *n, const struct wstyle *s, i
         if (q->pct) { const struct wnode *c = n->parent; if (!c || !c->box || !c->st || c->st->display == D_INLINE) return 0; const struct wbox *b = c->box; r += (int)((int64_t)((i & 1) ? b->w - b->bl - b->br - b->pl - b->pr : b->h - b->bt - b->bb - b->pt - b->pb) * q->pct / 10000); }
         *v = q == l ? r : -r; return 1;
     }
-    int x, y, w, h, cx = 0, cy = 0, cw = p->vw, ch = p->vh; if (!wl_node_rect(p->lay, n, &x, &y, &w, &h)) return 0;
+    int x, y, w, h, cx = 0, cy = 0, cw = LVW(p), ch = LVH(p); if (!wl_node_rect(p->lay, n, &x, &y, &w, &h)) return 0;
     if (s->position == P_FIXED) return 0;
     struct wnode *c = n->parent; while (c && !(c->type == WN_ELEM && c->st && c->st->position != P_STATIC)) c = c->parent;
     if (c) { if (!c->box || c->st->display == D_INLINE || !wl_node_rect(p->lay, c, &cx, &cy, &cw, &ch)) return 0; cx += c->box->bl; cy += c->box->bt; cw -= c->box->bl + c->box->br; ch -= c->box->bt + c->box->bb; }
@@ -2502,7 +2502,7 @@ static int cortas1100(struct wpage *p, struct wnode *n, const struct wstyle *s, 
     }
     if (wu_starts(prop, "column-rule-")) {
         static const char *const E[] = { "none", "solid", "dashed", "dotted" }; const char *r = prop + 12;
-        if (r[0] == 'w') fmt_px(s->crule_s || s->crule_w ? s->crule_w : 3, out, max); else if (r[0] == 's') wu_copy(out, s->crule_s < 4 ? E[s->crule_s] : "solid", max); else fmt_color(s->crule_c || s->crule_s ? s->crule_c : s->color, out, max);
+        if (r[0] == 'w') fmt_px(s->crule_s || s->crule_w ? s->crule_w : wc_de_css(3), out, max); else if (r[0] == 's') wu_copy(out, s->crule_s < 4 ? E[s->crule_s] : "solid", max); else fmt_color(s->crule_c || s->crule_s ? s->crule_c : s->color, out, max);
         return 0;
     }
     if (wu_streq(prop, "border") || wu_streq(prop, "column-rule") || wu_streq(prop, LB[0]) || wu_streq(prop, LB[1]) || wu_streq(prop, LB[2]) || wu_streq(prop, LB[3])) {
@@ -2999,8 +2999,7 @@ static int host_copia(void *ud, const char *t, uint32_t n)
 static void host_captura(void *ud, struct wnode *n);
 static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
 static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), LVW(p), LVH(p)); }
-/* SOMA_1334_PINZA: la ventana de verdad, no la de colocar: con la pagina ampliada con los dedos, innerWidth e innerHeight siguen siendo lo que se ve (como en una tableta), no hay aviso de
- * cambio de tamano, y «esta a la vista» sigue queriendo decir a la vista */
+/* la ventana que se ve, en puntos de pantalla. Lo que ven los scripts con zoom o con la pagina ampliada: jh_ventana, en web_medida.inc (SOMA_1338) */
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
 /* SOMA_346_NAVEGADOR_RENDER: load/error de las imagenes. Antes no se disparaban nunca: ni en las de la pagina (las webs que las tienen
  * transparentes hasta su onload, o que las marcan "cargada" ahi, no las mostraban) ni en las de new Image() (deteccion de WebP de EWWW
@@ -3087,14 +3086,15 @@ static int img_events(struct wpage *p, uint64_t now)
 static void host_scroll_to(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; p->sx = x < 0 ? 0 : x; p->sy = y < 0 ? 0 : y; ensure_layout(p);
     if (p->lay) { int m = p->lay->doc_h - p->vh, mx = p->lay->doc_w - p->vw; if (m < 0) m = 0; if (mx < 0) mx = 0; if (p->sy > m) p->sy = m; if (p->sx > mx) p->sx = mx; } }   /* SOMA_962: no mas alla del final */
 
+#include "web_medida.inc"      /* SOMA_1338_MEDIDAS: lo que ven los scripts, en pixeles de la pagina */
 static void host_init(struct wpage *p)
 {
     struct wjs_host *h = &p->host; memset(h, 0, sizeof *h);
     h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate; h->clic = host_clic;
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->dialogo = host_dialogo; h->ventana = host_ventana; h->oculta = host_oculta; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
-    h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
+    h->storage = host_storage; h->layout_rect = jh_rect; h->viewport = jh_ventana; h->scroll_to = jh_desplaza; h->computed = jh_estilo; h->vista = jh_vista;
     h->img_src = host_img_src; h->img_info = host_img_info; h->img_mira = host_img_mira;   /* SOMA_346 */
-    h->url = p->url; h->ua = WEB_NOMBRE;      /* SOMA_1324: a la pagina, siempre el nuestro */ h->red = host_red; h->caja = host_caja; h->engancha = host_engancha; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WEB_NOMBRE;      /* SOMA_1324: a la pagina, siempre el nuestro */ h->red = host_red; h->caja = jh_caja; h->engancha = host_engancha; h->tiempo = host_tiempo; h->fuente = host_fuente; h->medio = host_medio; h->svg = jh_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = jh_bajo; h->sel = jh_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -3112,7 +3112,7 @@ static void reset_doc(struct wpage *p)
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
     p->bar_n = 0; p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0; p->fdrag = 0; p->pide_archivo = 0;   /* SOMA_1024: el campo pulsado y el de elegir archivo eran del documento que se va (memoria ya libre) */
     p->destino = p->activo = 0; p->rango = 0; p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
-    p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
+    p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = p->cd_vx = p->cd_vy = 0; p->cd_pin = wp_pinza_pc;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
     p->defer_ph347 = 0;                                                 /* SOMA_347_NAVEGADOR_DEFER */
     p->njsimg = 0; p->img_ev_done = 0; p->img_ev_gen = 0; p->img_ev_t = 0;   /* SOMA_346 */
@@ -3744,6 +3744,19 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
 static int gua_gira(void);      /* web_guarda.inc */
 /* ------------------------------------------------------------ ciclo de vida */
 /* base: el zoom de la pagina (Ctrl + y Ctrl -), en %; pinza: 100 a 500; (ax, ay): el punto de la ventana que se queda en su sitio */
+/* SOMA_1338: lo desplazado dentro de cada caja se guarda en puntos de pantalla: va con el zoom, o la lista por la que se iba se queda en otro sitio */
+static void rodado_zoom(struct wnode *r, int z, int antes)
+{
+    for (struct wnode *n = r; n;) {
+        if (n->scx) n->scx = (int)((int64_t)n->scx * z / antes);
+        if (n->scy) n->scy = (int)((int64_t)n->scy * z / antes);
+        if (n->type == WN_ELEM && n->shadow) rodado_zoom(n->shadow, z, antes);
+        if (n->first) { n = n->first; continue; }
+        while (n && n != r && !n->next) n = n->parent;
+        if (!n || n == r) break;
+        n = n->next;
+    }
+}
 void wp_ancla(struct wpage *p, int x, int y, uint32_t serie)
 {
     p->anc_serie = serie ? serie : 1; p->anc_n = 0; p->anc_doc = p->doc_n; p->anc_x = p->sx + x; p->anc_y = p->sy + y; p->anc_pin = p->anc_pin0 = wp_pinza_pc; p->anc_ox = p->anc_oy = 0;
@@ -3802,10 +3815,13 @@ void wp_zoom(struct wpage *p, int base, int pinza, int modo, int x, int y)
     const int antes = wp_pinza_pc, z = (int)((int64_t)base * pinza / 100), igual = z == g_wc_zoom && pinza == antes;
     int64_t sx = modo == 1 ? x : ((int64_t)p->sx + x) * pinza / antes - x, sy = modo == 1 ? y : ((int64_t)p->sy + y) * pinza / antes - y;      /* modo 0: el punto (x, y) de la ventana no se mueve */
     if (!igual) {
+        const int zv = g_wc_zoom;
         s_zoom_base = base; g_wc_zoom = z; wp_pinza_pc = pinza;
         for (int i = 0; i < PAG_N; i++) {
             struct wpage *q = s_pags[i]; if (!q) continue;
             q->need_style = 1; if (q->css) wc_vista(q->css, LVW(q), LVH(q));
+            if (q->doc && q->doc->root && zv > 0) rodado_zoom(q->doc->root, z, zv);      /* SOMA_1338 */
+            if (pinza == antes || q->marco_de) q->resized = 1;                   /* con Ctrl + la ventana mide otra cosa para la pagina, y se le dice; con los dedos, no */
             if (q != p && pinza != antes) { q->sx = (int)((int64_t)q->sx * pinza / antes); q->sy = (int)((int64_t)q->sy * pinza / antes); }      /* las que no se ven: en el mismo sitio de su pagina cuando se vuelvan a ver */
         }
         if (pinza == antes && modo != 1 && modo != 4) return;             /* solo el zoom de la pagina: se recoloca en la vuelta siguiente, como siempre */
@@ -3889,6 +3905,7 @@ static int fire(struct wpage *p, struct wnode *t, const char *type, int x, int y
 {
     if (p->smil_n && !(type[0] == 'm' && type[5] == 'm') && !wu_starts(type, "pointer")) smil_suceso(p, t, type);
     if (!p->js || wjs_halted(p->js)) return 0;
+    if ((x || y) && !wc_js_crudo) { int lx, ly; lv_de(p, &lx, &ly); x = wc_a_css(x + p->sx - lx); y = wc_a_css(y + p->sy - ly); }      /* SOMA_1338 */
     return wjs_dispatch(p->js, t, type, x, y, key, ks, mods);
 }
 static int is_text_ctl(const struct wnode *n)
@@ -4469,14 +4486,16 @@ void wp_find_scroll(struct wpage *p, const char *text)
 static int cuadro(struct wpage *p, uint64_t now)
 {
     int que = 0;
-    if (p->sx != p->cd_sx || p->sy != p->cd_sy) que |= 1;
+    int lx, ly; lv_de(p, &lx, &ly);                                      /* SOMA_1338: con la pagina ampliada con los dedos, para la pagina solo se desplaza la ventana de colocar */
+    if (lx != p->cd_sx || ly != p->cd_sy) que |= 1;
+    if (p->cd_vx != p->sx - lx || p->cd_vy != p->sy - ly || p->cd_pin != wp_pinza_pc) que |= 32;      /* visualViewport */
     if (p->resized) que |= 2;
     if (p->cd_mira && p->gen != p->cd_gen) que |= 4;
     if (p->doc->nrodo) que |= 8;
     if (p->tp_oye && (p->tp_n != wn_apuntes || (!p->tp_p && p->t_pinta) || (p->tp_oye > 1 && p->gen != p->cd_gen))) { que |= 16; p->tp_n = wn_apuntes; p->tp_p = p->t_pinta != 0; }   /* SOMA_1001 */
     if (!que && !p->cd_pedido) return -1;
     if (now - p->cd_t < 16) return (int)(16 - (now - p->cd_t));
-    p->cd_t = now; p->cd_sx = p->sx; p->cd_sy = p->sy; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
+    p->cd_t = now; p->cd_sx = lx; p->cd_sy = ly; p->cd_vx = p->sx - lx; p->cd_vy = p->sy - ly; p->cd_pin = wp_pinza_pc; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
     wjs_cuadro(p->js, que);
     if (!p->dead && !p->nav_pending && p->doc && p->need_style && p->layout_dur < (!p->carga_lim && p->phase == WP_IDLE ? 16u : 8u)) { uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0); }   /* lo que cambio el cuadro se ve en este cuadro */
     if (!p->cd_pedido) return 1;

@@ -36,7 +36,7 @@ def marca(nombre):
             if fila[x * 3] > 200 and fila[x * 3 + 1] < 70 and fila[x * 3 + 2] < 70:
                 x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
     return (x0, y0, x1 + 1, y1 + 1) if x1 >= 0 else None
-def estado(nom="p"): return n.js(nom, "[document.documentElement.scrollWidth,Math.round(scrollX),Math.round(scrollY),innerWidth]", 30)      # el ancho de la pagina; la ventana que ve (no cambia)
+def estado(nom="p"): return n.js(nom, "var v=visualViewport,z=v.scale;[Math.round(document.documentElement.scrollWidth*z),Math.round(v.pageLeft*z),Math.round(v.pageTop*z),innerWidth]", 30)      # el ancho de la pagina; la ventana que ve (no cambia)
 def gesto(pc0, sep0, sep1, pasos=30, dx=0):
     """lo que tiene que salir de «tactil pinza», con las mismas cuentas que src/core/tactil.c y el navegador: (por ciento, lo que se habian movido los dedos al reconocerla)"""
     for k in range(pasos + 1):

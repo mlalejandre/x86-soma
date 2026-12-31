@@ -795,7 +795,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         int aw = attr_px(n, "width", -1, &ip), ah = attr_px(n, "height", -1, &ip); if (aw > 0 && ah > 0) { ar_w = aw; ar_h = ah; }
         if (n->tag == WT_SVG && (aw <= 0 || ah <= 0)) {
             const char *vb = wd_attr(n, "viewBox"); if (!vb) vb = wd_attr(n, "viewbox"); int64_t v[4] = { 0, 0, 0, 0 }; int k = 0; for (; vb && *vb && k < 4; k++) { while (*vb && (wu_isspace(*vb) || *vb == ',')) vb++; int32_t q; if (!wc_numero(&vb, &q)) break; v[k] = q; }
-            if (k == 4 && v[2] > 0 && v[3] > 0) { ar_w = (int)(v[2] > 1000000 ? v[2] / 1000 : v[2]); ar_h = (int)(v[2] > 1000000 ? v[3] / 1000 : v[3]); if (ar_h < 1) ar_h = 1; if (w < 0 && h < 0) { const char *wa; if (aw > 0) w = aw; else if (intr) w = (s->width.kind == LK_VAL && s->width.pct) || (s->width.kind != LK_VAL && !s->w_hay && (wa = wd_attr(n, "width")) && wu_strchr(wa, '%')) ? 300 : 0; else w = wmax(0, cbw - hextra(b) - hmargin(b)); if (s->box_sizing) w += hextra(b); } }
+            if (k == 4 && v[2] > 0 && v[3] > 0) { ar_w = (int)(v[2] > 1000000 ? v[2] / 1000 : v[2]); ar_h = (int)(v[2] > 1000000 ? v[3] / 1000 : v[3]); if (ar_h < 1) ar_h = 1; if (w < 0 && h < 0) { const char *wa; if (aw > 0) w = aw; else if (intr) w = (s->width.kind == LK_VAL && s->width.pct) || (s->width.kind != LK_VAL && !s->w_hay && (wa = wd_attr(n, "width")) && wu_strchr(wa, '%')) ? zpx(300) : 0; else w = wmax(0, cbw - hextra(b) - hmargin(b)); if (s->box_sizing) w += hextra(b); } }
         }
     }
     if (s->box_sizing && w >= 0) w = wmax(0, w - hextra(b));

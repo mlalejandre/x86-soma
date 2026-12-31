@@ -364,8 +364,25 @@ if toca("1330"):                                                                
 if toca("1331"): como_chrome("1331")                                    # SOMA_1331_ESCRIBE: document.write en su sitio
 if toca("1332"):                                                        # SOMA_1332_FONDO: cargada por detras de otra y vista luego, lo mismo que a la vista
     os.environ["BANCO_FONDO"] = "1"; como_chrome("1330", "navega"); como_chrome("1331"); como_chrome("1324"); del os.environ["BANCO_FONDO"]
+if toca("1338"):                                                        # SOMA_1338_MEDIDAS: los scripts leen y escriben en pixeles de la pagina: con cualquier zoom ven lo mismo (-C 1, en los de arriba, es leer puntos de pantalla, para medir lo que hay)
+    def sc(w, h, *z): r = motor("1338/scripts.html", "-w", str(w), "-h", str(h), "-t", "300", "-q", *z, "-e", "todo()", "-t", "200", "-e", "avisos()").split("\n"); return ([x for x in r if x.startswith("ventana ")] or [""])[-1].split(" ; ") + [x for x in r if x.startswith("avisos ")]
+    b = sc(1200, 800, "-Z", "100,0,0"); di(b == ["ventana 1200 800 0 0 1200 true false", "carrusel 50,60,140,100 200,60,140,100 350,60,140,100 500,60,140,100", "menu 300,180,120,30 300,210,180,60", "lienzo 300x80", "copia 0", "caja 250 true", "final true 780",
+        "va 100 cab 0,0,1200,40 bajo cab", "menu2 300,80,120,30 300,110,180,60", "bajo bot bot BODY BODY", "estilo 600px 40px", "avisos io car true 1 ro 600x100 resize 1"], "scripts que miden y colocan, sin zoom", str(b))
+    for n, w, h, z in (("pinza al 172", 1200, 800, ("-Z", "172,0,0")), ("pinza al 200", 1200, 800, ("-Z", "200,0,0")), ("Ctrl + al 150", 1800, 1200, ("-B", "150")), ("Ctrl - al 80", 960, 640, ("-B", "80"))):
+        r = sc(w, h, *z); q = b if z[0] == "-Z" else b[:-1] + [b[-1].replace("resize 1", "resize 2")]      # con Ctrl + la ventana mide otra cosa, y se avisa; con los dedos, no
+        di(r == q, "y con zoom ven lo mismo: " + n, str([(x, y) for x, y in zip(r, q) if x != y][:3]))
+    EST = "(function(){var o=[];['a','s'].forEach(function(i){var c=getComputedStyle(document.getElementById(i));Array.from(c).concat(['background','outline','border','font','translate','margin','inset','flex','gap']).forEach(function(k){o.push(i+' '+k+': '+c.getPropertyValue(k))})});return o.join('\\u0001')})()"
+    def es(*z): return dict((x.strip().split(": ", 1) + [""])[:2] for x in motor("1338/estilo.html", "-w", "1200", "-h", "800", "-t", "300", "-q", *z, "-e", EST).split("\x01") if ": " in x)
+    e1 = es("-Z", "100,0,0")
+    for z in ("172", "200"): e2 = es("-Z", z + ",0,0"); d = [(k, e1[k], e2.get(k)) for k in e1 if e1[k] != e2.get(k)]; di(len(e1) > 900 and not d, "getComputedStyle entero, al %s %%" % z, "%d; %s" % (len(e1), d[:4]))
+    r = [x for x in motor("1338/scripts.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-Z", "200,600,400", "-e", "vv()", "-e", "scrollTo(0,500);vv()", "-Z", "100,600,400", "-e", "vv()").split("\n") if x.startswith("vv ")]
+    di(r[:2] == ["vv 2 600 400 300 200 300 200 s 0,0 cab 0,0,1200,40", "vv 2 600 400 300 200 300 700 s 0,500 cab 0,0,1200,40"] and len(r) == 3 and re.fullmatch(r"vv 1 1200 800 0 0 0 (499|500|501) s 0,\1 cab 0,0,1200,40", r[2]), "visualViewport y la ventana de colocar", str(r))
+    OYE = "window.Q=[];['mousemove','mousedown','click'].forEach(function(t){document.addEventListener(t,function(e){Q.push(t+' '+[e.clientX,e.clientY,e.pageX,e.pageY,e.offsetX,e.offsetY,e.target.id].join(','))},true)});0"
+    for n, z, x, y in (("sin ampliar", ("-Z", "100,0,0"), 340, 190), ("al 200 %", ("-Z", "200,0,0"), 680, 380), ("al 200 %, ampliado en medio", ("-Z", "200,340,190"), 680, 380)):
+        r = motor("1338/scripts.html", "-w", "1200", "-h", "800", "-t", "300", "-q", *z, "-e", OYE, "-c", "%d %d" % (x, y), "-e", "Q.join(' ')").strip().split("\n")[-1]
+        di(r == "mousemove 340,190,340,190,40,10,bot mousedown 340,190,340,190,40,10,bot click 340,190,340,190,40,10,bot", "donde pulsa el raton, " + n, r)
 if toca("1337"):                                                        # SOMA_1337_ANCLA: muy abajo en una pagina larga que al ampliar no crece exacta, lo que habia bajo los dedos sigue bajo los dedos
-    r = [x for x in motor("1337/larga.html", "-w", "1200", "-h", "800", "-t", "400", "-q", "-e", "pon()", "-e", "mide()", "-Z", "172,600,400", "-e", "mide()", "-Z", "337,600,400", "-e", "mide()", "-Z", "200,300,200", "-e", "mide()", "-Z", "100,300,200", "-e", "mide()").split("\n") if x.startswith("marca ")]
+    r = [x for x in motor("1337/larga.html", "-w", "1200", "-h", "800", "-t", "400", "-q", "-C", "1", "-e", "pon()", "-e", "mide()", "-Z", "172,600,400", "-e", "mide()", "-Z", "337,600,400", "-e", "mide()", "-Z", "200,300,200", "-e", "mide()", "-Z", "100,300,200", "-e", "mide()").split("\n") if x.startswith("marca ")]
     try:
         v = [[int(n) for n in re.findall(r"-?\d+", x)] for x in r]; cerca = lambda a, x, y: abs(a[0] - x) <= 2 and abs(a[1] - y) <= 2
         di(len(v) == 5 and cerca(v[0], 600, 400) and cerca(v[1], 600, 400) and cerca(v[2], 600, 400) and cerca(v[3], 479, 319) and abs(v[4][1] - 260) <= 3 and v[4][3] == 0, "la marca sigue bajo los dedos", str(r))
@@ -373,11 +390,11 @@ if toca("1337"):                                                        # SOMA_1
         di(len(v) == 5 and v[4][5] == v[0][5] and abs(v[4][4] - v[0][4] - 140) <= 4, "de vuelta al 100 %, la pagina mide lo mismo", str(r))
     except (ValueError, IndexError): di(0, "la marca sigue bajo los dedos", str(r))
 if toca("1336"):                                                        # SOMA_1336_ZOOM_ENTERO: con zoom (o ampliando con los dedos) todo crece lo mismo, nada se anima por eso, y cada foto sigue con su archivo
-    r = [x for x in motor("1336/quieto.html", "-w", "1200", "-h", "800", "-t", "500", "-q", "-e", "mide()", "-Z", "200,0,0", "-e", "mide()", "-e", "document.getElementById('b').className='x';mide()", "-t", "500", "-e", "mide()").split("\n") if x.startswith("a ")]
+    r = [x for x in motor("1336/quieto.html", "-w", "1200", "-h", "800", "-t", "500", "-q", "-C", "1", "-e", "mide()", "-Z", "200,0,0", "-e", "mide()", "-e", "document.getElementById('b').className='x';mide()", "-t", "500", "-e", "mide()").split("\n") if x.startswith("a ")]
     di(r[:3] == ["a 400x100 b 200 f a.png 30 g a.png", "a 800x200 b 400 f a.png 60 g a.png", "a 800x200 b 400 f a.png 60 g a.png"], "cambiar el zoom no pone en marcha las transiciones ni cambia de foto", str(r[:3]))
     try: v = int(r[3].split()[3]); di(480 < v < 800, "las transiciones de la pagina siguen yendo", r[3])
     except (IndexError, ValueError): di(0, "las transiciones de la pagina siguen yendo", str(r))
-    def med(*z): return dict((x.split("=")[0], tuple(int(v) for v in x.split("=")[1].split("x"))) for x in (motor("1336/medidas.html", "-w", "1200", "-h", "800", "-t", "700", "-q", *z, "-e", "m()").strip().split("\n") or [""])[-1].split() if "=" in x)
+    def med(*z): return dict((x.split("=")[0], tuple(int(v) for v in x.split("=")[1].split("x"))) for x in (motor("1336/medidas.html", "-w", "1200", "-h", "800", "-t", "700", "-q", "-C", "1", *z, "-e", "m()").strip().split("\n") or [""])[-1].split() if "=" in x)
     a1 = med(); a2 = med("-Z", "200,0,0"); mal_ = [(k, a1[k], a2.get(k)) for k in a1 if k not in a2 or abs(a2[k][0] - 2 * a1[k][0]) > max(2, a1[k][0] // 12) or abs(a2[k][1] - 2 * a1[k][1]) > max(2, a1[k][1] // 12)]
     di(len(a1) >= 45 and not mal_, "al 200 %, cada cosa mide el doble", "%d cosas; %s" % (len(a1), mal_[:5]))
     with tempfile.TemporaryDirectory() as d:
@@ -390,7 +407,7 @@ if toca("1336"):                                                        # SOMA_1
             di(v == [am, am, ro, ve, az, am, ro, ve, bl], "los fondos y los iconos recortados de una lamina, al %d %%" % (k * 100), str(v))
 if toca("1335"):                                                        # SOMA_1335_FIJOS: ampliada con los dedos, lo fijo y lo pegajoso van con la ventana de colocar: se quedan atras al bajar y vuelven al empujarla; lo que se pinta, donde dice la pagina
     with tempfile.TemporaryDirectory() as d:
-        r = motor("1335/fijos.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-e", "va(0,1000)", "-Z", "200,0,0", "-e", "va(0,0)", "-e", "va(0,300)", "-e", "va(0,2000)", "-o", d + "/a.ppm", "-e", "va(0,1500)", "-e", "va(0,1000)", "-o", d + "/b.ppm",
+        r = motor("1335/fijos.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-C", "1", "-e", "va(0,1000)", "-Z", "200,0,0", "-e", "va(0,0)", "-e", "va(0,300)", "-e", "va(0,2000)", "-o", d + "/a.ppm", "-e", "va(0,1500)", "-e", "va(0,1000)", "-o", d + "/b.ppm",
                   "-e", "va(700,1000)", "-e", "va(1300,1000)", "-Z", "100,0,0", "-e", "va(0,1000)")
         l = [x for x in r.split("\n") if x.startswith("cab ")]
         bien_ = ["cab 0,0,1200,40 pie 0,770,1200,30 peg 0,0,1200,20 en peg pie s 0,1000", "cab 0,0,2400,80 pie 0,1540,2400,60 peg 0,1200,2400,40 en cab DIV s 0,0", "cab 0,-300,2400,80 pie 0,1240,2400,60 peg 0,900,2400,40 en DIV DIV s 0,300",
@@ -402,7 +419,7 @@ if toca("1335"):                                                        # SOMA_1
         except (OSError, IndexError, ValueError, AttributeError) as e: v = [str(e)[:80]]
         di(v == [(255, 255, 255), (34, 102, 34), (34, 68, 102), (255, 255, 255)], "lo fijo se pinta donde dice la pagina", str(v))
 if toca("1334"):                                                        # SOMA_1334_PINZA: ampliar con dos dedos no recoloca nada: todo mide lo mismo por el factor, el punto de los dedos no se mueve, y ni las consultas de medios ni la ventana que ve la pagina cambian
-    def pin(*z): return (motor("1334/pinza.html", "-w", "1200", "-h", "800", "-t", "300", "-q", *z, "-e", "mide()").strip().split("\n") or [""])[-1].replace("rgb(204, 34, 34)", "rojo").split(" ")
+    def pin(*z): return (motor("1334/pinza.html", "-w", "1200", "-h", "800", "-t", "300", "-q", "-C", "1", *z, "-e", "mide()").strip().split("\n") or [""])[-1].replace("rgb(204, 34, 34)", "rojo").split(" ")
     b = pin(); di(b[:5] == ["1200", "800", "600", "500", "100"] and b[6:9] == ["0", "0", "false"], "pinza: sin ampliar", str(b))
     for z in (200, 350, 500):
         r = pin("-Z", "%d,650,525" % z); f = z / 100

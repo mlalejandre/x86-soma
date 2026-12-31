@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>scripts que miden y colocan, con zoom</title>
+<style>body{margin:0;font:16px Arial}#cab{position:fixed;top:0;left:0;right:0;height:40px;background:#246}#car{position:relative;width:600px;height:100px;margin:60px 0 0 50px;overflow:hidden}
+.t{position:absolute;top:0;height:100px;background:#c82}#bot{margin:20px 0 0 300px;width:120px;height:30px;background:#28c}#men{position:absolute;width:180px;height:60px;background:#282}
+#caj{width:200px;height:90px;overflow:auto;margin:20px}#caj div{height:700px}#lar{height:3000px}#pie{height:20px}#cop{background:#ddd}</style>
+<div id=cab></div><div id=car></div><div id=bot></div><div id=men></div><div id=caj><div></div></div><canvas id=lie style="width:300px;height:80px"></canvas><span id=med>texto que se mide</span><div id=cop></div><div id=lar></div><div id=pie></div>
+<script>
+var $=function(i){return document.getElementById(i)},ev=[],io=[],ro=[],rs=0;
+function R(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join(',')}
+// carrusel: cuatro tarjetas de un cuarto de lo que mide, puestas con JavaScript
+function carrusel(){var c=$('car'),w=c.clientWidth/4;c.innerHTML='';for(var i=0;i<4;i++){var t=document.createElement('div');t.className='t';t.style.width=w-10+'px';t.style.left=i*w+'px';c.appendChild(t)}return [].map.call(c.children,R).join(' ')}
+// menu emergente debajo de su boton, con la pagina desplazada
+function menu(){var b=$('bot').getBoundingClientRect(),m=$('men');m.style.left=b.left+scrollX+'px';m.style.top=b.bottom+scrollY+'px';return R($('bot'))+' '+R(m)}
+function lienzo(){var c=$('lie');c.width=c.clientWidth*devicePixelRatio;c.height=c.offsetHeight*devicePixelRatio;return c.width+'x'+c.height}
+function copia(){var m=$('med'),d=$('cop');d.style.width=m.offsetWidth+'px';d.style.height='20px';return d.offsetWidth-m.offsetWidth}
+function caja(){var c=$('caj');c.scrollTop=250;var a=c.scrollTop;c.scrollTop=99999;var f=c.scrollTop+c.clientHeight==c.scrollHeight;c.scrollTop=250;return a+' '+f}
+function final(){scrollTo(0,1e6);var d=document.documentElement,r=innerHeight+scrollY>=d.scrollHeight&&innerHeight+scrollY==d.scrollHeight;var p=R($('pie')).split(',')[1];scrollTo(0,0);return r+' '+p}
+function va(y){scrollTo(0,y);return scrollY+' cab '+R($('cab'))+' bajo '+document.elementFromPoint(5,5).id}
+function bajo(){var b=$('bot').getBoundingClientRect(),q=function(x,y){var e=document.elementFromPoint(x,y);return e?e.id||e.tagName:'-'};return [q(b.left,b.top),q(b.right-1,b.bottom-1),q(b.left-1,b.top),q(b.right,b.top)].join(' ')}
+function todo(){scrollTo(0,0);var o=['ventana '+[innerWidth,innerHeight,scrollX,scrollY,document.documentElement.scrollWidth,matchMedia('(min-width:'+innerWidth+'px)').matches,matchMedia('(min-width:'+(innerWidth+1)+'px)').matches].join(' ')];
+o.push('carrusel '+carrusel(),'menu '+menu(),'lienzo '+lienzo(),'copia '+copia(),'caja '+caja(),'final '+final(),'va '+va(100),'menu2 '+menu(),'bajo '+bajo(),'estilo '+getComputedStyle($('car')).width+' '+getComputedStyle($('cab')).height);scrollTo(0,0);return o.join(' ; ')}
+new IntersectionObserver(function(l){l.forEach(function(e){io.push(e.target.id+' '+e.isIntersecting+' '+e.intersectionRatio)})},{threshold:[0,1]}).observe($('car'));
+new ResizeObserver(function(l){l.forEach(function(e){ro.push(Math.round(e.contentRect.width)+'x'+Math.round(e.contentRect.height))})}).observe($('car'));
+addEventListener('resize',function(){rs++});
+function avisos(){return 'avisos io '+io.join('|')+' ro '+ro.join('|')+' resize '+rs}
+function vv(){var v=visualViewport;return 'vv '+[v.scale,v.width,v.height,v.offsetLeft,v.offsetTop,v.pageLeft,v.pageTop].join(' ')+' s '+scrollX+','+scrollY+' cab '+R($('cab'))}
+</script>
