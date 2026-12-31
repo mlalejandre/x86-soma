@@ -87,7 +87,7 @@ struct wpage {
     struct wp_svg *svgs; int nsvg;                /* SOMA_PARCHE_028_UI: <svg> en linea pendientes de rasterizar en la pasarela */
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
     /* SOMA_964_ANIMACIONES (web_anim.inc): los elementos con transiciones o animaciones, los avisos por dar y el estado del reloj */
-    struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t;
+    struct wmov *movs; int nmov; struct wanev *anev; int nanev, capanev; uint32_t an_vuelta, an_maq_ms; int64_t an_ahora; uint64_t an_t; uint32_t an_tarea;      /* SOMA_1340 */
     /* SOMA_991_MARCOS (web_marcos.inc): si es el interior de un <iframe>: de que pagina y nodo, que direccion tiene puesta, lo que esta bajando */
     uint32_t marco_de, marco_h, marco_media; struct wnode *marco_n; struct mtrae *trae; struct wn_resp *traido; int traido_rc; uint64_t marco_v, marco_k, marco_t0; uint8_t marco_load, marco_local, marco_paso, sin_js; char marco_marg[2][12], marco_base[1024];
     struct wpage *marco_sobre, *marco_foco, *marco_cap;                 /* de los suyos: el que tiene el raton, el teclado y el boton pulsado */

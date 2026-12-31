@@ -113,7 +113,7 @@ static const struct wfilt *mz_fil(struct wcss *c, const struct wfilt *x, const s
 /* o = mezcla de A y B en k (Q16; puede salirse de 0..1 con las curvas que rebotan) para los grupos de g; lo demas de o no se toca */
 void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g)
 {
-    wc_est_gen++;                                                        /* SOMA_979: los dibujos se miran otra vez */
+    wc_est_gen++; wc_svg_gen += o->en_svg;                               /* SOMA_979: los dibujos se miran otra vez */
 #define SI(x) if (g & AB(x))
     int med = k < 32768;
     SI(AG_OPACITY) MZI(opacity, 0, 255);
@@ -161,7 +161,7 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_SHRINK) MZI(flex_shrink, 0, 100000000);
     SI(AG_BASIS) mz_len(&o->flex_basis, &A->flex_basis, &B->flex_basis, k, 1);
     SI(AG_GAP) { mz_len(&o->gap_r, &A->gap_r, &B->gap_r, k, 1); mz_len(&o->gap_c, &A->gap_c, &B->gap_c, k, 1); }
-    SI(AG_ZI) MZI(z_index, -32000, 32000);
+    SI(AG_ZI) MZI(z_index, -2147483647LL, 2147483647LL);
     SI(AG_TRACKS) for (int i = 0; i < 2; i++) o->gt[i] = mz_pis(c, A->gt[i], B->gt[i], k);
 #undef SI
     svp_mezcla(c, o, A, B, k, g);

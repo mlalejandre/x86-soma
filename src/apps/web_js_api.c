@@ -139,7 +139,7 @@ static void pcall_body(void *p)
 {
     struct pcall *c = (struct pcall *)p; jv exc;
     const char *g = c->nested ? c->rt->guion : 0; int gp = c->rt->guion_prof; c->rt->guion = g; const int nido = c->rt->nido; c->rt->nido = c->nested;
-    if (!c->nested) { c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
+    if (!c->nested) { js_tareas++; c->rt->task_start = web_now_ms(); c->rt->steps = 0; }
     const uint64_t t0 = c->nested ? 0 : web_now_ms();
     if (try_call(c->rt, c->fn, c->ud, &exc) != 0) { report(c->rt, exc); c->rc = -1; }
     if (!c->nested) { const uint32_t ms = (uint32_t)(web_now_ms() - t0); if (ms > 16) js_med[0]++; if (ms > js_med[1]) js_med[1] = ms; }      /* SOMA_1326 */

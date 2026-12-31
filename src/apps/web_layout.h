@@ -90,6 +90,9 @@ void wl_free(struct wlay *L);
 int  wl_recoloca(struct wlay *L); void wl_marca(struct wnode *n, int todo);      /* SOMA_1036 */
 void wl_layout(struct wlay *L, int vw, int vh);
 void wl_vent_col(struct wlay *L, int *x, int *y);
+/* SOMA_1340_ENCIMA: desde 0x7FFFFF00 el orden es de lo que va por encima de toda la pagina (<dialog> modal, popover). Un z-index de la pagina puede ser igual de grande (2147483647 es el
+ * que ponen casi todos los avisos de cookies): se baja un poco, sin que se junte con ninguno de los que se usan */
+#define WL_Z_PAGINA(z) ((z) >= 0x7FFFFC00 ? (z) - 0x200 : (z))
 int wl_es_fijo(struct wlay *L, struct wnode *n);         /* SOMA_1337_ANCLA: la caja de n va con la ventana (es fija o esta dentro de algo fijo) */      /* SOMA_1335_FIJOS: donde empieza la ventana de colocar, en la pagina */
 /* pinta la pagina en el rectangulo de pantalla (sx,sy,sw,sh) con desplazamiento vertical scroll_y */
 void wl_guarda_pasa(void);        /* SOMA_1308: empieza una pasada de firmas */

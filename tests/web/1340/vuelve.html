@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><title>1340 revert</title>
+<style>
+@layer base { .capa { color: rgb(1, 2, 3); display: flex; margin: 7px } }
+*:where(:not(html,iframe,canvas,img,svg,video,audio,svg *,symbol *)) { all: unset; display: revert; }
+*, *:before, *:after { box-sizing: border-box; }
+ol, ul, menu { list-style: none }
+#b { font-weight: revert; font-size: revert; margin: revert }
+#c { margin: 3px; margin-top: revert }
+#d { padding-left: revert; list-style: revert }
+#e { background-color: revert; border: revert; padding: revert }
+#f { color: red; color: revert }
+.capa { color: green; color: revert-layer; display: revert-layer; margin: revert-layer }
+#h { display: block !important; }
+#i { display: grid; display: revert !important }
+</style>
+<script id=s>var texto = "no se tiene que ver";</script>
+<div id=a>div</div><h1 id=b>titulo</h1><p id=c>p</p><ul id=d><li id=li>uno</li></ul><button id=e>boton</button><a id=f href=#>enlace</a>
+<div class=capa id=g>capa</div><div hidden id=z>oculto</div><style id=h>.nada { color: red }</style><span id=i>span</span>
+<table id=t><tr id=tr><td id=td>c</td></tr></table><div id=j style="display:none;display:revert">j</div><h2 id=k style="margin:1px;margin-bottom:revert">k</h2>
+<pre id=r></pre>
+<script>
+window.mide = function () {
+  var P = ['display', 'color', 'fontSize', 'fontWeight', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'paddingLeft', 'paddingTop', 'listStyleType', 'borderTopWidth'], o = [];
+  document.querySelectorAll('head,title,[id]').forEach(function (e) { if (e.id == 'r') return; var s = getComputedStyle(e); o.push((e.id || e.tagName) + ' ' + P.map(function (p) { return s[p] }).join(' ')) });
+  return o.join('\n');
+};
+if (location.hash == '#ver') document.getElementById('r').textContent = mide(), document.getElementById('r').style.cssText = 'display:block;white-space:pre';
+</script>

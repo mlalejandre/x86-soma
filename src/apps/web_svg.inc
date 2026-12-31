@@ -74,6 +74,7 @@ struct svg {
     /* SOMA_979 */
     int cx0, cy0, cx1, cy1;                                         /* recorte, en pixeles */
     int modo; int32_t hx, hy; int hit, hit_de; fx qx0, qy0, qx1, qy1; int hayq;   /* 0 pinta; 1 busca que hay en (hx, hy), 24.8; 2 mide */
+    int32_t *ids; int nids, cids;                                   /* SOMA_1340: tabla de los id, para no recorrer el dibujo por cada <use> */
     int capas, enclip, curva; uint8_t *vt; void *ud; struct slista *lis;      /* lis: SOMA_1306_FIGURAS: no se pinta: se apunta */                   /* vt: 1 = vertice de verdad (no un punto de una curva) */
 };
 struct svg_ganchos svg_g;                                            /* letras, imagenes y estilos de la pagina: los pone web_svgdom.inc */
@@ -310,9 +311,13 @@ static int sv_color(const char *s, int l, uint32_t *rgb, int *alpha, const char 
     for (unsigned i = 0; i < sizeof sv_named / sizeof sv_named[0]; i++) if (sv_eqn(s, l, sv_named[i].n)) { *rgb = sv_named[i].c; return 1; }
     return -1;
 }
+static uint32_t sv_id_h(const char *s, int l) { uint32_t h = 2166136261u; for (int i = 0; i < l; i++) h = (h ^ (uint8_t)s[i]) * 16777619u; return h ^ h >> 15; }
+static int sv_id_es(const struct svg *S, int i, const char *id, int l) { const char *v = sv_attr(S, i, "id"); return v && (int)sv_strlen(v) == l && !memcmp(v, id, (size_t)l); }
 static int sv_find_id(const struct svg *S, const char *id, int l)
 {
     if (l <= 0) return -1;
+    if (!S->cids && !S->buf) return -1;                                  /* es de la pagina, y nadie lleva id */
+    if (S->cids > 0) { uint32_t m = (uint32_t)S->cids - 1; for (uint32_t h = sv_id_h(id, l) & m; S->ids[h] >= 0; h = (h + 1) & m) if (sv_id_es(S, S->ids[h], id, l)) return S->ids[h]; return -1; }
     for (int i = 0; i < S->nn; i++) { const char *v = sv_attr(S, i, "id"); if (v && (int)sv_strlen(v) == l && !memcmp(v, id, (size_t)l)) return i; }
     return -1;
 }

@@ -107,7 +107,7 @@ static struct wbox *mkbox(struct wbld *B, struct wnode *n, const struct wstyle *
 {
     wu_tick();
     struct wbox *b = (struct wbox *)wa_zalloc(&B->L->ar, sizeof(*b)); if (!b) return 0;
-    b->pas = B->L->pasada; b->node = n; b->st = st; b->kind = kind; b->zi = st ? st->z_index : 0; b->def_h = b->qh = -1; b->mw = b->lw = -1; B->nboxes++;
+    b->pas = B->L->pasada; b->node = n; b->st = st; b->kind = kind; b->zi = st ? WL_Z_PAGINA(st->z_index) : 0; b->def_h = b->qh = -1; b->mw = b->lw = -1; B->nboxes++;
     if (B->L->ultima) B->L->ultima->sigb = b; else B->L->todas = b;
     B->L->ultima = b;
     if (n && n->type == WN_ELEM && !n->box) n->box = b;
@@ -1953,9 +1953,9 @@ static int grid_areas_parse(const char *t, struct garea *out, int max, int *nrow
         while (*t && *t != q) {
             while (*t == ' ' || *t == '\t' || *t == '\n') t++;
             if (!*t || *t == q) break;
-            const char *w = t; while (*t && *t != q && *t != ' ' && *t != '\t' && *t != '\n') t++;
+            const char *w = t; if (*t == '.') while (*t == '.') t++; else while (*t && *t != q && *t != '.' && *t != ' ' && *t != '\t' && *t != '\n') t++;      /* SOMA_1340: el CSS comprimido junta los puntos con los nombres: ". .main. ." son cinco casillas (lichess.org) */
             int wl = (int)(t - w);
-            if (!(wl == 1 && *w == '.')) {
+            if (*w != '.') {
                 int k; for (k = 0; k < na; k++) if (out[k].nl == wl && !memcmp(out[k].name, w, (size_t)wl)) break;
                 if (k == na && na < max) { out[na].name = w; out[na].nl = wl; out[na].r0 = row; out[na].c0 = col; out[na].r1 = row + 1; out[na].c1 = col + 1; na++; }
                 else if (k < na) { if (col + 1 > out[k].c1) out[k].c1 = col + 1; if (row + 1 > out[k].r1) out[k].r1 = row + 1; if (col < out[k].c0) out[k].c0 = col; }
@@ -3251,7 +3251,7 @@ void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const str
 void wl_retoca(struct wnode *n, const struct wstyle *a, const struct wstyle *b)
 {
     struct wbox *q = n->box; if (!q || (q->flags & BF_ANON) || q->st != b || q->node != n) return;
-    wl_mueve(0, n, a, b); q->zi = b->z_index;
+    wl_mueve(0, n, a, b); q->zi = WL_Z_PAGINA(b->z_index);
     for (struct wbox *c = q->first; c; c = c->next) if ((c->flags & BF_ANON) && c->st && c->st != b) { struct wstyle *s = (struct wstyle *)(uintptr_t)c->st; s->color = b->color; s->tfill = b->tfill; s->tfill_hay = b->tfill_hay; s->visibility = b->visibility; s->text_decor = b->text_decor; s->tsom = b->tsom; s->no_ptr = b->no_ptr; s->no_sel = b->no_sel; s->opacity = b->opacity; }
 }
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h)

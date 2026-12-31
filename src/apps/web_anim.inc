@@ -166,7 +166,7 @@ static int an_hereda(struct wpage *p, struct wnode *n, const struct wstyle *a, c
                 if (a->svg_fill != b->svg_fill && s->svg_fill == a->svg_fill) { s->svg_fill = b->svg_fill; q = 1; }
                 if (a->svg_stroke != b->svg_stroke && s->svg_stroke == a->svg_stroke) { s->svg_stroke = b->svg_stroke; q = 1; }
             }
-            if (q) { toco = 1; (void)an_hereda(p, c, a, b, g, prof + 1, svg); }
+            if (q) { toco = 1; wc_svg_gen += s->en_svg; (void)an_hereda(p, c, a, b, g, prof + 1, svg); }
         }
     }
     return toco;

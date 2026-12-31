@@ -638,7 +638,7 @@ fin:
 }
 static void sv_suelta(struct svg *S)
 {
-    void *q[] = { S->px, S->part, S->diff, S->ed, S->pts, S->vt, S->sub, S->rules, S->nd, S->at, S->buf };
+    void *q[] = { S->px, S->part, S->diff, S->ed, S->pts, S->vt, S->sub, S->rules, S->nd, S->at, S->buf, S->ids };
     for (unsigned i = 0; i < sizeof q / sizeof *q; i++) if (q[i]) kfree(q[i]);
     kfree(S);
 }

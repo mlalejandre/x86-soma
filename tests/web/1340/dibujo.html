@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><title>1340 dibujos al dia</title>
+<style>body{margin:0;color:#00f;transition:color .1s}svg{position:absolute;top:0;width:40px;height:40px}#a{left:0}#a path{fill:red}#a:hover path{fill:#0f0}
+@keyframes k{from{fill:red}to{fill:#0f0}}#b{left:50px}#b path{animation:k .1s forwards paused}#c{left:100px}#c path{fill:currentColor}#d{left:150px}#d path{fill:red}@media(max-width:300px){#d path{fill:#0f0}}</style>
+<svg id=a><path d="M0 0h40v40H0z"></path></svg><svg id=b><path d="M0 0h40v40H0z"></path></svg><svg id=c><path d="M0 0h40v40H0z"></path></svg><svg id=d><path d="M0 0h40v40H0z"></path></svg>
+<script>function anda(){document.querySelector('#b path').getAnimations()[0].play();document.body.style.color='#0f0';return 'anda'}</script>

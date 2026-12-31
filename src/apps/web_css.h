@@ -181,6 +181,7 @@ enum { AISLA_ISOL = 1, AISLA_MEZCLA = 2, AISLA_VA = 4, AISLA_VAT = 8, AISLA_CONT
 int wc_nivel(const struct wcss *c); int wc_corta(const struct wcss *c); extern void (*wc_mueve)(struct wnode *n); int wc_movido(const struct wcss *c); extern void (*wc_retoca)(struct wnode *n, const struct wstyle *antes, const struct wstyle *ahora);      /* SOMA_1034_REPINTA: 0 nada, 1 solo se ve, 2 mueve */
 struct wnode *wc_padre(const struct wnode *n);   /* SOMA_1022_RANURAS */
 extern uint32_t wc_est_gen;   /* cambia cada vez que se calcula o se anima un estilo */
+extern uint32_t wc_svg_gen;   /* SOMA_1340: solo si es de dentro de un <svg>: mover otra cosa de la pagina no obliga a rehacer los dibujos */
 /* SOMA_978: n no puede recibir ni clic ni foco: inert, o hay un <dialog> modal abierto y esta fuera */
 static inline int wl_inerte(const struct wdoc *d, const struct wnode *n)
 {

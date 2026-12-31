@@ -1137,6 +1137,7 @@ El Observatorio se compila entero también en ARM, donde corre con la demostraci
 - La pinza **lleva lo que hay bajo los dedos** en vez de calcular dónde quedarse: en páginas largas se iba cientos de puntos ([1337](docs/PARCHE_1337_ANCLA.md)). <!-- SOMA_1337_ANCLA -->
 - Con zoom, **los scripts miden en píxeles de la página**: carruseles, menús y ventanas emergentes se colocan bien, y `visualViewport` dice lo que se ve ([1338](docs/PARCHE_1338_MEDIDAS.md)). <!-- SOMA_1338_MEDIDAS -->
 - **cnn.com ya no se queda 30 segundos parada**: un script que mide recibe siempre la medida de ahora, y con miles de reglas `:has()` los estilos se rehacen solo donde toca ([1339](docs/PARCHE_1339_CNN.md)). <!-- SOMA_1339_CNN -->
+- **Avisos de cookies que quedaban tapados, webs que enseñaban sus scripts como texto y rejillas amontonadas: arreglado**; y un script puede medir miles de elementos sin que la página se pare ([1340](docs/PARCHE_1340_ENCIMA.md)). <!-- SOMA_1340_ENCIMA -->
 La cache de compilación de las pruebas ya no guarda ni sirve ejecutables vacíos (936); ver `docs/PARCHE_936_CACHE_ATOMICA.md`.  <!-- SOMA_936_CACHE_ATOMICA -->
 Las pruebas del anfitrión de GitHub otra vez en verde, y gcc 15 comprobado en cada parche (937); ver `docs/PARCHE_937_GITHUB_VERDE.md`.  <!-- SOMA_937_GITHUB_VERDE -->
 La barra se esconde como el dock y las ventanas tienen toda la pantalla; el panel tapa el botón de SOMA (938); ver `docs/PARCHE_938_BARRA_ESCONDIDA.md`.  <!-- SOMA_938_BARRA_ESCONDIDA -->

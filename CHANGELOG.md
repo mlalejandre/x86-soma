@@ -7,6 +7,11 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1340_ENCIMA -->
+### Webs que se veían mal (1340)
+
+- Avisos de cookies oscurecidos por su propio fondo, webs que enseñaban sus scripts como texto y alguna descolocada (lichess): arreglado. Y medir la página desde un script ya no cuesta nada.
+
 <!-- SOMA_1339_CNN -->
 ### Webs que se quedaban paradas (1339)
 

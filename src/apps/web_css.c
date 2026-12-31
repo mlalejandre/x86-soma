@@ -446,6 +446,7 @@ PROPLIST(X)
 #undef X
 PR__COUNT, PR_CUSTOM };
 uint32_t wc_est_gen;                       /* SOMA_978 */
+uint32_t wc_svg_gen;                       /* SOMA_1340: lo mismo, pero solo lo de dentro de un dibujo */
 static int aisla_bit(int p) { return p == PR_ISOLATION ? AISLA_ISOL : p == PR_MIX_BLEND_MODE ? AISLA_MEZCLA : p == PR_WILL_CHANGE ? AISLA_VA | AISLA_VAT : p == PR_CONTAIN ? AISLA_CONT : p == PR_FILTER ? AISLA_FILTRO : p == PR_BACKDROP_FILTER ? AISLA_FFONDO : p == PR_PERSPECTIVE ? AISLA_PERSP : p == PR_MASK || p == PR_MASK_IMAGE ? AISLA_MASC : 0; }
 static const char *const prop_names[] = { "",
 #define X(a, b) b,
@@ -1124,12 +1125,13 @@ static void apply_prop0(struct actx *a, struct wstyle *st, int prop, const char 
     const struct wstyle *par = a->par; c181_oscuro = st->esquema == 2;
     struct wlen l; const char *ts; uint32_t tl; int ok;
     int inherit = is_kw(v, vl, "inherit"); if (inherit) st->her_raro = 1;   /* SOMA_994 */
-    if (is_kw(v, vl, "initial") || is_kw(v, vl, "unset") || inherit) {
+    int unset = is_kw(v, vl, "unset") || is_kw(v, vl, "revert") || is_kw(v, vl, "revert-layer");      /* SOMA_1340: revert, sin nada del navegador que poner, es unset */
+    if (is_kw(v, vl, "initial") || unset || inherit) {
         /* soporte limitado: inherit/unset de las propiedades mas comunes */
         /* SOMA_347_NAVEGADOR_INHERIT: "unset" es inherit en las propiedades heredadas e initial en las demas (antes, inherit en
          * todas: width:unset copiaba el ancho del padre). Y "inherit" en mas propiedades: *,*::before,*::after{box-sizing:inherit}
          * (Bootstrap y muchos temas de WordPress) dejaba todo en content-box y las cajas con relleno salian mas grandes. */
-        int unset_inh = is_kw(v, vl, "unset") && (prop == PR_COLOR || prop == PR_FONT_SIZE || prop == PR_FONT_WEIGHT || prop == PR_FONT_FAMILY ||
+        int unset_inh = unset && (prop == PR_COLOR || prop == PR_FONT_SIZE || prop == PR_FONT_WEIGHT || prop == PR_FONT_FAMILY ||
             prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || (prop >= PR_FONT_FEATURE_SETTINGS && prop <= PR_FONT_VARIANT_CAPS) || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
             (prop >= PR_LETTER_SPACING && prop <= PR_COLOR_SCHEME) || prop == PR_WHITE_SPACE || prop == PR_TEXT_WRAP || prop == PR_TEXT_WRAP_STYLE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
             prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE || prop == PR_CAPTION_SIDE || prop == PR_EMPTY_CELLS ||
@@ -3082,6 +3084,39 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
     apply_prop(a, st, d->prop, v, vl, 0, 0);
 }
 
+/* SOMA_1340_ENCIMA: `display: revert` no es quitar la propiedad: es volver a lo que diria la hoja del navegador. Hay un «reset» muy extendido, `* { all: unset; display: revert }`, y sin esto <head>,
+ * <script> y <style> valian `inline`: la web ensenaba sus scripts como texto (atrapalo.com). Con `revert-layer` se vuelve, ademas, a lo que digan las capas de debajo */
+static int decl_es(const struct wdecl *d, const char *k) { const char *v = d->val; uint32_t n = d->vlen; while (n && wu_isspace(*v)) { v++; n--; } return n && (*v | 32) == *k && is_kw(v, n, k); }      /* el valor viene con los espacios de detras de los dos puntos */
+static int es_revert(const struct wdecl *d) { return d->vlen < 6 || d->prop == PR_CUSTOM ? 0 : decl_es(d, "revert") ? 1 : decl_es(d, "revert-layer") ? 2 : 0; }
+static int prop_larga(int corta, int p)                                  /* p es una de las partes de corta */
+{
+    if (corta != PR_MARGIN && corta != PR_PADDING && corta != PR_BORDER && corta != PR_BACKGROUND && corta != PR_FONT && corta != PR_LIST_STYLE && corta != PR_TEXT_DECORATION) return 0;
+    if (!p || p >= PR__COUNT || p == PR_BORDER_RADIUS || p == PR_BORDER_COLLAPSE || p == PR_BORDER_SPACING) return 0;
+    uint32_t n = wu_strlen(prop_names[corta]); return wu_strneq(prop_names[p], prop_names[corta], n) && prop_names[p][n] == '-';
+}
+static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const struct wdecl *d);
+static void revierte(struct wcss *c, struct wstyle *st, struct actx *a, struct wrule **m, int nm, int i, const struct wdecl *d)
+{
+    apply_decl(c, st, a, d);                                             /* como unset... */
+    int capa = !d->imp && es_revert(d) == 2; static struct wstyle V;
+    for (int j = 0; j < nm && j < i; j++) {                              /* ...y encima, lo del navegador */
+        if (m[j]->origin != 0 && !(capa && (i == nm || m[j]->capa != m[i]->capa))) continue;
+        for (int k = 0; k < m[j]->nd; k++) {
+            const struct wdecl *q = &m[j]->decls[k]; if (q->imp || q->prop == PR_CUSTOM) continue;
+            if (q->prop == d->prop || prop_larga(d->prop, q->prop)) { if (es_revert(q)) revierte(c, st, a, m, nm, j, q); else apply_decl(c, st, a, q); continue; }
+            if (!prop_larga(q->prop, d->prop) || es_revert(q)) continue;
+            /* lo del navegador viene en corto (margin: 1em 0) y aqui solo se pide un trozo (margin-top): el resto, como estaba */
+            const char *t = prop_names[d->prop] + wu_strlen(prop_names[q->prop]) + 1; int l = *t == 't' ? 0 : *t == 'r' ? 1 : *t == 'b' ? 2 : *t == 'l' ? 3 : -1;
+            V = *st; apply_decl(c, st, a, q);
+            if (q->prop == PR_MARGIN && l >= 0) V.margin[l] = st->margin[l];
+            else if (q->prop == PR_PADDING && l >= 0) V.padding[l] = st->padding[l];
+            else if (d->prop == PR_BACKGROUND_COLOR) V.bg_color = st->bg_color;
+            else if (q->prop == PR_BORDER) for (int z = 0; z < 4; z++) if (l < 0 || z == l) { V.bw_e[z] = st->bw_e[z]; V.border_w[z] = st->border_w[z]; V.border_style[z] = st->border_style[z]; V.border_color[z] = st->border_color[z]; }
+            *st = V;
+        }
+    }
+}
+
 static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, struct wrule **m, int nm, const struct wdecl *inl, int ninl, int important)
 {
     /* barrido 0: propiedades personalizadas, 1: fuente, 2: el resto */
@@ -3093,8 +3128,8 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
         for (int k = 0; k < nd; k++) if (dl[k].prop == PR_ALL && (dl[k].imp != 0) == (important != 0)) { ti = i; tk = k; }
     }
     if (ti >= 0) {
-        const struct wdecl *d = ti < nm ? &m[ti]->decls[tk] : &inl[tk]; static struct wstyle V; V = *st; rev = is_kw(d->val, d->vlen, "revert") || is_kw(d->val, d->vlen, "revert-layer");
-        if (is_kw(d->val, d->vlen, "inherit")) { *st = *a->par; st->her_raro = 1; } else init_style(st, a->par);
+        const struct wdecl *d = ti < nm ? &m[ti]->decls[tk] : &inl[tk]; static struct wstyle V; V = *st; rev = es_revert(d);
+        if (decl_es(d, "inherit")) { *st = *a->par; st->her_raro = 1; } else init_style(st, a->par);
         st->vars = V.vars; st->pse[0] = V.pse[0]; st->pse[1] = V.pse[1]; st->pse[2] = V.pse[2]; st->svp = V.svp; st->svp_hay = 0; st->en_svg = V.en_svg; st->cqn = V.cqn; a->lc.font_px = st->font_px;
     }
     for (int sweep = 0, vi = 0; sweep < 3; sweep++) {                     /* vi: SOMA_989: las variables con !important, antes de usar ninguna */
@@ -3114,8 +3149,9 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 if (sweep == 2 && fi >= 0 && (i < fi || (i == fi && k < fk)) && (d->prop == PR_FONT_FAMILY || d->prop == PR_FONT_WEIGHT || d->prop == PR_FONT_STYLE || d->prop == PR_LINE_HEIGHT)) continue;
                 if (sweep == 0 && !is_custom) continue;
                 a->lc.font_px = sweep == 1 ? a->par->font_px : st->font_px;
-                if (sweep == 1) { apply_decl(c, st, a, d); }
-                else { int save = a->lc.font_px; a->lc.font_px = st->font_px; apply_decl(c, st, a, d); a->lc.font_px = save; }
+                int rv = es_revert(d);
+                if (sweep == 1) { if (rv) revierte(c, st, a, m, nm, i, d); else apply_decl(c, st, a, d); }
+                else { int save = a->lc.font_px; a->lc.font_px = st->font_px; if (rv) revierte(c, st, a, m, nm, i, d); else apply_decl(c, st, a, d); a->lc.font_px = save; }
             }
         }
         if (sweep == 0 && !important) { if (!vi) { vi = 1; sweep = -1; continue; } vi = 0; }
@@ -3571,7 +3607,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     counters_after_cascade(c);   /* SOMA_188 */
     if (n->tag == WT_OL || n->tag == WT_UL) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) *lv = 0; }
     if (st->display == D_LIST_ITEM) { int *lv = cnt_slot(c, "list-item", 9, 1); if (lv) (*lv)++; }
-    wc_est_gen++; if (wd_attr(n, "inert")) st->inerte = 1;
+    wc_est_gen++; wc_svg_gen += st->en_svg; if (wd_attr(n, "inert")) st->inerte = 1;
     if ((n->f3 & F3_LLENA) && n->tag != WT_HTML) {                        /* SOMA_1037: lo que la norma pone a :fullscreen, y gana a la pagina */
         static const struct wlen CERO = { 0, 0, LK_VAL, 0, 0 }, TODO = { 0, 10000, LK_VAL, 0, 0 }; st->position = P_FIXED; st->floating = 0; if (st->display == D_INLINE || st->display == D_CONTENTS || st->display == D_NONE) st->display = D_BLOCK;
         st->left = st->right = st->top = st->bottom = CERO; for (int i = 0; i < 4; i++) st->margin[i] = CERO;

@@ -1260,10 +1260,23 @@ static void vacia_plantillas(struct jrt *rt, struct wnode *c)
 static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
 static jv estilo_i(struct jrt *rt, jobj *o, jstr *k) { jv ix = jstrv(k); return node_method(rt, jobjv(o), &ix, 1, M_STYLE_ITEM); }
 /* SOMA_1324: lo que no se entiende como selector es un error, no una busqueda sin resultados */
-static void mira_sel(struct jrt *rt, struct wnode *n, const char *s, const char *que)
+/* SOMA_1340: lo que se queda abierto al final del texto se da por cerrado, como en Chrome: `a:not([b="c"]` y `[data-a` valen. Da s, o s con lo que le falta */
+static const char *cierra_sel(const char *s)
 {
-    if (!css(rt) || wc_sel_vale(s)) return;
+    static char t[2048]; char pila[32]; int k = 0; uint32_t n = 0; char q = 0;
+    for (; s[n]; n++) {
+        const char c = s[n]; if (c == '\\') { if (!s[n + 1]) return s; n++; continue; }
+        if (q) { if (c == q) q = 0; continue; }
+        if (c == '"' || c == '\'') q = c; else if (c == '(' || c == '[') { if (k >= 32) return s; pila[k++] = c == '(' ? ')' : ']'; } else if (c == ')' || c == ']') { if (!k || pila[--k] != c) return s; }
+    }
+    if ((!k && !q) || n + 34 >= sizeof t) return s;
+    memcpy(t, s, n); if (q) t[n++] = q; while (k) t[n++] = pila[--k]; t[n] = 0; return t;
+}
+static const char *mira_sel(struct jrt *rt, struct wnode *n, const char *s, const char *que)
+{
+    const char *v = cierra_sel(s); if (!css(rt) || wc_sel_vale(v)) return v;
     js_throw_err(rt, E_ERROR, *s ? "SyntaxError: Failed to execute '%s' on '%s': '%s' is not a valid selector." : "SyntaxError: Failed to execute '%s' on '%s': The provided selector is empty.", que, n->type == WN_ELEM ? "Element" : n->type == WN_DOC ? "Document" : "DocumentFragment", s);
+    return v;
 }
 /* los nombres de etiqueta que admite createElement (los de Chrome desde 2025) */
 static int nombre_etq(const char *s)
@@ -1319,13 +1332,13 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_HASATTRS: return jbool(n->attrs != 0);
     case M_ATTRNAMES: { jobj *a = js_arr_new(rt, 8); for (struct wattr *t = n->attrs; t; t = t->next) js_arr_push(rt, a, S(rt, t->name)); return jobjv(a); }
     case M_QS: case M_QSA: {
-        jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, magic == M_QS ? "querySelector" : "querySelectorAll");
-        if (magic == M_QS) { struct wnode *one[1]; int c1 = wc_query(css(rt), n, s->d, one, 1, 1); return c1 ? W(rt, one[0]) : jnull(); }
-        int cap; struct wnode **buf = nbuf(rt, &cap); int c = wc_query(css(rt), n, s->d, buf, cap, 0);
+        jstr *s = js_tostr(rt, ARG(0)); const char *sd = mira_sel(rt, n, s->d, magic == M_QS ? "querySelector" : "querySelectorAll");
+        if (magic == M_QS) { struct wnode *one[1]; int c1 = wc_query(css(rt), n, sd, one, 1, 1); return c1 ? W(rt, one[0]) : jnull(); }
+        int cap; struct wnode **buf = nbuf(rt, &cap); int c = wc_query(css(rt), n, sd, buf, cap, 0);
         return nodelist_free(rt, buf, c);
     }
-    case M_MATCHES: { jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, "matches"); return jbool(is_elem(n) && wc_matches(css(rt), n, s->d)); }
-    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); mira_sel(rt, n, s->d, "closest"); for (struct wnode *p = n; is_elem(p); p = p->parent) if (wc_matches(css(rt), p, s->d)) return W(rt, p); return jnull(); }
+    case M_MATCHES: { jstr *s = js_tostr(rt, ARG(0)); const char *sd = mira_sel(rt, n, s->d, "matches"); return jbool(is_elem(n) && wc_matches(css(rt), n, sd)); }
+    case M_CLOSEST: { jstr *s = js_tostr(rt, ARG(0)); const char *sd = mira_sel(rt, n, s->d, "closest"); for (struct wnode *p = n; is_elem(p); p = p->parent) if (wc_matches(css(rt), p, sd)) return W(rt, p); return jnull(); }
     case M_BYTAG: { jstr *s = js_tostr(rt, ARG(0)); NOMBRE_ATR(s->d, s->len, low, sizeof low); return lista_viva(rt, n, HK_L_TAG, js_str_new(rt, low, wu_strlen(low)), 0); }
     case M_BYCLASS: return lista_viva(rt, n, HK_L_CLASE, js_tostr(rt, ARG(0)), 0);
     case M_BYNAME: return lista_viva(rt, n, HK_L_NOMBRE, js_tostr(rt, ARG(0)), 0);

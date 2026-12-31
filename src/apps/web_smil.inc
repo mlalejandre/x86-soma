@@ -193,6 +193,6 @@ static int smil_paso(struct wpage *p, int64_t ya, int64_t *luego)
         if (a->act && !a->veces_fin) { if (a->tipo != 3 && sm_dur(a) > 0) vivas = 2; else if (a->fin >= 0) { int64_t f = a->fin + a->t0 - ya; if (!vivas) vivas = 1; if (f < *luego) *luego = f; } sm_valor(a, ya - a->t0); toco = 1; }
         if (a->prox != SM_NADA) { int64_t f = a->prox + a->t0 - ya; if (!vivas) vivas = 1; if (f < *luego) *luego = f; }
     }
-    if (toco) { wc_est_gen++; p->an_pinta = 1; }
+    if (toco) { wc_est_gen++; wc_svg_gen++; p->an_pinta = 1; }
     return vivas;
 }

@@ -34,7 +34,7 @@ static void orden_haz(struct wlay *L)
         struct wcapa *c = &T[i]; c->b = b; c->mal = 0; c->pa = -1; c->z = 0; c->d = -1; c->ctx = 1; i++; if (b == L->root) continue;
         int k = en_sup(L->d, b->node); c->ctx = (uint8_t)(k || es_contexto(b));
         if (k) { c->z = 0x7FFFFF00 + k; c->pa = 0; continue; }
-        const struct wstyle *s = b->st; if (s->z_hay && (s->position != P_STATIC || c->ctx)) c->z = s->z_index;
+        const struct wstyle *s = b->st; if (s->z_hay && (s->position != P_STATIC || c->ctx)) c->z = WL_Z_PAGINA(s->z_index);
         if (s->position == P_STATIC && !(b->parent && (b->parent->kind == BK_FLEX || b->parent->kind == BK_GRID))) c->z = 0;
         for (const struct wbox *q = b->parent; q; q = q->parent) if (q->ci) { c->pa = q->ci - 1; break; }
         if (c->pa < 0 || c->pa >= i - 1) c->pa = 0;

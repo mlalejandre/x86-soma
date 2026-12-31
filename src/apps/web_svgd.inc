@@ -15,11 +15,27 @@ static int sd_crece(struct svg *S)
 }
 static const char *sd_sin_prefijo(const char *k) { const char *r = k; for (const char *p = k; *p; p++) if (*p == ':') r = p + 1; return r; }
 int svgd_nodo(struct svg *S, int pa, const char *nombre, const void *dom) { return sd_crece(S) ? sv_nodo(S, pa, sd_sin_prefijo(nombre), dom) : -1; }
+/* SOMA_1340: apunta el id del nodo i. Sin memoria, cids = -1 y se busca de uno en uno. Con dos iguales vale el primero */
+static void sd_id(struct svg *S, int i)
+{
+    if (S->cids < 0) return;
+    if (S->nids * 2 >= S->cids) {
+        int c = S->cids ? S->cids * 2 : 64; int32_t *t = (int32_t *)kmalloc((size_t)c * sizeof *t), *v = S->ids; if (!t) { if (v) kfree(v); S->ids = 0; S->cids = -1; return; }
+        memset(t, 255, (size_t)c * sizeof *t);
+        for (int k = 0; k < S->cids; k++) if (v[k] >= 0) { const char *q = sv_attr(S, v[k], "id"); uint32_t h = sv_id_h(q, (int)sv_strlen(q)) & (uint32_t)(c - 1); while (t[h] >= 0) h = (h + 1) & (uint32_t)(c - 1); t[h] = v[k]; }
+        if (v) kfree(v);
+        S->ids = t; S->cids = c;
+    }
+    const char *q = sv_attr(S, i, "id"); if (!q) return;
+    int l = (int)sv_strlen(q); uint32_t m = (uint32_t)S->cids - 1, h = sv_id_h(q, l) & m; for (; S->ids[h] >= 0; h = (h + 1) & m) if (sv_id_es(S, S->ids[h], q, l)) return;
+    S->ids[h] = i; S->nids++;
+}
 void svgd_atr(struct svg *S, const char *k, const char *v)
 {
     if (!S->nn) return;
     if (S->na >= S->acap) { int c = S->acap * 2 + 16; struct sattr *q = c > 3000000 ? 0 : (struct sattr *)kmalloc((size_t)c * sizeof *q); if (!q) return; memcpy(q, S->at, (size_t)S->na * sizeof *q); kfree(S->at); S->at = q; S->acap = c; }
     S->at[S->na].k = (char *)(uintptr_t)sd_sin_prefijo(k); S->at[S->na].v = (char *)(uintptr_t)(v ? v : ""); S->na++; S->nd[S->nn - 1].nat++;
+    if (v && *v && sv_eq(S->at[S->na - 1].k, "id")) sd_id(S, S->nn - 1);
 }
 void svgd_texto(struct svg *S, int pa, const char *t, uint32_t n, const void *dom) { if (sd_crece(S)) sv_hijo_texto(S, pa, t, (int)n, dom); }
 int svgd_busca(const struct svg *S, const char *id, uint32_t n) { return sv_find_id(S, id, (int)n); }

@@ -24,8 +24,8 @@ __attribute__((weak)) int64_t svgd_medida(struct svg *S, int n, const char *nom,
 __attribute__((weak)) int svgd_dentro(struct svg *S, int n, const int64_t v[2], int64_t x, int64_t y, int trazo) { (void)S; (void)n; (void)v; (void)x; (void)y; (void)trazo; return 0; }
 /* un <svg> de la pagina: su arbol y lo ya dibujado. espera: faltaba alguna imagen */
 static void svg_suelta(struct wlay *L);
-struct wsvgc { struct svgd_dib *lis; int nlis, veces;      /* SOMA_1306: lo que se pinto la ultima vez */
-    int espera; struct wsvgc *sig; struct wnode *n; struct svg *S; uint32_t g1, g2, h, ph, uso; int w, hh, px0, py0, pw, phh; uint32_t *px; int64_t m[6], v[2]; };
+struct wsvgc { struct svgd_dib *lis; int nlis, veces, ult;      /* SOMA_1306: lo que se pinto la ultima vez */
+    int espera; struct wsvgc *sig; struct wnode *n; struct svg *S; uint32_t g1, g2, g3, h, ph, uso; int w, hh, px0, py0, pw, phh; uint32_t *px; int64_t m[6], v[2]; };
 static struct wnode *svg_raiz(struct wnode *n) { struct wnode *r = 0; for (; n && n->type == WN_ELEM; n = n->parent) if (n->tag == WT_SVG && !(n->parent && n->parent->st && n->parent->st->en_svg)) { r = n; break; } return r; }
 struct wnode *wl_svg_raiz(struct wnode *n) { return svg_raiz(n); }
 __attribute__((weak)) const char *wl_smil(const struct wnode *n, int i, const char **nom) { (void)n; (void)i; (void)nom; return 0; }
@@ -174,6 +174,7 @@ static uint32_t svg_huella(const struct svg *S)
 #undef ME
     return (uint32_t)(h ^ h >> 32) | 1;
 }
+int web_svg_mira; uint32_t web_svg_viejo;      /* SOMA_1340: para el banco: dibujos que se dieron por buenos y no lo eran */
 /* el <svg> n, al dia. w, h: el tamano de su contenido */
 static struct wsvgc *svg_de(struct wlay *L, struct wnode *n, int w, int h)
 {
@@ -184,7 +185,9 @@ static struct wsvgc *svg_de(struct wlay *L, struct wnode *n, int w, int h)
         memset(c, 0, sizeof *c); c->n = n; c->sig = L->svgs; L->svgs = c;
     }
     c->uso = ++reloj;
-    if (!c->S || c->g1 != wd_gen || c->g2 != wc_est_gen || (c->n->st && c->n->st->en_svg && c->S == 0)) { svgd_cierra(c->S); c->S = svg_arbol(L, n); c->g1 = wd_gen; c->g2 = wc_est_gen; if (!c->S) return 0; c->h = svg_huella(c->S); c->w = -1; }
+    if (!c->S || c->g1 != wd_gen || c->g2 != wc_svg_gen || (c->n->st && c->n->st->en_svg && c->S == 0)) { svgd_cierra(c->S); c->S = svg_arbol(L, n); c->g1 = wd_gen; c->g2 = wc_svg_gen; if (!c->S) return 0; c->h = svg_huella(c->S); c->w = -1; }
+    else if (web_svg_mira && c->g3 != wc_est_gen) web_svg_viejo += svg_huella(c->S) != c->h;      /* cambio algo de la pagina que se dio por ajeno al dibujo: no puede notarse en el */
+    c->g3 = wc_est_gen;
     if (c->w != w || c->hh != h) { c->w = w; c->hh = h; svgd_vista(c->S, w, h, c->m, c->v); }
     return c;
 }
@@ -194,7 +197,7 @@ static void svg_poda(struct wlay *L)                                    /* que l
     size_t t = 0; for (struct wsvgc *c = L->svgs; c; c = c->sig) if (c->px) t += (size_t)c->pw * (size_t)c->phh * 4;
     while (t > (24u << 20)) { struct wsvgc *v = 0; for (struct wsvgc *c = L->svgs; c; c = c->sig) if (c->px && (!v || c->uso < v->uso)) v = c; if (!v) return; t -= (size_t)v->pw * (size_t)v->phh * 4; kfree(v->px); v->px = 0; v->pw = v->phh = 0; if (v->uso + 1 > L->svgs->uso + 1000000) return; }
 }
-int web_svg_mira; uint32_t web_svg_mal, web_svg_partes, web_svg_enteros;      /* para el banco: BANCO_SVG=1 compara lo dibujado a trozos con lo entero */
+uint32_t web_svg_mal, web_svg_partes, web_svg_enteros;      /* para el banco: BANCO_SVG=1 compara lo dibujado a trozos con lo entero */
 /* SOMA_1306_FIGURAS: c->px es lo de antes: se dibuja solo donde cambia algo. 0 = hay que dibujarlo entero */
 #define SVG_ZONAS 8
 static int64_t svg_area(const int32_t r[4]) { return (int64_t)(r[2] - r[0]) * (r[3] - r[1]); }
@@ -271,7 +274,8 @@ static struct wnode *svg_toca(struct wlay *L, struct wnode *n, int w, int h, int
     while (r && r->type != WN_ELEM) r = r->parent;
     return r ? (struct wnode *)(uintptr_t)r : n;
 }
-static int svg_indice(const struct svg *S, const struct wnode *n) { for (int i = 0, k = svgd_cuantos(S); i < k; i++) if (svgd_dom(S, i) == n) return i; return -1; }
+/* SOMA_1340: suele preguntarse por todos seguidos: se empieza por donde se quedo */
+static int svg_indice(const struct svg *S, const struct wnode *n, int *ult) { const int k = svgd_cuantos(S), d = *ult < k ? *ult : 0; for (int j = 0; j < k; j++) { int i = d + j; if (i >= k) i -= k; if (svgd_dom(S, i) == n) return *ult = i; } return -1; }
 static void svg_caja(const struct wbox *b, int *w, int *h) { *w = b->w - b->bl - b->br - b->pl - b->pr; *h = b->cont_h; if (*w < 1) *w = 1; if (*h < 1) *h = 1; }
 #define MU(p, q) ((int64_t)(((__int128)(p) * (q)) >> 16))
 /* de las unidades de un nodo a pixeles del contenido del <svg> */
@@ -286,7 +290,7 @@ int wl_svg(struct wlay *L, struct wnode *n, int que, int64_t a, int64_t b, int64
     struct wnode *z = svg_raiz(n); if (!z) return 0;
     int w = 300, h = 150; if (L && L->root && (z->flags & WNF_INDOC) && z->box) svg_caja(z->box, &w, &h);
     struct wsvgc *c = svg_de(L, z, w, h); if (!c) return 0;
-    int k = svg_indice(c->S, n); if (k < 0) return 0;
+    int k = svg_indice(c->S, n, &c->ult); if (k < 0) return 0;
     switch (que) {
     case 0: return svgd_mide(c->S, k, c->v, r) ? 4 : 0;                       /* getBBox */
     case 1: case 2: {                                                       /* getCTM; getScreenCTM (sin el sitio del <svg> en la ventana) */
@@ -328,7 +332,7 @@ static void svg_fuera_pon(struct wlay *L)                               /* al fi
         if (!b->abs_chain || b->kind != BK_REPL || !b->node || b->node->tag != WT_SVG) continue;
         int w, h; svg_caja(b, &w, &h); struct wsvgc *c = svg_de(L, b->node, w, h); if (!c) continue;
         for (struct wbox *a = b->abs_chain; a; a = a->abs_next) {
-            int k = svg_indice(c->S, a->node); int64_t m[6]; if (k < 0 || wl_svg_ctm(c, k, m) != 6) continue;
+            int k = svg_indice(c->S, a->node, &c->ult); int64_t m[6]; if (k < 0 || wl_svg_ctm(c, k, m) != 6) continue;
             int64_t x = svgd_medida(c->S, k, "x", c->v[0], 0), y = svgd_medida(c->S, k, "y", c->v[1], 0), W = svgd_medida(c->S, k, "width", c->v[0], 0), H = svgd_medida(c->S, k, "height", c->v[1], 0); int aw = (int)((W + 32768) >> 16), ah = (int)((H + 32768) >> 16);
             struct wstyle *s = (struct wstyle *)wa_alloc(&L->ar, sizeof *s); struct wtf *t = (struct wtf *)wa_zalloc(&L->ar, sizeof *t); if (!s || !t) return;
             *s = *a->st; s->display = D_BLOCK; s->tf = 0; s->tfi[0] = s->tfi[1] = s->tfi[2] = 0; s->tf_hay = s->tf_cx = 0; s->tr_x.kind = s->tr_y.kind = LK_AUTO; s->opacity = a->st->opacity;

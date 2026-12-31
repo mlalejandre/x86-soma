@@ -2159,7 +2159,7 @@ static void ensure_layout(struct wpage *p)
 {
     if (!p->forced) p->forced_ms = 0;
     if (p->need_style) { uint64_t t0 = now_ms(); p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t0); }
-    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); if (!p->an_t || t - p->an_t >= 4) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style) { p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora */
+    if (p->an_vivas && !p->lay_busy) { uint64_t t = now_ms(); const int otra = p->an_tarea != js_tareas; p->an_tarea = js_tareas; if (!p->an_t || (otra && t - p->an_t >= 4)) { p->an_mira = 1; (void)an_paso(p, t); p->an_mira = 0; if (p->need_style) { p->forced++; relayout(p, 0); p->forced_ms += (uint32_t)(now_ms() - t); } } }   /* SOMA_964: lo que mira el JavaScript es lo de ahora. SOMA_1340: una vez en cada tarea, como en Chrome: medir mil cajas seguidas recalculaba mil veces lo que se mueve */
 }
 
 /* ------------------------------------------------------------ formularios */

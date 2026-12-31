@@ -827,7 +827,7 @@ static int real(int argc, char **argv)
     if (getenv("BANCO_FLUIDEZ")) fluidez();
     if (getenv("BANCO_SCROLL")) { void banco_scroll(struct wpage *, int, int); const char *e = getenv("BANCO_SCROLL"), *d = strchr(e, ','); banco_scroll(P, atoi(e), d ? atoi(d + 1) : 0); }      /* SOMA_1305: velocidad[,avisa de los turnos de mas de tantos ms] */
     if (getenv("BANCO_RATON")) paseo();
-    if (getenv("BANCO_SVG")) { extern uint32_t web_svg_mal, web_svg_partes, web_svg_enteros; printf("SVG a trozos %u, enteros %u, mal %u\n", web_svg_partes, web_svg_enteros, web_svg_mal); }
+    if (getenv("BANCO_SVG")) { extern uint32_t web_svg_mal, web_svg_partes, web_svg_enteros, web_svg_viejo; printf("SVG a trozos %u, enteros %u, mal %u, viejos %u\n", web_svg_partes, web_svg_enteros, web_svg_mal, web_svg_viejo); }
     if (getenv("BANCO_REPINTA")) printf("REPINTA %d veces sin recolocar y %d solo un trozo, %d mal\n", (int)P->repintadas, (int)P->recolocadas, g_rp_mal);
     if (getenv("BANCO_TIRAS")) tiras();
 #if defined(BANCO_PILAS)

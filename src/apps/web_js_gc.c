@@ -92,6 +92,7 @@ static int gc_enabled_cfg(void)
     return 1;
 #endif
 }
+uint32_t js_tareas;      /* SOMA_1340: cuantas tareas de JavaScript han empezado */
 uint32_t js_med[6];      /* SOMA_1326_MEMORIA_JS: tareas de JavaScript de mas de 16 ms, la mas larga; recogidas, ms en total, la peor y cuantas de 16 ms o mas: de todas las paginas, hasta que se pregunta */
 static struct jgc *gc_get(struct jrt *rt)
 {

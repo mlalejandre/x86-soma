@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>overflow y z-index: quien va encima</title><style>body{margin:0}.c{position:relative;width:100px;height:60px;float:left;margin:4px;overflow:hidden;isolation:isolate}.v{position:absolute;inset:0;background:#c00}.r{position:absolute;inset:10px;background:#0a0}</style>
+<div class=c id=a1><div class=v style="z-index:5"></div><div style="position:relative;overflow:auto;height:60px"><div class=r style="z-index:5"></div></div></div>
+<div class=c id=a2><div class=v style="z-index:5"></div><div style="position:relative;overflow:hidden;height:60px"><div class=r style="z-index:5"></div></div></div>
+<div class=c id=a3><div class=v style="z-index:5"></div><div style="overflow:auto;height:60px"><div style="position:relative;height:60px"><div class=r style="z-index:6"></div></div></div></div>
+<div class=c id=a4><div class=v style="z-index:5"></div><div style="position:relative;overflow:auto;height:60px;z-index:0"><div class=r style="z-index:9"></div></div></div>
+<div class=c id=a5><div class=v style="z-index:5;opacity:.99"></div><div style="overflow:hidden;height:60px"><div style="position:relative;overflow:auto;height:60px"><div class=r style="z-index:5;overflow:hidden"><div style="position:relative;z-index:3;background:#00c;height:10px"></div></div></div></div></div>
+<div class=c id=a6><div class=r style="z-index:-1"></div><div style="position:relative;overflow:auto;height:60px"><div class=v style="z-index:-2"></div></div></div>
+<div class=c id=a7><div class=v style="z-index:1"></div><div style="position:absolute;inset:0;overflow:auto"><div style="height:200px"></div><div class=r style="z-index:2;top:10px"></div></div></div>
+<div class=c id=a8><div class=v style="z-index:1"></div><div style="position:relative;overflow:clip;height:60px"><div class=r style="z-index:1"></div></div></div>
+<div class=c id=a9><div class=v style="z-index:2147483647"></div><div style="position:relative;overflow:auto;height:60px"><div class=r style="z-index:2147483647"></div></div></div>
+<div class=c id=b1><div class=v style="z-index:2147483646;opacity:.65"></div><div style="overflow:hidden;height:60px"><div style="position:relative;overflow:auto;height:60px"><div class=r style="z-index:2147483646;display:flex"></div></div></div></div>
+<div class=c id=b2><div style="position:relative;overflow:auto;height:60px"><div class=r style="z-index:2147483647"></div></div><div class=v style="z-index:2147483646"></div></div>
+<div class=c id=b3><div style="position:relative;overflow:auto;height:60px"><div class=v style="z-index:2147483646"></div></div><div class=r style="z-index:99999999999"></div></div>
+<div class=c id=b4><div class=r style="z-index:-2147483648"></div><div style="position:relative;overflow:auto;height:60px"><div class=v style="z-index:-99999999999"></div></div></div>
+<script>onload=function(){}; function q(){return [].map.call(document.querySelectorAll('.c'),function(e){var r=e.getBoundingClientRect(),x=document.elementFromPoint(r.left+50,r.top+40);return e.id+' '+(x.className||x.id||x.tagName)}).join(' ')}</script>
