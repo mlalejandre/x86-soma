@@ -703,6 +703,9 @@ uint32_t console_inject_text(const char *t)
  * pulso). Indice: codigo del juego 1 sin el bit de soltar, + 0x80 si venia con E0 (flechas, Intro del teclado numerico...). */
 static volatile uint8_t kbd_fisico[256];
 int teclado_pulsada(uint8_t codigo) { return kbd_fisico[codigo]; }
+/* SOMA_1435_NEOGEO_TECLAS: cuantas veces se ha apretado cada una (da la vuelta en 256): quien mire de tarde en tarde no se pierde una pulsacion corta */
+static volatile uint8_t kbd_veces[256];
+uint8_t teclado_veces(uint8_t codigo) { return kbd_veces[codigo]; }
 /* SOMA_601_ACCESIBILIDAD: teclas pegajosas. Con ellas, Control o Mayus pulsadas y soltadas SOLAS se quedan puestas para la tecla
  * siguiente (Control, suelta, C = Control+C); pulsarlas otra vez sola las quita. */
 static volatile int kbd_pegajosas; static int kbd_peg_ctrl, kbd_peg_shift, kbd_mod_solo;
@@ -740,7 +743,7 @@ static void keyboard_scancode_(uint8_t sc)
         e0_prefix = 1;
         return;
     }
-    if (sc != 0xE1 && sc != 0xFA && sc != 0xFE) kbd_fisico[(uint8_t)((e0_prefix ? 0x80 : 0) | (sc & 0x7F))] = (uint8_t)!(sc & 0x80);
+    if (sc != 0xE1 && sc != 0xFA && sc != 0xFE) { uint8_t q = (uint8_t)((e0_prefix ? 0x80 : 0) | (sc & 0x7F)); if (!(sc & 0x80) && !kbd_fisico[q]) kbd_veces[q]++; kbd_fisico[q] = (uint8_t)!(sc & 0x80); }   /* SOMA_1435: la repeticion no cuenta */
     if (lalt_down && !(sc & 0x80) && (sc != 0x38 || e0_prefix)) { lalt_other = 1; kbd_ptt_other = 1; }   /* SOMA_168B: Option acompanada */
     if (e0_prefix) {
         e0_prefix = 0;

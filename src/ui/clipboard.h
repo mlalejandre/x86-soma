@@ -63,6 +63,7 @@ int fm_clip_op(int op);
 void        clip_status_text(char *out, uint32_t max, const char *prefix, uint32_t n);   /* "prefijo: N B" */
 int         keyboard_ctrl_held(void);
 int         keyboard_shift_held(void);
+uint8_t     teclado_veces(uint8_t codigo);     /* SOMA_1435_NEOGEO_TECLAS: cuantas veces se ha apretado (da la vuelta en 256) */
 int         teclado_pulsada(uint8_t codigo);   /* SOMA_372_MEGADRIVE: tecla mantenida (codigo del juego 1, + 0x80 con E0) */
 
 #endif

@@ -42,7 +42,11 @@ def main():
             if os.environ.get('FOTO') and os.path.exists(p): shutil.copy(p, os.path.join(os.environ['FOTO'], '1411_%s.ppm' % n))
             return p
         try:
-            espera('[CMD] echo LISTO', 300); time.sleep(2); a = foto('abierto'); azul0 = cuenta(a, (0xF5, 0xB8, 0x3D)); orden('sendkey f9'); time.sleep(9); foto('titulo'); orden('sendkey ret 300'); time.sleep(7); b = foto('jugando'); orden('sendkey right 2500'); time.sleep(4); c = foto('anda'); igual = open(b, 'rb').read() == open(c, 'rb').read()
+            espera('[CMD] echo LISTO', 300); time.sleep(2)
+            for _ in range(8):                                          # SOMA_1435_NEOGEO_TECLAS: hasta que la ventana este pintada
+                a = foto('abierto'); azul0 = cuenta(a, (0xF5, 0xB8, 0x3D))
+                if azul0 > 1500 and cuenta(a, (0x5C, 0xB8, 0x52)) > 2000: break
+            orden('sendkey f9'); time.sleep(9); foto('titulo'); orden('sendkey ret 300'); time.sleep(7); b = foto('jugando'); orden('sendkey right 2500'); time.sleep(4); c = foto('anda'); igual = open(b, 'rb').read() == open(c, 'rb').read()
             orden('sendkey esc'); time.sleep(2); foto('parado'); espera('[CMD] echo FIN', 200)
         finally:
             q.kill(); q.wait()

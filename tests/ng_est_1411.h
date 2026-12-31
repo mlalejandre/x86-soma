@@ -33,6 +33,7 @@ int keyboard_ctrl_held(void) { return g_ctrl; }
 int keyboard_shift_held(void) { return g_shift; }
 int keyboard_last_mods(void) { return (g_ctrl ? 1 : 0) | (g_shift ? 2 : 0); }
 static uint8_t t_teclas[256]; static uint32_t t_pad;
+static uint8_t t_veces[256]; uint8_t teclado_veces(uint8_t c) { return t_veces[c]; }   /* SOMA_1435_NEOGEO_TECLAS */
 int teclado_pulsada(uint8_t c) { return t_teclas[c]; }
 static char g_clip[65536];
 const char *clip_text(uint32_t *n) { *n = (uint32_t)strlen(g_clip); return g_clip; }

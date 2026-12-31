@@ -25,7 +25,7 @@
 extern int keyboard_shift_held(void);
 extern uint64_t timer_get_uptime_ms(void);
 extern int unid_listar(const char *ruta, struct exfat_dirent *out, int max, int *total);
-extern int teclado_pulsada(uint8_t c);
+extern int teclado_pulsada(uint8_t c); extern uint8_t teclado_veces(uint8_t c);   /* SOMA_1435_NEOGEO_TECLAS */
 
 #define K_WIN   0x000E1420u
 #define K_BAR   0x00161D2Cu

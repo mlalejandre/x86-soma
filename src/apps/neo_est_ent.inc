@@ -224,7 +224,10 @@ static int est_clip_op(int op)
 
 /* ---------------------------------------------------------------- el tiempo */
 static uint8_t g_tant[256];
-static int recien_(uint8_t c) { int p = teclado_pulsada(c), r = p && !g_tant[c]; g_tant[c] = (uint8_t)p; return r; }
+/* SOMA_1435_NEOGEO_TECLAS: si entre dos vueltas de la ventana la tecla se ha apretado y soltado, tambien vale. g_tseguido: la ventana no ha dejado de dar vueltas
+ * (lo que se pulse en otra no cuenta al volver) */
+static uint8_t g_tveces[256]; static int g_tseguido;
+static int recien_(uint8_t c) { int p = teclado_pulsada(c); uint8_t v = teclado_veces(c); int r = (p && !g_tant[c]) || (g_tseguido && v != g_tveces[c]); g_tant[c] = (uint8_t)p; g_tveces[c] = v; return r; }
 static uint32_t g_man_ant; static uint64_t g_man_t; static int g_man_rep;
 static void mando(uint32_t f)
 {
@@ -244,7 +247,7 @@ static int est_tick(void)
     if (g_j.jugando && !g_j.pausa) { static uint64_t tj; if (t - tj > 250) { tj = t; g_ver++; } }   /* el tiempo y lo que gasta */
     { static int pa; int q = g_j.jugando | g_j.pausa << 1 | g_j.repite << 2 | g_j.cargando << 3; if (q != pa) { pa = q; g_ver++; } if (rap && g_j.pausa) g_ver++; }
     mando(f);
-    if (hay_proy() && !g_dlg.si) { if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
+    if (hay_proy() && !g_dlg.si) { { static uint64_t tt; g_tseguido = t - tt < 1500; tt = t; } if (recien_(0x43)) accion(A_JUGAR, 0, 0, 0); if (recien_(0x44)) accion(A_JUGAR_NIVEL, 0, 0, 0); if (recien_(0x40)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, NGD_SIGUE, 0, 0); else accion(A_PAUSA, 0, 0, 0); } if (recien_(0x41)) { if (g_dep_foto && g_j.pausa) accion(A_DEPS, keyboard_ctrl_held() ? NGD_INSTR : keyboard_shift_held() ? NGD_LINEA : NGD_SOBRE, 0, 0); else accion(A_PASO, 0, 0, 0); }   /* SOMA_1426_NEOGEO_PASOS: parado en una linea, F6 sigue y F7 va paso a paso */ if (recien_(0x42)) accion(A_REPITE, 0, 0, 0); if (recien_(0x57)) accion(A_GRANDE, 0, 0, 0); }
     static struct nj_res r; int e = nj_trabajo(&pct, &r); if (e && pct != g_pct) { g_pct = pct; g_ver++; }
     if (e == 2) { if (r.op == 3) { g_creando = 0; if (r.r) avisa_(r.err[0] ? r.err : "No se pudo crear.", "", 1); else { char n[96]; cpy(n, g_nombre, sizeof n); if (abre_proy(n)) avisa("Ya funciona. Pulsa Jugar."); } } else if (g_monta) monta_acaba(&r); g_ver++; }
     if (__atomic_load_n(&g_dep_ped_hay, __ATOMIC_ACQUIRE) && !g_monta) { g_dep_ped_hay = 0; dep_orden(); }   /* SOMA_1429_NEOGEO_ORDENES */
