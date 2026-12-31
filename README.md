@@ -909,6 +909,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Zonas** (1427): en los niveles de Neo Geo se marcan sitios en los que, al entrar el jugador, pasa algo, sin programar.  <!-- SOMA_1427_NEOGEO_ZONAS -->
 - **Lucha con los editores** (1428): en la plantilla de lucha de Neo Geo, los golpes y las cajas de los luchadores se editan sobre sus dibujos.  <!-- SOMA_1428_NEOGEO_LUCHA -->
 - **Depurar desde la Terminal** (1429): `megadrive neogeo depura` maneja el depurador del estudio de Neo Geo.  <!-- SOMA_1429_NEOGEO_ORDENES -->
+- **Comparar versiones** (1430): dos versiones de un juego de Neo Geo, jugadas a la vez con las mismas partidas.  <!-- SOMA_1430_NEOGEO_COMPARA -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

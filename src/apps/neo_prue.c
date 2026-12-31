@@ -162,41 +162,41 @@ static int explora(struct pru *p, int niv, const char *nom, uint32_t cuadros_max
     for (int y = 0; y < p->ny; y++) { tx_pon(o, "  zona "); for (int x = 0; x < p->nx; x++) { uint32_t i = (uint32_t)(y * 512 + x); tx_c(o, p->zona[i >> 3] >> (i & 7) & 1 ? '#' : '.'); } tx_c(o, '\n'); }
     return 1;
 }
+/* una partida de pruebas/: en que nivel (k: cual de niv, -1 si ya no esta) y lo que se pulsa, en trozos boton*cuadros (de deco_alloc). -1 no esta; si no, cuantos */
+static int lee_partida(struct pru *p, const char *nom, char (*niv)[32], int nn, int *k, uint8_t (**o)[2], char *enq)
+{
+    char f[96]; dcp(f, "pruebas/", sizeof f); dcp(f + 8, nom, sizeof f - 8); uint32_t L = dl(f); dcp(f + L, ".txt", (uint32_t)sizeof f - L); uint8_t *b = 0; int n = p->es->lee(p->es->ctx, f, &b); *o = 0; *k = -1; if (n < 0) return -1;
+    char *t = (char *)deco_alloc((uint32_t)n + 1), v[40]; if (!t) { deco_free(b); return -1; } dmov(t, b, (uint32_t)n); t[n] = 0; deco_free(b); v[0] = 0; if (texto_valor((const uint8_t *)t, (uint32_t)n, "nivel", v, sizeof v)) for (int i = 0; i < nn; i++) if (dig(niv[i], v)) *k = i;
+    if (enq) dcp(enq, v, 32);
+    const char *q = t; for (; *q; ) { if (q[0] == 'm' && q[1] == 'a' && q[2] == 'n' && q[3] == 'd' && q[4] == 'o' && q[5] == ':') { q += 6; break; } while (*q && *q != '\n') q++; if (*q) q++; }
+    int m = 0; uint8_t (*c)[2] = (uint8_t (*)[2])deco_alloc(40000); if (c) while (m < 20000) { while (*q == ' ') q++; int a = 0, z = 0; if (*q < '0' || *q > '9') break; while (*q >= '0' && *q <= '9') { if (a < 10000) a = a * 10 + *q - '0'; q++; } if (*q++ != '*') break; while (*q >= '0' && *q <= '9') { if (z < 10000) z = z * 10 + *q - '0'; q++; } while (a > 0 && m < 20000) { c[m][0] = (uint8_t)z; c[m++][1] = (uint8_t)(a > 255 ? 255 : a); a -= 255; } }
+    deco_free(t); *o = c; return c ? m : -1;
+}
 /* las partidas que ya habia: si siguen acabando igual */
 static void repasa(struct pru *p, const char *nom, char (*niv)[32], int nn)
 {
-    char f[96]; dcp(f, "pruebas/", sizeof f); dcp(f + 8, nom, sizeof f - 8); uint32_t L = dl(f); dcp(f + L, ".txt", (uint32_t)sizeof f - L); uint8_t *b = 0; int n = p->es->lee(p->es->ctx, f, &b); struct tx *o = &p->o; tx_pon(o, "partida "); tx_pon(o, nom); tx_c(o, '\n'); if (n < 0) { tx_pon(o, "  no esta\n"); return; }
-    char *t = (char *)deco_alloc((uint32_t)n + 1), v[40]; if (!t) { deco_free(b); return; } dmov(t, b, (uint32_t)n); t[n] = 0; deco_free(b); int k = -1; if (texto_valor((const uint8_t *)t, (uint32_t)n, "nivel", v, sizeof v)) for (int i = 0; i < nn; i++) if (dig(niv[i], v)) k = i;
-    const char *q = t; for (; *q; ) { if (q[0] == 'm' && q[1] == 'a' && q[2] == 'n' && q[3] == 'd' && q[4] == 'o' && q[5] == ':') { q += 6; break; } while (*q && *q != '\n') q++; if (*q) q++; }
-    if (k < 0) { tx_pon(o, "  su nivel ya no esta\n"); deco_free(t); return; }
-    int m = 0; uint8_t (*c)[2] = (uint8_t (*)[2])deco_alloc(40000); if (c) { while (m < 20000) { while (*q == ' ') q++; int a = 0, z = 0; if (*q < '0' || *q > '9') break; while (*q >= '0' && *q <= '9') { if (a < 10000) a = a * 10 + *q - '0'; q++; } if (*q++ != '*') break; while (*q >= '0' && *q <= '9') { if (z < 10000) z = z * 10 + *q - '0'; q++; } while (a > 0 && m < 20000) { c[m][0] = (uint8_t)z; c[m++][1] = (uint8_t)(a > 255 ? 255 : a); a -= 255; } }
-        uint32_t cu = 0, le = 0, pu = 0; int r = repite(p, k, (const uint8_t (*)[2])c, m, 0, &cu, &le, &pu); tx_pon(o, r == 1 ? "  pasa " : r == -1 ? "  muere " : "  no acaba "); decimas(o, cu); linea(o, "\n  puntos ", pu); linea(o, "\n  lento ", le); tx_c(o, '\n'); deco_free(c); }
-    deco_free(t);
+    int k; uint8_t (*c)[2]; int m = lee_partida(p, nom, niv, nn, &k, &c, 0); struct tx *o = &p->o; tx_pon(o, "partida "); tx_pon(o, nom); tx_c(o, '\n'); if (m < 0) { tx_pon(o, "  no esta\n"); return; }
+    if (k < 0) tx_pon(o, "  su nivel ya no esta\n");
+    else { uint32_t cu = 0, le = 0, pu = 0; int r = repite(p, k, (const uint8_t (*)[2])c, m, 0, &cu, &le, &pu); tx_pon(o, r == 1 ? "  pasa " : r == -1 ? "  muere " : "  no acaba "); decimas(o, cu); linea(o, "\n  puntos ", pu); linea(o, "\n  lento ", le); tx_c(o, '\n'); }
+    deco_free(c);
 }
 static int nombres(const uint8_t *t, uint32_t n, const char *cl, char (*o)[32], int max) { char *v = (char *)deco_alloc(4096); int k = 0; if (!v) return 0; if (texto_valor(t, n, cl, v, 4096)) for (const char *p = v; *p && k < max; ) { while (*p == ' ' || *p == ',') p++; uint32_t j = 0; while (*p && *p != ' ' && *p != ',') { if (j < 31) o[k][j++] = *p; p++; } o[k][j] = 0; if (j) k++; } deco_free(v); return k; }
-int neo_prueba(const struct deco_es *es, struct deco_res *r, char *err, uint32_t cap)
+/* pone en marcha un cartucho montado con el robot, hasta que espera a que se le diga que nivel. nest: cuantos sitios se van a guardar */
+static int arranca(struct pru *p, const char *neo, const char *sim, int nest, char *err, uint32_t cap)
 {
-    static const char Q[] = "vivo\nrobot\n"; if (es->escribe(es->ctx, "salida/prueba.txt", (const uint8_t *)Q, sizeof Q - 1)) { derr(err, cap, "No se puede escribir en la carpeta.", "", ""); return DECO_E_ESCRIBE; }
-    int x = neo_proy_monta(es, 0, r, err, cap); if (x) return x;
-    struct pru *p = (struct pru *)deco_alloc(sizeof *p); char (*niv)[32] = (char (*)[32])deco_alloc(3 * MAX_NIV * 32), (*pru)[32] = niv + MAX_NIV, (*pid)[32] = pru + MAX_NIV; uint8_t *pt = 0, *q = 0; int pn = 0, nn, np, nq = 0; uint32_t seg = 600; x = DECO_E_MEMORIA; if (!p || !niv) goto fin2; dzero(p, sizeof *p); p->es = es; p->tope = 1;
-    pn = es->lee(es->ctx, "proyecto.txt", &pt); if (pn < 0) { x = DECO_E_FORMATO; goto fin; } nn = nombres(pt, (uint32_t)pn, "niveles", niv, MAX_NIV); np = nombres(pt, (uint32_t)pn, "pruebas", pru, MAX_NIV);
-    int k = es->lee(es->ctx, "salida/prueba_que.txt", &q); if (k > 0) { char *t = (char *)deco_alloc((uint32_t)k + 1); if (t) { dmov(t, q, (uint32_t)k); t[k] = 0; for (const char *s = t; *s; ) { char a[16], b[32]; uint32_t i = 0; while (*s && *s != ' ' && *s != '\n') { if (i < 15) a[i++] = *s; s++; } a[i] = 0; while (*s == ' ') s++; i = 0; while (*s && *s != '\n') { if (i < 31) b[i++] = *s; s++; } b[i] = 0; if (*s) s++; if (dig(a, "nivel") && nq < MAX_NIV) dcp(pid[nq++], b, 32); else if (dig(a, "segundos")) { seg = 0; for (i = 0; b[i] >= '0' && b[i] <= '9'; i++) seg = seg * 10 + (uint32_t)(b[i] - '0'); if (seg < 5) seg = 5; if (seg > 36000) seg = 36000; } } deco_free(t); } }
-    if (k >= 0 && q) deco_free(q);
-    uint8_t *si = 0; int sn = es->lee(es->ctx, "salida/simbolos.txt", &si); k = es->lee(es->ctx, NEO_PROY_NEO, &p->neo); if (sn < 0 || k < 0) { if (sn >= 0) deco_free(si); derr(err, cap, "No encuentro el juego montado.", "", ""); x = DECO_E_FORMATO; goto fin; }
+    uint8_t *si = 0; int k, sn = p->es->lee(p->es->ctx, sim, &si); k = p->es->lee(p->es->ctx, neo, &p->neo); if (sn < 0 || k < 0) { if (sn >= 0) deco_free(si); derr(err, cap, "No encuentro el juego montado.", "", ""); return DECO_E_FORMATO; }
     p->neo_n = (uint32_t)k; p->sim = (char *)deco_alloc((uint32_t)sn + 1); if (p->sim) { dmov(p->sim, si, (uint32_t)sn); p->sim[sn] = 0; } deco_free(si);
-    p->n = (struct ng *)deco_alloc(sizeof *p->n); p->bios = (uint8_t *)deco_alloc(NG_BIOS_TAM + NG_SFIX_TAM); p->et = ng_estado_tam(); p->arr = (uint8_t *)deco_alloc(p->et); p->no = (struct nudo *)deco_alloc(NNOD * (uint32_t)sizeof *p->no); p->cel = (uint32_t *)deco_alloc(NCEL * 4); if (!p->sim || !p->n || !p->bios || !p->arr || !p->no || !p->cel) goto fin;
-    for (int i = 0; i < NEST; i++) if (!(p->s[i].e = (uint8_t *)deco_alloc(p->et))) goto fin;
+    p->n = (struct ng *)deco_alloc(sizeof *p->n); p->bios = (uint8_t *)deco_alloc(NG_BIOS_TAM + NG_SFIX_TAM); p->et = ng_estado_tam(); p->arr = (uint8_t *)deco_alloc(p->et); p->no = (struct nudo *)deco_alloc(NNOD * (uint32_t)sizeof *p->no); p->cel = (uint32_t *)deco_alloc(NCEL * 4); if (!p->sim || !p->n || !p->bios || !p->arr || !p->no || !p->cel) return DECO_E_MEMORIA;
+    for (int i = 0; i < nest; i++) if (!(p->s[i].e = (uint8_t *)deco_alloc(p->et))) return DECO_E_MEMORIA;
     static const struct { const char *n; uint32_t o; } S[] = { { "_robot_dice", offsetof(struct sim_, dice) }, { "_robot_pide", offsetof(struct sim_, pide) }, { "_robot_res", offsetof(struct sim_, res) }, { "_robot_x", offsetof(struct sim_, rx) }, { "_robot_y", offsetof(struct sim_, ry) }, { "_robot_lx", offsetof(struct sim_, lx) }, { "_robot_ly", offsetof(struct sim_, ly) }, { "_robot_abre", offsetof(struct sim_, abre) }, { "actores", offsetof(struct sim_, act) }, { "_graba_si", offsetof(struct sim_, graba) }, { "_graba_n", offsetof(struct sim_, gn) }, { "perdidos", offsetof(struct sim_, perd) }, { "puntos", offsetof(struct sim_, puntos) }, { "llaves", offsetof(struct sim_, llaves) }, { "_jefe", offsetof(struct sim_, jefe) }, { "_robot_nave", offsetof(struct sim_, tipo) }, { "_robot_tam", offsetof(struct sim_, tam) } };
-    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v && (S[i].o == offsetof(struct sim_, tam) || S[i].o == offsetof(struct sim_, lx) || S[i].o == offsetof(struct sim_, ly) || S[i].o == offsetof(struct sim_, abre))) continue; if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); x = DECO_E_FORMATO; goto fin; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
+    for (unsigned i = 0; i < sizeof S / sizeof S[0]; i++) { uint32_t v = sim_de(p->sim, S[i].n); if (!v && (S[i].o == offsetof(struct sim_, tam) || S[i].o == offsetof(struct sim_, lx) || S[i].o == offsetof(struct sim_, ly) || S[i].o == offsetof(struct sim_, abre))) continue; if (!v) { derr(err, cap, "Este juego no usa juego_completo(): el explorador no sabe jugarlo.", "", ""); return DECO_E_FORMATO; } *(uint32_t *)(void *)((uint8_t *)&p->d + S[i].o) = v; }
     dzero(p->n, sizeof *p->n); ng_bios_soma(p->bios, p->bios + NG_BIOS_TAM); const uint8_t *pz[NGP_N] = { p->bios, p->bios + NG_BIOS_TAM, 0, 0 }; const uint32_t ptam[NGP_N] = { NG_BIOS_TAM, NG_SFIX_TAM, 0, 0 };
-    if (ng_carga(p->n, p->neo, p->neo_n, pz, ptam, 0)) { derr(err, cap, "El cartucho montado no se puede jugar.", "", ""); x = DECO_E_FORMATO; goto fin; } ng_son_pon_salida(&p->n->son, 8000); p->n->destino = 0;
-    if (!hasta(p, 1, 900)) { derr(err, cap, "El juego no llega a empezar.", "", ""); x = DECO_E_FORMATO; goto fin; } (void)ng_estado_guarda(p->n, p->arr, p->et);
-    for (int i = 0; i < np && p->tope; i++) repasa(p, pru[i], niv, nn);
-    for (int i = 0; i < nn && p->tope; i++) { int si_ = !nq; for (int j = 0; j < nq; j++) si_ |= dig(pid[j], niv[i]); if (si_) (void)explora(p, i, niv[i], seg * 60); }
-    if (!p->tope) tx_pon(&p->o, "cancelado\n");
-    x = p->o.err ? DECO_E_MEMORIA : es->escribe(es->ctx, "salida/pruebas.txt", (const uint8_t *)(p->o.d ? p->o.d : ""), p->o.n) ? DECO_E_ESCRIBE : 0; r->cambios = (uint32_t)p->bien; r->datos = (uint32_t)p->tot;
-fin:
-    if (x == DECO_E_MEMORIA && err && !err[0]) derr(err, cap, "No hay memoria bastante para probar el juego.", "", "");
+    if (ng_carga(p->n, p->neo, p->neo_n, pz, ptam, 0)) { derr(err, cap, "El cartucho montado no se puede jugar.", "", ""); return DECO_E_FORMATO; } ng_son_pon_salida(&p->n->son, 8000); p->n->destino = 0;
+    if (!hasta(p, 1, 900)) { derr(err, cap, "El juego no llega a empezar.", "", ""); return DECO_E_FORMATO; } (void)ng_estado_guarda(p->n, p->arr, p->et);
+    return 0;
+}
+static void suelta(struct pru *p)
+{
     for (int i = 0; i < NEST; i++) if (p->s[i].e) deco_free(p->s[i].e);
     if (p->n) deco_free(p->n);
     if (p->bios) deco_free(p->bios);
@@ -205,8 +205,96 @@ fin:
     if (p->cel) deco_free(p->cel);
     if (p->neo) deco_free(p->neo);
     if (p->sim) deco_free(p->sim);
+    tx_libera(&p->o); dzero(p, sizeof *p);
+}
+/* ---------------------------------------------------------------- SOMA_1430_NEOGEO_COMPARA: dos versiones del juego con las mismas partidas
+ * "fija" en salida/prueba_que.txt: lo que hay ahora se monta y se guarda (salida/referencia.neo y referencia.txt: sus niveles y sus simbolos). "compara": lo
+ * de ahora se monta, y cada partida de pruebas: se juega en los dos cartuchos a la vez, cuadro a cuadro. Lo que sale, en salida/compara.txt, y las dos
+ * pantallas de donde se separan en salida/compara_N_antes.png y compara_N_ahora.png */
+#define REF_NEO "salida/referencia.neo"
+#define REF_TXT "salida/referencia.txt"
+static int fija(const struct deco_es *es, const uint8_t *pt, uint32_t pn, char *err, uint32_t cap)
+{
+    uint8_t *b = 0; int n = es->lee(es->ctx, NEO_PROY_NEO, &b), x; if (n < 0) { derr(err, cap, "No encuentro el juego montado.", "", ""); return DECO_E_FORMATO; }
+    x = es->escribe(es->ctx, REF_NEO, b, (uint32_t)n); deco_free(b); if (x) { derr(err, cap, "No se puede guardar esta versi\303\263n. \302\277Queda sitio en el disco?", "", ""); return DECO_E_ESCRIBE; }
+    struct tx t; dzero(&t, sizeof t); char *v = (char *)deco_alloc(4096); if (!v) return DECO_E_MEMORIA; tx_pon(&t, "niveles: "); if (texto_valor(pt, pn, "niveles", v, 4096)) tx_pon(&t, v); tx_c(&t, '\n'); deco_free(v);
+    n = es->lee(es->ctx, "salida/simbolos.txt", &b); if (n < 0) { tx_libera(&t); return DECO_E_FORMATO; }
+    char *z = (char *)deco_alloc((uint32_t)n + 1); if (z) { dmov(z, b, (uint32_t)n); z[n] = 0; tx_pon(&t, z); deco_free(z); } deco_free(b);
+    x = !z || t.err ? DECO_E_MEMORIA : es->escribe(es->ctx, REF_TXT, (const uint8_t *)t.d, t.n) ? DECO_E_ESCRIBE : 0; tx_libera(&t); return x;
+}
+struct lado { struct pru *p; int r, fin; uint32_t cua, max; uint64_t suma; uint32_t pe; };
+static void lado_cuadro(struct lado *l, uint32_t b)
+{
+    struct pru *p = l->p; if (l->fin) return;
+    cuadro(p, b); l->cua++; uint32_t u = p->n->med.cpu_ult; l->suma += u; if (u > l->max) l->max = u;
+    int r = como_va(p); if (!r && l8(p, p->d.graba) == 0) r = l8(p, p->d.res) == 1 || hasta(p, 3, 400) ? (l8(p, p->d.res) == 1 ? 1 : -1) : 0;
+    if (r) { l->r = r; l->fin = 1; }
+}
+static void lado_dice(struct tx *o, const char *q, const struct lado *l)
+{
+    tx_pon(o, q); tx_num(o, l->r); tx_c(o, ' '); tx_num(o, l->cua); uint64_t c = l->cua ? l->cua : 1; linea(o, " ", (int64_t)(l->suma * 1000 / (c * NGM_CUADRO))); linea(o, " ", (int64_t)((uint64_t)l->max * 1000 / NGM_CUADRO));
+    linea(o, " ", (l16(l->p, l->p->d.perd) - l->pe) & 0xFFFF); linea(o, " ", l32(l->p, l->p->d.puntos)); tx_c(o, '\n');
+}
+static void compara_foto(struct pru *p, int i, const char *que, struct tx *o)
+{
+    char f[80]; struct tx t; dzero(&t, sizeof t); tx_pon(&t, "salida/compara_"); tx_num(&t, i); tx_pon(&t, que); tx_pon(&t, ".png"); dcp(f, t.d ? t.d : "", sizeof f); tx_libera(&t);
+    uint32_t *px = (uint32_t *)deco_alloc(NG_ANCHO * NG_ALTO * 4), n = 0; if (!px) return;
+    for (uint32_t k = 0; k < NG_ANCHO * NG_ALTO; k++) { uint32_t c = p->n->pantalla[k] | 0xFF000000u; if ((c & 0xFFFFFF) < 0x010101u) c = 0xFF010101u; px[k] = c; }
+    uint8_t *b = deco_png_hace(px, NG_ANCHO, NG_ALTO, &n); deco_free(px); if (b) { (void)p->es->escribe(p->es->ctx, f, b, n); deco_free(b); } (void)o;
+}
+static void compara_una(struct pru *a, struct pru *b, const char *nom, int i, char (*na)[32], int nna, char (*nb)[32], int nnb, struct tx *o)
+{
+    int ka, kb, m; uint8_t (*c)[2], (*c2)[2]; char v[32]; v[0] = 0; tx_pon(o, "partida "); tx_pon(o, nom); tx_c(o, '\n');
+    m = lee_partida(b, nom, nb, nnb, &kb, &c, v); (void)lee_partida(a, nom, na, nna, &ka, &c2, 0); if (c2) deco_free(c2);
+    if (m < 0 || ka < 0 || kb < 0) { tx_pon(o, m < 0 ? "  falta partida\n" : ka < 0 ? "  falta antes " : "  falta ahora "); if (m >= 0) { tx_pon(o, v); tx_c(o, '\n'); } if (c) deco_free(c); return; }
+    struct lado l[2]; dzero(l, sizeof l); l[0].p = a; l[1].p = b; int vis = -1, cam = -1; uint32_t dif = 0, tot = 0; int xy[4] = { 0, 0, 0, 0 };
+    if (!empieza(a, ka) || !empieza(b, kb)) { tx_pon(o, "  no empieza\n"); deco_free(c); return; }
+    for (int j = 0; j < 2; j++) { l[j].pe = l16(l[j].p, l[j].p->d.perd); ng_mide(l[j].p->n, 1); l[j].p->n->destino = l[j].p->n->pantalla; }
+    uint32_t t = 0; for (int q = 0; q <= m && !(l[0].fin && l[1].fin) && b->tope && a->tope; q++) for (int k = 0; k < (q < m ? c[q][1] : 240) && !(l[0].fin && l[1].fin); k++, t++) {
+        uint32_t bo = q < m ? c[q][0] : 0; int ambos = !l[0].fin && !l[1].fin; lado_cuadro(&l[0], bo); lado_cuadro(&l[1], bo); if (!ambos) continue;
+        int es = 0; for (uint32_t z = 0; z < NG_ANCHO * NG_ALTO && !es; z++) es = a->n->pantalla[z] != b->n->pantalla[z];
+        int x0 = (int16_t)l16(a, a->d.act + 8), y0 = (int16_t)l16(a, a->d.act + 12), x1 = (int16_t)l16(b, b->d.act + 8), y1 = (int16_t)l16(b, b->d.act + 12); tot++; dif += (uint32_t)es;
+        if (es && vis < 0) { vis = (int)t; if (cam < 0) { compara_foto(a, i, "_antes", o); compara_foto(b, i, "_ahora", o); } }
+        if (cam < 0 && (x0 != x1 || y0 != y1 || l[0].fin != l[1].fin)) { cam = (int)t; xy[0] = x0; xy[1] = y0; xy[2] = x1; xy[3] = y1; compara_foto(a, i, "_antes", o); compara_foto(b, i, "_ahora", o); }
+    }
+    for (int j = 0; j < 2; j++) l[j].p->n->destino = 0;
+    lado_dice(o, "  antes ", &l[0]); lado_dice(o, "  ahora ", &l[1]); linea(o, "  imagen ", vis); linea(o, " ", tot ? dif * 100 / tot : 0); tx_c(o, '\n');
+    if (cam >= 0) { linea(o, "  camino ", cam); for (int j = 0; j < 4; j++) linea(o, " ", xy[j]); tx_c(o, '\n'); }
+    if (vis >= 0 || cam >= 0) linea(o, "  foto ", i), tx_c(o, '\n');
+    b->bien += vis < 0 && cam < 0; b->tot++; deco_free(c);
+}
+static int compara(struct pru *b, const char *solo, char (*nb)[32], int nnb, char (*pru)[32], int np, struct deco_res *r, char *err, uint32_t cap)
+{
+    const struct deco_es *es = b->es; struct pru *a = (struct pru *)deco_alloc(sizeof *a); char (*na)[32] = (char (*)[32])deco_alloc(MAX_NIV * 32); uint8_t *t = 0; int x = DECO_E_MEMORIA, n; if (!a || !na) goto fin;
+    dzero(a, sizeof *a); a->es = es; a->tope = 1; n = es->lee(es->ctx, REF_TXT, &t); if (n < 0) { derr(err, cap, "No hay ninguna versi\303\263n fijada con la que comparar.", "", ""); x = DECO_E_FORMATO; goto fin; }
+    int nna = nombres(t, (uint32_t)n, "niveles", na, MAX_NIV); if ((x = arranca(a, REF_NEO, REF_TXT, 0, err, cap)) || (x = arranca(b, NEO_PROY_NEO, "salida/simbolos.txt", 0, err, cap))) goto fin;
+    int k = 0; for (int i = 0; i < np && a->tope && b->tope; i++) if (!solo[0] || dig(solo, pru[i])) { compara_una(a, b, pru[i], i, na, nna, nb, nnb, &b->o); k++; if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 10 + 85 * (i + 1) / np); }
+    if (!a->tope || !b->tope) tx_pon(&b->o, "cancelado\n");
+    x = b->o.err ? DECO_E_MEMORIA : es->escribe(es->ctx, "salida/compara.txt", (const uint8_t *)(b->o.d ? b->o.d : ""), b->o.n) ? DECO_E_ESCRIBE : 0; r->cambios = (uint32_t)b->bien; r->datos = (uint32_t)b->tot; (void)k;
+fin:
+    if (t) deco_free(t);
+    if (na) deco_free(na);
+    if (a) { suelta(a); deco_free(a); }
+    return x;
+}
+int neo_prueba(const struct deco_es *es, struct deco_res *r, char *err, uint32_t cap)
+{
+    static const char Q[] = "vivo\nrobot\n"; if (es->escribe(es->ctx, "salida/prueba.txt", (const uint8_t *)Q, sizeof Q - 1)) { derr(err, cap, "No se puede escribir en la carpeta.", "", ""); return DECO_E_ESCRIBE; }
+    int x = neo_proy_monta(es, 0, r, err, cap); if (x) return x;
+    struct pru *p = (struct pru *)deco_alloc(sizeof *p); char (*niv)[32] = (char (*)[32])deco_alloc(3 * MAX_NIV * 32), (*pru)[32] = niv + MAX_NIV, (*pid)[32] = pru + MAX_NIV; uint8_t *pt = 0, *q = 0; int pn = 0, nn, np, nq = 0, hace = 0; char solo[32]; solo[0] = 0; uint32_t seg = 600; x = DECO_E_MEMORIA; if (!p || !niv) goto fin2; dzero(p, sizeof *p); p->es = es; p->tope = 1;
+    pn = es->lee(es->ctx, "proyecto.txt", &pt); if (pn < 0) { x = DECO_E_FORMATO; goto fin; } nn = nombres(pt, (uint32_t)pn, "niveles", niv, MAX_NIV); np = nombres(pt, (uint32_t)pn, "pruebas", pru, MAX_NIV);
+    int k = es->lee(es->ctx, "salida/prueba_que.txt", &q); if (k > 0) { char *t = (char *)deco_alloc((uint32_t)k + 1); if (t) { dmov(t, q, (uint32_t)k); t[k] = 0; for (const char *s = t; *s; ) { char a[16], b[32]; uint32_t i = 0; while (*s && *s != ' ' && *s != '\n') { if (i < 15) a[i++] = *s; s++; } a[i] = 0; while (*s == ' ') s++; i = 0; while (*s && *s != '\n') { if (i < 31) b[i++] = *s; s++; } b[i] = 0; if (*s) s++; if (dig(a, "nivel") && nq < MAX_NIV) dcp(pid[nq++], b, 32); else if (dig(a, "fija")) hace = 1; else if (dig(a, "compara")) { hace = 2; dcp(solo, b, 32); } else if (dig(a, "segundos")) { seg = 0; for (i = 0; b[i] >= '0' && b[i] <= '9'; i++) seg = seg * 10 + (uint32_t)(b[i] - '0'); if (seg < 5) seg = 5; if (seg > 36000) seg = 36000; } } deco_free(t); } }
+    if (k >= 0 && q) deco_free(q);
+    if (hace) { x = hace == 1 ? fija(es, pt, (uint32_t)pn, err, cap) : compara(p, solo, niv, nn, pru, np, r, err, cap); goto fin; }   /* SOMA_1430_NEOGEO_COMPARA */
+    if ((x = arranca(p, NEO_PROY_NEO, "salida/simbolos.txt", NEST, err, cap))) goto fin;
+    for (int i = 0; i < np && p->tope; i++) repasa(p, pru[i], niv, nn);
+    for (int i = 0; i < nn && p->tope; i++) { int si_ = !nq; for (int j = 0; j < nq; j++) si_ |= dig(pid[j], niv[i]); if (si_) (void)explora(p, i, niv[i], seg * 60); }
+    if (!p->tope) tx_pon(&p->o, "cancelado\n");
+    x = p->o.err ? DECO_E_MEMORIA : es->escribe(es->ctx, "salida/pruebas.txt", (const uint8_t *)(p->o.d ? p->o.d : ""), p->o.n) ? DECO_E_ESCRIBE : 0; r->cambios = (uint32_t)p->bien; r->datos = (uint32_t)p->tot;
+fin:
+    if (x == DECO_E_MEMORIA && err && !err[0]) derr(err, cap, "No hay memoria bastante para probar el juego.", "", "");
     if (pt) deco_free(pt);
-    tx_libera(&p->o);
+    suelta(p);
 fin2:
     if (p) deco_free(p);
     if (niv) deco_free(niv);

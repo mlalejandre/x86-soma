@@ -140,6 +140,17 @@ En «El juego», pestaña **Pruebas**, SOMA juega cada nivel a toda velocidad, m
 
 Sabe jugar a los juegos hechos con `juego_completo()`. No encuentra los fallos que se ven: eso hay que mirarlo.
 
+### Comparar dos versiones
+
+En la misma pestaña, **Comparar versiones**. «Fijar esta versión» guarda el juego como está. Cambia lo que quieras y pulsa **Comparar**: SOMA juega las
+partidas guardadas en las dos versiones a la vez, cuadro a cuadro, y de cada una dice:
+
+- **Exactamente igual** (verde): la misma imagen en todos los cuadros.
+- **Se juega igual, se ve distinta** (amarillo): el jugador hace el mismo camino.
+- **Se separan** (rojo): en qué cuadro el jugador deja de estar en el mismo sitio, y las dos pantallas de ese cuadro.
+
+También dice cuánto procesador gasta cada versión, de media y como máximo. La versión fijada va en `salida/referencia.neo` y ocupa lo que el juego.
+
 ## El ayudante
 
 El botón de la estrella, arriba, abre el ayudante. Usa la IA que tengas puesta en Ajustes; si no lo abres, no se usa ninguna.
