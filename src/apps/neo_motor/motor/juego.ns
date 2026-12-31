@@ -67,6 +67,7 @@ struct Golpe:                       # SOMA_1437_NEOGEO_GOLPES: un golpe de un lu
 struct Personaje:
     imagen: u32
     cuadros: ptr[u8]                # de dos en dos: que dibujo y cuanto dura
+    sones: ptr[u8]                  # SOMA_1442_NEOGEO_PISADAS: que efecto suena al salir cada uno (None: ninguno)
     cajas: ptr[Caja]                # una por dibujo
     npal: u8                        # cuantas paletas usa, desde la suya
     ptiles: ptr[u8]                 # si usa mas de una: cual lleva cada casilla (None: todas la primera)
@@ -966,6 +967,12 @@ def _bala(a: Actor):
                 a.vivo = 0
                 return
 
+def _suena_cuadro(a: Actor, i: u8): # SOMA_1442_NEOGEO_PISADAS: solo si se le ve
+    s = a.p.sones[i]
+    if s:
+        x = int(a.x) - cam_x
+        if x > -a.p.w and x < 320: suena(s)
+
 def _pasa_cuadro(a: Actor):         # la animacion
     n = a.p.anims[a.anim]
     if not n.n:
@@ -974,11 +981,15 @@ def _pasa_cuadro(a: Actor):         # la animacion
         a.cuadro = 0
         n = a.p.anims[0]
     a.reloj += 1
+    if a.p.sones and a.reloj == 1: _suena_cuadro(a, n.desde + a.cuadro)
     if a.reloj >= a.p.cuadros[(n.desde + a.cuadro) * 2 + 1]:
         a.reloj = 0
         a.cuadro += 1
         if a.cuadro >= n.n:
-            a.cuadro = n.n - 1 if n.una and a.anim != A_ATACA else 0
+            if n.una and a.anim != A_ATACA:
+                a.cuadro = n.n - 1
+                a.reloj = 1                                             # se queda quieto en el ultimo: que no vuelva a sonar
+            else: a.cuadro = 0
             if a.anim == A_ATACA:
                 a.anim = A_QUIETO
     _al_dia(a)

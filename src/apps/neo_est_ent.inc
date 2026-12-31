@@ -66,7 +66,7 @@ static void menu_abre(int k, int x, int y, int w)
 static void menu_elige(int k)
 {
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
-    if (bus_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
+    if (bus_pop(g_pop.a, t) || ani_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS; ani_pop, SOMA_1442_NEOGEO_PISADAS */
     if (g_pop.a != A_MENU) return;
     if (g_pop.quiere >= Q_GBOTON && g_pop.quiere < Q_HZ) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }

@@ -50,7 +50,7 @@ static void fi_cambia(struct fich *f, uint8_t *d, uint32_t n, int hay)     /* si
     f->d = d; f->n = n; f->hay = (uint8_t)(hay ? 1 : 0); f->sucio = 1; f->t = g_cambio = ahora(); f->ver = ++g_fver; if (es_codigo(f->ruta)) g_cambio_cod = 1;
     des_cambia(f->ruta);                                                   /* SOMA_1434_NEOGEO_DESMONTADO */
     cur_toca(f->ruta);                                                     /* SOMA_1422: el curso */
-    if (igual(f->ruta, "proyecto.txt")) g_arbol_mal = 1;
+    if (igual(f->ruta, "proyecto.txt") || igual(f->ruta, "sonido/efectos.txt")) g_arbol_mal = 1;   /* los efectos, SOMA_1442_NEOGEO_PISADAS: un efecto nuevo tiene que salir en los menus */
     g_ver++;
 }
 /* lo nuevo de un archivo. d: de kmalloc, con un cero de mas detras (pasa a ser suyo); 0 = borrarlo. etq: los cambios seguidos con la misma

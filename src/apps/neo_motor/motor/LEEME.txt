@@ -40,6 +40,7 @@ UN PERSONAJE
   late: 80                         encoge hasta ese tanto por ciento y vuelve, sin parar.   late_cada: 40    en cuantos cuadros.
   suena salta: salto               tambien suena ataca, suena herido y suena muere. Los sonidos son los de sonido/efectos.txt
   anim anda: 2*6 3*6 2*6 4*6       dibujo*cuadros que dura. Hay quieto anda salta cae ataca herido muere otra. Con "una" al final, no se repite
+  anim anda: 2*6 3*6+pisada 2*6 4*6+pisada      y con +, el efecto que suena al salir ese dibujo
 
 UN LUCHADOR (comportamiento: luchador). Lo mueve motor/lucha.ns: en codigo/principal.ns, import motor, datos, juego, lucha y duelo("EL TITULO")
   nombre: ROQUE                    como sale en el juego

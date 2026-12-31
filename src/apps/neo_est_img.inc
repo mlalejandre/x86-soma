@@ -91,8 +91,9 @@ static const char *const ATAQUES[] = { "suyo", "apunta", "recto", "abanico", "ll
 static const char *const ATAQUES_QUE[] = { "como le es natural", "hacia el jugador", "hacia delante", "cinco a la vez, abiertas", "caen de arriba", "ocho, a todos lados", "corre hacia el jugador" };
 static const char *const ANIMS[] = { "quieto", "anda", "salta", "cae", "ataca", "herido", "muere", "otra", 0 };
 static const char *const ANIMS_QUE[] = { "Quieto", "Anda", "Salta", "Cae", "Ataca", "Herido", "Muere", "Otra", 0 }, *const ANIMS_LUC[] = { "Quieto", "Anda", "Salta", "Agachado", "Se cubre", "Herido", "Sale volando", "Lo celebra", 0 };   /* SOMA_1437_NEOGEO_GOLPES */
-struct paso { uint8_t d, t; };
-struct persj { char img[96]; int fw, fh, modo; struct paso p[9][48]; int np[9], una[9]; /* la 8, el golpe elegido */ int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ int tam, crece, encoge, late, late_n; /* SOMA_1436_NEOGEO_ENCOGE */ };
+struct paso { uint8_t d, t, s; };                                         /* s: el efecto que suena al salir, uno mas que su sitio en sn (SOMA_1442_NEOGEO_PISADAS) */
+struct persj { char sn[16][32]; int nsn; char img[96]; int fw, fh, modo; struct paso p[9][48]; int np[9], una[9]; /* la 8, el golpe elegido */ int c[4], g[4], hayc, hayg; uint8_t cj[256][8], hcj[256]; /* SOMA_1425_NEOGEO_CAJAS: las cajas propias de cada dibujo; hcj: 1 cuerpo, 2 golpe */ int tam, crece, encoge, late, late_n; /* SOMA_1436_NEOGEO_ENCOGE */ };
+static int sn_de(struct persj *p, const char *n) { int i = 0; while (i < p->nsn && !igual(p->sn[i], n)) i++; if (i == p->nsn) { if (i >= 16) return 0; cpy(p->sn[p->nsn++], n, 32); } return i + 1; }
 static struct persj g_pj; static char g_pj_n[32]; static uint32_t g_pj_ver;
 static int cual(const char *const *L, const char *q) { for (int i = 0; L[i]; i++) if (igual(L[i], q)) return i; return -1; }
 static void ruta_de(char *o, uint32_t cap, const char *dir, const char *n) { cpy(o, dir, cap); cat(o, "/", cap); cat(o, n, cap); cat(o, ".txt", cap); }
@@ -102,7 +103,7 @@ static struct persj *pers_lee(const char *n)
 {
     char r[96]; ruta_de(r, sizeof r, "personajes", n); struct fich *f = fi(r); if (!f) return 0;
     if (g_pj_ver == f->ver && igual(g_pj_n, n)) { if (g_pj.modo == 23) gol_lee(&g_pj, (const char *)f->d); return &g_pj; }
-    struct persj *p = &g_pj; memset(p, 0, sizeof *p); cpy(g_pj_n, n, sizeof g_pj_n); g_pj_ver = f->ver; const char *t = (const char *)f->d; char b[400];
+    struct persj *p = &g_pj; memset(p, 0, sizeof *p); cpy(g_pj_n, n, sizeof g_pj_n); g_pj_ver = f->ver; const char *t = (const char *)f->d; static char b[2000];
     dt_de(t, "imagen", p->img, sizeof p->img); p->fw = p->fh = 32; if (dt_de(t, "cuadro", b, sizeof b)) { const char *q = b; int a, c; if (entero(&q, &a) && *q == 'x' && (q++, entero(&q, &c)) && a >= 16 && c >= 16 && a <= 256 && c <= 256) { p->fw = a; p->fh = c; } }
     if (dt_de(t, "comportamiento#0", b, sizeof b)) p->modo = cual(MODOS, b);
     if (p->modo < 0 || !b[0]) p->modo = 14;
@@ -112,7 +113,7 @@ static struct persj *pers_lee(const char *n)
     if (!p->hayg) { p->g[0] = p->fw - 16 > 127 ? 127 : p->fw - 16; p->g[1] = p->fh / 3; p->g[2] = p->g[3] = 0; }
     for (int a = 0; a < 8; a++) {
         char k[24] = "anim "; cat(k, ANIMS[a], sizeof k); p->una[a] = a == 6; if (!dt_de(t, k, b, sizeof b)) continue;
-        const char *q = b; int d, u; while (entero(&q, &d)) { u = 8; if (*q == '*') { q++; if (!entero(&q, &u)) u = 8; } if (p->np[a] < 48) { p->p[a][p->np[a]].d = (uint8_t)d; p->p[a][p->np[a]++].t = (uint8_t)(u < 1 ? 1 : u > 255 ? 255 : u); } }
+        const char *q = b; int d, u; while (entero(&q, &d)) { u = 8; if (*q == '*') { q++; if (!entero(&q, &u)) u = 8; } int so = 0; if (*q == '+') { char w[32]; uint32_t e = 0; for (q++; *q && *q != ' ' && *q != '\t'; q++) if (e + 1 < sizeof w) w[e++] = *q; w[e] = 0; so = sn_de(p, w); } if (p->np[a] < 48) { p->p[a][p->np[a]].s = (uint8_t)so; p->p[a][p->np[a]].d = (uint8_t)d; p->p[a][p->np[a]++].t = (uint8_t)(u < 1 ? 1 : u > 255 ? 255 : u); } }
         if (empieza(salta(q), "una")) p->una[a] = 1;
     }
     for (const char *l = t; *l; ) {                                      /* SOMA_1425_NEOGEO_CAJAS: "cuerpo 3: x y w h", "golpe 3: x y w h" o "golpe 3: no" */

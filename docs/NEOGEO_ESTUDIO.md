@@ -87,6 +87,8 @@ cuántas. «Dejar 15» junta los parecidos para que le baste una.
 En la pestaña **Animaciones**, elige cuál arriba y pulsa abajo en los dibujos, en el orden en que salen. En la línea de en medio, arrastra un paso para
 cambiarlo de sitio o su borde derecho para que dure más. Los números son cuadros: 60 son un segundo.
 
+Con el altavoz, el paso elegido suena al salir: una pisada, un aleteo. Un paso con sonido lleva un altavoz pequeño.  <!-- SOMA_1442_NEOGEO_PISADAS -->
+
 La caja verde es el cuerpo, con lo que choca. La roja es donde pega o por donde salen las balas. Arrástralas, y estíralas por la esquina.
 
 Con **Solo este dibujo**, las cajas que muevas valen para el dibujo que se ve y no para los demás: así un puñetazo pega solo cuando el brazo

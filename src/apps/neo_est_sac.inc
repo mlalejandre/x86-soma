@@ -84,6 +84,7 @@ static void son_barra(int k, int mx) { int v = g_ed[k].min + ((mx - g_ed[k].x) *
 static void can_vol(int i, int mx) { if (i >= g_ca.nc) return; int v = ((mx - g_cvx[i]) * 15 + g_cvw / 2) / (g_cvw ? g_cvw : 1); if (v < 0) v = 0; if (v > 15) v = 15; if (g_ca.k[i].vol != v) { g_ca.k[i].vol = v; can_escribe(0xC40u + (uint32_t)i); } }
 
 static void gra_pide(int que); static void pop_hz(void);
+static void efe_refs_todas(const char *v, const char *n);
 static int son_pop(int a, const char *t)                                  /* lo elegido en un menu del sonido; 1 si era suyo */
 {
     int v = g_pop.quiere;
@@ -125,7 +126,7 @@ static int son_accion(int a, int v, int mx, int my)
     struct efe q = g_ef[g_esel];
         if (v == 1) dlg_abre(D_EFN, "Cambiar el nombre", "Tambi\303\251n se cambia en los personajes que lo usan.", "Cambiarlo", q.n, q.n);
         else if (v == 2) { char n[32]; cpy(n, q.n, 28); for (int k = 2; k < 100; k++) { cpy(q.n, n, 28); num(q.n, sizeof q.n, k); if (en_lista(&g_lef, q.n) < 0) break; } efe_pon(-1, &q); g_esel = g_nef - 1; }
-        else if (v == 3) { for (int i = 0; i < g_lpe.k; i++) { static const char *const SU[] = { "suena salta", "suena ataca", "suena herido", "suena muere" }; char r[96], t[48]; ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); for (int k = 0; k < 4; k++) if (dt(r, SU[k], t, sizeof t) && igual(t, q.n)) dt_pon(r, SU[k], 0); } efe_pon(g_esel, 0); g_enota = -1; }
+        else if (v == 3) { for (int i = 0; i < g_lpe.k; i++) { static const char *const SU[] = { "suena salta", "suena ataca", "suena herido", "suena muere" }; char r[96], t[48]; ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); for (int k = 0; k < 4; k++) if (dt(r, SU[k], t, sizeof t) && igual(t, q.n)) dt_pon(r, SU[k], 0); } efe_refs_todas(q.n, 0); efe_pon(g_esel, 0); g_enota = -1; }
         else if ((v == 4 || v == 5) && q.nn < 40) { int u = q.nn - 1; q.p[q.nn].nota = v == 5 ? -1 : u >= 0 && q.p[u].nota >= 0 ? q.p[u].nota : 60; q.p[q.nn].dura = u >= 0 ? q.p[u].dura : 8; g_enota = q.nn++; efe_pon(g_esel, &q); if (v == 4) efecto_toca(g_esel); }
         else if (v == 6 && g_enota >= 0 && g_enota < q.nn && q.nn > 1) { for (int i = g_enota; i + 1 < q.nn; i++) q.p[i] = q.p[i + 1]; q.nn--; g_enota = -1; efe_pon(g_esel, &q); }
         return 1; }
@@ -146,10 +147,25 @@ static int son_accion(int a, int v, int mx, int my)
     default: return 0;
     }
 }
+/* SOMA_1442_NEOGEO_PISADAS: un efecto con otro nombre (o que ya no esta, si n es 0), en las animaciones ("4*6+paso"), en los golpes ("suena paso") y en las zonas ("sonido paso") */
+static int id_c(char c);
+static void efe_refs(const char *ruta, const char *v, const char *n)
+{
+    static const char *const P[] = { "+", "suena ", "sonido " }; struct fich *f = fi(ruta); if (!f) return; const char *t = (const char *)f->d; uint32_t L = sl(v), N = n ? sl(n) : 0, k = 0, ca = f->n * (1 + (N > L ? N - L : 0) / 2) + 200; uint8_t *d = (uint8_t *)kmalloc(ca); if (!d) return; int hay = 0;
+    const char *li = t; for (const char *p = t; *p && k + N + 10 < ca; ) {
+        if (p == t || p[-1] == '\n') li = p;
+        const char *s = salta(li); int q = empieza(s, "anim ") ? 0 : empieza(s, "movimiento ") ? 1 : empieza(s, "zona ") ? 2 : -1; uint32_t c = q >= 0 ? sl(P[q]) : 0;
+        if (q >= 0 && (n || q < 2) && (q == 0 || (p > t && !id_c(p[-1]))) && empieza(p, P[q]) && empieza(p + c, v) && !id_c(p[c + L])) { hay = 1; if (n) { memcpy(d + k, P[q], c); k += c; memcpy(d + k, n, N); k += N; } p += c + L; continue; }
+        d[k++] = (uint8_t)*p++;
+    }
+    d[k] = 0; if (hay) texto_pon(ruta, (const char *)d, k, 0); kfree(d);
+}
+static void efe_refs_todas(const char *v, const char *n) { char r[96]; for (int i = 0; i < g_lpe.k; i++) { ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); efe_refs(r, v, n); } for (int i = 0; i < g_lni.k; i++) { ruta_de(r, sizeof r, "niveles", g_lni.n[i]); efe_refs(r, v, n); } }
 static void efe_nombre(const char *v, const char *nom)
 {
     char n[40]; if (!limpio(nom, n, sizeof n)) { avisa_("Ese nombre no vale.", "", 1); return; } if (igual(n, v)) return; if (en_lista(&g_lef, n) >= 0) { avisa_("Ya hay otro que se llama as\303\255: ", n, 1); return; } if (g_esel >= g_nef) return;
     struct efe q = g_ef[g_esel]; cpy(q.n, n, sizeof q.n); efe_pon(g_esel, &q); for (int i = 0; i < g_lpe.k; i++) { char r[96]; ruta_de(r, sizeof r, "personajes", g_lpe.n[i]); cambia_palabra(r, "suena salta", v, n); cambia_palabra(r, "suena ataca", v, n); cambia_palabra(r, "suena herido", v, n); cambia_palabra(r, "suena muere", v, n); }
+    efe_refs_todas(v, n);
 }
 
 /* ---------------------------------------------------------------- raton y teclado */
