@@ -930,6 +930,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Puntero por hardware**: si el controlador de la pantalla sabe, el puntero lo pinta él y moverlo no toca la pantalla; hoy lo hace el de virtio-gpu ([1604](docs/PARCHE_1604_PUNTERO.md)). <!-- SOMA_1604_PUNTERO -->
 - **Transparencia sin gasto en reposo**: con ventanas translúcidas y todo quieto, el escritorio ya no recompone la pantalla entera para mover el orbe de la barra ([1605](docs/PARCHE_1605_LATIDO_TRANSLUCIDO.md)). <!-- SOMA_1605_LATIDO_TRANSLUCIDO -->
 - **Arrastrar es componer**: al mover una ventana, lo de detrás se pinta una vez y se guarda, en vez de repintar el escritorio en cada movimiento ([1606](docs/PARCHE_1606_CAPA_ARRASTRE.md)). <!-- SOMA_1606_CAPA_ARRASTRE -->
+- **La barra, por franjas**: resaltar un icono, enseñar un rótulo o esconder una solapa recompone solo la barra, también con ventanas translúcidas ([1607](docs/PARCHE_1607_RITMO.md)). <!-- SOMA_1607_RITMO -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

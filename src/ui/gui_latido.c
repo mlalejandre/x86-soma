@@ -73,6 +73,9 @@ static uint64_t hz_lq_mezcla(uint64_t h, uint64_t v)
 static uint64_t hz_lq_raton(void)
 {
     int32_t mx = g_mouse_x_s, my = g_mouse_y_s;
+    /* SOMA_1607_RITMO: dentro de la barra que va encima de las ventanas, tampoco: lo que cambia alli con el raton (el resaltado, el rotulo)
+     * va en la firma de la barra y lo repinta ella (hz_barra_late); el rotulo que se va, lo borra su tic */
+    if (!hz_dh_vivo() && hz_barra_sobre() && !hz_pv_abierta && hz_raton_barra(mx, my, 0)) return 0xBA44000000000000ull;
     if (!hz_dh_vivo()) for (int i = her_num_windows - 1; i >= 0; --i) {
         const struct her_win_node *w = &her_windows[i];
         if (hz_tapada_en_pila(i)) continue;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """SOMA_1605_LATIDO_TRANSLUCIDO: con ventanas translucidas, el latido que solo mueve el orbe de la barra recompone su boton.
   - hz_barra_late ya no recompone el escritorio entero por haber transparencia: solo si se ha quitado (escritorio zona orbe off);
-  - lo demas sigue igual: un cambio en la barra (su firma) o un rotulo a la vista pasan por hz_barra_repinta, y esa, con
-    transparencia, recompone entero;
+  - lo demas sigue igual: un cambio en la barra (su firma) o un rotulo a la vista pasan por hz_barra_repinta (que desde el
+    1607 recompone su franja tambien con transparencia);
   - la comprobacion de `escritorio zona comprueba` mira tambien la franja del boton, sin el hueco del orbe, y se puede quitar;
   - `escritorio banco lleva X Y` existe (la usan las pruebas que necesitan una ventana en un sitio).
 La prueba de verdad es tests/prueba_orbe_1605.py (en QEMU)."""
@@ -29,7 +29,7 @@ ck("hz_late_comp = 1;" in late and "hz_late_comp = 0;" in late and "hz_soma_orbe
 ck(late.count("her_refresh_zona(") == 1 and "if (!hecho) hz_barra_repinta(W, H);" in late, "una zona, y si no se puede, entera")
 ck("int hz_late_tr_on = 1;" in hz, "encendido de fabrica")
 r = re.search(r"static void hz_barra_repinta\(uint32_t W, uint32_t H\)\n\{(.*?)\n\}\n", hz, re.S)
-ck(r is not None and "if (settings_opacity() < 100) { her_refresh_all(); return; }" in r.group(1), "hz_barra_repinta, con transparencia, sigue recomponiendo entero")
+ck(r is not None and "if (settings_opacity() < 100 && (!hz_late_tr_on || hz_pv_abierta || hz_dh_hay())) { her_refresh_all(); return; }" in r.group(1), "hz_barra_repinta, con transparencia: su franja (1607), y entera si se ha quitado o hay algo que sale de ella")
 ck("uint32_t *za = hz_late_comp ? fb_rect_save(x, y, w, h) : 0;" in fo and "uint32_t *zb = hz_late_comp ? fb_rect_save(x, y, w, h) : 0;" in fo, "la franja se guarda antes y despues de recomponer entero")
 ck("px >= hz_late_ex.x && px < hz_late_ex.x + hz_late_ex.w && py >= hz_late_ex.y && py < hz_late_ex.y + hz_late_ex.h" in fo, "el hueco del orbe no se compara")
 ck(fo.count("if (za) kfree(za);") == 1 and fo.count("if (zb) kfree(zb);") == 1, "las dos copias se sueltan")

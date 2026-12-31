@@ -7,6 +7,15 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1607_RITMO -->
+### El ritmo del escritorio y la barra por franjas (1607)
+
+- Con todo quieto, el escritorio va a su ritmo aunque haya ventanas translúcidas: el orbe pasa de 22 a 30 fotogramas por segundo.
+- Pasar el ratón por la barra recompone solo su franja. En QEMU, del 41 al 18 % de un núcleo, y del 92 al 34 % con transparencia.
+- La animación de las solapas va a ritmo de fotograma, no en cada vuelta del bucle.
+- Arreglado: el primer fotograma de cada rótulo de la barra se veía cortado por abajo.
+- Ver [docs/PARCHE_1607_RITMO.md](docs/PARCHE_1607_RITMO.md).
+
 <!-- SOMA_1606_CAPA_ARRASTRE -->
 ### Arrastrar una ventana no repinta lo de detrás (1606)
 

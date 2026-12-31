@@ -568,6 +568,23 @@ static int hz_barra_pisa(const struct her_win_node *w)
 }
 /* la franja de la barra (con sus rotulos): lo que hay que recomponer para repintarla sola encima de las ventanas */
 static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h);   /* gui_fotograma.c */
+extern int hz_late_tr_on; static int hz_tip_borra;          /* SOMA_1607_RITMO: mas abajo */
+static int hz_dh_hay(void); static int hz_barra_en_marcha(void);
+static int hz_late_comp; static struct hz_rect hz_late_ex;
+static void hz_soma_orbe_pos(const struct hz_rect *s, int32_t *ox, int32_t *oy, int32_t *r);
+/* recomponer una franja de la barra; con `escritorio zona comprueba`, comparada con recomponer entero (sin el hueco del orbe, que gira
+ * solo; con una solapa en marcha no se compara: va por el reloj) */
+static int hz_barra_franja(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    if (hzb_base[HZB_SOMA].w > 0 && !hz_barra_en_marcha()) {
+        int32_t r, ox, oy; hz_soma_orbe_pos(&hzb_base[HZB_SOMA], &ox, &oy, &r);
+        const int32_t m = (2 * r > r + 14 ? 2 * r : r + 14) + 4;
+        hz_late_ex.x = ox - m; hz_late_ex.y = oy - m; hz_late_ex.w = 2 * m; hz_late_ex.h = 2 * m; hz_late_comp = 1;
+    }
+    const int hecho = her_refresh_zona(x, y, w, h);
+    hz_late_comp = 0;
+    return hecho;
+}
 static void hz_barra_dibuja(uint32_t W, uint32_t H);
 /* repintar la barra sola (la hora, el raton por encima, lo que hace SOMA): con las solapas encima de las ventanas no basta con
  * pintarlas otra vez (las curvas y lo de fuera se mezclarian con lo que ya habia): se recompone lo que ocupan las que se ven (y su
@@ -584,10 +601,34 @@ static void hz_barra_repinta(uint32_t W, uint32_t H)
         if (b.x + b.w + F > x1) x1 = b.x + b.w + F;
     }
     if (x1 < 0) return;                                          /* todas escondidas */
-    if (settings_opacity() < 100) { her_refresh_all(); return; }
-    if (hz_tip_on) { x0 = 0; x1 = (int32_t)W; }                    /* el rotulo puede salirse de la solapa a los lados */
-    int32_t alto = bh + F + (hz_tip_on ? 72 : 0);
-    if (!her_refresh_zona(x0, hz_barra_arriba ? 0 : (int32_t)H - alto, x1 - x0, alto)) her_refresh_all();
+    /* SOMA_1607_RITMO: con transparencia tambien basta su franja (la zona se mezcla al volcar, 807 y 808). Entera, si hay una vista previa
+     * o el aviso de Deshacer: salen de la franja */
+    if (settings_opacity() < 100 && (!hz_late_tr_on || hz_pv_abierta || hz_dh_hay())) { her_refresh_all(); return; }
+    /* SOMA_1607_RITMO: con el raton en la barra puede salir un rotulo en este mismo pintado: su sitio va incluido (antes, el primer
+     * fotograma de cada rotulo se veia cortado por debajo de la franja) */
+    const int tip = hz_tip_on || hz_raton_barra(g_mouse_x_s, g_mouse_y_s, 0);
+    if (tip) { x0 = 0; x1 = (int32_t)W; }                    /* el rotulo puede salirse de la solapa a los lados */
+    int32_t alto = bh + F + (tip ? 72 : 0);
+    if (!hz_barra_franja(x0, hz_barra_arriba ? 0 : (int32_t)H - alto, x1 - x0, alto)) her_refresh_all();
+}
+/* SOMA_1607_RITMO: lo llama el bucle en cada vuelta. Mientras una solapa sale o se esconde, antes se recomponia el escritorio entero en
+ * cada vuelta (tantas veces como diera tiempo). Ahora, solo la franja de la barra, de lado a lado (la solapa que acaba de esconderse
+ * deja su pestana y lo de debajo), y a ritmo de fotograma. Tras el ultimo cuadro de la animacion se pinta siempre uno mas: quien
+ * pregunta por la animacion la da por acabada sin pintar nada. Arrastrando, lo de siempre (con lo de detras guardado, 1606). */
+uint32_t hz_anima_stat[2];                                   /* franjas pintadas, enteras */
+static int hz_barra_en_marcha(void) { for (int p = 0; p < HZB_N; ++p) if (hzb_anim[p]) return 1; return 0; }
+static int hz_barra_anima(uint32_t W, uint32_t H)
+{
+    static uint64_t ult; static int debe;
+    if (hz_barra_tick()) debe = 1;
+    if (!debe) return 0;
+    const uint64_t t = timer_get_uptime_ms();
+    if (t - ult < 15u) return 0;                                 /* ya se pintara en la vuelta que toque */
+    ult = t; debe = hz_barra_en_marcha();
+    if (her_dragging || her_resizing || !hz_barra_sobre() || hz_tip_on || hz_tip_borra || hz_pv_abierta || hz_dh_hay() || (settings_opacity() < 100 && !hz_late_tr_on)) { hz_anima_stat[1]++; her_refresh_all(); return 1; }
+    const int32_t alto = hz_barra_alto(H) + HZ_SOLAPA_F + 2 + (hz_raton_barra(g_mouse_x_s, g_mouse_y_s, 0) ? 72 : 0);
+    if (hz_barra_franja(0, hz_barra_arriba ? 0 : (int32_t)H - alto, (int32_t)W, alto)) hz_anima_stat[0]++; else { hz_anima_stat[1]++; her_refresh_all(); }
+    return 1;
 }
 
 
@@ -1848,6 +1889,7 @@ static void hz_deshacer_apunta(int tipo, const struct her_win_node *v)
     for (const char *t = nm; *t && p + 1 < sizeof hz_dh.txt; ++t) hz_dh.txt[p++] = *t;
     hz_dh.txt[p] = 0;
 }
+static int hz_dh_hay(void) { return hz_dh.tipo != 0; }   /* SOMA_1607_RITMO */
 static int hz_dh_vivo(void) { return hz_dh.tipo && timer_get_uptime_ms() < hz_dh.hasta && her_wid_viva(hz_dh.wid); }
 static void hz_dh_geom(uint32_t W, uint32_t H, struct hz_rect *caja, struct hz_rect *boton)
 {
@@ -3369,7 +3411,12 @@ static int hz_soma_tick(uint32_t W, uint32_t H)
     if (hz_soma_lista && (agent_global_focus || current_app == APP_AGENT_CHAT || 0)) hz_soma_lista = 0;   /* ya se esta mirando */
     if (gui_bloqueo_activo || gui_pp_activo || hz_modal_abierta || her_dragging || her_resizing) return 0;
     if (hz_tip_on && !hz_raton_barra(g_mouse_x_s, g_mouse_y_s, 0)) { hz_tip_on = 0; hz_tip_borra = 1; }   /* SOMA_938 */   /* SOMA_480_HZ_PULIDO: el raton ha salido de la barra */
-    if (hz_tip_borra) { hz_tip_borra = 0; her_refresh_all(); return 1; }
+    if (hz_tip_borra) {                                      /* SOMA_1607_RITMO: el rotulo cabe en su franja: basta con recomponerla */
+        hz_tip_borra = 0;
+        const int32_t alto = hz_barra_alto(H) + HZ_SOLAPA_F + 2 + 72;
+        if (!hz_barra_sobre() || hz_pv_abierta || hz_dh.tipo || (settings_opacity() < 100 && !hz_late_tr_on) || !hz_barra_franja(0, hz_barra_arriba ? 0 : (int32_t)H - alto, (int32_t)W, alto)) her_refresh_all();
+        return 1;
+    }
     if (hz_previa_tick(W, H)) return 1;                      /* SOMA_909_BARRA_GRUPOS */
     int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
     if (e == e0 && f == f0 && now >= hz_soma_pulso + 100u) return 0;

@@ -1370,7 +1370,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (hz_conf_pedido) { hz_conf_pedido = 0; her_desk_save(); }   /* SOMA_913_CONF_GUARDA: escritorio agrupar, vista previa */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
-        if (hz_barra_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                 /* SOMA_938_BARRA_ESCONDIDA */
+        if (hz_barra_anima(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); fb_present(); }                                 /* SOMA_938_BARRA_ESCONDIDA */
         VRM("el fondo, el escritorio y el dock");
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
             static uint64_t tv_t, tv_ini; static int tv_on;
@@ -1444,6 +1444,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                  * el orbe se anima a 10 fps: con un nucleo, recalcular el orbe a 50 fps (20-40 ms por fotograma en QEMU) dejaba el raton
                  * esperando y la ventana iba a saltos. */
                 if (her_dragging || her_resizing) { p = h155_cost * 2u; if (p < 100u) p = 100u; if (p > 250u) p = 250u; }
+                /* SOMA_1607_RITMO: el plazo es para que recomponer entero no se coma el procesador. Con todo quieto el latido solo mueve el
+                 * orbe (545, 1605) y cuesta otra cosa: va a su ritmo. En cuanto uno recompone entero, vuelve el plazo de lo que cuesta */
+                if (hz_lq_quieto && !her_dragging && !her_resizing) p = 33u;
                 her152_period = (uint32_t)p;
             }
         }

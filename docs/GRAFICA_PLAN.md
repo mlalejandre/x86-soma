@@ -123,3 +123,4 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | B y D. Puntero por hardware; el de virtio-gpu | [1604](PARCHE_1604_PUNTERO.md) | Hecho y probado en QEMU. La fase D queda completa; de la B faltan las capacidades de la Intel (fase E) |
 | C. Con transparencia, el latido del orbe recompone solo su botón | [1605](PARCHE_1605_LATIDO_TRANSLUCIDO.md) | Hecho y probado en QEMU. Sigue el reloj de fotogramas |
 | C. Arrastrar y estirar: lo de detrás, guardado | [1606](PARCHE_1606_CAPA_ARRASTRE.md) | Hecho y probado en QEMU |
+| C. Ritmo del latido y barra por franjas | [1607](PARCHE_1607_RITMO.md) | Hecho y probado en QEMU |

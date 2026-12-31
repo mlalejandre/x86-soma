@@ -668,7 +668,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         }
         else if (q[0] == 'o' && q[1] == 'f') her_zona_activo = 0; else if (q[0] == 'o' && q[1] == 'n') her_zona_activo = 1;
         else if (q[0] == 'c') { const char *v = q; while (*v && *v != ' ') v++; while (*v == ' ') v++; her_zona_comprueba = !(v[0] == 'o' && v[1] == 'f'); }   /* SOMA_1605: comprueba off la quita */
-        else if (q[0] == 'r') { for (int i = 0; i < 8; i++) her_zona_stat[i] = 0; for (int i = 0; i < 5; i++) hz_late_stat[i] = 0; }
+        else if (q[0] == 'r') { for (int i = 0; i < 8; i++) her_zona_stat[i] = 0; for (int i = 0; i < 5; i++) hz_late_stat[i] = 0; extern uint32_t hz_anima_stat[2]; hz_anima_stat[0] = hz_anima_stat[1] = 0; }
         kprint(her_zona_activo ? "escritorio: si solo cambian algunas ventanas, se recompone solo lo suyo\n" : "escritorio: se recompone siempre entero\n");
         kprint("  recomposiciones por zona: "); kprint_dec(her_zona_stat[0]);
         if (her_zona_stat[6]) { kprint(" (de media, el "); kprint_dec((uint32_t)((uint64_t)her_zona_stat[5] * 100u / her_zona_stat[6])); kprint(" % de la pantalla)"); }
@@ -677,6 +677,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         kprint_dec(hz_late_stat[0]); kprint(" veces");
         if (hz_late_stat[1] || hz_late_stat[4]) { kprint("; comprobadas "); kprint_dec(hz_late_stat[1]); kprint(", distintas "); kprint_dec(hz_late_stat[2]); kprint(" ("); kprint_dec(hz_late_stat[3]); kprint(" puntos), sin comparar "); kprint_dec(hz_late_stat[4]); }
         kprint("\n");
+        { extern uint32_t hz_anima_stat[2]; kprint("  barra saliendo o escondiendose: "); kprint_dec(hz_anima_stat[0]); kprint(" franjas y "); kprint_dec(hz_anima_stat[1]); kprint(" enteras\n"); }   /* SOMA_1607_RITMO */
         if (her_zona_comprueba || her_zona_stat[2]) { kprint("  comprobadas contra recomponer entero: "); kprint_dec(her_zona_stat[2]); kprint(", distintas "); kprint_dec(her_zona_stat[3]); kprint(" ("); kprint_dec(her_zona_stat[4]); kprint(" puntos)");
             if (her_zona_stat[7]) { kprint("; sin comparar porque una ventana cambio entretanto: "); kprint_dec(her_zona_stat[7]); }
             kprint("\n");
