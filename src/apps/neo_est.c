@@ -332,7 +332,7 @@ static void dlg_abre(int a, const char *tit, const char *txt, const char *ok, co
     tf_init(&g_dtf, g_dbuf, sizeof g_dbuf, 0); g_dtf.prop = 1; if (campo) { tf_set(&g_dtf, campo); tf_select_all(&g_dtf); }
 }
 enum { D_VALOR = 1, D_NUEVO, D_RENOMBRA, D_BORRA, D_BORRA_PROY, D_TAM, D_PTAM, D_FILAS, D_EFN, D_INN, D_HTXT, D_HCLAVE, D_PRUN, D_DEPV, D_COPIA, D_COPV, D_COPB, D_GOLN, D_BUSCA, D_BUSC2, D_BREN, D_QUEES };
-enum { SQ_NADA, SQ_DIBUJO, SQ_WAV, SQ_MIDI };
+enum { SQ_NADA, SQ_DIBUJO, SQ_WAV, SQ_MIDI, SQ_GRABA /* SOMA_1441_NEOGEO_GRABA */ };
 static struct selector g_selc; static int g_selq;                          /* SOMA_1413: el cuadro de abrir, y para que */
 static int g_dlg_tipo;                                                    /* de lo que se crea o se cambia de nombre: N_... */
 
@@ -357,7 +357,7 @@ static void c_num(int x, int y, int w, const char *nom, const char *ruta, const 
     g_nbar++;
 }
 static struct { char ruta[96], clave[32]; int que; } g_cam[64]; static int g_ncam;
-enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO, Q_ESCENA, Q_ATAQUE, Q_SUELTA, Q_SEGUNDO, Q_MORIR, Q_FONDO, Q_CIELO, Q_GBOTON, Q_GDONDE, Q_GPARA, Q_GANTES, Q_GLANZA, Q_GSIGUE };
+enum { Q_TEXTO, Q_MODO, Q_BALA, Q_EFECTO, Q_MUSICA, Q_DIBUJO, Q_CAMARA, Q_GENERO, Q_SINO, Q_NUMERO, Q_ESCENA, Q_ATAQUE, Q_SUELTA, Q_SEGUNDO, Q_MORIR, Q_FONDO, Q_CIELO, Q_GBOTON, Q_GDONDE, Q_GPARA, Q_GANTES, Q_GLANZA, Q_GSIGUE, Q_HZ };
 static int campo_(const char *ruta, const char *clave, int que) { if (g_ncam >= 64) return 63; cpy(g_cam[g_ncam].ruta, ruta, 96); cpy(g_cam[g_ncam].clave, clave, 32); g_cam[g_ncam].que = que; return g_ncam++; }
 /* un texto, o algo que se elige de una lista */
 static void c_elige(int x, int y, int w, const char *nom, const char *ruta, const char *clave, int que, const char *def, const char *ayuda)

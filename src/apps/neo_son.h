@@ -12,4 +12,6 @@ int  nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, int pru
 void nson_libera(struct nson_res *r);
 /* piezas. Un WAV (PCM de 8 o 16 bits) a ADPCM-A: paginas de 256 bytes en *o (de deco_alloc). Las paginas, o <0 y el motivo en *err */
 int  nson_wav(const uint8_t *w, uint32_t n, uint8_t **o, const char **err);
+/* SOMA_1441_NEOGEO_GRABA: una grabacion larga, a ADPCM-B y a hz muestras por segundo. Lee el WAV a trozos, si es->trozo puede. Lo mismo devuelve */
+int  nson_graba(const struct deco_es *es, const char *ruta, int hz, uint8_t **o, const char **err);
 #endif

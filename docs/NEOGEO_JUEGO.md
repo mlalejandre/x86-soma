@@ -31,6 +31,10 @@ el suelo y las paredes choca siempre la de `cuerpo:`.
 
 Los WAV sin comprimir se convierten al formato de las voces de la consola, a 18.518 muestras por segundo.
 
+Una canción puede ser un WAV entero, o llevarlo por encima de sus notas: `grabacion: sonido/tema.wav`, `hz: 22050`, `volumen: 15` y, si no se repite, `vuelve: no`.
+Un efecto también: `frase: grabacion sonido/frase.wav hz 16000 vol 15`. Van por el canal ADPCM-B, así que solo suena una grabación a la vez.
+Lo convertido se guarda en `salida/datos/` y no se vuelve a hacer mientras no cambie el WAV.  <!-- SOMA_1441_NEOGEO_GRABA -->
+
 ### Rampas y casillas por delante
 
 <!-- SOMA_1438_NEOGEO_CAPAS -->

@@ -172,6 +172,23 @@ SOMA guarda en MIDI.)
 - El ritmo puede llevar decimales: 120 negras por minuto son 7,5 pasos por semicorchea. Si el MIDI cambia de ritmo, se pone el medio.
 - Una canción ocupa como mucho 16 KB. Si no cabe, se corta y lo dice.
 
+## Una música o una voz ya grabada
+
+<!-- SOMA_1441_NEOGEO_GRABA -->
+
+Además de las canciones hechas con notas, la consola puede tocar una grabación entera, como en un disco. En una canción, el botón **WAV** trae un archivo `.wav` y lo
+deja como otra canción del juego. Se ve su forma, lo que dura y lo que va a ocupar en el cartucho.
+
+- **Calidad**: cuántas muestras por segundo. 22050 va bien para una música y 16000 para una voz. Con el doble, ocupa el doble.
+- **Se repite al acabar**: vuelve al principio.
+- Vale cualquier WAV sin comprimir de 8 o 16 bits. Se guarda en el proyecto con un solo canal, que es lo que toca la consola.
+- En los 16 MB que hay para las voces caben unos 25 minutos a 22050.
+
+En los **efectos**, la clase **Larga** es lo mismo para una frase o una fanfarria: pide el WAV y listo.
+
+Solo puede sonar una grabación a la vez: si un efecto largo suena encima de una música grabada, la música se calla y, al acabar el efecto, vuelve desde el principio. Los demás efectos y las canciones de
+notas suenan a la vez que ella sin problema. Si quieres frases largas durante la partida, usa ahí una canción con notas.
+
 ## Que SOMA lo juegue solo
 
 En «El juego», pestaña **Pruebas**, SOMA juega cada nivel a toda velocidad, miles de veces, hasta que lo pasa o se le acaba el tiempo.

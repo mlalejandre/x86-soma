@@ -3,7 +3,7 @@
 #include "neo_ens.h"
 
 struct inst { char n[32]; uint8_t clase; };                              /* 0 FM, 1 sencillo, 2 voz */
-struct son { char pnom[32]; int pde; uint32_t pcalla;  const struct deco_es *es; struct nson_res *r; const char *arch; uint32_t lin; int memoria; struct inst in[NSON_MAX * 3]; int nin, nfm, nssg, nvoz; struct tx fm, ssg, voz, rom, efe, dat, can; };
+struct son { char pnom[32]; int pde; uint32_t pcalla;  const struct deco_es *es; struct nson_res *r; const char *arch; uint32_t lin; int memoria; struct inst in[NSON_MAX * 3]; int nin, nfm, nssg, nvoz; struct tx fm, ssg, voz, rom, efe, dat, can; struct tx gra; struct { char r[96]; int hz; } g[NSON_MAX]; int ng, ngt; uint8_t mg[NSON_MAX]; };   /* gra: la tabla de las grabaciones; g, las ya convertidas; mg, la de cada cancion, mas uno */
 static void mal(struct son *d, const char *a, const char *b, const char *c)
 {
     if (d->r->nerr++ >= NENS_ERR_MAX) return;
@@ -40,6 +40,77 @@ int nson_wav(const uint8_t *w, uint32_t n, uint8_t **o, const char **err)
     }
     *o = b; return (int)pag;
 }
+
+/* ---------------------------------------------------------------- SOMA_1441_NEOGEO_GRABA: las grabaciones largas: ADPCM-B, 4 bits por muestra, a la velocidad que se quiera */
+struct wavr { const struct deco_es *es; const char *ruta; uint8_t *todo, *buf; uint32_t n, de, hay, ini, ns, hz, ca, bi; };
+#define WAVR_T 65536u
+static const uint8_t *wavr_en(struct wavr *w, uint32_t off, uint32_t k)     /* k bytes desde off; 0 si no estan */
+{
+    if (off + k > w->n || off + k < off) return 0;
+    if (w->todo) return w->todo + off;
+    if (off >= w->de && off + k <= w->de + w->hay) return w->buf + (off - w->de);
+    uint32_t tot; int q = w->es->trozo(w->es->ctx, w->ruta, off, w->buf, w->n - off < WAVR_T ? w->n - off : WAVR_T, &tot); if (q < (int)k) return 0; w->de = off; w->hay = (uint32_t)q; return w->buf;
+}
+static void wavr_cierra(struct wavr *w) { if (w->todo) deco_free(w->todo); if (w->buf) deco_free(w->buf); w->todo = w->buf = 0; }
+static int wavr_abre(struct wavr *w, const struct deco_es *es, const char *ruta, const char **err)
+{
+    dzero(w, sizeof *w); w->es = es; w->ruta = ruta; uint8_t c[4]; uint32_t t = 0; *err = "no lo encuentro";
+    if (es->trozo && es->trozo(es->ctx, ruta, 0, c, 4, &t) >= 0) { w->n = t; w->buf = (uint8_t *)deco_alloc(WAVR_T); if (!w->buf) { *err = "no hay memoria"; return -2; } } else { int n = es->lee(es->ctx, ruta, &w->todo); if (n < 0) return -1; w->n = (uint32_t)n; }
+    const uint8_t *p = wavr_en(w, 0, 12); if (!p || p[0] != 'R' || p[1] != 'I' || p[8] != 'W' || p[9] != 'A') { *err = "no es un WAV"; return -1; }
+    for (uint32_t i = 12; i + 8 <= w->n && !w->ini; ) { p = wavr_en(w, i, 8); if (!p) break; uint32_t l = le(p + 4, 4); int fm = p[0] == 'f' && p[1] == 'm', da = p[0] == 'd' && p[1] == 'a'; if (l > w->n - i - 8) l = w->n - i - 8; if (fm && l >= 16 && (p = wavr_en(w, i + 8, 16)) != 0) { uint32_t f = le(p, 2); if (f != 1 && f != 0xFFFE) { *err = "solo entiendo los WAV sin comprimir (PCM)"; return -1; } w->ca = le(p + 2, 2); w->hz = le(p + 4, 4); w->bi = le(p + 14, 2); } if (da) { w->ini = i + 8; w->ns = l; } if (l > 0xFFFFFFF0u - i - 9) break; i += 8 + l + (l & 1); }
+    if (!w->ini || !w->hz || w->hz > 200000 || !w->ca || w->ca > 8 || (w->bi != 8 && w->bi != 16)) { *err = "el WAV tiene que ser de 8 o 16 bits, sin comprimir"; return -1; }
+    w->ns /= w->ca * w->bi / 8; if (!w->ns) { *err = "el WAV est\303\241 vac\303\255o"; return -1; } return 0;
+}
+static int wavr_m(struct wavr *w, uint32_t i)                              /* una muestra, con sus canales juntos */
+{
+    uint32_t b = w->ca * w->bi / 8; const uint8_t *p = wavr_en(w, w->ini + i * b, b); if (!p) return 0; int v = 0; for (uint32_t c = 0; c < w->ca; c++) v += w->bi == 8 ? ((int)p[c] - 128) * 256 : (int16_t)(p[c * 2] | p[c * 2 + 1] << 8); return v / (int)w->ca;
+}
+int nson_graba(const struct deco_es *es, const char *ruta, int hz, uint8_t **o, const char **err)
+{
+    struct wavr w; *o = 0; int x = wavr_abre(&w, es, ruta, err); if (x) { wavr_cierra(&w); return x; }
+    uint64_t tot = (uint64_t)w.ns * (uint32_t)hz / w.hz; if (!tot) tot = 1; if (tot > (32u << 20)) { *err = "esa grabaci\303\263n no cabe en un cartucho (16 MB): b\303\241jale la calidad o c\303\263rtala"; wavr_cierra(&w); return -1; }
+    uint32_t pag = (uint32_t)((tot + 511) / 512); if (pag > 100) { pag = (uint32_t)((tot + 256) / 512); tot = (uint64_t)pag * 512; }   /* si es larga, se ajusta a paginas justas: al repetirse no se nota el empalme */
+    uint8_t *b = (uint8_t *)deco_alloc(pag * 256); if (!b) { *err = "no hay memoria"; wavr_cierra(&w); return -2; } static const int16_t MUL[8] = { 57, 57, 57, 57, 77, 102, 128, 153 };
+    int ac = 0, st = 127; uint32_t paso = (uint32_t)(((uint64_t)w.ns << 12) / tot); if (!paso) paso = 1;                    /* de cada muestra que sale, cuantas entran (20.12) */
+    for (uint32_t i = 0; i < pag * 512; i++) {
+        int v = 0; if (i < tot) {
+            uint64_t p = (uint64_t)i * w.ns * 4096 / tot; uint32_t k = (uint32_t)(p >> 12), f = (uint32_t)(p & 4095);
+            if (paso <= 4096) { int s0 = wavr_m(&w, k < w.ns ? k : w.ns - 1), s1 = wavr_m(&w, k + 1 < w.ns ? k + 1 : w.ns - 1); v = s0 + (s1 - s0) * (int)f / 4096; }
+            else { int64_t m = 0; uint32_t q = paso, z = 4096 - f; while (q) { if (z > q) z = q; m += (int64_t)wavr_m(&w, k < w.ns ? k : w.ns - 1) * z; q -= z; z = 4096; k++; } v = (int)(m / (int64_t)paso); }   /* al bajar, la media de las que caen dentro: si no, los agudos chirrian */
+        }
+        int d = v - ac, a = d < 0 ? -d : d, q = (a * 8 / st - 1 + 1) / 2; if (q > 7) q = 7; if (q > 0 && (2 * q + 1) * st / 8 - a > a - (2 * q - 1) * st / 8) q--;
+        int e = (2 * q + 1) * st / 8; if (d < 0) { ac -= e; q |= 8; } else ac += e;
+        if (ac > 32767) ac = 32767;
+        if (ac < -32768) ac = -32768;
+        st = st * MUL[q & 7] / 64; if (st < 127) st = 127; if (st > 24576) st = 24576;
+        if (i & 1) b[i / 2] = (uint8_t)(b[i / 2] | q); else b[i / 2] = (uint8_t)(q << 4);
+    }
+    wavr_cierra(&w); *o = b; return (int)pag;
+}
+static uint32_t mezcla(uint32_t h, const uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u; return h; }
+/* el nombre, la calidad y unos cuantos trozos del WAV: si no cambia, vale lo convertido la vez anterior (son megas, y se monta a cada cambio) */
+static uint32_t huella(struct son *d, const char *ruta, int hz)
+{
+    uint8_t *b = 0; uint32_t h = 2166136261u + (uint32_t)hz * 31u + 1441u, t = 0; if (!d->es->trozo || !(b = (uint8_t *)deco_alloc(1024))) return 0;
+    if (d->es->trozo(d->es->ctx, ruta, 0, b, 1024, &t) < 0) { deco_free(b); return 0; }
+    for (uint32_t i = 0; i < 32; i++) { uint32_t o = (uint32_t)((uint64_t)t * i / 32), tt; int k = d->es->trozo(d->es->ctx, ruta, o, b, 1024, &tt); if (k > 0) h = mezcla(h, b, (uint32_t)k); } deco_free(b); return (h ^ t) | 1u;
+}
+/* la pone en la tabla. Su numero, o -1 */
+static int grabacion(struct son *d, const char *ruta, int hz, int vol, int lados, int repite)
+{
+    int i = 0; while (i < d->ng && !(d->g[i].hz == hz && dig(d->g[i].r, ruta))) i++;
+    char bin[96], txt[96]; struct tx t; dzero(&t, sizeof t); tx_pon(&t, "salida/datos/g_"); { const char *z = ruta; for (const char *p = ruta; *p; p++) if (*p == '/') z = p + 1; int k = 0; for (; *z && *z != '.' && k < 40; z++, k++) tx_c(&t, letra(*z) || cifra(*z) ? *z : '_'); } tx_c(&t, '_'); tx_num(&t, hz); dcp(txt, t.d ? t.d : "", sizeof txt - 5); dcp(bin, txt, sizeof bin); { uint32_t k = dl(bin); dcp(bin + k, ".bin", (uint32_t)sizeof bin - k); dcp(txt + k, ".txt", (uint32_t)sizeof txt - k); } tx_libera(&t);
+    if (i == d->ng) {
+        if (d->ng >= NSON_MAX || d->ngt >= 250) { mal(d, "demasiadas grabaciones", 0, 0); return -1; }
+        uint32_t h = huella(d, ruta, hz); int pag = -1; uint8_t *b = 0; if (h) { int n = d->es->lee(d->es->ctx, txt, &b); if (n >= 12 && le(b, 4) == h && le(b + 8, 4) == 1441u) { uint32_t tt = 0; uint8_t c[4]; pag = (int)le(b + 4, 4); if (d->es->trozo(d->es->ctx, bin, 0, c, 4, &tt) < 0 || tt != (uint32_t)pag * 256) pag = -1; } if (n >= 0) deco_free(b); }
+        if (pag < 0) {
+            const char *e = ""; uint8_t *a = 0; pag = nson_graba(d->es, ruta, hz, &a, &e); if (pag == -2) d->memoria = 1; if (pag < 0) { mal(d, ruta, ": ", e); return -1; }
+            int x = d->es->escribe(d->es->ctx, bin, a, (uint32_t)pag * 256); deco_free(a); uint8_t c[12]; uint32_t V[3] = { h, (uint32_t)pag, 1441u }; for (int k = 0; k < 12; k++) c[k] = (uint8_t)(V[k / 4] >> (8 * (k & 3))); if (x || d->es->escribe(d->es->ctx, txt, c, 12)) { mal(d, "no se pudo escribir ", bin, 0); return -1; } }
+        dcp(d->g[i].r, ruta, sizeof d->g[i].r); d->g[i].hz = hz; d->ng++; struct tx *x = &d->rom; tx_pon(x, "z_gra_"); tx_num(x, i); tx_pon(x, ": incbin \""); tx_pon(x, bin); tx_pon(x, "\"\nz_grf_"); tx_num(x, i); tx_pon(x, " = z_gra_"); tx_num(x, i); tx_c(x, '+'); tx_num(x, pag - 1); tx_c(x, '\n');
+    }
+    struct tx *x = &d->gra; tx_pon(x, "        dw      z_gra_"); tx_num(x, i); tx_pon(x, ",z_grf_"); tx_num(x, i); tx_c(x, ','); tx_num(x, (int)(((int64_t)hz * 65536 + 27777) / 55555)); tx_pon(x, "\n        db      "); tx_num(x, vol * 17); tx_c(x, ','); tx_num(x, lados << 6 | (repite ? 16 : 0)); tx_c(x, '\n'); return d->ngt++;
+}
+static int hz_ok(struct son *d, int v) { if (v < 4000 || v > 44100) { mal(d, "hz va de 4000 a 44100 (22050 suena bien y ocupa la mitad)", 0, 0); return 22050; } return v; }
 
 /* ---------------------------------------------------------------- los instrumentos */
 static struct inst *busca(struct son *d, const char *n, int clase, int *ix) { int k = 0; for (int i = 0; i < d->nin; i++) if (d->in[i].clase == clase) { if (dig(d->in[i].n, n)) { *ix = k; return &d->in[i]; } k++; } return 0; }
@@ -103,7 +174,10 @@ static void efectos(struct son *d, const char *t)
         uint32_t k = 0; while (*z && *z != ':' && *z != ' ' && k + 1 < sizeof nom) nom[k++] = *z++; nom[k] = 0; z = sal(z); if (*z != ':' || !nombre_ok(nom)) { mal(d, "un efecto es nombre: ssg pulso c4*2 e4*4 (o fm, o voz): ", s, 0); continue; } z = sal(z + 1);
         for (int i = 0; i < d->r->nef; i++) if (dig(d->r->ef[i].n, nom)) mal(d, "ya hay otro efecto que se llama ", nom, 0);
         if (d->r->nef >= NSON_MAX) { mal(d, "caben 96 efectos", 0, 0); return; }
-        pal(&z, q, sizeof q); int cl = dig(q, "fm") ? 0 : dig(q, "ssg") ? 1 : dig(q, "voz") ? 2 : -1, ix = 0; if (cl < 0) { mal(d, "aqu\303\255 va fm, ssg o voz: ", q, 0); continue; }
+        { const char *zz = z; pal(&zz, q, sizeof q); if (dig(q, "grabacion")) {       /* SOMA_1441_NEOGEO_GRABA: nombre: grabacion sonido/x.wav hz 16000 vol 15 */
+            char ru[96]; int hz = 22050, vol = 15, v, g; z = zz; pal(&z, ru, sizeof ru); while (pal(&z, q, sizeof q)) { if (dig(q, "hz")) { if (num(&z, &v)) hz = hz_ok(d, v); } else if (dig(q, "vol")) { if (!num(&z, &v) || v < 0 || v > 15) mal(d, "vol va de 0 a 15", 0, 0); else vol = v; } else { mal(d, "no entiendo esto: ", q, 0); break; } }
+            dcp(d->r->ef[d->r->nef++].n, nom, 32); g = grabacion(d, ru, hz, vol, 3, 0); struct tx *x = &d->efe; tx_pon(x, "        db      0,13\n        dw      "); tx_num(x, g < 0 ? 0 : g); tx_c(x, '\n'); continue; } }
+        pal(&z, q, sizeof q); int cl = dig(q, "fm") ? 0 : dig(q, "ssg") ? 1 : dig(q, "voz") ? 2 : -1, ix = 0; if (cl < 0) { mal(d, "aqu\303\255 va fm, ssg, voz o grabacion: ", q, 0); continue; }
         pal(&z, q, sizeof q); if (!busca(d, q, cl, &ix)) { listado(d, cl == 2 ? "no hay ninguna voz que se llame " : "no hay ning\303\272n instrumento de esa clase que se llame ", q, cl); continue; }
         dcp(d->r->ef[d->r->nef++].n, nom, 32); int canal = cl == 0 ? 3 : cl == 1 ? 6 : 12, algo = 0; struct flujo f; dzero(&f, sizeof f); if (cl < 2) { mete(d, &f, 98); mete(d, &f, ix); }
         while (*z) {
@@ -125,8 +199,9 @@ static void efectos(struct son *d, const char *t)
 #define FILAS_MAX 256
 struct celda { uint8_t que, vol, inst; };                                 /* que: 0 nada, 1-96 la nota mas uno, 97 callar; vol: mas uno; inst: mas uno */
 struct patron { char n[8]; int filas; struct celda *c; };
-static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usado)
+static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usado, int cual)
 {
+    char gr[96]; int ghz = 22050, gvol = 15; gr[0] = 0;                    /* SOMA_1441_NEOGEO_GRABA: la grabacion que lleva; puede ser lo unico */
     int tempo = 600, nc = 0, np = 0, no = 0, vuelve = 0, sin_vuelta = 0; struct { uint8_t fis, clase, inst, vol, lados; } C[13]; uint8_t orden[256]; char ord[1024]; ord[0] = 0; dzero(C, sizeof C); int usa[3] = { 0, 0, 0 }, e0 = d->r->nerr;
     struct patron *P = (struct patron *)deco_alloc(64 * (uint32_t)sizeof *P), *p = 0; struct flujo *F = (struct flujo *)deco_alloc(13 * (uint32_t)sizeof *F); if (!P || !F) { d->memoria = 1; if (P) deco_free(P); if (F) deco_free(F); return -1; } dzero(P, 64 * (uint32_t)sizeof *P); dzero(F, 13 * (uint32_t)sizeof *F);
     char b[600], q[64]; int fila = 0;
@@ -148,7 +223,10 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
         if (CL("tempo:") || CL("tempo")) { int te = 0, de = 0; if (num(&v, &te) && te >= 0 && te <= 60 && *v == '.') { const char *w = v + 1; if (cifra(*w)) de = (*w++ - '0') * 10; if (cifra(*w)) de += *w - '0'; } tempo = te * 100 + de;   /* SOMA_1431_NEOGEO_MIDI: con decimales (7.5): va en centesimas */
             if (tempo < 100 || tempo > 6000) { mal(d, "tempo es cu\303\241ntos pasos dura una fila, de 1 a 60 (hay 60 por segundo; puede llevar decimales: 7.5)", 0, 0); tempo = 600; } }
         else if (CL("orden:")) dcp(ord, v, sizeof ord);
-        else if (CL("vuelve:")) { if (v[0] == 'n') sin_vuelta = 1; else if (!num(&v, &vuelve) || vuelve < 1) mal(d, "vuelve: a qu\303\251 sitio del orden vuelve al acabar (1 es el primero), o no", 0, 0); else vuelve--; }
+        else if (CL("grabacion:")) { pal(&v, gr, sizeof gr); if (dig(gr, "no")) gr[0] = 0; }
+        else if (CL("hz:")) { if (num(&v, &x)) ghz = hz_ok(d, x); else mal(d, "hz: 22050, por ejemplo", 0, 0); }
+        else if (CL("volumen:")) { if (!num(&v, &x) || x < 0 || x > 15) mal(d, "volumen va de 0 a 15", 0, 0); else gvol = x; }
+        else if (CL("vuelve:")) { if (v[0] == 'n') sin_vuelta = 1; else if (v[0] == 's') { } else if (!num(&v, &vuelve) || vuelve < 1) mal(d, "vuelve: a qu\303\251 sitio del orden vuelve al acabar (1 es el primero), o no", 0, 0); else vuelve--; }
         else if (CL("titulo:")) { }
         else if (CL("canal")) {
             if (np) { mal(d, "los canales van antes que los patrones", 0, 0); continue; } if (nc >= 13) { mal(d, "caben 13 canales", 0, 0); continue; }
@@ -163,7 +241,8 @@ static int cancion(struct son *d, const char *t, const char *nom, uint32_t *usad
     }
     if (p && fila < p->filas) mal(d, "al patr\303\263n ", p->n, " le faltan filas");
     d->lin = 0; { const char *z = ord; while (pal(&z, q, sizeof q) && no < 256) { int k = 0; while (k < np && !dig(P[k].n, q)) k++; if (k == np) { mal(d, "orden: no hay ning\303\272n patr\303\263n ", q, 0); continue; } orden[no++] = (uint8_t)k; } if (!no) { for (int i = 0; i < np; i++) orden[no++] = (uint8_t)i; } }
-    if (!no) mal(d, "esta canci\303\263n no tiene ning\303\272n patr\303\263n", 0, 0);
+    if (!no && !(gr[0] && !nc)) mal(d, "esta canci\303\263n no tiene ning\303\272n patr\303\263n", 0, 0);
+    if (gr[0]) { int g = grabacion(d, gr, ghz, gvol, 3, !sin_vuelta); if (g >= 0) d->mg[cual] = (uint8_t)(g + 1); }
     if (vuelve >= no) vuelve = 0;
     if (d->pnom[0] && dig(d->pnom, nom) && d->pde > 0 && d->pde < no) {      /* SOMA_1414_NEOGEO_MUSICA: el estudio la quiere oir desde ahi: hasta el final, y luego como siempre */
         uint8_t o2[256]; int k = 0, z = no - d->pde; for (int i = d->pde; i < no && k < 256; i++) o2[k++] = orden[i]; for (int i = vuelve; i < no && k < 256; i++) o2[k++] = orden[i]; for (int i = 0; i < k; i++) orden[i] = o2[i]; no = k; vuelve = z < no ? z : 0;
@@ -208,14 +287,14 @@ int nson_hace(const struct deco_es *es, const uint8_t *pt, uint32_t pn, int prue
     t = trae(d, "sonido/efectos.txt"); if (t) { efectos(d, t); deco_free(t); }
     d->arch = "proyecto.txt"; d->lin = 0; if (texto_valor(pt, pn, "canciones", v, 4096)) {
         const char *z = v; char q[64], ru[96]; while (*z) { while (*z == ',' || *z == ' ') z++; uint32_t k = 0; while (*z && *z != ' ' && *z != ',') { if (k + 1 < sizeof q) q[k++] = *z; z++; } q[k] = 0; if (!k) break; d->arch = "proyecto.txt"; d->lin = 0; if (!nombre_ok(q)) { mal(d, "canciones: ese nombre no vale: ", q, 0); continue; } if (r->nmu >= NSON_MAX) { mal(d, "caben 96 canciones", 0, 0); break; }
-            dcp(ru, "sonido/", sizeof ru); dcp(ru + 7, q, sizeof ru - 7); k = dl(ru); dcp(ru + k, ".txt", (uint32_t)sizeof ru - k); t = trae(d, ru); if (!t) { mal(d, "no encuentro la canci\303\263n ", ru, 0); continue; } dcp(r->mu[r->nmu++].n, q, 32); (void)cancion(d, t, q, &us); deco_free(t); }
+            dcp(ru, "sonido/", sizeof ru); dcp(ru + 7, q, sizeof ru - 7); k = dl(ru); dcp(ru + k, ".txt", (uint32_t)sizeof ru - k); t = trae(d, ru); if (!t) { mal(d, "no encuentro la canci\303\263n ", ru, 0); continue; } dcp(r->mu[r->nmu++].n, q, 32); (void)cancion(d, t, q, &us, r->nmu - 1); deco_free(t); }
     }
     struct tx s; dzero(&s, sizeof s); struct tx *o = &s; tx_pon(o, "; Lo hace SOMA con lo que hay en sonido/. No lo cambies: se vuelve a hacer cada vez.\nZ_EFECTOS = "); tx_num(o, r->nef); tx_pon(o, "\nZ_CANCIONES = "); tx_num(o, r->nmu);
     tx_pon(o, "\nz_inst_fm:\n"); if (d->fm.d) tx_pon(o, d->fm.d); else tx_pon(o, "        ds.b    32,0\n");
     tx_pon(o, "z_inst_ssg:\n"); for (int i = 0; i < d->nin; i++) if (d->in[i].clase == 1) { tx_pon(o, "        dw      z_ssg_"); tx_pon(o, d->in[i].n); tx_c(o, '\n'); } if (d->ssg.d) tx_pon(o, d->ssg.d);
-    tx_pon(o, "z_muestras:\n"); if (d->voz.d) tx_pon(o, d->voz.d); tx_pon(o, "z_efectos:\n"); if (d->efe.d) tx_pon(o, d->efe.d); if (d->dat.d) tx_pon(o, d->dat.d);
-    tx_pon(o, "z_canciones:\n"); for (int i = 0; i < r->nmu; i++) { tx_pon(o, "        db      z_can_"); tx_pon(o, r->mu[i].n); tx_pon(o, ">>14,0\n        dw      $8000+(z_can_"); tx_pon(o, r->mu[i].n); tx_pon(o, "&$3FFF)\n"); }
+    tx_pon(o, "z_muestras:\n"); if (d->voz.d) tx_pon(o, d->voz.d); tx_pon(o, "z_grabas:\n"); if (d->gra.d) tx_pon(o, d->gra.d); tx_pon(o, "z_efectos:\n"); if (d->efe.d) tx_pon(o, d->efe.d); if (d->dat.d) tx_pon(o, d->dat.d);
+    tx_pon(o, "z_canciones:\n"); for (int i = 0; i < r->nmu; i++) { tx_pon(o, "        db      z_can_"); tx_pon(o, r->mu[i].n); tx_pon(o, ">>14,"); tx_num(o, d->mg[i]); tx_pon(o, "\n        dw      $8000+(z_can_"); tx_pon(o, r->mu[i].n); tx_pon(o, "&$3FFF)\n"); }
     tx_pon(o, "        assert  * <= $8000, \"demasiados efectos e instrumentos: caben 30 KB\"\n"); if (d->can.d) { tx_pon(o, "        align   16384\n"); tx_pon(o, d->can.d); } if (d->rom.d) { tx_pon(o, "        seccion v1\n"); tx_pon(o, d->rom.d); }
-    if (d->memoria || s.err || r->err.err || d->can.err || d->rom.err || d->efe.err || d->dat.err || d->fm.err) x = DECO_E_MEMORIA; else if (r->nerr) x = DECO_E_ENSAMBLA; else if (es->escribe(es->ctx, "salida/sonido.asm", (const uint8_t *)s.d, s.n)) x = DECO_E_ESCRIBE;
-    tx_libera(&s); tx_libera(&d->fm); tx_libera(&d->ssg); tx_libera(&d->voz); tx_libera(&d->rom); tx_libera(&d->efe); tx_libera(&d->dat); tx_libera(&d->can); deco_free(d); deco_free(v); return x;
+    if (d->memoria || s.err || r->err.err || d->can.err || d->rom.err || d->efe.err || d->gra.err || d->dat.err || d->fm.err) x = DECO_E_MEMORIA; else if (r->nerr) x = DECO_E_ENSAMBLA; else if (es->escribe(es->ctx, "salida/sonido.asm", (const uint8_t *)s.d, s.n)) x = DECO_E_ESCRIBE;
+    tx_libera(&s); tx_libera(&d->fm); tx_libera(&d->ssg); tx_libera(&d->voz); tx_libera(&d->rom); tx_libera(&d->efe); tx_libera(&d->dat); tx_libera(&d->can); tx_libera(&d->gra); deco_free(d); deco_free(v); return x;
 }

@@ -59,6 +59,7 @@ static void menu_abre(int k, int x, int y, int w)
     case Q_SEGUNDO: pop_mas("nada|el mismo, en otros colores"); for (int i = 0; i < g_lpe.k; i++) { struct persj *p = pers_lee(g_lpe.n[i]); if (p && p->modo <= 1) pop_mas(g_lpe.n[i]); } break;
     case Q_MORIR: pop_mas("nivel|se vuelve al punto de control"); pop_mas("sitio|sigue donde estaba"); break;
     case Q_FONDO: pop_mas("nada"); for (int i = 0; i < g_ndib; i++) { char r[96] = "graficos/"; cat(r, g_dib[i], sizeof r); struct img *m = im(r); if (m && m->w >= 320 && m->h >= 224) pop_mas(g_dib[i]); } break;
+    case Q_HZ: g_pop.w = 260; pop_hz(); break;                          /* SOMA_1441_NEOGEO_GRABA */
     default: if (g_cam[k].que >= Q_GBOTON) gol_pop(g_cam[k].que); break;
     }
 }
@@ -67,7 +68,7 @@ static void menu_elige(int k)
     char t[96]; cpy(t, g_pop.it[k], sizeof t); for (char *p = t; *p; p++) if (*p == '|') { *p = 0; break; } g_pop.si = 0;
     if (bus_pop(g_pop.a, t) || son_pop(g_pop.a, t) || his_pop(t) || zon_pop(g_pop.a, t)) return;   /* SOMA_1427_NEOGEO_ZONAS */
     if (g_pop.a != A_MENU) return;
-    if (g_pop.quiere >= Q_GBOTON) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
+    if (g_pop.quiere >= Q_GBOTON && g_pop.quiere < Q_HZ) { gol_elige(g_pop.quiere, t); return; }   /* SOMA_1437_NEOGEO_GOLPES */
     if (g_pop.quiere == Q_DIBUJO || g_pop.quiere == Q_FONDO) { if (igual(t, "nada")) dt_pon(g_pop.ruta, g_pop.clave, "no"); else { char q[96] = "graficos/"; cat(q, t, sizeof q); dt_pon(g_pop.ruta, g_pop.clave, q); } }
     else if (g_pop.quiere == Q_CIELO) { const char *v = 0; for (int i = 0; i < N_CIELOS; i++) if (igual(t, CIELOS[i][0])) v = CIELOS[i][1]; dt_pon(g_pop.ruta, "cielo", v); }
     else if (g_pop.quiere == Q_CAMARA) dt_pon(g_pop.ruta, "camara", igual(t, "avanza") ? "avanza 60" : 0);
@@ -133,7 +134,7 @@ static void accion(int a, int v, int mx, int my)
 
 /* ---------------------------------------------------------------- raton */
 static int g_ce_arr;
-static int sel_fin(int r) { if (r == SEL_LISTO) { char v[320]; cpy(v, selector_ruta(&g_selc), sizeof v); int q = g_selq; g_selq = SQ_NADA; if (q == SQ_DIBUJO) pix_trae(v); else if (q == SQ_WAV) wav_trae(v); else if (q == SQ_MIDI) mid_trae(v); } g_ver++; return 1; }   /* SOMA_1413 */
+static int sel_fin(int r) { if (r == SEL_LISTO) { char v[320]; cpy(v, selector_ruta(&g_selc), sizeof v); int q = g_selq; g_selq = SQ_NADA; if (q == SQ_DIBUJO) pix_trae(v); else if (q == SQ_WAV) wav_trae(v); else if (q == SQ_MIDI) mid_trae(v); else if (q == SQ_GRABA) gra_trae(v); } g_ver++; return 1; }   /* SOMA_1413 */
 static int est_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     (void)x; (void)y; (void)w; (void)h; neo_est_init(); g_mx = mx; g_my = my; if (selector_activo(&g_selc)) return sel_fin(selector_clic(&g_selc, mx, my));

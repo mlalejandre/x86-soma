@@ -83,11 +83,12 @@ static void son_valor(int k, int v)
 static void son_barra(int k, int mx) { int v = g_ed[k].min + ((mx - g_ed[k].x) * (g_ed[k].max - g_ed[k].min) + (mx > g_ed[k].x ? g_ed[k].w / 2 : 0)) / (g_ed[k].w ? g_ed[k].w : 1); if (v < g_ed[k].min) v = g_ed[k].min; if (v > g_ed[k].max) v = g_ed[k].max; g_junta = 1; son_valor(k, v); g_junta = 0; }
 static void can_vol(int i, int mx) { if (i >= g_ca.nc) return; int v = ((mx - g_cvx[i]) * 15 + g_cvw / 2) / (g_cvw ? g_cvw : 1); if (v < 0) v = 0; if (v > 15) v = 15; if (g_ca.k[i].vol != v) { g_ca.k[i].vol = v; can_escribe(0xC40u + (uint32_t)i); } }
 
+static void gra_pide(int que); static void pop_hz(void);
 static int son_pop(int a, const char *t)                                  /* lo elegido en un menu del sonido; 1 si era suyo */
 {
     int v = g_pop.quiere;
     if (a == A_CINS) { int i = ins_de(t, g_ca.k[v].cl); if (i >= 0) { g_ca.k[v].ins = i; can_escribe(0); } return 1; }
-    if (a == A_EINS) { if (g_esel < g_nef) { struct efe q = g_ef[g_esel]; int i = ins_de(t, q.cl); if (i >= 0) { q.ins = i; efe_pon(g_esel, &q); efecto_toca(g_esel); } } return 1; }
+    if (a == A_EINS) { if (g_esel < g_nef) { struct efe q = g_ef[g_esel]; if (q.cl == 3) { const char *z = t; if (entero(&z, &q.hz)) { efe_pon(g_esel, &q); efecto_toca(g_esel); } return 1; } int i = ins_de(t, q.cl); if (i >= 0) { q.ins = i; efe_pon(g_esel, &q); efecto_toca(g_esel); } } return 1; }
     if (a == A_IOP) { ins_nuevo(igual(t, "FM") ? 0 : igual(t, "Sencillo") ? 1 : 2); return 1; }
     if (a == A_CCANAL) {
         if (v == 100) { if (igual(t, "Voces")) can_canal_mas(2, -1); else { char c[8]; const char *z = t; palabra_(&z, c, sizeof c); z = salta(z); int cl = igual(c, "fm") ? 0 : 1; can_canal_mas(cl, ins_de(z, cl)); } return 1; }
@@ -98,7 +99,7 @@ static int son_pop(int a, const char *t)                                  /* lo 
 static int son_accion(int a, int v, int mx, int my)
 {
     (void)my; int z; switch (a) {
-    case A_SONID: if (v == 0) { if (g_sel.tipo == N_CANCION) { g_can_c0 = 0; cancion_toca(g_sel.n, 0); g_cfil = 0; g_cord = 0; } } else if (v == 1) son_para(); else if (v == 2) { g_can_c0 = 0; cancion_toca(g_sel.n, g_cord); } else if (v == 4) { selector_abre(&g_selc, SEL_ABRIR, "Traer un MIDI", 0, 0, "mid,midi,rmi"); g_selq = SQ_MIDI; } else g_cval = !g_cval; return 1;
+    case A_SONID: if (v == 0) { if (g_sel.tipo == N_CANCION) { g_can_c0 = 0; cancion_toca(g_sel.n, 0); g_cfil = 0; g_cord = 0; } } else if (v == 1) son_para(); else if (v == 2) { g_can_c0 = 0; cancion_toca(g_sel.n, g_cord); } else if (v >= 5 && v <= 7) gra_pide(v - 5); /* SOMA_1441_NEOGEO_GRABA */ else if (v == 4) { selector_abre(&g_selc, SEL_ABRIR, "Traer un MIDI", 0, 0, "mid,midi,rmi"); g_selq = SQ_MIDI; } else g_cval = !g_cval; return 1;
     case A_CTEMPO: { int t = g_ca.tempo - v * 100; /* en centesimas de paso (1431) */ if (t < 100) t = 100; if (t > 6000) t = 6000; if (g_ca.nc && t != g_ca.tempo) { g_ca.tempo = t; can_escribe(0xC30u); } return 1; }
     case A_COCT: g_coct += v; if (g_coct < 1) g_coct = 1; if (g_coct > 6) g_coct = 6; return 1;
     case A_CORD: g_cord = v; g_cfil = 0; g_csel = -1; g_cval = g_toca ? 1 : g_cval; return 1;
@@ -111,8 +112,11 @@ static int son_accion(int a, int v, int mx, int my)
     case A_ESEL: g_esel = v; g_enota = -1; return 1;
     case A_ETOCA: g_esel = v; efecto_toca(v); return 1;
     case A_ECLASE: { if (g_esel >= g_nef) return 1;
-    struct efe q = g_ef[g_esel]; if (q.cl == v) return 1; int i = ins_k(v, 0); if (i < 0) { avisa_("No hay ning\303\272n instrumento de esa clase.", "", 1); return 1; } q.cl = v; q.ins = i; q.canal = 0; if (v < 2 && !q.nn) { q.p[0].nota = 48; q.p[0].dura = 12; q.nn = 1; } efe_pon(g_esel, &q); efecto_toca(g_esel); return 1; }
-    case A_EINS: z = z_de(a, v); if (z < 0 || g_esel >= g_nef) return 1; pop_abre(g_z[z].x, g_z[z].y + g_z[z].h + 2, 190, A_EINS, 0, 0); for (int i = 0; i < g_nin; i++) if (g_in[i].cl == g_ef[g_esel].cl) pop_mas(g_in[i].n); return 1;
+    struct efe q = g_ef[g_esel]; if (q.cl == v) return 1; if (v == 3) { gra_pide(2); return 1; }
+    int i = ins_k(v, 0); if (i < 0) { avisa_("No hay ning\303\272n instrumento de esa clase.", "", 1); return 1; } q.cl = v; q.ins = i; q.canal = 0; if (v < 2 && !q.nn) { q.p[0].nota = 48; q.p[0].dura = 12; q.nn = 1; } efe_pon(g_esel, &q); efecto_toca(g_esel); return 1; }
+    case A_EINS: z = z_de(a, v); if (z < 0 || g_esel >= g_nef) return 1; pop_abre(g_z[z].x, g_z[z].y + g_z[z].h + 2, g_ef[g_esel].cl == 3 ? 260 : 190, A_EINS, 0, 0); if (g_ef[g_esel].cl == 3) { pop_hz(); return 1; }
+        for (int i = 0; i < g_nin; i++) if (g_in[i].cl == g_ef[g_esel].cl) pop_mas(g_in[i].n);
+        return 1;
     case A_ESOR: efe_sorpresa(v); g_enota = -1; return 1;
     case A_EVAL: g_arrastra = 100 + v; son_barra(v, mx); return 1;
     case A_EOP: {

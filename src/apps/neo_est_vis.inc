@@ -91,6 +91,7 @@ static void pinta_izq(int x, int y, int w, int h)
     if (g_izq_desp < 0) g_izq_desp = 0;
     if (g_izq_alto > h) { int t = h * h / g_izq_alto; rr(x + w - 6, y + (int)((int64_t)g_izq_desp * h / g_izq_alto), 3, t, 1, 0x003A475Fu); }
 }
+static int gra_de(const char *cancion, char *o, uint32_t cap);
 #define MB(m) (1u << (m))
 #define MB_COSA (MB(17) | MB(18) | MB(19) | MB(20) | MB(21) | MB(22))     /* control, muelle, plataforma, arma, llave y puerta */
 static int ins_celdas(int x, int y, int w, int pinta)                     /* las del elegido; devuelve lo alto que son */
@@ -193,6 +194,10 @@ static int ins_celdas(int x, int y, int w, int pinta)                     /* las
         C(c_sino(cx, cy, cw, "Men\303\272 al empezar", r, "menu", 0, "Jugar, seguir, opciones, r\303\251cords y cr\303\251ditos. En la recreativa no sale")); C(c_elige(cx, cy, cw, "Imagen del t\303\255tulo", r, "imagen_titulo", Q_FONDO, "nada", "De 320x224 por lo menos, con el nombre del juego dibujado"));
         C(c_elige(cx, cy, cw, "Escena del principio", r, "escena_inicio", Q_ESCENA, "nada", "Se cuenta al empezar la partida")); C(c_elige(cx, cy, cw, "Escena del final", r, "escena_final", Q_ESCENA, "nada", "Se cuenta al acabar el juego"));
         C(c_elige(cx, cy, cw, "M\303\272sica de los cr\303\251ditos", r, "musica_creditos", Q_MUSICA, "nada", "La que suena con los cr\303\251ditos"));
+    } else if (g_sel.tipo == N_CANCION && gra_de(g_sel.n, (char[96]){ 0 }, 96)) {       /* SOMA_1441_NEOGEO_GRABA */
+        C(c_elige(cx, cy, cw, "Calidad, en Hz", r, "hz", Q_HZ, "22050", "Cu\303\241ntas muestras por segundo. Con el doble, ocupa el doble"));
+        C(c_num(cx, cy, cw, "Volumen de la grabaci\303\263n", r, "volumen", 0, 1500, 100, 1500, "Respecto a los efectos"));
+        C(c_sino(cx, cy, cw, "Se repite al acabar", r, "vuelve", 1, "Si no, suena una vez"));
     } else if (g_sel.tipo == N_ESCENA) {
         C(c_elige(cx, cy, cw, "M\303\272sica", r, "musica", Q_MUSICA, "nada", "La canci\303\263n que suena"));
     }
@@ -287,6 +292,7 @@ static void pinta_resumen(int x, int y, int w, int h, int cart)
 #include "neo_est_pix.inc"
 #include "neo_est_son.inc"
 #include "neo_est_sac.inc"
+#include "neo_est_gra.inc"
 #include "neo_est_mid.inc"                                              /* SOMA_1431_NEOGEO_MIDI */
 #include "neo_est_his.inc"
 #include "neo_est_pru.inc"

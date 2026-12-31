@@ -115,6 +115,7 @@ LOS CREDITOS, en creditos.txt      los grupos se separan con una linea vacia; el
 UN EFECTO, en sonido/efectos.txt
   salto: ssg largo vol 13 desliza 6 g4*12
   estallido: voz estallido
+  frase: grabacion sonido/frase.wav hz 16000 vol 15     un WAV tan largo como quieras. Solo suena uno a la vez
 La clase (ssg, fm o voz), el instrumento y las notas: c4 es el do central, c#4 el do sostenido, r*8 un silencio, y *8 lo que dura.
 
 UNA CANCION
@@ -123,6 +124,10 @@ UNA CANCION
   canal fm bajo vol 13             hasta 4 fm, 3 ssg y 6 voz
   patron A 64                      y debajo, 64 filas con una columna por canal: c-4, ... para nada, === para callar, bombo en las voces.
                                    c-4/8 la toca con volumen 8 y c-4@metal con otro instrumento
+  grabacion: sonido/tema.wav       un WAV entero. Puede ir solo, sin canales ni patrones, o a la vez que las notas
+  hz: 22050                        su calidad, de 4000 a 44100: con el doble ocupa el doble
+  volumen: 15                      el de la grabacion
+  vuelve: no                       que no se repita
 
 CODIGO
 Se escribe en NeoScript, que se parece a Python. En codigo/principal.ns se pueden cambiar las reglas, hacer enemigos propios (comportamiento:

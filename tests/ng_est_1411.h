@@ -52,6 +52,7 @@ static int busca(const char *r) { for (int i = 0; i < NF; i++) if (!strcmp(F[i].
 int vfs_write(const char *r, const char *d, uint32_t n) { if (t_lleno) return -1; int i = busca(r); if (i < 0) { if (NF >= NF_MAX) return -1; i = NF++; snprintf(F[i].nom, sizeof F[i].nom, "%s", r); F[i].d = 0; } free(F[i].d); F[i].d = malloc(n + 1); memcpy(F[i].d, d, n); F[i].d[n] = 0; F[i].n = n; return (int)n; }
 char *vfs_read_alloc(const char *r, uint32_t *n) { int i = busca(r); if (i < 0) return 0; char *b = malloc(F[i].n + 1); memcpy(b, F[i].d, F[i].n + 1); *n = F[i].n; return b; }
 int vfs_size(const char *r) { int i = busca(r); return i < 0 ? -1 : (int)F[i].n; }
+int vfs_read_at(const char *r, uint64_t off, void *b, uint32_t n) { int i = busca(r); if (i < 0) return -1; if (off >= F[i].n) return 0; if (n > F[i].n - off) n = (uint32_t)(F[i].n - off); memcpy(b, F[i].d + off, n); return (int)n; }   /* SOMA_1441_NEOGEO_GRABA */
 int vfs_delete(const char *r) { int i = busca(r); if (i < 0) return -1; free(F[i].d); F[i] = F[--NF]; return 0; }
 int vfs_unid_mkdir(const char *r) { (void)r; return 0; }
 int vfs_unid_borrar_rec(const char *r) { size_t l = strlen(r); for (int i = NF - 1; i >= 0; i--) if (!strncmp(F[i].nom, r, l) && F[i].nom[l] == '/') vfs_delete(F[i].nom); return 0; }

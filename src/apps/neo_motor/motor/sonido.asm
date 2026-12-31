@@ -1,5 +1,6 @@
 ; El programa del sonido, para el Z80. Toca una cancion (hasta 4 canales FM, 3 sencillos y 6 de voces) y encima, hasta 4 efectos a la vez.
 ; Ordenes: 1 callar todo y 3 empezar de cero (las dos son de la BIOS); 4 parar la musica; 5 una nota suelta; de $20 a $7F, un efecto; de $80 en adelante, una cancion.
+; Aparte, una grabacion larga (SOMA_1441_NEOGEO_GRABA), por el canal que tiene el chip para eso: la lleva una cancion o la pide un efecto. Solo una a la vez.
 ; Los datos los hace SOMA en salida/sonido.asm. Cada voz es una lista de bytes:
 ;   0-95 una nota (dura lo que diga la ultima duracion)   96 callar   97 n duracion   98 n instrumento   99 n volumen (0-15)
 ;   100 n lados (1 derecha, 2 izquierda, 3 los dos)   101 dir seguir en otro sitio   102 fin   103 n deslizar   104 seguir igual
@@ -31,6 +32,8 @@ z_voces: ds.b Z_VOCES*16
 z_robado: ds.b 13                       ; por canal: 1, lo tiene un efecto
 z_mezcla: ds.b 1                        ; que sencillos suenan
 z_efecto: ds.b 1                        ; a que voz de efecto le toca
+z_graba_de: ds.b 1                      ; de quien es la grabacion que suena: 0 de nadie, 1 de la musica, 2 de un efecto
+z_graba_q: ds.b 1                       ; la que lleva la cancion que suena, mas uno
 
         seccion m
         di
@@ -110,6 +113,7 @@ z_bucle:
         call    z_a
         ei
         call    z_paso
+        call    z_graba_mira
         jr      z_bucle
 
 ; ---------------------------------------------------------------- las ordenes
@@ -168,7 +172,7 @@ z_dato: dec     a                       ; canal, instrumento, volumen, lo que du
         ld      b,a
         ld      c,0
         ld      de,z_nota_
-        jr      z_ef_pon
+        jp      z_ef_pon
 
 z_cancion:                              ; una cancion
         sub     $80
@@ -185,6 +189,8 @@ z_cancion:                              ; una cancion
         add     hl,de
         ld      c,(hl)                  ; banco
         inc     hl
+        ld      a,(hl)                  ; y su grabacion, si la lleva
+        ld      (z_graba_q),a
         inc     hl
         ld      e,(hl)
         inc     hl
@@ -209,7 +215,75 @@ z_cancion:                              ; una cancion
         ld      a,b
         cp      13
         jr      nz,.una
-        ret
+        ld      a,(z_graba_q)
+        or      a
+        ret     z
+        dec     a
+        ld      c,1
+; SOMA_1441_NEOGEO_GRABA: a, cual; c, de quien. Cada una: principio y final (en paginas de 256), velocidad, volumen y banderas ($80 y $40 los lados, $10 que se repita)
+z_graba:
+        ld      l,a
+        ld      a,c
+        ld      (z_graba_de),a
+        ld      h,0
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      de,z_grabas
+        add     hl,de
+        ld      d,$10                   ; primero se para
+        ld      e,1
+        call    z_a
+        ld      d,$1C                   ; y se borra lo de que ha llegado al final
+        ld      e,$80
+        call    z_a
+        ld      e,0
+        call    z_a
+        ld      b,7
+        ld      ix,.reg
+.r:     ld      d,(ix+0)
+        inc     ix
+        ld      e,(hl)
+        inc     hl
+        call    z_a
+        djnz    .r
+        ld      a,(hl)
+        and     $C0
+        ld      e,a
+        ld      d,$11
+        call    z_a
+        ld      a,(hl)
+        and     $10
+        or      $80
+        ld      e,a
+        ld      d,$10
+        jp      z_a
+.reg:   db      $12,$13,$14,$15,$19,$1A,$1B
+; si un efecto habia quitado la musica grabada y ya ha acabado, vuelve desde el principio (si es de las que se repiten)
+z_graba_mira:
+        ld      a,(z_graba_de)
+        cp      2
+        ret     nz
+        in      a,($06)                 ; el chip dice que ha llegado al final
+        rlca
+        ret     nc
+        xor     a
+        ld      (z_graba_de),a
+        ld      a,(z_graba_q)
+        or      a
+        ret     z
+        dec     a
+        ld      l,a
+        ld      h,0
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      de,z_grabas+7
+        add     hl,de
+        bit     4,(hl)
+        ret     z
+        ld      c,1
+        jp      z_graba
 
 z_pon_voz:                              ; ix la voz, hl sus datos, b el canal, c el banco
         ld      (ix+V_DIR),l
@@ -242,6 +316,12 @@ z_ef:   sub     $20                     ; un efecto
         ld      e,(hl)
         inc     hl
         ld      d,(hl)
+        ld      a,b
+        cp      13                      ; no es una voz: es una grabacion
+        jr      nz,z_ef_pon
+        ld      a,e
+        ld      c,2
+        jp      z_graba
 z_ef_pon:                               ; c el banco, b el canal, de los datos
         push    de
         ld      ix,z_voces+13*16        ; si otro efecto usa ese canal, se queda con su sitio
@@ -283,7 +363,9 @@ z_ef_pon:                               ; c el banco, b el canal, de los datos
         ld      (hl),1
         ret
 
-z_para: ld      ix,z_voces              ; la musica, fuera
+z_para: xor     a                       ; la musica, fuera
+        ld      (z_graba_q),a
+        ld      ix,z_voces
         ld      b,13
 .v:     push    bc
         ld      a,(ix+V_SI)
@@ -294,9 +376,18 @@ z_para: ld      ix,z_voces              ; la musica, fuera
         add     ix,de
         pop     bc
         djnz    .v
-        ret
+        ld      a,(z_graba_de)          ; y su grabacion; la de un efecto sigue
+        dec     a
+        ret     nz
+        ld      (z_graba_de),a
+        ld      d,$10
+        ld      e,1
+        jp      z_a
 
 z_calla:                                ; todo, fuera
+        xor     a
+        ld      (z_graba_de),a
+        ld      (z_graba_q),a
         ld      hl,z_voces
         ld      de,z_voces+1
         ld      bc,Z_VOCES*16+12
@@ -320,7 +411,7 @@ z_calla:                                ; todo, fuera
         ld      d,$01                   ; y su volumen general
         ld      e,$3F
         jp      z_b
-.lista: db      $07,$3F,$08,0,$09,0,$0A,0,$28,1,$28,2,$28,5,$28,6,$FF
+.lista: db      $10,1,$07,$3F,$08,0,$09,0,$0A,0,$28,1,$28,2,$28,5,$28,6,$FF
 
 ; ---------------------------------------------------------------- un paso de todas las voces
 z_paso: ld      ix,z_voces
