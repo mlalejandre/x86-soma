@@ -23,6 +23,6 @@ int gui_banco_frente(int32_t r[5])
 void gui_banco_raton(int32_t x, int32_t y, int boton, int rueda)
 {
     int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
-    mouse_inject(dx, -dy, boton ? 1u : 0u, rueda);
+    mouse_inject_puntos(dx, -dy, boton ? 1u : 0u, rueda);   /* SOMA_1611: puntos de pantalla, sin la velocidad de Ajustes */
 }
 int gui_banco_titulo_alto(void) { return HER_TITLE_H; }

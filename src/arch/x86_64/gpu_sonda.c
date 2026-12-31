@@ -38,7 +38,7 @@ struct res {
     uint32_t robada_mb, gtt_mb; uint64_t robada_base;
     int plano_on[3], puntero_on, esc_on[2];
     uint32_t pl_buf[3], cur_buf;
-    uint32_t surf; uint64_t surf_fis; int surf_presente, surf_reservada;
+    uint32_t surf; uint64_t surf_fis; int surf_hay, surf_presente, surf_reservada;   /* SOMA_1611: surf_hay: la 0 es una direccion como otra */
     int fbc, psr, psr2, dc, dmc, rc6_avanza; uint32_t rc6_ms;
     int vbl_hab, vbl_enm, maestra;
 };
@@ -97,6 +97,16 @@ static void memoria(const struct gs_acceso *a, struct sal *s, struct res *r)
     ps(s, " MiB, tabla de direcciones "); pd(s, r->gtt_mb); ps(s, " MiB ("); pd(s, (uint64_t)r->gtt_mb * 131072u); ps(s, " entradas, "); pd(s, (uint64_t)r->gtt_mb * 512u);
     ps(s, " MiB direccionables)\n  BDSM "); ph(s, bdsm); ps(s, ": la memoria reservada empieza en "); phn(s, r->robada_base, 8); ps(s, "\n  tabla, primeras entradas:");
     for (uint32_t i = 0; i < 4; i++) { pc(s, ' '); phn(s, a->gtt ? a->gtt(a->ctx, i) : 0, 16); }
+    /* SOMA_1611_BANCO_PORTATIL: hasta donde esta puesta, y si va seguida: para el cambio de bufer hacen falta dos pantallas */
+    if (a->gtt) {
+        uint32_t hay = 0, seguidas = 0; int rota = 0; const uint64_t e0 = a->gtt(a->ctx, 0);
+        for (uint32_t i = 0; i < 8192u; i++) {
+            const uint64_t e = a->gtt(a->ctx, i);
+            if (e & 1u) hay++;
+            if (!rota && (e & 1u) && (e & ~0xFFFull) == (e0 & ~0xFFFull) + (uint64_t)i * 4096u) seguidas++; else rota = 1;
+        }
+        ps(s, "\n  de las primeras 8192 entradas (32 MiB): "); pd(s, hay); ps(s, " presentes, "); pd(s, seguidas); ps(s, " seguidas desde la 0 ("); pd(s, seguidas / 256u); ps(s, " MiB)");
+    }
     ps(s, "\n  (la tabla se supone en BAR0 + 8 MiB, como en toda la generacion 8 y 9; entradas de 64 bits, bit 0 = presente)\n");
 }
 
@@ -175,7 +185,7 @@ static void planos(const struct gs_acceso *a, struct sal *s, struct res *r)
                 ps(s, ", posicion "); pd(s, pos & 0x1FFFu); pc(s, ','); pd(s, (pos >> 16) & 0x1FFFu); ps(s, ", tamano "); pd(s, (tam & 0x1FFFu) + 1u); pc(s, 'x'); pd(s, ((tam >> 16) & 0x1FFFu) + 1u);
                 ps(s, ", desplazamiento "); pd(s, des & 0x1FFFu); pc(s, ','); pd(s, (des >> 16) & 0x1FFFu); ps(s, "\n    superficie "); ph(s, surf);
                 if ((int)p == r->tub) {
-                    if (!r->plano_on[0] && !r->plano_on[1] && !r->plano_on[2]) r->surf = surf & ~0xFFFu;
+                    if (!r->plano_on[0] && !r->plano_on[1] && !r->plano_on[2]) { r->surf = surf & ~0xFFFu; r->surf_hay = 1; }
                     r->plano_on[n] = 1; r->pl_buf[n] = cfg;
                 }
             } else {
@@ -190,7 +200,7 @@ static void planos(const struct gs_acceso *a, struct sal *s, struct res *r)
         ps(s, "; base "); ph(s, cb); ps(s, ", posicion "); ph(s, cp); ps(s, ", reparto del bufer: "); reparto(s, cf); ps(s, ", marca 0: "); ph(s, cw); ps(s, "\n");
         if ((int)p == r->tub) { r->puntero_on = cm != 0; r->cur_buf = cf; }
     }
-    if (r->surf && a->gtt) {                                            /* a que memoria fisica apunta la superficie del panel */
+    if (r->surf_hay && a->gtt) {                                            /* a que memoria fisica apunta la superficie del panel */
         uint64_t e = a->gtt(a->ctx, r->surf >> 12);
         r->surf_presente = (int)(e & 1u); r->surf_fis = e & 0x00007FFFFFFFF000ull;
         r->surf_reservada = r->robada_mb && r->surf_fis >= r->robada_base && r->surf_fis < r->robada_base + (uint64_t)r->robada_mb * 1048576u;
@@ -295,7 +305,7 @@ static void resumen(struct sal *s, const struct res *r)
     ps(s, "  - planos de la tuberia del panel: 1 "); ps(s, r->plano_on[0] ? "encendido" : "apagado"); ps(s, ", 2 "); ps(s, r->plano_on[1] ? "encendido" : "apagado, libre");
     ps(s, ", 3 "); ps(s, r->plano_on[2] ? "encendido" : "apagado, libre (lo comparte con el puntero)"); ps(s, "\n");
     ps(s, "  - escaladores de esa tuberia: 1 "); ps(s, r->esc_on[0] ? "en uso" : "libre"); ps(s, ", 2 "); ps(s, r->esc_on[1] ? "en uso" : "libre"); ps(s, "\n");
-    ps(s, "  - cambio de bufer: la superficie del panel esta "); ps(s, !r->surf ? "sin localizar" : r->surf_reservada ? "en la memoria reservada" : "fuera de la memoria reservada");
+    ps(s, "  - cambio de bufer: la superficie del panel esta "); ps(s, !r->surf_hay ? "sin localizar" : r->surf_reservada ? "en la memoria reservada" : "fuera de la memoria reservada");
     ps(s, "; tabla de "); pd(s, r->gtt_mb); ps(s, " MiB, reservada de "); pd(s, r->robada_mb); ps(s, " MiB\n");
     ps(s, "  - retrazado por interrupcion: maestra "); ps(s, r->maestra ? "encendida" : "apagada"); ps(s, ", la del panel "); ps(s, r->vbl_hab ? "habilitada" : "sin habilitar"); ps(s, r->vbl_enm ? " y enmascarada\n" : " y sin mascara\n");
     ps(s, "  - ahorro: reposo del motor "); ps(s, r->rc6_avanza ? "SI (el contador avanza)" : "NO se ve"); ps(s, ", FBC "); ps(s, r->fbc ? "si" : "no"); ps(s, ", PSR "); ps(s, r->psr ? "si" : "no");
@@ -347,7 +357,7 @@ uint32_t gpu_sonda_lee_texto(const struct gs_acceso *a, uint32_t off, uint32_t n
 #include "mem.h"
 
 /* BAR0 se proyecta pagina a pagina segun se pide (unas 40 paginas en total), y cada una se recuerda: nunca se lee fuera de lo proyectado */
-#define PAGS 96
+#define PAGS 128
 static struct { uint32_t pag; volatile uint8_t *p; } g_pag[PAGS];
 static int g_npag, g_mirado;
 static uint64_t g_bar;

@@ -449,6 +449,7 @@ int mouse_right_take_click(void) { if (mouse_right_clicks > 0) { mouse_right_cli
 /* PARCHE 047: raton USB (xHCI). Los movimientos se acumulan aqui y mouse_poll los entrega como un paquete mas. dx/dy en convencion PS/2
  * (dy positivo = hacia arriba); wheel positivo = hacia arriba; buttons: bit 0 izquierdo, bit 1 derecho. */
 static volatile int32_t inj_dx, inj_dy, inj_wheel; static volatile uint8_t inj_btn, inj_dirty;
+static volatile uint8_t inj_cual;                      /* SOMA_1611_BANCO_PORTATIL: lo inyectado va tal cual, sin la velocidad del puntero */
 
 void gui_despierta(void);                                        /* SOMA_560_ESCRITORIO_ESPERA (gui.c) */
 void gui_raton_rescate(void);                                    /* SOMA_816_RATON_PRIMERO (gui.c) */
@@ -457,9 +458,20 @@ void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
     gui_despierta();
     unsigned long fl;
     MOUSE_IRQ_SAVE(fl);
-    inj_dx += dx; inj_dy += dy; inj_wheel += wheel; inj_btn = buttons; inj_dirty = 1;
+    inj_dx += dx; inj_dy += dy; inj_wheel += wheel; inj_btn = buttons; inj_dirty = 1; inj_cual = 0;
     MOUSE_IRQ_RESTORE(fl);
     if (dx || dy) gui_raton_rescate();                           /* SOMA_816_RATON_PRIMERO: si el escritorio no da la vuelta, el puntero se mueve igual */
+}
+/* SOMA_1611_BANCO_PORTATIL: el mismo camino, pero el movimiento son puntos de pantalla: no se multiplica por la velocidad de Ajustes. Lo
+ * usa el banco: en el T480s, con la velocidad cambiada, el puntero no llegaba a la ventana y las escenas de arrastre no arrastraban nada */
+void mouse_inject_puntos(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
+{
+    gui_despierta();
+    unsigned long fl;
+    MOUSE_IRQ_SAVE(fl);
+    inj_dx += dx; inj_dy += dy; inj_wheel += wheel; inj_btn = buttons; inj_dirty = 1; inj_cual = 1;
+    MOUSE_IRQ_RESTORE(fl);
+    if (dx || dy) gui_raton_rescate();
 }
 
 /* ==== SOMA_617_TACTIL: pantalla tactil (y punteros absolutos). xHCI deja aqui los fotogramas de contactos (desde su
@@ -583,9 +595,10 @@ static int mouse_take_injected(int32_t *out_dx, int32_t *out_dy, int *out_left_c
     unsigned long fl;
     MOUSE_IRQ_SAVE(fl);
     int d = inj_dirty; int32_t dx = inj_dx, dy = inj_dy, wh = inj_wheel; uint8_t bt = inj_btn;
-    inj_dx = 0; inj_dy = 0; inj_wheel = 0; inj_dirty = 0;
+    const int cual = inj_cual; inj_dx = 0; inj_dy = 0; inj_wheel = 0; inj_dirty = 0; inj_cual = 0;
     MOUSE_IRQ_RESTORE(fl);
     if (!d) return 0;
+    if (cual) tac_abs = 1;                                           /* SOMA_1611: tal cual */
     *out_dx = dx; *out_dy = dy;
     int left = bt & 1, right = (bt >> 1) & 1;
     if (left && !mouse_left_prev) *out_left_click = 1;
@@ -662,6 +675,7 @@ int point_in_rect(int32_t px, int32_t py, uint32_t rx, uint32_t ry, uint32_t rw,
  * USB) y guarda la fraccion que sobra para que los movimientos lentos no se pierdan. 100 = sin cambio. */
 static int g_mouse_speed = 100;
 static int32_t g_mouse_rx, g_mouse_ry;
+int mouse_get_speed(void) { return g_mouse_speed; }                  /* SOMA_1611 */
 int mouse_set_speed(int pct) { if (pct < 25) pct = 25; if (pct > 300) pct = 300; g_mouse_speed = pct; g_mouse_rx = g_mouse_ry = 0; return pct; }
 /* SOMA_405_ENTRADA_ATENTA: hay entrada del raton esperando (la cola de la IRQ 12 en x86_64 o lo inyectado por el USB) */
 /* SOMA_561_HILOS_AVISADOS: 1 si el trackpad tiene un toque pendiente de convertirse en clic (syn_tick lo entrega al pasar su plazo,
@@ -741,7 +755,7 @@ void mouse_sombra(int32_t *x, int32_t *y)
 {
     int32_t pdx, pdy; ps2_pendiente(&pdx, &pdy);
     int32_t dx = inj_dx + pdx, dy = inj_dy + pdy;
-    if (g_mouse_speed != 100) { dx = dx * g_mouse_speed / 100; dy = dy * g_mouse_speed / 100; }
+    if (g_mouse_speed != 100 && !inj_cual) { dx = dx * g_mouse_speed / 100; dy = dy * g_mouse_speed / 100; }
     *x = tac_px + dx; *y = tac_py - dy;
 }
 int mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)

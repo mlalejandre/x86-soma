@@ -934,6 +934,7 @@ Un ayudante hace los cambios que le pidas, uno a uno o por pasos, y te los ense�
 - **Medir en el equipo de verdad, con una orden**: `escritorio banco compara` mide el escritorio antes y después, lee la gráfica y deja los informes en el pendrive ([1608](docs/PARCHE_1608_INFORMES.md)). <!-- SOMA_1608_INFORMES -->
 - **Sin cable de red no hay tirones**: enviar por una tarjeta sin enlace ya no para el sistema ([1609](docs/PARCHE_1609_SIN_CABLE.md)). <!-- SOMA_1609_SIN_CABLE -->
 - **Arrastrar sin escalones**: al mover una ventana, la imagen se copia cuando el panel no pasa por ella ([1610](docs/PARCHE_1610_ARRASTRE_LISO.md)). <!-- SOMA_1610_ARRASTRE_LISO -->
+- **Las medidas del T480s**: qué gasta el escritorio en cada escena y cómo deja la gráfica el firmware ([medidas](docs/GRAFICA_T480S.md)) ([1611](docs/PARCHE_1611_BANCO_PORTATIL.md)). <!-- SOMA_1611_BANCO_PORTATIL -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
 Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->

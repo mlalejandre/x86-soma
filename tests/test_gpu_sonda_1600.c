@@ -152,6 +152,11 @@ int main(void)
     n = gpu_sonda_lee_texto(&a, 0x40000, 500, t, sizeof t);
     { uint32_t lineas = 0; for (uint32_t i = 0; i < n; i++) if (t[i] == '\n') lineas++; CK(lineas == 64, "%u lineas", lineas); }
 
+    /* SOMA_1611_BANCO_PORTATIL: en el T480s el firmware pone el panel en la direccion 0 de la tabla: es una direccion como otra */
+    portatil(&m); cambia(&m, 0x7019C, 0u);
+    (void)gpu_sonda_texto(&a, &pt, t, sizeof t);
+    HAY(t, "la superficie del panel (0x00000000) es la entrada 0 de la tabla"); HAY(t, "la superficie del panel esta en la memoria reservada");
+    HAY(t, "de las primeras 8192 entradas (32 MiB): 2 presentes, 1 seguidas desde la 0 (0 MiB)");
     printf("test_gpu_sonda_1600: %d comprobaciones, %d fallos\n", total, fallos);
     return fallos ? 1 : 0;
 }

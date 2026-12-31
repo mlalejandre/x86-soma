@@ -750,6 +750,9 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
     else if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 't') {   /* SOMA_801_LATIDO_JUSTO: escritorio raton X Y [rueda N] */
         extern void gui_raton_ve(int32_t x, int32_t y, int rueda);
         const char *q = args; while (*q && *q != ' ') q++;
+        { const char *z = q; while (*z == ' ') z++;                 /* SOMA_1611: escritorio raton velocidad N (sin guardarla; la de Ajustes > Pantalla) */
+          if (z[0] == 'v') { while (*z && *z != ' ') z++; while (*z == ' ') z++; int s = 0; while (*z >= '0' && *z <= '9' && s < 1000) s = s * 10 + (*z++ - '0'); if (s) (void)mouse_set_speed(s);
+                             kprint("escritorio: velocidad del puntero "); kprint_dec((uint32_t)mouse_get_speed()); kprint(" %\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; } }
         int32_t v[3] = { 0, 0, 0 }; int n = 0;
         for (; n < 3; n++) {
             while (*q == ' ') q++;

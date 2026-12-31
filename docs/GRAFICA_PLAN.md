@@ -115,8 +115,8 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 
 | Paso | Parche | Estado |
 |---|---|---|
-| A. Sonda de la gráfica | [1600](PARCHE_1600_GPU_SONDA.md) | Hecho. Falta pasarla en el T480s |
-| A. Banco del escritorio | [1601](PARCHE_1601_BANCO.md) | Hecho. Falta pasarlo en el T480s: ese informe será la línea base |
+| A. Sonda de la gráfica | [1600](PARCHE_1600_GPU_SONDA.md) | Hecho y pasado en el T480s: [medidas](GRAFICA_T480S.md) |
+| A. Banco del escritorio | [1601](PARCHE_1601_BANCO.md) | Hecho y pasado en el T480s: [medidas](GRAFICA_T480S.md) |
 | B. Interfaz de pantalla: controlador con capacidades | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Empezado: la capacidad de cambio de búfer. Las demás entran con el parche que las use |
 | D. QEMU, tarjeta Bochs: cambio de búfer | [1602](PARCHE_1602_CAMBIO_BUFER.md) | Hecho y probado en QEMU |
 | B y D. Salida propia con envío por zonas; controlador virtio-gpu | [1603](PARCHE_1603_VIRTIO_GPU.md) | Hecho y probado en QEMU |
@@ -124,6 +124,7 @@ El acelerador de copias 2D de la gráfica, traer Mesa o ANGLE enteros, otras gr�
 | C. Con transparencia, el latido del orbe recompone solo su botón | [1605](PARCHE_1605_LATIDO_TRANSLUCIDO.md) | Hecho y probado en QEMU. Sigue el reloj de fotogramas |
 | C. Arrastrar y estirar: lo de detrás, guardado | [1606](PARCHE_1606_CAPA_ARRASTRE.md) | Hecho y probado en QEMU |
 | C. Ritmo del latido y barra por franjas | [1607](PARCHE_1607_RITMO.md) | Hecho y probado en QEMU |
-| A. Los informes llegan al pendrive; `escritorio banco compara` | [1608](PARCHE_1608_INFORMES.md) | Hecho y probado en QEMU desde un pendrive. Falta pasarlo en el T480s |
+| A. Los informes llegan al pendrive; `escritorio banco compara` | [1608](PARCHE_1608_INFORMES.md) | Hecho y pasado en el T480s |
 | Del primer informe del T480s: la red sin cable paraba el escritorio | [1609](PARCHE_1609_SIN_CABLE.md) | Hecho, con pruebas en el PC. Falta verlo en el T480s |
 | C. Arrastrar sin escalones, hasta que llegue el cambio de búfer de la Intel | [1610](PARCHE_1610_ARRASTRE_LISO.md) | Hecho y probado con un barrido simulado. Falta verlo en el T480s |
+| A. El banco y la sonda, corregidos; las medidas del T480s | [1611](PARCHE_1611_BANCO_PORTATIL.md) | Hecho y probado en QEMU. Hay que repetir en el T480s las escenas de arrastre |

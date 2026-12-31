@@ -7,6 +7,14 @@ todavía es software experimental. Esta fase sirve para encontrar fallos con má
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.
 
+<!-- SOMA_1611_BANCO_PORTATIL -->
+### El banco y la sonda, corregidos con lo visto en el T480s (1611)
+
+- Arreglado: con la velocidad del puntero cambiada en Ajustes, `escritorio banco` no llegaba a agarrar la ventana y sus escenas de arrastre no valían. Ahora, además, avisa si la ventana no se mueve.
+- Arreglado: `gpu sonda` no encontraba la superficie del panel cuando está en la dirección 0, como en el T480s. También dice cuánta tabla de direcciones está puesta.
+- Las medidas del T480s, en [docs/GRAFICA_T480S.md](docs/GRAFICA_T480S.md).
+- Ver [docs/PARCHE_1611_BANCO_PORTATIL.md](docs/PARCHE_1611_BANCO_PORTATIL.md).
+
 <!-- SOMA_1610_ARRASTRE_LISO -->
 ### Arrastrar ventanas sin escalones (1610)
 

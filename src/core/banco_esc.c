@@ -23,6 +23,7 @@
 #include "medidas.h"
 #include "settings.h"
 #include "banco_guion.h"
+#include "mouse.h"                                              /* SOMA_1611 */
 #include "banco_esc.h"
 #ifdef __x86_64__
 #include "cpupower.h"
@@ -157,6 +158,7 @@ static void accion(const struct bq_escena *e, uint32_t alto_pantalla)
     int32_t queda = 0;
     if (gui_banco_frente(q)) { int32_t dx = q[0] - r[0], dy = q[1] - r[1]; queda = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy); }
     num("[BANCO] arrastre: la ventana se alejo hasta ", (uint32_t)lejos, " puntos de su sitio"); num(" y ha acabado a ", (uint32_t)queda, " de donde estaba\n");
+    if (lejos < rad / 2 || queda > 40) kprint("[BANCO] AVISO: la ventana no ha seguido al puntero: las cifras de esta escena no valen\n");   /* SOMA_1611 */
 }
 
 /* la opacidad de las ventanas, sin guardarla en los ajustes (lo mismo que `escritorio opacidad N`) */
@@ -198,7 +200,7 @@ static void pasada(void)
     struct fb_info fi; fb_get_info(&fi);
     const int opacidad0 = settings_opacity();
     int opacidad = opacidad0;
-    num("[BANCO] pantalla ", fi.w, "x"); num("", fi.h, ", "); kprint(fi.driver ? fi.driver : "?"); num(", opacidad de las ventanas ", (uint32_t)opacidad0, " %\n");
+    num("[BANCO] pantalla ", fi.w, "x"); num("", fi.h, ", "); kprint(fi.driver ? fi.driver : "?"); num(", opacidad de las ventanas ", (uint32_t)opacidad0, " %"); num(", velocidad del puntero ", (uint32_t)mouse_get_speed(), " %\n");
     for (int k = 0; k < BQ_N; k++) {
         const struct bq_escena *e = &bq_escenas[k];
         for (int j = 0; j < 5 && e->abre[j]; j++) { orden(e->abre[j]); thread_sleep(2500); }
